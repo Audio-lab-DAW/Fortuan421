@@ -1,0 +1,3 @@
+FAAD2 (https://github.com/knik0/faad2, commit a335040), the decoder library only, GPL-2.0-or-later (COPYING).
+"Code from FAAD2 is copyright (c) Nero AG, www.nero.com"
+Changes: drm_dec.c (digital radio) left out; nothing else. The MP4 file around the sound is read by native/app/files/m4a.cpp.

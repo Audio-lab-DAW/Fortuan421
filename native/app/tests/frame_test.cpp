@@ -7,9 +7,11 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <string>
 
 #include "core/app_core.h"
+#include "core/shader_cache.h"
 #include "frame/frame.h"
 #include "frame/splash.h"
 #include "pf421.h"
@@ -157,8 +159,8 @@ void testJsonAndStores() {
   std::set<std::string> ids;
   bool unique = true;
   size_t rows = 0;
-  for (auto& t : settingsSchema()) for (auto& r : t.rows) { rows++; if (r.kind != SettingRow::Action && r.kind != SettingRow::Header) { bool nw = ids.insert(r.id).second; if (!nw) std::printf("duplicate setting id %s\n", r.id.c_str()); unique &= nw; } }
-  check(settingsSchema().size() == 10 && unique && rows > 70, "Settings: 10 tabs, unique ids, " + std::to_string(rows) + " rows");
+  for (auto& t : settingsSchema()) for (auto& r : t.rows) { rows++; if (hasValue(r)) { bool nw = ids.insert(r.id).second; if (!nw) std::printf("duplicate setting id %s\n", r.id.c_str()); unique &= nw; } }
+  check(settingsSchema().size() == 11 && unique && rows > 70, "Settings: 11 tabs, unique ids, " + std::to_string(rows) + " rows");
 
   Session s;
   for (int i = 0; i < 15; ++i) s.addRecent("/p/" + std::to_string(i % 13) + ".421");
@@ -446,6 +448,20 @@ void testUpdater(const std::string& out) {
   r.fr().updater.onFound();
   r.settle(0.1);
   check(r.findAny("updates") == nullptr, "The same version does not come back by itself that day");
+  r.fr().prefs.set("updates.later", Json(""));
+  r.fr().cmds.run("app.about");
+  r.settle(0.3);
+  r.fr().updater.onFound();
+  r.fr().checkUpdatesQuietly();
+  r.settle(0.3);
+  check(r.findAny("updates") == nullptr, "Found while another window is open: no second window on top");
+  r.closeAll();
+  r.settle(0.5);
+  r.fr().checkUpdatesQuietly();
+  r.settle(0.3);
+  check(r.findAny("updates") != nullptr, "It is shown the next time the app comes to the front");
+  r.closeAll();
+  r.settle(0.3);
   r.fr().cmds.run("help.checkUpdates");
   r.settle(0.3);
   check(r.findAny("New update available") != nullptr, "Updates window: 'New update available'");
@@ -458,6 +474,21 @@ void testUpdater(const std::string& out) {
   check(quits == 3, "Updates window: only Restart and update closes the app");
   r.closeAll();
   r.fr().shutdown();
+
+  // the real start: the system says "in front" before the first frame and again while the splash covers the window
+  Rig s(dirFor("updstart"), out, true);
+  s.fr().updater.setIO(io);
+  s.fr().updater.setFeeds({"https://new-name/m.json"});
+  s.fr().updater.setOrigin("");
+  s.fr().updater.setBuild(1);
+  s.app->appShown(true);
+  s.settle(0.5);
+  s.app->appShown(true);
+  check(s.fr().updater.state() == Updater::Idle && s.findAny("Splash") != nullptr, "At the start it does not look before the splash is gone");
+  s.settle(5);
+  check(s.findAny("updates") != nullptr, "After the splash it looks, and the window opens");
+  s.closeAll();
+  s.fr().shutdown();
 }
 
 void testPanels(const std::string& out) {
@@ -471,6 +502,14 @@ void testPanels(const std::string& out) {
     void jump(int s) override { jumped = s; }
   } hm;
   r.fr().history = &hm;
+  for (int dir : {-1, 1}) {  // the web app's two lists: right-click Undo, right-click Redo
+    View* v = openHistory(r.app->ui(), hm, {40, 60}, dir, [] {});
+    r.frame();
+    r.shot(dir < 0 ? "history-undo" : "history-redo");
+    r.app->ui().closeLayer(v);
+    r.frame();
+  }
+  check(agoText(2) == "now" && agoText(130) == "2 min ago" && agoText(7300) == "2 h ago", "History: how long ago");
   r.fr().cmds.run("edit.undoHistory");
   r.shot("history");
   check(r.layers() == 1, "History: the pop-up opens");
@@ -483,7 +522,8 @@ void testPanels(const std::string& out) {
   {
     TimeMachine tm(tmd, 3);
     for (int i = 0; i < 5; ++i) tm.add(i == 3 ? "Before update" : "Saved", "project v" + std::to_string(i), 1.7e9 + i * 600);
-    check(tm.list().size() == 3 && tm.list().back().id == 5, "TimeMachine: keeps the newest 3");
+    check(tm.list().size() == 3 && tm.list().back().id == 5, "TimeMachine: keeps 3, the newest among them");
+    check(tm.add("Saved", "project v4", 1.7e9 + 9999).id == 5 && tm.list().size() == 3, "TimeMachine: an unchanged song makes no new version");
     bool keptBefore = false;
     for (auto& s : tm.list()) keptBefore |= s.label == "Before update";
     check(keptBefore, "TimeMachine: 'Before…' versions are pruned last");
@@ -491,14 +531,109 @@ void testPanels(const std::string& out) {
     std::string data;
     check(tm2.list().size() == 3 && tm2.read(5, &data) && data == "project v4", "TimeMachine: the list and files survive a restart");
   }
-  r.fr().timeMachine = TimeMachine(tmd, 3);
-  std::string restored;
-  r.fr().restoreProject = [&](const std::string& d, const std::string&) { restored = d; };
-  r.fr().cmds.run("project.timeMachine");
-  r.shot("timemachine");
-  check(r.layers() == 1, "Time Machine window opens");
-  r.click(r.findAny("Restore this version"));
-  check(restored == "project v4" && r.layers() == 0, "Time Machine: Restore gives the chosen version's bytes");
+  {  // a tree of versions: thinning, forks, hearts, what survives a restart
+    std::string d2 = dirFor("tm2");
+    TimeMachine tm(d2, 8);
+    auto mk = [&](const char* kind, const std::string& label, int k, double t) {
+      Snapshot s;
+      s.kind = kind; s.label = label; s.song = "/a.421"; s.name = "a"; s.tracks = 2; s.clips = 3; s.bpm = 128;
+      return tm.add(s, "/a.421\n{\"bpm\":" + std::to_string(120 + k) + ",\"tracks\":[{\"name\":\"Kick\",\"color\":\"#ff0000\",\"clips\":[{\"start\":0,\"len\":" + std::to_string(4 + k) + "}]}]}", t);
+    };
+    const Snapshot named = mk("manual", "First idea", 0, 1.7e9);
+    for (int k = 1; k <= 30; ++k) mk("auto", "", k, 1.7e9 + k * 60);
+    check(tm.list().size() == 8 && tm.find(named.id) && tm.list().back().bpm == 128, "TimeMachine: thinned to 8, the named one stays");
+    check(tm.list()[7].time - tm.list()[6].time < tm.list()[2].time - tm.list()[1].time, "TimeMachine: recent work stays dense, old work sparse");
+    tm.setHead(named.id);
+    const Snapshot fork = mk("auto", "", 77, 1.7e9 + 9000);
+    check(fork.parent == named.id && tm.find(fork.id)->head && !tm.find(named.id)->head, "TimeMachine: carrying on from an old version forks");
+    std::string d;
+    SongSketch sk;
+    check(tm.read(fork.id, &d) && sketchSong(d, sk) && sk.bpm == 197 && sk.tracks.size() == 1 && sk.end == 81, "TimeMachine: a packed version reads back and gives its picture");
+    Snapshot q = *tm.find(fork.id);
+    q.fav = true; q.stars = 4;
+    tm.change(q);
+    TimeMachine again(d2, 8);
+    check(again.find(fork.id) && again.find(fork.id)->fav && again.find(fork.id)->stars == 4 && again.find(fork.id)->parent == named.id && again.find(fork.id)->head,
+          "TimeMachine: hearts, stars, forks survive a restart");
+    again.moveSong("/a.421", "/b.421");
+    check(again.listOf("/b.421").size() == again.list().size() && again.listOf("/a.421").empty(), "TimeMachine: the versions follow the song's file");
+  }
+  {  // the window, over a song edited in the app
+    Rig a(dirFor("tmwin"), out);
+    a.app->newSong("beat");
+    song::Song* S = a.app->arrangement()->song();
+    auto later = [&](double s) { a.settle(s); a.app->pointer({PointerEvent::Move, 700, 300}); a.settle(0.1); };  // versions wait for a frame, no timer
+    auto& tm = a.fr().timeMachine;
+    const size_t n0 = tm.list().size();
+    S->setBpm(131);
+    a.app->arrangement()->edited(true);
+    a.settle(3);
+    check(tm.list().size() == n0, "Time Machine: no version while you may still be editing");
+    later(4);
+    check(tm.list().size() == n0 + 1 && tm.list().back().head, "Time Machine: a version some seconds after the last change");
+    later(8);
+    check(tm.list().size() == n0 + 1, "Time Machine: and only one");
+    S->setBpm(144);
+    a.app->arrangement()->edited(true);
+    later(7);
+    a.fr().cmds.run("project.timeMachine");
+    a.settle(1.5);
+    View* w = a.win().topLayer();
+    check(w && w->describe() == "Time Machine" && !a.findAny("Go back to this moment"), "Time Machine: opens at the version you are on");
+    auto key = [&](Key k) { KeyEvent e; e.key = k; a.win().key(e); a.settle(0.3); };
+    key(Key::Left);
+    View* back = a.findAny("Go back to this moment");
+    check(back != nullptr, "Time Machine: the arrow key goes to the older version");
+    key(Key::Num4);
+    key(Key::H);
+    int starred = 0;
+    for (auto& s : tm.list()) starred += s.stars == 4 && s.fav;
+    check(starred == 1, "Time Machine: 4 and H give stars and a heart");
+    const size_t n1 = tm.list().size();
+    a.click(a.findAny("Go back to this moment"));
+    a.settle(0.5);
+    check(S->bpm == 131 && a.win().topLayer() == w, "Time Machine: back to that moment, the window stays");
+    check(tm.list().size() == n1, "Time Machine: the present was kept already, no double");
+    later(8);
+    check(tm.list().size() == n1, "Time Machine: going back alone makes no version");
+    S->setBpm(150);
+    a.app->arrangement()->edited(true);
+    later(7);
+    a.fr().cmds.run("project.snapshot");
+    std::map<int, int> kids;
+    for (auto& s : tm.list()) if (s.parent) ++kids[s.parent];
+    bool fork = false;
+    for (auto& k : kids) fork |= k.second > 1;
+    check(fork, "Time Machine: a change after going back grows a fork");
+    a.settle(1.5);
+    a.shot("timemachine");
+    a.click(a.findAny("♥ Favourites"));
+    a.settle(0.3);
+    a.shot("timemachine-fav");
+    a.click(a.findAny("All"));
+    a.click(a.findAny("Name this version…"));
+    a.settle(0.3);
+    a.win().text({"Bright mix", false});
+    key(Key::Enter);
+    a.settle(0.3);
+    bool nm = false;
+    for (auto& s : tm.list()) nm |= s.label.find("Bright mix") != std::string::npos && s.kind == "manual";
+    check(nm, "Time Machine: a version gets a name");
+    SkRect r0 = w->winRect();
+    PointerEvent e;
+    e.x = r0.left() + 300; e.y = r0.top() + 20; e.kind = PointerEvent::Down;
+    a.win().pointer(e);
+    e.x -= 40; e.y += 15; e.kind = PointerEvent::Move;
+    a.win().pointer(e);
+    e.kind = PointerEvent::Up;
+    a.win().pointer(e);
+    a.settle(0.2);
+    check(w->winRect().left() < r0.left() && a.fr().session.extra.find("timeMachine"), "Time Machine: its title moves the window and the place is remembered");
+    a.fr().cmds.run("project.timeMachine");
+    a.settle(0.2);
+    check(a.layers() == 0, "Time Machine: its button again closes it");
+    a.fr().shutdown();
+  }
 
   // start screen
   std::string newKey, opened;
@@ -779,11 +914,81 @@ void testMoving(const std::string& out) {
   }
 }
 
+// task ONE: the shaders kept between runs (the GPU side is checked by --selftest on Mac and Windows)
+void testShaderCache(const std::string& out) {
+  const std::string dir = out + "/shaders", file = dir + "/shader-cache.bin";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  auto D = [](const std::string& s) { return SkData::MakeWithCopy(s.data(), s.size()); };
+  auto has = [&](ShaderCache& c, const std::string& k, const std::string& v) { auto d = c.load(*D(k)); return d && std::string((const char*)d->data(), d->size()) == v; };
+  const std::string k2("b\0key", 5), v2(9000, 'x');
+  {
+    ShaderCache c;
+    check(!c.load(*D("a")), "shader cache: empty before a folder is known");
+    c.store(*D("early"), *D("kept in memory"), SkString());
+    c.open(dir, "gpu 1");
+    c.store(*D("a"), *D("one"), SkString());
+    c.store(*D(k2), *D(v2), SkString());
+    check(has(c, "early", "kept in memory") && has(c, "a", "one"), "shader cache: a new shader is there at once");
+  }
+  {
+    ShaderCache c;
+    c.open(dir, "gpu 1");
+    check(c.loaded() == 2 && has(c, "a", "one") && has(c, k2, v2), "shader cache: the next run reads both back");
+  }
+  const auto whole = fs::file_size(file);
+  fs::resize_file(file, whole - 10);
+  {
+    ShaderCache c;
+    c.open(dir, "gpu 1");
+    check(c.loaded() == 1 && has(c, "a", "one") && !c.load(*D(k2)), "shader cache: a cut-off end costs only that shader");
+    c.store(*D(k2), *D(v2), SkString());
+  }
+  {
+    ShaderCache c;
+    c.open(dir, "gpu 1");
+    check(c.loaded() == 2 && fs::file_size(file) == whole, "shader cache: and it is written again");
+  }
+  { std::fstream f(file, std::ios::in | std::ios::out | std::ios::binary); f.seekp((std::streamoff)whole - 100); f.put('y'); }
+  { ShaderCache c; c.open(dir, "gpu 1"); check(c.loaded() == 1, "shader cache: a damaged shader is never used"); }
+  { ShaderCache c; c.open(dir, "gpu 2"); check(c.loaded() == 0, "shader cache: another GPU or system starts over"); c.store(*D("a"), *D("two"), SkString()); }
+  std::ofstream(dir + "/running.lock") << "1";
+  { ShaderCache c; c.open(dir, "gpu 2"); check(c.loaded() == 0, "shader cache: after a crash it starts over"); }
+}
+
 }  // namespace
 
+// --song FILE: the Time Machine over a real song, with the time one version takes
+void testRealSong(const std::string& out, const std::string& path) {
+  Rig a(dirFor("tmsong"), out);
+  check(a.app->openSong(path), "Time Machine: the song opens");
+  a.settle(0.2);
+  song::Song* S = a.app->arrangement()->song();
+  double worst = 0;
+  for (int i = 0; i < 6; ++i) {
+    S->setBpm(120 + i);
+    const auto t0 = std::chrono::steady_clock::now();
+    a.fr().keepVersion();
+    worst = std::max(worst, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+  }
+  auto& tm = a.fr().timeMachine;
+  std::string d;
+  tm.read(tm.list().back().id, &d);
+  std::uintmax_t files = 0;
+  for (auto& e : fs::recursive_directory_iterator(out + "/state/tmsong")) if (e.is_regular_file()) files += e.file_size();
+  std::printf("     one version: at most %.0f ms, %zu KB of text; settings folder %ju KB for %zu versions\n", worst, d.size() / 1024, files / 1024, tm.list().size());
+  a.fr().cmds.run("project.timeMachine");
+  a.settle(1.5);
+  a.shot("timemachine-song");
+  a.fr().shutdown();
+}
+
 int main(int argc, char** argv) {
-  std::string out = "frame-out";
-  for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--out") out = argv[i + 1];
+  std::string out = "frame-out", song;
+  for (int i = 1; i + 1 < argc; i += 2) {
+    if (std::string(argv[i]) == "--out") out = argv[i + 1];
+    if (std::string(argv[i]) == "--song") song = argv[i + 1];
+  }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out);
   gRoot = fs::absolute(out);
@@ -796,6 +1001,8 @@ int main(int argc, char** argv) {
   testMenuParts(out);
   testStartup(out);
   testMoving(out);
+  if (!song.empty()) testRealSong(out, song);
+  testShaderCache(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

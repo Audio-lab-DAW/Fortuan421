@@ -23,6 +23,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "../dsp/al_biquad.h"
 #include "builtin_samples.h"
 #include "instrument.h"
 #include "../dsp/al_sincread.h"
@@ -140,6 +141,11 @@ public:
         for (size_t i = 0; i < L->size(); i++) (*m)[i] = st ? .5f * ((*L)[i] + (*R)[i]) : (*L)[i];
         mono_ = m; user_ = true;
     }
+    // for the device's picture (an instrument of its own, no sound): the particles move on by `seconds`
+    void glance(double seconds) {
+        for (int k = (int)(seconds * sr_ / CK); k-- > 0 && !order_.empty();) { for (int s : order_) tick(vo_[s]); sweep(); }
+    }
+    template <class F> void eachParticle(F f) const { for (int s : order_) for (const Part& a : vo_[s].ps) f(a.e, a.x, a.y, a.en + a.de * CK); }
 
 protected:
     // booleans and switches: on1 on2 bip1 bip2 ym1 ym2 edx edy kf
@@ -335,10 +341,9 @@ private:
                 const double fc = 40 * std::pow(400.0, a.ys), wd = cl(a.fwS + M.fw, .1, 10), q = a.fqS;
                 double f1 = fc * std::exp2(-wd * .5), f2 = fc * std::exp2(wd * .5);
                 f1 = cl(f1, 16, nyq); f2 = cl(f2, 30, nyq);
-                double w = TAU * f1 / sr, cs = std::cos(w), al = std::sin(w) / (2 * q), ia = 1 / (1 + al);
-                a.h0 = (1 + cs) * .5 * ia; a.h1 = -(1 + cs) * ia; a.h2 = a.h0; a.ha1 = -2 * cs * ia; a.ha2 = (1 - al) * ia;
-                w = TAU * f2 / sr; cs = std::cos(w); al = std::sin(w) / (2 * q); ia = 1 / (1 + al);
-                a.l1 = (1 - cs) * ia; a.l0 = a.l1 * .5; a.l2 = a.l0; a.la1 = -2 * cs * ia; a.la2 = (1 - al) * ia;
+                const auto h = al::dsp::Biquad::highpass(f1, q, sr), l = al::dsp::Biquad::lowpass(f2, q, sr);
+                a.h0 = h.b0; a.h1 = h.b1; a.h2 = h.b2; a.ha1 = h.a1; a.ha2 = h.a2;
+                a.l0 = l.b0; a.l1 = l.b1; a.l2 = l.b2; a.la1 = l.a1; a.la2 = l.a2;
             }
             const double x = (pan + 1) * PI / 4;
             a.pl = std::cos(x); a.pr = std::sin(x);

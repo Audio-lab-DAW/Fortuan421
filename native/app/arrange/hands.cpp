@@ -48,8 +48,60 @@ void ArrTimeline::handUp() {
   fGlideT = now();
   animate();
 }
+// ---- the wheel: every notch adds to what is left to do, and that eases out
+void ArrTimeline::wheelStart() {
+  fVel = {0, 0};
+  if (fWheel.on()) return;
+  fWheelT = now();
+  animate();
+}
+void ArrTimeline::wheelPan(float dx, float dy, bool precise) {
+  if (precise || Tween::instant) {  // a trackpad is smooth by itself
+    fVel = {0, 0};
+    fS->scrollBy(-dx / fS->fV.ppb, -dy);
+    return;
+  }
+  wheelStart();
+  fWheel.x += dx;
+  fWheel.y += dy;
+}
+void ArrTimeline::wheelZoomBy(double f, float x, float y) {
+  if (Tween::instant) { fS->zoomView(f, x, y); return; }
+  wheelStart();
+  fWheel.zoom += std::log(f);
+  fWheelX = x;
+  fWheelZy = y;
+}
+void ArrTimeline::wheelHeightBy(double f, float y) {
+  if (Tween::instant) { tallerAt(f, y); return; }
+  wheelStart();
+  fWheel.tall += std::log(f);
+  fWheelY = y;
+}
+void ArrTimeline::tallerAt(double f, float py) {  // the track under the pointer stays there
+  const float y = fS->fV.y0 + py, was = fS->trackScale();
+  fS->setTrackScale(was * (float)f);
+  if (fS->trackScale() != was) fS->scrollBy(0, y * (fS->trackScale() / was - 1));
+}
+bool ArrTimeline::wheelStep(double t) {
+  if (!fWheel.on()) return false;
+  const double k = 1 - std::exp(-std::clamp(t - fWheelT, 1 / 240.0, 0.064) / 0.04);
+  fWheelT = t;
+  auto part = [k](double& left, double end) {
+    const double d = std::fabs(left) < end ? left : left * k;
+    left -= d;
+    return d;
+  };
+  const double dx = part(fWheel.x, 0.4), dy = part(fWheel.y, 0.4), z = part(fWheel.zoom, 0.003), h = part(fWheel.tall, 0.003);
+  if (dx != 0 || dy != 0) fS->scrollBy(-dx / fS->fV.ppb, (float)-dy);
+  if (z != 0) fS->zoomView(std::exp(z), fWheelX, fWheelZy);
+  if (h != 0) tallerAt(std::exp(h), fWheelY);
+  return fWheel.on();
+}
+
 bool ArrTimeline::tick(double t) {
-  if (fVel.x() == 0 && fVel.y() == 0) return false;
+  const bool wheel = wheelStep(t), waves = waveStep(t) || wheel;
+  if (fVel.x() == 0 && fVel.y() == 0) return waves;
   const double dt = std::clamp((t - fGlideT) * 1000, 0.0, 50.0), k = std::pow(0.998, dt), way = (1 - k) / -std::log(0.998);
   fGlideT = t;
   ArrView& v = fS->fV;
@@ -62,7 +114,55 @@ bool ArrTimeline::tick(double t) {
   fVel.fX = std::fabs(dx) > 0.01f && std::fabs(v.x0 - x) * v.ppb <= 0.01 ? 0 : fVel.x() * (float)k;
   fVel.fY = std::fabs(dy) > 0.01f && std::fabs(v.y0 - y) <= 0.01f ? 0 : fVel.y() * (float)k;
   if (std::hypot(fVel.x(), fVel.y()) < 0.02f) fVel = {0, 0};
-  return fVel.x() != 0 || fVel.y() != 0;
+  return waves || fVel.x() != 0 || fVel.y() != 0;
+}
+
+// ---- quiet waves grow under the pointer
+
+float ArrTimeline::quietZoom(const song::Clip& k) const {
+  const song::Song* S = fS->fSong.get();
+  if (!waveHover || k.midi || fHeld) return 1;
+  auto it = S->peaks.find(k.buf);
+  if (it == S->peaks.end() || it->second.n() <= 0) return 1;
+  const song::Peaks& P = it->second;
+  const double bin = P.frames / P.sr / P.n() * S->bpm / 60;  // beats
+  int m = 0;
+  for (int i = std::max(0, (int)(k.off / bin)), n = std::min(P.n(), (int)std::ceil((k.off + k.len) / bin)); i < n; ++i)
+    m = std::max({m, std::abs((int)P.mm[2 * i]), std::abs((int)P.mm[2 * i + 1])});
+  const float p = m / 32767.f;
+  return p <= 0.0005f || p >= 0.8f ? 1 : std::min(16.f, 0.836f / p);
+}
+
+void ArrTimeline::waveTargets() {
+  const song::Song* S = fS->fSong.get();
+  if (!S || !window()) return;
+  int a, b;
+  const bool on = !fHover.clipId.empty() && S->findClip(fHover.clipId, a, b);
+  const float z = on ? quietZoom(S->tracks[a].clips[b]) : 1;
+  bool known = false, move = false;
+  const double now = window()->now();
+  for (auto& w : fWaves) {
+    const float to = on && w.id == fHover.clipId ? z : 1;
+    known |= on && w.id == fHover.clipId;
+    if (to != w.to) { w.from = w.z; w.to = to; w.t0 = now; move = true; }
+  }
+  if (on && !known && z > 1.01f) { fWaves.push_back({fHover.clipId, 1, 1, z, now}); move = true; }
+  if (move) animate();
+}
+
+bool ArrTimeline::waveStep(double now) {
+  bool more = false;
+  for (size_t i = fWaves.size(); i-- > 0;) {
+    WaveZoom& w = fWaves[i];
+    if (w.z == w.to && w.to != 1) continue;  // stands
+    const double u = Tween::instant ? 1 : std::clamp((now - w.t0) / 0.12, 0.0, 1.0);
+    w.z = u >= 1 ? w.to : w.from + (w.to - w.from) * float(1 - std::pow(1 - u, 3));
+    int a, b;
+    if (fS->fSong && fS->fSong->findClip(w.id, a, b)) invalidate(clipRect(a, b));
+    if (u < 1) more = true;
+    else if (w.to == 1) fWaves.erase(fWaves.begin() + (long)i);
+  }
+  return more;
 }
 
 // ---- double-clicks on empty space
@@ -82,22 +182,12 @@ void ArrTimeline::emptyDouble(SkPoint p) {
     if (fS->importAudioAt) fS->importAudioAt(ti, fS->snapBeat(b, false));
     return;
   }
-  const std::string id = S->addMidiClip(ti, std::floor(b / 4) * 4, 16);
+  const std::string id = S->addMidiClip(ti, S->sigs.barAt(b), 4 * S->sigs.at(b).barLen());
   if (id.empty()) return;
   fS->edited();
   fS->select({id}, false);
   fS->selectTrack(ti);
   fS->openPianoRoll(id);
-}
-
-void ArrangeScreen::emptyMenu(SkPoint at) {
-  if (!window() || !onCommand) return;
-  MenuItem audio, inst;
-  audio.label = "Add audio track";
-  audio.run = [this] { onCommand("track.newAudio"); };
-  inst.label = "Add instrument track…";
-  inst.run = [this] { onCommand("track.newInstrument"); };
-  openMenu(*window(), {audio, inst}, at);
 }
 
 // ---- a clip dropped where it has no track: a new one appears for it
@@ -132,7 +222,7 @@ void ArrTimeline::drawGhost(SkCanvas* c, const Ctx& x) {
   dash.setPathEffect(SkDashPathEffect::Make(on, 0));
   c->drawRect(SkRect::MakeXYWH(1.5f, y + 1.5f, w - 3, h - 3), dash);
   c->drawRect(SkRect::MakeXYWH(0, y, 3, h), fillP(t.color));
-  textAt(c, x, k.midi ? "New MIDI track: let go to create it" : "New audio track: let go to create it", 12, y + 16, 12, 0xffe8f6ff, false, true);
+  textAt(c, x, k.midi ? "New MIDI track: let go to create it" : "New audio track: let go to create it", 12, y + 16, 12, pageC(0xffe8f6ff), false, true);
   for (const Orig& o : fOrig) {
     int a, b;
     if (!fS->fSong->findClip(o.id, a, b)) continue;
@@ -189,10 +279,10 @@ bool ArrHeaders::sizeDown(SkPoint p) {
   const bool lane = fSizeLane >= 0;
   if (!lane && fS->collapsed) {  // dragging a thin row opens the rows again, from the height they have now
     fS->collapsed = false;
-    fS->fTrackScale = fS->minTrackScale();
+    fS->fV.scale = fS->minTrackScale();
     fS->updateRows();
   }
-  fSizeH0 = lane ? fS->fV.laneH : fS->fV.rowH * fS->fTrackScale;
+  fSizeH0 = lane ? fS->fV.laneH : fS->fV.rowH * fS->fV.scale;
   fSizeMid = (lane ? fS->laneTop(fSizeTrack, fSizeLane) + fS->fV.laneH / 2 : fS->fRowY[fSizeTrack] + fS->rowHeight(fSizeTrack) / 2) - fS->fV.y0;
   return true;
 }
@@ -241,7 +331,7 @@ void ArrTimeline::drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, co
     shade.lineTo(in ? r.left() : r.right(), base - h);
     shade.close();
     c->drawPath(shade, fillP(withAlpha(0xff000000, 0.35f)));
-    SkPaint p = lineP(withAlpha(0xffffffff, 0.7f), 1);
+    SkPaint p = lineP(withAlpha(pageC(0xffffffff), 0.7f), 1);
     p.setAntiAlias(true);
     c->drawPath(line, p);
     if (hover && w > 14 && h >= 12) c->drawCircle(in ? r.left() + w / 2 : r.right() - w / 2, base - float(clipfx::fadeShape(0.5, curve, s)) * h, fHover.zone == z ? 4 : 3, fillP(fHover.zone == z ? x.th.ink : withAlpha(x.th.ink, 0.6f)));
@@ -253,7 +343,7 @@ void ArrTimeline::drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, co
   const float gy = gainY(r, k.gain), mx = r.centerX();
   const bool on = hover && fHover.zone == ArrHit::Gain;
   if (k.gain != 0) c->drawLine(r.left(), gy, r.right(), gy, lineP(withAlpha(0xffffd166, 0.8f), 1));
-  if (hover) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(mx - 8, gy - 2, mx + 8, gy + 2), 2, 2), fillP(on ? 0xffffd166 : withAlpha(0xffffffff, 0.7f)));
+  if (hover) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(mx - 8, gy - 2, mx + 8, gy + 2), 2, 2), fillP(on ? pageC(0xffffd166) : withAlpha(pageC(0xffffffff), 0.7f)));
   if (k.gain != 0 || on) {
     char t[24];
     std::snprintf(t, sizeof t, "%+.1f dB", k.gain);

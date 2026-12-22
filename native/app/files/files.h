@@ -15,14 +15,20 @@
 #include <vector>
 
 #include "files/audio.h"
+#include "files/note_rec.h"
+#include "files/voice_in.h"
+#include "midiwin/sound.h"
+#include "include/core/SkRect.h"
 #include "include/core/SkFontMgr.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
+class SkCanvas;
+
 namespace fn {
 class Host;
-namespace ui { class Window; class View; class ArrangeScreen; }
-namespace frame { class AppFrame; class Prefs; }
+namespace ui { class Window; class View; class ArrangeScreen; struct MenuItem; struct SlotSound; }
+namespace frame { class AppFrame; class Json; class Prefs; }
 namespace song { class Song; class Engine; }
 }  // namespace fn
 
@@ -41,7 +47,9 @@ struct ExportSettings {
   std::string dither = "tpdf"; // tpdf | shaped | off
   bool mix = true;             // false = the stems alone
   bool report = true, stems = false, stemsByGroup = false;
+  bool midi = false;           // the song's notes as a .mid beside the file
   std::string fileName = "{song}";
+  bool flacBest = true;
   static ExportSettings fromPrefs(const frame::Prefs& p);
 };
 // presets of your own, kept in this computer's settings: under a name, deleted (false = none of yours is picked)
@@ -49,6 +57,10 @@ void saveExportPreset(frame::Prefs& p, const std::string& name);
 bool deleteExportPreset(frame::Prefs& p);
 // a preset's values into the Export rows (custom = nothing changes)
 void applyExportPreset(frame::Prefs& p, const std::string& preset);
+// what to look at before this export is written, one sentence each (nothing = all good). outDir: for the free space, may be ""
+std::vector<std::string> exportCheck(const song::Song& s, const ExportSettings& es, double cursorBeat, const std::string& outDir);
+// the next free version of an exported file: "Song.wav" -> "Song v2.wav" -> "Song v3.wav"
+std::string nextVersion(const std::string& path);
 // "{song}" / "{date}" filled in, characters a file name cannot hold replaced
 std::string exportFileName(const std::string& pattern, const std::string& song);
 
@@ -94,11 +106,12 @@ class Exporter {
   enum State { Idle, Bouncing, Processing };
   song::Song& fSong;
   song::Engine& fEngine;
-  std::string fWork;
+  std::string fWork, fMain;
   BounceWave fWave;
   ExportSettings fES;
   std::vector<Job> fJobs;
-  size_t fAt = 0;
+  size_t fAt = 0, fN = 1;  // the job being made, and how many are made side by side
+  std::string bounceFile(size_t k) const { return fWork + (k ? "/bounce-" + std::to_string(k + 1) + ".wav" : "/bounce.wav"); }
   double fFrom = 0, fTo = 0;
   State fState = Idle;
   std::thread fWorker;
@@ -110,6 +123,7 @@ class Exporter {
 
 // why a recording did not start, in plain words, from the engine's answer ("\"ok\":false,\"error\":\"...\"")
 std::string recordProblem(const std::string& answer);
+std::string inputChannels(const std::string& in);  // "1+2" -> "[0,1]", the engine's channel list
 
 class FileServices {
  public:
@@ -117,11 +131,38 @@ class FileServices {
   ~FileServices();
   void openExport(bool stems, bool only = false);  // only = the stems without the mix
   void quickExport(bool stems);  // straight to the save dialog, with the settings the Export window has now
+  void exportAgain();  // the last export of this song once more, with the choices of now, under the next version number
   void saveAs(std::function<void(bool saved)> done = nullptr);
   void importAudio();
+  // "Load a file" of the Sampler: the file becomes the song's own audio, done gets its id (not called when nothing was loaded)
+  void importSample(std::function<void(const std::string& id)> done);
   bool placeAudio(const std::string& path, std::string& err);  // at the play position, on the selected track
-  bool placeAudioAt(const std::string& path, int track, double beat, std::string& err);  // task NGP2: a drop on a track row
+  bool placeAudioAt(const std::string& path, int track, double beat, std::string& err, bool livePage = false);  // task NGP2: a drop on a track row (or on the Live page beside the song)
+  std::string placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err, bool livePage = false);  // the clip's id, "" = failed
+  bool readForSong(const std::string& path, Pcm& p, std::string& err);
+  // asks what to do with the files first (rest/add_audio.cpp); not set = they are placed as they are
+  std::function<void(std::vector<std::string> paths, int track, double beat)> addAudio;
+  // ---- Record (record.cpp, task RECB). Goes to the armed tracks: audio tracks take the input, instrument tracks the notes
+  // played on them (MIDI keyboard, Push, keyboard piano, Chord Match). Nothing armed = the selected track; an audio input
+  // with no audio track = a new one. With the loop on, every pass adds its notes (overdub). One undo step.
   void toggleRecord();
+  // input of an audio track, saved with the song: t.recIn "1", "2", "1+2" (default), t.mon "auto" | "in" ("" = off)
+  std::string inputDefault = "1+2", monitorDefault;  // for tracks without a choice of their own; then syncMonitor()
+  bool onAudioTrack(int track) const;
+  std::string trackInput(int track) const;
+  void setTrackInput(int track, const std::string& in);
+  std::string monitoring(int track) const;
+  void setMonitoring(int track, const std::string& mode);
+  int monitorButton(int track) const;                      // the header's button: -1 none, 0 off, 1 auto, 2 in
+  void pickMonitor(int track, const std::string& mode);    // from that button and its menu
+  void monitorMenu(int track, SkPoint at);
+  void armMenu(int track, SkPoint at);
+  std::vector<ui::MenuItem> inputItems(int track);         // which input channels a track listens to
+  VoiceIn* voice() { return fVoice.get(); }                // Sing Synth, Mouth Kit and Cortex on the microphone
+  bool punching() const;                  // Record keeps only what lies between the locators (rec.punch)
+  void syncMonitor(bool force = false);   // tells the engine which tracks hear the input (sent only when it changed)
+  const NoteRec& noteTake() const { return fNotes; }
+  std::string monitorLine() const { return fMonSent; }  // tests
   bool recording() const { return fRec != RecOff; }
   std::function<void()> onRecording;  // a recording begins or ended (the metronome follows)
   // task NGP8 (rec.computer): how the next recording goes; reset after it ends
@@ -139,13 +180,53 @@ class FileServices {
 
  private:
   void registerCommands();
+  void rememberExport(const std::string& out, bool only);
+  void runExport(Exporter* ex, ui::View* panel, const ExportSettings& es, const std::string& out, bool only);
+  ui::View* fPanel = nullptr;  // the Export window opened last (it may be closed)
+  std::string lastExport(bool* only = nullptr) const;  // "" = this song was not exported on this computer yet
   Host& fHost;
   ui::Window& fWin;
   frame::AppFrame& fFrame;
   ui::ArrangeScreen* fArr;
   std::unique_ptr<Exporter> fExp;
   enum Rec { RecOff, RecStarting, RecOn, RecStopping } fRec = RecOff;
-  std::vector<std::pair<std::string, int>> fRecTracks;  // take id -> track index (-1 = a new track)
+  // ---- record.cpp
+  class RecTick;  // the frame clock wakes it (record.cpp)
+  void installRecord();
+  void installSound();                  // sound_keep.cpp: Capture's sound buffer
+  void uninstallSound();
+  std::string placeSound(const midiwin::SoundBuffer::Part& p, int track, double at);
+  void uninstallRecord();
+  void startNotes();
+  void slotSoundStart(const std::string& track, std::function<void(bool)> started);  // slot_sound.cpp
+  void slotSoundStop(std::function<void(ui::SlotSound&&)> done);
+  bool fSlotSound = false;                        // the recorder works for a slot of the Clips view
+  void recTick();                       // about 20 times a second while recording: the picture, the loop's passes
+  void writePass(bool final);
+  void endRecord(int audioTakes, int firstTrack, const std::string& err);
+  void placeTakes(const frame::Json& takes, int& n, int& first, std::string& err);
+  void drawTake(SkCanvas* c, const SkRect& area);
+  void resetOptions();
+  void recChanged();
+  std::vector<std::string> fRecAudio, fRecNotes;  // track ids of this recording ("new" = an audio track made with the take)
+  std::unique_ptr<ui::View> fTick;
+  std::unique_ptr<VoiceIn> fVoice;
+  NoteRec fNotes;
+  bool fSound = false;                            // a take holds more than exact silence
+  song::Song* fRecSong = nullptr;                 // the song it goes into
+  bool fWasPlaying = false, fHeardPlay = false;   // it played before Record; playback has begun since
+  int fPass = 0, fTakes = 0;
+  bool fLoopOn = false, fPunch = false;
+  // a recording with a fixed length (prefs rec.fixed, rec.fixedBars): how many beats after its start it ends, 0 = open
+  double fFixLen = 0, fFixFrom = 0;
+  int fFixPass = 0;             // the loop's pass it began in
+  bool fFixDone = false;        // it got there by itself
+  double fixedAt(double beat, int pass) const;       // beats since its start, loop passes counted
+  double fixedEnd(int* pass) const;                  // the song beat (and pass) it ends at
+  double fixedSeconds(double from) const;            // how long a take that began at `from` is
+  double fLoopA = 0, fLoopB = 0;
+  double fDrawnTo = 0;
+  std::string fMonSent;                           // the monitor list the engine has
 };
 
 // the pictures a .421 carries at its front: {"preview/icon.png" 512x512, "preview/wide.png" 1280x720}: the song's name,

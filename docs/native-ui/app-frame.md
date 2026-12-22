@@ -19,7 +19,7 @@ wakes from the window's frame clock (settings are saved 0.5 s after the last cha
 - **What is published:** `native-ui.yml` (job publish) adds `fortuan-native-manifest.json` to each release, made by `tools/native-app/make_manifest.py`:
   version, build, notes, and url, size and SHA-256 per platform. The app always reads it from `releases/latest/download/`. Keep stable: the two zip
   names, the `Fortuan Native` folder in the Windows zip, `--latest`, the bundle's program name.
-- **When it looks:** after the start and when the app comes to the front, at most every 4 hours, never while the song plays, records or runs the
+- **When it looks:** after the start (once the splash is gone) and when the app comes to the front, at most every 4 hours, never while the song plays, records or runs the
   benchmark; no timer. Settings > General > Look for new versions by itself turns that off. By hand: Help > Check for Updates, or Settings. A copy
   without a build number (built by hand) never looks by itself; self-tests, benchmark runs and tests have no `Host::appPath()` and no updater at all.
 - **What happens** (`core/app_update.cpp` connects `frame/updater.*`, `ai/net.h` and `frame/update_install.*`): Update now downloads into
@@ -46,7 +46,11 @@ crash offer (safe mode / start normally) -> else reopen the last project (Settin
 
 ## Not done yet (honest list)
 - Keys (native/app/ease/keys.cpp): every default key is one row of `kKeys` (command id, key, area); more keys of the same command are in `kSecond`. Never call `addShortcut` or test a letter in a view: add the command, then a row. The same key may only repeat in another area (arrange, notes); ease_test fails on a clash. Never take a key away that people know. The palette's finders (tracks, clips, sections, devices, samples, settings) live there too.
-- Native menu bar is still `AppCore::menus()` (Command enum); the registry feeds in-app menus and the palette. Moving the bar to the registry needs a platform change.
+- Hints and areas (task W1-F): a view answers `hintAt(point)` for the hint line in the top bar (parts divided by " · "; "Shift: …", "Mod: …", "Alt: …" light up while held); the drawn screens do so in native/app/ease/hints.cpp, everything else falls back to its tooltip. Change the words there when a gesture changes. A control sets `cmd` to its command id: tooltip and hint then show the current key, so never write a key into `tip`. `hitPad` makes a small control easier to hit. A Button with a right-click menu draws a small corner mark by itself. `Window::areas` lists what F6 / Shift+F6 jumps between; the active one has a thin outline. None of this draws a frame while nothing changes.
+- Native menu bar: `AppCore::menus()`: the fixed items (Command enum), then the registry's commands of `kViewItems` and `kHelpItems` (Command::FirstById + index) with a tick from the command's own state. A new item = one row there, at the end of its list; keys come from the registry (`menusNow()`).
+- Numbers on device dials have one style, in one place: `ParamDef::format` (devices/catalog.cpp): a space before the unit, at most 3 digits, no decimals on counts and percents. Never format a dial's number yourself.
+- Night, OLED care, Focus (core/comfort.*, Settings > Look): Night and the dimming are one colour filter on the frame's last copy to the screen (`Window::setVeil`), nothing is painted again. Waiting (ten minutes, the hours of the night) is one `Host::callLater`, no frames and no polling. New bright things that never move go through `ui::calmC()` while painting; a new flash looks at `ui::calmFlash`. `Host::reduceMotion` / `dimFlashing` are the computer's own switches (setting `look.systemMotion`).
+- Empty places (`emptyLine()` in arrange/draw_util.h): one quiet line that says what to do first. It must be true: ease_test does what the line says.
 - VoiceOver / UI Automation bridges are not written (the tree and the announce hook exist). Real VoiceOver needs the Mac layer.
 - Every Settings row is read by the app (task WLP): most are applied in core/app_settings.cpp, and tests/settings_test.cpp fails for a row whose id no source file names. A save keeps the old file in `song backups`.
 - **Unsaved work is never lost and the app never asks (Ilja, 14 Dec 2026; core/song_keep.cpp)**: quitting, ✕, New and opening another song write the song's changes to `<settings>/autosave/<name> ~<id>.421` with a small `.json` beside it (name, own file); so does autosave, on edits and when the app goes back, never while playing. `session.json` names the open song, its kept file, the play position, zoom, scroll and selected track; the next start brings all of that back, also a never-saved song and after a crash. Each open song has its own id, so two songs called Untitled do not meet. File > Bring back an unsaved song lists the others (20 newest). A save removes the song's kept file. When the copy cannot be written, the song stays open (a second Quit closes). A recording is put into a clip before the app closes. The page's decided old looks are dropped on purpose.
@@ -60,7 +64,7 @@ Linux + Windows): 183 rows, ids unique, every row round-trips through settings.j
 the windows open (PNGs: keys, cpu-box, whats-new, settings-<tab>). Headless full redraw: keys 8 ms, CPU box 3 ms, What is new 9-10 ms, a Settings page 9-10 ms.
 
 Rows added (same tab, label, options and default as the page's settings table): General › Start screen drawings (34); Look › Follow system
-appearance, Icon follows theme, Also recolour the tracks; Audio › Switch to Recording when I arm (choice; replaces the draft toggle in Record and
+appearance, Also recolour the tracks; Audio › Switch to Recording when I arm (choice; replaces the draft toggle in Record and
 MIDI), unplug choices = the page's three; Record and MIDI › Count-in and metronome (6), the Capture rows of the Capture window (midiwin/) get the page's labels (replace the draft Count-in number and
 Metronome while recording); Mixer › Channels (5), Each channel shows (10), Master shows (4) (the draft 3-step Strip width became the page's slider);
 Arrange › Zoom and scroll (7), Snap values = the arrangement's; Project › File (6); Export › Preset, File name, Loudness target, True-peak ceiling,
@@ -87,7 +91,7 @@ offline render of the song and of each track (stage 15/16); #tmStyle is only the
 Lessons (#lmg, #lmgO) and Workshop (#xtWs) are too big for this task.
 
 Parity ids covered: `window:ovKeys`, `window:cpuPop`, `window:uywM`, `window:toast` (already), and these setting rows (`setting:<Tab>/<label>`):
-- `setting:Look/` (4): 75%200% · Also recolour the tracks in this project · Follow system appearance · Icon follows theme
+- `setting:Look/` (4): 75%200% · Also recolour the tracks in this project · Follow system appearance
 - `setting:Arrange/` (7): Clip width · Invert direction · Sideways · Track height · Trackpad pinch zooms · Zoom · Zoom speed
 - `setting:Mixer/` (20): Cables · Channel number · dB scale · Effect slots · Fader height · Group colour band · Highest peak · Keep the master in view · Loudness and peak · Loudness target · Master strip width · Mute, solo, record · Pan · Pan control · Picture · Sends · Stereo correlation · Strip width · True peak · Volume number
 - `setting:Audio/` (10): A new device starts at 20 % of Fortuan's level · Check the output device (warns about Bluetooth, eqMac and ca · Fade in over 1.5 s for a new or returning device · Input device · Mono check: sum left and right to hear the mix in mono · Output device · Safety limiter on the master: catches sudden loud peaks befo · Swap left and right channels · Switch to Recording when I arm · When the listening device is unplugged
@@ -99,6 +103,8 @@ Parity ids covered: `window:ovKeys`, `window:cpuPop`, `window:uywM`, `window:toa
 
 ## Song files: tabs, templates, windows (task W1-A)
 
+- Undo history in the file: `history/index.json` in the web app's format (`model/pf421.h`: `History`, `readHistory`, `pack`). Every save writes the last undo and redo steps (Settings > Project, 40), nearest first until 15 % of the song's audio (32 to 256 MB) is used; a step is a list of `obj/` pieces, shared with the song's own. `Song::open` puts them back with `Store::restoreSteps` (states only, no operations). Pieces that nothing names are left out of the next save. Templates get no history. 
+- Time Machine versions in the file (`core/song_versions.cpp`, `readVersions`, `readVersion`, `pack`): the same index holds the song's versions (ids `nv-...`; the web app's own ids stay; `sr` = stars). A save writes the whole list of the Time Machine: names, hearts and stars always, then the daily ones, then the newest while there is room. Opening a song puts the file's versions into the list (`TimeMachine::takeIn`, matched by id); their data stays in the file (`Snapshot::away`, read through `fetch`). Versions of the web app are never thinned out (`earlier`). With the Time Machine off, the file keeps the versions it has; with `project.undoInFile` off, they move to the settings folder.
 - `native/app/core/song_tabs.cpp`: up to seven songs in tabs; a waiting tab keeps its song (undo, view, play position). Its right-click menu is the web app's, entry for entry. Unsaved work of a closed tab is kept (`core/song_keep.cpp`; + > Bring back an unsaved song).
 - `core/song_windows.cpp`: New project (`project.new`) and Song info (`project.songInfo`). The cover is `info.coverId` (SHA-256) and the file part `cover/cover.jpg|png`.
 - `core/templates.{h,cpp}`: the five built-in templates (the web app's layouts: groups, returns, sends, master chain). Your own are whole songs in `<settings>/templates/<name>.421` (`project.saveTemplate`: everything, or tracks, devices and mixer).

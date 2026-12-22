@@ -58,13 +58,20 @@ bool workRange(AppCore& app, double& a, double& b, std::string* from = nullptr);
 
 // a bounce in flight: the engine is polled on display frames until it answers (the arrangement only ticks while it plays)
 void bouncePending(AppCore& app, int delta);
+int pendingBounces();
 
 void installA(AppCore& app, Reg& C);
 void installClips(AppCore& app, Reg& C);
 void installB(AppCore& app, Reg& C);      // listen.cpp: references, album, Fit to headroom
 void installViews(AppCore& app, Reg& C);  // song_views.cpp: phrases, build, energy arc, maps, tour
 void installC(AppCore& app, Reg& C);      // files_c.cpp: DAWproject, bundle, signing, OSC, device import, zones, warp tool
+void installRefs(AppCore& app, Reg& C);   // references.cpp: reference tracks
+void refsPlaced(AppCore& app);            // the playhead was moved, started or stopped
+void installFair(AppCore& app, Reg& C);   // fair.cpp: a bypass with the level matched
+void installMix(AppCore& app, Reg& C);    // mixcheck.cpp: the Mix check window (task W1-E)
+void installInstWindows(AppCore& app);    // inst_windows.cpp
 void installRacks(AppCore& app, Reg& C);
+void installBounce(AppCore& app, Reg& C);  // bounce.cpp
 void installPitch(AppCore& app, Reg& C);
 void installSync(AppCore& app, Reg& C);
 void installRecComputer(AppCore& app, Reg& C);   // rec_computer.cpp (task NGP8)   // midi_sync.cpp: MIDI clock and time code (task NGP8)  // pitch_tool.cpp: the Pitch tool and its render stage (task NGP8)  // racks.cpp: Rack chains, macros, saved racks (task NGP8)

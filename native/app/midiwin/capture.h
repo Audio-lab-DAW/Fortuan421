@@ -4,6 +4,7 @@
 // up to a silence gap) into a clip, where it was played (when the song ran) or at the playhead, optionally quantised.
 // Pure logic: no window, no song. Times are seconds of any steady clock; beats are song beats (NaN = the song was stopped).
 #pragma once
+#include "song/tempo.h"
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
@@ -113,7 +114,7 @@ class CaptureRing {
   // notes of a track whose start is inside [a, b] seconds (the window's drag selection)
   std::vector<uint64_t> between(const std::string& track, double a, double b) const;
   // notes -> clip (the web's capBuild): timed when every note has beats and Place it = where I played it
-  CapturedClip build(const std::vector<uint64_t>& ids, double bpm) const;
+  CapturedClip build(const std::vector<uint64_t>& ids, double bpm, const song::SigMap* sigs = nullptr) const;
   void markUsed(const std::vector<uint64_t>& ids);
   // tracks that have notes or moves in the ring, most recent first
   std::vector<std::string> tracks() const;

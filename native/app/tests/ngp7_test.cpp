@@ -12,6 +12,8 @@
 #include <cstring>
 #include <string>
 
+#include "mixer/mixer.h"
+#include "../engine/mix/np_reference.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
@@ -21,6 +23,7 @@
 #include "json.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
+#include "rest/references.h"
 #include "rest/rest.h"
 #include "rest/analysis.h"
 #include "rest/dawproject.h"
@@ -32,6 +35,7 @@
 #include "spectral/view.h"
 #include "scene.h"
 #include "song/launcher.h"
+#include "song/shape.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -98,6 +102,23 @@ int main(int argc, char** argv) {
     fm::scene::Builder sb(song, {});
     std::string sc = fm::json::toText(sb.build());
     check(sc.find("\"nudgeUs\":5000") != std::string::npos && sc.find("\"nudgeLeadUs\":2000") != std::string::npos, "the scene carries nudgeUs and nudgeLeadUs");
+    // Sample Delay (the old page's ltNgMs / ltNgPlan): a group's goes to what plays into it, off = nothing, -200..200 in all
+    song = parse(R"({"bpm":120,"tracks":[
+      {"id":"g","kind":"group","fx":[{"id":"1","type":"sdly","on":true,"p":{"ms":10}}]},
+      {"id":"a","kind":"audio","parent":"g","out":"g","fx":[{"id":"2","type":"sdly","p":{"ms":-4}},{"id":"3","type":"sdly","on":false,"p":{"ms":50}}]},
+      {"id":"b","kind":"audio","ltNg":-20,"fx":[{"id":"4","type":"sdly","on":true,"p":{"ms":-195}}]},
+      {"id":"r","kind":"return","fx":[{"id":"5","type":"sdly","on":true,"p":{"ms":-7}}]}]})");
+    int lead = 0;
+    auto us = fm::scene::Builder(song, {}).nudgeUs(&lead);
+    check(lead == 200000 && us["b"] == 0 && us["a"] == 206000 && us["r"] == 0 && !us.count("g"),
+          "Sample Delay: group, off, limit, return (" + std::to_string(us["a"]) + " / " + std::to_string(us["b"]) + " / lead " + std::to_string(lead) + ")");
+    Value tr = parse(R"({"id":"a","kind":"audio","ltNg":5,"fx":[{"id":"c","type":"comp","on":true,"p":{}}]})");
+    check(rest::setTiming(tr, 6) && tr.get("ltNg").isNull() && tr.get("fx").size() == 2 && tr.get("fx").at(0).get("type").str() == "sdly" &&
+              fm::scene::timingMs(tr) == 6 && !rest::setTiming(tr, 6) && rest::setTiming(tr, -999) && fm::scene::timingMs(tr) == -200,
+          "an old song's own nudge moves into the Sample Delay, which stops at 200 ms");
+    Value bare = fm::scene::withoutTiming(parse(sc));
+    check(fm::json::toText(bare).find("nudge") == std::string::npos && bare.get("nodes").size() == parse(sc).get("nodes").size(),
+          "a clip rendered on its own has no timing");
     Value notes = parse("[{\"s\":0,\"l\":1,\"p\":60,\"v\":0.8,\"ch\":0},{\"s\":1,\"l\":1,\"p\":62,\"v\":0.8,\"rt\":4},{\"s\":2,\"l\":1,\"p\":64,\"v\":0.8,\"cd\":\"!first\"},"
                         "{\"s\":3,\"l\":1,\"p\":65,\"v\":0.8,\"ch\":1}]");
     Value x = fm::scene::chanceNotes("c1", notes, 7, 0);
@@ -132,22 +153,9 @@ int main(int argc, char** argv) {
       for (size_t i = 0; i < a.ch[0].size(); ++i) a.ch[0][i] = a.ch[1][i] = (float)(amp * std::sin(2 * ai::kPi * hz * i / sr));
       return a;
     };
-    ai::Audio k = sine(55, 1, 0.5, 48000);
-    check(std::fabs(rest::fundamentalHz(k, 30, 120) - 55) < 0.5, "the kick lab hears 55 Hz (" + std::to_string(rest::fundamentalHz(k, 30, 120)) + ")");
     ai::Audio up = sine(200, 4, 0.05);
     for (size_t i = up.ch[0].size() / 2; i < up.ch[0].size(); ++i) { up.ch[0][i] *= 10; up.ch[1][i] *= 10; }
-    rest::Energy e = rest::energyCurve(up, {up}, 1);
-    check(e.db.size() == 4 && e.db[3] > e.db[0] + 15 && e.count[0] == 1, "energy rises with the louder half");
     check(std::fabs(rest::loudestStart(up, 1) - 2) < 0.15, "the loudest second starts at 2 s");
-    auto fm = rest::freqMap({sine(60, 2, 0.5), sine(4000, 2, 0.5)}, 0.5, 20);
-    int lowOwn = -2, highOwn = -2;
-    for (int b = 0; b < fm.nb; ++b) {
-      if (fm.edges[b] <= 60 && fm.edges[b + 1] > 60) lowOwn = fm.own[(size_t)1 * fm.nb + b];
-      if (fm.edges[b] <= 4000 && fm.edges[b + 1] > 4000) highOwn = fm.own[(size_t)1 * fm.nb + b];
-    }
-    check(fm.nt == 4 && lowOwn == 0 && highOwn == 1, "frequency map: the low band is the first stem's, the high band the second's");
-    auto mo = rest::loudestMoments(up, 3, 0.5);
-    check(mo.size() == 3 && mo[0].t >= 2, "loudest moments come from the loud half");
   }
 
   TestHost host;
@@ -222,10 +230,14 @@ int main(int argc, char** argv) {
   for (int t = 0; t < (int)S->tracks.size(); ++t) if (S->tracks[t].kind != "group" && S->tracks[t].kind != "return") { at = t; break; }
   A->selectTrack(at);
   for (int i = 0; i < 3; ++i) R.run("lt.nudgeLate");
-  check(S->trackValue(at).get("ltNg").num() == 3, "Timing nudge: 3 ms later");
+  auto delay = [&] { Value F = S->trackValue(at).get("fx"); return F.size() ? F.at(0) : Value(); };
+  const size_t nfx = S->trackValue(at).get("fx").size();
+  check(delay().get("type").str() == "sdly" && delay().get("p").get("ms").num() == 3 && S->trackValue(at).get("ltNg").isNull(),
+        "Timing nudge: one Sample Delay at the start of the chain, 3 ms later (" + std::to_string(nfx) + " effects)");
   check(S->sceneJson(48000, "").find("\"nudgeUs\":3000") != std::string::npos, "the engine's scene delays that track 3 ms");
   R.run("lt.nudgeReset");
-  check(S->trackValue(at).get("ltNg").isNull(), "Timing nudge reset");
+  check(delay().get("p").get("ms").num() == 0 && S->trackValue(at).get("fx").size() == nfx && S->sceneJson(48000, "").find("nudgeUs") == std::string::npos,
+        "Timing nudge reset: the Sample Delay is back at 0 and the scene has no timing");
 
   // ---- device A/B on a new Proxima Centauri track
   R.run("inst.acen.add");
@@ -233,7 +245,7 @@ int main(int argc, char** argv) {
   int ac = A->selTrack;
   check(S->trackValue(ac).get("inst").get("preset").isStr() && std::string(S->trackValue(ac).get("inst").get("preset").str()) == "acen", "a Proxima Centauri track");
   R.run("inst.acen.ab");
-  check(S->trackValue(ac).get("inst").get("b").isNull(), "A/B before Set B: nothing");
+  check(S->trackValue(ac).get("inst").get("b").obj()->size() == 0 && S->trackValue(ac).get("inst").get("morph").num() == 0, "A/B before Set B: nothing");
   R.run("inst.acen.setB");
   check(S->trackValue(ac).get("inst").get("b").isObj() && S->trackValue(ac).get("inst").get("b").obj()->size() > 3, "Set B stores the knobs");
   R.run("inst.acen.ab");
@@ -328,9 +340,10 @@ int main(int argc, char** argv) {
   for (int t = 0; t < (int)S->tracks.size(); ++t) if (S->trackValue(t).get("fx").size()) { fxT = t; break; }
   A->selectTrack(fxT);
   R.run("fx.fair");
+  for (int i = 0; i < 2000 && S->tracks[fxT].fx.back().on; ++i) { for (int k = 0; k < 3; ++k) frame(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }  // its level is measured first
   Value F = S->trackValue(fxT).get("fx");
   Value last = F.at(F.size() - 1);
-  check(last.get("xf").isBool() && last.get("on").isBool() && !last.get("on").boolean(), "Fair compare switches the last effect off");
+  check(last.get("on").isBool() && !last.get("on").boolean(), "Fair compare switches the last effect off");
   R.run("fx.fairOff");
   F = S->trackValue(fxT).get("fx");
   check(F.at(F.size() - 1).get("on").boolean() && F.at(F.size() - 1).get("xf").isNull(), "End fair compare: back on");
@@ -401,37 +414,145 @@ int main(int argc, char** argv) {
     rest::Sheet* rs = rest::findSheet("refs");
     check(rs != nullptr, "Reference tracks opens");
     host.nextOpen = {out + "/ref.wav"};
-    if (ui::Button* b = findBtn(rs, "Add…")) b->onClick();
-    settle(0.1);
+    if (ui::Button* b = findBtn(rs, "Add reference…")) b->onClick();
+    waitFor([&] { return S->value().get("refs").size() == 1; });
     check(S->value().get("refs").size() == 1 && S->value().get("refs").at(0).get("lufs").num() < -5, "a reference is added with its loudness");
-    const int pv0 = A->engine().previewsPlayed, ps0 = A->engine().previewStops;
+    // as in the old app: adding one turns it on (it sounds with the song), Shift+X goes back to the mix
+    song::Engine& E = A->engine();
+    auto rkey = [&](const char* k) { return S->value().get("refs").at(0).get(k); };
+    auto btn = [&](const char* t) { return findBtn(rest::findSheet("refs"), t); };
+    auto fields = [&](auto&& self, ui::View* v, std::vector<ui::NumberField*>& nf, std::vector<ui::TextField*>& tf) -> void {
+      if (v->tip.rfind("Fine trim", 0) == 0) nf.push_back(static_cast<ui::NumberField*>(v));
+      if (v->tip.rfind("Time in the reference", 0) == 0) tf.push_back(static_cast<ui::TextField*>(v));
+      for (auto& k : v->children()) self(self, k.get(), nf, tf);
+    };
+    check(E.refOn, "a new reference is on at once");
+    check(waitFor([&] { return S->value().get("refT").get("mix").isNum(); }), "the mix is measured by itself for the match");
+    const double lufs = rkey("lufs").num(), mixL = S->value().get("refT").get("mix").num();
+    auto gainIs = [&](double db) { return std::fabs(20 * std::log10(E.refGain) - std::clamp(db, -30.0, 24.0)) < 0.05; };
+    check(gainIs(mixL - lufs), "the reference is turned to the mix's loudness");
+    for (const char* t : {"Mix", "1", "Stereo", "Mono", "Side", "Sub only", "Small speaker", "Same place", "Match loudness", "Loudest 8 bars", "the reference", "the target of my references", "\xE2\x9C\x95"})
+      check(btn(t) != nullptr, std::string("the window has ") + t);
     R.run("ref.flip");
-    check(A->engine().previewsPlayed == pv0 + 1, "Flip plays the reference");
-    settle(0.1);
-    shot("references");
-    R.run("ref.flip");
-    check(A->engine().previewStops == ps0 + 1, "Flip again: back to the mix");
-    R.run("ref.mode");
-    R.run("ref.mode");
-    if (ui::Button* b = findBtn(rest::findSheet("refs"), "Match loudness")) b->onClick();
-    check(waitFor([&] { return std::fabs(S->value().get("refs").at(0).get("gain").num()) > 0.05; }), "Match loudness gives the reference a gain");
-    S->setLoop(false, 0, 16);
-    R.run("ref.loopLoud");
-    check(waitFor([&] { return S->loopOn; }) && std::fabs(S->loopB - S->loopA - 32) < 1e-6, "Loop the loudest 8 bars");
-    check(std::fabs(S->value().get("refs").at(0).get("cue").num() - 3) < 0.3, "the reference is cued at its loudest part (3 s)");
-    rest::findSheet("refs")->close();
-  }
-  {
-    R.run("mix.mfit");
-    rest::Sheet* fs_ = rest::findSheet("mfit");
-    check(fs_ && waitFor([&] { return fs_->body->children().size() >= 3; }), "Fit to headroom lists the loudest moments");
-    shot("fit");
-    if (ui::Button* b = [&]() -> ui::Button* { for (auto& c : fs_->body->children()) if (c->canFocus()) return static_cast<ui::Button*>(c.get()); return nullptr; }()) {
-      const size_t u0 = S->history().undoSteps().size();
-      b->onClick();
-      check(S->history().undoSteps().size() == u0 + 1, "Fit: the loudest tracks turned down in one undo step");
+    check(!E.refOn, "Flip: back to the mix");
+    {
+      KeyEvent k;
+      k.key = Key::X;
+      k.mods = kShift;
+      k.down = true;
+      const bool mx = A->mixer()->hidden();
+      app->ui().focus(A);
+      app->key(k);
+      check(E.refOn && A->mixer()->hidden() == mx, "Shift+X flips and leaves the Mixer alone");
+      app->key(k);
+      check(!E.refOn, "Shift+X flips back");
     }
-    fs_->close();
+    const int p0 = E.refPlays;
+    A->locate(8);
+    R.run("ref.flip");
+    check(E.refOn && E.refPlays == p0 + 1 && std::fabs(E.refAt - 8 * 60 / S->bpm) < 0.05, "Flip again: the reference, at the same place as the song");
+    {
+      std::vector<ui::NumberField*> nf;
+      std::vector<ui::TextField*> tf;
+      fields(fields, rest::findSheet("refs"), nf, tf);
+      check(nf.size() == 1 && tf.empty(), "one trim field, no cue field yet");
+      if (nf.size() == 1) nf[0]->onChange(2);
+      check(rkey("trim").num() == 2 && gainIs(mixL - lufs + 2), "Trim goes on top of the match, at once");
+      nf[0]->onChange(0);
+    }
+    if (ui::Button* b = btn("Same place")) b->onClick();
+    check(rkey("at").str() == "cue" && btn("Cue") && btn("Cue = now"), "Start at: its own cue");
+    {
+      std::vector<ui::NumberField*> nf;
+      std::vector<ui::TextField*> tf;
+      fields(fields, rest::findSheet("refs"), nf, tf);
+      check(tf.size() == 1, "the cue's time field");
+      if (tf.size() == 1) tf[0]->onEnter("0:02");
+      check(rkey("cue").num() == 2 && std::fabs(E.refAt - 2) < 1e-6, "typing 0:02 starts it there");
+    }
+    waitFor([&] { return false; }, 30);
+    if (ui::Button* b = btn("Cue = now")) b->onClick();
+    check(rkey("cue").num() > 2 && rkey("cue").num() < 4, "Cue = now takes the place it is at");
+    A->play(0);
+    const int p1 = E.refPlays;
+    waitFor([&] { return false; }, 20);
+    check(E.refPlays == p1 + 1, "it starts with the song");
+    A->locate(40);
+    waitFor([&] { return false; }, 20);
+    check(E.refPlays == p1 + 2, "and again after a jump");
+    const int st0 = E.refStops;
+    A->stop();
+    waitFor([&] { return false; }, 60);
+    check(E.refStops == st0 + 1, "and stops with it");
+    check(rest::parseTime("1:32") == 92 && rest::parseTime("92.5") == 92.5 && rest::parseTime("x") < 0 && rest::parseTime("1:75") < 0, "times as people type them");
+    check(rest::refGainDb(-14, -9, 1) == -4 && rest::refGainDb(-14, -70, 0) == 24, "the gain, within -30 and +24 dB");
+    // the two spectra: one scale. A 1 kHz tone of -6 dB in both, once from the file and once as the engine reports it
+    {
+      files::Pcm t;
+      t.sr = 48000;
+      for (int i = 0; i < 48000; ++i) t.L.push_back((float)(0.5 * std::sin(2 * ai::kPi * 1000 * i / 48000.0)));
+      std::vector<float> mag;
+      check(rest::magsAt(t, 0.5, mag) && !rest::magsAt(t, 0.05, mag), "a window of the reference, none before its first");
+      rest::magsAt(t, 0.5, mag);
+      song::LiveSpectrum sp;
+      const double h = std::log(1000.0) / (song::LiveSpectrum::P - 1) / 2, bw = 48000.0 / 8192;
+      for (int i = 0; i < song::LiveSpectrum::P; ++i) {
+        const double f = 20 * std::exp(2 * h * i);
+        const int lo = std::max(1, (int)std::lround(f * std::exp(-h) / bw)), hi = std::max(lo, (int)std::lround(f * std::exp(h) / bw));
+        double s = 0;
+        for (int k = lo; k <= hi; ++k) s += (double)mag[(size_t)k] * mag[(size_t)k];
+        sp.db.push_back((float)(10 * std::log10(s / (hi - lo + 1) + 1e-14)));
+      }
+      const rest::Thirds a = rest::thirdsOf(mag, t.sr), b = rest::thirdsOf(sp);
+      const int k1 = 15;  // 1 kHz
+      check(std::fabs(rest::thirdHz(k1) - 1000) < 1 && a[(size_t)k1] > 100 * a[(size_t)k1 - 3], "the tone lies in its band");
+      check(std::fabs(10 * std::log10(a[(size_t)k1] / b[(size_t)k1])) < 1.5, "file and engine agree");
+      rest::Thirds m{}, q{};
+      for (int k = 0; k < rest::kThirds; ++k) { m[(size_t)k] = 1; q[(size_t)k] = k < 7 ? 1 : k < 13 ? 0.5 : 0.25; }
+      const auto L = rest::bandLights(m, q);
+      check(L.size() == 4 && L[0].state == 1 && L[1].state == 2 && L[2].state == 3 && L[1].text == "+3.0 dB, mix louder", "the four lights");
+    }
+    {  // the engine's side: the mix fades out, the reference in, no click, back to untouched
+      al::ref::Reference X;
+      auto tone = std::make_shared<const std::vector<float>>(48000, 0.5f);
+      std::vector<float> l(480, 0.25f), r(480, -0.25f);
+      X.process(l.data(), r.data(), 480, 48000);
+      check(l[479] == 0.25f && r[479] == -0.25f, "no reference: the mix is untouched");
+      auto* so = new al::pv::Sound();
+      so->sL = tone; so->rate = 48000; so->at = 0.5;
+      X.gain = 0.5f; X.on = true;
+      X.pv.play(so);
+      float last = 0.25f, step = 0;
+      auto block = [&] { l.assign(480, 0.25f); r.assign(480, -0.25f); X.process(l.data(), r.data(), 480, 48000); for (float v : r) { step = std::max(step, std::fabs(v - last)); last = v; } };
+      last = -0.25f;
+      for (int i = 0; i < 20; ++i) block();
+      check(std::fabs(l[479] - 0.25f) < 1e-3 && std::fabs(r[479] - 0.25f) < 1e-3, "the reference alone, at its gain");
+      X.on = false;
+      for (int i = 0; i < 20; ++i) block();
+      check(std::fabs(l[479] - 0.25f) < 1e-4 && std::fabs(r[479] + 0.25f) < 1e-4 && step < 0.01, "the mix again, without a click");
+      X.on = true;
+      for (int i = 0; i < 40; ++i) block();
+      check(std::fabs(r[479]) < 1e-4, "past the reference's end: silence, not the mix");
+    }
+    R.run("ref.mode");
+    R.run("ref.mode");
+    if (ui::Button* b = btn("Match loudness")) b->onClick();
+    if (ui::Button* b = btn("the target of my references")) b->onClick();
+    A->play(0);
+    waitFor([&] { return false; }, 60);
+    shot("references");
+    A->stop();
+    R.run("ref.loopLoud");
+    check(waitFor([&] { return S->loopOn && rkey("cue").num() > 2; }), "Loop the loudest 8 bars");
+    check(std::fabs(rkey("cue").num() - 3) < 0.3, "the reference is cued at its loudest part (3 s)");
+    for (int i = 0; i < 9; ++i) host.nextOpen.push_back(out + "/ref.wav");
+    if (ui::Button* b = btn("Add reference\xE2\x80\xA6")) b->onClick();
+    check(waitFor([&] { return S->value().get("refs").size() == 8; }), "eight at most");
+    R.run("ref.flip");
+    check(!E.refOn, "the mix again");
+    if (ui::Button* b = btn("\xE2\x9C\x95")) b->onClick();
+    check(S->value().get("refs").size() == 7, "a reference is removed");
+    rest::findSheet("refs")->close();
   }
   {
     R.run("arr.phrases");
@@ -459,6 +580,18 @@ int main(int argc, char** argv) {
   {
     R.run("ni.energyArc");
     check(R.find("ni.energyArc")->checked && R.find("ni.energyArc")->checked(), "Energy arc is on");
+    check(!A->arcRow->hidden() && !A->arcHead->hidden() && A->arcRow->children().size() == 1, "it has its own row under the ruler");
+    waitFor([&] { return false; }, 200);
+    ui::View* lane = A->arcRow->children()[0].get();
+    lane->pointer({PointerEvent::Move, 0, 0}, {(float)((20.5 - A->view().x0) * A->view().ppb), 20});
+    waitFor([&] { return false; }, 5);
+    shot("energy-arc-point");
+    lane->pointer({PointerEvent::Down, 0, 0, 0}, {(float)((20.5 - A->view().x0) * A->view().ppb), 20});
+    check(A->cursor() == 20, "a click in the row moves the playhead there");
+    lane->pointer({PointerEvent::Down, 0, 0, 1}, {200, 20});
+    waitFor([&] { return false; }, 5);
+    shot("energy-arc-menu");
+    app->ui().closeLayersAbove(nullptr);
     R.run("ni.drawArc");
     check(rest::findSheet("drawArc") != nullptr, "Draw your energy line opens");
     std::vector<Value> tv;
@@ -469,31 +602,6 @@ int main(int argc, char** argv) {
     rest::findSheet("drawArc")->close();
     R.run("ni.energyArc");
     check(!R.find("ni.energyArc")->checked(), "Energy arc is off");
-  }
-  {
-    S->setLoop(true, 0, 32);
-    R.run("ni.freqMap");
-    rest::Sheet* fmS = rest::findSheet("freqMap");
-    check(fmS && waitFor([&] { return fmS->body->children().size() >= 2; }), "Frequency map draws");
-    settle(0.1);
-    shot("freq-map");
-    fmS->close();
-    R.run("ni.kickBass");
-    if (rest::Sheet* kb = rest::findSheet("kickBass")) {
-      check(waitFor([&] { return kb->body->children().size() >= 3; }), "Kick and bass lab measures");
-      shot("kick-bass");
-      kb->close();
-    } else check(true, "Kick and bass lab: no kick or bass track named in this song (a notice)");
-    int ljT = -1;
-    for (int t = 0; t < (int)S->tracks.size() && ljT < 0; ++t) if (!S->tracks[t].fx.empty() && !S->tracks[t].clips.empty()) ljT = t;
-    A->selectTrack(ljT);
-    R.run("ni.levelJourney");
-    rest::Sheet* lj = rest::findSheet("journey");
-    check(lj && waitFor([&] { return lj->body->children().size() >= 1; }), "Level journey draws a bar per device");
-    settle(0.1);
-    shot("level-journey");
-    if (lj) lj->close();
-    S->setLoop(false, 0, 16);
   }
   R.run("ni.harmonicRuler");
   check(P.flag("view.harmonicRuler") && spectral::noteRuler(), "Harmonic ruler on");
@@ -618,7 +726,7 @@ int main(int argc, char** argv) {
   check(A->song() == S, "still the same song");
   {
     int expect = 0, notes0 = -1;
-    for (auto& t : S->tracks) if (!t.bus && !t.group) ++expect;
+    expect = (int)S->tracks.size();  // groups and returns too
     for (auto& t : S->tracks) for (auto& c : t.clips) if (c.midi && notes0 < 0 && !c.notes.empty()) notes0 = (int)c.notes.size();
     std::string err;
     check(rest::exportDawproject(*S, out + "/song.dawproject", err) && fs::exists(out + "/song.dawproject"), "Export as DAWproject (" + err + ")");
@@ -632,11 +740,100 @@ int main(int argc, char** argv) {
       for (size_t k = 0; k < v.get("tracks").at(i).get("clips").size() && notes1 < 0; ++k)
         if (v.get("tracks").at(i).get("clips").at(k).get("notes").size()) notes1 = (int)v.get("tracks").at(i).get("clips").at(k).get("notes").size();
     check(notes1 == notes0 && notes0 > 0, "the first MIDI clip keeps its " + std::to_string(notes0) + " notes");
+    {  // groups, returns, sends, automation, markers, tempo changes, warps, fades; and what was left out
+      song::Song X;
+      X.openValue(parse(R"({"bpm":120,"sigN":3,"sigD":4,"master":-3,"tempo":[{"b":32,"bpm":140,"ramp":false}],"tracks":[
+        {"id":"g","kind":"group","name":"Drums & bass","color":"#ff0000","vol":0.5,"clips":[],"fx":[{"id":"e","type":"eq","p":{}}]},
+        {"id":"k","kind":"audio","name":"Kick","grp":"g","vol":0.7,"pan":-0.5,"sends":{"r":0.4},"sendPre":{"r":true},"clips":[],"fx":[]},
+        {"id":"b","kind":"inst","name":"Bass","grp":"g","mute":true,"vol":0.8,"clips":[{"id":"c1","name":"Riff","start":4,"len":8,"off":2,"notes":[{"p":40,"s":3,"l":1,"v":0.9}],"env":{"vol":[{"b":0,"v":1}]}}],"fx":[]},
+        {"id":"p","kind":"inst","name":"Pad","out":"r","solo":true,"clips":[],"fx":[]},
+        {"id":"r","kind":"return","name":"Echo","vol":1,"clips":[],"fx":[]}],
+        "sections":[{"id":"s1","name":"Intro","start":0,"len":16,"color":"#00ff00"},{"id":"s2","name":"Drop <1>","start":16,"len":16,"color":"#0000ff"}],
+        "pauto":{"t:k:vol":[{"b":0,"v":0.2},{"b":16,"v":0.9},{"b":20,"v":0.4,"s":"h"},{"b":24,"v":0.6}],"t:k:pan":[{"b":0,"v":0,"c":0.6},{"b":8,"v":1}],
+                 "t:b:sd-r":[{"b":0,"v":0},{"b":4,"v":0.5}],"t:g:fx:e:gain":[{"b":0,"v":0.5}],"t:p:vol":[{"b":0,"v":0.5}]},"pautoOff":{"t:p:vol":true}})"), "rich");
+      fs::create_directories(out + "/daw-x");
+      X.writeAudio(out + "/daw-x", err);
+      std::vector<float> L(96000);
+      for (size_t i = 0; i < L.size(); ++i) L[i] = std::sin(i * 0.03f) * 0.4f;
+      const std::string buf = X.addAudio(L, {}, 48000, err), clip = X.addAudioClip(1, buf, 8, "Loop");
+      X.editClip(clip, "test", [](Value& c) { c = fm::objWith(fm::objWith(c, fm::key("fi"), num(0.25)), fm::key("len"), num(6)); return true; });
+      std::vector<song::WarpPt> wp = {{0, 0}, {1, 3}, {2, 6}};
+      X.setWarp(clip, true, &wp, false);
+      std::vector<std::string> gone, gone2;
+      check(rest::exportDawproject(X, out + "/rich.dawproject", err, &gone), "a song with groups and automation goes out " + err);
+      auto says = [](const std::vector<std::string>& v, const char* t) { for (auto& l : v) if (l.find(t) != std::string::npos) return true; return false; };
+      check(says(gone, "Effects: ") && says(gone, "switched off") && says(gone, "Envelopes inside 1 clip") && says(gone, "Automation of 1 instrument or effect knob"),
+            "it says what was left out");
+      for (auto& l : gone) std::printf("     left out: %s\n", l.c_str());
+      Value w;
+      std::vector<rest::DawAudioClip> wa;
+      check(rest::readDawproject(out + "/rich.dawproject", out + "/daw", w, wa, err, &gone2), "and comes back " + err);
+      song::Song Y;
+      Y.openValue(w, "back");
+      check(Y.tracks.size() == 5 && Y.tracks[0].group && Y.tracks[1].grp == Y.tracks[0].id && Y.tracks[2].grp == Y.tracks[0].id && Y.tracks[4].kind == "return",
+            "the group holds its two tracks, the return is a return");
+      if (Y.tracks.size() == 5) {
+        const std::string r = Y.tracks[4].id, k = Y.tracks[1].id;
+        check(Y.tracks[1].sends.size() == 1 && Y.tracks[1].sends[0].first == r && std::fabs(Y.tracks[1].sends[0].second - 0.4) < 1e-6 && Y.tracks[1].sendPre.size() == 1,
+              "the send, its level and before the fader");
+        check(Y.tracks[3].out == r && Y.tracks[1].out.empty() && Y.tracks[3].solo && Y.tracks[2].mute && std::fabs(Y.tracks[1].pan + 0.5) < 1e-6 && std::fabs(Y.masterDb + 3) < 0.01,
+              "outputs, solo, mute, pan and the master level");
+        auto same = [&](const char* a, const std::string& b) {
+          double worst = 0;
+          if (!Y.pauto.count(b)) return 9.0;
+          for (double t = 0; t < 26; t += 0.1) worst = std::max(worst, std::fabs(song::ptsAt(X.pauto.at(a), t, 0) - song::ptsAt(Y.pauto.at(b), t, 0)));
+          return worst;
+        };
+        const double v = same("t:k:vol", "t:" + k + ":vol"), p = same("t:k:pan", "t:" + k + ":pan"), d = same("t:b:sd-r", "t:" + Y.tracks[2].id + ":sd-" + r);
+        check(v < 0.025 && p < 0.025 && d < 0.025, "volume, pan and send automation keep their lines (off by " + std::to_string(v) + ", " + std::to_string(p) + ", " + std::to_string(d) + ")");
+        check(Y.tracks[1].lanes.size() == 2, "their lanes are open under the track");
+        check(Y.tracks[2].clips.size() == 1 && Y.tracks[2].clips[0].off == 2 && Y.tracks[2].clips[0].notes.size() == 1 && Y.tracks[2].clips[0].notes[0].p == 40 &&
+                  std::fabs(Y.tracks[2].clips[0].notes[0].s - 1) < 1e-6, "the MIDI clip with its offset");
+      }
+      check(Y.sections.size() == 2 && Y.sections[1].name == "Drop <1>" && Y.sections[0].len == 16, "sections come back from the markers");
+      check(w.get("tempo").size() == 1 && w.get("tempo").at(0).get("bpm").num() == 140 && w.get("sigN").num() == 3, "tempo change and time signature");
+      check(wa.size() == 1 && wa[0].track == 1 && wa[0].warp.size() == 3 && std::fabs(wa[0].warp[1].second - 3) < 1e-6 && std::fabs(wa[0].fi - 0.25) < 1e-6 && wa[0].len == 6,
+            "the audio clip with its warp markers and fade");
+    }
+    {  // as Bitwig writes it: clips inside clips, loops, folders with a master role, decibels
+      const std::string xml = R"(<?xml version="1.0" encoding="UTF-8"?><Project version="1.0"><Application name="Bitwig Studio" version="5.0"/>
+        <Transport><Tempo max="666" min="20" unit="bpm" value="150" id="id0"/><TimeSignature denominator="4" numerator="4" id="id1"/></Transport>
+        <Structure><Track contentType="tracks" loaded="true" id="t0" name="Bus"><Channel role="master" destination="m" id="c0"><Volume unit="decibel" value="-6" id="v0"/></Channel>
+          <Track contentType="notes" loaded="true" id="t1" name="Lead"><Channel role="regular" destination="c0" id="c1"><Devices><ClapPlugin deviceName="Surge XT" deviceRole="instrument"/></Devices><Volume unit="linear" max="2" min="0" value="1" id="v1"/></Channel></Track>
+          <Track contentType="audio" loaded="true" id="t2" name="Beat"><Channel role="regular" destination="m" id="c2"/></Track></Track>
+          <Track contentType="audio notes" id="t9" name="Master"><Channel role="master" id="m"/></Track></Structure>
+        <Arrangement id="a"><Lanes timeUnit="beats" id="l">
+          <Lanes track="t1" id="l1"><Clips id="x1"><Clip time="8" duration="10" playStart="1" loopStart="0" loopEnd="4" name="Arp"><Notes id="n"><Note time="0" duration="0.5" key="60" vel="0.5"/><Note time="2" duration="0.5" key="64" vel="0.5"/></Notes></Clip></Clips>
+            <Points id="p"><Target parameter="v1"/><RealPoint time="0" value="1" interpolation="linear"/><RealPoint time="8" value="0.5" interpolation="linear"/></Points>
+            <Points id="p2"><Target parameter="cutoff"/><RealPoint time="0" value="1"/></Points></Lanes>
+          <Lanes track="t2" id="l2"><Clips id="x2"><Clip time="4" duration="8" playStart="0" name="Break"><Clips id="x3"><Clip time="0" duration="8" contentTimeUnit="beats" playStart="2">
+            <Warps contentTimeUnit="seconds" timeUnit="beats" id="w"><Audio channels="1" duration="4" sampleRate="48000"><File path="audio/b.wav"/></Audio><Warp time="0" contentTime="0"/><Warp time="12" contentTime="4"/></Warps></Clip></Clips></Clip></Clips></Lanes>
+        </Lanes></Arrangement></Project>)";
+      fm::zip::Writer z;
+      z.add("project.xml", xml, true);
+      z.add("audio/b.wav", "RIFF", false);
+      z.finish();
+      { std::ofstream o(out + "/bitwig.dawproject", std::ios::binary); o.write(z.bytes().data(), (std::streamsize)z.bytes().size()); }
+      Value w;
+      std::vector<rest::DawAudioClip> wa;
+      std::vector<std::string> gone;
+      check(rest::readDawproject(out + "/bitwig.dawproject", out + "/daw", w, wa, err, &gone), "a project as Bitwig writes it opens " + err);
+      song::Song Y;
+      Y.openValue(w, "bitwig");
+      check(Y.tracks.size() == 3 && Y.tracks[0].group && Y.tracks[1].grp == Y.tracks[0].id && Y.tracks[2].out == "master" && std::fabs(Y.tracks[0].vol - 0.501) < 0.001,
+            "its folder is a group, with levels in decibels");
+      const auto& C = Y.tracks[1].clips;
+      check(C.size() == 3 && C[0].start == 8 && C[0].len == 3 && C[0].off == 1 && C[1].start == 11 && C[1].len == 4 && C[1].off == 0 && C[2].start == 15 && C[2].len == 3,
+            "a looped clip becomes one clip per round (" + std::to_string(C.size()) + ")");
+      check(wa.size() == 1 && wa[0].start == 4 && wa[0].len == 8 && wa[0].off == 2 && wa[0].warp.size() == 2, "a clip inside a clip comes once, at the right place");
+      check(gone.size() == 2 && gone[0].find("Surge XT") != std::string::npos, "plug-ins and other automation are named as left out");
+    }
     host.nextOpen = {out + "/song.dawproject"};
     R.run("file.importDawproject");
     settle(0.3);
     check(A->song() && A->song() != S && (int)A->song()->tracks.size() == expect && std::fabs(A->song()->bpm - 131) < 1e-6,
           "Open a DAWproject: a new song with the tracks and the tempo");
+    shot("dawproject-left-out");
   }
 
 

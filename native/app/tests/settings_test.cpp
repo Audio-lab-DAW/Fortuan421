@@ -14,6 +14,7 @@
 #include <string>
 
 #include "core/app_core.h"
+#include "core/track_presets.h"
 #include "core/ui/anim.h"
 #include "core/ui/materials.h"
 #include "files/audio.h"
@@ -21,6 +22,7 @@
 #include "zip.h"
 #include "frame/frame.h"
 #include "frame/windows_more.h"
+#include "frame/settings_backup.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -184,7 +186,7 @@ void testSchema(const std::string& out) {
     defineSettings(p);
     for (auto& t : settingsSchema())
       for (auto& r : t.rows) {
-        if (r.kind == SettingRow::Header || r.kind == SettingRow::Action) continue;
+        if (!hasValue(r)) continue;
         p.set(r.id, otherValue(r));
       }
     p.save();
@@ -194,7 +196,7 @@ void testSchema(const std::string& out) {
   q.load();
   for (auto& t : settingsSchema())
     for (auto& r : t.rows) {
-      if (r.kind == SettingRow::Header || r.kind == SettingRow::Action) continue;
+      if (!hasValue(r)) continue;
       ++n;
       if (q.get(r.id).dump() == otherValue(r).dump() && !q.isDefault(r.id)) ++ok;
       else std::printf("     no round trip: %s\n", r.id.c_str());
@@ -228,7 +230,7 @@ void testWired() {
   int dead = 0;
   for (auto& t : settingsSchema())
     for (auto& r : t.rows) {
-      if (r.kind == SettingRow::Header || r.kind == SettingRow::Action) continue;
+      if (!hasValue(r)) continue;
       if (all.find("\"" + r.id + "\"") == std::string::npos) { ++dead; std::printf("     nothing reads %s\n", r.id.c_str()); }
     }
   check(all.size() > 100000 && dead == 0, "Every setting is read somewhere (" + std::to_string(dead) + " dead)");
@@ -257,6 +259,8 @@ void testApplied(const std::string& out) {
   P.set("general.tooltips", Json(false)); check(!a.ui().tipsOn, "Tooltips off");
   P.set("look.reduceMotion", Json(true)); check(ui::Tween::instant, "Fewer animations");
   P.set("look.reduceMotion", Json(false));
+  P.set("look.dragChange", Json(false)); check(!ui::Dial::turnNumber, "Change while turning a dial off");
+  P.set("look.dragChange", Json(true)); check(ui::Dial::turnNumber, "and on");
   P.set("performance.lightest", Json(true));
   check(ui::Tween::instant && !ui::texturesOn && ui::MeterView::rate == 15, "Lightest look: no lights, texture or motion, slower meters");
   P.set("performance.lightest", Json(false));
@@ -285,8 +289,10 @@ void testApplied(const std::string& out) {
   auto& tm = r.fr().timeMachine;
   check(tm.list().size() >= 3, "Time Machine: a version at each save");
   std::string data;
-  tm.read(tm.list().at(1).id, &data);
-  r.fr().restoreProject(data, tm.list().at(1).label);
+  int v131 = 0;
+  for (auto& s : tm.list()) if (s.song == song && s.bpm == 131) v131 = s.id;
+  tm.read(v131, &data);
+  r.fr().restoreProject(data, "the version at 131 BPM");
   check(A->song()->bpm == 131, "Time Machine: back to an earlier version");
   A->song()->undo(); check(A->song()->bpm == 132, "Time Machine: Undo returns");
   A->song()->setBpm(140);
@@ -305,8 +311,15 @@ void testApplied(const std::string& out) {
     check(ok && c.bpm == 140 && c.tracks.size() == A->song()->tracks.size() && !c.empty(), "The autosave opens and holds the changes");
   }
   check(A->song()->dirty() && A->song()->path == song, "Autosave leaves the song where it was");
-  A->save();
+  r.settle(5);  // earlier notices are gone
+  r.fr().cmds.run("project.save");
   check(kept().empty(), "A save removes its autosave");
+  {
+    int n = 0;
+    std::function<void(View*)> walk = [&](View* v) { n += v->describe().rfind("Saved", 0) == 0; for (auto& k : v->children()) walk(k.get()); };
+    for (View* l : r.win().layers()) walk(l);
+    check(n == 1 && r.findAny("Saved Test.421"), "Saving says so once, with the file's name (" + std::to_string(n) + ")");
+  }
   check(a.closeAsked() && !r.asks() && kept().empty(), "Nothing unsaved: quits at once");
 
   // ended from outside (kill, a script): no question, the changes stay in the autosave, and it does not count as a crash
@@ -446,6 +459,21 @@ void testTabs(const std::string& out) {
     r.shot("song-tabs");
     r.click(r.find(r.win().root(), "tab • One"));
     check(a.tab() == 0 && A->song()->bpm == 102 && A->song()->dirty() && A->view().ppb == 22 && A->cursor() == 6, "A click: the first song as it was left, with its place and zoom");
+    {  // the Time Machine keeps each tab's versions with its own song
+      a.switchTab(1);
+      A->song()->setBpm(131);
+      const std::string mine = A->song()->name;
+      a.switchTab(0);
+      int of1 = 0, wrong = 0;
+      for (const frame::Snapshot& v : r.fr().timeMachine.list()) {
+        of1 += v.bpm == 131 && v.song.find(mine) != std::string::npos;
+        wrong += (v.bpm == 131 || v.bpm == 129) && v.song == one;
+      }
+      check(of1 == 1 && wrong == 0, "Leaving a tab with changes keeps a version of that song, not of the other one");
+      a.switchTab(1);
+      A->song()->setBpm(129);
+      a.switchTab(0);
+    }
     A->undo();
     check(A->song()->bpm == 101, "Its undo steps are still there");
     A->redo();
@@ -646,6 +674,127 @@ void testTemplates(const std::string& out) {
       check(q->save("", err) && has("preview/wide.png") && fs::exists(fs::path(q->path).replace_extension(".png")), "The picture beside the song");
       p.set("project.pngNext", Json(false));
     }
+    {  // Undo and Redo work again after the song was closed and opened (the web app's history in the file)
+      song::Song* q = A->song();
+      auto& p = r.fr().prefs;
+      std::string err;
+      const std::string file = r.out + "/With undo.421", again = r.out + "/With undo 2.421";
+      auto part = [&](const std::string& f, const char* n) { std::string b, t; fm::zip::Reader z; return readFile(f, &b) && z.open(b, err) && z.get(n, 1u << 24, t, err) ? t : std::string(); };
+      auto pieces = [&](const std::string& f) { std::string b; fm::zip::Reader z; int n = 0; if (readFile(f, &b) && z.open(b, err)) for (auto& e : z.entries()) n += e.name.rfind("obj/", 0) == 0; return n; };
+      song::Song w;
+      check(w.openValue(q->value(), "undo") && !w.canUndo(), "A fresh song has no steps");
+      const std::string was = fm::json::toText(w.value().get("tracks"));
+      for (int i = 0; i < 50; ++i) w.setBpm(100 + i);
+      w.setTrackFlag(0, "mute", !w.tracks[0].mute);
+      w.setBpm(60);
+      w.undo();
+      w.undo();
+      check(w.bpm == 149 && w.saveCopy(file, err), "Saved with steps to undo and two to redo " + err);
+      song::Song b;
+      check(b.open(file, err) && b.bpm == 149 && !b.dirty(), "It opens as it was saved " + err);
+      check(b.history().undoSteps().size() == 40 && b.history().redoSteps().size() == 2, "40 steps back and 2 forward came with it");
+      check(b.undoLabel() == w.undoLabel() && b.redoLabel() == w.redoLabel(), "The steps keep their names");
+      check(b.undo() && b.bpm == 148 && b.undo() && b.bpm == 147 && b.dirty(), "Undo goes back through them");
+      check(b.redo() && b.redo() && b.bpm == 149, "Redo comes forward again");
+      check(fm::json::toText(b.value().get("tracks")) == was, "The tracks are the same after it");
+      check(b.redo() && b.tracks[0].mute != w.tracks[0].mute && b.redo() && b.bpm == 60 && !b.canRedo(), "Redo reaches the newest step");
+      b.undo();
+      check(b.save(again, err), "It is saved a second time " + err);
+      song::Song c;
+      check(c.open(again, err) && c.history().undoSteps().size() == 40 && c.history().redoSteps().size() == 1 && c.undo() && c.bpm == 149, "The second file has the steps too");
+      c.setBpm(77);
+      check(!c.canRedo() && c.undo() && c.bpm == 149, "A new change after opening is a step of its own");
+      const int n0 = pieces(again);
+      for (int i = 0; i < 3; ++i) { song::Song d; d.open(again, err); d.save(again, err); }
+      check(pieces(again) == n0, "Saving again and again does not make the file grow");
+      p.set("project.undoKeep", Json("20"));
+      check(w.saveCopy(file, err) && b.open(file, err) && b.history().undoSteps().size() == 20, "Settings: 20 steps");
+      p.set("project.undoKeep", Json("40"));
+      p.set("project.undoInFile", Json(false));
+      check(w.saveCopy(file, err) && part(file, "history/index.json").empty() && b.open(file, err) && !b.canUndo() && b.bpm == 149, "Switched off, the file has no history");
+      p.set("project.undoInFile", Json(true));
+      check(w.saveCopy(file, err, false) && part(file, "history/index.json").empty(), "A template gets none");
+    }
+    {  // Start me a loop: three tracks, one undo
+      song::Song* q = A->song();
+      const size_t n = q->tracks.size();
+      size_t back = 0;
+      while (back < n && q->tracks[n - 1 - back].kind == "return") ++back;
+      const size_t at = n - back;
+      A->locate(9);
+      r.fr().cmds.run("project.startLoop");
+      check(q->tracks.size() == n + 3 && q->tracks[at].name == "Drums" && q->tracks[at].clips.size() == 1 && q->tracks[at].clips[0].start == 8 && q->tracks[at + 2].clips[0].notes.size() >= 12,
+            "Start me a loop: drums, bass and chords at the playhead's bar");
+      check(q->loopOn && q->loopA == 8 && q->loopB == 24, "The loop is around them");
+      r.settle(0.1);
+      r.shot("start-loop");
+      A->undo();
+      check(A->song()->tracks.size() == n && !(q->loopOn && q->loopB == 24), "One undo takes it all back");
+      q = A->song();
+      check(q->addSig(0, 3, 4), "The song in 3/4");
+      A->locate(7);
+      r.fr().cmds.run("project.startLoop");
+      check(q->tracks[at].name == "Drums" && q->tracks[at].clips[0].start == 6 && q->loopA == 6, "In 3/4 it starts at the bar's own start");
+      A->undo();
+      A->undo();
+      check(A->song()->tracks.size() == n && A->song()->sigs.flat(), "Both undone");
+    }
+    {  // a whole track as a preset: its sound, effects, mixer settings and samples, without the clips
+      std::string err;
+      song::Song from, to;
+      const std::string file = r.out + "/Track preset.421", dir = r.out + "/preset-tmp";
+      auto V = [](const char* json) { fm::Value v; std::string e; fm::json::read(json, v, e); return v; };
+      check(from.openValue(V(R"({"bpm":120,"tracks":[
+        {"id":"g","kind":"group","name":"Bus","vol":0.5,"clips":[],"fx":[{"id":"f1","type":"eq","p":{"g":3}},{"id":"f2","type":"comp","p":{"sc":{"src":"a"}}},{"id":"f3","type":"comp","p":{"sc":{"src":"b"}}},{"id":"f4","type":"duck","p":{"src":"r1"}}]},
+        {"id":"a","kind":"audio","name":"Kick","grp":"g","mute":true,"vol":0.7,"sends":{"r1":0.4,"r9":0.2},"inst":{"buf":"smp1"},"clips":[{"id":"c1","start":0,"len":4}],"fx":[]},
+        {"id":"b","kind":"audio","name":"Other","clips":[],"fx":[]},
+        {"id":"r1","kind":"return","name":"Echo","clips":[],"fx":[]},{"id":"r9","kind":"return","name":"Gone","clips":[],"fx":[]}]})"), "from"), "a song with a group");
+      fs::create_directories(r.out + "/preset-from");
+      from.writeAudio(r.out + "/preset-from", err);
+      std::vector<float> L(4800);
+      for (size_t i = 0; i < L.size(); ++i) L[i] = std::sin(i * 0.05f) * 0.5f;
+      check(!from.addAudioAs("smp1", L, {}, 48000, err).empty(), "with a sample " + err);
+      check(trackpresets::saveTrack(from, 0, file, err), "The group is saved as a track preset " + err);
+      to.openValue(V(R"({"bpm":90,"tracks":[{"id":"a","kind":"audio","name":"Mine","clips":[],"fx":[]},{"id":"zz","kind":"return","name":"Echo","clips":[],"fx":[]}]})"), "to");
+      fs::create_directories(r.out + "/preset-to");
+      to.writeAudio(r.out + "/preset-to", err);
+      fs::create_directories(dir);
+      err.clear();
+      auto got = trackpresets::loadTracks(to, file, dir, err);
+      check(got.size() == 2 && got[0].get("name").str() == "Bus" && got[1].get("name").str() == "Kick", "It comes back with the tracks inside it " + err);
+      if (got.size() == 2) {
+        check(got[1].get("id").str() != "a" && got[1].get("grp").str() == got[0].get("id").str(), "The ids are new and the track is still in its group");
+        check(got[1].get("clips").size() == 0 && got[1].get("vol").num() == 0.7 && got[0].get("fx").at(0).get("p").get("g").num() == 3, "No clips, the same mixer settings and effects");
+        check(got[1].get("sends").get("zz").num() == 0.4 && got[1].get("sends").size() == 1, "Sends go to the return with the same name, others are left out");
+        fm::Value F = got[0].get("fx");
+        check(F.at(1).get("p").get("sc").get("src").str() == got[1].get("id").str() && F.at(2).get("p").get("sc").get("src").str().empty() && F.at(3).get("p").get("src").str() == "zz",
+              "Sidechains follow: a track inside, none, a track with the same name");
+        check(!to.wavPath(std::string(got[1].get("inst").get("buf").str())).empty(), "The sample came along");
+      }
+      check(fs::is_empty(dir), "Nothing is left behind");
+      // by hand: the track menu's list
+      song::Song* q = A->song();
+      const size_t n = q->tracks.size();
+      const std::string nm = q->tracks[0].name;
+      A->onTrackPresets(0, {300, 120});
+      r.settle(0.2);
+      r.shot("track-presets-empty");
+      check(r.findAny("No track presets yet") != nullptr, "The menu says when there are none");
+      r.closeAll();
+      const std::string own = r.host.settingsDir() + "/presets/tracks/My kick.421";
+      fs::create_directories(fs::path(own).parent_path());
+      check(trackpresets::saveTrack(*q, 0, own, err), "A track of the open song is saved " + err);
+      A->selTrack = 0;
+      A->onTrackPresets(0, {300, 120});
+      r.settle(0.2);
+      r.shot("track-presets");
+      check(r.findAny("My kick") != nullptr, "It is in the menu");
+      r.closeAll();
+      trackpresets::add(*r.app, own);
+      check(q->tracks.size() == n + 1 && q->tracks[1].name == nm, "Choosing it adds the track under the selected one");
+      check(q->undo() && q->tracks.size() == n, "One Undo takes it away");
+      A->edited(true);
+    }
     {  // Settings > Export: presets of your own
       auto& p = r.fr().prefs;
       p.set("export.preset", Json("cd"));
@@ -707,6 +856,211 @@ void testTemplates(const std::string& out) {
   }
 }
 
+// Settings > Layout by hand: the blocks of the small window move the real rows (the old app's Layout page)
+void testLayout(const std::string& out, const std::string& song) {
+  const std::string dir = out + "/state/layout";
+  fs::remove_all(dir);
+  {
+    Rig r(dir, out);
+    if (song.empty()) r.app->newSong(""); else r.app->openSong(song);
+    r.settle();
+    ui::ArrangeScreen* A = r.app->arrangement();
+    auto top = [&](View* v) { return v->winRect().top(); };
+    View *map = A->mapPanel(), *tr = A->transportRow(), *body = A->timeline(), *heads = A->headers();
+    auto dock = [&]() -> View* { return r.app->devicesDock(); };
+    if (dock()->hidden()) { r.app->showDevices(true); r.settle(); }
+    check(top(body) < top(dock()) && top(dock()) < top(tr) && top(tr) < top(map), "Layout: tracks, devices, transport, Map from top to bottom");
+    auto open = [&] { openSettings(r.win(), r.fr().prefs, nullptr, "layout"); r.settle(); return r.findAny("Miniature layout"); };
+    auto drag = [&](SkPoint a, SkPoint b) {
+      r.app->pointer({PointerEvent::Down, a.x(), a.y(), 0, 1, 0});
+      for (int i = 1; i <= 8; ++i) { r.app->pointer({PointerEvent::Move, a.x() + (b.x() - a.x()) * i / 8, a.y() + (b.y() - a.y()) * i / 8, 0, 0, 0}); r.frame(); }
+      r.app->pointer({PointerEvent::Up, b.x(), b.y(), 0, 1, 0});
+      r.settle();
+    };
+    View* mini = open();
+    check(mini != nullptr, "Layout: the small window is on the page");
+    if (!mini) return;
+    SkRect m = mini->winRect();
+    drag({m.centerX(), m.bottom() - 20}, {m.centerX(), m.top() + 6});
+    check(r.fr().prefs.text("layout.order") == "map,arr,fx,tr" && top(map) < top(body) && map->winRect().bottom() <= top(body), "Layout: the Map dragged above the tracks");
+    m = mini->winRect();
+    drag({m.left() + 20, m.top() + 70}, {m.right() - 20, m.top() + 70});
+    check(A->headersRight() && heads->winRect().left() >= body->winRect().right(), "Layout: the track headers dragged to the right");
+    r.shot("layout_settings");
+    r.closeAll();
+    r.shot("layout_map_top_headers_right");
+    const SkRect mr = map->winRect();
+    drag({mr.centerX(), mr.bottom() - 1.5f}, {mr.centerX(), mr.bottom() + 38.5f});
+    check(std::fabs(map->winRect().height() - mr.height() - 40) < 1.5f && map->winRect().top() == mr.top(), "Layout: the Map above the tracks grows from its lower edge");
+    r.fr().prefs.set("layout.order", Json(std::string("tr,fx,arr,map")));
+    r.settle();
+    check(top(tr) < top(dock()) && top(dock()) < top(body) && top(body) < top(map), "Layout: transport and devices above the tracks");
+    r.shot("layout_devices_top");
+    A->toggleMap();
+    r.settle();
+    check(map->hidden() && !r.fr().prefs.flag("layout.map"), "Layout: hiding the Map is remembered");
+    r.fr().prefs.save();
+  }
+  Rig r(dir, out);
+  if (song.empty()) r.app->newSong(""); else r.app->openSong(song);
+  r.settle();
+  ui::ArrangeScreen* A = r.app->arrangement();
+  check(A->mapPanel()->hidden() && A->headersRight() && A->transportRow()->winRect().top() < A->timeline()->winRect().top() &&
+            std::fabs(A->mapPanel()->panelHeight - 150) < 1.5f, "Layout: the next start has the same layout");
+  openSettings(r.win(), r.fr().prefs, nullptr, "layout");
+  r.settle();
+  View* b = r.findAny("Classic");
+  if (b) { const SkRect w = b->winRect(); r.app->pointer({PointerEvent::Down, w.centerX(), w.centerY(), 0, 1, 0}); r.app->pointer({PointerEvent::Up, w.centerX(), w.centerY(), 0, 1, 0}); r.settle(); }
+  check(b && !A->headersRight() && A->transportRow()->winRect().top() > A->timeline()->winRect().top(), "Layout: Classic brings the usual order back");
+  r.closeAll();
+}
+
+// the Time Machine's versions travel in the song file (as the web app did it), the ones it made too
+void testVersionsInFile(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "versions").string(), file = dir + "/Song.421";
+  fs::remove_all(dir);
+  std::string err;
+  auto index = [&](const std::string& f) { std::string b, t; fm::zip::Reader z; return readFile(f, &b) && z.open(b, err) && z.get("history/index.json", 1u << 24, t, err) ? t : std::string(); };
+  auto of = [](Rig& r, const std::string& f) { return r.fr().timeMachine.listOf(f); };
+  auto named = [&](Rig& r, const std::string& f, const std::string& label) { for (auto& s : of(r, f)) if (s.label == label) return s; return Snapshot(); };
+  auto bpmOf = [&](Rig& r, int id) { std::string d; fm::Value v; return r.fr().timeMachine.read(id, &d) && fm::json::read(std::string_view(d).substr(d.find('\n') + 1), v, err) ? v.get("bpm").num() : -1; };
+  size_t kept = 0;
+  std::string tracks;
+  {
+    Rig r(dir + "/one", out);
+    r.app->newSong("beat");
+    song::Song* S = r.app->arrangement()->song();
+    tracks = fm::json::toText(S->value().get("tracks"));
+    auto keep = [&](double bpm, const char* name) {
+      S->setBpm(bpm);
+      r.app->arrangement()->edited(true);
+      r.fr().keepVersion();
+      Snapshot s = r.fr().timeMachine.list().back();
+      s.label = name;
+      r.fr().timeMachine.change(s);
+    };
+    keep(101, "First idea");
+    keep(102, "Second idea");
+    {
+      Snapshot s = r.fr().timeMachine.list().back();
+      s.fav = true;
+      s.stars = 3;
+      r.fr().timeMachine.change(s);
+    }
+    S->setBpm(110);
+    check(S->save(file, err), "Versions: a song with versions is saved " + err);
+    kept = of(r, file).size();
+    check(kept >= 3 && of(r, file).back().kind == "save" && of(r, file).back().head, "Versions: the save is one of them");
+    const auto t = index(file);
+    size_t n = 0;
+    for (size_t p = 0; (p = t.find("\"nv-", p)) != std::string::npos; ++p) n += t.compare(p - 5, 5, "\"id\":") == 0;
+    check(n == kept, "Versions: all of them are in the file, " + std::to_string(n) + " of " + std::to_string(kept));
+    r.fr().shutdown();
+  }
+  {  // another computer: an empty settings folder
+    Rig r(dir + "/two", out);
+    check(r.app->openSong(file), "Versions: the song opens on another computer");
+    song::Song* S = r.app->arrangement()->song();
+    check(of(r, file).size() == kept, "Versions: they are all there, and opening adds none");
+    const Snapshot a = named(r, file, "First idea"), b = named(r, file, "Second idea");
+    check(a.kind == "manual" && b.fav && b.stars == 3 && !a.fav && b.parent == a.id && b.bpm == 102 && b.tracks > 0, "Versions: names, heart, stars and order came with them");
+    check(of(r, file).back().head && of(r, file).back().kind == "save", "Versions: the song is at the save");
+    check(bpmOf(r, a.id) == 101 && bpmOf(r, b.id) == 102, "Versions: each one can be read");
+    r.fr().cmds.run("project.timeMachine");
+    r.settle(1);
+    r.shot("versions-in-file");
+    KeyEvent e;
+    e.key = Key::Left;
+    r.win().key(e);
+    r.settle(0.3);
+    check(r.findAny("In the song file") != nullptr, "Versions: the window shows where it is kept");
+    e.key = Key::Enter;
+    r.win().key(e);
+    r.settle(0.3);
+    check(S->bpm == 102 && S->undo() && S->bpm == 110, "Versions: go back to one, and Undo returns");
+    S->redo();
+    check(fm::json::toText(S->value().get("tracks")) == tracks, "Versions: with its tracks as they were");
+    r.closeAll();
+    S->setBpm(120);
+    r.app->arrangement()->edited(true);
+    const std::string moved = dir + "/Moved.421";
+    r.fr().timeMachine.remove(named(r, file, "First idea").id);
+    check(S->save("", err) && S->save("", err), "Versions: saved again");
+    fs::rename(file, moved);
+    r.app->newSong("");
+    check(r.app->openSong(moved), "Versions: the file under another name");
+    check(named(r, moved, "Second idea").stars == 3 && !named(r, moved, "First idea").id, "Versions: they follow the file; a removed one is gone");
+    check(bpmOf(r, named(r, moved, "Second idea").id) == 102, "Versions: and can be read");
+    S = r.app->arrangement()->song();
+    S->setUnsaved();
+    S->save("", err);
+    const auto size = fs::file_size(moved);
+    const size_t n = of(r, moved).size();
+    for (int i = 0; i < 4; ++i) { S->setUnsaved(); S->save("", err); }
+    check(of(r, moved).size() == n && fs::file_size(moved) < size + 400, "Versions: saving again and again adds nothing");
+    // switched off: the file loses them, this computer does not
+    r.fr().prefs.set("project.undoInFile", Json(false));
+    check(S->save("", err) && index(moved).empty() && bpmOf(r, named(r, moved, "Second idea").id) == 102, "Versions: switched off, they stay in the settings folder");
+    r.fr().prefs.set("project.undoInFile", Json(true));
+    check(S->save("", err) && index(moved).find("Second idea") != std::string::npos, "Versions: switched on again, they are back in the file");
+    // a second song in a tab does not get them, and a copy opened as a song of its own has none of the others
+    r.app->newSong("beat");
+    r.app->arrangement()->song()->setBpm(90);
+    r.fr().keepVersion();
+    const std::string other = dir + "/Other.421";
+    check(r.app->arrangement()->song()->save(other, err) && index(other).find("Second idea") == std::string::npos, "Versions: each song has its own");
+    r.fr().shutdown();
+    fs::rename(moved, file);
+  }
+  {  // a file as the web app left it: its own ids, undo steps and a branch among the versions, a daily one
+    std::string b, t, e2;
+    fm::zip::Reader z;
+    readFile(file, &b);
+    z.open(b, err);
+    z.get("history/index.json", 1u << 24, t, err);
+    auto all = [&](const std::string& a, const std::string& c) { for (size_t p = 0; (p = t.find(a, p)) != std::string::npos; p += c.size()) t.replace(p, a.size(), c); };
+    all("\"nv-", "\"m");
+    all("\"nu-", "\"u");
+    fm::Value I;
+    fm::json::read(t, I, err);
+    std::vector<fm::Value> N;
+    for (uint32_t i = 0; i < I.get("nodes").size(); ++i) N.push_back(I.get("nodes").at(i));
+    const fm::Value base = N.back();
+    for (int i = 0; i < 130; ++i) {  // more than "Versions kept of each song"
+      fm::Value q = fm::objWith(fm::objWith(base, fm::key("id"), fm::Value::str("d" + std::to_string(i))), fm::key("k"), fm::Value::str(i ? "auto" : "daily"));
+      if (!i) q = fm::objWith(q, fm::key("dy"), fm::Value::str("2026-11-30"));
+      N.push_back(fm::objWith(q, fm::key("t"), fm::Value::num(1764500000000.0 + i * 60000)));
+    }
+    N.push_back(fm::objWith(fm::objWith(base, fm::key("id"), fm::Value::str("broken")), fm::key("r"), fm::Value()));
+    const size_t good = N.size() - 1;
+    I = fm::objWith(I, fm::key("nodes"), fm::makeArr(std::move(N)));
+    fm::zip::Writer w(0);
+    for (auto& e : z.entries()) if (e.name == "history/index.json") w.add(e.name, fm::json::toText(I), true); else w.addRaw(e, z.raw(e));
+    w.finish();
+    const std::string old = dir + "/Old app.421";
+    writeFileAtomic(old, w.bytes());
+    Rig r(dir + "/three", out);
+    check(r.app->openSong(old), "Versions of the web app: its song opens");
+    const auto L = of(r, old);
+    check(L.size() >= good && L.size() <= good + 1, "Versions of the web app: all listed, none thinned out, " + std::to_string(L.size()) + " of " + std::to_string(good));
+    check(named(r, old, "Second idea").kind == "manual" && bpmOf(r, named(r, old, "Second idea").id) == 102, "Versions of the web app: a named one opens");
+    r.fr().cmds.run("project.timeMachine");
+    r.settle(1);
+    r.shot("versions-web-app");
+    r.closeAll();
+    song::Song* S = r.app->arrangement()->song();
+    S->setBpm(99);
+    check(S->save("", err), "Versions of the web app: saved with this app " + err);
+    song::Song back;
+    check(back.open(old, err) && back.fileVersions().size() >= good && index(old).find("\"dy\":\"2026-11-30\"") != std::string::npos, "Versions of the web app: still in the file, the daily one as it was");
+    r.fr().prefs.set("project.timeMachine", Json(false));
+    S->setBpm(98);
+    S->save("", err); back.open(old, err); 
+    check(back.fileVersions().size() >= good, "Versions: with the Time Machine off the file keeps what it has");
+    r.fr().shutdown();
+  }
+}
+
 void testNotesAndKeys() {
   auto notes = parseUpdateNotes(embeddedUpdateNotes());
   check(notes.size() >= 10, "What is new: update-notes.txt compiled in (" + std::to_string(notes.size()) + " lines)");
@@ -729,7 +1083,7 @@ void testWindows(const std::string& out) {
   check(r.app->arrangement()->snap == "1/8" && !r.app->arrangement()->follow, "Arrange: Snap and Follow settings reach the arrangement");
   r.fr().prefs.reset("arrange.snap");
   r.fr().prefs.reset("arrange.follow");
-  check(r.app->arrangement()->snap == "1/16" && r.app->arrangement()->follow, "Arrange: reset puts them back");
+  check(r.app->arrangement()->snap == "auto" && r.app->arrangement()->follow, "Arrange: reset puts them back");
 
   // keyboard shortcuts from the Registry
   auto rows = keyRows(r.fr().cmds);
@@ -819,6 +1173,8 @@ void testWindows(const std::string& out) {
     const int n6 = asked;
     r.settle(6);
     check(asked == n6, "CPU meter: a few seconds after Stop it rests (" + std::to_string(n6) + " readings)");
+    cpu->read = nullptr;  // both point at this block
+    cpu->playing = nullptr;
   }
 
   r.fr().cmds.run("help.whatsNew");
@@ -846,22 +1202,153 @@ void testWindows(const std::string& out) {
   std::printf("     UI ms (full redraw, headless CPU): keys %.2f, cpu box %.2f, what is new %.2f\n", msKeys, msCpu, msNew);
   r.fr().shutdown();
 }
+// the Workshop's settings side: every setting by id, what is changed, backups, resets that can be undone, files
+void testTools(const std::string& out) {
+  fs::remove_all(out + "/tools");
+  Rig r(out + "/tools", out);
+  auto& P = r.fr().prefs;
+  auto& C = r.fr().cmds;
+  auto click = [&](View* v) {
+    if (!v) return false;
+    const SkRect b = v->winRect();
+    r.app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
+    r.app->pointer({PointerEvent::Down, b.centerX(), b.centerY(), 0, 1, 0});
+    r.app->pointer({PointerEvent::Up, b.centerX(), b.centerY(), 0, 1, 0});
+    r.settle(0.3);
+    return true;
+  };
+  SettingsBackups B(P, "test");
+  P.set("rack.presets", Json("[1]"));  // data of the app, not a setting
+  P.set("general.tooltips", Json(false));
+  P.set("audio.output", Json("card-a"));
+  P.set("workshop.commands", Json("{\"keys\":{\"app.about\":\"Mod+Alt+Shift+Y\"}}"));
+  auto aboutKey = [&] { auto* c = C.find("app.about"); return c && c->key == Key::Y; };
+  check(aboutKey(), "An own shortcut works at once");
+  C.run("settings.backupNow");
+  check(B.list().size() == 1 && B.list()[0].why == "made by hand" && B.differences(B.list()[0]).empty(), "Back up now: one backup, the same as now");
+  const SettingsBackup first = B.list()[0];
+  P.set("general.tooltips", Json(true));
+  P.set("mixer.compact", Json(true));
+  auto diff = B.differences(first);
+  check(diff.size() == 2, "What differs: " + (diff.empty() ? std::string() : diff[0]) + "; " + (diff.size() > 1 ? diff[1] : ""));
+
+  C.run("settings.backups");
+  r.settle(0.4);
+  check(click(r.findAny("What differs")), "Backups: What differs opens the list");
+  r.shot("workshop-backups");
+  check(click(r.findAny("Restore…")), "Backups: Restore asks first");
+  r.shot("workshop-restore");
+  check(click(r.findAny("Restore")) && !P.flag("general.tooltips") && !P.flag("mixer.compact"), "Restore: the settings are as they were, at once");
+  check(B.list().size() == 2 && B.list()[0].why == "before a restore", "Restore: a backup of the settings before it is kept");
+  r.closeAll();
+
+  // reset everything, and back
+  C.run("view.whatIsChanged");
+  r.settle(0.4);
+  r.shot("workshop-changed");
+  check(click(r.findAny("Reset my customisations…")) && click(r.findAny("Reset my customisations")), "Reset my customisations asks first");
+  check(P.isDefault("general.tooltips") && P.isDefault("audio.output") && !aboutKey(), "Reset: settings and shortcuts are at the default");
+  check(P.text("rack.presets") == "[1]", "Reset: the rack presets stay");
+  check(click(r.findAny("Bring them back")) && click(r.findAny("Restore")), "Bring them back asks first");
+  check(!P.flag("general.tooltips") && P.text("audio.output") == "card-a" && aboutKey(), "Bring them back: all of it, the shortcut too");
+  check(B.list().size() == SettingsBackups::KEEP, "The last 3 backups are kept");
+  r.closeAll();
+  C.run("help.resetAll");
+  r.settle(0.3);
+  check(click(r.findAny("Reset")) && P.isDefault("general.tooltips") && aboutKey(), "Reset every setting: the shortcuts stay");
+  r.closeAll();
+
+  // controls hidden or renamed with a right-click are customisations too
+  P.set("ui.hide.transport.home", Json("1"));
+  P.set("ui.name.transport.capture", Json("Catch"));
+  C.run("settings.backupNow");
+  auto ch = describeChanges(P);
+  auto has = [&](const std::string& t) { return std::any_of(ch.begin(), ch.end(), [&](const std::string& l) { return l.find(t) != std::string::npos; }); };
+  check(has("Hidden control: transport.home") && has("Renamed control: transport.capture"), "What is changed names hidden and renamed controls");
+  B.resetAll(false);
+  check(P.text("ui.hide.transport.home").empty() && B.differences(B.list()[0]).size() >= 2, "A reset shows them again, and the backup knows them");
+  B.restore(B.list()[0]);
+  C.run("view.workshop");
+  r.settle(0.4);
+  check(r.findAny("ui.hide.transport.home") != nullptr, "The list of every setting names them too");
+  r.closeAll();
+  check(P.text("ui.hide.transport.home") == "1" && P.text("ui.name.transport.capture") == "Catch", "A restore brings them back");
+  P.reset("ui.hide.transport.home");
+  P.reset("ui.name.transport.capture");
+  P.reset("general.tooltips");
+  P.set("general.tooltips", Json(false));
+
+  // a file
+  P.set("audio.output", Json("card-b"));
+  P.set("mixer.compact", Json(true));
+  SettingsBackup f;
+  std::string why;
+  const std::string text = B.fileText(first);
+  check(text.find("card-a") == std::string::npos && SettingsBackups::fromText(text, f, &why), "A file holds no sound card");
+  B.restore(f);
+  check(P.text("audio.output") == "card-b" && !P.flag("mixer.compact") && !P.flag("general.tooltips"), "A file: its settings, this computer's sound card");
+  check(!SettingsBackups::fromText("{\"kind\":\"audiolab-settings-backup\",\"UI\":{}}", f, &why) && why.find("old app") != std::string::npos, "A file of the old app is refused: " + why);
+  check(!SettingsBackups::fromText("oops", f, &why), "A broken file is refused: " + why);
+
+  // every setting by id
+  C.run("view.workshop");
+  r.settle(0.4);
+  r.shot("workshop-all");
+  View* row = r.findAny("midi.sync.offsetMs");
+  check(row && row->children().size() == 3, "Every setting: also the ones without a control, their value as text");
+  if (row && row->children().size() == 3) {
+    auto* field = static_cast<ui::TextField*>(row->children()[2].get());
+    field->setValue("25");
+    field->onEnter("25");
+    check(P.number("midi.sync.offsetMs") == 25, "Enter takes the new value");
+    field->onEnter("\"text\"");
+    check(P.number("midi.sync.offsetMs") == 25 && field->value() == "25", "A value of the wrong kind is not taken");
+    static_cast<ui::Button*>(row->children()[1].get())->onClick();
+    check(P.isDefault("midi.sync.offsetMs"), "The arrow puts it back");
+  }
+  if (auto* q = static_cast<ui::TextField*>(r.findAny("Search by name or id"))) {
+    q->setValue("sync offset");
+    q->onChange("sync offset");
+    r.settle(0.2);
+    check(r.findAny("midi.sync.offsetMs") && !r.findAny("midi.sync.fps"), "The search finds it by its id");
+    r.shot("workshop-search");
+  }
+  r.closeAll();
+
+  // a page's reset and its undo
+  P.set("general.tooltips", Json(false));
+  P.set("general.splash", Json(false));
+  P.set("mixer.compact", Json(true));
+  C.run("app.settings");
+  r.settle(0.3);
+  r.shot("settings-reset-page");
+  check(click(r.findAny("Reset this page (2)")) && P.isDefault("general.tooltips") && P.isDefault("general.splash") && P.flag("mixer.compact"), "Reset this page: only this page");
+  check(click(r.findAny("Undo the reset")) && !P.flag("general.tooltips") && !P.flag("general.splash"), "Undo the reset");
+  click(r.findAny("Reset this page (2)"));
+  r.settle(11);
+  check(!r.findAny("Undo the reset") && P.isDefault("general.tooltips"), "The undo goes after 10 seconds");
+  r.closeAll();
+  r.fr().shutdown();
+}
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string out = "settings-out";
-  for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--out") out = argv[i + 1];
+  std::string out = "settings-out", song;
+  for (int i = 1; i + 1 < argc; i += 2) (std::string(argv[i]) == "--song" ? song : out) = argv[i + 1];
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out);
   out = fs::absolute(out).string();
   testSchema(out);
   testWired();
+  testLayout(out, song);
   testApplied(out);
   testComesBack(out);
   testTemplates(out);
   testTabs(out);
+  testVersionsInFile(out);
   testNotesAndKeys();
   testWindows(out);
+  testTools(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

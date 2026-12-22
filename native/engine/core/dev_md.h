@@ -19,6 +19,7 @@
 // index.html), so the engine adds none. Every amount glides in two stages of 1 ms (settled in about 7 ms, no kink).
 // All written for AudioLab, no third-party code.
 #pragma once
+#include "../../dsp/al_biquad.h"
 #include "device.h"
 #include "../../dsp/al_dsp.h"
 #include <atomic>
@@ -43,13 +44,8 @@ struct Glide2 {
 // divided by Speed. Their difference in dB is the shape: above zero the hit, below zero its tail. Gain = Attack x
 // difference x 0.9 on the hit, Sustain x -difference x 0.5 on the tail, at most 18 dB either way, faded out between
 // -74 and -80 dB, smoothed over 0.6 ms. The audio waits Look ms; the detection does not.
-struct TrBq { double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0; };
-inline TrBq trBq(double f, double sr, bool hp) {
-    const double w = std::tan(kPi * std::min(f, sr * .45) / sr), r = std::sqrt(2.0), n = 1 / (1 + r * w + w * w);
-    TrBq c; c.a1 = 2 * (w * w - 1) * n; c.a2 = (1 - r * w + w * w) * n;
-    if (hp) { c.b0 = n; c.b1 = -2 * n; c.b2 = n; } else { c.b0 = w * w * n; c.b1 = 2 * w * w * n; c.b2 = w * w * n; }
-    return c;
-}
+using TrBq = dsp::Biquad;
+inline TrBq trBq(double f, double sr, bool hp) { f = std::min(f, sr * .45); return hp ? TrBq::highpass(f, std::sqrt(.5), sr) : TrBq::lowpass(f, std::sqrt(.5), sr); }
 // a 24 dB Linkwitz-Riley section: two Butterworth biquads (transposed direct form II), four state values
 inline double trLr(const TrBq& c, double* S, double x) {
     double y = c.b0 * x + S[0]; S[0] = c.b1 * x - c.a1 * y + S[1]; S[1] = c.b2 * x - c.a2 * y;
@@ -72,6 +68,7 @@ struct Trn : Processor {
     std::vector<double> D;   // per frame: dry L, R, then the three bands of L and of R
     explicit Trn(RenderContext& cx) : c(cx), sr(cx.sampleRate) { N = (int)std::ceil(.0055 * sr) + 2; D.assign((size_t)N * 8, 0.0); }
     int look() const { const double l = p.nnNum("look", 2); return (int)std::lround(std::min(5.0, std::max(0.0, std::isnan(l) ? 0 : l)) * sr / 1000); }
+    int lookAhead() const override { return std::min(N - 1, look()); }
     void split(double x, double* st, double* q) {
         const double lo = trLr(C[0], st, x), hi = trLr(C[1], st + 4, x);
         q[0] = trLr(C[2], st + 16, lo) + trLr(C[3], st + 20, lo);   // the low band through an all-pass at X2: the three add up flat
@@ -263,6 +260,10 @@ struct Clip : Processor {
     std::vector<double> zl, zr; int zw = 0;   // the delta waits as long as the true-peak stage
     explicit Clip(RenderContext& cx) : c(cx), sr(cx.sampleRate) { tp.init(sr); zl.assign(2048, 0.0); zr.assign(2048, 0.0); }
     int osN() const { if (p.is("os", "8x")) return 8; if (p.is("os", "2x")) return 2; if (p.is("os", "1x")) return 1; return 4; }
+    int lookAhead() const override {   // the linear-phase filters, up and down, and the true-peak stage (the page's mdClLat)
+        const int nN = osN();
+        return (p.is("ph", "lin") ? (nN == 8 ? 43 : nN == 4 ? 41 : nN == 2 ? 35 : 0) : 0) + (p.notFalse("tp") ? tp.la : 0);
+    }
     void build(int n, bool lin) {
         N = n; ns = n == 8 ? 3 : n == 4 ? 2 : n == 2 ? 1 : 0;
         for (auto& c2 : ch) for (int i = 0; i < 3; i++) { c2.up[i] = ClStage(); c2.dw[i] = ClStage(); c2.dt[i] = ClStage(); if (i < ns) { c2.up[i].init(i, lin); c2.dw[i].init(i, lin); c2.dt[i].init(i, lin); } }
@@ -376,11 +377,10 @@ struct Hg : Processor {
 // glides in two stages of 1 ms (Glide2: no kink, no click when a knob, the curve or a preset changes). Bands: Linkwitz-Riley crossovers at
 // X1 (and X2); the bands that follow the curve get the gain, the others pass (the low band through an all-pass at X2,
 // so the three add up flat). No latency. The engine has one tempo for the whole song, so the curve follows that tempo.
-struct VsBq { double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0; };
-inline VsBq vsBq(int k, double f, double sr) {   // RBJ, Q = 1/sqrt(2): 0 low pass, 1 high pass, 2 all-pass
-    const double w = 2 * kPi * std::min(f, sr * .45) / sr, cs = std::cos(w), al = std::sin(w) / (2 * std::sqrt(.5));
-    double b0, b1, b2; if (k == 0) { b0 = (1 - cs) / 2; b1 = 1 - cs; b2 = b0; } else if (k == 1) { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = b0; } else { b0 = 1 - al; b1 = -2 * cs; b2 = 1 + al; }
-    const double a0 = 1 + al; VsBq c; c.b0 = b0 / a0; c.b1 = b1 / a0; c.b2 = b2 / a0; c.a1 = -2 * cs / a0; c.a2 = (1 - al) / a0; return c;
+using VsBq = dsp::Biquad;
+inline VsBq vsBq(int k, double f, double sr) {   // 0 low pass, 1 high pass, 2 all-pass
+    f = std::min(f, sr * .45); const double q = std::sqrt(.5);
+    return k == 0 ? VsBq::lowpass(f, q, sr) : k == 1 ? VsBq::highpass(f, q, sr) : VsBq::allpass(f, q, sr);
 }
 struct Vs : Processor {
     RenderContext& c; double sr;

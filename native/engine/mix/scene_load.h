@@ -4,12 +4,14 @@
 // `skipped`, so a real song plays with what there is; the checks use strict mode, where it is an error.
 // Audio clips (the bridge): "aclips":[{"file":"k.wav","at":beat,"off":seconds,"dur":seconds,"gain":1,"fi":s,"fo":s,"ki":1,"ko":1,"si":0,"so":0}] on a node; the
 // file is a 32-bit float WAV (mono or stereo), read once per load (and kept in `cache` across loads), resampled
-// linearly when its rate is not the graph's.
+// (dsp/al_resample.h) when its rate is not the graph's.
 #pragma once
 #include "../../common/json.h"
 #include "../../common/wav.h"
 #include "../core/json_value.h"
 #include "bus_graph.h"
+#include "../../dsp/al_resample.h"
+#include "scene_doc.h"
 #include "../plug/plug_hooks.h"   // task NB, N4: VST3 plug-ins (filled in by alengine when built with the SDK)
 #include <cctype>
 #include <cmath>
@@ -21,6 +23,14 @@
 
 namespace al {
 
+// task W2-C: a graph made to take the place of a playing one: what it need not make again. The command thread; the old graph's
+// build data only, never the state the audio threads work on.
+struct SceneKeep {
+    const BusGraph* old = nullptr;
+    bool live = false;                   // the song plays: another number is sent to the playing device; else such a device is made again
+    std::vector<uint8_t> dirty;          // by old node (the master last): it got values the old scene does not have
+    std::vector<uint8_t> same, clips;    // by new node: the scene's node, or its clips, are the old ones
+};
 struct SceneOpts {
     bool lenient = false;
     double sr = 0;                               // > 0: the graph runs at this rate whatever the scene says (the device's)
@@ -28,7 +38,9 @@ struct SceneOpts {
     std::vector<std::string>* skipped = nullptr; // lenient: what was left out, as text
     struct Buf { std::shared_ptr<const std::vector<float>> L, R; };
     std::map<std::string, Buf>* cache = nullptr; // decoded audio files by path and rate, kept between loads
+    std::string seed;                            // not empty: every device's random parts come from it, so the same scene sounds the same each time
     bool taps = false;                           // task NB FX run 47: the analysis devices report to the meter thread (the playing project only)
+    const SceneKeep* keep = nullptr;             // task W2-C
 };
 
 inline bool loadAudioFile(const std::string& path, double sr, SceneOpts& o, SceneOpts::Buf& out, std::string& err) {
@@ -41,14 +53,12 @@ inline bool loadAudioFile(const std::string& path, double sr, SceneOpts& o, Scen
     if ((double)w.sr == sr) {
         L->resize(m); R->resize(m);
         for (size_t i = 0; i < m; i++) { (*L)[i] = w.data[i * w.ch]; (*R)[i] = w.ch > 1 ? w.data[i * w.ch + 1] : (*L)[i]; }
-    } else {                                     // linear: close, not exact (streamline N5); the app's own rates usually match
-        const double step = (double)w.sr / sr; const size_t n = m ? (size_t)std::floor((m - 1) / step) + 1 : 0;
-        L->resize(n); R->resize(n);
-        for (size_t i = 0; i < n; i++) {
-            const double x = i * step; const size_t k = (size_t)x; const double f = x - k; const size_t k1 = std::min(k + 1, m - 1);
-            auto at = [&](size_t fr, int c) { return w.data[fr * w.ch + (c < w.ch ? c : 0)]; };
-            (*L)[i] = (float)(at(k, 0) + (at(k1, 0) - at(k, 0)) * f); (*R)[i] = (float)(at(k, 1) + (at(k1, 1) - at(k, 1)) * f);
-        }
+    } else {                                     // another rate (44.1 kHz audio in a 48 kHz song): the shared band-limited converter
+        const size_t n = m ? (size_t)std::floor((m - 1) * sr / (double)w.sr) + 1 : 0;
+        L->resize(n);
+        const dsp::Resampler rs((double)w.sr, sr);
+        rs.run(w.data.data(), m, (size_t)w.ch, L->data(), n);
+        if (w.ch > 1) { R->resize(n); rs.run(w.data.data() + 1, m, (size_t)w.ch, R->data(), n); } else *R = *L;
     }
     out.L = L; out.R = R;
     if (o.cache) (*o.cache)[key] = out;
@@ -99,6 +109,8 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
         }
         // alengine 0.19: the clip's lanes ("pb" 0..1 with 0.5 the middle, "<cc number>" 0..1), each point at its
         // frame; at the clip's end the bend goes back to the middle and the mod wheel to 0
+        // "pbr": the clip's bend range in semitones when it is not the usual 2 (sent as control 4, which counts in semitones)
+        const double pbr = c["pbr"].num(2); const int pbCtl = pbr != 2 ? 4 : 2; const double pbK = pbr != 2 ? pbr : 1;
         if (c["cc"].t == JValue::Object) for (auto& kv : c["cc"].o) {
             const bool pb = kv.first == "pb"; int num = 0;
             if (!pb) { if (kv.first.empty() || kv.first.find_first_not_of("0123456789") != std::string::npos) continue; num = std::atoi(kv.first.c_str()); if (num < 0 || num > 127) continue; }
@@ -106,11 +118,11 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
             for (auto& q : kv.second.a) {
                 const double qb = q["b"].num(-1), qv = q["v"].num(pb ? .5 : 0);
                 if (qb < off || qb > off + cl) continue;
-                NoteEv e; e.on = 2; e.frame = std::lround((cs + qb - off) * fpb); e.ctl = pb ? 2 : 1; e.pitch = num;
-                e.vel = pb ? std::max(-1.0, std::min(1.0, qv * 2 - 1)) : std::max(0.0, std::min(1.0, qv));
+                NoteEv e; e.on = 2; e.frame = std::lround((cs + qb - off) * fpb); e.ctl = pb ? pbCtl : 1; e.pitch = num;
+                e.vel = pb ? pbK * std::max(-1.0, std::min(1.0, qv * 2 - 1)) : std::max(0.0, std::min(1.0, qv));
                 notes.push_back(e); any = true;
             }
-            if (any && (pb || num == 1)) { NoteEv e; e.on = 2; e.frame = std::lround((cs + cl) * fpb); e.ctl = pb ? 2 : 1; e.pitch = num; e.vel = 0; notes.push_back(e); }
+            if (any && (pb || num == 1)) { NoteEv e; e.on = 2; e.frame = std::lround((cs + cl) * fpb); e.ctl = pb ? pbCtl : 1; e.pitch = num; e.vel = 0; notes.push_back(e); }
         }
     }
 }
@@ -155,27 +167,69 @@ inline void stSig(const JValue& v, std::string& o, bool skip = false) {
             o += '}'; break;
     }
 }
-// a device list: each entry whole except its knobs' numbers (p); a plug-in anywhere: no signature (never handed over)
-inline std::string stFxSig(const JValue& fx) {
-    std::string o = "F";
-    if (fx.t != JValue::Array) { stSig(fx, o); return o; }
-    for (auto& d : fx.a) {
-        if (d["type"].str() == "vst3") return "";
-        if (d.t != JValue::Object) { stSig(d, o); o += '|'; continue; }
-        o += '{';
-        const std::string ty = d["type"].str(); const bool note = midi::isNoteDevice(ty) || ty == "chord";   // a note device takes every setting while it plays
-        for (auto& kv : d.o) { if (note && kv.first == "p") continue;
-            o += kv.first; o += '='; stSig(kv.second, o, kv.first == "p"); o += ';'; }
-        o += "}|";
+// one device: its entry whole except its knobs' numbers (p). A plug-in: "" (its own instance goes on by itself, plug/vst3_nodes.cpp)
+inline std::string sceneDevSig(const JValue& d) {
+    if (d["type"].str() == "vst3") return "";
+    std::string o;
+    if (d.t != JValue::Object) { stSig(d, o); return o; }
+    const std::string ty = d["type"].str(); const bool note = midi::isNoteDevice(ty) || ty == "chord";   // a note device takes every setting while it plays
+    for (auto& kv : d.o) {
+        if (note && kv.first == "p") continue;
+        o += kv.first; o += '=';
+        if (ty == "eq" && kv.first == "p") {   // so does the EQ its bands
+            for (auto& q : kv.second.o) if (q.first != "bands" && q.second.t != JValue::Number && q.second.t != JValue::Bool) { o += q.first; o += '='; stSig(q.second, o); o += ';'; }
+        } else stSig(kv.second, o, kv.first == "p");
+        o += ';';
     }
-    return o;
+    return o.empty() ? "-" : o;
 }
+inline bool sceneEq(const JValue& a, const JValue& b) {
+    if (&a == &b) return true;
+    if (a.t != b.t) return false;
+    switch (a.t) {
+        case JValue::Bool: return a.b == b.b;
+        case JValue::Number: return a.n == b.n || (a.n != a.n && b.n != b.n);
+        case JValue::String: return a.s == b.s;
+        case JValue::Array: if (a.a.size() != b.a.size()) return false; for (size_t i = 0; i < a.a.size(); i++) if (!sceneEq(a.a[i], b.a[i])) return false; return true;
+        case JValue::Object: if (a.o.size() != b.o.size()) return false; for (size_t i = 0; i < a.o.size(); i++) if (a.o[i].first != b.o[i].first || !sceneEq(a.o[i].second, b.o[i].second)) return false; return true;
+        default: return true;
+    }
+}
+// Stand-ins for what the playing graph hands over in the swap (stCarry): they say what the graph's plan asks of a device or an
+// instrument, and never play.
+struct KeptDevice : Processor {
+    std::pair<int, int> lat;
+    explicit KeptDevice(std::pair<int, int> l) : lat(l) {}
+    void set(const JValue&) override {}
+    void process(const float* L, const float* R, float* oL, float* oR, int n) override { std::copy(L, L + n, oL); std::copy(R, R + n, oR); }
+    void flushTiny() override {}
+    int maxAddedLatency() const override { return lat.first; }
+    int lookAhead() const override { return lat.second; }
+};
+struct KeptInstrument : inst::Instrument {
+    int lat; bool wants;
+    KeptInstrument(int l, bool w) : lat(l), wants(w) {}
+    const std::vector<inst::ParamInfo>& params() const override { static const std::vector<inst::ParamInfo> none; return none; }
+    void setJson(const JValue&) override {}
+    int latency() const override { return lat; }
+    bool wantsInput() const override { return wants; }
+protected:
+    void onNoteOn(int, double) override {}
+    void onNoteOff(int) override {}
+    void onAllOff() override {}
+    void renderSpan(float* L, float* R, int n) override { std::fill(L, L + n, 0.f); std::fill(R, R + n, 0.f); }
+};
 // ---- end task SM (signatures) ----
-inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std::vector<std::pair<std::string, std::vector<int>>> extraOrder, std::string& err, SceneOpts opt = SceneOpts()) {
-    std::ifstream f(path); if (!f) { err = "cannot read " + path; return false; }
-    std::stringstream ss; ss << f.rdbuf();
-    JValue s; if (!parseJson(ss.str(), s, err)) return false;
-    std::string dir = pathDir(path);   // both separators: a Windows scene path has backslashes (the audio files are next to it)
+inline bool readScene(const std::string& path, SceneDoc& d, std::string& err) {
+    std::ifstream f(path, std::ios::binary); if (!f) { err = "cannot read " + path; return false; }
+    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    auto s = std::make_shared<JValue>(); if (!parseJson(text, *s, err)) return false;
+    d = SceneDoc(); d.dir = pathDir(path);   // both separators: a Windows scene path has backslashes (the audio files are next to it)
+    for (auto& kv : s->o) if (kv.first == "nodes") { for (auto& n : kv.second.a) d.nodes.push_back(std::make_shared<JValue>(std::move(n))); kv.second.a.clear(); }
+    d.head = std::move(s); return true;
+}
+inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vector<std::pair<std::string, std::vector<int>>> extraOrder, std::string& err, SceneOpts opt = SceneOpts()) {
+    const JValue& s = *doc.head; const std::string& dir = doc.dir;
     g.sr = opt.sr > 0 ? opt.sr : s["sr"].num(48000); g.quantum = opt.quantum > 0 ? opt.quantum : (int)s["quantum"].num(512); g.master = (float)s["master"].num(1); frames = (size_t)s["frames"].num(0);
     g.ctx.sampleRate = g.sr; g.ctx.quantum = g.quantum; g.ctx.taps = opt.taps;   // task NB FX run 47
     g.ctx.bpm = s["bpm"].num(120); g.ctx.beat0 = s["beat0"].num(0);   // the song's tempo (task NB-N3g)
@@ -192,44 +246,83 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         }
         if (!good) { g.tmW.clear(); g.tmB.clear(); g.tmT.clear(); if (opt.skipped) opt.skipped->push_back("tmap (not usable: the song plays at its first tempo)"); }
     }
-    std::function<bool(const JValue&, std::unique_ptr<Chain>&)> chainOne = [&](const JValue& d, std::unique_ptr<Chain>& ch) -> bool {
+    // task W2-C: the devices of the playing chain a new one may take over: from (its slots by what they were made from), used
+    struct KeepFrom { Chain* ch = nullptr; const ChainMade* made = nullptr; bool dirty = false; std::vector<uint8_t> used; } kf;
+    auto keptSlot = [&](const JValue& d, const std::string& sig) -> int {
+        const std::string type = d["type"].str();
+        if (!kf.ch || sig.empty() || midi::isNoteDevice(type) || type == "chord" || type == "sing") return -1;   // the note devices are made: the graph asks them before the swap
+        for (size_t j = 0; j < kf.ch->size() && j < kf.made->sig.size(); j++) {
+            if (kf.used[j] || kf.made->sig[j] != sig || kf.ch->slot(j).type != type) continue;
+            if (!opt.keep->live && (kf.dirty || !sceneEq(kf.ch->slot(j).params, Chain::withDefaults(type, d["p"])))) continue;
+            kf.used[j] = 1; return (int)j;
+        }
+        return -1;
+    };
+    // a device into the chain: a stand-in for a playing one, or made
+    auto put = [&](Chain& ch, const JValue& d, const std::string& sig, ChainMade& made) -> bool {
+        const std::string type = d["type"].str(); const int j = keptSlot(d, sig);
+        if (j >= 0) ch.addMade(type, Chain::withDefaults(type, d["p"]), std::unique_ptr<Processor>(new KeptDevice((size_t)j < kf.made->lat.size() ? kf.made->lat[(size_t)j] : std::pair<int, int>(0, 0))));
+        else if (!ch.add(type, d["p"], err)) return false;
+        made.sig.push_back(sig); made.from.push_back(j);
+        return true;
+    };
+    std::function<bool(const JValue&, std::unique_ptr<Chain>&, ChainMade&)> chainOne = [&](const JValue& d, std::unique_ptr<Chain>& ch, ChainMade& made) -> bool {
         static std::vector<std::unique_ptr<AppRandom>> rnds;   // the app's RND() as the reference seeded it per device (task NB-N3i)
             g.ctx.appRandom = nullptr;
             if (d["seed"].t == JValue::String) { rnds.emplace_back(new AppRandom(d["seed"].str())); g.ctx.appRandom = rnds.back().get(); }
+            else if (!opt.seed.empty()) {   // by the device's id: a stem gets the numbers the full mix got
+                const JValue& id = d["id"];
+                const std::string who = id.t == JValue::String ? id.s : id.t == JValue::Number ? std::to_string(id.num(0)) : "#" + std::to_string(g.seeded.size());
+                g.seeded.emplace_back(new AppRandom(opt.seed + "|" + who)); g.ctx.appRandom = g.seeded.back().get();
+            }
             registerCoreDevices();
+            if (timingDevice(d["type"].str())) return true;   // its time is in the node's nudgeUs
             if (d["type"].str() == "vst3") {          // task NB, N4: a plug-in effect
                 if (d["on"].t == JValue::Bool && !d["on"].b) return true;
                 std::string pe; std::unique_ptr<Processor> pr;
                 if (plugHooks().makeFx) pr = plugHooks().makeFx(d["p"], g.sr, pe); else pe = "this engine was built without VST3";
                 if (!pr) { if (!opt.lenient) { err = plugLabel(d["p"]) + ": " + pe; return false; } if (opt.skipped) opt.skipped->push_back("plug-in " + plugLabel(d["p"]) + ": " + pe); return true; }
-                ch->addMade("vst3", d["p"], std::move(pr));
+                ch->addMade("vst3", d["p"], std::move(pr)); made.sig.push_back(""); made.from.push_back(-1);
                 return true;
             }
             if (opt.lenient && !deviceRegistry().count(d["type"].str())) { if (opt.skipped) opt.skipped->push_back("device " + d["type"].str()); return true; }
             if (opt.lenient && d["on"].t == JValue::Bool && !d["on"].b) return true;
-            const bool ok = ch->add(d["type"].str(), d["p"], err);
+            const bool ok = put(*ch, d, sceneDevSig(d), made);
             g.ctx.appRandom = nullptr;
             if (!ok) return false;
         return true;
     };
     // map (task NB, live knobs): for each entry of the scene's fx list, the chain slot it became, or -1 when left out
-    auto chainOf = [&](const JValue& fx, std::unique_ptr<Chain>& ch, std::vector<int>* map = nullptr) -> bool {
-        ch.reset(new Chain(g.ctx));
+    // the utility the scene itself asks for (a track's trim, width and phase, the master's Bass mono): a device by its numbers alone
+    auto putUtil = [&](Chain& ch, const char* js, const char* sig, ChainMade& made) -> bool {
+        JValue d; std::string e2; return parseJson(std::string("{\"type\":\"util\",\"p\":") + js + "}", d, e2) && put(ch, d, sig, made);
+    };
+    auto chainOf = [&](const JValue& fx, std::unique_ptr<Chain>& ch, std::vector<int>* map, double bassMono, ChainMade& made) -> bool {
+        ch.reset(new Chain(g.ctx)); made = ChainMade();
         if (map) map->clear();
+        if (bassMono > 0) {   // the master's Bass mono: a utility in front of its effects (the map skips it)
+            char js[64]; snprintf(js, sizeof js, "{\"gain\":0,\"width\":100,\"bmf\":%.9g}", bassMono);
+            if (!putUtil(*ch, js, "@bmono", made)) return false;
+        }
         if (fx.t != JValue::Array) return true;
         for (auto& d : fx.a) {
             const size_t before = ch->size();
-            if (!chainOne(d, ch)) return false;
+            if (!chainOne(d, ch, made)) return false;
             if (map) map->push_back(ch->size() > before ? (int)ch->size() - 1 : -1);
         }
         return true;
     };
-    if (!chainOf(s["masterFx"], g.masterChain, &g.masterFxMap)) return false;
-    g.masterSig = stFxSig(s["masterFx"]);   // task SM
+    const BusGraph* const kg = opt.keep ? opt.keep->old : nullptr;   // task W2-C
+    auto keepFrom = [&](Chain* ch, const ChainMade* made, int oi) { kf = KeepFrom(); if (!ch) return; kf.ch = ch; kf.made = made; kf.dirty = (size_t)oi < opt.keep->dirty.size() && opt.keep->dirty[(size_t)oi]; kf.used.assign(ch->size(), 0); };
+    if (kg) keepFrom(kg->masterChain.get(), &kg->masterMade, (int)kg->nodes.size());
+    if (!chainOf(s["masterFx"], g.masterChain, &g.masterFxMap, s["masterBmono"].num(0), g.masterMade)) return false;
     g.masterNow = g.master;
     g.nudgeLead = s["nudgeLeadUs"].t == JValue::Number ? std::max(0, (int)std::lround(s["nudgeLeadUs"].num(0) * g.sr / 1e6)) : 0;   // task NB H29
-    for (auto& n : s["nodes"].a) {
-        BusNode b; b.id = n["id"].str(); b.kind = n["kind"].str("audio");
+    for (size_t nodeAt = 0; nodeAt < doc.nodes.size(); nodeAt++) {
+        const JValue& n = *doc.nodes[nodeAt];
+        const int koi = kg ? kg->find(n["id"].str()) : -1; const BusNode* ko = koi >= 0 && kg->nodes[(size_t)koi].kind == n["kind"].str("audio") ? &kg->nodes[(size_t)koi] : nullptr;   // task W2-C: this track as it plays
+        const bool koDirty = ko && (size_t)koi < opt.keep->dirty.size() && opt.keep->dirty[(size_t)koi];
+        BusNode b; b.src = doc.nodes[nodeAt]; b.id = n["id"].str(); b.kind = n["kind"].str("audio");
         b.vol = (float)n["vol"].num(1); b.pan = (float)n["pan"].num(0); b.delay = (int)n["delay"].num(0); b.volNow = b.vol; b.panNow = b.pan;
         // task NB H29: the timing nudge comes in microseconds (the page's plan at 1 MHz), turned into samples at this rate
         if (n["nudgeUs"].t == JValue::Number) b.nudge = std::max(0, std::min((int)(g.sr * 0.99), (int)std::lround(n["nudgeUs"].num(0) * g.sr / 1e6)));
@@ -242,13 +335,19 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         if (n["inst"].t == JValue::Object) {     // made and set here, off the audio thread (setJson renders the Kick's hits)
             const std::string preset = n["inst"]["preset"].str();
             SceneOpts::Buf npS; std::vector<std::pair<size_t, SceneOpts::Buf>> npZ;   // task NP 3: the samples, for the expression lanes
+            // task SM: what a playing graph needs to hand this track's instrument over (see BusNode::instSig)
+            if (ko && opt.keep->same[nodeAt] && ko->inst) b.instSig = ko->instSig;
+            else if (preset == "vst3") b.instSig = "V";   // the plug-in itself says whether it is the same one (Instrument::shared)
+            else { b.instSig = "I"; stSig(n["inst"], b.instSig, true); b.instSig += "|m"; stSig(n["npmpe"], b.instSig); }
+            if (ko && ko->inst && preset != "vst3" && ko->instSig == b.instSig && (opt.keep->live || (!koDirty && sceneEq(ko->instCfg(), n["inst"])))) { b.instKept = true; b.lanesKept = opt.keep->clips[nodeAt] != 0; }
+            auto makeInst = [&](bool kept) -> std::unique_ptr<inst::Instrument> { if (kept) return std::unique_ptr<inst::Instrument>(new KeptInstrument(ko->instLat, ko->inst->wantsInput())); return inst::makeInstrument(preset); };
             std::string pe;
             if (preset == "vst3") {                   // task NB, N4: a plug-in instrument
                 if (plugHooks().makeInst) b.inst = plugHooks().makeInst(n["inst"]["vst3"], g.sr, pe); else pe = "this engine was built without VST3";
                 if (!b.inst && !opt.lenient) { err = plugLabel(n["inst"]["vst3"]) + ": " + pe + " (track " + b.id + ")"; return false; }
                 if (!b.inst && opt.skipped) opt.skipped->push_back("plug-in " + plugLabel(n["inst"]["vst3"]) + " (track " + b.id + "): " + pe);
             } else
-            b.inst = inst::makeInstrument(preset);
+            b.inst = makeInst(b.instKept);
             if (!b.inst && preset == "vst3") {}
             else if (!b.inst && opt.lenient) { if (opt.skipped) opt.skipped->push_back("instrument " + preset + " (track " + b.id + ")"); }
             else if (!b.inst) { err = "no native instrument for the preset '" + preset + "' (track " + b.id + ")"; return false; }
@@ -275,12 +374,13 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             if (n["inst"]["npz"].t == JValue::Array) {
                 const auto& Z = n["inst"]["npz"].a;
                 for (size_t zi = 0; zi < Z.size(); zi++) {
-                    if (Z[zi]["f"].t != JValue::String) continue;
-                    std::string k = Z[zi]["f"].s;
+                    const bool whole = Z[zi]["file"].t == JValue::String;   // the native app names the file itself, as for a pad
+                    if (!whole && Z[zi]["f"].t != JValue::String) continue;
+                    std::string k = whole ? "" : Z[zi]["f"].s;
                     for (char& ch : k) if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '.' || ch == '-')) ch = '_';
                     if (k.size() > 80) k.resize(80);
                     SceneOpts::Buf zb; std::string ze;
-                    if (loadAudioFile(sceneRel(dir, k + ".wav"), g.sr, opt, zb, ze)) { b.inst->setZoneSample(zi, zb.L, zb.R); npZ.push_back({zi, zb}); }
+                    if (loadAudioFile(sceneRel(dir, whole ? Z[zi]["file"].s : k + ".wav"), g.sr, opt, zb, ze)) { b.inst->setZoneSample(zi, zb.L, zb.R); npZ.push_back({zi, zb}); }
                     else if (opt.skipped) opt.skipped->push_back("zone sample " + k + " (track " + b.id + "): " + ze);
                 }
             }
@@ -290,12 +390,14 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             if (n["inst"]["pads"].t == JValue::Array) {
                 const auto& P = n["inst"]["pads"].a;
                 for (size_t pi = 0; pi < P.size() && pi < 16; pi++) {
-                    if (P[pi]["f"].t != JValue::String) continue;
-                    std::string k = P[pi]["f"].s;
+                    const bool whole = P[pi]["file"].t == JValue::String;   // the native app names the file itself, as for an audio clip
+                    if (!whole && P[pi]["f"].t != JValue::String) continue;
+                    std::string k = whole ? "" : P[pi]["f"].s;
                     for (char& ch : k) if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '.' || ch == '-')) ch = '_';
                     if (k.size() > 80) k.resize(80);
                     SceneOpts::Buf pb; std::string pe;
-                    if (loadAudioFile(sceneRel(dir, k + ".wav"), g.sr, opt, pb, pe)) { b.inst->setPadSample(pi, pb.L, pb.R); nbP.push_back({pi, pb}); }
+                    const std::string kf = P[pi]["file"].t == JValue::String ? P[pi]["file"].s : k + ".wav";   // "file": where the app keeps it
+                    if (loadAudioFile(sceneRel(dir, kf), g.sr, opt, pb, pe)) { b.inst->setPadSample(pi, pb.L, pb.R); nbP.push_back({pi, pb}); }
                     else if (opt.skipped) opt.skipped->push_back("pad sample " + k + " (track " + b.id + "): " + pe);
                 }
             }
@@ -324,7 +426,7 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
                     int li = -1;
                     for (size_t k = 0; k < ends.size(); k++) if (ends[k] <= x.on) { li = (int)k; break; }
                     if (li < 0 && ends.size() < 4) {
-                        BusNode::NxLane L; L.inst = inst::makeInstrument(preset);
+                        BusNode::NxLane L; L.inst = makeInst(b.lanesKept);
                         if (L.inst) { L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]);
                             if (npS.L) L.inst->setSample(npS.L, npS.R);
                             for (auto& z : npZ) L.inst->setZoneSample(z.first, z.second.L, z.second.R);
@@ -357,7 +459,7 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             if (npOk && n["npmpe"].t == JValue::Number && !b.inst->wantsInput()) {
                 const int nl = std::max(0, std::min(8, (int)n["npmpe"].num(0)));
                 for (int li = 0; li < nl; li++) {
-                    BusNode::NpLv L; L.inst = inst::makeInstrument(preset);
+                    BusNode::NpLv L; L.inst = makeInst(b.instKept);
                     if (!L.inst) break;
                     L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]);
                     if (npS.L) L.inst->setSample(npS.L, npS.R);
@@ -373,7 +475,8 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             const double fpb = g.sr * 60.0 / g.ctx.lineBpm();
             if (!sceneAudioClips(n["aclips"], g.sr, fpb, dir, opt, b.aclips, err)) return false;
         }
-        if (!chainOf(n["fx"], b.chain, &b.fxMap)) return false;
+        keepFrom(ko && ko->wasSource == b.isSource() ? ko->chain.get() : nullptr, ko ? &ko->made : nullptr, koi);   // task W2-C
+        if (!chainOf(n["fx"], b.chain, &b.fxMap, 0, b.made)) return false;
         if (n["inst"].t == JValue::Object && n["inst"]["preset"].str() == "vst3") b.plug = true;   // task OVS
         if (b.chain) for (size_t k = 0; k < b.chain->size(); k++) if (b.chain->slot(k).type == "vst3") b.plug = true;
         if (plugHooks().araClips && !b.inst && !b.hasSrc && b.chain)   // task ARA stage 2: an ARA plug-in on an audio track gets its clips
@@ -417,17 +520,9 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         if (n["inst"].t == JValue::Object && n["inst"]["ksrc"].str() == "MIDI track" && n["inst"]["ksrcT"].t == JValue::String) b.instNoteSrc = n["inst"]["ksrcT"].s;
         // the track's own trim, width and phase (mxUtilOff in the app), after its devices
         if (n["trim"].t == JValue::Number || n["width"].t == JValue::Number || (n["phase"].t == JValue::Bool && n["phase"].b) || n["bmono"].t == JValue::Number) {
-            JValue up; std::string e2;
             const bool ph = n["phase"].t == JValue::Bool && n["phase"].b;
             char js[240]; snprintf(js, sizeof js, "{\"gain\":%.9g,\"width\":%.9g,\"phl\":%s,\"phr\":%s,\"bmf\":%.9g}", n["trim"].num(0), n["width"].num(100), ph ? "true" : "false", ph ? "true" : "false", n["bmono"].num(0));
-            if (!parseJson(js, up, e2) || !b.chain->add("util", up, err)) return false;
-        }
-        {   // task SM: what a playing graph needs to hand this track's instrument and devices over (see BusNode::instSig)
-            const JValue& in = n["inst"];
-            if (b.inst && in.t == JValue::Object && in["preset"].str() != "vst3") {
-                b.instSig = "I"; stSig(in, b.instSig, true); b.instSig += "|m"; stSig(n["npmpe"], b.instSig); b.instCfg = in; }
-            b.chainSig = stFxSig(n["fx"]);
-            if (!b.chainSig.empty()) { b.chainSig += "|u"; stSig(n["trim"], b.chainSig); stSig(n["width"], b.chainSig); stSig(n["phase"], b.chainSig); stSig(n["bmono"], b.chainSig); }
+            if (!putUtil(*b.chain, js, "@trim", b.made)) return false;
         }
         g.nodes.push_back(std::move(b));
     }
@@ -464,6 +559,9 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
     if (opt.lenient)                         // a Ducker keyed by a track the scene does not have listens to nothing
         for (auto& nd : g.nodes) { std::vector<std::pair<size_t, std::string>> k2; for (auto& kn : nd.keyNames) if (g.find(kn.second) >= 0) k2.push_back(kn); nd.keyNames = k2; }
     return g.prepare(err);
+}
+inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std::vector<std::pair<std::string, std::vector<int>>> extraOrder, std::string& err, SceneOpts opt = SceneOpts()) {
+    SceneDoc d; return readScene(path, d, err) && loadScene(d, g, frames, std::move(extraOrder), err, opt);
 }
 
 

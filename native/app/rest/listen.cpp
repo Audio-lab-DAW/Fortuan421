@@ -1,5 +1,4 @@
-// Fortuan Native (task NGP7 part B): reference tracks (ref.panel, ref.flip, ref.mode, ref.loopLoud), the mastering page
-// for an album (album.page, album.export) and Fit to headroom (mix.mfit).
+// Fortuan Native (task NGP7 part B): the mastering page for an album (album.page, album.export).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -9,6 +8,8 @@
 #include <memory>
 
 #include "arrange/arrange.h"
+
+#include "../../dsp/al_level.h"
 #include "files/audio.h"
 #include "frame/frame.h"
 #include "frame/json.h"
@@ -28,217 +29,6 @@ Value parse(const std::string& t) { Value v; std::string e; fm::json::read(t, v,
 std::string dbText(double d) { char b[32]; std::snprintf(b, sizeof b, "%+.1f dB", d); return b; }
 std::string timeText(double s) { char b[32]; std::snprintf(b, sizeof b, "%d:%04.1f", (int)(s / 60), std::fmod(s, 60.0)); return b; }
 std::string barText(double beat) { char b[32]; std::snprintf(b, sizeof b, "bar %d", (int)std::floor(beat / 4) + 1); return b; }
-ai::Audio toAudio(const files::Pcm& p) {
-  ai::Audio a;
-  a.sr = p.sr;
-  a.ch.push_back(p.L);
-  if (!p.R.empty()) a.ch.push_back(p.R);
-  return a;
-}
-double masterGain(const song::Song& s) { return s.masterDb <= -60 ? 0 : std::pow(10, -6.0 / 20) * std::pow(10, s.masterDb / 20); }
-void setMasterLive(AppCore& app, double g) {
-  char b[96];
-  std::snprintf(b, sizeof b, "[{\"n\":\"@master\",\"k\":\"gain\",\"v\":%.6f}]", g);
-  app.arrangement()->engine().params(b);
-}
-
-// ---------------------------------------------------------------- reference tracks
-// S.refs = [{path, name, gain (dB, matched loudness), cue (s, where it starts playing), lufs}]
-struct RefRun {
-  bool onRef = false;
-  int active = 0, mode = 0;
-  std::map<std::string, files::Pcm> cache;
-};
-RefRun& refRun() { static RefRun r; return r; }
-const char* kModes[] = {"stereo", "mono", "side", "sub", "small"};
-const char* kModeNames[] = {"Stereo", "Mono", "Side only", "Sub only", "Small speaker"};
-
-std::vector<Value> refList(const song::Song& s) {
-  std::vector<Value> v;
-  Value R = s.value().get("refs");
-  for (size_t i = 0; i < R.size(); ++i) if (R.at(i).get("path").isStr()) v.push_back(R.at(i));
-  return v;
-}
-void setRefs(song::Song& s, std::vector<Value> v) { s.setSongKey("refs", fm::makeArr(std::move(v))); }
-const files::Pcm* refPcm(const std::string& path) {
-  auto& c = refRun().cache;
-  auto it = c.find(path);
-  if (it != c.end()) return it->second.L.empty() ? nullptr : &it->second;
-  files::Pcm p;
-  std::string e;
-  if (!files::readAudio(path, p, e)) p = files::Pcm();
-  return (c[path] = std::move(p)).L.empty() ? nullptr : &c[path];
-}
-
-void stopRef(AppCore& app) {
-  RefRun& r = refRun();
-  if (!r.onRef) return;
-  r.onRef = false;
-  if (ui::ArrangeScreen* A = app.arrangement()) {
-    A->engine().previewStop();
-    if (A->song()) setMasterLive(app, masterGain(*A->song()));
-  }
-}
-bool playRef(AppCore& app, int i) {
-  song::Song* S = songOf(app);
-  if (!S) return false;
-  auto refs = refList(*S);
-  if (i < 0 || i >= (int)refs.size()) return false;
-  const files::Pcm* p = refPcm(std::string(refs[i].get("path").str()));
-  if (!p) { app.ui().notify("Can't read " + std::string(refs[i].get("name").str()), 3); return false; }
-  RefRun& r = refRun();
-  r.active = i;
-  r.onRef = true;
-  const size_t at = std::min(p->frames(), (size_t)std::max(0.0, refs[i].get("cue").num() * p->sr));
-  std::vector<float> L(p->L.begin() + (long)at, p->L.end()), R;
-  if (!p->R.empty()) R.assign(p->R.begin() + (long)at, p->R.end());
-  setMasterLive(app, 0);
-  app.arrangement()->engine().preview(L, R, p->sr, (float)std::min(2.0, 0.8 * std::pow(10, refs[i].get("gain").num() / 20)));
-  return true;
-}
-
-void fillRefs(AppCore& app, Sheet* sh);
-void refreshRefs(AppCore& app) { if (Sheet* s = findSheet("refs")) fillRefs(app, s); }
-
-void addRefs(AppCore& app) {
-  AppCore* ap = &app;
-  app.host().openFileDialog([ap](std::vector<std::string> paths) {
-    song::Song* S = songOf(*ap);
-    if (!S || paths.empty()) return;
-    auto refs = refList(*S);
-    int added = 0;
-    for (auto& p : paths) {
-      const files::Pcm* pcm = refPcm(p);
-      if (!pcm) { ap->ui().notify("Can't read " + fs::path(p).filename().string() + " (WAV or FLAC)", 3); continue; }
-      const double lufs = files::measure(*pcm).integrated;
-      fm::ObjBuilder o;
-      o.set(fm::key("path"), Value::str(p));
-      o.set(fm::key("name"), Value::str(fs::path(p).stem().string()));
-      o.set(fm::key("gain"), Value::num(0));
-      o.set(fm::key("cue"), Value::num(0));
-      o.set(fm::key("lufs"), Value::num(std::round(lufs * 10) / 10));
-      refs.push_back(o.build());
-      ++added;
-    }
-    if (!added) return;
-    setRefs(*S, std::move(refs));
-    ap->arrangement()->edited(false);
-    refreshRefs(*ap);
-  });
-}
-
-// the mix rendered over the analysis range at 24 kHz; done(audio, from beat) on the UI thread
-void renderMix(AppCore& app, std::function<void(const ai::Audio*, double)> done) {
-  song::Song* S = songOf(app);
-  if (!S) return done(nullptr, 0);
-  double a, b;
-  analysisRange(*S, a, b);
-  RenderReq r{mixScene(*S), renderDir() + "/mix.wav", a, b, 0, 24000};
-  AppCore* ap = &app;
-  renderAll(app, {r}, [ap, done, a](std::vector<std::string> got) {
-    background(*ap, [done, a, got]() -> std::function<void()> {
-      auto m = std::make_shared<ai::Audio>();
-      if (got.empty() || !loadWav(got[0], *m)) return [done, a] { done(nullptr, a); };
-      return [done, a, m] { done(m.get(), a); };
-    });
-  });
-}
-
-void matchRefs(AppCore& app) {
-  AppCore* ap = &app;
-  if (Sheet* s = findSheet("refs")) s->note->setText("Rendering the mix to measure it…");
-  renderMix(app, [ap](const ai::Audio* m, double) {
-    song::Song* S = songOf(*ap);
-    if (!S) return;
-    if (!m) { ap->ui().notify("The mix render failed.", 3); return; }
-    files::Pcm p;
-    p.sr = m->sr;
-    p.L = m->ch[0];
-    if (m->ch.size() > 1) p.R = m->ch[1];
-    const double mix = files::measure(p).integrated;
-    auto refs = refList(*S);
-    for (auto& r : refs) r = fm::objWith(r, fm::key("gain"), Value::num(std::round((mix - r.get("lufs").num()) * 10) / 10));
-    setRefs(*S, std::move(refs));
-    ap->arrangement()->edited(false);
-    refreshRefs(*ap);
-    if (Sheet* s = findSheet("refs")) s->note->setText("The mix is " + std::to_string((int)std::lround(mix)) + " LUFS; the references play at the same loudness.");
-  });
-}
-
-void loopLoud(AppCore& app) {
-  song::Song* S = songOf(app);
-  if (!S) return needSong(app);
-  AppCore* ap = &app;
-  // the whole song, whatever the loop says
-  const bool lo = S->loopOn;
-  const double la = S->loopA, lb = S->loopB;
-  S->loopOn = false;
-  if (Sheet* s = findSheet("refs")) s->note->setText("Finding the loudest 8 bars…");
-  renderMix(app, [ap, lo, la, lb](const ai::Audio* m, double from) {
-    song::Song* S = songOf(*ap);
-    if (!S) return;
-    S->loopOn = lo; S->loopA = la; S->loopB = lb;
-    if (!m) { ap->ui().notify("The mix render failed.", 3); return; }
-    const double spb = 60.0 / std::max(1.0, S->bpm), win = 32 * spb;
-    double beat = from + loudestStart(*m, win) / spb;
-    beat = std::floor(beat / 4 + 0.5) * 4;
-    S->setLoop(true, beat, beat + 32);
-    ap->arrangement()->edited(false);
-    auto refs = refList(*S);
-    for (auto& r : refs)
-      if (const files::Pcm* p = refPcm(std::string(r.get("path").str())))
-        {
-        ai::Audio au = toAudio(*p);  // a reference shorter than the window: its loudest half
-        r = fm::objWith(r, fm::key("cue"), Value::num(std::round(loudestStart(au, std::min(win, au.seconds() / 2)) * 10) / 10));
-      }
-    if (!refs.empty()) setRefs(*S, std::move(refs));
-    refreshRefs(*ap);
-    ap->ui().notify("Looping the loudest 8 bars (from " + barText(beat) + "); the references start at their loudest part.", 0);
-  });
-}
-
-void fillRefs(AppCore& app, Sheet* sh) {
-  AppCore* ap = &app;
-  sh->body->clearChildren();
-  song::Song* S = songOf(app);
-  View* top = sh->body->add<View>();
-  top->row().gap(6);
-  top->add<ui::Button>("Add…", [ap] { addRefs(*ap); });
-  top->add<ui::Button>("Match loudness", [ap] { matchRefs(*ap); });
-  top->add<ui::Button>("Loudest 8 bars", [ap] { loopLoud(*ap); });
-  top->add<ui::Button>(std::string("Listen: ") + kModeNames[refRun().mode], [ap] { ap->frame().cmds.run("ref.mode"); });
-  auto refs = S ? refList(*S) : std::vector<Value>{};
-  if (refs.empty()) sh->body->add<ui::Label>("No reference yet: add a finished track you like (WAV or FLAC).", 2, ui::Label::Mut);
-  for (int i = 0; i < (int)refs.size(); ++i) {
-    View* r = sh->body->add<View>();
-    r->row().alignItems(1).gap(6);
-    const bool on = refRun().onRef && refRun().active == i;
-    char info[96];
-    std::snprintf(info, sizeof info, "%.1f LUFS · plays at %s · from %s", refs[i].get("lufs").num(), dbText(refs[i].get("gain").num()).c_str(),
-                  timeText(refs[i].get("cue").num()).c_str());
-    View* col = r->add<View>();
-    col->grow();
-    col->add<ui::Label>(std::string(refs[i].get("name").str()), 2, on ? ui::Label::Accent : ui::Label::Ink, 600);
-    col->add<ui::Label>(info, 1, ui::Label::Mut);
-    auto* b = r->add<ui::Button>(on ? "Back to the mix" : "Listen", [ap, i] {
-      if (refRun().onRef && refRun().active == i) stopRef(*ap); else playRef(*ap, i);
-      refreshRefs(*ap);
-    });
-    b->setOn(on);
-    r->add<ui::Button>("Remove", [ap, i] {
-      song::Song* S = songOf(*ap);
-      if (!S) return;
-      stopRef(*ap);
-      auto v = refList(*S);
-      if (i < (int)v.size()) v.erase(v.begin() + i);
-      setRefs(*S, std::move(v));
-      ap->arrangement()->edited(false);
-      refreshRefs(*ap);
-    });
-  }
-  sh->note->setText("Shift+X flips between the mix and the reference (the song is muted while the reference plays).");
-}
-
 // ---------------------------------------------------------------- the mastering page (album)
 // prefs album.list = [{path, gap (s; negative = crossfade)}], album.lufs, album.oneFile
 Value albumList(frame::Prefs& P) { Value v = parse(P.text("album.list")); return v.isArr() ? v : fm::makeArr({}); }
@@ -409,89 +199,6 @@ bool exportAlbum(AppCore& app, const std::string& outWav, std::function<void(boo
   return true;
 }
 
-// ---------------------------------------------------------------- Fit to headroom
-namespace {
-void openFit(AppCore& app) {
-  song::Song* S = songOf(app);
-  if (!S) return needSong(app);
-  AppCore* ap = &app;
-  auto sh = std::make_unique<Sheet>("Fit to headroom", 480);
-  Sheet* p = openSheet(app, "mfit", std::move(sh));
-  double a, b;
-  std::string what;
-  analysisRange(*S, a, b, &what);
-  p->note->setText("Rendering " + what + " and each track…");
-  auto ids = playingTracks(*S);
-  std::vector<RenderReq> reqs{{mixScene(*S), renderDir() + "/fit-mix.wav", a, b, 0, 24000}};
-  for (size_t i = 0; i < ids.size(); ++i) reqs.push_back({trackScene(*S, ids[i]), renderDir() + "/fit-" + std::to_string(i) + ".wav", a, b, 0, 24000, ids[i]});
-  renderAll(app, std::move(reqs), [ap, p, ids, a](std::vector<std::string> got) {
-    background(*ap, [ap, p, ids, a, got]() -> std::function<void()> {
-    auto mix = std::make_shared<ai::Audio>();
-    if (got.empty() || !loadWav(got[0], *mix)) return [p] { if (findSheet("mfit") == p) p->note->setText("The render failed."); };
-    auto moments = loudestMoments(*mix, 5, 2);
-    // per moment: each track's peak (dB) within 0.25 s of it
-    auto lvls = std::make_shared<std::vector<std::vector<std::pair<double, std::string>>>>();
-    for (auto& m : moments) {
-      std::vector<std::pair<double, std::string>> lv;
-      for (size_t i = 0; i < ids.size(); ++i) {
-        ai::Audio st;
-        if (i + 1 >= got.size() || !loadWav(got[i + 1], st)) continue;
-        const size_t c = (size_t)(m.t * st.sr), h = (size_t)(0.25 * st.sr), s0 = c > h ? c - h : 0, s1 = std::min(st.frames(), c + h);
-        float pk = 0;
-        for (auto& ch : st.ch) for (size_t k = s0; k < s1; ++k) pk = std::max(pk, std::fabs(ch[k]));
-        if (pk > 0) lv.push_back({20 * std::log10((double)pk), ids[i]});
-      }
-      std::sort(lv.rbegin(), lv.rend());
-      lvls->push_back(std::move(lv));
-    }
-    return [ap, p, a, moments, lvls] {
-    if (findSheet("mfit") != p) return;
-    song::Song* S = songOf(*ap);
-    if (!S) return;
-    const double spb = 60.0 / std::max(1.0, S->bpm);
-    const double need = moments.empty() ? 0 : moments[0].peakDb - (-1.0);
-    std::map<std::string, int> makers;
-    for (size_t mi = 0; mi < moments.size(); ++mi) {
-      const Moment& m = moments[mi];
-      const auto& lv = (*lvls)[mi];
-      std::string who;
-      for (size_t k = 0; k < lv.size() && k < 3; ++k) {
-        const int ti = S->trackIndex(lv[k].second);
-        who += (k ? ", " : "") + (ti >= 0 ? S->tracks[ti].name : lv[k].second) + " " + dbText(lv[k].first);
-        if (k == 0) makers[lv[k].second]++;
-      }
-      char line[96];
-      std::snprintf(line, sizeof line, "%s (%s): peak %.1f dBFS", barText(a + m.t / spb).c_str(), timeText(m.t).c_str(), m.peakDb);
-      View* r = p->body->add<View>();
-      r->add<ui::Label>(line, 2, m.peakDb > -1 ? ui::Label::Accent : ui::Label::Ink, 600);
-      r->add<ui::Label>(who.empty() ? "no single track stands out" : "made by " + who, 1, ui::Label::Mut);
-    }
-    if (moments.empty()) { p->note->setText("Silence: nothing to fit."); return; }
-    if (need <= 0.05) { p->note->setText("The loudest moment peaks at " + dbText(moments[0].peakDb) + ": it already fits under -1 dBFS."); return; }
-    std::vector<std::string> who;
-    for (auto& m : makers) who.push_back(m.first);
-    char b[160];
-    std::snprintf(b, sizeof b, "Turn down the %d track(s) that make the loudest moments by %.1f dB", (int)who.size(), need);
-    p->body->add<ui::Button>(b, [ap, who, need, p] {
-      song::Song* S = songOf(*ap);
-      if (!S) return;
-      const size_t before = S->history().undoSteps().size();
-      const double g = std::pow(10, -need / 20);
-      for (auto& id : who) {
-        const int ti = S->trackIndex(id);
-        if (ti >= 0) S->setTrackNum(ti, "vol", S->tracks[ti].vol * g);
-      }
-      S->squashSince(before, "Fit to headroom");
-      ap->arrangement()->edited(true);
-      p->note->setText("Done (one undo step). Measure again to check.");
-    });
-    p->note->setText("The five loudest moments of the song, 2 s apart, and the tracks loudest in each.");
-    };
-    });
-  });
-}
-}  // namespace
-
 void installB(AppCore& app, Reg& C) {
   AppCore* ap = &app;
   frame::Prefs& P = app.frame().prefs;
@@ -499,28 +206,7 @@ void installB(AppCore& app, Reg& C) {
   P.define("album.lufs", Json(-14.0));
   P.define("album.oneFile", Json(true));
 
-  C("ref.panel", "Reference tracks…", "View", "reference compare a/b loudness match", [ap] {
-    if (!songOf(*ap)) return needSong(*ap);
-    fillRefs(*ap, openSheet(*ap, "refs", std::make_unique<Sheet>("Reference tracks", 500)));
-  });
-  C("ref.flip", "Flip between mix and reference", "Transport", "reference flip a/b compare", [ap] {
-    song::Song* S = songOf(*ap);
-    if (!S) return needSong(*ap);
-    if (refList(*S).empty()) { ap->frame().cmds.run("ref.panel"); return; }
-    if (refRun().onRef) { stopRef(*ap); ap->ui().notify("The mix", 0); }
-    else if (playRef(*ap, std::min(refRun().active, (int)refList(*S).size() - 1))) ap->ui().notify("Reference: " + std::string(refList(*S)[refRun().active].get("name").str()), 0);
-    refreshRefs(*ap);
-  });
-  C("ref.mode", "Next listening mode (stereo, mono, side, sub, small speaker)", "Transport", "mono side sub small speaker listen", [ap] {
-    ui::ArrangeScreen* A = ap->arrangement();
-    RefRun& r = refRun();
-    r.mode = (r.mode + 1) % 5;
-    ap->setListenMode(kModes[r.mode]);
-    ap->ui().notify(std::string("Listening: ") + kModeNames[r.mode] + (r.mode ? " (only what you hear; exports are untouched)" : ""), 0);
-    refreshRefs(*ap);
-  });
-  C("ref.loopLoud", "Loop the loudest 8 bars (and cue each reference at its loudest part)", "Transport", "loudest loop reference chorus drop",
-    [ap] { loopLoud(*ap); });
+  installRefs(app, C);
   C("album.page", "Mastering page (album sequence)…", "File", "album mastering sequence gap crossfade loudness cd", [ap] {
     fillAlbum(*ap, openSheet(*ap, "album", std::make_unique<Sheet>("Mastering page", 560)));
   });
@@ -536,7 +222,6 @@ void installB(AppCore& app, Reg& C) {
       });
     });
   });
-  C("mix.mfit", "Fit to headroom (the song's loudest moments and the tracks that make them)", "Mix", "headroom loudest peak fit clip", [ap] { openFit(*ap); });
   (void)P;
   installViews(app, C);
 }

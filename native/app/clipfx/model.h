@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "clipfx/audio.h"
+#include "clipfx/settings.h"
 #include "value.h"
 
 namespace fn::song { class Song; }
@@ -20,6 +21,10 @@ class ClipModel {
  public:
   virtual ~ClipModel() = default;
   virtual double bpm() const = 0;
+  virtual const song::TempoMap* tempo() const { return nullptr; }  // the song's tempo changes and bars (null: none, 4/4)
+  virtual const song::SigMap* sigs() const { return nullptr; }
+  virtual std::vector<fm::Value> plainWarp(const std::string& id) const { (void)id; return {}; }  // warp markers {s,b} that change nothing
+  ClipJob job(const fm::Value& clip) const { return parseClip(clip, bpm(), tempo(), sigs()); }
   virtual std::vector<std::string> audioClips() const = 0;            // every audio clip id, track order
   virtual fm::Value clip(const std::string& id) const = 0;            // null when gone
   virtual std::string trackColor(const std::string& clipId) const { (void)clipId; return ""; }
@@ -29,6 +34,8 @@ class ClipModel {
   virtual void endGesture() = 0;
   // replaces clips by others on the same track (Strip silence, Consolidate); one undo step
   virtual bool replaceClips(const std::vector<std::string>& ids, const std::vector<fm::Value>& with, const char* label) = 0;
+  // of each clip only these parts stay (beats from its start), with their envelopes and outer fades; one undo step
+  virtual bool keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label) { (void)parts; (void)label; return false; }
   virtual bool addTrack(const fm::Value& track, const char* label) = 0;  // after the clip's track ("To drum pads")
   // the WAV file of a buffer's recording ("" = unknown); source() decodes it once (shared cache, any thread)
   virtual std::string sourcePath(const std::string& buf) const = 0;

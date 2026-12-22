@@ -12,6 +12,7 @@
 // So a device exposes its settings (set) and its meter values (meters) and nothing about drawing.
 #pragma once
 #include <algorithm>
+#include <cstdlib>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -73,14 +74,18 @@ struct RenderContext {
     // frames); every other thread, and every song without a map, reads the scene's values (base), unchanged.
     template <int I> struct ThreadTempo {
         double base;
+        // task W2-C: the name the threads' values go by. A graph made for an edit takes the name of the one it follows
+        // (BusGraph::follow), so a device kept from that one, which reads its own context, hears the tempo of the new one
+        const void* as = nullptr;
+        const void* me() const { return as ? as : this; }
         ThreadTempo(double d = 0) : base(d) {}
         ThreadTempo& operator=(double d) { base = d; return *this; }
         struct Slot { const void* who = nullptr; double v = 0; };
         static Slot& slot() { static thread_local Slot s; return s; }
-        operator double() const { const Slot& s = slot(); return s.who == this ? s.v : base; }
-        void here(double v) { Slot& s = slot(); s.who = this; s.v = v; }
-        void off() { Slot& s = slot(); if (s.who == this) s.who = nullptr; }
-        bool on() const { return slot().who == this; }
+        operator double() const { const Slot& s = slot(); return s.who == me() ? s.v : base; }
+        void here(double v) { Slot& s = slot(); s.who = me(); s.v = v; }
+        void off() { Slot& s = slot(); if (s.who == me()) s.who = nullptr; }
+        bool on() const { return slot().who == me(); }
     };
     ThreadTempo<0> bpm = 120;
     ThreadTempo<1> beat0 = 0;
@@ -122,6 +127,8 @@ struct Processor {
     static const JValue& noChange() { static const JValue e = [] { JValue j; j.t = JValue::Object; return j; }(); return e; }
     void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
     // ---- end task VE3 ----
+    // true: the device puts its own Gain (p.og, dB) on its output; false: Chain::process does it after the device
+    virtual bool ownGain() const { return false; }
     virtual void process(const float* L, const float* R, float* oL, float* oR, int n) = 0;
     virtual void flushTiny() = 0;
     virtual std::vector<std::pair<std::string, double>> meters() const { return {}; }
@@ -144,6 +151,12 @@ struct Processor {
     // browser's grid (task NB-N3g, dev_shape.h); maxAddedLatency: the most it can be (known before the first call).
     virtual int addedLatency() const { return 0; }
     virtual int maxAddedLatency() const { return 0; }
+    // How many frames late the device hands its sound on by design (a look-ahead, a spectral frame, a linear-phase filter), with
+    // the settings it holds now: the old app's fxLat. The bus graph's delay compensation counts it on every track, group and
+    // return. A device on the grid (GridDevice) is late only where it is held (maxAddedLatency on a source track) and says 0.
+    virtual int lookAhead() const { return 0; }
+    // task W2-C: a device that only stands for something that lives longer (a plug-in): which one. Null for every other device
+    virtual const void* shared() const { return nullptr; }
     // task NB (NP 19's 'NB needs', 5 Dec): the bus graph counts a source track's devices at maxAddedLatency in its delay
     // compensation, so it asks them to add exactly that, on the grid too (GridDevice: hold a sub-block from the first call)
     bool gridHold = false;
@@ -216,6 +229,7 @@ public:
     bool tailAsleep() const { const double ts = p_->tailSleepSec(); return ts > 0 && (p_->worklet() ? q_ : tq_) > std::max(3.0, ts) * sr_; }   // task NB 1.21
     long catchUpFrames() const { return catchUp_; }
     long catchUpNonZero() const { return catchUpNZ_; }
+    static bool never() { static const bool off = std::getenv("AL_REST_OFF") != nullptr; return off; }   // for the check only: nothing sleeps
     static constexpr int kMaxWin = 4096;
     int win() const { return std::max(1, std::min(kMaxWin, ctx_.quantum)); }
 
@@ -225,7 +239,7 @@ private:
         if (off == 0) {
             winSilent_ = true; winQuiet_ = true; winRan_ = false; pend_ = 0;
             const bool ros = p_->runsOnSilence(); const double ts = ros ? p_->tailSleepSec() : 0;   // task NB 1.21: a tail that is over sleeps too
-            mayskip_ = ts > 0 ? (q_ + W > std::max(3.0, ts) * sr_) : (!ros && (q_ + W > sr_ * 3));
+            mayskip_ = never() ? false : ts > 0 ? (q_ + W > std::max(3.0, ts) * sr_) : (!ros && (q_ + W > sr_ * 3));
         }
         bool sil = true;
         for (int i = 0; i < m && sil; i++) if (L[i] != 0 || R[i] != 0) sil = false;
@@ -276,6 +290,10 @@ private:
 
 // The registry: device type (FXDEF name in the app) -> factory.
 using ProcessorFactory = std::function<std::unique_ptr<Processor>(RenderContext&)>;
+// A device that works without a processor: Sample Delay moves its whole track in time (the scene's nudgeUs, native/model/scene.h),
+// so its slot is left out of the chain and costs nothing.
+inline bool timingDevice(const std::string& type) { return type == "sdly"; }
+
 inline std::map<std::string, ProcessorFactory>& deviceRegistry() {
     static std::map<std::string, ProcessorFactory> r;
     return r;

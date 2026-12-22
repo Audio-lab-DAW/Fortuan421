@@ -16,8 +16,17 @@ platform (save dialog). Owned by `files::FileServices` (AppCore), commands in th
 - **Place an audio file at the playhead…** and dropping WAV, FLAC, MP3 (dr_mp3) or AIFF on the arrangement: the audio goes
   into the song (FLAC part `audio/<id>.flac`, listed in the manifest's `audio`, written at the next save; WAV in the
   work folder so the engine plays it now), on the selected audio track or a new one. One undo step.
-- **Record** (R): the engine's `record` on the selected audio track (or a new one), plays from the cursor; R again stops,
-  the takes become clips where the recording started.
+- **Record** (R, files/record.cpp): onto the armed tracks, else the selected one, else a new audio track; plays from the
+  cursor, R or Stop ends it. Audio comes from the engine's `record`, notes from `ArrangeScreen::played` into `NoteRec`
+  (files/note_rec.h). Each track has its input (`t.recIn`) and monitoring (`t.mon`); right-click its record button.
+- **Take lanes** (arrange/takes.h, take_lanes.cpp): with the loop on every pass is a take, and a recording over older audio
+  or notes keeps those as a take. The takes are in `t.tk` (clip copies; one set or a list), the lanes are the "tk:<k>" keys
+  of `t.lanes`, the track plays ordinary clips tagged `ltTk`. Drag across a lane to use that part, click it or its header
+  for all of it, right-click for the menu. Edits of comp clips go back into their take. `midi.takesOverdub` on = notes are
+  added to the clip instead (loop overdub).
+- **Punch** (`rec.punch`, right-click the transport's Record button): only what lies between the locators is kept. With the
+  cursor past them, playback starts one bar before; recording ends just after the right locator and the song plays on. The
+  audio file keeps everything that was recorded, so the clip's edges can be dragged open.
 - **From the old app**: `file.importElectron` copies the projects of the Electron app's MG1 hand-over folder
   (`<appData>/AudioLab/migrate`, docs/native-migration.md section 4, only with `READY`) into Music/Fortuan/From the old
   app and puts them in the recent list.
@@ -33,7 +42,7 @@ CI: Linux (with --engine), Windows and Mac (test clock).
 
 ## Not done
 DAWproject and
-MIDI import/export, album export, input monitoring / punch / count-in, a record button in the top bar (command + R only).
+MIDI import/export, album export, count-in for recordings.
 
 ## Switch-over (task NUI16, 21 Dec 2026)
 Fortuan Native is the app. Removed with the switch-over: `index.html` and the other web files at the root, the Electron
@@ -43,3 +52,9 @@ Kept and moved: the .421 Quick Look and Explorer pictures (`native/pf-thumb/`), 
 the JS document model for `doc_sync_test.js` (`tools/native-lab/doc_sync_ref.js`). Installed Electron apps get no more
 updates; at start Fortuan Native imports the old app's MG1 hand-over folder once per READY stamp
 (`FileServices::autoImportFromElectron`, docs/native-migration.md section 4).
+
+## Track presets, the Export window, Start me a loop (22 December 2026)
+- Track presets (`core/track_presets.cpp`): small .421 songs in `<settings>/presets/tracks`, opened from the track menu. New ids on the way in; sends and sidechains to a track outside the preset go to the track of the same name, or nowhere.
+- The Export window has three large choices on top (Streaming, Club, Archive: the presets of the same names); every row stays under them. `exportCheck` (files/files.cpp) lists what may not be meant: solo, muted tracks with clips, missing samples, an empty range, a closed master, peaks that would clip, a full disk. It is worked out when the window opens and when a row changes, never on a timer.
+- `file.exportAgain` (Cmd/Ctrl+Alt+E, and the button): the last export of this song with the choices of now, as the next free version ("Song v2.wav"). Where a song went is in the pref `export.last`. `export.midi` writes the notes beside it.
+- `project.startLoop`: drums, bass and chords from the Generate code (`tpl::startLoop`).

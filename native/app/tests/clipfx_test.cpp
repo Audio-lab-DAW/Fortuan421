@@ -19,15 +19,20 @@
 #include "clipfx/slices.h"
 #include "clipfx/tools.h"
 #include "core/app_core.h"
+#include "devices/panel.h"
 #include "frame/frame.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
+#include "spectral/view.h"
 #include "platform/fontmgr.h"
 #include "song/song.h"
 #include "spectral/repair.h"
+#ifdef FN_ENGINE
+#include "thalamus.h"
+#endif
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -87,6 +92,12 @@ Value clipV(const char* id, const char* buf, double start, double len, double du
   return c;
 }
 
+FxSpec fxWith(const char* type, std::initializer_list<std::pair<const char*, Value>> kv) {
+  FxSpec f = makeFx(type);
+  for (auto& [k, v] : kv) f.p = fm::objWith(f.p, fm::key(k), v);
+  return f;
+}
+
 // ---------------------------------------------------------------------------------------------------- DSP
 
 void testDsp() {
@@ -134,25 +145,103 @@ void testDsp() {
   check(std::fabs(rmsOf(gr.ch[1], 0, 48000) / rmsOf(rec.ch[1], 0, 48000) - 0.5) < 0.01, "Gain line: -6 dB dot = half the level");
   check(std::fabs(gainLineAt({{0, -12, 0}, {4, 0, 0}}, 2) + 6) < 1e-9 && gainLineAt({{1, -3, 0}}, 0) == -3, "Gain line: straight between dots, held before the first");
 
-  // Clip FX
-  ClipJob fx = parseClip(clipV("c", "b", 0, 2, 1, obj({{"fx", fxValue({makeFx("delay")})}, {"tail", N(2)}})), 120);
+  // Clip FX: the engine's own devices
+#ifdef FN_ENGINE
+  setFxRenderer(&thal::renderFx);
+  ClipJob fx = parseClip(clipV("c", "b", 0, 2, 1, obj({{"fx", fxValue({fxWith("delay", {{"mix", N(50)}, {"feedback", N(0)}, {"sync", S("1/8 dotted")}})})}, {"tail", N(2)}})), 120);
   Buf burst = hits(1, 10);
   Buf fo = renderClip(fx, burst);
   check(fo.frames() == 96000, "Clip FX: Tail adds 2 beats (1 s) after the clip");
-  check(rmsOf(fo.ch[0], 18000, 24000) > 0.01 && rmsOf(burst.ch[0], 18000, 24000) == 0, "Clip FX Delay: an echo 3/4 beat later");
+  check(rmsOf(fo.ch[0], 18000, 20000) > 0.01 && rmsOf(fo.ch[0], 6000, 17000) < 1e-3 && rmsOf(burst.ch[0], 18000, 24000) == 0, "Clip FX Echo delay: one echo, 3/4 beat later, in the clip's tempo");
+  Buf again = renderClip(fx, burst);
+  check(again.ch[0] == fo.ch[0], "Clip FX: the same settings render the same samples");
   Buf cb = sine(200, 1, 48000, 0.9f);
-  FxSpec comp = makeFx("comp");
-  runFx(comp, cb, 0.5);
-  check(rmsOf(cb.ch[0], 24000, 48000) < 0.9 / std::sqrt(2) * 0.5, "Clip FX Compressor: -18 dB threshold 4:1 turns a loud sine down");
+  runFxChain({fxWith("comp", {{"threshold", N(-30)}, {"makeup", N(0)}, {"ratio", N(20)}})}, cb, 120);
+  check(cb.channels() == 2 && rmsOf(cb.ch[0], 24000, 48000) < 0.9 / std::sqrt(2) * 0.9, "Clip FX Compressor turns a loud sine down");
+  {  // no device moves the sound in time: a click keeps its place, whatever look-ahead the device has
+    std::string moved;
+    const std::vector<FxSpec> late = {
+        fxWith("comp", {{"threshold", N(0)}}), fxWith("eq", {{"lin", Value::boolean(true)}}), fxWith("limit", {}), fxWith("limit", {{"style", S("tp4")}}),
+        fxWith("limit", {{"style", S("aggressive")}, {"look", N(8)}}), fxWith("trans", {{"look", N(5)}, {"attack", N(0)}, {"sustain", N(0)}}),
+        fxWith("clip", {{"ph", S("lin")}, {"os", S("8x")}}), fxWith("clip", {{"ph", S("lin")}, {"os", S("2x")}, {"tp", Value::boolean(false)}}),
+        fxWith("gate", {{"look", N(5)}, {"thr", N(-80)}}), fxWith("ott", {{"depth", N(0)}}), fxWith("mband", {{"t1", N(0)}, {"t2", N(0)}, {"t3", N(0)}, {"x1", N(1000)}, {"x2", N(12000)}}),
+        fxWith("pshift", {{"mix", N(0)}}), fxWith("pcorr", {{"mix", N(0)}}), fxWith("reson", {{"mix", N(0)}}), fxWith("voice", {{"mix", N(0)}, {"rg", S("l")}}), fxWith("snps", {{"mix", N(0)}})};
+    for (const FxSpec& f : late) {
+      Buf k;
+      k.sr = 48000;
+      k.ch.assign(2, std::vector<float>(48000, 0.f));
+      for (int i = -40; i <= 40; ++i) k.ch[0][20000 + i] = k.ch[1][20000 + i] = 0.4f * (float)(0.5 + 0.5 * std::cos(kPi * i / 40));
+      runFxChain({f}, k, 120);
+      size_t at = 0;
+      for (size_t i = 0; i < 48000; ++i) if (std::fabs(k.ch[0][i]) > std::fabs(k.ch[0][at])) at = i;
+      if (std::abs((long)at - 20000) > (f.type == "mband" ? 30 : 6)) /* mband: its crossovers turn the phase a little */ moved += " " + f.type + ":" + std::to_string((long)at - 20000);
+    }
+    check(moved.empty(), "Clip FX: look-ahead devices keep the sound in place" + (moved.empty() ? "" : " (moved:" + moved + ")"));
+  }
+  {  // every device the menu offers has a port and gives sound back
+    std::string bad;
+    int n = 0;
+    for (auto& d : dev::Catalog::get().effects()) {
+      if (!clipFxDevice(d)) continue;
+      ++n;
+      Buf in = hits(0.5, 0.125);
+      std::string left = thal::renderFx(fm::json::toText(fxValue({makeFx(d.type)})), in.ch[0], in.ch[1], 48000, 120);
+      bool fin = true;
+      for (auto& c : in.ch) for (float v : c) fin = fin && std::isfinite(v);
+      if (!left.empty() || !fin || in.frames() != 24000) bad += " " + d.type;
+    }
+    check(bad.empty() && n > 40, "Clip FX: all " + std::to_string(n) + " devices of the menu render" + (bad.empty() ? "" : " (not:" + bad + ")"));
+  }
+#endif
+
+  // songs from before: the small effects open as the engine's devices, sounding alike
+  auto old = [&](const char* type, Value p) { return parseClip(clipV("c", "b", 0, 4, 2, obj({{"fx", fm::makeArr({obj({{"id", S("o1")}, {"type", S(type)}, {"p", p}})})}})), 120).fx.at(0); };
+  FxSpec oe = old("eq", obj({{"lo", N(12)}, {"mid", N(0)}, {"mf", N(1000)}, {"hi", N(0)}})), oc = old("comp", obj({{"thr", N(-18)}, {"ratio", N(4)}, {"att", N(10)}, {"rel", N(120)}, {"mk", N(0)}})),
+         orv = old("reverb", obj({{"size", N(0.6)}, {"damp", N(0.4)}, {"mix", N(0.3)}})), od = old("delay", obj({{"time", N(0.75)}, {"fb", N(0.35)}, {"mix", N(0.3)}}));
+  check(oe.p.get("bands").size() == 3 && oe.p.get("bands").at(0).get("g").num() == 12, "Old song: EQ Low +12 dB = a low shelf of the Pro EQ");
+  check(oc.p.get("threshold").num() == -18 && oc.p.get("ratio").num() == 4 && oc.p.get("release").num() == 120, "Old song: Compressor settings kept");
+  check(orv.p.get("decay").num() > 1 && orv.p.get("decay").num() < 2 && orv.p.get("mix").num() == 30, "Old song: Reverb size becomes the decay");
+  check(od.p.get("sync").str() == "1/8 dotted" && od.p.get("feedback").num() == 35 && od.p.get("mix").num() == 30, "Old song: Delay 0.75 beats = 1/8 dotted");
+  FxSpec keep = oc;
+  check(!upgradeOldFx(keep, 120), "Old song: an upgraded effect is not converted twice");
+#ifdef FN_ENGINE
   Buf lo = sine(60, 1, 48000, 0.2f);
-  FxSpec eq = makeFx("eq");
-  eq.p[0].second = 12;
-  runFx(eq, lo, 0.5);
-  check(rmsOf(lo.ch[0], 24000, 48000) > 0.2 / std::sqrt(2) * 2.5, "Clip FX EQ: +12 dB low shelf lifts 60 Hz");
+  runFxChain({oe}, lo, 120);
+  check(rmsOf(lo.ch[0], 24000, 48000) > 0.2 / std::sqrt(2) * 2.5, "Old song: EQ lifts 60 Hz as before");
+  Buf oc1 = sine(200, 1, 48000, 0.9f);
+  runFxChain({oc}, oc1, 120);
+  double ocr = rmsOf(oc1.ch[0], 24000, 48000) / (0.9 / std::sqrt(2));  // before: 17.1 dB over, 4:1 = 12.8 dB down
+  check(std::fabs(20 * std::log10(ocr) + 12.8) < 1.5, "Old song: Compressor takes a loud sine down as before (" + std::to_string(20 * std::log10(ocr)) + " dB)");
   Buf rv = hits(1, 10);
   rv.resize(96000);
-  runFx(makeFx("reverb"), rv, 0.5);
-  check(rmsOf(rv.ch[0], 12000, 24000) > 1e-3, "Clip FX Reverb: a tail after the sound");
+  runFxChain({orv}, rv, 120);
+  check(rmsOf(rv.ch[0], 12000, 24000) > 1e-4, "Old song: Reverb gives a tail");
+#endif
+
+  // the four that came with 1.815
+  FxSpec otd = old("tdelay", obj({{"time", N(1.5)}, {"fb", N(45)}, {"mix", N(28)}, {"wow", N(0)}, {"width", N(0)}, {"ping", N(1)}}));
+  check(otd.p.get("sync").str() == "1/4 dotted" && otd.p.get("feedback").num() == 45 && otd.p.get("ping").boolean() && !upgradeOldFx(otd, 120), "1.815 song: Timeless delay 1.5 beats = 1/4 dotted");
+#ifdef FN_ENGINE
+  auto peak = [](const std::vector<float>& c, size_t a, size_t b) { float m = 0; for (size_t i = a; i < b; ++i) m = std::max(m, std::fabs(c[i])); return m; };
+  Buf dq = sine(200, 1, 48000, 0.1f), d1 = sine(200, 1, 48000, 1.f);
+  runFxChain({old("drive", obj({{"drive", N(28)}, {"mix", N(100)}}))}, dq, 120);
+  runFxChain({old("drive", obj({{"drive", N(28)}, {"mix", N(100)}}))}, d1, 120);
+  check(rmsOf(d1.ch[0], 24000, 48000) / rmsOf(dq.ch[0], 24000, 48000) < 2 && std::fabs(peak(d1.ch[0], 24000, 48000) - 1 / (1 + 28 / 60.)) < .05, "Clip FX Drive: soft and loud come together, full scale at 1 / (1 + drive / 60)");
+  Buf f1 = sine(200, 1, 48000, 0.5f), f2 = sine(10000, 1, 48000, 0.5f);
+  runFxChain({old("filter", obj({{"freq", N(2500)}, {"q", N(1)}}))}, f1, 120);
+  runFxChain({old("filter", obj({{"freq", N(2500)}, {"q", N(1)}}))}, f2, 120);
+  check(rmsOf(f1.ch[0], 24000, 48000) > .33 && rmsOf(f2.ch[0], 24000, 48000) < .035, "Clip FX Filter: a low pass at 2.5 kHz");
+  auto burstAt = [] { Buf b; b.sr = 48000; b.ch.assign(2, std::vector<float>(48000 * 4, 0.f)); for (int i = 0; i < 480; ++i) b.ch[0][(size_t)i] = b.ch[1][(size_t)i] = .5f * (float)std::sin(2 * kPi * 1000 * i / 48000); return b; };
+  Buf t1 = burstAt();
+  runFxChain({old("tdelay", obj({{"time", N(1.5)}, {"fb", N(45)}, {"mix", N(28)}, {"lowcut", N(180)}, {"highcut", N(4500)}, {"drive", N(35)}, {"wow", N(0)}, {"rate", N(0.6)}, {"width", N(0)}, {"ping", N(0)}}))}, t1, 120);  // 1.5 beats at 120 = 0.75 s
+  check(peak(t1.ch[0], 0, 480) > .49 && peak(t1.ch[0], 2000, 35000) < 1e-3 && peak(t1.ch[0], 36000, 36600) > .1 && peak(t1.ch[0], 72000, 72700) > .03 && peak(t1.ch[0], 72000, 72700) < peak(t1.ch[0], 36000, 36600), "Clip FX Timeless delay: the sound stays, the echoes come every 1.5 beats and get quieter");
+  Buf t2 = burstAt();
+  runFxChain({old("tdelay", obj({{"time", N(1.5)}, {"fb", N(45)}, {"mix", N(28)}, {"lowcut", N(180)}, {"highcut", N(4500)}, {"drive", N(35)}, {"wow", N(0)}, {"rate", N(0.6)}, {"width", N(0)}, {"ping", N(1)}}))}, t2, 120);
+  check(peak(t2.ch[0], 36000, 36600) > .1 && peak(t2.ch[1], 36000, 36600) < 1e-3, "Ping-pong: the first echo comes from the left only");
+  Buf b1 = burstAt();
+  runFxChain({old("blur", obj({{"size", N(0.35)}, {"blur", N(70)}, {"hold", N(99)}, {"tone", N(5000)}, {"mix", N(100)}}))}, b1, 120);
+  check(peak(b1.ch[0], 0, 480) > .49 && rmsOf(b1.ch[0], 24000, 48000) > 1e-3 && rmsOf(b1.ch[1], 140000, 190000) > 1e-3 && peak(b1.ch[0], 480, 190000) < 2, "Clip FX Blur: a smear that holds on without running away");
+#endif
 
   // fades
   check(std::fabs(fadeShape(0.5, 0, true) - 0.5) < 1e-9 && fadeShape(0.5, -0.5, false) < 0.3 && fadeShape(0.5, 0.5, false) > 0.7, "Fade shapes: S, slow start, fast start");
@@ -167,6 +256,9 @@ void testDsp() {
   s.by = "bars";
   s.n = 1;
   check(sliceCuts(h, s, 0.25).size() == 2, "Slices: bars (one bar per slice)");
+  s.by = "equal";
+  s.n = 5;
+  check(sliceCuts(h, s, 0.5).size() == 5, "Slices: 5 equal parts");
   s.by = "hits";
   auto cuts = sliceCuts(h, s, 0.5);
   bool nearOk = cuts.size() == 8;
@@ -304,9 +396,39 @@ void testSongCache() {
   check(!S0->playAs.count("c1") && S0->sceneJson(48000, d).find(std::string(c1.get("buf").str()) + ".wav") != std::string::npos, "Commit: the engine plays the committed file");
   check(uncommit(*model, "c1") && model->clip("c1").get("cd").get("st").num() == 3, "Uncommit: the settings come back");
   // Strip silence on c2 (tone, silence, tone)
+  {
+    Value env;
+    std::string e2;
+    fm::json::read(R"({"vol":[{"b":0,"v":0},{"b":12,"v":1}]})", env, e2);
+    model->setClip("c2", {{"env", env}, {"fi", Value::num(.5)}, {"fo", Value::num(.5)}}, "Envelope");
+  }
+  {
+    StripOpts o;
+    o.pad = o.padAfter = 0;
+    const auto plain = stripRead(*model, {"c1", "c2", "nope"});
+    check(plain.size() == 2 && plain[0].id == "c1" && plain[1].id == "c2", "Strip silence: reads several clips at once");
+    const Value was = model->clip("c2").get("warp");
+    Value w;
+    std::string e2;
+    fm::json::read(R"({"on":true,"mode":"repitch","pts":[{"s":0,"b":0},{"s":4,"b":16}]})", w, e2);
+    model->setClip("c2", {{"warp", w}}, "Warp");
+    const auto slow = stripRead(*model, {"c2"});
+    const auto k0 = stripKeep(plain[1], o), k1 = slow.empty() ? k0 : stripKeep(slow[0], o);
+    check(!k0.empty() && !k1.empty() && std::fabs(k1[0].second / k0[0].second - 2) < .03, "Strip silence: a warped clip is read as it plays (" + std::to_string(k1[0].second / k0[0].second) + "x)");
+    model->setClip("c2", {{"warp", was}}, "Warp");
+  }
   int n = stripPreview(*model, "c2", StripOpts{});
   check(n == 2 && stripSilence(*model, "c2", StripOpts{}) && S0->tracks[1].clips.size() == 2, "Strip silence: c2 becomes 2 clips");
+  S0->undo();
+  check(S0->tracks[1].clips.size() == 1, "Strip silence: one undo brings the clip back");
+  S0->redo();
   check(std::fabs(S0->tracks[1].clips[1].off - S0->tracks[1].clips[1].start) < 1e-9 && S0->tracks[1].clips[1].start > 4.8, "Strip silence: the second part stays where it played");
+  {
+    const song::Clip &p1 = S0->tracks[1].clips[0], &p2 = S0->tracks[1].clips[1];
+    const std::vector<song::Pt>* v = p2.env.count("vol") ? &p2.env.at("vol") : nullptr;
+    check(v && !v->empty() && std::fabs((*v)[0].v - p2.start / 12) < .02, "Strip silence: the second part keeps its piece of the envelope");
+    check(p1.fi == .5 && p1.fo == 0 && p2.fi == 0 && p2.fo == .5, "Strip silence: the outer fades stay, the cuts get none");
+  }
   // Bounce in place, Consolidate
   setCd(*model, "c3", {{"pol", Value::boolean(true)}}, "Polarity");
   check(bounce(*model, {"c3"}, d, BounceOpts{}) == 1, "Bounce in place: one clip");
@@ -450,13 +572,42 @@ void testApp() {
   R.untilRendered(A, "c1");
   check(A->song()->playAs.count("c1") > 0, "App: the gain line renders on the worker; the arrangement's scene plays the render");
   R.shot("clipfx_panel_gainline");
-  // Clip FX tab: Add Reverb
+  // Clip FX tab: + Add effect opens the menu of devices; the panels are the ones of a track
+  auto fxOf = [&] { return A->song()->value().get("tracks").at(0).get("clips").at(0).get("cd").get("fx"); };
   F->selectTab(4);
   R.settle();
-  if (ui::View* rev = R.findAny("Reverb")) R.click(rev);
+  for (const char* b : {"EQ", "Compressor", "Reverb", "Delay", "Clear", "Copy chain", "Paste", "Commit"})
+    check(R.findAny(b) != nullptr, std::string("Clip FX: the ") + b + " button is in its place");
+  if (ui::View* b = R.findAny("Compressor")) R.click(b);
   R.settle();
-  check(A->song()->value().get("tracks").at(0).get("clips").at(0).get("cd").get("fx").size() == 1, "Clip FX: Add Reverb puts it on the clip");
+  check(fxOf().size() == 1 && fxOf().at(0).get("type").str() == "comp", "Clip FX: Compressor adds a Compressor");
+  if (ui::View* b = R.findAny("Clear")) R.click(b);
   R.settle();
+  check(fxOf().size() == 0, "Clip FX: Clear takes every effect off");
+  if (ui::View* add = R.findAny("\xEF\xBC\x8B Add effect")) R.click(add);
+  R.settle();
+  check(R.win().layers().size() >= 2, "Clip FX: + Add effect opens the devices menu");
+  R.shot("clipfx_panel_fx_menu");
+  R.win().closeLayer(R.win().layers().back());
+  F->model().setClip("c1", {{"cd", fm::objWith(F->model().clip("c1").get("cd"), fm::key("fx"), fxValue({makeFx("comp"), makeFx("reverb")}))}}, "Add Clip FX");
+  F->songChanged();
+  R.settle();
+  auto* panel = static_cast<dev::DevicePanel*>(R.findAny("device comp"));
+  check(panel && R.findAny("device reverb"), "Clip FX: a Compressor and a Space reverb panel, as on a track");
+  if (panel) {
+    ui::Dial* dl = panel->dial("ratio");
+    SkRect r = dl->winRect();
+    R.app->pointer({PointerEvent::Down, r.centerX(), r.centerY() - 6, 0, 1, 0});
+    for (int i = 1; i <= 8; ++i) { R.app->pointer({PointerEvent::Move, r.centerX(), r.centerY() - 6 - i * 4.f, 0, 1, 0}); R.frame(); }
+    R.app->pointer({PointerEvent::Up, r.centerX(), r.centerY() - 38, 0, 1, 0});
+    R.settle(0.8);
+    double now1 = fxOf().at(0).get("p").get("ratio").num();
+    check(now1 > 4.5, "Clip FX: turning Ratio changes the clip (" + std::to_string(now1) + ":1)");
+    A->song()->undo();
+    A->edited(true);
+    R.settle();
+    check(fxOf().size() == 2 && fxOf().at(0).get("p").get("ratio").num() == 4 && std::fabs(panel->state().v.at("ratio") - 4) < 1e-6, "Clip FX: the whole turn is one undo step and the dial follows");
+  }
   double msFx = R.ms();
   R.shot("clipfx_panel_fx");
   // Slices tab: Slice it, by grid, a tile picked and reversed
@@ -494,6 +645,7 @@ void testApp() {
   check(cmds.run("clip.stripSilence") && R.findAny("Strip silence"), "Strip silence window opens");
   R.settle();
   double msStrip = R.ms();
+  check(R.findAny("strip silence picture"), "Strip silence: the window shows what stays and what goes");
   R.shot("clipfx_strip");
   if (ui::View* b = R.findAny("Strip")) R.click(b);
   R.settle();
@@ -515,6 +667,37 @@ void testApp() {
   R.win().closeLayer(R.findAny("Audio Clip device"));
   R.settle();
   R.shot("clipfx_arrangement");
+  // the Spectrum window over the song: the clip's part, an edit is rendered at once, undo reaches the open window
+  {
+    A->select({"c1"}, false);
+    const song::Clip* c = &A->song()->tracks[0].clips[0];
+    A->song()->setClipEdges("c1", c->start + 1, 2, false);
+    A->edited(true);
+    R.settle();
+    check(cmds.run("audio.spectral") && spectral::currentEditor(), "Spectrum: opens for the selected clip");
+    spectral::SpectralEditor* E = spectral::currentEditor();
+    spectral::editorFlush(E);
+    R.settle();
+    c = &A->song()->tracks[0].clips[0];
+    const SkRect pic = spectral::editorCanvas(E)->winRect();
+    check(std::fabs(spectral::editorAt(E, c->off, 1000).x() - pic.left() - 46) < 1 && std::fabs(spectral::editorAt(E, c->off + c->len, 1000).x() - pic.right() + 6) < 1,
+          "Spectrum: shows the clip's part of its recording");
+    const std::string before = F->cache().state("c1") ? F->cache().state("c1")->key : "";
+    spectral::Edit cut;
+    cut.k = "box"; cut.t0 = c->off; cut.t1 = c->off + 1; cut.f0 = 100; cut.f1 = 8000;
+    spectral::editorSelect(E, cut);
+    check(spectral::editorApply(E, "erase"), "Spectrum: Erase");
+    const clipfx::RenderCache::State* st = F->cache().state("c1");
+    check(st && st->key != before, "Spectrum: the edit asks for a new render of the clip at once");
+    spectral::editorFlush(E);
+    R.settle();
+    R.shot("clipfx_spectrum");
+    A->undoRedo(false);
+    R.settle();
+    check(spectral::currentEditor() == E && spectral::parseEdits(spectral::editorSp(E), false).empty(), "Spectrum: undo takes the edit out of the open window");
+    R.win().closeLayer(R.win().topLayer());
+    R.settle();
+  }
   std::printf("     UI ms per full frame (headless CPU raster, 1280x800): panel Clip %.2f, Clip FX %.2f, Slices %.2f, Strip silence %.2f, Bounce %.2f\n",
               msClip, msFx, msSl, msStrip, msB);
 }

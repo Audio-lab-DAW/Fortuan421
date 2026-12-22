@@ -1,6 +1,9 @@
 // Fortuan Native (task NUI stage 9): device pictures per family (see pictures.h).
 #include "devices/pictures.h"
 
+#include "devices/duck.h"
+#include "devices/eq.h"
+
 #include "core/text.h"
 #include "modules/skparagraph/include/Paragraph.h"
 
@@ -114,6 +117,7 @@ int seedOf(const std::string& s) {
 // ------------------------------------------------------------------------------------------------- families
 void dynamics(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   const auto& t = a.d.type;
+  if (a.duck) { a.duck->draw(c, a.r, a, 28); return; }  // (room for the twin button at the right)
   if (t == "side" || t == "duck") {  // the pump: level over one beat
     float depth = p.n({"depth", "amt"}, 0.7f), shape = p.n({"shape", "rl", "cv"}, 0.5f);
     curve(c, b, a.col, 96, [&](float x) {
@@ -156,6 +160,7 @@ float biquadMag(float f, float f0, float q, int kind) {  // rough analog magnitu
   return 1;
 }
 void eq(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  if (a.eq) return a.eq->draw(c, b, a);
   grid(c, b, a.th, 6, 4);
   const auto& t = a.d.type;
   float f0 = p.v({"freq", "cutoff"}, 1000), q = std::max(0.2f, p.v({"q", "res"}, 1));
@@ -176,7 +181,7 @@ void eq(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     curve(c, b, a.col, 200, [&](float x) {
       double hz = eqmap::hz(b, b.left() + x * b.width()), d = 0;
       for (auto& q : B) d += q.db(hz);
-      return 0.5f + (float)d / 36;
+      return 0.5f + (float)d / 48;
     }, true, 1.8f);
     c->drawLine(b.left(), b.centerY(), b.right(), b.centerY(), stroke(withAlpha(a.th.ink, 0.15f), 1));
     if (!a.thumb)
@@ -410,19 +415,43 @@ void analysis(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   }
 }
 
+// Sample Delay: a time line with "in time" in the middle, a bar to the dot (square-root scale, so 1 ms shows), the value in
+// ms and samples; blue = earlier, orange = later
+void sampleDelay(SkCanvas* c, const SkRect& b, const PicArgs& a) {
+  const double ms = a.s.get(a.d, "ms");
+  const auto u = a.s.s.find("u");
+  const bool smp = u != a.s.s.end() && u->second == "smp";
+  const float cx = b.centerX(), y = b.top() + b.height() * 0.54f;
+  const SkColor col = ms < 0 ? 0xff7fd0ff : 0xfff5a54c;
+  c->drawLine(b.left(), y, b.right(), y, stroke(withAlpha(a.th.ink, 0.22f), 1));
+  c->drawLine(cx, y - 12, cx, y + 12, stroke(withAlpha(a.th.ink, 0.22f), 1));
+  if (ms != 0) {
+    const float x = cx + (ms < 0 ? -1 : 1) * std::min(1.f, (float)std::sqrt(std::fabs(ms) / 200)) * (b.width() / 2 - 5);
+    c->drawLine(cx, y, x, y, stroke(col, 4));
+    c->drawCircle(x, y, 4.5f, fill(col));
+  }
+  if (!a.text || a.thumb) return;
+  auto say = [&](const std::string& s, float size, SkColor k, float at, int side) {
+    auto para = a.text->paragraph(s, size, k, b.width());
+    const float w = para->getMaxIntrinsicWidth();
+    para->paint(c, side < 0 ? b.left() : side > 0 ? b.right() - w : cx - w / 2, at);
+  };
+  const SkColor mut = withAlpha(a.th.ink, 0.55f);
+  say("earlier", 9, mut, y + 14, -1);
+  say("later", 9, mut, y + 14, 1);
+  say("in time", 9, mut, y - 28, 0);
+  say(ms != 0 ? delayText(ms, smp) + "  \xC2\xB7  " + delayText(ms, !smp) : "0 \xC2\xB7 in time", 11, ms != 0 ? a.th.ink : mut, y + 38, 0);
+  if (ms < 0) say("the other tracks wait " + delayText(-ms, false).substr(1), 9, col, b.top() + 8, 0);
+}
+
 void stereo(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   const auto& t = a.d.type;
+  if (t == "sdly") return sampleDelay(c, b, a);
   SkPoint m{b.centerX(), b.centerY()};
   float R = std::min(b.width(), b.height()) * 0.42f;
   c->drawLine(m.x() - R, m.y() + R, m.x() + R, m.y() - R, stroke(withAlpha(a.th.ink, 0.1f), 1));
   c->drawLine(m.x() - R, m.y() - R, m.x() + R, m.y() + R, stroke(withAlpha(a.th.ink, 0.1f), 1));
   c->drawCircle(m, R, stroke(withAlpha(a.th.ink, 0.12f), 1));
-  if (t == "sdly") {
-    float ms = p.n({"ms"}, 0.5f);
-    c->drawLine(m.x() - R, m.y() + 12, m.x() - R + 2 * R * ms, m.y() + 12, stroke(a.col, 3));
-    c->drawCircle(m.x() - R + 2 * R * ms, m.y() + 12, 4, fill(a.col));
-    return;
-  }
   if (t == "util") {  // the stereo field: its width, turned by the pan; brighter with more gain
     const auto it = a.s.s.find("mono");
     const bool mono = it != a.s.s.end() && it->second == "1";
@@ -783,7 +812,7 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
   SkRRect rr = SkRRect::MakeRectXY(r, 6, 6);
   c->save();
   c->clipRRect(rr, true);
-  SkColor base = a.th.light ? mix(a.th.display, SK_ColorWHITE, 0.55f) : mix(a.th.display, SK_ColorBLACK, 0.45f);
+  SkColor base = a.th.light ? ui::pageC(0xff0b0c10) : mix(a.th.display, SK_ColorBLACK, 0.45f);
   c->drawColor(base);
   {
     SkColor cs[2] = {withAlpha(a.col, 0.14f), withAlpha(a.col, 0)};
@@ -832,14 +861,30 @@ namespace eqmap {
 SkRect inner(const SkRect& r) { return r.makeInset(10, 10); }
 float x(const SkRect& in, double hz) { return in.left() + in.width() * (float)(std::log(std::clamp(hz, 20.0, 20000.0) / 20) / std::log(1000.0)); }
 double hz(const SkRect& in, float x) { return 20 * std::pow(1000.0, std::clamp((x - in.left()) / in.width(), 0.f, 1.f)); }
-float y(const SkRect& in, double db) { return in.centerY() - in.height() * (float)(std::clamp(db, -18.0, 18.0) / 36); }
-double db(const SkRect& in, float y) { return std::clamp((in.centerY() - y) / in.height() * 36.0, -18.0, 18.0); }
+float yFree(const SkRect& in, double db) { return in.centerY() - in.height() * (float)(std::clamp(db, -60.0, 60.0) / 48); }
+float y(const SkRect& in, double db) { return yFree(in, std::clamp(db, -24.0, 24.0)); }
+double db(const SkRect& in, float y) { return std::clamp((in.centerY() - y) / in.height() * 48.0, -24.0, 24.0); }
 SkColor bandColor(int i) {
   static const SkColor c[12] = {0xffff6b6b, 0xffff9a3c, 0xfff5c84c, 0xffc6e05a, 0xff3ecf8e, 0xff2ad4c0,
                                 0xff4cc9f0, 0xff4c8dff, 0xff7b7bff, 0xffb583ff, 0xffe57bff, 0xffff7bb8};
   return c[((i % 12) + 12) % 12];
 }
 }  // namespace eqmap
+
+void drawEqCurve(SkCanvas* c, const SkRect& r, const std::vector<Band>& bands, SkColor col, const ui::Theme& th) {
+  c->save();
+  c->clipRect(r);
+  for (double hz : {100.0, 1000.0, 10000.0}) c->drawRect(SkRect::MakeXYWH(eqmap::x(r, hz), r.top(), 1, r.height()), fill(withAlpha(th.ink, 0.08f)));
+  c->drawRect(SkRect::MakeXYWH(r.left(), std::floor(r.centerY()), r.width(), 1), fill(withAlpha(th.ink, bands.empty() ? 0.3f : 0.14f)));
+  if (!bands.empty())
+    curve(c, r, col, std::max(24, (int)r.width()), [&](float x) {
+      double d = 0;
+      const double hz = eqmap::hz(r, r.left() + x * r.width());
+      for (auto& q : bands) d += q.db(hz);
+      return 0.5f + (float)d / 36;
+    }, true, 1.4f);
+  c->restore();
+}
 
 TouchPair touchPair(const DeviceDef& d) {
   if (d.type == "eq") return {};  // the EQ's picture moves bands instead

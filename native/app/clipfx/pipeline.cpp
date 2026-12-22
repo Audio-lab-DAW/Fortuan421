@@ -64,17 +64,16 @@ double gainLineAt(const std::vector<GainPt>& p, double b) {
 }
 
 Buf renderClip(const ClipJob& j, const Buf& rec) {
-  const double spb = j.spb();
   // 10: stretch first (the whole recording on the clip's beats), then cut the used part
-  Buf whole = j.warp.on ? warpRender(rec, j.warp, spb) : rec;
+  Buf whole = j.warp.on ? warpRender(rec, j) : rec;
   const double sr = whole.sr;
   const double usedBeats = std::max(1 / 64.0, j.len - j.ring);
-  size_t a = (size_t)std::llround(j.off * spb * sr), n = (size_t)std::llround(usedBeats * spb * sr);
+  size_t a = (size_t)std::llround(j.offSec() * sr), n = (size_t)std::llround(j.secAt(usedBeats) * sr);
   Buf x = whole.slice(a, n);
   if (x.ch.empty()) { x.ch.assign(1, std::vector<float>(n, 0.f)); x.sr = sr; }
   if (j.st != 0 || j.ct != 0 || j.fm != 0) pitchShift(x, j.st + j.ct / 100.0, j.fm);
   const Buf base = x;
-  StageCtx ctx{sr, j.bpm, j.off, j.len, j.clip, base};
+  StageCtx ctx{sr, j.bpm, j.offSec() / j.spb(), j.lenSec() / j.spb(), j.clip, base};
   std::vector<std::pair<int, Stage>> todo;
   {
     std::lock_guard<std::mutex> g(gM);
@@ -86,15 +85,15 @@ Buf renderClip(const ClipJob& j, const Buf& rec) {
       if (s.run && (!s.active || s.active(j.clip))) s.run(x, ctx);
       continue;
     }
-    if (order == 30 && j.sl.on) renderSlices(x, j.sl, spb);
+    if (order == 30 && j.sl.on) renderSlices(x, j);
     if (order == 80 && (j.fxOn() || j.tail > 0)) {
       size_t used = x.frames();
-      x.resize(used + (size_t)std::llround(j.tail * spb * sr));
-      for (const FxSpec& f : j.fx) runFx(f, x, spb);
+      x.resize(used + (size_t)std::llround((j.secAt(j.len + j.tail) - j.lenSec()) * sr));
+      runFxChain(j.fx, x, 60 / j.spbHere());
     }
     if (order == 85 && !j.gl.empty()) {
       for (size_t i = 0; i < x.frames(); i += 64) {
-        float g = (float)dbToGain(gainLineAt(j.gl, j.off + (i + 32) / sr / spb));
+        float g = (float)dbToGain(gainLineAt(j.gl, j.off + j.beatsAt((i + 32) / sr)));
         for (auto& c : x.ch) for (size_t k = i; k < std::min(x.frames(), i + 64); ++k) c[k] *= g;
       }
     }

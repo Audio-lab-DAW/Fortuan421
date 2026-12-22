@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 12): ctl::Model over the open song (see song_model.h).
 #include "ctl/song_model.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -10,6 +11,7 @@
 #include "devices/song_link.h"
 #include "edits.h"
 #include "json.h"
+#include "ctl/midi.h"
 #include "midiwin/midiwin.h"
 #include "mixer/mixer.h"
 #include "pianoroll/note_ops.h"
@@ -24,8 +26,15 @@ std::string low(std::string s) {
   for (auto& c : s) c = (char)std::tolower((unsigned char)c);
   return s;
 }
+std::string shortText(const std::string& s) { return s.empty() ? "Clip" : utf8::cut(s, 24); }
 std::string str(const fm::Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
 }  // namespace
+
+// Chord Match's note pads use the Push's key when their set has none
+SongModel::SongModel(ui::ArrangeScreen& arr) : fArr(arr) {
+  midiwin::hub().cm.pushKey = [this] { return midiwin::PadKey{keyRoot(), scale()}; };
+}
+SongModel::~SongModel() { midiwin::hub().cm.pushKey = nullptr; }
 
 std::string SongModel::idOf(int i) {
   auto* s = fArr.song();
@@ -45,7 +54,7 @@ std::vector<CTrack> SongModel::tracks() {
     c.group = t.kind == "group";
     c.mute = t.mute;
     c.solo = t.solo;
-    c.arm = fArr.armTrack == t.id;
+    c.arm = fArr.armed(t.id);
     c.drum = c.inst && (str(s->trackValue((int)r.size()).get("inst").get("preset")) == "drums" ||
                         t.name.find("rum") != std::string::npos || t.name.find("Kit") != std::string::npos);
     r.push_back(c);
@@ -61,15 +70,14 @@ int SongModel::selectedTrack() {
 void SongModel::selectTrack(int i) {
   if (idOf(i).empty()) return;
   fArr.selectTrack(i);
+  fArr.showRow(i);
   fArr.headers()->invalidate();
 }
 
 void SongModel::setArm(int i, bool on) {
   const std::string id = idOf(i);
-  if (id.empty() || (fArr.armTrack == id) == on) return;
-  fArr.armTrack = on ? id : "";
-  fArr.syncLiveTracks();  // heard without the look-ahead
-  fArr.headers()->invalidate();
+  if (id.empty() || fArr.armed(id) == on) return;
+  fArr.arm(id, on);
 }
 void SongModel::newTrack() { run("track.newInstrument"); }
 void SongModel::setMute(int i, bool on) {
@@ -88,6 +96,13 @@ std::string SongModel::pid(const std::string& id) {
   return id;
 }
 
+std::vector<std::pair<std::string, std::string>> SongModel::returns() {
+  std::vector<std::pair<std::string, std::string>> r;
+  if (auto* s = fArr.song())
+    for (auto& t : s->tracks) if (t.kind == "return") r.push_back({t.id, t.name});
+  return r;
+}
+
 CParam SongModel::param(const std::string& id) {
   CParam p;
   auto* s = fArr.song();
@@ -104,7 +119,7 @@ CParam SongModel::param(const std::string& id) {
     p.text = b;
     return p;
   }
-  const song::Knob k = song::findKnob(s->value().get("tracks"), q);
+  const song::Knob k = song::findKnob(song::knobTracks(s->value(), q), q);
   p.name = k.label;
   p.text = k.text(n);
   p.bipolar = k.kind == song::Knob::Pan || (k.def && k.def->lo < 0 && std::fabs(k.def->lo + k.def->hi) < 1e-9);
@@ -119,7 +134,7 @@ std::string SongModel::paramLabel(const std::string& id) {
   const std::string q = pid(id);
   if (!s || q.empty()) return {};
   if (q == "ms") return "Master volume";
-  const song::Knob k = song::findKnob(s->value().get("tracks"), q);
+  const song::Knob k = song::findKnob(song::knobTracks(s->value(), q), q);
   if (!k) return {};
   const std::string track = k.ti >= 0 && k.ti < (int)s->tracks.size() ? s->tracks[k.ti].name : "";
   return (track.empty() ? "" : track + ", ") + (k.device.empty() ? k.label : k.device + ": " + k.label);
@@ -129,7 +144,7 @@ double SongModel::paramDefault(const std::string& id) {
   auto* s = fArr.song();
   const std::string q = pid(id);
   if (q == "ms") return song::taperPos(0);
-  const song::Knob k = s ? song::findKnob(s->value().get("tracks"), q) : song::Knob();
+  const song::Knob k = s ? song::findKnob(song::knobTracks(s->value(), q), q) : song::Knob();
   if (k.kind == song::Knob::Pan) return .5;
   if (k.kind == song::Knob::Vol) return song::gainPos(.8);  // a new track's level
   return k.def ? k.norm(k.def->def) : k ? k.base() : 0;
@@ -144,7 +159,7 @@ std::string SongModel::paramText(const std::string& id, double n) {
     std::snprintf(b, sizeof b, n <= 0.001 ? "-inf dB" : "%.1f dB", song::taperDb(n));
     return b;
   }
-  const song::Knob k = song::findKnob(s->value().get("tracks"), q);
+  const song::Knob k = song::findKnob(song::knobTracks(s->value(), q), q);
   return k ? k.text(n) : std::string();
 }
 
@@ -188,8 +203,8 @@ void SongModel::note(int track, bool on, int pitch, float vel) {
   const std::string id = idOf(track);
   if (id.empty()) return;
   fArr.engine().live(id, on ? "on" : "off", pitch, vel);
-  if (on) midiwin::hub().noteOn(id, pitch, vel);  // Capture hears what is played
-  else midiwin::hub().noteOff(id, pitch);
+  if (on) fArr.midiSeen(pitch);  // the transport bar's MIDI light
+  fArr.played(id, pitch, vel, on, midiEventAge());  // Capture and Record hear it too
 }
 void SongModel::pressure(int track, int pitch, float v) {
   const std::string id = idOf(track);
@@ -238,6 +253,12 @@ void SongModel::stop() { if (fArr.playing()) fArr.togglePlay(); }
 double SongModel::beat() { return fArr.playing() ? fArr.beatNow() : fArr.cursor(); }
 void SongModel::setBeat(double b) { fArr.locate(std::max(0.0, b)); }
 double SongModel::bpm() { return fArr.song() ? fArr.song()->bpm : 120; }
+double SongModel::tempoNow() { return fArr.song() ? fArr.song()->tempo.bpmAt(beat()) : 120; }
+Model::BarPos SongModel::barAt(double b) {
+  if (!fArr.song()) return Model::barAt(b);
+  const song::SigMap::Pos p = fArr.song()->sigs.pos(std::max(0.0, b));
+  return {p.bar, p.start, p.len, 4.0 / p.sig->d};
+}
 void SongModel::setBpm(double b) { fArr.setBpm(b); }
 
 bool SongModel::loop() { return fArr.song() && fArr.song()->loopOn; }
@@ -275,20 +296,16 @@ float SongModel::levelDb(int track) {
 }
 float SongModel::masterDb() { return toDb(fArr.masterLv); }
 
-// ---- the clip launcher: the Clips view's scenes (the loop dock has its own)
+// ---- the clip launcher: the rows of the Clips view, the docked loops last
 std::string SongModel::sceneId(int row) {
   auto* s = fArr.song();
   if (!s || row < 0) return "";
-  for (auto& c : s->ses.scenes)
-    if (!song::Session::isDock(c) && row-- == 0) return c.id;
-  return "";
+  const auto o = s->ses.order();
+  return row < (int)o.size() ? s->ses.scenes[o[row]].id : "";
 }
 int SongModel::scenes() {
   auto* s = fArr.song();
-  int n = 0;
-  if (s)
-    for (auto& c : s->ses.scenes) n += !song::Session::isDock(c);
-  return n;
+  return s ? (int)s->ses.scenes.size() : 0;
 }
 Slot SongModel::slot(int track, int scene) {
   const std::string t = idOf(track), sc = sceneId(scene);
@@ -306,7 +323,9 @@ void SongModel::launch(int track, int scene) {
   if (t.empty() || sc.empty()) return;
   auto& L = fArr.launcher();
   L.transport = fArr.playing();
-  if (!L.launch(t, sc, fArr.beatNow()) && app.notify) app.notify("Could not launch this clip");
+  // by the same rules as a click on the slot; a pad does not say when it is let go, so a "held" clip starts and plays on
+  const bool held = fArr.song()->ses.pressOf(t, sc) == "hold";
+  if (!(held ? L.launch(t, sc, fArr.beatNow()) : fArr.hPress(t, sc)) && app.notify) app.notify("Could not launch this clip");
   fArr.clipsView()->refresh();
 }
 void SongModel::launchScene(int scene) {
@@ -314,7 +333,7 @@ void SongModel::launchScene(int scene) {
   if (sc.empty()) return;
   auto& L = fArr.launcher();
   L.transport = fArr.playing();
-  L.launchScene(sc, fArr.beatNow());
+  fArr.hScene(sc);
   fArr.clipsView()->refresh();
 }
 void SongModel::stopTrack(int track) {
@@ -479,6 +498,7 @@ void SongModel::browseAdd(int kind, const std::vector<int>& path) {
   if (p >= 0 && p < (int)d.presets.size()) st.apply(d, d.presets[(size_t)p]);
   if (d.inst) {
     if (app.addInstrument) app.addInstrument(d.type, dev::instValue(fm::Value(), st));
+    fArr.showRow(selectedTrack());
     return;
   }
   const int t = selectedTrack();
@@ -548,12 +568,12 @@ std::string SongModel::stepClip(int track, bool make) {
   }
   if (first) return first->id;
   if (!make) return "";
-  const std::string id = s->addMidiClip(track, std::floor(b / 4) * 4, 8);
+  const std::string id = s->addMidiClip(track, s->sigs.barAt(b), 2 * s->sigs.at(b).barLen());
   if (!id.empty()) fArr.edited(true);
   return id;
 }
 
-std::vector<bool> SongModel::steps(int track, int pitch, int count, double stepBeats, int* playStep) {
+std::vector<bool> SongModel::steps(int track, int pitch, int count, double stepBeats, int* playStep, int first) {
   std::vector<bool> on((size_t)std::max(0, count), false);
   if (playStep) *playStep = -1;
   auto* s = fArr.song();
@@ -563,11 +583,12 @@ std::vector<bool> SongModel::steps(int track, int pitch, int count, double stepB
   const song::Clip& c = s->tracks[t].clips[ci];
   for (auto& n : s->clipNotes(id)) {
     if (n.p != pitch) continue;
-    const int k = (int)std::lround((n.s - c.off) / stepBeats);
-    if (k >= 0 && k < count && std::fabs((n.s - c.off) - k * stepBeats) < stepBeats * 0.25) on[k] = true;
+    const int k = (int)std::lround((n.s - c.off) / stepBeats), i = k - first;
+    if (i >= 0 && i < count && std::fabs((n.s - c.off) - k * stepBeats) < stepBeats * 0.25) on[(size_t)i] = true;
   }
   const double b = beat();
-  if (playStep && b >= c.start && b < c.start + c.len) *playStep = (int)std::floor((b - c.start) / stepBeats) % std::max(1, count);
+  const int now = (int)std::floor((b - c.start) / stepBeats) - first;
+  if (playStep && b >= c.start && b < c.start + c.len && now >= 0 && now < count) *playStep = now;
   return on;
 }
 
@@ -591,6 +612,169 @@ void SongModel::setStep(int track, int pitch, int step, double stepBeats, bool o
     return;
   }
   if (s->setClipNotes(id, std::move(ns), false, on ? "Add a step" : "Remove a step")) fArr.edited(true);
+}
+
+double SongModel::stepBeats(int track) {
+  auto* s = fArr.song();
+  int t, c;
+  return s && s->findClip(stepClip(track, false), t, c) ? s->tracks[(size_t)t].clips[(size_t)c].len : 0;
+}
+
+// ---- the clip of a track: the loop that plays instead of its song clips, a selected clip, the one at the playhead, its first
+std::string SongModel::workClip(int track) {
+  auto* s = fArr.song();
+  const std::string id = idOf(track);
+  if (id.empty()) return "";
+  if (const song::LaunchState* st = fArr.launcher().state(id); st && !st->playing.empty())
+    if (const song::SlotClip* c = s->ses.slot(id, st->playing)) return c->id;
+  const auto& cs = s->tracks[(size_t)track].clips;
+  const double b = beat();
+  const song::Clip *here = nullptr, *first = nullptr;
+  for (auto& c : cs) {
+    if (fArr.sel.count(c.id)) return c.id;
+    if (!here && b >= c.start - 1e-6 && b < c.start + c.len - 1e-6) here = &c;
+    if (!first || c.start < first->start) first = &c;
+  }
+  return here ? here->id : first ? first->id : "";
+}
+
+namespace {
+std::string lenText(double beats, double bar) {
+  char b[32];
+  const double bars = beats / std::max(0.25, bar);
+  if (std::fabs(bars - std::round(bars)) < 1e-6) std::snprintf(b, sizeof b, "%d bar%s", (int)std::lround(bars), std::lround(bars) == 1 ? "" : "s");
+  else std::snprintf(b, sizeof b, "%.4g bt", beats);
+  return b;
+}
+}  // namespace
+
+CClip SongModel::clip(int track) {
+  CClip r;
+  auto* s = fArr.song();
+  const std::string id = workClip(track);
+  if (id.empty()) return r;
+  r.id = id;
+  std::string st, ss;
+  if (s->findSlot(id, st, ss)) {
+    const song::SlotClip* c = s->ses.slot(st, ss);
+    r.slot = true;
+    r.name = c->name;
+    r.len = c->len;
+    r.lenText = lenText(c->len, s->sigs.pos(0).len);
+    return r;
+  }
+  int t, ci;
+  if (!s->findClip(id, t, ci)) return CClip();
+  const auto& cs = s->tracks[(size_t)t].clips;
+  r.name = cs[(size_t)ci].name;
+  double end = 0;
+  r.start = 1e12;
+  const auto chain = s->chainOf(id);
+  for (auto& c : cs)
+    if (std::find(chain.begin(), chain.end(), c.id) != chain.end()) { r.start = std::min(r.start, c.start); end = std::max(end, c.start + c.len); }
+  r.len = end - r.start;
+  r.repeats = (int)chain.size();
+  const auto p = s->sigs.pos(r.start);
+  char b[32];
+  const double in = p.in + 1;
+  std::snprintf(b, sizeof b, std::fabs(in - std::round(in)) < 1e-6 ? "%d.%.0f" : "%d.%.2f", p.bar + 1, in);
+  r.startText = b;
+  r.lenText = lenText(r.len, p.len);
+  return r;
+}
+
+std::string SongModel::doubleClip(int track) {
+  auto* s = fArr.song();
+  if (!s) return "";
+  s->endGesture();
+  const std::string id = workClip(track);
+  if (id.empty()) return "No clip on this track";
+  const std::string why = s->doubleClip(id);
+  if (!why.empty()) return why;
+  const CClip c = clip(track);
+  if (c.slot) fArr.hEdited(false); else fArr.edited(true);
+  return shortText(c.name) + (c.repeats > 1 ? ": " + std::to_string(c.repeats) + " repeats now" : ": " + c.lenText + " now");
+}
+
+void SongModel::turnClip(int track, ClipPart part, int steps, double q) {
+  auto* s = fArr.song();
+  if (!s || !steps) return;
+  const CClip c = clip(track);
+  if (c.id.empty() || (c.slot && part != ClipPart::Length)) return;
+  if (!fTurned.empty() && fTurned != c.id) clipDone();
+  auto to = [&](double v) { return (std::round(v / q) + steps) * q; };
+  if (c.slot) {
+    std::string st, ss;
+    s->findSlot(c.id, st, ss);
+    const double len = std::clamp(to(c.len), 0.25, 1024.0);
+    if (len == c.len || !s->putSlot(st, ss, fm::objWith(s->slotValue(st, ss), fm::key("len"), fm::Value::num(len)), "Slot loop length", true)) return;
+    fTurned = c.id;
+    fArr.hEdited(false);
+    return;
+  }
+  int t, ci;
+  if (!s->findClip(c.id, t, ci)) return;
+  // the clips before and after are the walls: a knob never pushes a clip over another one
+  const auto chain = s->chainOf(c.id);
+  double lo = 0, hi = 1e9;
+  for (auto& o : s->tracks[(size_t)t].clips) {
+    if (std::find(chain.begin(), chain.end(), o.id) != chain.end()) continue;
+    if (o.start + o.len <= c.start + 1e-6) lo = std::max(lo, o.start + o.len);
+    if (o.start >= c.start + c.len - 1e-6) hi = std::min(hi, o.start);
+  }
+  bool ok = false;
+  if (part == ClipPart::Start) {
+    const double d = std::clamp(to(c.start), lo, std::max(lo, hi - c.len)) - c.start;
+    std::vector<song::Song::ClipMove> m;
+    for (auto& o : s->tracks[(size_t)t].clips)
+      if (std::find(chain.begin(), chain.end(), o.id) != chain.end()) m.push_back({o.id, o.start + d, -1});
+    ok = std::fabs(d) > 1e-9 && s->moveClips(m, false, true);
+  } else {
+    song::Song::Repeats r;
+    if (!s->openRepeats(chain.front(), r)) return;
+    const double len = part == ClipPart::Repeats ? (std::ceil(c.len / r.l - 1e-6) + steps) * r.l : to(c.len);
+    const double end = c.start + std::max(part == ClipPart::Repeats ? r.l : std::min(q, c.len), len);
+    if (end > hi + 1e-6 || std::fabs(end - c.start - c.len) < 1e-9) return;
+    ok = part == ClipPart::Repeats || chain.size() > 1 ? s->layRepeats(r, r.a, end, true) : s->setClipEdges(c.id, c.start, end - c.start, true);
+  }
+  if (!ok) return;
+  fTurned = c.id;
+  fArr.edited(false);
+}
+
+void SongModel::clipDone() {
+  if (fTurned.empty()) return;
+  std::string st, ss;
+  auto* s = fArr.song();
+  const bool slot = s && s->findSlot(fTurned, st, ss);
+  fTurned.clear();
+  if (!s) return;
+  s->endGesture();
+  if (slot) fArr.hEdited(false); else fArr.edited(true);
+}
+
+// ---- the Master, and how automation is recorded
+std::vector<std::string> SongModel::masterParams() {
+  std::vector<std::string> r{"ms"};
+  auto* s = fArr.song();
+  if (!s) return r;
+  const fm::Value T = dev::tracksAndMaster(s->value());
+  for (const song::Knob& k : song::knobsOf(T, (int)T.size() - 1))
+    if (k.kind == song::Knob::Fx) r.push_back(k.pid);
+  return r;
+}
+void SongModel::showMaster(bool on) { if (fArr.song() && on != fArr.masterSelected()) fArr.selectMaster(on); }
+
+bool SongModel::autoRecording() { return fArr.autoRec != ui::ArrangeScreen::AutoRec::Off; }
+std::string SongModel::nextAutoMode() {
+  using M = ui::ArrangeScreen::AutoRec;
+  static constexpr struct { M mode; const char* name; } kAll[] = {{M::Off, "Read"}, {M::Write, "Write"}, {M::Touch, "Touch"}, {M::Latch, "Latch"}};
+  size_t i = 0;
+  while (i < 3 && kAll[i].mode != fArr.autoRec) ++i;
+  i = (i + 1) % 4;
+  if (kAll[i].mode != M::Off) fArr.setAutoMode(kAll[i].mode);  // the settings keep it
+  fArr.setAutoRec(kAll[i].mode);
+  return kAll[i].name;
 }
 
 midiwin::Hub* SongModel::chordMatch() { return &midiwin::hub(); }

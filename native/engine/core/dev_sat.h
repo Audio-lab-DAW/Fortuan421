@@ -17,6 +17,7 @@
 #pragma once
 #include <cmath>
 #include <string>
+#include "../../dsp/al_biquad.h"
 #include "device.h"
 #include "dev_filt.h"   // flt::Half: the IIR halfband the Filter v2 already uses
 
@@ -92,11 +93,7 @@ struct Bq {
     double run(const double* c, double x) { const double y = c[0] * x + z1; z1 = c[1] * x - c[3] * y + z2; z2 = c[2] * x - c[4] * y; return y; }
     void flushAll() { z1 = fl(z1); z2 = fl(z2); }
 };
-inline void coef(double* o, bool hp, double fc, double sr) {
-    const double w = 2 * PI * fc / sr, cw = std::cos(w), sw = std::sin(w), al = sw / (2 * .7071067811865476), a0 = 1 + al, k = hp ? (1 + cw) : (1 - cw);
-    const double b0 = k * .5 / a0;
-    o[0] = b0; o[1] = hp ? -k / a0 : k / a0; o[2] = b0; o[3] = -2 * cw / a0; o[4] = (1 - al) / a0;
-}
+inline void coef(double* o, bool hp, double fc, double sr) { (hp ? dsp::Biquad::highpass(fc, .7071067811865476, sr) : dsp::Biquad::lowpass(fc, .7071067811865476, sr)).coefs(o); }
 struct Ad {   // first-order ADAA state of one band
     double x = 0, F = 0;
     double tick(int m, double u) {
@@ -115,6 +112,7 @@ struct Chan {
 };
 
 struct Core : Processor {
+    bool ownGain() const override { return true; }
     const bool one; const double sr;
     Chan ch[2];
     // targets and their glided values

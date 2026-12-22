@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 #include "graph.h"
+#include "delay_ring.h"
 #include "../../dsp/al_mix.h"
 
 namespace al {
@@ -100,8 +101,12 @@ struct Rack : Processor {
         std::unique_ptr<Chain> chain;
         float gain = 1, pan = 0; bool on = true;
         std::vector<float> L, R;
+        DelayRing pad; int want = 0;   // a chain with less look-ahead than the longest one waits for it (the page's ftF33Lat)
     };
     std::vector<Branch> br;
+    static int latOf(const Branch& b) { int l = 0; for (size_t k = 0; b.chain && k < b.chain->size(); k++) l += b.chain->slot(k).dev->proc().lookAhead(); return l; }
+    int lookAhead() const override { int l = 0; for (auto& b : br) l = std::max(l, latOf(b)); return l; }
+    void pads() { const int l = lookAhead(); for (auto& b : br) b.want = l - latOf(b); }
     float outG = 1;
     std::string sig;
     JValue lastP;
@@ -129,7 +134,12 @@ struct Rack : Processor {
                 b.L.assign(kMaxBlock, 0.f); b.R.assign(kMaxBlock, 0.f);
                 br.push_back(std::move(b));
             }
-        levels();
+        levels(); pads();
+        if (br.size() > 1) {   // room for the look-ahead knobs and linear-phase switches of the devices in it
+            int room = lookAhead() + (int)(ctx.sampleRate * .03);
+            for (auto& b : br) for (size_t k = 0; k < b.chain->size(); k++) if (b.chain->slot(k).type == "eq") room += 2048;
+            for (auto& b : br) { b.pad.make(room); b.pad.start(b.want); }
+        }
     }
     void levels() {
         outG = dbGain(Params::toNumber(lastP["out"]));
@@ -168,6 +178,7 @@ struct Rack : Processor {
                 k++;
             }
         }
+        pads();
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         monoOut = false;
@@ -180,6 +191,7 @@ struct Rack : Processor {
             for (int i = 0; i < n; i++) { bl[i] = L[i]; bR[i] = R[i]; }
             bool mono = monoIn;
             b.chain->process(bl, bR, n, &mono);
+            b.pad.run(bl, bR, n, b.want, std::max(64, (int)(ctx.sampleRate * .02)));
             panFixed(b.pan, bl, bR, mono, pL, pR, (size_t)n);
             const float g = b.gain * outG;
             for (int i = 0; i < n; i++) { oL[i] += pL[i] * g; oR[i] += pR[i] * g; }

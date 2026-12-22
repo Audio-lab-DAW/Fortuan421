@@ -1,5 +1,6 @@
 // Fortuan Native (task NGP clipfx): see slices.h.
 #include "clipfx/slices.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,14 +12,30 @@
 namespace fn::clipfx {
 using fm::Value;
 
-std::vector<size_t> sliceCuts(const Buf& a, const SliceSet& s, double spb) {
+namespace {
+std::vector<size_t> cutsOf(const Buf& a, const SliceSet& s, double spb, const ClipJob* j) {
   std::vector<size_t> cuts{0};
   const size_t N = a.frames();
   if (N == 0) return cuts;
   if (s.by == "grid" || s.by == "bars") {
-    double step = (s.by == "grid" ? s.gr : 4.0 * s.n) * spb * a.sr;
+    const double beats = s.by == "grid" ? s.gr : (j ? j->bar : 4.0) * s.n;
+    if (j && j->tempo.on()) {
+      const size_t least = (size_t)(a.sr * 0.01);
+      for (double b = beats; (int)cuts.size() < kMaxSlices; b += beats) {
+        const double t = j->secAt(b) * a.sr;
+        if (!(t < N - a.sr * 0.005)) break;
+        if ((size_t)t >= cuts.back() + least) cuts.push_back((size_t)std::llround(t));
+      }
+      return cuts;
+    }
+    double step = beats * spb * a.sr;
     step = std::max(step, a.sr * 0.01);
     for (double t = step; t < N - a.sr * 0.005 && (int)cuts.size() < kMaxSlices; t += step) cuts.push_back((size_t)std::llround(t));
+    return cuts;
+  }
+  if (s.by == "equal") {  // in n equal parts
+    const int n = std::clamp(s.n, 2, kMaxSlices);
+    for (int i = 1; i < n; ++i) cuts.push_back((size_t)std::llround((double)N * i / n));
     return cuts;
   }
   // hits: 5 ms frames, a frame much louder than the recent level after a minimum gap of 1/16 beat (at least 60 ms)
@@ -42,6 +59,11 @@ std::vector<size_t> sliceCuts(const Buf& a, const SliceSet& s, double spb) {
   }
   return cuts;
 }
+
+void layOut(Buf& a, const SliceSet& s, const std::vector<size_t>& cuts);
+}  // namespace
+std::vector<size_t> sliceCuts(const Buf& a, const SliceSet& s, double spb) { return cutsOf(a, s, spb, nullptr); }
+std::vector<size_t> sliceCuts(const Buf& a, const ClipJob& j) { return cutsOf(a, j.sl, j.spbHere(), &j); }
 
 std::vector<SlicePad> playOrder(const SliceSet& s, int n) {
   std::vector<SlicePad> p;
@@ -68,10 +90,13 @@ bool plainOrder(const std::vector<SlicePad>& p) {
   return true;
 }
 
-void renderSlices(Buf& a, const SliceSet& s, double spb) {
+void renderSlices(Buf& a, const SliceSet& s, double spb) { if (s.on) layOut(a, s, sliceCuts(a, s, spb)); }
+void renderSlices(Buf& a, const ClipJob& j) { if (j.sl.on) layOut(a, j.sl, sliceCuts(a, j)); }
+
+namespace {
+void layOut(Buf& a, const SliceSet& s, const std::vector<size_t>& cuts) {
   const size_t N = a.frames();
-  if (!s.on || N == 0) return;
-  std::vector<size_t> cuts = sliceCuts(a, s, spb);
+  if (N == 0) return;
   std::vector<SlicePad> p = playOrder(s, (int)cuts.size());
   if (plainOrder(p)) return;
   Buf out;
@@ -103,10 +128,11 @@ void renderSlices(Buf& a, const SliceSet& s, double spb) {
   }
   a = std::move(out);
 }
+}  // namespace
 
 Value drumPadsTrack(const ClipJob& j, const std::vector<size_t>& cuts, size_t total, double sr, const std::string& color) {
-  const double spb = j.spb(), base = j.off * spb;  // seconds of the recording where the clip's audio starts
-  std::string nm = j.name.empty() ? "Audio" : j.name.substr(0, 24);
+  const double base = j.offSec();  // seconds of the recording where the clip's audio starts
+  std::string nm = j.name.empty() ? "Audio" : utf8::cut(j.name, 24);
   std::vector<Value> pads;
   for (int i = 0; i < 16; ++i) {
     fm::ObjBuilder P;
@@ -136,8 +162,8 @@ Value drumPadsTrack(const ClipJob& j, const std::vector<size_t>& cuts, size_t to
     if (!d.m && d.i < 16) {
       fm::ObjBuilder n;
       n.set(fm::key("p"), Value::num(36 + d.i));
-      n.set(fm::key("s"), Value::num(std::round(at / sr / spb * 1e4) / 1e4));
-      n.set(fm::key("l"), Value::num(std::max(1 / 64.0, std::round(L / sr / spb * 1e4) / 1e4)));
+      n.set(fm::key("s"), Value::num(std::round(j.beatsAt(at / sr) * 1e4) / 1e4));
+      n.set(fm::key("l"), Value::num(std::max(1 / 64.0, std::round((j.beatsAt((at + L) / sr) - j.beatsAt(at / sr)) * 1e4) / 1e4)));
       n.set(fm::key("v"), Value::num(0.8 * dbToGain(std::min(0.0, d.g))));
       notes.push_back(n.build());
     }

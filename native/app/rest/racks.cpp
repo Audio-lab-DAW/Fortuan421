@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "arrange/arrange.h"
+#include "core/safe_text.h"
 #include "clips/clips.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
@@ -35,7 +36,7 @@ Value with(const Value& o, const char* k, Value v) { return fm::objWith(o.isObj(
 }  // namespace
 
 bool rackDeviceOk(const std::string& type) {
-  if (type.empty() || type == "ftrack" || type == "vst3" || type == "duck") return false;
+  if (type.empty() || type == "ftrack" || type == "vst3" || type == "duck" || type == "sdly") return false;
   const dev::DeviceDef* d = dev::Catalog::get().fx(type);
   return d && !d->midi && d->offered;
 }
@@ -250,7 +251,7 @@ void fillRack(AppCore& app, Sheet* sh) {
       frame::Prefs& P = ap->frame().prefs;
       fm::ObjBuilder o;
       o.set(fm::key("id"), Value::str("rp" + fm::edits::newId()));
-      o.set(fm::key("n"), Value::str(name.substr(0, 60)));
+      o.set(fm::key("n"), Value::str(utf8::cut(name, 60)));
       o.set(fm::key("at"), Value::num((double)std::time(nullptr) * 1000.0));
       o.set(fm::key("p"), p);
       std::vector<Value> L{o.build()};

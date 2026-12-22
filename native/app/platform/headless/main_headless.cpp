@@ -259,7 +259,10 @@ int main(int argc, char** argv) {
   click(centre(cnt));
   check(find(win.root(), "Count 1") != nullptr, "button click runs its action");
   key(Key::Space);
-  check(find(win.root(), "Count 2") != nullptr, "the clicked button has focus; Space presses it");
+  check(find(win.root(), "Count 1") != nullptr, "the clicked button has focus, but Space leaves it alone");
+  if (app.arrangement()->playing()) key(Key::Space);
+  key(Key::Enter);
+  check(find(win.root(), "Count 2") != nullptr, "Enter presses it");
   bool t0 = g.toggle->on();
   click(centre(g.toggle));
   check(g.toggle->on() != t0, "toggle switches on click");
@@ -355,6 +358,13 @@ int main(int argc, char** argv) {
   check(g.name->composing() == "日本", "input method composing text is shown, not yet committed");
   check(host.imeX > 0, "the caret rectangle goes to the platform (input method window placement)");
   app.text({"日本語", false});
+  {  // the platform sends every key before its text: a name with an r or a space in it must not record or play
+    int runs = 0;
+    for (Key k : {Key::R, Key::Space, Key::Num1, Key::Comma}) win.addShortcut({k, 0, [&runs] { ++runs; }, "typed", "typed"});
+    for (Key k : {Key::R, Key::Space, Key::Num1, Key::Comma}) app.key({true, false, k, 0});
+    check(!runs && !app.arrangement()->playing() && win.focused() == g.name, "letters and spaces typed into a field are never shortcuts");
+    win.replaceShortcuts("typed", {});
+  }
   frame();
   check(g.name->value() == "Hello 日本語", "Cmd/Ctrl+A then typing replaces; IME commit inserts");
   key(Key::Left, kShift);
@@ -445,8 +455,19 @@ int main(int argc, char** argv) {
   }
   check(hashPixels(surf.get()) != h0 && shapeN == 30, "the shape test animates every frame");
   shot("shapes@2x");
-  app.command(Command::ToggleAnimation);
-  settle(0.2);
+  {  // as the browser check does it: the wheel, then Ctrl+P
+    ScrollEvent w;
+    w.x = 400;
+    w.y = 300;
+    w.dy = -120;
+    w.precise = true;
+    app.scroll(w);
+    settle(0.5);
+    app.key({true, false, Key::P, kPrimary});
+    app.key({false, false, Key::P, kPrimary});
+  }
+  check(!app.animating(), "Ctrl+P pauses the shapes");
+  settle(1);
   check(!app.needsFrame(now + 0.1), "paused: no frames");
   app.command(Command::ShowGallery);
   settle(0.1);

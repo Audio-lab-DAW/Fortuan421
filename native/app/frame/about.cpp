@@ -15,6 +15,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
 #include "yoga/Yoga.h"
+#include "core/safe_text.h"
 
 namespace fn::frame {
 using namespace ui;
@@ -57,13 +58,13 @@ SkPaint line(SkColor c, float w) { SkPaint p = fill(c); p.setStroke(true); p.set
 // one line of text on a baseline, with letter spacing; returns its width
 float draw(SkCanvas* c, const SkFont& f, const std::string& s, float x, float base, SkColor col, float ls = 0) {
   if (ls == 0) {
-    c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, x, base, f, fill(col));
-    return f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
+    utf8::draw(c, s, x, base, f, fill(col));
+    return utf8::width(f, s);
   }
   float x0 = x;
   for (char ch : s) {  // the spaced lines are plain ASCII capitals
-    c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, x, base, f, fill(col));
-    x += f.measureText(&ch, 1, SkTextEncoding::kUTF8) + ls;
+    utf8::draw(c, {&ch, 1}, x, base, f, fill(col));
+    x += utf8::width(f, {&ch, 1}) + ls;
   }
   return x - x0;
 }
@@ -122,7 +123,7 @@ class CardButton : public Button {
     }
     const SkFont f = x.text.inter(400, 12 * u);
     const std::string s = label()->text();
-    draw(c, f, s, r.centerX() - f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8) / 2, r.centerY() + 4.3f * u, ink);
+    draw(c, f, s, r.centerX() - utf8::width(f, s) / 2, r.centerY() + 4.3f * u, ink);
   }
 
  private:

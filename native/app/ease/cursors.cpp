@@ -87,6 +87,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
     default: break;
   }
   const ArrHit h = hitAt(p);
+  if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && fS->song()->tracks[h.track].lanes[h.lane].take >= 0) return Cursor::Point;
   if (h.zone == ArrHit::Lane) return (mods & (kAlt | kPrimary)) ? Cursor::SizeV : Cursor::Pen;  // Alt moves the line, Cmd/Ctrl bends it
   if (std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) return Cursor::SizeH;  // the playhead can be grabbed
   if (h.zone == ArrHit::None) return Cursor::Grab;  // empty room: drag to move around
@@ -109,10 +110,10 @@ Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
   const int t = fS->trackAtY(p.y() + fS->fV.y0, &lane);
   if (t < 0 || t >= (int)S->tracks.size()) return Cursor::None;
   if (lane >= 0) return in(laneButton(t, lane, 0).makeOutset(2, 2)) || in(laneButton(t, lane, 1).makeOutset(2, 2)) ? Cursor::Point : Cursor::None;
-  const bool tall = fS->rowHeight(t) >= 40;
-  for (int b = 0; b < (tall ? 7 : 2); ++b) if (in(buttonRect(t, b).makeOutset(1, 1))) return Cursor::Point;
+  if (buttonAt(t, p) >= 0) return Cursor::Point;
+  if (fS->hdrGrid(t)) for (int k : {HpFreeze, HpByp, HpOut, HpSends, HpColor, HpPhase, HpMono}) if (in(gridRect(t, k))) return Cursor::Point;
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return Cursor::Point;
-  return tall && (in(volRect(t)) || in(panRect(t))) ? Cursor::SizeH : Cursor::None;
+  return in(volRect(t)) || in(panRect(t)) ? Cursor::SizeH : Cursor::None;
 }
 
 Cursor ArrRuler::cursorAt(SkPoint, uint32_t) const { return fLoopDraw ? Cursor::SizeH : Cursor::Point; }

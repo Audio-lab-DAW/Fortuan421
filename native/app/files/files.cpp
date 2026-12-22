@@ -1,11 +1,14 @@
 // Fortuan Native (task NUI stage 16): see files.h.
 #include "files/files.h"
+#include "pianoroll/midi_file.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <random>
+#include <fstream>
 #include <set>
 
 #include "arrange/arrange.h"
@@ -29,6 +32,7 @@
 #include "samples/library.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "core/safe_text.h"
 
 namespace fn::files {
 namespace fs = std::filesystem;
@@ -64,8 +68,10 @@ ExportSettings ExportSettings::fromPrefs(const frame::Prefs& p) {
   e.ceiling = choiceNum(p, "export.ceiling", -1);
   e.dither = p.text("export.dither");
   if (e.dither.empty()) e.dither = "tpdf";
+  e.flacBest = p.text("export.flac") != "fast";
   e.report = p.get("export.report").boolean(true);
   e.stems = p.flag("export.stems");
+  e.midi = p.flag("export.midi");
   e.stemsByGroup = p.flag("export.stemsByGroup");
   e.fileName = p.text("export.fileName");
   if (e.fileName.empty()) e.fileName = "{song}";
@@ -105,7 +111,7 @@ void listExportPresets(const frame::Prefs& p) {
 
 void saveExportPreset(frame::Prefs& p, const std::string& typed) {
   std::string name;
-  for (char c : typed.substr(0, 60)) if (c != '|') name += c;  // '|' parts a choice's value from its name
+  for (char c : utf8::cut(typed, 60)) if (c != '|') name += c;  // '|' parts a choice's value from its name
   if (name.empty()) return;
   Json all = p.get("export.own"), one = Json::object();
   for (const char* id : kKept) one.set(id, p.get(id));
@@ -158,6 +164,70 @@ std::string exportFileName(const std::string& pattern, const std::string& songNa
   return out.empty() ? "Song" : out;
 }
 
+static void exportRange(const song::Song& s, const ExportSettings& es, double cursor, double& from, double& to) {
+  if (es.range == "loop" && s.loopB > s.loopA) { from = s.loopA; to = s.loopB; }
+  else if (es.range == "playhead") { from = std::max(0.0, cursor); to = std::max(from + 1, s.endBeat); }
+  else { from = 0; to = std::max(1.0, s.endBeat); }
+}
+
+std::vector<std::string> exportCheck(const song::Song& s, const ExportSettings& es, double cursor, const std::string& outDir) {
+  std::vector<std::string> o;
+  auto n = [](size_t k, const char* one, const char* many) { return std::to_string(k) + " " + (k == 1 ? one : many); };
+  double from = 0, to = 0;
+  exportRange(s, es, cursor, from, to);
+  size_t inside = 0, lost = 0, muted = 0, stems = 0;
+  std::string solo;
+  size_t solos = 0;
+  std::set<std::string> gone;
+  std::error_code ec;
+  for (auto& t : s.tracks) {
+    if (t.solo) { ++solos; if (solo.empty()) solo = t.name; }
+    if (t.bus) continue;
+    if (t.mute && !t.clips.empty()) ++muted;
+    if (!t.mute && !t.clips.empty()) ++stems;
+    for (auto& c : t.clips) {
+      if (c.mute || c.start + c.len <= from || c.start >= to) continue;
+      ++inside;
+      if (c.midi || c.buf.empty() || t.mute) continue;
+      const std::string w = s.wavPath(c.buf);
+      if ((w.empty() || !fs::exists(fs::u8path(w), ec)) && gone.insert(c.buf).second) ++lost;
+    }
+  }
+  if (!inside) o.push_back(es.range == "song" ? "The song has no clips yet" : es.range == "loop" ? "There is nothing inside the loop" : "There is nothing after the playhead");
+  if (solos) o.push_back(solos == 1 ? "“" + solo + "” is on solo: only what it lets through is exported" : n(solos, "track is", "tracks are") + " on solo: only those are exported");
+  if (muted) o.push_back(n(muted, "track with clips is", "tracks with clips are") + " muted and will not be heard");
+  if (lost) o.push_back(n(lost, "sample is", "samples are") + " missing and will be silent");
+  if (s.masterDb <= -59.9) o.push_back("The master fader is all the way down");
+  if (!es.limiter && es.lufs == 0 && es.normPeak > 0 && es.bits < 32) o.push_back("No limiter and no loudness target: peaks above 0 dB will clip");
+  if (!outDir.empty()) {
+    const double secs = (to - from) * 60 / std::max(20.0, s.bpm) + es.tail;
+    const double per = es.format == Format::Mp3 ? es.mp3Kbps * 125.0 : es.rate * 2 * es.bits / 8 * (es.format == Format::Flac ? 0.7 : 1);
+    const double need = secs * per * (double)((es.mix || !es.stems ? 1 : 0) + (es.stems ? stems : 0)) + secs * es.rate * 8;
+    const fs::space_info sp = fs::space(fs::u8path(outDir), ec);
+    if (!ec && (double)sp.available < need) {
+      char b[96];
+      std::snprintf(b, sizeof b, "The disk has %.1f GB left, this export needs about %.1f GB", (double)sp.available / 1e9, need / 1e9);
+      o.push_back(b);
+    }
+  }
+  return o;
+}
+
+std::string nextVersion(const std::string& path) {
+  const fs::path p = fs::u8path(path);
+  auto u = [](const fs::path& x) { auto s = x.u8string(); return std::string(s.begin(), s.end()); };
+  std::string stem = u(p.stem());
+  int v = 1;
+  size_t k = stem.size();
+  while (k > 0 && std::isdigit((unsigned char)stem[k - 1])) --k;
+  if (k < stem.size() && stem.size() - k < 6 && k >= 2 && stem[k - 1] == 'v' && stem[k - 2] == ' ') { v = std::atoi(stem.c_str() + k); stem.resize(k - 2); }
+  std::error_code ec;
+  for (;;) {
+    const fs::path f = p.parent_path() / fs::u8path(stem + " v" + std::to_string(++v) + u(p.extension()));
+    if (!fs::exists(f, ec)) return u(f);
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ exporter
 
 Exporter::Exporter(song::Song& s, song::Engine& e, std::string workDir) : fSong(s), fEngine(e), fWork(std::move(workDir)) {}
@@ -176,9 +246,8 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
   if (busy()) { err = "an export is already running"; return false; }
   if (fSong.tracks.empty()) { err = "the song is empty"; return false; }
   fES = es;
-  if (es.range == "loop" && fSong.loopB > fSong.loopA) { fFrom = fSong.loopA; fTo = fSong.loopB; }
-  else if (es.range == "playhead") { fFrom = std::max(0.0, cursor); fTo = std::max(fFrom + 1, fSong.endBeat); }
-  else { fFrom = 0; fTo = std::max(1.0, fSong.endBeat); }
+  exportRange(fSong, es, cursor, fFrom, fTo);
+  fMain = withExt(outPath, es.format);
   fJobs.clear();
   fWritten.clear();
   fSummary.clear();
@@ -239,6 +308,16 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
 void Exporter::next() {
   if (fCancel) { finish(false, "Export cancelled"); return; }
   if (fAt >= fJobs.size()) {
+    if (fES.midi) {
+      const std::string notes = pr::midiFile(fSong, {}), out = fs::path(fMain).replace_extension(".mid").string();
+      if (!notes.empty()) {
+        std::ofstream o(out, std::ios::binary);
+        o << notes;
+        o.close();
+        if (!o) { finish(false, "Could not write " + out); return; }
+        fWritten.push_back(out);
+      }
+    }
     char b[160];
     std::snprintf(b, sizeof b, "Exported %zu file%s", fWritten.size(), fWritten.size() == 1 ? "" : "s");
     finish(true, b + (fSummary.empty() ? "" : "\n" + fSummary));
@@ -246,63 +325,91 @@ void Exporter::next() {
   }
   const Job& j = fJobs[fAt];
   song::Engine::BounceJob b;
+  auto lanes = [&](const Job& x) { song::Song::AutoArgs a; a.only = x.only; return fSong.autoListJson(a); };  // a stem: no lane opens a muted track
   b.scene = j.only.empty() ? fSong.sceneJson(fES.rate, fSong.audioDir()) : fSong.sceneJsonOnly(fES.rate, fSong.audioDir(), j.only);
-  { song::Song::AutoArgs a; a.only = j.only; b.autoList = fSong.autoListJson(a); }  // a stem: no lane opens a muted track
-  b.out = fWork + "/bounce.wav";
+  b.autoList = lanes(j);
+  b.out = bounceFile(0);
+  // stems are made side by side, one on each core but one. A plug-in has one copy in the whole app: then one after the other
+  fN = 1;
+  const size_t side = std::clamp<size_t>(std::thread::hardware_concurrency(), 2, 9) - 1;
+  if (!j.only.empty() && b.scene.find("\"vst3\"") == std::string::npos)
+    for (; fN < side && fAt + fN < fJobs.size(); ++fN) {
+      const Job& x = fJobs[fAt + fN];
+      b.more.push_back({fSong.sceneJsonOnly(fES.rate, fSong.audioDir(), x.only), bounceFile(fN), lanes(x)});
+    }
   b.from = fFrom;
   b.to = fTo;
   b.tail = fES.tail;
   b.rate = fES.rate;
+  b.seed = fSong.exportSeed();
   fState = Bouncing;
-  fWave.start(b.out, (fTo - fFrom) * 60 / std::max(20.0, fSong.bpm) * fES.rate + fES.tail * fES.rate);
+  fWave.start(b.out, fSong.tempo.span(fFrom, fTo) * fES.rate + fES.tail * fES.rate);
   fEngine.bounce(b, fWork, [this](bool ok, std::string res) { bounced(ok, res); });
 }
 
 void Exporter::bounced(bool ok, const std::string& res) {
   fWave.done();
-  if (!ok) { finish(false, "421Thalamus could not render " + fJobs[fAt].name + ": " + res.substr(0, 200)); return; }
+  if (!ok) { finish(false, "421Thalamus could not render " + fJobs[fAt].name + ": " + utf8::cut(res, 200)); return; }
   if (fCancel) { finish(false, "Export cancelled"); return; }
   fState = Processing;
   fWorkDone = false;
   if (fWorker.joinable()) fWorker.join();
-  const Job j = fJobs[fAt];
+  std::vector<Job> js(fJobs.begin() + (long)fAt, fJobs.begin() + (long)(fAt + fN));
+  std::vector<std::string> srcs;
+  for (size_t k = 0; k < fN; ++k) srcs.push_back(bounceFile(k));
   const ExportSettings es = fES;
-  const std::string src = fWork + "/bounce.wav";
-  const bool mainFile = j.only.empty();
-  fWorker = std::thread([this, j, es, src, mainFile] {
-    Pcm pcm;
-    std::string err;
-    bool ok = readAudio(src, pcm, err);
-    std::error_code ec;
-    fs::remove(src, ec);
-    if (ok) {
-      PostOpts po;
-      // the loudness target and normalise act on the song only: stems keep their share of the mix
-      po.lufsTarget = mainFile ? es.lufs : 0;
-      po.normalizePeak = mainFile ? es.normPeak : 1;
-      po.limiter = es.limiter && mainFile;
-      po.ceiling = es.ceiling;
-      PostReport r = postProcess(pcm, po);
-      WriteOpts wo;
-      wo.format = es.format;
-      wo.bits = es.bits;
-      wo.mp3Kbps = es.mp3Kbps;
-      wo.dither = es.dither != "off";
-      wo.shape = es.dither == "shaped";
-      ok = writeAudio(j.out, pcm, wo, err);
-      if (ok && mainFile && es.report) {
-        std::string t = reportText("Fortuan export report", r, fs::path(j.out).filename().string());
-        FILE* f = std::fopen((fs::path(j.out).replace_extension("").string() + " report.txt").c_str(), "wb");
-        if (f) { std::fwrite(t.data(), 1, t.size(), f); std::fclose(f); }
+  const long long seed = fSong.exportSeed();
+  fWorker = std::thread([this, js, es, srcs, seed] {
+    // one file: read, finished and written; "" = done, else what went wrong
+    auto write = [&](size_t k) -> std::string {
+      const Job& j = js[k];
+      const std::string& src = srcs[k];
+      const bool mainFile = j.only.empty();
+      Pcm pcm;
+      std::string err;
+      bool ok = readAudio(src, pcm, err);
+      std::error_code ec;
+      fs::remove(src, ec);
+      if (ok) {
+        PostOpts po;
+        // the loudness target and normalise act on the song only: stems keep their share of the mix
+        po.lufsTarget = mainFile ? es.lufs : 0;
+        po.normalizePeak = mainFile ? es.normPeak : 1;
+        po.limiter = es.limiter && mainFile;
+        po.ceiling = es.ceiling;
+        PostReport r = postProcess(pcm, po);
+        WriteOpts wo;
+        wo.format = es.format;
+        wo.bits = es.bits;
+        wo.mp3Kbps = es.mp3Kbps;
+        wo.dither = es.dither != "off";
+        wo.shape = es.dither == "shaped";
+        wo.flacBest = es.flacBest;
+        // the dither's noise: the song's own, or another one each time
+        if (seed != 1) wo.seed = seed < 0 ? std::random_device{}() | 1u : (uint32_t)(seed * 2654435761u) | 1u;
+        ok = writeAudio(j.out, pcm, wo, err);
+        if (ok && mainFile && es.report) {
+          std::string t = reportText("Fortuan export report", r, fs::path(j.out).filename().string());
+          FILE* f = std::fopen((fs::path(j.out).replace_extension("").string() + " report.txt").c_str(), "wb");
+          if (f) { std::fwrite(t.data(), 1, t.size(), f); std::fclose(f); }
+        }
+        if (ok && mainFile) {
+          char b[160];
+          std::snprintf(b, sizeof b, "%.1f LUFS, true peak %.1f dBTP", r.after.integrated, r.after.truePeak);
+          fWorkErr = b;
+        }
       }
-      if (ok && mainFile) {
-        char b[160];
-        std::snprintf(b, sizeof b, "%.1f LUFS, true peak %.1f dBTP", r.after.integrated, r.after.truePeak);
-        fWorkErr = b;
-      }
-    }
-    fWorkOk = ok;
-    if (!ok) fWorkErr = err;
+      return ok ? "" : j.out + ": " + (err.empty() ? "it did not work" : err);
+    };
+    std::atomic<size_t> next{0};
+    std::vector<std::string> errs(js.size());
+    auto work = [&] { for (size_t k; (k = next++) < js.size();) errs[k] = write(k); };
+    std::vector<std::thread> team;
+    for (size_t t = 1; t < std::min<size_t>({js.size(), 4, std::max(1u, std::thread::hardware_concurrency())}); ++t) team.emplace_back(work);  // at most 4: each holds its whole file in memory
+    work();
+    for (auto& t : team) t.join();
+    fWorkOk = true;
+    for (auto& e : errs) if (!e.empty() && fWorkOk) { fWorkOk = false; fWorkErr = e; }
     fWorkDone = true;
   });
 }
@@ -349,10 +456,11 @@ void Exporter::poll() {
   if (fState == Processing && fWorkDone.load()) {
     fWorker.join();
     fState = Idle;
-    if (!fWorkOk) { finish(false, "Could not write " + fJobs[fAt].out + ": " + fWorkErr); return; }
-    fWritten.push_back(fJobs[fAt].out);
+    if (!fWorkOk) { finish(false, "Could not write " + fWorkErr); return; }
+    for (size_t k = 0; k < fN; ++k) fWritten.push_back(fJobs[fAt + k].out);
     if (fJobs[fAt].only.empty()) fSummary = fWorkErr;
-    ++fAt;
+    fAt += fN;
+    fN = 1;
     next();
   }
 }
@@ -367,15 +475,17 @@ void Exporter::finish(bool ok, const std::string& msg) {
 double Exporter::progress() const {
   if (fJobs.empty()) return 0;
   double part = fState == Bouncing ? 0.8 * std::clamp(fEngine.bounceProgress(), 0.0, 1.0) : fState == Processing ? 0.9 : 0;
-  return std::min(1.0, (fAt + part) / (double)fJobs.size());
+  return std::min(1.0, (fAt + part * fN) / (double)fJobs.size());
 }
 
 std::string Exporter::status() const {
   if (!busy()) return fSummary;
   char b[200];
   const Job& j = fJobs[std::min(fAt, fJobs.size() - 1)];
-  std::snprintf(b, sizeof b, "%s %s (%zu of %zu) · %d%%", fState == Bouncing ? "Rendering" : "Writing", j.name.c_str(), fAt + 1,
-                fJobs.size(), (int)std::round(progress() * 100));
+  const char* what = fState == Bouncing ? "Rendering" : "Writing";
+  const int pct = (int)std::round(progress() * 100);
+  if (fN > 1) std::snprintf(b, sizeof b, "%s %zu to %zu of %zu at once · %d%%", what, fAt + 1, fAt + fN, fJobs.size(), pct);
+  else std::snprintf(b, sizeof b, "%s %s (%zu of %zu) · %d%%", what, j.name.c_str(), fAt + 1, fJobs.size(), pct);
   return b;
 }
 
@@ -413,28 +523,118 @@ class WaveView : public ui::View {
   Exporter& fEx;
 };
 
+// Settings > Look > Sunrise on long jobs: a sun that rises over the horizon while the file is rendered, a tick every 10 %
+class SunView : public ui::View {
+ public:
+  explicit SunView(Exporter& ex) : fEx(ex) { height(76); }
+  void step() {  // drawn again only when the sun has moved
+    const double q = fEx.progress();
+    if (std::fabs(q - fQ) >= 0.004) { fQ = q; invalidate(); }
+  }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    const SkRect b = bounds();
+    const float r = 46, cx = b.centerX(), cy = b.bottom() - 8;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1);
+    p.setColor(ui::withAlpha(x.th.mut, 0.6f));
+    c->drawLine(cx - r - 16, cy, cx + r + 16, cy, p);
+    p.setColor(x.th.mut);
+    for (int i = 0; i <= 10; ++i) {
+      const float a = 3.14159265f * i / 10, k = r + 5, l = k + (i % 5 ? 4 : 8);
+      c->drawLine(cx - k * std::cos(a), cy - k * std::sin(a), cx - l * std::cos(a), cy - l * std::sin(a), p);
+    }
+    const SkRect o = SkRect::MakeLTRB(cx - r, cy - r, cx + r, cy + r);
+    p.setStrokeWidth(2);
+    p.setColor(ui::withAlpha(x.th.unit, 0.18f));
+    c->drawArc(o, 180, 180, false, p);
+    p.setColor(x.th.unit);
+    c->drawArc(o, 180, (float)(180 * fQ), false, p);
+    p.setStyle(SkPaint::kFill_Style);
+    p.setColor(x.th.unit);
+    const float a = (float)(3.14159265 * fQ);
+    c->drawCircle(cx - r * std::cos(a), cy - r * std::sin(a), 5, p);
+  }
+  std::string describe() const override { return "export sunrise"; }
+
+ private:
+  Exporter& fEx;
+  double fQ = 0;
+};
+
+// one of the large choices at the top of the window: lit while its preset is the picked one
+class BigChoice : public View {
+ public:
+  BigChoice(frame::Prefs& p, std::string preset, std::string title, std::string what) : fPrefs(p), fPreset(std::move(preset)), fTitle(std::move(title)) {
+    height(56).padding(9).gap(2).grow();
+    add<Label>(fTitle, 3, Label::Ink, 600);
+    add<Label>(std::move(what), 1, Label::Lab);
+  }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    ui::Face f;
+    f.on = lit();
+    f.hot = hovered();
+    f.down = fDown;
+    ui::flatFace(c, x.th, bounds(), f);
+  }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind == PointerEvent::Down && e.button == 0) { fDown = true; invalidate(); return true; }
+    if (e.kind == PointerEvent::Up && fDown) {
+      fDown = false;
+      invalidate();
+      if (bounds().contains(p.x(), p.y())) fPrefs.set("export.preset", Json(fPreset));
+      return true;
+    }
+    return false;
+  }
+  bool key(const KeyEvent& e) override {
+    if (e.key != Key::Enter) return false;
+    fPrefs.set("export.preset", Json(fPreset));
+    return true;
+  }
+  bool canFocus() const override { return true; }
+  bool lit() const { return fPrefs.text("export.preset") == fPreset; }
+  std::string describe() const override { return fTitle; }
+
+ private:
+  frame::Prefs& fPrefs;
+  std::string fPreset, fTitle;
+  bool fDown = false;
+};
+
 class ExportPanel : public Box {
  public:
-  ExportPanel(FileServices& fsv, frame::AppFrame& fr, Exporter& ex, bool stemsOnly, std::function<void(ExportPanel*)> go)
-      : Box(Box::Panel2, 8, true), fFr(fr), fEx(ex), fGo(std::move(go)) {
+  ExportPanel(FileServices& fsv, frame::AppFrame& fr, Exporter& ex, bool stemsOnly, std::function<void(ExportPanel*)> go,
+              std::function<std::vector<std::string>()> look, std::string again)
+      : Box(Box::Panel2, 8, true), fFr(fr), fEx(ex), fGo(std::move(go)), fLook(std::move(look)) {
     width(560).padding(14).gap(8);
     outset = 14;
-    (void)fsv;
     View* top = add<View>();
     top->row().alignItems(1).gap(10);
     top->add<Label>(stemsOnly ? "Export stems (one file per track)" : "Export", 4, Label::Ink, 600);
     top->add<View>()->grow();
+    View* big = add<View>();
+    big->row().gap(8);
+    fBig = {big->add<BigChoice>(fr.prefs, "streaming", "Streaming", "Spotify, YouTube: -14 LUFS"),
+            big->add<BigChoice>(fr.prefs, "club", "Club", "Loud and full: -9 LUFS"),
+            big->add<BigChoice>(fr.prefs, "archive", "Archive", "Exactly as mixed, 32 bit")};
     auto* sv = add<ScrollView>();
-    sv->height(380);
-    sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"export.preset", "export.format", "export.bitDepth", "export.mp3", "export.rate", "export.range",
+    sv->height(330);
+    sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"export.preset", "export.format", "export.bitDepth", "export.flac", "export.mp3", "export.rate", "export.range",
                                                              "export.tail", "export.loudness", "export.normalize", "export.truePeak", "export.ceiling",
-                                                             "export.dither", "export.stems", "export.stemsByGroup", "export.report", "export.fileName"}));
+                                                             "export.dither", "export.seedOn", "export.seed", "export.midi", "export.stems", "export.stemsByGroup", "export.report", "export.fileName"},
+                                                       [this](const std::string& id) { fFr.cmds.run(id); }));
     View* pre = add<View>();
     pre->row().gap(8);
     pre->add<Button>("Save as preset…", [this] { fFr.cmds.run("export.savePreset"); });
     pre->add<Button>("Delete preset", [this] { fFr.cmds.run("export.deletePreset"); });
+    fSun = add<SunView>(fEx);
+    fSun->setHidden(true);
     fWave = add<WaveView>(fEx);
     fWave->setHidden(true);
+    fCheck = add<View>();
+    fCheck->gap(2);
     fStatus = add<Label>("", 2, Label::Lab);
     View* row = add<View>();
     row->row().alignItems(1).gap(8);
@@ -443,23 +643,44 @@ class ExportPanel : public Box {
       if (fEx.busy()) fEx.cancel();
       else window()->closeLayer(this);
     });
+    fAgain = row->add<Button>("Export again", [this, &fsv] { if (!fEx.busy()) fsv.exportAgain(); });
+    fAgain->tip = again.empty() ? "Once more with these choices, as the next version" : "Once more with these choices, as " + again;
+    fAgain->setHidden(again.empty());  // this song was not exported yet
     fStart = row->add<Button>("Export…", [this] { if (!fEx.busy() && fGo) fGo(this); });
     fStart->setOn(true);
+    lookNow();
+    fObs = fr.prefs.observe([this](const std::string& id) {
+      if (id.rfind("export.", 0) != 0) return;
+      for (BigChoice* b : fBig) b->invalidate();
+      if (!fEx.busy()) lookNow();
+    });
+  }
+  ~ExportPanel() override { fFr.prefs.unobserve(fObs); }
+  // the short check: what this export would do that may not be meant
+  void lookNow() {
+    fCheck->clearChildren();
+    for (auto& l : fLook ? fLook() : std::vector<std::string>{}) fCheck->add<Label>("⚠ " + l, 2, Label::Ink);
+    fCheck->setHidden(fCheck->children().empty());
   }
   void running() {
     fClose->setText("Cancel");
     fWave->setHidden(false);
+    fAgain->setHidden(false);
+    fAgain->tip = "Once more with these choices, as the next version";
+    fSun->setHidden(!fFr.prefs.flag("look.sunrise"));
     fStatus->setText(fEx.status());
     animate();
   }
   bool tick(double now) override {
     fEx.poll();
     if (fStatus->text() != fEx.status()) fStatus->setText(fEx.status());
+    if (!fSun->hidden()) fSun->step();
     if (fEx.busy()) {
       if (now - fWaveT > 0.1 && fEx.wave().read()) { fWaveT = now; fWave->invalidate(); }
       return true;
     }
     fClose->setText("Close");
+    fSun->setHidden(true);
     return false;
   }
   bool key(const KeyEvent& e) override {
@@ -472,13 +693,18 @@ class ExportPanel : public Box {
   frame::AppFrame& fFr;
   Exporter& fEx;
   std::function<void(ExportPanel*)> fGo;
+  std::function<std::vector<std::string>()> fLook;
+  std::vector<BigChoice*> fBig;
+  int fObs = 0;
+  View* fCheck;
   Label* fStatus;
-  Button *fClose, *fStart;
+  Button *fClose, *fStart, *fAgain;
   WaveView* fWave;
+  SunView* fSun;
   double fWaveT = 0;
 };
 
-// an audio file as the song's own: WAV, FLAC and MP3 by their bytes, AIFF through the Sample browser's reader. It keeps its
+// an audio file as the song's own: WAV, FLAC, OGG, M4A and MP3 by their bytes, AIFF through the Sample browser's reader. It keeps its
 // own sample rate; the engine converts it when the song is loaded.
 bool loadForSong(const std::string& path, Pcm& p, std::string& err) {
   std::string low = path;
@@ -506,8 +732,10 @@ FileServices::FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, 
   };
   watchExportPresets(fFrame.prefs);
   registerCommands();
+  installRecord();
+  if (fArr) installSound();
 }
-FileServices::~FileServices() = default;
+FileServices::~FileServices() { frame::settingLive()["export.seed"] = {}; uninstallRecord(); uninstallSound(); }
 
 void FileServices::registerCommands() {
   auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key key = Key::Unknown, uint32_t mods = 0,
@@ -523,6 +751,7 @@ void FileServices::registerCommands() {
   C("file.exportStems", "Export stems…", "File", [this] { openExport(true); }, Key::Unknown, 0, "bounce render tracks separately");
   if (fArr) fArr->importAudioAt = [this](int track, double beat) {  // a double-click on an empty audio track
     fHost.openFileDialog([this, track, beat](std::vector<std::string> paths) {
+      if (addAudio) { addAudio(std::move(paths), track, beat); return; }
       int n = 0;
       std::string err;
       for (auto& p : paths) if (placeAudioAt(p, track, beat, err)) ++n;
@@ -530,6 +759,7 @@ void FileServices::registerCommands() {
     });
   };
   C("file.exportStemsOnly", "Export stems (one file per track)…", "File", [this] { openExport(true, true); }, Key::Unknown, 0, "bounce render tracks only");
+  C("file.exportAgain", "Export again (the next version)", "File", [this] { exportAgain(); }, Key::E, kPrimary | kAlt, "bounce render repeat version last");
   C("export.savePreset", "Save the export choices as a preset…", "File", [this] {
     ui::askText(fWin, "Name this export preset", "My export", [this](const std::string& n) {
       if (n.empty()) return;
@@ -537,12 +767,30 @@ void FileServices::registerCommands() {
       fWin.notify("Export preset “" + n + "” saved on this computer", 1);
     });
   }, Key::Unknown, 0, "mixdown settings");
+  C("export.seed", "New seed for this song's renders", "File", [this] {
+    song::Song* s = fArr ? fArr->song() : nullptr;
+    if (!s) { fWin.notify("Open a song first", 0); return; }
+    s->setSongKey("seed", fm::Value::num((double)(std::random_device{}() % 1000000000u)));
+    fArr->edited(false);
+    fWin.notify("New seed: " + std::to_string((long long)s->value().get("seed").num()) + ". Reverbs and dither come out a little differently, then stay that way", 1);
+  }, Key::Unknown, 0, "random export same sound reverb dither");
+  frame::settingLive()["export.seed"].button = [] { return std::string("New seed"); };
+  frame::settingLive()["export.seed"].hint = [this] {
+    const song::Song* s = fArr ? fArr->song() : nullptr;
+    const long long n = s ? s->exportSeed() : -1;
+    return n < 0 ? std::string("Fixed seed is off: every export draws new random numbers") : "Now " + std::to_string(n) + ", saved in the song. The same song with the same seed gives the same file";
+  };
   C("export.deletePreset", "Delete the picked export preset", "File", [this] {
     if (deleteExportPreset(fFrame.prefs)) fWin.notify("Preset deleted", 1);
     else fWin.notify("Pick one of your own presets to delete it. The built-in ones stay", 0);
   }, Key::Unknown, 0, "mixdown settings");
-  C("arr.placeAudio", "Place an audio file at the playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac mp3 aiff");
-  C("transport.record", "Record", "Transport", [this] { toggleRecord(); }, Key::R, 0, "record take input microphone");
+  C("arr.placeAudio", "Place an audio file at the playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac mp3 aiff ogg m4a aac");
+  C("transport.record", "Record", "Transport", [this] { toggleRecord(); }, Key::R, 0, "record take input microphone notes midi overdub");
+  if (auto* r = fFrame.cmds.find("transport.record")) {
+    frame::CommandDef d = *r;
+    d.checked = [this] { return recording(); };
+    fFrame.cmds.add(std::move(d));
+  }
   C("file.importElectron", "Bring over projects from the old Fortuan app", "File", [this] {
       std::string msg;
       importFromElectron(electronMigrateDir(), msg);
@@ -563,22 +811,71 @@ void FileServices::openExport(bool stems, bool only) {
   const std::string work = s.audioDir().empty() ? (fs::temp_directory_path() / "fortuan-export").string() : fs::path(s.audioDir()).parent_path().string();
   if (!fExp || fExp->busy() == false) fExp = std::make_unique<Exporter>(s, fArr->engine(), work);
   Exporter* ex = fExp.get();
-  auto panel = std::make_unique<ExportPanel>(*this, fFrame, *ex, only, [this, ex, only](ExportPanel* p) {
+  auto settings = [this, only] {
     ExportSettings es = ExportSettings::fromPrefs(fFrame.prefs);
     if (only) { es.stems = true; es.mix = false; }
+    return es;
+  };
+  auto panel = std::make_unique<ExportPanel>(*this, fFrame, *ex, only, [this, ex, only, settings](ExportPanel* p) {
+    ExportSettings es = settings();
     song::Song& s = *fArr->song();
     std::string name = exportFileName(es.fileName, s.name) + formatExt(es.format);
     std::string dir = s.path.empty() ? "" : fs::path(s.path).parent_path().string();
-    fHost.saveFileDialog(dir.empty() ? name : (fs::path(dir) / name).string(), [this, ex, p, es](std::string out) {
-      if (out.empty()) return;
-      if (fArr->playing()) fArr->stop();
-      std::string err;
-      if (!ex->start(es, out, fArr->cursor(), err)) { p->status()->setText("Could not start: " + err); return; }
-      ex->onDone = [this, ex] { fWin.notify(ex->summary(), ex->ok() ? 1 : 3); };
-      p->running();
+    fHost.saveFileDialog(dir.empty() ? name : (fs::path(dir) / name).string(), [this, ex, p, es, only](std::string out) {
+      if (!out.empty()) runExport(ex, p, es, out, only);
     });
-  });
-  fWin.openLayer(std::move(panel), {0, 0}, true);
+  }, [this, settings]() -> std::vector<std::string> {
+    if (!fArr->song()) return {};
+    const std::string last = lastExport(), dir = !last.empty() ? last : fArr->song()->path;
+    return exportCheck(*fArr->song(), settings(), fArr->cursor(), dir.empty() ? "" : fs::path(dir).parent_path().string());
+  }, [this] { const std::string l = lastExport(); return l.empty() ? l : "“" + fs::path(nextVersion(l)).filename().string() + "”"; }());
+  fPanel = fWin.openLayer(std::move(panel), {0, 0}, true);
+}
+
+void FileServices::runExport(Exporter* ex, ui::View* panel, const ExportSettings& es, const std::string& out, bool only) {
+  auto* p = static_cast<ExportPanel*>(panel);
+  if (fArr->playing()) fArr->stop();
+  std::string err;
+  if (!ex->start(es, out, fArr->cursor(), err)) { p->status()->setText("Could not start: " + err); return; }
+  rememberExport(out, only);
+  ex->onDone = [this, ex] { fWin.notify(ex->summary(), ex->ok() ? 1 : 3); };
+  p->running();
+}
+
+// where each song was exported to last, by its file (or its name while it has none): the newest 40
+static std::string exportKey(const song::Song& s) { return s.path.empty() ? s.name : s.path; }
+void FileServices::rememberExport(const std::string& out, bool only) {
+  const std::string key = exportKey(*fArr->song());
+  Json all = fFrame.prefs.get("export.last"), next = Json::object(), one = Json::object();
+  size_t skip = all.o.size() >= 40 ? all.o.size() - 39 : 0;
+  for (auto& kv : all.o) { if (skip) { --skip; continue; } if (kv.first != key) next.set(kv.first, kv.second); }
+  one.set("out", out);
+  one.set("only", only);
+  next.set(key, one);
+  fFrame.prefs.set("export.last", next);
+}
+std::string FileServices::lastExport(bool* only) const {
+  if (!fArr || !fArr->song()) return "";
+  const Json all = fFrame.prefs.get("export.last");
+  const Json* one = all.find(exportKey(*fArr->song()));
+  if (!one) return "";
+  if (only) *only = one->find("only") && one->find("only")->boolean(false);
+  return one->get("out");
+}
+
+void FileServices::exportAgain() {
+  if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
+  if (fExp && fExp->busy()) { fWin.notify("An export is still running", 2); return; }
+  bool only = false;
+  const std::string last = lastExport(&only);
+  std::error_code ec;
+  if (last.empty() || !fs::is_directory(fs::path(last).parent_path(), ec)) { openExport(false); return; }  // not exported yet, or its folder is gone
+  bool open = false;
+  for (ui::View* l : fWin.layers()) open = open || l == fPanel;
+  if (!open) openExport(only, only);
+  ExportSettings es = ExportSettings::fromPrefs(fFrame.prefs);
+  if (only) { es.stems = true; es.mix = false; }
+  runExport(fExp.get(), fPanel, es, nextVersion(withExt(last, es.format)), only);
 }
 
 void FileServices::quickExport(bool stems) {
@@ -598,6 +895,7 @@ void FileServices::quickExport(bool stems) {
     ex->onDone = [this, ex] { fWin.notify(ex->summary(), ex->ok() ? 1 : 3); };
     std::string err;
     if (!ex->start(es, out, fArr->cursor(), err)) { fWin.notify("Could not start the export: " + err, 3); return; }
+    rememberExport(out, false);
     fWin.notify(es.stems ? "Exporting the stems…" : "Exporting the song…", 0);
   });
 }
@@ -616,7 +914,7 @@ void FileServices::saveAs(std::function<void(bool)> done) {
     s.name = fs::path(p).stem().string();
     fFrame.session.project = p;
     fFrame.session.addRecent(p);
-    fWin.notify("Saved " + p, 1);
+    fWin.notify("Saved " + fm::pf::baseOf(p), 1);
     if (done) done(true);
   });
 }
@@ -625,24 +923,33 @@ bool FileServices::placeAudio(const std::string& path, std::string& err) {
   return fArr ? placeAudioAt(path, fArr->selTrack, fArr->cursor(), err) : (err = "no song is open", false);
 }
 
-bool FileServices::placeAudioAt(const std::string& path, int track, double beat, std::string& err) {
+bool FileServices::placeAudioAt(const std::string& path, int track, double beat, std::string& err, bool livePage) {
   if (!fArr || !fArr->song()) { err = "no song is open"; return false; }
-  song::Song& s = *fArr->song();
   Pcm p;
-  if (!loadForSong(path, p, err)) return false;
+  return loadForSong(path, p, err) && !placePcm(p, fs::path(path).stem().string(), track, beat, err, livePage).empty();
+}
+
+bool FileServices::readForSong(const std::string& path, Pcm& p, std::string& err) { return loadForSong(path, p, err); }
+
+std::string FileServices::placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err, bool livePage) {
+  if (!fArr || !fArr->song()) { err = "no song is open"; return ""; }
+  song::Song& s = *fArr->song();
   std::string buf = s.addAudio(p.L, p.R, p.sr, err);
-  if (buf.empty()) return false;
+  if (buf.empty()) return "";
   int t = -1;
-  std::string id = s.addAudioClip(track, buf, beat, fs::path(path).stem().string(), &t);
-  if (id.empty()) { err = "the clip could not be added"; return false; }
+  const size_t steps = s.history().undoSteps().size();
+  std::string id = s.addAudioClip(track, buf, beat, name, &t);
+  if (id.empty()) { err = "the clip could not be added"; return ""; }
+  if (livePage && s.songClipToLivePage(id, beat)) s.squashSince(steps, "Add audio to Live");
   fArr->selTrack = t;
   fArr->edited(true);
-  return true;
+  return id;
 }
 
 void FileServices::importAudio() {
   if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
   fHost.openFileDialog([this](std::vector<std::string> paths) {
+    if (addAudio) { addAudio(std::move(paths), fArr->selTrack, fArr->cursor()); return; }
     int n = 0;
     std::string err;
     for (auto& p : paths) if (placeAudio(p, err)) ++n;
@@ -669,92 +976,19 @@ std::string recordProblem(const std::string& answer) {
   if (has("the input has ")) return "This input has fewer channels than the track asks for. Choose another input channel for the track.";
   if (has("exporting")) return "An export is running. Record again when it is finished.";
   if (has("already recording")) return "The last recording is still being finished. Press Record again in a moment.";
-  return e.empty() ? "The sound engine gave no reason. Check the input in Settings > Audio." : "The input could not be opened (" + e.substr(0, 160) + "). Check it in Settings > Audio.";
+  return e.empty() ? "The sound engine gave no reason. Check the input in Settings > Audio." : "The input could not be opened (" + utf8::cut(e, 160) + "). Check it in Settings > Audio.";
 }
 
-void FileServices::toggleRecord() {
+void FileServices::importSample(std::function<void(const std::string&)> done) {
   if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
-  song::Engine& e = fArr->engine();
-  song::Song& s = *fArr->song();
-  if (fRec == RecOn) {
-    fRec = RecStopping;
-    e.recordStop([this](bool ok, std::string res) {
-      fRec = RecOff;
-      if (onRecording) onRecording();
-      if (fArr->playing()) fArr->stop();
-      if (!ok) {
-        fWin.notify("Recording stopped. " + recordProblem(res), 3);
-        if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }
-        return;
-      }
-      bool parsed = false;
-      Json j = Json::parse("{" + res + "}", &parsed);
-      song::Song* s = fArr->song();
-      int n = 0, first = -1;
-      bool sound = false;  // a take that is exactly silent: the input gives nothing
-      std::string err;
-      if (parsed && s)
-        for (const Json& t : j.find("takes") ? j.find("takes")->a : std::vector<Json>{}) {
-          int track = -1;
-          for (auto& [id, ti] : fRecTracks) if (id == t.get("id")) track = ti;
-          Pcm p;
-          if (!readAudio(t.get("path"), p, err)) continue;
-          double beat = t.getNum("beat");
-          if (recTrim && !p.L.empty()) {  // task NGP8: silence off both ends
-            size_t a = 0, b = p.L.size();
-            auto loud = [&](size_t i) { return std::fabs(p.L[i]) > 1e-4f || (!p.R.empty() && std::fabs(p.R[i]) > 1e-4f); };
-            while (a < b && !loud(a)) ++a;
-            while (b > a && !loud(b - 1)) --b;
-            if (b <= a) continue;  // nothing but silence
-            p.L = std::vector<float>(p.L.begin() + (long)a, p.L.begin() + (long)b);
-            if (!p.R.empty()) p.R = std::vector<float>(p.R.begin() + (long)a, p.R.begin() + (long)b);
-            beat += a / p.sr * s->bpm / 60.0;
-          }
-          for (size_t i = 0; !sound && i < p.L.size(); ++i) sound = p.L[i] != 0 || (!p.R.empty() && p.R[i] != 0);
-          std::string buf = s->addAudio(p.L, p.R, p.sr, err);
-          if (buf.empty()) continue;
-          ++n;
-          std::string name = recTakeName.empty() ? "Take " + std::to_string(n) : recTakeName;
-          int at = -1;
-          s->addAudioClip(track, buf, beat, name, &at);
-          if (track < 0) for (auto& r : fRecTracks) if (r.second < 0) r.second = at;  // later takes of the same new track
-          if (first < 0) first = track >= 0 ? track : at;
-        }
-      fArr->edited(true);
-      recInput.clear(); recTakeName.clear(); recTrim = false; recNewTrack = false;
-      fArr->engine().recordInput.clear();
-      if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(first); }
-      if (n && !sound) { fWin.notify("The recording is silent. Check the input in Settings > Audio, and the microphone's own switch.", 2); return; }
-      fWin.notify(n ? "Recorded " + std::to_string(n) + " take" + (n == 1 ? "" : "s") : "Nothing was recorded" + (err.empty() ? "" : ": " + err), n ? 1 : 2);
-    });
-    return;
-  }
-  if (fRec != RecOff) return;
-  // the selected track when it is an audio track, else a new one (made when the take comes in)
-  int ti = fArr->selTrack;
-  bool audio = !recNewTrack && ti >= 0 && ti < (int)s.tracks.size() && !s.tracks[ti].bus;
-  if (audio) for (auto& c : s.tracks[ti].clips) if (c.midi) audio = false;
-  if (audio && s.value().get("tracks").at((size_t)ti).find("inst")) audio = false;
-  fRecTracks = {{audio ? s.tracks[ti].id : std::string("new"), audio ? ti : -1}};
-  std::string tracks = "[{\"id\":\"" + fRecTracks[0].first + "\",\"ch\":[0,1]}]";
-  std::string dir = (s.audioDir().empty() ? fs::temp_directory_path().string() : fs::path(s.audioDir()).parent_path().string()) + "/takes";
-  std::error_code ec;
-  fs::create_directories(dir, ec);
-  fRec = RecStarting;
-  e.recordInput = recInput.empty() ? fFrame.prefs.text("audio.input") : recInput;
-  if (onRecording) onRecording();
-  e.recordStart(tracks, dir, [this](bool ok, std::string res) {
-    if (!ok) {
-      fRec = RecOff;
-      if (onRecording) onRecording();
-      fArr->engine().recordInput.clear(); recInput.clear(); recTakeName.clear(); recTrim = false; recNewTrack = false;
-      fWin.notify("Recording did not start. " + recordProblem(res), 3);
-      if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }
-      return;
-    }
-    fRec = RecOn;
-    if (!fArr->playing()) fArr->play(fArr->cursor());
-    fWin.notify("Recording… press R again to stop", 2);
+  fHost.openFileDialog([this, done = std::move(done)](std::vector<std::string> paths) {
+    if (paths.empty() || !fArr->song()) return;
+    Pcm p;
+    std::string err, id;
+    if (loadForSong(paths[0], p, err)) id = fArr->song()->addAudio(p.L, p.R, p.sr, err);
+    if (id.empty()) { fWin.notify("Could not read that file: " + err, 3); return; }
+    done(id);
+    fWin.notify(fs::path(paths[0]).filename().string() + " loaded into the instrument", 1);
   });
 }
 
@@ -870,7 +1104,7 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
   sk_sp<SkTypeface> tf = fonts ? fonts->legacyMakeTypeface(nullptr, SkFontStyle::Bold()) : nullptr;
   int tracks = 0;
   for (auto& t : s.tracks) tracks += !t.bus;
-  const double secs = s.endBeat * 60.0 / std::max(20.0, s.bpm);
+  const double secs = s.tempo.secOf(s.endBeat);
   char info[128];
   std::snprintf(info, sizeof info, "%.0f BPM  ·  %d:%02d  ·  %d tracks", s.bpm, (int)secs / 60, (int)secs % 60, tracks);
   std::string line = info;  // artist and key as in the web app's picture
@@ -883,7 +1117,7 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(col);
-    c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, x, y, f, p);
+    utf8::draw(c, t, x, y, f, p);
   };
   for (int k = 0; k < 2; ++k) {
     const int W = k ? 1280 : 512, H = k ? 720 : 512;

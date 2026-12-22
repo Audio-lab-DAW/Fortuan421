@@ -78,7 +78,7 @@ std::string noteName(int pitch);
 // ---- the chord lane and Chord Match
 using LaneChord = song::Song::LaneChord;
 struct ChordQ { const char* id; const char* suffix; std::vector<int> iv; };
-const std::vector<ChordQ>& chordQualities();       // the page's FTC.Q: maj min dim aug sus2 sus4 maj7 min7 dom7
+const std::vector<ChordQ>& chordQualities();       // the page's FTC.Q (maj min dim aug sus2 sus4 maj7 min7 dom7), then the other kinds of Chord Match
 const ChordQ& chordQ(const std::string& id);        // maj when unknown
 std::string chordName(int root, const std::string& q);  // "Am7"
 std::vector<int> chordPitches(int root, const std::string& q, int low);  // voiced upwards from the first root >= low

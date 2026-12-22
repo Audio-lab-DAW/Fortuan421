@@ -1,9 +1,41 @@
 #include "spectral/edits.h"
 
+#include "../../dsp/al_fft.h"
+
 #include <algorithm>
 #include <cmath>
 
 namespace fn::spectral {
+
+std::vector<Edit> partsOf(const Edit& e) { return e.k == "sel" ? e.parts : std::vector<Edit>{e}; }
+
+Edit joined(std::vector<Edit> p) {
+  if (p.size() == 1 && !p[0].sub) return p[0];
+  Edit e;
+  e.k = "sel";
+  e.parts = std::move(p);
+  return e;
+}
+
+void moveShape(Edit& e, double db, double q) {
+  e.t0 += db; e.t1 += db; e.f0 *= q; e.f1 *= q; e.f *= q;
+  for (auto& p : e.pts) { p.first += db; p.second *= q; }
+  for (Edit& p : e.parts) moveShape(p, db, q);
+}
+
+bool insideShape(const Edit& e, double b, double f, double tol) {
+  if (e.k == "sel") {
+    bool in = false;
+    for (const Edit& p : e.parts) if (insideShape(p, b, f, tol)) in = !p.sub;
+    return in;
+  }
+  double b0, b1, h0, h1;
+  e.bounds(b0, b1, h0, h1, 1e9);
+  if (b < b0 - tol || b > b1 + tol || f < h0 * .97 || f > h1 * 1.03) return false;
+  if (e.k != "harm") return true;
+  for (int h = 1; h <= e.n; ++h) if (std::fabs(12 * std::log2(f / (e.f * h))) <= e.w + .3) return true;
+  return false;
+}
 
 static double num(const frame::Json& j, const char* k, double d) { return j.getNum(k, d); }
 
@@ -24,13 +56,13 @@ Edit parseEdit(const frame::Json& j) {
   if (const frame::Json* p = j.find("pts"))
     for (auto& q : p->a)
       if (q.a.size() >= 2) e.pts.emplace_back(q.a[0].num(), q.a[1].num());
+  if (const frame::Json* sb = j.find("sub")) e.sub = sb->type == frame::Json::Bool && sb->b;
+  if (const frame::Json* p = j.find("parts"); p && e.k == "sel")
+    for (auto& q : p->a) if (q.type == frame::Json::Obj && q.get("k") != "sel") e.parts.push_back(parseEdit(q));
   return e;
 }
 
-frame::Json editJson(const Edit& e) {
-  frame::Json o = frame::Json::object();
-  o.set("id", e.id).set("on", e.on).set("op", e.op);
-  if (e.op == "att") o.set("db", e.db);
+static void shapeJson(const Edit& e, frame::Json& o) {
   o.set("k", e.k);
   if (e.k == "box" || e.k == "harm") o.set("t0", e.t0).set("t1", e.t1);
   if (e.k == "box") o.set("f0", e.f0).set("f1", e.f1);
@@ -41,6 +73,18 @@ frame::Json editJson(const Edit& e) {
     o.set("pts", a);
     if (e.k == "brush") o.set("rt", e.rt).set("rf", e.rf);
   }
+  if (e.k == "sel") {
+    frame::Json a = frame::Json::array();
+    for (const Edit& p : e.parts) { frame::Json q = frame::Json::object(); shapeJson(p, q); if (p.sub) q.set("sub", true); a.push(q); }
+    o.set("parts", a);
+  }
+}
+
+frame::Json editJson(const Edit& e) {
+  frame::Json o = frame::Json::object();
+  o.set("id", e.id).set("on", e.on).set("op", e.op);
+  if (e.op == "att") o.set("db", e.db);
+  shapeJson(e, o);
   return o;
 }
 
@@ -62,13 +106,23 @@ std::vector<Edit> parseEdits(const frame::Json& sp, bool soundingOnly) {
 
 int fftSizeOf(const frame::Json& sp) {
   int n = (int)sp.getNum("n", 2048);
-  return n == 1024 || n == 4096 ? n : 2048;
+  return n == 1024 || n == 4096 || n == 8192 ? n : 2048;
 }
 
 void Edit::bounds(double& b0, double& b1, double& h0, double& h1, double sr) const {
   if (k == "box") { b0 = t0; b1 = t1; h0 = f0; h1 = f1; return; }
   if (k == "harm") { b0 = t0; b1 = t1; h0 = f * std::pow(2.0, -w / 12); h1 = std::min(sr / 2, f * n * std::pow(2.0, w / 12)); return; }
   b0 = 1e30; b1 = -1e30; h0 = 1e30; h1 = -1e30;
+  if (k == "sel") {
+    for (const Edit& p : parts) {
+      if (p.sub) continue;
+      double a, b, c, d;
+      p.bounds(a, b, c, d, sr);
+      b0 = std::min(b0, a); b1 = std::max(b1, b); h0 = std::min(h0, c); h1 = std::max(h1, d);
+    }
+    if (b0 > b1) { b0 = b1 = 0; h0 = h1 = 0; }
+    return;
+  }
   for (auto& p : pts) {
     double r = k == "brush" ? rt : 0, o = k == "brush" ? rf : 0;
     b0 = std::min(b0, p.first - r); b1 = std::max(b1, p.first + r);
@@ -123,6 +177,14 @@ static void intervals(const Edit& e, double spb, double s, double sr, std::vecto
 void maskRow(const Edit& e, double spb, double s, int n, double sr, std::vector<float>& row) {
   const int h = n / 2;
   row.assign(h + 1, 0.f);
+  if (e.k == "sel") {
+    std::vector<float> q;
+    for (const Edit& p : e.parts) {
+      maskRow(p, spb, s, n, sr, q);
+      for (int k = 0; k <= h; ++k) row[k] = p.sub ? row[k] * (1 - q[k]) : std::max(row[k], q[k]);
+    }
+    return;
+  }
   std::vector<std::pair<double, double>> iv;
   intervals(e, spb, s, sr, iv);
   for (auto& [a, z] : iv) {
@@ -156,14 +218,15 @@ static bool frameMask(const Edit& e, double spb, double sc, int n, int hop, doub
 static std::vector<double> refPower(const Chans& ch, int64_t p0, int n, int hop) {
   const int h = n / 2;
   const int64_t L = (int64_t)ch[0].size();
-  Fft fft(n);
-  std::vector<double> w = hann(n), re(n), im(n), o(h + 1, 0.0);
+  al::dsp::RealFft<double> fft(n);
+  std::vector<double> w = hann(n), re(n), o(h + 1, 0.0);
+  std::vector<std::complex<double>> X(h + 1);
   for (int j = 0; j < 2; ++j) {
     int64_t p = p0 + (int64_t)j * hop;
     for (auto& c : ch) {
-      for (int i = 0; i < n; ++i) { int64_t q = p + i; re[i] = q >= 0 && q < L ? c[q] * w[i] : 0; im[i] = 0; }
-      fft.run(re.data(), im.data(), false);
-      for (int k = 0; k <= h; ++k) o[k] += (re[k] * re[k] + im[k] * im[k]) / (2.0 * ch.size());
+      for (int i = 0; i < n; ++i) { int64_t q = p + i; re[i] = q >= 0 && q < L ? c[q] * w[i] : 0; }
+      fft.forward(re.data(), X.data());
+      for (int k = 0; k <= h; ++k) o[k] += al::dsp::power(X[k]) / (2.0 * ch.size());
     }
   }
   return o;

@@ -14,9 +14,11 @@
 //   taken at most 30 times a second (one gate per window), the playhead and drags are not limited by it.
 // Nothing here owns a timer, loop or canvas (docs/perf/cpu-rules.md): it all runs on the window's frame clock.
 #pragma once
+#include <deque>
 #include <unordered_map>
 #include <vector>
 
+#include "core/ui/pic_colors.h"
 #include "core/ui/anim.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkColor.h"
@@ -141,19 +143,34 @@ class MeterPass {
 
 class MeterView : public View {
  public:
-  enum Kind { Bar, StereoBar, Scope };
+  enum Kind { Bar, StereoBar, Scope, Reduction };  // Reduction: how far the sound is turned down, from the top
   explicit MeterView(Kind k = Bar, float w = 6, float h = 90);
   Kind kind() const { return fKind; }
   // values from the engine; shown at most 30 times a second (the gate is the window's, so meters change together)
   void setLevel(float l, float r = -1);           // 0..1 (r < 0: mono)
-  void setScope(const std::vector<SkPoint>& lr);  // side/mid points -1..1
+  void setScope(const std::vector<SkPoint>& lr);  // side/mid points -1..1; none = the sound stopped
+  // Scope: the last pictures stay and fade out, so the shape can be read while it moves (0 = only the newest). They step
+  // when a new picture comes and take no frames of their own; after the sound stops they fade out and the view rests.
+  int ghosts = 0;
+  static int maxGhosts;  // Settings > Performance > Lightest look lowers it
+  // Scope as the pan strip's picture, laid over the strip's own box: across = side -1..1, up from the bottom = middle 0..1
+  // (below 0: more side than middle, drawn red)
+  bool folded = false;
+  void clearScope() { fClouds.clear(); fPendScope.clear(); fHasPend = false; }  // while hidden: nothing old when it shows again
+  size_t clouds() const { return fClouds.size(); }  // tests: pictures on screen now
   float shownLevel(int ch = 0) const { return fShown[ch]; }
   float peak(int ch = 0) const { return fPeak[ch]; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void wake(double now) override;
+  void stilled() override { fWaking = false; }
   bool hitSelf(SkPoint) const override { return false; }
   // what the pass draws, in local points (the pass maps it with the paint's matrix)
   void quads(const Theme& th, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
+  // the Mixer's fader designs: one bar's width (0 = both fill the view), segments (lit / gap height, 0 = a plain bar),
+  // and how the level colours the bar: a gradient, stepped zones, or all of it in the colour of the level now
+  enum Tint { Gradient, Steps, Whole };
+  void setLook(float bar, float segOn, float segGap, int tint);
+  enum class Dots { Accent, Heat, White } dots = Dots::Accent;  // the scope's colours (Heat, White: the Map's stereo picture)
   static float fall;     // how fast a level falls back, of the meter's height a second (0 = at once)
   static bool holdPeaks;  // the thin line at the highest level
   static double rate;  // meter frames per second (30)
@@ -161,12 +178,16 @@ class MeterView : public View {
  private:
   void take(double now);
   Kind fKind;
+  float fBar = 0, fSegOn = 0, fSegGap = 0;
+  int fTint = Gradient;
   float fPend[2] = {0, 0}, fShown[2] = {0, 0}, fPeak[2] = {0, 0};
   double fPeakT[2] = {0, 0};
-  std::vector<SkPoint> fPendScope, fScope;
+  std::vector<SkPoint> fPendScope;
+  std::deque<std::vector<SkPoint>> fClouds;  // the newest first
   bool fHasPend = false, fWaking = false;
   double fLast = -1;
 };
+
 
 // task NPF: a scrolling picture of what a track played: Wave (left peaks up, right down), Field (where the sound sits
 // left/right and how wide, over time) or Spectrum (a spectrogram, 24 bands). One column per engine meter line, none
@@ -183,16 +204,24 @@ class HistoryView : public View {
   // one column: peaks 0..1 (shown on the meters' dB scale) and the line's frames (interleaved L R, scaled to their peak)
   void push(float l, float r, const std::vector<int8_t>& scope, uint8_t mark = 0);
   // task WLP: the web Map's view switches. mark bits per column: 1 a beat, 2 a bar, 4 the sound clipped
-  enum Mark : uint8_t { kBeat = 1, kBar = 2, kClip = 4 };
+  enum Mark : uint8_t { kBeat = 1, kBar = 2, kClip = 4, kHit = 8, kClipL = 16, kClipR = 32 };
   bool showBeat = true, showBar = true, showClip = true, heat = true, hold = true;
   // the old app's wave: heat colour by the column's loudness (level ^ heatPow, 16 steps: 0.7 on the Map, 0.5 in the
   // Mixer), and on the Map the height is the level itself (linear) instead of the meters' dB scale
   float heatPow = 0.5f;
   bool linear = false;
+  // the Mixer's colour schemes (Default = as above) and the wave's look: 0 filled, 1 its outline, 2 an outline over a soft fill
+  void setColors(PicScheme s, SkColor track, int waveStyle = 0);
+  // the Mixer's wave: a line on every hit, a red mark on the side that clipped, the centre line
+  void setMarks(bool hits, bool clips, bool centre);
+  int hitsSeen() const { int n = 0; for (const Col& c : fRing) n += (c.mark & kHit) != 0; return n; }  // tests
+  PicScheme scheme() const { return fScheme; }
   static SkColor heatColor(float v);  // 0..1: dark blue, blue, turquoise, yellow, orange, red (the old app's heat map)
   void clear();
   void paint(SkCanvas* c, const Ctx& x) override;
+  void themeChanged() override { fSurf.reset(); }
   bool tick(double now) override;
+  void stilled() override { fTicking = false; }
   bool hitSelf(SkPoint) const override { return false; }
   // tests / HUD
   uint64_t pushed() const { return fCount; }
@@ -202,7 +231,11 @@ class HistoryView : public View {
   static const char* kindName(Kind k);
 
  private:
-  static constexpr int kBands = 24;
+  static constexpr int kBands = kPicBands;
+  PicScheme fScheme = PicScheme::Default;
+  SkColor fTrack = 0xff888888;
+  int fWaveStyle = 0;
+  bool fHits = false, fClips = false, fCentre = false;
   struct Col { float a = 0, b = 0, c = 0; float band[kBands]; uint8_t mark = 0; };
   void drawCol(SkCanvas* rc, const Col& col, float x0, float w, float h, const Theme& th) const;
   Kind fKind;

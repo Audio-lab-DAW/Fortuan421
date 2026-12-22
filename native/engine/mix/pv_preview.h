@@ -12,12 +12,17 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace al { namespace pv {
 
 struct Sound {
     std::vector<float> L, R;   // R empty = mono
+    std::shared_ptr<const std::vector<float>> sL, sR;   // or the caller's own samples, shared (sR null = mono)
+    double at = 0;             // where it starts, seconds into the sound
+    const std::vector<float>& l() const { return sL ? *sL : L; }
+    const std::vector<float>& r() const { return sL ? (sR && sR->size() == sL->size() ? *sR : *sL) : R.empty() ? L : R; }
     double rate = 48000;       // the sound's own rate
     float gain = 1.f;
     uint64_t id = 0;
@@ -51,7 +56,7 @@ struct Preview {
     // command thread: a new sound; returns its id (0 = refused: empty, or 16 waiting already)
     uint64_t play(Sound* s) {
         collect();
-        if (!s || s->L.empty() || !(s->rate > 0)) { delete s; return 0; }
+        if (!s || s->l().empty() || !(s->rate > 0)) { delete s; return 0; }
         const uint64_t w = inW.load(std::memory_order_relaxed);
         if (w - inR.load(std::memory_order_acquire) >= (uint64_t)RN) { delete s; dropped++; return 0; }
         s->id = nextId++;
@@ -88,16 +93,16 @@ struct Preview {
                 retire(*slot);
                 if (slot->s) { dropped++; continue; }   // could not give it back this callback: the new one waits no further
             }
-            slot->s = s; slot->pos = 0; slot->fade = -1; started++;
+            slot->s = s; slot->pos = std::max(0.0, s->at * s->rate); slot->fade = -1; started++;
         }
         int n = 0;
         for (V& x : v) {
             if (!x.s) continue;
             Sound& s = *x.s;
             const double step = s.rate / deviceRate;
-            const size_t len = s.L.size();
-            const float* sl = s.L.data();
-            const float* sr = s.R.empty() ? sl : s.R.data();
+            const size_t len = s.l().size();
+            const float* sl = s.l().data();
+            const float* sr = s.r().data();
             for (int i = 0; i < frames; i++) {
                 const size_t k = (size_t)x.pos;
                 if (k + 1 >= len) { x.pos = (double)len; break; }

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/ui/widgets.h"
+#include "song/song.h"
 
 namespace fn::ui {
 
@@ -25,13 +26,20 @@ class WarpBar : public View {
   // the commands (also for tests)
   bool findHits();               // markers on the clip's loud starts (keeps the first and last)
   bool clearAll();               // back to the first and last marker
-  bool quantize(double grid);    // the markers onto the song's grid (beats)
+  bool quantize(double grid);    // the markers toward the song's grid (beats), as far as Amount says
+  void setTools(double amount, double sensitivity);  // the bar's two sliders, 0..1
+  bool reset();                  // task WLP5e: the clip's warp as it was when the warp view opened on it (one undo step)
+  void snapMenu();               // task WLP5e: Snap while dragging a marker
 
  private:
   ArrangeScreen* fS;
   std::string fId;
   int fTrack = -1;
-  Button *fMode = nullptr, *fQ = nullptr, *fA = nullptr, *fB = nullptr;
+  Button *fMode = nullptr, *fQ = nullptr, *fA = nullptr, *fB = nullptr, *fSnap = nullptr;
+  Slider *fAmount = nullptr, *fSens = nullptr;
+  std::vector<song::WarpPt> fOrg;  // the warp when the view opened on this clip (Reset)
+  bool fOrgOn = false;
+  void syncSnap();
   float barWidth() const;
   std::vector<PicPill*> fPills;
 };

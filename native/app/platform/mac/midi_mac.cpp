@@ -42,6 +42,7 @@ struct Post {
   std::string id;
   std::vector<uint8_t> b;
   bool ports = false;
+  int64_t at = midiNowNs();
 };
 
 // one input: turns Core MIDI packets into whole messages (running status, SysEx over several packets)
@@ -157,6 +158,7 @@ class CoreMidi : public MidiSystem {
     CoreMidi* s = p->sh->sys;
     if (!s) return;
     if (p->ports) { if (s->onPortsChanged) s->onPortsChanged(); return; }
+    MidiEventTime when(p->at);
     if (isSyncMessage(p->b.data(), p->b.size())) {
       if (s->onSync) s->onSync(p->id, p->b.data(), p->b.size());
     } else if (s->onMessage) {

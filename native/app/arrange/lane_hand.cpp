@@ -39,6 +39,7 @@ LaneHand::Place LaneHand::place(int ti, int li) const {
   Place P;
   song::Song* S = fS->song();
   if (!S || ti < 0 || ti >= (int)S->tracks.size() || li < 0 || li >= (int)S->tracks[ti].lanes.size() || S->tracks[ti].hidden) return P;
+  if (S->tracks[ti].lanes[li].take >= 0) return P;  // a take lane: arrange/take_lanes.cpp
   P.track = ti;
   P.lane = li;
   P.L = &S->tracks[ti].lanes[li];
@@ -602,7 +603,7 @@ void LaneHand::drag(const PointerEvent& e, SkPoint p) {
       double db = 0, dv = v - vOf(fP0.y(), P.top, P.h, P.param);
       if (std::fabs(p.x() - fP0.x()) >= 3) {  // straight up or down keeps the dot's beat
         const double at = fPts0[fIdx].b + (p.x() - fP0.x()) / fS->view().ppb;
-        db = fS->snapBeat(at + fOrg, e.mods & (kPrimary | kAlt)) - fOrg - fPts0[fIdx].b;
+        db = fS->snapBeat(at + fOrg, (e.mods & (kPrimary | kAlt)) || !fS->snapOpt.dots) - fOrg - fPts0[fIdx].b;
       }
       db = std::clamp(db, lo - fPts0[fTrIdx.empty() ? d.front() : fTrIdx.front()].b, hi - fPts0[fTrIdx.empty() ? d.back() : fTrIdx.back()].b);
       if (d.size() == 1 && fTrIdx.size() <= 1) dv = v - fPts0[fIdx].v;  // one dot sits under the pointer
@@ -932,7 +933,7 @@ void LaneHand::release(const PointerEvent& e, SkPoint p) {
         double lo, hi;
         range(fLine, lo, hi);
         Pt d;
-        d.b = std::clamp(fS->snapBeat(beatAt(p.x()), e.mods & (kPrimary | kAlt | kShift)) - fOrg, lo, hi);
+        d.b = std::clamp(fS->snapBeat(beatAt(p.x()), (e.mods & (kPrimary | kAlt | kShift)) || !fS->snapOpt.dots) - fOrg, lo, hi);
         d.v = vOf(p.y(), P.top, P.h, P.param);
         std::vector<Pt> q = fPts0;
         auto at = std::upper_bound(q.begin(), q.end(), d.b, [](double x, const Pt& y) { return x < y.b; });
@@ -1359,7 +1360,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
   const SkRect clipR = c->getLocalClipBounds();
   const bool P = L.param;
   c->drawRect(SkRect::MakeLTRB(clipR.left(), y, clipR.right(), y + h), fillP(withAlpha(th.chrome, 0.55f)));
-  const SkColor on = mix(t.color, 0xffffffff, 0.75f), col = L.off ? th.dis : on;
+  const SkColor on = mix(t.color, pageC(0xffffffff), 0.75f), col = L.off ? th.dis : on;
   const float r = dotR(), a = h > 18 ? dotA() : 0;
   auto Y = [&](double v) { return yOf(v, y, h, P); };
   // the line, a light fill under it, the dots and the bend diamonds of one list of dots
@@ -1548,7 +1549,7 @@ void LaneHand::drawOver(SkCanvas* c, const Ctx& x) {
   const SkRect r = fLand.r;
   const int ti = fLand.track;
   if (ti < 0 || ti >= (int)fS->song()->tracks.size()) return;
-  const SkColor col = mix(fS->song()->tracks[ti].color, 0xffffffff, 0.75f);
+  const SkColor col = mix(fS->song()->tracks[ti].color, pageC(0xffffffff), 0.75f);
   c->save();
   c->clipRect(r.makeOutset(2, 2));
   c->drawRect(r, fillP(withAlpha(th.chrome, 0.8f)));

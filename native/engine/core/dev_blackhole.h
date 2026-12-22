@@ -32,6 +32,7 @@
 // Real-time rules: no allocation, locks or system calls in process() (all state is fixed arrays sized for 24 bands; settings are
 // read only when a new message arrived, pv); every knob moves through a smoother; tiny values are flushed in every recursive state.
 #pragma once
+#include "../../dsp/al_biquad.h"
 #include "device.h"
 #include "../../dsp/al_dsp.h"
 #include "dev_blackhole_space.h"
@@ -52,23 +53,11 @@ using namespace al::dsp;
 constexpr int kMaxK = 24;          // Live: min(Grain, 24) bands (dsp 1.3)
 constexpr int kShapeN = 257;       // the fall's shape table (dsp 1.5)
 
-// a 2nd-order Butterworth low or high pass (RBJ, Q = 1/sqrt 2), transposed direct form II, double state
-struct Bq {
-    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
-    void make(double f, double sr, bool hp) {
-        const double w = kTau * clampd(f, 5.0, sr * 0.45) / sr, cs = std::cos(w), al = std::sin(w) / (2 * 0.70710678118654752);
-        const double a0 = 1 + al;
-        if (hp) { b0 = (1 + cs) / 2 / a0; b1 = -(1 + cs) / a0; } else { b0 = (1 - cs) / 2 / a0; b1 = (1 - cs) / a0; }
-        b2 = b0; a1 = -2 * cs / a0; a2 = (1 - al) / a0;
-    }
-    // a band pass with its peak at 1 (RBJ, constant 0 dB peak gain)
-    void makeBp(double f, double Q, double sr) {
-        const double w = kTau * clampd(f, 5.0, sr * 0.45) / sr, cs = std::cos(w), al = std::sin(w) / (2 * Q), a0 = 1 + al;
-        b0 = al / a0; b1 = 0; b2 = -al / a0; a1 = -2 * cs / a0; a2 = (1 - al) / a0;
-    }
-    void reset() { z1 = z2 = 0; }
-    // no flush here: process() runs under flush-to-zero (NodeFloatState), so tiny values cost nothing and end as zero
-    double t(double x) { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
+// the shared biquad, its corner kept between 5 Hz and 0.45 x the rate: a Butterworth low or high pass, a band pass with its peak at 1
+struct Bq : Biquad {
+    void make(double f, double sr, bool hp) { f = clampd(f, 5.0, sr * 0.45); shape(hp ? highpass(f, 0.70710678118654752, sr) : lowpass(f, 0.70710678118654752, sr)); }
+    void makeBp(double f, double Q, double sr) { shape(bandpass(clampd(f, 5.0, sr * 0.45), Q, sr)); }
+    double t(double x) { return run(x); }   // no flush here: process() runs under flush-to-zero (NodeFloatState)
 };
 
 // two biquads side by side (two lanes, each with its own coefficients), so the compiler can run both in one SIMD register:
@@ -212,7 +201,7 @@ struct BlackHole : Processor {
     long long oT0 = 0, lastTrigNow = -(1LL << 40); bool oMerged = false;
     double ringA[2] = {0, 0};
     long hawkN = 0; double hawkLvl = 0, orbLvl = 0; bool exAct = false; long exQuiet = 0;
-    double cR[kMaxK], cD[kMaxK], cPe[kMaxK], cG[kMaxK], cDim[kMaxK], cLg[kMaxK], cWs[kMaxK]; int cEp[kMaxK] = {}, epoch = 1;   // the control step's cache per band
+    double cR[kMaxK] = {}, cD[kMaxK] = {}, cPe[kMaxK] = {}, cG[kMaxK], cDim[kMaxK], cLg[kMaxK], cWs[kMaxK]; int cEp[kMaxK] = {}, epoch = 1;   // the control step's cache per band
     // ---- E3c: Freeze (dsp 2.3): per band a grain (raw, per channel) looped by two readers, Hang dB under the band's peak ----
     std::vector<float> gz[kMaxK][2]; long gzCap = 0;
     double L0[kMaxK] = {}, fzPk[kMaxK] = {}, gN[kMaxK] = {}, gRate[kMaxK] = {}, gRmul[kMaxK] = {}, gDim[kMaxK] = {}, gPh[kMaxK] = {}, gEnv[kMaxK] = {}, gDec[kMaxK] = {};
@@ -518,6 +507,7 @@ struct BlackHole : Processor {
     bool deepFromP() const { return pIs("q", "Deep") && !pIs("pol", "White"); }
     int addedLatency() const override { return (int)laFromP() + (deepFromP() ? dp.latency() : 0); }
     int maxAddedLatency() const override { return addedLatency(); }
+    int lookAhead() const override { return addedLatency(); }
     // E5b: the groups of Grain, the Live band that holds each group's centre, their constants at the hop rate; all start swallowed
     void deepGroups() {
         dp.groups(s.grain); gCur = s.grain;

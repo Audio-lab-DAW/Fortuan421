@@ -27,6 +27,8 @@ class SampleHost {
   virtual void stopPreview() {}
   // To a track: the sample as an audio clip on the selected track at the playhead. false + why when it cannot.
   virtual bool insert(const Sample& s, std::string* why) = 0;
+  // To Sampler: the sample on every key of a new Sampler track. false + why when it cannot.
+  virtual bool toSampler(const Sample&, std::string* why) { if (why) *why = "There is no Sampler here"; return false; }
   virtual void pickFolder(std::function<void(const std::string&)> done) = 0;
 };
 
@@ -41,13 +43,15 @@ class SampleBrowser : public ui::View {
   void setFitsOnly(bool on);
   void setKind(const std::string& k);
   void showSimilar(const std::string& path, bool sameKind = false);  // the list becomes the closest samples
+  void showSimilarTo(const Info& a, const std::string& name);  // to a sound of the song (a clip)
   void clearSimilar();
   void select(const std::string& path);
   const std::string& selection() const { return fSel; }
   std::vector<std::string> shownPaths() const;
-  bool similarMode() const { return !fSimTo.empty(); }
+  bool similarMode() const { return !fSimTo.empty() || fSimSong; }
   void previewSelected();
   void insertSelected();
+  void samplerSelected();
   bool songTempo = true;  // preview at the song's tempo
   void refresh();         // rebuild the rows from the library (also on wake when it changed)
   void wake(double now) override;
@@ -65,7 +69,9 @@ class SampleBrowser : public ui::View {
   SampleHost& fHost;
   bool fCompact;
   std::string fQuery, fKind, fSel, fSimTo;
-  bool fFav = false, fFits = false, fSimSame = false;
+  bool fFav = false, fFits = false, fSimSame = false, fSimSong = false;
+  Info fSimInfo;  // fSimSong: the clip's sound, named fSimName
+  std::string fSimName;
   uint64_t fSeen = 0;
   ui::TextField *fSearch, *fTag = nullptr;
   ui::Button *fBFav, *fBFits, *fBTempo;
@@ -77,7 +83,7 @@ class SampleBrowser : public ui::View {
 };
 
 // opens the Sample browser window (a layer)
-ui::View* openSampleBrowser(ui::Window& w, Library& lib, SampleHost& host);
+ui::View* openSampleBrowser(ui::Window& w, Library& lib, SampleHost& host, SampleBrowser** out = nullptr);
 
 // ---- Where it clipped
 struct ClipTrackInfo {

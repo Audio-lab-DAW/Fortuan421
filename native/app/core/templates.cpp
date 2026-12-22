@@ -71,6 +71,28 @@ Value track(const char* kind, const std::string& name, const char* color, const 
   return t.build();
 }
 
+Value withNotes(const Value& t, double start, int bars, const std::vector<ai::GNote>& notes) {
+  std::vector<Value> ns;
+  const double len = bars * 4;
+  for (auto& n : notes) {
+    if (n.s >= len - 1e-6) continue;  // swing can push the last step over the end
+    fm::ObjBuilder b;
+    b.set(fm::key("p"), N(n.p));
+    b.set(fm::key("s"), N(std::round(n.s * 1e4) / 1e4));
+    b.set(fm::key("l"), N(std::round(std::min(n.l, len - n.s) * 1e4) / 1e4));
+    b.set(fm::key("v"), N(std::round(n.v * 1e3) / 1e3));
+    ns.push_back(b.build());
+  }
+  fm::ObjBuilder c;
+  c.set(fm::key("id"), S(fm::edits::newId()));
+  c.set(fm::key("name"), t.get("name"));
+  c.set(fm::key("start"), N(start));
+  c.set(fm::key("len"), N(len));
+  c.set(fm::key("off"), N(0));
+  c.set(fm::key("notes"), fm::makeArr(std::move(ns)));
+  return with(t, "clips", fm::makeArr({c.build()}));
+}
+
 Value loopRange(double a, double b) {
   fm::ObjBuilder r;
   r.set(fm::key("a"), N(a));
@@ -110,6 +132,13 @@ struct Layout {
   }
 };
 }  // namespace
+
+std::string genreFor(double bpm) {
+  static const std::pair<double, const char*> t[] = {{96, "Lo-fi hip-hop"}, {112, "Afrobeats"}, {120, "Pop"}, {130, "House"}, {138, "Techno"},
+                                                     {144, "Psytrance"}, {150, "Trap"}, {165, "Hardcore / hardstyle"}};
+  for (auto& [to, g] : t) if (bpm < to) return g;
+  return "Drum & bass";
+}
 
 Value builtin(const std::string& key, double bpm) {
   Layout L;
@@ -271,7 +300,7 @@ void save(AppCore& app, const std::string& typed, bool clips) {
     const std::string tmp = str(folder(app) / "sounds");
     struct Clean { std::string d; ~Clean() { std::error_code e; fs::remove_all(u8(d), e); } } clean{tmp};
     if (!clips && (setup.writeAudio(tmp, err), !copySounds(*s, setup, setup.value(), err))) { app.ui().notify("The template could not be saved: " + err, 3); return; }
-    if (!(clips ? s : &setup)->saveCopy(str(folder(app) / u8(name + ".421")), err)) { app.ui().notify("The template could not be saved: " + err, 3); return; }
+    if (!(clips ? s : &setup)->saveCopy(str(folder(app) / u8(name + ".421")), err, false)) { app.ui().notify("The template could not be saved: " + err, 3); return; }
     app.ui().notify("Saved the template “" + name + "”. It is in New project and on the Start screen; right-click it there to use it for every new song", 1);
   };
   std::error_code ec;
@@ -280,6 +309,40 @@ void save(AppCore& app, const std::string& typed, bool clips) {
                  [write](int i) { if (i == 1) write(); });
 }
 }  // namespace
+
+std::string startLoop(AppCore& app, LoopOpts o) {
+  ui::ArrangeScreen* A = app.arrangement();
+  song::Song* Sg = A ? A->song() : nullptr;
+  if (!Sg) return "Open a song first";
+  const song::SigMap::Pos bar = Sg->sigs.pos(std::max(0.0, A->cursor()) + 1e-6);  // the real bar, also after time signature changes
+  const double at = bar.start;
+  if (o.genre.empty()) o.genre = genreFor(Sg->tempo.bpmAt(at));
+  const ai::Genre* g = ai::genre(o.genre);
+  if (!g) g = &ai::genres()[0];
+  o.bars = std::clamp(o.bars, 1, 32);
+  const auto prog = ai::progression(*g, o.key, o.bars);
+  std::vector<Value> add = {withNotes(track("inst", "Drums", kRed, "drums"), at, o.bars, ai::genKit(*g, o.bars, o.seed)),
+                            withNotes(track("inst", "Bass", kOrange, "sub"), at, o.bars, ai::genBass(prog, g->bass, o.bars, o.seed)),
+                            withNotes(track("inst", "Chords", kGreen, "pad"), at, o.bars, ai::genChords(prog))};
+  fm::Tx tx = Sg->store().begin("Start me a loop");
+  Value T = tx.root().get("tracks");
+  std::vector<Value> out;
+  size_t ins = T.size();  // before the returns at the end
+  while (ins > 0 && T.at(ins - 1).get("kind").isStr() && T.at(ins - 1).get("kind").str() == "return") --ins;
+  for (size_t i = 0; i < T.size(); ++i) {
+    if (i == ins) out.insert(out.end(), add.begin(), add.end());
+    out.push_back(T.at(i));
+  }
+  if (ins == T.size()) out.insert(out.end(), add.begin(), add.end());
+  tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
+  tx.set({fm::Seg::key(fm::key("loop"))}, Value::boolean(true));
+  tx.set({fm::Seg::key(fm::key("loopRange"))}, loopRange(at, at + o.bars * 4));
+  if (!tx.commit()) return "The loop could not be written";
+  A->edited(true);
+  A->selectTrack((int)ins);
+  return g->name + " loop in " + o.key.name() + ": drums, bass and chords, " + std::to_string(o.bars) + (bar.len == 4 ? " bars" : " bars of four beats") + " from bar " +
+         std::to_string(bar.bar + 1) + ". Undo takes it all back";
+}
 
 void install(AppCore& app) {
   frame::AppFrame& F = app.frame();
@@ -310,6 +373,17 @@ void install(AppCore& app) {
     });
   });
   C("project.newDefault", "New song", "File", "new empty default template", [ap] { ap->newDefault(); });
+  C("project.startLoop", "Start me a loop", "Edit", "loop beat drums bass chords idea generate start", [ap] {
+    LoopOpts o;
+    static uint32_t seed = 0;
+    o.seed = ++seed;  // again = another one
+    if (song::Song* s = ap->arrangement()->song()) {
+      std::vector<ai::GNote> all;
+      for (auto& t : s->tracks) for (auto& c : t.clips) for (auto& n : c.notes) all.push_back({n.s, n.l, n.p, n.v});
+      if (all.size() >= 8) o.key = ai::matchKey(all);
+    }
+    ap->ui().notify(startLoop(*ap, o), 1);
+  });
 }
 
 }  // namespace fn::tpl

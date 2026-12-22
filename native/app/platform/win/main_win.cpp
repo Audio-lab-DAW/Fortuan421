@@ -32,6 +32,7 @@
 #include "bench/b1.h"
 #include "core/app_core.h"
 #include "frame/relaunch.h"
+#include "core/shader_cache.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
@@ -52,6 +53,7 @@ namespace {
 constexpr int kBuffers = 3;
 constexpr UINT kSwapFlags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
 constexpr UINT kCmdBase = 1000;
+constexpr UINT kEngineReady = WM_APP + 42;  // posted by the engine's threads (wakeFromThread)
 
 double nowSec() {
   using namespace std::chrono;
@@ -82,6 +84,17 @@ uint32_t mods() {
   return m;
 }
 
+// the key's place on the keyboard (fn::KeyEvent::pos), from its scan code
+static uint8_t posOf(LPARAM lp) {
+  const int sc = (int)((lp >> 16) & 0xff);
+  if (lp & (1 << 24)) return 0;  // the extended keys (arrows, the number pad's /)
+  if (sc == 0x29) return 1;
+  if (sc >= 0x02 && sc <= 0x0D) return (uint8_t)sc;                // 1 .. =
+  if (sc >= 0x10 && sc <= 0x1B) return (uint8_t)(14 + sc - 0x10);  // Q row
+  if (sc >= 0x1E && sc <= 0x28) return (uint8_t)(26 + sc - 0x1E);  // A row
+  if (sc >= 0x2C && sc <= 0x35) return (uint8_t)(37 + sc - 0x2C);  // Z row
+  return 0;
+}
 fn::Key keyOf(WPARAM vk) {
   switch (vk) {
     case VK_ESCAPE: return fn::Key::Escape;
@@ -104,6 +117,7 @@ fn::Key keyOf(WPARAM vk) {
     case VK_OEM_PLUS: case VK_ADD: return fn::Key::Plus;
     case VK_OEM_MINUS: case VK_SUBTRACT: return fn::Key::Minus;
     case VK_OEM_COMMA: return fn::Key::Comma;
+    case VK_OEM_3: return fn::Key::Grave;
     case VK_OEM_2: case VK_DIVIDE: return fn::Key::Slash;
     default: return ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) ? fn::letterKey((char)vk) : fn::Key::Unknown;
   }
@@ -131,6 +145,8 @@ struct Gpu {
   gr_cp<IDXGIAdapter1> adapter;
   gr_cp<ID3D12Device> device;
   gr_cp<ID3D12CommandQueue> queue;
+  fn::ShaderCache shaders;  // ctx uses it: declared before it
+  int warmed = 0;
   sk_sp<GrDirectContext> ctx;
   std::string name = "Direct3D 12";
   bool make() {
@@ -162,8 +178,22 @@ struct Gpu {
     bc.fAdapter = adapter;
     bc.fDevice = device;
     bc.fQueue = queue;
-    ctx = GrDirectContext::MakeDirect3D(bc);
+    GrContextOptions opts;
+    opts.fPersistentCache = &shaders;
+    ctx = GrDirectContext::MakeDirect3D(bc, opts);
     return ctx != nullptr;
+  }
+  // the shaders kept from earlier runs, before the first frame (task ONE)
+  void openShaders(const std::string& settingsDir) {
+    shaders.open(settingsDir, name + " " + adapterId());
+    warmed = shaders.warm(ctx.get(), 150);
+  }
+  std::string adapterId() const {
+    DXGI_ADAPTER_DESC1 d = {};
+    if (adapter) adapter->GetDesc1(&d);
+    LARGE_INTEGER v = {};  // the driver's version
+    if (adapter) adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &v);
+    return std::to_string(d.VendorId) + ":" + std::to_string(d.DeviceId) + ":" + std::to_string(v.QuadPart);
   }
 };
 Gpu gGpu;
@@ -307,6 +337,7 @@ class WinWindow : public fn::Host {
     wantFrame = true;
     PostMessageW(hwnd, WM_NULL, 0, 0);  // wake the loop if it waits for messages only
   }
+  void wakeFromThread() override { PostMessageW(hwnd, kEngineReady, 0, 0); }
   void setClipboardText(const std::string& s) override {
     if (!OpenClipboard(hwnd)) return;
     EmptyClipboard();
@@ -413,6 +444,17 @@ class WinWindow : public fn::Host {
   }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return gGpu.name; }
+  int systemDark() override {
+    DWORD v = 1, n = sizeof(v);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
+                     RRF_RT_REG_DWORD, nullptr, &v, &n) != ERROR_SUCCESS) return -1;
+    return v ? 0 : 1;
+  }
+  int reduceMotion() override {
+    BOOL on = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) ? (on ? 0 : 1) : -1;
+  }
+  void callLater(double seconds) override { SetTimer(hwnd, 2, (UINT)std::clamp(seconds * 1000, 10.0, 86400000.0), nullptr); }
   double displayHz() override {
     if (!hwnd) return 60;
     MONITORINFOEXW mi = {};
@@ -625,12 +667,10 @@ static HMENU buildMenuBar(const std::vector<fn::Menu>& menus) {
       AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
       AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)fn::Command::Quit, L"Exit\tAlt+F4");
     }
+    if (m.title == "Help") AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)fn::Command::About, L"About Fortuan Native");
     if (m.title == "View") AppendMenuW(sub, MF_STRING, kCmdBase + (UINT)fn::Command::Minimize, L"Minimize");
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)sub, toWide(m.title).c_str());
   }
-  HMENU help = CreatePopupMenu();
-  AppendMenuW(help, MF_STRING, kCmdBase + (UINT)fn::Command::About, L"About Fortuan Native");
-  AppendMenuW(bar, MF_POPUP, (UINT_PTR)help, L"Help");
   return bar;
 }
 
@@ -641,6 +681,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CLOSE: if (w->core->closeAsked()) DestroyWindow(h); return 0;
     // log off / shut down: Windows sends no WM_CLOSE, so the song is kept here
     case WM_ENDSESSION: if (wp) w->core->endNow(); return 0;
+    case kEngineReady: if (w->core) w->core->engineReady(); return 0;
     case WM_DESTROY: w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
       w->core->appShown(wp != SIZE_MINIMIZED);
@@ -660,10 +701,18 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_ERASEBKGND: return 1;
     case WM_MOVE: w->core->windowMoved(); return 0;  // task NUI13: plug-in panels follow the window
-    case WM_ACTIVATEAPP: w->core->appShown(wp != 0); return 0;
+    case WM_SETTINGCHANGE:  // Windows went light or dark
+      if (lp && w->core && !lstrcmpiW(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet")) w->core->systemLookChanged();
+      else if (wp == SPI_SETCLIENTAREAANIMATION && w->core) w->core->systemLookChanged();
+      break;
+    case WM_ACTIVATEAPP:
+      w->core->appShown(wp != 0);
+      if (wp) w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
+      return 0;
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
     case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); return 0;
     case WM_TIMER:
+      if (wp == 2) { KillTimer(h, 2); if (w->core) w->core->timeUp(); return 0; }
       if (w->inSizeMove && w->core->needsFrame(nowSec())) w->render();
       return 0;
     case WM_DPICHANGED: {
@@ -726,13 +775,15 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN: {
       fn::Key k = keyOf(wp);
       w->core->modifiers(mods());
-      w->core->key({true, (lp & (1 << 30)) != 0, k, mods()});
+      w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
+      w->core->key({true, (lp & (1 << 30)) != 0, k, mods(), posOf(lp)});
       if (msg == WM_SYSKEYDOWN && wp != VK_F4) break;  // Alt opens the menu bar
       return 0;
     }
     case WM_KEYUP: case WM_SYSKEYUP:
       w->core->modifiers(mods());
-      w->core->key({false, false, keyOf(wp), mods()});
+      w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
+      w->core->key({false, false, keyOf(wp), mods(), posOf(lp)});
       break;
     case WM_CHAR: {
       static wchar_t high = 0;
@@ -772,6 +823,15 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       const float s = w->scale();
       w->core->filesDropped(paths, pt.x / s, pt.y / s);
       return 0;
+    }
+    case WM_INITMENUPOPUP: {  // the ticks, just before a menu opens
+      const HMENU sub = (HMENU)wp;
+      for (int i = 0, n = GetMenuItemCount(sub); i < n; ++i) {
+        const UINT id = GetMenuItemID(sub, i);
+        if (id == (UINT)-1 || id < kCmdBase + (UINT)fn::Command::FirstById) continue;
+        CheckMenuItem(sub, i, MF_BYPOSITION | (w->core->menuChecked((fn::Command)(id - kCmdBase)) ? MF_CHECKED : MF_UNCHECKED));
+      }
+      break;
     }
     case WM_COMMAND:
       if (LOWORD(wp) >= kCmdBase) {
@@ -818,7 +878,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (!selftest.empty()) {
     WinWindow host;
     host.ownSettings = selftest + "/settings";
-    return fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
+    if (haveGpu) gGpu.openShaders(host.settingsDir());
+    const int r = fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
+    static Gpu again;  // the same once more with the shaders of the first run, as at the next start
+    if (r || !haveGpu || !again.make()) return r;
+    again.openShaders(host.settingsDir());
+    std::printf("shader cache: %zu made, %d read back, %d built before the first frame\n", gGpu.shaders.size(), again.shaders.loaded(), again.warmed);
+    if (!again.shaders.loaded()) return 1;
+    return fn::runGpuSelftest(again.ctx.get(), host, selftest + "/again");
   }
   if (!haveGpu) {
     MessageBoxW(nullptr, L"Fortuan Native needs Direct3D 12.", L"Fortuan Native", MB_ICONERROR);
@@ -859,6 +926,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (ww.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
   #endif
   ww.installed = selftestWindow.empty() && bench.empty();
+  gGpu.openShaders(ww.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
   ww.core->frame().relaunch = fn::frame::relaunchApp;
   ww.menusChanged();  // own keys

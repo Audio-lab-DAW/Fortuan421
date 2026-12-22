@@ -55,6 +55,13 @@ Value parse(const std::string& t) { Value v; std::string e; fm::json::read(t, v,
 std::string readFile(const std::string& p) { std::ifstream f(fs::u8path(p), std::ios::binary); return std::string((std::istreambuf_iterator<char>(f)), {}); }
 
 // ---------------------------------------------------------------- DAWproject
+// one line per kind of thing the other app will not get (or did not send)
+void showLeftOut(AppCore& app, const std::string& title, const std::vector<std::string>& left) {
+  if (left.empty()) return;
+  std::string body;
+  for (auto& l : left) body += (body.empty() ? "" : "\n") + ("\u2022 " + l + ".");
+  ui::openDialog(app.ui(), title, body, {"OK"}, [](int) {});
+}
 void exportDaw(AppCore& app) {
   song::Song* S = songOf(app);
   if (!S) return needSong(app);
@@ -64,9 +71,10 @@ void exportDaw(AppCore& app) {
     if (!S || path.empty()) return;
     if (fs::path(path).extension() != ".dawproject") path += ".dawproject";
     std::string err;
-    const bool ok = exportDawproject(*S, path, err);
-    ap->ui().notify(ok ? "Exported " + fs::path(path).filename().string() + (err.empty() ? "" : " (" + err + ")") : "DAWproject export failed: " + err,
-                    ok ? 1 : 3);
+    std::vector<std::string> left;
+    if (!exportDawproject(*S, path, err, &left)) { ap->ui().notify("DAWproject export failed: " + err, 3); return; }
+    ap->ui().notify("Exported " + fs::path(path).filename().string(), 1);
+    showLeftOut(*ap, "Not in the DAWproject", left);
   });
 }
 }  // namespace
@@ -77,29 +85,46 @@ bool importDawprojectFile(AppCore& app, const std::string& path, std::string& er
   const std::string tmp = (fs::temp_directory_path() / ("fortuan-daw-" + fm::edits::newId())).string();
   std::error_code ec;
   fs::create_directories(tmp, ec);
-  if (!readDawproject(path, tmp, v, audio, err)) return false;
+  std::vector<std::string> left;
+  if (!readDawproject(path, tmp, v, audio, err, &left)) return false;
   auto s = std::make_unique<song::Song>();
   if (!s->openValue(v, fs::path(path).stem().string())) { err = "cannot read the song"; return false; }
   std::string e2;
   s->writeAudio(tmp + "/audio", e2);  // the song's audio folder: the imported audio goes there
-  int added = 0;
+  std::unordered_map<std::string, std::string> bufs;  // several clips can play one file
+  size_t unread = 0;
   for (auto& a : audio) {
-    files::Pcm p;
-    if (!files::readAudio(a.file, p, e2)) continue;
-    std::string buf = s->addAudio(p.L, p.R, p.sr, e2);
+    auto have = bufs.find(a.file);
+    if (have == bufs.end()) {
+      files::Pcm p;
+      const std::string buf = files::readAudio(a.file, p, e2) ? s->addAudio(p.L, p.R, p.sr, e2) : "";
+      if (buf.empty()) ++unread;
+      have = bufs.emplace(a.file, buf).first;
+    }
+    const std::string buf = have->second;
     if (buf.empty()) continue;
     std::string id = s->addAudioClip(a.track, buf, a.start, a.name);
     if (id.empty()) continue;
+    if (!a.warp.empty()) {
+      std::vector<song::WarpPt> w;
+      for (auto& q : a.warp) w.push_back({q.first, q.second});
+      s->setWarp(id, true, &w, false);
+    }
     s->editClip(id, "Import", [&](Value& c) {
       c = fm::objWith(c, fm::key("len"), Value::num(a.len));
       c = fm::objWith(c, fm::key("off"), Value::num(a.off));
+      if (a.fi > 0) c = fm::objWith(c, fm::key("fi"), Value::num(a.fi));
+      if (a.fo > 0) c = fm::objWith(c, fm::key("fo"), Value::num(a.fo));
+      if (a.mute) c = fm::objWith(c, fm::key("mute"), Value::boolean(true));
       return true;
     });
-    ++added;
   }
+  if (unread) left.push_back(std::to_string(unread) + (unread == 1 ? " sound file" : " sound files") + " could not be read");
+  s->store().restoreSteps({}, {});  // building it is not something to undo
   s->setUnsaved();  // no .421 holds it yet
   ui::ArrangeScreen* A = app.arrangement();
   if (!A || !app.openInNewTab(std::move(s))) { err = "cannot open the song"; return false; }
+  showLeftOut(app, "Not taken over from the DAWproject", left);
   return true;
 }
 
@@ -118,7 +143,7 @@ void fillBundle(AppCore& app, Sheet* sh) {
   sh->body->clearChildren();
   song::Song* S = songOf(app);
   if (!S) return;
-  const int bar = (int)std::floor(app.arrangement()->cursor() / 4) + 1;
+  const int bar = S->sigs.pos(std::max(0.0, app.arrangement()->cursor())).bar + 1;
   View* r = sh->body->add<View>();
   r->row().alignItems(1).gap(6);
   auto* tf = r->add<ui::TextField>("", "A note for bar " + std::to_string(bar), 260);
@@ -542,78 +567,6 @@ bool addZone(AppCore& app, int track, const std::string& file, int lo, int hi, i
   return ok;
 }
 
-namespace {
-void fillZones(AppCore& app, Sheet* sh);
-void editZone(AppCore& app, int track, int zi, const char* k, double v, Sheet* sh) {
-  song::Song* S = songOf(app);
-  if (!S) return;
-  S->editTrack(track, "Edit a zone", [&](Value& t) {
-    Value inst = t.get("inst"), Z = inst.get("npz");
-    std::vector<Value> zs;
-    for (size_t i = 0; i < Z.size(); ++i) zs.push_back((int)i == zi ? (k ? fm::objWith(Z.at(i), fm::key(k), Value::num(v)) : Value()) : Z.at(i));
-    zs.erase(std::remove_if(zs.begin(), zs.end(), [](const Value& x) { return x.isNull(); }), zs.end());
-    t = fm::objWith(t, fm::key("inst"), fm::objWith(inst, fm::key("npz"), fm::makeArr(std::move(zs))));
-    return true;
-  });
-  app.arrangement()->edited(true);
-  if (!k) fillZones(app, sh);
-}
-void fillZones(AppCore& app, Sheet* sh) {
-  AppCore* ap = &app;
-  sh->body->clearChildren();
-  song::Song* S = songOf(app);
-  const int t = app.arrangement()->selTrack;
-  if (!S || t < 0 || t >= (int)S->tracks.size() || std::string(S->trackValue(t).get("inst").get("preset").str()) != "sampler") {
-    sh->body->add<ui::Label>("Select a track with the Sampler.", 2, ui::Label::Mut);
-    return;
-  }
-  Value inst = S->trackValue(t).get("inst"), Z = inst.get("npz");
-  View* top = sh->body->add<View>();
-  top->row().alignItems(1).gap(6);
-  top->add<ui::Button>("Add samples…", [ap, sh, t] {
-    ap->host().openFileDialog([ap, sh, t](std::vector<std::string> paths) {
-      song::Song* S = songOf(*ap);
-      if (!S) return;
-      // each file one key up from the last zone's top (a quick chromatic map; edit the ranges after)
-      int at = 36;
-      Value Z = S->trackValue(t).get("inst").get("npz");
-      for (size_t i = 0; i < Z.size(); ++i) at = std::max(at, (int)Z.at(i).get("hi").num() + 1);
-      std::string err;
-      for (auto& p : paths) { if (!addZone(*ap, t, p, at, at, at, err)) ap->ui().notify(err, 3); ++at; }
-      fillZones(*ap, sh);
-    });
-  });
-  top->add<View>()->grow();
-  const bool rnd = std::string(inst.get("zrr").str()) == "rand";
-  auto* rr = top->add<ui::Button>(rnd ? "Round robin: random" : "Round robin: in turn", [ap, sh, t, rnd] {
-    song::Song* S = songOf(*ap);
-    if (!S) return;
-    S->editTrack(t, "Round robin", [&](Value& tr) { tr = fm::objWith(tr, fm::key("inst"), fm::objWith(tr.get("inst"), fm::key("zrr"), Value::str(rnd ? "turn" : "rand"))); return true; });
-    ap->arrangement()->edited(true);
-    fillZones(*ap, sh);
-  });
-  (void)rr;
-  if (!Z.size()) sh->body->add<ui::Label>("No zones: the Sampler plays its one sample over every key.", 2, ui::Label::Mut);
-  for (int i = 0; i < (int)Z.size(); ++i) {
-    View* r = sh->body->add<View>();
-    r->row().alignItems(1).gap(4);
-    Value z = Z.at(i);
-    r->add<ui::Label>(z.get("name").isStr() ? std::string(z.get("name").str()) : "Zone " + std::to_string(i + 1), 2, ui::Label::Ink)->width(140);
-    r->add<View>()->grow();
-    for (const char* k : {"lo", "hi", "root", "vlo", "vhi"}) {
-      r->add<ui::Label>(std::string(k) == "lo" ? "keys" : std::string(k) == "root" ? "root" : std::string(k) == "vlo" ? "vel" : "", 1, ui::Label::Mut);
-      auto* f = r->add<ui::NumberField>(z.get(k).num(), 0, 127, "", 0);
-      f->width(52);
-      f->step = 1;
-      std::string key = k;
-      f->onChange = [ap, t, i, key, sh](double v) { editZone(*ap, t, i, key.c_str(), std::round(v), sh); };
-    }
-    r->add<ui::Button>("Remove", [ap, t, i, sh] { editZone(*ap, t, i, nullptr, 0, sh); });
-  }
-  sh->note->setText("Zones that share a key and velocity range take turns (round robin), in turn or at random.");
-}
-}  // namespace
-
 void installC(AppCore& app, Reg& C) {
   AppCore* ap = &app;
   frame::Prefs& P = app.frame().prefs;
@@ -669,9 +622,12 @@ void installC(AppCore& app, Reg& C) {
     if (before) before();
     if (song::Song* S = songOf(*ap)) if (ensureZoneFiles(*S)) ap->arrangement()->edited(true);  // once: the files exist after
   };
+  installInstWindows(app);
   C("smp.zones", "Sampler zones and round robin…", "Devices", "sampler zones multisample round robin velocity keys", [ap] {
-    if (!songOf(*ap)) return needSong(*ap);
-    fillZones(*ap, openSheet(*ap, "zones", std::make_unique<Sheet>("Sampler zones", 600)));
+    song::Song* S = songOf(*ap);
+    if (!S) return needSong(*ap);
+    const int t = ap->arrangement()->selTrack;
+    openZones(*ap, t >= 0 && t < (int)S->tracks.size() ? S->tracks[t].id : "");
   });
   C("wz.tool", "Warp tool: widen an audio clip in place and drag its hits", "Edit", "warp tool hits stretch", [ap] {
     ui::ArrangeScreen* A = ap->arrangement();

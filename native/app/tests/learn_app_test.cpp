@@ -300,7 +300,8 @@ int learnAppChecks(const std::string& out) {
     if (!hub.find("Knobs")->on) check(hub.find("Knobs")->halt == "loop", "a device that keeps sending it back is stopped");
     hub.setOn("Knobs", true);
   }
-  for (int i = 0; i < 1600 && hub.find("Knobs")->on; ++i) cc(100, i & 127);
+  // the guard counts second by second: a new second may start in the middle, so there is enough for two of them
+  for (int i = 0; i < 4000 && hub.find("Knobs")->on; ++i) cc(100, i & 127);
   check(!hub.find("Knobs")->on && hub.find("Knobs")->halt == "flood", "a device that floods Fortuan is stopped");
   frames(3);
   check(panel->haltLine().find("far too many messages") != std::string::npos, "and the window says why");

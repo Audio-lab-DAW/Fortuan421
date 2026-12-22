@@ -13,6 +13,7 @@ on:
     paths:
       - 'native/app/**'
       - 'native/engine/**'
+      - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
       - 'tools/native-app/**'
@@ -22,6 +23,7 @@ on:
     paths:
       - 'native/app/**'
       - 'native/engine/**'
+      - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
       - 'tools/native-app/**'
@@ -49,7 +51,7 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     defaults:
       run:
         shell: bash   # = -eo pipefail: a check that fails or crashes in "test | tee" fails the job
@@ -69,6 +71,8 @@ jobs:
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
           cmake --build build --target al-strict-synth > /dev/null
+      - name: App icon files
+        run: python3 tools/native-app/check_icon.py
       - name: Headless checks (widget gallery script, dirty areas, idle = no frames, screenshots vs golden)
         run: |
           build/fortuan_native_headless --out nui-out --golden native/app/tests/golden | tee out.txt
@@ -107,6 +111,10 @@ jobs:
         run: |
           build/fortuan_native_light_test --out nui-out/light --song nui-out/Fractals.421 | tee light.txt
           { echo "### Linux light"; echo; echo '```'; tail -4 light.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Themes (every theme over the main window, the Mixer and the note editor)
+        run: |
+          set -o pipefail
+          build/fortuan_native_theme_test --out nui-out/themes --song tools/test-songs/Fractals_remake.audiolab | tail -14
       - name: Piano roll (stage 10) - note operations, then drawing, editing, quantize and keys on Fractals
         run: |
           build/fortuan_native_pianoroll_test --out nui-out/pianoroll --song nui-out/Fractals.421 | tee pianoroll.txt
@@ -118,7 +126,9 @@ jobs:
       - name: Fractals through the linked 421Thalamus (null device)
         run: |
           build/fortuan_native_play_test nui-out/Fractals.421 2 | tee play.txt
+          build/fortuan_native_play_test --reductions
           grep -q '"audioClips":10' play.txt || { echo "::error title=play test::the vocals did not reach the engine"; exit 1; }
+          build/fortuan_native_edits_test nui-out/Fractals.421 > edits.txt || { cat edits.txt; echo "::error title=edits test::an edit while playing loads the whole song again"; exit 1; }
           { echo "### Linux 421Thalamus in-process"; echo; echo '```'; cut -c1-600 play.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Plug-ins (stage 13) - scan list, device panel, Remote Controls, editor frame; a real VST3 through the linked engine
         run: |
@@ -129,6 +139,7 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_files_test --out nui-out/files --engine | tee files.txt
+          build/fortuan_native_sound_test --out nui-out/sound | tee sound.txt
           { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
         run: |
@@ -151,6 +162,11 @@ jobs:
         run: |
           build/fortuan_native_midiwin_test --out nui-out/midiwin | tee midiwin.txt
           { echo "### Linux Capture and Chord Match"; echo; echo '```'; tail -2 midiwin.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The clip's right-click menu, entry by entry, with 421Thalamus
+        run: |
+          set -o pipefail
+          build/fortuan_native_clip_menu_test --out nui-out/clip-menu --engine | tee clip-menu.txt
+          { echo "### Linux clip menu"; echo; echo '```'; tail -4 clip-menu.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Audio clip devices (task NGP clipfx - render pipeline, gain line, Clip FX, slices, Strip silence, Bounce)
         run: |
           build/fortuan_native_clipfx_test --out nui-out/clipfx | tee clipfx.txt
@@ -168,11 +184,22 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_tempo_test --out nui-out/tempo | tee tempo.txt
+          build/fortuan_native_trackmenu_test --out nui-out/trackmenu | tee trackmenu.txt
+          build/fortuan_native_headers_test --out nui-out/headers | tee headers.txt
+      - name: Names full of special characters in every window (half a character ends the app on the Mac), random clicks
+        run: |
+          build/fortuan_native_names_test --out nui-out/names | tail -30
+          build/fortuan_native_monkey_test --out nui-out/monkey --song nui-out/Fractals.421 --steps 400 2> /dev/null
       - name: Missing commands from the parity list (task NGP3)
         run: |
           set -o pipefail
           build/fortuan_native_ngp3_test --out nui-out/ngp3 | tee ngp3.txt
           { echo "### Linux NGP3"; echo; echo '```'; grep -v '^ok' ngp3.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Song time, sections, markers, scenes as a song (task W1-C)
+        run: |
+          set -o pipefail
+          build/fortuan_native_arrtime_test --out nui-out/arrtime | tee arrtime.txt
+          { echo "### Linux song time"; echo; echo '```'; grep -v '^ok' arrtime.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Lessons (four lessons, live checks, Do it for me; task NGP4)
         run: |
           set -o pipefail
@@ -199,6 +226,16 @@ jobs:
           set -o pipefail
           build/fortuan_native_ngp8_test --out nui-out/ngp8 --engine | tee ngp8.txt
           { echo "### Linux racks, pitch, sync, computer sound"; echo; echo '```'; grep -v '^ok' ngp8.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Mix check windows and fair compare (engine and app)
+        run: |
+          set -o pipefail
+          build/fortuan_native_mix_test --out nui-out/mix --engine | tee mix.txt
+          { echo "### Linux mix check"; echo; echo '```'; grep -v '^ok' mix.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The assistant's listening skills (mix check, balance, EQ room, mastering, mono, vocals, fix-it list)
+        run: |
+          set -o pipefail
+          build/fortuan_native_listen_test --out nui-out/listen | tee listen.txt
+          { echo "### Linux assistant listening skills"; echo; echo '```'; grep '^FAIL\|checks' listen.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Lanes and modulators for every knob (dials, Touch and Latch; exports through the engine)
         run: |
           set -o pipefail
@@ -208,12 +245,29 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_extras_test --out nui-out/extras | tee extras.txt
+          build/fortuan_native_extras_test --out nui-out/extras-engine --engine 3 | tee -a extras.txt
           { echo "### Linux device extras"; echo; echo '```'; grep -v '^ok' extras.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Merged devices (mode switch, lanes and links go along)
+        run: |
+          set -o pipefail
+          build/fortuan_native_family_test --out nui-out/family | tee family.txt
+          { echo "### Linux merged devices"; echo; echo '```'; grep -v '^ok' family.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Automation by hand (pencil, dots, bends, trim, shapes, clip envelopes)
         run: |
           set -o pipefail
           build/fortuan_native_lanes_test --out nui-out/lanes | tee lanes.txt
           { echo "### Linux automation by hand"; echo; echo '```'; grep -v '^ok' lanes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Instrument pictures and presets (every grab point in the whole app, every preset heard)
+        run: |
+          set -o pipefail
+          for k in 0 1 2 3; do build/fortuan_native_inst_pics_test --out nui-out/inst-pics-$k --part $k/4 > inst-pics-$k.txt & p[$k]=$!; done
+          r=0; for k in 0 1 2 3; do wait ${p[$k]} || r=1; cat inst-pics-$k.txt; done
+          build/fortuan_native_grid_test --out nui-out/grid | tee grid.txt || r=1
+          build/fortuan_native_inst_windows_test --out nui-out/inst-windows | tee inst-windows.txt || r=1
+          for k in 0 1 2; do build/fortuan_native_inst_moves_test --out nui-out/inst-moves-$k --part $k/3 > inst-moves-$k.txt & p[$k]=$!; done
+          for k in 0 1 2; do wait ${p[$k]} || r=1; cat inst-moves-$k.txt; done
+          { echo "### Linux instrument pictures and presets"; echo; echo '```'; cat inst-pics-?.txt grid.txt inst-windows.txt inst-moves-?.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $r
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -223,7 +277,7 @@ jobs:
 
   windows:
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -250,39 +304,53 @@ jobs:
           { echo "### Windows headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: App frame checks
         run: |
-          build/Release/fortuan_native_frame_test.exe --out nui-out/frame
-          build/Release/fortuan_native_settings_test.exe --out nui-out/settings
-          build/Release/fortuan_native_layout_test.exe --out nui-out/layout
-          build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt
-          build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins
-          FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai
-          build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral
-          build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin
-          build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx
-          build/Release/fortuan_native_samples_test.exe --out nui-out/samples
-          build/Release/fortuan_native_ngp2_test.exe --out nui-out/ngp2 --engine
-          build/Release/fortuan_native_tempo_test.exe --out nui-out/tempo
-          build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3
-          build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons
-          build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop
-          build/Release/fortuan_native_ease_test.exe --out nui-out/ease
-          build/Release/fortuan_native_ngp7_test.exe --out nui-out/ngp7
-          build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8
-          build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs
-          build/Release/fortuan_native_extras_test.exe --out nui-out/extras
-          build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes
+          bad=""   # every test runs, so that one run shows all that fails; any of them fails the job
+          build/Release/fortuan_native_frame_test.exe --out nui-out/frame || bad="$bad frame"
+          build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
+          build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
+          build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
+          build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins || bad="$bad plugins"
+          FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai || bad="$bad ai"
+          build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral || bad="$bad spectral"
+          build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
+          build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
+          build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx || bad="$bad clipfx"
+          build/Release/fortuan_native_samples_test.exe --out nui-out/samples || bad="$bad samples"
+          build/Release/fortuan_native_ngp2_test.exe --out nui-out/ngp2 --engine || bad="$bad ngp2"
+          build/Release/fortuan_native_tempo_test.exe --out nui-out/tempo || bad="$bad tempo"
+          build/Release/fortuan_native_trackmenu_test.exe --out nui-out/trackmenu || bad="$bad trackmenu"
+          build/Release/fortuan_native_headers_test.exe --out nui-out/headers || bad="$bad headers"
+          build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3 || bad="$bad ngp3"
+          build/Release/fortuan_native_arrtime_test.exe --out nui-out/arrtime || bad="$bad arrtime"
+          build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons || bad="$bad lessons"
+          build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop || bad="$bad workshop"
+          build/Release/fortuan_native_ease_test.exe --out nui-out/ease || bad="$bad ease"
+          build/Release/fortuan_native_ngp7_test.exe --out nui-out/ngp7 || bad="$bad ngp7"
+          build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8 || bad="$bad ngp8"
+          build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"
+          build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs || bad="$bad knobs"
+          build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
+          build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
+          build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
+          [ -z "$bad" ] || { echo "::error title=Windows app checks::failed:$bad"; exit 1; }
       - name: Arrangement checks (stage 6)
+        if: ${{ !cancelled() }}
         run: |
           build/Release/fortuan_native_arrange_test.exe --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab
       - name: Mixer checks (stage 8)
+        if: ${{ !cancelled() }}
         run: |
-          build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab
-          build/Release/fortuan_native_loud_test.exe --out nui-out/loud --song tools/test-songs/Fractals_remake.audiolab
-          build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab
+          bad=""
+          build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab || bad="$bad mixer"
+          build/Release/fortuan_native_loud_test.exe --out nui-out/loud --song tools/test-songs/Fractals_remake.audiolab || bad="$bad loud"
+          build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab || bad="$bad pianoroll"
+          [ -z "$bad" ] || { echo "::error title=Windows mixer checks::failed:$bad"; exit 1; }
       - name: Files and export checks (stage 16)
+        if: ${{ !cancelled() }}
         run: |
           build/Release/fortuan_native_files_test.exe --out nui-out/files | tail -3
       - name: Controller checks
+        if: ${{ !cancelled() }}
         run: |
           build/Release/fortuan_native_ctl_test.exe --out nui-out/ctl
       - name: GPU check (Direct3D 12 offscreen; WARP on this machine)
@@ -353,6 +421,8 @@ jobs:
           rm -rf "$RUNNER_TEMP/vst3sdk"
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+      - name: App icon in the bundle
+        run: python3 tools/native-app/check_icon.py "nui-out/Fortuan Native.app"
       - name: Headless checks (CPU raster)
         run: |
           build-arm64/fortuan_native_headless --out nui-out/headless --frames 120

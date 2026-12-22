@@ -24,7 +24,7 @@ using fm::Value;
 using frame::Json;
 
 namespace {
-double masterGainOf(const song::Song& s) { return s.masterDb <= -60 ? 0 : std::pow(10, -6.0 / 20) * std::pow(10, s.masterDb / 20); }
+double masterGainOf(const song::Song& s) { return song::masterGainAt(s.masterDb); }
 void masterLive(AppCore& app, double g) {
   char b[96];
   std::snprintf(b, sizeof b, "[{\"n\":\"@master\",\"k\":\"gain\",\"v\":%.6f}]", g);

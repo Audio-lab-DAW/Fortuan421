@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <cstring>
+#include <vector>
 
 namespace al {
 namespace sync {
@@ -35,11 +36,29 @@ inline void timecode(double sec, double fps, int& hh, int& mm, int& ss, int& ff)
 inline int rateCode(double fps) { return fps < 24.5 ? 0 : fps < 25.5 ? 1 : fps < 29.99 ? 2 : 3; }
 inline double fpsOfCode(int c) { return c == 0 ? 24 : c == 1 ? 25 : c == 2 ? 29.97 : 30; }
 
+// The song's beats on the engine's line (task W2-F): w = beats at the line's one tempo (what frames count), b = the song's own
+// beats, both rising; before the first point the line's tempo, after the last one `end` song beats per line beat.
+struct BeatMap {
+    std::vector<double> w, b; double end = 1;
+    static double at(const std::vector<double>& x, const std::vector<double>& y, double v, double after) {
+        const size_t N = x.size(), i = (size_t)(std::upper_bound(x.begin(), x.end(), v) - x.begin());
+        if (i == 0) return y[0] + (v - x[0]);
+        if (i >= N) return y[N - 1] + (v - x[N - 1]) * after;
+        return y[i - 1] + (v - x[i - 1]) * (y[i] - y[i - 1]) / (x[i] - x[i - 1]);
+    }
+    double beat(double line) const { return at(w, b, line, end); }
+    double line(double beat) const { return at(b, w, beat, 1 / end); }
+};
+
 struct SyncGen {
     bool clock = true, mtc = false; double fps = 25;
     // state
     bool was = false; long long next = -1;   // the frame the next block should start at while playing (-1 none)
     long long pulse = 0, qf = 0;             // the next clock pulse / quarter frame to send
+    const BeatMap* map = nullptr;            // the song's tempo changes (null: one tempo, fpb)
+    // another map while playing: the pulses go on from the song beat the next block starts at
+    void setMap(const BeatMap* m) { map = m; if (was) again = true; }
+    bool again = false;
     template <class Emit> void block(bool playing, long long f0, double fpb, double rate, int frames, Emit&& emit) {
         if (!(fpb > 0) || !(rate > 0) || frames <= 0) return;
         if (!playing || f0 < 0) {
@@ -47,8 +66,10 @@ struct SyncGen {
             return;
         }
         const bool jump = was && next >= 0 && std::llabs(f0 - next) > 2;
+        if (again && was && !jump) pulse = (long long)std::ceil((map ? map->beat(f0 / fpb) : f0 / fpb) * 24 - 1e-6);
+        again = false;
         if (!was || jump) {
-            const double beat = f0 / fpb;
+            const double beat = map ? map->beat(f0 / fpb) : f0 / fpb;
             if (jump && clock) one(emit, 0, 0xFC);
             if (clock) {
                 if (std::fabs(beat) < 1e-6) one(emit, 0, 0xFA);
@@ -69,7 +90,7 @@ struct SyncGen {
         const long long f1 = f0 + frames;
         if (clock)
             for (;;) {
-                const long long at = (long long)std::ceil(pulse * fpb / 24.0 - 1e-9);
+                const long long at = (long long)std::ceil((map ? map->line(pulse / 24.0) * fpb : pulse * fpb / 24.0) - (map ? 1e-6 : 1e-9));
                 if (at >= f1) break;
                 if (at >= f0) one(emit, (int)(at - f0), 0xF8);
                 pulse++;

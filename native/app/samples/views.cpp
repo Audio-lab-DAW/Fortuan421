@@ -171,7 +171,8 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLi
   clips = true;
   View* bar = add<View>();
   bar->row().alignItems(1).gap(6);
-  fSearch = bar->add<TextField>("", "Search samples (name, tag, kind, key, bright\xE2\x80\xA6)", compact ? 200 : 260);
+  fSearch = bar->add<TextField>("", "Search name, tag, key, bright\xE2\x80\xA6", compact ? 200 : 260);
+  fSearch->tip = "Search samples by name, tag, kind, key or sound (bright, dark, short\xE2\x80\xA6)";
   fSearch->onChange = [this](const std::string& q) { setQuery(q); };
   fBFav = bar->add<Button>("\xE2\x98\x85", [this] { setFavOnly(!fFav); });
   fBFav->tip = "Favourites only";
@@ -224,7 +225,7 @@ void SampleBrowser::say(const std::string& s) {
   if (window()) window()->notify(s, 0);
 }
 
-void SampleBrowser::setQuery(const std::string& q) { fQuery = q; if (!fSimTo.empty()) fSimTo.clear(); rebuildList(); }
+void SampleBrowser::setQuery(const std::string& q) { fQuery = q; fSimTo.clear(); fSimSong = false; rebuildList(); }
 void SampleBrowser::setFavOnly(bool on) { fFav = on; fBFav->setOn(on); rebuildList(); }
 void SampleBrowser::setFitsOnly(bool on) { fFits = on; fBFits->setOn(on); rebuildList(); }
 void SampleBrowser::setKind(const std::string& k) {
@@ -232,8 +233,16 @@ void SampleBrowser::setKind(const std::string& k) {
   for (auto& [kk, b] : fKinds) b->setOn(kk == k);
   rebuildList();
 }
-void SampleBrowser::showSimilar(const std::string& path, bool sameKind) { fSimTo = path; fSimSame = sameKind; rebuildList(); }
-void SampleBrowser::clearSimilar() { fSimTo.clear(); rebuildList(); }
+void SampleBrowser::showSimilar(const std::string& path, bool sameKind) { fSimTo = path; fSimSame = sameKind; fSimSong = false; rebuildList(); }
+void SampleBrowser::showSimilarTo(const Info& a, const std::string& name) {
+  fSimInfo = a;
+  fSimName = name;
+  fSimTo.clear();
+  fSimSame = false;
+  fSimSong = true;
+  rebuildList();
+}
+void SampleBrowser::clearSimilar() { fSimTo.clear(); fSimSong = false; rebuildList(); }
 
 std::vector<std::string> SampleBrowser::shownPaths() const {
   std::vector<std::string> v;
@@ -262,12 +271,12 @@ void SampleBrowser::rebuildList() {
   fList->clearChildren();
   fRows.clear();
   SongInfo song = fHost.song();
-  if (!fSimTo.empty()) {
+  if (similarMode()) {
     Sample to;
-    fLib.get(fSimTo, &to);
+    if (fSimSong) to.name = fSimName; else fLib.get(fSimTo, &to);
     auto* back = fList->add<Button>("\xE2\x86\x90 Back   \xC2\xB7   Similar to " + to.name + (fSimSame ? " (same kind)" : ""), [this] { clearSimilar(); });
     back->alignSelf(0);
-    for (auto& [s, score] : fLib.similar(fSimTo, 60, fSimSame)) {
+    for (auto& [s, score] : fSimSong ? fLib.similarTo(fSimInfo, 60) : fLib.similar(fSimTo, 60, fSimSame)) {
       auto* r = fList->add<SampleRow>(s, this, score, fits(s.a, song), fCompact);
       fRows.push_back(r);
     }
@@ -349,6 +358,7 @@ void SampleBrowser::showDetail() {
   b1->add<Button>("Similar", [this] { showSimilar(fSel); });
   b1->add<Button>("To a track", [this] { insertSelected(); });
   b1->add<Button>(s.fav ? "\xE2\x98\x85" : "\xE2\x98\x86", [this, fav = s.fav] { fLib.setFav(fSel, !fav); refresh(); })->tip = "Favourite";
+  b1->add<Button>("To Sampler", [this] { samplerSelected(); })->tip = "On every key of a new Sampler track";
   if (!fCompact) {
     View* cs = fDetail->add<View>();
     cs->row().gap(4).wrap();
@@ -390,6 +400,14 @@ void SampleBrowser::insertSelected() {
   else say(why.empty() ? "Could not add it" : why);
 }
 
+void SampleBrowser::samplerSelected() {
+  Sample s;
+  if (fSel.empty() || !fLib.get(fSel, &s)) return;
+  std::string why;
+  if (fHost.toSampler(s, &why)) say(s.name + " is on a new Sampler track");
+  else say(why.empty() ? "Could not add it" : why);
+}
+
 void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
   if (!window()) return;
   Sample s;
@@ -422,6 +440,8 @@ void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
          fSearch->setValue(n);
          setQuery(n);
        }},
+      {"-"},
+      {"To Sampler", [this] { samplerSelected(); }},
   };
   openMenu(*window(), items, at);
 }
@@ -440,7 +460,7 @@ bool SampleBrowser::key(const KeyEvent& e) {
   return false;
 }
 
-View* openSampleBrowser(Window& w, Library& lib, SampleHost& host) {
+View* openSampleBrowser(Window& w, Library& lib, SampleHost& host, SampleBrowser** out) {
   auto box = std::make_unique<PanelBox>(900);
   PanelBox* b = box.get();
   b->height(560);
@@ -451,6 +471,7 @@ View* openSampleBrowser(Window& w, Library& lib, SampleHost& host) {
   top->add<Button>("\xE2\x9C\x95", [win, b] { win->closeLayer(b); })->tip = "Close";
   auto* sb = b->add<SampleBrowser>(lib, host, false);
   sb->grow(1);
+  if (out) *out = sb;
   return w.openLayer(std::move(box), {60, 50}, false, false);
 }
 
@@ -463,7 +484,7 @@ class ClipMapView : public View {
   void relayoutSize() { height(8 + kRow * (float)fTracks.size() + kMaster + 8); }
   double span() const {
     double s = std::max(16.0, fHost.songBeats());
-    for (auto& p : fLog.places()) s = std::max(s, (double)p.bar * fLog.beatsPerBar);
+    for (auto& p : fLog.places()) s = std::max(s, fLog.bars.barStart(p.bar));
     s = std::max(s, (double)fLog.masterWave().size());
     return s;
   }
@@ -479,10 +500,10 @@ class ClipMapView : public View {
     p.setAntiAlias(true);
     p.setColor(withAlpha(x.th.ink, 0.04f));
     c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
-    const int bpb = fLog.beatsPerBar;
+    const song::SigMap& G = fLog.bars;
     // bar lines every 4 bars
     p.setColor(withAlpha(x.th.ink, 0.06f));
-    for (double bt = 0; bt < span(); bt += bpb * 4) c->drawRect(SkRect::MakeXYWH(xOf(bt), 4, 1, b.height() - 8), p);
+    for (int k = 0; G.barStart(k) < span(); k += 4) c->drawRect(SkRect::MakeXYWH(xOf(G.barStart(k)), 4, 1, b.height() - 8), p);
     for (size_t i = 0; i < fTracks.size(); ++i) {
       const auto& t = fTracks[i];
       float y = 8 + kRow * (float)i;
@@ -492,7 +513,7 @@ class ClipMapView : public View {
         bool hot = false;
         for (auto& pl : fLog.places())
           if (pl.track == t.id) {
-            double a = (pl.bar - 1) * (double)bpb, e = a + bpb;
+            const double a = G.barStart(pl.bar - 1), e = G.barStart(pl.bar);
             if (a < s + l && e > s) hot = true;
           }
         p.setStyle(SkPaint::kFill_Style);
@@ -528,7 +549,7 @@ class ClipMapView : public View {
     for (auto& pl : fLog.places()) {
       float y = rowY(pl.track);
       if (y < 0) continue;
-      float cx = xOf((pl.bar - 0.5) * bpb), r = std::min(7.f, 2.5f + std::log2(1.f + pl.hits));
+      float cx = xOf((G.barStart(pl.bar - 1) + G.barStart(pl.bar)) / 2), r = std::min(7.f, 2.5f + std::log2(1.f + pl.hits));
       p.setColor(x.th.rec);
       c->drawCircle(cx, y, r, p);
       p.setColor(withAlpha(SK_ColorWHITE, 0.5f));
@@ -542,13 +563,13 @@ class ClipMapView : public View {
     for (auto& pl : fLog.places()) {
       float y = rowY(pl.track);
       if (y < 0) continue;
-      float d = std::hypot(at.x() - xOf((pl.bar - 0.5) * fLog.beatsPerBar), at.y() - y);
+      float d = std::hypot(at.x() - xOf((fLog.bars.barStart(pl.bar - 1) + fLog.bars.barStart(pl.bar)) / 2), at.y() - y);
       if (d < bd) { bd = d; best = &pl; }
     }
-    if (best) { fHost.locate(best->track, (best->bar - 1) * (double)fLog.beatsPerBar); return true; }
+    if (best) { fHost.locate(best->track, fLog.bars.barStart(best->bar - 1)); return true; }
     if (at.x() > kName) {  // a click elsewhere locates there
       double beat = (at.x() - kName) / std::max(1.f, bounds().width() - kName - 6) * span();
-      fHost.locate("", std::floor(beat / fLog.beatsPerBar) * fLog.beatsPerBar);
+      fHost.locate("", fLog.bars.barAt(beat));
       return true;
     }
     return false;
@@ -565,7 +586,7 @@ class ClipMapView : public View {
 namespace {
 class ClipListRow : public View {
  public:
-  ClipListRow(ClipPlace p, std::string name, ClipLogHost& h, int bpb) : fP(std::move(p)), fName(std::move(name)), fH(h), fBpb(bpb) { cursor = Cursor::Point; height(22); }
+  ClipListRow(ClipPlace p, std::string name, ClipLogHost& h, double at) : fP(std::move(p)), fName(std::move(name)), fH(h), fAt(at) { cursor = Cursor::Point; height(22); }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
     SkPaint p;
@@ -580,7 +601,7 @@ class ClipListRow : public View {
     drawText(c, x, s, 280, b.centerY(), b.width() - 290, x.th.fs1, x.th.mut);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
-    if (e.kind == PointerEvent::Down && e.button == 0) { fH.locate(fP.track, (fP.bar - 1) * (double)fBpb); return true; }
+    if (e.kind == PointerEvent::Down && e.button == 0) { fH.locate(fP.track, fAt); return true; }
     return false;
   }
   std::string describe() const override { return "clip " + fName + " bar " + std::to_string(fP.bar); }
@@ -589,7 +610,7 @@ class ClipListRow : public View {
   ClipPlace fP;
   std::string fName;
   ClipLogHost& fH;
-  int fBpb;
+  double fAt;  // the bar's first beat
 };
 
 class ClipLogPane : public View {
@@ -617,7 +638,7 @@ class ClipLogPane : public View {
     for (auto& pl : fLog.newestFirst()) {
       std::string n = pl.track == "@master" ? "Master" : pl.track;
       for (auto& t : tr) if (t.id == pl.track) n = t.name;
-      c->add<ClipListRow>(pl, n, fHost, fLog.beatsPerBar);
+      c->add<ClipListRow>(pl, n, fHost, fLog.bars.barStart(pl.bar - 1));
     }
     if (fLog.places().empty()) c->add<Label>("Nothing clipped. Overs show here while the song plays.", 2, Label::Mut);
     fSum->setText(std::to_string(fLog.total()) + " hits in " + std::to_string(fLog.places().size()) + " places");

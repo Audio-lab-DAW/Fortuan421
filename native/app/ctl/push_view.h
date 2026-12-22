@@ -1,6 +1,6 @@
 // Fortuan Native (task NUI stage 12): the app's Push window. Mirrors what the Push 1 shows, cell for cell (the 4x68 LCD
 // with its bar glyphs, the 64 pads, the button rows, the rate column) from Push1's sent state, and a click on a pad or a
-// button goes through the same path as the hardware. Repaints only when the Push's lights or screen changed (onPaint).
+// button goes through the same path as the hardware. Repaints only when the Push's lights or screen changed (Hub::pushPaint).
 #pragma once
 #include <functional>
 
@@ -26,8 +26,11 @@ class PushView : public ui::View {
   Push1* push() const;
   Hub& fHub;
   Hit fDown;
-  Push1* fHooked = nullptr;
 };
+
+// parts of the picture the Push editor shows too
+SkColor pushButtonColor(int cc, uint8_t v);
+void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* push, const ui::Ctx& x);
 
 // Opens the Push window as a floating layer (once); returns it.
 ui::View* openPushWindow(ui::Window& w, Hub& hub);

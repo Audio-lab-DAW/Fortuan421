@@ -1,0 +1,140 @@
+#include "midiwin/sound.h"
+
+#include <cstdio>
+#include <filesystem>
+
+#include "frame/store.h"
+
+namespace fn::midiwin {
+using frame::Json;
+
+namespace {
+bool good(const Json& j) { const Json* o = j.find("ok"); return o && o->boolean(); }
+std::string quoted(const std::string& s) { return Json(s).dump(); }
+}  // namespace
+
+std::string clockText(double s) {
+  const int n = (int)std::lround(std::max(0.0, s));
+  char b[24];
+  std::snprintf(b, sizeof b, "%d:%02d", n / 60, n % 60);
+  return b;
+}
+
+void SoundBuffer::forget() {
+  fPeaks.clear();
+  fFirst = 0;
+  fW = 0;
+  fLive = false;
+}
+
+void SoundBuffer::start(Source s) {
+  if (s == Input && (!microphone || microphone(false) != 1)) s = Off;
+  if (s == Off) return;
+  fSrc = s;
+  apply(true);
+}
+
+void SoundBuffer::listen(Source s) {
+  if (s == Input && microphone) {
+    const int m = microphone(true);
+    if (m <= 0) {
+      if (notify) notify(m < 0 ? "Fortuan is not allowed to use the microphone. Switch it on in the system's privacy settings, then choose Input again."
+                               : "Allow the microphone in the question on the screen, then choose Input again.", m < 0 ? 3 : 2);
+      return;
+    }
+  }
+  if (chosen) chosen(s);
+  if (s == fSrc) return;
+  fSrc = s;
+  apply(false);
+}
+
+void SoundBuffer::setLength(double sec) {
+  sec = std::clamp(sec, 10.0, 600.0);
+  if (std::fabs(sec - fSec) < 0.5) return;
+  fSec = sec;
+  if (fSrc != Off) apply(true);
+}
+
+void SoundBuffer::apply(bool quiet) {
+  forget();
+  fPer = std::max(1, (int)std::lround(fSec * 48000 / 128 / 1000));  // about a thousand peaks across the lane
+  if (onChange) onChange();
+  if (!send) return;
+  const int ask = ++fAsk;  // answers to older lines no longer count
+  fBusy = false;
+  std::string l = "{\"cmd\":\"retro\",\"sec\":" + std::to_string(fSrc == Off ? 0 : (int)std::lround(fSec)) + ",\"src\":\"" + (fSrc == Input ? "input" : "mix") + "\"";
+  if (fSrc == Input && inputArgs) l += inputArgs();
+  send(l + "}", [this, ask, quiet](const std::string& a) {
+    if (ask != fAsk) return;
+    const Json j = Json::parse(a);
+    if (good(j) || fSrc == Off) return;
+    fSrc = Off;
+    if (onChange) onChange();
+    if (!quiet && notify) notify("The sound buffer did not start: " + j.get("error", "the sound engine gave no answer") + ".", 3);
+  });
+}
+
+void SoundBuffer::poll() {
+  if (fSrc == Off || fBusy || !send) return;
+  fBusy = true;
+  const int ask = fAsk;
+  // "sec" again: a sound card that changed its rate gets a ring at the new one
+  send("{\"cmd\":\"retro\",\"sec\":" + std::to_string((int)std::lround(fSec)) + ",\"since\":" + std::to_string(fFirst + (int64_t)fPeaks.size()) + ",\"per\":" + std::to_string(fPer) + "}",
+       [this, ask](const std::string& a) {
+         if (ask != fAsk) return;
+         fBusy = false;
+         const Json j = Json::parse(a);
+         if (!good(j)) return;
+         const int gen = (int)j.getNum("gen");
+         if (gen != fGen) {  // another ring: what was drawn is gone, the next answer brings its start
+           fGen = gen;
+           const bool had = !fPeaks.empty();
+           forget();
+           if (had) { if (onChange) onChange(); return; }
+         }
+         const uint64_t w = (uint64_t)j.getNum("w");
+         const bool live = j.find("live") && j.find("live")->boolean(), changed = w != fW || live != fLive;
+         fW = w;
+         fLive = live;
+         fRate = std::max(1.0, j.getNum("rate", 48000));
+         const int64_t first = (int64_t)j.getNum("first");
+         if (first > fFirst + (int64_t)fPeaks.size()) fPeaks.clear();
+         if (fPeaks.empty()) fFirst = first;
+         if (const Json* p = j.find("p")) for (const Json& v : p->a) fPeaks.push_back((float)v.num());
+         while (fPeaks.size() > 2 && (double)(fPeaks.size() - 2) * step() > fSec) { fPeaks.pop_front(); ++fFirst; }
+         if (changed && onChange) onChange();
+       });
+}
+
+void SoundBuffer::keep(double a, double b, int track, double at) {
+  auto say = [this](const std::string& s, int k) { if (notify) notify(s, k); };
+  if (fSrc == Off || !send) { say("Choose Mix or Input first, then keep what you heard.", 0); return; }
+  if (a > b) std::swap(a, b);
+  a = std::max(a, oldest());
+  b = std::min(b, now());
+  if (now() <= 0) { say("The sound buffer is still empty.", 0); return; }
+  if (b - a < 0.05) { say("That part is too short to keep.", 0); return; }
+  static int count = 0;
+  const std::string path = (folder ? folder() : std::string(".")) + "/capture-" + std::to_string(++count) + ".wav";
+  const uint64_t end = (uint64_t)std::llround(b * fRate), n = (uint64_t)std::llround((b - a) * fRate);
+  const bool input = fSrc == Input;
+  send("{\"cmd\":\"retro\",\"out\":" + quoted(path) + ",\"n\":" + std::to_string(n) + ",\"end\":" + std::to_string(end) + "}",
+       [this, say, path, end, input, track, at](const std::string& ans) {
+         const Json j = Json::parse(ans);
+         const double rate = std::max(1.0, j.getNum("fileRate", 48000)), frames = j.getNum("frames");
+         if (!good(j) || frames < 1) { say(good(j) ? "Nothing was left of that part." : "The sound could not be kept: " + j.get("error") + ".", 3); return; }
+         Part p;
+         p.path = path;
+         p.seconds = frames / rate;
+         p.ago = (j.getNum("w") - (double)end) / rate + p.seconds;
+         if (j.find("beat")) p.beat = j.getNum("beat");
+         p.input = input;
+         const std::string msg = place ? place(p, track, at) : std::string();
+         std::error_code ec;
+         std::filesystem::remove(path, ec);
+         if (!msg.empty()) say(msg, 1);
+       });
+}
+
+}  // namespace fn::midiwin

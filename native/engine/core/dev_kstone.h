@@ -25,6 +25,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "../../dsp/al_fft.h"
 #include "device.h"
 
 namespace al {
@@ -36,28 +37,12 @@ static const double LMS[8] = {37.1, 41.9, 47.3, 53.9, 61.1, 67.7, 73.9, 83.3}, A
 inline double cl(double v, double a, double b) { return v < a ? a : (v > b ? b : v); }
 inline double sclip(double v) { const double a = std::fabs(v); if (a <= 0.8) return v; const double s = 0.8 + 0.2 * std::tanh((a - 0.8) / 0.2); return v < 0 ? -s : s; }
 
-struct Fft {
-    int n = 0; std::vector<int> rev; std::vector<double> cs, sn;
-    void init(int N) {
-        n = N; rev.assign(N, 0); cs.assign(N / 2, 0); sn.assign(N / 2, 0); int b = 0; while ((1 << b) < N) b++;
-        for (int i = 0; i < N; i++) { int r = 0; for (int j = 0; j < b; j++) if (i & (1 << j)) r |= 1 << (b - 1 - j); rev[i] = r; }
-        for (int i = 0; i < N / 2; i++) { cs[i] = std::cos(TAU * i / N); sn[i] = std::sin(TAU * i / N); }
-    }
-    void run(double* re, double* im, bool inv) const {
-        for (int i = 0; i < n; i++) { const int j = rev[i]; if (j > i) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); } }
-        for (int s = 2; s <= n; s <<= 1) { const int h = s >> 1, st = n / s;
-            for (int i = 0; i < n; i += s) for (int j = 0; j < h; j++) {
-                const double c = cs[j * st], w = inv ? sn[j * st] : -sn[j * st]; const int a = i + j, b = a + h;
-                const double xr = re[b] * c - im[b] * w, xi = re[b] * w + im[b] * c; re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi; } }
-    }
-};
-
 inline bool flag(const Params& p, const char* k) { const JValue& x = p.at(k); return (x.t == JValue::Bool && x.b) || (x.t == JValue::String && x.s == "true") || (x.t == JValue::Number && x.n == 1); }
 inline double numv(const Params& p, const char* k, double d) { const double v = p.num(k); return std::isfinite(v) ? v : d; }
 
 struct Keystone : Processor {
     RenderContext& ctx; double sr; int N, H, K;
-    Fft T;
+    dsp::ComplexFft<double> T;
     std::vector<double> win, bL, bR, yL, yR, yF, re, im, fr, fi, G, A, F, ph, d1, mw, lf, dl, ap, pL, pR, tl;
     std::vector<int> p1, p2, bd;
     double len[8] = {0}, lp[8] = {0}, g[8] = {0}, s8[8] = {0}, m8[8] = {0};
@@ -145,7 +130,7 @@ struct Keystone : Processor {
                 if (r2 > 1e-24) { const double r = std::sqrt(r2); sr2 += (zr * zr - zi * zi) / r; si2 += 2 * zr * zi / r; }
                 fr[2 * k] = 0.5 * sr2; fi[2 * k] = 0.5 * si2; fr[N - 2 * k] = 0.5 * sr2; fi[N - 2 * k] = -0.5 * si2; }
             if (k == 0 || k == K - 1) { re[k] = xr; im[k] = zr; } else { re[k] = xr - zi; im[k] = xi + zr; re[N - k] = xr + zi; im[N - k] = zr - xi; } }
-        T.run(re.data(), im.data(), true); const double sc = 1.0 / (N * 1.5);
+        T.run(re.data(), im.data(), true); const double sc = 1.0 / 1.5;
         for (int j = 0; j < N; j++) { const int k = (pos + j) % N; const double ww = win[j] * sc; yL[k] += re[j] * ww; yR[k] += im[j] * ww; }
         if (sh) { T.run(fr.data(), fi.data(), true); for (int j = 0; j < N; j++) { const int k = (pos + j) % N; yF[k] += fr[j] * win[j] * sc; } }
         const double nz = 2.0 / N; int mb = 0; for (int i = 0; i < 12; i++) if (w[i] > 0.5) mb |= 1 << i;

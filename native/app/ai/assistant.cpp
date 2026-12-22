@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 15): the assistant's conversation, providers and skills registry (assistant.h).
 #include "ai/assistant.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -12,8 +13,8 @@ namespace fn::ai {
 // ---- providers (desktop/as-assistant.js PROVIDERS, 6 Dec 2026)
 const std::vector<Provider>& providers() {
   static const std::vector<Provider> P = {
-      {"claude", "Claude (Anthropic API)", "anthropic", "https://api.anthropic.com/v1", "claude-sonnet-5-5", "sk-ant-…", "platform.claude.com", 1, false,
-       {"claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2"}},
+      {"claude", "Claude (Anthropic API)", "anthropic", "https://api.anthropic.com/v1", "claude-opus-5-6", "sk-ant-…", "platform.claude.com", 1, false,
+       {"claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"}},
       {"gemini", "Google Gemini (free key)", "openai", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash", "AIza…",
        "aistudio.google.com/apikey", 1, true, {"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"}},
       {"groq", "Groq (free key, Llama)", "openai", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "gsk_…", "console.groq.com/keys", 1, true,
@@ -36,7 +37,7 @@ const Provider* provider(const std::string& id) {
 
 double costUsd(const std::string& m, double in, double out) {
   struct P { const char* m; double i, o; };
-  static const P T[] = {{"claude-sonnet-5-5", 2, 10}, {"claude-opus-5-5", 4, 20}, {"claude-haiku-5-5", .1, .5}, {"claude-fable-5-2", 8, 40},
+  static const P T[] = {{"claude-opus-5-6", 4, 20}, {"claude-sonnet-5-6", 2, 10}, {"claude-sonnet-5-5", 2, 10}, {"claude-opus-5-5", 4, 20}, {"claude-haiku-5-5", .1, .5}, {"claude-fable-5-2", 8, 40},
                         {"claude-opus-5", 5, 25},     {"claude-sonnet-5", 2, 10}, {"claude-haiku-4-5", 1, 5}};
   double pi = 10, po = 50;  // unknown models count as the dearest
   for (auto& p : T) if (m == p.m) { pi = p.i; po = p.o; }
@@ -56,7 +57,7 @@ std::string redact(const std::string& s0, const std::string& key) {
       p += 5;
     }
   }
-  return s.substr(0, 600);
+  return utf8::cut(s, 600);
 }
 
 // ---- skills registry
@@ -75,12 +76,16 @@ std::vector<std::string> Skills::chips(size_t max) const {
   for (auto& s : fList) for (auto& x : s.chips) if (c.size() < max) c.push_back(x);
   return c;
 }
-std::string Skills::localAnswer(const std::string& text) const {
+std::string Skills::localAnswer(const std::string& text, std::string* id) const {
   for (auto& s : fList)
     if (s.local) {
       std::string a = s.local(text);
-      if (!a.empty()) return a;
+      if (!a.empty()) { if (id) *id = s.id; return a; }
     }
+  return {};
+}
+std::string Skills::owner(const std::string& name) const {
+  for (auto& s : fList) for (auto& t : s.tools) if (t.name == name) return s.id;
   return {};
 }
 std::string Skills::systemPrompt() const {
@@ -117,47 +122,141 @@ bool Assistant::setKey(const std::string& k0) {
 std::string Assistant::currentModel() const {
   if (!settings.model.empty()) return settings.model;
   const Provider* p = provider(settings.provider);
-  return p ? p->model : "claude-sonnet-5-5";
+  return p ? p->model : "claude-opus-5-6";
 }
 
 void Assistant::clear() {
+  dropWait();
   fMsgs.clear();
   fConv.clear();
+  fSystem.clear();
+  fLocal.clear();
   if (changed) changed();
 }
 
 void Assistant::stop() {
   fStopped = true;
+  dropWait();
   fBusy = false;
   if (changed) changed();
+}
+
+Assistant::Answer Assistant::later() {
+  fWait = std::make_shared<int>(-1);
+  std::weak_ptr<int> w = fWait;
+  return [this, w](const std::function<std::string()>& f) {
+    const std::shared_ptr<int> mine = w.lock();
+    if (!mine || mine != fWait) return;
+    const int at = *mine;
+    fWait = nullptr;
+    beginChange();
+    const std::string text = f();
+    if (at >= 0 && at < (int)fMsgs.size()) fMsgs[(size_t)at].text = text;
+    if (fTools) {
+      toolDone(text);
+      if (stepTools()) { closeTools(); request(); }
+    } else {
+      localDone(text);
+      fBusy = false;
+    }
+    if (changed) changed();
+  };
+}
+
+void Assistant::progress(const std::string& text) {
+  if (!fWait || *fWait < 0 || *fWait >= (int)fMsgs.size() || fMsgs[(size_t)*fWait].text == text) return;
+  fMsgs[(size_t)*fWait].text = text;
+  if (changed) changed();
+}
+
+void Assistant::dropWait() {
+  if (!fWait) return;
+  const int at = *fWait;
+  fWait = nullptr;
+  const std::string text = "Stopped. Nothing was changed.";
+  if (at >= 0 && at < (int)fMsgs.size()) fMsgs[(size_t)at].text = text;
+  if (fTools) {  // every call needs an answer, or the conversation cannot go on
+    while (fAt < fCalls.a.size()) toolDone("stopped by the user");
+    closeTools();
+  }
+  fBusy = false;
+  if (stopped) stopped();
+}
+
+void Assistant::localDone(const std::string& text) {
+  endChange();
+  fLocal += "The user asked: " + fAsked + "\nThe app answered by itself: " + text + "\n";
+  if (answered) answered(fSkill);
+}
+
+bool Assistant::canUndo() const {
+  for (auto it = fMsgs.rbegin(); it != fMsgs.rend(); ++it) if (it->undoable) return true;
+  return false;
 }
 
 bool Assistant::undoLast() {
   for (auto it = fMsgs.rbegin(); it != fMsgs.rend(); ++it)
     if (it->undoable) {
+      // the newest step has to be the answer's own: a later change by hand is not taken back from here
+      if (undoSteps && undoSteps() > fAfter) {
+        fMsgs.push_back({"tool", "The song was changed by hand after that answer. Undo in the song goes back one step at a time.", "undo"});
+        if (changed) changed();
+        return false;
+      }
       it->undoable = false;
       const bool ok = undo && undo();
       fMsgs.push_back({"tool", ok ? "Undone." : "Nothing to undo.", "undo"});
+      if (ok) fLocal += "The user took your last change back with Undo.\n";
+      if (undoSteps) fAfter = undoSteps();
       if (changed) changed();
       return ok;
     }
   return false;
 }
 
+void Assistant::beginChange() {
+  // a change by hand while the AI was thinking stays its own undo step
+  const size_t n = undoSteps ? undoSteps() : 0;
+  if (!fOpen || n != fAfter) fSteps = n;
+  fOpen = true;
+}
+
+void Assistant::endChange() {
+  if (!undoSteps || fMsgs.empty()) return;
+  size_t n = undoSteps();
+  if (n > fSteps) {
+    if (n > fSteps + 1 && joinSteps) joinSteps(fSteps);
+    for (auto it = fMsgs.rbegin(); it != fMsgs.rend() && it->role != "user"; ++it) it->undoable = false;
+    fMsgs.back().undoable = true;
+    n = undoSteps();
+  }
+  fAfter = n;
+}
+
 void Assistant::send(const std::string& text) {
   if (text.empty() || fBusy) return;
   fMsgs.push_back({"user", text});
   fStopped = false;
+  fOpen = false;
+  beginChange();
   // a skill that answers on its own (and every answer when no AI is set up)
-  const std::string local = fSkills.localAnswer(text);
+  std::string skill;
+  const std::string local = fSkills.localAnswer(text, &skill);
   if (!local.empty() || !hasKey() || !fHttp) {
-    if (beginAnswer) beginAnswer();
     std::string a = local;
     if (a.empty())
       a = !fHttp ? "This build has no network, so only the built-in checks answer here. Try one of the suggestions below."
                  : "Add an API key in the assistant's settings (or pick Ollama, free on this computer) and I can do more. "
                    "Without one I answer with the built-in checks: try one of the suggestions below.";
     fMsgs.push_back({"assistant", a});
+    fSkill = skill;
+    fAsked = text;
+    if (fWait) {
+      *fWait = (int)fMsgs.size() - 1;
+      fTools = false;
+      fBusy = true;
+    } else if (!skill.empty()) localDone(a);
+    else endChange();
     if (changed) changed();
     return;
   }
@@ -167,16 +266,27 @@ void Assistant::send(const std::string& text) {
     if (changed) changed();
     return;
   }
+  // Earlier turns and the system text never change once sent (the Claude API refuses its own thinking after an edited
+  // history): what is new since the last answer goes in front of the new message.
+  std::string news = fLocal;
+  fLocal.clear();
+  const std::string sys = fSkills.systemPrompt();
+  if (fSystem.empty()) fSystem = sys;
+  else if (sys != fSysNow) news += "Your instructions are now:\n" + sys;
+  fSysNow = sys;
   Json m = Json::object();
   m.set("role", "user");
   Json c = Json::array();
-  Json t = Json::object();
-  t.set("type", "text").set("text", text);
-  c.push(t);
+  auto say = [&c](const std::string& x) {
+    Json t = Json::object();
+    t.set("type", "text").set("text", x);
+    c.push(t);
+  };
+  if (!news.empty()) say("[From the app, since your last answer]\n" + news);
+  say(text);
   m.set("content", c);
   fConv.push_back(m);
   fRounds = 0;
-  if (beginAnswer) beginAnswer();
   fBusy = true;
   if (changed) changed();
   request();
@@ -199,16 +309,21 @@ Json Assistant::requestBody() const {
       tools.push(d);
     }
   Json b = Json::object();
-  b.set("model", currentModel()).set("max_tokens", settings.maxTokens);
+  // Claude thinks inside max_tokens, so it needs room; the free services count the number against their limits
+  b.set("model", currentModel()).set("max_tokens", anth ? std::max(settings.maxTokens, 16000) : settings.maxTokens);
+  const std::string system = fSystem.empty() ? fSkills.systemPrompt() : fSystem;
   if (anth) {
-    b.set("system", fSkills.systemPrompt());
+    Json cache = Json::object();
+    cache.set("type", "ephemeral");
+    b.set("cache_control", cache);  // the tools and the earlier turns are read from the cache, a fraction of the price
+    b.set("system", system);
     Json msgs = Json::array();
     for (auto& m : fConv) msgs.push(m);
     b.set("messages", msgs);
   } else {
     Json msgs = Json::array();
     Json sys = Json::object();
-    sys.set("role", "system").set("content", fSkills.systemPrompt());
+    sys.set("role", "system").set("content", system);
     msgs.push(sys);
     // Claude blocks -> chat messages
     for (auto& m : fConv) {
@@ -219,7 +334,7 @@ Json Assistant::requestBody() const {
       if (c)
         for (auto& blk : c->a) {
           const std::string ty = blk.get("type");
-          if (ty == "text") text += blk.get("text");
+          if (ty == "text") text += (text.empty() ? "" : "\n") + blk.get("text");
           else if (ty == "tool_use") {
             Json f = Json::object();
             const Json* in = blk.find("input");
@@ -255,6 +370,7 @@ void Assistant::request() {
   HttpRequest r;
   r.method = "POST";
   r.body = requestBody().dump();
+  r.timeoutS = 600;  // a long answer comes in one piece
   const std::string key = fKeys ? fKeys->get(settings.provider + "-api-key") : "";
   r.headers.push_back({"content-type", "application/json"});
   if (!p || p->kind == "anthropic") {
@@ -302,7 +418,10 @@ bool Assistant::handleResponse(int status, const std::string& body, std::string&
   if (anth) {
     if (const Json* c = j.find("content")) blocks = *c;
     for (auto& b : blocks.a) if (b.get("type") == "text") text += b.get("text");
-    if (const Json* u = j.find("usage")) { inTok = u->getNum("input_tokens"); outTok = u->getNum("output_tokens"); }
+    if (const Json* u = j.find("usage")) { 
+      inTok = u->getNum("input_tokens") + 1.25 * u->getNum("cache_creation_input_tokens") + .1 * u->getNum("cache_read_input_tokens");
+      outTok = u->getNum("output_tokens");
+    }
   } else {
     const Json* ch = j.find("choices");
     const Json* msg = ch && !ch->a.empty() ? ch->a[0].find("message") : nullptr;
@@ -322,6 +441,19 @@ bool Assistant::handleResponse(int status, const std::string& body, std::string&
   }
   const double usd = p && p->free ? 0 : costUsd(currentModel(), inTok, outTok);
   addUsage(usd);
+  const std::string stop = j.get("stop_reason");
+  if (stop == "refusal") {
+    // declined: the question and any half answer leave the conversation, so the next one starts clean
+    while (!fConv.empty()) {
+      const Json* c = fConv.back().find("content");
+      const bool asked = fConv.back().get("role") == "user" && c && !c->a.empty() && c->a[0].get("type") == "text";
+      fConv.pop_back();
+      if (asked) break;
+    }
+    err = "The AI declined to answer that. Ask it another way.";
+    return true;
+  }
+  if (blocks.a.empty()) { err = "The AI gave an empty answer."; return true; }
   Json m = Json::object();
   m.set("role", "assistant").set("content", blocks);
   fConv.push_back(m);
@@ -329,30 +461,60 @@ bool Assistant::handleResponse(int status, const std::string& body, std::string&
   Json calls = Json::array();
   for (auto& b : blocks.a) if (b.get("type") == "tool_use") calls.push(b);
   if (calls.a.empty()) return true;
-  if (++fRounds > 8) { err = "Stopped after 8 rounds of tool calls."; return true; }
-  runTools(calls);
-  request();
+  if (stop == "max_tokens") { refuseTools(calls, "not run: the answer was cut off"); err = "The answer was too long and was cut off."; return true; }
+  if (++fRounds > 12) { refuseTools(calls, "not run: too many steps in one answer"); err = "Stopped after 12 rounds of tool calls."; return true; }
+  fCalls = calls;
+  fRes = Json::array();
+  fAt = 0;
+  fTools = true;
+  beginChange();
+  if (stepTools()) { closeTools(); request(); }
   return false;
 }
 
-void Assistant::runTools(const Json& calls) {
-  Json res = Json::array();
-  for (auto& c : calls.a) {
+void Assistant::refuseTools(const Json& calls, const std::string& why) {
+  fCalls = calls;
+  fRes = Json::array();
+  fAt = 0;
+  while (fAt < fCalls.a.size()) toolDone(why);
+  Json m = Json::object();
+  m.set("role", "user").set("content", fRes);
+  fConv.push_back(m);
+}
+
+bool Assistant::stepTools() {
+  while (fAt < fCalls.a.size()) {
+    const Json& c = fCalls.a[fAt];
     const std::string name = c.get("name");
     const ToolDef* t = fSkills.tool(name);
     const Json* in = c.find("input");
-    std::string out = t ? t->run(in ? *in : Json::object()) : "unknown tool " + name;
-    ChatMsg card{"tool", out, name, t != nullptr};
-    // read-only tools leave nothing to undo
-    if (name.rfind("get_", 0) == 0 || name.rfind("list_", 0) == 0 || name.rfind("analyse", 0) == 0) card.undoable = false;
-    fMsgs.push_back(card);
-    Json r = Json::object();
-    r.set("type", "tool_result").set("tool_use_id", c.get("id")).set("content", out);
-    res.push(r);
+    const std::string out = t ? t->run(in ? *in : Json::object()) : "unknown tool " + name;
+    fMsgs.push_back({"tool", out, name});
+    const bool reads = name.rfind("get_", 0) == 0 || name.rfind("list_", 0) == 0 || name.rfind("analyse", 0) == 0;
+    if (t && !reads && answered) answered(fSkills.owner(name));
+    if (fWait) {
+      endChange();  // what was done so far; a change by hand from here on is a step of its own
+      *fWait = (int)fMsgs.size() - 1;
+      return false;
+    }
+    toolDone(out);
   }
+  return true;
+}
+
+void Assistant::toolDone(const std::string& out) {
+  Json r = Json::object();
+  r.set("type", "tool_result").set("tool_use_id", fCalls.a[fAt].get("id")).set("content", out);
+  fRes.push(r);
+  ++fAt;
+}
+
+void Assistant::closeTools() {
+  endChange();
   Json m = Json::object();
-  m.set("role", "user").set("content", res);
+  m.set("role", "user").set("content", fRes);
   fConv.push_back(m);
+  fTools = false;
 }
 
 void Assistant::loadUsage() {

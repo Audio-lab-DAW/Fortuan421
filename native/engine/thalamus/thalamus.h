@@ -10,15 +10,40 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
+namespace al { struct SceneDoc; }
 namespace thal {
 
 // ---- lines out ---------------------------------------------------------------------------------------------------
 // Every answer and event is one line of JSON. The engine's writer thread hands them to 'line' in order and calls 'flush'
 // after each batch. Default: stdout (alengine). Set before start().
 void setSink(std::function<void(const std::string&)> line, std::function<void()> flush);
+// task W2-C: the meters as plain data, about 60 times a second while they are on (four while nothing sounds). With a sink set
+// (before start()) the {"ev":"meters"} line is not written at all. Called on the engine's meter thread; take what you need.
+struct MeterFrame {
+    double rate = 48000;
+    bool playing = false;
+    std::vector<float> t;             // per track, in the scene's order: peak L, R, RMS L, R, correlation (empty: a new song is not measured yet)
+    bool newIds = false;              // ids is filled: with each new scene and every 2 s
+    std::vector<std::string> ids;
+    float m[9] = {};                  // the master: the same five, true peak L, R, momentary and short-term LUFS
+    float li[3] = {};                 // since the last reset: integrated loudness, range, highest true peak
+    struct Scope { int node = 0; std::vector<int8_t> lr; };   // a track's last 256 frames, interleaved, scaled to its own peak
+    std::vector<Scope> scopes;
+    std::vector<int16_t> pcm;         // the master's samples since the last frame, interleaved, at most 4096 frames
+    struct Watched { std::string id; std::vector<int16_t> mono; };
+    std::vector<Watched> watched;
+    struct Eq { std::string id; std::vector<uint8_t> post, pre; };   // 200 points, 10 Hz to 22 kHz, dB = 12 - b / 2
+    std::vector<Eq> eqs;
+    struct Spectrum { std::string id; std::vector<int16_t> db256; float scale = 0; std::vector<int8_t> frames; float corr = 0; float col[6] = {}; };
+    std::vector<Spectrum> spectra;
+    struct Report { std::string id; bool instrument = false; int count = 1; std::vector<float> v; };   // what a device's or a track's instrument's picture shows
+    std::vector<Report> reports;
+};
+void setMeters(std::function<void(MeterFrame&)> sink);
 void say(const std::string& line);   // an event line through the same writer (any thread)
 
 // ---- life ----------------------------------------------------------------------------------------------------------
@@ -46,6 +71,10 @@ std::string devicesLine();  // {"backend":..,"defaultOutput":..,"devices":[..]}
 // ---- typed calls (the native app) ------------------------------------------------------------------------------------
 // Each returns the body of the matching command's answer ("\"ok\":true,..." without the braces) where there is one.
 std::string loadProject(const std::string& scenePath);   // as {"cmd":"project","path":..}
+// task W2-C: the song after an edit, in memory (mix/scene_load.h: SceneDoc; the nodes an edit left alone are the same pointers as in
+// the call before). The engine takes over only what differs and keeps everything else playing: "way" in the answer says how
+// (none, values, clips, part, whole; parts/edit.inc). fresh: another song.
+std::string applyScene(const al::SceneDoc& doc, bool fresh = false);
 std::string openOutput(const std::string& uid, double rate = 0, int buffer = 0);   // as {"cmd":"open"}; 0 = the device's own
 void closeOutput();                                       // as {"cmd":"close"}
 std::string play(double beat = 0, double inMs = 0);       // as {"cmd":"play"}
@@ -58,12 +87,27 @@ std::string status();                                      // as {"cmd":"status"
 // Returns 1 when posted, 0 for an unknown handle, -1 for a stale or missing table, -2 for a bad value.
 int setParam(uint64_t gen, int handle, double base, double raw = 0, bool hasRaw = false);
 
+// Values as they move (faders, pans, sends, knobs), by name: the list of the 'params' command. No answer line. Returns the body.
+std::string setValues(const std::string& list);
+
 // task NGP2: a one-shot sound outside the song (the Sample browser's preview, the spectral editor's Hear): mono when R is
 // empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.
 // Returns the sound's id (0 = refused). Any thread; never waits on the command lock (the hand-over is lock-free).
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain = 0.8f);
+// The reference track: it plays before the listening stage in place of the mix, which keeps running (np_reference.h). Play:
+// from `at` seconds, the one before stops; L null = stop. Level: which of the two is heard, and the reference's gain.
+void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at);
+void referenceLevel(bool on, float gain);
 void previewStop();          // every preview fades out
 bool previewPlaying();
+// task NTE: what the microphone heard since the last call ({"cmd":"hear"} switches it on), mono, in blocks with the song beat
+// that was heard when each block's first sample came in (NAN while the song stands still). One reader; never waits.
+struct HearBlock { int frames = 0; double beat = 0; };
+double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks);   // appends; returns the input's rate
+// Clip FX: an effects chain ([{"type":..,"on":..,"p":{..}}, ..], as in a scene) rendered over a finished piece of audio, in
+// place: same length, each device's own lateness taken out, beat 0 at the first frame. Any thread, any time (no project
+// needed, no lock, the playing graph is untouched). Returns the devices it could not render, "" when all ran.
+std::string renderFx(const std::string& chainJson, std::vector<float>& L, std::vector<float>& R, double rate, double bpm);
 // task NGP8: MIDI clock and time code out, timed to the sample the device plays (np_sync.h). syncDrain hands over the messages
 // made since the last call (UI thread or a MIDI thread): ns = steady-clock time the message's sample leaves for the device.
 struct SyncEvent { int64_t ns = 0; std::vector<unsigned char> bytes; };
@@ -78,6 +122,17 @@ struct Position {
     double framesPerBeat = 0;
 };
 Position position();        // atomics only: any thread, any time
+// The song beat that was heard at steady-clock time ns (the way out to the speakers taken off, as for a take): where a note
+// played then belongs. Before a loop's wrap is taken into account it may lie before the loop start by the output's latency;
+// NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).
+double heardBeat(long long ns);
+void latencyRefresh();
+
+// The notes one track's instrument gets while it plays (the song's, after its MIDI devices, and keys played live), for its picture.
+// Lock-free; one reader. vel 0 = the key was let go; seconds = the note's length when it is known, else 0.
+struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };
+void watchNotes(const std::string& track);   // "" = none; notes not yet read are dropped
+void playedNotes(std::vector<PlayedNote>& out);
 
 // How much time making the sound takes, as running totals (compare two readings): the device's thread (renderNs for
 // `frames` frames at `rate`) and the playback path's own thread when it runs (aheadNs for aheadFrames). The device's totals

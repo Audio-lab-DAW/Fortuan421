@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 15): stem splitter (stems.h).
 #include "ai/stems.h"
 
+#include "../../dsp/al_fft.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -88,11 +90,13 @@ void Stft::forward(const float* x, float* re, float* im) const {
     } else j = 0;
     pad[i] = x[j];
   }
-  std::vector<std::complex<double>> b(N);
+  al::dsp::RealFft<double> fft(N);
+  std::vector<double> x1(N);
+  std::vector<std::complex<double>> b(F);
   for (int t = 0; t < T; ++t) {
     const size_t o = (size_t)t * hop;
-    for (int i = 0; i < N; ++i) b[i] = {pad[o + i] * w[i], 0};
-    fft(b);
+    for (int i = 0; i < N; ++i) x1[i] = pad[o + i] * w[i];
+    fft.forward(x1.data(), b.data());
     for (int f = 0; f < F; ++f) {
       re[(size_t)f * T + t] = (float)b[f].real();
       im[(size_t)f * T + t] = (float)b[f].imag();
@@ -102,15 +106,14 @@ void Stft::forward(const float* x, float* re, float* im) const {
 
 void Stft::inverse(const float* re, const float* im, float* y) const {
   std::vector<double> acc((size_t)L + 2 * P + N, 0.0);
-  std::vector<std::complex<double>> b(N);
+  al::dsp::RealFft<double> fft(N);
+  std::vector<double> x1(N);
+  std::vector<std::complex<double>> b(F);
   for (int t = 0; t < T; ++t) {
     for (int f = 0; f < F; ++f) b[f] = {re[(size_t)f * T + t], im[(size_t)f * T + t]};
-    b[0].imag(0);
-    b[F - 1].imag(0);
-    for (int f = 1; f < N - F + 1; ++f) b[N - f] = std::conj(b[f]);
-    fft(b, true);
+    fft.inverse(b.data(), x1.data());
     const size_t o = (size_t)t * hop;
-    for (int i = 0; i < N; ++i) acc[o + i] += b[i].real() * w[i];
+    for (int i = 0; i < N; ++i) acc[o + i] += x1[i] * w[i];
   }
   for (int i = 0; i < L; ++i) {
     const double e = env[(size_t)i + P];

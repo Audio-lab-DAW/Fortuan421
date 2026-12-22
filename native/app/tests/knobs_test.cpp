@@ -26,6 +26,7 @@
 #include "platform/fontmgr.h"
 #include "song/engine.h"
 #include "song/knobs.h"
+#include "song/vector_map.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -258,6 +259,15 @@ int main(int argc, char** argv) {
   A->play(0.5);
   for (int i = 0; i < 20; ++i) frame();
   check(fq->look().live, "and where it stands while the song plays");
+  {  // the orbit: a sync of 4 beats, no phase of its own
+    const double ph = D->modulatorsView()->picture()->phase(), want = std::fmod(A->beatNow() / 4, 1.0);
+    check(ph >= 0 && std::fabs(ph - want) < 0.03, "the LFO's orbit shows its phase (" + std::to_string(ph) + ", the song says " + std::to_string(want) + ")");
+    png("lfo-orbit.png");
+    app->frame().prefs.set("look.lfoOrbit", frame::Json(false));
+    frame();
+    check(D->modulatorsView()->picture()->phase() < 0, "the orbit's switch");
+    app->frame().prefs.reset("look.lfoOrbit");
+  }
   settle(0.1);
   png("dock-mods.png");
   A->stop();
@@ -422,6 +432,35 @@ int main(int argc, char** argv) {
       w.setPoints(0, "vol", "ca", fall, false);
       const auto T1 = render(w);
       check(rms(T0, 7, 7.8) > 0.02 && rms(T1, 7, 7.8) < 0.1 * rms(T0, 7, 7.8) && rms(T1, 0.2, 0.6) > 0.7 * rms(T0, 0.2, 0.6), "a Volume envelope on an audio clip is heard (" + std::to_string(rms(T1, 7, 7.8) / std::max(1e-9, rms(T0, 7, 7.8))) + ")");
+    }
+    {  // a Vector Map on the volume of a steady tone: the export follows the particle the picture shows, and does so every time
+      song::Song w; w.openValue(parse(R"({"bpm":90,"master":0,"tracks":[{"id":"ta","name":"Tone","kind":"audio","color":"#7a8bff","vol":0.4,"pan":0,"fx":[],"sends":{},"lanes":[],
+        "clips":[{"id":"ca","name":"T","start":0,"len":8,"off":0,"buf":"tone"}]}]})"), "Tone");
+      std::string er;
+      w.writeAudio(dir, er);
+      std::vector<float> tone(48000 * 6);
+      for (size_t i = 0; i < tone.size(); ++i) tone[i] = 0.3f * (float)std::sin(i * 2 * 3.14159265358979 * 500 / 48000);
+      w.addAudioAs("tone", tone, tone, 48000, er);
+      const auto T0 = render(w);
+      Value m = fm::objWith(parse(R"({"id":"v1","type":"vmap","routes":[{"pid":"t:ta:vol","d":0.4},{"pid":"t:ta:pan","d":0,"pt":2,"at":"d"}]})"), fm::key("p"), song::vmDefaults("orbit"));
+      w.setTrackDevices(0, "mods", song::vmFix(fm::makeArr({m})), false);
+      m = w.value().get("tracks").at(0).get("mods").at(0);
+      check(song::vmOut(m, 0).pt == 0 && m.get("routes").at(0).get("at").str() == "x" && song::vmOut(m, 1).pt == 2 && song::vmOut(m, 1).at == al::vmap::DIST, "a new output follows the next particle, one that has its own keeps it");
+      const auto T1 = render(w), T2 = render(w);
+      const auto t = al::vmap::find(song::vmPar(m));
+      check(t && has(answer, "\"autoMissing\":[]"), "421Thalamus worked its movement out");
+      const song::Knob k = song::findKnob(w.value().get("tracks"), "t:ta:vol");
+      double worst = 0, lo = 9, hi = 0, again = 0;
+      const size_t win = 960;  // 20 ms
+      for (size_t i = 4; t && (i + 1) * win < std::min(T0.size(), T1.size()) && i < 250; ++i) {
+        double a = 0, b = 0;
+        for (size_t j = i * win; j < (i + 1) * win; ++j) { a += T0[j] * T0[j]; b += T1[j] * T1[j]; }
+        const double got = std::sqrt(b / a) * k.value, want = k.real(k.base() + .4 * al::vmap::value(song::vmPar(m), t->at((i + .5) * .02, 0), al::vmap::AX));
+        worst = std::max(worst, std::fabs(got - want)); lo = std::min(lo, got); hi = std::max(hi, got);
+      }
+      for (size_t i = 0; i < std::min(T1.size(), T2.size()); ++i) again = std::max(again, (double)std::fabs(T1[i] - T2[i]));
+      check(worst < 0.03 && hi > 2 * lo, "a Vector Map moves the volume as its particle flies (" + std::to_string(lo) + " to " + std::to_string(hi) + ", off by " + std::to_string(worst) + " at most)");
+      check(!T1.empty() && again == 0, "and the same way in every export");
     }
     { song::Song s; fresh(s); s.setTrackFlag(0, "mute", false); std::vector<song::Pt> one(1); one[0].v = 0.9; s.setPoints(1, "p:" + VOL, "", one, false);
       song::Song k; k.openValue(parse(kSong), "Knobs");

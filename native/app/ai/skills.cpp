@@ -11,6 +11,7 @@
 #include <cstdio>
 
 #include "ai/ai.h"
+#include "ai/studio.h"
 #include "devices/catalog.h"
 #include "frame/commands.h"
 #include "frame/frame.h"
@@ -68,7 +69,6 @@ MusicKey keyFrom(const std::string& k0, const MusicKey& def) {
 }
 }  // namespace
 
-std::string mixAnswer(AiServices& ai, const std::string& focus);  // screens.cpp
 
 void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServices& ai) {
   SongBridge* B = &b;
@@ -77,22 +77,50 @@ void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServic
     Skill s;
     s.id = "song";
     s.title = "The song";
-    ToolDef get{"get_song", "The open song: tempo, length, sections and every track (index, name, kind, volume dB, pan, mute, solo, clips).",
-                schema({}), [B](const Json&) {
+    ToolDef get{"get_song", "The open song: tempo, length, sections, every track (index, id, name, kind, what it is in the mix, volume dB, pan, mute, solo, clips, group, output, effects, sends, sidechain) and the versions being compared.",
+                schema({}), [B, A = &ai](const Json&) {
                   song::Song* so = B->song ? B->song() : nullptr;
                   if (!so || so->empty()) return std::string("No song is open.");
                   Json j = Json::object(), tr = Json::array(), se = Json::array();
                   j.set("name", so->name).set("bpm", so->bpm).set("lengthBeats", so->endBeat);
                   for (auto& x : so->sections) { Json q = Json::object(); q.set("name", x.name).set("start", x.start).set("len", x.len); se.push(q); }
+                  const Edit e(so->store().root());
                   for (size_t i = 0; i < so->tracks.size(); ++i) {
                     auto& t = so->tracks[i];
                     Json q = Json::object();
                     q.set("index", (int)i).set("name", t.name).set("kind", t.kind).set("volumeDb", std::round(20 * std::log10(std::max(1e-6, t.vol)) * 10) / 10);
                     q.set("pan", t.pan).set("mute", t.mute).set("solo", t.solo).set("clips", (int)t.clips.size());
                     if (!t.grp.empty()) q.set("group", t.grp);
+                    if (const int v = e.track(t.id); v >= 0) {
+                      const Value& tv = e.tracks[(size_t)v];
+                      q.set("id", t.id).set("role", roleOf(tv));
+                      if (const std::string out = textOf(tv.get("out")); !out.empty()) q.set("output", out);
+                      Json fx = Json::array(), sends = Json::array();
+                      for (auto& x : listOf(tv.get("fx"))) {
+                        Json d = Json::object();
+                        d.set("type", textOf(x.get("type"))).set("on", x.get("on").isNull() || x.get("on").boolean());
+                        if (const std::string src = textOf(x.get("p").get("sc").get("src")); !src.empty()) d.set("sidechainFrom", src);
+                        else if (const std::string s2 = textOf(x.get("p").get("src")); e.track(s2) >= 0) d.set("sidechainFrom", s2);
+                        fx.push(d);
+                      }
+                      for (size_t r = 0; r < e.tracks.size(); ++r)
+                        if (const double lv = numOf(tv.get("sends").get(e.id((int)r).c_str())); lv > 0) {
+                          Json d = Json::object();
+                          d.set("to", e.name((int)r)).set("level", lv);
+                          sends.push(d);
+                        }
+                      if (!fx.a.empty()) q.set("effects", fx);
+                      if (!sends.a.empty()) q.set("sends", sends);
+                    }
                     tr.push(q);
                   }
                   j.set("sections", se).set("tracks", tr);
+                  if (const VariantSet* vs = A->studio ? A->studio->set() : nullptr) {
+                    Json names = Json::array(), d = Json::object();
+                    for (auto& v : vs->v) names.push(v.name);
+                    d.set("title", vs->title).set("versions", names).set("on", vs->cur < 0 ? std::string("off") : std::string(1, (char)('A' + vs->cur)));
+                    j.set("comparing", d);
+                  }
                   return j.dump();
                 }};
     ToolDef set{"set_track", "Change one track: volume_db (fader, -60..+2), pan (-1 left .. 1 right), mute, solo. Track by name or index.",
@@ -135,21 +163,24 @@ void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServic
     s.id = "mix";
     s.title = "Mix checks";
     s.chips = {"Check my mix", "Gain staging", "What clashes?", "Mono check"};
+    s.menu = {{"Mix", "Check", "Check my mix"}, {"Mix", "Check", "Gain staging"}, {"Mix", "Check", "What clashes?"}, {"Mix", "Check", "Mono check"}};
     AiServices* A = &ai;
-    s.local = [A](const std::string& t) -> std::string {
-      if (has(t, {"check my mix", "mix check", "analyse the mix", "analyze the mix"})) return mixAnswer(*A, "");
-      if (has(t, {"gain staging"})) return mixAnswer(*A, "hot");
-      if (has(t, {"what clashes", "clashes"})) return mixAnswer(*A, "clash");
-      if (has(t, {"mono check", "in mono"})) return mixAnswer(*A, "mono");
+    auto ask = [A](const std::string& kind) { return A->mixAnswer ? A->mixAnswer(kind) : std::string("No song is open: open one and ask again."); };
+    s.local = [ask](const std::string& t) -> std::string {
+      if (has(t, {"check my mix", "mix check", "analyse the mix", "analyze the mix"})) return ask("");
+      if (has(t, {"gain staging"})) return ask("hot");
+      if (has(t, {"what clashes", "clashes"})) return ask("clash");
+      if (has(t, {"mono check", "in mono"})) return ask("mono");
       return {};
     };
-    ToolDef an{"analyse_mix", "Measure every audio track and the mix: peak dBFS, LUFS, crest, lowest busy Hz, centroid, mono loss, "
-                              "and findings (too hot, too quiet, clashes in the low bands, mono loss, high-pass hints, headroom). Only when asked.",
-               schema({{"focus", "string", "'' for all, or hot | clash | mono | highpass"}}), [A](const Json& in) { return mixAnswer(*A, in.get("focus")); }};
+    ToolDef an{"analyse_mix", "What the Mix check finds: every track (instruments too) measured after its effects, as one list, the most important "
+                              "first: headroom, clipping, tracks too hot, clashes in the low end, mono loss, rumble, kick and bass tuning. Each with its "
+                              "place in the song and the fix. Only when asked.",
+               schema({{"focus", "string", "'' for all, or headroom | clipped | hot | clash | mono | highpass | tune | balance | quiet"}}), [ask](const Json& in) { return ask(in.get("focus")); }};
     s.tools = {an};
     sk.add(std::move(s));
   }
-  // ---- music (the Generate engine)
+  // ---- music (the Generate engine): skills_write.cpp answers first when a song is open; this one also works without a song
   {
     Skill s;
     s.id = "music";
@@ -186,41 +217,6 @@ void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServic
       }
       return {};
     };
-    ToolDef drums{"write_drums", "Write a drum pattern (General MIDI pads: kick 36, snare 38, hats 42/46, perc 37) for a genre.",
-                  schema({{"genre", "string", "House, Techno, Eurotechno, Trap, Phonk, Drum & bass, Afrobeats, Lo-fi hip-hop, Pop, Psytrance, Hardcore / hardstyle"},
-                          {"bars", "number", "1..16"}, {"seed", "number", "variation"}}),
-                  [write](const Json& in) {
-                    const Genre* g = genre(in.get("genre", "House"));
-                    if (!g) g = &genres()[0];
-                    return write(genKit(*g, (int)std::clamp(in.getNum("bars", 4), 1.0, 16.0), (uint32_t)in.getNum("seed", 1)), g->name + " beat");
-                  }};
-    ToolDef chords{"write_chords", "Write a chord progression (one chord per bar, voice-led) in a key, from a genre's progression.",
-                   schema({{"key", "string", "e.g. 'A minor', 'F# major' ('' = the song's key)"}, {"genre", "string", ""}, {"bars", "number", ""}}),
-                   [write, songKey](const Json& in) {
-                     const Genre* g = genre(in.get("genre", "Pop"));
-                     if (!g) g = &genres()[0];
-                     MusicKey k = keyFrom(in.get("key"), songKey());
-                     auto prog = progression(*g, k, (int)std::clamp(in.getNum("bars", 4), 1.0, 32.0));
-                     std::string names;
-                     for (auto& c : prog) names += chordName(c) + " ";
-                     return k.name() + ": " + names + "— " + write(genChords(prog), "Chords");
-                   }};
-    ToolDef mel{"write_melody", "Write a melody: role lead | pluck | arp | bassl | hook, form AABA | ABAB | AAAA, over the genre's chords.",
-                schema({{"key", "string", ""}, {"role", "string", ""}, {"form", "string", ""}, {"genre", "string", ""}, {"bars", "number", ""},
-                        {"density", "number", "% 10..100"}, {"seed", "number", ""}}),
-                [write, songKey](const Json& in) {
-                  MelOpts o;
-                  o.key = keyFrom(in.get("key"), songKey());
-                  o.role = in.get("role", "lead");
-                  o.form = in.get("form", "AABA");
-                  o.bars = (int)std::clamp(in.getNum("bars", 4), 1.0, 32.0);
-                  o.density = (int)std::clamp(in.getNum("density", 55), 10.0, 100.0);
-                  o.seed = (uint32_t)in.getNum("seed", 1);
-                  const Genre* g = genre(in.get("genre", "Pop"));
-                  o.chords = progression(g ? *g : genres()[0], o.key, o.bars);
-                  return write(genMelody(o), "Melody");
-                }};
-    s.tools = {drums, chords, mel};
     sk.add(std::move(s));
   }
   // ---- devices
@@ -289,11 +285,6 @@ void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServic
       const bool on = !A->frame.prefs.flag("assistant.teach");
       A->frame.prefs.set("assistant.teach", Json(on));
       return on ? "Teaching mode on: I explain each step, why it helps and what to listen for." : "Teaching mode off.";
-    };
-    s.sys = [A]() -> std::string {
-      return A->frame.prefs.flag("assistant.teach")
-                 ? "Teaching mode: explain each step you take, why it helps, and what to listen for, in a few sentences."
-                 : "";
     };
     sk.add(std::move(s));
   }

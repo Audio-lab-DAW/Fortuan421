@@ -28,7 +28,7 @@ struct Pcm {
   int64_t frames = 0;              // the whole file
   std::vector<float> L, R;         // what was read (R = L for mono)
 };
-bool isAudioFile(const std::string& path);  // .wav .wave .aif .aiff .aifc .flac .mp3
+bool isAudioFile(const std::string& path);  // .wav .wave .aif .aiff .aifc .flac .mp3 .ogg .oga .m4a .aac
 bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* err = nullptr);
 bool writeWav(const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int sr);  // tests
 
@@ -110,6 +110,7 @@ class Library {
 
   // Find similar: the closest samples to `path` by z-scored fingerprint distance (score 0..1, best first)
   std::vector<std::pair<Sample, double>> similar(const std::string& path, size_t n = 40, bool sameKind = false) const;
+  std::vector<std::pair<Sample, double>> similarTo(const Info& a, size_t n = 40) const;  // to a sound that is not in the library
 
   // listening: synchronously (tests, a command) or on the idle thread
   int listenNow(int max = 1 << 30);       // returns how many were listened to
@@ -129,6 +130,7 @@ class Library {
  private:
   int scanFolder(const std::string& dir, std::vector<Sample>& into) const;
   bool listenOne();
+  std::vector<std::pair<Sample, double>> closest(const Sample& to, size_t n, bool sameKind) const;  // fM is held
   void changed() { fVersion.fetch_add(1); }
   void idleLoop();
   std::string fPath;

@@ -382,6 +382,17 @@ public:
         }
         Instrument::setJson(o);
     }
+    // for the device's picture (an instrument of its own, no sound): the field moves on by `seconds`
+    void glance(double seconds) { for (int k = (int)(seconds * sr_ / CK); k-- > 0 && nv_;) tick(); }
+    // slot, its five values, its place and speed in the field
+    template <class F> void eachParticle(F f) const {
+        double o[5];
+        for (int s = 0; s < NS; s++) if (F_.on[s]) { Phys::attr(F_, par_, s, o); f(s, o, F_.x[s], F_.y[s], F_.vx[s], F_.vy[s]); }
+    }
+    // the first note's operators in their order: slot, heard or not, Hz, index
+    template <class F> void eachOperator(F f) const {
+        if (nv_) for (int k = 0; k < vo_[0].n; k++) f(vo_[0].os[k], vo_[0].cr[k] != 0, vo_[0].inc[k] * sr_, (vo_[0].ix[k] + vo_[0].dx[k] * CK) * TAU);
+    }
 
 protected:
     void setExtra(const std::string& key, double v) override {

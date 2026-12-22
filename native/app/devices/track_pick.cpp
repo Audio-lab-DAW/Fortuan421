@@ -57,7 +57,7 @@ std::vector<ui::MenuItem> trackPickItems(const Value& tracks, const std::string&
   const std::set<std::string> no = noLoops ? fedBy(tracks, self) : std::set<std::string>{self};
   for (size_t i = 0; i < tracks.size(); ++i) {
     const std::string id = text(tracks.at(i).get("id"));
-    if (!id.empty() && !no.count(id)) row(trackName(tracks, id), id);
+    if (!id.empty() && id != "@master" && !no.count(id)) row(trackName(tracks, id), id);
   }
   if (!current.empty() && trackName(tracks, current).empty()) row("Missing track", current);
   if (items.size() == 2) {
@@ -95,6 +95,26 @@ std::vector<std::string> sidechainsOf(const Value& t) {
     if (!s.empty() && std::find(out.begin(), out.end(), s) == out.end()) out.push_back(s);
   }
   return out;
+}
+
+bool feeds(const Value& tracks, const std::string& from, const std::string& to) { return fedBy(tracks, from).count(to) > 0; }
+
+Value withSidechain(const Value& f, const std::string& src) {
+  const std::string type = text(f.get("type"));
+  Value p = f.get("p");
+  if (!p.isObj()) p = fm::emptyObj();
+  p = fm::objWithout(fm::objWithout(p, fm::key("sc")), fm::key("src"));
+  if (!src.empty()) {
+    if (type == "side" || type == "duck" || type == "ftvs") p = fm::objWith(p, fm::key("src"), Value::str(src));
+    if (type == "ftvs") p = fm::objWith(p, fm::key("trig"), Value::str("audio"));
+    if (type != "side") {
+      fm::ObjBuilder sc;
+      sc.set(fm::key("src"), Value::str(src));
+      sc.set(fm::key("tap"), Value::str("fx"));
+      p = fm::objWith(p, fm::key("sc"), sc.build());
+    }
+  }
+  return fm::objWith(f, fm::key("p"), p);
 }
 
 }  // namespace fn::dev

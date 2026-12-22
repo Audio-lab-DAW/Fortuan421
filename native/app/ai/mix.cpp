@@ -1,6 +1,9 @@
 // Fortuan Native (task NUI stage 15): mix analyser (mix.h).
 #include "ai/mix.h"
 
+#include "../../dsp/al_fft.h"
+#include "../../dsp/al_loudness.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -11,62 +14,22 @@ const double kBandEdges[kBands + 1] = {20, 60, 120, 250, 500, 1000, 2000, 4000, 
 const char* kBandNames[kBands] = {"sub", "bass", "upper bass", "low-mid", "mid", "upper mid", "presence", "brilliance", "air"};
 
 namespace {
-struct Biquad {
-  double b0, b1, b2, a1, a2, z1 = 0, z2 = 0;
-  float run(float x) {
-    const double y = b0 * x + z1;
-    z1 = b1 * x - a1 * y + z2;
-    z2 = b2 * x - a2 * y;
-    return (float)y;
-  }
-};
-// BS.1770 K-weighting at any rate (the RBJ shelf + high-pass the standard's 48 kHz coefficients come from)
-void kWeight(double sr, Biquad& shelf, Biquad& hp) {
-  {
-    const double f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
-    const double K = std::tan(kPi * f0 / sr), Vh = std::pow(10, G / 20), Vb = std::pow(Vh, 0.4996667741545416);
-    const double a0 = 1 + K / Q + K * K;
-    shelf = {(Vh + Vb * K / Q + K * K) / a0, 2 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0, 2 * (K * K - 1) / a0,
-             (1 - K / Q + K * K) / a0};
-  }
-  {
-    const double f0 = 38.13547087602444, Q = 0.5003270373238773, K = std::tan(kPi * f0 / sr), a0 = 1 + K / Q + K * K;
-    hp = {1, -2, 1, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0};
-  }
-}
 double db(double p) { return 10 * std::log10(std::max(p, 1e-12)); }
 std::string f1(double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return b; }
 }  // namespace
 
-double integratedLufs(const Audio& a) {
-  if (!a.frames()) return -120;
-  const size_t n = a.frames(), blk = (size_t)(a.sr * .4), hop = (size_t)(a.sr * .1);
-  std::vector<std::vector<float>> k(a.ch.size(), std::vector<float>(n));
+std::vector<std::vector<float>> kWeighted(const Audio& a) {
+  std::vector<std::vector<float>> k(a.ch.size(), std::vector<float>(a.frames()));
   for (size_t c = 0; c < a.ch.size(); ++c) {
-    Biquad s, h;
-    kWeight(a.sr, s, h);
-    for (size_t i = 0; i < n; ++i) k[c][i] = h.run(s.run(a.ch[c][i]));
+    al::dsp::Biquad s, h;
+    al::dsp::kWeighting(a.sr, s, h);
+    for (size_t i = 0; i < k[c].size(); ++i) k[c][i] = (float)h.run(s.run(a.ch[c][i]));
   }
-  std::vector<double> z;
-  for (size_t o = 0; o + blk <= n; o += hop) {
-    double sum = 0;
-    for (auto& c : k) { double q = 0; for (size_t i = o; i < o + blk; ++i) q += (double)c[i] * c[i]; sum += q / blk; }
-    z.push_back(sum);
-  }
-  if (z.empty()) {
-    double sum = 0;
-    for (auto& c : k) { double q = 0; for (float v : c) q += (double)v * v; sum += q / n; }
-    z.push_back(sum);
-  }
-  auto L = [](double p) { return -0.691 + 10 * std::log10(std::max(p, 1e-12)); };
-  double s = 0;
-  int c = 0;
-  for (double p : z) if (L(p) > -70) { s += p; ++c; }
-  if (!c) return -120;
-  const double rel = L(s / c) - 10;
-  s = 0; c = 0;
-  for (double p : z) if (L(p) > -70 && L(p) > rel) { s += p; ++c; }
-  return c ? L(s / c) : -120;
+  return k;
+}
+
+double integratedLufs(const Audio& a) {
+  return a.ch.empty() ? al::dsp::kNoLoudness : al::dsp::integratedLufs(a.L(), a.ch.size() > 1 ? a.R() : nullptr, a.frames(), a.sr);
 }
 
 TrackStats measure(const Audio& a, const std::string& id, const std::string& name) {
@@ -85,19 +48,21 @@ TrackStats measure(const Audio& a, const std::string& id, const std::string& nam
   // spectrum: averaged 4096-point frames (up to 200)
   const size_t N = 4096, hop = std::max<size_t>(N, n / 200);
   std::vector<double> pw(N / 2, 0.0), pwS(N / 2, 0.0);
-  std::vector<std::complex<double>> b(N), bs(N);
+  al::dsp::RealFft<double> fft(N);
+  std::vector<double> x(N), xs(N);
+  std::vector<std::complex<double>> b(N / 2 + 1), bs(N / 2 + 1);
   int frames = 0;
   for (size_t o = 0; o + N <= std::max(n, N); o += hop) {
     for (size_t i = 0; i < N; ++i) {
       const double w = 0.5 - 0.5 * std::cos(2 * kPi * i / (N - 1));
       const size_t q = o + i;
       const double l = q < n ? a.L()[q] : 0, r = q < n ? a.R()[q] : 0;
-      b[i] = {(l + r) * .5 * w, 0};
-      bs[i] = {(l - r) * .5 * w, 0};
+      x[i] = (l + r) * .5 * w;
+      xs[i] = (l - r) * .5 * w;
     }
-    fft(b);
-    fft(bs);
-    for (size_t k = 1; k < N / 2; ++k) { pw[k] += std::norm(b[k]); pwS[k] += std::norm(bs[k]); }
+    fft.forward(x.data(), b.data());
+    fft.forward(xs.data(), bs.data());
+    for (size_t k = 1; k < N / 2; ++k) { pw[k] += al::dsp::power(b[k]); pwS[k] += al::dsp::power(bs[k]); }
     ++frames;
     if (o + N >= n) break;
   }

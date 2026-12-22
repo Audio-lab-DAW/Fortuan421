@@ -20,7 +20,7 @@
 // Linear phase (task NB FX run 54, lane L's SND-5b, f.p.lin): the magnitude of a chain's stages (dynamic moves included)
 // at 2049 points, as a zero-phase spectrum, becomes a symmetric 3841-tap FIR (Hann window, centre 1920), run by uniform
 // partitioned FFT convolution in 128-frame partitions behind a 128-frame FIFO: exactly 2048 frames late at any rate and
-// any call size, the page's fxLat sends that 2048 as the track's delay (addedLatency stays 0). A changed shape is
+// any call size, which addedLatency tells the graph (delay compensation). A changed shape is
 // redesigned at most every 3 partitions and crossfaded over one partition; switching the mode fades the old path out
 // over 128 frames (and the FIR's input in), so the switch does not click.
 #pragma once
@@ -30,6 +30,8 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "../../dsp/al_biquad.h"
+#include "../../dsp/al_fft.h"
 #include "../../dsp/al_mix.h"
 #include "device.h"
 #include "eqs_spec.h"   // task EQS S1: the live spectrum (pre and post) for the page's display
@@ -116,8 +118,8 @@ struct Det {
     void block(const float* x0, const float* x1, int n, double sr) {   // x1 null: one channel
         if (f != bf || q != bq) {
             bf = f; bq = q;
-            const double ff = std::min(std::max(f, 20.0), sr * .49), qq = std::max(q, .5), w = 2 * 3.14159265358979323846 * ff / sr, al = std::sin(w) / (2 * qq), a0 = 1 + al;
-            b0 = al / a0; a1 = -2 * std::cos(w) / a0; a2 = (1 - al) / a0;
+            const double ff = std::min(std::max(f, 20.0), sr * .49), qq = std::max(q, .5);
+            const auto bp = dsp::Biquad::bandpass(ff, qq, sr); b0 = bp.b0; a1 = bp.a1; a2 = bp.a2;
         }
         const double ce = 1 - std::exp(-1 / (.004 * sr));
         const int nc = x1 ? 2 : 1;
@@ -142,34 +144,10 @@ struct Det {
     }
 };
 
-// radix-2 complex FFT, in place; the inverse scales by 1/N
-struct LFft {
-    int N = 0; std::vector<int> rev; std::vector<double> cs, sn;
-    void init(int n) {
-        N = n; rev.assign(n, 0); cs.resize(n / 2); sn.resize(n / 2);
-        int b = 0; while ((1 << b) < n) b++;
-        for (int i = 0; i < n; i++) { int r = 0; for (int j = 0; j < b; j++) if (i & (1 << j)) r |= 1 << (b - 1 - j); rev[i] = r; }
-        for (int i = 0; i < n / 2; i++) { cs[i] = std::cos(2 * 3.14159265358979323846 * i / n); sn[i] = -std::sin(2 * 3.14159265358979323846 * i / n); }
-    }
-    void run(double* re, double* im, bool inv) const {
-        for (int i = 0; i < N; i++) { const int j = rev[i]; if (j > i) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); } }
-        for (int s = 2; s <= N; s <<= 1) {
-            const int h = s >> 1, st = N / s;
-            for (int i = 0; i < N; i += s)
-                for (int k = 0; k < h; k++) {
-                    const double c = cs[k * st], sg = inv ? -sn[k * st] : sn[k * st];
-                    const int a = i + k, d = a + h;
-                    const double tr = re[d] * c - im[d] * sg, ti = re[d] * sg + im[d] * c;
-                    re[d] = re[a] - tr; im[d] = im[a] - ti; re[a] += tr; im[a] += ti;
-                }
-        }
-        if (inv) { const double g = 1.0 / N; for (int i = 0; i < N; i++) { re[i] *= g; im[i] *= g; } }
-    }
-};
 // one chain's linear-phase FIR (up to two channels)
 struct LinFir {
     static constexpr int B = 128, F = 2 * B, N = 4096, NB = N / 2 + 1, C = N / 2 - B, TAPS = 2 * C + 1, P = (TAPS + B - 1) / B;
-    LFft fb, fn;
+    dsp::ComplexFft<double> fb, fn;
     std::vector<double> hr, hi, pr, pi, xr[2], xi[2], re, im, r2, i2, sre, sim;
     std::vector<double> lm;     // the chain's summed log magnitude, NB points
     double pv[2][B]; float inb[2][B], outb[2][B];
@@ -254,12 +232,17 @@ struct ProEQ : Processor {
     static constexpr int SW = 128;              // the mode switch's fade
     int swK = SW;                               // frames since the last mode switch
     bool applied = false;
+    int drN = 0; uint32_t drSeq = 0;            // the display report's clock
     explicit ProEQ(RenderContext& ctx) : sr(ctx.sampleRate), eqsC(&ctx) {}
     // task EQS S1 (alengine 0.80): the live spectrum. The playing project's EQ with its page id (p._nbid) gets a ring (eqs_spec.h);
     // while the page shows its display, process() copies its input and output there (reads only: the sound is the same)
     RenderContext* eqsC = nullptr; std::shared_ptr<eqs::Ring> eqsR; eqs::Writer eqsW;
     void ready() override { if (!eqsC || !eqsC->taps || eqsR) return; const JValue& id = p.at("_nbid"); if (id.t == JValue::String && !id.s.empty()) eqsR = eqs::attach(id.s); }
     bool worklet() const override { return false; }
+    // linear phase is 2048 frames late: the graph lines the other tracks up with it (the web page used to send that delay)
+    int addedLatency() const override { return Params::truthy(p.at("lin")) ? 2048 : 0; }
+    int maxAddedLatency() const override { return addedLatency(); }
+    int lookAhead() const override { return Params::truthy(p.at("lin")) ? 2048 : 0; }
 
     static bool has(const std::string& s, const char* sub) { return s.find(sub) != std::string::npos; }
     static bool isPass(const std::string& t) { return has(t, "pass") && t != "bandpass"; }                 // /pass/.test(t)&&t!=='bandpass'
@@ -480,8 +463,17 @@ struct ProEQ : Processor {
         } else if (outGain != 1.f) { gainFixed(outGain, oL, oL, n); if (!monoOut) gainFixed(outGain, oR, oR, n); }
         if (monoOut) std::copy(oL, oL + n, oR);
         eqsW.post(eqsR.get(), oL, oR, n);   // task EQS S1
+        if (!dets.empty() && (drN += n) >= 1024) { drN = 0; drSeq++; }
     }
     void flushTiny() override {}
+    // the display report: how far each reacting band moves now (dB, by band), one per 1024 frames
+    int drRead(float* o, uint32_t& seq) const override {
+        seq = drSeq;
+        const int k = drSeq ? (int)std::min<size_t>(bands.size(), DR_MAX) : 0;
+        for (int i = 0; i < k; i++) o[i] = 0;
+        for (const Det& d : dets) if (d.bi < k) o[d.bi] = (float)d.nv;
+        return k;
+    }
     std::vector<std::pair<std::string, double>> meters() const override { std::vector<std::pair<std::string, double>> r{{"auto", autoDb}, {"stages", (double)stages.size()}, {"lin", lin ? 1.0 : 0.0}};
         for (const Det& d : dets) r.push_back({"dyn" + std::to_string(d.bi), d.nv});
         return r; }

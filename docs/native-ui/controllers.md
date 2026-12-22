@@ -48,10 +48,46 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
   a line to the user. Stop all controllers is remembered (`midi.stopAll`).
 - Tests on the whole app: `tests/push_app_test.cpp` (the Push), `tests/learn_app_test.cpp` (links, pictures `app/controllers.png`), `tests/surfaces_app_test.cpp` (templates, Mackie, HUI, Launchpad X, APC40).
 
+## Push buttons, lights and the Push editor (22 Dec 2026)
+- As in the old app: lower row = the 8 tracks in their colours (tap selects, the selected one glows), upper row = arm (red), or mute (yellow) /
+  solo (green) after Mute or Solo. Tap Tempo taps the tempo. Pan & Send in the Mixer: pans, then the sends to each return; Volume goes back.
+- Lights: usable = full brightness (127), on = a quick wave (0, 1, 127), no job = dark. `PushGlow::next` says when a light changes, so a glow
+  wakes the app only then and sends one message, without working out the rest (`Push1::stepGlows`). Meters and the beat are left alone (`Want::own`).
+- `push_map.*`: the controls (places in mm), the actions, the built-in table and the user's settings (Prefs `midi.pushMap`, same text as the old
+  editor's file). Layers: always, Shift / Select / Delete held, one pad mode, one knob mode; the most special one wins. An action is a Push function
+  or any app command (`cmd:<id>`). A release goes to what the press started.
+- `push_editor.*`: the window (command `ctl.pushEditor`, Controllers window, right-click a button in the Push window).
+- **The blue box** (`focus_box.*`, `View::setMark`): the selected track's header, the device on the knobs, with the Mixer open the bank's strips
+  (or the selected one). The mark is drawn by the view itself, so it scrolls and folds with it; nothing is measured per frame. A newly marked
+  device, strip or track scrolls into view once.
+- **Presets window** (`push_list.*`): opens, follows and closes with the list on the Push (`Hub::onPushList`); a click picks, double-click or Use = Select.
+- **Add lists on the pads**: three lists of 8 rows, two pads wide, in the group colours, the picked row white. The bottom or top pad scrolls on. In
+  Browse the pads go on playing.
+- The hub's echo guard: 127 and 0 are both a press or release and a step of a glowing light, so they count as the finger unless other lights came
+  back in the same second. Otherwise a press within 50 ms of a light step was lost.
+
+## The last buttons without a job (part W2-E, 22 Dec 2026)
+Buttons that had a job keep it; new jobs for those went on Shift. All are actions of the Push editor.
+- **Double** (`Model::doubleClip`, `Song::doubleClip`, command `clip.double`): the launched loop of the track, else its selected clip, the one at the
+  playhead or its first. MIDI = notes, controllers and envelopes written a second time; audio or repeats = as many repeats again. Never over a following clip.
+- **Fixed Length**: tap = on / off, hold + knob 1 = 1 to 32 bars. The same switch as Record's right-click menu and `rec.fixed` (Prefs `rec.fixed`,
+  `rec.fixedBars`). Counted from the bar line nearest to where Record was pressed, on through a loop; the song plays on. Punch in / out wins. Clip
+  launcher slots keep their own length setting.
+- **Track**: the track's own controls on the knobs, also from track to track; again or Device = back. **User**: MIDI learn, explained on the display; the hub never lets User itself be learned.
+- **Shift + Automation**: Read, Write, Touch, Latch. **Shift + Clip**: start, length, repeats of the clip (a beat a step, with Shift a 1/16; one undo step until the
+  knob is let go; other clips are walls). **Shift + Master**: master volume and the Master's effects (`f:@master:<fxid>:<key>`, `song::knobTracks`), In / Out page.
+- **Step pages**: in Drum mode Octave Up / Down show the next or last 32 steps of a longer clip.
+- `Push1::sayLine` = the last display line for 1.8 s, gone at the next press.
+
 ## Chord Match and the drum step lane (task NUI12b)
+- **Presets on the pads** (`push1_sets.cpp`): hold Note (250 ms or the hold time) or Chord Match menu > Presets on the Push pads. Top two rows =
+  groups, then the open group's presets, bottom row = the loaded preset's first eight chords. Shift + pad = favourite, Octave scrolls, knob 1 = group,
+  knob 2 = preset. Prefs `cmb.padPage` "groups" / "grid" (everything at once).
+- **Pad looks**: `ChordSet::pads` (pad 0..63 -> colour, effect, brightness), saved in `cmb.own`; a built-in preset becomes "My ..." first. Right-click a pad
+  in the Chord Match or the Push window. Effects are stepped on the Push only; the screen shows a still mark.
 - **Chord Match on the pads**: Shift + Note (or the command "Chord Match on the Push pads"). The Push plays `midiwin::Hub` (the same object as the Chord Match window): pads go to `padDown`/`padUp`, its notes reach the top/bottom tracks through the hub's `noteOut`. Lights: chord pads one step dimmer than full, note pads two, the last played chord full, held pads white, next-chord hints breathe (stepped by the app every 0.2 s, the Push 1 has no MIDI clock). All raw: Pads brightness never squeezes these shades. A set picked in the window repaints the Push through `Hub::push`.
 - **Drum step lane**: in Drum mode the top 4 rows are 32 steps of 1/16 of the selected pad, top row first. Tap = add/remove a note of that pad's pitch (36 + pad) in the track's MIDI clip under the playhead (else its first; a new 2-bar clip when there is none). One undo step per tap. On steps in the pad's colour, beats marked, the playing step white.
 - `SongModel::drumPads` reads the kit's `inst.pads` (type colours as the page's DTYPE); drum tracks are `inst.type == "drums"` (or named like a kit).
 
 ## Not done yet
-- Tried on a virtual Push and controller only, not on a real one. The blue focus box, the on-screen Presets window and the browser's pad picture; Linux ALSA MIDI, step lane pages past 32 steps and loop length pads.
+- Tried on a virtual Push and controller only, not on a real one. The old end-stop blink of the add lists; Linux ALSA MIDI, and loop length pads.

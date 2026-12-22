@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/text.h"
+#include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPath.h"
@@ -73,9 +74,9 @@ void drawHudSimple(SkCanvas* c, const TextKit& text, double fps, const SkRect& a
   if (fps > 0) std::snprintf(t, sizeof t, "%.0f fps", fps);
   else std::snprintf(t, sizeof t, "- fps");
   const SkFont& f = text.mono();
-  const float w = f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
+  const float w = utf8::width(f, t);
   p.setColor(SkColorSetRGB(225, 230, 238));
-  c->drawString(t, at.centerX() - w / 2, at.centerY() + 4, f, p);
+  utf8::draw(c, t, at.centerX() - w / 2, at.centerY() + 4, f, p);
 }
 
 void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInfo& info, const SkRect& at) {
@@ -98,28 +99,28 @@ void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInf
   float y = y0 + pad + 11;
   std::snprintf(line, sizeof line, "%s  %dx%d @%.0fx  display %.0f Hz", info.backend.c_str(), info.widthPx,
                 info.heightPx, info.scale, info.displayHz);
-  c->drawString(line, x0 + pad, y, f, dim);
+  utf8::draw(c, line, x0 + pad, y, f, dim);
   y += 16;
   if (iv > 0)
     std::snprintf(line, sizeof line, "%5.1f fps   frame %s ms (p95 %s)", fps, ms(iv).c_str(), ms(s.p95Interval()).c_str());
   else
     std::snprintf(line, sizeof line, "idle: a frame only when something changes");
-  c->drawString(line, x0 + pad, y, f, fg);
+  utf8::draw(c, line, x0 + pad, y, f, fg);
   y += 16;
   std::snprintf(line, sizeof line, "UI %s ms (p95 %s)   GPU %s ms", ms(s.avgCpu()).c_str(), ms(s.p95Cpu()).c_str(),
                 ms(s.avgGpu()).c_str());
-  c->drawString(line, x0 + pad, y, f, fg);
+  utf8::draw(c, line, x0 + pad, y, f, fg);
   y += 16;
   if (info.shapesShown)
     std::snprintf(line, sizeof line, "%d shapes  %s  frames drawn %llu", info.shapes,
                   info.animating ? "animating" : "paused (idle = no frames)", (unsigned long long)s.drawn());
   else
     std::snprintf(line, sizeof line, "frames drawn %llu   idle = no frames", (unsigned long long)s.drawn());
-  c->drawString(line, x0 + pad, y, f, dim);
+  utf8::draw(c, line, x0 + pad, y, f, dim);
   y += 16;
   std::snprintf(line, sizeof line, "redrawn %4.1f %% of window  %d rect(s)  %d views", info.dirtyShare * 100,
                 info.dirtyRects, info.views);
-  c->drawString(line, x0 + pad, y, f, dim);
+  utf8::draw(c, line, x0 + pad, y, f, dim);
 
   // graph: bars = frame interval, cyan line = UI ms, orange line = GPU ms; guides at 8.3 / 16.7 / 33.3 ms
   const float gx = x0 + pad, gy = y + 10, gw = W - 2 * pad, gh = H - (gy - y0) - pad;

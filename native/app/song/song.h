@@ -3,13 +3,17 @@
 // copy of what the arrangement draws (tracks, clips, notes, sections, peaks), rebuilt from that value after each change.
 // Changes stage 6 makes (mute, solo, tempo, loop) go into the value, so the engine's scene and a later save see them.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <set>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "../../dsp/al_peaks.h"
 #include "include/core/SkColor.h"
 #include "pf421.h"
 #include "song/tempo.h"
@@ -60,6 +64,7 @@ struct Clip {
   bool fis = false, fos = false;
   std::string rg;              // repeat chain id (corner-notch / Logic-edge repeats: one clip made of repeats)
   double rgL = 0;              // the chain's repeat length
+  int chain = -1, repI = 0, repN = 0;  // repeats of one rg that touch end to start: which chain of the song (-1 = none), the place in it, how many
   std::string link;            // linked copies share this id (c.link); the arrangement shows a chain mark
   bool mute = false, midi = false;
   std::vector<Note> notes;
@@ -67,16 +72,20 @@ struct Clip {
   std::unordered_map<std::string, std::vector<Pt>> env;  // clip envelopes by key (vol pan cut res, e:<param>): visible dots
   std::unordered_map<std::string, std::vector<EnvLayer>> envL;  // their layers, what the song keeps (song/env_layers.h)
   std::unordered_map<std::string, bool> envOff;          // bypassed envelopes
+  std::unordered_map<std::string, double> envLoop;       // docked loops: an envelope's own length in beats (song/env_loop.cpp)
   bool warpOn = false;
-  std::string warpMode;
+  std::string warpMode, warpQ;  // warpQ: Complex quality, "l" light, "" normal, "h" high
   std::vector<WarpPt> warp;
+  bool linked = false;     // shares its content with another clip (c.link)
   bool pitchEdit = false;  // has a Pitch Editor (c.cd.pe)
+  double cut = 0;          // launcher copies only: beats cut off the front (a render of the clip starts that much later)
 };
 
 // one automation lane under a track: a clip-envelope key (vol, pan, cut, res) or a parameter lane "p:<id>"
 struct Lane {
   std::string key, label;
   bool param = false, off = false;
+  int take = -1;  // >= 0: a take lane ("tk:<k>", task RECB), not automation
 };
 
 // an archived track (or a group with its members) or automation, in S.arch
@@ -93,6 +102,7 @@ struct Fx {  // one effect slot (the page's t.fx[i]: {id, type, on, p})
 struct Track {
   std::string id, name, kind, grp;
   std::string out;                                      // "" = its group or the master, "master", or a track id
+  std::string mxv;                                      // the Mixer picture of its own (t.mxv, the old app's names: wave, meter, spec, sgram, stereo, fun; field), "" = the Mixer's
   std::string vca;                                      // the VCA it belongs to (t.vca), "" = none
   std::vector<std::pair<std::string, double>> sends;    // return id -> level 0..1 (t.sends)
   std::vector<std::string> sendPre;                     // returns whose send is taken before the fader (t.sendPre)
@@ -102,6 +112,8 @@ struct Track {
   int depth = 0;  // how many groups it sits in
   bool mute = false, solo = false, bus = false, group = false, fold = false;
   bool hidden = false;  // inside a folded group
+  bool frozen = false;  // task RST-A: plays its recording (t.frz keeps the clips and effects it was made from)
+  fm::Value hczd;       // task RST-A: this track's own moves in the header layout (arrange/hdr_layout.h), null = none
   std::vector<Lane> lanes;
   bool read = true;                                     // off: the track's lanes and envelopes are kept, not played
   bool clipWrite = false;                               // volume and pan moves go into the playing clip's envelopes
@@ -117,12 +129,30 @@ struct Section {
   SkColor color = 0xff4cc9f0;
 };
 
+// a named place in the song (S.markers, task W1-C)
+struct Marker {
+  std::string id, name;
+  double b = 0;
+  SkColor color = 0xfffacc15;
+};
+const std::vector<SkColor>& sectionColors();  // the colours offered for sections and markers
+struct TimeSeg;                               // song/arrange_time.h
+struct RangeSel;                              // song/arrange_range.h
+struct RangeData;
+
 // a waveform overview: N min/max pairs over the whole buffer (the .421's peaks/<id>.pk, or made from decoded audio)
 struct Peaks {
   std::vector<int16_t> mm;  // 2N: min, max (value = sample * 32767)
   double frames = 0, sr = 48000;
+  std::vector<uint8_t> tone;  // one per bin: 0 = all low .. 255 = all high (measured after opening, not saved; empty = not yet)
   int n() const { return (int)mm.size() / 2; }
+  // the same waveform at every zoom, made from the decoded audio (not in the file); empty when the audio could not be read
+  std::shared_ptr<const al::dsp::PeakLevels> levels;
 };
+// levels, and the overview of n pairs unless p already has one from the file
+void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double sr, Peaks& p, int n = 2000);
+// where the sound of each of n bins sits between low (under 250 Hz), mid and high (over 2.5 kHz)
+std::vector<uint8_t> toneOf(const std::vector<float>& L, const std::vector<float>& R, double sr, int n, const std::atomic<bool>* stop = nullptr);
 
 // Audio a song file carries (a .421's audio/ parts), decoded to float on demand.
 struct Audio {
@@ -133,20 +163,62 @@ struct Audio {
 };
 
 // The clip launcher (S.ses, task FT-F8): scenes down, tracks across, slots hold normal clips (start 0, len = loop length).
-// Scenes named "Dock N" are the loop dock's loops (one per track and scene).
-struct SesScene { std::string id, name; };
+// One set of slots for the Clips view, the loop dock, the Push and the launch pads: each of them shows every scene. A scene made
+// by docking a clip is a "dock" scene (sc.dock, or named "Dock N" in older songs): its clips start and stop with a click.
+struct SesScene {
+  std::string id, name;
+  bool keep = false;  // sc.keep: launching the scene lets tracks without a clip in it play on
+  bool dock = false;
+};
+// a slot clip with its launch options (the page's CLV keys c.pm, c.lg, c.q, c.fa)
+struct SlotClip : Clip {
+  std::string press;            // "re" Trigger, "tog" Toggle, "hold" Gate; "" = Trigger in the grid, Toggle in the loop dock
+  std::string takeOver;         // "" Continue (keeps the place in the loop it replaces), "start" From start, "sync" Synced
+  double q = kGlobalQ;          // its own launch quantise
+  std::string then, orThen;     // follow action (next prev rand other again stop) and the one taken when the chance misses
+  int loops = 1;                // played this often before the follow action
+  double chance = 100;          // of the first action, percent
+  static constexpr double kGlobalQ = -99;
+};
 struct Session {
   std::vector<SesScene> scenes;
-  std::unordered_map<std::string, std::unordered_map<std::string, Clip>> slots;  // track id -> scene id -> clip
+  std::unordered_map<std::string, std::unordered_map<std::string, SlotClip>> slots;  // track id -> scene id -> clip
   double q = 1;  // launch quantise: 0 now, -1 one beat, 1 / 2 / 4 bars
-  const Clip* slot(const std::string& track, const std::string& scene) const {
+  const SlotClip* slot(const std::string& track, const std::string& scene) const {
     auto a = slots.find(track);
     if (a == slots.end()) return nullptr;
     auto b = a->second.find(scene);
     return b == a->second.end() ? nullptr : &b->second;
   }
-  static bool isDock(const SesScene& s) { return s.name.rfind("Dock ", 0) == 0; }
+  static bool isDock(const SesScene& s) { return s.dock; }
+  std::vector<int> order() const {  // the rows everyone shows: the scenes, then the docked loops
+    std::vector<int> r;
+    for (int d = 0; d < 2; ++d) for (size_t i = 0; i < scenes.size(); ++i) if (scenes[i].dock == (d == 1)) r.push_back((int)i);
+    return r;
+  }
+  int row(const std::string& scene) const { const auto o = order(); for (size_t i = 0; i < o.size(); ++i) if (scenes[o[i]].id == scene) return (int)i; return -1; }
+  bool any() const { return !slots.empty(); }
+  bool dockScene(const std::string& id) const { for (auto& s : scenes) if (s.id == id) return isDock(s); return false; }
+  std::string pressOf(const std::string& track, const std::string& scene) const {  // what a click on the slot does
+    const SlotClip* c = slot(track, scene);
+    return c && !c->press.empty() ? c->press : dockScene(scene) ? "tog" : "re";
+  }
   bool anyDock() const { for (auto& s : scenes) if (isDock(s)) return true; return false; }
+};
+
+// one Live page: a looping mini arrangement with its own clips
+struct LivePage {
+  std::string id, name;
+  int bars = 8;
+  std::string title() const { return name.empty() ? id : name; }
+};
+
+// one parked clip: b = beat of its left edge (negative), yo = points from the first track's top up to the clip's top
+struct Parked {
+  std::string id, track;        // track = where it came from (its colour, and what plays it when you listen)
+  double b = 0, yo = 0;
+  bool placed = false;          // b and yo are set (older songs leave them out: the dock lays those out itself)
+  Clip clip;
 };
 
 class Song {
@@ -159,6 +231,8 @@ class Song {
   std::string path, name;
   std::string keepId;  // this open song's file in the autosave folder (core/song_keep.cpp), "" = none yet
   uint64_t keepSeq = 0;  // the state that file holds
+  uint64_t versionSeq = ~0ull;  // the state the Time Machine kept last (core/song_versions.cpp), ~0 = none since the song opened
+  bool versionsRead = false;    // the versions in the song's file are in the Time Machine's list
   void setUnsaved() { fSavedSeq = ~(uint64_t)0; }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
   bool loopOn = false;
@@ -166,13 +240,16 @@ class Song {
   // task RST-A: tempo changes, time signatures, the part playback jumps over (none: skipB <= skipA)
   TempoMap tempo;
   SigMap sigs;
+  double barBeats(double beat = 0) const { return sigs.at(beat).barLen(); }  // how long a bar is there
   double skipA = 0, skipB = 0;
   bool setTempoMap(const std::vector<TempoPt>& L, bool live, const char* label = "Tempo change");  // [0] = the first tempo
   bool setSigMap(const std::vector<SigPt>& L, bool live, const char* label = "Time signature");
   bool addSig(double beat, int n, int d);  // from the bar line nearest to the beat
   bool setSkip(double a, double b);        // b <= a: nothing is skipped
   std::vector<Track> tracks;
-  std::vector<Section> sections;
+  std::vector<Section> sections;  // same order as S.sections
+  std::vector<Marker> markers;
+  std::string masterMxv;  // S.mxvM: the Master's picture, "" = none
   double masterDb = 0;   // S.master, -60 (off) .. +6
   std::vector<Fx> masterFx;  // S.mfx
   std::unordered_map<std::string, Peaks> peaks;  // by buffer id
@@ -181,6 +258,11 @@ class Song {
   std::unordered_map<std::string, std::string> pautoL;     // their labels
   std::vector<ArchEntry> arch;
   Session ses;
+  std::vector<LivePage> livePages{{"A", "", 8}};  // the Live pages (S.live), never empty
+  int liveCur = 0;
+  std::unordered_map<std::string, std::vector<Clip>> livePageClips;  // the current page's clips by track, while it is not shown
+  bool liveOn = false;                           // the tracks hold the Live page's clips, the song's wait
+  std::vector<Parked> shelf;                     // the clip dock (S.shelf)
   uint64_t version = 0;                          // grows with every change (screens compare it)
   const std::string& fileBytes() const { return fFile.bytes; }
 
@@ -192,16 +274,31 @@ class Song {
   bool canRedo() const { return fStore.canRedo(); }
   std::string undoLabel() const { return fStore.canUndo() ? fStore.undoSteps().back().label : ""; }
   std::string redoLabel() const { return fStore.canRedo() ? fStore.redoSteps().back().label : ""; }
-  bool dirty() const { return fStore.seq() != fSavedSeq; }
+  bool dirty() const { return fStore.seq() != fSavedSeq || fViewDirty; }
+  // things the song keeps that are no edit (the devices floating over the arrangement): saved with it, never in the undo history
+  fm::Value viewValue(const char* key) const { return fFile.view.get(key); }
+  void setViewValue(const char* key, fm::Value v);
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
   bool save(const std::string& path, std::string& err);
-  bool saveCopy(const std::string& path, std::string& err) const;  // the same file, but the song stays where and as it is (autosave)
+  static bool undoInFile;  // Settings > Project: the undo history goes into the song file, this many steps of it
+  static int undoKeep;
+  bool saveCopy(const std::string& path, std::string& err, bool history = true) const;  // the same file, but the song stays where and as it is (autosave)
+  bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err, bool history = false) const;  // another state of this song, with its sounds
   void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
+  // The Time Machine's versions in the song file: the app puts them into `h` (saving = the song's own file, not a copy).
+  // True = some came from outside this song's memory, so the file is read again afterwards.
+  static std::function<bool(const Song&, bool saving, fm::pf::History& h)> versionsForFile;
+  std::vector<fm::pf::History::Version> fileVersions() const;            // the ones in the file as it was read
+  bool versionInFile(const std::string& id) const;
+  bool versionSong(const std::string& id, fm::Value& song) const;           // from memory, else from the file
+  void holdVersion(const std::string& id, const fm::Value& song) { fVersions[id] = song; }  // until it is in the file
+  bool holdsVersion(const std::string& id) const { return fVersions.count(id) > 0; }
   // the engine's automation list as JSON text: the lanes and the modulators of every knob (song/knobs.h). only: a stem export's
-  // tracks (sceneJsonOnly); held, heldV: the knob in the hand while its lane is written; pids: which knobs are in the list
-  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; };
+  // tracks (sceneJsonOnly); held, heldV: the knob in the hand while its lane is written; pids: which knobs are in the list;
+  // live: with the fair matches, for what plays
+  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; bool live = false; };
   std::string autoListJson() const { return autoListJson(AutoArgs()); }
   std::string autoListJson(const AutoArgs& a) const;
   double liveGain(int track) const;
@@ -212,15 +309,68 @@ class Song {
   struct ClipMove { std::string id; double start = 0; int track = -1; };
   bool moveClips(const std::vector<ClipMove>& m, bool copy, bool live, std::vector<std::string>* newIds = nullptr);
   bool setClipEdges(const std::string& id, double start, double len, bool live);  // resize; the left edge moves the offset
+  // repeats, as the page's crpStart / crpLay: openRepeats reads a clip (or the chain it is in), layRepeats fills a..b with whole
+  // and cut repeats, in step with where they were; what was opened stays the template for the whole drag
+  struct Repeats {
+    int track = -1;
+    double a = 0, b = 0;          // where the chain is now
+    double p = 0, l = 4, o = 0;   // one repeat's start, its length, its content offset
+    double fi = 0, fo = 0;
+    fm::Value tmpl;
+    std::string rg, link;
+    std::vector<std::string> ids; // in time order; reused, so a repeat keeps its id
+    int n = 1;
+  };
+  bool openRepeats(const std::string& id, Repeats& r) const;
+  bool layRepeats(Repeats& r, double a, double b, bool live);
+  std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
+  bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`
+  // what the dropped clips do to the clips they land on: 1 No overlap (cut away what is under them), 2 X-fade (audio
+  // crossfades, notes cut), 3 Shuffle (against the clip before, later clips move along). Part of the drag's own undo step.
+  bool dropClips(const std::vector<std::string>& ids, int mode);
   bool setFades(const std::string& id, double fi, double fo, bool live);
   // moves the clips to a new track of the first one's kind at `row` (an instrument track copies the instrument); its name, "" = nothing done
   std::string clipsToNewTrack(const std::vector<std::string>& ids, int row, bool live);
+  bool clearOutput(int track, bool live);  // a track that changes its group plays through that group again
   bool setFadeCurve(const std::string& id, bool in, double curve, bool live);  // -1..1, 0 = straight; takes the S shape off
   int splitClips(const std::vector<std::string>& ids, double at);
+  // one clip as written in the song cut at song beat `at` (fades, envelopes, offset); false = `at` is not inside it
+  static Clip clipFrom(const fm::Value& clip);  // a clip as written in the song, read
+  // the song's tempo changes: an unwarped recording runs at its own speed, so its offset counts first-tempo beats
+  static bool cutClip(const fm::Value& clip, double at, fm::Value& left, fm::Value& right, const TempoMap& tempo);
+  // only these parts of each clip stay, in beats from the clip's start and in order; every part keeps its envelopes, the outer
+  // ends their fades (Strip silence). One undo step; returns the ids of the parts
+  std::vector<std::string> keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label);
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
   bool editTime(int op, double a, double b);
+  // ---- song time, sections, markers (task W1-C, song/arrange_time.cpp), each one undo step. Clips, sections, chords,
+  // markers, bar notes and every automation lane go where the pieces of time go.
+  bool relayTime(const std::vector<TimeSeg>& segs, const char* label);
+  bool moveBlock(double a, double b, double to, bool copy);  // the beats [a, b) go before what is at beat `to` now
+  // a time range over some tracks' clips and some lanes (task W1-C, song/arrange_range.cpp). Clips at the edges count with
+  // the part inside; outside the range nothing moves
+  RangeData copyRange(const RangeSel& r) const;
+  bool clearRange(const RangeSel& r, const char* label = "Delete range");
+  bool pasteRange(const RangeData& d, double at, int dTracks, const char* label = "Paste range");  // over what is there
+  bool moveRange(const RangeSel& r, double at, int dTracks, bool copy);  // dTracks = visible tracks down
+  bool rippleRange(const RangeSel& r, double at);  // its rows close up behind it and open where it lands
+  bool cutAcross(const std::vector<int>& tracks, double at);
+  bool splitRange(const RangeSel& r);
+  bool muteRange(const RangeSel& r);                         // the clips' parts inside: muted, or all heard again when all were
+  bool rangeFits(const RangeData& d, int dTracks) const;     // every clip lands on a track of its kind
+  int sectionAt(double beat) const;                          // -1 = none
+  int addSection(const std::string& name, double start, double len, SkColor color = 0);  // returns its index
+  struct SectionEdit { int i = -1; double start = -1, len = 0; std::string name; SkColor color = 0; };  // unset = stays
+  bool setSections(const std::vector<SectionEdit>& ed, const char* label, bool live = false);
+  bool removeSection(int i);                                 // the label only, the music stays
+  std::string addMarker(const std::string& name, double beat, SkColor color = 0);
+  bool setMarker(const std::string& id, double beat, const std::string& name, SkColor color, bool live = false);  // beat < 0, "", 0 = stays
+  bool removeMarker(const std::string& id);
+  // every scene of the Clips view one after another behind the song (each at least `bars` long, its loops repeated), a
+  // section for each; returns how many, *from = the beat the first one starts at
+  int layOutScenes(double bars, double* from = nullptr);
   bool deleteClips(const std::vector<std::string>& ids);
   std::vector<std::string> duplicateClips(const std::vector<std::string>& ids);
   bool muteClips(const std::vector<std::string>& ids);
@@ -228,13 +378,22 @@ class Song {
   std::vector<fm::Value> copyClips(const std::vector<std::string>& ids, double& firstBeat, int& firstTrack) const;
   std::vector<std::string> pasteClips(const std::vector<fm::Value>& clips, const std::vector<int>& trackOffsets, double at, int track);
   bool cropClips(const std::vector<std::string>& ids, double a, double b);
+  std::string doubleClip(const std::string& id);         // twice as long, its content written again (song/double_clip.cpp); "" = done, else why not
+  double roomAfter(const std::string& id) const;         // beats up to the next clip on its track, from the end of its last repeat
   bool splitAtHits(const std::string& id, double minGap);  // audio: cuts at the loud starts the peaks show
   bool setFold(int track, bool fold);
+  bool renameTrack(int track, const std::string& name);                // its automation lanes' labels follow (task W1-C)
+  bool setTrackColor(int track, SkColor color, bool members = false);  // members = a group with everything inside it
   // stage 9: a track's "inst", "fx" or "mods" value from the devices dock (live = one undo step while a dial drags)
-  bool setTrackDevices(int track, const char* key, fm::Value v, bool live);
+  bool setTrackDevices(int track, const char* key, fm::Value v, bool live);  // track -1 = the master (key "fx" only)
+  bool setEffects(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label);  // the "fx" of several tracks, one undo step
+  // device `id` ("inst" or an effect's) becomes `v`, which may be of another type. Its lanes, clip envelopes, modulator and
+  // macro links of a knob in `moves` go to the new one; those of a knob the new device lacks wait for it. One undo step
+  struct KnobGoes { std::string from, to, device, label; std::function<double(double)> norm; };  // keys, the new names, 0..1 -> 0..1
+  bool swapDevice(int track, const std::string& id, fm::Value v, const std::vector<KnobGoes>& moves, const char* label);
   // any knob of song/knobs.h by its id, v = the real value; live = part of one turn (endGesture() ends the undo step)
   bool setKnob(const std::string& pid, double v, bool live);
-  bool moveTrack(int from, int to, const std::string& grp);  // `to` = the index it goes before (in the list without it)
+  bool moveTrack(int from, int to, const std::string& grp, bool live = false);  // `to` = the index it goes before (in the list without it)
   bool archiveTrack(int track);
   bool restoreArchive(const std::string& id);
   bool dropArchive(const std::string& id);
@@ -255,6 +414,8 @@ class Song {
   bool setEnvLayers(const std::vector<EnvEdit>& e, const char* label);
   bool setEnvOff(const std::vector<std::pair<std::string, std::string>>& clipKeys, bool off);  // bypass: (clip, key)
   bool setLaneOff(int track, const std::string& key, bool off);
+  int lanesOff() const;  // how many parameter lanes with a line on them are off (by their switch, or a knob moved by hand)
+  bool lanesOn();        // every one on again, one undo step
   bool removeLane(int track, const std::string& key, bool archive);
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
   // ---- the clip launcher (stage 11), each one undo step
@@ -263,19 +424,89 @@ class Song {
   bool deleteScene(const std::string& id);
   bool moveScene(const std::string& id, int dir);
   std::string duplicateScene(const std::string& id);
-  int scenesFromSections();                                   // one scene per section; returns how many were added
+  int scenesFromSections();                                   // one scene per section with its clips; returns how many
+  // a take played into a slot (clips/slot_rec.h): the empty clip, then its notes; all one undo step
+  bool recordSlot(const std::string& track, const std::string& scene, const std::string& name, double len);
+  bool setSlotTake(const std::string& track, const std::string& scene, const std::vector<Note>& notes, double len, bool done);
+  // sound recorded into a slot: a clip of `len` beats that plays the file `buf` from its start
+  bool setSlotSound(const std::string& track, const std::string& scene, const std::string& buf, const std::string& name, double len);
+  bool addSlotNote(const std::string& track, const std::string& scene, const Note& n);  // overdub; notes in a row are one step
   bool newSlotClip(const std::string& track, const std::string& scene, double len);  // an empty MIDI loop
-  bool slotFromClip(const std::string& clipId, const std::string& scene, bool move);  // arrangement clip -> its track's slot
+  // arrangement clip -> its track's slot, or another track's it fits on (toTrack)
+  bool slotFromClip(const std::string& clipId, const std::string& scene, bool move, const std::string& toTrack = "");
   bool clearSlot(const std::string& track, const std::string& scene);
   bool setSlotLen(const std::string& track, const std::string& scene, double len);
   bool setQuant(double q);
-  bool moveSlot(const std::string& track, const std::string& from, const std::string& to, bool copy);  // drag a slot to another scene row
+  // drags a slot to another scene row, or to another track it fits on (toTrack "" = the same)
+  bool moveSlot(const std::string& track, const std::string& from, const std::string& to, bool copy, const std::string& toTrack = "");
+  bool setSlotPress(const std::string& track, const std::string& scene, const std::string& mode);  // "re" "tog" "hold"
   bool setSlotName(const std::string& track, const std::string& scene, const std::string& name);
-  std::string dockClip(const std::string& clipId);            // a copy of the clip becomes a loop in the dock; returns the scene id
+  // a clip becomes a loop in the dock (a copy, or move = it leaves the song); toTrack "" = its own track; returns the scene id
+  std::string dockClip(const std::string& clipId, const std::string& toTrack = "", bool move = false);
+  bool dockMove(const std::string& track, const std::string& scene, const std::string& toTrack);  // a loop to another track's dock
+  bool emptyDock();                                           // every loop out of the dock
+  bool loopToSong(const std::string& track, const std::string& scene, const std::string& toTrack, double at);  // a copy, on top
+  // the Live pages (song/live.cpp). Showing, leaving and switching pages are no undo steps, the rest are
+  double liveBeats() const { return livePages[liveCur].bars * barBeats(); }
+  void showLive(bool on);
+  void setLivePage(int i);
+  bool addLivePage();                       // and goes to it
+  bool removeLivePage();                    // the shown one
+  void renameLivePage(const std::string& name);
+  bool setLiveBars(int bars);               // 1..64
+  bool doubleLivePage();                    // twice as long, the clips copied into the new half
+  // the page's clips while the song is shown (the page beside the song, arrange/loop_dock.h)
+  bool moveOnLivePage(const std::string& clipId, const std::string& toTrack, double start);
+  // clips of the launcher onto the Live page, each repeated from where its track's clips end up to the page end
+  // (track "" = the whole scene); returns how many tracks got one. One undo step
+  int slotsToLive(const std::string& track, const std::string& scene);
+  bool copyOntoLivePage(const fm::Value& clip, const std::string& toTrack, double start);  // a clip from anywhere
+  bool songClipToLivePage(const std::string& clipId, double start);  // taken off the song, onto the page (a dropped file)
+  bool removeFromLivePage(const std::string& clipId);
+  bool livePageToSong(const std::string& clipId, const std::string& toTrack, double at);   // a copy
+  int copyToLive(const std::vector<std::string>& clipIds, bool* past = nullptr);  // copies of song clips; past = some run over the page end
+  // the clip dock (S.shelf): parked copies above the first track, left of the song start; never played with the song
+  std::string parkClip(const std::string& clipId, double b, double yo, bool copy);  // out of the song (or a copy); returns its id
+  std::string parkLoop(const std::string& track, const std::string& scene, double b, double yo);  // a copy of a dock loop
+  bool moveParked(const std::string& id, double b, double yo);
+  bool removeParked(const std::string& id);                   // "" = all of them
+  bool parkedToSong(const std::string& id, const std::string& track, double at);
+  std::string parkedToDock(const std::string& id, const std::string& track);
   bool placeScene(const std::string& scene, double at);       // the scene's clips become song clips at `at`
   // the engine's node text {"clips":[...]} for a track playing the song's own clips, or one slot clip looped from `at` for `span` beats
-  std::string trackClipsJson(const std::string& track) const;
-  std::string slotClipsJson(const std::string& track, const std::string& scene, double at, double span) const;
+  // sets (null erases) one key of a slot clip: "pm", "lg", "q"
+  bool setSlotKey(const std::string& track, const std::string& scene, const char* key, fm::Value v);
+  bool setSlotFollow(const std::string& track, const std::string& scene, const std::string& then, const std::string& orThen, double chance, int loops);
+  bool setSceneKeep(const std::string& scene, bool keep);
+  bool fits(int track, const Clip& c) const;                  // MIDI clips on instrument tracks, audio clips on audio tracks
+  // an envelope of a slot clip with its own length L (0 or the loop's = with the loop); no dots = away
+  bool setSlotEnv(const std::string& track, const std::string& scene, const std::string& key, const std::vector<Pt>& pts, double L, bool off, const char* label, bool live = false);
+  bool putSlot(const std::string& track, const std::string& scene, const fm::Value& clip, const char* label, bool live = false);
+  bool layLoop(const std::string& track, const std::string& scene, double a, double b);  // its loop repeated from a to b
+  bool placeSlot(const std::string& track, const std::string& scene, double at);  // one slot clip into the song at `at`
+  std::string duplicateSlotNext(const std::string& track, const std::string& scene);  // into the next scene (made if missing)
+  // a new scene from the song between a and b (MIDI pieces merge into one loop); only: these track ids, empty = every track
+  std::string captureScene(double a, double b, const std::vector<std::string>& only, const std::string& name, int* clips = nullptr);
+  // What launched tracks play instead of their song clips (kept by the Launcher); in the live scene only, never in an export.
+  using PlayClips = std::unordered_map<std::string, std::vector<fm::Value>>;
+  PlayClips playClips;
+  bool playOnly = false;                                      // clip-only play: tracks that are not launched play nothing
+  bool findSlot(const std::string& clipId, std::string& track, std::string& scene) const;  // the slot that holds this clip
+  static fm::Path slotPath(const std::string& track, const std::string& scene);
+  // a song clip or a slot clip by its id (null = none); *track = the index of its track
+  const Clip* anyClip(const std::string& id, int* track = nullptr) const {
+    int t, c;
+    if (findClip(id, t, c)) { if (track) *track = t; return &tracks[t].clips[c]; }
+    std::string st, ss;
+    if (!findSlot(id, st, ss)) return nullptr;
+    if (track) *track = trackIndex(st);
+    return ses.slot(st, ss);
+  }
+  fm::Value slotValue(const std::string& track, const std::string& scene) const;  // a slot clip as stored (null = none)
+  std::vector<fm::Value> songClips(const std::string& track) const;               // a track's song clips as stored
+  // the engine's node text {"clips":[...]} / {"aclips":[...]} for a track playing these clips; its own song clips
+  std::string playNodeJson(const std::string& track, const std::vector<fm::Value>& clips) const;
+  std::string trackClipsJson(const std::string& track) const { return playNodeJson(track, songClips(track)); }
   void endGesture() { fStore.closeStep(); fLive = false; }
   // a track's knob (stage 7b: "pan" -1..1, "vol" 0..1 fader position) as one undo step, or part of a drag (live)
   bool setTrackValue(int track, const char* key, double v, bool live);
@@ -291,9 +522,10 @@ class Song {
     fm::Value raw;  // the note as read: its other keys (glide nex, chance ch, ratchet rt, condition cd) travel along
   };
   std::vector<ENote> clipNotes(const std::string& clipId) const;
+  static std::vector<ENote> notesFrom(const fm::Value& list);  // the reverse of notesValue
   // writes the whole list (sorted by start); the clip grows to whole bars when notes end past it (the page's fitClip)
   bool setClipNotes(const std::string& clipId, std::vector<ENote> ns, bool live, const char* label = "Edit notes");
-  std::string addMidiClip(int track, double start, double len);
+  std::string addMidiClip(int track, double start, double len, const char* label = "Add MIDI clip");
   // ---- the chord lane (stage 10): S.chords [{b,l,r,q}] in song beats, r = root pitch class, q = maj min dim aug sus2
   // sus4 maj7 min7 dom7 (the page's FTC.Q ids). One transaction per write.
   struct LaneChord { double b = 0, l = 4; int r = 0; std::string q = "maj"; };
@@ -303,12 +535,44 @@ class Song {
   // copy does not know (steps, chf, tk, clnG ...) live only in the value and travel through every edit and save.
   bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
   void setTop(const char* key, fm::Value v, const char* label);  // a key of the song itself; null = taken out. One undo step
-  bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f);
+  bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
+  // the song's own wavetables (S.wtu) and what the instruments make of the change, as one undo step. inst: the new value of a
+  // track's instrument, or null to leave it
+  void setTables(fm::Value wtu, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst);
   fm::Value clipValue(const std::string& clipId) const;
-  // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); notes edits reach every copy.
+  // ---- task RST-A: whole tracks (song/track_ops.cpp), the web app's track menu. One undo step each; tracks by index
+  std::vector<int> trackBlock(int track) const;                       // the track and, for a group, everything in it
+  bool editTracks(const std::vector<int>& ts, const char* label, const std::function<void(fm::Value&)>& f);
+  std::vector<std::string> duplicateTracks(const std::vector<int>& ts);  // each copy right after its track; the new ids
+  bool groupTracks(const std::vector<int>& ts, std::string* id = nullptr);
+  bool ungroup(int track);                                           // the group goes, its tracks stay
+  bool leaveGroup(int track);
+  std::string addReturn(const fm::Value& fx, int from);              // a return with this effect (null = none); from >= 0 sends to it
+  bool hasContent(int track) const;                                  // clips, effects or automation
+  // freeze: the track (its instrument or clips, and with `post` its effects up to the first one that listens to another
+  // track) is played from a recording. trackRenderScene = the scene that records it alone, before its fader; `mixer` keeps
+  // the track's own gain, width and phase in it (Bounce). A group is recorded with its members.
+  enum class Render { Post, Pre };
+  // upto >= 0 (Post): only the effects up to and with this one, the later ones stay live ("Freeze up to here")
+  std::string trackRenderScene(int track, Render mode, bool mixer, double sampleRate, int upto = -1) const;
+  double trackEnd(int track) const;                                  // the last sounding clip's end (0 = nothing)
+  double trackTail(int track, Render mode) const;                    // seconds to let it ring out
+  int liveFxFrom(int track, Render mode, int upto = -1) const;                      // Post: the first effect that stays live
+  bool freezeTrack(int track, Render mode, const std::string& buf, double gainDb, int upto = -1);
+  bool unfreezeTrack(int track);
+  bool placeBounce(int track, const std::string& buf, double gainDb, std::string* id = nullptr);  // the original is muted
+  // where an audio clip's recording lies in the song (a recording that is not warped plays at its own speed)
+  double recStart(const Clip& c) const;                             // the song beat its first sample would play at
+  std::vector<WarpPt> plainWarp(const Clip& c) const;               // warp markers that change nothing: the recording on the song's beats
+  double offSec(const Clip& c) const;                               // seconds of it (warped: of its warped sound) before the clip
+  // warp was switched on or off by an edit: the offset counts in the other beats from there (see edit.cpp)
+  static fm::Value warpSwitched(const fm::Value& before, fm::Value after, const TempoMap& tempo);
+  double beatsFor(double beat, double seconds) const;                // how many beats `seconds` from `beat` on take
+  // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); edits reach every copy (links.cpp).
   // unlinkClips: the clips are unique again. One undo step each; false = nothing changed.
   bool linkClips(const std::vector<std::string>& a, const std::vector<std::string>& b);
   int unlinkClips(const std::vector<std::string>& ids);
+  void shareLinked(fm::Tx& t);  // what an edit changed in a linked clip goes into its copies (song/links.cpp)
   fm::Value trackValue(int track) const;
   static fm::Value notesValue(const std::vector<ENote>& ns, double* end = nullptr);  // sorted, rounded, as setClipNotes writes  // an empty MIDI clip; "" when the track is not an instrument
 
@@ -318,49 +582,91 @@ class Song {
 
   // ---- changes (into the song value, then the typed copy is rebuilt)
   void setTrackFlag(int track, const char* key, bool on);  // "mute" | "solo"
+  bool anySolo() const;
+  bool clearSolos();  // every solo off, one undo step; false = nothing was soloed
   void setBpm(double bpm);
   void setLoop(bool on, double a, double b, bool live = false);
   // ---- the Mixer (stage 8). track = -1 means the master where it makes sense (fx). Each change rebuilds the typed copy.
   void setTrackNum(int track, const char* key, double v);       // "vol" | "pan"
   void setSend(int track, const std::string& ret, double level);
   void setSendPre(int track, const std::string& ret, bool pre);
+  // the Mixer's Throw: sends of several tracks, and what it wrote on their lanes (empty = nothing); one undo step
+  struct Throw { int track; std::string ret; double level; std::vector<Pt> pts; };
+  bool throwSends(const std::vector<Throw>& list, const std::string& label, bool amend);
   void setOut(int track, const std::string& out);               // "" = default (group or master)
   void setMixerWidth(int track, float w);                       // <= 0 = back to the Mixer's width
   void setMasterDb(double db);
+  void setPicture(int track, const std::string& view);  // a channel's own Mixer picture (track -1 = the Master), "" = the Mixer's
+  int ownPictures() const;     // how many channels have their own
+  void clearPictures();        // every channel follows the Mixer again
   void setFxOn(int track, int slot, bool on);
   void addFx(int track, const std::string& type, const std::vector<std::pair<std::string, double>>& defaults, int at = -1);
   void removeFx(int track, int slot);
   void moveFx(int track, int from, int to);
+  fm::Value fxValue(int track, int slot) const;                 // an effect with all its settings (null = none there)
+  void insertFx(int track, const fm::Value& fx, int at = -1);   // a copy of it, with ids of its own
+  void moveFxTo(int track, int slot, int toTrack, int at, bool copy);  // onto another track, or a copy: one undo step
+  void removeSend(int track, const std::string& ret);
+  // a new return track at the end with one effect; `from` (>= 0) sends to it at 50%. Returns its index.
+  int addReturn(const std::string& fxType, const std::vector<std::pair<std::string, double>>& defaults, int from);
+  bool outLoops(int track, const std::string& out) const;       // `out` already plays into this track
+  bool groupTrack(int track);                                   // puts one track (a group with its tracks) into a new group
   void setVcas(fm::Value list);                                 // S.vca = [{id,n,db,mute}]
   void setTrackVca(int track, const std::string& vca);          // "" = none
-  void setSongKey(const char* key, fm::Value v);                // any top-level key (S.snaps, S.hg...)
+  void setSongKey(const char* key, fm::Value v, const char* label = "Mixer");                // any top-level key (S.snaps, S.hg...)
+  long long exportSeed() const;                                // for a render: the song's seed, or -1 with Settings > Export > Fixed seed off
   void setMixValue(int track, const char* key, fm::Value v);  // any track key (snapshot recall)
   void recallMix(const fm::Value& tracksById, const fm::Value& master, bool lv, bool pn, bool ms, bool sd, bool fx);
 
   // ---- undo names: label() names the next Mixer step, amendNext() merges it into the newest
   void label(const std::string& l) { fLabel = l; }
-  void amendNext() { fAmend = true; }
+  void amendNext(bool on = true) { fAmend = on; }
   // task NGP5 (macros): the undo steps made since there were `steps` become one step named `label`
   bool squashSince(size_t steps, const std::string& label);  // the next change merges into the newest undo step (a slider drag)
   const fm::Store& history() const { return fStore; }
-  double vcaGain(const Track& t) const;  // the track's VCA level (1 = none)
+  double vcaGain(const Track& t) const;  // what the track's volume is multiplied by live: its VCA level and its fair match (1 = none)
+  // Fair compare: a device switched off with its level matched lifts or lowers its track by what it was adding. Only what
+  // you hear: not in the file, not in exports, not in undo, and gone as soon as the device is on again (from anywhere).
+  struct Fair { std::string fx; double gain = 1; };
+  std::unordered_map<std::string, Fair> fair;  // by track id
+  double fairGain(const std::string& trackId) const { auto i = fair.find(trackId); return i == fair.end() ? 1 : i->second.gain; }
   struct Vca { std::string id, name; double db = 0; bool mute = false; };
   std::vector<Vca> vcas;
 
   // The engine's scene (fm::scene, the C++ nbScene) as JSON text. audioDir: where the WAV files of the audio clips are
   // (written by writeAudio); "" = audio tracks go without clips.
-  std::string sceneJson(double sampleRate, const std::string& audioDir) const;
+  // live: with the launcher's clips on the launched tracks (what is heard); exports leave it off.
+  std::string sceneJson(double sampleRate, const std::string& audioDir, bool live = false) const;
+  fm::Value sceneLive(double sampleRate, const std::string& audioDir) const;  // the same, without making text of it
+  std::string sceneJsonLive(double sampleRate, const std::string& audioDir) const;  // what plays: with the fair matches
   // the same with only these tracks audible (a stem export: every other track is muted, group and return buses stay)
+  // one MIDI clip alone, as its instrument plays it: no other tracks, faders or effects (only what changes the notes);
+  // "" when there is nothing to hear, *plugin = its instrument is a plug-in (which can't play twice at once)
+  std::string clipScene(int track, int clip, double sampleRate, const std::string& audioDir, bool* plugin = nullptr) const;
   std::string sceneJsonOnly(double sampleRate, const std::string& audioDir, const std::vector<std::string>& trackIds) const;
+  // the same for a changed copy of this song (the assistant hears a change before it makes it); no ids = all tracks
+  std::string sceneJsonOf(const fm::Value& song, double sampleRate, const std::string& audioDir, const std::vector<std::string>& trackIds = {}) const;
+
+  // a part of the song alone, for a bounce that comes back as audio: the master chain, its level and headroom are left out (the
+  // audio passes them again when it plays). clips: only these (heard even when muted); empty = all of the tracks' clips.
+  // group: a group's own devices and level count, its tracks play as they do in the song. fx off (single tracks only): the raw
+  // clips or instrument, without the track's effects, level, pan, sends and automation (MIDI devices stay: they make notes).
+  // level off (single tracks only): the effects count, the track's own level, pan and sends do not. upTo >= 0: only the
+  // first upTo effects.
+  struct BouncePart { std::vector<std::string> tracks, clips; std::string group; bool fx = true, level = true; int upTo = -1; };
+  std::string sceneJsonPart(double sampleRate, const std::string& audioDir, const BouncePart& part) const;
 
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC
   // part), and as a WAV into the audio folder now so the engine plays it. Returns the buffer id ("" = failed).
-  std::string addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err);
+  std::string addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac = {});
+  // (flac: the same audio already encoded, 24 bit, when the caller did it off the UI thread)
   // the same with the caller's buffer id (Bounce / Commit name theirs); "" when the id is taken or not [A-Za-z0-9_-]
-  std::string addAudioAs(const std::string& id, const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err);
+  std::string addAudioAs(const std::string& id, const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac = {});
   // one undo step: an audio clip of buffer `buf` (len in beats from its frames) on `track` at `beat`; track < 0 = a new
   // audio track named `name` at the end. Returns the clip id ("" = failed); *trackOut = the track it went on.
   std::string addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut = nullptr);
+  // one undo step: a new audio track after track `after` (past a group's members, in its group; -1 = at the end) with one clip
+  std::string addAudioTrack(int after, const std::string& trackName, const std::string& buf, double beat, const std::string& clipName, const char* label, int* trackOut = nullptr);
   const std::string& audioDir() const { return fAudioDir; }
   // the pictures saved at the front of every .421 (preview/icon.png 512x512, preview/wide.png 1280x720, read by the
   // Finder / Explorer thumbnail extensions), as {name, png}; set by the app's file services (empty = none)
@@ -391,16 +697,28 @@ class Song {
  private:
   void rebuild();
   void readTempo();
+  void readLive();
+  void restate(const fm::Value& root);
+  static fm::Value songView(const fm::Value& root);      // the song's clips on the tracks, whatever was shown
+  static fm::Value cutAtPageEnd(const fm::Value& root);  // what plays of a shown Live page
   void commitRoot(const fm::Value& R, const char* label);
   bool fAmend = false;
   std::string fLabel;
   void readSes();
+  void readShelf();
   void setTrackKey(int track, const char* key, fm::Value v);
   void mixSet(const char* label, int track, const char* key, fm::Value v);  // track -1: a top-level key; null v erases
   void editFx(const char* label, int track, const std::function<void(std::vector<fm::Value>&)>& f);
   fm::Store fStore;
+  void putHistory(const fm::pf::History& h);
+  fm::pf::History history4File() const;
+  mutable fm::pf::PieceCache fPieces;  // the pieces of the last save: what did not change since is not written out again
+  std::map<std::string, fm::Value> fVersions;      // versions made since the file was read (they share all that did not change)
+  mutable std::set<std::string> fFileIds;          // the versions in fFile
+  mutable bool fFileIdsKnown = false;
   fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
   uint64_t fSavedSeq = 0;
+  bool fViewDirty = false;
   bool fLive = false;
   fm::Tx tx(const char* label, bool live);
   bool done(fm::Tx& t, bool live);
@@ -409,13 +727,28 @@ class Song {
   mutable std::unordered_map<std::string, std::string> fCovers;  // cover pictures seen in this session (SHA-256 -> JPEG or PNG bytes)
   void addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const;
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
-  std::string sceneFrom(const fm::Value& song, double sr, const std::string& audioDir) const;
+  fm::Value sceneFrom(const fm::Value& song, double sr, const std::string& audioDir, const PlayClips* over = nullptr, const BouncePart* part = nullptr) const;
 };
 
+// a stored clip cut `loc` beats after its start: both pieces, envelopes and fades included
+const std::vector<std::string>& loopEnvKeys();                      // vol, pan, cut, res
+double envLoopLen(const Clip& c, const std::string& key);           // the envelope's own length, or the clip's
+std::vector<Pt> loopEnvWindow(const std::vector<Pt>& pts, double L, double ph, double len);  // ph..ph+len of dots that repeat every L beats, from 0
+fm::Value bakeLoopEnv(const fm::Value& clip, double from);          // own-length envelopes written out over the clip; from = beats since the launch point
+std::vector<Pt> loopEnvShape(const std::string& key, const std::string& shape, double L);  // up down tri sine gate flat
+fm::Value ptsValue(const std::vector<Pt>& pts);
+// cut `loc` beats after its start, where it stands in the song (the tempo changes: see cutClip)
+void cutClipBy(const fm::Value& c, double loc, fm::Value& a, fm::Value& b, const TempoMap& tempo);
 SkColor parseColor(std::string_view css, SkColor fallback);
 
 // task NUI13 (ARA, as the page's nbAraFx): when set, the first plug-in on an audio track that the filter says offers ARA
 // (by its bundle path and uid) gets "ara":true in the scene and plays the track's clips. Null = off (the default).
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok);
+// Settings > Audio > Internal headroom and Bit-perfect: how much quieter than its fader the master runs (-6 dB as it comes).
+// The scene (playing and exports) and every live move of the master level read it here.
+void setHeadroomDb(double db);
+double headroomDb();
+inline bool fixedSeed = true;   // Settings > Export > Fixed seed
+double masterGainAt(double db);  // the master fader's dB as the engine's gain (-60 = off)
 
 }  // namespace fn::song

@@ -1,7 +1,6 @@
 // Fortuan Native (task NUI stage 15): plain audio buffers for the analysis features (stems, listening, mix checks):
-// WAV read/write, resampling, mono, and one radix-2 FFT. Not real-time code: these run on job threads.
+// WAV read/write, resampling, mono. Not real-time code: these run on job threads. The FFT is dsp/al_fft.h (RealFft).
 #pragma once
-#include <complex>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -21,14 +20,12 @@ struct Audio {
 
 bool readWav(const std::string& path, Audio& out, std::string& err);  // PCM 16/24/32, float 32/64, any channels (keeps 2)
 bool writeWav(const std::string& path, const Audio& a, std::string& err);  // float 32
-Audio resample(const Audio& a, double sr);          // windowed-sinc (16 taps a side); same rate = copy
+Audio resample(const Audio& a, double sr);          // dsp/al_resample.h; same rate = copy
 Audio stereo(const Audio& a);                       // mono -> two equal channels
 std::vector<float> mono(const Audio& a);
 double peakOf(const Audio& a);
 double rmsDb(const float* x, size_t n);
 
-// In place, n a power of two; inverse = true divides by n.
-void fft(std::vector<std::complex<double>>& x, bool inverse = false);
 inline size_t pow2At(size_t n) { size_t p = 1; while (p < n) p <<= 1; return p; }
 
 }  // namespace fn::ai

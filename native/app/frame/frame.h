@@ -70,6 +70,8 @@ class AppFrame {
   std::function<bool()> reopenLast;  // a song with unsaved work comes back as it was; false = there is none, the project file opens
   std::function<std::string()> snapshotProject;                 // the project as bytes for the Time Machine ("" = none open)
   std::function<void(const std::string& data, const std::string& label)> restoreProject;
+  std::function<TimeMachineHooks()> timeMachineFor;  // the open song's versions and what the window can do with them
+  std::function<bool()> keepVersion;                 // a version by hand, now (false = no song is open)
   HistoryModel* history = nullptr;
   std::function<double()> engineLoad;   // the sound engine's load in %, as the CPU meter shows it (-1 or unset = no engine)
   std::function<std::vector<std::string>()> engineLines;        // report lines from the engine (CPU, heaviest tracks)
@@ -89,8 +91,13 @@ class AppFrame {
   Host& fHost;
   ui::Window& fWin;
   Benchmark fBench;
+  bool saidLater(const std::string& version) const;
+  bool offerUpdate();           // opens the Updates window; false = not now
   double fUpdateLook = -1;
+  bool fStarting = false;       // the splash is up: no look for updates yet
+  bool fOffer = false;          // a new version was found at a bad moment: its window is still to come
   ui::View* fClock = nullptr;
+  int fLookFader = 0;  // the fader design the look in use brought
   std::filesystem::path safeNextFile() const;  // its presence starts the next run in safe mode
   bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false;
   friend class ClockView;

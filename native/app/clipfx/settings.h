@@ -10,23 +10,23 @@
 #include <string>
 #include <vector>
 
+#include "song/tempo.h"
 #include "value.h"
 
 namespace fn::clipfx {
 
 struct GainPt { double x = 0, v = 0, c = 0; };  // beats of the clip's audio, dB, bend
 struct FxSpec {
-  std::string id, type;  // type: eq | comp | reverb | delay
+  std::string id, type;  // a device of the catalog (devices/catalog.json)
   bool on = true;
-  std::vector<std::pair<std::string, double>> p;
-  double get(const std::string& k, double d) const { for (auto& q : p) if (q.first == k) return q.second; return d; }
+  fm::Value p;           // its settings, as on a track
 };
 struct SlicePad { int i = 0; bool r = false, m = false; int x = 1; double st = 0, g = 0; };  // source slice, reverse, mute, stutter, semitones, dB
 struct SliceSet {
   bool on = false;
-  std::string by = "hits";  // hits | grid | bars
+  std::string by = "hits";  // hits | grid | bars | equal (n equal parts)
   double gr = 1;            // grid size, beats
-  int n = 1;                // bars per slice
+  int n = 1;                // bars per slice, or how many equal parts
   std::vector<SlicePad> p;  // play order
   int seed = 1;
   double amt = 0;
@@ -48,10 +48,22 @@ struct ClipJob {
   WarpSet warp;
   fm::Value clip;  // the whole clip value (registered stages read their own keys from it)
   double spb() const { return 60.0 / bpm; }
+  // Where the clip is in a song with tempo changes (task W2-F; without them `tempo` is off and all of this is beats x spb()).
+  // len and everything measured from the clip's start are song beats; off counts song beats when warp is on, else beats of
+  // the first tempo (a recording that is not warped plays at its own speed).
+  double start = 0, bar = 4;  // song beat; the length of the bars there
+  song::TempoMap tempo;
+  double secAt(double beats) const { return tempo.on() ? tempo.span(start, start + beats) : beats * spb(); }  // seconds after the clip's start
+  double beatsAt(double sec) const { return tempo.on() ? tempo.beatOf(tempo.secOf(start) + sec) - start : sec / spb(); }
+  double offSec() const { return tempo.on() && warp.on ? tempo.span(start - off, start) : off * spb(); }
+  double lenSec() const { return secAt(len); }
+  double spbHere() const { return tempo.on() ? 60.0 / tempo.bpmAt(start) : spb(); }  // effects that repeat in time
   bool fxOn() const { for (auto& f : fx) if (f.on) return true; return false; }
 };
 
-ClipJob parseClip(const fm::Value& clip, double bpm);
+ClipJob parseClip(const fm::Value& clip, double bpm, const song::TempoMap* tempo = nullptr, const song::SigMap* sigs = nullptr);
+// the tempo over the clip, as text ("" without tempo changes): the same clip under the same tempo needs no new render
+std::string tempoKey(const ClipJob& j);
 // the stages of the Audio Clip device that need a render (registered stages add theirs: see pipeline.h)
 bool builtinActive(const ClipJob& j);
 // the render's identity: everything that changes the rendered audio (gain and fades are played live, not in it)
@@ -61,7 +73,12 @@ std::string renderKey(const ClipJob& j);
 fm::Value gainLineValue(const std::vector<GainPt>& pts);
 fm::Value fxValue(const std::vector<FxSpec>& fx);
 fm::Value sliceValue(const SliceSet& s);
-FxSpec makeFx(const std::string& type);  // defaults of a built-in Clip FX effect
-const std::vector<std::pair<std::string, std::string>>& fxTypes();  // type, shown name
+// the effects at the top of the Add menu, with the short names they have there; the menu holds every other one by group
+const std::vector<std::pair<std::string, std::string>>& fxTypes();
+FxSpec makeFx(const std::string& type);  // a fresh device: the catalog's defaults
+// Clip FX had small effects of its own until 1.815 (EQ lo/mid/mf/hi, Compressor thr/att/rel/mk, Reverb size, Delay and
+// Timeless delay fb with the time in beats).
+// Songs keep opening: such an entry becomes the engine's device of the same kind, set to sound alike. True = it was one.
+bool upgradeOldFx(FxSpec& f, double bpm);
 
 }  // namespace fn::clipfx

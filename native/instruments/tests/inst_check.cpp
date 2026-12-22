@@ -225,6 +225,32 @@ int main(int argc, char** argv) {
             if (!ok) fails++;
         }
     }
+    // task W2-A: the Drum kit's choke. A long pad rings, then another one plays: what is left of the first after it (1.1 to 1.4 s)
+    if (makeInstrument("drums")) {
+        auto left = [&](const char* longPad, const char* c1, const char* shortPad, const char* c2) {
+            const std::string pads = std::string("{\"preset\":\"drums\",\"pads\":[{\"type\":\"") + longPad + "\",\"dec\":4,\"lvl\":1,\"k\":{\"len\":2,\"tail\":100}" + c1 +
+                "},{\"type\":\"" + shortPad + "\",\"dec\":0.5,\"lvl\":1" + c2 + "}]}";
+            al::JValue v; std::string err;
+            auto K = fresh("drums");
+            if (!al::parseJson(pads, v, err)) return -1.0;
+            K->setJson(v);
+            const Render r = render(*K, {{.1, .1, 36, 1}, {.6, .05, 37, 1}}, 128, 1.5, 0);
+            double m = 0;
+            for (size_t i = (size_t)(1.1 * SR); i < (size_t)(1.4 * SR); i++) m = std::max(m, (double)std::fabs(r.L[i]));
+            return m;
+        };
+        const char *g1 = ",\"chk\":\"1\"", *g2 = ",\"chk\":\"2\"", *never = ",\"chk\":\"off\"";
+        struct { const char* what; double v; bool rings; } T[] = {
+            {"crash, no choke set", left("crash", "", "cowbell", ""), true}, {"crash and cowbell in group 1", left("crash", g1, "cowbell", g1), false},
+            {"crash in group 1, cowbell in 2", left("crash", g1, "cowbell", g2), true}, {"Kick designer and rim in group 1", left("kd", g1, "rim", g1), false},
+            {"Kick designer, no choke set", left("kd", "", "rim", ""), true}, {"open and closed hat as always", left("ohat", "", "chat", ""), false},
+            {"open hat that is never choked", left("ohat", never, "chat", ""), true}};
+        for (auto& t : T) {
+            const bool ok = t.rings ? t.v > .002 : t.v >= 0 && t.v < 1e-5;
+            std::printf("choke    %s %s: %.5f left\n", ok ? "ok  " : "FAIL", t.what, t.v);
+            if (!ok) fails++;
+        }
+    }
     // task NI: every preset of the instruments task NI ported, as the project hands it (setJson): one low and one
     // middle note with their lengths, then a long tail. Each one: finite, sounds (peak above -40 dB), no runaway (peak
     // under +3 dB), ends (last 100 ms under -100 dB), and no click at the note's start or end (the biggest sample step in

@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 16): see audio.h.
 #include "files/audio.h"
+#include "../../dsp/al_level.h"
+#include "../../dsp/al_loudness.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,6 +15,8 @@
 #define DR_MP3_IMPLEMENTATION
 #define DR_MP3_NO_STDIO
 #include "dr_libs/dr_mp3.h"
+#include "files/m4a.h"
+#include "files/ogg.h"
 
 extern "C" {
 #include "layer3.h"
@@ -79,6 +83,10 @@ struct Bits {
   void sput(int64_t v, int bits) { put((uint32_t)(v & ((bits == 32) ? 0xffffffffu : ((1u << bits) - 1))), bits); }
   void zeros(uint64_t k) { while (k >= 32) { put(0, 32); k -= 32; } put(0, (int)k); }
   void align() { if (n) put(0, 8 - n); }
+  void add(const Bits& o) {
+    for (char c : o.out) put((uint8_t)c, 8);
+    if (o.n) put((uint32_t)(o.acc & ((1u << o.n) - 1)), o.n);
+  }
 };
 uint8_t crc8(const uint8_t* p, size_t n) {
   uint8_t c = 0;
@@ -106,27 +114,43 @@ int64_t residual(const int32_t* x, size_t i, int order) {
     default: return (int64_t)x[i] - 4 * (int64_t)x[i - 1] + 6 * (int64_t)x[i - 2] - 4 * (int64_t)x[i - 3] + x[i - 4];
   }
 }
-void subframe(Bits& b, const int32_t* x, size_t n, int bps) {
+inline uint64_t folded(int64_t r) { return (uint64_t)(r >= 0 ? 2 * r : -2 * r - 1); }
+// a channel's block: the best of silence, plain samples and the five fixed predictors. parts = up to 2^parts Rice partitions,
+// each with a parameter of its own (0 = one for the whole block)
+void subframe(Bits& b, const int32_t* x, size_t n, int bps, int parts) {
   bool constant = true;
   for (size_t i = 1; i < n && constant; ++i) constant = x[i] == x[0];
   if (constant) { b.put(0, 8); b.sput(x[0], bps); return; }  // 0 | 000000 | 0, then the value
-  int best = -1;
+  int best = -1, bestP = 0;
   uint64_t bestBits = (uint64_t)n * bps;  // verbatim
-  int bestK = 0;
+  std::vector<int> bestK;
   const int maxOrder = (int)std::min<size_t>(4, n - 1);
+  std::vector<uint64_t> u(n);
+  std::vector<int> ks;
   for (int o = 0; o <= maxOrder; ++o) {
-    uint64_t sum = 0;
-    for (size_t i = o; i < n; ++i) { int64_t r = residual(x, i, o); sum += (uint64_t)(r >= 0 ? 2 * r : -2 * r - 1); }
-    const size_t m = n - o;
-    double mean = (double)sum / (double)std::max<size_t>(1, m);
-    int k0 = mean > 1 ? (int)std::floor(std::log2(mean)) : 0;
-    for (int k = std::max(0, k0 - 1); k <= std::min(30, k0 + 2); ++k) {
-      uint64_t bits = 6 + 2 + 4 + 5 + (uint64_t)o * bps + (uint64_t)m * (k + 1);
-      // sum(u >> k): bounded by sum >> k plus rounding; computed exactly
-      uint64_t q = 0;
-      for (size_t i = o; i < n; ++i) { int64_t r = residual(x, i, o); q += (uint64_t)(r >= 0 ? 2 * r : -2 * r - 1) >> k; }
-      bits += q;
-      if (bits < bestBits) { bestBits = bits; best = o; bestK = k; }
+    for (size_t i = o; i < n; ++i) u[i] = folded(residual(x, i, o));
+    for (int p = 0; p <= parts; ++p) {
+      const size_t each = n >> p;
+      if (each << p != n || each <= (size_t)o) break;
+      uint64_t bits = 6 + 2 + 2 + 4 + (uint64_t)o * bps;
+      ks.clear();
+      for (size_t part = 0; part < (size_t)1 << p; ++part) {
+        const size_t from = part ? part * each : (size_t)o, to = (part + 1) * each;
+        uint64_t sum = 0, least = ~0ull;
+        for (size_t i = from; i < to; ++i) sum += u[i];
+        const double mean = (double)sum / (double)(to - from);
+        const int k0 = mean > 1 ? (int)std::floor(std::log2(mean)) : 0;
+        int kBest = 0;
+        for (int k = std::max(0, k0 - 1); k <= std::min(30, k0 + 2); ++k) {
+          uint64_t q = (uint64_t)(to - from) * (k + 1);
+          for (size_t i = from; i < to; ++i) q += u[i] >> k;
+          if (q < least) { least = q; kBest = k; }
+        }
+        ks.push_back(kBest);
+        bits += 5 + least;
+        if (bits >= bestBits) break;
+      }
+      if (bits < bestBits) { bestBits = bits; best = o; bestP = p; bestK = ks; }
     }
   }
   if (best < 0) {  // verbatim
@@ -136,29 +160,40 @@ void subframe(Bits& b, const int32_t* x, size_t n, int bps) {
   }
   b.put((uint32_t)((8 + best) << 1), 8);  // 0 | 001xxx | 0
   for (int i = 0; i < best; ++i) b.sput(x[i], bps);
-  b.put(1, 2);       // RICE2: 5-bit parameters
-  b.put(0, 4);       // one partition
-  b.put((uint32_t)bestK, 5);
-  for (size_t i = best; i < n; ++i) {
-    int64_t r = residual(x, i, best);
-    uint64_t u = (uint64_t)(r >= 0 ? 2 * r : -2 * r - 1);
-    b.zeros(u >> bestK);
-    b.put(1, 1);
-    if (bestK) b.put((uint32_t)(u & ((1ull << bestK) - 1)), bestK);
+  b.put(1, 2);                 // RICE2: 5-bit parameters
+  b.put((uint32_t)bestP, 4);   // 2^bestP partitions
+  const size_t each = n >> bestP;
+  for (size_t part = 0; part < bestK.size(); ++part) {
+    const int k = bestK[part];
+    b.put((uint32_t)k, 5);
+    for (size_t i = part ? part * each : (size_t)best; i < (part + 1) * each; ++i) {
+      const uint64_t v = folded(residual(x, i, best));
+      b.zeros(v >> k);
+      b.put(1, 1);
+      if (k) b.put((uint32_t)(v & ((1ull << k) - 1)), k);
+    }
   }
 }
 
 }  // namespace
 
 std::string encodeFlac(const Pcm& in, int bits) {
-  bits = bits <= 16 ? 16 : 24;
+  WriteOpts o;
+  o.bits = bits;
+  o.flacBest = false;
+  return encodeFlac(in, o);
+}
+std::string encodeFlac(const Pcm& in, const WriteOpts& o) {
+  const int bits = o.bits <= 16 ? 16 : 24;
   const int ch = in.channels();
   const size_t frames = in.frames();
   const uint32_t block = 4096;
-  Rng rng(0x2f6b3a1u);
+  Rng rng(o.seed);
   std::vector<int32_t> q[2];
-  quantize(in.L, bits, true, false, rng, q[0]);
-  if (ch == 2) quantize(in.R, bits, true, false, rng, q[1]);
+  quantize(in.L, bits, o.dither, o.shape, rng, q[0]);
+  if (ch == 2) quantize(in.R, bits, o.dither, o.shape, rng, q[1]);
+  const int parts = o.flacBest ? 6 : 0;
+  std::vector<int32_t> mid, side;
   Bits b;
   b.out = "fLaC";
   b.put(0x80, 8);  // last metadata block, STREAMINFO
@@ -176,17 +211,36 @@ std::string encodeFlac(const Pcm& in, int bits) {
   uint32_t num = 0;
   for (size_t at = 0; at < frames; at += block, ++num) {
     const size_t n = std::min<size_t>(block, frames - at);
+    // two channels: apart, or one of them (or their middle) with the difference, whichever is the shortest
+    Bits sub[2];
+    int how = ch - 1;
+    if (ch == 2 && o.flacBest) {
+      const int32_t *l = q[0].data() + at, *r = q[1].data() + at;
+      mid.resize(n); side.resize(n);
+      for (size_t i = 0; i < n; ++i) { side[i] = l[i] - r[i]; mid[i] = (int32_t)(((int64_t)l[i] + r[i]) >> 1); }
+      Bits L, R, M, S;
+      subframe(L, l, n, bits, parts); subframe(R, r, n, bits, parts);
+      subframe(M, mid.data(), n, bits, parts); subframe(S, side.data(), n, bits + 1, parts);
+      auto size = [](const Bits& a) { return a.out.size() * 8 + (size_t)a.n; };
+      const size_t c[4] = {size(L) + size(R), size(L) + size(S), size(S) + size(R), size(M) + size(S)};
+      const int k = (int)(std::min_element(c, c + 4) - c);
+      how = k == 0 ? 1 : 7 + k;  // 8 left + side, 9 side + right, 10 middle + side
+      sub[0] = std::move(k == 2 ? S : k == 3 ? M : L);
+      sub[1] = std::move(k == 0 || k == 2 ? R : S);
+    } else {
+      for (int c = 0; c < ch; ++c) subframe(sub[c], q[c].data() + at, n, bits, parts);
+    }
     const size_t start = b.out.size();
     b.put(0xFFF8, 16);                   // sync, fixed block size
     b.put(0x7, 4);                       // block size: 16 bits at the end of the header
     b.put(0x0, 4);                       // sample rate: from STREAMINFO
-    b.put((uint32_t)(ch - 1), 4);        // independent channels
+    b.put((uint32_t)how, 4);
     b.put(bits == 16 ? 4 : 6, 3);
     b.put(0, 1);
     utf8Num(b, num);
     b.put((uint32_t)(n - 1), 16);
     b.put(crc8((const uint8_t*)b.out.data() + start, b.out.size() - start), 8);
-    for (int c = 0; c < ch; ++c) subframe(b, q[c].data() + at, n, bits);
+    for (int c = 0; c < ch; ++c) b.add(sub[c]);
     b.align();
     uint16_t crc = crc16((const uint8_t*)b.out.data() + start, b.out.size() - start);
     b.put(crc, 16);
@@ -255,6 +309,14 @@ bool readAudioBytes(const std::string& s, Pcm& out, std::string& err) {
     drflac_free(f, nullptr);
     return true;
   }
+  if (isOgg(s)) {
+    int64_t total = 0;
+    return readOgg(s, INT64_MAX, out.L, out.R, out.sr, total, err);
+  }
+  if (isM4a(s)) {
+    int64_t total = 0;
+    return readM4a(s, INT64_MAX, out.L, out.R, out.sr, total, err);
+  }
   const bool sync = s.size() >= 4 && (uint8_t)s[0] == 0xFF && ((uint8_t)s[1] & 0xE6) == 0xE2;  // a layer III frame
   if (sync || (s.size() >= 10 && s.compare(0, 3, "ID3") == 0)) {
     // the encoder's silence at both ends (LAME and Info tags) is taken off by dr_mp3, so loops stay in time
@@ -285,7 +347,7 @@ bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string&
   b.clear();
   const int ch = in.channels();
   const size_t n = in.frames();
-  if (o.format == Format::Flac) { b = encodeFlac(in, o.bits >= 24 ? 24 : 16); return true; }
+  if (o.format == Format::Flac) { b = encodeFlac(in, o); return true; }
   if (o.format == Format::Mp3) {
     const int sr = (int)std::lround(in.sr);
     if (shine_check_config(sr, o.mp3Kbps) < 0) { err = "MP3 takes 32, 44.1 or 48 kHz (this export is at " + std::to_string(sr) + " Hz)"; return false; }
@@ -368,89 +430,18 @@ bool writeAudio(const std::string& path, const Pcm& in, const WriteOpts& o, std:
 
 // ---- loudness (ITU-R BS.1770-4) and true peak
 namespace {
-struct Biquad {
-  double b0, b1, b2, a1, a2, z1 = 0, z2 = 0;
-  double run(double x) { double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
-};
-void kWeighting(double fs, Biquad& s1, Biquad& s2) {
-  double f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
-  double K = std::tan(kPi * f0 / fs), Vh = std::pow(10.0, G / 20.0), Vb = std::pow(Vh, 0.4996667741545416);
-  double a0 = 1.0 + K / Q + K * K;
-  s1 = {(Vh + Vb * K / Q + K * K) / a0, 2.0 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0, 2.0 * (K * K - 1.0) / a0, (1.0 - K / Q + K * K) / a0};
-  f0 = 38.13547087602444;
-  Q = 0.5003270373238773;
-  K = std::tan(kPi * f0 / fs);
-  a0 = 1.0 + K / Q + K * K;
-  s2 = {1.0, -2.0, 1.0, 2.0 * (K * K - 1.0) / a0, (1.0 - K / Q + K * K) / a0};
-}
-double integratedLufs(const Pcm& in) {
-  const size_t seg = (size_t)std::max(1.0, std::round(in.sr * 0.1)), n = in.frames();
-  if (n < seg * 4) return -70;
-  std::vector<double> segSum(n / seg, 0.0);
-  for (int c = 0; c < in.channels(); ++c) {
-    Biquad a, b;
-    kWeighting(in.sr, a, b);
-    const std::vector<float>& x = c ? in.R : in.L;
-    for (size_t i = 0; i < segSum.size() * seg; ++i) { double y = b.run(a.run(x[i])); segSum[i / seg] += y * y; }
-  }
-  std::vector<double> blocks;
-  for (size_t i = 0; i + 4 <= segSum.size(); ++i) blocks.push_back((segSum[i] + segSum[i + 1] + segSum[i + 2] + segSum[i + 3]) / (4.0 * seg));
-  auto lufs = [](double z) { return z > 0 ? -0.691 + 10 * std::log10(z) : -200.0; };
-  double sum = 0;
-  int cnt = 0;
-  for (double z : blocks) if (lufs(z) > -70) { sum += z; ++cnt; }
-  if (!cnt) return -70;
-  const double rel = lufs(sum / cnt) - 10;
-  sum = 0;
-  cnt = 0;
-  for (double z : blocks) if (lufs(z) > -70 && lufs(z) > rel) { sum += z; ++cnt; }
-  return cnt ? lufs(sum / cnt) : -70;
-}
-// 4x oversampled peak per sample (the largest of the sample and the three points after it), both channels together
-constexpr int kTaps = 8;  // per side
-struct Interp {
-  float h[3][2 * kTaps];
-  Interp() {
-    for (int ph = 1; ph <= 3; ++ph)
-      for (int k = 0; k < 2 * kTaps; ++k) {
-        double t = (k - (kTaps - 1)) - ph / 4.0;  // offset of tap k from the point i + ph/4
-        double s = t == 0 ? 1 : std::sin(kPi * t) / (kPi * t);
-        double w = 0.5 + 0.5 * std::cos(kPi * t / kTaps);
-        h[ph - 1][k] = (float)(s * w);
-      }
-  }
-};
+// 4x oversampled peak around every sample, both channels together
 void peakEnvelope(const Pcm& in, std::vector<float>& env) {
-  static const Interp I;
-  const size_t n = in.frames();
-  env.assign(n, 0.f);
-  for (int c = 0; c < in.channels(); ++c) {
-    const std::vector<float>& x = c ? in.R : in.L;
-    for (size_t i = 0; i < n; ++i) {
-      float m = std::fabs(x[i]);
-      if (m > 1e-6f || (i + 1 < n && std::fabs(x[i + 1]) > 1e-6f)) {
-        for (int ph = 0; ph < 3; ++ph) {
-          float acc = 0;
-          for (int k = 0; k < 2 * kTaps; ++k) {
-            const long j = (long)i + k - (kTaps - 1);
-            if (j >= 0 && j < (long)n) acc += I.h[ph][k] * x[(size_t)j];
-          }
-          m = std::max(m, std::fabs(acc));
-        }
-      }
-      env[i] = std::max(env[i], m);
-    }
-  }
+  env.assign(in.frames(), 0.f);
+  for (int c = 0; c < in.channels(); ++c) al::dsp::truePeakEnvelope(c ? in.R.data() : in.L.data(), in.frames(), env.data());
 }
 double db(double lin) { return lin > 1e-6 ? 20 * std::log10(lin) : -120; }
 }  // namespace
 
 Loudness measure(const Pcm& in) {
   Loudness r;
-  r.integrated = integratedLufs(in);
-  float sp = 0;
-  for (float v : in.L) sp = std::max(sp, std::fabs(v));
-  for (float v : in.R) sp = std::max(sp, std::fabs(v));
+  r.integrated = std::max(-70.0, al::dsp::integratedLufs(in.L.data(), in.channels() > 1 ? in.R.data() : nullptr, in.frames(), in.sr));
+  const float sp = std::max(al::dsp::peak(in.L.data(), in.L.size()), al::dsp::peak(in.R.data(), in.R.size()));
   r.samplePeak = db(sp);
   std::vector<float> env;
   peakEnvelope(in, env);

@@ -61,6 +61,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "../dsp/al_biquad.h"
 #include "../engine/core/device.h"   // NodeFloatState
 #include "inst_dsp.h"
 #include "instrument.h"
@@ -561,6 +562,7 @@ struct Echo {
 
 class ProximaCentauri : public Instrument {
 public:
+    bool restsExact() const override { return false; }   // its clocks run on while it is silent
     ProximaCentauri() {
         for (const ParamInfo& pi : params()) vals_[pi.key] = pi.def;   // every key exists: a live set() never allocates
         tab_ = as3::tableOf("Core");   // R4: the contract's default isotope (AS1 run 4)
@@ -765,10 +767,9 @@ protected:
         dl_[0].assign(dSize_, 0.0); dl_[1].assign(dSize_, 0.0); dw_ = 0;
         for (double& x : lp_) x = 0;
         {   // the side's two-pole Butterworth high pass at 150 Hz (dsp doc 2.6)
-            const double w0 = as3::kTau * 150 / sr_, cs = std::cos(w0), al = std::sin(w0) / (2 * 0.7071067811865476), a0 = 1 + al;
-            hb0_ = (1 + cs) / 2 / a0; hb1_ = -(1 + cs) / a0; hb2_ = hb0_; ha1_ = -2 * cs / a0; ha2_ = (1 - al) / a0;
+            al::dsp::Biquad::highpass(150, 0.7071067811865476, sr_).coefs(hc_);
+            hb0_ = hc_[0]; hb1_ = hc_[1]; hb2_ = hc_[2]; ha1_ = hc_[3]; ha2_ = hc_[4];
             hx1_ = hx2_ = hy1_ = hy2_ = 0;
-            hc_[0] = hb0_; hc_[1] = hb1_; hc_[2] = hb2_; hc_[3] = ha1_; hc_[4] = ha2_;
         }
         // R3: the Field and the Echo (their lines sized here), the Abduction, the Waves' clock
         field_.prepare(sr_); echo_.prepare(sr_); fieldOn_ = echoOn_ = false;
@@ -1450,8 +1451,8 @@ private:
         const double Lsec = Ls / sr_, kOn = std::min(1.0, 0.40 * Lsec / std::max(sOn, 1e-9)), kCo = std::min(1.0, 0.35 * Lsec / std::max(sCo, 1e-9));
         auto vowel = [&](double a, double b) { seg(a, v1, VG, nullptr, false); if (s.nvo > 1) seg(a + 0.5 * (b - a), v2, VG, nullptr, false); };
         auto bpf = [&](as3::Spk& k, double f, double Q) {
-            const double w = as3::kTau * std::min(f, 0.45 * sr_) / sr_, a = std::sin(w) / (2 * Q), a0 = 1 + a;
-            k.b0 = a / a0; k.b2 = -a / a0; k.a1 = -2 * std::cos(w) / a0; k.a2 = (1 - a) / a0;
+            const auto q = al::dsp::Biquad::bandpass(std::min(f, 0.45 * sr_), Q, sr_);
+            k.b0 = q.b0; k.b2 = q.b2; k.a1 = q.a1; k.a2 = q.a2;
         };
         double tt = 0;
         const int nc = s.non + s.nco;

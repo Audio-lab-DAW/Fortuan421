@@ -12,6 +12,7 @@
 #include <string>
 
 #include "core/app_core.h"
+#include "mixer/cables.h"
 #include "mixer/mixer.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
@@ -147,6 +148,9 @@ int main(int argc, char** argv) {
       check(std::fabs(pl.getNum("w", -1) - M->winRect().width()) < 1.5f && std::fabs(pl.getNum("x", -1) - M->place().x()) < 1.5f,
             "the Mixer's place and size are saved (" + pl.dump() + ")");
     }
+    // the tab stands on the window, so it covers no group name; beside it the arrangement gets the mouse
+    check(M->stripsArea()->winRect().top() >= M->winRect().top() + M->tabRect().bottom() - 0.5f, "the tab covers nothing of the channels");
+    check(!M->hitSelf({M->tabRect().left() - 20, 5}) && M->hitSelf({M->tabRect().left() + 4, 5}) && M->hitSelf({20, 60}), "beside the tab the clicks go to the arrangement");
     check(M->winRect().width() < W - 100, "the arrangement shows beside the floating Mixer");
     SkRect t1 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
     drag(t1.left() + 6, t1.centerY(), -2000, -2000, 6);
@@ -237,6 +241,17 @@ int main(int argc, char** argv) {
   check(A->engine().paramsSent >= par0 + 5, "the fader moves the engine live (" + std::to_string(A->engine().paramsSent - par0) + " params)");
   check((int)A->stats.loads == loads0, "a fader move needs no new scene");
   double msDrag = med(dragMs);
+  {  // the number beside the cap is all that shows while a fader is dragged
+    const size_t layers = app.ui().layers().size();
+    app.pointer({PointerEvent::Move, fx, fy - 40});
+    app.pointer({PointerEvent::Down, fx, fy - 40, 0, 1, 0});
+    app.pointer({PointerEvent::Move, fx, fy + 10, 0, 1, 0});
+    settle(0.1);
+    check(app.ui().layers().size() == layers, "nothing pops up over a fader while it is dragged");
+    shot("fader-drag");
+    app.pointer({PointerEvent::Up, fx, fy + 10, 0, 1, 0});
+    settle(0.1);
+  }
   click(fx, sw.top() + s0->faderRect().centerY(), 2);
   check(std::fabs(S->tracks[0].vol - 1.0) < 1e-6, "double-click on the fader = 0 dB");
   // pan
@@ -280,9 +295,10 @@ int main(int argc, char** argv) {
   std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (!tile && k->tip == "Compressor") tile = k.get(); find(k.get()); } };
   if (M->lastLayer) find(M->lastLayer);
   check(tile != nullptr, "the grid has a Compressor tile");
-  bool silent = false;
-  for (auto& [cat, types] : ui::fxCategories()) for (auto& t : types) silent |= t == "sdly" || t == "rmat" || t == "fila" || t == "cortex";
-  check(!silent && ui::fxInfo("sdly"), "the grid leaves out effects that do nothing; a slot that holds one keeps its name");
+  bool silent = false, delay = false;
+  for (auto& [cat, types] : ui::fxCategories()) for (auto& t : types) delay |= t == "sdly";
+  for (auto& [cat, types] : ui::fxCategories()) for (auto& t : types) silent |= t == "rmat" || t == "cortex";
+  check(!silent && delay && ui::fxInfo("sdly"), "the grid leaves out effects that do nothing and offers Sample Delay");
   int loads1 = (int)A->stats.loads;
   if (tile) { SkRect tr = tile->winRect(); click(tr.centerX(), tr.centerY()); }
   settle(0.3);
@@ -314,6 +330,29 @@ int main(int argc, char** argv) {
     S->setSendPre(0, S->tracks[ret].id, true);
     M->commit(true);
     check(S->sceneJson(48000, "").find("\"pre\":true") != std::string::npos, "a pre-fader send goes to the engine as pre");
+    const bool sends0 = M->opts.sends;
+    M->opts.sends = true;
+    M->optsChanged();
+    settle(0.2);
+    const int row = 0;
+    ui::MixerStrip* q = nullptr;
+    for (ui::MixerStrip* z : M->strips()) if (z->track() == row) q = z;
+    check(q && q->hit({q->sendRect(0).centerX(), q->sendRect(0).centerY()}).part == ui::MixerStrip::Send, "the strip shows its send");
+    if (q) {  // the amount stands in the name's place while it is dragged
+      const SkRect w = q->winRect(), r = q->sendRect(0);
+      const float y = w.top() + r.centerY(), x0 = w.left() + r.centerX();
+      app.pointer({PointerEvent::Move, x0, y});
+      app.pointer({PointerEvent::Down, x0, y, 0, 1, 0});
+      app.pointer({PointerEvent::Move, x0 + 6, y, 0, 1, 0});
+      settle(0.1);
+      shot("send-drag");
+      app.pointer({PointerEvent::Up, x0 + 6, y, 0, 1, 0});
+      double lv = -1;
+      for (auto& [id, v] : S->tracks[row].sends) if (id == S->tracks[ret].id) lv = v;
+      check(lv > 0 && std::fabs(lv - 0.5) > 0.02, "dragging a send bar sets the amount (" + std::to_string(lv) + ")");
+    }
+    M->opts.sends = sends0;
+    M->optsChanged();
   }
   settle(0.3);
 
@@ -368,19 +407,275 @@ int main(int argc, char** argv) {
     app.key({true, false, Key::Space, 0});
     settle(1.0);
   }
+  {  // gain reduction: a bar on the strips whose effects can turn the track down, fed on the meters' clock
+    const float lim[3] = {1, 1, 0.5f}, ott[3] = {3, -4, -9}, cmp[2] = {-7, 1};
+    check(std::fabs(song::reductionDb("limit", lim, 3) - 6.02f) < 0.01f && song::reductionDb("ott", ott, 3) == 9 &&
+          song::reductionDb("comp", cmp, 2) == 7 && song::reductionDb("comp", nullptr, 0) == 0 && song::reductionDb("eq", cmp, 2) == 0, "reports become dB");
+    int withC = -1, without = -1, wrong = 0;
+    for (size_t i = 0; i < S->tracks.size(); ++i) {
+      bool red = false;
+      for (auto& f : S->tracks[i].fx) red |= f.on && song::reducesGain(f.type);
+      (red ? withC : without) = (int)i;
+      if (M->strips()[i]->reductionView()->hidden() == red) ++wrong;
+    }
+    check(withC >= 0 && without >= 0 && !wrong, "only strips with a compressor, limiter, gate or ducker have the bar");
+    if (withC >= 0) {
+      ui::MeterView* rv = M->strips()[withC]->reductionView();
+      check(!rv->frame().intersects(M->strips()[withC]->capRect()), "the bar is clear of the fader cap");
+      app.key({true, false, Key::Space, 0});
+      for (int i = 0; i < 40; ++i) frame();
+      check(rv->shownLevel() > 0.02f, "it moves while the song plays (" + std::to_string(rv->shownLevel()) + ")");
+      shot("mixer-reduction");
+      app.key({true, false, Key::Space, 0});
+      settle(1.5);
+      check(rv->shownLevel() == 0, "and is empty after a stop");
+    }
+  }
+  {  // the EQ curve: a still picture, worked out once per change of the track's effects
+    M->opts.pic = ui::MixerPanel::picOf("eq");
+    M->optsChanged();
+    settle(0.3);
+    int ei = -1, slot = -1;
+    for (size_t i = 0; i < S->tracks.size() && ei < 0; ++i)
+      for (size_t k = 0; k < S->tracks[i].fx.size(); ++k) if (S->tracks[i].fx[k].type == "eq") { ei = (int)i; slot = (int)k; break; }
+    ui::MixerStrip* es = nullptr;
+    for (ui::MixerStrip* q : M->strips()) if (q->track() == ei) es = q;
+    check(es && !es->picRect().isEmpty() && es->historyView()->hidden() && es->scopeView()->hidden(), "EQ curve picture on the strips");
+    if (es) {
+      shot("mixer-eq");
+      const int n0 = es->eqDrawn;
+      app.key({true, false, Key::Space, 0});
+      for (int i = 0; i < 60; ++i) frame();
+      app.key({true, false, Key::Space, 0});
+      settle(0.5);
+      check(n0 >= 1 && es->eqDrawn == n0, "playing does not work the curve out again (" + std::to_string(es->eqDrawn) + ")");
+      fm::Tx t = S->store().begin("EQ off");
+      t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)ei), fm::Seg::key(fm::key("fx")), fm::Seg::idx((uint32_t)slot), fm::Seg::key(fm::key("on"))}, fm::Value::boolean(false));
+      t.commit();
+      M->valuesChanged();
+      settle(0.2);
+      check(es->eqDrawn == n0 + 1, "a change of its effects does, once");
+      S->undo();
+      M->valuesChanged();
+      settle(0.2);
+      S->setPicture(-1, "eq");  // the Master's own picture
+      M->songChanged();
+      settle(0.2);
+      ui::MixerStrip* mm = M->master();
+      check(mm && mm->eqDrawn >= 1 && !mm->picRect().isEmpty(), "the Master can show its EQ too");
+      S->undo();
+      M->songChanged();
+      settle(0.2);
+      for (ui::MixerStrip* q : M->strips()) if (q->track() == ei) es = q;
+      const SkRect w = es->winRect(), pr = es->picRect();
+      click(w.left() + pr.centerX(), w.top() + pr.centerY());
+      check(app.arrangement()->selTrack == ei, "a click on the curve selects its track");
+    }
+  }
+  s0 = M->strips()[0];  // a new effect builds the strips again
   M->opts.pic = 0;
   M->optsChanged();
   check(!s0->scopeView()->hidden() && s0->historyView()->hidden(), "Stereo dots brings back the stereo picture");
+  // the stereo pictures: the engine sends one with about every third meter line; no blank frame between them, a short
+  // afterglow, and the pan box under the fader shows the sound too
+  {
+    settle(1);
+    song::ScopeHold hold;
+    auto line = [&](bool pic, float l, float r, int turn) {
+      song::Meter q;
+      q.l = l; q.r = r;
+      if (pic) for (int i = 0; i < 256; ++i) { const double a = i * 0.1 + turn; q.scope.push_back((int8_t)std::lround(std::sin(a) * 120 * l)); q.scope.push_back((int8_t)std::lround(std::sin(a + 0.4) * 120 * r)); }
+      hold.fill("x", q.l, q.r, q.scope);
+      s0->meter(q);
+    };
+    ui::MeterView *dots = s0->scopeView(), *pan = s0->panScope();
+    auto newest = [&](ui::MeterView* v) {
+      std::vector<SkRect> r; std::vector<SkColor> a, b;
+      v->quads(app.ui().theme(), r, a, b);
+      return r.size();
+    };
+    check(dots->clouds() == 0 && pan->clouds() == 0 && !pan->hidden(), "stopped: both stereo pictures are empty");
+    size_t least = 1e6, leastPan = 1e6;
+    for (int i = 0; i < 60; ++i) {
+      line(i % 3 == 0, 0.8f, 0.5f, i);
+      now += 1 / 30.0; app.draw(surf->getCanvas(), W, H, 1, now);
+      least = std::min(least, newest(dots)); leastPan = std::min(leastPan, newest(pan));
+    }
+    check(least >= 60 && leastPan >= 40, "no blank frame between two stereo pictures (" + std::to_string(least) + " and " + std::to_string(leastPan) + " dots at least)");
+    check(dots->clouds() == 7 && pan->clouds() == 7, "the last pictures stay as an afterglow");
+    check(newest(dots) <= 64 * 4, "the afterglow stays cheap (" + std::to_string(newest(dots)) + " dots)");
+    shot("mixer-pan-scopes");
+    line(false, 0, 0, 0);
+    settle(1);
+    check(dots->clouds() == 0 && pan->clouds() == 0, "after the sound the afterglow fades out");
+    int n = 0;
+    for (int i = 0; i < 30; ++i) n += frame();
+    check(n == 0, "and the Mixer rests (" + std::to_string(n) + " frames)");
+    M->opts.panKind = 2;
+    M->optsChanged();
+    check(pan->hidden() , "a pan dial has no stereo picture");
+    M->opts.panKind = 1;
+    M->optsChanged();
+    app.key({true, false, Key::Space, 0});
+    for (int i = 0; i < 90; ++i) frame();
+    shot("mixer-stereo-playing");
+    auto cost = [&] { std::vector<double> v; for (int i = 0; i < 180; ++i) { now += 1 / 60.0; auto t0 = clk::now(); app.draw(surf->getCanvas(), W, H, 1, now); v.push_back(std::chrono::duration<double, std::milli>(clk::now() - t0).count()); } double s = 0; for (double x : v) s += x; return s / (double)v.size(); };
+    const double with = cost();
+    ui::MeterView::maxGhosts = 0;
+    for (auto* q : M->strips()) q->panScope()->setHidden(true);
+    const double without = cost();
+    ui::MeterView::maxGhosts = 6;
+    M->optsChanged();
+    std::printf("stereo pictures: %.2f ms a frame with afterglow and pan screens, %.2f ms without\n", with, without);
+    app.key({true, false, Key::Space, 0});
+    settle(1);
+  }
+  s0 = M->strips()[0];
   M->opts.pic = 1;
   M->optsChanged();
 
+  // the old app's other pictures, a channel's own picture, and the menu of a right-click on one
+  {
+    app.key({true, false, Key::Space, 0});
+    M->opts.pic = 4;
+    M->optsChanged();
+    for (int i = 0; i < 40; ++i) frame();
+    ui::PicView* pv = s0->picView();
+    check(!pv->hidden() && pv->kind() == ui::PicView::Levels && s0->historyView()->hidden() && s0->scopeView()->hidden() && pv->frames > 5, "Level meters picture moves (" + std::to_string(pv->frames) + " frames)");
+    shot("mixer-pic-levels");
+    M->opts.pic = 5;
+    M->optsChanged();
+    for (int i = 0; i < 40; ++i) frame();
+    check(pv->kind() == ui::PicView::Bars, "Spectrum picture");
+    shot("mixer-pic-spectrum");
+    M->opts.pic = 6;
+    for (int a = 0; a < ui::PicView::kAnims; ++a) {
+      M->opts.anim = a;
+      M->optsChanged();
+      for (int i = 0; i < 70; ++i) frame();
+      check(pv->kind() == ui::PicView::Fun && pv->anim() == a, std::string("fun picture: ") + ui::PicView::animName(a));
+      shot(std::string("mixer-pic-") + ui::PicView::animId(a));
+    }
+    app.key({true, false, Key::Space, 0});
+    settle(6);
+    const int f0 = pv->frames;
+    settle(1);
+    check(!pv->moving() && pv->frames == f0, "a fun picture rests after the sound stops: no more frames");
+    M->opts.pic = 1;
+    M->optsChanged();
+    auto item = [](std::vector<ui::MenuItem> v, const std::string& l) -> ui::MenuItem {
+      for (auto& m : v) if (m.label == l) return m;
+      return {};
+    };
+    const int tr = s0->track();
+    item(M->picItems(tr, false), "Spectrum").run();
+    settle(0.2);
+    song::Song* S1 = M->song();
+    ui::MixerStrip *own = nullptr, *other = nullptr;
+    for (ui::MixerStrip* q : M->strips()) (q->track() == tr ? own : other) = q;
+    check(S1->tracks[tr].mxv == "spec" && own->picture() == 5 && other->picture() == 1, "one channel has its own picture, the others keep the Mixer's");
+    check(S1->value().get("tracks").at((size_t)tr).get("mxv").str() == "spec", "it is saved in the song");
+    { const SkRect w = own->winRect(), pr = own->picRect();
+      app.pointer({PointerEvent::Move, w.left() + pr.centerX(), w.top() + pr.centerY()});
+      app.pointer({PointerEvent::Down, w.left() + pr.centerX(), w.top() + pr.centerY(), 1, 1, 0});
+      app.pointer({PointerEvent::Up, w.left() + pr.centerX(), w.top() + pr.centerY(), 1, 1, 0});
+      settle(0.3);
+      shot("mixer-pic-menu");
+      check(M->lastLayer != nullptr, "a right-click on the picture opens its menu");
+      app.key({true, false, Key::Escape, 0});
+      settle(0.3); }
+    item(M->picItems(-1, false), "Level meters").run();
+    settle(0.2);
+    check(M->master()->picture() == 4 && !M->master()->picView()->hidden() && S1->masterMxv == "meter", "the Master can have a picture too");
+    shot("mixer-pic-own");
+    check(S1->ownPictures() == 2, "two channels have their own");
+    for (auto& m : M->picItems(-1, true)) if (m.label == "Reset 2 channels") m.run();
+    settle(0.2);
+    check(S1->ownPictures() == 0 && M->master()->picture() == -1, "Reset: every channel follows the Mixer again");
+    S1->undo();
+    M->songChanged();
+    check(S1->ownPictures() == 2, "one Undo brings them back");
+    S1->clearPictures();
+    M->songChanged();
+    item(item(M->picItems(-1, true), "Colours").kids, "Fire").run();
+    check(s0 && M->opts.picCol[1] == ui::PicScheme::Fire, "the wave's colours");
+    app.key({true, false, Key::Space, 0});
+    for (int i = 0; i < 60; ++i) frame();
+    shot("mixer-pic-fire");
+    app.key({true, false, Key::Space, 0});
+    settle(1);
+    M->opts.picCol[1] = ui::PicScheme::Default;
+    M->optsChanged();
+    s0 = M->strips()[0];
+    // the wave's hit lines, clipping marks and centre line; the stereo dots' extras
+    pv = s0->picView();
+    auto look = [&](const char* l) { item(item(M->picItems(-1, true), "Look").kids, l).run(); };
+    for (const char* l : {"Hit lines", "Clipping marker", "Centre line"}) look(l);
+    check(M->opts.waveHits && M->opts.waveClip && M->opts.waveCentre, "the wave's marks switch on");
+    {
+      auto pushMeter = [&](float v) { song::Meter mm; mm.l = v; mm.r = v / 2; s0->meter(mm); };
+      const int h0 = s0->historyView()->hitsSeen();
+      for (int i = 0; i < 6; ++i) pushMeter(.01f);
+      pushMeter(1);
+      for (int i = 0; i < 6; ++i) pushMeter(.2f);
+      check(s0->historyView()->hitsSeen() == h0 + 1, "one loud onset is one hit line");
+    }
+    app.key({true, false, Key::Space, 0});
+    for (int i = 0; i < 60; ++i) frame();
+    shot("mixer-wave-marks");
+    M->opts.pic = 0;
+    M->optsChanged();
+    check(!s0->scopeView()->hidden() && pv->hidden(), "plain stereo dots stay as they were");
+    for (const char* l : {"Grid lines", "Fading trails", "Phase, balance and width"}) look(l);
+    for (int i = 0; i < 60; ++i) frame();
+    check(s0->scopeView()->hidden() && !pv->hidden() && pv->kind() == ui::PicView::Stereo && pv->dots() > 64, "stereo dots with trails (" + std::to_string(pv->dots()) + " dots)");
+    shot("mixer-stereo-extras");
+    {  // the read-out: the same sound left and right, then opposite, then only left
+      auto feed = [&](int l, int r) {
+        std::vector<int8_t> sc;
+        for (int i = 0; i < 256; ++i) { const int v = (i / 8) % 2 ? 1 : -1; sc.push_back((int8_t)(v * l)); sc.push_back((int8_t)(v * r)); }
+        auto q = std::make_unique<ui::PicView>();  // in no window: its clock is the one given here
+        q->set(ui::PicView::Stereo, ui::PicView::Fly, pv->look());
+        for (int i = 1; i < 40; ++i) { q->push(std::abs(l) / 127.f, std::abs(r) / 127.f, sc); q->tick(-1 + i * .034); }
+        return q;
+      };
+      auto q = feed(100, 100);
+      check(q->correlation() > .95f && q->width01() < .05f && std::fabs(q->balance()) < .05f, "mono: phase +1, width 0, balance centre");
+      q = feed(100, -100);
+      check(q->correlation() < -.9f && q->width01() > .9f, "opposite sides: phase -1");
+      q = feed(100, 0);
+      check(q->balance() < -.9f, "only left: balance left");
+    }
+    item(item(M->picItems(-1, true), "Colours").kids, "Temperature heat map").run();
+    look("Polar view");
+    for (int i = 0; i < 60; ++i) frame();
+    shot("mixer-stereo-polar");
+    app.key({true, false, Key::Space, 0});
+    settle(3);
+    check(!pv->moving() && pv->dots() == 0, "the stereo picture rests after the sound stops");
+    M->opts.waveHits = M->opts.waveClip = M->opts.waveCentre = M->opts.stGrid = M->opts.stTrail = M->opts.stPhase = M->opts.stPolar = false;
+    M->opts.picCol[0] = ui::PicScheme::Default;
+    M->opts.pic = 1;
+    M->optsChanged();
+  }
+
   // Level meters view and Compact
-  M->opts.meters = true;
-  M->optsChanged();
+  {
+    ui::View* lm = nullptr;
+    std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (k->tip.rfind("Level meters view", 0) == 0) lm = k.get(); find(k.get()); } };
+    find(M);
+    check(lm != nullptr, "the Mixer has its Level meters button");
+    if (lm) click(lm->winRect().centerX(), lm->winRect().centerY());
+    check(M->opts.meters && app.ui().focused() == lm, "a click shows the level meters");
+  }
   app.key({true, false, Key::Space, 0});
+  check(A->playing() && M->opts.meters, "Space right after that click plays the song and leaves the button alone");
   for (int i = 0; i < 30; ++i) frame();
   shot("mixer-level-meters");
   app.key({true, false, Key::Space, 0});
+  check(!A->playing() && M->opts.meters, "Space again stops the song");
+  app.key({true, false, Key::Enter, 0});
+  check(!M->opts.meters, "Enter presses the clicked button");
   settle(0.5);
   M->opts.meters = false;
   M->opts.compact = true;
@@ -466,6 +761,253 @@ int main(int argc, char** argv) {
       check(app.ui().topLayer() != nullptr, "a click on the output opens the output menu");
       closeTop();
     }
+  }
+  // the lane with the cables, as in the web app
+  {
+    const float hBefore = M->panelHeight();
+    M->setPanelHeight(300);  // room to grow
+    settle(0.1);
+    const float h0 = M->panelHeight(), strip0 = M->strips()[0]->frame().height();
+    press(findBtn(M, "Cables"));
+    settle(0.3);
+    ui::CableLane* L = M->cableLane();
+    const size_t outs = L->cables().size();
+    check(M->opts.cables && !L->hidden() && M->panelHeight() > h0 && std::fabs(M->strips()[0]->frame().height() - strip0) < 1.5f, "the Cables button opens the lane and the channels keep their size");
+    check(outs > 0 && L->drawn() > 0, "every output to a group is a cable (" + std::to_string(outs) + ", drawn " + std::to_string(L->drawn()) + ")");
+    int ret = -1, a = -1, b = -1;
+    for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[i].kind == "return") ret = i;
+    const bool made = ret < 0;
+    if (made) { ret = S->addReturn("reverb", {}, -1); M->songChanged(); settle(0.3); L = M->cableLane(); }
+    for (int i = 0; i < (int)S->tracks.size(); ++i)
+      if (!S->tracks[i].bus && !M->strips()[i]->hidden() && L->dot(i).x() < M->stripsArea()->frame().right()) { if (a < 0) a = i; else if (b < 0) b = i; }
+    check(a >= 0 && b >= 0 && ret >= 0, "two channels and a return for the cables");
+    const std::string rid = S->tracks[ret].id;
+    auto win = [&](SkPoint p) { SkRect w = L->winRect(); return SkPoint{w.left() + p.x(), w.top() + p.y()}; };
+    auto pick = [&](const std::string& name) {  // a click on a menu row
+      ui::View* m = app.ui().topLayer();
+      ui::View* r = m ? findBtn(m, name) : nullptr;
+      return r;
+    };
+    // drag from the dot under a channel onto another one: the menu says what the cable can mean
+    SkPoint from = win(L->dot(a));
+    SkRect to = M->strips()[b]->winRect();
+    drag(from.x(), from.y(), to.centerX(), to.centerY(), 10);
+    settle(0.2);
+    check(app.ui().topLayer() != nullptr, "a cable dropped on a channel opens the Connect menu");
+    shot("mixer-cables-menu");
+    closeTop();
+    (void)pick;
+    auto run = [&](int x, int y, const std::string& part) {
+      for (const ui::MenuItem& m : L->connectItems(x, y)) if (m.label.find(part) != std::string::npos && m.run && !m.disabled) { m.run(); settle(0.2); L = M->cableLane(); return true; }
+      return false;
+    };
+    auto has = [&](ui::Cable::Kind k, int x, int y) { for (const ui::Cable& c : L->cables()) if (c.kind == k && c.from == x && c.to == y) return true; return false; };
+    check(run(a, ret, "Send to ") && has(ui::Cable::Send, a, ret), "Send to a return: half level and a cable");
+    double lv = 0;
+    for (auto& [k, v] : S->tracks[a].sends) if (k == rid) lv = v;
+    check(std::fabs(lv - 0.5) < 1e-9, "the new send stands at 50 %");
+    check(run(a, b, "New sidechain follower") && has(ui::Cable::Side, a, b), "a new sidechain follower ducks the channel");
+    check(S->autoListJson().find("\"src\":\"" + S->tracks[a].id + "\"") != std::string::npos, "the engine gets the follower and its source");
+    const size_t fx0 = S->tracks[b].fx.size();
+    const size_t steps0 = S->history().undoSteps().size();
+    check(run(a, b, "Add a Sidechain effect") && S->tracks[b].fx.size() == fx0 + 1, "a Sidechain effect with its source marked");
+    check(S->history().undoSteps().size() == steps0 + 1, "that is one undo step");
+    check(!run(a, a, ""), "a channel can't be connected to itself");
+    if (const ui::FxInfo* cp = ui::fxInfo("comp")) {
+      S->addFx(b, "comp", cp->defaults);
+      M->commit(true);
+      check(run(a, b, "listens to"), "a compressor can listen to the other channel");
+      bool ok = false;
+      for (const ui::Cable& c : L->cables()) ok |= c.kind == ui::Cable::Side && c.fx == (int)S->tracks[b].fx.size() - 1;
+      check(ok, "and shows as a cable");
+      bool grey = false;
+      for (const ui::MenuItem& m : L->connectItems(b, a)) grey |= m.disabled && m.label.find("listens to") != std::string::npos;
+      (void)grey;
+    }
+    shot("mixer-cables");
+    M->opts.cableCurved = true;
+    M->optsChanged();
+    settle(0.2);
+    shot("mixer-cables-curved");
+    M->opts.cableCurved = false;
+    M->optsChanged();
+    settle(0.2);
+    // a click on a cable: its window; the last row removes it
+    int hitI = -1;
+    for (size_t i = 0; i < L->drawn(); ++i) if (L->drawnCable(i).kind == ui::Cable::Out || L->drawnCable(i).kind == ui::Cable::Side) {
+      SkPoint p = L->onCable(i);
+      if (p.x() > 0 && p.x() < M->stripsArea()->frame().right()) { hitI = (int)i; break; }
+    }
+    check(hitI >= 0, "a cable to click");
+    if (hitI >= 0) {
+      SkPoint p = win(L->onCable(hitI));
+      ui::View* top = app.ui().topLayer();
+      click(p.x(), p.y());
+      settle(0.2);
+      check(app.ui().topLayer() != top, "a click on a cable opens its window");
+      shot("mixer-cable-window");
+      closeTop();
+    }
+    for (int guard = 0; guard < 40; ++guard) {  // every cable into b, and the send, can be removed
+      bool any = false;
+      for (const ui::Cable& c : L->cables()) if ((c.kind == ui::Cable::Side && c.to == b) || (c.kind == ui::Cable::Send && c.from == a)) { L->remove(c); any = true; break; }
+      settle(0.05);
+      L = M->cableLane();
+      if (!any) break;
+    }
+    check(!has(ui::Cable::Side, a, b) && !has(ui::Cable::Send, a, ret), "removing the cables takes the send and the sidechains out");
+    // the legend hides a kind, Selected only keeps the selected channel's
+    M->opts.cableHide = 2;
+    M->optsChanged();
+    settle(0.2);
+    bool out = false;
+    for (size_t i = 0; i < L->drawn(); ++i) out |= L->drawnCable(i).kind == ui::Cable::Out;
+    check(!out, "the legend hides the outputs");
+    M->opts.cableHide = 0;
+    M->optsChanged();
+    settle(0.1);
+    press(findBtn(M, "Cables"));
+    settle(0.3);
+    check(!M->opts.cables && L->hidden() && std::fabs(M->panelHeight() - h0) < 1.5f, "the button closes the lane and the Mixer is as tall as before (" + std::to_string(M->panelHeight()) + ", " + std::to_string(h0) + ")");
+    M->setPanelHeight(hBefore);
+    press(findBtn(M, "Cables"));  // no room under the window: the channels give way, and get it back
+    settle(0.2);
+    press(findBtn(M, "Cables"));
+    settle(0.2);
+    check(std::fabs(M->panelHeight() - hBefore) < 1.5f, "with no room to grow the Mixer keeps its height");
+    while (S->history().undoSteps().size() > 0 && made && S->tracks.size() > 0 && S->trackIndex(rid) >= 0) { app.key({true, false, Key::Z, kPrimary}); frame(); }
+    settle(0.2);
+  }
+  // the mouse wheel over a fader, the pan box; the highest peak and the clip light
+  {
+    M->stripsArea()->scrollOff = {0, 0};
+    settle(0.1);
+    ui::MixerStrip* s1 = M->strips()[1];
+    auto wheelAt = [&](const SkRect& r, float dx, float dy) {
+      SkPoint q = at(s1, r);
+      ScrollEvent e{};
+      e.x = q.x(); e.y = q.y(); e.dx = dx; e.dy = dy;
+      app.ui().scroll(e);
+      frame();
+    };
+    const double v0 = S->tracks[1].vol, p0 = S->tracks[1].pan;
+    const size_t n0 = S->history().undoSteps().size();
+    for (int i = 0; i < 5; ++i) wheelAt(s1->faderRect(), 0, -10);
+    check(S->tracks[1].vol < v0 - 0.02, "the wheel over a fader turns it down (" + std::to_string(v0) + " -> " + std::to_string(S->tracks[1].vol) + ")");
+    check(S->history().undoSteps().size() == n0 + 1, "one turn of the wheel is one undo step");
+    for (int i = 0; i < 8; ++i) wheelAt(s1->panRect(), 0, 2);
+    check(S->tracks[1].pan > p0 + 0.02, "small wheel steps over the pan box add up (" + std::to_string(S->tracks[1].pan) + ")");
+    const float off0 = M->stripsArea()->scrollOff.x();
+    wheelAt(s1->faderRect(), -60, 0);
+    check(M->stripsArea()->scrollOff.x() < off0, "sideways over a fader still scrolls the channels");
+    M->stripsArea()->scrollOff = {0, 0};
+    app.key({true, false, Key::Z, kPrimary}); frame();
+    app.key({true, false, Key::Z, kPrimary}); frame();
+    check(std::fabs(S->tracks[1].vol - v0) < 1e-9 && std::fabs(S->tracks[1].pan - p0) < 1e-9, "two undos take both back");
+    M->opts.peak = true;
+    M->optsChanged();
+    settle(0.1);
+    song::Meter loud, soft;
+    loud.l = loud.r = 1.26f;
+    soft.l = soft.r = 0.25f;
+    const std::string id = S->tracks[1].id, id0 = S->tracks[0].id;
+    M->resetPeak("");
+    M->metersIn({{id, loud}, {id0, soft}, {"@master", loud}});
+    M->metersIn({{id, soft}, {id0, soft}, {"@master", soft}});
+    settle(0.1);
+    check(M->peakOf(id) > 1.2f && M->peakOf("@master") > 1.2f && M->peakOf(id0) < 0.3f, "the highest peak of each channel stays");
+    shot("mixer-peaks");
+    s1 = M->strips()[1];
+    SkPoint q = at(s1, s1->peakRect());
+    click(q.x(), q.y());
+    check(M->peakOf(id) == 0 && M->peakOf(id0) > 0, "a click on the number resets that channel");
+    q = at(M->master(), M->master()->clipRect());
+    if (!M->master()->clipRect().isEmpty()) { click(q.x(), q.y()); check(M->peakOf("@master") == 0, "a click puts the clip light out"); }
+    M->opts.peak = false;
+    M->optsChanged();
+    settle(0.1);
+  }
+  // the rest of the old Mixer settings: numbers, group band, pan designs, fader height, the Master's read-outs, the pin
+  {
+    const ui::MixerOpts keep = M->opts;
+    const float h0 = M->panelHeight();
+    M->opts.value = M->opts.groupBand = M->opts.truePeak = M->opts.target = M->opts.stereo = true;
+    M->opts.panKind = 2;
+    M->optsChanged();
+    settle(0.1);
+    ui::MixerStrip* s1 = M->strips()[1];
+    check(s1->panRect().height() == 24, "the half dial is taller than the pan box");
+    song::Meter q;
+    q.l = 0.2f; q.r = 0.6f; q.tp = 1.1f; q.lufsS = -12; q.corr = 0.4f;
+    M->metersIn({{S->tracks[1].id, q}, {"@master", q}});
+    settle(0.1);
+    check(!M->master()->truePeakRect().isEmpty() && !M->master()->targetRect().isEmpty(), "the Master shows its read-outs at the usual height");
+    if (!M->master()->truePeakRect().isEmpty()) {
+      check(M->master()->truePeak() > 1.05f, "the highest true peak stays");
+      SkPoint t = at(M->master(), M->master()->truePeakRect());
+      click(t.x(), t.y());
+      check(M->master()->truePeak() == 0, "a click resets it");
+      M->metersIn({{"@master", q}});
+    }
+    if (!M->master()->targetRect().isEmpty()) {
+      SkPoint t = at(M->master(), M->master()->targetRect());
+      click(t.x(), t.y());
+      settle(0.1);
+      check(app.ui().topLayer() != nullptr, "a click on the target opens the list of targets");
+      closeTop();
+    }
+    shot("mixer-more");
+    const double p0 = S->tracks[1].pan;
+    SkPoint d = at(s1, s1->panRect());
+    drag(d.x(), d.y(), d.x() + 12, d.y());
+    check(S->tracks[1].pan > p0 + 0.05, "the half dial turns sideways");
+    M->opts.panKind = 3;
+    M->optsChanged();
+    settle(0.1);
+    s1 = M->strips()[1];
+    d = at(s1, s1->panRect());
+    const double p1 = S->tracks[1].pan;
+    drag(d.x(), d.y(), d.x(), d.y() + 30);
+    check(S->tracks[1].pan < p1 - 0.1, "the full dial turns up and down");
+    shot("mixer-full-dial");
+    app.key({true, false, Key::Z, kPrimary}); frame();
+    app.key({true, false, Key::Z, kPrimary}); frame();
+    check(std::fabs(S->tracks[1].pan - p0) < 1e-9, "undo takes both back");
+    M->opts = keep;
+    M->opts.faderH = 90;
+    M->optsChanged();
+    settle(0.1);
+    check(M->strips()[1]->faderRect().height() < 92, "a fader height by hand (" + std::to_string(M->strips()[1]->faderRect().height()) + ")");
+    M->opts = keep;
+    M->optsChanged();
+    settle(0.1);
+    // a clip flashes the channel red for a moment
+    q.l = q.r = 1.2f;
+    M->metersIn({{S->tracks[1].id, q}});
+    check(M->strips()[1]->flashing(), "a channel that clips flashes red");
+    q.l = q.r = 0.3f;
+    for (int i = 0; i < 12; ++i) { settle(0.1); M->metersIn({{S->tracks[1].id, q}}); }
+    check(!M->strips()[1]->flashing(), "and stops after a moment");
+    // the Master scrolls along when it is not kept in view
+    M->opts.pinMaster = false;
+    M->optsChanged();
+    settle(0.2);
+    check(M->master() && M->master()->parent() == M->stripsArea(), "not kept in view, the Master stands after the last channel");
+    M->scrollStrips(-99999);
+    settle(0.1);
+    check(M->master()->winRect().right() <= M->winRect().right() + 1, "and scrolls into view");
+    shot("mixer-unpinned");
+    M->scrollStrips(99999);
+    M->opts = keep;
+    M->optsChanged();
+    settle(0.2);
+    check(M->master()->parent() != M->stripsArea(), "kept in view again");
+    M->setPanelWidth(420);
+    settle(0.2);
+    check(M->master()->parent() == M->stripsArea(), "a narrow Mixer lets the Master go");
+    M->setPanelWidth(1400);
+    settle(0.2);
+    check(M->master()->parent() != M->stripsArea() && std::fabs(M->panelHeight() - h0) < 1, "a wide one keeps it again");
   }
   // VCA faders
   {
@@ -595,6 +1137,410 @@ int main(int argc, char** argv) {
     check(it != S->pauto.end() && it->second.size() >= 2, "Touch: the Mixer fader writes the volume lane (" + std::to_string(it == S->pauto.end() ? 0 : it->second.size()) + " points)");
     check(M->strips().size() == n0, "Touch: the strips stay while writing");
     A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+  }
+  // the web Mixer's ways of working: click, double-click, drag and right-click on the channels
+  {
+    if (A->playing()) { app.key({true, false, Key::Space, 0}); settle(0.2); }
+    M->stripsArea()->scrollOff = {0, 0};
+    settle(0.1);
+    auto st = [&](int i) { return M->strips()[(size_t)i]; };
+    auto closeMenus = [&] { while (app.ui().topLayer()) { app.key({true, false, Key::Escape, 0}); frame(); } settle(0.05); };
+    auto pickItem = [&](const std::string& label) {  // clicks a row of the open menu
+      ui::View* top = app.ui().topLayer();
+      ui::View* hit = nullptr;
+      std::function<void(ui::View*)> walk = [&](ui::View* v) {
+        if (v->describe().find(label) != std::string::npos && !v->winRect().isEmpty() && v->children().empty()) hit = v;
+        for (auto& k : v->children()) walk(k.get());
+      };
+      if (top) walk(top);
+      if (!hit) return false;
+      const SkRect r = hit->winRect();
+      click(r.centerX(), r.centerY());
+      settle(0.1);
+      return true;
+    };
+    SkPoint p = at(st(2), st(2)->nameRect());
+    click(p.x(), p.y());
+    check(A->selTrack == 2, "a click on a channel's name selects its track");
+    shot("mixer-selected");
+    p = at(st(1), st(1)->fxRect(0));
+    click(p.x(), p.y());
+    check(A->selTrack == 1 && !app.ui().topLayer(), "a click on an effect selects its track and opens no menu");
+    app.showDevices(false);
+    settle(0.2);
+    p = at(st(2), st(2)->fxRect(1));
+    click(p.x(), p.y(), 1);
+    click(p.x(), p.y(), 2);
+    settle(0.4);
+    check(A->selTrack == 2 && app.devicesDock() && !app.devicesDock()->hidden(), "a double-click on an effect opens its track's devices");
+
+    // drag an effect to another channel, then copy one with Alt
+    const size_t a0 = S->tracks[2].fx.size(), b0 = S->tracks[1].fx.size();
+    const std::string moved = S->tracks[2].fx[1].id;
+    SkPoint q = at(st(1), st(1)->fxRect(0));
+    q.fY -= 7;
+    app.pointer({PointerEvent::Move, p.x(), p.y()});
+    app.pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+    for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, p.x() + (q.x() - p.x()) * i / 8, p.y() + (q.y() - p.y()) * i / 8, 0, 1, 0}); frame(); }
+    check(M->fxDragging(), "dragging an effect shows where it lands");
+    shot("mixer-effect-drag");
+    app.pointer({PointerEvent::Up, q.x(), q.y(), 0, 1, 0});
+    settle(0.2);
+    check(S->tracks[2].fx.size() == a0 - 1 && S->tracks[1].fx.size() == b0 + 1 && S->tracks[1].fx[0].id == moved, "it moves to the other channel, in front of the first effect");
+    S->undo();
+    M->songChanged();
+    settle(0.1);
+    check(S->tracks[2].fx.size() == a0 && S->tracks[1].fx.size() == b0, "one undo brings it back");
+    app.pointer({PointerEvent::Move, p.x(), p.y()});
+    app.pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, kAlt});
+    for (int i = 1; i <= 8; ++i) app.pointer({PointerEvent::Move, p.x() + (q.x() - p.x()) * i / 8, p.y() + (q.y() - p.y()) * i / 8, 0, 1, kAlt});
+    app.pointer({PointerEvent::Up, q.x(), q.y(), 0, 1, kAlt});
+    settle(0.2);
+    check(S->tracks[2].fx.size() == a0 && S->tracks[1].fx.size() == b0 + 1 && S->tracks[1].fx[0].id != moved && S->tracks[1].fx[0].type == S->tracks[2].fx[1].type, "Alt and drag copies it, with an id of its own");
+    S->undo();
+    M->songChanged();
+    settle(0.1);
+
+    // the menus
+    p = at(st(2), st(2)->fxRect(1));
+    click(p.x(), p.y(), 1, 1);
+    check(pickItem("Copy device"), "the effect's menu has Copy device");
+    closeMenus();
+    p = at(st(1), st(1)->fxRect(0));
+    click(p.x(), p.y(), 1, 1);
+    check(pickItem("Paste after this") && S->tracks[1].fx.size() == b0 + 1 && S->tracks[1].fx[1].type == S->tracks[2].fx[1].type, "Paste after this puts it behind the effect");
+    closeMenus();
+    click(p.x(), p.y(), 1, 1);
+    check(pickItem("Duplicate") && S->tracks[1].fx.size() == b0 + 2 && S->tracks[1].fx[1].type == S->tracks[1].fx[0].type, "Duplicate");
+    closeMenus();
+    S->undo(); S->undo();
+    M->songChanged();
+    settle(0.1);
+    check(S->tracks[1].fx.size() == b0, "undo takes both away");
+    p = at(st(2), st(2)->nameRect());
+    click(p.x(), p.y(), 1, 1);
+    check(app.ui().topLayer() && A->selTrack == 2, "a right-click on a channel opens the track's menu");
+    shot("mixer-track-menu");
+    closeMenus();
+
+    // the output: tracks too, no loops, a new group, a new return with a send
+    p = at(st(2), st(2)->outRect());
+    click(p.x(), p.y());
+    shot("mixer-output-menu");
+    const size_t n0 = S->tracks.size();
+    check(pickItem("New reverb return"), "the output menu makes a new reverb return");
+    settle(0.2);
+    check(S->tracks.size() == n0 + 1 && S->tracks.back().kind == "return" && S->tracks.back().fx.size() == 1 && S->tracks[2].sends.size() >= 1, "it is there, with its effect, and the track sends to it");
+    app.showDevices(false);
+    settle(0.2);
+    M->setPanelHeight(600);
+    settle(0.1);
+    check(M->strips().size() == S->tracks.size() && st(2)->sendRect(0).height() > 0 && st(2)->sendRect(0).width() > 10, "the Mixer shows it, with the send on the channel");
+    shot("mixer-new-return");
+    {  // Throw: hold it on the return, the selected track sends into it
+      const int rt = (int)S->tracks.size() - 1;
+      const std::string rid = S->tracks[(size_t)rt].id, pid = "t:" + S->tracks[1].id + ":sd-" + rid;
+      auto level = [&] { for (auto& [k, v] : S->tracks[1].sends) if (k == rid) return v; return 0.0; };
+      auto lane = [&] { auto it = S->pauto.find(pid); return it == S->pauto.end() ? std::vector<song::Pt>() : it->second; };
+      M->scrollStrips(-1e5f);
+      settle(0.3);
+      check(!st(rt)->throwRect().isEmpty() && st(1)->throwRect().isEmpty(), "a return has a Throw button, a track has none");
+      auto hold = [&](bool down) { SkPoint q = at(st(rt), st(rt)->throwRect()); app.pointer({down ? PointerEvent::Down : PointerEvent::Up, q.x(), q.y(), 0, 1, 0}); frame(); };
+      A->selectTrack(1);
+      M->scrollStrips(-1e5f);
+      settle(0.3);
+      const double was = level();
+      hold(true);
+      check(std::fabs(level() - 0.8) < 1e-6 && A->throwing() == rid, "held: the selected track sends into it at 80 %");
+      shot("mixer-throw");
+      hold(false);
+      check(level() == was && lane().empty() && A->throwing().empty(), "let go: as before, and nothing written while stopped");
+      A->play(4);
+      settle(0.5);
+      hold(true);
+      settle(1.0);
+      hold(false);
+      auto pts = lane();
+      check(pts.size() == 4 && pts[0].v == was && std::fabs(pts[1].v - 0.8) < 1e-6 && std::fabs(pts[2].v - 0.8) < 1e-6 && pts[3].v == was && pts[2].b - pts[1].b > 1 && level() == was,
+            "while the song plays it is written on the send lane: up, held, down (" + std::to_string(pts.size()) + " points)");
+      const auto L = S->value().get("tracks").at(1).get("lanes");
+      bool shown = false;
+      for (size_t i = 0; i < L.size(); ++i) shown |= L.at(i).str() == "p:" + pid;
+      check(shown, "the lane is shown on the track");
+      settle(0.5);
+      hold(true);
+      settle(0.5);
+      hold(false);
+      check(lane().size() == 8 && lane()[1].v == pts[1].v && lane()[1].b == pts[1].b, "a second throw joins the first (" + std::to_string(lane().size()) + " points)");
+      S->undo(); A->edited(true); settle(0.1);
+      check(lane().size() == 4 && level() == was, "one Undo takes the second one back");
+      S->undo(); A->edited(true); settle(0.1);
+      check(lane().empty() && level() == was, "one more takes the first one");
+      A->stop();
+      SkPoint q = at(st(rt), st(rt)->throwRect());
+      click(q.x(), q.y(), 1, 1);
+      shot("mixer-throw-menu");
+      check(pickItem("50 %") && A->throwLevel == 0.5, "right-click: the level");
+      A->throwLevel = 0.8;
+      S->undo(); A->edited(true);  // the first throw's own step
+      settle(0.2);
+      M->scrollStrips(1e5f);
+      settle(0.2);
+    }
+    M->setPanelHeight(420);
+    const std::string ret = S->tracks.back().id;
+    S->removeSend(2, ret);
+    bool still = false;
+    for (auto& [k, v] : S->tracks[2].sends) still |= k == ret;
+    check(!still, "Remove send");
+    S->undo(); S->undo();
+    A->edited(true);
+    settle(0.2);
+    check(S->tracks.size() == n0, "undo takes the return away");
+    S->setOut(1, S->tracks[2].id);
+    check(S->outLoops(2, S->tracks[1].id) && !S->outLoops(1, S->tracks[2].id), "an output that would make a loop is seen");
+    S->undo();
+    check(S->groupTrack(2) && S->tracks[2].kind == "group" && S->tracks[3].grp == S->tracks[2].id, "Put in a new group");
+    S->undo();
+    A->edited(true);
+    settle(0.2);
+
+    // fold a group from its channel, record arm, and the row follows a drag on empty space
+    p = at(st(0), st(0)->foldRect());
+    const bool was = S->tracks[0].fold;
+    click(p.x(), p.y());
+    settle(0.2);
+    check(S->tracks[0].fold != was && st(1)->hidden() == !was, "the triangle on a group's channel folds it");
+    shot("mixer-folded");
+    p = at(st(0), st(0)->foldRect());
+    click(p.x(), p.y());
+    settle(0.2);
+    check(S->tracks[0].fold == was && !st(1)->hidden(), "and opens it again");
+    {  // A/B on the Master: the mix you leave keeps its settings
+      auto press = [&](ui::MixerStrip::Part q) {
+        SkPoint z = at(M->master(), M->master()->toolRect(q));
+        click(z.x(), z.y());
+        settle(0.1);
+      };
+      const float h0 = M->panelHeight();
+      M->setPanelHeight(420);
+      settle(0.1);
+      if (M->master()->toolRect(ui::MixerStrip::MixA).isEmpty()) check(false, "the Master shows A, B, copy and Loss");
+      const double v0 = S->tracks[1].vol;
+      press(ui::MixerStrip::MixB);
+      S->setTrackNum(1, "vol", v0 / 2);
+      M->commit(false);
+      press(ui::MixerStrip::MixA);
+      check(M->mixAB() == 0 && std::fabs(S->tracks[1].vol - v0) < 1e-6, "Mix A comes back as it was");
+      press(ui::MixerStrip::MixB);
+      check(M->mixAB() == 1 && std::fabs(S->tracks[1].vol - v0 / 2) < 1e-6, "and Mix B keeps its own");
+      shot("mixer-ab");
+      press(ui::MixerStrip::MixA);
+      M->setPanelHeight(h0);
+      settle(0.1);
+    }
+    {  // the fader designs: right-click a fader, 22 of them, the levels stay beside or behind the cap
+      const SkRect f0 = st(1)->faderRect();
+      const double g0 = S->tracks[1].vol;
+      auto items = M->faderItems();
+      check(items.size() == 22 && items[6].checked && items[0].label == "Classic" && items[21].label == "Flat bars 2", "22 fader designs in the old order, Flat bars in use");
+      bool inside = true;
+      for (int n = 1; n <= 22; ++n) {
+        M->faderItems()[n - 1].run();
+        for (int k : {4, 5}) st(k)->meterView()->setLevel(0.93f, 0.6f);
+        settle(0.05);
+        const SkRect cap = st(1)->capRect(), lv = st(1)->meterView()->frame();
+        inside = inside && M->opts.fader == n && cap.left() >= 0 && lv.right() <= st(1)->stripW() && lv.width() > 5;
+        shot("fader-" + std::to_string(n));
+      }
+      check(inside, "every design fits the channel");
+      M->faderItems()[6].run();
+      settle(0.05);
+      check(st(1)->faderRect() == f0 && S->tracks[1].vol == g0, "Flat bars again: as before");
+      SkPoint q = at(st(1), st(1)->faderRect());
+      click(q.x(), q.y(), 1, 1);
+      settle(0.2);
+      check(app.ui().topLayer() != nullptr, "right-click a fader opens the designs");
+      shot("fader-menu");
+      app.ui().closeLayersAbove(nullptr);
+      settle(0.1);
+    }
+    check(!st(1)->armRect().isEmpty() && st(0)->armRect().isEmpty(), "tracks have a record button, groups have none");
+    p = at(st(1), st(1)->armRect());
+    click(p.x(), p.y());
+    check(A->armed(S->tracks[1].id), "it arms the track");
+    click(p.x(), p.y());
+    check(!A->armed(S->tracks[1].id), "and disarms it");
+    p = at(st(4), st(4)->nameRect());
+    drag(p.x(), p.y(), p.x() - 160, p.y());
+    check(M->stripsArea()->scrollOff.x() < -140, "dragging a channel's empty part scrolls the row");
+    M->stripsArea()->scrollOff = {0, 0};
+    settle(0.1);
+    if (!M->master()->toolRect(ui::MixerStrip::Mono).isEmpty()) {
+      p = at(M->master(), M->master()->toolRect(ui::MixerStrip::Mono));
+      click(p.x(), p.y());
+      const bool m1 = M->checkOn(ui::MixerStrip::Mono);
+      p = at(M->master(), M->master()->toolRect(ui::MixerStrip::Swap));
+      click(p.x(), p.y());
+      check(m1 && !M->checkOn(ui::MixerStrip::Mono) && M->checkOn(ui::MixerStrip::Swap), "Mono and L/R on the Master, one at a time");
+      p = at(M->master(), M->master()->toolRect(ui::MixerStrip::Dim));
+      click(p.x(), p.y());
+      check(M->checkOn(ui::MixerStrip::Dim), "Dim");
+      shot("mixer-master-checks");
+      click(p.x(), p.y());
+      M->toggleCheck(ui::MixerStrip::Swap);
+    } else check(false, "Mono, Dim and L/R fit on the Master");
+  }
+  // the pictures move on after everything that hides and shows them again
+  {
+    const ui::MixerOpts keep = M->opts;
+    if (!A->playing()) app.key({true, false, Key::Space, 0});
+    settle(0.4);
+    auto moves = [&](int pic) {
+      ui::MixerStrip* s = M->strips()[1];
+      auto drawn = [&] { return pic >= 4 ? s->picView()->frames : s->historyView()->frames; };
+      const int n = drawn();
+      for (int i = 0; i < 30; ++i) {
+        song::Meter q;
+        q.l = q.r = 0.3f + 0.01f * (i % 20);
+        M->metersIn({{S->tracks[1].id, q}});
+        settle(1 / 30.0);
+      }
+      return drawn() - n > 8;
+    };
+    for (int pic : {1, 2, 3, 4, 5, 6}) {
+      M->opts.pic = pic;
+      M->optsChanged();
+      settle(0.1);
+      const bool before = moves(pic);
+      M->opts.meters = true;
+      M->optsChanged();
+      settle(0.2);
+      M->opts.meters = false;
+      M->optsChanged();
+      settle(0.1);
+      const bool meters = moves(pic);
+      M->opts.picture = false;
+      M->optsChanged();
+      settle(0.2);
+      M->opts.picture = true;
+      M->optsChanged();
+      settle(0.1);
+      const bool shown = moves(pic);
+      M->opts.pic = pic == 1 ? 4 : 0;
+      M->optsChanged();
+      settle(0.2);
+      M->opts.pic = pic;
+      M->optsChanged();
+      settle(0.1);
+      const bool other = moves(pic);
+      M->open(false);
+      settle(0.2);
+      M->open(true);
+      settle(0.2);
+      const bool opened = moves(pic);
+      check(before && meters && shown && other && opened, "picture " + std::to_string(pic) + " moves on after Level meters, Picture off, another picture and closing (" +
+            std::to_string(before) + std::to_string(meters) + std::to_string(shown) + std::to_string(other) + std::to_string(opened) + ")");
+    }
+    M->opts = keep;
+    M->optsChanged();
+    app.key({true, false, Key::Space, 0});
+    settle(0.5);
+  }
+  // the window is as wide as its channels: no empty space between the last one and the Master, whatever changes
+  {
+    auto lastRight = [&] {
+      float x = 0;
+      for (ui::MixerStrip* s : M->strips()) if (!s->hidden()) x = std::max(x, s->winRect().right());
+      return x;
+    };
+    auto gap = [&] { return M->master()->winRect().left() - lastRight(); };
+    auto snug = [&] { return gap() < 18 && M->winRect().right() - M->master()->winRect().right() < 16; };
+    auto say = [&] { return " (" + std::to_string((int)M->strips().size()) + " channels, " + std::to_string(M->winRect().width()) + " wide, gap " + std::to_string(gap()) + ")"; };
+    auto remove = [&](size_t left) {
+      while (S->tracks.size() > left && S->deleteTrack((int)S->tracks.size() - 1)) {}
+      A->edited(true);
+      settle(0.2);
+    };
+    M->setPlace(10, 86, 0, 420);
+    settle(0.2);
+    M->scrollStrips(-99999);
+    settle(0.1);
+    check(snug(), "scrolled to the end, the last channel stands at the Master" + say());
+    remove(9);
+    check(snug() && M->stripsArea()->scrollOff.x() == 0 && M->winRect().width() < W - 100, "tracks removed: the Mixer gets narrower" + say());
+    shot("mixer-fit-9");
+    const float w9 = M->winRect().width();
+    SkRect rg = M->rightGrip().makeOffset(M->winRect().left(), M->winRect().top());
+    drag(rg.centerX(), rg.centerY(), rg.centerX() + 250, rg.centerY());
+    settle(0.1);
+    check(std::fabs(M->winRect().width() - w9) < 0.5f && snug(), "its edge cannot be dragged past the channels" + say());
+    drag(rg.centerX(), rg.centerY(), rg.centerX() - 200, rg.centerY());
+    settle(0.1);
+    check(std::fabs(M->winRect().width() - (w9 - 200)) < 1.5f, "narrower still works, then the channels scroll" + say());
+    rg = M->rightGrip().makeOffset(M->winRect().left(), M->winRect().top());
+    drag(rg.centerX(), rg.centerY(), rg.centerX() + 400, rg.centerY());
+    settle(0.1);
+    check(M->savedWidth() == 0 && snug(), "and dragged open again it follows the channels" + say());
+    M->setPlace(10, 86, 1980, 420);
+    settle(0.2);
+    check(std::fabs(M->winRect().width() - w9) < 0.5f && snug(), "a wider size kept from before: no empty space" + say());
+    M->open(false);
+    settle(0.1);
+    M->open(true);
+    settle(0.2);
+    check(std::fabs(M->winRect().width() - w9) < 0.5f && snug(), "opened again: the same" + say());
+    M->setPlace(10, 86, 0, 420);
+    settle(0.2);
+    int k = 0;
+    while (k + 1 < (int)M->strips().size() && (M->strips()[k]->hidden() || S->tracks[k].kind == "group")) ++k;
+    ui::MixerStrip* s = M->strips()[k];
+    const SkPoint g{s->winRect().right() - 2, s->winRect().centerY()};
+    drag(g.x(), g.y(), g.x() + 60, g.y());
+    settle(0.1);
+    check(std::fabs(M->winRect().width() - (w9 + 60)) < 1.5f && snug(), "a wider channel makes the Mixer wider" + say());
+    S->setMixerWidth(k, 0);
+    M->optsChanged();
+    M->opts.stripW = 64;
+    M->optsChanged();
+    settle(0.1);
+    check(M->winRect().width() < w9 - 50 && snug(), "Narrow channels: narrower" + say());
+    M->opts.compact = true;
+    M->optsChanged();
+    settle(0.1);
+    check(snug(), "Compact" + say());
+    M->opts.compact = false;
+    M->opts.pinMaster = false;
+    M->optsChanged();
+    settle(0.2);
+    check(snug(), "the Master not kept in view" + say());
+    M->opts.pinMaster = true;
+    M->opts.stripW = 84;
+    M->optsChanged();
+    settle(0.2);
+    check(std::fabs(M->winRect().width() - w9) < 0.5f, "back to the width of nine channels" + say());
+    for (int i = 0; i < (int)S->tracks.size(); ++i)
+      if (S->tracks[i].kind == "group" && i + 1 < (int)S->tracks.size() && S->tracks[i + 1].depth > 0) {
+        const bool was = S->tracks[i].fold;
+        S->setFold(i, true);
+        A->edited(false);
+        settle(0.2);
+        check(snug() && M->winRect().width() <= w9, "a folded group: narrower" + say());
+        S->setFold(i, was);
+        A->edited(false);
+        settle(0.2);
+        break;
+      }
+    remove(2);
+    check(snug() && M->tabRect().left() >= -0.5f, "two channels: no empty space, and the tab fits" + say());
+    shot("mixer-fit-2");
+    remove(1);
+    check(snug() && M->tabRect().left() >= -0.5f, "one channel" + say());
+    shot("mixer-fit-1");
+    while (S->undo()) if (S->tracks.size() >= 9) break;
+    A->edited(true);
+    settle(0.2);
+    check(snug(), "tracks back: wider again" + say());
   }
   // Shift+M (the page's key) opens and closes the Mixer too
   app.key({true, false, Key::M, kShift});

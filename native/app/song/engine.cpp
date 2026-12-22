@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): SimEngine and the engine factory (see engine.h).
 #include "song/engine.h"
+#include "json.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,11 +10,15 @@
 #include <fstream>
 #include <vector>
 
+#include "../dsp/al_mixmeasure.h"
+
 namespace fn::song {
 
 namespace {
 EngineFactory gFactory = nullptr;
 bool gSimMeters = false;
+double gSimTake = 1;
+std::function<void(const std::string&, double, al::mm::Result&)> gSimMeasure;
 
 // the node ids of a scene: every {"id":"..","kind":".." object
 std::vector<std::string> sceneIds(const std::string& s) {
@@ -61,6 +66,28 @@ double sceneBpm(const std::string& s) {
   return b > 0 ? b : 120;
 }
 
+}  // namespace
+void Engine::loadScene(const fm::Value& scene, const std::string& workDir, bool, std::function<void(bool, std::string)> done) { load(fm::json::toText(scene), workDir, std::move(done)); }
+
+bool reducesGain(const std::string& t) {
+  static const char* kTypes[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess"};
+  for (const char* k : kTypes) if (t == k) return true;
+  return false;
+}
+
+float reductionDb(const std::string& t, const float* v, int n) {
+  auto at = [&](int i) { return i < n && std::isfinite(v[i]) ? v[i] : 0.f; };
+  auto gain = [&](int i) { return i < n && std::isfinite(v[i]) ? -20 * std::log10(std::clamp(v[i], 1e-4f, 1.f)) : 0.f; };  // a linear gain
+  float d = 0;
+  if (t == "limit") d = gain(2);
+  else if (t == "gate" || t == "duck") d = gain(1);
+  else if (t == "dbus") d = -at(5);
+  else if (t == "ott" || t == "mband") d = -std::min({at(0), at(1), at(2)});  // the band turned down the most
+  else if (t == "comp" || t == "glue" || t == "deess") d = -at(0);
+  return std::clamp(d, 0.f, 80.f);
+}
+
+namespace {
 // The test clock: plays in time with the UI frame clock, no sound, no meters.
 class SimEngine : public Engine {
  public:
@@ -71,9 +98,17 @@ class SimEngine : public Engine {
     fIds = sceneIds(scene);
     fDone = std::move(done);
   }
+  void loadScene(const fm::Value& scene, const std::string&, bool, std::function<void(bool, std::string)> done) override {
+    const double b = scene.get("bpm").num();
+    fBpm = b > 0 ? b : 120;
+    fIds.clear();
+    const fm::Value N = scene.get("nodes");
+    for (size_t i = 0; i < N.size(); ++i) fIds.push_back(std::string(N.at(i).get("id").str()));
+    fDone = std::move(done);
+  }
   bool loading() const override { return bool(fDone); }
   void play(double beat) override {
-    fPlaying = true; fFrom = beat; fT0 = -1;
+    fPlaying = true; fFrom = fLast = beat; fT0 = -1; fPass = 0;
     if (fRecording && fRecBeat < 0) fRecBeat = beat;
   }
   void stop() override { fFrom = fLast; fPlaying = false; }
@@ -83,8 +118,16 @@ class SimEngine : public Engine {
     if (!fPlaying) return fFrom;
     if (fT0 < 0) fT0 = now;
     double b = fMap.on() ? fMap.beatOf(fMap.secOf(fFrom) + now - fT0) : fFrom + (now - fT0) * fBpm / 60.0;
-    if (fLoop && fFrom < fB && b >= fB) b = fA + std::fmod(b - fA, fB - fA);
+    fPass = 0;
+    if (fLoop && fFrom < fB && b >= fB) { fPass = (int)std::floor((b - fA) / (fB - fA)); b = fA + std::fmod(b - fA, fB - fA); }
     return fLast = b;
+  }
+  double heardBeat(double age, int* pass) override {
+    double b = fMap.on() ? fMap.beatOf(fMap.secOf(fLast) - age) : fLast - age * fBpm / 60.0;
+    int k = fPass;
+    if (fLoop && k > 0 && b < fA) { b += fB - fA; --k; }
+    if (pass) *pass = k;
+    return fPlaying ? b : NAN;
   }
   double bpm() const override { return fBpm; }
   bool launch(const std::string& track, const std::string& node, double at) override {
@@ -93,6 +136,35 @@ class SimEngine : public Engine {
     return true;
   }
   void loudnessReset() override { fTpMax = 0; }
+  bool spectra(std::vector<LiveSpectrum>& out) override {  // made up: a bass hump, a mid hump and air, moving with the beat
+    out.clear();
+    if (!gSimMeters || !fPlaying || spectrumIds.empty()) return false;
+    const double t = fLast * 60.0 / fBpm;
+    int n = 0;
+    for (size_t a = 0; a <= spectrumIds.size(); ++n) {
+      size_t b = std::min(spectrumIds.find(',', a), spectrumIds.size());
+      LiveSpectrum s;
+      s.id = spectrumIds.substr(a, b - a);
+      a = b + 1;
+      s.db.resize(LiveSpectrum::P);
+      const double pump = 6 * std::fabs(std::sin(t * 3.1 + n));
+      for (int i = 0; i < LiveSpectrum::P; ++i) {
+        const double u = i / double(LiveSpectrum::P - 1), k = (u - 0.15 - 0.1 * n) / 0.09, m = (u - 0.55) / 0.2;
+        s.db[(size_t)i] = float(-62 - 40 * u + (30 - pump) * std::exp(-k * k) + (18 + pump) * std::exp(-m * m) + 2 * std::sin(i * 0.9 + t * 7) - 6 * n);
+      }
+      s.scale = 0.6f;
+      s.corr = float(0.6 + 0.35 * std::sin(t * 1.7));
+      s.frames.resize(512);
+      for (int f = 0; f < 256; ++f) {
+        const double x = std::sin(f * 0.21 + t * 40);
+        s.frames[(size_t)(2 * f)] = (int8_t)std::lround(120 * x);
+        s.frames[(size_t)(2 * f + 1)] = (int8_t)std::lround(120 * std::sin(f * 0.21 + t * 40 + 0.5 + 0.3 * std::sin(t)));
+      }
+      for (int c = 0; c < 3; ++c) { const float v = float(0.25 + 0.5 * std::fabs(std::sin(t * 5 + c * 0.1))); s.col[2 * c] = -v; s.col[2 * c + 1] = v * 0.9f; }
+      out.push_back(std::move(s));
+    }
+    return true;
+  }
   float fTpMax = 0;
   bool meters(std::vector<std::pair<std::string, Meter>>& out) override {
     if (!gSimMeters || !fPlaying) return false;
@@ -114,9 +186,55 @@ class SimEngine : public Engine {
         }
       }
       if (i == fIds.size()) { m.tp = std::max(m.l, m.r) * 1.05f; m.lufsM = float(-14 + 3 * std::sin(ph)); m.lufsS = float(-14.5 + std::sin(ph * 0.4)); m.lufsI = -14.6f; m.lra = 5.2f; m.tpMax = fTpMax = std::max(fTpMax, m.tp); }
+      if (i == fIds.size()) { m.tp = std::max(m.l, m.r) * 1.05f; m.lufsM = float(-14 + 3 * std::sin(ph)); m.lufsS = -14.5f; }
+      if (i == fIds.size() && scopesOn) {  // task MWV: a beat-shaped 220 Hz tone, loud on the beat, a quiet octave on the right
+        auto n = (long long)std::llround(t * 48000);
+        if (n < fPcmAt || n - fPcmAt > 24000) fPcmAt = n - 800;
+        for (; fPcmAt < n; ++fPcmAt) {
+          double s = fPcmAt / 48000.0, bt = s * fBpm / 60, a = 0.12 + 0.85 * std::exp(-6 * (bt - std::floor(bt))), w = 6.283185307179586 * s;
+          m.pcm.push_back((int16_t)std::lround(32000 * a * std::sin(220 * w)));
+          m.pcm.push_back((int16_t)std::lround(32000 * a * (0.8 * std::sin(220 * w) + 0.2 * std::sin(440 * w))));
+        }
+        for (auto& id : watching) { m.watched.push_back({id, {}}); for (size_t q = 0; q + 1 < m.pcm.size(); q += 2) m.watched.back().second.push_back(m.pcm[q] / 3); }
+      }
       out.push_back({i < fIds.size() ? fIds[i] : std::string("@master"), m});
     }
     return true;
+  }
+  bool deviceReports(std::vector<DeviceReport>& out) override {  // made up: a trigger on every beat and a duck under it
+    out.clear();
+    if (!gSimMeters || !fPlaying || reportIds.empty()) return false;
+    const double ph = std::fmod(fLast, 1.0), k = std::exp(-ph * 9), g = 1 - 0.7 * std::max(0.0, 1 - ph * 1.6);
+    for (size_t a = 0; a <= reportIds.size();) {
+      const size_t b = std::min(reportIds.find(',', a), reportIds.size());
+      out.push_back({reportIds.substr(a, b - a), 3, {(float)k, (float)g}});
+      a = b + 1;
+    }
+    return true;
+  }
+  bool eqSpectra(std::vector<EqSpectrum>& out) override {  // made up: a bass hump and air, moving with the beat
+    out.clear();
+    if (!gSimMeters || !fPlaying || eqIds.empty()) return false;
+    const double t = fLast * 60.0 / fBpm;
+    for (size_t a = 0; a <= eqIds.size();) {
+      const size_t b = std::min(eqIds.find(',', a), eqIds.size());
+      EqSpectrum s;
+      s.id = eqIds.substr(a, b - a);
+      a = b + 1;
+      for (int i = 0; i < 200; ++i) {
+        const double u = i / 199.0, k = (u - 0.27) / 0.08, m = (u - 0.6) / 0.2;
+        s.post.push_back(float(-58 - 45 * u + (28 - 6 * std::fabs(std::sin(t * 3))) * std::exp(-k * k) + 16 * std::exp(-m * m) + 2 * std::sin(i * 0.9 + t * 7)));
+      }
+      if (("," + eqPre + ",").find("," + s.id + ",") != std::string::npos) { s.pre = s.post; for (float& v : s.pre) v += 5; }
+      s.moves = {0, float(-3 * std::fabs(std::sin(t * 3)))};
+      out.push_back(std::move(s));
+    }
+    return true;
+  }
+  void reductions(std::unordered_map<std::string, float>& out) override {  // every watched effect breathes between 1 and 11 dB
+    out.clear();
+    if (!gSimMeters || !fPlaying) return;
+    for (auto& [id, type] : fWatch) out[id] = float(6 + 5 * std::sin(fLast * 60.0 / fBpm * 2.1 + (double)id.size()));
   }
   void poll() override {
     if (fDone) { auto d = std::move(fDone); fDone = nullptr; d(true, "test clock"); }
@@ -125,11 +243,44 @@ class SimEngine : public Engine {
     for (auto& f : q) f();
   }
   void bounce(const BounceJob& j, const std::string&, std::function<void(bool, std::string)> done) override {
+    if (j.background && fPlaying) { fLater.push_back([=] { done(false, "\"ok\":false,\"playing\":true"); }); return; }
     fPlaying = false;
     const double secs = (fMap.on() ? fMap.span(j.from, j.to) : (j.to - j.from) * 60.0 / fBpm) + j.tail;
-    const bool ok = j.to > j.from && toneWav(j.out, secs, j.rate);
+    bool ok = j.to > j.from && toneWav(j.out, secs, j.rate);
+    for (auto& x : j.more) ok = ok && toneWav(x.out, secs, j.rate);
     ++bounces;
     fLater.push_back([=] { done(ok, ok ? "\"ok\":true,\"engine\":\"test clock\"" : "\"ok\":false,\"error\":\"cannot write\""); });
+  }
+  void watchDevice(const std::string&, int, bool on, std::function<void(bool, double, double)> done) override {
+    if (!on && done) fLater.push_back([done] { done(true, 1, 4); });  // every device adds 6 dB
+  }
+  void measure(const BounceJob& j, const std::string&,
+               std::function<void(bool, std::string)> done) override {
+    if (fPlaying || fRecording) { fLater.push_back([done] { done(false, "\"ok\":false,\"busy\":true"); }); return; }
+    ++measures;
+    al::mm::Result r;
+    r.rate = 12000;
+    r.seconds = (j.to - j.from) * 60.0 / fBpm;
+    if (gSimMeasure) gSimMeasure(j.scene, r.seconds, r);
+    else {
+      auto fft = std::make_shared<const al::mm::Plan>(r.rate);
+      std::vector<std::string> ids = sceneIds(j.scene);
+      ids.push_back("@master");
+      const int n = (int)std::min(r.seconds * r.rate, 60 * r.rate);
+      std::vector<float> x((size_t)n);
+      for (size_t k = 0; k < ids.size(); ++k) {  // a tone per track, two octaves apart from its neighbour's neighbour
+        const double hz = 55 * std::pow(2.0, (double)(k % 7)), g = ids[k] == "@master" ? 0.7 : 0.25;
+        for (int i = 0; i < n; ++i) x[(size_t)i] = (float)(g * std::sin(2 * 3.14159265358979 * hz * i / r.rate));
+        al::mm::Meter m(ids[k], r.rate, fft);
+        m.t.slots.push_back({"", "in"});
+        m.slot(0, x.data(), x.data(), n);
+        m.pre(x.data(), x.data(), n);
+        m.post(x.data(), x.data(), n);
+        r.tracks.push_back(std::move(m.finish()));
+      }
+    }
+    const bool ok = al::mm::write(j.out, r);
+    fLater.push_back([done, ok] { done(ok, ok ? "\"ok\":true" : "\"ok\":false,\"error\":\"cannot write\""); });
   }
   double bounceProgress() const override { return 1; }
   void recordStart(const std::string& tracks, const std::string& dir, std::function<void(bool, std::string)> done) override {
@@ -150,16 +301,16 @@ class SimEngine : public Engine {
       at += 6;
       size_t e = fRecTracks.find('"', at);
       std::string id = fRecTracks.substr(at, e - at), path = fRecDir + "/take-" + std::to_string(k++) + ".wav";
-      toneWav(path, 1.0, 48000);
+      toneWav(path, gSimTake, 48000);
       char b[64];
       std::snprintf(b, sizeof b, "%.6f", std::max(0.0, fRecBeat));
-      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":48000,\"rate\":48000}";
+      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":" + std::to_string((int)(gSimTake * 48000)) + ",\"rate\":48000}";
     }
     fLater.push_back([done, takes] { done(true, "\"ok\":true,\"takes\":[" + takes + "]"); });
   }
 
  public:
-  int launches = 0, bounces = 0;
+  int launches = 0, bounces = 0, measures = 0;
   std::string lastTrack, lastNode;
   double lastAt = 0;
 
@@ -170,14 +321,18 @@ class SimEngine : public Engine {
   double fRecBeat = 0;
   bool fRecording = false;
   bool fPlaying = false, fLoop = false;
+  int fPass = 0;
   double fFrom = 0, fT0 = -1, fBpm = 120, fA = 0, fB = 16, fLast = 0;
   std::vector<std::string> fIds;
   uint64_t fTick = 0;
+  long long fPcmAt = 0;  // the sample the made-up master sound goes on from
 };
 }  // namespace
 
 std::unique_ptr<Engine> makeSimEngine() { return std::make_unique<SimEngine>(); }
 void setSimMeters(bool on) { gSimMeters = on; }
+void setSimTakeSeconds(double s) { gSimTake = s; }
+void setSimMeasure(std::function<void(const std::string&, double, al::mm::Result&)> f) { gSimMeasure = std::move(f); }
 void setEngineFactory(EngineFactory f) { gFactory = f; }
 std::unique_ptr<Engine> makeEngine() { return gFactory ? gFactory() : makeSimEngine(); }
 

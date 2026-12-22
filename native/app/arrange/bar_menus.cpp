@@ -9,6 +9,7 @@
 #include "arrange/arrange.h"
 #include "arrange/frame_bars.h"
 #include "core/ui/materials.h"
+#include "yoga/Yoga.h"
 
 namespace fn::ui {
 
@@ -23,32 +24,35 @@ MenuItem entry(std::string label, std::function<void()> run, const char* key = "
   m.shortcut = key;
   return m;
 }
+MenuItem head(std::string label) { MenuItem m = entry(std::move(label), {}); m.head = true; return m; }
 MenuItem line() { return entry("-", {}); }
 
-// asks for a control's new name
-class RenameView : public Box {
+// asks for one line of text
+class AskView : public Box {
  public:
-  RenameView(const std::string& name, const std::string& now, std::function<void(std::string)> done) : Box(Box::Panel2, 8, true), fDone(std::move(done)) {
+  AskView(const std::string& title, const std::string& hint, const std::string& now, const std::string& holder, const std::string& ok,
+          std::function<void(std::string)> done) : Box(Box::Panel2, 8, true), fTitle(title), fDone(std::move(done)) {
     width(340).padding(16).gap(10);
     outset = 12;
-    add<Label>("New name for the " + name, 4, Label::Ink, 600);
-    add<Label>("24 characters at most. Empty puts back its own name.", 2, Label::Lab)->lines(2);
-    field = add<TextField>(now, "New name", 308.f);
+    add<Label>(title, 4, Label::Ink, 600);
+    add<Label>(hint, 2, Label::Lab)->lines(2);
+    field = add<TextField>(now, holder, 308.f);
     field->onEnter = [this](const std::string&) { finish(true); };
     View* r = add<View>();
     r->row().justify(2).gap(8);
     r->add<Button>("Cancel", [this] { finish(false); });
-    r->add<Button>("Rename", [this] { finish(true); })->setOn(true);
+    r->add<Button>(ok, [this] { finish(true); })->setOn(true);
   }
   bool key(const KeyEvent& e) override {
     if (e.key != Key::Escape) return false;
     finish(false);
     return true;
   }
-  std::string describe() const override { return "Rename a control"; }
+  std::string describe() const override { return fTitle; }
   TextField* field;
 
  private:
+  std::string fTitle;
   void finish(bool ok) {
     auto done = fDone;
     std::string t = field->value();
@@ -88,11 +92,14 @@ void ArrangeScreen::barControl(const std::string& id, const std::string& name, V
   k.group = grouped ? v->parent() : nullptr;
   if (b) {
     k.text = b->label()->text();
-    if (!b->onRightClick) b->onRightClick = [this, id, b] {
-      std::vector<MenuItem> items;
-      addControlItems(items, id);
-      openBarMenu(b, std::move(items));
-    };
+    if (!b->onRightClick) {
+      b->menuMark = false;
+      b->onRightClick = [this, id, b] {
+        std::vector<MenuItem> items;
+        addControlItems(items, id);
+        openBarMenu(b, std::move(items));
+      };
+    }
   }
   fBarControls.push_back(std::move(k));
 }
@@ -104,23 +111,33 @@ const BarControl* ArrangeScreen::findControl(const std::string& id) const {
 
 void ArrangeScreen::applyControls() {
   if (!pref) return;
+  orderControls();  // knows the bars as built before a part is added
+  buildExtras();
   std::vector<std::pair<View*, float>> groups;  // a button group is as wide as the buttons it still shows
   for (auto& k : fBarControls) {
     const bool hide = !k.keep && pref("ui.hide." + k.id) == "1";
     const std::string name = pref("ui.name." + k.id);
     k.view->setHidden(hide);
-    k.view->tip = name.empty() ? k.tip : name + ". " + k.tip;
-    if (k.button && !k.text.empty() && k.rename) k.button->setText(name.empty() ? k.text : name);
+    float w = k.width;
+    if (!name.empty() || k.named) {
+      k.view->tip = name.empty() ? k.tip : name + ". " + k.tip;
+      if (k.button && !k.text.empty() && k.rename) {
+        k.button->setText(name.empty() ? k.text : name);
+        if (k.group && YGNodeStyleGetFlexGrow(k.view->node()) > 0) w += std::max(0.f, ((float)name.size() - (float)k.text.size()) * 6.5f);
+      }
+    }
+    k.named = !name.empty();
     View* g = k.group;
     if (!g) continue;
     auto it = std::find_if(groups.begin(), groups.end(), [&](auto& p) { return p.first == g; });
     if (it == groups.end()) it = groups.insert(groups.end(), std::pair<View*, float>(g, 0.f));
-    if (!hide) it->second += k.width;
+    if (!hide) it->second += w;
   }
   for (auto& [g, w] : groups) {
     g->setHidden(w <= 0);
     if (w > 0) g->width(w + 2);
   }
+  orderControls();
   if (fMixerPair) fMixerPair();
   if (fTopBar) fTopBar->relayout();
   if (fBottom) fBottom->relayout();
@@ -139,6 +156,16 @@ void ArrangeScreen::renameControl(const std::string& id, const std::string& name
   setPref("ui.name." + id, trimmed(name));
 }
 
+void ArrangeScreen::askControlName(const std::string& id) {
+  const BarControl* k = findControl(id);
+  if (!k || !pref || !window()) return;
+  auto v = std::make_unique<AskView>("New name for the " + k->name, "24 characters at most. Empty puts back its own name.", pref("ui.name." + id), "New name",
+                                      "Rename", [this, id](std::string t) { renameControl(id, t); });
+  TextField* f = v->field;
+  window()->openLayer(std::move(v), {0, 0}, true);
+  window()->focus(f);
+}
+
 void ArrangeScreen::customiseControl(const std::string& id) {
   const BarControl* k = findControl(id);
   if (!k || !pref || !window()) return;
@@ -147,21 +174,20 @@ void ArrangeScreen::customiseControl(const std::string& id) {
   std::vector<std::string> buttons{"Cancel"};
   if (hidden || !name.empty()) buttons.push_back("Put it back as it came");
   if (!k->keep) buttons.push_back(hidden ? "Show it again" : "Hide it");
-  buttons.push_back("Rename…");
+  buttons.push_back("Move it…");
+  if (k->rename) buttons.push_back("Rename…");
   std::string body = "The " + k->name + (name.empty() ? " is as it came." : " is named “" + name + "” now.") +
                      " You can give it another name" + (k->keep ? " (Fortuan always shows it, so it cannot be hidden)." : " or hide it.") +
                      " A hidden one comes back from the Fortuan button's right-click menu, Show again.";
-  const std::string title = "Customise the " + k->name, shown = k->name;
-  openDialog(*window(), title, body, buttons, [this, id, buttons, hidden, name, shown](int i) {
+  const std::string title = "Customise the " + k->name;
+  openDialog(*window(), title, body, buttons, [this, id, buttons, hidden](int i) {
     if (i <= 0 || i >= (int)buttons.size()) return;
     if (buttons[i] == "Rename…") {
-      auto v = std::make_unique<RenameView>(shown, name, [this, id](std::string t) { renameControl(id, t); });
-      TextField* f = v->field;
-      window()->openLayer(std::move(v), {0, 0}, true);
-      window()->focus(f);
+      askControlName(id);
     } else if (buttons[i] == "Put it back as it came") {
-      setPref("ui.hide." + id, "");
-      setPref("ui.name." + id, "");
+      resetControl(id);
+    } else if (buttons[i] == "Move it…") {
+      if (runCmd) runCmd("view.controls");
     } else {
       hideControl(id, !hidden);
     }
@@ -171,7 +197,13 @@ void ArrangeScreen::customiseControl(const std::string& id) {
 void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::string& id) {
   const BarControl* k = findControl(id);
   if (!k || !pref) return;
-  if (!items.empty()) items.push_back(line());
+  if (items.empty()) {
+    std::string t = k->name;
+    t[0] = (char)std::toupper((unsigned char)t[0]);
+    items.push_back(head(t));
+  } else {
+    items.push_back(line());
+  }
   MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });
   h.disabled = k->keep;
   items.push_back(h);
@@ -198,7 +230,7 @@ void ArrangeScreen::addCmd(std::vector<MenuItem>& items, const char* label, cons
 }
 
 void ArrangeScreen::logoMenu(View* at) {
-  std::vector<MenuItem> v;
+  std::vector<MenuItem> v{head("Quick actions")};
   addCmd(v, "Save", "project.save", "⌘S");
   addCmd(v, "Save as…", "project.saveAs", "⇧⌘S");
   addCmd(v, "Save a copy as…", "project.saveCopy");
@@ -248,11 +280,12 @@ void ArrangeScreen::logoMenu(View* at) {
   for (auto& k : fBarControls)
     if (!k.keep && pref && pref("ui.hide." + k.id) == "1") back.kids.push_back(entry("The " + k.name, [this, id = k.id] { hideControl(id, false); }));
   if (!back.kids.empty()) v.push_back(back);
+  addCmd(v, "Customise the buttons…", "view.controls");
   openBarMenu(at, std::move(v));
 }
 
 void ArrangeScreen::playMenu(View* at) {
-  std::vector<MenuItem> v;
+  std::vector<MenuItem> v{head("Play button flash")};
   const std::string now = pref ? pref("transport.flash") : "";
   auto pick = [&](const char* label, const char* id) {
     MenuItem m = entry(label, [this, id = std::string(id)] { if (setPref) setPref("transport.flash", id); setFlash(id); });
@@ -260,23 +293,78 @@ void ArrangeScreen::playMenu(View* at) {
     m.checked = now == id;
     v.push_back(m);
   };
-  pick("Flash on every beat", "beat");
-  pick("Flash on the kick drum only", "kick");
+  pick("Every beat", "beat");
+  pick("Kick drum only", "kick");
   pick("No flash", "");
   addControlItems(v, "transport.play");
   openBarMenu(at, std::move(v));
 }
 
 void ArrangeScreen::recordMenu(View* at) {
-  std::vector<MenuItem> v;
+  std::vector<MenuItem> v{head("Record")};
   addCmd(v, "Record computer audio", "rec.computer");
   addCmd(v, "Song plays while recording computer audio", "rec.computerSong");
-  if (!v.empty()) {
+  if (v.back().run) {
     v.back().check = true;
     v.back().checked = cmdOn && cmdOn("rec.computerSong");
   }
+  v.push_back({"-"});
+  for (auto [name, id] : {std::pair{"Punch in and out: only between the locators", "rec.punch"}, std::pair{"Fixed length: stop recording by itself", "rec.fixed"}, std::pair{"Quantize notes while recording", "rec.quantize"},
+                          std::pair{"Loop recording of notes: one take lane per pass", "rec.midiTakes"}}) {
+    const size_t n = v.size();
+    addCmd(v, name, id);
+    if (v.size() > n) { v.back().check = true; v.back().checked = cmdOn && cmdOn(id); }
+    if (std::string(id) == "rec.fixed" && setPref) {
+      MenuItem len = entry("Fixed length", {});
+      const std::string now = pref ? pref("rec.fixedBars") : "";
+      for (int b : {1, 2, 4, 8, 16, 32}) {
+        MenuItem m = entry(std::to_string(b) + (b == 1 ? " bar" : " bars"), [this, b] {
+          setPref("rec.fixedBars", std::to_string(b));
+          if (onCommand && !(cmdOn && cmdOn("rec.fixed"))) onCommand("rec.fixed");  // a length picked: it is wanted
+        });
+        m.check = true;
+        m.checked = now.empty() ? b == 4 : std::atoi(now.c_str()) == b;
+        len.kids.push_back(std::move(m));
+      }
+      v.push_back(std::move(len));
+    }
+  }
+  MenuItem d;
+  d.label = "Disarm all tracks";
+  d.disabled = armedTracks().empty();
+  d.run = [this] { disarmAll(); };
+  v.push_back(d);
   addControlItems(v, "transport.record");
   openBarMenu(at, std::move(v));
+}
+
+void ArrangeScreen::bellMenu(View* at) {
+  std::vector<MenuItem> v{head("Notifications")};
+  const std::string now = pref ? pref("general.notifications") : "all";
+  auto pick = [&](const char* label, const char* sub, const char* id) {
+    MenuItem m = entry(label, [this, id = std::string(id)] { if (setPref) setPref("general.notifications", id); });
+    m.sub = sub;
+    m.check = true;
+    m.checked = now == id;
+    v.push_back(m);
+  };
+  pick("Off", "no cards at all", "off");
+  pick("Important only", "warnings and errors", "important");
+  pick("All", "every notice, also small confirmations", "all");
+  openBarMenu(at, std::move(v));
+}
+
+void ArrangeScreen::askBar() {
+  if (!window()) return;
+  auto v = std::make_unique<AskView>("Go to bar", "A bar, or a bar and a beat: 33 or 33.2", std::to_string((fSong ? fSong->sigs.pos(std::max(0.0, beatNow())).bar : 0) + 1), "Bar", "Go",
+                                     [this](std::string t) { if (!goToBar(t) && window()) window()->notify("Type a bar number, such as 33 or 33.2"); });
+  TextField* f = v->field;
+  window()->openLayer(std::move(v), {0, 0}, true);
+  window()->focus(f);
+  KeyEvent all;  // typing replaces the bar that stands there
+  all.key = Key::A;
+  all.mods = kPrimary;
+  f->key(all);
 }
 
 // ---- the Play button's flash (off unless picked: Ilja wants no light on the transport buttons)
@@ -291,7 +379,7 @@ void ArrangeScreen::flashStep(double beat, double bpm, bool playing) {
   float f = 0;
   if (playing && fFlash == 1) {
     const double part = beat - std::floor(beat);
-    f = (float)std::exp(-part * 60 / bpm / 0.045 * 0.5) * (((long long)std::floor(beat) & 3) == 0 ? 1.f : 0.7f);
+    f = (float)std::exp(-part * 60 / bpm / 0.045 * 0.5) * (!fSong || fSong->sigs.pos(std::max(0.0, beat)).in < 1 ? 1.f : 0.7f);
   } else if (playing && fFlash == 2) {
     if (const long long now = (long long)std::floor(beat); now != fKickLook) {  // which track is the kick: looked up once a beat
       fKickLook = now;

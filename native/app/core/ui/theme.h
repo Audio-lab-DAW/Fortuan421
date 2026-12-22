@@ -23,6 +23,16 @@ struct Theme {
   // the page's control faces (button gradient, its border, the pressed/on blue) - literal colours in the page's CSS
   SkColor btnTop = 0xff363741, btnBot = 0xff2a2b33, btnTopHi = 0xff3f404b, btnBotHi = 0xff31323b, btnEdge = 0xff0e0f13,
           btnInk = 0xffdcdee6, onTop = 0xff3b78e0, onBot = 0xff2b5cba, onEdge = 0xff13336e;
+  // the looks of other DAWs (studio-*.tokens.json, the web app's THEMES): their arrangement, clips, faders and meters.
+  // lk = false: the arrangement uses the page's own drawing.
+  bool lk = false;
+  SkColor lkPage = 0, lkLane = 0, lkSel = 0, lkSep = 0, lkRuler = 0, lkRulerLine = 0, lkRulerTxt = 0, lkHint = 0, lkPlay = 0, lkGrid = 0, lkMix = 0;
+  float lkGridK = 1, lkMixA = 0, lkClipA = 1, lkRadius = 4, lkHead = 0;  // lkHead: how much darker the title bar is (9 = none)
+  bool lkDarkInk = false;
+  int lkFader = 0;               // the Mixer's fader design that belongs to it (mixer/fader_looks.h)
+  std::vector<SkColor> palette;  // colours for new tracks, empty = the usual ones
+  SkColor meter[4] = {0xff1d7a45, 0xff2fd06a, 0xfff2c94c, 0xffef4b4b};  // level colours: bottom, 70 %, 90 %, top
+  SkColor clipCol(SkColor c) const;  // a track's colour as this look shows it
   // type sizes (points) and weights: the page's --fs1..--fs4 and --fw4/5/6
   float fs1 = 11, fs2 = 12, fs3 = 13, fs4 = 15;
   float radius = 3;   // buttons (the page's 3px)
@@ -33,7 +43,29 @@ struct Theme {
   static std::vector<std::string> ids();      // embedded theme files, page order (TM_ORDER)
 };
 
+// Settings > Look > Background (the old app's bgL, tintH, tintA). At 35 / 215 / 25 every colour is as the theme has it
+struct Shade { float bright = 35, hue = 215, tint = 25; bool plain() const { return bright == 35 && tint == 25 && hue == 215; } };
+extern Shade pageShade;
+SkColor shaded(SkColor surface, float k = 1);  // a surface colour with it; k = share of the change
+
 SkColor mix(SkColor a, SkColor b, float t);   // t = share of a
 SkColor withAlpha(SkColor c, float a);
+SkColor shade(SkColor c, float f);            // towards black (f < 0) or white, by |f|
+
+// The bars draw in colours taken from the page, which was made for Orbit night. pageC() is that colour in the theme in use:
+// greys keep their step between surface and text, the page's blue becomes the accent, alpha stays. Orbit night: unchanged.
+// Call it while painting, never for a stored colour. Lamps with their own ink on them (M, S, record) stay as they are.
+// what a sunk-in surface is mixed towards: black, on light themes a light grey of the theme
+inline SkColor deep(const Theme& t) { return t.light ? mix(t.line, SK_ColorWHITE, 0.35f) : SK_ColorBLACK; }
+SkColor pageC(SkColor c);
+// OLED care (Settings > Look): bright things that always stand in the same place are drawn at 70 %. 1 = as they are.
+inline float staticBright = 1;
+inline SkColor calmC(SkColor c) {
+  if (staticBright >= 1) return c;
+  auto k = [](unsigned v) { return (unsigned)((float)v * staticBright + 0.5f); };
+  return SkColorSetARGB(SkColorGetA(c), k(SkColorGetR(c)), k(SkColorGetG(c)), k(SkColorGetB(c)));
+}
+inline bool calmFlash = false;  // flashing lights are dimmed: the computer's Dim flashing lights is on
+void setPageTheme(const Theme& t);  // Window::setTheme calls it
 
 }  // namespace fn::ui

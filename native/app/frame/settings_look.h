@@ -23,6 +23,7 @@ class Card : public ui::View {
 
 // the preview at the top of a page, if it has one: "look" a small arrangement in the theme's colours, "mixer" one channel
 // and the Master with the parts that are switched on
+void addLayoutPreview(ui::View* page, Prefs& p);  // settings_layout.cpp: the small window whose blocks can be dragged, and the presets
 void addPreview(ui::View* page, const std::string& tab, Prefs& p);
 
 }  // namespace fn::frame

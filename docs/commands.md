@@ -22,7 +22,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Quick export: stems |  | `file.quickStems` |
 | Export stems… |  | `file.exportStems` |
 | Export stems (one file per track)… |  | `file.exportStemsOnly` |
+| Export again (the next version) | Cmd/Ctrl+Alt+E | `file.exportAgain` |
 | Save the export choices as a preset… |  | `export.savePreset` |
+| New seed for this song's renders |  | `export.seed` |
 | Delete the picked export preset |  | `export.deletePreset` |
 | Place an audio file at the playhead… |  | `arr.placeAudio` |
 | Bring over projects from the old Fortuan app |  | `file.importElectron` |
@@ -33,10 +35,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | New project… | Cmd/Ctrl+Alt+N | `project.new` |
 | Export MIDI (selected clip, or the whole song) | Cmd/Ctrl+Shift+E | `project.exportMidi` |
 | Import MIDI file… |  | `file.importMidi` |
-| Save my customisations as one file |  | `customise.save` |
-| Open a customisations file |  | `customise.open` |
 | Save my look as a theme file |  | `theme.saveFile` |
 | Open a theme file |  | `theme.openFile` |
+| Export the selected track as a MIDI file |  | `track.exportMidi` |
 | Export stems by group… |  | `export.groupStems` |
 | Mastering page (album sequence)… |  | `album.page` |
 | Export the album… |  | `album.export` |
@@ -47,6 +48,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Save as template… |  | `project.saveTemplate` |
 | New song |  | `project.newDefault` |
 | Export settings… |  | `settings.export` |
+| Performance settings… |  | `settings.performance` |
 | Interface and DAC… |  | `settings.audio` |
 | Save a copy… |  | `project.saveCopy` |
 | Open a backup… |  | `project.openBackup` |
@@ -64,6 +66,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 
 | Command | Key | Id |
 |---|---|---|
+| Customise the Mixer's channels… |  | `mixer.customise` |
 | Command palette… | Cmd/Ctrl+K | `app.palette` |
 | Next theme | Cmd/Ctrl+Shift+T | `view.themeNext` |
 | Choose a theme… |  | `view.themePick` |
@@ -73,7 +76,16 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Close all floating windows |  | `view.closeWindows` |
 | Performance… |  | `view.performance` |
 | Frame-rate read-out |  | `view.hud` |
+| Workshop: every setting by its id |  | `view.workshop` |
 | What is changed |  | `view.whatIsChanged` |
+| Customise the buttons… |  | `view.controls` |
+| Bring all buttons back |  | `view.controlsReset` |
+| Settings backups… |  | `settings.backups` |
+| Back up every setting now |  | `settings.backupNow` |
+| Save my customisations as one file |  | `customise.save` |
+| Open a customisations file |  | `customise.open` |
+| Reset my customisations… |  | `customise.reset` |
+| Bring my customisations back |  | `customise.bringBack` |
 | Full screen | Cmd/Ctrl+Shift+F | `view.fullScreen` |
 | Notifications… |  | `view.notifications` |
 | Search settings… |  | `edit.settingsSearch` |
@@ -81,6 +93,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | VST3 plug-ins… |  | `plugins.list` |
 | Scan for VST3 plug-ins |  | `plugins.scan` |
 | Push window |  | `view.push` |
+| Push editor (what the buttons do and how they light) |  | `ctl.pushEditor` |
 | Chord Match on the Push pads (Shift + Note) |  | `ctl.chordMatchPush` |
 | Sample browser: listen, find similar, fits this song… |  | `smp.panel` |
 | Where it clipped… |  | `mix.whereClipped` |
@@ -92,11 +105,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Mix snapshots |  | `mix.snaps` |
 | Routing map |  | `mix.routing` |
 | Cortex models (download real instruments)… |  | `inst.cortex.models` |
-| Check my mix (levels, clashes, mono, high-pass) |  | `ni.mixCheck` |
-| Gain staging check (tracks too hot or too quiet, the master's headroom) |  | `ni.gainStaging` |
-| Show clashes between tracks |  | `ni.clashes` |
-| Mono loss map (what each track loses in mono) |  | `ni.monoLoss` |
-| High-pass hints (tracks with low end they do not need) |  | `ni.hpHints` |
 | Follow the playhead |  | `view.follow` |
 | Song overview on / off | Shift+O | `view.overview` |
 | Map: hide or show |  | `view.mapHide` |
@@ -111,8 +119,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Chord track and progressions… |  | `chord.track` |
 | Clip launcher (clip slots and scenes)… |  | `ses.panel` |
 | Settings (open or close) |  | `view.settings` |
-| Why is this clipping? (where it clipped) |  | `ni.clipExplain` |
 | Light mode on / off | Cmd/Ctrl+Shift+L | `view.lightMode` |
+| Sections and markers under the ruler (show / hide) |  | `view.sections` |
+| Spectrum overlay of the selected track |  | `view.spectrumOverlay` |
 | Extra light on or off |  | `xlt.toggle` |
 | Lightest: half resolution on or off |  | `bma.half` |
 | MIDI In / Out display on or off |  | `view.midiio` |
@@ -122,19 +131,36 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Show header volume |  | `hdr.volume` |
 | Show header pan |  | `hdr.pan` |
 | Show header button row |  | `hdr.buttons` |
+| Track controls: arrange the parts of every track |  | `hdr.window` |
+| Track controls: back to the default layout |  | `hdr.reset` |
 | CPU per track and device |  | `view.cpuPer` |
 | Reference tracks… |  | `ref.panel` |
+| Load a reference song… |  | `ref.add` |
+| Remove the reference |  | `ref.remove` |
 | Energy arc on / off (loudness, tracks playing and brightness over the song) |  | `ni.energyArc` |
 | Draw your energy line |  | `ni.drawArc` |
-| Frequency map of the whole song |  | `ni.freqMap` |
-| Kick and bass lab (is the kick in tune with the bass?) |  | `ni.kickBass` |
-| Level journey of the selected track (level after each device) |  | `ni.levelJourney` |
 | Harmonic ruler on / off (note names along every spectrum view) |  | `ni.harmonicRuler` |
 | OSC remote control… |  | `osc.panel` |
+| Check my mix (levels, clashes, mono, high-pass) |  | `ni.mixCheck` |
+| Gain staging check (tracks too hot or too quiet, the master's headroom) |  | `ni.gainStaging` |
+| Show clashes between tracks |  | `ni.clashes` |
+| Mono loss map (what each track loses in mono) |  | `ni.monoLoss` |
+| High-pass hints (tracks with low end they do not need) |  | `ni.hpHints` |
+| Level journey of the selected track (level after each device) |  | `ni.levelJourney` |
+| Frequency map of the whole song |  | `ni.freqMap` |
+| Kick and bass lab (is the kick in tune with the bass?) |  | `ni.kickBass` |
+| Why is this clipping? (where it clipped) |  | `ni.clipExplain` |
+| Visualizer |  | `view.visualizer` |
 | Master loudness |  | `view.loudness` |
+| Spectrum overlay |  | `view.spectrum` |
+| Tempo orbit |  | `view.tempoOrbit` |
 | Arrangement | Cmd/Ctrl+3 | `view.arrangement` |
 | Clips view on / off | Tab (arrangement) | `view.clips` |
 | Map on / off |  | `view.map` |
+| Next area: tracks, note editor, Mixer, devices, transport | F6 | `view.nextArea` |
+| Previous area | Shift+F6 | `view.prevArea` |
+| Focus on / off |  | `view.focus` |
+| Night on / off |  | `view.night` |
 | Samples on / off |  | `view.samples` |
 | Note editor on / off (selected clip) | P (arrangement) | `view.noteEditor` |
 | Workshop: commands, macros and my toolbar |  | `view.commandsTab` |
@@ -144,12 +170,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Command | Key | Id |
 |---|---|---|
 | About Fortuan |  | `app.about` |
+| Reset every setting… |  | `help.resetAll` |
 | Check for updates… |  | `help.checkUpdates` |
 | Run the benchmark (B1: Light, Normal, Heavy)… |  | `help.benchmark` |
 | Restart Fortuan |  | `app.restart` |
 | Restart in safe mode… |  | `help.safeMode` |
 | Show the settings folder |  | `help.showFolder` |
-| Reset every setting… |  | `help.resetAll` |
 | Keyboard shortcuts | Cmd/Ctrl+/ | `help.shortcuts` |
 | What is new |  | `help.whatsNew` |
 | Controllers and MIDI mappings |  | `ctl.mappings` |
@@ -159,12 +185,13 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Assistant |  | `help.assistant` |
 | Command palette (every command, and the Assistant) |  | `help.palette` |
 | Key sheet (every shortcut at a glance) | Shift+/ | `help.keySheet` |
-| Guided tour | F1 | `help.tour` |
+| Guided tour |  | `help.tour` |
 | Lessons… |  | `help.lessons` |
 | Lesson: A rolling bass |  | `lm.rollingBass` |
 | Lesson: Sidechain kick and bass |  | `lm.sidechain` |
 | Lesson: A build with a filter sweep |  | `lm.filterBuild` |
 | Lesson: Mixing a drop |  | `lm.mixDrop` |
+| Tutorial mode | F1 | `help.tutorial` |
 
 ## Edit
 
@@ -172,6 +199,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 |---|---|---|
 | Undo history… |  | `edit.undoHistory` |
 | MIDI learn | Cmd/Ctrl+L | `ctl.learn` |
+| Double the clip |  | `clip.double` |
 | Stop all controllers (MIDI control off) |  | `ctl.stopAll` |
 | Pad and key pressure on or off |  | `midi.pressure` |
 | Clear the clip log |  | `mix.clearClips` |
@@ -186,7 +214,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Snap on or off |  | `snap.toggle` |
 | Snap: next step |  | `snap.next` |
 | Snap and grid menu |  | `snap.menu` |
-| Pick a tool (pointer or scissors) | T (arrangement) | `tools.menu` |
+| Mouse tools: left and right button | T (arrangement) | `tools.menu` |
 | Copy | Cmd/Ctrl+C (arrangement) | `edit.copy` |
 | Cut | Cmd/Ctrl+X (arrangement) | `edit.cut` |
 | Paste | Cmd/Ctrl+V (arrangement) | `edit.paste` |
@@ -212,6 +240,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Solo the selected track |  | `track.solo` |
 | Group the selected tracks | Cmd/Ctrl+G | `track.group` |
 | Ungroup | Cmd/Ctrl+Shift+G | `track.ungroup` |
+| Colour the tracks with the theme's colours |  | `track.lookColors` |
 | Simplify automation (fewer dots) on the selected track |  | `auto.simplify` |
 | Quantize the selected clip (1/16) |  | `clip.quantize16` |
 | Make step sequencer clip |  | `clip.toSteps` |
@@ -220,6 +249,19 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Slice the selected audio clip… |  | `smp.slice` |
 | Clip launcher: scenes from the sections |  | `ses.fromSections` |
 | Clip launcher: capture the selection as a scene |  | `ses.capture` |
+| Add a section at the playhead… |  | `arr.secAdd` |
+| Rename the section at the playhead… |  | `arr.secRename` |
+| Add a marker at the playhead |  | `arr.marker` |
+| Insert several bars at the playhead… |  | `arr.insertSeveral` |
+| Rename the selected track |  | `track.rename` |
+| Colour of the selected track… |  | `track.colour` |
+| Marquee tool (time range) |  | `tool.range` |
+| Mute or unmute inside the range |  | `range.mute` |
+| Split clips at the range's edges |  | `range.split` |
+| Lay out all scenes as a song (8 bars each) |  | `ses.layOut` |
+| Duplicate the selected track |  | `track.duplicate` |
+| Freeze or unfreeze the selected track |  | `track.freeze` |
+| Bounce the selected track to a new audio track |  | `track.bounce` |
 | MPE input on or off |  | `midi.mpe` |
 | Loop recording of notes: take lanes or one take |  | `rec.midiTakes` |
 | Dual Path Latency on or off |  | `mx.dualPath` |
@@ -235,18 +277,28 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note slide and pressure… |  | `note.expr` |
 | Draw automation over the range (fade, swell, dip, hold) |  | `auto.range` |
 | Repeat, stretch, cut or copy the automation piece of the range |  | `auto.piece` |
+| Warp tool: widen an audio clip in place and drag its hits | W (arrangement) | `wz.tool` |
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
-| Warp tool: widen an audio clip in place and drag its hits | W (arrangement) | `wz.tool` |
 | Pitch tool: retune the notes of an audio clip right on the clip |  | `cpt.tool` |
+| Bounce | Cmd/Ctrl+B | `edit.bounce` |
+| Paste as audio | Cmd/Ctrl+Shift+V | `edit.pasteAudio` |
+| Start me a loop |  | `project.startLoop` |
 | Select all clips | Cmd/Ctrl+A (arrangement) | `edit.selectAll` |
 | Scissors tool on / off |  | `tool.scissors` |
+| Back to automation (every lane that is off plays again) |  | `auto.back` |
 
 ## Transport
 
 | Command | Key | Id |
 |---|---|---|
 | Record | Shift+R / R | `transport.record` |
+| Arm the selected track for recording |  | `rec.arm` |
+| Disarm all tracks |  | `rec.disarmAll` |
+| Punch in and out: record only between the locators |  | `rec.punch` |
+| Fixed length recording on or off |  | `rec.fixed` |
+| Record settings |  | `rec.menu` |
+| Quantize notes while recording on or off |  | `rec.quantize` |
 | Capture what you just played | Cmd/Ctrl+Shift+C | `transport.capture` |
 | Open the capture panel |  | `capture.window` |
 | Capture history |  | `capture.history` |
@@ -262,6 +314,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Loop the selected range or clips |  | `time.loop` |
 | Clip launcher: back to arrangement |  | `ses.back` |
 | Clip launcher: stop all clips |  | `ses.stopAll` |
+| Loop the section at the playhead |  | `arr.secLoop` |
+| Jump to next section or marker |  | `transport.nextMark` |
+| Jump to previous section or marker |  | `transport.prevMark` |
 | Skip the loop range when playing (on or off) |  | `arrange.skip` |
 | Flip between mix and reference | Shift+X | `ref.flip` |
 | Next listening mode (stereo, mono, side, sub, small speaker) |  | `ref.mode` |
@@ -270,6 +325,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Record computer audio |  | `rec.computer` |
 | Stop all sound (panic) |  | `transport.panic` |
 | Restart audio engine |  | `audio.restart` |
+| Go to bar… |  | `transport.goToBar` |
 | Song plays while recording computer audio |  | `rec.computerSong` |
 | Play / stop | Space | `transport.play` |
 
@@ -309,6 +365,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add a Topograph track (the physical instrument) |  | `inst.topo.add` |
 | Add a Proxima Centauri track (the alien spaceship synth) |  | `inst.acen.add` |
 | Add Black Hole to the selected track |  | `fx.blackHole.add` |
+| Add Filament to the selected track |  | `fx.fila.add` |
 | Add Lattice to the selected track |  | `fx.latt.add` |
 | Add Prism to the selected track |  | `fx.prism.add` |
 | Proxima Centauri: play the test note for a second |  | `inst.acen.preview` |
@@ -352,18 +409,42 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 |---|---|---|
 | Clip launcher: record to arrangement (on or off) |  | `ses.record` |
 
-## Mix
-
-| Command | Key | Id |
-|---|---|---|
-| Fit to headroom (the song's loudest moments and the tracks that make them) |  | `mix.mfit` |
-
 ## Arrange
 
 | Command | Key | Id |
 |---|---|---|
 | Phrases and DJ check |  | `arr.phrases` |
 | Build designer… |  | `arr.build` |
+
+## Mix
+
+| Command | Key | Id |
+|---|---|---|
+| Fit to headroom (the song's loudest moments and the tracks that make them) |  | `mix.mfit` |
+
+## Tracks
+
+| Command | Key | Id |
+|---|---|---|
+| Track presets… |  | `track.presets` |
+
+## Sound
+
+| Command | Key | Id |
+|---|---|---|
+| Look for sound cards again |  | `audio.refresh` |
+| Stop all sound |  | `audio.panic` |
+| Restart the audio engine |  | `audio.restartEngine` |
+| Test tone on or off |  | `audio.tone` |
+| Measure the recording delay |  | `audio.measure` |
+| Set the recording delay to what was measured |  | `audio.useMeasured` |
+| Test the input |  | `audio.testInput` |
+| Output: normal level |  | `audio.normalLevel` |
+| Use the Listening setup |  | `audio.setupListen` |
+| Use the Recording setup |  | `audio.setupRecord` |
+| Fill the Recording setup by itself |  | `audio.setupAuto` |
+| Use the recommended sound card settings |  | `audio.recommended` |
+| Sound card's own volume at 100 % |  | `audio.volumeFull` |
 
 ## Notes
 
@@ -384,4 +465,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
 
-310 commands.
+381 commands.

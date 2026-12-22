@@ -10,16 +10,29 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 #include <thread>
 
+#include "cmds/more_commands.h"
+#include "tests/sound_samples.h"
 #include "core/app_core.h"
 #include "files/audio.h"
+#include "arrange/takes.h"
+#include "devices/catalog.h"
+#include "devices/dock.h"
+#include "devices/mouth_kit.h"
+#include "devices/song_link.h"
 #include "files/files.h"
+#include "files/voice_in.h"
+#include "json.h"
+#include "value.h"
+#include "pianoroll/midi_file.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "samples/library.h"
 #include "song/engine.h"
@@ -107,6 +120,39 @@ int main(int argc, char** argv) {
       files::encodeAudio(a, wo, wav, err);
       check(flac.size() < wav.size() * 0.8, "FLAC " + std::to_string(bits) + " bit is smaller than WAV (" + std::to_string(flac.size()) + " vs " + std::to_string(wav.size()) + ")");
     }
+    {  // Best: smaller than Fast, the same samples; odd lengths, two channels alike, two that differ, a loud one that jumps
+      std::mt19937 g(7);
+      std::uniform_real_distribution<float> n(-1, 1);
+      std::string err;
+      for (int kind = 0; kind < 4; ++kind) for (int bits : {16, 24}) {
+        files::Pcm m;
+        for (int i = 0; i < 4096 * 5 + 777 + kind; ++i) {
+          const float s = 0.5f * std::sin(i * 0.031f) + 0.02f * n(g) * (i / 700 % 3);
+          m.L.push_back(kind == 2 ? n(g) : kind == 3 ? (i / 50 % 2 ? 0.9999f : -1.f) : s);
+          m.R.push_back(kind == 0 ? s * 0.98f : kind == 3 ? -m.L.back() : 0.3f * n(g));
+        }
+        files::WriteOpts wo;
+        wo.format = files::Format::Flac; wo.bits = bits;
+        std::string best, fast;
+        files::Pcm b, f;
+        files::encodeAudio(m, wo, best, err);
+        wo.flacBest = false;
+        files::encodeAudio(m, wo, fast, err);
+        const bool ok = files::readAudioBytes(best, b, err) && files::readAudioBytes(fast, f, err);
+        check(ok && b.L == f.L && b.R == f.R && b.frames() == m.frames() && maxDiff(m, b) <= 2.5 / std::ldexp(1.0, bits - 1) && best.size() <= fast.size(),
+              "FLAC Best " + std::to_string(bits) + " bit, sound " + std::to_string(kind) + ": the same samples in " + std::to_string(best.size()) + " bytes, Fast takes " + std::to_string(fast.size()));
+      }
+      files::WriteOpts wo;
+      wo.format = files::Format::Flac; wo.dither = false;
+      std::string x, y;
+      files::encodeAudio(a, wo, x, err);
+      wo.seed = 99;
+      files::encodeAudio(a, wo, y, err);
+      check(x == y, "FLAC without dither: no random numbers in it");
+      wo.dither = true;
+      files::encodeAudio(a, wo, x, err);
+      check(x != y, "FLAC with dither");
+    }
     files::Pcm silent;
     silent.sr = 44100;
     silent.L.assign(10000, 0.f);
@@ -148,6 +194,40 @@ int main(int argc, char** argv) {
             "the Sample browser reads MP3, the first half second only " + err);
     }
     files::Pcm odd = sine(441, 0.5, 0.2, 96000);
+    auto fromBase64 = [](const char* q) {
+      std::string o;
+      uint32_t acc = 0;
+      int bits = 0;
+      for (; *q && *q != '='; ++q) {
+        const char* abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        acc = acc << 6 | (uint32_t)(std::strchr(abc, *q) - abc);
+        if ((bits += 6) >= 8) o += (char)(acc >> (bits -= 8));
+      }
+      return o;
+    };
+    for (const std::string kind : {"ogg", "m4a"}) {
+      const std::string s = fromBase64(kind == "ogg" ? kOggSample : kM4aSample);
+      files::Pcm o;
+      err.clear();
+      const bool rd = files::readAudioBytes(s, o, err);
+      int ups = 0;
+      for (size_t i = 1; i < o.L.size(); ++i) ups += o.L[i - 1] < 0 && o.L[i] >= 0;
+      check(rd && o.sr == 44100 && o.frames() == 22050 && o.R.size() == o.L.size() && std::abs(ups - 500) < 5, kind + " reads: " + std::to_string(o.frames()) + " frames, " + std::to_string(ups) + " cycles " + err);
+      bool safe = true;  // cut or damaged anywhere: a sentence or less sound, never a crash
+      for (size_t n = 4; n < s.size(); n += 97) {
+        std::string cut = s.substr(0, n), hurt = s;
+        hurt[n] = (char)~hurt[n];
+        err.clear();
+        safe &= files::readAudioBytes(cut, o, err) || !err.empty();
+        err.clear();
+        safe &= files::readAudioBytes(hurt, o, err) || !err.empty();
+      }
+      check(safe, "damaged " + kind + " files are refused with a sentence");
+      std::ofstream(out + "/tone." + kind, std::ios::binary) << s;
+      smp::Pcm q;
+      err.clear();
+      check(smp::isAudioFile("x/Loop." + kind) && smp::decodeFile(out + "/tone." + kind, q, 0.25, &err) && q.L.size() == 11025 && q.frames == 22050, "the Sample browser reads " + kind + ", the first quarter second only " + err);
+    }
     bool refused = !files::encodeAudio(odd, mo, mp3, err);
     check(refused && !err.empty(), "MP3 refuses 96 kHz with a sentence (" + err + ")");
   }
@@ -252,14 +332,13 @@ int main(int argc, char** argv) {
   }
 
   // task WLP: the Master map drawn for the whole song without playing (the test clock's bounce writes a tone)
-  A->masterMap.clear();
   A->drawMapNow();
-  for (int i = 0; i < 200 && A->mapRendering; ++i) settle(0.05);
+  for (int i = 0; i < 2000 && A->mapRendering; ++i) { settle(0.05); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }  // measured on a thread of its own
   {
     int lit = 0;
-    for (uint8_t v : A->masterMap) lit += v > 0;
-    check(!A->mapRendering && A->masterMap.size() >= (size_t)S->endBeat && lit > 0,
-          "the Map menu draws the whole song's map (" + std::to_string(A->mapRendering) + " " + std::to_string(A->masterMap.size()) + " beats, " + std::to_string(lit) + " lit)");
+    for (int i = 0; i < A->master.cells(); ++i) lit += A->master.state(i) == ui::MasterMap::Measured && A->master.cell(i).pk > 0;
+    check(!A->mapRendering && A->master.cells() > 0 && A->master.count(ui::MasterMap::Measured) == A->master.cells() && lit > 0,
+          "the Map menu draws the whole song's map (" + std::to_string(A->mapRendering) + " " + std::to_string(A->master.cells()) + " cells, " + std::to_string(lit) + " lit)");
   }
 
   // Export window: rows, then the Export button (the save dialog gives a path), the test clock's bounce, the post-processing
@@ -275,6 +354,9 @@ int main(int argc, char** argv) {
   check(go != nullptr, "the Export window has its Export button");
   shot("export-window");
   if (go) click(go);
+  settle(0.1);
+  { ui::View* sun = findAny("export sunrise"); check(sun && !sun->hidden(), "a sun rises while it exports"); }
+  shot("export-sunrise");
   files::Exporter* ex = FS.exporter();
   check(ex && until([&] { return !ex->busy(); }, 20), "the export finishes");
   check(ex && ex->ok(), "the export went well (" + (ex ? ex->summary() : std::string()) + ")");
@@ -289,9 +371,69 @@ int main(int argc, char** argv) {
     check(fs::exists(out + "/Fractals export report.txt"), "a loudness report is beside it");
   }
   shot("export-done");
+  { ui::View* sun = findAny("export sunrise"); check(!sun || sun->hidden(), "and it is gone when the file is there"); }
+  S = A->song();
+  const long long seed0 = S->exportSeed();  // the old app wrote one into its songs: it counts here too
+  fr.cmds.run("export.seed");
+  check(S->exportSeed() != seed0 && frame::settingLive()["export.seed"].hint().find(std::to_string(S->exportSeed())) != std::string::npos, "New seed: kept in the song, " + frame::settingLive()["export.seed"].hint());
+  const bool undone = S->undo();
+  check(undone && S->exportSeed() == seed0, "New seed: one undo step (" + std::to_string(S->exportSeed()) + ", " + std::to_string(undone) + ")");
   ui::View* closeBtn = findAny("Close");
   if (closeBtn) click(closeBtn);
   settle(0.3);
+
+  {  // the large choices, the check, Export again and the MIDI file
+    host.nextSave = "";
+    fr.prefs.set("export.preset", frame::Json("custom"));
+    fr.cmds.run("file.export");
+    settle(0.3);
+    ui::View* club = findAny("Club");
+    check(club && findAny("Streaming") && findAny("Archive") && findAny("Save as preset…") && findAny("Export…"), "Streaming, Club and Archive sit above the rows");
+    if (club) click(club);
+    check(fr.prefs.text("export.preset") == "club" && fr.prefs.text("export.loudness") == "-9", "Club picks the club preset");
+    settle(0.3);
+    shot("export-club");
+    fr.prefs.set("export.format", frame::Json("mp3"));
+    fr.prefs.set("export.midi", frame::Json(true));
+    fr.prefs.set("export.range", frame::Json("loop"));
+    ui::View* again = findAny("Export again");
+    check(again != nullptr, "Export again is there after the first export");
+    if (again) click(again);
+    files::Exporter* ex = FS.exporter();
+    check(ex && until([&] { return !ex->busy(); }, 30) && ex->ok(), "it exports without asking for a name (" + (ex ? ex->summary() : std::string()) + ")");
+    check(fs::exists(out + "/Fractals export v2.mp3") && fs::exists(out + "/Fractals export.flac"), "as version 2, the first file stays");
+    double bpm = 0;
+    std::string mid;
+    check(frame::readFile(out + "/Fractals export v2.mid", &mid) && !pr::readMidi(mid, &bpm).empty() && std::fabs(bpm - S->bpm) < 0.1, "with the notes as a MIDI file");
+    if (ui::View* c = findAny("Close")) click(c);
+    settle(0.3);
+    fr.cmds.run("file.exportAgain");
+    ex = FS.exporter();
+    check(ex && ex->busy() && until([&] { return !ex->busy(); }, 30) && ex->ok() && fs::exists(out + "/Fractals export v3.mp3"), "the key makes version 3");
+    if (ui::View* c = findAny("Close")) click(c);
+    settle(0.3);
+    fr.prefs.set("export.midi", frame::Json(false));
+    fr.prefs.set("export.preset", frame::Json("custom"));
+
+    song::Song q;
+    fm::Value v;
+    std::string e;
+    fm::json::read(R"({"bpm":120,"master":-60,"tracks":[{"id":"a","kind":"audio","name":"Voice","solo":true,"clips":[{"id":"c","start":0,"len":4,"buf":"nofile"}]},
+      {"id":"b","kind":"inst","name":"Pad","mute":true,"clips":[{"id":"d","start":0,"len":4,"notes":[]}]}]})", v, e);
+    q.openValue(v, "q");
+    files::ExportSettings es;
+    auto l = files::exportCheck(q, es, 0, out);
+    for (auto& x : l) std::printf("     check: %s\n", x.c_str());
+    check(l.size() == 4 && l[0].find("Voice") != std::string::npos, "the check names solo, muted tracks, missing samples and a closed master");
+    es.range = "playhead";
+    check(files::exportCheck(q, es, 8, "").front() == "There is nothing after the playhead", "and an empty range");
+    es = {};
+    q.openValue(fm::objWithout(v, fm::key("master")), "q");
+    es.limiter = false;
+    check(files::exportCheck(q, es, 0, "").back().find("will clip") != std::string::npos, "and peaks that would clip");
+    check(fs::path(files::nextVersion("/none/Song.wav")) == fs::path("/none/Song v2.wav") && fs::path(files::nextVersion("/none/Song v9.wav")) == fs::path("/none/Song v10.wav") && fs::path(files::nextVersion("/none/Rev7.wav")) == fs::path("/none/Rev7 v2.wav"),
+          "version numbers count on");
+  }
 
   // stems: one file per playing track, WAV 24
   fr.prefs.set("export.format", frame::Json("wav"));
@@ -379,6 +521,551 @@ int main(int argc, char** argv) {
     check(!raw, "never the engine's own answer line");
   }
 
+  // ---- task RECB: notes with Record, loop overdub, quantize, several armed tracks, monitoring (test clock, 120 bpm)
+  {
+    auto mk = [&](const char* cmd) {
+      if (std::string(cmd) == "track.newInstrument") cmds::addInstrumentTrack(*app, "keys"); else fr.cmds.run(cmd);  // the command itself asks for the instrument
+      settle(0.1);
+      S = A->song();
+      return S->tracks[(size_t)A->selTrack].id;
+    };
+    const std::string a = mk("track.newInstrument"), b = mk("track.newInstrument");
+    auto clips = [&](const std::string& id) -> const std::vector<song::Clip>& { return A->song()->tracks[(size_t)A->song()->trackIndex(id)].clips; };
+    auto key = [&](const std::string& id, int p, bool on) { A->played(id, p, 0.7f, on, 0); };
+    app->showDevices(false);
+    A->scrollBy(0, A->rowTop(S->trackIndex(a)) - 60);
+    S->setBpm(120);
+    S->setLoop(false, 0, 4);
+    A->edited(true);
+    settle(0.3);
+    const size_t undo0 = S->history().undoSteps().size();
+    fr.prefs.set("midi.takesOverdub", frame::Json(true));  // every pass into one clip
+    // nothing armed: the selected instrument track
+    A->selectTrack(S->trackIndex(a));
+    A->locate(41);
+    fr.cmds.run("transport.record");
+    check(FS.recording() && A->playing(), "R with an instrument track selected records and plays at once (no microphone): " + S->tracks[(size_t)A->selTrack].kind + " " + S->tracks[(size_t)A->selTrack].name);
+    settle(0.5);  // beat 42
+    key(a, 60, true);
+    settle(0.5);  // 43
+    key(a, 60, false);
+    key(b, 40, true); key(b, 40, false);
+    check(FS.noteTake().notes().size() == 1 && clips(a).empty(), "the played note waits for the end of the take; the other track's note is not taken");
+    shot("record-notes");
+    settle(0.5);
+    key(a, 64, true);
+    settle(1.2);
+    fr.cmds.run("transport.record");
+    check(!FS.recording() && !A->playing(), "R again stops the recording and the song");
+    S = A->song();
+    {
+      const auto& c = clips(a);
+      check(c.size() == 1 && c[0].midi && c[0].start == 40 && std::fmod(c[0].len, 4) == 0, "the notes are in one new clip from the bar's start");
+      auto n = c.empty() ? std::vector<song::Song::ENote>() : S->clipNotes(c[0].id);
+      check(n.size() == 2 && std::fabs(n[0].s - 2) < 0.1 && std::fabs(n[0].l - 1) < 0.1 && n[1].p == 64 && n[1].l > 1.5,
+            "two notes where they were played, the held one ends with the take" + (n.empty() ? std::string() : " (" + fmt(n[0].s) + ", " + fmt(n[0].l) + ")"));
+    }
+    check(clips(b).empty() && S->history().undoSteps().size() == undo0 + 1 && S->undoLabel() == "Record notes", "one undo step: " + S->undoLabel());
+    // again inside the clip: the notes join it
+    A->locate(40);
+    fr.cmds.run("transport.record");
+    settle(0.25);
+    key(a, 72, true); settle(0.1); key(a, 72, false);
+    app->key({true, false, Key::Space, 0});
+    settle(0.3);
+    if (A->playing()) { A->stop(); settle(0.2); }
+    check(!FS.recording(), "stopping the song ends the recording");
+    S = A->song();
+    check(clips(a).size() == 1 && S->clipNotes(clips(a)[0].id).size() == 3, "notes played over a clip go into that clip");
+    check(A->undo() && S->clipNotes(clips(a)[0].id).size() == 2, "Undo takes only the last recording back");
+
+    // loop overdub with quantize, two armed tracks
+    S->setLoop(true, 80, 84);
+    A->edited(true);
+    settle(0.2);
+    fr.prefs.set("midi.recQuantize", frame::Json(true));
+    if (A->pianoRoll()) { A->pianoRoll()->q = pr::QOpts(); A->pianoRoll()->q.g = 4; }
+    A->arm(a, true);
+    A->arm(b, true);
+    A->selectTrack(0);
+    A->locate(80);
+    const size_t undo1 = S->history().undoSteps().size();
+    fr.cmds.run("transport.record");
+    settle(0.55);  // 81.1
+    key(a, 60, true); key(b, 36, true);
+    settle(0.1);
+    key(a, 60, false); key(b, 36, false);
+    settle(1.2);   // 83.7
+    key(a, 62, true);  // snaps to 84 = the loop's first beat, held over the wrap
+    settle(0.4);   // 80.5, pass 2
+    key(a, 62, false);
+    auto count = [&](const std::string& id) { return clips(id).size() < 1 ? 0 : (int)A->song()->clipNotes(clips(id).back().id).size(); };
+    check(count(a) >= 1 && count(b) == 1 && clips(b).back().start == 80 && clips(b).back().len == 4, "the first pass is in the song while the second one records (a clip as long as the loop)");
+    settle(0.3);
+    shot("record-overdub");  // 81.7
+    key(b, 38, true); settle(0.1); key(b, 38, false);
+    settle(1.8);
+    check(count(b) == 2, "the second pass is added to the first");
+    fr.cmds.run("transport.record");
+    settle(0.2);
+    S = A->song();
+    {
+      auto n = S->clipNotes(clips(a).back().id);
+      bool grid = n.size() == 2;
+      for (auto& x : n) grid &= std::fabs(x.s - std::round(x.s)) < 1e-6 && std::fabs(x.qo) > 1e-4;
+      check(grid && n[0].s == 0 && n[0].p == 62 && n[1].s == 1, "quantized while recording; a note just before the loop's end lands on its first beat; the played timing is kept");
+    }
+    check(S->history().undoSteps().size() == undo1 + 1, "both tracks and every pass are one undo step");
+    A->undo();
+    S = A->song();
+    check(clips(b).empty() && clips(a).size() == 1, "one Undo takes the whole recording back");
+    fr.prefs.set("midi.recQuantize", frame::Json(false));
+    S->setLoop(false, 80, 84);
+
+    fr.prefs.set("midi.takesOverdub", frame::Json(false));
+    // audio and notes together
+    const std::string mic = mk("track.newAudio");
+    A->arm(mic, true);
+    A->locate(100);
+    const size_t undo2 = S->history().undoSteps().size();
+    fr.cmds.run("transport.record");
+    check(until([&] { return FS.recording() && A->playing(); }, 2), "an armed audio track and armed instruments record together");
+    settle(0.3);
+    key(b, 50, true); settle(0.2); key(b, 50, false);
+    fr.cmds.run("transport.record");
+    until([&] { return !FS.recording(); }, 2);
+    S = A->song();
+    check(clips(mic).size() == 1 && std::fabs(clips(mic)[0].start - 100) < 0.05 && clips(b).size() == 1 && S->history().undoSteps().size() == undo2 + 1 && S->undoLabel() == "Record",
+          "the take and the notes land on their own tracks as one undo step (" + S->undoLabel() + ", " + std::to_string(S->history().undoSteps().size() - undo2) + " step, clips " + std::to_string(clips(mic).size()) + " and " + std::to_string(clips(b).size()) + ")");
+
+    // monitoring: only tracks that ask for it, saved with the song
+    const int mi = S->trackIndex(mic);
+    check(FS.monitorLine().empty(), "no track hears the input until it is asked for");
+    FS.setMonitoring(mi, "auto");
+    FS.setTrackInput(mi, "2");
+    check(FS.monitorLine() == "{\"id\":\"" + mic + "\",\"ch\":[1,1],\"mode\":\"auto\",\"armed\":true}", "monitoring reaches the engine: " + FS.monitorLine());
+    A->arm(mic, false);
+    check(FS.monitorLine().find("\"armed\":false") != std::string::npos, "disarming follows");
+    check(std::string(S->trackValue(mi).get("mon").str()) == "auto" && std::string(S->trackValue(mi).get("recIn").str()) == "2", "input and monitoring are part of the song");
+    A->arm(mic, true);
+    FS.armMenu(mi, {260, 300});
+    shot("record-menu");
+    app->key({true, false, Key::Escape, 0});
+    app->key({false, false, Key::Escape, 0});
+    FS.setMonitoring(mi, "");
+    check(FS.monitorLine().empty(), "Off closes it");
+    FS.monitorDefault = "auto";
+    check(FS.monitoring(mi).empty() && FS.monitoring(0) == "auto", "a track's own Off wins over the default");
+    FS.monitorDefault = "";
+    A->disarmAll();
+    settle(0.2);
+
+    // ---- fixed length: a recording ends by itself after so many bars, the song plays on
+    {
+      fr.prefs.set("rec.fixed", frame::Json(true));
+      fr.prefs.set("rec.fixedBars", frame::Json("1"));
+      fr.prefs.set("midi.takesOverdub", frame::Json(true));
+      const std::string f = mk("track.newInstrument");
+      A->selectTrack(A->song()->trackIndex(f));
+      A->locate(400);
+      fr.cmds.run("transport.record");
+      settle(0.5);
+      key(f, 60, true); settle(0.1); key(f, 60, false);
+      settle(1.2);
+      key(f, 62, true);  // held over the end
+      check(FS.recording(), "fixed length: it still records in the last beat");
+      settle(0.5);
+      check(!FS.recording() && A->playing(), "after one bar the recording is over and the song plays on");
+      key(f, 62, false);
+      key(f, 65, true); key(f, 65, false);
+      A->stop();
+      settle(0.2);
+      S = A->song();
+      auto n = clips(f).empty() ? std::vector<song::Song::ENote>() : S->clipNotes(clips(f)[0].id);
+      check(clips(f).size() == 1 && clips(f)[0].start == 400 && clips(f)[0].len == 4 && n.size() == 2 && std::fabs(n[1].s + n[1].l - 4) < 0.02,
+            "the clip is exactly one bar, a held note ends with it, later notes are not in it (" + std::to_string(n.size()) + " notes)");
+      // sound: the take is cut to the length
+      const std::string mic2 = mk("track.newAudio");
+      A->arm(mic2, true);
+      S = A->song();
+      S->setBpm(300);  // the made-up take is 1 s long, a bar is 0.8 s: it must be cut
+      A->edited(true);
+      settle(0.2);
+      A->locate(420);
+      fr.cmds.run("transport.record");
+      until([&] { return FS.recording() && A->playing(); }, 2);
+      settle(3);
+      until([&] { return !FS.recording(); }, 2);
+      check(!FS.recording() && A->playing(), "a sound recording ends by itself too");
+      A->stop();
+      settle(0.2);
+      S = A->song();
+      check(clips(mic2).size() == 1 && clips(mic2)[0].start + clips(mic2)[0].len <= 424.02 && clips(mic2)[0].len > 3.9, "and its take is cut to exactly the bar" + (clips(mic2).empty() ? std::string() : " (" + fmt(clips(mic2)[0].start) + ", " + fmt(clips(mic2)[0].len) + ")"));
+      A->disarmAll();
+      S->setBpm(120);
+      A->edited(true);
+      // a loop shorter than the length: it counts on through the passes
+      fr.prefs.set("rec.fixedBars", frame::Json("2"));
+      S->setLoop(true, 440, 444);
+      A->edited(true);
+      A->selectTrack(A->song()->trackIndex(f));
+      A->locate(440);
+      fr.cmds.run("transport.record");
+      settle(2.5);
+      check(FS.recording(), "in a loop of one bar, two bars are two passes");
+      settle(2);
+      check(!FS.recording() && A->playing(), "then it ends");
+      A->stop();
+      settle(0.2);
+      S = A->song();
+      S->setLoop(false, 80, 84);
+      A->edited(true);
+      fr.prefs.set("rec.fixed", frame::Json(false));
+      fr.prefs.set("midi.takesOverdub", frame::Json(false));
+    }
+
+    // ---- the microphone for instruments. The engine's lines come in by hand here (inst_pics_test hears the real ones)
+    {
+      files::VoiceIn& V = *FS.voice();
+      auto& E = A->engine();
+      auto inst = [&](const std::string& id) { return A->song()->trackValue(A->song()->trackIndex(id)).get("inst"); };
+      auto give = [&](const std::string& id, const char* type) {
+        S = A->song();
+        S->editTrack(S->trackIndex(id), "Instrument", [&](fm::Value& t) { t = fm::objWith(t, fm::key("inst"), dev::newInst(*dev::Catalog::get().inst(type))); return true; });
+        A->edited(true);
+        settle(0.2);
+      };
+      const std::string sing = mk("track.newInstrument"), kit = mk("track.newInstrument"), ctx = mk("track.newInstrument");
+      give(sing, "vxsyn");
+      give(kit, "vxkit");
+      give(ctx, "cortex");
+      check(V.kind(*A->song(), A->song()->trackIndex(sing)) == "vxsyn" && !V.live(a) && V.live(kit), "Sing Synth, Mouth Kit and Cortex can listen, others not");
+
+      // Sing Synth: arming it listens; what it plays is recorded
+      fr.prefs.set("midi.takesOverdub", frame::Json(true));
+      A->locate(200);
+      A->arm(sing, true);
+      settle(0.1);
+      check(V.listens(sing) && FS.monitorLine().find("\"id\":\"" + sing + "\"") != std::string::npos && FS.monitorLine().find("\"mode\":\"in\"") != std::string::npos,
+            "arming a Sing Synth turns Listen on: " + FS.monitorLine());
+      auto sung = [&](int note, double raw) {
+        E.onVoice("{\"ev\":\"vxs\",\"n\":\"" + sing + "\",\"r\":" + fmt(raw) + ",\"o\":" + std::to_string(note) + ",\"c\":" + std::to_string(note) + ",\"m\":-18,\"ago\":0}", 0);
+      };
+      fr.cmds.run("transport.record");
+      check(until([&] { return FS.recording() && A->playing(); }, 2), "and Record records its notes");
+      settle(0.5);
+      sung(57, 57.2);
+      check(V.live(sing)->note == 57 && V.live(sing)->sung.size() == 1, "the picture follows the voice");
+      settle(0.5);
+      sung(60, 59.8);
+      settle(0.5);
+      sung(0, 0);
+      settle(0.3);
+      fr.cmds.run("transport.record");
+      settle(0.2);
+      S = A->song();
+      {
+        auto n = clips(sing).size() == 1 ? S->clipNotes(clips(sing)[0].id) : std::vector<song::Song::ENote>();
+        check(n.size() == 2 && n[0].p == 57 && n[1].p == 60 && std::fabs(n[0].l - 1) < 0.15 && std::fabs(n[1].s - n[0].s - 1) < 0.15,
+              "two sung notes, as long as they were sung (" + std::to_string(n.size()) + ")");
+      }
+      A->arm(sing, false);
+      V.listen(sing, false);
+      check(!V.listens(sing) && FS.monitorLine().empty() && V.live(sing)->sung.empty(), "Listen off closes the input");
+
+      // Mouth Kit: teach a pad, forget it, play and record, on its own pads and on another track
+      V.ask(kit, dev::VoiceAsk::Listen, {});
+      check(V.listens(kit) && V.sentKit().find("\"def\":[0,1,2,3]") != std::string::npos, "Mouth Kit starts with the built-in sounds: " + V.sentKit());
+      V.ask(kit, dev::VoiceAsk::Teach, {});
+      check(V.live(kit)->teach == 0 && V.sentKit().find("\"teach\":1") != std::string::npos, "Teach waits for the chosen pad's sound");
+      std::string f21 = "[0";
+      for (int i = 1; i < 21; ++i) f21 += ",0.5";
+      f21 += "]";
+      for (int i = 0; i < 8; ++i)
+        E.onVoice("{\"ev\":\"vxk\",\"n\":\"" + kit + "\",\"h\":" + std::to_string(i + 1) + ",\"pk\":-14,\"ago\":0,\"fs\":{\"12\":" + f21 + ",\"20\":" + f21 + ",\"30\":" + f21 + "}}", 0);
+      check(V.live(kit)->teach < 0 && V.live(kit)->known[0] == 8 && V.sentKit().find("\"def\":[1,2,3]") != std::string::npos && V.sentKit().find("\"teach\":0") != std::string::npos,
+            "eight hits teach it; its built-in example goes");
+      const frame::Json kept = fr.prefs.get("voice.mouthKit");
+      check(kept.find("kick") && kept.find("kick")->a.size() == 8, "what it learned is kept on this computer");
+      auto hit = [&](int id, const char* cls, bool played) {
+        E.onVoice("{\"ev\":\"vxk\",\"n\":\"" + kit + "\",\"h\":" + std::to_string(id) + ",\"pk\":-14,\"ago\":0,\"cls\":\"" + cls + "\",\"conf\":0.9,\"v\":0.7,\"played\":" + (played ? "true" : "false") + "}", 0);
+      };
+      auto beatbox = [&](double at) {
+        A->locate(at);
+        A->arm(kit, true);
+        fr.cmds.run("transport.record");
+        until([&] { return FS.recording() && A->playing(); }, 2);
+        settle(0.5);
+        hit(21, "kick", true);
+        settle(0.5);
+        hit(22, "chat", true);
+        E.onVoice("{\"ev\":\"vxk\",\"n\":\"" + kit + "\",\"tl\":22,\"r\":-9}", 0);  // still rings: the open hat
+        settle(0.3);
+        fr.cmds.run("transport.record");
+        settle(0.2);
+        A->arm(kit, false);
+        S = A->song();
+      };
+      beatbox(220);
+      {
+        auto n = clips(kit).size() == 1 ? S->clipNotes(clips(kit)[0].id) : std::vector<song::Song::ENote>();
+        check(n.size() == 2 && n[0].p == dev::mouth::kNotes[0] && n[1].p == dev::mouth::kNotes[3], "a kick and an open hat are recorded (" + std::to_string(n.size()) + ")");
+      }
+      check(V.live(kit)->hits.size() >= 2 && V.live(kit)->hits.back().pad == 3, "the picture shows the open hat");
+      S->editTrack(S->trackIndex(kit), "Mouth Kit plays", [&](fm::Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key("tgt"), fm::Value::str(b))); return true; });
+      A->edited(false);
+      settle(0.1);
+      check(V.target(*A->song(), A->song()->trackIndex(kit)) == b && V.sentKit().find("\"play\":0") != std::string::npos, "it can play another track instead");
+      const size_t nb = clips(b).size();
+      beatbox(240);
+      check(clips(b).size() == nb + 1 && clips(kit).size() == 1, "and the take is on that track");
+      V.ask(kit, dev::VoiceAsk::Forget, {});
+      check(V.live(kit)->known[0] == 0 && V.sentKit().find("\"def\":[0,1,2,3]") != std::string::npos, "Forget: the built-in kick is back");
+
+      // Cortex: Listen plays it from the input, off again from its notes
+      V.ask(ctx, dev::VoiceAsk::Listen, {});
+      check(V.listens(ctx) && inst(ctx).get("src").str() == "Audio" && V.listens(kit), "Listen: Cortex plays from the input");
+      app->showDevices(true);
+      A->selectTrack(A->song()->trackIndex(ctx));
+      shot("voice-cortex");
+      auto* cp = app->devicesDock()->chain()->panel("inst");
+      check(cp && cp->voiceButton(dev::VoiceAsk::Listen) && cp->voiceButton(dev::VoiceAsk::Listen)->describe() == "Listening", "its button shows that it listens");
+      A->selectTrack(A->song()->trackIndex(kit));
+      hit(31, "snare", true);
+      shot("voice-kit");
+      V.listen(sing, true);
+      A->selectTrack(A->song()->trackIndex(sing));
+      for (int i = 0; i < 40; ++i) { sung(i < 20 ? 57 : 60, (i < 20 ? 57 : 60) + 0.4 * std::sin(i * 0.7)); settle(0.02); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+      shot("voice-sing");
+      V.ask(ctx, dev::VoiceAsk::Listen, {});
+      check(!V.listens(ctx) && inst(ctx).get("src").str() == "MIDI", "off: Cortex plays its notes again");
+      S->deleteTrack(S->trackIndex(kit));
+      A->edited(true);
+      settle(0.1);
+      check(!V.listens(kit) && V.listens(sing), "a deleted track no longer listens");
+      V.listen(sing, false);
+      check(FS.monitorLine().empty(), "nothing listens at the end: " + FS.monitorLine());
+      app->showDevices(false);
+      fr.prefs.set("midi.takesOverdub", frame::Json(false));
+      A->disarmAll();
+      settle(0.2);
+    }
+
+    // ---- take lanes. Audio round a loop: 11 beats from beat 2 of a 4-beat loop = half a pass, two whole ones, one beat
+    const std::string loopT = mk("track.newAudio");
+    S->setLoop(true, 120, 124);
+    A->edited(true);
+    A->locate(122);
+    song::setSimTakeSeconds(5.5);
+    const size_t undo3 = S->history().undoSteps().size();
+    auto record = [&](double secs) {
+      fr.cmds.run("transport.record");
+      until([&] { return FS.recording() && A->playing(); }, 2);
+      settle(secs);
+      fr.cmds.run("transport.record");
+      until([&] { return !FS.recording(); }, 2);
+      settle(0.2);
+      S = A->song();
+    };
+    record(1);
+    const int lt = S->trackIndex(loopT);
+    auto takesLanes = [&](int t) { std::string r; for (auto& l : S->tracks[(size_t)t].lanes) if (l.take >= 0) r += l.label + ","; return r; };
+    auto piece = [&](const std::string& id) { std::string r; for (auto& c : clips(id)) { char b[80]; std::snprintf(b, sizeof b, "%g-%g@%g ", c.start, c.start + c.len, c.off); r += b; } return r; };
+    check(piece(loopT) == "120-124@6 " && takesLanes(lt) == "Take 4,Take 3,Take 2,Take 1,", "a loop recording: a lane per pass, newest on top, the last full pass plays: " + piece(loopT) + takesLanes(lt));
+    check(S->history().undoSteps().size() == undo3 + 1, "the recording and its takes are one undo step");
+    A->view().ppb = 40;
+    A->view().x0 = 116;
+    A->scrollBy(0, A->rowTop(lt) - A->view().y0 - 60);
+    settle(0.2);
+    auto at = [&](double beat, int lane, bool header = false) {
+      const SkRect w = header ? A->headers()->winRect() : A->timeline()->winRect();
+      const float z = app->ui().zoom();
+      return SkPoint{(header ? w.left() + 60 : w.left() + A->timeline()->xOf(beat)) * z, (w.top() + A->laneTop(lt, lane) - A->view().y0 + 20) * z};
+    };
+    auto swipe = [&](SkPoint p, SkPoint q, int button = 0) {
+      app->pointer({PointerEvent::Move, p.x(), p.y()});
+      app->pointer({PointerEvent::Down, p.x(), p.y(), button, 1, 0});
+      if (p != q) for (int i = 1; i <= 6; ++i) { app->pointer({PointerEvent::Move, p.x() + (q.x() - p.x()) * i / 6, q.y(), button, 1, 0}); frame(); }
+      app->pointer({PointerEvent::Up, q.x(), q.y(), button, 1, 0});
+      settle(0.1);
+      S = A->song();
+    };
+    swipe(at(121, 2), at(122, 2));  // take 2 for beat 2
+    check(piece(loopT) == "120-121@6 121-122@3 122-124@8 ", "a swipe across take 2 plays that part of it: " + piece(loopT));
+    {
+      const auto& c = clips(loopT);
+      check(c.size() == 3 && c[0].fo > 0 && c[1].fi > 0 && c[1].fo > 0 && c[2].fi > 0 && c[0].fi == 0, "short fades where the takes meet");
+      check(c.size() == 3 && c[1].name.find("take 2") != std::string::npos, "the clip says which take it is: " + (c.size() > 1 ? c[1].name : ""));
+      // an edit of a comp clip stays through more comping
+      S->editClip(c[1].id, "Gain", [](fm::Value& v) { v = fm::objWith(v, fm::key("gain"), fm::Value::num(-6)); return true; });
+    }
+    shot("take-lanes");
+    swipe(at(120.5, 0), at(120.5, 0));  // a click on take 4 (one beat long)
+    check(piece(loopT) == "120-121@10 121-122@3 122-124@8 " && clips(loopT)[1].gain == -6, "a click uses all of a take; the edited piece is kept: " + piece(loopT));
+    swipe(at(0, 1, true), at(0, 1, true));  // the header of take 3
+    check(piece(loopT) == "120-124@6 ", "a click on the lane's header plays the whole take: " + piece(loopT));
+    swipe(at(0, 2, true), at(0, 2, true));
+    {
+      const auto& c = clips(loopT);
+      check(piece(loopT) == "120-121@2 121-122@3 122-124@4 " && c[1].gain == -6 && c[0].gain == 0, "take 2 comes back with the edit made in it: " + piece(loopT));
+      std::vector<song::Song::ClipMove> mv;  // the comp dragged two bars on: its takes come along
+      for (auto& k : c) mv.push_back({k.id, k.start + 8, lt});
+      S->moveClips(mv, false, false);
+      A->edited(true);
+    }
+    swipe(at(130, 1), at(131, 1));
+    check(piece(loopT) == "128-129@2 129-130@3 130-131@8 131-132@5 ", "a moved comp keeps its takes: " + piece(loopT));
+    swipe(at(130, 1), at(130, 1), 1);
+    shot("take-menu");
+    app->key({true, false, Key::Escape, 0});
+    app->key({false, false, Key::Escape, 0});
+    check(takes::show(*S, lt, false) && takesLanes(lt).empty() && takes::show(*S, lt, true) && !takesLanes(lt).empty(), "the lanes hide and come back");
+    const std::string set = takes::of(*S, lt)[0].id;
+    check(takes::drop(*S, lt, set, takes::of(*S, lt)[0].P[2].k) && takes::of(*S, lt)[0].P.size() == 3 && std::fabs(clips(loopT).back().start + clips(loopT).back().len - 132) < 1e-6, "a deleted take's part is filled by another: " + piece(loopT));
+    A->edited(true);
+
+    // recorded over older audio (no loop): the older clip becomes take 1, what sticks out stays
+    S->setLoop(false, 120, 124);
+    const std::string over = mk("track.newAudio");
+    song::setSimTakeSeconds(4);
+    A->locate(140);
+    record(0.3);
+    song::setSimTakeSeconds(1);
+    A->locate(142);
+    record(0.3);
+    const int ot = S->trackIndex(over);
+    check(piece(over) == "140-142@0 144-148@4 142-144@0 " && takes::of(*S, ot).size() == 1 && takes::of(*S, ot)[0].P.size() == 2, "recording over a clip keeps it as a take, the new one plays: " + piece(over));
+    A->locate(142);
+    record(0.3);
+    check(takes::of(*S, ot)[0].P.size() == 3 && clips(over).size() == 3, "again: one take more");
+    const std::string saved = piece(over);
+    { std::string err; const std::string path = out + "/takes.421"; S->saveCopy(path, err); song::Song r; check(r.open(path, err) && takes::of(r, ot).size() == 1 && takes::of(r, ot)[0].P.size() == 3 && r.tracks[(size_t)ot].lanes.size() == 3, "takes and their lanes are saved with the song " + err); }
+    check(takes::flatten(*S, ot) && piece(over) == saved && takesLanes(ot).empty() && takes::of(*S, ot).empty(), "keep the comp, drop the takes");
+
+    // notes round a loop: a lane per pass
+    const std::string nt = mk("track.newInstrument");
+    S->setLoop(true, 160, 164);
+    A->edited(true);
+    settle(0.2);
+    A->selectTrack(S->trackIndex(nt));
+    A->locate(160);
+    fr.cmds.run("transport.record");
+    settle(0.5); key(nt, 60, true); settle(0.2); key(nt, 60, false);
+    settle(2); key(nt, 64, true); settle(0.2); key(nt, 64, false);
+    settle(2); key(nt, 67, true); settle(0.2); key(nt, 67, false);
+    fr.cmds.run("transport.record");
+    settle(0.3);
+    S = A->song();
+    const int nti = S->trackIndex(nt);
+    auto pitches = [&](const std::string& id) { std::string r; for (auto& c : clips(id)) for (auto& n : c.notes) r += std::to_string(n.p) + " "; return r; };
+    check(takesLanes(nti) == "Take 3,Take 2,Take 1," && pitches(nt) == "64 ", "notes round a loop: a lane per pass, the last full one plays: " + takesLanes(nti) + " " + pitches(nt));
+    {
+      const auto T = takes::of(*S, nti);
+      check(T.size() == 1 && takes::use(*S, nti, T[0].id, T[0].P[0].k) && pitches(nt) == "60 ", "take 1 instead");
+      A->edited(true);
+      A->view().x0 = 156;
+      A->scrollBy(0, A->rowTop(nti) - A->view().y0 - 60);
+    }
+    app->showDevices(false);
+    shot("take-lanes-notes");
+    // over notes without a loop: takes too; the notes' switch turns it into overdub (tested above)
+    S->setLoop(false, 160, 164);
+    A->edited(true);
+    A->locate(160);
+    fr.cmds.run("transport.record");
+    settle(0.5); key(nt, 72, true); settle(0.2); key(nt, 72, false);
+    settle(0.8);
+    fr.cmds.run("transport.record");
+    settle(0.3);
+    S = A->song();
+    check(takes::of(*S, nti)[0].P.size() == 4 && pitches(nt) == "72 ", "recording over notes adds a take: " + pitches(nt) + piece(nt));
+    A->undo();
+    S = A->song();
+    check(takes::of(*S, nti)[0].P.size() == 3 && pitches(nt) == "60 ", "Undo takes it back");
+    // ---- punch: only what lies between the locators is kept, on the audio and the note tracks
+    {
+      const std::string pa = mk("track.newAudio"), pn = mk("track.newInstrument");
+      app->showDevices(false);
+      A->arm(pa, true);
+      A->arm(pn, true);
+      S->setLoop(false, 202, 204);
+      A->edited(true);
+      fr.cmds.run("rec.punch");
+      song::setSimTakeSeconds(4);
+      A->view().x0 = 196;
+      A->scrollBy(0, A->rowTop(S->trackIndex(pa)) - A->view().y0 - 60);
+      A->locate(200);
+      fr.cmds.run("transport.record");
+      until([&] { return FS.recording() && A->playing(); }, 2);
+      settle(0.3); key(pn, 60, true); settle(0.1); key(pn, 60, false);  // 200.8: before the punch
+      settle(0.9); key(pn, 64, true);                                    // 202.6
+      settle(0.2);
+      shot("record-punch");
+      settle(0.8);
+      check(!FS.recording() && A->playing(), "the recording ends by itself after the punch, the song plays on");
+      A->stop();
+      settle(0.2);
+      S = A->song();
+      check(piece(pa) == "202-204@2 ", "the audio take is cut to the punch, the rest stays in its file: " + piece(pa));
+      auto n = clips(pn).empty() ? std::vector<song::Song::ENote>() : S->clipNotes(clips(pn)[0].id);
+      const double ns = n.empty() ? 0 : clips(pn)[0].start + n[0].s;
+      check(n.size() == 1 && n[0].p == 64 && ns > 202 && std::fabs(ns + n[0].l - 204) < 0.01, "only the note played inside it is there, and it ends with the punch");
+      // again over it: takes over exactly that range, notes and audio
+      A->locate(210);  // past the punch out: it starts a bar before the punch
+      fr.cmds.run("transport.record");
+      until([&] { return FS.recording() && A->playing(); }, 2);
+      settle(2.2); key(pn, 67, true); settle(0.1); key(pn, 67, false);
+      settle(1.2);
+      A->stop();
+      settle(0.2);
+      S = A->song();
+      const auto T = takes::of(*S, S->trackIndex(pn));
+      check(T.size() == 1 && T[0].P.size() == 2 && T[0].a == 202 && T[0].L == 2 && pitches(pn) == "67 " && takes::of(*S, S->trackIndex(pa)).size() == 1, "a second punch over the same range makes takes: " + pitches(pn));
+      fr.cmds.run("rec.menu");
+      shot("record-settings");
+      app->key({true, false, Key::Escape, 0});
+      app->key({false, false, Key::Escape, 0});
+      fr.cmds.run("rec.punch");
+      song::setSimTakeSeconds(1);
+    }
+    // ---- a song with tempo changes: a recording runs at its own speed. 120, from beat 300 on 240 BPM: 2 s are 8 beats there,
+    // and 4 beats of the first tempo in the clip's offset
+    {
+      const double bpm0 = S->bpm;
+      const std::vector<song::TempoPt> was = S->tempo.pts;
+      S->setTempoMap({{0, 120}, {300, 240}}, false);
+      std::string err;
+      const std::string tt = mk("track.newAudio"), five = S->addAudio(std::vector<float>(5 * 8000, 0.2f), {}, 8000, err);
+      const int ti = S->trackIndex(tt);
+      const std::string id = S->addAudioClip(ti, five, 300, "Take", nullptr);
+      check(piece(tt) == "300-320@0 ", "a take is as long as it lasts at the tempo there: " + piece(tt));
+      takes::recorded(*S, ti, id, true, 300, 308, "Record takes");
+      check(piece(tt) == "300-308@4 " && takes::of(*S, ti)[0].P.size() == 3, "its loop passes start where each pass began: " + piece(tt));
+      const auto T = takes::of(*S, ti);
+      check(takes::use(*S, ti, T[0].id, T[0].P[0].k, 304, 308) && piece(tt) == "300-304@4 304-308@2 ", "half of take 1: its sound from there on: " + piece(tt));
+      takes::flatten(*S, ti);
+      S->setClipEdges(clips(tt)[0].id, 302, 2, false);
+      check(piece(tt) == "302-304@5 304-308@2 ", "a dragged left edge keeps the sound in its place: " + piece(tt));
+      S->splitClips({clips(tt)[1].id}, 306);
+      check(piece(tt) == "302-304@5 304-306@2 306-308@3 ", "a cut too: " + piece(tt));
+      S->setTempoMap(was, false);
+      check(S->bpm == bpm0, "the test's tempo changes are gone");
+    }
+    // the old app's three shapes of t.tk open
+    {
+      auto js = [](const std::string& t) { fm::Value v; std::string e; fm::json::Reader(t.data(), t.size(), {}).parse(v, e); return v; };
+      const pr::Takes a1 = pr::takesFrom(js("{\"id\":\"x\",\"buf\":\"b1\",\"dur\":9,\"a\":8,\"L\":4,\"o\":2,\"name\":\"Mic take\",\"P\":[{\"k\":0,\"x0\":2,\"x1\":4},{\"k\":1,\"x0\":0,\"x1\":4}],\"comp\":[{\"x0\":0,\"x1\":4,\"k\":1}]}"));
+      check(a1.P.size() == 2 && a1.P[0].cl[0].get("off").num() == 0 && a1.P[1].cl[0].get("off").num() == 2 && a1.P[1].cl[0].get("buf").str() == "b1", "the old app's audio takes open");
+      const pr::Takes a2 = pr::takesFrom(js("{\"id\":\"y\",\"midi\":1,\"a\":8,\"L\":4,\"P\":[{\"k\":1,\"x0\":1,\"x1\":4,\"n\":[{\"p\":60,\"s\":2,\"l\":1,\"v\":1}]}],\"comp\":[{\"x0\":1,\"x1\":4,\"k\":1}]}"));
+      const song::Clip c = song::Song::clipFrom(a2.P[0].cl[0]);
+      check(c.midi && c.notes.size() == 1 && c.start == 1 && c.notes[0].s == 1, "and its note takes");
+    }
+    A->disarmAll();
+    S->setLoop(false, 0, 4);
+    A->edited(true);
+    settle(0.2);
+  }
+
   // the hand-over from the Electron app (its migrate folder)
   {
     std::string mig = out + "/AudioLab/migrate";
@@ -423,6 +1110,35 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); sawWave = x.wave().read() || sawWave; std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
     files::Pcm p;
     bool rd = ok && x.ok() && files::readAudio(out + "/Fractals 421Thalamus.wav", p, err);
+    {  // the seed: a big reverb, whose echoes are random numbers
+      song::Song r;
+      fm::Value rv;
+      fm::json::read(R"({"bpm":120,"master":0,"tracks":[{"id":"ts","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},
+        "sends":{},"lanes":[],"fx":[{"id":"r1","type":"reverb","on":true,"p":{"mix":60}}],
+        "clips":[{"id":"cs","name":"S","start":0,"len":8,"off":0,"notes":[{"s":0,"l":2,"p":48,"v":0.8}]}]}]})", rv, err);
+      r.openValue(rv, "Seed");
+      auto render = [&](const char* name) {
+        files::Exporter y(r, *e, dir);
+        files::ExportSettings q;
+        q.limiter = false; q.report = false;
+        y.start(q, out + "/" + name + ".wav", 0, err);
+        for (int i = 0; i < 3000 && y.busy(); ++i) { e->poll(); y.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+        files::Pcm o;
+        if (!y.ok() || !files::readAudio(out + "/" + name + ".wav", o, err)) std::printf("  (%s %s)\n", y.summary().c_str(), err.c_str());
+        return o;
+      };
+      const files::Pcm a1 = render("seed-a"), a2 = render("seed-b");
+      double loud = 0;
+      for (float v : a1.L) loud = std::max(loud, (double)std::fabs(v));
+      check(loud > 0.01 && a1.L == a2.L && a1.R == a2.R, "Fixed seed: two exports of a song with a reverb are the same, sample for sample (peak " + fmt(loud) + ", " + std::to_string(a1.L.size()) + " and " + std::to_string(a2.L.size()) + " samples, apart by " + std::to_string(maxDiff(a1, a2)) + ")");
+      r.setSongKey("seed", fm::Value::num(12345));
+      const files::Pcm b1 = render("seed-c"), b2 = render("seed-d");
+      check(r.exportSeed() == 12345 && b1.L == b2.L && b1.L != a1.L, "Another seed: another reverb, the same each time");
+      song::fixedSeed = false;
+      const files::Pcm c1 = render("seed-e"), c2 = render("seed-f");
+      check(c1.L != c2.L, "Fixed seed off: each export is a little different");
+      song::fixedSeed = true;
+    }
 #ifndef _WIN32
     // a one-channel 44.1 kHz microphone beside a 48 kHz output: records, both sides get it
     {
@@ -464,6 +1180,81 @@ int main(int argc, char** argv) {
     ok = x.start(es, out + "/Only stems.wav", 0, err);
     for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
     check(ok && x.ok() && !fs::exists(out + "/Only stems.wav") && x.written().size() > 1, "Stems alone: one file per track, no mix (" + std::to_string(x.written().size()) + " files)");
+#ifndef _WIN32
+    // Capture's sound buffer in the engine: what plays, at the beat it was heard; it stands still in silence; the input too
+    {
+      setenv("AL_NULL_INPUT_TONE", "440", 1);
+      auto spin = [&](double sec) { for (int i = 0; i < (int)(sec * 100); ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); } };
+      auto ask = [&](const std::string& l) { std::string a; e->send(l, [&](const std::string& r) { a = r; }); for (int i = 0; i < 60 && a.empty(); ++i) spin(0.05); return frame::Json::parse(a); };
+      bool loaded = false;
+      e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool k, std::string) { loaded = k; });
+      for (int i = 0; i < 80 && !loaded; ++i) spin(0.1);
+      frame::Json j = ask("{\"cmd\":\"retro\",\"sec\":30,\"src\":\"mix\"}");
+      const double gen = j.getNum("gen");
+      e->play(4);
+      spin(2.2);
+      const std::string part = dir + "/part.wav";
+      const double h0 = e->heardBeat(0);
+      j = ask("{\"cmd\":\"retro\",\"sec\":30,\"since\":0,\"per\":8,\"out\":\"" + part + "\",\"n\":48000}");
+      const double h1 = e->heardBeat(0);
+      files::Pcm t;
+      const double beats = j.getNum("beat", -1), w = j.getNum("w");
+      const bool rd2 = files::readAudio(part, t, err);
+      check(rd2 && t.frames() == 48000 && rms(t) > 1e-3 && j.getNum("gen") == gen && std::fabs((double)j.find("p")->a.size() - w / 1024) < 3, "the sound buffer keeps the mix: the last second as a file, its peaks");
+      check(h0 > 6 && beats > h0 - 0.05 && beats < h1 + 0.3, "and knows the song's beat there: " + fmt(beats) + ", heard " + fmt(h0) + " to " + fmt(h1));
+      e->stop();
+      spin(2.5);
+      const double w1 = ask("{\"cmd\":\"retro\"}").getNum("w");
+      spin(0.5);
+      j = ask("{\"cmd\":\"retro\",\"out\":\"" + part + "\",\"n\":4800,\"end\":" + std::to_string((long long)(w - 48000)) + "}");
+      check(j.getNum("w") == w1 && !j.find("live")->boolean() && !j.find("beat") && j.getNum("frames") == 4800, "in silence it stands still; an older part can still be had");
+      j = ask("{\"cmd\":\"retro\",\"sec\":30,\"src\":\"input\",\"c0\":0,\"c1\":1}");
+      check(j.find("ok")->boolean() && j.getNum("gen") > gen, "the input as the source: a new, empty buffer");
+      spin(0.6);
+      j = ask("{\"cmd\":\"retro\",\"out\":\"" + part + "\",\"n\":9600}");
+      check(files::readAudio(part, t, err) && t.frames() > 4800 && rms(t) > 0.1, "it keeps what the input hears");
+      // recording and monitoring beside it leave it listening
+      bool rec = false, done = false;
+      e->recordStart("[{\"id\":\"new\",\"ch\":[0,1]}]", dir, [&](bool k, std::string) { rec = k; });
+      spin(0.3);
+      e->recordStop([&](bool, std::string) { done = true; });
+      spin(0.4);
+      ask("{\"cmd\":\"vxin\",\"tracks\":\"[]\"}");
+      const double w2 = ask("{\"cmd\":\"retro\"}").getNum("w");
+      spin(0.3);
+      check(rec && done && ask("{\"cmd\":\"retro\"}").getNum("w") > w2, "a recording beside it ends, the buffer listens on");
+      j = ask("{\"cmd\":\"retro\",\"sec\":0}");
+      check(j.getNum("sec") == 0 && ask("{\"cmd\":\"input\"}").find("ok")->boolean(), "off");
+      unsetenv("AL_NULL_INPUT_TONE");
+    }
+#endif
+    // task RECB: where a note played now belongs, and the loop's passes; the input list reaches the engine
+    {
+      bool loaded = false;
+      e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool k, std::string) { loaded = k; });
+      auto wall = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+      auto spin = [&](double sec) { for (double t = wall(); wall() - t < sec;) { e->poll(); e->beat(wall()); std::this_thread::sleep_for(std::chrono::milliseconds(8)); } };
+      for (int i = 0; i < 60 && !loaded; ++i) spin(0.1);
+      e->refreshLatency();
+      e->setLoop(true, 0, 2);
+      int pass = -1, pass2 = -1;
+      check(std::isnan(e->heardBeat(0)), "nothing is heard while the song stands");
+      e->play(0);
+      spin(0.5);
+      const double b0 = e->beat(wall()), h0 = e->heardBeat(0, &pass), h1 = e->heardBeat(0.1);
+      check(pass == 0 && h0 > 0 && h0 <= b0 + 0.05 && b0 - h0 < 0.4 && std::fabs(h0 - h1 - 0.1 * s.bpm / 60) < 0.02,
+            "the beat heard now is just behind the playhead (" + fmt(h0) + " of " + fmt(b0) + "); a key pressed 0.1 s ago lies 0.1 s earlier");
+      spin(2 * 60 / s.bpm);
+      const double h2 = e->heardBeat(0, &pass2);
+      check(pass2 == 1 && h2 >= 0 && h2 < 2, "one loop later it is the second pass (" + std::to_string(pass2) + ", beat " + fmt(h2) + ")");
+      std::string ans;
+      e->send("{\"cmd\":\"vxin\",\"tracks\":\"[{\\\"id\\\":\\\"" + s.tracks[1].id + "\\\",\\\"ch\\\":[0,1],\\\"mode\\\":\\\"auto\\\",\\\"armed\\\":true}]\"}", [&](const std::string& a) { ans = a; });
+      spin(0.3);
+      check(ans.find("\"ok\":true") != std::string::npos && ans.find("\"monitoring\":1") != std::string::npos, "the engine takes the monitoring list: " + ans.substr(0, 120));
+      e->send("{\"cmd\":\"vxin\",\"tracks\":\"[]\"}", nullptr);
+      e->stop();
+      spin(0.1);
+    }
     check(rd && rms(p) > 0.001, "421Thalamus renders Fractals' first 8 beats into a WAV with sound (rms " + fmt(rms(p) * 1000) + "e-3; " + x.summary() + ")");
     e.reset();
   }

@@ -8,6 +8,7 @@
 //   ... --selftest-window <dir>                                            opens the window, runs 4 s, writes fps
 #import <Cocoa/Cocoa.h>
 #import <CoreVideo/CoreVideo.h>
+#import <MediaAccessibility/MediaAccessibility.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -23,7 +24,9 @@
 #include <string>
 
 #include "core/app_core.h"
+#include "core/safe_text.h"
 #include "frame/relaunch.h"
+#include "core/shader_cache.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
@@ -58,6 +61,13 @@ uint32_t modsOf(NSEventModifierFlags f) {
   return m;
 }
 
+// the key's place on the keyboard (fn::KeyEvent::pos)
+static uint8_t posOf(NSEvent* e) {
+  static const uint8_t code[46] = {50, 18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33, 30,
+                                   0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44};
+  for (int i = 0; i < 46; ++i) if (code[i] == e.keyCode) return (uint8_t)(i + 1);
+  return 0;
+}
 fn::Key keyOf(NSEvent* e) {
   switch (e.keyCode) {  // Carbon virtual key codes (kVK_*)
     case 53: return fn::Key::Escape;
@@ -85,9 +95,13 @@ fn::Key keyOf(NSEvent* e) {
   if (ch == '+' || ch == '=') return fn::Key::Plus;
   if (ch == '-') return fn::Key::Minus;
   if (ch == ',') return fn::Key::Comma;
+  if (ch == '`') return fn::Key::Grave;
   if (ch == '/' || ch == '?') return fn::Key::Slash;
   return ch < 128 ? fn::letterKey((char)ch) : fn::Key::Unknown;
 }
+
+// never nil: AppKit throws on a nil title, and broken UTF-8 would give one
+NSString* nsText(const std::string& s) { return [NSString stringWithUTF8String:fn::utf8::fix(s).c_str()] ?: @""; }
 
 NSString* keyEquivalent(fn::Key k) {
   if (k == fn::Key::Plus) return @"=";
@@ -110,6 +124,8 @@ fn::Phase phaseOf(NSEventPhase p) {
 struct Gpu {
   id<MTLDevice> device = nil;
   id<MTLCommandQueue> queue = nil;
+  fn::ShaderCache shaders;  // ctx uses it: declared before it
+  int warmed = 0;
   sk_sp<GrDirectContext> ctx;
   bool make() {
     device = MTLCreateSystemDefaultDevice();
@@ -119,8 +135,14 @@ struct Gpu {
     bc.fDevice.retain((__bridge GrMTLHandle)device);
     bc.fQueue.retain((__bridge GrMTLHandle)queue);
     GrContextOptions opts;
+    opts.fPersistentCache = &shaders;
     ctx = GrDirectContexts::MakeMetal(bc, opts);
     return ctx != nullptr;
+  }
+  // the shaders kept from earlier runs, before the first frame (task ONE)
+  void openShaders(const std::string& settingsDir) {
+    shaders.open(settingsDir, std::string(device.name.UTF8String) + " " + NSProcessInfo.processInfo.operatingSystemVersionString.UTF8String);
+    warmed = shaders.warm(ctx.get(), 150);
   }
 };
 Gpu gGpu;
@@ -178,10 +200,11 @@ class MacWindow : public fn::Host {
     made = [[NSCursor alloc] initWithImage:img hotSpot:NSMakePoint(hx, hy)];
     return made;
   }
+  void wakeFromThread() override;
   void setClipboardText(const std::string& s) override {
     NSPasteboard* pb = NSPasteboard.generalPasteboard;
     [pb clearContents];
-    [pb setString:[NSString stringWithUTF8String:s.c_str()] forType:NSPasteboardTypeString];
+    [pb setString:nsText(s) forType:NSPasteboardTypeString];
   }
   std::string clipboardText() override {
     NSString* s = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
@@ -202,7 +225,7 @@ class MacWindow : public fn::Host {
   }
   void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
     NSSavePanel* p = [NSSavePanel savePanel];
-    NSString* s = [NSString stringWithUTF8String:suggested.c_str()];
+    NSString* s = nsText(suggested);
     if ([s containsString:@"/"]) {
       p.directoryURL = [NSURL fileURLWithPath:s.stringByDeletingLastPathComponent isDirectory:YES];
       p.nameFieldStringValue = s.lastPathComponent;
@@ -240,6 +263,18 @@ class MacWindow : public fn::Host {
   std::string appPath() override { return installed ? std::string(NSBundle.mainBundle.bundlePath.UTF8String) : std::string(); }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "Metal"; }
+  int systemDark() override {
+    NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
+    return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;
+  }
+  int reduceMotion() override { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 1 : 0; }
+  int dimFlashing() override {
+    if (@available(macOS 13.3, *)) return MADimFlashingLightsEnabled() ? 1 : 0;
+    return -1;
+  }
+  void callLater(double seconds) override {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (core) core->timeUp(); });
+  }
   double displayHz() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
     if (@available(macOS 12.0, *)) return (double)s.maximumFramesPerSecond;
@@ -373,6 +408,10 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
   [super viewDidChangeBackingProperties];
   if (_host) _host->updateDrawableSize();
 }
+- (void)viewDidChangeEffectiveAppearance {  // the Mac went light or dark
+  [super viewDidChangeEffectiveAppearance];
+  if (_host && _host->core) _host->core->systemLookChanged();
+}
 - (void)setFrameSize:(NSSize)s {
   [super setFrameSize:s];
   if (_host) {
@@ -437,12 +476,16 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 
 // ---- keyboard and text input ----
 - (void)keyDown:(NSEvent*)e {
-  if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags)});
+  _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
+  if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e)});
   if (!(e.modifierFlags & NSEventModifierFlagCommand)) [self interpretKeyEvents:@[ e ]];
 }
-- (void)flagsChanged:(NSEvent*)e { _host->core->modifiers(modsOf(e.modifierFlags)); }
+- (void)flagsChanged:(NSEvent*)e {
+  _host->core->modifiers(modsOf(e.modifierFlags));
+  _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
+}
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:_host->cursor]; }  // AppKit sets it again after a menu or a window switch
-- (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags)}); }
+- (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags), posOf(e)}); }
 - (void)doCommandBySelector:(SEL)s { /* arrows, delete etc. already went to the core as keys */ }
 - (void)insertText:(id)s replacementRange:(NSRange)r {
   NSString* str = [s isKindOfClass:NSAttributedString.class] ? [s string] : s;
@@ -486,6 +529,11 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 
 // ---------------------------------------------------------------------------------------------------------------
 void MacWindow::requestFrame() { [view startClock]; }
+void MacWindow::wakeFromThread() {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (core) core->engineReady();
+  });
+}
 
 void MacWindow::updateDrawableSize() {
   if (!layer || !window) return;
@@ -593,6 +641,8 @@ void MacWindow::render(double now) {
 }
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
   if (_main && _main->core && item.action == @selector(menuCommand:)) {
+    if (item.tag >= (NSInteger)fn::Command::FirstById)
+      item.state = _main->core->menuChecked((fn::Command)item.tag) ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleHud) item.state = _main->core->hudVisible() ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleAnimation) item.state = _main->core->animating() ? NSControlStateValueOff : NSControlStateValueOn;
   }
@@ -619,7 +669,11 @@ void MacWindow::render(double now) {
 - (void)windowDidMiniaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
 - (void)windowDidDeminiaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
 - (void)applicationDidResignActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
-- (void)applicationDidBecomeActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
+- (void)applicationDidBecomeActive:(NSNotification*)n {
+  if (!_main || !_main->core) return;
+  _main->core->appShown(true);
+  _main->core->capsLock((NSEvent.modifierFlags & NSEventModifierFlagCapsLock) != 0);  // it may have changed in another app
+}
 @end
 
 static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& menus) {
@@ -641,15 +695,16 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
   appItem.submenu = app;
   [bar addItem:appItem];
   // the core's menus, the same on every platform
+  NSMenuItem* helpItem = nil;
   for (const fn::Menu& m : menus) {
     NSMenuItem* top = [[NSMenuItem alloc] init];
-    NSMenu* sub = [[NSMenu alloc] initWithTitle:[NSString stringWithUTF8String:m.title.c_str()]];
+    NSMenu* sub = [[NSMenu alloc] initWithTitle:nsText(m.title)];
     for (const fn::MenuItem& it : m.items) {
       if (it.title.empty()) {
         [sub addItem:NSMenuItem.separatorItem];
         continue;
       }
-      NSMenuItem* mi = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:it.title.c_str()]
+      NSMenuItem* mi = [[NSMenuItem alloc] initWithTitle:nsText(it.title)
                                                   action:@selector(menuCommand:)
                                            keyEquivalent:keyEquivalent(it.key)];
       mi.keyEquivalentModifierMask = NSEventModifierFlagCommand | (it.shiftShortcut ? NSEventModifierFlagShift : 0);
@@ -657,6 +712,7 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
       mi.target = del;
       [sub addItem:mi];
     }
+    if (m.title == "Help") { helpItem = top; helpItem.submenu = sub; continue; }  // Help goes last, after Window
     top.submenu = sub;
     [bar addItem:top];
   }
@@ -668,6 +724,10 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
   winItem.submenu = win;
   [bar addItem:winItem];
   NSApp.windowsMenu = win;
+  if (helpItem) {
+    [bar addItem:helpItem];
+    NSApp.helpMenu = helpItem.submenu;
+  }
   return bar;
 }
 
@@ -698,7 +758,14 @@ int main(int argc, const char* argv[]) {
     if (!selftest.empty()) {  // CI: offscreen Metal, no window
       MacWindow host;
       host.ownSettings = selftest + "/settings";
-      return fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
+      if (haveGpu) gGpu.openShaders(host.settingsDir());
+      const int r = fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
+      static Gpu again;  // the same once more with the shaders of the first run, as at the next start
+      if (r || !haveGpu || !again.make()) return r;
+      again.openShaders(host.settingsDir());
+      std::printf("shader cache: %zu made, %d read back, %d built before the first frame\n", gGpu.shaders.size(), again.shaders.loaded(), again.warmed);
+      if (!again.shaders.loaded()) return 1;
+      return fn::runGpuSelftest(again.ctx.get(), host, selftest + "/again");
     }
     if (!haveGpu) {
       NSAlert* a = [[NSAlert alloc] init];
@@ -739,6 +806,7 @@ int main(int argc, const char* argv[]) {
     if (mw.selftestDir.empty()) fn::song::useThalamus(argv[0]);  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
     #endif
     mw.installed = selftestWindow.empty() && bench.empty() && [NSBundle.mainBundle.bundlePath hasSuffix:@".app"];
+    gGpu.openShaders(mw.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
     mw.core->frame().relaunch = fn::frame::relaunchApp;
     mw.settingsDir();  // make the folder
@@ -746,6 +814,13 @@ int main(int argc, const char* argv[]) {
     del.main = &mw;
     mw.rebuildMenu = [del] { NSApp.mainMenu = buildMenuBar(del, del.main->core->menusNow()); };
     mw.menusChanged();  // own keys
+    // Reduce motion or Dim flashing lights switched in the Mac's settings while the app runs
+    void (^looks)(NSNotification*) = ^(NSNotification*) { if (mw.core) mw.core->systemLookChanged(); };
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification
+                                                                object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
+    if (@available(macOS 13.3, *))
+      [NSNotificationCenter.defaultCenter addObserverForName:(__bridge NSString*)kMADimFlashingLightsChangedNotification
+                                                      object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
     [mw.window makeFirstResponder:mw.view];
     [mw.window makeKeyAndOrderFront:nil];
     mw.halfRes = mw.core->frame().prefs.flag("performance.halfRes");

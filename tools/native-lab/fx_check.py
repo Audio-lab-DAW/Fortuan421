@@ -671,6 +671,18 @@ def crl(aa): return db(rms(render([track("a", "sin9k.wav", [{"type": "crush", "p
 c_open, c_aa = crl(20000), crl(1000)
 check("crush_anti_alias_1000_darkens_a_9k_tone (dB vs aa 20000)", c_aa < c_open - 10, round(c_aa - c_open, 2))
 
+# the Gain fader every device and instrument has (p.og / inst.og, dB): once, whether the device has its own (sat) or not
+def ogl(fx): return db(rms(render([track("a", "sin100.wav", fx)], SR)[0], SR // 2))
+for ty, p in (("filter", dict(freq=800, q=1)), ("chorus", dict()), ("sat", dict()), ("clip", dict())):
+    d = ogl([{"type": ty, "p": dict(p, og=-12)}]) - ogl([{"type": ty, "p": dict(p, og=0)}])
+    check("device_gain_-12_on_%s (dB)" % ty, abs(d + 12) < .1, round(d, 2))
+def ogi(inst):
+    n = {"id": "i", "kind": "midi", "vol": 1, "pan": 0, "fx": [], "inst": inst, "clips": [{"s": 0, "l": 4, "off": 0, "notes": [{"p": 36, "s": 0, "l": 3, "v": .8}]}]}
+    return db(rms(render([n], SR)[0]))
+for ty in ("saw", "psyb", "fm6", "vxkit", "drums"):
+    d = ogi({"preset": ty, "og": -12}) - ogi({"preset": ty, "og": 0})
+    check("instrument_gain_-12_on_%s (dB)" % ty, abs(d + 12) < .3, round(d, 2))
+
 # task BH2: Black Hole ('bhole'), its checks in their own file
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fx_bhole.py')).read())
 

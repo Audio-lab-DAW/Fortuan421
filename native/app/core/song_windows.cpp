@@ -7,6 +7,7 @@
 #include <yoga/Yoga.h>
 
 #include "clips/clips.h"
+#include "core/safe_text.h"
 #include "core/app_core.h"
 #include "core/templates.h"
 #include "core/ui/widgets.h"
@@ -218,7 +219,7 @@ void AppCore::openNewSong() {
 }
 
 bool AppCore::newSongFrom(const tpl::NewSong& n) {
-  const std::string name = n.name.empty() ? "Untitled" : n.name.substr(0, 60);
+  const std::string name = n.name.empty() ? "Untitled" : utf8::cut(n.name, 60);
   if (n.key.rfind(tpl::kMine, 0) == 0) {
     if (!newSong(n.key)) return false;
     song::Song* s = fArr->song();
@@ -329,7 +330,7 @@ void AppCore::openSongInfo() {
   row("notes", "Notes", text("notes"), "Anything to remember");
   double end = 0;
   for (auto& t : s->tracks) for (auto& c : t.clips) end = std::max(end, c.start + c.len);
-  const int sec = (int)std::lround(end * 60 / s->bpm);
+  const int sec = (int)std::lround(s->tempo.secOf(end));
   char line[160];
   std::snprintf(line, sizeof line, "%d:%02d long · %d BPM · %d tracks%s", sec / 60, sec % 60, (int)std::lround(s->bpm), (int)s->tracks.size(),
                 s->path.empty() ? " · not saved to a file yet" : "");

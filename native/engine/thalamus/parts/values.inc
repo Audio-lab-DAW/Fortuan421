@@ -40,6 +40,7 @@ static void pvSet(BusGraph* g, ParamTable::Ent& x, double v, uint64_t ep) {
 static int pvTake(ParamTable* T, BusGraph* g, int s, uint64_t ep, int& direct) {
     return T->take(s, [&](ParamTable::Ent& x, double v, float b) {
         if (x.tgt.load(std::memory_order_relaxed)) return;
+        if (x.node >= 0 && (x.kind == PK_FX || x.kind == PK_INST) && x.node < (int)g->nodes.size() && g->nodes[(size_t)x.node].frzM) g->frzThaw(x.node, true, E.playing.load());   // background freeze
         pvSet(g, x, v, ep); x.outNow(b); direct++;
     });
 }
@@ -133,7 +134,7 @@ static void pvPost(ParamTable* T, const std::string& s, int& n, int& unk, int& b
         if (!std::isfinite(b) || (hr && !std::isfinite(r)) || !(h >= 0) || h != std::floor(h) || h > 65535) { badN++; continue; }
         const int hi = (int)h;
         if (!hr && T->ok(hi) && T->e[hi].map.size() < 2 && T->e[hi].kind != PK_CTL) { badN++; continue; }   // neither a raw value nor a map to read it from (a control is its base)
-        if (T->post(hi, (float)std::max(0.0, std::min(1.0, b)), r, hr)) n++; else unk++;
+        if (T->post(hi, (float)std::max(0.0, std::min(1.0, b)), r, hr)) { n++; if (T->graph == E.graph) dirtyMark(T->e[hi].node, T->e[hi].kind); } else unk++;
     }
 }
 static std::string pvCmd(const Msg& m) {

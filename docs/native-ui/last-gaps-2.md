@@ -49,39 +49,38 @@ Test: `build/fortuan_native_ngp7_test --out DIR` (113 checks, about 30 s: the al
 Every measurement renders through 421Thalamus's offline bounce (`renderAll`: one after the other, 24 kHz for analysis,
 `trackScene` = one track alone, optionally with only its first N effects); the maths run on the AI job threads
 (`background`) and the window fills in on the UI thread. What is measured: the loop when it is on, else the whole song.
-- **Reference tracks** (`ref.panel`, `ref.flip`, `ref.mode`, `ref.loopLoud`): S.refs = [{path, name, lufs, gain, cue}]
-  (saved in the song). Flip plays the reference through the preview voice from its cue, at the matched gain, with the
-  master muted live (params @master gain 0) and back. Match loudness renders the mix and sets each gain to mix LUFS minus
-  the reference's. Listening modes send the engine's `listen` command (stereo, mono, side, sub, small speaker; exports
-  untouched). Loudest 8 bars: loops the mix's loudest 32 beats (bar-snapped) and cues each reference at its own loudest part.
+- **Reference tracks** (rest/references.*; `ref.panel`, `ref.flip` Shift+X, `ref.mode`, `ref.loopLoud`), as in the old app: up to
+  eight, S.refs = [{path, name, lufs, trim, at ("pos" | "cue"), cue}], S.refT = {t: "mix" | "a" (-14) | "b" (-9), mix: LUFS}.
+  Gain = target - lufs + trim. The engine plays the reference in place of the mix before the listening stage
+  (`thal::referencePlay` / `referenceLevel`, native/engine/mix/np_reference.h), so Mono, Side and the others work on both; the
+  mix runs on unheard and its meters still read it. `RefClock` starts it with the song, after a jump and at the loop's
+  start; it has no wake-ups while the mix is heard. The mix's loudness comes from the measurements of [mix-check.md](mix-check.md).
+  The two spectra: 28 third octaves, the mix from the analyser's "@master" report (`Analysers::onMaster`, only while the
+  window is open), the reference with the same window and smoothing (`magsAt`).
 - **Mastering page** (`album.page`, `album.export`): prefs album.list [{path, gap}], album.lufs (-14), album.oneFile. Each
   song is opened, rendered by its own scene, brought to the loudness with the true-peak limiter (-1 dBTP), then joined:
   a gap of silence, or a negative gap = an equal-power crossfade. One 24-bit WAV + .cue sheet, or one WAV per song.
-- **Fit to headroom** (`mix.mfit`): the five loudest moments (2 s apart) of the mix, the three loudest tracks in each, and
-  one button that turns down the tracks that top them by the amount over -1 dBFS (one undo step).
+- **Fit to headroom** and the other mix windows: [mix-check.md](mix-check.md).
 - **Phrases and DJ check** (`arr.phrases`): phrase lines of 8/16/32 bars from a chosen bar drawn over the arrangement
   (`ArrangeScreen::timelineOver`), checks: whole phrases, sections on phrase lines, intro and outro mixable (a beat track,
   at most one other).
 - **Build designer** (`arr.build`): over the loop (or the 8 bars before the playhead) on the selected instrument track: a
   snare roll clip (quarters, eighths, 16ths, 32nds, louder toward the drop; note 38 by default) and a volume swell; one
   undo step.
-- **Energy arc** (`ni.energyArc`, `ni.drawArc`): loudness, tracks playing and brightness per bar, one 0..1 line over the
-  arrangement; the drawn target is S.eArc (64 values), the bars that fall short of it get a red mark.
-- **Frequency map** (`ni.freqMap`), **Kick and bass lab** (`ni.kickBass`: the tracks named kick / bass, sub, 808; the
-  strongest low pitch of each; in tune = the same note, a fourth or a fifth within 30 cents), **Level journey**
-  (`ni.levelJourney`: the selected track rendered after each device, RMS and peak).
+- **Energy arc** (`ni.energyArc`, `ni.drawArc`): its own 40 pt row under the ruler (`ArrangeScreen::arcRow`), per beat: 55%
+  loudness, 25% tracks playing, 20% brightness, from the shared store of the whole song (measured when nothing plays, again
+  after an edit). Pointing shows the three apart, a click moves the playhead, right-click compares with a typical arc or a
+  reference track (prefs view.energyArc, view.energyArcCompare, view.energyArcParts). The drawn target is S.eArc (64
+  values), the beats that fall short of it get a red mark.
 - **Harmonic ruler** (`ni.harmonicRuler`, view.harmonicRuler): note names (each C and A) along the Spectrum view.
 - **Guided tour** (`help.tour`): eight steps, each with Show me (the command that opens that part).
 
-Not done: Shift+X for ref.flip (X alone opens the Mixer in the arrangement, and the arrangement takes X with Shift too);
-Fit to headroom does not find the loudest moments of each track's own effects (the whole track renders).
-
 ## Part C: files, remote control, Sampler zones, warp tool (rest/files_c.cpp, rest/dawproject.*)
 - **DAWproject** (`file.exportDawproject`, `file.importDawproject`): DAWproject 1.0 ZIP (project.xml, metadata.xml,
-  audio/*.wav). Written: tempo, 4/4, tracks (instrument = notes, audio = audio; volume, pan, mute, solo, colour), MIDI
+  audio/*.wav). Written: tempo and its changes, time signatures, groups, sends, automation, sections, tracks (instrument = notes, audio = audio; volume, pan, mute, solo, colour), MIDI
   clips with notes (playStart = the clip's offset), audio clips as Warps (two warp points, so other apps keep them in
   time). Read: the same into a new song (instrument tracks get Keys; audio from the ZIP; warps give the clip's speed).
-  Not carried: devices, plug-ins, automation, sends, groups, time signatures other than 4/4. Own small XML reader
+  An unwarped recording gets a warp point on every tempo change, so it plays at its own speed elsewhere too. Not carried: devices, plug-ins. Own small XML reader
   (`parseXml`: attributes, entities, CDATA, comments).
 - **Bundle and notes per bar** (`file.bundle`): S.barNotes [{bar, text}] pinned at the playhead's bar; the bundle is a ZIP
   of the saved .421 (it already holds all its audio), notes.txt and notes.json. The song must be saved first.

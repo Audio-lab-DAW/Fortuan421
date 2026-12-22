@@ -82,7 +82,7 @@ class AutoGraph : public View {
       c->drawPath(path, ln);
       for (size_t i = 0; i < p.size(); ++i) {
         if (p[i].b < span0() - 1e-9 || p[i].b > span1() + 1e-9) continue;
-        c->drawCircle(xOf(p[i].b), yOf(p[i].v), (int)i == fDot ? 4.5f : 3.5f, fillP((int)i == fDot ? 0xffffffff : th.accent));
+        c->drawCircle(xOf(p[i].b), yOf(p[i].v), (int)i == fDot ? 4.5f : 3.5f, fillP((int)i == fDot ? pageC(0xffffffff) : th.accent));
       }
     } else {
       textAt(c, x, "Click to add dots, or pick a shape below", 16, r.centerY() + 4, 11, th.mut);
@@ -145,7 +145,7 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   } else if (S->loopOn && S->loopB > S->loopA) {
     r0 = S->loopA; r1 = S->loopB;
   } else {
-    r0 = fBase.empty() ? std::max(0.0, std::floor(s->beatNow() / 4) * 4) : fBase.front().b;
+    r0 = fBase.empty() ? S->sigs.barAt(s->beatNow()) : fBase.front().b;
     r1 = std::max(r0 + 16, fBase.empty() ? 0 : fBase.back().b);
   }
 
@@ -201,6 +201,10 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   fSimp = tl->add<Slider>(90);
   fSimp->defaultValue = 0;
   fSimp->setValue(0);
+  for (Slider* s : {fLo, fHi, fScale, fOffset, fSimp}) s->number = true;
+  auto signedPct = [](double v) { const int n = (int)std::lround(v * 100); return (n < 0 ? "\xE2\x88\x92" : n > 0 ? "+" : "") + std::to_string(std::abs(n)) + " %"; };
+  fScale->format = [signedPct](float v) { return signedPct(v * 2 - 1); };
+  fOffset->format = [signedPct](float v) { return signedPct(v - 0.5); };
   fSimp->onChange = [this](float v) { simplify = v; apply(); };
   fFlipBtn = tl->add<Button>("Flip", [this] { flip = !flip; fFlipBtn->setOn(flip); apply(); });
   fRevBtn = tl->add<Button>("Reverse", [this] { reverse = !reverse; fRevBtn->setOn(reverse); apply(); });

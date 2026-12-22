@@ -56,13 +56,17 @@ def main():
             s0 = stats()
         check(s0.get('frames', 0) >= 1 and not s0.get('looping', True),
               'the widget gallery draws, then the frame loop rests (%s)' % s0)
-        pg.mouse.move(400, 300)
-        pg.mouse.down()
-        pg.mouse.up()
+        # the page opens on the arrangement, where R records and Space plays: the text goes into the toolkit page's Name field
+        pg.keyboard.press('Control+Digit1')
+        time.sleep(1)
+        pg.mouse.click(105, 67)  # its Text tab
+        time.sleep(1)
+        pg.mouse.click(340, 112)  # Name, behind the text that is there
+        before = stats().get('typed', 0)
         pg.keyboard.type('Fortuan 4:2:1')
         time.sleep(0.3)
         s2 = stats()
-        check(s2.get('typed', 0) == len('Fortuan 4:2:1'), 'typed text reaches the core')
+        check(s2.get('typed', 0) == before + len('Fortuan 4:2:1'), 'typed text reaches the core (%d -> %d letters)' % (before, s2.get('typed', 0)))
         pg.keyboard.press('Escape')
         pg.keyboard.press('Control+Digit2')  # View > Shapes Test: animates every frame
         time.sleep(3)

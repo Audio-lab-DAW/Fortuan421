@@ -1,0 +1,405 @@
+// Fortuan Native (task W1-C): the time range on screen, as in the web app. Drawn with the right button while Ctrl (Cmd), Alt
+// or Shift is held (the key is read live: with it a range, without it a box around clips), or with the Marquee tool. A track in
+// it stands for its clips and its automation; a range inside one automation lane is that lane alone. Dragged straight down it
+// is a cutting line that cuts on release. Dragging inside moves what it holds (Shift: the rows close up behind it, Alt + Shift: a
+// copy, Alt: no snap), its four edges only resize it. The keys and commands that work on selected clips work on the range
+// while there is one. The song's side is song/arrange_range.cpp.
+#include <algorithm>
+#include <cmath>
+
+#include "arrange/arrange.h"
+#include "arrange/draw_util.h"
+
+namespace fn::ui {
+
+// ---------------------------------------------------------------------------------------------------- rows
+
+std::vector<ArrangeScreen::RowRef> ArrangeScreen::rangeRows() const {
+  std::vector<RowRef> all;
+  if (!fSong || !range.on()) return all;
+  int i0 = -1, i1 = -1;
+  for (size_t t = 0; t < fSong->tracks.size(); ++t) {
+    const song::Track& k = fSong->tracks[t];
+    if (k.hidden) continue;
+    for (int l = -1; l < (int)k.lanes.size(); ++l) {
+      const std::string key = k.id + "|" + (l < 0 ? "" : k.lanes[l].key);
+      if (key == range.top) i0 = (int)all.size();
+      if (key == range.bottom) i1 = (int)all.size();
+      all.push_back({(int)t, l});
+    }
+  }
+  if (i0 < 0 || i1 < 0) return {};
+  if (i1 < i0) std::swap(i0, i1);
+  return {all.begin() + i0, all.begin() + i1 + 1};
+}
+
+song::RangeSel ArrangeScreen::rangeSel() const {
+  song::RangeSel r;
+  r.a = range.a;
+  r.b = range.b;
+  std::set<int> in;
+  for (const RowRef& w : rangeRows()) {
+    const song::Track& t = fSong->tracks[w.track];
+    if (w.lane >= 0) { if (t.lanes[w.lane].param) r.pids.push_back(t.lanes[w.lane].key.substr(2)); continue; }
+    in.insert(w.track);
+    if (t.group && t.fold)  // a folded group stands for everything in it
+      for (size_t k = w.track + 1; k < fSong->tracks.size() && fSong->tracks[k].depth > t.depth; ++k) in.insert((int)k);
+  }
+  for (int t : in) {
+    if (!fSong->tracks[t].bus) r.tracks.push_back(t);
+    const std::string id = ":" + fSong->tracks[t].id + ":";  // every parameter of the track goes along, shown or not
+    for (const auto& [pid, pts] : fSong->pauto)
+      if (!pts.empty() && (":" + pid + ":").find(id) != std::string::npos && std::find(r.pids.begin(), r.pids.end(), pid) == r.pids.end()) r.pids.push_back(pid);
+  }
+  return r;
+}
+
+SkRect ArrangeScreen::rangeRect() const {
+  const auto rows = rangeRows();
+  if (rows.empty()) return SkRect::MakeEmpty();
+  auto top = [&](const RowRef& r) { return r.lane < 0 ? rowTop(r.track) : laneTop(r.track, r.lane); };
+  const RowRef& e = rows.back();
+  return SkRect::MakeLTRB(fTimeline->xOf(range.a), top(rows.front()) - fV.y0, fTimeline->xOf(range.b),
+                          top(e) + (e.lane < 0 ? rowHeight(e.track) : fV.laneH) - fV.y0);
+}
+
+void ArrangeScreen::setRange(const Range& r) {
+  auto redraw = [this] {
+    SkRect q = rangeRect();
+    if (q.isEmpty()) return;
+    q.outset(3, 3);
+    if (rangeNarrow()) q.fRight += 80;  // its label
+    fTimeline->invalidate(q);
+  };
+  redraw();
+  range = r;
+  redraw();
+}
+
+bool ArrangeScreen::timeRange(double& a, double& b) const {
+  if (!range.on() || rangeRows().empty()) return false;
+  a = range.a;
+  b = range.b;
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------------- what it does
+
+void ArrangeScreen::rangeShift(int dTracks) {  // the frame follows its content to other tracks
+  if (!dTracks) return;
+  std::vector<int> open;
+  for (size_t i = 0; i < fSong->tracks.size(); ++i) if (!fSong->tracks[i].hidden && !fSong->tracks[i].bus) open.push_back((int)i);
+  Range r = range;
+  for (std::string* k : {&r.top, &r.bottom}) {
+    const size_t bar = k->find('|');
+    const std::string id = k->substr(0, bar), lane = k->substr(bar + 1);
+    auto it = std::find(open.begin(), open.end(), fSong->trackIndex(id));
+    if (it == open.end()) continue;
+    const std::string to = fSong->tracks[open[std::clamp(int(it - open.begin()) + dTracks, 0, (int)open.size() - 1)]].id;
+    std::string l = lane;
+    if (l == "p:t:" + id + ":vol") l = "p:t:" + to + ":vol";
+    if (l == "p:t:" + id + ":pan") l = "p:t:" + to + ":pan";
+    *k = to + "|" + l;
+  }
+  range = r;
+  if (rangeRows().empty()) {  // that lane is not shown there: the track's row
+    for (std::string* k : {&range.top, &range.bottom}) *k = k->substr(0, k->find('|')) + "|";
+  }
+}
+
+bool ArrangeScreen::rangeNarrow() const { return range.b - range.a <= 0.0626 || (range.b - range.a) * fV.ppb < 6; }
+
+bool ArrangeScreen::rangeCut() {
+  const double at = range.a;
+  const std::vector<int> on = rangeSel().tracks;
+  if (!fSong->cutAcross(on, at)) return false;
+  setRange({});
+  edited(true);
+  return true;
+}
+
+bool ArrangeScreen::rangeRipple(double at) {
+  double a, b;
+  if (!timeRange(a, b) || !fSong->rippleRange(rangeSel(), at)) return false;
+  range.a = at > a ? at - (b - a) : at;
+  range.b = range.a + (b - a);
+  sel.clear();
+  edited(true);
+  return true;
+}
+
+bool ArrangeScreen::rangeMove(double at, int dTracks, bool copy) {
+  double a, b;
+  if (!timeRange(a, b) || !fSong->moveRange(rangeSel(), at, dTracks, copy)) return false;
+  range.a = std::max(0.0, at);
+  range.b = range.a + (b - a);
+  rangeShift(dTracks);
+  sel.clear();
+  edited(true);
+  return true;
+}
+
+bool ArrangeScreen::rangeCopy(bool cut) {
+  double a, b;
+  if (!timeRange(a, b)) return false;
+  fRangeClip = std::make_unique<song::RangeData>(fSong->copyRange(rangeSel()));
+  fRangeClipTop = rangeRows().front().track;
+  if (cut && fSong->clearRange(rangeSel(), "Cut range")) edited(true);
+  return true;
+}
+
+bool ArrangeScreen::rangePaste() {
+  if (!fRangeClip || fRangeClip->empty() || !fSong) return false;
+  double a, b;
+  const bool on = timeRange(a, b);
+  const double at = on ? a : snapBeat(fCursor, false);
+  const int to = on ? rangeRows().front().track : selTrack;
+  std::vector<int> open;
+  for (size_t i = 0; i < fSong->tracks.size(); ++i) if (!fSong->tracks[i].hidden && !fSong->tracks[i].bus) open.push_back((int)i);
+  auto pos = [&](int t) { return int(std::lower_bound(open.begin(), open.end(), t) - open.begin()); };
+  int d = pos(to) - pos(fRangeClipTop);
+  if (!fSong->rangeFits(*fRangeClip, d)) {  // the tracks there are of another kind: back where it came from
+    if (!fSong->rangeFits(*fRangeClip, 0)) return false;
+    if (window() && d) window()->notify("Those tracks do not fit: pasted on the tracks it was copied from", 0);
+    d = 0;
+  }
+  const double len = fRangeClip->len;
+  if (!fSong->pasteRange(*fRangeClip, at, d)) return false;
+  if (on) { range.a = at; range.b = at + len; }
+  sel.clear();
+  edited(true);
+  return true;
+}
+
+bool ArrangeScreen::rangeDelete() {
+  double a, b;
+  if (!timeRange(a, b)) return false;
+  if (fSong->clearRange(rangeSel())) edited(true);
+  return true;
+}
+
+bool ArrangeScreen::rangeDuplicate() {
+  double a, b;
+  if (!timeRange(a, b)) return false;
+  rangeMove(b, 0, true);
+  return true;
+}
+
+void ArrangeScreen::rangeMenu(SkPoint at) {
+  double a, b;
+  if (!timeRange(a, b) || !window()) return;
+  std::vector<MenuItem> items;
+  auto add = [&](const char* l, std::function<void()> f, const char* sc = "", bool danger = false) { MenuItem m; m.label = l; m.run = std::move(f); m.shortcut = sc; m.danger = danger; items.push_back(std::move(m)); };
+  add("Cut", [this] { rangeCopy(true); }, "⌘X");
+  add("Copy", [this] { rangeCopy(false); }, "⌘C");
+  if (fRangeClip) add("Paste here", [this] { rangePaste(); }, "⌘V");
+  add("Duplicate behind itself", [this] { rangeDuplicate(); }, "⌘D");
+  add("Delete", [this] { rangeDelete(); }, "", true);
+  items.push_back({"-"});
+  add("Loop this range", [this, a, b] { loopRange(a, b); });
+  add("Play from here", [this, a] { play(a); });
+  if (!rangeSel().tracks.empty()) {
+    add("Mute what is inside", [this] { if (fSong->muteRange(rangeSel())) edited(true); });
+    add("Split clips at its edges", [this] { if (fSong->splitRange(rangeSel())) edited(true); });
+    add("Select the clips it touches", [this, a, b] {
+      std::vector<std::string> ids;
+      for (int t : rangeSel().tracks) for (const song::Clip& c : fSong->tracks[t].clips) if (c.start < b - 1e-6 && c.start + c.len > a + 1e-6) ids.push_back(c.id);
+      setRange({});
+      select(ids, false);
+    });
+  }
+  items.push_back({"-"});
+  MenuItem all;
+  all.label = "On every track";
+  auto kid = [&](const char* l, std::function<void()> f, bool danger = false) { MenuItem m; m.label = l; m.run = std::move(f); m.danger = danger; all.kids.push_back(std::move(m)); };
+  kid("Insert empty time here", [this, a, b] { if (fSong->editTime(0, a, b)) edited(true); });
+  kid("Duplicate this time", [this, a, b] { if (fSong->editTime(2, a, b)) edited(true); });
+  kid("Make it a section…", [this, a, b] {
+    askText(*window(), "New section", "Section " + std::to_string(fSong->sections.size() + 1), [this, a, b](const std::string& n) {
+      if (n.empty() || !fSong || fSong->addSection(n, a, b - a) < 0) return;
+      needSectionRow();
+      edited(false);
+    });
+  });
+  kid("Delete this time (closes the gap)", [this, a, b] { if (fSong->editTime(1, a, b)) { setRange({}); edited(true); } }, true);
+  items.push_back(std::move(all));
+  openMenu(*window(), std::move(items), at);
+}
+
+// ---------------------------------------------------------------------------------------------------- the timeline's gestures
+
+std::string ArrTimeline::rowKey(float y, bool top) const {
+  int lane = -1;
+  const auto& T = fS->fSong->tracks;
+  int t = fS->trackAtY(y + fS->fV.y0, &lane);
+  if (t < 0 && y + fS->fV.y0 < 0) t = 0;
+  if (t < 0) { t = (int)T.size() - 1; while (t > 0 && T[t].hidden) --t; }
+  if (top) return T[t].id + "|";
+  return T[t].id + "|" + (T[t].lanes.empty() ? "" : T[t].lanes.back().key);
+}
+
+// a range from the press to the pointer: whole tracks with their lanes, or one lane; the Snap grid (Alt: free)
+void ArrTimeline::drawRange(SkPoint p, uint32_t mods) {
+  if (fS->fSong->tracks.empty()) return;
+  const bool free = mods & kAlt;
+  ArrangeScreen::Range r;
+  double a = beatAt(fP0.x()), b = beatAt(p.x());
+  if (b < a) std::swap(a, b);
+  r.a = std::max(0.0, fS->snapBeat(a, free));
+  r.b = std::max(r.a + 1 / 16.0, fS->snapBeat(b, free));
+  int l0 = -1, l1 = -1;
+  const int t0 = fS->trackAtY(fP0.y() + fS->fV.y0, &l0), t1 = fS->trackAtY(p.y() + fS->fV.y0, &l1);
+  if (t0 >= 0 && t0 == t1 && l0 >= 0 && l0 == l1) {
+    r.top = r.bottom = fS->fSong->tracks[t0].id + "|" + fS->fSong->tracks[t0].lanes[l0].key;
+  } else {
+    r.top = rowKey(std::min(fP0.y(), p.y()), true);
+    r.bottom = rowKey(std::max(fP0.y(), p.y()), false);
+  }
+  fS->setRange(r);
+}
+
+int ArrTimeline::rangeZone(SkPoint p) const {
+  const SkRect r = fS->rangeRect();
+  if (r.isEmpty()) return 0;
+  if (fS->rangeNarrow()) return p.y() >= r.top() && p.y() < r.bottom() && std::fabs(p.x() - r.left()) <= 6 ? 1 : 0;
+  if (!r.makeOutset(6, 6).contains(p.x(), p.y())) return 0;
+  const float ex = std::min(6.f, r.width() / 4), ey = std::min(6.f, r.height() / 4);
+  int z = 0;
+  if (std::fabs(p.x() - r.left()) <= ex || p.x() < r.left()) z |= 2;
+  else if (std::fabs(p.x() - r.right()) <= ex || p.x() > r.right()) z |= 4;
+  if (std::fabs(p.y() - r.top()) <= ey || p.y() < r.top()) z |= 8;
+  else if (std::fabs(p.y() - r.bottom()) <= ey || p.y() > r.bottom()) z |= 16;
+  return z ? z : 1;
+}
+
+void ArrTimeline::rangeLine(double b) { invalidate(SkRect::MakeXYWH(xOf(b) - 2, 0, 4, area().height())); }
+
+// a press while there is a range. false = the press is for the clips (the range goes)
+bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
+  const int z = rangeZone(p);
+  if (e.button == 1) {
+    if (z != 1 || fS->rangeNarrow() || (e.mods & (kCtrl | kPrimary | kShift | kAlt))) return false;
+    fS->rangeMenu({winRect().left() + p.x(), winRect().top() + p.y()});
+    return true;
+  }
+  if (e.button != 0) return false;
+  if (!z) { fS->setRange({}); return false; }
+  if (z == 1) {  // a clip's own edges and handles come first
+    const ArrHit h = hitAt(p);
+    if (h.clip >= 0 && h.zone != ArrHit::Body && h.zone != ArrHit::Lane) return false;
+  }
+  fRangeG = z;
+  fB0 = beatAt(p.x());
+  fRow0 = fS->trackAtY(p.y() + fS->fV.y0);
+  fRangeAt = fS->range.a;
+  fRangeDt = 0;
+  fRangeCopy = fRangeRip = false;
+  return true;
+}
+
+SkRect ArrTimeline::ghostRect() const {
+  SkRect r = fS->rangeRect();
+  r.offset(float((fRangeAt - fS->range.a) * fS->fV.ppb), 0);
+  if (!fRangeDt) return r;
+  std::vector<int> open;
+  const auto& T = fS->fSong->tracks;
+  for (size_t i = 0; i < T.size(); ++i) if (!T[i].hidden && !T[i].bus) open.push_back((int)i);
+  const int first = fS->rangeRows().front().track;
+  auto it = std::lower_bound(open.begin(), open.end(), first);
+  const int k = std::clamp(int(it - open.begin()) + fRangeDt, 0, (int)open.size() - 1);
+  if (it != open.end()) r.offset(0, fS->rowTop(open[k]) - fS->rowTop(*it));
+  return r;
+}
+
+bool ArrTimeline::rangeDrag(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Move) {
+    if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) return true;
+    const bool first = !fMoved, free = e.mods & kAlt;
+    fMoved = true;
+    const double b = beatAt(p.x());
+    if (fRangeG != 1) {  // an edge or a corner: only the frame changes
+      ArrangeScreen::Range r = fS->range;
+      const double q = std::max(0.0, fS->snapBeat(b, free));
+      if (fRangeG & 2) r.a = std::min(q, r.b - 1 / 16.0);
+      if (fRangeG & 4) r.b = std::max(q, r.a + 1 / 16.0);
+      if (fRangeG & 8 && p.y() < fS->rangeRect().bottom() - 4) r.top = rowKey(p.y(), true);
+      if (fRangeG & 16 && p.y() > fS->rangeRect().top() + 4) r.bottom = rowKey(p.y(), false);
+      fS->setRange(r);
+      return true;
+    }
+    if (fS->rangeNarrow()) {  // the cutting line
+      ArrangeScreen::Range r = fS->range;
+      r.a = std::max(0.0, fS->snapBeat(fRangeAt + (b - fB0), free));
+      r.b = r.a + 1 / 16.0;
+      fS->setRange(r);
+      return true;
+    }
+    if (first) fRangeData = std::make_unique<song::RangeData>(fS->fSong->copyRange(fS->rangeSel()));
+    const SkRect old = ghostRect();
+    if (fRangeRip) rangeLine(fRangeAt);
+    fRangeAt = std::max(0.0, fS->snapBeat(fS->range.a + (b - fB0), free));
+    fRangeCopy = (e.mods & kShift) && (e.mods & kAlt);
+    fRangeRip = (e.mods & kShift) && !fRangeCopy;
+    if (fRangeRip) rangeLine(fRangeAt);
+    // tracks down or up, as far as every clip lands on a track of its kind
+    const int row = fS->trackAtY(p.y() + fS->fV.y0);
+    int d = 0;
+    if (row >= 0 && fRow0 >= 0 && row != fRow0)
+      for (int t = std::min(row, fRow0) + (row > fRow0 ? 1 : 0); t < std::max(row, fRow0) + (row > fRow0 ? 1 : 0); ++t)
+        if (!fS->fSong->tracks[t].hidden && !fS->fSong->tracks[t].bus) d += row > fRow0 ? 1 : -1;
+    fRangeDt = !fRangeRip && fS->fSong->rangeFits(*fRangeData, d) ? d : 0;
+    const SkRect now = ghostRect();
+    if (first || old != now) { invalidate(old.makeOutset(3, 3)); invalidate(now.makeOutset(3, 3)); }
+    return true;
+  }
+  if (e.kind == PointerEvent::Up) {
+    const int g = fRangeG;
+    if (g == 1 && fMoved) invalidate(ghostRect().makeOutset(3, 3));
+    const double at = fRangeAt;
+    const int dt = fRangeDt;
+    fRangeG = 0;
+    fRangeDt = 0;
+    fRangeData.reset();
+    if (!fMoved) return true;  // a click inside changes nothing
+    if (g != 1) return true;
+    if (fS->rangeNarrow()) { fS->rangeCut(); return true; }
+    if (!fRangeRip) { fS->rangeMove(at, dt, fRangeCopy); return true; }
+    rangeLine(at);
+    // it goes in front of what starts at the place it was dropped on
+    fS->rangeRipple(at > fS->range.a ? at + (fS->range.b - fS->range.a) : at);
+    return true;
+  }
+  return false;
+}
+
+void ArrTimeline::paintRange(SkCanvas* c, const Ctx& x) {
+  const SkRect r = fS->rangeRect();
+  if (r.isEmpty()) return;
+  const SkColor a = x.th.accent;
+  if (fS->rangeNarrow()) {
+    c->drawRect(SkRect::MakeXYWH(r.left() - 1, r.top(), 2, r.height()), fillP(a));
+    c->drawRect(SkRect::MakeXYWH(r.left() + 3, std::max(r.top(), 0.f) + 2, 64, 14), fillP(0xd0101216));  // readable on any clip
+    textAt(c, x, "Cutting line", r.left() + 7, std::max(r.top(), 0.f) + 12.5f, 10, SK_ColorWHITE);
+    return;
+  }
+  c->drawRect(r, fillP(withAlpha(a, 0.16f)));
+  c->drawRect(r.makeInset(0.5f, 0.5f), lineP(withAlpha(a, 0.9f)));
+  for (float ex : {r.left(), r.right() - 2}) c->drawRect(SkRect::MakeXYWH(ex, r.top(), 2, r.height()), fillP(a));  // the edges to grab
+  if (fRangeG != 1 || !fMoved) return;
+  // in the hand: its clips where they would land
+  const SkRect g = ghostRect();
+  c->save();
+  c->clipRect(g);
+  c->drawRect(g, fillP(withAlpha(pageC(0xff101216), 0.55f)));
+  c->translate(g.left() - r.left(), g.top() - r.top());
+  for (const ArrangeScreen::RowRef& w : fS->rangeRows()) {
+    if (w.lane >= 0) continue;
+    const auto& cl = fS->fSong->tracks[w.track].clips;
+    for (size_t i = 0; i < cl.size(); ++i)
+      if (cl[i].start < fS->range.b && cl[i].start + cl[i].len > fS->range.a) drawClip(c, x, w.track, (int)i, fS->rowTop(w.track) - fS->fV.y0, fS->rowHeight(w.track));
+  }
+  c->restore();
+  c->drawRect(g.makeInset(0.5f, 0.5f), lineP(fRangeCopy ? x.th.ok : a));
+}
+
+}  // namespace fn::ui

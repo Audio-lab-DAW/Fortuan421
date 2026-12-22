@@ -1,5 +1,6 @@
 // Fortuan Native: controller templates (see templates.h). Message numbers: the makers' factory settings, as in the old app.
 #include "ctl/templates.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <chrono>
@@ -169,7 +170,7 @@ bool Templates::save(const std::string& device, const std::string& name) {
   }
   t.user = true;
   t.id = "u" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
-  t.name = name.empty() ? "My " + device : name.substr(0, 60);
+  t.name = name.empty() ? "My " + device : utf8::cut(name, 60);
   t.from = device;
   t.info = "Your template, " + std::to_string(t.slots.size()) + " controls, made on " + device + ".";
   if (say) say("Saved as your template \"" + t.name + "\".");

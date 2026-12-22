@@ -10,11 +10,13 @@
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
 #include "modules/skparagraph/include/Paragraph.h"
 #include "yoga/Yoga.h"
+#include "core/safe_text.h"
 
 namespace fn::ui {
 using skia::textlayout::Paragraph;
@@ -139,19 +141,27 @@ void Label::build(const Ctx* x, float w) {
   fPW = w;
 }
 
+// lay out for a box of width w. A box may be a fraction of a point narrower than the text (device pixels at 90 %, 125 %...
+// interface size, or a width Yoga worked out from the paddings): then the text keeps its own width, or it would lose its
+// last letters or break. That holds in both steps, also for a label that lost its layout after it was measured (a new colour).
+void Label::fit(const Ctx* x, float w) {
+  build(x, w);
+  const float own = fP ? fP->getMaxIntrinsicWidth() : 0;
+  if (std::ceil(own) > w && own - w < 1) build(x, std::ceil(own));  // rounded up: a cut text reports a little less than it needs
+}
+
 SkSize Label::measure(float maxW, bool exact, float, bool) {
-  build(nullptr, maxW);
+  fit(nullptr, maxW);
   if (!fP) return {0, 0};
-  float w = exact ? maxW : std::min(maxW, std::ceil(fP->getMaxIntrinsicWidth()));
-  if (w != fPW) build(nullptr, w);  // lay out again at the width we will paint with
+  const float own = std::ceil(fP->getMaxIntrinsicWidth()), w = exact ? maxW : std::min(maxW, own);
+  if (fPW != w && fPW != own) build(nullptr, w);  // lay out again at the width we will paint with
   return {w, std::ceil(fP->getHeight())};
 }
 
 void Label::paint(SkCanvas* c, const Ctx& x) {
-  // task CTX: the box differs from the measured width by less than a point (device pixels at 90 %, 125 %... interface size):
-  // keep the measured layout and centre it. Laying out again in a box half a pixel too narrow broke "0 %" over two lines.
+  // task CTX: the box differs from the measured width by less than a point: keep the measured layout and centre it
   const float w = bounds().width();
-  if (!fP || std::fabs(fPW - w) >= 1) build(&x, w);
+  if (!fP || std::fabs(fPW - w) >= 1) fit(&x, w);
   if (fP) fP->paint(c, (w - fPW) / 2, std::round((bounds().height() - fP->getHeight()) / 2));
 }
 
@@ -197,9 +207,22 @@ void Button::paint(SkCanvas* c, const Ctx& x) {
   if (showRing(this)) focusRing(c, x.th, bounds(), x.th.radius);
 }
 
+void Button::paintOver(SkCanvas* c, const Ctx& x) {
+  if (!onRightClick || !menuMark) return;
+  const SkRect r = bounds();
+  SkPathBuilder b;
+  b.moveTo(r.right() - 2, r.bottom() - 6).lineTo(r.right() - 2, r.bottom() - 2).lineTo(r.right() - 6, r.bottom() - 2).close();
+  c->drawPath(b.detach(), fill(withAlpha(x.th.ink, hovered() ? 0.8f : 0.4f)));
+}
+
+static std::string withTip(const std::string& tip, const char* how) { return tip.empty() ? how : tip + " · " + how; }
+std::string Dial::hintAt(SkPoint) const { return withTip(tip, "Drag up or down · Shift: fine · Double-click: default"); }
+std::string Slider::hintAt(SkPoint) const { return withTip(tip, "Drag · Double-click: default"); }
+std::string NumberField::hintAt(SkPoint) const { return fEditing ? "Enter: done · Esc: back" : withTip(tip, "Drag up or down · Shift: fine · Double-click: type"); }
+
 bool Button::pointer(const PointerEvent& e, SkPoint p) {
   if (e.button == 1 && onRightClick) {
-    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) onRightClick();
+    if (e.kind == PointerEvent::Up && bounds().makeOutset(hitPad, hitPad).contains(p.x(), p.y())) onRightClick();
     return e.kind == PointerEvent::Down || e.kind == PointerEvent::Up;
   }
   if (e.button != 0) return false;
@@ -211,7 +234,7 @@ bool Button::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Up && fPressed) {
     fPressed = false;
     invalidate();
-    if (bounds().contains(p.x(), p.y())) {
+    if (bounds().makeOutset(hitPad, hitPad).contains(p.x(), p.y())) {
       if (fToggles) setOn(!fOn);
       if (onClick) onClick();
     }
@@ -219,7 +242,7 @@ bool Button::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Move && fPressed) {
     // pressed look follows whether the pointer is still over the button
-    bool in = bounds().contains(p.x(), p.y());
+    bool in = bounds().makeOutset(hitPad, hitPad).contains(p.x(), p.y());
     if (in != hovered()) invalidate();
     return true;
   }
@@ -227,7 +250,7 @@ bool Button::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool Button::key(const KeyEvent& e) {
-  if (e.key == Key::Space || e.key == Key::Enter) {
+  if (e.key == Key::Enter) {
     if (fToggles) setOn(!fOn);
     if (onClick) onClick();
     return true;
@@ -287,7 +310,7 @@ bool Toggle::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool Toggle::key(const KeyEvent& e) {
-  if (e.key != Key::Space && e.key != Key::Enter) return false;
+  if (e.key != Key::Enter) return false;
   setOn(!fOn);
   if (onChange) onChange(fOn);
   return true;
@@ -342,6 +365,109 @@ void Dial::refresh() {
   fValue->setText(s);
 }
 
+// ---- the change while it is turned
+bool Dial::turnNumber = true;
+std::string Dial::change(const std::string& from, const std::string& to) {
+  struct Num { bool ok = false; double v = 0; int dec = 0; std::string unit; };
+  auto read = [](std::string s) {  // the last number and its unit; the real minus sign counts as one
+    Num n;
+    if (s.size() > 2 && s.compare(s.size() - 2, 2, ":1") == 0) s.resize(s.size() - 2);  // a ratio, 4.0:1
+    size_t i = 0;
+    while (i < s.size()) {
+      if (!std::isdigit((unsigned char)s[i])) { ++i; continue; }
+      size_t a = i;
+      while (i < s.size() && (std::isdigit((unsigned char)s[i]) || s[i] == '.')) ++i;
+      const std::string num = s.substr(a, i - a);
+      const size_t dot = num.find('.');
+      const bool neg = (a >= 1 && s[a - 1] == '-') || (a >= 3 && s.compare(a - 3, 3, "\xE2\x88\x92") == 0);
+      n.ok = true;
+      n.v = std::strtod(num.c_str(), nullptr) * (neg ? -1 : 1);
+      n.dec = dot == std::string::npos ? 0 : int(num.size() - dot - 1);
+      size_t u = i;
+      while (u < s.size() && s[u] == ' ') ++u;
+      size_t e = u;
+      while (e < s.size() && s[e] != ' ' && !std::isdigit((unsigned char)s[e])) ++e;
+      n.unit = s.substr(u, e - u);
+    }
+    if (n.unit == "kHz") { n.v *= 1000; n.unit = "Hz"; }
+    return n;
+  };
+  const Num a = read(from), b = read(to);
+  if (!a.ok || !b.ok) return "";
+  double va = a.v, vb = b.v;
+  int dec = std::min(2, b.dec);
+  if (a.unit != b.unit) {  // from milliseconds to seconds or back
+    if (a.unit == "ms" && b.unit == "s") va /= 1000;
+    else if (a.unit == "s" && b.unit == "ms") va *= 1000;
+    else return "";
+  }
+  if (va == 0) return "";  // from zero the change is the value itself: the same number is not written twice
+  const double d = vb - va, q = std::fabs(d);
+  if (b.unit == "Hz") dec = 0;
+  const std::string sign = q < std::pow(10, -dec) / 2 ? "\xC2\xB1" : d < 0 ? "\xE2\x88\x92" : "+";
+  char t[32];
+  if (b.unit == "Hz" && q >= 1000) std::snprintf(t, sizeof t, "%.*fk", q >= 10000 ? 0 : 1, q / 1000);
+  else std::snprintf(t, sizeof t, "%.*f", dec, q);
+  return sign + t;
+}
+
+void Dial::valueChanged() {
+  refresh();
+  if (!fDragging) return;
+  if (!fTurning) {
+    fTurning = true;
+    fTurnT = now();
+  }
+  fTurned = change(fFrom, fValue->text());
+  fTickLeft = std::clamp(fTickLeft + (fV - fTickV) * 240, -36.f, 36.f);
+  fTickV = fV;
+  animate();
+}
+void Dial::turnStart() {
+  fFrom = fValue->text();
+  fTurned.clear();
+  fTickV = fV;
+  fTickLeft = 0;
+}
+
+bool Dial::tick(double t) {
+  const float dt = (float)std::clamp(t - fTurnT, 0.0, 0.064), frames = dt * 60;
+  fTurnT = t;
+  const float to = fTurning ? 1.f : 0.f;
+  if (Tween::instant) fTurn = to;
+  else fTurn = to > fTurn ? std::min(to, fTurn + dt / 0.22f) : std::max(to, fTurn - dt / 0.16f);
+  const float step = std::fabs(fTickLeft) < 0.05f || Tween::instant ? fTickLeft : std::clamp(fTickLeft * (1 - std::pow(0.78f, frames)), -3 * frames, 3 * frames);
+  fTickLeft -= step;
+  fTickAt = std::fmod(fTickAt + step, 16.f);
+  invalidate();
+  return fTurn != to || fTickLeft != 0;
+}
+
+void Dial::paintTurn(SkCanvas* c, const Ctx& x, float cx, float cy, float r) {
+  if (fTurn <= 0) return;
+  const Theme& t = x.th;
+  if (!fTurned.empty() && turnNumber) {  // it pops up inside the ring, a little too far and back
+    const float k = fTurn - 1, pop = fTurning ? 1 + 2.7f * k * k * k + 1.7f * k * k : fTurn;
+    SkFont f = x.text.ui();
+    f.setEmbolden(true);
+    f.setSize(std::clamp(r * 0.56f, 7.f, 11.f));
+    const float w = utf8::width(f, fTurned), room = 2 * r - 8;
+    if (w > room) f.setSize(f.getSize() * room / w);
+    const float fw = std::min(w, room);
+    c->save();
+    c->translate(cx, cy + 3 * (1 - fTurn));
+    c->scale(0.7f + 0.3f * pop, 0.7f + 0.3f * pop);
+    utf8::draw(c, fTurned, -fw / 2, f.getSize() * 0.36f, f, fill(withAlpha(t.ink, 0.9f * fTurn)));
+    c->restore();
+  }
+  const float y = bounds().height() - 2.6f;  // under the value: 52 points wide, fading out at both ends
+  for (float px = -26 + std::fmod(std::fmod(-fTickAt, 4.f) + 4.f, 4.f); px <= 26; px += 4) {
+    const bool tall = std::fabs(std::remainder(px + fTickAt, 16.f)) < 0.5f;
+    const float edge = std::clamp((26 - std::fabs(px)) / 11.4f, 0.f, 1.f);
+    c->drawRect(SkRect::MakeXYWH(cx + px - 0.6f, y, 1.2f, tall ? 2.4f : 1.2f), fill(withAlpha(t.ink, (tall ? 0.46f : 0.24f) * edge * fTurn)));
+  }
+}
+
 void Dial::setLook(const DialLook& l) {
   const bool same = l.lane == fLook.lane && l.on == fLook.on && l.mod == fLook.mod && l.live == fLook.live && l.color == fLook.color &&
                     std::fabs(l.lo - fLook.lo) < 0.002f && std::fabs(l.hi - fLook.hi) < 0.002f && std::fabs(l.now - fLook.now) < 0.004f;
@@ -379,7 +505,8 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   float ang = (135 + 270 * V) * 3.14159265f / 180;
   SkPaint pl = stroke(t.ink, 2);
   pl.setStrokeCap(SkPaint::kRound_Cap);
-  c->drawLine(cx + std::cos(ang) * (r - 9), cy + std::sin(ang) * (r - 9), cx + std::cos(ang) * (r - 3.5f),
+  const float in = r - 9 + 3.5f * (fTurned.empty() || !turnNumber ? 0 : fTurn);  // the pointer is shorter while a number stands inside
+  c->drawLine(cx + std::cos(ang) * in, cy + std::sin(ang) * in, cx + std::cos(ang) * (r - 3.5f),
               cy + std::sin(ang) * (r - 3.5f), pl);
   if (fLook.mod) {  // the modulators' range, just outside the track, and where they stand now
     const float lo = std::clamp(V + fLook.lo, 0.f, 1.f), hi = std::clamp(V + fLook.hi, 0.f, 1.f), rr = r + 2.6f;
@@ -395,6 +522,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
     if (fLook.on) c->drawCircle(q, 2.6f, fill(0xffff6b5e));
     else c->drawCircle(q, 2.2f, stroke(t.mut, 1.2f));
   }
+  paintTurn(c, x, cx, cy, r);
   if (showRing(this)) c->drawCircle(cx, cy, r + 2.5f, stroke(t.focusIn, 2));
 }
 
@@ -412,6 +540,8 @@ bool Dial::pointer(const PointerEvent& e, SkPoint p) {
     const bool ruled = fLook.lane && fLook.on;
     takeShown();
     fDragging = true;
+    refresh();
+    turnStart();
     if (onPress) onPress();
     if (ruled && onChange) onChange(fV);  // the lane let go here: this is the knob's own value now
     fDragStart = p.y();
@@ -426,6 +556,7 @@ bool Dial::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Up && fDragging) {
     fDragging = false;
+    if (fTurning) { fTurning = false; fTurnT = now(); animate(); }
     if (onRelease) onRelease();
     refresh();
     invalidate();
@@ -434,9 +565,9 @@ bool Dial::pointer(const PointerEvent& e, SkPoint p) {
   return false;
 }
 
-bool Dial::scroll(const ScrollEvent& e, SkPoint) {
+bool Dial::scroll(const ScrollEvent& e, SkPoint) {  // rolling up turns it up, as in the web app
   takeShown();
-  setValue(fV + (e.precise ? -e.dy / 300.f : (e.dy > 0 ? -0.02f : 0.02f)), true);
+  setValue(fV + (e.precise ? e.dy * 0.002f : (e.dy > 0 ? 0.02f : -0.02f)), true);  // up = more, as in the old app
   return true;
 }
 
@@ -446,8 +577,20 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkRect r = bounds();
   float y = r.centerY(), l = r.left() + 7, rr = r.right() - 7, xv = l + (rr - l) * fV;
+  c->save();
+  if (number && fDragging) {  // a small number goes along beside the knob, on the side with more room; the rail makes way for it
+    char b[16];
+    std::snprintf(b, sizeof b, "%d %%", (int)std::lround(fV * 100));
+    const std::string s = format ? format(fV) : b;
+    SkFont f = x.text.ui();
+    f.setSize(9.5f);
+    const float w = f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8), at = xv < r.centerX() ? xv + 11 : xv - 11 - w;
+    c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, at, y + 3.4f, f, fill(t.lab));
+    c->clipRect(SkRect::MakeLTRB(at - 3, r.top(), at + w + 3, r.bottom()), SkClipOp::kDifference);
+  }
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y - 2, rr, y + 2), 2, 2), fill(t.line));
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y - 2, xv, y + 2), 2, 2), fill(enabled() ? t.accent : t.dis));
+  c->restore();
   c->drawCircle(xv, y, 6.5f, fill(hovered() || fDragging ? 0xffffffff : mix(0xffffffff, t.lab, 0.6f)));
   c->drawCircle(xv, y, 6.5f, stroke(t.btnEdge, 1));
   if (showRing(this)) c->drawCircle(xv, y, 9, stroke(t.focusIn, 2));
@@ -459,7 +602,7 @@ bool Slider::pointer(const PointerEvent& e, SkPoint p) {
     if (onRelease && onDrag) onDrag(fV);
   };
   if (e.kind == PointerEvent::Down && e.button == 0) {
-    if (e.clicks >= 2) { setValue(defaultValue, true); return true; }
+    if (e.clicks >= 2) { setValue(defaultValue, true); if (onDone) onDone(); return true; }
     fDragging = true;
     move();
     return true;
@@ -469,6 +612,7 @@ bool Slider::pointer(const PointerEvent& e, SkPoint p) {
     fDragging = false;
     invalidate();
     if (onRelease && onChange) onChange(fV);
+    if (onDone) onDone();
     return true;
   }
   return false;
@@ -564,7 +708,7 @@ bool NumberField::key(const KeyEvent& e) {
   if (fEditing) {
     if (e.key == Key::Enter) { commit(); return true; }
     if (e.key == Key::Escape) { fEditing = false; invalidate(); return true; }
-    if (e.key == Key::Backspace) { if (!fEdit.empty()) fEdit.pop_back(); invalidate(); return true; }
+    if (e.key == Key::Backspace) { utf8::pop(fEdit); invalidate(); return true; }
     return e.key != Key::Tab;
   }
   double st = (e.mods & kShift) ? step * 10 : step;
@@ -816,8 +960,9 @@ class MenuRow : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override;
   bool sep() const { return fIt.label == "-"; }
+  bool list() const { return !fIt.kids.empty() && !fIt.chips && !fIt.icons; }  // opens a submenu
   bool cells() const { return fIt.chips || !fIt.swatches.empty(); }
-  bool passive() const { return sep() || fIt.head; }  // nothing to choose
+  bool passive() const { return sep() || fIt.head || fIt.icons; }  // nothing to choose
   int cellCount() const { return fIt.chips ? (int)fIt.kids.size() : (int)fIt.swatches.size(); }
   SkRect cellRect(int i) const;
   void runCell(int i);
@@ -827,6 +972,20 @@ class MenuRow : public View {
   std::string describe() const override { return fIt.label; }
   int index;
   bool active = false;
+
+ private:
+  MenuView* fMenu;
+  MenuItem fIt;
+};
+
+// one button of an icon row
+class MenuIcon : public View {
+ public:
+  MenuIcon(MenuView* m, MenuItem it);
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  void hoverChanged() override;
+  std::string describe() const override { return fIt.label; }
 
  private:
   MenuView* fMenu;
@@ -869,7 +1028,7 @@ class MenuView : public View {
     active = i;
     // a submenu opens beside its row on hover; any other row closes the one that is open
     if (sub && (i < 0 || rows[i] != subRow)) closeSub();
-    if (openSub && i >= 0 && !rows[i]->item().kids.empty() && !rows[i]->cells() && !sub) openSubmenu(rows[i]);
+    if (openSub && i >= 0 && rows[i]->list() && !sub) openSubmenu(rows[i]);
   }
   void openSubmenu(MenuRow* r);
   void closeSub() {
@@ -881,7 +1040,7 @@ class MenuView : public View {
     if (r->item().disabled || r->passive()) return;
     if (r->cells()) { if (r->cell >= 0) r->runCell(r->cell); return; }
     if (r->item().keep) { r->turnCheck(); if (r->item().run) r->item().run(); return; }
-    if (!r->item().kids.empty()) { setActive(r->index, true); return; }
+    if (r->list()) { setActive(r->index, true); return; }
     close(r->item().run);
   }
   void close(std::function<void()> run) {  // the whole menu goes, then it runs
@@ -908,7 +1067,7 @@ class MenuView : public View {
       r->invalidate();
       return true;
     }
-    if (e.key == Key::Right && active >= 0 && !rows[active]->item().kids.empty()) {
+    if (e.key == Key::Right && active >= 0 && rows[active]->list()) {
       setActive(active, true);
       if (sub) { sub->setActive(0, false); sub->previewActive(); }
       return true;
@@ -922,7 +1081,7 @@ class MenuView : public View {
       parentMenu->closeSub();
       return true;
     }
-    if ((e.key == Key::Enter || e.key == Key::Space) && active >= 0) { choose(rows[active]); return true; }
+    if (e.key == Key::Enter && active >= 0) { choose(rows[active]); return true; }
     if (e.key == Key::Escape) {
       Window* w = window();
       if (parentMenu) parentMenu->closeSub();
@@ -939,7 +1098,7 @@ class MenuView : public View {
     int n = (int)rows.size();
     for (int k = 1; k <= n; ++k) {
       int i = ((active < 0 ? 0 : active) + d * k + n * 4) % n;
-      if (!rows[i]->item().kids.empty() && !rows[i]->cells()) {
+      if (rows[i]->list()) {
         closeSub();
         setActive(i, true);
         if (sub) { sub->setActive(0, false); sub->previewActive(); }
@@ -977,14 +1136,20 @@ class MenuView : public View {
 };
 
 MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std::move(it)) {
+  tip = fIt.tip;
   if (sep()) {
     height(9);
     return;
   }
   cursor = Cursor::Point;
+  if (fIt.icons) {
+    row().height(42).padding(0, 4);
+    for (auto& k : fIt.kids) add<MenuIcon>(fMenu, k);
+    return;
+  }
   if (fIt.head) {
     row().alignItems(1).height(22).padding(0, 10);
-    add<Label>(fIt.label, 1, Label::Mut)->grow();
+    add<Label>(fIt.label, 1, Label::Mut)->lines(1).grow().shrink(0);
     return;
   }
   if (cells()) {  // drawn in paint(); the row is as wide as its cells
@@ -1001,7 +1166,9 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     auto* l = two->add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink);
     if (fIt.danger) l->setColor(0xffff6b6b);
     if (fIt.disabled) l->setEnabled(false);
-    two->add<Label>(fIt.sub, 0, Label::Mut);
+    l->lines(1).shrink(0);
+    two->shrink(0);
+    two->add<Label>(fIt.sub, 0, Label::Mut)->lines(1).shrink(0);
     if (!fIt.shortcut.empty()) add<Label>(fIt.shortcut, 1, Label::Mut);
     if (!fIt.kids.empty()) add<Label>("\xE2\x80\xBA", 3, Label::Mut);
     return;
@@ -1016,7 +1183,8 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
   YGNodeStyleSetMargin(l->node(), YGEdgeLeft, 14);  // room for the check mark
   if (fIt.disabled) l->setEnabled(false);
   if (!fIt.shortcut.empty()) add<Label>(fIt.shortcut, 1, Label::Mut)->oneLine();
-  if (!fIt.kids.empty()) add<Label>("\xE2\x80\xBA", 3, Label::Mut);  // ›
+  if (fIt.onOff) add<View>()->width(24);
+  if (list()) add<Label>("\xE2\x80\xBA", 3, Label::Mut);  // ›
 }
 
 SkRect MenuRow::cellRect(int i) const {
@@ -1058,19 +1226,26 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
       const bool lit = k.check && k.checked;
       c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fill(lit ? t.accentFill : withAlpha(t.light ? t.ink : 0xffffffff, hot && !k.disabled ? 0.16f : 0.07f)));
       const SkFont f = x.text.inter(500, 11);
-      const float w = f.measureText(k.label.data(), k.label.size(), SkTextEncoding::kUTF8);
-      c->drawSimpleText(k.label.data(), k.label.size(), SkTextEncoding::kUTF8, r.centerX() - w / 2, r.centerY() + 4, f,
+      const float w = utf8::width(f, k.label);
+      utf8::draw(c, k.label, r.centerX() - w / 2, r.centerY() + 4, f,
                         fill(k.disabled ? withAlpha(t.mut, 0.5f) : lit ? t.onAccent : k.danger ? 0xffff6b6b : t.ink));
     }
     return;
   }
-  if (fIt.head) return;
+  if (fIt.head || fIt.icons) return;
   if (sep()) {
     c->drawRect(SkRect::MakeXYWH(8, 4, bounds().width() - 16, 1), fill(withAlpha(t.light ? t.ink : 0xffffffff, 0.08f)));
     return;
   }
   if (active && !fIt.disabled)
     c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(4, 0), 4, 4), fill(t.accentFill));
+  if (fIt.icon) fIt.icon(c, {13.5f, 12}, active ? t.onAccent : t.accent);
+  if (fIt.onOff) {
+    const float r = bounds().right() - 10;
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(r - 24, 5, r, 19), 7, 7),
+                 fill(fIt.checked ? (active ? withAlpha(t.onAccent, 0.35f) : t.accentFill) : withAlpha(t.ink, 0.25f)));
+    c->drawCircle(fIt.checked ? r - 7 : r - 17, 12, 5, fill(0xffffffff));
+  }
   if (fIt.check && fIt.checked) {
     SkPath p;
     p.moveTo(10, 12.5f);
@@ -1081,6 +1256,33 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
     s.setStrokeJoin(SkPaint::kRound_Join);
     c->drawPath(p, s);
   }
+}
+
+MenuIcon::MenuIcon(MenuView* m, MenuItem it) : fMenu(m), fIt(std::move(it)) {
+  tip = fIt.tip;
+  setEnabled(!fIt.disabled);
+  alignItems(1).shrink(0).height(40).padding(0, 6).minWidth(48).grow().justify(2);
+  YGNodeStyleSetPadding(node(), YGEdgeBottom, 4);
+  auto* l = add<Label>(fIt.label, 1, Label::Custom);
+  l->lines(1).shrink(0);
+  const bool danger = fIt.danger, off = fIt.disabled, on = fIt.checked;
+  l->colorFn = [danger, off, on](const Theme& t) { return off ? t.dis : danger ? 0xffff6b6b : on ? t.accent : t.lab; };
+}
+
+void MenuIcon::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  if (hovered() && enabled()) c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), fill(withAlpha(t.ink, 0.12f)));
+  if (fIt.icon) fIt.icon(c, {bounds().centerX(), 13}, !enabled() ? t.dis : fIt.danger ? 0xffff6b6b : fIt.checked ? t.accent : t.ink);
+}
+
+void MenuIcon::hoverChanged() {
+  if (hovered()) fMenu->setActive(-1, false);  // closes a submenu that is open
+  invalidate();
+}
+
+bool MenuIcon::pointer(const PointerEvent& e, SkPoint) {
+  if (e.kind == PointerEvent::Up && !fIt.disabled) fMenu->close(fIt.run);
+  return e.kind == PointerEvent::Down || e.kind == PointerEvent::Up;
 }
 
 void MenuRow::hoverChanged() {
@@ -1129,6 +1331,7 @@ View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at) {
 
 ScrollView::ScrollView() {
   clips = true;
+  scrolls = 2;
   YGNodeStyleSetOverflow(node(), YGOverflowScroll);
   fContent = add<View>();
   fContent->shrink(0);
@@ -1236,15 +1439,27 @@ class Tooltip : public Box {
 
 class Toast : public Box {
  public:
-  Toast(const std::string& text, int kind) : Box(Box::None), fKind(kind) {
+  Toast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons, double seconds) : Box(Box::None), fKind(kind), fStays(!buttons.empty()), fSeconds(seconds > 0 ? seconds : fStays ? 0 : 4) {
     cursor = Cursor::Point;  // a click closes it
     row().alignItems(1).gap(10).padding(10, 14);
     YGNodeStyleSetMaxWidth(node(), 320);
     YGNodeStyleSetMinWidth(node(), 200);
     auto* dot = add<View>();
     dot->width(8).height(8);
-    auto* l = add<Label>(text, 2, Label::Ink);
-    l->lines(3).shrink(1);
+    View* in = this;
+    if (fStays) { in = add<View>(); in->gap(8).shrink(1).grow(); }
+    auto* l = in->add<Label>(text, 2, Label::Ink);
+    l->lines(fStays ? 6 : 3).shrink(1);
+    if (fStays) {
+      View* bs = in->add<View>();
+      bs->row().gap(6);
+      YGNodeStyleSetFlexWrap(bs->node(), YGWrapWrap);
+      for (auto& b : buttons) bs->add<Button>(b.label, [this, run = b.run] {
+        auto r = run;  // the notice goes first: what the button does may open another one
+        window()->closeLayer(this);
+        if (r) r();
+      });
+    }
     outset = 8;
     alpha = 0;
   }
@@ -1257,9 +1472,9 @@ class Toast : public Box {
     c->drawCircle(d.centerX(), d.centerY(), 4, fill(dc));
   }
   bool tick(double now) override {
-    if (fT0 < 0) {  // first frame: start the fade-in and the 4 s stay (Window::notify starts the ticks)
+    if (fT0 < 0) {  // first frame: start the fade-in and the stay (4 s) (Window::notify starts the ticks)
       fT0 = now;
-      wakeAt(now + 4);
+      if (fSeconds > 0) wakeAt(now + fSeconds);
     }
     float a = fOut < 0 ? (float)std::min(1.0, (now - fT0) / 0.18) : (float)std::max(0.0, 1 - (now - fOut) / 0.25);
     if (a != alpha) { alpha = a; invalidate(); }
@@ -1278,6 +1493,8 @@ class Toast : public Box {
 
  private:
   int fKind;
+  bool fStays;
+  double fSeconds;
   double fT0 = -1, fOut = -1;
 };
 }  // namespace
@@ -1309,8 +1526,8 @@ std::unique_ptr<View> makeTooltip(const std::string& text) {
   t->movable = false;
   return t;
 }
-std::unique_ptr<View> makeToast(const std::string& text, int kind) {
-  auto t = std::make_unique<Toast>(text, kind);
+std::unique_ptr<View> makeToast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons, double seconds) {
+  auto t = std::make_unique<Toast>(text, kind, std::move(buttons), seconds);
   t->movable = false;
   return t;
 }

@@ -27,6 +27,16 @@ modal dialog, notification fade, text editing with IME and UTF-8 selection, scro
 the window after hundreds of partial frames equals a full redraw. Golden PNGs (1x, Latin text only) are compared on
 Linux CI, where Skia and the embedded fonts make them stable. Screenshots of every step are written at 2x.
 
+## Text and room (task CTX)
+
+- A one-line text in a control is a `Label` with `oneLine()`: its box is rounded up to whole pixels, so it never wraps.
+- `view->fit(1)` on a row: when its children need more width than there is, the whole row is drawn smaller. `fit(2)` on a bar
+  directly in the window's root: the bars together are drawn smaller when they would leave the main view under 130 points.
+  A window (layer) bigger than the screen is always drawn smaller as a whole. Give a pane that may shrink a `minWidth`.
+- `view->scrolls` (1 sideways, 2 up and down, 4 names may be shortened) tells the layout test what may leave its box.
+- `fortuan_native_layout_test --out DIR [--part controls|app|devices] [--only NAME] [--png 1]` opens every command's window,
+  menu and device at three window sizes and 50 to 200 %, and fails on text that is cut, breaks, overlaps or is shortened.
+
 ## Not yet (later stage 4 tasks or the stage that needs them)
 
 - Side-by-side pictures against the Electron page (Ilja: the app must work, not match bit for bit; the look comes in stage 5).
@@ -34,3 +44,10 @@ Linux CI, where Skia and the embedded fonts make them stable. Screenshots of eve
 - `Host::requestFrameAt(t)`: until the platforms have it, a pending wake keeps the clock running with frames that only copy the
   backing (`DrawStats::framesBlitOnly`), e.g. 0.53 s caret blinks while a text field has focus.
 - Several windows (the code is per window).
+
+## Text drawn without a paragraph, and cutting names
+
+`core/safe_text.h`. Skia's Mac fonts end the app on text that is not whole UTF-8 (1.821: a long track name with a "·",
+cut one byte at a time). So text goes to an SkFont through `utf8::draw()` and `utf8::width()`, and a name is cut with
+`utf8::cut()` or `utf8::pop()`, never with `substr()` or `pop_back()`. `fortuan_native_names_test` opens every window with
+names full of special characters and fails when half a character is drawn.

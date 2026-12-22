@@ -17,9 +17,12 @@ Behaviour taken from the web tasks CDV, CSL, CDX, CDS and the clip edit windows 
   thread while it keeps playing its old render; renders are WAV files named by key (`<temp>/fortuan-clipfx/r_<key>.wav`), so
   undo/redo back to an earlier state finds its render at once. Runs on the window's frame clock (a 0x0 view that ticks only
   while something is pending), no timer.
-- `effects.*`: Clip FX. libthalamus' effect processors live in the engine and are not driven offline from the app yet, so
-  Clip FX has four built-in offline effects: EQ (low shelf / bell / high shelf), Compressor, Reverb (Freeverb style), Delay
-  (beats, feedback). Chain in `c.cd.fx = [{id,type,on,p:{}}]`.
+- `effects.*`: Clip FX. The devices of a track, rendered into the clip: `thal::renderFx` (engine/thalamus/render_fx.cpp,
+  engine/core/offline_fx.h) makes each device fresh, runs it over the clip's audio on the render worker and takes its own
+  lateness out (`fxLateFrames`). `song::useThalamus` hands it in (`setFxRenderer`). `c.cd.fx` has the shape of a track's fx
+  list, and the Clip FX tab is a `dev::DeviceChain`. Beat 0 of a tempo-synced device is the clip's start. Not offered: MIDI
+  devices, meters, plug-ins, Ducker, Rack, Resonant Matter, Sample Delay. Songs with the four small effects of
+  before 1.802 open through `upgradeOldFx` (settings.cpp).
 - `slices.*`: cuts by hits / grid (`gr` beats) / bars (`n` bars), play order `p:[{i,r,x,m,st,g}]`, shuffle (seed, amount),
   the render (1 ms in, 4 ms out per piece) and To drum pads (a new drum track with 16 `smp` pads on the clip's buffer and a
   MIDI clip playing them in the play order, as the page's ftSlMake 'pads').
@@ -46,7 +49,7 @@ redrawn): panel 6-8 ms, Slices tab 7-10 ms, Strip silence / Bounce windows 11-15
 
 ## Not done
 - Gain line editing on the clip itself (it is drawn there; edited in the panel's picture). Even out phrases, Spread tab.
-- Clip FX through 421Thalamus' own devices (built-in offline set instead); effect panels have no live displays.
+- Clip FX panels have no live displays; no VST3 plug-ins on a clip.
 - The waveform in the arrangement still shows the recording, not the render.
 - Warp markers are edited in the arrangement (stage 7); the panel switches warp and its mode. Complex warp inside a device render
   falls back to Smooth (the arrangement's own warp render does Complex). Slices: no x2/x4 MIDI notes in
@@ -56,3 +59,79 @@ redrawn): panel 6-8 ms, Slices tab 7-10 ms, Strip silence / Bounce windows 11-15
 Parity ids covered: `behaviour:clip-devices-md-clip-devices-on-audio-clips-c-cd-pitc` (without the Pitch Editor),
 `behaviour:clip-edit-commands-md-audio-clip-right-click-edit-commands-st` (strip silence, consolidate, bounce in place;
 split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
+
+## The clip's right-click menu
+- `rest/clip_menu.cpp` builds the whole menu in the old web app's order (hook `ArrangeScreen::clipMenuBuild`). It takes the arrangement's own entries by their label; anything it does not know goes to the end, so a new entry from another part always shows.
+- `rest/clip_windows.cpp`: Bounce to audio, Convert to MIDI, Slice. `rest/audio_notes.cpp`: the notes, chords and tempo heard in audio (pure functions).
+- Bounces go through `rest::renderPart` (a part of the song through 421Thalamus) and `rest::placeAudio` (the clip or track, one undo step).
+- Samples of the Sampler, its zones and the Drum kit's pads reach the engine as absolute paths (`file`, `sfile`), added in `Song::sceneFrom`.
+- Test: `fortuan_native_clip_menu_test --engine` right-clicks and clicks every entry. A new entry gets a check there.
+
+## The audio clip editor inside the clip
+- `arrange/audio_bar.cpp`: a double-click on an audio clip zooms to it, grows its track, loops it and shows the round bar under it (the old app's task AED). A button runs the clip menu's entry of the same name (`ArrangeScreen::clipItems`), so both always do the same. ✕ or Escape puts the view and the loop back.
+- One editor at a time: the note editor, the warp view, another tool, another view or another song closes it.
+
+## The Pitch tool on the clip
+- `rest/pitch_bar.cpp` (the old app's task CPT): the clip's track grows and the clip turns into a dark piano roll with its notes as blobs. Drag up or down = retune, sideways = move in time, an end = stretch; Pen, Formant and Note gain change what a drag does; a double-click splits; the wheel scrolls the pitches; Escape lets the notes go, then closes.
+- The notes are `c.cd.pe.n` (`PeNote` in `rest/rest.h`), seconds of the recording after its warp. `rest/pitch_tool.cpp` renders them once with 421Thalamus' shifter (stage 25, `pitchEdit`).
+- An editor from outside the arrangement that lives inside a clip implements `ui::InClipEdit` (`arrange/arrange.h`) and sets `ArrangeScreen::inClip`.
+
+## The clip's devices in the devices dock
+- `clipfx/dock.h`: selecting an audio clip shows its devices in the dock in place of the track's (`DevicesDock::setClipRow`, `setClip`, `showClip`; the bar's Clip | Track switches). `AppCore::syncClipDock` looks at the selection after a click, a key or a song change; there is no polling. A clip picked anew switches to Clip, the same clip clicked again leaves the switch alone.
+- `clipfx/dock.cpp` holds the cards (Builder) and `ClipDock`; `clipfx/dock_pics.cpp` the pictures. Everything edits through `ClipFx`'s model, so the floating Audio Clip window, undo and the render stay in step. The views are only made anew when the clip's devices change (`shape()`), otherwise the cards' `sync` functions run.
+- Audio is read and measured in the AI job threads (`rest::background`), one job at a time.
+- Open tabs and the user's own presets: preference `clip.dockState`.
+- Test: `tests/clip_dock_checks.h` (`fortuan_native_clip_menu_test --engine --only dock` runs just these).
+- Clip FX in the dock: each effect is the track's own `dev::DevicePanel` (`Builder::effect` in `dock.cpp`). The old app's chains are `fxPresets()` there, with the engine's keys. `clipFxMenu` (panel.cpp) is the one Add menu: the eight known names first, then every offered device by group. The small effects of 1.815 (Drive, Filter, Timeless delay, Blur) are converted by `upgradeOldFx` like the first four.
+- The gain line is drawn and edited by one piece of code, `clipfx/gain_edit.h`: on the device's picture and, while "Draw on clips" is on (`ClipFx::setDrawing`), right on the clips. The arrangement gives a press on an audio clip's body to `ArrangeScreen::clipDraw` first; Escape goes to `clipDrawEnd`.
+- The Pitch Editor's large window is `ClipDock::pitchWindow`. Both pictures show the same part of the clip (`ClipDock::pitchView`). The wheel moves in pitch, with Shift in time, with Ctrl or Cmd it zooms in time.
+- "Learn noise" of De-noise, in the dock and in the Spectrum window, takes the selection of the Spectrum window that is open on the clip, else the quietest part of the clip (`editorNoisePrint`).
+
+## Repeats (one clip, pulled out)
+
+- The upper half of a clip's left or right edge repeats it; the lower half resizes it. Repeats stay ordinary clips in the song, with
+  `rg` (which chain), `rgL` (length of a whole repeat) and `rgO` (its offset). `Song::rebuild` finds the chains: same `rg`, same track,
+  each touching the next. `Clip::chain / repI / repN` say where a repeat stands.
+- A drag calls `Song::openRepeats` once and `Song::layRepeats` on every move, always from the state at mouse down.
+- A chain is selected, moved and deleted as one; notes and envelopes edited in one repeat change in all (`link`).
+- Menu: "Make this repeat a single clip" (`unlockRepeat`) and "Make all repeats separate clips" (`unchainClips`).
+
+## Strip silence
+
+- `stripRead` reads the clips' loudness once (warped clips as warped), `stripKeep` finds the parts that stay, `stripApply` cuts them
+  through `Song::keepParts` in one undo step. Every part keeps its piece of the envelopes, the outer ends keep their fades.
+- The window works on all selected audio clips and shows the first one: red goes, bright stays, yellow is the threshold.
+
+## The Spectrum window (`spectral/view.cpp`)
+
+- Shows the clip's part of its recording (`SpectralModel::clipRange`), a warped clip as it plays. The picture is made by one worker
+  (`ai::Jobs`), never on the UI thread; the window ticks only while it waits for it.
+- An edit is a shape in `c.cd.sp.edits`. A click on one (picture or list) selects it: drag moves it, the bar under it changes what it
+  does, Delete removes it. Shift starts a new selection on top of an edit.
+- With something selected, Shift adds a shape, Alt takes one away and Ctrl+Z takes the last one back. Several shapes are one `Edit`
+  of kind `sel` with `parts` in order (`joined`, `partsOf` in `spectral/edits.h`), so an edit of several shapes is one line in the list.
+- Every change goes through `writeSp`: `setSp` (one undo step), then `heard`, which has the clip rendered again. `editorSongChanged`
+  brings an undo into the open window.
+- `notesHook()` is what the Notes button opens (the clip's Pitch Editor); the button is off while nothing is set.
+
+## Bounce (1.821)
+
+- `rest/bounce.cpp` holds Bounce in place, Consolidate, Glue on audio (`ArrangeScreen::glueAudio`) and Paste as audio. Each renders the picked clips track by track (`renderPart`), then lays everything down as one undo step (`placeAudio`). When one render fails, nothing changes.
+- `edit.bounce` (Cmd+B in the arrangement) picks for you: one MIDI clip opens the Bounce to audio window, other clips are bounced in place, no clip picked bounces the selected track or group (`cmds::bounceTrack`).
+- `renderPart` plays the automation of the track's effects (`cmds::recordingAuto`), as a track bounce does. Audio louder than full scale is stored lower, with the clip's gain up.
+- Paste as audio needs the copied clips to be in the song still: after Cut it says so.
+
+## The modes of an open clip (1.821)
+
+- `rest/clip_modes.cpp`. `ModeBar` floats under the round bar of whatever editor is open in an audio clip and switches between them:
+  Clip = `ui::AudioBar`, Warp = `ui::WarpBar`, Pitch = `PitchBar`, Slices = `SliceBar`, Spectral = `SpectralBar`. It owns no state of
+  theirs: `ArrangeScreen::onInClip` tells it when one opened, closed or moved.
+- The last three are `InClipEdit`s; `ArrangeScreen::inClip` is the one opened last. They have no view of their own to go back to, so
+  the mode bar keeps it (`fHome`) while one of them was reached through it.
+- Warp turns a clip's warp on. When it was only looked at, the next mode turns it off again.
+- `rest/slice_cuts.cpp` is the slicing itself, shared with the Slice window: hits are found on a worker, the cuts are not in the song.
+- `spectral::embedSpectral` is the Spectrum window's editor with only its picture showing, laid over the clip's body; the song's
+  playhead is drawn on it. While it has the keys, Delete never deletes the clip.
+- Warp view: `ArrangeScreen::warpSel` is the marker last taken (Delete removes it); Amount and Sensitivity are the preferences
+  `warp.amount` and `warp.sensitivity`. At 100% and 50% they do what the bar did before.
+- To Sampler in the sample browser: `rest::sampleToSampler`, played whole from every key, root C3.

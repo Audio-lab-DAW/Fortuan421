@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "frame/settings.h"
+#include "mixer/fader_looks.h"
 
 namespace fn::frame {
 namespace {
@@ -35,6 +36,11 @@ R N(std::string id, std::string label, double def, double lo, double hi, double 
 R X(std::string id, std::string label, std::string def, std::string hint = "") {
   R r; r.kind = R::Text; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def;
   return r;
+}
+std::vector<std::string> faderDesigns() {
+  std::vector<std::string> o;
+  for (int n = 1; n <= ui::kFaderLooks; ++n) o.push_back(std::to_string(n) + "|" + ui::faderLook(n).name);
+  return o;
 }
 R H(std::string label) { R r; r.kind = R::Header; r.label = std::move(label); return r; }
 
@@ -68,6 +74,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     T("midi.clickPlay", "Click while the song plays", true, "", "metronome"),
     T("midi.clickRec", "Click while recording", true, "", "metronome"),
     T("midi.clickCount", "Click during the count-in", true, "", "metronome"),
+    H("Recording notes"),
+    T("midi.recQuantize", "Quantize while recording", false, "Uses the piano roll's Quantize settings. Back to played timing undoes it", "record quantise snap input"),
   });
   // Capture rows come from the Capture window (midiwin/, settings_schema.cpp); here they get the page's labels
   if (R* r = row(t, "midi.capPlace")) r->label = "Place it";
@@ -81,26 +89,46 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     S("mixer.stripPx", "Strip width", 84, 64, 170, 2, " px", "How wide each channel is"),
     S("mixer.masterPx", "Master strip width", 108, 96, 240, 2, " px"),
     T("mixer.compact", "Compact", false, "Narrow strips, all the same width"),
+    N("mixer.faderPx", "Fader height", 0, 0, 320, 4, " px", "0 = automatic: the faders use the room there is. Else the picture takes the rest"),
+    C("mixer.panControl", "Pan control", "slider", {"auto|Automatic", "slider|Slider", "half|Half dial", "full|Full dial"}, "Automatic: a slider, a half dial on thin channels"),
+    T("mixer.pinMaster", "Keep the Master in view", true, "It lets go by itself in a narrow Mixer", "pin master"),
+    T("mixer.sendsOnOpen", "Show sends when the Mixer opens", false),
+    T("mixer.clipFlash", "Flash a channel red when it clips", true, "", "over clip peak"),
     H("Each channel shows"),
     T("mixer.showFx", "Effect slots", true, "The list of the instrument and effects on each channel"),
     T("mixer.showSends", "Sends", false, "The send amounts to return channels"),
+    T("mixer.cables", "Cables", false, "Sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one", "routing patch"),
     T("mixer.showOut", "Output", true, "Where the channel goes: Master or a group"),
-    C("mixer.picture", "Picture", "2", {"0|None", "1|Stereo dots", "2|Wave", "3|Stereo field", "4|Spectrogram"}, "Above the fader", "stereoscope spectrum waveform"),
+    C("mixer.picture", "Picture", "2", {"0|None", "1|Stereo dots", "2|Wave", "3|Stereo field", "4|Spectrogram", "5|Level meters", "6|Spectrum", "7|Fun", "8|EQ curve"}, "Above the fader. Right-click a channel's picture to give it its own", "stereoscope spectrum waveform"),
+    C("mixer.fader", "Fader and meter design", "7", faderDesigns(), "Also: right-click a fader in the Mixer", "look cap groove led zones vintage neon"),
     T("mixer.showPan", "Pan", true, "The pan control under the fader"),
+    T("mixer.showValue", "Volume number", false, "The fader setting in dB under the fader"),
+    T("mixer.groupBand", "Group colour band", false, "A second colour band on channels that belong to a group"),
+    T("mixer.showReduction", "Gain reduction", true, "A thin orange bar beside the fader of a channel with a compressor, limiter, gate or ducker: how far it turns the sound down now", "compressor limiter ducker sidechain meter"),
+    T("mixer.showPeak", "Highest peak", false, "A number under each fader. Click it to reset, Shift and click to reset all", "clip over dB"),
     T("mixer.showButtons", "Mute and solo", true, "The buttons at the bottom of each channel"),
     T("mixer.showScale", "dB scale", true, "The numbers beside the fader"),
     H("Master shows"),
     T("mixer.masterLoudness", "Loudness and peak", true, "Short-term loudness in LUFS and the highest true peak", "lufs true peak"),
+    T("mixer.masterTruePeak", "True peak", false, "The highest true peak, which is what streaming services check. Click it to reset", "dbtp"),
+    T("mixer.masterTarget", "Loudness target", false, "How far the mix is from the loudness target. Click it to choose another", "lufs"),
+    T("mixer.masterCorrelation", "Stereo correlation", false, "+1 is mono, 0 is very wide, below 0 can vanish in mono. Needs a tall Mixer", "phase"),
   });
   // ---- Arrange › Zoom and scroll (the page's ZSD); Snap gets the arrangement's own grid values
   if (R* r = row(t, "arrange.snap"))
-    r->options = {"off|Off", "bar|1 bar", "1/2|1/2", "1/4|1/4", "1/8|1/8", "1/16|1/16", "1/32|1/32"};
+    r->options = {"auto|Adaptive grid: follows the zoom", "8bar|8 bars", "4bar|4 bars", "2bar|2 bars", "bar|1 bar", "1/2|1/2 bar", "1/4|Beat (1/4)", "1/8|1/8", "1/16|1/16", "1/32|1/32",
+                  "1/4T|1/4 triplet", "1/8T|1/8 triplet", "1/16T|1/16 triplet", "tick|Ticks (1/960 beat)", "smp|Samples (finest)", "off|Off: place freely"};
   append(t, "arrange", {
+    H("Outside the song"),
+    C("arrange.gridAfter", "Grid after the song end", "fade", {"fade|Fade out", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|Nothing"}, "How the empty space right of the song end is drawn", "outside empty"),
+    C("arrange.gridDock", "Grid in the loop dock", "ladder", {"ladder|Length ladder with dotted bar lines", "beat|Beat dots on each row", "weave|Woven tray", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|No grid"}, "How the loop dock, left of the song start, is drawn", "outside loops"),
     H("Zoom and scroll"),
+    C("arrange.zoomStyle", "Zoom style", "picture", {"picture|Like a picture", "wide|Wider only"}, "Like a picture: clips and tracks grow together. Wider only: the tracks keep their height", "map height tall proportion normal ableton time"),
     C("arrange.zoomKey", "Zoom", "ctrl", kModKeys, "Hold the key and scroll (Ctrl is also Cmd on a Mac)", "wheel modifier"),
     C("arrange.heightKey", "Track height", "alt", kModKeys, "Hold the key and scroll: all tracks taller or shorter", "wheel modifier"),
     C("arrange.sideKey", "Sideways", "shift", kModKeys, "Hold the key and scroll left and right", "wheel modifier"),
     S("arrange.zoomSpeed", "Zoom speed", 100, 25, 300, 5, " %", "How much one wheel step or swipe zooms"),
+    C("arrange.zoomAround", "Zoom around", "mouse", {"mouse|Mouse", "playhead|Playhead"}, "What stays in place while you zoom", "anchor pointer"),
     T("arrange.zoomInvert", "Invert direction", false, "Scrolling up zooms out", "wheel"),
     T("arrange.pinch", "Trackpad pinch zooms", true, "Switch it off if you zoom by accident"),
   });

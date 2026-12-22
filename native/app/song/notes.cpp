@@ -22,10 +22,11 @@ double r6(double d) { return std::round(d * 1e6) / 1e6; }
 }  // namespace
 
 std::vector<Song::ENote> Song::clipNotes(const std::string& id) const {
+  return notesFrom(clipValue(id).get("notes"));
+}
+
+std::vector<Song::ENote> Song::notesFrom(const fm::Value& A) {
   std::vector<ENote> r;
-  int ti, ci;
-  if (!findClip(id, ti, ci)) return r;
-  Value A = value().get("tracks").at(ti).get("clips").at(ci).get("notes");
   for (size_t i = 0; i < A.size(); ++i) {
     Value n = A.at(i);
     ENote e;
@@ -66,6 +67,15 @@ fm::Value Song::notesValue(const std::vector<ENote>& in, double* endOut) {
 
 bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live, const char* label) {
   int ti, ci;
+  if (std::string st, ss; findSlot(id, st, ss)) {  // a launcher slot's loop, grown to whole bars like a song clip
+    fm::Tx t = tx(label, live);
+    double end = 0;
+    Value c = with(slotValue(st, ss), "notes", notesValue(ns, &end));
+    const double off = num(c.get("off")), len = num(c.get("len"), 4);
+    if (end > off + len + 1e-9) c = with(c, "len", N(std::ceil((end - off) / 4 - 1e-9) * 4));
+    t.set(slotPath(st, ss), c);
+    return done(t, live);
+  }
   if (!findClip(id, ti, ci)) return false;
   fm::Tx t = tx(label, live);
   fm::Path cp{Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)};
@@ -73,24 +83,11 @@ bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live,
   double end = 0;
   c = with(c, "notes", notesValue(ns, &end));
   double off = num(c.get("off")), len = num(c.get("len"), 4);
-  if (end > off + len + 1e-9) c = with(c, "len", N(std::ceil((end - off) / 4 - 1e-9) * 4));
-  t.set(cp, c);
-  // task NGP7: linked copies (c.link, Alt+Shift-drag or Duplicate as linked copy) take the same notes
-  if (c.get("link").isStr() && !c.get("link").str().empty()) {
-    const std::string L(c.get("link").str());
-    Value T = t.root().get("tracks");
-    for (size_t i = 0; i < T.size(); ++i) {
-      Value C = T.at(i).get("clips");
-      for (size_t j = 0; j < C.size(); ++j) {
-        if ((int)i == ti && (int)j == ci) continue;
-        Value o = C.at(j);
-        if (!o.get("link").isStr() || std::string(o.get("link").str()) != L || !o.get("notes").isArr()) continue;
-        o = with(o, "notes", c.get("notes"));
-        if (num(o.get("len"), 4) < num(c.get("len"), 4) && num(o.get("off")) == off) o = with(o, "len", c.get("len"));
-        t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("clips")), Seg::idx((uint32_t)j)}, o);
-      }
-    }
+  if (end > off + len + 1e-9 && chainOf(id).size() < 2) {  // a repeat never grows past its seam
+    const double bar = sigs.at(num(c.get("start"))).barLen();
+    c = with(c, "len", N(std::ceil((end - off) / bar - 1e-9) * bar));
   }
+  t.set(cp, c);
   return done(t, live);
 }
 
@@ -103,14 +100,33 @@ bool Song::editTrack(int ti, const char* label, const std::function<bool(fm::Val
   return done(t, false);
 }
 
-bool Song::editClip(const std::string& id, const char* label, const std::function<bool(fm::Value&)>& f) {
-  int ti, ci;
-  if (!findClip(id, ti, ci)) return false;
+void Song::setTables(Value wtu, const char* label, const std::function<Value(const Value& inst)>& inst) {
   fm::Tx t = tx(label, false);
+  const Value T = t.root().get("tracks");
+  t.set({Seg::key(K("wtu"))}, std::move(wtu));
+  for (size_t i = 0; inst && i < T.size(); ++i)
+    if (const Value I = T.at(i).get("inst"); I.isObj())
+      if (Value v = inst(I); v.isObj()) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("inst"))}, std::move(v));
+  done(t, false);
+}
+
+bool Song::editClip(const std::string& id, const char* label, const std::function<bool(fm::Value&)>& f, bool live) {
+  int ti, ci;
+  if (std::string st, ss; findSlot(id, st, ss)) {
+    fm::Tx t = tx(label, false);
+    Value v = slotValue(st, ss);
+    if (!f(v)) return false;
+    t.set(slotPath(st, ss), v);
+    return done(t, false);
+  }
+  if (!findClip(id, ti, ci)) return false;
+  fm::Tx t = tx(label, live);
   Value v = t.root().get("tracks").at(ti).get("clips").at(ci);
+  const Value v0 = v;
   if (!f(v)) return false;
+  v = warpSwitched(v0, v, tempo);
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, v);
-  return done(t, false);
+  return done(t, live);
 }
 
 bool Song::linkClips(const std::vector<std::string>& a, const std::vector<std::string>& b) {
@@ -149,6 +165,7 @@ int Song::unlinkClips(const std::vector<std::string>& ids) {
 
 fm::Value Song::clipValue(const std::string& id) const {
   int ti, ci;
+  if (std::string st, ss; findSlot(id, st, ss)) return slotValue(st, ss);
   if (!findClip(id, ti, ci)) return Value();
   return value().get("tracks").at(ti).get("clips").at(ci);
 }
@@ -157,11 +174,11 @@ fm::Value Song::trackValue(int ti) const {
   return value().get("tracks").at(ti);
 }
 
-std::string Song::addMidiClip(int ti, double start, double len) {
+std::string Song::addMidiClip(int ti, double start, double len, const char* label) {
   if (ti < 0 || ti >= (int)tracks.size()) return "";
   const Track& tr = tracks[ti];
   if (tr.group || tr.bus || tr.kind == "audio") return "";
-  fm::Tx t = fStore.begin("Add MIDI clip");
+  fm::Tx t = tx(label, false);
   fm::Path p{Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))};
   Value cl = t.root().get("tracks").at(ti).get("clips");
   std::vector<Value> v;

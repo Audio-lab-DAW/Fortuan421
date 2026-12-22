@@ -29,9 +29,8 @@ struct SqTp {
         return h;
     }
     static const double* HP() {
-        static double hp[48]; static bool done = false;
-        if (!done) { const double* h = H(); for (int p = 0; p < 4; p++) for (int k = 0; k < 12; k++) hp[4 * k + p] = h[p * 12 + k] * .25; done = true; }
-        return hp;
+        struct T { double hp[48]; T() { const double* h = H(); for (int p = 0; p < 4; p++) for (int k = 0; k < 12; k++) hp[4 * k + p] = h[p * 12 + k] * .25; } };
+        static const T t; return t.hp;   // made once, whatever thread asks first
     }
     double sr; int D;
     std::vector<float> dl[2];
@@ -161,6 +160,12 @@ struct Lim : Processor {
         std::fill(dl[0].begin(), dl[0].end(), 0.0f); std::fill(dl[1].begin(), dl[1].end(), 0.0f);
         w = 0;
     }
+    int lookAhead() const override {
+        const std::string st = p.orStr("style", "clean");
+        const double look = js::max(1, js::round(p.orNum("look", 2) * sr / 1000));
+        if (st == "tp4") return (int)js::min(js::round(.01 * sr), look) + 18;
+        return st == "aggressive" ? (int)js::max(1, js::shr(look, 2)) : (int)look;
+    }
     void process(const float* Lin, const float* Rin, float* oL, float* oR, int n) override {
         const double giT = dB(p.orNum("gain", 0)), goT = dB(p.orNum("out", 0)), ceT = dB(p.nnNum("ceil", -.3));   // task NB knob glides
         kgI.rate(sr); kgO.rate(sr); kgC.rate(sr);
@@ -247,6 +252,7 @@ struct Gate : Processor {
         D = (int)js::ceil(sr * .02) + 8;
         dl[0].assign(D, 0); dl[1].assign(D, 0);
     }
+    int lookAhead() const override { return (int)js::round(p.orNum("look", 0) * sr / 1000); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const double thr = p.nnNum("thr", -40), hy = p.nnNum("hyst", 4), fl = dB(p.nnNum("floor", -80)),
                      lookd = js::round(p.orNum("look", 0) * sr / 1000),
@@ -381,9 +387,11 @@ struct Dss : Processor {
             dl = js::max(dl, d);
         }
         c += n;
-        if (c >= 512) { c = 0; lastGr = mx; lastDet = dl; mx = 0; dl = -120; }
+        if (c >= 512) { c = 0; lastGr = mx; lastDet = dl; mx = 0; dl = -120; drSeq++; }
     }
     double lastGr = 0, lastDet = -120;
+    uint32_t drSeq = 0;   // the display report every 512 frames: {gain change in dB (<= 0), the detector's level in dB}
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)-lastGr; o[1] = (float)lastDet; return 2; }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"gr", lastGr}, {"det", lastDet}}; }
     void flushTiny() override { for (double& v : zst) z(v); for (double& v : zz) z(v); z(env); z(gr); z(c); z(mx); z(dl); }
 };

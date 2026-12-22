@@ -45,6 +45,11 @@
 //   compensation's lead is cut off, so the file starts on the beat. Playback stops first; 'play' and 'project' are
 //   refused while it runs ("exporting"); status and the knobs go on. Progress: {"ev":"bounce","done":0.4}. Answered when
 //   the file is written. {"cmd":"bouncecancel"} stops it (the answer then says "cancelled").
+//   "bg":true (task NTE, the note editor's sound wave): only while the song stands ("playing" is refused), the output is
+//   not touched, no progress lines; play, a reload, recording or a real export cancel it and go ahead.
+//   Task W1-E: "measure":"/.../x.mixm" in place of "out" writes no sound but the measurements of every track from one pass
+//   (dsp/al_mixmeasure.h); "bg":true = in the background: refused with "busy" while something plays, and given up
+//   ("cancelled") as soon as somebody plays, loads, records or exports.
 // alengine 0.12 (task NB, recording): {"cmd":"input","on":true,"uid":"..."} opens an input (the default input without uid; it
 //   must run at the output's rate); {"cmd":"record","dir":"/...","tracks":"[{\"id\":\"t3\",\"ch\":[0,1]}]"} arms tracks (ch: one
 //   input channel for mono, two for stereo, from 0). While armed and playing every armed track records into its own
@@ -168,6 +173,17 @@
 //   (16-tap windowed sinc, 256 phases, cut-off below the lower Nyquist; about 8 input frames of delay) before the monitoring ring.
 //   'monitor' says "resampled":true and the input's rate; status "monitor" adds "rs" (frames converted). Recording still needs
 //   the same rate. Check cxr_mic_rate_check.
+// 22 Dec 2026, stems: "bounce" takes "more" (a JSON list of {"scene","out","auto"}): more files of the same stretch, each rendered on
+//   a core of its own; the answer has "files". An export leaves out the tracks nobody can hear (BusGraph::skipUnheard): a stem's
+//   scene holds the whole song with the other tracks at volume 0. Same bits. Check tools/native-lab/nb_stems_check.py.
+// 22 Dec 2026, sleep: an instrument with no key down that was silent for 3 s is not rendered until its next note, controller or
+//   knob (Instrument::process); not one bit of the sound changes (instruments/tests/rest_check.cpp; five instruments whose clocks
+//   run on stay awake, and every plug-in). The Delay sleeps when its repeats are over, the Ducker when its trigger is silent too.
+//   AL_REST_OFF=1: nothing sleeps (tools/native-lab/nb_sleep_check.py compares the two).
+// 22 Dec 2026, several processor cores: the playback path and exports render the tracks on a pool of threads (mix/node_pool.h), a
+//   track as soon as what it hears is done, with the same bits for any number of threads. "twobuf" takes "threads" (0 = automatic);
+//   status "twoBuf" says threads, threadsUsed, threadsAuto, work. A gap is told as {"ev":"dropout","n","track","share","all","live"}:
+//   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.69 (task CPP stage 4, 21 Dec): job kinds "a2m" (a2mCore: pitch line, level, flux, salience, bands; "sr" exact rate) and
 //   "cpe" (the Pitch Editor's render: cv, notes, tm as number lists). engine/jobs/aj_pitch.h, ports to the bit.
 // alengine 1.68 (task CPP stage 3b, 21 Dec): job kind "cx", the Complex warp renders (q 0 Normal, 1 Light, 2 High; st/fm/fk pitch
@@ -506,6 +522,11 @@
 #include "../minijson.h"
 #include "../ring.h"
 #include "../sample_convert.h"
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -534,6 +555,7 @@ static al::pw::Click PWK;
 #include "../mix/np_retro.h"   // task NP 26 (alengine 0.98): the Capture panel's sound buffer on what the project plays
 #include "../mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
 #include "../core/jsmath.h"   // task SLF: the modulators' sin and cos as the page's
+#include "../../dsp/al_mixmeasure.h"   // task W1-E: what the measuring export notes down
 #include "../jobs/ajob.h"   // task CPP: the page's analysis and renders as jobs (waveform first)
 #include "../core/param_table.h"   // task VE3: the parameter table (values by handle)
 #include "../core/mod_graph.h"     // task VE7: the modulation graph (lanes, sources, routes, controls, the value law)
@@ -541,7 +563,15 @@ static al::np::Retro NPR;
 static al::np::CountIn NPC;   // task NP 29
 #include "../mix/pv_preview.h"   // task NGP2: one-shot previews (Sample browser, spectral Hear) over what the device plays
 static al::pv::Preview PVW;
+#include "../mix/np_reference.h"   // the reference track, before the listening stage
+static al::ref::Reference RFT;
 static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
+#include "../mix/np_sound.h"   // Settings > Audio: the test tone, the delay measurement, the output's starting level
+static al::np::Tone NPT;
+static al::np::OutLevel NPO;
+static al::np::RoundTrip NPX;
+static std::thread gTripThread;
+static std::atomic<double> gRecOffMs{0};   // Settings > Audio: takes land this much earlier (below 0: later)
 #include "../mix/np_sync.h"   // task NGP8: MIDI clock and time code out (np_sync.h), sample-timed on the device's thread
 // the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)
 struct SyncOutRing {
@@ -549,6 +579,15 @@ struct SyncOutRing {
     std::atomic<bool> on{false}, clock{true}, mtc{false}; std::atomic<double> fps{25}; std::atomic<int> gen{0};
     Ev ev[256]; std::atomic<uint64_t> w{0}, r{0}; std::atomic<uint64_t> sent{0}, dropped{0};
     al::sync::SyncGen g; int seen = -1;   // device's thread only
+    // task W2-F: the playing song's tempo changes. The command thread puts the next map in `slot` (and frees the one that comes
+    // back); the device's thread only tries the lock and swaps pointers, so it never waits, allocates or frees.
+    std::mutex mapM; std::unique_ptr<al::sync::BeatMap> slot, cur; std::atomic<bool> mapNew{false};
+    void publish(std::unique_ptr<al::sync::BeatMap> m) { std::lock_guard<std::mutex> l(mapM); slot = std::move(m); mapNew.store(true, std::memory_order_release); }
+    void takeMap() {
+        if (!mapNew.load(std::memory_order_acquire) || !mapM.try_lock()) return;
+        std::swap(slot, cur); mapNew.store(false, std::memory_order_relaxed); g.setMap(cur.get());
+        mapM.unlock();
+    }
 };
 static SyncOutRing NPS;
 #include "../plug/plug_keys.h"   // task NB N1: keys from a plug-in window
@@ -585,6 +624,7 @@ using namespace al;
 #include "parts/modgraph.inc"
 #include "parts/scene.inc"
 #include "parts/bounce.inc"
+#include "parts/freeze.inc"
 #include "parts/socket.inc"
 #include "parts/device_args.inc"
 #include "parts/record.inc"
@@ -599,6 +639,7 @@ void setSink(std::function<void(const std::string&)> line, std::function<void()>
     out::wr = line ? std::move(line) : std::function<void(const std::string&)>(out::stdWrite);
     out::fl = flush ? std::move(flush) : std::function<void()>(out::stdFlush);
 }
+void setMeters(std::function<void(MeterFrame&)> sink) { gMeterSink = std::move(sink); }
 void say(const std::string& line) { ::say(line); }
 bool scannerChild(int argc, char** argv, int& code) {
 #ifdef AL_WITH_VST3
@@ -668,8 +709,13 @@ std::string devicesLine() {
 // The typed calls hold the command lock, as a command line does (the latency watcher reloads between commands).
 std::string loadProject(const std::string& scenePath) {
     std::lock_guard<std::mutex> l(E.cmdM);
-    if (E.bouncing.load()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
+    if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     return ::loadProject(scenePath);
+}
+std::string applyScene(const al::SceneDoc& doc, bool fresh) {
+    std::lock_guard<std::mutex> l(E.cmdM);
+    if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
+    return ::applyScene(doc, fresh);
 }
 std::string openOutput(const std::string& uid, double rate, int buffer) {
     std::lock_guard<std::mutex> l(E.cmdM);
@@ -707,7 +753,11 @@ int setParam(uint64_t gen, int handle, double base, double raw, bool hasRaw) {
     if (!std::isfinite(base) || (hasRaw && !std::isfinite(raw)) || handle < 0 || handle > 65535) { E.pvBad++; return -2; }
     if (!hasRaw && T->ok(handle) && T->e[handle].map.size() < 2 && T->e[handle].kind != PK_CTL) { E.pvBad++; return -2; }   // as pvPost
     if (!T->post(handle, (float)std::max(0.0, std::min(1.0, base)), raw, hasRaw)) { E.pvUnknown++; return 0; }
-    E.pvVals++; return 1;
+    dirtyMark(T->e[handle].node, T->e[handle].kind); E.pvVals++; return 1;
+}
+std::string setValues(const std::string& list) {
+    std::lock_guard<std::mutex> l(E.cmdM);
+    return queueParams(list, 0);
 }
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain) {
     std::lock_guard<std::mutex> l(gPreviewLock);
@@ -715,8 +765,27 @@ uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, fl
     if (!S->R.empty() && S->R.size() != S->L.size()) S->R.resize(S->L.size(), 0.f);
     return PVW.play(S);
 }
+void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at) {
+    std::lock_guard<std::mutex> l(gPreviewLock);
+    RFT.pv.stop();   // the one before fades out in 6 ms
+    if (!L) return;
+    auto* S = new al::pv::Sound(); S->sL = std::move(L); S->sR = std::move(R); S->rate = rate; S->at = at;
+    RFT.pv.play(S);
+}
+void referenceLevel(bool on, float gain) { RFT.gain = std::max(0.f, std::min(16.f, gain)); RFT.on = on; }
 void previewStop() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.stop(); }
 bool previewPlaying() { return PVW.playing(); }
+double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks) {
+    uint64_t r = gHear.r.load(std::memory_order_relaxed), k = gHear.br.load(std::memory_order_relaxed);
+    const uint64_t kw = gHear.bw.load(std::memory_order_acquire);
+    for (; k < kw; k++) {
+        const auto b = gHear.blk[k % HearRing::B];
+        for (int i = 0; i < b.n; i++) mono.push_back(gHear.x[(r + (uint64_t)i) % HearRing::N]);
+        r += (uint64_t)b.n; blocks.push_back({b.n, b.beat});
+    }
+    gHear.r.store(r, std::memory_order_release); gHear.br.store(k, std::memory_order_release);
+    return E.input.rate;
+}
 void syncOut(bool on, bool clock, bool mtc, double fps) {
     NPS.clock = clock; NPS.mtc = mtc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
     NPS.gen++; NPS.on = on;
@@ -738,11 +807,36 @@ Position position() {
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     return p;
 }
+static uint32_t gTapRead = 0;
+void watchNotes(const std::string& track) {
+    NOTE_TAP.want.store(NoteTap::hash(track), std::memory_order_relaxed);
+    gTapRead = NOTE_TAP.w.load(std::memory_order_acquire);
+}
+void playedNotes(std::vector<PlayedNote>& out) {
+    const uint32_t w = NOTE_TAP.w.load(std::memory_order_acquire);
+    if (w - gTapRead > NoteTap::N) gTapRead = w - NoteTap::N;
+    for (; gTapRead != w; gTapRead++) {
+        const uint64_t e = NOTE_TAP.ev[gTapRead % NoteTap::N].load(std::memory_order_acquire);
+        if ((uint32_t)(e >> 32) != gTapRead + 1) { if ((int32_t)((uint32_t)(e >> 32) - gTapRead - 1) < 0) break; continue; }   // not written yet: next time; overwritten: skipped
+        out.push_back({(int)(e & 127), ((e >> 8) & 127) / 127.f, ((e >> 16) & 0xffff) / 100.f});
+    }
+}
 Load load() {
     Load l;
     l.renderNs = E.stream.sumNs.load(std::memory_order_relaxed); l.frames = E.stream.framesTotal.load(std::memory_order_relaxed);
     l.aheadNs = E.tbBusyNs.load(std::memory_order_relaxed); l.aheadFrames = E.tbBusyFrames.load(std::memory_order_relaxed);
     l.overloads = E.stream.overloads.load(std::memory_order_relaxed) + E.tbLate.load(std::memory_order_relaxed); l.rate = E.rate.load(std::memory_order_relaxed);
     return l;
+}
+double heardBeat(long long ns) {
+    long long pub; int64_t at;
+    do { pub = E.outPub.load(); at = E.outPubNs.load(); } while (pub != E.outPub.load());   // one block's pair
+    const double fpb = E.outFpb.load(), rate = E.rate.load();
+    if (!E.playing.load() || pub < 0 || !(fpb > 0) || !(rate > 0)) return NAN;
+    return ((double)pub + (double)(ns - at) * 1e-9 * rate - E.outLat.load() - E.graphLead.load()) / fpb;
+}
+void latencyRefresh() {
+    const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo();
+    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer);
 }
 }  // namespace thal

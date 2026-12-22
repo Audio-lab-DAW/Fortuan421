@@ -23,6 +23,16 @@ class SongModel : public ClipModel {
   explicit SongModel(SongHooks h) : fH(std::move(h)) {}
   song::Song* S() const { return fH.song ? fH.song() : nullptr; }
   double bpm() const override { return S() ? S()->bpm : 120; }
+  const song::TempoMap* tempo() const override { return S() ? &S()->tempo : nullptr; }
+  const song::SigMap* sigs() const override { return S() ? &S()->sigs : nullptr; }
+  std::vector<Value> plainWarp(const std::string& id) const override {
+    int t, c;
+    std::vector<Value> o;
+    if (!S() || !S()->findClip(id, t, c)) return o;
+    for (const song::WarpPt& q : S()->plainWarp(S()->tracks[(size_t)t].clips[(size_t)c]))
+      o.push_back(fm::objWith(fm::objWith(fm::emptyObj(), fm::key("s"), Value::num(q.s)), fm::key("b"), Value::num(q.b)));
+    return o;
+  }
   std::vector<std::string> audioClips() const override {
     std::vector<std::string> r;
     if (song::Song* s = S())
@@ -56,7 +66,9 @@ class SongModel : public ClipModel {
     if (!s || !find(id, t, c)) return false;
     fm::Tx tx = live && fLive ? s->store().amend() : s->store().begin(label);
     Value v = tx.root().get("tracks").at(t).get("clips").at(c);
+    const Value v0 = v;
     for (auto& [k, x] : keys) v = x.isNull() ? fm::objWithout(v, fm::key(k)) : fm::objWith(v, fm::key(k), x);
+    v = song::Song::warpSwitched(v0, v, s->tempo);
     tx.set(clipP(t, c), v);
     bool ok = tx.commit();
     fLive = live;
@@ -82,6 +94,12 @@ class SongModel : public ClipModel {
     bool ok = tx.commit();
     if (fH.edited) fH.edited(true);
     return ok;
+  }
+  bool keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label) override {
+    song::Song* s = S();
+    if (!s || s->keepParts(parts, label).empty()) return false;
+    if (fH.edited) fH.edited(true);
+    return true;
   }
   bool addTrack(const Value& track, const char* label) override {
     song::Song* s = S();
@@ -109,18 +127,8 @@ class SongModel : public ClipModel {
     // a song without an audio folder (tests, a song never opened from a file): only the WAV beside it, not saved
     if (!writeWav(file, a)) return false;
     s->setWav(buf, file);
-    // a waveform overview for the arrangement (min/max pairs, 2048 bins)
     song::Peaks P;
-    P.sr = a.sr;
-    P.frames = (double)a.frames();
-    const int n = 2048;
-    size_t per = std::max<size_t>(1, a.frames() / n);
-    for (size_t i = 0; i < a.frames(); i += per) {
-      float lo = 0, hi = 0;
-      for (auto& c : a.ch) for (size_t k = i; k < std::min(a.frames(), i + per); ++k) { lo = std::min(lo, c[k]); hi = std::max(hi, c[k]); }
-      P.mm.push_back((int16_t)std::clamp(lo * 32767.f, -32767.f, 32767.f));
-      P.mm.push_back((int16_t)std::clamp(hi * 32767.f, -32767.f, 32767.f));
-    }
+    song::peaksFrom(a.ch[0], a.ch.size() > 1 ? a.ch[1] : std::vector<float>(), a.sr, P);
     s->peaks[buf] = std::move(P);
     return true;
   }

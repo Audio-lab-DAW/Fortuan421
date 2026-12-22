@@ -2,11 +2,15 @@
 #include "devices/browser.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
+#include <sstream>
 
+#include "devices/family.h"
 #include "devices/pictures.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "yoga/Yoga.h"
 
@@ -17,6 +21,33 @@ namespace {
 std::string lower(std::string s) {
   for (auto& ch : s) ch = (char)std::tolower((unsigned char)ch);
   return s;
+}
+std::string markOf(const DeviceDef& d) { return (d.inst ? "inst:" : "fx:") + d.type; }
+std::vector<std::string> words(const std::string& s) {
+  std::istringstream in(s);
+  std::vector<std::string> v;
+  for (std::string w; in >> w;) if (std::find(v.begin(), v.end(), w) == v.end()) v.push_back(w);
+  return v;
+}
+std::string joined(const std::vector<std::string>& v) {
+  std::string s;
+  for (auto& w : v) s += (s.empty() ? "" : " ") + w;
+  return s;
+}
+constexpr size_t kRecents = 12;
+void drawStar(SkCanvas* c, SkPoint o, float r, SkColor col, bool full) {
+  SkPathBuilder b;
+  for (int i = 0; i < 10; ++i) {
+    const float a = -1.5708f + i * 0.62832f, k = i % 2 ? r * 0.45f : r;
+    const SkPoint p{o.x() + k * std::cos(a), o.y() + k * std::sin(a)};
+    if (i) b.lineTo(p); else b.moveTo(p);
+  }
+  b.close();
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(col);
+  if (!full) { p.setStyle(SkPaint::kStroke_Style); p.setStrokeWidth(1.1f); }
+  c->drawPath(b.detach(), p);
 }
 constexpr float kCardW = 132, kCardH = 112;                 // Cards
 constexpr float kColW = 178, kRowMin = 26, kRowMax = 36;    // the overview: columns of small pictures with names
@@ -59,13 +90,20 @@ class GroupHead : public View {  // a group's heading: colour dot, name, how man
 DeviceCard::DeviceCard(const DeviceDef& d, float w, float h, bool row) : fD(d), fS(DeviceState::fresh(d, "card")), fRow(row) {
   height(h);
   if (!row) width(w);  // a row fills its column
-  if (!d.presets.empty()) fS.apply(d, d.presets[0]);
+  if (!d.inst && !d.presets.empty()) fS.apply(d, d.presets[0]);
   tip = d.desc;
   cursor = Cursor::Point;
 }
 
+SkRect DeviceCard::star() const {
+  const SkRect b = bounds();
+  return fRow ? SkRect::MakeXYWH(b.right() - 22, b.centerY() - 10, 20, 20) : SkRect::MakeXYWH(b.right() - 25, 6, 20, 20);
+}
+
 void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
+  const bool starred = fav || hovered();
+  auto star1 = [&] { if (starred) drawStar(c, star().center(), 5.5f, fav ? 0xffffd166 : withAlpha(x.th.ink, 0.6f), fav); };
   SkRRect rr = SkRRect::MakeRectXY(b, 6, 6);
   SkPaint p;
   p.setAntiAlias(true);
@@ -82,8 +120,9 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
     c->scale(0.5f, 0.5f);
     drawPicture(c, SkRect::MakeWH(pw * 2, ph * 2), PicArgs{fD, fS, fD.color, x.th, true});
     c->restore();
-    auto t = x.text.paragraph(fD.name, x.th.fs2, x.th.ink, b.width() - pw - 16, selected);
+    auto t = x.text.paragraph(fD.name, x.th.fs2, x.th.ink, b.width() - pw - 16 - (starred ? 20 : 0), selected);
     t->paint(c, pw + 11, b.centerY() - t->getHeight() / 2);
+    star1();
     return;
   }
   p.setColor(mix(x.th.panel, x.th.bg, hovered() ? 0.6f : 0.85f));
@@ -93,14 +132,19 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
   t->paint(c, 6, b.height() - 21);
   p.setStyle(SkPaint::kStroke_Style);
   p.setStrokeWidth(selected ? 2 : 1);
-  p.setColor(selected ? x.th.accent : withAlpha(SK_ColorBLACK, 0.5f));
+  p.setColor(selected ? x.th.accent : was ? 0xffffd166 : withAlpha(SK_ColorBLACK, 0.5f));
   c->drawRRect(rr, p);
   p.setStyle(SkPaint::kFill_Style);
   p.setColor(fD.color);
   c->drawRect(SkRect::MakeXYWH(b.width() - 14, b.height() - 15, 8, 3), p);
+  star1();
 }
 
-bool DeviceCard::pointer(const PointerEvent& e, SkPoint) {
+bool DeviceCard::pointer(const PointerEvent& e, SkPoint q) {
+  if (e.kind == PointerEvent::Down && ((e.button == 0 && star().contains(q.x(), q.y())) || e.button == 1)) {  // the star; or a right-click anywhere
+    if (onStar) onStar(this);
+    return true;
+  }
   if (e.kind == PointerEvent::Down && e.button == 0) {
     if (onClick) onClick(this, e.clicks);
     return true;
@@ -125,8 +169,12 @@ BrowserDrawer::BrowserDrawer() {
   fSearch->onEnter = [this](const std::string&) {
     auto v = visibleCards();
     if (fSel) addSelected();
-    else if (!v.empty() && onAdd) onAdd(v[0]->def());
+    else if (!v.empty() && onAdd) { const DeviceDef& d = v[0]->def(); used(d); onAdd(d); }
   };
+  fBFav = bar->add<Button>("\xE2\x98\x85 Favourites", [this] { setOnly(Favourites); });
+  fBFav->tip = "Show only your favourites. Click the star at a device's right end, or right-click it, to make it one";
+  fBRecent = bar->add<Button>("Recent", [this] { setOnly(Recents); });
+  fBRecent->tip = "Show only the devices you added last, the newest first";
   fAsk = bar->add<Label>("Choose an instrument for the new track", 2, Label::Ink, 600);
   fAsk->setHidden(true);
   View* spacer = bar->add<View>();
@@ -171,7 +219,7 @@ void BrowserDrawer::showSamples() {
   fBInst->setOn(false);
   fBFx->setOn(false);
   fBSamples->setOn(true);
-  for (View* v : {(View*)fScroll, (View*)fSearch, (View*)fInfo}) v->setHidden(true);
+  for (View* v : {(View*)fScroll, (View*)fSearch, (View*)fInfo, (View*)fBFav, (View*)fBRecent}) v->setHidden(true);
   fSamples->setHidden(false);
   relayout();
 }
@@ -180,7 +228,7 @@ void BrowserDrawer::setMode(bool inst) {
   if (fSamples) {  // task NGP: leave the Samples tab
     fSamplesOn = false;
     fBSamples->setOn(false);
-    for (View* v : {(View*)fScroll, (View*)fSearch, (View*)fInfo}) v->setHidden(false);
+    for (View* v : {(View*)fScroll, (View*)fSearch, (View*)fInfo, (View*)fBFav, (View*)fBRecent}) v->setHidden(false);
     fSamples->setHidden(true);
   }
   fInst = inst;
@@ -191,12 +239,94 @@ void BrowserDrawer::setMode(bool inst) {
   rebuild();
 }
 
+void BrowserDrawer::setChanging(const std::string& was) {
+  fWas = was;
+  fBAdd->setText(was.empty() ? "Add" : "Keep");
+  fBInst->setHidden(!was.empty() && !fInst);  // it is this kind of device that is being changed
+  fBFx->setHidden(!was.empty() && fInst);
+  if (fSamples) fBSamples->setHidden(!was.empty());
+  for (auto* c : fCardsV) {
+    c->was = !was.empty() && c->def().type == was;
+    c->invalidate();
+    if (c->was) select(c);
+  }
+  info();
+  relayout();
+}
+
+void BrowserDrawer::step(int dx, int dy) {
+  auto v = visibleCards();
+  if (v.empty()) return;
+  DeviceCard *cur = nullptr, *best = nullptr;
+  for (auto* c : v) if (c->selected) cur = c;
+  if (!cur) best = v[0];
+  else {
+    const SkRect a = cur->winRect();
+    float score = 1e18f;
+    for (auto* c : v) {
+      if (c == cur) continue;
+      const SkRect r = c->winRect();
+      const float along = dx ? (r.centerX() - a.centerX()) * dx : (r.centerY() - a.centerY()) * dy;
+      const float off = std::abs(dx ? r.centerY() - a.centerY() : r.centerX() - a.centerX());
+      if (along < 4 || (dx && off > a.height() / 2)) continue;
+      if (along + off * 4 < score) { score = along + off * 4; best = c; }
+    }
+    if (!best && dx) {  // the end of a row: on to the next or the last one of the row before
+      const int i = (int)(std::find(v.begin(), v.end(), cur) - v.begin()) + dx;
+      if (i >= 0 && i < (int)v.size()) best = v[i];
+    }
+  }
+  if (!best) return;
+  select(best);
+  const SkRect r = best->winRect(), s = fScroll->winRect();
+  const float top = r.top() - fScroll->content()->winRect().top();
+  if (r.top() < s.top() || r.bottom() > s.bottom()) fScroll->scrollTo(std::max(0.f, top - 8));
+  if (changing() && onPick) onPick(best->def());
+}
+
 void BrowserDrawer::setQuery(const std::string& q) {
   fQuery = lower(q);
   rebuild();
 }
 
+void BrowserDrawer::setMarks(const std::string& favourites, const std::string& recents) {
+  fFav = words(favourites);
+  fRecent = words(recents);
+  if (fRecent.size() > 2 * kRecents) fRecent.resize(2 * kRecents);
+  rebuild();
+}
+bool BrowserDrawer::favourite(const DeviceDef& d) const { return std::find(fFav.begin(), fFav.end(), markOf(d)) != fFav.end(); }
+void BrowserDrawer::setFavourite(const DeviceDef& d, bool on) {
+  if (favourite(d) == on) return;
+  if (on) fFav.push_back(markOf(d));
+  else fFav.erase(std::find(fFav.begin(), fFav.end(), markOf(d)));
+  for (auto* c : fCardsV) if (&c->def() == &d) { c->fav = on; c->invalidate(); }
+  if (saveMarks) saveMarks(joined(fFav), joined(fRecent));
+  if (fOnly == Favourites) { fRebuild = true; wakeAt(now()); }  // after this click: its card is about to go
+}
+void BrowserDrawer::used(const DeviceDef& d) {
+  const std::string m = markOf(d);
+  fRecent.erase(std::remove(fRecent.begin(), fRecent.end(), m), fRecent.end());
+  fRecent.insert(fRecent.begin(), m);
+  size_t n = 0;  // the last twelve of each kind
+  fRecent.erase(std::remove_if(fRecent.begin(), fRecent.end(), [&](const std::string& w) { return (w[0] == 'i') == d.inst && ++n > kRecents; }), fRecent.end());
+  if (saveMarks) saveMarks(joined(fFav), joined(fRecent));
+  if (fOnly == Recents) { fRebuild = true; wakeAt(now()); }
+}
+void BrowserDrawer::lightOnly() {
+  fBFav->setOn(fOnly == Favourites);
+  fBRecent->setOn(fOnly == Recents);
+}
+void BrowserDrawer::setOnly(Only o) {
+  fOnly = o == fOnly ? All : o;
+  fGroup.clear();
+  lightOnly();
+  rebuild();
+}
+
 void BrowserDrawer::clearSearch() {
+  fOnly = All;
+  lightOnly();
   fQuery.clear();
   fSearch->setValue("");
 }
@@ -227,7 +357,7 @@ void BrowserDrawer::setAsk(bool newTrack) {
 }
 
 void BrowserDrawer::addSelected() {
-  if (fSel && onAdd) onAdd(*fSel);
+  if (fSel && onAdd) { const DeviceDef& d = *fSel; used(d); onAdd(d); }
   else if (window()) window()->notify(fInst ? "Click an instrument first" : "Click an effect first", 0);
 }
 
@@ -237,6 +367,15 @@ void BrowserDrawer::select(DeviceCard* c) {
     if (k->selected != s) { k->selected = s; k->invalidate(); }
   }
   fSel = c ? &c->def() : nullptr;
+  info();
+}
+
+void BrowserDrawer::info() {
+  if (changing()) {
+    fInfo->setText((fSel ? fSel->name + " \xC2\xB7 " : std::string()) +
+                   "One click puts it on the track. Double-click or Enter keeps it. Escape brings the old one back.");
+    return;
+  }
   fInfo->setText(fSel ? fSel->name + " \xC2\xB7 " + fSel->group + (fSel->desc.empty() ? "" : " \xC2\xB7 " + fSel->desc)
                  : fAskOn ? "Double-click an instrument to add its track. Esc closes this without adding one."
                           : "Double-click to add to the selected track");
@@ -261,13 +400,25 @@ void BrowserDrawer::rebuild() {
     G o{g.name, g.color, {}};
     for (const DeviceDef* d : g.items) {
       if (d->type == "vst3") continue;  // plug-ins come from their own list (stage 13)
-      if (!fQuery.empty() && lower(d->name + " " + d->group + " " + d->desc).find(fQuery) == std::string::npos) continue;
+      const DeviceFamily* fam = fQuery.empty() ? nullptr : familyOfType(d->type, d->inst);  // "analog" finds its nine sounds
+      if (!fQuery.empty() && lower(d->name + " " + d->group + " " + d->desc + (fam ? " " + fam->name : "")).find(fQuery) == std::string::npos) continue;
+      if (fOnly == Favourites && !favourite(*d)) continue;
+      if (fOnly == Recents && std::find(fRecent.begin(), fRecent.end(), markOf(*d)) == fRecent.end()) continue;
       o.items.push_back(d);
     }
     if (!o.items.empty()) gs.push_back(std::move(o));
   }
+  if (fOnly == Recents && !gs.empty()) {  // one list, the newest first
+    G o{"Recent", 0xff8a93a6, {}};
+    for (auto& g : gs) o.items.insert(o.items.end(), g.items.begin(), g.items.end());
+    auto at = [this](const DeviceDef* d) { return std::find(fRecent.begin(), fRecent.end(), markOf(*d)) - fRecent.begin(); };
+    std::sort(o.items.begin(), o.items.end(), [&](const DeviceDef* a, const DeviceDef* b) { return at(a) < at(b); });
+    gs.assign(1, std::move(o));
+  }
   fGrid->clearChildren();
   fCardsV.clear();
+  if (gs.empty() && fOnly != All)
+    fGrid->add<Label>(fOnly == Recents ? "Nothing added yet" : !fQuery.empty() ? "No favourite with that name" : "No favourites yet: click the star at a device's right end", 1, Label::Lab);
   auto head = [this](View* to, const G& g) {
     to->add<GroupHead>(g.name, g.col, (int)g.items.size(), g.name == fGroup, [this, n = g.name] {
       fGroupNext = n;  // after this click: the heading itself is about to go
@@ -280,8 +431,13 @@ void BrowserDrawer::rebuild() {
       auto* card = to->add<DeviceCard>(*g.items[i], w, h, row);
       card->onClick = [this](DeviceCard* c, int clicks) {
         select(c);
-        if (clicks >= 2 && onAdd) onAdd(c->def());
+        const DeviceDef& d = c->def();
+        if (clicks >= 2) { used(d); if (onAdd) onAdd(d); }
+        else if (changing() && onPick) { focus(); onPick(d); }
       };
+      card->fav = favourite(card->def());
+      card->onStar = [this](DeviceCard* c) { setFavourite(c->def(), !favourite(c->def())); };
+      card->was = !fWas.empty() && card->def().type == fWas;
       fCardsV.push_back(card);
     }
   };
@@ -340,7 +496,7 @@ void BrowserDrawer::rebuild() {
     }
     pack(std::max(best, 1));
     // the drawer keeps the height of the whole list while a search or a group narrows it: nothing jumps under the pointer
-    if (fQuery.empty() && fGroup.empty()) {
+    if (fQuery.empty() && fGroup.empty() && fOnly == All) {
       fRowH = kRowMax;
       while (fRowH > kRowMin && tall(fRowH) > want) --fRowH;
       fListH = std::min(room, tall(fRowH));
@@ -384,6 +540,10 @@ bool BrowserDrawer::key(const KeyEvent& e) {
   if (!e.down) return false;
   if (e.key == Key::Enter && fSel) { addSelected(); return true; }
   if (e.key == Key::Escape) { if (onClose) onClose(); return true; }
+  if (e.key == Key::Left) { step(-1, 0); return true; }
+  if (e.key == Key::Right) { step(1, 0); return true; }
+  if (e.key == Key::Up) { step(0, -1); return true; }
+  if (e.key == Key::Down) { step(0, 1); return true; }
   return false;
 }
 

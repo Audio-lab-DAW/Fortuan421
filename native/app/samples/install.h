@@ -23,9 +23,11 @@ class ArrangeSampleHost : public SampleHost {
   bool preview(const Sample& s, double rate, std::string* why) override;
   bool insert(const Sample& s, std::string* why) override;
   void stopPreview() override;
+  bool toSampler(const Sample& s, std::string* why) override;
   void pickFolder(std::function<void(const std::string&)> done) override;
 
  private:
+  std::string intoSong(const Sample& s, std::string* why);
   Host& fHost;
   ui::ArrangeScreen* fArr;
 };
@@ -47,16 +49,21 @@ class SamplesFeature : public ui::View {
   ~SamplesFeature() override;
   Library lib;
   ClipLog clipLog;
+  const void* fBarsOf = nullptr;  // the song and version clipLog's bars are from
+  uint64_t fBarsAt = 0;
   ArrangeSampleHost sampleHost;
   ArrangeClipHost clipHost;
   // the transport as the meter hook last saw it (read by the listening thread)
   std::atomic<bool> playing{false};
   std::atomic<double> lastTick{0};
   void meters(double beat, bool playing, const std::vector<std::pair<std::string, song::Meter>>* m);
-  ui::View* openBrowser();
+  ui::View* openBrowser(SampleBrowser** out = nullptr);
+  void marks();
   ui::View* openClips();
 
  private:
+  uint64_t fMarksAt = 1;
+  int fLogOf = 0;  // ArrangeScreen::songsOpened() of the song the log is about
   ui::Window& fWin;
   ui::ArrangeScreen* fArr;
 };

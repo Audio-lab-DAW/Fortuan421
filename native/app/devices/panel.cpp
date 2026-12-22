@@ -1,11 +1,22 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
+#include "devices/pic_controls.h"
 #include "devices/panel.h"
+#include "devices/dev_mods.h"
+#include "devices/duck.h"
+#include "devices/family.h"
+#include "clips/clips.h"
+#include "devices/drum_pads.h"
+#include "devices/mouth_kit.h"
+#include "devices/song_link.h"
 
+#include "devices/eq.h"
 #include "devices/own_presets.h"
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <unordered_map>
+#include <utility>
 
 #include "core/text.h"
 #include "devices/track_pick.h"
@@ -14,6 +25,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "modules/skparagraph/include/Paragraph.h"
+#include "song/engine.h"
 #include "yoga/Yoga.h"
 
 namespace fn::dev {
@@ -55,7 +67,7 @@ IconButton::IconButton(Icon i, std::function<void()> click, std::string t) : onC
 
 void IconButton::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
-  SkColor ink = on && lit ? lit : (hovered() ? x.th.ink : x.th.lab);
+  SkColor ink = on && lit ? pageC(lit) : (hovered() ? x.th.ink : x.th.lab);
   if (hovered() || fDown) {
     SkPaint bg;
     bg.setAntiAlias(true);
@@ -65,10 +77,10 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
   if (disc) {  // the web rail's round buttons: a dark face with a hairline, lighter on hover
     SkPaint f;
     f.setAntiAlias(true);
-    f.setColor(fDown ? 0xff3a3d47 : hovered() ? 0xff33363f : 0xff272930);
+    f.setColor(fDown ? pageC(0xff3a3d47) : hovered() ? pageC(0xff33363f) : pageC(0xff272930));
     float rad = std::min(b.width(), b.height()) / 2 - 0.5f;
     c->drawCircle(b.centerX(), b.centerY(), rad, f);
-    c->drawCircle(b.centerX(), b.centerY(), rad, line(withAlpha(SK_ColorWHITE, 0.1f), 1));
+    c->drawCircle(b.centerX(), b.centerY(), rad, line(withAlpha(pageC(SK_ColorWHITE), 0.1f), 1));
   }
   SkRect r = SkRect::MakeXYWH(b.centerX() - 5.5f, b.centerY() - 5.5f, 11, 11);
   SkPaint p = line(ink, 1.5f);
@@ -124,6 +136,16 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       }
       break;
     }
+    case Pin: {  // the page's pin
+      SkPaint q = line(ink, 1.3f);
+      const float cx = r.centerX();
+      SkPathBuilder a;
+      a.moveTo(cx - 2.4f, r.top() - 0.5f).lineTo(cx + 2.4f, r.top() - 0.5f).lineTo(cx + 2, r.top() + 3.5f).lineTo(cx + 4, r.top() + 5.6f)
+          .lineTo(cx + 4, r.top() + 6.8f).lineTo(cx - 4, r.top() + 6.8f).lineTo(cx - 4, r.top() + 5.6f).lineTo(cx - 2, r.top() + 3.5f).close();
+      c->drawPath(a.detach(), q);
+      c->drawLine(cx, r.top() + 6.8f, cx, r.bottom() + 0.5f, q);
+      break;
+    }
     case Trash: {
       SkPaint q = line(ink, 1.3f);
       c->drawLine(r.left(), r.top() + 2, r.right(), r.top() + 2, q);
@@ -135,6 +157,42 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       c->drawLine(r.centerX(), r.top() + 4.5f, r.centerX(), r.bottom() - 2, q);
       break;
     }
+    case Remotes: {  // four small dials
+      SkPaint q = line(ink, 1.2f);
+      const float a = r.left() + 2.4f, b2 = r.left() + 8.6f, t = r.top() + 2.4f, u = r.top() + 8.6f;
+      for (SkPoint o : {SkPoint{a, t}, {b2, t}, {a, u}, {b2, u}}) c->drawCircle(o, 2.2f, q);
+      c->drawLine(a, t, a, t - 1.8f, q);
+      c->drawLine(b2, t, b2 + 1.2f, t - 1.2f, q);
+      c->drawLine(a, u, a - 1.3f, u + 1.2f, q);
+      c->drawLine(b2, u, b2 + 1.8f, u, q);
+      break;
+    }
+    case Mods: {  // the modulators: a dot that sends an arrow
+      SkPaint q = line(ink, 1.5f), d;
+      d.setAntiAlias(true);
+      d.setColor(ink);
+      const float y = r.centerY();
+      c->drawCircle(r.left() + 1.5f, y, 2.8f, d);
+      c->drawLine(r.left() + 5, y, r.right() + 1, y, q);
+      SkPathBuilder a;
+      a.moveTo(r.right() - 2, y - 3).lineTo(r.right() + 1, y).lineTo(r.right() - 2, y + 3);
+      c->drawPath(a.detach(), q);
+      break;
+    }
+    case Change: {  // two arrows, one each way
+      SkPaint q = line(ink, 1.3f);
+      SkPathBuilder a;
+      a.moveTo(r.left(), r.top() + 3).lineTo(r.right(), r.top() + 3).moveTo(r.right() - 2.6f, r.top() + 0.4f).lineTo(r.right(), r.top() + 3)
+          .lineTo(r.right() - 2.6f, r.top() + 5.6f);
+      a.moveTo(r.right(), r.bottom() - 3).lineTo(r.left(), r.bottom() - 3).moveTo(r.left() + 2.6f, r.bottom() - 5.6f)
+          .lineTo(r.left(), r.bottom() - 3).lineTo(r.left() + 2.6f, r.bottom() - 0.4f);
+      c->drawPath(a.detach(), q);
+      break;
+    }
+  }
+  if (count > 0) {
+    auto t = x.text.paragraph(std::to_string(count), 9, ink, 20);
+    t->paint(c, b.right() - t->getLongestLine(), b.bottom() - t->getHeight() + 3);
   }
 }
 
@@ -143,22 +201,108 @@ bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
   if (e.kind == PointerEvent::Up && fDown) {
     fDown = false;
+    shift = e.mods & kShift;
     invalidate();
-    if (bounds().contains(p.x(), p.y()) && onClick) onClick();
+    if (!bounds().contains(p.x(), p.y())) return true;
+    if (onAlt && (e.mods & kAlt)) onAlt();
+    else if (onClick) onClick();
     return true;
   }
   return fDown;
 }
 
+// ------------------------------------------------------------------------------------------------- GainFader
+GainFader::GainFader() {
+  width(30);
+  defaultValue = fV = 0.5f;
+  tip = "Gain: turn this device up or down (\xE2\x88\x92" "24 to +24 dB). Double-click for 0 dB.";
+}
+
+void GainFader::paint(SkCanvas* c, const Ctx& x) {
+  const SkRect b = bounds();
+  const float cx = b.centerX(), top = 22, bot = b.height() - 24, y = bot - fV * (bot - top);
+  x.text.paragraph("Gain", x.th.fs1, x.th.lab, 60)->paint(c, cx - 11, 3);
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(0xff2b2e38);
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 2.5f, top, cx + 2.5f, bot), 2.5f, 2.5f), p);
+  p.setColor(withAlpha(x.th.accent, 0.8f));
+  const float mid = (top + bot) / 2;
+  if (std::abs(y - mid) > 0.5f) c->drawRect(SkRect::MakeLTRB(cx - 1.5f, std::min(y, mid), cx + 1.5f, std::max(y, mid)), p);
+  c->drawLine(cx - 13, mid, cx - 10, mid, line(x.th.lab, 1));  // 0 dB
+  c->drawLine(cx + 10, mid, cx + 13, mid, line(x.th.lab, 1));
+  const SkRRect cap = SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 9, y - 4, 18, 8), 2.5f, 2.5f);
+  p.setColor(fDragging ? 0xffe6e8ee : hovered() ? 0xffc9ccd6 : 0xff9ea3b1);
+  c->drawRRect(cap, p);
+  char t[16];
+  const double d = db();
+  if (std::abs(d) < 0.05) std::snprintf(t, sizeof t, "0.0");
+  else std::snprintf(t, sizeof t, d < 0 ? "\xE2\x88\x92%.1f" : "+%.1f", std::abs(d));
+  auto v = x.text.paragraph(t, x.th.fs1, x.th.ink, 60);
+  v->paint(c, cx - v->getMaxIntrinsicWidth() / 2, b.height() - 18);
+}
+
+bool GainFader::pointer(const PointerEvent& e, SkPoint p) {
+  const float len = std::max(1.f, bounds().height() - 46);
+  if (e.kind == PointerEvent::Down && e.button == 0) {
+    if (e.clicks >= 2) { fDragging = false; setValue(defaultValue, true); return true; }
+    fDragging = true;
+    fDragStart = p.y();
+    fV0 = fV;
+    invalidate();
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fDragging) {
+    const float want = fV0 + (fDragStart - p.y()) / len * ((e.mods & kShift) ? fine : 1.f);
+    setValue(std::abs(want - 0.5f) < 0.006f ? 0.5f : want, true);
+    return true;
+  }
+  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; invalidate(); return true; }
+  return false;
+}
+
+bool GainFader::scroll(const ScrollEvent& e, SkPoint) {
+  if (e.dy == 0 || std::abs(e.dx) > std::abs(e.dy)) return false;  // sideways moves the chain
+  setValue(fV + (e.dy > 0 ? 0.5f : -0.5f) / 48, true);  // up = louder
+  return true;
+}
+
 // ------------------------------------------------------------------------------------------------- PictureView
 PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) : fD(d), fS(s), fPair(touchPair(d)) {
   width(w).height(h);
+  if (d.type == "eq") fEq = std::make_unique<EqGraph>();
+  if (d.type == "duck") fDuck = std::make_unique<DuckGraph>();
+  if (d.inst) fInst = instPic(d.type);
+  if (fInst) return;  // the grab points say what they do themselves
   tip = d.type == "arp" ? "Drag over the bars: how loud each step plays, down to silent. Drag a number under them: that step's transpose (double-click: 0)"
         : fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
 }
 
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
-  drawPicture(c, bounds(), PicArgs{fD, fS, fD.color, x.th, false, live, &x.text});
+  PicArgs args{fD, fS, fD.color, x.th, false, live, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
+  if (fInst) {
+    SkRRect rr = SkRRect::MakeRectXY(bounds(), 6, 6);
+    c->save();
+    c->clipRRect(rr, true);
+    c->drawColor(0xff07080c);
+    const SkSize z = SkSize::Make(bounds().width(), bounds().height());
+    if (fMove.on) {
+      args.under = true;
+      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
+      args.heard = &fMove.notes;
+      fInst->move(c, z, args, fUi);
+      ++movePaints;
+    } else {
+      fInst->paint(c, z, args, fUi);
+      ++fPaints;
+    }
+    paintHandles(c, z, args, handles(), fHot, fDrag);
+    c->restore();
+    c->drawRRect(rr, line(0x8c000000, 1));
+    return;
+  }
+  if (fD.type == "grid" && fD.inst) return;  // the patch lies over it (GridView)
+  drawPicture(c, bounds(), args);
   if (fD.type != "arp" && (fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
     std::string t;
     if (fPair.x) t += fPair.x->label + " " + fPair.x->format(fS.get(fD, fPair.x->k));
@@ -168,13 +312,24 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
   }
 }
 
-bool PictureView::scroll(const ScrollEvent& e, SkPoint) {
-  if (fD.type != "eq" || selBand < 0 || selBand >= (int)fS.bands.size()) return false;
-  auto& b = fS.bands[selBand];
-  b.q = std::clamp(b.q * std::pow(1.01, -e.dy), 0.1, 18.0);
-  invalidate();
-  if (onBand) onBand(selBand, false);
-  return true;
+double PictureView::tail() const {
+  if (fInst->tail) return fInst->tail(fD, fS);
+  auto it = fS.v.find("r");
+  const ParamDef* p = fD.param("r");
+  return std::clamp((it != fS.v.end() ? it->second : p ? p->def : .3) + .1, .25, 6.);
+}
+
+void PictureView::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
+  if (!moves() || !fMove.feed(in, level, stopped, report, now())) return;
+  fStill.stale = true;
+  animate();
+}
+
+bool PictureView::moveTick(double t) {
+  if (!fMove.due(t, tail())) return fMove.on;
+  if (!fMove.on) fStill.drop();
+  View::invalidate();
+  return fMove.on;
 }
 
 // the Arpeggiator's steps: drag over the bars to draw how loud each step plays (down to silent); drag a number under them
@@ -217,55 +372,154 @@ bool PictureView::stepPointer(const PointerEvent& e, SkPoint p) {
   return false;
 }
 
-bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
-  if (fD.type == "arp" && fS.steps.size() == 16) return stepPointer(e, p);
-  if (fD.type == "eq") {  // the band editor
-    SkRect in = eqmap::inner(bounds());
-    auto dotOf = [&](const Band& b) {
-      bool cut = b.t == "highpass" || b.t == "lowpass" || b.t == "notch" || b.t == "bandpass";
-      return SkPoint{eqmap::x(in, b.f), cut ? in.centerY() : eqmap::y(in, b.g)};
-    };
-    if (e.kind == PointerEvent::Down && e.button == 0) {
-      int hit = -1;
-      float best = 12;
-      for (int i = 0; i < (int)fS.bands.size(); ++i) {
-        float d = SkPoint::Distance(dotOf(fS.bands[i]), p);
-        if (d < best) { best = d; hit = i; }
+std::vector<PicHandle> PictureView::handles() const {
+  std::vector<PicHandle> o;
+  if (fInst) fInst->handles(fD, fS, SkSize::Make(bounds().width(), bounds().height()), fUi, o);
+  return o;
+}
+
+void PictureView::sent(const std::vector<std::string>& keys) {
+  invalidate();
+  if (onTouch) for (auto& k : keys) onTouch(k);
+}
+
+void PictureView::moveHeld(SkPoint p, float k) {
+  const SkPoint d{(p.x() - fLast.x()) * k, (p.y() - fLast.y()) * k};
+  const auto was = fS.v;
+  const auto wasText = fS.s;
+  // from the handle's own middle, so it does not jump to the pointer when it was taken at its edge
+  fHeld.set(fS, {fHeld.x + d.x(), (fHeld.look == PicHandle::Line ? fLast.y() : fHeld.y) + d.y()}, d);
+  if (!fHeld.part.empty()) { fPart = true; invalidate(); return; }
+  std::vector<std::string> keys;
+  for (auto& q : fHeld.keys) {
+    if (q.rfind("c:", 0) == 0) {
+      const auto a = wasText.find(q.substr(2));
+      const auto b = fS.s.find(q.substr(2));
+      if (b != fS.s.end() && (a == wasText.end() || a->second != b->second)) keys.push_back(q);
+      continue;
+    }
+    const auto a = was.find(q);
+    const auto b = fS.v.find(q);
+    if (b != fS.v.end() && (a == was.end() || a->second != b->second)) keys.push_back(q);
+  }
+  if (!keys.empty()) sent(keys);
+}
+
+// the touch engine: the nearest grab point lights up under the mouse; a drag moves its values; elsewhere a click plays
+bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
+  const SkSize z = SkSize::Make(bounds().width(), bounds().height());
+  std::vector<std::string> keys;
+  if (e.kind == PointerEvent::Down) pressAt = p;
+  if (fInst->pads && !fHeard) {
+    bool mute = false;
+    const int i = pads::hit(z, p, mute);
+    if (e.kind == PointerEvent::Move && i != fUi.hover) { fUi.hover = i; invalidate(); }
+    if (e.kind != PointerEvent::Down || e.button != 0 || i < 0) return false;
+    if (onPad) onPad(i, mute, e.clicks);
+    if (!mute && onHear) { fHeard = true; onHear(fHeardPitch = 36 + i, true); }
+    return true;
+  }
+  if (e.kind == PointerEvent::Down) {
+    if (e.button == 1 && !fDrag && fInst->right && fInst->right(fD, fS, z, p, keys)) { sent(keys); return true; }
+    if (e.button != 0) return false;
+    if (fUi.draw) {
+      fDrag = fPen = true;
+      if (penDown(fD, fS, fUi, z, p, keys)) sent(keys);
+      return true;
+    }
+    if (e.clicks == 2 && fInst->twice && fInst->twice(fD, fS, z, p, keys)) { sent(keys); return true; }
+    auto hs = handles();
+    int i = handleAt(hs, p);
+    const bool beside = i < 0;
+    if (beside && fInst->jump != InstPic::No) {
+      float best = 1e9f;
+      for (int k = 0; k < (int)hs.size(); ++k) {
+        const float gap = SkPoint::Distance({hs[k].x, hs[k].look == PicHandle::Line ? p.y() : hs[k].y}, p);
+        if (gap < best) { best = gap; i = k; }
       }
-      if (hit >= 0 && (e.mods & kAlt)) {
-        fS.bands.erase(fS.bands.begin() + hit);
-        selBand = std::min(selBand, (int)fS.bands.size() - 1);
-        invalidate();
-        if (onBand) onBand(selBand, true);
-        return true;
-      }
-      if (hit < 0 && e.clicks >= 2 && fS.bands.size() < 12) {
-        fS.bands.push_back(Band{"peaking", eqmap::hz(in, p.x()), 1, eqmap::db(in, p.y()), true});
-        selBand = (int)fS.bands.size() - 1;
-        invalidate();
-        if (onBand) onBand(selBand, true);
-        return true;
-      }
-      if (hit < 0) return false;
-      selBand = hit;
+    }
+    PicHandle taken;
+    if (i < 0 && fInst->press && fInst->press(fD, fS, z, p, taken)) {
+      fHeld = std::move(taken);
+      fHot = fHeld.id;
       fDrag = true;
       fLast = p;
-      if (onBand) onBand(hit, false);
+      if (fHeld.look == PicHandle::Throw) fUi.pts = {p, p};
+      if (fHeld.button) { fHeld.set(fS, {1, 0}, {0, 0}); sent(fHeld.keys); }
+      if (fHeld.now) {
+        fHeld.x = p.x();
+        fHeld.y = p.y();
+        moveHeld(p, 1);
+      }
       invalidate();
       return true;
     }
-    if (e.kind == PointerEvent::Move && fDrag && selBand >= 0 && selBand < (int)fS.bands.size()) {
-      auto& b = fS.bands[selBand];
-      b.f = eqmap::hz(in, p.x());
-      if (b.t != "highpass" && b.t != "lowpass" && b.t != "notch" && b.t != "bandpass") b.g = eqmap::db(in, p.y());
-      b.on = true;
-      invalidate();
-      if (onBand) onBand(selBand, false);
+    if (i < 0) {
+      const bool tapped = fInst->tap && fInst->tap(fD, fS, z, p, keys);
+      if (tapped) sent(keys);
+      const int note = fInst->pitchAt ? fInst->pitchAt(fS, z, p) : tapped ? -1 : fInst->hearPitch;
+      if (!fInst->hear || !onHear || note < 0) return tapped;
+      fHeard = true;
+      onHear(fHeardPitch = note, true);
       return true;
     }
-    if (e.kind == PointerEvent::Up && fDrag) { fDrag = false; invalidate(); return true; }
+    fHeld = hs[i];
+    fHot = fHeld.id;
+    fDrag = true;
+    fLast = p;
+    if (fD.type == "kick") fUi.span = std::max(.12, fS.get(fD, "len") * 1.08);  // the time axis stands still while a dot moves
+    if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0) onHold(k, 0);
+    if (beside && fInst->jump != InstPic::Near) {  // it comes to the pointer
+      fLast = {fHeld.x, fInst->jump == InstPic::Across || fHeld.look == PicHandle::Line ? p.y() : fHeld.y};
+      moveHeld(p, 1);
+    }
+    if (fInst->during && onHear) onHear(fHeardPitch = fInst->hearPitch, true);
+    invalidate();
+    return true;
+  }
+  if (e.kind == PointerEvent::Move) {
+    if (fPen) { if (penMove(fD, fS, fUi, z, p, keys)) sent(keys); return true; }
+    if (fHeard) return true;
+    if (fDrag && fHeld.look == PicHandle::Throw) { fUi.pts = {fLast, p}; invalidate(); return true; }
+    if (fDrag && fHeld.button) return true;
+    if (fDrag) {
+      moveHeld(p, (e.mods & kShift) ? 0.1f : 1.f);  // Shift = fine, as on a dial
+      return true;
+    }
+    auto hs = handles();
+    const int i = handleAt(hs, p);
+    const std::string hot = i < 0 ? "" : hs[i].id;
+    if (hot != fHot) { fHot = hot; invalidate(); }
     return false;
   }
+  if (e.kind != PointerEvent::Up) return false;
+  if (fHeard) { fHeard = false; onHear(fHeardPitch, false); return true; }
+  if (!fDrag) return false;
+  fDrag = false;
+  if (fPen) {
+    fPen = false;
+    const bool more = penUp(fD, fS, fUi, keys);
+    if (more) sent(keys);
+    keys.assign(1, fD.type == "kick" ? "drawn" : "fd");  // the kick is made anew; the Fractal has been playing it all along
+    sent(keys);
+  } else {
+    fUi.span = 0;
+    if (fHeld.button) { fHeld.set(fS, {0, 0}, {0, 0}); sent(fHeld.keys); }
+    if (fHeld.look == PicHandle::Throw) { fUi.pts.clear(); fHeld.set(fS, p, {p.x() - fLast.x(), p.y() - fLast.y()}); fPart = true; }
+    if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0) onHold(k, 2);
+    if (fPart) sent({fHeld.part});
+    fPart = false;
+    if (fInst->during && onHear) onHear(fHeardPitch, false);
+  }
+  if ((fD.type == "kick" || fInst->after || fHeld.hear) && onHear) { onHear(fInst->hearPitch, true); onHear(fInst->hearPitch, false); }  // hear what changed
+  invalidate();
+  return true;
+}
+
+bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
+  if (fInst) return handlePointer(e, p);
+  if (fD.type == "arp" && fS.steps.size() == 16) return stepPointer(e, p);
+  if (fEq) return eqPointer(e, p);
   if (e.button != 0 && e.kind != PointerEvent::Move) return false;
   if (e.kind == PointerEvent::Down) {
     if (!fPair.x && !fPair.y) return false;
@@ -312,6 +566,12 @@ void TwinButton::setShown(bool visual, bool params) {
   invalidate();
 }
 
+bool TwinButton::pointer(const PointerEvent& e, SkPoint) {
+  if (e.kind != PointerEvent::Down || e.button != 1 || !onMenu) return false;
+  onMenu({e.x, e.y});
+  return true;
+}
+
 void TwinButton::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   ui::flatFace(c, x.th, b, {});
@@ -332,9 +592,9 @@ void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
   SkRRect rr = SkRRect::MakeRectXY(b, 10, 10);
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(0xff0c0d11);
+  p.setColor(pageC(0xff0c0d11));
   c->drawRRect(rr, p);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(SK_ColorWHITE, fS.on ? 0.1f : 0.06f), 1));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f), 1));
 }
 
 namespace {
@@ -347,31 +607,34 @@ class DeviceRail : public View {
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(mix(fCol, 0xff1b1d24, 0.09f));
+    p.setColor(mix(fCol, pageC(0xff1b1d24), 0.09f));
     c->save();
     c->clipRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(0, 0, b.right() + 12, b.bottom()), 10, 10), true);
     c->drawRect(b, p);
     c->restore();
-    p.setColor(withAlpha(SK_ColorWHITE, 0.07f));
+    p.setColor(withAlpha(pageC(SK_ColorWHITE), 0.07f));
     c->drawRect(SkRect::MakeXYWH(b.right() - 1, 0, 1, b.height()), p);
     // the free room: the grow spacer between the top and the bottom buttons
-    const auto& k = children();
-    if (k.size() < 3) return;
-    SkRect fr = k[2]->frame();
+    if (!room) return;
+    SkRect fr = room->frame();
     float top = fr.top(), bot = fr.bottom();
-    float room = bot - top - 12;
-    if (room < 20) return;
-    auto para = x.text.paragraph(fName, x.th.fs2, withAlpha(0xffe6e8ee, *fOn ? 1.f : 0.45f), 1000, true);
-    float w = std::min(para->getMaxIntrinsicWidth(), room), h = para->getHeight();
+    float len = bot - top - 12;
+    if (len < 20) return;
+    auto para = x.text.paragraph(fName, x.th.fs2, withAlpha(pageC(0xffe6e8ee), *fOn ? 1.f : 0.45f), 1000, true);
+    // a long name is written smaller, never cut (task CTX)
+    const float w = para->getMaxIntrinsicWidth() + 1, k = std::min(1.f, len / w);
+    const float h = para->getHeight();
     c->save();
     float cy = (top + bot) / 2;
-    c->translate(b.centerX() - h / 2, cy + w / 2);
+    c->translate(b.centerX() - h * k / 2, cy + w * k / 2);
     c->rotate(-90);
+    c->scale(k, k);
     c->clipRect(SkRect::MakeWH(w, h));
     para->paint(c, 0, 0);
     c->restore();
   }
   std::string describe() const override { return "rail " + fName; }
+  const View* room = nullptr;  // the spacer the name stands in
 
  private:
   std::string fName;
@@ -379,6 +642,7 @@ class DeviceRail : public View {
   const bool* fOn;
 };
 
+constexpr float kRailW = 28;  // the side rail with the name
 constexpr float kPad = 6;  // around and between the picture and the parameter card
 
 // the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
@@ -388,9 +652,9 @@ class ParamCard : public View {
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(0xff1a1c23);
+    p.setColor(pageC(0xff1a1c23));
     c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), p);
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(SK_ColorWHITE, 0.12f), 1));
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), 0.12f), 1));
   }
 };
 
@@ -401,9 +665,9 @@ class PresetPill : public View {
     SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(0xff121318);
+    p.setColor(pageC(0xff121318));
     c->drawRRect(SkRRect::MakeRectXY(b, 5, 5), p);
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5, 5), line(withAlpha(SK_ColorWHITE, 0.08f), 1));
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5, 5), line(withAlpha(pageC(SK_ColorWHITE), 0.08f), 1));
   }
 };
 
@@ -411,6 +675,19 @@ class PresetPill : public View {
 std::unordered_map<std::string, int>& shownMemo() {
   static std::unordered_map<std::string, int> m;
   return m;
+}
+}  // namespace
+
+namespace {
+std::string shortChoiceName(const std::string& label) {
+  if (label.size() <= 24) return label;
+  static const std::pair<const char*, const char*> k[] = {
+      {"The wave of the ", ""},  // the choices say "Carrier: sine", "Mod: saw"
+      {"Ready-made rolls", "Roll"}, {"Off: Speed sets", "Pulse tuning"},
+      {"The key the voice", "Key"}, {"Where your voice", "Range"}};
+  for (auto& [from, to] : k)
+    if (label.rfind(from, 0) == 0) return to;
+  return label.substr(0, label.find_first_of(".:,;"));
 }
 }  // namespace
 
@@ -503,13 +780,44 @@ void DevicePanel::ownRename(const std::string& name) {
   sync();
 }
 
+float DevicePanel::picWidth() const {
+  if (fD.type == "eq") return 300;
+  if (fD.type == "grid" && fD.inst) return 640;
+  const InstPic* ip = fD.inst ? instPic(fD.type) : nullptr;
+  return ip ? ip->width : kPicW;
+}
+
+void DevicePanel::editGrid(const fm::Value& g, const std::string& key) {
+  fS.nest["g"] = g;
+  if (!fS.preset.empty()) { fS.preset.clear(); sync(); }
+  fPic->invalidate();
+  emit(key);
+}
+
+void DevicePanel::buildGrid() {
+  GridHost h;
+  h.patch = [this] { auto it = fS.nest.find("g"); return it != fS.nest.end() ? it->second : fD.start.get("g"); };
+  h.edit = [this](const fm::Value& g, const std::string& key) { editGrid(g, key); };
+  h.hear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(pitch, on); };
+  h.bigEditor = [this] { if (fHost && fHost->gridEditor) fHost->gridEditor(); };
+  h.bigOpen = [this] { return fHost && fHost->gridOpen && fHost->gridOpen(); };
+  GridLook* kept = fHost && fHost->gridLook ? fHost->gridLook() : nullptr;
+  const bool open = h.bigOpen();
+  fGrid = fPic->add<GridView>(std::move(h), false, kept ? *kept : GridLook());
+  fGrid->width(picWidth()).height(kPicH);
+  fGrid->frameOf = [this](SkRect& r) { return fHost && fHost->gridFrame && fHost->gridFrame(r); };
+  fGrid->onLook = [this] { if (GridLook* k = fHost && fHost->gridLook && !fHost->gridOpen() ? fHost->gridLook() : nullptr) *k = fGrid->look(); };
+  if (open) fGrid->bigChanged();
+}
+
 void DevicePanel::build() {
   height(kPanelH).padding(0).alignItems(3);
   clips = true;
   row();
   // ---- task WLP: the side rail (the web device's left column): power, the name sideways, remove
-  auto* rail = add<DeviceRail>(fD.name, fD.color, &fS.on);
-  rail->width(28).alignItems(1).padding(5, 0).gap(4);
+  auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fD.color, &fS.on);
+  rail->width(kRailW).alignItems(1).padding(5, 0).gap(2);
+  if (!fS.inst && fHost && fHost->drag) rail->tip = "Drag to move this device along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy";
   fPower = rail->add<IconButton>(IconButton::Power, [this] {
     fS.on = !fS.on;
     fPower->on = fS.on;
@@ -517,29 +825,93 @@ void DevicePanel::build() {
     invalidate();
     emit("on");
   }, "On / off");
+  if (!fD.inst && fHost && fHost->fair) {
+    fPower->tip = "On / off. Alt + click: switch off with the level matched, for a fair compare";
+    fPower->onAlt = [this] { fHost->fair(fS.id); };
+  }
   fPower->on = fS.on;
   fPower->lit = fD.color;
   fPower->disc = true;
   fPower->width(22).height(22);
+  if (fHost && fHost->remotesView) {
+    fRcBtn = rail->add<IconButton>(IconButton::Remotes, [this] { showRemotes(!fRcOpen); }, "Remote Controls");
+    fRcBtn->width(22).height(20);
+    fRcBtn->lit = fD.color;
+  }
+  const bool inside = fHost && fHost->modsView && fHost->modsTrack;
+  fModsBtn = rail->add<IconButton>(IconButton::Mods, [this, inside] {
+    if (inside) showMods(!fModsOpen);
+    else if (fHost && fHost->modulators) fHost->modulators(fS.id);
+  }, "Modulators");
+  fModsBtn->width(22).height(20);
+  if (fHost && !inside && !fHost->modulators) fModsBtn->setHidden(true);  // Clip FX: rendered once, nothing moves them
   auto vis = [this] { showVisual(!fShowVis); };
   auto par = [this] { showParams(!fShowPar); };
   fRailTwin = rail->add<TwinButton>(true, vis, par);  // only while folded: both halves are hidden then
   View* room = rail->add<View>();
   room->grow(1);
-  auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove");
+  rail->room = room;
+  if (fHost && fHost->change) {
+    auto* ch = rail->add<IconButton>(IconButton::Change, [this] { fHost->change(fS.id); },
+                                     std::string("Change: try other ") + (fS.inst ? "instruments on this track" : "effects in this place of the chain") +
+                                         ". One click swaps it, a double-click keeps it, Escape brings this one back.");
+    ch->width(22).height(20);
+  }
+  auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove this device");
   rm->width(22).height(20);
+  if (!fD.inst && song::reducesGain(fD.type)) {  // on the rail's right edge, beside the name
+    room->width(28);
+    fRed = room->add<MeterView>(MeterView::Reduction, 3, 10);
+    YGNodeStyleSetPositionType(fRed->node(), YGPositionTypeAbsolute);
+    YGNodeStyleSetPosition(fRed->node(), YGEdgeRight, 2);
+    YGNodeStyleSetPosition(fRed->node(), YGEdgeTop, 4);
+    YGNodeStyleSetPosition(fRed->node(), YGEdgeBottom, 4);
+    YGNodeStyleSetHeightAuto(fRed->node());
+    fRed->setHidden(true);
+  }
   fName = nullptr;
+  if (inside) {
+    fMods = add<DeviceMods>(this, fHost);
+    fModsOpen = fHost->modsView(fS.id).first;
+    fMods->setHidden(!fModsOpen);
+    syncMods();
+  }
   // ---- body: picture | parameters
   fBody = add<View>();
   fBody->row().padding(kPad).gap(kPad).alignItems(3);
-  fPic = fBody->add<PictureView>(fD, fS, fD.type == "eq" ? 300 : kPicW, kPicH);
-  fPic->onTouch = [this](const std::string& k) { sync(); emit(k); };
+  fPic = fBody->add<PictureView>(fD, fS, picWidth(), kPicH);
+  if (fD.type == "grid" && fD.inst) buildGrid();
+  fPic->onTouch = [this](const std::string& k) {
+    if (k.rfind("menu:", 0) == 0) {
+      const SkRect r = fPic->winRect();
+      if (const ChoiceDef* ch = fD.choice(k.substr(5))) choiceMenu(ch, {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
+      return;
+    }
+    if (fPic->inst() && !fS.preset.empty()) fS.preset.clear();
+    if (fD.type == "kick" && (k == "pc" || k == "ac")) { sync(); return; }  // the pen is still down: the kick is made anew when it lifts
+    sync();
+    emit(k);
+  };
+  fPic->onHold = [this](const std::string& k, int phase) { if (fHost && fHost->touch) fHost->touch(fS, k, phase); };
+  fPic->onHear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(fS.pad >= 0 ? 36 + fS.pad : pitch, on); };
+  if (fD.inst && hearsVoice(fD.type)) fPic->voice = [this] { return voiceNow(); };
+  fPic->onPad = [this](int pad, bool mute, int clicks) {
+    if (mute) {
+      pads::setMuted(fS, pad, !pads::muted(fS, pad));
+      padsChanged("pad:mute:" + std::to_string(pad));
+    } else if (pad != pads::selected(fS)) {
+      pads::select(fS, pad);
+      sync();
+      emit("psel");
+    }
+  };
   fPic->onSteps = [this] { fS.preset.clear(); if (fPresetLabel) fPresetLabel->setText(presetText()); emit("steps"); };
   if (wantsLive()) {  // stage 9b: a level meter at the picture's right edge (drawn in the window's one meter pass)
     fPic->live = &fLive;
     fPic->row().justify(2).alignItems(2).padding(6);
     fMeter = fPic->add<MeterView>(MeterView::StereoBar, 8, kPicH - 40);  // below the twin button
   }
+  if (fRcBtn) { fRc = fBody->add<View>(); fRc->setHidden(true); }
   View* side = fBody->add<ParamCard>();
   fSide = side;
   side->alignItems(0).gap(5).padding(6, 8);
@@ -564,13 +936,36 @@ void DevicePanel::build() {
   top->add<IconButton>(IconButton::Next, [this] { stepPreset(1); }, "Next preset");
   fTabsBar = topRow->add<View>();
   fTabsBar->row().gap(2).shrink(0);
+  if (fPic->inst() && fPic->inst()->pen) buildPen(topRow);
+  if (fPic->inst() && fPic->inst()->pads) buildPads(topRow);
+  if (fD.inst && fD.type == "vxsyn") buildVoice(topRow);
+  if (fD.inst && fD.type == "vxkit") {
+    View* row = side->add<View>();
+    row->row().gap(4).alignItems(1).shrink(0);
+    buildVoice(row);
+  }
   // the modulators (Map) at the card's top right, where the web device had its eye / pin buttons
   topRow->add<View>()->grow(1);  // pushes the rest to the right; the card is as wide as the row needs
-  topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
+  // the pin, at the card's top right as in the web app
+  if (fHost && fHost->floatDevice && fS.pad < 0) {
+    const bool out = fHost->floating && fHost->floating(fS.id);
+    auto* pin = topRow->add<IconButton>(IconButton::Pin, [this, out] { out ? fHost->unfloat(fS.id) : fHost->floatDevice(fS.id); },
+                                      out ? "Unpin: put this device back in the device panel"
+                                          : "Pin: show this device in its own window over the arrangement, so you can watch and change it while you work on other tracks");
+    pin->width(22).height(20);
+    pin->on = out;
+    pin->lit = fD.color;
+  }
+  if (fS.pad < 0) topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Map: let an LFO, envelope or sidechain move this device's knobs");
   if (hasSidechain(fD.type) && fHost && fHost->sidechainMenu) {  // which track the device listens to
     fKeyBtn = topRow->add<Button>("Sidechain", [this] { sidechainMenu(); });
     fKeyBtn->shrink(0);
     fKeyBtn->tip = "Sidechain: the track this device listens to";
+  }
+  if (fD.type == "duck" && fHost && fHost->openDuck) {
+    auto* b = topRow->add<Button>("Window", [this] { fHost->openDuck(fS.id); });
+    b->shrink(0);
+    b->tip = "Open the sidechain window: every setting with the live picture, and it stays while you work on other tracks";
   }
   for (int i = 0; i < (int)fD.tabs.size() && fD.tabs.size() > 1; ++i) {
     auto* b = fTabsBar->add<Button>(fD.tabs[i].name, [this, i] { selectTab(i); });
@@ -587,6 +982,7 @@ void DevicePanel::build() {
   for (auto& t : fD.tabs) {
     View* page = pagesIn->add<View>();
     page->row().wrap().gap(6).alignItems(0);
+    if (fD.inst && fD.type == "cortex" && &t == &fD.tabs.front()) buildMic(page);
     for (auto& s : t.sections) {
       View* sec = page->add<View>();
       sec->gap(3);
@@ -607,11 +1003,13 @@ void DevicePanel::build() {
           d->defaultValue = (float)q->toNorm(q->def);
           d->bipolar = q->lo < 0 && q->hi > 0;
           d->format = [q](float t) { return q->format(q->fromNorm(t)); };
+          if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
           d->tip = q->label;
           d->onChange = [this, q](float t) {
             if (fSyncing) return;
-            fS.v[q->k] = q->fromNorm(t);
+            fS.v[q->k] = q->unit == "sdlM" ? delaySnap(q->fromNorm(t)) : q->fromNorm(t);
             fS.preset.clear();
+            if (fD.type == "sdly") sync();
             fPic->invalidate();
             emit(q->k);
           };
@@ -624,12 +1022,13 @@ void DevicePanel::build() {
       if (!s.choices.empty()) {
         // choices: under one row of dials, beside two (a column that wraps into more columns)
         View* cr;
-        if (ps.size() > 6 || (ps.empty() && s.choices.size() > 4)) {
+        if (ps.size() > 6 || (ps.empty() && s.choices.size() > 4) || s.choices.size() > 6) {
           cr = bodyRow->add<View>();
           cr->wrap().gap(4).height(ps.empty() ? 150 : 140);
         } else {
           cr = dialsCol->add<View>();
           cr->row().wrap().gap(4);
+          if (fD.type == "eq") { dialsCol->alignItems(0); cr->width(215); }  // two short rows
         }
         for (auto& k : s.choices) {
           const ChoiceDef* ch = fD.choice(k);
@@ -644,15 +1043,9 @@ void DevicePanel::build() {
             };
           } else {
             b->onClick = [this, ch, b] {
-              std::vector<ui::MenuItem> items;
-              for (auto& [v, l] : ch->opts) {
-                ui::MenuItem m{l, [this, ch, v = v] { fS.s[ch->k] = v; sync(); emit("c:" + ch->k); }};
-                m.check = true;
-                m.checked = fS.s[ch->k] == v;
-                items.push_back(m);
-              }
-              SkRect r = b->winRect();
-              openMenu(*window(), items, {r.left(), r.bottom() + 2});
+              if (ch->action()) { act(*ch); return; }
+              const SkRect r = b->winRect();
+              choiceMenu(ch, {r.left(), r.bottom() + 2});
             };
           }
           fChoices.push_back({k, b});
@@ -661,18 +1054,380 @@ void DevicePanel::build() {
     }
     fPages.push_back(page);
   }
+  if (fHost && fHost->modeItems && fS.pad < 0)
+    if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // one of a merged device's modes: switch to another. In the card's free corner, so no other button moves
+      fModeBtn = side->add<Button>("", [this] {
+        const SkRect r = fModeBtn->winRect();
+        auto items = fHost->modeItems(fS.id);
+        if (window() && !items.empty()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
+      });
+      YGNodeStyleSetPositionType(fModeBtn->node(), YGPositionTypeAbsolute);
+      YGNodeStyleSetPosition(fModeBtn->node(), YGEdgeRight, 8);
+      YGNodeStyleSetPosition(fModeBtn->node(), YGEdgeBottom, 3);
+      fModeBtn->height(20);
+      fModeBtn->tip = fam->name + (fam->inst ? ": pick another one, the notes and the effects stay" : ": the same device in another mode. The knobs both modes have keep their settings");
+    }
+  if (!fD.midi) {
+    fGain = fBody->add<GainFader>();
+    fGain->onChange = [this](float) {
+      if (fSyncing) return;
+      fS.v["og"] = std::round(fGain->db() * 10) / 10;
+      emit("og");
+    };
+  }
+  if (fRc) {  // the first 8 dials; the panel remembers whether it was open
+    fRcFirst = {RemotePage{"Page 1", {}}};
+    for (size_t i = 0; i < std::min<size_t>(8, fDials.size()); ++i) fRcFirst[0].s[i] = fDials[i].first;
+    if (fDials.empty()) fRcBtn->setHidden(true);
+    else std::tie(fRcOpen, fRcPage) = fHost->remotesView(fS.id);
+  }
+  if (fD.type == "sdly") buildDelay(side);
+  fCtl = fPic->add<PicControls>(this);
   // the twin button lies over both halves, so it comes last
   fTwin = fBody->add<TwinButton>(false, vis, par);
+  fTwin->onMenu = fRailTwin->onMenu = [this](SkPoint at) { openMenu(*window(), pictureMenu(), at); };
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 13);
+  if (fD.type == "eq" && !fChoices.empty()) {  // beside the Analyser switch, as the web app's "..." was
+    auto* b = fChoices.back().second->parent()->add<Button>("Display...", [this] { eqDisplayMenu(); });
+    b->tip = "Analyser display: speed, resolution, tilt, range and the peak line";
+    fEqDisplay = b;
+  }
   selectTab(0);
   sync();
   auto it = shownMemo().find(fS.id);
   if (it != shownMemo().end()) { fShowVis = it->second & 1; fShowPar = it->second & 2; }
   applyShown();
+  if (fRcOpen) buildRemotes();
 }
 
-void DevicePanel::sidechainMenu() {
+// ---- Sample Delay: the value to type, one step earlier or later, and back in time
+double DevicePanel::delaySnap(double ms) const {
+  auto it = fS.s.find("u");
+  if (it == fS.s.end() || it->second != "smp") return std::round(ms * 100) / 100;
+  return std::round(std::lround(ms * soundRate() / 1000) * 1000 / soundRate() * 1e4) / 1e4;  // a whole sample
+}
+
+void DevicePanel::buildDelay(View* side) {
+  View* row = side->add<View>();
+  row->row().gap(4).alignItems(1);
+  auto step = [this](IconButton* b, int d) {
+    b->onClick = [this, b, d] { setDelay(fS.v["ms"] + d * (b->shift ? 10 : 1) * (fS.s["u"] == "smp" ? 1000 / soundRate() : 1.0)); };
+  };
+  step(row->add<IconButton>(IconButton::Prev, nullptr, "One step earlier (Shift: 10)"), -1);
+  fDelayMs = row->add<NumberField>(0, -200, 200, "ms", 2);
+  fDelayMs->step = 1;
+  fDelayMs->onChange = [this](double v) { if (!fSyncing) setDelay(v); };
+  const double n = std::floor(200 * soundRate() / 1000);
+  fDelaySmp = row->add<NumberField>(0, -n, n, "smp", 0);
+  fDelaySmp->step = 1;
+  fDelaySmp->onChange = [this](double v) { if (!fSyncing) setDelay(std::round(v) * 1000 / soundRate()); };
+  fDelayMs->tip = fDelaySmp->tip = "Drag, or double-click to type a value. Negative is earlier";
+  step(row->add<IconButton>(IconButton::Next, nullptr, "One step later (Shift: 10)"), 1);
+  row->add<Button>("0", [this] { setDelay(0); })->tip = "Back in time (0)";
+}
+
+void DevicePanel::setDelay(double ms) {
+  ms = std::clamp(std::round(ms * 1e4) / 1e4, -200.0, 200.0);
+  if (ms != fS.v["ms"]) setValue("ms", ms);
+}
+
+const std::string kStar = "\xE2\x98\x85 ";
+// Wavetable and Venom also play the song's own tables: "u<number>" in Wavetable, 16 + the number in Venom
+bool DevicePanel::tableChoice(const std::string& k) const {
+  return fD.inst && ((fD.type == "wtab" && k == "wt") || (fD.type == "venom" && (k == "aw" || k == "bw")));
+}
+std::string DevicePanel::tableId(const std::string& n) const { return fD.type == "wtab" ? "u" + n : std::to_string(16 + std::atoll(n.c_str())); }
+
+// the list of a choice's values
+void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
+  std::vector<ui::MenuItem> items;
+  const bool sample = fD.inst && ch->k == "buf";
+  auto opts = ch->opts;
+  if (sample && fHost && fHost->samples) {  // the song's own audio, before "Load a file"
+    auto own = fHost->samples();
+    opts.insert(opts.end() - 1, own.begin(), own.end());
+  }
+  if (tableChoice(ch->k) && fHost && fHost->tables)  // the song's own wavetables
+    for (auto& [n, name] : fHost->tables()) opts.push_back({tableId(n), kStar + name});
+  for (auto& [v, l] : opts) {
+    ui::MenuItem m{l, [this, ch, sample, v = v] {
+      if (ch->presets()) {  // the instrument's preset list
+        for (int i = 0; i < (int)fD.presets.size(); ++i) if (fD.presets[i].id == v) applyPreset(i);
+        return;
+      }
+      fS.s[ch->k] = v;
+      if (tableChoice(ch->k) && fD.type == "venom") fS.nums.insert(ch->k);  // the engine wants a number
+      if (sample && v == "@load") {
+        if (!fHost || !fHost->loadSample) return;
+        fHost->loadSample([this, w = std::weak_ptr<int>(fAlive)](const std::string& id) {
+          if (w.expired()) return;
+          fS.s["buf"] = id;
+          sync();
+          emit("c:buf");
+        });
+        return;
+      }
+      if (fD.type == "sampler" && ch->k == "mode" && v == "classic") fS.s["loop"] = "1";  // Classic loops by itself
+      if (fD.type == "sfx" && ch->k == "kind") fS.nest["pc"] = fS.nest["ac"] = fm::Value();  // a new effect has its own curves
+      if (pads::own(ch->k)) { fS.preset.clear(); if (ch->k == "pad:chk") pads::store(fS); else pads::typed(fS); }
+      sync();
+      emit("c:" + ch->k);
+    }};
+    m.check = true;
+    m.checked = (ch->presets() ? fS.preset : fS.s[ch->k]) == v;
+    items.push_back(m);
+  }
+  openMenu(*window(), items, at);
+}
+
+// a button that does something at once: the words Proxima Centauri speaks, State B and the way to it (Quasar, Proxima Centauri)
+void DevicePanel::act(const ChoiceDef& ch) {
+  const std::string& what = ch.opts[0].first;
+  if (what == "@type") {
+    if (!window()) return;
+    ui::askText(*window(), ch.label, fS.s[ch.k], [this, k = ch.k](const std::string& n) {
+      size_t cut = std::min<size_t>(n.size(), 200);
+      while (cut > 0 && cut < n.size() && (n[cut] & 0xC0) == 0x80) --cut;  // not inside a UTF-8 character
+      fS.s[k] = n.substr(0, cut);
+      fS.preset.clear();
+      sync();
+      emit("c:" + k);
+    });
+  } else if (what == "@zones") {
+    if (fHost && fHost->zones) fHost->zones();
+  } else if (what == "@tables") {
+    if (fHost && fHost->tablesEditor) fHost->tablesEditor();
+  } else if (what == "@setb") {  // these settings become the other end of Morph
+    fS.nest["b"] = stateB(fS);
+    sync();
+    emit("b");
+  } else if (what == "@ab" && fS.nest.count("b")) {  // from one end to the other
+    fS.v["morph"] = fS.get(fD, "morph") >= 50 ? 0 : 100;
+    sync();
+    emit("morph");
+  }
+}
+
+// ---- the microphone: Sing Synth, Mouth Kit, Cortex (files/voice_in.h)
+namespace {
+std::string shortText(const std::string& s, size_t n) {
+  if (s.size() <= n) return s;
+  while (n > 0 && (s[n] & 0xC0) == 0x80) --n;  // not inside a UTF-8 character
+  return s.substr(0, n) + "\xE2\x80\xA6";
+}
+}  // namespace
+
+class DevicePanel::MicLevel : public View {
+ public:
+  void set(float db) {
+    const float v = std::clamp((db + 60) / 60, 0.f, 1.f);
+    if (std::fabs(v - fV) < .004f) return;
+    fV = v;
+    invalidate();
+  }
+  void paint(SkCanvas* c, const Ctx&) override {
+    const SkRect r = bounds();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(0xff0a0b0e);
+    c->drawRoundRect(r, 3, 3, p);
+    if (fV <= 0) return;
+    c->save();
+    c->clipRect(SkRect::MakeWH(r.width() * fV, r.height()));
+    p.setColor(fV > .94f ? 0xffff5a50 : fV > .8f ? 0xfff5c84c : 0xff3ecf8e);
+    c->drawRoundRect(r, 3, 3, p);
+    c->restore();
+  }
+  std::string describe() const override { return "microphone level"; }
+
+ private:
+  float fV = 0;
+};
+
+Button* DevicePanel::addVoice(View* to, VoiceAsk what, const char* text, const char* tip) {
+  auto* b = to->add<Button>(text);
+  b->onClick = [this, b, what] {
+    if (!fHost || !fHost->voiceAsk) return;
+    const SkRect r = b->winRect();
+    fHost->voiceAsk(fS, what, {r.left(), r.bottom() + 2});
+  };
+  b->tip = tip;
+  b->shrink(0);
+  fVoice.push_back({what, b});
+  return b;
+}
+
+Button* DevicePanel::voiceButton(VoiceAsk what) const {
+  for (auto& [w, b] : fVoice) if (w == what) return b;
+  return nullptr;
+}
+
+void DevicePanel::buildVoice(View* row) {
+  if (fD.type == "vxsyn") {
+    addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play the synth with your voice. The input comes from Settings > Audio. Use headphones");
+    return;
+  }
+  addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play the kit by beatboxing. The input comes from Settings > Audio. Use headphones");
+  addVoice(row, VoiceAsk::Target, "Plays this kit", "Which sounds the hits play: this kit's own pads, or another instrument track (a Drum kit, say). The take is written on that track");
+  addVoice(row, VoiceAsk::Teach, "Teach kick", "Teach this pad your own sound: make it 8 times into the microphone. Kept for you in every project");
+  addVoice(row, VoiceAsk::Forget, "Forget pad", "Forget what this pad learned");
+  addVoice(row, VoiceAsk::ForgetAll, "Forget all", "Forget every pad's taught sounds");
+}
+
+void DevicePanel::buildMic(View* page) {
+  View* sec = page->add<View>();
+  sec->gap(4).width(196).shrink(0);
+  sec->add<Label>("Microphone", 1, Label::Mut, 600);
+  addVoice(sec, VoiceAsk::Input, "System default", "The input Fortuan listens to and records from (the same as in Settings > Audio)");
+  addVoice(sec, VoiceAsk::Channel, "Channel: 1 and 2", "Which channel of the input: a microphone on input 1 is channel 1");
+  View* row = sec->add<View>();
+  row->row().gap(4);
+  addVoice(row, VoiceAsk::Test, "Test", "Opens the input for 8 seconds and shows its level");
+  addVoice(row, VoiceAsk::Listen, "Listen", "Cortex plays from this input. Press it again and the notes play it");
+  fMicLevel = sec->add<MicLevel>();
+  fMicLevel->height(8).alignSelf(3);
+  fMicLine = sec->add<Label>("", 0, Label::Mut);
+  fMicLine->height(40).alignSelf(3);
+}
+
+void DevicePanel::voiceChanged(bool shows) {
+  if (fVoice.empty()) return;
+  const VoiceLive* v = voiceNow();
+  static const VoiceLive none;
+  if (!v) v = &none;
+  if (shows) fPic->invalidate();
+  if (shows && fMicLevel) fMicLevel->set(v->on || v->testing ? (float)v->level : -120);
+  const bool kit = fD.type == "vxkit";
+  const int pad = kit ? mouth::selected(fS) : 0;
+  int all = 0;
+  for (int n : v->known) all += n;
+  std::string sig = std::to_string(v->on) + std::to_string(v->testing) + "/" + std::to_string(v->teach) + "/" + std::to_string(v->taught) + "/" + std::to_string(pad) + "/" +
+                    std::to_string(v->known[pad]) + "/" + std::to_string(all) + "/" + std::to_string(v->tone) + v->plays + "|" + v->line + "|" + v->input + "|" + v->channel;
+  if (sig == fVoiceShown) return;
+  fVoiceShown = std::move(sig);
+  for (auto& [what, b] : fVoice) {
+    switch (what) {
+      case VoiceAsk::Listen:
+        b->setText(v->on ? "Listening" : "Listen");
+        b->setOn(v->on);
+        break;
+      case VoiceAsk::Teach:
+        b->setText(v->teach >= 0 ? "Teaching " + std::to_string(v->taught) + "/" + std::to_string(VoiceLive::kTeach) : std::string("Teach ") + mouth::name(pad));
+        b->setOn(v->teach >= 0);
+        break;
+      case VoiceAsk::Forget: b->setEnabled(v->known[pad] > 0); break;
+      case VoiceAsk::ForgetAll: b->setEnabled(all > 0); break;
+      case VoiceAsk::Target: b->setText(v->plays.empty() ? "Plays this kit" : "Plays " + shortText(v->plays, 18)); break;
+      case VoiceAsk::Test:
+        b->setText(v->testing ? "Stop test" : "Test");
+        b->setOn(v->testing);
+        break;
+      case VoiceAsk::Input: b->setText(shortText(v->input.empty() ? "System default" : v->input, 26)); break;
+      case VoiceAsk::Channel: b->setText("Channel: " + (v->channel.empty() ? std::string("1 and 2") : v->channel)); break;
+    }
+  }
+  if (!fMicLine) return;
+  fMicLine->setText(v->line);
+  if (v->tone == VoiceLive::Plain) fMicLine->setRole(Label::Mut);
+  else fMicLine->setColor(v->tone == VoiceLive::Good ? 0xff7fd99a : v->tone == VoiceLive::Warn ? 0xfff5c84c : 0xffff7a70);
+}
+
+void DevicePanel::buildPads(View* top) {
+  View* row = top->add<View>();
+  row->row().gap(2).shrink(0);
+  fPadName = row->add<Button>("", [this] {
+    if (!window()) return;
+    ui::askText(*window(), "Rename pad", pads::name(fS, pads::selected(fS)), [this](const std::string& n) {
+      if (n.empty()) return;
+      size_t cut = std::min<size_t>(n.size(), 18);
+      while (cut > 0 && cut < n.size() && (n[cut] & 0xC0) == 0x80) --cut;  // not inside a UTF-8 character
+      pads::rename(fS, n.substr(0, cut));
+      padsChanged("pad:name");
+    });
+  });
+  fPadName->tip = "The pad the dials belong to. Click to rename it";
+  fPadStack = row->add<Button>("+ Kick designer", [this] { pads::stackKick(fS); padsChanged("pads"); });
+  fPadStack->tip = "Put a Kick designer on the C3 kick pad";
+  auto* def = row->add<Button>("Default kit", [this] { pads::reset(fS); padsChanged("pads"); });
+  def->tip = "Put the default sounds back on all 16 pads";
+}
+
+void DevicePanel::padsChanged(const std::string& key) {
+  fS.preset.clear();
+  sync();
+  emit(key);
+}
+
+void DevicePanel::buildPen(View* top) {
+  View* row = top->add<View>();
+  row->row().gap(2).shrink(0);
+  if (fPic->inst()->modes) {
+    Button* m[2];
+    for (int i = 0; i < 2; ++i) {
+      m[i] = row->add<Button>(i ? "Amp" : "Pitch");
+      m[i]->tip = i ? "The picture shows and shapes the kick's level" : "The picture shows and shapes the kick's pitch";
+    }
+    m[0]->setOn(true);
+    auto pick = [this, a = m[0], b = m[1]](bool amp) {
+      fPic->ui().amp = amp;
+      a->setOn(!amp);
+      b->setOn(amp);
+      sync();
+    };
+    m[0]->onClick = [pick] { pick(false); };
+    m[1]->onClick = [pick] { pick(true); };
+  }
+  auto* draw = row->add<Button>("Draw");
+  draw->toggles();
+  draw->tip = fD.type == "kick" ? "Draw the curve on the picture. Without it, drag the dots"
+                                : "Draw anything from left to right on the picture and it is played as you draw. Without it, drag the dots and lines";
+  draw->onClick = [this, draw] { fPic->ui().draw = draw->on(); fPic->invalidate(); };
+  fPenReset = row->add<Button>("Reset", [this] {
+    std::vector<std::string> keys;
+    if (!penReset(fD, fS, fPic->ui(), keys)) return;
+    fS.preset.clear();
+    sync();
+    emit("drawn");
+  });
+  fPenReset->tip = "Forget what was drawn: the dials set the curve again";
+}
+
+std::vector<ui::MenuItem> DevicePanel::pictureMenu() {
+  std::vector<ui::MenuItem> items;
+  ui::MenuItem head{fD.name};
+  head.head = true;
+  items.push_back(head);
+  ui::MenuItem open{fShowPar ? "Hide the parameters" : "Show the parameters", [this] { showParams(!fShowPar); }};
+  open.sub = "Same as a click on the right half";
+  items.push_back(open);
+  items.push_back({"-"});
+  ui::MenuItem when{"When the parameters are hidden"};
+  when.head = true;
+  items.push_back(when);
+  const std::string kept = fHost && fHost->picView ? fHost->picView(fS.id) : "";
+  const bool ready = PicControls::ready(*this), onPic = kept.empty() ? fD.type == "eq" : kept == "picture";
+  ui::MenuItem hover{"Hover reveal", [this] { setPicMode("hover"); }};
+  hover.sub = "A clean picture; the controls appear while the mouse is over the device";
+  hover.check = true;
+  hover.checked = !onPic;
+  items.push_back(hover);
+  ui::MenuItem pic{"On the picture", [this] { setPicMode("picture"); }};
+  pic.sub = ready ? "Each control sits at the part of the picture it changes" : "Not ready on this device yet: it shows hover reveal until then";
+  pic.check = true;
+  pic.checked = onPic;
+  items.push_back(pic);
+  return items;
+}
+
+void DevicePanel::setPicMode(const std::string& mode) {
+  if (fHost && fHost->setPicView) fHost->setPicView(fS.id, mode);
+  applyShown();
+}
+
+void DevicePanel::hoverWithin(bool in) { if (fCtl) fCtl->setInside(in); }
+
+void DevicePanel::sidechainMenu(const SkPoint* at) {
   auto set = [this](std::string src, bool pre) {
     fS.keySrc = std::move(src);
     fS.keyPre = pre;
@@ -690,149 +1445,147 @@ void DevicePanel::sidechainMenu() {
     items.push_back(m);
   }
   SkRect r = fKeyBtn->winRect();
-  openMenu(*window(), items, {r.left(), r.bottom() + 2});
+  openMenu(*window(), items, at ? *at : SkPoint{r.left(), r.bottom() + 2});
 }
 
-void DevicePanel::showVisual(bool on) { fShowVis = on; applyShown(); }
-void DevicePanel::showParams(bool on) { fShowPar = on; applyShown(); }
+void DevicePanel::showVisual(bool on) { show(on, fShowPar); }
+void DevicePanel::showParams(bool on) { show(fShowVis, on); }
+
+void DevicePanel::show(bool vis, bool par) {
+  if (vis == fShowVis && par == fShowPar) return;
+  if (fMotion != Still) endSlide();  // a second click: go on from where it stands
+  fW0 = bounds().width();
+  fTwin0 = twinX();
+  fPad0 = topPad();
+  fGoVis = fShowVis && !vis;
+  fGoPar = fShowPar && !par;
+  fComeVis = vis && !fShowVis;
+  fComePar = par && !fShowPar;
+  fShowVis = vis;
+  fShowPar = par;
+  if (!fS.id.empty()) shownMemo()[fS.id] = (vis ? 1 : 0) | (par ? 2 : 0);
+  if (!window() || Tween::instant || fW0 <= 0) { applyShown(); return; }
+  fTwin->setShown(vis, par);
+  fMotion = Fading;
+  fMove.start(0, 1, now(), fGoPar ? 0.13 : fGoVis ? 0.09 : 0);
+  animate();
+}
+
+float DevicePanel::twinX() const {
+  // both shown: the split sits exactly on the border. One shown: the whole button moves inside that part.
+  const float picW = fRcOpen ? kRemotesW : picWidth(), full = 2 * TwinButton::kHalf;
+  return !fShowVis ? kPad + 6 : !fShowPar ? kPad + picW - full - 6 : kPad + picW + kPad / 2 - TwinButton::kHalf;
+}
+
+float DevicePanel::topPad() const { return fShowVis ? TwinButton::kHalf - 4 : 2 * TwinButton::kHalf + 4; }  // the presets start right of the button
+
+bool DevicePanel::tick(double now) {
+  if (fMotion == Still) return false;
+  if (fMotion == Fading) {
+    if (fMove.running(now)) {
+      const float a = 1 - fMove.at(now);
+      if (fGoVis) { fPic->alpha = a; fPic->invalidate(); }
+      if (fGoPar) { fSide->alpha = a; fSide->invalidate(); if (fGain) { fGain->alpha = a; fGain->invalidate(); } }
+      return true;
+    }
+    fPic->alpha = fSide->alpha = 1;
+    if (fGain) fGain->alpha = 1;
+    applyShown();
+    YGNodeCalculateLayout(node(), YGUndefined, YGUndefined, YGDirectionLTR);  // how wide it is going to be
+    fW1 = YGNodeLayoutGetWidth(node());
+    fMotion = Moving;
+    fMove.start(0, 1, now, 0.2);
+  }
+  if (!fMove.running(now)) { endSlide(); return false; }
+  slideTo(now);
+  return true;
+}
+
+void DevicePanel::slideTo(double now) {
+  const float k = fMove.at(now), w = fW0 + (fW1 - fW0) * k;
+  width(w);
+  const bool pic = fComeVis || fGoVis;  // the parameters stand right of the picture: they go along
+  const float off = pic && !fComePar ? w - fW1 : 0;
+  YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, off);
+  if (fGain) YGNodeStyleSetPosition(fGain->node(), YGEdgeLeft, off);
+  YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, fTwin0 + (twinX() - fTwin0) * k);
+  YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, fPad0 + (topPad() - fPad0) * k);
+  if (fComeVis) fPic->alpha = k;
+  if (fComePar) { fSide->alpha = k; if (fGain) fGain->alpha = k; }
+  relayout();
+  invalidate();
+}
+
+void DevicePanel::endSlide() {
+  fMotion = Still;
+  fPic->alpha = fSide->alpha = 1;
+  YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, 0);
+  if (fGain) { fGain->alpha = 1; YGNodeStyleSetPosition(fGain->node(), YGEdgeLeft, 0); }
+  YGNodeStyleSetWidthAuto(node());
+  applyShown();
+}
+
+void DevicePanel::showMods(bool on) {
+  if (!fMods || on == fModsOpen) return;
+  fModsOpen = on;
+  fMods->setHidden(!on);
+  fHost->setModsView(fS.id, on, fMods->opened());
+  syncMods();
+  relayout();
+}
+
+void DevicePanel::syncMods() {
+  if (!fMods) return;
+  fMods->sync();
+  const int n = fMods->count();
+  fModsBtn->on = fModsOpen || n > 0;
+  fModsBtn->lit = fModsOpen ? fD.color : 0xff7fe3b0;
+  fModsBtn->count = n;
+  fModsBtn->tip = std::string(fModsOpen ? "Hide" : "Show") + " this device's modulators" + (n ? " (" + std::to_string(n) + ")" : "");
+  fModsBtn->invalidate();
+}
+
+void DevicePanel::setBeat(double beat) { if (fModsOpen) fMods->setBeat(beat); }
+
 void DevicePanel::applyShown() {
-  fPic->setHidden(!fShowVis);
+  fPic->setHidden(!fShowVis || fRcOpen);
+  if (fRc) {
+    fRc->setHidden(!fShowVis || !fRcOpen);
+    fRcBtn->on = fRcOpen;
+    fRcBtn->tip = std::string(fRcOpen ? "Hide" : "Show") + " Remote Controls (8 dials you map to any dial of this device)";
+    fRcBtn->invalidate();
+    if (fRcMap >= 0 && fRc->hidden()) mapRemote(-1);
+  }
   fSide->setHidden(!fShowPar);
+  const bool ctl = fShowVis && !fShowPar && !fRcOpen;
+  fCtl->setHidden(!ctl);
+  if (ctl) {
+    const std::string kept = fHost && fHost->picView ? fHost->picView(fS.id) : "";
+    fCtl->setMode(kept.empty() ? fD.type == "eq" : kept == "picture");
+    fCtl->changed();
+  }
+  if (fGain) fGain->setHidden(!fShowPar);
   fFolded = !fShowVis && !fShowPar;
   fBody->setHidden(fFolded);
+  if (fRed) fRed->setHidden(!fFolded);
   fTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setHidden(!fFolded);
-  // both shown: the split sits exactly on the border. One shown: the whole button moves inside that part.
-  const float picW = fD.type == "eq" ? 300 : kPicW, full = 2 * TwinButton::kHalf;
-  float x = !fShowVis ? kPad + 6 : !fShowPar ? kPad + picW - full - 6 : kPad + picW + kPad / 2 - TwinButton::kHalf;
-  YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, x);
-  // the presets start right of the button
-  YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, fShowVis ? TwinButton::kHalf - 4 : full + 4);
+  YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, twinX());
+  YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, topPad());
   if (!fS.id.empty()) shownMemo()[fS.id] = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0);
   invalidate();
   relayout();
 }
 
-// ---- Pro EQ: band chips, then the selected band's frequency / gain / width, type, on and remove
-void DevicePanel::buildEq(View* side) {
-  fEqBox = side->add<View>();
-  fEqBox->gap(4);
-  fPic->selBand = fS.bands.empty() ? -1 : 0;
-  fPic->onBand = [this](int b, bool rebuild) {
-    fS.preset.clear();
-    if (rebuild) { fBand = b; eqBands(); }
-    else if (b != fBand) selectBand(b);
-    else sync();
-    emit("bands");
-  };
-  eqBands();
-}
-
-void DevicePanel::eqLater() {  // a button inside the band area asked: rebuild after its click returns
-  fEqDirty = true;
-  wakeAt(now());
-}
-
-void DevicePanel::wake(double) {
-  if (fEqDirty) {
-    fEqDirty = false;
-    eqBands();
-  }
-}
-
-void DevicePanel::selectBand(int i) {
-  fBand = i;
-  fPic->selBand = i;
-  eqBands();
-}
-
-void DevicePanel::eqBands() {
-  if (!fEqBox) return;
-  fEqBox->clearChildren();
-  fDials.erase(std::remove_if(fDials.begin(), fDials.end(), [](auto& d) { return d.first.rfind("band.", 0) == 0; }), fDials.end());
-  fBand = fS.bands.empty() ? -1 : std::clamp(fBand, 0, (int)fS.bands.size() - 1);
-  fPic->selBand = fBand;
-  View* chips = fEqBox->add<View>();
-  chips->row().gap(2).alignItems(1);
-  for (int i = 0; i < (int)fS.bands.size(); ++i) {
-    auto* b = chips->add<Button>(std::to_string(i + 1), [this, i] { fBand = i; eqLater(); });
-    b->tip = std::string("Band ") + std::to_string(i + 1) + ": " + bandTypeName(fS.bands[i].t);
-    b->setOn(i == fBand);
-    b->label()->colorFn = [i, this](const Theme& th) { return fS.bands[i].on ? eqmap::bandColor(i) : th.dis; };
-    b->label()->refresh();
-  }
-  if (fS.bands.size() < 12)
-    chips->add<IconButton>(IconButton::Plus, [this] {
-      fS.bands.push_back(Band{"peaking", 1000, 1, 0, true});
-      fBand = (int)fS.bands.size() - 1;
-      eqLater();
-      fPic->invalidate();
-      emit("bands");
-    }, "Add a band");
-  if (fBand < 0) { relayout(); return; }
-  Band& B = fS.bands[fBand];
-  View* row = fEqBox->add<View>();
-  row->row().gap(6).alignItems(0);
-  DialRow* dr = row->add<DialRow>();
-  dr->row().padding(4, 4).gap(2);
-  static const ParamDef kF{"band.f", "Freq", "Hz", 20, 20000, 1000, true}, kG{"band.g", "Gain", "dB", -18, 18, 0},
-      kQ{"band.q", "Q", "", 0.1, 18, 1, true};
-  for (const ParamDef* q : {&kF, &kG, &kQ}) {
-    Dial* d = dr->addDial(q->label, eqmap::bandColor(fBand), 32);
-    d->defaultValue = (float)q->toNorm(q->def);
-    d->bipolar = q == &kG;
-    d->format = [q](float t) { return q->format(q->fromNorm(t)); };
-    d->onChange = [this, q](float t) {
-      if (fSyncing || fBand < 0) return;
-      Band& b = fS.bands[fBand];
-      double v = q->fromNorm(t);
-      if (q->k == "band.f") b.f = v; else if (q->k == "band.g") b.g = v; else b.q = v;
-      b.on = true;
-      fS.preset.clear();
-      fPic->invalidate();
-      emit("bands");
-    };
-    fDials.push_back({q->k, d});
-  }
-  View* col = row->add<View>();
-  col->gap(4);
-  auto* type = col->add<Button>(bandTypeName(B.t));
-  type->onClick = [this, type] {
-    std::vector<ui::MenuItem> items;
-    for (auto& t : kBandTypes) {
-      ui::MenuItem m{bandTypeName(t), [this, t] { fS.bands[fBand].t = t; eqLater(); fPic->invalidate(); emit("bands"); }};
-      m.check = true;
-      m.checked = fS.bands[fBand].t == t;
-      items.push_back(m);
-    }
-    SkRect r = type->winRect();
-    openMenu(*window(), items, {r.left(), r.bottom() + 2});
-  };
-  auto* on = col->add<Button>("On");
-  on->toggles();
-  on->setOn(B.on);
-  on->onClick = [this, on] { fS.bands[fBand].on = on->on(); eqLater(); fPic->invalidate(); emit("bands"); };
-  col->add<Button>("Remove", [this] {
-    fS.bands.erase(fS.bands.begin() + fBand);
-    eqLater();
-    fPic->invalidate();
-    emit("bands");
-  });
-  sync();
-  relayout();
-}
-
 void DevicePanel::sync() {
   fSyncing = true;
+  if (fGain && !fGain->held()) { auto og = fS.v.find("og"); fGain->setDb(og == fS.v.end() ? 0 : og->second); }
   for (auto& [k, d] : fDials) {
     if (k.rfind("band.", 0) == 0) {
       if (fBand < 0 || fBand >= (int)fS.bands.size()) continue;
-      const Band& b = fS.bands[fBand];
-      double v = k == "band.f" ? b.f : k == "band.g" ? b.g : b.q;
-      ParamDef q{k, "", k == "band.f" ? "Hz" : k == "band.g" ? "dB" : "", k == "band.f" ? 20. : k == "band.g" ? -18. : 0.1,
-                 k == "band.f" ? 20000. : k == "band.g" ? 18. : 18., 0, k != "band.g"};
-      d->setValue((float)q.toNorm(v));
+      const ParamDef& q = eqBandParam(k);
+      d->setValue((float)q.toNorm(eqBandValue(fS.bands[fBand], k)));
       d->refresh();
       continue;
     }
@@ -842,39 +1595,89 @@ void DevicePanel::sync() {
   }
   for (auto& [k, b] : fChoices) {
     const ChoiceDef* ch = fD.choice(k);
-    std::string v = fS.s.count(k) ? fS.s.at(k) : "";
+    std::string v = ch->presets() ? fS.preset : fS.s.count(k) ? fS.s.at(k) : "";
     if (ch->check) b->setOn(v == "1" || v == "true");
     else {
-      std::string shown = ch->label;
+      // "Name: choice". The page describes some choices in whole sentences: those go in the tip, the button gets a short
+      // name or only the choice (task CTX: never a text that stops in the middle)
+      const std::string name = shortChoiceName(ch->label);
+      std::string opt;
       for (auto& [ov, ol] : ch->opts)
-        if (ov == v) shown = ch->label + ": " + ol;
-      if (shown.size() > 30) {  // keep the button short; the whole text is in its tooltip
-        b->tip = shown;
-        size_t cut = 28;
-        while (cut > 0 && (shown[cut] & 0xC0) == 0x80) --cut;  // not inside a UTF-8 character
-        shown = shown.substr(0, cut) + "\xE2\x80\xA6";
+        if (ov == v) opt = ol;
+      std::string shown = name.empty() ? opt : opt.empty() ? name : name + ": " + opt;
+      if (shown.size() > 30 && !opt.empty() && ch->k.size() == 4 && ch->k.compare(1, 3, "pre") == 0) shown = opt;  // a preset says it all
+      if (fD.inst && k == "buf" && !v.empty() && v[0] != '@') {  // the song's own audio
+        shown = (name.empty() ? "" : name + ": ") + "your audio";
+        if (fHost && fHost->samples) for (auto& [id, file] : fHost->samples()) if (id == v) shown = (name.empty() ? "" : name + ": ") + file;
       }
+      if (ch->action()) {
+        shown = ch->label;
+        if (!v.empty()) shown += ": " + v;
+        if (ch->opts[0].first == "@ab") {
+          const bool has = fS.nest.count("b");
+          b->setEnabled(has);
+          shown = has && fS.get(fD, "morph") >= 50 ? "A/B: B" : "A/B: A";
+        }
+      }
+      if (shown.empty()) shown = ch->label;
+      b->tip = opt.empty() ? ch->label : ch->label + ": " + opt;
+      if (k == "zones") {  // lit, with how many there are
+        auto z = fS.nest.find("npz");
+        const size_t n = z == fS.nest.end() ? 0 : z->second.size();
+        b->setOn(n > 0);
+        if (n) shown += " " + std::to_string(n);
+      }
+      if (tableChoice(k) && fHost && fHost->tables)
+        for (auto& [n, name] : fHost->tables()) if (tableId(n) == v) shown = ch->label + ": " + kStar + name;
       b->setText(shown);
     }
   }
+  if (fPadName) {
+    const int i = pads::selected(fS);
+    fPadName->setText(pads::name(fS, i) + "  " + pads::noteName(i));
+    fPadStack->setHidden(pads::kickPad(fS) >= 0);
+    for (auto& [k, b] : fChoices) if (k == "pad:kp") b->setHidden(fS.s["pad:type"] != "kick");
+  }
+  if (fModeBtn)
+    if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) fModeBtn->setText(fam->name + ": " + fam->modes[(size_t)modeOf(*fam, fS)].label + "  \xE2\x96\xBE");
   if (fKeyBtn) {
     fKeyBtn->setText(fS.keySrc.empty() ? "Sidechain" : "Sidechain: " + fHost->sidechainName(fS));
     fKeyBtn->setOn(!fS.keySrc.empty());
   }
+  if (DuckGraph* g = fPic->duck(); g && fHost && fHost->trackLook) {
+    auto [own, col] = fHost->trackLook("");
+    g->own = {own, col};
+    g->src = {};
+    if (!fS.keySrc.empty()) { auto [n, k] = fHost->trackLook(fS.keySrc); g->src = {n, k}; }
+  }
+  if (fDelayMs) {
+    const bool smp = fS.s["u"] == "smp";
+    fDelayMs->setValue(fS.v["ms"]);
+    fDelaySmp->setValue((double)std::lround(fS.v["ms"] * soundRate() / 1000));
+    fDelayMs->setHidden(smp);
+    fDelaySmp->setHidden(!smp);
+  }
+  voiceChanged();
   if (fPresetLabel) fPresetLabel->setText(presetText());
+  syncRemotes();
   fPower->on = fS.on;
   fPower->invalidate();
   fPic->invalidate();
   fSyncing = false;
+  if (fCtl) fCtl->changed();
 }
 
 void DevicePanel::emit(const std::string& k) {
+  syncRemotes();
   if (fHost && fHost->changed) fHost->changed(fS, k);
 }
 
 void DevicePanel::setState(const DeviceState& s) {
+  if (fRcOpen && !(s.rc == fS.rc)) remotesLater();
+  const int pad = fPadName ? pads::selected(fS) : -1;
   fS = s;
   if (fS.preset.rfind(kOwnPreset, 0) == 0) fOwnLast = fS.preset.substr(kOwnPreset.size());
+  if (pad >= 0 && pad != pads::selected(fS)) pads::select(fS, pad);  // the pad being worked on stays (undo, another screen)
   if (fEqBox) eqBands();
   sync();
   invalidate();
@@ -905,6 +1708,7 @@ void DevicePanel::selectTab(int i) {
   fTab = std::clamp(i, 0, (int)fPages.size() - 1);
   for (int k = 0; k < (int)fPages.size(); ++k) fPages[k]->setHidden(k != fTab);
   for (int k = 0; k < (int)fTabBtns.size(); ++k) fTabBtns[k]->setOn(k == fTab);
+  if (fRcMap >= 0 && fRc) fRc->parent()->invalidate();  // other dials to pick from
   updateLooks(false);
 }
 
@@ -952,26 +1756,46 @@ void DevicePanel::stepPreset(int d) {
 // fold = both halves hidden: only the rail with the sideways title stays (the chain closes up at once, no motion)
 void DevicePanel::setFolded(bool f) {
   if (f == fFolded) return;
-  fShowVis = fShowPar = !f;
-  applyShown();
+  show(!f, !f);
 }
 
 void DevicePanel::updateLooks(bool moving) {
   if (!fHost || !fHost->look || (moving && fFolded)) return;
+  if (fRcOpen && fShowVis) {
+    const auto pages = remotes();
+    for (int i = 0; i < 8; ++i)
+      if (Dial* d = fRcDials[i]; d && (!moving || d->look().lane || d->look().mod)) { ++looksAsked; d->setLook(fHost->look(fS.id, pages[fRcPage].s[i])); }
+  }
+  int asked = 0;
   for (auto& [k, d] : fDials) {
     if (k.rfind("band.", 0) == 0) continue;  // the Pro EQ's bands have no lanes yet
     if (moving) {
       if (!d->look().lane && !d->look().mod) continue;
       bool shown = true;
       for (const View* v = d; v && v != this; v = v->parent()) shown = shown && !v->hidden();
-      if (!shown) continue;
+      if (!shown && fCtl->hidden()) continue;
     }
     ++looksAsked;
+    ++asked;
     d->setLook(fHost->look(fS.id, k));
   }
+  if (asked) fCtl->changed();
 }
 
-bool DevicePanel::pointer(const PointerEvent& e, SkPoint) {
+bool DevicePanel::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && !fS.inst && fS.pad < 0 && fHost && fHost->drag && p.x() < kRailW) {
+    fGrabbed = true;
+    fDragging = false;
+    fGrab = {e.x, e.y};
+    return true;
+  }
+  if (fGrabbed && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {
+    const bool copy = (e.mods & (kAlt | kShift)) != 0, up = e.kind == PointerEvent::Up;
+    if (!fDragging && !up) fDragging = std::hypot(e.x - fGrab.x(), e.y - fGrab.y()) > 5;
+    if (up) fGrabbed = false;
+    if (fDragging) fHost->drag(fS.id, up ? 2 : 1, {e.x, e.y}, copy);
+    return true;
+  }
   if (e.kind != PointerEvent::Down || e.button != 1 || fS.inst || !fHost || !fHost->deviceMenu) return false;
   fHost->deviceMenu(fS.id, {e.x, e.y});
   return true;
@@ -988,6 +1812,9 @@ void DevicePanel::eachDial(const std::function<void(const std::string&, const Di
     for (const View* v = d; v && v != this; v = v->parent()) shown = shown && !v->hidden();
     if (shown) f(k, d);
   }
+  if (!fRcOpen || !fShowVis) return;
+  const auto pages = remotes();
+  for (int i = 0; i < 8; ++i) if (fRcDials[i]) f(pages[fRcPage].s[i], fRcDials[i]);
 }
 
 // ------------------------------------------------------------------------------------------------- DeviceChain
@@ -1045,9 +1872,10 @@ void AddSlot::paint(SkCanvas* c, const Ctx& x) {
   SkRRect rr = SkRRect::MakeRectXY(b, 10, 10);
   SkPaint f;
   f.setAntiAlias(true);
-  f.setColor(0xff17181d);
+  f.setColor(pageC(0xff17181d));
   c->drawRRect(rr, f);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(SK_ColorWHITE, 0.08f), 1));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), 0.08f), 1));
+  if (!sketches) return;
   // the sketch: golden rectangles with their quarter arcs, very faint
   c->save();
   c->clipRRect(rr, true);
@@ -1074,14 +1902,144 @@ void AddSlot::paint(SkCanvas* c, const Ctx& x) {
   c->restore();
 }
 
+// ---- a device in its own window
+
+PinnedCard::PinnedCard(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD(d), fId(s.id), fHost(host) {
+  row().alignItems(3).width(150).height(kPanelH);
+  tip = "Bring its window to the front";
+  auto* rail = add<DeviceRail>(d.name, d.color, nullptr);
+  rail->width(28).alignItems(1).padding(5, 0).gap(4);
+  auto* pin = rail->add<IconButton>(IconButton::Pin, [this] { fHost->unfloat(fId); }, "Unpin: put this device back here");
+  pin->width(22).height(20);
+  pin->on = true;
+  pin->lit = d.color;
+  View* text = add<View>();
+  text->grow(1).shrink(1).padding(12, 8).gap(4).justify(1);
+  text->add<Label>(d.name, 2, Label::Ink, 600);
+  text->add<Label>("Pinned", 1, Label::Ink, 600);
+  for (const char* t : {"Shown in its own", "window. Click to", "bring it to the", "front."}) text->add<Label>(t, 1, Label::Lab);
+}
+
+void PinnedCard::paint(SkCanvas* c, const Ctx& x) {
+  SkRect b = bounds();
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(0xff0c0d11);
+  c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), p);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(hovered() ? fD.color : SK_ColorWHITE, hovered() ? 0.5f : 0.1f), 1));
+}
+
+bool PinnedCard::pointer(const PointerEvent& e, SkPoint) {
+  if (e.kind != PointerEvent::Down || e.button != 0) return false;
+  fHost->raiseFloat(fId);
+  return true;
+}
+
+FloatWindow::FloatWindow(const DeviceDef& d, DeviceState s, DeviceHost* host, std::string key) {
+  winId = std::move(key);
+  stays = true;
+  outset = 10;
+  padding(5).gap(5);
+  View* head = add<View>();
+  head->row().alignItems(1).gap(6).height(22).padding(0, 5);
+  head->add<Label>(d.name, 2, Label::Ink, 600);
+  head->add<View>()->width(12);  // the track's dot is drawn here
+  fTrack = head->add<Label>("", 1, Label::Lab);
+  head->add<View>()->grow(1);
+  const std::string id = s.id;
+  auto* un = head->add<IconButton>(IconButton::Pin, [host, id] { host->unfloat(id); }, "Unpin: put this device back in the device panel");
+  un->width(22).height(20);
+  un->on = true;
+  un->lit = d.color;
+  fPanel = add<DevicePanel>(d, std::move(s), host);
+}
+
+void FloatWindow::setTrack(const std::string& name, SkColor col) {
+  if (name == fTrackName && col == fCol) return;
+  fTrackName = name;
+  fTrack->setText(name);
+  fCol = col;
+  invalidate();
+}
+
+void FloatWindow::flash() {
+  fFlash = true;
+  fFlashEnd = -1;  // counted from the next frame: after a rest now() is old
+  wakeAt(now());
+  invalidate();
+}
+
+void FloatWindow::wake(double t) {
+  if (!fFlash) return;
+  if (fFlashEnd < 0) { fFlashEnd = t + 0.75; wakeAt(fFlashEnd); return; }
+  if (t < fFlashEnd - 1e-6) { wakeAt(fFlashEnd); return; }
+  fFlash = false;
+  invalidate();
+}
+
+void FloatWindow::paint(SkCanvas* c, const Ctx& x) {
+  SkRect b = bounds();
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(SkColorSetARGB(80, 0, 0, 0));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeOffset(0, 3).makeOutset(2, 2), 13, 13), p);
+  p.setColor(0xff1b1d24);
+  c->drawRRect(SkRRect::MakeRectXY(b, 12, 12), p);
+  const SkRect t = fTrack->frame(), h = fTrack->parent()->frame();
+  p.setColor(fCol);
+  c->drawCircle(h.left() + t.left() - 10, h.centerY(), 3.5f, p);
+}
+
+void FloatWindow::paintOver(SkCanvas* c, const Ctx& x) {
+  c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 12, 12), line(fFlash ? fCol : withAlpha(SK_ColorWHITE, 0.16f), fFlash ? 2 : 1));
+}
+
 DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   auto* s = add<ChainRow>();
   s->clips = true;
+  s->scrolls = 1;
   s->grow(1);
   fScroll = nullptr;
-  fRow = s->add<View>();
-  fRow->row().alignItems(0).gap(4).padding(6, 4);
-  YGNodeStyleSetPositionType(fRow->node(), YGPositionTypeAbsolute);
+  View* all = s->add<View>();
+  all->row().alignItems(0).gap(4).padding(0, 0);
+  YGNodeStyleSetPositionType(all->node(), YGPositionTypeAbsolute);
+  fFront = all->add<View>();
+  fFront->setHidden(true);
+  fRow = all->add<View>();
+  fRow->row().alignItems(0).gap(4);
+}
+
+void DeviceChain::showPanel(const std::string& id) {
+  if (id == fToShow) return;
+  fToShow = id;
+  fShowOn = true;
+  wakeAt(now());
+}
+
+void DeviceChain::wake(double t) {
+  if (std::exchange(fRevealOn, false)) {
+    View* all = fRow->parent();  // the front cards and the chain; its parent scrolls
+    View* view = all->parent();
+    const float w = view->bounds().width(), over = std::max(0.f, all->frame().width() - w);
+    float x = 0;
+    if (DevicePanel* p = panel(fReveal)) x = fRow->frame().left() + p->frame().centerX() - w / 2;
+    view->scrollOff.fX = -std::clamp(x, 0.f, over);
+    view->invalidate();
+  }
+  if (!std::exchange(fShowOn, false)) return;
+  DevicePanel* p = panel(fToShow);
+  if (!p) return;
+  if (p->frame().width() <= 0) { fShowOn = true; wakeAt(t + 0.02); return; }  // just made: laid out in this frame
+  View* all = fRow->parent();
+  View* row = all->parent();
+  const float room = row->bounds().width(), over = std::max(0.f, all->frame().width() - room), x0 = fRow->frame().left();
+  float x = row->scrollOff.x();
+  if (x0 + p->frame().right() + 8 + x > room) x = room - x0 - p->frame().right() - 8;
+  if (x0 + p->frame().left() - 8 + x < 0) x = 8 - x0 - p->frame().left();
+  x = std::clamp(x, -over, 0.f);
+  if (x == row->scrollOff.x()) return;
+  row->scrollOff.fX = x;
+  row->invalidate();
 }
 
 DevicePanel* DeviceChain::panel(const std::string& id) const {
@@ -1089,15 +2047,23 @@ DevicePanel* DeviceChain::panel(const std::string& id) const {
   return nullptr;
 }
 
+void DeviceChain::reveal(const std::string& id) {
+  fReveal = id;
+  fRevealOn = true;
+  wakeAt(now() + 0.03);  // after the dock has opened and laid out
+}
+
 void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
   fRow->clearChildren();
   fPanels.clear();
+  fSpots.clear();
   const Catalog& cat = Catalog::get();
   for (auto& s : list) {
     if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
     if (s.type == "vst3") {  // a plug-in: a slim card in the chain; its own panel opens from it (stage 13's PluginDevice)
       View* card = fRow->add<PluginCard>(fHost, s.id);
       card->width(150).height(214).padding(8).gap(6);
+      fSpots.push_back({s.id, false, card});
       auto nm = s.s.count("name") ? s.s.at("name") : std::string("Plug-in");
       card->add<Label>(nm, 2, Label::Ink, 600);
       card->add<Label>("VST3", 1, Label::Lab);
@@ -1108,7 +2074,9 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
     }
     const DeviceDef* d = cat.find(s.type, s.inst);
     if (!d) continue;
+    if (fHost && fHost->floating && fHost->floating(s.id)) { fSpots.push_back({s.id, s.inst, fRow->add<PinnedCard>(*d, s, fHost)}); continue; }
     fPanels.push_back(fRow->add<DevicePanel>(*d, s, fHost));
+    fSpots.push_back({s.id, s.inst, fPanels.back()});
   }
   if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
   fRow->add<AddSlot>([this] { if (fHost && fHost->browse) fHost->browse(false); });
@@ -1131,6 +2099,15 @@ void DevicePanel::setLive(float l, float r, float corr, const std::vector<int8_t
   fLive.hist.push_back(std::max(l, r));
   if (fLive.hist.size() > 120) fLive.hist.erase(fLive.hist.begin());
   if (fPic && !fFolded) fPic->invalidate();
+}
+
+void DevicePanel::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
+  if (!wantsNotes()) return;
+  if (fGrid) { fGrid->heard(in, level, stopped); return; }
+  if (fS.pad < 0) { fPic->heard(in, level, stopped, report); return; }
+  std::vector<NoteIn> mine;  // the Kick designer beside the Drum kit: its own pad
+  for (const NoteIn& n : in) if (n.pitch == 36 + fS.pad) { mine.push_back(n); mine.back().pitch = 36; }
+  fPic->heard(mine, level, stopped, nullptr);
 }
 
 }  // namespace fn::dev

@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 15): sample listening engine (listen.h).
 #include "ai/listen.h"
 
+#include "../../dsp/al_level.h"
+
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -69,7 +71,7 @@ std::string peaksOf(const Audio& a) {
   float mx = 1e-9f;
   for (size_t p = 0; p < P; ++p) {
     const size_t s = p * n / P, e = (p + 1) * n / P;
-    for (size_t i = s; i < e; ++i) v[p] = std::max({v[p], std::fabs(a.L()[i]), std::fabs(a.R()[i])});
+    v[p] = al::dsp::peak(a.L() + s, a.R() + s, e - s);
     mx = std::max(mx, v[p]);
   }
   std::string out;

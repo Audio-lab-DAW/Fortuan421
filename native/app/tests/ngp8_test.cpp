@@ -193,7 +193,7 @@ int main(int argc, char** argv) {
     al::registerCoreDevices();
     std::string wrong;
     for (const dev::DeviceDef& d : dev::Catalog::get().effects())
-      if (d.type != "vst3" && d.offered != (al::deviceRegistry().count(d.type) != 0)) wrong += " " + d.type;
+      if (d.type != "vst3" && d.offered != (al::deviceRegistry().count(d.type) != 0 || al::timingDevice(d.type))) wrong += " " + d.type;
     check(wrong.empty(), "every offered effect has a processor, every hidden one has none (devices/catalog.cpp silentEffect):" + wrong);
   }
 
@@ -262,6 +262,18 @@ int main(int argc, char** argv) {
     ev.clear();
     g2.block(true, (long long)(16 * fpb), fpb, rate, 512, emit);
     check(ev.size() >= 3 && ev[0].b[0] == 0xFC && ev[1].b[0] == 0xF2 && ev[2].b[0] == 0xFB, "a jump while playing: Stop, Song Position, Continue");
+    { // task W2-F: 4 beats at 120, then 60: the line counts at 120, so song beat 4 + n sits at line beat 4 + 2n
+      al::sync::BeatMap bm; bm.w = {0, 4 - 1e-6, 4}; bm.b = {0, 4 - 1e-6, 4}; bm.end = 0.5;
+      al::sync::SyncGen h; h.map = &bm;
+      std::vector<long long> fr;
+      for (int b = 0; b < 480; ++b) h.block(true, (long long)b * 400, fpb, rate, 400, [&](const Msg& m) { if (m.b[0] == 0xF8) fr.push_back((long long)b * 400 + m.off); });
+      bool ok = fr.size() == 96 + 48;  // 8 line beats = 4 fast and 2 slow beats
+      for (size_t i = 0; ok && i < fr.size(); ++i) ok = std::llabs(fr[i] - (i <= 96 ? (long long)i * 1000 : 96000 + (long long)(i - 96) * 2000)) <= 1;
+      check(ok, "the clock follows a tempo change: 24 clocks a beat at 120, then at 60 (" + std::to_string(fr.size()) + ")");
+      std::vector<Msg> q; al::sync::SyncGen k; k.map = &bm;
+      k.block(true, (long long)(8 * fpb), fpb, rate, 64, [&](const Msg& m) { q.push_back(m); });
+      check(q.size() >= 2 && q[0].b[0] == 0xF2 && (q[0].b[1] | (q[0].b[2] << 7)) == 24, "Song Position after a tempo change is the song's beat (6), not the time's");
+    }
     // time code: 25 fps from 10 s; a follower reads the time back, and the clock's tempo
     al::sync::SyncGen m; m.clock = true; m.mtc = true; m.fps = 25;
     al::sync::SyncFollow f;
@@ -418,7 +430,7 @@ int main(int argc, char** argv) {
     R.run("rec.computer");
     for (int i = 0; i < 40 && app->fileServices().recording(); ++i) { A->engine().poll(); settle(0.05); }
     settle(0.2);
-    check(S->tracks.size() == n0 + 1 && S->tracks[(size_t)ct].clips.size() == 2, "a second take on that track");
+    check(S->tracks.size() == n0 + 1 && S->tracks[(size_t)ct].clips.size() == 1 && S->tracks[(size_t)ct].lanes.size() == 2, "a second take over the first: two take lanes, the new one plays");
   }
 
   const double ms_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();

@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include "../dsp/al_fft.h"
 #include "instrument.h"
 #include "vx_kit_io.h"
 
@@ -65,7 +66,8 @@ public:
         re_.assign(N, 0.0); im_.assign(N, 0.0); P_.assign(H, 0.0);
         int zc = 0;
         for (int i = 0; i < n; i++) { const double w = .5 - .5 * std::cos(2 * M_PI * (i + .5) / n); re_[i] = x[i] * w; if (i && ((x[i] >= 0) != (x[i - 1] >= 0))) zc++; }
-        fft(N);
+        if ((int)fft_.size() != N) fft_.init(N);
+        fft_.run(re_.data(), im_.data(), false);
         double tot = 1e-12; for (int k = 1; k < H; k++) { P_[k] = re_[k] * re_[k] + im_[k] * im_[k]; tot += P_[k]; }
         auto bnd = [&](double f0, double f1) { double e = 1e-12; const int k0 = std::max(1, (int)std::floor(f0 / bw)), k1 = std::min(H, std::max(k0 + 1, (int)std::floor(f1 / bw))); for (int k = k0; k < k1; k++) e += P_[k]; return e; };
         static const double B8[9] = {0, 150, 300, 600, 1200, 2400, 4800, 9600, 20000};
@@ -84,19 +86,43 @@ public:
         for (int i = 0; i < 20; i++) L[i] = std::max(-7.0, std::log10(bnd(60 * std::pow(r, i), 60 * std::pow(r, i + 1)) / tot));
         for (int k = 1; k <= 8; k++) { double s = 0; for (int i = 0; i < 20; i++) s += L[i] * std::cos(M_PI * k * (i + .5) / 20); o[j++] = (float)(s / 4); }
     }
-    void reserve(int N) { re_.reserve(N); im_.reserve(N); P_.reserve(N); }
+    void reserve(int N) { re_.reserve(N); im_.reserve(N); P_.reserve(N); fft_.init(N); }
 private:
-    void fft(int n) {
-        for (int i = 1, j = 0; i < n; i++) { int b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { std::swap(re_[i], re_[j]); std::swap(im_[i], im_[j]); } }
-        for (int len = 2; len <= n; len <<= 1) {
-            const double a = -2 * M_PI / len, wr = std::cos(a), wi = std::sin(a); const int h = len >> 1;
-            for (int i = 0; i < n; i += len) { double cr = 1, ci = 0;
-                for (int j = 0; j < h; j++) { const int u = i + j, v = u + h; const double tr = re_[v] * cr - im_[v] * ci, ti = re_[v] * ci + im_[v] * cr;
-                    re_[v] = re_[u] - tr; im_[v] = im_[u] - ti; re_[u] += tr; im_[u] += ti; const double nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr; } }
-        }
-    }
     std::vector<double> re_, im_, P_;
+    al::dsp::ComplexFft<double> fft_;
 };
+
+// Built-in examples: made-up mouth sounds (the app's vxkSynth), six of each of the first four pads, measured at 48 kHz.
+constexpr int kDefCls = 4, kDefN = 6;
+std::vector<float> mouthSound(int cls, int seed) {
+    const double sr = 48000, tau = 6.283185307179586;
+    uint32_t s = (uint32_t)seed * 7919u + 13u;
+    auto rn = [&] { s = (s * 1103515245u + 12345u) & 0x7fffffffu; return s / 1073741824.0 - 1; };
+    const int n = (int)std::lround(sr * .12), pre = (int)std::lround(sr * (.001 + (seed % 3) * .001));
+    std::vector<float> x((size_t)(n + pre), 0.f);
+    double ph = 0, a = 0, b = 0, c = 0, d = 0; const double f0 = 60 + (seed % 5) * 9;
+    for (int i = 0; i < n; i++) {
+        const double t = i / sr, z = rn(); double y;
+        if (cls == 0) { ph += tau * f0 * (1 + 1.6 * std::exp(-t / .008)) / sr; a += .08 * (z - a); y = std::sin(ph) * std::exp(-t / .06) + a * 3 * std::exp(-t / .004); }
+        else if (cls == 1) { a += .55 * (z - a); const double hp = a - b; b += .13 * (a - b); y = hp * 2.2 * std::exp(-t / (.06 + (seed % 3) * .01)) + .25 * std::sin(tau * (190 + seed * 7) * t) * std::exp(-t / .025); }
+        else { const double h1 = z - c; c = z; const double h2 = h1 - d; d = h1; y = h2 * .35 * std::min(1.0, t / .002) * std::exp(-t / (cls == 3 ? .22 + (seed % 3) * .03 : .016 + (seed % 3) * .004)); }
+        x[(size_t)(pre + i)] = (float)(y * .45 + rn() * 1e-4);
+    }
+    return x;
+}
+const std::array<float, kNF>& builtIn(int cls, int i, int D) {   // D = 12, 20 or 30 ms
+    static const auto all = [] {
+        std::vector<std::array<float, kNF>> v; VxkFeat f; const int Ds[3] = {12, 20, 30};
+        for (int w : Ds) for (int c = 0; c < kDefCls; c++) for (int s = 1; s <= kDefN; s++) {
+            const std::vector<float> x = mouthSound(c, s);
+            size_t on = 0; while (on < x.size() && std::fabs(x[on]) < .01f) on++;
+            on = on > 48 ? on - 48 : 0;
+            std::array<float, kNF> o{}; f.feat(x.data() + on, (int)std::min(x.size() - on, (size_t)(48 * (w + 1))), 48000, o.data()); v.push_back(o);
+        }
+        return v;
+    }();
+    return all[(size_t)(((D == 12 ? 0 : D == 30 ? 2 : 1) * kDefCls + cls) * kDefN + i)];
+}
 }  // namespace
 
 bool vxkSetCfg(const std::string& track, const JValue& c, std::string& err) {
@@ -114,6 +140,11 @@ bool vxkSetCfg(const std::string& track, const JValue& c, std::string& err) {
         std::array<float, kNF> f{}; bool good = true;
         for (int i = 0; i < kNF; i++) { const double x = e.a[i + 1].num(NAN); if (!std::isfinite(x)) { good = false; break; } f[i] = (float)x; }
         if (good && v->ex.size() < 400) { v->ex.push_back(f); v->exC.push_back(k); }
+    }
+    const JValue& def = c["def"];
+    if (def.t == JValue::Array) for (const JValue& e : def.a) {
+        const int k = (int)e.num(-1);
+        if (k >= 0 && k < kDefCls) for (int i = 0; i < kDefN && v->ex.size() < 400; i++) { v->ex.push_back(builtIn(k, i, v->D)); v->exC.push_back(k); }
     }
     if (!v->ex.empty()) {   // the app's vxkStats: each feature's spread over the examples (+ 0.05)
         std::array<double, kNF> m{}; const double N = (double)v->ex.size();
@@ -176,6 +207,7 @@ public:
     void inputEnd() override { detReset(); VxkEv e{}; fillName(e); e.type = 0; e.lv = -120; vxkPush(e); }
     void setJson(const JValue& o) override {
         if (o["npvk"].t == JValue::String && o["npvk"].s.size() < 48) track_ = o["npvk"].s;   // task NP 13b: the page's track id
+        if (o["og"].t == JValue::Number) set("og", o["og"].n);   // the Gain fader
         if (!in_) return;
         const JValue& vp = o["vp"];
         if (vp.t == JValue::Array) in_->setJson(padsJson(&vp, false));
