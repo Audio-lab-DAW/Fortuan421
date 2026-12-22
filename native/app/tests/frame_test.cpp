@@ -9,7 +9,9 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <thread>
 
+#include "ai/net.h"
 #include "core/app_core.h"
 #include "core/shader_cache.h"
 #include "frame/frame.h"
@@ -34,7 +36,8 @@ void check(bool ok, const std::string& what) {
 }
 
 struct TestHost : Host {
-  std::string clip, dir;
+  std::string clip, dir, app;
+  std::string appPath() override { return app; }
   bool quitAsked = false;
   std::string dialogPick = "/tmp/picked.421";
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -490,6 +493,45 @@ void testUpdater(const std::string& out) {
   s.closeAll();
   s.fr().shutdown();
 }
+
+#if defined(__linux__)
+// The start as the platforms run it: prepare() decides whether a frame is drawn, and the answer comes from the worker thread.
+void testUpdateAtStart(const std::string& out) {
+  struct SlowHttp : fn::ai::Http {
+    fn::ai::HttpResponse send(const fn::ai::HttpRequest& r) override {
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      std::printf("     asked for %s\n", r.url.c_str());
+      const std::string h(64, 'a');
+      return {200, "{\"version\":\"99.5\",\"build\":12,\"url\":\"https://github.com/Audio-lab-DAW/x.zip\",\"sha256\":\"" + h + "\",\"size\":1000,\"notes\":\"v99.5 New\"}", ""};
+    }
+  };
+  fn::ai::testHttp = []() -> std::unique_ptr<fn::ai::Http> { return std::make_unique<SlowHttp>(); };
+  TestHost host;
+  host.dir = dirFor("updreal");
+  host.app = host.dir + "/app";
+  fs::create_directories(host.app);
+  auto app = std::make_unique<AppCore>(host, 200, true);
+  app->frame().updater.setBuild(1);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1280, 800, SkColorSpace::MakeSRGB()));
+  app->appShown(true);
+  app->ui().notify("The sound output did not open", 3);  // a line in the corner is no open window
+  int drawn = 0;
+  bool open = false;
+  for (double now = 100; now < 107 && !open; now += 1 / 60.0) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    if (!app->needsFrame(now) || !app->prepare(1280, 800, 1, now)) continue;
+    app->draw(surf->getCanvas(), 1280, 800, 1, now);
+    app->frameDone({2.0, -1, 1000 / 60.0});
+    ++drawn;
+    for (View* l : app->ui().layers()) open |= l->describe() == "updates";
+  }
+  std::printf("     %d frames drawn, updater %s\n", drawn, Updater::stateName(app->frame().updater.state()));
+  check(open, "The real start: the update window opens by itself once the answer is there");
+  app->frame().shutdown();
+  app.reset();
+  fn::ai::testHttp = nullptr;
+}
+#endif
 
 void testPanels(const std::string& out) {
   Rig r(dirFor("panels"), out);
@@ -997,6 +1039,9 @@ int main(int argc, char** argv) {
   testSettings(out);
   testPerf(out);
   testUpdater(out);
+#if defined(__linux__)
+  testUpdateAtStart(out);
+#endif
   testPanels(out);
   testMenuParts(out);
   testStartup(out);
