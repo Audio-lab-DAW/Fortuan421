@@ -55,6 +55,13 @@ Value parse(const std::string& t) { Value v; std::string e; fm::json::read(t, v,
 std::string readFile(const std::string& p) { std::ifstream f(fs::u8path(p), std::ios::binary); return std::string((std::istreambuf_iterator<char>(f)), {}); }
 
 // ---------------------------------------------------------------- DAWproject
+// one line per kind of thing the other app will not get (or did not send)
+void showLeftOut(AppCore& app, const std::string& title, const std::vector<std::string>& left) {
+  if (left.empty()) return;
+  std::string body;
+  for (auto& l : left) body += (body.empty() ? "" : "\n") + ("\u2022 " + l + ".");
+  ui::openDialog(app.ui(), title, body, {"OK"}, [](int) {});
+}
 void exportDaw(AppCore& app) {
   song::Song* S = songOf(app);
   if (!S) return needSong(app);
@@ -64,9 +71,10 @@ void exportDaw(AppCore& app) {
     if (!S || path.empty()) return;
     if (fs::path(path).extension() != ".dawproject") path += ".dawproject";
     std::string err;
-    const bool ok = exportDawproject(*S, path, err);
-    ap->ui().notify(ok ? "Exported " + fs::path(path).filename().string() + (err.empty() ? "" : " (" + err + ")") : "DAWproject export failed: " + err,
-                    ok ? 1 : 3);
+    std::vector<std::string> left;
+    if (!exportDawproject(*S, path, err, &left)) { ap->ui().notify("DAWproject export failed: " + err, 3); return; }
+    ap->ui().notify("Exported " + fs::path(path).filename().string(), 1);
+    showLeftOut(*ap, "Not in the DAWproject", left);
   });
 }
 }  // namespace
@@ -77,29 +85,46 @@ bool importDawprojectFile(AppCore& app, const std::string& path, std::string& er
   const std::string tmp = (fs::temp_directory_path() / ("fortuan-daw-" + fm::edits::newId())).string();
   std::error_code ec;
   fs::create_directories(tmp, ec);
-  if (!readDawproject(path, tmp, v, audio, err)) return false;
+  std::vector<std::string> left;
+  if (!readDawproject(path, tmp, v, audio, err, &left)) return false;
   auto s = std::make_unique<song::Song>();
   if (!s->openValue(v, fs::path(path).stem().string())) { err = "cannot read the song"; return false; }
   std::string e2;
   s->writeAudio(tmp + "/audio", e2);  // the song's audio folder: the imported audio goes there
-  int added = 0;
+  std::unordered_map<std::string, std::string> bufs;  // several clips can play one file
+  size_t unread = 0;
   for (auto& a : audio) {
-    files::Pcm p;
-    if (!files::readAudio(a.file, p, e2)) continue;
-    std::string buf = s->addAudio(p.L, p.R, p.sr, e2);
+    auto have = bufs.find(a.file);
+    if (have == bufs.end()) {
+      files::Pcm p;
+      const std::string buf = files::readAudio(a.file, p, e2) ? s->addAudio(p.L, p.R, p.sr, e2) : "";
+      if (buf.empty()) ++unread;
+      have = bufs.emplace(a.file, buf).first;
+    }
+    const std::string buf = have->second;
     if (buf.empty()) continue;
     std::string id = s->addAudioClip(a.track, buf, a.start, a.name);
     if (id.empty()) continue;
     s->editClip(id, "Import", [&](Value& c) {
       c = fm::objWith(c, fm::key("len"), Value::num(a.len));
       c = fm::objWith(c, fm::key("off"), Value::num(a.off));
+      if (a.fi > 0) c = fm::objWith(c, fm::key("fi"), Value::num(a.fi));
+      if (a.fo > 0) c = fm::objWith(c, fm::key("fo"), Value::num(a.fo));
+      if (a.mute) c = fm::objWith(c, fm::key("mute"), Value::boolean(true));
       return true;
     });
-    ++added;
+    if (!a.warp.empty()) {
+      std::vector<song::WarpPt> w;
+      for (auto& q : a.warp) w.push_back({q.first, q.second});
+      s->setWarp(id, true, &w, false);
+    }
   }
+  if (unread) left.push_back(std::to_string(unread) + (unread == 1 ? " sound file" : " sound files") + " could not be read");
+  s->store().restoreSteps({}, {});  // building it is not something to undo
   s->setUnsaved();  // no .421 holds it yet
   ui::ArrangeScreen* A = app.arrangement();
   if (!A || !app.openInNewTab(std::move(s))) { err = "cannot open the song"; return false; }
+  showLeftOut(app, "Not taken over from the DAWproject", left);
   return true;
 }
 
