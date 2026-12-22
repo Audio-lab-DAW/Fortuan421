@@ -415,12 +415,41 @@ void testFloating(const std::string& out) {
   SkIRect where = SkIRect::MakeEmpty();
   for (int y = 0; y < part.height(); ++y) for (int x = 0; x < part.width(); ++x) if (off(part.getColor(x, y), whole.getColor(x, y)) > 6) { ++bad; where.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
   check(bad < 40, "drawn in parts it looks as drawn at once, " + std::to_string(bad) + " pixels differ, from " + std::to_string(where.left()) + ", " + std::to_string(where.top()) + " (" + std::to_string(where.width()) + " x " + std::to_string(where.height()) + ")");
+  // the track headers' levels stay behind the panels: they are drawn in one pass of their own, which must not come last
+  auto shot = [&](float level) {
+    for (auto* m : A->headers()->meterViews()) m->setLevel(level, level);
+    for (int i = 0; i < 12; ++i) a.frame();
+    SkBitmap b;
+    b.allocPixels(a.surf->imageInfo());
+    a.surf->readPixels(b, 0, 0);
+    return b;
+  };
+  auto levels = [&](const char* name) {
+    const SkBitmap quiet = shot(0), loud = shot(0.95f);
+    a.png(name);
+    int over = 0, open = 0, behind = 0;
+    for (auto* m : A->headers()->meterViews()) {
+      if (m->hidden()) continue;
+      const SkRect r = m->winRect();
+      for (int y = std::max(0, (int)r.top()); y < std::min(loud.height(), (int)r.bottom()); ++y) for (int x = (int)r.left(); x < (int)r.right(); ++x) {
+        bool under = false;
+        for (const SkRect& f : W.floating.rects) under |= f.contains(SkRect::MakeXYWH((float)x, (float)y, 1, 1));
+        const bool lit = off(quiet.getColor(x, y), loud.getColor(x, y)) > 120;
+        behind += under;
+        (under ? over : open) += lit;
+      }
+    }
+    check(open > 100 && behind > 100 && over == 0, std::string(name) + ": levels stay behind the floating panels, " + std::to_string(over) + " of " + std::to_string(behind) + " pixels over them, " + std::to_string(open) + " in the clear");
+    shot(0);
+  };
+  levels("float-levels.png");
   // the devices put away: the transport bar floats alone; the Map gone: it floats over the tracks at the window's foot
   a.app->showDevices(false);
   A->showMap(false);
   a.settle(0.5);
   check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 1, "without the Map the tracks reach the window's foot behind the transport bar");
   a.png("float-bar.png");
+  levels("float-bar-levels.png");
   a.app->showDevices(true);
   D->openBrowser(false);
   a.settle(0.5);

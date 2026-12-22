@@ -18,6 +18,7 @@ class FloatHolder : public View {
  public:
   struct Panel { SkRect r; float radius; SkColor color; float tint; };  // in the part's own points; tint 1 = not see-through
   using Panels = std::function<void(std::vector<Panel>& panels, std::vector<SkRect>& extras)>;  // extras: small things beside the panels
+  FloatHolder() { coversMeters = true; }  // the levels behind the panels are drawn before them, and are in the glass
   void floats(View* part, Panels f);
   float clear() const;      // how far from the top the parts float, in own points
   // after a layout: `main` goes on under the floating parts (null = nothing does); returns how far, in window points
