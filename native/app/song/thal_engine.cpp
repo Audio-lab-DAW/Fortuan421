@@ -106,13 +106,15 @@ class ThalEngine : public Engine {
   }
   bool loading() const override { return fLoading; }
   bool launch(const std::string& track, const std::string& node, double at) override {
-    auto esc = [](const std::string& in) { std::string o; for (char ch : in) { if (ch == '"' || ch == '\\') o += '\\'; o += ch; } return o; };
     char a[48];
     std::snprintf(a, sizeof a, "%.6f", fMap.line(at));
     std::string q = "{\"cmd\":\"clips\",\"n\":\"" + esc(track) + "\",\"node\":\"" + esc(lineNode(node, fMap)) + "\",\"at\":" + a + "}";
-    post([q] { thal::command(q); });  // engine thread (the UI thread never enters the engine lock, task NUI13)
+    // through the engine thread (the UI thread never enters the engine lock, task NUI13). It refuses what it cannot swap while playing (a
+    // track with slides, a first audio clip): then the whole scene has to be sent again
+    send(q, [this](const std::string& a) { if (a.find("\"reload\":true") != std::string::npos) fWantsReload = true; });
     return true;
   }
+  bool takeReload() override { return fWantsReload.exchange(false); }
   void setAuto(const std::string& list, const std::string& params) override {
     ++autosSent;
     std::string q = "{\"cmd\":\"auto\",\"list\":\"" + esc(lineAuto(list, fMap)) + "\"}", p;
@@ -141,11 +143,11 @@ class ThalEngine : public Engine {
     for (auto& e : ev) out.push_back({e.ns, std::move(e.bytes)});
     return n;
   }
-  void play(double beat) override { post([beat = fMap.line(beat)] { thal::play(std::max(0.0, beat)); }); fLastHeard = -1; }
-  void playIn(double beat, double inMs) override { lastCountInMs = inMs; post([beat = fMap.line(beat), inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); fLastHeard = -1; }
+  void play(double beat) override { post([beat = fMap.line(beat)] { thal::play(std::max(0.0, beat)); }); restartPass(); }
+  void playIn(double beat, double inMs) override { lastCountInMs = inMs; post([beat = fMap.line(beat), inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); restartPass(); }
   void stop() override { post([] { thal::stop(); }); }
   void hush() override { ++hushes; post([] { thal::stop(true); }); }
-  void setLoop(bool on, double a, double b) override { post([on = on && b > a, a = fMap.line(a), b = fMap.line(b)] { thal::loop(on && b > a, a, b); }); }
+  void setLoop(bool on, double a, double b) override { fLoop = on && b > a; fLoopA = a; fLoopB = b; post([on = on && b > a, a = fMap.line(a), b = fMap.line(b)] { thal::loop(on && b > a, a, b); }); }
   void live(const std::string& id, const char* kind, int p, double v) override {
     std::string q;  // a track id is plain text (letters, digits, '-', '_'); quotes and backslashes are dropped
     for (char c : id) if (c != '"' && c != '\\') q += c;
@@ -162,6 +164,7 @@ class ThalEngine : public Engine {
     long long f = p.heardFrame >= 0 ? p.heardFrame : p.frame;
     if (!p.playing) { fLastHeard = -1; return fSongBeat = fStopBeat = fHeard.unline(f / p.framesPerBeat); }
     // the heard frame moves once per device buffer: between moves, go on at the device's pace (at most 60 ms)
+    countPass(p);
     if (f != fLastHeard) { fLastHeard = f; fAt = now; }
     double ahead = std::min(0.06, std::max(0.0, now - fAt)) * (p.rate > 0 ? p.rate : 48000);
     const double b = fHeard.unline((f + ahead) / p.framesPerBeat);
@@ -172,6 +175,17 @@ class ThalEngine : public Engine {
     }
     return fSongBeat = b;
   }
+  double heardBeat(double age, int* pass) override {
+    const long long now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    countPass(thal::position());
+    double b = thal::heardBeat(now - (long long)(std::max(0.0, age) * 1e9));
+    int k = fPass;
+    if (std::isfinite(b)) b = fHeard.unline(b);
+    if (fLoop && k > 0 && b < fLoopA) { b += fLoopB - fLoopA; --k; }  // heard: still the end of the pass before
+    if (pass) *pass = k;
+    return b;
+  }
+  void refreshLatency() override { post([] { thal::latencyRefresh(); }); }
   double bpm() const override { return fBpm; }
   bool meters(std::vector<std::pair<std::string, Meter>>& out) override {
     std::deque<Line> q;
@@ -309,6 +323,7 @@ class ThalEngine : public Engine {
       fAskDone.insert(std::this_thread::get_id());
     });
   }
+  int microphone(bool ask) override { return al::micAccess(ask); }
   void recordStart(const std::string& tracks, const std::string& dir, std::function<void(bool, std::string)> done) override {
     if (recordInput != "computer") {
       const int mic = al::micAccess(true);
@@ -482,6 +497,7 @@ class ThalEngine : public Engine {
   std::set<std::thread::id> fAskDone;
   std::atomic<double> fProgress{0};
   std::atomic<bool> fLoading{false};
+  std::atomic<bool> fWantsReload{false};
   bool fOpen = false;
   std::mutex fM;
   std::deque<std::function<void()>> fUi;  // to run on the UI thread at the next poll()
@@ -495,6 +511,17 @@ class ThalEngine : public Engine {
   std::deque<Line> fLines;  // meter lines since the UI last looked (task NPF: every one becomes a scrolling column)
   uint64_t fSeq = 0;
   std::vector<std::string> fIds;
+  // the loop's passes since playback started: the engine's frame jumped back
+  void countPass(const thal::Position& p) {
+    if (!p.playing || p.heardFrame < 0) return;
+    if (fPassF >= 0 && p.heardFrame < fPassF && fLoop) ++fPass;
+    fPassF = p.heardFrame;
+  }
+  void restartPass() { fLastHeard = -1; fPassF = -1; fPass = 0; }
+  long long fPassF = -1;
+  int fPass = 0;
+  bool fLoop = false;
+  double fLoopA = 0, fLoopB = 0;
   long long fLastHeard = -1;
   double fAt = 0, fBpm = 120, fStopBeat = 0;
   TempoMap fHeard;       // the tempo changes of the song that sounds now (fMap: of the newest one)

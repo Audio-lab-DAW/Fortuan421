@@ -99,7 +99,7 @@ add_library(fn_core STATIC
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/about.cpp frame/relaunch.cpp
   core/ui/materials.cpp
-  song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/loudness.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
+  song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/notes.cpp song/ses.cpp song/live.cpp song/env_loop.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/loop_dock.cpp arrange/live_page.cpp arrange/dock_page.cpp arrange/dock_env.cpp arrange/takes.cpp arrange/take_lanes.cpp arrange/map_box.cpp arrange/hands.cpp clips/clips.cpp clips/slot_rec.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/loudness.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
@@ -129,14 +129,14 @@ target_link_libraries(fn_core PUBLIC ${CMAKE_DL_LIBS})
 # task NGP spectral: repair devices + spectral editor of audio clips (native/app/spectral/)
 target_sources(fn_core PRIVATE spectral/dsp.cpp spectral/repair.cpp spectral/edits.cpp spectral/view.cpp spectral/song_model.cpp)
 # task NGP (midiwin): Capture and Chord Match
-target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/chordmatch.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/windows.cpp)
+target_sources(fn_core PRIVATE midiwin/capture.cpp midiwin/chordmatch.cpp midiwin/sinks.cpp midiwin/midiwin.cpp midiwin/sound.cpp midiwin/windows.cpp)
 # task NGP samples: sample library (listening via the engine's aj_listen.h over al::js maths), clip log, their screens
 target_sources(fn_core PRIVATE samples/library.cpp samples/cliplog.cpp samples/views.cpp samples/install.cpp)
 set_source_files_properties(samples/library.cpp PROPERTIES INCLUDE_DIRECTORIES
   "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
   COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
 # stage 16: files, export, recording (own line so other stages' source lists do not collide)
-target_sources(fn_core PRIVATE files/audio.cpp files/files.cpp)
+target_sources(fn_core PRIVATE files/audio.cpp files/files.cpp files/note_rec.cpp files/record.cpp files/sound_keep.cpp)
 # shine 3.1.1 (LGPL-2.0-or-later, native/third_party/shine): the MP3 encoder of the export
 file(GLOB _shine_src ../third_party/shine/*.c)
 add_library(fn_shine STATIC ${_shine_src})

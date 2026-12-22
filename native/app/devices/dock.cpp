@@ -120,6 +120,7 @@ DevicesDock::DevicesDock() {
   fStrip->onKey = [this](const char* k, fm::Value v) { if (fTrack >= 0 && trackKey) trackKey(fTrack, k, std::move(v)); };
   fStrip->onToggle = [this](const char* k) { if (fTrack >= 0 && toggleTrack) toggleTrack(fTrack, k); };
   fStrip->onRecord = [this] { if (record) record(); };
+  fStrip->armed = [this] { return armed && armed(); };
   fStrip->onFxOn = [this] { fxOnOff(); };
   fStrip->onAB = [this](char act) { if (fTrack >= 0 && trackAB) trackAB(fTrack, act); };
   fMain->add<ChainArrow>()->width(18).height(214);

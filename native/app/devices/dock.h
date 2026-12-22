@@ -74,7 +74,8 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const char* key, fm::Value v)> trackKey;
   std::function<void(int track, char act)> trackAB;                      // the strip's A / B (Song::fxAB)
   std::function<void(int track, const char* key)> toggleTrack;
-  std::function<void()> record;
+  std::function<void()> record;   // the strip's record button: arms the track
+  std::function<bool()> armed;
   // the user's own presets: the text the prefs keep (own_presets.h), and asking for a name
   void setOwnPresets(const std::string& json);
   const OwnPresets& ownPresets() const { return fOwn; }

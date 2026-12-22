@@ -94,9 +94,9 @@ int pushAppChecks(const std::string& out) {
   check(p->button(Row1 + 2) == kGreen && has(p->lcd()[3], S->tracks[2].name.substr(0, 6)), "a track clicked in the app shows on the Push");
   press(Row1 + 1);
   press(Row2 + 1);
-  check(A->armTrack == S->tracks[1].id && p->button(Row2 + 1) == kPadRed, "a lower button arms the track in the app");
+  check(A->armed(S->tracks[1].id) && p->button(Row2 + 1) == kPadRed, "a lower button arms the track in the app");
   press(Row2 + 1);
-  check(A->armTrack.empty(), "and disarms it");
+  check(A->armedTracks().empty(), "and disarms it");
 
   // ---- the instrument's knobs
   const auto ds = app->controllers()->hub().model().devices(1);

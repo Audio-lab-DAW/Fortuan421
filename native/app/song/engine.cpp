@@ -14,6 +14,7 @@ namespace fn::song {
 namespace {
 EngineFactory gFactory = nullptr;
 bool gSimMeters = false;
+double gSimTake = 1;
 
 // the node ids of a scene: every {"id":"..","kind":".." object
 std::vector<std::string> sceneIds(const std::string& s) {
@@ -73,7 +74,7 @@ class SimEngine : public Engine {
   }
   bool loading() const override { return bool(fDone); }
   void play(double beat) override {
-    fPlaying = true; fFrom = beat; fT0 = -1;
+    fPlaying = true; fFrom = fLast = beat; fT0 = -1; fPass = 0;
     if (fRecording && fRecBeat < 0) fRecBeat = beat;
   }
   void stop() override { fFrom = fLast; fPlaying = false; }
@@ -83,8 +84,16 @@ class SimEngine : public Engine {
     if (!fPlaying) return fFrom;
     if (fT0 < 0) fT0 = now;
     double b = fMap.on() ? fMap.beatOf(fMap.secOf(fFrom) + now - fT0) : fFrom + (now - fT0) * fBpm / 60.0;
-    if (fLoop && fFrom < fB && b >= fB) b = fA + std::fmod(b - fA, fB - fA);
+    fPass = 0;
+    if (fLoop && fFrom < fB && b >= fB) { fPass = (int)std::floor((b - fA) / (fB - fA)); b = fA + std::fmod(b - fA, fB - fA); }
     return fLast = b;
+  }
+  double heardBeat(double age, int* pass) override {
+    double b = fLast - age * fBpm / 60.0;
+    int k = fPass;
+    if (fLoop && k > 0 && b < fA) { b += fB - fA; --k; }
+    if (pass) *pass = k;
+    return fPlaying ? b : NAN;
   }
   double bpm() const override { return fBpm; }
   bool launch(const std::string& track, const std::string& node, double at) override {
@@ -150,10 +159,10 @@ class SimEngine : public Engine {
       at += 6;
       size_t e = fRecTracks.find('"', at);
       std::string id = fRecTracks.substr(at, e - at), path = fRecDir + "/take-" + std::to_string(k++) + ".wav";
-      toneWav(path, 1.0, 48000);
+      toneWav(path, gSimTake, 48000);
       char b[64];
       std::snprintf(b, sizeof b, "%.6f", std::max(0.0, fRecBeat));
-      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":48000,\"rate\":48000}";
+      takes += std::string(takes.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"path\":\"" + jsonPath(path) + "\",\"beat\":" + b + ",\"frames\":" + std::to_string((int)(gSimTake * 48000)) + ",\"rate\":48000}";
     }
     fLater.push_back([done, takes] { done(true, "\"ok\":true,\"takes\":[" + takes + "]"); });
   }
@@ -170,6 +179,7 @@ class SimEngine : public Engine {
   double fRecBeat = 0;
   bool fRecording = false;
   bool fPlaying = false, fLoop = false;
+  int fPass = 0;
   double fFrom = 0, fT0 = -1, fBpm = 120, fA = 0, fB = 16, fLast = 0;
   std::vector<std::string> fIds;
   uint64_t fTick = 0;
@@ -178,6 +188,7 @@ class SimEngine : public Engine {
 
 std::unique_ptr<Engine> makeSimEngine() { return std::make_unique<SimEngine>(); }
 void setSimMeters(bool on) { gSimMeters = on; }
+void setSimTakeSeconds(double s) { gSimTake = s; }
 void setEngineFactory(EngineFactory f) { gFactory = f; }
 std::unique_ptr<Engine> makeEngine() { return gFactory ? gFactory() : makeSimEngine(); }
 

@@ -157,8 +157,13 @@ void PianoRoll::setKey(int r, int sc) {
 
 bool PianoRoll::openClip(const std::string& id) {
   song::Song* S = fS->song();
-  int ti, ci;
-  if (!S || !S->findClip(id, ti, ci) || !S->tracks[ti].clips[ci].midi) return false;
+  int ti;
+  const song::Clip* k = S ? S->anyClip(id, &ti) : nullptr;
+  if (!k || !k->midi || ti < 0) return false;
+  slotClip = S->findSlot(id, slotTrack, slotScene);
+  if (slotClip && inClip) { setHost(false); fInClipAfter = true; }  // a slot has no clip in the timeline to sit in: the panel below
+  else if (!slotClip && fInClipAfter) { fInClipAfter = false; setHost(true); }
+  if (fHostBtn) fHostBtn->setHidden(slotClip);
   const bool same = id == clipId;
   clipId = id;
   if (!same) { sel.clear(); ghost.clear(); }
@@ -178,8 +183,10 @@ void PianoRoll::close() {
   for (auto& h : fHeld) for (int p : h.second) preview(p, 0, false);
   fHeld.clear();
   clipId.clear();
+  slotClip = false;
   ghost.clear();
   setHidden(true);
+  if (fInClipAfter) { fInClipAfter = false; setHost(true); }
   relayout();
   rowFollow();
   fS->focus();
@@ -187,9 +194,10 @@ void PianoRoll::close() {
 
 void PianoRoll::loadNotes() {
   song::Song* S = fS->song();
-  int ti, ci;
-  if (!S || clipId.empty() || !S->findClip(clipId, ti, ci)) { if (!clipId.empty()) close(); return; }
-  const song::Clip& c = S->tracks[ti].clips[ci];
+  int ti = -1;
+  const song::Clip* k = S && !clipId.empty() ? S->anyClip(clipId, &ti) : nullptr;
+  if (!k || ti < 0) { if (!clipId.empty()) close(); return; }
+  const song::Clip& c = *k;
   track = ti;
   trackId = S->tracks[ti].id;
   color = S->tracks[ti].color;
@@ -246,16 +254,19 @@ void PianoRoll::commit(const char* label) {
   if (ok) {
     ++stats.commits;
     fS->timeline()->dropPictures();
-    fS->edited(true);
+    fS->edited(!slotClip);  // a slot's notes go to the engine as the launcher's clips, without loading the song again
   }
   fCommitting = false;
-  int ti, ci;
-  if (S->findClip(clipId, ti, ci)) { clipLen = S->tracks[ti].clips[ci].len; }
+  if (const song::Clip* k = S->anyClip(clipId)) clipLen = k->len;
   fCanvas->invalidate();
 }
 
 void PianoRoll::playheadTo(double b) {
   if (!isOpen()) return;
+  if (slotClip) {  // the place in the slot's own loop, while it plays
+    const song::LaunchState* st = fS->launcher().state(slotTrack);
+    b = st && st->playing == slotScene && clipLen > 0 ? std::fmod(std::max(0.0, b - st->since), clipLen) : -1;
+  }
   if (stepClip && fSteps) {
     const double P = steps.n * steps.res, cb = b - clipStart + clipOff;
     int st = cb < 0 || b > clipStart + clipLen ? -1 : (int)std::floor(std::fmod(cb, P) / steps.res);
@@ -405,6 +416,11 @@ void PianoRoll::pushToArrange() {
   v.ppb = fCanvas->ppb;
   v.x0 = fCanvas->x0 + songOff + shift / v.ppb;
   fS->viewChanged();
+}
+
+void PianoRoll::keyPlayed(int p, bool on) {
+  preview(p, on ? 0.8f : 0, on);
+  if (!trackId.empty()) fS->played(trackId, p, on ? 0.8f : 0, on, 0);  // Capture, Record
 }
 
 void PianoRoll::notePlayed(int p, float v, bool on) {
@@ -710,7 +726,7 @@ bool PianoRoll::key(const KeyEvent& e) {
       if (hit) {
         if (e.repeat) return true;
         for (auto& h : fHeld) if (h.first == e.key) return true;
-        for (int x : ps) { preview(x, 0.8f, true); notePlayed(x, 0.8f, true); }
+        for (int x : ps) keyPlayed(x, true);
         fHeld.push_back({e.key, ps});
         fCanvas->invalidate();
         return true;
@@ -724,7 +740,7 @@ bool PianoRoll::key(const KeyEvent& e) {
       unsigned mask = scale > 0 ? pr::scales()[scale].mask : 0xFFF;
       if (scaleLock && scale > 0) p = pr::snapToScale(p, root, mask);
       std::vector<int> ps = chords ? pr::chordOf(p, root, mask, 3) : std::vector<int>{p};
-      for (int x : ps) { preview(x, 0.8f, true); notePlayed(x, 0.8f, true); }
+      for (int x : ps) keyPlayed(x, true);
       fHeld.push_back({e.key, ps});
       fCanvas->pressedKey = p;
       fCanvas->invalidate();
@@ -763,7 +779,7 @@ bool PianoRoll::key(const KeyEvent& e) {
 bool PianoRoll::keyUp(const KeyEvent& e) {
   for (size_t i = 0; i < fHeld.size(); ++i)
     if (fHeld[i].first == e.key) {
-      for (int p : fHeld[i].second) { preview(p, 0, false); notePlayed(p, 0, false); }
+      for (int p : fHeld[i].second) keyPlayed(p, false);
       fHeld.erase(fHeld.begin() + i);
       fCanvas->pressedKey = -1;
       fCanvas->invalidate();

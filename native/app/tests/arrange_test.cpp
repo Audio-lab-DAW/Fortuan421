@@ -380,7 +380,7 @@ int main(int argc, char** argv) {
     clickAt(A->headers()->buttonRect(2, 3));
     check(edited == 2 && A->selTrack == 2, "the header's e button selects the track and asks for its devices");
     clickAt(A->headers()->buttonRect(2, 2));
-    check(A->armTrack == S->tracks[2].id, "the header's record button arms the track");
+    check(A->armed(S->tracks[2].id) && A->armedTracks().size() == 1, "the header's record button arms the track");
     {  // task SPB: the engine always knows which tracks must answer at once
       auto live = [&](std::vector<int> want) {
         std::vector<std::string> w;
@@ -392,7 +392,7 @@ int main(int argc, char** argv) {
       A->selectTrack(4);
       check(live({2, 4}), "selecting another track: both are live");
       clickAt(A->headers()->buttonRect(2, 2));
-      check(A->armTrack.empty() && live({2}), "disarmed: only the selected track is live");
+      check(A->armedTracks().empty() && live({2}), "disarmed: only the selected track is live");
       A->selectTrack(4);
       check(live({4}), "the selection moves on: the old track is not live any more");
       A->selectTrack(2);

@@ -9,6 +9,7 @@
 #include "midiwin/capture.h"
 #include "midiwin/chordmatch.h"
 #include "midiwin/sinks.h"
+#include "midiwin/sound.h"
 
 namespace fn::frame { class AppFrame; class Prefs; class Registry; }
 namespace fn::ui { class ArrangeScreen; }
@@ -21,6 +22,7 @@ class Hub {
   ~Hub();
   CaptureRing ring;
   ChordMatch cm;
+  SoundBuffer sound;                      // the last seconds you heard (files/sound_keep.cpp wires it)
   NoteSink* sink = nullptr;               // where captures go (SongSink in the app, a test sink in tests)
   std::function<double()> clock;          // seconds (steady clock by default)
   // Chord Match's notes: half 0 = chords (top track), 1 = notes (bottom track); track = its id ("" = the selected track).
@@ -29,8 +31,11 @@ class Hub {
   PadSink* push = nullptr;                // the Push profile (controllers stage) when one is connected
 
   // ---- note source: call these for every note played and controller moved on a track
-  void noteOn(const std::string& track, int p, float v);
-  void noteOff(const std::string& track, int p);
+  // age = how many seconds ago the key moved (a MIDI message's own time)
+  void noteOn(const std::string& track, int p, float v, double age = 0);
+  void noteOff(const std::string& track, int p, double age = 0);
+  // task RECB: every note also goes here with the song beat it was heard at (NaN = stopped) and the loop's pass (Record)
+  std::function<void(const std::string& track, int p, float v, bool on, double beat, int pass)> onNote;
   void control(const std::string& track, const std::string& label, int cc, double value);
   double now() const { return clock ? clock() : 0; }
   uint64_t version = 0;                   // grows with every change the windows show
@@ -41,7 +46,8 @@ class Hub {
   // task CPH: chosen notes dragged out of the Capture window, dropped on track index `track` at song beat `beat` (one undo step)
   std::string placeAt(const std::vector<uint64_t>& ids, int track, double beat, const std::string& playedOn);
   // where a drop at a window point lands on the arrangement (set by install(); null = drop at the playhead on the selected track)
-  struct DropSpot { bool ok = false; int track = -1; double beat = 0; SkRect row = SkRect::MakeEmpty(); float ppb = 12; };
+  struct DropSpot { bool ok = false; int track = -1; double beat = 0; SkRect row = SkRect::MakeEmpty(); float ppb = 12;
+    double page = -1; };  // page >= 0: over the Live page beside the song, at this beat of it (dropped files go there)
   std::function<DropSpot(SkPoint win)> dropAt;
   std::string currentTrack() const;       // the track the capture follows (the selected one's id)
   int waiting() const;                    // notes of the last phrase not placed yet

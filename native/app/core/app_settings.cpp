@@ -180,8 +180,14 @@ void AppCore::wireSettings() {
     w.invert = p.flag("arrange.zoomInvert");
     w.pinch = p.flag("arrange.pinch");
     fArr->wheel = w;
+    fArr->setGridStyle(false, p.text("arrange.gridAfter"));
+    fArr->setGridStyle(true, p.text("arrange.gridDock"));
   };
+  if (const std::string b = p.text("clips.recordBars"); !b.empty()) fArr->hSlotRec().bars = std::clamp(std::atoi(b.c_str()), 0, 8);
+  fArr->hSlotRec().overdub = p.text("clips.overdub") == "on";
+  fArr->live()->pads = p.text("live.pads") != "off";
   wheel();
+  fArr->onPref = [this](const char* key, const std::string& v) { if (fFrame->prefs.text(key) != v) fFrame->prefs.set(key, frame::Json(v)); };
 
   // ---- the outputs and inputs of this computer, as drop-downs
   frame::settingChoices()["audio.output"] = {"|System default"};
@@ -196,7 +202,11 @@ void AppCore::wireSettings() {
       const std::string uid = x.get("uid"), name = x.get("name", uid);
       if (uid.empty() || uid.find('|') != std::string::npos) continue;
       if (x.getNum("outChannels") > 0) out.push_back(uid + "|" + name);
-      if (x.getNum("inChannels") > 0) in.push_back(uid + "|" + name);
+      const int ch = (int)x.getNum("inChannels");
+      if (ch <= 0) continue;
+      in.push_back(uid + "|" + name);
+      frame::inputChannels()[uid] = ch;
+      if (x.getNum("id") == j.getNum("defaultInput", -1)) frame::inputChannels()[""] = ch;
     }
     frame::settingChoices()["audio.output"] = out;
     frame::settingChoices()["audio.input"] = in;
@@ -211,6 +221,7 @@ void AppCore::wireSettings() {
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(true);
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter") sendListen();
     else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion") { applyRates(); fUi.invalidateAll(); }
+    else if (id == "audio.input") fFiles2->syncMonitor(true);
     else if (id.rfind("arrange.", 0) == 0) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));

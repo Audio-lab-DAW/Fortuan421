@@ -10,6 +10,7 @@
 #include "devices/song_link.h"
 #include "edits.h"
 #include "json.h"
+#include "ctl/midi.h"
 #include "midiwin/midiwin.h"
 #include "mixer/mixer.h"
 #include "pianoroll/note_ops.h"
@@ -45,7 +46,7 @@ std::vector<CTrack> SongModel::tracks() {
     c.group = t.kind == "group";
     c.mute = t.mute;
     c.solo = t.solo;
-    c.arm = fArr.armTrack == t.id;
+    c.arm = fArr.armed(t.id);
     c.drum = c.inst && (str(s->trackValue((int)r.size()).get("inst").get("preset")) == "drums" ||
                         t.name.find("rum") != std::string::npos || t.name.find("Kit") != std::string::npos);
     r.push_back(c);
@@ -66,10 +67,8 @@ void SongModel::selectTrack(int i) {
 
 void SongModel::setArm(int i, bool on) {
   const std::string id = idOf(i);
-  if (id.empty() || (fArr.armTrack == id) == on) return;
-  fArr.armTrack = on ? id : "";
-  fArr.syncLiveTracks();  // heard without the look-ahead
-  fArr.headers()->invalidate();
+  if (id.empty() || fArr.armed(id) == on) return;
+  fArr.arm(id, on);
 }
 void SongModel::newTrack() { run("track.newInstrument"); }
 void SongModel::setMute(int i, bool on) {
@@ -188,8 +187,7 @@ void SongModel::note(int track, bool on, int pitch, float vel) {
   const std::string id = idOf(track);
   if (id.empty()) return;
   fArr.engine().live(id, on ? "on" : "off", pitch, vel);
-  if (on) midiwin::hub().noteOn(id, pitch, vel);  // Capture hears what is played
-  else midiwin::hub().noteOff(id, pitch);
+  fArr.played(id, pitch, vel, on, midiEventAge());  // Capture and Record hear it too
 }
 void SongModel::pressure(int track, int pitch, float v) {
   const std::string id = idOf(track);

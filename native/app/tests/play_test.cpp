@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "song/engine.h"
+#include "song/launcher.h"
 #include "plugins/plugins.h"
 #include "song/song.h"
 
@@ -146,6 +147,124 @@ int main(int argc, char** argv) {
     e->liveTracks({});
     std::this_thread::sleep_for(std::chrono::milliseconds(700));
     need(num(e->statusJson(), "\"liveNodes\":") == 0, "it goes back when nothing is live");
+  }
+  // the clip launcher: a slot takes over on its beat, sounds while the song's own clips are silent, and hands the track back
+  {
+    int ti = -1;
+    for (size_t i = 0; i < s.tracks.size() && ti < 0; ++i)
+      if (!s.tracks[i].bus && !s.tracks[i].mute) for (auto& c : s.tracks[i].clips) if (c.midi && c.notes.size() > 3 && c.len >= 4) { ti = (int)i; break; }
+    if (ti >= 0) {
+      const std::string tid = s.tracks[ti].id;
+      std::string from;
+      for (auto& c : s.tracks[ti].clips) if (c.midi && c.notes.size() > 3 && c.len >= 4) { from = c.id; break; }
+      auto num = [&](const char* k) { std::string st = e->statusJson(); size_t l = st.find("\"launch\":{"); l = l == std::string::npos ? l : st.find(k, l); return l == std::string::npos ? -1.0 : std::atof(st.c_str() + l + std::strlen(k)); };
+      const std::string sc = s.addScene("Launch check");
+      s.slotFromClip(from, sc, false);
+      s.setQuant(-1);  // the next beat
+      fn::song::Launcher L;
+      L.bind(&s, e.get());
+      L.transport = true;
+      e->play(0);
+      auto t1 = std::chrono::steady_clock::now();
+      auto now = [&] { return e->beat(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()); };
+      auto run = [&](double seconds, const std::function<bool()>& until) {
+        t1 = std::chrono::steady_clock::now();
+        float top = 0;
+        while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count() < seconds && !(until && until())) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(8));
+          e->poll();
+          L.update(now());
+          if (e->meters(m)) for (auto& [id, v] : m) if (id == tid) top = std::max(top, std::max(v.l, v.r));
+        }
+        return top;
+      };
+      run(0.3, nullptr);
+      const double refused = num("\"refused\":");
+      need(refused >= 0, "the engine counts launches");
+      need(L.launch(tid, sc, now()), "a slot launches");
+      need(!e->takeReload(), "the engine takes the launch while playing");
+      run(3, [&] { const auto* st = L.state(tid); return st && st->playing == sc; });
+      need(L.state(tid) && L.state(tid)->playing == sc, "it plays from its beat");
+      const float loud = run(60 / s.bpm * std::min(16.0, s.ses.slot(tid, sc)->len), nullptr);
+      need(loud > 0.001f, "the launched clip sounds");
+      need(num("\"refused\":") == refused && !e->takeReload(), "no launch is refused");
+      L.stop(tid, now());
+      run(3, [&] { const auto* st = L.state(tid); return st && st->playing.empty(); });
+      L.back(tid, now());
+      run(3, [&] { return !L.state(tid); });
+      need(!L.state(tid), "the track goes back to the song");
+      // an audio slot: a tone, whose own clip lies far behind the playhead
+      std::vector<float> tone(48000);
+      for (size_t i = 0; i < tone.size(); ++i) tone[i] = 0.4f * std::sin(float(i) * 0.0576f);
+      std::string aerr;
+      int at = -1;
+      const std::string buf = s.addAudio(tone, tone, 48000, aerr), clip = buf.empty() ? "" : s.addAudioClip(-1, buf, 400, "Tone", &at);
+      need(!clip.empty() && at >= 0, "an audio clip for the launcher");
+      if (!clip.empty() && at >= 0) {
+        const std::string aid = s.tracks[at].id;
+        need(s.slotFromClip(clip, sc, false), "an audio clip goes into a slot");
+        e->stop();
+        done = false;
+        s.writeAudio(dir + "/audio", aerr);
+        e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool o, std::string r) { done = true; ok = o; res = r; });
+        for (int i = 0; i < 200 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+        need(done && ok, "the scene with the audio track loads");
+        L.bind(&s, e.get());
+        L.transport = true;
+        e->play(0);
+        float heard = 0;
+        auto listen = [&](double seconds) {
+          auto a = std::chrono::steady_clock::now();
+          heard = 0;
+          while (std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count() < seconds) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+            e->poll();
+            L.update(now());
+            if (e->meters(m)) for (auto& [id, v] : m) if (id == aid) heard = std::max(heard, std::max(v.l, v.r));
+          }
+        };
+        listen(0.3);
+        need(heard < 0.001f, "the audio track is silent before the launch");
+        L.launch(aid, sc, now());
+        listen(1.5);
+        need(!e->takeReload(), "an audio slot is not refused");
+        need(heard > 0.05f, "the launched audio clip sounds");
+        L.back(aid, now());
+        // a Live page of one bar with the tone in its second half: it loops, sounds there and is silent before
+        e->stop();
+        L.reset();
+        L.transport = false;
+        need(s.copyToLive({clip}) == 1, "the tone goes to the Live page");
+        s.showLive(true);
+        s.setLiveBars(1);
+        const std::string onPage = s.tracks[at].clips.empty() ? "" : s.tracks[at].clips[0].id;
+        need(!onPage.empty() && s.setClipEdges(onPage, 2, 6, false), "it is on the page");
+        done = false;
+        e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool o, std::string r) { done = true; ok = o; res = r; });
+        for (int i = 0; i < 200 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+        need(done && ok, "the Live page loads");
+        e->setLoop(true, 0, s.liveBeats());
+        e->play(0);
+        float early = 0, late = 0;
+        int passes = 0;
+        double was = 0;
+        auto t1 = std::chrono::steady_clock::now();
+        while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count() < 2.5 * 4 * 60 / s.bpm) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(8));
+          e->poll();
+          const double b = now();
+          if (b < was - 1) ++passes;
+          was = b;
+          if (e->meters(m)) for (auto& [id, v] : m) if (id == aid) {
+            if (b > 1 && b < 1.8) early = std::max(early, std::max(v.l, v.r));
+            if (b > 2.4 && b < 3.8) late = std::max(late, std::max(v.l, v.r));
+          }
+        }
+        need(passes == 2, "the Live page loops");
+        need(late > 0.05f && early < late * 0.25f, "its clip sounds at its place on the page");
+        s.showLive(false);
+      }
+    }
   }
   const double cpu = e->engineLoad();
   need(cpu > 0 && cpu < 1000, "the engine's load is measured");

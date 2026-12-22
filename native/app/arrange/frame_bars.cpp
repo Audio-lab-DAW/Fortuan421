@@ -457,7 +457,7 @@ bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
     if (fEnd) z = std::max(a + 4, fB0 + bars * 4); else a = std::clamp(fB0 + bars * 4, 0.0, z - 4);
     if (a != S->loopA || z != S->loopB) {
       S->setLoop(S->loopOn, a, z, true);
-      fS->engine().setLoop(S->loopOn, a, z);
+      fS->hRestoreLoop();
       invalidate();
       fS->timeline()->invalidate();
       fS->ruler()->invalidate();
@@ -1003,7 +1003,7 @@ void ArrangeScreen::buildBottom() {
   stopB->litTop = 0xff9da1aa;
   stopB->litBot = 0xff7c808a;
   stopB->tip = "Stop. Press twice quickly to go to the start";
-  auto* playB = tbtn(&kPlay, 0xff3ecf8e, [this] { togglePlay(); });
+  auto* playB = tbtn(&kPlay, 0xff3ecf8e, [this] { pressPlay(); });
   fPlayBtn = playB;
   playB->litTop = SkColorSetARGB(70, 62, 207, 142);
   playB->tip = "Play / stop (Space). Right-click: the button's flash";
@@ -1012,8 +1012,11 @@ void ArrangeScreen::buildBottom() {
     if (fPlayFlash > 0) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB((int)(150 * fPlayFlash), 62, 207, 142)));
   };
   auto* recB = tbtn(&kRec, 0xffff5a5a, [this] { if (runCmd) runCmd("transport.record"); });
-  recB->tip = "Record (R): arm a track first. Right-click: record what this computer plays";
+  recB->onFn = [this] { return cmdOn && cmdOn("transport.record"); };
+  recB->litTop = SkColorSetARGB(120, 216, 64, 74);
+  recB->tip = "Record (R): onto the armed tracks, or the selected one. With the loop on, every pass becomes a take. Right-click: punch, quantize, takes, record what this computer plays";
   recB->onRightClick = [this, recB] { recordMenu(recB); };
+  fRecordB = recB;
   // capture and the keyboard piano
   WebGroup* gc = group(76);
   auto* cap = gc->add<WebButton>("", nullptr, [this] { if (runCmd) runCmd("capture.window"); });

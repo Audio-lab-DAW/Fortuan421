@@ -275,6 +275,18 @@ void ArrangeScreen::recordMenu(View* at) {
     v.back().check = true;
     v.back().checked = cmdOn && cmdOn("rec.computerSong");
   }
+  v.push_back({"-"});
+  for (auto [name, id] : {std::pair{"Punch in and out: only between the locators", "rec.punch"}, std::pair{"Quantize notes while recording", "rec.quantize"},
+                          std::pair{"Loop recording of notes: one take lane per pass", "rec.midiTakes"}}) {
+    const size_t n = v.size();
+    addCmd(v, name, id);
+    if (v.size() > n) { v.back().check = true; v.back().checked = cmdOn && cmdOn(id); }
+  }
+  MenuItem d;
+  d.label = "Disarm all tracks";
+  d.disabled = armedTracks().empty();
+  d.run = [this] { disarmAll(); };
+  v.push_back(d);
   addControlItems(v, "transport.record");
   openBarMenu(at, std::move(v));
 }

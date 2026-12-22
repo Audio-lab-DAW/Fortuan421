@@ -354,6 +354,20 @@ void installMoreCommands(AppCore& app) {
         m.run = [setSnap, v] { setSnap(v); };
         items.push_back(m);
       }
+      if (ui::ArrangeScreen* a = ap->arrangement()) {
+        items.push_back({"-"});
+        ui::MenuItem out;
+        out.label = "Outside the song";
+        for (const auto& s : ui::LoopDock::rightStyles()) {
+          ui::MenuItem m;
+          m.label = s.name;
+          m.check = true;
+          m.checked = a->dock()->gridR == s.id;
+          m.run = [a, id = std::string(s.id)] { a->setGridStyle(false, id); };
+          out.kids.push_back(m);
+        }
+        items.push_back(out);
+      }
       ui::openMenu(ap->ui(), items, {200, 60});
     });
   C("tools.menu", "Pick a tool (pointer or scissors)", "Edit", "tool pointer scissors", [ap, A] {
@@ -380,7 +394,7 @@ void installMoreCommands(AppCore& app) {
     if (hi <= lo) { a->window()->notify("Select clips to loop", 0); return; }
     s->setLoop(true, lo, hi);
     a->edited(false);
-    a->engine().setLoop(true, lo, hi);
+    a->hRestoreLoop();
   });
   C("loop.sel", "Loop the selected clips", "Transport", "loop selection clips", loopSel);
   C("time.loop", "Loop the selected range or clips", "Transport", "loop range", loopSel);
@@ -709,17 +723,32 @@ void installMoreCommands(AppCore& app) {
   C("ses.stopAll", "Clip launcher: stop all clips", "Transport", "launcher stop all", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().stopAll(a->beatNow()); }));
   C("ses.fromSections", "Clip launcher: scenes from the sections", "Edit", "launcher scenes sections", S([](ui::ArrangeScreen* a, song::Song* s) {
       int n = s->scenesFromSections();
-      a->edited(false);
+      a->hEdited(false);
       a->window()->notify(n ? std::to_string(n) + " scenes made from the sections" : "The song has no sections", n ? 1 : 0);
     }));
   C("ses.capture", "Clip launcher: capture the selection as a scene", "Edit", "launcher capture scene", S([](ui::ArrangeScreen* a, song::Song* s) {
-      auto sel = a->selected();
-      if (sel.empty()) { a->window()->notify("Select clips to capture", 0); return; }
-      std::string sc = s->addScene("Captured");
+      // the selected clips' range on their tracks, else the section at the playhead on every track
+      double lo = 1e300, hi = -1;
+      std::vector<std::string> only;
+      std::string name;
+      for (const std::string& id : a->sel) {
+        int t, c;
+        if (!s->findClip(id, t, c)) continue;
+        const song::Clip& k = s->tracks[t].clips[c];
+        lo = std::min(lo, k.start);
+        hi = std::max(hi, k.start + k.len);
+        only.push_back(s->tracks[t].id);
+      }
+      if (only.empty()) {
+        const double p = a->beatNow();
+        for (const song::Section& x : s->sections) if (p >= x.start - 1e-6 && p < x.start + x.len - 1e-6) { lo = x.start; hi = x.start + x.len; name = x.name; break; }
+        if (hi < 0) { a->window()->notify("Select some clips first, or put the playhead inside a section.", 0); return; }
+      }
+      if (name.empty()) name = "Bars " + std::to_string((int)std::floor(lo / 4 + 1e-6) + 1) + " to " + std::to_string((int)std::floor((hi - 1e-6) / 4) + 1);
       int n = 0;
-      for (auto& id : sel) n += s->slotFromClip(id, sc, false) ? 1 : 0;
-      a->edited(false);
-      a->window()->notify("Scene with " + std::to_string(n) + " clip" + (n == 1 ? "" : "s"), 1);
+      if (s->captureScene(lo, hi, only, name, &n).empty()) { a->window()->notify("Nothing to capture there: no clips in that range.", 0); return; }
+      a->hEdited(false);
+      a->window()->notify("New scene " + s->ses.scenes.back().name + " with " + std::to_string(n) + " clip" + (n == 1 ? "." : "s."), 1);
     }));
 
   // ---- files (stage 16 names of the page)

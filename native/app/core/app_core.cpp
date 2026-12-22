@@ -142,7 +142,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->toggleTrack(t, k);
     if (song::Song* s = fArr->song()) fDevices->setTracks(s->value().get("tracks"));
   };
-  fDevices->record = [this] { fFrame->cmds.run("transport.record"); };
+  fDevices->record = [this] { fFrame->cmds.run("rec.arm"); };
+  fDevices->armed = [this] { song::Song* s = fArr->song(); return s && fDevTrack >= 0 && fDevTrack < (int)s->tracks.size() && fArr->armed(s->tracks[(size_t)fDevTrack].id); };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
@@ -331,6 +332,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
                       "Samples: your folders, Find similar, Fits this song");
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
+  fArr->onArmed = [this, monitor = fArr->onArmed] { if (monitor) monitor(); fDevices->invalidate(); };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states
   fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
@@ -789,9 +791,10 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     // task NGP2: on the track row and the snapped beat under the pointer (the Capture drop's spot), else at the playhead
     midiwin::Hub::DropSpot d;
     if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()));  // window points, as pointer events
-    double at = d.ok ? d.beat : fArr->cursor();
+    const bool page = d.ok && d.page >= 0;
+    double at = page ? d.page : d.ok ? d.beat : fArr->cursor();
     for (const std::string& p : paths) {
-      bool ok = d.ok ? fFiles2->placeAudioAt(p, d.track, at, err) : fFiles2->placeAudio(p, err);
+      bool ok = d.ok ? fFiles2->placeAudioAt(p, d.track, at, err, page) : fFiles2->placeAudio(p, err);
       if (!ok) continue;
       ++n;
       if (d.ok && fArr->song()) {  // the next file of the same drop goes after this one, on the same track
@@ -799,8 +802,10 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
         if (fArr->selTrack >= 0 && fArr->selTrack < (int)S->tracks.size()) {
           d.track = fArr->selTrack;
           double next = at;
-          for (auto& c : S->tracks[d.track].clips) if (std::fabs(c.start - at) < 1e-9) next = std::max(next, c.start + c.len);
+          const auto& on = page ? S->livePageClips[S->tracks[d.track].id] : S->tracks[d.track].clips;
+          for (auto& c : on) if (std::fabs(c.start - at) < 1e-9) next = std::max(next, c.start + c.len);
           at = next;
+          if (page && at >= S->liveBeats()) at = d.page, d.track = -1;  // the page is full there: the next file gets a new track
         }
       }
     }
