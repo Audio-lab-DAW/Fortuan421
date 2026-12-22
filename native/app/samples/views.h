@@ -27,6 +27,8 @@ class SampleHost {
   virtual void stopPreview() {}
   // To a track: the sample as an audio clip on the selected track at the playhead. false + why when it cannot.
   virtual bool insert(const Sample& s, std::string* why) = 0;
+  // To Sampler: the sample on every key of a new Sampler track. false + why when it cannot.
+  virtual bool toSampler(const Sample&, std::string* why) { if (why) *why = "There is no Sampler here"; return false; }
   virtual void pickFolder(std::function<void(const std::string&)> done) = 0;
 };
 
@@ -49,6 +51,7 @@ class SampleBrowser : public ui::View {
   bool similarMode() const { return !fSimTo.empty() || fSimSong; }
   void previewSelected();
   void insertSelected();
+  void samplerSelected();
   bool songTempo = true;  // preview at the song's tempo
   void refresh();         // rebuild the rows from the library (also on wake when it changed)
   void wake(double now) override;

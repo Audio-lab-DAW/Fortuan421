@@ -123,6 +123,7 @@ struct InClipEdit {
   virtual void paintClip(SkCanvas* c, const Ctx& x) = 0;
   virtual bool press(int phase, SkPoint p, uint32_t mods, int clicks) = 0;
   virtual void close() = 0;
+  virtual View* bar() = 0;                        // its round bar
 };
 
 class ArrangeScreen : public View, public ClipsHost {
@@ -267,7 +268,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // "0.125" (beats), "t16" (1/16 triplets), "hits" (only hits on other tracks), "free"; hits = also snap to other tracks' hits
   std::string wzSnap = "song";
   bool wzSnapHits = true;
-  std::function<void()> onWarpPrefs;  // the app keeps the two in its settings
+  double wzAmount = 1;    // how far the warp bar's Quantize pulls a marker, 0..1
+  double wzSens = 0.5;    // Find Hit Markers: 0 = only the loudest starts, 1 = quiet ones too
+  std::function<void()> onWarpPrefs;  // the app keeps them in its settings
+  double warpSel = -1;    // the marker last taken in the warp view (its second in the recording): Delete removes it; -1 = none
+  bool deleteWarpMarker(const std::string& clipId, double s);  // not the first and last: they hold the clip's ends
   double wzSnapBeat(double songBeat, bool free, const std::string& clipId) const;  // a dragged warp marker's song beat
   ArrView fWzView;
   double picFp = 0;   // the ppb of the fit: zoom stays within 0.45x..8x of it while the editor is in the clip (picZoomF)
@@ -319,7 +324,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::set<std::string> trackSel;
   std::vector<int> severalTracks(int track) const;     // the selected ones when `track` is one of two or more, else empty
   void setTrackSel(std::set<std::string> ids);
-  void clipMenu(const std::string& id, SkPoint at);
+  void clipMenu(const std::string& id, SkPoint at, double marker = -1);  // marker: a warp marker under the pointer (its second)
   void renameTrack(int track);                       // a text field on its name (task W1-C, track_name.cpp)
   void endNameEdit();                                // keeps what was typed
   void trackColor(int track, SkPoint at, bool members = false);  // the colour pop-up; members = a group and all in it
@@ -577,6 +582,9 @@ class ArrangeScreen : public View, public ClipsHost {
   // drawn on a clip
   std::function<void()> onClipsChanged;
   std::function<void(const std::string& clipId, std::vector<MenuItem>& items)> clipMenuExtra;
+  std::function<bool(const std::string& name, const std::string& buf)> sampleToSampler;  // a sound of the song on a new Sampler track
+  std::function<bool(const std::vector<std::string>& ids)> glueAudio;  // audio that is not one recording end to end (rest/bounce.cpp)
+  const std::vector<fm::Value>& clipboard() const { return fClipboard; }
   std::function<std::vector<MenuItem>(const std::string& clipId, std::vector<MenuItem> own)> clipMenuBuild;  // the menu's final order (rest/clip_menu.cpp)
   std::function<void(SkCanvas*, const Ctx& x, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
   // the Gain Line device's "Draw on clips": a press on an audio clip's body goes there first (phase 0 press, 1 drag, 2 up;
@@ -588,9 +596,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // task NGP8: a tool whose gestures live outside the arrangement (the Pitch tool): phase 0 press, 1 drag, 2 up, on an audio
   // clip (its rectangle in the timeline); false on the press = the arrangement handles it as the pointer would
   std::function<bool(int phase, const std::string& clipId, SkPoint p, const SkRect& clip, uint32_t mods, int clicks)> toolGesture;
+  std::function<void()> onInClip;  // an editor in a clip opened, closed or moved (the mode bar, rest/clip_modes.cpp)
   InClipEdit* inClip = nullptr;   // an editor that lives inside an audio clip (the Pitch tool, rest/pitch_bar.cpp)
   bool editingIn(const std::string& clipId) const { return inClip && !clipId.empty() && inClip->clipId() == clipId; }
   void rowsChanged() { updateRows(); viewChanged(); }
+  void showView(const ArrView& v) { fV = v; rowsChanged(); }
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }
@@ -1035,6 +1045,8 @@ class ArrTimeline : public View {
   double fB0 = 0;
   bool fRight = false;                      // the drag began with the right button
   int fRow0 = 0, fDotIdx = -1;
+  double fDotS = -1;  // the warp marker a right press was on
+  double warpMarkerAt(const song::Clip& c, const ArrHit& h, float x) const;
   int fLaneTrack = -1, fLaneIdx = -1;      // the take lane under the press
   bool fMoved = false, fCopy = false, fCopied = false;
   bool fLink = false;                       // task NGP7: Alt+Shift-drag = linked copies

@@ -122,6 +122,8 @@ bool PitchBar::open(const std::string& id) {
   if (PianoRoll* R = fS->pianoRoll(); R && R->isOpen() && R->inClip) R->close();  // one editor in a clip at a time
   if (fS->audioBar()) fS->audioBar()->close();
   if (fS->tool == ArrangeScreen::Tool::Warp) fS->setTool(ArrangeScreen::Tool::Pointer);
+  if (fS->inClip && fS->inClip != this) fS->inClip->close();
+  fS->inClip = this;
   fId = id;
   fTrack = t;
   fKey.clear();

@@ -634,7 +634,7 @@ const std::vector<std::string>& ids() {
     "sq.cleanAll", "sq.classicAll", "lt.nudgeEarly", "lt.nudgeLate", "lt.nudgeReset", "inst.acen.setB", "inst.acen.ab", "inst.quasar.setB",
     "inst.quasar.ab", "fx.blackHole.setB", "fx.blackHole.ab", "inst.acen.abduct", "inst.acen.loadSample", "inst.fila.render",
     "inst.rmat.render", "inst.latt.render", "inst.mlth.render", "inst.topo.render", "inst.acen.render", "inst.cortex.render",
-    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "note.chance", "note.expr",
+    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "edit.bounce", "edit.pasteAudio", "note.chance", "note.expr",
     "auto.range", "auto.piece", "fx.fair", "fx.fairOff", "ses.record",
     // part B
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
@@ -669,6 +669,7 @@ void install(AppCore& app) {
   installRacks(app, C);
   installPitch(app, C);
   installClipMenu(app);
+  installBounce(app, C);
   installSync(app, C);
   installRecComputer(app, C);
 }

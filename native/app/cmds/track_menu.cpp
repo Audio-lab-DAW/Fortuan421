@@ -60,25 +60,6 @@ int gBusy = 0;
 
 struct Take { std::shared_ptr<files::Pcm> pcm; std::string flac; double gainDb = 0; };
 
-// the track's automation for its recording: the fader, the pan and the sends stay with the live track; `fxToo` false = the
-// effects are not in the recording either
-std::string recordingAuto(const Song& S, int ti, bool fxToo) {
-  Song::AutoArgs a;
-  for (int b : S.trackBlock(ti)) a.only.push_back(S.tracks[b].id);
-  Value L;
-  std::string err;
-  if (!fm::json::read(S.autoListJson(a), L, err)) return "[]";
-  std::vector<Value> out;
-  for (size_t i = 0; i < L.size(); ++i) {
-    const Value v = L.at(i);
-    const std::string n(v.get("n").str()), k(v.get("k").str());
-    if (!std::count(a.only.begin(), a.only.end(), n) || k == "send") continue;
-    if (n == S.tracks[ti].id && (k == "vol" || k == "pan" || (k == "fx" && !fxToo))) continue;
-    out.push_back(v);
-  }
-  return fm::json::toText(fm::makeArr(std::move(out)));
-}
-
 // done(take) on the UI thread; take.pcm null = it did not work (why says what)
 void record(AppCore& app, int ti, Song::Render mode, bool mixer, std::function<void(Take, std::string why)> done) {
   ui::ArrangeScreen* A = app.arrangement();
@@ -180,6 +161,24 @@ std::vector<int> toFreeze(const Song& S, const std::vector<int>& in) {
   return v;
 }
 }  // namespace
+
+std::string recordingAuto(const Song& S, int ti, bool fxToo) {
+  Song::AutoArgs a;
+  for (int b : S.trackBlock(ti)) a.only.push_back(S.tracks[b].id);
+  Value L;
+  std::string err;
+  if (!fm::json::read(S.autoListJson(a), L, err)) return "[]";
+  std::vector<Value> out;
+  for (size_t i = 0; i < L.size(); ++i) {
+    const Value v = L.at(i);
+    const std::string n(v.get("n").str()), k(v.get("k").str());
+    if (!std::count(a.only.begin(), a.only.end(), n) || k == "send") continue;
+    if (n == S.tracks[ti].id && (k == "vol" || k == "pan" || (k == "fx" && !fxToo))) continue;
+    out.push_back(v);
+  }
+  return fm::json::toText(fm::makeArr(std::move(out)));
+}
+
 
 bool freezing() { return gBusy > 0; }
 

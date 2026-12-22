@@ -186,10 +186,14 @@ class SongModel : public SpectralModel {
   std::string fDir;
 };
 
+std::weak_ptr<SongModel> gModel;
 }  // namespace
+
+SpectralModel* installedModel() { return gModel.lock().get(); }
 
 void install(frame::Registry& r, ui::Window& w, ui::ArrangeScreen* arr) {
   auto m = std::make_shared<SongModel>(arr, w);
+  gModel = m;
   registerCommands(r, w, [m]() -> SpectralModel* { return m.get(); });
   auto before = arr->onSongChanged;
   arr->onSongChanged = [before, m] { if (before) before(); editorSongChanged(m.get()); };

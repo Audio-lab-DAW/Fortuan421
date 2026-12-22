@@ -23,9 +23,11 @@ class ArrangeSampleHost : public SampleHost {
   bool preview(const Sample& s, double rate, std::string* why) override;
   bool insert(const Sample& s, std::string* why) override;
   void stopPreview() override;
+  bool toSampler(const Sample& s, std::string* why) override;
   void pickFolder(std::function<void(const std::string&)> done) override;
 
  private:
+  std::string intoSong(const Sample& s, std::string* why);
   Host& fHost;
   ui::ArrangeScreen* fArr;
 };
