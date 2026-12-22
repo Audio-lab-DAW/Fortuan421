@@ -1,3 +1,4 @@
+v1.833 The automation button on a track shows an arrow down while its lanes are open, and the lanes open and close with a short, quick slide. With Fewer animations or Reduce motion they are there at once.
 v1.833 The devices of a track always open from the start. They no longer open half cut off, and a device you add comes into view as a whole.
 v1.833 The stem splitter lets you listen before anything is added. When a split is done, every stem and the original have a play button. Start another one while one plays and it goes on from the same place, so you can compare them, or click in a waveform to hear it from there. Switch off what you don't need and press Add.
 v1.833 Stems split from a clip take the place of that clip on the timeline, at the same spot and level. One undo brings the clip back.
