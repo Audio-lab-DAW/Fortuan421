@@ -62,7 +62,10 @@ DevicesDock::DevicesDock() {
     if (fOwn.rename(s.type, s.inst, a, b) && saveOwn) saveOwn(fOwn.toText());
   };
   fHost.ownRemove = [this](const DeviceState& s, const std::string& n) {
-    if (fOwn.remove(s.type, s.inst, n) && saveOwn) saveOwn(fOwn.toText());
+    const std::string f = fOwn.sounds(s.type, s.inst, n);
+    if (!fOwn.remove(s.type, s.inst, n)) return;
+    if (saveOwn) saveOwn(fOwn.toText());
+    if (!f.empty() && dropSounds) dropSounds(f);
   };
   fHost.deviceMenu = [this](const std::string& id, SkPoint at) {
     auto items = scoped(effectMenu(id));
@@ -353,7 +356,16 @@ fm::Value DevicesDock::deviceValue(const std::string& id) const {
 }
 
 void DevicesDock::ownSave(const DeviceState& s, const std::string& name) {
-  if (!fOwn.save(s.type, s.inst, name, deviceValue(s.id))) return;
+  fm::Value v = deviceValue(s.id);
+  const std::string was = fOwn.sounds(s.type, s.inst, OwnPresets::clean(name));
+  std::string file;
+  if (keepSounds && v.isObj()) {
+    fm::Value body = s.inst ? v : v.get("p");
+    file = keepSounds(s.inst, body);
+    if (!file.empty()) v = s.inst ? body : fm::objWith(v, fm::key("p"), body);
+  }
+  if (!fOwn.save(s.type, s.inst, name, v, file)) return;
+  if (!was.empty() && dropSounds) dropSounds(was);
   if (saveOwn) saveOwn(fOwn.toText());
 }
 
@@ -362,6 +374,7 @@ void DevicesDock::ownApply(const std::string& id, const std::string& name) {
   if (!p) return;
   const bool inst = p->state().inst;
   flush();
+  if (const std::string f = fOwn.sounds(p->state().type, inst, name); !f.empty() && !(bringSounds && bringSounds(f))) return;
   const fm::Value v = fOwn.apply(p->state().type, inst, name, deviceValue(id));
   if (!v.isObj()) return;
   if (inst) put("inst", v, true);

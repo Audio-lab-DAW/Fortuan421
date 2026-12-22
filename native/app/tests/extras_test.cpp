@@ -1012,6 +1012,63 @@ int main(int argc, char** argv) {
     auto* F = a.dock()->floatWindow("ta", "f1");
     check(F && F->panel()->modsOpen() && F->panel()->modsColumn()->count() == 5, "opened again: the same modulators, still open");
   }
+  // ---- an own preset of a Sampler keeps its sample, for every song
+  if (gEngine <= 0) {
+    fs::remove_all(out + "/state");
+    fs::create_directories(out + "/state");
+    std::string buf, kept;
+    auto sampler = [](App& a, const std::string& id) {
+      Value T = a.song()->value().get("tracks").at(0), I = fm::objWith(T.get("inst"), fm::key("preset"), Value::str("sampler"));
+      if (!id.empty()) I = fm::objWith(fm::objWith(I, fm::key("buf"), Value::str(id)), fm::key("sname"), Value::str("Snare 7"));
+      a.song()->setTrackDevices(0, "inst", I, false);
+      a.app->arrangement()->edited(true);
+      a.app->arrangement()->selectTrack(0);
+      a.settle();
+    };
+    auto inst = [](App& a) { return a.song()->value().get("tracks").at(0).get("inst"); };
+    auto files = [&] { int n = 0; std::error_code ec; for (auto& f : fs::directory_iterator(out + "/state/preset-sounds", ec)) { (void)f; ++n; } return n; };
+    std::vector<float> snd(24000);
+    for (size_t i = 0; i < snd.size(); ++i) snd[i] = 0.5f * std::sin((float)i * 0.05f) * (1 - (float)i / 24000);
+    {
+      App a(out, file);
+      buf = a.song()->addAudio(snd, {}, 48000, err);
+      check(!buf.empty(), "a sample is in the song " + err);
+      sampler(a, buf);
+      auto* P = a.dock()->chain()->panel("inst");
+      check(P && P->state().type == "sampler", "the Sampler shows");
+      std::string save;
+      ui::openMenu(a.app->ui(), P->presetMenu(), {P->winRect().left(), 60});
+      a.settle();
+      for (auto& m : P->presetMenu()) if (m.label.rfind("Save as", 0) == 0) save = m.label;
+      a.pick(save);
+      a.type("Tight snare");
+      a.app->key({true, false, Key::Enter, 0});
+      a.settle();
+      check(files() == 1 && inst(a).get("buf").str() == buf, "saving keeps the sample in a file; the song's Sampler is as it was");
+      a.settle(1.5);
+    }
+    {
+      App a(out, file);  // another song, without the sample
+      check(a.song()->wavPath(buf).empty(), "the other song has no such sample");
+      sampler(a, "");
+      auto* P = a.dock()->chain()->panel("inst");
+      ui::openMenu(a.app->ui(), P->presetMenu(), {P->winRect().left(), 60});
+      a.settle();
+      a.pick("My presets");
+      a.pick("Tight snare");
+      kept = std::string(inst(a).get("buf").str());
+      const auto it = a.song()->audio.find(kept);
+      check(!kept.empty() && it != a.song()->audio.end() && it->second.len == 24000 && !a.song()->wavPath(kept).empty(), "the preset brings its sample into that song");
+      check(inst(a).get("sname").str() == "Snare 7", "with its name");
+      check(a.song()->save(out + "/sampler.421", err), "the song saves " + err);
+      a.dock()->chain()->panel("inst")->presetMenu();
+      check(files() == 1, "nothing is left behind beside the preset's file");
+    }
+    {
+      song::Song s;
+      check(s.open(out + "/sampler.421", err) && s.audio.count(kept) && s.audio[kept].len == 24000, "saved and opened again the song has the sample itself");
+    }
+  }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }

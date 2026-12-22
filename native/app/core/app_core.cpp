@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "core/app_core.h"
+#include "core/preset_sounds.h"
 #include "core/templates.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
@@ -213,6 +214,21 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("devices.ownPresets", frame::Json(std::string()));
   fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
   fDevices->saveOwn = [this](const std::string& json) { fFrame->prefs.set("devices.ownPresets", frame::Json(json)); };
+  const std::string soundDir = host.settingsDir() + "/preset-sounds";
+  fDevices->keepSounds = [this, soundDir](bool inst, fm::Value& v) {
+    std::string err, f;
+    if (song::Song* s = fArr->song()) f = presetsounds::keep(soundDir, *s, inst, v, err);
+    if (!err.empty()) fUi.notify("The preset is kept without its sample: " + err, 2);
+    return f;
+  };
+  fDevices->bringSounds = [this, soundDir](const std::string& f) {
+    std::string err;
+    song::Song* s = fArr->song();
+    if (s && presetsounds::bring(soundDir, f, *s, err)) return true;
+    fUi.notify("The preset's sample could not be read: " + err, 3);
+    return false;
+  };
+  fDevices->dropSounds = [soundDir](const std::string& f) { presetsounds::drop(soundDir, f); };
   fArr->onCommand = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP2: + Audio / + Instrument
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; fArr->frameStateChanged(); },
