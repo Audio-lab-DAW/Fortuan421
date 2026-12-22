@@ -113,6 +113,8 @@ class View {
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
   std::string cmd;           // the command this control runs: its tooltip and hint show that command's current key
+  View* ear = nullptr;       // a child that stands outside the frame and still takes the pointer (a window's pill)
+  float headRoom = 0;        // a window keeps this much of the screen free above itself (its pill)
   float hitPad = 0;          // a small control also takes presses this far outside its frame, where no other control is (points)
   Cursor cursor = Cursor::None;  // the pointer's shape over it
   // Tutorial mode: what is under a point of this view, and the part it is about (the whole view unless changed)
@@ -176,6 +178,7 @@ class View {
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
   virtual bool dragsLayer(SkPoint local) const { return true; }  // false = a press here never moves the window (scroll bars)
+  virtual void pointerAt(SkPoint win) {}         // Window::watchPointer: every move of the pointer, wherever it is
   virtual void hoverChanged() { invalidate(); }
   virtual void hoverWithin(bool in) {}           // the pointer came onto this view or anything in it, or left all of it
   virtual void focusChanged() { invalidate(); }
@@ -299,6 +302,9 @@ class Window {
   void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
   bool hasLayer(const View* v) const;
   View* topLayer() const;
+  void watchPointer(View* v);        // v->pointerAt() on every pointer move until it leaves the window's tree
+  bool menuOpen() const;             // a menu or pop-up that closes on a press outside is open
+  SkPoint pointerPos() const { return fPtr; }
   View* viewUnder(SkPoint p, const View* skip) const;  // the view at a point of the window as if layer `skip` were not there
   bool dialogOpen() const { for (auto& l : fLayers) if (l.modal) return true; return false; }
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
@@ -370,7 +376,10 @@ class Window {
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr) const;
-  View* hitIn(View* v, SkPoint p) const;  // p in v's parent content space
+  View* hitIn(View* v, SkPoint p) const;
+  View* hitLayer(View* v, SkPoint p) const;  // hitIn and the layer's ear
+  View* ringLayer(SkPoint p) const;          // the window whose edge is this close: a press there moves it
+  std::vector<View*> fWatch;  // p in v's parent content space
   void layoutAll();
   void layoutLayer(Layer& l);
   Layer* layerOf(const View* v);

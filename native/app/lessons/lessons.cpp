@@ -585,7 +585,7 @@ class ListBox : public ui::Box {
   ListBox() : ui::Box(ui::Box::Panel2, 10, true) {
     width(420).padding(14).gap(8);
     outset = 14;
-    ui::addTitleRow(this, "Lessons");
+    ui::addFloatPill(this, "Lessons");
     add<ui::Label>("Short lessons on the open song. Each step checks what you do while it plays.", 2, ui::Label::Mut);
     for (auto& l : all()) {
       auto* r = add<ui::View>();

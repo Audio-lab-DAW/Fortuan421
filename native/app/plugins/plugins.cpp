@@ -718,7 +718,7 @@ void PluginDevice::paint(SkCanvas* c, const Ctx& x) {
 
 // =============================================================================================== EditorFrame
 namespace {
-constexpr float kTabH = WinTab::kH, kGrip = 11;
+constexpr float kTabH = WinTab::kBand, kGrip = 11;
 }
 
 EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool resizable)

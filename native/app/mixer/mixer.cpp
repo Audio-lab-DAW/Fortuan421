@@ -68,7 +68,7 @@ constexpr float kRedRange = 24;  // dB of gain reduction that fill the bar
 constexpr float kStripTop = 20;  // room above the strips for the group frames' names
 constexpr float kEdge = 5;
 float kRadius() { return WinTab::corner(); }  // the floating Mixer's corner radius, edge padding
-float tabH() { return WinTab::outside() ? WinTab::lift() : WinTab::height(); }  // its tab stands on the window: the room above the channels
+float tabH() { return WinTab::lift(); }  // its tab stands on the window: the room above the channels
 constexpr float kMasterGap = 6, kRowEnd = 8;  // room on both sides of the Master, and after the last strip of the scrolling row
 
 float levelPos(float v) {  // linear peak -> meter position (-60 dB .. +6 dB)
@@ -1654,9 +1654,10 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   add<View>()->height(8);  // the bottom border: drag it to resize
   // the tab last: it draws over the strips (task WLP4: VCA, Snapshots, Routing, Guard sit in the Master strip)
   // (the one tab every window has, standing on the window here; dragging its empty part moves the Mixer: MixerPanel::pointer)
-  WinTab* tab = add<WinTab>("Mixer", [this] { open(false); }, nullptr);
+  WinTab* tab = add<WinTab>("Mixer", [this] { open(false); }, nullptr, false);
   fHeader = tab;
   tab->stand();
+  hitPad = 6;  // the few points around it are a place to take it by
   tab->onGear = [this](SkPoint at) { openSettings(at); };
   fMetersBtn = tab->addTool({"Level meters", tabIconMeters, [this] { opts.meters = !opts.meters; optsChanged(); }, "Level meters view: big meters instead of faders"});
   fCableBtn = tab->addTool({"Cables", tabIconCables, [this] { setCables(!opts.cables); },
@@ -2048,18 +2049,10 @@ bool MixerPanel::metersIdle() {
 
 SkPath MixerPanel::outline(float in) const {
   const SkRect b = bounds().makeInset(in, in);
-  if (WinTab::look >= WinTab::Capsule) return SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left(), tabH() + in, b.right(), b.bottom()), kRadius(), kRadius()));
-  const float r = kRadius(), top = tabH() + in, tl = std::max(b.left(), tabRect().left() + in);
-  SkPathBuilder p;
-  p.moveTo(tl, top).lineTo(tl, b.top() + r).quadTo(tl, b.top(), tl + r, b.top());
-  p.lineTo(b.right() - r, b.top()).quadTo(b.right(), b.top(), b.right(), b.top() + r);
-  p.lineTo(b.right(), b.bottom() - r).quadTo(b.right(), b.bottom(), b.right() - r, b.bottom());
-  p.lineTo(b.left() + r, b.bottom()).quadTo(b.left(), b.bottom(), b.left(), b.bottom() - r);
-  if (tl > b.left() + r) p.lineTo(b.left(), top + r).quadTo(b.left(), top, b.left() + r, top);
-  return p.close().detach();
+  return SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left(), tabH() + in, b.right(), b.bottom()), kRadius(), kRadius()));
 }
 
-bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= tabH() || (!WinTab::outside() && p.x() >= tabRect().left()); }
+bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= tabH(); }
 
 void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
@@ -2110,13 +2103,6 @@ bool MixerPanel::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down) {
     const SkRect b = bounds();
     const bool corner = p.x() > b.right() - 14 && p.y() > b.bottom() - 14;
-    if (tabRect().contains(p.x(), p.y())) {  // the tab's empty part: move the window
-      fMoving = true;
-      fGrabX = wr.left() + p.x() - fX;
-      fGrabY = wr.top() + p.y() - fY;
-      invalidate();
-      return true;
-    }
     if (corner || rightGrip().contains(p.x(), p.y())) {
       fResizingW = true;
       fResizing = corner;
@@ -2133,6 +2119,12 @@ bool MixerPanel::pointer(const PointerEvent& e, SkPoint p) {
       fDragY0 = wr.top() + p.y();
       invalidate(resizeGrip());
       return true;
+    }
+    if (e.button == 0) {  // its pill, its edge and every empty place move the window (Ilja, 22 Dec 2026)
+      fMoving = true;
+      fGrabX = wr.left() + p.x() - fX;
+      fGrabY = wr.top() + p.y() - fY;
+      invalidate();
     }
     return true;  // the window takes the clicks on its background (the arrangement under it gets none)
   }

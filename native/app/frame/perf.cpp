@@ -159,7 +159,7 @@ class PerfView : public Box {
       : Box(Box::Panel2, 8, true), fRec(r), fHdr(std::move(hdr)) {
     width(640).padding(16).gap(10);
     outset = 14;
-    addTitleRow(this, "Performance");
+    addFloatPill(this, "Performance");
     fText = add<Label>("", 2, Label::Lab);
     fText->mono();
     View* row = add<View>();

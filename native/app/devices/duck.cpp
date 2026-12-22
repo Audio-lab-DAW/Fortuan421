@@ -155,7 +155,7 @@ class DuckWindow::Picture : public View {
 DuckWindow::DuckWindow(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD(d), fS(std::move(s)), fHost(host) {
   outset = 10;
   width(372).padding(10).gap(8);
-  ui::addTitleRow(this, "Sidechain", [this] { if (onClose) onClose(); }, [this] {
+  ui::addFloatPill(this, "Sidechain", [this] { if (onClose) onClose(); }, [this] {
     return std::vector<ui::MenuItem>{{"Swap: the other way round", [this] { if (onSwap) onSwap(); }}, {"Show the track", [this] { if (onShow) onShow(); }}};
   });
   // who ducks for whom

@@ -149,7 +149,6 @@ int main(int argc, char** argv) {
     if (!std::strcmp(argv[i], "--out")) out = argv[i + 1];
     if (!std::strcmp(argv[i], "--song")) song = argv[i + 1];
     if (!std::strcmp(argv[i], "--only")) only = argv[i + 1];
-    if (!std::strcmp(argv[i], "--look")) ui::WinTab::look = (ui::WinTab::Look)std::clamp(std::atoi(argv[i + 1]), 0, 8);
     if (!std::strcmp(argv[i], "--design")) design = std::atoi(argv[i + 1]) != 0;
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -157,6 +156,7 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   Rig r(out);
   if (design) r.sharp = 2;
+  ui::WinTab::alwaysOut = design;
   if (!song.empty()) check(r.app->openSong(song), "the song opens");
   else r.app->newSong(design ? "" : "beat");
   r.settle(0.4);
@@ -174,6 +174,13 @@ int main(int argc, char** argv) {
       r.settle(0.3);
       r.ptr(PointerEvent::Move, {1, 1});
       r.shot("win-MIXER", M->winRect());
+      {
+        r.ptr(PointerEvent::Move, {2, r.win().size().height() - 2});
+        r.settle(2.2);
+        r.ptr(PointerEvent::Move, {M->winRect().centerX(), M->winRect().top() + 30});
+        r.settle(0.5);
+        check(t->shown01() >= 1, "the Mixer's pill comes out when the pointer is near");
+      }
       const SkRect T = t->winRect(), W = M->winRect();
       std::string bad;
       if (T.right() > W.right() + .5f || T.left() < W.left() - .5f || T.top() < W.top() - .5f) bad += " outside the Mixer;";
@@ -221,13 +228,36 @@ int main(int argc, char** argv) {
     std::string file = t->name();
     for (char& c : file) if (!std::isalnum((unsigned char)c)) c = '-';
     r.ptr(PointerEvent::Move, {1, 1});
-    r.shot("win-" + file, ui::WinTab::outside() ? SkRect::MakeLTRB(l->winRect().left() - 8, l->winRect().top() - 28, l->winRect().right() + 8, l->winRect().bottom() + 8) : l->winRect());
+    r.shot("win-" + file, true ? SkRect::MakeLTRB(l->winRect().left() - 8, l->winRect().top() - 28, l->winRect().right() + 8, l->winRect().bottom() + 8) : l->winRect());
     const std::string who = t->name() + " (" + id + "): ";
-    const SkRect L = l->winRect(), T = t->winRect();
+    std::printf("..   %s\n", who.c_str());
+    const bool out = !t->inside();
+    const SkRect L = l->winRect();
+    const SkSize scr = r.win().size();
+    const auto near = [&] { r.ptr(PointerEvent::Move, {l->winRect().centerX(), l->winRect().top() + 4}); r.settle(0.5); };
+    const auto away = [&] {
+      const SkRect q = l->winRect();
+      r.ptr(PointerEvent::Move, {q.centerX() < scr.width() / 2 ? scr.width() - 2 : 2.f, scr.height() - 2});
+      r.settle(2.2);
+    };
     std::string bad;
-    if (std::fabs(T.right() - L.right()) > 1 || std::fabs(T.top() - L.top()) > 1) bad += " not in the corner;";
+    if (out) {  // behind the window while the pointer is away, out when it is near
+      away();
+      if (t->shown01() > 0) bad += " it does not hide;";
+      near();
+      if (t->shown01() < 1) bad += " it does not come back;";
+    }
+    if (!r.win().hasLayer(l)) { std::printf("--   %swent away by itself\n", who.c_str()); continue; }
+    t = ui::winTabOf(l);  // a window that built itself anew has a new pill
+    if (!t) { check(false, who + "its pill is gone after a while"); continue; }
+    const SkRect T = t->winRect();
+    if (out) {
+      if (T.bottom() > L.top() + .5f || T.bottom() < L.top() - 4 || T.right() > L.right() + .5f || T.top() < 0) bad += " not above the edge;";
+    } else {
+      if (std::fabs(T.right() - L.right()) > 1 || std::fabs(T.top() - L.top()) > 1) bad += " not in the corner;";
+      if (const std::string u = under(l, t, T); !u.empty()) bad += " \"" + u + "\" lies under it;";
+    }
     if (T.left() < L.left() - .5f) bad += " wider than the window;";
-    if (const std::string u = under(l, t, T); !u.empty()) bad += " \"" + u + "\" lies under it;";
     // the gear, and a right-click on the name
     for (int k = 0; k < 2; ++k) {
       const size_t was = r.win().layers().size();
@@ -250,6 +280,22 @@ int main(int argc, char** argv) {
       r.ptr(PointerEvent::Up, {p.x() + dx, p.y() + 20});
       const SkRect b = r.win().hasLayer(l) ? l->winRect() : SkRect::MakeEmpty();
       if (std::fabs(b.left() - a.left() - dx) > 1.5f || std::fabs(b.top() - a.top() - 20) > 1.5f) bad += " a drag does not move it;";
+    }
+    if (r.win().hasLayer(l)) {  // taken by its edge: the few points around the window
+      const SkRect a = l->winRect();
+      const bool right = a.right() + 3 < scr.width() - 40;
+      const float dx = right ? 24.f : -24.f;
+      if (right || a.left() > 44) {
+        const SkPoint p{right ? a.right() + 3 : a.left() - 3, a.centerY()};
+        r.ptr(PointerEvent::Move, p);
+        r.ptr(PointerEvent::Down, p);
+        r.ptr(PointerEvent::Move, {p.x() + dx / 2, p.y() + 6});
+        r.ptr(PointerEvent::Move, {p.x() + dx, p.y() + 12});
+        r.ptr(PointerEvent::Up, {p.x() + dx, p.y() + 12});
+        const SkRect b = r.win().hasLayer(l) ? l->winRect() : SkRect::MakeEmpty();
+        if (std::fabs(b.left() - a.left() - dx) > 1.5f) bad += " its edge does not move it;";
+      }
+      if (out && r.win().hasLayer(l)) near();
     }
     if (r.win().hasLayer(l)) {
       r.click(mid(t->shut));

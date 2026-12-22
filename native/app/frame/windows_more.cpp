@@ -137,7 +137,7 @@ class CpuView : public PopBox {
   CpuView(PerfRecorder& r, double hz, std::function<double()> load, std::function<std::vector<std::string>()> eng, std::function<std::string()> lat,
           std::function<void()> report)
       : PopBox(300), fRec(r), fHz(hz), fLoad(std::move(load)), fEng(std::move(eng)), fLat(std::move(lat)) {
-    addTitleRow(this, "CPU and frames");
+    addFloatPill(this, "CPU and frames");
     fBig = add<Label>("", 4, Label::Ink, 600);
     fBig->mono();
     fBar = add<Box>(Box::Display, 3);

@@ -378,6 +378,7 @@ void Window::forget(View* v) {
   if (fTipFor == v) { fTipFor = nullptr; fTipDue = -1; }
   if (fTip == v) fTip = nullptr;
   if (fArea == v) fArea = nullptr;
+  fWatch.erase(std::remove(fWatch.begin(), fWatch.end(), v), fWatch.end());
   fAnim.erase(std::remove(fAnim.begin(), fAnim.end(), v), fAnim.end());
   fWakes.erase(std::remove_if(fWakes.begin(), fWakes.end(), [v](const Wake& w) { return w.v == v; }), fWakes.end());
   fToasts.erase(std::remove(fToasts.begin(), fToasts.end(), v), fToasts.end());
@@ -447,10 +448,11 @@ void Window::layoutLayer(Layer& l) {
   w *= v->fScale;
   h *= v->fScale;
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
-  float y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - h - 4));
+  const float top = 4 + v->headRoom * v->fScale;  // its pill stays on the screen
+  float y = std::clamp(l.at.y(), top, std::max(top, fSize.height() - h - 4));
   if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
     x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, fSize.width() - 90));
-    y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - 40));
+    y = std::clamp(l.at.y(), top, std::max(top, fSize.height() - 40));
   } else if (l.modal || l.centred) {  // dialogs centre
     x = std::round((fSize.width() - w) / 2);
     y = std::round((fSize.height() - h) / 2.5f);
@@ -799,14 +801,41 @@ View* Window::hitIn(View* v, SkPoint p) const {
   for (auto it = v->fKids.rbegin(); it != v->fKids.rend(); ++it)
     if (View* h = hitIn(it->get(), q)) return h;
   for (auto& k : v->fKids)  // beside every control: a small one that reaches out this far
-    if (k->hitPad > 0 && !k->fHidden && k->fFrame.makeOutset(k->hitPad, k->hitPad).contains(q.x(), q.y())) return k.get();
+    if (k->hitPad > 0 && !k->fHidden && !k->fFrame.contains(q.x(), q.y()) && k->fFrame.makeOutset(k->hitPad, k->hitPad).contains(q.x(), q.y())) return k.get();
   return v->hitSelf(me) ? v : nullptr;
+}
+
+View* Window::hitLayer(View* v, SkPoint p) const {
+  if (View* h = hitIn(v, p)) return h;
+  View* e = v->ear;
+  if (!e || !View::alive(e) || v->fHidden) return nullptr;
+  return hitIn(e, {(p.x() - v->fFrame.x()) / v->fScale - v->scrollOff.x(), (p.y() - v->fFrame.y()) / v->fScale - v->scrollOff.y()});
+}
+
+// Task WCN: the few points around a window are a place to take it by (Ilja, 22 Dec 2026: "places around each window
+// where you can still move it").
+View* Window::ringLayer(SkPoint p) const {
+  constexpr float kRing = 6;
+  for (auto it = fLayers.rbegin(); it != fLayers.rend(); ++it) {
+    View* v = it->v.get();
+    if (v == fTip || v->fHidden) continue;
+    if (v->fFrame.contains(p.x(), p.y())) return nullptr;
+    if (v->movable && v->fFrame.makeOutset(kRing, kRing).contains(p.x(), p.y())) return v;
+    if (it->modal) return nullptr;
+  }
+  return nullptr;
+}
+
+void Window::watchPointer(View* v) { if (std::find(fWatch.begin(), fWatch.end(), v) == fWatch.end()) fWatch.push_back(v); }
+bool Window::menuOpen() const {
+  for (auto& l : fLayers) if (l.closeOutside && !l.modal && l.v.get() != fTip) return true;
+  return false;
 }
 
 View* Window::hitTest(SkPoint p, View** layerOut) const {
   for (auto it = fLayers.rbegin(); it != fLayers.rend(); ++it) {
     if (it->v.get() == fTip) continue;  // tooltips never take the pointer
-    if (View* h = hitIn(it->v.get(), p)) {
+    if (View* h = hitLayer(it->v.get(), p)) {
       if (layerOut) *layerOut = it->v.get();
       return h;
     }
@@ -819,7 +848,7 @@ View* Window::hitTest(SkPoint p, View** layerOut) const {
 View* Window::viewUnder(SkPoint p, const View* skip) const {
   for (auto it = fLayers.rbegin(); it != fLayers.rend(); ++it) {
     if (it->v.get() == fTip || it->v.get() == skip) continue;
-    if (View* h = hitIn(it->v.get(), p)) return h;
+    if (View* h = hitLayer(it->v.get(), p)) return h;
     if (it->modal) return nullptr;
   }
   return fRoot ? hitIn(fRoot.get(), p) : nullptr;
@@ -864,6 +893,7 @@ void Window::updateCursor() {
   Cursor c = Cursor::None;
   for (; v && c == Cursor::None; v = v->fParent) c = v->fEnabled ? v->cursorAt(v->toLocal(fPtr), fMods) : Cursor::Arrow;
   if (c == Cursor::None) c = Cursor::Arrow;
+  if (!fCapture && ((fMove && fMoving) || (c == Cursor::Arrow && ringLayer(fPtr)))) c = Cursor::Move;  // a window taken by its edge
   if (c != fCursor) { fCursor = c; fHost.setCursor(c); }
 }
 
@@ -1037,6 +1067,10 @@ void Window::route(const PointerEvent& in) {
   e.y /= fTheme.zoom;
   SkPoint p{e.x, e.y};
   fPtr = p;
+  if (!fWatch.empty()) {  // the pills that come out when the pointer is near
+    const std::vector<View*> w = fWatch;
+    for (View* v : w) if (View::alive(v)) v->pointerAt(e.kind == PointerEvent::Leave ? SkPoint{-1e6f, -1e6f} : p);
+  }
   if (e.kind == PointerEvent::Leave) {
     setHover(nullptr);
     return;
@@ -1087,6 +1121,15 @@ void Window::route(const PointerEvent& in) {
       if (!through) return;
       h = hitTest(p, &layer);
     }
+    if (e.button == 0 && (!layer || layer->fFrame.contains(p.x(), p.y())))
+      if (View* ring = ringLayer(p)) {  // taken by its edge
+        raiseLayer(ring);
+        fMove = ring;
+        fMoving = false;
+        fMoveFrom = p;
+        fMoveAt = {ring->fFrame.x(), ring->fFrame.y()};
+        return;
+      }
     View* f = h;
     while (f && !(f->canFocus() && f->fEnabled)) f = f->fParent;
     if (f || !layer) focus(f);

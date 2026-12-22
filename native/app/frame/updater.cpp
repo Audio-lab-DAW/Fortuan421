@@ -286,7 +286,7 @@ class UpdateView : public Box {
   UpdateView(Updater& u) : Box(Box::Panel2, 8, true), fU(u) {
     width(460).padding(18).gap(10);
     outset = 14;
-    addTitleRow(this, "Updates", [this] { later(); });
+    addFloatPill(this, "Updates", [this] { later(); });
     fTitle = add<Label>("", 4, Label::Ink, 600);
     fBody = add<Label>("", 2, Label::Lab);
     fBody->lines(10);
