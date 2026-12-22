@@ -143,6 +143,8 @@ class View {
   bool floats = false;       // a modal window that turns into a floating one (no dim, the app stays usable) once moved
   std::string winId;         // name its place is remembered under; "" = describe(), else its first label
   float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer
+  // while this view is not drawn at all (alpha 0) because another one covers it: that one hears of every change in here
+  View* stand = nullptr;
 
   void invalidate();                    // redraw my area at the next frame
   void invalidate(const SkRect& local); // part of it
@@ -175,6 +177,7 @@ class View {
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
   virtual bool dragsLayer(SkPoint local) const { return true; }  // false = a press here never moves the window (scroll bars)
+  virtual void behind() {}                       // something changed in a view this one stands for (see stand)
   virtual void hoverChanged() { invalidate(); }
   virtual void hoverWithin(bool in) {}           // the pointer came onto this view or anything in it, or left all of it
   virtual void focusChanged() { invalidate(); }

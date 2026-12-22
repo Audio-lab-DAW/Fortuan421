@@ -199,6 +199,8 @@ void View::setUnder(float h) {
 void View::invalidate() { invalidate(area()); }
 void View::invalidate(const SkRect& local) {
   if (!fWin || fHidden) return;
+  for (const View* p = fParent; p; p = p->fParent)
+    if (p->stand && p->alpha <= 0.004f) { p->stand->behind(); return; }  // not drawn: nothing to redraw
   SkRect r = winRect();
   const float s = winScale();
   SkRect l = local.makeOutset(outset, outset);

@@ -91,6 +91,7 @@ class ArrHeaders;
 class ArrRuler;
 extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (look.clipAlpha)
 class ArrOverview;
+class SongOverview;
 class ArrClock;
 class HintLine;
 class MixerPanel;
@@ -459,6 +460,15 @@ class ArrangeScreen : public View, public ClipsHost {
   // around that place in the song, which stays at fx, fy of the view; tall = tracks and lanes too (while a height is at its
   // limit the time goes on alone, and coming back the height waits until the proportions are the old ones again)
   void zoomTo(double factor, double beat, float yContent, bool tall);
+  // the song overview (song_overview.h): the whole song over the tracks; it opens past the far end of zooming out
+  SongOverview* songOverview() const { return fSongOv; }
+  bool canOverview() const;             // no editor is open in a clip and the tracks are shown
+  void toggleSongOverview();            // Shift+O
+  SkRect overviewRoom() const;          // the headers and the timeline with their rulers, window points
+  void overviewOpened();
+  // the view it leaves to: this scale and row height, with the place in the song under that point of the window
+  void overviewTo(double ppb, float rowPts, double beat, int track, float inRow, SkPoint win);
+  void playheadShown();
   bool zooming() const;                 // a wheel or pinch zoom still glides: clips stretch the note pictures they have
   struct ViewState { bool on = false; double x0 = 0, ppb = 1; float y0 = 0, scale = 1, lane = 40; };
   ViewState viewState() const { return {false, fV.x0, fV.ppb, fV.y0, fV.scale, fV.laneH}; }
@@ -834,6 +844,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrHeaders* fHeaders = nullptr;
   ArrRuler* fRuler = nullptr;
   ArrOverview* fOverview = nullptr;
+  SongOverview* fSongOv = nullptr;
   ArrClock* fClock = nullptr;
   ArrTempoRow* fTempoRow = nullptr;
   ArrTempoHead* fTempoHead = nullptr;
@@ -1005,6 +1016,7 @@ class ArrangeScreen : public View, public ClipsHost {
   friend class ArrHeaders;
   friend class ArrRuler;
   friend class ArrOverview;
+  friend class SongOverview;
   friend class WarpBar;
   friend class AudioBar;
 };

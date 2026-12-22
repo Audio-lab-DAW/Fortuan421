@@ -2,6 +2,7 @@
 // the Latency switch. The views themselves are in clips/clips.cpp; this file only wires them to the screen.
 #include "arrange/arrange.h"
 #include "arrange/audio_bar.h"
+#include "arrange/song_overview.h"
 
 #include <algorithm>
 
@@ -24,6 +25,7 @@ void ArrangeScreen::layoutMode() {
 
 void ArrangeScreen::setMode(Mode m) {
   if (m == fMode) return;
+  fSongOv->drop();
   const bool live = m == Mode::Live || fMode == Mode::Live;
   if (fAudioBar) fAudioBar->close();
   if (inClip) inClip->close();

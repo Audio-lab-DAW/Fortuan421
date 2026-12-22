@@ -1283,7 +1283,7 @@ bool LaneHand::merge() {
 // ================================================================================================ drawing
 
 // every automation has its own colour (S.acol, saved with the song), as in the old app
-static SkColor foldColour(const fm::Value& acol, const std::string& key, size_t n) {
+SkColor laneColour(const fm::Value& acol, const std::string& key, size_t n) {
   static const SkColor pal[] = {0xffffe08a, 0xff8fe3ff, 0xffb583ff, 0xffff9a8a, 0xff7fd0ff, 0xff8df0a6, 0xffff8fd0, 0xffffb454, 0xffa3b8ff, 0xffd6f06a};
   const SkColor other = key == "vol" ? 0xffffe08a : key == "pan" ? 0xff8fe3ff : key == "cut" ? 0xffb583ff : key == "res" ? 0xffff9a8a : pal[(4 + n) % 10];
   return song::parseColor(acol.get(key).str(), other);
@@ -1303,7 +1303,7 @@ void LaneHand::foldTrack(int ti) {
     if (!off.get(id).isBool()) ids.push_back(&id);
   }
   std::sort(ids.begin(), ids.end(), [](const std::string* a, const std::string* b) { return *a < *b; });
-  for (const std::string* id : ids) fFold.push_back({&S->pauto.at(*id), foldColour(acol, "p:" + *id, fFold.size())});
+  for (const std::string* id : ids) fFold.push_back({&S->pauto.at(*id), laneColour(acol, "p:" + *id, fFold.size())});
 }
 
 void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {
@@ -1340,7 +1340,7 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {
     const fm::Value acol = S->value().get("acol");
     for (const char* key : {"vol", "pan", "cut", "res"}) {
       auto e = k.env.find(key);
-      if (e != k.env.end() && !e->second.empty() && !k.envOff.count(key)) add(e->second, k.start, foldColour(acol, key, 0));
+      if (e != k.env.end() && !e->second.empty() && !k.envOff.count(key)) add(e->second, k.start, laneColour(acol, key, 0));
     }
   }
   for (const auto& [p, col] : fFold) add(*p, 0, col);

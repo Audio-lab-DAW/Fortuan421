@@ -3,6 +3,7 @@
 #include "arrange/arrange.h"
 #include "arrange/tempo_row.h"
 #include "arrange/lane_hand.h"
+#include "arrange/song_overview.h"
 #include "arrange/sections.h"
 #include "arrange/audio_bar.h"
 #include "arrange/warp_bar.h"
@@ -82,6 +83,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fClipsV = body->add<ClipsView>(this);
   fClipsV->setHidden(true);
   analysers.right = body->add<View>();
+  fSongOv = body->add<SongOverview>(this);  // over the headers and the timeline while it is open
   fPiano = add<PianoRoll>(this);
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   fAudioBar = add<AudioBar>(this);
@@ -404,6 +406,7 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
 
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
+  fSongOv->drop();
   if (fAudioBar) fAudioBar->close();
   if (inClip) inClip->close();
   if (playing()) fEngine->stop();
@@ -623,6 +626,7 @@ void ArrangeScreen::updateChordRow() {
 }
 
 void ArrangeScreen::scrollBy(double beats, float dy) {
+  if (fSongOv->isOpen()) { fSongOv->panBy(float(beats * fV.ppb), dy); return; }
   if (beats != 0 && playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (dy != 0) endNameEdit();
   fV.x0 += beats;
@@ -631,15 +635,24 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
 }
 
 void ArrangeScreen::zoomAt(double f, float x) { zoomTo(f, fV.x0 + x / fV.ppb, fV.y0, false); }
-void ArrangeScreen::zoomView(double f, float x, float y) { zoomTo(f, fV.x0 + x / fV.ppb, fV.y0 + y, wheel.picture); }
+void ArrangeScreen::zoomView(double f, float x, float y) {
+  if (fSongOv->isOpen()) fSongOv->zoomBy(f, x, y);
+  else zoomTo(f, fV.x0 + x / fV.ppb, fV.y0 + y, wheel.picture);
+}
 bool ArrangeScreen::zooming() const { return fTimeline->wheelZooms() || fOverview->gliding(); }
 
 void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   if (!(f > 0)) return;
+  if (fSongOv->isOpen()) { fSongOv->zoomAround(f, beat); return; }
   if (playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (editingAudio()) f = fAudioBar->zoom(f);
   const double p0 = fV.ppb;
-  double p = std::clamp(p0 * f, std::min(kPpbMin, p0), std::max(kPpbMax, p0));
+  const bool over = canOverview();  // zooming out ends where the song overview begins
+  double p = std::clamp(p0 * f, std::min(over ? fSongOv->farEnd() : kPpbMin, p0), std::max(kPpbMax, p0));
+  if (over && f < 1 && p > p0 * f) {
+    fSongOv->pushed(std::log(p0 * f / p));
+    if (fSongOv->isOpen()) return;
+  }
   if (picOn() && picFp > 0) {  // task WLP5c: the page's picZoomF: 0.45x..8x of the fit while the note editor is in the clip
     const double lo = picFp * 0.45, hi = picFp * 8;
     if (f < 1 && p < lo) p = std::min(p0, lo);
@@ -782,7 +795,7 @@ void ArrangeScreen::locate(double b) {
   fTimeline->stopGlide();
   fCursor = std::max(0.0, b);
   if (playing()) { fEngine->play(fCursor); fLaunch.jumped(fCursor); }
-  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); }
+  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); }
   wake();
   if (onPlace) onPlace();
 }
@@ -799,6 +812,7 @@ void ArrangeScreen::setFollow(bool on, const std::string& mode) {
 void ArrangeScreen::playheadLookChanged() {
   fTimeline->overlayMoved();
   fRuler->overlayMoved();
+  if (fSongOv->isOpen()) fSongOv->overlayMoved();
   wake();
 }
 void ArrangeScreen::jumpToPlayhead() {
@@ -948,6 +962,7 @@ bool ArrangeScreen::tick(double now) {
       fTimeline->playheadTo(b);
       fRuler->playheadTo(b);
       fOverview->playheadTo(b);
+      fSongOv->playheadTo(b);
     }
     fPiano->playheadTo(b);
     // task SPB: the numbers (clock, the lanes' values in the headers) go with the meters, 30 a second: the frames between
@@ -977,7 +992,7 @@ bool ArrangeScreen::tick(double now) {
     // follow (the web app's five ways). "page" is one full redraw per page; the others scroll every frame while playing
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
     if (pl && !fWasPlaying) { fStayX = std::clamp(x, w * 0.1f, w * 0.9f); fFollowHeld = false; }
-    const bool waiting = fFollowHeld || fOverview->holding() || fTimeline->holding() || (now - fUserScrollT < 3.0) || fPhHeld;
+    const bool waiting = fFollowHeld || fSongOv->isOpen() || fOverview->holding() || fTimeline->holding() || (now - fUserScrollT < 3.0) || fPhHeld;
     if (pl && follow && !only && !fSong->liveOn && !waiting && w > 0) {
       double want = fV.x0;
       if (followMode == "center") want = b - w * 0.5 / fV.ppb;
@@ -1015,6 +1030,7 @@ bool ArrangeScreen::tick(double now) {
           masterMeter(v.l, v.r);
           if (pl) {
             const auto [a, b] = master.heard(fBeat, v, masterGainOf(*fSong));
+            if (fSongOv->isOpen()) fSongOv->heard(a, b);
             if (b >= a) {
               const float k = float(fV.ppb / MasterMap::kPerBeat), my = masterTop() - fV.y0 + kAddH;
               fTimeline->invalidate(SkRect::MakeLTRB(float(a * k - fV.x0 * fV.ppb) - 2, my, float((b + 1) * k - fV.x0 * fV.ppb) + 2, my + fV.masterH - kAddH));
@@ -1047,7 +1063,7 @@ bool ArrangeScreen::tick(double now) {
       viz.step(now);
     }
     if (redTail && !pl) fMixerTail = true;
-    if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
+    if (changed) { ++stats.meterUpdates; if (!fSongOv->isOpen()) fHeaders->metersChanged(old); }
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }
   const bool turning = !fTurns.empty() && stepTurns(now);
@@ -1119,6 +1135,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Backspace: deletePress(); return true;
     case Key::Escape:
       if (fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
+      if (fSongOv->isOpen()) { fSongOv->leave(); return true; }
       if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
       if (editingAudio()) { fAudioBar->close(); return true; }

@@ -6,6 +6,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/song_overview.h"
 #include "core/ui/anim.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
@@ -184,6 +185,7 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (e.button != 0) return true;
+    if (fS->songOverview()->isOpen()) fS->songOverview()->leave();  // the box is about the arrangement: show it
     if (e.clicks >= 2) { fS->fitSongToggle(&fBefore); fGrab = Grab::None; return true; }
     fBefore = fS->viewState();
     fGrab = grabAt(p);

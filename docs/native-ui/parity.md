@@ -220,7 +220,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Playhead clock: smooth, no jitter, at every display frame _(playhead-clock-pjs.md)_ `behaviour:playhead-clock-pjs-md-playhead-clock-smooth-no-jitter-at-ev`
 - [ ] Ruler rows share one font; loop drag read-out is text only _(ruler-fonts-loop-readout.md)_ `behaviour:ruler-fonts-loop-readout-md-ruler-rows-share-one-font-loop-drag-rea`
 - [ ] Sections strip with its toggle button _(sections-button.md)_ `behaviour:sections-button-md-sections-strip-with-its-toggle-button`
-- [ ] Song overview opens/closes at fixed zoom thresholds (no flicker) _(overview-threshold-ovz.md)_ `behaviour:overview-threshold-ovz-md-song-overview-opens-closes-at-fixed-zoom`
+- [x] Song overview opens/closes at fixed zoom thresholds (no flicker) _(overview-threshold-ovz.md)_ `behaviour:overview-threshold-ovz-md-song-overview-opens-closes-at-fixed-zoom`
 - [ ] Track groups ("maps") fold, group frame look _(track-groups.md)_ `behaviour:track-groups-md-track-groups-maps-fold-group-frame`
 - [ ] Track header pan stereoscope with number on hold _(pan-stereoscope.md)_ `behaviour:pan-stereoscope-md-track-header-pan-stereoscope-with-number`
 - [ ] Track/lane height drag keeps the row centred; tall rows get bigger header sizes _(track-resize-centre.md)_ `behaviour:track-resize-centre-md-track-lane-height-drag-keeps-the-row-cen`
@@ -252,7 +252,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Follow the playhead _(commands registry (xtCommands))_ `command:view.follow`
 - [ ] Hide the map (it comes up at its edge) or put it back _(commands registry (xtCommands))_ `command:view.mapHide`
-- [ ] Song overview on / off (key Shift+O) _(commands registry (xtCommands))_ `command:view.overview`
+- [x] Song overview on / off (key Shift+O) _(commands registry (xtCommands))_ `command:view.overview`
 - [ ] Zoom in _(commands registry (xtCommands))_ `command:view.zoomIn`
 - [ ] Zoom out _(commands registry (xtCommands))_ `command:view.zoomOut`
 ### Menus
