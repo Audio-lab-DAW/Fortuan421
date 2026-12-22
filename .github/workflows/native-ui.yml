@@ -36,3 +36,32 @@ jobs:
           ls -la Fortuan-Native-windows-x64.zip
       - shell: pwsh
         run: tools/native-app/live/win.ps1 Fortuan-Native-windows-x64.zip
+  mac:
+    # SAFETY: the Mac mini only for this repository, its owner, never a pull request (as in native-app.yml)
+    if: github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 60
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Tools
+        run: |
+          for d in /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin"; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # 421Thalamus is linked into the app (stage 6): its RustFFT wrapper is built for both slices
+          if command -v rustup > /dev/null 2>&1; then
+            rustup target add x86_64-apple-darwin aarch64-apple-darwin
+            # Homebrew's own 'rust' formula (cargo without the Intel std) can sit before rustup's on the Mac mini: use the
+            # rustup toolchain's cargo and rustc, which have the targets added above
+            tc="$(dirname "$(rustup which cargo)")"; echo "$tc" >> "$GITHUB_PATH"; export PATH="$tc:$PATH"
+          fi
+          { echo "arch: $(uname -m)"; sw_vers; xcodebuild -version | head -1; cmake --version | head -1; cargo --version || true; } | tee machine.txt
+      - name: Build Apple Silicon and Intel, join them into one app
+        run: |
+          rm -rf "$RUNNER_TEMP/vst3sdk"
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
+          VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+      - run: |
+          ditto -c -k --keepParent "nui-out/Fortuan Native.app" live-new.zip
+          bash tools/native-app/live/mac.sh live-new.zip

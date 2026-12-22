@@ -108,7 +108,8 @@ void AppFrame::begin() {
     {
       std::ofstream f(fHost.settingsDir() + "/update-log.txt", std::ios::app);
       f << "found " << v << " later " << saidLater(v) << " busy " << (updateBusy && updateBusy()) << " layers";
-      for (ui::View* l : fWin.layers()) f << " [" << l->describe() << "]";
+      for (ui::View* l : fWin.layers()) f << " [" << l->describe() << (l == fWin.topLayer() ? " TOP" : "") << "]";
+      for (auto& h : notices.history()) f << " {" << h.text << "}";
       f << "\n";
     }
     if (saidLater(v)) return;
@@ -181,7 +182,7 @@ bool AppFrame::saidLater(const std::string& v) const {
 }
 
 bool AppFrame::offerUpdate() {
-  if ((updateBusy && updateBusy()) || !fWin.layers().empty()) return false;
+  if ((updateBusy && updateBusy()) || fWin.topLayer()) return false;
   openUpdates(fWin, updater);
   return true;
 }
