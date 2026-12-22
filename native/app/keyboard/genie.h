@@ -21,7 +21,7 @@ class Genie : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
   bool hitSelf(SkPoint) const override { return false; }
-  void coverRects(std::vector<SkRect>&) const override {}  // hides no moving line
+  void covers(std::vector<SkRRect>&) const override {}  // hides no moving line
   std::string describe() const override { return "genie"; }
 
  private:

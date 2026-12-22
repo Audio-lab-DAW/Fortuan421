@@ -15,6 +15,11 @@ v1.834 The keyboard piano has icons on Piano, QWERTY, Pads and its other buttons
 v1.834 Pinned or compact, the keyboard piano is only the keys, with a small tab at the top right for moving it, going back to full size and the pin. Compact keeps your rows.
 v1.834 The map button on modulators has the word MAP under it.
 v1.834 Fractal has its own title again: thin slices in a darker blue.
+v1.834 The bar at the bottom is calmer: no light on it, no solo lamp, and the view you are in is solid blue.
+v1.834 Loudness has its own button beside the Mixer, with the number and your target.
+v1.834 The Mixer button has four looks, in Settings, Look. Scroll on it to change the master volume.
+v1.834 Loop start and loop end show the colour and name of the song part they are in. Right-click one to loop another part.
+v1.834 Capture shows only the notes you played, and CPU is plain text.
 v1.834 Every menu now has small pictures in front of its entries, in quiet colours by kind (red removes, green adds), so you find things by eye.
 v1.834 Menus fade in softly and the highlight glides from row to row. Typing letters jumps to the entry.
 v1.834 Settings: every page has its own colour and picture, and the theme list shows each theme's colours.
