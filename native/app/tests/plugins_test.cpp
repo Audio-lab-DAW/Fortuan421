@@ -80,7 +80,7 @@ class FakeEngine : public song::Engine {
   void poll() override {
     auto q = std::move(fDue);
     fDue.clear();
-    for (auto& d : q) d.first(d.second);
+    for (auto& d : q) if (d.first) d.first(d.second);  // send() may be given no callback
   }
   bool pluginWindows() const override { return true; }
   void setPluginsOff(bool off) override { offCalls.push_back(off); }
