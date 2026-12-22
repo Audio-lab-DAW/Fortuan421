@@ -160,7 +160,12 @@ class DevicesDock : public ui::View {
   std::function<void(const std::string& trackId, VoiceAsk, SkPoint at)> voiceAsk;
   void voiceChanged(const std::string& trackId);
   TrackStrip* strip() const { return fStrip; }
-  void devicesMenu();  // the "Devices" drop-down: browsers, drawers, which track
+  void devicesMenu();  // the "Devices" button's right-click menu: browsers, drawers, which track
+  // folded: only the "Devices" button stays (a click on it, Shift+D). Anything that opens a part of the panel unfolds it
+  void setFolded(bool on);
+  bool folded() const { return fFolded; }
+  ui::Button* foldButton() const { return fTrackBtn; }
+  bool shows() const { return !hidden() && !fFolded; }  // the devices are on screen
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
@@ -242,6 +247,7 @@ class DevicesDock : public ui::View {
   DragMark* fDrag = nullptr;
   std::map<std::string, fm::Value> fModeWas;  // "track/device/type": how a mode was left
   void pickTrack();
+  bool fFolded = false;
   void browserHeight(float h);
   float browserRoom(bool withDevices) const;
   std::function<void(const DeviceDef&)> fChosen;

@@ -864,7 +864,7 @@ void AppCore::feedDock() {
     if (isMasterAt(t)) return &fArr->masterNow();
     return t >= 0 && (size_t)t < fArr->meters().size() ? &fArr->meters()[(size_t)t] : nullptr;
   };
-  if (const song::Meter* mp = fDevices->hidden() ? nullptr : meterOf(fDevices->track())) {
+  if (const song::Meter* mp = !fDevices->shows() ? nullptr : meterOf(fDevices->track())) {
     const song::Meter& m = *mp;
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
@@ -879,7 +879,7 @@ void AppCore::feedDock() {
   feedDucks();
   feedNotes();
   if (fArr->song()) fDevices->followSong(fArr->beatNow(), fArr->song()->tempo.bpmAt(fArr->beatNow()));
-  if ((!fDevices->hidden() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
+  if ((fDevices->shows() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
 }
 
 // the Duckers whose picture shows: the engine's own reports of them
@@ -905,7 +905,7 @@ void AppCore::feedEqs() {
     if (w == "prepost") pre += (pre.empty() ? "" : ",") + p.state().id;
     shown.push_back(&p);
   };
-  if (!fDevices->hidden()) for (dev::DevicePanel* p : fDevices->chain()->panels()) look(*p);
+  if (fDevices->shows()) for (dev::DevicePanel* p : fDevices->chain()->panels()) look(*p);
   fDevices->eachFloat([&](int, dev::DevicePanel& p) { look(p); });
   song::Engine& e = fArr->engine();
   const double t = fUi.now();
@@ -1075,6 +1075,7 @@ void AppCore::syncClipDock() {
 void AppCore::showDevices(bool on) {
   if (!on && fDevices->choosing()) fDevices->closeBrowser();  // hiding = cancel
   fDevicesOn = on;
+  if (on) fDevices->setFolded(false);
   fDevices->setHidden(!on || fArr->hidden());
   fUi.invalidateAll();
 }

@@ -199,15 +199,15 @@ class EditorBox : public Box {
     if (!mine) return false;
     if ((e.key == Key::Delete || e.key == Key::Backspace) && fSelE >= 0) { removeEdit(fSelE); return true; }
     if (fOnClose && (e.key == Key::Delete || e.key == Key::Backspace)) { if (fHasSel) apply(fDepth >= 60 ? "erase" : "att"); return true; }  // never the clip under it
-    if (fOnClose && e.key == Key::Space) return false;  // the song plays
     if (e.key == Key::Z && e.mods == kPrimary && fHasSel && !fCanvas->fDrag) { strokeBack(); return true; }
-    if (e.key == Key::Space && !e.mods) { if (playing()) stop(); else play(); return true; }
+    if (!fOnClose && e.key == Key::Space && !e.mods) { if (playing()) stop(); else play(); return true; }
     if (!e.mods)
       for (auto [k, t] : {std::pair{Key::R, "box"}, {Key::T, "time"}, {Key::F, "freq"}, {Key::H, "harm"}, {Key::B, "brush"}, {Key::L, "lasso"}})
         if (e.key == k) { setTool(t); return true; }
     if (e.key == Key::A && (e.mods & kPrimary)) { selectAll(); return true; }
     return false;
   }
+  bool ownsSpace() const override { return !fOnClose; }  // the window plays its clip; the picture in the clip leaves Space to the song
   // a low window: the picture gets lower first
   void fitTo(SkSize s) override {
     if (fOnClose) return;

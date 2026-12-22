@@ -191,10 +191,51 @@ int main(int argc, char** argv) {
       shot("arrange-devices");
       app.key({true, false, Key::D, kShift});
       settle(0.2);
-      check(D->hidden(), "devices: Shift+D hides the dock");
+      check(D->folded() && !D->shows() && !D->foldButton()->hidden(), "devices: Shift+D folds the panel, its button stays");
       app.key({true, false, Key::D, kShift});
       settle(0.2);
-      check(!D->hidden(), "devices: Shift+D shows it again");
+      check(D->shows(), "devices: Shift+D shows it again");
+      // the Devices button: a click folds the panel and brings it back, only a right-click opens its menu
+      auto press = [&](ui::View* v, SkPoint at, int button) {
+        const SkRect r = v->winRect();
+        const float x = r.left() + at.x(), y = r.top() + at.y();
+        app.pointer({PointerEvent::Move, x, y});
+        app.pointer({PointerEvent::Down, x, y, button});
+        app.pointer({PointerEvent::Up, x, y, button});
+        settle(0.3);
+      };
+      auto& W = app.ui();
+      const size_t L0 = W.layers().size();
+      ui::Button* B = D->foldButton();
+      const float open = A->timeline()->frame().height();
+      press(B, {20, 10}, 0);
+      check(D->folded() && !D->hidden() && W.layers().size() == L0, "devices: a click on the Devices button folds the panel, no menu");
+      check(D->strip()->winRect().isEmpty() || D->frame().height() < 40, "devices: folded, only the button's row is left");
+      check(A->timeline()->frame().height() > open + 100, "devices: folded, the arrangement takes the room");
+      check(B->winRect().bottom() <= W.size().height() && B->winRect().height() > 10, "devices: folded, the button can still be reached");
+      shot("arrange-devices-folded");
+      press(B, {20, 10}, 0);
+      check(D->shows() && W.layers().size() == L0 && std::fabs(A->timeline()->frame().height() - open) < 1, "devices: another click brings the panel back");
+      press(B, {20, 10}, 1);
+      check(D->shows() && W.layers().size() == L0 + 1, "devices: a right-click on the button opens its menu");
+      app.key({true, false, Key::Escape, 0});
+      settle(0.3);
+      const SkRect nm = D->strip()->rect(dev::TrackStrip::Name);
+      press(D->strip(), {nm.centerX(), nm.centerY()}, 0);
+      check(W.layers().size() == L0, "devices: a click on the track's name opens no menu");
+      press(D->strip(), {nm.centerX(), nm.centerY()}, 1);
+      check(W.layers().size() == L0 + 1, "devices: a right-click on it lists the tracks");
+      app.key({true, false, Key::Escape, 0});
+      settle(0.3);
+      D->setFolded(true);
+      D->openBrowser(false);
+      settle(0.3);
+      check(D->shows() && D->browserOpen(), "devices: opening the browser unfolds the panel");
+      press(B, {20, 10}, 0);
+      check(D->folded() && !D->browserOpen(), "devices: folding closes the browser too");
+      A->onEditTrack(A->selTrack);
+      settle(0.3);
+      check(D->shows() && !D->browserOpen(), "devices: a track's e button unfolds the panel");
     }
   }
 

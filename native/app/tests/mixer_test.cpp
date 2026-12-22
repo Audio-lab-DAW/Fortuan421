@@ -639,12 +639,22 @@ int main(int argc, char** argv) {
   }
 
   // Level meters view and Compact
-  M->opts.meters = true;
-  M->optsChanged();
+  {
+    ui::View* lm = nullptr;
+    std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (k->tip.rfind("Level meters view", 0) == 0) lm = k.get(); find(k.get()); } };
+    find(M);
+    check(lm != nullptr, "the Mixer has its Level meters button");
+    if (lm) click(lm->winRect().centerX(), lm->winRect().centerY());
+    check(M->opts.meters && app.ui().focused() == lm, "a click shows the level meters");
+  }
   app.key({true, false, Key::Space, 0});
+  check(A->playing() && M->opts.meters, "Space right after that click plays the song and leaves the button alone");
   for (int i = 0; i < 30; ++i) frame();
   shot("mixer-level-meters");
   app.key({true, false, Key::Space, 0});
+  check(!A->playing() && M->opts.meters, "Space again stops the song");
+  app.key({true, false, Key::Enter, 0});
+  check(!M->opts.meters, "Enter presses the clicked button");
   settle(0.5);
   M->opts.meters = false;
   M->opts.compact = true;
