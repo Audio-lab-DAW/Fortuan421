@@ -1,6 +1,6 @@
 // Fortuan Native: Cortex's Train page behind the scenes (devices/train_box.h shows it). Recordings become a model with the
 // helper cortex-train (tools/cortex-lab/cortex_train.py, made by .github/workflows/cortex-train.yml), downloaded on first use.
-// Rule: training never disturbs playback. It waits while hold() is on (the song plays, records or a microphone listens),
+// Rule: training never disturbs playback. It waits while hold() is on (the song plays, records or a Sing Synth or Mouth Kit listens),
 // works at the lowest priority otherwise, and a finished model goes onto the track only when the song stands still.
 // All calls on the UI thread; slow work runs in Jobs and in the helper.
 #pragma once

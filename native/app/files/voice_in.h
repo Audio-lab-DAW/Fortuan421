@@ -36,6 +36,10 @@ class VoiceIn {
   static std::string kind(const song::Song& s, int track);
   bool listens(const std::string& track) const { return fOn.count(track) > 0; }
   bool any() const { return !fOn.empty(); }
+  bool sings() const {  // a Sing Synth or Mouth Kit listens. A Cortex does not count: its microphone is on from the start
+    for (auto& [track, kind] : fOn) if (kind != "cortex") return true;
+    return false;
+  }
   bool waits() const { return fAllow; }             // macOS asks the user: the input opens after the answer
   void listen(const std::string& track, bool on);
   void failed(const std::string& error);            // the input did not open: nothing listens

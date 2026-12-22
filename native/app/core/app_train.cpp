@@ -24,7 +24,7 @@ std::string str(const fm::Value& v) { return std::string(v.str()); }
 
 void AppCore::trainHold() {
   if (!fAi) return;
-  const bool mic = fFiles2 && fFiles2->voice() && fFiles2->voice()->any();
+  const bool mic = fFiles2 && fFiles2->voice() && fFiles2->voice()->sings();
   fAi->trainer.hold(fArr->playing() || fArr->recording() || mic);
 }
 
