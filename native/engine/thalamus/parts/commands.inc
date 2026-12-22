@@ -373,6 +373,7 @@ static bool commandLine(const std::string& line) {
     }
     else if (c == "plugparams") say(re + vst3ParamsJson(m.str("key")) + "}");   // task VRC (alengine 1.55): the device panel's parameters and presets
     else if (c == "plugset") say(re + vst3SetJson(m.str("key"), m.has("id"), m.num("id", 0), m.num("v", 0), m.str("list")) + "}");
+    else if (c == "plugload") say(re + vst3LoadJson(m.str("key"), m.str("state")) + "}");
     else if (c == "plugvals") say(re + vst3ValsJson(m.str("key")) + "}");
     else if (c == "plugpreset") say(re + vst3PresetJson(m.str("key"), (int)m.num("i", -1)) + "}");
     else if (c == "editor") {   // task NB, 0.9: the plug-in's own window

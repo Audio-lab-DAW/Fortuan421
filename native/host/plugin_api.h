@@ -95,6 +95,9 @@ public:
     virtual std::vector<ParamInfo> params() const = 0;
     virtual double getParam(uint32_t id) const = 0;
     virtual void setParam(uint32_t id, double value) = 0;            // from the host (automation, the device strip)
+    // Audio thread, between two blocks: a lane or a modulator moves it. Never waits and never allocates; the host's own picture of
+    // the value (getParam) may stay where the hand left it.
+    virtual void automate(uint32_t id, double value) { setParam(id, value); }
     virtual std::string paramText(uint32_t id, double value) const = 0;
     // Sets sample rate, largest block and real time / export. May be called again when the device changes.
     virtual bool prepare(double sampleRate, int maxBlock, bool offline, std::string& err) = 0;

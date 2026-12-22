@@ -222,6 +222,14 @@ public:
         if (!params_ || !params_->get_value(plug, id, &v)) return r->second.norm(r->second.def);
         return r->second.norm(v);
     }
+    // values of lanes and modulators for the next block: written and read by the audio thread that plays this plug-in
+    void automate(uint32_t id, double value) override {
+        for (int i = 0; i < autoN_; i++) if (auto_[i].id == id) { auto_[i].v = value; return; }
+        if (autoN_ < kAuto) auto_[autoN_++] = {id, value};
+    }
+    static constexpr int kAuto = 256;
+    struct AutoVal { uint32_t id; double v; } auto_[kAuto];
+    int autoN_ = 0;
     void setParam(uint32_t id, double value) override {
         const auto r = range_.find(id);
         if (r == range_.end()) return;
@@ -453,16 +461,22 @@ private:
     }
     void touch(uint32_t id) { std::lock_guard<std::mutex> g(touchM_); if (touched_.size() < 100000) touched_.insert(id); }
 
+    void putValue(uint32_t id, void* cookie, double plain) {
+        Any& e = events_.v[(size_t)events_.n++];
+        e.param = {};
+        e.param.header = {sizeof(clap_event_param_value_t), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0};
+        e.param.param_id = id; e.param.cookie = cookie;
+        e.param.note_id = -1; e.param.port_index = -1; e.param.channel = -1; e.param.key = -1; e.param.value = plain;
+    }
     void takeSet() {   // the values set by the app, into this block (audio thread: never waits)
+        for (int i = 0; i < autoN_ && events_.n < Events::kMax / 2; i++)
+            if (const auto r = range_.find(auto_[i].id); r != range_.end()) putValue(auto_[i].id, r->second.cookie, r->second.plain(auto_[i].v));
+        autoN_ = 0;
         if (!setM_.try_lock()) return;
         size_t k = 0;
         for (; k < set_.size() && events_.n < Events::kMax / 2; k++) {
-            Any& e = events_.v[(size_t)events_.n++];
-            e.param = {};
-            e.param.header = {sizeof(clap_event_param_value_t), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0};
             const auto r = range_.find(set_[k].id);
-            e.param.param_id = set_[k].id; e.param.cookie = r == range_.end() ? nullptr : r->second.cookie;
-            e.param.note_id = -1; e.param.port_index = -1; e.param.channel = -1; e.param.key = -1; e.param.value = set_[k].v;
+            putValue(set_[k].id, r == range_.end() ? nullptr : r->second.cookie, set_[k].v);
         }
         set_.erase(set_.begin(), set_.begin() + (std::ptrdiff_t)k);   // (keeps its memory)
         setM_.unlock();

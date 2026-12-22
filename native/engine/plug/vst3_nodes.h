@@ -41,6 +41,7 @@ bool vst3ScannerChild(int argc, char** argv, int& code);
 // task VRC (alengine 1.55): parameters and presets on the device panel; plug-in events ({"ev":"plug",...}) go to f
 void vst3SetEventOut(std::function<void(const std::string&)> f);
 std::string vst3ParamsJson(const std::string& key);
+std::string vst3LoadJson(const std::string& key, const std::string& state);
 std::string vst3SetJson(const std::string& key, bool hasId, double id, double v, const std::string& list);
 std::string vst3ValsJson(const std::string& key);
 std::string vst3PresetJson(const std::string& key, int index);

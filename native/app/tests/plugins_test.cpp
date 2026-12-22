@@ -21,6 +21,7 @@
 #include "arrange/arrange.h"
 #include "devices/browser.h"
 #include "devices/song_link.h"
+#include "song/knobs.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -109,6 +110,7 @@ class FakeEngine : public song::Engine {
     if (c == "plugins") a = gScan;
     else if (c == "pluglist") a = R"({"re":"pluglist","ok":true,"loaded":[{"key":"t1","name":"Zeta Synth","vendor":"Test","instrument":true,"active":true}]})";
     else if (c == "plugparams") a = paramsAnswer();
+    else if (c == "plugload") a = R"({"re":"plugload","ok":true})";
     else if (c == "plugstate") a = R"({"re":"plugstate","ok":true,"states":{")" + str(line, "\"key\":\"") + R"(":{"state":")" + gState + "\",\"latency\":0}}}";
     else if (c == "plugset") {
       int id = num(line, "\"id\":");
@@ -536,6 +538,113 @@ int main(int argc, char** argv) {
     check(press("Add a folder\xE2\x80\xA6") && P.text("plugins.folders") == out && lastLine("\"plugins\"").find("\"more\":\"" + out) != std::string::npos, "Settings: a folder of your own, looked at right away");
     check(press("Remove") && P.text("plugins.folders").empty(), "Settings: and taken off again");
     gScan = kScan;
+  }
+  // ---- a plug-in as a device of the chain: its parameters, presets, own presets, Gain, lanes and modulators ---------------------
+  {
+    Rig r(dir, out);
+    r.settle();
+    auto song = std::make_unique<song::Song>();
+    fm::Value v;
+    std::string err;
+    fm::json::read(R"J({"bpm":120,"tracks":[{"id":"t1","name":"Voice","kind":"audio","vol":0.8,"pan":0,"aclips":[],"fx":[
+      {"id":"f1","type":"vst3","on":true,"p":{"path":"/V/Alpha EQ.vst3","uid":"U2","name":"Alpha EQ","key":"k1"}}]}]})J", v, err);
+    song->openValue(v, "Device");
+    r.app->arrangement()->openSong(std::move(song));
+    r.settle();
+    auto S = [&]() -> song::Song& { return *r.app->arrangement()->song(); };
+    auto fx = [&] { return S().value().get("tracks").at(0).get("fx").at(0); };
+    r.app->showArrangement(true);
+    r.app->arrangement()->selectTrack(0);
+    r.app->showDevices(true);
+    r.settle(30);
+    dev::DevicePanel* p = r.app->devicesDock()->chain()->panel("f1");
+    check(p != nullptr && p->def().name == "Alpha EQ" && p->dial("p106") && p->dial("p100"), "device: the plug-in is a device with its own dials");
+    if (!p) return 1;
+    r.shot("plugin-in-chain");
+    check(p->state().v.count("p106") && std::fabs(p->state().v.at("p106") - 0.6) < 0.001 && p->dial("p106")->format(0.6f) == "T6 Hz", "device: they stand as the plug-in stands, in its own words (" + p->dial("p106")->format(0.6f) + ")");
+    const size_t undo = S().store().undoSteps().size();
+    const int scenes = countLines("plugset");
+    p->dial("p106")->onChange(0.7f);
+    r.settle(5);
+    check(countLines("plugset") == scenes + 1 && lastLine("plugset").find("\"id\":106") != std::string::npos, "device: a dial turns the plug-in");
+    check(S().store().undoSteps().size() == undo && fm::json::toText(fx()).find("p106") == std::string::npos, "device: and writes nothing into the song's own values");
+    r.settle(30);
+    p = r.app->devicesDock()->chain()->panel("f1");
+    check(p && p->dial("p106")->format(0.7f) == "seven Hz", "device: the plug-in's answer is the read-out");
+    // it moved in its own window
+    gEngine->onEvent(R"({"ev":"plug","key":"k1","k":"end","id":106})");
+    r.settle(5);
+    check(p && std::fabs(p->state().v.at("p106") - 0.9) < 0.001, "device: a knob turned in the plug-in's window moves the dial");
+    // presets
+    p->applyPreset(1);
+    r.settle(5);
+    check(lastLine("plugpreset").find("\"i\":1") != std::string::npos && p->presetText() == "Warm", "device: its own presets (" + p->presetText() + ")");
+    // the user's own
+    gState = "MINE";
+    p->ownSave("Bright");
+    r.settle(5);
+    check(r.app->devicesDock()->ownPresets().names(dev::plugType("/V/Alpha EQ.vst3", "U2"), false) == std::vector<std::string>{"Bright"} && r.app->devicesDock()->ownPresets().names("vst3", false).empty(), "device: a preset of the user's own, only for this plug-in");
+    p->applyPreset((int)p->def().presets.size());
+    r.settle(5);
+    check(lastLine("plugload").find("\"state\":\"MINE\"") != std::string::npos && p->presetText() == "Bright", "device: and back into the plug-in");
+    // Gain is the song's
+    p->setValue("og", -6);
+    r.settle(60);
+    check(dev::songPlug(fx()).get("og").num() == -6 && gScene.find("Alpha EQ") != std::string::npos, "device: Gain is saved in the song");
+    // lanes and modulators
+    const song::Knob k = song::findKnob(S().value().get("tracks"), "f:t1:f1:p106");
+    check(k && k.device == "Alpha EQ" && k.label == "Cutoff", "lanes: the parameter is a knob of the song (" + k.device + ", " + k.label + ")");
+    S().pauto["f:t1:f1:p106"] = {{0, 0.1, 0}, {8, 0.9, 0}};
+    const std::string list = S().autoListJson({});
+    check(list.find("\"key\":\"p106\"") != std::string::npos && list.find("\"k\":\"fx\"") != std::string::npos, "lanes: 421Thalamus gets it");
+    size_t mine = 0;
+    for (auto& q : song::knobsOf(S().value().get("tracks"), 0)) mine += q.plug == "k1";
+    check(mine == 10, "modulators: every dial of it can be picked (" + std::to_string(mine) + ")");
+    // a modulator moves it around where the hand left it, and the song keeps that place
+    S().pauto.clear();
+    fm::Value M;
+    fm::json::read(R"J([{"id":"m1","type":"lfo","p":{"sh":0,"sync":2,"syn":true},"routes":[{"pid":"f:t1:f1:p106","d":0.4}]}])J", M, err);
+    const double hand = p->state().v.at("p106");
+    S().setTrackDevices(0, "mods", M, false);
+    r.app->arrangement()->onSongChanged();
+    r.settle(5);
+    auto base = [&] { return S().plugBases("k1").get("p106"); };
+    check(base().isNum() && base().num() == hand, "modulators: the song keeps where the knob stands");
+    dev::DevicePanel* now = r.app->devicesDock()->chain()->panel("f1");
+    if (now) now->dial("p106")->onChange(0.35f);
+    r.settle(5);
+    gEngine->onEvent(R"({"ev":"plug","key":"k1","k":"restart","id":0})");  // read again while the modulator has it elsewhere
+    r.settle(5);
+    r.app->arrangement()->onSongChanged();
+    const song::Knob mk = song::findKnob(S().value().get("tracks"), "f:t1:f1:p106");
+    check(std::fabs(mk.base() - 0.7) < 0.001 && std::fabs(base().num() - 0.7) < 0.001, "modulators: a turn moves that place, a read does not (" + std::to_string(mk.base()) + ")");
+    S().setTrackDevices(0, "mods", fm::Value(), false);
+    r.app->arrangement()->onSongChanged();
+    check(base().isNull() && std::fabs(song::findKnob(S().value().get("tracks"), "f:t1:f1:p106").base() - 0.7) < 0.001, "modulators: without one the knob is back there");
+    p = r.app->devicesDock()->chain()->panel("f1");
+    // its window comes back in the size it had
+    auto window = [&]() -> EditorFrame* {
+      for (View* l : r.win().layers()) if (l->describe() == "editor Alpha EQ") return static_cast<EditorFrame*>(l);
+      return nullptr;
+    };
+    if (View* b = r.findAny("Open its window")) r.click(b);
+    r.settle();
+    check(window() != nullptr, "device: a click opens the plug-in's own window");
+    if (window()) { window()->setZoom(1.5); r.settle(); window()->close(); r.settle(); }
+    check(S().plugZoom("k1") == 1.5 && S().save(out + "/zoom.421", err), "window: its size is kept in the song");
+    if (View* b = r.findAny("Open its window")) r.click(b);
+    r.settle();
+    check(window() && std::fabs(window()->zoom() - 1.5) < 0.01, "window: and is back when it opens again");
+    if (window()) window()->close();
+    r.settle();
+    // Remote Controls
+    p->showRemotes(true);
+    r.settle();
+    r.shot("plugin-remotes");
+    r.settle(150);  // (the settings are read once more, two seconds after the last touch)
+    const int asked = (int)gLines.size();
+    r.settle(200);
+    check((int)gLines.size() == asked, "device: nothing asks while nothing changes (" + std::to_string(gLines.size() - asked) + ((int)gLines.size() > asked ? ": " + gLines.back().substr(0, 160) : "") + ")");
   }
   song::setEngineFactory(nullptr);
 

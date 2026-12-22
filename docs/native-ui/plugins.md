@@ -66,14 +66,31 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - A device that leaves the song (copy, template, own track preset) carries its settings inside as `state`.
 - A processor hears of a value only with a block; `Vst3Instance::flush` sends a few silent frames when the engine is idle.
 
+## A plug-in as a device (devices/plug_face.h, plugins/faces.h)
+- A plug-in's values are not in the song, so a *face* per key holds them: its parameters as a `DeviceDef`, where each stands,
+  the plug-in's words for it and the preset picked last. `dev::defOf(state)` gives the face's description for a plug-in and the
+  catalog's for every other device; panels, lanes and modulators ask it. While a face is not read, the chain shows a slim card
+  and `plugKnob` makes a plain 0..1 knob, so lanes and modulators load with the song.
+- `plug::Faces` reads a plug-in when a panel first shows it (tried again a few times while the song loads), then follows its
+  events: values once per edit, at most 30 times a second while a hand is on it in its own window. No polling. Another opened
+  song starts with none (`Song::plugsOpened`).
+- A parameter is the key `p<id>`, 0..1. `dev::turnPlug` sets it (`plugset`); the song is not written. Gain (`og`), on/off,
+  Remote Controls (`rc`) and modulators are the song's, as for every device.
+- Lanes and modulators: the engine calls `PluginInstance::automate` on the audio thread that plays the plug-in (no lock, no
+  memory). VST3 gets it as a parameter change of the next block, CLAP as an event, AU by AudioUnitSetParameter. The plug-in's
+  own window does not follow a lane in VST3: its controller keeps the value of the hand.
+- A modulated knob: the plug-in only knows where it is *now*, so the face's `base` holds where the hand left it, and the song
+  keeps it (`b` beside `st` in the view value `plugs`, `AppCore::plugBases`). A modulator waits until its plug-in is read.
+- The user's own presets hold all settings (`plugstate` / `plugload`), kept per plug-in class under its browser type, up to 4 MB.
+- The size of its window is `zm` beside `st` in the view value `plugs`.
+
 ## Checks
-- `build/fortuan_native_plugins_test --out DIR` (52 checks, fake engine answering like 421Thalamus; PNGs
+- `build/fortuan_native_plugins_test --out DIR` (fake engine answering like 421Thalamus; PNGs
   plugins-window, plugin-device, editor).
 - `build/fortuan_native_play_test --plugins build/VST3/Release` (Linux CI, configure with `-DVST3_SDK_ROOT=...
   -DAL_SDK_EXAMPLES=ON`, target `al-strict-synth`): scan, load in a scene, pluglist, params, set, preset, settings
-  saved, opened again and duplicated, through the linked engine.
+  saved, opened again and duplicated, through the linked engine. `--plugin-lanes FOLDER`: a lane on each plug-in's level, heard
+  in the meters.
 
 ## Not done yet
-- The device chain shows a card for a plug-in (window, parameters, change, remove); its parameters open beside it. Remote Controls and zoom are not yet written into the song (`rc`,
-  `vpwZoom`): needs the Song device write API.
 - Mac and Windows window code is compiled in CI only; the in-app panels need Ilja's test on a real Mac.

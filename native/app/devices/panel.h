@@ -300,6 +300,7 @@ class DevicePanel : public ui::View {
   void setBeat(double beat);  // the song's place: the waves move with it
   // stage 9b: the track's levels for analysis pictures (a meter in the picture + the picture drawn from them);
   // other families ignore it. Redraws the picture at most 30 times a second.
+  void texts() { for (auto& d : fDials) d.second->refresh(); }  // the read-outs again
   bool wantsLive() const { return fD.family == Family::Analysis; }
   void setLive(float l, float r, float corr, const std::vector<int8_t>* scope);
   bool wantsNotes() const { return fPic && (fPic->moves() || fGrid) && !fFolded && !fPic->hidden(); }
@@ -319,6 +320,7 @@ class DevicePanel : public ui::View {
   std::string describe() const override { return "device " + fD.type; }
 
  public:
+  void ownSave(const std::string& name);  // all it is set to, as a preset of the user's own
   std::string presetText() const;
 
  private:
@@ -348,7 +350,6 @@ class DevicePanel : public ui::View {
   std::vector<std::string> ownNames() const;
   int presetIndex() const;  // which preset shows, -1 = own settings
   std::string presetFolder(int i) const;
-  void ownSave(const std::string& name);
   void ownRename(const std::string& name);
   std::string fOwnLast;     // the own preset this device came from, also after a dial was turned ("Save changes to")
   void buildDelay(View* side);  // Sample Delay's row of buttons

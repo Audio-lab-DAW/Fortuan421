@@ -141,6 +141,8 @@ add_library(fn_core STATIC
   devices/heard.cpp
   plugins/plugins.cpp
   plugins/settings_page.cpp
+  plugins/faces.cpp
+  devices/plug_face.cpp
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
   pianoroll/extras.cpp pianoroll/piano_roll_more.cpp pianoroll/in_clip.cpp pianoroll/tools.cpp

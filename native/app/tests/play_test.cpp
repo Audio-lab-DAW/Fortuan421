@@ -19,6 +19,8 @@
 #include "song/launcher.h"
 #include "pianoroll/sing.h"
 #include "plugins/plugins.h"
+#include "devices/plug_face.h"
+#include "song/knobs.h"
 #include "song/song.h"
 
 namespace {
@@ -157,6 +159,91 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
   return why.empty() ? 0 : 1;
 }
 
+// a lane on a plug-in's own level, for every synth and effect of a folder that has one: at 0 it is quieter than at 1, both ways
+int pluginLanes(const char* argv0, const std::string& folder) {
+  using namespace fn::plug;
+  fn::song::useThalamus(argv0);
+  auto e = fn::song::makeEngine();
+  PluginHost h(*e);
+  int bad = 0, moved = 0;
+  auto need = [&](bool c, const std::string& w) { std::printf("%s %s\n", c ? "ok  " : "FAIL", w.c_str()); if (!c) ++bad; };
+  bool done = false;
+  auto wait = [&](double secs) { for (int i = 0; i < secs * 50 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); } };
+  h.scan([&](const std::string&) { done = true; }, {folder});
+  wait(120);
+  const std::string dir = (std::filesystem::temp_directory_path() / "fn-plug-lanes").string();
+  std::filesystem::create_directories(dir + "/audio");
+  int tried = 0;
+  bool waved = false;  // one is enough for the modulator
+  for (const Found& f : h.list().plugins) {
+    if (f.path.compare(0, folder.size(), folder) != 0 || tried >= 6) continue;
+    fn::song::Song s;
+    std::string er;
+    fm::Value v;
+    const std::string spec = "{\"path\":\"" + f.path + "\",\"uid\":\"" + f.uid + "\",\"name\":\"" + f.name + "\",\"key\":\"k1\"}";
+    const std::string notes = "[{\"id\":\"c1\",\"name\":\"C\",\"start\":0,\"len\":64,\"off\":0,\"notes\":[{\"p\":60,\"s\":0,\"l\":64,\"v\":1}]}]";
+    fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"kind\":\"midi\",\"vol\":0.8,\"pan\":0,\"clips\":" + notes + "," +
+                       (f.inst ? "\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":" + spec + "}" : "\"inst\":{\"preset\":\"saw\"},\"fx\":[{\"id\":\"f1\",\"type\":\"vst3\",\"on\":true,\"p\":" + spec + "}]") + "}]}", v, er);
+    s.openValue(v, "Lanes");
+    done = false;
+    e->load(s.sceneJson(48000, dir), dir, [&](bool, std::string) { done = true; });
+    wait(60);
+    done = false;
+    std::vector<Param> ps;
+    h.params("k1", [&](std::vector<Param> p, std::vector<PresetRef>, std::string) { ps = p; done = true; });
+    wait(10);
+    const Param* q = nullptr;
+    for (auto& p : ps) if (!q && !p.ro && p.steps == 0 && (p.name == "Level" || p.name == "Gain" || p.name == "Volume" || p.name == "Output")) q = &p;
+    if (!q) continue;
+    ++tried;
+    const std::string pid = std::string(f.inst ? "i:t1:" : "f:t1:f1:") + "p" + std::to_string(q->id);
+    need((bool)fn::song::findKnob(s.value().get("tracks"), pid), f.name + ": its " + q->name + " is a knob for lanes, before a panel read it");
+    auto loud = [&](double at) {
+      s.pauto[pid] = {{0, at, 0}, {64, at, 0}};
+      e->setAuto(s.autoListJson({}));
+      e->play(0);
+      std::vector<std::pair<std::string, fn::song::Meter>> m;
+      float most = 0;
+      for (int i = 0; i < 60; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        e->poll();
+        if (e->meters(m) && i > 25) for (auto& [id, x] : m) if (id == "t1") most = std::max(most, x.l);
+      }
+      e->stop();
+      return most;
+    };
+    const float a = loud(0), b = loud(1), c = loud(0);
+    const bool ok = b > 0.001f && b > a * 1.5f && b > c * 1.5f;
+    if (b > 0.001f) { need(ok, f.name + ": the lane moves its " + q->name + " (" + std::to_string(a) + ", " + std::to_string(b) + ", " + std::to_string(c) + ")"); moved += ok; }
+    else std::printf("     %s: no sound here\n", f.name.c_str());
+    if (!ok || waved) continue;
+    // a slow LFO on the same knob, no lane: the level goes up and down around where the plug-in stands
+    s.pauto.clear();
+    fm::Value M;
+    fm::json::read("[{\"id\":\"m1\",\"type\":\"lfo\",\"p\":{\"sh\":0,\"sync\":2,\"syn\":true},\"routes\":[{\"pid\":\"" + pid + "\",\"d\":0.4}]}]", M, er);
+    s.setTrackDevices(0, "mods", M, false);
+    need(s.autoListJson({}) == "[]", f.name + ": a modulator waits until the plug-in is read");
+    fn::dev::setFaceDef("k1", pluginDef(f.name, f.vendor, f.inst, ps, {}));
+    fn::dev::makePlugFace("k1").v["p" + std::to_string(q->id)] = 0.5;
+    e->setAuto(s.autoListJson({}));
+    e->play(0);
+    std::vector<std::pair<std::string, fn::song::Meter>> m;
+    float lo = 9, hi = 0;
+    for (int i = 0; i < 150; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      e->poll();
+      if (e->meters(m) && i > 25) for (auto& [id, x] : m) if (id == "t1") { lo = std::min(lo, x.l); hi = std::max(hi, x.l); }
+    }
+    e->stop();
+    waved = true;
+    fn::dev::clearPlugFaces();
+    need(hi > lo * 2 && hi > 0.001f, f.name + ": a modulator moves it, too (" + std::to_string(lo) + " to " + std::to_string(hi) + "; " + s.autoListJson({}).substr(0, 120) + ")");
+  }
+  need(moved > 0, "lanes move plug-ins: " + std::to_string(moved) + " of " + std::to_string(tried));
+  e.reset();
+  return bad ? 1 : 0;
+}
+
 // what the gain reduction bars show: each effect that turns the sound down, on a loud (the gate: a faint) sound in 421Thalamus
 int reductionsCheck() {
   using namespace fn;
@@ -233,6 +320,7 @@ int main(int argc, char** argv) {
     int code = 0;
     if (fn::song::pluginScannerChild(argc, argv, code)) return code;
   }
+  if (argc > 2 && std::string(argv[1]) == "--plugin-lanes") return pluginLanes(argv[0], argv[2]);
   if (argc > 2 && std::string(argv[1]) == "--plugins") return pluginsCheck(argv[0], argv[2]);
   if (argc > 1 && std::string(argv[1]) == "--reductions") return reductionsCheck();
   if (argc < 2) { std::fprintf(stderr, "usage: fortuan_native_play_test <song> [seconds]\n"); return 2; }

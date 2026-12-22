@@ -137,6 +137,7 @@ jobs:
           build/fortuan_native_plugins_test --out nui-out/plugins | tee plugins.txt
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
           build/fortuan_native_play_test --plugins build/CLAP | tee plugins-clap.txt
+          build/fortuan_native_play_test --plugin-lanes build/CLAP | tee plugins-lanes.txt
           { echo "### Linux plug-ins"; echo; echo '```'; tail -1 plugins.txt; cat plugins-e2e.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Files, export, recording (stage 16) - codecs, loudness, Export window, stems, Save As, 421Thalamus render
         run: |

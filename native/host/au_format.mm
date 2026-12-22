@@ -167,6 +167,9 @@ public:
         AudioUnitParameter q{unit, id, kAudioUnitScope_Global, 0};
         AUParameterSet(listener_, (__bridge void*)[NSNull null], &q, (AudioUnitParameterValue)p->plain(value), 0);   // its window follows; our own listener is left out
     }
+    void automate(uint32_t id, double value) override {   // audio thread: the unit takes a value at any time
+        if (const AuParam* p = find(id)) AudioUnitSetParameter(unit, id, kAudioUnitScope_Global, 0, (AudioUnitParameterValue)p->plain(value), 0);
+    }
     std::string paramText(uint32_t id, double value) const override {
         const AuParam* p = find(id);
         if (!p) return "";

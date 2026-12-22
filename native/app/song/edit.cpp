@@ -1417,7 +1417,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     auto pa = pauto.find(id);
     std::vector<Pt> pts;
     if (!held && t.read && pa != pauto.end() && !fm::scene::truthy(PO.get(id))) pts = bake(pa->second);
-    if (pts.empty() && mods.empty()) continue;
+    if (pts.empty() && (mods.empty() || (!k.known && !held))) continue;  // a modulator on a plug-in waits until it is known what it moves around
     if (o.size() > 1) o += ',';
     o += "{" + knobAddress(k) + ",\"pts\":[";
     auto num = [&](double v) { std::string x; fm::json::writeNumber(x, v); o += x; };

@@ -4,6 +4,7 @@
 #include <map>
 #include <set>
 
+#include "devices/plug_face.h"
 #include "edits.h"
 #include "song/knobs.h"
 #include "song/song.h"
@@ -40,6 +41,7 @@ bool Song::setKnob(const std::string& pid, double v, bool live) {
   const Value T = knobTracks(value(), pid);
   const Knob k = findKnob(T, pid);
   if (!k || !std::isfinite(v)) return false;
+  if (!k.plug.empty()) { dev::turnPlug(k.plug, k.key, std::clamp(v, 0.0, 1.0)); return true; }  // the plug-in keeps it, not the song
   const bool master = k.ti >= (int)tracks.size();
   if (master && k.kind != Knob::Fx) return false;
   if (k.kind == Knob::Vol || k.kind == Knob::Pan) return setTrackValue(k.ti, k.key.c_str(), v, live);

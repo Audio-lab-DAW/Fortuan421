@@ -2,6 +2,7 @@
 // pages of 8 dials, each turns one dial of this device, so its automation, modulators and undo are that dial's own.
 #include <algorithm>
 
+#include "devices/plug_face.h"
 #include "core/text.h"
 #include "devices/panel.h"
 #include "include/core/SkCanvas.h"
@@ -201,7 +202,9 @@ void DevicePanel::buildRemotes() {
       d->width(kCell);
       d->defaultValue = (float)q->toNorm(q->def);
       d->bipolar = q->lo < 0 && q->hi > 0;
-      d->format = [q](float t) { return q->format(q->fromNorm(t)); };
+      d->format = [q, plug = fD.type == "vst3" && fS.s.count("key") ? fS.s.at("key") : ""](float t) {
+        return plug.empty() ? q->format(q->fromNorm(t)) : plugText(plug, q->k, t);  // the plug-in's own words
+      };
       d->refresh();
       d->tip = q->label + ". Right-click to map it to another dial";
       // everything goes through the device's own dial

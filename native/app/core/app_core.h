@@ -20,6 +20,7 @@
 #include "ai/ai.h"
 #include "files/files.h"
 #include "platform/platform.h"
+#include "plugins/faces.h"
 #include "plugins/plugins.h"
 
 namespace fn::smp {
@@ -246,6 +247,10 @@ class AppCore {
   float fScale = 1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
   std::unique_ptr<Comfort> fComfort;
+  plug::Faces* fFaces = nullptr;   // the song's plug-ins as the panels show them (a view: it goes with the others)
+  void plugBases();  // the plug-ins that modulators move are read, and the song keeps where their knobs stand
+  std::set<std::string> fBased;
+  long fFacesOf = -1;             // the song they belong to
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
   class ScanClock;

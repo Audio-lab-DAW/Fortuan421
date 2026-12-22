@@ -154,12 +154,20 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     return e.p;
 }
 
+// "p12": the plug-in's parameter 12, as the app's knobs, lanes and modulators name it; -1 = another key
+long long plugParamId(const std::string& k) {
+    if (k.size() < 2 || k.size() > 11 || k[0] != 'p') return -1;
+    long long id = 0;
+    for (size_t i = 1; i < k.size(); i++) { if (k[i] < '0' || k[i] > '9') return -1; id = id * 10 + (k[i] - '0'); }
+    return id <= 0xFFFFFFFFll ? id : -1;
+}
+
 class VstInstrument : public inst::Instrument {
 public:
     bool restsExact() const override { return false; }   // a plug-in may play by itself
     explicit VstInstrument(std::shared_ptr<PluginInstance> p) : p_(std::move(p)) { notes_.reserve(kMaxEvents); }
     const std::vector<inst::ParamInfo>& params() const override { static const std::vector<inst::ParamInfo> none; return none; }
-    void setJson(const JValue&) override {}
+    void setJson(const JValue& o) override { set("og", o["og"].num(0)); }   // the device's Gain; the rest is the plug-in's own
     const void* shared() const override { return p_.get(); }
     int latency() const override { return p_->latencySamples(); }
     void songPos(long frame, double beat0) override { at_ = frame; beat0_ = beat0; song_ = true; }
@@ -171,6 +179,7 @@ public:
         return true;
     }
 protected:
+    void setExtra(const std::string& k, double v) override { if (const long long id = plugParamId(k); id >= 0) p_->automate((uint32_t)id, v); }   // a lane or a modulator (audio thread)
     void onNoteOn(int pitch, double vel) override { note(true, pitch, vel); }
     void onNoteOff(int pitch) override { note(false, pitch, 0); }
     void onAllOff() override {
@@ -205,6 +214,16 @@ public:
     VstFx(std::shared_ptr<PluginInstance> p, RenderContext& ctx, std::shared_ptr<AraLink> link) : p_(std::move(p)), link_(std::move(link)), ctx_(ctx) {}
     AraLink* link() const { return link_.get(); }
     const void* shared() const override { return p_.get(); }
+    // a lane or a modulator (audio thread): the numbers "p12" among the settings are the plug-in's parameters
+    void set(const JValue& np) override {
+        p.assign(np); pv++;
+        for (const auto& kv : np.o) if (const long long id = plugParamId(kv.first); id >= 0 && kv.second.t == JValue::Number) p_->automate((uint32_t)id, kv.second.n);
+    }
+    void setNum(int idx, double v) override {
+        auto& e = p.v.o[(size_t)idx];
+        e.second.t = JValue::Number; e.second.n = v; pv++;
+        if (const long long id = plugParamId(e.first); id >= 0) p_->automate((uint32_t)id, v);
+    }
     bool worklet() const override { return false; }
     int addedLatency() const override { return p_->latencySamples(); }
     int maxAddedLatency() const override { return p_->latencySamples(); }
@@ -537,6 +556,17 @@ std::string vst3SetJson(const std::string& key, bool hasId, double id, double v,
     plugUiSync([&] { bool first = true; for (auto& kv : L) { p->setParam(kv.first, kv.second); s += (first ? "" : ",") + vrcVal(p.get(), kv.first); first = false; } });
     e->stamp = -1; *e->touched = true;   // the state is read back at the next save
     return s + "]";
+}
+// all of a plug-in's settings at once (one of the user's own presets), as 'plugstate' gives them
+std::string vst3LoadJson(const std::string& key, const std::string& state) {
+    std::lock_guard<std::mutex> g(gM);
+    Entry* e = nullptr; std::shared_ptr<PluginInstance> p = vrcFind(key, &e);
+    if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"not loaded\"";
+    std::vector<uint8_t> bytes; bool took = false;
+    if (b64dec(state, bytes) && !bytes.empty()) { BusyMark bm; plugUiSync([&] { took = p->setState(bytes); }); }
+    if (!took) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"the plug-in did not take these settings\"";
+    e->stamp = -1; *e->touched = true;
+    return "\"ok\":true,\"key\":" + jstr(key);
 }
 std::string vst3ValsJson(const std::string& key) {
     std::lock_guard<std::mutex> g(gM);

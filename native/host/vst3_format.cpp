@@ -239,6 +239,14 @@ public:
         return v;
     }
     double getParam(uint32_t id) const override { return controller ? controller->getParamNormalized(id) : 0; }
+    // values of lanes and modulators for the next block: written and read by the audio thread that plays this plug-in
+    void automate(uint32_t id, double value) override {
+        for (int i = 0; i < autoN_; i++) if (auto_[i].id == id) { auto_[i].v = value; return; }
+        if (autoN_ < kAuto) auto_[autoN_++] = {id, value};
+    }
+    static constexpr int kAuto = 256;
+    struct AutoVal { uint32_t id; double v; } auto_[kAuto];
+    int autoN_ = 0;
     void setParam(uint32_t id, double value) override {
         handler.touch(id);
         if (controller) controller->setParamNormalized(id, value);
@@ -441,6 +449,8 @@ public:
             if (events.addEvent(e) != kResultOk) dRej++;
         }
         if (transferLock.try_lock()) { transfer.transferChangesTo(inChanges); unheard = false; transferLock.unlock(); }
+        for (int i = 0; i < autoN_; i++) { int32 qi = 0; if (IParamValueQueue* q = inChanges.addParameterData(auto_[i].id, qi)) { int32 pi = 0; q->addPoint(0, auto_[i].v, pi); } }
+        autoN_ = 0;
         if (inChanges.getParameterCount() > 0) dParams += inChanges.getParameterCount();
         double ppq = c.beats();
         pctx.state = (c.playing ? Vst::ProcessContext::kPlaying : 0) | Vst::ProcessContext::kTempoValid | Vst::ProcessContext::kTimeSigValid | Vst::ProcessContext::kProjectTimeMusicValid | Vst::ProcessContext::kContTimeValid;

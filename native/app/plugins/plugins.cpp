@@ -379,6 +379,25 @@ void PluginHost::preset(const std::string& key, int i, std::function<void(std::v
   });
 }
 
+void PluginHost::state(const std::string& key, std::function<void(std::string)> done) {
+  Json c = Json::object();
+  c.set("cmd", Json("plugstate")).set("key", Json(key));
+  send(c, [key, done](const Json& a) {
+    const Json* s = a.find("states");
+    const Json* x = s ? s->find(key) : nullptr;
+    done(x ? x->get("state") : "");
+  });
+}
+
+void PluginHost::load(const std::string& key, const std::string& state, std::function<void(std::string)> done) {
+  Json c = Json::object();
+  c.set("cmd", Json("plugload")).set("key", Json(key)).set("state", Json(state));
+  send(c, [this, key, done](const Json& a) {
+    if (okOf(a)) touched(key);
+    done(okOf(a) ? "" : errOf(a));
+  });
+}
+
 void PluginHost::editor(const std::string& key, const std::string& action, Json args, std::function<void(const Json&)> done) {
   if (fSafe && (action == "open" || action == "frame")) {
     if (done) { Json a = Json::object(); a.set("ok", Json(false)).set("error", Json("safe mode: plug-ins are off")); done(a); }
@@ -880,7 +899,9 @@ void openPluginEditor(Window& w, PluginHost& h, const Loaded& who) {
       if (l->describe() == "editor " + who.name && static_cast<EditorFrame*>(l)->key() == who.key) { w.closeLayer(l); break; }
     auto* rz = r.find("resizable");
     auto f = std::make_unique<EditorFrame>(h, who.key, who.name, (int)r.getNum("width", 400), (int)r.getNum("height", 300), rz && rz->boolean());
+    EditorFrame* shown = f.get();
     w.openLayer(std::move(f), {60, 60}, false, false);
+    if (const double z = h.zoomOf ? h.zoomOf(who.key) : 0; z > 0 && std::fabs(z - 1) > 0.01) shown->setZoom(z);
   });
 }
 
@@ -940,6 +961,7 @@ void EditorFrame::setZoom(double z) {
   fH.editor(fKey, "zoom", a, [this](const Json& r) {
     if (!r.find("ok") || !r.find("ok")->boolean()) { if (window()) window()->notify(fName + ": " + r.get("error", "no zoom"), 2); return; }
     fZoom = r.getNum("zoom", 1);
+    if (fH.keepZoom) fH.keepZoom(fKey, fZoom);
     fZoomBtn->setText(std::to_string((int)std::lround(fZoom * 100)) + " %");
     setHoleSize((int)r.getNum("width", fPW), (int)r.getNum("height", fPH));
   });

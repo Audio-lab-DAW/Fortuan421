@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/pic_controls.h"
 #include "devices/panel.h"
+#include "devices/plug_face.h"
 #include "devices/dev_mods.h"
 #include "devices/duck.h"
 #include "devices/family.h"
@@ -911,6 +912,11 @@ void DevicePanel::build() {
     fPic->row().justify(2).alignItems(2).padding(6);
     fMeter = fPic->add<MeterView>(MeterView::StereoBar, 8, kPicH - 40);  // below the twin button
   }
+  if (fD.family == Family::Plugin && fHost && fHost->openPluginWindow) {
+    fPic->row().justify(1).alignItems(2).padding(12);
+    auto* b = fPic->add<Button>("Open its window", [this] { fHost->openPluginWindow(fS); });
+    b->tip = "Open the window of " + fD.name;
+  }
   if (fRcBtn) { fRc = fBody->add<View>(); fRc->setHidden(true); }
   View* side = fBody->add<ParamCard>();
   fSide = side;
@@ -1003,6 +1009,7 @@ void DevicePanel::build() {
           d->defaultValue = (float)q->toNorm(q->def);
           d->bipolar = q->lo < 0 && q->hi > 0;
           d->format = [q](float t) { return q->format(q->fromNorm(t)); };
+          if (fD.type == "vst3") d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
           if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
           d->tip = q->label;
           d->onChange = [this, q](float t) {
@@ -2057,16 +2064,19 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
   fRow->clearChildren();
   fPanels.clear();
   fSpots.clear();
-  const Catalog& cat = Catalog::get();
   for (auto& s : list) {
     if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
-    if (s.type == "vst3") {  // a plug-in: a slim card in the chain; its own panel opens from it (stage 13's PluginDevice)
+    const std::string plug = s.type == "vst3" && s.s.count("key") ? s.s.at("key") : "";
+    if (!plug.empty() && !plugFace(plug) && plugWanted) plugWanted(plug);
+    if (s.type == "vst3" && !defOf(s)) {  // a plug-in that is not read (yet): a slim card
       View* card = fRow->add<PluginCard>(fHost, s.id);
       card->width(150).height(214).padding(8).gap(6);
       fSpots.push_back({s.id, s.inst, card});
       auto nm = s.s.count("name") ? s.s.at("name") : std::string("Plug-in");
       card->add<Label>(nm, 2, Label::Ink, 600);
-      card->add<Label>(s.inst ? "Plug-in instrument" : "Plug-in effect", 1, Label::Lab);
+      const PlugFace* f = plugFace(plug);
+      auto* says = card->add<Label>(!f ? s.inst ? "Plug-in instrument" : "Plug-in effect" : f->why.empty() ? "Loading\xE2\x80\xA6" : f->why, 1, Label::Lab);
+      if (f) says->tip = f->why;
       DeviceState st = s;
       card->add<Button>("Plug-in window", [this, st] { if (fHost && fHost->openPluginWindow) fHost->openPluginWindow(st); })->tip = "Open the window of " + nm;
       card->add<Button>("Parameters", [this, st] { if (fHost && fHost->openPlugin) fHost->openPlugin(st); })->tip = "Parameters, presets and Remote Controls of " + nm;
@@ -2074,7 +2084,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
       if (!s.inst) card->add<Button>("Remove", [this, id = s.id] { if (fHost && fHost->remove) fHost->remove(id); });
       continue;
     }
-    const DeviceDef* d = cat.find(s.type, s.inst);
+    const DeviceDef* d = defOf(s);
     if (!d) continue;
     if (fHost && fHost->floating && fHost->floating(s.id)) { fSpots.push_back({s.id, s.inst, fRow->add<PinnedCard>(*d, s, fHost)}); continue; }
     fPanels.push_back(fRow->add<DevicePanel>(*d, s, fHost));

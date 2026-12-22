@@ -800,6 +800,7 @@ void sampler(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
 
 void plugin(SkCanvas* c, const SkRect& b, const PicArgs& a, const P&) {
   SkRect r = b.makeInset(b.width() * 0.3f, b.height() * 0.25f);
+  if (!a.thumb) r.offset(0, -b.height() * 0.08f);  // above the button that opens it
   c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), stroke(withAlpha(a.col, 0.8f), 2));
   c->drawLine(r.left(), r.top() + 10, r.right(), r.top() + 10, stroke(withAlpha(a.col, 0.6f), 1.5f));
 }

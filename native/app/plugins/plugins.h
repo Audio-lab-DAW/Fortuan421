@@ -117,6 +117,10 @@ class PluginHost {
   void set(const std::string& key, uint32_t id, double v, std::function<void(std::vector<Value>)> done = {});
   void values(const std::string& key, std::function<void(std::vector<Value>, bool all)> done);
   void preset(const std::string& key, int i, std::function<void(std::vector<Value>, std::string err)> done);
+  std::function<double(const std::string& key)> zoomOf;             // the size its window had last (the song keeps it), 0 = its own
+  std::function<void(const std::string& key, double z)> keepZoom;
+  void state(const std::string& key, std::function<void(std::string)> done);  // "" = could not be read
+  void load(const std::string& key, const std::string& state, std::function<void(std::string err)> done);  // all its settings at once
   // editor: action open|close|frame|size|zoom|behind|front|app (the engine's "editor" command); args add x,y,w,h,show,zoom,...
   void editor(const std::string& key, const std::string& action, Json args, std::function<void(const Json&)> done = {});
 

@@ -4,6 +4,10 @@
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "devices/song_link.h"
+#include "devices/catalog.h"
+#include "devices/plug_face.h"
+#include "song/knobs.h"
+#include "plugins/faces.h"
 #include "plugins/plugins.h"
 #include "song/song.h"
 #include "yoga/Yoga.h"
@@ -136,6 +140,33 @@ void AppCore::wirePlugs(bool atStart) {
     const bool was = to->dirty();
     if (to->setPlugState(key, state) && !was) showTabs();
   };
+  fPlug->zoomOf = [this](const std::string& key) { return fArr->song() ? fArr->song()->plugZoom(key) : 0; };
+  fPlug->keepZoom = [this](const std::string& key, double z) {
+    if (song::Song* s = fArr->song(); s && s->knowsPlug(key)) s->setPlugZoom(key, z);
+  };
+  fFaces = fUi.root()->add<plug::Faces>(*fPlug);
+  fFaces->onName = [this](const std::string& key, std::string& name, std::string& vendor, bool& inst) {
+    const song::Song* s = fArr->song();
+    const fm::Value T = s ? s->value().get("tracks") : fm::Value();
+    auto is = [&](const fm::Value& d, bool i) {
+      const fm::Value p = dev::songPlug(d);
+      if (!p.isObj() || p.get("key").str() != key) return false;
+      name = std::string(p.get("name").str());
+      inst = i;
+      if (const dev::DeviceDef* d2 = dev::Catalog::get().find(dev::plugType(std::string(p.get("path").str()), std::string(p.get("uid").str())), i)) vendor = d2->desc;
+      return true;
+    };
+    for (size_t t = 0; t < T.size(); ++t) {
+      if (is(T.at(t).get("inst"), true)) return;
+      const fm::Value F = T.at(t).get("fx");
+      for (size_t i = 0; i < F.size(); ++i) if (is(F.at(i), false)) return;
+    }
+  };
+  fFaces->onMoved = [this](const std::string& key, bool other) {
+    fDevices->plugMoved(key, other);
+    plugBases();
+    fArr->plugMoved();
+  };
   song::Song::beforeWrite = [this](const song::Song& s) { if (&s == fArr->song()) settlePlugs(); };
   song::Song::plugCopied = [this](const std::string& key) { fPlug->touched(key); fPlug->readTouched(); };
   dev::plugLeaves = [this](const fm::Value& device) {
@@ -149,6 +180,40 @@ void AppCore::addPlugin(const plug::Found& p) {
   const bool ok = p.inst ? cmds::addInstrumentTrack(*this, type) >= 0 : cmds::addEffect(*this, fArr->selTrack, type);
   if (ok) showDevices(true);
   fUi.notify(ok ? "Added " + p.name : p.inst ? "Open a song first" : "Pick a track that takes effects first", ok ? 1 : 0);
+}
+
+void AppCore::plugBases() {
+  song::Song* s = fArr->song();
+  if (!s || !fFaces) return;
+  std::map<std::string, std::set<std::string>> on;  // plug-in -> its modulated parameters
+  const fm::Value T = s->value().get("tracks");
+  for (const std::string& id : song::modulatedPids(T))
+    if (dev::plugParam(id.substr(id.rfind(':') + 1)))
+      if (const song::Knob k = song::findKnob(T, id); k && !k.plug.empty()) on[k.plug].insert(k.key);
+  if (on.empty() && fBased.empty()) return;
+  bool moved = false;
+  for (auto& [plug, keys] : on) {
+    fBased.insert(plug);
+    dev::PlugFace* f = dev::plugFace(plug);
+    if (!f) { fFaces->want(plug); continue; }
+    if (!f->def) continue;  // (it comes back here once it is read)
+    const fm::Value kept = s->plugBases(plug);
+    for (auto& k : keys)
+      if (!f->base.count(k) && f->v.count(k)) { f->base[k] = f->v[k] = kept.get(k).isNum() ? kept.get(k).num() : f->v[k]; moved = true; }
+  }
+  for (auto it = fBased.begin(); it != fBased.end();) {
+    const auto& keys = on[*it];
+    if (dev::PlugFace* f = dev::plugFace(*it); f && f->def) {
+      for (auto b = f->base.begin(); b != f->base.end();) {
+        if (keys.count(b->first)) { ++b; continue; }
+        f->v[b->first] = b->second;  // no modulator any more: it goes back to where the hand left it
+        b = f->base.erase(b);
+      }
+      s->setPlugBases(*it, f->base);
+    }
+    it = keys.empty() ? fBased.erase(it) : std::next(it);
+  }
+  if (moved) fArr->plugMoved(true);
 }
 
 void AppCore::unwirePlugs() {
