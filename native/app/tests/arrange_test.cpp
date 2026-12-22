@@ -2461,6 +2461,31 @@ int main(int argc, char** argv) {
     check(hits > 10 && right == hits, "a tempo change stretches the waveform under it (" + std::to_string(right) + " of " + std::to_string(hits) + " hits in place)");
     N->tempo = flat;
   }
+  {  // beside its tab the Mixer starts lower: the playhead goes on down to the window itself, also at its round corners
+    auto* M = A->mixer();
+    if (M->hidden()) A->toggleMixer();
+    settle(0.6);
+    M->moveTo(A->timeline()->winRect().left() + 60, 100);
+    settle(0.3);
+    const SkRect m = M->winRect();
+    const float t0 = A->timeline()->winRect().left(), body = m.top() + 24, tab = m.left() + M->tabRect().left();
+    auto lineAt = [&](float want, float edge, bool corner, const char* what) {
+      A->locate(A->view().x0 + (want - t0) / A->view().ppb);
+      settle(0.1);
+      const int x = (int)std::lround(t0 + A->timeline()->xOf(A->beatNow()));
+      const auto p = pixels();
+      int gap = 0, in = 0;
+      for (int y = (int)edge - 28; y < (int)edge - 1; ++y) if ((p[(size_t)y * W + x] >> 8 & 255) <= 180) ++gap;
+      for (int y = (int)edge + (corner ? 7 : 2); y < (int)edge + 18; ++y) if ((p[(size_t)y * W + x] >> 8 & 255) > 180) ++in;
+      check(std::fabs(x - want) < 2 && gap == 0 && in == 0, std::string("the playhead goes down to the Mixer ") + what + " (" + std::to_string(gap) + " pixels missing, " + std::to_string(in) + " inside)");
+    };
+    lineAt((m.left() + tab) / 2, body, false, "beside its tab");
+    shot("mixer-playhead");
+    lineAt(m.left() + 2, body, true, "at its round corner");
+    lineAt(tab + 3, m.top(), true, "at its tab");
+    A->toggleMixer();
+    settle(0.2);
+  }
   {  // the real app's first frame opens the DAW (an empty song), never the widget gallery
     TestHost h2;
     h2.dir = out + "/state2";
