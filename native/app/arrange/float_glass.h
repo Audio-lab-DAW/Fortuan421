@@ -27,7 +27,7 @@ class FloatHolder : public View {
   void wake(double now) override;
   bool hitSelf(SkPoint p) const override { return p.y() >= clear(); }
   void coverRects(std::vector<SkRect>& out) const override;
-  SkRect areaRect() const override;  // the last panel (the transport bar) and what is under it
+  SkPath outlinePath() const override;  // the last panel (the transport bar) and, apart from it, what is solid under it
   const FloatHolder* asFloatHolder() const override { return this; }
   int pictures = 0;  // glass pictures taken (tests)
 

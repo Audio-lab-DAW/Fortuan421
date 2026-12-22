@@ -866,7 +866,7 @@ SkRect MixerStrip::capRect() const {
 }
 
 void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
-  if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), 6, 6), strokeP(x.th.accent, 2));
+  if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), 5, 5), strokeP(x.th.accent, 2));
   const Theme& th = x.th;
   // fader cap: the web Mixer's white bar across the well with a pointer on its right (over the levels)
   if (!fP->opts.meters) {

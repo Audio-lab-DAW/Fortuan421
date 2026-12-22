@@ -18,6 +18,7 @@
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "include/core/SkColorFilter.h"
+#include "include/core/SkPath.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
 #include "platform/platform.h"
@@ -158,7 +159,10 @@ class View {
 
   // ---- hooks for subclasses
   virtual void coverRects(std::vector<SkRect>& out) const { out.push_back(winRect()); }  // what of it hides a moving line of an earlier view
-  virtual SkRect areaRect() const { return winArea(); }  // where the thin outline of the active area goes, window points
+  // the shape this view is painted in, own points. The outline of the active area follows it, so a view that paints round
+  // corners or a tab returns that same shape here (and paints with it)
+  virtual SkPath outlinePath() const { return SkPath::Rect(area()); }
+  SkPath winShape() const;  // the same in window points
   virtual void paint(SkCanvas* c, const Ctx& x) {}      // local points, under the children
   virtual void paintOver(SkCanvas* c, const Ctx& x) {}  // over the children (scroll bars, rings)
   // over the finished picture on every presented frame, local points; clipped to what is visible of this view: later
@@ -306,6 +310,7 @@ class Window {
   std::string tipText(const View* v) const;                            // its tip with that key
   std::function<std::vector<View*>()> areas;                           // the window's areas in the order the keyboard jumps
   View* activeArea() const { return View::alive(fArea) ? fArea : nullptr; }  // has a thin outline
+  const SkPath& areaOutline() const { return fAreaShape; }                   // in its shape, window points
   void nextArea(bool back);
   // MIDI learn: while set, a press goes here first; true = used up (with its release)
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
@@ -404,7 +409,7 @@ class Window {
   std::string fHint;
   uint32_t fHintMods = 0;
   View* fArea = nullptr;
-  SkRect fAreaRect = SkRect::MakeEmpty();  // where its outline was drawn last
+  SkPath fAreaShape;  // where its outline was drawn last
   View* fMove = nullptr;    // the layer being moved (or pressed on empty space: it moves after 3 points)
   SkPoint fMoveFrom{0, 0}, fMoveAt{0, 0};
   bool fMoving = false;

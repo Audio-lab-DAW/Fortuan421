@@ -230,6 +230,7 @@ class MixerPanel : public View {
   void setPanelHeight(float h);
   float panelHeight() const { return fHeight; }  // without the tab, which stands on top of it
   SkPath outline(float inset) const;             // the window and its tab in one shape
+  SkPath outlinePath() const override { return outline(0); }
   // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
   // bottom and right edges and the corner; place = top-left inside the arrangement screen
   void moveTo(float x, float y);

@@ -58,6 +58,7 @@ class Box : public View {
   explicit Box(Fill f = None, float radius = 0, bool edge = false) : fFill(f), fRadius(radius), fEdge(edge) {}
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return fFill != None; }
+  SkPath outlinePath() const override;
 
  private:
   Fill fFill;
