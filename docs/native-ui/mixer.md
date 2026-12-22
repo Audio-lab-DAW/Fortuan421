@@ -105,3 +105,24 @@ Other windows get their own shared move helper (thread "Make windows movable aga
   the sound down (`song::reducesGain`), and on the side rail of a folded device. The engine link reads what the effect measured
   (`Engine::watchReductions` / `reductions`) and it joins the window's one meter pass. Setting: Mixer, `mixer.showReduction`, on.
 - Tests: `tests/mixer_test.cpp`, `tests/devices_test.cpp`, and `fortuan_native_play_test --reductions` for the nine effects in the real engine.
+
+## The ⚙ menu and Settings > Mixer (22 Dec 2026)
+
+Both are made of the same drawn controls, `mixer/mixer_look.*`: `ChannelMap` (a channel or the Master as a picture, a click on
+a part shows or hides it), `LookTile` (a picture with its name: a choice, a switch with a lamp, or a tool) and the shared rows of
+tiles for the level speed, the pictures and the fader designs. They read and write options by their Settings id through a
+`MixBind`; the menu binds it to `MixerOpts` (`mixer/mixer_menu.cpp`), the page to the stored settings (`frame/settings_mixer.cpp`).
+- The menu stays open while things are switched; the tools (VCA, Snapshots, Routing, Fit, Mono loss) close it and open.
+- The level speed (`mixer.meterBallistics`) and how often levels move (`performance.meterRate`) are the first thing in both. A speed
+  tile lets a level fall once at its own speed while the mouse is over it; nothing else here moves.
+- A new Mixer setting needs a row in the schema (search and "Reset this page" use it) and a place on the page: settings_test
+  checks that every row of the "mixer" tab is on it.
+
+## As wide as its channels (22 Dec 2026)
+
+- The window is never wider than its channels and the Master (`MixerPanel::fullWidth`), so there is no empty space between
+  them. It follows when tracks come or go, fold, get another width or change size (`placeAll`, `fitWidth`); with more
+  channels than fit, the row scrolls. A width the user made narrower stays; dragged fully open, the saved width is 0 =
+  follow the channels. One or two channels are narrower than the tab: the Master fills the rest (`masterWidth`).
+- `View::stilled()` runs when a view is hidden, because hiding drops its ticks and wakes. A view that remembers that it
+  is ticking must forget it there, or it stands still after it is shown again (the scrolling waves after Level meters).

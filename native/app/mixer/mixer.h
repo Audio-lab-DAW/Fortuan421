@@ -66,6 +66,9 @@ struct MixerOpts {
   bool cables = false;                       // the lane with the cables under the channels (mixer/cables.h)
   int cableHide = 0;                         // hidden kinds: 1 sends, 2 outputs, 4 sidechains
   bool cableSel = false, cableCurved = false;
+  int fall = 0;                              // how fast the levels fall: 0 at once, 1 normal, 2 slow
+  bool peakHold = true;                      // a line at the highest level of the last moment
+  int rate = 30;                             // how often levels and pictures move, a second (Settings > Performance)
   float cableH = 0;                          // the lane's height, 0 = as tall as the cables need
 };
 
@@ -111,6 +114,7 @@ class MixerStrip : public View {
   SkRect capRect() const;  // the fader cap, local (empty in the Level meters view)
   bool shortMaster() const { return fShortMaster; }
   float stripW() const { return fW; }
+  float askedW() const;  // the width it should have now (also while its edge is dragged)
   float lufsM() const { return fLufsM; }
 
   // part rectangles (local points) for tests
@@ -137,6 +141,7 @@ class MixerStrip : public View {
   SkRect peakRect() const { return fPeak; }
   SkRect truePeakRect() const { return fTruePk; }
   SkRect targetRect() const { return fTarget; }
+  MeterView* panScope() const { return fPanScope; }
   bool flashing() const { return fFlashT > 0; }
   float truePeak() const { return fTpMax; }  // the highest since its reset (linear)
   SkRect clipRect() const;  // the Master's clip light
@@ -162,6 +167,7 @@ class MixerStrip : public View {
   SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fValue, fLoud, fPic, fPeak, fNum, fTruePk, fTarget, fStereo;
   float fTpMax = 0;
   double fFlashT = 0;       // since when it flashes red (it clipped), 0 = not
+  float fPanPk = 0;         // the pan box's stereoscope: the recent peak it is scaled to
   float fBal = -9;          // where the sound really sits, -1..1 (-9 = silence)
   int panKind() const;
   void paintPan(SkCanvas* c, const Ctx& x);
@@ -170,7 +176,7 @@ class MixerStrip : public View {
   int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
   SkRect fLevels{0, 0, 0, 0};                     // where a design draws the two levels
   std::string fInst;                              // the instrument's type (chip), "" = none
-  MeterView *fMeter = nullptr, *fScope = nullptr, *fRed = nullptr;
+  MeterView *fMeter = nullptr, *fScope = nullptr, *fPanScope = nullptr, *fRed = nullptr;
   HistoryView* fHist = nullptr;
   PicView* fPicView = nullptr;
   float fHitAvg = 0;                         // the wave's hits: the level lately, columns since the last hit
@@ -227,12 +233,14 @@ class MixerPanel : public View {
   // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
   // bottom and right edges and the corner; place = top-left inside the arrangement screen
   void moveTo(float x, float y);
-  void setPlace(float x, float y, float w, float h);  // a saved place (w 0 = as wide as the arrangement allows)
+  void setPlace(float x, float y, float w, float h);  // a saved place (w 0 = as wide as its channels, or as the arrangement allows)
   std::function<void(float x, float y, float w, float h)> onPlace;  // after a move or resize: AppCore saves it
   float savedWidth() const { return fW; }
   void setPanelWidth(float w);
   SkPoint place() const { return {fX, fY}; }
   float panelWidth() const;
+  float fullWidth() const;    // every channel and the Master: the window is never wider
+  void fitWidth();            // a channel's width changed: the window follows
   SkRect tabRect() const;     // the tab (local), the only place that moves the window
   SkRect rightGrip() const;   // the right edge (local)
   int moves = 0;
@@ -264,7 +272,8 @@ class MixerPanel : public View {
   int mixAB() const { return fMixCur; }
   void switchMix(int to);  // 0 = A, 1 = B
   void copyMix();          // the mix that is on, into the other slot
-  void openSettings(SkPoint at);
+  void openSettings(SkPoint at);  // the ⚙ menu (mixer_menu.cpp)
+  void resetWidths();             // strips made wider or narrower by hand follow the Mixer again
   std::vector<MenuItem> faderItems();  // the fader and meter designs, a tick on the one in use
   bool audible(int track) const;
 
@@ -332,10 +341,16 @@ class MixerPanel : public View {
   MixerStrip* fMaster = nullptr;
   bool fPinned = true;
   float fHeight = 420, fDragH0 = 0, fDragY0 = 0;
-  float fX = 10, fY = 86, fW = 0;  // fW 0 = as wide as the arrangement allows
+  float fX = 10, fY = 86, fW = 0;  // fW 0 = as wide as its channels (or as the arrangement allows)
   float fDragX0 = 0, fDragW0 = 0, fGrabX = 0, fGrabY = 0;
   bool fResizing = false, fResizingW = false, fMoving = false;
   void clampPlace();
+  float rowWidth() const;     // the channels with their gaps
+  float rowRoom() const;      // what the window shows of that row
+  float tabNeed() const;      // the least width that holds the tab
+  float masterWidth() const;
+  void clampScroll();         // never scrolled past the last channel
+  float fFitTab = 0;
   // task CTX: the arrangement got another size: from the place and size the user gave it, as much as fits now
   void fitArea();
   void wish() { fWish = {fX, fY, fW, fHeight}; }

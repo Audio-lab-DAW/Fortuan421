@@ -191,10 +191,51 @@ int main(int argc, char** argv) {
       shot("arrange-devices");
       app.key({true, false, Key::D, kShift});
       settle(0.2);
-      check(D->hidden(), "devices: Shift+D hides the dock");
+      check(D->folded() && !D->shows() && !D->foldButton()->hidden(), "devices: Shift+D folds the panel, its button stays");
       app.key({true, false, Key::D, kShift});
       settle(0.2);
-      check(!D->hidden(), "devices: Shift+D shows it again");
+      check(D->shows(), "devices: Shift+D shows it again");
+      // the Devices button: a click folds the panel and brings it back, only a right-click opens its menu
+      auto press = [&](ui::View* v, SkPoint at, int button) {
+        const SkRect r = v->winRect();
+        const float x = r.left() + at.x(), y = r.top() + at.y();
+        app.pointer({PointerEvent::Move, x, y});
+        app.pointer({PointerEvent::Down, x, y, button});
+        app.pointer({PointerEvent::Up, x, y, button});
+        settle(0.3);
+      };
+      auto& W = app.ui();
+      const size_t L0 = W.layers().size();
+      ui::Button* B = D->foldButton();
+      const float open = A->timeline()->frame().height();
+      press(B, {20, 10}, 0);
+      check(D->folded() && !D->hidden() && W.layers().size() == L0, "devices: a click on the Devices button folds the panel, no menu");
+      check(D->strip()->winRect().isEmpty() || D->frame().height() < 40, "devices: folded, only the button's row is left");
+      check(A->timeline()->frame().height() > open + 100, "devices: folded, the arrangement takes the room");
+      check(B->winRect().bottom() <= W.size().height() && B->winRect().height() > 10, "devices: folded, the button can still be reached");
+      shot("arrange-devices-folded");
+      press(B, {20, 10}, 0);
+      check(D->shows() && W.layers().size() == L0 && std::fabs(A->timeline()->frame().height() - open) < 1, "devices: another click brings the panel back");
+      press(B, {20, 10}, 1);
+      check(D->shows() && W.layers().size() == L0 + 1, "devices: a right-click on the button opens its menu");
+      app.key({true, false, Key::Escape, 0});
+      settle(0.3);
+      const SkRect nm = D->strip()->rect(dev::TrackStrip::Name);
+      press(D->strip(), {nm.centerX(), nm.centerY()}, 0);
+      check(W.layers().size() == L0, "devices: a click on the track's name opens no menu");
+      press(D->strip(), {nm.centerX(), nm.centerY()}, 1);
+      check(W.layers().size() == L0 + 1, "devices: a right-click on it lists the tracks");
+      app.key({true, false, Key::Escape, 0});
+      settle(0.3);
+      D->setFolded(true);
+      D->openBrowser(false);
+      settle(0.3);
+      check(D->shows() && D->browserOpen(), "devices: opening the browser unfolds the panel");
+      press(B, {20, 10}, 0);
+      check(D->folded() && !D->browserOpen(), "devices: folding closes the browser too");
+      A->onEditTrack(A->selTrack);
+      settle(0.3);
+      check(D->shows() && !D->browserOpen(), "devices: a track's e button unfolds the panel");
     }
   }
 
@@ -356,6 +397,56 @@ int main(int argc, char** argv) {
   check(A->view().y0 > 0, "the wheel scrolls the tracks");
   check(A->view().x0 > 0, "sideways scroll moves in time");
   shot("arrange-zoomed");
+
+  // zooming like a picture (Ilja, 22 Dec 2026): time, tracks and automation lanes together around the pointer
+  {
+    auto& P = app.frame().prefs;
+    settle(0.4);  // the pinch from before runs out
+    const ui::ArrView keep = A->view();
+    A->view().ppb = 12; A->view().x0 = 100; A->view().y0 = 150; A->view().laneH = 40;
+    A->setTrackScale(1);
+    A->viewChanged();
+    settle(0.2);
+    ScrollEvent w;
+    w.x = tr.left() + 300; w.y = tr.top() + 210; w.mods = kCtrl;
+    auto turn = [&](float dy, int n = 1) { for (int i = 0; i < n; ++i) { w.dy = dy; app.scroll(w); settle(0.4); } };
+    auto beat = [&] { return A->view().x0 + 300 / A->view().ppb; };
+    auto place = [&] { const auto r = A->rowAt(A->view().y0 + 210); return r.track + r.in; };
+    const double b0 = beat();
+    const float r0 = place();
+    const int pics = A->timeline()->picturesBuilt;
+    turn(48);
+    const double k = A->view().ppb / 12;
+    check(k > 1.4 && std::fabs(A->trackScale() / k - 1) < 0.001 && std::fabs(A->view().laneH / 40 / k - 1) < 0.001, "picture zoom: clips, tracks and lanes grow by the same (" + std::to_string(k) + ", " + std::to_string(A->trackScale()) + ")");
+    check(std::fabs(beat() - b0) < 0.01 && std::fabs(place() - r0) < 0.02, "the spot under the pointer stays (" + std::to_string(place() - r0) + " of a track)");
+    int seen = 0;
+    for (auto& t : S->tracks) seen += (int)t.clips.size();
+    check(A->timeline()->picturesBuilt - pics <= seen * 4, "the note pictures stretch while it glides (" + std::to_string(A->timeline()->picturesBuilt - pics) + " built)");
+    shot("zoom-picture-in");
+    turn(-48);
+    check(std::fabs(A->view().ppb - 12) < 0.01 && std::fabs(A->trackScale() - 1) < 0.001 && std::fabs(A->view().laneH - 40) < 0.05, "and back out to where it was");
+    turn(-60, 4);  // past the lowest tracks: the time goes on
+    check(std::fabs(A->trackScale() - A->minTrackScale()) < 1e-4 && A->view().ppb < 12 * A->minTrackScale() * 0.6, "zooming far out: the tracks stop at their lowest, the time goes on (" + std::to_string(A->view().ppb) + ")");
+    check(!A->hidden() && app.ui().layers().size() <= 1, "and nothing else opens");
+    shot("zoom-picture-out");
+    turn(60, 4);
+    check(std::fabs(A->view().ppb - 12) < 0.02 && std::fabs(A->trackScale() - 1) < 0.002, "back in: the same proportions again (" + std::to_string(A->view().ppb) + ", " + std::to_string(A->trackScale()) + ")");
+    app.pinch({w.x, w.y, 1.3f});
+    settle(0.4);
+    check(A->view().ppb > 14 && std::fabs(A->trackScale() - A->view().ppb / 12) < 0.01, "a pinch zooms the same way");
+    // the other choice: wider only
+    P.set("arrange.zoomStyle", frame::Json("wide"));
+    const float s1 = A->trackScale(), l1 = A->view().laneH, y1 = A->view().y0;
+    const double p1 = A->view().ppb;
+    turn(48);
+    check(A->view().ppb > p1 * 1.4 && A->trackScale() == s1 && A->view().laneH == l1 && A->view().y0 == y1, "Zoom style, Wider only: the tracks keep their height");
+    shot("zoom-wide");
+    P.reset("arrange.zoomStyle");
+    check(A->wheel.picture, "like a picture is the usual one");
+    A->view() = keep;
+    A->rowsChanged();
+    settle(0.2);
+  }
 
   // the Map: the wheel zooms time and tracks around the pointer, the box moves, its sides zoom, a double-click shows it all
   {
@@ -521,16 +612,25 @@ int main(int argc, char** argv) {
     double v0 = S->tracks[2].vol;
     SkRect vr = A->headers()->volRect(2);
     float vx = hw.left() + vr.centerX(), vy = hw.top() + vr.centerY();
+    const size_t layers0 = app.ui().layers().size();
     app.pointer({PointerEvent::Move, vx, vy});
     app.pointer({PointerEvent::Down, vx, vy, 0, 1, 0});
     app.pointer({PointerEvent::Move, vx - 20, vy, 0, 1, 0});
-    {
-      const std::string n = ui::dragnote::text();
-      check(n.rfind("\xCE\x94 \xE2\x88\x92", 0) == 0, "the change shows while the volume box is dragged (" + n + ")");
-      check(std::fabs(std::atof(n.c_str() + 6) + 20 * std::log10(S->tracks[2].vol / v0)) < 0.06, "it is the real change in dB");
-    }
+    settle(0.1);
+    check(app.ui().layers().size() == layers0, "nothing pops up over the volume box while it is dragged");
+    shot("header-volume-drag");
     app.pointer({PointerEvent::Up, vx - 20, vy, 0, 1, 0});
-    check(ui::dragnote::text().empty(), "no change note after the release");
+    SkRect pr = A->headers()->panRect(2);
+    const double p0 = S->tracks[2].pan;
+    const float px = hw.left() + pr.centerX(), py = hw.top() + pr.centerY();
+    app.pointer({PointerEvent::Move, px, py});
+    app.pointer({PointerEvent::Down, px, py, 0, 1, 0});
+    app.pointer({PointerEvent::Move, px - 24, py, 0, 1, 0});
+    settle(0.1);
+    shot("header-pan-drag");
+    app.pointer({PointerEvent::Move, px, py, 0, 1, 0});
+    app.pointer({PointerEvent::Up, px, py, 0, 1, 0});
+    check(std::fabs(S->tracks[2].pan - p0) < 0.02, "the pan box dragged there and back");
     settle(0.2);
     check(S->tracks[2].vol < v0 - 0.05, "dragging the volume box left turns the track down");
     check(A->contentHeight() > A->masterTop() + 40 && A->headers()->masterRect(3).height() > 10, "the Master row sits under the tracks");
@@ -1837,6 +1937,25 @@ int main(int argc, char** argv) {
       A->autoEd->apply();
       frame();
       shot("edit-auto-editor");
+      {  // a slider without a read-out: a small number goes along while it is dragged
+        ui::Slider* sl = nullptr;
+        std::function<void(ui::View*)> find = [&](ui::View* v) {
+          if (!sl && v->describe() == "Slider") sl = static_cast<ui::Slider*>(v);
+          for (auto& k : v->children()) find(k.get());
+        };
+        find(A->autoEd);
+        check(sl && sl->number, "the editor's sliders show their number while dragged");
+        if (sl) {
+          const SkRect w = sl->winRect();
+          app.pointer({PointerEvent::Move, w.left() + 10, w.centerY()});
+          app.pointer({PointerEvent::Down, w.left() + 10, w.centerY(), 0, 1, 0});
+          app.pointer({PointerEvent::Move, w.left() + 40, w.centerY(), 0, 1, 0});
+          frame();
+          shot("slider-number");
+          app.pointer({PointerEvent::Move, w.left() + 2, w.centerY(), 0, 1, 0});
+          app.pointer({PointerEvent::Up, w.left() + 2, w.centerY(), 0, 1, 0});
+        }
+      }
       const auto& q = S->pauto.at(pv);
       check(q.size() >= 9 && q[0].s == "sc", "Sine x4 writes the lane live (" + std::to_string(q.size()) + " dots)");
       A->autoEd->finish(true);

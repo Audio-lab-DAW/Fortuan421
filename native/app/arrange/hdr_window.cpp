@@ -1,4 +1,5 @@
 #include "arrange/hdr_window.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -432,7 +433,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   const bool have = S && ti >= 0 && ti < (int)S->tracks.size();
   if (fS->hdrPerTrack) {
     std::string n = have ? S->tracks[ti].name : "Select a track";
-    if (n.size() > 22) n = n.substr(0, 20) + "...";
+    if (n.size() > 22) n = utf8::cut(n, 20) + "...";
     textAt(c, x, n + (!have ? "" : S->tracks[ti].hczd.isObj() ? " \u00b7 own moves" : " \u00b7 as all tracks"), kPad, kTitle + 16, 11.5f, pageC(0xff8fe3ff), false, true);
   }
   const HdrLayout L = fS->hdrEdited(fCompact);
@@ -500,7 +501,7 @@ void HdrWindow::paint(SkCanvas* c, const Ctx& x) {
   if (about >= 0) {
     std::string t = std::string(hdrLabel(about)) + ": " + hdrHint(about);
     const float size = 10.5f, room = kW - 2 * kPad;
-    if (textW(x, t, size) > room) { while (textW(x, t + "...", size) > room) t.pop_back(); t += "..."; }
+    if (textW(x, t, size) > room) { while (!t.empty() && textW(x, t + "...", size) > room) utf8::pop(t); t += "..."; }
     textAt(c, x, t, kPad, tr.bottom() + 17, size, pageC(0xffc9ced8));
   }
 

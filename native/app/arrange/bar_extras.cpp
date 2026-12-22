@@ -1,4 +1,5 @@
 #include "arrange/bar_extras.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -121,7 +122,7 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
   if (id == "line") { c->drawLine(std::floor(b.centerX()) + 0.5f, 5, std::floor(b.centerX()) + 0.5f, b.bottom() - 5, lineP(SkColorSetARGB(40, 255, 255, 255))); return; }
   auto fit = [&](std::string t, float size, float room) {
     if (textW(x, t, size) <= room) return t;
-    while (!t.empty() && textW(x, t + "…", size) > room) { t.pop_back(); while (!t.empty() && ((unsigned char)t.back() & 0xC0) == 0x80) t.pop_back(); }
+    while (!t.empty() && textW(x, t + "…", size) > room) utf8::pop(t);
     return t + "…";
   };
   if (id == "tap" || id == "nav") {

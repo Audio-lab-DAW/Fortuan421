@@ -14,6 +14,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
 #include "yoga/Yoga.h"
+#include "core/safe_text.h"
 
 namespace fn::ui {
 
@@ -136,8 +137,8 @@ class HeadBtn : public Button {
     if (fIc) { drawIcon(c, *fIc, SkRect::MakeXYWH(b.centerX() - 7, b.centerY() - 7, 14, 14), ink); return; }
     SkFont f = x.text.inter(600, 10.5f);
     const std::string& s = fLabel->text();
-    const float w = f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
-    c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, b.centerX() - w / 2, b.centerY() + 3.8f, f, fillP(ink));
+    const float w = utf8::width(f, s);
+    utf8::draw(c, s, b.centerX() - w / 2, b.centerY() + 3.8f, f, fillP(ink));
   }
   std::string describe() const override { return fIc ? tip : fLabel->text(); }
 
@@ -195,7 +196,7 @@ class Chip : public Button {  // a source: its colour and name; a click takes it
     c->clipRect(b);
     SkFont f = x.text.inter(600, 11);
     const std::string& s = fLabel->text();
-    c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, 15, b.centerY() + 4, f, fillP(hovered() ? SK_ColorWHITE : 0xffdfe2ec));
+    utf8::draw(c, s, 15, b.centerY() + 4, f, fillP(hovered() ? SK_ColorWHITE : 0xffdfe2ec));
     c->restore();
   }
   static float wide(const std::string& s) { return 19 + 6.4f * (float)s.size(); }
@@ -828,8 +829,8 @@ void AnalyserView::paint(SkCanvas* c, const Ctx& x) {
     if (many) {
       const std::string n = moduleOf(k).name;
       SkFont f = x.text.inter(600, k == "corr" ? 9.f : 9.5f);
-      const float w = f.measureText(n.data(), n.size(), SkTextEncoding::kUTF8);
-      c->drawSimpleText(n.data(), n.size(), SkTextEncoding::kUTF8, k == "corr" ? std::max(r.left() + 2, r.centerX() - w / 2) : r.right() - 8 - w, r.top() + 11, f,
+      const float w = utf8::width(f, n);
+      utf8::draw(c, n, k == "corr" ? std::max(r.left() + 2, r.centerX() - w / 2) : r.right() - 8 - w, r.top() + 11, f,
                         fillP(white(fDrag == Module && fDragMod == k ? 1 : .42f)));
     }
     c->save();

@@ -201,6 +201,10 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   fSimp = tl->add<Slider>(90);
   fSimp->defaultValue = 0;
   fSimp->setValue(0);
+  for (Slider* s : {fLo, fHi, fScale, fOffset, fSimp}) s->number = true;
+  auto signedPct = [](double v) { const int n = (int)std::lround(v * 100); return (n < 0 ? "\xE2\x88\x92" : n > 0 ? "+" : "") + std::to_string(std::abs(n)) + " %"; };
+  fScale->format = [signedPct](float v) { return signedPct(v * 2 - 1); };
+  fOffset->format = [signedPct](float v) { return signedPct(v - 0.5); };
   fSimp->onChange = [this](float v) { simplify = v; apply(); };
   fFlipBtn = tl->add<Button>("Flip", [this] { flip = !flip; fFlipBtn->setOn(flip); apply(); });
   fRevBtn = tl->add<Button>("Reverse", [this] { reverse = !reverse; fRevBtn->setOn(reverse); apply(); });

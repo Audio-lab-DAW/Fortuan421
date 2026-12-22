@@ -9,6 +9,7 @@
 #include "ctl/push_view.h"
 #include "frame/frame.h"
 #include "frame/store.h"
+#include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkRRect.h"
@@ -111,10 +112,10 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
         const std::string a = k.label.substr(0, sp), b = sp == std::string::npos ? "" : k.label.substr(sp + 1);
         p.setColor(v ? lit : SkColorSetRGB(92, 92, 98));
         SkFont g = f;
-        const float wide = std::max(g.measureText(a.data(), a.size(), SkTextEncoding::kUTF8), g.measureText(b.data(), b.size(), SkTextEncoding::kUTF8));
+        const float wide = std::max(utf8::width(g, a), utf8::width(g, b));
         if (wide > r.width() - 3) g.setSize(g.getSize() * (r.width() - 3) / wide);
         auto line = [&](const std::string& t, float y) {
-          c->drawString(t.c_str(), r.centerX() - g.measureText(t.data(), t.size(), SkTextEncoding::kUTF8) / 2, y, g, p);
+          utf8::draw(c, t, r.centerX() - utf8::width(g, t) / 2, y, g, p);
         };
         const float h = g.getSize();
         if (b.empty()) line(a, r.centerY() + h * .36f);

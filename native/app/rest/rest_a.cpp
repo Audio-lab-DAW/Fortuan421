@@ -1,6 +1,7 @@
 // Fortuan Native (task NGP7): device A/B and renders, Quality for the whole song, timing nudge, linked clips, note chance
 // and slide windows, automation over a range, fair compare, settings toggles, record to arrangement, stems by group.
 #include "rest/rest.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -463,7 +464,7 @@ void installA(AppCore& app, Reg& C) {
       if (t < 0 || !files::readAudio(paths[0], pcm, err)) { ap->ui().notify("Could not read that file. Try a WAV, FLAC or MP3.", 3); return; }
       std::string buf = S->addAudio(pcm.L, pcm.R, pcm.sr, err);
       if (buf.empty()) { ap->ui().notify(err, 3); return; }
-      std::string nm = fs::u8path(paths[0]).filename().string().substr(0, 80);
+      std::string nm = utf8::cut(fs::u8path(paths[0]).filename().string(), 80);
       editKnobs(S, t, -1, "Load an isotope sample", [&](Value& k) {
         k = fm::objWith(fm::objWith(fm::objWith(k, fm::key("buf"), Value::str(buf)), fm::key("sname"), Value::str(nm)), fm::key("iso"), Value::str("sample"));
         return true;

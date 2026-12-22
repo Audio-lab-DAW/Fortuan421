@@ -7,6 +7,7 @@
 #include <yoga/Yoga.h>
 
 #include "clips/clips.h"
+#include "core/safe_text.h"
 #include "core/app_core.h"
 #include "core/templates.h"
 #include "core/ui/widgets.h"
@@ -218,7 +219,7 @@ void AppCore::openNewSong() {
 }
 
 bool AppCore::newSongFrom(const tpl::NewSong& n) {
-  const std::string name = n.name.empty() ? "Untitled" : n.name.substr(0, 60);
+  const std::string name = n.name.empty() ? "Untitled" : utf8::cut(n.name, 60);
   if (n.key.rfind(tpl::kMine, 0) == 0) {
     if (!newSong(n.key)) return false;
     song::Song* s = fArr->song();

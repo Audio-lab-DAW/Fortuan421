@@ -176,7 +176,7 @@ void Comfort::setFocus(bool on) {
   A->showTopBar(!on);
   if (on) {
     std::string had;
-    if (fA.devicesOn()) { had += "devices,"; fA.showDevices(false); }
+    if (fA.devicesOn()) { had += fA.devicesDock()->folded() ? "devices,folded," : "devices,"; fA.showDevices(false); }
     if (A->mixer() && !A->mixer()->hidden()) { had += "mixer,"; A->toggleMixer(); }
     if (A->pianoRoll()->isOpen()) A->pianoRoll()->close();
     if (!had.empty()) p.set(kHad, Json(had));  // at a start with Focus on nothing is open yet: the older answer stays
@@ -184,6 +184,7 @@ void Comfort::setFocus(bool on) {
     const std::string had = p.text(kHad);
     p.set(kHad, Json(std::string()));
     if (had.find("devices") != std::string::npos) fA.showDevices(true);
+    if (had.find("folded") != std::string::npos) fA.devicesDock()->setFolded(true);
     if (had.find("mixer") != std::string::npos && A->song() && A->mixer() && A->mixer()->hidden()) A->toggleMixer();
   }
 }

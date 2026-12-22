@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 13): VST3 plug-ins in the native app (see plugins.h).
 #include "plugins/plugins.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -661,7 +662,7 @@ void PluginDevice::refreshRc() {
       d->setValue(0);
     } else {
       const Param& q = fParams[it->second];
-      d->setName(q.name.size() > 12 ? q.name.substr(0, 11) + "…" : q.name);
+      d->setName(q.name.size() > 12 ? utf8::cut(q.name, 11) + "…" : q.name);
       d->tip = q.name;
       d->format = [this, id = q.id](float t) { return dialText(id, t); };
       d->setValue((float)q.v);

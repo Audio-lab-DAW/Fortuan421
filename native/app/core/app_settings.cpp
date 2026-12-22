@@ -23,6 +23,7 @@
 #include "devices/mods.h"
 #include "devices/panel.h"
 #include "mixer/mixer.h"
+#include "rest/autofreeze.h"
 #include "sha256.h"
 
 namespace fn {
@@ -109,6 +110,7 @@ void AppCore::applyRates() {
   const double r = p.number("performance.meterRate");
   const double cap = back ? 8 : light ? 15 : 60;
   ui::MeterView::rate = std::min(cap, r > 0 ? std::clamp(r, 10.0, 60.0) : 30.0);
+  ui::MeterView::maxGhosts = light ? 2 : 6;
   ui::HistoryView::fps = back ? 8 : light ? 20 : 60;
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
@@ -158,7 +160,11 @@ void AppCore::wireSettings() {
   fArr->onThrowOpts = [this] { fFrame->prefs.set("window.mixerThrow", frame::Json::object().set("level", fArr->throwLevel).set("write", fArr->throwWrite ? 1.0 : 0.0)); };
 
   // ---- Mixer: the rows and the Mixer's own ⚙ menu are two views of the same options
-  auto toMixer = [this, mx] {
+  auto levels = [](const ui::MixerOpts& o) {
+    ui::MeterView::fall = o.fall == 2 ? 0.7f : o.fall == 1 ? 2.f : 0.f;
+    ui::MeterView::holdPeaks = o.peakHold;
+  };
+  auto toMixer = [this, mx, levels] {
     auto& p = fFrame->prefs;
     ui::MixerOpts& o = mx->opts;
     o.fx = p.flag("mixer.showFx");
@@ -216,8 +222,10 @@ void AppCore::wireSettings() {
     o.fader = std::atoi(p.text("mixer.fader").c_str());
     o.sendPre = p.text("mixer.sendMode") == "pre";
     const std::string f = p.text("mixer.meterBallistics");
-    ui::MeterView::fall = f == "slow" ? 0.7f : f == "normal" ? 2.f : 0.f;
-    ui::MeterView::holdPeaks = p.flag("mixer.peakHold");
+    o.fall = f == "slow" ? 2 : f == "normal" ? 1 : 0;
+    o.peakHold = p.flag("mixer.peakHold");
+    o.rate = (int)std::lround(p.number("performance.meterRate"));
+    levels(o);
   };
   toMixer();
   // task MFL: the floating Mixer opens where it was left (outside "mixer." so the rows' observer ignores it)
@@ -233,7 +241,7 @@ void AppCore::wireSettings() {
     fFrame->prefs.set("window.mixer", o);
   };
   auto busy = std::make_shared<bool>(false);
-  mx->onOpts = [this, busy](const ui::MixerOpts& o) {
+  mx->onOpts = [this, busy, levels](const ui::MixerOpts& o) {
     if (*busy) return;
     *busy = true;
     auto& p = fFrame->prefs;
@@ -243,6 +251,15 @@ void AppCore::wireSettings() {
     p.set("mixer.picture", frame::Json(std::to_string(o.picture ? o.pic + 1 : 0)));
     p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
     p.set("mixer.showPeak", frame::Json(o.peak));
+    p.set("mixer.showPan", frame::Json(o.pan));
+    p.set("mixer.showButtons", frame::Json(o.buttons));
+    p.set("mixer.showScale", frame::Json(o.scale));
+    p.set("mixer.channelNumber", frame::Json(o.number));
+    p.set("mixer.showReduction", frame::Json(o.reduction));
+    p.set("mixer.peakHold", frame::Json(o.peakHold));
+    p.set("mixer.meterBallistics", frame::Json(std::string(o.fall == 2 ? "slow" : o.fall == 1 ? "normal" : "fast")));
+    p.set("performance.meterRate", frame::Json((double)o.rate));
+    levels(o);
     p.set("mixer.showValue", frame::Json(o.value));
     if (p.get("loud.target").str() != o.loudTarget) p.set("loud.target", frame::Json(o.loudTarget));
     p.set("mixer.cables", frame::Json(o.cables));
@@ -265,7 +282,7 @@ void AppCore::wireSettings() {
   p.observe([this, &p, mx, toMixer, busy](const std::string& id) {
     if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fUi.theme().lk && fArr->song()) fFrame->cmds.run("track.lookColors");
     if (id == "loud.target") fArr->loud.setTarget(p.text("loud.target"));  // the loudness window and the Mixer share it
-    if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target")) return;
+    if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target" && id != "performance.meterRate")) return;
     toMixer();
     *busy = true;
     mx->optsChanged();
@@ -284,6 +301,7 @@ void AppCore::wireSettings() {
     w.invert = p.flag("arrange.zoomInvert");
     w.pinch = p.flag("arrange.pinch");
     w.atPlayhead = p.text("arrange.zoomAround") == "playhead";
+    w.picture = p.text("arrange.zoomStyle") != "wide";
     fArr->wheel = w;
     fArr->setGridStyle(false, p.text("arrange.gridAfter"));
     fArr->setGridStyle(true, p.text("arrange.gridDock"));
@@ -318,13 +336,15 @@ void AppCore::wireSettings() {
 
   // ---- the outputs and inputs of this computer, as drop-downs
   fSound = std::make_unique<SoundPage>(*fArr, *fFrame, fUi, [this](bool say) { openAudioDevice(say); });
+  fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
+  fArr->onSettle = [this] { fFreeze->look(); };
   openAudioDevice(false);
   sendListen();
   applyRates();
   fUi.tipsOn = p.flag("general.tooltips");
   fArr->hintLine()->on = p.flag("general.hints");
   fComfort->apply();
-  ui::dragnote::on = p.flag("look.dragChange");
+  ui::Dial::turnNumber = p.flag("look.dragChange");
   fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
   auto undoFile = [&p] {
     song::Song::undoInFile = p.flag("project.undoInFile");
@@ -370,7 +390,7 @@ void AppCore::wireSettings() {
         m->live("@master", "gain", song::masterGainAt(S->masterDb <= -60 ? -60 : S->masterDb + (m->guardOn() ? m->guardDb() : 0)));
       }
     }
-    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion") { applyRates(); fUi.invalidateAll(); }
+    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
     else if (id == "audio.input") fFiles2->syncMonitor(true);
     else if (id == "audio.inputChannels" || id == "audio.hearInput") {
       inputs();
@@ -384,7 +404,7 @@ void AppCore::wireSettings() {
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
     else if (id.rfind("comfort.", 0) == 0) fComfort->apply(id);
     else if (id == "general.hints") { fArr->hintLine()->on = p.flag(id); fArr->hintLine()->setHint("", 0); }
-    else if (id == "look.dragChange") ui::dragnote::on = p.flag(id);
+    else if (id == "look.dragChange") ui::Dial::turnNumber = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));
     else if (id == "project.undoInFile" || id == "project.undoKeep") undoFile();
   });

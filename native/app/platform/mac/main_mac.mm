@@ -24,6 +24,7 @@
 #include <string>
 
 #include "core/app_core.h"
+#include "core/safe_text.h"
 #include "frame/relaunch.h"
 #include "core/shader_cache.h"
 #include "include/core/SkCanvas.h"
@@ -98,6 +99,9 @@ fn::Key keyOf(NSEvent* e) {
   if (ch == '/' || ch == '?') return fn::Key::Slash;
   return ch < 128 ? fn::letterKey((char)ch) : fn::Key::Unknown;
 }
+
+// never nil: AppKit throws on a nil title, and broken UTF-8 would give one
+NSString* nsText(const std::string& s) { return [NSString stringWithUTF8String:fn::utf8::fix(s).c_str()] ?: @""; }
 
 NSString* keyEquivalent(fn::Key k) {
   if (k == fn::Key::Plus) return @"=";
@@ -200,7 +204,7 @@ class MacWindow : public fn::Host {
   void setClipboardText(const std::string& s) override {
     NSPasteboard* pb = NSPasteboard.generalPasteboard;
     [pb clearContents];
-    [pb setString:[NSString stringWithUTF8String:s.c_str()] forType:NSPasteboardTypeString];
+    [pb setString:nsText(s) forType:NSPasteboardTypeString];
   }
   std::string clipboardText() override {
     NSString* s = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
@@ -221,7 +225,7 @@ class MacWindow : public fn::Host {
   }
   void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
     NSSavePanel* p = [NSSavePanel savePanel];
-    NSString* s = [NSString stringWithUTF8String:suggested.c_str()];
+    NSString* s = nsText(suggested);
     if ([s containsString:@"/"]) {
       p.directoryURL = [NSURL fileURLWithPath:s.stringByDeletingLastPathComponent isDirectory:YES];
       p.nameFieldStringValue = s.lastPathComponent;
@@ -694,13 +698,13 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
   NSMenuItem* helpItem = nil;
   for (const fn::Menu& m : menus) {
     NSMenuItem* top = [[NSMenuItem alloc] init];
-    NSMenu* sub = [[NSMenu alloc] initWithTitle:[NSString stringWithUTF8String:m.title.c_str()]];
+    NSMenu* sub = [[NSMenu alloc] initWithTitle:nsText(m.title)];
     for (const fn::MenuItem& it : m.items) {
       if (it.title.empty()) {
         [sub addItem:NSMenuItem.separatorItem];
         continue;
       }
-      NSMenuItem* mi = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:it.title.c_str()]
+      NSMenuItem* mi = [[NSMenuItem alloc] initWithTitle:nsText(it.title)
                                                   action:@selector(menuCommand:)
                                            keyEquivalent:keyEquivalent(it.key)];
       mi.keyEquivalentModifierMask = NSEventModifierFlagCommand | (it.shiftShortcut ? NSEventModifierFlagShift : 0);

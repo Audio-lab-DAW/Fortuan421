@@ -16,6 +16,7 @@
 
 #include "ai/net.h"
 #include "yoga/Yoga.h"
+#include "core/safe_text.h"
 
 namespace fn::spectral {
 using namespace ui;
@@ -198,15 +199,15 @@ class EditorBox : public Box {
     if (!mine) return false;
     if ((e.key == Key::Delete || e.key == Key::Backspace) && fSelE >= 0) { removeEdit(fSelE); return true; }
     if (fOnClose && (e.key == Key::Delete || e.key == Key::Backspace)) { if (fHasSel) apply(fDepth >= 60 ? "erase" : "att"); return true; }  // never the clip under it
-    if (fOnClose && e.key == Key::Space) return false;  // the song plays
     if (e.key == Key::Z && e.mods == kPrimary && fHasSel && !fCanvas->fDrag) { strokeBack(); return true; }
-    if (e.key == Key::Space && !e.mods) { if (playing()) stop(); else play(); return true; }
+    if (!fOnClose && e.key == Key::Space && !e.mods) { if (playing()) stop(); else play(); return true; }
     if (!e.mods)
       for (auto [k, t] : {std::pair{Key::R, "box"}, {Key::T, "time"}, {Key::F, "freq"}, {Key::H, "harm"}, {Key::B, "brush"}, {Key::L, "lasso"}})
         if (e.key == k) { setTool(t); return true; }
     if (e.key == Key::A && (e.mods & kPrimary)) { selectAll(); return true; }
     return false;
   }
+  bool ownsSpace() const override { return !fOnClose; }  // the window plays its clip; the picture in the clip leaves Space to the song
   // a low window: the picture gets lower first
   void fitTo(SkSize s) override {
     if (fOnClose) return;
@@ -519,9 +520,9 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
     const std::string bar = E.barOf(b);
     const bool first = bar.size() > 2 && bar.compare(bar.size() - 2, 2, ".1") == 0;
     line(X, P.top() - (first ? 9 : 5), X + 1, P.top(), first ? .35f : .14f);
-    if (first && X - lastText > 34 && X < P.right() - 170) { c->drawString(bar.substr(0, bar.size() - 2).c_str(), X + 3, P.top() - 11, f, t); lastText = X; }
+    if (first && X - lastText > 34 && X < P.right() - 170) { utf8::draw(c, bar.substr(0, bar.size() - 2), X + 3, P.top() - 11, f, t); lastText = X; }
   }
-  if (!bare && !fHoverText.empty()) c->drawString(fHoverText.c_str(), P.right() - f.measureText(fHoverText.data(), fHoverText.size(), SkTextEncoding::kUTF8), P.top() - 11, f, t);
+  if (!bare && !fHoverText.empty()) utf8::draw(c, fHoverText, P.right() - utf8::width(f, fHoverText), P.top() - 11, f, t);
   auto shade = [&](const Edit& e) {  // Wave view: an edit is a band of time
     double b0, b1, h0, h1;
     e.bounds(b0, b1, h0, h1, fNy * 2);
@@ -557,7 +558,7 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
     const float y = std::round(hy(fr));
     line(P.left(), y, P.right(), y + 1, .09f);
     const std::string s = fr >= 1000 ? fmt("%.0fk", fr / 1000) : fmt("%.0f", fr);
-    c->drawString(s.c_str(), bare ? P.left() + 4 : P.left() - 6 - f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8), bare ? y - 2 : y + 3, f, t);
+    utf8::draw(c, s, bare ? P.left() + 4 : P.left() - 6 - utf8::width(f, s), bare ? y - 2 : y + 3, f, t);
   }
   if (noteRuler()) {  // task NGP7: the harmonic ruler
     static const char* nm[] = {"C", "A"};
@@ -571,7 +572,7 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
         l.setColor(withAlpha(x.th.accent, k ? 0.18f : 0.35f));
         c->drawLine(P.right() - 34, y, P.right(), y, l);
         const std::string s = std::string(nm[k]) + std::to_string(oct);
-        c->drawString(s.c_str(), P.right() - 30, y - 2, f, t);
+        utf8::draw(c, s, P.right() - 30, y - 2, f, t);
       }
   }
   if (!bare) { drawWave(all.bottom() - 36, 29); drawHead(); }
@@ -613,18 +614,18 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
     double b0, b1, h0, h1;
     e.bounds(b0, b1, h0, h1, fNy * 2);
     const std::string s = e.op == "heal" ? "healed" : e.op == "erase" ? "erased" : fmt("\u2212%.0f dB", e.db);
-    const float X = std::max(P.left(), bx(b0)), Y = std::max(P.top() + 12, hy(h1) - 4), w = f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
+    const float X = std::max(P.left(), bx(b0)), Y = std::max(P.top() + 12, hy(h1) - 4), w = utf8::width(f, s);
     SkPaint q;
     q.setColor(0xc00a0c13);
     c->drawRect(SkRect::MakeXYWH(X, Y - 11, w + 8, 14), q);
     q.setAntiAlias(true);
     q.setColor(k);
-    c->drawString(s.c_str(), X + 4, Y, f, q);
+    utf8::draw(c, s, X + 4, Y, f, q);
   }
   if (E.fHasSel) shape(E.fSel, E.fSel.k == "harm" ? 0xff63ccff : 0xffffffff, true, E.fSel.k != "harm", 1.5f);
   if (!fHoverText.empty() && bare) {
     t.setColor(withAlpha(x.th.ink, .8f));
-    c->drawString(fHoverText.c_str(), P.right() - 8 - f.measureText(fHoverText.data(), fHoverText.size(), SkTextEncoding::kUTF8), P.top() + 14, f, t);
+    utf8::draw(c, fHoverText, P.right() - 8 - utf8::width(f, fHoverText), P.top() + 14, f, t);
   }
   if (over) over(c);
 }
@@ -1028,6 +1029,7 @@ void EditorBox::lists() {
     t->width(62);
     Slider* amt = r->add<Slider>(60.f);
     amt->tip = "Amount";
+    amt->number = true;
     amt->setValue(mj ? (float)mj->getNum("amt", 1) : 1.f);
     amt->defaultValue = 1;
     amt->onChange = [this, key](float v) { Json& m = child(child(fSp, "rp"), key); if (m.o.empty()) m = defaultModuleJson(key); m.set("amt", (double)v); writeSp("Repair amount", false); };

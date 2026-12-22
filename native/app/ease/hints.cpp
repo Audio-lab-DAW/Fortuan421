@@ -13,6 +13,7 @@
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
 #include "yoga/Yoga.h"
+#include "core/safe_text.h"
 
 namespace fn::ui {
 
@@ -53,7 +54,7 @@ std::vector<HintPart> hintParts(const std::string& hint, uint32_t mods) {
   return out;
 }
 
-float widthOf(const SkFont& f, const std::string& t) { return f.measureText(t.data(), t.size(), SkTextEncoding::kUTF8); }
+float widthOf(const SkFont& f, const std::string& t) { return utf8::width(f, t); }
 }  // namespace
 
 HintLine::HintLine() {
@@ -99,7 +100,7 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(parts[i].lit ? x.th.ink : pageC(0xff7d8292));
-    c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, at, 19, f, p);
+    utf8::draw(c, t, at, 19, f, p);
     at += tw + 14;
   }
 }
@@ -151,10 +152,9 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
 int ArrHeaders::buttonAt(int t, SkPoint p) const {
   int best = -1;
   float bd = 1e9f;
-  const bool tall = partsOn(t);
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
-  const bool other = in(foldRect(t)) || (tall && (in(volRect(t)) || in(panRect(t))));  // these keep all of their own room
-  for (int i = 0; i < (tall ? 8 : 2); ++i) {
+  const bool other = in(foldRect(t)) || in(volRect(t)) || in(panRect(t));  // these keep all of their own room
+  for (int i = 0; i < 8; ++i) {
     const SkRect r = buttonRect(t, i);
     if (!in(r.makeOutset(other ? 1 : 4, other ? 1 : 4))) continue;
     const float dx = std::max({r.left() - p.x(), 0.f, p.x() - r.right()}), dy = std::max({r.top() - p.y(), 0.f, p.y() - r.bottom()});
@@ -187,10 +187,8 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
                                       "Lanes · Open or close its automation lanes · Right-click: menu", "Monitor · Hear the input"};
   if (const int b = buttonAt(t, p); b >= 0) return kWhat[b];
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return "Fold or unfold the group";
-  if (partsOn(t)) {
-    if (in(volRect(t))) return "Volume · Drag sideways · Shift: fine · Double-click: 0 dB";
-    if (in(panRect(t))) return "Pan · Drag · Double-click: centre";
-  }
+  if (in(volRect(t))) return "Volume · Drag sideways · Shift: fine · Double-click: 0 dB";
+  if (in(panRect(t))) return "Pan · Drag · Double-click: centre";
   if (fS->hdrGrid(t)) {
     static const std::pair<int, const char*> kGrid[] = {{HpFreeze, "Freeze"}, {HpByp, "Effects on or off"}, {HpOut, "Output"}, {HpSends, "Sends"},
                                                         {HpColor, "Track colour"}, {HpPhase, "Turn the phase around"}, {HpMono, "Mono"}};

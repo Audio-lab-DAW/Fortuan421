@@ -9,6 +9,7 @@
 #include <set>
 
 #include "ai/ai.h"
+#include "core/safe_text.h"
 #include "ai/rx.h"
 #include "ai/studio.h"
 #include "devices/catalog.h"
@@ -277,7 +278,7 @@ std::string makeSet(Studio& st, Ask q) {
   j.setId = "t" + fm::edits::newId();
   std::vector<std::string> names;
   for (auto& t : q.targets) names.push_back(base.name(base.track(t)));
-  const std::string all = joinText(names).substr(0, 48);
+  const std::string all = utf8::cut(joinText(names), 48);
   if (q.glue) {  // the group is there once, for every version that needs it
     bool need = false;
     for (auto& r : q.recipes) need = need || !(r == "G4" || r == "G7" || r == "G13" || r == "G14" || r == "G15");
@@ -288,7 +289,7 @@ std::string makeSet(Studio& st, Ask q) {
       for (auto& t : q.targets) inIt += !g0.empty() && textOf(base.tracks[(size_t)base.track(t)].get("grp")) == g0;
       if (q.targets.size() == 1 && base.kind(base.track(q.targets[0])) == "group") j.group = q.targets[0];
       else if (!g0.empty() && inIt == q.targets.size() && inIt == members) j.group = g0;
-      else j.group = base.id(base.group(q.targets, drums ? "Drum bus" : names.size() <= 3 ? joinText(names, " + ").substr(0, 28) : "Glue bus", j.setId + "grp"));
+      else j.group = base.id(base.group(q.targets, drums ? "Drum bus" : names.size() <= 3 ? utf8::cut(joinText(names, " + "), 28) : "Glue bus", j.setId + "grp"));
     }
   }
   VariantSet set;

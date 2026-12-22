@@ -47,6 +47,7 @@ class MapWave : public View {
   std::function<void()> onKeep;  // the zoom changed by hand: keep it
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
+  void stilled() override { fTicking = false; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   std::string describe() const override { return "song wave"; }
@@ -108,6 +109,7 @@ class MapSpectrum : public View {
   std::function<void(SkPoint)> onMenu;  // right click
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
+  void stilled() override { fTicking = false; }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind != PointerEvent::Down || e.button != 1 || !onMenu) return false;
     onMenu({winRect().left() + p.x(), winRect().top() + p.y()});

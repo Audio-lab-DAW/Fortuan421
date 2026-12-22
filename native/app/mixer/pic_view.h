@@ -37,6 +37,7 @@ class PicView : public View {
   void push(float l, float r, const std::vector<int8_t>& scope);  // one look at the channel's meter (linear peaks)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
+  void stilled() override { fMoving = false; }
   bool hitSelf(SkPoint) const override { return false; }
   // tests
   bool moving() const { return fMoving; }
@@ -70,8 +71,9 @@ class PicView : public View {
   float fPrev = 0;
   double fT = 0;                              // the picture's own clock: stands still while it rests
   std::vector<int8_t> fScope;
+  bool fNew = false;                          // fScope came since the last step
   struct Dot { float x, y, v; };              // side and middle -1..1 (polar: across and up 0..1), loudness 0..1
-  std::vector<std::vector<Dot>> fDots;        // the newest looks first (one without trails)
+  std::vector<std::vector<Dot>> fDots;        // the newest looks first (a short afterglow, longer with trails)
   float fCorr = 0, fWide = 0;
   std::unique_ptr<State> fS;
 };

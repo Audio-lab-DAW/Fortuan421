@@ -1,6 +1,6 @@
 // Fortuan Native: the Map's view box, the way the old app worked. The box is what the arrangement shows, in time and in
 // tracks. Drag it to move, drag a side to zoom that way, press beside it to jump there, turn the wheel to zoom around the
-// pointer (tracks and time together), double-click to see the whole song and again to go back.
+// pointer (tracks and time together, or time alone: Settings > Arrange > Zoom style), double-click to see the whole song and again to go back.
 #include <algorithm>
 #include <cmath>
 
@@ -29,35 +29,13 @@ float ArrangeScreen::yAt(const RowPos& r) const {
   return fRowY[r.track] + r.in * (fRowY[r.track + 1] - fRowY[r.track]);
 }
 
-void ArrangeScreen::zoomBoth(double f, double beat, float y) {
-  if (!(f > 0)) return;
-  const double p0 = fV.ppb;
-  const float s0 = fTrackScale, w = timelineWidth(), h = std::max(1.f, fTimeline->frame().height());
-  double r = std::clamp(p0 * f, kPpbMin, kPpbMax) / p0;
-  if (!collapsed) {  // both stop when one reaches its end, so the song keeps its proportions
-    const double ry = std::clamp(s0 * (float)f, minTrackScale(), maxTrackScale()) / s0;
-    r = f > 1 ? std::min(r, ry) : std::max(r, ry);
-  }
-  if (std::fabs(std::log(r)) < 1e-4) return;
-  const RowPos at = rowAt(y);
-  const double fx = std::clamp((beat - fV.x0) * p0 / w, 0.0, 1.0);
-  const float fy = std::clamp((y - fV.y0) / h, 0.f, 1.f);
-  fV.ppb = p0 * r;
-  fV.x0 = beat - fx * w / fV.ppb;
-  if (!collapsed) {
-    fTrackScale = float(s0 * r);
-    updateRows();
-    fV.y0 = yAt(at) - fy * h;
-  }
-  viewChanged();
-}
-
 void ArrangeScreen::fitSongToggle(const ViewState* before) {
   if (!fSong) return;
   if (fFitBack.on) {
     fV.x0 = fFitBack.x0;
     fV.ppb = fFitBack.ppb;
-    fTrackScale = fFitBack.scale;
+    fV.scale = fFitBack.scale;
+    fV.laneH = fFitBack.lane;
     fFitBack.on = false;
     updateRows();
     fV.y0 = fFitBack.y0;
@@ -78,7 +56,7 @@ void ArrangeScreen::fitSongToggle(const ViewState* before) {
       float rows = 0;
       for (size_t t = 0; t < fSong->tracks.size(); ++t) rows += rowHeight((int)t);
       if (rows <= 0) break;
-      fTrackScale = std::clamp(fTrackScale * std::max(1.f, h - (contentHeight() - rows)) / rows, minTrackScale(), maxTrackScale());
+      fV.scale = std::clamp(fV.scale * std::max(1.f, h - (contentHeight() - rows)) / rows, minTrackScale(), maxTrackScale());
       updateRows();
     }
   }
@@ -246,10 +224,10 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
         if (fS->collapsed) return true;
         const bool top = fGrab == Grab::Top;
         // measured with the heights the drag started with
-        fS->fTrackScale = fStart.scale;
+        fS->fV.scale = fStart.scale;
         fS->updateRows();
         const float c = contentY(py), span = std::max(20.f, top ? fBotY - c : c - fStart.y0);
-        fS->fTrackScale = std::clamp(fStart.scale * h / span, fS->minTrackScale(), fS->maxTrackScale());
+        fS->fV.scale = std::clamp(fStart.scale * h / span, fS->minTrackScale(), fS->maxTrackScale());
         fS->updateRows();
         v.y0 = top ? fS->yAt(fBotRow) - h : fS->yAt(fTopRow);
         break;
@@ -289,7 +267,7 @@ bool ArrOverview::scroll(const ScrollEvent& e, SkPoint p) {
   fZoomRow = fS->rowAt(contentY(p.y()));
   fZoomLeft += e.pinch ? -e.dy * 0.01 * w.speed : std::log(fS->wheelZoom(e.dy));
   fZoomT = now();
-  if (Tween::instant) { fS->zoomBoth(std::exp(fZoomLeft), fZoomBeat, fS->yAt(fZoomRow)); fZoomLeft = 0; }
+  if (Tween::instant) { fS->zoomTo(std::exp(fZoomLeft), fZoomBeat, fS->yAt(fZoomRow), w.picture); fZoomLeft = 0; }
   else animate();
   return true;
 }
@@ -300,7 +278,7 @@ bool ArrOverview::tick(double t) {
   fZoomT = t;
   const double step = std::fabs(fZoomLeft) < 0.003 ? fZoomLeft : fZoomLeft * (1 - std::exp(-dt / 0.04));
   fZoomLeft -= step;
-  fS->zoomBoth(std::exp(step), fZoomBeat, fS->yAt(fZoomRow));
+  fS->zoomTo(std::exp(step), fZoomBeat, fS->yAt(fZoomRow), fS->wheel.picture);
   return fZoomLeft != 0;
 }
 

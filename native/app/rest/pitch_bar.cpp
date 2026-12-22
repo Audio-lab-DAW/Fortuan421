@@ -118,7 +118,7 @@ double PitchBar::shift() const {
 }
 float PitchBar::rowH() const {
   const float L = fS->timeline()->frame().height() > 50 ? fS->timeline()->frame().height() : 700;
-  return std::round(std::min(kTall, std::max(fS->view().rowH, L * .8f)));
+  return std::round(std::min(kTall, std::max(fS->view().rowH, L * .8f)) * fS->view().scale / fScale0);
 }
 
 bool PitchBar::open(const std::string& id) {
@@ -132,6 +132,7 @@ bool PitchBar::open(const std::string& id) {
   if (fS->tool == ArrangeScreen::Tool::Warp) fS->setTool(ArrangeScreen::Tool::Pointer);
   if (fS->inClip && fS->inClip != this) fS->inClip->close();
   fS->inClip = this;
+  fScale0 = fS->view().scale;
   fId = id;
   fTrack = t;
   fKey.clear();

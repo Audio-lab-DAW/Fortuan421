@@ -40,6 +40,7 @@
 namespace fn::ui {
 
 class ArrangeScreen;
+class FloatHolder;
 
 // where the view is: shared by the ruler, timeline, headers and overview
 struct ArrView {
@@ -47,6 +48,7 @@ struct ArrView {
   double ppb = 12;    // points per beat
   float y0 = 0;       // vertical scroll (points)
   float rowH = 74, groupH = 74, laneH = 40;  // task WLP2: the web app's track rows (74 pt, groups the same)
+  float scale = 1;    // every track's height times this (part of the view: an editor inside a clip puts it back with the rest)
   float masterH = 118;  // the add-track rows (kAddH = 54) and the Master row (64) under the tracks
 };
 
@@ -195,6 +197,9 @@ class ArrangeScreen : public View, public ClipsHost {
   // takes them with takeBottom() and puts them last in the window's root (they stay with the screen when nobody does).
   std::unique_ptr<View> takeBottom() { return std::move(fBottomOwn); }
   View* bottom() const { return fBottom; }
+  // the devices panel and the transport bar float over the foot of the tracks (float_glass.h); AppCore calls it after every layout
+  FloatHolder* foot() const { return fFoot; }
+  void placeFloats();
   ArrMapPanel* mapPanel() const { return fMap; }
   void toggleMap();
   void showMap(bool on);
@@ -433,9 +438,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // view
   ArrView& view() { return fV; }
   void scrollBy(double beats, float dy);
-  void zoomAt(double factor, float xInTimeline);
+  void zoomAt(double factor, float xInTimeline);  // time alone
+  // Settings > Arrange > Zoom style: like a picture (time, tracks and lanes together) or wider only, around that point
+  void zoomView(double factor, float xInTimeline, float yInTimeline);
   // Settings > Arrange > Zoom and scroll. The keys are modifier sets (kCtrl also means Cmd); 0 = no key does it
-  struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift; double speed = 1; bool invert = false, pinch = true, atPlayhead = false; };
+  struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift; double speed = 1; bool invert = false, pinch = true, atPlayhead = false, picture = true; };
   WheelKeys wheel;
   bool crosses = false;                 // the ` key is held: bar and track numbers at every crossing
   double wheelZoom(float dy) const;     // the zoom factor of one wheel step
@@ -449,11 +456,14 @@ class ArrangeScreen : public View, public ClipsHost {
   struct RowPos { int track = 0; float in = 0; };
   RowPos rowAt(float yContent) const;
   float yAt(const RowPos& r) const;
-  void zoomBoth(double factor, double beat, float yContent);  // time and track height together, around that point
-  struct ViewState { bool on = false; double x0 = 0, ppb = 1; float y0 = 0, scale = 1; };
-  ViewState viewState() const { return {false, fV.x0, fV.ppb, fV.y0, fTrackScale}; }
+  // around that place in the song, which stays at fx, fy of the view; tall = tracks and lanes too (while a height is at its
+  // limit the time goes on alone, and coming back the height waits until the proportions are the old ones again)
+  void zoomTo(double factor, double beat, float yContent, bool tall);
+  bool zooming() const;                 // a wheel or pinch zoom still glides: clips stretch the note pictures they have
+  struct ViewState { bool on = false; double x0 = 0, ppb = 1; float y0 = 0, scale = 1, lane = 40; };
+  ViewState viewState() const { return {false, fV.x0, fV.ppb, fV.y0, fV.scale, fV.laneH}; }
   void fitSongToggle(const ViewState* before = nullptr);      // the whole song in the view, and back
-  float trackScale() const { return fTrackScale; }
+  float trackScale() const { return fV.scale; }
   void setLaneHeight(float h);  // every automation lane (hands.cpp)
   void showInMixer(int track);  // the Mixer, scrolled to this track's channel (-1 = Master)
   std::function<void(int track, double beat)> importAudioAt;  // set by the file services: asks for files, places them there
@@ -472,7 +482,6 @@ class ArrangeScreen : public View, public ClipsHost {
   void markTrack(const std::string& id);  // the blue box round this track's header ("" = none)
   void showRow(int track);                // scrolls until the track is in view
   float rowHeight(int track) const;
-  float fTrackScale = 1;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
   static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
@@ -517,6 +526,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onPlace;                    // task W1-E: another track is selected, or the playhead was moved, started or stopped
   std::function<void(int track, const std::string& fx)> onFair;  // Alt + click on an effect's on/off (devices, Mixer)
+  std::function<void()> onSettle;                   // Stop, an edit, a value, another selected or armed track: what waits for quiet starts to count again (rest/autofreeze.h)
   std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
@@ -780,6 +790,8 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrView fV;
   std::vector<float> fRowY;
   ViewState fFitBack;
+  struct Tall { float shown = 0; double raw = 0; } fTallRow, fTallLane;  // picture zoom: the heights without their limits
+  double fTallPpb = 0;
   std::vector<song::Meter> fMeters;
   song::Meter fMasterNow;
   bool fSelMaster = false;
@@ -978,6 +990,8 @@ class ArrangeScreen : public View, public ClipsHost {
   Button* fSoloBtn = nullptr;
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
+  FloatHolder* fFoot = nullptr;
+  void setFoot(float h);
   ArrMapPanel* fMap = nullptr;
   CpuMeter* fCpu = nullptr;
   LoudButton* fLoudBtn = nullptr;
@@ -1021,13 +1035,14 @@ class ArrTimeline : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
-  void dropPictures() { fPics.clear(); fWavePics.clear(); }
+  void dropPictures() { fPics.clear(); fNoteH.clear(); fWavePics.clear(); }
   // ---- hands.cpp
   bool tick(double now) override;                      // the glide after a drag of empty space, and the wheel's
   void stopGlide() { fVel = {0, 0}; fWheel = {}; }
   // the wheel eases out (40 ms) instead of jumping a notch at a time; points, or the log of a zoom factor
   void wheelPan(float dx, float dy, bool precise);
-  void wheelZoomBy(double f, float x);
+  void wheelZoomBy(double f, float x, float y);
+  bool wheelZooms() const { return fWheel.zoom != 0 || fWheel.tall != 0; }
   void wheelHeightBy(double f, float y);
   bool holding() const { return fG == G::Hand || fG == G::Pan || fVel.x() != 0 || fVel.y() != 0; }
   bool cancelHand();
@@ -1075,6 +1090,7 @@ class ArrTimeline : public View {
   ArrangeScreen* fS;
   std::unique_ptr<LaneHand> fHand;
   std::unordered_map<std::string, sk_sp<SkPicture>> fPics;
+  std::unordered_map<std::string, float> fNoteH;  // by clip id: the height its note picture was made for
   struct WavePic { std::string key; sk_sp<SkPicture> pic; };
   std::unordered_map<std::string, WavePic> fWavePics;  // by clip id: one picture each, for the zoom and the stretch on screen
   LinePos fPlay;
@@ -1103,7 +1119,7 @@ class ArrTimeline : public View {
   std::vector<Orig> fOrig;
   struct Wheel { double x = 0, y = 0, zoom = 0, tall = 0; bool on() const { return x != 0 || y != 0 || zoom != 0 || tall != 0; } } fWheel;
   double fWheelT = 0;
-  float fWheelX = 0, fWheelY = 0;
+  float fWheelX = 0, fWheelY = 0, fWheelZy = 0;
   bool wheelStep(double now);
   void wheelStart();
   void tallerAt(double f, float y);
@@ -1187,8 +1203,13 @@ class ArrHeaders : public View {
   void fold(int track, bool on);     // the rows below slide over the tracks of the group, or off them
 
   void paintGridRow(SkCanvas* c, const Ctx& x, int track, const HdrLayout& L, class Lit& lit);
-  // the small parts can be used: always on the grid, from 40 points on in the starting look
-  bool partsOn(int track) const { return fS->hdrGrid(track) || fS->rowHeight(track) >= 40; }
+  // the starting look on a thin track: the controls used most stay, smaller: Mute, Solo, record, volume; with room for two
+  // lines also pan, lanes, devices and the input monitor. An empty rectangle = not shown
+  static constexpr float kTwoLines = 32;
+  struct Thin { SkRect icon, name, vol, pan, btn[8]; };  // btn as in buttonRect
+  bool isThin(int track) const { return !fS->hdrGrid(track) && fS->rowHeight(track) < (fS->hdrShow[ArrangeScreen::HdrButtons] ? 62 : 46); }
+  Thin thin(int track) const;
+  void paintThin(SkCanvas* c, const Ctx& x, int track, class Lit& lit);
 
  private:
   float laneTopV(int track, int lane) const;
@@ -1300,6 +1321,9 @@ class ArrOverview : public View {
   SkPoint fP0{0, 0};
   float fMapY0 = 0, fBotY = 0;
   double fZoomLeft = 0, fZoomBeat = 0, fZoomT = 0;
+ public:
+  bool gliding() const { return fZoomLeft != 0; }
+ private:
   double beatAt(float x) const;
   float xOf(double b) const;
   ArrangeScreen* fS;

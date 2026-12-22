@@ -5,6 +5,7 @@
 
 #include "ctl/hub.h"
 #include "ctl/push1.h"
+#include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkRRect.h"
@@ -48,7 +49,7 @@ void PushListColumn::paint(SkCanvas* c, const ui::Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(x.th.mut);
-  c->drawString(fTitle.c_str(), 8, 14, f, p);
+  utf8::draw(c, fTitle, 8, 14, f, p);
   c->save();
   c->clipRect(SkRect::MakeLTRB(0, kTop, bounds().width(), bounds().height()));
   for (int i = std::max(0, (int)(fOff / kRow)); i < rows(); i++) {
@@ -68,7 +69,7 @@ void PushListColumn::paint(SkCanvas* c, const ui::Ctx& x) {
     p.setColor(on && fActive ? x.th.onAccent : x.th.ink);
     c->save();
     c->clipRect(SkRect::MakeLTRB(0, r.top(), r.right() - 6, r.bottom()));
-    c->drawString(fItems[(size_t)i].c_str(), tx, r.centerY() + 4, f, p);
+    utf8::draw(c, fItems[(size_t)i], tx, r.centerY() + 4, f, p);
     c->restore();
   }
   c->restore();

@@ -61,7 +61,7 @@ const song::Clip* InClipBar::clip(int* track) const {
 
 float InClipBar::rowH() const {
   const float L = fS->timeline()->frame().height() > 50 ? fS->timeline()->frame().height() : 700;
-  return std::round(std::min(340.f, std::max(fS->view().rowH, L * .8f - 2 * (kBarH + kGap))));
+  return std::round(std::min(340.f, std::max(fS->view().rowH, L * .8f - 2 * (kBarH + kGap))) * fS->view().scale / fScale0);
 }
 
 bool InClipBar::body(SkRect& r) const {
@@ -87,6 +87,7 @@ bool InClipBar::open(const std::string& id) {
   fTrack = t;
   if (!opened()) { fId.clear(); fTrack = -1; return false; }
   fS->inClip = this;
+  fScale0 = fS->view().scale;
   fS->select({id}, false);
   fS->rowsChanged();
   const float lane = fS->timeline()->frame().height(), top = fS->rowTop(t) - fS->view().y0, foot = top + fS->rowHeight(t) + 2 * (kBarH + kGap) + 6;

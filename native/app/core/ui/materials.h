@@ -14,6 +14,7 @@
 //   taken at most 30 times a second (one gate per window), the playhead and drags are not limited by it.
 // Nothing here owns a timer, loop or canvas (docs/perf/cpu-rules.md): it all runs on the window's frame clock.
 #pragma once
+#include <deque>
 #include <unordered_map>
 #include <vector>
 
@@ -147,11 +148,21 @@ class MeterView : public View {
   Kind kind() const { return fKind; }
   // values from the engine; shown at most 30 times a second (the gate is the window's, so meters change together)
   void setLevel(float l, float r = -1);           // 0..1 (r < 0: mono)
-  void setScope(const std::vector<SkPoint>& lr);  // side/mid points -1..1
+  void setScope(const std::vector<SkPoint>& lr);  // side/mid points -1..1; none = the sound stopped
+  // Scope: the last pictures stay and fade out, so the shape can be read while it moves (0 = only the newest). They step
+  // when a new picture comes and take no frames of their own; after the sound stops they fade out and the view rests.
+  int ghosts = 0;
+  static int maxGhosts;  // Settings > Performance > Lightest look lowers it
+  // Scope as the pan strip's picture, laid over the strip's own box: across = side -1..1, up from the bottom = middle 0..1
+  // (below 0: more side than middle, drawn red)
+  bool folded = false;
+  void clearScope() { fClouds.clear(); fPendScope.clear(); fHasPend = false; }  // while hidden: nothing old when it shows again
+  size_t clouds() const { return fClouds.size(); }  // tests: pictures on screen now
   float shownLevel(int ch = 0) const { return fShown[ch]; }
   float peak(int ch = 0) const { return fPeak[ch]; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void wake(double now) override;
+  void stilled() override { fWaking = false; }
   bool hitSelf(SkPoint) const override { return false; }
   // what the pass draws, in local points (the pass maps it with the paint's matrix)
   void quads(const Theme& th, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
@@ -171,7 +182,8 @@ class MeterView : public View {
   int fTint = Gradient;
   float fPend[2] = {0, 0}, fShown[2] = {0, 0}, fPeak[2] = {0, 0};
   double fPeakT[2] = {0, 0};
-  std::vector<SkPoint> fPendScope, fScope;
+  std::vector<SkPoint> fPendScope;
+  std::deque<std::vector<SkPoint>> fClouds;  // the newest first
   bool fHasPend = false, fWaking = false;
   double fLast = -1;
 };
@@ -209,6 +221,7 @@ class HistoryView : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   void themeChanged() override { fSurf.reset(); }
   bool tick(double now) override;
+  void stilled() override { fTicking = false; }
   bool hitSelf(SkPoint) const override { return false; }
   // tests / HUD
   uint64_t pushed() const { return fCount; }

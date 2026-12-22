@@ -1,5 +1,6 @@
 // Fortuan Native (task NGP, worker midiwin): Chord Match rules and data, ported from tools/edits/cmb_block.js (see chordmatch.h).
 #include "midiwin/chordmatch.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -580,7 +581,7 @@ ChordSet& ChordMatch::editable() {
   int n = (int)own.size();
   if (fSel < n) return own[fSel];
   ChordSet c = current();
-  c.name = ("My " + c.name).substr(0, 24);
+  c.name = utf8::cut("My " + c.name, 24);
   c.builtin = false;
   c.group = -1;
   c.pin = false;

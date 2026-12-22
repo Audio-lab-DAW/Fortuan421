@@ -26,6 +26,7 @@
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "samples/install.h"
+#include "core/safe_text.h"
 
 namespace fn::rest {
 
@@ -45,12 +46,12 @@ song::SigMap barsOf(AppCore& app) { const song::Song* S = songOf(app); return S 
 std::string bars(const song::SigMap& g, double a, double b) { return "bars " + g.bar(a) + " to " + g.bar(std::max(a, b - 1e-4)); }
 std::string fitText(const Ctx& x, std::string s, float size, float w) {
   const SkFont f = x.text.inter(400, size);
-  auto W = [&](const std::string& t) { return f.measureText(t.data(), t.size(), SkTextEncoding::kUTF8); };
+  auto W = [&](const std::string& t) { return utf8::width(f, t); };
   if (W(s) <= w) return s;
   while (s.size() > 1 && W(s + "…") > w) { while (s.size() > 1 && (s.back() & 0xC0) == 0x80) s.pop_back(); s.pop_back(); }
   return s + "…";
 }
-float textW(const Ctx& x, const std::string& s, float size) { return x.text.inter(400, size).measureText(s.data(), s.size(), SkTextEncoding::kUTF8); }
+float textW(const Ctx& x, const std::string& s, float size) { return utf8::width(x.text.inter(400, size), s); }
 bool isBus(const song::Track& t) { return t.bus || t.group; }
 bool plays(const song::Track& t, double a, double b) {
   if (isBus(t) || t.mute) return false;

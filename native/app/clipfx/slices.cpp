@@ -1,5 +1,6 @@
 // Fortuan Native (task NGP clipfx): see slices.h.
 #include "clipfx/slices.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -131,7 +132,7 @@ void layOut(Buf& a, const SliceSet& s, const std::vector<size_t>& cuts) {
 
 Value drumPadsTrack(const ClipJob& j, const std::vector<size_t>& cuts, size_t total, double sr, const std::string& color) {
   const double base = j.offSec();  // seconds of the recording where the clip's audio starts
-  std::string nm = j.name.empty() ? "Audio" : j.name.substr(0, 24);
+  std::string nm = j.name.empty() ? "Audio" : utf8::cut(j.name, 24);
   std::vector<Value> pads;
   for (int i = 0; i < 16; ++i) {
     fm::ObjBuilder P;

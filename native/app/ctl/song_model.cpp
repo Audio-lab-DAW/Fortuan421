@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 12): ctl::Model over the open song (see song_model.h).
 #include "ctl/song_model.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -25,7 +26,7 @@ std::string low(std::string s) {
   for (auto& c : s) c = (char)std::tolower((unsigned char)c);
   return s;
 }
-std::string shortText(const std::string& s) { return s.empty() ? "Clip" : s.substr(0, 24); }
+std::string shortText(const std::string& s) { return s.empty() ? "Clip" : utf8::cut(s, 24); }
 std::string str(const fm::Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
 }  // namespace
 
