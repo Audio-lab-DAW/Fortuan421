@@ -408,7 +408,7 @@ int main(int argc, char** argv) {
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
       const InstPic* ip = inst ? instPic(d.type) : nullptr;
-      check(std::fabs(pic.width() - (d.type == "eq" ? 300 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
+      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
       for (int t = 0; t < p->tabCount(); ++t) {
@@ -647,12 +647,73 @@ int main(int argc, char** argv) {
     r.settle();
     check(p->state().bands.size() == n + 1 && p->band() == (int)n, "eq: double-click adds a band");
     ScrollEvent se;
-    se.x = pic.centerX(); se.y = pic.centerY(); se.dy = 50;
+    se.x = pic.left() + pic.width() * 0.5f; se.y = pic.top() + pic.height() * 0.8f; se.dy = 50;
     double q0 = p->state().bands[n].q;
     r.win.scroll(se);
     check(p->state().bands[n].q > q0, "eq: wheel changes the selected band's width");
     r.png(out + "/eq.png", SkIRect::MakeWH(1200, 260));
     check(bandsChanged >= 3, "eq: changes reach the host");
+  }
+
+  // ---- Pro EQ: a band from the curve, a band from a hump of the spectrum, the width with Ctrl, the graph's gain range
+  {
+    Rig r(1200, 260);
+    const DeviceDef* d = cat.fx("eq");
+    auto* p = r.root->add<DevicePanel>(*d, DeviceState::fresh(*d, "e2"), nullptr);
+    r.settle();
+    for (int i = 0; i < (int)d->presets.size(); ++i) if (d->presets[i].id == "flat") p->applyPreset(i);
+    r.settle();
+    check(p->state().bands.empty(), "eq: the flat preset has no bands");
+    const SkRect pic = p->picture()->winRect(), in = eqmap::inner(SkRect::MakeWH(pic.width(), pic.height()));
+    auto at = [&](double hz, double db) { return SkPoint{pic.left() + eqmap::x(in, hz), pic.top() + eqmap::y(in, db)}; };
+    auto ev = [&](PointerEvent::Kind k, SkPoint q, uint32_t mods = 0) {
+      PointerEvent e;
+      e.kind = k; e.x = q.x(); e.y = q.y(); e.mods = mods; e.clicks = 1;
+      r.win.pointer(e);
+      r.frame();
+    };
+    r.click(at(2000, 0));
+    check(p->state().bands.empty(), "eq: a plain click on the curve makes nothing");
+    r.drag(at(2000, 0), at(2000, 6));
+    r.settle();
+    check(p->state().bands.size() == 1 && p->state().bands[0].t == "peaking" && std::fabs(p->state().bands[0].f - 2000) < 60 && std::fabs(p->state().bands[0].g - 6) < 0.6 && p->band() == 0,
+          "eq: a drag from the curve makes a band and sets it in one move");
+    // Ctrl / Cmd + drag: the width, the dot stays
+    const double q0 = p->state().bands[0].q, f0 = p->state().bands[0].f, g0 = p->state().bands[0].g;
+    ev(PointerEvent::Move, at(f0, g0));
+    ev(PointerEvent::Down, at(f0, g0));
+    ev(PointerEvent::Move, at(f0, g0) + SkPoint{12, -30}, kPrimary);
+    ev(PointerEvent::Up, at(f0, g0) + SkPoint{12, -30}, kPrimary);
+    check(p->state().bands[0].q > q0 * 1.5 && std::fabs(p->state().bands[0].f - f0) < 1 && std::fabs(p->state().bands[0].g - g0) < 0.01, "eq: Ctrl + drag changes the width only");
+    // a hump at 440 Hz in the spectrum: the pointer over the graph marks it, a drag from the mark makes a narrow bell there
+    EqGraph* g = p->picture()->eq();
+    std::vector<float> spec((size_t)EqGraph::P, -96.f);
+    for (int i = 0; i < EqGraph::P; ++i) {
+      const double hz = 10 * std::pow(2200.0, i / (EqGraph::P - 1.0)), oct = std::log2(hz / 440);
+      spec[(size_t)i] = (float)(-78 + 46 * std::exp(-oct * oct * 18));
+    }
+    for (int k = 0; k < 12; ++k) { p->picture()->setSpectrum(spec, {}, {}); r.frame(); }
+    ev(PointerEvent::Move, at(5000, -12));
+    for (int k = 0; k < 4; ++k) { p->picture()->setSpectrum(spec, {}, {}); r.frame(); }
+    bool marked = false;
+    SkPoint mark{0, 0};
+    for (auto& k : g->peaks()) if (std::fabs(std::log2(k.hz / 440)) < 0.12) { marked = true; mark = {pic.left() + k.x, pic.top() + k.y}; }
+    check(marked, "eq: the pointer over the graph marks the spectrum's hump (" + std::to_string(g->peaks().size()) + " marks)");
+    if (marked) {
+      ev(PointerEvent::Move, mark);
+      ev(PointerEvent::Down, mark);
+      ev(PointerEvent::Move, mark + SkPoint{0, 25});
+      r.png(out + "/eq-grab.png", SkIRect::MakeWH(1200, 260));
+      ev(PointerEvent::Up, mark + SkPoint{0, 25});
+      const auto& B = p->state().bands;
+      check(B.size() == 2 && std::fabs(std::log2(B[1].f / 440)) < 0.12 && B[1].g < -3 && B[1].q >= 1.5, "eq: a drag from the mark makes a bell there and pulls it down (Q " + std::to_string(B.empty() ? 0 : B.back().q).substr(0, 4) + ")");
+    }
+    // the graph's gain range: 12 dB puts a 6 dB dot half-way up
+    DeviceState s = p->state();
+    s.eqs["gr"] = "12";
+    s.bands = {Band{"peaking", 1000, 1, 6, true}};
+    check(EqGraph::half(s) == 12 && std::fabs(g->dot(in, s, 0).y() - (in.centerY() - in.height() / 4)) < 0.5f, "eq: the graph's gain range moves the dots");
+    check(r.root && bandTypeName("tilt"), "eq: done");
   }
 
   // ---- tabs on a complex device (Monolith has page tabs)

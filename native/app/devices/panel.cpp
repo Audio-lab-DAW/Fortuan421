@@ -880,7 +880,7 @@ void DevicePanel::ownRename(const std::string& name) {
 }
 
 float DevicePanel::picWidth() const {
-  if (fD.type == "eq") return 300;
+  if (fD.type == "eq") return 440;
   if (fD.type == "grid" && fD.inst) return 640;
   const InstPic* ip = fD.inst ? instPic(fD.type) : nullptr;
   return ip ? ip->width : kPicW;

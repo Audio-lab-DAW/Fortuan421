@@ -272,7 +272,7 @@ void PicControls::place() {
   if (fP->def().type == "eq") {
     const SkRect in = eqmap::inner(bounds());
     const auto& B = fP->state().bands;
-    for (auto& q : B) clear.push_back({eqmap::x(in, q.f), eqmap::y(in, q.g)});
+    for (auto& q : B) clear.push_back({eqmap::x(in, q.f), eqmap::y(in, q.g, EqGraph::half(fP->state()))});
     if (fP->band() >= 0 && fP->band() < (int)B.size()) for (auto* k : {"band.f", "band.g", "band.q"}) a.push_back({k, clear[fP->band()]});
   } else {
     handlesOf(*fP->picture(), a, clear);

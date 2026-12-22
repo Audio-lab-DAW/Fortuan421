@@ -252,7 +252,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
       }
     }
     if (Value E = p.get("eqs"); s.type == "eq" && E.isObj())
-      for (const char* k : {"sp", "res", "tilt", "rng", "pk"})
+      for (const char* k : {"sp", "res", "tilt", "rng", "pk", "gr"})
         if (Value v = E.get(k); v.isStr()) s.eqs[k] = std::string(v.str());
         else if (v.isNum()) s.eqs[k] = num(v.num());
     out.push_back(std::move(s));
