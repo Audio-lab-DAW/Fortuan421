@@ -188,6 +188,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string& id)> onCommand;  // task WLP2: runs an app command (the + Audio / + Instrument buttons)
   bool collapsed = false;                           // task WLP2: every row thin (the corner's collapse button)
   void setCollapsed(bool on);
+  // task WLP: what the track headers show (the corner's Controls menu; prefs arrange.hdr.*)
+  enum Hdr { HdrPicture, HdrVolume, HdrPan, HdrButtons, HdrCount };
+  bool hdrShow[HdrCount] = {true, true, true, true};
+  void setHdr(int part, bool on);
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
   // task NGP7: a MIDI clip dragged onto an audio track goes back and is bounced to audio there (the page's akbounce)
   std::function<void(const std::string& clipId, int dstTrack, double beat)> onMidiOnAudio;
@@ -433,6 +437,7 @@ class ArrCorner : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 5.5f, 26, 19); }  // 0 auto zoom, 1 collapse
+  SkRect controls() const { return SkRect::MakeXYWH(bounds().width() - 82, 5.5f, 74, 19); }  // which parts the headers show
 
  private:
   ArrangeScreen* fS;

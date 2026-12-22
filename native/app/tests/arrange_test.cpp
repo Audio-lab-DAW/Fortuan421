@@ -269,6 +269,22 @@ int main(int argc, char** argv) {
     A->setCollapsed(true);
     settle(0.1);
     check(A->rowHeight(2) < 30, "collapse makes every row thin");
+    {  // the Controls menu's parts: hidden = away from the pointer, and tracks without the button row are shorter
+      A->setCollapsed(false);
+      const float h0 = A->rowHeight(2);
+      const SkRect v0 = A->headers()->volRect(2);
+      A->setHdr(ui::ArrangeScreen::HdrButtons, false);
+      A->setHdr(ui::ArrangeScreen::HdrPicture, false);
+      A->setHdr(ui::ArrangeScreen::HdrPan, false);
+      settle(0.1);
+      check(A->rowHeight(2) < h0 - 10 && A->headers()->buttonRect(2, 4).right() < 0 && A->headers()->volRect(2).width() > v0.width() + 40,
+            "Controls hides the picture, pan and button row; the volume takes the room");
+      shot("arrange-controls");
+      for (int i = 0; i < ui::ArrangeScreen::HdrCount; ++i) A->setHdr(i, true);
+      check(A->rowHeight(2) == h0, "and shows them again");
+      A->setCollapsed(true);
+      settle(0.1);
+    }
     shot("arrange-collapsed");
     A->setCollapsed(false);
     A->viewChanged();

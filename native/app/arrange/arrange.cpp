@@ -89,7 +89,8 @@ ArrangeScreen::~ArrangeScreen() {
 float ArrangeScreen::rowHeight(int t) const {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return fV.rowH;
   if (fSong->tracks[t].hidden) return 0;
-  const float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
+  float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
+  if (!hdrShow[HdrButtons] && h > 60) h -= 19;  // task WLP: no button row under the volume: shorter tracks
   if (fWarpBar && t == fWarpBar->track()) return std::max(h, 180.f);  // task WLP: the warp view's clip grows tall (the page's wzTall)
   if (autoZoom && t == selTrack) return collapsed ? fV.rowH : std::max(h, std::min(220.f, h * 2.6f));
   return h;
@@ -97,6 +98,12 @@ float ArrangeScreen::rowHeight(int t) const {
 void ArrangeScreen::setCollapsed(bool on) {
   if (collapsed == on) return;
   collapsed = on;
+  updateRows();
+  viewChanged();
+}
+void ArrangeScreen::setHdr(int part, bool on) {
+  if (part < 0 || part >= HdrCount || hdrShow[part] == on) return;
+  hdrShow[part] = on;
   updateRows();
   viewChanged();
 }
@@ -653,20 +660,25 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
 // task WLP2: the web app's header grid (74 pt rows): picture box, name, M S record, meter on the right edge;
 // volume + pan boxes in the middle row; e R automation lanes in the bottom row
 float ArrHeaders::contentX(int t) const { return fS->fSong->tracks[t].depth * 14.f + 22; }
+// a part the Controls menu hides sits far outside the headers: it is neither seen nor hit
+static constexpr float kHdrAway = -4000;
 SkRect ArrHeaders::buttonRect(int t, int which) const {
   float y = fS->fRowY[t] - fS->fV.y0;
   float w = bounds().width(), cx = contentX(t);
   if (which <= 2) return SkRect::MakeXYWH(w - 70 + which * 17, y + 5, 14, 15);
   static const float bx[4] = {1, 17, 35, 53}, bw[4] = {13, 14, 14, 32};
+  if (!fS->hdrShow[ArrangeScreen::HdrButtons]) cx = kHdrAway;
   return SkRect::MakeXYWH(cx + bx[which - 3], y + 47, bw[which - 3], 15);
 }
 SkRect ArrHeaders::volRect(int t) const {
   float y = fS->fRowY[t] - fS->fV.y0;
-  return SkRect::MakeLTRB(contentX(t) + 38, y + 28, bounds().width() - 76, y + 43);
+  if (!fS->hdrShow[ArrangeScreen::HdrVolume]) return SkRect::MakeXYWH(kHdrAway, y + 28, 80, 15);
+  return SkRect::MakeLTRB(contentX(t) + (fS->hdrShow[ArrangeScreen::HdrPicture] ? 38 : 2), y + 28,
+                          bounds().width() - (fS->hdrShow[ArrangeScreen::HdrPan] ? 76 : 21), y + 43);
 }
 SkRect ArrHeaders::iconRect(int t) const {
   float y = fS->fRowY[t] - fS->fV.y0;
-  return SkRect::MakeXYWH(contentX(t), y + 5, 34, 38);
+  return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrPicture] ? contentX(t) : kHdrAway, y + 5, 34, 38);
 }
 SkRect ArrHeaders::masterRect(int which) const {
   float y0 = fS->masterTop() - fS->fV.y0, w = bounds().width(), y = y0 + 30, h = fS->fV.masterH - 30;

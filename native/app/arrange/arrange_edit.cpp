@@ -1082,6 +1082,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
 float ArrHeaders::laneTopV(int t, int lane) const { return fS->laneTop(t, lane) - fS->fV.y0; }
 SkRect ArrHeaders::panRect(int t) const {  // task WLP2: the pan box right of the volume box (drag sideways or up/down)
   float y = fS->fRowY[t] - fS->fV.y0, w = bounds().width();
+  if (!fS->hdrShow[ArrangeScreen::HdrPan]) return SkRect::MakeXYWH(-4000, y + 28, 51, 15);
   return SkRect::MakeLTRB(w - 72, y + 28, w - 21, y + 43);
 }
 SkRect ArrHeaders::foldRect(int t) const {  // the fold arrow in a group's colour column
@@ -1252,9 +1253,9 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     // the name
     SkRect mb = buttonRect((int)i, 0);
     c->save();
-    c->clipRect(SkRect::MakeLTRB(ib.right() + 4, y, mb.left() - 3, y + h));
+    const float nx = fS->hdrShow[ArrangeScreen::HdrPicture] ? ib.right() + 6 : contentX((int)i) + 4;
+    c->clipRect(SkRect::MakeLTRB(nx - 2, y, mb.left() - 3, y + h));
     std::string nm = t.name;
-    float nx = ib.right() + 6;
     if (textW(x, nm, 13) > mb.left() - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)
       while (nm.size() > 1 && textW(x, nm + "...", 13) > mb.left() - 5 - nx) nm.pop_back();
       nm += "...";
@@ -1847,12 +1848,28 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
       for (int q = 0; q < 3; ++q) c->drawLine(l, r.top() + 5.5f + q * 4, rr2, r.top() + 5.5f + q * 4, ip);
     }
   }
+  hdrButton(c, x, controls(), "Controls", false, 0, 0);
 }
 
 bool ArrCorner::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind != PointerEvent::Down || e.button != 0) return e.kind == PointerEvent::Down;
   if (button(0).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setAutoZoom(!fS->autoZoom); fS->viewChanged(); invalidate(); }
   else if (button(1).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setCollapsed(!fS->collapsed); invalidate(); }
+  else if (controls().contains(p.x(), p.y())) {  // which parts every track header shows
+    static const char* const names[] = {"Picture", "Volume", "Pan", "Buttons (e, R, automation, lanes)"};
+    static const char* const cmds[] = {"hdr.picture", "hdr.volume", "hdr.pan", "hdr.buttons"};
+    std::vector<MenuItem> items;
+    for (int i = 0; i < ArrangeScreen::HdrCount; ++i) {
+      MenuItem m;
+      m.label = names[i];
+      m.check = true;
+      m.checked = fS->hdrShow[i];
+      m.run = [s = fS, i] { if (s->onCommand) s->onCommand(cmds[i]); };
+      items.push_back(std::move(m));
+    }
+    const SkRect wr = winRect(), r = controls();
+    openMenu(*window(), std::move(items), {wr.left() + r.left(), wr.top() + r.bottom() + 2});
+  }
   return true;
 }
 }  // namespace fn::ui
