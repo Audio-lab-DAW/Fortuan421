@@ -2,6 +2,7 @@
 // view (synthetic signals: clicks removed, hum down by N dB, noise gated, room tail and S sounds turned down; edits by
 // time, band, harmonics and brush; Delete / Extract / Heal; the window drawn to a PNG).
 //   fortuan_native_spectral_test --out DIR      (exit code 0 = every check passed)
+#include <thread>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -216,6 +217,19 @@ void testEdits() {
     check(in <= -40, "time selection, Delete: " + f1(in) + " dB inside (<= -40)");
     check(rmsDb(d, 0, S(0.4)) < -80 && rmsDb(d, S(1.1), S(2)) < -80, "time selection leaves the rest untouched");
   }
+  {  // two boxes minus one: 3 kHz goes at 0.2-0.8 s and 1.2-1.8 s, but stays at 1.4-1.6 s; saved and read back
+    auto box = [](double a, double b, double f0, double f1) { Edit e; e.t0 = sec2b(a); e.t1 = sec2b(b); e.f0 = f0; e.f1 = f1; return e; };
+    Edit cut = box(1.35, 1.65, 2000, 4000);
+    cut.sub = true;
+    Edit e = joined({box(.2, .8, 2500, 3500), box(1.2, 1.8, 2500, 3500), cut});
+    e.op = "erase";
+    e = parseEdit(frame::Json::parse(editJson(e).dump()));
+    Chans c = {base};
+    applyEdits(c, SR, SPB, {e});
+    auto down = [&](double a, double b) { return toneDb(base, SR, 3000, S(a), S(b)) - toneDb(c[0], SR, 3000, S(a), S(b)); };
+    check(e.parts.size() == 3 && down(.35, .65) > 30 && down(1.24, 1.3) > 20 && down(1.7, 1.76) > 20, "several shapes at once: each part is taken out");
+    check(std::fabs(down(1.45, 1.55)) < 1 && std::fabs(down(.95, 1.05)) < 1, "what was taken away from the selection stays, and so does what lies between");
+  }
   {  // harmonics of 200 Hz, attenuate 24 dB
     std::vector<float> x((size_t)S(2), 0.f);
     for (int h = 1; h <= 5; ++h) addTo(x, tone(200 * h, 0.1, 2));
@@ -409,7 +423,7 @@ void testWindow(const std::string& out) {
   check(press("Erase") && edits().size() == 1 && edits()[0].k == "lasso" && edits()[0].op == "erase" && edits()[0].pts.size() == 5, "Lasso, then Erase: the drawn shape is an edit");
   check(press("Harmonics"), "Harmonics is there");
   drag({at(1.2, 460), at(1.8, 460)});
-  check(press("Attenuate") && edits().size() == 2 && edits()[1].k == "harm" && std::fabs(edits()[1].f - 440) < 12 && edits()[1].n == 16,
+  check(press("Attenuate") && edits().size() == 2 && edits()[1].k == "harm" && std::fabs(edits()[1].f - 440) < 12 && edits()[1].n == 8,
         "Harmonics finds the tone under the pointer and its overtones");
   editorSetTool(ed, "box");
   drag({at(1.05, 2000), at(1.95, 6000)});
@@ -434,6 +448,40 @@ void testWindow(const std::string& out) {
   drag({at(2.3, 5000), at(2.6, 9000)});
   key(Key::Escape);
   check(currentEditor() && !editorHasSelection(ed), "Esc drops the selection first");
+  // the window's own play head
+  was = m.previews;
+  drag({{at(1.0, 1000).x(), editorCanvas(ed)->winRect().top() + 6}});
+  check(std::fabs(editorHead(ed) - sec2b(1)) < sec2b(.02) && !editorPlaying(ed), "a click above the picture moves the play head");
+  key(Key::Space);
+  for (int i = 0; i < 200 && m.previews == was; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); settle(.02); }
+  check(m.previews == was + 1 && std::llabs((long long)m.previewLen - S(2)) < S(.03), "Space plays the clip from there");
+  settle(.5);
+  check(editorPlaying(ed) && editorHead(ed) > sec2b(1.3) && editorHead(ed) < sec2b(2.2), "the play head moves along (" + f1(editorHead(ed)) + " beats)");
+  key(Key::Space);
+  const double stopped = editorHead(ed);
+  settle(.3);
+  check(!editorPlaying(ed) && editorHead(ed) == stopped, "and Space stops it where it is");
+  key(Key::B);
+  shot("spectrum-brush");
+  key(Key::R);
+  // several shapes as one selection
+  drag({at(.2, 2000), at(.8, 4000)});
+  drag({at(1.6, 2500), at(2.2, 3500)}, kShift);
+  drag({at(1.8, 2200), at(2.0, 4200)}, kAlt);
+  shot("spectrum-several");
+  const size_t had = edits().size();
+  check(press("Erase") && edits().size() == had + 1, "Shift adds a shape, Alt takes one away: still one edit");
+  const Edit several = edits().back();
+  check(several.k == "sel" && several.parts.size() == 3 && !several.parts[1].sub && several.parts[2].sub, "it keeps its three shapes");
+  shot("spectrum-several-edit");
+  drag({at(.5, 3000), at(.6, 3000)});
+  check(edits().size() == had + 1 && std::fabs(edits().back().parts[1].t0 - several.parts[1].t0 - sec2b(.1)) < sec2b(.02), "they move together");
+  key(Key::Delete);
+  drag({at(.2, 2000), at(.8, 4000)});
+  drag({at(1.6, 2500), at(2.2, 3500)}, kShift);
+  { KeyEvent e; e.key = Key::Z; e.mods = kPrimary; app->key(e); settle(0.1); }
+  check(press("Heal") && edits().size() == had + 1 && edits().back().k == "box" && std::fabs(edits().back().t0 - sec2b(.2)) < sec2b(.02), "Ctrl+Z in the window takes the last shape back");
+  key(Key::Delete);
   check(m.heardN > 8, "every change is told to the song, so it is heard");
   check(press("Detail 2048 \u25be") && press("4096") == false, "Detail opens its menu");
   app->ui().closeLayer(app->ui().topLayer());

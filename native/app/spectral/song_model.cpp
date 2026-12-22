@@ -172,6 +172,7 @@ class SongModel : public SpectralModel {
     if (s->addAudioClip(-1, b, beat, name, &t).empty()) { fWin->notify("Could not add the extracted clip", 3); return; }
     if (fArr) fArr->edited(true);
   }
+  void previewStop() override { fArr->engine().previewStop(); }
   void preview(const Chans& buf, double sr) override {
     // task NGP2: heard through 421Thalamus's preview voice
     if (!fArr || buf.empty() || buf[0].empty()) return;

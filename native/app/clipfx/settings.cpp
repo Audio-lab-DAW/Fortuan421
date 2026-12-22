@@ -146,7 +146,8 @@ Value sliceValue(const SliceSet& s) {
 }
 
 const std::vector<std::pair<std::string, std::string>>& fxTypes() {
-  static const std::vector<std::pair<std::string, std::string>> t = {{"eq", "EQ"}, {"comp", "Compressor"}, {"reverb", "Reverb"}, {"delay", "Delay"}};
+  static const std::vector<std::pair<std::string, std::string>> t = {{"eq", "EQ"}, {"comp", "Compressor"}, {"reverb", "Reverb"}, {"delay", "Delay"},
+                                                                       {"drive", "Drive"}, {"filter", "Filter"}, {"tdelay", "Timeless delay"}, {"blur", "Blur"}};
   return t;
 }
 
@@ -158,6 +159,10 @@ FxSpec makeFx(const std::string& type) {
   else if (type == "comp") f.p = {{"thr", -18}, {"ratio", 4}, {"att", 10}, {"rel", 120}, {"mk", 0}};
   else if (type == "reverb") f.p = {{"size", 0.6}, {"damp", 0.4}, {"mix", 0.3}};
   else if (type == "delay") f.p = {{"time", 0.75}, {"fb", 0.35}, {"mix", 0.3}};
+  else if (type == "drive") f.p = {{"drive", 30}, {"mix", 100}};
+  else if (type == "filter") f.p = {{"freq", 2500}, {"q", 1}};
+  else if (type == "tdelay") f.p = {{"time", 1.5}, {"fb", 45}, {"mix", 28}, {"lowcut", 180}, {"highcut", 4500}, {"drive", 35}, {"wow", 30}, {"rate", 0.6}, {"width", 60}, {"ping", 0}};
+  else if (type == "blur") f.p = {{"size", 0.35}, {"blur", 70}, {"hold", 40}, {"tone", 5000}, {"mix", 40}};
   return f;
 }
 

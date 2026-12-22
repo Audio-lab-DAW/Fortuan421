@@ -537,7 +537,11 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onClipsChanged;
   std::function<void(const std::string& clipId, std::vector<MenuItem>& items)> clipMenuExtra;
   std::function<std::vector<MenuItem>(const std::string& clipId, std::vector<MenuItem> own)> clipMenuBuild;  // the menu's final order (rest/clip_menu.cpp)
-  std::function<void(SkCanvas*, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
+  std::function<void(SkCanvas*, const Ctx& x, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
+  // the Gain Line device's "Draw on clips": a press on an audio clip's body goes there first (phase 0 press, 1 drag, 2 up;
+  // false on the press = not drawing). clipDrawEnd: Esc, false when it was off
+  std::function<bool(int phase, const std::string& clipId, SkPoint p, const SkRect& body, uint32_t mods, int clicks)> clipDraw;
+  std::function<bool()> clipDrawEnd;
   // task NGP7: drawn over the clips, under the playhead (phrase lines, the energy arc); x = (beat - x0) * ppb
   std::function<void(SkCanvas*, const SkRect& area, double x0, double ppb)> timelineOver;
   // task NGP8: a tool whose gestures live outside the arrangement (the Pitch tool): phase 0 press, 1 drag, 2 up, on an audio
@@ -911,6 +915,8 @@ class ArrTimeline : public View {
   void themeChanged() override { dropPictures(); }
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
+  static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 16, r.right(), r.bottom() - 3); }  // under the name
+  const std::string& hoverClip() const { return fHover.clipId; }
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
   double beatAt(float x) const { return fS->fV.x0 + x / fS->fV.ppb; }
   int picturesBuilt = 0, clipsDrawn = 0;
@@ -952,7 +958,7 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide } fG = G::None;
+  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line } fG = G::None;
   song::Song::Repeats fRep;  // the clip or chain whose end is pulled (G::Repeat, G::RepeatL)
   int fSegIdx = -1;
   int fTakeK = -1;                          // the take swiped across, from fB0 to fTakeB
