@@ -5,12 +5,14 @@ on:
     inputs:
       machine: { type: string, default: own }
       publish: { type: boolean, default: false }
+      only: { type: string, default: both }
       from_run: { type: string, default: '50993957171' }
 permissions:
   contents: read
   actions: read
 jobs:
   windows:
+    if: inputs.only != 'mac'
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -24,7 +26,7 @@ jobs:
         with: { name: live-windows, path: shots, retention-days: 7 }
   mac:
     # SAFETY: the Mac mini only for this repository and its owner
-    if: github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
+    if: inputs.only != 'windows' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 15
     steps:

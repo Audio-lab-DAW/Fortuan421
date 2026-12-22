@@ -4,7 +4,9 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type 'using System; using System.Runtime.InteropServices; public class U { [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); }'
 New-Item -ItemType Directory -Force shots, inst | Out-Null
-function Shot($n) { try { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.X, $b.Y, 0, 0, $i.Size); $i.Save("$pwd\shots\$n.png") } catch { "shot: $_" } }
+function Shot($n) { try { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.X, $b.Y, 0, 0, $i.Size); $i.Save("$pwd\shots\$n.png")
+  $k = 900 / $i.Width; $t = New-Object System.Drawing.Bitmap $i, 900, ([int]($i.Height * $k)); $ms = New-Object System.IO.MemoryStream; $t.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+  Write-Host "SHOT $n $([Convert]::ToBase64String($ms.ToArray()))" } catch { "shot: $_" } }
 Expand-Archive $Zip inst -Force
 $exe = (Resolve-Path 'inst\Fortuan Native\Fortuan Native.exe').Path
 function Ver { Start-Process $exe -ArgumentList '--update-probe', "$pwd\v.txt" -Wait; (Get-Content v.txt -Raw).Trim() }
@@ -17,6 +19,10 @@ $new = "$($m.version) $($m.build)"
 if ($old -eq $new) { 'nothing newer is published'; exit 1 }
 $p = Start-Process $exe -PassThru
 Start-Sleep 15; Shot '1-found'
+$set = "$env:APPDATA\Fortuan Native"
+$p.Refresh(); "window: $($p.MainWindowHandle) '$($p.MainWindowTitle)' responding $($p.Responding)"
+function Files { Get-ChildItem $set -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object { "  $($_.FullName.Substring($set.Length)) $($_.Length)" } }
+Files
 $closed = $false
 for ($i = 0; $i -lt 75; $i++) {
   $p.Refresh(); if ($p.HasExited) { $closed = $true; break }
@@ -24,7 +30,7 @@ for ($i = 0; $i -lt 75; $i++) {
   Start-Sleep 1; if ($i -lt 6) { Shot "2-step$i" }; Start-Sleep 3
 }
 "the old app closed: $closed"
-if (-not $closed) { Shot '3-stuck'; Stop-Process $p; 'FAIL'; exit 1 }
+if (-not $closed) { Shot '3-stuck'; Files; Stop-Process $p; 'FAIL'; exit 1 }
 $q = $null
 for ($i = 0; $i -lt 60 -and -not $q; $i++) { Start-Sleep 1; $q = App | Where-Object { $_.Id -ne $p.Id } | Select-Object -First 1 }
 "the new version opened by itself: $([bool]$q)"
