@@ -261,7 +261,8 @@ class Song {
   int splitClips(const std::vector<std::string>& ids, double at);
   // one clip as written in the song cut at song beat `at` (fades, envelopes, offset); false = `at` is not inside it
   static Clip clipFrom(const fm::Value& clip);  // a clip as written in the song, read
-  static bool cutClip(const fm::Value& clip, double at, fm::Value& left, fm::Value& right);
+  // the song's tempo changes: an unwarped recording runs at its own speed, so its offset counts first-tempo beats
+  static bool cutClip(const fm::Value& clip, double at, fm::Value& left, fm::Value& right, const TempoMap& tempo);
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
   bool editTime(int op, double a, double b);

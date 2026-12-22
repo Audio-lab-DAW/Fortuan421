@@ -12,6 +12,7 @@ using fm::Value;
 using pr::TakePass;
 using pr::Takes;
 using pr::TakeSeg;
+using Tempo = song::TempoMap;
 
 namespace {
 constexpr double kFade = 0.015;  // beats, where two audio takes meet
@@ -43,12 +44,12 @@ Value relative(const Value& c, double a) {
 }
 
 // the parts of `c` before a, in a..b and after b
-void cut(const Value& c, double a, double b, std::vector<Value>& in, std::vector<Value>& out) {
+void cut(const Value& c, double a, double b, std::vector<Value>& in, std::vector<Value>& out, const Tempo& m) {
   if (!over(c, a, b)) { out.push_back(c); return; }
-  Value m = c, l, r;
-  if (song::Song::cutClip(m, a, l, r)) { out.push_back(l); m = r; }
-  if (song::Song::cutClip(m, b, l, r)) { out.push_back(r); m = l; }
-  in.push_back(m);
+  Value k = c, l, r;
+  if (song::Song::cutClip(k, a, l, r, m)) { out.push_back(l); k = r; }
+  if (song::Song::cutClip(k, b, l, r, m)) { out.push_back(r); k = l; }
+  in.push_back(k);
 }
 
 std::vector<Takes> setsOf(const Value& track) {
@@ -81,7 +82,7 @@ Value withSets(Value track, const std::vector<Takes>& sets, bool show) {
 }
 
 // the clips of one piece of the comp
-std::vector<Value> pieceClips(const Takes& T, size_t i) {
+std::vector<Value> pieceClips(const Takes& T, size_t i, const Tempo& m) {
   std::vector<Value> out, away;
   const TakeSeg& s = T.comp[i];
   const TakePass* p = T.pass(s.k);
@@ -90,7 +91,7 @@ std::vector<Value> pieceClips(const Takes& T, size_t i) {
   const bool lj = i > 0 && std::fabs(T.comp[i - 1].x1 - s.x0) < 1e-9, rj = i + 1 < T.comp.size() && std::fabs(T.comp[i + 1].x0 - s.x1) < 1e-9;
   for (const Value& q : p->cl) {
     Value c = with(q, "start", N(T.a + startOf(q)));
-    if (over(c, A, B)) cut(c, A, B, out, away);
+    if (over(c, A, B)) cut(c, A, B, out, away, m);
   }
   std::stable_sort(out.begin(), out.end(), [](const Value& x, const Value& y) { return startOf(x) < startOf(y); });
   std::string base = T.name;
@@ -131,7 +132,7 @@ bool sameClips(std::vector<Value> a, std::vector<Value> b) {
 
 // takes the set's comp clips out of `clips` (into `was`): what was edited in them goes back into the takes, copies and
 // pieces dragged away stay as ordinary clips, a piece whose clips were deleted leaves the comp
-void sync(Takes& T, std::vector<Value>& clips, std::vector<Value>& was) {
+void sync(Takes& T, std::vector<Value>& clips, std::vector<Value>& was, const Tempo& m) {
   const double d = moved(clips, T.id);
   std::vector<Value> keep, mine;
   for (Value& c : clips) {
@@ -154,14 +155,15 @@ void sync(Takes& T, std::vector<Value>& clips, std::vector<Value>& was) {
     }
     if (now.empty()) continue;
     comp.push_back(s);
-    if (sameClips(now, pieceClips(T, i))) continue;
+    if (sameClips(now, pieceClips(T, i, m))) continue;
     std::vector<Value> in, out, cl;
-    for (const Value& c : now) cut(c, A, B, in, out);
+    for (const Value& c : now) cut(c, A, B, in, out, m);
     for (const Value& c : out) keep.push_back(untag(c));
     for (TakePass& p : T.P) {
       if (p.k != s.k) continue;
       std::vector<Value> gone;
-      for (const Value& q : p.cl) cut(q, s.x0, s.x1, gone, cl);
+      for (const Value& q : p.cl) cut(with(q, "start", N(T.a + startOf(q))), A, B, gone, cl, m);
+      for (Value& c : cl) c = with(c, "start", N(r6(startOf(c) - T.a)));
       for (Value c : in) {
         if (!isNotes(c)) {  // the short fades where takes meet are not part of the take
           if (num(c.get("fi")) <= kFade + 1e-9 && std::fabs(startOf(c) - A) < kTol) c = with(c, "fi", N(0));
@@ -177,10 +179,10 @@ void sync(Takes& T, std::vector<Value>& clips, std::vector<Value>& was) {
   clips = std::move(keep);
 }
 
-void build(Takes& T, std::vector<Value>& clips, const std::vector<Value>& was) {
+void build(Takes& T, std::vector<Value>& clips, const std::vector<Value>& was, const Tempo& m) {
   T = pr::takesFrom(pr::takesValue(T));  // as it will be read again
   for (size_t i = 0; i < T.comp.size(); ++i)
-    for (Value& c : pieceClips(T, i)) {
+    for (Value& c : pieceClips(T, i, m)) {
       for (const Value& o : was)  // a clip that stays keeps its id (selection, open editor)
         if (std::fabs(startOf(o) - startOf(c)) < 1e-6 && num(o.get("ltPass")) == num(c.get("ltPass"))) c = with(c, "id", o.get("id"));
       clips.push_back(c);
@@ -193,9 +195,9 @@ bool edit(song::Song& s, int ti, const std::string& set, const char* label, cons
     for (size_t i = 0; i < sets.size(); ++i) {
       if (sets[i].id != set) continue;
       std::vector<Value> clips = items(t.get("clips")), was;
-      sync(sets[i], clips, was);
+      sync(sets[i], clips, was, s.tempo);
       if (!f(sets[i])) return false;
-      build(sets[i], clips, was);
+      build(sets[i], clips, was, s.tempo);
       const bool on = lanesOn(t);
       if (sets[i].P.size() < 2) {  // one take left: an ordinary clip again
         for (Value& c : clips) if (text(c.get("ltTk")) == set) c = untag(c);
@@ -248,11 +250,11 @@ int add(song::Song& s, int ti, const std::vector<NewTake>& in, const char* label
       }
       ++i;
     }
-    if (at >= 0) sync(sets[(size_t)at], clips, was);
+    if (at >= 0) sync(sets[(size_t)at], clips, was, s.tempo);
     // older clips under the recording
     std::vector<Value> keep, under;
     for (const Value& c : clips) {
-      if (!c.get("ltTk").isStr() && sounds(c, notes)) cut(c, A, B, under, keep); else keep.push_back(c);
+      if (!c.get("ltTk").isStr() && sounds(c, notes)) cut(c, A, B, under, keep, s.tempo); else keep.push_back(c);
     }
     if (at < 0 && under.empty() && in.size() == 1) {
       for (Value c : in[0].clips) {
@@ -308,7 +310,7 @@ int add(song::Song& s, int ti, const std::vector<NewTake>& in, const char* label
     }
     pr::takesUse(T, play, -1e9, 1e9);
     count = (int)T.P.size();
-    build(T, keep, was);
+    build(T, keep, was, s.tempo);
     t = withSets(with(t, "clips", fm::makeArr(std::move(keep))), sets, true);
     return true;
   });
@@ -327,10 +329,14 @@ int recorded(song::Song& s, int ti, const std::string& id, bool loop, double la,
     return add(s, ti, {{a, b, {without(c, "name")}}}, label, id);
   }
   auto part = [&](double from, double x, double len) { return with(with(with(without(without(c, "id"), "name"), "start", N(x)), "len", N(len)), "off", N(r6(off + from))); };
+  // the recording runs at its own speed: counted in beats of the first tempo (the same as song beats without tempo changes)
+  const Tempo& m = s.tempo;
+  const double wa = m.line(a), wla = m.line(la), wlb = m.line(lb);
   std::vector<NewTake> in;
-  for (const TakePass& p : pr::loopPasses(b - a, lb - la, lb - a)) {
-    const double from = (lb - a) + (p.k - 1) * (lb - la) + p.x0;  // into the recording
-    in.push_back({la + p.x0, la + p.x1, {part(from, la + p.x0, p.x1 - p.x0)}});
+  for (const TakePass& p : pr::loopPasses(m.line(b) - wa, wlb - wla, wlb - wa)) {
+    const double from = (wlb - wa) + (p.k - 1) * (wlb - wla) + p.x0;  // into the recording
+    const double x0 = m.on() ? r6(m.unline(wla + p.x0)) : la + p.x0, x1 = m.on() ? r6(m.unline(wla + p.x1)) : la + p.x1;
+    in.push_back({x0, x1, {part(from, x0, x1 - x0)}});
   }
   int n = 0;
   if (a < la - 1 / 64.0) {  // it started before the loop: that part is a recording of its own

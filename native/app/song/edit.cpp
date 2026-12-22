@@ -235,6 +235,9 @@ bool Song::moveClips(const std::vector<ClipMove>& m, bool copy, bool live, std::
   return done(t, live);
 }
 
+// a recording without warp plays at its own speed, whatever the tempo does
+static bool runsFree(const Value& c) { return !isMidi(c) && !fm::scene::truthy(c.get("warp").get("on")); }
+
 bool Song::setClipEdges(const std::string& id, double start, double len, bool live) {
   int ti, ci;
   if (!findClip(id, ti, ci)) return false;
@@ -242,13 +245,16 @@ bool Song::setClipEdges(const std::string& id, double start, double len, bool li
   Value c = t.root().get("tracks").at(ti).get("clips").at(ci);
   double s0 = num(c.get("start")), off = num(c.get("off"));
   start = std::max(0.0, start);
-  double noff = off + (start - s0);
-  if (!isMidi(c)) noff = std::max(0.0, noff);  // audio cannot start before its recording
-  if (noff != off + (start - s0)) start = s0 + (noff - off);
+  const bool own = runsFree(c);  // tempo changes: its offset and length count beats of the first tempo
+  double noff = off + (own ? tempo.line(start) - tempo.line(s0) : start - s0);
+  if (!isMidi(c) && noff < 0) {  // audio cannot start before its recording
+    noff = 0;
+    start = own && tempo.on() ? tempo.unline(tempo.line(s0) - off) : s0 - off;
+  }
   len = std::max(1 / 16.0, len);
   if (!isMidi(c)) {  // nor end after it
     double dur = num(c.get("dur")), full = dur * bpm / 60;
-    if (full > 0) len = std::min(len, full - noff);
+    if (full > 0) len = std::min(len, own && tempo.on() ? tempo.unline(tempo.line(start) + full - noff) - start : full - noff);
   }
   if (const double d = start - s0; std::fabs(d) > 1e-9) c = mapEnv(c, [d](double b) { return b - d; });  // the envelopes stay where they are in the song
   c = with(with(with(c, "start", N(start)), "len", N(len)), "off", N(noff));
@@ -327,10 +333,11 @@ void cutClipBy(const Value& c, double loc, Value& a, Value& b) {
   }
   splitEnv(a, b, loc);
 }
-bool Song::cutClip(const Value& c, double at, Value& a, Value& b) {
+bool Song::cutClip(const Value& c, double at, Value& a, Value& b, const TempoMap& tempo) {
   const double loc = at - num(c.get("start"));
   if (loc <= 0.01 || loc >= num(c.get("len"), 4) - 0.01) return false;
   cutClipBy(c, loc, a, b);
+  if (tempo.on() && runsFree(c)) b = with(b, "off", N(num(c.get("off")) + tempo.line(at) - tempo.line(num(c.get("start")))));
   return true;
 }
 
@@ -398,7 +405,7 @@ int Song::splitClips(const std::vector<std::string>& ids, double at) {
     for (Value c : cl) {
       const bool pick = std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end();
       Value a, b;
-      if (!pick || !cutClip(c, at, a, b)) { out.push_back(c); continue; }
+      if (!pick || !cutClip(c, at, a, b, tempo)) { out.push_back(c); continue; }
       out.push_back(a);
       out.push_back(b);
       any = true;
@@ -1308,7 +1315,7 @@ Value audioClip(const std::string& id, const std::string& name, double beat, dou
 std::string Song::addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut) {
   auto a = audio.find(buf);
   if (a == audio.end() || a->second.sr <= 0) return "";
-  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, secs * bpm / 60.0);
+  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, tempo.on() ? tempo.beatOf(tempo.secOf(beat) + secs) - beat : secs * bpm / 60.0);
   fm::Tx t = tx(track < 0 ? "Add an audio track" : "Add audio", false);
   std::vector<Value> T = items(t.root().get("tracks"));
   int ti = track;
@@ -1332,7 +1339,7 @@ std::string Song::addAudioTrack(int after, const std::string& trackName, const s
                                 const char* label, int* trackOut) {
   auto a = audio.find(buf);
   if (a == audio.end() || a->second.sr <= 0) return "";
-  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, secs * bpm / 60.0);
+  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, tempo.on() ? tempo.beatOf(tempo.secOf(beat) + secs) - beat : secs * bpm / 60.0);
   fm::Tx t = tx(label, false);
   std::vector<Value> T = items(t.root().get("tracks"));
   size_t at = T.size();

@@ -470,7 +470,7 @@ void FileServices::recTick() {
   int pass = 0;
   const double b = fArr->engine().heardBeat(0, &pass);
   if (!std::isfinite(b)) return;
-  if (fPunch && !fLoopOn && b > fLoopB + 0.35 * s->bpm / 60) {  // past the punch out (and the input's delay): done, the song plays on
+  if (fPunch && !fLoopOn && s->tempo.span(fLoopB, b) > 0.35) {  // past the punch out (and the input's delay): done, the song plays on
     fWasPlaying = true;
     toggleRecord();
     return;
@@ -481,7 +481,7 @@ void FileServices::recTick() {
     writePass(false);
     fDrawnTo = s->loopA;
     tl->invalidate();
-  } else if (s->loopOn && fNotes.pending() && b < s->loopB && (s->loopB - b) * 60 / s->bpm < 0.35) {
+  } else if (s->loopOn && fNotes.pending() && b < s->loopB && s->tempo.span(b, s->loopB) < 0.35) {
     writePass(false);  // in time for the next pass
   }
   // the picture: the slice the playhead went over

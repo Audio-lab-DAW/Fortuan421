@@ -20,7 +20,11 @@ using midiwin::SoundBuffer;
 void FileServices::installSound() {
   SoundBuffer& b = midiwin::hub().sound;
   fFrame.prefs.define("capture.sound", Json("mix"));
-  b.send = [this](const std::string& l, std::function<void(const std::string&)> done) { fArr->engine().send(l, std::move(done)); };
+  b.send = [this](const std::string& l, std::function<void(const std::string&)> done) {
+    fArr->engine().send(l, [map = fArr->engine().tempoMap(), done = std::move(done)](const std::string& a) {
+      if (done) done(song::unlineTakes(a, map));  // tempo changes: the beat as the song counts it
+    });
+  };
   b.inputArgs = [this] {
     const std::string uid = fFrame.prefs.text("audio.input");
     const int a = std::max(1, std::atoi(inputDefault.c_str()));
@@ -63,7 +67,7 @@ std::string FileServices::placeSound(const SoundBuffer::Part& p, int track, doub
   } else {
     // dropped: on a new track under the one it was dropped on. Kept: a new track after the selected one, where it was
     // heard while the song played, else at the cursor
-    double start = track >= 0 ? at : std::isfinite(p.beat) ? std::max(0.0, p.beat - p.ago * s->bpm / 60) : fArr->cursor();
+    double start = track >= 0 ? at : std::isfinite(p.beat) ? s->tempo.beatOf(std::max(0.0, s->tempo.secOf(p.beat) - p.ago)) : fArr->cursor();
     if (s->addAudioTrack(track >= 0 ? track : fArr->selTrack, p.input ? "Captured input" : "Captured mix", buf, start, name, "Capture sound", &on).empty()) return "";
   }
   fArr->edited(true);

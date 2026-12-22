@@ -698,6 +698,29 @@ int main(int argc, char** argv) {
       fr.cmds.run("rec.punch");
       song::setSimTakeSeconds(1);
     }
+    // ---- a song with tempo changes: a recording runs at its own speed. 120, from beat 300 on 240 BPM: 2 s are 8 beats there,
+    // and 4 beats of the first tempo in the clip's offset
+    {
+      const double bpm0 = S->bpm;
+      const std::vector<song::TempoPt> was = S->tempo.pts;
+      S->setTempoMap({{0, 120}, {300, 240}}, false);
+      std::string err;
+      const std::string tt = mk("track.newAudio"), five = S->addAudio(std::vector<float>(5 * 8000, 0.2f), {}, 8000, err);
+      const int ti = S->trackIndex(tt);
+      const std::string id = S->addAudioClip(ti, five, 300, "Take", nullptr);
+      check(piece(tt) == "300-320@0 ", "a take is as long as it lasts at the tempo there: " + piece(tt));
+      takes::recorded(*S, ti, id, true, 300, 308, "Record takes");
+      check(piece(tt) == "300-308@4 " && takes::of(*S, ti)[0].P.size() == 3, "its loop passes start where each pass began: " + piece(tt));
+      const auto T = takes::of(*S, ti);
+      check(takes::use(*S, ti, T[0].id, T[0].P[0].k, 304, 308) && piece(tt) == "300-304@4 304-308@2 ", "half of take 1: its sound from there on: " + piece(tt));
+      takes::flatten(*S, ti);
+      S->setClipEdges(clips(tt)[0].id, 302, 2, false);
+      check(piece(tt) == "302-304@5 304-308@2 ", "a dragged left edge keeps the sound in its place: " + piece(tt));
+      S->splitClips({clips(tt)[1].id}, 306);
+      check(piece(tt) == "302-304@5 304-306@2 306-308@3 ", "a cut too: " + piece(tt));
+      S->setTempoMap(was, false);
+      check(S->bpm == bpm0, "the test's tempo changes are gone");
+    }
     // the old app's three shapes of t.tk open
     {
       auto js = [](const std::string& t) { fm::Value v; std::string e; fm::json::Reader(t.data(), t.size(), {}).parse(v, e); return v; };
