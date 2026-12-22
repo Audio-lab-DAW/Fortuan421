@@ -43,6 +43,14 @@ struct MixerOpts {
   int fader = 7;                             // the fader and meter design (mixer/fader_looks.h; 7 = Flat bars)
   bool sendPre = false;                      // new sends start before the fader
   bool peak = false;                         // the highest peak of each channel as a number under its fader
+  bool value = false;                        // the fader's setting in dB as a number under it
+  bool groupBand = false;                    // a second colour band on the channels of a group
+  int panKind = 1;                           // 0 automatic, 1 slider (the pan box), 2 half dial, 3 full dial
+  float faderH = 0;                          // the faders' height, 0 = all the room there is (the picture takes the rest)
+  bool pinMaster = true;                     // the Master stays in view; off = it scrolls with the channels
+  bool sendsOnOpen = false, clipFlash = true;
+  bool truePeak = false, target = false, stereo = false;  // more read-outs on the Master
+  std::string loudTarget = "spot";           // the id of the loudness target (loudTargets())
   bool cables = false;                       // the lane with the cables under the channels (mixer/cables.h)
   int cableHide = 0;                         // hidden kinds: 1 sends, 2 outputs, 4 sidechains
   bool cableSel = false, cableCurved = false;
@@ -65,6 +73,9 @@ std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories();
 float faderPos(double gain);
 double faderGain(float pos);
 std::string dbText(double gain);
+
+struct LoudTarget { const char *id, *name; float lufs, peak; };
+const std::vector<LoudTarget>& loudTargets();  // the web app's list: streaming services, club, broadcast
 
 class MixerStrip : public View {
  public:
@@ -89,7 +100,7 @@ class MixerStrip : public View {
   // part rectangles (local points) for tests
   enum Part { None, Name, Fold, Arm, Pic, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip,
               // the Master's tool buttons (task WLP4: the web Mixer's Master panel)
-              Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss, Peak, Clip };
+              Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss, Peak, Clip, TruePk, Target };
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
   SkRect faderRect() const { return fFader; }
@@ -105,6 +116,10 @@ class MixerStrip : public View {
   SkRect gripRect() const;
   SkRect picRect() const { return fPic; }
   SkRect peakRect() const { return fPeak; }
+  SkRect truePeakRect() const { return fTruePk; }
+  SkRect targetRect() const { return fTarget; }
+  bool flashing() const { return fFlashT > 0; }
+  float truePeak() const { return fTpMax; }  // the highest since its reset (linear)
   SkRect clipRect() const;  // the Master's clip light
   SkRect toolRect(Part p) const;  // the Master's tool buttons (empty when the strip is too short for them)
 
@@ -123,7 +138,13 @@ class MixerStrip : public View {
   float fW = 84, fH = 300;
   bool fShortMaster = false;
   // parts
-  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fValue, fLoud, fPic, fPeak;
+  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fValue, fLoud, fPic, fPeak, fNum, fTruePk, fTarget, fStereo;
+  float fTpMax = 0;
+  double fFlashT = 0;       // since when it flashes red (it clipped), 0 = not
+  float fBal = -9;          // where the sound really sits, -1..1 (-9 = silence)
+  int panKind() const;
+  void paintPan(SkCanvas* c, const Ctx& x);
+  void targetMenu();
   SkRect fGuardR, fGuardRst, fFitR, fVcaR, fSnapR, fRouteR, fMonoR, fDimR, fSwapR, fAR, fBR, fCopyR, fLossR;  // the Master's tool buttons
   int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
   SkRect fLevels{0, 0, 0, 0};                     // where a design draws the two levels
@@ -260,11 +281,13 @@ class MixerPanel : public View {
   Button *fMetersBtn = nullptr, *fSetBtn = nullptr;
   std::vector<MixerStrip*> fStrips;
   MixerStrip* fMaster = nullptr;
+  bool fPinned = true;
   float fHeight = 420, fDragH0 = 0, fDragY0 = 0;
   float fX = 10, fY = 86, fW = 0;  // fW 0 = as wide as the arrangement allows
   float fDragX0 = 0, fDragW0 = 0, fGrabX = 0, fGrabY = 0;
   bool fResizing = false, fResizingW = false, fMoving = false;
   void clampPlace();
+  bool masterPinned() const;
   void paintCable(SkCanvas* c, const Ctx& x);
   int fWellRows = 3;
   std::vector<float> fFall;  // per strip (and master last) shown level while falling after a stop

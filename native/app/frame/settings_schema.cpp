@@ -47,6 +47,7 @@ std::vector<SettingTab> build() {
   t.push_back({"look", "Look", {
     C("look.theme", "Theme", "orbit", {}, "Colours of the whole app"),
     T("look.follow", "Follow system appearance", true, "Blueprint and Patent drawing have a light and a dark half: switch with the computer's setting", "automatic night day dark light mode"),
+    T("look.recolourTracks", "Also recolour the tracks in this project", false, "When you pick the look of another DAW", "daw style colours"),
     S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
   }});

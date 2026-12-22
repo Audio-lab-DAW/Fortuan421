@@ -123,6 +123,18 @@ void AppCore::wireSettings() {
     o.number = p.flag("mixer.channelNumber");
     o.loudness = p.flag("mixer.masterLoudness");
     o.peak = p.flag("mixer.showPeak");
+    o.value = p.flag("mixer.showValue");
+    o.groupBand = p.flag("mixer.groupBand");
+    const std::string pk = p.text("mixer.panControl");
+    o.panKind = pk == "auto" ? 0 : pk == "half" ? 2 : pk == "full" ? 3 : 1;
+    o.faderH = (float)p.number("mixer.faderPx");
+    o.pinMaster = p.flag("mixer.pinMaster");
+    o.sendsOnOpen = p.flag("mixer.sendsOnOpen");
+    o.clipFlash = p.flag("mixer.clipFlash");
+    o.truePeak = p.flag("mixer.masterTruePeak");
+    o.target = p.flag("mixer.masterTarget");
+    o.stereo = p.flag("mixer.masterCorrelation");
+    if (const std::string lt = p.get("loud.target").str(); !lt.empty()) o.loudTarget = lt;  // one target for the whole app
     o.cables = p.flag("mixer.cables");
     if (frame::Json k = p.get("window.mixerCables"); k.type == frame::Json::Obj) {
       o.cableHide = (int)k.getNum("hide");
@@ -164,6 +176,8 @@ void AppCore::wireSettings() {
     p.set("mixer.picture", frame::Json(std::to_string(o.picture ? o.pic + 1 : 0)));
     p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
     p.set("mixer.showPeak", frame::Json(o.peak));
+    p.set("mixer.showValue", frame::Json(o.value));
+    if (p.get("loud.target").str() != o.loudTarget) p.set("loud.target", frame::Json(o.loudTarget));
     p.set("mixer.cables", frame::Json(o.cables));
     frame::Json k = frame::Json::object();
     k.set("hide", frame::Json(o.cableHide)).set("sel", frame::Json(o.cableSel ? 1 : 0)).set("curved", frame::Json(o.cableCurved ? 1 : 0)).set("h", frame::Json((double)o.cableH));
@@ -174,7 +188,8 @@ void AppCore::wireSettings() {
     *busy = false;
   };
   p.observe([this, mx, toMixer, busy](const std::string& id) {
-    if (*busy || id.rfind("mixer.", 0) != 0) return;
+    if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fUi.theme().lk && fArr->song()) fFrame->cmds.run("track.lookColors");
+    if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target")) return;
     toMixer();
     *busy = true;
     mx->optsChanged();

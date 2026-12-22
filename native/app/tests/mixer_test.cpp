@@ -630,6 +630,88 @@ int main(int argc, char** argv) {
     M->optsChanged();
     settle(0.1);
   }
+  // the rest of the old Mixer settings: numbers, group band, pan designs, fader height, the Master's read-outs, the pin
+  {
+    const ui::MixerOpts keep = M->opts;
+    const float h0 = M->panelHeight();
+    M->opts.value = M->opts.groupBand = M->opts.truePeak = M->opts.target = M->opts.stereo = true;
+    M->opts.panKind = 2;
+    M->optsChanged();
+    settle(0.1);
+    ui::MixerStrip* s1 = M->strips()[1];
+    check(s1->panRect().height() == 24, "the half dial is taller than the pan box");
+    song::Meter q;
+    q.l = 0.2f; q.r = 0.6f; q.tp = 1.1f; q.lufsS = -12; q.corr = 0.4f;
+    M->metersIn({{S->tracks[1].id, q}, {"@master", q}});
+    settle(0.1);
+    check(!M->master()->truePeakRect().isEmpty() && !M->master()->targetRect().isEmpty(), "the Master shows its read-outs at the usual height");
+    if (!M->master()->truePeakRect().isEmpty()) {
+      check(M->master()->truePeak() > 1.05f, "the highest true peak stays");
+      SkPoint t = at(M->master(), M->master()->truePeakRect());
+      click(t.x(), t.y());
+      check(M->master()->truePeak() == 0, "a click resets it");
+      M->metersIn({{"@master", q}});
+    }
+    if (!M->master()->targetRect().isEmpty()) {
+      SkPoint t = at(M->master(), M->master()->targetRect());
+      click(t.x(), t.y());
+      settle(0.1);
+      check(app.ui().topLayer() != nullptr, "a click on the target opens the list of targets");
+      closeTop();
+    }
+    shot("mixer-more");
+    const double p0 = S->tracks[1].pan;
+    SkPoint d = at(s1, s1->panRect());
+    drag(d.x(), d.y(), d.x() + 12, d.y());
+    check(S->tracks[1].pan > p0 + 0.05, "the half dial turns sideways");
+    M->opts.panKind = 3;
+    M->optsChanged();
+    settle(0.1);
+    s1 = M->strips()[1];
+    d = at(s1, s1->panRect());
+    const double p1 = S->tracks[1].pan;
+    drag(d.x(), d.y(), d.x(), d.y() + 30);
+    check(S->tracks[1].pan < p1 - 0.1, "the full dial turns up and down");
+    shot("mixer-full-dial");
+    app.key({true, false, Key::Z, kPrimary}); frame();
+    app.key({true, false, Key::Z, kPrimary}); frame();
+    check(std::fabs(S->tracks[1].pan - p0) < 1e-9, "undo takes both back");
+    M->opts = keep;
+    M->opts.faderH = 90;
+    M->optsChanged();
+    settle(0.1);
+    check(M->strips()[1]->faderRect().height() < 92, "a fader height by hand (" + std::to_string(M->strips()[1]->faderRect().height()) + ")");
+    M->opts = keep;
+    M->optsChanged();
+    settle(0.1);
+    // a clip flashes the channel red for a moment
+    q.l = q.r = 1.2f;
+    M->metersIn({{S->tracks[1].id, q}});
+    check(M->strips()[1]->flashing(), "a channel that clips flashes red");
+    q.l = q.r = 0.3f;
+    for (int i = 0; i < 12; ++i) { settle(0.1); M->metersIn({{S->tracks[1].id, q}}); }
+    check(!M->strips()[1]->flashing(), "and stops after a moment");
+    // the Master scrolls along when it is not kept in view
+    M->opts.pinMaster = false;
+    M->optsChanged();
+    settle(0.2);
+    check(M->master() && M->master()->parent() == M->stripsArea(), "not kept in view, the Master stands after the last channel");
+    M->scrollStrips(-99999);
+    settle(0.1);
+    check(M->master()->winRect().right() <= M->winRect().right() + 1, "and scrolls into view");
+    shot("mixer-unpinned");
+    M->scrollStrips(99999);
+    M->opts = keep;
+    M->optsChanged();
+    settle(0.2);
+    check(M->master()->parent() != M->stripsArea(), "kept in view again");
+    M->setPanelWidth(420);
+    settle(0.2);
+    check(M->master()->parent() == M->stripsArea(), "a narrow Mixer lets the Master go");
+    M->setPanelWidth(1400);
+    settle(0.2);
+    check(M->master()->parent() != M->stripsArea() && std::fabs(M->panelHeight() - h0) < 1, "a wide one keeps it again");
+  }
   // VCA faders
   {
     ui::View* win = M->openVca();

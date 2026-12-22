@@ -127,6 +127,20 @@ int main(int argc, char** argv) {
   check(prefs.text("mixer.fader") == "7", "back to Orbit night: the usual faders");
   const int diff = same(first, shot("theme-orbit-again"));
   check(diff < 400, "back to Orbit night gives the same picture (" + std::to_string(diff) + " pixels differ)");
+  // "Also recolour the tracks": only with the look of another DAW
+  if (song::Song* sg = app->arrangement()->song(); sg && !sg->tracks.empty()) {
+    const SkColor c0 = sg->tracks[0].color;
+    prefs.set("look.theme", frame::Json(std::string("studio-reaper")));
+    check(sg->tracks[0].color == c0, "a look leaves the tracks' colours alone");
+    prefs.set("look.theme", frame::Json(std::string("orbit")));
+    prefs.set("look.recolourTracks", frame::Json(true));
+    prefs.set("look.theme", frame::Json(std::string("studio-cubase")));
+    frames(5);
+    check(sg->tracks[0].color == ui::Theme::load("studio-cubase").palette[0], "with the setting on it brings its own colours");
+    prefs.set("look.recolourTracks", frame::Json(false));
+    prefs.set("look.theme", frame::Json(std::string("orbit")));
+    frames(5);
+  }
   // the computer's light or dark mode: only the themes with two halves follow
   {
     auto id = [&] { return app->ui().theme().id; };
