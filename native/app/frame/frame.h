@@ -89,7 +89,11 @@ class AppFrame {
   Host& fHost;
   ui::Window& fWin;
   Benchmark fBench;
+  bool saidLater(const std::string& version) const;
+  bool offerUpdate();           // opens the Updates window; false = not now
   double fUpdateLook = -1;
+  bool fStarting = false;       // the splash is up: no look for updates yet
+  bool fOffer = false;          // a new version was found at a bad moment: its window is still to come
   ui::View* fClock = nullptr;
   std::filesystem::path safeNextFile() const;  // its presence starts the next run in safe mode
   bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false;

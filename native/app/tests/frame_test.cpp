@@ -446,6 +446,20 @@ void testUpdater(const std::string& out) {
   r.fr().updater.onFound();
   r.settle(0.1);
   check(r.findAny("updates") == nullptr, "The same version does not come back by itself that day");
+  r.fr().prefs.set("updates.later", Json(""));
+  r.fr().cmds.run("app.about");
+  r.settle(0.3);
+  r.fr().updater.onFound();
+  r.fr().checkUpdatesQuietly();
+  r.settle(0.3);
+  check(r.findAny("updates") == nullptr, "Found while another window is open: no second window on top");
+  r.closeAll();
+  r.settle(0.5);
+  r.fr().checkUpdatesQuietly();
+  r.settle(0.3);
+  check(r.findAny("updates") != nullptr, "It is shown the next time the app comes to the front");
+  r.closeAll();
+  r.settle(0.3);
   r.fr().cmds.run("help.checkUpdates");
   r.settle(0.3);
   check(r.findAny("New update available") != nullptr, "Updates window: 'New update available'");
@@ -458,6 +472,21 @@ void testUpdater(const std::string& out) {
   check(quits == 3, "Updates window: only Restart and update closes the app");
   r.closeAll();
   r.fr().shutdown();
+
+  // the real start: the system says "in front" before the first frame and again while the splash covers the window
+  Rig s(dirFor("updstart"), out, true);
+  s.fr().updater.setIO(io);
+  s.fr().updater.setFeeds({"https://new-name/m.json"});
+  s.fr().updater.setOrigin("");
+  s.fr().updater.setBuild(1);
+  s.app->appShown(true);
+  s.settle(0.5);
+  s.app->appShown(true);
+  check(s.fr().updater.state() == Updater::Idle && s.findAny("Splash") != nullptr, "At the start it does not look before the splash is gone");
+  s.settle(5);
+  check(s.findAny("updates") != nullptr, "After the splash it looks, and the window opens");
+  s.closeAll();
+  s.fr().shutdown();
 }
 
 void testPanels(const std::string& out) {
