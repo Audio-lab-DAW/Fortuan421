@@ -26,6 +26,9 @@ class LaneHand {
  public:
   LaneHand(ArrangeScreen* s, ArrTimeline* t) : fS(s), fT(t) {}
 
+  // no lanes open: the track's automation as hairlines over its clips. foldTrack once per track, then each clip
+  void foldTrack(int track);
+  void drawFolded(SkCanvas* c, int track, int clip, const SkRect& body);
   void draw(SkCanvas* c, const Ctx& x, int track, int lane, float y, float h, double b0, double b1);
   void drawOver(SkCanvas* c, const Ctx& x);   // the envelope in the hand, the selection box
   // true = the event was for a lane. pan: set when a press on a lane's empty background should move the view
@@ -102,6 +105,9 @@ class LaneHand {
   void drag(const PointerEvent& e, SkPoint p);
   void release(const PointerEvent& e, SkPoint p);
   void paintTo(double b, double v);
+  std::vector<std::pair<const std::vector<song::Pt>*, SkColor>> fFold;  // foldTrack: the track's lines over its clips
+  bool fFoldOn = false;
+
   void envDrag(const PointerEvent& e, SkPoint p);
   void envDrop(const PointerEvent& e);
   void shapeMenu(const Line& l, const Place& P, int seg, SkPoint at);

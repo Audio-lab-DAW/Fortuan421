@@ -671,13 +671,18 @@ void ArrangeScreen::buildTopBar() {
   };
   // automation recording (Read / Touch / Latch) and the archive
   WebGroup* ga = group(118);
-  auto* ar = ga->add<WebButton>("Read", &kAuto, [this] { setAutoRec(autoRec == AutoRec::Off ? AutoRec::Touch : autoRec == AutoRec::Touch ? AutoRec::Latch : AutoRec::Off); });
+  auto* ar = ga->add<WebButton>("Read", &kAuto, [this] { setAutoRec(autoRec == AutoRec::Off ? autoMode : AutoRec::Off); });
   fRecBtn = ar;
   ar->first = true;
   ar->width(76);
   ar->onInk = 0xffff8a8a;
   ar->litTop = SkColorSetARGB(60, 255, 90, 90);
-  ar->tip = "Automation recording: Read, Touch (writes while you hold a knob), Latch (keeps writing until Stop)";
+  ar->tip = "Record automation. When on, moving any control while the song plays writes a lane for it on its track. Right-click: Write, Touch or Latch, and the glide back time";
+  ar->onRightClick = [this, ar] {
+    std::vector<MenuItem> items = autoMenuItems();
+    addControlItems(items, "track.recordAutomation");
+    openBarMenu(ar, std::move(items));
+  };
   auto* arch = ga->add<WebButton>("", &kArchive, [this] { SkRect r = fArchBtn->winRect(); archiveMenu({r.left(), r.bottom() + 2}); });
   fArchBtn = arch;
   arch->grow();
@@ -955,7 +960,8 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.metronome", "Metronome button", click, 24, false, click, true);
   barControl("transport.mixer", "Mixer button", mx, 68, false, mx, true);
   barControl("transport.performance", "performance meter", fCpu, 74, true, fCpu);
-  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "transport.stop") k.rename = false;  // their text is a state
+  barControl("track.recordAutomation", "Record automation button", fRecBtn, 76, false, fRecBtn);
+  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "transport.stop" || k.id == "track.recordAutomation") k.rename = false;  // their text is a state
   // the Map
   fMap = h->add<ArrMapPanel>(this);
   fBottom = h;
@@ -972,7 +978,7 @@ void ArrangeScreen::toggleMap() {
 void ArrangeScreen::frameStateChanged() {
   if (fTopBar) fTopBar->invalidate();
   if (fTransport) fTransport->invalidate();
-  if (fRecBtn) fRecBtn->setText(autoRec == AutoRec::Off ? "Read" : autoRec == AutoRec::Touch ? "Touch" : "Latch");
+  if (fRecBtn) fRecBtn->setText(autoRec == AutoRec::Off ? "Read" : autoRec == AutoRec::Touch ? "Touch" : autoRec == AutoRec::Latch ? "Latch" : "Write");
 }
 
 // ============================================================================================ Map

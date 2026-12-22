@@ -1281,6 +1281,76 @@ bool LaneHand::merge() {
 
 // ================================================================================================ drawing
 
+// every automation has its own colour (S.acol, saved with the song), as in the old app
+static SkColor foldColour(const fm::Value& acol, const std::string& key, size_t n) {
+  static const SkColor pal[] = {0xffffe08a, 0xff8fe3ff, 0xffb583ff, 0xffff9a8a, 0xff7fd0ff, 0xff8df0a6, 0xffff8fd0, 0xffffb454, 0xffa3b8ff, 0xffd6f06a};
+  const SkColor other = key == "vol" ? 0xffffe08a : key == "pan" ? 0xff8fe3ff : key == "cut" ? 0xffb583ff : key == "res" ? 0xffff9a8a : pal[(4 + n) % 10];
+  return song::parseColor(acol.get(key).str(), other);
+}
+
+void LaneHand::foldTrack(int ti) {
+  song::Song* S = fS->song();
+  const song::Track& t = S->tracks[ti];
+  fFold.clear();
+  fFoldOn = t.lanes.empty();
+  if (!fFoldOn || S->pauto.empty()) return;
+  const fm::Value off = S->value().get("pautoOff"), acol = S->value().get("acol");
+  std::vector<const std::string*> ids;
+  for (const auto& [id, pts] : S->pauto) {  // "<kind>:<track>:<key>"
+    const size_t a = id.find(':');
+    if (pts.empty() || a == std::string::npos || id.compare(a + 1, t.id.size(), t.id) != 0 || id.size() <= a + 1 + t.id.size() || id[a + 1 + t.id.size()] != ':') continue;
+    if (!off.get(id).isBool()) ids.push_back(&id);
+  }
+  std::sort(ids.begin(), ids.end(), [](const std::string* a, const std::string* b) { return *a < *b; });
+  for (const std::string* id : ids) fFold.push_back({&S->pauto.at(*id), foldColour(acol, "p:" + *id, fFold.size())});
+}
+
+void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {
+  song::Song* S = fS->song();
+  const song::Track& t = S->tracks[ti];
+  const song::Clip& k = t.clips[ci];
+  if (!fFoldOn || body.height() < 16 || body.width() < 6 || (fFold.empty() && k.env.empty())) return;
+  const SkRect seen = c->getLocalClipBounds();
+  const float xa = std::max(body.left(), seen.left() - 2), xb = std::min(body.right(), seen.right() + 2);
+  if (xb <= xa) return;
+  SkPaint dark = lineP(0x66000000, 2.4f), ink = lineP(0, 1);
+  for (SkPaint* p : {&dark, &ink}) { p->setAntiAlias(true); p->setStrokeJoin(SkPaint::kRound_Join); }
+  std::vector<std::pair<SkPath, SkColor>> lines;
+  auto add = [&](const std::vector<Pt>& p, double o, SkColor col) {
+    auto Y = [&](double v) { return body.top() + 3 + float(1 - v) * (body.height() - 6); };
+    const double A = beatAt(xa) - o, B = beatAt(xb) - o;
+    SkPath path;
+    path.moveTo(xa, Y(song::ptsAt(p, A, p[0].v)));
+    size_t i = size_t(std::lower_bound(p.begin(), p.end(), A, [](const Pt& q, double z) { return q.b < z; }) - p.begin());
+    if (i) --i;
+    float last = -1e9f;
+    for (; i < p.size() && p[i].b < B; ++i) {
+      const float x0 = xOf(o + p[i].b);
+      if (x0 > xa && x0 - last >= 0.5f) { path.lineTo(x0, Y(p[i].v)); last = x0; }
+      if (i + 1 == p.size() || (p[i].c == 0 && p[i].s.empty())) continue;
+      const double b0 = std::max(A, p[i].b), b1 = std::min(B, p[i + 1].b);
+      const int n = std::clamp((int)((b1 - b0) * fS->view().ppb / 3), 2, 600);
+      for (int q = 1; q < n; ++q) { const double b = b0 + (b1 - b0) * q / n; path.lineTo(xOf(o + b), Y(song::ptsAt(p, b, 0))); }
+    }
+    path.lineTo(xb, Y(song::ptsAt(p, B, p.back().v)));
+    lines.push_back({std::move(path), col});
+  };
+  if (!k.env.empty()) {
+    const fm::Value acol = S->value().get("acol");
+    for (const char* key : {"vol", "pan", "cut", "res"}) {
+      auto e = k.env.find(key);
+      if (e != k.env.end() && !e->second.empty() && !k.envOff.count(key)) add(e->second, k.start, foldColour(acol, key, 0));
+    }
+  }
+  for (const auto& [p, col] : fFold) add(*p, 0, col);
+  if (lines.empty()) return;
+  c->save();
+  c->clipRect(body.makeInset(1, 0));
+  for (const auto& l : lines) c->drawPath(l.first, dark);
+  for (const auto& l : lines) { ink.setColor(l.second); c->drawPath(l.first, ink); }
+  c->restore();
+}
+
 void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h, double b0, double b1) {
   const Theme& th = x.th;
   song::Song* S = fS->song();

@@ -357,6 +357,8 @@ void Song::rebuild() {
     k.mute = truthy(t.get("mute"));
     k.solo = truthy(t.get("solo"));
     k.autoArm = truthy(t.get("autoArm"));
+    k.clipWrite = truthy(t.get("aw"));
+    k.read = !t.find("read") || truthy(t.get("read"));
     k.vol = num(t.get("vol"), 0.8);
     k.pan = num(t.get("pan"), 0);
     k.bus = k.kind == "group" || k.kind == "return";
@@ -777,6 +779,7 @@ std::string Song::sceneFrom(const Value& song, double sr, const std::string& aud
   }
   // a clip's envelopes as the engine reads them: {"vol": [[beat, value, bend], ...], ...} (engine/mix/clip_env.h)
   auto env = [](const Track& t, const Clip& c) {
+    if (!t.read) return Value();  // Read off: kept, not played
     fm::ObjBuilder E;
     bool any = false;
     for (const auto& [k, lane] : t.envP) {

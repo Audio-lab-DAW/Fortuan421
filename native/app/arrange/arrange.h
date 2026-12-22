@@ -9,6 +9,7 @@
 // recorded once into an SkPicture in beat units and replayed with a matrix, so zooming never rebuilds them.
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <thread>
 #include <set>
@@ -194,9 +195,17 @@ class ArrangeScreen : public View, public ClipsHost {
   // ---- automation recording (stage 7b, the page's Touch / Latch, task TLA). Off: moving an automated knob turns its
   // lane off (the page's override). Touch: while playing, a held knob writes its lane; on release the line glides back
   // to the old one. Latch: writing goes on after release, with the last value, until the transport stops.
-  enum class AutoRec { Off, Touch, Latch };
-  AutoRec autoRec = AutoRec::Off;
-  double autoGlideMs = 250;
+  // Write: writes while the knob moves; held still for a moment, the old line plays again.
+  enum class AutoRec { Off, Touch, Latch, Write };
+  AutoRec autoRec = AutoRec::Off;                             // the Record automation button: Off, or on with autoMode
+  AutoRec autoMode = AutoRec::Write;                          // how it writes (right-click), also for a track's pencil
+  double autoGlideMs = 250;                                   // Touch: the way back to the old line, 0 = jump
+  bool autoSimplify = true;                                   // fewer dots and bent lines after a recording
+  std::function<void()> onAutoPrefs;                          // one of the three changed: the settings keep them
+  void setAutoMode(AutoRec m);
+  void setAutoGlide(double ms);
+  std::vector<MenuItem> autoMenuItems();                      // the Record automation button's right-click (auto_menus.cpp)
+  std::vector<MenuItem> lanesMenuItems(int track, SkPoint listAt);
   void setAutoRec(AutoRec m);
   // a track's own knob: key "vol" (v = its volume number, a gain) | "pan" (v = 0..1), phase 0 press, 1 move, 2 release
   void touchParam(int track, const std::string& key, double v, int phase);
@@ -205,8 +214,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // already. Written: Touch / Latch write the lane, the song's own value stays.
   enum class Touched { Free, Moved, Written };
   Touched touchKnob(const std::string& pid, double n, int phase);
-  void noteKnob(const std::string& pid) { fLastKnob = pid; }  // the last knob touched (command auto.lastKnob)
+  void noteKnob(const std::string& pid) { fLastKnob = pid; fMoved[pid] = std::chrono::steady_clock::now(); }  // the last knob touched (command auto.lastKnob)
   const std::string& lastKnob() const { return fLastKnob; }
+  double knobMovedAgo(const std::string& pid) const;          // seconds since it was moved, -1 = not in this session
+  std::string laneHistory;                                    // which controls got a lane, how often (lane_list.h; kept in the settings)
+  std::function<void(const std::string&)> onLaneHistory;
   bool knobOwned(const std::string& pid) const;               // a lane, a modulator or the recording has a say
   bool showKnobLane(const std::string& pid);                  // its lane shown, its track selected, scrolled into view
   bool showLastKnob();
@@ -420,9 +432,16 @@ class ArrangeScreen : public View, public ClipsHost {
   } fRec;
   void recStep(double beat, bool force = false);
   void recFinish(double beat);
+  double fRecStill = -1;    // Write: the value at the last move
+  double fRecMoved = 0;     // Write: the beat of the last move
+  struct ClipW { std::string key, track, k, clip; double base = 0; std::vector<song::Pt> pts; } fClipW;  // Clip write in progress
+  bool clipWrite(int track, const std::string& k, double v, int phase);
+  void clipWritePut();
+  void clipWriteEnd();
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
   std::vector<std::string> fAutoPids;      // the knobs in the engine's list
+  std::unordered_map<std::string, std::chrono::steady_clock::time_point> fMoved;  // when each knob last moved
   double fHeldSent = 0;                    // when laneHeld last told the engine
   std::string fAutoText, fLastKnob, fHeldKnob;
   std::set<std::string> fLinks;            // the sends at 0 the loaded scene has a connection for
@@ -565,7 +584,7 @@ class ArrHeaders : public View {
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
   SkRect foldRect(int track) const;
   SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
-  SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕
+  SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕; -1 = the + of a track's first lane
   void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + 18, bounds().width() - 48, laneTopV(track, lane) + 34)); }
   int dropIndex = -1;  // where a dragged track would land (drawn as a line), -1 = none
   std::string dropGroup;

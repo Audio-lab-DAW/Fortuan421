@@ -66,6 +66,11 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   just close). Right click on the header: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
 - Ruler loop strip (y 18-26): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
+- Add automation (`arrange/lane_list.cpp`): the + on a track's first lane, or the menu; suggested controls first, search, Shift adds more.
+- The buttons' right-click menus (`arrange/auto_menus.cpp`): `lanesMenuItems` (a track's pencil and lanes buttons), `autoMenuItems` (Record
+  automation, top bar). Write / Touch / Latch is `autoMode`; the button turns recording on and off. Clip write puts volume and pan
+  moves into the playing clip's envelopes. `Track::read` off: the track's lanes and envelopes are kept, not played.
+- No lanes open: the automation is drawn as hairlines over the clips (`LaneHand::drawFolded`), not on the clip under the pointer.
 - Clip envelopes sound: `Song::sceneFrom` writes them as `[[beat, value, bend], ...]` on instrument and audio clips, the
   form `engine/mix/clip_env.h` reads (before, no clip's envelope was heard). `knobs_test --engine` listens to them.
 

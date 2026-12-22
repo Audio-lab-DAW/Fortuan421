@@ -10,6 +10,7 @@
 #include <string>
 
 #include "arrange/lane_hand.h"
+#include "arrange/lane_list.h"
 #include "core/app_core.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -391,6 +392,152 @@ int main(int argc, char** argv) {
       A->undo();
       check(S->tracks[S->trackIndex(oid)].envP["vol"].empty() && pieces().size() == 2, "one undo takes it back");
     }
+  }
+  // ================================================================ the Add automation list
+  {
+    A->view().y0 = A->rowTop(pad) - 60;
+    A->viewChanged();
+    settle(0.1);
+    const SkRect hw = A->headers()->winRect(), pb = A->headers()->laneButton(pad, 0, -1);
+    auto open = [&] { click(hw.left() + pb.centerX(), hw.top() + pb.centerY()); settle(0.05); return app.ui().topLayer(); };
+    auto type = [&](const char* t) { app.text({t, false}); frame(); };
+    A->noteKnob("t:" + tid + ":pan");
+    ui::View* p = open();
+    check(p && p->describe() == "Add automation", "the + on a track's first lane opens the list");
+    shot("add-lane");
+    const auto c = ui::laneChoices(A, pad);
+    const auto r = ui::laneRows(c, "");
+    std::string sug;
+    for (size_t i = 1; i < r.size() && r[i].choice >= 0; ++i) sug += c[r[i].choice].name + ": " + r[i].sub + "; ";
+    check(r[0].head == "Suggested" && sug.find("Pan: You moved it just now") != std::string::npos, "a knob that just moved is under Suggested (" + sug + ")");
+    const size_t n0 = S->tracks[pad].lanes.size();
+    auto listOpen = [&] { for (auto& l : app.ui().layers()) if (l->describe() == "Add automation") return true; return false; };
+    type("pan");
+    key1(Key::Enter);
+    check(S->tracks[pad].lanes.size() == n0 + 1 && lane("p:t:" + tid + ":pan") >= 0 && !listOpen(), "typing and Enter adds that lane and closes the list");
+    check(A->laneHistory.find("pan=1;") != std::string::npos, "the choice is remembered (" + A->laneHistory + ")");
+    open();
+    type("morph");
+    key1(Key::Enter, kShift);
+    key1(Key::Escape);
+    type("bloom");
+    key1(Key::Enter, kShift);
+    key1(Key::Escape);
+    check(S->tracks[pad].lanes.size() == n0 + 3 && listOpen(), "Shift adds more than one and the list stays (" + std::to_string(S->tracks[pad].lanes.size() - n0) + ")");
+    type("zzz");
+    shot("add-lane-none");
+    key1(Key::Escape);
+    check(listOpen(), "Escape clears the search first");
+    type("pan");
+    key1(Key::Enter);
+    check(lane("p:t:" + tid + ":pan") < 0, "picking an open lane hides it");
+    open();
+    key1(Key::Escape);
+    check(!listOpen(), "Escape closes the list");
+  }
+  // ================================================================ the automation buttons' menus, and the lines over the clips
+  {
+    app.ui().closeLayersAbove(nullptr);
+    auto track = [&]() -> const song::Track& { return S->tracks[S->trackIndex(tid)]; };
+    auto labels = [](const std::vector<ui::MenuItem>& v) { std::string o; for (auto& m : v) if (!m.chips) o += (m.head ? "#" : "") + m.label + "|"; return o; };
+    auto menu = [&] { return A->lanesMenuItems(S->trackIndex(tid), {260, 200}); };
+    auto pick = [&](const std::string& head, const std::string& name) {  // "" = the entry itself
+      for (ui::MenuItem& m : menu()) {
+        if (name.empty() && !m.chips && m.label.rfind(head, 0) == 0) { if (!m.disabled) m.run(); settle(0.05); return !m.disabled; }
+        if (m.chips && m.label == head) for (ui::MenuItem& k : m.kids) if (k.label == name) { if (!k.disabled) k.run(); settle(0.05); return !k.disabled; }
+      }
+      return false;
+    };
+    const std::string want = "#Automation \xC2\xB7 " + track().name + "|Add automation lane\xE2\x80\xA6|#Show lanes|#This track|Turn all open lanes off|Automation editor\xE2\x80\xA6|-|#Record mode (all tracks)|#Glide back after Touch|Simplify recorded moves|-|Clear automation on this track\xE2\x80\xA6|";
+    check(labels(menu()) == want, "the lanes button's menu has the old entries in the old order " + labels(menu()));
+    const SkRect hw = A->headers()->winRect(), lb = A->headers()->buttonRect(pad, 6);
+    click(hw.left() + lb.centerX(), hw.top() + lb.centerY(), 1);
+    settle(0.2);
+    check(app.ui().topLayer() && app.ui().layers().size() >= 1, "a right-click on the lanes button opens it");
+    shot("lanes-menu");
+    key1(Key::Escape);
+    check(pick("Show lanes", "None") && track().lanes.empty(), "None hides the lanes");
+    settle(0.2);
+    shot("folded");
+    A->timeline()->hand().foldTrack(S->trackIndex(tid));
+    check(pick("Show lanes", "Last open") && !track().lanes.empty(), "Last open brings them back");
+    check(pick("Show lanes", "No empty"), "No empty hides the lanes without points");
+    const auto used = S->drawnLanes(S->trackIndex(tid));
+    for (const song::Lane& l : track().lanes) check(std::find(used.begin(), used.end(), l.key) != used.end(), "  " + l.key + " has points");
+    check(pick("Show lanes", "In use") && track().lanes.size() == used.size(), "In use shows every lane with points");
+    const std::string on = S->autoListJson();
+    check(on.find("\"pts\":[") != std::string::npos && pick("This track", "Read") && !track().read && S->autoListJson().size() < on.size(), "Read off: the engine gets no lanes of this track");
+    check(pick("This track", "Read") && track().read && S->autoListJson() == on, "Read on: they are back");
+    check(pick("Turn all open lanes off", "") && track().lanes[0].off && pick("Turn all open lanes on", "") && !track().lanes[0].off, "all open lanes go off and on");
+    check(pick("This track", "Record") && track().autoArm && pick("This track", "Record") && !track().autoArm, "Record is the track's pencil");
+    check(pick("Automation editor", "") && A->autoEd, "the Automation editor opens");
+    key1(Key::Escape);
+    check(!A->autoEd, "Escape closes it");
+    app.ui().closeLayersAbove(nullptr);
+    settle(0.1);
+    // the record modes
+    using R = ui::ArrangeScreen::AutoRec;
+    auto lineAt = [&](double b) { return song::ptsAt(S->pauto[pid], b, -1); };
+    auto take = [&] {  // the fader is dragged to 0.9 and then held still for a second, then let go
+      set({{0, 0.2}, {200, 0.2}});
+      A->locate(4);
+      A->play(4);
+      settle(0.2);
+      A->touchKnob(pid, 0.8, 0);
+      for (int i = 1; i <= 20; ++i) { A->touchKnob(pid, 0.8 + i * 0.005, 1); frame(); }
+      const double moved = A->beatNow();
+      settle(1);
+      A->touchKnob(pid, 0.9, 2);
+      const double let = A->beatNow();
+      settle(1);
+      A->stop();
+      settle(0.2);
+      return std::pair<double, double>(moved, let);
+    };
+    check(pick("Record mode (all tracks)", "Write") && A->autoMode == R::Write, "Write is a mode of its own");
+    A->setAutoRec(A->autoMode);
+    auto w = take();
+    check(near(lineAt(w.first - 0.06), 0.9, 0.02) && near(lineAt(w.first + 0.3), 0.2, 0.02), "Write: the old line plays again when the knob rests " + say(S->pauto[pid]));
+    check(pick("Record mode (all tracks)", "Touch") && A->autoRec == R::Touch && pick("Glide back after Touch", "1 s"), "Touch, 1 s");
+    w = take();
+    const double g = S->bpm / 60;
+    check(near(lineAt(w.second - 0.05), 0.9, 0.02) && near(lineAt(w.second + g / 2), 0.55, 0.05) && near(lineAt(w.second + g + 0.1), 0.2, 0.02), "Touch: held, then back over 1 s " + say(S->pauto[pid]));
+    check(pick("Glide back after Touch", "Off") && A->autoGlideMs == 0, "the glide can be off");
+    w = take();
+    check(near(lineAt(w.second + 0.1), 0.2, 0.02), "then it jumps back");
+    check(pick("Record mode (all tracks)", "Latch"), "Latch");
+    w = take();
+    check(near(lineAt(w.second + g / 2), 0.9, 0.02), "Latch: writes on until Stop");
+    A->setAutoRec(R::Off);
+    const bool simp = A->autoSimplify;
+    check(pick("Simplify recorded moves", "") && A->autoSimplify != simp && pick("Simplify recorded moves", "") && A->autoSimplify == simp, "Simplify turns off and on");
+    // Clip write: a pan move goes into the clip's envelope, the knob has its own value back
+    const double pan = track().pan;
+    check(pick("This track", "Clip write") && track().clipWrite, "Clip write on");
+    A->play(2);
+    settle(0.1);
+    A->touchParam(pad, "pan", 0.5, 0);
+    for (int i = 1; i <= 30; ++i) { A->touchParam(pad, "pan", 0.5 + i * 0.01, 1); frame(); }
+    const double end = A->beatNow();
+    A->touchParam(pad, "pan", 0.8, 2);
+    A->stop();
+    settle(0.2);
+    const auto pe = S->tracks[pad].clips[0].env.count("pan") ? S->tracks[pad].clips[0].env.at("pan") : std::vector<song::Pt>{};
+    check(pe.size() > 1 && near(pe[0].v, 0.5, 0.03) && near(song::ptsAt(pe, end - S->tracks[pad].clips[0].start - 0.02, -1), 0.8, 0.03) && track().pan == pan, "a pan move is in the clip, the knob is back at its own value " + say(pe));
+    check(lane("pan") >= 0, "and its lane is open");
+    pick("This track", "Clip write");
+    // Clear asks first
+    check(pick("Clear automation on this track", "") && !S->drawnLanes(pad).empty() && app.ui().topLayer(), "Clear asks first");
+    settle(0.1);
+    shot("clear-ask");
+    key1(Key::Enter);
+    settle(0.1);
+    check(S->drawnLanes(pad).empty(), "Remove all takes everything");
+    A->undo();
+    check(!S->drawnLanes(pad).empty(), "one undo brings it back");
+    // the Record automation button
+    const std::string top = labels(A->autoMenuItems());
+    check(top == "#Automation record mode|Write|Touch|Latch|#Glide back after Touch|Off (jump back)|100 ms|250 ms|500 ms|1 second|", "the Record automation button's menu " + top);
   }
   std::printf("%s: %d failed\n", gFails ? "FAILED" : "ok", gFails);
   return gFails ? 1 : 0;

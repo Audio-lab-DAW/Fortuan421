@@ -197,6 +197,25 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->pianoRoll()->onSettings = [this](const std::string& s) {
     if (fFrame->prefs.text("pianoroll.state") != s) fFrame->prefs.set("pianoroll.state", frame::Json(s));
   };
+  // automation: which controls got a lane (the Add automation list puts them first)
+  fFrame->prefs.define("automation.mode", frame::Json(std::string("write")));
+  fFrame->prefs.define("automation.glide", frame::Json(std::string("250")));
+  fFrame->prefs.define("automation.simplify", frame::Json(true));
+  {
+    using R = ui::ArrangeScreen::AutoRec;
+    const std::string m = fFrame->prefs.text("automation.mode");
+    fArr->autoMode = m == "touch" ? R::Touch : m == "latch" ? R::Latch : R::Write;
+    fArr->autoGlideMs = std::clamp(std::atof(fFrame->prefs.text("automation.glide").c_str()), 0.0, 5000.0);
+    fArr->autoSimplify = fFrame->prefs.get("automation.simplify").boolean();
+    fArr->onAutoPrefs = [this] {
+      fFrame->prefs.set("automation.mode", frame::Json(std::string(fArr->autoMode == R::Touch ? "touch" : fArr->autoMode == R::Latch ? "latch" : "write")));
+      fFrame->prefs.set("automation.glide", frame::Json(std::to_string(std::lround(fArr->autoGlideMs))));
+      fFrame->prefs.set("automation.simplify", frame::Json(fArr->autoSimplify));
+    };
+  }
+  fFrame->prefs.define("automation.laneHistory", frame::Json(std::string()));
+  fArr->laneHistory = fFrame->prefs.text("automation.laneHistory");
+  fArr->onLaneHistory = [this](const std::string& s) { fFrame->prefs.set("automation.laneHistory", frame::Json(s)); };
   // stage 13: VST3 plug-ins through the engine; safe mode (after a crash) keeps every plug-in out
   fPlug = std::make_unique<plug::PluginHost>(fArr->engine(), startup ? host.settingsDir() : std::string());
   fPlug->setSafeMode(fFrame->safeMode());

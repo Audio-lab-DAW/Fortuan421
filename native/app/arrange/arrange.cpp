@@ -470,9 +470,10 @@ bool ArrangeScreen::tick(double now) {
     if (fRec.active && fRec.letGo > 0 && now >= fRec.letGo) {  // a wheel step over a knob: let go
       fRec.letGo = 0;
       fRec.held = false;
-      if (autoRec != AutoRec::Latch) recFinish(b);
+      if (autoMode != AutoRec::Latch) recFinish(autoMode == AutoRec::Write ? fRecMoved : b);
     }
     if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
+    if (!pl && !fClipW.key.empty()) clipWriteEnd();
     // follow, page by page: one full redraw per page instead of a scroll every frame
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
     if (pl && follow && !fOverview->holding() && !fTimeline->holding() && (x > w * 0.92f || x < 0)) {
@@ -712,12 +713,14 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
         }
       }
     }
-    if (!(y > clip.bottom() || y + h < clip.top()))
+    if (!(y > clip.bottom() || y + h < clip.top())) {
+      fHand->foldTrack((int)i);
       for (size_t j = 0; j < t.clips.size(); ++j) {
         const song::Clip& k = t.clips[j];
         if (k.start + k.len < b0 || k.start > b1) continue;
         drawClip(c, x, (int)i, (int)j, y, h);
       }
+    }
     for (size_t l = 0; l < t.lanes.size(); ++l) {
       float ly = fS->laneTop((int)i, (int)l) - v.y0;
       if (ly > clip.bottom() || ly + v.laneH < clip.top()) continue;

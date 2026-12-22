@@ -102,6 +102,8 @@ struct Track {
   bool mute = false, solo = false, bus = false, group = false, fold = false;
   bool hidden = false;  // inside a folded group
   std::vector<Lane> lanes;
+  bool read = true;                                     // off: the track's lanes and envelopes are kept, not played
+  bool clipWrite = false;                               // volume and pan moves go into the playing clip's envelopes
   bool autoArm = false;                                 // the header's pencil: moves are written on this track while playing
   double vol = 0.8, pan = 0;
   std::vector<Clip> clips;

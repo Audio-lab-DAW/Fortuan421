@@ -988,12 +988,16 @@ bool Song::clearAutomation(int track) {
   const Value& R = t.root();
   std::vector<Value> cl = items(R.get("tracks").at(track).get("clips"));
   for (Value& c : cl)
-    if (c.get("env").isObj()) c = with(c, "env", fm::emptyObj());
+    for (const char* f : {"env", "envL", "envOff"})  // the dots, their layers, their Bypass
+      if (c.get(f).isObj()) c = with(c, f, fm::emptyObj());
   t.set(clipsP(track), fm::makeArr(std::move(cl)));
-  Value PA = R.get("pauto");
-  for (const std::string& k : keys)
-    if (k.rfind("p:", 0) == 0) PA = fm::objWithout(PA, K(k.c_str() + 2));
-  if (PA.isObj()) t.set(rootKey("pauto"), PA);
+  for (const char* f : {"pauto", "pautoOff"}) {
+    Value PA = R.get(f);
+    if (!PA.isObj()) continue;
+    for (const std::string& k : keys)
+      if (k.rfind("p:", 0) == 0) PA = fm::objWithout(PA, K(k.c_str() + 2));
+    t.set(rootKey(f), PA);
+  }
   return t.commit();
 }
 
@@ -1212,7 +1216,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     const bool held = a.held == id;
     auto pa = pauto.find(id);
     std::vector<Pt> pts;
-    if (!held && pa != pauto.end() && !fm::scene::truthy(PO.get(id))) pts = bake(pa->second);
+    if (!held && t.read && pa != pauto.end() && !fm::scene::truthy(PO.get(id))) pts = bake(pa->second);
     if (pts.empty() && mods.empty()) continue;
     if (o.size() > 1) o += ',';
     o += "{" + knobAddress(k) + ",\"pts\":[";
