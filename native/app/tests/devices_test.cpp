@@ -45,7 +45,8 @@ void check(bool ok, const std::string& what) {
 struct TestHost : Host {
   std::string clip;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
-  void requestFrame() override {}
+  int frames = 0;  // how often a frame was asked for
+  void requestFrame() override { ++frames; }
   void setClipboardText(const std::string& s) override { clip = s; }
   std::string clipboardText() override { return clip; }
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
@@ -77,7 +78,7 @@ struct Rig {
     now += 1 / 60.0;
     win.draw(surf->getCanvas(), W, H, 1, now, full);
   }
-  void settle() { for (int i = 0; i < 6; ++i) frame(); }
+  void settle(int n = 6) { for (int i = 0; i < n; ++i) frame(); }
   void png(const std::string& path, SkIRect crop = SkIRect::MakeEmpty()) {
     frame(true);
     SkPixmap pm;
@@ -265,25 +266,25 @@ int main(int argc, char** argv) {
       check(mods, "comp: Map button opens the modulators");
       float w0 = p->winRect().width();
       r.click(mid(icons[2]));
-      r.settle();
+      r.settle(26);
       check(!p->visualShown() && p->picture()->hidden() && p->winRect().width() < w0 - 150, "comp: the rail hides the visual part");
       r.click(mid(icons[2]));
-      r.settle();
+      r.settle(26);
       check(p->visualShown() && !p->picture()->hidden() && std::fabs(p->winRect().width() - w0) < 0.5f, "comp: and shows it again");
       r.click(mid(icons[4]));
-      r.settle();
+      r.settle(26);
       check(!p->paramsShown() && !p->picture()->hidden() && p->winRect().width() < w0 - 150, "comp: the rail hides the parameters");
       r.click(mid(icons[2]));
-      r.settle();
+      r.settle(26);
       check(p->folded() && p->winRect().width() < 32 && p->winRect().height() > 200, "comp: both hidden = folded to the rail with its sideways title");
       View* railTwin = p->children()[0]->children()[2].get();
       check(!railTwin->hidden(), "comp: the folded rail shows the twin button");
       r.click(mid(railTwin->children()[1].get()));
-      r.settle();
+      r.settle(26);
       check(!p->folded() && !p->visualShown() && p->paramsShown() && railTwin->hidden(), "comp: it brings the parameters back");
       r.png(out + "/comp-params-only.png", SkIRect::MakeWH(1200, 260));
       r.click(mid(icons[2]));
-      r.settle();
+      r.settle(26);
       check(!p->folded() && p->visualShown() && p->paramsShown() && std::fabs(p->winRect().width() - w0) < 0.5f, "comp: unfold");
       // the preset wheel: scrolling over the preset name steps through the presets
       if (d->presets.size() > 2) {
@@ -619,6 +620,39 @@ int main(int argc, char** argv) {
       r.settle();
       check(dock->browserOpen() && dock->browser()->winRect().bottom() <= dock->chain()->winRect().top() + 1,
             "dock: the browser opens above the devices");
+      // hiding a picture: it fades, then the parameters and every device after it slide left by one distance, in step
+      {
+        DevicePanel *a = dock->chain()->panels()[0], *b = dock->chain()->panels()[1];
+        r.settle(26);
+        auto card = [&] { return a->dial(a->def().params.front().k) ? a->dial(a->def().params.front().k)->winRect().left() : 0.f; };
+        const float nb0 = b->winRect().left(), c0 = card();
+        for (bool on : {false, true}) {
+          const float n0 = b->winRect().left(), k0 = card();
+          a->showVisual(on);
+          int moved = 0, wrong = 0;
+          float last = n0;
+          for (int i = 0; i < 26; ++i) {
+            r.frame();
+            const float n = b->winRect().left(), k = card();
+            if (std::fabs((n - n0) - (k - k0)) > 1.01f) ++wrong;
+            if (on ? n < last - 0.01f : n > last + 0.01f) ++wrong;
+            if (n != last) ++moved;
+            last = n;
+            if (!on && i == 9) r.png(out + "/dock-slide.png");
+          }
+          check(moved >= 8 && wrong == 0 && std::fabs(b->winRect().left() - n0) > 150,
+                std::string("dock: ") + (on ? "showing" : "hiding") + " a picture slides the parameters and the next device together (" + std::to_string(moved) + " steps, " + std::to_string(wrong) + " wrong)");
+        }
+        check(std::fabs(b->winRect().left() - nb0) < 0.5f && std::fabs(card() - c0) < 0.5f, "dock: and everything is back where it was");
+        a->showParams(false);
+        for (int i = 0; i < 14; ++i) r.frame();
+        a->showParams(true);  // a second click on the way
+        r.settle(30);
+        check(!a->picture()->hidden() && a->paramsShown() && std::fabs(b->winRect().left() - nb0) < 0.5f, "dock: a second click on the way turns it round");
+        const int painted = r.host.frames;
+        r.settle(10);
+        check(r.host.frames == painted, "dock: nothing moves or asks for frames afterwards");
+      }
       int w0 = writes;
       dock->browser()->onAdd(*cat.fx("reverb"));
       r.settle();

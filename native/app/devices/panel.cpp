@@ -799,8 +799,83 @@ void DevicePanel::sidechainMenu() {
   openMenu(*window(), items, {r.left(), r.bottom() + 2});
 }
 
-void DevicePanel::showVisual(bool on) { fShowVis = on; applyShown(); }
-void DevicePanel::showParams(bool on) { fShowPar = on; applyShown(); }
+void DevicePanel::showVisual(bool on) { show(on, fShowPar); }
+void DevicePanel::showParams(bool on) { show(fShowVis, on); }
+
+void DevicePanel::show(bool vis, bool par) {
+  if (vis == fShowVis && par == fShowPar) return;
+  if (fMotion != Still) endSlide();  // a second click: go on from where it stands
+  fW0 = bounds().width();
+  fTwin0 = twinX();
+  fPad0 = topPad();
+  fGoVis = fShowVis && !vis;
+  fGoPar = fShowPar && !par;
+  fComeVis = vis && !fShowVis;
+  fComePar = par && !fShowPar;
+  fShowVis = vis;
+  fShowPar = par;
+  if (!fS.id.empty()) shownMemo()[fS.id] = (vis ? 1 : 0) | (par ? 2 : 0);
+  if (!window() || Tween::instant || fW0 <= 0) { applyShown(); return; }
+  fTwin->setShown(vis, par);
+  fMotion = Fading;
+  fMove.start(0, 1, now(), fGoPar ? 0.13 : fGoVis ? 0.09 : 0);
+  animate();
+}
+
+float DevicePanel::twinX() const {
+  // both shown: the split sits exactly on the border. One shown: the whole button moves inside that part.
+  const float picW = fD.type == "eq" ? 300 : kPicW, full = 2 * TwinButton::kHalf;
+  return !fShowVis ? kPad + 6 : !fShowPar ? kPad + picW - full - 6 : kPad + picW + kPad / 2 - TwinButton::kHalf;
+}
+
+float DevicePanel::topPad() const { return fShowVis ? TwinButton::kHalf - 4 : 2 * TwinButton::kHalf + 4; }  // the presets start right of the button
+
+bool DevicePanel::tick(double now) {
+  if (fMotion == Still) return false;
+  if (fMotion == Fading) {
+    if (fMove.running(now)) {
+      const float a = 1 - fMove.at(now);
+      if (fGoVis) { fPic->alpha = a; fPic->invalidate(); }
+      if (fGoPar) { fSide->alpha = a; fSide->invalidate(); if (fGain) { fGain->alpha = a; fGain->invalidate(); } }
+      return true;
+    }
+    fPic->alpha = fSide->alpha = 1;
+    if (fGain) fGain->alpha = 1;
+    applyShown();
+    YGNodeCalculateLayout(node(), YGUndefined, YGUndefined, YGDirectionLTR);  // how wide it is going to be
+    fW1 = YGNodeLayoutGetWidth(node());
+    fMotion = Moving;
+    fMove.start(0, 1, now, 0.2);
+  }
+  if (!fMove.running(now)) { endSlide(); return false; }
+  slideTo(now);
+  return true;
+}
+
+void DevicePanel::slideTo(double now) {
+  const float k = fMove.at(now), w = fW0 + (fW1 - fW0) * k;
+  width(w);
+  const bool pic = fComeVis || fGoVis;  // the parameters stand right of the picture: they go along
+  const float off = pic && !fComePar ? w - fW1 : 0;
+  YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, off);
+  if (fGain) YGNodeStyleSetPosition(fGain->node(), YGEdgeLeft, off);
+  YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, fTwin0 + (twinX() - fTwin0) * k);
+  YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, fPad0 + (topPad() - fPad0) * k);
+  if (fComeVis) fPic->alpha = k;
+  if (fComePar) { fSide->alpha = k; if (fGain) fGain->alpha = k; }
+  relayout();
+  invalidate();
+}
+
+void DevicePanel::endSlide() {
+  fMotion = Still;
+  fPic->alpha = fSide->alpha = 1;
+  YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, 0);
+  if (fGain) { fGain->alpha = 1; YGNodeStyleSetPosition(fGain->node(), YGEdgeLeft, 0); }
+  YGNodeStyleSetWidthAuto(node());
+  applyShown();
+}
+
 void DevicePanel::applyShown() {
   fPic->setHidden(!fShowVis);
   fSide->setHidden(!fShowPar);
@@ -810,12 +885,8 @@ void DevicePanel::applyShown() {
   fTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setHidden(!fFolded);
-  // both shown: the split sits exactly on the border. One shown: the whole button moves inside that part.
-  const float picW = fD.type == "eq" ? 300 : kPicW, full = 2 * TwinButton::kHalf;
-  float x = !fShowVis ? kPad + 6 : !fShowPar ? kPad + picW - full - 6 : kPad + picW + kPad / 2 - TwinButton::kHalf;
-  YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, x);
-  // the presets start right of the button
-  YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, fShowVis ? TwinButton::kHalf - 4 : full + 4);
+  YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, twinX());
+  YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, topPad());
   if (!fS.id.empty()) shownMemo()[fS.id] = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0);
   invalidate();
   relayout();
@@ -1060,8 +1131,7 @@ void DevicePanel::stepPreset(int d) {
 // fold = both halves hidden: only the rail with the sideways title stays (the chain closes up at once, no motion)
 void DevicePanel::setFolded(bool f) {
   if (f == fFolded) return;
-  fShowVis = fShowPar = !f;
-  applyShown();
+  show(!f, !f);
 }
 
 void DevicePanel::updateLooks(bool moving) {

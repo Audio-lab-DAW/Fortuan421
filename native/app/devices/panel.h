@@ -198,6 +198,18 @@ class DevicePanel : public ui::View {
   View* fTopRow = nullptr;
   bool fShowVis = true, fShowPar = true;
   void applyShown();
+  // hiding or showing a half (as in the old app): what goes fades out, then the device changes its width over 200 ms and
+  // everything right of the change slides by that one distance; what comes only fades in
+  void show(bool vis, bool par);
+  void slideTo(double now);  // the widths and places at this moment of the slide
+  void endSlide();
+  bool tick(double now) override;
+  float twinX() const;
+  float topPad() const;
+  enum { Still, Fading, Moving } fMotion = Still;
+  ui::Tween fMove;
+  bool fComeVis = false, fComePar = false, fGoVis = false, fGoPar = false;
+  float fW0 = 0, fW1 = 0, fTwin0 = 0, fPad0 = 0;
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
   GainFader* fGain = nullptr;
