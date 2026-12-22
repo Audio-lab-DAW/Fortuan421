@@ -198,6 +198,15 @@ struct Eng {
     // track); their delay drops to their own late nudge (BusGraph::played reads these flags by node index)
     std::atomic<uint8_t> plFlag[TBN] = {}; std::mutex plM; std::string plIds = "[]"; std::atomic<int> plN{0};
     std::atomic<uint64_t> tbLate{0}, tbPrimes{0}, tbPrimeFrames{0}, tbHandovers{0}, tbQuanta{0}, tbDeferred{0}, tbRuns{0};
+    // The playback path over all cores (mix/node_pool.h). tbThreads: the setting "Processing threads" (0 = automatic); tbPool: that many
+    // threads less one, made by tbAlloc (command thread, the playback path stopped). How many of them a quantum uses follows the
+    // song: one while one thread is quick enough (then the pool sleeps), more as the tracks cost more, all while the queue is low.
+    std::atomic<int> tbThreads{0}, tbUsed{1}; std::unique_ptr<al::NodePool> tbPool; std::atomic<float> tbWork{0};   // tbWork: the tracks' render time, 1 = one core full
+    std::atomic<int> wgGen{0}; std::atomic<uint32_t> wgPoolDev{0}; std::atomic<double> wgPeriod{0.003};             // the pool threads follow the playback thread into the device's audio group
+    std::atomic<bool> tbAway{true};   // the playback thread touches neither the graph nor the pool now
+    al::Sem tbSem; std::atomic<uint64_t> tbNap{0};   // the playback thread sleeps until slot tbNap - 1 has been played (0: awake)
+    // dropouts: how many, and which track took the longest then (dropNode by index in the graph dropGen; written by the audio threads)
+    std::atomic<uint64_t> dropN{0}, dropGen{0}; std::atomic<int> dropNode{-1}, dropReq{0}; std::atomic<float> dropLoad{0}, dropAll{0}; std::atomic<bool> dropLive{false};
     std::atomic<uint64_t> tbBusyNs{0}, tbBusyFrames{0};   // the playback thread's render time and the frames it made (thal::load)
     std::atomic<int> tbLiveN{0}, tbPlayN{0};
     std::atomic<AutoSet*> autoW{nullptr}, autoWUse{nullptr}; AutoSet* autoDefer = nullptr;   // the playback thread's lanes (hazard pointer)

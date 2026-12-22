@@ -26,6 +26,7 @@
 #include "../core/dev_midi.h"   // task NB FX run 48: the Chord device
 #include "../core/spec_taps.h"   // the app's analyser: single tracks' sound
 #include "note_tap.h"
+#include "node_pool.h"   // the tracks over all cores
 #include "clip_env.h"   // task NB 1.25: clip envelopes
 #include "../../instruments/instrument.h"   // task NB2's instruments, linked as the object library al_instruments
 #include <algorithm>
@@ -208,6 +209,8 @@ struct BusNode {
     bool monAdd = false; float monGain = 1.f;
     bool instIn = false;   // task NP 13 (alengine 0.57): the instrument is being handed the input (Sing Synth)
     bool fresh = true;                       // task NB H26: this node's first quantum since prepare() (pans set, not glided)
+    float nsLive = 0;                        // the same on the device's thread (only that thread touches it)
+    float ns = 0, nsNow = 0;                 // what a quantum of this node costs (smoothed, and the last one), in ns; only the playback path and an export measure and read it
     // ---- task NB costs (UF, FT-F37 'NB needs'): the scene's id of each chain slot's device (the page's fx id, '' when not
     // sent), and this quantum's per-slot times (scratch, sized in prepare(); never allocated on the device's thread) ----
     std::vector<std::string> slotIds; std::vector<uint64_t> slotNs;
@@ -495,8 +498,51 @@ struct BusGraph {
         for (auto* w : {&pL, &pR, &ptL, &ptR, &pvL, &pvR, &psL, &psR}) w->assign(quantum, 0.f);
         ownL.resize(nodes.size()); ownR.resize(nodes.size()); for (size_t i = 0; i < nodes.size(); i++) { ownL[i] = nodes[i].oL.data(); ownR[i] = nodes[i].oR.data(); }
         fresh = true;
+        planJobs();
         return true;
     }
+    // Who waits for whom, for the thread pool (node_pool.h). The connections and the keys, and what else one node takes from
+    // another: notes for an instrument or a device (task KIN) keep the order they have in `topo`, so the sound is the same.
+    // Called by prepare(); again after the nodes or their connections changed, with the audio threads off the graph.
+    JobPlan jobs;
+    void planJobs() {
+        std::vector<std::pair<int, int>> e; std::vector<int> at(nodes.size(), 0);
+        for (size_t i = 0; i < topo.size(); i++) at[(size_t)topo[i]] = (int)i;
+        auto tie = [&](int a, int b) { if (a != b) e.push_back(at[(size_t)a] < at[(size_t)b] ? std::make_pair(a, b) : std::make_pair(b, a)); };
+        for (int i = 0; i < (int)nodes.size(); i++) {
+            for (auto& c : nodes[i].in) e.push_back({c.from, i});
+            for (auto& k : nodes[i].keys) e.push_back({k.second, i});
+            for (auto& k : nodes[i].kinSlots) tie(k.second, i);
+            for (BusNode* f : nodes[i].fol) tie(i, (int)(f - nodes.data()));
+        }
+        jobs.make((int)nodes.size(), e);
+        poolW.assign((size_t)(NodePool::MAXT - 1) * 8 * (size_t)quantum, 0.f);
+    }
+    std::vector<float> poolW;                // the pool threads' own scratch, eight blocks each
+    struct PoolJob { BusGraph* g; size_t pos; bool meter; const float* in; };
+    static void poolRun(void* c, int ni, int worker) {
+        const PoolJob& j = *(const PoolJob*)c; BusGraph& g = *j.g; const size_t Q = (size_t)g.quantum;
+        float* w[8];
+        if (worker == 0) { float* own[8] = {g.pL.data(), g.pR.data(), g.ptL.data(), g.ptR.data(), g.pvL.data(), g.pvR.data(), g.psL.data(), g.psR.data()}; std::copy(own, own + 8, w); }
+        else for (size_t k = 0; k < 8; k++) w[k] = g.poolW.data() + ((size_t)(worker - 1) * 8 + k) * Q;
+        g.ctx.currentFrame = (double)j.pos; RenderContext::rolling() = !g.liveOnly; g.tempoHere(j.pos);   // this thread's clock
+        g.timedNode(ni, j.pos, w, j.in, j.meter);
+    }
+    void liveNode(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn) {
+        const uint64_t t0 = costNow(); renderNode(ni, pos, w, srcL, srcR, monIn, true);
+        const float d = (float)(costNow() - t0); float& s = nodes[ni].nsLive; s += (d - s) * (d > s ? 0.25f : 0.02f);
+    }
+    void timedNode(int ni, size_t pos, float* const* w, const float* in, bool meter) {
+        const uint64_t t0 = costNow();
+        renderNode(ni, pos, w, ownL.data(), ownR.data(), in, meter);
+        BusNode& n = nodes[ni]; n.nsNow = (float)(costNow() - t0); n.ns += (n.nsNow - n.ns) * (n.nsNow > n.ns ? 0.25f : 0.02f);
+    }
+    bool poolFits(const NodePool* p, int threads) const { return p && threads > 1 && p->threads() > 1 && nodes.size() > 1 && nodes.size() <= (size_t)NodePool::MAXJ && jobs.size() == (int)nodes.size(); }
+    // for a render that runs as fast as it can: how many threads are worth waking for a quantum that takes `ns` in all
+    static int threadsFor(float ns, int most) { return std::max(1, std::min(most, (int)(ns / 25000.f) + 1)); }
+    float nsAll() const { float s = 0; for (auto& n : nodes) s += n.ns; return s; }
+    // the dear ones first: a long track that starts last is what everybody would wait for (now and then, no allocation)
+    void sortJobs() { std::sort(jobs.order.begin(), jobs.order.end(), [&](int a, int b) { return nodes[a].ns != nodes[b].ns ? nodes[a].ns > nodes[b].ns : a < b; }); }
 
     // the latency the graph adds before a source's first sample is heard (the instruments' and look-ahead alignment)
     // (task NB H29: the nudges are left out of the maximum and the early shift is added: a track nudged late stays late)
@@ -963,11 +1009,18 @@ struct BusGraph {
 
     // one quantum (quantum frames) at the absolute frame pos, into outL/outR (task NB: the live engine calls this
     // at any position; render() below calls it from 0, giving exactly the same bits as before)
-    void renderQuantum(size_t pos, float* outL, float* outR) {
+    // pool (an export): the nodes on up to `threads` threads, the same bits
+    void renderQuantum(size_t pos, float* outL, float* outR, NodePool* pool = nullptr, int threads = 1) {
         const int Q = quantum;
+        if (poolFits(pool, threads)) {
+            PoolJob j{this, pos, true, monIn}; pool->run(jobs, nullptr, poolRun, &j, threads);
+            ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);
+            mixMaster(Q, ownL.data(), ownR.data(), outL, outR); return;
+        }
         float* w[8] = {wL.data(), wR.data(), wtL.data(), wtR.data(), wvL.data(), wvR.data(), wsL.data(), wsR.data()};
         ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);   // task NB tempo
-        for (int ni : topo) renderNode(ni, pos, w, ownL.data(), ownR.data(), monIn, true);
+        if (pool) for (int ni : topo) timedNode(ni, pos, w, monIn, true); else   // still measured: it may get dearer
+        for (int ni : topo) liveNode(ni, pos, w, ownL.data(), ownR.data(), monIn);
         mixMaster(Q, ownL.data(), ownR.data(), outL, outR);
     }
     // task W1-E: the measuring export's ear on every node: the sound into its devices and after them (before the fader). Its
@@ -1015,10 +1068,11 @@ struct BusGraph {
     }
     // the playback path's quantum: its nodes only (live[i] == 0), each into its own oL/oR (no meters: the live path sums
     // them when it plays them, so the meters stay in time with the sound)
-    void renderPlayback(size_t pos, const uint8_t* live) {
+    void renderPlayback(size_t pos, const uint8_t* live, NodePool* pool = nullptr, int threads = 1) {
+        if (poolFits(pool, threads)) { PoolJob j{this, pos, false, nullptr}; pool->run(jobs, live, poolRun, &j, threads); return; }
         float* w[8] = {pL.data(), pR.data(), ptL.data(), ptR.data(), pvL.data(), pvR.data(), psL.data(), psR.data()};
         ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);   // task NB tempo
-        for (int ni : topo) if (!live[ni]) renderNode(ni, pos, w, ownL.data(), ownR.data(), nullptr, false);
+        for (int ni : topo) if (!live[ni]) timedNode(ni, pos, w, nullptr, false);
     }
     // the live path's quantum: srcL/srcR already point at the queue for playback nodes and at oL/oR for live ones
     void renderLive(size_t pos, const uint8_t* live, const float* const* srcL, const float* const* srcR, float* outL, float* outR) {
@@ -1026,7 +1080,7 @@ struct BusGraph {
         float* w[8] = {wL.data(), wR.data(), wtL.data(), wtR.data(), wvL.data(), wvR.data(), wsL.data(), wsR.data()};
         ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);   // task NB tempo
         for (int ni : topo) {
-            if (live[ni]) renderNode(ni, pos, w, srcL, srcR, monIn, true);
+            if (live[ni]) liveNode(ni, pos, w, srcL, srcR, monIn);
             else meterAdd(nodes[ni], srcL[ni], srcR[ni], Q);
         }
         mixMaster(Q, srcL, srcR, outL, outR);
@@ -1036,12 +1090,13 @@ struct BusGraph {
         for (size_t i = 0; i < nodes.size(); i++) if ((live[i] ? 1 : 0) == which) jumpNode(nodes[i], frame);
     }
 
-    void render(size_t n, float* outL, float* outR) {
-        const int Q = quantum;
+    void render(size_t n, float* outL, float* outR, NodePool* pool = nullptr, int threads = 1) {
+        const int Q = quantum; int use = threads;
         std::vector<float> qL(Q), qR(Q);
         for (size_t pos = 0; pos < n; pos += Q) {
             const size_t keep = std::min<size_t>(Q, n - pos);
-            renderQuantum(pos, qL.data(), qR.data());
+            if (pool && ((pos / Q) & 127) == 8) { sortJobs(); use = threadsFor(nsAll(), threads); }
+            renderQuantum(pos, qL.data(), qR.data(), pool, use);
             for (size_t i = 0; i < keep; i++) { outL[pos + i] = qL[i]; outR[pos + i] = qR[i]; }
         }
     }

@@ -26,10 +26,8 @@ namespace inst {
 namespace {
 constexpr int kNH = 96, kNT = 2048, kGrid = 16;
 const double* sineTable() {
-    static double t[kNT];
-    static bool made = false;
-    if (!made) { for (int i = 0; i < kNT; i++) t[i] = std::sin(dsp::kTau * i / kNT); made = true; }
-    return t;
+    struct T { double t[kNT]; T() { for (int i = 0; i < kNT; i++) t[i] = std::sin(dsp::kTau * i / kNT); } };
+    static const T t; return t.t;   // made once, whatever thread asks first
 }
 inline double sbSm(double x) { return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x); }
 // lower notes louder by up to 10 dB per octave around 49 Hz, at most 12 dB either way

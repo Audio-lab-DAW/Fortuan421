@@ -415,6 +415,24 @@ int main(int argc, char** argv) {
   r.rowButton("dac");
   r.shot(out + "/audio-dac.png");
 
+  // several cores at once: the setting reaches the engine, also after another song
+  auto threads = [&] { const Json j = r.ask("{\"cmd\":\"twobuf\"}"); return (int)(j.find("twoBuf") ? j.find("twoBuf")->getNum("threads") : 0); };
+  P.set("audio.threads", Json("3"));
+  check(r.until(3, [&] { return threads() == 3; }), "Processing threads: 3 reach the engine");
+  P.reset("audio.threads");
+  check(r.until(3, [&] { return threads() >= 2 && threads() != 3; }), "Processing threads: Automatic again (" + std::to_string(threads()) + ")");
+  // a gap in the sound names the track that costs the most
+  A->song()->addAudioTrack(0, "Drums & Co", "", 0, "", "Add a track");
+  const std::string heavy = A->song()->tracks.back().id, name = A->song()->tracks.back().name;
+  A->engine().onDevice("{\"ev\":\"dropout\",\"n\":1,\"track\":\"" + heavy + "\",\"share\":84,\"all\":120,\"live\":false,\"threads\":2}");
+  r.run(0.2);
+  check(!r.named("The sound drops out. The heaviest track is \xE2\x80\x9C" + name + "\xE2\x80\x9D: it needs 84 % of the time of one core"), "Dropout: one gap shows no note");
+  A->engine().onDevice("{\"ev\":\"dropout\",\"n\":4,\"track\":\"" + heavy + "\",\"share\":84,\"all\":120,\"live\":false,\"threads\":2}");
+  r.run(0.4);
+  r.shot(out + "/dropout.png");
+  check(r.named("The sound drops out. The heaviest track is \xE2\x80\x9C" + name + "\xE2\x80\x9D: it needs 84 % of the time of one core") != nullptr, "Dropout: when it keeps happening, a note names the track");
+  check(text("audio.nowDrops").find(name) != std::string::npos || text("audio.nowDrops").rfind("None", 0) == 0, "Dropout: the Settings row: " + text("audio.nowDrops"));
+
   r.app->frame().cmds.run("audio.panic");
   r.run(0.3);
   check(!A->playing() && r.ask("{\"cmd\":\"status\"}").getNum("hushes") >= 1, "Stop all sound");

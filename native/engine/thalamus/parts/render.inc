@@ -59,7 +59,7 @@ static bool hvoArm(BusGraph* g, long long sk, int frames) {
             std::fill(E.cbLive.begin(), E.cbLive.end(), (uint8_t)0);   // until the first slot says which are live, the device's thread touches none
             E.tbStart.store(sk); E.tbW.store(0); E.tbR.store(0); E.tbPrime = true; E.tbPrimes++; E.tbRuns++;
             E.cuK = -1; E.cuTick = 0; E.tbRetAt.store(-1); E.tbRetOk.store(-1); E.tbRetK.store(-1); std::fill(E.cuMask.begin(), E.cuMask.end(), (uint8_t)0);
-            E.tbState.store(2, std::memory_order_release);
+            E.tbState.store(2, std::memory_order_release); E.tbSem.post();
         }
         return true;
 }
@@ -177,7 +177,7 @@ static void renderProject(float* L, float* R, int frames) {
     {   // task NB H26: stopped, or a jump asked while the playback path runs: it stops first (silence until it has, well under a quantum)
         const int st = E.tbState.load(std::memory_order_acquire);
         const bool jump = E.seekReq.load(std::memory_order_relaxed) >= 0;
-        if (st == 2 && ((!on && E.fade == 0) || jump)) { int x = 2; E.tbState.compare_exchange_strong(x, 3); }
+        if (st == 2 && ((!on && E.fade == 0) || jump)) { int x = 2; if (E.tbState.compare_exchange_strong(x, 3)) E.tbSem.post(); }
         if (E.tbState.load(std::memory_order_acquire) == 3) { E.outPub.store(-1); memset(L, 0, sizeof(float) * frames); memset(R, 0, sizeof(float) * frames); return; }
     }
     if (g && !on && E.fade == 0) {   // task NB, live notes: the transport stands; render for live keys only
@@ -250,7 +250,7 @@ static void renderProject(float* L, float* R, int frames) {
                 if (w - r < (uint64_t)std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), std::max(4, E.tbNeed)))) { E.tbPrimeFrames++; L[i] = R[i] = 0.f; continue; }
                 E.tbPrime = false; E.startOff = i; E.startFrame = E.playFrame.load(std::memory_order_relaxed);
             }
-            if (r >= w) { E.tbLate++; for (; i < frames; i++) L[i] = R[i] = 0.f; break; }   // the playback path ran out: a gap, counted (R7)
+            if (r >= w) { E.tbLate++; E.dropReq.store(1, std::memory_order_relaxed); for (; i < frames; i++) L[i] = R[i] = 0.f; break; }   // the playback path ran out: a gap, counted (R7)
             Eng::TbSlot& sl = E.tbQ[r % (uint64_t)E.tbK];
             const long long pf = sl.frame; const int Q = g->quantum; const size_t N = g->nodes.size();
             if (pf != E.playFrame.load(std::memory_order_relaxed)) g->seekSome((size_t)pf, E.cbLive.data(), 1);   // the loop's wrap, for the live nodes
@@ -268,7 +268,8 @@ static void renderProject(float* L, float* R, int frames) {
             applyClips(g, pf, 1, nullptr);   // task NB launch
             monFetch(g);
             g->renderLive((size_t)pf, E.cbLive.data(), E.cbSrcL.data(), E.cbSrcR.data(), E.qL.data(), E.qR.data());
-            E.tbR.store(r + 1, std::memory_order_release);
+            E.tbR.store(r + 1, std::memory_order_seq_cst);
+            { const uint64_t nap = E.tbNap.load(std::memory_order_seq_cst); if (nap && r + 2 >= nap && E.tbNap.exchange(0, std::memory_order_seq_cst)) E.tbSem.post(); }   // enough room again: the playback thread goes on
             E.qRead = 0; E.qFill = sl.n;
             E.playFrame.store(pf + E.qFill, std::memory_order_relaxed); E.projQuanta++; E.modQ++;
         }

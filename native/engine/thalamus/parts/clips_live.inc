@@ -180,10 +180,21 @@ static std::string queueMpe(const Msg& m) {
 // task NB, item 6 (the user's report: one 30 ms block in 15 s): a block that took over half the buffer's time is noted with
 // what was going on: knobs applied (1), automation set (2), live notes (4), a plug-in state read or write or a window
 // opening (8), a project load (16). status: "slow":[{"us","budgetUs","why":[...],"agoMs"}]
+// a dropout (task CORES): which track took the longest then; the meter thread tells the app
+static void dropNote(int node, float share, float all, bool live) {
+    E.dropGen.store(E.gen, std::memory_order_relaxed); E.dropLoad.store(share, std::memory_order_relaxed); E.dropAll.store(all, std::memory_order_relaxed);
+    E.dropLive.store(live, std::memory_order_relaxed); E.dropNode.store(node, std::memory_order_relaxed); E.dropN.fetch_add(1, std::memory_order_release);
+}
 static void slowNote(std::chrono::steady_clock::time_point t0, int frames, uint64_t pa0, uint64_t as0, uint64_t lv0) {
     const auto t1 = std::chrono::steady_clock::now();
     const double us = std::chrono::duration<double, std::micro>(t1 - t0).count(), budget = frames * 1e6 / std::max(1.0, E.rate.load());
     if (us <= budget * 0.5) return;
+    if (us > budget && E.playing.load(std::memory_order_relaxed) && E.graph) {   // a dropout on this thread: the live track that costs the most
+        BusGraph* g = E.graph; int top = -1; float all = 0;
+        for (size_t k = 0; k < g->nodes.size(); k++) { const float v = g->nodes[k].nsLive; if (k < E.cbLive.size() && !E.cbLive[k]) continue; all += v; if (top < 0 || v > g->nodes[(size_t)top].nsLive) top = (int)k; }
+        const float period = (float)(g->quantum * 1e9 / std::max(1.0, g->sr));
+        if (top >= 0) dropNote(top, g->nodes[(size_t)top].nsLive / period, all / period, true);
+    }
     uint32_t why = 0;
     if (E.parApplied.load(std::memory_order_relaxed) != pa0) why |= 1;
     if (E.autoSets.load(std::memory_order_relaxed) != as0) why |= 2;

@@ -96,6 +96,7 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
   });
   changed("audio.outPair");
   changed("audio.recOffset");
+  if (!f.prefs.isDefault("audio.threads")) changed("audio.threads");
 }
 
 SoundPage::~SoundPage() {
@@ -125,7 +126,7 @@ void SoundPage::setLive() {
     return fNow.open && fNow.rate > 0 ? num(fNow.latency / fNow.rate * 1000) + " ms" : std::string("–");
   };
   live("audio.nowDrops").value = [this] {
-    return !fNow.open ? std::string("–") : fNow.drops == 0 ? std::string("None since the output opened") : std::to_string(fNow.drops) + " since the output opened";
+    return !fNow.open ? std::string("–") : fNow.drops == 0 ? std::string("None since the output opened") : std::to_string(fNow.drops) + " since the output opened" + (fDropWho.empty() ? "" : ", the last one with " + fDropWho);
   };
   live("audio.restartEngine").button = [] { return std::string("Restart"); };
   live("audio.panic").button = [] { return std::string("Stop"); };
@@ -184,6 +185,7 @@ void SoundPage::changed(const std::string& id) {
   }
   else if (id == "audio.setup") { if (!fBusy && p.text(id) != fSetup) setup(p.text(id)); }
   else if (id == "audio.outPair") e.send("{\"cmd\":\"outpair\",\"pair\":" + std::to_string(std::atoi(p.text(id).c_str())) + "}", nullptr);
+  else if (id == "audio.threads") e.send("{\"cmd\":\"twobuf\",\"threads\":" + std::to_string(std::atoi(p.text(id).c_str())) + "}", nullptr);
   else if (id == "audio.recOffset") e.send("{\"cmd\":\"recoffset\",\"ms\":" + num(p.number(id), 2) + "}", nullptr);
   else if (id == "audio.toneKind" || id == "audio.toneHz" || id == "audio.toneDb") { if (fTone) sendTone(); }
   else if (id == "audio.output" || id == "audio.input") {  // another card: its own pairs, its own delay
@@ -600,11 +602,30 @@ void SoundPage::event(const std::string& l) {
     });
   } else if (ev == "rate") {  // another program changed the sound card's rate: the song is made for the new one
     rateChanged();
+  } else if (ev == "dropout") {
+    dropped(j);
   } else if (ev == "volume") {
     const double v = j.getNum("value", -1);
     for (auto& d : fDevices) if (d.outs > 0 && d.uid == outputNow()) d.volume = v;
     showVolume(v);
   }
+}
+
+// the sound had a gap: which track took the longest then. The note comes only when it keeps happening.
+void SoundPage::dropped(const frame::Json& j) {
+  const std::string id = j.get("track");
+  std::string name = id == "master" ? "Master" : "";
+  if (fArr.song()) for (auto& t : fArr.song()->tracks) if (t.id == id) name = t.name;
+  const int share = (int)j.getNum("share");
+  fDropWho = !name.empty() && share >= 15 ? "\xE2\x80\x9C" + name + "\xE2\x80\x9D at " + std::to_string(share) + " %" : "";
+  const double now = fUi.now();
+  if (now - fDropT > 3) fDrops = 0;
+  fDropT = now;
+  fDrops += (int)j.getNum("n");
+  if (fDrops < 3 || now - fDropNoteT < 60) return;
+  fDropNoteT = now;
+  if (fDropWho.empty()) fUi.notify("dropout", "The sound drops out: the computer is busy with something else", 0);
+  else fUi.notify("dropout", "The sound drops out. The heaviest track is \xE2\x80\x9C" + name + "\xE2\x80\x9D: it needs " + std::to_string(share) + " % of the time" + (j.find("live") && j.find("live")->boolean() ? " while it plays live" : " of one core"), 0);
 }
 
 void SoundPage::rateChanged() {

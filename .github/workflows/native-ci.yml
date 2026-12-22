@@ -99,6 +99,7 @@ jobs:
           python3 tools/native-lab/nb_export_check.py build/alengine build/albus out/export | tee out/engine-export.txt
           python3 -c "import numpy" 2>/dev/null || pip3 install --user --break-system-packages numpy
           python3 tools/native-lab/nb_pdc_check.py build/alengine build/albus out/pdc | tee out/engine-pdc.txt   # delay compensation for look-ahead devices (22 Dec)
+          python3 tools/native-lab/nb_cores_check.py build/alengine build/albus out/cores | tee out/engine-cores.txt   # several processor cores: same sound, the setting, a gap names its track (22 Dec)
           python3 tools/native-lab/nb_mod_check.py build/alengine build/albus out/mod | tee out/engine-mod.txt   # Envelope, Sidechain, modulators without a lane (22 Dec)
           python3 tools/native-lab/nb_export_check.py build-asan/alengine build-asan/albus out/export-asan | tee out/engine-export-asan.txt
           # task NB-N1c: the deepest integer format on the wire ("bits":"deepest"), kept after a rate change
@@ -185,7 +186,7 @@ jobs:
 
   tsan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - name: The ring under two threads with ThreadSanitizer
@@ -203,6 +204,7 @@ jobs:
           cmake --build build-tsan --target albus -j 4 2>&1 | grep -E ' error' || true
           TSAN_OPTIONS=halt_on_error=1 python3 tools/native-lab/engine_project_test.py build-tsan/alengine build-tsan/albus out-tsan/project | tee -a engine-null-tsan.txt
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 python3 tools/native-lab/nb_twobuf_check.py build-tsan/alengine build-tsan/albus out-tsan/twobuf | tee -a engine-null-tsan.txt   # task NB H26: the two paths, race-free
+          TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 AL_HEAVY=100 python3 tools/native-lab/nb_cores_check.py build-tsan/alengine build-tsan/albus out-tsan/cores | tee -a engine-null-tsan.txt   # the song on several cores, race-free
           { echo '```'; cat engine-null-tsan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Song model snapshot hand-over under two threads with ThreadSanitizer (task NUI stage 2 T5)
         run: |

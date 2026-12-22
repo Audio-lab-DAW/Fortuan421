@@ -320,7 +320,9 @@ static bool commandLine(const std::string& line) {
         double ah = E.tbAheadMs.load(); std::string e;
         if (m.has("aheadMs") && !numArg(m, "aheadMs", 3, 250, false, ah, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         const bool on = m.has("on") ? m.flag("on") : E.tbOn.load();
-        if (on != E.tbOn.load() || ah != E.tbAheadMs.load()) {
+        const int thr = std::max(0, std::min((int)al::NodePool::MAXT, m.has("threads") ? (int)m.num("threads", 0) : E.tbThreads.load()));   // "Processing threads": 0 = automatic
+        const bool other = E.tbThreads.exchange(thr) != thr;
+        if (on != E.tbOn.load() || ah != E.tbAheadMs.load() || (other && on)) {
             const int was = E.source.load(); quiesce();
             E.tbOn = on; E.tbAheadMs = ah; E.tbState = on ? 1 : 0;
             tbAlloc();
@@ -428,7 +430,7 @@ static void shutdownEngine() {
     NPX.cancel = true; if (gTripThread.joinable()) gTripThread.join();
     E.input.stop();
     E.source = 0;
-    quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join();   // task NB H26
+    quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join(); E.tbPool.reset();   // task NB H26
     delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3
     delete E.graph; E.graph = nullptr;
     stopRamp();
