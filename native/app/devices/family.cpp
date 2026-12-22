@@ -86,7 +86,7 @@ std::string counterpart(const std::string& from, const std::string& key, const s
       for (auto& x : g) if (x.rfind(to + ".", 0) == 0) return x.substr(to.size() + 1);
   return key;
 }
-bool near(double a, double b) { return std::fabs(a - b) <= 1e-6 * std::max(1.0, std::fabs(a)); }
+bool nearly(double a, double b) { return std::fabs(a - b) <= 1e-6 * std::max(1.0, std::fabs(a)); }
 }  // namespace
 
 std::vector<KnobMove> knobMoves(const std::string& from, const std::string& to, bool inst) {
@@ -146,8 +146,8 @@ fm::Value inMode(const fm::Value& old, const DeviceFamily& f, int mode, const fm
   if (!back) s.rc = std::move(pages);
   for (auto& x : moves) {
     const double v = o.get(*od, x.from), mine = s.get(*d, x.to);
-    if (back && near(std::clamp(mine, x.a->lo, x.a->hi), v)) continue;  // not touched meanwhile: exactly as it was left
-    if (near(mine, v)) continue;
+    if (back && nearly(std::clamp(mine, x.a->lo, x.a->hi), v)) continue;  // not touched meanwhile: exactly as it was left
+    if (nearly(mine, v)) continue;
     s.v[x.to] = std::clamp(v, x.b->lo, x.b->hi);
     s.preset.clear();
     if (o.type == "drive" && x.to == "d2") s.v["d1"] = s.v["d3"] = s.v["d2"];

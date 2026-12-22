@@ -145,8 +145,8 @@ bool Song::swapDevice(int track, const std::string& id, fm::Value v, const std::
   auto depth = [&](Value r, const KnobGoes& m, const std::string& pid) {  // as far from where the knob stands
     const Knob k = findKnob(value().get("tracks"), pid);
     const double d = num(r, "d", 0), n = k ? k.base() : .5;
-    const double far = m.norm(std::clamp(n + d, 0.0, 1.0)) - m.norm(n);
-    return std::fabs(m.norm(n) - n) < 1e-6 && std::fabs(m.norm(0)) < 1e-6 && std::fabs(m.norm(1) - 1) < 1e-6 ? r : fm::objWith(r, fm::key("d"), Value::num(far));
+    const double moved = m.norm(std::clamp(n + d, 0.0, 1.0)) - m.norm(n);
+    return std::fabs(m.norm(n) - n) < 1e-6 && std::fabs(m.norm(0)) < 1e-6 && std::fabs(m.norm(1) - 1) < 1e-6 ? r : fm::objWith(r, fm::key("d"), Value::num(moved));
   };
   auto ends = [&](Value r, const KnobGoes& m, const std::string&) {
     return fm::objWith(fm::objWith(r, fm::key("a"), Value::num(m.norm(num(r, "a", 0)))), fm::key("b"), Value::num(m.norm(num(r, "b", 1))));

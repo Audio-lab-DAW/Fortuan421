@@ -33,7 +33,7 @@ void check(bool ok, const std::string& what) {
   std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
   if (!ok) ++gFails;
 }
-bool near(double a, double b, double e = 1e-3) { return std::fabs(a - b) <= e * std::max(1.0, std::fabs(b)); }
+bool nearly(double a, double b, double e = 1e-3) { return std::fabs(a - b) <= e * std::max(1.0, std::fabs(b)); }
 struct TestHost : Host {
   std::string dir;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -166,10 +166,10 @@ void pure() {
         for (auto& p : A.params) s.v[p.k] = p.fromNorm(.37);
         const Value was = dev::fxValue(dev::newFx(A, "x1"), s), v = dev::inMode(was, f, b, Value());
         const dev::DeviceState n = dev::stateOf(v, false);
-        slot = slot && n.type == B.type && n.id == "x1" && !n.on && near(n.v.at("og"), -4) && dev::modeOf(f, n) == b;
+        slot = slot && n.type == B.type && n.id == "x1" && !n.on && nearly(n.v.at("og"), -4) && dev::modeOf(f, n) == b;
         for (auto& m : moves) {
           const double want = std::clamp(s.v[m.from], m.b->lo, m.b->hi);
-          if (!near(n.get(B, m.to), want)) { kept = false; std::printf("     %s.%s -> %s.%s: %g, not %g\n", A.type.c_str(), m.from.c_str(), B.type.c_str(), m.to.c_str(), n.get(B, m.to), want); }
+          if (!nearly(n.get(B, m.to), want)) { kept = false; std::printf("     %s.%s -> %s.%s: %g, not %g\n", A.type.c_str(), m.from.c_str(), B.type.c_str(), m.to.c_str(), n.get(B, m.to), want); }
         }
         const Value again = dev::inMode(v, f, a, was);
         if (!dev::stateOf(again, false).same(s)) { back = false; std::printf("     %s -> %s -> back differs\n", A.type.c_str(), B.type.c_str()); }
@@ -273,34 +273,34 @@ void inApp(const std::string& out) {
   const size_t steps = a.song()->history().undoSteps().size();
   check(press(a, "f1", "Duck", "Another track"), "the switch on the Sidechain opens and picks the Ducker");
   Value f = T(a, 0).get("fx").at(0), R = a.song()->value();
-  check(f.get("type").str() == "duck" && f.get("id").str() == "f1" && near(f.get("p").get("amt").num(), 65) && near(f.get("p").get("og").num(), -3), "it is the Ducker now, same place, depth and level kept");
+  check(f.get("type").str() == "duck" && f.get("id").str() == "f1" && nearly(f.get("p").get("amt").num(), 65) && nearly(f.get("p").get("og").num(), -3), "it is the Ducker now, same place, depth and level kept");
   check(a.song()->history().undoSteps().size() == steps + 1, "one undo step");
-  check(near(R.get("pauto").get("f:ta:f1:amt").at(0).get("v").num(), .4) && !R.get("pauto").find("f:ta:f1:depth"), "the depth's lane moves the duck amount now");
+  check(nearly(R.get("pauto").get("f:ta:f1:amt").at(0).get("v").num(), .4) && !R.get("pauto").find("f:ta:f1:depth"), "the depth's lane moves the duck amount now");
   check(R.get("pauto").find("f:ta:f1:shape") && has(T(a, 0).get("lanes"), "p:f:ta:f1:shape") && has(T(a, 0).get("lanes"), "p:f:ta:f1:amt"), "a lane without a counterpart waits, the other one follows");
   check(R.get("pautoL").get("f:ta:f1:shape").str() == "Lead \xC2\xB7 Sidechain \xC2\xB7 Shape", "the waiting lane keeps its name");
   const Value M = T(a, 0).get("mods").at(0).get("routes");
-  check(has(M, "f:ta:f1:amt") && has(M, "f:ta:f1:punch") && near(M.at(0).get("d").num(), .25), "the modulator goes along");
+  check(has(M, "f:ta:f1:amt") && has(M, "f:ta:f1:punch") && nearly(M.at(0).get("d").num(), .25), "the modulator goes along");
   check(a.dock()->chain()->panel("f1") && a.dock()->chain()->panel("f1")->def().type == "duck", "its panel is the Ducker's");
   a.png("family-2-ducker.png");
   check(press(a, "f1", "Duck", "Song pump"), "back to the Song pump");
   R = a.song()->value();
-  check(fm::equal(R.get("pauto"), first.get("pauto")) && fm::equal(T(a, 0).get("mods").at(0).get("routes"), first.get("tracks").at(0).get("mods").at(0).get("routes")) && near(T(a, 0).get("fx").at(0).get("p").get("depth").num(), 65),
+  check(fm::equal(R.get("pauto"), first.get("pauto")) && fm::equal(T(a, 0).get("mods").at(0).get("routes"), first.get("tracks").at(0).get("mods").at(0).get("routes")) && nearly(T(a, 0).get("fx").at(0).get("p").get("depth").num(), 65),
         "everything is where it was");
 
   check(press(a, "f2", "Reverb", "Plate"), "the reverb becomes a plate");
   f = T(a, 0).get("fx").at(1);
   R = a.song()->value();
-  check(f.get("type").str() == "hall" && f.get("p").get("mode").str() == "plate" && !f.get("on").boolean() && near(f.get("p").get("pdl").num(), 100) && near(f.get("p").get("decay").num(), 4), "a plate with the same decay and pre-delay, still switched off");
-  check(near(R.get("pauto").get("f:ta:f2:pdl").at(1).get("v").num(), .4) && near(R.get("pauto").get("f:ta:f2:pdl").at(0).get("v").num(), .2), "its lane's dots mean the same milliseconds on the longer knob");
+  check(f.get("type").str() == "hall" && f.get("p").get("mode").str() == "plate" && !f.get("on").boolean() && nearly(f.get("p").get("pdl").num(), 100) && nearly(f.get("p").get("decay").num(), 4), "a plate with the same decay and pre-delay, still switched off");
+  check(nearly(R.get("pauto").get("f:ta:f2:pdl").at(1).get("v").num(), .4) && nearly(R.get("pauto").get("f:ta:f2:pdl").at(0).get("v").num(), .2), "its lane's dots mean the same milliseconds on the longer knob");
   check(R.get("pautoL").get("f:ta:f2:pdl").str() == "Lead \xC2\xB7 Hall \xC2\xB7 Pre-delay", "the lane is called after the new knob");
-  check(near(T(a, 0).get("clips").at(0).get("env").get("p:f:ta:f2:pdl").at(0).get("v").num(), .4), "a clip envelope goes along");
+  check(nearly(T(a, 0).get("clips").at(0).get("env").get("p:f:ta:f2:pdl").at(0).get("v").num(), .4), "a clip envelope goes along");
   const Value mac = T(a, 0).get("macro").get("items").at(0).get("routes").at(0);
-  check(mac.get("pid").str() == "f:ta:f2:pdl" && near(mac.get("b").num(), .4), "the macro's link goes along, with the same range");
+  check(mac.get("pid").str() == "f:ta:f2:pdl" && nearly(mac.get("b").num(), .4), "the macro's link goes along, with the same range");
   check(press(a, "f2", "Reverb", "Hall") && T(a, 0).get("fx").at(1).get("p").get("mode").str() == "hall", "plate to hall");
 
   check(press(a, "f3", "Saturate", "Three bands"), "Drive in three bands");
   f = T(a, 0).get("fx").at(2).get("p");
-  check(near(f.get("d1").num(), 55) && near(f.get("d2").num(), 55) && near(f.get("d3").num(), 55), "all three bands start at the drive it had");
+  check(nearly(f.get("d1").num(), 55) && nearly(f.get("d2").num(), 55) && nearly(f.get("d3").num(), 55), "all three bands start at the drive it had");
 
   check(press(a, "inst", "Analog", "Soft pad"), "the Saw lead becomes a Soft pad");
   check(T(a, 0).get("inst").get("preset").str() == "pad" && a.song()->value().get("pauto").find("i:ta:cutoff") && T(a, 0).get("fx").size() == 4, "same track, effects and cutoff lane");
@@ -319,12 +319,12 @@ void inApp(const std::string& out) {
   check(items.size() == 2 && items[0].checked, "the Mixer's slot menu has the modes of another track's effect");
   if (items.size() == 2) items[1].run();
   a.settle();
-  check(T(a, 1).get("fx").at(0).get("type").str() == "tdelay" && near(T(a, 1).get("fx").at(0).get("p").get("time").num(), .5) && a.dock()->track() == 0, "the Tape echo keeps the time");
+  check(T(a, 1).get("fx").at(0).get("type").str() == "tdelay" && nearly(T(a, 1).get("fx").at(0).get("p").get("time").num(), .5) && a.dock()->track() == 0, "the Tape echo keeps the time");
   items = a.dock()->modeItemsOn(-1, "mm");
   if (items.size() == 3) items[0].run();
   a.settle();
   const Value mm = a.song()->value().get("mfx").at(0);
-  check(mm.get("type").str() == "measure" && near(mm.get("p").get("slope").num(), 4), "a meter on the Master switches too");
+  check(mm.get("type").str() == "measure" && nearly(mm.get("p").get("slope").num(), 4), "a meter on the Master switches too");
 
   // the browser: every old name is there, the family's name finds its members
   a.dock()->openBrowser(true);
