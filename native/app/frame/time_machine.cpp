@@ -31,6 +31,11 @@ std::string hashOf(const std::string& d) {  // FNV-1a, 64 bits
   std::snprintf(b, sizeof b, "%016llx", (unsigned long long)h);
   return b;
 }
+std::string nodeOf(double time, const std::string& hash) {
+  char b[24];
+  std::snprintf(b, sizeof b, "nv-%llx-", (unsigned long long)(time * 1000));
+  return b + hash.substr(0, 8);
+}
 double unixTime() { return (double)std::time(nullptr); }
 
 std::tm local(double t) {
@@ -66,7 +71,8 @@ TimeMachine::TimeMachine(std::string dir, int keep) : fDir(std::move(dir)), fKee
     n.time = s.getNum("time");
     n.label = s.get("label");
     n.bytes = s.getNum("bytes");
-    if (!std::filesystem::exists(file(n.id))) continue;
+    n.away = s.getNum("away") != 0;
+    if (!n.away && !std::filesystem::exists(file(n.id))) continue;
     if (s.find("song")) {
       n.song = s.get("song");
       n.name = s.get("name");
@@ -80,6 +86,8 @@ TimeMachine::TimeMachine(std::string dir, int keep) : fDir(std::move(dir)), fKee
       n.notes = (int)s.getNum("notes");
       n.bpm = s.getNum("bpm");
       n.hash = s.get("hash");
+      n.node = s.get("node");
+      n.earlier = s.getNum("earlier") != 0;
     } else {  // a list from before 22 Dec 2026: which song is on the first line of the data, the order is the tree
       std::string d;
       old = true;
@@ -90,6 +98,7 @@ TimeMachine::TimeMachine(std::string dir, int keep) : fDir(std::move(dir)), fKee
         if (it->song == n.song) { n.parent = it->id; it->head = false; }
       n.head = true;
     }
+    if (n.node.empty()) n.node = nodeOf(n.time, n.hash.empty() ? std::to_string(n.id) : n.hash);
     fSnaps.push_back(n);
     fNext = std::max(fNext, n.id + 1);
   }
@@ -108,6 +117,9 @@ void TimeMachine::saveIndex() {
     if (s.stars) o.set("stars", s.stars);
     if (s.tracks >= 0) o.set("tracks", s.tracks).set("clips", s.clips).set("notes", s.notes).set("bpm", s.bpm);
     if (!s.hash.empty()) o.set("hash", s.hash);
+    o.set("node", s.node);
+    if (s.away) o.set("away", 1);
+    if (s.earlier) o.set("earlier", 1);
     a.push(std::move(o));
   }
   writeFileAtomic(fDir + "/index.json", a.dump());
@@ -133,7 +145,7 @@ Snapshot TimeMachine::add(const std::string& label, const std::string& data, dou
 }
 
 Snapshot TimeMachine::add(Snapshot s, const std::string& data, double now) {
-  s.hash = hashOf(data);
+  s.hash = songHash(data);
   Snapshot* head = nullptr;
   for (auto& q : fSnaps) if (q.head && q.song == s.song) head = &q;
   if (head && head->hash == s.hash) {  // nothing changed since: the version there is keeps its place
@@ -142,6 +154,7 @@ Snapshot TimeMachine::add(Snapshot s, const std::string& data, double now) {
   }
   s.id = fNext++;
   s.time = now;
+  if (s.node.empty()) s.node = nodeOf(now, s.hash);
   s.parent = head ? head->id : 0;
   std::string z, out = data;
   if (fm::zip::deflateRaw(data, z, 1)) out = kPacked + z;
@@ -154,7 +167,64 @@ Snapshot TimeMachine::add(Snapshot s, const std::string& data, double now) {
   return s;
 }
 
+std::string TimeMachine::songHash(const std::string& data) {  // without the first line: a moved file is the same song
+  const size_t nl = data.find('\n');
+  return hashOf(nl == std::string::npos ? data : data.substr(nl + 1));
+}
+
+void TimeMachine::takeIn(const std::string& song, std::vector<Snapshot> found, const std::vector<std::string>& parents, const std::string& now, const std::string& hash) {
+  std::set<std::string> there;
+  for (auto& s : found) there.insert(s.node);
+  std::vector<int> lost;  // the file was replaced by one without them
+  for (auto& s : fSnaps) if (s.song == song && s.away && !there.count(s.node)) lost.push_back(s.id);
+  for (int id : lost) drop(id);
+  std::map<std::string, int> ids;
+  bool head = false;
+  for (auto& s : fSnaps) if (s.song == song) { ids[s.node] = s.id; head |= s.head; }
+  std::vector<std::pair<int, std::string>> fresh;
+  for (size_t i = 0; i < found.size(); ++i) {
+    Snapshot& s = found[i];
+    if (!ids.emplace(s.node, fNext).second) continue;
+    s.id = fNext++;
+    s.song = song;
+    s.away = true;
+    s.head = false;
+    s.parent = 0;
+    fresh.push_back({s.id, i < parents.size() ? parents[i] : std::string()});
+    fSnaps.push_back(std::move(s));
+  }
+  for (auto& [id, up] : fresh) {
+    auto it = ids.find(up);
+    if (!up.empty() && it != ids.end() && it->second != id) get(id)->parent = it->second;
+  }
+  for (auto& [id, up] : fresh) {  // a damaged list may go round in a circle
+    int at = id;
+    for (size_t n = 0; at && n <= fSnaps.size(); ++n) { const Snapshot* q = get(at); at = q ? q->parent : 0; }
+    if (at) get(id)->parent = 0;
+  }
+  std::stable_sort(fSnaps.begin(), fSnaps.end(), [](const Snapshot& a, const Snapshot& b) { return a.time < b.time; });
+  int at = 0;
+  if (auto it = ids.find(now); !now.empty() && it != ids.end()) at = it->second;
+  else if (!head) for (auto& s : fSnaps) if (s.song == song) at = s.id;
+  if (at) for (auto& s : fSnaps) if (s.song == song) s.head = s.id == at;
+  if (at && !now.empty() && ids.count(now)) get(at)->hash = hash;
+  prune();
+}
+
+bool TimeMachine::store(int id, const std::string& data) {
+  Snapshot* s = get(id);
+  if (!s) return false;
+  std::string z, out = data;
+  if (fm::zip::deflateRaw(data, z, 1)) out = kPacked + z;
+  if (!writeFileAtomic(file(id), out)) return false;
+  s->away = false;
+  s->bytes = (double)out.size();
+  saveIndex();
+  return true;
+}
+
 bool TimeMachine::read(int id, std::string* data) const {
+  if (const Snapshot* s = find(id); s && s->away) return fetch && fetch(*s, data);
   std::string d;
   if (!readFile(file(id), &d)) return false;
   if (d.rfind(kPacked, 0) != 0) { *data = std::move(d); return true; }
@@ -209,14 +279,14 @@ void TimeMachine::prune() {
       std::vector<const Snapshot*> L;
       std::map<int, int> kids;
       for (auto& s : fSnaps) if (s.song == song) { L.push_back(&s); if (s.parent) ++kids[s.parent]; }
-      if ((int)L.size() <= fKeep) break;
+      if ((int)std::count_if(L.begin(), L.end(), [](const Snapshot* s) { return !s->earlier; }) <= fKeep) break;
       const double now = L.back()->time;
       int out = 0;
       for (int pass = 0; pass < 2 && !out; ++pass) {  // first the plain ones, then the safety copies
         double best = 1e300;
         for (size_t i = 0; i + 1 < L.size(); ++i) {
           const Snapshot& s = *L[i];
-          if (s.head || s.kind == "manual" || s.fav || s.stars || kids[s.id] > 1 || (s.kind == "before") != (pass == 1)) continue;
+          if (s.head || s.earlier || s.kind == "manual" || s.fav || s.stars || kids[s.id] > 1 || (s.kind == "before") != (pass == 1)) continue;
           // the gap it would leave, against how long ago it is: small = nobody misses it
           const double gap = (L[i + 1]->time - (i ? L[i - 1]->time : s.time)) / std::max(60.0, now - s.time);
           if (gap < best) { best = gap; out = s.id; }
@@ -647,7 +717,7 @@ class TmWindow : public Box {
       fact("Contains", std::to_string(s.tracks) + " tracks, " + std::to_string(s.clips) + " clips" + (s.notes ? ", " + std::to_string(s.notes) + " notes" : ""));
       fact("Tempo", std::to_string((int)std::lround(s.bpm)) + " BPM");
     }
-    fact("Size", s.bytes > 1024 ? std::to_string((int)std::lround(s.bytes / 1024)) + " KB" : std::to_string((int)s.bytes) + " B");
+    fact("Size", s.away ? "In the song file" : s.bytes > 1024 ? std::to_string((int)std::lround(s.bytes / 1024)) + " KB" : std::to_string((int)s.bytes) + " B");
     if (kids > 1) fact("Branches", std::to_string(kids) + " continue from here");
     if (tips > 1) fact("Branch ends", std::to_string(tips) + " in this song");
     if (s.head) c->add<Label>("This is the version you are working on.", 1, Label::Mut)->lines(2);

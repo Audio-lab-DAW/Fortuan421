@@ -72,6 +72,19 @@ std::string whenText(std::time_t t) {
 }
 }  // namespace
 
+std::string AppCore::giveKeepId(song::Song& s) {
+  static long long last = 0;  // two songs in the same millisecond
+  std::error_code ec;
+  const fs::path dir = u8(fHost.settingsDir()) / "autosave";
+  while (s.keepId.empty()) {
+    last = std::max(last + 1, (long long)(wall() * 1000));
+    char id[24];
+    std::snprintf(id, sizeof id, " ~%llx", last);
+    if (!fs::exists(dir / u8(safeName(s.name) + id + ".421"), ec)) s.keepId = safeName(s.name) + id;
+  }
+  return s.keepId;
+}
+
 bool AppCore::keepSong(song::Song& song) {
   song::Song* s = &song;
   if (s->empty() || !s->dirty()) return true;
@@ -79,15 +92,7 @@ bool AppCore::keepSong(song::Song& song) {
   const fs::path dir = u8(fHost.settingsDir()) / "autosave";
   fs::create_directories(dir, ec);
   const uint64_t seq = s->store().seq();
-  if (s->keepId.empty()) {
-    const long long ms = (long long)(wall() * 1000);
-    char id[24];
-    for (int n = 0;; ++n) {
-      std::snprintf(id, sizeof id, " ~%llx", ms + n);
-      if (!fs::exists(dir / u8(safeName(s->name) + id + ".421"), ec)) break;
-    }
-    s->keepId = safeName(s->name) + id;
-  } else if (s->keepSeq == seq && fs::exists(dir / u8(s->keepId + ".421"), ec)) {
+  if (giveKeepId(*s); s->keepSeq == seq && fs::exists(dir / u8(s->keepId + ".421"), ec)) {
     noteSession();
     return true;
   }
@@ -293,6 +298,7 @@ bool AppCore::keepAll() {
 void AppCore::endNow() {
   if (fFrame->down()) return;
   if (fArr->playing()) fArr->stop();
+  versionLeave();
   keepAll();
   noteSession();
   fFrame->shutdown();
@@ -311,6 +317,7 @@ bool AppCore::mayQuit() {
     return false;
   }
   if (fArr->playing()) fArr->stop();
+  versionLeave();
   if (!keepAll() && !fKeepFailed) { fKeepFailed = true; return false; }  // said why; the next Quit closes
   noteSession();
   return true;

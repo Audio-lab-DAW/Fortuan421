@@ -663,6 +663,47 @@ void testTemplates(const std::string& out) {
       check(q->save("", err) && has("preview/wide.png") && fs::exists(fs::path(q->path).replace_extension(".png")), "The picture beside the song");
       p.set("project.pngNext", Json(false));
     }
+    {  // Undo and Redo work again after the song was closed and opened (the web app's history in the file)
+      song::Song* q = A->song();
+      auto& p = r.fr().prefs;
+      std::string err;
+      const std::string file = r.out + "/With undo.421", again = r.out + "/With undo 2.421";
+      auto part = [&](const std::string& f, const char* n) { std::string b, t; fm::zip::Reader z; return readFile(f, &b) && z.open(b, err) && z.get(n, 1u << 24, t, err) ? t : std::string(); };
+      auto pieces = [&](const std::string& f) { std::string b; fm::zip::Reader z; int n = 0; if (readFile(f, &b) && z.open(b, err)) for (auto& e : z.entries()) n += e.name.rfind("obj/", 0) == 0; return n; };
+      song::Song w;
+      check(w.openValue(q->value(), "undo") && !w.canUndo(), "A fresh song has no steps");
+      const std::string was = fm::json::toText(w.value().get("tracks"));
+      for (int i = 0; i < 50; ++i) w.setBpm(100 + i);
+      w.setTrackFlag(0, "mute", !w.tracks[0].mute);
+      w.setBpm(60);
+      w.undo();
+      w.undo();
+      check(w.bpm == 149 && w.saveCopy(file, err), "Saved with steps to undo and two to redo " + err);
+      song::Song b;
+      check(b.open(file, err) && b.bpm == 149 && !b.dirty(), "It opens as it was saved " + err);
+      check(b.history().undoSteps().size() == 40 && b.history().redoSteps().size() == 2, "40 steps back and 2 forward came with it");
+      check(b.undoLabel() == w.undoLabel() && b.redoLabel() == w.redoLabel(), "The steps keep their names");
+      check(b.undo() && b.bpm == 148 && b.undo() && b.bpm == 147 && b.dirty(), "Undo goes back through them");
+      check(b.redo() && b.redo() && b.bpm == 149, "Redo comes forward again");
+      check(fm::json::toText(b.value().get("tracks")) == was, "The tracks are the same after it");
+      check(b.redo() && b.tracks[0].mute != w.tracks[0].mute && b.redo() && b.bpm == 60 && !b.canRedo(), "Redo reaches the newest step");
+      b.undo();
+      check(b.save(again, err), "It is saved a second time " + err);
+      song::Song c;
+      check(c.open(again, err) && c.history().undoSteps().size() == 40 && c.history().redoSteps().size() == 1 && c.undo() && c.bpm == 149, "The second file has the steps too");
+      c.setBpm(77);
+      check(!c.canRedo() && c.undo() && c.bpm == 149, "A new change after opening is a step of its own");
+      const int n0 = pieces(again);
+      for (int i = 0; i < 3; ++i) { song::Song d; d.open(again, err); d.save(again, err); }
+      check(pieces(again) == n0, "Saving again and again does not make the file grow");
+      p.set("project.undoKeep", Json("20"));
+      check(w.saveCopy(file, err) && b.open(file, err) && b.history().undoSteps().size() == 20, "Settings: 20 steps");
+      p.set("project.undoKeep", Json("40"));
+      p.set("project.undoInFile", Json(false));
+      check(w.saveCopy(file, err) && part(file, "history/index.json").empty() && b.open(file, err) && !b.canUndo() && b.bpm == 149, "Switched off, the file has no history");
+      p.set("project.undoInFile", Json(true));
+      check(w.saveCopy(file, err, false) && part(file, "history/index.json").empty(), "A template gets none");
+    }
     {  // Settings > Export: presets of your own
       auto& p = r.fr().prefs;
       p.set("export.preset", Json("cd"));
@@ -720,6 +761,152 @@ void testTemplates(const std::string& out) {
     r.closeAll();
     r.fr().prefs.set("general.restoreSession", Json(false));
     r.app->closeAsked();
+    r.fr().shutdown();
+  }
+}
+
+// the Time Machine's versions travel in the song file (as the web app did it), the ones it made too
+void testVersionsInFile(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "versions").string(), file = dir + "/Song.421";
+  fs::remove_all(dir);
+  std::string err;
+  auto index = [&](const std::string& f) { std::string b, t; fm::zip::Reader z; return readFile(f, &b) && z.open(b, err) && z.get("history/index.json", 1u << 24, t, err) ? t : std::string(); };
+  auto of = [](Rig& r, const std::string& f) { return r.fr().timeMachine.listOf(f); };
+  auto named = [&](Rig& r, const std::string& f, const std::string& label) { for (auto& s : of(r, f)) if (s.label == label) return s; return Snapshot(); };
+  auto bpmOf = [&](Rig& r, int id) { std::string d; fm::Value v; return r.fr().timeMachine.read(id, &d) && fm::json::read(std::string_view(d).substr(d.find('\n') + 1), v, err) ? v.get("bpm").num() : -1; };
+  size_t kept = 0;
+  std::string tracks;
+  {
+    Rig r(dir + "/one", out);
+    r.app->newSong("beat");
+    song::Song* S = r.app->arrangement()->song();
+    tracks = fm::json::toText(S->value().get("tracks"));
+    auto keep = [&](double bpm, const char* name) {
+      S->setBpm(bpm);
+      r.app->arrangement()->edited(true);
+      r.fr().keepVersion();
+      Snapshot s = r.fr().timeMachine.list().back();
+      s.label = name;
+      r.fr().timeMachine.change(s);
+    };
+    keep(101, "First idea");
+    keep(102, "Second idea");
+    {
+      Snapshot s = r.fr().timeMachine.list().back();
+      s.fav = true;
+      s.stars = 3;
+      r.fr().timeMachine.change(s);
+    }
+    S->setBpm(110);
+    check(S->save(file, err), "Versions: a song with versions is saved " + err);
+    kept = of(r, file).size();
+    check(kept >= 3 && of(r, file).back().kind == "save" && of(r, file).back().head, "Versions: the save is one of them");
+    const auto t = index(file);
+    size_t n = 0;
+    for (size_t p = 0; (p = t.find("\"nv-", p)) != std::string::npos; ++p) n += t.compare(p - 5, 5, "\"id\":") == 0;
+    check(n == kept, "Versions: all of them are in the file, " + std::to_string(n) + " of " + std::to_string(kept));
+    r.fr().shutdown();
+  }
+  {  // another computer: an empty settings folder
+    Rig r(dir + "/two", out);
+    check(r.app->openSong(file), "Versions: the song opens on another computer");
+    song::Song* S = r.app->arrangement()->song();
+    check(of(r, file).size() == kept, "Versions: they are all there, and opening adds none");
+    const Snapshot a = named(r, file, "First idea"), b = named(r, file, "Second idea");
+    check(a.kind == "manual" && b.fav && b.stars == 3 && !a.fav && b.parent == a.id && b.bpm == 102 && b.tracks > 0, "Versions: names, heart, stars and order came with them");
+    check(of(r, file).back().head && of(r, file).back().kind == "save", "Versions: the song is at the save");
+    check(bpmOf(r, a.id) == 101 && bpmOf(r, b.id) == 102, "Versions: each one can be read");
+    r.fr().cmds.run("project.timeMachine");
+    r.settle(1);
+    r.shot("versions-in-file");
+    KeyEvent e;
+    e.key = Key::Left;
+    r.win().key(e);
+    r.settle(0.3);
+    check(r.findAny("In the song file") != nullptr, "Versions: the window shows where it is kept");
+    e.key = Key::Enter;
+    r.win().key(e);
+    r.settle(0.3);
+    check(S->bpm == 102 && S->undo() && S->bpm == 110, "Versions: go back to one, and Undo returns");
+    S->redo();
+    check(fm::json::toText(S->value().get("tracks")) == tracks, "Versions: with its tracks as they were");
+    r.closeAll();
+    S->setBpm(120);
+    r.app->arrangement()->edited(true);
+    const std::string moved = dir + "/Moved.421";
+    r.fr().timeMachine.remove(named(r, file, "First idea").id);
+    check(S->save("", err) && S->save("", err), "Versions: saved again");
+    fs::rename(file, moved);
+    r.app->newSong("");
+    check(r.app->openSong(moved), "Versions: the file under another name");
+    check(named(r, moved, "Second idea").stars == 3 && !named(r, moved, "First idea").id, "Versions: they follow the file; a removed one is gone");
+    check(bpmOf(r, named(r, moved, "Second idea").id) == 102, "Versions: and can be read");
+    S = r.app->arrangement()->song();
+    S->setUnsaved();
+    S->save("", err);
+    const auto size = fs::file_size(moved);
+    const size_t n = of(r, moved).size();
+    for (int i = 0; i < 4; ++i) { S->setUnsaved(); S->save("", err); }
+    check(of(r, moved).size() == n && fs::file_size(moved) < size + 400, "Versions: saving again and again adds nothing");
+    // switched off: the file loses them, this computer does not
+    r.fr().prefs.set("project.undoInFile", Json(false));
+    check(S->save("", err) && index(moved).empty() && bpmOf(r, named(r, moved, "Second idea").id) == 102, "Versions: switched off, they stay in the settings folder");
+    r.fr().prefs.set("project.undoInFile", Json(true));
+    check(S->save("", err) && index(moved).find("Second idea") != std::string::npos, "Versions: switched on again, they are back in the file");
+    // a second song in a tab does not get them, and a copy opened as a song of its own has none of the others
+    r.app->newSong("beat");
+    r.app->arrangement()->song()->setBpm(90);
+    r.fr().keepVersion();
+    const std::string other = dir + "/Other.421";
+    check(r.app->arrangement()->song()->save(other, err) && index(other).find("Second idea") == std::string::npos, "Versions: each song has its own");
+    r.fr().shutdown();
+    fs::rename(moved, file);
+  }
+  {  // a file as the web app left it: its own ids, undo steps and a branch among the versions, a daily one
+    std::string b, t, e2;
+    fm::zip::Reader z;
+    readFile(file, &b);
+    z.open(b, err);
+    z.get("history/index.json", 1u << 24, t, err);
+    auto all = [&](const std::string& a, const std::string& c) { for (size_t p = 0; (p = t.find(a, p)) != std::string::npos; p += c.size()) t.replace(p, a.size(), c); };
+    all("\"nv-", "\"m");
+    all("\"nu-", "\"u");
+    fm::Value I;
+    fm::json::read(t, I, err);
+    std::vector<fm::Value> N;
+    for (uint32_t i = 0; i < I.get("nodes").size(); ++i) N.push_back(I.get("nodes").at(i));
+    const fm::Value base = N.back();
+    for (int i = 0; i < 130; ++i) {  // more than "Versions kept of each song"
+      fm::Value q = fm::objWith(fm::objWith(base, fm::key("id"), fm::Value::str("d" + std::to_string(i))), fm::key("k"), fm::Value::str(i ? "auto" : "daily"));
+      if (!i) q = fm::objWith(q, fm::key("dy"), fm::Value::str("2026-11-30"));
+      N.push_back(fm::objWith(q, fm::key("t"), fm::Value::num(1764500000000.0 + i * 60000)));
+    }
+    N.push_back(fm::objWith(fm::objWith(base, fm::key("id"), fm::Value::str("broken")), fm::key("r"), fm::Value()));
+    const size_t good = N.size() - 1;
+    I = fm::objWith(I, fm::key("nodes"), fm::makeArr(std::move(N)));
+    fm::zip::Writer w(0);
+    for (auto& e : z.entries()) if (e.name == "history/index.json") w.add(e.name, fm::json::toText(I), true); else w.addRaw(e, z.raw(e));
+    w.finish();
+    const std::string old = dir + "/Old app.421";
+    writeFileAtomic(old, w.bytes());
+    Rig r(dir + "/three", out);
+    check(r.app->openSong(old), "Versions of the web app: its song opens");
+    const auto L = of(r, old);
+    check(L.size() >= good && L.size() <= good + 1, "Versions of the web app: all listed, none thinned out, " + std::to_string(L.size()) + " of " + std::to_string(good));
+    check(named(r, old, "Second idea").kind == "manual" && bpmOf(r, named(r, old, "Second idea").id) == 102, "Versions of the web app: a named one opens");
+    r.fr().cmds.run("project.timeMachine");
+    r.settle(1);
+    r.shot("versions-web-app");
+    r.closeAll();
+    song::Song* S = r.app->arrangement()->song();
+    S->setBpm(99);
+    check(S->save("", err), "Versions of the web app: saved with this app " + err);
+    song::Song back;
+    check(back.open(old, err) && back.fileVersions().size() >= good && index(old).find("\"dy\":\"2026-11-30\"") != std::string::npos, "Versions of the web app: still in the file, the daily one as it was");
+    r.fr().prefs.set("project.timeMachine", Json(false));
+    S->setBpm(98);
+    S->save("", err); back.open(old, err); 
+    check(back.fileVersions().size() >= good, "Versions: with the Time Machine off the file keeps what it has");
     r.fr().shutdown();
   }
 }
@@ -877,6 +1064,7 @@ int main(int argc, char** argv) {
   testComesBack(out);
   testTemplates(out);
   testTabs(out);
+  testVersionsInFile(out);
   testNotesAndKeys();
   testWindows(out);
   std::printf("%d failed\n", gFails);

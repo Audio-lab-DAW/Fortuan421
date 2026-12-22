@@ -27,7 +27,10 @@ struct Snapshot {
   int stars = 0;
   int tracks = -1, clips = 0, notes = 0;  // -1 = not known (older versions)
   double bpm = 0;
-  std::string hash;  // of the data: an unchanged song makes no new version
+  std::string hash;  // of the song: an unchanged song makes no new version
+  std::string node;  // its id in the song's file (.421): the same on every computer
+  bool away = false;     // its data is only in the song's file
+  bool earlier = false;  // from the app before this one: never thinned out
 };
 
 class TimeMachine {
@@ -43,6 +46,12 @@ class TimeMachine {
   void change(const Snapshot& s);  // label, kind, heart, stars
   void remove(int id);             // later versions connect to the one before it
   void setHead(int id);
+  // A song was opened: the versions in its file join the list. Those the list has already (by `node`) stay as they are;
+  // `parents` = the node each one grew from, `now` = the node the song is at ("" = unknown), `hash` = songHash of it.
+  void takeIn(const std::string& song, std::vector<Snapshot> found, const std::vector<std::string>& parents, const std::string& now, const std::string& hash);
+  bool store(int id, const std::string& data);  // an `away` version gets its own copy in the settings folder
+  std::function<bool(const Snapshot&, std::string* data)> fetch;  // reads an `away` version out of the open song's file
+  static std::string songHash(const std::string& data);
   void moveSong(const std::string& from, const std::string& to);  // the song got its file: its versions go with it
   void setKeep(int n) { fKeep = n; prune(); }
   // Over `keep` versions of a song: thinned so that recent work stays dense and old work sparse. The newest, the current

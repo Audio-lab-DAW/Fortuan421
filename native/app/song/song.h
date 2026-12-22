@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -159,6 +160,8 @@ class Song {
   std::string path, name;
   std::string keepId;  // this open song's file in the autosave folder (core/song_keep.cpp), "" = none yet
   uint64_t keepSeq = 0;  // the state that file holds
+  uint64_t versionSeq = ~0ull;  // the state the Time Machine kept last (core/song_versions.cpp), ~0 = none since the song opened
+  bool versionsRead = false;    // the versions in the song's file are in the Time Machine's list
   void setUnsaved() { fSavedSeq = ~(uint64_t)0; }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
   bool loopOn = false;
@@ -195,11 +198,21 @@ class Song {
   bool dirty() const { return fStore.seq() != fSavedSeq; }
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
   bool save(const std::string& path, std::string& err);
-  bool saveCopy(const std::string& path, std::string& err) const;  // the same file, but the song stays where and as it is (autosave)
-  bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err) const;  // another state of this song, with its sounds
+  static bool undoInFile;  // Settings > Project: the undo history goes into the song file, this many steps of it
+  static int undoKeep;
+  bool saveCopy(const std::string& path, std::string& err, bool history = true) const;  // the same file, but the song stays where and as it is (autosave)
+  bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err, bool history = false) const;  // another state of this song, with its sounds
   void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
+  // The Time Machine's versions in the song file: the app puts them into `h` (saving = the song's own file, not a copy).
+  // True = some came from outside this song's memory, so the file is read again afterwards.
+  static std::function<bool(const Song&, bool saving, fm::pf::History& h)> versionsForFile;
+  std::vector<fm::pf::History::Version> fileVersions() const;            // the ones in the file as it was read
+  bool versionInFile(const std::string& id) const;
+  bool versionSong(const std::string& id, fm::Value& song) const;           // from memory, else from the file
+  void holdVersion(const std::string& id, const fm::Value& song) { fVersions[id] = song; }  // until it is in the file
+  bool holdsVersion(const std::string& id) const { return fVersions.count(id) > 0; }
   // the engine's automation list as JSON text: the lanes and the modulators of every knob (song/knobs.h). only: a stem export's
   // tracks (sceneJsonOnly); held, heldV: the knob in the hand while its lane is written; pids: which knobs are in the list
   struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; };
@@ -408,6 +421,12 @@ class Song {
   void mixSet(const char* label, int track, const char* key, fm::Value v);  // track -1: a top-level key; null v erases
   void editFx(const char* label, int track, const std::function<void(std::vector<fm::Value>&)>& f);
   fm::Store fStore;
+  void putHistory(const fm::pf::History& h);
+  fm::pf::History history4File() const;
+  mutable fm::pf::PieceCache fPieces;  // the pieces of the last save: what did not change since is not written out again
+  std::map<std::string, fm::Value> fVersions;      // versions made since the file was read (they share all that did not change)
+  mutable std::set<std::string> fFileIds;          // the versions in fFile
+  mutable bool fFileIdsKnown = false;
   fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
   uint64_t fSavedSeq = 0;
   bool fLive = false;

@@ -13,6 +13,7 @@
 #include <string>
 #include <thread>
 
+#include "tests/sound_samples.h"
 #include "core/app_core.h"
 #include "files/audio.h"
 #include "files/files.h"
@@ -148,6 +149,40 @@ int main(int argc, char** argv) {
             "the Sample browser reads MP3, the first half second only " + err);
     }
     files::Pcm odd = sine(441, 0.5, 0.2, 96000);
+    auto fromBase64 = [](const char* q) {
+      std::string o;
+      uint32_t acc = 0;
+      int bits = 0;
+      for (; *q && *q != '='; ++q) {
+        const char* abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        acc = acc << 6 | (uint32_t)(std::strchr(abc, *q) - abc);
+        if ((bits += 6) >= 8) o += (char)(acc >> (bits -= 8));
+      }
+      return o;
+    };
+    for (const std::string kind : {"ogg", "m4a"}) {
+      const std::string s = fromBase64(kind == "ogg" ? kOggSample : kM4aSample);
+      files::Pcm o;
+      err.clear();
+      const bool rd = files::readAudioBytes(s, o, err);
+      int ups = 0;
+      for (size_t i = 1; i < o.L.size(); ++i) ups += o.L[i - 1] < 0 && o.L[i] >= 0;
+      check(rd && o.sr == 44100 && o.frames() == 22050 && o.R.size() == o.L.size() && std::abs(ups - 500) < 5, kind + " reads: " + std::to_string(o.frames()) + " frames, " + std::to_string(ups) + " cycles " + err);
+      bool safe = true;  // cut or damaged anywhere: a sentence or less sound, never a crash
+      for (size_t n = 4; n < s.size(); n += 97) {
+        std::string cut = s.substr(0, n), hurt = s;
+        hurt[n] = (char)~hurt[n];
+        err.clear();
+        safe &= files::readAudioBytes(cut, o, err) || !err.empty();
+        err.clear();
+        safe &= files::readAudioBytes(hurt, o, err) || !err.empty();
+      }
+      check(safe, "damaged " + kind + " files are refused with a sentence");
+      std::ofstream(out + "/tone." + kind, std::ios::binary) << s;
+      smp::Pcm q;
+      err.clear();
+      check(smp::isAudioFile("x/Loop." + kind) && smp::decodeFile(out + "/tone." + kind, q, 0.25, &err) && q.L.size() == 11025 && q.frames == 22050, "the Sample browser reads " + kind + ", the first quarter second only " + err);
+    }
     bool refused = !files::encodeAudio(odd, mo, mp3, err);
     check(refused && !err.empty(), "MP3 refuses 96 kHz with a sentence (" + err + ")");
   }

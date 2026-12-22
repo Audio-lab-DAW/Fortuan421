@@ -192,9 +192,13 @@ bool Song::open(const std::string& p, std::string& err) {
   peaks.clear();
   audio.clear();
   fWav.clear();
+  fm::pf::History hist;
+  if (undoInFile) fm::pf::readHistory(s, hist);
   Value song = s.song;
   s.song = Value();
   fFile = std::move(s);
+  fFileIdsKnown = false;
+  fVersions.clear();
   if (!fFile.isAudiolab) {
     fm::zip::Reader z;
     std::string e2;
@@ -222,7 +226,38 @@ bool Song::open(const std::string& p, std::string& err) {
       }
     }
   }
-  return openValue(song, n) || (err = "has no tracks", false);
+  if (!openValue(song, n)) { err = "has no tracks"; return false; }
+  putHistory(hist);
+  return true;
+}
+
+// Undo and Redo as they were when the file was written
+void Song::putHistory(const fm::pf::History& h) {
+  std::vector<fm::Step> undo, redo;
+  auto step = [](const fm::pf::History::State& s, const Value& before, const Value& after) {
+    fm::Step o;
+    o.label = s.label;
+    o.origin = "file";
+    o.time = s.time;
+    o.before = before;
+    o.after = after;
+    return o;
+  };
+  for (size_t i = 0; i < h.undo.size(); ++i)
+    undo.push_back(step(h.undo[i], h.undo[i].root, i + 1 < h.undo.size() ? h.undo[i + 1].root : value()));
+  for (size_t i = h.redo.size(); i-- > 0;)
+    redo.push_back(step(h.redo[i], i ? h.redo[i - 1].root : value(), h.redo[i].root));
+  fStore.restoreSteps(std::move(undo), std::move(redo));
+}
+
+fm::pf::History Song::history4File() const {
+  fm::pf::History h;
+  const auto& u = fStore.undoSteps();
+  const auto& r = fStore.redoSteps();
+  const size_t keep = (size_t)std::max(1, undoKeep);
+  for (size_t i = u.size() - std::min(keep, u.size()); i < u.size(); ++i) h.undo.push_back({u[i].before, u[i].label, u[i].time});
+  for (size_t i = r.size(), n = 0; i-- > 0 && n < keep; ++n) h.redo.push_back({r[i].after, r[i].label, r[i].time});
+  return h;
 }
 
 bool Song::openValue(const Value& v, const std::string& nm) {
@@ -233,8 +268,32 @@ bool Song::openValue(const Value& v, const std::string& nm) {
   return true;
 }
 
+bool Song::undoInFile = true;
+int Song::undoKeep = 40;
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
+std::function<bool(const Song&, bool, fm::pf::History&)> Song::versionsForFile;
+
+std::vector<fm::pf::History::Version> Song::fileVersions() const {
+  std::vector<fm::pf::History::Version> v;
+  fm::pf::readVersions(fFile, v);
+  return v;
+}
+
+bool Song::versionInFile(const std::string& id) const {
+  if (!fFileIdsKnown) {
+    fFileIds.clear();
+    for (auto& v : fileVersions()) fFileIds.insert(v.id);
+    fFileIdsKnown = true;
+  }
+  return fFileIds.count(id) > 0;
+}
+
+bool Song::versionSong(const std::string& id, Value& song) const {
+  auto it = fVersions.find(id);
+  if (it != fVersions.end()) { song = it->second; return true; }
+  return fm::pf::readVersion(fFile, id, song);
+}
 
 std::string Song::keepCover(std::string bytes) {
   const std::string id = fm::Sha256::hex(bytes);
@@ -259,24 +318,37 @@ void Song::addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const {
   if (!b.empty()) parts.push_back({b.compare(0, 4, "\x89PNG") == 0 ? "cover/cover.png" : "cover/cover.jpg", b, Value()});
 }
 
-bool Song::saveCopy(const std::string& p, std::string& err) const { return saveCopyOf(value(), p, err); }
-bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err) const {
-  fm::pf::PieceCache cache;
+bool Song::saveCopy(const std::string& p, std::string& err, bool history) const { return saveCopyOf(value(), p, err, history); }
+bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bool history) const {
   fm::pf::SaveInfo info;
+  fm::pf::History hist;
+  if (history && undoInFile) {
+    hist = history4File();
+    if (versionsForFile) versionsForFile(*this, false, hist);
+    info.history = &hist;
+  }
+  else info.noHistory = true;
   info.name = name;
   info.version = "native";
   info.parts = fNewParts;
   addCover(info.parts);
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
-  return fm::pf::save(p, v, fFile.view, old, info, cache, err);
+  return fm::pf::save(p, v, fFile.view, old, info, fPieces, err);
 }
 
 bool Song::save(const std::string& to, std::string& err) {
   std::string p = to.empty() ? path : to;
   if (p.empty()) { err = "the song has no file yet"; return false; }
   if (p.size() > 9 && p.compare(p.size() - 9, 9, ".audiolab") == 0) p = p.substr(0, p.size() - 9) + ".421";
-  fm::pf::PieceCache cache;
   fm::pf::SaveInfo info;
+  fm::pf::History hist;
+  bool again = false;  // read the file again after it is written
+  if (undoInFile) {
+    hist = history4File();
+    if (versionsForFile) again = versionsForFile(*this, true, hist);
+    info.history = &hist;
+  }
+  else info.noHistory = true;
   info.name = fm::pf::baseOf(p);
   info.version = "native";
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
@@ -288,13 +360,13 @@ bool Song::save(const std::string& to, std::string& err) {
       else if (n.rfind("preview/", 0) == 0) info.noPictures = true;  // switched off: the old ones go too
     }
   if (beforeSave) beforeSave(p);
-  if (!fm::pf::save(p, value(), fFile.view, old, info, cache, err)) return false;
+  if (!fm::pf::save(p, value(), fFile.view, old, info, fPieces, err)) return false;
   fSavedSeq = fStore.seq();
-  if (p != path || !fNewParts.empty()) {
+  if (p != path || !fNewParts.empty() || again) {
     fNewParts.clear();  // now the .421 is the song's file (raw copies on the next save come from it)
     fm::pf::Song s;
     std::string e2;
-    if (fm::pf::open(p, s, e2)) { s.song = Value(); fFile = std::move(s); }
+    if (fm::pf::open(p, s, e2)) { s.song = Value(); fFile = std::move(s); fFileIdsKnown = false; fVersions.clear(); }
     path = p;
   }
   if (afterSave) afterSave(*this);

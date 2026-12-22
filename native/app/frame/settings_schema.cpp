@@ -116,6 +116,8 @@ std::vector<SettingTab> build() {
     N("project.backups", "Keep backups", 10, 0, 100, 1, "", "The files earlier saves wrote, in a “song backups” folder beside the song"),
     T("project.saveFile", "Also save the song file itself every 10 minutes", false, "Off: autosave keeps your changes aside, and the song file changes only when you save"),
     T("project.backupsInApp", "Keep the backups in the app's folder", false, "Off: in a “song backups” folder next to the song"),
+    T("project.undoInFile", "Save the undo history and the Time Machine's versions in the song file", true, "Undo and Redo work again after you reopen it"),
+    C("project.undoKeep", "Undo steps kept in the file", "40", {"20|20", "40|40", "80|80"}),
     T("project.pictures", "Save a picture of the song into the file", true, "For Finder and Explorer: title, BPM, key, length, tracks and cover. Updates when you save"),
     T("project.pngNext", "Also save the picture next to the song as a .png file", false),
     H("Files"),

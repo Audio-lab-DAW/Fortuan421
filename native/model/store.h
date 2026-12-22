@@ -98,6 +98,13 @@ public:
         root_ = std::move(root); undo_.clear(); redo_.clear(); bytes_ = 0; seq_++;
         notify(Cause::Load, before, root_, {});
     }
+    // the undo and redo steps of a song that was just loaded (a step without ops: only its states count). undo: oldest first,
+    // redo: the nearest last, as undoSteps() and redoSteps() give them
+    void restoreSteps(std::vector<Step> undo, std::vector<Step> redo) {
+        undo_ = std::move(undo); redo_ = std::move(redo); amendable_ = false; bytes_ = 0;
+        for (auto& s : undo_) bytes_ += s.bytes;
+        trim();
+    }
     const Value& root() const { return root_; }
     uint64_t seq() const { return seq_; }
 
