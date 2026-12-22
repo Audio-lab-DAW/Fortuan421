@@ -76,8 +76,13 @@ def main():
         pg.mouse.wheel(0, 120)
         pg.screenshot(path=os.path.join(a.out, 'web-frame.png'))
         pg.keyboard.press('Control+KeyP')
+        # the key waits behind the frames still being drawn (a slow machine: several seconds): first the loop has to stop, then it has to stay stopped
+        t_end = time.time() + 15
         time.sleep(1.0)
         s3 = stats()
+        while (s3.get('animating', True) or s3.get('looping', True)) and time.time() < t_end:
+            time.sleep(0.25)
+            s3 = stats()
         time.sleep(1.0)
         s4 = stats()
         check(not s4.get('animating', True) and not s4.get('looping', True) and s4['frames'] == s3['frames'],
