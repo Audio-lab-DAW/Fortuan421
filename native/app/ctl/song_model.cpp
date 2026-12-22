@@ -88,6 +88,13 @@ std::string SongModel::pid(const std::string& id) {
   return id;
 }
 
+std::vector<std::pair<std::string, std::string>> SongModel::returns() {
+  std::vector<std::pair<std::string, std::string>> r;
+  if (auto* s = fArr.song())
+    for (auto& t : s->tracks) if (t.kind == "return") r.push_back({t.id, t.name});
+  return r;
+}
+
 CParam SongModel::param(const std::string& id) {
   CParam p;
   auto* s = fArr.song();

@@ -20,6 +20,8 @@ class Controllers {
   ui::Window& window() { return fWin; }
   ui::View* openWindow();      // the Controllers window (devices on/off, mappings)
   ui::View* openPush();        // the Push window
+  ui::View* openPushEditor(const std::string& control = "");  // what the Push's buttons do and how they light
+  frame::AppFrame& frame() { return fFr; }
 
  private:
   class Clock;

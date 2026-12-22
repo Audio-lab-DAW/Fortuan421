@@ -48,6 +48,18 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
   a line to the user. Stop all controllers is remembered (`midi.stopAll`).
 - Tests on the whole app: `tests/push_app_test.cpp` (the Push), `tests/learn_app_test.cpp` (links, pictures `app/controllers.png`), `tests/surfaces_app_test.cpp` (templates, Mackie, HUI, Launchpad X, APC40).
 
+## Push buttons, lights and the Push editor (22 Dec 2026)
+- As in the old app: lower row = the 8 tracks in their colours (tap selects, the selected one glows), upper row = arm (red), or mute (yellow) /
+  solo (green) after Mute or Solo. Tap Tempo taps the tempo. Pan & Send in the Mixer: pans, then the sends to each return; Volume goes back.
+- Lights: usable = full brightness (127), on = a quick wave (0, 1, 127), no job = dark. `PushGlow::next` says when a light changes, so a glow
+  wakes the app only then and sends one message, without working out the rest (`Push1::stepGlows`). Meters and the beat are left alone (`Want::own`).
+- `push_map.*`: the controls (places in mm), the actions, the built-in table and the user's settings (Prefs `midi.pushMap`, same text as the old
+  editor's file). Layers: always, Shift / Select / Delete held, one pad mode, one knob mode; the most special one wins. An action is a Push function
+  or any app command (`cmd:<id>`). A release goes to what the press started.
+- `push_editor.*`: the window (command `ctl.pushEditor`, Controllers window, right-click a button in the Push window).
+- The hub's echo guard: 127 and 0 are both a press or release and a step of a glowing light, so they count as the finger unless other lights came
+  back in the same second. Otherwise a press within 50 ms of a light step was lost.
+
 ## Chord Match and the drum step lane (task NUI12b)
 - **Presets on the pads** (`push1_sets.cpp`): hold Note (250 ms or the hold time) or Chord Match menu > Presets on the Push pads. Top two rows =
   groups, then the open group's presets, bottom row = the loaded preset's first eight chords. Shift + pad = favourite, Octave scrolls, knob 1 = group,

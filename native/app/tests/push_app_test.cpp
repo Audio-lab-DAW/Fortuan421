@@ -13,6 +13,8 @@
 #include "core/app_core.h"
 #include "ctl/controllers.h"
 #include "ctl/push1.h"
+#include "ctl/push_editor.h"
+#include "ctl/push_map.h"
 #include "devices/catalog.h"
 #include "json.h"
 #include "include/core/SkCanvas.h"
@@ -92,15 +94,15 @@ int pushAppChecks(const std::string& out) {
   auto value = [&](const std::string& pid) { return song::findKnob(S->value().get("tracks"), pid).value; };
 
   // ---- tracks: both ways
-  press(Row1 + 1);
-  check(A->selTrack == 1, "an upper button selects the track in the app");
+  press(Row2 + 1);
+  check(A->selTrack == 1, "a lower button selects the track in the app");
   A->selectTrack(2);
   frames(3);
-  check(p->button(Row1 + 2) == kGreen && has(p->lcd()[3], "Sampler"), "a track clicked in the app shows on the Push");
+  check(p->glows(Row2 + 2) && has(p->lcd()[3], "Sampler"), "a track clicked in the app shows on the Push");
+  press(Row2 + 1);
   press(Row1 + 1);
-  press(Row2 + 1);
-  check(A->armTrack == S->tracks[1].id && p->button(Row2 + 1) == kPadRed, "a lower button arms the track in the app");
-  press(Row2 + 1);
+  check(A->armTrack == S->tracks[1].id && p->button(Row1 + 1) == kRed, "an upper button arms the track in the app");
+  press(Row1 + 1);
   check(A->armTrack.empty(), "and disarms it");
 
   // ---- the instrument's knobs
@@ -148,9 +150,9 @@ int pushAppChecks(const std::string& out) {
   u0 = undoSteps();
   cc(Shift, 127); cc(Swing, 120); frames(1); cc(Swing, 120); cc(Shift, 0); frames(60);
   check(S->masterDb < mdb - 0.5 && undoSteps() == u0 + 1, "Shift + Swing knob: the master volume, one step");
-  press(Mute); press(Row2);
-  check(S->tracks[0].mute, "the lower row mutes in the app");
-  press(Row2); press(Mute);
+  press(Mute); press(Row1);
+  check(S->tracks[0].mute, "the upper row mutes in the app");
+  press(Row1); press(Mute);
   press(p1::Device);
 
   // ---- key, metronome, transport
@@ -163,12 +165,12 @@ int pushAppChecks(const std::string& out) {
   check(app->frame().prefs.flag("midi.metronome"), "Metronome");
   press(Metro);
   press(Play);
-  check(A->playing() && p->button(Play) == kLit, "Play");
+  check(A->playing() && p->glows(Play), "Play");
   A->togglePlay(); frames(3);
-  check(p->button(Play) == kDim, "stopped in the app: the light follows");
+  check(!p->glows(Play) && p->button(Play) == kFull, "stopped in the app: the light follows");
 
   // ---- pads reach Capture
-  press(Row1 + 1);
+  press(Row2 + 1);
   const size_t heard = midiwin::hub().ring.notes().size();
   pad(0, true); pad(0, false);
   check(midiwin::hub().ring.notes().size() == heard + 1, "notes played on the pads can be captured");
@@ -197,7 +199,7 @@ int pushAppChecks(const std::string& out) {
   press(AddFx);
   press(p1::Select);
   check(S->trackValue(t).get("fx").size() == 1, "Add Effect puts an effect on it");
-  press(Row1 + 1);
+  press(Row2 + 1);
   press(p1::Device);
   if (p->page() != Push1::Page::Device) press(p1::Device);
   cmds::addEffect(*app, 1, "comp");
@@ -324,6 +326,64 @@ int pushAppChecks(const std::string& out) {
   if (pw) win.closeLayer(pw);
   midiwin::openChordMatch(win, ch);
   shot("chord-pads.png");
+  while (win.layers().size()) win.closeLayer(win.layers().back());
+
+  // ---- the Push editor: the picture, a button chosen by a click, its action and light changed, tried on the Push
+  {
+    auto* ed = static_cast<ctl::PushEditor*>(app->controllers()->openPushEditor());
+    frames(3);
+    auto click = [&](const char* id) {
+      const SkRect w = ed->picture()->winRect(), r = ed->picture()->rectOf(*ctl::pushControl(id));
+      for (auto k : {PointerEvent::Down, PointerEvent::Up}) app->pointer({k, w.left() + r.centerX(), w.top() + r.centerY(), 0, 1, 0});
+      frames(3);
+    };
+    std::string missing;
+    for (auto& a : ctl::pushActions())
+      if (a.cmd && !app->controllers()->frame().cmds.find(a.cmd)) missing += std::string(" ") + a.cmd;
+    check(missing.empty(), "every action that is an app command exists" + missing);
+    click("user");
+    check(ed->selected() == "user", "a click on the picture chooses the button");
+    ctl::PushEntry e;
+    e.action = "cmd:view.themeNext";
+    e.lights = true;
+    e.off = {ctl::PushLight::Steady, 1, 4};
+    e.on = {ctl::PushLight::Wave, 4, 4};
+    app->controllers()->hub().pushMap().set("all|", "user", e);
+    frames(3);
+    shot("push-editor.png");
+    auto menu = [&](size_t which, const char* file) {  // opens the editor's which-th drop-down
+      std::vector<ui::Button*> drops;
+      std::function<void(ui::View*)> walk = [&](ui::View* v) {
+        if (v->describe().find("\xE2\x96\xBE") != std::string::npos) { drops.push_back(static_cast<ui::Button*>(v)); return; }  // not its label too
+        for (auto& c : v->children()) walk(c.get());
+      };
+      walk(ed);
+      const size_t n = win.layers().size();
+      if (which < drops.size()) drops[which]->onClick();
+      frames(3);
+      shot(file);
+      const bool ok = win.layers().size() == n + 1;
+      while (win.layers().size() > n) win.closeLayer(win.layers().back());
+      return ok;
+    };
+    check(menu(1, "push-editor-actions.png") && menu(2, "push-editor-lights.png"), "the action and light menus open");
+    const std::string theme = win.theme().id;
+    press(p1::User);
+    check(win.theme().id != theme, "the button runs the app's command");
+    ed->setLayer("all|shift");
+    ed->select("play");
+    frames(3);
+    shot("push-editor-shift.png");
+    ed->setLayer("all|");
+    ed->picture()->play = true;
+    click("metro");
+    const bool met = p->glows(Metro) || p->button(Metro) != kFull;
+    check(ed->selected() == "play" && met, "Play it: a click presses the Push's button");
+    ed->picture()->play = true;
+    click("metro");
+    app->controllers()->hub().pushMap().resetAll();
+    win.closeLayer(ed);
+  }
   app->controllers()->hub().setMidi(nullptr);
   check(!ch.showPresetsOnPads, "the Push goes: its presets page goes with it");
   return gFails;

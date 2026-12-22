@@ -16,6 +16,7 @@
 
 #include "ctl/arp.h"
 #include "ctl/hub.h"
+#include "ctl/push_map.h"
 
 namespace fn::ctl {
 
@@ -64,6 +65,7 @@ class Push1 : public Surface {
   // ---- what the Push shows now (the app's Push window mirrors it cell for cell)
   const std::array<std::string, 4>& lcd() const { return fSentLine; }
   uint8_t pad(int i) const { return fSentPad[i]; }   // i 0..63, bottom-left first
+  bool glows(int cc) const { return fGlow.count(cc) > 0; }  // the light moves by itself: what it stands for is on
   uint8_t button(int cc) const { return fSentBtn[cc & 127]; }
   enum class Mode : uint8_t { Note, Drum, Session, Mixer, Chord };  // Chord = Chord Match on the pads (Shift + Note)
   enum class Page : uint8_t { Device, Volume, Pan, Scales, Repeat, Browser, Hold, Sets };  // Sets = Chord Match presets on the pads
@@ -95,7 +97,6 @@ class Push1 : public Surface {
   const Opts& opts() const { return fO; }
   void setOpts(const Opts& o);
   void reloadOpts() { loadOpts(); paint(); }  // Settings changed (brightness, hold time)
-  std::function<void()> onPaint;  // something the Push shows changed (the app's Push window repaints)
 
  private:
   struct Want {
@@ -103,7 +104,8 @@ class Push1 : public Surface {
     std::array<uint8_t, 64> pad{};
     std::array<bool, 64> padRaw{};
     std::array<uint8_t, 128> btn{};
-    std::array<uint8_t, 128> btnAnim{};  // 0 steady, 1 pulse, 2 blink
+    std::array<bool, 128> own{};         // this light is a meter or a beat: sent as it is
+    std::map<int, PushGlow> glow;        // lights that move by themselves
     std::array<uint8_t, 64> padAnim{};   // 0 steady, 1 pulse, 2 blink
   };
   void paint();
@@ -121,7 +123,13 @@ class Push1 : public Surface {
   void padMsg(int note, int vel, bool on);
   void encoder(int cc, int raw);
   void touch(int note, bool on);
-  void button(int cc, bool down);
+  void button(int cc, bool down);     // what the Push editor says the button does
+  void press(int cc, bool down);      // what a button does built in
+  void act(const PushControl& c, const std::string& action, bool down);
+  bool actionOn(const PushControl& c, const std::string& action, const Want& w) const;
+  std::vector<std::string> layers() const;
+  void wantLights(Want& w);
+  void stepGlows(double now);
   void releaseHold(int cc);
   void openBrowser(int kind);
   void closeBrowser();
@@ -172,7 +180,12 @@ class Push1 : public Surface {
   bool fRepeatPage = false; // arp settings shown
   bool fShift = false, fSelectHeld = false, fAccent = false;
   int fOct = 2;
-  int fLower = 0;           // lower row: 0 arm, 1 mute, 2 solo
+  int fRow = 0;             // upper row: 0 arm, 1 mute, 2 solo
+  std::string fRet;         // Pan & Send in the Mixer: the return on the knobs ("" = pans)
+  std::string fHeldMod;     // Select or Delete held: a layer of the Push editor
+  std::map<int, std::string> fPressed;  // remapped buttons held: what they started
+  std::map<int, PushGlow> fGlow;
+  double fGlowAt = -1;
   int fTrackBank = 0;       // first of the 8 tracks the knobs / upper row / Mixer pads show
   int fScene = 0;           // first scene row in Session mode
   int fDevice = -1;         // device index on the selected track (-1 = first that is not the track's own)

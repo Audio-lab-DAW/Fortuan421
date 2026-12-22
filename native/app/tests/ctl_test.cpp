@@ -136,6 +136,13 @@ struct Fake : Model {
     }
     return &cmHub;
   }
+  std::vector<std::string> ran;
+  int undos = 0, redos = 0;
+  void undo() override { undos++; }
+  void redo() override { redos++; }
+  void runCommand(const std::string& id) override { ran.push_back(id); }
+  bool commandOn(const std::string& id) override { return id == "view.test" && ran.size() % 2; }
+  std::vector<std::pair<std::string, std::string>> returns() override { return {{"r1", "Hall"}, {"r2", "Echo"}}; }
   int scenes() override { return 4; }
   Slot slot(int t, int s) override { return t == 0 && s == 0 ? Slot::Playing : t < 3 && s < 2 ? Slot::Stopped : Slot::Empty; }
   void launch(int t, int s) override { launched.push_back({t, s}); }
@@ -341,18 +348,18 @@ int main(int argc, char** argv) {
   m.inject("in:p1", {0xB0, p1::Volume, 127});
   check(p->mode() == Push1::Mode::Note && !model.mixer, "Volume again: Mixer closes, back to the device");
 
-  // ---- lower row: arm / mute / solo
-  m.inject("in:p1", {0xB0, p1::Row2 + 2, 127});
-  check(model.ts[2].arm && p->button(p1::Row2 + 2) == p1::kPadRed, "lower row arms the track (red)");
+  // ---- upper row: arm / mute / solo
+  m.inject("in:p1", {0xB0, p1::Row1 + 2, 127});
+  check(model.ts[2].arm && p->button(p1::Row1 + 2) == p1::kRed, "upper row arms the track (red)");
   m.inject("in:p1", {0xB0, p1::Mute, 127});
-  m.inject("in:p1", {0xB0, p1::Row2 + 3, 127});
-  check(model.ts[3].mute, "Mute + lower row mutes");
+  m.inject("in:p1", {0xB0, p1::Row1 + 3, 127});
+  check(model.ts[3].mute, "Mute + upper row mutes");
   m.inject("in:p1", {0xB0, p1::Mute, 127});
-  m.inject("in:p1", {0xB0, p1::Row2 + 2, 127});
+  m.inject("in:p1", {0xB0, p1::Row1 + 2, 127});
 
   // ---- drum kit: the kit's pad colours, pads play 36..
-  m.inject("in:p1", {0xB0, p1::Row1 + 1, 127});
-  check(model.sel == 1 && p->mode() == Push1::Mode::Drum, "upper row selects the drum kit: Drum mode");
+  m.inject("in:p1", {0xB0, p1::Row2 + 1, 127});
+  check(model.sel == 1 && p->mode() == Push1::Mode::Drum, "lower row selects the drum kit: Drum mode");
   check(p->pad(1) == p1::colorOf(0xff9a30) && p->pad(0) == p1::shade(p1::colorOf(0xff3030), -1) && p->pad(3) == 0,
         "kit pads in their type colours (selected pale, empty dark)");
   model.notes.clear();
@@ -373,7 +380,7 @@ int main(int argc, char** argv) {
   m.inject("in:p1", {0x90, 36, 100});
   m.inject("in:p1", {0x80, 36, 0});
   check(p->pad(56) == 2 && p->pad(63) == 1, "step lane follows the selected pad (kick has no steps)");
-  m.inject("in:p1", {0xB0, p1::Row1, 127});
+  m.inject("in:p1", {0xB0, p1::Row2, 127});
 
   // ---- Chord Match on the pads: Shift + Note
   m.inject("in:p1", {0xB0, p1::Shift, 127});
@@ -458,6 +465,100 @@ int main(int argc, char** argv) {
   m.inject("in:p1", {0xB0, p1::Play, 127});
   check(!model.play_ && model.beat_ == 8, "double Play: stop and back to where it started");
   now += 1;
+
+  // ---- lights: usable = full and steady, on = a quick wave, nothing to do = dark; the lower row in the track colours
+  hub.appChanged();
+  check(p->button(p1::Undo) == p1::kFull && !p->glows(p1::Undo) && p->button(p1::Double) == 0, "a button you can use is at full brightness, one without a job dark");
+  check(p->glows(p1::Device) && !p->glows(p1::Volume), "what is on glows");
+  check(p->button(p1::Row2 + 1) == p1::colorOf(0xff5a3c) && p->glows(p1::Row2) && !p->glows(p1::Row2 + 1), "lower row: track colours, the selected one glows");
+  {
+    const size_t sent0 = m.sent.size();
+    std::set<int> lv;
+    for (int i = 0; i < 60; i++) { advance(0.02); lv.insert(p->button(p1::Device)); }
+    const size_t sent = m.sent.size() - sent0;
+    check(lv == std::set<int>{0, 1, 127} && sent < 60, "the wave steps dark, dim, bright and sends little (" + std::to_string(sent) + " messages in 1.2 s)");
+  }
+  // ---- Tap Tempo, sends, layers and the Push editor's settings
+  model.bpm_ = 90;
+  for (int i = 0; i < 4; i++) { m.inject("in:p1", {0xB0, p1::Tap, 127}); m.inject("in:p1", {0xB0, p1::Tap, 0}); advance(0.4); }
+  check(std::fabs(model.bpm_ - 150) < 2, "Tap Tempo taps the tempo (" + std::to_string(model.bpm_) + ")");
+  auto hit = [&](int cc) { m.inject("in:p1", {0xB0, (uint8_t)cc, 127}); m.inject("in:p1", {0xB0, (uint8_t)cc, 0}); };
+  model.bpm_ = 100;
+  m.inject("in:p1", {0xB0, p1::Shift, 127});
+  hit(p1::Tap);
+  m.inject("in:p1", {0xB0, p1::Shift, 0});
+  check(model.bpm_ == 101, "Shift + Tap Tempo: one BPM up");
+  hit(p1::Volume); hit(p1::Pan);
+  check(has(lcd(p, 3), "Pan") && p->mode() == Push1::Mode::Mixer, "Pan & Send in the Mixer: the pans");
+  hit(p1::Pan);
+  check(has(lcd(p, 3), "Send Hall"), "again: the sends to the first return");
+  m.inject("in:p1", {0xB0, 71, 10});
+  check(model.vals.count("t:t0:sd-r1") && model.vals["t:t0:sd-r1"] > .25, "knob 1 turns that send");
+  hit(p1::Pan); hit(p1::Pan);
+  check(has(lcd(p, 3), "Pan") && !has(lcd(p, 3), "Send"), "after the last return: the pans again");
+  hit(p1::Volume);
+  check(p->mode() == Push1::Mode::Mixer && has(lcd(p, 3), "Mixer"), "Volume: back to the volumes, the Mixer stays");
+  hit(p1::Volume);
+  check(p->mode() == Push1::Mode::Note && !model.mixer, "Volume again closes it");
+  {
+    PushMap& map = hub.pushMap();
+    PushEntry e;
+    e.action = "cmd:view.test";
+    e.lights = true;
+    e.off = {PushLight::Steady, 1, 4};
+    e.on = {PushLight::Blink, 4, 3};
+    map.set("all|", "user", e);
+    check(p->button(p1::User) == 1, "a setting of your own: the dark User button lights dim");
+    hit(p1::User);
+    check(model.ran == std::vector<std::string>{"view.test"}, "and runs an app command");
+    hub.appChanged();
+    check(p->glows(p1::User), "the command is on: it blinks");
+    PushEntry s;
+    s.action = "undo";
+    map.set("all|shift", "play", s);
+    const bool was = model.play_;
+    m.inject("in:p1", {0xB0, p1::Shift, 127});
+    m.inject("in:p1", {0xB0, p1::Play, 127});
+    m.inject("in:p1", {0xB0, p1::Shift, 0});  // Shift let go first: the release still goes to what the press started
+    m.inject("in:p1", {0xB0, p1::Play, 0});
+    check(model.undos == 1 && model.redos == 0 && model.play_ == was, "with Shift held Play is now Undo, not Redo and not Play");
+    s.action = "none";
+    map.set("k:vol|", "undo", s);
+    hit(p1::Undo);
+    hit(p1::Volume);
+    check(p->button(p1::Undo) == 0, "in one knob mode only: dark there");
+    hit(p1::Undo);
+    hit(p1::Volume);
+    check(model.undos == 2 && p->button(p1::Undo) == p1::kFull, "and works as before elsewhere");
+    const std::string file = map.text();
+    check(map.count() == 3, "three settings");
+    map.resetAll();
+    check(map.count() == 0 && p->button(p1::User) == 0, "reset: built in again");
+    check(map.load(file) && map.count() == 3 && map.own("all|", "user")->on == e.on, "saved to a file and loaded again");
+    map.setOn(false);
+    check(p->button(p1::User) == 0, "switched off: built in, the settings are kept");
+    map.setOn(true);
+    check(!map.load("{\"v\":1}") && !map.load("nonsense") && map.count() == 3, "another file changes nothing");
+    // a file of the old app's Push 1 editor: its whole table, with one button the user changed
+    check(map.load(R"({"v":1,"grid":{},"map":{"all|":{"play":{"a":"play","on":{"v":4,"wv":1,"ws":4},"off":{"v":4}},
+        "undo":{"a":"play","on":{"v":4,"wv":1,"ws":4},"off":{"v":4}}}}})") && map.count() == 1 && map.own("all|", "undo")->action == "play",
+          "a file of the old Push 1 editor: only what differs is a setting");
+    map.resetAll();
+  }
+  check(pushControl("play") && pushButton(p1::Play) == pushControl("play"), "controls by id and by CC");
+  {
+    PushGlow g;
+    g.levels = {0, 1, 127};
+    g.period = .6;
+    bool good = true;
+    double t = 100;
+    for (int i = 0; i < 24; i++) {
+      const double n = g.next(t);
+      good &= n > t && g.at(n + 1e-4) != g.at(n - 1e-4);
+      t = n + 1e-4;
+    }
+    check(good, "a glow wakes only when its light changes");
+  }
 
   // ---- Pads brightness: ordinary colours dim, played pads keep their shade
   {

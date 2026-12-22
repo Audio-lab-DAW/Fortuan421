@@ -49,6 +49,8 @@ struct Device {
   int count = 0, echoes = 0;
 };
 
+class PushMap;
+
 class Hub {
  public:
   // clock: seconds, monotonic (the frame clock's base is fine). prefs may be null (tests).
@@ -85,6 +87,7 @@ class Hub {
   Maps& maps() { return fMaps; }  // what each control moves, MIDI learn
   Follow& follow() { return fFollow; }         // the device, 8 knobs and 8 tracks that templates and surfaces work on
   Templates& templates() { return fTemplates; }
+  PushMap& pushMap() { return *fPushMap; }     // what the Push 1's buttons do and how they light
   // where the mixing surfaces and grids stand, shared, so an extender stays beside its main unit
   struct Desk { int first = 0; bool plug = false; int grid = 0; } desk;
   int surfaces(const std::string& profile) const;  // how many of a kind are on
@@ -99,6 +102,10 @@ class Hub {
   std::function<void()> onActivity;
   std::function<void(const std::string&)> say;  // a line for the user (linked, a device was stopped)
 
+  // the app's pictures of the Push: called when its lights or screen changed (by the view that listens)
+  std::map<const void*, std::function<void()>> pushPaint;
+  void paintPush() { for (auto& [who, f] : pushPaint) f(); }
+  std::function<void(const std::string& control)> editPush;  // opens the Push editor at a button
   std::function<void()> onChanged;   // device list, on/off or a mapping changed (Controllers window repaints)
   std::string status() const;        // one line: "Core MIDI: 2 devices, Push 1 on"
 
@@ -123,6 +130,7 @@ class Hub {
   Maps fMaps;
   Follow fFollow;
   Templates fTemplates;
+  std::unique_ptr<PushMap> fPushMap;
   std::map<std::string, std::pair<int, int>> fPads;  // template pads held: message -> (track, pitch)
   std::unordered_map<uint32_t, double> fEcho;  // short messages sent, and when
   bool fStopped = false;
