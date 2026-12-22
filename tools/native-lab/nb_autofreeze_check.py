@@ -43,7 +43,7 @@ rms = lambda x: float(np.sqrt(np.mean(x * x))) if len(x) else 0.0
 
 class Song:
     """an engine with the song, its recordings in a folder of their own"""
-    def __init__(self, name, s, least=0.0002):
+    def __init__(self, name, s, least=0.00002):   # so low that every track counts as heavy, on a fast machine too
         self.dir = os.path.join(out, name + "-frz"); self.least = least; self.scene = s
         for f in os.listdir(self.dir) if os.path.isdir(self.dir) else []: os.remove(os.path.join(self.dir, f))
         self.E = engine(name); self.E.cmd(cmd="open", rate=SR, buffer=128); self.E.cmd(cmd="project", path=put(s)); self.E.cmd(cmd="twobuf", on=True, aheadMs=40)
@@ -116,10 +116,11 @@ if not SAN:
     # Play began), so an echo there lies up to 2.7 ms off, live too. Every later pass is the same again, so the match is asked from the
     # second jump on. The acid's oscillator runs on where it was, so its waves lie elsewhere in every pass, live too: the exact match is asked of the
     # clip track, with an echo that rings from the loop's end into its start
+    # one whole pass: the Stop after it falls a few ms earlier or later in every run
     tail = copy.deepcopy(solo); tail["nodes"] = [node(tail, "loop")]; tail["inputs"]["@master"] = [{"from": "loop"}]; tail["nodes"][0]["aclips"][0].update(at=2, dur=1.2)
     tail["nodes"][0]["fx"] = [{"type": "delay", "p": {"sync": "1/8", "feedback": 60, "mix": 40, "lowcut": 200, "highcut": 6000}}]
     x, f2, _ = loop("tailf", True, tail); y, _, _ = loop("taill", False, tail)
-    one = int(3 * FPB); k = 2 * one; n = min(len(x), len(y)); d = db(rms(x[k:n] - y[k:n]) / rms(y[k:n]))
+    one = int(3 * FPB); k = 2 * one; n = min(len(x), len(y), k + one); d = db(rms(x[k:n] - y[k:n]) / rms(y[k:n]))
     check(f2 == ["loop"] and d < -40 and n - k > SR, "a loop from recordings is the loop played live, echoes over the wrap too", {"dB": d, "s": round((n - k) / SR, 2)})
     big = lambda x: float(np.abs(np.diff(x[int(5.1 * FPB):], axis=0)).max()); check(big(a) < 1.15 * big(b) + 0.01, "no click where it wraps", [round(big(a), 3), round(big(b), 3)])
 
