@@ -528,6 +528,12 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   if (t && !fArm.isEmpty() && fP->screen()->armTrack == t->id) lit.lamp(fArm, 0xffef4b4b);
   const bool guard = !fGuardR.isEmpty() && fP->guardOn();
   if (guard) lit.lamp(fGuardR, th.onTop);
+  if (!fMonoR.isEmpty() && fP->checkOn) {  // the Master's listening buttons and the mix that is on
+    if (fP->checkOn(Mono)) lit.lamp(fMonoR, th.warn);
+    if (fP->checkOn(Dim)) lit.lamp(fDimR, th.warn);
+    if (fP->checkOn(Swap)) lit.lamp(fSwapR, th.warn);
+    if (!fAR.isEmpty() && fP->mixAB() >= 0) lit.lamp(fP->mixAB() ? fBR : fAR, th.onTop);
+  }
   lit.ready();
   lit.halo(b);
   c->drawRRect(card, strokeP(pageC(0xff0c0d10)));
