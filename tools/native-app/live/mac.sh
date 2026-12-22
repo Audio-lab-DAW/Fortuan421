@@ -16,7 +16,7 @@ export HOME="$D/home" CFFIXED_USER_HOME="$D/home"   # the key helper goes to the
 FN_LIVE_PRESS=1 FN_UPDATE_NO_START=1 DYLD_INSERT_LIBRARIES="$D/enter.dylib" "$BIN" > "$D/app.log" 2>&1 & P=$!
 rc=running
 for i in $(seq 150); do kill -0 $P 2>/dev/null || { rc=0; wait $P || rc=$?; break; }; sleep 2; [ $((i % 5)) = 0 ] && ls "$SET/updates" 2>/dev/null | tr '\n' ' ' || true; done
-echo; tail -5 "$D/app.log"; echo "the old app closed: exit $rc"
+echo; head -8 "$D/app.log"; echo "the old app closed: exit $rc"
 [ "$rc" != running ] || { kill $P; echo "FAIL it never closed"; exit 1; }
 for i in $(seq 60); do [ -f "$SET/updates/result.json" ] && break; sleep 1; done
 cat "$SET/updates/result.json"; echo

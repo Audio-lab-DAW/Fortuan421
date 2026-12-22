@@ -5,11 +5,14 @@ on:
     inputs:
       machine: { type: string, default: own }
       publish: { type: boolean, default: false }
+      menu: { type: string, default: '' }
       only: { type: string, default: both }
       from_run: { type: string, default: '50993957171' }
 permissions:
   contents: read
   actions: read
+env:
+  FN_LIVE_MENU: ${{ inputs.menu }}
 jobs:
   windows:
     if: inputs.only != 'mac'

@@ -2,7 +2,10 @@
 param([string]$Zip)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type 'using System; using System.Runtime.InteropServices; public class U { [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); }'
+Add-Type 'using System; using System.Runtime.InteropServices; public class U { [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr GetMenu(IntPtr h); [DllImport("user32.dll")] static extern IntPtr GetSubMenu(IntPtr m, int i); [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr m);
+  [DllImport("user32.dll")] static extern uint GetMenuItemID(IntPtr m, int i); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuStringW(IntPtr m, uint i, System.Text.StringBuilder s, int n, uint f);
+  public static uint Find(IntPtr h, string t) { var m = GetMenu(h); for (int i = 0; i < GetMenuItemCount(m); i++) { var s = GetSubMenu(m, i); for (int j = 0; j < GetMenuItemCount(s); j++) { var b = new System.Text.StringBuilder(200); GetMenuStringW(s, (uint)j, b, 200, 0x400); if (b.ToString().Replace("&", "").StartsWith(t)) return GetMenuItemID(s, j); } } return 0; } }'
 New-Item -ItemType Directory -Force shots, inst | Out-Null
 function Shot($n) { try { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.X, $b.Y, 0, 0, $i.Size); $i.Save("$pwd\shots\$n.png")
   $k = 900 / $i.Width; $t = New-Object System.Drawing.Bitmap $i, 900, ([int]($i.Height * $k)); $ms = New-Object System.IO.MemoryStream; $t.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
@@ -24,6 +27,7 @@ $p.Refresh(); "window: $($p.MainWindowHandle) '$($p.MainWindowTitle)' responding
 function Files { Get-ChildItem $set -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object { "  $($_.FullName.Substring($set.Length)) $($_.Length)" } }
 Files
 $closed = $false
+if ($env:FN_LIVE_MENU) { $id = [U]::Find($p.MainWindowHandle, 'Check for Updates'); "menu: $id"; [U]::PostMessage($p.MainWindowHandle, 0x111, [IntPtr][int]$id, [IntPtr]0) | Out-Null; Start-Sleep 5; Shot '1b-menu' }
 for ($i = 0; $i -lt 75; $i++) {
   $p.Refresh(); if ($p.HasExited) { $closed = $true; break }
   if ($p.MainWindowHandle -ne 0) { [U]::PostMessage($p.MainWindowHandle, 0x100, [IntPtr]13, [IntPtr]1) | Out-Null; [U]::PostMessage($p.MainWindowHandle, 0x101, [IntPtr]13, [IntPtr]1) | Out-Null }
