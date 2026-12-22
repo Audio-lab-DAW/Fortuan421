@@ -228,11 +228,13 @@ int main(int argc, char** argv) {
   check(!s.payload.empty() && get(prog) == "old program", "nothing in the app has changed before it closes");
   {
     Shop w(out / "w", zip, "99.1", build);
-    check(!w.ready() && w.u.error().find("not 99.1") != std::string::npos, "a package with another version inside is refused: " + w.u.error());
+    const bool wrong = w.ready();
+    check(!wrong && w.u.error().find("not 99.1") != std::string::npos, "a package with another version inside is refused: " + w.u.error());
     const fs::path cut = out / "cut.zip";
     put(cut, get(zip).substr(0, 1000));
     Shop c(out / "c", cut, version, build);
-    check(!c.ready() && !c.u.error().empty(), "a broken zip is refused: " + c.u.error());
+    const bool broken = c.ready();
+    check(!broken && !c.u.error().empty(), "a broken zip is refused: " + c.u.error());
   }
 
   // ---- the old app closes, the new program swaps the files and opens the app
@@ -255,7 +257,8 @@ int main(int argc, char** argv) {
     put(a / "two", "old2");
     put(out / "new" / "one", "new1");
     std::vector<SwapPair> l = {{U(out / "new/one"), U(a / "one")}, {U(out / "new/missing"), U(a / "two")}};
-    check(!swapFiles(l, &err, 0) && get(a / "one") == "old1" && get(a / "two") == "old2" && !leftovers(a), "a failed swap leaves the old files: " + err);
+    const bool half = swapFiles(l, &err, 0);
+    check(!half && get(a / "one") == "old1" && get(a / "two") == "old2" && !leftovers(a), "a failed swap leaves the old files: " + err);
   }
   std::printf("%s\n", gFails ? "FAIL" : "PASS");
   std::fflush(stdout);
