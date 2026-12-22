@@ -14,6 +14,7 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "midiwin/midiwin.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "json.h"
@@ -739,6 +740,110 @@ int main(int argc, char** argv) {
     while (S->undoLabel() != "Copy to Live" && A->undo()) {}
     A->undo();
     check(starts() == songClips, "undo back past every Live edit leaves the song whole");
+  }
+
+  // ---- playing new clips into slots
+  {
+    using Mode = ui::ArrangeScreen::Mode;
+    A->stop();
+    L.reset();
+    A->setMode(Mode::Clips);
+    settle(0.2);
+    ui::ClipsCanvas* K = A->clipsView()->canvas();
+    ui::SlotRec& R = A->hSlotRec();
+    const std::string sc = S->addScene("Rec");
+    A->edited(false);
+    int col = -1;
+    const auto cols = K->cols();
+    for (size_t i = 0; i < cols.size() && col < 0; ++i) if (S->tracks[cols[i]].kind != "audio") col = (int)i;
+    const std::string t1 = S->tracks[cols[col]].id;
+    int row = -1;
+    for (size_t i = 0; i < K->rows().size(); ++i) if (S->ses.scenes[K->rows()[i]].id == sc) row = (int)i;
+    K->ox = 0;
+    K->oy = std::max(0.f, row * (ui::ClipsCanvas::kCellH + ui::ClipsCanvas::kGap) - 100);
+    K->invalidate();
+    settle(0.1);
+    auto cell = [&] { SkRect r = K->cellRect(col, row), w = K->winRect(); return SkPoint{w.left() + r.centerX(), w.top() + r.centerY()}; };
+    click(cell());
+    check(!R.active() && !S->ses.slot(t1, sc), "a click on an empty slot of a track that is not armed records nothing");
+    { SkRect r = K->armRect(col), w = K->winRect(); click({w.left() + r.centerX(), w.top() + r.centerY()}); }
+    check(A->armed(t1), "the round button at the top of a column arms its track");
+    check(K->recordable(cols[col]), "an armed instrument track shows record dots");
+    shot("record-dots");
+    const size_t steps = S->history().undoSteps().size();
+    R.bars = 1;
+    A->locate(0);
+    now += 1;
+    click(cell());
+    settle(0.1);
+    check(R.on(t1, sc) && A->playing() && L.only(), "a click on the dot starts a take, on its own when stopped");
+    auto play = [&](int p, double at, double l) {  // through the app's own note path, at beats counted from the start of the take
+      while (A->beatNow() < at - 1e-9 && A->playing()) frame();
+      midiwin::hub().onNote(t1, p, 0.8f, true, at, 0);
+      while (A->beatNow() < at + l && A->playing()) frame();
+      midiwin::hub().onNote(t1, p, 0, false, at + l, 0);
+    };
+    play(60, 0.5, 0.5);
+    shot("record-take");
+    play(64, 2, 0.75);
+    check(S->tracks[S->trackIndex(t1)].clips.size() > 0 && S->ses.slot(t1, sc)->notes.empty(), "the notes wait for the end of the take");
+    const size_t log0 = gLog.size();
+    while (R.active() && A->playing()) frame();
+    const song::SlotClip* k = S->ses.slot(t1, sc);
+    check(k && k->len == 4 && k->notes.size() == 2 && std::fabs(k->notes[0].s - 0.5) < 0.05 && k->notes[0].p == 60 && std::fabs(k->notes[1].l - 0.75) < 0.05, "one bar ends by itself with both notes at their beats");
+    check(A->playing() && L.state(t1) && L.state(t1)->playing == sc, "and plays on");
+    double sentAt = 1e9;
+    for (size_t i = log0; i < gLog.size(); ++i) if (gLog[i].track == t1 && gLog[i].node.find("\"p\"") != std::string::npos) { sentAt = gLog[i].at; break; }
+    check(sentAt < 4 + 1e-6, "the engine has the notes before the second pass starts (" + std::to_string(sentAt) + ")");
+    check(S->history().undoSteps().size() == steps + 1 && S->slotValue(t1, sc).get("rec").isNull() && S->slotValue(t1, sc).get("lg").isNull(), "one undo step, nothing left of the take's marks");
+
+    // overdub
+    SkRect db;
+    R.overdub = true;
+    const double base = std::ceil(A->beatNow() / 4) * 4;
+    play(67, base + 1, 0.5);
+    k = S->ses.slot(t1, sc);
+    check(k->notes.size() == 3 && std::any_of(k->notes.begin(), k->notes.end(), [](auto& n) { return n.p == 67 && std::fabs(n.s - 1) < 0.05; }), "Overdub adds what you play at its place in the loop");
+    play(69, base + 6, 0.5);
+    check(S->ses.slot(t1, sc)->notes.size() == 4 && S->history().undoSteps().size() == steps + 2, "more of it is the same undo step");
+    R.overdub = false;
+    play(70, base + 9, 0.25);
+    check(S->ses.slot(t1, sc)->notes.size() == 4, "off: nothing is added");
+
+    // open length, ended by a second click, while playing
+    const std::string sc2 = S->addScene("Rec 2");
+    A->edited(false);
+    settle(0.1);
+    ++row;
+    R.bars = 0;
+    click(cell());
+    check(R.active() && !R.running() && L.state(t1)->queued == sc2, "while playing a take waits for the launch point");
+    while (!R.running() && A->playing()) frame();
+    const double t0 = L.state(t1)->since;
+    play(62, t0 + 1, 0.5);
+    play(65, t0 + 5, 0.5);
+    click(cell());
+    k = S->ses.slot(t1, sc2);
+    check(!R.active() && k && k->len == 8 && k->notes.size() == 2 && std::fabs(k->notes[1].s - 5) < 0.05, "Open ends with a second click, rounded up to whole bars");
+
+    // Stop ends a take as it is
+    const std::string sc3 = S->addScene("Rec 3");
+    A->edited(false);
+    settle(0.1);
+    ++row;
+    R.bars = 2;
+    A->stop();
+    A->locate(0);
+    click(cell());
+    play(60, 1, 0.5);
+    A->stop();
+    k = S->ses.slot(t1, sc3);
+    check(!R.active() && k && k->len == 8 && k->notes.size() == 1, "Stop keeps what was played");
+    A->undo();
+    check(!S->ses.slot(t1, sc3), "undo takes the take away");
+    A->arm(t1, false);
+    L.reset();
+    A->setMode(Mode::Arrangement);
   }
 
   // ---- Latency

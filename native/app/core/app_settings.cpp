@@ -163,6 +163,8 @@ void AppCore::wireSettings() {
     fArr->setGridStyle(false, p.text("arrange.gridAfter"));
     fArr->setGridStyle(true, p.text("arrange.gridDock"));
   };
+  if (const std::string b = p.text("clips.recordBars"); !b.empty()) fArr->hSlotRec().bars = std::clamp(std::atoi(b.c_str()), 0, 8);
+  fArr->hSlotRec().overdub = p.text("clips.overdub") == "on";
   fArr->live()->pads = p.text("live.pads") != "off";
   wheel();
   fArr->onPref = [this](const char* key, const std::string& v) { if (fFrame->prefs.text(key) != v) fFrame->prefs.set(key, frame::Json(v)); };

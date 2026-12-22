@@ -333,6 +333,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void hCommand(const std::string& id) override { if (runCmd) runCmd(id); }
   bool hCommandOn(const std::string& id) override { return cmdOn && cmdOn(id); }
   void hLiveChanged() override;
+  bool hArmed(const std::string& track) override { return armed(track); }
+  void hArm(const std::string& track, bool on) override { arm(track, on); }
+  SlotRec& hSlotRec() override { return fSlotRec; }
+  void hPref(const char* key, const std::string& value) override { if (onPref) onPref(key, value); }
   void hRestoreLoop() override { if (fSong) fEngine->setLoop(fSong->loopOn && !fLaunch.only(), fSong->loopA, fSong->loopB); }  // clip-only play never jumps
   void playButton();                                   // Play while only the dock's loops play: the song, from where it was
   void hPlayFrom(double beat) override { play(beat); }
@@ -371,6 +375,7 @@ class ArrangeScreen : public View, public ClipsHost {
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr;
   ClipsView* fClipsV = nullptr;
   LiveView* fLive = nullptr;
+  SlotRec fSlotRec{this};
   Button *fModeBtn[3] = {nullptr, nullptr, nullptr}, *fDockBtn = nullptr, *fLatBtn = nullptr;
   void layoutMode();
   // the Live page in the timeline (live_page.cpp)

@@ -28,6 +28,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)
   fLive = add<LiveView>(this);  // the Live page's bar, over the timeline while Live is shown
   fLive->setHidden(true);
+  noteTap = [this](const std::string& t, int p, float v, bool on, double beat, int) { return fSlotRec.note(t, p, v, on, beat); };
   fLive->onLook = [this] { fTimeline->invalidate(); if (onPref) onPref("live.pads", fLive->pads ? "on" : "off"); };
   // ---- body: headers | ruler + timeline
   View* body = add<View>();
@@ -175,6 +176,7 @@ void ArrangeScreen::syncLiveTracks() {
 void ArrangeScreen::arm(const std::string& id, bool on) {
   if (id.empty() || !(on ? fArmed.insert(id).second : fArmed.erase(id) > 0)) return;
   if (fHeaders) fHeaders->invalidate();
+  if (fMode == Mode::Clips) fClipsV->canvas()->invalidate();  // red dots in its empty slots
   syncLiveTracks();
   if (onArmed) onArmed();
 }
@@ -201,6 +203,7 @@ bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
   if (playing()) fEngine->stop();
+  fSlotRec.drop();
   if (fPiano && !fPiano->clipId.empty()) fPiano->close();
   fSong = std::move(s);
   fLaunch.bind(fSong.get(), fEngine.get());
@@ -372,6 +375,7 @@ void ArrangeScreen::playButton() {
 }
 void ArrangeScreen::stop() {
   fEngine->stop();
+  fSlotRec.stopped();
   if (fLaunch.transport) {
     const bool only = fLaunch.only();
     fLaunch.stopped(fBeat);
@@ -437,7 +441,8 @@ bool ArrangeScreen::tick(double now) {
     // only move the playhead
     const bool numbers = !pl || now - fLastMeterT >= 1 / 30.0;
     if (numbers) fClock->set(b, fSong->bpm);
-    if (pl) fLaunch.update(b); else if (fLaunch.transport) fLaunch.stopped(b);
+    if (pl) { fLaunch.update(b); fSlotRec.update(b); } else fSlotRec.stopped();
+    if (!pl && fLaunch.transport) fLaunch.stopped(b);
     if (fMode == Mode::Clips) fClipsV->canvas()->beatTo(b);
     if (fDockOn) dock()->present();
     if (fMode == Mode::Live) fLive->beatTo(b, pl);

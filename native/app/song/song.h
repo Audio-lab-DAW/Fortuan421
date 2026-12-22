@@ -253,6 +253,10 @@ class Song {
   bool moveScene(const std::string& id, int dir);
   std::string duplicateScene(const std::string& id);
   int scenesFromSections();                                   // one scene per section with its clips; returns how many
+  // a take played into a slot (clips/slot_rec.h): the empty clip, then its notes; all one undo step
+  bool recordSlot(const std::string& track, const std::string& scene, const std::string& name, double len);
+  bool setSlotTake(const std::string& track, const std::string& scene, const std::vector<Note>& notes, double len, bool done);
+  bool addSlotNote(const std::string& track, const std::string& scene, const Note& n);  // overdub; notes in a row are one step
   bool newSlotClip(const std::string& track, const std::string& scene, double len);  // an empty MIDI loop
   // arrangement clip -> its track's slot, or another track's it fits on (toTrack)
   bool slotFromClip(const std::string& clipId, const std::string& scene, bool move, const std::string& toTrack = "");

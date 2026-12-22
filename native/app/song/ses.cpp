@@ -330,6 +330,64 @@ bool Song::newSlotClip(const std::string& track, const std::string& scene, doubl
   return t.commit();
 }
 
+static Value noteOf(const Note& n) {
+  auto r5 = [](double d) { return N(std::round(d * 1e5) / 1e5); };
+  fm::ObjBuilder o;
+  o.set(K("id"), Str(rid()));
+  o.set(K("p"), N(n.p));
+  o.set(K("s"), r5(n.s));
+  o.set(K("l"), r5(n.l));
+  o.set(K("v"), N(std::round(n.v * 1000) / 1000));
+  return o.build();
+}
+
+bool Song::recordSlot(const std::string& track, const std::string& scene, const std::string& name, double len) {
+  const int ti = trackIndex(track);
+  if (ti < 0 || tracks[ti].bus || tracks[ti].kind == "audio") return false;
+  fm::Tx t = tx("Record into a slot", false);
+  Value s = sesOf(t.root());
+  if (sceneIdx(items(s.get("sc")), scene) < 0) return false;
+  fm::ObjBuilder o;
+  o.set(K("id"), Str("c" + rid()));
+  o.set(K("name"), Str(name));
+  o.set(K("start"), N(0));
+  o.set(K("len"), N(len));
+  o.set(K("off"), N(0));
+  o.set(K("notes"), fm::emptyArr());
+  o.set(K("rec"), N(1));
+  o.set(K("lg"), Str("start"));              // the take begins at its first beat whatever played before
+  if (ses.q <= 0) o.set(K("q"), N(1));       // and on a bar
+  t.set(sesP(), setSlotIn(s, track, scene, o.build(), false));
+  return t.commit();
+}
+
+bool Song::setSlotTake(const std::string& track, const std::string& scene, const std::vector<Note>& notes, double len, bool done) {
+  Value c = slotValue(track, scene);
+  if (!c.isObj()) return false;
+  std::vector<Value> ns;
+  for (const Note& n : notes)
+    if (n.s < len - 1e-6) { Note k = n; k.l = (float)std::min<double>(k.l, len - k.s); ns.push_back(noteOf(k)); }
+  c = with(with(c, "notes", fm::makeArr(std::move(ns))), "len", N(len));
+  if (done) c = without(without(without(c, "rec"), "lg"), "q");
+  if (undoLabel() == "Record into a slot") amendNext();
+  fm::Tx t = tx("Record into a slot", false);
+  t.set(sesP(), setSlotIn(sesOf(t.root()), track, scene, c, false));
+  return t.commit();
+}
+
+bool Song::addSlotNote(const std::string& track, const std::string& scene, const Note& n) {
+  Value c = slotValue(track, scene);
+  if (!c.isObj() || !c.get("notes").isArr()) return false;
+  std::vector<Value> ns = items(c.get("notes"));
+  Note k = n;
+  k.s += (float)num(c.get("off"));
+  ns.push_back(noteOf(k));
+  if (undoLabel() == "Overdub") amendNext();
+  fm::Tx t = tx("Overdub", false);
+  t.set(sesP(), setSlotIn(sesOf(t.root()), track, scene, with(c, "notes", fm::makeArr(std::move(ns))), false));
+  return t.commit();
+}
+
 bool Song::slotFromClip(const std::string& clipId, const std::string& scene, bool move, const std::string& toTrack) {
   int ti, ci;
   if (!findClip(clipId, ti, ci)) return false;

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "clips/slot_rec.h"
 #include "core/ui/widgets.h"
 #include "song/launcher.h"
 #include "song/song.h"
@@ -38,6 +39,10 @@ struct ClipsHost {
   virtual std::vector<std::string> hSelClips() = 0;  // the clips selected in the arrangement
   virtual void hCommand(const std::string& id) = 0;  // a command of the app's registry
   virtual bool hCommandOn(const std::string& id) = 0;
+  virtual bool hArmed(const std::string& track) = 0;  // its record button is on
+  virtual void hArm(const std::string& track, bool on) = 0;
+  virtual SlotRec& hSlotRec() = 0;
+  virtual void hPref(const char* key, const std::string& value) = 0;
 };
 
 // a small modal box with one text field (Enter or OK = done, Esc = cancel); used for renames
@@ -66,6 +71,7 @@ class ClipsCanvas : public View {
   std::function<void()> onSelect;
   void beatTo(double beat);          // the playing cells' progress lines
   void dataChanged() { invalidate(); }
+  bool recordable(int col) const;    // an armed instrument track: its empty slots record
   // geometry (tests drive the real pointer through these)
   static constexpr float kSceneW = 150, kHeadH = 44, kCellW = 108, kCellH = 44, kGap = 4;
   std::vector<int> cols() const;                       // track indexes of the columns
@@ -73,12 +79,13 @@ class ClipsCanvas : public View {
   SkRect cellRect(int col, int row) const;
   SkRect sceneRect(int row) const;
   SkRect stopRect(int col) const;
-  SkRect backRect(int col) const;                      // beside Stop while the track is on the launcher
+  SkRect backRect(int col) const;
+  SkRect armRect(int col) const;     // the record button of an instrument track                      // beside Stop while the track is on the launcher
   SkRect newSceneRect() const;
   float ox = 0, oy = 0;
 
  private:
-  enum class K { None, Cell, Scene, Stop, Back, Head, NewScene };
+  enum class K { None, Cell, Scene, Stop, Back, Arm, Head, NewScene };
   struct Hit { K k = K::None; int col = -1, row = -1; };
   Hit hit(SkPoint p) const;
   void cellMenu(int col, int row, SkPoint at);
@@ -127,7 +134,7 @@ class ClipsView : public View {
   ClipsHost* fH;
   ClipsCanvas* fCanvas;
   ClipBox* fBox;
-  Button *fQ, *fRec;
+  Button *fQ, *fRec, *fLen, *fDub;
 };
 
 // the Live view: one playhead loops a page of N bars with its own clips. The page is edited in the arrangement's own

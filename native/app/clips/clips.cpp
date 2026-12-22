@@ -86,6 +86,12 @@ SkRect ClipsCanvas::cellRect(int col, int row) const {
 SkRect ClipsCanvas::sceneRect(int row) const { return SkRect::MakeXYWH(2, kHeadH + row * (kCellH + kGap) - oy, kSceneW - 8, kCellH); }
 SkRect ClipsCanvas::stopRect(int col) const { return SkRect::MakeXYWH(kSceneW + col * (kCellW + kGap) - ox + kCellW - 26, 4, 22, 22); }
 SkRect ClipsCanvas::backRect(int col) const { return stopRect(col).makeOffset(-25, 0); }
+SkRect ClipsCanvas::armRect(int col) const {
+  const song::Song* S = fH->hSong();
+  const int t = cols()[col];
+  if (!S || S->tracks[t].kind == "audio") return SkRect::MakeEmpty();
+  return backRect(col).makeOffset(fH->hLauncher().state(S->tracks[t].id) ? -25 : 0, 0);
+}
 SkRect ClipsCanvas::newSceneRect() const { return SkRect::MakeXYWH(2, kHeadH + (float)rows().size() * (kCellH + kGap) - oy, kSceneW - 8, 26); }
 
 ClipsCanvas::Hit ClipsCanvas::hit(SkPoint p) const {
@@ -100,7 +106,7 @@ ClipsCanvas::Hit ClipsCanvas::hit(SkPoint p) const {
       const SkRect cr = cellRect((int)i, 0);
       if (p.x() < cr.left() || p.x() >= cr.right()) continue;
       h.col = (int)i;
-      h.k = stopRect((int)i).contains(p.x(), p.y()) ? K::Stop : fH->hLauncher().state(S->tracks[C[i]].id) && backRect((int)i).contains(p.x(), p.y()) ? K::Back : K::Head;
+      h.k = stopRect((int)i).contains(p.x(), p.y()) ? K::Stop : fH->hLauncher().state(S->tracks[C[i]].id) && backRect((int)i).contains(p.x(), p.y()) ? K::Back : armRect((int)i).contains(p.x(), p.y()) ? K::Arm : K::Head;
     }
     return h;
   }
@@ -138,7 +144,20 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
         SkCanvas* c; SkRect r; bool on; SkColor col;
         ~Ring() { if (on) { SkPaint p = lineP(col, 2); p.setAntiAlias(true); c->drawRoundRect(r, 4, 4, p); } }
       } ring{c, cr.makeInset(1, 1), picked || over, over ? withAlpha(0xffffffff, 0.8f) : th.accent};
-      if (!clip) { roundRect(c, cr.makeInset(0.5f, 0.5f), 4, fillP(withAlpha(th.panel2, 0.5f))); continue; }
+      if (fH->hSlotRec().on(t.id, sid)) {  // the take: red, with where it is
+        const SlotRec& R0 = fH->hSlotRec();
+        roundRect(c, cr, 4, fillP(SkColorSetARGB(R0.running() ? 140 : 46, 230, 60, 60)));
+        roundRect(c, cr.makeInset(0.5f, 0.5f), 4, lineP(0xffe64040));
+        c->drawCircle(cr.left() + 11, cr.top() + 12, 4, fillP(0xffff5a5a));
+        textAt(c, x, "Recording", cr.left() + 20, cr.top() + 16, 10.5f, th.ink, false, true);
+        textAt(c, x, R0.look(), cr.left() + 8, cr.bottom() - 9, 10.5f, th.ink);
+        continue;
+      }
+      if (!clip) {
+        roundRect(c, cr.makeInset(0.5f, 0.5f), 4, fillP(withAlpha(th.panel2, 0.5f)));
+        if (recordable(C[k])) c->drawCircle(cr.centerX(), cr.centerY(), 4.2f, fillP(SkColorSetARGB(217, 230, 70, 70)));
+        continue;
+      }
       const bool playing = st && st->playing == sid, queued = st && st->queued == sid;
       SkColor col = clip->midi ? t.color : th.dis;
       roundRect(c, cr, 4, fillP(withAlpha(col, playing ? 0.95f : queued ? 0.6f : 0.42f)));
@@ -184,13 +203,18 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
     c->drawRect(SkRect::MakeXYWH(cr.left(), 30, kCellW, 3), fillP(t.color));
     c->save();
     const bool off = fH->hLauncher().state(t.id) != nullptr;  // on the launcher, its song clips are silent
-    c->clipRect(SkRect::MakeXYWH(cr.left(), 0, kCellW - (off ? 55 : 30), kHeadH));
+    c->clipRect(SkRect::MakeXYWH(cr.left(), 0, kCellW - (off ? 55 : 30) - (t.kind == "audio" ? 0 : 23), kHeadH));
     textAt(c, x, t.name, cr.left() + 4, 19, 11.5f, C[k] == fH->hSelTrack() ? th.accent : th.ink, false, true);
     c->restore();
     if (off) {
       SkRect b = backRect((int)k);
       roundRect(c, b, 4, fillP(0xffd9822b));
       textAt(c, x, "↩", b.centerX() - textW(x, "↩", 12) / 2, b.centerY() + 4, 12, 0xff160c02);
+    }
+    if (const SkRect a = armRect((int)k); !a.isEmpty()) {
+      const bool on = fH->hArmed(t.id);
+      if (on) c->drawCircle(a.centerX(), a.centerY(), 5, fillP(0xffff4d4d));
+      else c->drawCircle(a.centerX(), a.centerY(), 4.5f, lineP(withAlpha(th.ink, 0.45f), 1.3f));
     }
     SkRect sr = stopRect((int)k);
     roundRect(c, sr, 4, fillP(th.panel2));
@@ -248,6 +272,7 @@ void ClipsCanvas::beatTo(double) {
   song::Song* S = fH->hSong();
   if (!S) return;
   std::string st = launchState(*S, fH->hLauncher());
+  if (fH->hSlotRec().active()) st += "rec " + fH->hSlotRec().look();
   if (st != fLines.state) { fLines.state.swap(st); invalidate(); }
   if (linesMoved(this, fLines, [this](auto& f) { lines(f); })) overlayMoved();
 }
@@ -270,6 +295,10 @@ void ClipsCanvas::select(const std::string& track, const std::string& scene) {
 void ClipsCanvas::play(const std::string& track, const std::string& scene) {
   if (!fH->hPress(track, scene)) fH->hNotify("Could not launch this clip", 1);
   invalidate();
+}
+bool ClipsCanvas::recordable(int t) const {
+  const song::Song* S = fH->hSong();
+  return S && t >= 0 && t < (int)S->tracks.size() && !S->tracks[t].bus && S->tracks[t].kind != "audio" && fH->hArmed(S->tracks[t].id);
 }
 void ClipsCanvas::newClip(const std::string& track, const std::string& scene) {
   if (!fH->hSong()->newSlotClip(track, scene, 4)) { fH->hNotify("Empty MIDI clips go on instrument tracks. Copy an audio clip in from the arrangement instead.", 0); return; }
@@ -324,7 +353,7 @@ bool ClipsCanvas::pointer(const PointerEvent& e, SkPoint p) {
   if (e.button == 1) {
     if (h.k == K::Cell) cellMenu(h.col, h.row, winPt(p));
     else if (h.k == K::Scene) sceneMenu(h.row, winPt(p));
-    else if (h.k == K::Head || h.k == K::Stop || h.k == K::Back) headMenu(h.col, winPt(p));
+    else if (h.k == K::Head || h.k == K::Stop || h.k == K::Back || h.k == K::Arm) headMenu(h.col, winPt(p));
     else emptyMenu(winPt(p));
     return true;
   }
@@ -333,6 +362,11 @@ bool ClipsCanvas::pointer(const PointerEvent& e, SkPoint p) {
     case K::Cell: {
       const std::string tid = S->tracks[C[h.col]].id, sid = S->ses.scenes[R[h.row]].id;
       const song::SlotClip* clip = S->ses.slot(tid, sid);
+      if (e.button == 0 && (fH->hSlotRec().on(tid, sid) || (!clip && recordable(C[h.col])))) {
+        select(tid, sid);
+        if (e.clicks < 2) fH->hSlotRec().press(tid, sid);
+        return true;
+      }
       if (e.clicks == 2) {  // the notes; an empty slot gets a new clip
         if (clip) fH->hEditSlot(tid, sid); else newClip(tid, sid);
         return true;
@@ -349,6 +383,7 @@ bool ClipsCanvas::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     case K::Stop: L.stop(S->tracks[C[h.col]].id, now); invalidate(); return true;
     case K::Back: L.back(S->tracks[C[h.col]].id, now); invalidate(); return true;
+    case K::Arm: { const std::string id = S->tracks[C[h.col]].id; fH->hArm(id, !fH->hArmed(id)); invalidate(); return true; }
     case K::Head: fH->hSelectTrack(C[h.col]); invalidate(); return true;
     case K::NewScene: if (!S->addScene("").empty()) fH->hEdited(false); return true;
     default: return false;
@@ -639,6 +674,27 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
   bar->add<Button>("Back to arrangement", [this] { fH->hLauncher().backAll(fH->hBeat()); fCanvas->invalidate(); })->tip = "Every track plays its song clips again";
   fRec = bar->add<Button>("Record to song", [this] { fH->hCommand("ses.record"); fRec->setOn(fH->hCommandOn("ses.record")); });
   fRec->tip = "While it is lit, every clip you launch is written into the arrangement when you stop";
+  fLen = bar->add<Button>("Record: 4 bars", [this] {
+    std::vector<MenuItem> items;
+    for (int b : {0, 1, 2, 4, 8}) {
+      MenuItem m;
+      m.label = b ? std::to_string(b) + (b == 1 ? " bar" : " bars") : "Open: click the slot again to end it";
+      m.check = true;
+      m.checked = fH->hSlotRec().bars == b;
+      m.run = [this, b] { fH->hSlotRec().bars = b; fH->hPref("clips.recordBars", std::to_string(b)); refresh(); };
+      items.push_back(m);
+    }
+    SkRect r = fLen->winRect();
+    openMenu(*fH->hWindow(), items, {r.left(), r.bottom() + 2});
+  });
+  fLen->tip = "How long a clip you record into an empty slot gets. Arm the track (its round record button), then click a red dot";
+  fDub = bar->add<Button>("Overdub", [this] {
+    SlotRec& r = fH->hSlotRec();
+    r.overdub = !r.overdub;
+    fH->hPref("clips.overdub", r.overdub ? "on" : "off");
+    refresh();
+  });
+  fDub->tip = "What you play on an armed track goes into the clip it is playing";
   auto canvas = std::make_unique<ClipsCanvas>(h);
   fBox = add<ClipBox>(h, canvas.get());
   fCanvas = canvas.get();
@@ -648,6 +704,9 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
 void ClipsView::refresh() {
   if (fH->hSong()) fQ->setText(std::string("Quantise: ") + quantLabel(fH->hSong()->ses.q));
   fRec->setOn(fH->hCommandOn("ses.record"));
+  const int b = fH->hSlotRec().bars;
+  fLen->setText(b ? "Record: " + std::to_string(b) + (b == 1 ? " bar" : " bars") : "Record: open");
+  fDub->setOn(fH->hSlotRec().overdub);
   fBox->sync();
   fCanvas->dataChanged();
 }
