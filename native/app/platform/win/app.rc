@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 3): manifest and version info of "Fortuan Native.exe".
 #include <winres.h>
 1 RT_MANIFEST "app.manifest"
+1 ICON "../../res/icon/icon.ico"
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION 0,1,0,0
 PRODUCTVERSION 0,1,0,0
