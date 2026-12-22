@@ -103,7 +103,7 @@ add_library(fn_core STATIC
   song/song.cpp song/edit.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp
   ctl/hub.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
-  devices/catalog.cpp devices/pictures.cpp devices/inst_pics.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/panel.cpp devices/browser.cpp
+  devices/catalog.cpp devices/pictures.cpp devices/inst_pics.cpp devices/drum_pads.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/panel.cpp devices/browser.cpp
   song/devices_edit.cpp song/knobs.cpp devices/song_link.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   plugins/plugins.cpp
   bench/b1.cpp

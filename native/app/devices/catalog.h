@@ -126,6 +126,7 @@ struct DeviceState {
   std::map<std::string, fm::Value> nest;  // an instrument's parts that are no number or text (pads, vp, g, loop)
   std::set<std::string> bools;            // keys the song keeps as true / false
   std::set<std::string> nums;             // choices the song keeps as a number (Venom's waves)
+  int pad = -1;             // a Kick designer inside a drum pad (id "kd"): which one
   std::string keySrc;       // the track the device listens to (sidechain, track_pick.h); "" = its own sound
   bool keyPre = true;       // it listens before that track's fader (p.sc.tap "fx"), so a muted track still drives it
   double get(const DeviceDef& d, const std::string& k) const;  // value or the parameter's default

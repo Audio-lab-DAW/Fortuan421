@@ -8,6 +8,7 @@
 #include <set>
 
 #include "core/ui/resources.h"
+#include "devices/drum_pads.h"
 #include "frame/json.h"
 #include "json.h"
 
@@ -378,10 +379,11 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
     else if (x.isStr()) s[k] = std::string(x.str());
     else if (inst && !(type == "kick" && (k == "pc" || k == "ac"))) nest[k] = x;  // the kick's curves: song_link
   }
+  if (type == "drums") pads::load(*this);
 }
 
 bool DeviceState::same(const DeviceState& o) const {
-  if (v != o.v || s != o.s || curves != o.curves || nest.size() != o.nest.size()) return false;
+  if (pad != o.pad || (pad >= 0 && on != o.on) || v != o.v || s != o.s || curves != o.curves || nest.size() != o.nest.size()) return false;
   for (auto a = nest.begin(), b = o.nest.begin(); a != nest.end(); ++a, ++b)
     if (a->first != b->first || !a->second.sameNode(b->second)) return false;
   return true;

@@ -179,7 +179,7 @@ static void touchPictures(const std::string& out) {
   std::string slowName;
   for (auto& d : cat.instruments()) {
     const InstPic* ip = instPic(d.type);
-    if (!ip) continue;
+    if (!ip || ip->pads) continue;  // the Drum kit's pads: inst_pics_test
     ++pictures;
     Rig r(1600, 240);
     DeviceHost host;

@@ -32,6 +32,13 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Kick designer: Pitch / Amp, Draw, Reset (`DeviceState::curves`, song keys `pc`, `ac`). Fractal: Draw, Reset (`fd`), live while drawing
   (`liveText`, engine `Instrument::liveText`). A click beside the points of a drum designer or the Kick plays it (`DeviceHost::hear`).
 
+## Drum kit (`drum_pads.*`)
+- The picture is the 16 pads: a click plays and selects, M mutes. The dials and the Sound / Kick lists belong to the selected pad:
+  state keys `pad:tune` ..., written into `inst.pads[psel]`, sent live as `p3.tune`. They have no lanes or modulators.
+- A pad of type `kd` has its own Kick designer: the dock shows it beside the kit as device id `kd` (`DeviceState::pad`), kept in
+  `pads[i].k`, sent live as `p3.k.start`. Its bin turns the pad back into a plain kick, its power button is the pad's mute.
+- A `smp` pad (Slice to drum pads) plays the song's own audio: `Song::sceneFrom` adds the file (`pads[i].file`; samplers: `sfile`).
+
 ## Instrument presets (`inst_presets.json`)
 - The old app's 943 presets of 37 instruments and what a new one of each starts with (`newInst`). A preset holds the settings as the song
   keeps them, nested parts too (`Preset::full` -> `DeviceState::read` -> v, s, `nest`). The song keeps the preset's id in `ipk` (kick: `kp`).

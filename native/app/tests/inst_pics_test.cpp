@@ -17,6 +17,7 @@
 #include "core/app_core.h"
 #include "devices/catalog.h"
 #include "devices/dock.h"
+#include "devices/drum_pads.h"
 #include "devices/inst_pics.h"
 #include "devices/song_link.h"
 #include "include/core/SkCanvas.h"
@@ -117,6 +118,7 @@ int main(int argc, char** argv) {
       auto* S = app->arrangement()->song();
       auto inst = [&] { return S->value().get("tracks").at(0).get("inst"); };
       auto* pic = p->picture();
+      if (ip->pads) continue;  // the Drum kit: below
       auto hs = pic->handles();
       check(!hs.empty(), d.type + ": grab points");
       SkRect r = pic->winRect();
@@ -170,6 +172,143 @@ int main(int argc, char** argv) {
       SkPixmap pm;
       SkFILEWStream f((out + "/app-" + d.type + ".png").c_str());
       if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+    }
+    {  // the Drum kit: its pads, their dials, the Kick designer inside one, a slice of the song's own audio
+      const std::string file = out + "/kit.421";
+      {
+        song::Song s;
+        s.openValue(songWith(dev::newInst(*cat.inst("drums")), 36), "Kit");
+        std::string err;
+        check(s.save(file, err), "kit: saved " + err);
+      }
+      check(app->openSong(file), "kit: opens");
+      app->showArrangement(true);
+      app->showDevices(true);
+      app->arrangement()->selectTrack(0);
+      settle(0.5);
+      auto* D = app->devicesDock();
+      auto* S = app->arrangement()->song();
+      auto& E = app->arrangement()->engine();
+      auto kit = [&] { return S->value().get("tracks").at(0).get("inst"); };
+      auto pad = [&](int i) { return kit().get("pads").at((size_t)i); };
+      auto panel = [&] { return D->chain()->panel("inst"); };
+      auto ready = [&] { settle(0.7); for (int i = 0; i < 400 && E.loading(); ++i) settle(0.02); };
+      auto cell = [&](int i, bool mute) {  // the middle of a pad, or its M
+        const SkRect r = panel()->picture()->winRect();
+        for (float y = 1; y < r.height(); y += 2)
+          for (float x = 1; x < r.width(); x += 2) {
+            bool m = false;
+            if (dev::pads::hit(SkSize::Make(r.width(), r.height()), {x, y}, m) == i && m == mute) return SkPoint{r.left() + x + 5, r.top() + y + 5};
+          }
+        return SkPoint{0, 0};
+      };
+      auto click = [&](SkPoint q) {  // and the loudest the track gets in the next 0.4 s
+        std::vector<std::pair<std::string, song::Meter>> m;
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        E.meters(m);
+        app->pointer({PointerEvent::Move, q.x(), q.y()});
+        app->pointer({PointerEvent::Down, q.x(), q.y(), 0, 1, 0});
+        float peak = 0;
+        for (int i = 0; i < 40; ++i) {
+          E.poll();
+          std::this_thread::sleep_for(std::chrono::milliseconds(10));
+          m.clear();
+          if (E.meters(m)) for (auto& [id, k] : m) if (id == "t1") peak = std::max({peak, (float)k.l, (float)k.r});
+        }
+        app->pointer({PointerEvent::Up, q.x(), q.y(), 0, 1, 0});
+        return peak;
+      };
+      ready();
+      check(panel() != nullptr && panel()->picture()->inst(), "kit: its panel shows the pads");
+      for (int i = 0; i < 16; ++i) {
+        const float k = click(cell(i, false));
+        check(k > 0.003f, "kit: pad " + std::to_string(i + 1) + " is heard (" + std::to_string(k) + ")");
+        check(dev::pads::selected(panel()->state()) == i, "kit: a click selects pad " + std::to_string(i + 1));
+      }
+      // mute the snare
+      click(cell(2, true));
+      ready();
+      check(pad(2).get("mute").boolean(), "kit: M mutes the pad in the song");
+      const float silent = click(cell(2, false));
+      check(silent < 0.001f, "kit: a muted pad is silent (" + std::to_string(silent) + ")");
+      click(cell(2, true));
+      ready();
+      check(!pad(2).get("mute").boolean() && click(cell(2, false)) > 0.003f, "kit: M again and it sounds");
+      // a dial of the selected pad moves that pad only, at once
+      const float full = click(cell(2, false));
+      panel()->setValue("pad:lvl", 0.1);
+      const float low = click(cell(2, false));
+      check(low < full * 0.4f, "kit: the Level dial is heard at once (" + std::to_string(low) + " after " + std::to_string(full) + ")");
+      settle(0.7);
+      check(std::fabs(pad(2).get("lvl").num() - 0.1) < 1e-9 && std::fabs(pad(3).get("lvl").num() - 0.8) < 1e-9, "kit: the Level is that pad's alone");
+      check(!kit().find("pad:lvl") && !kit().find("pad:type"), "kit: nothing of the panel leaks into the song");
+      SkPixmap pm;
+      auto png = [&](const char* n) { SkFILEWStream f((out + "/" + n).c_str()); if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {}); };
+      png("app-kit.png");
+      auto press = [&](const std::string& what) {  // a button of the kit's panel, by a real click
+        std::function<ui::View*(ui::View*)> find = [&](ui::View* v) -> ui::View* {
+          if (v->hidden()) return nullptr;
+          if (v->describe() == what && v->canFocus()) return v;
+          for (auto& k : v->children()) if (auto* f = find(k.get())) return f;
+          return nullptr;
+        };
+        ui::View* b = find(panel());
+        check(b != nullptr, "kit: the button '" + what + "' shows");
+        if (!b) return;
+        const SkRect r = b->winRect();
+        app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
+        app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 1, 0});
+        app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, 1, 0});
+        settle(0.2);
+      };
+      press("Snare  D3");  // rename it
+      { TextEvent te; te.utf8 = "Boom"; app->text(te); }
+      app->key({true, false, Key::Enter, 0});
+      ready();
+      check(std::string(pad(2).get("name").str()).find("Boom") != std::string::npos, "kit: the pad is renamed (" + std::string(pad(2).get("name").str()) + ")");
+      // a Kick designer inside the first pad
+      {
+        press("+ Kick designer");
+        ready();
+        auto* kd = D->chain()->panel("kd");
+        check(kd && kd->state().pad == 0, "kit: the pad's Kick designer stands beside the kit");
+        if (kd) {
+          const float a0 = click(cell(0, false));
+          kd->setValue("len", 0.9);
+          settle(0.7);
+          check(a0 > 0.01f && std::fabs(pad(0).get("k").get("len").num() - 0.9) < 1e-9, "kit: its Length dial is kept in the pad (" + std::to_string(a0) + ")");
+          kd->applyPreset(1);
+          ready();
+          check(pad(0).get("k").get("start").num() == cat.inst("kick")->presets[1].full.get("start").num(), "kit: its presets go into the pad");
+        }
+        png("app-kit-kick.png");
+        press("Default kit");
+        ready();
+        check(pad(2).get("name").str() == "Snare" && !D->chain()->panel("kd"), "kit: Default kit puts the pads back");
+        press("+ Kick designer");
+        ready();
+        D->remove("kd");
+        ready();
+        check(!D->chain()->panel("kd") && pad(0).get("type").str() == "kick", "kit: removing it leaves a plain kick");
+      }
+      // a slice of the song's own audio
+      {
+        std::vector<float> tone(24000);
+        for (size_t i = 0; i < tone.size(); ++i) tone[i] = 0.5f * std::sin(0.05f * (float)i);
+        std::string err;
+        const std::string buf = S->addAudio(tone, tone, 48000, err);
+        check(!buf.empty(), "kit: audio added " + err);
+        Value ps = kit().get("pads");
+        std::vector<Value> xs;
+        for (size_t i = 0; i < ps.size(); ++i)
+          xs.push_back(i ? ps.at(i) : parse("{\"type\":\"smp\",\"name\":\"Slice 1\",\"buf\":\"" + buf + "\",\"s\":0,\"e\":0.4,\"mute\":false,\"tune\":0,\"dec\":1,\"tone\":0.5,\"lvl\":0.8,\"pan\":0}"));
+        S->setTrackDevices(0, "inst", fm::objWith(kit(), fm::key("pads"), fm::makeArr(std::move(xs))), false);
+        app->arrangement()->edited(true);
+        D->setTracks(S->value().get("tracks"));
+        ready();
+        const float k = click(cell(0, false));
+        check(k > 0.05f, "kit: a pad plays its slice of a recording (" + std::to_string(k) + ")");
+      }
     }
     std::printf("     the app: %d grab points dragged, %d presets picked\n", drags, picks);
   }

@@ -39,6 +39,7 @@ class PictureView : public ui::View {
   std::function<void(const std::string& key)> onTouch;
   std::function<void(const std::string& key, int phase)> onHold;  // the hand takes a value (0) or lets go (2)
   std::function<void(int pitch, bool on)> onHear;
+  std::function<void(int pad, bool mute, int clicks)> onPad;  // Drum kit: a press on a pad, or on its M
   // an instrument with its own picture: its grab points now, and what its buttons switched
   const InstPic* inst() const { return fInst; }
   std::vector<PicHandle> handles() const;
@@ -50,7 +51,7 @@ class PictureView : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
-  void hoverChanged() override { if (!hovered() && !fDrag) fHot.clear(); invalidate(); }
+  void hoverChanged() override { if (!hovered() && !fDrag) { fHot.clear(); fUi.hover = -1; } invalidate(); }
   std::string describe() const override { return "picture " + fD.type; }
   TouchPair pair() const { return fPair; }
   const LiveLevels* live = nullptr;  // analysis devices: the track's live levels (owned by the panel)
@@ -67,6 +68,7 @@ class PictureView : public ui::View {
   std::string fHot;   // the grab point under the mouse
   PicHandle fHeld;    // the one in the hand, as it was at the press
   bool fPen = false, fHeard = false;
+  int fHeardPitch = 36;
   int fStep = -1, fStepTr = 0;  // the step under the drag, its transpose when it began
   bool fTrans = false;
   bool fDrag = false;
@@ -141,6 +143,9 @@ class DevicePanel : public ui::View {
  private:
   void build();
   void buildPen(View* row);  // Kick designer, Fractal: Pitch / Amp, Draw, Reset
+  void buildPads(View* top);  // Drum kit: + Kick designer, Default kit; the selected pad's name
+  void padsChanged(const std::string& key);
+  ui::Button *fPadName = nullptr, *fPadStack = nullptr;
   void sync();
   void emit(const std::string& k);
   std::string presetText() const;

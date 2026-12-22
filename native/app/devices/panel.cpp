@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/panel.h"
+#include "clips/clips.h"
+#include "devices/drum_pads.h"
 
 #include <algorithm>
 #include <cmath>
@@ -244,6 +246,15 @@ void PictureView::sent(const std::vector<std::string>& keys) {
 bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
   const SkSize z = SkSize::Make(bounds().width(), bounds().height());
   std::vector<std::string> keys;
+  if (fInst->pads && !fHeard) {
+    bool mute = false;
+    const int i = pads::hit(z, p, mute);
+    if (e.kind == PointerEvent::Move && i != fUi.hover) { fUi.hover = i; invalidate(); }
+    if (e.kind != PointerEvent::Down || e.button != 0 || i < 0) return false;
+    if (onPad) onPad(i, mute, e.clicks);
+    if (!mute && onHear) { fHeard = true; onHear(fHeardPitch = 36 + i, true); }
+    return true;
+  }
   if (e.kind == PointerEvent::Down) {
     if (e.button != 0) return false;
     if (fUi.draw) {
@@ -256,7 +267,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     if (i < 0) {
       if (!fInst->hear || !onHear) return false;
       fHeard = true;
-      onHear(fInst->hearPitch, true);
+      onHear(fHeardPitch = fInst->hearPitch, true);
       return true;
     }
     fHeld = hs[i];
@@ -292,7 +303,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     return false;
   }
   if (e.kind != PointerEvent::Up) return false;
-  if (fHeard) { fHeard = false; onHear(fInst->hearPitch, false); return true; }
+  if (fHeard) { fHeard = false; onHear(fHeardPitch, false); return true; }
   if (!fDrag) return false;
   fDrag = false;
   if (fPen) {
@@ -493,7 +504,7 @@ void DevicePanel::build() {
   row();
   // ---- task WLP: the side rail (the web device's left column): power, show/hide the visual part, show/hide the
   // parameters, the name sideways, modulators, remove
-  auto* rail = add<DeviceRail>(fD.name, fD.color, &fS.on);
+  auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fD.color, &fS.on);
   rail->width(28).alignItems(1).padding(5, 0).gap(4);
   fPower = rail->add<IconButton>(IconButton::Power, [this] {
     fS.on = !fS.on;
@@ -526,7 +537,17 @@ void DevicePanel::build() {
     emit(k);
   };
   fPic->onHold = [this](const std::string& k, int phase) { if (fHost && fHost->touch) fHost->touch(fS, k, phase); };
-  fPic->onHear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(pitch, on); };
+  fPic->onHear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(fS.pad >= 0 ? 36 + fS.pad : pitch, on); };
+  fPic->onPad = [this](int pad, bool mute, int clicks) {
+    if (mute) {
+      pads::setMuted(fS, pad, !pads::muted(fS, pad));
+      padsChanged("pad:mute:" + std::to_string(pad));
+    } else if (pad != pads::selected(fS)) {
+      pads::select(fS, pad);
+      sync();
+      emit("psel");
+    }
+  };
   fPic->onSteps = [this] { fS.preset.clear(); if (fPresetLabel) fPresetLabel->setText(presetText()); emit("steps"); };
   if (wantsLive()) {  // stage 9b: a level meter at the picture's right edge (drawn in the window's one meter pass)
     fPic->live = &fLive;
@@ -577,9 +598,10 @@ void DevicePanel::build() {
   fTabsBar = topRow->add<View>();
   fTabsBar->row().gap(2).shrink(0);
   if (fPic->inst() && fPic->inst()->pen) buildPen(topRow);
+  if (fPic->inst() && fPic->inst()->pads) buildPads(topRow);
   // the modulators (Map) at the card's top right, where the web device had its eye / pin buttons
   topRow->add<View>()->grow(1);  // pushes the rest to the right; the card is as wide as the row needs
-  topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
+  if (fS.pad < 0) topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
   if (hasSidechain(fD.type) && fHost && fHost->sidechainMenu) {  // which track the device listens to
     fKeyBtn = topRow->add<Button>("Sidechain", [this] { sidechainMenu(); });
     fKeyBtn->shrink(0);
@@ -665,6 +687,7 @@ void DevicePanel::build() {
                     return;
                   }
                   fS.s[ch->k] = v;
+                  if (pads::own(ch->k)) { fS.preset.clear(); pads::typed(fS); }
                   sync();
                   emit("c:" + ch->k);
                 }};
@@ -686,6 +709,32 @@ void DevicePanel::build() {
   sync();
   auto it = shownMemo().find(fS.id);
   if (it != shownMemo().end()) { fShowVis = it->second & 1; fShowPar = it->second & 2; applyShown(); }
+}
+
+void DevicePanel::buildPads(View* top) {
+  View* row = top->add<View>();
+  row->row().gap(2).shrink(0);
+  fPadName = row->add<Button>("", [this] {
+    if (!window()) return;
+    ui::askText(*window(), "Rename pad", pads::name(fS, pads::selected(fS)), [this](const std::string& n) {
+      if (n.empty()) return;
+      size_t cut = std::min<size_t>(n.size(), 18);
+      while (cut > 0 && cut < n.size() && (n[cut] & 0xC0) == 0x80) --cut;  // not inside a UTF-8 character
+      pads::rename(fS, n.substr(0, cut));
+      padsChanged("pad:name");
+    });
+  });
+  fPadName->tip = "The pad the dials belong to. Click to rename it";
+  fPadStack = row->add<Button>("+ Kick designer", [this] { pads::stackKick(fS); padsChanged("pads"); });
+  fPadStack->tip = "Put a Kick designer on the C3 kick pad";
+  auto* def = row->add<Button>("Default kit", [this] { pads::reset(fS); padsChanged("pads"); });
+  def->tip = "Put the default sounds back on all 16 pads";
+}
+
+void DevicePanel::padsChanged(const std::string& key) {
+  fS.preset.clear();
+  sync();
+  emit(key);
 }
 
 void DevicePanel::buildPen(View* top) {
@@ -902,6 +951,12 @@ void DevicePanel::sync() {
       b->setText(shown);
     }
   }
+  if (fPadName) {
+    const int i = pads::selected(fS);
+    fPadName->setText(pads::name(fS, i) + "  " + pads::noteName(i));
+    fPadStack->setHidden(pads::kickPad(fS) >= 0);
+    for (auto& [k, b] : fChoices) if (k == "pad:kp") b->setHidden(fS.s["pad:type"] != "kick");
+  }
   if (fKeyBtn) {
     fKeyBtn->setText(fS.keySrc.empty() ? "Sidechain" : "Sidechain: " + fHost->sidechainName(fS));
     fKeyBtn->setOn(!fS.keySrc.empty());
@@ -918,7 +973,9 @@ void DevicePanel::emit(const std::string& k) {
 }
 
 void DevicePanel::setState(const DeviceState& s) {
+  const int pad = fPadName ? pads::selected(fS) : -1;
   fS = s;
+  if (pad >= 0 && pad != pads::selected(fS)) pads::select(fS, pad);  // the pad being worked on stays (undo, another screen)
   if (fEqBox) eqBands();
   sync();
   invalidate();

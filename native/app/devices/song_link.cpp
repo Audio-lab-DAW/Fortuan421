@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "devices/drum_pads.h"
 #include "devices/track_pick.h"
 
 namespace fn::dev {
@@ -32,11 +33,13 @@ std::string jstr(std::string_view s) {
 Value writeFlat(Value o, const DeviceState& s) {
   if (!o.isObj()) o = fm::ObjBuilder().build();
   for (auto& [k, x] : s.v) {
+    if (pads::own(k)) continue;  // in the pads
     const Value* old = o.find(k);
     o = fm::objWith(o, fm::key(k), (old && old->isBool()) || s.bools.count(k) ? Value::boolean(x >= .5) : Value::num(x));
   }
   const DeviceDef* d = Catalog::get().find(s.type, s.inst);
   for (auto& [k, x] : s.s) {
+    if (pads::own(k)) continue;
     const ChoiceDef* c = d ? d->choice(k) : nullptr;
     o = fm::objWith(o, fm::key(k), c && c->check ? Value::boolean(x == "1" || x == "true") : s.nums.count(k) ? Value::num(std::atof(x.c_str())) : Value::str(x));
   }
@@ -146,7 +149,10 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
   return out;
 }
 
-Value instValue(const Value& old, const DeviceState& s) {
+Value instValue(const Value& old, const DeviceState& st) {
+  DeviceState kit;
+  if (st.type == "drums") { kit = st; pads::store(kit); if (!kit.nest.count("pads")) kit.nest["pads"] = pads::list(kit); }
+  const DeviceState& s = st.type == "drums" ? kit : st;
   Value o = writeFlat(old, s);
   for (auto& [k, x] : s.nest) o = fm::objWith(o, fm::key(k), x);
   if (s.type == "kick")
@@ -223,7 +229,10 @@ std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceSta
   } else {
     auto it = s.v.find(key);
     auto t = s.s.find(key);
-    if (it != s.v.end()) p = jstr(key) + ":" + num(it->second);
+    // a drum pad's dials and its Kick designer's: the kit's "p3.tune", "p3.k.start"
+    std::string to = s.type == "drums" && pads::own(key) ? "p" + std::to_string(pads::selected(s)) + "." + key.substr(4)
+                     : s.id == "kd" ? "p" + std::to_string(s.pad) + ".k." + key : key;
+    if (it != s.v.end()) p = jstr(to) + ":" + num(it->second);
     else if (liveText(s, key) && t != s.s.end()) p = jstr(key) + ":" + jstr(t->second);
     else return "";
   }

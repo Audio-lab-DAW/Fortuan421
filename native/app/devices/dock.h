@@ -46,6 +46,7 @@ class DevicesDock : public ui::View {
   bool wantsLive() const;
   uint64_t liveSets = 0;
   DeviceChain* chain() const { return fChain; }
+  void remove(const std::string& id);  // a device's bin button
   BrowserDrawer* browser() const { return fBrowser; }
 
   // out: a track key changes in the song (reload = the engine needs a new scene: devices added, removed, switched
@@ -82,14 +83,14 @@ class DevicesDock : public ui::View {
   void knobMenu(const DeviceState& s, const std::string& key, SkPoint at);
   std::vector<std::string> fHeldKnobs;
   double fLookBeat = -1, fLookT = -1;
-  void remove(const std::string& id);
   void addDevice(const DeviceDef& d);
   void pickTrack();
   void fxOnOff();
   TrackStrip* fStrip = nullptr;
   View* fMain = nullptr;
   void put(const char* key, const fm::Value& v, bool reload);
-  std::string shape() const;  // ids and types of the shown devices
+  std::string shape() const;
+  static std::vector<DeviceState> shownDevices(const fm::Value& t);  // ids and types of the shown devices
   void later();
  public:
   void flush();  // a waiting dial value goes into the song now

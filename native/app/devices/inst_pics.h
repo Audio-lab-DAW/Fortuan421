@@ -31,6 +31,7 @@ struct PicHandle {
 struct PicUi {
   bool amp = false;                    // Kick designer: the level curve instead of the pitch curve
   bool draw = false;                   // the Draw button is on
+  int hover = -1;                      // Drum kit: the pad under the mouse
   double span = 0;                     // Kick designer: the time axis is held during a drag (seconds, 0 = free)
   std::vector<SkPoint> pts;            // the pen's stroke
   std::vector<float> cols;             // Kick designer: the curve under the pen, one height per point
@@ -45,6 +46,7 @@ struct InstPic {
   bool modes = false;    // has Pitch and Amp buttons
   bool hear = false;     // a click beside the handles plays the instrument
   int hearPitch = 36;
+  bool pads = false;     // the Drum kit: 16 pads to click (drum_pads.h)
 };
 const InstPic* instPic(const std::string& type);  // null: the device has its family's picture
 

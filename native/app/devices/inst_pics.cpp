@@ -9,6 +9,7 @@
 
 #include "core/text.h"
 #include "core/ui/theme.h"
+#include "devices/drum_pads.h"
 #include "devices/inst_sound.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
@@ -1088,6 +1089,8 @@ const InstPic* instPic(const std::string& type) {
     o["crk"] = {420, fractalPaint, fractalHandles, true};
     o["sbass"] = {420, subPaint, subHandles};
     o["psyb"] = {440, psyPaint, psyHandles};
+    o["drums"] = {pads::kWidth, [](SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) { pads::paint(c, z, a, u.hover); },
+                  [](const DeviceDef&, const DeviceState&, SkSize, const PicUi&, std::vector<PicHandle>&) {}, false, false, true, 36, true};
     return o;
   }();
   auto it = m.find(type);
