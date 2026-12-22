@@ -4,6 +4,7 @@
 #include "core/templates.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
+#include "core/track_presets.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
 
@@ -622,6 +623,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
+  trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
   fComfort = std::make_unique<Comfort>(*this);
   wireSettings();
   // the loudness target is the app's, as in the web app; the window opens from its button or the palette
@@ -701,6 +703,7 @@ ai::SongBridge AppCore::songBridge() {
   ai::SongBridge b;
   b.song = [this]() -> song::Song* { return fArr->song() && !fArr->song()->empty() ? fArr->song() : nullptr; };
   b.toggle = [this](int t, const char* k) { fArr->toggleTrack(t, k); };
+  b.startLoop = [this](const std::string& g, const ai::MusicKey& k, int bars, uint32_t seed) { return tpl::startLoop(*this, {g, k, bars, seed}); };
   b.setBpm = [this](double v) { fArr->setBpm(v); };
   b.playing = [this] { return fArr->playing(); };
   b.selectedTrack = [this] { return fArr->song() ? fArr->selTrack : -1; };

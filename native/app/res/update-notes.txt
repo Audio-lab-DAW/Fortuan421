@@ -1,3 +1,6 @@
+v1.819 Start me a loop, in the menu of the plus beside the song tabs and in Generate: drums, bass and chords as new tracks, looped at the playhead. One undo takes it back, and asking again gives another one.
+v1.819 The Export window has three large choices on top, Streaming, Club and Archive, and says what may not be meant, like a track on solo. Export again (Cmd+Alt+E) writes the next version with one key. The notes can go out as a MIDI file beside it.
+v1.819 Track presets: right-click a track, Track presets, and save it with its instrument, effects and mixer settings. Add it to any song from the same menu. A group is saved with its tracks.
 v1.818 An empty song, clip launcher, note editor or device chain tells you in one line what to do first.
 v1.818 A new button left of Grid lights up when automation is off somewhere, for example after you moved a knob by hand. One press brings it all back.
 v1.818 Settings, Look has Night (darker and warmer, always or between two hours), OLED care (dims what never moves, and the whole picture after ten idle minutes, never while the song plays or records) and Focus (only the arrangement, the transport and the Map). All are off until you turn them on.

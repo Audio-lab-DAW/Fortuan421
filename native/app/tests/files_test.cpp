@@ -25,6 +25,9 @@
 #include "devices/song_link.h"
 #include "files/files.h"
 #include "files/voice_in.h"
+#include "json.h"
+#include "value.h"
+#include "pianoroll/midi_file.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -378,6 +381,59 @@ int main(int argc, char** argv) {
   ui::View* closeBtn = findAny("Close");
   if (closeBtn) click(closeBtn);
   settle(0.3);
+
+  {  // the large choices, the check, Export again and the MIDI file
+    host.nextSave = "";
+    fr.prefs.set("export.preset", frame::Json("custom"));
+    fr.cmds.run("file.export");
+    settle(0.3);
+    ui::View* club = findAny("Club");
+    check(club && findAny("Streaming") && findAny("Archive") && findAny("Save as preset…") && findAny("Export…"), "Streaming, Club and Archive sit above the rows");
+    if (club) click(club);
+    check(fr.prefs.text("export.preset") == "club" && fr.prefs.text("export.loudness") == "-9", "Club picks the club preset");
+    settle(0.3);
+    shot("export-club");
+    fr.prefs.set("export.format", frame::Json("mp3"));
+    fr.prefs.set("export.midi", frame::Json(true));
+    fr.prefs.set("export.range", frame::Json("loop"));
+    ui::View* again = findAny("Export again");
+    check(again != nullptr, "Export again is there after the first export");
+    if (again) click(again);
+    files::Exporter* ex = FS.exporter();
+    check(ex && until([&] { return !ex->busy(); }, 30) && ex->ok(), "it exports without asking for a name (" + (ex ? ex->summary() : std::string()) + ")");
+    check(fs::exists(out + "/Fractals export v2.mp3") && fs::exists(out + "/Fractals export.flac"), "as version 2, the first file stays");
+    double bpm = 0;
+    std::string mid;
+    check(frame::readFile(out + "/Fractals export v2.mid", &mid) && !pr::readMidi(mid, &bpm).empty() && std::fabs(bpm - S->bpm) < 0.1, "with the notes as a MIDI file");
+    if (ui::View* c = findAny("Close")) click(c);
+    settle(0.3);
+    fr.cmds.run("file.exportAgain");
+    ex = FS.exporter();
+    check(ex && ex->busy() && until([&] { return !ex->busy(); }, 30) && ex->ok() && fs::exists(out + "/Fractals export v3.mp3"), "the key makes version 3");
+    if (ui::View* c = findAny("Close")) click(c);
+    settle(0.3);
+    fr.prefs.set("export.midi", frame::Json(false));
+    fr.prefs.set("export.preset", frame::Json("custom"));
+
+    song::Song q;
+    fm::Value v;
+    std::string e;
+    fm::json::read(R"({"bpm":120,"master":-60,"tracks":[{"id":"a","kind":"audio","name":"Voice","solo":true,"clips":[{"id":"c","start":0,"len":4,"buf":"nofile"}]},
+      {"id":"b","kind":"inst","name":"Pad","mute":true,"clips":[{"id":"d","start":0,"len":4,"notes":[]}]}]})", v, e);
+    q.openValue(v, "q");
+    files::ExportSettings es;
+    auto l = files::exportCheck(q, es, 0, out);
+    for (auto& x : l) std::printf("     check: %s\n", x.c_str());
+    check(l.size() == 4 && l[0].find("Voice") != std::string::npos, "the check names solo, muted tracks, missing samples and a closed master");
+    es.range = "playhead";
+    check(files::exportCheck(q, es, 8, "").front() == "There is nothing after the playhead", "and an empty range");
+    es = {};
+    q.openValue(fm::objWithout(v, fm::key("master")), "q");
+    es.limiter = false;
+    check(files::exportCheck(q, es, 0, "").back().find("will clip") != std::string::npos, "and peaks that would clip");
+    check(fs::path(files::nextVersion("/none/Song.wav")) == fs::path("/none/Song v2.wav") && fs::path(files::nextVersion("/none/Song v9.wav")) == fs::path("/none/Song v10.wav") && fs::path(files::nextVersion("/none/Rev7.wav")) == fs::path("/none/Rev7 v2.wav"),
+          "version numbers count on");
+  }
 
   // stems: one file per playing track, WAV 24
   fr.prefs.set("export.format", frame::Json("wav"));
