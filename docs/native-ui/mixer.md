@@ -117,3 +117,12 @@ tiles for the level speed, the pictures and the fader designs. They read and wri
   tile lets a level fall once at its own speed while the mouse is over it; nothing else here moves.
 - A new Mixer setting needs a row in the schema (search and "Reset this page" use it) and a place on the page: settings_test
   checks that every row of the "mixer" tab is on it.
+
+## As wide as its channels (22 Dec 2026)
+
+- The window is never wider than its channels and the Master (`MixerPanel::fullWidth`), so there is no empty space between
+  them. It follows when tracks come or go, fold, get another width or change size (`placeAll`, `fitWidth`); with more
+  channels than fit, the row scrolls. A width the user made narrower stays; dragged fully open, the saved width is 0 =
+  follow the channels. One or two channels are narrower than the tab: the Master fills the rest (`masterWidth`).
+- `View::stilled()` runs when a view is hidden, because hiding drops its ticks and wakes. A view that remembers that it
+  is ticking must forget it there, or it stands still after it is shown again (the scrolling waves after Level meters).

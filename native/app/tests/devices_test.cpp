@@ -496,7 +496,7 @@ int main(int argc, char** argv) {
       check(p->state().get(*d, "ratio") > was, "dial: and the value went up");
       check(ui::Dial::change("1.20 kHz", "2.80 kHz") == "+1.6k" && ui::Dial::change("950 Hz", "1.20 kHz") == "+250" &&
                 ui::Dial::change("\xE2\x88\x92" "6.0 dB", "\xE2\x88\x92" "9.5 dB") == "\xE2\x88\x92" "3.5" && ui::Dial::change("20 %", "65 %") == "+45" &&
-                ui::Dial::change("Off", "Slow").empty(),
+                ui::Dial::change("Off", "Slow").empty() && ui::Dial::change("0 %", "12 %").empty(),
             "dial: the change in short");
     }
     double r0 = p->state().get(*d, "ratio");
@@ -803,11 +803,12 @@ int main(int argc, char** argv) {
       r.drag({sr.left() + fr.centerX(), sr.top() + fr.centerY()}, {sr.left() + fr.centerX(), sr.top() + fr.top() + 20});
       check(nums.size() >= 2 && nums.front() == "1vol" && nums.back() == "1vol!", "strip: the fader sends the volume live, then one step on release");
       SkPoint w = at(TrackStrip::Width);
+      const size_t layers0 = r.win.layers().size();
       r.win.pointer({PointerEvent::Move, w.x(), w.y(), 0, 1, 0});
       r.win.pointer({PointerEvent::Down, w.x(), w.y(), 0, 1, 0});
       r.win.pointer({PointerEvent::Move, w.x() - 30, w.y(), 0, 1, 0});
       r.frame();
-      check(ui::dragnote::text() == "\xCE\x94 \xE2\x88\x92" "45 %", "strip: the change of Width shows while it is dragged (" + ui::dragnote::text() + ")");
+      check(r.win.layers().size() == layers0, "strip: nothing pops up over it while Width is dragged");
       r.png(out + "/strip-change.png", SkIRect::MakeWH(1200, 700));
       r.win.pointer({PointerEvent::Up, w.x() - 30, w.y(), 0, 1, 0});
       check(keys.size() == 1 && keys[0] == "1width" && tracks.at(1).get("width").num() < 100 && st->widthPct() < 100,

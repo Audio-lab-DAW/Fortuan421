@@ -94,7 +94,7 @@ std::vector<SettingTab> build() {
     T("look.barShrink", "Shrink the transport bar on small screens", true, "Its parts take a smaller form when the window is narrow. Off: they keep their size and the bar can be cut off", "transport bar compact"),
     T("look.waveTone", "Low, mid and high in waveforms", true, "A wave is a deeper shade of the track's colour where the sound is low, and a lighter one where it is high", "spectrum frequency colour color bass treble tint"),
     T("look.waveScale", "Scale bars on waveforms", false, "On the selected or hovered audio clip: how long a short bar is, and how big 6 dB is", "microscope ms time"),
-    T("look.dragChange", "Change while dragging", true, "How far a dial, slider or fader moved from where it started, for levels also as a factor", "delta drag knob slider fader start gain factor measure"),
+    T("look.dragChange", "Change while turning a dial", true, "How far it moved from where it started, as a small number inside its ring", "delta drag knob start measure"),
     H("Night"),
     T("comfort.night", "Night", false, "The whole picture darker and warmer. The colours stay in step, so everything stays readable", "dark evening blue light warm brightness eyes"),
     S("comfort.brightness", "Brightness", 80, 50, 100, 5, " %", "While Night is on", "night dim"),

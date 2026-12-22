@@ -1105,6 +1105,12 @@ void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
 }
 
 bool PrCanvas::scroll(const ScrollEvent& e, SkPoint p) {
+  if (fR->inClip && (e.pinch || ((e.mods & (kPrimary | kCtrl)) && !(e.mods & kShift)))) {  // in a clip the arrangement zooms, in its own style
+    ArrangeScreen* A = fR->screen();
+    const SkRect a = winRect(), t = A->timeline()->winRect();
+    A->timeline()->wheelZoomBy(e.pinch ? std::exp(-e.dy * 0.01) : A->wheelZoom(e.dy), A->zoomX(p.x() + a.left() - t.left()), p.y() + a.top() - t.top());
+    return true;
+  }
   if (e.pinch || (e.mods & (kPrimary | kCtrl))) {  // wheel up = closer, around the pointer, time and rows together (Shift = rows only)
     zoomBy(std::exp((e.pinch ? -e.dy : e.dy) * 0.01f), p, !(e.mods & kShift), true);
     return true;

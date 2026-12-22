@@ -65,11 +65,12 @@ void ArrTimeline::wheelPan(float dx, float dy, bool precise) {
   fWheel.x += dx;
   fWheel.y += dy;
 }
-void ArrTimeline::wheelZoomBy(double f, float x) {
-  if (Tween::instant) { fS->zoomAt(f, x); return; }
+void ArrTimeline::wheelZoomBy(double f, float x, float y) {
+  if (Tween::instant) { fS->zoomView(f, x, y); return; }
   wheelStart();
   fWheel.zoom += std::log(f);
   fWheelX = x;
+  fWheelZy = y;
 }
 void ArrTimeline::wheelHeightBy(double f, float y) {
   if (Tween::instant) { tallerAt(f, y); return; }
@@ -93,7 +94,7 @@ bool ArrTimeline::wheelStep(double t) {
   };
   const double dx = part(fWheel.x, 0.4), dy = part(fWheel.y, 0.4), z = part(fWheel.zoom, 0.003), h = part(fWheel.tall, 0.003);
   if (dx != 0 || dy != 0) fS->scrollBy(-dx / fS->fV.ppb, (float)-dy);
-  if (z != 0) fS->zoomAt(std::exp(z), fWheelX);
+  if (z != 0) fS->zoomView(std::exp(z), fWheelX, fWheelZy);
   if (h != 0) tallerAt(std::exp(h), fWheelY);
   return fWheel.on();
 }
@@ -278,10 +279,10 @@ bool ArrHeaders::sizeDown(SkPoint p) {
   const bool lane = fSizeLane >= 0;
   if (!lane && fS->collapsed) {  // dragging a thin row opens the rows again, from the height they have now
     fS->collapsed = false;
-    fS->fTrackScale = fS->minTrackScale();
+    fS->fV.scale = fS->minTrackScale();
     fS->updateRows();
   }
-  fSizeH0 = lane ? fS->fV.laneH : fS->fV.rowH * fS->fTrackScale;
+  fSizeH0 = lane ? fS->fV.laneH : fS->fV.rowH * fS->fV.scale;
   fSizeMid = (lane ? fS->laneTop(fSizeTrack, fSizeLane) + fS->fV.laneH / 2 : fS->fRowY[fSizeTrack] + fS->rowHeight(fSizeTrack) / 2) - fS->fV.y0;
   return true;
 }

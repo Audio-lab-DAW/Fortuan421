@@ -17,6 +17,7 @@
 #include "include/effects/SkDashPathEffect.h"
 #include "../../model/json.h"  // the model's (frame/json.h is the settings' own)
 #include "zip.h"
+#include "core/safe_text.h"
 
 namespace fn::frame {
 using namespace ui;
@@ -347,8 +348,8 @@ constexpr SkColor kNow = 0xff6fe6ae, kNamed = 0xfff5c84c, kSafe = 0xffff9a3c, kP
 SkPaint fill(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint line(SkColor c, float w) { SkPaint p = fill(c); p.setStyle(SkPaint::kStroke_Style); p.setStrokeWidth(w); p.setStrokeCap(SkPaint::kRound_Cap); return p; }
 void put(SkCanvas* c, const std::string& s, float x, float y, const SkFont& f, SkColor col, int align = 0) {
-  if (align) x -= f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8) * (align == 1 ? 0.5f : 1.f);
-  c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, x, y, f, fill(col));
+  if (align) x -= utf8::width(f, s) * (align == 1 ? 0.5f : 1.f);
+  utf8::draw(c, s, x, y, f, fill(col));
 }
 // at most n characters (not bytes)
 std::string cut(const std::string& s, size_t n) {
@@ -731,7 +732,7 @@ class TmWindow : public Box {
       TextField* t = c->add<TextField>(s.kind == "manual" ? s.label : "", "Name of this version", 250);
       auto done = [this, s](const std::string& n) {
         Snapshot q = s;
-        q.label = n.substr(0, 80);
+        q.label = utf8::cut(n, 80);
         q.kind = n.empty() ? "auto" : "manual";
         fNaming = false;
         fDo = [this, q] { fTm.change(q); focus(); reload(); };
@@ -887,7 +888,7 @@ void Timeline::paint(SkCanvas* c, const Ctx& x) {
     const float y = kTop + l * kLane;
     if (y > b.bottom()) break;
     const std::string nm = l ? "FORK " + std::to_string(l) : "MAIN";
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, y - 8, 12 + small.measureText(nm.data(), nm.size(), SkTextEncoding::kUTF8), 15), 4, 4), fill(0xd012141b));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, y - 8, 12 + utf8::width(small, nm), 15), 4, 4), fill(0xd012141b));
     put(c, nm, 8, y + 3.5f, small, withAlpha(l ? kLanes[l % 8] : kNow, 0.8f));
   }
 }

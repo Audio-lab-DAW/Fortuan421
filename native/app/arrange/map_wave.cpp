@@ -11,6 +11,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "core/ui/materials.h"
+#include "core/safe_text.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkPath.h"
 
@@ -318,7 +319,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
           c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
           if (lx - last > 26) {
             const std::string t = std::to_string(k + 1);
-            c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));
+            utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));
             last = lx;
           }
         }
@@ -335,7 +336,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
           c->drawRect(SkRect::MakeXYWH(lx, 0, 1, b.height()), fillP(withAlpha(x.th.accent, 0.45f)));
           if (lx - last > 26) {
             const std::string t = std::to_string(q / 4 + 1);
-            c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));
+            utf8::draw(c, t, lx + 3, 27, f, fillP(withAlpha(x.th.accent, 0.85f)));
             last = lx;
           }
         } else if (beatLines) {
@@ -362,14 +363,14 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
     const double sec = b.width() / (90 * zoom);
     char t[32];
     std::snprintf(t, sizeof t, sec < 1 ? "%.2f s" : sec < 10 ? "%.1f s" : "%.0f s", sec);
-    const float tw = f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
-    c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.width() - tw - 4, b.height() - 4, f, fillP(SkColorSetARGB(102, 255, 255, 255)));
+    const float tw = utf8::width(f, t);
+    utf8::draw(c, t, b.width() - tw - 4, b.height() - 4, f, fillP(SkColorSetARGB(102, 255, 255, 255)));
     if (!fLive && fSongT.chunks.empty()) {
       const char* e = "Play the song to draw its wave";
       SkFont g = f;
       g.setSize(11);
-      const float ew = g.measureText(e, std::strlen(e), SkTextEncoding::kUTF8);
-      c->drawSimpleText(e, std::strlen(e), SkTextEncoding::kUTF8, b.centerX() - ew / 2, b.centerY() - 4, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
+      const float ew = utf8::width(g, e);
+      utf8::draw(c, e, b.centerX() - ew / 2, b.centerY() - 4, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
     }
   }
 }
@@ -567,7 +568,7 @@ void MapSpectrum::paint(SkCanvas* c, const Ctx& x) {
     for (auto& q : g) {
       const float gx = std::floor(X(q.hz));
       c->drawRect(SkRect::MakeXYWH(gx, 0, 1, H), fillP(SkColorSetARGB(22, 255, 255, 255)));
-      if (gx + 4 + f.measureText(q.n, std::strlen(q.n), SkTextEncoding::kUTF8) < W) c->drawSimpleText(q.n, std::strlen(q.n), SkTextEncoding::kUTF8, gx + 3, 24, f, fillP(SkColorSetARGB(80, 255, 255, 255)));
+      if (gx + 4 + utf8::width(f, q.n) < W) utf8::draw(c, q.n, gx + 3, 24, f, fillP(SkColorSetARGB(80, 255, 255, 255)));
     }
     for (int i = 1; i < 4; ++i) c->drawRect(SkRect::MakeXYWH(0, std::floor(H * i / 4), W, 1), fillP(SkColorSetARGB(14, 255, 255, 255)));
   }
@@ -615,19 +616,19 @@ void MapSpectrum::paint(SkCanvas* c, const Ctx& x) {
     if (pc) continue;
     c->drawRect(SkRect::MakeXYWH(std::round(xa), H, 1, strip), fillP(SkColorSetARGB(70, 255, 255, 255)));
     const std::string t = "C" + std::to_string(m / 12 - 1);
-    if (xa + 4 + f.measureText(t.data(), t.size(), SkTextEncoding::kUTF8) < W) c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, xa + 3, H + 7.5f, f, fillP(SkColorSetARGB(110, 255, 255, 255)));
+    if (xa + 4 + utf8::width(f, t) < W) utf8::draw(c, t, xa + 3, H + 7.5f, f, fillP(SkColorSetARGB(110, 255, 255, 255)));
   }
   std::vector<Peak> pk = fPeaks;
   std::sort(pk.begin(), pk.end(), [](const Peak& p, const Peak& q) { return p.hz < q.hz; });
   float ends[2] = {-1e9f, -1e9f};
   for (const Peak& p : pk) {
-    const float px = X(p.hz), tw = f.measureText(p.name.data(), p.name.size(), SkTextEncoding::kUTF8) + 6;
+    const float px = X(p.hz), tw = utf8::width(f, p.name) + 6;
     int r = px - tw / 2 > ends[0] + 2 ? 0 : 1;
     if (r == 1 && px - tw / 2 <= ends[1] + 2) r = 0;
     ends[r] = px + tw / 2;
     const float ly = H - 2 - r * 9, lx = std::clamp(px, tw / 2, W - tw / 2);
     c->drawRect(SkRect::MakeXYWH(lx - tw / 2, ly - 7.5f, tw, 9), fillP(SkColorSetARGB(199, 5, 7, 12)));
-    c->drawSimpleText(p.name.data(), p.name.size(), SkTextEncoding::kUTF8, lx - tw / 2 + 3, ly, f, fillP(0xffe8ecf4));
+    utf8::draw(c, p.name, lx - tw / 2 + 3, ly, f, fillP(0xffe8ecf4));
     c->drawRect(SkRect::MakeXYWH(px - 0.75f, H, 1.5f, strip), fillP(0xffffffff));
   }
 }

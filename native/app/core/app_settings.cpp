@@ -110,6 +110,7 @@ void AppCore::applyRates() {
   const double r = p.number("performance.meterRate");
   const double cap = back ? 8 : light ? 15 : 60;
   ui::MeterView::rate = std::min(cap, r > 0 ? std::clamp(r, 10.0, 60.0) : 30.0);
+  ui::MeterView::maxGhosts = light ? 2 : 6;
   ui::HistoryView::fps = back ? 8 : light ? 20 : 60;
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
@@ -300,6 +301,7 @@ void AppCore::wireSettings() {
     w.invert = p.flag("arrange.zoomInvert");
     w.pinch = p.flag("arrange.pinch");
     w.atPlayhead = p.text("arrange.zoomAround") == "playhead";
+    w.picture = p.text("arrange.zoomStyle") != "wide";
     fArr->wheel = w;
     fArr->setGridStyle(false, p.text("arrange.gridAfter"));
     fArr->setGridStyle(true, p.text("arrange.gridDock"));
@@ -342,7 +344,7 @@ void AppCore::wireSettings() {
   fUi.tipsOn = p.flag("general.tooltips");
   fArr->hintLine()->on = p.flag("general.hints");
   fComfort->apply();
-  ui::dragnote::on = p.flag("look.dragChange");
+  ui::Dial::turnNumber = p.flag("look.dragChange");
   fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
   auto undoFile = [&p] {
     song::Song::undoInFile = p.flag("project.undoInFile");
@@ -402,7 +404,7 @@ void AppCore::wireSettings() {
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
     else if (id.rfind("comfort.", 0) == 0) fComfort->apply(id);
     else if (id == "general.hints") { fArr->hintLine()->on = p.flag(id); fArr->hintLine()->setHint("", 0); }
-    else if (id == "look.dragChange") ui::dragnote::on = p.flag(id);
+    else if (id == "look.dragChange") ui::Dial::turnNumber = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));
     else if (id == "project.undoInFile" || id == "project.undoKeep") undoFile();
   });

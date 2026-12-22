@@ -7,6 +7,7 @@
 
 #include "frame/settings.h"
 #include "frame/settings_look.h"
+#include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
 
@@ -177,9 +178,9 @@ class LayoutMini : public View {
     const std::string name = std::string(names.at(k)) + (off ? " (hidden)" : "");
     SkFont f = x.text.ui();
     f.setSize(10);
-    const float w = f.measureText(name.data(), name.size(), SkTextEncoding::kUTF8), y = k == "arr" ? r.bottom() - 12 : r.centerY();
+    const float w = utf8::width(f, name), y = k == "arr" ? r.bottom() - 12 : r.centerY();
     box(c, SkRect::MakeLTRB(textX - w - 10, y - 7.5f, textX, y + 7.5f), withAlpha(t.bg, 0.8f), 4);
-    c->drawSimpleText(name.data(), name.size(), SkTextEncoding::kUTF8, textX - w - 5, y + 3.5f, f, fillOf(t.ink));
+    utf8::draw(c, name, textX - w - 5, y + 3.5f, f, fillOf(t.ink));
   }
 
   Prefs& fP;

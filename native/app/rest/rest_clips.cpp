@@ -24,6 +24,7 @@
 #include "rest/rest_util.h"
 #include "scene.h"
 #include "song/launcher.h"
+#include "core/safe_text.h"
 
 namespace fn::rest {
 
@@ -75,8 +76,8 @@ void drawText(SkCanvas* c, const Ctx& x, const std::string& s, float px, float p
   SkPaint p;
   p.setColor(col);
   p.setAntiAlias(true);
-  if (right) px -= f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
-  c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, px, py, f, p);
+  if (right) px -= utf8::width(f, s);
+  utf8::draw(c, s, px, py, f, p);
 }
 
 bool workRange(AppCore& app, double& a, double& b, std::string* from) {

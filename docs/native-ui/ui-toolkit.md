@@ -44,3 +44,10 @@ Linux CI, where Skia and the embedded fonts make them stable. Screenshots of eve
 - `Host::requestFrameAt(t)`: until the platforms have it, a pending wake keeps the clock running with frames that only copy the
   backing (`DrawStats::framesBlitOnly`), e.g. 0.53 s caret blinks while a text field has focus.
 - Several windows (the code is per window).
+
+## Text drawn without a paragraph, and cutting names
+
+`core/safe_text.h`. Skia's Mac fonts end the app on text that is not whole UTF-8 (1.821: a long track name with a "·",
+cut one byte at a time). So text goes to an SkFont through `utf8::draw()` and `utf8::width()`, and a name is cut with
+`utf8::cut()` or `utf8::pop()`, never with `substr()` or `pop_back()`. `fortuan_native_names_test` opens every window with
+names full of special characters and fails when half a character is drawn.

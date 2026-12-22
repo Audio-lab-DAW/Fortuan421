@@ -146,7 +146,7 @@ void ArrTimeline::paintLivePlaying(SkCanvas* c, const Ctx& x) {
   const float x0 = xOf(a) + 2, x1 = xOf(a + P.beats) - 2;
   for (size_t i = 0; i < S.tracks.size(); ++i) {
     const float y = fS->fRowY[i] - fS->fV.y0 + 3, h = fS->rowHeight((int)i) - 7;
-    if (S.tracks[i].hidden || S.tracks[i].bus || h < 4 || y > bounds().height() || y + h < 0) continue;
+    if (S.tracks[i].hidden || S.tracks[i].bus || h < 4 || y > area().height() || y + h < 0) continue;
     bool any = false;
     for (const song::Clip& q : S.tracks[i].clips) {
       const double s = std::max(a, q.start), e = std::min(b, q.start + q.len);

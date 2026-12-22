@@ -116,21 +116,21 @@ ClipsCanvas::Hit ClipsCanvas::hit(SkPoint p) const {
 
 void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
   useOverlay();
-  c->clipRect(bounds());
+  c->clipRect(area());
   const Theme& th = x.th;
-  c->drawRect(bounds(), fillP(th.bg));
+  c->drawRect(area(), fillP(th.bg));
   song::Song* S = fH->hSong();
   if (!S) { textAt(c, x, "Open a song to see its clip slots", 20, 40, 13, th.mut); return; }
   auto C = cols();
   auto R = rows();
   // cells
   c->save();
-  c->clipRect(SkRect::MakeLTRB(kSceneW, kHeadH, bounds().width(), bounds().height()));
+  c->clipRect(SkRect::MakeLTRB(kSceneW, kHeadH, bounds().width(), area().height()));
   for (size_t r = 0; r < R.size(); ++r) {
     const std::string sid = S->ses.scenes[R[r]].id;
     for (size_t k = 0; k < C.size(); ++k) {
       SkRect cr = cellRect((int)k, (int)r);
-      if (cr.right() < kSceneW || cr.left() > bounds().width() || cr.bottom() < kHeadH || cr.top() > bounds().height()) continue;
+      if (cr.right() < kSceneW || cr.left() > bounds().width() || cr.bottom() < kHeadH || cr.top() > area().height()) continue;
       const song::Track& t = S->tracks[C[k]];
       const song::SlotClip* clip = S->ses.slot(t.id, sid);
       const song::LaunchState* st = fH->hLauncher().state(t.id);
@@ -182,8 +182,8 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
   }
   // scene labels (left, sticky) and the "+ scene" row
   c->save();
-  c->clipRect(SkRect::MakeLTRB(0, kHeadH, kSceneW, bounds().height()));
-  c->drawRect(SkRect::MakeLTRB(0, kHeadH, kSceneW, bounds().height()), fillP(th.chrome));
+  c->clipRect(SkRect::MakeLTRB(0, kHeadH, kSceneW, area().height()));
+  c->drawRect(SkRect::MakeLTRB(0, kHeadH, kSceneW, area().height()), fillP(th.chrome));
   for (size_t r = 0; r < R.size(); ++r) {
     SkRect sr = sceneRect((int)r);
     roundRect(c, sr, 4, fillP(th.panel));
@@ -266,7 +266,7 @@ void ClipsCanvas::lines(const std::function<void(const SkRect&)>& f) const {
 }
 
 void ClipsCanvas::paintOverlay(SkCanvas* c, const Ctx& x) {
-  c->clipRect(SkRect::MakeLTRB(kSceneW, kHeadH, bounds().width(), bounds().height()));
+  c->clipRect(SkRect::MakeLTRB(kSceneW, kHeadH, bounds().width(), area().height()));
   lines([&](const SkRect& r) { c->drawRect(r, fillP(0xff0b0c10)); });
 }
 

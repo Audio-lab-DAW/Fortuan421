@@ -186,6 +186,10 @@ jobs:
           build/fortuan_native_tempo_test --out nui-out/tempo | tee tempo.txt
           build/fortuan_native_trackmenu_test --out nui-out/trackmenu | tee trackmenu.txt
           build/fortuan_native_headers_test --out nui-out/headers | tee headers.txt
+      - name: Names full of special characters in every window (half a character ends the app on the Mac), random clicks
+        run: |
+          build/fortuan_native_names_test --out nui-out/names | tail -30
+          build/fortuan_native_monkey_test --out nui-out/monkey --song nui-out/Fractals.421 --steps 400 2> /dev/null
       - name: Missing commands from the parity list (task NGP3)
         run: |
           set -o pipefail

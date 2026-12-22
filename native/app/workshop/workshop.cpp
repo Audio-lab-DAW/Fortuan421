@@ -1,5 +1,6 @@
 // Fortuan Native (task NGP5): the Workshop's Commands tab (see workshop.h).
 #include "workshop/workshop.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -81,7 +82,7 @@ bool parseData(const Json& j, Data& d, std::vector<std::string>* bad) {
       if (!okKey || !S || S->type != Json::Arr || S->a.size() > 40) { if (bad) bad->push_back("macro " + k.substr(0, 30)); continue; }
       Macro m;
       m.key = k;
-      m.name = v.get("name", k).substr(0, 40);
+      m.name = utf8::cut(v.get("name", k), 40);
       for (auto& s : S->a) if (s.type == Json::Str) m.steps.push_back(s.s);
       d.macros.push_back(m);
     }
@@ -131,7 +132,7 @@ void fillToolbar(const Data& d) {
     const frame::CommandDef* c = R.find(id);
     if (!c) continue;
     std::string t = c->title;
-    if (t.size() > 16) t = t.substr(0, 15) + "…";
+    if (t.size() > 16) t = utf8::cut(t, 15) + "…";
     auto* b = bar->add<ui::Button>(t, [id] { F().cmds.run(id); });
     b->tip = c->title + (c->key != Key::Unknown ? " (" + frame::Registry::shortcutText(c->key, c->mods) + ")" : "") + ". From My toolbar; change it in the Workshop";
     ++n;
@@ -488,7 +489,7 @@ bool setToolbar(const std::string& id, bool on) {
 std::vector<std::string> toolbar() { return load().toolbar; }
 
 std::string newMacro(const std::string& name0) {
-  const std::string name = trim(name0).substr(0, 40);
+  const std::string name = utf8::cut(trim(name0), 40);
   if (name.empty()) return "";
   Data d = load();
   std::string base = slug(name);
@@ -517,7 +518,7 @@ bool setSteps(const std::string& key, const std::vector<std::string>& steps) {
 }
 bool renameMacro(const std::string& key, const std::string& name) {
   Data d = load();
-  const std::string n = trim(name).substr(0, 40);
+  const std::string n = utf8::cut(trim(name), 40);
   if (n.empty()) return false;
   for (auto& m : d.macros) if (m.key == key) { m.name = n; save(d); return true; }
   return false;

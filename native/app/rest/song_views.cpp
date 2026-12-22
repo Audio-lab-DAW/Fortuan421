@@ -24,6 +24,7 @@
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "spectral/view.h"
+#include "core/safe_text.h"
 
 namespace fn::rest {
 
@@ -339,7 +340,7 @@ class ArcLane : public View {
       if (!cmp.empty()) parts.push_back({cmp, x.th.mut});
     }
     const SkFont f = x.text.inter(400, 10);
-    auto W = [&](const std::string& s) { return f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8); };
+    auto W = [&](const std::string& s) { return utf8::width(f, s); };
     float w = 10;
     for (auto& p : parts) w += W(p.first) + 10;
     float l = at + 8;
@@ -429,7 +430,7 @@ class ArcView : public View {
     }
     // each part's name in the room up to the next part (task CTX: the names lay over each other)
     const SkFont f = x.text.inter(400, 10);
-    auto wide = [&](const std::string& s) { return f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8); };
+    auto wide = [&](const std::string& s) { return utf8::width(f, s); };
     for (auto& sec : S->sections) {
       const float xx = (float)(sec.start / end) * r.width();
       float next = r.width();

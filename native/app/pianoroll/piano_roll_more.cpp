@@ -128,7 +128,7 @@ constexpr float kPicTop = 26, kPicGap = 5, kPicBarH = 30, kPicH = 120, kPicBars 
 void PianoRoll::setHost(bool clip) {
   if (clip && slotClip) return;  // a slot's loop is not in the timeline
   inClip = clip;
-  fPlacedH = 0;
+  fPlacedH = fPicCut = fPicZoom = 0;
   if (fHostBtn) fHostBtn->setText(inClip ? "Window" : "In clip");
   if (inClip) { link = true; velLane = false; }
   YGNodeStyleSetPositionType(node(), inClip ? YGPositionTypeAbsolute : YGPositionTypeRelative);
@@ -172,10 +172,12 @@ void PianoRoll::place() {
   float cR = std::min(tlR, std::max(b.right(), cL + KW + 240));
   if (cR - cL < KW + 240) cL = std::max(tlL - KW, cR - KW - 240);
   const float cW = cR - cL;
-  float H = std::max(kPicH, b.height());
+  // a track zoomed taller than the view: the box is the part of it from the view's top on
+  const float full = std::max(kPicH, b.height()), cut = std::min(std::max(0.f, tlT - b.top()), full - std::min(full, 220.f));
+  float H = full - cut;
   // the canvas starts on the clip's top (its name strip is drawn by the canvas); room for the pill above, the bar below
   const float bottom = ar.height() - 8;
-  float cT = b.top();
+  float cT = std::max(tlT, b.top() + cut);
   // little room under the clip: a lower note area first (down to 220), so it stays on the clip; only then does it move up
   H = std::max(std::min(H, bottom - cT - kPicGap - kPicBars), std::min(H, 220.f));
   if (cT + H + kPicGap + kPicBars > bottom) cT = std::max(tlT + kPicTop, bottom - H - kPicGap - kPicBars);
@@ -192,8 +194,19 @@ void PianoRoll::place() {
   height(kPicTop + H + kPicGap + kPicBars);
   // task WLP5c: when the box changes height (the track grew, a linked zoom), the same pitch stays in the middle, so the
   // fitted notes never slide out of view (they did in build 288: fitted in the docked size, then the box shrank)
-  if (fPlacedH > 0 && std::fabs(H - fPlacedH) > 0.5f) fCanvas->y0 = std::max(0.f, fCanvas->y0 + (fPlacedH - H) / 2);
+  const float k = fS->trackScale();
+  if (fPlacedH > 0 && fPicZoom > 0 && k != fPicZoom) {  // the zoom changed the tracks: the keys by as much, in their place on the track
+    float& row = fCanvas->rowH;
+    if (row != fPicRow) fPicRowRaw = row;
+    fPicRowRaw *= k / fPicZoom;
+    fPicRow = std::clamp(fPicRowRaw, 4.f, 40.f);
+    fCanvas->y0 = std::max(0.f, (fCanvas->y0 - fPicCut) * fPicRow / row + cut);
+    row = fPicRow;
+  } else if (fPlacedH > 0 && std::fabs(cut - fPicCut) > 0.01f) fCanvas->y0 = std::max(0.f, fCanvas->y0 + cut - fPicCut);
+  else if (fPlacedH > 0 && std::fabs(H - fPlacedH) > 0.5f) fCanvas->y0 = std::max(0.f, fCanvas->y0 + (fPlacedH - H) / 2);
   fPlacedH = H;
+  fPicCut = cut;
+  fPicZoom = k;
   setAbs(fCanvas, cL - L, kPicTop, cW, H);
   setAbs(fSteps, cL - L, kPicTop, cW, H);
   setAbs(fWinPill, cR - L - 82, 0, 80, 22);

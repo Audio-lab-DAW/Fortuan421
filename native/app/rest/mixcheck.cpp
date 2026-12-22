@@ -18,6 +18,7 @@
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "samples/install.h"
+#include "core/safe_text.h"
 
 namespace fn::rest {
 
@@ -33,7 +34,7 @@ double db20(double v) { return v > 1e-7 ? 20 * std::log10(v) : -140; }
 std::string dbs(double v) { char b[24]; std::snprintf(b, sizeof b, "%.1f", v); return v <= -120 ? "-inf" : b; }
 std::string fit(const Ctx& x, std::string s, float size, float w) {  // the text, shortened to w points
   const SkFont f = x.text.inter(400, size);
-  auto W = [&](const std::string& t) { return f.measureText(t.data(), t.size(), SkTextEncoding::kUTF8); };
+  auto W = [&](const std::string& t) { return utf8::width(f, t); };
   if (W(s) <= w) return s;
   while (s.size() > 1 && W(s + "\xE2\x80\xA6") > w) { while (s.size() > 1 && (s.back() & 0xC0) == 0x80) s.pop_back(); s.pop_back(); }
   return s + "\xE2\x80\xA6";

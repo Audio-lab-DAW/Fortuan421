@@ -216,6 +216,12 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
   Mixer button and the simple CPU meter (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
+- **Floating panels** (Ilja, 22 Dec 2026): the devices panel and the transport bar float over the foot of the tracks, which go on
+  behind them down to the Map. `arrange/float_glass.h` (`FloatHolder`) is the column that holds them. The tracks' views are laid out
+  as before and get `View::setUnder`: `frame()` / `bounds()` stay the part in the clear (scrolling, fitting, the Mixer, the round
+  bars), `area()` is what is painted and clicked. New painting code in the timeline or the headers uses `area()` for "how far down".
+  The glass is a kept small picture: changes behind a panel paint nothing (`Window::floating`), a new picture is taken at most
+  20 times a second. A row placed after the Map or above the tracks (Settings > Layout) does not float.
 - **Map** (`ArrMapPanel`, 110 pt, drag its top edge): stereo picture (MeterView Scope), spectrum and song wave
   (`arrange/map_wave`: MapWave keeps the wave by song position, with heat colours, Follow, playhead place, line style and zoom; MapSpectrum is the line spectrum with Avg and Track), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the
@@ -354,3 +360,15 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 
 - `song::toneOf` gives every bin of a wave one byte (0 low, 255 high) on a worker (`ToneJob`); `ArrTimeline::clipPicture` draws the wave in five
   shades of the track colour. Setting `look.waveTone`, on. The looks of other DAWs keep their own waves.
+
+## Zooming like a picture (22 Dec 2026)
+
+- Ctrl/Cmd + wheel, a trackpad pinch, the wheel over the ruler, dragging the ruler up or down and the wheel over the Map zoom time, tracks and
+  automation lanes together around the pointer. Setting `arrange.zoomStyle` (Settings › Arrange › Zoom and scroll › Zoom style): `picture`
+  (default) or `wide` = time alone, the tracks keep their height. Alt + wheel still changes the track height alone.
+- One way in: `ArrangeScreen::zoomTo` (`zoomView` for a point in the timeline, `zoomAt` = time alone). When the tracks are at their lowest or
+  tallest the time goes on alone, and `fTallRow` / `fTallLane` remember the heights without the limit, so coming back gives the old proportions.
+  Zooming never opens another view.
+- The track height is part of the view (`ArrView::scale`), so an editor inside a clip puts it back with the rest. The open clip's track (notes,
+  warp, audio, pitch) grows by the same factor, and the note editor's keys too (`PianoRoll::place`).
+- While a zoom glides a clip stretches the note picture it has by up to a quarter (`fNoteH` in `drawClip`) and makes a sharp one at the end.

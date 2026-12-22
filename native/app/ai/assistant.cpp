@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 15): the assistant's conversation, providers and skills registry (assistant.h).
 #include "ai/assistant.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -56,7 +57,7 @@ std::string redact(const std::string& s0, const std::string& key) {
       p += 5;
     }
   }
-  return s.substr(0, 600);
+  return utf8::cut(s, 600);
 }
 
 // ---- skills registry

@@ -137,6 +137,7 @@ class TutorialLayer : public View {
     // keys that would change the song are swallowed; the app's own (F1, Cmd / Ctrl with a letter) still work
     return !(e.mods & kPrimary) && e.key != Key::Unknown && e.key <= Key::Minus;
   }
+  bool ownsSpace() const override { return true; }  // here everything explains itself and nothing acts, Play too
   void wake(double) override { scan(); }
 
   // the explanation under a point of the window ("" = none) and the area it is about

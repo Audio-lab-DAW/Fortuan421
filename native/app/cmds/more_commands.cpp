@@ -570,10 +570,10 @@ void installMoreCommands(AppCore& app) {
       // the browser asks first (Ilja, 22 Dec 2026): the track comes with the chosen instrument, closing it adds nothing
       dev::DevicesDock* D = ap->devicesDock();
       if (D->choosing()) return;
-      const bool shown = !D->hidden();
+      const bool shown = !D->hidden(), folded = D->folded();
       ap->showDevices(true);
       D->chooseInstrument([ap](const dev::DeviceDef& d) { if (addInstrumentTrack(*ap, d.type) >= 0) ap->showDevices(true); },
-                          [ap, shown] { if (!shown) ap->showDevices(false); });
+                          [ap, D, shown, folded] { if (!shown) ap->showDevices(false); else D->setFolded(folded); });
     }));
   // task NGP6: fewer dots on the selected track's automation lines (one undo step); the shape stays within 0.4 %
   C("auto.simplify", "Simplify automation (fewer dots) on the selected track", "Edit", "automation dots thin reduce simplify", S([](ui::ArrangeScreen* a, song::Song* s) {
@@ -700,8 +700,11 @@ void installMoreCommands(AppCore& app) {
       ui::ArrangeScreen* ar = a;
       st->later->after(1.0, [ar, id] { ar->engine().note(id, false, 60, 0); });
     }));
-  C("view.devices", "Show / hide devices", "View", "devices dock chain", [ap] { ap->showDevices(ap->devicesDock()->hidden()); },
-    [ap] { return !ap->devicesDock()->hidden(); });
+  C("view.devices", "Show / hide devices", "View", "devices dock chain", [ap] {  // folds as the Devices button does: the button stays
+      dev::DevicesDock* D = ap->devicesDock();
+      if (D->hidden()) ap->showDevices(true); else D->setFolded(!D->folded());
+    },
+    [ap] { return ap->devicesDock()->shows(); });
   C("view.effectsBrowser", "Effects browser (selected track)", "View", "effects browser add", [ap] { ap->showDevices(true); ap->devicesDock()->openBrowser(false); });
   C("view.instrumentBrowser", "Instrument browser", "View", "instruments browser add", [ap] { ap->showDevices(true); ap->devicesDock()->openBrowser(true); });
 

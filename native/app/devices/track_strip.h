@@ -47,7 +47,6 @@ class TrackStrip : public ui::View {
 
  private:
   void drag(SkPoint p, bool commit);
-  void noteStart(Part h);
   int fIndex = -1;
   std::string fName;
   SkColor fColor = 0xff7a8bff;

@@ -13,6 +13,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "mixer/mixer.h"
+#include "core/safe_text.h"
 
 namespace fn::ui {
 using fm::Value;
@@ -39,8 +40,8 @@ SkPaint cableP(SkColor c, Cable::Kind k, float extra = 0, bool dashed = true) {
 void txt(SkCanvas* c, const Ctx& x, const std::string& s, float px, float py, float size, SkColor col, bool right = false) {
   SkFont f = x.text.ui();
   f.setSize(size);
-  if (right) px -= f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
-  c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, px, py, f, fillP(col));
+  if (right) px -= utf8::width(f, s);
+  utf8::draw(c, s, px, py, f, fillP(col));
 }
 std::string percent(double v) { return std::to_string((int)std::lround(v * 100)) + " %"; }
 bool isOff(const Value& v) { return v.isBool() && !v.boolean(); }
@@ -73,7 +74,7 @@ class LegendKey : public View {
   void setText(const std::string& t) { if (t != fText) { fText = t; relayout(); } }
   SkSize measure(float, bool, float, bool) override {
     float w = 6.f * fText.size();
-    if (window()) { SkFont f = window()->text().ui(); f.setSize(10); w = f.measureText(fText.data(), fText.size(), SkTextEncoding::kUTF8); }
+    if (window()) { SkFont f = window()->text().ui(); f.setSize(10); w = utf8::width(f, fText); }
     return {w + (fKind >= 0 ? 30 : 0) + 12, kLegendH};
   }
   void paint(SkCanvas* c, const Ctx& x) override {

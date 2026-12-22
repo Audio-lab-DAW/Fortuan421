@@ -1,4 +1,5 @@
 #include "cmds/track_menu.h"
+#include "core/safe_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -79,7 +80,7 @@ void record(AppCore& app, int ti, Song::Render mode, bool mixer, std::function<v
   rest::bouncePending(app, 1);
   A->engine().bounce(j, rest::renderDir(), [ap, out = j.out, done](bool ok, std::string res) {
     rest::bouncePending(*ap, -1);
-    if (!ok) { done({}, res.substr(0, 160)); return; }
+    if (!ok) { done({}, utf8::cut(res, 160)); return; }
     // reading, the level and the FLAC of a whole song: not on the UI thread
     rest::background(*ap, [out, done]() -> std::function<void()> {
       auto t = std::make_shared<Take>();
