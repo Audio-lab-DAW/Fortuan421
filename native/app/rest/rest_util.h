@@ -69,6 +69,7 @@ void installRefs(AppCore& app, Reg& C);   // references.cpp: reference tracks
 void refsPlaced(AppCore& app);            // the playhead was moved, started or stopped
 void installFair(AppCore& app, Reg& C);   // fair.cpp: a bypass with the level matched
 void installMix(AppCore& app, Reg& C);    // mixcheck.cpp: the Mix check window (task W1-E)
+void installInstWindows(AppCore& app);    // inst_windows.cpp
 void installRacks(AppCore& app, Reg& C);
 void installPitch(AppCore& app, Reg& C);
 void installSync(AppCore& app, Reg& C);

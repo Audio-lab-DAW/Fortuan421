@@ -1,6 +1,7 @@
 // Fortuan Native: the Grid's patch you can touch, as in the old web app: modules, cables, knobs, "+ Add", the big editor in
 // its own window, Fit, zoom and the help card. GridView is used twice: small in the device (a map of the patch while the
-// big editor is open) and big in the window. It draws only when something changed; it has no timer.
+// big editor is open) and big in the window. It draws only when something changed, and up to 30 times a second while its
+// notes sound: the cables flow, the modules light up, the waves run (Heard, the shared frame). It has no timer.
 #pragma once
 #include <functional>
 #include <memory>
@@ -8,6 +9,7 @@
 
 #include "core/ui/widgets.h"
 #include "devices/grid_patch.h"
+#include "devices/heard.h"
 
 namespace fn::dev {
 
@@ -33,6 +35,12 @@ class GridView : public ui::View {
   bool dragsLayer(SkPoint) const override { return false; }
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;
   void hoverChanged() override;
+  void heard(const std::vector<NoteIn>& in, float level, bool stopped);  // the notes its track plays, once a frame
+  bool tick(double now) override;
+  void invalidate() { fStill.stale = true; View::invalidate(); }  // the modules under the moving parts too
+  bool moving() const { return fMove.on; }
+  int movePaints = 0;                                                    // tests
+  int stillPaints() const { return fStill.paints; }
   std::string describe() const override { return fBig ? "grid editor" : "grid"; }
   void fit();
   void zoom(float by, SkPoint at);  // by: factor; at: the point that stays (local)
@@ -58,6 +66,10 @@ class GridView : public ui::View {
   void hearNote();
   void moduleMenu(int m, SkPoint winAt);
   void drawModule(SkCanvas* c, const ui::Ctx& x, const grid::Mod& m, const grid::Kind& k, const grid::Layout& L, int index);
+  void paintModules(SkCanvas* c, const ui::Ctx& x, const std::vector<grid::Layout>& L);
+  float loud() const;  // how lit the modules are, 0..1
+  Moving fMove;
+  StillCopy fStill;
   GridHost fHost;
   bool fBig;
   GridLook fLook, fKept;

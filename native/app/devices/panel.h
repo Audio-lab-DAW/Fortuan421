@@ -10,12 +10,14 @@
 #include <vector>
 
 #include "core/ui/materials.h"
+#include "include/core/SkImage.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "devices/eq.h"
 #include "devices/grid_view.h"
 #include "devices/inst_pics.h"
 #include "devices/pictures.h"
+#include "value.h"
 
 namespace fn::dev {
 
@@ -24,6 +26,8 @@ inline const std::string kOwnPreset = "my:";
 
 class DevicePanel;
 class DuckGraph;
+class DeviceMods;
+class PicControls;
 
 // what the panels tell the rest of the app (all optional)
 struct DeviceHost {
@@ -33,10 +37,15 @@ struct DeviceHost {
   // a knob's lane and modulators: the hand takes a dial (0) or lets go (2); right click; what its dial draws
   std::function<void(const DeviceState&, const std::string& key, int phase)> touch;
   std::function<void(const DeviceState&, const std::string& key, SkPoint at)> knobMenu;
+  std::function<const VoiceLive*(const DeviceState&)> voice;  // an instrument that can listen to the microphone; null = none
+  std::function<void(const DeviceState&, VoiceAsk, SkPoint at)> voiceAsk;  // its buttons; at = where a menu opens
   std::function<void(int pitch, bool on)> hear;  // a click beside the grab points of a picture plays the instrument
   // the Sampler: the song's own audio to choose from, and "Load a file" (done gets the new audio's id)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
   std::function<void(std::function<void(const std::string& id)> done)> loadSample;
+  // the Sampler's Zones window; the editor of the song's own wavetables, and their names (number, name)
+  std::function<void()> zones, tablesEditor;
+  std::function<std::vector<std::pair<std::string, std::string>>()> tables;
   // the Grid: its big editor, and the part of the patch that shows (kept per track while the panels are made anew)
   std::function<void()> gridEditor;
   std::function<bool()> gridOpen;
@@ -60,6 +69,17 @@ struct DeviceHost {
   // Remote Controls: open or not and the page that shows (kept with the song, no undo step)
   std::function<std::pair<bool, int>(const std::string& id)> remotesView;
   std::function<void(const std::string& id, bool open, int page)> setRemotesView;
+  // the device's own modulators (dev_mods.h): open or not and whose controls show (kept with the song, no undo step)
+  std::function<std::pair<bool, std::string>(const std::string& id)> modsView;
+  std::function<void(const std::string& id, bool open, const std::string& modId)> setModsView;
+  // how the controls show while the parameters are hidden: "hover", "picture" or "" = as the device starts (kept with the song, no undo step)
+  std::function<std::string(const std::string& id)> picView;
+  std::function<void(const std::string& id, const std::string& mode)> setPicView;
+  std::function<fm::Value()> modsTrack, modsTracks;         // the device's track, all tracks
+  std::function<void(const fm::Value& mods)> setMods;       // the track's whole list changed
+  std::function<void(const std::string& modId, SkRect from)> mapMod;  // the next knob clicked gets it; the same one again = stop
+  std::function<double(double beat)> seconds;               // the song's seconds at a beat (a Vector Map runs by them)
+  std::function<void()> addMacros;
   // a device in its own window over the arrangement: out of the panel, back, its window to the front
   std::function<void(const std::string& id)> floatDevice;
   std::function<void(const std::string& id)> unfloat;
@@ -109,7 +129,17 @@ class PictureView : public ui::View {
   ~PictureView() override;
   std::string describe() const override { return "picture " + fD.type; }
   TouchPair pair() const { return fPair; }
+  std::function<const VoiceLive*()> voice;
   const LiveLevels* live = nullptr;  // analysis devices: the track's live levels (owned by the panel)
+  // instruments that move while they play: the notes since the last call (level: how loud the track is now)
+  bool moves() const { return fInst && fInst->move; }
+  void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report);
+  const Heard& playing() const { return fMove.notes; }
+  bool moving() const { return fMove.on; }
+  bool moveTick(double now);  // the instruments' part of tick()
+  void invalidate() { fStill.stale = true; View::invalidate(); }  // the still picture too
+  int movePaints = 0;                      // tests: how often each was drawn
+  int stillPaints() const { return fPaints + fStill.paints; }
 
  private:
   const DeviceDef& fD;
@@ -128,6 +158,10 @@ class PictureView : public ui::View {
   bool handlePointer(const PointerEvent& e, SkPoint p);
   void sent(const std::vector<std::string>& keys);
   const InstPic* fInst = nullptr;
+  double tail() const;
+  Moving fMove;
+  StillCopy fStill;
+  int fPaints = 0;
   PicUi fUi;
   std::string fHot;   // the grab point under the mouse
   PicHandle fHeld;    // the one in the hand, as it was at the press
@@ -147,6 +181,7 @@ class IconButton : public ui::View {
   bool on = false;
   bool shift = false;  // Shift was down at the click
   bool disc = false;  // task WLP: the side rail's round button face
+  int count = 0;      // a small number at its corner
   SkColor lit = 0;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -165,6 +200,8 @@ class TwinButton : public ui::View {
   static constexpr float kHalf = 23, kH = 22;
   TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params);
   void setShown(bool visual, bool params);
+  std::function<void(SkPoint at)> onMenu;  // right click on either half, window coordinates
+  bool pointer(const PointerEvent& e, SkPoint p) override;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   std::string describe() const override { return "twin button"; }
 
@@ -218,6 +255,11 @@ class DevicePanel : public ui::View {
   int tab() const { return fTab; }
   int band() const { return fBand; }
   int tabCount() const { return (int)fPages.size(); }
+  // Hover reveal or On the picture (pic_controls.h), picked with a right click on the twin button
+  PicControls* picControls() const { return fCtl; }
+  std::vector<ui::MenuItem> pictureMenu();
+  void setPicMode(const std::string& mode);
+  void hoverWithin(bool in) override;
   void setFolded(bool f);  // both halves hidden: only the side rail with the title shows
   bool folded() const { return fFolded; }
   // the twin button (left of the presets, split in half over the border between picture and parameters) hides the
@@ -245,14 +287,25 @@ class DevicePanel : public ui::View {
   View* remotesView() const { return fRc; }
   GridView* grid() const { return fGrid; }                       // the Grid's patch in the picture (null: another device)
   void editGrid(const fm::Value& g, const std::string& key);     // from the patch here or in the big editor
+  const View* tabsBar() const { return fTabsBar; }
+  // the modulators inside the device, between the rail and the picture (null: nobody to keep them)
+  void showMods(bool on);
+  bool modsOpen() const { return fModsOpen; }
+  DeviceMods* modsColumn() const { return fMods; }
+  void syncMods();
+  void setBeat(double beat);  // the song's place: the waves move with it
   // stage 9b: the track's levels for analysis pictures (a meter in the picture + the picture drawn from them);
   // other families ignore it. Redraws the picture at most 30 times a second.
   bool wantsLive() const { return fD.family == Family::Analysis; }
   void setLive(float l, float r, float corr, const std::vector<int8_t>* scope);
+  bool wantsNotes() const { return fPic && (fPic->moves() || fGrid) && !fFolded && !fPic->hidden(); }
+  void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report = nullptr);
   const LiveLevels& live() const { return fLive; }
   // the Pro EQ's live spectrum: what to ask 421Thalamus for ("" = nothing, "post", "prepost")
   std::string wantsSpectrum() const;
   ui::MeterView* meter() const { return fMeter; }
+  void voiceChanged(bool shows = true);  // what the instrument hears, or its buttons; shows = false: the dock is closed
+  ui::Button* voiceButton(VoiceAsk what) const;  // null: it has none
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
@@ -261,14 +314,27 @@ class DevicePanel : public ui::View {
   std::string presetText() const;
 
  private:
+  friend class PicControls;
+  PicControls* fCtl = nullptr;
   void build();
   void buildGrid();
   void buildPen(View* row);  // Kick designer, Fractal: Pitch / Amp, Draw, Reset
   void buildPads(View* top);  // Drum kit: + Kick designer, Default kit; the selected pad's name
   void padsChanged(const std::string& key);
+  const VoiceLive* voiceNow() const { return fHost && fHost->voice ? fHost->voice(fS) : nullptr; }
+  ui::Button* addVoice(View* to, VoiceAsk what, const char* text, const char* tip);
+  void buildVoice(View* row);  // Sing Synth, Mouth Kit
+  void buildMic(View* page);   // Cortex's Microphone box
   void choiceMenu(const ChoiceDef* ch, SkPoint at);
+  bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
+  std::string tableId(const std::string& n) const;     // and what it is set to for table n
   void act(const ChoiceDef& ch);
   ui::Button *fPadName = nullptr, *fPadStack = nullptr;
+  std::vector<std::pair<VoiceAsk, ui::Button*>> fVoice;
+  std::string fVoiceShown;
+  class MicLevel;
+  MicLevel* fMicLevel = nullptr;
+  ui::Label* fMicLine = nullptr;
   void sync();
   void emit(const std::string& k);
   std::vector<std::string> ownNames() const;
@@ -316,7 +382,7 @@ class DevicePanel : public ui::View {
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
   ui::Button *fKeyBtn = nullptr, *fPenReset = nullptr;
-  void sidechainMenu();
+  void sidechainMenu(const SkPoint* at = nullptr);  // null = under its button
   // Pro EQ (eq_panel.cpp)
   void buildEq(View* side);
   void eqBands();  // the band chips + the controls of what is selected again
@@ -346,6 +412,9 @@ class DevicePanel : public ui::View {
   int fRcPage = 0, fRcMap = -1;
   bool fRcOpen = false, fRcDirty = false;
   View* fEqBox = nullptr;
+  DeviceMods* fMods = nullptr;
+  IconButton* fModsBtn = nullptr;
+  bool fModsOpen = false;
   int fBand = 0;
   int fTab = 0;
   bool fFolded = false, fSyncing = false;
@@ -357,6 +426,7 @@ class ChainArrow : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool hitSelf(SkPoint) const override { return false; }
 };
+inline bool sketches = true;  // Settings > Look > Sketch drawings
 class AddSlot : public ui::View {
  public:
   explicit AddSlot(std::function<void()> click);

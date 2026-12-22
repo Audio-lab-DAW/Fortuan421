@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <random>
 #include <set>
 
 #include "arrange/arrange.h"
@@ -64,6 +65,7 @@ ExportSettings ExportSettings::fromPrefs(const frame::Prefs& p) {
   e.ceiling = choiceNum(p, "export.ceiling", -1);
   e.dither = p.text("export.dither");
   if (e.dither.empty()) e.dither = "tpdf";
+  e.flacBest = p.text("export.flac") != "fast";
   e.report = p.get("export.report").boolean(true);
   e.stems = p.flag("export.stems");
   e.stemsByGroup = p.flag("export.stemsByGroup");
@@ -253,6 +255,7 @@ void Exporter::next() {
   b.to = fTo;
   b.tail = fES.tail;
   b.rate = fES.rate;
+  b.seed = fSong.exportSeed();
   fState = Bouncing;
   fWave.start(b.out, (fTo - fFrom) * 60 / std::max(20.0, fSong.bpm) * fES.rate + fES.tail * fES.rate);
   fEngine.bounce(b, fWork, [this](bool ok, std::string res) { bounced(ok, res); });
@@ -269,7 +272,8 @@ void Exporter::bounced(bool ok, const std::string& res) {
   const ExportSettings es = fES;
   const std::string src = fWork + "/bounce.wav";
   const bool mainFile = j.only.empty();
-  fWorker = std::thread([this, j, es, src, mainFile] {
+  const long long seed = fSong.exportSeed();
+  fWorker = std::thread([this, j, es, src, mainFile, seed] {
     Pcm pcm;
     std::string err;
     bool ok = readAudio(src, pcm, err);
@@ -289,6 +293,9 @@ void Exporter::bounced(bool ok, const std::string& res) {
       wo.mp3Kbps = es.mp3Kbps;
       wo.dither = es.dither != "off";
       wo.shape = es.dither == "shaped";
+      wo.flacBest = es.flacBest;
+      // the dither's noise: the song's own, or another one each time
+      if (seed != 1) wo.seed = seed < 0 ? std::random_device{}() | 1u : (uint32_t)(seed * 2654435761u) | 1u;
       ok = writeAudio(j.out, pcm, wo, err);
       if (ok && mainFile && es.report) {
         std::string t = reportText("Fortuan export report", r, fs::path(j.out).filename().string());
@@ -413,6 +420,46 @@ class WaveView : public ui::View {
   Exporter& fEx;
 };
 
+// Settings > Look > Sunrise on long jobs: a sun that rises over the horizon while the file is rendered, a tick every 10 %
+class SunView : public ui::View {
+ public:
+  explicit SunView(Exporter& ex) : fEx(ex) { height(76); }
+  void step() {  // drawn again only when the sun has moved
+    const double q = fEx.progress();
+    if (std::fabs(q - fQ) >= 0.004) { fQ = q; invalidate(); }
+  }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    const SkRect b = bounds();
+    const float r = 46, cx = b.centerX(), cy = b.bottom() - 8;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1);
+    p.setColor(ui::withAlpha(x.th.mut, 0.6f));
+    c->drawLine(cx - r - 16, cy, cx + r + 16, cy, p);
+    p.setColor(x.th.mut);
+    for (int i = 0; i <= 10; ++i) {
+      const float a = 3.14159265f * i / 10, k = r + 5, l = k + (i % 5 ? 4 : 8);
+      c->drawLine(cx - k * std::cos(a), cy - k * std::sin(a), cx - l * std::cos(a), cy - l * std::sin(a), p);
+    }
+    const SkRect o = SkRect::MakeLTRB(cx - r, cy - r, cx + r, cy + r);
+    p.setStrokeWidth(2);
+    p.setColor(ui::withAlpha(x.th.unit, 0.18f));
+    c->drawArc(o, 180, 180, false, p);
+    p.setColor(x.th.unit);
+    c->drawArc(o, 180, (float)(180 * fQ), false, p);
+    p.setStyle(SkPaint::kFill_Style);
+    p.setColor(x.th.unit);
+    const float a = (float)(3.14159265 * fQ);
+    c->drawCircle(cx - r * std::cos(a), cy - r * std::sin(a), 5, p);
+  }
+  std::string describe() const override { return "export sunrise"; }
+
+ private:
+  Exporter& fEx;
+  double fQ = 0;
+};
+
 class ExportPanel : public Box {
  public:
   ExportPanel(FileServices& fsv, frame::AppFrame& fr, Exporter& ex, bool stemsOnly, std::function<void(ExportPanel*)> go)
@@ -426,13 +473,16 @@ class ExportPanel : public Box {
     top->add<View>()->grow();
     auto* sv = add<ScrollView>();
     sv->height(380);
-    sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"export.preset", "export.format", "export.bitDepth", "export.mp3", "export.rate", "export.range",
+    sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"export.preset", "export.format", "export.bitDepth", "export.flac", "export.mp3", "export.rate", "export.range",
                                                              "export.tail", "export.loudness", "export.normalize", "export.truePeak", "export.ceiling",
-                                                             "export.dither", "export.stems", "export.stemsByGroup", "export.report", "export.fileName"}));
+                                                             "export.dither", "export.seedOn", "export.seed", "export.stems", "export.stemsByGroup", "export.report", "export.fileName"},
+                                                       [this](const std::string& id) { fFr.cmds.run(id); }));
     View* pre = add<View>();
     pre->row().gap(8);
     pre->add<Button>("Save as preset…", [this] { fFr.cmds.run("export.savePreset"); });
     pre->add<Button>("Delete preset", [this] { fFr.cmds.run("export.deletePreset"); });
+    fSun = add<SunView>(fEx);
+    fSun->setHidden(true);
     fWave = add<WaveView>(fEx);
     fWave->setHidden(true);
     fStatus = add<Label>("", 2, Label::Lab);
@@ -449,17 +499,20 @@ class ExportPanel : public Box {
   void running() {
     fClose->setText("Cancel");
     fWave->setHidden(false);
+    fSun->setHidden(!fFr.prefs.flag("look.sunrise"));
     fStatus->setText(fEx.status());
     animate();
   }
   bool tick(double now) override {
     fEx.poll();
     if (fStatus->text() != fEx.status()) fStatus->setText(fEx.status());
+    if (!fSun->hidden()) fSun->step();
     if (fEx.busy()) {
       if (now - fWaveT > 0.1 && fEx.wave().read()) { fWaveT = now; fWave->invalidate(); }
       return true;
     }
     fClose->setText("Close");
+    fSun->setHidden(true);
     return false;
   }
   bool key(const KeyEvent& e) override {
@@ -475,6 +528,7 @@ class ExportPanel : public Box {
   Label* fStatus;
   Button *fClose, *fStart;
   WaveView* fWave;
+  SunView* fSun;
   double fWaveT = 0;
 };
 
@@ -509,7 +563,7 @@ FileServices::FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, 
   installRecord();
   if (fArr) installSound();
 }
-FileServices::~FileServices() { uninstallRecord(); uninstallSound(); }
+FileServices::~FileServices() { frame::settingLive()["export.seed"] = {}; uninstallRecord(); uninstallSound(); }
 
 void FileServices::registerCommands() {
   auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key key = Key::Unknown, uint32_t mods = 0,
@@ -540,6 +594,19 @@ void FileServices::registerCommands() {
       fWin.notify("Export preset “" + n + "” saved on this computer", 1);
     });
   }, Key::Unknown, 0, "mixdown settings");
+  C("export.seed", "New seed for this song's renders", "File", [this] {
+    song::Song* s = fArr ? fArr->song() : nullptr;
+    if (!s) { fWin.notify("Open a song first", 0); return; }
+    s->setSongKey("seed", fm::Value::num((double)(std::random_device{}() % 1000000000u)));
+    fArr->edited(false);
+    fWin.notify("New seed: " + std::to_string((long long)s->value().get("seed").num()) + ". Reverbs and dither come out a little differently, then stay that way", 1);
+  }, Key::Unknown, 0, "random export same sound reverb dither");
+  frame::settingLive()["export.seed"].button = [] { return std::string("New seed"); };
+  frame::settingLive()["export.seed"].hint = [this] {
+    const song::Song* s = fArr ? fArr->song() : nullptr;
+    const long long n = s ? s->exportSeed() : -1;
+    return n < 0 ? std::string("Fixed seed is off: every export draws new random numbers") : "Now " + std::to_string(n) + ", saved in the song. The same song with the same seed gives the same file";
+  };
   C("export.deletePreset", "Delete the picked export preset", "File", [this] {
     if (deleteExportPreset(fFrame.prefs)) fWin.notify("Preset deleted", 1);
     else fWin.notify("Pick one of your own presets to delete it. The built-in ones stay", 0);
@@ -624,7 +691,7 @@ void FileServices::saveAs(std::function<void(bool)> done) {
     s.name = fs::path(p).stem().string();
     fFrame.session.project = p;
     fFrame.session.addRecent(p);
-    fWin.notify("Saved " + p, 1);
+    fWin.notify("Saved " + fm::pf::baseOf(p), 1);
     if (done) done(true);
   });
 }

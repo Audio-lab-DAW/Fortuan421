@@ -28,6 +28,7 @@ struct SceneOpts {
     std::vector<std::string>* skipped = nullptr; // lenient: what was left out, as text
     struct Buf { std::shared_ptr<const std::vector<float>> L, R; };
     std::map<std::string, Buf>* cache = nullptr; // decoded audio files by path and rate, kept between loads
+    std::string seed;                            // not empty: every device's random parts come from it, so the same scene sounds the same each time
     bool taps = false;                           // task NB FX run 47: the analysis devices report to the meter thread (the playing project only)
 };
 
@@ -198,6 +199,11 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         static std::vector<std::unique_ptr<AppRandom>> rnds;   // the app's RND() as the reference seeded it per device (task NB-N3i)
             g.ctx.appRandom = nullptr;
             if (d["seed"].t == JValue::String) { rnds.emplace_back(new AppRandom(d["seed"].str())); g.ctx.appRandom = rnds.back().get(); }
+            else if (!opt.seed.empty()) {   // by the device's id: a stem gets the numbers the full mix got
+                const JValue& id = d["id"];
+                const std::string who = id.t == JValue::String ? id.s : id.t == JValue::Number ? std::to_string(id.num(0)) : "#" + std::to_string(g.seeded.size());
+                g.seeded.emplace_back(new AppRandom(opt.seed + "|" + who)); g.ctx.appRandom = g.seeded.back().get();
+            }
             registerCoreDevices();
             if (timingDevice(d["type"].str())) return true;   // its time is in the node's nudgeUs
             if (d["type"].str() == "vst3") {          // task NB, N4: a plug-in effect
@@ -283,13 +289,13 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             if (n["inst"]["npz"].t == JValue::Array) {
                 const auto& Z = n["inst"]["npz"].a;
                 for (size_t zi = 0; zi < Z.size(); zi++) {
-                    if (Z[zi]["f"].t != JValue::String) continue;
-                    std::string k = Z[zi]["f"].s;
+                    const bool whole = Z[zi]["file"].t == JValue::String;   // the native app names the file itself, as for a pad
+                    if (!whole && Z[zi]["f"].t != JValue::String) continue;
+                    std::string k = whole ? "" : Z[zi]["f"].s;
                     for (char& ch : k) if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '.' || ch == '-')) ch = '_';
                     if (k.size() > 80) k.resize(80);
                     SceneOpts::Buf zb; std::string ze;
-                    const std::string kf = Z[zi]["file"].t == JValue::String ? Z[zi]["file"].s : k + ".wav";   // "file": where the app keeps it
-                    if (loadAudioFile(sceneRel(dir, kf), g.sr, opt, zb, ze)) { b.inst->setZoneSample(zi, zb.L, zb.R); npZ.push_back({zi, zb}); }
+                    if (loadAudioFile(sceneRel(dir, whole ? Z[zi]["file"].s : k + ".wav"), g.sr, opt, zb, ze)) { b.inst->setZoneSample(zi, zb.L, zb.R); npZ.push_back({zi, zb}); }
                     else if (opt.skipped) opt.skipped->push_back("zone sample " + k + " (track " + b.id + "): " + ze);
                 }
             }

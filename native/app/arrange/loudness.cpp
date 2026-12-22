@@ -102,12 +102,30 @@ void LoudModel::push(float m, float s) {
   fRing[(size_t)fHead] = {m, s};
   fHead = (fHead + 1) % kN;
   fCount = std::min(fCount + 1, kN);
+  if (m > -70) ++fBlocks[(size_t)std::min(799.f, (m + 70) * 10)];
+}
+
+// the standard error of the integrated value, as the old app reckoned it: the spread of the gated 400 ms readings. One comes every
+// 100 ms, so only a quarter of them count as independent
+void LoudModel::reckon() {
+  const float gate = std::max(-70.f, I - 10);
+  double n = 0, sum = 0, sq = 0;
+  for (size_t i = (size_t)std::max(0.f, std::ceil((gate + 70) * 10)); i < fBlocks.size(); ++i) {
+    if (!fBlocks[i]) continue;
+    const double e = std::pow(10.0, (-70 + (i + 0.5) / 10) / 10), k = fBlocks[i];
+    n += k; sum += k * e; sq += k * e * e;
+  }
+  if (n < 20 || I <= -70) { fPm = -1; return; }
+  const double mean = sum / n, sd = std::sqrt(std::max(0.0, sq / n - mean * mean));
+  fPm = (float)(4.3429 * sd / (mean * std::sqrt(std::max(1.0, n / 4))));
 }
 
 void LoudModel::reset() {
   I = -70;
   lra = tpMax = 0;
   fHead = fCount = 0;
+  std::fill(fBlocks.begin(), fBlocks.end(), 0u);
+  fPm = -1;
   if (onReset) onReset();
   if (button) button->invalidate();
   if (window) { window->numbers(); window->sample(); }
@@ -142,6 +160,7 @@ void LoudModel::step(double now, const song::Meter* m, bool playing) {
     if (m && (playing || S > kNone || M > kNone)) { push(M, S); added = true; }
   }
   if (window) {
+    if (settle && added && (now - fPmAt >= 0.5 || now < fPmAt)) { fPmAt = now; reckon(); }
     window->numbers();
     if (added) window->sample();
   }
@@ -316,7 +335,8 @@ std::string LoudWindow::message() const { return fHead ? fHead->text() + " " + f
 void LoudWindow::numbers() {
   const LoudTarget& T = fM.target();
   const float tp = dB(fM.tpMax);
-  std::string now = loudNumber(fM.S) + "|" + loudNumber(fM.I) + "|" + (tp > -89 ? fixed1(tp) : "") + "|" + T.id;
+  std::string now = loudNumber(fM.S) + "|" + loudNumber(fM.I) + "|" + (tp > -89 ? fixed1(tp) : "") + "|" + T.id +
+                    (LoudModel::settle && fM.plusMinus() >= 0 ? "|" + std::to_string(std::lround(fM.plusMinus() * 100)) : "");
   if (now == fShown) return;
   fShown = now;
   invalidate(SkRect::MakeLTRB(0, fPinned ? 0 : 32, kW, fPinned ? 38 : 66));
@@ -364,6 +384,16 @@ void LoudWindow::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(r, 7, 7), fillP(pageC(SkColorSetARGB(fPinned ? 120 : 153, 6, 7, 10))));
     c->drawSimpleText(n[i], std::strlen(n[i]), SkTextEncoding::kUTF8, r.left() + 7, fPinned ? r.top() + 12 : r.centerY() + 3.5f, lf, fillP(pageC(0xff8d92a3)));
     const float tw = vf.measureText(v[i].data(), v[i].size(), SkTextEncoding::kUTF8);
+    if (i == 1 && LoudModel::settle && fM.plusMinus() >= 0 && fM.I > kNone) {  // green = settled
+      const float pm = std::max(0.01f, fM.plusMinus());
+      char t[16];
+      std::snprintf(t, sizeof t, pm < 1 ? "\u00b1%.2f" : "\u00b1%.1f", pm);
+      SkFont pf = x.text.inter(400, 8.5f);
+      const float pw = pf.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
+      // beside the name when there is room, else under it: never over the number
+      c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, fPinned ? r.right() - 5 - pw : r.right() - 11 - tw - pw, fPinned ? r.top() + 25 : r.centerY() + 3.8f, pf,
+                        fillP(pm < 0.1f ? kGreen : 0xff8d92a3));
+    }
     c->drawSimpleText(v[i].data(), v[i].size(), SkTextEncoding::kUTF8, fPinned ? r.left() + 7 : r.right() - 7 - tw, fPinned ? r.top() + 25 : r.centerY() + 4.3f, vf,
                       fillP(i == 2 && tp > T.dbtp ? pageC(0xffff8a8a) : pageC(0xffe8ebf3)));
   }

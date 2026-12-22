@@ -10,14 +10,18 @@
 #include <filesystem>
 
 #include "arrange/frame_bars.h"
+#include "arrange/loudness.h"
 #include "arrange/measure.h"
 #include "arrange/song_grid.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/sound_page.h"
+#include "core/ui/resources.h"
 #include "core/ui/anim.h"
 #include "files/files.h"
 #include "json.h"
+#include "devices/mods.h"
+#include "devices/panel.h"
 #include "mixer/mixer.h"
 #include "sha256.h"
 
@@ -79,18 +83,19 @@ std::string AppCore::backupFolder(const std::string& path) const {
 void AppCore::sendListen() {
   auto& p = fFrame->prefs;
   auto b = [](bool v) { return v ? "true" : "false"; };
+  const bool bp = p.flag("audio.bitPerfect");  // nothing between the master and the converter
   char ex[64];
-  std::snprintf(ex, sizeof ex, ",\"bal\":%d,\"dc\":%s", (int)std::lround(p.number("audio.balance")), b(p.flag("audio.dcBlock")));
-  std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(p.flag("audio.monoCheck")) + ",\"swap\":" + b(p.flag("audio.swapLR")) + ",\"dim\":" + b(fDim);
+  std::snprintf(ex, sizeof ex, ",\"bal\":%d,\"dc\":%s", bp ? 0 : (int)std::lround(p.number("audio.balance")), b(!bp && p.flag("audio.dcBlock")));
+  std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(!bp && p.flag("audio.monoCheck")) + ",\"swap\":" + b(!bp && p.flag("audio.swapLR")) + ",\"dim\":" + b(fDim);
   l += ex;
-  if (p.flag("audio.limiter")) l += ",\"ceil\":" + p.text("audio.ceiling");
+  if (!bp && p.flag("audio.limiter")) l += ",\"ceil\":" + p.text("audio.ceiling");
   fArr->engine().send(l + "}", nullptr);
 }
 
 void AppCore::openAudioDevice(bool say) {
   auto& p = fFrame->prefs;
   if (fSound) fSound->opening();  // a new or returning device comes in softly
-  fArr->engine().setOutput(p.text("audio.output"), std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
+  fArr->engine().setOutput(p.text("audio.output"), fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
                            [this, say](bool ok, std::string) {
     if (!ok) fUi.notify("The chosen output is not connected or did not open: Fortuan plays on the system's default output", 2);
     else if (say) fUi.notify("Audio output changed", 1);
@@ -109,6 +114,7 @@ void AppCore::applyRates() {
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
   ui::LightEngine::power = light ? 0.f : 0.8f;
   ui::texturesOn = !light;
+  dev::Heard::motion = !light && !back;  // the instruments' pictures move while they play
   ui::Tween::instant = light || p.flag("look.reduceMotion");
 }
 
@@ -140,6 +146,14 @@ void AppCore::wireSettings() {
   fArr->mapPanel()->onHeight = [this](float h) { fFrame->prefs.set("layout.mapHeight", frame::Json((double)h)); };
   p.observe([this](const std::string& id) { if (id.rfind("layout.", 0) == 0) applyLayout(); });
   ui::MixerPanel* mx = fArr->mixer();
+
+  // the Mixer's Throw button: its level and whether it writes automation (right-click the button)
+  p.define("window.mixerThrow", frame::Json::object());
+  if (const frame::Json t = p.get("window.mixerThrow"); t.type == frame::Json::Obj) {
+    fArr->throwLevel = std::clamp(t.getNum("level", 0.8), 0.05, 1.0);
+    fArr->throwWrite = t.getNum("write", 1) > 0;
+  }
+  fArr->onThrowOpts = [this] { fFrame->prefs.set("window.mixerThrow", frame::Json::object().set("level", fArr->throwLevel).set("write", fArr->throwWrite ? 1.0 : 0.0)); };
 
   // ---- Mixer: the rows and the Mixer's own ⚙ menu are two views of the same options
   auto toMixer = [this, mx] {
@@ -283,11 +297,29 @@ void AppCore::wireSettings() {
     ui::songGridLook = {(float)p.number("look.gridBright"), p.flag("look.gridTicks"), p.flag("look.grid4")};
     ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale")};
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
+    ui::waveHover = p.flag("look.waveHover");
+    dev::sketches = p.flag("look.sketches");
+    dev::ModPicture::orbit = p.flag("look.lfoOrbit");
+    ui::LoudModel::settle = p.flag("look.loudSettle");
+    fArr->shrinkBar(p.flag("look.barShrink"));
+    fArr->showPlayheadTime(p.flag("arrange.phTime"));
     fArr->setDensity(p.text("look.density"));
   };
   look();
-  p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id.rfind("look.grid", 0) != 0) return;
+  auto icon = [this] {  // Look > Icon follows theme: the picture the old app gave each theme
+    static const std::pair<const char*, const char*> of[] = {
+        {"orbit", "dipole-field"}, {"chart", "dipole-field-paper"}, {"space", "three-rings"}, {"chalk", "science-fair"},
+        {"blueprint", "blueprint"}, {"blueprint-light", "blueprint"}, {"cutaway", "cutaway-nucleus"},
+        {"rutherford", "rutherford-scattering"}, {"patent", "patent-drawing"}, {"patent-dark", "patent-drawing"}};
+    const res::Blob* b = nullptr;
+    if (fFrame->prefs.flag("look.iconFollows"))
+      for (auto& [theme, name] : of) if (fFrame->prefs.text("look.theme") == theme) b = res::find((std::string("icons/") + name + ".png").c_str());
+    fHost.setAppIcon(b ? b->data : nullptr, b ? b->size : 0);
+  };
+  icon();
+  p.observe([this, look, icon](const std::string& id) {
+    if (id == "look.theme" || id == "look.iconFollows") icon();
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "arrange.phTime" && id.rfind("look.grid", 0) != 0) return;
     look();
     fUi.invalidateAll();
   });
@@ -298,6 +330,7 @@ void AppCore::wireSettings() {
   sendListen();
   applyRates();
   fUi.tipsOn = p.flag("general.tooltips");
+  ui::dragnote::on = p.flag("look.dragChange");
   fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
   auto undoFile = [&p] {
     song::Song::undoInFile = p.flag("project.undoInFile");
@@ -322,12 +355,27 @@ void AppCore::wireSettings() {
   inputs();
   fSound->inputInUse = [this] { return fFiles2->recording() || fFiles2->monitorLine().size() > 0; };
   fArr->onArmed = [arming, then = fArr->onArmed] { arming(); if (then) then(); };  // first the device, then its input opens
-  p.observe([this, wheel, undoFile, inputs, arming](const std::string& id) {
+  song::fixedSeed = p.flag("export.seedOn");
+  auto headroom = [this] {
+    auto& p = fFrame->prefs;
+    song::setHeadroomDb(p.flag("audio.bitPerfect") ? 0 : std::atof(p.text("audio.headroom").c_str()));
+  };
+  headroom();
+  p.observe([this, wheel, undoFile, inputs, arming, headroom](const std::string& id) {
     auto& p = fFrame->prefs;
     fSound->changed(id);
+    if (id == "export.seedOn") song::fixedSeed = p.flag(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(!fSound->switching());
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter" ||
              id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
+    else if (id == "audio.headroom" || id == "audio.bitPerfect") {
+      headroom();
+      if (id == "audio.bitPerfect") sendListen();
+      if (auto* S = fArr->song()) {
+        auto* m = fArr->mixer();
+        m->live("@master", "gain", song::masterGainAt(S->masterDb <= -60 ? -60 : S->masterDb + (m->guardOn() ? m->guardDb() : 0)));
+      }
+    }
     else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion") { applyRates(); fUi.invalidateAll(); }
     else if (id == "audio.input") fFiles2->syncMonitor(true);
     else if (id == "audio.inputChannels" || id == "audio.hearInput") {
@@ -340,6 +388,7 @@ void AppCore::wireSettings() {
     } else if (id == "audio.armSetup") arming();
     else if (id.rfind("arrange.", 0) == 0) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
+    else if (id == "look.dragChange") ui::dragnote::on = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));
     else if (id == "project.undoInFile" || id == "project.undoKeep") undoFile();
   });
@@ -368,10 +417,15 @@ void AppCore::wireSettings() {
   });
   if (auto* d = const_cast<frame::CommandDef*>(fFrame->cmds.find("rec.computerSong"))) d->checked = [this] { return fFrame->prefs.flag("rec.computer.song"); };
   fArr->setFlash(p.text("transport.flash"));
+  fArr->controlsPage();
   fArr->applyControls();
   fArr->loadTools();
   p.observe([this](const std::string& id) {
-    if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0) fArr->applyControls();
+    if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id == "ui.extras") fArr->applyControls();
+    // the Tutorial button's switch on the General page and "Hide" in the button's own menu are one setting
+    auto& p = fFrame->prefs;
+    if (id == "general.tourButton" && p.flag(id) == (p.text("ui.hide.top.help") == "1")) fArr->hideControl("top.help", !p.flag(id));
+    else if (id == "ui.hide.top.help" && p.flag("general.tourButton") == (p.text(id) == "1")) p.set("general.tourButton", frame::Json(p.text(id) != "1"));
   });
 
   // ---- Project: backups at each save, snapshots, autosave

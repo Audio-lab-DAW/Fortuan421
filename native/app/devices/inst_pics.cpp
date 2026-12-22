@@ -103,6 +103,29 @@ void basicHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
                      [E](DeviceState& s, SkPoint, SkPoint q) { s.v["r"] = clampd(EnvBox::inv(E.wr + q.x() / E.sx), .01, 4); }));
 }
 
+void basicMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // where each note is on the envelope
+  V v{a.d, a.s};
+  EnvBox E(v, z);
+  for (const auto& n : a.heard->notes) {
+    const double t = a.heard->age(n), l = a.heard->dur(n);
+    if (t < 0 || t > l + E.r) continue;
+    float x;
+    double y;
+    if (t < std::min(E.a, l)) { x = E.L + (E.xa - E.L) * (float)(t / E.a); y = t / E.a; }
+    else if (t < l) {
+      const double u = std::min(1., (t - E.a) / E.d);
+      x = E.xa + (E.xd - E.xa) * (float)u;
+      if (u >= 1) x += (E.xh - E.xd) * (float)(n.held() ? 1 - std::exp(-(t - E.a - E.d)) : std::min(1., (t - E.a - E.d) / std::max(.01, l - E.a - E.d)));
+      y = 1 - (1 - E.s) * (1 - (1 - u) * (1 - u));
+    } else {
+      const double u = (t - l) / std::max(.01, E.r);
+      x = E.xh + (E.R - E.xh) * (float)u;
+      y = E.s * (1 - u) * (1 - u);
+    }
+    spot(c, x, E.B - (E.B - E.T) * (float)clampd(y, 0, 1), 3.6f, SK_ColorWHITE, 1);
+  }
+}
+
 // ================================================================================================= Acid: the 303's filter
 constexpr SkColor kOrange = 0xffff9a3c;
 struct AcidBox {
@@ -136,6 +159,20 @@ void acidPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const float ey = G.h - 26;
   const float ex = clampd(G.x(fc * std::pow(2.0, v("env", 70) / 100 * 5)), G.x(fc) + 2, G.w - 8);
   c->drawLine(G.x(fc), ey, ex, ey, stroke(0x73ffd27a, 1, true, 2, 3));
+}
+void acidMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the filter as it closes after a hit
+  const auto* n = a.heard->last();
+  if (!n) return;
+  V v{a.d, a.s};
+  AcidBox G(z);
+  const double q = std::max(.7, v("res", 18) / 2.2), fc = v("cut", 380) * std::pow(2., v("env", 70) / 100 * 5 * std::exp(-std::max(0., a.heard->age(*n)) / std::max(.02, v("dec", .3))));
+  SkPathBuilder p;
+  for (float x = 0; x <= G.w; x += 3) {
+    const double r = G.hz(x) / fc, m = 1 / std::sqrt((1 - r * r) * (1 - r * r) + (r / q) * (r / q));
+    const float y = G.y(20 * std::log10(std::max(1e-9, m * m)));
+    if (x > 0) p.lineTo(x, y); else p.moveTo(x, y);
+  }
+  area(c, p, 0, G.w, G.h, fill(withAlpha(kOrange, .2f)), stroke(0xffffe0b0, 2));
 }
 void acidHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -217,6 +254,45 @@ void growlPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     for (int i = 0; i < n; ++i)
       c->drawRect(SkRect::MakeXYWH(G.L + (i + ((i * 7919) % 13) / 26.f) / n * (G.R - G.L), G.B + 1, 1.5f, 4), fill(withAlpha(kOrange, (float)(.25 + scr / 100 * .6))));
   }
+}
+double growlLfo(const std::string& sh, double x) {  // 0 = From, 1 = To
+  x -= std::floor(x);
+  if (sh == "sine") return .5 - .5 * std::cos(x * 2 * M_PI);
+  if (sh == "tri") return 1 - std::fabs(1 - 2 * x);
+  if (sh == "down") return 1 - x;
+  if (sh == "up") return x;
+  if (sh == "sq") return x < .5 ? 1 : 0;
+  if (sh == "yoi") return std::pow(std::sin(M_PI * std::pow(x, .6)), 1.5);
+  return .5 - .5 * std::cos(x * 2 * M_PI);
+}
+double beatsOf(const std::string& r) {  // "1/8" = half a beat; T a third shorter, D or . half longer
+  double n = 1, d = 8;
+  if (std::sscanf(r.c_str(), "%lf/%lf", &n, &d) < 1) return .5;
+  const char e = r.empty() ? 0 : r.back();
+  return std::max(.03, 4 * n / std::max(1., d) * (e == 'T' || e == 't' ? 2 / 3. : e == 'D' || e == 'd' || e == '.' ? 1.5 : 1));
+}
+void growlMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the mouth now
+  const auto* n = a.heard->last();
+  if (!n) return;
+  V v{a.d, a.s};
+  GrowlBox G(v, z);
+  const double t = std::max(0., a.heard->age(*n)), turn = t * gBpm / 60 / beatsOf(v.text("rate", "1/8"));
+  const std::string sh = v.text("lsh", "sine");
+  double l = sh == "rise" ? std::min(1., t / .8) : growlLfo(sh, turn);
+  if (sh == "rnd") { const double r = std::sin(std::floor(turn) * 91.7 + 3) * 43758.5; l = r - std::floor(r); }
+  double F[3];
+  GrowlBox::vowel(G.va + (G.vb - G.va) * l, F);
+  SkPathBuilder p;
+  for (float x = G.L; x <= G.R; x += 2) {
+    const float y = G.y(G.level(F, 80 * std::pow(100., (x - G.L) / (G.R - G.L))));
+    if (x == G.L) p.moveTo(x, y); else p.lineTo(x, y);
+  }
+  const float al = (float)(n->held() || t < a.heard->dur(*n) ? 1 : std::max(0., 1 - (t - a.heard->dur(*n)) / .3));
+  SkColor cs[2] = {withAlpha(kFrom, .5f * al), withAlpha(kTo, .5f * al)};
+  SkPoint q[2] = {{G.L, 0}, {G.R, 0}};
+  SkPaint f;
+  f.setShader(SkGradientShader::MakeLinear(q, cs, nullptr, 2, SkTileMode::kClamp));
+  area(c, p, G.L, G.R, G.B, f, stroke(white(al), 1.8f));
 }
 void growlHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -324,6 +400,25 @@ void fm6Paint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, A.name, 12, 16, white(.55f), 11);
   text(c, a, "Out", 12, z.height() - 4, white(.55f), 11);
 }
+void fm6Move(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the operators light up, as loud as they are
+  V v{a.d, a.s};
+  const Fm6Alg& A = fm6Alg((int)v("alg", 0));
+  Fm6Box G(A, z.width(), z.height());
+  float on[6];
+  for (int k = 0; k < 6; ++k) {
+    auto e = [&](const char* p, double d) { const std::string own = p + std::to_string(k + 1); return a.d.param(own) || a.s.v.count(own) ? v(own.c_str(), d) : v(p, d); };
+    on[k] = (float)std::min(1., a.heard->env(e("a", .005), e("d", .8), e("s", .5), e("r", .4)) * fm6Level(v, k) / 100 * 1.4);
+  }
+  for (int j = 0; j < 6; ++j)
+    for (int s : A.mod[j])
+      if (on[s] > .01f) c->drawLine(G.x[s], G.y[s] + G.bh / 2, G.x[j], G.y[j] - G.bh / 2, stroke(withAlpha(fm6Color(s), on[s]), 2.2f));
+  for (int k = 0; k < 6; ++k) {
+    if (on[k] <= .01f) continue;
+    const SkRRect box = SkRRect::MakeRectXY(SkRect::MakeXYWH(G.x[k] - G.bw / 2, G.y[k] - G.bh / 2, G.bw, G.bh), 6, 6);
+    c->drawRRect(box, fill(withAlpha(fm6Color(k), .08f + .34f * on[k])));
+    c->drawRRect(box, stroke(withAlpha(fm6Color(k), .4f + .6f * on[k]), 2));
+  }
+}
 void fm6Handles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   Fm6Box G(fm6Alg((int)v("alg", 0)), z.width(), z.height());
@@ -356,6 +451,15 @@ void drumPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, msText(t), (float)(t / T) * w + 3, 10, white(.3f), 8);
   }
   wave(c, d, d.size() / (double)w, 0, w, h / 2, h / 2 - 20, stroke(col, 1));
+}
+double drumTail(const DeviceDef&, const DeviceState&) { return 2.5; }  // the sound plays out whatever the key does; the line stops at its end
+void drumMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  sound::Vals vals;
+  V v{a.d, a.s};
+  for (auto& p : a.d.params) vals[p.k] = v(p.k.c_str());
+  const auto& d = memo<std::vector<float>>(keyOf(a.s), [&] { return sound::drum(a.s.type, vals, 24000); });
+  if (const auto* n = a.heard->last())
+    if (const double u = a.heard->age(*n) / (d.size() / 24000.); u >= 0 && u < 1) playline(c, (float)u * z.width(), 0, z.height());
 }
 void drumHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -462,6 +566,16 @@ void kickPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
     }
   } else text(c, a, msText(G.len), std::min(G.pw - 44, G.x(G.len) - 44), h - KickBox::kBot - 6, SK_ColorWHITE, 10, 0, true);
   text(c, a, u.amp ? "AMP" : "PITCH", 6, h - 4, white(.4f), 9);
+}
+void kickMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
+  V v{a.d, a.s};
+  KickBox G(v, z, u);
+  const auto* n = a.heard->last();
+  if (!n) return;
+  const double t = a.heard->age(*n);
+  if (t < 0 || t > G.len) return;
+  playline(c, G.x(t), KickBox::kTop - 4, z.height(), .6f);
+  spot(c, G.x(t), u.amp ? G.a(G.level(t)) : G.y(G.freq(t)), 3.6f, u.amp ? 0xffffb454 : SK_ColorWHITE, 1);
 }
 void kickHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi& u, std::vector<PicHandle>& o) {
   if (u.draw) return;
@@ -633,6 +747,30 @@ void fractalPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   }
   text(c, a, "the tone it makes: " + fmt(G.hz < 100 ? "%.1f" : "%.0f", G.hz) + " pulses a second", G.x0, ly0 - 4, white(.45f), 8.5f);
 }
+void fractalMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // where the pattern is
+  const auto* n = a.heard->last();
+  if (!n) return;
+  V v{a.d, a.s};
+  FractalBox G(v, z);
+  const double t = std::max(0., a.heard->age(*n));
+  const float ly0 = G.y1 + 30, ly1 = z.height() - 16;
+  const bool key = v.text("kf", "off") != "off";
+  if (!key && G.hz < 20) {
+    crk::Pat Pt;
+    Pt.P = G.P;
+    const double ph = std::fmod(t * G.hz, (double)G.P.n);
+    playline(c, G.x(ph), G.y0 - 4, G.y1, .5f);
+    spot(c, G.x(ph), G.y(Pt.val(Pt.at(ph), ph, .02)), 3.4f, SK_ColorWHITE, 1);
+    const double bar = 4 * 60 / gBpm;
+    playline(c, G.x0 + (G.x1 - G.x0) * (float)(std::fmod(t, bar) / bar), ly0, ly1, .7f);
+    return;
+  }
+  // too fast to follow with the eye: the pattern glows as loud as it sounds
+  const float l = (float)a.heard->env(.005, .2, .8, v("rel", .1));
+  c->drawRect(SkRect::MakeLTRB(G.x0, G.y0, G.x1, G.y1), fill(withAlpha(kPink, .16f * l)));
+  c->drawRect(SkRect::MakeLTRB(G.x0, ly0, G.x1, ly1), fill(withAlpha(kPink, .12f * l)));
+}
+double fractalTail(const DeviceDef& d, const DeviceState& s) { return clampd(V{d, s}("rel", .1) + .1, .15, 6); }
 // the first drag of a length or an edge starts from the dials, so nothing jumps
 void fractalSeed(DeviceState& s, double len, double shp) {
   if (auto it = s.v.find("cd"); it != s.v.end() && it->second >= .5) return;
@@ -773,6 +911,24 @@ void subPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, lab, fx + 9, y, kLime, 11, 0, true);
   }
 }
+void subMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the overtones of the key that plays
+  const auto* n = a.heard->last();
+  if (!n) return;
+  V v{a.d, a.s};
+  SubBox G(z);
+  const auto& S = subTones(a.s);
+  const float l = (float)a.heard->env(*n, .005, .1, 1, v("rel", .1));
+  const double f0 = S.f * std::pow(2., (n->pitch - kSubNote) / 12.);
+  for (int k = 1; k <= S.n; ++k) {
+    const double f = k * f0, m = std::hypot(S.a[k], S.b[k]) * l;
+    if (f > 2000) break;
+    if (f < 20 || m < 1e-3) continue;
+    const float w = k == 1 ? 7 : 3;
+    c->drawRect(SkRect::MakeLTRB(G.x(f) - w / 2, G.y(20 * std::log10(m)), G.x(f) + w / 2, G.yb), fill(white(k == 1 ? .9f : .55f)));
+  }
+  text(c, a, noteName(n->pitch + 12 * (int)std::lround(v("oc", 0))) + fmt("  %.1f Hz", f0), G.x1 - 24, G.sy0 + 11, white(.4f + .6f * l), 11, 2, true);
+}
+double subTail(const DeviceDef& d, const DeviceState& s) { return clampd(V{d, s}("rel", .1) + .1, .15, 6); }
 void subHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   SubBox G(z);
@@ -920,6 +1076,20 @@ void psyPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const float cx = G.xf(clampd(v("cut", 420), 20, 5000));
   c->drawLine(cx + .5f, G.sy0, cx + .5f, G.yb, stroke(withAlpha(kGold, .4f), 1, true));
 }
+void psyMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // through the note that plays, step by step
+  const auto* n = a.heard->last();
+  if (!n) return;
+  V v{a.d, a.s};
+  PsyBox G(v, z);
+  const double t = a.heard->age(*n), l = std::min(a.heard->dur(*n) + v("ar", .02), G.stp);
+  if (G.steps.empty()) return;
+  if (v("pon", 0) >= .5) {  // its own pattern: one beat, again and again
+    if (t < a.heard->dur(*n) + .05) playline(c, G.x(std::fmod(t, G.beat)), G.wy0, G.wy1);
+    return;
+  }
+  if (t < 0 || t > l) return;
+  playline(c, G.x(G.steps[(size_t)n->seq % G.steps.size()].first * G.stp + t), G.wy0, G.wy1);
+}
 void psyHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   PsyBox G(v, z);
@@ -955,6 +1125,21 @@ const InstPic* instPic(const std::string& type) {
     o["psyb"] = {440, psyPaint, psyHandles};
     o["drums"] = {pads::kWidth, [](SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) { pads::paint(c, z, a, u.hover); },
                   [](const DeviceDef&, const DeviceState&, SkSize, const PicUi&, std::vector<PicHandle>&) {}, false, false, true, 36, true};
+    for (const char* t : {"saw", "square", "sub", "bass", "reese", "pad", "strings", "pluck", "keys"}) o[t].move = basicMove;
+    o["acid"].move = acidMove;
+    o["acid"].tail = [](const DeviceDef& d, const DeviceState& s) { return clampd(V{d, s}("dec", .3) * 2, .3, 3); };
+    o["growl"].move = growlMove;
+    o["fm6"].move = fm6Move;
+    for (const char* t : {"zsnare", "zclap", "zhat", "ztom"}) { o[t].move = drumMove; o[t].tail = drumTail; }
+    o["kick"].move = kickMove;
+    o["kick"].tail = drumTail;
+    o["crk"].move = fractalMove;
+    o["crk"].tail = fractalTail;
+    o["sbass"].move = subMove;
+    o["sbass"].tail = subTail;
+    o["psyb"].move = psyMove;
+    o["drums"].move = [](SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) { pads::light(c, z, a); };
+    o["drums"].tail = [](const DeviceDef&, const DeviceState&) { return .35; };
     addPics2(o);
     addPics3(o);
     addPics4(o);

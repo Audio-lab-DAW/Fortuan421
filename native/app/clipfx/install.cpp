@@ -57,7 +57,15 @@ std::shared_ptr<ClipFx> install(frame::Registry& cmds, ui::Window& w, ui::Arrang
     pump->animate();
   };
   A->clipMenuExtra = [F](const std::string& id, std::vector<ui::MenuItem>& items) { F->menuItems(id, items); };
-  A->clipDecor = [F](SkCanvas* c, const std::string& id, const SkRect& body, float x0, float ppb) { F->drawOnClip(c, id, body, x0, ppb); };
+  A->clipDecor = [F](SkCanvas* c, const ui::Ctx& x, const std::string& id, const SkRect& body, float x0, float ppb) { F->drawOnClip(c, x, id, body, x0, ppb); };
+  A->clipDraw = [F](int phase, const std::string& id, SkPoint p, const SkRect& body, uint32_t mods, int clicks) { return F->gainGesture(phase, id, p, body, mods, clicks); };
+  A->clipDrawEnd = [F] { const bool on = F->drawing(); F->setDrawing(false); return on; };
+  F->isHot = [A](const std::string& id) { return A->sel.count(id) > 0 || A->timeline()->hoverClip() == id; };
+  F->repaintClip = [A](const std::string& id) {
+    int t, i;
+    ui::ArrTimeline* L = A->timeline();
+    if (A->song() && A->song()->findClip(id, t, i)) L->invalidate(L->clipRect(t, i)); else L->invalidate();
+  };
   // commands
   auto audioSel = [F] { return !F->firstAudioSelected().empty(); };
   auto add = [&](const char* id, const char* title, const char* kw, std::function<void()> run) {

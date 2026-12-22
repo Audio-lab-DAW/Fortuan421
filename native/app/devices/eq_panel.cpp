@@ -41,7 +41,7 @@ bool PictureView::tick(double t) {
     invalidate();
     return fDuck->step(t);
   }
-  if (!fEq) return false;
+  if (!fEq) return moveTick(t);
   if (t - fEqDrawn < 1 / 31.0) return true;  // at most 30 pictures a second
   fEqDrawn = t;
   const bool more = fEq->step(fS, t);

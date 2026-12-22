@@ -36,6 +36,7 @@
 #include "json_value.h"
 #include "jsmath.h"
 #include "param_table.h"
+#include "vector_map.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -47,7 +48,8 @@ struct ModGraph {
     // ---- a source ----
     // Envelope (ENV) and Sidechain (SIDE) run here too (22 Dec 2026, Fortuan Native): their value is a state that goes on quantum by
     // quantum (SrcSt::lv), followed by the thread that owns the source.
-    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5 };
+    // Vector Map (VMAP): one value of one particle, read from a track of the field worked out when the graph is built (vector_map.h).
+    enum { LFO = 0, RND = 1, STEPS = 2, EXT = 3, ENV = 4, SIDE = 5, VMAP = 6 };
     struct Src {
         int type = LFO, sh = 0, mode = 0, rt = 0, n = 16, sd = 0;   // rt: 0 Song (the beat), 1 Note (restarts at the track's newest note), 2 Free
         double per = 0, hz = 1, ph = 0, amt = 1, gl = 0; bool uni = false, bi = false;
@@ -57,6 +59,7 @@ struct ModGraph {
         double a = 10, dc = 200, su = .6, rl = 300;   // ENV: attack, decay (ms), sustain 0..1, release (ms)
         double at = 5, th = -40; bool inv = true;      // SIDE: attack (ms; release = rl), threshold dB, inv: loud = down (ducking)
         int key = -1;         // SIDE: the track it listens to
+        vmap::Par vp; std::shared_ptr<const vmap::Track> vt; int pt = 0, at5 = 0;   // VMAP: the field, its track, the particle, which of its values
         int own = -3;         // the node whose thread keeps its state (an 'auto' lane's source belongs to the lane's target); -3: node
         int owner() const { return own != -3 ? own : node; }
         std::string id;       // the editor's name for it: its state goes on into the next graph under the same id
@@ -178,6 +181,8 @@ struct ModGraph {
     // ---- the page's modulators, sample for sample the same formulas as its modVal (task MLF, task SLF) ----
     static double hsh(double k, double sd) { const double x = al::js::sin(k * 12.9898 + sd * 78.233) * 43758.5453; return (x - std::floor(x)) * 2 - 1; }
     static double smo(double c, double sd) { const double k = std::floor(c), ph = c - k, a = hsh(k - 1, sd), z = hsh(k, sd); return a + (z - a) * (.5 - .5 * al::js::cos(ph * M_PI)); }
+    // a Vector Map's value after T seconds: the song's while it plays, the Free clock's while it stands (the field then runs freely)
+    static double vecVal(const Src& M, double T) { return M.vt ? vmap::value(M.vp, M.vt->at(T, M.pt), M.at5) * M.amt : 0; }
     // an LFO, Random or Steps source. beat: the song's beat; fs: seconds on the Free clock; bpm: the tempo; trig: its restart on that clock (-1: none yet)
     static double srcVal(const Src& M, double trig, double beat, double fs, double bpm) {
         const double per = M.per, rate = per > 0 ? bpm / 60.0 / per : M.hz;
@@ -212,7 +217,7 @@ struct ModGraph {
     // and in a flat 'pgraph' source). false: not a usable source
     static bool readSrc(const JValue& q, const JValue& p, Src& M) {
         const JValue& T = q["t"];
-        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : -1;
+        if (T.t == JValue::String) M.type = T.s == "lfo" ? LFO : T.s == "rnd" ? RND : T.s == "steps" ? STEPS : T.s == "x" ? EXT : T.s == "env" ? ENV : T.s == "side" ? SIDE : T.s == "vmap" ? VMAP : -1;
         else M.type = (int)T.num(0);
         M.x = (int)q["x"].num(-1);
         return readNums(p, M);
@@ -224,9 +229,18 @@ struct ModGraph {
         const JValue& st = q["st"]; if (st.t == JValue::Array) for (size_t i = 0; i < st.a.size() && i < 16; i++) M.st[i] = st.a[i].num(0);
         M.a = q["a"].num(10); M.dc = q["dc"].num(200); M.su = std::max(0.0, std::min(1.0, q["su"].num(.6))); M.rl = q["rl"].num(M.type == SIDE ? 120 : 300);
         M.at = q["at"].num(5); M.th = q["th"].num(-40); M.inv = q["inv"].num(1) != 0;
-        bool ok = M.type >= LFO && M.type <= SIDE && std::isfinite(M.a) && std::isfinite(M.dc) && std::isfinite(M.su) && std::isfinite(M.rl) && std::isfinite(M.at) && std::isfinite(M.th) && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
+        bool ok = M.type >= LFO && M.type <= VMAP && std::isfinite(M.a) && std::isfinite(M.dc) && std::isfinite(M.su) && std::isfinite(M.rl) && std::isfinite(M.at) && std::isfinite(M.th) && std::isfinite(M.per) && std::isfinite(M.hz) && std::isfinite(M.ph) && std::isfinite(M.amt) && std::isfinite(M.gl) && M.per >= 0;
         for (double x : M.st) ok = ok && std::isfinite(x);
         if (M.type == EXT && (M.x < 0 || M.x >= 4096)) ok = false;
+        if (ok && M.type == VMAP) {   // "vp": the field's numbers in the order of vmap::Par::put, "len": the song's seconds
+            const JValue& a = q["vp"]; double v[vmap::Par::COUNT] = {};
+            if (a.t != JValue::Array || a.a.size() != (size_t)vmap::Par::COUNT) return false;
+            for (size_t i = 0; i < a.a.size(); i++) v[i] = a.a[i].num(NAN);
+            if (!M.vp.take(v)) return false;
+            M.pt = (int)q["pt"].num(0); M.at5 = std::max(0, std::min(4, (int)q["vat"].num(0)));
+            const double len = q["len"].num(300);
+            M.vt = vmap::get(M.vp, std::isfinite(len) ? len : 300);
+        }
         return ok;
     }
 };

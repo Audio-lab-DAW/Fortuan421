@@ -727,7 +727,9 @@ class BottomBar : public View {  // the transport bar's outer strip: the page's 
   struct Fold { float saves; std::function<void(bool)> set; bool on = false; };
   std::vector<Fold> folds;
   View* spacer = nullptr;
+  bool mayFold = true;  // Settings > Look > Shrink the transport bar
   int wanted() const {  // how many folds the bar needs at its width (frame: the room it has, also while it is drawn smaller)
+    if (!mayFold) return 0;
     float need = 12 - 4;
     for (auto& k : children()) if (!k->hidden() && k.get() != spacer) need += k->frame().width() + 4;
     need += 4;  // the spacer's gap
@@ -765,6 +767,13 @@ class BottomHolder : public View {  // transport bar + Map, under the devices do
   void paint(SkCanvas* c, const Ctx& x) override { c->drawRect(bounds(), fillP(pageC(0xff121417))); }
 };
 }  // namespace
+
+void ArrangeScreen::shrinkBar(bool on) {
+  auto* b = static_cast<BottomBar*>(fTransport);
+  if (!b || b->mayFold == on) return;
+  b->mayFold = on;
+  b->animate();
+}
 
 void ArrangeScreen::setTabs(const std::vector<TabInfo>& tabs, int shown) {
   fName = static_cast<TabStrip*>(fTabStrip)->set(tabs, shown);
@@ -828,6 +837,7 @@ void ArrangeScreen::buildTopBar() {
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
   fStatus->grow();
   marginTop(fStatus, 7);
+  fPhTime = bar->add<PlayheadTime>(this);
   // Grid (the one snap setting)
   WebGroup* gg = group(81);
   fSnapBtn = gg->add<WebButton>("Grid", &kMagnet);
@@ -966,7 +976,22 @@ void ArrangeScreen::buildTopBar() {
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
-  // the buttons that sit in the bottom bar now: made in buildBottom()
+  // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
+  barControl("top.new", "New song button", plus, 22, false, plus);
+  barControl("top.samples", "Samples button", smp, 81, false, smp, true);
+  barControl("top.snap", "Grid button", fSnapBtn, 79, false, fSnapBtn, true);
+  barControl("top.drag", "Drag mode button", ov, 93, false, ov, true);
+  barControl("top.toolLeft", "Left-click tool", fToolBtn, 52.5f, false, fToolBtn, true);
+  barControl("top.toolRight", "Right-click tool", fToolR, 52.5f, false, fToolR, true);
+  barControl("track.recordAutomation", "Record automation button", ar, 76, false, ar, true);
+  barControl("top.archive", "Archive button", arch, 40, false, arch, true);
+  barControl("top.follow", "Follow button", fol, 30, false, fol, true);
+  barControl("top.undo", "Undo button", un, 31, false, un, true);
+  barControl("top.redo", "Redo button", re, 31, false, re, true);
+  barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
+  barControl("top.help", "Tutorial mode button", hp, 34, false, hp, true);
+  barControl("top.notifications", "Notifications button", bell, 30, false, bell, true);
+  for (auto& k : fBarControls) if (k.id == "top.drag" || k.id == "top.archive") k.rename = false;  // their text is a state
 }
 
 // ============================================================================================ the bottom bar + Map
@@ -1094,7 +1119,6 @@ void ArrangeScreen::buildBottom() {
   click->litTop = SkColorSetARGB(55, 245, 200, 76);
   click->tip = "Metronome. Right-click: count-in and tap tempo";
   click->onRightClick = [this, click] {
-    SkRect r = click->winRect();
     std::vector<MenuItem> items;
     MenuItem ci;
     ci.label = "Count-in";
@@ -1106,7 +1130,8 @@ void ArrangeScreen::buildBottom() {
     tap.label = "Tap tempo";
     tap.run = [this] { if (runCmd) runCmd("transport.tapTempo"); };
     items.push_back(tap);
-    openMenu(*window(), items, {r.left(), r.top() - 64});
+    addControlItems(items, "transport.metronome");
+    openBarMenu(click, std::move(items));
   };
   fClock = bar->add<ArrClock>();
   fClock->tip = "Position and time. Right-click: how the time is shown";
@@ -1125,6 +1150,7 @@ void ArrangeScreen::buildBottom() {
       i.run = [this, f = std::string(k[0])] { if (onClockFormat) onClockFormat(f); else setClockFormat(f); };
       m.push_back(std::move(i));
     }
+    addControlItems(m, "transport.clock");
     openMenu(*window(), std::move(m), at);
   };
   fClock->onBar = [this] { askBar(); };
@@ -1177,8 +1203,8 @@ void ArrangeScreen::buildBottom() {
       m.run = [this, i] { setLatency(i); };
       items.push_back(m);
     }
-    SkRect r = lat->winRect();
-    openMenu(*window(), items, {r.left(), r.top() - 76});
+    addControlItems(items, "transport.latency");
+    openBarMenu(lat, std::move(items));
   };
   // the see-through spectrum, left of the Mixer group as in the web app
   auto* sp = group(34)->add<WebButton>("", &kSpectrum, [this] { toggleSpectrum(); });
@@ -1240,14 +1266,32 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.metronome", "Metronome button", click, 24, false, click, true);
   barControl("transport.mixer", "Mixer button", mx, 68, false, mx, true);
   barControl("transport.performance", "performance meter", fCpu, 74, true, fCpu);
-  barControl("track.recordAutomation", "Record automation button", fRecBtn, 76, false, fRecBtn);
-  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "transport.stop" || k.id == "track.recordAutomation") k.rename = false;  // their text is a state
+  barControl("transport.clock", "position and clock", fClock, 236);
+  barControl("view.arrange", "Arrange button", fModeBtn[0], 60, false, fModeBtn[0], true);
+  barControl("view.clips", "Clips button", fModeBtn[1], 42, false, fModeBtn[1], true);
+  barControl("view.live", "Live button", fModeBtn[2], 36, false, fModeBtn[2], true);
+  barControl("view.dock", "Loop dock button", fDockBtn, 28, false, fDockBtn, true);
+  barControl("transport.map", "Map button", mapB, 32, false, mapB, true);
+  barControl("transport.latency", "Latency button", lat, 66, false, lat);
+  barControl("transport.loudness", "loudness box", lb, 122, true, nullptr, true);
+  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "transport.stop" || k.id == "track.recordAutomation" || k.id == "transport.latency") k.rename = false;  // their text is a state
   // the Map
   fMap = h->add<ArrMapPanel>(this);
   fBottom = h;
   analysers.window = [this] { return window(); };
   analysers.engine = [this] { return fEngine.get(); };
   analysers.wakeUp = [this] { animate(); };
+  viz.window = analysers.window;
+  viz.wakeUp = analysers.wakeUp;
+  viz.mapItem = [this] {
+    MenuItem m;
+    m.label = "Map";
+    m.sub = "the small picture of the whole song";
+    m.check = true;
+    m.checked = fMap && !fMap->hidden();
+    m.run = [this] { toggleMap(); };
+    return m;
+  };
   auto track = [this](const std::string& id) -> const song::Track* {
     if (fSong) for (auto& t : fSong->tracks) if (t.id == id) return &t;
     return nullptr;

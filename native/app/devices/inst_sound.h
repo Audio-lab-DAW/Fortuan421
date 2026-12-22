@@ -2,7 +2,9 @@
 // very hit or note they play, so the picture asks the engine's own code for it (native/instruments/), offline, on the UI
 // thread, and only when a value moved (inst_pics.cpp keeps the last one).
 #pragma once
+#include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,7 +30,14 @@ PsyNote psy(const Vals& v, const std::string& filter, int pitch, double bpm);
 // a wavetable as its picture needs it: one cycle of each frame (128 points, peak 1) and the level of its first overtones
 struct WaveTable { std::vector<std::vector<float>> w, a; };
 const WaveTable& wavetable(const std::string& name);  // Wavetable's tables by key (basic, pwm, ...)
-const WaveTable& venomTable(int i);                   // Venom's sixteen
+const WaveTable& venomTable(long long i);             // Venom's sixteen
+// the song's own tables, for the two above: Wavetable's "u<number>", Venom's 16 + number. f gives a table's frames (the sine
+// and cosine part of each harmonic); an edited table has a new number, so a drawn one never goes stale
+struct Parts { std::vector<std::vector<double>> a, b; };
+void setOwnTables(std::function<bool(long long number, Parts& out)> f);
+// the built-in tables themselves, to make an own one from: Wavetable's harmonics, Venom's cycles (2048 points each)
+std::vector<std::vector<double>> tableHarmonics(const std::string& name);
+std::vector<std::vector<float>> venomCycles(int i);
 std::vector<float> builtInSample(const std::string& id, double sr);  // @choir, @glass, @rain
 
 struct BallPath {  // Bounce: a ball's way down and up again, in seconds (sp: how fast it is played)
@@ -52,6 +61,20 @@ std::vector<Dot> emit(const Vals& v, const Texts& s);
 std::vector<Dot> grains(const Vals& v, const Texts& s, double bpm);
 struct FmField { std::vector<Dot> dots; std::vector<Operator> ops; };
 FmField fmField(bool orbit, const Vals& v, const Texts& s, const std::string& balls, const std::string& masses);  // the last two: JSON, or empty
+
+// the same, running: a held C3 whose particles go on moving. step() works out the next moment (no sound), set() takes new dials
+struct Swarm {
+  virtual ~Swarm() = default;
+  virtual void set(const Vals& v, const Texts& s) = 0;
+  virtual void step(double seconds) = 0;
+  std::vector<Dot> dots;
+  std::vector<Operator> ops;
+};
+std::shared_ptr<Swarm> emitSwarm(const Vals& v, const Texts& s);
+std::shared_ptr<Swarm> grainSwarm(const Vals& v, const Texts& s, double bpm);
+std::shared_ptr<Swarm> fieldSwarm(bool orbit, const Vals& v, const Texts& s, const std::string& balls, const std::string& masses);
+// the dots of this step, each with the way it came (newest first)
+void follow(std::vector<Dot>& dots, std::map<int, Dot>& now);
 
 // Topograph: a landscape (64 x 64 heights, -1..1, its edges meet) and one turn of the orbit over it (x, y, -1..1)
 std::vector<double> landscape(const std::string& name, double detail);

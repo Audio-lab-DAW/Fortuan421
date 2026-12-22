@@ -10,6 +10,7 @@
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "json.h"
+#include "song/song.h"
 
 namespace fn {
 namespace {
@@ -58,6 +59,9 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
   frame::settingChoices()["audio.output"] = {"|System default"};
   frame::settingChoices()["audio.input"] = {"|System default"};
   frame::settingChoices()["audio.outPair"] = {"0|1 + 2"};
+  std::vector<std::string> prof = {"|Automatic"};
+  for (auto& [id, name] : deviceProfiles()) prof.push_back(id + "|" + name);
+  frame::settingChoices()["audio.profile"] = prof;
   fArr.engine().onDevice = [this](const std::string& l) { event(l); };
   command("audio.refresh", "Look for sound cards again", "device output input refresh", [this] { findDevices(true); });
   command("audio.panic", "Stop all sound", "panic hanging note silence tail", [this] { panic(); });
@@ -78,6 +82,8 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
     if (fSetup == "rec") setup("rec");
     fUi.notify("The Recording setup: " + nameOf(recording().in, false) + " in, " + nameOf(recording().out, true) + " out", 1);
   });
+  command("audio.recommended", "Use the recommended sound card settings", "dac interface buffer", [this] { recommended(); });
+  command("audio.volumeFull", "Sound card's own volume at 100 %", "dac loud", [this] { setDeviceVolume(100); });
   fSetup = fFrame.prefs.text("audio.setup");
   setLive();
   findDevices(false, [this] {  // the output the app starts with is no news: it plays at its normal level
@@ -139,6 +145,24 @@ void SoundPage::setLive() {
     return std::string(rec ? "Listening: " : "Recording: ") + nameOf(o.out, true) + " out, " + nameOf(o.in, false) + " in";
   };
   live("audio.useMeasured").button = [this] { return fHeard ? "Use " + num(fExtra) + " ms" : std::string("Not measured"); };
+  live("audio.deviceIs").value = [this] {
+    if (fUi.now() - fLookT > 5) { fLookT = fUi.now(); findDevices(false); }  // the page is open: its rate, volume and owner as they are now
+    return whatItIs();
+  };
+  live("audio.profile").hint = [this] { return tipsText(); };
+  live("audio.deviceMode").hint = [this] { return modeText(); };
+  frame::SettingLive& rec = live("audio.recommended");
+  rec.button = [] { return std::string("Apply"); };
+  rec.hint = [this] { return recommendedText(); };
+  live("audio.keepRate").hint = [this] { return rateText(); };
+  live("audio.deviceVolume").hint = [this] { return volumeText(); };
+  live("audio.volumeFull").button = [this] {
+    const Device* d = device(outputNow(), true);
+    return std::string(!d || !d->volumeSettable ? "Fixed" : d->volume >= 0.995 ? "It is at 100 %" : "Set 100 %");
+  };
+  frame::SettingLive& bp = live("audio.bitCheck");
+  bp.value = [this] { return bitCheck(nullptr); };
+  bp.hint = [this] { std::string w; bitCheck(&w); return w; };
   frame::settingsClosed() = [this] { if (fTone) toneOn(false); if (fTesting) testInput(false); };
 }
 
@@ -152,7 +176,13 @@ std::string SoundPage::measureHint() const {
 void SoundPage::changed(const std::string& id) {
   auto& p = fFrame.prefs;
   song::Engine& e = fArr.engine();
-  if (id == "audio.setup") { if (!fBusy && p.text(id) != fSetup) setup(p.text(id)); }
+  if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.keepRate") fLoose = false;
+  if (id == "audio.deviceVolume") { if (!fShowing) setDeviceVolume(p.isDefault(id) ? -1 : p.number(id)); }  // a reset: what the device has
+  else if (id == "audio.keepRate") {  // on again after another program moved it
+    const Device* d = device(outputNow(), true);
+    if (p.flag(id) && wantedRate() > 0 && d && d->rate > 0 && std::fabs(d->rate - wantedRate()) > 0.5) fOpen(false);
+  }
+  else if (id == "audio.setup") { if (!fBusy && p.text(id) != fSetup) setup(p.text(id)); }
   else if (id == "audio.outPair") e.send("{\"cmd\":\"outpair\",\"pair\":" + std::to_string(std::atoi(p.text(id).c_str())) + "}", nullptr);
   else if (id == "audio.recOffset") e.send("{\"cmd\":\"recoffset\",\"ms\":" + num(p.number(id), 2) + "}", nullptr);
   else if (id == "audio.toneKind" || id == "audio.toneHz" || id == "audio.toneDb") { if (fTone) sendTone(); }
@@ -193,6 +223,13 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
       v.pretend = x.find("null") != nullptr;
       v.rate = x.getNum("rate");
       if (v.rate > 0) v.delayMs = (x.getNum("latencyFrames") + x.getNum("safetyOffsetFrames") + x.getNum("streamLatencyFrames") + x.getNum("buffer")) / v.rate * 1000;
+      if (const frame::Json* r = x.find("rates")) for (auto& k : r->a) if (k.num() > 0) v.rates.push_back(k.num());
+      auto yes = [&x](const char* k) { const frame::Json* b = x.find(k); return b && b->boolean(); };
+      v.rateSettable = yes("rateSettable");
+      v.volumeSettable = yes("volumeSettable");
+      v.volume = yes("hasVolume") ? x.getNum("volume", -1) : -1;
+      v.owner = (int)x.getNum("hogPid", -1);
+      v.wire = x.get("physicalFormat");
       if (uid.empty() || uid.find('|') != std::string::npos) continue;
       fDevices.push_back(v);
       if (n > 0) out.push_back(uid + "|" + name);
@@ -227,6 +264,22 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
       for (int i = 1; c > 1 && i <= c; ++i) ch.push_back(std::to_string(i) + "|Input " + std::to_string(i) + " only");
       keep("audio.inputChannels", ch, fFrame.prefs.text("audio.inputChannels"));
       frame::settingChoices()["audio.inputChannels"] = ch;
+    }
+    {  // the sample rates: the usual ones, and what the card offers beyond them
+      std::vector<double> r = {44100, 48000, 96000};
+      const Device* o = device(outputNow(), true);
+      if (o) for (double x : o->rates) if (x >= 44100 && x <= 192000) r.push_back(x);
+      const double w = std::atof(fFrame.prefs.text("audio.sampleRate").c_str());
+      if (w > 0) r.push_back(w);
+      std::sort(r.begin(), r.end());
+      r.erase(std::unique(r.begin(), r.end()), r.end());
+      std::vector<std::string> c = {"auto|Follow the device"};
+      for (double x : r) {
+        const bool can = !o || o->rates.empty() || std::find(o->rates.begin(), o->rates.end(), x) != o->rates.end();
+        c.push_back(num(x, 0) + "|" + num(x / 1000) + " kHz" + (can ? "" : " (not offered by this sound card)"));
+      }
+      frame::settingChoices()["audio.sampleRate"] = c;
+      showVolume(o ? o->volume : -1);
     }
     if (then) then();
   });
@@ -546,13 +599,158 @@ void SoundPage::event(const std::string& l) {
       checkOutput();
     });
   } else if (ev == "rate") {  // another program changed the sound card's rate: the song is made for the new one
-    if (fUi.now() - fFollowT < 2) return;  // never in a loop with a program that sets it back
-    askNow([this] {
-      if (!fNow.open || fNow.songRate <= 0 || std::fabs(fNow.songRate - fNow.rate) < 0.5) return;
-      fFollowT = fUi.now();
-      fOpen(false);
-    });
+    rateChanged();
+  } else if (ev == "volume") {
+    const double v = j.getNum("value", -1);
+    for (auto& d : fDevices) if (d.outs > 0 && d.uid == outputNow()) d.volume = v;
+    showVolume(v);
   }
+}
+
+void SoundPage::rateChanged() {
+  if (fUi.now() - fFollowT < 2 && wantedRate() <= 0) return;  // never in a loop with a program that sets it back
+  askNow([this] {
+    if (!fNow.open || fNow.songRate <= 0) return;
+    for (auto& d : fDevices) if (d.uid == outputNow()) d.rate = fNow.rate;
+    if (std::fabs(fNow.songRate - fNow.rate) < 0.5) return;
+    fFollowT = fUi.now();
+    const double chosen = std::atof(fFrame.prefs.text("audio.sampleRate").c_str());
+    if (chosen > 0 && !fLoose) {
+      // set back, but a program that insists wins: the second time within half a minute the song follows it
+      const bool insists = fUi.now() - fKeepT < 30;
+      fLoose = !fFrame.prefs.flag("audio.keepRate") || insists;
+      fKeepT = fUi.now();
+      fUi.notify("Another program set the sound card to " + num(fNow.rate / 1000) + " kHz. " +
+                     (fLoose ? "Fortuan follows it" : "Fortuan set it back to " + num(chosen / 1000) + " kHz"), 0);
+    }
+    fOpen(false);
+  });
+}
+
+// ---- the group "Interface and DAC": the old app's page for sound cards and converters
+
+double SoundPage::wantedRate() const { return fLoose ? 0 : std::atof(fFrame.prefs.text("audio.sampleRate").c_str()); }
+
+const DeviceProfile* SoundPage::known() const {
+  const Device* d = device(outputNow(), true);
+  const std::string id = fFrame.prefs.text("audio.profile"), key = (d ? d->name : "") + "|" + id;
+  if (key != fKnownFor) {  // the names are matched once for each device
+    fKnownFor = key;
+    fIsKnown = d && deviceProfile(d->name, id, fKnown);
+  }
+  return fIsKnown ? &fKnown : nullptr;
+}
+
+bool SoundPage::interfaceMode() const {
+  const std::string m = fFrame.prefs.text("audio.deviceMode");
+  if (m == "dac" || m == "int") return m == "int";
+  const Device* d = device(outputNow(), true);
+  return d && deviceKind(d->name, d->transport, d->ins, d->outs, known()) == DeviceKind::Interface;
+}
+
+std::string SoundPage::whatItIs() const {
+  const Device* d = device(outputNow(), true);
+  if (!d) return "No output found";
+  const DeviceProfile* p = known();
+  std::string t = p ? p->name : d->name;
+  double top = p ? p->maxRate : 0;
+  if (!p) for (double r : d->rates) top = std::max(top, r);
+  if (top > 0) t += ", up to " + num(top / 1000) + " kHz";
+  if (p) t += ", " + std::to_string(p->bits) + " bit";
+  if (d->ins > 0) t += ", " + std::to_string(d->ins) + " in";
+  t += ", " + std::to_string(d->outs) + " out";
+  return d->owner > 0 && !has(d->transport, {"exclusive"}) ? t + ". Another program has taken it for itself" : t;
+}
+
+std::string SoundPage::tipsText() const {
+  const DeviceProfile* p = known();
+  if (!p) return "This sound card is not in the list of known models, so general settings are used. You can choose one yourself";
+  std::string t = p->name + ".";
+  const Device* d = device(outputNow(), true);
+  if (d && d->rate > p->maxRate + 0.5) t += " It runs at " + num(d->rate / 1000) + " kHz, more than this model supports: choose another sample rate.";
+  for (auto& s : p->tips) t += " " + s;
+  return t;
+}
+
+std::string SoundPage::modeText() const {
+  const bool in = interfaceMode();
+  const Device* d = device(outputNow(), true);
+  std::string t;
+  if (fFrame.prefs.text("audio.deviceMode") == "auto" && d) {
+    const DeviceProfile* p = known();
+    const DeviceKind k = deviceKind(d->name, d->transport, d->ins, d->outs, p);
+    t = std::string("Automatic chose ") + (in ? "Interface mode" : "DAC mode") + " because this " +
+        (p ? "is recognised as " + p->name : k == DeviceKind::Interface ? "device has inputs and outputs" : std::string("looks like ") + deviceKindName(k)) + ". ";
+  }
+  return t + (in ? "For recording and playing live: short delays" : "For listening and mixing: the steadiest path from the mix to your ears");
+}
+
+std::string SoundPage::recommendedText() const {
+  return interfaceMode() ? "For Interface mode: a buffer of 128 samples, so you hear yourself with little delay"
+                         : "For DAC mode: a steady buffer of 1024 samples, and the sample rate follows the sound card";
+}
+
+void SoundPage::recommended() {
+  auto& p = fFrame.prefs;
+  const bool in = interfaceMode();
+  const bool was = fBusy;
+  fBusy = true;  // said once, below
+  if (!in) p.set("audio.sampleRate", frame::Json("auto"));
+  p.set("audio.buffer", frame::Json(in ? "128" : "1024"));
+  fBusy = was;
+  fUi.notify(in ? "Set for recording: a buffer of 128 samples" : "Set for listening: a steady buffer, the rate follows the sound card", 1);
+}
+
+std::string SoundPage::rateText() const {
+  const Device* d = device(outputNow(), true);
+  std::string t;
+  if (d && !d->rates.empty()) {
+    for (double r : d->rates) t += (t.empty() ? "It offers " : ", ") + num(r / 1000);
+    t += " kHz. ";
+  }
+  if (d && !d->rateSettable) return t + "The computer's sound settings decide its rate, Fortuan can't change it here";
+  if (std::atof(fFrame.prefs.text("audio.sampleRate").c_str()) <= 0) return t + "Matters once you choose a sample rate above; now Fortuan follows the sound card";
+  return t + "On: when another program changes the rate, Fortuan sets it back. Off: Fortuan follows the other program";
+}
+
+void SoundPage::showVolume(double v) {
+  const double shown = v < 0 ? 100 : std::round(v * 100);
+  if (fFrame.prefs.number("audio.deviceVolume") == shown) return;
+  fShowing = true;
+  fFrame.prefs.set("audio.deviceVolume", frame::Json(shown));
+  fShowing = false;
+}
+
+void SoundPage::setDeviceVolume(double percent) {
+  const Device* d = device(outputNow(), true);
+  if (!d || !d->volumeSettable || percent < 0) { showVolume(d ? d->volume : -1); return; }
+  // moved by hand: it may get louder than the device has been. The engine glides there and says so when it has arrived
+  fArr.engine().send("{\"cmd\":\"volume\",\"value\":" + num(std::clamp(percent / 100, 0.0, 1.0), 3) + ",\"confirm\":true}", nullptr);
+}
+
+std::string SoundPage::volumeText() const {
+  const Device* d = device(outputNow(), true);
+  if (!d) return "No output found";
+  if (!d->volumeSettable) return d->name + " has a fixed level: the computer can't change it. Use the knob on the device";
+  return "Moves the volume of " + d->name + " itself, not the mix";
+}
+
+std::string SoundPage::bitCheck(std::string* why) const {
+  const Device* d = device(outputNow(), true);
+  std::string no, fine;
+  auto row = [&](bool ok, const std::string& t) { std::string& s = ok ? fine : no; s += (s.empty() ? "" : " ") + t; };
+  const bool on = fFrame.prefs.flag("audio.bitPerfect");
+  row(on, on ? "Nothing is changed after the master." : "Bit-perfect is off, so headroom and the limiter are on the way out (switch it on under Listening).");
+  const double m = fArr.song() ? fArr.song()->masterDb : 0;
+  row(std::fabs(m) < 0.005, std::fabs(m) < 0.005 ? "The master fader is at 0 dB." : "The master fader is at " + num(m) + " dB, set it to 0.");
+  if (fNow.open && fNow.rate > 0) {
+    const bool same = fNow.songRate <= 0 || std::fabs(fNow.rate - fNow.songRate) < 0.5;
+    row(same, same ? "Song and sound card both run at " + num(fNow.rate / 1000) + " kHz" + (d && !d->wire.empty() ? " (" + d->wire + ")." : ".") : "The sound card runs at " + num(fNow.rate / 1000) + " kHz, the song at " + num(fNow.songRate / 1000) + ".");
+  }
+  if (d && d->volume >= 0) row(d->volume >= 0.995, d->volume >= 0.995 ? "Its volume is at 100 %." : "Its volume is at " + num(d->volume * 100, 0) + " %, which many converters apply before they convert.");
+  else if (d) row(true, "Its level is fixed.");
+  if (why) *why = no + (no.empty() || fine.empty() ? "" : " ") + fine + " Sounds of other programs are mixed in by the computer.";
+  return !fNow.open ? "Nothing plays" : no.empty() ? "Yes, as far as Fortuan can check" : "No";
 }
 
 }  // namespace fn

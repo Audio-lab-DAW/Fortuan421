@@ -238,17 +238,18 @@ static void nullLoop(uint32_t dev, const float* L, const float* R, uint32_t n) {
     for (uint32_t i = 0; i < n; i++) { size_t w = gTap.w; o0[i] = gTap.dl[0][w]; o1[i] = gTap.dl[1][w]; gTap.dl[0][w] = L[i]; gTap.dl[1][w] = R[i]; gTap.w = (w + 1) % D; }
     // task NB, alengine 0.17 (input monitoring tests): AL_NULL_INPUT_TONE=<Hz> makes the input a sine at -12 dBFS on the
     // first channel (the second silent), so monitoring can be heard without a feedback loop
-    static const double toneHz = getenv("AL_NULL_INPUT_TONE") ? atof(getenv("AL_NULL_INPUT_TONE")) : 0.0; static double ph = 0;
+    const double toneHz = getenv("AL_NULL_INPUT_TONE") ? atof(getenv("AL_NULL_INPUT_TONE")) : 0.0; static double ph = 0;
     if (toneHz > 0) for (uint32_t i = 0; i < n; i++) { o0[i] = (float)(0.25 * std::sin(ph * 6.283185307179586)); o1[i] = 0.f; ph += toneHz / s->rate; if (ph >= 1) ph -= 1; }
     // task NP 13b (alengine 0.61, the Mouth Kit's checks): AL_NULL_INPUT_HITS=<ms> makes the input a mouth-sound pattern on the
     // first channel: every <ms> a hit, in turn a low "boom" (a kick), a short "ts" (a closed hat) and a long "tsss" (an open hat)
-    static const double hitMs = getenv("AL_NULL_INPUT_HITS") ? atof(getenv("AL_NULL_INPUT_HITS")) : 0.0; static uint64_t hf = 0; static uint32_t hs = 12345;
+    const double hitMs = getenv("AL_NULL_INPUT_HITS") ? atof(getenv("AL_NULL_INPUT_HITS")) : 0.0; static uint64_t hf = 0; static uint32_t hs = 12345; static double z1 = 0, h1 = 0;
     if (hitMs > 0) for (uint32_t i = 0; i < n; i++, hf++) {
         const uint64_t per = (uint64_t)(s->rate * hitMs / 1000); const uint64_t k = hf / per, f = hf % per; const double t = f / (double)s->rate;
         hs = hs * 1103515245u + 12345u; const double z = ((hs >> 9) & 0xffff) / 32768.0 - 1;
+        const double d1 = z - z1, d2 = d1 - h1; z1 = z; h1 = d1;   // a "ts" is bright: noise without its lows
         double y = 0; const int c = (int)(k % 3);
         if (c == 0) y = .5 * std::sin(6.283185307179586 * 70 * t * (1 + 1.2 * std::exp(-t / .008))) * std::exp(-t / .06);
-        else y = .3 * z * std::exp(-t / (c == 1 ? .016 : .25)) * (t < .4 ? 1 : 0);
+        else y = .15 * d2 * std::exp(-t / (c == 1 ? .016 : .25)) * (t < .4 ? 1 : 0);
         o0[i] = (float)y; o1[i] = 0.f;
     }
     if (getenv("AL_NULL_INPUT_RATE") && toneHz > 0) {   // task CXR: the tone at the input's own rate, its own frame count

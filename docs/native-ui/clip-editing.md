@@ -79,7 +79,10 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - Audio is read and measured in the AI job threads (`rest::background`), one job at a time.
 - Open tabs and the user's own presets: preference `clip.dockState`.
 - Test: `tests/clip_dock_checks.h` (`fortuan_native_clip_menu_test --engine --only dock` runs just these).
-- Not there: the old Clip FX effects the clip renderer lacks (only EQ, Compressor, Reverb, Delay), "Draw on clips" of the Gain Line, learning noise from a selection in the spectral editor.
+- Clip FX (`clipfx/effects.cpp`): EQ, Compressor, Reverb, Delay, Drive, Filter, Timeless delay, Blur; the old app's chains are `fxPresets()` in `dock.cpp`. A new effect needs `runFx`, `fxParams`, `fxTypes` and `makeFx`.
+- The gain line is drawn and edited by one piece of code, `clipfx/gain_edit.h`: on the device's picture and, while "Draw on clips" is on (`ClipFx::setDrawing`), right on the clips. The arrangement gives a press on an audio clip's body to `ArrangeScreen::clipDraw` first; Escape goes to `clipDrawEnd`.
+- The Pitch Editor's large window is `ClipDock::pitchWindow`. Both pictures show the same part of the clip (`ClipDock::pitchView`). The wheel moves in pitch, with Shift in time, with Ctrl or Cmd it zooms in time.
+- Not there: learning noise from a selection in the spectral editor.
 
 ## Repeats (one clip, pulled out)
 
@@ -102,6 +105,8 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
   (`ai::Jobs`), never on the UI thread; the window ticks only while it waits for it.
 - An edit is a shape in `c.cd.sp.edits`. A click on one (picture or list) selects it: drag moves it, the bar under it changes what it
   does, Delete removes it. Shift starts a new selection on top of an edit.
+- With something selected, Shift adds a shape, Alt takes one away and Ctrl+Z takes the last one back. Several shapes are one `Edit`
+  of kind `sel` with `parts` in order (`joined`, `partsOf` in `spectral/edits.h`), so an edit of several shapes is one line in the list.
 - Every change goes through `writeSp`: `setSp` (one undo step), then `heard`, which has the clip rendered again. `editorSongChanged`
   brings an undo into the open window.
 - `notesHook()` is what the Notes button opens (the clip's Pitch Editor); the button is off while nothing is set.

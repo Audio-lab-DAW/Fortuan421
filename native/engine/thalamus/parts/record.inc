@@ -328,8 +328,9 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     E.monGen.store(ng, std::memory_order_release);
     if (sl.empty()) inputIdle();
     const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;
-    const double lat = (double)E.input.latencyFrames * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load() + (double)(od.latency + od.safetyOffset + od.streamLatency + od.buffer);
-    return "\"ok\":true,\"monitoring\":" + std::to_string(sl.size()) + ",\"channels\":" + std::to_string(E.monCh.load()) + ",\"latencyMs\":" + jnum(std::round(lat * 10000.0 / rt) / 10) + ",\"resampled\":" + (rsOn ? "true" : "false") + ",\"inRate\":" + jnum(E.input.rate);
+    const double in = (double)E.input.latencyFrames * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load();   // "inMs": from the microphone to the instrument
+    const double lat = in + (double)(od.latency + od.safetyOffset + od.streamLatency + od.buffer);
+    return "\"ok\":true,\"monitoring\":" + std::to_string(sl.size()) + ",\"channels\":" + std::to_string(E.monCh.load()) + ",\"latencyMs\":" + jnum(std::round(lat * 10000.0 / rt) / 10) + ",\"inMs\":" + jnum(std::round(in * 10000.0 / rt) / 10) + ",\"resampled\":" + (rsOn ? "true" : "false") + ",\"inRate\":" + jnum(E.input.rate);
 }
 // nobody hears, records or monitors the input any more: it closes. Capture's sound buffer gets its own device back.
 static void inputIdle() {

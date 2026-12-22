@@ -258,6 +258,8 @@ void testApplied(const std::string& out) {
   P.set("general.tooltips", Json(false)); check(!a.ui().tipsOn, "Tooltips off");
   P.set("look.reduceMotion", Json(true)); check(ui::Tween::instant, "Fewer animations");
   P.set("look.reduceMotion", Json(false));
+  P.set("look.dragChange", Json(false)); check(!ui::dragnote::on, "Change while dragging off");
+  P.set("look.dragChange", Json(true)); check(ui::dragnote::on, "and on");
   P.set("performance.lightest", Json(true));
   check(ui::Tween::instant && !ui::texturesOn && ui::MeterView::rate == 15, "Lightest look: no lights, texture or motion, slower meters");
   P.set("performance.lightest", Json(false));
@@ -308,8 +310,15 @@ void testApplied(const std::string& out) {
     check(ok && c.bpm == 140 && c.tracks.size() == A->song()->tracks.size() && !c.empty(), "The autosave opens and holds the changes");
   }
   check(A->song()->dirty() && A->song()->path == song, "Autosave leaves the song where it was");
-  A->save();
+  r.settle(5);  // earlier notices are gone
+  r.fr().cmds.run("project.save");
   check(kept().empty(), "A save removes its autosave");
+  {
+    int n = 0;
+    std::function<void(View*)> walk = [&](View* v) { n += v->describe().rfind("Saved", 0) == 0; for (auto& k : v->children()) walk(k.get()); };
+    for (View* l : r.win().layers()) walk(l);
+    check(n == 1 && r.findAny("Saved Test.421"), "Saving says so once, with the file's name (" + std::to_string(n) + ")");
+  }
   check(a.closeAsked() && !r.asks() && kept().empty(), "Nothing unsaved: quits at once");
 
   // ended from outside (kill, a script): no question, the changes stay in the autosave, and it does not count as a crash

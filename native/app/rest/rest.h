@@ -63,6 +63,12 @@ bool signatureOk(const song::Song& s, const std::string& sigJson, const std::str
 int ensureZoneFiles(const song::Song& s);  // the zones' samples where 421Thalamus reads them
 bool addZone(AppCore& app, int track, const std::string& file, int lo, int hi, int root, std::string& err);
 
+// ---- the instruments' windows (inst_windows.cpp)
+void openZones(AppCore& app, const std::string& trackId);   // the Sampler's key and velocity zones
+void openTables(AppCore& app, const std::string& trackId);  // the song's own wavetables, for Wavetable and Venom
+int zoneRootFromName(const std::string& fileName);          // "Piano C#3" or "Piano 49": the note it was recorded at; -1 = it does not say
+int noteFromText(const std::string& s);                     // "C5" as the piano roll says it, or 60; -1 = neither
+
 // task NGP8: racks (racks.cpp)
 bool rackDeviceOk(const std::string& type);
 fm::Value rackChain(const std::string& name);

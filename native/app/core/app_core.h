@@ -137,6 +137,7 @@ class AppCore {
  private:
   bool hudPointer(const PointerEvent& e);  // task MWA: drag it, double-click = simple / full, right-click = its menu
   bool fHudDrag = false, fHudPlaced = false;
+  bool fVizSet = false;  // the Visualizer writes its own settings
   SkPoint fHudGrab{0, 0}, fHudAt{0, 0};
   float fViewW = 0, fViewH = 0;
   double fHudFps = 0, fHudFpsT = -1;
@@ -229,6 +230,9 @@ class AppCore {
   std::string fClipShown;
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
+  void feedNotes();
+  std::string fNotesOf;     // the track whose notes the engine writes down for its picture
+  bool fNotesPlay = false;
   bench::B1Runner* fB1 = nullptr;
   float fScale = 1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first

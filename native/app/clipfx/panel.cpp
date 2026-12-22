@@ -861,30 +861,48 @@ void ClipFx::menuItems(const std::string& id, std::vector<ui::MenuItem>& items) 
   items.push_back(ed);
 }
 
-void ClipFx::drawOnClip(SkCanvas* c, const std::string& id, const SkRect& body, float x0, float ppb) {
-  Value v = fM->clip(id);
-  Value gl = v.get("cd").get("gl");
-  if (!gl.isArr() || gl.size() == 0 || body.height() < 8) return;
-  std::vector<GainPt> pts;
-  for (size_t i = 0; i < gl.size(); ++i) pts.push_back({gl.at(i).get("x").num(), gl.at(i).get("v").num(), gl.at(i).get("c").num()});
-  std::sort(pts.begin(), pts.end(), [](const GainPt& a, const GainPt& b) { return a.x < b.x; });
-  const double off = v.get("off").num();
-  auto y = [&](double db) { return body.top() + (float)((12 - std::clamp(db, -60.0, 12.0)) / 72.0) * body.height(); };
-  SkPath p;
-  float a = std::max(body.left(), c->getLocalClipBounds().left()), b = std::min(body.right(), c->getLocalClipBounds().right());
-  bool first = true;
-  for (float px = a; px <= b; px += 2) {
-    double beat = off + (px - x0) / ppb;
-    if (first) p.moveTo(px, y(gainLineAt(pts, beat))); else p.lineTo(px, y(gainLineAt(pts, beat)));
-    first = false;
-  }
-  SkPaint lp = lineP(pageC(0xe0ffd166), 1.4f);
-  lp.setAntiAlias(true);
-  c->drawPath(p, lp);
-  for (const GainPt& q : pts) {
-    float px = x0 + (float)((q.x - off) * ppb);
-    if (px >= body.left() - 3 && px <= body.right() + 3) c->drawCircle(px, y(q.v), 2.5f, fillP(pageC(0xffffd166)));
-  }
+namespace {
+GainGeo lineGeo(const Value& clip, const SkRect& body, double x0, double ppb) {
+  const double off = clip.get("off").num();
+  return {x0, ppb, off, off + clip.get("len").num(), body.top(), body.height()};
+}
+std::vector<GainPt> lineOf(const Value& clip) {  // only the line: this runs for every clip that is painted
+  const Value gl = clip.get("cd").get("gl");
+  std::vector<GainPt> g;
+  if (gl.isArr()) for (size_t i = 0; i < gl.size(); ++i) g.push_back({gl.at(i).get("x").num(), gl.at(i).get("v").num(), gl.at(i).get("c").num()});
+  std::stable_sort(g.begin(), g.end(), [](const GainPt& a, const GainPt& b) { return a.x < b.x; });
+  return g;
+}
+}  // namespace
+
+void ClipFx::drawOnClip(SkCanvas* c, const Ctx& x, const std::string& id, const SkRect& body, float x0, float ppb) {
+  const Value v = fM->clip(id), gl = v.get("cd").get("gl");
+  const bool has = gl.isArr() && gl.size() > 0, hot = fDrawing && isHot && isHot(id);
+  if ((!has && !hot) || body.height() < 12 || body.width() < 6 || v.get("notes").isArr()) return;
+  const SkRect clip = c->getLocalClipBounds();
+  drawGainLine(c, x, lineOf(v), lineGeo(v, body, x0, ppb), std::max(body.left(), clip.left()), std::min(body.right(), clip.right()), hot, fGainClip == id ? fGain.dot() : -1);
+}
+
+void ClipFx::setDrawing(bool on) {
+  if (fDrawing == on) return;
+  if (fGain.held()) { fGain.release(); fM->endGesture(); }
+  fDrawing = on;
+  if (on) fM->notify("Gain line: click a clip\u2019s line to add a dot, drag dots, draw with a drag. Double-click or Alt-click removes a dot, Shift-drag the line bends it. Esc ends.", 0);
+  if (onChanged) onChanged();
+  if (repaintClip) repaintClip("");
+}
+
+bool ClipFx::gainGesture(int phase, const std::string& id, SkPoint p, const SkRect& body, uint32_t mods, int clicks) {
+  if (phase == 0 && (!fDrawing || !body.contains(p.x(), p.y()) || p.x() < body.left() + 5 || p.x() > body.right() - 5)) return false;
+  const Value v = fM->clip(id);
+  if (!v.isObj() || v.get("notes").isArr()) return false;
+  if (phase == 0) fGainClip = id;
+  if (phase == 2) { fGain.release(); fM->endGesture(); if (repaintClip) repaintClip(id); return true; }
+  const GainGeo G = lineGeo(v, body, body.left(), body.width() / std::max(1e-9, v.get("len").num()));
+  auto put = [&](const std::vector<GainPt>& g, bool live) { setCd(*fM, id, {{"gl", g.empty() ? Value() : gainLineValue(g)}}, "Gain line", live); };
+  if (phase == 0) fGain.press(lineOf(v), G, p, mods, clicks, put); else fGain.drag(lineOf(v), G, p, mods, put);
+  if (repaintClip) repaintClip(id);
+  return true;
 }
 
 }  // namespace fn::clipfx

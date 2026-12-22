@@ -35,6 +35,8 @@ class LoudModel {
   int count() const { return fCount; }
   const Pt& at(int i, int of) const { return fRing[(size_t)((fHead - of + i + kN * 2) % kN)]; }  // i-th of the newest `of`
 
+  inline static bool settle = true;  // Settings > Look > Plus-minus on the integrated loudness
+  float plusMinus() const { return fPm; }  // LU the integrated loudness could still move, -1 = too little heard yet
   const LoudTarget& target() const;
   void setTarget(const std::string& id);
   std::function<void(const std::string&)> onTarget;  // the choice is kept (AppCore: prefs)
@@ -50,6 +52,10 @@ class LoudModel {
 
  private:
   void push(float m, float s);
+  void reckon();                // plusMinus()
+  std::vector<uint32_t> fBlocks = std::vector<uint32_t>(800);  // how many momentary readings of each 0.1 LU from -70 up, since the reset
+  float fPm = -1;
+  double fPmAt = -1;
   std::string look() const;     // what the button shows, as text: redrawn when it differs
   std::vector<Pt> fRing = std::vector<Pt>(kN);
   int fHead = 0, fCount = 0;

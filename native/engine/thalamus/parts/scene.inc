@@ -142,6 +142,7 @@ static std::string loadProject(const std::string& path) {
     std::shared_ptr<al::eqs::Ring> mrs = E.mrSpec ? nullptr : al::eqs::attach("trk:@master");
     g->costsInit();   // task NB costs: the live graph times its nodes and devices
     std::string mIds = "["; std::vector<std::vector<std::string>> mDi; std::vector<std::string> mDii;   // task NB, meters: which node is which slot
+    for (auto& n : g->nodes) if (n.inst) n.tapId = NoteTap::hash(n.id);
     for (size_t i = 0; i < g->nodes.size() && i < (size_t)Eng::MTN; i++) { mIds += (i ? "," : "") + jstr(g->nodes[i].id); mDi.push_back(g->nodes[i].slotIds); mDii.push_back(g->nodes[i].inst ? g->nodes[i].id : std::string()); }   // task PW 3, NB 0.79
     std::vector<StPlan> stP; bool stM = false; const bool stOk = E.playing.load() && stPlan(E.graph, g.get(), stP, stM);   // task SM: only while the song plays (stopped, a reload starts clean as before)
     stDrain();   // task SM: the frames rendered ahead are played out first

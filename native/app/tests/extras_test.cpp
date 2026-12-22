@@ -15,8 +15,12 @@
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
+#include "devices/dev_mods.h"
 #include "devices/dock.h"
 #include "devices/duck.h"
+#include "devices/pic_controls.h"
+#include "song/knobs.h"
+#include "song/vector_map.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -47,6 +51,9 @@ struct TestHost : Host {
   std::string clipboardText() override { return {}; }
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
   void saveFileDialog(const std::string& s, std::function<void(std::string)> done) override { done(dir + "/" + fs::path(s).filename().string()); }
+  size_t icon = 0;  // the bytes of the picture the app last gave the Dock
+  std::string iconStart;
+  void setAppIcon(const void* png, size_t bytes) override { icon = bytes; iconStart.assign((const char*)png, png ? 4 : 0); }
   void toggleFullScreen() override {}
   void minimize() override {}
   void quit() override {}
@@ -141,12 +148,173 @@ void run(App& a, double s) {
     if (gEngine > 0) std::this_thread::sleep_for(std::chrono::milliseconds(16));
   }
 }
+// a song file made from its text
+void seed(const std::string& json, const std::string& file) {
+  song::Song s;
+  Value v;
+  std::string err;
+  fm::json::read(json, v, err);
+  check(s.openValue(v, "Extras") && s.save(file, err), "the test song saves " + err);
+}
+
+// the picture button's menu: Hover reveal and On the picture
+void testPictureControls(const std::string& out) {
+  std::string err;
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  std::string fx;
+  for (auto* t : {"comp", "eq", "gate", "reverb"}) fx += std::string(fx.empty() ? "" : ",") + R"({"id":")" + t + R"(","type":")" + t + R"(","on":true,"p":{}})";
+  const std::string head = R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[)";
+  seed(head + fx + "]}]}", out + "/pic0.421");
+  {
+    App a(out, out + "/pic0.421", 2400);
+    auto* D = a.dock();
+    a.app->arrangement()->selectTrack(0);
+    a.settle();
+    auto P = [&](const char* id) { return D->chain()->panel(id); };
+    auto C = [&](const char* id) { return P(id)->picControls(); };
+    auto spot = [&](const char* id, const std::string& what) {
+      const SkRect w = C(id)->winRect();
+      for (auto& s : C(id)->spots()) if (s.what == what) return s.r.makeOffset(w.left(), w.top());
+      return SkRect::MakeEmpty();
+    };
+    auto twin = [&](const char* id, bool right) {
+      std::function<ui::View*(ui::View*)> go = [&](ui::View* v) -> ui::View* {
+        if (v->hidden()) return nullptr;
+        if (v->describe() == "twin button") return v;
+        for (auto& k : v->children()) if (ui::View* r = go(k.get())) return r;
+        return nullptr;
+      };
+      const SkRect r = go(P(id))->winRect();
+      return SkPoint{right ? r.right() - 8 : r.left() + 8, r.centerY()};
+    };
+    auto to = [&](SkPoint p) { a.app->pointer({PointerEvent::Move, p.x(), p.y()}); };
+    auto par = [&](int slot, const char* k) { return a.param(0, slot, k).num(); };
+    check(C("comp")->hidden() && C("eq")->hidden(), "with the parameters shown the pictures stay as they are");
+    for (auto* id : {"comp", "eq", "gate", "reverb"}) a.click(twin(id, true));
+    to({5, 5});
+    a.settle(0.8);
+    check(!C("comp")->hidden() && C("comp")->spots().empty() && !C("comp")->onPicture(), "parameters hidden: a clean picture (Hover reveal)");
+    check(C("eq")->onPicture() && !spot("eq", "more").isEmpty(), "the Pro EQ starts with On the picture");
+    a.png("pic-rest.png");
+    const long rest = a.frames;
+    a.settle(1);
+    check(a.frames - rest <= 1, "at rest it draws nothing: " + std::to_string(a.frames - rest));
+    to(P("comp")->picture()->winRect().center());
+    a.settle(0.4);
+    a.png("pic-hover.png");
+    const SkRect th = spot("comp", "threshold");
+    check(C("comp")->open() && !th.isEmpty(), "the mouse over the device brings up the controls");
+    const double t0 = P("comp")->dial("threshold")->value();
+    auto drag = [&](SkRect r, float dy) {
+      const SkPoint c = r.center();
+      to(c);
+      a.app->pointer({PointerEvent::Down, c.x(), c.y(), 0, 1, 0});
+      for (int i = 1; i <= 5; ++i) { a.app->pointer({PointerEvent::Move, c.x(), c.y() + dy * i / 5}); a.frame(); }
+      a.app->pointer({PointerEvent::Up, c.x(), c.y() + dy, 0, 1, 0});
+      a.settle(0.6);
+    };
+    drag(th, -30);
+    check(std::fabs(P("comp")->dial("threshold")->value() - t0 - 0.2) < 0.01 && std::fabs(par(0, "threshold") - P("comp")->state().v.at("threshold")) < 1e-6, "a drag on one turns the knob in the song");
+    a.song()->undo(); a.app->arrangement()->edited(true); a.settle(0.6);
+    check(std::fabs(P("comp")->dial("threshold")->value() - t0) < 0.001, "one Undo takes it back");
+    to(P("comp")->picture()->winRect().center());
+    a.settle(0.3);
+    const SkRect pg = spot("comp", "page");
+    a.click({pg.right() - 10, pg.centerY()});
+    check(!pg.isEmpty() && spot("comp", "threshold").isEmpty() && !spot("comp", "og").isEmpty(), "the next page of controls");
+    a.png("pic-page2.png");
+    drag(spot("comp", "og"), -15);
+    check(P("comp")->gain()->db() > 2, "Gain turns as well");
+    to({5, 5});
+    a.settle(0.8);
+    check(!C("comp")->open(), "the mouse goes away, so do the controls");
+    // a choice, its menu open outside the device
+    to(P("gate")->picture()->winRect().center());
+    a.settle(0.3);
+    for (int i = 0; i < 4 && spot("gate", "c:mode").isEmpty(); ++i) { const SkRect pg = spot("gate", "page"); a.click({pg.right() - 10, pg.centerY()}); }
+    a.click(spot("gate", "c:mode").center());
+    a.settle(0.8);
+    a.png("pic-choice.png");
+    check(C("gate")->open(), "a list of its own keeps the controls open");
+    const auto& opts = P("gate")->def().choice("mode")->opts;
+    a.pick(opts.back().second);
+    check(a.param(0, 2, "mode").str() == opts.back().first, "the choice is in the song");
+    // the menu
+    a.click(twin("comp", true), 1);
+    a.png("pic-menu.png");
+    const size_t undo = a.song()->history().undoSteps().size();
+    check(a.pick("On the picture"), "right click on the button, On the picture");
+    to({5, 5});
+    a.settle(0.8);
+    a.png("pic-on.png");
+    check(C("comp")->onPicture() && !spot("comp", "threshold").isEmpty() && !spot("comp", "ratio").isEmpty() && spot("comp", "knee").isEmpty(), "the knobs with a place are on the picture without the mouse, the others not");
+    check(a.song()->history().undoSteps().size() == undo, "it is no undo step");
+    a.click(spot("comp", "more").center());
+    a.settle(0.3);
+    a.png("pic-more.png");
+    check(!spot("comp", "knee").isEmpty(), "More shows the others");
+    a.click(spot("comp", "more").center());
+    drag(spot("comp", "ratio"), -30);
+    check(par(0, "ratio") > 4.2, "a chip turns its knob");
+    // the EQ: the band's chips follow its dot
+    auto* E = P("eq")->picture();
+    E->addBand(200, 0);
+    a.settle(0.5);
+    const SkRect f0 = spot("eq", "band.f");
+    check(!f0.isEmpty(), "the picked band's Freq, Gain and Q stand beside its dot");
+    drag(f0, -45);
+    const SkRect f1 = spot("eq", "band.f");
+    check(P("eq")->state().bands.back().f > 500 && f1.left() > f0.left() + 10, "they follow it");
+    a.png("pic-eq.png");
+    // a click between the chips goes to the picture
+    a.click(twin("gate", true), 1);
+    check(a.pick("On the picture") && !C("gate")->onPicture(), "a device without places shows Hover reveal until then");
+    check(a.song()->save(out + "/pic.421", err), "saved " + err);
+  }
+  {
+    App a(out, out + "/pic.421", 2400);
+    a.app->arrangement()->selectTrack(0);
+    a.settle();
+    auto* p = a.dock()->chain()->panel("comp");
+    p->showParams(false);
+    a.settle();
+    check(p->picControls()->onPicture(), "opened again it is still On the picture");
+  }
+  // every effect: the chips stay inside the picture, off each other and off the twin button
+  fx.clear();
+  int n = 0;
+  for (auto& d : dev::Catalog::get().effects()) if (d.type != "vst3") fx += std::string(n++ ? "," : "") + R"({"id":")" + d.type + R"(","type":")" + d.type + R"(","on":true,"p":{}})";
+  seed(head + fx + "]}]}", out + "/picall.421");
+  App a(out, out + "/picall.421", 2400);
+  a.app->arrangement()->selectTrack(0);
+  a.settle();
+  int places = 0;
+  std::string bad;
+  for (auto* p : a.dock()->chain()->panels()) { p->showParams(false); p->setPicMode("picture"); }
+  a.settle();
+  for (auto* p : a.dock()->chain()->panels()) {
+    auto* c = p->picControls();
+    places += c->onPicture();
+    const auto S = c->spots();
+    for (size_t i = 0; i < S.size(); ++i) {
+      const SkRect r = S[i].r;
+      if (!c->bounds().contains(r)) bad += " " + p->state().type + ":" + S[i].what + " outside";
+      if (r.right() > c->bounds().right() - 52 && r.top() < 29) bad += " " + p->state().type + ":" + S[i].what + " on the button";
+      for (size_t j = 0; j < i; ++j) if (SkRect::Intersects(r, S[j].r)) bad += " " + p->state().type + ":" + S[i].what + "/" + S[j].what;
+    }
+  }
+  check(n > 40 && places >= 20 && bad.empty(), std::to_string(places) + " of " + std::to_string(n) + " effects have controls on the picture, none over another:" + bad);
+  a.png("pic-all.png");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
+  bool pictures = false;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[++i];
+    else if (std::string(argv[i]) == "--pictures") pictures = true;  // only the controls on the pictures
     else if (std::string(argv[i]) == "--engine") gEngine = std::atof(argv[++i]);
   }
 #ifdef FN_EXTRAS_ENGINE
@@ -163,6 +331,11 @@ int main(int argc, char** argv) {
     fm::json::read(kSong, v, err);
     check(seed.openValue(v, "Extras") && seed.save(file, err), "the test song saves " + err);
   }
+  if (pictures) {
+    testPictureControls(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   // --engine SECONDS: only the Pro EQ part, because 421Thalamus opens its sound output once per process
   if (gEngine <= 0) {
     App a(out, file);
@@ -171,6 +344,20 @@ int main(int argc, char** argv) {
     dev::DevicesDock* D = a.dock();
     if (!a.song() || !D || !D->chain()->panel("f1")) { check(false, "the filter shows in the devices"); return 1; }
 
+    // ---- Look > Icon follows theme
+    {
+      auto& P = a.app->frame().prefs;
+      const size_t orbit = a.host.icon;
+      check(orbit > 1000 && a.host.iconStart == "\x89PNG", "the app's icon is the theme's at the start");
+      std::string missing;
+      for (auto& id : ui::Theme::ids()) { P.set("look.theme", frame::Json(id)); const bool studio = id.rfind("studio-", 0) == 0; if (studio ? a.host.icon != 0 : a.host.icon < 1000 || (id != "orbit" && a.host.icon == orbit)) missing += id + " "; }
+      check(missing.empty(), "every theme brings its own icon (the looks of other programs keep the app's) " + missing);
+      P.set("look.iconFollows", frame::Json(false));
+      check(a.host.icon == 0, "switched off: the app's own icon again");
+      P.reset("look.iconFollows");
+      P.reset("look.theme");
+      check(a.host.icon == orbit, "and back");
+    }
     // ---- right click on an effect
     a.deviceMenu("f1");
     a.png("effect-menu.png");
@@ -267,6 +454,9 @@ int main(int argc, char** argv) {
       a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
       a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 1, 0});
       a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY() + 40});
+      a.settle(0.1);
+      check(ui::dragnote::text().find("dB") != std::string::npos, "the change shows while Gain is dragged (" + ui::dragnote::text() + ")");
+      a.png("device-gain-drag.png");
       a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY() + 40, 0, 1, 0});
       a.settle(0.8);
       const double og = a.param(0, 0, "og").num();
@@ -895,6 +1085,324 @@ int main(int argc, char** argv) {
     D->openDuck("tb", "d1");
     a.settle();
     check(W() && std::fabs(W()->winRect().left() - r0.left() + 100) < 2, "it opens where it was left (" + std::to_string(r0.left()) + " to " + std::to_string(W() ? W()->winRect().left() : -1) + ")");
+  }
+  // ---- the modulators inside a device
+  if (gEngine <= 0) {
+    fs::remove_all(out + "/state");
+    fs::create_directories(out + "/state");
+    App a(out, file, 1800);
+    auto* A = a.app->arrangement();
+    auto* D = a.dock();
+    A->selectTrack(0);
+    a.settle();
+    auto P = [&] { return D->chain()->panel("f1"); };
+    auto mods = [&] { return a.song()->value().get("tracks").at(0).get("mods"); };
+    auto in = [](ui::View* root, const std::string& what) {  // its first shown view that is called this
+      std::function<ui::View*(ui::View*)> go = [&](ui::View* v) -> ui::View* {
+        if (v->hidden()) return nullptr;
+        if (v->describe() == what) return v;
+        for (auto& k : v->children()) if (ui::View* r = go(k.get())) return r;
+        return nullptr;
+      };
+      return go(root);
+    };
+    auto hit = [&](ui::View* root, const std::string& what, int button = 0) {
+      ui::View* v = root ? in(root, what) : nullptr;
+      check(v, "there is \"" + what + "\"");
+      if (v) a.click(v->winRect().center(), button);
+    };
+    const std::string mapTip = "Map: click, then click any knob in the devices to modulate it";
+    const float w0 = P()->bounds().width();
+    hit(P(), "Show this device's modulators");
+    check(P()->modsOpen() && P()->bounds().width() > w0 + 90 && P()->picture()->winRect().left() > P()->modsColumn()->winRect().right() - 1, "the rail's button opens them inside the device, left of the picture");
+    check(!D->modulatorsOpen(), "the Modulators tab stays closed");
+    a.png("mods-empty.png");
+    hit(P(), "add a modulator");
+    a.png("mods-menu.png");
+    a.pick("LFO");
+    check(mods().size() == 1 && mods().at(0).get("type").str() == "lfo" && mods().at(0).get("dev").str() == "f1", "an LFO is added and belongs to this device");
+    check(P()->modsColumn()->controls() && P()->modsColumn()->count() == 1, "its slot and its controls show");
+    // map it: the line, the snap, the link
+    ui::View* slot = in(P(), "modulator LFO 1");
+    check(slot, "the slot has its name");
+    hit(slot, mapTip);
+    auto* M = static_cast<dev::ModMapper*>(a.find("map a modulator"));
+    check(M && M->targets().size() > 4, "the map button waits for a knob");
+    const SkPoint k = P()->dial("freq")->winRect().center();
+    const uint64_t drawn = a.app->ui().stats().framesDrawn;
+    for (int i = 0; i < 10; ++i) { a.app->pointer({PointerEvent::Move, k.x() - 100 + 10 * i, k.y()}); a.frame(); }
+    a.app->pointer({PointerEvent::Move, k.x(), k.y()});
+    a.frame();
+    check(M && M->snapped() == "f:ta:f1:freq", "the line snaps to the knob under the pointer");
+    std::printf("     frames that painted while the line moved: %d of 11\n", (int)(a.app->ui().stats().framesDrawn - drawn));
+    a.png("mods-map.png");
+    const double freq = a.param(0, 0, "freq").num();
+    a.click(k);
+    check(!a.find("map a modulator") && mods().at(0).get("routes").size() == 1 && mods().at(0).get("routes").at(0).get("pid").str() == "f:ta:f1:freq", "a click links it");
+    check(a.param(0, 0, "freq").num() == freq, "the knob did not turn by it");
+    check(P()->dial("freq")->look().mod, "the knob shows what moves it");
+    a.png("mods-linked.png");
+    hit(in(P(), "modulator LFO 1"), mapTip);
+    a.click(P()->dial("freq")->winRect().center(), 1);  // ("q" can lie outside the window here)
+    std::string open;
+    for (ui::View* l : a.app->ui().layers()) open += " [" + l->describe() + "]";
+    check(!a.find("map a modulator") && mods().at(0).get("routes").size() == 1 && open.empty(), "right-click stops it and opens no menu" + open);
+    hit(in(P(), "modulator LFO 1"), mapTip);
+    a.app->key({true, false, Key::Escape, 0});
+    a.settle();
+    check(!a.find("map a modulator"), "Escape stops it");
+    // playing: the wave moves, nothing else is asked for it
+    A->play(0);
+    a.settle(0.3);
+    const uint64_t w1 = P()->modsColumn()->wavesDrawn;
+    a.settle(1);
+    const uint64_t perS = P()->modsColumn()->wavesDrawn - w1;
+    check(perS > 10 && perS <= 33, "while the song plays its wave moves, at most 30 times a second (" + std::to_string(perS) + ")");
+    a.png("mods-play.png");
+    A->stop();
+    a.settle(1);
+    const uint64_t w2 = P()->modsColumn()->wavesDrawn;
+    a.settle(1);
+    check(P()->modsColumn()->wavesDrawn == w2, "stopped it rests");
+    // on / off
+    hit(P()->modsColumn()->controls(), "On / off");
+    check(mods().at(0).get("off").boolean() && !A->knobLook("f:ta:f1:freq").mod.any, "off: it moves nothing");
+    hit(P()->modsColumn()->controls(), "On / off");
+    check(!mods().at(0).get("off").boolean() && A->knobLook("f:ta:f1:freq").mod.any, "on again");
+    // a second, in the next slot; the other device has none of them
+    hit(P(), "add a modulator");
+    a.pick("Steps");
+    check(mods().size() == 2 && P()->modsColumn()->count() == 2 && D->chain()->panel("f2")->modsColumn()->count() == 0, "a second one; the other device has none");
+    a.png("mods-steps.png");
+    for (const char* n : {"Random", "Envelope", "Sidechain"}) { hit(P(), "add a modulator"); a.pick(n); a.png(std::string("mods-") + n + ".png"); }
+    check(P()->modsColumn()->count() == 5, "five in two columns");
+    // the tab shows the same list
+    hit(in(P(), "modulator Sidechain 5"), "modulator Sidechain 5");
+    check(!P()->modsColumn()->controls(), "a click on the open slot closes its controls");
+    hit(P(), "Modulators");
+    check(D->modulatorsOpen() && D->modulatorsView()->count() == 5, "the Map button still opens the Modulators tab, with the same ones");
+    hit(P(), "Modulators");
+    // the bin and undo
+    hit(in(P(), "modulator LFO 1"), "Remove this modulator (undo brings it back)");
+    check(mods().size() == 4 && P()->modsColumn()->count() == 4, "the bin removes it");
+    a.song()->undo(); A->edited(true); a.settle();
+    check(mods().size() == 5 && P()->modsColumn()->count() == 5 && in(P(), "modulator LFO 1"), "Undo brings it back");
+    // its own window
+    D->floatDevice("f1");
+    a.settle();
+    auto* F = D->floatWindow("ta", "f1");
+    check(F && F->panel()->modsOpen() && F->panel()->modsColumn()->count() == 5, "pinned in its own window it keeps them");
+    if (F) {
+      hit(in(F->panel(), "modulator LFO 1"), mapTip);
+      a.click(F->panel()->dial("q")->winRect().center());
+      check(mods().at(0).get("routes").size() == 2, "and maps there too");
+      a.png("mods-window.png");
+    }
+    // saved with the song
+    check(a.song()->save(out + "/mods.421", err), "the song saves");
+  }
+  if (gEngine <= 0) {
+    App a(out, out + "/mods.421", 1800);
+    a.app->arrangement()->selectTrack(0);
+    a.settle();
+    auto* F = a.dock()->floatWindow("ta", "f1");
+    check(F && F->panel()->modsOpen() && F->panel()->modsColumn()->count() == 5, "opened again: the same modulators, still open");
+  }
+  // ---- the Vector Map modulator: moving particles
+  if (gEngine <= 0) {
+    fs::remove_all(out + "/state");
+    fs::create_directories(out + "/state");
+    App a(out, file, 2400);
+    auto* A = a.app->arrangement();
+    auto* D = a.dock();
+    A->selectTrack(0);
+    a.settle();
+    auto P = [&] { return D->chain()->panel("f1"); };
+    auto mod = [&] { return a.song()->value().get("tracks").at(0).get("mods").at(0); };
+    std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+      if (!v || v->hidden()) return nullptr;
+      if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+      for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+      return nullptr;
+    };
+    auto hit = [&](ui::View* root, const std::string& what) {
+      ui::View* v = in(root, what);
+      check(v, "there is \"" + what + "\"");
+      if (v) a.click(v->winRect().center());
+    };
+    auto E = [&] { return P()->modsColumn()->controls(); };
+    hit(P(), "Show this device's modulators");
+    hit(P(), "add a modulator");
+    a.png("vmap-menu.png");
+    a.pick("Vector Map");
+    check(song::isVm(mod()) && E() && E()->field(), "a Vector Map is added, its field and controls show");
+    a.settle(2);
+    a.png("vmap-empty.png");
+    auto mapTo = [&](const char* key) { hit(E(), "Click here, then click any knob in the devices"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
+    mapTo("freq");
+    mapTo("q");
+    check(mod().get("routes").size() == 2 && mod().get("routes").at(0).get("at").str() == "x" && mod().get("routes").at(1).get("pt").num() == 1, "each new output follows the next particle");
+    a.settle(2);
+    // nothing touched, the song stands: nothing is drawn
+    a.app->pointer({PointerEvent::Move, 900, 300});
+    a.settle(2);
+    const uint64_t d0 = E()->field()->drawn;
+    const long f0 = a.frames;
+    a.settle(1);
+    check(E()->field()->drawn == d0, "stopped and untouched it rests (" + std::to_string(a.frames - f0) + " frames)");
+    const auto dot0 = E()->field()->dot(0);
+    const SkPoint mid = E()->field()->winRect().center();
+    a.app->pointer({PointerEvent::Move, mid.x(), mid.y()});
+    a.settle(1);
+    const uint64_t dh = E()->field()->drawn - d0;
+    check(dh > 15 && dh <= 33 && std::fabs(E()->field()->dot(0).x - dot0.x) > 1e-3, "under the pointer the particles fly, at most 30 pictures a second (" + std::to_string(dh) + ")");
+    a.app->pointer({PointerEvent::Move, 900, 300});
+    a.settle(1);
+    const uint64_t d1 = E()->field()->drawn;
+    a.settle(1);
+    check(E()->field()->drawn == d1, "and rest when it leaves");
+    // while the song plays the picture is the engine's movement
+    al::vmap::get(song::vmPar(mod()), 120);
+    A->play(0);
+    a.settle(1);
+    const uint64_t d2 = E()->field()->drawn;
+    a.settle(1);
+    const uint64_t dp = E()->field()->drawn - d2;
+    check(E()->field()->follows() && dp > 10 && dp <= 33, "playing it follows the song, at most 30 pictures a second (" + std::to_string(dp) + ")");
+    const auto now = E()->field()->dot(0), want = al::vmap::find(song::vmPar(mod()))->at(a.song()->tempo.secOf(A->beatNow()), 0);
+    check(std::fabs(now.x - want.x) < .1 && std::fabs(now.y - want.y) < .1, "at the song's own place");
+    const auto L = A->knobLook("f:ta:f1:freq");
+    check(L.mod.any && L.mod.live && L.mod.lo < -.3 && L.mod.hi > .3, "the knob shows the range and where it is now");
+    a.png("vmap-play.png");
+    A->stop();
+    a.settle(1);
+    // which particle, which of its values
+    check(in(E(), song::kVmAttrs[0].tip), "the output says X");
+    hit(E(), song::kVmAttrs[0].tip);
+    a.png("vmap-attr.png");
+    a.pick("Distance");
+    check(mod().get("routes").at(0).get("at").str() == "d" && A->knobLook("f:ta:f1:freq").mod.lo == 0, "Distance only pushes one way");
+    hit(E(), "Which particle this output follows. The numbers are shown in the picture. If there are fewer particles than this number, the last one is used");
+    a.pick("Particle 3");
+    check(mod().get("routes").at(0).get("pt").num() == 2, "the output follows particle 3");
+    // its depth: drag, double-click
+    auto* bar = in(E(), "depth on Cutoff");
+    check(bar, "the output's depth bar");
+    if (bar) {
+      const SkPoint c = bar->winRect().center();
+      a.app->pointer({PointerEvent::Move, c.x(), c.y()});
+      a.app->pointer({PointerEvent::Down, c.x(), c.y(), 0, 1, 0});
+      for (int i = 1; i <= 5; ++i) { a.app->pointer({PointerEvent::Move, c.x() + 5.f * i, c.y(), 0, 1, 0}); a.frame(); }
+      a.app->pointer({PointerEvent::Up, c.x() + 25, c.y(), 0, 1, 0});
+      a.settle();
+      const double d = mod().get("routes").at(0).get("d").num();
+      check(d > .4, "dragging it sideways moves the knob further (" + std::to_string(d) + ")");
+      a.app->pointer({PointerEvent::Down, c.x(), c.y(), 0, 2, 0});
+      a.app->pointer({PointerEvent::Up, c.x(), c.y(), 0, 2, 0});
+      a.settle();
+      check(std::fabs(mod().get("routes").at(0).get("d").num() + d) < 2e-3, "a double-click turns it round");
+    }
+    // the range bar under the field
+    {
+      auto* f = E()->field();
+      const SkRect r = f->winRect(), sq = f->square();
+      const SkPoint p{r.left() + sq.right(), r.top() + sq.bottom() + 11};
+      a.app->pointer({PointerEvent::Move, p.x(), p.y()});
+      a.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+      for (int i = 1; i <= 5; ++i) { a.app->pointer({PointerEvent::Move, p.x() - 10.f * i, p.y(), 0, 1, 0}); a.frame(); }
+      a.app->pointer({PointerEvent::Up, p.x() - 50, p.y(), 0, 1, 0});
+      a.settle();
+      const double x1 = mod().get("p").get("x1").num();
+      check(x1 > .5 && x1 < .75, "the bar's end keeps the particles further left (" + std::to_string(x1) + ")");
+    }
+    // the particles' knobs
+    hit(E(), "The knobs for the movement of the particles");
+    a.settle(2);
+    a.png("vmap-particles.png");
+    hit(E(), "A slowly changing stream carries the particles");
+    check(mod().get("p").get("mot").str() == "w" && in(E(), std::string("Drift: ") + song::vmKey("dri").tip) && !in(E(), std::string("Gravity: ") + song::vmKey("grav").tip), "Flow has its own knobs");
+    a.settle(2);
+    a.png("vmap-flow.png");
+    hit(E(), "Ready-made movements. Your outputs stay as they are");
+    a.png("vmap-presets.png");
+    a.pick("Swarm");
+    check(mod().get("p").get("num").num() == 8 && mod().get("p").get("mot").str() == "f" && mod().get("p").get("tab").str() == "p" && mod().get("routes").size() == 2, "a ready-made movement keeps the outputs");
+    // never more than eight
+    hit(E(), "The knobs it moves");
+    D->openModulators("f1");
+    a.settle();
+    for (const auto& k : song::knobsOf(a.song()->value().get("tracks"), 0)) D->modulatorsView()->addPid(k.pid);
+    a.settle();
+    check(mod().get("routes").size() == 8, "at most eight outputs");
+    check(D->modulatorsView()->field(), "the Modulators tab shows it too");
+    a.png("vmap-tab.png");
+    D->openModulators("f1");
+    a.settle();
+    a.png("vmap-eight.png");
+    a.song()->undo(); A->edited(true); a.settle();
+    check(mod().get("routes").size() < 8, "Undo works on it");
+    check(a.song()->save(out + "/vmap.421", err), "the song saves");
+    song::Song b;
+    check(b.open(out + "/vmap.421", err) && song::isVm(b.value().get("tracks").at(0).get("mods").at(0)), "and opens again with it " + err);
+  }
+  if (gEngine <= 0) testPictureControls(out);
+  // ---- an own preset of a Sampler keeps its sample, for every song
+  if (gEngine <= 0) {
+    fs::remove_all(out + "/state");
+    fs::create_directories(out + "/state");
+    std::string buf, kept;
+    auto sampler = [](App& a, const std::string& id) {
+      Value T = a.song()->value().get("tracks").at(0), I = fm::objWith(T.get("inst"), fm::key("preset"), Value::str("sampler"));
+      if (!id.empty()) I = fm::objWith(fm::objWith(I, fm::key("buf"), Value::str(id)), fm::key("sname"), Value::str("Snare 7"));
+      a.song()->setTrackDevices(0, "inst", I, false);
+      a.app->arrangement()->edited(true);
+      a.app->arrangement()->selectTrack(0);
+      a.settle();
+    };
+    auto inst = [](App& a) { return a.song()->value().get("tracks").at(0).get("inst"); };
+    auto files = [&] { int n = 0; std::error_code ec; for (auto& f : fs::directory_iterator(out + "/state/preset-sounds", ec)) { (void)f; ++n; } return n; };
+    std::vector<float> snd(24000);
+    for (size_t i = 0; i < snd.size(); ++i) snd[i] = 0.5f * std::sin((float)i * 0.05f) * (1 - (float)i / 24000);
+    {
+      App a(out, file);
+      buf = a.song()->addAudio(snd, {}, 48000, err);
+      check(!buf.empty(), "a sample is in the song " + err);
+      sampler(a, buf);
+      auto* P = a.dock()->chain()->panel("inst");
+      check(P && P->state().type == "sampler", "the Sampler shows");
+      std::string save;
+      ui::openMenu(a.app->ui(), P->presetMenu(), {P->winRect().left(), 60});
+      a.settle();
+      for (auto& m : P->presetMenu()) if (m.label.rfind("Save as", 0) == 0) save = m.label;
+      a.pick(save);
+      a.app->text({"Tight snare"});  // the suggested name is selected: typing replaces it
+      a.settle(0.1);
+      a.app->key({true, false, Key::Enter, 0});
+      a.settle();
+      check(files() == 1 && inst(a).get("buf").str() == buf, "saving keeps the sample in a file; the song's Sampler is as it was");
+      a.settle(1.5);
+    }
+    {
+      App a(out, file);  // another song, without the sample
+      check(a.song()->wavPath(buf).empty(), "the other song has no such sample");
+      sampler(a, "");
+      auto* P = a.dock()->chain()->panel("inst");
+      ui::openMenu(a.app->ui(), P->presetMenu(), {P->winRect().left(), 60});
+      a.settle();
+      a.pick("My presets");
+      a.pick("Tight snare");
+      kept = std::string(inst(a).get("buf").str());
+      const auto it = a.song()->audio.find(kept);
+      check(!kept.empty() && it != a.song()->audio.end() && it->second.len == 24000 && !a.song()->wavPath(kept).empty(), "the preset brings its sample into that song");
+      check(inst(a).get("sname").str() == "Snare 7", "with its name");
+      check(a.song()->save(out + "/sampler.421", err), "the song saves " + err);
+      a.dock()->chain()->panel("inst")->presetMenu();
+      check(files() == 1, "nothing is left behind beside the preset's file");
+    }
+    {
+      song::Song s;
+      check(s.open(out + "/sampler.421", err) && s.audio.count(kept) && s.audio[kept].len == 24000, "saved and opened again the song has the sample itself");
+    }
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

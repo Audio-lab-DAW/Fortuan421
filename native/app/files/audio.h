@@ -27,6 +27,7 @@ struct WriteOpts {
   int mp3Kbps = 320;
   bool dither = true;       // TPDF when the bits go down (16 / 24 bit)
   bool shape = false;       // + first-order noise shaping
+  bool flacBest = true;     // FLAC: the smaller file, a little slower
   uint32_t seed = 0x2f6b3a1u;  // the dither's noise (a fixed seed: the same export twice = the same file)
 };
 // encodes to bytes; false + err (MP3 at a rate it cannot take, ...)
@@ -35,6 +36,7 @@ bool writeAudio(const std::string& path, const Pcm& in, const WriteOpts& o, std:
 std::string formatExt(Format f);
 // FLAC alone (the song file's audio parts use it too)
 std::string encodeFlac(const Pcm& in, int bits);
+std::string encodeFlac(const Pcm& in, const WriteOpts& o);
 
 // ---- loudness and post-processing
 struct Loudness {

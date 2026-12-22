@@ -98,6 +98,22 @@ std::unique_ptr<View> View::takeChild(View* v) {
   return nullptr;
 }
 
+void View::orderChildren(const std::vector<View*>& order) {
+  if (order.size() != fKids.size()) return;
+  bool same = true;
+  for (size_t i = 0; i < order.size(); ++i) same &= fKids[i].get() == order[i];
+  if (same) return;
+  std::vector<std::unique_ptr<View>> now;
+  for (View* v : order)
+    for (auto& k : fKids) if (k && k.get() == v) { now.push_back(std::move(k)); break; }
+  for (auto& k : fKids) if (k) now.push_back(std::move(k));  // never lose one
+  fKids = std::move(now);
+  YGNodeRemoveAllChildren(fNode);
+  for (size_t i = 0; i < fKids.size(); ++i) YGNodeInsertChild(fNode, fKids[i]->fNode, i);
+  invalidate();
+  relayout();
+}
+
 void View::clearChildren() {
   invalidate();
   for (auto& k : fKids) YGNodeRemoveChild(fNode, k->fNode);
@@ -330,6 +346,7 @@ void Window::forget(View* v) {
   fToasts.erase(std::remove(fToasts.begin(), fToasts.end(), v), fToasts.end());
   fNotes.erase(std::remove_if(fNotes.begin(), fNotes.end(), [v](auto& n) { return n.second == v; }), fNotes.end());
   if (fMat) fMat->forget(v);
+  dragnote::gone(v);
 }
 
 bool Window::needsFrame(double now) const {
@@ -765,6 +782,12 @@ void Window::setHover(View* v) {
   fHover = v;
   if (old) { old->fHover = false; old->hoverChanged(); }
   if (v) { v->fHover = true; v->hoverChanged(); }
+  std::vector<View*> was = std::move(fWithin);
+  fWithin.clear();
+  for (View* p = v; p; p = p->fParent) fWithin.push_back(p);
+  const std::vector<View*> now = fWithin;
+  for (View* p : was) if (View::alive(p) && std::find(now.begin(), now.end(), p) == now.end()) p->hoverWithin(false);
+  for (View* p : now) if (View::alive(p) && std::find(was.begin(), was.end(), p) == was.end()) p->hoverWithin(true);
   // tooltip: the nearest view with a tip
   View* t = v;
   while (t && t->tip.empty()) t = t->fParent;

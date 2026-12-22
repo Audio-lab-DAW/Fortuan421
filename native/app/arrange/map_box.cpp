@@ -200,13 +200,9 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down) {
     fZoomLeft = 0;  // a press stops what still glides
     fS->fTimeline->stopGlide();
-    if (e.button == 1 && window()) {  // the panels under the tracks
-      MenuItem map;
-      map.label = "Show the Map";
-      map.check = map.checked = true;
-      map.run = [this] { fS->toggleMap(); };
+    if (e.button == 1 && window()) {  // the panels: the Map, the Visualizer and where it sits
       const SkRect wr = winRect();
-      openMenu(*window(), {map}, {wr.left() + p.x(), wr.top() + p.y()});
+      openMenu(*window(), fS->viz.menu(), {wr.left() + p.x(), wr.top() + p.y()});
       return true;
     }
     if (e.button != 0) return true;

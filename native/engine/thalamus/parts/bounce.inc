@@ -71,6 +71,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
     std::unique_ptr<BusGraph> g(new BusGraph());
     std::vector<std::string> skipped; std::string err; size_t sceneFrames = 0;
     SceneOpts o; o.lenient = true; o.sr = rate; o.quantum = 128; o.skipped = &skipped; o.cache = &E.audioCache;
+    if (m.has("seed")) o.seed = std::to_string((long long)m.num("seed", 1));   // the same seed = the same reverbs, export after export
     if (!loadScene(scene, *g, sceneFrames, {}, err, o)) return "\"ok\":false,\"error\":" + jstr(err);
     // task VE7: the export's own parameter table and graph. "pmap" (+ "pgen"), "pv" (bases and values, as the 'pv' command's "e") and
     // "pgraph" (as the 'pgraph' command's "g") come with the export; without "pgraph" and "auto" the playing project's graph is used

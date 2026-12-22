@@ -9,7 +9,7 @@
 namespace fn::ui {
 namespace {
 constexpr double kRest = 0.6;  // a knob without a touch sensor: this long without a step ends the turn
-double masterGain(double db) { return db <= -60 ? 0 : std::pow(10, (db - 6) / 20); }  // 0 dB on the fader = -6 dB in the engine
+double masterGain(double db) { return song::masterGainAt(db); }
 }  // namespace
 
 double ArrangeScreen::knobNow(const std::string& pid) const {

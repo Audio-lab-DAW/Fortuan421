@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <thread>
 
@@ -13,6 +14,7 @@
 #include "core/app_core.h"
 #include "files/audio.h"
 #include "frame/frame.h"
+#include "frame/settings.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -321,6 +323,43 @@ int main(int argc, char** argv) {
   if ((w = static_cast<HdrWindow*>(A->hdrWindow()))) press(HdrWindow::Reset);
   check(w && A->hdr.norm.classic(), "Reset to default");
   if (A->hdrWindow()) key(Key::Escape);
+
+  // ---- the rows in Settings, Layout
+  {
+    std::function<View*(View*, const std::string&)> labelled = [&](View* v, const std::string& t) -> View* {
+      if (!v || v->hidden()) return nullptr;
+      if (v->canFocus() && v->describe() == t) return v;
+      for (auto& k : v->children()) if (View* f = labelled(k.get(), t)) return f;
+      return nullptr;
+    };
+    auto settings = [&](const char* button) {
+      View* set = frame::openSettings(app->ui(), app->frame().prefs, [&](const std::string& id) { app->frame().cmds.run(id); }, "layout");
+      settle();
+      View* b = labelled(set, button);
+      check(b != nullptr, std::string("Settings, Layout has ") + button);
+      if (b) { ScrollEvent e; e.x = 720; e.y = 450; e.dy = -2000; app->scroll(e); settle(0.6); }  // down to the end of the page
+      return std::pair{set, b};
+    };
+    auto s1 = settings("Customise…");
+    shot("4-settings", SkRect::MakeWH(1440, 900));
+    if (s1.second) click(mid(s1.second->winRect()));
+    check(!app->ui().hasLayer(s1.first) && A->hdrWindow(), "Customise… closes Settings and opens the Track controls window");
+    A->hdrPerTrack = false;
+    HdrLayout L = A->hdr.norm;
+    L.show(HpSolo, false);
+    A->hdrChange(L, false);
+    A->hdrChange(L, true);
+    check(!A->hdr.norm.classic() && A->hdr.hasCompact, "an own layout, for small tracks too");
+    s1 = settings("Customise…");
+    if (s1.second) click(mid(s1.second->winRect()));
+    check(A->hdrWindow() != nullptr, "with the window open already it stays open");
+    if (View* v = A->hdrWindow()) { app->ui().focus(v); key(Key::Escape); }
+    s1 = settings("Reset");
+    if (s1.second) click(mid(s1.second->winRect()));
+    check(A->hdr.norm.classic() && !A->hdr.hasCompact && !A->hdrGrid(other) && A->hdrGrid(ti), "Reset: the layout they came with; a track's own moves stay");
+    app->ui().closeLayer(s1.first);
+    settle();
+  }
 
   // ---- the input monitor button
   {

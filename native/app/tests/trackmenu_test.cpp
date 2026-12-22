@@ -519,6 +519,9 @@ int main(int argc, char** argv) {
 #endif
       B->master.reset();
       B->master.update(*S);
+#ifndef FN_WITH_ENGINE
+      song::setSimMeters(true);  // the test clock has no levels unless asked
+#endif
       B->play(200);
       check(wait([&] { return B->master.count(MM::Heard) > 8; }, 10), "playing fills it in as it is heard");
       B->stop();

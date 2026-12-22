@@ -159,6 +159,24 @@ class ThalEngine : public Engine {
     std::string cmd = std::string("{\"cmd\":\"live\",\"n\":\"") + q + "\",\"t\":\"" + kind + b;
     post([cmd] { thal::command(cmd); });
   }
+  void watchNotes(const std::string& track) override {
+    thal::watchNotes(track);
+    std::lock_guard<std::mutex> g(fM);
+    fReportOf = track.empty() ? "" : "\"" + track + "\":[";
+    fReport.clear();
+  }
+  bool playedReport(std::vector<float>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    if (fReport.empty()) return false;
+    out.swap(fReport);
+    fReport.clear();
+    return true;
+  }
+  void playedNotes(std::vector<PlayedNote>& out) override {
+    std::vector<thal::PlayedNote> n;
+    thal::playedNotes(n);
+    for (const auto& e : n) out.push_back({e.pitch, e.vel, e.seconds});
+  }
   bool playing() const override { return thal::position().playing; }
   double beat(double now) override {
     thal::Position p = thal::position();
@@ -387,6 +405,7 @@ class ThalEngine : public Engine {
     ask("{\"cmd\":\"bounce\",\"scene\":\"" + esc(scene) + "\",\"out\":\"" + esc(j.out) + "\",\"from\":" + num(fMap.line(j.from)) + ",\"to\":" +
             num(fMap.line(j.to)) + ",\"tail\":" + num(j.tail) + ",\"rate\":" + num(j.rate) +
             (j.autoList.empty() ? std::string() : ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"") +
+            (j.seed >= 0 ? ",\"seed\":" + std::to_string(j.seed) : std::string()) +
             (j.background ? ",\"bg\":true}" : "}"),
         [scene, done = std::move(done)](bool ok, std::string res) {
           std::remove(scene.c_str());
@@ -524,12 +543,18 @@ class ThalEngine : public Engine {
       toUi([this, l] { if (onEvent) onEvent(l); });
       return;
     }
-    for (const char* k : {"devices", "default-output", "rate", "buffer", "roundtrip"})
+    for (const char* k : {"devices", "default-output", "rate", "buffer", "volume", "roundtrip"})
       if (l.rfind(std::string("{\"ev\":\"") + k + "\"", 0) == 0) {
         std::lock_guard<std::mutex> g(fM);
         toUi([this, l] { if (onDevice) onDevice(l); });
         return;
       }
+    if (l.rfind("{\"ev\":\"vx", 0) == 0) {
+      const auto at = std::chrono::steady_clock::now();
+      std::lock_guard<std::mutex> g(fM);
+      fUi.push_back([this, l, at] { if (onVoice) onVoice(l, std::chrono::duration<double>(std::chrono::steady_clock::now() - at).count()); });
+      return;
+    }
     if (l.rfind("{\"ev\":\"meters\"", 0) != 0) return;
     readEqs(l);
     readReports(l);
@@ -596,6 +621,12 @@ class ThalEngine : public Engine {
         if (p < l.size() && l[p] == ',') ++p;
       }
     }
+    // "di":{"track":[reports since the last line, the numbers ...]}: read for the one track whose picture shows
+    std::string of;
+    { std::lock_guard<std::mutex> g(fM); of = fReportOf; }
+    std::vector<float> rep;
+    if (!of.empty())
+      if (const size_t d = l.find("\"di\":{"); d != std::string::npos) rep = numbers(l.substr(d, l.find('}', d) - d + 1), of.c_str());
     std::lock_guard<std::mutex> g(fM);
     for (auto& [id, v] : spec) {
       if (std::find(spectraShown.begin(), spectraShown.end(), id) == spectraShown.end()) continue;
@@ -603,6 +634,7 @@ class ThalEngine : public Engine {
       s.pts = std::move(v);
       ++s.seq;
     }
+    if (rep.size() > 1 && of == fReportOf) fReport.assign(rep.begin() + 1, rep.end());
     if (k != std::string::npos && ids != fIds) { fIds.swap(ids); fLines.clear(); }  // new track list: older lines index the old one
     Line ln{std::move(t), std::move(mv), std::move(sc), numbers(l, "\"li\":[")};
     ln.pcm = std::move(pcm);
@@ -738,6 +770,8 @@ class ThalEngine : public Engine {
   std::condition_variable fQC;
   std::deque<std::function<void()>> fQ;
   bool fQuit = false;
+  std::string fReportOf;        // under fM: the watched track as it stands in a meter line, its instrument's last report
+  std::vector<float> fReport;
   std::vector<std::thread> fAsk;  // stage 16: export / record lines
   std::set<std::thread::id> fAskDone;
   std::atomic<double> fProgress{0};

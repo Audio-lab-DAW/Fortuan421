@@ -212,7 +212,7 @@ struct BlackHole : Processor {
     long long oT0 = 0, lastTrigNow = -(1LL << 40); bool oMerged = false;
     double ringA[2] = {0, 0};
     long hawkN = 0; double hawkLvl = 0, orbLvl = 0; bool exAct = false; long exQuiet = 0;
-    double cR[kMaxK], cD[kMaxK], cPe[kMaxK], cG[kMaxK], cDim[kMaxK], cLg[kMaxK], cWs[kMaxK]; int cEp[kMaxK] = {}, epoch = 1;   // the control step's cache per band
+    double cR[kMaxK] = {}, cD[kMaxK] = {}, cPe[kMaxK] = {}, cG[kMaxK], cDim[kMaxK], cLg[kMaxK], cWs[kMaxK]; int cEp[kMaxK] = {}, epoch = 1;   // the control step's cache per band
     // ---- E3c: Freeze (dsp 2.3): per band a grain (raw, per channel) looped by two readers, Hang dB under the band's peak ----
     std::vector<float> gz[kMaxK][2]; long gzCap = 0;
     double L0[kMaxK] = {}, fzPk[kMaxK] = {}, gN[kMaxK] = {}, gRate[kMaxK] = {}, gRmul[kMaxK] = {}, gDim[kMaxK] = {}, gPh[kMaxK] = {}, gEnv[kMaxK] = {}, gDec[kMaxK] = {};

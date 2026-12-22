@@ -39,6 +39,7 @@ fm::Value withKick(const fm::Value& inst, const DeviceState& kick);  // the inst
 // the picture
 constexpr float kWidth = 312;
 void paint(SkCanvas* c, SkSize z, const PicArgs& a, int hover);
+void light(SkCanvas* c, SkSize z, const PicArgs& a);  // over it: the pads that were just hit (a.heard)
 int hit(SkSize z, SkPoint p, bool& mute);      // the pad under the pointer, -1 = none; mute: on its M
 
 }  // namespace fn::dev::pads

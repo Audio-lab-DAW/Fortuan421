@@ -313,6 +313,8 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - `HdrLayouts::of(track, height)` gives a track's layout, or null for the starting look. Null means that `ArrHeaders` draws the row with
   its own code, so nothing moves until somebody moves it. With a layout, `ArrHeaders::gridRect` places the parts, and
   `buttonRect`, `volRect`, `panRect`, `iconRect`, `meterRect` and `foldRect` follow it, so clicks and drags use the same code.
+- Settings, Layout has two rows for it: `hdr.window` closes Settings and opens the window, `hdr.reset` puts every track back to the starting
+  layout (`ArrangeScreen::hdrReset`; a track's own moves and the Custom layout stay).
 - A track shows the rows that fit. Under 69 points it uses the small set, and the Compact layout if there is one.
 - Shared layouts are the setting `arrange.hdr.layout`. The four switches `arrange.hdr.*` follow the normal one. A right-click on Controls
   opens these switches.

@@ -427,6 +427,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (fSong->ses.anyDock()) setDock(true);  // a song with loops opens with them in view
   fOrbit->beat(0, fSong.get());
   analysers.songChanged();
+  viz.songChanged();
   return true;
 }
 
@@ -792,6 +793,7 @@ bool ArrangeScreen::tick(double now) {
   analysers.settle();
   if (fReloadAt < 0) fReloadAt = now + 1;
   else if (fReloadAt > 0 && now >= fReloadAt) reloadEngine();
+  viz.settle();
   const bool pl = fEngine->playing();
   if (fStarting) {  // the engine starts on its own thread, often after this frame (at most 5 s, then it did not start)
     if (fStartingAt < 0) fStartingAt = now;
@@ -900,6 +902,7 @@ bool ArrangeScreen::tick(double now) {
       if (changed) for (auto& [id, v] : m) if (id == "@master") mm = &v;
       loud.step(now, mm, pl);
       fSpecTail = analysers.step(now, fBeat, pl);
+      viz.step(now);
     }
     if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
@@ -948,6 +951,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Backspace: deletePress(); return true;
     case Key::Escape:
       if (fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
+      if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
       if (editingAudio()) { fAudioBar->close(); return true; }
       setTool(Tool::Pointer); setRange({}); select({}, false); return true;

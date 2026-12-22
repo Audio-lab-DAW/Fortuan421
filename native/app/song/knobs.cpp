@@ -1,5 +1,6 @@
 // Fortuan Native: every knob a lane or a modulator can move (knobs.h).
 #include "song/knobs.h"
+#include "song/vector_map.h"
 
 #include <algorithm>
 #include <cmath>
@@ -205,12 +206,53 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
   return o;
 }
 
-ModReach modReach(const Value& track, const std::string& pid, double beat) {
+bool modOff(const Value& m) { return num(m, "off", 0) != 0; }
+
+double modAt(const Value& m, double x) {
+  const std::string ty = text(m.get("type"));
+  const Value p = m.get("p");
+  double v = 0;
+  if (ty == "steps") {
+    const int n = std::clamp((int)std::lround(num(p, "n", 16)), 2, 16);
+    const double k = std::floor(x), fr = x - k, gl = num(p, "gl", 0);
+    const int s = (int)((((long long)k % n) + n) % n);
+    Value st = p.get("st");
+    auto at = [&](int q) { return (size_t)q < st.size() && st.at((size_t)q).isNum() ? st.at((size_t)q).num() : 0.0; };
+    v = fr < 1 - gl || gl == 0 ? at(s) : at(s) + (at((s + 1) % n) - at(s)) * ((fr - (1 - gl)) / gl);
+    return uniOf(ty, p) ? v : v * 2 - 1;
+  }
+  if (ty != "lfo" && ty != "rnd") return 0;
+  const double sd = seedOf(m), c = x + (ty == "lfo" ? num(p, "ph", 0) : 0), k = std::floor(c), ph = c - k;
+  if (ty == "lfo") switch ((int)num(p, "sh", 0)) {
+    case 0: v = std::sin(ph * 2 * kPi); break;
+    case 1: v = 1 - 4 * std::fabs(ph - .5); break;
+    case 2: v = ph * 2 - 1; break;
+    case 3: v = 1 - ph * 2; break;
+    case 4: v = ph < .5 ? 1 : -1; break;
+    case 5: v = hsh(k, sd); break;
+    default: v = smo(c, sd);
+  } else {
+    const int mode = (int)num(p, "mode", 1);
+    v = mode == 0 ? hsh(k, sd) : mode == 1 ? smo(c, sd) : std::clamp(.65 * smo(c, sd) + .45 * smo(c * 2.71 + 17.3, sd + 7), -1.0, 1.0);
+  }
+  return uniOf(ty, p) ? v * .5 + .5 : v;
+}
+
+double modCycles(const Value& m, double beat) {
+  const std::string ty = text(m.get("type"));
+  const Value p = m.get("p");
+  if ((ty != "lfo" && ty != "rnd" && ty != "steps") || (int)num(p, "rt", 0) != 0) return -1;
+  const double per = periodOf(ty, p);
+  return per > 0 ? beat / per : -1;
+}
+
+ModReach modReach(const Value& track, const std::string& pid, double beat, double sec) {
   ModReach o;
   Value M = track.get("mods");
   bool known = true;
   for (size_t i = 0; i < M.size(); ++i) {
     Value m = M.at(i), R = m.get("routes"), p = m.get("p");
+    if (modOff(m)) continue;
     for (size_t r = 0; r < R.size(); ++r) {
       if (text(R.at(r).get("pid")) != pid) continue;
       const std::string ty = text(m.get("type"));
@@ -218,52 +260,36 @@ ModReach modReach(const Value& track, const std::string& pid, double beat) {
       double a = -1, b = 1;
       if (ty == "env") a = 0;
       else if (ty == "side") { const bool inv = num(p, "inv", 1) != 0; a = inv ? -1 : 0; b = inv ? 0 : 1; }
+      else if (ty == "vmap") a = vmOut(m, r).at == al::vmap::DIST || vmOut(m, r).at == al::vmap::SPEED ? 0 : -1;
       else if (uniOf(ty, p)) a = 0;
       o.any = true;
       o.lo += std::min(a * d, b * d);
       o.hi += std::max(a * d, b * d);
+      if (ty == "vmap") {
+        const al::vmap::Par P = vmPar(m);
+        const VmOut out = vmOut(m, r);
+        auto t = sec >= 0 ? al::vmap::find(P) : nullptr;
+        if (t) o.now += al::vmap::value(P, t->at(sec, out.pt), out.at) * d;
+        else known = false;
+        continue;
+      }
       const double per = periodOf(ty, p);
       if (ty == "env" || ty == "side" || per <= 0 || (int)num(p, "rt", 0) != 0) { known = false; continue; }
-      const double x = beat / per, sd = seedOf(m);
-      double v = 0;
-      if (ty == "steps") {
-        const int n = std::clamp((int)std::lround(num(p, "n", 16)), 2, 16);
-        const double k = std::floor(x), fr = x - k, gl = num(p, "gl", 0);
-        const int s = (int)((((long long)k % n) + n) % n);
-        Value st = p.get("st");
-        auto at = [&](int q) { return (size_t)q < st.size() && st.at((size_t)q).isNum() ? st.at((size_t)q).num() : 0.0; };
-        v = fr < 1 - gl || gl == 0 ? at(s) : at(s) + (at((s + 1) % n) - at(s)) * ((fr - (1 - gl)) / gl);
-        if (!uniOf(ty, p)) v = v * 2 - 1;
-      } else {
-        const double c = x + (ty == "lfo" ? num(p, "ph", 0) : 0), k = std::floor(c), ph = c - k;
-        if (ty == "lfo") switch ((int)num(p, "sh", 0)) {
-          case 0: v = std::sin(ph * 2 * kPi); break;
-          case 1: v = 1 - 4 * std::fabs(ph - .5); break;
-          case 2: v = ph * 2 - 1; break;
-          case 3: v = 1 - ph * 2; break;
-          case 4: v = ph < .5 ? 1 : -1; break;
-          case 5: v = hsh(k, sd); break;
-          default: v = smo(c, sd);
-        } else {
-          const int mode = (int)num(p, "mode", 1);
-          v = mode == 0 ? hsh(k, sd) : mode == 1 ? smo(c, sd) : std::clamp(.65 * smo(c, sd) + .45 * smo(c * 2.71 + 17.3, sd + 7), -1.0, 1.0);
-        }
-        if (uniOf(ty, p)) v = v * .5 + .5;
-      }
-      o.now += v * d;
+      o.now += modAt(m, beat / per) * d;
     }
   }
   o.live = o.any && known;
   return o;
 }
 
-std::string modsJson(const Value& T, int ti, const std::string& pid) {
+std::string modsJson(const Value& T, int ti, const std::string& pid, double secs) {
   if (ti < 0 || (size_t)ti >= T.size()) return "";
   Value t = T.at((size_t)ti), M = t.get("mods");
   const std::string id = text(t.get("id"));
   std::string o;
   for (size_t i = 0; i < M.size(); ++i) {
     Value m = M.at(i), R = m.get("routes"), p = m.get("p");
+    if (modOff(m)) continue;
     const std::string ty = text(m.get("type"));
     for (size_t r = 0; r < R.size(); ++r) {
       if (text(R.at(r).get("pid")) != pid) continue;
@@ -292,6 +318,17 @@ std::string modsJson(const Value& T, int ti, const std::string& pid) {
         n("th", num(p, "th", -40)); n("at", num(p, "at", 5)); n("rl", num(p, "rl", 120)); n("inv", num(p, "inv", 1) != 0 ? 1 : 0);
         const std::string src = text(p.get("src"));
         if (trackAt(T, src) >= 0) e += ",\"src\":" + jstr(src);  // else its own track
+      } else if (ty == "vmap") {
+        if (r >= kVmOutputs) continue;
+        e += "\"vmap\"";
+        double v[al::vmap::Par::COUNT];
+        vmPar(m).put(v);
+        e += ",\"vp\":[";
+        for (int k = 0; k < al::vmap::Par::COUNT; ++k) e += (k ? "," : "") + jnum(v[k]);
+        e += "]";
+        const VmOut out = vmOut(m, r);
+        n("pt", out.pt); n("vat", out.at);
+        n("len", (std::ceil(std::max(0.0, secs) / 60) + 1) * 60);  // whole minutes: a longer clip rarely changes the list
       } else continue;
       n("amt", num(p, "amt", 1));
       n("d", depthOf(R.at(r)));
@@ -308,6 +345,7 @@ std::vector<std::string> modulatedPids(const Value& T) {
     Value M = T.at(i).get("mods");
     const std::string id = text(T.at(i).get("id"));
     for (size_t m = 0; m < M.size(); ++m) {
+      if (modOff(M.at(m))) continue;
       Value R = M.at(m).get("routes");
       for (size_t r = 0; r < R.size(); ++r) {
         std::string pid = text(R.at(r).get("pid"));

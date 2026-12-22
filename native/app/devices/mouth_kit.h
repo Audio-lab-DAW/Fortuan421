@@ -9,6 +9,7 @@
 
 namespace fn::dev::mouth {
 constexpr int kPads = 7;
+const char* name(int pad);                          // "closed hat"
 extern const int kNotes[kPads];                     // the note that plays each pad
 inline bool padKey(const DeviceState& s, const std::string& k) { return s.inst && s.type == "vxkit" && (k == "tune" || k == "dec" || k == "lvl"); }
 
@@ -20,4 +21,5 @@ std::string liveKey(const DeviceState& s, const std::string& k);  // the engine'
 
 int hit(SkSize z, SkPoint p);                       // the pad under the pointer, -1 = none
 void paint(SkCanvas* c, SkSize z, const PicArgs& a);
+void light(SkCanvas* c, SkSize z, const PicArgs& a);  // over it: the pads that were just hit (a.heard)
 }  // namespace fn::dev::mouth

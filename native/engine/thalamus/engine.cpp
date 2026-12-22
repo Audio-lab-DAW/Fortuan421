@@ -771,6 +771,20 @@ Position position() {
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     return p;
 }
+static uint32_t gTapRead = 0;
+void watchNotes(const std::string& track) {
+    NOTE_TAP.want.store(NoteTap::hash(track), std::memory_order_relaxed);
+    gTapRead = NOTE_TAP.w.load(std::memory_order_acquire);
+}
+void playedNotes(std::vector<PlayedNote>& out) {
+    const uint32_t w = NOTE_TAP.w.load(std::memory_order_acquire);
+    if (w - gTapRead > NoteTap::N) gTapRead = w - NoteTap::N;
+    for (; gTapRead != w; gTapRead++) {
+        const uint64_t e = NOTE_TAP.ev[gTapRead % NoteTap::N].load(std::memory_order_acquire);
+        if ((uint32_t)(e >> 32) != gTapRead + 1) { if ((int32_t)((uint32_t)(e >> 32) - gTapRead - 1) < 0) break; continue; }   // not written yet: next time; overwritten: skipped
+        out.push_back({(int)(e & 127), ((e >> 8) & 127) / 127.f, ((e >> 16) & 0xffff) / 100.f});
+    }
+}
 Load load() {
     Load l;
     l.renderNs = E.stream.sumNs.load(std::memory_order_relaxed); l.frames = E.stream.framesTotal.load(std::memory_order_relaxed);

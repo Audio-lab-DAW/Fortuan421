@@ -1,5 +1,6 @@
 // Fortuan Native: the Drum kit's 16 pads (see drum_pads.h).
 #include "devices/drum_pads.h"
+#include "devices/heard.h"
 
 #include <algorithm>
 #include <cmath>
@@ -240,6 +241,29 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a, int hover) {
       c->drawRRect(SkRRect::MakeRectXY(m, 3, 3), f);
       a.text->paragraph("M", 9.5f, mu ? 0xff1a1206 : 0xffd5d8e0, 16)->paint(c, m.left() + 4, m.top() + 1);
     }
+  }
+}
+
+void light(SkCanvas* c, SkSize z, const PicArgs& a) {
+  const Value L = list(a.s);
+  float on[16] = {0};
+  for (const auto& n : a.heard->notes)
+    if (const int i = n.pitch - 36; i >= 0 && i < 16) on[i] = std::max(on[i], a.heard->flash(n, .3) * (.4f + .6f * n.vel));
+  SkPaint f;
+  f.setAntiAlias(true);
+  for (int i = 0; i < 16; ++i) {
+    if (on[i] <= .01f) continue;
+    const Value p = L.at(i);
+    if (p.get("mute").isBool() && p.get("mute").boolean()) continue;
+    const SkRRect rr = SkRRect::MakeRectXY(cell(z, i), 5, 5);
+    const SkColor col = typeOf(std::string(p.get("type").str())).color;
+    f.setStyle(SkPaint::kFill_Style);
+    f.setColor(withAlpha(col, .55f * on[i]));
+    c->drawRRect(rr, f);
+    f.setStyle(SkPaint::kStroke_Style);
+    f.setStrokeWidth(1.5f);
+    f.setColor(withAlpha(SK_ColorWHITE, .8f * on[i]));
+    c->drawRRect(rr, f);
   }
 }
 

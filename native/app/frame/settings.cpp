@@ -69,12 +69,16 @@ std::string settingName(const std::string& id) {
   if (id == "workshop.commands") return "Workshop › Your shortcuts, macros and toolbar";
   if (id.rfind("ui.hide.", 0) == 0) return "Hidden control: " + id.substr(8);
   if (id.rfind("ui.name.", 0) == 0) return "Renamed control: " + id.substr(8);
+  if (id == "ui.extras") return "Extra parts of the transport bar";
+  if (id.rfind("ui.order.", 0) == 0) return "Order of the buttons: " + id.substr(9);
   for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) return t.title + " › " + row.label;
   return id;
 }
 std::string settingText(const std::string& id, const Json& v) {
   if (id == "workshop.commands") return "your own";
   if (id.rfind("ui.hide.", 0) == 0) return v.str() == "1" ? "hidden" : "shown";
+  if (id == "ui.extras") return v.str().empty() ? "none" : std::to_string(1 + std::count(v.str().begin(), v.str().end(), ','));
+  if (id.rfind("ui.order.", 0) == 0) return v.str().empty() ? "as it came" : "changed";
   if (id.rfind("ui.name.", 0) == 0) return v.str().empty() ? "its own name" : "“" + v.str() + "”";
   const SettingRow* r = findSetting(id);
   std::string s = r ? valueText(*r, v) : v.type == Json::Bool ? (v.b ? "on" : "off") : v.type == Json::Str ? v.s : v.dump();
@@ -124,7 +128,7 @@ class RowView : public View {
     if (auto it = settingLive().find(r.id); it != settingLive().end()) fLive = &it->second;
     std::string h = hintText();
     if (auto note = settingNotes().find(r.id); note != settingNotes().end()) { fNote = note->second; h = fNote(); }
-    if (!h.empty() || (fLive && fLive->hint)) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(fLive && fLive->hint ? 3 : 2); }
+    if (!h.empty() || (fLive && fLive->hint)) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(fLive && fLive->hint ? 8 : 2); }
     fReset = add<Button>("↺", [this] { fPrefs.reset(fRow.id); });
     fReset->tip = "Put back to the default";
     View* ctl = add<View>();
@@ -192,6 +196,7 @@ class RowView : public View {
     if (fChoice) fChoice->setText(valueText(fRow, v) + "  ▾");
     if (fSlider && !fSlider->dragging()) {
       float f = (float)((v.num() - fRow.lo) / (fRow.hi - fRow.lo));
+      if (fRow.def.num() < fRow.lo) fSlider->defaultValue = std::clamp(f, 0.f, 1.f);  // a value read from elsewhere has no default
       if (std::fabs(fSlider->value() - f) > 1e-4f) fSlider->setValue(f);
       std::string t = valueText(fRow, v);
       if (fValue->text() != t) fValue->setText(t);

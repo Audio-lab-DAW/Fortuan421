@@ -16,6 +16,7 @@
 
 #include "files/audio.h"
 #include "files/note_rec.h"
+#include "files/voice_in.h"
 #include "midiwin/sound.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkFontMgr.h"
@@ -26,7 +27,7 @@ class SkCanvas;
 
 namespace fn {
 class Host;
-namespace ui { class Window; class View; class ArrangeScreen; }
+namespace ui { class Window; class View; class ArrangeScreen; struct MenuItem; }
 namespace frame { class AppFrame; class Json; class Prefs; }
 namespace song { class Song; class Engine; }
 }  // namespace fn
@@ -47,6 +48,7 @@ struct ExportSettings {
   bool mix = true;             // false = the stems alone
   bool report = true, stems = false, stemsByGroup = false;
   std::string fileName = "{song}";
+  bool flacBest = true;
   static ExportSettings fromPrefs(const frame::Prefs& p);
 };
 // presets of your own, kept in this computer's settings: under a name, deleted (false = none of yours is picked)
@@ -147,6 +149,8 @@ class FileServices {
   void pickMonitor(int track, const std::string& mode);    // from that button and its menu
   void monitorMenu(int track, SkPoint at);
   void armMenu(int track, SkPoint at);
+  std::vector<ui::MenuItem> inputItems(int track);         // which input channels a track listens to
+  VoiceIn* voice() { return fVoice.get(); }                // Sing Synth, Mouth Kit and Cortex on the microphone
   bool punching() const;                  // Record keeps only what lies between the locators (rec.punch)
   void syncMonitor(bool force = false);   // tells the engine which tracks hear the input (sent only when it changed)
   const NoteRec& noteTake() const { return fNotes; }
@@ -191,6 +195,7 @@ class FileServices {
   void recChanged();
   std::vector<std::string> fRecAudio, fRecNotes;  // track ids of this recording ("new" = an audio track made with the take)
   std::unique_ptr<ui::View> fTick;
+  std::unique_ptr<VoiceIn> fVoice;
   NoteRec fNotes;
   bool fSound = false;                            // a take holds more than exact silence
   song::Song* fRecSong = nullptr;                 // the song it goes into
