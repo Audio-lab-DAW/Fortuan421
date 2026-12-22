@@ -113,6 +113,7 @@ class MeterView : public View {
   bool hitSelf(SkPoint) const override { return false; }
   // what the pass draws, in local points (the pass maps it with the paint's matrix)
   void quads(const Theme& th, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
+  enum class Dots { Accent, Heat, White } dots = Dots::Accent;  // the scope's colours (Heat, White: the Map's stereo picture)
   static float fall;     // how fast a level falls back, of the meter's height a second (0 = at once)
   static bool holdPeaks;  // the thin line at the highest level
   static double rate;  // meter frames per second (30)
@@ -126,6 +127,8 @@ class MeterView : public View {
   bool fHasPend = false, fWaking = false;
   double fLast = -1;
 };
+
+void spectrumFft(std::vector<float>& re, std::vector<float>& im);  // in place, a power of two long
 
 // task NPF: a scrolling picture of what a track played: Wave (left peaks up, right down), Field (where the sound sits
 // left/right and how wide, over time) or Spectrum (a spectrogram, 24 bands). One column per engine meter line, none

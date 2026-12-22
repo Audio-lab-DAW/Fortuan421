@@ -190,6 +190,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->pianoRoll()->onSettings = [this](const std::string& s) {
     if (fFrame->prefs.text("pianoroll.state") != s) fFrame->prefs.set("pianoroll.state", frame::Json(s));
   };
+  // task MWV: the Map's switches, playhead place, line style and zoom
+  fFrame->prefs.define("map.state", frame::Json(std::string()));
+  if (auto* map = fArr->mapPanel()) {
+    map->applyState(fFrame->prefs.text("map.state"));
+    map->onState = [this](const std::string& s) { fFrame->prefs.set("map.state", frame::Json(s)); };
+  }
   // stage 13: VST3 plug-ins through the engine; safe mode (after a crash) keeps every plug-in out
   fPlug = std::make_unique<plug::PluginHost>(fArr->engine(), startup ? host.settingsDir() : std::string());
   fPlug->setSafeMode(fFrame->safeMode());

@@ -24,6 +24,7 @@ namespace fn::ui {
 // ============================================================================================ screen
 
 ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std::move(engine)) {
+  fEngine->onSound = [this] { fSoundAsked = true; wake(); };
   grow();
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)
   // ---- body: headers | ruler + timeline
@@ -418,7 +419,10 @@ bool ArrangeScreen::tick(double now) {
       for (auto& e : fMeters) { if (e.l > 0 || e.r > 0) changed = true; e.l *= 0.6f; e.r *= 0.6f; if (e.l < 0.002f) e.l = 0; if (e.r < 0.002f) e.r = 0; }
     }
     // task WLP: the meter lines carry frames (scopes) while the Mixer or the Map's pictures show them
-    const bool wantScopes = !fMixer->hidden() || (pl && fMap && fMap->wantsScopes());
+    // (task MWV: also while keys, a device or a preview sound in a standing song: the Map draws that too; never when silent)
+    bool sounds = pl || fSoundAsked || now < fListenUntil;
+    for (auto& e : fMeters) if (e.l > 0.001f || e.r > 0.001f) sounds = true;
+    const bool wantScopes = !fMixer->hidden() || (sounds && fMap && fMap->wantsScopes());
     if (fEngine->scopesOn != wantScopes) fEngine->scopes(wantScopes);
     if (!pl && !fMixer->hidden() && fMixer->metersIdle()) fMixerTail = true; else if (!pl) fMixerTail = false;
     if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
@@ -427,7 +431,8 @@ bool ArrangeScreen::tick(double now) {
   fWasPlaying = pl;
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
-  if (pl || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
+  if (fSoundAsked) { fSoundAsked = false; fListenUntil = now + 0.6; }  // task MWV: a key was played: wait for its first level
+  if (pl || now < fListenUntil || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
@@ -972,6 +977,7 @@ void ArrOverview::paintOverlay(SkCanvas* c, const Ctx& x) {
 }
 
 void ArrOverview::playheadTo(double beat) {
+  if (fS->mapPanel()) fS->mapPanel()->playheadMoved();
   if (fPlay.moved(this, xOf(beat), 0, bounds().width())) overlayMoved();
 }
 

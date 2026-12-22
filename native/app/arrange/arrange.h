@@ -308,6 +308,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<song::Meter> fMeters;
   std::unordered_map<std::string, int> fTrackIndex;
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;
+  bool fSoundAsked = false;  // task MWV: keys or a preview sound while the song stands
+  double fListenUntil = -1;
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
   ArrTimeline* fTimeline = nullptr;

@@ -14,6 +14,8 @@
 #include "core/app_core.h"
 #include "json.h"
 #include "arrange/auto_editor.h"
+#include "arrange/frame_bars.h"
+#include "arrange/map_wave.h"
 #include "song/shape.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -198,10 +200,14 @@ int main(int argc, char** argv) {
     return n ? std::to_string(n) + " pixels in " + std::to_string(x0) + "," + std::to_string(y0) + " to " + std::to_string(x1) + "," + std::to_string(y1) : std::string();
   };
   {
+    A->toggleMap();  // the Map's wave scrolls on every frame (task MWV): without it only the playhead moves
+    settle(0.2);
     const uint64_t blit0 = app.ui().stats().framesBlitOnly;
     for (int i = 0; i < 60; ++i) frame();
     check(app.ui().stats().framesBlitOnly > blit0 + 5, "frames where only the playhead moved repaint nothing (" +
           std::to_string(app.ui().stats().framesBlitOnly - blit0) + " of 60)");
+    A->toggleMap();
+    settle(0.2);
     auto part = pixels();
     app.draw(surf->getCanvas(), W, H, 1, now, true);
     std::string d = diff(part, pixels());
@@ -799,6 +805,118 @@ int main(int argc, char** argv) {
     settle(0.1);
   }
   check(app.newSong("") && A->song()->tracks.size() == 2 && !A->hidden(), "the plain start song: 2 tracks, arrangement shown");
+  {  // task MWV: the Map's scrolling wave and spectrum work as in the old web app
+    auto* map = A->mapPanel();
+    auto* w = map->wave();
+    auto* sp = map->spectrum();
+    if (map->hidden()) A->toggleMap();
+    song::setSimMeters(true);
+    if (A->playing()) app.key({true, false, Key::Space, 0});
+    A->locate(0);
+    settle(0.5);
+    app.key({true, false, Key::Space, 0});
+    settle(3);
+    const double at = A->beatNow();
+    check(w->hasSound(at - 1) && w->hasSound(0.5) && !w->hasSound(at + 2), "Map wave: what played is kept by its place in the song");
+    check(std::fabs(w->xOf(at) - w->bounds().width() * 0.93f) < 6, "Map wave: it follows, the playhead sits near the end (" + std::to_string(w->xOf(at)) + ")");
+    check(sp->spectra > 20 && !sp->peaks().empty() && std::fabs(sp->peaks()[0].hz - 220) < 3 && sp->peaks()[0].name.rfind("A3", 0) == 0,
+          "Map spectrum: it runs and names the strongest note (" + (sp->peaks().empty() ? std::string("none") : sp->peaks()[0].name) + ")");
+    const int c0 = w->columnsDrawn, f0 = w->frames;
+    settle(1);
+    check(w->columnsDrawn - c0 < 4 * (w->frames - f0) + 200, "Map wave: a frame draws only its new columns (" + std::to_string(w->columnsDrawn - c0) + " in " + std::to_string(w->frames - f0) + " frames)");
+    shot("map-wave");
+    app.key({true, false, Key::Space, 0});
+    settle(6);
+    int n = 0;
+    for (int i = 0; i < 60; ++i) n += frame();
+    check(n == 0, "Map wave and spectrum: stopped, nothing is drawn (" + std::to_string(n) + ")");
+    const uint64_t t0 = A->stats.ticks;
+    A->engine().note(A->song()->tracks[0].id, true, 60, 0.8f);
+    settle(0.5);
+    const uint64_t t1 = A->stats.ticks;
+    settle(2);
+    for (n = 0; t1 - t0 > 20 && n < 30 && !frame(); ++n) {}
+    check(t1 - t0 > 20 && n == 30, "a key played in a standing song wakes the levels and the Map, then it rests again");
+    // zoom with the wheel, drag, the playhead by hand, double-click
+    const SkRect r = w->winRect();
+    auto mouse = [&](PointerEvent::Kind k, float x, int button = 0, int clicks = 1) { app.pointer({k, r.left() + x, r.centerY(), button, clicks, 0}); frame(); };
+    const double z0 = w->zoom;
+    ScrollEvent se;
+    se.x = r.centerX();
+    se.y = r.centerY();
+    se.dy = 60;
+    const double under = w->beatAt(r.width() / 2);
+    app.scroll(se);
+    settle(0.5);
+    check(w->zoom > z0 && std::fabs(w->beatAt(r.width() / 2) - under) < 0.1, "Map wave: the wheel zooms, the moment under the pointer stays");
+    w->zoom = 1;
+    w->changed();
+    const double b0 = w->beatAt(100);
+    mouse(PointerEvent::Down, 100);
+    mouse(PointerEvent::Move, 160);
+    mouse(PointerEvent::Up, 160);
+    settle(0.3);
+    check(std::fabs(w->beatAt(160) - b0) < 0.05, "Map wave: dragging moves it");
+    A->locate(4);
+    settle(1);
+    check(std::fabs(w->xOf(4) - w->bounds().width() * 0.93f) < 3, "Map wave: moving the playhead brings it back");
+    float hx = w->xOf(A->beatNow());
+    mouse(PointerEvent::Down, hx);
+    mouse(PointerEvent::Move, hx - 90);
+    mouse(PointerEvent::Up, hx - 90);
+    check(A->beatNow() < 3.5, "Map wave: the playhead can be dragged (" + std::to_string(A->beatNow()) + ")");
+    settle(1);
+    const double to = w->beatAt(w->bounds().width() * 0.8f);
+    mouse(PointerEvent::Down, w->bounds().width() * 0.8f, 0, 2);
+    mouse(PointerEvent::Up, w->bounds().width() * 0.8f, 0, 2);
+    check(A->playing() && std::fabs(A->beatNow() - to) < 0.3, "Map wave: a double-click plays from there");
+    app.key({true, false, Key::Space, 0});
+    // the right-click menus open
+    settle(0.2);
+    auto tall = [&] { int n = 0; for (ui::View* l : app.ui().layers()) n += l->frame().height() > 150; return n; };
+    const int before = tall();
+    mouse(PointerEvent::Down, 50, 1);
+    mouse(PointerEvent::Up, 50, 1);
+    check(tall() == before + 1, "Map wave: right-click opens its menu");
+    settle(0.3);
+    shot("map-wave-menu");
+    app.ui().closeLayersAbove(nullptr);
+    // every place and style draws; the choices are kept
+    for (int pl = 0; pl < 4; ++pl) {
+      w->place = (ui::MapWave::Place)pl;
+      w->style = (ui::MapWave::Style)(pl % 3);
+      w->changed();
+      w->playheadMoved();
+      settle(0.6);
+      const float want = pl == 1 ? 0.5f : pl == 2 ? 0.12f : 0.93f;
+      check(std::fabs(w->xOf(A->beatNow()) - w->bounds().width() * want) < 3, std::string("Map wave: playhead ") + ui::MapWave::placeName(pl));
+      shot(std::string("map-wave-") + ui::MapWave::styleName(pl % 3) + "-" + ui::MapWave::placeName(pl));
+    }
+    w->zoom = 2.5;
+    w->heat = false;
+    const std::string kept = map->state();
+    map->applyState("1 111 1110 11111 0 0 1.0000");
+    check(w->heat && w->place == ui::MapWave::End && w->zoom == 1 && map->state() != kept, "Map: the starting choices are the old app's");
+    map->applyState("nonsense");
+    check(w->heat, "Map: a broken saved text changes nothing");
+    map->applyState(kept);
+    check(map->state() == kept && !w->heat && w->place == ui::MapWave::Off && std::fabs(w->zoom - 2.5) < 1e-6, "Map: switches, place, style and zoom come back");
+    map->applyState("1 111 1110 11111 2 2 1.0000");  // the longest names on the two drop-downs
+    settle(0.3);
+    shot("map-wave-choices");
+    // Follow off: the wave stays where it is while the song plays
+    map->applyState("1 111 1110 11111 0 0 1.0000");
+    settle(0.5);
+    w->setFollow(false);
+    const double still = w->beatAt(10);
+    app.key({true, false, Key::Space, 0});
+    settle(1);
+    check(std::fabs(w->beatAt(10) - still) < 1e-6, "Map wave: with Follow off it stands still");
+    app.key({true, false, Key::Space, 0});
+    w->setFollow(true);
+    settle(0.5);
+    song::setSimMeters(false);
+  }
   {  // the real app's first frame opens the DAW (an empty song), never the widget gallery
     TestHost h2;
     h2.dir = out + "/state2";

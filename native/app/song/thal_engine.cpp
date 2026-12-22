@@ -4,6 +4,7 @@
 // Task NUI13 (plug-ins): the app's main thread is the plug-ins' UI thread (thal::attachWindows), and plug-in calls inside
 // the engine wait for it. So the UI thread never calls into the engine's command lock itself: loads, transport and
 // protocol lines all run in order on one engine thread (fJobs); answers and events come back through poll().
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -187,6 +188,15 @@ class ThalEngine : public Engine {
       for (const Line& ln : q)
         if (ln.m5.size() >= 2) { m.l = std::max(m.l, ln.m5[0]); m.r = std::max(m.r, ln.m5[1]); m.cols.push_back({ln.m5[0], ln.m5[1], {}}); }
       if (z.m5.size() >= 9) { m.tp = std::max(z.m5[5], z.m5[6]); m.lufsM = z.m5[7]; m.lufsS = z.m5[8]; }
+      m.rate = z.rate;
+      for (Line& ln : q) {
+        m.pcm.insert(m.pcm.end(), ln.pcm.begin(), ln.pcm.end());
+        for (auto& [id, v] : ln.wa) {
+          auto it = std::find_if(m.watched.begin(), m.watched.end(), [&](const auto& w) { return w.first == id; });
+          if (it == m.watched.end()) m.watched.push_back({id, std::move(v)});
+          else it->second.insert(it->second.end(), v.begin(), v.end());
+        }
+      }
       out.push_back({"@master", m});
     }
     return true;
@@ -200,7 +210,15 @@ class ThalEngine : public Engine {
   void scopes(bool on) override {
     if (on == scopesOn) return;
     scopesOn = on;
+    fPcmOn = on;
     thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}");
+  }
+  void watch(const std::vector<std::string>& ids) override {
+    if (ids == watching) return;
+    watching = ids;
+    std::string q;
+    for (auto& id : ids) { if (!q.empty()) q += ','; for (char c : id) if (c != '"' && c != '\\') q += c; }
+    post([q] { thal::command("{\"cmd\":\"meters\",\"on\":true,\"watch\":\"" + q + "\"}"); });
   }
   std::string statusJson() override { return "{" + thal::status() + "}"; }
   double engineLoad() override {
@@ -417,9 +435,30 @@ class ThalEngine : public Engine {
       ++s;
       if (s < l.size() && l[s] == ',') ++s;
     }
+    // task MWV: the master's samples and the watched tracks' (the Map's wave, spectrum and stereo picture)
+    std::vector<int16_t> pcm;
+    std::vector<std::pair<std::string, std::vector<int16_t>>> wa;
+    double rate = 48000;
+    if (fPcmOn) {
+      size_t p = l.rfind(",\"s\":\"");
+      if (p != std::string::npos) pcm = samples(l.substr(p + 6));
+      if ((p = arrayAt(l, "\"sr\":")) != std::string::npos) rate = std::max(8000.0, std::atof(l.c_str() + p));
+      p = arrayAt(l, ",\"wa\":[");
+      while (p != std::string::npos && p + 1 < l.size() && l[p] == '[') {
+        size_t a = l.find('"', p + 2), b = a == std::string::npos ? a : l.find('"', a + 1), e = b == std::string::npos ? b : l.find('"', b + 1);
+        if (e == std::string::npos) break;
+        wa.push_back({l.substr(p + 2, a - p - 2), samples(l.substr(b + 1, e - b - 1))});
+        p = e + 2;
+        if (p < l.size() && l[p] == ',') ++p;
+      }
+    }
     std::lock_guard<std::mutex> g(fM);
     if (k != std::string::npos && ids != fIds) { fIds.swap(ids); fLines.clear(); }  // new track list: older lines index the old one
-    fLines.push_back({std::move(t), std::move(mv), std::move(sc)});
+    Line ln{std::move(t), std::move(mv), std::move(sc)};
+    ln.pcm = std::move(pcm);
+    ln.wa = std::move(wa);
+    ln.rate = rate;
+    fLines.push_back(std::move(ln));
     while (fLines.size() > 32) fLines.pop_front();  // the UI has not looked for half a second: keep the newest
   }
   static std::vector<float> numbers(const std::string& l, const char* key) {
@@ -432,6 +471,12 @@ class ThalEngine : public Engine {
       i = size_t(e - l.c_str());
       if (i < l.size() && l[i] == ',') ++i;
     }
+    return o;
+  }
+  static std::vector<int16_t> samples(const std::string& b64) {
+    std::vector<int8_t> b = unbase64(b64);
+    std::vector<int16_t> o(b.size() / 2);
+    std::memcpy(o.data(), b.data(), o.size() * 2);
     return o;
   }
   static std::vector<int8_t> unbase64(const std::string& b) {
@@ -457,6 +502,7 @@ class ThalEngine : public Engine {
   std::set<std::thread::id> fAskDone;
   std::atomic<double> fProgress{0};
   std::atomic<bool> fLoading{false};
+  std::atomic<bool> fPcmOn{true};  // scopesOn for the engine's writer thread
   bool fOpen = false;
   std::mutex fM;
   std::deque<std::function<void()>> fUi;  // to run on the UI thread at the next poll()
@@ -466,7 +512,8 @@ class ThalEngine : public Engine {
   std::condition_variable fJobCv;
   std::unordered_map<std::string, std::string> fJobs;
   std::atomic<int> fJobN{0};
-  struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; };
+  struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope;
+                std::vector<int16_t> pcm; std::vector<std::pair<std::string, std::vector<int16_t>>> wa; double rate = 48000; };
   std::deque<Line> fLines;  // meter lines since the UI last looked (task NPF: every one becomes a scrolling column)
   uint64_t fSeq = 0;
   std::vector<std::string> fIds;

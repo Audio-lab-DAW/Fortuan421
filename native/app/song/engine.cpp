@@ -112,6 +112,16 @@ class SimEngine : public Engine {
         }
       }
       if (i == fIds.size()) { m.tp = std::max(m.l, m.r) * 1.05f; m.lufsM = float(-14 + 3 * std::sin(ph)); m.lufsS = -14.5f; }
+      if (i == fIds.size() && scopesOn) {  // task MWV: a beat-shaped 220 Hz tone, loud on the beat, a quiet octave on the right
+        auto n = (long long)std::llround(t * 48000);
+        if (n < fPcmAt || n - fPcmAt > 24000) fPcmAt = n - 800;
+        for (; fPcmAt < n; ++fPcmAt) {
+          double s = fPcmAt / 48000.0, bt = s * fBpm / 60, a = 0.12 + 0.85 * std::exp(-6 * (bt - std::floor(bt))), w = 6.283185307179586 * s;
+          m.pcm.push_back((int16_t)std::lround(32000 * a * std::sin(220 * w)));
+          m.pcm.push_back((int16_t)std::lround(32000 * a * (0.8 * std::sin(220 * w) + 0.2 * std::sin(440 * w))));
+        }
+        for (auto& id : watching) { m.watched.push_back({id, {}}); for (size_t q = 0; q + 1 < m.pcm.size(); q += 2) m.watched.back().second.push_back(m.pcm[q] / 3); }
+      }
       out.push_back({i < fIds.size() ? fIds[i] : std::string("@master"), m});
     }
     return true;
@@ -171,6 +181,7 @@ class SimEngine : public Engine {
   double fFrom = 0, fT0 = -1, fBpm = 120, fA = 0, fB = 16, fLast = 0;
   std::vector<std::string> fIds;
   uint64_t fTick = 0;
+  long long fPcmAt = 0;  // the sample the made-up master sound goes on from
 };
 }  // namespace
 

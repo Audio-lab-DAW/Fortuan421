@@ -154,6 +154,9 @@ struct Eng {
     // BusNode::SCN frames here (oldest first; ok 0 = silent) and raises scPub; the meter thread sends them as "ts"
     struct ScSlot { float L[BusNode::SCN], R[BusNode::SCN]; float pk; uint8_t ok; };
     ScSlot sc[MTN]; std::atomic<uint32_t> scPub{0}; uint32_t scSeen = 0; std::atomic<bool> scWanted{true};
+    // task MWV: the watched tracks ({"cmd":"meters","watch":"id,id"}); the meter thread turns ids into node numbers of the
+    // playing project, the hand-over marks the nodes
+    std::mutex waM; std::vector<std::string> waIds; std::atomic<uint32_t> waVer{0}; std::atomic<int> waIdx[WATCHN] = {-1, -1, -1};
     std::atomic<uint64_t> mtMsgs{0}, mtUsSum{0}, mtUsMax{0}, mtPubNs{0}, mtPubs{0};
     // task PW 3 (alengine 0.70): at each hand-over the device's thread copies each chain slot's display report (Processor::drRead)
     // here (no lock, no allocation); the meter thread sends the new ones as "dr" under the page's fx ids (drIds, made at load)

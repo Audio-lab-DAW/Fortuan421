@@ -389,8 +389,10 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
   const SkRect b = bounds();
   if (fKind == Scope) {
     const float s = std::min(b.width(), b.height()) / 2 - 2, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
-    SkColor col = withAlpha(th.accent, 0.6f);
+    const SkColor one = dots == Dots::Accent ? withAlpha(th.accent, 0.6f) : 0xffe8ecf4;
     for (const SkPoint& p : fScope) {
+      const float a = std::max(std::fabs(p.x()), std::fabs(p.y())) / 1.25f;
+      const SkColor col = dots == Dots::Heat ? HistoryView::heatColor(std::pow(std::min(1.f, a), 0.7f)) : one;
       float px = cx + std::clamp(p.x(), -1.f, 1.f) * s, py = cy - std::clamp(p.y(), -1.f, 1.f) * s;
       rs.push_back(SkRect::MakeLTRB(px - d / 2, py - d / 2, px + d / 2, py + d / 2));
       top.push_back(col);
@@ -538,6 +540,8 @@ void histFft(std::vector<float>& re, std::vector<float>& im) {
   }
 }
 }  // namespace
+
+void spectrumFft(std::vector<float>& re, std::vector<float>& im) { histFft(re, im); }
 
 void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t mark) {
   Col col{};

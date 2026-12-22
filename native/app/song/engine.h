@@ -20,6 +20,11 @@ struct Meter {
   std::vector<Col> cols;
   float corr = 0;      // left/right correlation -1..1 (stage 8: the Mixer's stereo screens)
   std::vector<int8_t> scope;
+  // task MWV, the master only (and only while scopes are on): every sample since the last call, interleaved L R, 16 bit,
+  // and the same (mono) of the tracks asked for with watch(): the Map's wave, spectrum and stereo picture
+  std::vector<int16_t> pcm;
+  double rate = 48000;
+  std::vector<std::pair<std::string, std::vector<int16_t>>> watched;
   float tp = 0, lufsM = -70, lufsS = -70;  // the master only: true peak (linear), loudness momentary / short-term (LUFS)  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
 };
 
@@ -103,19 +108,24 @@ class Engine {
   }
   std::vector<std::string> liveIds;
   int liveSent = 0;
+  virtual void watch(const std::vector<std::string>& trackIds) { watching = trackIds; }  // task MWV: at most three
+  std::vector<std::string> watching;
   uint64_t paramsSent = 0;
   bool scopesOn = false;
   // stage 10: a note played live on a track's instrument (the piano roll's keys, note sound, keyboard piano).
   // Counted here so the headless tests see what would sound.
   void note(const std::string& track, bool on, int pitch, float vel) {
     (on ? notesOn : notesOff)++;
+    if (on && onSound) onSound();
     liveNote(track, on, pitch, vel);
   }
   int notesOn = 0, notesOff = 0;
+  std::function<void()> onSound;  // task MWV: a key or a preview starts: the levels and the Map wake up in a standing song
   // task NGP2: a one-shot sound outside the song (Sample browser preview, the spectral editor's Hear): R empty = mono,
   // rate = the sound's own rate (the engine resamples). Never waits. Counted here so the headless tests see what would sound.
   void preview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain = 0.8f) {
     ++previewsPlayed;
+    if (onSound) onSound();
     previewFrames += (int64_t)L.size();
     previewRate = rate;
     playPreview(L, R, rate, gain);

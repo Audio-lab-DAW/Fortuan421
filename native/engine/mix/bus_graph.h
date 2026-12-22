@@ -62,6 +62,11 @@ struct BusConn { int from = -1; bool send = false; float level = 1; mutable floa
 // task NB send lanes (alengine 0.45): a send's level changed by the page or a lane glides over one quantum (levelNow: the level the
 // last quantum ended on, -1 before the first), so a throw or a drawn step never clicks
 
+// task MWV: up to three tracks the page's spectrum shows over the master ("watched"): their sound (mono, after the fader and
+// pan) goes on without gaps into a ring the meter thread reads. One writer (the thread that runs the node), no lock.
+struct WatchRing { static constexpr size_t N = 1u << 13; std::atomic<float> v[N] = {}; std::atomic<uint64_t> w{0}; };
+inline constexpr int WATCHN = 3;
+inline WatchRing gWatch[WATCHN];
 struct BusNode {
     std::string id, kind;                    // kind: "audio", "group", "return"
     std::vector<float> srcL, srcR; bool hasSrc = false, srcMono = false;
@@ -177,6 +182,7 @@ struct BusNode {
     // fader and the pan; filled only when a send takes it (preUsed), stereo (a mono chain copied to both)
     std::vector<float> preL, preR; bool preUsed = false;
     float scL[SCN] = {}, scR[SCN] = {}; uint32_t scW = 0;
+    int8_t watchK = -1;   // task MWV: the ring this node fills (-1 = not watched), set at the meter hand-over
     // task NB, input monitoring (alengine 0.17, the user's H22 pick R3): the engine sets monOn (device's thread) from the
     // track's mode; the input's channels monC0/monC1 replace the track's source, crossfaded over 64 frames (monG)
     bool monOn = false; int monC0 = 0, monC1 = 0; float monG = 0;
@@ -648,6 +654,11 @@ struct BusGraph {
         const int n = std::min(Q, BusNode::SCN); const float* pa = a + (Q - n); const float* pb = b + (Q - n); uint32_t w = nd.scW;
         for (int i = 0; i < n; i++) { const uint32_t k = w++ & (BusNode::SCN - 1); nd.scL[k] = pa[i]; nd.scR[k] = pb[i]; }
         nd.scW = w;
+        if (nd.watchK >= 0) {   // task MWV
+            WatchRing& r = gWatch[nd.watchK]; uint64_t u = r.w.load(std::memory_order_relaxed);
+            for (int i = 0; i < Q; i++) r.v[(size_t)u++ & (WatchRing::N - 1)].store(0.5f * (a[i] + b[i]), std::memory_order_relaxed);
+            r.w.store(u, std::memory_order_release);
+        }
     }
     static void meterAdd(BusNode& nd, const float* a, const float* b, int Q) {
         scopeAdd(nd, a, b, Q);   // task NB scopes

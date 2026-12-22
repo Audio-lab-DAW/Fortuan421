@@ -63,6 +63,7 @@ static void meterLoop() {
     TapRead taps;   // task NB FX run 47
     std::vector<std::string> diIdsL;   // task NB 0.79
     std::vector<std::vector<std::string>> drIdsL; uint64_t drGen = UINT64_MAX; std::map<uint32_t, uint32_t> drSeen;   // task PW 3
+    std::vector<std::string> waIds; uint32_t waVer = 0; uint64_t waGen = UINT64_MAX, waRd[WATCHN] = {}; std::vector<int16_t> waPcm;   // task MWV
     PvRep pvRep; uint64_t pvTick = 0;   // task VE8: the value report, every second meter period
     auto f4 = [](double v) { char b[24]; if (!(v > 1e-7)) return std::string("0"); snprintf(b, sizeof b, "%.4g", v); return std::string(b); };
     while (E.mtRun.load()) {
@@ -126,6 +127,28 @@ static void meterLoop() {
                f4(tpL) + "," + f4(tpR) + "," + jnum(std::round(lu.over(4) * 10) / 10) + "," + jnum(std::round(lu.over(30) * 10) / 10) + "]";
         if (!ids.empty()) { line += ",\"ids\":" + ids; sentGen = gen; idT = now; }
         if (!ts.empty()) line += ",\"ts\":[" + ts + "]";   // task NB scopes
+        // task MWV: the watched tracks' samples since the last line, mono 16-bit: "wa":[["id","base64"], ...]
+        if (waVer != E.waVer.load() || waGen != gen) {
+            { std::lock_guard<std::mutex> l(E.waM); waIds = E.waIds; waVer = E.waVer.load(); }
+            waGen = gen; std::string all; { std::lock_guard<std::mutex> l(E.mtIdM); all = E.mtIds; }
+            for (int k = 0; k < WATCHN; k++) {
+                int at = -1;
+                if (k < (int)waIds.size()) { const size_t p = all.find(jstr(waIds[k])); if (p != std::string::npos) { at = 0; bool q = false; for (size_t j = 0; j < p; j++) { if (all[j] == '"') q = !q; else if (all[j] == ',' && !q) at++; } } }
+                E.waIdx[k].store(at, std::memory_order_relaxed); waRd[k] = gWatch[k].w.load(std::memory_order_acquire);
+            }
+        }
+        if (!waIds.empty()) {
+            std::string wa;
+            for (size_t k = 0; k < waIds.size(); k++) {
+                WatchRing& r = gWatch[k]; const uint64_t rw = r.w.load(std::memory_order_acquire);
+                if (rw - waRd[k] > WatchRing::N / 2) waRd[k] = rw - WatchRing::N / 2;
+                if (rw == waRd[k]) continue;
+                waPcm.clear();
+                for (; waRd[k] < rw; waRd[k]++) waPcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, r.v[(size_t)waRd[k] & (WatchRing::N - 1)].load(std::memory_order_relaxed))) * 32767.f));
+                wa += (wa.empty() ? "[" : ",[") + jstr(waIds[k]) + ",\"" + base64((const uint8_t*)waPcm.data(), waPcm.size() * sizeof(int16_t)) + "\"]";
+            }
+            if (!wa.empty()) line += ",\"wa\":[" + wa + "]";
+        }
         line += taps.line(rate);   // task NB FX run 47: the analysis devices
         line += al::eqs::reader().line(rate, [](const uint8_t* b, size_t n) { return base64(b, n); }, [](const std::string& s) { return jstr(s); });   // task EQS S1
         if (pg == gen) {   // task PW 3 (alengine 0.70): the devices' display reports that are new since the last line

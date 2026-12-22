@@ -131,8 +131,10 @@ static void renderProject(float* L, float* R, int frames) {
         if (tk != E.mtSeen) {
             const auto t0 = std::chrono::steady_clock::now();
             E.mtSeen = tk; const int n = (int)std::min<size_t>(g->nodes.size(), Eng::MTN);
+            int wa[WATCHN]; for (int k = 0; k < WATCHN; k++) wa[k] = E.waIdx[k].load(std::memory_order_relaxed);   // task MWV
             for (int i = 0; i < n; i++) {
                 BusNode& nd = g->nodes[i]; Eng::MtSlot& m = E.mt[i];
+                nd.watchK = -1; for (int k = 0; k < WATCHN; k++) if (wa[k] == i) nd.watchK = (int8_t)k;
                 const double k = nd.mtN ? 1.0 / nd.mtN : 0, el = nd.mtSsL * k, er = nd.mtSsR * k;
                 m.pkL.store(nd.mtPkL, std::memory_order_relaxed); m.pkR.store(nd.mtPkR, std::memory_order_relaxed);
                 m.rmsL.store((float)std::sqrt(el), std::memory_order_relaxed); m.rmsR.store((float)std::sqrt(er), std::memory_order_relaxed);

@@ -942,6 +942,40 @@ void ArrangeScreen::frameStateChanged() {
 // ============================================================================================ Map
 
 namespace {
+// a drop-down chip of the Map ("Playhead End", "Line")
+class MapChoice : public View {
+ public:
+  MapChoice(std::function<std::string()> text, std::function<std::vector<MenuItem>()> items, std::string t) : fText(std::move(text)), fItems(std::move(items)) {
+    tip = std::move(t);
+    height(14);
+    fit();
+  }
+  void fit() { width(5.2f * (float)fText().size() + 18); invalidate(); }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 3, 3), fillP(SkColorSetARGB(hovered() ? 160 : 115, 0, 0, 0)));
+    std::string up = fText();
+    for (char& ch : up) ch = (char)std::toupper((unsigned char)ch);
+    const SkColor col = SkColorSetARGB(hovered() ? 220 : 140, 255, 255, 255);
+    c->drawSimpleText(up.data(), up.size(), SkTextEncoding::kUTF8, 5, 10, x.text.inter(600, 7), fillP(col));
+    SkPath p;
+    const float ax = bounds().width() - 9;
+    p.moveTo(ax, 5.5f);
+    p.lineTo(ax + 5, 5.5f);
+    p.lineTo(ax + 2.5f, 9);
+    p.close();
+    c->drawPath(p, fillP(col));
+  }
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.kind == PointerEvent::Down) { SkRect r = winRect(); openMenu(*window(), fItems(), {r.left(), r.bottom() + 4}); }
+    return true;
+  }
+  std::string describe() const override { return fText(); }
+
+ private:
+  std::function<std::string()> fText;
+  std::function<std::vector<MenuItem>()> fItems;
+};
+
 class MapPane : public View {  // one pane of the Map: its own dark face; a hairline on its right
  public:
   explicit MapPane(bool line = true) : fLine(line) { clips = true; outset = 0; }
@@ -979,12 +1013,20 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     YGNodeStyleSetMargin(r->node(), YGEdgeTop, 3);
     return r;
   };
-  auto inv = [this] { invalidate(); };
+  auto over = [&chips](View* pane) {  // a chip row that lies over the picture
+    View* r = chips(pane);
+    YGNodeStyleSetPositionType(r->node(), YGPositionTypeAbsolute);
+    YGNodeStyleSetPosition(r->node(), YGEdgeLeft, 0);
+    YGNodeStyleSetPosition(r->node(), YGEdgeTop, 0);
+    return r;
+  };
+  auto inv = [this] { sync(true); };
   // stereo picture
   auto* st = add<MapPane>();
   fStereo = st;
   st->width(110);
   View* cs = chips(st);
+  cs->add<MapToggle>("H", &heatStereo, inv, "Heat map colours (off: white)");
   cs->add<MapToggle>("G", &gridStereo, inv, "The cross and the L and R marks");
   cs->add<MapToggle>("N", &numsStereo, inv, "The correlation number");
   fScope = st->add<MeterView>(MeterView::Scope, 90, 86);
@@ -1014,19 +1056,27 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
       c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.right() - 30, b.bottom() - 4, f, fillP(fCorr < 0 ? 0xffff6b6b : SkColorSetARGB(130, 255, 255, 255)));
     }
   };
-  // spectrum (scrolling)
+  // spectrum: the line (task MWV: as in the web app), or the scrolling picture
   auto* sp = add<MapPane>();
   fSpec = sp;
   sp->grow(385);
-  View* cp = chips(sp);
-  cp->add<MapToggle>("Grid", &gridSpec, inv, "The frequency lines");
+  fSpecV = sp->add<MapSpectrum>();
+  fSpecV->grow();
+  fSpecV->widthPct(100);
+  fSpecV->onMenu = [this](SkPoint at) { specMenu(at); };
+  YGNodeStyleSetMargin(fSpecV->node(), YGEdgeRight, 1);
   fSpecH = sp->add<HistoryView>(HistoryView::Spectrum, 60, 30);
   fSpecH->grow();
   fSpecH->widthPct(100);
-  YGNodeStyleSetMargin(fSpecH->node(), YGEdgeTop, 2);
+  fSpecH->setHidden(true);
+  YGNodeStyleSetMargin(fSpecH->node(), YGEdgeTop, 19);
   YGNodeStyleSetMargin(fSpecH->node(), YGEdgeRight, 1);
+  View* cp = over(sp);
+  cp->add<MapToggle>("Grid", &fSpecV->grid, inv, "The frequency lines");
+  cp->add<MapToggle>("Avg", &fSpecV->hold, inv, "The dotted average and hold line");
+  cp->add<MapToggle>("Track", &trackSpec, inv, "The spectrum of the selected track, and of the tracks of selected clips, in its own colour under the master line");
   sp->onOver = [this](SkCanvas* c, const Ctx& x, const SkRect& b) {
-    if (!gridSpec) return;
+    if (!fSpecV->grid || !scrollSpec) return;
     SkFont f = x.text.mono();
     f.setSize(8);
     const float top = 19, bot = b.height();
@@ -1037,36 +1087,27 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
       c->drawSimpleText(hz[i - 1], std::strlen(hz[i - 1]), SkTextEncoding::kUTF8, b.width() - 24, y - 2, f, fillP(SkColorSetARGB(70, 255, 255, 255)));
     }
   };
-  // the song's wave (scrolling)
+  // the song's wave: scrolls with the playhead (task MWV)
   auto* wv = add<MapPane>();
   fWave = wv;
   wv->grow(632);
-  View* cw = chips(wv);  // task WLP: the web's wave switches (Heat, Beat, Bars, Clip)
-  auto wset = [this] {
-    fWaveH->heat = heatWave;
-    fWaveH->showBeat = beatWave;
-    fWaveH->showBar = barsWave;
-    fWaveH->showClip = clipWave;
-    invalidate();
-  };
-  cw->add<MapToggle>("Heat", &heatWave, wset, "Heat map colours: blue is quiet, yellow and orange are loud (off: white)");
-  cw->add<MapToggle>("Beat", &beatWave, wset, "The beat lines");
-  cw->add<MapToggle>("Bars", &barsWave, wset, "The bar lines");
-  cw->add<MapToggle>("Clip", &clipWave, wset, "Mark where the sound clips");
-  fWaveH = wv->add<HistoryView>(HistoryView::Wave, 60, 30);
-  fWaveH->heatPow = 0.7f;
-  fWaveH->linear = true;
-  fWaveH->grow();
-  fWaveH->widthPct(100);
-  YGNodeStyleSetMargin(fWaveH->node(), YGEdgeRight, 1);
-  wv->onOver = [this](SkCanvas* c, const Ctx& x, const SkRect& b) {
-    if (fWaveH->pushed() > 0) return;
-    SkFont f = x.text.mono();
-    f.setSize(11);
-    const char* t = "Play the song to draw its wave";
-    const float w = f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
-    c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.centerX() - w / 2, b.height() * 0.45f + 4, f, fillP(SkColorSetARGB(90, 255, 255, 255)));
-  };
+  fWaveV = wv->add<MapWave>(fS);
+  fWaveV->grow();
+  fWaveV->widthPct(100);
+  fWaveV->onMenu = [this](SkPoint at) { waveMenu(at); };
+  fWaveV->onKeep = [this] { if (onState) onState(state()); };
+  YGNodeStyleSetMargin(fWaveV->node(), YGEdgeRight, 1);
+  View* cw = over(wv);
+  cw->add<MapToggle>("Heat", &fWaveV->heat, inv, "Heat map colours: blue is quiet, yellow and orange are loud (off: white)");
+  cw->add<MapToggle>("Beat", &fWaveV->beatLines, inv, "The beat lines");
+  cw->add<MapToggle>("Bars", &fWaveV->barLines, inv, "The bar lines and bar numbers");
+  cw->add<MapToggle>("Clip", &fWaveV->clipMarks, inv, "Mark where the sound clips");
+  cw->add<MapToggle>("Follow", &fWaveV->follow, [this] { fWaveV->setFollow(fWaveV->follow); sync(true); },
+                     "Follow the playhead: the wave scrolls with it, also when you move it or jump back (off: the view stays put; drag to move it)");
+  fPlaceBtn = cw->add<MapChoice>([this] { return std::string("Playhead ") + MapWave::placeName(fWaveV->place); }, [this] { return placeItems(); },
+                                 "Where the playhead sits on the wave: at the end, in the middle or at the beginning, or hidden");
+  fStyleBtn = cw->add<MapChoice>([this] { return std::string(MapWave::styleName(fWaveV->style)); }, [this] { return styleItems(); },
+                                 "Waveform style: line, small bars or a hairline outline (the heat map stays on all of them)");
   // levels: dBFS L R, LUFS M S I
   auto* lv = add<MapPane>();
   fLevels = lv;
@@ -1121,40 +1162,151 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   fS->fOverview = ovp->add<ArrOverview>(fS);
 }
 
+std::vector<MenuItem> ArrMapPanel::placeItems() {
+  std::vector<MenuItem> v;
+  static const char* l[4] = {"End: most of the strip shows what just played", "Middle", "Beginning: near the left edge", "Off: no playhead line on the wave"};
+  for (int i = 0; i < 4; ++i) {
+    MenuItem m;
+    m.label = l[i];
+    m.check = true;
+    m.checked = fWaveV->place == i;
+    m.run = [this, i] { fWaveV->place = (MapWave::Place)i; sync(true); };
+    v.push_back(std::move(m));
+  }
+  return v;
+}
+
+std::vector<MenuItem> ArrMapPanel::styleItems() {
+  std::vector<MenuItem> v;
+  static const char* l[3] = {"Line: one line going up and down", "Bars: small vertical bars", "Outline: a hairline outline of the wave"};
+  for (int i = 0; i < 3; ++i) {
+    MenuItem m;
+    m.label = l[i];
+    m.check = true;
+    m.checked = fWaveV->style == i;
+    m.run = [this, i] { fWaveV->style = (MapWave::Style)i; sync(true); };
+    v.push_back(std::move(m));
+  }
+  return v;
+}
+
+namespace {
+MenuItem mapSwitch(const char* label, bool* v, std::function<void()> done) {
+  MenuItem m;
+  m.label = label;
+  m.check = true;
+  m.checked = *v;
+  m.run = [v, done = std::move(done)] { *v = !*v; done(); };
+  return m;
+}
+}  // namespace
+
+void ArrMapPanel::waveMenu(SkPoint at) {
+  auto done = [this] { sync(true); };
+  std::vector<MenuItem> v{mapSwitch("Heat map colours", &fWaveV->heat, done), mapSwitch("Beat lines", &fWaveV->beatLines, done),
+                          mapSwitch("Bar lines and numbers", &fWaveV->barLines, done), mapSwitch("Clip marks", &fWaveV->clipMarks, done),
+                          mapSwitch("Follow the playhead", &fWaveV->follow, [this] { fWaveV->setFollow(fWaveV->follow); sync(true); }), {"-"}};
+  MenuItem p;
+  p.label = "Playhead on the wave";
+  p.kids = placeItems();
+  MenuItem st;
+  st.label = "Waveform style";
+  st.kids = styleItems();
+  MenuItem z;
+  z.label = "Reset zoom";
+  z.run = [this] { fWaveV->zoom = 1; sync(true); };
+  v.push_back(std::move(p));
+  v.push_back(std::move(st));
+  v.push_back(std::move(z));
+  openMenu(*window(), std::move(v), at);
+}
+
+void ArrMapPanel::specMenu(SkPoint at) {
+  auto done = [this] { sync(true); };
+  openMenu(*window(), {mapSwitch("Frequency lines", &fSpecV->grid, done), mapSwitch("Average and hold line", &fSpecV->hold, done),
+                       mapSwitch("Selected tracks in their colours", &trackSpec, done), {"-"},
+                       mapSwitch("Scrolling picture instead of the line", &scrollSpec, done)}, at);
+}
+
+// the views take the switches; `keep`: changed by hand, so the settings remember it
+void ArrMapPanel::sync(bool keep) {
+  fScope->dots = heatStereo ? MeterView::Dots::Heat : MeterView::Dots::White;
+  if (fSpecH->hidden() == scrollSpec) { fSpecH->setHidden(!scrollSpec); fSpecV->setHidden(scrollSpec); relayout(); }
+  if (!trackSpec) { fSpecV->sources({}); fS->engine().watch({}); }
+  fWaveV->changed();
+  fWaveV->playheadMoved();
+  static_cast<MapChoice*>(fPlaceBtn)->fit();
+  static_cast<MapChoice*>(fStyleBtn)->fit();
+  relayout();
+  invalidate();
+  if (keep && onState) onState(state());
+}
+
+std::string ArrMapPanel::state() const {
+  char t[96];
+  const MapWave& w = *fWaveV;
+  std::snprintf(t, sizeof t, "1 %d%d%d %d%d%d%d %d%d%d%d%d %d %d %.4f", heatStereo, gridStereo, numsStereo, fSpecV->grid, fSpecV->hold, trackSpec, scrollSpec,
+                w.heat, w.beatLines, w.barLines, w.clipMarks, w.follow, (int)w.place, (int)w.style, w.zoom);
+  return t;
+}
+
+void ArrMapPanel::applyState(const std::string& s) {
+  int a[12], place = 0, style = 0;
+  double z = 1;
+  if (std::sscanf(s.c_str(), "1 %1d%1d%1d %1d%1d%1d%1d %1d%1d%1d%1d%1d %d %d %lf", a, a + 1, a + 2, a + 3, a + 4, a + 5, a + 6, a + 7, a + 8, a + 9, a + 10, a + 11,
+                  &place, &style, &z) != 15) return;
+  MapWave& w = *fWaveV;
+  bool* v[12] = {&heatStereo, &gridStereo, &numsStereo, &fSpecV->grid, &fSpecV->hold, &trackSpec, &scrollSpec, &w.heat, &w.beatLines, &w.barLines, &w.clipMarks, &w.follow};
+  for (int i = 0; i < 12; ++i) *v[i] = a[i] != 0;
+  w.place = (MapWave::Place)std::clamp(place, 0, 3);
+  w.style = (MapWave::Style)std::clamp(style, 0, 2);
+  w.zoom = std::isfinite(z) ? std::clamp(z, 0.08, 60.0) : 1;
+  sync(false);
+}
+
+void ArrMapPanel::playheadMoved() { if (!hidden()) fWaveV->playheadMoved(); }
+
 SkRect ArrMapPanel::levelsRect() const {
   SkRect f = fLevels->frame();
   return SkRect::MakeLTRB(f.left(), f.top(), f.right(), f.bottom());
 }
 
-bool ArrMapPanel::wantsScopes() const { return !hidden() && (!fScope->hidden() || !fSpecH->hidden()); }
+bool ArrMapPanel::wantsScopes() const { return !hidden(); }
 
 void ArrMapPanel::master(const song::Meter& m) {
   if (hidden()) return;
   fL->setLevel(meterPos(m.l));
   fR->setLevel(meterPos(m.r));
-  // task WLP: a beat or bar line where the playhead crossed one since the last columns; a clip mark over 0 dB
-  uint8_t mark = 0;
-  const double b = fS->beatNow();
-  if (fS->playing() && lastBeat >= 0 && b > lastBeat && b - lastBeat < 2) {
-    if (std::floor(b / 4) != std::floor(lastBeat / 4)) mark |= HistoryView::kBar;
-    else if (std::floor(b) != std::floor(lastBeat)) mark |= HistoryView::kBeat;
+  // task MWV: the wave, the spectrum and the stereo dots are drawn from the master's own samples
+  const double t = window() ? now() : 0;
+  fWaveV->record(m.pcm, m.rate, fS->playing(), t);
+  if (scrollSpec) {
+    std::vector<int8_t> sc;
+    if (m.pcm.size() >= 512) { sc.resize(512); const float k = 127.f / (32767 * std::max(1e-4f, std::max(m.l, m.r)));
+      for (size_t i = 0; i < 512; ++i) sc[i] = (int8_t)std::clamp((int)std::lround(m.pcm[m.pcm.size() - 512 + i] * k), -127, 127); }
+    fSpecH->push(m.l, m.r, sc);
+  } else {
+    fSpecV->feed("@master", m.pcm, 2, m.rate, t);
+    if (song::Song* s = fS->song(); s && trackSpec) {
+      std::vector<MapSpectrum::Source> src;
+      auto addTrack = [&](const song::Track& q) {
+        for (auto& o : src) if (o.id == q.id) return;
+        if (src.size() < 3) src.push_back({q.id, q.color});
+      };
+      if (fS->selTrack >= 0 && fS->selTrack < (int)s->tracks.size()) addTrack(s->tracks[fS->selTrack]);
+      for (auto& id : fS->sel) { int a, b; if (s->findClip(id, a, b)) addTrack(s->tracks[a]); }
+      std::vector<std::string> ids;
+      for (auto& o : src) ids.push_back(o.id);
+      fSpecV->sources(src);
+      fS->engine().watch(ids);
+      for (auto& [id, v] : m.watched) fSpecV->feed(id, v, 1, m.rate, t);
+    }
   }
-  lastBeat = fS->playing() ? b : -1;
-  auto clip = [](float l, float r) { return std::max(l, r) >= 1.f ? (uint8_t)HistoryView::kClip : (uint8_t)0; };
-  if (m.cols.empty()) { fWaveH->push(m.l, m.r, m.scope, mark | clip(m.l, m.r)); fSpecH->push(m.l, m.r, m.scope); }
-  else
-    for (size_t i = 0; i < m.cols.size(); ++i) {
-      const song::Meter::Col& c = m.cols[i];
-      fWaveH->push(c.l, c.r, c.scope, (i == 0 ? mark : 0) | clip(c.l, c.r));
-      fSpecH->push(c.l, c.r, c.scope);
-    }
   std::vector<SkPoint> pts;
-  if (m.scope.size() >= 2) {
-    float k = 0.75f * std::sqrt(std::clamp(std::max(m.l, m.r), 0.f, 1.f));
-    for (size_t f = 0; f + 1 < m.scope.size(); f += 8) {
-      float L = m.scope[f] / 127.f, R = m.scope[f + 1] / 127.f;
-      pts.push_back({(R - L) * k * 0.7f, (L + R) * k * 0.5f});
-    }
+  const size_t frames = std::min<size_t>(m.pcm.size() / 2, 1024);
+  for (size_t f = m.pcm.size() / 2 - frames; f < m.pcm.size() / 2; f += 2) {
+    const float L = m.pcm[2 * f] / 32767.f, R = m.pcm[2 * f + 1] / 32767.f, sd = (R - L) * 0.7071f, md = (L + R) * 0.7071f;
+    if (std::max(std::fabs(sd), std::fabs(md)) >= 1e-4f) pts.push_back({sd * 1.25f, md * 1.25f});
   }
   fScope->setScope(pts);
   const float pk = std::max(dbOf(m.l), dbOf(m.r));
@@ -1172,7 +1324,8 @@ void ArrMapPanel::master(const song::Meter& m) {
 }
 
 void ArrMapPanel::songChanged() {
-  fWaveH->clear();
+  fWaveV->clear();
+  fSpecV->clear();
   fSpecH->clear();
   fLufsM = fLufsS = fLufsI = -70;
   fISum = 0;
