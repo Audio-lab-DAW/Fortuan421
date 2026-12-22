@@ -42,7 +42,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-ui-${{ github.ref }}
+  # builds started by hand have their own queue: a merge to main must not cancel the build that gets published
+  group: native-ui-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && 'hand' || 'auto' }}
   cancel-in-progress: true
 
 jobs:
