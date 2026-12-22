@@ -102,11 +102,16 @@ check([s[1] for s in seen] == [4, 1, 3, auto] and all(s[2] == "run" for s in see
 # a gap says which track costs the most: one track with many reverbs, the others light
 hv = big(1, 60); heavy = hv["nodes"][0]
 fx = next(f for n in base["nodes"] for f in n.get("fx", []) if f)
-heavy["fx"] = heavy.get("fx", []) + [copy.deepcopy(next((f for n in base["nodes"] for f in n.get("fx", []) if f.get("type") == "reverb"), fx)) for _ in range(int(os.environ.get("AL_HEAVY", "600")))]
-ph = write("heavy", hv)
-E = Engine("gap"); E.cmd(cmd="open", rate=48000, buffer=128); E.cmd(cmd="meters", on=True); E.cmd(cmd="project", path=ph); E.cmd(cmd="twobuf", on=True, aheadMs=20); E.cmd(cmd="play", beat=0, inMs=50); time.sleep(3 * SLOW)
-t = E.two(); E.cmd(cmd="stop"); ev = E.events[:]; E.end()
-check(t.get("late", 0) > 0 and ev and ev[-1]["track"] == heavy["id"] and ev[-1]["share"] > 50, "a gap names the track that costs the most", {"want": heavy["id"], "late": t.get("late"), "events": ev[-2:], "n": len(ev)})
+one = next((f for n in base["nodes"] for f in n.get("fx", []) if f.get("type") == "reverb"), fx); light = heavy.get("fx", [])
+count = int(os.environ.get("AL_HEAVY", "600"))
+for _ in range(5):   # a quick machine plays the first try without a gap: twice as many until there is one
+    heavy["fx"] = light + [copy.deepcopy(one) for _ in range(count)]
+    ph = write("heavy", hv)
+    E = Engine("gap"); E.cmd(cmd="open", rate=48000, buffer=128); E.cmd(cmd="meters", on=True); E.cmd(cmd="project", path=ph); E.cmd(cmd="twobuf", on=True, aheadMs=20); E.cmd(cmd="play", beat=0, inMs=50); time.sleep(3 * SLOW)
+    t = E.two(); E.cmd(cmd="stop"); ev = E.events[:]; E.end()
+    if t.get("late", 0) > 0: break
+    count *= 2
+check(t.get("late", 0) > 0 and ev and ev[-1]["track"] == heavy["id"] and ev[-1]["share"] > 50, "a gap names the track that costs the most", {"want": heavy["id"], "late": t.get("late"), "devices": count, "events": ev[-2:], "n": len(ev)})
 check(len(ev) <= 3 * SLOW * 2 + 2, "gaps are told at most twice a second", len(ev))
 
 # too much for one core
