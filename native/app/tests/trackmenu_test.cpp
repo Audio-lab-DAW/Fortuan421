@@ -429,6 +429,99 @@ int main(int argc, char** argv) {
     A->undo();
     settle();
 
+    // ---- the Master lane: four pictures, its lines, its height, measured without playing and while playing
+    {
+      using MM = ui::MasterMap;
+      ui::ArrangeScreen* B = A;
+      B->selectTrack(0);
+      // the song's first 60 bars only: the lane is measured three times below
+      for (int t = 0; t < (int)S->tracks.size(); ++t)
+        if (!S->tracks[t].clips.empty())
+          S->editTrack(t, "Short", [&](fm::Value& v) {
+            std::vector<fm::Value> c;
+            for (size_t i = 0; i < v.get("clips").size(); ++i) if (v.get("clips").at(i).get("start").num() + v.get("clips").at(i).get("len").num() <= 240) c.push_back(v.get("clips").at(i));
+            v = fm::objWith(v, fm::key("clips"), fm::makeArr(std::move(c)));
+            return true;
+          });
+      B->edited(true);
+      auto bottom = [&] { B->view().y0 = 1e6f; B->viewChanged(); settle(); };
+      bottom();
+      B->master.update(*S);
+      int lit = 0;
+      for (int i = 0; i < B->master.cells(); ++i) lit += B->master.lufs(i) > -48;
+      check(B->master.cells() > 100 && lit > B->master.cells() / 3, "the Master lane shows the song before it was played (" + std::to_string(lit) + " of " + std::to_string(B->master.cells()) + " cells)");
+      auto open = [&] {
+        const SkRect h = B->headers()->winRect(), r = B->headers()->masterRect(4);
+        app->pointer({PointerEvent::Move, h.left() + r.centerX(), h.top() + r.centerY()});
+        app->pointer({PointerEvent::Down, h.left() + r.centerX(), h.top() + r.centerY(), 0, 1, 0});
+        app->pointer({PointerEvent::Up, h.left() + r.centerX(), h.top() + r.centerY(), 0, 1, 0});
+        settle();
+      };
+      open();
+      check(app->ui().layers().size() >= 1, "the Map button opens the Master lane's menu");
+      shot("master-menu");
+      app->ui().closeLayersAbove(nullptr);
+      // the height: both edges, on the lane and on the header
+      const float h0 = B->view().masterH;
+      const SkRect tl = B->timeline()->winRect();
+      auto drag = [&](float x, float y, float dy) {
+        app->pointer({PointerEvent::Move, x, y});
+        app->pointer({PointerEvent::Down, x, y, 0, 1, 0});
+        app->pointer({PointerEvent::Move, x, y + dy, 0, 1, 0});
+        app->pointer({PointerEvent::Up, x, y + dy, 0, 1, 0});
+        settle();
+      };
+      drag(tl.left() + 300, tl.top() + B->masterTop() - B->view().y0 + 30, -60);
+      check(std::fabs(B->view().masterH - h0 - 60) < 2, "dragging its upper edge up makes the Master lane taller (" + std::to_string(B->view().masterH - h0) + ")");
+      check(std::fabs(app->frame().prefs.number("arrange.masterScale") - B->masterScale()) < 1e-3, "and is kept");
+      bottom();
+      drag(B->headers()->winRect().left() + 200, tl.top() + B->masterTop() - B->view().y0 + 30, 30);
+      check(std::fabs(B->view().masterH - h0 - 30) < 2, "on the header too");
+      drag(tl.left() + 300, tl.top() + B->masterTop() - B->view().y0 + 30, -50);
+      bottom();
+      B->drawMapNow();
+      const bool answered = wait([&] { return !B->mapRendering; }, 90);
+      const int got = B->master.count(MM::Measured);
+      check(answered && got == B->master.cells(), "Re-analyse now measures every cell (" + std::to_string(got) + " of " + std::to_string(B->master.cells()) + ")");
+      for (int v = 0; v < MM::ViewCount; ++v) {
+        B->setMasterView(v, true);
+        shot(std::string("master-") + MM::key(v));
+      }
+      B->setMasterView(MM::Loud, true);
+#ifdef FN_WITH_ENGINE
+      {  // the 440 Hz tone alone at beat 200: its loudness is the known one
+        S->setTrackFlag(T(aid), "solo", true);
+        B->edited(true);
+        settle();
+        wait([&] { return !B->engine().loading(); }, 20);
+        B->drawMapNow();
+        wait([&] { return !B->mapRendering; }, 90);
+        const MM::Cell& c = B->master.cell(204 * 4);
+        const double g = S->tracks[T(aid)].vol, want = -0.691 + 20 * std::log10(c.pk);  // a sine in both channels: K-weighting leaves 440 Hz alone
+        check(std::fabs(B->master.lufs(204 * 4) - want) < 1.0, "a tone of known level reads right (" + std::to_string(B->master.lufs(204 * 4)) + " LUFS, expected about " + std::to_string(want) + ")");
+        check(B->master.lufs(150 * 4) < -60 || S->tracks[T(aid)].clips.size() > 1, "silence reads as silence");
+        S->setTrackValue(T(aid), "vol", g / 2, false);
+        B->master.update(*S);
+        check(std::fabs(B->master.lufs(204 * 4) - (want - 6.02)) < 1.0, "a fader pulled down lowers it at once");
+        S->undo(); S->undo();
+        B->edited(true);
+        settle();
+      }
+#endif
+      B->master.reset();
+      B->master.update(*S);
+      B->play(200);
+      check(wait([&] { return B->master.count(MM::Heard) > 8; }, 10), "playing fills it in as it is heard");
+      B->stop();
+      settle();
+      B->master.clearHeard();
+      check(B->master.count(MM::Heard) == 0, "Clear live loudness");
+      B->setMasterScale(1);
+      B->view().y0 = 0;
+      B->viewChanged();
+      settle();
+    }
+
     // ---- the spectrum overlay
     run(T(aid), "Spectrum overlay");
     check(rest::openSpectra().size() == 1, "Spectrum overlay opens");

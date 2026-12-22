@@ -23,6 +23,7 @@
 #include "include/core/SkPicture.h"
 #include "song/engine.h"
 #include "song/knobs.h"
+#include "arrange/master_map.h"
 #include "song/song.h"
 
 namespace fn::ui {
@@ -207,10 +208,17 @@ class ArrangeScreen : public View, public ClipsHost {
   float fTrackScale = 1;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
   float masterTop() const { return fRowY.empty() ? 0 : fRowY.back(); }  // task WLP2: where the Master row starts
-  // task WLP2: the Master lane's loudness map, one cell per beat (0..255 = the master's peak, 255 = 0 dBFS and over), filled while the
-  // song plays (the web's "play the song to draw its map"); masterLv = the master meter now
-  std::vector<uint8_t> masterMap;
-  void drawMapNow();          // task WLP: renders the song once (421Thalamus, offline) and fills the whole Master map
+  // the Master lane (task WLP2; its four pictures: task RST-A); masterLv = the master meter now
+  MasterMap master;
+  void setMasterView(int view, bool beats);
+  void setMasterScale(float s);             // the lane's height, 1 = half a track's height (at least 64 points)
+  float masterScale() const { return fMasterScale; }
+  std::function<void()> onMasterLook;       // the view, the lines or the height were changed by hand
+  void masterMenu(SkPoint at);
+  std::function<bool()> refIsOn;            // a reference song plays instead of the mix (rest/listen.cpp)
+  int masterEdge(float y) const;            // 1 the lane's upper edge, 2 its lower edge, 0 neither (y in the timeline)
+  void masterDrag(int phase, int edge, float y);  // 0 press, 1 move, 2 release: the lane's height
+  void drawMapNow();          // task WLP: renders the song once (421Thalamus, offline) and measures the whole Master lane
   bool mapRendering = false;
   float masterLv = 0;
   float timelineWidth() const;
@@ -338,6 +346,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<song::Meter> fMeters;
   std::unordered_map<std::string, int> fTrackIndex;
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;
+  float fMasterScale = 1;
+  struct { int edge = 0; float y0 = 0, h0 = 0, v0 = 0; } fMasterSize;
+  struct MapJob { std::atomic<bool> done{false}; std::vector<MasterMap::Cell> cells; std::string error; };
+  std::shared_ptr<MapJob> fMapJob;          // the lane's measurement, worked out on a thread of its own
   std::chrono::steady_clock::time_point fPlayAsked{};  // play() was called and the engine does not play yet
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
@@ -444,6 +456,7 @@ class ArrTimeline : public View {
   std::unordered_map<std::string, sk_sp<SkPicture>> fPics;
   LinePos fPlay;
   bool fDrag = false;
+  int fMasterEdge = 0;
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
@@ -492,6 +505,7 @@ class ArrHeaders : public View {
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
   int fDragTrack = -1, fPanTrack = -1, fVolTrack = -1;
+  int fMasterEdge = 0;
   bool fMasterDrag = false;
   double fMasterDb0 = 0;
   double fPanV0 = 0.5, fVolV0 = 0.8;

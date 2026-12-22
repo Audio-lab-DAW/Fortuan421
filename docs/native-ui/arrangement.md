@@ -221,3 +221,13 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   window shows. It feeds from the meter hook and has no timer.
 - `ArrangeScreen::play` keeps ticking up to 3 s until the engine plays: before, a quick Stop and Play could leave the playhead still.
 - Test: `fortuan_native_trackmenu_test --out DIR [--song FILE]`.
+
+## The Master lane (task RST-A, 22 Dec 2026)
+
+- `arrange/master_map.{h,cpp}` (`MasterMap`, in `ArrangeScreen::master`): loudness map, waveform, colour waveform, outline, as in
+  the web app. One cell per quarter beat. A cell shows an estimate from the clips at once (dim), what was heard while playing,
+  or an offline measurement (`drawMapNow`, "Re-analyse now", worked out on a thread of its own and taken by `tick`).
+- An edit scales a measured cell by how much its estimate moved, so faders and mutes show at once.
+- `masterMenu` is the header's Map button. Both edges of the lane drag its height (`masterEdge`, `masterDrag`), also on the header.
+- Settings: `arrange.master`, `arrange.masterBeats`, `arrange.masterScale`.
+- Other than in the web app, the song is not measured by itself while stopped: the engine cannot play while it renders.

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <filesystem>
 #include <functional>
+#include <thread>
 
 #include "arrange/arrange.h"
 #include "ai/audio.h"
@@ -885,12 +886,18 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     return false;
   }
+  if (fMasterEdge && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {
+    fS->masterDrag(e.kind == PointerEvent::Up ? 2 : 1, fMasterEdge, p.y());
+    if (e.kind == PointerEvent::Up) fMasterEdge = 0;
+    return true;
+  }
   if (e.kind == PointerEvent::Down) {
     fS->focus();
     fP0 = p;
     fMoved = false;
     fCopied = false;
     if (e.button == 2) { fG = G::Pan; fLast = p; return true; }  // middle drag pans
+    if (e.button == 0 && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
     ArrHit h = hitAt(p);
     fHover = h;
     if (h.track >= 0 && h.zone != ArrHit::Lane) { fS->selectTrack(h.track); fS->fHeaders->invalidate(); }
@@ -1616,6 +1623,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     fMoved = false;
     fDragTrack = -1;
     int lane = -1;
+    if (e.button == 0 && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
     if (masterRect(5).contains(p.x(), p.y())) {  // task WLP2: + Audio / + Instrument
       if (fS->onCommand) {
         if (masterRect(6).makeOutset(1, 1).contains(p.x(), p.y())) fS->onCommand("track.newAudio");
@@ -1638,15 +1646,8 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         return true;
       }
       if (masterRect(4).makeOutset(1, 1).contains(p.x(), p.y())) {
-        MenuItem d;
-        d.label = fS->mapRendering ? "Drawing the map…" : "Draw the whole song's map now";
-        d.disabled = fS->mapRendering;
-        d.run = [this] { fS->drawMapNow(); };
-        MenuItem m;
-        m.label = "Clear the map (it draws again while the song plays)";
-        m.run = [this] { fS->masterMap.clear(); fS->fTimeline->invalidate(); };
-        SkRect r = masterRect(4);
-        openMenu(*window(), {d, m}, {wr.left() + r.left(), wr.top() + r.bottom() + 2});
+        const SkRect r = masterRect(4);
+        fS->masterMenu({wr.left() + r.left(), wr.top() + r.bottom() + 2});
         return true;
       }
       return true;
@@ -1755,6 +1756,11 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     fS->fTimeline->invalidate();
     fDragTrack = ti;
     fP0 = p;
+    return true;
+  }
+  if (fMasterEdge && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {
+    fS->masterDrag(e.kind == PointerEvent::Up ? 2 : 1, fMasterEdge, p.y());
+    if (e.kind == PointerEvent::Up) fMasterEdge = 0;
     return true;
   }
   if (fMasterDrag && (e.kind == PointerEvent::Move || e.kind == PointerEvent::Up)) {  // task WLP2: the Master gain box
@@ -1898,6 +1904,7 @@ void ArrangeScreen::touchParam(int ti, const std::string& k, double v, int phase
   fSong->setTrackValue(ti, k.c_str(), vol ? v : v * 2 - 1, true);
   if (t == Touched::Free) sendKnob(song::findKnob(fSong->value().get("tracks"), id), n);
   fHeaders->invalidate();
+  if (vol && masterTop() - fV.y0 < fTimeline->bounds().height()) fTimeline->invalidate(SkRect::MakeXYWH(0, masterTop() - fV.y0 + 30, fTimeline->bounds().width(), fV.masterH - 30));  // the Master lane follows the fader
   if (phase == 2) { fSong->endGesture(); refreshButtons(); pushAuto(); }
 }
 
@@ -2085,45 +2092,121 @@ bool ArrCorner::pointer(const PointerEvent& e, SkPoint p) {
 }  // namespace fn::ui
 
 namespace fn::ui {
-// task WLP: the web's whole-song loudness map without playing: 421Thalamus renders the song offline once (as an export
-// does), then each beat's cell takes the loudest sample in it, on the same 0..255 scale the playing meter fills.
+// ---- the Master lane (task RST-A)
+int ArrangeScreen::masterEdge(float y) const {
+  if (!fSong) return 0;
+  const float top = masterTop() - fV.y0 + 30, h = fV.masterH - 30;
+  return std::fabs(y - top) <= 3 ? 1 : std::fabs(y - top - h) <= 4 ? 2 : 0;
+}
+
+void ArrangeScreen::masterDrag(int phase, int edge, float y) {
+  if (phase == 0) { fMasterSize = {edge, y, fV.masterH - 30, fV.y0}; return; }
+  const float d = edge == 1 ? fMasterSize.y0 - y : y - fMasterSize.y0;
+  const float h = std::clamp(fMasterSize.h0 + d, 64.f, 260.f), unit = std::max(1.f, fV.rowH * fTrackScale * 0.5f);
+  if (h != fV.masterH - 30) setMasterScale(h / unit);
+  if (phase == 2 && onMasterLook) onMasterLook();
+}
+
+void ArrangeScreen::setMasterScale(float s) {
+  fMasterScale = std::clamp(s, 0.3f, 12.f);
+  updateRows();
+  viewChanged();
+}
+
+void ArrangeScreen::setMasterView(int view, bool beats) {
+  master.view = view;
+  master.beats = beats;
+  if (fTimeline) fTimeline->invalidate();
+}
+
+void ArrangeScreen::masterMenu(SkPoint at) {
+  std::vector<MenuItem> v;
+  auto head = [&](const char* l) { MenuItem m; m.label = l; m.head = true; v.push_back(m); };
+  auto look = [this](int view, bool beats) { setMasterView(view, beats); if (onMasterLook) onMasterLook(); };
+  auto cmd = [this](const char* id) { return [this, id = std::string(id)] { if (onCommand) onCommand(id); }; };
+  head("Master lane shows");
+  const char* const names[] = {"Loudness map", "Waveform", "Colour waveform (low · mid · high)", "Outline waveform"};
+  for (int i = 0; i < MasterMap::ViewCount; ++i) {
+    MenuItem m;
+    m.label = names[i];
+    m.check = true;
+    m.checked = master.view == i;
+    m.run = [this, look, i] { look(i, master.beats); };
+    v.push_back(m);
+  }
+  v.push_back({"-"});
+  head("Grid and analysis");
+  MenuItem b;
+  b.label = "Beat and bar lines";
+  b.check = true;
+  b.checked = master.beats;
+  b.run = [this, look] { look(master.view, !master.beats); };
+  v.push_back(b);
+  MenuItem a;
+  a.label = mapRendering ? "Analysing…" : "Re-analyse now";
+  a.sub = "Measures the whole song without playing it";
+  a.disabled = mapRendering;
+  a.run = [this] { drawMapNow(); };
+  v.push_back(a);
+  v.push_back({"Clear live loudness", [this] { master.clearHeard(); fTimeline->invalidate(); }});
+  v.push_back({"Reset height", [this] { setMasterScale(1); if (onMasterLook) onMasterLook(); }});
+  v.push_back({"-"});
+  head("Reference song");
+  MenuItem r;
+  r.label = "Reference tracks…";
+  r.sub = "Several at once, loudness matched";
+  r.run = cmd("ref.panel");
+  v.push_back(r);
+  v.push_back({"Load a reference song…", cmd("ref.add")});
+  const fm::Value refs = fSong ? fSong->value().get("refs") : fm::Value();
+  const size_t n = refs.size();
+  MenuItem o;
+  o.label = "Reference on";
+  o.check = true;
+  o.checked = refIsOn && refIsOn();
+  o.disabled = !n;
+  o.sub = n && refs.at(0).get("name").isStr() ? std::string(refs.at(0).get("name").str()) : "none loaded";
+  o.run = cmd("ref.flip");
+  v.push_back(o);
+  MenuItem x;
+  x.label = "Remove reference";
+  x.danger = true;
+  x.disabled = !n;
+  x.run = cmd("ref.remove");
+  v.push_back(x);
+  openMenu(*window(), std::move(v), at);
+}
+
+// the whole song measured without playing: 421Thalamus renders it once (as an export does), then a thread of its own works out
+// each quarter beat; tick() takes the result
 void ArrangeScreen::drawMapNow() {
   if (!fSong || mapRendering) return;
   namespace fs = std::filesystem;
   std::error_code ec;
-  const fs::path dir = fs::temp_directory_path(ec) / "fortuan-map";
+  const fs::path dir = fs::path(fWorkDir) / "map";  // this window's own folder: another open app must not write the same file
   fs::create_directories(dir, ec);
+  master.update(*fSong);
   song::Engine::BounceJob b;
   b.rate = 48000;
   b.scene = fSong->sceneJson(b.rate, fSong->audioDir());
   b.out = (dir / "map.wav").string();
   b.from = 0;
-  b.to = std::max(4.0, fSong->endBeat);
+  b.to = std::max(4.0, master.cells() / double(MasterMap::kPerBeat));
   b.tail = 0;
   mapRendering = true;
+  fMapJob = std::make_shared<MapJob>();
+  fTimeline->invalidate();
   animate();  // tick() polls the engine for the answer
-  const double bpm = fSong->bpm, to = b.to;
-  const song::TempoMap map = fSong->tempo;
-  const std::string out = b.out;
-  fEngine->bounce(b, dir.string(), [this, bpm, map, to, out](bool ok, std::string) {
-    mapRendering = false;
-    ai::Audio a;
-    std::string err;
-    if (!ok || !ai::readWav(out, a, err) || !a.frames()) return;
-    const double spb = 60.0 / std::max(1.0, bpm) * a.sr;  // samples per beat
-    const size_t cells = (size_t)std::ceil(to);
-    std::vector<uint8_t> m(cells, 0);
-    const float *L = a.L(), *R = a.R();
-    for (size_t c = 0; c < cells; ++c) {
-      size_t s0 = map.on() ? (size_t)(map.secOf((double)c) * a.sr) : (size_t)(c * spb), s1 = std::min(a.frames(), map.on() ? (size_t)(map.secOf(c + 1.0) * a.sr) : (size_t)((c + 1) * spb));
-      float pk = 0;
-      for (size_t i = s0; i < s1; ++i) pk = std::max(pk, std::max(std::fabs(L[i]), std::fabs(R[i])));
-      m[c] = (uint8_t)std::clamp(std::lround(std::min(pk, 1.f) * 255), 0L, 255L);
-    }
-    masterMap = std::move(m);
-    std::error_code e2;
-    std::filesystem::remove(out, e2);
-    if (fTimeline) fTimeline->invalidate();
+  fEngine->bounce(b, dir.string(), [job = std::weak_ptr<MapJob>(fMapJob), map = fSong->tempo, bpm = fSong->bpm, n = master.cells(), mg = masterGainOf(*fSong), out = b.out](bool ok, std::string answer) {
+    std::shared_ptr<MapJob> j = job.lock();
+    if (!j) return;  // another song was opened meanwhile
+    if (!ok) { j->error = answer.empty() ? "no answer" : answer; j->done = true; return; }
+    std::thread([j, map, bpm, n, mg, out] {
+      j->cells = MasterMap::analyse(out, map, bpm, n, mg);
+      std::error_code e2;
+      std::filesystem::remove(out, e2);
+      j->done = true;
+    }).detach();
   });
 }
 }  // namespace fn::ui

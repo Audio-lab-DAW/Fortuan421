@@ -136,6 +136,7 @@ int ArrangeScreen::trackAtY(float y, int* lane) const {
 float ArrangeScreen::timelineWidth() const { return std::max(1.f, fTimeline->frame().width()); }
 
 void ArrangeScreen::updateRows() {
+  fV.masterH = 30 + std::clamp(std::round(fV.rowH * fTrackScale * 0.5f * fMasterScale), 64.f, 260.f);
   fRowY.clear();
   fTrackIndex.clear();
   float y = 0;
@@ -201,6 +202,9 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fCursor = fBeat = 0;
   sel.clear();
   selTrack = 0;
+  master.reset();
+  fMapJob.reset();
+  mapRendering = false;
   fTimeline->dropPictures();
   fName->setText(fSong->name);
   fTempo->setValue(fSong->bpm);
@@ -432,15 +436,14 @@ bool ArrangeScreen::tick(double now) {
         if (id == "@master") {  // task WLP2: the Master row's level and its loudness map
           if (fMap) fMap->master(v);  // task WLP: the Map's pictures and levels
           masterLv = std::max(v.l, v.r);
-          if (pl && fBeat >= 0 && fBeat < 1e6) {
-            size_t cell = (size_t)fBeat;
-            if (masterMap.size() <= cell) masterMap.resize(cell + 1, 0);
-            uint8_t q = (uint8_t)std::clamp(masterLv * 255.f, 0.f, 255.f);
-            if (q > masterMap[cell]) {
-              masterMap[cell] = q;
-              float my = masterTop() - fV.y0 + 30, mx = float((cell - fV.x0) * fV.ppb);
-              fTimeline->invalidate(SkRect::MakeXYWH(mx - 1, my, float(fV.ppb) + 2, fV.masterH - 30));
+          if (pl) {
+            const auto [a, b] = master.heard(fBeat, v, masterGainOf(*fSong));
+            if (b >= a) {
+              const float k = float(fV.ppb / MasterMap::kPerBeat), my = masterTop() - fV.y0 + 30;
+              fTimeline->invalidate(SkRect::MakeLTRB(float(a * k - fV.x0 * fV.ppb) - 2, my, float((b + 1) * k - fV.x0 * fV.ppb) + 2, my + fV.masterH - 30));
             }
+          } else {
+            master.stopped();
           }
         }
       if (!fMixer->hidden()) fMixer->metersIn(m);
@@ -462,6 +465,13 @@ bool ArrangeScreen::tick(double now) {
   if (pl) fPlayAsked = {};
   else if (fPlayAsked.time_since_epoch().count() && std::chrono::steady_clock::now() - fPlayAsked < std::chrono::seconds(3)) return true;
   if (pl || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
+  if (fMapJob && fMapJob->done) {
+    if (!fMapJob->cells.empty() && fSong) { master.update(*fSong); master.measured(std::move(fMapJob->cells)); }
+    else if (window()) window()->notify("The song could not be measured: " + (fMapJob->error.empty() ? std::string("the recording could not be read") : fMapJob->error), 2);
+    fMapJob.reset();
+    mapRendering = false;
+    fTimeline->invalidate();
+  }
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
@@ -682,22 +692,15 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       drawLane(c, x, (int)i, (int)l, ly, v.laneH, b0, b1);
     }
   }
-  // task WLP2: the Master lane: the loudness map (one bar per beat from the master's peaks while the song played)
+  // the Master lane, under the add-track row
   {
-    float my = fS->masterTop() - v.y0 + 30, mh = v.masterH - 30;  // under the add-track row
+    const float my = fS->masterTop() - v.y0 + 30, mh = v.masterH - 30;
     if (my < clip.bottom() && my + mh > clip.top()) {
-      c->drawRect(SkRect::MakeLTRB(clip.left(), my, clip.right(), my + mh), fillP(0xff141618));
-      const auto& mm = fS->masterMap;
-      bool any = false;
-      for (size_t q = (size_t)std::max(0.0, std::floor(b0)); q < mm.size() && q <= (size_t)std::max(0.0, b1); ++q) {
-        if (!mm[q]) continue;
-        any = true;
-        float lv = mm[q] / 255.f, hh = (mh - 8) * std::min(1.f, lv);
-        SkColor col = lv >= 0.99f ? 0xffff5a5a : mix(0xff3fcf8e, 0xff1f6e4b, std::min(1.f, lv * 1.2f));
-        c->drawRect(SkRect::MakeLTRB(xOf((double)q) + 0.5f, my + mh / 2 - hh / 2, xOf((double)q + 1) - 0.5f, my + mh / 2 + hh / 2), fillP(col));
-      }
-      if (!any && mm.empty()) textAt(c, x, "Play the song to draw its map", std::max(clip.left(), 0.f) + 12, my + mh / 2 + 4, 11, withAlpha(th.mut, 0.6f));
-      c->drawLine(clip.left(), std::floor(my) + 0.5f, clip.right(), std::floor(my) + 0.5f, lineP(0xff0f1012));
+      fS->master.update(*S);
+      c->save();
+      c->clipRect(SkRect::MakeLTRB(clip.left(), my, clip.right(), my + mh));
+      fS->master.paint(c, x, SkRect::MakeLTRB(0, my, bounds().width(), my + mh), clip, *S, v.x0, v.ppb, masterGainOf(*S), fS->mapRendering);
+      c->restore();
     }
   }
   // row lines

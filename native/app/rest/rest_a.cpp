@@ -271,6 +271,17 @@ void installA(AppCore& app, Reg& C) {
   A->onClockFormat = [pp](const std::string& f) { pp->set("arrange.clock", Json(f)); };
   pp->observe([A, pp](const std::string& id) { if (id == "arrange.clock") A->setClockFormat(pp->text(id)); });
   A->setClockFormat(P.text("arrange.clock"));
+  // task RST-A: what the Master lane shows, its lines and its height
+  P.define("arrange.master", Json(std::string("loud")));
+  P.define("arrange.masterBeats", Json(true));
+  P.define("arrange.masterScale", Json(1.0));
+  A->setMasterView(ui::MasterMap::fromKey(P.text("arrange.master")), P.flag("arrange.masterBeats"));
+  A->setMasterScale((float)P.number("arrange.masterScale"));
+  A->onMasterLook = [A, pp] {
+    pp->set("arrange.master", Json(std::string(ui::MasterMap::key(A->master.view))));
+    pp->set("arrange.masterBeats", Json(A->master.beats));
+    pp->set("arrange.masterScale", Json((double)A->masterScale()));
+  };
   C("arrange.addTempo", "Add a tempo change at the playhead", "Edit", "tempo bpm change", [ap] {
       if (!songOf(*ap)) return needSong(*ap);
       ap->arrangement()->addTempoChange(ap->arrangement()->snapBeat(ap->arrangement()->beatNow(), false));

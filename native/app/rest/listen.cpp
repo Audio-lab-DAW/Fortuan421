@@ -503,6 +503,20 @@ void installB(AppCore& app, Reg& C) {
     if (!songOf(*ap)) return needSong(*ap);
     fillRefs(*ap, openSheet(*ap, "refs", std::make_unique<Sheet>("Reference tracks", 500)));
   });
+  C("ref.add", "Load a reference song…", "View", "reference add load wav flac", [ap] { if (!songOf(*ap)) return needSong(*ap); addRefs(*ap); });
+  C("ref.remove", "Remove the reference", "View", "reference remove delete", [ap] {
+    song::Song* S = songOf(*ap);
+    if (!S) return needSong(*ap);
+    auto v = refList(*S);
+    if (v.empty()) { ap->ui().notify("No reference is loaded", 0); return; }
+    stopRef(*ap);
+    v.erase(v.begin() + std::clamp(refRun().active, 0, (int)v.size() - 1));
+    refRun().active = 0;
+    setRefs(*S, std::move(v));
+    ap->arrangement()->edited(false);
+    refreshRefs(*ap);
+  });
+  if (ui::ArrangeScreen* A = app.arrangement()) A->refIsOn = [] { return refRun().onRef; };
   C("ref.flip", "Flip between mix and reference", "Transport", "reference flip a/b compare", [ap] {
     song::Song* S = songOf(*ap);
     if (!S) return needSong(*ap);

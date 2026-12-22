@@ -233,14 +233,13 @@ int main(int argc, char** argv) {
   }
 
   // task WLP: the Master map drawn for the whole song without playing (the test clock's bounce writes a tone)
-  A->masterMap.clear();
   A->drawMapNow();
-  for (int i = 0; i < 200 && A->mapRendering; ++i) settle(0.05);
+  for (int i = 0; i < 2000 && A->mapRendering; ++i) { settle(0.05); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }  // measured on a thread of its own
   {
     int lit = 0;
-    for (uint8_t v : A->masterMap) lit += v > 0;
-    check(!A->mapRendering && A->masterMap.size() >= (size_t)S->endBeat && lit > 0,
-          "the Map menu draws the whole song's map (" + std::to_string(A->mapRendering) + " " + std::to_string(A->masterMap.size()) + " beats, " + std::to_string(lit) + " lit)");
+    for (int i = 0; i < A->master.cells(); ++i) lit += A->master.state(i) == ui::MasterMap::Measured && A->master.cell(i).pk > 0;
+    check(!A->mapRendering && A->master.cells() > 0 && A->master.count(ui::MasterMap::Measured) == A->master.cells() && lit > 0,
+          "the Map menu draws the whole song's map (" + std::to_string(A->mapRendering) + " " + std::to_string(A->master.cells()) + " cells, " + std::to_string(lit) + " lit)");
   }
 
   // Export window: rows, then the Export button (the save dialog gives a path), the test clock's bounce, the post-processing
