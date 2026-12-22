@@ -15,6 +15,13 @@ v1.834 The keyboard piano has icons on Piano, QWERTY, Pads and its other buttons
 v1.834 Pinned or compact, the keyboard piano is only the keys, with a small tab at the top right for moving it, going back to full size and the pin. Compact keeps your rows.
 v1.834 The map button on modulators has the word MAP under it.
 v1.834 Fractal has its own title again: thin slices in a darker blue.
+v1.834 Click a preset name and the preset wheel opens. Up and Down play the presets live while the song runs, Left and Right change the group, Esc puts the old sound back. The preset box now keeps the same size for every preset.
+v1.834 Warp view: Sensitivity and Amount work live. The hit markers and the wave move while you slide, and the button counts the hits. Press Hit markers again to take them away; markers you moved yourself stay.
+v1.834 Warp view: Quantize can be switched on and off and has triplets. Off puts the markers back where they were. Thin lines behind the wave show the grid of Quantize or Snap.
+v1.834 Warp view: up to five audio clips right above each other warp together. Pick them and choose Warp in the right-click menu, or Cmd-click a clip above or below in the warp view. "Linked" on the bar unlinks them.
+v1.834 Warp view: hold Shift over the piece between two markers and drag to slide it left or right.
+v1.834 While you edit notes inside a clip, Shift-click other clips to see them behind the notes: note clips show their notes, audio clips their wave. Pick as many as you like; Shift-click again takes one away.
+v1.834 The Ghost and wave buttons are now only in the large note window.
 v1.834 The bar at the bottom is calmer: no light on it, no solo lamp, and the view you are in is solid blue.
 v1.834 Loudness has its own button beside the Mixer, with the number and your target.
 v1.834 The Mixer button has four looks, in Settings, Look. Scroll on it to change the master volume.
