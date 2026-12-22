@@ -3,6 +3,7 @@
 #include "devices/panel.h"
 #include "devices/dev_mods.h"
 #include "devices/duck.h"
+#include "devices/family.h"
 #include "clips/clips.h"
 #include "devices/drum_pads.h"
 #include "devices/mouth_kit.h"
@@ -1045,6 +1046,19 @@ void DevicePanel::build() {
     }
     fPages.push_back(page);
   }
+  if (fHost && fHost->modeItems && fS.pad < 0)
+    if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // one of a merged device's modes: switch to another. In the card's free corner, so no other button moves
+      fModeBtn = side->add<Button>("", [this] {
+        const SkRect r = fModeBtn->winRect();
+        auto items = fHost->modeItems(fS.id);
+        if (window() && !items.empty()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
+      });
+      YGNodeStyleSetPositionType(fModeBtn->node(), YGPositionTypeAbsolute);
+      YGNodeStyleSetPosition(fModeBtn->node(), YGEdgeRight, 8);
+      YGNodeStyleSetPosition(fModeBtn->node(), YGEdgeBottom, 3);
+      fModeBtn->height(20);
+      fModeBtn->tip = fam->name + (fam->inst ? ": pick another one, the notes and the effects stay" : ": the same device in another mode. The knobs both modes have keep their settings");
+    }
   if (!fD.midi) {
     fGain = fBody->add<GainFader>();
     fGain->onChange = [this](float) {
@@ -1615,6 +1629,8 @@ void DevicePanel::sync() {
     fPadStack->setHidden(pads::kickPad(fS) >= 0);
     for (auto& [k, b] : fChoices) if (k == "pad:kp") b->setHidden(fS.s["pad:type"] != "kick");
   }
+  if (fModeBtn)
+    if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) fModeBtn->setText(fam->name + ": " + fam->modes[(size_t)modeOf(*fam, fS)].label + "  \xE2\x96\xBE");
   if (fKeyBtn) {
     fKeyBtn->setText(fS.keySrc.empty() ? "Sidechain" : "Sidechain: " + fHost->sidechainName(fS));
     fKeyBtn->setOn(!fS.keySrc.empty());

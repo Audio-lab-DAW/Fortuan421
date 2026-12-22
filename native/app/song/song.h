@@ -365,6 +365,10 @@ class Song {
   // stage 9: a track's "inst", "fx" or "mods" value from the devices dock (live = one undo step while a dial drags)
   bool setTrackDevices(int track, const char* key, fm::Value v, bool live);  // track -1 = the master (key "fx" only)
   bool setEffects(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label);  // the "fx" of several tracks, one undo step
+  // device `id` ("inst" or an effect's) becomes `v`, which may be of another type. Its lanes, clip envelopes, modulator and
+  // macro links of a knob in `moves` go to the new one; those of a knob the new device lacks wait for it. One undo step
+  struct KnobGoes { std::string from, to, device, label; std::function<double(double)> norm; };  // keys, the new names, 0..1 -> 0..1
+  bool swapDevice(int track, const std::string& id, fm::Value v, const std::vector<KnobGoes>& moves, const char* label);
   // any knob of song/knobs.h by its id, v = the real value; live = part of one turn (endGesture() ends the undo step)
   bool setKnob(const std::string& pid, double v, bool live);
   bool moveTrack(int from, int to, const std::string& grp, bool live = false);  // `to` = the index it goes before (in the list without it)

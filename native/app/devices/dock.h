@@ -11,6 +11,7 @@
 
 #include "devices/browser.h"
 #include "devices/duck.h"
+#include "devices/family.h"
 #include "devices/macros.h"
 #include "devices/mods.h"
 #include "devices/own_presets.h"
@@ -135,6 +136,11 @@ class DevicesDock : public ui::View {
   void closeDuck(const std::string& id);
   DuckWindow* duckWindow(const std::string& id) const;
   void eachDuck(const std::function<void(const std::string& id, const std::function<void(int count, float key, float gain)>& put)>& f);  // the ones that show
+  // a merged device's mode switch (family.h): another type in the same place, its lanes and links go along
+  void switchMode(const std::string& id, int mode);
+  std::vector<ui::MenuItem> modeItems(const std::string& id);  // the modes as menu entries ({} = a device of its own)
+  std::vector<ui::MenuItem> modeItemsOn(int track, const std::string& id);  // of any track (the Mixer's slots), -1 = the Master
+  std::function<void(int track, const std::string& id, fm::Value v, const std::vector<KnobMove>& moves, const std::string& device, const std::string& label)> swapMode;
   std::function<void(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label)> writeEffects;  // several tracks, one step
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
@@ -225,6 +231,7 @@ class DevicesDock : public ui::View {
   void addDevice(const DeviceDef& d);
   struct Chg { bool on = false, inst = false; std::string track, id, type, now; fm::Value was; int swaps = 0; } fChg;
   void swapDevice(const DeviceDef& d);
+  std::map<std::string, fm::Value> fModeWas;  // "track/device/type": how a mode was left
   void pickTrack();
   void browserHeight(float h);
   float browserRoom(bool withDevices) const;

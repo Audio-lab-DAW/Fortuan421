@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 
+#include "devices/family.h"
 #include "devices/pictures.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
@@ -315,7 +316,8 @@ void BrowserDrawer::rebuild() {
     G o{g.name, g.color, {}};
     for (const DeviceDef* d : g.items) {
       if (d->type == "vst3") continue;  // plug-ins come from their own list (stage 13)
-      if (!fQuery.empty() && lower(d->name + " " + d->group + " " + d->desc).find(fQuery) == std::string::npos) continue;
+      const DeviceFamily* fam = fQuery.empty() ? nullptr : familyOfType(d->type, d->inst);  // "analog" finds its nine sounds
+      if (!fQuery.empty() && lower(d->name + " " + d->group + " " + d->desc + (fam ? " " + fam->name : "")).find(fQuery) == std::string::npos) continue;
       o.items.push_back(d);
     }
     if (!o.items.empty()) gs.push_back(std::move(o));

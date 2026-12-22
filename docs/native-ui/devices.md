@@ -101,6 +101,22 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   slots; instruments `"k":"inst"`) and a song write without a new scene. Power, presets, choices, add, remove: song write + new scene.
 - Structural changes rebuild the chain on the next frame (`later()`), never inside the click that asked.
 
+## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
+Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,
+Saturate), Echo (Clean, Tape), Reverb (Room, Hall, Plate), Step FX (Steps, Tape Stop), Meter (all, Spectrum, Loudness), Analog
+(its nine sounds) and Drum designer (Kick, Snare, Clap, Hat, Tom) have a mode switch in the lower right corner of their card.
+- The song keeps the type every mode always had, so an old song has the same devices, names and sound. The browser keeps every old
+  name in its place; the search finds them by the family's name too. No type is ever changed without a click on the switch.
+- `inMode()` makes the device's value in another mode: id, place, on / off, level and side input stay, knobs both modes have keep
+  their real value (`knobMoves()`: the same key, or a pair of `kSame`). Coming back to a mode brings its other settings back.
+  Instruments start as the new sound does.
+- `Song::swapDevice()` is the one undo step: lanes, clip envelopes, modulator and macro links of a knob with a counterpart move to
+  it, their values converted when the ranges differ. A lane without a counterpart stays in the song and works again after switching back.
+- The modes are also in the right-click menu of a device and of a Mixer slot (Mode).
+- Not carried: a MIDI-learned control of a knob that has another key in the new mode (it works again after switching back).
+- Drive and Saturate sound different at the same drive (Saturate always splits into three bands), so neither replaces the other.
+- A new mode: add it to `families()`; `fortuan_native_family_test` checks every way between the modes and that the switch covers nothing.
+
 ## Modulators tab (`mods.h`)
 - The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab
   each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),

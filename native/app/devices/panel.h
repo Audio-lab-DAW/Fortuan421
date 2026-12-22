@@ -54,6 +54,7 @@ struct DeviceHost {
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
   std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates
   std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
+  std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
@@ -381,7 +382,7 @@ class DevicePanel : public ui::View {
   std::vector<ui::Button*> fTabBtns;
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
-  ui::Button *fKeyBtn = nullptr, *fPenReset = nullptr;
+  ui::Button *fKeyBtn = nullptr, *fPenReset = nullptr, *fModeBtn = nullptr;
   void sidechainMenu(const SkPoint* at = nullptr);  // null = under its button
   // Pro EQ (eq_panel.cpp)
   void buildEq(View* side);

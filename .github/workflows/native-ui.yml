@@ -237,6 +237,11 @@ jobs:
           build/fortuan_native_extras_test --out nui-out/extras | tee extras.txt
           build/fortuan_native_extras_test --out nui-out/extras-engine --engine 3 | tee -a extras.txt
           { echo "### Linux device extras"; echo; echo '```'; grep -v '^ok' extras.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Merged devices (mode switch, lanes and links go along)
+        run: |
+          set -o pipefail
+          build/fortuan_native_family_test --out nui-out/family | tee family.txt
+          { echo "### Linux merged devices"; echo; echo '```'; grep -v '^ok' family.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Automation by hand (pencil, dots, bends, trim, shapes, clip envelopes)
         run: |
           set -o pipefail
@@ -315,6 +320,7 @@ jobs:
           build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"
           build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs || bad="$bad knobs"
           build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
+          build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
           [ -z "$bad" ] || { echo "::error title=Windows app checks::failed:$bad"; exit 1; }
       - name: Arrangement checks (stage 6)

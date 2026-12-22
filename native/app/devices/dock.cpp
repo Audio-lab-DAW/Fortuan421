@@ -151,6 +151,7 @@ DevicesDock::DevicesDock() {
     if (fChg.on) endChange(true);
     if (!same) beginChange(id);
   };
+  fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
 
@@ -387,6 +388,11 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   items.push_back({isOn ? "Turn off" : "Turn on", [this, at, isOn] {
     editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) xs[(size_t)i] = fm::objWith(xs[(size_t)i], fm::key("on"), fm::Value::boolean(!isOn)); });
   }});
+  if (auto modes = modeItems(id); !modes.empty()) {
+    ui::MenuItem m{"Mode"};
+    m.kids = std::move(modes);
+    items.push_back(std::move(m));
+  }
   if (f.get("type").str() == "duck") items.push_back({"Open the sidechain window", [this, id] { openDuck(trackId(), id); }});
   ui::MenuItem copy{"Copy device", [this, id] {
     flush();
@@ -410,6 +416,49 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   del.danger = true;
   items.push_back(std::move(del));
   return items;
+}
+
+std::vector<ui::MenuItem> DevicesDock::modeItems(const std::string& id) {
+  std::vector<ui::MenuItem> items;
+  const DeviceState s = stateOf(deviceValue(id), id == "inst");
+  const DeviceFamily* f = familyOfType(s.type, id == "inst");
+  if (!f) return items;
+  const int now = modeOf(*f, s);
+  for (int i = 0; i < (int)f->modes.size(); ++i) {
+    ui::MenuItem m{f->modes[(size_t)i].label, [this, id, i] { switchMode(id, i); }};
+    m.sub = f->modes[(size_t)i].tip;
+    m.check = true;
+    m.checked = i == now;
+    items.push_back(std::move(m));
+  }
+  return items;
+}
+
+std::vector<ui::MenuItem> DevicesDock::modeItemsOn(int track, const std::string& id) {
+  if (track < 0) track = (int)fTracks.size() - 1;
+  if (track < 0 || track >= (int)fTracks.size()) return {};
+  Scope at(this, track);
+  return scoped(modeItems(id));
+}
+
+void DevicesDock::switchMode(const std::string& id, int mode) {
+  if (cur() < 0) return;
+  if (fChg.on) endChange(true);
+  flush();
+  const bool inst = id == "inst";
+  const fm::Value old = deviceValue(id);
+  const std::string type(old.get(inst ? "preset" : "type").str());
+  const DeviceFamily* f = familyOfType(type, inst);
+  if (!f || mode < 0 || mode >= (int)f->modes.size() || modeOf(*f, stateOf(old, inst)) == mode) return;
+  const std::string at = trackId() + "/" + id + "/", to = f->modes[(size_t)mode].type;
+  const DeviceDef* d = Catalog::get().find(to, inst);
+  if (!d) return;
+  fModeWas[at + type] = old;
+  auto was = fModeWas.find(at + to);
+  const fm::Value v = inMode(old, *f, mode, to != type && was != fModeWas.end() ? was->second : fm::Value());
+  if (swapMode) swapMode(cur(), id, v, knobMoves(type, to, inst), d->name, f->name + ": " + f->modes[(size_t)mode].label);
+  else if (inst) put("inst", v, true);
+  else editFx([&](std::vector<fm::Value>& xs) { for (auto& x : xs) if (x.get("id").str() == id) x = v; });
 }
 
 std::vector<ui::MenuItem> DevicesDock::areaMenu() {
@@ -1238,6 +1287,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->ownApply = within(tid, fHost.ownApply);
   h->ownSave = within(tid, fHost.ownSave);
   h->deviceMenu = within(tid, fHost.deviceMenu);
+  h->modeItems = within(tid, fHost.modeItems);
   h->panelOf = within(tid, fHost.panelOf);
   h->remotesView = within(tid, fHost.remotesView);
   h->setRemotesView = within(tid, fHost.setRemotesView);

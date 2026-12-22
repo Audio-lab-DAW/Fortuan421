@@ -1007,6 +1007,8 @@ void MixerStrip::fxMenu(int slot, SkPoint at) {
   });
   add("Customise the channel device slot…", [P] { if (P->runCmd) P->runCmd("mixer.customise"); });
   items.push_back({"-"});
+  if (fP->modeItems)
+    if (auto modes = fP->modeItems(tr, id); !modes.empty()) add("Mode", nullptr).kids = std::move(modes);
   if (tr >= 0 && fP->goDevice) add("Show the device", [P, tr, id] { P->goDevice(tr, id); });
   if (slot > 0) add("Move up", [P, tr, slot] { P->song()->moveFx(tr, slot, slot - 1); P->commit(true); });
   if (slot < n - 1) add("Move down", [P, tr, slot] { P->song()->moveFx(tr, slot, slot + 1); P->commit(true); });

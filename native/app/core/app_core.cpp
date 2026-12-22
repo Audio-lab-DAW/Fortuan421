@@ -125,6 +125,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->writeEffects = [this](const std::vector<std::pair<int, fm::Value>>& x, const char* label) {
     if (song::Song* s = fArr->song(); s && s->setEffects(x, label)) fArr->edited(true);
   };
+  fDevices->swapMode = [this](int t, const std::string& id, fm::Value v, const std::vector<dev::KnobMove>& moves, const std::string& device, const std::string& label) {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    std::vector<song::Song::KnobGoes> go;
+    for (auto& m : moves) go.push_back({m.from, m.to, device, m.b->label, [m](double n) { return m.norm(n); }});
+    if (s->swapDevice(isMasterAt(t) ? -1 : t, id, std::move(v), go, label.c_str())) fArr->edited(true);
+  };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
   // a device's dials: Touch / Latch / override, lanes, modulators (song/knobs.h ids)
   fDevices->touch = [this](const std::string& pid, double n, int phase) {
@@ -558,6 +565,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->mixer()->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP4: the Master's Fit to headroom
 
   // the Mixer as in the web app: a double-click on a channel or an effect goes to the devices; Mono, Dim and L/R
+  fArr->mixer()->modeItems = [this](int track, const std::string& fx) { return fDevices->modeItemsOn(track, fx); };
   fArr->mixer()->goDevice = [this](int track, const std::string& fx) {
     fArr->selectTrack(track);
     showDevices(true);
