@@ -1,6 +1,12 @@
 // dsp_check (task NB, N1/N5): 'does it work' checks of the shared DSP toolkit (native/dsp/). No references, no
 // sound card. Prints one JSON object; exit code 1 when any check fails.
 #include "../dsp/al_dsp.h"
+#include "../dsp/al_biquad.h"
+#include "../dsp/al_fft.h"
+#include "../dsp/al_level.h"
+#include "../dsp/al_peaks.h"
+#include "../dsp/al_loudness.h"
+#include "../dsp/al_resample.h"
 #include <chrono>
 #include <cstdio>
 #include <string>
@@ -182,6 +188,123 @@ int main() {
         check("cpu_ladder_us_per_s", us2 < 40000, us2);
         check("cpu_os2x_tanh_us_per_s", us3 < 60000, us3);
         check("cpu_adaa_us_per_s", us4 < 60000, us4);
+    }
+    // ---- the shared FFT (al_fft.h) against the definition, and back ----
+    {
+        double worst = 0, back = 0;
+        for (size_t n : {8, 256, 1024, 1920, 4096}) {
+            RealFft<double> f(n); std::vector<double> x(n), y(n); std::vector<std::complex<double>> X(f.bins());
+            for (size_t i = 0; i < n; i++) x[i] = std::sin(i * 0.37) + 0.5 * std::cos(i * i * 0.01) + (i % 7 == 3 ? 0.3 : 0);
+            f.forward(x.data(), X.data());
+            for (size_t k : {(size_t)0, (size_t)1, n / 4 + 1, n / 2 - 1, n / 2}) {
+                std::complex<double> s = 0; for (size_t i = 0; i < n; i++) s += x[i] * std::polar(1.0, -kTau * (double)(k * i % n) / (double)n);
+                worst = std::max(worst, std::abs(s - X[k]) / n);
+            }
+            f.inverse(X.data(), y.data());
+            for (size_t i = 0; i < n; i++) back = std::max(back, std::fabs(x[i] - y[i]));
+        }
+        check("fft: bins equal the plain sum", worst < 1e-13, worst);
+        check("fft: inverse gives the input back", back < 1e-13, back);
+    }
+    // ---- the shared converter (al_resample.h): a tone keeps its level and place, one above the new top vanishes ----
+    {
+        auto tone = [](double from, double to, double hz, double& level) {   // returns the rest (dB) once the tone is taken out
+            const size_t n = (size_t)from, m = (size_t)to; std::vector<float> x(n), y(m);
+            for (size_t i = 0; i < n; i++) x[i] = (float)(0.5 * std::sin(kTau * hz * i / from));
+            resample(x.data(), n, 1, from, to, y.data(), m);
+            const size_t a = m / 4, b = a + m / 2; double e = 0, p = 0;
+            for (size_t i = a; i < b; i++) { const double s = hz < to / 2 ? 0.5 * std::sin(kTau * hz * i / to) : 0; e += (y[i] - s) * (y[i] - s); p += (double)y[i] * y[i]; }
+            level = 10 * std::log10(p / (b - a) / 0.125 + 1e-20);
+            return 10 * std::log10(e / (b - a) / 0.125 + 1e-20);
+        };
+        double lv, worst = -200;
+        for (double hz : {100.0, 1000.0, 10000.0, 18000.0}) { worst = std::max(worst, tone(44100, 48000, hz, lv)); worst = std::max(worst, tone(48000, 44100, hz, lv)); worst = std::max(worst, tone(96000, 48000, hz, lv)); }
+        check("resample: tones to 18 kHz stay the same (dB of the difference)", worst < -80, worst);
+        tone(44100, 48000, 19800, lv); check("resample: 19.8 kHz at 44.1 kHz keeps its level (dB)", std::fabs(lv) < 0.1, lv);
+        tone(48000, 44100, 23000, lv); check("resample: above the new top is gone (dB)", lv < -80, lv);
+        tone(44100, 47999.5, 10000, lv); check("resample: an odd ratio keeps the level (dB)", std::fabs(lv) < 0.01, lv);
+        std::vector<float> dc(3000, 0.25f), y(3265); resample(dc.data(), dc.size(), 1, 44100, 48000, y.data(), y.size());
+        check("resample: a steady level stays", std::fabs(y[1600] - 0.25f) < 1e-6, y[1600]);
+        resample(dc.data(), 5, 1, 44100, 48000, y.data(), y.size());
+        check("resample: silence after the end", y[3000] == 0, y[3000]);
+    }
+    // ---- the complex transform: against the plain sum, and there and back (352 = Cortex's size at 44.1 kHz) ----
+    for (int n : {64, 352, 2048}) {
+        ComplexFft<double> f(n); std::vector<double> re(n), im(n);
+        for (int i = 0; i < n; i++) { re[i] = std::sin(i * 0.7) + 0.3 * std::cos(i * i * 0.01); im[i] = std::cos(i * 0.31) - 0.2; }
+        const std::vector<double> r0 = re, i0 = im; f.run(re.data(), im.data(), false);
+        double worst = 0, back = 0;
+        for (int k : {0, 1, 7, n / 2, n - 3}) {
+            double a = 0, b = 0;
+            for (int i = 0; i < n; i++) { const double w = -2 * 3.14159265358979323846 * ((long long)k * i % n) / n, c = std::cos(w), d = std::sin(w); a += r0[i] * c - i0[i] * d; b += r0[i] * d + i0[i] * c; }
+            worst = std::max({worst, std::fabs(a - re[k]), std::fabs(b - im[k])});
+        }
+        f.run(re.data(), im.data(), true);
+        for (int i = 0; i < n; i++) back = std::max({back, std::fabs(re[i] - r0[i]), std::fabs(im[i] - i0[i])});
+        check("complex FFT: every bin as the plain sum", worst < 1e-9, worst);
+        check("complex FFT: there and back", back < 1e-12, back);
+    }
+    // ---- the shared biquad (al_biquad.h) ----
+    {
+        Biquad b = Biquad::bell(1000, 1, 6, SR); double g = sineGain(1000, [&](double x) { return b.run(x); });
+        check("biquad: bell +6 dB at its centre", std::fabs(g - 6) < 0.05, g);
+        b = Biquad::lowShelf(200, 0.707, -9, SR); g = sineGain(30, [&](double x) { return b.run(x); });
+        check("biquad: low shelf -9 dB far below", std::fabs(g + 9) < 0.1, g);
+        b = Biquad::highShelf(4000, 0.707, 5, SR); g = sineGain(18000, [&](double x) { return b.run(x); });
+        check("biquad: high shelf +5 dB far above", std::fabs(g - 5) < 0.1, g);
+        b = Biquad::lowpass(1000, std::sqrt(0.5), SR); g = sineGain(1000, [&](double x) { return b.run(x); });
+        check("biquad: low pass -3 dB at its corner", std::fabs(g + 3.01) < 0.05, g);
+        b = Biquad::highpass(1000, std::sqrt(0.5), SR); g = sineGain(100, [&](double x) { return b.run(x); });
+        check("biquad: high pass -40 dB a decade below", std::fabs(g + 40) < 0.5, g);
+        b = Biquad::bandpass(1000, 4, SR); g = sineGain(1000, [&](double x) { return b.run(x); });
+        check("biquad: band pass 0 dB at its centre", std::fabs(g) < 0.05, g);
+        b = Biquad::allpass(700, 0.7, SR); g = sineGain(1000, [&](double x) { return b.run(x); });
+        check("biquad: all-pass keeps the level", std::fabs(g) < 0.05, g);
+    }
+    // ---- loudness and true peak (al_loudness.h) ----
+    for (double sr : {44100.0, 48000.0, 96000.0}) {   // EBU Tech 3341: 1 kHz on both channels reads its own dBFS
+        const size_t n = (size_t)(sr * 5); std::vector<float> x(n); for (size_t i = 0; i < n; i++) x[i] = (float)(std::pow(10, -23 / 20.0) * std::sin(kTau * 1000 * i / sr));
+        const double st = integratedLufs(x.data(), x.data(), n, sr), mo = integratedLufs(x.data(), nullptr, n, sr);
+        check("loudness: 1 kHz at -23 dBFS reads -23 LUFS", std::fabs(st + 23) < 0.1, st);
+        check("loudness: on one channel 3 LU less", std::fabs(st - mo - 3.01) < 0.01, mo);
+        LoudnessMeter m(sr); for (size_t i = 0; i < n; i++) m.push(x[i], x[i]);
+        check("loudness: the running meter and the whole buffer agree", m.integrated() == st && std::fabs(m.momentary() - st) < 0.05 && std::fabs(m.shortTerm() - st) < 0.05, m.shortTerm());
+        const double s = integratedLufs(x.data(), x.data(), (size_t)(sr * 0.2), sr);
+        check("loudness: a 200 ms sound is measured too", std::fabs(s + 23) < 0.5, s);
+    }
+    {
+        const size_t n = 48000; std::vector<float> x(n), env(n, 0.f); for (size_t i = 0; i < n; i++) x[i] = (float)(0.5 * std::sin(kPi / 2 * i + kPi / 4) * std::sin(kPi * i / n));
+        truePeakEnvelope(x.data(), n, env.data());
+        const double sp = peak(x.data(), n), tp = peak(env.data(), n);
+        check("true peak: a tone at sr / 4 between its samples (dBTP)", std::fabs(gainToDb(tp) + 6.02) < 0.3 && gainToDb(sp) < -8.9, gainToDb(tp));
+        bool over = true; for (size_t i = 0; i < n; i++) over = over && env[i] >= std::fabs(x[i]) - 1e-7f;
+        check("true peak: the envelope is never under the samples", over, 0);
+        check("loudness: silence", integratedLufs(std::vector<float>(n).data(), nullptr, n, SR) == kNoLoudness, 0);
+        double s = 0; float p = 0; for (size_t i = 0; i < 1003; i++) { s += (double)x[i + 5] * x[i + 5]; p = std::max(p, std::fabs(x[i + 5])); }
+        check("level: peak and power of an odd run", peak(x.data() + 5, 1003) == p && std::fabs(sumSquares(x.data() + 5, 1003) - s) < 1e-12 * s, p);
+    }
+    // ---- waveform levels (al_peaks.h) ----
+    {
+        const size_t n = 100003; std::vector<float> l(n), r(n); uint32_t g = 7;
+        for (size_t i = 0; i < n; i++) { g = g * 1664525 + 1013904223; l[i] = (float)((int32_t)g / 2147483648.0 * (i % 5000) / 5000); r[i] = 0.3f * l[i]; }
+        for (bool stereo : {false, true}) {
+            PeakLevels p; p.build(l.data(), stereo ? r.data() : nullptr, n);
+            bool same = p.levels.size() > 4 && p.levels.back().n() <= PeakLevels::kStep;
+            for (auto& v : p.levels) {
+                const size_t per = (size_t)v.frames;
+                same = same && (size_t)v.n() == (n + per - 1) / per;
+                for (int b = 0; same && b < v.n(); b++) {
+                    float lo = 0, hi = 0;
+                    for (size_t i = b * per; i < std::min(n, (b + 1) * per); i++) { const float x = stereo ? 0.5f * (l[i] + r[i]) : l[i]; lo = std::min(lo, x); hi = std::max(hi, x); }
+                    same = v.mm[2 * b] == peak16(lo) && v.mm[2 * b + 1] == peak16(hi);
+                }
+            }
+            check("waveform levels: every pair is the lowest and highest sample", same, (double)p.levels.size());
+        }
+        PeakLevels p; check("waveform levels: nothing built, nothing to draw", !p.pick(100), 0);
+        p.build(l.data(), nullptr, n); bool fit = p.pick(1) == &p.levels[0];
+        for (double f = 45; f < 60000; f *= 1.1) { const double w = p.pick(f)->frames / f; fit = fit && w <= 1.5 && (w > 1.5 / PeakLevels::kStep - 1e-9 || p.pick(f) == &p.levels.back()); }
+        check("waveform levels: 0.375 to 1.5 pixels per pair", fit, 0);
     }
     printf("{\"tool\":\"dsp_check\",\"ok\":%s,\"failed\":%d,\"checks\":[%s\n]}\n", fails ? "false" : "true", fails, out.c_str());
     return fails ? 1 : 0;

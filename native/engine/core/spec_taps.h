@@ -23,7 +23,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
-#include "../../third_party/signalsmith/signalsmith-linear/fft.h"
+#include "../../dsp/al_fft.h"
 
 namespace al {
 namespace sptap {
@@ -92,14 +92,14 @@ inline void tap(const void* node, const float* a, const float* b, int n) {
 struct Reader {
     struct St { uint64_t rd = 0, base = 0; std::vector<float> mag = std::vector<float>(FN / 2 + 1, 0.f); double lr = 0, ll = 0, rr = 0; };
     std::map<std::string, St> st;
-    std::vector<float> win, x; std::vector<std::complex<float>> X; signalsmith::linear::RealFFT<float> fft;
+    std::vector<float> win, x; std::vector<std::complex<float>> X; dsp::RealFft<float> fft{FN};
     struct Pt { int k0, k1; double fk; }; Pt pt[P]; double rateNow = 0;
     std::chrono::steady_clock::time_point due{}; uint64_t reports = 0, ns = 0;
     int16_t spec[P]; int8_t fr[2 * FR];
 
     void init() {
         if (!win.empty()) return;
-        win.resize(FN); x.resize(FN); X.resize(FN / 2 + 1); fft.resize(FN);
+        win.resize(FN); x.resize(FN); X.resize(FN / 2 + 1);
         for (int i = 0; i < FN; i++) { const double a = 2 * 3.14159265358979323846 * i / FN; win[(size_t)i] = (float)(.42 - .5 * std::cos(a) + .08 * std::cos(2 * a)); }
     }
     void table(double rate) {
@@ -116,7 +116,7 @@ struct Reader {
             const bool in = w >= (uint64_t)FN - (uint64_t)i && f >= s.base; const size_t k = (size_t)f & (Ring::N - 1);
             x[(size_t)i] = in ? .5f * (r.L[k] + r.R[k]) * win[(size_t)i] : 0.f;
         }
-        fft.fft(x.data(), X.data());
+        fft.forward(x.data(), X.data());
         const float g = 1.f / FN, keep = .67f;
         for (int k = 1; k < FN / 2; k++) { const float re = X[(size_t)k].real(), im = X[(size_t)k].imag(); float& m = s.mag[(size_t)k]; m = keep * m + (1 - keep) * std::sqrt(re * re + im * im) * g; if (!(m > 1e-12f)) m = 0; }
         for (int i = 0; i < P; i++) {

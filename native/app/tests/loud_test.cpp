@@ -12,6 +12,7 @@
 
 #include "../../engine/core/spec_taps.h"
 #include "../../engine/mix/meters.h"
+#include "../../dsp/al_loudness.h"
 #include "arrange/loudness.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
@@ -96,17 +97,16 @@ ui::View* find(ui::View* v, const std::string& what) {
 // the engine's own measurement against the published test signals (EBU Tech 3341 and 3342): stereo 1 kHz sines
 struct Part { double db, secs; };
 void measured(const std::vector<Part>& parts, double I, double range, const char* what) {
-  al::Loudness l;
-  l.setRate(48000);
+  al::dsp::LoudnessMeter l(48000);
   long n = 0;
   for (auto& p : parts) {
     const double a = std::pow(10, p.db / 20);
     for (long k = 0; k < (long)(p.secs * 48000); ++k, ++n) { const float s = (float)(a * std::sin(2 * 3.14159265358979 * 1000 * (double)n / 48000)); l.push(s, s); }
   }
-  l.prog.read();
+  const double gotI = l.integrated(), gotR = l.range();
   char t[160];
-  std::snprintf(t, sizeof t, "%s: %.2f LUFS, range %.1f LU", what, l.prog.I, l.prog.range);
-  check((I > 0 || std::fabs(l.prog.I - I) <= 0.1) && (range < 0 || std::fabs(l.prog.range - range) <= 1), t);
+  std::snprintf(t, sizeof t, "%s: %.2f LUFS, range %.1f LU", what, gotI, gotR);
+  check((I > 0 || std::fabs(gotI - I) <= 0.1) && (range < 0 || std::fabs(gotR - range) <= 1), t);
 }
 // the analyser's sound data: a 1 kHz sine lies at 1 kHz with a sensible level, equal channels correlate fully
 void tapped() {

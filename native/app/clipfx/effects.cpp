@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP clipfx): see effects.h.
 #include "clipfx/effects.h"
 
+#include "../../dsp/al_biquad.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -8,38 +10,12 @@ namespace fn::clipfx {
 
 namespace {
 
-struct Biquad {
-  double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
-  float run(float x) {
-    double y = b0 * x + z1;
-    z1 = b1 * x - a1 * y + z2;
-    z2 = b2 * x - a2 * y;
-    return (float)y;
-  }
-  // RBJ cookbook: 0 low shelf, 1 bell, 2 high shelf
-  void set(int kind, double f, double q, double db, double sr) {
-    double A = std::pow(10, db / 40), w = 2 * kPi * std::clamp(f, 10.0, sr * 0.45) / sr, cs = std::cos(w), sn = std::sin(w), al = sn / (2 * q);
-    double B0, B1, B2, A0, A1, A2;
-    if (kind == 1) {
-      B0 = 1 + al * A; B1 = -2 * cs; B2 = 1 - al * A; A0 = 1 + al / A; A1 = -2 * cs; A2 = 1 - al / A;
-    } else {
-      double s = 2 * std::sqrt(A) * al;
-      if (kind == 0) {
-        B0 = A * ((A + 1) - (A - 1) * cs + s); B1 = 2 * A * ((A - 1) - (A + 1) * cs); B2 = A * ((A + 1) - (A - 1) * cs - s);
-        A0 = (A + 1) + (A - 1) * cs + s; A1 = -2 * ((A - 1) + (A + 1) * cs); A2 = (A + 1) + (A - 1) * cs - s;
-      } else {
-        B0 = A * ((A + 1) + (A - 1) * cs + s); B1 = -2 * A * ((A - 1) + (A + 1) * cs); B2 = A * ((A + 1) + (A - 1) * cs - s);
-        A0 = (A + 1) - (A - 1) * cs + s; A1 = 2 * ((A - 1) - (A + 1) * cs); A2 = (A + 1) - (A - 1) * cs - s;
-      }
-    }
-    b0 = B0 / A0; b1 = B1 / A0; b2 = B2 / A0; a1 = A1 / A0; a2 = A2 / A0;
-  }
-  // the browser's low pass and high pass: Q in dB of resonance
-  void pass(bool high, double f, double qDb, double sr) {
-    const double w = 2 * kPi * std::clamp(f, 10.0, sr * 0.49) / sr, cs = std::cos(w), al = std::sin(w) / (2 * std::pow(10, qDb / 20)), k = high ? 1 + cs : 1 - cs, A0 = 1 + al;
-    b0 = b2 = k / 2 / A0; b1 = (high ? -k : k) / A0; a1 = -2 * cs / A0; a2 = (1 - al) / A0;
-  }
-};
+using al::dsp::Biquad;
+// the browser's low pass and high pass: Q in dB of resonance
+Biquad pass(bool high, double f, double qDb, double sr) {
+  const double hz = std::clamp(f, 10.0, sr * 0.49), q = std::pow(10, qDb / 20);
+  return high ? Biquad::highpass(hz, q, sr) : Biquad::lowpass(hz, q, sr);
+}
 
 // a delay line read between two samples
 struct Line {
@@ -57,11 +33,11 @@ struct Line {
 
 void eq(const FxSpec& f, Buf& b) {
   for (auto& c : b.ch) {
-    Biquad lo, mid, hi;
-    lo.set(0, 120, 0.707, f.get("lo", 0), b.sr);
-    mid.set(1, f.get("mf", 1000), 1.0, f.get("mid", 0), b.sr);
-    hi.set(2, 8000, 0.707, f.get("hi", 0), b.sr);
-    for (float& x : c) x = hi.run(mid.run(lo.run(x)));
+    auto at = [&](double hz) { return std::clamp(hz, 10.0, b.sr * 0.45); };
+    Biquad lo = Biquad::lowShelf(at(120), 0.707, f.get("lo", 0), b.sr);
+    Biquad mid = Biquad::bell(at(f.get("mf", 1000)), 1.0, f.get("mid", 0), b.sr);
+    Biquad hi = Biquad::highShelf(at(8000), 0.707, f.get("hi", 0), b.sr);
+    for (float& x : c) x = (float)hi.run(mid.run(lo.run(x)));
   }
 }
 
@@ -147,9 +123,8 @@ void drive(const FxSpec& f, Buf& b) {
 
 void filter(const FxSpec& f, Buf& b) {
   for (auto& c : b.ch) {
-    Biquad q;
-    q.pass(false, f.get("freq", 2500), f.get("q", 1), b.sr);
-    for (float& x : c) x = q.run(x);
+    Biquad q = pass(false, f.get("freq", 2500), f.get("q", 1), b.sr);
+    q.run(c.data(), c.size());
   }
 }
 
@@ -163,7 +138,7 @@ void tapeDelay(const FxSpec& f, Buf& b, double spb) {
   const double time[2] = {T, T * (1 + wd * .06)}, wob[2] = {wow, -wow * wd};
   Line L[2] = {Line(time[0] + wow + 2), Line(time[1] + wow + 2)};
   Biquad hp[2], lp[2];
-  for (int c = 0; c < 2; ++c) { hp[c].pass(true, f.get("lowcut", 180), 1, b.sr); lp[c].pass(false, f.get("highcut", 4500), 1, b.sr); }
+  for (int c = 0; c < 2; ++c) { hp[c] = pass(true, f.get("lowcut", 180), 1, b.sr); lp[c] = pass(false, f.get("highcut", 4500), 1, b.sr); }
   for (size_t i = 0; i < b.frames(); ++i) {
     const double lfo = std::sin(dw * (double)i);
     float y[2];
@@ -185,13 +160,12 @@ void blur(const FxSpec& f, Buf& b) {
   std::vector<Line> L;
   double at[4];
   for (int j = 0; j < 4; ++j) { at[j] = size * (1 + (R[j] - 1) * sp); L.emplace_back(at[j] + wob + 2); }
-  Biquad lp;
-  lp.pass(false, f.get("tone", 5000), 1, b.sr);
+  Biquad lp = pass(false, f.get("tone", 5000), 1, b.sr);
   for (size_t i = 0; i < b.frames(); ++i) {
     const double lfo = wob * std::sin(dw * (double)i);
     float y[2] = {0, 0}, sum = 0;
     for (int j = 0; j < 4; ++j) { const float v = L[(size_t)j].read(at[j] + (j % 2 ? lfo : -lfo)); y[j % 2] += v; sum += v; }
-    const float in = .5f * (b.ch[0][i] + b.ch[1][i]) + lp.run(sum * hold);
+    const float in = .5f * (b.ch[0][i] + b.ch[1][i]) + (float)lp.run(sum * hold);
     for (Line& l : L) l.write(in);
     for (int c = 0; c < 2; ++c) b.ch[(size_t)c][i] += y[c] * mix;
   }

@@ -967,7 +967,7 @@ class ArrTimeline : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
-  void dropPictures() { fPics.clear(); }
+  void dropPictures() { fPics.clear(); fWavePics.clear(); }
   // ---- hands.cpp
   bool tick(double now) override;                      // the glide after a drag of empty space, and the wheel's
   void stopGlide() { fVel = {0, 0}; fWheel = {}; }
@@ -994,6 +994,7 @@ class ArrTimeline : public View {
   sk_sp<SkPicture> clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute = false, float bodyH = 1);  // bodyH: MIDI pictures are in points down
 
  private:
+  sk_sp<SkPicture> wavePicture(int track, int clip, const Theme& th, float pxPerPoint);  // an audio clip on its track, for the zoom on screen
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
   void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
   struct Pads { double beats; int count; };                 // one Live pad, and how many the page has
@@ -1020,6 +1021,8 @@ class ArrTimeline : public View {
   ArrangeScreen* fS;
   std::unique_ptr<LaneHand> fHand;
   std::unordered_map<std::string, sk_sp<SkPicture>> fPics;
+  struct WavePic { std::string key; sk_sp<SkPicture> pic; };
+  std::unordered_map<std::string, WavePic> fWavePics;  // by clip id: one picture each, for the zoom and the stretch on screen
   LinePos fPlay;
   bool fDrag = false;
   int fMasterEdge = 0;

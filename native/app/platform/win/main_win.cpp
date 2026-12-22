@@ -32,6 +32,7 @@
 #include "bench/b1.h"
 #include "core/app_core.h"
 #include "frame/relaunch.h"
+#include "core/shader_cache.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
@@ -144,6 +145,8 @@ struct Gpu {
   gr_cp<IDXGIAdapter1> adapter;
   gr_cp<ID3D12Device> device;
   gr_cp<ID3D12CommandQueue> queue;
+  fn::ShaderCache shaders;  // ctx uses it: declared before it
+  int warmed = 0;
   sk_sp<GrDirectContext> ctx;
   std::string name = "Direct3D 12";
   bool make() {
@@ -175,8 +178,22 @@ struct Gpu {
     bc.fAdapter = adapter;
     bc.fDevice = device;
     bc.fQueue = queue;
-    ctx = GrDirectContext::MakeDirect3D(bc);
+    GrContextOptions opts;
+    opts.fPersistentCache = &shaders;
+    ctx = GrDirectContext::MakeDirect3D(bc, opts);
     return ctx != nullptr;
+  }
+  // the shaders kept from earlier runs, before the first frame (task ONE)
+  void openShaders(const std::string& settingsDir) {
+    shaders.open(settingsDir, name + " " + adapterId());
+    warmed = shaders.warm(ctx.get(), 150);
+  }
+  std::string adapterId() const {
+    DXGI_ADAPTER_DESC1 d = {};
+    if (adapter) adapter->GetDesc1(&d);
+    LARGE_INTEGER v = {};  // the driver's version
+    if (adapter) adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &v);
+    return std::to_string(d.VendorId) + ":" + std::to_string(d.DeviceId) + ":" + std::to_string(v.QuadPart);
   }
 };
 Gpu gGpu;
@@ -871,7 +888,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (!selftest.empty()) {
     WinWindow host;
     host.ownSettings = selftest + "/settings";
-    return fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
+    if (haveGpu) gGpu.openShaders(host.settingsDir());
+    const int r = fn::runGpuSelftest(haveGpu ? gGpu.ctx.get() : nullptr, host, selftest);
+    static Gpu again;  // the same once more with the shaders of the first run, as at the next start
+    if (r || !haveGpu || !again.make()) return r;
+    again.openShaders(host.settingsDir());
+    std::printf("shader cache: %zu made, %d read back, %d built before the first frame\n", gGpu.shaders.size(), again.shaders.loaded(), again.warmed);
+    if (!again.shaders.loaded()) return 1;
+    return fn::runGpuSelftest(again.ctx.get(), host, selftest + "/again");
   }
   if (!haveGpu) {
     MessageBoxW(nullptr, L"Fortuan Native needs Direct3D 12.", L"Fortuan Native", MB_ICONERROR);
@@ -912,6 +936,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (ww.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
   #endif
   ww.installed = selftestWindow.empty() && bench.empty();
+  gGpu.openShaders(ww.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
   ww.core->frame().relaunch = fn::frame::relaunchApp;
   ww.menusChanged();  // own keys

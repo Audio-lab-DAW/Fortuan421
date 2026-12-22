@@ -90,3 +90,11 @@ Stage 16 (native/app/files/, docs/native-ui/files-export.md): FileServices = Exp
 - NUI16 switch-over (21 Dec): web app, Electron shell and page tools removed; only native/ remains. Old app's MG1 folder imported at start.
 Moving windows (task MWA): Window::pointer moves any layer by a press nobody uses (title row, empty space); View::movable / floats / winId,
 Window::places (pref view.windowPlaces). New windows get it for free: never write a drag per window. Frame-rate read-out: AppCore::hudPointer.
+
+One maths code (task ONE, 22 Dec 2026): use native/dsp/, never write a new FFT or resampler. al_fft.h `RealFft` (real input, n / 2 + 1 bins, one
+object per job or thread) and `ComplexFft` (two real signals at once, in place: the spectral devices and Cortex), al_resample.h `Resampler` (whole buffers, off the audio thread), al_sincread.h (reads at play time),
+al_loudness.h (LUFS and true peak: every meter and report), al_biquad.h (fixed filters; a device with its own state takes the shape with `coefs()`), al_level.h (peak, power),
+al_peaks.h `PeakLevels` (waveforms: ask `pick(framesPerPixel)`, never draw every sample; the song keeps them in `song::Peaks::levels`).
+Only Chromium's ported nodes keep their own (webnodes.h, biquad.h), and the clock follower (engine/follow.h) and Cortex's 16 kHz input their streaming resamplers.
+Check: `aldspcheck` (native/tests/dsp_check.cpp).
+Shaders kept between runs (task ONE): core/shader_cache.h, <settings>/shader-cache.bin; built before the first frame on Metal, reused as HLSL on Direct3D.

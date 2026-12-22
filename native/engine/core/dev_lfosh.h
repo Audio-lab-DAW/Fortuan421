@@ -12,6 +12,7 @@
 #include <cmath>
 #include <string>
 #include <vector>
+#include "../../dsp/al_biquad.h"
 #include "device.h"
 
 namespace al {
@@ -86,10 +87,10 @@ struct Shaper : Processor {
                 else { const double a = pan * PI / 2; oL[i] = (float)(x * std::cos(a)); oR[i] = (float)(y + x * std::sin(a)); }
             } else {
                 const double f = std::max(10.0, std::min(.49 * sr, fC * std::exp2((val - 1) * dC * 7200 / 1200)));
-                const double w0 = 2 * PI * f / sr, cs = std::cos(w0), al = std::sin(w0) / (2 * std::pow(10.0, 1.4 / 20));
-                const double a0 = 1 + al, b0 = (1 - cs) / 2 / a0, b1 = (1 - cs) / a0, a1 = -2 * cs / a0, a2 = (1 - al) / a0;
+                static const double kQ = std::pow(10.0, 1.4 / 20);
+                const auto q = dsp::Biquad::lowpass(f, kQ, sr);
                 const double in[2] = {x, y}; double o[2];
-                for (int s = 0; s < 2; s++) { o[s] = b0 * in[s] + z1[s]; z1[s] = b1 * in[s] - a1 * o[s] + z2[s]; z2[s] = b0 * in[s] - a2 * o[s]; }
+                for (int s = 0; s < 2; s++) { o[s] = q.b0 * in[s] + z1[s]; z1[s] = q.b1 * in[s] - q.a1 * o[s] + z2[s]; z2[s] = q.b2 * in[s] - q.a2 * o[s]; }
                 oL[i] = (float)o[0]; oR[i] = (float)o[1];
             }
         }
@@ -113,7 +114,7 @@ struct PhaseRot : Processor {
         for (int i = 0; i < 60; i++) { const double m = (lo + hi) / 2, r = std::exp(m); if (std::atan2(r / Q, 1 - r * r) < psi) lo = m; else hi = m; }
         return std::max(1.0, std::min(nyq, f / std::exp((lo + hi) / 2)));
     }
-    void coef() { const double w0 = 2 * PI * std::exp(lf) / sr, al = std::sin(w0) / (2 * Q), c = std::cos(w0), a0 = 1 + al; b0 = (1 - al) / a0; b1 = -2 * c / a0; }
+    void coef() { const auto q = dsp::Biquad::allpass(std::exp(lf), Q, sr); b0 = q.b0; b1 = q.b1; }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (dirty) { fT = std::log(f0(p.orNum("deg", 0), p.orNum("hz", 50), sr)); dirty = false; if (first) { lf = fT; first = false; coef(); } glide = true; }
         for (int i = 0; i < n; i++) {

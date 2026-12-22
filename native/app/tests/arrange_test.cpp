@@ -20,6 +20,7 @@
 #include "arrange/warp_bar.h"
 #include "frame/controls.h"
 #include "song/shape.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -2228,6 +2229,72 @@ int main(int argc, char** argv) {
     const double x2 = playX();
     check(std::fabs(x1 - x0) < 1.5 && std::fabs(x2 - x1) > 10, "Zoom around: the playhead stays at " + say(x0) + " (" + say(x1) + "), with Mouse it moves (" + say(x2) + ")");
     settle(0.2);
+    settle(0.2);
+  }
+  {  // task ONE: a long recording's waveform comes from the level that fits the zoom
+    song::Song* N = A->song();
+    const int sr = 48000, secs = 240;
+    std::vector<float> L((size_t)sr * secs), R(L.size());
+    for (size_t i = 0; i < L.size(); ++i) {  // a hit every half second, a quiet tone under it
+      const double t = i / (double)sr, h = std::fmod(t, 0.5);
+      L[i] = float(0.8 * std::exp(-h * 18) * std::sin(2 * 3.14159265 * 90 * h) + 0.05 * std::sin(2 * 3.14159265 * 700 * t));
+      R[i] = 0.8f * L[i];
+    }
+    std::string e;
+    N->writeAudio(out + "/audio", e);  // the song's audio folder
+    const std::string buf = N->addAudio(L, R, sr, e);
+    const std::string clip = buf.empty() ? "" : N->addAudioClip(-1, buf, 0, "Four minutes");
+    A->edited(true);
+    settle(0.2);
+    check(!clip.empty() && N->peaks[buf].levels && N->peaks[buf].n() == 2000, "a new recording has its waveform levels and overview " + e);
+    int wt = -1, wc = -1;
+    N->findClip(clip, wt, wc);
+    auto wave = [&](const char* name, double ppb, double x0) {
+      A->view().ppb = ppb;
+      A->view().x0 = x0;
+      if (wt >= 0) A->view().y0 += A->timeline()->clipRect(wt, wc).top() - 60;  // its track on screen
+      A->timeline()->invalidate();
+      settle(0.1);
+      const double ms = fullMs(5);
+      std::printf("note waveform %s at %.1f points per beat: full redraw %.2f ms\n", name, ppb, ms);
+      shot(name);
+    };
+    wave("wave-song", 2.5, 0);
+    wave("wave-bars", 40, 60);
+    wave("wave-beat", 400, 100);
+    const int built = A->timeline()->picturesBuilt;
+    for (int i = 0; i < 40; ++i) { A->scrollBy(0.02, 0); frame(); }
+    check(A->timeline()->picturesBuilt - built <= 1, "scrolling reuses the waveform picture (" + std::to_string(A->timeline()->picturesBuilt - built) + " built in 40 steps)");
+    auto lv = N->peaks[buf].levels;
+    N->peaks[buf].levels = nullptr;  // audio that could not be read: the overview still draws
+    wave("wave-overview-song", 2.5, 0);
+    wave("wave-overview-bars", 40, 60);
+    wave("wave-overview-beat", 400, 100);
+    N->peaks[buf].levels = lv;
+    // a tempo change under the recording: twice as fast from beat 132, so its hits (every half second) lie two beats apart
+    const song::TempoMap flat = N->tempo;
+    song::TempoPt fast;
+    fast.b = 132;
+    fast.bpm = N->bpm * 2;
+    N->tempo.set(N->bpm, false, {fast});
+    wave("wave-tempo", 40, 124);
+    const SkRect wr = A->timeline()->clipRect(wt, wc), tl = A->timeline()->winRect();
+    auto high = [&](double beat) {  // is the wave tall just after this beat?
+      SkBitmap bm;
+      bm.allocPixels(SkImageInfo::MakeN32Premul(1, 1));
+      surf->readPixels(bm, (int)(tl.left() + A->timeline()->xOf(beat) + 3), (int)(tl.top() + wr.top() + 16 + (wr.height() - 19) * 0.42f));
+      return SkColorGetG(bm.getColor(0, 0)) > 150;
+    };
+    const double at = 132 * 60 / N->bpm;  // seconds where the song turns twice as fast
+    auto beatOf = [&](double t) { return t < at ? t * N->bpm / 60 : 132 + (t - at) * 2 * N->bpm / 60; };
+    int hits = 0, right = 0;
+    for (double t = 0; beatOf(t) < 150; t += 0.5) {
+      if (beatOf(t) < 125) continue;
+      ++hits;
+      right += high(beatOf(t)) && !high(beatOf(t + 0.25));
+    }
+    check(hits > 10 && right == hits, "a tempo change stretches the waveform under it (" + std::to_string(right) + " of " + std::to_string(hits) + " hits in place)");
+    N->tempo = flat;
   }
   {  // the real app's first frame opens the DAW (an empty song), never the widget gallery
     TestHost h2;

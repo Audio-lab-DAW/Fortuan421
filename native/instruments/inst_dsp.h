@@ -4,6 +4,7 @@
 // methods are textbook ones: the TPT state-variable filter (Zavalishin, "The Art of VA Filter Design", and
 // Simper's SVF notes), PolyBLEP (Valimaki and Huovilainen), xorshift32 (Marsaglia). No third-party code.
 #pragma once
+#include "../dsp/al_filters.h"
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
@@ -28,24 +29,9 @@ struct Noise {
     double next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (double)s * (2.0 / 4294967296.0) - 1.0; }
 };
 
-// TPT state-variable filter: low, band and high pass at once; stable at any cutoff below Nyquist
-struct Svf {
-    double g = 0, k = 1.414, a1 = 0, a2 = 0, a3 = 0, ic1 = 0, ic2 = 0;
-    double lp = 0, bp = 0, hp = 0;
-    void set(double fc, double Q, double sr) {
-        fc = clamp(fc, 5.0, sr * 0.49);
-        g = std::tan(PI * fc / sr);
-        k = 1.0 / clamp(Q, 0.025, 100.0);
-        a1 = 1.0 / (1.0 + g * (g + k)); a2 = g * a1; a3 = g * a2;
-    }
-    void reset() { ic1 = ic2 = lp = bp = hp = 0; }
-    double tick(double x) {
-        const double v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
-        ic1 = flush(2 * v1 - ic1); ic2 = flush(2 * v2 - ic2);
-        lp = v2; bp = v1; hp = x - k * v1 - v2;
-        return lp;
-    }
-    double bandNorm() const { return bp * k; }   // band pass with 0 dB at the centre
+// the shared TPT state-variable filter, its cutoff kept over 5 Hz
+struct Svf : al::dsp::Svf {
+    void set(double fc, double Q, double sr) { al::dsp::Svf::set(std::max(fc, 5.0), Q, sr); }
 };
 
 // a peaking (bell) band from the SVF: x + (A^2 - 1) * k * bp, gain in dB (an approximation of a bell, fine here)

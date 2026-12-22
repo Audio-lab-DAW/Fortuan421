@@ -115,18 +115,8 @@ class SongModel : public ClipModel {
     // a song without an audio folder (tests, a song never opened from a file): only the WAV beside it, not saved
     if (!writeWav(file, a)) return false;
     s->setWav(buf, file);
-    // a waveform overview for the arrangement (min/max pairs, 2048 bins)
     song::Peaks P;
-    P.sr = a.sr;
-    P.frames = (double)a.frames();
-    const int n = 2048;
-    size_t per = std::max<size_t>(1, a.frames() / n);
-    for (size_t i = 0; i < a.frames(); i += per) {
-      float lo = 0, hi = 0;
-      for (auto& c : a.ch) for (size_t k = i; k < std::min(a.frames(), i + per); ++k) { lo = std::min(lo, c[k]); hi = std::max(hi, c[k]); }
-      P.mm.push_back((int16_t)std::clamp(lo * 32767.f, -32767.f, 32767.f));
-      P.mm.push_back((int16_t)std::clamp(hi * 32767.f, -32767.f, 32767.f));
-    }
+    song::peaksFrom(a.ch[0], a.ch.size() > 1 ? a.ch[1] : std::vector<float>(), a.sr, P);
     s->peaks[buf] = std::move(P);
     return true;
   }

@@ -15,6 +15,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "al_fft.h"
+#include "al_loudness.h"
 
 namespace al::mm {
 
@@ -52,24 +54,7 @@ struct Result {
 };
 
 // ---- the readings
-struct Biquad {
-    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
-    double run(double x) { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
-};
-inline Biquad kShelf(double sr) {           // BS.1770, any rate
-    const double f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196, K = std::tan(M_PI * f0 / sr);
-    const double Vh = std::pow(10, G / 20), Vb = std::pow(Vh, 0.4996667741545416), a0 = 1 + K / Q + K * K;
-    Biquad b; b.b0 = (Vh + Vb * K / Q + K * K) / a0; b.b1 = 2 * (K * K - Vh) / a0; b.b2 = (Vh - Vb * K / Q + K * K) / a0;
-    b.a1 = 2 * (K * K - 1) / a0; b.a2 = (1 - K / Q + K * K) / a0; return b;
-}
-inline Biquad kHigh(double sr) {
-    const double f0 = 38.13547087602444, Q = 0.5003270373238773, K = std::tan(M_PI * f0 / sr), a0 = 1 + K / Q + K * K;
-    Biquad b; b.b0 = 1; b.b1 = -2; b.b2 = 1; b.a1 = 2 * (K * K - 1) / a0; b.a2 = (1 - K / Q + K * K) / a0; return b;
-}
-inline Biquad lowPass(double sr, double f0, double Q) {
-    const double w = 2 * M_PI * f0 / sr, c = std::cos(w), al = std::sin(w) / (2 * Q), a0 = 1 + al;
-    Biquad b; b.b0 = b.b2 = (1 - c) / 2 / a0; b.b1 = (1 - c) / a0; b.a1 = -2 * c / a0; b.a2 = (1 - al) / a0; return b;
-}
+using dsp::Biquad;
 
 // loudness (LUFS) of a run of power blocks [from, to) as BS.1770 gates it: 400 ms windows, -70 and -10 LU gates
 inline double lufs(const std::vector<float>& pow, size_t from = 0, size_t to = (size_t)-1) {
@@ -87,32 +72,18 @@ inline double lufs(const std::vector<float>& pow, size_t from = 0, size_t to = (
     return c ? L(s / c) : -120;
 }
 
-// one spectrum's plan (tables), shared by every track of a pass
-struct Fft {
-    std::vector<std::complex<float>> tw; std::vector<uint32_t> rev; std::vector<float> win;
+// one spectrum's window and bands, shared by every track of a pass
+struct Plan {
+    std::vector<float> win;
     double norm = 1;
     std::vector<int> bin0, bin1;            // the bins of each band
-    explicit Fft(double sr) : tw(kFft / 2), rev(kFft), win(kFft), bin0(kBandsN), bin1(kBandsN) {
+    explicit Plan(double sr) : win(kFft), bin0(kBandsN), bin1(kBandsN) {
         double w2 = 0;
-        for (int i = 0; i < kFft / 2; i++) tw[i] = std::polar(1.f, (float)(-2 * M_PI * i / kFft));
-        int bits = 0; while ((1 << bits) < kFft) bits++;
-        for (uint32_t i = 0; i < (uint32_t)kFft; i++) { uint32_t r = 0; for (int b = 0; b < bits; b++) if (i & (1u << b)) r |= 1u << (bits - 1 - b); rev[i] = r; }
         for (int i = 0; i < kFft; i++) { win[i] = (float)(0.5 - 0.5 * std::cos(2 * M_PI * i / kFft)); w2 += (double)win[i] * win[i]; }
         norm = 2.0 / (w2 * kFft);           // a band's sum is the mean square of what lies in it
         for (int b = 0; b < kBandsN; b++) {
             bin0[b] = std::max(1, (int)std::ceil(bandHz(b) * kFft / sr - 0.5));
             bin1[b] = std::min(kFft / 2 - 1, (int)std::ceil(bandHz(b + 1) * kFft / sr - 0.5) - 1);
-        }
-    }
-    void run(std::vector<std::complex<float>>& x) const {
-        for (int i = 0; i < kFft; i++) if ((uint32_t)i < rev[i]) std::swap(x[i], x[rev[i]]);
-        for (int len = 2; len <= kFft; len <<= 1) {
-            const int h = len / 2, st = kFft / len;
-            for (int i = 0; i < kFft; i += len) for (int k = 0; k < h; k++) {
-                const std::complex<float> t = tw[k * st], v = x[i + k + h], u = x[i + k];
-                const std::complex<float> m(v.real() * t.real() - v.imag() * t.imag(), v.real() * t.imag() + v.imag() * t.real());
-                x[i + k] = u + m; x[i + k + h] = u - m;
-            }
         }
     }
 };
@@ -121,16 +92,16 @@ struct Fft {
 class Meter {
 public:
     // `secs`: how long the pass is. Up to 3 s the sound is kept as it is, up to 40 s its first kWaveSec at about kWaveRate
-    Meter(std::string id, double sr, std::shared_ptr<const Fft> fft, double secs = 0) : fSr(sr), fFft(std::move(fft)), fX(kFft) {
+    Meter(std::string id, double sr, std::shared_ptr<const Plan> plan, double secs = 0) : fSr(sr), fPlan(std::move(plan)), fFft(kFft), fM(kFft), fS(kFft), fX(kFft / 2 + 1), fY(kFft / 2 + 1) {
         t.id = std::move(id);
         nPk = std::max(1, (int)std::lround(sr * kPeakSec)); nPw = std::max(1, (int)std::lround(sr * kPowSec)); nSp = std::max(1, (int)std::lround(sr * kSpecSec));
         dec = std::max(1, (int)std::lround(sr / kLowRate)); t.lowRate = sr / dec;
-        for (auto& c : k) { c[0] = kShelf(sr); c[1] = kHigh(sr); }
-        lp[0] = lowPass(sr, 200, 0.5412); lp[1] = lowPass(sr, 200, 1.3066);
+        for (auto& c : k) dsp::kWeighting(sr, c[0], c[1]);
+        lp[0] = Biquad::lowpass(200, 0.5412, sr); lp[1] = Biquad::lowpass(200, 1.3066, sr);
         rM.resize(kFft); rS.resize(kFft);
         if (secs > 0 && secs <= 40) {
             decW = secs <= 3 ? 1 : std::max(1, (int)std::lround(sr / kWaveRate)); t.waveRate = sr / decW; maxW = (size_t)(kWaveSec * t.waveRate) * 2;
-            for (auto& c : wl) { c[0] = lowPass(sr, t.waveRate * .4, 0.5412); c[1] = lowPass(sr, t.waveRate * .4, 1.3066); }
+            for (auto& c : wl) { c[0] = Biquad::lowpass(t.waveRate * .4, 0.5412, sr); c[1] = Biquad::lowpass(t.waveRate * .4, 1.3066, sr); }
         }
     }
     Track t;
@@ -188,25 +159,22 @@ private:
         const size_t o = t.mid.size(); t.mid.resize(o + kBandsN, -140.f); t.side.resize(o + kBandsN, -140.f);
         const bool sound = loud > 1e-6f || held > 0; held = loud > 1e-6f ? 1 + kFft / nSp : std::max(0, held - 1); loud = 0;
         if (!sound) return;                 // silence costs no transform
-        for (int i = 0; i < kFft; i++) { const int j = (at + i) & (kFft - 1); fX[i] = {rM[j] * fFft->win[i], rS[j] * fFft->win[i]}; }
-        fFft->run(fX);                      // both real waves in one transform
+        for (int i = 0; i < kFft; i++) { const int j = (at + i) & (kFft - 1); fM[i] = rM[j] * fPlan->win[i]; fS[i] = rS[j] * fPlan->win[i]; }
+        fFft.forward(fM.data(), fX.data()); fFft.forward(fS.data(), fY.data());
         double eM[kBandsN], eS[kBandsN];
-        auto bin = [&](int q, double& m, double& s) {
-            const std::complex<float> a = fX[q], b = std::conj(fX[kFft - q]);
-            m += std::norm((a + b) * .5f); s += std::norm((a - b) * .5f);
-        };
+        auto bin = [&](int q, double& m, double& s) { m += dsp::power(fX[q]); s += dsp::power(fY[q]); };
         for (int b = 0; b < kBandsN; b++) {
             eM[b] = eS[b] = 0;
             if (bandHz(b + 1) > fSr / 2) continue;   // above what the rate can hold
-            for (int q = fFft->bin0[b]; q <= fFft->bin1[b]; q++) bin(q, eM[b], eS[b]);
-            if (fFft->bin1[b] < fFft->bin0[b]) {   // a band narrower than a bin: its share of the bin it lies in
+            for (int q = fPlan->bin0[b]; q <= fPlan->bin1[b]; q++) bin(q, eM[b], eS[b]);
+            if (fPlan->bin1[b] < fPlan->bin0[b]) {   // a band narrower than a bin: its share of the bin it lies in
                 const double c = std::sqrt(bandHz(b) * bandHz(b + 1)) * kFft / fSr, w = (bandHz(b + 1) - bandHz(b)) * kFft / fSr;
                 bin(std::max(1, (int)std::lround(c)), eM[b], eS[b]); eM[b] *= w; eS[b] *= w;
             }
-            t.mid[o + b] = toDb(eM[b] * fFft->norm); t.side[o + b] = toDb(eS[b] * fFft->norm);
+            t.mid[o + b] = toDb(eM[b] * fPlan->norm); t.side[o + b] = toDb(eS[b] * fPlan->norm);
         }
     }
-    double fSr; std::shared_ptr<const Fft> fFft; std::vector<std::complex<float>> fX;
+    double fSr; std::shared_ptr<const Plan> fPlan; dsp::RealFft<float> fFft; std::vector<float> fM, fS; std::vector<std::complex<float>> fX, fY;
     std::vector<float> rM, rS; int at = 0, held = 0; float loud = 0;
     Biquad k[4][2], lp[2], wl[2][2]; int decW = 1, cW = 0; size_t maxW = 0;
     int nPk, nPw, nSp, dec, cPk = 0, cPw = 0, cSp = 0, cLo = 0, cPkO = 0, cPwO = 0;

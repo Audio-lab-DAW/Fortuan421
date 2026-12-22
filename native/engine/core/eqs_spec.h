@@ -13,6 +13,7 @@
 // The meter line then carries "eqs":{"<fx id>":["<post, base64 of 200 bytes>"(,"<pre>")], ...}.
 // The page asks again at least every 2 s while something is shown; a list older than 6 s is dropped (nothing shown).
 #pragma once
+#include "../../dsp/al_fft.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -96,7 +97,7 @@ struct Writer {
 struct Reader {
     struct St { std::shared_ptr<Ring> r; uint64_t rd = 0; };
     std::map<std::string, St> st;
-    std::vector<double> win, re, im, cs, sn; std::vector<int> rev;
+    std::vector<double> win, re, im; dsp::ComplexFft<double> fft;
     struct Pt { int k0, k1; double fk; };   // k1 >= k0: the loudest of bins k0..k1; else between bins floor(fk), floor(fk)+1
     Pt pt[P]; double tRate = 0;
     uint32_t tick = 0;
@@ -107,11 +108,8 @@ struct Reader {
     void init() {
         if (!win.empty()) return;
         const double PI = 3.14159265358979323846;
-        win.resize(FN); re.resize(FN); im.resize(FN); cs.resize(FN / 2); sn.resize(FN / 2); rev.resize(FN);
+        win.resize(FN); re.resize(FN); im.resize(FN); fft.init(FN);
         for (int i = 0; i < FN; i++) { const double a = 2 * PI * i / FN; win[i] = .42 - .5 * std::cos(a) + .08 * std::cos(2 * a); }
-        int b = 0; while ((1 << b) < FN) b++;
-        for (int i = 0; i < FN; i++) { int r = 0; for (int j = 0; j < b; j++) if (i & (1 << j)) r |= 1 << (b - 1 - j); rev[i] = r; }
-        for (int i = 0; i < FN / 2; i++) { cs[i] = std::cos(2 * PI * i / FN); sn[i] = -std::sin(2 * PI * i / FN); }
     }
     void table(double rate) {
         if (rate == tRate) return; tRate = rate;
@@ -121,18 +119,6 @@ struct Reader {
             int k0 = (int)std::ceil(lo / df), k1 = (int)std::floor(hi / df);
             k0 = std::max(1, std::min(FN / 2, k0)); k1 = std::max(0, std::min(FN / 2, k1));
             pt[i] = {k0, k1, std::min((double)FN / 2 - 1, f / df)};
-        }
-    }
-    void fft() {
-        for (int i = 0; i < FN; i++) { const int j = rev[i]; if (j > i) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); } }
-        for (int s = 2; s <= FN; s <<= 1) {
-            const int h = s >> 1, stp = FN / s;
-            for (int i = 0; i < FN; i += s)
-                for (int k = 0; k < h; k++) {
-                    const double c = cs[k * stp], sg = sn[k * stp]; const int a = i + k, d = a + h;
-                    const double tr = re[d] * c - im[d] * sg, ti = re[d] * sg + im[d] * c;
-                    re[d] = re[a] - tr; im[d] = im[a] - ti; re[a] += tr; im[a] += ti;
-                }
         }
     }
     static uint8_t enc(double p2) {   // |X|^2 / N^2 -> one byte
@@ -151,7 +137,7 @@ struct Reader {
     void analyse(const Ring& r, uint64_t w) {
         const uint64_t a = w - FN;
         for (int i = 0; i < FN; i++) { const size_t k = (size_t)(a + (uint64_t)i) & (Ring::N - 1); re[i] = r.pre[k] * win[i]; im[i] = r.post[k] * win[i]; }
-        fft();
+        fft.run(re.data(), im.data(), false);
         const double nn = 1.0 / (4.0 * FN * FN);   // (|A| / N)^2 with A = (Z(k) +- conj Z(N - k)) / 2: |2A|^2 / (4 N^2)
         for (int k = 0; k <= FN / 2; k++) {
             const int j = (FN - k) & (FN - 1); const double zr = re[k], zi = im[k], yr = re[j], yi = im[j];

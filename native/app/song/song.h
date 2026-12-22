@@ -7,10 +7,12 @@
 #include <functional>
 #include <map>
 #include <set>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "../../dsp/al_peaks.h"
 #include "include/core/SkColor.h"
 #include "pf421.h"
 #include "song/tempo.h"
@@ -142,7 +144,11 @@ struct Peaks {
   std::vector<int16_t> mm;  // 2N: min, max (value = sample * 32767)
   double frames = 0, sr = 48000;
   int n() const { return (int)mm.size() / 2; }
+  // the same waveform at every zoom, made from the decoded audio (not in the file); empty when the audio could not be read
+  std::shared_ptr<const al::dsp::PeakLevels> levels;
 };
+// levels, and the overview of n pairs unless p already has one from the file
+void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double sr, Peaks& p, int n = 2000);
 
 // Audio a song file carries (a .421's audio/ parts), decoded to float on demand.
 struct Audio {

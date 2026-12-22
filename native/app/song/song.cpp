@@ -109,25 +109,6 @@ bool readPk(const std::string& raw, Peaks& p) {
   return true;
 }
 
-void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double sr, Peaks& p, int n = 2000) {
-  const size_t m = L.size();
-  p.frames = (double)m;
-  p.sr = sr;
-  p.mm.assign(2 * n, 0);
-  if (!m) return;
-  for (int i = 0; i < n; ++i) {
-    size_t a = m * i / n, b = std::max(a + 1, m * (i + 1) / n);
-    float lo = 0, hi = 0;
-    for (size_t k = a; k < b && k < m; ++k) {
-      float x = 0.5f * (L[k] + (R.empty() ? L[k] : R[k]));
-      lo = std::min(lo, x);
-      hi = std::max(hi, x);
-    }
-    p.mm[2 * i] = (int16_t)std::lround(std::max(-1.f, lo) * 32767);
-    p.mm[2 * i + 1] = (int16_t)std::lround(std::min(1.f, hi) * 32767);
-  }
-}
-
 bool writeWav(const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int sr) {
   std::ofstream f(path, std::ios::binary);
   if (!f) return false;
@@ -987,6 +968,29 @@ bool Song::outLoops(int t, const std::string& out) const {
   return true;
 }
 
+void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double sr, Peaks& p, int n) {
+  const size_t m = L.size();
+  const bool st = R.size() >= m && m;
+  auto lv = std::make_shared<al::dsp::PeakLevels>();
+  lv->build(L.data(), st ? R.data() : nullptr, m);
+  p.levels = std::move(lv);
+  if (p.n() > 0) return;
+  p.frames = (double)m;
+  p.sr = sr;
+  p.mm.assign(2 * (size_t)n, 0);
+  if (!m) return;
+  std::vector<float> x;
+  for (int i = 0; i < n; ++i) {
+    const size_t a = m * i / n, b = std::max(a + 1, m * (i + 1) / n);
+    x.assign(L.begin() + a, L.begin() + b);
+    if (st) for (size_t k = a; k < b; ++k) x[k - a] = 0.5f * (L[k] + R[k]);
+    float lo, hi;
+    al::dsp::minMax(x.data(), x.size(), lo, hi);
+    p.mm[2 * i] = al::dsp::peak16(lo);
+    p.mm[2 * i + 1] = al::dsp::peak16(hi);
+  }
+}
+
 int Song::writeAudio(const std::string& dir, std::string& err) {
   // task NGP2: the first folder is the song's audio folder for good (the engine's scene and new audio use it); a later
   // call with another folder (an analysis) decodes what is missing there and keeps whole paths
@@ -1009,7 +1013,7 @@ int Song::writeAudio(const std::string& dir, std::string& err) {
     for (char c : id) fname += std::isalnum((unsigned char)c) || c == '_' || c == '-' ? c : '_';
     fname = "a_" + fname + ".wav";
     if (!writeWav(dir + "/" + fname, L, R, (int)rate)) { err = "cannot write " + fname; continue; }
-    if (!peaks.count(id)) peaksFrom(L, R, rate, peaks[id]);
+    peaksFrom(L, R, rate, peaks[id]);
     if (own) fWav[id] = fname;
     else { auto u = std::filesystem::absolute(std::filesystem::u8path(dir + "/" + fname), ec).u8string(); fWav[id] = std::string(u.begin(), u.end()); }
     ++n;

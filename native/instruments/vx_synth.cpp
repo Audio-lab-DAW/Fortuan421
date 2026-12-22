@@ -24,6 +24,7 @@
 #include <cstring>
 #include <mutex>
 #include <vector>
+#include "../dsp/al_biquad.h"
 #include "inst_dsp.h"
 #include "instrument.h"
 #include "vx_kit_io.h"
@@ -265,15 +266,11 @@ private:
     struct Trk { bool ok = false; int rng = -1, q = 1, maxL = 0, minL = 2, W = 0, hop = 4; double hopMs = 0, sd = 12000, fmin = 85, fmax = 700;
         double a[5] = {0}, b[5] = {0}, s[8] = {0}; std::vector<double> y, d, r; long e = 0, dc = 0, k = 0, n = 0;
         double ss = 0, sdf = 0, px = 0, f = 0, ap = 1, db = -120, hf = 0; };
-    static void lpc(double sr, double fc, double Q, double* c) {
-        const double w = kTau * fc / sr, co = std::cos(w), si = std::sin(w), al = si / (2 * Q), a0 = 1 + al;
-        c[0] = (1 - co) / 2 / a0; c[1] = (1 - co) / a0; c[2] = (1 - co) / 2 / a0; c[3] = -2 * co / a0; c[4] = (1 - al) / a0;
-    }
     void trkInit() {
         Trk& T = tk_; const double R[3][2] = {{65, 400}, {85, 700}, {140, 1100}};
         T.rng = rng_; T.fmin = R[rng_][0]; T.fmax = R[rng_][1]; T.hopMs = hopS() * 1000;
         T.q = std::max(1, (int)std::lround(sr_ / 12000)); T.sd = sr_ / T.q;
-        const double fc = std::min(4000.0, .4 * sr_ / T.q); lpc(sr_, fc, .5412, T.a); lpc(sr_, fc, 1.3066, T.b);
+        const double fc = std::min(4000.0, .4 * sr_ / T.q); al::dsp::Biquad::lowpass(fc, .5412, sr_).coefs(T.a); al::dsp::Biquad::lowpass(fc, 1.3066, sr_).coefs(T.b);
         T.maxL = std::min((int)T.d.size() - 3, (int)std::ceil(T.sd / T.fmin)); T.minL = std::max(2, (int)std::floor(T.sd / T.fmax)); T.W = T.maxL;
         T.hop = std::max(4, (int)std::lround(T.sd * T.hopMs / 1000));
         std::memset(T.s, 0, sizeof T.s); std::fill(T.y.begin(), T.y.end(), 0.0);
