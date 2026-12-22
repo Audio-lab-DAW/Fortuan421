@@ -53,6 +53,7 @@ std::string pct(double v) { char t[16]; std::snprintf(t, sizeof t, "%d%%", (int)
 
 void ArrangeScreen::setTool(Tool t) {
   if (t != Tool::Pointer && fAudioBar) fAudioBar->close();
+  if (t != tool && inClip) inClip->close();
   tool = t;
   if (fToolBtn) fToolBtn->setOn(t == Tool::Scissors);
   if (t != Tool::Warp) warpClip.clear();
@@ -128,6 +129,7 @@ void ArrangeScreen::edited(bool reload) {
   fMixer->songChanged();
   if (fClipBar) fClipBar->sync();
   if (fAudioBar) fAudioBar->sync();
+  if (inClip) inClip->sync();
   if (fWarpBar) fWarpBar->sync();
 }
 
@@ -1019,7 +1021,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     fClipId = c.id;
     fB0 = beatAt(p.x());
     // task NGP8: a tool from outside (the Pitch tool) takes the press on a clip
-    if (fS->tool == ArrangeScreen::Tool::Pitch && fS->toolGesture && fS->toolGesture(0, c.id, p, clipRect(h.track, h.clip), e.mods, e.clicks)) {
+    if ((fS->tool == ArrangeScreen::Tool::Pitch || fS->editingIn(c.id)) && fS->toolGesture && fS->toolGesture(0, c.id, p, clipRect(h.track, h.clip), e.mods, e.clicks)) {
       fG = G::Hook;
       return true;
     }

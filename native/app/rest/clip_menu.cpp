@@ -869,10 +869,8 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     for (auto& s : sel) { int t; const song::Clip* k = clipOf(S, s, &t); same += k && !k->midi && t == ti; }
     m.add("Consolidate", [ap, sel] { consolidateClips(*ap, sel); }, "The selected clips of the track become one, without the track's devices").disabled = same < 2;
     m.add("Bounce in place", [ap, sel, id] { bounceInPlace(*ap, sel.empty() ? std::vector<std::string>{id} : sel); }, "New audio with the track's devices, on a track right below; the original is muted");
-    m.add("Pitch on the clip", [ap, A, id] {
-      A->select({id}, false);
-      if (A->tool == ui::ArrangeScreen::Tool::Pitch) A->setTool(ui::ArrangeScreen::Tool::Pointer);
-      ap->frame().cmds.run("cpt.tool");
+    m.add("Pitch on the clip", [A, id] {
+      if (A->toolGesture && !A->editingIn(id)) A->toolGesture(0, id, {}, {}, 0, 1);
     }, "Shows the notes that were sung or played: drag one to retune it");
     Menu n;
     for (int db : {-1, 0, -3, -6}) n.add("Peak to " + std::string(db ? "−" + std::to_string(-db) : "0") + " dBFS", [ap, sel, db] { normalizeClips(*ap, sel, db); });

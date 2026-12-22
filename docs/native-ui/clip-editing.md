@@ -67,3 +67,8 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 ## The audio clip editor inside the clip
 - `arrange/audio_bar.cpp`: a double-click on an audio clip zooms to it, grows its track, loops it and shows the round bar under it (the old app's task AED). A button runs the clip menu's entry of the same name (`ArrangeScreen::clipItems`), so both always do the same. ✕ or Escape puts the view and the loop back.
 - One editor at a time: the note editor, the warp view, another tool, another view or another song closes it.
+
+## The Pitch tool on the clip
+- `rest/pitch_bar.cpp` (the old app's task CPT): the clip's track grows and the clip turns into a dark piano roll with its notes as blobs. Drag up or down = retune, sideways = move in time, an end = stretch; Pen, Formant and Note gain change what a drag does; a double-click splits; the wheel scrolls the pitches; Escape lets the notes go, then closes.
+- The notes are `c.cd.pe.n` (`PeNote` in `rest/rest.h`), seconds of the recording after its warp. `rest/pitch_tool.cpp` renders them once with 421Thalamus' shifter (stage 25, `pitchEdit`).
+- An editor from outside the arrangement that lives inside a clip implements `ui::InClipEdit` (`arrange/arrange.h`) and sets `ArrangeScreen::inClip`.

@@ -23,7 +23,10 @@
 #include "json.h"
 #include "platform/fontmgr.h"
 #include "rest/audio_notes.h"
+#include "clipfx/pipeline.h"
 #include "rest/clip_menu.h"
+#include "rest/pitch_bar.h"
+#include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "song/engine.h"
 #include "song/song.h"
@@ -492,7 +495,8 @@ void testAudio(Rig& R) {
   }
   R.run("c2", "Pitch on the clip");
   R.settle();
-  check(R.A->tool == ui::ArrangeScreen::Tool::Pitch, "Pitch on the clip");
+  check(R.A->editingIn("c2"), "Pitch on the clip");
+  R.A->inClip->close();
   R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
   R.run("c2", "Find similar samples");
   R.settle();
@@ -662,6 +666,121 @@ void testEditor(Rig& R) {
   R.settle();
   check(B->clipId().empty(), "the note editor closes it");
 }
+
+// the Pitch tool on the clip: c2 is four plain tones C4 E4 G4 C5, a second each
+void testPitch(Rig& R) {
+  R.fresh();
+  song::Song*& S = R.S;
+  auto* B = static_cast<rest::PitchBar*>(R.A->inClip);
+  auto press = [&](const char* t) {
+    ui::View* v = Rig::find(B, t);
+    if (!v || v->hidden()) { check(false, std::string("no button \"") + t + "\" on the Pitch bar"); return; }
+    R.clickAt(v->winRect().centerX(), v->winRect().centerY());
+    R.settle();
+  };
+  auto at = [&](int n, double part = .5) { const SkRect r = R.A->timeline()->winRect(); const SkPoint p = B->spot(n, part); return SkPoint{r.left() + p.x(), r.top() + p.y()}; };
+  auto drag = [&](SkPoint a, float dx, float dy, uint32_t mods = 0) {
+    PointerEvent e;
+    e.kind = PointerEvent::Down; e.x = a.x(); e.y = a.y(); e.clicks = 1; e.mods = mods;
+    R.app->pointer(e);
+    for (int i = 1; i <= 8; ++i) { e.kind = PointerEvent::Move; e.x = a.x() + dx * i / 8; e.y = a.y() + dy * i / 8; R.app->pointer(e); R.frame(); }
+    e.kind = PointerEvent::Up;
+    R.app->pointer(e);
+    R.settle();
+  };
+  auto N = [&] { return rest::peNotes(R.val("c2")); };
+  const float row = R.A->rowHeight(1);
+  R.menu("c2");
+  check(R.click("Pitch on the clip") && B->clipId() == "c2", "Pitch on the clip opens it on the clip");
+  R.until([&] { return !B->busy(); });
+  std::string got;
+  for (auto& n : N()) got += std::to_string(n.p).substr(0, 5) + "@" + std::to_string(n.s).substr(0, 4) + "-" + std::to_string(n.e).substr(0, 4) + " ";
+  check(N().size() >= 4, "it finds the four notes (" + got + ")");  // the hard start of the last one may stand alone
+  R.settle();
+  if (N().size() < 4) return;
+  const int last = (int)N().size() - 1;
+  const size_t count = N().size();
+  check(R.A->rowHeight(1) > row * 1.5f && R.A->tool == ui::ArrangeScreen::Tool::Pointer, "the clip's track grows, the pointer stays the tool");
+  std::string all;
+  for (const char* t : {"Pitch", "Snap: C chromatic", "Flatten drift", "Vibrato 100%", "Pen", "Formant", "Note gain", "Split", "Join", "A/B", "Done ✓"}) {
+    ui::View* v = Rig::find(B, t);
+    if (!v || v->hidden() || v->winRect().right() > B->winRect().right() || v->winRect().left() < B->winRect().left()) all += std::string(t) + " ";
+  }
+  check(all.empty(), "the bar has every old button, inside its edges " + all);
+  R.shot("pitch");
+  R.A->zoomAt(3, 0);  // the keys cover the first note at the first zoom
+  R.settle();
+  const size_t steps = S->history().undoSteps().size();
+  const float semi = std::fabs(B->spot(1).y() - B->spot(0).y()) / 4;
+  drag(at(1), 0, -semi * 3);
+  check(N()[1].d == 3 && N()[0].d == 0 && S->history().undoSteps().size() == steps + 1, "a note dragged up: three semitones, one undo step (" + std::to_string(N()[1].d) + ")");
+  R.shot("pitch_moved");
+  drag(at(2), 90, 0);
+  check(N()[2].at(N()[2].e) < N()[3].s, "a note does not move over its neighbour");
+  drag(at(last, .999), -60, 0, kAlt);
+  check(N()[(size_t)last].k < 1 && N()[(size_t)last].t == 0, "its end dragged: shorter (" + std::to_string(N()[(size_t)last].k) + ")");
+  drag(at(last), 25, 0, kAlt);
+  check(N()[(size_t)last].t > .01, "now it has room: moved later (" + std::to_string(N()[(size_t)last].t) + " s)");
+  press("Formant");
+  drag(at(0), 0, -40);
+  press("Note gain");
+  drag(at(0), 0, 30);
+  check(std::fabs(N()[0].fm - 3.2) < .11 && std::fabs(N()[0].g + 6) < .21 && N()[0].d == 0, "Formant and Note gain change what a drag does");
+  press("Pen");
+  drag(at(0, .3), 40, -semi);
+  check(!N()[0].pl.empty(), "the pen draws a pitch line");
+  drag(at(0, .3), 40, -semi, kAlt);
+  check(N()[0].pl.empty(), "Alt rubs it out");
+  press("Pitch");
+  press("Flatten drift");
+  check(N()[0].dr == 1 && N()[1].dr == 0, "Flatten drift on the picked note");
+  press("Vibrato 100%");
+  check(R.click("50%") && N()[0].vb == .5, "Vibrato 50%");
+  R.clickAt(at(1, .6).x(), at(1, .6).y());
+  R.clickAt(at(1, .6).x(), at(1, .6).y(), 0, 2);
+  R.settle();
+  check(N().size() == count + 1 && N()[1].d == 3 && N()[2].d == 3, "a double-click splits a note");
+  { PointerEvent e; const SkPoint p = at(1); e.kind = PointerEvent::Down; e.x = p.x(); e.y = p.y(); e.mods = kShift; R.app->pointer(e); e.kind = PointerEvent::Up; R.app->pointer(e); R.settle(); }
+  check(B->picked().size() == 2, "Shift-click picks one more");
+  press("Join");
+  check(N().size() == count && N()[1].d == 3, "Join puts them together again");
+  R.clickAt(at(1).x(), at(1).y());
+  R.settle();
+  press("Snap: C chromatic");
+  if (ui::View* v = R.findTop("Scale: chromatic")) { const SkRect r = v->winRect(); R.at(PointerEvent::Move, r.centerX(), r.centerY()); R.settle(.1); }
+  check(R.click("major") && R.val("c2").get("cd").get("pe").get("sc").str() == "major", "a scale of its own");
+  press("Snap: C major");
+  R.shot("pitch_snap");
+  R.app->ui().closeLayersAbove(nullptr);
+  R.settle();
+  press("A/B");
+  check(!rest::peActive(R.val("c2")), "A/B: the original");
+  press("A/B: original");
+  check(rest::peActive(R.val("c2")), "and back");
+  R.shot("pitch_edited");
+  { const auto j = clipfx::parseClip(R.val("c2"), 120);
+    clipfx::Buf rec;
+    clipfx::readWav(S->wavPath(R.clip("c2")->buf), rec);
+    const auto out = rest::peFind(clipfx::renderClip(j, rec).ch[0], rec.sr);
+    std::string got;
+    bool g4 = false;
+    for (auto& n : out) { got += std::to_string(n.p).substr(0, 5) + "@" + std::to_string(n.s).substr(0, 4) + "-" + std::to_string(n.e).substr(0, 4) + " "; g4 = g4 || (std::fabs(n.p - 67) < .3 && n.s > .9 && n.s < 1.15); }
+    check(g4 && !out.empty() && std::fabs(out.back().p - 72) < .3 && out.back().s > 3.01 && out.back().e < 3.99, "it sounds like that: E4 sings G4, the last note is later and shorter (" + got + ")"); }
+  KeyEvent esc;
+  esc.down = true;
+  esc.key = Key::Escape;
+  R.app->key(esc);
+  check(B->clipId() == "c2" && B->picked().empty(), "Escape first lets the notes go");
+  R.app->key(esc);
+  R.settle();
+  check(B->clipId().empty() && B->hidden() && R.A->rowHeight(1) == row, "then closes it");
+  R.app->frame().cmds.run("cpt.tool");
+  R.settle();
+  check(B->clipId() == "c2", "the Pitch tool opens the picked clip");
+  press("Done ✓");
+  check(B->clipId().empty() && R.A->tool == ui::ArrangeScreen::Tool::Pitch, "Done closes it, the tool stays for the next clip");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -689,6 +808,7 @@ int main(int argc, char** argv) {
     testShared(R);
     testWindows(R);
     testEditor(R);
+    testPitch(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

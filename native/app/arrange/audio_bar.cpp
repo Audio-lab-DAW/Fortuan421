@@ -96,6 +96,7 @@ bool AudioBar::open(const std::string& id) {
   if (!S || id == fId || !S->findClip(id, t, c)) return id == fId && !id.empty();
   if (S->tracks[t].clips[c].midi || S->tracks[t].clips[c].buf.empty()) return false;
   if (PianoRoll* R = fS->pianoRoll(); R && R->isOpen() && R->inClip) R->close();  // one editor in a clip at a time
+  if (fS->inClip) fS->inClip->close();
   if (fS->tool != ArrangeScreen::Tool::Pointer) fS->setTool(ArrangeScreen::Tool::Pointer);
   if (fId.empty()) fSaved = fS->fV;
   else fS->fV.rowH = fSaved.rowH;  // every fit starts from the track height from before

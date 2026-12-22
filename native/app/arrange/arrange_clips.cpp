@@ -26,6 +26,7 @@ void ArrangeScreen::layoutMode() {
 void ArrangeScreen::setMode(Mode m) {
   if (m == fMode) return;
   if (fAudioBar) fAudioBar->close();
+  if (inClip) inClip->close();
   if (fMode == Mode::Live) fLive->deactivate();
   fMode = m;
   layoutMode();

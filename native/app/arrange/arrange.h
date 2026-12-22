@@ -74,6 +74,22 @@ class MixerPanel;
 class AutoEditor;
 class PianoRoll;
 
+// an editor inside an audio clip that comes from outside the arrangement: its track grows, it draws on the clip and gets the
+// presses there first
+struct InClipEdit {
+  virtual ~InClipEdit() = default;
+  virtual const std::string& clipId() const = 0;  // "" = closed
+  virtual int track() const = 0;                  // -1 = closed
+  virtual float rowH() const = 0;
+  virtual void place() = 0;                       // the view moved
+  virtual void sync() = 0;                        // the song changed
+  virtual bool escape() = 0;                      // false = nothing open
+  virtual bool wheel(SkPoint p, float dy) = 0;    // false = not over it
+  virtual void paintClip(SkCanvas* c, const Ctx& x) = 0;
+  virtual bool press(int phase, SkPoint p, uint32_t mods, int clicks) = 0;
+  virtual void close() = 0;
+};
+
 class ArrangeScreen : public View, public ClipsHost {
  public:
   explicit ArrangeScreen(std::unique_ptr<song::Engine> engine);
@@ -94,6 +110,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool playing() const { return fEngine->playing(); }
   double beatNow() const { return fBeat; }
   double cursor() const { return fCursor; }
+  double playBeat() const { return fBeat; }  // where the playhead is
   void setBpm(double b);
   void toggleTrack(int track, const char* key);  // "mute" | "solo"
   // stage 8: the Mixer floats over the arrangement (X or the top bar's Mixer button)
@@ -252,6 +269,9 @@ class ArrangeScreen : public View, public ClipsHost {
   // task NGP8: a tool whose gestures live outside the arrangement (the Pitch tool): phase 0 press, 1 drag, 2 up, on an audio
   // clip (its rectangle in the timeline); false on the press = the arrangement handles it as the pointer would
   std::function<bool(int phase, const std::string& clipId, SkPoint p, const SkRect& clip, uint32_t mods, int clicks)> toolGesture;
+  InClipEdit* inClip = nullptr;   // an editor that lives inside an audio clip (the Pitch tool, rest/pitch_bar.cpp)
+  bool editingIn(const std::string& clipId) const { return inClip && !clipId.empty() && inClip->clipId() == clipId; }
+  void rowsChanged() { updateRows(); viewChanged(); }
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }

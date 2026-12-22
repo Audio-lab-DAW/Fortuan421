@@ -95,6 +95,7 @@ float ArrangeScreen::rowHeight(int t) const {
   float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
   if (!hdrShow[HdrButtons] && h > 60) h -= 19;  // task WLP: no button row under the volume: shorter tracks
   if (!collapsed) h = std::round(h * fTrackScale);
+  if (inClip && t == inClip->track()) return std::max(h, inClip->rowH());
   if (fAudioBar && t == fAudioBar->track()) return std::max(h, fAudioBar->rowH());
   if (fWarpBar && t == fWarpBar->track()) return std::max(h, wzH > 0 ? wzH : 180.f);
   if (t == pianoRow) return std::max(h, picH > 0 ? picH : 260.f);  // task WLP5b: the note editor inside this track's clip  // task WLP: the warp view's clip grows tall (the page's wzTall)
@@ -182,6 +183,7 @@ bool ArrangeScreen::editingAudio() const { return fAudioBar && !fAudioBar->clipI
 
 bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
   fAudioBar->close();
+  if (inClip) inClip->close();
   if (tool == Tool::Warp) setTool(Tool::Pointer);  // task WLP5b: the warp view and the note editor are never open together
   if (!fPiano->openClip(clipId)) return false;
   int ti, ci;
@@ -264,6 +266,7 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
   if (fAudioBar) fAudioBar->close();
+  if (inClip) inClip->close();
   if (playing()) fEngine->stop();
   if (fPiano && !fPiano->clipId.empty()) fPiano->close();
   fSong = std::move(s);
@@ -342,6 +345,7 @@ void ArrangeScreen::viewChanged() {
   if (fDockOn) fDock->invalidate();
   if (fPiano) fPiano->syncFromArrange();
   if (fAudioBar) fAudioBar->place();
+  if (inClip) inClip->place();
   if (fWarpBar) fWarpBar->place();
   if (chordRow && !chordRow->hidden()) chordRow->invalidate();
 }
@@ -555,6 +559,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Delete:
     case Key::Backspace: deleteSelection(); return true;
     case Key::Escape:
+      if (inClip && inClip->escape()) return true;
       if (editingAudio()) { fAudioBar->close(); return true; }
       setTool(Tool::Pointer); select({}, false); return true;
     case Key::C: setTool(tool == Tool::Scissors ? Tool::Pointer : Tool::Scissors); return true;
@@ -759,6 +764,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
   }
+  if (fS->inClip && fS->inClip->track() >= 0) fS->inClip->paintClip(c, x);
   if (fS->timelineOver) fS->timelineOver(c, bounds(), fS->fV.x0, fS->fV.ppb);
 }
 
@@ -803,6 +809,7 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
     return true;
   }
   dy = e.dy;
+  if (!m && fS->inClip && std::fabs(dy) > std::fabs(dx) && fS->inClip->wheel(p, dy)) return true;
   if (m && m == w.side && dx == 0) { dx = dy; dy = 0; }
   fS->scrollBy(-dx / fS->fV.ppb, -dy);
   return true;
