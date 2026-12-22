@@ -257,19 +257,22 @@ bool Song::setFades(const std::string& id, double fi, double fo, bool live) {
   return done(t, live);
 }
 
-void cutClip(const Value& c, double loc, Value& a, Value& b) {
+void cutClipBy(const Value& c, double loc, Value& a, Value& b) {
   const double len = num(c.get("len"), 4);
-  a = b = without(without(c, "rg"), "rgL");
-  b = with(b, "id", Str(rid()));
-  b = with(b, "start", N(num(c.get("start")) + loc));
-  b = with(b, "len", N(len - loc));
-  b = with(b, "off", N(num(c.get("off")) + loc));
+  a = without(without(c, "rg"), "rgL");
+  b = with(with(with(with(a, "id", Str(rid())), "start", N(num(c.get("start")) + loc)), "len", N(len - loc)), "off", N(num(c.get("off")) + loc));
   a = with(a, "len", N(loc));
   if (!isMidi(c)) {
     a = with(with(a, "fo", N(0)), "fi", N(std::min(num(c.get("fi")), loc)));
     b = with(with(b, "fi", N(0)), "fo", N(std::min(num(c.get("fo")), len - loc)));
   }
   splitEnv(a, b, loc);
+}
+bool Song::cutClip(const Value& c, double at, Value& a, Value& b) {
+  const double loc = at - num(c.get("start"));
+  if (loc <= 0.01 || loc >= num(c.get("len"), 4) - 0.01) return false;
+  cutClipBy(c, loc, a, b);
+  return true;
 }
 
 int Song::splitClips(const std::vector<std::string>& ids, double at) {
@@ -280,11 +283,9 @@ int Song::splitClips(const std::vector<std::string>& ids, double at) {
     std::vector<Value> cl = items(T.at(i).get("clips")), out;
     bool any = false;
     for (Value c : cl) {
-      double s = num(c.get("start")), len = num(c.get("len"), 4), loc = at - s;
-      bool pick = std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end();
-      if (!pick || loc <= 0.01 || loc >= len - 0.01) { out.push_back(c); continue; }
+      const bool pick = std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end();
       Value a, b;
-      cutClip(c, loc, a, b);
+      if (!pick || !cutClip(c, at, a, b)) { out.push_back(c); continue; }
       out.push_back(a);
       out.push_back(b);
       any = true;
@@ -1058,6 +1059,32 @@ std::vector<std::string> Song::sendLinks() const {
 
 // ---------------------------------------------------------------------------------------------------- new audio (stage 16)
 namespace fn::song {
+namespace {
+Value audioTrack(const std::string& name) {
+  fm::ObjBuilder n;
+  n.set(K("id"), Str("t" + rid()));
+  n.set(K("name"), Str(name));
+  n.set(K("kind"), Str("audio"));
+  n.set(K("color"), Str("#4cc9f0"));
+  n.set(K("vol"), N(0.8));
+  n.set(K("pan"), N(0));
+  n.set(K("fx"), fm::emptyArr());
+  n.set(K("clips"), fm::emptyArr());
+  return n.build();
+}
+Value audioClip(const std::string& id, const std::string& name, double beat, double lenB, const std::string& buf, double secs) {
+  fm::ObjBuilder c;
+  c.set(K("id"), Str(id));
+  c.set(K("name"), Str(name.empty() ? "Audio" : name));
+  c.set(K("start"), N(std::max(0.0, beat)));
+  c.set(K("len"), N(lenB));
+  c.set(K("off"), N(0));
+  c.set(K("buf"), Str(buf));
+  c.set(K("dur"), N(secs));
+  return c.build();
+}
+}  // namespace
+
 std::string Song::addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut) {
   auto a = audio.find(buf);
   if (a == audio.end() || a->second.sr <= 0) return "";
@@ -1068,33 +1095,45 @@ std::string Song::addAudioClip(int track, const std::string& buf, double beat, c
   const bool midi = ti >= 0 && ti < (int)T.size() && (fm::scene::truthy(T[ti].get("inst")) || text(T[ti].get("kind")) == "group" ||
                                                        text(T[ti].get("kind")) == "return");
   if (ti < 0 || ti >= (int)T.size() || midi) {
-    fm::ObjBuilder n;
-    n.set(K("id"), Str("t" + rid()));
-    n.set(K("name"), Str(name.empty() ? "Audio" : name));
-    n.set(K("kind"), Str("audio"));
-    n.set(K("color"), Str("#4cc9f0"));
-    n.set(K("vol"), N(0.8));
-    n.set(K("pan"), N(0));
-    n.set(K("fx"), fm::emptyArr());
-    n.set(K("clips"), fm::emptyArr());
-    T.push_back(n.build());
+    T.push_back(audioTrack(name.empty() ? "Audio" : name));
     ti = (int)T.size() - 1;
     t.set(tracksP(), fm::makeArr(std::vector<Value>(T)));
   }
   std::vector<Value> cl = items(T[ti].get("clips"));
   std::string id = rid();
-  fm::ObjBuilder c;
-  c.set(K("id"), Str(id));
-  c.set(K("name"), Str(name.empty() ? "Audio" : name));
-  c.set(K("start"), N(std::max(0.0, beat)));
-  c.set(K("len"), N(lenB));
-  c.set(K("off"), N(0));
-  c.set(K("buf"), Str(buf));
-  c.set(K("dur"), N(secs));
-  cl.push_back(c.build());
+  cl.push_back(audioClip(id, name, beat, lenB, buf, secs));
   t.set(clipsP(ti), fm::makeArr(std::move(cl)));
   if (!done(t, false)) return "";
   if (trackOut) *trackOut = ti;
+  return id;
+}
+
+std::string Song::addAudioTrack(int after, const std::string& trackName, const std::string& buf, double beat, const std::string& clipName,
+                                const char* label, int* trackOut) {
+  auto a = audio.find(buf);
+  if (a == audio.end() || a->second.sr <= 0) return "";
+  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, secs * bpm / 60.0);
+  fm::Tx t = tx(label, false);
+  std::vector<Value> T = items(t.root().get("tracks"));
+  size_t at = T.size();
+  std::string group;
+  if (after >= 0 && after < (int)T.size()) {
+    const Value& prev = T[(size_t)after];
+    at = (size_t)after + 1;
+    if (text(prev.get("kind")) == "group") {
+      group = text(prev.get("id"));
+      while (at < T.size() && text(T[at].get("grp")) == group) ++at;
+    } else {
+      group = text(prev.get("grp"));
+    }
+  }
+  const std::string id = rid();
+  Value n = fm::objWith(audioTrack(trackName), K("clips"), fm::makeArr({audioClip(id, clipName, beat, lenB, buf, secs)}));
+  if (!group.empty()) n = fm::objWith(n, K("grp"), Str(group));
+  T.insert(T.begin() + (long)at, n);
+  t.set(tracksP(), fm::makeArr(std::move(T)));
+  if (!done(t, false)) return "";
+  if (trackOut) *trackOut = (int)at;
   return id;
 }
 

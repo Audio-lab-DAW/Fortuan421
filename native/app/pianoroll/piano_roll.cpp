@@ -401,6 +401,11 @@ void PianoRoll::pushToArrange() {
   fS->viewChanged();
 }
 
+void PianoRoll::keyPlayed(int p, bool on) {
+  preview(p, on ? 0.8f : 0, on);
+  if (!trackId.empty()) fS->played(trackId, p, on ? 0.8f : 0, on, 0);  // Capture, Record
+}
+
 void PianoRoll::notePlayed(int p, float v, bool on) {
   const double t = now();
   if (on) {
@@ -802,7 +807,7 @@ bool PianoRoll::key(const KeyEvent& e) {
       if (hit) {
         if (e.repeat) return true;
         for (auto& h : fHeld) if (h.first == e.key) return true;
-        for (int x : ps) { preview(x, 0.8f, true); notePlayed(x, 0.8f, true); }
+        for (int x : ps) keyPlayed(x, true);
         fHeld.push_back({e.key, ps});
         fCanvas->invalidate();
         return true;
@@ -816,7 +821,7 @@ bool PianoRoll::key(const KeyEvent& e) {
       unsigned mask = scale > 0 ? pr::scales()[scale].mask : 0xFFF;
       if (scaleLock && scale > 0) p = pr::snapToScale(p, root, mask);
       std::vector<int> ps = chords ? pr::chordOf(p, root, mask, 3) : std::vector<int>{p};
-      for (int x : ps) { preview(x, 0.8f, true); notePlayed(x, 0.8f, true); }
+      for (int x : ps) keyPlayed(x, true);
       fHeld.push_back({e.key, ps});
       fCanvas->pressedKey = p;
       fCanvas->invalidate();
@@ -858,7 +863,7 @@ bool PianoRoll::key(const KeyEvent& e) {
 bool PianoRoll::keyUp(const KeyEvent& e) {
   for (size_t i = 0; i < fHeld.size(); ++i)
     if (fHeld[i].first == e.key) {
-      for (int p : fHeld[i].second) { preview(p, 0, false); notePlayed(p, 0, false); }
+      for (int p : fHeld[i].second) keyPlayed(p, false);
       fHeld.erase(fHeld.begin() + i);
       fCanvas->pressedKey = -1;
       fCanvas->invalidate();

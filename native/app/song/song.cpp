@@ -310,7 +310,7 @@ double Song::vcaGain(const Track& t) const {
   return 1;
 }
 
-Clip Song::readClip(const Value& c) const {
+Clip Song::clipFrom(const Value& c) {
   Clip x;
   x.id = text(c.get("id"));
   x.name = text(c.get("name"));
@@ -413,9 +413,17 @@ void Song::rebuild() {
         if (lab.isStr()) l.label = text(lab);
         else { const Knob kn = findKnob(T, id); l.label = kn ? kn.name() : id; }
         l.off = truthy(S.get("pautoOff").get(id));
+      } else if (key.rfind("tk:", 0) == 0) {  // a take lane: shown while the track has takes (arrange/takes.h)
+        if (!t.get("tk").isObj() && !t.get("tk").isArr()) continue;
+        l.take = std::max(0, std::atoi(key.c_str() + 3));
+        l.label = "Take";
+        const Value sets = t.get("tk"), P = (sets.isArr() ? sets.at(0) : sets).get("P");
+        int no = l.take;
+        for (size_t z = 0; z < P.size(); ++z) if ((int)num(P.at(z).get("k")) == l.take) no = (int)z + 1;
+        l.label += " " + std::to_string(no);
       } else {
         auto it = names.find(key);
-        if (it == names.end()) continue;  // tk:/+ lanes and others come with later stages
+        if (it == names.end()) continue;  // others are not shown
         l.label = it->second;
       }
       k.lanes.push_back(l);
@@ -435,7 +443,7 @@ void Song::rebuild() {
     Value C = t.get("clips");
     for (size_t j = 0; j < C.size(); ++j) {
       Value c = C.at(j);
-      Clip x = readClip(c);
+      Clip x = clipFrom(c);
       endBeat = std::max(endBeat, x.start + x.len);
       k.clips.push_back(std::move(x));
     }
@@ -820,7 +828,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
           if (t.id != id) continue;
           std::vector<Clip> launched;
           const auto* p = played(id);
-          if (p) for (const Value& v : *p) launched.push_back(readClip(v));
+          if (p) for (const Value& v : *p) launched.push_back(clipFrom(v));
           for (const Clip& c : p ? launched : t.clips) {
             auto w = fWav.find(c.buf);
             const std::string cid = p ? c.id.substr(0, c.id.find('~')) : c.id;  // a launcher copy is "<clip>~<n>"

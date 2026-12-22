@@ -214,7 +214,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   pill(c, x, rect(Solo), "S", fSolo, hot(Solo), !live, 0xff3b9be0);
   {
     SkRect r = rect(Rec);
-    pill(c, x, r, "", false, hot(Rec), !live);
+    pill(c, x, r, "", armed && armed(), hot(Rec), !live, 0xffd8404a);
     c->drawCircle(r.centerX(), r.centerY(), 4, fill(live ? 0xffe6e8ee : x.th.dis));
   }
   pill(c, x, rect(Phase), "\xC3\x98", fPhase, hot(Phase), !live);

@@ -141,6 +141,20 @@ class ArrangeScreen : public View, public ClipsHost {
   void trackMenu(int track, SkPoint at);
   void clipMenu(const std::string& id, SkPoint at);
   void laneMenu(int track, int lane, SkPoint at);
+  // task RECB: take lanes (arrange/take_lanes.cpp; the song edits are in arrange/takes.h)
+  struct TakeRow {  // one take of one set, as its lane draws it
+    std::string set, name;
+    int k = 0;
+    double x0 = 0, x1 = 0;                                       // song beats
+    std::vector<song::Clip> clips;
+    std::vector<std::pair<double, double>> used;                 // the parts the track plays
+    int lo = 60, hi = 60;                                        // the set's pitches
+  };
+  const std::vector<TakeRow>& takeRows(int track);
+  void takeLaneMenu(int track, int k, double beat, SkPoint at);
+  void takesMenu(int track, std::vector<MenuItem>& out);         // the track's and the comp clips' menu entries
+  bool useTake(int track, int k, double beat, double a, double b);  // a..b from take k; the set is the one at `beat`
+  std::function<void(std::vector<MenuItem>&)> takeMenuExtra;     // Record adds its switch
   void shapeMenu(int track, int lane, const std::string& clipId, int seg, SkPoint at);  // a line's shape (right-click)
   void openAutoEditor(int track, int lane, const std::string& clipId);                 // the Automation editor window
   void laneRemoveAsk(int track, int lane, SkPoint at);
@@ -208,7 +222,21 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
   std::function<void(int track)> onEditTrack;       // task WLP2: the header's e button (AppCore shows the devices dock)
-  std::string armTrack;                             // task WLP2: the header's record button (lit on this track id)
+  // task RECB: the armed tracks (the headers' record buttons, the Push and MIDI keyboards share this one list): Record goes
+  // to all of them, MIDI keyboards play the armed instruments. Not part of the song.
+  const std::set<std::string>& armedTracks() const { return fArmed; }
+  bool armed(const std::string& id) const { return fArmed.count(id) > 0; }
+  void arm(const std::string& id, bool on);
+  void disarmAll();
+  std::function<void()> onArmed;                            // the list changed (input monitoring follows)
+  std::function<void(int track, SkPoint at)> onArmMenu;     // right-click on a record button
+  std::function<void(SkCanvas*, const SkRect& area)> recordOver;  // the running take, over the timeline
+  // a note was played (MIDI keyboard, Push, keyboard piano), `age` seconds ago: Capture and Record hear it
+  void played(const std::string& track, int p, float v, bool on, double age);
+  std::function<void(const std::string& track, int p, float v, bool on, double age)> onPlayed;
+  // each played note at the song beat it was heard (latency taken off; not finite while stopped), before Record gets it;
+  // true = taken (a clip slot records it), then it stays out of the arrangement
+  std::function<bool(const std::string& track, int p, float v, bool on, double beat, int pass)> noteTap;
   std::function<void(const std::string& id)> onCommand;  // task WLP2: runs an app command (the + Audio / + Instrument buttons)
   bool collapsed = false;                           // task WLP2: every row thin (the corner's collapse button)
   void setCollapsed(bool on);
@@ -264,6 +292,7 @@ class ArrangeScreen : public View, public ClipsHost {
   Button* archiveButton() const { return fArchBtn; }
   ClipBar* clipBar() const { return fClipBar; }
   WarpBar* warpBar() const { return fWarpBar; }
+  SkPoint recordMenuAt() const { const SkRect r = fRecordB ? fRecordB->winRect() : SkRect::MakeEmpty(); return {r.left(), r.top() - 4}; }
   Button* recButton() const { return fRecBtn; }
 
   // ---- stage 11: Clips view, loop dock, Live view, Latency
@@ -354,6 +383,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<int> fClipboardRows;
   void updateLiveValues(double beat, bool numbers = true);  // numbers: the headers show the new values now
   std::set<std::pair<int, int>> fLiveDirty;                  // lanes (track, lane) whose shown number is old
+  std::set<std::string> fArmed;
+  struct TakeCache { fm::Value tk, clips; std::vector<TakeRow> rows; };
+  std::unordered_map<std::string, TakeCache> fTakeRows;          // by track id, while the lanes are shown
   struct Rec {
     bool active = false, held = false;
     int track = -1;
@@ -389,7 +421,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unique_ptr<View> fBottomOwn;
   ArrMapPanel* fMap = nullptr;
   CpuMeter* fCpu = nullptr;
-  Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr;
+  Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr, *fRecordB = nullptr;
   LocatorLcd *fLocL = nullptr, *fLocR = nullptr;
   friend class LocatorLcd;
   friend class ArrMapPanel;
@@ -431,6 +463,9 @@ class ArrTimeline : public View {
   void paintLivePlaying(SkCanvas* c, const Ctx& x);
   void drawLane(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h, double b0, double b1);
   bool lanePointer(const PointerEvent& e, SkPoint p, const ArrHit& h);
+  void drawTakeLane(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h);
+  bool takePointer(const PointerEvent& e, SkPoint p, int ti, int li);  // press on a take lane
+  void takeDrag(const PointerEvent& e, SkPoint p);
   float laneY(double v, float top, float h) const { return top + 4 + float(1 - v) * (h - 8); }
   double laneV(float y, float top, float h) const { return std::clamp(1.0 - (y - top - 4) / std::max(1.f, h - 8), 0.0, 1.0); }
   ArrangeScreen* fS;
@@ -440,8 +475,10 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend, Hook } fG = G::None;
+  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend, Hook, Take } fG = G::None;
   int fSegIdx = -1;
+  int fTakeK = -1;                          // the take swiped across, from fB0 to fTakeB
+  double fTakeB = 0;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fRow0 = 0, fLaneTrack = -1, fLaneIdx = -1, fDotIdx = -1;

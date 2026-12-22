@@ -9,6 +9,7 @@
 #include "arrange/draw_util.h"
 #include "edits.h"
 #include "frame/json.h"
+#include "arrange/takes.h"
 #include "pianoroll/piano_roll.h"
 #include "yoga/Yoga.h"
 
@@ -465,44 +466,6 @@ bool ArrChordRow::pointer(const PointerEvent& e, SkPoint p) {
 
 // =====================================================================================================================
 // the arrangement's menus
-namespace {
-// loop-record takes: the comp's clips rebuilt from t.tk (the page's ltTkApply)
-bool applyTakes(song::Song* S, int ti, const pr::Takes& T, const char* label) {
-  const double F = 0.015;
-  return S->editTrack(ti, label, [&](Value& t) {
-    std::vector<Value> cs = items(t.get("clips")), keep;
-    Value tp;
-    for (auto& c : cs) { if (c.get("ltTk").str() == T.id) { if (tp.isNull()) tp = c; } else keep.push_back(c); }
-    std::string base = T.name;
-    if (base.size() > 5 && base.compare(base.size() - 5, 5, " take") == 0) base.resize(base.size() - 5);
-    for (size_t i = 0; i < T.comp.size(); ++i) {
-      const auto& s = T.comp[i];
-      const double L = s.x1 - s.x0;
-      const bool lf = i > 0 && std::fabs(T.comp[i - 1].x1 - s.x0) < 1e-9, rt = i + 1 < T.comp.size() && std::fabs(T.comp[i + 1].x0 - s.x1) < 1e-9;
-      int num1 = 1;
-      for (size_t j = 0; j < T.P.size(); ++j) if (T.P[j].k == s.k) num1 = (int)j + 1;
-      Value c = fm::emptyObj();
-      c = with(c, "id", Value::str(fm::edits::newId()));
-      c = with(c, "name", Value::str(base + " · take " + std::to_string(num1)));
-      c = with(c, "start", Value::num(T.a + s.x0));
-      c = with(c, "len", Value::num(L));
-      c = with(c, "off", Value::num(T.o + (s.k - 1) * T.L + s.x0));
-      c = with(c, "buf", Value::str(T.buf));
-      c = with(c, "dur", Value::num(T.dur));
-      c = with(c, "gain", Value::num(tp.isObj() ? num(tp.get("gain")) : 0));
-      c = with(c, "fi", Value::num(lf ? std::min(F, L / 4) : 0));
-      c = with(c, "fo", Value::num(rt ? std::min(F, L / 4) : 0));
-      c = with(c, "ltTk", Value::str(T.id));
-      c = with(c, "ltPass", Value::num(s.k));
-      keep.push_back(c);
-    }
-    t = with(t, "clips", fm::makeArr(std::move(keep)));
-    t = with(t, "tk", pr::takesValue(T));
-    return true;
-  });
-}
-}  // namespace
-
 void PianoRoll::trackMenuMore(int ti, std::vector<MenuItem>& out) {
   song::Song* S = fS->song();
   if (!S || ti < 0 || ti >= (int)S->tracks.size()) return;
@@ -558,30 +521,7 @@ void PianoRoll::trackMenuMore(int ti, std::vector<MenuItem>& out) {
     fo.kids.push_back(rb);
     out.push_back(fo);
   }
-  // loop-record takes
-  pr::Takes T = pr::takesFrom(tv.get("tk"));
-  if (T.ok()) {
-    MenuItem tk; tk.label = "Takes (" + std::to_string(T.P.size()) + ")";
-    for (size_t j = 0; j < T.P.size(); ++j) {
-      bool whole = T.comp.size() == 1 && T.comp[0].k == T.P[j].k;
-      MenuItem x; x.label = "Use take " + std::to_string(j + 1) + " (all of it)"; x.check = true; x.checked = whole;
-      x.run = [this, ti, T, k = T.P[j].k] { pr::Takes u = T; if (pr::takesUse(u, k, -1e9, 1e9) && applyTakes(fS->song(), ti, u, "Use take")) fS->edited(); };
-      tk.kids.push_back(x);
-    }
-    tk.kids.push_back({"-"});
-    MenuItem fl; fl.label = "Keep the comp, drop the takes";
-    fl.run = [this, ti, id = T.id] {
-      fS->song()->editTrack(ti, "Flatten takes", [&](Value& t) {
-        std::vector<Value> cs = items(t.get("clips"));
-        for (auto& c : cs) if (c.get("ltTk").str() == id) c = without(without(c, "ltTk"), "ltPass");
-        t = without(with(t, "clips", fm::makeArr(std::move(cs))), "tk");
-        return true;
-      });
-      fS->edited();
-    };
-    tk.kids.push_back(fl);
-    out.push_back(tk);
-  }
+  fS->takesMenu(ti, out);
   MenuItem cr; cr.label = "Show the chord lane"; cr.check = true; cr.checked = fS->chordRowOn;
   cr.run = [this] { fS->chordRowOn = !fS->chordRowOn; fS->updateChordRow(); settingsChanged(); };
   out.push_back(cr);
@@ -617,26 +557,23 @@ void PianoRoll::clipMenuMore(const std::string& id, std::vector<MenuItem>& out) 
     MenuItem m; m.label = "Cut the loop recording into takes";
     m.run = [this, id, ti] {
       song::Song* S = fS->song();
-      Value cv = S->clipValue(id), lp = cv.get("ltLoop");
-      pr::Takes T;
-      T.id = fm::edits::newId();
-      T.buf = std::string(cv.get("buf").str());
-      T.dur = num(cv.get("dur"));
-      T.name = std::string(cv.get("name").isStr() ? cv.get("name").str() : std::string_view(S->tracks[ti].name)) + " take";
-      if (!pr::takesFromLoop(T, T.dur * S->bpm / 60, num(lp.get("a")), num(lp.get("L")), num(lp.get("o")), (int)num(lp.get("n"), -1))) {
+      const Value lp = S->clipValue(id).get("ltLoop");
+      const double la = num(lp.get("a")), L = num(lp.get("L"));
+      int t, ci;
+      if (!S->findClip(id, t, ci)) return;
+      // the clip starts where the recording met the loop: `o` beats before the loop's second start
+      const double o = num(lp.get("o")), at = o > 0.01 ? la + L - o : la;
+      S->editClip(id, "Cut into takes", [&](Value& c) {
+        c = with(with(without(c, "ltLoop"), "start", Value::num(at)), "off", Value::num(0));
+        if (num(c.get("dur")) > 0) c = with(c, "len", Value::num(num(c.get("dur")) * S->bpm / 60));
+        return true;
+      });
+      S->amendNext();
+      if (takes::recorded(*S, ti, id, true, la, la + L, "Cut into takes") < 2) {
+        S->undo();
         if (window()) window()->notify("This recording has fewer than two passes of the loop.", 1);
         return;
       }
-      S->editTrack(ti, "Cut into takes", [&](Value& t) {
-        std::vector<Value> cs = items(t.get("clips"));
-        cs.erase(std::remove_if(cs.begin(), cs.end(), [&](const Value& x) { return x.get("id").str() == id; }), cs.end());
-        Value pc = cv;
-        pc = with(without(pc, "ltLoop"), "ltTk", Value::str(T.id));
-        cs.push_back(pc);  // stands in until the comp is built
-        t = with(t, "clips", fm::makeArr(std::move(cs)));
-        return true;
-      });
-      applyTakes(S, ti, T, "Takes");
       fS->edited();
     };
     out.push_back(m);

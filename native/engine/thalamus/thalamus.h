@@ -78,6 +78,11 @@ struct Position {
     double framesPerBeat = 0;
 };
 Position position();        // atomics only: any thread, any time
+// The song beat that was heard at steady-clock time ns (the way out to the speakers taken off, as for a take): where a note
+// played then belongs. Before a loop's wrap is taken into account it may lie before the loop start by the output's latency;
+// NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).
+double heardBeat(long long ns);
+void latencyRefresh();
 
 // How much time making the sound takes, as running totals (compare two readings): the device's thread (renderNs for
 // `frames` frames at `rate`) and the playback path's own thread when it runs (aheadNs for aheadFrames). The device's totals

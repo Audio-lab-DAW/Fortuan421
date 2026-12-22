@@ -85,8 +85,8 @@ std::vector<Value> piecesIn(const std::vector<Value>& clips, double a, double b)
     double s = num(c.get("start")), e = s + num(c.get("len"), 4);
     if (fm::scene::truthy(c.get("mute")) || s >= b - 1e-6 || e <= a + 1e-6) continue;
     Value l, m;
-    if (s < a - 1e-6) { cutClip(c, a - s, l, m); c = m; s = a; }
-    if (e > b + 1e-6) { cutClip(c, b - s, l, m); c = l; }
+    if (s < a - 1e-6) { cutClipBy(c, a - s, l, m); c = m; s = a; }
+    if (e > b + 1e-6) { cutClipBy(c, b - s, l, m); c = l; }
     r.push_back(c);
   }
   std::sort(r.begin(), r.end(), [](const Value& x, const Value& y) { return num(x.get("start")) < num(y.get("start")); });
@@ -128,8 +128,8 @@ std::vector<Value> laid(const std::vector<Value>& clips, const Value& slot, doub
     const double s = num(c.get("start")), end = s + num(c.get("len"), 4);
     if (s >= e - 1e-6 || end <= at + 1e-6) { r.push_back(c); continue; }
     Value l, m;
-    if (s < at - 1e-6) { cutClip(c, at - s, l, m); r.push_back(l); }
-    if (end > e + 1e-6) { cutClip(c, e - s, l, m); r.push_back(m); }
+    if (s < at - 1e-6) { cutClipBy(c, at - s, l, m); r.push_back(l); }
+    if (end > e + 1e-6) { cutClipBy(c, e - s, l, m); r.push_back(m); }
   }
   r.push_back(songClip(slot, at));
   return r;
@@ -179,7 +179,7 @@ void Song::readSes() {
         Value c = r->valAt(j);
         if (!c.isObj()) continue;
         SlotClip x;
-        static_cast<Clip&>(x) = readClip(c);
+        static_cast<Clip&>(x) = clipFrom(c);
         x.press = text(c.get("pm"));
         if (x.press != "re" && x.press != "tog" && x.press != "hold") x.press.clear();
         x.takeOver = text(c.get("lg"));
@@ -469,7 +469,7 @@ void Song::readShelf() {
     p.placed = v.get("b").isNum() && v.get("yo").isNum();
     p.b = num(v.get("b"));
     p.yo = num(v.get("yo"));
-    p.clip = readClip(v.get("c"));
+    p.clip = clipFrom(v.get("c"));
     shelf.push_back(std::move(p));
   }
 }
@@ -531,7 +531,7 @@ bool Song::parkedToSong(const std::string& id, const std::string& track, double 
   const int ti = trackIndex(track);
   const std::vector<Value> L = items(value().get("shelf"));
   const int i = parkedIdx(L, id);
-  if (i < 0 || !fits(ti, readClip(L[i].get("c")))) return false;
+  if (i < 0 || !fits(ti, clipFrom(L[i].get("c")))) return false;
   fm::Tx t = tx("Copy parked clip into the song", false);
   std::vector<Value> cl = items(t.root().get("tracks").at(ti).get("clips"));
   cl.push_back(songClip(L[i].get("c"), at));
@@ -542,7 +542,7 @@ bool Song::parkedToSong(const std::string& id, const std::string& track, double 
 std::string Song::parkedToDock(const std::string& id, const std::string& track) {
   const std::vector<Value> L = items(value().get("shelf"));
   const int i = parkedIdx(L, id);
-  if (i < 0 || !fits(trackIndex(track), readClip(L[i].get("c")))) return "";
+  if (i < 0 || !fits(trackIndex(track), clipFrom(L[i].get("c")))) return "";
   fm::Tx t = tx("Copy parked clip to the loop dock", false);
   std::string scene;
   t.set(sesP(), dockIn(sesOf(t.root()), track, L[i].get("c"), scene));
@@ -579,7 +579,7 @@ bool Song::layLoop(const std::string& track, const std::string& scene, double a,
   std::vector<Value> cl = songClips(track);
   for (double at = a; at < b - 1e-6; at += L) {
     Value k = c, rest;
-    if (at + L > b + 1e-6) cutClip(c, b - at, k, rest);
+    if (at + L > b + 1e-6) cutClipBy(c, b - at, k, rest);
     cl = laid(cl, k, at);
   }
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))}, fm::makeArr(std::move(cl)));

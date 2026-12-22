@@ -23,10 +23,10 @@ void addCut(std::vector<Value>& out, Value c, double lo, double hi) {
   Value a, b;
   if (s < lo - 1e-6) {
     const Value id = c.get("id");
-    cutClip(c, lo - s, a, b);
+    cutClipBy(c, lo - s, a, b);
     c = with(with(b, "id", id), "cutF", Value::num(lo - s));
   }
-  if (e > hi + 1e-6) { cutClip(c, hi - std::max(s, lo), a, b); c = a; }
+  if (e > hi + 1e-6) { cutClipBy(c, hi - std::max(s, lo), a, b); c = a; }
   out.push_back(c);
 }
 }  // namespace

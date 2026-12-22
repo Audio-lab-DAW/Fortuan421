@@ -805,7 +805,11 @@ void ArrangeScreen::buildBottom() {
   playB->litTop = SkColorSetARGB(70, 62, 207, 142);
   playB->tip = "Play / stop (Space)";
   auto* recB = tbtn(&kRec, 0xffff5a5a, [this] { if (runCmd) runCmd("transport.record"); });
-  recB->tip = "Record (R): arm a track first";
+  recB->onFn = [this] { return cmdOn && cmdOn("transport.record"); };
+  recB->litTop = SkColorSetARGB(120, 216, 64, 74);
+  recB->tip = "Record (R): onto the armed tracks, or the selected one. With the loop on, every pass becomes a take. Right-click: punch, quantize, takes";
+  recB->onRightClick = [this] { if (runCmd) runCmd("rec.menu"); };
+  fRecordB = recB;
   // capture and the keyboard piano
   WebGroup* gc = group(76);
   auto* cap = gc->add<WebButton>("", nullptr, [this] { if (runCmd) runCmd("capture.window"); });

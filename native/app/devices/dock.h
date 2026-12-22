@@ -67,7 +67,8 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const char* key, double v, bool commit)> trackNum;
   std::function<void(int track, const char* key, fm::Value v)> trackKey;
   std::function<void(int track, const char* key)> toggleTrack;
-  std::function<void()> record;
+  std::function<void()> record;   // the strip's record button: arms the track
+  std::function<bool()> armed;
   TrackStrip* strip() const { return fStrip; }
   void devicesMenu();  // the "Devices" drop-down: browsers, drawers, which track
   void paint(SkCanvas* c, const ui::Ctx& x) override;

@@ -716,6 +716,7 @@ void ArrTimeline::drawLane(SkCanvas* c, const Ctx& x, int ti, int li, float y, f
   const Theme& th = x.th;
   const song::Track& t = fS->fSong->tracks[ti];
   const song::Lane& L = t.lanes[li];
+  if (L.take >= 0) { drawTakeLane(c, x, ti, li, y, h); return; }
   SkRect clip = c->getLocalClipBounds();
   c->drawRect(SkRect::MakeLTRB(clip.left(), y, clip.right(), y + h), fillP(withAlpha(th.chrome, 0.55f)));
   SkColor col = L.off ? th.dis : mix(t.color, 0xffffffff, 0.75f);
@@ -838,6 +839,7 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
 bool ArrTimeline::lanePointer(const PointerEvent& e, SkPoint p, const ArrHit& h) {
   song::Song* S = fS->fSong.get();
   const song::Lane& L = S->tracks[h.track].lanes[h.lane];
+  if (L.take >= 0) return takePointer(e, p, h.track, h.lane);
   const float top = fS->laneTop(h.track, h.lane) - fS->fV.y0, lh = fS->fV.laneH;
   if (e.kind == PointerEvent::Down) {
     fLaneTrack = h.track;
@@ -898,6 +900,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     return false;
   }
+  if (fG == G::Take && e.kind != PointerEvent::Down) { takeDrag(e, p); return true; }
   if (e.kind == PointerEvent::Down) {
     fS->focus();
     fP0 = p;
@@ -1435,7 +1438,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     hdrButton(c, x, buttonRect((int)i, 1), "S", t.solo, 0xff3b78e0, 0xffffffff);
     {
       SkRect rb = buttonRect((int)i, 2);
-      bool armed = !grp && fS->armTrack == t.id;
+      bool armed = !grp && fS->armed(t.id);
       hdrButton(c, x, rb, "", armed, 0xffd8404a, 0xffffffff);
       c->drawCircle(rb.centerX(), rb.centerY(), 3.6f, fillP(grp ? 0xff55585f : armed ? 0xffffffff : 0xffd9dce2));
     }
@@ -1501,7 +1504,9 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       z.moveTo(lr.left() + 4, lr.bottom() - 4); z.lineTo(lr.left() + 8, lr.top() + 5); z.lineTo(lr.left() + 11, lr.top() + 9); z.lineTo(lr.left() + 15, lr.top() + 4);
       c->drawPath(z, lp);
       for (SkPoint q : {SkPoint{lr.left() + 4, lr.bottom() - 4}, SkPoint{lr.left() + 8, lr.top() + 5}, SkPoint{lr.left() + 15, lr.top() + 4}}) c->drawCircle(q, 1.4f, fillP(0xffd9dce2));
-      if (!t.lanes.empty()) { std::string n = std::to_string(t.lanes.size()); textAt(c, x, n, lr.left() + 18, lr.centerY() + 4, 10.5f, 0xffd9dce2, false, true); }
+      int autos = 0;
+      for (const song::Lane& L : t.lanes) autos += L.take < 0;
+      if (autos) { std::string n = std::to_string(autos); textAt(c, x, n, lr.left() + 18, lr.centerY() + 4, 10.5f, 0xffd9dce2, false, true); }
       SkPath ch;
       ch.moveTo(lr.right() - 7, lr.top() + 4.5f); ch.lineTo(lr.right() - 4.5f, lr.centerY()); ch.lineTo(lr.right() - 7, lr.bottom() - 4.5f);
       c->drawPath(ch, lp);
@@ -1519,14 +1524,20 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       c->save();
       c->clipRect(SkRect::MakeLTRB(ind + 22, ly, w - 50, ly + lh));
       const std::string own = t.name + " \xC2\xB7 ";  // the lane is under its track: without the track's name
-      textAt(c, x, L.label.rfind(own, 0) == 0 ? L.label.substr(own.size()) : L.label, ind + 24, ly + 15, 11, L.off ? th.dis : th.lab);
+      if (L.take >= 0) {  // a take: a record dot and its name; a click plays all of it
+        SkPaint ring = lineP(0xffff6b6b, 1.5f);
+        ring.setAntiAlias(true);
+        c->drawCircle(ind + 31, ly + lh / 2, 5, ring);
+        c->drawCircle(ind + 31, ly + lh / 2, 1.8f, fillP(0xffff6b6b));
+        textAt(c, x, L.label, ind + 43, ly + lh / 2 + 4, 11, th.lab);
+      } else textAt(c, x, L.label.rfind(own, 0) == 0 ? L.label.substr(own.size()) : L.label, ind + 24, ly + 15, 11, L.off ? th.dis : th.lab);
       auto it = fS->liveValues.find(t.id + "|" + L.key);
       if (it != fS->liveValues.end()) {
         const song::Knob k = L.param ? song::findKnob(S->value().get("tracks"), L.key.substr(2)) : song::Knob();
         textAt(c, x, k ? k.text(it->second) : pct(it->second), ind + 24, ly + 30, 10, th.unit, true);
       }
       c->restore();
-      for (int b = 0; b < 2; ++b) {
+      for (int b = 0; b < 2 && L.take < 0; ++b) {
         SkRect br = laneButton((int)i, (int)l, b);
         bool lit = b == 0 && !L.off;
         hdrButton(c, x, br, b == 0 ? "" : "×", lit, 0xff2f9e57, 0xffffffff);
@@ -1670,6 +1681,11 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     SkRect wr = winRect();
     SkPoint at{wr.left() + p.x(), wr.top() + p.y()};
     if (lane >= 0) {
+      if (const int k = S->tracks[ti].lanes[lane].take; k >= 0) {
+        if (e.button == 1) fS->takeLaneMenu(ti, k, fS->fCursor, at);
+        else fS->useTake(ti, k, fS->fCursor, -1e9, 1e9);
+        return true;
+      }
       if (laneButton(ti, lane, 0).makeOutset(2, 2).contains(p.x(), p.y())) {
         const song::Lane& L = S->tracks[ti].lanes[lane];
         if (S->setLaneOff(ti, L.key, !L.off)) { fS->edited(false); fS->autoChanged(); }
@@ -1679,14 +1695,19 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       }
       return true;
     }
-    if (e.button == 1) { fS->trackMenu(ti, at); return true; }
+    if (e.button == 1) {
+      const song::Track& T = S->tracks[ti];
+      if (fS->onArmMenu && !T.group && !T.bus && fS->rowHeight(ti) >= 40 && buttonRect(ti, 2).makeOutset(1, 1).contains(p.x(), p.y())) fS->onArmMenu(ti, at);
+      else fS->trackMenu(ti, at);
+      return true;
+    }
     for (int b = 0; b < 2; ++b)
       if (buttonRect(ti, b).makeOutset(1, 1).contains(p.x(), p.y())) { fS->toggleTrack(ti, b == 0 ? "mute" : "solo"); return true; }
     if (fS->rowHeight(ti) >= 40) {  // task WLP2: record arm, e (devices), R (read automation), automation (volume lane), lanes
       const song::Track& T = S->tracks[ti];
       const bool grp = T.group || T.bus;
       if (buttonRect(ti, 2).makeOutset(1, 1).contains(p.x(), p.y())) {
-        if (!grp) { fS->armTrack = fS->armTrack == T.id ? "" : T.id; fS->selectTrack(ti); fS->syncLiveTracks(); invalidate(); }
+        if (!grp) { const std::string id = T.id; fS->selectTrack(ti); fS->arm(id, !fS->armed(id)); invalidate(); }
         return true;
       }
       if (buttonRect(ti, 3).makeOutset(1, 1).contains(p.x(), p.y())) {
@@ -1700,7 +1721,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         for (const song::Lane& L : T.lanes) anyOff |= L.off;
         bool changed = false;
         std::vector<std::string> keys;
-        for (const song::Lane& L : T.lanes) keys.push_back(L.key);
+        for (const song::Lane& L : T.lanes) if (L.take < 0) keys.push_back(L.key);
         for (const std::string& k : keys) changed |= S->setLaneOff(ti, k, !anyOff);
         if (changed) { fS->edited(false); fS->autoChanged(); }
         invalidate();

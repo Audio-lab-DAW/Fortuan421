@@ -4,8 +4,9 @@
 // a song loads on a worker thread, the playhead and meters are read from atomics on display frames.
 #pragma once
 #include <algorithm>
-#include <functional>
+#include <cmath>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -50,6 +51,10 @@ class Engine {
   virtual bool playing() const = 0;
   virtual double beat(double now) = 0;        // the beat heard now (now = the UI frame clock, seconds)
   virtual double bpm() const = 0;
+  // The beat heard `age` seconds ago (the output's latency taken off): where a note played then belongs. NaN = not playing.
+  // pass = how often the loop had come round by then (0 = the first time through) since playback started.
+  virtual double heardBeat(double age, int* pass = nullptr) { (void)age; if (pass) *pass = 0; return NAN; }
+  virtual void refreshLatency() {}            // a recording starts: the output's latency is read again
   // Per track id, the meters since the last call; false when nothing new arrived. The master comes as id "@master".
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;
   virtual void poll() = 0;                    // UI thread, every frame: runs finished load callbacks
@@ -148,6 +153,8 @@ class Engine {
   virtual void recordStart(const std::string& tracksJson, const std::string& dir, std::function<void(bool, std::string)> done) {
     (void)tracksJson; (void)dir; done(false, "this engine cannot record");
   }
+  // the system's microphone permission: 1 allowed, 0 not asked yet (ask = the system asks now), -1 refused
+  virtual int microphone(bool ask) { (void)ask; return 1; }
   std::string recordInput;   // task NGP8: the input recordStart records from ("" = the default, "computer" = the computer's sound)
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
@@ -160,6 +167,7 @@ class Engine {
 std::unique_ptr<Engine> makeSimEngine();
 // tests: the test clock makes up meters (and scopes) for every track while it plays
 void setSimMeters(bool on);
+void setSimTakeSeconds(double s);  // the length of the test clock's recorded takes (1 s)
 // The real engine when the program was built with it (FN_ENGINE), else the sim. argv0 = the program (plug-in scanner).
 using EngineFactory = std::unique_ptr<Engine> (*)();
 void setEngineFactory(EngineFactory f);

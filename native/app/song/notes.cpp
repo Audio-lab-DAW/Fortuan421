@@ -172,11 +172,11 @@ fm::Value Song::trackValue(int ti) const {
   return value().get("tracks").at(ti);
 }
 
-std::string Song::addMidiClip(int ti, double start, double len) {
+std::string Song::addMidiClip(int ti, double start, double len, const char* label) {
   if (ti < 0 || ti >= (int)tracks.size()) return "";
   const Track& tr = tracks[ti];
   if (tr.group || tr.bus || tr.kind == "audio") return "";
-  fm::Tx t = fStore.begin("Add MIDI clip");
+  fm::Tx t = tx(label, false);
   fm::Path p{Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))};
   Value cl = t.root().get("tracks").at(ti).get("clips");
   std::vector<Value> v;
