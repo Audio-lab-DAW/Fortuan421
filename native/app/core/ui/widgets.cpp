@@ -381,15 +381,23 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
 }
 
 bool Slider::pointer(const PointerEvent& e, SkPoint p) {
-  auto at = [&] { return (p.x() - 7) / std::max(1.f, bounds().width() - 14); };
+  auto move = [&] {
+    setValue((p.x() - 7) / std::max(1.f, bounds().width() - 14), !onRelease);
+    if (onRelease && onDrag) onDrag(fV);
+  };
   if (e.kind == PointerEvent::Down && e.button == 0) {
     if (e.clicks >= 2) { setValue(defaultValue, true); return true; }
     fDragging = true;
-    setValue(at(), true);
+    move();
     return true;
   }
-  if (e.kind == PointerEvent::Move && fDragging) { setValue(at(), true); return true; }
-  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; invalidate(); return true; }
+  if (e.kind == PointerEvent::Move && fDragging) { move(); return true; }
+  if (e.kind == PointerEvent::Up && fDragging) {
+    fDragging = false;
+    invalidate();
+    if (onRelease && onChange) onChange(fV);
+    return true;
+  }
   return false;
 }
 

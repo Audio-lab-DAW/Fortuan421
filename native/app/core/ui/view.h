@@ -75,6 +75,9 @@ class View {
   void setMeasured();         // a leaf that sizes itself with measure()
   virtual SkSize measure(float maxW, bool wExact, float maxH, bool hExact) { return {0, 0}; }
 
+  // a modal layer before each layout: a window bigger than the space it has makes itself smaller
+  virtual void fitTo(SkSize space) {}
+
   // ---- geometry after layout
   SkRect frame() const { return fFrame; }  // in the parent's content space (points)
   SkRect bounds() const { return SkRect::MakeWH(fFrame.width(), fFrame.height()); }
@@ -163,7 +166,9 @@ class Window {
   // ---- theme and interface size
   const Theme& theme() const { return fTheme; }
   void setTheme(const std::string& id);
-  void setZoom(float z);  // interface size; layout happens in points / zoom
+  // interface size; layout happens in points / zoom. A small window takes less than asked: Settings must stay reachable
+  static constexpr float kZoomMin = 0.5f, kZoomMax = 2.f;
+  void setZoom(float z);
   float zoom() const { return fTheme.zoom; }
   const TextKit& text() const { return fText; }
   Host& host() { return fHost; }
@@ -250,6 +255,8 @@ class Window {
   std::vector<SkRect> fDirty;
   bool fAllDirty = true, fLayoutDirty = true;
   SkSize fSize{0, 0};
+  float fZoomAsked = 1, fPtsW = 0, fPtsH = 0;  // the size asked for, and the window in points before zoom
+  void fitZoom();
   float fScale = 1;
   double fNow = 0;
   sk_sp<SkSurface> fBacking;

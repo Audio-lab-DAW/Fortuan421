@@ -46,7 +46,7 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"look", "Look", {
     C("look.theme", "Theme", "orbit", {}, "Colours of the whole app"),
-    S("look.zoom", "Interface size", 1.0, 0.75, 1.5, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
+    S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
   }});
   t.push_back({"audio", "Audio", {
