@@ -1,3 +1,5 @@
+v1.833 The stem splitter lets you listen before anything is added. When a split is done, every stem and the original have a play button. Start another one while one plays and it goes on from the same place, so you can compare them, or click in a waveform to hear it from there. Switch off what you don't need and press Add.
+v1.833 Stems split from a clip take the place of that clip on the timeline, at the same spot and level. One undo brings the clip back.
 v1.833 Notices about the sound output, such as Bluetooth delay, are one small line in the corner now. They go away by themselves and each output is mentioned once. Settings, Audio, Check the output device still shows it.
 v1.833 Cortex works with the microphone from the start: add it and sing, hum or play. It now hears low voices and quiet microphones, notes still play it too, and it turns itself down when the speakers feed back.
 v1.833 The arrangement scrolls to the right as far as you like, at every zoom. It no longer stops shortly after the end of the song.
