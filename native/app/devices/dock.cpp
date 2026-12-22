@@ -96,8 +96,9 @@ DevicesDock::DevicesDock() {
     setViewValue("devMods", fm::objWith(v.isObj() ? v : fm::emptyObj(), fm::key(trackId() + "/" + id), b.build()));
   };
   fHost.modsTrack = [this] { return cur() >= 0 && (size_t)cur() < fTracks.size() ? trackValue() : fm::Value(); };
+  fHost.seconds = [this](double b) { return seconds ? seconds(b) : b / 2; };
   fHost.modsTracks = [this] { return fTracks; };
-  fHost.setMods = [this](const fm::Value& m) { put("mods", m, !mods); looks(); syncMods(); };
+  fHost.setMods = [this](const fm::Value& m) { put("mods", song::vmFix(m), !mods); looks(); syncMods(); };
   fHost.mapMod = [this](const std::string& id, SkRect from) { mapMod(id, from); };
   fHost.addMacros = [this] { addMacros(); };
   fHost.panelOf = [this](const std::string& id) { return panelOf(id); };
@@ -155,7 +156,7 @@ DevicesDock::DevicesDock() {
   fMods = add<ModulatorsView>();
   fMods->height(150);
   fMods->setHidden(true);
-  fMods->write = [this](const fm::Value& m) { put("mods", m, !mods); looks(); syncMods(); };
+  fMods->write = [this](const fm::Value& m) { put("mods", song::vmFix(m), !mods); looks(); syncMods(); };
   fMods->tracks = [this] { return fTracks; };
   fMods->onClose = [this] { closeModulators(); };
 
@@ -493,7 +494,7 @@ void DevicesDock::mapMod(const std::string& modId, SkRect from) {
       bool has = false;
       std::vector<fm::Value> rs, ms;
       for (size_t k = 0; k < R.size(); ++k) { rs.push_back(R.at(k)); has = has || R.at(k).get("pid").str() == pid; }
-      if (!has) {
+      if (!has && !(song::isVm(one) && R.size() >= song::kVmOutputs)) {
         fm::ObjBuilder r;
         r.set(fm::key("pid"), fm::Value::str(pid));
         r.set(fm::key("d"), fm::Value::num(.35));
@@ -524,6 +525,7 @@ void DevicesDock::updateLooks(double beat) {
   fLookT = now();
   if (!hidden()) for (DevicePanel* p : fChain->panels()) { p->updateLooks(true); p->setBeat(beat); }
   eachFloat([beat](int, DevicePanel& p) { p.updateLooks(true); p.setBeat(beat); });
+  if (!hidden() && !fMods->hidden()) fMods->setSec(fHost.seconds(beat));
 }
 
 void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint at) {

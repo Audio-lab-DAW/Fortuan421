@@ -1294,7 +1294,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     if (!k || k.ti >= (int)tracks.size() || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
     const Track& t = tracks[k.ti];
     if (k.kind == Knob::Vol && (t.mute || (solo && !t.solo && !t.bus) || (!kept(k.ti) && !t.bus))) continue;  // a lane must not open a muted track
-    const std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id) : "";
+    const std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat)) : "";
     const bool held = a.held == id;
     auto pa = pauto.find(id);
     std::vector<Pt> pts;

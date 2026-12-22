@@ -1,5 +1,5 @@
 // Fortuan Native (task NUI stage 9): the Modulators tab, opened by a device's Map button.
-// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side, p:{...}, routes:[{pid, d}]}];
+// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap, p:{...}, routes:[{pid, d}]}];
 // a route's pid names a knob: 'f:<track>:<fx id>:<key>' (an effect) or 'i:<track>:<key>' (the instrument).
 // One tab per modulator, its picture and dials, its routes with a depth dial each, "Map to a knob" for the device that
 // opened the tab. Changes go out as the whole new t.mods (write).
@@ -12,6 +12,7 @@
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "value.h"
+#include "devices/vector_map.h"
 
 namespace fn::dev {
 
@@ -44,6 +45,8 @@ class ModulatorsView : public ui::View {
   static SkColor colorOf(const fm::Value& mod);
   // the device a modulator shows in: its own, else the one of the first knob it moves, else the track's first
   static std::string deviceOf(const fm::Value& track, const fm::Value& mod);
+  void setSec(double sec);          // the song plays and is here: a Vector Map's picture moves with it
+  VectorField* field() const { return fField; }  // of a Vector Map that shows, else null
   std::function<void(View* button)> onMap;  // inDevice: click a knob to link it
   bool mapping = false;
   void addRoute(const std::string& key);   // a knob of the focused device
@@ -71,6 +74,10 @@ class ModulatorsView : public ui::View {
   int fSel = 0;
   bool fDirty = false;
   ModPicture* fPic = nullptr;
+  VectorField* fField = nullptr;
+  std::vector<DepthBar*> fDepths;          // a Vector Map's outputs
+  void buildVector();
+  void vectorNow();
   bool fIn = false;
   View *fTabs = nullptr, *fBody = nullptr, *fRoutes = nullptr;
 };

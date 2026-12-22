@@ -45,16 +45,18 @@ bool pidUses(const std::string& pid, const std::string& trackId);  // the knob s
 struct ModReach {
   bool any = false;
   double lo = 0, hi = 0;
-  bool live = false;   // now is known without the engine: song-synced LFO, Random and Steps
+  bool live = false;   // now is known here: song-synced LFO, Random and Steps, a Vector Map the engine plays
   double now = 0;
 };
 // one LFO, Random or Steps: its value (-1..1, one-sided 0..1, without its amount) after x cycles, as 421Thalamus runs it
 double modAt(const fm::Value& mod, double x);
 double modCycles(const fm::Value& mod, double beat);  // the cycles at a beat; -1 = only the engine knows (Hz, notes, sound)
 bool modOff(const fm::Value& mod);                    // switched off: it moves nothing
-ModReach modReach(const fm::Value& track, const std::string& pid, double beat);
+// sec: the song's seconds at that beat (a Vector Map runs by them), -1 = not known
+ModReach modReach(const fm::Value& track, const std::string& pid, double beat, double sec = -1);
 // the engine's "mods" list for a knob ("" = nothing moves it). tracks: to check a Sidechain's source
-std::string modsJson(const fm::Value& tracks, int track, const std::string& pid);
+// secs: how long the song is (a Vector Map's movement is worked out so far ahead)
+std::string modsJson(const fm::Value& tracks, int track, const std::string& pid, double secs = 240);
 // every knob id some modulator of the song moves
 std::vector<std::string> modulatedPids(const fm::Value& tracks);
 // what follows {"n":.. in the engine's 'auto' entry and its live 'autobase' line: "\"n\":..,\"k\":..[,\"i\":..,\"key\":..][,\"from\":..]"

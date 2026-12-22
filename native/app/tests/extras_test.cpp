@@ -18,6 +18,8 @@
 #include "devices/dev_mods.h"
 #include "devices/dock.h"
 #include "devices/duck.h"
+#include "song/knobs.h"
+#include "song/vector_map.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -1011,6 +1013,143 @@ int main(int argc, char** argv) {
     a.settle();
     auto* F = a.dock()->floatWindow("ta", "f1");
     check(F && F->panel()->modsOpen() && F->panel()->modsColumn()->count() == 5, "opened again: the same modulators, still open");
+  }
+  // ---- the Vector Map modulator: moving particles
+  if (gEngine <= 0) {
+    fs::remove_all(out + "/state");
+    fs::create_directories(out + "/state");
+    App a(out, file, 2400);
+    auto* A = a.app->arrangement();
+    auto* D = a.dock();
+    A->selectTrack(0);
+    a.settle();
+    auto P = [&] { return D->chain()->panel("f1"); };
+    auto mod = [&] { return a.song()->value().get("tracks").at(0).get("mods").at(0); };
+    std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+      if (!v || v->hidden()) return nullptr;
+      if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+      for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+      return nullptr;
+    };
+    auto hit = [&](ui::View* root, const std::string& what) {
+      ui::View* v = in(root, what);
+      check(v, "there is \"" + what + "\"");
+      if (v) a.click(v->winRect().center());
+    };
+    auto E = [&] { return P()->modsColumn()->controls(); };
+    hit(P(), "Show this device's modulators");
+    hit(P(), "add a modulator");
+    a.png("vmap-menu.png");
+    a.pick("Vector Map");
+    check(song::isVm(mod()) && E() && E()->field(), "a Vector Map is added, its field and controls show");
+    a.settle(2);
+    a.png("vmap-empty.png");
+    auto mapTo = [&](const char* key) { hit(E(), "Click here, then click any knob in the devices"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
+    mapTo("freq");
+    mapTo("q");
+    check(mod().get("routes").size() == 2 && mod().get("routes").at(0).get("at").str() == "x" && mod().get("routes").at(1).get("pt").num() == 1, "each new output follows the next particle");
+    a.settle(2);
+    // nothing touched, the song stands: nothing is drawn
+    a.app->pointer({PointerEvent::Move, 900, 300});
+    a.settle(2);
+    const uint64_t d0 = E()->field()->drawn;
+    const long f0 = a.frames;
+    a.settle(1);
+    check(E()->field()->drawn == d0, "stopped and untouched it rests (" + std::to_string(a.frames - f0) + " frames)");
+    const auto dot0 = E()->field()->dot(0);
+    const SkPoint mid = E()->field()->winRect().center();
+    a.app->pointer({PointerEvent::Move, mid.x(), mid.y()});
+    a.settle(1);
+    const uint64_t dh = E()->field()->drawn - d0;
+    check(dh > 15 && dh <= 33 && std::fabs(E()->field()->dot(0).x - dot0.x) > 1e-3, "under the pointer the particles fly, at most 30 pictures a second (" + std::to_string(dh) + ")");
+    a.app->pointer({PointerEvent::Move, 900, 300});
+    a.settle(1);
+    const uint64_t d1 = E()->field()->drawn;
+    a.settle(1);
+    check(E()->field()->drawn == d1, "and rest when it leaves");
+    // while the song plays the picture is the engine's movement
+    al::vmap::get(song::vmPar(mod()), 120);
+    A->play(0);
+    a.settle(1);
+    const uint64_t d2 = E()->field()->drawn;
+    a.settle(1);
+    const uint64_t dp = E()->field()->drawn - d2;
+    check(E()->field()->follows() && dp > 10 && dp <= 33, "playing it follows the song, at most 30 pictures a second (" + std::to_string(dp) + ")");
+    const auto now = E()->field()->dot(0), want = al::vmap::find(song::vmPar(mod()))->at(a.song()->tempo.secOf(A->beatNow()), 0);
+    check(std::fabs(now.x - want.x) < .1 && std::fabs(now.y - want.y) < .1, "at the song's own place");
+    const auto L = A->knobLook("f:ta:f1:freq");
+    check(L.mod.any && L.mod.live && L.mod.lo < -.3 && L.mod.hi > .3, "the knob shows the range and where it is now");
+    a.png("vmap-play.png");
+    A->stop();
+    a.settle(1);
+    // which particle, which of its values
+    check(in(E(), song::kVmAttrs[0].tip), "the output says X");
+    hit(E(), song::kVmAttrs[0].tip);
+    a.png("vmap-attr.png");
+    a.pick("Distance");
+    check(mod().get("routes").at(0).get("at").str() == "d" && A->knobLook("f:ta:f1:freq").mod.lo == 0, "Distance only pushes one way");
+    hit(E(), "Which particle this output follows. The numbers are shown in the picture. If there are fewer particles than this number, the last one is used");
+    a.pick("Particle 3");
+    check(mod().get("routes").at(0).get("pt").num() == 2, "the output follows particle 3");
+    // its depth: drag, double-click
+    auto* bar = in(E(), "depth on Cutoff");
+    check(bar, "the output's depth bar");
+    if (bar) {
+      const SkPoint c = bar->winRect().center();
+      a.app->pointer({PointerEvent::Move, c.x(), c.y()});
+      a.app->pointer({PointerEvent::Down, c.x(), c.y(), 0, 1, 0});
+      for (int i = 1; i <= 5; ++i) { a.app->pointer({PointerEvent::Move, c.x() + 5.f * i, c.y(), 0, 1, 0}); a.frame(); }
+      a.app->pointer({PointerEvent::Up, c.x() + 25, c.y(), 0, 1, 0});
+      a.settle();
+      const double d = mod().get("routes").at(0).get("d").num();
+      check(d > .4, "dragging it sideways moves the knob further (" + std::to_string(d) + ")");
+      a.app->pointer({PointerEvent::Down, c.x(), c.y(), 0, 2, 0});
+      a.app->pointer({PointerEvent::Up, c.x(), c.y(), 0, 2, 0});
+      a.settle();
+      check(std::fabs(mod().get("routes").at(0).get("d").num() + d) < 2e-3, "a double-click turns it round");
+    }
+    // the range bar under the field
+    {
+      auto* f = E()->field();
+      const SkRect r = f->winRect(), sq = f->square();
+      const SkPoint p{r.left() + sq.right(), r.top() + sq.bottom() + 11};
+      a.app->pointer({PointerEvent::Move, p.x(), p.y()});
+      a.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+      for (int i = 1; i <= 5; ++i) { a.app->pointer({PointerEvent::Move, p.x() - 10.f * i, p.y(), 0, 1, 0}); a.frame(); }
+      a.app->pointer({PointerEvent::Up, p.x() - 50, p.y(), 0, 1, 0});
+      a.settle();
+      const double x1 = mod().get("p").get("x1").num();
+      check(x1 > .5 && x1 < .75, "the bar's end keeps the particles further left (" + std::to_string(x1) + ")");
+    }
+    // the particles' knobs
+    hit(E(), "The knobs for the movement of the particles");
+    a.settle(2);
+    a.png("vmap-particles.png");
+    hit(E(), "A slowly changing stream carries the particles");
+    check(mod().get("p").get("mot").str() == "w" && in(E(), std::string("Drift: ") + song::vmKey("dri").tip) && !in(E(), std::string("Gravity: ") + song::vmKey("grav").tip), "Flow has its own knobs");
+    a.settle(2);
+    a.png("vmap-flow.png");
+    hit(E(), "Ready-made movements. Your outputs stay as they are");
+    a.png("vmap-presets.png");
+    a.pick("Swarm");
+    check(mod().get("p").get("num").num() == 8 && mod().get("p").get("mot").str() == "f" && mod().get("p").get("tab").str() == "p" && mod().get("routes").size() == 2, "a ready-made movement keeps the outputs");
+    // never more than eight
+    hit(E(), "The knobs it moves");
+    D->openModulators("f1");
+    a.settle();
+    for (const auto& k : song::knobsOf(a.song()->value().get("tracks"), 0)) D->modulatorsView()->addPid(k.pid);
+    a.settle();
+    check(mod().get("routes").size() == 8, "at most eight outputs");
+    check(D->modulatorsView()->field(), "the Modulators tab shows it too");
+    a.png("vmap-tab.png");
+    D->openModulators("f1");
+    a.settle();
+    a.png("vmap-eight.png");
+    a.song()->undo(); A->edited(true); a.settle();
+    check(mod().get("routes").size() < 8, "Undo works on it");
+    check(a.song()->save(out + "/vmap.421", err), "the song saves");
+    song::Song b;
+    check(b.open(out + "/vmap.421", err) && song::isVm(b.value().get("tracks").at(0).get("mods").at(0)), "and opens again with it " + err);
   }
   // ---- an own preset of a Sampler keeps its sample, for every song
   if (gEngine <= 0) {

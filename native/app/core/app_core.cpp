@@ -114,6 +114,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->showLane = [this](const std::string& pid) { fArr->showKnobLane(pid); };
   fDevices->laneOff = [this](const std::string& pid, bool off) { fArr->knobLaneOff(pid, off); };
   fDevices->mods = [this](int t, fm::Value v, bool done) { fArr->modsEdited(t, std::move(v), done); };
+  fDevices->seconds = [this](double b) { const song::Song* s = fArr->song(); return s ? s->tempo.secOf(b) : 0; };
   fDevices->look = [this](const std::string& pid) {
     const auto k = fArr->knobLook(pid);
     ui::DialLook l;

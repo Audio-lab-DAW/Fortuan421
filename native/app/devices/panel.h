@@ -56,6 +56,7 @@ struct DeviceHost {
   std::function<fm::Value()> modsTrack, modsTracks;         // the device's track, all tracks
   std::function<void(const fm::Value& mods)> setMods;       // the track's whole list changed
   std::function<void(const std::string& modId, SkRect from)> mapMod;  // the next knob clicked gets it; the same one again = stop
+  std::function<double(double beat)> seconds;               // the song's seconds at a beat (a Vector Map runs by them)
   std::function<void()> addMacros;
   // a device in its own window over the arrangement: out of the panel, back, its window to the front
   std::function<void(const std::string& id)> floatDevice;

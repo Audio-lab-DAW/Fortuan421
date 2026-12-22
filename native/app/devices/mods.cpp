@@ -21,7 +21,8 @@ constexpr double kPi = 3.14159265358979323846;
 
 struct ModType { const char* id; const char* name; SkColor color; };
 const ModType kTypes[] = {{"lfo", "LFO", 0xff4cc9f0},   {"rnd", "Random", 0xff6ee7b7}, {"steps", "Steps", 0xffb583ff},
-                          {"env", "Envelope", 0xfff5c84c}, {"side", "Sidechain", 0xffff7a7a}};
+                          {"env", "Envelope", 0xfff5c84c}, {"side", "Sidechain", 0xffff7a7a},
+                          {"vmap", "Vector Map", 0xff3ee0c0}};
 const ModType& typeOf(std::string_view t) {
   for (auto& m : kTypes) if (t == m.id) return m;
   return kTypes[0];
@@ -104,7 +105,7 @@ Value newMod(const std::string& type, const std::string& device) {  // the page'
   fm::ObjBuilder m;
   m.set(fm::key("id"), Value::str(newId()));
   m.set(fm::key("type"), Value::str(type));
-  m.set(fm::key("p"), p.build());
+  m.set(fm::key("p"), type == "vmap" ? song::vmDefaults("orbit") : p.build());
   m.set(fm::key("routes"), fm::emptyArr());
   if (!device.empty()) m.set(fm::key("dev"), Value::str(device));
   return m.build();
@@ -351,10 +352,12 @@ void ModulatorsView::addPid(const std::string& pid) {
   Value m = fMods.at((size_t)fSel);
   Value R = m.get("routes");
   for (size_t i = 0; i < R.size(); ++i) if (R.at(i).get("pid").str() == pid) return;
+  if (song::isVm(m) && R.size() >= song::kVmOutputs) return;
   fm::ObjBuilder r;
   r.set(fm::key("pid"), Value::str(pid));
   r.set(fm::key("d"), Value::num(.35));
-  put(fm::objWith(m, fm::key("routes"), withAt(R, R.size(), r.build())));
+  m = fm::objWith(m, fm::key("routes"), withAt(R, R.size(), r.build()));
+  put(song::vmFix(fm::makeArr({m})).at(0));
   later();
 }
 
@@ -362,6 +365,7 @@ void ModulatorsView::put(const Value& m) {
   fMods = withAt(fMods, (size_t)fSel, m);
   fPic->mod = m;
   fPic->invalidate();
+  if (fField) fField->setMod(m);
   if (write) write(fMods);
 }
 
@@ -377,7 +381,12 @@ void ModulatorsView::wake(double) { if (fDirty) { fDirty = false; rebuild(); } }
 void ModulatorsView::rebuild() {
   fTabs->clearChildren();
   fBody->clearChildren();
+  fField = nullptr;
   if (fRoutes) fRoutes->clearChildren();
+  fDepths.clear();
+  const bool vec = fSel < count() && song::isVm(fMods.at((size_t)fSel));
+  fPic->setHidden(vec);
+  if (fIn) fRoutes->parent()->setHidden(vec);
   if (fIn) {
     if (fSel >= count()) return;
     const Value m = fMods.at((size_t)fSel);
@@ -409,7 +418,7 @@ void ModulatorsView::rebuild() {
   }
   if (!fIn) {
   auto* addB = fTabs->add<Button>("\xEF\xBC\x8B Add modulator");
-  addB->tip = "LFO, Random, Steps, Envelope or Sidechain";
+  addB->tip = "LFO, Random, Steps, Envelope, Sidechain or Vector Map";
   addB->onClick = [this, addB] {
     std::vector<ui::MenuItem> items;
     for (auto& T : kTypes) items.push_back({T.name, [this, id = std::string(T.id)] { addMod(id); }});
@@ -432,6 +441,8 @@ void ModulatorsView::rebuild() {
   Value P = m.get("p");
   std::string ty(m.get("type").str());
   const ModType& T = typeOf(ty);
+
+  if (vec) { buildVector(); relayout(); return; }
 
   // the modulator's own controls
   View* top = fBody->add<View>();
@@ -575,5 +586,176 @@ void ModulatorsView::rebuild() {
   };
   relayout();
 }
+
+// A Vector Map: the field on the left; beside it its ready-made movements, and either its outputs or the particles' dials
+void ModulatorsView::buildVector() {
+  const Value m = fMods.at((size_t)fSel), P = m.get("p");
+  const SkColor col = colorOf(m);
+  const bool particles = P.get("tab").str() == "p", flow = P.get("mot").str() == "w";
+  View* all = fBody->add<View>();
+  all->row().gap(8).alignItems(3).height(fIn ? 162.f : 136.f);
+  fField = all->add<VectorField>(fIn ? 138.f : 112.f);
+  fField->setMod(m);
+  fField->onMove = [this] { vectorNow(); };
+  fField->onRange = [this](double x0, double x1, double y0, double y1) {
+    Value p = fMods.at((size_t)fSel).get("p");
+    for (auto [k, v] : {std::pair<const char*, double>{"x0", x0}, {"x1", x1}, {"y0", y0}, {"y1", y1}}) p = fm::objWith(p, fm::key(k), Value::num(v));
+    put(fm::objWith(fMods.at((size_t)fSel), fm::key("p"), p));
+  };
+  View* side = all->add<View>();
+  side->gap(5).grow(1).shrink(1);
+  View* top = side->add<View>();
+  top->row().gap(4).alignItems(1);
+  // a choice list under a button
+  auto choose = [this](Button* b, std::function<std::vector<ui::MenuItem>()> items) {
+    b->onClick = [this, b, items = std::move(items)] {
+      const SkRect r = b->winRect();
+      if (window()) openMenu(*window(), items(), {r.left(), r.bottom() + 2});
+    };
+  };
+  auto tick = [](std::string name, bool on, std::function<void()> f, std::string sub = "") {
+    ui::MenuItem i{std::move(name), std::move(f)};
+    i.check = true;
+    i.checked = on;
+    i.sub = std::move(sub);
+    return i;
+  };
+  const std::string pre(P.get("pre").str());
+  std::string preName = song::vmPresets()[0].second;
+  for (auto& [id, name] : song::vmPresets()) if (id == pre) preName = name;
+  auto* pb = top->add<Button>(preName + "  \xE2\x96\xBE");
+  pb->tip = "Ready-made movements. Your outputs stay as they are";
+  choose(pb, [this, pre, tick] {
+    std::vector<ui::MenuItem> o;
+    for (auto& [id, name] : song::vmPresets())
+      o.push_back(tick(name, id == pre, [this, id = id] {
+        const Value now = fMods.at((size_t)fSel);
+        put(fm::objWith(now, fm::key("p"), fm::objWith(song::vmDefaults(id), fm::key("tab"), now.get("p").get("tab"))));
+        later();
+      }));
+    return o;
+  });
+  auto seg = [&](const char* k, const char* v, const char* name, bool on, const char* tip) {
+    auto* b = top->add<Button>(name, [this, k, v] { setP(k, Value::str(v)); later(); });
+    b->setOn(on);
+    b->tip = tip;
+  };
+  seg("tab", "o", "Outputs", !particles, "The knobs it moves");
+  seg("tab", "p", "Particles", particles, "The knobs for the movement of the particles");
+  if (particles) {
+    seg("mot", "f", "Forces", !flow, "The particles pull and push each other and are pulled to the middle");
+    seg("mot", "w", "Flow", flow, "A slowly changing stream carries the particles");
+  }
+  if (!fIn) {
+    top->add<Button>("Remove", [this] { removeSelected(); })->tip = "Remove this modulator";
+    top->add<View>()->grow(1);
+    top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the modulators";
+  }
+  if (particles) {
+    std::vector<const char*> keys = {"num", "spd", "sc", "mass", "rm"};
+    for (const char* k : flow ? std::vector<const char*>{"flow", "det", "dri", "drag"} : std::vector<const char*>{"grav", "mag", "cen", "drag"}) keys.push_back(k);
+    keys.push_back("kick");
+    keys.push_back("seed");
+    DialRow* dr = nullptr;
+    for (size_t i = 0; i < keys.size(); ++i) {
+      if (i == 0 || (fIn && i == 6)) { dr = side->add<DialRow>(); dr->row().padding(2, 3).gap(2); }
+      const song::VmKey q = song::vmKey(keys[i]);
+      Dial* d = dr->addDial(q.name, col, 24);
+      const bool log = q.unit == 'x';
+      auto toN = [q, log](double v) { return log ? std::log(v / q.lo) / std::log(q.hi / q.lo) : (v - q.lo) / (q.hi - q.lo); };
+      auto real = [q, log](double t) {
+        const double v = log ? q.lo * std::pow(q.hi / q.lo, t) : q.lo + t * (q.hi - q.lo);
+        return log ? std::round(v * 100) / 100 : std::round(v);
+      };
+      d->bipolar = q.lo < 0;
+      d->defaultValue = (float)toN(q.def);
+      d->setValue((float)std::clamp(toN(num(P, q.k, q.def)), 0.0, 1.0));
+      d->format = [q, real](float t) {
+        char b[24];
+        std::snprintf(b, sizeof b, q.unit == 'x' ? "%.2f" : q.unit == 'n' ? "%.0f" : "%.0f %%", real(t));
+        return std::string(b);
+      };
+      d->refresh();
+      d->tip = std::string(q.name) + ": " + q.tip;
+      d->onChange = [this, q, real](float t) {
+        const double v = real(t);
+        if (num(fMods.at((size_t)fSel).get("p"), q.k, q.def) != v) setP(q.k, Value::num(v));
+      };
+    }
+    return;
+  }
+  auto* sc = side->add<ScrollView>();
+  sc->grow(1).shrink(1);
+  sc->height(80);
+  View* list = sc->content();
+  list->gap(3);
+  const Value R = m.get("routes");
+  auto setR = [this](size_t i, const char* k, Value v) {
+    const Value now = fMods.at((size_t)fSel), L = now.get("routes");
+    if (i < L.size()) put(fm::objWith(now, fm::key("routes"), withAt(L, i, fm::objWith(L.at(i), fm::key(k), v))));
+  };
+  if (!R.size()) list->add<Label>("No outputs yet. Add one, then click any knob in the devices. That control then follows a particle.", 1, Label::Lab)->width(300);
+  for (size_t i = 0; i < R.size(); ++i) {
+    const std::string pid(R.at(i).get("pid").str());
+    const song::VmOut out = song::vmOut(m, i);
+    const SkColor pc = particleColor(out.pt);
+    View* row = list->add<View>();
+    row->row().gap(3).alignItems(1);
+    auto* pt = row->add<Button>(std::to_string(out.pt + 1) + " \xE2\x96\xBE");
+    pt->tip = "Which particle this output follows. The numbers are shown in the picture. If there are fewer particles than this number, the last one is used";
+    pt->label()->colorFn = [pc](const Theme&) { return pc; };
+    pt->label()->refresh();
+    pt->width(36);
+    choose(pt, [this, setR, tick, i, cur = out.pt] {
+      std::vector<ui::MenuItem> o;
+      for (int k = 0; k < al::vmap::NS; ++k) o.push_back(tick("Particle " + std::to_string(k + 1), k == cur, [this, setR, i, k] { setR(i, "pt", Value::num(k)); later(); }));
+      return o;
+    });
+    auto* at = row->add<Button>(std::string(song::kVmAttrs[out.at].name) + " \xE2\x96\xBE");
+    at->tip = song::kVmAttrs[out.at].tip;
+    at->width(88);
+    choose(at, [this, setR, tick, i, cur = out.at] {
+      std::vector<ui::MenuItem> o;
+      for (int k = 0; k < 5; ++k) o.push_back(tick(song::kVmAttrs[k].name, k == cur, [this, setR, i, k] { setR(i, "at", Value::str(song::kVmAttrs[k].id)); later(); }, song::kVmAttrs[k].tip));
+      return o;
+    });
+    auto* bar = row->add<DepthBar>(knobName(pid), (float)num(R.at(i), "d", .35), pc);
+    bar->onChange = [setR, i](float t) { setR(i, "d", Value::num(std::round((t * 2 - 1) * 1000) / 1000)); };
+    if (!fIn) bar->grow(0).width(280);
+    fDepths.push_back(bar);
+    row->add<Button>("\xE2\x9C\x95", [this, i] {
+      const Value now = fMods.at((size_t)fSel);
+      put(fm::objWith(now, fm::key("routes"), without(now.get("routes"), i)));
+      later();
+    })->tip = "Stop moving this knob";
+  }
+  if (R.size() >= song::kVmOutputs) {
+    list->add<Label>("All 8 outputs are in use.", 1, Label::Lab);
+  } else {
+    View* row = list->add<View>();
+    row->row().gap(4).alignItems(1);
+    if (fIn) {
+      auto* b = row->add<Button>("\xEF\xBC\x8B Add an output  " + std::to_string(R.size()) + " of 8");
+      b->tip = "Click here, then click any knob in the devices";
+      b->onClick = [this, b] { if (onMap) onMap(b); };
+    }
+    auto* c = row->add<Button>("Move a knob  \xE2\x96\xBE");
+    c->tip = "Choose a knob this modulator moves (or right-click a dial)";
+    choose(c, [this] { return targets(); });
+  }
+  vectorNow();
+}
+
+void ModulatorsView::vectorNow() {
+  if (!fField || fSel >= count()) return;
+  const Value m = fMods.at((size_t)fSel);
+  const bool off = song::modOff(m);
+  for (size_t i = 0; i < fDepths.size(); ++i) {
+    const song::VmOut o = song::vmOut(m, i);
+    fDepths[i]->setNow(off ? 0 : al::vmap::value(fField->par(), fField->dot(o.pt), o.at), o.at != al::vmap::DIST && o.at != al::vmap::SPEED);
+  }
+}
+
+void ModulatorsView::setSec(double sec) { if (fField && !hidden()) fField->setSec(sec); }
 
 }  // namespace fn::dev

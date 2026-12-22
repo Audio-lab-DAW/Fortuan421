@@ -19,10 +19,10 @@ using fm::Value;
 
 namespace {
 constexpr int kRows = 3;
-constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356;
+constexpr float kSlotW = 104, kSlotH = 64, kEditW = 356, kVectorW = 540;
 const char* kSub[] = {"A repeating wave, in time or free", "Random values: steps, smooth or slow drift",
                       "4 to 16 steps you draw, in time with the song", "Opens and closes with the notes on this track",
-                      "Follows the level of another track (ducking, pumping)"};
+                      "Follows the level of another track (ducking, pumping)", "Moving particles: up to 8 controls each follow one particle"};
 
 void face(SkCanvas* c, const SkRect& r, SkColor fill, SkColor line) {
   SkPaint p;
@@ -56,7 +56,7 @@ class DeviceMods::Slot : public View {
     map->on = true;
   }
   void setMod(const Value& m) { if (!fM.sameNode(m)) { fM = m; invalidate(); } }
-  void beat() { if (song::modCycles(fM, 0) >= 0 && !song::modOff(fM)) invalidate(wave()); }
+  void beat() { if (song::modOff(fM)) return; if (song::isVm(fM) || song::modCycles(fM, 0) >= 0) invalidate(wave()); }
   std::string describe() const override { return fM.isNull() ? "add a modulator" : "modulator " + fName; }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.button != 0) return false;
@@ -81,7 +81,8 @@ class DeviceMods::Slot : public View {
     SkPaint p;
     p.setColor(withAlpha(x.th.ink, 0.07f));
     c->drawRect(SkRect::MakeXYWH(w.left(), w.centerY(), w.width(), 1), p);
-    drawWave(c, w, col);
+    if (song::isVm(fM)) drawVectorMini(c, w, fM, fO->fHost->seconds ? fO->fHost->seconds(fO->fBeat) : 0, off ? .4f : 1);
+    else drawWave(c, w, col);
     ++fO->wavesDrawn;
     auto t = x.text.paragraph(fName, x.th.fs1, withAlpha(x.th.lab, off ? 0.5f : 1.f), b.width() - 12);
     t->paint(c, b.right() - 6 - t->getLongestLine(), 2);
@@ -171,6 +172,7 @@ void DeviceMods::setBeat(double beat) {
   if (beat == fBeat) return;
   fBeat = beat;
   for (size_t i = 0; i < fMine.size() && i < fSlots.size(); ++i) fSlots[i]->beat();
+  if (fEdit && fHost->seconds) fEdit->setSec(fHost->seconds(beat));
 }
 
 void DeviceMods::later() {
@@ -204,7 +206,7 @@ void DeviceMods::rebuild() {
     const bool fresh = !fEdit;
     if (fresh) {
       fEdit = fBox->add<ModulatorsView>(true);
-      fEdit->width(kEditW).height(202);
+      fEdit->width(song::isVm(fMods.at((size_t)sel)) ? kVectorW : kEditW).height(202);
       fEdit->tracks = [this] { return fHost->modsTracks(); };
       fEdit->write = [this](const Value& m) { fHost->setMods(m); };
       fEdit->onClose = [this] { open(""); };
