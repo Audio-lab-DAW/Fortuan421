@@ -271,7 +271,7 @@ void testOldKeys(Rig& r) {
       {"help.shortcuts", "Ctrl+/"}, {"help.keySheet", "Shift+/"}, {"ctl.learn", "Ctrl+L"}, {"app.palette", "Ctrl+K"},
       {"project.timeMachine", "Ctrl+Shift+H"}, {"track.newAudio", "Ctrl+Shift+A"}, {"track.newInstrument", "Ctrl+Shift+I"},
       {"view.overview", "Shift+O"}, {"project.exportMidi", "Ctrl+Shift+E"}, {"track.group", "Ctrl+G"}, {"track.ungroup", "Ctrl+Shift+G"},
-      {"help.tour", "F1"}, {"loop.sel", "Ctrl+U"}, {"tools.menu", "T"}, {"wz.tool", "W"}, {"transport.capture", "Ctrl+Shift+C"},
+      {"help.tutorial", "F1"}, {"loop.sel", "Ctrl+U"}, {"tools.menu", "T"}, {"wz.tool", "W"}, {"transport.capture", "Ctrl+Shift+C"},
       {"note.tool2", "P"}, {"note.tool3", "B"}, {"note.tool5", "D"}, {"note.tool7", "T"}, {"note.tool6", "C"}, {"note.tool1", "E"},
       {"note.tool8", "H"}, {"note.quantize", "Q"}, {"note.quantizeWindow", "Shift+Q"}, {"note.duplicate", "Ctrl+B"}};
   auto norm = [](std::string s) {  // "Shift+Ctrl+E" and "Ctrl+Shift+E" are the same key

@@ -23,32 +23,35 @@ MenuItem entry(std::string label, std::function<void()> run, const char* key = "
   m.shortcut = key;
   return m;
 }
+MenuItem head(std::string label) { MenuItem m = entry(std::move(label), {}); m.head = true; return m; }
 MenuItem line() { return entry("-", {}); }
 
-// asks for a control's new name
-class RenameView : public Box {
+// asks for one line of text
+class AskView : public Box {
  public:
-  RenameView(const std::string& name, const std::string& now, std::function<void(std::string)> done) : Box(Box::Panel2, 8, true), fDone(std::move(done)) {
+  AskView(const std::string& title, const std::string& hint, const std::string& now, const std::string& holder, const std::string& ok,
+          std::function<void(std::string)> done) : Box(Box::Panel2, 8, true), fTitle(title), fDone(std::move(done)) {
     width(340).padding(16).gap(10);
     outset = 12;
-    add<Label>("New name for the " + name, 4, Label::Ink, 600);
-    add<Label>("24 characters at most. Empty puts back its own name.", 2, Label::Lab)->lines(2);
-    field = add<TextField>(now, "New name", 308.f);
+    add<Label>(title, 4, Label::Ink, 600);
+    add<Label>(hint, 2, Label::Lab)->lines(2);
+    field = add<TextField>(now, holder, 308.f);
     field->onEnter = [this](const std::string&) { finish(true); };
     View* r = add<View>();
     r->row().justify(2).gap(8);
     r->add<Button>("Cancel", [this] { finish(false); });
-    r->add<Button>("Rename", [this] { finish(true); })->setOn(true);
+    r->add<Button>(ok, [this] { finish(true); })->setOn(true);
   }
   bool key(const KeyEvent& e) override {
     if (e.key != Key::Escape) return false;
     finish(false);
     return true;
   }
-  std::string describe() const override { return "Rename a control"; }
+  std::string describe() const override { return fTitle; }
   TextField* field;
 
  private:
+  std::string fTitle;
   void finish(bool ok) {
     auto done = fDone;
     std::string t = field->value();
@@ -155,7 +158,8 @@ void ArrangeScreen::customiseControl(const std::string& id) {
   openDialog(*window(), title, body, buttons, [this, id, buttons, hidden, name, shown](int i) {
     if (i <= 0 || i >= (int)buttons.size()) return;
     if (buttons[i] == "Rename…") {
-      auto v = std::make_unique<RenameView>(shown, name, [this, id](std::string t) { renameControl(id, t); });
+      auto v = std::make_unique<AskView>("New name for the " + shown, "24 characters at most. Empty puts back its own name.", name, "New name", "Rename",
+                                          [this, id](std::string t) { renameControl(id, t); });
       TextField* f = v->field;
       window()->openLayer(std::move(v), {0, 0}, true);
       window()->focus(f);
@@ -171,7 +175,13 @@ void ArrangeScreen::customiseControl(const std::string& id) {
 void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::string& id) {
   const BarControl* k = findControl(id);
   if (!k || !pref) return;
-  if (!items.empty()) items.push_back(line());
+  if (items.empty()) {
+    std::string t = k->name;
+    t[0] = (char)std::toupper((unsigned char)t[0]);
+    items.push_back(head(t));
+  } else {
+    items.push_back(line());
+  }
   MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });
   h.disabled = k->keep;
   items.push_back(h);
@@ -198,7 +208,7 @@ void ArrangeScreen::addCmd(std::vector<MenuItem>& items, const char* label, cons
 }
 
 void ArrangeScreen::logoMenu(View* at) {
-  std::vector<MenuItem> v;
+  std::vector<MenuItem> v{head("Quick actions")};
   addCmd(v, "Save", "project.save", "⌘S");
   addCmd(v, "Save as…", "project.saveAs", "⇧⌘S");
   addCmd(v, "Save a copy as…", "project.saveCopy");
@@ -252,7 +262,7 @@ void ArrangeScreen::logoMenu(View* at) {
 }
 
 void ArrangeScreen::playMenu(View* at) {
-  std::vector<MenuItem> v;
+  std::vector<MenuItem> v{head("Play button flash")};
   const std::string now = pref ? pref("transport.flash") : "";
   auto pick = [&](const char* label, const char* id) {
     MenuItem m = entry(label, [this, id = std::string(id)] { if (setPref) setPref("transport.flash", id); setFlash(id); });
@@ -260,18 +270,18 @@ void ArrangeScreen::playMenu(View* at) {
     m.checked = now == id;
     v.push_back(m);
   };
-  pick("Flash on every beat", "beat");
-  pick("Flash on the kick drum only", "kick");
+  pick("Every beat", "beat");
+  pick("Kick drum only", "kick");
   pick("No flash", "");
   addControlItems(v, "transport.play");
   openBarMenu(at, std::move(v));
 }
 
 void ArrangeScreen::recordMenu(View* at) {
-  std::vector<MenuItem> v;
+  std::vector<MenuItem> v{head("Record")};
   addCmd(v, "Record computer audio", "rec.computer");
   addCmd(v, "Song plays while recording computer audio", "rec.computerSong");
-  if (!v.empty()) {
+  if (v.back().run) {
     v.back().check = true;
     v.back().checked = cmdOn && cmdOn("rec.computerSong");
   }
@@ -289,6 +299,35 @@ void ArrangeScreen::recordMenu(View* at) {
   v.push_back(d);
   addControlItems(v, "transport.record");
   openBarMenu(at, std::move(v));
+}
+
+void ArrangeScreen::bellMenu(View* at) {
+  std::vector<MenuItem> v{head("Notifications")};
+  const std::string now = pref ? pref("general.notifications") : "all";
+  auto pick = [&](const char* label, const char* sub, const char* id) {
+    MenuItem m = entry(label, [this, id = std::string(id)] { if (setPref) setPref("general.notifications", id); });
+    m.sub = sub;
+    m.check = true;
+    m.checked = now == id;
+    v.push_back(m);
+  };
+  pick("Off", "no cards at all", "off");
+  pick("Important only", "warnings and errors", "important");
+  pick("All", "every notice, also small confirmations", "all");
+  openBarMenu(at, std::move(v));
+}
+
+void ArrangeScreen::askBar() {
+  if (!window()) return;
+  auto v = std::make_unique<AskView>("Go to bar", "A bar, or a bar and a beat: 33 or 33.2", std::to_string((fSong ? fSong->sigs.pos(std::max(0.0, beatNow())).bar : 0) + 1), "Bar", "Go",
+                                     [this](std::string t) { if (!goToBar(t) && window()) window()->notify("Type a bar number, such as 33 or 33.2"); });
+  TextField* f = v->field;
+  window()->openLayer(std::move(v), {0, 0}, true);
+  window()->focus(f);
+  KeyEvent all;  // typing replaces the bar that stands there
+  all.key = Key::A;
+  all.mods = kPrimary;
+  f->key(all);
 }
 
 // ---- the Play button's flash (off unless picked: Ilja wants no light on the transport buttons)

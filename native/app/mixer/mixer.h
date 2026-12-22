@@ -86,6 +86,7 @@ class MixerStrip : public View {
               Guard, GuardReset, Fit, Vca, Snaps, Routing };
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
+  std::string helpAt(SkPoint p, SkRect* area) const override;  // arrange/tutorial.cpp
   SkRect faderRect() const { return fFader; }
   SkRect panRect() const { return fPan; }
   SkRect fxRect(int i) const;

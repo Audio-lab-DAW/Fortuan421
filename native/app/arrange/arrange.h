@@ -80,6 +80,7 @@ class ArrClock;
 class MixerPanel;
 class AutoEditor;
 class PianoRoll;
+class MasterPop;
 
 // one control of the top or the bottom bar that can be hidden and renamed (the ids are the old app's)
 struct BarControl {
@@ -124,6 +125,18 @@ class ArrangeScreen : public View, public ClipsHost {
   void dragPlayhead(double beat, bool free);
   void dropPlayhead();
   bool holdingPlayhead() const { return fPhHeld; }
+  // the bars' own windows (master_pop.cpp, tutorial.cpp)
+  bool goToBar(const std::string& text);        // "33" or "33.2" = bar and beat; false = not a bar
+  void askBar();                                // asks for it (a click on the BAR box)
+  void toggleMasterPop();                       // the Mixer button's right-click: the master's fader and meters
+  MasterPop* masterPop() const { return *fMasterPop; }
+  void setMaster(double db, bool commit);       // heard at once; commit = one undo step
+  void nudgeMaster(float dy);                   // the wheel on the Mixer button
+  void settleMaster();
+  float masterPeak = 0;                         // the highest master level since the last Reset (1 = 0 dB)
+  void toggleTutorial();                        // the ? button: point at a control to have it explained
+  View* tutorial() const { return *fTutorial; }
+  Button* helpButton() const { return fHelpBtn; }
   bool playing() const { return fEngine->playing(); }
   double beatNow() const { return fBeat; }
   double cursor() const { return fCursor; }
@@ -166,7 +179,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
   // ---- editing (stage 7)
-  enum class Tool { Pointer, Scissors, Warp, Pitch };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
+  enum class Tool { Pointer, Scissors, Warp, Pitch, Pencil, Glue, Eraser, Mute, Fade, Marquee, Menu };  // Warp (task NGP7, W): drag an audio clip's hits; Pitch (task NGP8): retune notes
   Tool tool = Tool::Pointer;
   void setTool(Tool t);
   void openWarpView(const std::string& clipId);
@@ -185,6 +198,16 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fPicSaved = false;
   ArrView fPicView;
   int pianoRow = -1;  // task WLP5b: the track whose clip has the note editor open inside it: that row grows (the page's PIC)  // task WLP5b: the Warp tool on that clip (row grows, round bar under it)
+  // the tools of the two mouse buttons and the drag modes (tools.cpp)
+  Tool toolRight = Tool::Menu;        // the right button's: Menu = the right-click menu and right-drag selection
+  void setToolRight(Tool t);
+  int dragMode = 0;                   // a dropped clip on another: 0 Overlap, 1 No overlap, 2 X-fade, 3 Shuffle
+  void setDragMode(int m);
+  void loadTools();                   // right tool and drag mode from the settings
+  void toolItems(std::vector<MenuItem>& items, bool right);
+  void dragModeMenu(View* at);
+  bool glueNext(int track, const std::string& id);
+  bool glueIds(const std::vector<std::string>& ids);
   std::string warpClip;               // task WLP: the audio clip the warp tool last worked on (its warp view and round bar)
   std::set<std::string> sel;          // selected clip ids
   int selTrack = 0;                   // the track paste and new things go to
@@ -533,7 +556,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ClipBar* fClipBar = nullptr;
   WarpBar* fWarpBar = nullptr;
   PianoRoll* fPiano = nullptr;
-  Button *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
+  Button *fDragBtn = nullptr, *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
   Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
   song::Launcher fLaunch;
   int fSentAtLoad = 0;                                 // launches sent when the last scene load began
@@ -612,6 +635,13 @@ class ArrangeScreen : public View, public ClipsHost {
   void logoMenu(View* at);
   void playMenu(View* at);
   void recordMenu(View* at);
+  void bellMenu(View* at);
+  void masterMeter(float l, float r);
+  std::shared_ptr<MasterPop*> fMasterPop = std::make_shared<MasterPop*>(nullptr);
+  std::shared_ptr<View*> fTutorial = std::make_shared<View*>(nullptr);
+  Button *fHelpBtn = nullptr;
+  double fMasterFrom = 0, fMasterAt = 0;
+  bool fMasterMoving = false;
   void flashStep(double beat, double bpm, bool playing);
   std::vector<BarControl> fBarControls;
   std::function<void()> fMixerPair;  // the width of the Mixer + loudness group: both change size and can be hidden
@@ -635,6 +665,11 @@ class ArrangeScreen : public View, public ClipsHost {
   friend class WarpBar;
 };
 
+// the arrangement's tools: name and what it does, in the order of the tool lists (tools.cpp)
+struct ToolInfo { ArrangeScreen::Tool tool; const char *id, *name, *what; };
+const std::vector<ToolInfo>& arrangeTools();
+const ToolInfo& toolInfo(ArrangeScreen::Tool t);
+
 // the clips area
 class ArrTimeline : public View {
  public:
@@ -642,6 +677,7 @@ class ArrTimeline : public View {
   ~ArrTimeline() override;
   void hoverChanged() override;
   LaneHand& hand() const { return *fHand; }  // the automation lanes: drawing, gestures, their selection
+  std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
@@ -688,9 +724,10 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain } fG = G::None;
+  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide } fG = G::None;
   int fTakeK = -1;                          // the take swiped across, from fB0 to fTakeB
   double fTakeB = 0;
+  int fSegIdx = -1;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fRow0 = 0, fDotIdx = -1;
@@ -706,6 +743,13 @@ class ArrTimeline : public View {
   void drawGhost(SkCanvas* c, const Ctx& x);
   void dropGhost();
   std::string fClipId;
+  // the tools (tools.cpp)
+  bool toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bool free);
+  void slideTo(SkPoint p);
+  void slideEnd();
+  void paintSlide(SkCanvas* c, const Ctx& x);
+  void dropped();
+  std::vector<std::string> fSlide;    // Glue: the clips the pointer has passed
   std::vector<song::WarpPt> fWarp0;
   SkRect fBox = SkRect::MakeEmpty();
   ArrHit fHover;
@@ -735,6 +779,7 @@ inline LoopDock* ArrangeScreen::dock() const { return &fTimeline->dock; }
 class ArrHeaders : public View {
  public:
   explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; outset = 0; lightRoom = true; }
+  std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -796,6 +841,7 @@ class ArrRuler : public View {
   static constexpr float kH = 30, kRowA = 13, kRowB = 26;
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; outset = 0; }
   bool drawingLoop() const { return fD == D::NewLoop; }
+  std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
@@ -820,6 +866,7 @@ void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, float 
 class ArrOverview : public View {
  public:
   explicit ArrOverview(ArrangeScreen* s) : fS(s) { cursor = Cursor::Grab; grow(); clips = true; outset = 0; }
+  std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;  // the view box and the mouse: map_box.cpp

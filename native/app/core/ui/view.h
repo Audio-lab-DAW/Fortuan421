@@ -98,6 +98,9 @@ class View {
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
   Cursor cursor = Cursor::None;  // the pointer's shape over it
+  // Tutorial mode: what is under a point of this view, and the part it is about (the whole view unless changed)
+  virtual std::string helpAt(SkPoint local, SkRect* area) const { return tip; }
+  bool dimsUnder = true;     // a modal layer darkens the window under it
   bool clips = false;        // clip children to the bounds
   // task NPF, the order of meters: meters are drawn in one pass after the tree, so a view that must stay ON TOP of a
   // meter says so. coversMeters: everything this view paints covers the meters painted before it (an opaque panel laid
@@ -244,12 +247,14 @@ class Window {
   void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
   bool hasLayer(const View* v) const;
   View* topLayer() const;
+  View* viewUnder(SkPoint p, const View* skip) const;  // the view at a point of the window as if layer `skip` were not there
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
   bool tipsOn = true;  // Settings > General > tooltips
   bool tooltipOpen() const { return fTip != nullptr; }
   // MIDI learn: while set, a press goes here first; true = used up (with its release)
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
+  void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;

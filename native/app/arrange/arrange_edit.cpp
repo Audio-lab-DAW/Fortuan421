@@ -57,7 +57,7 @@ std::string pct(double v) { char t[16]; std::snprintf(t, sizeof t, "%d%%", (int)
 
 void ArrangeScreen::setTool(Tool t) {
   tool = t;
-  if (fToolBtn) fToolBtn->setOn(t == Tool::Scissors);
+  if (fToolBtn) { fToolBtn->setOn(t != Tool::Pointer); fToolBtn->tip = std::string("Left-click tool: ") + toolInfo(t).name + ". Right-click: back to the Pointer"; }
   if (t != Tool::Warp) warpClip.clear();
   if (fWarpBar) fWarpBar->sync();
   if (fClipBar) fClipBar->sync();
@@ -954,6 +954,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       const float d = std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
       if (d < (h.clip >= 0 ? 3.f : 6.f)) { fS->followMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
     }
+    if (toolDown(e, p, h, free)) return true;
     if (e.button == 1) {  // right: a press, then a marquee if it moves, else the menu
       fG = G::RightPress;
       fClipId = h.clipId;
@@ -1073,6 +1074,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move) {
     if (fG == G::Pan || fG == G::Hand) { handDrag(p); return true; }
     if (fG == G::Cut) { cutLine(p, free); return true; }
+    if (fG == G::Slide) { slideTo(p); return true; }
     if (!fMoved && std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) return true;
     fMoved = true;
     const double b = beatAt(p.x());
@@ -1194,6 +1196,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     fG = G::None;
     if (g == G::Pan || g == G::Hand) { handUp(); return true; }
     if (g == G::Cut) { invalidate(cutRect().makeOutset(4, 4)); cutNow(); return true; }
+    if (g == G::Slide) { slideEnd(); return true; }
     if (g == G::Hook) {
       int a, bb;
       if (fS->toolGesture && S->findClip(fClipId, a, bb)) fS->toolGesture(2, fClipId, p, clipRect(a, bb), e.mods, 0);
@@ -1233,6 +1236,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (g == G::Move && fMoved && fGhost >= 0) { dropGhost(); return true; }
+    if (g == G::Move && fMoved) dropped();
     if (g == G::Move && fMoved && fCopied && fLink && fCopySrc.size() == fCopyIds.size()) {  // linked copies (one undo step)
       S->endGesture();
       if (S->linkClips(fCopySrc, fCopyIds)) S->squashSince(fSteps0, "Linked copy");

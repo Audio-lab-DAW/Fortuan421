@@ -670,8 +670,8 @@ int main(int argc, char** argv) {
           "Record's menu: the song can play along with a computer recording");
     app.frame().prefs.reset("rec.computer.song");
     menuOf("transport.play");
-    check(row("Flash on every beat") && row("Flash on the kick drum only") && row("No flash"), "Play's menu picks what the button flashes on");
-    choose("Flash on every beat");
+    check(row("Every beat") && row("Kick drum only") && row("No flash"), "Play's menu picks what the button flashes on");
+    choose("Every beat");
     A->togglePlay();
     float most = 0, least = 1;
     for (int i = 0; i < 90; ++i) { frame(); most = std::max(most, A->playFlash()); least = std::min(least, A->playFlash()); }
@@ -680,6 +680,122 @@ int main(int argc, char** argv) {
     menuOf("transport.play");
     choose("No flash");
     A->locate(0);
+    {  // what the other buttons of the bars open, as in the old app
+      auto click = [&](ui::View* v, int button = 0, float fx = 0.5f) {
+        const SkRect r = v->winRect();
+        const float x = r.left() + r.width() * fx, y = r.centerY();
+        app.pointer({PointerEvent::Move, x, y});
+        app.pointer({PointerEvent::Down, x, y, button, 1, 0});
+        app.pointer({PointerEvent::Up, x, y, button, 1, 0});
+        settle(0.3);
+      };
+      std::function<ui::View*(ui::View*, const std::string&)> find = [&](ui::View* v, const std::string& what) -> ui::View* {
+        if (v->hidden()) return nullptr;
+        if (v->describe() == what) return v;
+        for (auto& k : v->children()) if (ui::View* f = find(k.get(), what)) return f;
+        return nullptr;
+      };
+      auto top = [&] { return app.ui().topLayer(); };
+      ui::View* bell = find(app.ui().root(), "Recent notifications. Right-click: which ones show as cards");
+      check(bell != nullptr, "the bell is there");
+      if (bell) {
+        click(bell, 1);
+        rows.clear();
+        if (top()) walk(top());
+        check(row("Off") && row("Important only") && row("All"), "the bell's right-click picks which notifications show");
+        shot("menu-bell");
+        choose("Important only");
+        check(app.frame().prefs.text("general.notifications") == "important", "the pick is kept");
+        app.frame().prefs.reset("general.notifications");
+      }
+      ui::View* bar = find(app.ui().root(), "BAR box");
+      check(bar != nullptr, "the BAR box is there");
+      if (bar) {
+        click(bar);
+        check(top() && top()->describe() == "Go to bar", "a click on the BAR box asks for a bar");
+        shot("go-to-bar");
+        app.text({"17"});
+        app.key({true, false, Key::Enter});
+        settle(0.2);
+        check(std::fabs(A->cursor() - 64) < 1e-6 && (!top() || top()->describe() != "Go to bar"), "typing 17 and Enter goes to bar 17");
+        click(bar);
+        app.key({true, false, Key::Escape});
+        settle(0.2);
+        check(!top() || top()->describe() != "Go to bar", "Escape closes it");
+      }
+      check(A->goToBar("9.3") && std::fabs(A->cursor() - 34) < 1e-6, "9.3 = bar 9, beat 3");
+      check(A->goToBar("5") && std::fabs(A->cursor() - 16) < 1e-6 && !A->goToBar("x") && !A->goToBar("0"), "a bar alone works, nonsense changes nothing");
+      A->locate(0);
+      const auto* perf = A->findControl("transport.performance");
+      click(perf->view, 1);
+      check(top() != nullptr, "the CPU meter's right-click opens Settings");
+      app.key({true, false, Key::Escape});
+      settle(0.2);
+      ui::View* mx = A->findControl("transport.mixer")->view;
+      const bool mixer0 = A->mixer()->hidden();
+      click(mx, 1);
+      check(A->masterPop() && A->mixer()->hidden() == mixer0, "the Mixer button's right-click opens the master volume, not the Mixer");
+      A->togglePlay();
+      settle(0.5);
+      shot("master-pop");
+      A->stop();
+      const double db0 = S->masterDb;
+      const size_t undo0 = S->store().undoSteps().size();
+      if (ui::View* f = top() ? find(top(), "Master volume") : nullptr) {
+        const SkRect r = f->winRect();
+        press(r.centerX(), r.centerY());
+        app.pointer({PointerEvent::Move, r.centerX(), r.centerY() + 30});
+        release(r.centerX(), r.centerY() + 30);
+        settle(0.2);
+        check(S->masterDb < db0 - 1 && S->store().undoSteps().size() == undo0 + 1, "dragging its fader down turns the master down, one undo step");
+      } else check(false, "the master volume window has a fader");
+      A->undoRedo(false);
+      check(std::fabs(S->masterDb - db0) < 1e-6, "undo puts the master back");
+      click(mx, 1);
+      check(!A->masterPop(), "a second right-click closes it");
+      const SkRect mr2 = mx->winRect();
+      const size_t undo1 = S->store().undoSteps().size();
+      for (int i = 0; i < 5; ++i) { ScrollEvent w; w.x = mr2.centerX(); w.y = mr2.centerY(); w.dy = -20; app.scroll(w); frame(); }
+      settle(0.6);
+      check(S->masterDb < db0 - 0.5 && S->store().undoSteps().size() == undo1 + 1, "the wheel on the Mixer button turns the master, one undo step");
+      A->undoRedo(false);
+      // Tutorial mode
+      click(A->helpButton());
+      check(A->tutorial() != nullptr, "the ? button starts Tutorial mode");
+      const bool loop0 = S->loopOn;
+      const SkRect lr = A->findControl("transport.loop")->view->winRect();
+      app.pointer({PointerEvent::Move, lr.centerX(), lr.centerY()});
+      settle(1.2);
+      shot("tutorial-loop");
+      click(A->findControl("transport.loop")->view);
+      check(S->loopOn == loop0 && A->tutorial(), "in Tutorial mode a click changes nothing");
+      int seen = 0;  // a track whose header is on the screen
+      while (seen + 1 < (int)S->tracks.size() && A->headers()->buttonRect(seen, 0).top() < 40) ++seen;
+      const SkRect m0 = A->headers()->buttonRect(seen, 0), hw0 = A->headers()->winRect();
+      app.pointer({PointerEvent::Move, hw0.left() + m0.centerX(), hw0.top() + m0.centerY()});
+      settle(0.3);
+      shot("tutorial-mute");
+      std::function<bool(ui::View*, const std::string&)> says = [&](ui::View* v, const std::string& t) {
+        if (v->hidden()) return false;
+        if (v->describe() == t) return true;
+        for (auto& k : v->children()) if (says(k.get(), t)) return true;
+        return false;
+      };
+      check(A->tutorial() && says(A->tutorial(), "Mute"), "it explains a track's Mute button");
+      app.key({true, false, Key::Space});
+      check(!A->playing(), "in Tutorial mode the keys change nothing");
+      click(A->helpButton());
+      check(!A->tutorial(), "the ? button ends it");
+      click(A->helpButton());
+      app.key({true, false, Key::Escape});
+      settle(0.2);
+      check(!A->tutorial(), "Escape ends it");
+      app.key({true, false, Key::F1});
+      const bool f1 = A->tutorial() != nullptr;
+      app.key({true, false, Key::F1});
+      settle(0.2);
+      check(f1 && !A->tutorial(), "F1 starts and ends it");
+    }
     menuOf("transport.tempo");
     check(row("Customise the tempo box…") && choose("Hide the tempo box"), "the tempo box has its menu");
     settle(0.2);
@@ -726,6 +842,128 @@ int main(int argc, char** argv) {
   press(cr.centerX(), cr.centerY());
   release(cr.centerX(), cr.centerY());
   check(A->sel.size() == 1 && A->sel.count(pid), "a click selects the clip");
+  // ---- the tools of the two mouse buttons and the drag modes (tools.cpp), on empty beats after the song
+  {
+    using T = ui::ArrangeScreen::Tool;
+    const size_t steps0 = S->history().undoSteps().size();
+    double z = 0;  // the first free bar after the Pad's last clip
+    for (auto& c : S->tracks[pad].clips) z = std::max(z, std::ceil((c.start + c.len) / 4) * 4);
+    A->view().x0 = z;
+    A->viewChanged();
+    settle(0.1);
+    const SkRect tw = A->timeline()->winRect();
+    const float y = clipWin(pad, 0).centerY();
+    auto X = [&](double beat) { return tw.left() + float((beat - A->view().x0) * A->view().ppb); };
+    auto tap = [&](double beat, int button = 0) { press(X(beat), y, button); release(X(beat), y, button); settle(0.05); };
+    struct Span { double a, e; std::string id; };
+    auto after = [&] {  // the Pad's clips after the song, in order
+      std::vector<Span> v;
+      for (auto& c : S->tracks[pad].clips) if (c.start >= z) v.push_back({c.start - z, c.start + c.len - z, c.id});
+      std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.a < b.a; });
+      return v;
+    };
+    auto is = [&](std::vector<std::pair<double, double>> want) {
+      auto v = after();
+      bool ok = v.size() == want.size();
+      for (size_t i = 0; ok && i < v.size(); ++i) ok = std::fabs(v[i].a - want[i].first) < 1e-6 && std::fabs(v[i].e - want[i].second) < 1e-6;
+      if (!ok) for (auto& q : v) std::printf("     clip %.3f to %.3f\n", q.a, q.e);
+      return ok;
+    };
+    A->setTool(T::Pencil);
+    tap(z + 5);
+    tap(z + 10);
+    tap(z + 22);
+    const bool drawn = is({{4, 8}, {8, 12}, {20, 24}});
+    check(drawn, "Pencil: a click on an empty spot makes a one-bar clip (from beat " + std::to_string(z) + ", view at " + std::to_string(A->view().x0) + ")");
+    if (!drawn) return 1;
+    A->setTool(T::Mute);
+    tap(z + 5);
+    check(clipOf(after()[0].id)->mute, "Mute: a click mutes the clip");
+    tap(z + 5);
+    check(!clipOf(after()[0].id)->mute, "Mute: a second click brings it back");
+    A->setTool(T::Glue);
+    tap(z + 5);
+    check(is({{4, 12}, {20, 24}}), "Glue: a click joins the clip with the next one");
+    drag(X(z + 6), y, X(z + 22), y);
+    settle(0.05);
+    check(is({{4, 24}}), "Glue: sliding over clips joins them");
+    shot("tools");
+    A->setTool(T::Eraser);
+    tap(z + 6);
+    check(after().empty(), "Eraser: a click deletes the clip");
+    A->setTool(T::Pointer);
+    A->setToolRight(T::Eraser);
+    std::string one = S->addMidiClip(pad, z + 8, 4);
+    A->edited(false);
+    tap(z + 9, 1);
+    check(after().empty() && app.ui().layers().empty(), "the right button's Eraser deletes and opens no menu");
+    check(app.frame().prefs.text("arrange.toolRight") == "eraser", "the right button's tool is remembered");
+    A->setToolRight(T::Menu);
+    tap(z + 9, 1);
+    check(!app.ui().layers().empty(), "with Menu, the right button opens the menu again");
+    while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
+
+    // drag modes: a 4-beat clip dropped into the middle of a 16-beat one
+    auto two = [&](double len) {
+      for (auto& q : after()) S->deleteClips({q.id});
+      S->addMidiClip(pad, z + 8, len);
+      std::string d = S->addMidiClip(pad, z + 40, 4);
+      A->edited(false);
+      A->select({}, false);
+      settle(0.05);
+      return d;
+    };
+    two(16);
+    A->setDragMode(0);
+    drag(X(z + 42), y, X(z + 14) + 1, y);
+    check(is({{8, 24}, {12, 16}}), "Overlap: the dropped clip lies on top");
+    two(16);
+    A->setDragMode(1);
+    const size_t before = S->history().undoSteps().size();
+    drag(X(z + 42), y, X(z + 14) + 1, y);
+    check(is({{8, 12}, {12, 16}, {16, 24}}), "No overlap: the clip under it is cut away there");
+    check(S->history().undoSteps().size() == before + 1, "the drag and its cut are one undo step");
+    S->undo();
+    check(is({{8, 24}, {40, 44}}), "one undo puts both clips back");
+    two(8);
+    A->setDragMode(3);
+    drag(X(z + 42), y, X(z + 22) + 1, y);
+    check(is({{8, 16}, {16, 20}}), "Shuffle: the dropped clip closes the gap to the clip before it");
+    // X-fade: two audio clips that overlap by 2 beats fade into each other
+    int at = -1;
+    size_t ac = 0;
+    for (size_t i = 0; i < S->tracks.size() && at < 0; ++i)
+      for (size_t j = 0; j < S->tracks[i].clips.size() && at < 0; ++j)
+        if (const auto& c = S->tracks[i].clips[j]; !c.midi && !c.buf.empty() && c.len >= 6) { at = (int)i; ac = j; }
+    check(at >= 0, "the song has an audio clip of six beats or more");
+    if (at >= 0) {
+      const song::Clip src = S->tracks[at].clips[ac];
+      std::vector<std::string> made;
+      S->moveClips({{src.id, z + 8, at}}, true, false, &made);
+      S->moveClips({{src.id, z + 8 + src.len - 2, at}}, true, false, &made);
+      S->dropClips({made[1]}, 2);
+      S->endGesture();
+      const song::Clip *a = clipOf(made[0]), *b = clipOf(made[1]);
+      check(a && b && std::fabs(a->fo - 2) < 1e-6 && std::fabs(b->fi - 2) < 1e-6, "X-fade: overlapping audio clips crossfade over the overlap");
+      S->dropClips({made[1]}, 1);
+      S->endGesture();
+      a = clipOf(made[0]);
+      check(a && std::fabs(a->len - (src.len - 2)) < 1e-6, "No overlap cuts audio clips too");
+    }
+    A->setDragMode(0);
+    app.frame().cmds.run("tools.menu");
+    settle(0.1);
+    check(!app.ui().layers().empty() && app.ui().layers().back()->winRect().bottom() <= H, "the two tool lists fit the window");
+    shot("menu-tools");
+    while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
+    while (S->history().undoSteps().size() > steps0 && S->undo()) {}
+    A->edited(true);
+    A->view().x0 = 0;
+    A->viewChanged();
+    A->select({pid}, false);
+    settle(0.3);
+    check(S->tracks[pad].clips.size() == padN && clipOf(pid) && clipOf(pid)->start == 0, "undo takes all of it back");
+  }
   // move 4 beats to the right (one undo step), undo, redo
   drag(cr.centerX(), cr.centerY(), cr.centerX() + 4 * 8 + 1, cr.centerY());
   check(std::fabs(clipOf(pid)->start - 4) < 1e-9, "dragging the clip moves it 4 beats (" + std::to_string(clipOf(pid)->start) + ")");

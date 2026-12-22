@@ -278,7 +278,7 @@ int main(int argc, char** argv) {
       r.click(mid(icons[2]));
       r.settle();
       check(p->folded() && p->winRect().width() < 32 && p->winRect().height() > 200, "comp: both hidden = folded to the rail with its sideways title");
-      View* railTwin = p->children()[0]->children()[1].get();
+      View* railTwin = p->children()[0]->children()[2].get();
       check(!railTwin->hidden(), "comp: the folded rail shows the twin button");
       r.click(mid(railTwin->children()[1].get()));
       r.settle();

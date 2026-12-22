@@ -713,6 +713,7 @@ bool ArrangeScreen::tick(double now) {
         if (id == "@master") {  // task WLP2: the Master row's level and its loudness map
           if (fMap) fMap->master(v);  // task WLP: the Map's pictures and levels
           masterLv = std::max(v.l, v.r);
+          masterMeter(v.l, v.r);
           if (pl && fBeat >= 0 && fBeat < 1e6) {
             size_t cell = (size_t)fBeat;
             if (masterMap.size() <= cell) masterMap.resize(cell + 1, 0);
@@ -727,6 +728,7 @@ bool ArrangeScreen::tick(double now) {
       if (!fMixer->hidden()) fMixer->metersIn(m);
       changed = true;
     } else if (!pl) {  // fall to zero after a stop
+      masterMeter(0, 0);
       for (auto& e : fMeters) { if (e.l > 0 || e.r > 0) changed = true; e.l *= 0.6f; e.r *= 0.6f; if (e.l < 0.002f) e.l = 0; if (e.r < 0.002f) e.r = 0; }
     }
     // task WLP: the meter lines carry frames (scopes) while the Mixer or the Map's pictures show them
@@ -976,6 +978,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
   if (fG == G::Cut) c->drawRect(cutRect(), fillP(x.th.accent));
   if (fG == G::Move && fGhost >= 0) drawGhost(c, x);
+  if (!fSlide.empty()) paintSlide(c, x);
   if (fG == G::Marquee && !fBox.isEmpty()) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));

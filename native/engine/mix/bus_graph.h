@@ -109,7 +109,7 @@ struct BusNode {
     struct NpLv { std::unique_ptr<inst::Instrument> inst; int ch = -1, pitch = -1; bool held = false, sync = true; float g = 1.f, gT = 1.f;
         long quiet = 1L << 30; uint64_t age = 0; std::vector<float> L, R; };
     std::vector<NpLv> npLv; int npLvTick = 0; uint64_t npAge = 0; int8_t npMainP[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
-    static void npLvSync(BusNode& n, NpLv& x) { for (const inst::ParamInfo& pi : n.inst->params()) { const double a = n.inst->get(pi.key); if (x.inst->get(pi.key) != a) x.inst->set(pi.key, a); } x.sync = false; }
+    static void npLvSync(BusNode& n, NpLv& x) { for (const inst::ParamInfo& pi : n.inst->params()) { const double a = n.inst->get(pi.key); if (x.inst->get(pi.key) != a) x.inst->set(pi.key, a); } x.inst->setOutDb(n.inst->outDb()); x.sync = false; }
     // true when a new key is held (the engine's held count goes up; not when the channel's key is replaced)
     bool npOn(int ch, int p, double v, int Q, double srr) {
         ch &= 15; bool was = npOff(ch, Q);
@@ -737,6 +737,7 @@ struct BusGraph {
                             if (e.on == 2) x.inst->control(e.ctl, e.pitch, e.vel); else if (e.on) x.inst->noteOn(off, e.pitch, e.vel, e.len); else x.inst->noteOff(off, e.pitch);
                         }
                     }
+                    if (sync) x.inst->setOutDb(nd.inst->outDb());
                     if (sync) for (const inst::ParamInfo& pi : nd.inst->params()) { const double a = nd.inst->get(pi.key); if (x.inst->get(pi.key) != a) x.inst->set(pi.key, a); }
                     if (!tmW.empty()) x.inst->setTempo(ctx.bpm);   // task NB tempo
                     x.inst->songPos((long)pos, ctx.beat0);
