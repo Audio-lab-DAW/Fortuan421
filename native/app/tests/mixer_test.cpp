@@ -148,6 +148,9 @@ int main(int argc, char** argv) {
       check(std::fabs(pl.getNum("w", -1) - M->winRect().width()) < 1.5f && std::fabs(pl.getNum("x", -1) - M->place().x()) < 1.5f,
             "the Mixer's place and size are saved (" + pl.dump() + ")");
     }
+    // the tab stands on the window, so it covers no group name; beside it the arrangement gets the mouse
+    check(M->stripsArea()->winRect().top() >= M->winRect().top() + M->tabRect().bottom() - 0.5f, "the tab covers nothing of the channels");
+    check(!M->hitSelf({M->tabRect().left() - 20, 5}) && M->hitSelf({M->tabRect().left() + 4, 5}) && M->hitSelf({20, 60}), "beside the tab the clicks go to the arrangement");
     check(M->winRect().width() < W - 100, "the arrangement shows beside the floating Mixer");
     SkRect t1 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
     drag(t1.left() + 6, t1.centerY(), -2000, -2000, 6);

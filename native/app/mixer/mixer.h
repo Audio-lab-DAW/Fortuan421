@@ -19,6 +19,7 @@
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "mixer/pic_view.h"
+#include "include/core/SkPath.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -204,7 +205,8 @@ class MixerPanel : public View {
   void valuesChanged();       // a value changed (mute, solo, vol...) outside the Mixer: redraw the strips
   void open(bool on);
   void setPanelHeight(float h);
-  float panelHeight() const { return fHeight; }
+  float panelHeight() const { return fHeight; }  // without the tab, which stands on top of it
+  SkPath outline(float inset) const;             // the window and its tab in one shape
   // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
   // bottom and right edges and the corner; place = top-left inside the arrangement screen
   void moveTo(float x, float y);
@@ -249,7 +251,7 @@ class MixerPanel : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t) const override { return fResizing || resizeGrip().makeOutset(0, 2).contains(p.x(), p.y()) ? Cursor::SizeV : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  bool hitSelf(SkPoint) const override { return true; }
+  bool hitSelf(SkPoint p) const override;  // not beside the tab: the arrangement shows and works there
 
   // tests
   const std::vector<MixerStrip*>& strips() const { return fStrips; }

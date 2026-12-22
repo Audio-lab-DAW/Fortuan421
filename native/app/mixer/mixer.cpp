@@ -14,6 +14,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "yoga/Yoga.h"
@@ -76,12 +77,9 @@ class MixerTab : public View {
     const Theme& th = x.th;
     const SkRect b = bounds();
     SkRRect rr;
-    const SkVector rad[4] = {{0, 0}, {kRadius, kRadius}, {0, 0}, {kRadius, kRadius}};  // TL TR BR BL
+    const SkVector rad[4] = {{kRadius, kRadius}, {kRadius, kRadius}, {0, 0}, {0, 0}};  // TL TR BR BL
     rr.setRectRadii(b, rad);
     c->drawRRect(rr, fillP(th.light ? th.panel2 : mix(th.panel2, SK_ColorBLACK, 0.55f)));
-    SkPaint e = strokeP(th.line);
-    c->drawLine(b.left() + 0.5f, b.top(), b.left() + 0.5f, b.bottom() - kRadius, e);
-    c->drawLine(b.left() + kRadius, b.bottom() - 0.5f, b.right(), b.bottom() - 0.5f, e);
     // grip dots left of the name: the part to drag
     for (int i = 0; i < 3; ++i)
       for (int j = 0; j < 2; ++j) c->drawCircle(b.left() + 8 + j * 3.5f, b.centerY() - 3.5f + i * 3.5f, 0.9f, fillP(th.mut));
@@ -1576,8 +1574,9 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(node(), YGEdgeLeft, fX);
   YGNodeStyleSetPosition(node(), YGEdgeTop, fY);
-  height(fHeight);
+  height(fHeight + kTabH);
   padding(0, kEdge);
+  YGNodeStyleSetPadding(node(), YGEdgeTop, kTabH);  // the tab stands on the window, as in the old app: it covers nothing
   fBody = add<View>();
   fBody->row().grow();
   fArea = fBody->add<StripsArea>(this);
@@ -1659,7 +1658,7 @@ void MixerPanel::rebuild() {
     }
   fPinned = masterPinned();
   fMaster = (fPinned ? fBody : fArea)->add<MixerStrip>(this, -1);
-  YGNodeStyleSetMargin(fMaster->node(), YGEdgeTop, kTabH + 4);  // under the tab
+  YGNodeStyleSetMargin(fMaster->node(), YGEdgeTop, kStripTop);
   YGNodeStyleSetMargin(fMaster->node(), YGEdgeLeft, 6);
   YGNodeStyleSetMargin(fMaster->node(), YGEdgeRight, 6);
   if (S) {  // the guard's turn-down as saved
@@ -1715,7 +1714,7 @@ void MixerPanel::placeAll() {
       fWellRows = std::max(fWellRows, std::min(6, (int)t.fx.size() + (inst ? 1 : 0) + 1));
     }
   for (MixerStrip* s : fStrips) s->place(bodyH);
-  if (fMaster) fMaster->place(std::max(40.f, bodyH - (kTabH + 4 - kStripTop)));
+  if (fMaster) fMaster->place(bodyH);
   fMetersBtn->setOn(opts.meters);
   if (fGuardBtn) fGuardBtn->setOn(guardOn());
   relayout();
@@ -1760,9 +1759,9 @@ void MixerPanel::optsChanged() {
 }
 
 void MixerPanel::setPanelHeight(float h) {
-  float maxH = std::max(120.f, fS->frame().height() - fY - 6);
+  float maxH = std::max(120.f, fS->frame().height() - fY - kTabH - 6);
   fHeight = std::clamp(h, 110.f, maxH);
-  height(fHeight);
+  height(fHeight + kTabH);
   ++resizes;
   placeAll();
 }
@@ -1801,7 +1800,7 @@ void MixerPanel::setPlace(float x, float y, float w, float h) {
   fCablesShown = opts.cables;  // the saved height has the lane in it
   YGNodeStyleSetPosition(node(), YGEdgeLeft, fX);
   YGNodeStyleSetPosition(node(), YGEdgeTop, fY);
-  height(fHeight);
+  height(fHeight + kTabH);
   if (fW > 0) width(fW);
   if (!hidden()) { clampPlace(); setPanelHeight(fHeight); }
 }
@@ -1878,16 +1877,27 @@ bool MixerPanel::metersIdle() {
   return any;
 }
 
+SkPath MixerPanel::outline(float in) const {
+  const SkRect b = bounds().makeInset(in, in);
+  const float r = kRadius, top = kTabH + in, tl = std::max(b.left(), tabRect().left() + in);
+  SkPathBuilder p;
+  p.moveTo(tl, top).lineTo(tl, b.top() + r).quadTo(tl, b.top(), tl + r, b.top());
+  p.lineTo(b.right() - r, b.top()).quadTo(b.right(), b.top(), b.right(), b.top() + r);
+  p.lineTo(b.right(), b.bottom() - r).quadTo(b.right(), b.bottom(), b.right() - r, b.bottom());
+  p.lineTo(b.left() + r, b.bottom()).quadTo(b.left(), b.bottom(), b.left(), b.bottom() - r);
+  if (tl > b.left() + r) p.lineTo(b.left(), top + r).quadTo(b.left(), top, b.left() + r, top);
+  return p.close().detach();
+}
+
+bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= kTabH || p.x() >= tabRect().left(); }
+
 void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   SkRect b = bounds();
-  const SkRRect win = SkRRect::MakeRectXY(b, kRadius, kRadius);
-  // a soft shadow (three flat rings, no blur: cheap on every partial frame) and the floating window's body
-  for (int i = 1; i <= 3; ++i) {  // rings only: nothing is drawn twice under the body
-    const float o = i * 2.5f - 1.25f;
-    c->drawRRect(SkRRect::MakeRectXY(b.makeOutset(o, o), kRadius + o, kRadius + o), strokeP(withAlpha(SK_ColorBLACK, 0.34f - i * 0.09f), 2.5f));
-  }
-  c->drawRRect(win, fillP(mix(th.panel, deep(th), 0.85f)));
+  const SkPath win = outline(0);
+  // a soft shadow (three flat outlines, no blur: cheap on every partial frame) and the floating window's body with its tab
+  for (int i = 3; i >= 1; --i) c->drawPath(win, strokeP(withAlpha(SK_ColorBLACK, i == 3 ? 0.07f : 0.1f), i * 5.f));
+  c->drawPath(win, fillP(mix(th.panel, deep(th), 0.85f)));
   // the bottom border: a handle in the middle (drag = height), the corner (drag = both)
   SkRect g = resizeGrip();
   const bool rs = fResizing || fResizingW;
@@ -1918,8 +1928,7 @@ void MixerPanel::markStrips(int a, int b, SkColor col) {
 void MixerPanel::paintOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   // the window's edge over everything inside it (the strips area is square, the window round)
-  const SkRRect win = SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), kRadius, kRadius);
-  c->drawRRect(win, strokeP(fMoving ? th.accent : th.line, 1));
+  c->drawPath(outline(0.5f), strokeP(fMoving ? th.accent : th.line, 1));
   for (int t : {fMarkA, fMarkB})
     if (SkRect r = markRect(t); !r.isEmpty()) c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), strokeP(fMarkCol, 2));
   paintCable(c, x);
