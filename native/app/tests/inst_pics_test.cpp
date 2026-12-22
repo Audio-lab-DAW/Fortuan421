@@ -494,6 +494,17 @@ int main(int argc, char** argv) {
         settle(0.7);
       }
 
+      {  // the hammers' own controls stand on the first tab
+        png("piano-hammers.png");
+        std::function<bool(ui::View*, const std::string&)> shows = [&](ui::View* v, const std::string& w) {
+          if (v->hidden()) return false;
+          if (v->describe().rfind(w, 0) == 0) return true;
+          for (auto& k : v->children()) if (shows(k.get(), w)) return true;
+          return false;
+        };
+        for (const char* w : {"Hammer tone", "Hammer length", "Hammer pitch"}) check(shows(panel(), w), std::string("piano: ") + w + " shows");
+      }
+
       // Mouth Kit: seven pads, their own dials
       open("vxkit", start("vxkit"));
       for (int i = 0; i < 7; ++i) {

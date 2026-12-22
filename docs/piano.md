@@ -13,7 +13,11 @@ Sustain 100, Prompt 50, Tone decay 65, Stiffness 100, Lid 65, Width 80, Soundboa
 - **Hammers**: Hardness, Dynamics (velocity range 18 to 50 dB), Strike point (1/6 to 1/20 of the string), Felt (the upright's
   felt moderator). The force pulse is shorter and brighter the harder a key is played.
 - **Noises**: Hammer noise, Key noise (key landing and coming back up), Damper noise, Pedal noise. 0 % is silent, about 30 to
-  35 % is as beside a real piano, 100 % is clearly in front of the note (hammer 16 dB above the recording).
+  35 % is as beside a real piano, 100 % is clearly in front of the note (hammer up to 22 dB above the recording,
+  the hardest blows less, so they stay near full scale). The pedal's wash follows the blow, not the slider.
+- **Hammer sound** (asked by Ilja, 23 Dec): Hammers (soft felt, felt, hard felt, wood, tacks: how bright the strings are struck, and
+  a click of a few short tones for wood and tacks), Hammer tone, length and pitch. Pitch takes the knock of a key further down or up
+  and brings it to the key's pitch, so the wood's tones move and what is left of the strings in it stays in tune.
 - **Strings**: Unison detune, Stiffness (inharmonicity, 100 % = as measured), Stretch (tuning), Condition (age: detune, uneven
   hammers, duller decay). 1 to 3 strings per key as in a grand.
 - **Decay**: Sustain, Prompt (balance of the fast first decay and the long aftersound), Tone decay (how fast the highs die),
@@ -23,7 +27,7 @@ Sustain 100, Prompt 50, Tone decay 65, Stiffness 100, Lid 65, Width 80, Soundboa
   Width, Listen from (Player / Audience / Mono).
 
 Presets (each voiced separately, levels within about 2 dB): Concert Grand, Studio Grand, Jazz Grand, Bright Pop Grand, Upright
-Piano, Felt Piano, Honky-tonk, Vintage Upright.
+Piano, Felt Piano, Honky-tonk, Vintage Upright, Tack Piano, Wooden Hammers, Soft Hammers.
 
 Code: `native/instruments/piano.cpp` and `piano_model.h` (421Thalamus only). Data and how to make it again:
 `tools/piano-lab/README.md`. Dials and presets: `native/app/devices/catalog.json` and `inst_presets.json`. Picture:
