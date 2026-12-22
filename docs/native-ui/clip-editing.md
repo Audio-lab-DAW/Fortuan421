@@ -85,7 +85,7 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - Clip FX in the dock: each effect is the track's own `dev::DevicePanel` (`Builder::effect` in `dock.cpp`). The old app's chains are `fxPresets()` there, with the engine's keys. `clipFxMenu` (panel.cpp) is the one Add menu: the eight known names first, then every offered device by group. The small effects of 1.815 (Drive, Filter, Timeless delay, Blur) are converted by `upgradeOldFx` like the first four.
 - The gain line is drawn and edited by one piece of code, `clipfx/gain_edit.h`: on the device's picture and, while "Draw on clips" is on (`ClipFx::setDrawing`), right on the clips. The arrangement gives a press on an audio clip's body to `ArrangeScreen::clipDraw` first; Escape goes to `clipDrawEnd`.
 - The Pitch Editor's large window is `ClipDock::pitchWindow`. Both pictures show the same part of the clip (`ClipDock::pitchView`). The wheel moves in pitch, with Shift in time, with Ctrl or Cmd it zooms in time.
-- Not there: learning noise from a selection in the spectral editor.
+- "Learn noise" of De-noise, in the dock and in the Spectrum window, takes the selection of the Spectrum window that is open on the clip, else the quietest part of the clip (`editorNoisePrint`).
 
 ## Repeats (one clip, pulled out)
 
@@ -114,14 +114,14 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
   brings an undo into the open window.
 - `notesHook()` is what the Notes button opens (the clip's Pitch Editor); the button is off while nothing is set.
 
-## Bounce (1.819)
+## Bounce (1.820)
 
 - `rest/bounce.cpp` holds Bounce in place, Consolidate, Glue on audio (`ArrangeScreen::glueAudio`) and Paste as audio. Each renders the picked clips track by track (`renderPart`), then lays everything down as one undo step (`placeAudio`). When one render fails, nothing changes.
 - `edit.bounce` (Cmd+B in the arrangement) picks for you: one MIDI clip opens the Bounce to audio window, other clips are bounced in place, no clip picked bounces the selected track or group (`cmds::bounceTrack`).
 - `renderPart` plays the automation of the track's effects (`cmds::recordingAuto`), as a track bounce does. Audio louder than full scale is stored lower, with the clip's gain up.
 - Paste as audio needs the copied clips to be in the song still: after Cut it says so.
 
-## The modes of an open clip (1.819)
+## The modes of an open clip (1.820)
 
 - `rest/clip_modes.cpp`. `ModeBar` floats under the round bar of whatever editor is open in an audio clip and switches between them:
   Clip = `ui::AudioBar`, Warp = `ui::WarpBar`, Pitch = `PitchBar`, Slices = `SliceBar`, Spectral = `SpectralBar`. It owns no state of

@@ -58,6 +58,9 @@ void editorSelect(SpectralEditor* e, const Edit& sel);   // set the selection (t
 bool editorApply(SpectralEditor* e, const std::string& op);  // "att" (Delete), "erase", "heal": adds an edit
 bool editorExtract(SpectralEditor* e);
 bool editorHear(SpectralEditor* e);
+// the noise print of what is selected in the window open on this clip; false = nothing is selected there (out empty with
+// true = the selection is too short to learn from)
+bool editorNoisePrint(const std::string& clipId, std::vector<float>& out);
 void editorSetTool(SpectralEditor* e, const std::string& tool);  // time | freq | box | lasso | harm | brush
 void editorZoom(SpectralEditor* e, double b0, double b1);        // visible beats
 double editorLastMs(SpectralEditor* e);                          // the last render (repair + edits + picture), ms
