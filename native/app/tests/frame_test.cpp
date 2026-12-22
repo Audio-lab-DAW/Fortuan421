@@ -402,6 +402,7 @@ void testUpdater(const std::string& out) {
   r.fr().updater.setIO(io);
   r.fr().updater.setFeeds({"https://new-name/m.json"});
   r.fr().updater.setOrigin("");
+  r.fr().updater.setBuild(0);  // this test program has a build number on a build machine
   r.fr().checkUpdatesQuietly();
   check(r.fr().updater.state() == Updater::Idle, "A copy built by hand does not look by itself");
   r.fr().updater.setBuild(1);
