@@ -32,7 +32,7 @@ Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`
   earlier, blue = later), Back to played / Undo preview / Quantize. qo/ql remember the played timing.
 - Keyboard piano ("Keys"): A W S E D F T G Y H U J K O L P, Z/X octave, scale lock and chords (key menu).
 - Slide and pressure (n.nex ps/pp) drawn on the notes; Shift-drag with the Velocity tool draws a slide, notes menu
-  "Slide and pressure" sets / clears it. Ghosts button: other tracks' notes faintly behind (fit includes them).
+  "Slide and pressure" sets / clears it. Ghosts button (the window's): other tracks' notes faintly behind (fit includes them).
 - Link button: the piano roll's time follows the arrangement (same ppb, a song beat at the same x), and zooming or
   scrolling the piano roll moves the arrangement too: notes line up with the clips above for comparing.
 - Capture (capture-button.md): every keyboard-piano note is remembered (`PianoRoll::notePlayed`, also the feed for
@@ -85,9 +85,16 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
   left of it), draws the clip's light name strip with "N notes · B bars", a bar ruler counted from the clip's start with the
   chord lane's names in amber, a frame in the clip colour, Fold (rows with notes only, stretched from top to bottom: `PrCanvas::stretch`, also in the large window, command `note.fold`, `PianoRoll::fold`, saved in
   "pianoroll.state") over the keys and the Velocity toggle under them. The Window pill sits over the clip's top right corner;
-  the round tool bar (icon tools, snap, root, scale, lock, chords, velocity lane, quantize, link, ghosts, capture, keyboard
+  the round tool bar (icon tools, snap, root, scale, lock, chords, velocity lane, quantize, link, capture, keyboard
   piano, close) floats under the clip. The overlay is transparent to the pointer outside its parts (`hitSelf`). The docked
   window host keeps its old top bar.
+- Other clips behind the notes (Ilja, 16 Dec): while the editor is open in a clip, Shift-click on any other clip of the
+  arrangement puts it behind the notes, again takes it away; several at once. MIDI clips show their notes, audio clips their
+  wave (`ArrTimeline::drawWaveIn`, the arrangement's own wave pictures), where they play. Picked clips get a dashed outline.
+  `PianoRoll::behind` holds the clip ids (repeats count as one clip), kept while switching clips, cleared on close and by
+  Window. The press is taken in `ArrTimeline::pointer` (`fPick`): a click leaves the selection, the selected track and undo
+  alone, a Shift-drag still copies. If a picked clip's notes are out of view the keys are fitted again; Fold keeps their rows.
+  So the bar in the clip has no Ghosts button and the canvas no wave button; the window keeps both (`waveNow`).
 - Warp view (`arrange/warp_bar.*`, `arrange/warp_bar_draw.cpp`): with the Warp tool (W) on an audio clip (the one it last
   pressed, or the selected one) that clip's row grows to 180 pt, a dark band under the name strip shows the grid dots, the
   markers get amber handles (stretch % beside a dragged marker), and a round bar floats under the clip: Mode ▾, Quantize ▾

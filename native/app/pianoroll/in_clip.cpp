@@ -2,7 +2,7 @@
 // pic.css): the clip's own name strip with "N notes · B bars", a bar ruler counted from the clip's start with the chord
 // names in amber, the Fold button over the keys, "Velocity" under them, a thin frame in the clip's colour, the Window pill
 // over the clip's top right corner and the round tool bar floating under the clip (icon tools, snap, key and scale, lock,
-// chords, velocity, quantize, sound, link, ghosts, capture, keyboard piano, close). Same PianoRoll state and commands as the
+// chords, velocity, quantize, sound, link, capture, keyboard piano, close). Same PianoRoll state and commands as the
 // window host; only the look and where things sit differ. Drawing stays in the one frame (docs/perf/cpu-rules.md).
 #include <algorithm>
 #include <cmath>
@@ -234,8 +234,6 @@ void PianoRoll::buildPicBar() {
   pill(Ic::Dots, "", false, [this] { openQuantize(); }, "Quantize settings: grid, strength, swing, keep the feel")->cmd = "note.quantizeWindow";
   bar->add<PicSep>(); ++fPicSeps;
   fPicLink = pill(Ic::Link, "", false, [this] { link = !link; refreshBar(); if (link) syncFromArrange(); }, "Line the notes up with the arrangement");
-  fPicGhost = pill(Ic::Ghost, "", false, nullptr, "Show other tracks' notes faintly behind these (to compare)");
-  fPicGhost->onClick = [this, below] { ghostMenu(below(fPicGhost)); };
   fPicCap = pill(Ic::Mic, "", false, [this] { capture(); }, "Capture what you just played as a new clip. Right-click: settings");
   fPicCap->onRightClick = [this, below] { captureMenu(below(fPicCap)); };
   bar->add<PicSep>(); ++fPicSeps;
@@ -265,7 +263,6 @@ void PianoRoll::refreshPicBar() {
   fPicVel->setOn(velLane);
   fPicSnd->setOn(noteSound);
   fPicLink->setOn(link);
-  fPicGhost->setOn(!ghostTracks.empty());
   fPicCap->setOn(!played.empty());
   fPicKeys->setOn(keysOn);
 }
@@ -279,6 +276,73 @@ void PianoRoll::setFold(bool on) {
 }
 
 // =====================================================================================================================
+// other clips behind the notes (Shift-click in the arrangement)
+
+bool PianoRoll::ghosted(const std::string& tid, const song::Clip& c) const {
+  return c.midi && c.id != clipId && c.start < clipStart + clipLen && c.start + c.len > clipStart &&
+         (inClip ? behind.count(c.id) : ghostTracks.count(tid)) > 0;
+}
+
+bool PianoRoll::canPick(const std::string& id) const {
+  int t, c;
+  return inClip && isOpen() && !stepClip && !id.empty() && id != clipId && fS->song() && fS->song()->findClip(id, t, c);
+}
+
+void PianoRoll::pickBehind(const std::string& id) {
+  if (!canPick(id)) return;
+  song::Song* S = fS->song();
+  const std::vector<std::string> ids = S->chainOf(id);  // repeats are one clip
+  if (behind.count(id)) {
+    for (const std::string& k : ids) behind.erase(k);
+  } else {
+    bool meets = false;
+    for (const std::string& k : ids) {
+      int t, c;
+      if (k == clipId || !S->findClip(k, t, c)) continue;
+      const song::Clip& o = S->tracks[t].clips[c];
+      meets |= o.start < clipStart + clipLen && o.start + o.len > clipStart;
+    }
+    if (!meets) {  // it would be drawn where it plays: outside this clip
+      if (window()) window()->notify("That clip plays at another time than this one, so there is nothing to show behind the notes.", 0);
+      return;
+    }
+    for (const std::string& k : ids) if (k != clipId) behind.insert(k);
+    fCanvas->showBehind();
+  }
+  fCanvas->foldCalc();
+  fCanvas->invalidate();
+  fS->timeline()->invalidate();
+}
+
+void PrCanvas::showBehind() {  // the view stays, unless a note behind would be above or below it
+  const song::Song* S = fR->screen()->song();
+  if (!S) return;
+  foldCalc();
+  const float gb = gridBottom();
+  bool out = false;
+  for (const song::Track& t : S->tracks)
+    for (const song::Clip& k : t.clips)
+      if (fR->ghosted(t.id, k) && !k.notes.empty()) out |= yOf(k.hi) < RUL - 1 || yOf(k.lo) + rowH > gb + 1;
+  if (out) fit();
+}
+
+void PrCanvas::drawPickedWaves(SkCanvas* c, const Ctx& x, float gb) {  // the arrangement's own wave pictures, where they play
+  wavesBehind = 0;
+  const song::Song* S = fR->screen()->song();
+  if (!fR->inClip || fR->behind.empty() || !S) return;
+  const double off = fR->songOff();
+  for (size_t t = 0; t < S->tracks.size(); ++t)
+    for (size_t i = 0; i < S->tracks[t].clips.size(); ++i) {
+      const song::Clip& k = S->tracks[t].clips[i];
+      if (k.midi || !fR->behind.count(k.id)) continue;
+      const SkRect r = SkRect::MakeLTRB(xOf(k.start - off), RUL + 2, xOf(k.start + k.len - off), gb - 2);
+      if (r.right() <= KEYW || r.left() >= bounds().width() || r.height() < 4) continue;
+      fR->screen()->timeline()->drawWaveIn(c, x.th, (int)t, (int)i, r, 0.3f);
+      ++wavesBehind;
+    }
+}
+
+// =====================================================================================================================
 // the canvas in clip
 
 void PrCanvas::foldCalc() {
@@ -286,6 +350,10 @@ void PrCanvas::foldCalc() {
   if (!fR->fold) return;
   bool has[128] = {};
   for (const pr::Note& n : fR->notes) has[std::clamp(n.p, 0, 127)] = true;
+  if (const song::Song* S = fR->screen()->song(); S && !fR->behind.empty())  // the rows of the notes behind them too
+    for (const song::Track& t : S->tracks)
+      for (const song::Clip& k : t.clips)
+        if (fR->ghosted(t.id, k)) for (const song::Note& n : k.notes) has[std::clamp((int)n.p, 0, 127)] = true;
   fFoldRow.fill(-10000);
   for (int p = 127; p >= 0; --p)
     if (has[p]) { fFoldRow[p] = (int)fFoldP.size(); fFoldP.push_back(p); }

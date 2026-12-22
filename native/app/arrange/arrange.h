@@ -1107,6 +1107,7 @@ class ArrTimeline : public View {
   LoopDock dock;                  // the space outside the song (loop_dock.h)
   // a clip's notes or waveform in clip beats x 0..1, recorded once
   sk_sp<SkPicture> clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute = false, float bodyH = 1);  // bodyH: MIDI pictures are in points down
+  void drawWaveIn(SkCanvas* c, const Theme& th, int track, int clip, const SkRect& r, float alpha);  // an audio clip's waveform over r (the note editor shows it behind the notes)
 
  private:
   sk_sp<SkPicture> wavePicture(int track, int clip, const Theme& th, float pxPerPoint);  // an audio clip on its track, for the zoom on screen
@@ -1167,6 +1168,8 @@ class ArrTimeline : public View {
   int fLaneTrack = -1, fLaneIdx = -1;      // the take lane under the press
   bool fMoved = false, fCopy = false, fCopied = false;
   bool fLink = false;                       // task NGP7: Alt+Shift-drag = linked copies
+  std::string fPick;                        // Shift on another clip while a note editor is open in a clip: a click puts it behind the notes
+  std::set<std::string> fPickSel;           // the selection from before that press
   std::string fShiftOff;                    // Shift on a selected clip: deselected on release when it did not move
   std::vector<std::string> fCopyIds, fCopySrc;
   size_t fSteps0 = 0;

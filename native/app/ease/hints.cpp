@@ -129,6 +129,9 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
     case T::Pointer: case T::Warp: case T::Pitch: break;
     default: return std::string(toolInfo(tool).name) + " · " + toolInfo(tool).what;
   }
+  if (const PianoRoll* R = fS->pianoRoll(); R && tool == T::Pointer && R->canPick(h.clipId))
+    return std::string(R->isBehind(h.clipId) ? "Shift-click: no longer behind the notes" : "Shift-click: show it behind the notes") +
+           (S->tracks[h.track].clips[h.clip].midi ? " · Click: edit its notes" : "") + " · Drag: move · Right-click: menu";
   switch (h.zone) {
     case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Alt: off the grid · Lower half: change its length";
     case ArrHit::ResizeR: return "Drag: change the clip's length · Alt: off the grid · Upper half: repeat it";

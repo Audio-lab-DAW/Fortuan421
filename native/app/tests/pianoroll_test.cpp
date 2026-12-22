@@ -459,6 +459,127 @@ int main(int argc, char** argv) {
         settle(0.4);
         check(std::fabs(A->view().ppb - ppb) < 0.01 && std::fabs(A->rowHeight(mt) - tall) < 1.5f && std::fabs(C->rowH - key) < 0.05f, "and back out");
       }
+      {  // Shift-click on other clips, notes and sound: they are drawn behind the notes, where they play
+        ui::PrCanvas* C = R->canvas();
+        const ui::ArrView keepV = A->view();
+        const double ks = k.start, ke = k.start + k.len;
+        auto find = [&](bool midi, bool meets, int skip) {
+          for (int t = 0; t < (int)S->tracks.size(); ++t)
+            for (int c = 0; c < (int)S->tracks[t].clips.size() && t != mt && !S->tracks[t].hidden; ++c) {
+              const song::Clip& o = S->tracks[t].clips[c];
+              if (o.midi != midi || (midi ? o.notes.empty() : !S->peaks.count(o.buf)) || (o.start < ke - 0.5 && o.start + o.len > ks + 0.5) != meets || o.len < 1) continue;
+              if (midi && meets && std::none_of(o.notes.begin(), o.notes.end(), [&](const song::Note& n) { return o.start + n.s < ke && o.start + n.s + n.l > ks; })) continue;
+              if (skip-- == 0) return std::pair{t, c};
+            }
+          return std::pair{-1, -1};
+        };
+        // scrolls the clip's row into view and gives a free point on it (window), away from the editor and the playhead
+        auto spot = [&](int t, int c) {
+          for (float up : {280.f, 340.f, 20.f, 200.f}) {
+            A->view().y0 = std::max(0.f, A->rowTop(t) - up);
+            const song::Clip& o = S->tracks[t].clips[c];
+            if (o.start > ke - 0.5 || o.start + o.len < ks + 0.5) A->view().x0 = o.start - 2;
+            A->viewChanged();
+            settle(0.1);
+            const SkRect r = A->timeline()->clipRect(t, c), tw2 = A->timeline()->winRect();
+            const float y = tw2.top() + r.centerY() + 4;
+            for (float x = std::max(tw2.left() + 80, tw2.left() + r.left() + 25); x < std::min(tw2.right() - 20, tw2.left() + r.right() - 25); x += 40) {
+              ui::View* v = app.ui().viewAt({x, y});
+              if (v == A->timeline() && std::fabs(x - tw2.left() - A->timeline()->xOf(A->beatNow())) > 12) return SkPoint{x, y};
+            }
+          }
+          return SkPoint{-1, -1};
+        };
+        // two recordings beside the clip: beats that fade, and a swell that starts before it
+        const int steps00 = (int)S->history().undoSteps().size();
+        for (int q = 0; q < 2; ++q) {
+          std::vector<float> L(48000 * 6);
+          for (size_t i = 0; i < L.size(); ++i) {
+            const double sec = i / 48000.0, env = q ? 0.5 + 0.5 * std::sin(sec * 2) : std::exp(-6 * std::fmod(sec, 0.8276));
+            L[i] = float(0.9 * env * std::sin(sec * 6.28318 * (q ? 220 : 90)));
+          }
+          std::string err;
+          const std::string buf = S->addAudio(L, L, 48000, err);
+          S->addAudioTrack((int)S->tracks.size() - 1, q ? "Swell" : "Loop", buf, ks + (q ? -2 : 4), q ? "Swell" : "Loop", "Add audio");
+        }
+        A->edited(true);
+        settle(0.2);
+        A->view() = keepV; A->viewChanged();
+        C->invalidate(); frame();
+        check(C->ghostsDrawn == 0 && C->wavesBehind == 0 && R->behind.empty(), "in the clip nothing is behind the notes at first");
+        const std::set<std::string> sel0 = A->sel;
+        const int steps0 = (int)S->history().undoSteps().size(), selT = A->selTrack;
+        std::string m1, m2, a1, a2;
+        auto pick = [&](std::pair<int, int> tc, int clicks = 1) {
+          if (tc.first < 0) return std::string();
+          const std::string pid = S->tracks[tc.first].clips[tc.second].id;
+          const SkPoint p = spot(tc.first, tc.second);
+          if (p.x() < 0) { std::printf("  no free point on %s\n", pid.c_str()); return std::string(); }
+          click(p.x(), p.y(), 0, kShift, clicks);
+          settle(0.1);
+          return pid;
+        };
+        m1 = pick(find(true, true, 0));
+        check(!m1.empty() && R->isBehind(m1) && C->ghostsDrawn > 0, "Shift-click on a MIDI clip: its notes are behind these (" + std::to_string(C->ghostsDrawn) + ")");
+        check(R->isOpen() && R->clipId == id, "the editor stays on its clip");
+        check(A->sel == sel0 && A->selTrack == selT && (int)S->history().undoSteps().size() == steps0, "the selection, the track and the undo list stay as they were");
+        const int g1 = C->ghostsDrawn;
+        const auto M2 = find(true, true, 1);
+        m2 = pick(M2);
+        check(!m2.empty() && R->isBehind(m1) && R->isBehind(m2) && C->ghostsDrawn > g1, "a second one comes along (" + std::to_string(C->ghostsDrawn) + ")");
+        a1 = pick(find(false, true, 0));
+        check(!a1.empty() && R->isBehind(a1) && C->wavesBehind == 1, "Shift-click on an audio clip: its wave is behind the notes");
+        a2 = pick(find(false, true, 1), 2);
+        check(!a2.empty() && R->isBehind(a2) && C->wavesBehind == 2 && R->isOpen() && R->clipId == id, "a second audio clip too, also when the clicks come fast");
+        shot2("pic-1c-scrolled");
+        A->view() = keepV; A->viewChanged(); settle(0.2);
+        shot2("pic-1c-behind");
+        const float gt = C->winRect().left() + C->xOf(R->clipOff), at = A->timeline()->winRect().left() + A->timeline()->xOf(R->clipStart);
+        check(std::fabs(gt - at) < 1, "and everything stays lined up with the arrangement");
+        const SkPoint hp = spot(M2.first, M2.second);
+        const SkRect tw3 = A->timeline()->winRect();
+        check(A->timeline()->hintAt({hp.x() - tw3.left(), hp.y() - tw3.top()}).rfind("Shift-click", 0) == 0, "the hint line says what Shift-click does");
+        shot2("pic-1d-picked-clip");
+        pick(M2);
+        check(!R->isBehind(m2) && R->isBehind(m1), "Shift-click again takes that one away");
+        const auto far = find(true, false, 0);
+        if (far.first >= 0) {
+          const size_t n = R->behind.size();
+          pick(far);
+          check(R->behind.size() == n, "a clip that plays at another time is not taken (a line says why)");
+        }
+        A->view() = keepV; A->viewChanged(); settle(0.1);
+        // Shift-drag still copies the clip
+        {
+          const SkPoint p = spot(M2.first, M2.second);
+          const size_t n = S->tracks[M2.first].clips.size();
+          drag(p.x(), p.y(), p.x() + 120, p.y(), 0, kShift);
+          settle(0.1);
+          check(S->tracks[M2.first].clips.size() > n && !R->isBehind(m2), "Shift-drag still makes a copy");
+          while ((int)S->history().undoSteps().size() > steps0) A->undo();
+          settle(0.1);
+          check(S->tracks[M2.first].clips.size() == n && R->isOpen() && R->clipId == id, "undo takes it back, the editor stays");
+        }
+        A->select({sel0.begin(), sel0.end()}, false);
+        A->view() = keepV; A->viewChanged();
+        R->setFold(true);
+        settle(0.1);
+        check(C->ghostsDrawn > 0, "Fold keeps the rows of the notes behind");
+        R->setFold(false);
+        while ((int)S->history().undoSteps().size() > steps00) A->undo();
+        settle(0.1);
+        // the window has its own Ghosts button; what was picked here is forgotten
+        R->setHost(false);
+        settle(0.1);
+        check(R->behind.empty() && C->ghostsDrawn == 0 && C->wavesBehind == 0 && !C->waveBtn().isEmpty(), "Window: nothing picked, its own buttons are there");
+        R->setHost(true);
+        settle(0.1);
+        check(C->waveBtn().isEmpty(), "back in the clip: no wave button");
+        R->close();
+        A->openPianoRoll(id);
+        A->view() = keepV; A->viewChanged();
+        settle(0.2);
+      }
       // a click on another MIDI clip edits that one (another short MIDI clip in view)
       std::string other;
       for (int t = 0; t < (int)S->tracks.size() && other.empty(); ++t) {
@@ -2002,9 +2123,8 @@ int main(int argc, char** argv) {
       R->setHost(true);
       settle(0.5);
       R->velLane = true; R->setWave(3); R->refreshBar();
-      waitWave(1);
       settle(0.2);
-      check(C->waveBtn().top() >= C->gridBottom() + 16 && C->viewBtn().right() <= ui::PrCanvas::KEYW, "in the clip the two buttons sit under the Velocity switch");
+      check(C->waveBtn().isEmpty() && C->waveDrawn == 0 && !C->viewBtn().isEmpty() && C->viewBtn().right() <= ui::PrCanvas::KEYW, "in the clip the velocity button sits under the Velocity switch, the wave button stays in the window");
       shot("in-clip-velocity-wave");
       R->setWave(0);
       R->setHost(host);
