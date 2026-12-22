@@ -140,6 +140,7 @@ bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
   if (e.kind == PointerEvent::Up && fDown) {
     fDown = false;
+    shift = e.mods & kShift;
     invalidate();
     if (bounds().contains(p.x(), p.y()) && onClick) onClick();
     return true;
@@ -514,11 +515,13 @@ void DevicePanel::build() {
           d->defaultValue = (float)q->toNorm(q->def);
           d->bipolar = q->lo < 0 && q->hi > 0;
           d->format = [q](float t) { return q->format(q->fromNorm(t)); };
+          if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
           d->tip = q->label;
           d->onChange = [this, q](float t) {
             if (fSyncing) return;
-            fS.v[q->k] = q->fromNorm(t);
+            fS.v[q->k] = q->unit == "sdlM" ? delaySnap(q->fromNorm(t)) : q->fromNorm(t);
             fS.preset.clear();
+            if (fD.type == "sdly") sync();
             fPic->invalidate();
             emit(q->k);
           };
@@ -568,10 +571,42 @@ void DevicePanel::build() {
     }
     fPages.push_back(page);
   }
+  if (fD.type == "sdly") buildDelay(side);
   selectTab(0);
   sync();
   auto it = shownMemo().find(fS.id);
   if (it != shownMemo().end()) { fShowVis = it->second & 1; fShowPar = it->second & 2; applyShown(); }
+}
+
+// ---- Sample Delay: the value to type, one step earlier or later, and back in time
+double DevicePanel::delaySnap(double ms) const {
+  auto it = fS.s.find("u");
+  if (it == fS.s.end() || it->second != "smp") return std::round(ms * 100) / 100;
+  return std::round(std::lround(ms * soundRate() / 1000) * 1000 / soundRate() * 1e4) / 1e4;  // a whole sample
+}
+
+void DevicePanel::buildDelay(View* side) {
+  View* row = side->add<View>();
+  row->row().gap(4).alignItems(1);
+  auto step = [this](IconButton* b, int d) {
+    b->onClick = [this, b, d] { setDelay(fS.v["ms"] + d * (b->shift ? 10 : 1) * (fS.s["u"] == "smp" ? 1000 / soundRate() : 1.0)); };
+  };
+  step(row->add<IconButton>(IconButton::Prev, nullptr, "One step earlier (Shift: 10)"), -1);
+  fDelayMs = row->add<NumberField>(0, -200, 200, "ms", 2);
+  fDelayMs->step = 1;
+  fDelayMs->onChange = [this](double v) { if (!fSyncing) setDelay(v); };
+  const double n = std::floor(200 * soundRate() / 1000);
+  fDelaySmp = row->add<NumberField>(0, -n, n, "smp", 0);
+  fDelaySmp->step = 1;
+  fDelaySmp->onChange = [this](double v) { if (!fSyncing) setDelay(std::round(v) * 1000 / soundRate()); };
+  fDelayMs->tip = fDelaySmp->tip = "Drag, or double-click to type a value. Negative is earlier";
+  step(row->add<IconButton>(IconButton::Next, nullptr, "One step later (Shift: 10)"), 1);
+  row->add<Button>("0", [this] { setDelay(0); })->tip = "Back in time (0)";
+}
+
+void DevicePanel::setDelay(double ms) {
+  ms = std::clamp(std::round(ms * 1e4) / 1e4, -200.0, 200.0);
+  if (ms != fS.v["ms"]) setValue("ms", ms);
 }
 
 void DevicePanel::sidechainMenu() {
@@ -757,6 +792,13 @@ void DevicePanel::sync() {
   if (fKeyBtn) {
     fKeyBtn->setText(fS.keySrc.empty() ? "Sidechain" : "Sidechain: " + fHost->sidechainName(fS));
     fKeyBtn->setOn(!fS.keySrc.empty());
+  }
+  if (fDelayMs) {
+    const bool smp = fS.s["u"] == "smp";
+    fDelayMs->setValue(fS.v["ms"]);
+    fDelaySmp->setValue((double)std::lround(fS.v["ms"] * soundRate() / 1000));
+    fDelayMs->setHidden(smp);
+    fDelaySmp->setHidden(!smp);
   }
   if (fPresetLabel) fPresetLabel->setText(presetText());
   fPower->on = fS.on;

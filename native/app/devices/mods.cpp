@@ -240,7 +240,7 @@ std::vector<std::pair<std::string, std::string>> ModulatorsView::types() {
 
 std::vector<ui::MenuItem> ModulatorsView::targets() {
   std::vector<ui::MenuItem> items, more;
-  if (fFocus) for (auto& p : fFocus->params) items.push_back({p.label, [this, k = p.k] { addRoute(k); }});
+  if (fFocus && fFocus->automates()) for (auto& p : fFocus->params) items.push_back({p.label, [this, k = p.k] { addRoute(k); }});
   if (tracks) {
     const Value T = tracks();
     int ti = -1;

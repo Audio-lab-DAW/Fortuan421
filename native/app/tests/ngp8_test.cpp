@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
     al::registerCoreDevices();
     std::string wrong;
     for (const dev::DeviceDef& d : dev::Catalog::get().effects())
-      if (d.type != "vst3" && d.offered != (al::deviceRegistry().count(d.type) != 0)) wrong += " " + d.type;
+      if (d.type != "vst3" && d.offered != (al::deviceRegistry().count(d.type) != 0 || al::timingDevice(d.type))) wrong += " " + d.type;
     check(wrong.empty(), "every offered effect has a processor, every hidden one has none (devices/catalog.cpp silentEffect):" + wrong);
   }
 

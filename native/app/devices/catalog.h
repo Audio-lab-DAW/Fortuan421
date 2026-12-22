@@ -11,6 +11,11 @@
 
 namespace fn::dev {
 
+// the rate 421Thalamus plays at (Sample Delay shows samples)
+double soundRate();
+void setSoundRate(double hz);
+std::string delayText(double ms, bool samples);  // Sample Delay: "+3 ms", "−144 smp", "0 ms"
+
 struct ParamDef {
   std::string k, label, unit;  // unit as the page writes it ('dB', 'Hz', 'ph:s', ':1', '%')
   double lo = 0, hi = 1, def = 0;
@@ -76,6 +81,8 @@ struct DeviceDef {
   std::vector<ChoiceDef> choices;
   std::vector<Tab> tabs;          // always >= 1 (made by the layout rule when the page has none)
   std::vector<Preset> presets;
+  // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
+  bool automates() const { return type != "sdly"; }
   const ParamDef* param(const std::string& k) const;
   const ChoiceDef* choice(const std::string& k) const;
 };

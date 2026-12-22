@@ -410,19 +410,43 @@ void analysis(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   }
 }
 
+// Sample Delay: a time line with "in time" in the middle, a bar to the dot (square-root scale, so 1 ms shows), the value in
+// ms and samples; blue = earlier, orange = later
+void sampleDelay(SkCanvas* c, const SkRect& b, const PicArgs& a) {
+  const double ms = a.s.get(a.d, "ms");
+  const auto u = a.s.s.find("u");
+  const bool smp = u != a.s.s.end() && u->second == "smp";
+  const float cx = b.centerX(), y = b.top() + b.height() * 0.54f;
+  const SkColor col = ms < 0 ? 0xff7fd0ff : 0xfff5a54c;
+  c->drawLine(b.left(), y, b.right(), y, stroke(withAlpha(a.th.ink, 0.22f), 1));
+  c->drawLine(cx, y - 12, cx, y + 12, stroke(withAlpha(a.th.ink, 0.22f), 1));
+  if (ms != 0) {
+    const float x = cx + (ms < 0 ? -1 : 1) * std::min(1.f, (float)std::sqrt(std::fabs(ms) / 200)) * (b.width() / 2 - 5);
+    c->drawLine(cx, y, x, y, stroke(col, 4));
+    c->drawCircle(x, y, 4.5f, fill(col));
+  }
+  if (!a.text || a.thumb) return;
+  auto say = [&](const std::string& s, float size, SkColor k, float at, int side) {
+    auto para = a.text->paragraph(s, size, k, b.width());
+    const float w = para->getMaxIntrinsicWidth();
+    para->paint(c, side < 0 ? b.left() : side > 0 ? b.right() - w : cx - w / 2, at);
+  };
+  const SkColor mut = withAlpha(a.th.ink, 0.55f);
+  say("earlier", 9, mut, y + 14, -1);
+  say("later", 9, mut, y + 14, 1);
+  say("in time", 9, mut, y - 28, 0);
+  say(ms != 0 ? delayText(ms, smp) + "  \xC2\xB7  " + delayText(ms, !smp) : "0 \xC2\xB7 in time", 11, ms != 0 ? a.th.ink : mut, y + 38, 0);
+  if (ms < 0) say("the other tracks wait " + delayText(-ms, false).substr(1), 9, col, b.top() + 8, 0);
+}
+
 void stereo(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   const auto& t = a.d.type;
+  if (t == "sdly") return sampleDelay(c, b, a);
   SkPoint m{b.centerX(), b.centerY()};
   float R = std::min(b.width(), b.height()) * 0.42f;
   c->drawLine(m.x() - R, m.y() + R, m.x() + R, m.y() - R, stroke(withAlpha(a.th.ink, 0.1f), 1));
   c->drawLine(m.x() - R, m.y() - R, m.x() + R, m.y() + R, stroke(withAlpha(a.th.ink, 0.1f), 1));
   c->drawCircle(m, R, stroke(withAlpha(a.th.ink, 0.12f), 1));
-  if (t == "sdly") {
-    float ms = p.n({"ms"}, 0.5f);
-    c->drawLine(m.x() - R, m.y() + 12, m.x() - R + 2 * R * ms, m.y() + 12, stroke(a.col, 3));
-    c->drawCircle(m.x() - R + 2 * R * ms, m.y() + 12, 4, fill(a.col));
-    return;
-  }
   if (t == "util") {  // the stereo field: its width, turned by the pan; brighter with more gain
     const auto it = a.s.s.find("mono");
     const bool mono = it != a.s.s.end() && it->second == "1";

@@ -72,6 +72,7 @@ struct Trn : Processor {
     std::vector<double> D;   // per frame: dry L, R, then the three bands of L and of R
     explicit Trn(RenderContext& cx) : c(cx), sr(cx.sampleRate) { N = (int)std::ceil(.0055 * sr) + 2; D.assign((size_t)N * 8, 0.0); }
     int look() const { const double l = p.nnNum("look", 2); return (int)std::lround(std::min(5.0, std::max(0.0, std::isnan(l) ? 0 : l)) * sr / 1000); }
+    int lookAhead() const override { return std::min(N - 1, look()); }
     void split(double x, double* st, double* q) {
         const double lo = trLr(C[0], st, x), hi = trLr(C[1], st + 4, x);
         q[0] = trLr(C[2], st + 16, lo) + trLr(C[3], st + 20, lo);   // the low band through an all-pass at X2: the three add up flat
@@ -263,6 +264,10 @@ struct Clip : Processor {
     std::vector<double> zl, zr; int zw = 0;   // the delta waits as long as the true-peak stage
     explicit Clip(RenderContext& cx) : c(cx), sr(cx.sampleRate) { tp.init(sr); zl.assign(2048, 0.0); zr.assign(2048, 0.0); }
     int osN() const { if (p.is("os", "8x")) return 8; if (p.is("os", "2x")) return 2; if (p.is("os", "1x")) return 1; return 4; }
+    int lookAhead() const override {   // the linear-phase filters, up and down, and the true-peak stage (the page's mdClLat)
+        const int nN = osN();
+        return (p.is("ph", "lin") ? (nN == 8 ? 43 : nN == 4 ? 41 : nN == 2 ? 35 : 0) : 0) + (p.notFalse("tp") ? tp.la : 0);
+    }
     void build(int n, bool lin) {
         N = n; ns = n == 8 ? 3 : n == 4 ? 2 : n == 2 ? 1 : 0;
         for (auto& c2 : ch) for (int i = 0; i < 3; i++) { c2.up[i] = ClStage(); c2.dw[i] = ClStage(); c2.dt[i] = ClStage(); if (i < ns) { c2.up[i].init(i, lin); c2.dw[i].init(i, lin); c2.dt[i].init(i, lin); } }

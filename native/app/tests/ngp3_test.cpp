@@ -259,6 +259,12 @@ int main(int argc, char** argv) {
   R.run("fx.prism.add");
   S = A->song();
   check(S->tracks[A->selTrack].fx.size() == fx0 + 1 && S->tracks[A->selTrack].fx.back().type == "prism", "Add Prism to the selected track");
+  R.run("fx.fila.add");
+  S = A->song();
+  {
+    std::string sc = S->sceneJson(48000, "");
+    check(S->tracks[A->selTrack].fx.back().type == "fila" && sc.find("\"type\":\"fila\"") != std::string::npos, "Add Filament to the selected track: it is in the engine's scene");
+  }
   R.run("inst.cortex.add");  // the analysis stage's command, now with the devices bridge
   check(A->song()->tracks.size() == nt + 3, "Add a Cortex track (the older command now adds the track)");
   R.run("track.solo");

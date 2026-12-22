@@ -128,6 +128,7 @@ struct Duck : Processor {
     int laFrames() const { return (int)std::lround(clampd(p.nnNum("la", 0), 0, 10) * c.sampleRate / 1000); }
     int addedLatency() const override { return laFrames(); }
     int maxAddedLatency() const override { return laFrames(); }
+    int lookAhead() const override { return laFrames(); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const double sr = c.sampleRate;
         const std::string fo = p.at("fo").t == JValue::String ? p.at("fo").s : std::string("all");

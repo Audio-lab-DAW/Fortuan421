@@ -81,6 +81,7 @@ struct Dyn : Processor {
         for (Smoother* s : {&x1s, &x2s, &mixS, &outS}) s->setTime(8, sr);
         for (int b = 0; b < 3; b++) for (Smoother* s : {&soS[b], &gS[b], &tS[b], &rS[b], &tuS[b], &ruS[b], &muS[b]}) s->setTime(8, sr);
     }
+    int lookAhead() const override { return dl; }
     bool runsOnSilence() const override { return keyL != nullptr; }   // a key reads on while this track is silent
 
     // the device's knobs as the gain computer's targets (sndMbMap in the app)

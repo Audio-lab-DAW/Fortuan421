@@ -197,6 +197,7 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             g.ctx.appRandom = nullptr;
             if (d["seed"].t == JValue::String) { rnds.emplace_back(new AppRandom(d["seed"].str())); g.ctx.appRandom = rnds.back().get(); }
             registerCoreDevices();
+            if (timingDevice(d["type"].str())) return true;   // its time is in the node's nudgeUs
             if (d["type"].str() == "vst3") {          // task NB, N4: a plug-in effect
                 if (d["on"].t == JValue::Bool && !d["on"].b) return true;
                 std::string pe; std::unique_ptr<Processor> pr;

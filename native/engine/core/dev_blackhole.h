@@ -518,6 +518,7 @@ struct BlackHole : Processor {
     bool deepFromP() const { return pIs("q", "Deep") && !pIs("pol", "White"); }
     int addedLatency() const override { return (int)laFromP() + (deepFromP() ? dp.latency() : 0); }
     int maxAddedLatency() const override { return addedLatency(); }
+    int lookAhead() const override { return addedLatency(); }
     // E5b: the groups of Grain, the Live band that holds each group's centre, their constants at the hop rate; all start swallowed
     void deepGroups() {
         dp.groups(s.grain); gCur = s.grain;

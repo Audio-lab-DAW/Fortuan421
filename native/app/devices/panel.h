@@ -64,6 +64,7 @@ class IconButton : public ui::View {
   enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
+  bool shift = false;  // Shift was down at the click
   bool disc = false;  // task WLP: the side rail's round button face
   SkColor lit = 0;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -128,6 +129,10 @@ class DevicePanel : public ui::View {
   void sync();
   void emit(const std::string& k);
   std::string presetText() const;
+  void buildDelay(View* side);  // Sample Delay's row of buttons
+  void setDelay(double ms);
+  double delaySnap(double ms) const;
+  ui::NumberField *fDelayMs = nullptr, *fDelaySmp = nullptr;
   const DeviceDef& fD;
   DeviceState fS;
   DeviceHost* fHost;
