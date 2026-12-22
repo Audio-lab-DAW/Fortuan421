@@ -328,7 +328,7 @@ static bool cuRender(BusGraph* g, int k, uint64_t a) {
         if (sa.live[t.first]) return false;
         E.cuSrcL[t.first] = sa.data.data() + (size_t)t.first * 2 * Q; E.cuSrcR[t.first] = E.cuSrcL[t.first] + Q;
     }
-    if (sa.frame != E.cuFrame) g->jumpNode(nd, (size_t)sa.frame);   // the loop's wrap, as the queue made it
+    if (sa.frame != E.cuFrame) g->jumpNode(nd, (size_t)sa.frame, (long)E.cuFrame);   // the loop's wrap, as the queue made it
     mgTag = mgTagOf(E.tbRuns.load(std::memory_order_relaxed), a); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6); mgPlayed = (uint32_t)(E.tbR.load(std::memory_order_relaxed) & 0xFFFFFFu);   // task VE8: reported when slot a plays
     Eng::AutoSet* S = E.autoCur; if (S && S->g == g) applyAutoSet(S, g, sa.frame, false, 3, E.cuMask.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (a - E.tbR.load(std::memory_order_relaxed))) * Q / g->sr);
     g->ctx.currentFrame = (double)sa.frame; g->tempoHere((size_t)sa.frame);   // task NB tempo
@@ -416,6 +416,9 @@ static void mgInstall(Eng::AutoSet* S) {
 }
 // {"cmd":"autobase","n":..,"k":..,"i":..,"key":..,"from":..,"b":0..1}: the hand moves a knob that modulators move ("auto" lane with
 // "b" and no lane of points ruling): its new own value, without sending the whole list again. Command thread; the target's thread takes it.
+enum { FZ_TAKE, FZ_WARM, FZ_NOW };   // parts/freeze.inc: what a PK_FRZ message says (its slot)
+static void frzSend(int node, int what, std::shared_ptr<const FrzTake> t = nullptr);
+static void frzAutoNew();
 static std::string autoBase(const Msg& m) {
     Eng::AutoSet* S = E.mgLast; BusGraph* g = E.graph; const double b = m.num("b", NAN);
     if (!S || !g || S->g != g || !std::isfinite(b)) return "\"ok\":false";
@@ -426,7 +429,7 @@ static std::string autoBase(const Msg& m) {
     else if (k == "send" && node >= 0) { kind = PK_SEND; slot = sendSlot(g, node, m.str("from")); }
     else if (k == "fx") { kind = PK_FX; const std::vector<int>& mp = node == -2 ? g->masterFxMap : g->nodes[node].fxMap; const int i = (int)m.num("i", -1); if (i < 0 || i >= (int)mp.size()) return "\"ok\":false"; slot = mp[i]; }
     for (size_t i = 0; i < S->lanes.size(); i++) { const ModGraph::Lane& L = S->lanes[i];
-        if (L.node == node && L.kind == kind && L.slot == slot && L.key == key) { S->ls[i].hand.store(std::max(0.0, std::min(1.0, b))); return "\"ok\":true"; } }
+        if (L.node == node && L.kind == kind && L.slot == slot && L.key == key) { if (node >= 0 && (kind == PK_FX || kind == PK_INST)) frzSend(node, FZ_NOW); S->ls[i].hand.store(std::max(0.0, std::min(1.0, b))); return "\"ok\":true"; } }
     return "\"ok\":false";
 }
 static std::string setAuto(const std::string& list) {
@@ -434,7 +437,7 @@ static std::string setAuto(const std::string& list) {
     Eng::AutoSet* S = resolveAuto(list, E.graph, miss, err, E.pvTab.load(std::memory_order_acquire));
     if (!S) return "\"ok\":false,\"error\":" + jstr("auto: " + err);
     E.autoText = list; E.pgOn = false; const size_t n = S->lanes.size();
-    mgInstall(S);
+    mgInstall(S); frzAutoNew();
     return "\"ok\":true,\"lanes\":" + std::to_string(n) + ",\"missing\":[" + miss + "]";
 }
 // {"cmd":"pgraph","gen":G,"g":"{...}"} (task VE7): replaces the project's lanes and modulation (see resolveGraph). Answered.
@@ -448,7 +451,7 @@ static std::string pgraphCmd(const Msg& m) {
     E.pgText = text; E.pgOn = true; E.autoText.clear(); E.pgSets++;
     const std::string r = "\"ok\":true,\"gen\":" + std::to_string(T->gen) + ",\"targets\":" + std::to_string(S->lanes.size()) + ",\"lanes\":" + std::to_string(S->lanesWithPts) + ",\"sources\":" + std::to_string(S->src.size()) +
                           ",\"routes\":" + std::to_string(S->routesN) + ",\"controls\":" + std::to_string(S->ctlN) + ",\"idle\":" + (S->idle ? "true" : "false") + ",\"missing\":[" + miss + "]";
-    mgInstall(S);
+    mgInstall(S); frzAutoNew();
     return r;
 }
 // {"cmd":"px","gen":G,"e":"x v x v ..."} (task VE7): the external sources' numbers (x: the source's "x" in 'pgraph'), fire and forget

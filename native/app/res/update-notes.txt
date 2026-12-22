@@ -1,3 +1,4 @@
+v1.823 New in Settings, Performance: "Freeze heavy tracks in the background". While nothing plays, Fortuan records the tracks that need the most processor power, one at a time, and plays the recordings. Select a track, turn a knob or play a key and it is itself again. The song stays the same. It is off until you switch it on.
 v1.822 Instruments that are silent rest until their next note, so songs with many tracks need much less of the processor. Exporting stems is several times faster, and several stems are made at the same time.
 v1.822 Right-click an effect and pick "Freeze up to here": the track plays a recording up to that effect, and the effects after it stay live.
 v1.821 Waveforms stay sharp when you zoom in: every hit shows where it is, also in recordings of many minutes. Every loudness meter, the mix check and the export report show the same LUFS and true peak for the same sound.

@@ -23,6 +23,7 @@
 #include "devices/mods.h"
 #include "devices/panel.h"
 #include "mixer/mixer.h"
+#include "rest/autofreeze.h"
 #include "sha256.h"
 
 namespace fn {
@@ -330,6 +331,8 @@ void AppCore::wireSettings() {
 
   // ---- the outputs and inputs of this computer, as drop-downs
   fSound = std::make_unique<SoundPage>(*fArr, *fFrame, fUi, [this](bool say) { openAudioDevice(say); });
+  fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
+  fArr->onSettle = [this] { fFreeze->look(); };
   openAudioDevice(false);
   sendListen();
   applyRates();
@@ -382,7 +385,7 @@ void AppCore::wireSettings() {
         m->live("@master", "gain", song::masterGainAt(S->masterDb <= -60 ? -60 : S->masterDb + (m->guardOn() ? m->guardDb() : 0)));
       }
     }
-    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion") { applyRates(); fUi.invalidateAll(); }
+    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
     else if (id == "audio.input") fFiles2->syncMonitor(true);
     else if (id == "audio.inputChannels" || id == "audio.hearInput") {
       inputs();
