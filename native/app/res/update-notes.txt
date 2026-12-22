@@ -1,3 +1,6 @@
+v1.819 Every pad of the Drum kit has a Choke setting: pads in the same group stop each other, like a closed and an open hat.
+v1.819 Favourites and Recent in the device browser: click the star at a device's right end, then the button beside the search. The knobs of Venom that had the same name are told apart now.
+v1.819 Drag an effect by its name at the left edge to move it along the chain, or onto another track or a Mixer strip. Hold Alt or Shift to make a copy.
 v1.818 Devices that do nearly the same job are one device with a switch in the lower right corner: Duck, Shaper, Filter, Saturate, Echo, Reverb, Step FX, Meter, Analog and Drum designer. The settings, automation and modulators both have go along. Every old name is still in the browser and old songs sound the same.
 v1.817 Push: Double makes the clip or loop twice as long, Fixed Length ends a recording by itself after 1 to 32 bars (also in Record's right-click menu), Track puts the track's own controls on the knobs, User is MIDI learn, and Octave pages through drum steps past 32. With Shift: Automation changes the mode, Clip sets start, length and repeats, Master shows the Master and its effects.
 v1.816 The app has its own icon again in the Dock, in Finder and in Windows Explorer, also before it has started.
