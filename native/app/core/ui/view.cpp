@@ -884,7 +884,7 @@ bool Window::key(const KeyEvent& e) {
   // the top layer (an open menu or dialog) gets keys first
   if (View* t = topLayer()) {
     if (t->key(e)) return true;
-    if (e.key == Key::Escape) { closeLayer(t); return true; }
+    if (e.key == Key::Escape && !t->stays) { closeLayer(t); return true; }
   }
   for (View* v = fFocus; v; v = v->fParent)
     if (v->fEnabled && v->key(e)) return true;
