@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 #include "core/text.h"
@@ -53,9 +54,33 @@ static std::string ms(double v) {
   return b;
 }
 
-void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInfo& info, float viewW) {
-  const float W = 300, H = 194, pad = 10;
-  const float x0 = viewW - W - 12, y0 = 12;
+SkRect hudRect(bool simple, const SkPoint* at, float viewW, float viewH) {
+  const float w = simple ? 74 : 330, h = simple ? 26 : 194;
+  SkPoint p = at ? *at : SkPoint{viewW - w - 12, 12};
+  return SkRect::MakeXYWH(std::clamp(p.x(), 0.f, std::max(0.f, viewW - w)), std::clamp(p.y(), 0.f, std::max(0.f, viewH - h)), w, h);
+}
+
+void drawHudSimple(SkCanvas* c, const TextKit& text, double fps, const SkRect& at) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(SkColorSetARGB(215, 14, 16, 22));
+  c->drawRRect(SkRRect::MakeRectXY(at, 7, 7), p);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setColor(SkColorSetARGB(70, 255, 255, 255));
+  c->drawRRect(SkRRect::MakeRectXY(at.makeInset(0.5f, 0.5f), 6.5f, 6.5f), p);
+  p.setStyle(SkPaint::kFill_Style);
+  char t[24];
+  if (fps > 0) std::snprintf(t, sizeof t, "%.0f fps", fps);
+  else std::snprintf(t, sizeof t, "- fps");
+  const SkFont& f = text.mono();
+  const float w = f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
+  p.setColor(SkColorSetRGB(225, 230, 238));
+  c->drawString(t, at.centerX() - w / 2, at.centerY() + 4, f, p);
+}
+
+void drawHud(SkCanvas* c, const TextKit& text, const FrameStats& s, const HudInfo& info, const SkRect& at) {
+  const float W = at.width(), H = at.height(), pad = 10;
+  const float x0 = at.x(), y0 = at.y();
   SkPaint bg;
   bg.setColor(SkColorSetARGB(215, 14, 16, 22));
   bg.setAntiAlias(true);

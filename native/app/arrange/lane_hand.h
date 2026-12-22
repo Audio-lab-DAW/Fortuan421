@@ -1,0 +1,159 @@
+// Fortuan Native: automation by hand, as in the web app (tasks TLA, PNP, UV H16, EVM, EVS of the old page).
+// Everything the pointer does on an automation lane, and how a lane is drawn:
+//   - freehand pencil on empty lane space (thinned to a few bent lines on release), a click adds one dot
+//   - dots: drag, Shift-click adds to the selection, right-click selects, a right-drag box selects, Delete removes, Shift-drag
+//     copies, arrow keys nudge, Ctrl/Cmd while dragging = no snap
+//   - lines: the diamond in the middle bends, Alt-drag moves the line, right-click = shapes with a preview on hover
+//   - the trim handle moves a whole line (Shift stretches it), only the selected dots when there are some
+//   - clip envelopes are blocks (song/env_layers.h): the name bar moves them (Alt copies, Ctrl/Cmd slides the line inside), the tabs
+//     at the ends of a selected one resize it (Alt stretches), several can be selected, moved, merged, bypassed, deleted
+// While something is held only the typed copy of the song changes and only its lanes redraw; the song gets one undo step on
+// release. No timer; the engine hears a held line at most 20 times a second while the song plays.
+#pragma once
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <tuple>
+#include <vector>
+
+#include "arrange/arrange.h"
+
+namespace fn::ui {
+
+class LaneHand {
+ public:
+  LaneHand(ArrangeScreen* s, ArrTimeline* t) : fS(s), fT(t) {}
+
+  // no lanes open: the track's automation as hairlines over its clips. foldTrack once per track, then each clip
+  void foldTrack(int track);
+  void drawFolded(SkCanvas* c, int track, int clip, const SkRect& body);
+  void draw(SkCanvas* c, const Ctx& x, int track, int lane, float y, float h, double b0, double b1);
+  void drawOver(SkCanvas* c, const Ctx& x);   // the envelope in the hand, the selection box
+  // true = the event was for a lane. pan: set when a press on a lane's empty background should move the view
+  bool pointer(const PointerEvent& e, SkPoint p, const ArrHit& h, bool* pan);
+  bool active() const { return fG != G::None; }
+  bool upDown() const { return fG == G::Bend || fG == G::BendKey || fG == G::Seg || fG == G::Trim; }  // for the pointer's shape
+  void hover(SkPoint p, const ArrHit& h);
+  bool key(const KeyEvent& e);
+
+  bool any() const { return !dots().empty() || !fEnv.empty(); }
+  bool deleteSelected();
+  bool copyDots();
+  bool pasteDots(double beat);
+  bool hasClipboard() const { return !fClip.empty(); }
+  void dropClipboard() { fClip.clear(); }
+  void clearSelection();
+
+  // the value area of a lane: clip envelopes keep theirs under the 10 pt name bar
+  static constexpr float kBar = 10;
+  static float inset(bool param) { return param ? 0 : kBar + 1; }
+  static float yOf(double v, float top, float h, bool param) { const float d = inset(param); return top + d + 4 + float(1 - v) * (h - d - 8); }
+  static double vOf(float y, float top, float h, bool param) {
+    const float d = inset(param);
+    return std::clamp(1.0 - (y - top - d - 4) / std::max(1.f, h - d - 8), 0.0, 1.0);
+  }
+
+  // one line of automation: a parameter lane, or one layer of a clip envelope
+  struct Line {
+    std::string track, key, clip, layer;  // clip and layer "" = a parameter lane; layer "" with a clip = a new envelope there
+    double s = 0, e = 0;                  // where a new envelope goes (clip beats; e <= s = the whole clip)
+    bool param() const { return clip.empty(); }
+    bool ok() const { return !track.empty(); }
+    std::string id() const { return track + "|" + key + "|" + clip + "|" + layer; }
+    bool operator==(const Line& o) const { return id() == o.id(); }
+  };
+  struct EnvSel {
+    std::string track, key, clip, layer;
+    bool operator<(const EnvSel& o) const { return std::tie(track, key, clip, layer) < std::tie(o.track, o.key, o.clip, o.layer); }
+  };
+  const std::set<EnvSel>& envs() const { return fEnv; }
+  const Line& dotLine() const { return fSelLine; }
+  std::vector<int> dots() const;              // the selected dots of dotLine(), as places in its list
+  bool merge();
+  void bypass(const std::set<EnvSel>& which);
+  bool handleAt(int track, int lane, SkPoint* at) const;  // where the trim handle of the hovered line is (false = none shown)
+
+ private:
+  enum class G { None, Paint, Dots, Bend, BendKey, Seg, Trim, Right, Box, Env, Edge };
+  // where a lane is now
+  struct Place { int track = -1, lane = -1; float top = 0, h = 0; bool param = true; const song::Lane* L = nullptr; };
+  Place place(const std::string& track, const std::string& key) const;
+  Place place(int track, int lane) const;
+  Line lineAt(const Place& P, double beat, bool make) const;    // the line under a beat (make: a new envelope where a clip shows none)
+  const std::vector<song::Pt>* points(const Line& l) const;     // all its dots (clip beats for an envelope)
+  double origin(const Line& l) const;                           // the song beat of its beat 0
+  void range(const Line& l, double& lo, double& hi) const;      // where its dots show (its own beats)
+  void put(Line& l, std::vector<song::Pt> pts);                 // into the typed copy only
+  void commit(const Line& l, const char* label);                // the typed copy into the song: one undo step
+  void commitEnv(const std::string& key, const std::set<std::string>& clips, const char* label);
+  void touch(const std::string& track, const std::string& key); // its lane redraws (and the engine hears it, now and then)
+  float xOf(double b) const;
+  double beatAt(float x) const;
+  int dotAt(const Line& l, const Place& P, SkPoint p, float r) const;
+  int segAt(const Line& l, const Place& P, SkPoint p, float near) const;       // the line between two dots under the pointer
+  int bendAt(const Line& l, const Place& P, SkPoint p) const;                  // its diamond
+  const song::EnvPiece* pieceAt(const Place& P, double beat, int* idx = nullptr) const;
+  song::EnvLayer* layer(const std::string& track, const std::string& key, const std::string& clip, const std::string& id) const;
+  song::Clip* clip(const std::string& id, int* track = nullptr) const;
+  SkRect handleRect(const Line& l, const Place& P) const;
+  float dotR() const;
+  float dotA() const;
+  void select(const Line& l, std::vector<int> idx);
+  void press(const PointerEvent& e, SkPoint p, const Place& P, const Line& l, bool* pan);
+  void rightClick(const PointerEvent& e, SkPoint p);
+  void drag(const PointerEvent& e, SkPoint p);
+  void release(const PointerEvent& e, SkPoint p);
+  void paintTo(double b, double v);
+  std::vector<std::pair<const std::vector<song::Pt>*, SkColor>> fFold;  // foldTrack: the track's lines over its clips
+  bool fFoldOn = false;
+
+  void envDrag(const PointerEvent& e, SkPoint p);
+  void envDrop(const PointerEvent& e);
+  void shapeMenu(const Line& l, const Place& P, int seg, SkPoint at);
+  void envMenu(const EnvSel& s, const Place& P, SkPoint at);
+  void envsMenu(SkPoint at);
+  void editEnv(const EnvSel& s, const char* label, const std::function<void(song::Clip&, song::EnvLayer&)>& f);
+  void boxSelect();
+  void snapshot(const std::string& key);   // the lane's layers in every clip, to start each drag step from
+  void restore();
+
+  ArrangeScreen* fS;
+  ArrTimeline* fT;
+  G fG = G::None;
+  Line fLine, fHover;
+  std::string fPT, fPK;        // the pressed lane: track id and key
+  SkPoint fP0{0, 0}, fPN{0, 0};
+  bool fMoved = false, fCopy = false, fToggle = false;
+  int fIdx = -1;
+  double fOrg = 0;
+  std::vector<song::Pt> fPts0;
+  double fLastB = 0, fLastV = 0, fLo = 0, fHi = 0;   // the pencil's last place and the stretch it drew
+  std::string fTip;
+  // dots
+  Line fSelLine;
+  std::vector<int> fSel;
+  std::vector<std::pair<double, double>> fSelAt;     // where they were: a list changed by something else drops the selection
+  std::vector<song::Pt> fClip;
+  // trims pushed flat against 0 or 100 % come back: the heights before the first drag (the page's record)
+  struct Trim { std::vector<double> o, b; double m = 0, k = 1, d = 0; };
+  std::map<std::string, Trim> fTrims;
+  Trim fTr, fTr0;
+  std::vector<int> fTrIdx;
+  SkRect fHandle0 = SkRect::MakeEmpty();
+  // envelopes
+  std::set<EnvSel> fEnv;
+  EnvSel fHeld;
+  std::map<std::string, std::vector<song::EnvLayer>> fSnap;  // clip id + "|" + key -> its layers at the press
+  song::EnvLayer fHeldL;
+  double fHs = 0, fHe = 0;     // the held window (song beats)
+  bool fWas = false, fRightEdge = false;
+  struct Land { bool on = false; std::string clip; double s = 0, e = 0, shift = 0; int track = -1; SkRect r = SkRect::MakeEmpty(); } fLand;
+  SkRect fBox = SkRect::MakeEmpty();
+  bool fBoxEnv = false;
+  std::set<EnvSel> fEnv0;
+  double fSent = 0;
+};
+
+}  // namespace fn::ui

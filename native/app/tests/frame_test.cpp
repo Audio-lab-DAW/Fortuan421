@@ -307,6 +307,28 @@ void testPerf(const std::string& out) {
   check(r.layers() == 1, "Performance window opens");
   r.closeAll();
   r.fr().shutdown();
+  const std::string rd = dirFor("restart");
+  {  // Restart in safe mode: the next run starts as it came, the one after that normally
+    Rig a(rd, out);
+    int again = 0;
+    a.fr().relaunch = [&] { ++again; return true; };
+    a.fr().restart = AppFrame::RestartSafe;
+    a.fr().shutdown();
+    check(again == 1, "Restart starts a second copy after a clean end");
+  }
+  {
+    Rig b(rd, out);
+    check(b.fr().safeMode(), "Restart in safe mode: the next run is in safe mode");
+    int again = 0;
+    b.fr().relaunch = [&] { ++again; return true; };
+    b.fr().shutdown();
+    check(again == 0, "a normal quit does not start the app again");
+  }
+  {
+    Rig c(rd, out);
+    check(!c.fr().safeMode(), "the run after safe mode starts normally");
+    c.fr().shutdown();
+  }
 }
 
 void testUpdater(const std::string& out) {
@@ -422,8 +444,8 @@ void testPanels(const std::string& out) {
   r.fr().session.recent = {"/Users/x/Music/Fractals.421", "/Users/x/Music/Demo.421"};
   r.fr().cmds.run("file.start");
   r.shot("start");
-  check(r.findAny("Beatmaking Drum rack, bass and a sampler on a 128 BPM grid") != nullptr, "Start screen: the five empty templates are listed");
-  r.click(r.findAny("Songwriter Chords, melody and song-form markers at 100 BPM"));
+  check(r.findAny("Beatmaking Drums, bass and music groups, vocal chops, FX, reverb and delay returns.") != nullptr, "Start screen: the five built-in templates are listed");
+  r.click(r.findAny("Songwriter Vocal, guitar, piano, drums and bass with the song form marked out."));
   check(newKey == "song" && r.layers() == 0, "Start screen: a template starts a new project");
   r.fr().cmds.run("file.start");
   r.settle(0.1);
@@ -437,9 +459,9 @@ void testPanels(const std::string& out) {
   // About
   r.fr().cmds.run("app.about");
   r.shot("about");
-  check(r.findAny("421Thalamus engine") != nullptr && r.findAny("Open source") != nullptr, "About: the feature list is shown");
+  check(r.findAny("421Thalamus engine") != nullptr && r.findAny("Synapse") != nullptr && r.findAny("Check for updates") != nullptr, "About: the features and Check for updates are shown");
   r.click(r.findAny("Copy details"));
-  check(r.host.clip.find("Fortuan 0.1.0") == 0, "About: Copy details");
+  check(r.host.clip.find("Fortuan ") == 0 && r.host.clip.find("0.1.0") != std::string::npos, "About: Copy details");
   r.closeAll();
 
   // notifications
@@ -493,6 +515,9 @@ void testStartup(const std::string& out) {
     r.settle(0.2);
     check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the splash picture and title");
     r.shot("settings-card");
+    r.click(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()));
+    r.settle(0.2);
+    check(r.findAny("Check for updates") != nullptr && r.findAny("Chord Match") != nullptr, "Settings: a click on the card opens the About page");
     r.closeAll();
     r.fr().session.project = lastPath;
     r.fr().session.addRecent(lastPath);
@@ -530,6 +555,167 @@ void testStartup(const std::string& out) {
   }
 }
 
+// task W1-C: the parts the web app's menus had: headings, second lines, chips, colours, entries that stay
+void testMenuParts(const std::string& out) {
+  Rig r(dirFor("menuparts"), out);
+  int chip = -1, kept = 0;
+  SkColor got = 0;
+  std::vector<ui::MenuItem> m(5);
+  m[0].label = "Heading";
+  m[0].head = true;
+  m[1].label = "Two lines";
+  m[1].sub = "The small second one";
+  m[1].check = m[1].checked = m[1].keep = true;
+  m[1].run = [&] { ++kept; };
+  m[2].label = "Grid";
+  m[2].chips = true;
+  for (int k = 0; k < 4; ++k) {
+    ui::MenuItem q;
+    q.label = "1/" + std::to_string(4 << k);
+    q.check = true;
+    q.checked = k == 1;
+    q.run = [&chip, k] { chip = k; };
+    m[2].kids.push_back(q);
+  }
+  m[3].label = "Colour";
+  m[3].swatches = {0xff4cc9f0, 0xff7a8bff, 0xffb583ff, 0xfff472b6};
+  m[3].swatch = m[3].swatches[1];
+  m[3].pick = [&](SkColor c) { got = c; };
+  m[4].label = "Last";
+  auto open = [&] { ui::openMenu(r.app->ui(), m, {300, 300}); r.settle(0.2); };
+  auto click = [&](float x, float y) {
+    r.app->pointer({PointerEvent::Move, 300 + x, 300 + y});
+    r.app->pointer({PointerEvent::Down, 300 + x, 300 + y, 0, 1, 0});
+    r.app->pointer({PointerEvent::Up, 300 + x, 300 + y, 0, 1, 0});
+    r.settle(0.2);
+  };
+  const float two = 4 + 22 + 18, chips = 4 + 22 + 36 + 14, cols = 4 + 22 + 36 + 28 + 11;
+  open();
+  r.shot("menu-parts");
+  click(40, 4 + 11);
+  click(60, two);
+  check(kept == 1, "Menus: an entry that stays runs");
+  click(12 + 10, chips);
+  check(chip == 0, "Menus: the menu was still open and a small choice in a row runs");
+  open();
+  click(14 + 18 * 2 + 7, cols);
+  check(got == 0xffb583ff, "Menus: a colour square is picked");
+  open();
+  KeyEvent k;
+  k.down = true;
+  for (Key q : {Key::Down, Key::Down, Key::Right, Key::Right, Key::Right, Key::Enter}) { k.key = q; r.app->key(k); }
+  check(chip == 2, "Menus: the arrow keys reach the small choices (" + std::to_string(chip) + ")");
+  r.fr().shutdown();
+}
+
+// task MWA: every window moves by its empty space, stays where it was put and comes back there; the read-out too
+void testMoving(const std::string& out) {
+  const std::string dir = (gRoot / "state-moving").string();
+  fs::remove_all(dir);
+  auto ptr = [](Rig& r, PointerEvent::Kind k, float x, float y, int button = 0, int clicks = 1) {
+    PointerEvent e;
+    e.kind = k; e.x = x; e.y = y; e.button = button; e.clicks = clicks;
+    r.app->pointer(e);
+    r.settle(0.05);
+  };
+  auto drag = [&](Rig& r, SkPoint a, float dx, float dy) {
+    ptr(r, PointerEvent::Move, a.x(), a.y());
+    ptr(r, PointerEvent::Down, a.x(), a.y());
+    ptr(r, PointerEvent::Move, a.x() + dx / 2, a.y() + dy / 2);
+    ptr(r, PointerEvent::Move, a.x() + dx, a.y() + dy);
+    ptr(r, PointerEvent::Up, a.x() + dx, a.y() + dy);
+  };
+  auto grabPoint = [](View* l) { SkRect f = l->winRect(); return SkPoint{f.x() + 5, f.y() + 5}; };  // the window's own edge
+  SkRect left;
+  {
+    Rig r(dir, out);
+    r.app->newSong("");
+    r.settle(0.3);
+    // Settings: dialog first, a floating window once moved
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    View* s = r.win().topLayer();
+    SkRect a = s->winRect();
+    ptr(r, PointerEvent::Down, a.x() + 5, a.y() + 5);
+    ptr(r, PointerEvent::Move, a.x() + 6, a.y() + 5);
+    ptr(r, PointerEvent::Up, a.x() + 6, a.y() + 5);
+    check(s->winRect() == a, "Moving: a plain click does not move a window");
+    drag(r, grabPoint(s), -90, 70);
+    left = s->winRect();
+    check(std::fabs(left.x() - a.x() + 90) < 1 && std::fabs(left.y() - a.y() - 70) < 1, "Moving: Settings follows the pointer");
+    r.shot("moved-settings");
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    check(r.layers() == 1 && r.win().topLayer()->winRect() == left, "Moving: Settings opens once, where it was left");
+    drag(r, grabPoint(r.win().topLayer()), 3000, 3000);
+    SkRect e = r.win().topLayer()->winRect();
+    check(e.x() <= r.W - 89 && e.y() <= r.H - 39, "Moving: a piece always stays on screen");
+    drag(r, grabPoint(r.win().topLayer()), left.x() - e.x(), left.y() - e.y());
+    r.closeAll();
+    // every other window
+    for (const char* id : {"help.assistant", "note.generate", "ni.mixCheck", "audio.splitStems", "audio.voiceAi", "smp.panel", 
+                           "inst.cortex.models", "ctl.mappings", "view.push", "plugins.list", "view.performance", "view.cpu", "mix.whereClipped", "app.palette",
+                           "help.shortcuts", "help.whatsNew", "app.about", "edit.undoHistory", "file.export", 
+                           "capture.history", "view.chordMemory", "project.timeMachine"}) {
+      if (!r.fr().cmds.find(id)) { std::printf("     (no command %s)\n", id); continue; }
+      r.closeAll();
+      r.fr().cmds.run(id);
+      r.settle(0.2);
+      View* l = r.win().topLayer();
+      if (!l) { std::printf("     (%s opens no window here)\n", id); continue; }
+      SkRect b = l->winRect();
+      drag(r, grabPoint(l), 40, 30);
+      bool there = r.win().hasLayer(l);
+      SkRect c = there ? l->winRect() : b;
+      check(there && std::fabs(c.x() - b.x() - 40) < 1.5f && std::fabs(c.y() - b.y() - 30) < 1.5f, std::string("Moving: ") + id);
+    }
+    r.closeAll();
+    // a pop-up moved aside stays open when the pointer goes elsewhere, and the pressed window comes to the front
+    r.fr().cmds.run("help.assistant");
+    r.settle(0.2);
+    View* as = r.win().topLayer();
+    drag(r, grabPoint(as), -200, 60);
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    check(r.win().topLayer() != as, "Moving: the newest window is in front");
+    SkRect ar = as->winRect(), sr = r.win().topLayer()->winRect();
+    SkPoint free{ar.right() - 4, ar.bottom() - 4};
+    if (!sr.contains(free.x(), free.y())) {
+      ptr(r, PointerEvent::Down, free.x(), free.y());
+      ptr(r, PointerEvent::Up, free.x(), free.y());
+      check(r.win().topLayer() == as && r.layers() == 2, "Moving: a click brings a window to the front");
+    }
+    r.closeAll();
+    // the frame-rate read-out
+    r.fr().prefs.set("performance.hud", Json(true));
+    r.settle(0.2);
+    SkRect h = r.app->hudBox();
+    drag(r, {h.x() + 20, h.y() + 10}, -300, 200);
+    SkRect h2 = r.app->hudBox();
+    check(std::fabs(h2.x() - h.x() + 300) < 1 && std::fabs(h2.y() - h.y() - 200) < 1, "Frame rate: the read-out is dragged");
+    r.shot("fps-full");
+    ptr(r, PointerEvent::Down, h2.x() + 20, h2.y() + 10, 0, 2);
+    ptr(r, PointerEvent::Up, h2.x() + 20, h2.y() + 10);
+    check(r.app->hudSimple() && r.app->hudBox().width() < 100, "Frame rate: a double-click shows only the frame rate");
+    r.shot("fps-simple");
+    SkRect h3 = r.app->hudBox();
+    ptr(r, PointerEvent::Down, h3.x() + 5, h3.y() + 5, 1);
+    ptr(r, PointerEvent::Up, h3.x() + 5, h3.y() + 5, 1);
+    check(r.findAny("Everything") != nullptr, "Frame rate: a right-click opens its menu");
+    r.shot("fps-menu");
+    r.closeAll();
+    r.fr().shutdown();
+  }
+  {
+    Rig r(dir, out);
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    check(r.win().topLayer()->winRect() == left, "Moving: the next start opens Settings where it was left");
+    check(r.app->hudVisible() && r.app->hudSimple() && std::fabs(r.app->hudBox().y() - 212) < 1, "Frame rate: its place and style come back too");
+    r.fr().shutdown();
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -544,7 +730,9 @@ int main(int argc, char** argv) {
   testPerf(out);
   testUpdater(out);
   testPanels(out);
+  testMenuParts(out);
   testStartup(out);
+  testMoving(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

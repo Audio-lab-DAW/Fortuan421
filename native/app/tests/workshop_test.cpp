@@ -85,7 +85,7 @@ int main(int argc, char** argv) {
     SkPngEncoder::Encode(&f, pm, {});
   };
   auto& R = app->frame().cmds;
-  auto press = [&](Key k, uint32_t m) { KeyEvent e; e.key = k; e.mods = m; return app->ui().key(e); };
+  auto press = [&](Key k, uint32_t m) { KeyEvent e; e.key = k; e.mods = m; return app->key(e); };
 
   // keys: parse and print
   Key k;
@@ -101,8 +101,8 @@ int main(int argc, char** argv) {
   settle(0.4);
   song::Song* S = A->song();
 
-  // an own key on a command with none: it runs from the keyboard
-  check(R.find("clip.duplicate") && R.find("clip.duplicate")->key == Key::Unknown, "clip.duplicate starts without a key");
+  // an own key in place of the first one: it runs from the keyboard
+  check(R.find("clip.duplicate") && R.find("clip.duplicate")->key == Key::D && R.find("clip.duplicate")->mods == kPrimary, "clip.duplicate starts with Mod+D");
   std::string why, lost;
   check(workshop::setKey("clip.duplicate", "Mod+Alt+D", &why, &lost), "own key Mod+Alt+D for Duplicate");
   check(R.find("clip.duplicate")->key == Key::D && R.find("clip.duplicate")->mods == (kPrimary | kAlt), "the registry has the key");
@@ -113,14 +113,14 @@ int main(int argc, char** argv) {
   check(S->tracks[0].clips.size() == clips0 + 1, "Mod+Alt+D duplicates the selected clip");
   // a clash: the other command loses its key and gets it back when the own key goes
   const frame::CommandDef* taken = nullptr;
-  for (auto& c : R.all()) if (c.key != Key::Unknown && c.id != "clip.duplicate") { taken = &c; break; }
+  for (auto& c : R.all()) if (c.key != Key::Unknown && c.id != "clip.duplicate" && c.where.empty()) { taken = &c; break; }
   const std::string takenId = taken->id, takenKey = workshop::keyText(taken->key, taken->mods);
   const Key tk = taken->key;
   const uint32_t tm = taken->mods;
   const bool clash = workshop::setKey("clip.duplicate", takenKey, &why, &lost);
   check(clash && !lost.empty(), "a key in use: \"" + lost + "\" loses it (" + takenKey + ")");
   check(R.find(takenId)->key == Key::Unknown && R.conflicts().empty(), "no two commands share the key");
-  check(workshop::setKey("clip.duplicate", "", &why) && R.find(takenId)->key == tk && R.find(takenId)->mods == tm && R.find("clip.duplicate")->key == Key::Unknown,
+  check(workshop::setKey("clip.duplicate", "", &why) && R.find(takenId)->key == tk && R.find(takenId)->mods == tm && R.find("clip.duplicate")->key == Key::D && R.find("clip.duplicate")->mods == kPrimary,
         "taking the own key away gives " + takenId + " its key back");
   const bool brokenKey = workshop::setKey("clip.duplicate", "Shift+", &why);
   check(!brokenKey && !why.empty(), "a broken key is refused (" + why + ")");

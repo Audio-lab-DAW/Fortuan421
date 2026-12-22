@@ -55,7 +55,7 @@ std::vector<song::Pt> generate(const std::string& g, double a, double b, int n, 
 // ---- the graph: the range's dots, big; drag a dot, click to add, double-click to delete
 class AutoGraph : public View {
  public:
-  explicit AutoGraph(AutoEditor* e) : fE(e) { height(170); alignSelf(3); }
+  explicit AutoGraph(AutoEditor* e) : fE(e) { cursor = Cursor::Pen; height(170); alignSelf(3); }
   double span0() const { return fE->r0; }
   double span1() const { return std::max(fE->r0 + 1e-6, fE->r1); }
   float xOf(double b) const { return 8 + float((b - span0()) / (span1() - span0())) * (bounds().width() - 16); }

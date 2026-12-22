@@ -77,6 +77,10 @@ jobs:
         run: |
           build/fortuan_native_frame_test --out nui-out/frame | tee frame.txt
           { echo "### Linux app frame"; echo; echo '```'; tail -3 frame.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Text on one line in every control, 50 % to 200 % interface size (task CTX)
+        run: |
+          build/fortuan_native_layout_test --out nui-out/layout | tee layout.txt
+          { echo "### Linux text layout"; echo; echo '```'; tail -3 layout.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Settings rows and small frame windows (task NGP)
         run: |
           build/fortuan_native_settings_test --out nui-out/settings | tee settings.txt
@@ -90,7 +94,12 @@ jobs:
       - name: Mixer (stage 8) - strips, Master, meters, fader/pan/send/width/height drags, effects, Level meters view
         run: |
           build/fortuan_native_mixer_test --out nui-out/mixer --song nui-out/Fractals.421 | tee mixer.txt
+          build/fortuan_native_loud_test --out nui-out/loud --song nui-out/Fractals.421
           { echo "### Linux Mixer"; echo; echo '```'; tail -2 mixer.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Light of lit buttons (task LGT) - Mute and Solo on tracks and in the Mixer, none on the transport
+        run: |
+          build/fortuan_native_light_test --out nui-out/light --song nui-out/Fractals.421 | tee light.txt
+          { echo "### Linux light"; echo; echo '```'; tail -4 light.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Piano roll (stage 10) - note operations, then drawing, editing, quantize and keys on Fractals
         run: |
           build/fortuan_native_pianoroll_test --out nui-out/pianoroll --song nui-out/Fractals.421 | tee pianoroll.txt
@@ -116,6 +125,7 @@ jobs:
           { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
         run: |
+          set -o pipefail
           build/fortuan_native_ctl_test --out nui-out/ctl | tee ctl.txt
           { echo "### Linux controllers"; echo; echo '```'; tail -3 ctl.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Device panels and browser drawer (every device of the catalog, stage 9)
@@ -147,6 +157,10 @@ jobs:
           set -o pipefail
           build/fortuan_native_ngp2_test --out nui-out/ngp2 --engine | tee ngp2.txt
           { echo "### Linux NGP2"; echo; echo '```'; grep -v '^ok' ngp2.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tempo changes, time signatures, skipped part (task RST-A)
+        run: |
+          set -o pipefail
+          build/fortuan_native_tempo_test --out nui-out/tempo | tee tempo.txt
       - name: Missing commands from the parity list (task NGP3)
         run: |
           set -o pipefail
@@ -162,6 +176,12 @@ jobs:
           set -o pipefail
           build/fortuan_native_workshop_test --out nui-out/workshop | tee workshop.txt
           { echo "### Linux workshop"; echo; echo '```'; grep -v '^ok' workshop.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keys and palette (one key per job, palette finds everything, docs/commands.md; task W1-F)
+        run: |
+          set -o pipefail
+          build/fortuan_native_ease_test --out nui-out/ease --commands nui-out/commands.md | tee ease.txt
+          { echo "### Linux keys and palette"; echo; echo '```'; grep -v '^ok' ease.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          diff -q docs/commands.md nui-out/commands.md || echo "::warning title=docs/commands.md is old::make it again: fortuan_native_ease_test --out DIR --commands docs/commands.md"
       - name: Last parity commands (device A/B, renders, nudge, linked clips, note chance, automation range; task NGP7)
         run: |
           set -o pipefail
@@ -177,6 +197,16 @@ jobs:
           set -o pipefail
           build/fortuan_native_knobs_test --out nui-out/knobs --engine | tee knobs.txt
           { echo "### Linux knobs"; echo; echo '```'; grep -v '^ok' knobs.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Device extras in the whole app (own presets, track effects on / off, effect menus)
+        run: |
+          set -o pipefail
+          build/fortuan_native_extras_test --out nui-out/extras | tee extras.txt
+          { echo "### Linux device extras"; echo; echo '```'; grep -v '^ok' extras.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Automation by hand (pencil, dots, bends, trim, shapes, clip envelopes)
+        run: |
+          set -o pipefail
+          build/fortuan_native_lanes_test --out nui-out/lanes | tee lanes.txt
+          { echo "### Linux automation by hand"; echo; echo '```'; grep -v '^ok' lanes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -215,6 +245,7 @@ jobs:
         run: |
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings
+          build/Release/fortuan_native_layout_test.exe --out nui-out/layout
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai
@@ -223,18 +254,23 @@ jobs:
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx
           build/Release/fortuan_native_samples_test.exe --out nui-out/samples
           build/Release/fortuan_native_ngp2_test.exe --out nui-out/ngp2 --engine
+          build/Release/fortuan_native_tempo_test.exe --out nui-out/tempo
           build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop
+          build/Release/fortuan_native_ease_test.exe --out nui-out/ease
           build/Release/fortuan_native_ngp7_test.exe --out nui-out/ngp7
           build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8
           build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs
+          build/Release/fortuan_native_extras_test.exe --out nui-out/extras
+          build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes
       - name: Arrangement checks (stage 6)
         run: |
           build/Release/fortuan_native_arrange_test.exe --out nui-out/arrange --song tools/test-songs/Fractals_remake.audiolab
       - name: Mixer checks (stage 8)
         run: |
           build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab
+          build/Release/fortuan_native_loud_test.exe --out nui-out/loud --song tools/test-songs/Fractals_remake.audiolab
           build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab
       - name: Files and export checks (stage 16)
         run: |
@@ -329,11 +365,14 @@ jobs:
         run: |
           B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
           arch -x86_64 "$B" --selftest nui-out/gpu-x64 && { echo "### Mac GPU (x86_64 under Rosetta)"; echo; echo '```'; cat nui-out/gpu-x64/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || echo "no Rosetta here"
-      - name: Window check (opens the window for 4 s; informational)
-        continue-on-error: true
+      - name: Window check (opens the window for 4 s, then the app must close without crashing)
         run: |
           mkdir -p nui-out/window
-          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/nui-out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true )
+          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/nui-out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true; R=0; wait $P || R=$?; echo $R > nui-out/window/exit.txt )
+          # the app must close without crashing (128 + 4 to 11: illegal instruction, abort, bus error, segmentation fault)
+          case "$(cat nui-out/window/exit.txt)" in 132|133|134|136|138|139)
+            echo "::error title=Mac window::the app crashed while closing"
+            F=$(ls -t ~/Library/Logs/DiagnosticReports/Fortuan*Native*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 6000 "$F"; exit 1;; esac
           W=$(cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"); echo "window: $W"
           { echo "### Mac window"; echo; echo '```'; echo "$W"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Package

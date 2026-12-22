@@ -181,6 +181,22 @@ struct Duck : Processor {
 // ---- Utility: gain, pan, stereo width, mono, phase per side ----
 struct Util : Processor {
     RenderContext& c; Smoother gl, gr, wd; bool first = true;
+    // Bass mono (the app's t.bmono, task MX-4): under bmf Hz the side goes away. Side = Linkwitz-Riley high-pass, 48 dB per
+    // octave (Butterworth 4, twice); mid = the matching all-pass, so the sum stays flat.
+    struct Bq { double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        double tick(double x) { const double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }
+        void tiny() { if (std::fabs(y1) < 1e-30) y1 = 0; if (std::fabs(y2) < 1e-30) y2 = 0; } };
+    Bq hp[4], ap[2]; double bmF = 0;
+    void setBassMono(double f) {
+        if (f == bmF) return;
+        bmF = f; if (f <= 0) return;
+        const double w = 2 * 3.14159265358979323846 * f / c.sampleRate, cs = std::cos(w), sn = std::sin(w);
+        const double Q[2] = {1.3065629648763766, 0.5411961001461970};
+        for (int k = 0; k < 4; k++) { const double al = sn / (2 * Q[k & 1]), a0 = 1 + al; Bq& q = hp[k];
+            q.b0 = q.b2 = (1 + cs) / 2 / a0; q.b1 = -(1 + cs) / a0; q.a1 = -2 * cs / a0; q.a2 = (1 - al) / a0; }
+        for (int k = 0; k < 2; k++) { const double al = sn / (2 * Q[k]), a0 = 1 + al; Bq& q = ap[k];
+            q.b0 = (1 - al) / a0; q.b1 = -2 * cs / a0; q.b2 = 1; q.a1 = q.b1; q.a2 = q.b0; }
+    }
     explicit Util(RenderContext& cx) : c(cx) { gl.setTime(10, cx.sampleRate); gr.setTime(10, cx.sampleRate); wd.setTime(10, cx.sampleRate); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const double g = dbToGain(clampd(p.nnNum("gain", 0), -60, 36));
@@ -192,13 +208,15 @@ struct Util : Processor {
         const double sl = p.truthy("phl") ? -1 : 1, sr2 = p.truthy("phr") ? -1 : 1;
         gl.set(g * bl * sl); gr.set(g * br * sr2); wd.set(w);
         if (first) { gl.snap(g * bl * sl); gr.snap(g * br * sr2); wd.snap(w); first = false; }
+        const double bf = p.nnNum("bmf", 0); setBassMono(bf > 0 ? clampd(bf, 50, 500) : 0);
         for (int i = 0; i < n; i++) {
-            const double W = wd.tick(), m = 0.5 * (L[i] + R[i]), s = 0.5 * (L[i] - R[i]) * W;
+            const double W = wd.tick(); double m = 0.5 * (L[i] + R[i]), s = 0.5 * (L[i] - R[i]) * W;
+            if (bmF > 0) { for (Bq& q : ap) m = q.tick(m); for (Bq& q : hp) s = q.tick(s); }
             oL[i] = (float)((m + s) * gl.tick());
             oR[i] = (float)((m - s) * gr.tick());
         }
     }
-    void flushTiny() override {}
+    void flushTiny() override { for (Bq& q : hp) q.tiny(); for (Bq& q : ap) q.tiny(); }
 };
 
 }  // namespace nb

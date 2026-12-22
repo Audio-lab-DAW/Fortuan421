@@ -31,6 +31,7 @@
 #endif
 #include "bench/b1.h"
 #include "core/app_core.h"
+#include "frame/relaunch.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
@@ -96,10 +97,13 @@ fn::Key keyOf(WPARAM vk) {
     case VK_END: return fn::Key::End;
     case VK_PRIOR: return fn::Key::PageUp;
     case VK_NEXT: return fn::Key::PageDown;
+    case VK_F1: return fn::Key::F1;
+    case VK_F6: return fn::Key::F6;
     case VK_F11: return fn::Key::F11;
     case VK_OEM_PLUS: case VK_ADD: return fn::Key::Plus;
     case VK_OEM_MINUS: case VK_SUBTRACT: return fn::Key::Minus;
     case VK_OEM_COMMA: return fn::Key::Comma;
+    case VK_OEM_2: case VK_DIVIDE: return fn::Key::Slash;
     default: return ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) ? fn::letterKey((char)vk) : fn::Key::Unknown;
   }
 }
@@ -110,6 +114,7 @@ std::wstring shortcutText(const fn::MenuItem& it) {
     case fn::Key::Plus: k = L"+"; break;
     case fn::Key::Minus: k = L"-"; break;
     case fn::Key::Comma: k = L","; break;
+    case fn::Key::Slash: k = L"/"; break;
     case fn::Key::Unknown: return L"";
     default: {
       const char c = fn::keyChar(it.key);
@@ -263,6 +268,40 @@ class WinWindow : public fn::Host {
   }
 
   // ---- fn::Host ----
+  HCURSOR cursor = LoadCursorW(nullptr, IDC_ARROW);
+  void setCursor(fn::Cursor c) override {  // WM_SETCURSOR shows the same one again after every move
+    LPCWSTR id = IDC_ARROW;
+    switch (c) {
+      case fn::Cursor::Point: case fn::Cursor::Grab: case fn::Cursor::Grabbing: id = IDC_HAND; break;  // Windows has no open or closed hand
+      case fn::Cursor::Text: id = IDC_IBEAM; break;
+      case fn::Cursor::SizeH: id = IDC_SIZEWE; break;
+      case fn::Cursor::SizeV: id = IDC_SIZENS; break;
+      case fn::Cursor::Move: id = IDC_SIZEALL; break;
+      case fn::Cursor::No: id = IDC_NO; break;
+      case fn::Cursor::Cross: case fn::Cursor::Copy: id = IDC_CROSS; break;
+      default: break;
+    }
+    HCURSOR own = picture(c);
+    cursor = own ? own : LoadCursorW(nullptr, id);
+    SetCursor(cursor);
+  }
+  HCURSOR pictures[3] = {};
+  HCURSOR picture(fn::Cursor c) {  // our own shapes, drawn once at the window's scale
+    const int i = (int)c - (int)fn::Cursor::Pen;
+    if (i < 0 || i > 2) return nullptr;
+    if (pictures[i]) return pictures[i];
+    std::vector<uint32_t> px;
+    int side = 0;
+    float hx = 0, hy = 0;
+    if (!fn::cursorPicture(c, scale(), px, side, hx, hy)) return nullptr;
+    for (uint32_t& v : px) v = (v & 0xff00ff00u) | ((v & 0xff) << 16) | ((v >> 16) & 0xff);  // RGBA to BGRA
+    HBITMAP col = CreateBitmap(side, side, 1, 32, px.data()), mask = CreateBitmap(side, side, 1, 1, nullptr);
+    ICONINFO ii = {FALSE, (DWORD)(hx * side / 24), (DWORD)(hy * side / 24), mask, col};
+    pictures[i] = (HCURSOR)CreateIconIndirect(&ii);
+    DeleteObject(col);
+    DeleteObject(mask);
+    return pictures[i];
+  }
   void requestFrame() override {
     wantFrame = true;
     PostMessageW(hwnd, WM_NULL, 0, 0);  // wake the loop if it waits for messages only
@@ -320,6 +359,14 @@ class WinWindow : public fn::Host {
     ofn.lpstrFilter = L"All files\0*.*\0\0";
     ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
     done(GetSaveFileNameW(&ofn) ? toUtf8(buf.data()) : std::string());
+  }
+  HMENU (*buildMenu)(const std::vector<fn::Menu>&) = nullptr;
+  void menusChanged() override {
+    if (!core || !buildMenu) return;
+    HMENU old = menuBar;
+    menuBar = buildMenu(core->menusNow());
+    if (!fullScreen) SetMenu(hwnd, menuBar);
+    DestroyMenu(old);
   }
   void toggleFullScreen() override {
     if (!fullScreen) {
@@ -554,9 +601,9 @@ class WinWindow : public fn::Host {
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-static HMENU buildMenuBar() {
+static HMENU buildMenuBar(const std::vector<fn::Menu>& menus) {
   HMENU bar = CreateMenu();
-  for (const fn::Menu& m : fn::AppCore::menus()) {
+  for (const fn::Menu& m : menus) {
     HMENU sub = CreatePopupMenu();
     for (const fn::MenuItem& it : m.items) {
       if (it.title.empty()) {
@@ -584,6 +631,8 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
   switch (msg) {
     case WM_CLOSE: if (w->core->closeAsked()) DestroyWindow(h); return 0;
+    // log off / shut down: Windows sends no WM_CLOSE, so the song is kept here
+    case WM_ENDSESSION: if (wp) w->core->endNow(); return 0;
     case WM_DESTROY: w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
       w->core->appShown(wp != SIZE_MINIMIZED);
@@ -620,6 +669,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       mm->ptMinTrackSize = {(LONG)(640 * w->scale()), (LONG)(400 * w->scale())};
       return 0;
     }
+    case WM_SETCURSOR:
+      if (LOWORD(lp) != HTCLIENT) break;  // the window's edges keep the system's shapes
+      SetCursor(w->cursor);
+      return TRUE;
     case WM_MOUSEMOVE: {
       TRACKMOUSEEVENT t = {sizeof(t), TME_LEAVE, h, 0};
       TrackMouseEvent(&t);
@@ -664,11 +717,13 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_KEYDOWN: case WM_SYSKEYDOWN: {
       fn::Key k = keyOf(wp);
+      w->core->modifiers(mods());
       w->core->key({true, (lp & (1 << 30)) != 0, k, mods()});
       if (msg == WM_SYSKEYDOWN && wp != VK_F4) break;  // Alt opens the menu bar
       return 0;
     }
     case WM_KEYUP: case WM_SYSKEYUP:
+      w->core->modifiers(mods());
       w->core->key({false, false, keyOf(wp), mods()});
       break;
     case WM_CHAR: {
@@ -770,7 +825,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   static WinWindow ww;
   ww.selftestDir = selftestWindow;
   if (!selftestWindow.empty()) ww.ownSettings = selftestWindow + "/settings";
-  ww.menuBar = buildMenuBar();
+  ww.menuBar = buildMenuBar(fn::AppCore::menus());
+  ww.buildMenu = buildMenuBar;
   const float s = GetDpiForSystem() / 96.f;
   RECT r = {0, 0, (LONG)(1280 * s), (LONG)(800 * s)};
   AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, TRUE, 0, GetDpiForSystem());
@@ -791,6 +847,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (ww.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
   #endif
   ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
+  ww.core->frame().relaunch = fn::frame::relaunchApp;
+  ww.menusChanged();  // own keys
   ww.settingsDir();
   if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
   DragAcceptFiles(ww.hwnd, TRUE);
@@ -805,6 +863,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   for (;;) {
     while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
       if (msg.message == WM_QUIT) {
+        ww.core.reset();  // while everything it uses still exists, not in the order exit() picks
         ww.releaseBuffers();
         return (int)msg.wParam;
       }

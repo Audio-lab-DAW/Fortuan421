@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <string>
+#include <unordered_map>
 
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
@@ -81,6 +83,72 @@ SkRuntimeEffect* lightEffect() {
     return r.effect;
   }();
   return e.get();
+}
+
+// ---- the light of flat buttons (class Lit): lamps are rectangles, so the whole edge next to a lit button is lit. Same falloff
+// as above, with the web engine's spread (6 + .3 of the button's length, x1.3). mode 0 raised, 1 sunk-in, 2 the glow round a lamp
+const char* kLitSkSL = R"(
+uniform float4 rc;
+uniform float rad;
+uniform float bw;
+uniform float mode;
+uniform float n;
+uniform float pw;
+uniform float4 lr[8];  // lamp l t r b
+uniform float4 lc[8];  // lamp colour, spread
+half4 main(float2 p) {
+  float2 c = (rc.xy + rc.zw) * 0.5;
+  float2 h = (rc.zw - rc.xy) * 0.5;
+  float2 q = abs(p - c) - h + rad;
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
+  if (mode > 1.5) {
+    float g = d < 0.0 ? 0.0 : pw * (0.62 * exp(-d / 2.4) + 0.26 * exp(-d / 8.0)) * (1.0 - smoothstep(10.0, 20.0, d));
+    float a = clamp(g, 0.0, 1.0);
+    return half4(half3(lc[0].rgb * a), half(a));
+  }
+  float ins = -d;
+  float m = clamp(ins + 0.5, 0.0, 1.0) * clamp(bw - ins + 0.5, 0.0, 1.0);
+  if (m <= 0.0) return half4(0.0);
+  float2 s = sign(p - c);
+  float2 nrm = q.x > 0.0 && q.y > 0.0 ? normalize(q) * s : (q.x > q.y ? float2(s.x, 0.0) : float2(0.0, s.y));
+  float3 acc = float3(0.0);
+  float al = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (float(i) < n) {
+      float2 dl = clamp(p, lr[i].xy, lr[i].zw) - p;
+      float dd = length(dl);
+      float face = dot(nrm, dl / max(dd, 0.001));
+      if (mode > 0.5) face = -face;
+      face = smoothstep(0.12, 0.5, face);
+      float x = dd / lc[i].w;
+      float I = 1.0 / (1.0 + x * x * x);
+      float a = pw * 1.15 * pow(I, 0.6) * (1.0 - 0.3 * I) * face * (1.0 - smoothstep(1.6, 2.6, x));
+      acc += lc[i].rgb * a;
+      al += a;
+    }
+  }
+  acc = clamp(acc * m, 0.0, 1.0);
+  return half4(half3(acc), half(clamp(max(al * m, max(acc.r, max(acc.g, acc.b))), 0.0, 1.0)));
+}
+)";
+SkRuntimeEffect* litEffect() {
+  static sk_sp<SkRuntimeEffect> e = [] {
+    auto r = SkRuntimeEffect::MakeForShader(SkString(kLitSkSL));
+    if (!r.effect) std::fprintf(stderr, "lit shader: %s\n", r.errorText.c_str());
+    return r.effect;
+  }();
+  return e.get();
+}
+float spreadOf(const SkRect& r) { return (6 + 0.3f * std::min(30.f, std::max(r.width(), r.height()))) * 1.3f; }
+float reachOf(const SkRect& r) { return spreadOf(r) * 2.6f; }
+float gapOf(const SkRect& a, const SkRect& b) {
+  float dx = std::max({a.left() - b.right(), 0.f, b.left() - a.right()}), dy = std::max({a.top() - b.bottom(), 0.f, b.top() - a.bottom()});
+  return std::sqrt(dx * dx + dy * dy);
+}
+// light stays in its room: the Mixer's lamps never shine on the tracks behind it
+const View* roomOf(const View* v) {
+  while (!v->lightRoom && v->parent()) v = v->parent();
+  return v;
 }
 
 float distToRect(SkPoint p, const SkRect& r) {
@@ -263,6 +331,239 @@ void LightEngine::draw(SkCanvas* c, View* v, const SkRRect& rr, int mode, float 
   c->drawRect(r.makeOutset(1, 1), p);
   c->restore();
   ++bandsDrawn;
+}
+
+// ---- the lamps of flat buttons
+
+float LightEngine::power = 0.8f;  // about 20% dimmer than the web app's (Ilja 22 Dec)
+
+void LightEngine::forget(View* v) {
+  fRecv.erase(v);
+  auto it = fOwn.find(v);
+  if (it == fOwn.end()) return;
+  Own o = std::move(it->second);
+  fOwn.erase(it);
+  if (fWin.root()) relightAround(nullptr, o, SkRect::MakeEmpty());
+}
+
+void LightEngine::received(View* v) { fRecv[v] = v->winRect(); }
+
+// what the lamps in `o` reach is drawn again. Works on rectangles kept from the last paint: it also runs while views are being freed.
+// `redrawn` = the part of v (window points) that is being drawn right now, with the new lamps
+void LightEngine::relightAround(View* v, const Own& o, const SkRect& redrawn) {
+  lastRelit = 0;
+  for (const Spec& s : o.s) {
+    const SkRect w = s.r.makeOffset(o.at.x(), o.at.y());
+    const float R = reachOf(s.r);
+    if (v) {
+      SkRect g = w.makeOutset(Lit::kHalo, Lit::kHalo);
+      if (!redrawn.contains(g)) fWin.invalidateWin(g);
+    }
+    for (auto& [rv, r] : fRecv) {
+      if (gapOf(w, r) > R) continue;
+      SkRect part = w.makeOutset(R, R);
+      if (!part.intersect(r) || (rv == v && redrawn.contains(part))) continue;
+      fWin.invalidateWin(part);
+      ++lastRelit;
+    }
+  }
+}
+
+void LightEngine::setSpecs(View* v, std::vector<Spec> s, const SkRect& redrawn) {
+  const SkRect wr = v->winRect();
+  const SkPoint at{wr.x(), wr.y()};
+  auto it = fOwn.find(v);
+  if (it == fOwn.end() && s.empty()) return;
+  if (it != fOwn.end() && it->second.s == s && it->second.at == at) return;
+  Own old = it != fOwn.end() ? std::move(it->second) : Own{{}, at};
+  Own now{std::move(s), at};
+  // only the lamps that changed
+  Own gone{{}, old.at}, fresh{{}, at};
+  const bool moved = old.at != at;
+  for (const Spec& a : old.s) if (moved || std::find(now.s.begin(), now.s.end(), a) == now.s.end()) gone.s.push_back(a);
+  for (const Spec& a : now.s) if (moved || std::find(old.s.begin(), old.s.end(), a) == old.s.end()) fresh.s.push_back(a);
+  if (now.s.empty()) fOwn.erase(v);
+  else fOwn[v] = std::move(now);
+  relightAround(v, gone, redrawn);
+  relightAround(v, fresh, redrawn);
+}
+
+void LightEngine::gather(View* v, std::vector<Spec>& out) const {
+  if (fOwn.empty() || power <= 0) return;
+  const View* room = roomOf(v);
+  const SkRect wr = v->winRect(), me = wr;
+  for (auto& [o, own] : fOwn) {
+    SkRect vis = SkRect::MakeLTRB(-1e6f, -1e6f, 1e6f, 1e6f);
+    bool shown = roomOf(o) == room;
+    for (const View* p = o; p && shown; p = p->parent()) {
+      if (p->hidden()) shown = false;
+      if (p->clips && !vis.intersect(p->winRect())) shown = false;
+    }
+    if (!shown) continue;
+    const SkRect ow = o->winRect();
+    for (const Spec& s : own.s) {
+      SkRect w = s.r.makeOffset(ow.x(), ow.y());
+      if (!SkRect::Intersects(w, vis) || gapOf(w, me) > reachOf(s.r)) continue;
+      out.push_back({w.makeOffset(-wr.x(), -wr.y()), s.color});
+    }
+  }
+}
+
+void Lit::ready() {
+  Window* w = fV->window();
+  if (!w) return;
+  if (LightEngine::power <= 0) fOwn.clear();
+  const SkRect wr = fV->winRect();
+  w->materials().light.setSpecs(fV, fOwn, fC->getLocalClipBounds().makeOffset(wr.x(), wr.y()));
+}
+
+namespace {
+// The same light is drawn again and again (every row has the same R beside the same buttons), so it is kept as a small
+// picture: the first time a light is seen it is drawn by the shader, from the second time on it is one small image.
+// A size that changes every frame (a channel being widened) is therefore never turned into pictures.
+struct LitTile {
+  sk_sp<SkImage> img;
+  int seen = 0;
+};
+std::unordered_map<std::string, LitTile>& litTiles() {
+  static std::unordered_map<std::string, LitTile> t;
+  return t;
+}
+
+// draws the light `u` (rc at 0,0) over `area` (local points, relative to rc's corner) with rc's corner at `at`
+struct LitUniforms {
+  float w = 0, h = 0, rad = 0, bw = 0, mode = 0, n = 0, pw = 0;
+  SkV4 lr[8] = {}, lc[8] = {};
+};
+void drawLight(SkCanvas* c, SkPoint at, const SkRect& area, LitUniforms& u) {
+  const SkMatrix m = c->getTotalMatrix();
+  const float k = m.getScaleX();
+  // corner on a quarter of a device pixel, so the pictures can be reused while rows move
+  SkPoint d = m.mapPoint(at);
+  const float qx = std::round(d.x() * 4) / 4, qy = std::round(d.y() * 4) / 4;
+  const float ox = std::floor(qx), oy = std::floor(qy);
+  for (auto& v : u.lr) { v.x = std::round(v.x * 16) / 16; v.y = std::round(v.y * 16) / 16; v.z = std::round(v.z * 16) / 16; v.w = std::round(v.w * 16) / 16; }
+  auto shader = [&] {
+    SkRuntimeShaderBuilder sb(sk_ref_sp(litEffect()));
+    sb.uniform("rc") = SkV4{0, 0, u.w, u.h};
+    sb.uniform("rad") = u.rad;
+    sb.uniform("bw") = u.bw;
+    sb.uniform("mode") = u.mode;
+    sb.uniform("n") = u.n;
+    sb.uniform("pw") = u.pw;
+    sb.uniform("lr").set(u.lr, 8);
+    sb.uniform("lc").set(u.lc, 8);
+    SkPaint p;
+    p.setShader(sb.makeShader());
+    return p;
+  };
+  auto direct = [&](SkCanvas* cc, float x, float y) {
+    cc->save();
+    cc->setMatrix(SkMatrix::Translate(x, y).preScale(k, k));
+    cc->drawRect(area, shader());
+    cc->restore();
+  };
+  if (!m.isScaleTranslate() || k <= 0 || m.getScaleY() != k) {
+    c->save();
+    c->translate(at.x(), at.y());
+    c->drawRect(area, shader());
+    c->restore();
+    return;
+  }
+  const float head[8] = {k, qx - ox, qy - oy, area.left(), area.top(), area.right(), area.bottom(), 0};
+  std::string key(reinterpret_cast<const char*>(head), sizeof head);
+  key.append(reinterpret_cast<const char*>(&u), sizeof u);
+  auto& tiles = litTiles();
+  static size_t bytes = 0;
+  if (tiles.size() > 600 || bytes > (16u << 20)) { tiles.clear(); bytes = 0; }  // at most 16 MB of small pictures
+  LitTile& t = tiles[key];
+  const float px = std::floor(area.left() * k), py = std::floor(area.top() * k);
+  if (!t.img && ++t.seen > 1) {
+    const int w = (int)std::ceil(area.right() * k - px) + 2, h = (int)std::ceil(area.bottom() * k - py) + 2;
+    if (auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, h, c->imageInfo().refColorSpace()))) {
+      s->getCanvas()->clear(SK_ColorTRANSPARENT);
+      direct(s->getCanvas(), qx - ox - px, qy - oy - py);
+      t.img = s->makeImageSnapshot();
+      bytes += size_t(w) * h * 4;
+    }
+  }
+  if (!t.img) { direct(c, qx, qy); return; }
+  c->save();
+  c->resetMatrix();
+  c->drawImage(t.img, ox + px, oy + py);
+  c->restore();
+}
+}  // namespace
+
+void Lit::halo(const SkRect& area) {
+  if (LightEngine::power <= 0 || !litEffect()) return;
+  for (const auto& s : fOwn) {
+    const SkRect g = s.r.makeOutset(kHalo, kHalo);
+    SkRect in = g;
+    if (!in.intersect(area) || fC->quickReject(in)) continue;
+    LitUniforms u;
+    SkColor4f k = SkColor4f::FromColor(s.color);
+    u.w = s.r.width();
+    u.h = s.r.height();
+    u.rad = 3;
+    u.mode = 2;
+    u.n = 1;
+    u.pw = LightEngine::power;
+    u.lc[0] = {k.fR, k.fG, k.fB, 1};
+    fC->save();
+    fC->clipRect(in);
+    drawLight(fC, {s.r.left(), s.r.top()}, SkRect::MakeLTRB(-kHalo, -kHalo, u.w + kHalo, u.h + kHalo), u);
+    fC->restore();
+  }
+}
+
+void Lit::draw(const SkRect& r, float radius, int mode) {
+  Window* w = fV->window();
+  if (!w || LightEngine::power <= 0) return;
+  LightEngine& L = w->materials().light;
+  if (!fGathered) {
+    fGathered = true;
+    L.received(fV);
+    L.gather(fV, fNear);
+  }
+  if (fNear.empty() || r.isEmpty() || fC->quickReject(r)) return;
+  struct Near { float d; const LightEngine::Spec* s; };
+  Near near[32];
+  int n = 0;
+  for (const auto& s : fNear) {
+    if (n == 32) break;
+    if (r.contains(s.r.centerX(), s.r.centerY())) continue;  // its own lamp lights no edge of itself
+    float d = gapOf(s.r, r);
+    if (d < reachOf(s.r)) near[n++] = {d, &s};
+  }
+  if (!n || !litEffect()) return;
+  std::sort(near, near + n, [](const Near& a, const Near& b) { return a.d < b.d; });
+  n = std::min(n, 8);
+  LitUniforms u;
+  u.w = r.width();
+  u.h = r.height();
+  u.rad = radius;
+  u.bw = mode ? 1.3f : std::clamp(std::min(r.width(), r.height()) * 0.085f, 1.2f, 1.8f);
+  u.mode = (float)mode;
+  u.n = (float)n;
+  u.pw = LightEngine::power;
+  for (int i = 0; i < n; ++i) {
+    const auto& s = *near[i].s;
+    u.lr[i] = {s.r.left() - r.left(), s.r.top() - r.top(), s.r.right() - r.left(), s.r.bottom() - r.top()};
+    SkColor4f k = SkColor4f::FromColor(mix(s.color, SK_ColorWHITE, 0.86f));
+    u.lc[i] = {k.fR, k.fG, k.fB, spreadOf(s.r)};
+  }
+  drawLight(fC, {r.left(), r.top()}, SkRect::MakeWH(u.w, u.h), u);
+  ++L.bandsDrawn;
+}
+
+void Lit::edge(const SkRect& r, float radius) { draw(r, radius, 0); }
+void Lit::screen(const SkRect& r, float radius) { draw(r, radius, 1); }
+
+void Lit::button(const SkRect& r, Face f) {
+  f.lamp = f.on && LightEngine::power > 0;
+  flatFace(fC, fX.th, r, f);
+  edge(r, f.radius < 0 ? fX.th.radius + 1 : f.radius);
 }
 
 // ================================================================================================== textures, wells
@@ -475,6 +776,15 @@ void MeterPass::flush(SkCanvas* c, const Theme& th) {
 
 double HistoryView::fps = 60;
 
+SkColor HistoryView::heatColor(float v) {
+  static constexpr struct { float at; SkColor c; } kHeat[] = {{0, 0xff1b2a6b}, {0.22f, 0xff2f6bff}, {0.45f, 0xff25d0c8},
+                                                             {0.65f, 0xffffd23f}, {0.85f, 0xffff8a1f}, {1, 0xffff5f46}};
+  v = std::clamp(v, 0.f, 1.f);
+  int i = 1;
+  while (i < 5 && v > kHeat[i].at) ++i;
+  return mix(kHeat[i].c, kHeat[i - 1].c, (v - kHeat[i - 1].at) / (kHeat[i].at - kHeat[i - 1].at));
+}
+
 const char* HistoryView::kindName(Kind k) { return k == Wave ? "Wave" : k == Field ? "Stereo field" : "Spectrogram"; }
 
 HistoryView::HistoryView(Kind k, float w, float h) : fKind(k) {
@@ -536,8 +846,9 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t 
   const float pk = std::max(l, r);
   const size_t frames = sc.size() / 2;
   if (fKind == Wave) {
-    col.a = histLevel(l);
-    col.b = histLevel(r);
+    col.a = linear ? std::clamp(l, 0.f, 1.f) * 0.94f : histLevel(l);
+    col.b = linear ? std::clamp(r, 0.f, 1.f) * 0.94f : histLevel(r);
+    col.c = std::clamp(pk, 0.f, 1.f);
   } else if (fKind == Field) {
     // where the sound sits (balance -1 left .. +1 right) and how wide it is (0 mono .. 1 opposite phase)
     double sl = 0, sr = 0, sm = 0, ss = 0;
@@ -628,10 +939,9 @@ void HistoryView::drawCol(SkCanvas* rc, const Col& col, float x0, float w, float
       p.setColor(SkColorSetARGB(24, 255, 255, 255));
       rc->drawRect(SkRect::MakeLTRB(x0, 0, x0 + 1, h), p);
     }
-    const float big = std::max(col.a, col.b);
-    p.setColor(heat ? (big > 0.97f ? 0xffff6b3d : big > 0.85f ? 0xfff2c94c : 0xff2fd06a) : 0xffe8ecf4);
+    const int step = std::min(15, (int)(std::pow(col.c, heatPow) * 16));
+    p.setColor(heat ? heatColor((step + 0.5f) / 16) : 0xffe8ecf4);
     if (col.a > 0) rc->drawRect(SkRect::MakeLTRB(x0, mid - col.a * (mid - 1), x0 + w, mid), p);
-    p.setColor(heat ? (big > 0.97f ? 0xffd9502b : big > 0.85f ? 0xffc9a43a : 0xff1fa35a) : 0xffb9bfca);
     if (col.b > 0) rc->drawRect(SkRect::MakeLTRB(x0, mid, x0 + w, mid + col.b * (h - mid - 1)), p);
     if ((col.mark & kClip) && showClip) {
       p.setColor(0xffff2d55);
@@ -725,6 +1035,7 @@ void Materials::forget(View* v) {
 LitButton::LitButton(std::string text, std::function<void()> onClick, SkColor lampColor)
     : Button(std::move(text), std::move(onClick)), fLampColor(lampColor) {
   outset = 4;
+  glows = false;
 }
 
 LitButton::~LitButton() {

@@ -345,7 +345,7 @@ int main(int argc, char** argv) {
     auto wait = [&](bool& done) { for (int i = 0; i < 1500 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); } };
     auto render = [&](song::Song& s, std::vector<std::string> only = {}) {
       song::Engine::BounceJob j;
-      j.scene = only.empty() ? s.sceneJson(48000, "") : s.sceneJsonOnly(48000, "", only);
+      j.scene = only.empty() ? s.sceneJson(48000, s.audioDir()) : s.sceneJsonOnly(48000, s.audioDir(), only);
       song::Song::AutoArgs a;
       a.only = only;
       j.autoList = s.autoListJson(a);
@@ -398,6 +398,31 @@ int main(int argc, char** argv) {
       std::vector<float> d(std::min(x.size(), K.size())); for (size_t i = 0; i < d.size(); ++i) d[i] = x[i] - K[i];
       const double hit = rms(d, 4.05, 4.2), rest = rms(d, 4.85, 4.98);
       check(hit < 0.6 * rest && rest > 0.3 * p1, "the Sidechain modulator ducks the saw under the kick (" + std::to_string(hit) + " against " + std::to_string(rest) + ")"); }
+    {  // clip envelopes: on an instrument clip and on an audio clip, a volume that falls to nothing, then a filter that closes
+      std::vector<song::Pt> fall(2);
+      fall[0].b = 0; fall[0].v = 0.75; fall[1].b = 8; fall[1].v = 0;
+      song::Song s; fresh(s);
+      s.setPoints(1, "vol", "cs", fall, false);
+      const auto x = render(s);
+      check(rms(x, 0.2, 0.6) > 0.7 * rms(P, 0.2, 0.6) && rms(x, 7, 7.8) < 0.1 * p7, "a Volume envelope on an instrument clip is heard (" + std::to_string(rms(x, 7, 7.8) / p7) + ")");
+      s.setEnvOff({{"cs", "vol"}}, true);
+      check(std::fabs(rms(render(s), 7, 7.8) / rms(P, 7, 7.8) - 1) < 0.02, "Bypass gives the clip's own sound back");
+      song::Song f; fresh(f);
+      f.setPoints(1, "cut", "cs", fall, false);
+      check(highs(render(f), 6, 7) < 0.3 * highs(P, 6, 7), "a Filter cutoff envelope closes the sound");
+      song::Song w; w.openValue(parse(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Tone","kind":"audio","color":"#7a8bff","vol":0.8,"pan":0,"fx":[],"sends":{},"lanes":[],
+        "clips":[{"id":"ca","name":"T","start":0,"len":8,"off":0,"buf":"tone"}]}]})"), "Tone");
+      std::string ae;
+      w.writeAudio(dir, ae);
+      std::vector<float> tone(192000);
+      for (size_t i = 0; i < tone.size(); ++i) tone[i] = 0.3f * (float)std::sin(i * 2 * 3.14159265358979 * 220 / 48000);
+      std::string er;
+      check(w.addAudioAs("tone", tone, tone, 48000, er) == "tone", "a tone as an audio clip " + er);
+      const auto T0 = render(w);
+      w.setPoints(0, "vol", "ca", fall, false);
+      const auto T1 = render(w);
+      check(rms(T0, 7, 7.8) > 0.02 && rms(T1, 7, 7.8) < 0.1 * rms(T0, 7, 7.8) && rms(T1, 0.2, 0.6) > 0.7 * rms(T0, 0.2, 0.6), "a Volume envelope on an audio clip is heard (" + std::to_string(rms(T1, 7, 7.8) / std::max(1e-9, rms(T0, 7, 7.8))) + ")");
+    }
     { song::Song s; fresh(s); s.setTrackFlag(0, "mute", false); std::vector<song::Pt> one(1); one[0].v = 0.9; s.setPoints(1, "p:" + VOL, "", one, false);
       song::Song k; k.openValue(parse(kSong), "Knobs");
       auto a = render(s, {"tk"}), b = render(k, {"tk"});

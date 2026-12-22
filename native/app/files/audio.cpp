@@ -10,6 +10,9 @@
 #include <sstream>
 
 #include "dr_libs/dr_flac.h"
+#define DR_MP3_IMPLEMENTATION
+#define DR_MP3_NO_STDIO
+#include "dr_libs/dr_mp3.h"
 
 extern "C" {
 #include "layer3.h"
@@ -252,6 +255,21 @@ bool readAudioBytes(const std::string& s, Pcm& out, std::string& err) {
     drflac_free(f, nullptr);
     return true;
   }
+  const bool sync = s.size() >= 4 && (uint8_t)s[0] == 0xFF && ((uint8_t)s[1] & 0xE6) == 0xE2;  // a layer III frame
+  if (sync || (s.size() >= 10 && s.compare(0, 3, "ID3") == 0)) {
+    // the encoder's silence at both ends (LAME and Info tags) is taken off by dr_mp3, so loops stay in time
+    drmp3_config c{};
+    drmp3_uint64 n = 0;
+    float* f = drmp3_open_memory_and_read_pcm_frames_f32(s.data(), s.size(), &c, &n, nullptr);
+    if (!f || !c.channels || !n) { if (f) drmp3_free(f, nullptr); err = "the MP3 file could not be read"; return false; }
+    out.sr = c.sampleRate;
+    out.L.resize(n);
+    out.R.clear();
+    if (c.channels > 1) out.R.resize(n);
+    for (drmp3_uint64 i = 0; i < n; ++i) { out.L[i] = f[i * c.channels]; if (c.channels > 1) out.R[i] = f[i * c.channels + 1]; }
+    drmp3_free(f, nullptr);
+    return true;
+  }
   return parseWav(s, out, err);
 }
 
@@ -281,8 +299,11 @@ bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string&
     if (!s) { err = "the MP3 encoder did not start"; return false; }
     Rng rng(o.seed);
     std::vector<int32_t> qL, qR;
-    quantize(in.L, 16, o.dither, o.shape, rng, qL);
-    if (ch == 2) quantize(in.R, 16, o.dither, o.shape, rng, qR);
+    // shine writes everything 9/8 (1.02 dB) too loud, at every pitch, level and bitrate: taken off here, so the MP3 has the
+    // level and the true peak the export measured
+    auto level = [](std::vector<float> v) { for (float& x : v) x *= 8.f / 9; return v; };
+    quantize(level(in.L), 16, o.dither, o.shape, rng, qL);
+    if (ch == 2) quantize(level(in.R), 16, o.dither, o.shape, rng, qR);
     const int per = shine_samples_per_pass(s);
     std::vector<int16_t> buf((size_t)per * ch);
     for (size_t at = 0; at < n; at += per) {

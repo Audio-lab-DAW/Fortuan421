@@ -5,12 +5,14 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "include/core/SkColor.h"
 #include "pf421.h"
+#include "song/tempo.h"
 #include "store.h"
 #include "value.h"
 
@@ -26,6 +28,23 @@ struct Pt {
   double b = 0, v = 0, c = 0;
   fm::Value raw;  // the point as read (its other keys travel through edits)
   std::string s;  // segment shape (song/shape.h): "" = bent by c; h sc st sn pu
+  bool edge = false;  // worked out where a clip envelope is cut (song/env_layers.h), not a dot of the song
+};
+
+// one layer of a clip envelope, and one visible piece of an envelope lane (song/env_layers.h)
+struct EnvLayer {
+  std::string id;
+  double z = 1;
+  bool win = false;    // its own window s..e (clip beats); false = the whole clip
+  double s = 0, e = 0;
+  std::vector<Pt> pts;  // all its dots, hidden ones too (clip beats)
+};
+struct EnvPiece {
+  int clip = -1;       // the track's clip it belongs to
+  std::string layer;
+  double as = 0, ae = 0;  // song beats
+  bool whole = false;  // it shows the layer's whole window
+  std::vector<Pt> pts;    // clip beats, with edge dots at cuts
 };
 
 // a warp marker: s = seconds into the audio, b = beats from the clip's audio start
@@ -41,10 +60,12 @@ struct Clip {
   bool fis = false, fos = false;
   std::string rg;              // repeat chain id (corner-notch / Logic-edge repeats: one clip made of repeats)
   double rgL = 0;              // the chain's repeat length
+  std::string link;            // linked copies share this id (c.link); the arrangement shows a chain mark
   bool mute = false, midi = false;
   std::vector<Note> notes;
   int lo = 127, hi = 0;  // the notes' pitch range
   std::unordered_map<std::string, std::vector<Pt>> env;  // clip envelopes by key (vol pan cut res, e:<param>): visible dots
+  std::unordered_map<std::string, std::vector<EnvLayer>> envL;  // their layers, what the song keeps (song/env_layers.h)
   std::unordered_map<std::string, bool> envOff;          // bypassed envelopes
   bool warpOn = false;
   std::string warpMode;
@@ -82,8 +103,12 @@ struct Track {
   bool mute = false, solo = false, bus = false, group = false, fold = false;
   bool hidden = false;  // inside a folded group
   std::vector<Lane> lanes;
+  bool read = true;                                     // off: the track's lanes and envelopes are kept, not played
+  bool clipWrite = false;                               // volume and pan moves go into the playing clip's envelopes
+  bool autoArm = false;                                 // the header's pencil: moves are written on this track while playing
   double vol = 0.8, pan = 0;
   std::vector<Clip> clips;
+  std::unordered_map<std::string, std::vector<EnvPiece>> envP;  // the clip envelope lanes' visible pieces, by key, in time order
 };
 
 struct Section {
@@ -132,9 +157,20 @@ class Song {
   bool empty() const { return tracks.empty(); }
 
   std::string path, name;
+  std::string keepId;  // this open song's file in the autosave folder (core/song_keep.cpp), "" = none yet
+  uint64_t keepSeq = 0;  // the state that file holds
+  void setUnsaved() { fSavedSeq = ~(uint64_t)0; }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
   bool loopOn = false;
   double loopA = 0, loopB = 16;
+  // task RST-A: tempo changes, time signatures, the part playback jumps over (none: skipB <= skipA)
+  TempoMap tempo;
+  SigMap sigs;
+  double skipA = 0, skipB = 0;
+  bool setTempoMap(const std::vector<TempoPt>& L, bool live, const char* label = "Tempo change");  // [0] = the first tempo
+  bool setSigMap(const std::vector<SigPt>& L, bool live, const char* label = "Time signature");
+  bool addSig(double beat, int n, int d);  // from the bar line nearest to the beat
+  bool setSkip(double a, double b);        // b <= a: nothing is skipped
   std::vector<Track> tracks;
   std::vector<Section> sections;
   double masterDb = 0;   // S.master, -60 (off) .. +6
@@ -178,6 +214,9 @@ class Song {
   bool setClipEdges(const std::string& id, double start, double len, bool live);  // resize; the left edge moves the offset
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`
   bool setFades(const std::string& id, double fi, double fo, bool live);
+  // moves the clips to a new track of the first one's kind at `row` (an instrument track copies the instrument); its name, "" = nothing done
+  std::string clipsToNewTrack(const std::vector<std::string>& ids, int row, bool live);
+  bool setFadeCurve(const std::string& id, bool in, double curve, bool live);  // -1..1, 0 = straight; takes the S shape off
   int splitClips(const std::vector<std::string>& ids, double at);
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
@@ -193,14 +232,28 @@ class Song {
   bool setFold(int track, bool fold);
   // stage 9: a track's "inst", "fx" or "mods" value from the devices dock (live = one undo step while a dial drags)
   bool setTrackDevices(int track, const char* key, fm::Value v, bool live);
+  // any knob of song/knobs.h by its id, v = the real value; live = part of one turn (endGesture() ends the undo step)
+  bool setKnob(const std::string& pid, double v, bool live);
   bool moveTrack(int from, int to, const std::string& grp);  // `to` = the index it goes before (in the list without it)
   bool archiveTrack(int track);
   bool restoreArchive(const std::string& id);
   bool dropArchive(const std::string& id);
   bool deleteTrack(int track);
   bool showLane(int track, const std::string& key, bool on);
+  // the header's lanes button (the page's lanesToggle): open lanes close and are remembered; closed ones come back, else
+  // every lane with a line drawn, else the volume lane
+  bool toggleLanes(int track);
+  bool setLanes(int track, const std::vector<std::string>& keys);
+  bool setAllLanes(const std::map<std::string, std::vector<std::string>>& byId);  // one step; tracks not named keep theirs
+  std::vector<std::string> drawnLanes(int track) const;  // the keys of the track's lanes that hold points
+  bool fxAB(int track, char act);                         // two versions of the track's devices (t.fxAB): 'a' / 'b' switch, 'c' copy to the other
+  bool clearAutomation(int track);                        // every line drawn on the track, in its clips and its knobs
   // a lane's points: param lanes ("p:<id>") in song beats; clip envelopes (vol pan cut res) per clip, clip beats
   bool setPoints(int track, const std::string& key, const std::string& clipId, std::vector<Pt> pts, bool live, const char* label = "Edit automation");
+  // clip envelopes by layer: the whole list of layers of each clip for one key (an empty list = none). One undo step.
+  struct EnvEdit { std::string clip, key; std::vector<EnvLayer> layers; };
+  bool setEnvLayers(const std::vector<EnvEdit>& e, const char* label);
+  bool setEnvOff(const std::vector<std::pair<std::string, std::string>>& clipKeys, bool off);  // bypass: (clip, key)
   bool setLaneOff(int track, const std::string& key, bool off);
   bool removeLane(int track, const std::string& key, bool archive);
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
@@ -249,6 +302,7 @@ class Song {
   // stage 10b: generic edits of one track / clip value (one undo step; f returns false = nothing changed). Keys the typed
   // copy does not know (steps, chf, tk, clnG ...) live only in the value and travel through every edit and save.
   bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
+  void setTop(const char* key, fm::Value v, const char* label);  // a key of the song itself; null = taken out. One undo step
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f);
   fm::Value clipValue(const std::string& clipId) const;
   // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); notes edits reach every copy.
@@ -315,6 +369,9 @@ class Song {
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   int writeAudio(const std::string& dir, std::string& err);
   // task NGP clipfx: a buffer's WAV file ("" = none); setWav adds one made in the app (absolute path; not saved in the .421)
+  // the cover picture: kept under its SHA-256, which the song's info.coverId names; saved as cover/cover.jpg or .png
+  std::string keepCover(std::string bytes);
+  std::string cover(const std::string& id) const;  // "" = not here
   std::string wavPath(const std::string& buf) const;
   void setWav(const std::string& buf, const std::string& absPath) { fWav[buf] = absPath; }
   // task NGP clipfx: clip id -> a WAV file (absolute) the engine plays instead of the clip's buffer, from the clip's start
@@ -329,10 +386,11 @@ class Song {
   static bool warpRawToWav(const std::string& raw, const std::string& wav, double seconds, int sr);
   std::unordered_map<std::string, std::string> warpWav;  // clip id -> its rendered WAV (absolute path), used by sceneJson
   bool setWarpMode(const std::string& clipId, const std::string& mode);
-  bool setClipGain(const std::string& clipId, double dB);
+  bool setClipGain(const std::string& clipId, double dB, bool live = false);
 
  private:
   void rebuild();
+  void readTempo();
   void commitRoot(const fm::Value& R, const char* label);
   bool fAmend = false;
   std::string fLabel;
@@ -348,6 +406,8 @@ class Song {
   bool done(fm::Tx& t, bool live);
   std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir (or an absolute path)
   std::string fAudioDir;
+  mutable std::unordered_map<std::string, std::string> fCovers;  // cover pictures seen in this session (SHA-256 -> JPEG or PNG bytes)
+  void addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const;
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
   std::string sceneFrom(const fm::Value& song, double sr, const std::string& audioDir) const;
 };

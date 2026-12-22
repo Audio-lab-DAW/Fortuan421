@@ -21,6 +21,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "samples/library.h"
 #include "song/engine.h"
 #include "song/song.h"
 #include "zip.h"
@@ -128,6 +129,24 @@ int main(int argc, char** argv) {
     bool ok = files::encodeAudio(a, mo, mp3, err);
     check(ok && mp3.size() > 30000 && mp3.size() < 50000 && (uint8_t)mp3[0] == 0xFF && ((uint8_t)mp3[1] & 0xE0) == 0xE0,
           "MP3 320 kbit/s: frames with a sync word, about 40 KB a second (" + std::to_string(mp3.size()) + ")");
+    {  // and back: length, level and pitch of the tone, also behind an ID3 tag; the Sample browser reads the same file
+      files::Pcm b;
+      const bool rd = files::readAudioBytes(mp3, b, err);
+      files::Pcm mid = b, want = a;
+      if (rd && b.frames() > 40000) { mid.L.assign(b.L.begin() + 8000, b.L.begin() + 40000); want.L.assign(a.L.begin() + 8000, a.L.begin() + 40000); }
+      int cross = 0;
+      for (size_t i = 1; i < mid.L.size(); ++i) cross += mid.L[i - 1] < 0 && mid.L[i] >= 0;
+      check(rd && b.sr == 48000 && b.channels() == 2 && std::fabs((double)b.frames() - a.frames()) < 3000 && std::fabs(rms(mid) - rms(want)) < 0.003 && std::abs(cross - 294) <= 1,
+            "MP3 reads back: " + std::to_string(b.frames()) + " frames, level " + fmt(rms(mid)) + ", " + std::to_string(cross) + " cycles " + err);
+      std::string tag("ID3\x03\x00\x00\x00\x00\x00\x0a", 10);
+      files::Pcm c;
+      check(files::readAudioBytes(tag + std::string(10, '\0') + mp3, c, err) && c.frames() == b.frames(), "MP3 behind an ID3 tag");
+      check(!files::readAudioBytes(std::string("ID3") + std::string(40, 'x'), c, err) && !err.empty(), "a broken MP3 is refused with a sentence (" + err + ")");
+      std::ofstream(out + "/tone.mp3", std::ios::binary) << mp3;
+      smp::Pcm q;
+      check(smp::isAudioFile("x/Loop.MP3") && smp::decodeFile(out + "/tone.mp3", q, 0.5, &err) && q.L.size() == 24000 && std::fabs((double)q.frames - b.frames()) < 2,
+            "the Sample browser reads MP3, the first half second only " + err);
+    }
     files::Pcm odd = sine(441, 0.5, 0.2, 96000);
     bool refused = !files::encodeAudio(odd, mo, mp3, err);
     check(refused && !err.empty(), "MP3 refuses 96 kHz with a sentence (" + err + ")");
@@ -338,6 +357,26 @@ int main(int argc, char** argv) {
     S = A->song();
     check(S->tracks.size() == before + 1 && !S->tracks.back().clips.empty() && std::fabs(S->tracks.back().clips[0].start - 8) < 0.01,
           "the take is a clip on a new audio track where the recording started");
+    // closing the app in the middle of a take keeps the take: it stops first, and the next Quit asks about the changes
+    const size_t takes = S->tracks.size();
+    A->selTrack = -1;
+    fr.cmds.run("transport.record");
+    check(until([&] { return FS.recording() && A->playing(); }, 2), "Record starts again");
+    settle(0.5);
+    check(!app->closeAsked(), "Quit while recording does not close the app yet");
+    check(until([&] { return !FS.recording(); }, 2) && A->song()->tracks.size() == takes + 1, "Quit while recording: the take is kept");
+    S = A->song();
+  }
+
+  // a recording that does not start says why in plain words
+  {
+    auto why = [](const char* e) { return files::recordProblem(std::string("\"ok\":false,\"error\":\"") + e + "\""); };
+    check(why("microphone refused").find("not allowed to use the microphone") != std::string::npos && why("no input is connected").find("No microphone") == 0 &&
+              why("the chosen input is not connected").find("Settings > Audio") != std::string::npos && why("something odd").find("something odd") != std::string::npos,
+          "why a recording did not start, in plain words");
+    bool raw = false;
+    for (const char* e : {"microphone asked", "microphone refused", "no input is connected", "track new: the input has 1 channels", ""}) raw |= why(e).find("\"ok\"") != std::string::npos || why(e).empty();
+    check(!raw, "never the engine's own answer line");
   }
 
   // the hand-over from the Electron app (its migrate folder)
@@ -377,10 +416,54 @@ int main(int argc, char** argv) {
     s.setLoop(false, 0, 8);
     es.format = files::Format::Wav;
     es.bits = 24;
+    bool sawWave = false;
+    fs::remove_all(out + "/Only stems stems");
+    fs::remove(out + "/Only stems.wav");
     bool ok = x.start(es, out + "/Fractals 421Thalamus.wav", 0, err);
-    for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+    for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); sawWave = x.wave().read() || sawWave; std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
     files::Pcm p;
     bool rd = ok && x.ok() && files::readAudio(out + "/Fractals 421Thalamus.wav", p, err);
+#ifndef _WIN32
+    // a one-channel 44.1 kHz microphone beside a 48 kHz output: records, both sides get it
+    {
+      setenv("AL_NULL_INPUT_RATE", "44100", 1);
+      setenv("AL_NULL_INPUT_TONE", "440", 1);
+      setenv("AL_NULL_INPUT_CHANNELS", "1", 1);
+      auto spin = [&](double sec) { for (int i = 0; i < (int)(sec * 100); ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); } };
+      bool loaded = false, started = false, stopped = false;
+      std::string ans;
+      e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool k, std::string) { loaded = k; });
+      for (int i = 0; i < 80 && !loaded; ++i) spin(0.1);
+      e->recordStart("[{\"id\":\"new\",\"ch\":[0,1]}]", dir, [&](bool k, std::string a) { started = k; ans = a; });
+      for (int i = 0; i < 50 && ans.empty(); ++i) spin(0.05);
+      check(started, "recording starts from a one-channel microphone at another rate than the output: " + ans.substr(0, 120));
+      e->play(0);
+      spin(1.2);
+      ans.clear();
+      e->recordStop([&](bool k, std::string a) { stopped = k; ans = a; });
+      for (int i = 0; i < 50 && ans.empty(); ++i) spin(0.05);
+      e->stop();
+      const frame::Json j = frame::Json::parse("{" + ans + "}");
+      files::Pcm t;
+      const frame::Json* tk = j.find("takes");
+      const bool got = stopped && tk && tk->a.size() == 1 && files::readAudio(tk->a[0].get("path"), t, err);
+      check(got && t.sr == 44100 && t.frames() > 30000 && rms(t) > 0.1 && t.R == t.L && std::fabs(tk->a[0].getNum("beat")) < 0.3,
+            "the take is there: " + std::to_string(got ? t.frames() : 0) + " frames at " + fmt(t.sr) + " Hz from beat " + fmt(got ? tk->a[0].getNum("beat") : -1));
+      unsetenv("AL_NULL_INPUT_RATE");
+      unsetenv("AL_NULL_INPUT_TONE");
+      unsetenv("AL_NULL_INPUT_CHANNELS");
+    }
+#endif
+    const auto& wave = x.wave().peaks;
+    const long filled = std::count_if(wave.begin(), wave.end(), [](float v) { return v > 0; });
+    check(sawWave && filled > 100, "The wave of the render is read while it is written (" + std::to_string(filled) + " of " + std::to_string(wave.size()) + " columns)");
+    es.stems = true;
+    es.mix = false;
+    es.tail = 0;
+    s.setLoop(false, 0, 1);
+    ok = x.start(es, out + "/Only stems.wav", 0, err);
+    for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+    check(ok && x.ok() && !fs::exists(out + "/Only stems.wav") && x.written().size() > 1, "Stems alone: one file per track, no mix (" + std::to_string(x.written().size()) + " files)");
     check(rd && rms(p) > 0.001, "421Thalamus renders Fractals' first 8 beats into a WAV with sound (rms " + fmt(rms(p) * 1000) + "e-3; " + x.summary() + ")");
     e.reset();
   }

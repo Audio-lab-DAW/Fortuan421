@@ -27,8 +27,8 @@ R X(std::string id, std::string label, std::string def, std::string hint = "") {
   R r; r.kind = R::Text; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def;
   return r;
 }
-R A(std::string cmd, std::string label, std::string hint = "") {
-  R r; r.kind = R::Action; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint);
+R A(std::string cmd, std::string label, std::string hint = "", std::string button = "") {
+  R r; r.kind = R::Action; if (!button.empty()) r.options = {std::move(button)}; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint);
   return r;
 }
 R H(std::string label) { R r; r.kind = R::Header; r.label = std::move(label); return r; }
@@ -39,9 +39,8 @@ std::vector<SettingTab> build() {
   t.push_back({"general", "General", {
     T("general.splash", "Show the Fortuan splash screen at start", true),
     T("general.startScreen", "Show the start screen at start-up", false, "Recent projects, templates, open a file"),
-    T("general.confirmClose", "Ask before closing a project with unsaved changes", true),
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
-    T("general.restoreSession", "Reopen the last project and view at start", true, "Session restore", "session reopen last"),
+    T("general.restoreSession", "Reopen the last song at start", true, "As you left it, unsaved work too", "session reopen last"),
     C("general.notifications", "Notifications", "all", {"all|All", "important|Only warnings and errors", "off|Off"}, "What the corner cards show"),
   }});
   t.push_back({"look", "Look", {
@@ -90,12 +89,33 @@ std::vector<SettingTab> build() {
   t.push_back({"arrange", "Arrange", {
     C("arrange.snap", "Snap", "1/16", {"off|Off", "bar|Bar", "1/4|1/4", "1/8|1/8", "1/16|1/16", "auto|Follow zoom"}, "Same as the top bar's Snap"),
     T("arrange.follow", "Follow the playhead", true),
+    C("arrange.followMode", "How it follows", "page", {"center|Keep centred", "stay|Stay in place", "lead|Look ahead", "page|Page by page", "edge|Push at the edge"}, "Also on a right-click on the playhead"),
+    T("arrange.followResume", "Follow again 3 s after you scroll", true),
+    C("arrange.phStyle", "Playhead look", "logic", {"logic|Logic (marker in the ruler)", "hair|Hairline", "glow|Glow"}),
+    C("arrange.phColor", "Playhead colour", "white", {"white|White", "green|Green", "blue|Blue", "yellow|Yellow", "red|Red"}),
+    C("arrange.phWidth", "Playhead thickness", "1", {"1|Hairline", "2|2 points", "3|3 points", "4|4 points"}),
+    C("arrange.clock", "Time clock shows", "hms", {"hms|Hours, minutes, seconds.milliseconds", "ms|Minutes and seconds.milliseconds", "tc|Timecode, 30 frames a second"}, "Right-click the clock changes it too", "timecode smpte"),
   }});
   t.push_back({"project", "Project", {
+    H("Current project"),
+    A("project.save", "Save", "", "Save"),
+    A("project.saveAs", "Save as…", "Choose a folder and a name for the song", "Save as…"),
+    A("project.open", "Open…", "Another .421 song, in its own tab"),
+    A("project.saveTemplate", "Save as template…", "Keep this setup to start new projects from", "Save…"),
+    A("project.saveCopy", "Save a copy…", "A separate .421; you keep working on this song", "Save…"),
+    A("project.openBackup", "Open a backup…", "An earlier save of this song, opened as a new tab"),
+    A("project.songInfo", "Song info…", "Title, artist, key, tags, notes and a cover picture, saved in the song"),
+    A("project.checkFile", "Check file…", "Reads every part of the song file and checks it", "Check"),
+    A("project.collectSamples", "Collect all samples", "Everything inside the song file, so it can be sent", "Collect"),
+    A("project.missingSamples", "Find missing samples…", "Samples that were moved or are on another computer", "Find"),
     H("Autosave and backups"),
-    T("project.autosave", "Save a copy by itself", true, "Never while the song plays. File > Open the last autosave brings it back", "autosave recover"),
+    T("project.autosave", "Save a copy by itself", true, "Never while the song plays. Closing or changing songs keeps unsaved work in any case", "autosave recover"),
     N("project.autosaveMin", "Every", 2, 1, 30, 1, " min"),
     N("project.backups", "Keep backups", 10, 0, 100, 1, "", "The files earlier saves wrote, in a “song backups” folder beside the song"),
+    T("project.saveFile", "Also save the song file itself every 10 minutes", false, "Off: autosave keeps your changes aside, and the song file changes only when you save"),
+    T("project.backupsInApp", "Keep the backups in the app's folder", false, "Off: in a “song backups” folder next to the song"),
+    T("project.pictures", "Save a picture of the song into the file", true, "For Finder and Explorer: title, BPM, key, length, tracks and cover. Updates when you save"),
+    T("project.pngNext", "Also save the picture next to the song as a .png file", false),
     H("Files"),
     X("project.folder", "Projects folder", "", "Where Save As starts for a new song"),
     H("Time Machine"),
@@ -105,6 +125,8 @@ std::vector<SettingTab> build() {
   t.push_back({"export", "Export", {
     C("export.preset", "Preset", "custom", {"custom|Your own choices", "streaming|Streaming: Spotify, YouTube (-14 LUFS)", "apple|Apple Music and podcasts (-16 LUFS)",
       "club|Club and festival (-9 LUFS)", "cd|CD master (16 bit, 44.1 kHz)", "archive|Archive (32-bit float, no processing)"}, "Sets the rows below"),
+    A("export.savePreset", "Save as a preset", "Keeps the export choices below under a name, on this computer", "Save"),
+    A("export.deletePreset", "Delete the picked preset", "Your own only", "Delete"),
     H("File"),
     C("export.format", "File format", "wav", {"wav|WAV", "flac|FLAC (smaller, lossless)", "mp3|MP3"}),
     C("export.bitDepth", "Bit depth", "24", {"16|16 bit (CD)", "24|24 bit (studio)", "32|32-bit float (no rounding)"}, "WAV and FLAC; FLAC goes up to 24 bit"),
@@ -126,11 +148,14 @@ std::vector<SettingTab> build() {
     T("export.stems", "Also export stems (one file per track)", false),
     T("export.stemsByGroup", "Stems by group: a group and its tracks in one file", false),
     X("export.fileName", "File name", "{song}", "{song} = the song's name, {date} = today"),
+    A("file.export", "Export mix", "Shows the wave while it renders", "Export…"),
+    A("file.exportStemsOnly", "Export stems (one file per track)", "Named after the tracks, in a folder", "Export…"),
   }});
   t.push_back({"performance", "Performance", {
     H("Drawing"),
     C("performance.frameLimit", "Frame limit", "display", {"display|As fast as the screen", "120|120 a second", "60|60 a second (saves battery)", "30|30 a second"}),
-    T("performance.hud", "Frame-rate read-out on screen", false, "Frame time, UI ms, GPU ms"),
+    T("performance.hud", "Frame-rate read-out on screen", false, "Drag it anywhere; double-click switches simple and full", "fps counter hud"),
+    C("performance.hudStyle", "Read-out shows", "full", {"simple|Only the frame rate", "full|Everything: frame time, UI ms, GPU ms, graph"}, "", "fps counter simple"),
     T("performance.halfRes", "Half resolution on a Retina Mac", false, "4 times fewer pixels; from the next start"),
     S("performance.meterRate", "Meters and scopes", 30, 10, 60, 5, " a second"),
     T("performance.lightest", "Lightest look", false, "No lights, paper texture or animations; meters 15 a second", "extra light old computer"),

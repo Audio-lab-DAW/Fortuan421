@@ -67,7 +67,8 @@ bool parseData(const Json& j, Data& d, std::vector<std::string>* bad) {
     for (auto& [id, v] : K->o) {
       Key k;
       uint32_t m;
-      if (parseKey(v.str(), k, m)) d.keys[id] = keyText(k, m);
+      if (v.str() == "none") d.keys[id] = "none";  // no key at all
+      else if (parseKey(v.str(), k, m)) d.keys[id] = keyText(k, m);
       else if (bad) bad->push_back("key of " + id.substr(0, 30));
     }
   if (const Json* T = j.find("toolbar"); T && T->type == Json::Arr)
@@ -170,9 +171,17 @@ void apply() {
     Key k;
     uint32_t m;
     const frame::CommandDef* c = R.find(id);
+    if (c && text == "none") {
+      frame::CommandDef x = *c;
+      if (!S.orig.count(id)) S.orig[id] = {x.key, x.mods};
+      x.key = Key::Unknown;
+      x.mods = 0;
+      R.add(std::move(x));
+      continue;
+    }
     if (!c || !parseKey(text, k, m)) continue;
     for (auto& other : R.all())  // whoever has the key now loses it
-      if (other.id != id && other.key == k && other.mods == m && !d.keys.count(other.id)) {
+      if (other.id != id && !d.keys.count(other.id) && [&] { frame::CommandDef mine = *c; mine.key = k; mine.mods = m; return frame::Registry::clash(mine, other); }()) {
         S.orig[other.id] = {other.key, other.mods};
         frame::CommandDef x = other;
         x.key = Key::Unknown;
@@ -187,7 +196,9 @@ void apply() {
     x.mods = m;
     R.add(std::move(x));
   }
+  for (auto& s : R.second) s.off = d.keys.count(s.id) > 0;
   R.install(st().app->ui());
+  st().app->host().menusChanged();
   fillToolbar(d);
   if (S.redraw) S.redraw();
 }
@@ -419,8 +430,8 @@ bool parseKey(const std::string& text, Key& key, uint32_t& mods) {
     else {
       static const std::map<std::string, Key> N = {{"space", Key::Space}, {"enter", Key::Enter}, {"return", Key::Enter}, {"home", Key::Home},
         {"end", Key::End}, {"delete", Key::Delete}, {"backspace", Key::Backspace}, {"left", Key::Left}, {"right", Key::Right},
-        {"up", Key::Up}, {"down", Key::Down}, {"pageup", Key::PageUp}, {"pagedown", Key::PageDown}, {"f11", Key::F11},
-        {"plus", Key::Plus}, {"minus", Key::Minus}, {"comma", Key::Comma}};
+        {"up", Key::Up}, {"down", Key::Down}, {"pageup", Key::PageUp}, {"pagedown", Key::PageDown}, {"f6", Key::F6}, {"f11", Key::F11},
+        {"f1", Key::F1}, {"slash", Key::Slash}, {"/", Key::Slash}, {"plus", Key::Plus}, {"minus", Key::Minus}, {"comma", Key::Comma}};
       auto it = N.find(l);
       if (it == N.end()) return false;
       key = it->second;
@@ -438,7 +449,7 @@ std::string keyText(Key key, uint32_t mods) {
   if (char c = keyChar(key)) return s + c;
   static const std::map<Key, const char*> N = {{Key::Space, "Space"}, {Key::Enter, "Enter"}, {Key::Home, "Home"}, {Key::End, "End"},
     {Key::Delete, "Delete"}, {Key::Backspace, "Backspace"}, {Key::Left, "Left"}, {Key::Right, "Right"}, {Key::Up, "Up"},
-    {Key::Down, "Down"}, {Key::PageUp, "PageUp"}, {Key::PageDown, "PageDown"}, {Key::F11, "F11"}, {Key::Comma, ","}};
+    {Key::Down, "Down"}, {Key::PageUp, "PageUp"}, {Key::PageDown, "PageDown"}, {Key::F1, "F1"}, {Key::Slash, "/"}, {Key::F6, "F6"}, {Key::F11, "F11"}, {Key::Comma, ","}};
   auto it = N.find(key);
   return it == N.end() ? "" : s + it->second;
 }
@@ -455,7 +466,12 @@ bool setKey(const std::string& id, const std::string& text, std::string* why, st
   for (auto it = d.keys.begin(); it != d.keys.end();)
     if (it->first != id && it->second == kt) { if (lost) *lost = it->first; it = d.keys.erase(it); } else ++it;
   if (lost && lost->empty())
-    for (auto& c : R.all()) if (c.id != id && c.key == k && c.mods == m) { *lost = c.title; break; }
+    for (auto& c : R.all()) {
+      frame::CommandDef mine = *R.find(id);
+      mine.key = k;
+      mine.mods = m;
+      if (c.id != id && frame::Registry::clash(mine, c)) { *lost = c.title; break; }
+    }
   d.keys[id] = kt;
   save(d);
   return true;
@@ -519,6 +535,31 @@ bool deleteMacro(const std::string& key) {
   return true;
 }
 std::vector<Macro> macros() { return load().macros; }
+void resetKeys(const std::string& id) {
+  Data d = load();
+  if (id.empty()) d.keys.clear();
+  else d.keys.erase(id);
+  save(d);
+}
+// the shortcuts window: a pressed key for a command (Unknown = none)
+std::string pressedKey(const std::string& id, Key k, uint32_t m) {
+  frame::Registry& R = F().cmds;
+  Data d = load();
+  auto o = st().orig.find(id);
+  const frame::CommandDef* c = R.find(id);
+  if (!c) return "";
+  const Key dk = o != st().orig.end() ? o->second.key : c->key;
+  const uint32_t dm = o != st().orig.end() ? o->second.mods : c->mods;
+  if (k == Key::Unknown) { d.keys[id] = "none"; save(d); return ""; }
+  const bool fixed = k == Key::Escape || k == Key::Tab || k == Key::Enter || k == Key::Delete || k == Key::Backspace ||
+                     (m == kPrimary && (k == Key::C || k == Key::X || k == Key::V || k == Key::A || k == Key::Q));
+  if (fixed) return "That key is reserved.";
+  if (k == dk && m == dm) { resetKeys(id); return ""; }
+  std::string why, lost;
+  if (!setKey(id, keyText(k, m), &why, &lost)) return why;
+  if (const frame::CommandDef* l = R.find(lost)) lost = l->title;
+  return lost.empty() ? "" : frame::Registry::shortcutText(k, m) + " moved here from “" + lost + "”.";
+}
 std::string ownKey(const std::string& id) { Data d = load(); auto it = d.keys.find(id); return it == d.keys.end() ? "" : it->second; }
 
 bool runMacro(const std::string& key) {
@@ -581,6 +622,10 @@ void install(AppCore& app) {
   c.keywords = "workshop macro keys shortcut toolbar customise";
   c.run = [] { open(); };
   if (!F().cmds.find(c.id)) F().cmds.add(std::move(c));
+  frame::Registry& R = F().cmds;
+  R.ownKey = pressedKey;
+  R.resetKey = resetKeys;
+  R.keyChanged = [](const std::string& id) { const Data d = load(); return id.empty() ? !d.keys.empty() : d.keys.count(id) > 0; };
   apply();
 }
 

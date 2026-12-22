@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/panel.h"
 
+#include "devices/own_presets.h"
+
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
@@ -47,6 +49,7 @@ void drawMapIcon(SkCanvas* c, const SkRect& r, SkColor col, float w) {
 // ------------------------------------------------------------------------------------------------- IconButton
 IconButton::IconButton(Icon i, std::function<void()> click, std::string t) : onClick(std::move(click)), fIcon(i) {
   tip = std::move(t);
+  cursor = Cursor::Point;
   width(20).height(18);
 }
 
@@ -293,8 +296,33 @@ bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
   return false;
 }
 
+// ------------------------------------------------------------------------------------------------- TwinButton
+TwinButton::TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params) : fStacked(stacked) {
+  if (!stacked) row();
+  fVis = add<IconButton>(IconButton::Picture, std::move(visual), "Show / hide the visual part");
+  fPar = add<IconButton>(IconButton::Sliders, std::move(params), "Show / hide the parameters");
+  for (IconButton* b : {fVis, fPar}) { b->width(stacked ? kH : kHalf).height(kH); b->lit = 0xffeef0f5; }
+}
+
+void TwinButton::setShown(bool visual, bool params) {
+  fVis->on = visual;
+  fPar->on = params;
+  fVis->alpha = visual ? 1 : 0.5f;
+  fPar->alpha = params ? 1 : 0.5f;
+  invalidate();
+}
+
+void TwinButton::paint(SkCanvas* c, const Ctx& x) {
+  SkRect b = bounds();
+  ui::flatFace(c, x.th, b, {});
+  SkPaint p = line(withAlpha(x.th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.28f), 1);
+  if (fStacked) c->drawLine(4, b.centerY(), b.right() - 4, b.centerY(), p);
+  else c->drawLine(b.centerX(), 3, b.centerX(), b.bottom() - 3, p);
+}
+
 // ------------------------------------------------------------------------------------------------- DevicePanel
 DevicePanel::DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD(d), fS(std::move(s)), fHost(host) {
+  if (fS.preset.rfind(kOwnPreset, 0) == 0) fOwnLast = fS.preset.substr(kOwnPreset.size());
   build();
 }
 
@@ -328,8 +356,8 @@ class DeviceRail : public View {
     c->drawRect(SkRect::MakeXYWH(b.right() - 1, 0, 1, b.height()), p);
     // the free room: the grow spacer between the top and the bottom buttons
     const auto& k = children();
-    if (k.size() < 4) return;
-    SkRect fr = k[3]->frame();
+    if (k.size() < 3) return;
+    SkRect fr = k[2]->frame();
     float top = fr.top(), bot = fr.bottom();
     float room = bot - top - 12;
     if (room < 20) return;
@@ -350,6 +378,8 @@ class DeviceRail : public View {
   SkColor fCol;
   const bool* fOn;
 };
+
+constexpr float kPad = 6;  // around and between the picture and the parameter card
 
 // the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
 class ParamCard : public View {
@@ -385,17 +415,99 @@ std::unordered_map<std::string, int>& shownMemo() {
 }  // namespace
 
 std::string DevicePanel::presetText() const {
+  if (fS.preset.rfind(kOwnPreset, 0) == 0) return fS.preset.substr(kOwnPreset.size());
   for (auto& p : fD.presets)
     if (p.id == fS.preset) return p.name;
-  return fD.presets.empty() ? "No presets" : "Presets";
+  return presetCount() ? "Presets" : "No presets";
+}
+
+std::vector<std::string> DevicePanel::ownNames() const {
+  return fHost && fHost->ownNames ? fHost->ownNames(fS) : std::vector<std::string>();
+}
+
+int DevicePanel::presetIndex() const {
+  for (int k = 0; k < (int)fD.presets.size(); ++k) if (fD.presets[k].id == fS.preset) return k;
+  const auto own = ownNames();
+  for (int k = 0; k < (int)own.size(); ++k) if (kOwnPreset + own[k] == fS.preset) return (int)fD.presets.size() + k;
+  return -1;
+}
+
+std::string DevicePanel::presetFolder(int i) const { return i < (int)fD.presets.size() ? fD.presets[i].folder : kOwnPreset; }
+
+std::vector<ui::MenuItem> DevicePanel::presetMenu() {
+  std::vector<ui::MenuItem> items;
+  auto row = [this](const std::string& name, const std::string& id, int i) {
+    ui::MenuItem m{name, [this, i] { applyPreset(i); }};
+    m.preview = [this, i] { applyPreset(i); };  // task WLP: the arrow keys play each preset at once
+    m.check = true;
+    m.checked = id == fS.preset;
+    return m;
+  };
+  const auto own = ownNames();
+  const int n = (int)fD.presets.size();
+  if (!own.empty()) {
+    ui::MenuItem mine{"My presets"};
+    for (int k = 0; k < (int)own.size(); ++k) mine.kids.push_back(row(own[k], kOwnPreset + own[k], n + k));
+    items.push_back(std::move(mine));
+    if (n) items.push_back({"-"});
+  }
+  std::string folder;
+  for (int i = 0; i < n; ++i) {
+    auto& p = fD.presets[i];
+    if (p.folder.empty()) { folder.clear(); items.push_back(row(p.name, p.id, i)); continue; }
+    if (p.folder != folder) { folder = p.folder; items.push_back(ui::MenuItem{folder}); }  // "Group|Name": one submenu per group
+    items.back().kids.push_back(row(p.name, p.id, i));
+  }
+  if (!fHost || !fHost->ownSave || !fHost->askName) {
+    if (items.empty()) items.push_back(ui::MenuItem{"No presets yet", nullptr, "", false, false, false, true});
+    return items;
+  }
+  if (!items.empty()) items.push_back({"-"});
+  // the name box stays open while the song may change under it: the panel is looked up again when it closes
+  auto ask = [h = fHost, id = fS.id](const std::string& title, const std::string& first, void (DevicePanel::*then)(const std::string&)) {
+    h->askName(title, first, [h, id, then](const std::string& name) {
+      if (DevicePanel* p = h->panelOf ? h->panelOf(id) : nullptr) (p->*then)(OwnPresets::clean(name));
+    });
+  };
+  const bool have = !fOwnLast.empty() && std::find(own.begin(), own.end(), fOwnLast) != own.end();
+  const std::string q = "\xE2\x80\x9C" + fOwnLast + "\xE2\x80\x9D";
+  if (have && fS.preset != kOwnPreset + fOwnLast) items.push_back({"Save changes to " + q, [this] { ownSave(std::string(fOwnLast)); }});
+  items.push_back({"Save as my preset\xE2\x80\xA6", [ask, first = have ? fOwnLast : fD.name] { ask("Name of your preset", first, &DevicePanel::ownSave); }});
+  if (have) {
+    items.push_back({"Rename " + q + "\xE2\x80\xA6", [ask, first = fOwnLast] { ask("New name", first, &DevicePanel::ownRename); }});
+    ui::MenuItem del{"Delete " + q, [this, nm = fOwnLast] {
+      fHost->ownRemove(fS, nm);
+      if (fS.preset == kOwnPreset + nm) fS.preset.clear();
+      fOwnLast.clear();
+      sync();
+    }};
+    del.danger = true;
+    items.push_back(std::move(del));
+  }
+  return items;
+}
+
+void DevicePanel::ownSave(const std::string& name) {
+  if (name.empty()) return;
+  fHost->ownSave(fS, name);
+  fOwnLast = name;
+  fS.preset = kOwnPreset + name;
+  sync();
+}
+
+void DevicePanel::ownRename(const std::string& name) {
+  if (name.empty() || fOwnLast.empty()) return;
+  fHost->ownRename(fS, fOwnLast, name);
+  if (fS.preset == kOwnPreset + fOwnLast) fS.preset = kOwnPreset + name;
+  fOwnLast = name;
+  sync();
 }
 
 void DevicePanel::build() {
   height(kPanelH).padding(0).alignItems(3);
   clips = true;
   row();
-  // ---- task WLP: the side rail (the web device's left column): power, show/hide the visual part, show/hide the
-  // parameters, the name sideways, modulators, remove
+  // ---- task WLP: the side rail (the web device's left column): power, the name sideways, remove
   auto* rail = add<DeviceRail>(fD.name, fD.color, &fS.on);
   rail->width(28).alignItems(1).padding(5, 0).gap(4);
   fPower = rail->add<IconButton>(IconButton::Power, [this] {
@@ -409,9 +521,9 @@ void DevicePanel::build() {
   fPower->lit = fD.color;
   fPower->disc = true;
   fPower->width(22).height(22);
-  fVisBtn = rail->add<IconButton>(IconButton::Picture, [this] { showVisual(!fShowVis); }, "Show / hide the visual part");
-  fParBtn = rail->add<IconButton>(IconButton::Sliders, [this] { showParams(!fShowPar); }, "Show / hide the parameters");
-  for (IconButton* ib : {fVisBtn, fParBtn}) { ib->disc = true; ib->width(22).height(22); ib->lit = 0xffdfe3ea; ib->on = true; }
+  auto vis = [this] { showVisual(!fShowVis); };
+  auto par = [this] { showParams(!fShowPar); };
+  fRailTwin = rail->add<TwinButton>(true, vis, par);  // only while folded: both halves are hidden then
   View* room = rail->add<View>();
   room->grow(1);
   auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove");
@@ -419,20 +531,20 @@ void DevicePanel::build() {
   fName = nullptr;
   // ---- body: picture | parameters
   fBody = add<View>();
-  fBody->row().padding(6).gap(6).alignItems(3);
+  fBody->row().padding(kPad).gap(kPad).alignItems(3);
   fPic = fBody->add<PictureView>(fD, fS, fD.type == "eq" ? 300 : kPicW, kPicH);
   fPic->onTouch = [this](const std::string& k) { sync(); emit(k); };
   fPic->onSteps = [this] { fS.preset.clear(); if (fPresetLabel) fPresetLabel->setText(presetText()); emit("steps"); };
   if (wantsLive()) {  // stage 9b: a level meter at the picture's right edge (drawn in the window's one meter pass)
     fPic->live = &fLive;
     fPic->row().justify(2).alignItems(2).padding(6);
-    fMeter = fPic->add<MeterView>(MeterView::StereoBar, 8, kPicH - 12);
+    fMeter = fPic->add<MeterView>(MeterView::StereoBar, 8, kPicH - 40);  // below the twin button
   }
   View* side = fBody->add<ParamCard>();
   fSide = side;
   side->alignItems(0).gap(5).padding(6, 8);
   // the preset row (top left) with the tabs next to it
-  View* topRow = side->add<View>();
+  View* topRow = fTopRow = side->add<View>();
   topRow->row().alignItems(1).gap(6).alignSelf(3);
   View* top = topRow->add<PresetPill>();
   top->row().alignItems(1).gap(1).padding(1, 3);
@@ -444,26 +556,7 @@ void DevicePanel::build() {
   pb->minWidth(96);
   fPresetLabel = pb->label();
   pb->onClick = [this, pb] {
-    std::vector<ui::MenuItem> items;
-    std::string folder;
-    std::vector<ui::MenuItem>* into = &items;
-    for (int i = 0; i < (int)fD.presets.size(); ++i) {
-      auto& p = fD.presets[i];
-      if (p.folder != folder) {  // the page's "Group|Name" presets: one submenu per group
-        folder = p.folder;
-        if (folder.empty()) into = &items;
-        else {
-          items.push_back(ui::MenuItem{folder});
-          into = &items.back().kids;
-        }
-      }
-      ui::MenuItem m{p.name, [this, i] { applyPreset(i); }};
-      m.preview = [this, i] { applyPreset(i); };  // task WLP: the arrow keys play each preset at once
-      m.check = true;
-      m.checked = p.id == fS.preset;
-      into->push_back(m);
-    }
-    if (items.empty()) items.push_back(ui::MenuItem{"No presets yet", nullptr, "", false, false, false, true});
+    std::vector<ui::MenuItem> items = presetMenu();
     SkRect r = pb->winRect();
     pb->focus();  // after the menu closes the arrow keys keep stepping through the presets
     openMenu(*window(), items, {r.left(), r.bottom() + 2});
@@ -568,10 +661,15 @@ void DevicePanel::build() {
     }
     fPages.push_back(page);
   }
+  // the twin button lies over both halves, so it comes last
+  fTwin = fBody->add<TwinButton>(false, vis, par);
+  YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
+  YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 13);
   selectTab(0);
   sync();
   auto it = shownMemo().find(fS.id);
-  if (it != shownMemo().end()) { fShowVis = it->second & 1; fShowPar = it->second & 2; applyShown(); }
+  if (it != shownMemo().end()) { fShowVis = it->second & 1; fShowPar = it->second & 2; }
+  applyShown();
 }
 
 void DevicePanel::sidechainMenu() {
@@ -602,10 +700,15 @@ void DevicePanel::applyShown() {
   fSide->setHidden(!fShowPar);
   fFolded = !fShowVis && !fShowPar;
   fBody->setHidden(fFolded);
-  fVisBtn->on = fShowVis;
-  fParBtn->on = fShowPar;
-  fVisBtn->invalidate();
-  fParBtn->invalidate();
+  fTwin->setShown(fShowVis, fShowPar);
+  fRailTwin->setShown(fShowVis, fShowPar);
+  fRailTwin->setHidden(!fFolded);
+  // both shown: the split sits exactly on the border. One shown: the whole button moves inside that part.
+  const float picW = fD.type == "eq" ? 300 : kPicW, full = 2 * TwinButton::kHalf;
+  float x = !fShowVis ? kPad + 6 : !fShowPar ? kPad + picW - full - 6 : kPad + picW + kPad / 2 - TwinButton::kHalf;
+  YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, x);
+  // the presets start right of the button
+  YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, fShowVis ? TwinButton::kHalf - 4 : full + 4);
   if (!fS.id.empty()) shownMemo()[fS.id] = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0);
   invalidate();
   relayout();
@@ -771,6 +874,7 @@ void DevicePanel::emit(const std::string& k) {
 
 void DevicePanel::setState(const DeviceState& s) {
   fS = s;
+  if (fS.preset.rfind(kOwnPreset, 0) == 0) fOwnLast = fS.preset.substr(kOwnPreset.size());
   if (fEqBox) eqBands();
   sync();
   invalidate();
@@ -784,7 +888,13 @@ void DevicePanel::setValue(const std::string& k, double v) {
 }
 
 void DevicePanel::applyPreset(int i) {
-  if (i < 0 || i >= (int)fD.presets.size()) return;
+  if (i >= (int)fD.presets.size()) {
+    const auto own = ownNames();
+    const size_t k = (size_t)i - fD.presets.size();
+    if (k < own.size() && fHost->ownApply) fHost->ownApply(fS.id, own[k]);  // (it comes back through setState)
+    return;
+  }
+  if (i < 0) return;
   fS.apply(fD, fD.presets[i]);
   if (fEqBox) eqBands();
   sync();
@@ -818,14 +928,12 @@ bool PresetButton::key(const KeyEvent& e) {
 }
 
 void DevicePanel::stepGroup(int d) {
-  int n = (int)fD.presets.size();
+  int n = presetCount();
   if (!n) return;
-  int i = 0;
-  for (int k = 0; k < n; ++k) if (fD.presets[k].id == fS.preset) i = k;
-  const std::string cur = fD.presets[i].folder;
+  int i = std::max(0, presetIndex());
   // the group starts: index of the first preset of every group, in list order
   std::vector<int> starts;
-  for (int k = 0; k < n; ++k) if (k == 0 || fD.presets[k].folder != fD.presets[k - 1].folder) starts.push_back(k);
+  for (int k = 0; k < n; ++k) if (k == 0 || presetFolder(k) != presetFolder(k - 1)) starts.push_back(k);
   int g = 0;
   for (int s = 0; s < (int)starts.size(); ++s) if (starts[s] <= i) g = s;
   if (starts.size() < 2) { stepPreset(d); return; }  // one group: left / right step like up / down
@@ -834,10 +942,9 @@ void DevicePanel::stepGroup(int d) {
 }
 
 void DevicePanel::stepPreset(int d) {
-  int n = (int)fD.presets.size();
+  int n = presetCount();
   if (!n) return;
-  int i = -1;
-  for (int k = 0; k < n; ++k) if (fD.presets[k].id == fS.preset) i = k;
+  int i = presetIndex();
   if (i < 0) i = d > 0 ? -1 : 0;
   applyPreset(((i + d) % n + n) % n);
 }
@@ -864,9 +971,23 @@ void DevicePanel::updateLooks(bool moving) {
   }
 }
 
+bool DevicePanel::pointer(const PointerEvent& e, SkPoint) {
+  if (e.kind != PointerEvent::Down || e.button != 1 || fS.inst || !fHost || !fHost->deviceMenu) return false;
+  fHost->deviceMenu(fS.id, {e.x, e.y});
+  return true;
+}
+
 Dial* DevicePanel::dial(const std::string& k) const {
   for (auto& [kk, d] : fDials) if (kk == k) return d;
   return nullptr;
+}
+
+void DevicePanel::eachDial(const std::function<void(const std::string&, const Dial*)>& f) const {
+  for (auto& [k, d] : fDials) {
+    bool shown = true;
+    for (const View* v = d; v && v != this; v = v->parent()) shown = shown && !v->hidden();
+    if (shown) f(k, d);
+  }
 }
 
 // ------------------------------------------------------------------------------------------------- DeviceChain
@@ -883,6 +1004,20 @@ class ChainRow : public View {  // scrolls sideways with the wheel / trackpad
     return true;
   }
   bool hitSelf(SkPoint) const override { return true; }
+};
+
+class PluginCard : public View {
+ public:
+  PluginCard(DeviceHost* h, std::string id) : fHost(h), fId(std::move(id)) {}
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.kind != PointerEvent::Down || e.button != 1 || !fHost || !fHost->deviceMenu) return false;
+    fHost->deviceMenu(fId, {e.x, e.y});
+    return true;
+  }
+
+ private:
+  DeviceHost* fHost;
+  std::string fId;
 };
 }  // namespace
 
@@ -961,7 +1096,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
   for (auto& s : list) {
     if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
     if (s.type == "vst3") {  // a plug-in: a slim card in the chain; its own panel opens from it (stage 13's PluginDevice)
-      View* card = fRow->add<View>();
+      View* card = fRow->add<PluginCard>(fHost, s.id);
       card->width(150).height(214).padding(8).gap(6);
       auto nm = s.s.count("name") ? s.s.at("name") : std::string("Plug-in");
       card->add<Label>(nm, 2, Label::Ink, 600);

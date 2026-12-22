@@ -84,3 +84,14 @@ only Level meters, settings (⚙, which also lists VCA, Snapshots, Routing, Guar
 Left out as clutter: the dB number under every fader (shown beside the cap while dragging), the pan number (shown while
 dragging), sends by default (Settings > Sends), the web's record dot (the song has no record arm yet), Master Mono / Dim /
 L<->R / Loss and A/B (no native function behind them). Mixer/strip opts are not saved between starts.
+
+## Floating again (task MFL, 22 Dec 2026)
+
+Ilja (22 Dec): the Mixer floats over the arrangement again, as in the web app. MixerPanel is still a child view of
+ArrangeScreen, but absolute at (fX, fY) with its own width: a rounded window with a ring shadow (stroked rings, no blur,
+nothing drawn twice under the body). Its tab (MixerTab, top right, grip dots + MIXER + ⚙ + ✕) is the only place that
+moves it; the right edge sizes the width, the bottom edge the height, the corner both. clampPlace() keeps the whole tab
+and at least 160 points inside the arrangement screen. The Level meters button stays on the tab (Ilja: no button moves).
+Place and size are kept in settings.json as "window.mixer" {x, y, w, h} (outside "mixer." so the rows' observer ignores
+it), written on release (MixerPanel::onPlace) and read at start (setPlace).
+Other windows get their own shared move helper (thread "Make windows movable again").

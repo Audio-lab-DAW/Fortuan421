@@ -24,6 +24,7 @@ struct ClipsHost {
   virtual float hRowTop(int track) = 0;              // arrangement rows (the dock lines up with them)
   virtual float hRowH(int track) = 0;
   virtual float hY0() = 0;
+  virtual float hRowsAbove() { return 0; }           // rows between the ruler and the tracks (sections, chords)
   virtual void hScrollY(float dy) = 0;
   virtual void hEngineLoop(bool on, double a, double b) = 0;  // Live: loop this page without touching the song's loop
   virtual void hRestoreLoop() = 0;
@@ -47,6 +48,7 @@ class ClipsCanvas : public View {
   explicit ClipsCanvas(ClipsHost* h) : fH(h) { grow(); clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playing cells' progress lines (task SPB)
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void beatTo(double beat);          // the playing cells' progress lines
@@ -102,6 +104,7 @@ class LoopDock : public View {
   std::vector<int> dockScenes() const;                 // scene indexes of the "Dock N" scenes
   SkRect cellRect(int track, int col) const;           // in local points
   static constexpr float kHead = 30, kColW = 54;  // kHead = the arrangement ruler's height (ArrRuler::kH, task WLP)
+  float headH() const { return kHead + fH->hRowsAbove(); }
  private:
   void cellMenu(int track, int col, SkPoint at);
   void headMenu(SkPoint at);

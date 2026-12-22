@@ -109,7 +109,7 @@ std::vector<std::pair<float, float>> columns(const Buf& a, size_t from, size_t n
 class ClipPicture : public View {
  public:
   enum Mode { Wave, Slices };
-  ClipPicture(ClipFx& fx, std::string id) : fFx(fx), fId(std::move(id)) { width(300).height(176); }
+  ClipPicture(ClipFx& fx, std::string id) : fFx(fx), fId(std::move(id)) { cursor = Cursor::Cross; width(300).height(176); }
   Mode mode = Wave;
   int selSlot = -1;
   std::function<void(int)> onSlot;

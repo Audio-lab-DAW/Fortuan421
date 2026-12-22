@@ -16,6 +16,7 @@
 #include "include/effects/SkGradientShader.h"
 #include "include/utils/SkParsePath.h"
 #include "core/ui/materials.h"
+#include "arrange/loudness.h"
 #include "mixer/mixer.h"
 #include "yoga/Yoga.h"
 
@@ -80,8 +81,15 @@ void vgrad(SkPaint& p, const SkRect& r, SkColor a, SkColor b) {
 void marginTop(View* v, float t) { YGNodeStyleSetMargin(v->node(), YGEdgeTop, t); }
 
 // bars. beats. sixteenths. ticks, the page's locator format ("  1. 1. 1.   0")
-std::string barsText(double beat) {
+std::string barsText(double beat, const song::SigMap* sigs = nullptr) {
   beat = std::max(0.0, beat);
+  if (sigs && !sigs->flat()) {  // task RST-A: the bar and the beat of its own time signature
+    const song::SigMap::Pos p = sigs->pos(beat);
+    const double u = 4.0 / p.sig->d, in = std::max(0.0, p.in), rest = std::fmod(in, u) * 4;
+    char t[48];
+    std::snprintf(t, sizeof t, "%3d. %d. %d. %3d", p.bar + 1, int(in / u) + 1, int(rest) + 1, int((rest - std::floor(rest)) * 240));
+    return t;
+  }
   const int bar = int(beat / 4) + 1, bt = int(std::fmod(beat, 4)) + 1;
   const double six = std::fmod(beat, 1) * 4;
   const int s = int(six) + 1, ticks = int((six - std::floor(six)) * 240);
@@ -98,6 +106,7 @@ class MapToggle : public View {
  public:
   MapToggle(std::string label, bool* v, std::function<void()> changed, std::string t) : fLabel(std::move(label)), fV(v), fChanged(std::move(changed)) {
     tip = std::move(t);
+    cursor = Cursor::Point;
     height(14);
     width(16 + 5.2f * (float)fLabel.size() + 6);
   }
@@ -134,50 +143,131 @@ class MapToggle : public View {
 };
 namespace {
 
-// the song tab (the page's .ptab.on): the song's name, ✕ = a new song (the start screen)
+// one song tab (the page's .ptab): the song's name, a dot for unsaved changes, ✕. The strip below does the pointer work.
 class SongTab : public View {
  public:
-  explicit SongTab(ArrangeScreen* s) : fS(s) {
+  SongTab() {
+    cursor = Cursor::Point;
     row();
     alignItems(1);
     height(24);
+    shrink(1);
+    minWidth(44);
+    YGNodeStyleSetMaxWidth(node(), 220);
     YGNodeStyleSetPadding(node(), YGEdgeLeft, 10);
     YGNodeStyleSetPadding(node(), YGEdgeRight, 24);
-    tip = "The song that is open. ✕ starts a new one";
+    name = add<Label>("", 1, Label::Custom, 400);
+    name->colorFn = [this](const Theme&) { return on ? SK_ColorWHITE : 0xffaeb1ba; };
+    name->lines(1);
+    name->shrink(1);
   }
   Label* name = nullptr;
-  void paint(SkCanvas* c, const Ctx& x) override {
+  bool on = false, xHover = false;
+  void paint(SkCanvas* c, const Ctx&) override {
     SkRect b = bounds();
     SkRRect rr;
     SkVector rad[4] = {{7, 7}, {7, 7}, {0, 0}, {0, 0}};
     rr.setRectRadii(b, rad);
-    c->drawRRect(rr, fillP(0xff1f2226));
-    c->save();
-    c->clipRRect(rr, true);
-    c->drawRect(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + 1.25f), fillP(0xff4c8dff));
-    c->restore();
+    c->drawRRect(rr, fillP(on ? 0xff1f2226 : lit ? 0xff1d1f24 : 0xff191b1f));
+    if (on) {
+      c->save();
+      c->clipRRect(rr, true);
+      c->drawRect(SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + 1.25f), fillP(0xff4c8dff));
+      c->restore();
+    }
     SkRect xr = closeRect();
-    if (fXHover) c->drawRRect(SkRRect::MakeRectXY(xr, 4, 4), fillP(SkColorSetARGB(30, 255, 255, 255)));
-    SkPaint xp = lineP(fXHover ? 0xffdcdee6 : 0xff8b8e97, 1.2f);
+    if (xHover) c->drawRRect(SkRRect::MakeRectXY(xr, 4, 4), fillP(SkColorSetARGB(30, 255, 255, 255)));
+    SkPaint xp = lineP(xHover ? 0xffdcdee6 : 0xff8b8e97, 1.2f);
     xp.setAntiAlias(true);
     xp.setStrokeCap(SkPaint::kRound_Cap);
     const float cx = xr.centerX(), cy = xr.centerY();
     c->drawLine(cx - 3, cy - 3, cx + 3, cy + 3, xp);
     c->drawLine(cx + 3, cy - 3, cx - 3, cy + 3, xp);
   }
-  bool pointer(const PointerEvent& e, SkPoint p) override {
-    bool in = closeRect().contains(p.x(), p.y());
-    if (in != fXHover) { fXHover = in; invalidate(); }
-    if (e.kind == PointerEvent::Down) return true;
-    if (e.kind == PointerEvent::Up && in && fS->runCmd) fS->runCmd("project.new");
-    return true;
+  bool lit = false;  // the pointer is over it
+  bool hitSelf(SkPoint) const override { return false; }
+  SkRect closeRect() const { SkRect b = bounds(); return SkRect::MakeXYWH(b.right() - 21, b.centerY() - 8, 16, 16); }
+  std::string describe() const override { return "tab " + name->text(); }
+};
+
+// the row of song tabs: click = that song, ✕ = close, double-click = rename, right-click = menu, drag = another place. The
+// tab views stay the same ones while songs come and go, so a click can close or move its own tab.
+class TabStrip : public View {
+ public:
+  explicit TabStrip(ArrangeScreen* s) : fS(s) {
+    row().gap(2);
+    shrink(1);
+    height(24);
+    tip = "Click: this song. Double-click: rename. Drag: move the tab. Right-click: save, copy, backups. ✕ closes it; unsaved work is kept";
+    set({{"No song open", false}}, 0);
   }
-  void hoverChanged() override { if (!hovered()) fXHover = false; invalidate(); }
+  Label* set(const std::vector<ArrangeScreen::TabInfo>& t, int shown) {
+    while (fTabs.size() < t.size()) fTabs.push_back(add<SongTab>());
+    fN = (int)t.size();
+    for (size_t i = 0; i < fTabs.size(); ++i) {
+      SongTab* v = fTabs[i];
+      v->setHidden((int)i >= fN);
+      if ((int)i >= fN) continue;
+      v->on = (int)i == shown;
+      v->name->setText((t[i].dirty ? "• " : "") + t[i].name);
+      v->name->invalidate();
+      v->invalidate();
+    }
+    relayout();
+    return fTabs[std::clamp(shown, 0, (int)fTabs.size() - 1)]->name;
+  }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    const int i = at(p);
+    const bool x = i >= 0 && fTabs[i]->closeRect().contains(p.x() - fTabs[i]->frame().left(), p.y());
+    hover(i, x);
+    auto tell = [&](int tab, ArrangeScreen::TabAct a, int to = -1) {
+      const SkRect r = winRect();
+      if (fS->onTab) fS->onTab(tab, a, {r.left() + p.x(), r.top() + p.y()}, to);
+    };
+    if (e.kind == PointerEvent::Down) {
+      if (i < 0) return false;
+      if (e.button == 1) { tell(i, ArrangeScreen::TabAct::Menu); return true; }
+      fDown = i;
+      fX = x;
+      fX0 = p.x();
+      fMoved = false;
+      if (!x && e.button == 0) tell(i, e.clicks == 2 ? ArrangeScreen::TabAct::Rename : ArrangeScreen::TabAct::Pick);
+      return true;
+    }
+    if (e.kind == PointerEvent::Move && fDown >= 0 && !fX) {
+      if (std::fabs(p.x() - fX0) > 6) fMoved = true;
+      if (fMoved && i >= 0 && i != fDown) {  // over another tab's far half: they change places
+        const SkRect f = fTabs[i]->frame();
+        if (i > fDown ? p.x() > f.centerX() : p.x() < f.centerX()) { const int from = fDown; fDown = i; tell(from, ArrangeScreen::TabAct::Move, i); }
+      }
+      return true;
+    }
+    if (e.kind == PointerEvent::Up) {
+      const int d = fDown;
+      fDown = -1;
+      if (d >= 0 && fX && x && i == d) tell(i, ArrangeScreen::TabAct::Close);
+      return true;
+    }
+    return e.kind == PointerEvent::Move;
+  }
+  void hoverChanged() override { if (!hovered()) hover(-1, false); }
 
  private:
-  SkRect closeRect() const { SkRect b = bounds(); return SkRect::MakeXYWH(b.right() - 21, b.centerY() - 8, 16, 16); }
+  int at(SkPoint p) const {
+    for (int i = 0; i < fN; ++i) if (fTabs[i]->frame().contains(p.x(), std::clamp(p.y(), 1.f, 23.f))) return i;
+    return -1;
+  }
+  void hover(int i, bool x) {
+    for (int k = 0; k < fN; ++k) {
+      const bool l = k == i, xh = l && x;
+      if (fTabs[k]->lit != l || fTabs[k]->xHover != xh) { fTabs[k]->lit = l; fTabs[k]->xHover = xh; fTabs[k]->invalidate(); }
+    }
+  }
   ArrangeScreen* fS;
-  bool fXHover = false;
+  std::vector<SongTab*> fTabs;
+  int fN = 0, fDown = -1;
+  bool fX = false, fMoved = false;
+  float fX0 = 0;
 };
 
 // the orbit logo of the page's transport (#bLogo): rings, a gold planet, a blue moon
@@ -247,40 +337,21 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius) {
 WebButton::WebButton(std::string text, const Icon* icon, std::function<void()> onClick) : Button(std::move(text), std::move(onClick)), fIcon(icon) {
   fLabel->setHidden(true);
   outset = 0;
+  // the bars' buttons fill their group (20 points in the top bar): Button's own 26-point minimum pushed them out of it,
+  // and the top bar cut them off
+  YGNodeStyleSetMinHeight(node(), 0);
+  YGNodeStyleSetPadding(node(), YGEdgeVertical, 0);
+  glows = false;
 }
 
-float WebButton::lampPower = 0.8f;
-
-WebButton::~WebButton() {
-  if (window() && fLamp) window()->materials().light.removeLamp(fLamp);
-}
-
-// task WLP (Ilja 22 Dec): the web app's light engine, about 20% dimmer: a button that is on is a lamp in its own colour,
-// and every button nearby catches a thin band of that light on the edge facing it. A lamp only relights the buttons in
-// its reach, and only when it turns on or off (the CPU rules: no frames while nothing changes).
-void WebButton::light(SkCanvas* c, bool on, float rad) {
-  Window* w = window();
-  if (!w || style == Lcd) return;
-  const float pw = on && lampPower > 0 ? lampPower : 0.f;
-  const SkRect r = winRect();
-  if (pw != fPower || (fLamp && w->materials().light.lamp(fLamp) &&
-                       (std::fabs(w->materials().light.lamp(fLamp)->at.x() - r.centerX()) > 0.5f ||
-                        std::fabs(w->materials().light.lamp(fLamp)->at.y() - r.centerY()) > 0.5f))) {
-    if (!fLamp && pw > 0) {
-      Lamp l;
-      l.at = {r.centerX(), r.centerY()};
-      l.color = litTop ? mix(litTop, SK_ColorWHITE, 0.8f) : SkColorSetRGB(76, 141, 255);
-      l.power = pw;
-      l.spread = 26;
-      fLamp = w->materials().light.addLamp(l);
-    } else if (fLamp) {
-      w->materials().light.move(fLamp, {r.centerX(), r.centerY()});
-      w->materials().light.setPower(fLamp, pw);
-    }
-    fPower = pw;
-  }
-  if (lampPower > 0)
-    w->materials().light.band(c, this, SkRRect::MakeRectXY(bounds(), std::max(rad, 4.f), std::max(rad, 4.f)), true, 1.2f, fLamp);
+// task WLP / LGT (Ilja 22 Dec): the web app's light engine: a button that is on is a lamp in its own colour and the buttons
+// nearby catch its light on the edge facing it. The transport buttons take no part (`lit` = false; Ilja's exception).
+void WebButton::light(SkCanvas* c, const Ctx& x, bool on, float rad) {
+  if (style == Lcd || !lit) return;
+  Lit l(this, c, x);
+  if (on && enabled()) l.lamp(bounds(), litTop ? withAlpha(mix(litTop, SK_ColorWHITE, 0.8f), 1) : SkColorSetRGB(76, 141, 255));
+  l.ready();
+  l.edge(bounds(), std::max(rad, 4.f));
 }
 
 void WebButton::paint(SkCanvas* c, const Ctx& x) {
@@ -307,7 +378,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), std::max(rad, 4.f), std::max(rad, 4.f)), p);
   }
   if ((hot || down) && style == Seg) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB(down ? 28 : 16, 255, 255, 255)));
-  light(c, on, rad);
+  light(c, x, on, rad);
   SkColor ic = on && onInk ? onInk : ink;
   if (!enabled()) ic = withAlpha(ic, 0.4f);
   std::string t = showText ? fLabel->text() : std::string();
@@ -358,10 +429,12 @@ void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   song::Song* S = fS->song();
   double beat = 0;
   if (S) {
-    const bool range = S->loopB > S->loopA;
-    beat = fEnd ? (range ? S->loopB : S->endBeat) : (range ? S->loopA : 0);
+    bool lOn = false; double lA = S->loopA, lB = S->loopB;
+    fS->loopNow(lOn, lA, lB);  // task WLP5c: the in-clip note editor's clip loop shows here too
+    const bool range = lB > lA;
+    beat = fEnd ? (range ? lB : S->endBeat) : (range ? lA : 0);
   }
-  std::string t = barsText(beat);
+  std::string t = barsText(beat, S ? &S->sigs : nullptr);
   SkFont f = x.text.mono();
   f.setSize(11.5f);
   f.setEmbolden(true);
@@ -407,25 +480,110 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   f.setEmbolden(true);
   float w = f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
   c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.centerX() - w / 2, b.centerY() + 4, f, fillP(kInkLcd));
+  // − and +
+  for (int k = -1; k <= 1; k += 2) {
+    const float cx = k < 0 ? b.left() + kStepW / 2 + 1 : b.right() - kStepW / 2 - 1, cy = b.centerY();
+    if (hot == k) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 6.5f, cy - 7, cx + 6.5f, cy + 7), 3, 3), fillP(SkColorSetARGB(30, 255, 255, 255)));
+    SkPaint pn = lineP(hot == k ? 0xffe6f1ff : 0xff8fa3bd, 1.4f);
+    pn.setAntiAlias(true);
+    pn.setStrokeCap(SkPaint::kRound_Cap);
+    c->drawLine(cx - 3.5f, cy, cx + 3.5f, cy, pn);
+    if (k > 0) c->drawLine(cx, cy - 3.5f, cx, cy + 3.5f, pn);
+  }
 }
 
-void ArrClock::set(double beat, double bpm) {
-  beat = std::max(0.0, beat);
-  std::string a = barsText(beat);
-  double s = beat * 60 / std::max(1.0, bpm);
+bool TempoLcd::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.button == 1 && onMenu && !editing()) {
+    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) onMenu({winRect().left() + p.x(), winRect().top() + p.y()});
+    return true;
+  }
+  const int zone = editing() ? 0 : p.x() < kStepW + 2 ? -1 : p.x() > bounds().width() - kStepW - 2 ? 1 : 0;
+  if (e.kind == PointerEvent::Move || e.kind == PointerEvent::Leave) {
+    const int h = e.kind == PointerEvent::Leave ? 0 : zone;
+    if (h != hot) { hot = h; invalidate(); }
+    if (zone == 0 || e.kind == PointerEvent::Leave) return NumberField::pointer(e, p);
+    return true;
+  }
+  if (zone != 0 && e.button == 0) {
+    if (e.kind == PointerEvent::Down) setValue(std::clamp(std::round(value()) + zone, 20.0, 999.0), true);
+    return true;
+  }
+  return NumberField::pointer(e, p);
+}
+
+std::string clockText(double s, const std::string& format) {
   char t[40];
-  const int ms = int(std::fmod(s, 1) * 1000), sec = int(s) % 60, mn = int(s / 60) % 60, hr = int(s / 3600);
-  std::snprintf(t, sizeof t, "%02d:%02d:%02d.%03d", hr, mn, sec, ms);
-  const int six = int(std::fmod(beat, 4) * 4);
-  if (fBars != a || fTime != t || six != fSix) { fBars = a; fTime = t; fSix = six; invalidate(); }
+  const int ms = int(std::fmod(s, 1) * 1000), sec = int(s) % 60, mn = int(s / 60);
+  if (format == "ms") std::snprintf(t, sizeof t, "%d:%02d.%03d", mn, sec, ms);
+  else if (format == "tc") std::snprintf(t, sizeof t, "%02d:%02d:%02d:%02d", mn / 60, mn % 60, sec, int(std::fmod(s, 1) * 30));
+  else std::snprintf(t, sizeof t, "%02d:%02d:%02d.%03d", mn / 60, mn % 60, sec, ms);
+  return t;
+}
+
+void ArrClock::stripRects(SkRect& a, SkRect& b) const {
+  const float h = bounds().height();
+  a = SkRect::MakeLTRB(7, h - 6, 140 - 7, h - 2);
+  b = bounds().width() > 200 ? SkRect::MakeLTRB(145 + 7, h - 6, bounds().width() - 7, h - 2) : a;  // narrow: the bar box only
+}
+
+bool ArrClock::tick(double) {
+  if (std::fabs(fPend) < 0.05) { fPos = std::fmod(fPos + fPend + stripSpan(), stripSpan()); fPend = 0; return false; }
+  const double st = std::clamp(fPend * 0.22, -3.0, 3.0);
+  fPend -= st;
+  fPos = std::fmod(fPos + st + stripSpan(), stripSpan());
+  SkRect a, b;
+  stripRects(a, b);
+  invalidate(a);
+  invalidate(b);
+  return true;
+}
+
+void ArrClock::set(double beat, const song::Song* S) {
+  beat = std::max(0.0, beat);
+  const bool flat = !S || S->sigs.flat();
+  std::string a = barsText(beat, flat ? nullptr : &S->sigs), t = clockText(S ? S->tempo.secOf(beat) : beat / 2, fFormat);
+  int six = int(std::fmod(beat, 4) * 4), cells = 16, per = 4;
+  if (!flat) {
+    const song::SigMap::Pos p = S->sigs.pos(beat);
+    six = int(p.in * 4);
+    cells = std::max(1, (int)std::lround(p.len * 4));
+    per = std::max(1, 16 / p.sig->d);
+  }
+  if (fBars != a || fTime != t || six != fSix || cells != fCells || per != fPer) { fBars = a; fTime = t; fSix = six; fCells = cells; fPer = per; invalidate(); }
+  const double tg = beat * 10;
+  const float span = stripSpan();  // one bar on the strips
+  if (!flat) {  // other time signatures: straight to the place in the bar
+    const float at = std::fmod(float(S->sigs.pos(beat).in * 10), span);
+    if (at != fPos) { fPos = at; fPend = 0; SkRect ra, rb; stripRects(ra, rb); invalidate(ra); invalidate(rb); }
+  } else if (fPrev >= 0 && tg != fPrev) {
+    // while playing the strips move with the clock's numbers (30 a second, no frames of their own); a jump or a scrub
+    // rolls the rest out at 3 points a frame
+    fPend = std::clamp(fPend + tg - fPrev, -36.0, 36.0);
+    const double st = std::clamp(fPend, -6.0, 6.0);
+    fPend -= st;
+    fPos = std::fmod(fPos + st + span, span);
+    SkRect ra, rb;
+    stripRects(ra, rb);
+    invalidate(ra);
+    invalidate(rb);
+    if (std::fabs(fPend) >= 0.05) animate();
+  }
+  fPrev = tg;
+}
+
+bool ArrClock::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind != PointerEvent::Down || e.button != 1 || !onMenu) return false;
+  onMenu({winRect().left() + p.x(), winRect().top() + p.y()});
+  return true;
 }
 
 void ArrClock::paint(SkCanvas* c, const Ctx& x) {
-  if (fBars.empty()) set(0, 120);
+  if (fBars.empty()) set(0, nullptr);
   SkRect b = bounds();
   SkRect bar = SkRect::MakeXYWH(0, 0, 140, b.height()), tm = SkRect::MakeLTRB(145, 0, b.width(), b.height());
   drawLcd(c, bar);
-  drawLcd(c, tm);
+  const bool time = b.width() > 200;  // a narrow window keeps the bar position only
+  if (time) drawLcd(c, tm);
   SkFont lab = x.text.inter(700, 8.5f);
   c->drawSimpleText("BAR", 3, SkTextEncoding::kUTF8, 9, 15, lab, fillP(0xfff5a742));
   SkFont f = x.text.mono();
@@ -433,19 +591,31 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   f.setEmbolden(true);
   float w = f.measureText(fBars.data(), fBars.size(), SkTextEncoding::kUTF8);
   c->drawSimpleText(fBars.data(), fBars.size(), SkTextEncoding::kUTF8, bar.right() - 10 - w, 15, f, fillP(kInkLcd));
-  // the sixteenths of the bar under the numbers; the one playing now is lit
-  const float rx0 = 9, rx1 = bar.right() - 10, y = b.height() - 5;
-  c->drawLine(rx0, y + 0.5f, rx1, y + 0.5f, lineP(SkColorSetARGB(60, 255, 255, 255)));
-  for (int i = 0; i <= 16; ++i) {
-    float tx = std::round(rx0 + (rx1 - rx0) * i / 16.f) + 0.5f;
-    float h = i % 4 == 0 ? 4.f : 2.f;
-    c->drawLine(tx, y - h + 0.5f, tx, y + 0.5f, lineP(i == fSix ? 0xfff5a742 : SkColorSetARGB(i % 4 == 0 ? 150 : 90, 255, 255, 255)));
+  if (time) {
+    SkFont tf = x.text.mono();
+    tf.setSize(11);
+    tf.setEmbolden(true);
+    float tw = tf.measureText(fTime.data(), fTime.size(), SkTextEncoding::kUTF8);
+    c->drawSimpleText(fTime.data(), fTime.size(), SkTextEncoding::kUTF8, tm.centerX() - tw / 2, tm.centerY() - 1, tf, fillP(kInkLcd));
   }
-  SkFont tf = x.text.mono();
-  tf.setSize(11);
-  tf.setEmbolden(true);
-  float tw = tf.measureText(fTime.data(), fTime.size(), SkTextEncoding::kUTF8);
-  c->drawSimpleText(fTime.data(), fTime.size(), SkTextEncoding::kUTF8, tm.centerX() - tw / 2, tm.centerY() + 4, tf, fillP(kInkLcd));
+  // the scrolling tick strips (a long tick = a bar, a short one = a beat)
+  SkRect sa, sb;
+  stripRects(sa, sb);
+  for (const SkRect* rp : {&sa, &sb}) {
+    const SkRect& r = *rp;
+    if (rp == &sb && !time) break;
+    c->save();
+    c->clipRect(r);
+    const float step = fPer * 2.5f;
+    const int beats = std::max(1, fCells / fPer);
+    for (int k = 0; k < 200; ++k) {
+      const float tx = std::round(r.left() - float(fPos) + k * step) + 0.5f;
+      if (tx > r.right() + 1) break;
+      if (k % beats == 0) c->drawLine(tx, r.bottom() - 4, tx, r.bottom(), lineP(SkColorSetARGB(168, 255, 255, 255)));
+      else c->drawLine(tx, r.bottom() - 2.5f, tx, r.bottom(), lineP(SkColorSetARGB(110, 255, 255, 255)));
+    }
+    c->restore();
+  }
 }
 
 void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
@@ -454,7 +624,7 @@ void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
   if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(SkColorSetARGB(12, 255, 255, 255)));
   SkFont lab = x.text.inter(600, 9);
   float lx = 11;
-  for (char ch : std::string("CPU")) { c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, lx, b.centerY() + 3.5f, lab, fillP(0xff8a8f9c)); lx += lab.measureText(&ch, 1, SkTextEncoding::kUTF8) + 1.4f; }
+  if (!small) for (char ch : std::string("CPU")) { c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, lx, b.centerY() + 3.5f, lab, fillP(0xff8a8f9c)); lx += lab.measureText(&ch, 1, SkTextEncoding::kUTF8) + 1.4f; }
   const SkColor col = fV < 0 ? 0xff8a8f9c : fV >= 85 ? 0xffff6b6b : fV >= 60 ? 0xfff5c84c : 0xff3ecf8e;
   std::string v = fV < 0 ? "-" : std::to_string(fV);  // - = no sound engine to measure
   SkFont f = x.text.mono();
@@ -491,7 +661,30 @@ class TopBar : public View {
 class BottomBar : public View {  // the transport bar's outer strip: the page's floating, rounded glass bar
  public:
   BottomBar() { row(); alignItems(1); gap(4); height(39); YGNodeStyleSetPadding(node(), YGEdgeLeft, 6); YGNodeStyleSetPadding(node(), YGEdgeRight, 6); }
+  // A window too narrow for everything (the web app's trFit): these parts take their small form, one after the other,
+  // until the bar fits. Nothing leaves the bar.
+  struct Fold { float saves; std::function<void(bool)> set; bool on = false; };
+  std::vector<Fold> folds;
+  View* spacer = nullptr;
+  int wanted() const {  // how many folds the bar needs at its width
+    float need = 12 - 4;
+    for (auto& k : children()) if (!k->hidden() && k.get() != spacer) need += k->frame().width() + 4;
+    need += 4;  // the spacer's gap
+    for (auto& f : folds) if (f.on) need += f.saves;
+    int n = 0;
+    while (n < (int)folds.size() && need > bounds().width() + 0.5f) need -= folds[(size_t)n++].saves;
+    return n;
+  }
+  int folded() const { int n = 0; for (auto& f : folds) n += f.on; return n; }
+  bool tick(double) override {
+    const int n = wanted();
+    for (int i = 0; i < (int)folds.size(); ++i)
+      if (folds[(size_t)i].on != (i < n)) { folds[(size_t)i].on = i < n; folds[(size_t)i].set(i < n); }
+    relayout();
+    return false;
+  }
   void paint(SkCanvas* c, const Ctx& x) override {
+    if (wanted() != folded()) animate();  // sizes change on the next frame, never while drawing
     SkRect b = bounds();
     SkRRect rr = SkRRect::MakeRectXY(b, 12, 12);
     SkPaint p;
@@ -512,15 +705,17 @@ class BottomHolder : public View {  // transport bar + Map, under the devices do
 };
 }  // namespace
 
+void ArrangeScreen::setTabs(const std::vector<TabInfo>& tabs, int shown) {
+  fName = static_cast<TabStrip*>(fTabStrip)->set(tabs, shown);
+}
+
 void ArrangeScreen::buildTopBar() {
   View* bar = add<TopBar>();
   fTopBar = bar;
-  auto* tab = bar->add<SongTab>(this);
-  marginTop(tab, 3);
-  fName = tab->add<Label>("No song open", 1, Label::Custom, 400);
-  fName->colorFn = [](const Theme&) { return SK_ColorWHITE; };
-  fName->lines(1);
-  tab->name = fName;
+  auto* tabs = bar->add<TabStrip>(this);
+  marginTop(tabs, 3);
+  fTabStrip = tabs;
+  fName = tabs->set({{"No song open", false}}, 0);
   // ＋: a new song or open one (the page's #pAdd)
   auto* plus = bar->add<WebButton>("", nullptr);
   plus->style = WebButton::Plain;
@@ -540,7 +735,10 @@ void ArrangeScreen::buildTopBar() {
   };
   plus->onClick = [this, plus] {
     SkRect r = plus->winRect();
-    openMenu(*window(), menuOf({{"New project…", [this] { if (runCmd) runCmd("project.new"); }}, {"Open…", [this] { if (onOpenFile) onOpenFile(); }}}),
+    openMenu(*window(), menuOf({{"New project…", [this] { if (runCmd) runCmd("project.new"); }}, {"Open…", [this] { if (onOpenFile) onOpenFile(); }},
+                                   {"Bring back an unsaved song…", [this] { if (runCmd) runCmd("project.openAutosave"); }},
+                                   {"New song", [this] { if (runCmd) runCmd("project.newDefault"); }},
+                                   {"Save as template…", [this] { if (runCmd) runCmd("project.saveTemplate"); }}}),
              {r.left(), r.bottom() + 2});
   };
   auto group = [&](float w) {
@@ -624,7 +822,7 @@ void ArrangeScreen::buildTopBar() {
   fToolBtn = tl;
   tl->first = true;
   tl->grow();
-  tl->tip = "Left-click tool: Pointer, Scissors (C), Warp, Pitch";
+  tl->tip = "Left-click tool: Pointer, Scissors, Warp, Pitch";
   tl->extra = [toolIcon](SkCanvas* c, const Ctx&, const SkRect& b) {
     drawIcon(c, kMouseL, SkRect::MakeXYWH(b.left() + 1, b.centerY() - 7, 10, 14), 0xff8a8e99);
     drawIcon(c, *toolIcon(), SkRect::MakeXYWH(b.left() + 18, b.centerY() - 7.5f, 15, 15), 0xff8a8e99);
@@ -636,7 +834,7 @@ void ArrangeScreen::buildTopBar() {
       MenuItem m; m.label = label; m.check = true; m.checked = checked; m.run = std::move(run); items.push_back(m);
     };
     add("Pointer", tool == Tool::Pointer, [this] { setTool(Tool::Pointer); });
-    add("Scissors (C)", tool == Tool::Scissors, [this] { setTool(Tool::Scissors); });
+    add("Scissors", tool == Tool::Scissors, [this] { setTool(Tool::Scissors); });
     add("Warp", tool == Tool::Warp, [this] { if (runCmd) runCmd("wz.tool"); else setTool(Tool::Warp); frameStateChanged(); });
     add("Pitch", tool == Tool::Pitch, [this] { if (runCmd) runCmd("cpt.tool"); else setTool(Tool::Pitch); frameStateChanged(); });
     SkRect r = tl->winRect();
@@ -661,13 +859,18 @@ void ArrangeScreen::buildTopBar() {
   };
   // automation recording (Read / Touch / Latch) and the archive
   WebGroup* ga = group(118);
-  auto* ar = ga->add<WebButton>("Read", &kAuto, [this] { setAutoRec(autoRec == AutoRec::Off ? AutoRec::Touch : autoRec == AutoRec::Touch ? AutoRec::Latch : AutoRec::Off); });
+  auto* ar = ga->add<WebButton>("Read", &kAuto, [this] { setAutoRec(autoRec == AutoRec::Off ? autoMode : AutoRec::Off); });
   fRecBtn = ar;
   ar->first = true;
   ar->width(76);
   ar->onInk = 0xffff8a8a;
   ar->litTop = SkColorSetARGB(60, 255, 90, 90);
-  ar->tip = "Automation recording: Read, Touch (writes while you hold a knob), Latch (keeps writing until Stop)";
+  ar->tip = "Record automation. When on, moving any control while the song plays writes a lane for it on its track. Right-click: Write, Touch or Latch, and the glide back time";
+  ar->onRightClick = [this, ar] {
+    std::vector<MenuItem> items = autoMenuItems();
+    addControlItems(items, "track.recordAutomation");
+    openBarMenu(ar, std::move(items));
+  };
   auto* arch = ga->add<WebButton>("", &kArchive, [this] { SkRect r = fArchBtn->winRect(); archiveMenu({r.left(), r.bottom() + 2}); });
   fArchBtn = arch;
   arch->grow();
@@ -682,14 +885,15 @@ void ArrangeScreen::buildTopBar() {
     c->drawSimpleText(n.data(), n.size(), SkTextEncoding::kUTF8, b.right() - 7 - w / 2, b.top() + 8, f, fillP(SK_ColorWHITE));
   };
   WebGroup* gf = group(32);
-  auto* fol = gf->add<WebButton>("", &kFollow, [this] { follow = !follow; frameStateChanged(); });
+  auto* fol = gf->add<WebButton>("", &kFollow, [this] { setFollow(!follow); });
   fFollowBtn = fol;
   fol->first = true;
   fol->grow();
   fol->ink = 0xffc9ccd4;
   fol->onInk = 0xff6aa8ff;
   fol->onFn = [this] { return follow; };
-  fol->tip = "Follow: the view follows the playhead";
+  fol->tip = "Follow: the view follows the playhead. Right-click: how it follows";
+  fol->onRightClick = [this, fol] { SkRect r = fol->winRect(); followMenu({r.left(), r.bottom() + 2}); };
   // undo / redo
   WebGroup* gu = group(64);
   auto* un = gu->add<WebButton>("", &kUndo, [this] { undo(); });
@@ -699,12 +903,14 @@ void ArrangeScreen::buildTopBar() {
   un->ink = 0xffcfd3db;
   auto* re = gu->add<WebButton>("", &kRedo, [this] { redo(); });
   fRedoBtn = re;
+  un->onRightClick = re->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   re->grow();
   re->ink = 0xffcfd3db;
   // Time Machine (lit, the page's .tmic)
   WebGroup* gm = group(32);
   auto* tm = gm->add<WebButton>("", &kTime, [this] { if (onTimeMachine) onTimeMachine(); });
   tm->first = true;
+  tm->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   tm->grow();
   tm->ink = 0xffd9c6ff;
   tm->onFn = [] { return true; };
@@ -717,7 +923,8 @@ void ArrangeScreen::buildTopBar() {
   hp->first = true;
   hp->grow();
   hp->tip = "Help: tour, lessons, shortcuts, what is new";
-  hp->onClick = [this, hp] {
+  hp->onClick = [this] { if (runCmd) runCmd("help.tour"); };
+  hp->onRightClick = [this, hp] {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
     openMenu(*window(), menuOf({{"Guided tour", R("help.tour")}, {"Lessons…", R("help.lessons")}, {"Keyboard shortcuts", R("help.shortcuts")},
@@ -742,7 +949,7 @@ void ArrangeScreen::buildBottom() {
   View* outer = h->add<View>();
   outer->height(47);
   outer->padding(4, 10);
-  View* bar = outer->add<BottomBar>();
+  auto* bar = outer->add<BottomBar>();
   fTransport = bar;
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
@@ -757,17 +964,12 @@ void ArrangeScreen::buildBottom() {
     b->height(30);
     return b;
   };
-  // logo: Settings and export
+  // logo: a click opens Settings, a right-click the quick actions (as in the web app)
   auto* logo = plain("", nullptr, 36, nullptr);
-  logo->tip = "Fortuan: settings and export";
+  logo->tip = "Settings. Right-click: quick actions";
   logo->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawLogo(c, b); };
-  logo->onClick = [this, logo] {
-    SkRect r = logo->winRect();
-    auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
-    openMenu(*window(), menuOf({{"Settings…", R("view.settings")}, {"Export…", R("project.export")}, {"Save", R("project.save")},
-                                {"Save as…", R("project.saveAs")}, {"What is new", R("help.whatsNew")}}),
-             {r.left(), r.top() - 150});
-  };
+  logo->onClick = [this] { if (runCmd) runCmd("view.settings"); };
+  logo->onRightClick = [this, logo] { logoMenu(logo); };
   auto* ai = plain("", &kAxolotl, 34, [this] { if (runCmd) runCmd("help.assistant"); });
   ai->ink = 0xff7c8190;
   ai->tip = "Axolotl, the assistant";
@@ -779,33 +981,39 @@ void ArrangeScreen::buildBottom() {
   WebGroup* gt = group(162);
   auto tbtn = [&](const Icon* ic, SkColor ink, std::function<void()> f) {
     auto* b = gt->add<WebButton>("", ic, std::move(f));
+    b->lit = false;       // no light on the transport buttons (Ilja, 22 Dec)
     b->showText = false;  // the screen still writes "▶ Play" / "❚❚ Stop" into the play button's label
     b->width(32);
     b->height(26);
     b->ink = ink;
     return b;
   };
-  auto* home = tbtn(&kHome, 0xffc9ccd4, [this] { locate(0); });
+  auto* home = tbtn(&kHome, 0xffc9ccd4, [this] { this->home(); });
   fHomeBtn = home;
   home->first = true;
   home->tip = "Go to start (Home)";
   auto* loop = tbtn(&kCycle, 0xffc9ccd4, [this] { toggleLoop(); });
   fLoopBtn = loop;
   loop->onInk = 0xff6aa8ff;
-  loop->tip = "Cycle: loop the loop range (L)";
-  auto* stopB = tbtn(&kStop, 0xffc9ccd4, [this] { if (playing()) stop(); else locate(0); });
+  loop->tip = "Cycle: loop the loop range (Shift+L)";
+  auto* stopB = tbtn(&kStop, 0xffc9ccd4, [this] { stopPress(); });
   fStopBtn = stopB;
   stopB->onFn = [this] { return !playing(); };
   stopB->onInk = 0xff0f1013;
   stopB->litTop = 0xff9da1aa;
   stopB->litBot = 0xff7c808a;
-  stopB->tip = "Stop. Press again to go to the start";
+  stopB->tip = "Stop. Press twice quickly to go to the start";
   auto* playB = tbtn(&kPlay, 0xff3ecf8e, [this] { togglePlay(); });
   fPlayBtn = playB;
   playB->litTop = SkColorSetARGB(70, 62, 207, 142);
-  playB->tip = "Play / stop (Space)";
+  playB->tip = "Play / stop (Space). Right-click: the button's flash";
+  playB->onRightClick = [this, playB] { playMenu(playB); };
+  playB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
+    if (fPlayFlash > 0) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB((int)(150 * fPlayFlash), 62, 207, 142)));
+  };
   auto* recB = tbtn(&kRec, 0xffff5a5a, [this] { if (runCmd) runCmd("transport.record"); });
-  recB->tip = "Record (R): arm a track first";
+  recB->tip = "Record (R): arm a track first. Right-click: record what this computer plays";
+  recB->onRightClick = [this, recB] { recordMenu(recB); };
   // capture and the keyboard piano
   WebGroup* gc = group(76);
   auto* cap = gc->add<WebButton>("", nullptr, [this] { if (runCmd) runCmd("capture.window"); });
@@ -832,7 +1040,17 @@ void ArrangeScreen::buildBottom() {
   fTempo = bar->add<TempoLcd>();
   fTempo->step = 0.5;
   fTempo->onChange = [this](double v) { setBpm(v); };
-  fTempo->tip = "Tempo (drag, or double-click to type)";
+  fTempo->tip = "Tempo: − and + change it by 1 BPM; drag the number, or double-click to type. Right-click: tempo changes, time signature, skip a part";
+  static_cast<TempoLcd*>(fTempo)->onMenu = [this](SkPoint at) {
+    std::vector<MenuItem> m;
+    if (fSong) {
+      m = tempoItems(fBeat);
+      std::vector<MenuItem> k = skipItems();
+      if (!k.empty()) { MenuItem l; l.label = "-"; m.push_back(l); for (auto& i : k) m.push_back(std::move(i)); }
+    }
+    addControlItems(m, "transport.tempo");
+    openMenu(*window(), std::move(m), at);
+  };
   WebGroup* gm = group(26);
   auto* click = gm->add<WebButton>("", &kMetro, [this] { if (runCmd) runCmd("transport.metronome"); frameStateChanged(); });
   click->first = true;
@@ -857,7 +1075,26 @@ void ArrangeScreen::buildBottom() {
     openMenu(*window(), items, {r.left(), r.top() - 64});
   };
   fClock = bar->add<ArrClock>();
-  bar->add<View>()->grow();
+  fClock->tip = "Position and time. Right-click: how the time is shown";
+  fClock->onMenu = [this](SkPoint at) {
+    std::vector<MenuItem> m;
+    MenuItem h;
+    h.label = "Time clock shows";
+    h.disabled = true;
+    m.push_back(h);
+    static const char* const kinds[][2] = {{"hms", "Hours, minutes, seconds.milliseconds"}, {"ms", "Minutes and seconds.milliseconds"}, {"tc", "Timecode, 30 frames a second"}};
+    for (auto& k : kinds) {
+      MenuItem i;
+      i.label = k[1];
+      i.check = true;
+      i.checked = fClock->format() == k[0];
+      i.run = [this, f = std::string(k[0])] { if (onClockFormat) onClockFormat(f); else setClockFormat(f); };
+      m.push_back(std::move(i));
+    }
+    openMenu(*window(), std::move(m), at);
+  };
+  bar->spacer = bar->add<View>();
+  bar->spacer->grow();
   // the Arrangement / Clips / Live switch and the loop dock (native, Ilja kept them)
   WebGroup* gv = group(168);
   const char* mn[3] = {"Arrange", "Clips", "Live"};
@@ -895,8 +1132,9 @@ void ArrangeScreen::buildBottom() {
   lat->ink = 0xff6f7482;
   lat->onInk = 0xffe6f1ff;
   lat->litTop = SkColorSetARGB(90, 59, 120, 224);
-  lat->tip = "For playing live: draws the arrangement simply; meters are never slowed";
-  lat->onClick = [this, lat] {
+  lat->tip = "For playing live: draws the arrangement simply; meters are never slowed. Right-click: Off, Auto or On";
+  lat->onClick = [this] { setLatency(latency == 0 ? 2 : 0); };
+  lat->onRightClick = [this, lat] {
     std::vector<MenuItem> items;
     const char* nm[3] = {"Off", "Auto (clip and Live views, playing loops)", "On"};
     for (int i = 0; i < 3; ++i) {
@@ -908,22 +1146,54 @@ void ArrangeScreen::buildBottom() {
     openMenu(*window(), items, {r.left(), r.top() - 76});
   };
   // the native Mixer button (Ilja kept it)
-  WebGroup* gx = group(70);
+  WebGroup* gx = group(192);
   auto* mx = gx->add<WebButton>("Mixer", &kMixer, [this] { toggleMixer(); });
   fMixerBtn = mx;
   mx->first = true;
-  mx->grow();
+  mx->width(68);
   mx->ink = 0xffdcdee6;
   mx->textInk = 0xffdcdee6;
   mx->onInk = SK_ColorWHITE;
-  mx->tip = "Show / hide the Mixer (X)";
+  mx->tip = "Show / hide the Mixer (Shift+M)";
+  // the master's loudness, in the Mixer button's group as in the web app
+  auto* lb = gx->add<LoudButton>(loud, [this] { toggleLoudness(); });
+  fLoudBtn = lb;
+  lb->grow();
   fCpu = bar->add<CpuMeter>();
   fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box";
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
+  auto pair = [lb, mx, gx] { gx->setHidden(false); gx->width((mx->hidden() ? 2.f : mx->showText ? 70.f : 36.f) + (lb->compact ? 58.f : 122.f)); };
+  fMixerPair = pair;
+  bar->folds.push_back({64, [lb, pair](bool on) { lb->compact = on; pair(); }});
+  bar->folds.push_back({28, [this](bool on) { fCpu->small = on; fCpu->width(on ? 46 : 74); }});
+  bar->folds.push_back({34, [mx, pair](bool on) { mx->showText = !on; mx->width(on ? 34 : 68); pair(); }});
+  bar->folds.push_back({96, [this](bool on) { fClock->width(on ? 140 : 236); }});
+  // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
+  barControl("transport.logo", "Fortuan menu button", logo, 36, true, logo);
+  barControl("transport.assistant", "Assistant button", ai, 34, false, ai);
+  barControl("transport.locatorLeft", "left locator", fLocL, 124);
+  barControl("transport.locatorRight", "right locator", fLocR, 124);
+  barControl("transport.home", "Go to start button", home, 32, false, home, true);
+  barControl("transport.loop", "Loop button", loop, 32, false, loop, true);
+  barControl("transport.stop", "Stop button", stopB, 32, false, stopB, true);
+  barControl("transport.play", "Play button", playB, 32, false, playB, true);
+  barControl("transport.record", "Record button", recB, 32, true, recB, true);
+  barControl("transport.capture", "Capture button", cap, 74, false, cap, true);
+  barControl("transport.keyboard", "Keyboard piano button", kb, 32, false, kb, true);
+  barControl("transport.tempo", "tempo box", fTempo, 48);
+  barControl("transport.metronome", "Metronome button", click, 24, false, click, true);
+  barControl("transport.mixer", "Mixer button", mx, 68, false, mx, true);
+  barControl("transport.performance", "performance meter", fCpu, 74, true, fCpu);
+  barControl("track.recordAutomation", "Record automation button", fRecBtn, 76, false, fRecBtn);
+  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "transport.stop" || k.id == "track.recordAutomation") k.rename = false;  // their text is a state
   // the Map
   fMap = h->add<ArrMapPanel>(this);
   fBottom = h;
   fBottomOwn = std::move(holder);
+}
+
+void ArrangeScreen::toggleLoudness() {
+  if (Window* w = window()) LoudWindow::toggle(*w, loud, fBottom && !fBottom->hidden() ? fLoudBtn : nullptr, nullptr);
 }
 
 void ArrangeScreen::toggleMap() {
@@ -936,7 +1206,8 @@ void ArrangeScreen::toggleMap() {
 void ArrangeScreen::frameStateChanged() {
   if (fTopBar) fTopBar->invalidate();
   if (fTransport) fTransport->invalidate();
-  if (fRecBtn) fRecBtn->setText(autoRec == AutoRec::Off ? "Read" : autoRec == AutoRec::Touch ? "Touch" : "Latch");
+  if (fRecBtn) fRecBtn->setText(autoRec == AutoRec::Off ? "Read" : autoRec == AutoRec::Touch ? "Touch" : autoRec == AutoRec::Latch ? "Latch" : "Write");
+  if (onState) onState();
 }
 
 // ============================================================================================ Map
@@ -1049,11 +1320,13 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     fWaveH->showClip = clipWave;
     invalidate();
   };
-  cw->add<MapToggle>("Heat", &heatWave, wset, "Heat colours: yellow and red where it gets loud (off: white)");
+  cw->add<MapToggle>("Heat", &heatWave, wset, "Heat map colours: blue is quiet, yellow and orange are loud (off: white)");
   cw->add<MapToggle>("Beat", &beatWave, wset, "The beat lines");
   cw->add<MapToggle>("Bars", &barsWave, wset, "The bar lines");
   cw->add<MapToggle>("Clip", &clipWave, wset, "Mark where the sound clips");
   fWaveH = wv->add<HistoryView>(HistoryView::Wave, 60, 30);
+  fWaveH->heatPow = 0.7f;
+  fWaveH->linear = true;
   fWaveH->grow();
   fWaveH->widthPct(100);
   YGNodeStyleSetMargin(fWaveH->node(), YGEdgeRight, 1);
@@ -1157,8 +1430,7 @@ void ArrMapPanel::master(const song::Meter& m) {
   fScope->setScope(pts);
   const float pk = std::max(dbOf(m.l), dbOf(m.r));
   bool lufs = m.lufsM != fLufsM || m.lufsS != fLufsS;
-  if (m.lufsS > -69) { fISum += m.lufsS; ++fIN; }
-  const float li = fIN ? float(fISum / fIN) : -70;
+  const float li = m.lufsI;  // gated, measured by the engine since the song was opened (or the loudness window's Reset)
   if (std::fabs(li - fLufsI) > 0.05f) lufs = true;
   fLufsM = m.lufsM;
   fLufsS = m.lufsS;
@@ -1173,8 +1445,6 @@ void ArrMapPanel::songChanged() {
   fWaveH->clear();
   fSpecH->clear();
   fLufsM = fLufsS = fLufsI = -70;
-  fISum = 0;
-  fIN = 0;
   fPeakDb = -200;
   invalidate();
 }
@@ -1205,6 +1475,11 @@ bool ArrMapPanel::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Up && fResize) { fResize = false; return true; }
   return false;
+}
+
+void ArrangeScreen::setClockFormat(const std::string& f) {
+  fClock->setFormat(f);
+  fClock->set(fBeat, fSong.get());
 }
 
 }  // namespace fn::ui

@@ -35,6 +35,8 @@ class PianoRoll : public View {
   void playheadTo(double songBeat);
   ArrangeScreen* screen() const { return fS; }
 
+  void setKey(int root, int scale);          // scale: index into pr::scales(), 0 = no key (also from the Push)
+
   // ---- what is open
   std::string clipId, trackId;
   int track = -1;
@@ -52,7 +54,8 @@ class PianoRoll : public View {
   void loadNotes();  // from the song (keeps the selection when the count is the same)
 
   // ---- tools and settings
-  enum class Tool { Select, Draw, Paint, Velocity, Erase, Slice, Mute, Hand };
+  enum class Tool { Select, Draw, Paint, Velocity, Erase, Slice, Mute, Hand, Zoom, Listen };
+  static constexpr int kTools = 10;
   Tool tool = Tool::Select;
   void setTool(Tool t);
   static const char* toolName(Tool t);
@@ -63,7 +66,31 @@ class PianoRoll : public View {
   int scale = 0;                 // index in pr::scales() (0 = chromatic: no marks)
   bool velLane = true, noteSound = true, keysOn = false, chords = false, scaleLock = false;
   int octave = 5;                // keyboard piano: the Z/X octave (C5 = 60)
-  bool sliceSelect = true;       // Slice: select the right-hand pieces afterwards
+  double lastVel = 0.8;          // new notes: the velocity of the last note clicked or drawn
+  // what each tool's right-click menu sets (the page's UI.prtm, tools.cpp)
+  struct ToolOpts {
+    bool sliceGrid = false;      // Slice: cut to the grid (off = exactly where the line crosses the note)
+    double sliceStep = 0;        // the grid for cuts, 0 = Snap
+    bool sliceUpright = false;   // the line stays vertical
+    int sliceSel = 0;            // select afterwards: 0 nothing new, 1 the right-hand pieces, 2 both
+    bool velFixed = false;       // Draw: always velocity `vel`
+    double vel = 0.8;
+    bool humanize = false;       // every new note's velocity +-10 %
+    bool hear = true;            // hear notes while drawing and painting
+    double paintStep = 0;        // Paint: beats per step, 0 = Snap
+    bool paintFollow = false, paintReplace = false;
+    int erase = 0;               // 0 any note, 1 only the row it started on, 2 only selected, 3 only muted
+    int mute = 0;                // 0 switch, 1 mute only, 2 unmute only
+    bool muteChord = false;
+    bool selectInside = false, selectTall = false;
+    int hand = 0;                // 0 free, 1 sideways only, 2 up and down only
+    double zoom = 1.6;           // one click
+    bool zoomTimeOnly = false;   // a zoom box leaves the row height
+    int listen = 0;              // 0 every note under the pointer, 1 only its row, 2 only selected notes
+    bool listenVel = false;
+    int nudgeFine = 1;           // the fine nudge: 1, 5, 10 ms, 1/64, 1/128
+    int stamp = 0;               // the chord Draw and Paint write (pr::stampNames)
+  } opts;
   pr::QOpts q;
   double snapStep() const { return snap > 0 ? snap : 1 / 16.0; }
   double snapB(double b, bool free) const;
@@ -77,9 +104,26 @@ class PianoRoll : public View {
   void paste();
   void transposeSel(int semis);
   void nudgeSel(double beats);
+  void arrowSel(int dir, bool length, bool line, bool fine);
   void velocity(pr::Vel how, double v = 0.8);
   void length(pr::Len how);
   void muteSel();
+  void nudgeToGrid(int dir) { nudgeNotes(pr::Nudge::Line, dir, false); }    // to the next / previous grid line
+  void lengthStep(int dir, bool fine = false) { nudgeNotes(pr::Nudge::Length, dir, fine); }
+  void nudgeFine(int dir) { nudgeNotes(pr::Nudge::Move, dir, true); }
+  void nudgeNotes(pr::Nudge how, int dir, bool fine);
+  double fineStep() const;              // beats
+  void noteFx(pr::Fx how);              // the Timing, Length and Shape menus
+  void quantizeTo(int g, char mod);     // right away to this grid, the window's grid stays
+  void quantizeEnds() { noteFx(pr::Fx::Ends); }
+  void selectSamePitch();
+  void setSnap(double beats);
+  // sounds `ps` until the next hear() or hearOff(); silent when "note sound" is off, unless `always`
+  void hear(const std::vector<int>& ps, float vel, bool always = false);
+  void hearOff() { hear({}, 0); }
+  std::vector<MenuItem> snapItems();
+  std::vector<MenuItem> stampItems();
+  std::vector<MenuItem> nudgeItems();
   void openQuantize();
   void notesMenu(SkPoint at);
   void toolMenu(Tool t, SkPoint at);
@@ -110,6 +154,7 @@ class PianoRoll : public View {
   std::string exportMidi(bool wholeSong);
   // the keyboard piano (QWERTY): which pitches each held key sounds
   bool key(const KeyEvent& e) override;
+  std::function<bool(const KeyEvent&)> areaKey;  // task EASE: the registry's keys of the note editor (ease/keys.cpp)
   bool keyUp(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   std::vector<int> heldPitches() const;
@@ -139,6 +184,7 @@ class PianoRoll : public View {
   bool hitSelf(SkPoint) const override { return !inClip; }
   View* picBar() const { return fPicBar; }
   Button* windowPill() const { return fWinPill; }
+  void rowFollow();         // in clip: the open clip's track row grows tall (ArrangeScreen::pianoRow)
   void place();             // in clip: follow the clip's box (the arrangement scrolled, zoomed or the clip moved)
   SkRect clipBox() const;   // the open clip's box in the arrangement screen's space (empty when not visible)
   // step sequencer clips (c.steps): the open clip shows the step grid instead of the notes
@@ -176,7 +222,7 @@ class PianoRoll : public View {
   ArrangeScreen* fS;
   PrCanvas* fCanvas = nullptr;
   Label* fName = nullptr;
-  Button* fToolBtn[8] = {};
+  Button* fToolBtn[kTools] = {};
   Button *fLinkBtn = nullptr, *fCapBtn = nullptr, *fGhostBtn = nullptr, *fSnapBtn = nullptr, *fQBtn = nullptr, *fKeyBtn = nullptr, *fVelBtn = nullptr, *fSndBtn = nullptr, *fKeysBtn = nullptr;
   View* fQWin = nullptr;
   Button* fHostBtn = nullptr;
@@ -187,16 +233,18 @@ class PianoRoll : public View {
   float picBarWidth() const;
   View* fPicBar = nullptr;
   Button* fWinPill = nullptr;
-  Button* fPicTool[8] = {};
+  Button* fPicTool[kTools] = {};
   Button *fPicSnap = nullptr, *fPicRoot = nullptr, *fPicScale = nullptr, *fPicLock = nullptr, *fPicChord = nullptr, *fPicVel = nullptr,
          *fPicSnd = nullptr, *fPicLink = nullptr, *fPicGhost = nullptr, *fPicCap = nullptr, *fPicKeys = nullptr;
   mutable float fPicBarW = 0;
+  float fPlacedH = 0;  // the in-clip box height place() last set (task WLP5c)
   std::vector<PicPill*> fPicPills;
   int fPicSeps = 0;
   StepGrid* fSteps = nullptr;
   bool fCommitting = false;
   std::vector<pr::Note> fClip;   // clipboard
   std::vector<std::pair<Key, std::vector<int>>> fHeld;
+  std::vector<int> fHear;
 };
 
 class PrCanvas : public View {
@@ -205,10 +253,14 @@ class PrCanvas : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool canFocus() const override { return true; }
   void fit();                       // the whole clip in view, notes centred
+  void fitNotes(bool onlySel);      // the notes (or the selected ones) fill the view
+  void zoomBy(float f, SkPoint at, bool time = true, bool rows = true);
+  std::vector<pr::Cut> cutsOf(SkPoint a, SkPoint b, bool flip) const;  // where the Slice line cuts each note
   void playheadTo(double clipBeat);
   int playPx() const { return fPlay.px; }  // the device pixel the playhead was moved to last (tests)
 
@@ -245,7 +297,7 @@ class PrCanvas : public View {
   std::vector<int> fFoldP;
   std::array<int, 128> fFoldRow{};
   PianoRoll* fR;
-  enum class G { None, Press, Slide, Move, ResizeR, ResizeL, Box, Draw, Paint, Erase, Vel, VelLane, Pan, Key } fG = G::None;
+  enum class G { None, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, Slice, Zoom, Listen, Mute } fG = G::None;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fPitch0 = 0, fIdx = -1, fLastPitch = -1;
@@ -256,6 +308,18 @@ class PrCanvas : public View {
   LinePos fPlay;
   double fPlayB = 0;                // the playhead's clip beat
   bool fPlayOn = false;             // it has moved since the roll opened
+  void stampAt(double beat, int pitch, bool paint);
+  void eraseAt(SkPoint p);
+  void muteAt(SkPoint p);
+  void listenAt(SkPoint p);
+  void drawToolMarks(SkCanvas* c, const Ctx& x);  // the Slice line with its cuts, the Listen line
+  float maxY() const { return std::max(0.f, float(rows()) * rowH - (gridBottom() - RUL)); }
+  SkPoint fP1{0, 0};            // the Slice line's end
+  bool fFlip = false;           // Slice: Alt is held; Zoom: Alt = out
+  bool fToggled = false, fWasSel = false, fPlaced = false;
+  bool fBoxSel = false;         // the box was started by the Select tool (its options apply)
+  int fMuteTo = -1;
+  float fListenX = -1;
   double fPaintEnd = -1;
   std::vector<double> fPress;  // the pressure being drawn (33 samples)
   float fPressT = -1, fPressV = 0;
@@ -287,7 +351,7 @@ class StepGrid : public View {
 // change or remove chords; a click plays the chord on the selected track
 class ArrChordRow : public View {
  public:
-  explicit ArrChordRow(ArrangeScreen* s) : fS(s) { height(22); clips = true; outset = 0; }
+  explicit ArrChordRow(ArrangeScreen* s) : fS(s) { cursor = Cursor::Point; height(22); clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   int chordsDrawn = 0;

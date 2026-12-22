@@ -48,6 +48,8 @@ std::map<std::string, std::vector<std::string>>& settingChoices();
 // Some rows of the schema by id, as a list view of their own (the Export window shows the Export rows this way)
 std::unique_ptr<ui::View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids,
                                            std::function<void(const std::string&)> run = {});
+// a line under a row that is worked out when it is shown ("project.save": the song's name and file), by row id
+std::map<std::string, std::function<std::string()>>& settingNotes();
 // "What is changed": every setting that differs from its default (text lines, "Tab › Label: value")
 std::vector<std::string> describeChanges(const Prefs& p);
 

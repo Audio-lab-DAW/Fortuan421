@@ -19,8 +19,12 @@ fm::Value fxValue(const fm::Value& old, const DeviceState& s);
 // a fresh effect / instrument value for the browser's live add (new id from the clock)
 fm::Value newFx(const DeviceDef& d, const std::string& id);
 fm::Value newInst(const DeviceDef& d);
+// Copy device / Paste: one clipboard for the devices dock and the Mixer's slots (null = nothing copied)
+fm::Value& deviceClip();
+fm::Value cloneFx(const fm::Value& fx);         // the same device with all its settings and a new id
+std::string fxTitle(const fm::Value& fx);       // its name: "Pro EQ", a plug-in's own name
 // the scene's index of effect slot `slot` (the scene skips switched-off and empty slots), -1 = not in the scene
-int sceneFxIndex(const fm::Value& fxList, int slot);
+int sceneFxIndex(const fm::Value& fxList, int slot, bool byp = false);  // byp: the track's FX are off (t.fxByp)
 // one 'params' list entry (JSON) for a value change; "" when the key is not a number (choices need a new scene)
 std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceState& s, const std::string& key);
 

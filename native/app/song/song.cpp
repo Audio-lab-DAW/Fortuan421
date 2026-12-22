@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 6): see song.h.
 #include "song/song.h"
 #include "song/knobs.h"
+#include "song/env_layers.h"
 #include "song/shape.h"
 
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
+#include "sha256.h"
 #include "zip.h"
 
 #define DR_FLAC_IMPLEMENTATION
@@ -70,16 +72,28 @@ std::vector<Pt> readPts(const Value& a) {
   std::stable_sort(r.begin(), r.end(), [](const Pt& x, const Pt& y) { return x.b < y.b; });
   return r;
 }
-// the visible dots of a clip envelope: the top layer of c.envL[k] (highest z) when there are layers, else c.env[k]
-std::vector<Pt> clipEnv(const Value& c, std::string_view k) {
+// a clip envelope's layers: c.envL[k], or the plain dots of c.env[k] as one layer
+std::vector<EnvLayer> readLayers(const Value& c, std::string_view k) {
+  std::vector<EnvLayer> r;
   Value L = c.get("envL").get(k);
-  if (L.isArr() && L.size()) {
-    size_t best = 0;
-    double z = -1e300;
-    for (size_t i = 0; i < L.size(); ++i) { double zi = num(L.at(i).get("z")); if (zi >= z) { z = zi; best = i; } }
-    return readPts(L.at(best).get("pts"));
+  for (size_t i = 0; i < L.size(); ++i) {
+    Value l = L.at(i);
+    EnvLayer x;
+    x.id = text(l.get("id"));
+    if (x.id.empty()) x.id = "L" + std::to_string(i);
+    x.z = num(l.get("z"), 1);
+    x.win = l.get("s").isNum() && l.get("e").isNum();
+    if (x.win) { x.s = num(l.get("s")); x.e = num(l.get("e")); }
+    x.pts = readPts(l.get("pts"));
+    if (!x.pts.empty()) r.push_back(std::move(x));
   }
-  return readPts(c.get("env").get(k));
+  if (r.empty()) {
+    EnvLayer x;
+    x.id = "L0";
+    for (Pt& q : readPts(c.get("env").get(k))) if (!truthy(q.raw.get("x"))) x.pts.push_back(std::move(q));
+    if (!x.pts.empty()) r.push_back(std::move(x));
+  }
+  return r;
 }
 
 // peaks/<id>.pk: deflate-raw of "PKS1", u16 version, u8 channels, u32 N, u32 frames, Int16 mixed min/max (2N), ...
@@ -222,12 +236,36 @@ bool Song::openValue(const Value& v, const std::string& nm) {
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
 
+std::string Song::keepCover(std::string bytes) {
+  const std::string id = fm::Sha256::hex(bytes);
+  fCovers[id] = std::move(bytes);
+  return id;
+}
+
+std::string Song::cover(const std::string& id) const {
+  if (id.empty()) return "";
+  auto it = fCovers.find(id);
+  if (it != fCovers.end()) return it->second;
+  fm::zip::Reader z;
+  std::string err, out;
+  if (fFile.bytes.empty() || fFile.isAudiolab || !z.open(fFile.bytes, err)) return "";
+  for (const char* n : {"cover/cover.jpg", "cover/cover.png"})
+    if (z.find(n) && z.get(n, 8u << 20, out, err) && fm::Sha256::hex(out) == id) return fCovers[id] = out;
+  return "";
+}
+
+void Song::addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const {
+  const std::string b = cover(text(value().get("info").get("coverId")));
+  if (!b.empty()) parts.push_back({b.compare(0, 4, "\x89PNG") == 0 ? "cover/cover.png" : "cover/cover.jpg", b, Value()});
+}
+
 bool Song::saveCopy(const std::string& p, std::string& err) const {
   fm::pf::PieceCache cache;
   fm::pf::SaveInfo info;
   info.name = name;
   info.version = "native";
   info.parts = fNewParts;
+  addCover(info.parts);
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
   return fm::pf::save(p, value(), fFile.view, old, info, cache, err);
 }
@@ -242,8 +280,12 @@ bool Song::save(const std::string& to, std::string& err) {
   info.version = "native";
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
   info.parts = fNewParts;
+  addCover(info.parts);
   if (previews)  // the song's pictures (stage 16), renewed at every save
-    for (auto& [n, png] : previews(*this)) if (!png.empty()) info.parts.push_back({n, png, Value()});
+    for (auto& [n, png] : previews(*this)) {
+      if (!png.empty()) info.parts.push_back({n, png, Value()});
+      else if (n.rfind("preview/", 0) == 0) info.noPictures = true;  // switched off: the old ones go too
+    }
   if (beforeSave) beforeSave(p);
   if (!fm::pf::save(p, value(), fFile.view, old, info, cache, err)) return false;
   fSavedSeq = fStore.seq();
@@ -328,6 +370,7 @@ void Song::rebuild() {
   loopOn = truthy(S.get("loop"));
   Value lr = S.get("loopRange");
   if (lr.isObj()) { loopA = num(lr.get("a"), 0); loopB = num(lr.get("b"), loopA + 16); }
+  readTempo();
   tracks.clear();
   sections.clear();
   endBeat = 16;
@@ -343,6 +386,9 @@ void Song::rebuild() {
     k.color = parseColor(t.get("color").str(), 0xff7a8bff);
     k.mute = truthy(t.get("mute"));
     k.solo = truthy(t.get("solo"));
+    k.autoArm = truthy(t.get("autoArm"));
+    k.clipWrite = truthy(t.get("aw"));
+    k.read = !t.find("read") || truthy(t.get("read"));
     k.vol = num(t.get("vol"), 0.8);
     k.pan = num(t.get("pan"), 0);
     k.bus = k.kind == "group" || k.kind == "return";
@@ -401,10 +447,11 @@ void Song::rebuild() {
       x.fis = truthy(c.get("fis"));
       x.fos = truthy(c.get("fos"));
       x.rg = text(c.get("rg"));
+      x.link = text(c.get("link"));
       x.rgL = num(c.get("rgL"), x.len);
       for (const char* k : {"vol", "pan", "cut", "res"}) {
-        std::vector<Pt> e = clipEnv(c, k);
-        if (!e.empty()) x.env[k] = std::move(e);
+        std::vector<EnvLayer> e = readLayers(c, k);
+        if (!e.empty()) x.envL[k] = std::move(e);
         if (truthy(c.get("envOff").get(k))) x.envOff[k] = true;
       }
       Value W = c.get("warp");
@@ -432,6 +479,7 @@ void Song::rebuild() {
       endBeat = std::max(endBeat, x.start + x.len);
       k.clips.push_back(std::move(x));
     }
+    deriveEnv(k);
     tracks.push_back(std::move(k));
   }
   std::unordered_map<std::string, bool> folded;
@@ -488,6 +536,14 @@ void Song::setTrackKey(int track, const char* key, Value v) {
   t.commit();
 }
 void Song::setTrackFlag(int track, const char* key, bool on) { setTrackKey(track, key, Value::boolean(on)); }
+void Song::setTop(const char* key, Value v, const char* label) {
+  const fm::KeyId k = fm::key(key);
+  if (v.isNull() && !fStore.root().find(k)) return;
+  fm::Tx t = fStore.begin(label);
+  if (v.isNull()) t.erase({}, k);
+  else t.set({fm::Seg::key(k)}, std::move(v));
+  t.commit();
+}
 void Song::setBpm(double b) {
   fm::Tx t = fStore.begin("Tempo");
   t.set({fm::Seg::key(fm::key("bpm"))}, Value::num(std::clamp(b, 20.0, 999.0)));
@@ -759,6 +815,44 @@ std::string Song::sceneFrom(const Value& song, double sr, const std::string& aud
     }
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   }
+  // a clip's envelopes as the engine reads them: {"vol": [[beat, value, bend], ...], ...} (engine/mix/clip_env.h)
+  auto env = [](const Track& t, const Clip& c) {
+    if (!t.read) return Value();  // Read off: kept, not played
+    fm::ObjBuilder E;
+    bool any = false;
+    for (const auto& [k, lane] : t.envP) {
+      const std::vector<Pt> pts = envPlay(t, (int)(&c - t.clips.data()), k);
+      if (pts.empty()) continue;
+      std::vector<Value> ps;
+      for (const Pt& p : bake(pts)) ps.push_back(fm::makeArr({Value::num(p.b), Value::num(p.v), Value::num(p.c)}));
+      E.set(fm::key(k), fm::makeArr(std::move(ps)));
+      any = true;
+    }
+    return any ? E.build() : Value();
+  };
+  if (std::any_of(tracks.begin(), tracks.end(), [](const Track& t) { return !t.envP.empty(); })) {  // the instrument clips' envelopes
+    Value nodes = sc.get("nodes");
+    std::vector<Value> out;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      Value n = nodes.at(i);
+      const int ti = n.find("clips") ? trackIndex(text(n.get("id"))) : -1;
+      if (ti >= 0 && !tracks[ti].envP.empty()) {
+        std::vector<Value> cl;
+        for (size_t k = 0; k < n.get("clips").size(); ++k) {
+          Value v = n.get("clips").at(k);
+          for (const Clip& c : tracks[ti].clips)
+            if (c.midi && !c.mute && std::fabs(c.start - v.get("s").num()) < 1e-9) {
+              if (const Value E = env(tracks[ti], c); E.isObj()) v = fm::objWith(v, fm::key("env"), E);
+              break;
+            }
+          cl.push_back(std::move(v));
+        }
+        n = fm::objWith(n, fm::key("clips"), fm::makeArr(std::move(cl)));
+      }
+      out.push_back(std::move(n));
+    }
+    sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
+  }
   if (!audioDir.empty() && !fWav.empty()) {  // audio clips (the page's aclips, without warp and tempo maps)
     Value nodes = sc.get("nodes");
     std::vector<Value> out;
@@ -780,7 +874,7 @@ std::string Song::sceneFrom(const Value& song, double sr, const std::string& aud
             else if (ww != warpWav.end()) A.set(fm::key("file"), Value::str(ww->second));
             else A.set(fm::key("file"), Value::str(absPath(w->second) ? w->second : audioDir + "/" + w->second));
             A.set(fm::key("at"), Value::num(c.start));
-            A.set(fm::key("off"), Value::num(pa != playAs.end() ? 0.0 : c.off * spb));
+            A.set(fm::key("off"), Value::num(pa != playAs.end() ? 0.0 : ww != warpWav.end() ? tempo.span(c.start - c.off, c.start) : c.off * spb));
             A.set(fm::key("dur"), Value::num(c.len * spb));
             A.set(fm::key("gain"), Value::num(std::pow(10, c.gain / 20)));
             // fades (seconds) and the clip's envelopes (beats, the visible dots), as the page's aclips carry them
@@ -790,16 +884,7 @@ std::string Song::sceneFrom(const Value& song, double sr, const std::string& aud
             if (c.foc != 0) A.set(fm::key("ko"), Value::num(std::pow(4.0, -c.foc)));
             if (c.fis) A.set(fm::key("si"), Value::num(1));
             if (c.fos) A.set(fm::key("so"), Value::num(1));
-            fm::ObjBuilder E;
-            bool anyEnv = false;
-            for (const auto& [k, pts] : c.env) {
-              if (pts.empty() || c.envOff.count(k)) continue;
-              std::vector<Value> ps;
-              for (const Pt& p : bake(pts)) { fm::ObjBuilder q; q.set(fm::key("b"), Value::num(p.b)); q.set(fm::key("v"), Value::num(p.v)); if (p.c) q.set(fm::key("c"), Value::num(p.c)); ps.push_back(q.build()); }
-              E.set(fm::key(k), fm::makeArr(std::move(ps)));
-              anyEnv = true;
-            }
-            if (anyEnv) A.set(fm::key("env"), E.build());
+            if (const Value E = env(t, c); E.isObj()) A.set(fm::key("env"), E);
             ac.push_back(A.build());
           }
         }
@@ -819,7 +904,8 @@ std::string Song::warpJob(const Clip& c, const std::string& audioDir, const std:
   const double len = au != audio.end() && au->second.sr > 0 ? (double)au->second.len / au->second.sr : 0;
   const double spb = 60.0 / bpm;
   std::vector<std::pair<double, double>> p;  // (s, t)
-  for (const WarpPt& q : c.warp) p.push_back({q.s, q.b * spb});
+  const double og = c.start - c.off;  // the recording's start in the song
+  for (const WarpPt& q : c.warp) p.push_back({q.s, tempo.on() ? tempo.span(og, og + q.b) : q.b * spb});
   std::sort(p.begin(), p.end());
   // the edges: the first and last segments' rate carried to the recording's start and end
   if (p.front().first > 1e-6) {

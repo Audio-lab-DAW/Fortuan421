@@ -94,3 +94,9 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
   (markers onto 1/4..1/32), Find Hit Markers, Clear all, A / B (original / warped), ✕. The audio clip edit bar hides meanwhile.
 - Test: `fortuan_native_pianoroll_test` (in-clip bar, Window pill, Fold, warp bar commands; the warp checks need a song with
   an audio clip that has peaks, e.g. CI's Fractals.421). Shots: pianoroll-in-clip, pianoroll-in-clip-fold, warp-in-clip.
+
+## The old app's tools (restore part G1, 22 Dec 2026)
+- `pianoroll/tools.cpp`: Zoom (drag a box, click = in, Alt = out, double-click = fit) and Listen (press or drag over notes to hear them), the options of every tool on its right-click (kept in `pianoroll.state`), and the note menu with the old app's entries in the old order; without a selection the entries work on every note.
+- Slice cuts where the line crosses the middle of each note (`PrCanvas::cutsOf`, `pr::cutNotes`), Shift-drag copies, a right-drag draws a selection box, a right-click on a note opens the menu.
+- Nudge: a grid step, a fine step, to the next / previous grid line. Quantize note ends. Select notes with the same pitch.
+- Wheel up zooms in (it was the other way round), pinch as before.
