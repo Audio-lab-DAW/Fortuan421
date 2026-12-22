@@ -463,7 +463,10 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (fMap) fMap->songChanged();
   loud.reset();
   dock()->page = !fSong->ses.anyDock() || !fSong->livePageClips.empty();
-  if (fSong->ses.anyDock()) setDock(true);  // a song with loops opens with them in view
+  // a song with loops opens with them in view, unless the dock was switched off in it
+  fDockOpen = false;
+  fDockBtn->setOn(false);
+  if (fSong->ses.anyDock() && fSong->viewValue("dock").num() >= 0) openDock(true);
   fOrbit->beat(0, fSong.get());
   analysers.songChanged();
   viz.songChanged();
@@ -596,11 +599,11 @@ void ArrangeScreen::viewChanged() {
   float maxY = std::max(0.f, contentHeight() - fTimeline->frame().height() + 40);
   // to the right the view goes on freely, at every zoom: the song's end is no wall (Ilja, 22 Dec 2026)
   // left of the song start is the loop dock, above it the clip dock (the space above the tracks belongs to it)
-  fV.x0 = std::clamp(fV.x0, fSong ? dock()->minBeat() : 0.0, (fSong ? fSong->endBeat : 64) + kPastEnd);
+  fV.x0 = std::clamp(fV.x0, fSong && fDockOpen ? dock()->minBeat() : 0.0, (fSong ? fSong->endBeat : 64) + kPastEnd);
   fV.y0 = std::clamp(fV.y0, fSong ? -dock()->topRoom() : 0.f, maxY);
   if (fSong && fSong->liveOn) clampLive();
   fHeaders->viewMoved();
-  if (const bool on = fV.x0 < -1e-6; on != fDockOn) { fDockOn = on; fDockBtn->setOn(on); }
+  fDockOn = fV.x0 < -1e-6;
   fTimeline->invalidate();
   fRuler->invalidate();
   fHeaders->invalidate();

@@ -1194,7 +1194,7 @@ void ArrangeScreen::buildBottom() {
   const char* mn[3] = {"Arrange", "Clips", "Live"};
   const float mw[3] = {60, 42, 36};
   for (int i = 0; i < 3; ++i) {
-    auto* b = gv->add<WebButton>(mn[i], nullptr, [this, i] { setMode(Mode(i)); });
+    auto* b = gv->add<WebButton>(mn[i], nullptr, [this, i] { setMode(fMode == Mode(i) ? Mode::Arrangement : Mode(i)); });
     fModeBtn[i] = b;
     b->first = i == 0;
     b->width(mw[i]);
@@ -1207,7 +1207,7 @@ void ArrangeScreen::buildBottom() {
   fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across";
   fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars";
-  auto* dk = gv->add<WebButton>("", &kDock, [this] { setDock(!fDockOn); });
+  auto* dk = gv->add<WebButton>("", &kDock, [this] { setDock(!fDockOpen); });
   fDockBtn = dk;
   dk->grow();
   dk->ink = 0xffaeb3bf;

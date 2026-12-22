@@ -1,3 +1,4 @@
+v1.833 The part beside Live no longer switches itself on when you scroll left past the start of the song. Only its button, or parking something in it, opens it, and the song remembers that it is off. A second click on Clips or Live goes back to the arrangement.
 v1.833 Groups in the Mixer look like the design you picked: a folder tab on the group's channel and a bridge with the group's name over all its channels, in one box. The group's own channel is thinner.
 v1.833 Channels inside a group can't be resized one by one any more. Drag the right edge of the group's box: all its channels get wider or narrower together. Double-click it for the normal widths.
 v1.833 New speaker button on top of the Mixer: it opens a slider for the volume of your output, with the output's name, floating above the Mixer. Press again or click beside it to close it.
