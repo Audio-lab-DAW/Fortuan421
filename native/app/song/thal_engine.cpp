@@ -103,10 +103,15 @@ class ThalEngine : public Engine {
     post([q] { thal::command(q); });  // engine thread (the UI thread never enters the engine lock, task NUI13)
     return true;
   }
-  void setAuto(const std::string& list) override {
-    std::string q = "{\"cmd\":\"auto\",\"list\":\"";
-    for (char ch : list) { if (ch == '"' || ch == '\\') q += '\\'; q += ch; }
-    post([q] { thal::command(q + "\"}"); });
+  void setAuto(const std::string& list, const std::string& params) override {
+    ++autosSent;
+    std::string q = "{\"cmd\":\"auto\",\"list\":\"" + esc(list) + "\"}", p;
+    if (!params.empty()) p = "{\"cmd\":\"params\",\"seq\":" + std::to_string(++fSeq) + ",\"list\":\"" + esc(params) + "\"}";
+    post([q, p] { thal::command(q); if (!p.empty()) thal::command(p); });  // in this order: a lane that is gone does not write over the knob
+  }
+  void autoBase(const std::string& j) override {
+    if (j.size() < 2) return;
+    post([q = "{\"cmd\":\"autobase\"," + j.substr(1)] { thal::command(q); });
   }
   void liveNote(const std::string& track, bool on, int p, float v) override {
     std::string id;
@@ -273,7 +278,8 @@ class ThalEngine : public Engine {
     { std::ofstream f(scene, std::ios::binary); f << j.scene; }
     fProgress = 0;
     ask("{\"cmd\":\"bounce\",\"scene\":\"" + esc(scene) + "\",\"out\":\"" + esc(j.out) + "\",\"from\":" + num(j.from) + ",\"to\":" +
-            num(j.to) + ",\"tail\":" + num(j.tail) + ",\"rate\":" + num(j.rate) + "}",
+            num(j.to) + ",\"tail\":" + num(j.tail) + ",\"rate\":" + num(j.rate) +
+            (j.autoList.empty() ? std::string() : ",\"auto\":\"" + esc(j.autoList) + "\"") + "}",
         std::move(done));
   }
   double bounceProgress() const override { return fProgress; }

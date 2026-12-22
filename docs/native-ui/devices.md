@@ -42,6 +42,20 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   "Map to a knob of <device>". Writes the whole `t.mods`.
 - Preset wheel: scroll over the preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
 
+### Every knob: lanes and modulators in the sound (22 Dec 2026, `song/knobs.h`)
+- One law for playing and exporting: knob = clamp(lane value or own value + sum of depth x modulator, 0..1), then the knob's
+  own scale. `Song::autoListJson` sends one entry per knob with a lane or a modulator; `Knob` / `findKnob` / `knobsOf` turn
+  an id (`t:<track>:vol|pan|sd-<return>`, `f:<track>:<fx>:<key>`, `i:<track>:<key>`) into its value, scale and name.
+- Envelope and Sidechain run in 421Thalamus (core/mod_graph.h types 4 and 5): attack, decay, sustain, release on the
+  track's notes; a follower on another track's level ("Listens to").
+- A dial shows them (`DialLook`): a red dot = it has a lane (hollow: switched off), the dial stands where the lane is; an
+  outer ring = how far its modulators push it, with a small light where a song-synced LFO, Random or Steps is now.
+  `DevicesDock::updateLooks(beat)` runs from the app's frame, only for dials with a lane or a modulator, nothing at rest.
+- Right click on a dial: Show automation, Automation on / off, Modulate with, Back to the default.
+- Turning a modulated dial sends `autobase` (the middle moves); turning a modulator's dial resends the list. No new scene.
+- Not covered: VST3 parameters, Pro EQ bands, on/off and choices, effects on the Master.
+- Test: `fortuan_native_knobs_test --out DIR [--engine]`; engine: `tools/native-lab/nb_mod_check.py`.
+
 ## Stage 9b: selection, live levels, own drawers
 - The dock follows the selected track: `ArrangeScreen::selectTrack(t)` (header and clip clicks, opening a piano roll) calls
   `onSelTrack`; AppCore moves the dock there. Song changes still re-read the tracks through `onSongChanged`.
@@ -64,5 +78,4 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - MIDI Toolkit's "Project key" follows the song's `prKey {root, scale}`, picked in the note editor.
 
 ## Not done yet
-- The engine plays `t.mods` only through stage 7's automation list ('auto' lanes with mods).
 - Saved user presets. The Tuner has no pitch from the engine yet (needle = balance).

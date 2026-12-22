@@ -175,6 +175,7 @@ void Exporter::next() {
   const Job& j = fJobs[fAt];
   song::Engine::BounceJob b;
   b.scene = j.only.empty() ? fSong.sceneJson(fES.rate, fSong.audioDir()) : fSong.sceneJsonOnly(fES.rate, fSong.audioDir(), j.only);
+  { song::Song::AutoArgs a; a.only = j.only; b.autoList = fSong.autoListJson(a); }  // a stem: no lane opens a muted track
   b.out = fWork + "/bounce.wav";
   b.from = fFrom;
   b.to = fTo;
