@@ -1617,6 +1617,13 @@ int main(int argc, char** argv) {
   app.key({true, false, Key::Right, 0});
   check(clipOf(pid)->start > 0.2, "Right nudges the selected clip later (" + std::to_string(clipOf(pid)->start) + ")");
   app.key({true, false, Key::Z, kPrimary});
+  {  // the waves' low / mid / high tint
+    std::vector<float> x(48000 * 3);
+    for (size_t i = 0; i < x.size(); ++i) x[i] = 0.6f * (float)std::sin(6.283185307 * (i < 48000 ? 60.0 : i < 96000 ? 900.0 : 8000.0) * (double)i / 48000);
+    const auto tn = song::toneOf(x, {}, 48000, 300);
+    check(tn.size() == 300 && tn[50] < 60 && tn[150] > 90 && tn[150] < 170 && tn[250] > 215,
+          "60 Hz, 900 Hz and 8 kHz are low, mid and high (" + std::to_string(tn[50]) + " " + std::to_string(tn[150]) + " " + std::to_string(tn[250]) + ")");
+  }
   // fades on an audio clip: drag the fade-in dot (on an audio track the test adds: the .audiolab has no recordings)
   {
     fm::Tx t = S->store().begin("Add audio track");

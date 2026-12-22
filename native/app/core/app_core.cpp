@@ -831,6 +831,7 @@ void AppCore::feedDock() {
     const auto& m = *mp;
     p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   });
+  fDevices->setReductions([this](const std::string& id) { return fArr->reduction(id); });
   feedEqs();
   feedDucks();
   feedNotes();

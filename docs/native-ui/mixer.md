@@ -96,3 +96,12 @@ and at least 160 points inside the arrangement screen. The Level meters button s
 Place and size are kept in settings.json as "window.mixer" {x, y, w, h} (outside "mixer." so the rows' observer ignores
 it), written on release (MixerPanel::onPlace) and read at start (setPlace).
 Other windows get their own shared move helper (thread "Make windows movable again").
+
+## EQ curve picture and gain reduction bars
+
+- **EQ curve**: picture 7, id `eq` (`MixerOpts::kEq`), drawn by `MixerStrip::drawEq` with `dev::drawEqCurve`; all EQs of the channel added up.
+  It is worked out once per change of the effects, never while playing (`eqDrawn` counts). The Master uses its own effects.
+- **Gain reduction**: `MeterView::Reduction` (falls from the top, 24 dB high) beside the level meter of a channel with an effect that turns
+  the sound down (`song::reducesGain`), and on the side rail of a folded device. The engine link reads what the effect measured
+  (`Engine::watchReductions` / `reductions`) and it joins the window's one meter pass. Setting: Mixer, `mixer.showReduction`, on.
+- Tests: `tests/mixer_test.cpp`, `tests/devices_test.cpp`, and `fortuan_native_play_test --reductions` for the nine effects in the real engine.

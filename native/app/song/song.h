@@ -3,6 +3,7 @@
 // copy of what the arrangement draws (tracks, clips, notes, sections, peaks), rebuilt from that value after each change.
 // Changes stage 6 makes (mute, solo, tempo, loop) go into the value, so the engine's scene and a later save see them.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -141,8 +142,11 @@ struct RangeData;
 struct Peaks {
   std::vector<int16_t> mm;  // 2N: min, max (value = sample * 32767)
   double frames = 0, sr = 48000;
+  std::vector<uint8_t> tone;  // one per bin: 0 = all low .. 255 = all high (measured after opening, not saved; empty = not yet)
   int n() const { return (int)mm.size() / 2; }
 };
+// where the sound of each of n bins sits between low (under 250 Hz), mid and high (over 2.5 kHz)
+std::vector<uint8_t> toneOf(const std::vector<float>& L, const std::vector<float>& R, double sr, int n, const std::atomic<bool>* stop = nullptr);
 
 // Audio a song file carries (a .421's audio/ parts), decoded to float on demand.
 struct Audio {

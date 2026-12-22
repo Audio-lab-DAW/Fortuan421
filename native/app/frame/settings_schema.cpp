@@ -86,6 +86,7 @@ std::vector<SettingTab> build() {
     T("look.waveHover", "Quiet waves grow under the mouse", true, "A quiet recording is drawn taller while the pointer is on its clip. The sound stays as it is", "waveform zoom hover taller"),
     T("look.sketches", "Sketch drawings", true, "The faint drawing in the empty place after the last device", "science drawings spiral"),
     T("look.barShrink", "Shrink the transport bar on small screens", true, "Its parts take a smaller form when the window is narrow. Off: they keep their size and the bar can be cut off", "transport bar compact"),
+    T("look.waveTone", "Low, mid and high in waveforms", true, "A wave is a deeper shade of the track's colour where the sound is low, and a lighter one where it is high", "spectrum frequency colour color bass treble tint"),
     T("look.waveScale", "Scale bars on waveforms", false, "On the selected or hovered audio clip: how long a short bar is, and how big 6 dB is", "microscope ms time"),
     T("look.dragChange", "Change while dragging", true, "How far a dial, slider or fader moved from where it started, for levels also as a factor", "delta drag knob slider fader start gain factor measure"),
   }});

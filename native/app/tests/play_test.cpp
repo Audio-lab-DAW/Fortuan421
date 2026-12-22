@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): a song through the linked 421Thalamus (the window app's engine link), headless.
 //   fortuan_native_play_test <song.421|.audiolab> [seconds=2]
+//   fortuan_native_play_test --reductions   (what the gain reduction bars read, one effect after the other)
 //   fortuan_native_play_test --plugins <folder with VST3 bundles>   (task NUI13: scan, load one, its parameters/presets)
 // Loads the song's scene into the in-process engine (null device on Linux CI), plays, and checks that the playhead
 // moves at the song's tempo and that meters come for the song's tracks. Prints one JSON line; exit 0 = all held.
@@ -11,6 +12,8 @@
 #include <filesystem>
 #include <thread>
 
+#include "devices/track_pick.h"
+#include "mixer/mixer.h"
 #include "song/engine.h"
 #include "song/launcher.h"
 #include "pianoroll/sing.h"
@@ -87,6 +90,76 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
   std::printf("{\"ok\":%s,\"why\":\"%s\"}\n", why.empty() ? "true" : "false", why.c_str());
   return why.empty() ? 0 : 1;
 }
+
+// what the gain reduction bars show: each effect that turns the sound down, on a loud (the gate: a faint) sound in 421Thalamus
+int reductionsCheck() {
+  using namespace fn;
+  const std::string dir = (std::filesystem::temp_directory_path() / "fn-reduction-test").string();
+  std::filesystem::create_directories(dir);
+  int bad = 0;
+  auto need = [&](bool c, const std::string& w) { std::printf("%s %s\n", c ? "ok  " : "FAIL", w.c_str()); if (!c) ++bad; };
+  song::Song s;
+  std::string err;
+  fm::Value empty;
+  fm::json::read("{\"bpm\":120,\"tracks\":[]}", empty, err);
+  s.openValue(empty, "Reductions");
+  s.writeAudio(dir + "/audio", err);  // the folder the sounds below go into
+  auto tone = [](float a) {  // low, mid and high together, so every band has work
+    std::vector<float> v(48000 * 4);
+    for (size_t i = 0; i < v.size(); ++i) v[i] = a * (0.4f * std::sin(i * 0.01309f) + 0.3f * std::sin(i * 0.1309f) + 0.3f * std::sin(i * 0.8508f));
+    return v;
+  };
+  const std::vector<float> loud = tone(0.95f), faint = tone(0.0005f);
+  const std::string lb = s.addAudio(loud, loud, 48000, err), fb = s.addAudio(faint, faint, 48000, err);
+  const char* types[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess"};
+  std::unordered_map<std::string, std::string> watch;
+  std::vector<std::pair<std::string, std::string>> ids;  // type, effect id
+  std::string first;
+  for (const char* ty : types) {
+    int at = -1;
+    s.addAudioClip(-1, std::string(ty) == "gate" ? fb : lb, 0, ty, &at);
+    const ui::FxInfo* fi = ui::fxInfo(ty);
+    if (at < 0 || !fi) { need(false, std::string(ty) + ": a track with the effect"); continue; }
+    if (first.empty()) first = s.tracks[(size_t)at].id;
+    s.addFx(at, ty, fi->defaults);
+    auto set = [&](const char* k, fm::Value v) {
+      fm::Tx t = s.store().begin("Set");
+      t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)at), fm::Seg::key(fm::key("fx")), fm::Seg::idx(0), fm::Seg::key(fm::key("p")), fm::Seg::key(fm::key(k))}, std::move(v));
+      t.commit();
+    };
+    if (std::string(ty) == "limit") set("gain", fm::Value::num(12));
+    if (std::string(ty) == "dbus") set("comp", fm::Value::boolean(true));
+    if (std::string(ty) == "duck") {
+      const std::vector<fm::Seg> at0 = {fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)at), fm::Seg::key(fm::key("fx")), fm::Seg::idx(0)};
+      fm::Tx t = s.store().begin("Set");
+      t.set(at0, dev::withSidechain(s.store().root().get("tracks").at((size_t)at).get("fx").at(0), first));
+      t.commit();
+    }
+    ids.push_back({ty, s.tracks[(size_t)at].fx[0].id});
+    watch[ids.back().second] = ty;
+  }
+  song::useThalamus();
+  auto e = song::makeEngine();
+  bool done = false, ok = false;
+  std::string res;
+  e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool o, std::string r) { done = true; ok = o; res = r; });
+  for (int i = 0; i < 1500 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+  need(done && ok, "the effects load " + (ok ? std::string() : res.substr(0, 200)));
+  e->watchReductions(watch);
+  e->play(0);
+  std::unordered_map<std::string, float> most, in;
+  for (int i = 0; i < 100; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    e->poll();
+    e->reductions(in);
+    for (auto& [id, d] : in) most[id] = std::max(most[id], d);
+  }
+  for (auto& [ty, id] : ids) need(most[id] > 1 && most[id] <= 80, ty + " turns the sound down by " + std::to_string(most[id]) + " dB");
+  e->stop();
+  e.reset();
+  std::printf("{\"ok\":%s}\n", bad ? "false" : "true");
+  return bad ? 1 : 0;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -95,6 +168,7 @@ int main(int argc, char** argv) {
     if (fn::song::pluginScannerChild(argc, argv, code)) return code;
   }
   if (argc > 2 && std::string(argv[1]) == "--plugins") return pluginsCheck(argv[0], argv[2]);
+  if (argc > 1 && std::string(argv[1]) == "--reductions") return reductionsCheck();
   if (argc < 2) { std::fprintf(stderr, "usage: fortuan_native_play_test <song> [seconds]\n"); return 2; }
   const double secs = argc > 2 ? std::atof(argv[2]) : 2;
   fn::song::Song s;

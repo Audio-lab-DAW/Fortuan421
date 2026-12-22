@@ -527,6 +527,11 @@ int main(int argc, char** argv) {
       check(p->folded() && p->winRect().width() < 32 && p->winRect().height() > 200, "comp: both hidden = folded to the rail with its sideways title");
       View* railTwin = p->children()[0]->children()[2].get();
       check(!railTwin->hidden(), "comp: the folded rail shows the twin button");
+      check(p->wantsReduction() && p->reductionView()->winRect().right() <= p->winRect().right(), "comp: folded, it shows how much it turns down");
+      p->setReduction(9);
+      r.settle(6);
+      check(p->reductionView()->shownLevel() > 0.2f, "comp: the gain reduction bar moves");
+      r.png(out + "/comp-folded.png", SkIRect::MakeWH(200, 260));
       r.click(mid(railTwin->children()[1].get()));
       r.settle(26);
       check(!p->folded() && !p->visualShown() && p->paramsShown() && railTwin->hidden(), "comp: it brings the parameters back");

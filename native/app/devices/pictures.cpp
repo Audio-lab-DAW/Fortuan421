@@ -871,6 +871,21 @@ SkColor bandColor(int i) {
 }
 }  // namespace eqmap
 
+void drawEqCurve(SkCanvas* c, const SkRect& r, const std::vector<Band>& bands, SkColor col, const ui::Theme& th) {
+  c->save();
+  c->clipRect(r);
+  for (double hz : {100.0, 1000.0, 10000.0}) c->drawRect(SkRect::MakeXYWH(eqmap::x(r, hz), r.top(), 1, r.height()), fill(withAlpha(th.ink, 0.08f)));
+  c->drawRect(SkRect::MakeXYWH(r.left(), std::floor(r.centerY()), r.width(), 1), fill(withAlpha(th.ink, bands.empty() ? 0.3f : 0.14f)));
+  if (!bands.empty())
+    curve(c, r, col, std::max(24, (int)r.width()), [&](float x) {
+      double d = 0;
+      const double hz = eqmap::hz(r, r.left() + x * r.width());
+      for (auto& q : bands) d += q.db(hz);
+      return 0.5f + (float)d / 36;
+    }, true, 1.4f);
+  c->restore();
+}
+
 TouchPair touchPair(const DeviceDef& d) {
   if (d.type == "eq") return {};  // the EQ's picture moves bands instead
   auto pick = [&](std::initializer_list<const char*> ks) -> const ParamDef* {

@@ -339,3 +339,8 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - **Too-loud marks**: the clip log (`samples/cliplog.*`) hands its times to `ArrangeScreen::setOvers`, and `drawClip` paints a red mark
   at each one. They belong to the open song (`songsOpened()`) and go when the log is cleared.
 - Tests: `tests/arrange_test.cpp`, and the Ducker's cable in `tests/extras_test.cpp`.
+
+## Waves in low, mid and high
+
+- `song::toneOf` gives every bin of a wave one byte (0 low, 255 high) on a worker (`ToneJob`); `ArrTimeline::clipPicture` draws the wave in five
+  shades of the track colour. Setting `look.waveTone`, on. The looks of other DAWs keep their own waves.
