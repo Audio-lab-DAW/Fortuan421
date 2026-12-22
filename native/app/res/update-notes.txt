@@ -1,3 +1,4 @@
+v1.810 A stem split, Sing to notes or sample listening no longer hangs now and then with its result never shown.
 v1.808 Automation and modulators work on every number knob of effects, instruments and sends, in playback and in exports. Dials show their automation and how far a modulator moves them, and Touch and Latch record from them. Shift+A opens the lane of the last knob touched.
 v1.807 Smoother playback: tracks you are not playing are worked out 40 ms ahead, so a busy moment no longer breaks the sound, while the selected and armed tracks still answer at once. The playhead moves without redrawing the tracks under it, and a still screen is not drawn again. A launched clip lets the track play on until its bar.
 v1.806 Four effects that made no sound are no longer offered (Resonant Matter, Filament and Cortex as effects, Sample Delay); songs that use them keep them. The CPU meter shows the sound engine's load. The Workshop button in Settings opens its window.
