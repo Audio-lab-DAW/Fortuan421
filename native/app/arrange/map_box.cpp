@@ -151,7 +151,7 @@ void ArrOverview::drawBox(SkCanvas* c, const Ctx& x) const {
   const SkRRect outer = SkRRect::MakeRectXY(b, r, r);
   const float ir = std::max(0.f, r - side / 2);
   const SkRRect inner = SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left() + side, b.top() + 1, b.right() - side, b.bottom() - 1), ir, ir);
-  const SkColor white = pageC(SkColorSetARGB(128, 236, 238, 244));
+  const SkColor white = calmC(pageC(SkColorSetARGB(128, 236, 238, 244)));
   c->drawDRRect(outer, inner, fillP(white));
   const Grab g = fGrab != Grab::None ? fGrab : fHoverG;
   if (g == Grab::Left || g == Grab::Right) {

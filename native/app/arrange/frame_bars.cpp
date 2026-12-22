@@ -48,6 +48,8 @@ const Icon kRedo{16, {{"M10.5 4 13.5 7l-3 3", 1.7f}, {"M13 7H6.5a3.5 3.5 0 0 0 0
 const Icon kTime{16, {{"M2.6 8A5.4 5.4 0 1 0 4.2 4.2", 1.6f}, {"M1.8 2.6v2.6h2.6", 1.6f}, {"M8 5v3.2l2.1 1.4", 1.6f}}};
 const Icon kHelp{16, {{"M14.2 8a6.2 6.2 0 1 1-12.4 0a6.2 6.2 0 1 1 12.4 0z", 1.5f}, {"M6.1 6.3a1.9 1.9 0 1 1 2.7 1.7c-.5.3-.8.6-.8 1.2v.3M8 11.6v.1", 1.6f}}};
 const Icon kBell{20, {{"M5 14V9a5 5 0 0 1 10 0v5l1.5 2h-13zM8.5 17.5h3", 1.6f}}};
+// an automation line and an arrow back to it
+const Icon kBackAuto{16, {{"M2 13l3.5-4 3 2L14 5", 1.7f}, {"M9.5 2.5H4.5a2 2 0 0 0 0 4H6", 1.5f}, {"M7.8 .8 9.8 2.5 7.8 4.2", 1.5f}}};
 const Icon kAuto{16, {{"M2 12l3.5-5 3 3L14 3", 1.7f}}};
 const Icon kArchive{16, {{"M2 3.5h12v3H2zM3 6.5v6.5h10V6.5M6.5 9h3", 1.4f}}};
 const Icon kAxolotl{20, {{"M5.3 9.6Q3.5 8.3 3.4 6.1M4.8 11.3Q2.7 10.9 1.7 9.2M5.3 13.2Q3.3 13.9 2 13M14.7 9.6Q16.5 8.3 16.6 6.1M15.2 11.3Q17.3 10.9 18.3 9.2M14.7 13.2Q16.7 13.9 18 13", 1.4f},
@@ -114,6 +116,7 @@ class MapToggle : public View {
   MapToggle(std::string label, bool* v, std::function<void()> changed, std::string t) : fLabel(std::move(label)), fV(v), fChanged(std::move(changed)) {
     tip = std::move(t);
     cursor = Cursor::Point;
+    hitPad = 4;
     height(14);
     width(16 + 5.2f * (float)fLabel.size() + 6);
   }
@@ -138,7 +141,7 @@ class MapToggle : public View {
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down) return true;
-    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) { *fV = !*fV; invalidate(); if (fChanged) fChanged(); }
+    if (e.kind == PointerEvent::Up && bounds().makeOutset(hitPad, hitPad).contains(p.x(), p.y())) { *fV = !*fV; invalidate(); if (fChanged) fChanged(); }
     return true;
   }
   std::string describe() const override { return fLabel; }
@@ -406,7 +409,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   if ((hot || down) && style == Seg) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(pageC(SkColorSetARGB(down ? 28 : 16, 255, 255, 255))));
   light(c, x, on, rad);
   const SkColor onCol = onInk && SkColorGetA(litTop) == 255 ? onInk : pageC(onInk);  // an ink on its own lamp stays
-  SkColor ic = on && onInk ? onCol : pageC(ink);
+  SkColor ic = calmC(on && onInk ? onCol : pageC(ink));
   if (!enabled()) ic = withAlpha(ic, 0.4f);
   std::string t = showText ? fLabel->text() : std::string();
   if (caps) for (char& ch : t) ch = (char)std::toupper((unsigned char)ch);
@@ -419,7 +422,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   if (extra) extra(c, x, b);
   if (fIcon) { drawIcon(c, *fIcon, SkRect::MakeXYWH(x0, b.centerY() - 7.5f, 15, 15), ic); x0 += is + gap; }
   if (!t.empty()) {
-    SkColor tc = fIcon ? pageC(textInk) : ic;
+    SkColor tc = fIcon ? calmC(pageC(textInk)) : ic;
     if (!enabled()) tc = withAlpha(tc, 0.4f);
     if (caps) {
       float xx = x0;
@@ -831,14 +834,18 @@ void ArrangeScreen::buildTopBar() {
   userBar->setHidden(true);
   View* sp = bar->add<View>();
   sp->width(10);
-  fStatus = bar->add<Label>("", 1, Label::Custom, 400);
-  fStatus->colorFn = [](const Theme&) { return pageC(0xff7d8292); };
-  fStatus->lines(1);
-  fStatus->shrink(1);
+  fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
-  fStatus->grow();
-  marginTop(fStatus, 7);
   fPhTime = bar->add<PlayheadTime>(this);
+  // Back to automation: takes its place from the hint line, no other button moves
+  WebGroup* gbk = group(32);
+  auto* back = gbk->add<WebButton>("", &kBackAuto, [this] { backToAutomation(); });
+  fBackBtn = back;
+  back->first = true;
+  back->grow();
+  back->ink = 0xff6f7482;
+  back->onInk = 0xffffc46b;
+  back->litTop = SkColorSetARGB(70, 255, 170, 60);
   // Grid (the one snap setting)
   WebGroup* gg = group(81);
   fSnapBtn = gg->add<WebButton>("Grid", &kMagnet);
@@ -929,11 +936,13 @@ void ArrangeScreen::buildTopBar() {
   WebGroup* gu = group(64);
   auto* un = gu->add<WebButton>("", &kUndo, [this] { undo(); });
   fUndoBtn = un;
+  un->cmd = "edit.undo";
   un->first = true;
   un->grow();
   un->ink = 0xffcfd3db;
   auto* re = gu->add<WebButton>("", &kRedo, [this] { redo(); });
   fRedoBtn = re;
+  re->cmd = "edit.redo";
   un->onRightClick = re->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   re->grow();
   re->ink = 0xffcfd3db;
@@ -980,6 +989,7 @@ void ArrangeScreen::buildTopBar() {
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
   barControl("top.samples", "Samples button", smp, 81, false, smp, true);
+  barControl("top.backToAutomation", "Back to automation button", back, 30, false, back, true);
   barControl("top.snap", "Grid button", fSnapBtn, 79, false, fSnapBtn, true);
   barControl("top.drag", "Drag mode button", ov, 93, false, ov, true);
   barControl("top.toolLeft", "Left-click tool", fToolBtn, 52.5f, false, fToolBtn, true);
@@ -1048,11 +1058,13 @@ void ArrangeScreen::buildBottom() {
   auto* home = tbtn(&kHome, 0xffc9ccd4, [this] { this->home(); });
   fHomeBtn = home;
   home->first = true;
-  home->tip = "Go to start (Home)";
+  home->tip = "Go to start";
+  home->cmd = "transport.home";
   auto* loop = tbtn(&kCycle, 0xffc9ccd4, [this] { toggleLoop(); });
   fLoopBtn = loop;
   loop->onInk = 0xff6aa8ff;
-  loop->tip = "Cycle: loop the loop range (Shift+L)";
+  loop->tip = "Cycle: loop the loop range";
+  loop->cmd = "transport.loop";
   auto* stopB = tbtn(&kStop, 0xffc9ccd4, [this] { stopPress(); });
   fStopBtn = stopB;
   stopB->onFn = [this] { return !playing(); };
@@ -1063,15 +1075,17 @@ void ArrangeScreen::buildBottom() {
   auto* playB = tbtn(&kPlay, 0xff3ecf8e, [this] { pressPlay(); });
   fPlayBtn = playB;
   playB->litTop = SkColorSetARGB(70, 62, 207, 142);
-  playB->tip = "Play / stop (Space). Right-click: the button's flash";
+  playB->tip = "Play / stop. Right-click: the button's flash";
+  playB->cmd = "transport.play";
   playB->onRightClick = [this, playB] { playMenu(playB); };
   playB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
-    if (fPlayFlash > 0) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB((int)(150 * fPlayFlash), 62, 207, 142)));
+    if (fPlayFlash > 0) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB((int)((calmFlash ? 50 : 150) * fPlayFlash), 62, 207, 142)));
   };
   auto* recB = tbtn(&kRec, 0xffff5a5a, [this] { if (runCmd) runCmd("transport.record"); });
   recB->onFn = [this] { return cmdOn && cmdOn("transport.record"); };
   recB->litTop = SkColorSetARGB(120, 216, 64, 74);
-  recB->tip = "Record (R): onto the armed tracks, or the selected one. With the loop on, every pass becomes a take. Right-click: punch, quantize, takes, record what this computer plays";
+  recB->cmd = "transport.record";
+  recB->tip = "Record: onto the armed tracks, or the selected one. With the loop on, every pass becomes a take. Right-click: punch, quantize, takes, record what this computer plays";
   recB->onRightClick = [this, recB] { recordMenu(recB); };
   fRecordB = recB;
   // capture and the keyboard piano
@@ -1096,6 +1110,7 @@ void ArrangeScreen::buildBottom() {
   kb->ink = 0xff4cc9f0;
   kb->onFn = [this] { return cmdOn && cmdOn("view.keyboard"); };
   kb->tip = "Computer keyboard piano";
+  kb->cmd = "view.keyboard";
   // tempo, metronome, position, time
   fTempo = bar->add<TempoLcd>();
   fTempo->step = 0.5;
@@ -1119,6 +1134,7 @@ void ArrangeScreen::buildBottom() {
   click->onFn = [this] { return cmdOn && cmdOn("transport.metronome"); };
   click->litTop = SkColorSetARGB(55, 245, 200, 76);
   click->tip = "Metronome. Right-click: count-in and tap tempo";
+  click->cmd = "transport.metronome";
   click->onRightClick = [this, click] {
     std::vector<MenuItem> items;
     MenuItem ci;
@@ -1172,7 +1188,8 @@ void ArrangeScreen::buildBottom() {
     b->setOn(i == 0);
   }
   fModeBtn[0]->tip = "The arrangement";
-  fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across (Tab)";
+  fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across";
+  fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars";
   auto* dk = gv->add<WebButton>("", &kDock, [this] { setDock(!fDockOn); });
   fDockBtn = dk;
@@ -1186,6 +1203,7 @@ void ArrangeScreen::buildBottom() {
   mapB->ink = 0xffdcdee6;
   mapB->onFn = [this] { return fMap && !fMap->hidden(); };
   mapB->tip = "The Map: stereo picture, spectrum, the song's wave, levels and the song overview";
+  mapB->cmd = "view.map";
   auto* lat = plain("Latency", nullptr, 66, nullptr);
   fLatBtn = lat;
   lat->caps = true;
@@ -1194,7 +1212,7 @@ void ArrangeScreen::buildBottom() {
   lat->ink = 0xff6f7482;
   lat->onInk = 0xffe6f1ff;
   lat->litTop = SkColorSetARGB(90, 59, 120, 224);
-  lat->tip = "For playing live: draws the arrangement simply; meters are never slowed. Right-click: Off, Auto or On";
+  lat->tip = "Latency, for playing live: draws the arrangement simply; meters are never slowed. Right-click: Off, Auto or On";
   lat->onClick = [this] { setLatency(latency == 0 ? 2 : 0); };
   lat->onRightClick = [this, lat] {
     std::vector<MenuItem> items;
@@ -1229,7 +1247,8 @@ void ArrangeScreen::buildBottom() {
   mx->ink = 0xffdcdee6;
   mx->textInk = 0xffdcdee6;
   mx->onInk = SK_ColorWHITE;
-  mx->tip = "Show / hide the Mixer (Shift+M). Right-click: the master volume. Scroll: turn it up or down";
+  mx->cmd = "view.mixer";
+  mx->tip = "Show / hide the Mixer. Right-click: the master volume. Scroll: turn it up or down";
   // the master's loudness, in the Mixer button's group as in the web app
   auto* lb = gx->add<LoudButton>(loud, [this] { toggleLoudness(); });
   fLoudBtn = lb;
@@ -1310,6 +1329,12 @@ void ArrangeScreen::toggleLoudness() {
 void ArrangeScreen::toggleSpectrum() {
   const bool sel = fSong && selTrack >= 0 && selTrack < (int)fSong->tracks.size();
   analysers.toggle(sel ? fSong->tracks[(size_t)selTrack].id : "");
+}
+
+void ArrangeScreen::showTopBar(bool on) {
+  if (!fTopBar || fTopBar->hidden() == !on) return;
+  fTopBar->setHidden(!on);
+  relayout();
 }
 
 void ArrangeScreen::buildTopSlot() { fTopSlot = add<BottomHolder>(); }

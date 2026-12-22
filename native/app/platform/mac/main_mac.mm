@@ -8,6 +8,7 @@
 //   ... --selftest-window <dir>                                            opens the window, runs 4 s, writes fps
 #import <Cocoa/Cocoa.h>
 #import <CoreVideo/CoreVideo.h>
+#import <MediaAccessibility/MediaAccessibility.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -255,6 +256,14 @@ class MacWindow : public fn::Host {
   int systemDark() override {
     NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
     return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;
+  }
+  int reduceMotion() override { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 1 : 0; }
+  int dimFlashing() override {
+    if (@available(macOS 13.3, *)) return MADimFlashingLightsEnabled() ? 1 : 0;
+    return -1;
+  }
+  void callLater(double seconds) override {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (core) core->timeUp(); });
   }
   double displayHz() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
@@ -622,6 +631,8 @@ void MacWindow::render(double now) {
 }
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
   if (_main && _main->core && item.action == @selector(menuCommand:)) {
+    if (item.tag >= (NSInteger)fn::Command::FirstById)
+      item.state = _main->core->menuChecked((fn::Command)item.tag) ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleHud) item.state = _main->core->hudVisible() ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleAnimation) item.state = _main->core->animating() ? NSControlStateValueOff : NSControlStateValueOn;
   }
@@ -674,6 +685,7 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
   appItem.submenu = app;
   [bar addItem:appItem];
   // the core's menus, the same on every platform
+  NSMenuItem* helpItem = nil;
   for (const fn::Menu& m : menus) {
     NSMenuItem* top = [[NSMenuItem alloc] init];
     NSMenu* sub = [[NSMenu alloc] initWithTitle:[NSString stringWithUTF8String:m.title.c_str()]];
@@ -690,6 +702,7 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
       mi.target = del;
       [sub addItem:mi];
     }
+    if (m.title == "Help") { helpItem = top; helpItem.submenu = sub; continue; }  // Help goes last, after Window
     top.submenu = sub;
     [bar addItem:top];
   }
@@ -701,6 +714,10 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
   winItem.submenu = win;
   [bar addItem:winItem];
   NSApp.windowsMenu = win;
+  if (helpItem) {
+    [bar addItem:helpItem];
+    NSApp.helpMenu = helpItem.submenu;
+  }
   return bar;
 }
 
@@ -779,6 +796,13 @@ int main(int argc, const char* argv[]) {
     del.main = &mw;
     mw.rebuildMenu = [del] { NSApp.mainMenu = buildMenuBar(del, del.main->core->menusNow()); };
     mw.menusChanged();  // own keys
+    // Reduce motion or Dim flashing lights switched in the Mac's settings while the app runs
+    void (^looks)(NSNotification*) = ^(NSNotification*) { if (mw.core) mw.core->systemLookChanged(); };
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification
+                                                                object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
+    if (@available(macOS 13.3, *))
+      [NSNotificationCenter.defaultCenter addObserverForName:(__bridge NSString*)kMADimFlashingLightsChangedNotification
+                                                      object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
     [mw.window makeFirstResponder:mw.view];
     [mw.window makeKeyAndOrderFront:nil];
     mw.halfRes = mw.core->frame().prefs.flag("performance.halfRes");

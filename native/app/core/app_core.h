@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core/comfort.h"
 #include "core/hud.h"
 #include "core/text.h"
 #include "core/ui/gallery.h"
@@ -41,6 +42,8 @@ class AppCore {
   static ui::Gallery (*testScreens)(ui::Window& w, int shapes);
   ~AppCore();
 
+  static const std::vector<std::string>& menuIds();  // registry commands in the menu bar (Command::FirstById + index)
+  bool menuChecked(Command c) const;  // a tick in the native menu bar
   std::vector<Menu> menusNow() const;    // menus() with the keys as they are now (own keys)
   static const char* menuCommand(Command c);  // the registry's command behind a menu item (nullptr = none)
   static std::vector<Menu> menus();  // the native menu bar, same on every platform
@@ -72,6 +75,7 @@ class AppCore {
   // task NUI13: the window moved / the app went to the back: the plug-in panels follow / hide
   void windowMoved();
   void appShown(bool shown);
+  void timeUp();  // Host::callLater
   void systemLookChanged();  // the computer went light or dark: the themes with two halves follow
 
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
@@ -97,6 +101,9 @@ class AppCore {
   ui::ArrangeScreen* arrangement() const { return fArr; }
   ui::KeyPiano* keyPiano() const { return fKeys; }
   dev::DevicesDock* devicesDock() const { return fDevices; }
+  ui::View* bottomBar() const { return fArrBottom; }  // the transport bar and the Map
+  bool devicesOn() const { return fDevicesOn; }
+  Comfort& comfort() { return *fComfort; }
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
@@ -236,6 +243,7 @@ class AppCore {
   bench::B1Runner* fB1 = nullptr;
   float fScale = 1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
+  std::unique_ptr<Comfort> fComfort;
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
   void feedDock();

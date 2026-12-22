@@ -39,33 +39,80 @@ double ParamDef::fromNorm(double t) const {
   t = std::clamp(t, 0.0, 1.0);
   double v = (log && lo > 0 && hi > 0) ? lo * std::pow(hi / lo, t) : lo + (hi - lo) * t;
   if (unit == "sdlM") v = std::round(v * 100) / 100;
-  if (unit == "n" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
+  if (count || unit == "n" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
   return v;
+}
+
+// One number style on every dial (task W1-F): a space before the unit, at most 3 significant digits, no decimals on
+// counts and percents, "off" at the bottom of a level that can be off. `unit` is the page's name for a kind of number,
+// often a code ("ms1", "ph:off"): this is the one place that turns it into what is shown.
+static std::string number(double v, int dec) {
+  char b[48];
+  std::snprintf(b, sizeof b, "%.*f", dec, v);
+  std::string s = b;
+  if (!s.empty() && s[0] == '-' && s.find_first_not_of("-0.") == std::string::npos) s = s.substr(1);  // "-0.0"
+  if (!s.empty() && s[0] == '-') s = "\xE2\x88\x92" + s.substr(1);  // the page's minus sign
+  return s;
 }
 
 std::string ParamDef::format(double v) const {
   std::string u = unit;
   if (u == "sdlM") return delayText(v, false);
-  if (u.rfind("ph:", 0) == 0) u = u.substr(3);
-  if (u == "x%") { v *= 100; u = "%"; }
-  if (u == "n") u = "";
-  char b[48];
-  double a = std::fabs(v);
-  if (u == "Hz" && a >= 1000) { std::snprintf(b, sizeof b, "%.2f kHz", v / 1000); return b; }
-  if (u == "s" && a < 1) { std::snprintf(b, sizeof b, "%.0f ms", v * 1000); return b; }
-  int dec = (unit == "n" || unit == "x%" || hi - lo >= 100 || a >= 100) ? 0 : (hi - lo >= 10 || a >= 10) ? 1 : 2;
-  if (u == ":1") { std::snprintf(b, sizeof b, "%.1f:1", v); return b; }
-  if (u == "pan") {
-    if (std::fabs(v) < 0.005) return "C";
-    std::snprintf(b, sizeof b, "%.0f%s", std::fabs(v) * 100, v < 0 ? "L" : "R");
-    return b;
+  if (const size_t c = u.find(':'); c != std::string::npos && c > 0) u = u.substr(c + 1);
+  const double a = std::fabs(v), span = hi - lo;
+  auto digits = [&](double x) { x = std::fabs(x); return x >= 99.95 ? 0 : x >= 9.995 ? 1 : 2; };  // 3 significant digits
+  // kinds of numbers
+  if (count || u == "n") return number(std::round(v), 0);
+  if (u == "off") return v <= lo + 0.05 ? "off" : number(v, 1) + " dB";
+  if (u == "inf") return v >= hi - 0.5 ? "infinite" : number(v, 0) + " %";
+  if (u == "pan" || u == "C") return std::fabs(v) < 0.005 ? "C" : number(a * 100, 0) + (v < 0 ? " L" : " R");
+  if (u == "x%" || (u == "%" && span <= 4)) return number(v * 100, 0) + " %";  // kept as a share of 1
+  if (u == "%") return number(v, 0) + " %";
+  if (u == "Hz" || u == "Hz1" || u == "hz2" || u == "hz") {
+    if (a >= 999.5) return number(v / 1000, digits(v / 1000)) + " kHz";
+    return number(v, a >= 19.95 ? 0 : digits(v)) + " Hz";
   }
-  std::snprintf(b, sizeof b, "%.*f", dec, v);
-  std::string s = b;
-  if (s == "-0" || s == "-0.0" || s == "-0.00") s = s.substr(1);
-  if (!s.empty() && s[0] == '-') s = "\xE2\x88\x92" + s.substr(1);  // the page's minus sign
-  if (!u.empty()) s += (u == "%" || u == "ct" || u == "x") ? u : " " + u;
-  return s;
+  if (u == "s" || u == "s1") return a < 0.9995 ? number(v * 1000, a < 0.00995 ? 1 : 0) + " ms" : number(v, digits(v)) + " s";
+  if (u == "ms" || u == "ms1") return a >= 999.5 ? number(v / 1000, digits(v / 1000)) + " s" : number(v, a < 9.95 ? 1 : 0) + " ms";
+  if (u == "vxsp") return v < 1 ? "hard" : number(v, 0) + " ms";
+  if (u == "dB" || u == "LUFS" || u == "dBTP" || u == "dB a turn") return number(v, 1) + " " + u;
+  if (u == "turn") return number(v, 1) + " dB a turn";
+  if (u == "oct" && (label == "Slope")) return number(v, 1) + " dB/oct";
+  if (u == "st" || u == "vxst") return number(v, std::fabs(v - std::round(v)) < 0.05 ? 0 : 1) + " st";
+  if (u == "ct") return number(v, 0) + " ct";
+  if (u == "deg" || u == "\xC2\xB0") return number(v, 0) + "\xC2\xB0";
+  if (u == ":1") return number(v, 1) + ":1";
+  if (u == "/s") return number(v, 0) + " /s";
+  if (u == "bit" || u == "bands") return number(v, 0) + " " + u;
+  if (u == "stg") return number(v, 0) + " stages";
+  if (u == "Suns") {
+    if (a >= 1e6) return number(v / 1e6, a < 1e7 ? 1 : 0) + " million Suns";
+    if (a >= 1e3) return number(v / 1e3, 0) + " thousand Suns";
+    return number(v, 0) + (v < 1.5 ? " Sun" : " Suns");
+  }
+  if (u == "Cubic") {  // the lattice's shape, between four forms
+    static const char* const n[] = {"Cubic", "Hex", "Quasi", "Harmonic"};
+    const double x = std::clamp(v, 0.0, 100.0) / 100 * 3;
+    const int i = (int)std::round(x);
+    return std::fabs(x - i) < 0.08 ? n[i] : std::string(n[(int)x]) + " to " + n[std::min(3, (int)x + 1)];
+  }
+  if (u.rfind("a = ", 0) == 0) return "a = " + number(v, v >= 0.99 ? 3 : 2);
+  if (u == "x" || u == "rx" || u.rfind("\xC3\x97", 0) == 0) return number(v, digits(v)) + "\xC3\x97";
+  if (u == "f1" || u == "sd" || u == "crks" || u == "/16" || u.empty()) return number(v, u == "f1" && a >= 0.95 ? 1 : digits(v));
+  return number(v, digits(v)) + " " + u;
+}
+
+// the page's short names that are abbreviations, in capitals; whole-number controls that carry no unit
+static std::string shownLabel(std::string l) {
+  static const std::pair<const char*, const char*> kWords[] = {{"Rms", "RMS"}, {"Hpf", "HPF"}, {"Lpf", "LPF"}, {"Lfo", "LFO"}, {"Eq", "EQ"}, {"Fm", "FM"}};
+  for (auto& [from, to] : kWords) if (l == from) return to;
+  return l;
+}
+static bool isCount(const ParamDef& p) {
+  static const std::set<std::string> kCounts = {"Voices", "Hands", "Burst", "Grains", "Balls", "Steps", "Octave", "Lowest", "Highest", "Uni",
+                                                "Emissions", "Fission", "Seed", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits"};
+  auto whole = [](double x) { return x == std::floor(x); };
+  return p.unit.empty() && whole(p.lo) && whole(p.hi) && whole(p.def) && kCounts.count(p.label);
 }
 
 const ParamDef* DeviceDef::param(const std::string& k) const {
@@ -233,6 +280,8 @@ static DeviceDef readDef(const Json& j, bool inst) {
         q.unit = s->a[3].str();
         q.log = s->a[4].num() != 0;
       }
+      q.count = isCount(q);
+      q.label = shownLabel(q.label);
       d.params.push_back(q);
     }
   if (auto* s = j.find("sel"); s && s->type == Json::Arr)

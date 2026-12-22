@@ -58,6 +58,14 @@ SkColor shade(SkColor c, float f);            // towards black (f < 0) or white,
 // what a sunk-in surface is mixed towards: black, on light themes a light grey of the theme
 inline SkColor deep(const Theme& t) { return t.light ? mix(t.line, SK_ColorWHITE, 0.35f) : SK_ColorBLACK; }
 SkColor pageC(SkColor c);
+// OLED care (Settings > Look): bright things that always stand in the same place are drawn at 70 %. 1 = as they are.
+inline float staticBright = 1;
+inline SkColor calmC(SkColor c) {
+  if (staticBright >= 1) return c;
+  auto k = [](unsigned v) { return (unsigned)((float)v * staticBright + 0.5f); };
+  return SkColorSetARGB(SkColorGetA(c), k(SkColorGetR(c)), k(SkColorGetG(c)), k(SkColorGetB(c)));
+}
+inline bool calmFlash = false;  // flashing lights are dimmed: the computer's Dim flashing lights is on
 void setPageTheme(const Theme& t);  // Window::setTheme calls it
 
 }  // namespace fn::ui

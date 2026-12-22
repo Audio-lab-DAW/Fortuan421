@@ -92,11 +92,14 @@ void ArrangeScreen::barControl(const std::string& id, const std::string& name, V
   k.group = grouped ? v->parent() : nullptr;
   if (b) {
     k.text = b->label()->text();
-    if (!b->onRightClick) b->onRightClick = [this, id, b] {
-      std::vector<MenuItem> items;
-      addControlItems(items, id);
-      openBarMenu(b, std::move(items));
-    };
+    if (!b->onRightClick) {
+      b->menuMark = false;
+      b->onRightClick = [this, id, b] {
+        std::vector<MenuItem> items;
+        addControlItems(items, id);
+        openBarMenu(b, std::move(items));
+      };
+    }
   }
   fBarControls.push_back(std::move(k));
 }

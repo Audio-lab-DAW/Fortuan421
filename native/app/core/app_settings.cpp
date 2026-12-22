@@ -115,7 +115,9 @@ void AppCore::applyRates() {
   ui::LightEngine::power = light ? 0.f : 0.8f;
   ui::texturesOn = !light;
   dev::Heard::motion = !light && !back;  // the instruments' pictures move while they play
-  ui::Tween::instant = light || p.flag("look.reduceMotion");
+  const bool follow = p.flag("look.systemMotion");  // the computer's own accessibility settings
+  ui::Tween::instant = light || p.flag("look.reduceMotion") || (follow && fHost.reduceMotion() == 1);
+  dev::Heard::calm = ui::calmFlash = follow && fHost.dimFlashing() == 1;
 }
 
 void AppCore::applyLayout() {
@@ -330,6 +332,8 @@ void AppCore::wireSettings() {
   sendListen();
   applyRates();
   fUi.tipsOn = p.flag("general.tooltips");
+  fArr->hintLine()->on = p.flag("general.hints");
+  fComfort->apply();
   ui::dragnote::on = p.flag("look.dragChange");
   fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
   auto undoFile = [&p] {
@@ -376,7 +380,7 @@ void AppCore::wireSettings() {
         m->live("@master", "gain", song::masterGainAt(S->masterDb <= -60 ? -60 : S->masterDb + (m->guardOn() ? m->guardDb() : 0)));
       }
     }
-    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion") { applyRates(); fUi.invalidateAll(); }
+    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion") { applyRates(); fUi.invalidateAll(); }
     else if (id == "audio.input") fFiles2->syncMonitor(true);
     else if (id == "audio.inputChannels" || id == "audio.hearInput") {
       inputs();
@@ -388,6 +392,8 @@ void AppCore::wireSettings() {
     } else if (id == "audio.armSetup") arming();
     else if (id.rfind("arrange.", 0) == 0) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
+    else if (id.rfind("comfort.", 0) == 0) fComfort->apply(id);
+    else if (id == "general.hints") { fArr->hintLine()->on = p.flag(id); fArr->hintLine()->setHint("", 0); }
     else if (id == "look.dragChange") ui::dragnote::on = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));
     else if (id == "project.undoInFile" || id == "project.undoKeep") undoFile();

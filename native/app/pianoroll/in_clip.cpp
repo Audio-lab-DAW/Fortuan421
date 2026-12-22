@@ -188,7 +188,8 @@ void PianoRoll::buildPicBar() {
                                        {Tool::Slice, Ic::Scissors}, {Tool::Select, Ic::Select}, {Tool::Hand, Ic::Hand}, {Tool::Velocity, Ic::Velocity},
                                        {Tool::Zoom, Ic::Zoom}, {Tool::Listen, Ic::Speaker}};
   for (auto [t, ic] : tools) {
-    Button* b = pill(ic, "", false, [this, t = t] { setTool(t); }, std::string(toolName(t)) + " · right-click: its settings");
+    Button* b = pill(ic, "", false, [this, t = t] { setTool(t); }, std::string(toolName(t)) + ". Right-click: its settings");
+    b->cmd = "note.tool" + std::to_string((int)t + 1);
     b->onRightClick = [this, t = t, b] { toolMenu(t, {b->winRect().left(), b->winRect().bottom() + 4}); };
     fPicTool[(int)t] = b;
   }
@@ -225,16 +226,17 @@ void PianoRoll::buildPicBar() {
   fPicChord = pill(Ic::Chord, "none", true, nullptr, "Chords: one key of the keyboard piano plays a chord of the key, or Chord Match");
   fPicChord->onClick = [this, below] { keyMenu(below(fPicChord)); };
   bar->add<PicSep>(); ++fPicSeps;
-  fPicVel = pill(Ic::Bars, "", false, [this] { velLane = !velLane; refreshBar(); fCanvas->invalidate(); }, "Show the velocity lane under the notes · right-click: how velocity is shown");
+  fPicVel = pill(Ic::Bars, "", false, [this] { velLane = !velLane; refreshBar(); fCanvas->invalidate(); }, "Show the velocity lane under the notes. Right-click: how velocity is shown");
   fPicVel->onRightClick = [this, below] { viewMenu(below(fPicVel)); };
-  Button* q = pill(Ic::Quantize, "", false, [this] { quantize(); }, "Quantize the selected notes, or all (Q) · right-click: Quantize settings");
+  Button* q = pill(Ic::Quantize, "", false, [this] { quantize(); }, "Quantize the selected notes, or all. Right-click: Quantize settings");
+  q->cmd = "note.quantize";
   q->onRightClick = [this] { openQuantize(); };
-  pill(Ic::Dots, "", false, [this] { openQuantize(); }, "Quantize settings: grid, strength, swing, keep the feel (Shift+Q)");
+  pill(Ic::Dots, "", false, [this] { openQuantize(); }, "Quantize settings: grid, strength, swing, keep the feel")->cmd = "note.quantizeWindow";
   bar->add<PicSep>(); ++fPicSeps;
   fPicLink = pill(Ic::Link, "", false, [this] { link = !link; refreshBar(); if (link) syncFromArrange(); }, "Line the notes up with the arrangement");
   fPicGhost = pill(Ic::Ghost, "", false, nullptr, "Show other tracks' notes faintly behind these (to compare)");
   fPicGhost->onClick = [this, below] { ghostMenu(below(fPicGhost)); };
-  fPicCap = pill(Ic::Mic, "", false, [this] { capture(); }, "Capture what you just played as a new clip · right-click: settings");
+  fPicCap = pill(Ic::Mic, "", false, [this] { capture(); }, "Capture what you just played as a new clip. Right-click: settings");
   fPicCap->onRightClick = [this, below] { captureMenu(below(fPicCap)); };
   bar->add<PicSep>(); ++fPicSeps;
   fPicKeys = pill(Ic::Note, "", false, [this] { keysOn = !keysOn; refreshBar(); if (keysOn) focus(); }, "Keyboard piano: A W S E D F T G Y H U J K play notes, Z / X change the octave");

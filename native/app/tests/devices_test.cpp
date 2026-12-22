@@ -7,6 +7,7 @@
 #include <functional>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -361,6 +362,30 @@ int main(int argc, char** argv) {
   ParamDef db{"g", "Gain", "dB", -24, 24, 0};
   check(db.format(-6) == "\xE2\x88\x92" "6.0 dB", "minus sign in dB (" + db.format(-6) + ")");
 
+  {  // one number style: no unit codes, no raw shares of 1, whole counts
+    static const char* const codes[] = {"ms1", "f1", "Hz1", "hz2", "s1", "rx", "crks", "vxst", "vxsp", "sdlM", "ph", "bh", "cx", "sn", "tp"};
+    int bad = 0;
+    for (int inst = 0; inst < 2; ++inst)
+      for (auto& d : inst ? cat.instruments() : cat.effects())
+        for (auto& p : d.params)
+          for (double v : {p.lo, p.def, p.fromNorm(0.37), p.hi}) {
+            const std::string t = p.format(v);
+            bool ok = !t.empty() && t.size() < 24;
+            for (const char* c : codes) if (t.size() > std::strlen(c) && t.compare(t.size() - std::strlen(c), std::string::npos, c) == 0) ok = false;
+            if (const size_t q = t.find('%'); q != std::string::npos && (t.find('.') != std::string::npos || t[q - 1] != ' ')) ok = false;
+            if (!ok && ++bad <= 5) std::printf("     %s %s: %s\n", d.name.c_str(), p.label.c_str(), t.c_str());
+          }
+    check(bad == 0, "every dial's number is in the one style");
+    auto shown = [&](const char* type, const char* k, double v) {
+      const DeviceDef* d = cat.fx(type) ? cat.fx(type) : cat.inst(type);
+      const ParamDef* p = d ? d->param(k) : nullptr;
+      return p ? p->format(v) : std::string("none");
+    };
+    check(shown("plant", "voices", 2) == "2" || shown("plant", "uni", 2) == "2", "a count has no decimals");
+    check(shown("gate", "att", 1) == "1.0 ms" && shown("limit", "look", 2) == "2.0 ms", "short times in ms (" + shown("gate", "att", 1) + ")");
+    check(shown("bhole", "hang", -90) == "off", "a level at the bottom says off");
+  }
+
   // ---- every panel
   int maxW = 0, worstOverflow = 0;
   double worstMs = 0;
@@ -486,20 +511,20 @@ int main(int argc, char** argv) {
     std::function<void(View*)> walk = [&](View* v) {
       for (auto& k : v->children()) {
         std::string d = k->describe();
-        if (d == "On / off" || d == "Modulators" || d == "Show / hide the visual part" || d == "Show / hide the parameters" || d == "Remove")
-          ib[d] = static_cast<IconButton*>(k.get());
+        if (d == "On / off" || d.rfind("Map: ", 0) == 0 || d == "Show / hide the visual part" || d == "Show / hide the parameters" || d == "Remove this device")
+          ib[d.rfind("Map: ", 0) == 0 ? "Map" : d] = static_cast<IconButton*>(k.get());
         walk(k.get());
       }
     };
     walk(p->children()[1].get());  // the body first; the rail's own twin button shows only while folded
     { auto body = ib; walk(p->children()[0].get()); for (auto& [k, v] : body) ib[k] = v; }
     std::vector<IconButton*> icons;
-    for (const char* n : {"On / off", "Modulators", "Show / hide the visual part", "Remove", "Show / hide the parameters"})
+    for (const char* n : {"On / off", "Map", "Show / hide the visual part", "Remove this device", "Show / hide the parameters"})
       if (ib.count(n)) icons.push_back(ib[n]);
     check(icons.size() == 5, "comp: rail has power and remove, the twin button has show/hide visual and parameters; Map on the card");
     if (icons.size() == 5) {
       SkRect rail = icons[0]->winRect();
-      check(ib["Remove"]->winRect().centerX() == rail.centerX() && rail.left() < p->picture()->winRect().left(),
+      check(ib["Remove this device"]->winRect().centerX() == rail.centerX() && rail.left() < p->picture()->winRect().left(),
             "comp: the rail buttons sit in one column left of the picture");
       SkRect hv = icons[2]->winRect(), hp = icons[4]->winRect(), pw = p->picture()->winRect();
       View* card = icons[1];  // the parameter card: the outermost part right of the picture that holds the Map button
@@ -857,7 +882,7 @@ int main(int argc, char** argv) {
       {
         View* mapBtn = nullptr;
         std::function<void(View*)> fm1 = [&](View* v) {
-          for (auto& k : v->children()) { if (!mapBtn && k->describe() == "Modulators") mapBtn = k.get(); fm1(k.get()); }
+          for (auto& k : v->children()) { if (!mapBtn && k->describe().rfind("Map: ", 0) == 0) mapBtn = k.get(); fm1(k.get()); }
         };
         fm1(dock->chain()->panels()[1]);
         if (mapBtn) static_cast<IconButton*>(mapBtn)->onClick();  // (it may sit past the rig's right edge)
@@ -932,7 +957,7 @@ int main(int argc, char** argv) {
       View* rm = nullptr;
       std::function<void(View*)> walk = [&](View* v) {
         for (auto& k : v->children()) {
-          if (!rm && k->describe() == "Remove") rm = k.get();
+          if (!rm && k->describe() == "Remove this device") rm = k.get();
           walk(k.get());
         }
       };
