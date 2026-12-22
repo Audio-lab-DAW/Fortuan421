@@ -11,6 +11,7 @@
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
+#include "devices/eq.h"
 #include "devices/pictures.h"
 
 namespace fn::dev {
@@ -50,20 +51,33 @@ struct DeviceHost {
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
 };
 
+// the selected Pro EQ band's dials: "band.f", "band.g", "band.q", "band.dr", "band.th"
+const ParamDef& eqBandParam(const std::string& key);
+double eqBandValue(const Band& b, const std::string& key);
+
 // the picture on the left: draws the family picture; dragging moves the touch pair (x and y), numbers while dragging
 class PictureView : public ui::View {
  public:
   PictureView(const DeviceDef& d, DeviceState& s, float w, float h);
   std::function<void(const std::string& key)> onTouch;
-  // Pro EQ: drag a band's dot (frequency, gain), wheel = its width, double-click empty space adds a bell, Alt-click removes
-  int selBand = -1;
-  std::function<void(int band, bool rebuild)> onBand;
+  // Pro EQ (eq_panel.cpp): drag a dot (frequency, gain; every selected one moves along), Shift = add to the selection, a box
+  // over empty space selects, wheel = width or slope, double-click = a new band or this one on / off, Alt-click removes
+  // (Alt on empty space adds), right-click = the band's menu or the analyser's
+  std::function<void(bool rebuild)> onBands;       // a band changed; rebuild: the controls beside it too
+  std::function<void()> onSelect;                  // only the selection changed
+  std::function<void(SkPoint at, int band, double hz, double db)> onEqMenu;
+  EqGraph* eq() const { return fEq.get(); }
+  // a report of the live spectrum (the EQ's picture then moves until it has fallen away)
+  void setSpectrum(const std::vector<float>& post, const std::vector<float>& pre, const std::vector<float>& moves);
+  bool tick(double now) override;
+  int addBand(double hz, double db, std::string type = "");  // its number, -1 = there are 12 already
   std::function<void()> onSteps;  // Arpeggiator: a step's bar (loudness) or its transpose under it was dragged
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   Cursor cursorAt(SkPoint, uint32_t) const override { return fDrag ? Cursor::Grabbing : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
-  void hoverChanged() override { invalidate(); }
+  void hoverChanged() override;
+  ~PictureView() override;
   std::string describe() const override { return "picture " + fD.type; }
   TouchPair pair() const { return fPair; }
   const LiveLevels* live = nullptr;  // analysis devices: the track's live levels (owned by the panel)
@@ -72,6 +86,12 @@ class PictureView : public ui::View {
   const DeviceDef& fD;
   DeviceState& fS;
   TouchPair fPair;
+  bool eqPointer(const PointerEvent& e, SkPoint p);
+  std::unique_ptr<EqGraph> fEq;
+  std::vector<std::pair<double, double>> fEqFrom;  // the bands' frequency and gain when the drag began
+  std::set<int> fEqBase;
+  double fEqDrawn = -1, fSlope = 0;
+  bool fBoxing = false, fMoved = false;
   bool stepPointer(const PointerEvent& e, SkPoint p);
   int fStep = -1, fStepTr = 0;  // the step under the drag, its transpose when it began
   bool fTrans = false;
@@ -174,6 +194,8 @@ class DevicePanel : public ui::View {
   bool wantsLive() const { return fD.family == Family::Analysis; }
   void setLive(float l, float r, float corr, const std::vector<int8_t>* scope);
   const LiveLevels& live() const { return fLive; }
+  // the Pro EQ's live spectrum: what to ask 421Thalamus for ("" = nothing, "post", "prepost")
+  std::string wantsSpectrum() const;
   ui::MeterView* meter() const { return fMeter; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -213,10 +235,17 @@ class DevicePanel : public ui::View {
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
   ui::Button* fKeyBtn = nullptr;
   void sidechainMenu();
+  // Pro EQ (eq_panel.cpp)
   void buildEq(View* side);
-  void eqBands();  // the band chips + the selected band's controls again
-  void selectBand(int i);
+  void eqBands();  // the band chips + the controls of what is selected again
   void eqLater();
+  void eqEdit(const std::function<void(Band&)>& f);  // every selected band
+  void eqRemove();
+  void eqBandMenu(int band, SkPoint at);
+  void eqGraphMenu(SkPoint at, double hz, double db);
+  void eqDisplayMenu();
+  std::vector<ui::MenuItem> eqDisplayItems();
+  ui::Button *fEqDisplay = nullptr, *fEqOn = nullptr;
   void wake(double now) override;
   bool fEqDirty = false;
   View* fEqBox = nullptr;
@@ -282,11 +311,12 @@ class DeviceChain : public ui::View {
   std::vector<DevicePanel*> panels() const { return fPanels; }
   DevicePanel* panel(const std::string& id) const;
   bool showTrackTabs = false;
+  View* front() const { return fFront; }  // before the first device, scrolls along (hidden while empty)
 
  private:
   DeviceHost* fHost;
   ui::ScrollView* fScroll;
-  View* fRow;
+  View *fRow, *fFront;
   std::vector<DevicePanel*> fPanels;
 };
 

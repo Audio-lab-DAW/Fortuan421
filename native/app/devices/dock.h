@@ -10,6 +10,7 @@
 #include <string>
 
 #include "devices/browser.h"
+#include "devices/macros.h"
 #include "devices/mods.h"
 #include "devices/own_presets.h"
 #include "devices/panel.h"
@@ -88,6 +89,14 @@ class DevicesDock : public ui::View {
   const OwnPresets& ownPresets() const { return fOwn; }
   std::function<void(const std::string& json)> saveOwn;
   std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
+  // the track's macro device, before its devices
+  MacroPanel* macros() const { return fMacros; }
+  void addMacros();
+  std::function<void(int track, const std::string& item, double v, double v2, int phase)> turnMacro;
+  std::function<void(int track, fm::Value macro, bool live)> setMacro;
+  std::function<void(int track, const std::string& item)> learnMacro;
+  std::function<fm::Value(const char* key)> viewValue;               // what the song keeps without an undo step
+  std::function<void(const char* key, fm::Value v)> setViewValue;
   // a device in its own window over the arrangement (the pin button). The windows stay when another track is picked
   void floatDevice(const std::string& id);              // of the shown track
   bool floating(const std::string& id) const { return floatOf(trackId(), id) != nullptr; }
@@ -169,6 +178,8 @@ class DevicesDock : public ui::View {
   void fxOnOff();
   void editFx(const std::function<void(std::vector<fm::Value>&)>& f);  // the effects list changed: one step, a new scene
   OwnPresets fOwn;
+  MacroPanel* fMacros = nullptr;
+  void syncMacros();
   fm::Value deviceValue(const std::string& id) const;  // the device as the song holds it
   void ownSave(const DeviceState& s, const std::string& name);
   void ownApply(const std::string& id, const std::string& name);

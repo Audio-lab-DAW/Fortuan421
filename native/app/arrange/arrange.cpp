@@ -410,6 +410,8 @@ void ArrangeScreen::play(double beat) {
   syncLiveTracks();
   const double cin = !was && countIn ? countIn() : 0;  // task NGP6: the count-in (ms of head start; 0 = none)
   if (cin > 0) fEngine->playIn(beat, cin); else fEngine->play(beat);
+  fStarting = !was;
+  fStartingAt = -1;
   if (!was && fMode == Mode::Clips) fLaunch.silenceOthers(beat);   // clip-only play: the song's own clips stay quiet
   fPlayBtn->setOn(true);
   fPlayBtn->setText("❚❚ Stop");
@@ -418,6 +420,7 @@ void ArrangeScreen::play(double beat) {
 }
 void ArrangeScreen::stop() {
   fEngine->stop();
+  fStarting = false;
   fPlayBtn->setOn(false);
   fPlayBtn->setText("▶ Play");
   frameStateChanged();
@@ -549,8 +552,13 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
 
 bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
+  const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
   const bool pl = fEngine->playing();
+  if (fStarting) {  // the engine starts on its own thread, often after this frame (at most 5 s, then it did not start)
+    if (fStartingAt < 0) fStartingAt = now;
+    if (pl || now - fStartingAt > 5) fStarting = false;
+  }
   if (fSong && (pl || fWasPlaying)) {
     double b = fEngine->beat(now);
     if (!pl) b = fBeat;  // stopped: the playhead stays where it was heard last
@@ -651,7 +659,7 @@ bool ArrangeScreen::tick(double now) {
   fWasPlaying = pl;
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
-  if (pl || turning || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
+  if (pl || fStarting || wasLoading || turning || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;

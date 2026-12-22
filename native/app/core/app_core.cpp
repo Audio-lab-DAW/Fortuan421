@@ -93,7 +93,20 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
   // a device's dials: Touch / Latch / override, lanes, modulators (song/knobs.h ids)
-  fDevices->touch = [this](const std::string& pid, double n, int phase) { return (int)fArr->touchKnob(pid, n, phase); };
+  fDevices->touch = [this](const std::string& pid, double n, int phase) {
+    if (fArr->macroLinked(pid)) {  // a macro and its other knobs go along: the screen writes them all
+      if (phase == 0 || phase == 2) fArr->holdKnob(pid, phase == 0);
+      else fArr->turnKnob(pid, n);
+      return 2;
+    }
+    return (int)fArr->touchKnob(pid, n, phase);
+  };
+  fDevices->turnMacro = [this](int t, const std::string& id, double v, double v2, int phase) { fArr->turnMacro(t, id, v, v2, phase); };
+  fDevices->setMacro = [this](int t, fm::Value m, bool live) { fArr->setMacro(t, std::move(m), live); };
+  fDevices->learnMacro = [this](int t, const std::string& id) { fArr->learnMacro(t, id); };
+  fArr->onMacroLearn = [this](const std::string& id) { fDevices->macros()->setLearning(id); };
+  fDevices->viewValue = [this](const char* k) { song::Song* s = fArr->song(); return s ? s->viewValue(k) : fm::Value(); };
+  fDevices->setViewValue = [this](const char* k, fm::Value v) { if (song::Song* s = fArr->song()) s->setViewValue(k, std::move(v)); };
   fDevices->showLane = [this](const std::string& pid) { fArr->showKnobLane(pid); };
   fDevices->laneOff = [this](const std::string& pid, bool off) { fArr->knobLaneOff(pid, off); };
   fDevices->mods = [this](int t, fm::Value v, bool done) { fArr->modsEdited(t, std::move(v), done); };
@@ -521,13 +534,40 @@ void AppCore::feedDock() {
     const auto& m = fArr->meters()[(size_t)t];
     p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   });
+  feedEqs();
   if ((!fDevices->hidden() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
+}
+
+// the Pro EQs that show their graph: 421Thalamus measures only those (asked again every 1.5 s, it forgets after 6)
+void AppCore::feedEqs() {
+  std::string ids, pre;
+  std::vector<dev::DevicePanel*> shown;
+  auto look = [&](dev::DevicePanel& p) {
+    const std::string w = p.wantsSpectrum();
+    if (w.empty()) return;
+    ids += (ids.empty() ? "" : ",") + p.state().id;
+    if (w == "prepost") pre += (pre.empty() ? "" : ",") + p.state().id;
+    shown.push_back(&p);
+  };
+  if (!fDevices->hidden()) for (dev::DevicePanel* p : fDevices->chain()->panels()) look(*p);
+  fDevices->eachFloat([&](int, dev::DevicePanel& p) { look(p); });
+  song::Engine& e = fArr->engine();
+  const double t = fUi.now();
+  if (ids != e.eqIds || pre != e.eqPre || (!ids.empty() && t - fEqAsked > 1.5)) {
+    e.eqSpectrum(ids, pre);
+    fEqAsked = t;
+  }
+  if (ids.empty() || !e.eqSpectra(fEqGot)) return;
+  for (dev::DevicePanel* p : shown)
+    for (size_t i = fEqGot.size(); i-- > 0;)  // the newest one
+      if (fEqGot[i].id == p->state().id) { p->picture()->setSpectrum(fEqGot[i].post, fEqGot[i].pre, fEqGot[i].moves); break; }
 }
 
 AppCore::~AppCore() {
   frame::settingNotes().erase("project.save");
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
+  song::Song::previews = nullptr;  // it reads this app's settings
   rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
   // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now

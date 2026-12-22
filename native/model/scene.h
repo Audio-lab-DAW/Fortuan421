@@ -342,6 +342,7 @@ private:
                 p = objWith(p, key("scale"), Value::str(sc.empty() || sc == "none" || sc == "chromatic" ? "off" : sc));
                 p = objWith(p, key("root"), Value::num(numOr0(k.get("root"))));
             }
+            if (f.get("type").str() == "eq" && id.isStr()) p = objWith(p, key("_nbid"), id);   // the name its live spectrum comes under (eqs_spec.h)
             o.set(key("p"), p);
             out.push_back(o.build());
         }

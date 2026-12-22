@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/panel.h"
 
+#include "devices/eq.h"
 #include "devices/own_presets.h"
 
 #include <algorithm>
@@ -233,12 +234,13 @@ bool GainFader::scroll(const ScrollEvent& e, SkPoint) {
 // ------------------------------------------------------------------------------------------------- PictureView
 PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) : fD(d), fS(s), fPair(touchPair(d)) {
   width(w).height(h);
+  if (d.type == "eq") fEq = std::make_unique<EqGraph>();
   tip = d.type == "arp" ? "Drag over the bars: how loud each step plays, down to silent. Drag a number under them: that step's transpose (double-click: 0)"
         : fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
 }
 
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
-  drawPicture(c, bounds(), PicArgs{fD, fS, fD.color, x.th, false, live, &x.text});
+  drawPicture(c, bounds(), PicArgs{fD, fS, fD.color, x.th, false, live, &x.text, fEq.get()});
   if (fD.type != "arp" && (fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
     std::string t;
     if (fPair.x) t += fPair.x->label + " " + fPair.x->format(fS.get(fD, fPair.x->k));
@@ -246,15 +248,6 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     auto para = x.text.paragraph(t, x.th.fs1, withAlpha(x.th.ink, fDrag ? 0.95f : 0.6f), bounds().width() - 12);
     para->paint(c, 6, bounds().bottom() - 18);
   }
-}
-
-bool PictureView::scroll(const ScrollEvent& e, SkPoint) {
-  if (fD.type != "eq" || selBand < 0 || selBand >= (int)fS.bands.size()) return false;
-  auto& b = fS.bands[selBand];
-  b.q = std::clamp(b.q * std::pow(1.01, -e.dy), 0.1, 18.0);
-  invalidate();
-  if (onBand) onBand(selBand, false);
-  return true;
 }
 
 // the Arpeggiator's steps: drag over the bars to draw how loud each step plays (down to silent); drag a number under them
@@ -299,53 +292,7 @@ bool PictureView::stepPointer(const PointerEvent& e, SkPoint p) {
 
 bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
   if (fD.type == "arp" && fS.steps.size() == 16) return stepPointer(e, p);
-  if (fD.type == "eq") {  // the band editor
-    SkRect in = eqmap::inner(bounds());
-    auto dotOf = [&](const Band& b) {
-      bool cut = b.t == "highpass" || b.t == "lowpass" || b.t == "notch" || b.t == "bandpass";
-      return SkPoint{eqmap::x(in, b.f), cut ? in.centerY() : eqmap::y(in, b.g)};
-    };
-    if (e.kind == PointerEvent::Down && e.button == 0) {
-      int hit = -1;
-      float best = 12;
-      for (int i = 0; i < (int)fS.bands.size(); ++i) {
-        float d = SkPoint::Distance(dotOf(fS.bands[i]), p);
-        if (d < best) { best = d; hit = i; }
-      }
-      if (hit >= 0 && (e.mods & kAlt)) {
-        fS.bands.erase(fS.bands.begin() + hit);
-        selBand = std::min(selBand, (int)fS.bands.size() - 1);
-        invalidate();
-        if (onBand) onBand(selBand, true);
-        return true;
-      }
-      if (hit < 0 && e.clicks >= 2 && fS.bands.size() < 12) {
-        fS.bands.push_back(Band{"peaking", eqmap::hz(in, p.x()), 1, eqmap::db(in, p.y()), true});
-        selBand = (int)fS.bands.size() - 1;
-        invalidate();
-        if (onBand) onBand(selBand, true);
-        return true;
-      }
-      if (hit < 0) return false;
-      selBand = hit;
-      fDrag = true;
-      fLast = p;
-      if (onBand) onBand(hit, false);
-      invalidate();
-      return true;
-    }
-    if (e.kind == PointerEvent::Move && fDrag && selBand >= 0 && selBand < (int)fS.bands.size()) {
-      auto& b = fS.bands[selBand];
-      b.f = eqmap::hz(in, p.x());
-      if (b.t != "highpass" && b.t != "lowpass" && b.t != "notch" && b.t != "bandpass") b.g = eqmap::db(in, p.y());
-      b.on = true;
-      invalidate();
-      if (onBand) onBand(selBand, false);
-      return true;
-    }
-    if (e.kind == PointerEvent::Up && fDrag) { fDrag = false; invalidate(); return true; }
-    return false;
-  }
+  if (fEq) return eqPointer(e, p);
   if (e.button != 0 && e.kind != PointerEvent::Move) return false;
   if (e.kind == PointerEvent::Down) {
     if (!fPair.x && !fPair.y) return false;
@@ -729,6 +676,7 @@ void DevicePanel::build() {
         } else {
           cr = dialsCol->add<View>();
           cr->row().wrap().gap(4);
+          if (fD.type == "eq") { dialsCol->alignItems(0); cr->width(215); }  // two short rows
         }
         for (auto& k : s.choices) {
           const ChoiceDef* ch = fD.choice(k);
@@ -772,6 +720,11 @@ void DevicePanel::build() {
   fTwin = fBody->add<TwinButton>(false, vis, par);
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 13);
+  if (fD.type == "eq" && !fChoices.empty()) {  // beside the Analyser switch, as the web app's "..." was
+    auto* b = fChoices.back().second->parent()->add<Button>("Display...", [this] { eqDisplayMenu(); });
+    b->tip = "Analyser display: speed, resolution, tilt, range and the peak line";
+    fEqDisplay = b;
+  }
   selectTab(0);
   sync();
   auto it = shownMemo().find(fS.id);
@@ -822,126 +775,14 @@ void DevicePanel::applyShown() {
   relayout();
 }
 
-// ---- Pro EQ: band chips, then the selected band's frequency / gain / width, type, on and remove
-void DevicePanel::buildEq(View* side) {
-  fEqBox = side->add<View>();
-  fEqBox->gap(4);
-  fPic->selBand = fS.bands.empty() ? -1 : 0;
-  fPic->onBand = [this](int b, bool rebuild) {
-    fS.preset.clear();
-    if (rebuild) { fBand = b; eqBands(); }
-    else if (b != fBand) selectBand(b);
-    else sync();
-    emit("bands");
-  };
-  eqBands();
-}
-
-void DevicePanel::eqLater() {  // a button inside the band area asked: rebuild after its click returns
-  fEqDirty = true;
-  wakeAt(now());
-}
-
-void DevicePanel::wake(double) {
-  if (fEqDirty) {
-    fEqDirty = false;
-    eqBands();
-  }
-}
-
-void DevicePanel::selectBand(int i) {
-  fBand = i;
-  fPic->selBand = i;
-  eqBands();
-}
-
-void DevicePanel::eqBands() {
-  if (!fEqBox) return;
-  fEqBox->clearChildren();
-  fDials.erase(std::remove_if(fDials.begin(), fDials.end(), [](auto& d) { return d.first.rfind("band.", 0) == 0; }), fDials.end());
-  fBand = fS.bands.empty() ? -1 : std::clamp(fBand, 0, (int)fS.bands.size() - 1);
-  fPic->selBand = fBand;
-  View* chips = fEqBox->add<View>();
-  chips->row().gap(2).alignItems(1);
-  for (int i = 0; i < (int)fS.bands.size(); ++i) {
-    auto* b = chips->add<Button>(std::to_string(i + 1), [this, i] { fBand = i; eqLater(); });
-    b->tip = std::string("Band ") + std::to_string(i + 1) + ": " + bandTypeName(fS.bands[i].t);
-    b->setOn(i == fBand);
-    b->label()->colorFn = [i, this](const Theme& th) { return fS.bands[i].on ? eqmap::bandColor(i) : th.dis; };
-    b->label()->refresh();
-  }
-  if (fS.bands.size() < 12)
-    chips->add<IconButton>(IconButton::Plus, [this] {
-      fS.bands.push_back(Band{"peaking", 1000, 1, 0, true});
-      fBand = (int)fS.bands.size() - 1;
-      eqLater();
-      fPic->invalidate();
-      emit("bands");
-    }, "Add a band");
-  if (fBand < 0) { relayout(); return; }
-  Band& B = fS.bands[fBand];
-  View* row = fEqBox->add<View>();
-  row->row().gap(6).alignItems(0);
-  DialRow* dr = row->add<DialRow>();
-  dr->row().padding(4, 4).gap(2);
-  static const ParamDef kF{"band.f", "Freq", "Hz", 20, 20000, 1000, true}, kG{"band.g", "Gain", "dB", -18, 18, 0},
-      kQ{"band.q", "Q", "", 0.1, 18, 1, true};
-  for (const ParamDef* q : {&kF, &kG, &kQ}) {
-    Dial* d = dr->addDial(q->label, eqmap::bandColor(fBand), 32);
-    d->defaultValue = (float)q->toNorm(q->def);
-    d->bipolar = q == &kG;
-    d->format = [q](float t) { return q->format(q->fromNorm(t)); };
-    d->onChange = [this, q](float t) {
-      if (fSyncing || fBand < 0) return;
-      Band& b = fS.bands[fBand];
-      double v = q->fromNorm(t);
-      if (q->k == "band.f") b.f = v; else if (q->k == "band.g") b.g = v; else b.q = v;
-      b.on = true;
-      fS.preset.clear();
-      fPic->invalidate();
-      emit("bands");
-    };
-    fDials.push_back({q->k, d});
-  }
-  View* col = row->add<View>();
-  col->gap(4);
-  auto* type = col->add<Button>(bandTypeName(B.t));
-  type->onClick = [this, type] {
-    std::vector<ui::MenuItem> items;
-    for (auto& t : kBandTypes) {
-      ui::MenuItem m{bandTypeName(t), [this, t] { fS.bands[fBand].t = t; eqLater(); fPic->invalidate(); emit("bands"); }};
-      m.check = true;
-      m.checked = fS.bands[fBand].t == t;
-      items.push_back(m);
-    }
-    SkRect r = type->winRect();
-    openMenu(*window(), items, {r.left(), r.bottom() + 2});
-  };
-  auto* on = col->add<Button>("On");
-  on->toggles();
-  on->setOn(B.on);
-  on->onClick = [this, on] { fS.bands[fBand].on = on->on(); eqLater(); fPic->invalidate(); emit("bands"); };
-  col->add<Button>("Remove", [this] {
-    fS.bands.erase(fS.bands.begin() + fBand);
-    eqLater();
-    fPic->invalidate();
-    emit("bands");
-  });
-  sync();
-  relayout();
-}
-
 void DevicePanel::sync() {
   fSyncing = true;
   if (fGain && !fGain->held()) { auto og = fS.v.find("og"); fGain->setDb(og == fS.v.end() ? 0 : og->second); }
   for (auto& [k, d] : fDials) {
     if (k.rfind("band.", 0) == 0) {
       if (fBand < 0 || fBand >= (int)fS.bands.size()) continue;
-      const Band& b = fS.bands[fBand];
-      double v = k == "band.f" ? b.f : k == "band.g" ? b.g : b.q;
-      ParamDef q{k, "", k == "band.f" ? "Hz" : k == "band.g" ? "dB" : "", k == "band.f" ? 20. : k == "band.g" ? -18. : 0.1,
-                 k == "band.f" ? 20000. : k == "band.g" ? 18. : 18., 0, k != "band.g"};
-      d->setValue((float)q.toNorm(v));
+      const ParamDef& q = eqBandParam(k);
+      d->setValue((float)q.toNorm(eqBandValue(fS.bands[fBand], k)));
       d->refresh();
       continue;
     }
@@ -1279,9 +1120,13 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   s->clips = true;
   s->grow(1);
   fScroll = nullptr;
-  fRow = s->add<View>();
-  fRow->row().alignItems(0).gap(4).padding(6, 4);
-  YGNodeStyleSetPositionType(fRow->node(), YGPositionTypeAbsolute);
+  View* all = s->add<View>();
+  all->row().alignItems(0).gap(4).padding(6, 4);
+  YGNodeStyleSetPositionType(all->node(), YGPositionTypeAbsolute);
+  fFront = all->add<View>();
+  fFront->setHidden(true);
+  fRow = all->add<View>();
+  fRow->row().alignItems(0).gap(4);
 }
 
 DevicePanel* DeviceChain::panel(const std::string& id) const {
