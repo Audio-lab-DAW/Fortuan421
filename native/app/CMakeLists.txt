@@ -98,7 +98,7 @@ endif()
 
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/song_keep.cpp core/plug_keep.cpp core/song_tabs.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
+  core/app_core.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/song_keep.cpp core/plug_keep.cpp core/ara_keep.cpp core/song_tabs.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/sound_page.cpp
   core/preset_sounds.cpp
   core/device_profiles.cpp
@@ -139,7 +139,7 @@ add_library(fn_core STATIC
   devices/pic_controls.cpp
   devices/wave_table.cpp
   devices/heard.cpp
-  plugins/plugins.cpp
+  plugins/plugins.cpp plugins/ara_host.cpp
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
   pianoroll/extras.cpp pianoroll/piano_roll_more.cpp pianoroll/in_clip.cpp pianoroll/tools.cpp

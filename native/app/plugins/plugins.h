@@ -112,6 +112,7 @@ class PluginHost {
   // (a parameter, a preset, its window) is asked for them once it rests; nothing asks while nothing changes.
   std::function<void(const std::string& key, const std::string& state)> onState;
   std::function<void()> onTouched;       // something is waiting to be asked: call readTouched() in a moment
+  std::function<void(const Json& event)> onAra;  // task ARA: an ARA plug-in reports ({"ev":"ara",...}; plugins/ara_host.h)
   void touched(const std::string& key);
   bool anyTouched() const { return !fTouched.empty(); }
   void readTouched();                    // asks now, the answers come to onState

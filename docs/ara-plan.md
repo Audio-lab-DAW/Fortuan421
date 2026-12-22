@@ -1,7 +1,9 @@
 # ARA in Fortuan 4:2:1: findings and staged plan (task ARA, 12 Dec 2026)
 
 Ilja asked (11 Dec, 21:08) to get ARA into the DAW after the weekly reset. This is the research and the plan.
-Stage 1 is built (PR 377). Stage 2 is built (Ilja's go, 12 Dec 17:08): an ARA plug-in plays an audio track's clips, behind a switch that is off by default.
+Stage 1 is built (PR 377). Stage 2 is built (Ilja's go, 12 Dec 17:08): an ARA plug-in plays an audio track's clips.
+Stages 3 to 6 are built in Fortuan Native (Ilja, 22 Dec: "integrate ARA support and make sure that works well ... so we
+can use Melodyne and stuff like that"): see "ARA in Fortuan Native" at the end, which is how it works now.
 
 ## What ARA is
 
@@ -63,10 +65,10 @@ Yes, on the native side only:
 |---|---|---|---|---|
 | 1 | Scanner reads each bundle's ARA factory (API range, what it can analyse, time-stretch); plug-in list shows an "ARA" tag with that in its tooltip | no | small | **done (this PR)** |
 | 2 | ARA host core in 421Thalamus behind a switch (`UI.ara`, off by default): document controller, audio sources from clip buffers, one region sequence per audio track, playback regions from clips; an ARA effect first on an audio track renders that track's clips | yes, only on tracks with an ARA plug-in | 3-5 days | **done** |
-| 3 | Archiving: the ARA blob saved in the .421 and restored on load; undo keeps the plug-in in step | saving | 1-2 days | after 2 |
-| 4 | Musical context: tempo map, bars, key sent to the plug-in (Melodyne follows the song tempo) | yes | 1 day | after 2 |
-| 5 | Read back: notes on the clip, "Audio to MIDI with Melodyne", detected tempo into the song | no | 1-2 days | after 3 |
-| 6 | Editor view: selecting a clip shows it in the plug-in's window; plug-in's transport buttons drive ours | no | 1-2 days | after 2 |
+| 3 | Archiving: the ARA blob saved in the .421 and restored on load | saving | 1-2 days | **done (22 Dec)** |
+| 4 | Musical context: tempo map and bars sent to the plug-in (Melodyne follows the song tempo) | yes | 1 day | **done (22 Dec)**; key and chords not yet |
+| 5 | Read back: notes on the clip, "Audio to MIDI with Melodyne", detected tempo into the song | no | 1-2 days | engine part done (`ara notes`); no button in the app yet |
+| 6 | Editor view: selecting a clip shows it in the plug-in's window; plug-in's transport buttons drive ours; one document for all tracks | no | 1-2 days | **done (22 Dec)** |
 
 Test plan for stage 2 onwards: the SDK's ARATestPlugIn (builds on Linux, plays the source back unchanged and
 analyses notes) in CI: render a song with and without it, the result must be bit-identical. On Ilja's Mac: Melodyne
@@ -110,3 +112,65 @@ Known limits of stage 2 (later stages):
 - Edits made in the plug-in (Melodyne's notes) are kept while the engine runs, but not saved in the project (stage 3).
 - Tempo changes inside the song (tempo map) are not sent; only the line tempo (stage 4).
 - Each ARA instance has its own document, so Melodyne shows one track at a time (a shared document is stage 6).
+
+## ARA in Fortuan Native (22 Dec 2026): how it works now
+
+What the user sees
+- Right-click an audio clip > **Edit with Melodyne** (every scanned ARA plug-in is offered): the plug-in goes first on
+  the clip's track and its window opens with the clip in it. With the plug-in already there the entry reads **Edit in
+  Melodyne**. Adding the plug-in from the browser works too.
+- The plug-in sees every clip of every track that carries it (one shared document), follows the song's tempo map and
+  bar signature, and shows the clips that are selected in the arrangement.
+- Moving, trimming or splitting a clip, its gain and its fades keep working, without a gap in the sound.
+- What is edited in the plug-in is saved with the song (also in autosaves and versions) and is there again when the song
+  opens. Removing the plug-in and undoing brings the edits back.
+- The plug-in's own Play, Stop and position buttons drive the song.
+- Settings > Audio > "ARA plug-ins edit audio clips" is on; off makes them plain effects.
+
+Rules
+- The first effect on an audio track that offers ARA plays the track's clips itself. Effects standing before it in the
+  chain are not heard (the plug-in reads the sound files, not the track's signal), so "Edit with" puts it first.
+- One document per plug-in for the whole song. A sound file is one audio source with one edit (audio modification):
+  two clips cut from the same file share Melodyne's notes.
+- A clip that is warped or carries clip devices plays its rendered file; the plug-in then edits that render, and a new
+  render (another warp) is a new sound for the plug-in.
+
+Engine (`native/engine/plug/ara_link.{h,cpp}`, own functions in `vst3_nodes.cpp`)
+- `AraDoc`: one per ARA factory, found again by every instance (`AraLink::make`). It closes when no track uses it and
+  every instance that was bound to it is gone (ARA: the controller outlives its instances); its edits are then kept in
+  memory until another song is opened, so an undo gets them back.
+- `AraLink::setClips`: regions are matched to clips by sound file; a clip that moved gets
+  `updatePlaybackRegionProperties` inside an edit cycle while the audio goes on. Only when the set of regions changes
+  is the plug-in switched off for a moment (ARA's rule for a playback renderer) and the audio thread held.
+- Clip gain and fades are laid over what the plug-in plays (`AraLink::levels`, the numbers of `AClip::level`), so the
+  song sounds the same with and without ARA. Clip envelopes (volume, pan, filter dots) are not applied through ARA.
+- Scene: `"tmap"` and `"sig":[n,d]` become the document's tempo entries and bar signature (`plugHooks().araContext`);
+  each audio clip carries its `"id"`.
+- `{"cmd":"ara","action":"save"}` answers `docs:[{factory,id,name,data}]` (`storeObjectsToArchive`, base64);
+  `"load"` with `"docs"` (that list as a JSON text) before the song's scene: new sources read their edits in the edit
+  cycle that makes them (`restoreObjectsFromArchive` with a filter). `"select"` (`key`, `clips` = ids as JSON text),
+  `"notes"` (`key`, `clip`), `"status"`.
+- Events `{"ev":"ara","k":...}`: `progress` (src, v), `changed` (what, doc, src), `play`, `stop`, `locate` (t seconds),
+  `cycle`, `cycleOn`. The plug-ins are asked for them four times a second (`notifyModelUpdates`) on the plug-in UI thread,
+  only while an ARA document lives.
+- `pluglist`: `"ara":{"on","regions","sources","progress","holds","doc"}`.
+
+App (`native/app/plugins/ara_host.{h,cpp}`, `native/app/core/ara_keep.cpp`, the ARA step in `song/song.cpp`)
+- The song keeps the documents as view value `"ara"` = `{docs:[...]}` (no undo steps).
+- `AraHost::open` when another song takes the engine (asks the song before for its edits, then sends the new one's);
+  `read` two seconds after a `changed` event (not while playing); `settle` before every file write
+  (`Song::beforeWrite`, after the plug-ins' own settings).
+- `AppCore::araEdit` ("Edit in / with"), `araTick` (selection, said once per change; four wakes a second and no frame,
+  only while an ARA plug-in works in the song).
+
+Checks
+- `tools/native-lab/ara_engine_check.py <alengine> <folder with ARATestPlugIn.vst3>`: 27 checks with Celemony's test
+  plug-in, which stops the engine on any call that breaks an ARA rule (in CI: native-ci.yml, job vst3, Release and
+  sanitizers).
+- `fortuan_native_plugins_test`: the app side with a fake engine (Edit with, edits read and saved, another song, selection).
+
+Not done
+- Tested with the ARA SDK's test plug-in only. Melodyne itself on a Mac is the next test (trial works).
+- Key signature and chords for the plug-in; notes read back into a MIDI clip (the engine answers them, no button yet);
+  the plug-in's cycle range; ARA for AU and CLAP plug-ins (the binding is VST3 only); time-stretch to the song tempo
+  (the regions are given without transformation flags).

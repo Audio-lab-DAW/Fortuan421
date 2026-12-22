@@ -756,8 +756,9 @@ fm::Value ptsValue(const std::vector<Pt>& pts);
 void cutClipBy(const fm::Value& c, double loc, fm::Value& a, fm::Value& b, const TempoMap& tempo);
 SkColor parseColor(std::string_view css, SkColor fallback);
 
-// task NUI13 (ARA, as the page's nbAraFx): when set, the first plug-in on an audio track that the filter says offers ARA
-// (by its bundle path and uid) gets "ara":true in the scene and plays the track's clips. Null = off (the default).
+// task ARA: when set, the first effect on an audio track that the filter says offers ARA (by its bundle path and uid)
+// gets "ara":true in the scene and plays the track's clips itself (what stands before it in the chain is not heard).
+// Null = off.
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok);
 // Settings > Audio > Internal headroom and Bit-perfect: how much quieter than its fader the master runs (-6 dB as it comes).
 // The scene (playing and exports) and every live move of the master level read it here.

@@ -2,6 +2,7 @@
 // one frame into the window's single surface when needsFrame() says something changed.
 // Stage 4: the content is the retained view tree (core/ui/), here the widget gallery; the contract with the platform stays.
 #pragma once
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -21,6 +22,7 @@
 #include "files/files.h"
 #include "platform/platform.h"
 #include "plugins/plugins.h"
+#include "plugins/ara_host.h"
 
 namespace fn::smp {
 class SamplesFeature;
@@ -131,6 +133,12 @@ class AppCore {
   void foundSounds(const std::vector<std::string>& paths);
   bool newDefault();  // the template picked for new songs (Start screen, right-click), else the plain one
   plug::PluginHost& plugins() { return *fPlug; }  // stage 13: VST3 plug-ins
+  // task ARA: the ARA plug-in (Melodyne...) that plays a track's clips; its name for a clip's track ("" = none); the clip
+  // opened in it (with: put this plug-in first on the track when there is none)
+  plug::AraHost* ara() { return fAra.get(); }
+  bool araOn(int track, std::string* key = nullptr, std::string* name = nullptr) const;
+  std::string araOnClip(const std::string& clip) const;
+  void araEdit(const std::string& clip, const plug::Found* with = nullptr);
   // task NBM: the one-press benchmark B1 (sizes "light" | "normal" | "heavy" | "all")
   bench::B1Runner& bench() { return *fB1; }
   Host& host() { return fHost; }
@@ -254,6 +262,17 @@ class AppCore {
   void addPlugin(const plug::Found& p);  // the plug-ins window's Add
   void settlePlugs();  // what is set in the plug-ins right now is in the song
   bool fSettling = false;
+  // task ARA (core/ara_keep.cpp): ARA plug-ins' edits in the song, the selection in their editors, their transport buttons
+  class AraClock;
+  struct AraWant { std::string key, clip, name; double until = -1; bool asking = false; };  // a clip waits for its plug-in to load
+  std::unique_ptr<plug::AraHost> fAra;
+  AraClock* fAraClock = nullptr;
+  AraWant fAraWant;
+  std::map<std::string, std::string> fAraSel;  // plug-in key -> the selected clips it was told
+  bool fAraSettling = false;
+  void wireAra();
+  void unwireAra();
+  void araTick(double now);
   void feedDock();
   bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
   void feedDucks();

@@ -545,6 +545,7 @@ void ArrangeScreen::reloadEngine() {
   // task W2-C: 421Thalamus takes what differs from the scene it plays, everything else goes on (parts/edit.inc)
   const bool other = fOtherSong;
   fOtherSong = false;
+  if (onBeforeLoad) onBeforeLoad(other);
   fEngine->loadScene(scene, fWorkDir, other, [this, other](bool ok, std::string res) {
     stats.loadOk = ok;
     if (!ok && other) fOtherSong = true;

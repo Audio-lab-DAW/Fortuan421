@@ -484,6 +484,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fPlug = std::make_unique<plug::PluginHost>(fArr->engine(), startup ? host.settingsDir() : std::string());
   fPlug->setSafeMode(fFrame->safeMode());
   wirePlugs();
+  wireAra();
   fFrame->fillAbout = [this](frame::AboutInfo& a) {
     if (a.build.empty()) {  // "Dec 22 2026" -> "22 December 2026"
       static const char* full[12] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
@@ -976,6 +977,7 @@ AppCore::~AppCore() {
   // the plug-in windows and panels go before the engine they talk to
   for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
   fUi.freeClosedLayers();  // task NGP7: closed layers wait for the next frame; a plug-in panel among them must go before fPlug
+  unwireAra();
   unwirePlugs();
   fPlug.reset();
 }

@@ -762,6 +762,15 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
       if (c && ap->ai()) ap->ai()->openSplit(songOf(*ap)->wavPath(c->buf));
     }, "Vocals, drums, bass and the rest on their own tracks");
     m.add("Convert to MIDI…", [ap, id] { openAudioToMidi(*ap, id); }, "Turns the melody, chords or drums into notes");
+    if (ap->plugins().araClips()) {  // task ARA: Melodyne and other ARA plug-ins edit the clip itself
+      const std::string on = ap->araOnClip(id);
+      if (!on.empty()) m.add("Edit in " + on, [ap, id] { ap->araEdit(id); }, "Opens " + on + " with this clip in it");
+      else {
+        int n = 0;
+        for (const plug::Found& p : ap->plugins().list().plugins)
+          if (p.ara && p.fx && n++ < 6) m.add("Edit with " + p.name, [ap, id, p] { ap->araEdit(id, &p); }, "Puts " + p.name + " first on the track and opens this clip in it; its edits are saved with the song");
+      }
+    }
     m.add("Slice…", [ap, id] { openSlicer(*ap, id); }, "Cuts it into slices for drum pads or the Sampler");
     m.add("Find similar samples", [ap, id] {
       song::Song* S = songOf(*ap);

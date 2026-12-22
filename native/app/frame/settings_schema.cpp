@@ -179,7 +179,7 @@ std::vector<SettingTab> build() {
     N("audio.recOffset", "Recording delay", 0, -500, 500, 0.1, " ms", "Moves recorded audio earlier by this much; what the sound card itself reports is already made up for"),
     H("Plug-ins"),
     A("plugins.list", "VST3 plug-ins…", "What was found, what did not load, the song's plug-ins"),
-    T("audio.araClips", "Play audio clips through ARA plug-ins (experimental)", false, "Melodyne and other ARA plug-ins first on an audio track play its clips", "melodyne ara"),
+    T("audio.araClips", "ARA plug-ins edit audio clips", true, "Melodyne and other ARA plug-ins on an audio track see its clips, play them and keep their edits in the song. Off: they work as plain effects", "melodyne ara pitch vocalign spectralayers"),
   }});
   t.push_back({"midi", "Record and MIDI", {
     H("Controllers"),
