@@ -14,6 +14,8 @@
 #include "include/core/SkColorFilter.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkRegion.h"
+#include "include/core/SkPicture.h"
+#include "include/core/SkPictureRecorder.h"
 #include "include/core/SkSurface.h"
 #include "yoga/Yoga.h"
 
@@ -572,6 +574,24 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fMark) View::drawMark(c, v->bounds(), v->fMark);
   if (v->alpha < 1) c->restore();
   c->restore();
+}
+
+sk_sp<SkPicture> Window::picture(View* v) {
+  if (v->fHidden) return nullptr;
+  layoutNow();
+  const float k = pixelScale() * v->winScale() / v->fScale;
+  const SkRect r = v->fFrame.makeOutset(v->outset, v->outset);
+  SkPictureRecorder rec;
+  SkCanvas* c = rec.beginRecording(r.width() * k, r.height() * k);
+  c->scale(k, k);
+  c->translate(-r.left(), -r.top());
+  const float a = v->alpha;
+  v->alpha = 1;
+  if (fMat) fMat->meters.beginRect();
+  paintTree(v, c, Ctx{fTheme, fText, fNow}, r);
+  if (fMat) fMat->meters.flush(c, fTheme);
+  v->alpha = a;
+  return rec.finishRecordingAsPicture();
 }
 
 void Window::runWakes() {

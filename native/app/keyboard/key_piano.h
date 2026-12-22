@@ -15,6 +15,8 @@
 namespace fn::ui {
 class ArrangeScreen;
 
+class Genie;  // the window being sucked into its button (genie.h)
+
 namespace kp {  // pure parts, tested on their own
 struct ScaleDef { const char *id, *name; std::vector<int> notes; };
 struct ChordDef { const char *id, *name; std::vector<int> degrees, fixed; };  // degrees: in the scale (empty = always the same shape)
@@ -45,7 +47,7 @@ class KeyPiano : public View {
   int rows = 1, octave = 3;
   bool compact = false, pin = false;
   kp::Cfg cfg;
-  float unit[6] = {34, 640, 330, 24, 340, 256};  // the size per mode, and per mode while compact
+  float unit[6] = {38, 720, 330, 24, 340, 256};  // the size per mode, and per mode while compact
   float px = -1, py = -1;  // place in the window; -1 = not placed yet
 
   void toggle();           // the transport's keyboard button: on / off, or show it again when hidden
@@ -53,6 +55,8 @@ class KeyPiano : public View {
   void capsLock(bool on);  // Caps Lock switches the keyboard on too, for as long as it is lit
   bool active() const { return on || fCaps; }
   void hide();
+  std::function<SkRect()> buttonRect;  // the transport's keyboard button in window points; empty = it is not shown
+  Genie* genie() const { return fGenie; }
   bool keyEvent(const KeyEvent& e);  // true = a note, the octave or a release was played
   void releaseAll();
   std::vector<int> lit() const;
@@ -73,6 +77,9 @@ class KeyPiano : public View {
   std::string keyName(int pos) const { return fNames[pos]; }
   std::string noteLabel(int pitch) const;
   void paint(SkCanvas* c, const Ctx& x) override;
+  bool hitSelf(SkPoint p) const override;
+  bool bare() const { return compact || pin; }  // no frame: only the tab with the handle at the top right
+  View* head() const { return fHead; }
   View* body() const { return fBody; }
   void save() { if (onSettings) onSettings(); }
 
@@ -81,8 +88,10 @@ class KeyPiano : public View {
   struct Held { int id; std::vector<std::pair<std::string, int>> notes; std::vector<int> pitches; };
   std::vector<std::string> targets() const;
   void changed();
+  void flow(const std::function<void()>& change);  // shows or hides it through its button
   std::vector<MenuItem> scaleMenu(), chordMenu();
   ArrangeScreen* fA;
+  Genie* fGenie = nullptr;
   std::vector<Held> fHeld;
   bool fCaps = false;
   std::string fNames[kp::kKeys + 1];
@@ -90,5 +99,6 @@ class KeyPiano : public View {
   Toggle* fPower;
   Label *fInfo, *fOct;
   Button *fScale, *fScaleMore, *fChord, *fChordMore, *fDown, *fUp, *fMode[3], *fRows, *fCompact, *fPin, *fHide;
+  bool fIconsOnly = false;
 };
 }  // namespace fn::ui

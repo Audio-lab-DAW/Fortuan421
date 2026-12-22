@@ -7,8 +7,10 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/frame_bars.h"
 #include "frame/json.h"
 #include "include/core/SkRRect.h"
+#include "keyboard/genie.h"
 #include "midiwin/midiwin.h"
 #include "pianoroll/piano_roll.h"
 #include "song/song.h"
@@ -131,19 +133,69 @@ void absAt(View* v, float l, float t, float w, float h) {
   v->width(w).height(h);
 }
 
-class Grip : public View {  // the dots at the left of the head: moves the window
+// the icons of the old web app's keyboard window
+const Icon kPianoIcon{16, {{"M3.1 2.5h9.8a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H3.1a1.6 1.6 0 0 1-1.6-1.6V4.1a1.6 1.6 0 0 1 1.6-1.6z", 1.3f}, {"M5.8 3v10M10.2 3v10", 1.1f},
+                           {"M4.5 3h2.6v5.6H4.5zM8.9 3h2.6v5.6H8.9z", 0}}};
+const Icon kQwertyIcon{16, {{"M2.6 3.2h10.8a1.7 1.7 0 0 1 1.7 1.7v6.2a1.7 1.7 0 0 1-1.7 1.7H2.6a1.7 1.7 0 0 1-1.7-1.7V4.9a1.7 1.7 0 0 1 1.7-1.7z", 1.3f},
+                            {"M3 5.3h1.7v1.6H3zM5.6 5.3h1.7v1.6H5.6zM8.2 5.3h1.7v1.6H8.2zM10.8 5.3h1.7v1.6h-1.7zM4.2 7.6h1.7v1.6H4.2zM6.9 7.6h1.7v1.6H6.9zM9.6 7.6h1.7v1.6H9.6zM4.8 9.9h6.4v1.4H4.8z", 0}}};
+const Icon kPadsIcon{16, {{"M2.9 1.5h3a1.4 1.4 0 0 1 1.4 1.4v3a1.4 1.4 0 0 1-1.4 1.4h-3a1.4 1.4 0 0 1-1.4-1.4v-3a1.4 1.4 0 0 1 1.4-1.4zM10.1 8.7h3a1.4 1.4 0 0 1 1.4 1.4v3a1.4 1.4 0 0 1-1.4 1.4h-3a1.4 1.4 0 0 1-1.4-1.4v-3a1.4 1.4 0 0 1 1.4-1.4z", 0},
+                          {"M10.1 1.5h3a1.4 1.4 0 0 1 1.4 1.4v3a1.4 1.4 0 0 1-1.4 1.4h-3a1.4 1.4 0 0 1-1.4-1.4v-3a1.4 1.4 0 0 1 1.4-1.4zM2.9 8.7h3a1.4 1.4 0 0 1 1.4 1.4v3a1.4 1.4 0 0 1-1.4 1.4h-3a1.4 1.4 0 0 1-1.4-1.4v-3a1.4 1.4 0 0 1 1.4-1.4z", 0, 0.6f}}};
+const Icon kCompactIcon{16, {{"M8 2v6M5.5 5.7 8 8.2l2.5-2.5M2.5 11.5h11v2.5h-11z", 1.4f}}};
+const Icon kPinIcon{16, {{"M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14", 1.5f}}};
+const Icon kHideIcon{16, {{"M3.5 8h9", 1.8f}}};
+
+// a button with an icon before its word; the word goes away where there is no room, the icon stays
+class IconText : public Button {
+ public:
+  IconText(std::string name, const Icon* icon, std::function<void()> f) : Button(name, std::move(f)), fIcon(icon), fName(std::move(name)) { bare(false); }
+  void bare(bool b) {
+    fBare = b;
+    fLabel->setHidden(b);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, b ? 14 : 27);
+    YGNodeStyleSetPadding(node(), YGEdgeRight, b ? 14 : 9);
+    relayout();
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    Button::paint(c, x);
+    const SkRect b = bounds();
+    drawIcon(c, *fIcon, SkRect::MakeXYWH(fBare ? b.centerX() - 7 : 8, b.centerY() - 7, 14, 14), fOn ? 0xffffffff : x.th.btnInk);
+  }
+  std::string describe() const override { return fName; }
+
+ private:
+  const Icon* fIcon;
+  std::string fName;
+  bool fBare = false;
+};
+
+class Grip : public View {  // the dots in the head: they move the window
  public:
   Grip() { width(14).height(18); tip = "Drag to move the keyboard anywhere"; }
   void paint(SkCanvas* c, const Ctx& x) override {
-    for (int i = 0; i < 2; ++i) for (int k = 0; k < 3; ++k) c->drawCircle(4 + i * 5.f, 4 + k * 5.f, 1.2f, fillP(withAlpha(x.th.ink, hovered() ? 0.8f : 0.5f)));
+    for (int i = 0; i < (wide ? 3 : 2); ++i)
+      for (int k = 0; k < 3; ++k) c->drawCircle(4 + i * 5.f, bounds().centerY() - 5 + k * 5.f, 1.2f, fillP(withAlpha(x.th.ink, hovered() ? 0.8f : 0.5f)));
   }
   void hoverChanged() override { invalidate(); }
+  bool wide = false;  // in the tab
 };
 
 // the head and the empty room around the keys move the window
 class Head : public View {
  public:
   explicit Head(KeyPiano* k) : fK(k) {}
+  void paint(SkCanvas* c, const Ctx& x) override {  // pinned or compact: the tab that sticks out at the top right, as on the Mixer
+    if (!fK->bare()) return;
+    const SkRect b = bounds();
+    SkRRect rr;
+    const SkVector rad[4] = {{9, 9}, {9, 9}, {0, 0}, {0, 0}};
+    rr.setRectRadii(b, rad);
+    c->drawRRect(rr, fillP(x.th.panel));
+    c->save();
+    c->clipRect(b);
+    rr.setRectRadii(SkRect::MakeLTRB(0.5f, 0.5f, b.right() - 0.5f, b.bottom() + 1), rad);
+    c->drawRRect(rr, lineP(x.th.line));
+    c->restore();
+  }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     const SkPoint w = SkPoint::Make(winRect().left() + p.x(), winRect().top() + p.y());
     if (e.kind == PointerEvent::Down && e.button == 0) { fOff = SkPoint::Make(w.x() - fK->px, w.y() - fK->py); fDrag = true; return true; }
@@ -356,15 +408,16 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
   fChordMore->tip = "Chord settings";
   fInfo = h->add<Label>("", 1, Label::Mut);
   fInfo->grow();
-  fDown = h->add<Button>("−", [this] { octave = std::max(0, octave - 1); changed(); });
+  fDown = h->add<Button>("↓", [this] { octave = std::max(0, octave - 1); changed(); });
   fDown->tip = "One octave down (arrow down)";
   fOct = h->add<Label>("C3", 1, Label::Lab, 600);
-  fUp = h->add<Button>("+", [this] { octave = std::min(7, octave + 1); changed(); });
+  fUp = h->add<Button>("↑", [this] { octave = std::min(7, octave + 1); changed(); });
   fUp->tip = "One octave up (arrow up)";
   static const char* mn[3] = {"Piano", "QWERTY", "Pads"};
+  static const Icon* mi[3] = {&kPianoIcon, &kQwertyIcon, &kPadsIcon};
   static const char* mt[3] = {"Piano keys with the letters that play them", "Your computer keyboard: which key plays which note", "Sixteen drum pads: Z X C V, A S D F, Q W E R, 1 2 3 4"};
   for (int i = 0; i < 3; ++i) {
-    fMode[i] = h->add<Button>(mn[i], [this, i] { mode = i; changed(); });
+    fMode[i] = h->add<IconText>(mn[i], mi[i], [this, i] { mode = i; changed(); });
     fMode[i]->tip = mt[i];
     if (i == 0) {
       auto rowsMenu = [this] {
@@ -377,12 +430,14 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
       fRows->tip = "How many rows the piano has";
     }
   }
-  fCompact = h->add<Button>("Compact", [this] { compact = !compact; changed(); });
-  fPin = h->add<Button>("Pin", [this] { pin = !pin; changed(); });
-  fPin->tip = "See-through, without a frame. Drag it by the dots";
-  fHide = h->add<Button>("×", [this] { hide(); });
+  fCompact = h->add<IconText>("Compact", &kCompactIcon, [this] { compact = !compact; changed(); });
+  fPin = h->add<IconText>("Pin", &kPinIcon, [this] { pin = !pin; changed(); });
+  fPin->tip = "Pin: see-through, without a frame. Drag it by the dots";
+  fHide = h->add<IconText>("Hide", &kHideIcon, [this] { hide(); });
   fHide->tip = "Hide the window. Your keys keep playing; the keyboard button in the transport brings it back";
-  for (Button* b : {fScaleMore, fChordMore, fDown, fUp, fRows, fHide}) b->padding(0, 6);
+  for (Button* b : {fScaleMore, fChordMore, fDown, fUp, fRows}) b->padding(0, 6);
+  static_cast<IconText*>(fPin)->bare(true);
+  static_cast<IconText*>(fHide)->bare(true);
   fBody = add<Body>(this);
   fEdge = add<Corner>(this);
   setHidden(true);
@@ -481,12 +536,31 @@ bool KeyPiano::keyEvent(const KeyEvent& e) {
   return true;
 }
 
+void KeyPiano::flow(const std::function<void()>& change) {
+  Window* w = window();
+  const bool was = !hidden();
+  if (!fHeld.empty()) releaseAll();
+  sk_sp<SkPicture> pic = w && was ? w->picture(this) : nullptr;
+  const SkRect r = winRect();
+  change();
+  changed();
+  if (onState) onState();
+  if (!w || was == !hidden()) return;
+  const SkRect to = buttonRect ? buttonRect() : SkRect::MakeEmpty();
+  if (Tween::instant || to.isEmpty()) { if (fGenie) fGenie->stop(); return; }
+  if (!fGenie) fGenie = parent()->add<Genie>();
+  if (was) fGenie->start(this, pic, r, to, true);
+  else { pic = w->picture(this); fGenie->start(this, pic, winRect(), to, false); }
+}
+
 void KeyPiano::toggle() {
-  if (active() && !shown) shown = true;
-  else {
-    on = !on;
-    if (on) { power = true; shown = true; } else if (!fCaps) releaseAll();
-  }
+  flow([this] {
+    if (active() && !shown) shown = true;
+    else {
+      on = !on;
+      if (on) { power = true; shown = true; } else if (!fCaps) releaseAll();
+    }
+  });
   if (on && window()) {
     song::Song* S = fA->song();
     const std::vector<std::string> t = targets();
@@ -494,8 +568,6 @@ void KeyPiano::toggle() {
     if (S && !t.empty()) for (auto& k : S->tracks) if (k.id == t[0]) name = k.name;
     window()->notify(name.empty() ? "Keyboard piano on: select an instrument track to play it." : "Keyboard piano on: playing " + name + ".", 0);
   }
-  changed();
-  if (onState) onState();
 }
 
 void KeyPiano::setPower(bool v) {
@@ -514,8 +586,7 @@ void KeyPiano::capsLock(bool lit) {
 }
 
 void KeyPiano::hide() {
-  shown = false;
-  changed();
+  flow([this] { shown = false; });
   if (window()) window()->notify("Your keys still play. The keyboard button in the transport shows the window again.", 0);
 }
 
@@ -558,7 +629,6 @@ void KeyPiano::moveTo(float x, float y, bool snap) {
 void KeyPiano::refresh() {
   if (window()) fSizedFor = window()->size();
   setHidden(!active() || !shown);
-  const bool bare = compact || pin;
   if (!active() || !window()) return;
   fPower->setOn(power, false);
   const char* sn = kp::scales()[cfg.scale].name;
@@ -573,24 +643,46 @@ void KeyPiano::refresh() {
   fInfo->setText(!power ? "off: keys play nothing" : name + " · " + noteLabel(octave * 12) + " to " + noteLabel(octave * 12 + 31) + (fCaps ? " · Caps Lock" : ""));
   fOct->setText(noteLabel(octave * 12));
   for (int i = 0; i < 3; ++i) fMode[i]->setOn(mode == i);
-  fCompact->setText(compact ? "Full size" : "Compact");
-  fCompact->tip = compact ? "Full size: back to the big keyboard" : "Compact: a thin strip with only the keys";
   fPin->setOn(pin);
-  // the size: the keys give it, a wide head may ask for more; never more than the window has
+  // the size: the keys give it, a wide head may ask for more; never more than the window has. Pinned or compact there is no
+  // head, only a tab at the top right with the handle and the pin (Ilja, 7 Dec 2026)
+  const bool bare = this->bare();
   const SkSize v = window()->size();
-  const float pad = compact ? 0 : 10, headH = bare ? 22 : 30;
+  const float pad = compact ? 0 : 10, headH = bare ? 24 : 38;
   SkSize b = bodySize();
   const float k = std::min({1.f, (v.width() - 12 - 2 * pad) / b.width(), (v.height() - 12 - 2 * pad - headH) / b.height()});
   b = {b.width() * k, b.height() * k};
   const bool scaleBtns = !bare && mode != 2;
   for (View* w : {(View*)fScale, (View*)fScaleMore, (View*)fChord, (View*)fChordMore}) w->setHidden(!scaleBtns);
-  for (View* w : {(View*)fPower, (View*)fDown, (View*)fOct, (View*)fUp, (View*)fMode[0], (View*)fMode[1], (View*)fMode[2], (View*)fRows}) w->setHidden(bare);
-  const float need = bare ? 210 : mode == 2 ? 470 : 690;
+  for (View* w : {(View*)fPower, (View*)fMode[0], (View*)fMode[1], (View*)fMode[2], (View*)fRows, (View*)fHide}) w->setHidden(bare);
+  for (View* w : {(View*)fDown, (View*)fOct, (View*)fUp}) w->setHidden(bare || mode == 2);  // the pads have no octave
+  fCompact->setHidden(pin && !compact);
+  // small keys: the words of the buttons go, their icons stay
+  auto textW = [](Button* t) { return t->label()->measure(1e4f, false, 0, false).width(); };
+  const float names = mode == 2 ? 0 : textW(fScale) + textW(fChord), words = (mode == 2 ? 460 : 665) + names, icons = (mode == 2 ? 320 : 458) + names;
+  fIconsOnly = !bare && b.width() + 2 * pad < words;
+  for (Button* w : {fMode[0], fMode[1], fMode[2]}) static_cast<IconText*>(w)->bare(fIconsOnly);
+  fCompact->setText(compact ? "Full size" : "Compact");
+  fCompact->tip = compact ? "Full size: back to the big keyboard" : "Compact: only the keys, without a frame";
+  static_cast<IconText*>(fCompact)->bare(fIconsOnly);
+  for (Button* w : {fCompact, fPin}) YGNodeStyleSetMinHeight(w->node(), bare ? 20 : 26);
+  static_cast<Grip*>(fGrip)->wide = bare;
+  fGrip->width(bare ? 19 : 14);
+  const float need = bare ? 0 : fIconsOnly ? icons : words;
   const float W = std::max(b.width() + 2 * pad, std::min(need, v.width() - 12));
   fInfo->setHidden(bare || W < need + 120);
   absAt(this, std::max(0.f, px), std::max(0.f, py), W, b.height() + 2 * pad + headH);
-  absAt(fHead, pad ? pad : 6, bare ? 0 : 5, W - 2 * (pad ? pad : 6), headH - (bare ? 0 : 3));
-  absAt(fBody, (W - b.width()) / 2, headH + (pad ? pad / 2 + 2 : 0), b.width(), b.height());
+  if (bare) {
+    absAt(fHead, 0, 0, YGUndefined, headH);
+    YGNodeStyleSetPosition(fHead->node(), YGEdgeLeft, YGUndefined);
+    YGNodeStyleSetPosition(fHead->node(), YGEdgeRight, 10);
+    fHead->padding(0, 7);
+  } else {
+    absAt(fHead, pad, 5, W - 2 * pad, headH - 8);
+    YGNodeStyleSetPosition(fHead->node(), YGEdgeRight, YGUndefined);
+    fHead->padding(0, 0);
+  }
+  absAt(fBody, (W - b.width()) / 2, headH + pad * (bare ? 1 : 0.7f), b.width(), b.height());
   absAt(fEdge, W - 16, b.height() + 2 * pad + headH - 16, 16, 16);
   if (px < 0) { px = (v.width() - W) / 2; py = std::max(0.f, v.height() - (b.height() + 2 * pad + headH) - 170); }
   px = std::clamp(px, 0.f, std::max(0.f, v.width() - W));
@@ -602,11 +694,19 @@ void KeyPiano::refresh() {
 }
 
 void KeyPiano::paint(SkCanvas* c, const Ctx& x) {
-  const SkRect b = bounds();
-  if (pin) { c->drawRoundRect(b, 10, 10, fillP(withAlpha(x.th.panel, 0.32f))); return; }
+  SkRect b = bounds();
+  if (bare()) {  // the keys and nothing around them; the head draws its tab
+    b.fTop += 24;
+    if (compact) c->drawRoundRect(b, 8, 8, fillP(pin ? withAlpha(x.th.panel, 0.32f) : 0xe00a0b0e));
+    else c->drawRoundRect(b, 10, 10, fillP(withAlpha(x.th.panel, 0.32f)));
+    return;
+  }
   c->drawRoundRect(b, 10, 10, fillP(x.th.panel));
   c->drawRoundRect(b.makeInset(0.5f, 0.5f), 10, 10, lineP(x.th.line));
 }
+
+// beside the tab there is nothing: a press there belongs to what is behind it
+bool KeyPiano::hitSelf(SkPoint p) const { return !bare() || p.y() >= 24; }
 
 std::vector<MenuItem> KeyPiano::scaleMenu() {
   std::vector<MenuItem> m;

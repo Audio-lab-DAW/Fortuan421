@@ -426,6 +426,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
   fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
   fKeys->onState = [this] { fArr->frameStateChanged(); };
+  fKeys->buttonRect = [this] { return fArr->keysButton(); };
   fKeys->apply(fFrame->prefs.text("keyboard.state"));
   fArr->pianoRoll()->newInstrument = [this](const char* type, const char* name, const char* label, const std::function<void(fm::Value&)>& more) {
     return cmds::addInstrumentTrack(*this, type, label, [&](fm::Value& t) {

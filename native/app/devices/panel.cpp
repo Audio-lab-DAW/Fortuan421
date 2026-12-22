@@ -18,12 +18,14 @@
 #include <unordered_map>
 #include <utility>
 
+#include "core/safe_text.h"
 #include "core/text.h"
 #include "devices/track_pick.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
+#include "include/utils/SkParsePath.h"
 #include "modules/skparagraph/include/Paragraph.h"
 #include "song/engine.h"
 #include "yoga/Yoga.h"
@@ -83,6 +85,18 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
     c->drawCircle(b.centerX(), b.centerY(), rad, line(withAlpha(pageC(SK_ColorWHITE), 0.1f), 1));
   }
   SkRect r = SkRect::MakeXYWH(b.centerX() - 5.5f, b.centerY() - 5.5f, 11, 11);
+  if (word) {
+    const SkFont f = x.text.inter(700, 7.5f);
+    const std::string w = word;
+    float tw = -0.7f;
+    for (char ch : w) tw += utf8::width(f, {&ch, 1}) + 0.7f;
+    r.offset(0, -4.5f);
+    SkPaint t;
+    t.setAntiAlias(true);
+    t.setColor(ink);
+    float at = b.centerX() - tw / 2;
+    for (char ch : w) { utf8::draw(c, {&ch, 1}, at, r.centerY() + 12, f, t); at += utf8::width(f, {&ch, 1}) + 0.7f; }
+  }
   SkPaint p = line(ink, 1.5f);
   switch (fIcon) {
     case Power: {
@@ -598,6 +612,51 @@ void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
 }
 
 namespace {
+// Fractal's own title (Ilja, 7 Dec 2026): heavy italic letters cut into five thin slices, every other one moved a little, over a
+// measuring scale with a longer tick every fifth; no glow, a darker blue. The letters are Inter Black Italic (OFL) as a path.
+constexpr SkColor kFractalBlue = 0xff36a6e6;
+void fractalTitle(SkCanvas* c, float cx, float cy, float room, SkColor col, float alpha) {
+  static const SkPath letters = SkParsePath::FromSVGString(
+      "M0.02 15.6 2.01 3.6H10.46L10.02 6.22H4.83L4.38 8.93H9.06L8.63 11.49H3.96L3.28 15.6ZM11.96 15.6 13.95 3.6H19.12Q20.46 3"
+      ".6 21.38 4.08Q22.3 4.57 22.71 5.48Q23.12 6.4 22.91 7.67Q22.7 8.96 21.98 9.85Q21.26 10.73 20.15 11.18Q19.04 11.64 17.67"
+      " 11.64H14.58L15 9.11H17.43Q18.01 9.11 18.45 8.96Q18.88 8.82 19.15 8.5Q19.43 8.19 19.51 7.67Q19.64 6.91 19.21 6.56Q18.7"
+      "8 6.21 17.91 6.21H16.77L15.21 15.6ZM18.45 15.6 16.43 10.09H19.9L22 15.6ZM24.88 15.6 30.76 3.6H35.21L37.25 15.6H33.69L3"
+      "3.07 10.94Q32.87 9.43 32.75 7.8Q32.62 6.17 32.53 4.55H33.27Q32.67 6.17 32.05 7.8Q31.44 9.43 30.75 10.94L28.65 15.6ZM28"
+      ".14 13.3 28.54 10.86H35.15L34.75 13.3ZM46.43 15.76Q44.94 15.76 43.81 15.19Q42.68 14.62 42.04 13.51Q41.41 12.41 41.41 1"
+      "0.81Q41.41 9.31 41.88 7.97Q42.35 6.64 43.24 5.62Q44.12 4.59 45.36 4.01Q46.6 3.43 48.13 3.43Q49.26 3.43 50.18 3.73Q51.1"
+      "1 4.03 51.76 4.61Q52.41 5.18 52.73 6.03Q53.06 6.87 52.99 7.98H49.69Q49.7 7.59 49.62 7.28Q49.53 6.96 49.33 6.74Q49.12 6"
+      ".51 48.82 6.39Q48.51 6.27 48.09 6.27Q47.23 6.27 46.6 6.68Q45.96 7.09 45.54 7.76Q45.13 8.44 44.92 9.24Q44.72 10.03 44.7"
+      "2 10.81Q44.72 11.52 44.94 11.99Q45.16 12.46 45.59 12.69Q46.02 12.93 46.64 12.93Q47.12 12.93 47.53 12.8Q47.93 12.68 48."
+      "26 12.46Q48.59 12.23 48.82 11.92Q49.05 11.6 49.17 11.22H52.48Q52.29 11.98 51.8 12.78Q51.32 13.58 50.55 14.25Q49.79 14."
+      "93 48.75 15.35Q47.71 15.76 46.43 15.76ZM56.57 6.22 57.01 3.6H67.43L67 6.22H63.41L61.86 15.6H58.6L60.16 6.22ZM68.57 15."
+      "6 74.45 3.6H78.89L80.94 15.6H77.38L76.76 10.94Q76.56 9.43 76.43 7.8Q76.31 6.17 76.22 4.55H76.96Q76.36 6.17 75.74 7.8Q7"
+      "5.12 9.43 74.44 10.94L72.34 15.6ZM71.83 13.3 72.23 10.86H78.84L78.43 13.3ZM84.38 15.6 86.37 3.6H89.63L88.07 12.97H92.9"
+      "2L92.49 15.6Z").value_or(SkPath());
+  constexpr float W = 124, H = 22, y0 = 2.9f, h = 13.2f / 5;
+  const float k = std::min(1.f, room / W);
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(withAlpha(col, alpha));
+  c->save();
+  c->translate(cx - H * k / 2, cy + W * k / 2);
+  c->rotate(-90);
+  c->scale(k, k);
+  for (int i = 0; i < 5; ++i) {
+    c->save();
+    c->clipRect(SkRect::MakeXYWH(0, y0 + i * h, W, h - 0.45f), true);
+    c->translate(i % 2 ? 1.9f : 2.6f, 0);
+    c->drawPath(letters, p);
+    c->restore();
+  }
+  SkPathBuilder t;
+  for (int i = 0; i < 31; ++i) t.moveTo(2 + i * 4.f, 21.6f).lineTo(2 + i * 4.f, 21.6f - (i % 5 ? 1.7f : 3.2f));
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(0.8f);
+  p.setColor(withAlpha(col, 0.55f * alpha));
+  c->drawPath(t.detach(), p);
+  c->restore();
+}
+
 // the side rail: the device colour faintly behind, a hairline at its right, the name sideways (read bottom to top)
 // in the room between the top and bottom buttons
 class DeviceRail : public View {
@@ -620,6 +679,7 @@ class DeviceRail : public View {
     float top = fr.top(), bot = fr.bottom();
     float len = bot - top - 12;
     if (len < 20) return;
+    if (wordmark) { fractalTitle(c, b.centerX(), (top + bot) / 2, len, fCol, *fOn ? 1.f : 0.45f); return; }
     auto para = x.text.paragraph(fName, x.th.fs2, withAlpha(pageC(0xffe6e8ee), *fOn ? 1.f : 0.45f), 1000, true);
     // a long name is written smaller, never cut (task CTX)
     const float w = para->getMaxIntrinsicWidth() + 1, k = std::min(1.f, len / w);
@@ -635,6 +695,7 @@ class DeviceRail : public View {
   }
   std::string describe() const override { return "rail " + fName; }
   const View* room = nullptr;  // the spacer the name stands in
+  bool wordmark = false;  // Fractal: its own title
 
  private:
   std::string fName;
@@ -815,7 +876,8 @@ void DevicePanel::build() {
   clips = true;
   row();
   // ---- task WLP: the side rail (the web device's left column): power, the name sideways, remove
-  auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fD.color, &fS.on);
+  const bool fractal = fS.type == "crk" && fS.pad < 0;
+  auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fractal ? kFractalBlue : fD.color, &fS.on);
   rail->width(kRailW).alignItems(1).padding(5, 0).gap(2);
   if (!fS.inst && fHost && fHost->drag) rail->tip = "Drag to move this device along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy";
   fPower = rail->add<IconButton>(IconButton::Power, [this] {
@@ -851,6 +913,7 @@ void DevicePanel::build() {
   View* room = rail->add<View>();
   room->grow(1);
   rail->room = room;
+  rail->wordmark = fractal;
   if (fHost && fHost->change) {
     auto* ch = rail->add<IconButton>(IconButton::Change, [this] { fHost->change(fS.id); },
                                      std::string("Change: try other ") + (fS.inst ? "instruments on this track" : "effects in this place of the chain") +

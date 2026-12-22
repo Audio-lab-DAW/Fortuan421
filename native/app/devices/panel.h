@@ -185,6 +185,7 @@ class IconButton : public ui::View {
   bool shift = false;  // Shift was down at the click
   bool disc = false;  // task WLP: the side rail's round button face
   int count = 0;      // a small number at its corner
+  const char* word = nullptr;  // a small word under the icon (MAP)
   SkColor lit = 0;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;

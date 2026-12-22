@@ -1116,6 +1116,7 @@ void ArrangeScreen::buildBottom() {
   kb->onFn = [this] { return cmdOn && cmdOn("view.keyboard"); };
   kb->tip = "Computer keyboard piano";
   kb->cmd = "view.keyboard";
+  fKeysB = kb;
   // tempo, metronome, position, time
   fTempo = bar->add<TempoLcd>();
   fTempo->step = 0.5;

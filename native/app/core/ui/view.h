@@ -23,6 +23,7 @@
 #include "platform/platform.h"
 
 class SkCanvas;
+class SkPicture;
 class SkSurface;
 typedef struct YGNode* YGNodeRef;
 
@@ -337,6 +338,7 @@ class Window {
     std::function<void(float)> changed;
   } floating;
   std::function<void()> onLaidOut;  // after every layout, frames are set
+  sk_sp<SkPicture> picture(View* v);  // how v looks now, in device pixels (v.outset around it), for an animation after it is gone
   bool drawingAll() const { return fDrawAll; }  // this draw paints the whole window
 
   // ---- used by View
