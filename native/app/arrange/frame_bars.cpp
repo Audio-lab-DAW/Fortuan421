@@ -800,7 +800,7 @@ void ArrangeScreen::buildBottom() {
   stopB->litTop = 0xff9da1aa;
   stopB->litBot = 0xff7c808a;
   stopB->tip = "Stop. Press again to go to the start";
-  auto* playB = tbtn(&kPlay, 0xff3ecf8e, [this] { togglePlay(); });
+  auto* playB = tbtn(&kPlay, 0xff3ecf8e, [this] { playButton(); });
   fPlayBtn = playB;
   playB->litTop = SkColorSetARGB(70, 62, 207, 142);
   playB->tip = "Play / stop (Space)";

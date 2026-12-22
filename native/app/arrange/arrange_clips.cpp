@@ -4,6 +4,8 @@
 
 #include <algorithm>
 
+#include "pianoroll/piano_roll.h"
+
 namespace fn::ui {
 
 void ArrangeScreen::layoutMode() {
@@ -56,15 +58,26 @@ void ArrangeScreen::toSlot(const std::string& clipId) {
     if (!song::Session::isDock(s) && !fSong->ses.slot(track, s.id)) { scene = s.id; break; }
   if (scene.empty()) scene = fSong->addScene("");
   if (scene.empty() || !fSong->slotFromClip(clipId, scene, false)) return;
-  edited(false);
+  hEdited(false);
   if (window()) window()->notify("Copied to the Clips view", 0);
 }
 
 void ArrangeScreen::toDock(const std::string& clipId) {
   if (!fSong || fSong->dockClip(clipId).empty()) return;
   setDock(true);
-  edited(false);
+  hEdited(false);
   if (window()) window()->notify("Parked in the loop dock", 0);
+}
+
+bool ArrangeScreen::hEditSlot(const std::string& track, const std::string& scene) {
+  const song::SlotClip* c = fSong ? fSong->ses.slot(track, scene) : nullptr;
+  if (!c) return false;
+  if (!c->midi) {
+    if (window()) window()->notify("Audio clips are edited in the arrangement: place the clip, edit it, then capture it back.", 0);
+    return false;
+  }
+  selectTrack(fSong->trackIndex(track));
+  return fPiano->openClip(c->id);
 }
 
 }  // namespace fn::ui

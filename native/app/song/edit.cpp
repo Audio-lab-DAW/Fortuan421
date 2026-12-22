@@ -257,6 +257,21 @@ bool Song::setFades(const std::string& id, double fi, double fo, bool live) {
   return done(t, live);
 }
 
+void cutClip(const Value& c, double loc, Value& a, Value& b) {
+  const double len = num(c.get("len"), 4);
+  a = b = without(without(c, "rg"), "rgL");
+  b = with(b, "id", Str(rid()));
+  b = with(b, "start", N(num(c.get("start")) + loc));
+  b = with(b, "len", N(len - loc));
+  b = with(b, "off", N(num(c.get("off")) + loc));
+  a = with(a, "len", N(loc));
+  if (!isMidi(c)) {
+    a = with(with(a, "fo", N(0)), "fi", N(std::min(num(c.get("fi")), loc)));
+    b = with(with(b, "fi", N(0)), "fo", N(std::min(num(c.get("fo")), len - loc)));
+  }
+  splitEnv(a, b, loc);
+}
+
 int Song::splitClips(const std::vector<std::string>& ids, double at) {
   fm::Tx t = fStore.begin("Split");
   Value T = t.root().get("tracks");
@@ -268,17 +283,8 @@ int Song::splitClips(const std::vector<std::string>& ids, double at) {
       double s = num(c.get("start")), len = num(c.get("len"), 4), loc = at - s;
       bool pick = std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end();
       if (!pick || loc <= 0.01 || loc >= len - 0.01) { out.push_back(c); continue; }
-      Value a = without(without(c, "rg"), "rgL"), b = a;
-      b = with(b, "id", Str(rid()));
-      b = with(b, "start", N(at));
-      b = with(b, "len", N(len - loc));
-      b = with(b, "off", N(num(c.get("off")) + loc));
-      a = with(a, "len", N(loc));
-      if (!isMidi(c)) {
-        a = with(with(a, "fo", N(0)), "fi", N(std::min(num(c.get("fi")), loc)));
-        b = with(with(b, "fi", N(0)), "fo", N(std::min(num(c.get("fo")), len - loc)));
-      }
-      splitEnv(a, b, loc);
+      Value a, b;
+      cutClip(c, loc, a, b);
       out.push_back(a);
       out.push_back(b);
       any = true;

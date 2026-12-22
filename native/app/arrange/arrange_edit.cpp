@@ -682,6 +682,8 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   if (!k.midi) drawWarp(c, x, k, r, top);
   if (!k.midi && fS->clipDecor) fS->clipDecor(c, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
   c->restore();
+  // the track plays a launched clip: its song clips are silent, drawn faded until it goes back to the song
+  if (fS->fLaunch.state(t.id)) c->drawRRect(rr(r, 4), fillP(withAlpha(0xff1e2023, 0.68f)));
   // later repeats: a small notch on the seam
   if (later) c->drawRect(SkRect::MakeXYWH(r.left() - 0.5f, r.top(), 1, 5), fillP(withAlpha(0xff000000, 0.6f)));
   c->drawRRect(rr(r, 4), [&] { SkPaint p = lineP(seld ? 0xfff1f2f5 : withAlpha(mix(base, 0xffffffff, 0.75f), dim ? 0.5f : 0.85f)); p.setAntiAlias(true); return p; }());
@@ -1964,8 +1966,11 @@ void ArrangeScreen::prepareWarps() {
   fSong->warpWav.clear();
   const std::string dir = fWorkDir + "/warp";
   std::error_code ec;
-  for (const song::Track& t : fSong->tracks)
-    for (const song::Clip& c : t.clips) {
+  std::vector<const song::Clip*> all;  // the song's clips and the launcher's
+  for (const song::Track& t : fSong->tracks) for (const song::Clip& c : t.clips) all.push_back(&c);
+  for (const auto& [track, row] : fSong->ses.slots) for (const auto& [scene, c] : row) all.push_back(&c);
+  for (const song::Clip* pc : all) {
+      const song::Clip& c = *pc;
       std::string key;
       if (fSong->warpJob(c, fWorkDir + "/audio", "", key).empty()) continue;
       char h[24];

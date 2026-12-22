@@ -74,6 +74,8 @@ class Engine {
   virtual void autoBase(const std::string& json) { lastBase = json; }
   std::string lastAuto, lastAutoParams, lastBase, lastParams;
   uint64_t autosSent = 0;
+  // a launch was refused after all and the scene has to be loaded again (asked once a frame; reading it clears it)
+  virtual bool takeReload() { return false; }
   // task NBM: the engine's status as one JSON object (render time, callbacks, overloads, device); "" when it has none.
   // Takes the engine's locks: the benchmark asks at step edges only, never per frame.
   virtual std::string statusJson() { return ""; }

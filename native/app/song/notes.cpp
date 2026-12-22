@@ -23,9 +23,7 @@ double r6(double d) { return std::round(d * 1e6) / 1e6; }
 
 std::vector<Song::ENote> Song::clipNotes(const std::string& id) const {
   std::vector<ENote> r;
-  int ti, ci;
-  if (!findClip(id, ti, ci)) return r;
-  Value A = value().get("tracks").at(ti).get("clips").at(ci).get("notes");
+  Value A = clipValue(id).get("notes");
   for (size_t i = 0; i < A.size(); ++i) {
     Value n = A.at(i);
     ENote e;
@@ -66,6 +64,15 @@ fm::Value Song::notesValue(const std::vector<ENote>& in, double* endOut) {
 
 bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live, const char* label) {
   int ti, ci;
+  if (std::string st, ss; findSlot(id, st, ss)) {  // a launcher slot's loop, grown to whole bars like a song clip
+    fm::Tx t = tx(label, live);
+    double end = 0;
+    Value c = with(slotValue(st, ss), "notes", notesValue(ns, &end));
+    const double off = num(c.get("off")), len = num(c.get("len"), 4);
+    if (end > off + len + 1e-9) c = with(c, "len", N(std::ceil((end - off) / 4 - 1e-9) * 4));
+    t.set(slotPath(st, ss), c);
+    return done(t, live);
+  }
   if (!findClip(id, ti, ci)) return false;
   fm::Tx t = tx(label, live);
   fm::Path cp{Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)};
@@ -105,6 +112,13 @@ bool Song::editTrack(int ti, const char* label, const std::function<bool(fm::Val
 
 bool Song::editClip(const std::string& id, const char* label, const std::function<bool(fm::Value&)>& f) {
   int ti, ci;
+  if (std::string st, ss; findSlot(id, st, ss)) {
+    fm::Tx t = tx(label, false);
+    Value v = slotValue(st, ss);
+    if (!f(v)) return false;
+    t.set(slotPath(st, ss), v);
+    return done(t, false);
+  }
   if (!findClip(id, ti, ci)) return false;
   fm::Tx t = tx(label, false);
   Value v = t.root().get("tracks").at(ti).get("clips").at(ci);
@@ -149,6 +163,7 @@ int Song::unlinkClips(const std::vector<std::string>& ids) {
 
 fm::Value Song::clipValue(const std::string& id) const {
   int ti, ci;
+  if (std::string st, ss; findSlot(id, st, ss)) return slotValue(st, ss);
   if (!findClip(id, ti, ci)) return Value();
   return value().get("tracks").at(ti).get("clips").at(ci);
 }

@@ -96,13 +96,15 @@ class ThalEngine : public Engine {
   }
   bool loading() const override { return fLoading; }
   bool launch(const std::string& track, const std::string& node, double at) override {
-    auto esc = [](const std::string& in) { std::string o; for (char ch : in) { if (ch == '"' || ch == '\\') o += '\\'; o += ch; } return o; };
     char a[48];
     std::snprintf(a, sizeof a, "%.6f", at);
     std::string q = "{\"cmd\":\"clips\",\"n\":\"" + esc(track) + "\",\"node\":\"" + esc(node) + "\",\"at\":" + a + "}";
-    post([q] { thal::command(q); });  // engine thread (the UI thread never enters the engine lock, task NUI13)
+    // through the engine thread (the UI thread never enters the engine lock, task NUI13). It refuses what it cannot swap while playing (a
+    // track with slides, a first audio clip): then the whole scene has to be sent again
+    send(q, [this](const std::string& a) { if (a.find("\"reload\":true") != std::string::npos) fWantsReload = true; });
     return true;
   }
+  bool takeReload() override { return fWantsReload.exchange(false); }
   void setAuto(const std::string& list, const std::string& params) override {
     ++autosSent;
     std::string q = "{\"cmd\":\"auto\",\"list\":\"" + esc(list) + "\"}", p;
@@ -457,6 +459,7 @@ class ThalEngine : public Engine {
   std::set<std::thread::id> fAskDone;
   std::atomic<double> fProgress{0};
   std::atomic<bool> fLoading{false};
+  std::atomic<bool> fWantsReload{false};
   bool fOpen = false;
   std::mutex fM;
   std::deque<std::function<void()>> fUi;  // to run on the UI thread at the next poll()

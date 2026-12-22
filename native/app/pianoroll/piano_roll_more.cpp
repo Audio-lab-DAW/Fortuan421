@@ -124,6 +124,7 @@ constexpr float kPicTop = 26, kPicGap = 5, kPicBarH = 30, kPicH = 300;
 }  // namespace
 
 void PianoRoll::setHost(bool clip) {
+  if (clip && slotClip) return;  // a slot's loop is not in the timeline
   inClip = clip;
   if (fHostBtn) fHostBtn->setText(inClip ? "Window" : "In clip");
   if (inClip) { link = true; velLane = false; }
@@ -192,9 +193,9 @@ void PianoRoll::place() {
 void PianoRoll::stepsChanged(const char* label) {
   song::Song* S = fS->song();
   if (!S || clipId.empty()) return;
-  int ti, ci;
-  if (!S->findClip(clipId, ti, ci)) return;
-  const auto& c = S->tracks[ti].clips[ci];
+  const song::Clip* k = S->anyClip(clipId);
+  if (!k) return;
+  const song::Clip& c = *k;
   std::vector<pr::Note> ns = pr::stepsNotes(steps, c.off + c.len);
   Value sv = pr::stepsValue(steps);
   fCommitting = true;
@@ -207,7 +208,7 @@ void PianoRoll::stepsChanged(const char* label) {
   notes = S->clipNotes(clipId);
   sel.assign(notes.size(), 0);
   fS->timeline()->dropPictures();
-  fS->edited(true);
+  fS->edited(!slotClip);
   if (fSteps) fSteps->sync();
 }
 
@@ -217,7 +218,7 @@ void PianoRoll::stepsToNormal() {
   S->editClip(clipId, "Make a normal clip", [](Value& cv) { cv = without(cv, "steps"); return true; });
   stepClip = false;
   loadNotes();
-  fS->edited(true);
+  fS->edited(!slotClip);
 }
 
 StepGrid::StepGrid(PianoRoll* r) : fR(r) {
@@ -653,7 +654,7 @@ std::string PianoRoll::settingsJson() const {
   j.set("velLane", velLane);
   j.set("noteSound", noteSound);
   j.set("link", link);
-  j.set("inClip", inClip);
+  j.set("inClip", inClip || fInClipAfter);
   j.set("fold", fold);
   j.set("sliceSelect", sliceSelect);
   j.set("octave", octave);

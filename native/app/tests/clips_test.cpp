@@ -14,7 +14,9 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
+#include "json.h"
 #include "song/engine.h"
 
 namespace fs = std::filesystem;
@@ -65,6 +67,19 @@ class RecEngine : public song::Engine {
  private:
   std::unique_ptr<song::Engine> fIn;
 };
+// the clips a node text holds: start, length, how many notes (audio clips: how many files)
+struct NodeClip { double s, l; size_t n; };
+std::vector<NodeClip> clipsOf(const std::string& node) {
+  fm::Value v;
+  std::string err;
+  std::vector<NodeClip> r;
+  if (!fm::json::Reader(node.data(), node.size(), {}).parse(v, err)) return r;
+  fm::Value c = v.get("clips"), a = v.get("aclips");
+  for (size_t i = 0; i < c.size(); ++i) r.push_back({c.at(i).get("s").num(), c.at(i).get("l").num(), c.at(i).get("notes").size()});
+  for (size_t i = 0; i < a.size(); ++i) r.push_back({a.at(i).get("at").num(), a.at(i).get("dur").num(), 1});
+  return r;
+}
+bool playsAt(const std::string& node, double beat) { for (auto& c : clipsOf(node)) if (beat >= c.s - 1e-6 && beat < c.s + c.l - 1e-6) return true; return false; }
 std::unique_ptr<song::Engine> makeRec() { return std::make_unique<RecEngine>(); }
 }  // namespace
 
@@ -195,19 +210,26 @@ int main(int argc, char** argv) {
   // stop one track at the next bar
   gLog.clear();
   click(winOf(G, G->stopRect(c0)));
-  check(gLog.size() == 1 && gLog[0].node.find("\"notes\":[]") != std::string::npos, "the stop button sends an empty clip list");
+  check(gLog.size() == 1 && playsAt(gLog[0].node, L.state(tid[0])->at - 0.5) && !playsAt(gLog[0].node, L.state(tid[0])->at + 0.5), "Stop: the clip plays up to the bar line and nothing after it");
   for (int i = 0; i < 400 && !L.state(tid[0])->playing.empty(); ++i) frame();
   check(L.state(tid[0])->playing.empty(), "the track is silent after the stop point");
   // back to the song
   gLog.clear();
-  check(L.back(tid[1], A->beatNow()) && gLog.size() == 1 && gLog[0].node == S->trackClipsJson(tid[1]) && gLog[0].node.find("\"clips\":[") != std::string::npos, "back to the song sends the track's own clips");
+  check(L.back(tid[1], A->beatNow()) && gLog.size() == 1 && playsAt(gLog[0].node, L.state(tid[1])->at - 0.5), "back to the song: the clip plays up to the bar line");
+  const double songFrom = L.state(tid[1])->at;
   for (int i = 0; i < 400 && L.state(tid[1]); ++i) frame();
+  check(gLog.back().at >= songFrom && A->playing(), "the song takes over at the bar line");
   check(!L.state(tid[1]), "after the hand-back the track is not launched any more");
   check(L.launchScene(sceneId, A->beatNow()) == 2, "a scene launches every track that has a slot in it");
   L.stopAll(A->beatNow());
   // scenes from the sections
   const size_t sc0 = S->ses.scenes.size();
   check(S->scenesFromSections() == 17 && S->ses.scenes.size() == sc0 + 17, "scenes from the 17 sections");
+  {
+    size_t filled = 0, sum = 0;
+    for (size_t i = sc0; i < S->ses.scenes.size(); ++i) { size_t k = 0; for (auto& [t, row] : S->ses.slots) k += row.count(S->ses.scenes[i].id); filled += k > 0; sum += k; }
+    check(filled >= 15 && sum > 100, "the scenes hold their sections' clips (" + std::to_string(sum) + " clips in " + std::to_string(filled) + " scenes)");
+  }
   S->undo();
   check(S->ses.scenes.size() == sc0, "that is one undo step");
   A->setMode(ui::ArrangeScreen::Mode::Clips);
@@ -242,6 +264,165 @@ int main(int argc, char** argv) {
     A->window()->closeLayer(A->window()->topLayer());
     settle(0.1);
   }
+  // ---- launching on the beat, song loops, options, follow actions (the plan the engine gets)
+  {
+    A->stop();
+    L.reset();
+    A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+    const std::string a = tid[0];
+    const std::string s2 = S->ses.scenes.back().id;
+    check(S->slotFromClip(cid[0], s2, false) && S->setSlotLen(a, s2, 4) && S->setSlotLen(a, sceneId, 8), "two loops on one track");
+    A->play(0);
+    settle(0.2);
+    gLog.clear();
+    check(L.launch(a, sceneId, A->beatNow()), "a loop is launched over the playing song");
+    const double p0 = L.state(a)->at;
+    const std::string songNode = S->trackClipsJson(a);
+    check(playsAt(gLog.back().node, p0) && playsAt(gLog.back().node, p0 - 0.1) == playsAt(songNode, p0 - 0.1), "the song's clips play on up to the launch point");
+    while (L.state(a)->playing.empty()) frame();
+    settle(0.8);
+    gLog.clear();
+    check(L.launch(a, s2, A->beatNow()), "a second loop on the same track");
+    const double p1 = L.state(a)->at;
+    bool gap = false;
+    for (double b = p0; b < p1 + 8; b += 0.25) gap |= !playsAt(gLog.back().node, b);
+    check(!gap, "the first loop plays without a gap until the second takes over");
+    check(std::fabs(std::fmod(p1 - L.state(a)->sinceQ, 4)) < 1e-6 && std::fabs(L.state(a)->sinceQ - (p1 - std::fmod(std::fmod(p1 - p0, 8), 4))) < 1e-6, "Continue keeps the place in the loop");
+    // an edit that loads the scene again keeps the launched tracks
+    S->setTrackFlag(0, "mute", true);
+    A->edited(true);
+    check(L.state(a) && L.state(a)->queued == s2 && !S->playClips[a].empty() && S->sceneJson(48000, "", true) != S->sceneJson(48000, ""), "a reload keeps what is launched, an export never has it");
+    S->undo();
+    A->edited(true);
+    while (L.state(a)->queued == s2) frame();
+    // a long play never runs out of clips
+    L.update(300);
+    check(playsAt(gLog.back().node, 330) && playsAt(gLog.back().node, 500), "a long play is fed on without a gap");
+    L.jumped(A->beatNow());
+    // own quantise, From start and Synced
+    S->setSlotKey(a, sceneId, "q", fm::Value::num(4));
+    S->setSlotKey(a, sceneId, "lg", fm::Value::str("start"));
+    L.launch(a, sceneId, 5);
+    check(L.state(a)->at == 16 && L.state(a)->sinceQ == 16, "its own quantise and From start");
+    S->setSlotKey(a, sceneId, "lg", fm::Value::str("sync"));
+    L.launch(a, sceneId, 5);
+    check(L.state(a)->sinceQ == 0, "Synced counts from bar 1");
+    S->setSlotKey(a, sceneId, "q", fm::Value());
+    S->setSlotKey(a, sceneId, "lg", fm::Value());
+    // inside a song loop a launch point past its end lands after the wrap
+    A->stop();
+    L.reset();
+    S->setLoop(true, 0, 8);
+    L.transport = true;
+    L.update(6);
+    gLog.clear();
+    L.launch(a, s2, 6);
+    check(L.state(a)->at == 0 && L.state(a)->pass == 1 && playsAt(gLog.back().node, 0.5), "a launch in the loop's last bar starts at its first beat");
+    L.update(7.9);
+    check(L.state(a)->playing.empty(), "not before the wrap");
+    L.update(0.1);
+    check(L.state(a)->playing == s2, "after the wrap it plays");
+    S->setLoop(false, 0, 8);
+    // follow actions
+    L.reset();
+    L.random = [] { return 0.9; };
+    S->setSlotFollow(a, s2, "next", "stop", 50, 2);
+    L.launch(a, s2, 8);
+    L.update(8.2);
+    const song::LaunchState* f = L.state(a);
+    check(f->at == 12, "waits for the bar");
+    L.update(12.1);
+    check(f->playing == s2 && f->stopQ && f->at == 20, "after 2 loops the chance misses: the second action, Stop");
+    L.random = [] { return 0.1; };
+    L.launch(a, s2, 12.2);
+    L.update(16.1);
+    check(f->queued == sceneId || (!f->queued.empty() && f->queued != s2), "the chance hits: the next clip is queued");
+    S->setSlotFollow(a, s2, "", "", 100, 1);
+    // Toggle, Gate and scenes that let the others play on
+    L.reset();
+    S->setSlotKey(a, s2, "pm", fm::Value::str("tog"));
+    L.press(a, s2, 1); L.update(4.1);
+    L.press(a, s2, 5);
+    check(L.state(a)->stopQ, "Toggle: the second click stops it");
+    S->setSlotKey(a, s2, "pm", fm::Value::str("hold"));
+    L.press(a, s2, 9); L.update(12.1); L.release(13);
+    check(L.state(a)->stopQ, "Gate: it stops when the button is let go");
+    S->setSlotKey(a, s2, "pm", fm::Value());
+    L.launch(a, s2, 17); L.update(20.1);
+    std::string s3 = S->addScene("Solo");
+    S->slotFromClip(cid[1], s3, false);
+    L.launchScene(s3, 21);
+    check(L.state(a)->stopQ, "a scene stops the tracks it has no clip for");
+    L.launch(a, s2, 21); L.update(24.1);
+    S->setSceneKeep(s3, true);
+    L.launchScene(s3, 25);
+    check(!L.state(a)->waiting() && L.state(a)->playing == s2, "\"Other tracks keep playing\" lets them play on");
+    L.random = nullptr;
+    L.transport = false;
+    L.reset();
+    // notes of a slot, place, next scene, capture
+    const std::string slotId = S->ses.slot(a, s2)->id;
+    auto ns = S->clipNotes(slotId);
+    const size_t n0 = ns.size();
+    ns.push_back({1.5, 0.5, 0.9, 72});
+    check(n0 > 0 && S->setClipNotes(slotId, ns, false) && S->ses.slot(a, s2)->notes.size() >= 1 && S->clipNotes(slotId).size() == n0 + 1, "a slot's notes can be edited");
+    const size_t songClips0 = S->tracks[S->trackIndex(a)].clips.size();
+    const double where = S->tracks[S->trackIndex(a)].clips[0].start + 4;
+    check(S->placeSlot(a, s2, where), "a slot is placed in the song");
+    int at = 0, over = 0;
+    for (const song::Clip& k : S->tracks[S->trackIndex(a)].clips) { at += std::fabs(k.start - where) < 1e-6; over += k.start < where + 4 - 1e-6 && k.start + k.len > where + 1e-6; }
+    check(at == 1 && over == 1 && S->tracks[S->trackIndex(a)].clips.size() > songClips0, "what was there is cut away");
+    S->undo();
+    const std::string nx = S->duplicateSlotNext(a, s3);
+    check(nx.empty(), "nothing to duplicate from an empty slot");
+    check(!S->duplicateSlotNext(tid[1], s3).empty(), "duplicate into the next scene");
+    int got = 0;
+    const double c0s = S->tracks[S->trackIndex(a)].clips[0].start;
+    const std::string cap = S->captureScene(c0s + 2, c0s + 6, {a}, "Cap", &got);
+    check(got == 1 && S->ses.slot(a, cap) && S->ses.slot(a, cap)->len == 4, "capture merges a range into one 4 beat loop");
+    check(S->moveSlot(a, cap, cap, false, tid[1]) && S->ses.slot(tid[1], cap) && !S->ses.slot(a, cap), "a clip moves to another track it fits");
+    while (S->ses.scenes.size() > 2) S->deleteScene(S->ses.scenes.back().id);
+    S->clearSlot(a, S->ses.scenes[1].id);
+    A->edited(false);
+  }
+  // the clip box and the keyboard, through real events
+  {
+    A->setMode(ui::ArrangeScreen::Mode::Clips);
+    G->ox = 0; G->invalidate(); settle(0.2);
+    auto CC = G->cols();
+    int k0 = 0;
+    for (size_t k = 0; k < CC.size(); ++k) if (S->tracks[CC[k]].id == tid[0]) k0 = (int)k;
+    A->stop(); L.reset(); L.transport = false;
+    click(winOf(G, G->cellRect(k0, 0)));
+    settle(0.2);
+    ui::ClipBox* B = A->clipsView()->box();
+    check(!B->hidden() && G->selScene == sceneId && L.state(tid[0]) && L.only(), "a click plays the clip and opens its options");
+    shot("clip-box");
+    const std::string sentBefore = gLog.back().node;
+    click(winOf(B->press[1], B->press[1]->bounds()));
+    check(S->ses.slot(tid[0], sceneId)->press == "tog" && B->press[1]->on(), "Toggle is picked in the clip box");
+    click(winOf(B->start[1], B->start[1]->bounds()));
+    check(S->ses.slot(tid[0], sceneId)->takeOver == "start" && gLog.back().node == sentBefore, "From start is picked; the playing loop does not notice");
+    G->focus();
+    app.key({true, false, Key::Down, 0});
+    check(G->selScene == S->ses.scenes[1].id, "the arrow keys move the box");
+    app.key({true, false, Key::Up, 0});
+    app.key({true, false, Key::Enter, 0});
+    app.key({false, false, Key::Enter, 0});
+    check(L.state(tid[0])->stopQ, "Enter presses the clip (Toggle: it stops)");
+    A->stop();
+    SkPoint q = winOf(G, G->cellRect(k0, 0));
+    app.pointer({PointerEvent::Down, q.x(), q.y(), 0, 2, 0});
+    app.pointer({PointerEvent::Up, q.x(), q.y(), 0, 2, 0});
+    settle(0.4);
+    check(A->pianoRoll()->isOpen() && A->pianoRoll()->slotClip && A->pianoRoll()->notes.size() > 0, "a double-click opens the slot's notes");
+    shot("slot-notes");
+    A->pianoRoll()->close();
+    S->setSlotKey(tid[0], sceneId, "pm", fm::Value());
+    S->setSlotKey(tid[0], sceneId, "lg", fm::Value());
+    L.reset();
+    settle(0.2);
+  }
   // clip-only play: Play in the Clips view silences the tracks that are not launched
   {
     A->stop();
@@ -249,10 +430,13 @@ int main(int argc, char** argv) {
     gLog.clear();
     A->setMode(ui::ArrangeScreen::Mode::Clips);
     A->play(0);
-    size_t midi = 0;
-    for (const song::Track& t : S->tracks) if (!t.bus && t.kind != "audio") ++midi;
-    check(gLog.size() == midi && gLog[0].node.find("\"notes\":[]") != std::string::npos, "Play in the Clips view sends silence to every MIDI track (" + std::to_string(gLog.size()) + ")");
+    size_t with = 0, silent = 0;
+    for (const song::Track& t : S->tracks) if (!t.bus && !t.clips.empty()) ++with;
+    for (auto& r : gLog) silent += clipsOf(r.node).empty();
+    check(gLog.size() == with && silent == with, "Play in the Clips view silences every track with song clips (" + std::to_string(gLog.size()) + ")");
+    gLog.clear();
     A->stop();
+    check(gLog.size() == with && !clipsOf(gLog[0].node).empty() && !L.only(), "Stop gives them all back to the song");
     L.reset();
   }
 
@@ -274,11 +458,13 @@ int main(int argc, char** argv) {
   L.stopAll(A->beatNow());
   L.reset();
   click(winOf(A->dock(), dr));
-  check(L.state(tid[0]) && (L.state(tid[0])->playing != "" || L.state(tid[0])->queued != "") && gLog.size() == 1, "a click on a dock loop launches it");
+  check(L.state(tid[0]) && L.state(tid[0])->playing != "" && L.only() && A->playing(), "a click on a dock loop while stopped plays that loop alone");
   for (int i = 0; i < 400 && L.state(tid[0])->playing.empty(); ++i) frame();
   shot("loop-dock-playing");
   click(winOf(A->dock(), dr));
-  check(gLog.size() == 2 && gLog[1].node == S->trackClipsJson(tid[0]), "a second click hands the track back to the song");
+  check(L.state(tid[0])->stopQ, "a second click stops the loop at the next bar");
+  for (int i = 0; i < 400 && A->playing(); ++i) frame();
+  check(!A->playing() && !L.only() && !L.state(tid[0]), "the last loop's end stops the play and the track is back with the song");
   L.reset();
 
   // ---- Live view

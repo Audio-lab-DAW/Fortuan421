@@ -84,6 +84,7 @@ SkRect ClipsCanvas::cellRect(int col, int row) const {
 }
 SkRect ClipsCanvas::sceneRect(int row) const { return SkRect::MakeXYWH(2, kHeadH + row * (kCellH + kGap) - oy, kSceneW - 8, kCellH); }
 SkRect ClipsCanvas::stopRect(int col) const { return SkRect::MakeXYWH(kSceneW + col * (kCellW + kGap) - ox + kCellW - 26, 4, 22, 22); }
+SkRect ClipsCanvas::backRect(int col) const { return stopRect(col).makeOffset(-25, 0); }
 SkRect ClipsCanvas::newSceneRect() const { return SkRect::MakeXYWH(2, kHeadH + (float)rows().size() * (kCellH + kGap) - oy, kSceneW - 8, 26); }
 
 ClipsCanvas::Hit ClipsCanvas::hit(SkPoint p) const {
@@ -93,7 +94,13 @@ ClipsCanvas::Hit ClipsCanvas::hit(SkPoint p) const {
   auto C = cols();
   auto R = rows();
   if (p.y() < kHeadH) {
-    for (size_t i = 0; i < C.size(); ++i) if (stopRect((int)i).contains(p.x(), p.y())) { h.k = K::Stop; h.col = (int)i; }
+    if (p.x() < kSceneW) return h;
+    for (size_t i = 0; i < C.size(); ++i) {
+      const SkRect cr = cellRect((int)i, 0);
+      if (p.x() < cr.left() || p.x() >= cr.right()) continue;
+      h.col = (int)i;
+      h.k = stopRect((int)i).contains(p.x(), p.y()) ? K::Stop : fH->hLauncher().state(S->tracks[C[i]].id) && backRect((int)i).contains(p.x(), p.y()) ? K::Back : K::Head;
+    }
     return h;
   }
   if (newSceneRect().contains(p.x(), p.y())) { h.k = K::NewScene; return h; }
@@ -123,8 +130,13 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
       SkRect cr = cellRect((int)k, (int)r);
       if (cr.right() < kSceneW || cr.left() > bounds().width() || cr.bottom() < kHeadH || cr.top() > bounds().height()) continue;
       const song::Track& t = S->tracks[C[k]];
-      const song::Clip* clip = S->ses.slot(t.id, sid);
+      const song::SlotClip* clip = S->ses.slot(t.id, sid);
       const song::LaunchState* st = fH->hLauncher().state(t.id);
+      const bool picked = t.id == selTrack && sid == selScene, over = fDragging && (int)k == fOverCol && (int)r == fOverRow;
+      struct Ring {  // the selected slot, and the slot a dragged clip would land in
+        SkCanvas* c; SkRect r; bool on; SkColor col;
+        ~Ring() { if (on) { SkPaint p = lineP(col, 2); p.setAntiAlias(true); c->drawRoundRect(r, 4, 4, p); } }
+      } ring{c, cr.makeInset(1, 1), picked || over, over ? withAlpha(0xffffffff, 0.8f) : th.accent};
       if (!clip) { roundRect(c, cr.makeInset(0.5f, 0.5f), 4, fillP(withAlpha(th.panel2, 0.5f))); continue; }
       const bool playing = st && st->playing == sid, queued = st && st->queued == sid;
       SkColor col = clip->midi ? t.color : th.dis;
@@ -133,6 +145,16 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
       miniNotes(c, cr.makeInset(6, 14).makeOffset(0, 4), *clip, withAlpha(playing ? 0xff0b0c10 : 0xffffffff, 0.75f));
       textAt(c, x, std::string(playing ? "■ " : "▶ ") + clipLabel(*clip), cr.left() + 6, cr.top() + 11, 10, playing ? 0xff0b0c10 : th.ink, false, true);
       if (!clip->midi) textAt(c, x, "audio", cr.right() - 34, cr.bottom() - 5, 9, th.mut);
+      const std::string tag = std::string(clip->press == "hold" ? "G" : clip->press == "tog" ? "T" : "") + (clip->then.empty() && clip->orThen.empty() ? "" : "→");
+      if (!tag.empty()) textAt(c, x, tag, cr.right() - 6 - textW(x, tag, 9.5f), cr.top() + 11, 9.5f, playing ? 0xff0b0c10 : th.ink);
+    }
+  }
+  if (fDragging && fDragCol >= 0 && fDragRow < (int)R.size()) {  // the clip in hand
+    const song::Track& t = S->tracks[C[fDragCol]];
+    if (const song::Clip* k = S->ses.slot(t.id, S->ses.scenes[R[fDragRow]].id)) {
+      SkRect g = SkRect::MakeXYWH(fAt.x() - kCellW / 2, fAt.y() - kCellH / 2, kCellW, kCellH).makeInset(3, 3);
+      roundRect(c, g, 4, fillP(withAlpha(t.color, 0.75f)));
+      textAt(c, x, clipLabel(*k), g.left() + 8, g.centerY() + 4, 11, 0xffffffff, false, true);
     }
   }
   c->restore();
@@ -145,6 +167,7 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
     roundRect(c, sr, 4, fillP(th.panel));
     textAt(c, x, "▶", sr.left() + 8, sr.centerY() + 4, 11, th.accent);
     textAt(c, x, S->ses.scenes[R[r]].name, sr.left() + 26, sr.centerY() + 4, 11.5f, th.ink, false, true);
+    if (S->ses.scenes[R[r]].keep) textAt(c, x, "+", sr.right() - 14, sr.centerY() + 4, 11, th.mut);  // the other tracks play on
   }
   SkRect ns = newSceneRect();
   roundRect(c, ns, 4, lineP(th.line));
@@ -159,9 +182,15 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
     SkRect cr = cellRect((int)k, 0);
     c->drawRect(SkRect::MakeXYWH(cr.left(), 30, kCellW, 3), fillP(t.color));
     c->save();
-    c->clipRect(SkRect::MakeXYWH(cr.left(), 0, kCellW - 30, kHeadH));
-    textAt(c, x, t.name, cr.left() + 4, 19, 11.5f, th.ink, false, true);
+    const bool off = fH->hLauncher().state(t.id) != nullptr;  // on the launcher, its song clips are silent
+    c->clipRect(SkRect::MakeXYWH(cr.left(), 0, kCellW - (off ? 55 : 30), kHeadH));
+    textAt(c, x, t.name, cr.left() + 4, 19, 11.5f, C[k] == fH->hSelTrack() ? th.accent : th.ink, false, true);
     c->restore();
+    if (off) {
+      SkRect b = backRect((int)k);
+      roundRect(c, b, 4, fillP(0xffd9822b));
+      textAt(c, x, "↩", b.centerX() - textW(x, "↩", 12) / 2, b.centerY() + 4, 12, 0xff160c02);
+    }
     SkRect sr = stopRect((int)k);
     roundRect(c, sr, 4, fillP(th.panel2));
     c->drawRect(SkRect::MakeXYWH(sr.centerX() - 4, sr.centerY() - 4, 8, 8), fillP(th.ink));
@@ -230,6 +259,27 @@ bool ClipsCanvas::scroll(const ScrollEvent& e, SkPoint) {
   return true;
 }
 
+void ClipsCanvas::select(const std::string& track, const std::string& scene) {
+  selTrack = track;
+  selScene = scene;
+  if (song::Song* S = fH->hSong()) if (int t = S->trackIndex(track); t >= 0) fH->hSelectTrack(t);
+  if (onSelect) onSelect();
+  invalidate();
+}
+void ClipsCanvas::play(const std::string& track, const std::string& scene) {
+  if (!fH->hPress(track, scene)) fH->hNotify("Could not launch this clip", 1);
+  invalidate();
+}
+void ClipsCanvas::newClip(const std::string& track, const std::string& scene) {
+  if (!fH->hSong()->newSlotClip(track, scene, 4)) { fH->hNotify("Empty MIDI clips go on instrument tracks. Copy an audio clip in from the arrangement instead.", 0); return; }
+  fH->hEdited(false);
+  select(track, scene);
+  fH->hEditSlot(track, scene);
+}
+void ClipsCanvas::remove(const std::string& track, const std::string& scene) {
+  if (fH->hSong()->clearSlot(track, scene)) fH->hEdited(false);
+}
+
 bool ClipsCanvas::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fH->hSong();
   if (!S) return false;
@@ -237,111 +287,328 @@ bool ClipsCanvas::pointer(const PointerEvent& e, SkPoint p) {
   auto R = rows();
   const double now = fH->hBeat();
   song::Launcher& L = fH->hLauncher();
-  L.transport = fH->hPlaying();
-  // a slot dragged to another scene row of its track (Alt copies)
+  if (e.kind == PointerEvent::Up) L.release(now);  // a Gate clip plays while the button is held
+  // a slot dragged to another slot it fits in (Alt copies)
   if (fDragCol >= 0) {
     if (e.kind == PointerEvent::Move) {
-      if (std::fabs(p.y() - fDown.y()) > 6) fDragging = true;
-      return true;
-    }
-    if (e.kind == PointerEvent::Up) {
-      int c = fDragCol, r = fDragRow;
-      bool dragging = fDragging;
-      fDragCol = fDragRow = -1;
-      fDragging = false;
+      if (std::hypot(p.x() - fDown.x(), p.y() - fDown.y()) > 6) fDragging = true;
+      if (!fDragging) return true;
       Hit h = hit(p);
-      const std::string tid = S->tracks[C[c]].id, from = S->ses.scenes[R[r]].id;
-      if (dragging) {
-        if (h.k == K::Cell && h.col == c && h.row != r) {
-          if (S->moveSlot(tid, from, S->ses.scenes[R[h.row]].id, e.mods & kAlt)) fH->hEdited(false);
-        } else if (h.k == K::Cell && h.col != c) fH->hNotify("A clip stays on its own track", 1);
-        return true;
-      }
-      const song::Clip* clip = S->ses.slot(tid, from);
-      if (clip && !L.launch(tid, from, now)) fH->hNotify(clip->midi ? "Could not launch this clip" : "Audio slots play in a later stage", 1);
+      fOverCol = h.k == K::Cell ? h.col : -1;
+      fOverRow = h.k == K::Cell ? h.row : -1;
+      fAt = p;
       invalidate();
       return true;
     }
+    if (e.kind != PointerEvent::Up) return true;
+    const int c = fDragCol, r = fDragRow;
+    const bool dragging = fDragging;
+    fDragCol = fDragRow = fOverCol = fOverRow = -1;
+    fDragging = false;
+    invalidate();
+    if (c >= (int)C.size() || r >= (int)R.size()) return true;
+    Hit h = hit(p);
+    const std::string tid = S->tracks[C[c]].id, from = S->ses.scenes[R[r]].id;
+    if (!dragging) { play(tid, from); return true; }
+    if (h.k != K::Cell || (h.col == c && h.row == r)) return true;
+    const song::Clip* clip = S->ses.slot(tid, from);
+    const std::string toT = S->tracks[C[h.col]].id, toS = S->ses.scenes[R[h.row]].id;
+    if (clip && !S->fits(C[h.col], *clip)) fH->hNotify(clip->midi ? "A MIDI clip goes on an instrument track." : "An audio clip goes on an audio track.", 1);
+    else if (S->moveSlot(tid, from, toS, e.mods & kAlt, toT)) { fH->hEdited(false); select(toT, toS); }
     return true;
   }
   if (e.kind != PointerEvent::Down) return e.kind == PointerEvent::Up;
+  focus();
   Hit h = hit(p);
   if (e.button == 1) {
     if (h.k == K::Cell) cellMenu(h.col, h.row, winPt(p));
     else if (h.k == K::Scene) sceneMenu(h.row, winPt(p));
+    else if (h.k == K::Head || h.k == K::Stop || h.k == K::Back) headMenu(h.col, winPt(p));
+    else emptyMenu(winPt(p));
     return true;
   }
   if (e.button != 0) return false;
   switch (h.k) {
     case K::Cell: {
-      const song::Track& t = S->tracks[C[h.col]];
-      const std::string sid = S->ses.scenes[R[h.row]].id;
-      if (!S->ses.slot(t.id, sid)) { if (S->newSlotClip(t.id, sid, 4)) fH->hEdited(false); return true; }
+      const std::string tid = S->tracks[C[h.col]].id, sid = S->ses.scenes[R[h.row]].id;
+      const song::SlotClip* clip = S->ses.slot(tid, sid);
+      if (e.clicks == 2) {  // the notes; an empty slot gets a new clip
+        if (clip) fH->hEditSlot(tid, sid); else newClip(tid, sid);
+        return true;
+      }
+      select(tid, sid);
+      if (!clip) { L.stop(tid, now); return true; }
+      if (S->ses.pressOf(tid, sid) == "hold" && !(e.mods & (kAlt | kShift))) { play(tid, sid); return true; }
       fDragCol = h.col; fDragRow = h.row; fDown = p; fDragging = false;  // launches on release unless it was dragged
       return true;
     }
-    case K::Scene: {
-      int n = L.launchScene(S->ses.scenes[R[h.row]].id, now);
-      if (!n) fH->hNotify("This scene has no clips to launch", 1);
+    case K::Scene:
+      if (!fH->hScene(S->ses.scenes[R[h.row]].id)) fH->hNotify("This scene has no clips yet.", 1);
       invalidate();
       return true;
-    }
     case K::Stop: L.stop(S->tracks[C[h.col]].id, now); invalidate(); return true;
+    case K::Back: L.back(S->tracks[C[h.col]].id, now); invalidate(); return true;
+    case K::Head: fH->hSelectTrack(C[h.col]); invalidate(); return true;
     case K::NewScene: if (!S->addScene("").empty()) fH->hEdited(false); return true;
     default: return false;
   }
 }
 
-void ClipsCanvas::cellMenu(int col, int row, SkPoint at) {
+bool ClipsCanvas::key(const KeyEvent& e) {
   song::Song* S = fH->hSong();
+  if (!S || (e.mods & (kPrimary | kAlt))) return false;
   auto C = cols();
   auto R = rows();
-  const song::Track& t = S->tracks[C[col]];
-  const std::string tid = t.id, sid = S->ses.scenes[R[row]].id;
-  const song::Clip* clip = S->ses.slot(tid, sid);
+  if (C.empty() || R.empty()) return false;
+  int col = 0, row = 0;
+  for (size_t k = 0; k < C.size(); ++k) if (S->tracks[C[k]].id == selTrack) col = (int)k;
+  for (size_t k = 0; k < R.size(); ++k) if (S->ses.scenes[R[k]].id == selScene) row = (int)k;
+  const bool any = !selScene.empty();
+  switch (e.key) {
+    case Key::Left: --col; break;
+    case Key::Right: ++col; break;
+    case Key::Up: --row; break;
+    case Key::Down: ++row; break;
+    case Key::Enter: {
+      if (!any) return false;
+      if (e.repeat) return true;
+      const std::string tid = S->tracks[C[col]].id, sid = S->ses.scenes[R[row]].id;
+      if (e.mods & kShift) {  // the scene, and the box steps to the next one
+        fH->hScene(sid);
+        if (row + 1 < (int)R.size()) select(tid, S->ses.scenes[R[row + 1]].id);
+      } else if (S->ses.slot(tid, sid)) play(tid, sid);
+      else fH->hLauncher().stop(tid, fH->hBeat());
+      return true;
+    }
+    case Key::Delete:
+    case Key::Backspace: if (any) remove(selTrack, selScene); return any;
+    default: return false;
+  }
+  col = std::clamp(col, 0, (int)C.size() - 1);
+  row = std::clamp(row, 0, (int)R.size() - 1);
+  select(S->tracks[C[col]].id, S->ses.scenes[R[row]].id);
+  const SkRect r = cellRect(col, row);
+  if (r.left() < kSceneW) ox -= kSceneW - r.left(); else if (r.right() > bounds().width()) ox += r.right() - bounds().width();
+  if (r.top() < kHeadH) oy -= kHeadH - r.top(); else if (r.bottom() > bounds().height()) oy += r.bottom() - bounds().height();
+  return true;
+}
+bool ClipsCanvas::keyUp(const KeyEvent& e) {
+  if (e.key == Key::Enter) fH->hLauncher().release(fH->hBeat());
+  return false;
+}
+
+namespace {
+struct Menu {  // rows added one after the other
   std::vector<MenuItem> items;
-  auto add = [&](const std::string& l, std::function<void()> f, bool danger = false) { MenuItem m; m.label = l; m.run = std::move(f); m.danger = danger; items.push_back(m); };
+  MenuItem& add(const std::string& l, std::function<void()> f, bool disabled = false, bool danger = false) {
+    MenuItem m;
+    m.label = l; m.run = std::move(f); m.disabled = disabled; m.danger = danger;
+    items.push_back(std::move(m));
+    return items.back();
+  }
+  void line() { items.push_back({"-"}); }
+};
+double barOf(double beat) { return std::floor(beat / 4 + 1e-6) * 4; }
+std::string barName(double beat) { return "bar " + std::to_string((int)std::lround(beat / 4) + 1); }
+}  // namespace
+
+void ClipsCanvas::cellMenu(int col, int row, SkPoint at) {
+  song::Song* S = fH->hSong();
+  const int ti = cols()[col];
+  const std::string tid = S->tracks[ti].id, sid = S->ses.scenes[rows()[row]].id;
+  const song::SlotClip* clip = S->ses.slot(tid, sid);
+  select(tid, sid);
   ClipsHost* H = fH;
+  // the first clip selected in the arrangement that fits this track
+  std::string from;
+  for (const std::string& id : fH->hSelClips()) { int a, b; if (from.empty() && S->findClip(id, a, b) && S->fits(ti, S->tracks[a].clips[b])) from = id; }
+  auto take = [=] { if (H->hSong()->slotFromClip(from, sid, false, tid)) H->hEdited(false); };
+  Menu m;
   if (!clip) {
-    if (t.kind != "audio") add("New MIDI clip", [=] { if (H->hSong()->newSlotClip(tid, sid, 4)) H->hEdited(false); });
+    m.add("New MIDI clip", [=, this] { newClip(tid, sid); }, S->tracks[ti].kind == "audio");
+    m.add("Copy the selected arrangement clip here", take, from.empty());
   } else {
-    add("Launch", [=] { H->hLauncher().transport = H->hPlaying(); H->hLauncher().launch(tid, sid, H->hBeat()); });
-    add("Stop this track", [=] { H->hLauncher().stop(tid, H->hBeat()); });
-    add("Back to the song on this track", [=] { H->hLauncher().back(tid, H->hBeat()); });
-    add("Rename…", [=] {
-      askText(*H->hWindow(), "Rename clip", clip ? clipLabel(*clip) : "", [=](const std::string& v) { if (!v.empty() && H->hSong()->setSlotName(tid, sid, v)) H->hEdited(false); });
+    const std::string name = clipLabel(*clip);
+    m.add("Launch", [=, this] { play(tid, sid); });
+    m.add("Stop this track", [=] { H->hLauncher().stop(tid, H->hBeat()); });
+    m.add("Back to the song on this track", [=] { H->hLauncher().back(tid, H->hBeat()); });
+    m.line();
+    if (clip->midi) m.add("Edit notes", [=] { H->hEditSlot(tid, sid); });
+    m.add("Place in the song at the playhead", [=] {
+      const double b = barOf(H->hBeat());
+      if (H->hSong()->placeSlot(tid, sid, b)) { H->hEdited(true); H->hNotify("Placed " + name + " at " + barName(b) + ".", 1); }
     });
-    items.push_back({"-"});
+    m.add("Duplicate into the next scene", [=, this] { std::string to = H->hSong()->duplicateSlotNext(tid, sid); if (!to.empty()) { H->hEdited(false); select(tid, to); } });
+    m.add("Rename…", [=] {
+      askText(*H->hWindow(), "Rename clip", name, [=](const std::string& v) { if (!v.empty() && H->hSong()->setSlotName(tid, sid, v)) H->hEdited(false); });
+    });
+    m.add("Replace with the selected arrangement clip", take, from.empty());
     MenuItem len; len.label = "Loop length";
     for (double b : {1.0, 2.0, 4.0, 8.0, 16.0, 32.0}) {
-      MenuItem m; m.label = std::to_string((int)b) + (b == 1 ? " beat" : " beats"); m.check = true; m.checked = std::fabs(clip->len - b) < 1e-6;
-      m.run = [=] { if (H->hSong()->setSlotLen(tid, sid, b)) H->hEdited(false); };
-      len.kids.push_back(m);
+      MenuItem k; k.label = std::to_string((int)b) + (b == 1 ? " beat" : " beats"); k.check = true; k.checked = std::fabs(clip->len - b) < 1e-6;
+      k.run = [=] { if (H->hSong()->setSlotLen(tid, sid, b)) H->hEdited(false); };
+      len.kids.push_back(k);
     }
-    items.push_back(len);
-    add("Clear slot", [=] { if (H->hSong()->clearSlot(tid, sid)) H->hEdited(false); }, true);
+    m.items.push_back(len);
+    m.line();
+    m.add("Clear slot", [=, this] { remove(tid, sid); }, false, true);
   }
-  openMenu(*window(), items, at);
+  openMenu(*window(), m.items, at);
 }
 
 void ClipsCanvas::sceneMenu(int row, SkPoint at) {
   song::Song* S = fH->hSong();
-  const std::string sid = S->ses.scenes[rows()[row]].id;
+  auto R = rows();
+  const song::SesScene& sc = S->ses.scenes[R[row]];
+  const std::string sid = sc.id;
+  const bool keep = sc.keep;
   ClipsHost* H = fH;
-  std::vector<MenuItem> items;
-  auto add = [&](const std::string& l, std::function<void()> f, bool danger = false) { MenuItem m; m.label = l; m.run = std::move(f); m.danger = danger; items.push_back(m); };
-  add("Launch this scene", [=] { H->hLauncher().transport = H->hPlaying(); H->hLauncher().launchScene(sid, H->hBeat()); });
-  add("Place in the song at the playhead", [=] { if (H->hSong()->placeScene(sid, H->hBeat())) H->hEdited(true); });
-  add("Rename…", [=] {
+  Menu m;
+  m.add("Launch this scene", [=] { H->hScene(sid); });
+  MenuItem& k = m.add("Other tracks keep playing", [=] { if (H->hSong()->setSceneKeep(sid, !keep)) H->hEdited(false); });
+  k.check = true; k.checked = keep;
+  m.add("Place in the song at the playhead", [=] {
+    const double b = barOf(H->hBeat());
+    if (H->hSong()->placeScene(sid, b)) { H->hEdited(true); H->hNotify("Placed the scene at " + barName(b) + ".", 1); } else H->hNotify("This scene has no clips yet.", 0);
+  });
+  m.add("Rename…", [=] {
     std::string cur;
-    for (auto& sc : H->hSong()->ses.scenes) if (sc.id == sid) cur = sc.name;
+    for (auto& s : H->hSong()->ses.scenes) if (s.id == sid) cur = s.name;
     askText(*H->hWindow(), "Rename scene", cur, [=](const std::string& v) { if (!v.empty() && H->hSong()->renameScene(sid, v)) H->hEdited(false); });
   });
-  add("Duplicate", [=] { if (!H->hSong()->duplicateScene(sid).empty()) H->hEdited(false); });
-  add("Move up", [=] { if (H->hSong()->moveScene(sid, -1)) H->hEdited(false); });
-  add("Move down", [=] { if (H->hSong()->moveScene(sid, 1)) H->hEdited(false); });
-  add("Delete scene", [=] { if (H->hSong()->deleteScene(sid)) H->hEdited(false); }, true);
-  openMenu(*window(), items, at);
+  m.add("Duplicate", [=] { if (!H->hSong()->duplicateScene(sid).empty()) H->hEdited(false); });
+  m.add("Move up", [=] { if (H->hSong()->moveScene(sid, -1)) H->hEdited(false); }, row == 0);
+  m.add("Move down", [=] { if (H->hSong()->moveScene(sid, 1)) H->hEdited(false); }, row + 1 >= (int)R.size());
+  m.add("Delete scene", [=] { if (H->hSong()->deleteScene(sid)) H->hEdited(false); }, false, true);
+  openMenu(*window(), m.items, at);
+}
+
+void ClipsCanvas::headMenu(int col, SkPoint at) {
+  const std::string tid = fH->hSong()->tracks[cols()[col]].id;
+  const bool off = !fH->hLauncher().state(tid);
+  ClipsHost* H = fH;
+  Menu m;
+  m.add("Stop this track", [=] { H->hLauncher().stop(tid, H->hBeat()); }, off);
+  m.add("Back to the song on this track", [=] { H->hLauncher().back(tid, H->hBeat()); }, off);
+  openMenu(*window(), m.items, at);
+}
+
+void ClipsCanvas::emptyMenu(SkPoint at) {
+  ClipsHost* H = fH;
+  Menu m;
+  m.add("New scene", [=] { if (!H->hSong()->addScene("").empty()) H->hEdited(false); });
+  m.add("Scenes from sections", [=] { if (H->hSong()->scenesFromSections()) H->hEdited(false); else H->hNotify("This song has no sections yet.", 0); });
+  m.add("Stop all clips", [=] { H->hLauncher().stopAll(H->hBeat()); });
+  m.add("Back to arrangement", [=] { H->hLauncher().backAll(H->hBeat()); }, !fH->hLauncher().anyLaunched());
+  openMenu(*window(), m.items, at);
+}
+
+// ================================================================================================== the clip box
+
+namespace {
+const std::pair<const char*, const char*> kActions[] = {{"", "Keep looping"}, {"next", "Next"}, {"prev", "Previous"}, {"rand", "Any"}, {"other", "Other"}, {"again", "Again"}, {"stop", "Stop"}};
+const char* actionLabel(const std::string& a) { for (auto& k : kActions) if (a == k.first) return k.second; return "Keep looping"; }
+std::string lengthLabel(double beats) {
+  const double b = beats / 4;
+  if (std::fabs(b - std::round(b)) < 1e-6) return std::to_string((int)std::lround(b)) + (std::lround(b) == 1 ? " bar" : " bars");
+  char t[32];
+  std::snprintf(t, sizeof t, "%.4g beats", beats);
+  return t;
+}
+}  // namespace
+
+ClipBox::ClipBox(ClipsHost* h, ClipsCanvas* g) : Box(Box::Chrome), fH(h), fG(g) {
+  row().wrap().alignItems(1).padding(4, 10).gap(6);
+  fName = add<Label>("", 2, Label::Ink, 600);
+  fLen = add<Label>("", 1, Label::Mut);
+  add<Label>("Click", 1, Label::Mut);
+  const std::vector<std::vector<const char*>> P = {{"re", "Trigger", "A click starts it again from the top"}, {"tog", "Toggle", "A click starts it, the next click stops it"},
+                                                   {"hold", "Gate", "It plays while you hold the mouse button or Enter"}};
+  for (auto& o : P) {
+    const std::string k = o[0];
+    Button* b = add<Button>(o[1], [this, k] { set("pm", k == "re" ? fm::Value() : fm::Value::str(k)); });
+    b->tip = o[2];
+    press.push_back(b);
+  }
+  add<Label>("Start", 1, Label::Mut);
+  const std::vector<std::vector<const char*>> T = {{"", "Continue", "Takes over the place in the loop of the clip it replaces, so the groove carries on"},
+                                                   {"start", "From start", "Starts from its beginning at the launch point"},
+                                                   {"sync", "Synced", "Starts where it would be if it had been playing since bar 1"}};
+  for (auto& o : T) {
+    const std::string k = o[0];
+    Button* b = add<Button>(o[1], [this, k] { set("lg", k.empty() ? fm::Value() : fm::Value::str(k)); });
+    b->tip = o[2];
+    start.push_back(b);
+  }
+  quant = add<Button>("Quantise: Global", [this] {
+    const song::SlotClip* k = clip();
+    if (!k) return;
+    std::vector<MenuItem> items;
+    for (double q : {song::SlotClip::kGlobalQ, 0.0, -1.0, 1.0, 2.0, 4.0}) {
+      const bool global = q == song::SlotClip::kGlobalQ;
+      MenuItem m; m.label = global ? "Global" : quantLabel(q); m.check = true; m.checked = k->q == q;
+      m.run = [this, q, global] { set("q", global ? fm::Value() : fm::Value::num(q)); };
+      items.push_back(m);
+    }
+    SkRect r = quant->winRect();
+    openMenu(*fH->hWindow(), items, {r.left(), r.bottom() + 2});
+  });
+  quant->tip = "This clip's own launch quantise";
+  then = add<Button>("Then: Keep looping", [this] { actionMenu(false); });
+  then->tip = "What happens after the clip has played";
+  chance = add<NumberField>(100, 0, 100, "%", 0);
+  chance->step = 5;
+  chance->tip = "Chance of the first action; otherwise the second one happens";
+  chance->onChange = [this](double v) { setFollow(nullptr, nullptr, v, -1); };
+  orThen = add<Button>("Else: Keep looping", [this] { actionMenu(true); });
+  orThen->tip = "The second action, by chance";
+  loops = add<NumberField>(1, 1, 64, "loops", 0);
+  loops->step = 1;
+  loops->tip = "How often the clip plays before that";
+  loops->onChange = [this](double v) { setFollow(nullptr, nullptr, -1, (int)std::lround(v)); };
+  notes = add<Button>("Edit notes", [this] { fH->hEditSlot(fG->selTrack, fG->selScene); });
+  notes->tip = "Edit the notes in the piano roll";
+  setHidden(true);
+}
+const song::SlotClip* ClipBox::clip() const { return fH->hSong() ? fH->hSong()->ses.slot(fG->selTrack, fG->selScene) : nullptr; }
+void ClipBox::set(const char* key, fm::Value v) {
+  if (clip() && fH->hSong()->setSlotKey(fG->selTrack, fG->selScene, key, std::move(v))) fH->hEdited(false);
+}
+void ClipBox::setFollow(const std::string* a, const std::string* b, double ch, int n) {
+  const song::SlotClip* k = clip();
+  if (!k) return;
+  const double c = ch < 0 ? chance->value() : ch;
+  if (fH->hSong()->setSlotFollow(fG->selTrack, fG->selScene, a ? *a : k->then, b ? *b : k->orThen, c, n < 0 ? k->loops : n)) fH->hEdited(false);
+}
+void ClipBox::actionMenu(bool second) {
+  const song::SlotClip* k = clip();
+  if (!k) return;
+  std::vector<MenuItem> items;
+  for (auto& a : kActions) {
+    const std::string id = a.first;
+    MenuItem m; m.label = a.second; m.check = true; m.checked = (second ? k->orThen : k->then) == id;
+    m.run = [this, id, second] { setFollow(second ? nullptr : &id, second ? &id : nullptr, -1, -1); };
+    items.push_back(m);
+  }
+  SkRect r = (second ? orThen : then)->winRect();
+  openMenu(*fH->hWindow(), items, {r.left(), r.bottom() + 2});
+}
+void ClipBox::sync() {
+  const song::SlotClip* k = clip();
+  if (hidden() == !!k) { setHidden(!k); relayout(); }
+  if (!k) return;
+  const std::string m = fH->hSong()->ses.pressOf(fG->selTrack, fG->selScene);
+  const char* pm[] = {"re", "tog", "hold"};
+  const char* lg[] = {"", "start", "sync"};
+  for (size_t i = 0; i < 3; ++i) { press[i]->setOn(m == pm[i]); start[i]->setOn(k->takeOver == lg[i]); }
+  fName->setText(clipLabel(*k));
+  fLen->setText(lengthLabel(k->len));
+  quant->setText(std::string("Quantise: ") + (k->q == song::SlotClip::kGlobalQ ? "Global" : quantLabel(k->q)));
+  then->setText(std::string("Then: ") + actionLabel(k->then));
+  orThen->setText(std::string("Else: ") + actionLabel(k->orThen));
+  if (!chance->editing()) chance->setValue(k->chance);
+  if (!loops->editing()) loops->setValue(k->loops);
+  notes->setHidden(!k->midi);
 }
 
 ClipsView::ClipsView(ClipsHost* h) : fH(h) {
@@ -364,14 +631,23 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
   bar->add<Button>("Scenes from sections", [this] {
     if (!fH->hSong()) return;
     int n = fH->hSong()->scenesFromSections();
-    if (n) fH->hEdited(false); else fH->hNotify("Every section already has a scene", 0);
-  });
+    if (n) fH->hEdited(false); else fH->hNotify("This song has no sections yet. Add sections, or use + Scene.", 0);
+  })->tip = "One new scene per section of the song, with its clips";
+  bar->add<Button>("Capture", [this] { fH->hCommand("ses.capture"); })->tip = "A new scene from the clips selected in the arrangement, or the section at the playhead";
   bar->add<Button>("Stop all", [this] { fH->hLauncher().stopAll(fH->hBeat()); fCanvas->invalidate(); })->tip = "Stop every launched clip";
   bar->add<Button>("Back to arrangement", [this] { fH->hLauncher().backAll(fH->hBeat()); fCanvas->invalidate(); })->tip = "Every track plays its song clips again";
-  fCanvas = add<ClipsCanvas>(h);
+  fRec = bar->add<Button>("Record to song", [this] { fH->hCommand("ses.record"); fRec->setOn(fH->hCommandOn("ses.record")); });
+  fRec->tip = "While it is lit, every clip you launch is written into the arrangement when you stop";
+  auto canvas = std::make_unique<ClipsCanvas>(h);
+  fBox = add<ClipBox>(h, canvas.get());
+  fCanvas = canvas.get();
+  addChild(std::move(canvas));
+  fCanvas->onSelect = [this] { fBox->sync(); };
 }
 void ClipsView::refresh() {
   if (fH->hSong()) fQ->setText(std::string("Quantise: ") + quantLabel(fH->hSong()->ses.q));
+  fRec->setOn(fH->hCommandOn("ses.record"));
+  fBox->sync();
   fCanvas->dataChanged();
 }
 
@@ -476,11 +752,7 @@ bool LoopDock::pointer(const PointerEvent& e, SkPoint p) {
       const std::string tid = S->tracks[ti].id, sid = S->ses.scenes[D[k]].id;
       if (!S->ses.slot(tid, sid)) return true;
       if (e.button == 1) { cellMenu((int)ti, (int)k, winPt(p)); return true; }
-      song::Launcher& L = fH->hLauncher();
-      L.transport = fH->hPlaying();
-      const song::LaunchState* st = L.state(tid);
-      if (st && (st->playing == sid || st->queued == sid)) L.back(tid, fH->hBeat());   // a click on a playing loop hands the track back
-      else if (!L.launch(tid, sid, fH->hBeat())) fH->hNotify("Could not launch this loop", 1);
+      if (!fH->hPress(tid, sid)) fH->hNotify("Could not launch this loop", 1);
       invalidate();
       return true;
     }

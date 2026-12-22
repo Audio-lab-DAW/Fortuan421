@@ -29,6 +29,15 @@ struct ClipsHost {
   virtual void hRestoreLoop() = 0;
   virtual void hPlayFrom(double beat) = 0;
   virtual Window* hWindow() = 0;
+  // a click on a slot or a scene: stopped, it plays only the launched clips (the song keeps its place)
+  virtual bool hPress(const std::string& track, const std::string& scene) = 0;
+  virtual int hScene(const std::string& scene) = 0;
+  virtual bool hEditSlot(const std::string& track, const std::string& scene) = 0;  // its notes in the piano roll
+  virtual void hSelectTrack(int track) = 0;
+  virtual int hSelTrack() = 0;
+  virtual std::vector<std::string> hSelClips() = 0;  // the clips selected in the arrangement
+  virtual void hCommand(const std::string& id) = 0;  // a command of the app's registry
+  virtual bool hCommandOn(const std::string& id) = 0;
 };
 
 // a small modal box with one text field (Enter or OK = done, Esc = cancel); used for renames
@@ -49,6 +58,12 @@ class ClipsCanvas : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playing cells' progress lines (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
+  bool key(const KeyEvent& e) override;      // arrows move the box, Enter plays (Shift: the scene), Delete empties the slot
+  bool keyUp(const KeyEvent& e) override;
+  bool canFocus() const override { return true; }
+  void select(const std::string& track, const std::string& scene);
+  std::string selTrack, selScene;    // the slot the clip box shows
+  std::function<void()> onSelect;
   void beatTo(double beat);          // the playing cells' progress lines
   void dataChanged() { invalidate(); }
   // geometry (tests drive the real pointer through these)
@@ -58,22 +73,47 @@ class ClipsCanvas : public View {
   SkRect cellRect(int col, int row) const;
   SkRect sceneRect(int row) const;
   SkRect stopRect(int col) const;
+  SkRect backRect(int col) const;                      // beside Stop while the track is on the launcher
   SkRect newSceneRect() const;
   float ox = 0, oy = 0;
 
  private:
-  enum class K { None, Cell, Scene, Stop, NewScene };
+  enum class K { None, Cell, Scene, Stop, Back, Head, NewScene };
   struct Hit { K k = K::None; int col = -1, row = -1; };
   Hit hit(SkPoint p) const;
   void cellMenu(int col, int row, SkPoint at);
   void sceneMenu(int row, SkPoint at);
+  void headMenu(int col, SkPoint at);
+  void emptyMenu(SkPoint at);
+  void play(const std::string& track, const std::string& scene);
+  void newClip(const std::string& track, const std::string& scene);
+  void remove(const std::string& track, const std::string& scene);
   SkPoint winPt(SkPoint p) const { SkRect r = winRect(); return {r.left() + p.x(), r.top() + p.y()}; }
   void lines(const std::function<void(const SkRect&)>& f) const;  // every progress line now
   ClipsHost* fH;
   LineSet fLines;
-  int fDragCol = -1, fDragRow = -1;  // a slot being dragged to another scene row (same track)
-  SkPoint fDown{0, 0};
+  int fDragCol = -1, fDragRow = -1;  // a slot being dragged to another one
+  int fOverCol = -1, fOverRow = -1;
+  SkPoint fDown{0, 0}, fAt{0, 0};
   bool fDragging = false;
+};
+
+// the clip box under the toolbar: the selected clip's launch options (the page's clvBox)
+class ClipBox : public Box {
+ public:
+  ClipBox(ClipsHost* h, ClipsCanvas* g);
+  void sync();                       // after a selection or a data change
+  std::vector<Button*> press, start; // Trigger Toggle Gate; Continue, From start, Synced
+  Button *quant, *then, *orThen, *notes;
+  NumberField *chance, *loops;
+ private:
+  void set(const char* key, fm::Value v);
+  void setFollow(const std::string* a, const std::string* b, double chance, int loops);
+  void actionMenu(bool second);
+  const song::SlotClip* clip() const;
+  ClipsHost* fH;
+  ClipsCanvas* fG;
+  Label *fName, *fLen;
 };
 
 // the Clips view: a toolbar over the grid
@@ -81,11 +121,13 @@ class ClipsView : public View {
  public:
   explicit ClipsView(ClipsHost* h);
   ClipsCanvas* canvas() const { return fCanvas; }
+  ClipBox* box() const { return fBox; }
   void refresh();                    // the quantise label, after a data change
  private:
   ClipsHost* fH;
   ClipsCanvas* fCanvas;
-  Button* fQ;
+  ClipBox* fBox;
+  Button *fQ, *fRec;
 };
 
 // the loop dock: a strip left of the song start, one row per track (lined up with the arrangement), one column per dock loop

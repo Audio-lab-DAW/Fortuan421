@@ -135,6 +135,8 @@ class PianoRoll : public View {
   bool fold = false;        // in clip: show only the rows that hold notes (the page's Fold button over the keys)
   void setFold(bool on);
   void setHost(bool clip);
+  bool slotClip = false;               // the open clip is a launcher slot's loop (slotTrack, slotScene), not a song clip
+  std::string slotTrack, slotScene;
   // in clip the overlay is transparent where it paints nothing (the round bar's sides, the Window pill's row)
   bool hitSelf(SkPoint) const override { return !inClip; }
   View* picBar() const { return fPicBar; }
@@ -173,6 +175,7 @@ class PianoRoll : public View {
   struct Stats { int commits = 0, loads = 0, previews = 0; } stats;
 
  private:
+  bool fInClipAfter = false;           // back to "in clip" once the slot clip is closed
   ArrangeScreen* fS;
   PrCanvas* fCanvas = nullptr;
   Label* fName = nullptr;

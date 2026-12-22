@@ -501,6 +501,7 @@ class LaunchWatch : public ui::View {
       const song::Clip* c = S->ses.slot(g.track, g.scene);
       const int t = S->trackIndex(g.track);
       if (!c || t < 0 || b - g.a < 1e-3 || c->len <= 0) continue;
+      if (!c->midi) { made += S->layLoop(g.track, g.scene, g.a, b) ? 1 : 0; continue; }
       std::string id = S->addMidiClip(t, g.a, b - g.a);
       if (id.empty()) continue;
       std::vector<song::Song::ENote> ns;

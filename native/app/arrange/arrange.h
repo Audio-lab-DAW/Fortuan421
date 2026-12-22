@@ -285,14 +285,23 @@ class ArrangeScreen : public View, public ClipsHost {
   song::Launcher& hLauncher() override { return fLaunch; }
   double hBeat() override { return fBeat; }
   bool hPlaying() override { return playing(); }
-  void hEdited(bool reload) override { edited(reload); }
+  void hEdited(bool reload) override { if (!reload) prepareWarps(); edited(reload); }  // a slot edit: its warped audio may need a render
   void hNotify(const std::string& t, int kind) override { if (window()) window()->notify(t, kind); }
   float hRowTop(int track) override { return track >= 0 && track < (int)fRowY.size() ? fRowY[track] : 0; }
   float hRowH(int track) override { return rowHeight(track); }
   float hY0() override { return fV.y0; }
   void hScrollY(float dy) override { scrollBy(0, -dy); }
+  bool hPress(const std::string& track, const std::string& scene) override;
+  int hScene(const std::string& scene) override;
+  bool hEditSlot(const std::string& track, const std::string& scene) override;
+  void hSelectTrack(int track) override { selectTrack(track); }
+  int hSelTrack() override { return selTrack; }
+  std::vector<std::string> hSelClips() override { return {sel.begin(), sel.end()}; }
+  void hCommand(const std::string& id) override { if (runCmd) runCmd(id); }
+  bool hCommandOn(const std::string& id) override { return cmdOn && cmdOn(id); }
   void hEngineLoop(bool on, double a, double b) override { fEngine->setLoop(on, a, b); if (playing()) fEngine->play(std::clamp(fBeat, a, b - 0.001)); }
-  void hRestoreLoop() override { if (fSong) fEngine->setLoop(fSong->loopOn, fSong->loopA, fSong->loopB); }
+  void hRestoreLoop() override { if (fSong) fEngine->setLoop(fSong->loopOn && !fLaunch.only(), fSong->loopA, fSong->loopB); }  // clip-only play never jumps
+  void playButton();                                   // Play while only the dock's loops play: the song, from where it was
   void hPlayFrom(double beat) override { play(beat); }
   Window* hWindow() override { return window(); }
 
@@ -321,6 +330,9 @@ class ArrangeScreen : public View, public ClipsHost {
   Button *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
   Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
   song::Launcher fLaunch;
+  int fSentAtLoad = 0;                                 // launches sent when the last scene load began
+  bool fOnlyTold = false;
+  void clipOnly();
   Mode fMode = Mode::Arrangement;
   bool fDockOn = false;
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr;

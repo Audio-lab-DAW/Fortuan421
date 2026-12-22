@@ -310,6 +310,56 @@ double Song::vcaGain(const Track& t) const {
   return 1;
 }
 
+Clip Song::readClip(const Value& c) const {
+  Clip x;
+  x.id = text(c.get("id"));
+  x.name = text(c.get("name"));
+  x.start = num(c.get("start"));
+  x.len = std::max(0.0625, num(c.get("len"), 4));
+  x.off = num(c.get("off"));
+  x.mute = truthy(c.get("mute"));
+  x.buf = text(c.get("buf"));
+  x.dur = num(c.get("dur"));
+  x.gain = num(c.get("gain"));
+  x.fi = std::max(0.0, num(c.get("fi")));
+  x.fo = std::max(0.0, num(c.get("fo")));
+  x.fic = std::clamp(num(c.get("fic")), -1.0, 1.0);
+  x.foc = std::clamp(num(c.get("foc")), -1.0, 1.0);
+  x.fis = truthy(c.get("fis"));
+  x.fos = truthy(c.get("fos"));
+  x.rg = text(c.get("rg"));
+  x.rgL = num(c.get("rgL"), x.len);
+  for (const char* k : {"vol", "pan", "cut", "res"}) {
+    std::vector<Pt> e = clipEnv(c, k);
+    if (!e.empty()) x.env[k] = std::move(e);
+    if (truthy(c.get("envOff").get(k))) x.envOff[k] = true;
+  }
+  Value W = c.get("warp");
+  if (W.isObj()) {
+    x.warpOn = truthy(W.get("on"));
+    x.warpMode = text(W.get("mode"));
+    Value wp = W.get("pts");
+    for (size_t q = 0; q < wp.size(); ++q) x.warp.push_back({num(wp.at(q).get("s")), num(wp.at(q).get("b"))});
+  }
+  x.pitchEdit = c.get("cd").get("pe").isObj();
+  Value N = c.get("notes");
+  x.midi = N.isArr();
+  for (size_t q = 0; q < N.size(); ++q) {
+    Value n = N.at(q);
+    Note o;
+    o.s = (float)(num(n.get("s")) - x.off);
+    o.l = (float)std::max(0.01, num(n.get("l"), 0.25));
+    o.v = (float)num(n.get("v"), 1);
+    o.p = (uint8_t)std::clamp((int)num(n.get("p"), 60), 0, 127);
+    if (o.s + o.l <= 0 || o.s >= x.len) continue;
+    x.lo = std::min<int>(x.lo, o.p);
+    x.hi = std::max<int>(x.hi, o.p);
+    x.notes.push_back(o);
+  }
+  x.cut = num(c.get("cutF"));
+  return x;
+}
+
 void Song::rebuild() {
   const Value& S = fStore.root();
   vcas.clear();
@@ -384,51 +434,7 @@ void Song::rebuild() {
     Value C = t.get("clips");
     for (size_t j = 0; j < C.size(); ++j) {
       Value c = C.at(j);
-      Clip x;
-      x.id = text(c.get("id"));
-      x.name = text(c.get("name"));
-      x.start = num(c.get("start"));
-      x.len = std::max(0.0625, num(c.get("len"), 4));
-      x.off = num(c.get("off"));
-      x.mute = truthy(c.get("mute"));
-      x.buf = text(c.get("buf"));
-      x.dur = num(c.get("dur"));
-      x.gain = num(c.get("gain"));
-      x.fi = std::max(0.0, num(c.get("fi")));
-      x.fo = std::max(0.0, num(c.get("fo")));
-      x.fic = std::clamp(num(c.get("fic")), -1.0, 1.0);
-      x.foc = std::clamp(num(c.get("foc")), -1.0, 1.0);
-      x.fis = truthy(c.get("fis"));
-      x.fos = truthy(c.get("fos"));
-      x.rg = text(c.get("rg"));
-      x.rgL = num(c.get("rgL"), x.len);
-      for (const char* k : {"vol", "pan", "cut", "res"}) {
-        std::vector<Pt> e = clipEnv(c, k);
-        if (!e.empty()) x.env[k] = std::move(e);
-        if (truthy(c.get("envOff").get(k))) x.envOff[k] = true;
-      }
-      Value W = c.get("warp");
-      if (W.isObj()) {
-        x.warpOn = truthy(W.get("on"));
-        x.warpMode = text(W.get("mode"));
-        Value wp = W.get("pts");
-        for (size_t q = 0; q < wp.size(); ++q) x.warp.push_back({num(wp.at(q).get("s")), num(wp.at(q).get("b"))});
-      }
-      x.pitchEdit = c.get("cd").get("pe").isObj();
-      Value N = c.get("notes");
-      x.midi = N.isArr();
-      for (size_t q = 0; q < N.size(); ++q) {
-        Value n = N.at(q);
-        Note o;
-        o.s = (float)(num(n.get("s")) - x.off);
-        o.l = (float)std::max(0.01, num(n.get("l"), 0.25));
-        o.v = (float)num(n.get("v"), 1);
-        o.p = (uint8_t)std::clamp((int)num(n.get("p"), 60), 0, 127);
-        if (o.s + o.l <= 0 || o.s >= x.len) continue;
-        x.lo = std::min<int>(x.lo, o.p);
-        x.hi = std::max<int>(x.hi, o.p);
-        x.notes.push_back(o);
-      }
+      Clip x = readClip(c);
       endBeat = std::max(endBeat, x.start + x.len);
       k.clips.push_back(std::move(x));
     }
@@ -679,7 +685,28 @@ std::string Song::wavPath(const std::string& buf) const {
   return absPath(w->second) ? w->second : fAudioDir + "/" + w->second;
 }
 
-std::string Song::sceneJson(double sr, const std::string& audioDir) const { return sceneFrom(value(), sr, audioDir); }
+std::string Song::sceneJson(double sr, const std::string& audioDir, bool live) const {
+  return fm::json::toText(sceneFrom(value(), sr, audioDir, live && (playOnly || !playClips.empty()) ? &playClips : nullptr));
+}
+
+std::vector<Value> Song::songClips(const std::string& track) const {
+  std::vector<Value> r;
+  Value T = value().get("tracks");
+  for (size_t i = 0; i < T.size(); ++i)
+    if (text(T.at(i).get("id")) == track) { Value C = T.at(i).get("clips"); for (size_t j = 0; j < C.size(); ++j) r.push_back(C.at(j)); break; }
+  return r;
+}
+
+std::string Song::playNodeJson(const std::string& track, const std::vector<Value>& clips) const {
+  // a song of this one track: the same scene code as a load, without the cost of every other track
+  Value T = value().get("tracks"), one;
+  for (size_t i = 0; i < T.size(); ++i) if (text(T.at(i).get("id")) == track) one = T.at(i);
+  if (!one.isObj()) return "";
+  PlayClips over{{track, clips}};
+  Value n = sceneFrom(fm::objWith(value(), fm::key("tracks"), fm::makeArr({one})), 48000, fAudioDir, &over).get("nodes").at(0);
+  const char* k = n.get("clips").isArr() ? "clips" : n.get("aclips").isArr() ? "aclips" : nullptr;
+  return k ? std::string("{\"") + k + "\":" + fm::json::toText(n.get(k)) + "}" : "";
+}
 
 std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {
   // every other track (not group / return buses: they carry the kept tracks and the returns' share) is muted, solo off
@@ -695,7 +722,7 @@ std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const st
     }
     out.push_back(t);
   }
-  return sceneFrom(fm::objWith(S, fm::key("tracks"), fm::makeArr(std::move(out))), sr, audioDir);
+  return fm::json::toText(sceneFrom(fm::objWith(S, fm::key("tracks"), fm::makeArr(std::move(out))), sr, audioDir));
 }
 
 std::string Song::addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err) {
@@ -736,7 +763,25 @@ std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L,
   return id;
 }
 
-std::string Song::sceneFrom(const Value& song, double sr, const std::string& audioDir) const {
+Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir, const PlayClips* over) const {
+  Value song = from;
+  // the launcher's clips in place of the song's own (`over`; with playOnly every other track plays none)
+  auto played = [&](const std::string& id) -> const std::vector<Value>* {
+    static const std::vector<Value> none;
+    if (!over) return nullptr;
+    auto it = over->find(id);
+    return it != over->end() ? &it->second : playOnly ? &none : nullptr;
+  };
+  if (over) {
+    Value T = song.get("tracks");
+    std::vector<Value> out;
+    for (size_t i = 0; i < T.size(); ++i) {
+      Value t = T.at(i);
+      if (const auto* p = played(text(t.get("id")))) t = fm::objWith(t, fm::key("clips"), fm::makeArr(std::vector<Value>(*p)));
+      out.push_back(t);
+    }
+    song = fm::objWith(song, fm::key("tracks"), fm::makeArr(std::move(out)));
+  }
   fm::scene::Options o;
   o.sampleRate = sr;
   Value sc = fm::scene::build(song, o);
@@ -770,17 +815,21 @@ std::string Song::sceneFrom(const Value& song, double sr, const std::string& aud
         std::vector<Value> ac;
         for (const Track& t : tracks) {
           if (t.id != id) continue;
-          for (const Clip& c : t.clips) {
+          std::vector<Clip> launched;
+          const auto* p = played(id);
+          if (p) for (const Value& v : *p) launched.push_back(readClip(v));
+          for (const Clip& c : p ? launched : t.clips) {
             auto w = fWav.find(c.buf);
-            auto pa = playAs.find(c.id);  // task NGP clipfx: the clip devices' render of the used audio
+            const std::string cid = p ? c.id.substr(0, c.id.find('~')) : c.id;  // a launcher copy is "<clip>~<n>"
+            auto pa = playAs.find(cid);  // task NGP clipfx: the clip devices' render of the used audio
             if (c.midi || c.mute || (w == fWav.end() && pa == playAs.end())) continue;
             fm::ObjBuilder A;
-            auto ww = c.warpOn ? warpWav.find(c.id) : warpWav.end();
+            auto ww = c.warpOn ? warpWav.find(cid) : warpWav.end();
             if (pa != playAs.end()) A.set(fm::key("file"), Value::str(pa->second));  // the clip devices' render (warp included)
             else if (ww != warpWav.end()) A.set(fm::key("file"), Value::str(ww->second));
             else A.set(fm::key("file"), Value::str(absPath(w->second) ? w->second : audioDir + "/" + w->second));
             A.set(fm::key("at"), Value::num(c.start));
-            A.set(fm::key("off"), Value::num(pa != playAs.end() ? 0.0 : c.off * spb));
+            A.set(fm::key("off"), Value::num((pa != playAs.end() ? c.cut : c.off) * spb));
             A.set(fm::key("dur"), Value::num(c.len * spb));
             A.set(fm::key("gain"), Value::num(std::pow(10, c.gain / 20)));
             // fades (seconds) and the clip's envelopes (beats, the visible dots), as the page's aclips carry them
@@ -809,7 +858,7 @@ std::string Song::sceneFrom(const Value& song, double sr, const std::string& aud
     }
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   }
-  return fm::json::toText(sc);
+  return sc;
 }
 
 std::string Song::warpJob(const Clip& c, const std::string& audioDir, const std::string& outRaw, std::string& key) const {
