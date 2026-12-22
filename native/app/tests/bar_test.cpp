@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <set>
 #include <string>
 
 #include "arrange/bar_buttons.h"
@@ -171,7 +172,19 @@ int main(int argc, char** argv) {
     check(M->look == ui::MixerButton::lookOf(l) && std::fabs(M->winRect().width() - M->room()) < 1, std::string("Mixer button: ") + l);
     bar(std::string("bar-mixer-") + l);
   }
-  r.app->frame().prefs.set("look.mixerButton", frame::Json("faders"));
+  r.app->frame().prefs.set("look.mixerButton", frame::Json("line"));
+  r.frames(5);
+  // the Line look is the master's left and right level: up at once, down step by step, each side by itself
+  M->levels({}, 0, 0);
+  M->levels({}, 0.9f, 0.1f);
+  const int l0 = M->level(0), r0 = M->level(1);
+  M->levels({}, 0.05f, 0.1f);
+  check(l0 > r0 + 20 && M->level(0) < l0 && M->level(0) > 30 && M->level(1) == r0, "Line: the two sides move on their own (" + std::to_string(l0) + " / " + std::to_string(r0) + ")");
+  M->levels({}, 0, 0);
+  check(M->level(0) == 0 && M->level(1) == 0, "Line: silence is an empty line");
+  std::set<int> seen;
+  for (int i = 0; i < 90; ++i) { r.frames(1); seen.insert(M->level(0)); }
+  check(seen.size() > 5, "Line: it moves with the song (" + std::to_string(seen.size()) + " lengths in 90 frames)");
   r.press(mid(M));
   check(!A->mixer()->hidden(), "it opens the Mixer");
   bar("bar-mixer-open");

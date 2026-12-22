@@ -65,6 +65,7 @@ class WebGroup : public View {
   explicit WebGroup(bool top) : fTop(top) { row(); padding(1); clips = false; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return false; }
+  bool bare = false;  // no face: what is in it stands on the bar itself
 
  private:
   bool fTop;

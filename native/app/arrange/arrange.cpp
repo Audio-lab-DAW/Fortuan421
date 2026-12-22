@@ -1048,7 +1048,8 @@ bool ArrangeScreen::tick(double now) {
       const song::Meter* mm = nullptr;
       if (changed) for (auto& [id, v] : m) if (id == "@master") mm = &v;
       loud.step(now, mm, pl);
-      static_cast<MixerButton*>(fMixerBtn)->levels(fMeters, fMasterNow.l * float(changed), fMasterNow.r * float(changed));
+      // a frame that brings no levels leaves them where they are; only a stop lets them end
+      if (changed || !pl) static_cast<MixerButton*>(fMixerBtn)->levels(fMeters, fMasterNow.l, fMasterNow.r);
       fSpecTail = analysers.step(now, fBeat, pl);
       viz.step(now);
     }

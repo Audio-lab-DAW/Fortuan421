@@ -16,18 +16,20 @@ class MixerButton : public WebButton {
   enum class Look { Faders, Bars, Line, Volume };
   static constexpr int kGroups = 4;  // the song's tracks in four groups, in their order: one fader or bar each
   MixerButton(ArrangeScreen* s, std::function<void()> click);
-  Look look = Look::Faders;
+  Look look = Look::Line;
   static Look lookOf(const std::string& id);
   bool small = false;     // a narrow window: the picture alone
-  float room() const;     // the width it wants
+  float room() const { return room(small); }  // the width it wants
+  float room(bool narrow) const;
   void levels(const std::vector<song::Meter>& tracks, float l, float r);  // 30 a second while something sounds
+  int level(int side) const { return fLr[side]; }  // Line: 0..88
   void paint(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint) override;
   void wake(double) override;
 
  private:
   ArrangeScreen* fS;
-  int fPx[kGroups] = {0, 0, 0, 0}, fLr[2] = {0, 0};  // heights in points of 16, the master in points of 48
+  int fPx[kGroups] = {0, 0, 0, 0}, fLr[2] = {0, 0};  // heights in points of 16, the master in half points of kLine
 };
 
 struct BarNote { double a, b; int p; };  // seconds of playing time, MIDI note
