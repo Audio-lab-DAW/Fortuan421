@@ -297,6 +297,10 @@ bool CortexStore::refresh(std::string& err, bool* online) {
   return false;
 }
 
+bool CortexStore::offers(const std::string& id) {
+  for (const char* k : {"strings", "brass", "flute", "reed", "voice"}) if (id == k) return true;
+  return false;
+}
 bool CortexStore::installed(const std::string& id) const {
   std::error_code ec;
   return fs::is_regular_file(P(decoderPath(id)), ec);

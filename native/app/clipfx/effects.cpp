@@ -26,7 +26,7 @@ void runFxChain(const std::vector<FxSpec>& fx, Buf& b, double bpm) {
 }
 
 bool clipFxDevice(const dev::DeviceDef& d) {
-  if (d.inst || d.midi || d.family == dev::Family::Analysis || d.family == dev::Family::Midi) return false;
+  if (d.inst || d.midi || d.plug() || d.family == dev::Family::Analysis || d.family == dev::Family::Midi) return false;
   for (const char* t : {"vst3", "duck", "ftrack", "cortex", "rmat", "sdly"}) if (d.type == t) return false;
   return true;
 }

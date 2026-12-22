@@ -175,14 +175,23 @@ struct FakeSampleHost : SampleHost {
   void pickFolder(std::function<void(const std::string&)> done) override { done(folder); }
 };
 struct FakeClipHost : ClipLogHost {
-  std::string track;
+  std::string track, asked;
   double beat = -1;
   std::vector<ClipTrackInfo> tracks() override {
-    return {{"t1", "Drums", 0xffe5484d, {{0, 16}, {16, 16}}}, {"t2", "Bass", 0xff3e63dd, {{0, 32}}},
+    return {{"g1", "All drums", 0xffaaaaaa, {}}, {"g2", "Quiet group", 0xffaaaaaa, {}}, {"t1", "Drums", 0xffe5484d, {{0, 16}, {16, 16}}}, {"t2", "Bass", 0xff3e63dd, {{0, 32}}},
             {"t3", "Lead", 0xff46a758, {{8, 8}, {24, 8}}}, {"t4", "Pad", 0xff8e4ec6, {{0, 32}}}};
   }
   double songBeats() override { return 32; }
-  void locate(const std::string& t, double b) override { track = t; beat = b; }
+  std::vector<ClipWaveCell> wave() override {
+    std::vector<ClipWaveCell> v(128);
+    for (int i = 0; i < 128; ++i) v[i] = {i >= 80 && i < 88 ? 1.1f : 0.35f + 0.25f * (float)std::sin(i * 0.4), i < 96};
+    return v;
+  }
+  std::string clock(double b) override { return "0:0" + std::to_string((int)(b / 2) % 10) + ".0"; }
+  void locate(double b) override { track.clear(); beat = b; }
+  void go(const ClipPlace& p) override { track = p.track; beat = p.beat; }
+  SkRect shown(const ClipPlace&) override { return SkRect::MakeEmpty(); }
+  void why(const ClipPlace& p) override { asked = p.track; }
 };
 }  // namespace
 
@@ -342,7 +351,7 @@ int main(int argc, char** argv) {
   for (double b = 0; b < 32; b += 0.25) log.feedMaster(b > 20 && b < 22 ? 1.1f : 0.5f + 0.3f * (float)std::sin(b), b);
   check(log.places().size() == 4, "clip log groups by track and bar (" + std::to_string(log.places().size()) + " places)");
   check(log.hits("t1") == 4 && log.places()[0].bar == 3 && log.places()[0].hits == 3, "hits per place");
-  check(log.masterWave().size() == 32 && log.masterWave()[21] == 220 && log.masterWave()[3] > 0, "master wave: 1 byte per beat");
+  check(log.places()[0].beat == 8.5 && log.places()[0].firstBeat == 8.5, "a place keeps where it was loudest");
   check(log.hits("@master") == 7 && log.places()[3].bar == 6, "master overs logged (" + std::to_string(log.hits("@master")) + ")");
   check(log.newestFirst()[0].track == "@master", "list newest first");
   {
@@ -350,7 +359,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 260; ++i) big.feed("t" + std::to_string(i % 7), 1.1f, i * 4.0);
     check(big.places().size() == ClipLog::kMax && big.places().front().bar == 61, "at most 200 places, oldest dropped");
     big.clear();
-    check(big.places().empty() && big.masterWave().empty(), "Clear");
+    check(big.places().empty(), "Clear");
   }
 
   // ---- the Sample browser window
@@ -417,24 +426,40 @@ int main(int argc, char** argv) {
     FakeClipHost h;
     log.feed("t3", 1.3f, 9.0);
     log.feed("t4", 1.01f, 30.0);
+    log.feed("g1", 1.4f, 17.0);  // a group: named, and in the picture although it has no clips
     View* layer = openClipLog(r.win, log, h);
     r.settle();
     r.png(out + "/where-it-clipped.png");
     std::printf("     Where it clipped: %.2f ms per full frame (760x480)\n", r.msPerFrame());
     View* map = findDesc(layer, "clip map");
     check(map != nullptr, "map shown");
-    // the dot of Drums bar 3: x = name column + (bar 2.5 * 4 beats) / span, y = row 0
+    // rows of 20 from y 18: All drums (it clipped; the quiet group has no row), Drums, Bass, Lead, Pad; then the wave
     SkRect mr = map->winRect();
-    float x = mr.left() + 96 + (float)(10.0 / 32.0) * (mr.width() - 96 - 6), y = mr.top() + 8 + 10;
-    r.click({x, y});
-    check(h.track == "t1" && h.beat == 8, "click a red dot: locate bar 3, select Drums (" + h.track + " " + std::to_string(h.beat) + ")");
+    auto X = [&](double beat) { return mr.left() + 96 + (float)(beat / 32) * (mr.width() - 96 - 6); };
+    const float wave = mr.top() + 18 + 5 * 20 + 8;
+    check(std::fabs(mr.height() - (18 + 5 * 20 + 8 + 60 + 4)) < 1, "a row for each track with clips or a place that clipped");
+    r.click({X(26), wave + 8});
+    check(h.track == "t3" && h.beat == 26, "click a red dot on the wave: go to Lead (" + h.track + " " + std::to_string(h.beat) + ")");
+    r.click({X(8.5), mr.top() + 18 + 20 + 10});
+    check(h.track == "t1" && h.beat == 8.5, "click the red mark on a clip: go to Drums");
+    check(log.chosen() && log.chosen()->track == "t1" && log.chosen()->bar == 3, "the place clicked is the picked one");
+    r.click({X(17), wave + 40});
+    check(h.track == "g1", "the wave takes the nearest place, a group too");
+    r.click({X(5.5), wave + 40});
+    check(h.track.empty() && h.beat == 4, "a click beside the dots only moves the playhead to that bar");
+    r.win.pointer({PointerEvent::Move, X(26), wave + 8});
+    r.settle();
+    r.png(out + "/where-it-clipped-hover.png");
+    View* why = findDesc(layer, "Why?");
+    if (why) r.click(mid(why));
+    check(h.asked == "g1", "Why? asks about the picked place");
     View* item = findDesc(layer, "clip Lead bar 3");
     check(item != nullptr, "list row for Lead bar 3");
-    if (item) { r.click(mid(item)); check(h.track == "t3" && h.beat == 8, "click a list row locates"); }
+    if (item) { r.click(mid(item)); check(h.track == "t3" && h.beat == 9 && log.chosen()->track == "t3", "click a list row goes there"); }
     View* clr = findDesc(layer, "Clear");
     r.click(mid(clr));
     r.settle();
-    check(log.places().empty(), "Clear button");
+    check(log.places().empty() && !log.chosen(), "Clear button");
     r.png(out + "/where-it-clipped-empty.png");
   }
 

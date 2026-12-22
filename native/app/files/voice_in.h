@@ -2,7 +2,8 @@
 //  - Sing Synth: what you sing plays it, kept in key. Its notes are recorded when its track is armed.
 //  - Mouth Kit: every beatboxed hit plays a pad (or another track's instrument) and is recorded. Teach: eight hits per pad,
 //    kept in this computer's settings for every song.
-//  - Cortex: Listen makes it play from the input instead of notes; Test shows whether the input hears you.
+//  - Cortex: the microphone is on from the start and plays it beside its notes (inst.src "Audio"; "MIDI" = switched off). In a song
+//    that is only opened it goes on once its device shows. Test shows whether the input hears you.
 // 421Thalamus hears, finds the pitch and the hits and plays (native/instruments/vx_synth.cpp, vx_kit.cpp, cortex.cpp); it tells
 // about them in lines (vx_kit_io.h) that end here. FileServices owns this and puts the tracks that listen into the engine's
 // input list (syncMonitor). While something listens, a wake of the window's frame clock 30 times a second fetches the lines
@@ -35,6 +36,11 @@ class VoiceIn {
   static std::string kind(const song::Song& s, int track);
   bool listens(const std::string& track) const { return fOn.count(track) > 0; }
   bool any() const { return !fOn.empty(); }
+  bool sings() const {  // a Sing Synth or Mouth Kit listens. A Cortex does not count: its microphone is on from the start
+    for (auto& [track, kind] : fOn) if (kind != "cortex") return true;
+    return false;
+  }
+  bool waits() const { return fAllow; }             // macOS asks the user: the input opens after the answer
   void listen(const std::string& track, bool on);
   void failed(const std::string& error);            // the input did not open: nothing listens
   void opened(double inMs) { fInMs = inMs; }        // from the microphone to the instrument
@@ -49,6 +55,8 @@ class VoiceIn {
   std::string sentKit() const { return fKitSent; }  // tests: the Mouth Kit's settings as the engine has them
 
  private:
+  bool mayListen(const std::string& track, const std::string& kind);
+  void begin(const std::string& track, const std::string& kind);
   struct Off { std::string track; int pitch; double at; };
   struct Late { int id; std::string track; int pad; float v; double beat; int pass; };
   void line(const std::string& l, double age);
@@ -86,6 +94,11 @@ class VoiceIn {
   std::vector<Late> fLate;
   std::map<std::string, int> fSinging;              // the note being recorded, per track
   double fInMs = 0, fShown = 0;
+  std::set<std::string> fKeepOff;                   // Cortex tracks whose microphone waits: not shown yet, or it did not open
+  std::set<std::string> fSeen;                      // the Cortex tracks of the song at the last look
+  std::string fShowSoon;
+  bool fAllow = false;
+  double fAllowAt = 0;
   std::string fTest;                                // the track whose input is tested
   double fTestEnd = 0, fAskAt = 0;
   bool fTestOpen = false, fHeard = false, fAsking = false;

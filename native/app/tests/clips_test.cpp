@@ -700,6 +700,28 @@ int main(int argc, char** argv) {
   check(A->view().x0 == 0 && !A->dockShown(), "the dock button goes back to the song start");
   A->zoomAt(0.5, 400);
   check(A->view().x0 >= 0, "zooming out never slides into the dock");
+  // Ilja, 22 Dec: "it turns itself on all the time": only the button, or something parked there, opens the dock again
+  A->scrollBy(-200, 0);
+  check(A->view().x0 == 0 && !A->dockShown() && !A->dockOpen(), "scrolling left does not switch the dock on again");
+  A->setMode(ui::ArrangeScreen::Mode::Live); settle(0.2);
+  A->setMode(ui::ArrangeScreen::Mode::Arrangement); settle(0.2);
+  check(A->view().x0 == 0 && !A->dockOpen() && S->viewValue("dock").num() < 0, "nor does a visit to Live, and the song remembers it");
+  A->setDock(true);
+  A->scrollBy(200, 0);
+  check(A->dockOpen() && !A->dockShown(), "while it is on, its button stays lit also when it is scrolled away");
+  A->scrollBy(-1000, 0);
+  check(A->dockShown(), "and scrolling left shows it");
+  A->setDock(false);
+  for (const char* id : {"view.clips", "view.live"}) {
+    const auto* k = A->findControl(id);
+    check(k != nullptr, id);
+    const SkRect r = k->view->winRect();
+    const auto was = A->mode();
+    click({r.centerX(), r.centerY()}); settle(0.2);
+    const bool on = A->mode() != was;
+    click({r.centerX(), r.centerY()}); settle(0.2);
+    check(on && A->mode() == ui::ArrangeScreen::Mode::Arrangement, std::string(id) + ": a second click goes back to the arrangement");
+  }
   L.reset();
 
   // ---- Live: a looping page of N bars with its own clips, in the arrangement's own timeline

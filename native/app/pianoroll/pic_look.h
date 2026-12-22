@@ -42,7 +42,8 @@ class PicPill : public Button {
   }
   bool danger = false;
   float padL = 0, padR = 0;
-  float wantW() { return fLabel->hidden() ? 24.f : padL + fLabel->measure(1e4f, false, 1e4f, false).width() + padR; }
+  float minW = 0;  // a text that changes while a slider moves: the bar keeps its places
+  float wantW() { return fLabel->hidden() ? 24.f : std::max(minW, padL + fLabel->measure(1e4f, false, 1e4f, false).width() + padR); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds().makeInset(0.5f, 0.5f);
     SkColor bg = fOn ? pageC(kOnBg) : pageC(kPillBg), edge = fOn ? pageC(kOnEdge) : pageC(kPillEdge);

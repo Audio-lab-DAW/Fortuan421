@@ -32,7 +32,7 @@ Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`
   earlier, blue = later), Back to played / Undo preview / Quantize. qo/ql remember the played timing.
 - Keyboard piano ("Keys"): A W S E D F T G Y H U J K O L P, Z/X octave, scale lock and chords (key menu).
 - Slide and pressure (n.nex ps/pp) drawn on the notes; Shift-drag with the Velocity tool draws a slide, notes menu
-  "Slide and pressure" sets / clears it. Ghosts button: other tracks' notes faintly behind (fit includes them).
+  "Slide and pressure" sets / clears it. Ghosts button (the window's): other tracks' notes faintly behind (fit includes them).
 - Link button: the piano roll's time follows the arrangement (same ppb, a song beat at the same x), and zooming or
   scrolling the piano roll moves the arrangement too: notes line up with the clips above for comparing.
 - Capture (capture-button.md): every keyboard-piano note is remembered (`PianoRoll::notePlayed`, also the feed for
@@ -83,11 +83,18 @@ Full redraw with the piano roll open ~12-16 ms; playing frame median ~1.5 ms, 0.
 Ilja asked for the web app's look in Fortuan Native, keeping the note editor and warping inside clips.
 - Note editor in clip (`pianoroll/in_clip.cpp`, look shared in `pianoroll/pic_look.h`): the canvas sits on the clip (keys just
   left of it), draws the clip's light name strip with "N notes · B bars", a bar ruler counted from the clip's start with the
-  chord lane's names in amber, a frame in the clip colour, Fold (rows with notes only, `PianoRoll::fold`, saved in
-  "pianoroll.state") over the keys and the Velocity toggle under them. The Window pill sits over the clip's top right corner;
-  the round tool bar (icon tools, snap, root, scale, lock, chords, velocity lane, quantize, link, ghosts, capture, keyboard
+  chord lane's names in amber, a frame in the clip colour, Fold (rows with notes only, stretched from top to bottom: `PrCanvas::stretch`, also in the large window, command `note.fold`, `PianoRoll::fold`, saved in
+  "pianoroll.state") over the keys and the Velocity toggle right of them (`velBtn`: over the notes, or in the open lane). The Window pill sits over the clip's top right corner;
+  the round tool bar (icon tools, snap, root, scale, lock, chords, velocity lane, quantize, link, capture, keyboard
   piano, close) floats under the clip. The overlay is transparent to the pointer outside its parts (`hitSelf`). The docked
   window host keeps its old top bar.
+- Other clips behind the notes (Ilja, 16 Dec): while the editor is open in a clip, Shift-click on any other clip of the
+  arrangement puts it behind the notes, again takes it away; several at once. MIDI clips show their notes, audio clips their
+  wave (`ArrTimeline::drawWaveIn`, the arrangement's own wave pictures), where they play. Picked clips get a dashed outline.
+  `PianoRoll::behind` holds the clip ids (repeats count as one clip), kept while switching clips, cleared on close and by
+  Window. The press is taken in `ArrTimeline::pointer` (`fPick`): a click leaves the selection, the selected track and undo
+  alone, a Shift-drag still copies. If a picked clip's notes are out of view the keys are fitted again; Fold keeps their rows.
+  So the bar in the clip has no Ghosts button and the canvas no wave button; the window keeps both (`waveNow`).
 - Warp view (`arrange/warp_bar.*`, `arrange/warp_bar_draw.cpp`): with the Warp tool (W) on an audio clip (the one it last
   pressed, or the selected one) that clip's row grows to 180 pt, a dark band under the name strip shows the grid dots, the
   markers get amber handles (stretch % beside a dragged marker), and a round bar floats under the clip: Mode ▾, Quantize ▾
@@ -112,6 +119,15 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - `AppCore::key` gives it every key before the shortcuts, except while a view is `typing()` or a dialog is open. Keys count by place (`KeyEvent::pos`, filled by the Mac, Windows and web layers), so AZERTY plays the same shape.
 - With the piano off the letters stay shortcuts, also when a track is armed (the old app played notes then; here R and L must work after arming). Every note also goes to `midiwin::hub()` (Capture).
 - The note editor's own Keys button (A W S E D ...) is unchanged; while the window is on, the window gets the keys first.
+- Look (Ilja, 6 and 7 Dec 2026): Piano, QWERTY, Pads, Compact, Pin and Hide have icons; with small keys the words go and the icons stay. Compact or pinned there is no head: a tab at the top right holds the handle, Full size (compact only) and the pin, and compact has nothing around the keys. A press beside the tab goes to what is behind (`KeyPiano::hitSelf`).
+- Hidden or switched off, it is sucked into the transport's keyboard button, which gets brighter for a moment, and it flows out of it again (`keyboard/genie.*`): one picture of the window (`Window::picture`) on a bent grid, drawn as an overlay, so nothing under it is painted again. None with Fewer animations, with Caps Lock, or when the button is hidden.
+- While a Push, a Launchpad or an APC is on, a button for it stands left of Piano and its view (`keyboard/mini_push.*`) comes up by itself
+  when the controller is plugged in; the choice between it and the other three is remembered. Pads as they are lit and the notes played; in
+  Session mode the launcher's clips by name, playing (green) and waiting (white), with the scene buttons at the right. A click does what the
+  pad does. A clip dragged out lands in the song: `ArrangeScreen::carrySlot` / `dropSlot` hand it to the loop dock, so it snaps, shows where
+  it lands and is one undo step like a docked loop. The computer's keys go on playing as before beside it. It repaints only the pads that
+  changed, told by `Hub::pushPaint` (lights) and `Hub::appPaint` (song, list of controllers); hidden, it does nothing.
+- `KeyPiano::setHub(nullptr)` must run before the controllers go (AppCore's destructor does it).
 
 ## Sing window (restore part G4, 22 Dec 2026)
 - `pianoroll/sing.*` (no drawing): microphone samples in, notes out. Pitch tracker and live note finder are the engine's (`instruments/sing_front.h`); chords on the sung note, beatbox hits (three features, Teach), Measure for the gate, writing with quantize / minimum length / octave, and the whole take decoded again with look-ahead when Record stops (`singTake`), which is what the clip keeps.

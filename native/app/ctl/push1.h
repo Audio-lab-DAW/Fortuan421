@@ -81,6 +81,9 @@ class Push1 : public Surface {
   Arp& arp() { return fArp; }
   std::array<std::string, 64> padTexts() const;  // chord, note and preset names on the pads (the Push window)
   int octave() const { return fOct; }
+  int firstTrack() const { return fTrackBank; }  // Session mode: what the top left pad stands for
+  int firstScene() const { return fScene; }
+  std::set<int> heldNotes() const;               // the notes the held pads play
   int padPitch(int x, int y) const;  // the note a pad plays in Note mode (-1 none)
   void showSets(bool on);            // Chord Match's presets on the pads without holding Note
   bool setsOpen() const;
