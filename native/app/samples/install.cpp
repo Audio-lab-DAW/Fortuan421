@@ -1,8 +1,12 @@
 // Fortuan Native (task NGP samples): app wiring (see install.h).
 #include "samples/install.h"
 
+#include "mixer/mixer.h"
+
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <map>
 
@@ -91,12 +95,11 @@ std::vector<ClipTrackInfo> ArrangeClipHost::tracks() {
   song::Song* S = fArr ? fArr->song() : nullptr;
   if (!S) return v;
   for (auto& t : S->tracks) {
-    if (t.group) continue;
     ClipTrackInfo i;
     i.id = t.id;
     i.name = t.name;
     i.color = t.color;
-    for (auto& c : t.clips) i.clips.push_back({c.start, c.len});
+    if (!t.group) for (auto& c : t.clips) i.clips.push_back({c.start, c.len});
     v.push_back(std::move(i));
   }
   return v;
@@ -107,19 +110,61 @@ double ArrangeClipHost::songBeats() {
   return S ? S->endBeat : 64;
 }
 
-void ArrangeClipHost::locate(const std::string& track, double beat) {
-  if (!fArr) return;
-  fArr->locate(beat);
-  if (song::Song* S = fArr->song()) {
-    int i = S->trackIndex(track);
-    if (i >= 0) { fArr->selTrack = i; fArr->viewChanged(); }
+std::vector<ClipWaveCell> ArrangeClipHost::wave() {  // the Master row's levels: heard while it played, else worked out from the clips
+  std::vector<ClipWaveCell> v;
+  song::Song* S = fArr ? fArr->song() : nullptr;
+  if (!S) return v;
+  ui::MasterMap& m = fArr->master;
+  m.update(*S);
+  const float g = (float)ui::masterGainOf(*S);
+  v.resize((size_t)m.cells());
+  for (int i = 0; i < m.cells(); ++i) v[i] = {m.cell(i).pk * g, m.state(i) != ui::MasterMap::Estimated};
+  return v;
+}
+
+std::string ArrangeClipHost::clock(double beat) {
+  song::Song* S = fArr ? fArr->song() : nullptr;
+  const int d = S ? (int)std::lround(10 * std::max(0.0, S->tempo.secOf(beat))) : 0;  // tenths, so 59.97 is 1:00.0
+  char s[32];
+  std::snprintf(s, sizeof s, "%d:%02d.%d", d / 600, d / 10 % 60, d % 10);
+  return s;
+}
+
+void ArrangeClipHost::locate(double beat) { if (fArr) fArr->locate(beat); }
+
+void ArrangeClipHost::go(const ClipPlace& p) {
+  song::Song* S = fArr ? fArr->song() : nullptr;
+  if (!S) return;
+  const double bar = fLog.bars.barStart(p.bar - 1);
+  fArr->locate(bar);
+  ui::ArrView& V = fArr->view();
+  const double shown = fArr->timelineWidth() / V.ppb;
+  if (p.beat < V.x0 || p.beat > V.x0 + shown * 0.85) V.x0 = std::max(0.0, bar - shown * 0.25);
+  const int t = p.track == "@master" ? -1 : S->trackIndex(p.track);
+  if (t >= 0) {
+    fArr->sel.clear();
+    for (auto& c : S->tracks[t].clips) if (!c.mute && c.start <= p.beat && c.start + c.len > p.beat) { fArr->sel = {c.id}; break; }
   }
-  // stage 8 (Mixer) can open the Mixer and flash the strip here
+  fArr->viewChanged();
+  if (t >= 0) fArr->showRow(t);
+  if (t >= 0 || p.track == "@master") fArr->showInMixer(t);  // opens it, scrolls to the channel and frames it for a moment
+}
+
+SkRect ArrangeClipHost::shown(const ClipPlace& p) {
+  song::Song* S = fArr ? fArr->song() : nullptr;
+  const int t = !S || p.track == "@master" ? -1 : S->trackIndex(p.track);
+  if (!S || (t < 0 && p.track != "@master") || !fArr->mixer() || fArr->mixer()->hidden()) return SkRect::MakeEmpty();
+  return fArr->mixer()->stripRect(t);
+}
+
+void ArrangeClipHost::why(const ClipPlace& p) {
+  fLog.choose(p.track, p.bar);
+  if (fArr && fArr->runCmd) fArr->runCmd("ni.clipExplain");
 }
 
 // ---- the feature
 SamplesFeature::SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr)
-    : lib(f.prefs.dir().empty() ? "" : f.prefs.dir() + "/samples.json"), sampleHost(f.host(), arr), clipHost(arr), fWin(w), fArr(arr) {
+    : lib(f.prefs.dir().empty() ? "" : f.prefs.dir() + "/samples.json"), sampleHost(f.host(), arr), clipHost(arr, clipLog), fWin(w), fArr(arr) {
   setHidden(true);
   lib.load();
   lib.startIdle([this] {
@@ -156,7 +201,11 @@ void SamplesFeature::marks() {
 }
 
 ui::View* SamplesFeature::openBrowser(SampleBrowser** out) { return openSampleBrowser(fWin, lib, sampleHost, out); }
-ui::View* SamplesFeature::openClips() { return openClipLog(fWin, clipLog, clipHost); }
+ui::View* SamplesFeature::openClips() {  // one window: asked for again it comes to the front
+  if (fClips && fWin.hasLayer(fClips)) fWin.raise(fClips);
+  else fClips = openClipLog(fWin, clipLog, clipHost);
+  return fClips;
+}
 
 SamplesFeature* installSamples(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr) {
   if (!w.root()) return nullptr;

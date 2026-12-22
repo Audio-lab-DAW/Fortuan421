@@ -368,6 +368,11 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
   calls `ArrangeScreen::clearSolos()` (one undo step for all of them).
 - **Too-loud marks**: the clip log (`samples/cliplog.*`) hands its times to `ArrangeScreen::setOvers`, and `drawClip` paints a red mark
   at each one. They belong to the open song (`songsOpened()`) and go when the log is cleared.
+- **Where it clipped** (`samples/views.cpp`, `mix.whereClipped`; right-click the Mixer button): a small picture of the song with the
+  master's wave (the Master row's levels, `ArrangeScreen::master`), a red dot on the wave per place and a line up to its clip, and the
+  list with bar and time. A click calls `ClipLogHost::go`: playhead, view, track, clip, and the Mixer on that channel; the window moves
+  aside when it lies over the channel. Why? opens "Why is this clipping?" about the picked place (`ClipLog::chosen`). A group that
+  clipped has a row too. Open it looks at the log twice a second and draws only a change. Tests: `samples_test`, `mix_test`.
 - Tests: `tests/arrange_test.cpp`, and the Ducker's cable in `tests/extras_test.cpp`.
 
 ## Waves in low, mid and high
