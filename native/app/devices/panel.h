@@ -71,7 +71,9 @@ class PresetButton : public ui::Button {
  public:
   using ui::Button::Button;
   std::function<void(int)> onStep;
+  std::function<void(int)> onGroup;  // task WLP: left / right = previous / next preset group
   bool scroll(const ScrollEvent& e, SkPoint p) override;
+  bool key(const KeyEvent& e) override;
  private:
   float fAcc = 0;
 };
@@ -85,6 +87,7 @@ class DevicePanel : public ui::View {
   void setValue(const std::string& k, double v);
   void applyPreset(int i);
   void stepPreset(int d);  // the preset wheel / arrows: next (+1) or previous (-1), wrapping
+  void stepGroup(int d);   // task WLP: the first preset of the next (+1) or previous (-1) group
   void selectTab(int i);
   int tab() const { return fTab; }
   int band() const { return fBand; }
