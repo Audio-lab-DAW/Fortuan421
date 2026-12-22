@@ -145,7 +145,10 @@ void instPresets() {
     for (uint32_t i = 0; r && i < r->size(); ++i) {
       const std::string& k = fm::keyText(r->keyAt(i));
       if (k == "preset") continue;
-      if (fm::json::toText(song.get(k)) != fm::json::toText(r->valAt(i))) {
+      // an on / off box is a yes / no in the song; old presets wrote some as 1 / 0
+      const fm::Value a = song.get(k), b = r->valAt(i);
+      if (a.isBool() && b.isNum() && a.boolean() == (b.num() != 0)) continue;
+      if (fm::json::toText(a) != fm::json::toText(b)) {
         ++bad;
         if (first.empty()) first = who + "." + k + ": " + fm::json::toText(song.get(k)) + " for " + fm::json::toText(r->valAt(i));
       }
@@ -168,7 +171,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 37 && n == 943, "instrument presets: 943 in 37 instruments");
+  check(with == 44 && n == 1033, "instrument presets: 1033 in 44 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   std::printf("     %d presets in %d instruments, %d differences\n", n, with, bad);
 }
@@ -178,6 +181,11 @@ static void touchPictures(const std::string& out) {
   int points = 0, pictures = 0;
   double slowest = 0;
   std::string slowName;
+  auto start = [](const DeviceDef& d) {
+    DeviceState s = DeviceState::fresh(d, "touch-" + d.type);
+    if (d.type == "cortex") s.s["mb"] = "psy-bass";  // one model has nothing to mix
+    return s;
+  };
   for (auto& d : cat.instruments()) {
     const InstPic* ip = instPic(d.type);
     if (!ip || ip->pads) continue;  // the Drum kit's pads: inst_pics_test
@@ -189,7 +197,7 @@ static void touchPictures(const std::string& out) {
     host.changed = [&](const DeviceState&, const std::string& k) { sent.push_back(k); };
     host.touch = [&](const DeviceState&, const std::string& k, int phase) { held.push_back(k + (phase == 0 ? "+" : "-")); };
     host.hear = [&](int, bool on) { heard += on; };
-    auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "touch-" + d.type), &host);
+    auto* p = r.root->add<DevicePanel>(d, start(d), &host);
     r.settle();
     PictureView* pv = p->picture();
     const SkRect b = pv->winRect();
@@ -198,9 +206,9 @@ static void touchPictures(const std::string& out) {
     for (int mode = 0; mode < (ip->modes ? 2 : 1); ++mode) {
       pv->ui().amp = mode == 1;
       const auto hs = pv->handles();
-      check(!hs.empty(), tag + (mode ? " (amp)" : "") + ": has grab points (" + std::to_string(hs.size()) + ")");
+      check(!hs.empty() || d.type == "vxkit", tag + (mode ? " (amp)" : "") + ": has grab points (" + std::to_string(hs.size()) + ")");
       for (auto& h0 : hs) {
-        p->setState(DeviceState::fresh(d, "touch-" + d.type));
+        p->setState(start(d));
         const auto now = pv->handles();
         const PicHandle* h = nullptr;
         for (auto& q : now) if (q.id == h0.id) h = &q;
@@ -215,7 +223,7 @@ static void touchPictures(const std::string& out) {
         auto t0 = std::chrono::steady_clock::now();
         int frames = 0;
         for (SkPoint to : {SkPoint{-24, 20}, SkPoint{24, -20}}) {
-          p->setState(DeviceState::fresh(d, "touch-" + d.type));
+          p->setState(start(d));
           sent.clear();
           held.clear();
           const auto v0 = p->state().v;
@@ -227,7 +235,7 @@ static void touchPictures(const std::string& out) {
           if (p->state().v == v0) continue;
           moved = true;
           for (auto& k : h->keys)
-            told = told && (p->state().v.count(k) == 0 || (v0.count(k) && v0.at(k) == p->state().v.at(k)) || std::count(sent.begin(), sent.end(), k)) &&
+            if (k[0] != 'c' || k[1] != ':') told = told && (p->state().v.count(k) == 0 || (v0.count(k) && v0.at(k) == p->state().v.at(k)) || std::count(sent.begin(), sent.end(), k)) &&
                    std::count(held.begin(), held.end(), k + "+") == 1 && std::count(held.begin(), held.end(), k + "-") == 1;
           for (auto& k : h->keys)
             if (auto* q = d.param(k)) told = told && p->state().v.at(k) >= q->lo - 1e-6 && p->state().v.at(k) <= q->hi + 1e-6;
@@ -239,9 +247,10 @@ static void touchPictures(const std::string& out) {
     }
     // the light and the number under the mouse
     pv->ui().amp = false;
-    p->setState(DeviceState::fresh(d, "touch-" + d.type));
+    p->setState(start(d));
     r.settle();
     const auto hs = pv->handles();
+    if (hs.empty()) { r.png(out + "/touch/" + d.type + "-hover.png", SkIRect::MakeXYWH(0, 0, 40 + (int)b.right(), 240)); continue; }  // the Mouth Kit: only pads
     PointerEvent e;
     e.kind = PointerEvent::Move;
     e.x = b.left() + hs.back().x;
@@ -251,6 +260,8 @@ static void touchPictures(const std::string& out) {
     if (ip->hear) {
       heard = 0;
       SkPoint free{b.width() / 2, 40};
+      if (d.type == "acen") free = {b.width() / 2, b.height() * .57f};  // the dome
+      if (d.type == "cortex") free = {b.width() - 30, 100};            // beside the map
       for (float x = 30; x < b.width() - 30 && handleAt(hs, free) >= 0; x += 7) free.fX = x;
       r.click({b.left() + free.x(), b.top() + free.y()});
       check(heard == 1, tag + ": a click beside the grab points plays it");

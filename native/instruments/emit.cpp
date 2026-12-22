@@ -140,6 +140,11 @@ public:
         for (size_t i = 0; i < L->size(); i++) (*m)[i] = st ? .5f * ((*L)[i] + (*R)[i]) : (*L)[i];
         mono_ = m; user_ = true;
     }
+    // for the device's picture (an instrument of its own, no sound): the particles move on by `seconds`
+    void glance(double seconds) {
+        for (int k = (int)(seconds * sr_ / CK); k-- > 0 && !order_.empty();) { for (int s : order_) tick(vo_[s]); sweep(); }
+    }
+    template <class F> void eachParticle(F f) const { for (int s : order_) for (const Part& a : vo_[s].ps) f(a.e, a.x, a.y, a.en + a.de * CK); }
 
 protected:
     // booleans and switches: on1 on2 bip1 bip2 ym1 ym2 edx edy kf

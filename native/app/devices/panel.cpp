@@ -2,6 +2,7 @@
 #include "devices/panel.h"
 #include "clips/clips.h"
 #include "devices/drum_pads.h"
+#include "devices/song_link.h"
 
 #include "devices/own_presets.h"
 
@@ -253,11 +254,18 @@ void PictureView::sent(const std::vector<std::string>& keys) {
 void PictureView::moveHeld(SkPoint p, float k) {
   const SkPoint d{(p.x() - fLast.x()) * k, (p.y() - fLast.y()) * k};
   const auto was = fS.v;
+  const auto wasText = fS.s;
   // from the handle's own middle, so it does not jump to the pointer when it was taken at its edge
   fHeld.set(fS, {fHeld.x + d.x(), (fHeld.look == PicHandle::Line ? fLast.y() : fHeld.y) + d.y()}, d);
   if (!fHeld.part.empty()) { fPart = true; invalidate(); return; }
   std::vector<std::string> keys;
   for (auto& q : fHeld.keys) {
+    if (q.rfind("c:", 0) == 0) {
+      const auto a = wasText.find(q.substr(2));
+      const auto b = fS.s.find(q.substr(2));
+      if (b != fS.s.end() && (a == wasText.end() || a->second != b->second)) keys.push_back(q);
+      continue;
+    }
     const auto a = was.find(q);
     const auto b = fS.v.find(q);
     if (b != fS.v.end() && (a == was.end() || a->second != b->second)) keys.push_back(q);
@@ -269,6 +277,7 @@ void PictureView::moveHeld(SkPoint p, float k) {
 bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
   const SkSize z = SkSize::Make(bounds().width(), bounds().height());
   std::vector<std::string> keys;
+  if (e.kind == PointerEvent::Down) pressAt = p;
   if (fInst->pads && !fHeard) {
     bool mute = false;
     const int i = pads::hit(z, p, mute);
@@ -279,6 +288,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (e.kind == PointerEvent::Down) {
+    if (e.button == 1 && !fDrag && fInst->right && fInst->right(fD, fS, z, p, keys)) { sent(keys); return true; }
     if (e.button != 0) return false;
     if (fUi.draw) {
       fDrag = fPen = true;
@@ -296,10 +306,29 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
         if (far < best) { best = far; i = k; }
       }
     }
+    PicHandle taken;
+    if (i < 0 && fInst->press && fInst->press(fD, fS, z, p, taken)) {
+      fHeld = std::move(taken);
+      fHot = fHeld.id;
+      fDrag = true;
+      fLast = p;
+      if (fHeld.look == PicHandle::Throw) fUi.pts = {p, p};
+      if (fHeld.button) { fHeld.set(fS, {1, 0}, {0, 0}); sent(fHeld.keys); }
+      if (fHeld.now) {
+        fHeld.x = p.x();
+        fHeld.y = p.y();
+        moveHeld(p, 1);
+      }
+      invalidate();
+      return true;
+    }
     if (i < 0) {
-      if (!fInst->hear || !onHear) return false;
+      const bool tapped = fInst->tap && fInst->tap(fD, fS, z, p, keys);
+      if (tapped) sent(keys);
+      const int note = fInst->pitchAt ? fInst->pitchAt(fS, z, p) : tapped ? -1 : fInst->hearPitch;
+      if (!fInst->hear || !onHear || note < 0) return tapped;
       fHeard = true;
-      onHear(fHeardPitch = fInst->hearPitch, true);
+      onHear(fHeardPitch = note, true);
       return true;
     }
     fHeld = hs[i];
@@ -307,7 +336,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     fDrag = true;
     fLast = p;
     if (fD.type == "kick") fUi.span = std::max(.12, fS.get(fD, "len") * 1.08);  // the time axis stands still while a dot moves
-    if (onHold) for (auto& k : fHeld.keys) onHold(k, 0);
+    if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0) onHold(k, 0);
     if (beside && fInst->jump != InstPic::Near) {  // it comes to the pointer
       fLast = {fHeld.x, fInst->jump == InstPic::Across || fHeld.look == PicHandle::Line ? p.y() : fHeld.y};
       moveHeld(p, 1);
@@ -319,6 +348,8 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move) {
     if (fPen) { if (penMove(fD, fS, fUi, z, p, keys)) sent(keys); return true; }
     if (fHeard) return true;
+    if (fDrag && fHeld.look == PicHandle::Throw) { fUi.pts = {fLast, p}; invalidate(); return true; }
+    if (fDrag && fHeld.button) return true;
     if (fDrag) {
       moveHeld(p, (e.mods & kShift) ? 0.1f : 1.f);  // Shift = fine, as on a dial
       return true;
@@ -341,12 +372,14 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     sent(keys);
   } else {
     fUi.span = 0;
-    if (onHold) for (auto& k : fHeld.keys) onHold(k, 2);
+    if (fHeld.button) { fHeld.set(fS, {0, 0}, {0, 0}); sent(fHeld.keys); }
+    if (fHeld.look == PicHandle::Throw) { fUi.pts.clear(); fHeld.set(fS, p, {p.x() - fLast.x(), p.y() - fLast.y()}); fPart = true; }
+    if (onHold) for (auto& k : fHeld.keys) if (k.rfind("c:", 0) != 0) onHold(k, 2);
     if (fPart) sent({fHeld.part});
     fPart = false;
     if (fInst->during && onHear) onHear(fHeardPitch, false);
   }
-  if ((fD.type == "kick" || fInst->after) && onHear) { onHear(fInst->hearPitch, true); onHear(fInst->hearPitch, false); }  // hear what changed
+  if ((fD.type == "kick" || fInst->after || fHeld.hear) && onHear) { onHear(fInst->hearPitch, true); onHear(fInst->hearPitch, false); }  // hear what changed
   invalidate();
   return true;
 }
@@ -670,6 +703,11 @@ void DevicePanel::build() {
   const InstPic* ip = fD.inst ? instPic(fD.type) : nullptr;
   fPic = fBody->add<PictureView>(fD, fS, fD.type == "eq" ? 300 : ip ? ip->width : kPicW, kPicH);
   fPic->onTouch = [this](const std::string& k) {
+    if (k.rfind("menu:", 0) == 0) {
+      const SkRect r = fPic->winRect();
+      if (const ChoiceDef* ch = fD.choice(k.substr(5))) choiceMenu(ch, {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
+      return;
+    }
     if (fPic->inst() && !fS.preset.empty()) fS.preset.clear();
     if (fD.type == "kick" && (k == "pc" || k == "ac")) { sync(); return; }  // the pen is still down: the kick is made anew when it lifts
     sync();
@@ -779,7 +817,7 @@ void DevicePanel::build() {
       if (!s.choices.empty()) {
         // choices: under one row of dials, beside two (a column that wraps into more columns)
         View* cr;
-        if (ps.size() > 6 || (ps.empty() && s.choices.size() > 4)) {
+        if (ps.size() > 6 || (ps.empty() && s.choices.size() > 4) || s.choices.size() > 6) {
           cr = bodyRow->add<View>();
           cr->wrap().gap(4).height(ps.empty() ? 150 : 140);
         } else {
@@ -799,42 +837,9 @@ void DevicePanel::build() {
             };
           } else {
             b->onClick = [this, ch, b] {
-              std::vector<ui::MenuItem> items;
-              const bool sample = fD.type == "sampler" && ch->k == "buf";
-              auto opts = ch->opts;
-              if (sample && fHost && fHost->samples) {  // the song's own audio, before "Load a file"
-                auto own = fHost->samples();
-                opts.insert(opts.end() - 1, own.begin(), own.end());
-              }
-              for (auto& [v, l] : opts) {
-                ui::MenuItem m{l, [this, ch, sample, v = v] {
-                  if (ch->presets()) {  // the instrument's preset list
-                    for (int i = 0; i < (int)fD.presets.size(); ++i) if (fD.presets[i].id == v) applyPreset(i);
-                    return;
-                  }
-                  fS.s[ch->k] = v;
-                  if (sample && v == "@load") {
-                    if (!fHost || !fHost->loadSample) return;
-                    fHost->loadSample([this, w = std::weak_ptr<int>(fAlive)](const std::string& id) {
-                      if (w.expired()) return;
-                      fS.s["buf"] = id;
-                      sync();
-                      emit("c:buf");
-                    });
-                    return;
-                  }
-                  if (fD.type == "sampler" && ch->k == "mode" && v == "classic") fS.s["loop"] = "1";  // Classic loops by itself
-                  if (fD.type == "sfx" && ch->k == "kind") fS.nest["pc"] = fS.nest["ac"] = fm::Value();  // a new effect has its own curves
-                  if (pads::own(ch->k)) { fS.preset.clear(); pads::typed(fS); }
-                  sync();
-                  emit("c:" + ch->k);
-                }};
-                m.check = true;
-                m.checked = (ch->presets() ? fS.preset : fS.s[ch->k]) == v;
-                items.push_back(m);
-              }
-              SkRect r = b->winRect();
-              openMenu(*window(), items, {r.left(), r.bottom() + 2});
+              if (ch->action()) { act(*ch); return; }
+              const SkRect r = b->winRect();
+              choiceMenu(ch, {r.left(), r.bottom() + 2});
             };
           }
           fChoices.push_back({k, b});
@@ -852,6 +857,69 @@ void DevicePanel::build() {
   auto it = shownMemo().find(fS.id);
   if (it != shownMemo().end()) { fShowVis = it->second & 1; fShowPar = it->second & 2; }
   applyShown();
+}
+
+// the list of a choice's values
+void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
+  std::vector<ui::MenuItem> items;
+  const bool sample = fD.inst && ch->k == "buf";
+  auto opts = ch->opts;
+  if (sample && fHost && fHost->samples) {  // the song's own audio, before "Load a file"
+    auto own = fHost->samples();
+    opts.insert(opts.end() - 1, own.begin(), own.end());
+  }
+  for (auto& [v, l] : opts) {
+    ui::MenuItem m{l, [this, ch, sample, v = v] {
+      if (ch->presets()) {  // the instrument's preset list
+        for (int i = 0; i < (int)fD.presets.size(); ++i) if (fD.presets[i].id == v) applyPreset(i);
+        return;
+      }
+      fS.s[ch->k] = v;
+      if (sample && v == "@load") {
+        if (!fHost || !fHost->loadSample) return;
+        fHost->loadSample([this, w = std::weak_ptr<int>(fAlive)](const std::string& id) {
+          if (w.expired()) return;
+          fS.s["buf"] = id;
+          sync();
+          emit("c:buf");
+        });
+        return;
+      }
+      if (fD.type == "sampler" && ch->k == "mode" && v == "classic") fS.s["loop"] = "1";  // Classic loops by itself
+      if (fD.type == "sfx" && ch->k == "kind") fS.nest["pc"] = fS.nest["ac"] = fm::Value();  // a new effect has its own curves
+      if (pads::own(ch->k)) { fS.preset.clear(); pads::typed(fS); }
+      sync();
+      emit("c:" + ch->k);
+    }};
+    m.check = true;
+    m.checked = (ch->presets() ? fS.preset : fS.s[ch->k]) == v;
+    items.push_back(m);
+  }
+  openMenu(*window(), items, at);
+}
+
+// a button that does something at once: the words Proxima Centauri speaks, State B and the way to it (Quasar, Proxima Centauri)
+void DevicePanel::act(const ChoiceDef& ch) {
+  const std::string& what = ch.opts[0].first;
+  if (what == "@type") {
+    if (!window()) return;
+    ui::askText(*window(), ch.label, fS.s[ch.k], [this, k = ch.k](const std::string& n) {
+      size_t cut = std::min<size_t>(n.size(), 200);
+      while (cut > 0 && cut < n.size() && (n[cut] & 0xC0) == 0x80) --cut;  // not inside a UTF-8 character
+      fS.s[k] = n.substr(0, cut);
+      fS.preset.clear();
+      sync();
+      emit("c:" + k);
+    });
+  } else if (what == "@setb") {  // these settings become the other end of Morph
+    fS.nest["b"] = stateB(fS);
+    sync();
+    emit("b");
+  } else if (what == "@ab" && fS.nest.count("b")) {  // from one end to the other
+    fS.v["morph"] = fS.get(fD, "morph") >= 50 ? 0 : 100;
+    sync();
+    emit("morph");
+  }
 }
 
 void DevicePanel::buildPads(View* top) {
@@ -1089,9 +1157,17 @@ void DevicePanel::sync() {
     if (ch->check) b->setOn(v == "1" || v == "true");
     else {
       std::string shown = ch->label;
+      if (ch->action()) {
+        if (!v.empty()) shown += ": " + v;
+        if (ch->opts[0].first == "@ab") {
+          const bool has = fS.nest.count("b");
+          b->setEnabled(has);
+          shown = has && fS.get(fD, "morph") >= 50 ? "A/B: B" : "A/B: A";
+        }
+      }
       for (auto& [ov, ol] : ch->opts)
         if (ov == v) shown = ch->label + ": " + ol;
-      if (fD.type == "sampler" && k == "buf" && !v.empty() && v[0] != '@') {  // the song's own audio
+      if (fD.inst && k == "buf" && !v.empty() && v[0] != '@') {  // the song's own audio
         shown = ch->label + ": your audio";
         if (fHost && fHost->samples) for (auto& [id, name] : fHost->samples()) if (id == v) shown = ch->label + ": " + name;
       }

@@ -32,6 +32,13 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Kick designer: Pitch / Amp, Draw, Reset (`DeviceState::curves`, song keys `pc`, `ac`). Fractal: Draw, Reset (`fd`), live while drawing
   (`liveText`, engine `Instrument::liveText`). A click beside the points of a drum designer or the Kick plays it (`DeviceHost::hear`).
 
+- `inst_pics3.cpp`: Emit, Vector Grain, Vector FM, Orbit. `inst_pics4.cpp`: Resonant Matter, Filament, Monolith, Lattice, Topograph,
+  Piano. `inst_pics5.cpp`: Quasar, Cortex, Proxima Centauri, Sing Synth, Mouth Kit (its pads and song format: `mouth_kit.h`).
+  Every instrument has its own picture now. `InstPic::press` takes hold of something beside the points, `tap` is a click that changes
+  something (tabs, mode buttons; the key "menu:k" opens choice k's list), `pitchAt` says which note a click plays. A handle's key
+  "c:k" is a choice; `button` works while it is held (Abduct).
+- A choice with one option that starts with "@" is a button, not a setting: `@type` asks for words, `@setb` keeps the settings as
+  State B (`stateB`), `@ab` goes to it and back with Morph. The song never holds these keys.
 - `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Venom, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
   shared drawing helpers: `inst_pics_kit.h`). `InstPic` says how a click beside the points behaves (`jump`), what plays while a point is
   held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.

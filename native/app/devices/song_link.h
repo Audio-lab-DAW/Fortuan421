@@ -15,6 +15,7 @@ namespace fn::dev {
 std::vector<DeviceState> devicesOfTrack(const fm::Value& track);
 // the song values back: the old value keeps the keys the panel does not know
 fm::Value instValue(const fm::Value& old, const DeviceState& s);
+fm::Value stateB(const DeviceState& s);  // what "Set B" keeps of an instrument, the other end of its Morph
 fm::Value fxValue(const fm::Value& old, const DeviceState& s);
 // a fresh effect / instrument value for the browser's live add (new id from the clock)
 fm::Value newFx(const DeviceDef& d, const std::string& id);

@@ -15,6 +15,7 @@
 #include "pianoroll/piano_roll.h"
 #include "clipfx/install.h"
 #include "devices/catalog.h"
+#include "files/audio.h"
 #include "clips/clips.h"
 #include "cmds/more_commands.h"
 #include "rest/rest.h"
@@ -52,10 +53,11 @@ class SongHistory : public frame::HistoryModel {
   ui::ArrangeScreen* fA;
 };
 
-// a MIDI Toolkit that follows the song's key ("Project key") is on some track
+// a MIDI Toolkit or Sing Synth that follows the song's key ("Project key") is on some track
 bool usesProjectKey(const song::Song& s) {
   fm::Value T = s.value().get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
+    if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k)
       if (F.at(k).get("type").str() == "mutil" && F.at(k).get("p").get("scale").str() == "project") return true;
@@ -148,6 +150,16 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     auto it = s->peaks.find(id);
     return it == s->peaks.end() ? nullptr : &it->second.mm;
   });
+  dev::setPicAudio([this](const std::string& id, double& sr) {  // Emit draws its spectrum
+    song::Song* s = fArr ? fArr->song() : nullptr;
+    const std::string path = s ? s->wavPath(id) : "";
+    files::Pcm p;
+    std::string err;
+    if (path.empty() || !files::readAudio(path, p, err)) return std::vector<float>();
+    for (size_t i = 0; i < p.R.size() && i < p.L.size(); ++i) p.L[i] = (p.L[i] + p.R[i]) * .5f;
+    sr = p.sr;
+    return std::move(p.L);
+  });
   fDevices->samples = [this] {
     std::vector<std::pair<std::string, std::string>> o;
     song::Song* s = fArr->song();
@@ -179,6 +191,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (!s) return;
     if (fCtl) fCtl->hub().appChangedSoon();
     dev::setPicTempo(s->bpm);  // Psy Bass and Fractal draw note lengths
+    const fm::Value key = s->value().get("prKey");
+    dev::setPicKey(key.isObj() && key.get("scale").str() != "none" && key.get("scale").str() != "chromatic" ? (int)key.get("root").num() : -1, std::string(key.get("scale").str()));
     fDevices->setTracks(s->value().get("tracks"));
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
@@ -539,6 +553,7 @@ AppCore::~AppCore() {
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now
   fDevices->clearDrawers();
   dev::setPicSample({});
+  dev::setPicAudio({});
   // the plug-in windows and panels go before the engine they talk to
   for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
   fUi.freeClosedLayers();  // task NGP7: closed layers wait for the next frame; a plug-in panel among them must go before fPlug
