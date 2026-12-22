@@ -121,7 +121,7 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - `renderPart` plays the automation of the track's effects (`cmds::recordingAuto`), as a track bounce does. Audio louder than full scale is stored lower, with the clip's gain up.
 - Paste as audio needs the copied clips to be in the song still: after Cut it says so.
 
-## The modes of an open clip (1.818)
+## The modes of an open clip (1.817)
 
 - `rest/clip_modes.cpp`. `ModeBar` floats under the round bar of whatever editor is open in an audio clip and switches between them:
   Clip = `ui::AudioBar`, Warp = `ui::WarpBar`, Pitch = `PitchBar`, Slices = `SliceBar`, Spectral = `SpectralBar`. It owns no state of
