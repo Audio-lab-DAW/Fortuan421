@@ -133,6 +133,8 @@ class ThalEngine : public Engine {
   }
   // task NGP2: the preview voice (lock-free hand-over in the engine, never the command lock: straight from the UI thread)
   void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) override { thal::previewPlay(L, R, rate, gain); }
+  void referencePlay(Samples L, Samples R, double rate, double at) override { Engine::referencePlay(L, R, rate, at); thal::referencePlay(L, R, rate, at); }
+  void referenceLevel(bool on, float gain) override { Engine::referenceLevel(on, gain); thal::referenceLevel(on, gain); }
   void stopPreviews() override { thal::previewStop(); }
   void syncOut(bool on, bool clock, bool mtc, double fps) override { thal::syncOut(on, clock, mtc, fps); }
   size_t syncDrain(std::vector<SyncMsg>& out) override {
@@ -309,6 +311,20 @@ class ThalEngine : public Engine {
     ask("{\"cmd\":\"bounce\",\"scene\":\"" + esc(scene) + "\",\"out\":\"" + esc(j.out) + "\",\"from\":" + num(fMap.line(j.from)) + ",\"to\":" +
             num(fMap.line(j.to)) + ",\"tail\":" + num(j.tail) + ",\"rate\":" + num(j.rate) +
             (j.autoList.empty() ? std::string() : ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"") + "}",
+        std::move(done));
+  }
+  void watchDevice(const std::string& track, int fx, bool on, std::function<void(bool, double, double)> done) override {
+    ask("{\"cmd\":\"devwatch\",\"n\":\"" + esc(track) + "\",\"i\":" + std::to_string(fx) + ",\"on\":" + (on ? "true}" : "false}"), [done](bool ok, std::string r) {
+      auto num = [&](const char* k) { const size_t i = r.find(k); return i == std::string::npos ? 0.0 : std::atof(r.c_str() + i + std::strlen(k)); };
+      if (done) done(ok, num("\"in\":"), num("\"out\":"));
+    });
+  }
+  void measure(const BounceJob& j, const std::string& dir, std::function<void(bool, std::string)> done) override {
+    std::string scene = dir + "/measure-scene.json";
+    { std::ofstream f(scene, std::ios::binary); f << lineScene(j.scene, fMap); }
+    fProgress = 0;
+    ask("{\"cmd\":\"bounce\",\"bg\":true,\"scene\":\"" + esc(scene) + "\",\"measure\":\"" + esc(j.out) + "\",\"from\":" + num(fMap.line(j.from)) + ",\"to\":" +
+            num(fMap.line(j.to)) + ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"}",
         std::move(done));
   }
   double bounceProgress() const override { return fProgress; }

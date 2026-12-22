@@ -444,17 +444,19 @@ void Analysers::ask(double now) {
   for (auto& s : fList)
     for (auto& k : s->src)
       if (std::find(had.begin(), had.end(), k) == had.end() && had.size() < 8) { had.push_back(k); ids += (ids.empty() ? "" : ",") + k; }
+  if (onMaster && std::find(had.begin(), had.end(), "@master") == had.end()) ids += ids.empty() ? "@master" : ",@master";
   if (ids == fAsked && (ids.empty() || now - fAskAt < 1.5)) return;  // the engine forgets a list nobody asks for again
   if (song::Engine* e = engine ? engine() : nullptr) { e->spectrum(ids); fAsked = ids; fAskAt = now; }
 }
 
 bool Analysers::step(double now, double beat, bool playing) {
   if (fPlace) place();
-  if (fList.empty() && fAsked.empty()) return false;
+  if (fList.empty() && fAsked.empty() && !onMaster) return false;
   ask(now);
   std::vector<song::Spectrum> in;
   song::Engine* e = engine ? engine() : nullptr;
-  const bool got = e && e->spectra(in) && !fList.empty();
+  const bool any = e && e->spectra(in), got = any && !fList.empty();
+  if (any && onMaster) for (auto& s : in) if (s.id == "@master") onMaster(s);
   if (got)
     for (auto& s : in) { bool used = false; for (auto& l : fList) used |= std::find(l->src.begin(), l->src.end(), s.id) != l->src.end(); if (used) source(s.id).take(std::move(s), now, beat, playing); }
   bool active = false;

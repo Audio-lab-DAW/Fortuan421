@@ -63,7 +63,8 @@ Sheet* openSheet(AppCore& app, const std::string& id, std::unique_ptr<Sheet> s) 
   if (Sheet* old = findSheet(id)) old->close();
   Sheet* p = s.get();
   ui::Window& w = app.ui();
-  w.openLayer(std::move(s), {std::max(8.f, w.size().width() - 520), 48}, false, false);
+  const float down = 26.f * (float)(sheets().size() % 8);  // each a little lower, so the title of the one before stays in sight
+  w.openLayer(std::move(s), {std::max(8.f, w.size().width() - 520 - down), 48 + down}, false, false);
   sheets()[id] = p;
   return p;
 }
@@ -592,61 +593,6 @@ void installClips(AppCore& app, Reg& C) {
     ui::openMenu(ap->ui(), items, {240, 80});
   });
 
-  // fair compare: the selected track's last effect off (marked xf), back on with fx.fairOff
-  C("fx.fair", "Fair compare: the selected track's last effect off and on", "Edit", "compare bypass a b fair", [ap] {
-    ui::ArrangeScreen* a = ap->arrangement();
-    song::Song* S = songOf(*ap);
-    if (!S) return needSong(*ap);
-    int t = a->selTrack, slot = -1;
-    Value F = S->trackValue(t).get("fx");
-    for (size_t i = 0; i < F.size(); ++i) if (F.at(i).isObj()) slot = (int)i;
-    if (slot < 0) { ap->ui().notify("The selected track has no effect to compare", 2); return; }
-    bool off = false;
-    S->editTrack(t, "Fair compare", [&](Value& tv) {
-      std::vector<Value> xs;
-      Value F = tv.get("fx");
-      for (size_t i = 0; i < F.size(); ++i) {
-        Value x = F.at(i);
-        if ((int)i == slot) {
-          off = !x.get("xf").isBool();
-          x = off ? fm::objWith(fm::objWith(x, fm::key("on"), Value::boolean(false)), fm::key("xf"), Value::boolean(true))
-                  : fm::objWithout(fm::objWith(x, fm::key("on"), Value::boolean(true)), fm::key("xf"));
-        }
-        xs.push_back(x);
-      }
-      tv = fm::objWith(tv, fm::key("fx"), fm::makeArr(std::move(xs)));
-      return true;
-    });
-    a->edited(true);
-    ap->ui().notify(off ? "Fair compare: the effect is off. Run it again (or End fair compare) to hear it back." : "Fair compare ended: the effect is on", 0);
-  });
-  C("fx.fairOff", "End fair compare: switch the compared device back on", "Edit", "compare bypass end", [ap] {
-    ui::ArrangeScreen* a = ap->arrangement();
-    song::Song* S = songOf(*ap);
-    if (!S) return needSong(*ap);
-    int n = 0;
-    for (int t = 0; t < (int)S->tracks.size(); ++t) {
-      Value F = S->trackValue(t).get("fx");
-      bool has = false;
-      for (size_t i = 0; i < F.size(); ++i) has = has || F.at(i).get("xf").isBool();
-      if (!has) continue;
-      S->editTrack(t, "End fair compare", [&](Value& tv) {
-        std::vector<Value> xs;
-        Value F = tv.get("fx");
-        for (size_t i = 0; i < F.size(); ++i) {
-          Value x = F.at(i);
-          if (x.get("xf").isBool()) { x = fm::objWithout(fm::objWith(x, fm::key("on"), Value::boolean(true)), fm::key("xf")); ++n; }
-          xs.push_back(x);
-        }
-        tv = fm::objWith(tv, fm::key("fx"), fm::makeArr(std::move(xs)));
-        return true;
-      });
-    }
-    if (!n) { ap->ui().notify("No fair compare is running.", 0); return; }
-    a->edited(true);
-    ap->ui().notify("The compared device is on again", 0);
-  });
-
   // record the launcher to the arrangement
   auto rec = std::make_shared<LaunchRec>();
   LaunchWatch* watch = app.ui().root()->add<LaunchWatch>(app, rec);
@@ -685,7 +631,7 @@ const std::vector<std::string>& ids() {
     "auto.range", "auto.piece", "fx.fair", "fx.fairOff", "ses.record",
     // part B
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
-    "ni.energyArc", "ni.drawArc", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.harmonicRuler", "help.tour",
+    "ni.energyArc", "ni.drawArc", "ni.mixCheck", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.clipExplain", "ni.harmonicRuler", "help.tour",
     // part C
     "file.exportDawproject", "file.importDawproject", "file.bundle", "share.sign", "osc.panel", "device.import", "smp.zones", "wz.tool",
     "fx.rack", "fx.rackPreset", "fx.rackPanel", "cpt.tool", "midi.sync", "rec.computer",
@@ -711,6 +657,8 @@ void install(AppCore& app) {
   installA(app, C);
   installB(app, C);
   installC(app, C);
+  installMix(app, C);
+  installFair(app, C);
   installRacks(app, C);
   installPitch(app, C);
   installSync(app, C);

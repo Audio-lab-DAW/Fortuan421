@@ -332,6 +332,9 @@ class ArrangeScreen : public View, public ClipsHost {
   void playheadLookChanged();  // the overlays draw the playhead again  // "Playhead look…": AppCore opens Settings there  // AppCore keeps the choice in the settings
   std::string snap = "1/16";
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
+  std::function<void()> onPlace;                    // task W1-E: another track is selected, or the playhead was moved, started or stopped
+  std::function<void(int track, const std::string& fx)> onFair;  // Alt + click on an effect's on/off (devices, Mixer)
+  std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
@@ -397,6 +400,8 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrClock* clock() const { return fClock; }
   View* chordRow = nullptr;
   bool chordRowOn = false;
+  View *arcRow = nullptr, *arcHead = nullptr;  // the energy arc's lane under the ruler and its label (rest/song_views.cpp fills them)
+  void showArcRow(bool on);
   void updateChordRow();
   float rowsAbove() const;     // the height of the rows between the ruler and the tracks
   PianoRoll* pianoRoll() const { return fPiano; }

@@ -807,6 +807,7 @@ struct BusGraph {
             std::fill(o.L.begin(), o.L.end(), 0.f); std::fill(o.R.begin(), o.R.end(), 0.f);
             Processor& pr = nd.chain->slot(o.slot).dev->proc(); pr.auxL = o.L.data(); pr.auxR = o.R.data();
         }
+        if (measure) measure->in(ni, L, mono ? L : R, Q);   // task W1-E
         if (nd.chain && nd.chain->size()) {
             bool anyOn = false; for (size_t k = 0; k < nd.chain->size(); k++) anyOn |= nd.chain->slot(k).on;
             if (anyOn) {
@@ -850,6 +851,7 @@ struct BusGraph {
                 }
             }
         }
+        if (measure) measure->pre(ni, L, mono ? L : R, Q);
         if (nd.preUsed) { for (int i = 0; i < Q; i++) { nd.preL[i] = L[i]; nd.preR[i] = mono ? L[i] : R[i]; } }   // task NB 1.24: the pre-fader tap
         if (nd.volNow == nd.vol || first) { gainFixed(nd.vol, L, vL, Q); if (!mono) gainFixed(nd.vol, R, vR, Q); }
         else { gainGlide(nd.volNow, nd.vol, L, vL, Q); if (!mono) gainGlide(nd.volNow, nd.vol, R, vR, Q); }
@@ -886,6 +888,10 @@ struct BusGraph {
         for (int ni : topo) renderNode(ni, pos, w, ownL.data(), ownR.data(), monIn, true);
         mixMaster(Q, ownL.data(), ownR.data(), outL, outR);
     }
+    // task W1-E: the measuring export's ear on every node: the sound into its devices and after them (before the fader). Its
+    // own oL/oR are the sound after the fader. Never set on the playing project.
+    struct Measure { virtual ~Measure() {} virtual void in(int node, const float* L, const float* R, int n) = 0; virtual void pre(int node, const float* L, const float* R, int n) = 0; };
+    Measure* measure = nullptr;
     void mixMaster(int Q, const float* const* srcL, const float* const* srcR, float* outL, float* outR) {
         float *L = wL.data(), *R = wR.data(), *sL = wsL.data(), *sR = wsR.data();
         const bool first = fresh; fresh = false;

@@ -71,6 +71,7 @@ class Analysers {
   std::function<std::string(const std::string&)> trackName;
   std::function<SkColor(const std::string&)> trackColor;
   std::function<void()> wakeUp;                              // step() wants to run at the next frame
+  std::function<void(const song::Spectrum&)> onMaster;       // the reference window: the master's reports too, with no analyser open
   std::function<void(const std::string&)> onSave;            // the pinned and docked ones, as text (AppCore: prefs)
   View *top = nullptr, *bottom = nullptr, *left = nullptr, *right = nullptr;  // where the docked ones go
 

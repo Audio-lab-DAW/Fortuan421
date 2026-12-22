@@ -12,6 +12,9 @@
 
 #include "song/tempo.h"
 
+namespace al::mm {
+struct Result;
+}
 namespace fn::song {
 
 struct Meter {
@@ -151,6 +154,15 @@ class Engine {
   double previewRate = 0;
   virtual void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) { (void)L; (void)R; (void)rate; (void)gain; }
   virtual void stopPreviews() {}
+  // the reference track (rest/references.cpp): from `at` seconds, past the meters and before the listening modes; L null = stop.
+  // referenceLevel: true = the reference is heard and the mix runs on unheard
+  using Samples = std::shared_ptr<const std::vector<float>>;
+  virtual void referencePlay(Samples L, Samples R, double rate, double at) { (void)R; (void)rate; if (L) { ++refPlays; refAt = at; } else ++refStops; }
+  virtual void referenceLevel(bool on, float gain) { refOn = on; refGain = gain; }
+  int refPlays = 0, refStops = 0;
+  double refAt = 0;
+  bool refOn = false;
+  float refGain = 1;
   // task NGP8: MIDI clock and time code out (421Thalamus times them to the sample, np_sync.h); syncDrain: the messages made
   // since the last call, each with the steady-clock time (ns) its sample left for the device. Any thread.
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
@@ -161,6 +173,18 @@ class Engine {
   // `to` plus `tail` seconds. Playback stops first. done(ok, the engine's answer as JSON text) comes from poll().
   // autoList: the automation and modulators it plays (Song::autoListJson); "" = the ones that play now
   struct BounceJob { std::string scene, out, autoList; double from = 0, to = 0, tail = 0, rate = 48000; };
+  // task W1-E (Mix check): what a measuring pass writes instead of a sound (`measure` in place of `out`): every track's level,
+  // loudness and spectrum (dsp/al_mixmeasure.h). It is a render that steps aside: it does not start while something plays
+  // (the answer has "busy") and gives up ("cancelled") as soon as somebody plays, records, exports or changes the song.
+  virtual void measure(const BounceJob& job, const std::string& workDir,
+                       std::function<void(bool, std::string)> done) {
+    (void)job; (void)workDir; done(false, "this engine cannot measure");
+  }
+  // one device of the playing song (fx = the scene's fx index): on = start listening; off = done(ok, energy going in, coming
+  // out) since then. Not ok when the song was loaded again in between.
+  virtual void watchDevice(const std::string& track, int fx, bool on, std::function<void(bool, double, double)> done) {
+    (void)track; (void)fx; (void)on; if (done) done(false, 0, 0);
+  }
   virtual void bounce(const BounceJob& job, const std::string& workDir, std::function<void(bool, std::string)> done) {
     (void)job; (void)workDir; done(false, "this engine cannot export");
   }
@@ -184,6 +208,8 @@ class Engine {
 std::unique_ptr<Engine> makeSimEngine();
 // tests: the test clock makes up meters (and scopes) for every track while it plays
 void setSimMeters(bool on);
+// tests: what the test clock's measuring passes find (null = a tone per track)
+void setSimMeasure(std::function<void(const std::string& scene, double seconds, al::mm::Result&)> f);
 // The real engine when the program was built with it (FN_ENGINE), else the sim. argv0 = the program (plug-in scanner).
 using EngineFactory = std::unique_ptr<Engine> (*)();
 void setEngineFactory(EngineFactory f);

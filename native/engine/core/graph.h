@@ -3,6 +3,7 @@
 // groups, returns) and the master come in the next parts; they are browser nodes in the web engine and are
 // ported from Chromium's arithmetic (plan section 4.2).
 #pragma once
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -113,6 +114,8 @@ public:
             if (!s.on) { if (s.rampN) rampEnd(s); continue; }   // task VE3: a device that is off takes its waiting numbers at once
             Processor& pr = s.dev->proc();
             pr.monoIn = m;
+            const bool heard = watch.load(std::memory_order_relaxed) == (int)si;
+            if (heard) watchAdd(watchIn, L, R, n);
             if (slotNs && si < nSlotNs) {
                 const auto a = std::chrono::steady_clock::now();
                 if (s.rampN) ramped(s, L, R, tL, tR, n); else
@@ -123,8 +126,22 @@ public:
             s.dev->process(L, R, tL, tR, n);
             m = pr.worklet() ? false : pr.monoOut;
             for (int i = 0; i < n; i++) { L[i] = tL[i]; R[i] = tR[i]; }
+            if (heard) watchAdd(watchOut, L, R, n);
+            if (tap) tap->slot(si, L, R, n);
         }
         if (mono) *mono = m;
+    }
+
+    // task W1-E: what every device gives, for the measuring export (never set on the playing project)
+    struct Tap { virtual ~Tap() {} virtual void slot(size_t i, const float* L, const float* R, int n) = 0; };
+    Tap* tap = nullptr;
+
+    // task W1-E (fair compare): one device of the playing project is listened to: the energy going into it and coming out of
+    // it, L and R summed, over the frames since the watch began. Written by the audio thread only; -1 = nobody asks.
+    std::atomic<int> watch{-1}; std::atomic<double> watchIn{0}, watchOut{0};
+    static void watchAdd(std::atomic<double>& a, const float* L, const float* R, int n) {
+        double s = 0; for (int i = 0; i < n; i++) s += (double)L[i] * L[i] + (double)R[i] * R[i];
+        a.store(a.load(std::memory_order_relaxed) + s, std::memory_order_relaxed);
     }
 
     // task VE3: how many pieces a block with waiting numbers ran in, in all (the engine's status counts them)

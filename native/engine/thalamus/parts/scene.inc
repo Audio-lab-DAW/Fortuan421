@@ -104,7 +104,9 @@ static void stDrain() {
 
 // task NB, the bridge: loads a scene at the device's rate (on the command thread), then swaps it in with the device's
 // thread off the graph; the new graph continues at the old one's position. Answers what was loaded and left out.
+static void bounceYield();   // parts/bounce.inc
 static std::string loadProject(const std::string& path) {
+    bounceYield();   // task W1-E: a background measurement of the song as it was stops
     E.loadBusy = true; struct LB { ~LB() { E.loadBusy = false; } } lbGuard;   // task NB, item 6
     auto t0 = std::chrono::steady_clock::now();
     std::unique_ptr<BusGraph> g(new BusGraph());

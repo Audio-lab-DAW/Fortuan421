@@ -12,6 +12,8 @@
 #include <cstring>
 #include <string>
 
+#include "mixer/mixer.h"
+#include "../engine/mix/np_reference.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
@@ -21,6 +23,7 @@
 #include "json.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
+#include "rest/references.h"
 #include "rest/rest.h"
 #include "rest/analysis.h"
 #include "rest/dawproject.h"
@@ -132,22 +135,9 @@ int main(int argc, char** argv) {
       for (size_t i = 0; i < a.ch[0].size(); ++i) a.ch[0][i] = a.ch[1][i] = (float)(amp * std::sin(2 * ai::kPi * hz * i / sr));
       return a;
     };
-    ai::Audio k = sine(55, 1, 0.5, 48000);
-    check(std::fabs(rest::fundamentalHz(k, 30, 120) - 55) < 0.5, "the kick lab hears 55 Hz (" + std::to_string(rest::fundamentalHz(k, 30, 120)) + ")");
     ai::Audio up = sine(200, 4, 0.05);
     for (size_t i = up.ch[0].size() / 2; i < up.ch[0].size(); ++i) { up.ch[0][i] *= 10; up.ch[1][i] *= 10; }
-    rest::Energy e = rest::energyCurve(up, {up}, 1);
-    check(e.db.size() == 4 && e.db[3] > e.db[0] + 15 && e.count[0] == 1, "energy rises with the louder half");
     check(std::fabs(rest::loudestStart(up, 1) - 2) < 0.15, "the loudest second starts at 2 s");
-    auto fm = rest::freqMap({sine(60, 2, 0.5), sine(4000, 2, 0.5)}, 0.5, 20);
-    int lowOwn = -2, highOwn = -2;
-    for (int b = 0; b < fm.nb; ++b) {
-      if (fm.edges[b] <= 60 && fm.edges[b + 1] > 60) lowOwn = fm.own[(size_t)1 * fm.nb + b];
-      if (fm.edges[b] <= 4000 && fm.edges[b + 1] > 4000) highOwn = fm.own[(size_t)1 * fm.nb + b];
-    }
-    check(fm.nt == 4 && lowOwn == 0 && highOwn == 1, "frequency map: the low band is the first stem's, the high band the second's");
-    auto mo = rest::loudestMoments(up, 3, 0.5);
-    check(mo.size() == 3 && mo[0].t >= 2, "loudest moments come from the loud half");
   }
 
   TestHost host;
@@ -328,9 +318,10 @@ int main(int argc, char** argv) {
   for (int t = 0; t < (int)S->tracks.size(); ++t) if (S->trackValue(t).get("fx").size()) { fxT = t; break; }
   A->selectTrack(fxT);
   R.run("fx.fair");
+  for (int i = 0; i < 2000 && S->tracks[fxT].fx.back().on; ++i) { for (int k = 0; k < 3; ++k) frame(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }  // its level is measured first
   Value F = S->trackValue(fxT).get("fx");
   Value last = F.at(F.size() - 1);
-  check(last.get("xf").isBool() && last.get("on").isBool() && !last.get("on").boolean(), "Fair compare switches the last effect off");
+  check(last.get("on").isBool() && !last.get("on").boolean(), "Fair compare switches the last effect off");
   R.run("fx.fairOff");
   F = S->trackValue(fxT).get("fx");
   check(F.at(F.size() - 1).get("on").boolean() && F.at(F.size() - 1).get("xf").isNull(), "End fair compare: back on");
@@ -401,37 +392,145 @@ int main(int argc, char** argv) {
     rest::Sheet* rs = rest::findSheet("refs");
     check(rs != nullptr, "Reference tracks opens");
     host.nextOpen = {out + "/ref.wav"};
-    if (ui::Button* b = findBtn(rs, "Add…")) b->onClick();
-    settle(0.1);
+    if (ui::Button* b = findBtn(rs, "Add reference…")) b->onClick();
+    waitFor([&] { return S->value().get("refs").size() == 1; });
     check(S->value().get("refs").size() == 1 && S->value().get("refs").at(0).get("lufs").num() < -5, "a reference is added with its loudness");
-    const int pv0 = A->engine().previewsPlayed, ps0 = A->engine().previewStops;
+    // as in the old app: adding one turns it on (it sounds with the song), Shift+X goes back to the mix
+    song::Engine& E = A->engine();
+    auto rkey = [&](const char* k) { return S->value().get("refs").at(0).get(k); };
+    auto btn = [&](const char* t) { return findBtn(rest::findSheet("refs"), t); };
+    auto fields = [&](auto&& self, ui::View* v, std::vector<ui::NumberField*>& nf, std::vector<ui::TextField*>& tf) -> void {
+      if (v->tip.rfind("Fine trim", 0) == 0) nf.push_back(static_cast<ui::NumberField*>(v));
+      if (v->tip.rfind("Time in the reference", 0) == 0) tf.push_back(static_cast<ui::TextField*>(v));
+      for (auto& k : v->children()) self(self, k.get(), nf, tf);
+    };
+    check(E.refOn, "a new reference is on at once");
+    check(waitFor([&] { return S->value().get("refT").get("mix").isNum(); }), "the mix is measured by itself for the match");
+    const double lufs = rkey("lufs").num(), mixL = S->value().get("refT").get("mix").num();
+    auto gainIs = [&](double db) { return std::fabs(20 * std::log10(E.refGain) - std::clamp(db, -30.0, 24.0)) < 0.05; };
+    check(gainIs(mixL - lufs), "the reference is turned to the mix's loudness");
+    for (const char* t : {"Mix", "1", "Stereo", "Mono", "Side", "Sub only", "Small speaker", "Same place", "Match loudness", "Loudest 8 bars", "the reference", "the target of my references", "\xE2\x9C\x95"})
+      check(btn(t) != nullptr, std::string("the window has ") + t);
     R.run("ref.flip");
-    check(A->engine().previewsPlayed == pv0 + 1, "Flip plays the reference");
-    settle(0.1);
-    shot("references");
-    R.run("ref.flip");
-    check(A->engine().previewStops == ps0 + 1, "Flip again: back to the mix");
-    R.run("ref.mode");
-    R.run("ref.mode");
-    if (ui::Button* b = findBtn(rest::findSheet("refs"), "Match loudness")) b->onClick();
-    check(waitFor([&] { return std::fabs(S->value().get("refs").at(0).get("gain").num()) > 0.05; }), "Match loudness gives the reference a gain");
-    S->setLoop(false, 0, 16);
-    R.run("ref.loopLoud");
-    check(waitFor([&] { return S->loopOn; }) && std::fabs(S->loopB - S->loopA - 32) < 1e-6, "Loop the loudest 8 bars");
-    check(std::fabs(S->value().get("refs").at(0).get("cue").num() - 3) < 0.3, "the reference is cued at its loudest part (3 s)");
-    rest::findSheet("refs")->close();
-  }
-  {
-    R.run("mix.mfit");
-    rest::Sheet* fs_ = rest::findSheet("mfit");
-    check(fs_ && waitFor([&] { return fs_->body->children().size() >= 3; }), "Fit to headroom lists the loudest moments");
-    shot("fit");
-    if (ui::Button* b = [&]() -> ui::Button* { for (auto& c : fs_->body->children()) if (c->canFocus()) return static_cast<ui::Button*>(c.get()); return nullptr; }()) {
-      const size_t u0 = S->history().undoSteps().size();
-      b->onClick();
-      check(S->history().undoSteps().size() == u0 + 1, "Fit: the loudest tracks turned down in one undo step");
+    check(!E.refOn, "Flip: back to the mix");
+    {
+      KeyEvent k;
+      k.key = Key::X;
+      k.mods = kShift;
+      k.down = true;
+      const bool mx = A->mixer()->hidden();
+      app->ui().focus(A);
+      app->key(k);
+      check(E.refOn && A->mixer()->hidden() == mx, "Shift+X flips and leaves the Mixer alone");
+      app->key(k);
+      check(!E.refOn, "Shift+X flips back");
     }
-    fs_->close();
+    const int p0 = E.refPlays;
+    A->locate(8);
+    R.run("ref.flip");
+    check(E.refOn && E.refPlays == p0 + 1 && std::fabs(E.refAt - 8 * 60 / S->bpm) < 0.05, "Flip again: the reference, at the same place as the song");
+    {
+      std::vector<ui::NumberField*> nf;
+      std::vector<ui::TextField*> tf;
+      fields(fields, rest::findSheet("refs"), nf, tf);
+      check(nf.size() == 1 && tf.empty(), "one trim field, no cue field yet");
+      if (nf.size() == 1) nf[0]->onChange(2);
+      check(rkey("trim").num() == 2 && gainIs(mixL - lufs + 2), "Trim goes on top of the match, at once");
+      nf[0]->onChange(0);
+    }
+    if (ui::Button* b = btn("Same place")) b->onClick();
+    check(rkey("at").str() == "cue" && btn("Cue") && btn("Cue = now"), "Start at: its own cue");
+    {
+      std::vector<ui::NumberField*> nf;
+      std::vector<ui::TextField*> tf;
+      fields(fields, rest::findSheet("refs"), nf, tf);
+      check(tf.size() == 1, "the cue's time field");
+      if (tf.size() == 1) tf[0]->onEnter("0:02");
+      check(rkey("cue").num() == 2 && std::fabs(E.refAt - 2) < 1e-6, "typing 0:02 starts it there");
+    }
+    waitFor([&] { return false; }, 30);
+    if (ui::Button* b = btn("Cue = now")) b->onClick();
+    check(rkey("cue").num() > 2 && rkey("cue").num() < 4, "Cue = now takes the place it is at");
+    A->play(0);
+    const int p1 = E.refPlays;
+    waitFor([&] { return false; }, 20);
+    check(E.refPlays == p1 + 1, "it starts with the song");
+    A->locate(40);
+    waitFor([&] { return false; }, 20);
+    check(E.refPlays == p1 + 2, "and again after a jump");
+    const int st0 = E.refStops;
+    A->stop();
+    waitFor([&] { return false; }, 60);
+    check(E.refStops == st0 + 1, "and stops with it");
+    check(rest::parseTime("1:32") == 92 && rest::parseTime("92.5") == 92.5 && rest::parseTime("x") < 0 && rest::parseTime("1:75") < 0, "times as people type them");
+    check(rest::refGainDb(-14, -9, 1) == -4 && rest::refGainDb(-14, -70, 0) == 24, "the gain, within -30 and +24 dB");
+    // the two spectra: one scale. A 1 kHz tone of -6 dB in both, once from the file and once as the engine reports it
+    {
+      files::Pcm t;
+      t.sr = 48000;
+      for (int i = 0; i < 48000; ++i) t.L.push_back((float)(0.5 * std::sin(2 * ai::kPi * 1000 * i / 48000.0)));
+      std::vector<float> mag;
+      check(rest::magsAt(t, 0.5, mag) && !rest::magsAt(t, 0.05, mag), "a window of the reference, none before its first");
+      rest::magsAt(t, 0.5, mag);
+      song::Spectrum sp;
+      const double h = std::log(1000.0) / (song::Spectrum::P - 1) / 2, bw = 48000.0 / 8192;
+      for (int i = 0; i < song::Spectrum::P; ++i) {
+        const double f = 20 * std::exp(2 * h * i);
+        const int lo = std::max(1, (int)std::lround(f * std::exp(-h) / bw)), hi = std::max(lo, (int)std::lround(f * std::exp(h) / bw));
+        double s = 0;
+        for (int k = lo; k <= hi; ++k) s += (double)mag[(size_t)k] * mag[(size_t)k];
+        sp.db.push_back((float)(10 * std::log10(s / (hi - lo + 1) + 1e-14)));
+      }
+      const rest::Thirds a = rest::thirdsOf(mag, t.sr), b = rest::thirdsOf(sp);
+      const int k1 = 15;  // 1 kHz
+      check(std::fabs(rest::thirdHz(k1) - 1000) < 1 && a[(size_t)k1] > 100 * a[(size_t)k1 - 3], "the tone lies in its band");
+      check(std::fabs(10 * std::log10(a[(size_t)k1] / b[(size_t)k1])) < 1.5, "file and engine agree");
+      rest::Thirds m{}, q{};
+      for (int k = 0; k < rest::kThirds; ++k) { m[(size_t)k] = 1; q[(size_t)k] = k < 7 ? 1 : k < 13 ? 0.5 : 0.25; }
+      const auto L = rest::bandLights(m, q);
+      check(L.size() == 4 && L[0].state == 1 && L[1].state == 2 && L[2].state == 3 && L[1].text == "+3.0 dB, mix louder", "the four lights");
+    }
+    {  // the engine's side: the mix fades out, the reference in, no click, back to untouched
+      al::ref::Reference X;
+      auto tone = std::make_shared<const std::vector<float>>(48000, 0.5f);
+      std::vector<float> l(480, 0.25f), r(480, -0.25f);
+      X.process(l.data(), r.data(), 480, 48000);
+      check(l[479] == 0.25f && r[479] == -0.25f, "no reference: the mix is untouched");
+      auto* so = new al::pv::Sound();
+      so->sL = tone; so->rate = 48000; so->at = 0.5;
+      X.gain = 0.5f; X.on = true;
+      X.pv.play(so);
+      float last = 0.25f, step = 0;
+      auto block = [&] { l.assign(480, 0.25f); r.assign(480, -0.25f); X.process(l.data(), r.data(), 480, 48000); for (float v : r) { step = std::max(step, std::fabs(v - last)); last = v; } };
+      last = -0.25f;
+      for (int i = 0; i < 20; ++i) block();
+      check(std::fabs(l[479] - 0.25f) < 1e-3 && std::fabs(r[479] - 0.25f) < 1e-3, "the reference alone, at its gain");
+      X.on = false;
+      for (int i = 0; i < 20; ++i) block();
+      check(std::fabs(l[479] - 0.25f) < 1e-4 && std::fabs(r[479] + 0.25f) < 1e-4 && step < 0.01, "the mix again, without a click");
+      X.on = true;
+      for (int i = 0; i < 40; ++i) block();
+      check(std::fabs(r[479]) < 1e-4, "past the reference's end: silence, not the mix");
+    }
+    R.run("ref.mode");
+    R.run("ref.mode");
+    if (ui::Button* b = btn("Match loudness")) b->onClick();
+    if (ui::Button* b = btn("the target of my references")) b->onClick();
+    A->play(0);
+    waitFor([&] { return false; }, 60);
+    shot("references");
+    A->stop();
+    R.run("ref.loopLoud");
+    check(waitFor([&] { return S->loopOn && rkey("cue").num() > 2; }), "Loop the loudest 8 bars");
+    check(std::fabs(rkey("cue").num() - 3) < 0.3, "the reference is cued at its loudest part (3 s)");
+    for (int i = 0; i < 9; ++i) host.nextOpen.push_back(out + "/ref.wav");
+    if (ui::Button* b = btn("Add reference\xE2\x80\xA6")) b->onClick();
+    check(waitFor([&] { return S->value().get("refs").size() == 8; }), "eight at most");
+    R.run("ref.flip");
+    check(!E.refOn, "the mix again");
+    if (ui::Button* b = btn("\xE2\x9C\x95")) b->onClick();
+    check(S->value().get("refs").size() == 7, "a reference is removed");
+    rest::findSheet("refs")->close();
   }
   {
     R.run("arr.phrases");
@@ -459,6 +558,18 @@ int main(int argc, char** argv) {
   {
     R.run("ni.energyArc");
     check(R.find("ni.energyArc")->checked && R.find("ni.energyArc")->checked(), "Energy arc is on");
+    check(!A->arcRow->hidden() && !A->arcHead->hidden() && A->arcRow->children().size() == 1, "it has its own row under the ruler");
+    waitFor([&] { return false; }, 200);
+    ui::View* lane = A->arcRow->children()[0].get();
+    lane->pointer({PointerEvent::Move, 0, 0}, {(float)((20.5 - A->view().x0) * A->view().ppb), 20});
+    waitFor([&] { return false; }, 5);
+    shot("energy-arc-point");
+    lane->pointer({PointerEvent::Down, 0, 0, 0}, {(float)((20.5 - A->view().x0) * A->view().ppb), 20});
+    check(A->cursor() == 20, "a click in the row moves the playhead there");
+    lane->pointer({PointerEvent::Down, 0, 0, 1}, {200, 20});
+    waitFor([&] { return false; }, 5);
+    shot("energy-arc-menu");
+    app->ui().closeLayersAbove(nullptr);
     R.run("ni.drawArc");
     check(rest::findSheet("drawArc") != nullptr, "Draw your energy line opens");
     std::vector<Value> tv;
@@ -469,31 +580,6 @@ int main(int argc, char** argv) {
     rest::findSheet("drawArc")->close();
     R.run("ni.energyArc");
     check(!R.find("ni.energyArc")->checked(), "Energy arc is off");
-  }
-  {
-    S->setLoop(true, 0, 32);
-    R.run("ni.freqMap");
-    rest::Sheet* fmS = rest::findSheet("freqMap");
-    check(fmS && waitFor([&] { return fmS->body->children().size() >= 2; }), "Frequency map draws");
-    settle(0.1);
-    shot("freq-map");
-    fmS->close();
-    R.run("ni.kickBass");
-    if (rest::Sheet* kb = rest::findSheet("kickBass")) {
-      check(waitFor([&] { return kb->body->children().size() >= 3; }), "Kick and bass lab measures");
-      shot("kick-bass");
-      kb->close();
-    } else check(true, "Kick and bass lab: no kick or bass track named in this song (a notice)");
-    int ljT = -1;
-    for (int t = 0; t < (int)S->tracks.size() && ljT < 0; ++t) if (!S->tracks[t].fx.empty() && !S->tracks[t].clips.empty()) ljT = t;
-    A->selectTrack(ljT);
-    R.run("ni.levelJourney");
-    rest::Sheet* lj = rest::findSheet("journey");
-    check(lj && waitFor([&] { return lj->body->children().size() >= 1; }), "Level journey draws a bar per device");
-    settle(0.1);
-    shot("level-journey");
-    if (lj) lj->close();
-    S->setLoop(false, 0, 16);
   }
   R.run("ni.harmonicRuler");
   check(P.flag("view.harmonicRuler") && spectral::noteRuler(), "Harmonic ruler on");

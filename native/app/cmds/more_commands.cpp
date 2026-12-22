@@ -242,7 +242,7 @@ const std::vector<std::string>& moreCommandIds() {
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
     "project.open", "project.saveAs", "project.export", "project.new", "project.exportMidi", "file.importMidi",
     "customise.save", "customise.open", "theme.saveFile", "theme.openFile", "view.settings", "help.palette",
-    "help.keySheet", "ni.clipExplain", "view.lightMode",
+    "help.keySheet", "view.lightMode",
   };
   return ids;
 }
@@ -822,7 +822,6 @@ void installMoreCommands(AppCore& app) {
   C("view.settings", "Settings (open or close)", "View", "settings preferences", run("app.settings"));
   C("help.palette", "Command palette (every command, and the Assistant)", "Help", "palette commands search", run("app.palette"));
   C("help.keySheet", "Key sheet (every shortcut at a glance)", "Help", "keys shortcuts sheet", run("help.shortcuts"));
-  C("ni.clipExplain", "Why is this clipping? (where it clipped)", "View", "clipping explain overs", run("mix.whereClipped"));
   C("view.lightMode", "Light mode on / off", "View", "light dark theme", [ap] {
       auto& p = ap->frame().prefs;
       const bool light = ap->ui().theme().light;

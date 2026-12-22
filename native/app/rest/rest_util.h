@@ -64,6 +64,10 @@ void installClips(AppCore& app, Reg& C);
 void installB(AppCore& app, Reg& C);      // listen.cpp: references, album, Fit to headroom
 void installViews(AppCore& app, Reg& C);  // song_views.cpp: phrases, build, energy arc, maps, tour
 void installC(AppCore& app, Reg& C);      // files_c.cpp: DAWproject, bundle, signing, OSC, device import, zones, warp tool
+void installRefs(AppCore& app, Reg& C);   // references.cpp: reference tracks
+void refsPlaced(AppCore& app);            // the playhead was moved, started or stopped
+void installFair(AppCore& app, Reg& C);   // fair.cpp: a bypass with the level matched
+void installMix(AppCore& app, Reg& C);    // mixcheck.cpp: the Mix check window (task W1-E)
 void installRacks(AppCore& app, Reg& C);
 void installPitch(AppCore& app, Reg& C);
 void installSync(AppCore& app, Reg& C);

@@ -795,6 +795,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       case FxSlot: {
         SkRect r = fxRect(h.index);
         if (p.x() < r.left() + 10) {  // the power dot
+          if ((e.mods & kAlt) && !master() && fP->screen()->onFair) { fP->screen()->onFair(fTrack, trk()->fx[h.index].id); return true; }
           bool on = master() ? S->masterFx[h.index].on : trk()->fx[h.index].on;
           S->setFxOn(fTrack, h.index, !on);
           fP->commit(true);

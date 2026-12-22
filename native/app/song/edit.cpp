@@ -1229,7 +1229,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     if (pts.empty()) { o += ",\"b\":"; num(held ? a.heldV : k.base()); }
     if (!mods.empty()) o += ",\"mods\":[" + mods + "]";
     if (k.kind != Knob::Send) {  // a send is 0..1 as it is
-      const double g = k.kind == Knob::Vol ? vcaGain(t) : 1;
+      const double g = k.kind == Knob::Vol ? vcaGain(t) / (a.live ? 1 : fairGain(t.id)) : 1;
       o += ",\"map\":[";
       for (int j = 0; j < 65; ++j) {
         if (j) o += ',';

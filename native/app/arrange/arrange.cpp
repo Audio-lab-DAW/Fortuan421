@@ -42,6 +42,9 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fChordSpacer = left->add<Box>(Box::Panel2);  // beside the chord lane row (stage 10b)
   fChordSpacer->height(22);
   fChordSpacer->setHidden(true);
+  arcHead = left->add<Box>(Box::Panel2);
+  arcHead->height(40);
+  arcHead->setHidden(true);
   fHeaders = left->add<ArrHeaders>(this);
   fHeaders->grow();
   left->add<Box>(Box::Line)->height(0);
@@ -58,6 +61,9 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fTempoRow->setHidden(true);
   chordRow = right->add<ArrChordRow>(this);
   chordRow->setHidden(true);
+  arcRow = right->add<View>();
+  arcRow->height(40);
+  arcRow->setHidden(true);
   fTimeline = right->add<ArrTimeline>(this);
   fClipsV = body->add<ClipsView>(this);
   fClipsV->setHidden(true);
@@ -87,7 +93,10 @@ bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
 void ArrangeScreen::soundChanged(bool reload) {
   fHeaders->invalidate();
   if (reload) reloadEngine();
-  else pushAuto();
+  else {
+    pushAuto();
+    if (onSound) onSound();
+  }
 }
 
 ArrangeScreen::~ArrangeScreen() {
@@ -174,6 +183,7 @@ void ArrangeScreen::selectTrack(int t) {
   if (autoZoom) updateRows();
   syncLiveTracks();
   if (onSelTrack) onSelTrack(t);
+  if (onPlace) onPlace();
 }
 
 void ArrangeScreen::syncLiveTracks() {
@@ -320,12 +330,13 @@ void ArrangeScreen::songChanged(bool reload) {
 
 void ArrangeScreen::reloadEngine() {
   if (!fSong) return;
+  if (onSound) onSound();
   if (fEngine->loading()) { fReloadAgain = true; wake(); return; }
   std::error_code ec;
   std::filesystem::create_directories(fWorkDir, ec);
   prepareWarps();
   syncLiveTracks();  // before the scene, so the first load already knows them
-  std::string scene = fSong->sceneJson(48000, fWorkDir + "/audio");
+  std::string scene = fSong->sceneJsonLive(48000, fWorkDir + "/audio");
   { auto l = fSong->sendLinks(); fLinks = {l.begin(), l.end()}; }
   fEngine->setTempo(fSong->tempo);
   fStatus->setText(fEngine->name() + ": loading…");
@@ -357,10 +368,18 @@ void ArrangeScreen::viewChanged() {
   if (fWarpBar) fWarpBar->place();
   if (chordRow && !chordRow->hidden()) chordRow->invalidate();
   if (fTempoRow && !fTempoRow->hidden()) fTempoRow->invalidate();
+  if (arcRow && !arcRow->hidden()) arcRow->invalidate();
+}
+
+void ArrangeScreen::showArcRow(bool on) {
+  if (on == !arcRow->hidden()) { arcRow->invalidate(); return; }
+  arcRow->setHidden(!on);
+  arcHead->setHidden(!on);
+  relayout();
 }
 
 float ArrangeScreen::rowsAbove() const {
-  return (fTempoRow && !fTempoRow->hidden() ? ArrTempoRow::kH : 0) + (chordRow && !chordRow->hidden() ? 22 : 0);
+  return (fTempoRow && !fTempoRow->hidden() ? ArrTempoRow::kH : 0) + (chordRow && !chordRow->hidden() ? 22 : 0) + (arcRow && !arcRow->hidden() ? 40 : 0);
 }
 
 double ArrangeScreen::tempoShown(double beat) const { return playing() ? fSong->tempo.bpmAt(beat) : fSong->bpm; }
@@ -419,6 +438,7 @@ void ArrangeScreen::play(double beat) {
   fPlayBtn->setText("❚❚ Stop");
   frameStateChanged();
   wake();
+  if (onPlace) onPlace();
 }
 void ArrangeScreen::stop() {
   fEngine->stop();
@@ -426,6 +446,7 @@ void ArrangeScreen::stop() {
   fPlayBtn->setText("▶ Play");
   frameStateChanged();
   wake();
+  if (onPlace) onPlace();
 }
 void ArrangeScreen::home() {
   locate(0);
@@ -445,6 +466,7 @@ void ArrangeScreen::locate(double b) {
   if (playing()) fEngine->play(fCursor);
   else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); }
   wake();
+  if (onPlace) onPlace();
 }
 void ArrangeScreen::setFollow(bool on, const std::string& mode) {
   follow = on;
@@ -520,6 +542,7 @@ void ArrangeScreen::toggleLoop() {
   fSong->setLoop(!fSong->loopOn, a, b);
   fEngine->setLoop(fSong->loopOn, a, b);
   fLoopBtn->setOn(fSong->loopOn);
+  if (onSound) onSound();
   refreshButtons();
   fTimeline->invalidate();
   fRuler->invalidate();

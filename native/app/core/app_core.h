@@ -20,6 +20,9 @@
 #include "platform/platform.h"
 #include "plugins/plugins.h"
 
+namespace fn::smp {
+class SamplesFeature;
+}
 namespace fn {
 namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }

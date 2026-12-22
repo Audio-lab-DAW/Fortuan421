@@ -1,7 +1,7 @@
 // Fortuan Native (task NUI stage 15): headless checks of analysis and AI.
 //   fortuan_native_ai_test --out DIR [--song F.421]
 // Stems (STFT, HTDemucs and RoFormer chunking with stand-in models, Quick), archives, SHA-256, sample listening
-// (similar, fits), mix analyser, Generate, Sing to notes, MIDI files, the assistant's conversation with a fake AI (Claude
+// (similar, fits), Generate, Sing to notes, MIDI files, the assistant's conversation with a fake AI (Claude
 // and OpenAI formats, tool calls, local answers), and screenshots of every screen. Optional, real model (not in CI):
 //   FN_ORT_LIB=/path/libonnxruntime.so FN_STEM_MODEL=/path/htdemucs_fp16weights.onnx FN_STEM_WAV=song.wav
 #include <chrono>
@@ -395,23 +395,6 @@ int main(int argc, char** argv) {
     check(back.samples().size() == 5 && back.todo() == 0, "listening results saved and read back");
   }
 
-  // ---- mix analyser
-  {
-    Audio hot = tone(1000, 4, .95), bass1 = tone(70, 4, .3), bass2 = tone(75, 4, .3);
-    TrackStats a = measure(hot, "a", "Lead"), b = measure(bass1, "b", "Bass"), c = measure(bass2, "c", "Sub");
-    check(std::fabs(a.peakDb - 20 * std::log10(.95)) < .05, "peak dBFS (" + std::to_string(a.peakDb) + ")");
-    Audio ref = tone(997, 10, std::pow(10, -20 / 20.0) * std::sqrt(2.0) / std::sqrt(2.0));
-    ref.ch.resize(1);
-    const double l = integratedLufs(ref);
-    check(std::fabs(l - (-20 - 3.01 + 0.69 - 0.69)) < 1.0 || std::fabs(l + 23) < 1.0, "LUFS of a -20 dBFS 997 Hz tone, one channel (" + std::to_string(l) + ")");
-    auto fs0 = findings({a, b, c}, nullptr);
-    bool hotF = false, clash = false;
-    for (auto& f : fs0) { hotF |= f.kind == "hot"; clash |= f.kind == "clash"; }
-    check(hotF, "finding: the lead is too hot");
-    check(clash, "finding: bass and sub clash");
-    Audio wide = noise(3, .3, 4);
-    check(measure(wide).monoLossDb > 2.5, "mono loss of uncorrelated noise ~3 dB");
-  }
 
   // ---- Generate
   {
@@ -537,8 +520,8 @@ int main(int argc, char** argv) {
     Rig r((root / "state").string(), out);
     AiServices* ai = r.app->ai();
     check(ai != nullptr, "AppCore made the AI services");
-    for (const char* id : {"help.assistant", "note.generate", "note.sing", "audio.splitStems", "smp.panel", "inst.cortex.models", "ni.mixCheck",
-                           "audio.voiceAi", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "fx.snps.add", "inst.cortex.add"})
+    for (const char* id : {"help.assistant", "note.generate", "note.sing", "audio.splitStems", "smp.panel", "inst.cortex.models", 
+                           "audio.voiceAi", "fx.snps.add", "inst.cortex.add"})
       check(r.app->frame().cmds.find(id) != nullptr, std::string("command ") + id);
     if (!songPath.empty()) {
       check(r.app->openSong(songPath), "song opened for the screens");
@@ -684,12 +667,6 @@ int main(int argc, char** argv) {
     r.app->frame().cmds.run("inst.cortex.models");
     r.waitJobs(10);
     r.shot("cortex");
-    r.closeAll();
-    // mix check window
-    r.app->frame().cmds.run("ni.mixCheck");
-    r.waitJobs(120);
-    r.shot("mix-check");
-    if (!ai->lastMixReport.empty()) std::printf("%s", ai->lastMixReport.c_str());
     r.closeAll();
     // idle: no frames once everything closed and no job runs
     r.settle(1);

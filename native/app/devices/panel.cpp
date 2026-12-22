@@ -144,7 +144,9 @@ bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Up && fDown) {
     fDown = false;
     invalidate();
-    if (bounds().contains(p.x(), p.y()) && onClick) onClick();
+    if (!bounds().contains(p.x(), p.y())) return true;
+    if (onAlt && (e.mods & kAlt)) onAlt();
+    else if (onClick) onClick();
     return true;
   }
   return fDown;
@@ -517,6 +519,10 @@ void DevicePanel::build() {
     invalidate();
     emit("on");
   }, "On / off");
+  if (!fD.inst && fHost && fHost->fair) {
+    fPower->tip = "On / off. Alt + click: switch off with the level matched, for a fair compare";
+    fPower->onAlt = [this] { fHost->fair(fS.id); };
+  }
   fPower->on = fS.on;
   fPower->lit = fD.color;
   fPower->disc = true;

@@ -10,6 +10,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,10 @@ int setParam(uint64_t gen, int handle, double base, double raw = 0, bool hasRaw 
 // empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.
 // Returns the sound's id (0 = refused). Any thread; never waits on the command lock (the hand-over is lock-free).
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain = 0.8f);
+// The reference track: it plays before the listening stage in place of the mix, which keeps running (np_reference.h). Play:
+// from `at` seconds, the one before stops; L null = stop. Level: which of the two is heard, and the reference's gain.
+void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at);
+void referenceLevel(bool on, float gain);
 void previewStop();          // every preview fades out
 bool previewPlaying();
 // task NGP8: MIDI clock and time code out, timed to the sample the device plays (np_sync.h). syncDrain hands over the messages
