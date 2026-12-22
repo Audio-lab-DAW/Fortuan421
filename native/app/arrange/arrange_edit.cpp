@@ -196,7 +196,8 @@ void ArrangeScreen::splitAtPlayhead() {
 void ArrangeScreen::glueSelection() {
   if (!fSong || sel.size() < 2) return;
   if (fSong->glueClips(selected())) { edited(); }
-  else if (window()) window()->notify("Only MIDI clips, or audio pieces of one recording laid end to end, can be glued", 1);
+  else if (onGlueAudio && onGlueAudio()) return;
+  else if (window()) window()->notify("Select two or more clips on one track to glue them", 1);
 }
 void ArrangeScreen::copySelection(bool cut) {
   if (!fSong || sel.empty()) return;
@@ -291,6 +292,7 @@ void ArrangeScreen::trackMenu(int ti, SkPoint at) {
     };
     items.push_back(o);
   }
+  if (trackMenuExtra) trackMenuExtra(ti, items);
   if (fPiano) fPiano->trackMenuMore(ti, items);  // stage 10b: step clips, follow the chord lane, takes, chord lane row
   items.push_back({"-"});
   MenuItem ar; ar.label = t.group ? "Archive group (with its tracks)" : "Archive track";

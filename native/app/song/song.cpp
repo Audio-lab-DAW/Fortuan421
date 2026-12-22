@@ -3,6 +3,7 @@
 #include "song/shape.h"
 
 #include <algorithm>
+#include <map>
 #include <chrono>
 #include <functional>
 #include <cmath>
@@ -696,6 +697,57 @@ std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const st
   return sceneFrom(fm::objWith(S, fm::key("tracks"), fm::makeArr(std::move(out))), sr, audioDir);
 }
 
+std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const BouncePart& P) const {
+  Value S = value(), T = S.get("tracks");
+  auto in = [](const std::vector<std::string>& v, const std::string& id) { return std::find(v.begin(), v.end(), id) != v.end(); };
+  std::map<std::string, std::string> up;
+  for (size_t i = 0; i < T.size(); ++i) up[text(T.at(i).get("id"))] = text(T.at(i).get("grp"));
+  auto inGroup = [&](std::string id) {
+    for (int n = 0; n < 32 && !id.empty(); ++n) { if (id == P.group) return true; auto u = up.find(id); id = u == up.end() ? "" : u->second; }
+    return false;
+  };
+  std::vector<Value> out;
+  for (size_t i = 0; i < T.size(); ++i) {
+    Value t = T.at(i);
+    const std::string kind = text(t.get("kind")), id = text(t.get("id"));
+    const bool member = !P.group.empty() && inGroup(id), keep = member || in(P.tracks, id);
+    t = fm::objWith(t, fm::key("solo"), Value::boolean(false));
+    if (!keep) {
+      if (kind != "return") t = fm::objWith(t, fm::key("mute"), Value::boolean(true));
+      out.push_back(t);
+      continue;
+    }
+    if (id == P.group || !member) {  // the part itself: straight to the output, past its groups
+      t = fm::objWith(fm::objWithout(fm::objWithout(t, fm::key("grp")), fm::key("ltNg")), fm::key("out"), Value::str("master"));
+      t = fm::objWith(t, fm::key("mute"), Value::boolean(false));
+    }
+    if (!member && !P.fx) {
+      std::vector<Value> midi;
+      Value F = t.get("fx");
+      for (size_t k = 0; k < F.size(); ++k) if (in({"chord", "arp", "mutil", "bnotes", "sing"}, text(F.at(k).get("type")))) midi.push_back(F.at(k));
+      t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(midi)));
+      t = fm::objWith(fm::objWith(t, fm::key("vol"), Value::num(1)), fm::key("pan"), Value::num(0));
+      for (const char* k : {"sends", "vca", "trim", "width", "phase"}) t = fm::objWithout(t, fm::key(k));
+    }
+    if (!P.clips.empty()) {
+      std::vector<Value> cl;
+      Value C = t.get("clips");
+      for (size_t k = 0; k < C.size(); ++k)
+        if (in(P.clips, text(C.at(k).get("id")))) cl.push_back(fm::objWith(C.at(k), fm::key("mute"), Value::boolean(false)));
+      t = fm::objWith(t, fm::key("clips"), fm::makeArr(std::move(cl)));
+    }
+    out.push_back(t);
+  }
+  S = fm::objWith(fm::objWithout(S, fm::key("mfx")), fm::key("tracks"), fm::makeArr(std::move(out)));
+  if (const fm::ObjRep* o = S.get("pauto").obj()) {  // volume, pan and send lanes of a raw part do not play
+    Value A = S.get("pauto");
+    if (!P.fx) for (uint32_t k = 0; k < o->size(); ++k)
+      for (const std::string& id : P.tracks) if (fm::keyText(o->keyAt(k)).rfind("t:" + id + ":", 0) == 0) A = fm::objWithout(A, o->keyAt(k));
+    S = fm::objWith(S, fm::key("pauto"), A);
+  }
+  return sceneFrom(S, sr, audioDir, &P);
+}
+
 std::string Song::addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err) {
   return addAudioAs("a" + fm::pf::uuid().substr(0, 8) + fm::pf::uuid().substr(9, 4), L, R, sr, err);
 }
@@ -734,10 +786,11 @@ std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L,
   return id;
 }
 
-std::string Song::sceneFrom(const Value& song, double sr, const std::string& audioDir) const {
+std::string Song::sceneFrom(const Value& song, double sr, const std::string& audioDir, const BouncePart* part) const {
   fm::scene::Options o;
   o.sampleRate = sr;
   Value sc = fm::scene::build(song, o);
+  if (part) sc = fm::objWith(sc, fm::key("master"), Value::num(1));  // no headroom: it plays through the master again
   if (gAra) {  // task NUI13: ARA plug-in first on an audio track plays its clips
     Value nodes = sc.get("nodes");
     std::vector<Value> out;
@@ -771,7 +824,9 @@ std::string Song::sceneFrom(const Value& song, double sr, const std::string& aud
           for (const Clip& c : t.clips) {
             auto w = fWav.find(c.buf);
             auto pa = playAs.find(c.id);  // task NGP clipfx: the clip devices' render of the used audio
-            if (c.midi || c.mute || (w == fWav.end() && pa == playAs.end())) continue;
+            const bool picked = part && !part->clips.empty();
+            if (picked && std::find(part->clips.begin(), part->clips.end(), c.id) == part->clips.end()) continue;
+            if (c.midi || (c.mute && !picked) || (w == fWav.end() && pa == playAs.end())) continue;
             fm::ObjBuilder A;
             auto ww = c.warpOn ? warpWav.find(c.id) : warpWav.end();
             if (pa != playAs.end()) A.set(fm::key("file"), Value::str(pa->second));  // the clip devices' render (warp included)

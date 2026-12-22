@@ -293,6 +293,13 @@ class Song {
   // the same with only these tracks audible (a stem export: every other track is muted, group and return buses stay)
   std::string sceneJsonOnly(double sampleRate, const std::string& audioDir, const std::vector<std::string>& trackIds) const;
 
+  // a part of the song alone, for a bounce that comes back as audio: the master chain, its level and headroom are left out (the
+  // audio passes them again when it plays). clips: only these (heard even when muted); empty = all of the tracks' clips.
+  // group: a group's own devices and level count, its tracks play as they do in the song. fx off (single tracks only): the raw
+  // clips or instrument, without the track's effects, level, pan, sends and automation (MIDI devices stay: they make notes).
+  struct BouncePart { std::vector<std::string> tracks, clips; std::string group; bool fx = true; };
+  std::string sceneJsonPart(double sampleRate, const std::string& audioDir, const BouncePart& part) const;
+
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC
   // part), and as a WAV into the audio folder now so the engine plays it. Returns the buffer id ("" = failed).
   std::string addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err);
@@ -343,7 +350,7 @@ class Song {
   std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir (or an absolute path)
   std::string fAudioDir;
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
-  std::string sceneFrom(const fm::Value& song, double sr, const std::string& audioDir) const;
+  std::string sceneFrom(const fm::Value& song, double sr, const std::string& audioDir, const BouncePart* part = nullptr) const;
 };
 
 SkColor parseColor(std::string_view css, SkColor fallback);

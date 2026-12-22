@@ -105,7 +105,7 @@ Buf clipSound(ClipModel& m, const std::string& id, bool withLevel) {
   auto src = m.source(j.buf);
   if (!src) return {};
   Buf x;
-  if (needsRender(j)) x = renderClip(j, *src);
+  if (needsRender(j) || j.warp.on) x = renderClip(j, *src);
   else x = src->slice((size_t)std::llround(j.off * j.spb() * src->sr), (size_t)std::llround(j.len * j.spb() * src->sr));
   if (withLevel) {
     const double g = dbToGain(j.gain), sr = x.sr, fi = j.fi * j.spb() * sr, fo = j.fo * j.spb() * sr;
@@ -122,7 +122,7 @@ Buf clipSound(ClipModel& m, const std::string& id, bool withLevel) {
 }
 
 namespace {
-Value bounced(const Value& c, const std::string& buf, double start, double len, double seconds, bool keepLevel) {
+Value bounced(const Value& c, const std::string& buf, double start, double len, double seconds, bool level) {
   Value k = c;
   k = fm::objWith(k, fm::key("buf"), Value::str(buf));
   k = fm::objWith(k, fm::key("start"), N(start));
@@ -130,31 +130,39 @@ Value bounced(const Value& c, const std::string& buf, double start, double len, 
   k = fm::objWith(k, fm::key("off"), N(0));
   k = fm::objWith(k, fm::key("dur"), N(seconds));
   for (const char* key : {"cd", "warp", "rg", "rgL", "cdu"}) k = fm::objWithout(k, fm::key(key));
-  if (!keepLevel) for (const char* key : {"gain", "fi", "fo", "fic", "foc", "fis", "fos", "env"}) k = fm::objWithout(k, fm::key(key));
+  if (level) for (const char* key : {"gain", "fi", "fo", "fic", "foc", "fis", "fos"}) k = fm::objWithout(k, fm::key(key));
   return k;
 }
+const char* const kBaked[] = {"buf", "dur", "off", "cd", "warp"};                               // what c.cdu always kept
+const char* const kLevel[] = {"gain", "fi", "fo", "fic", "foc", "fis", "fos"};  // and since 1.803
 }  // namespace
 
 int bounce(ClipModel& m, const std::vector<std::string>& ids, const std::string& dir, const BounceOpts& o) {
   if (ids.empty()) return 0;
-  if (!o.consolidate) {
+  if (!o.one) {
     int n = 0;
     for (const std::string& id : ids) {
       Value c = m.clip(id);
       if (!c.isObj() || c.get("notes").isArr()) continue;
-      Buf x = clipSound(m, id, o.withLevel);
+      Buf x = clipSound(m, id, o.level);
       if (!x.frames()) continue;
       std::string buf = "bnc" + fm::edits::newId(), file = dir + "/" + buf + ".wav";
       if (!m.addAudio(buf, file, x)) continue;
-      Value k = bounced(c, buf, c.get("start").num(), c.get("len").num(), x.seconds(), !o.withLevel);
-      if (m.replaceClips({id}, {k}, "Bounce in place")) ++n;
+      fm::ObjBuilder u;  // what it was, for Bring back the original
+      if (o.level) u.set(fm::key("v"), N(2));
+      for (const char* key : kBaked) if (c.find(key)) u.set(fm::key(key), c.get(key));
+      if (o.level) for (const char* key : kLevel) if (c.find(key)) u.set(fm::key(key), c.get(key));
+      Value k = bounced(c, buf, c.get("start").num(), c.get("len").num(), x.seconds(), o.level);
+      k = fm::objWith(k, fm::key("cdu"), u.build());
+      if (m.replaceClips({id}, {k}, "Bounce")) ++n;
     }
     return n;
   }
-  // consolidate: the clips of the first clip's track, laid where they play, mixed into one
+  // one clip: the clips of a track, laid where they play, mixed into one
   std::vector<Value> cs;
   for (const std::string& id : ids) { Value c = m.clip(id); if (c.isObj() && !c.get("notes").isArr()) cs.push_back(c); }
   if (cs.empty()) return 0;
+  std::sort(cs.begin(), cs.end(), [](const Value& p, const Value& q) { return p.get("start").num() < q.get("start").num(); });
   double a = 1e18, b = -1e18;
   for (const Value& c : cs) { a = std::min(a, c.get("start").num()); b = std::max(b, c.get("start").num() + c.get("len").num()); }
   const double spb = 60.0 / m.bpm();
@@ -166,40 +174,41 @@ int bounce(ClipModel& m, const std::vector<std::string>& ids, const std::string&
     if (!x.frames()) continue;
     if (mix.ch.empty()) { mix.sr = x.sr; mix.ch.assign(2, std::vector<float>((size_t)std::llround((b - a) * spb * x.sr), 0.f)); }
     x.stereo();
-    size_t at = (size_t)std::llround((c.get("start").num() - a) * spb * mix.sr);
+    const double at = (c.get("start").num() - a) * spb * mix.sr, step = x.sr / mix.sr;  // recordings may have different rates
+    const size_t at0 = (size_t)std::llround(at), n = (size_t)(x.frames() / step);
     for (int ch = 0; ch < 2; ++ch)
-      for (size_t i = 0; i < x.frames() && at + i < mix.frames(); ++i) mix.ch[ch][at + i] += x.ch[ch][i];
+      for (size_t i = 0; i < n && at0 + i < mix.frames(); ++i) {
+        const double q = i * step;
+        const size_t k = (size_t)q;
+        const float f = (float)(q - (double)k), v0 = x.ch[ch][k], v1 = k + 1 < x.frames() ? x.ch[ch][k + 1] : v0;
+        mix.ch[ch][at0 + i] += v0 + (v1 - v0) * f;
+      }
     used.push_back(id);
   }
   if (used.empty()) return 0;
   std::string buf = "bnc" + fm::edits::newId(), file = dir + "/" + buf + ".wav";
   if (!m.addAudio(buf, file, mix)) return 0;
-  Value k = bounced(cs[0], buf, a, b - a, mix.seconds(), false);
+  Value k = bounced(cs[0], buf, a, b - a, mix.seconds(), true);
+  k = fm::objWithout(k, fm::key("env"));
   k = fm::objWith(k, fm::key("id"), Value::str(fm::edits::newId()));
-  k = fm::objWith(k, fm::key("name"), Value::str("Consolidated"));
-  return m.replaceClips(used, {k}, "Consolidate") ? 1 : 0;
+  return m.replaceClips(used, {k}, "Bounce") ? 1 : 0;
 }
 
 bool commit(ClipModel& m, const std::string& id, const std::string& dir) {
   Value c = m.clip(id);
-  ClipJob j = parseClip(c, m.bpm());
-  if (!c.isObj() || !needsRender(j)) return false;
-  Buf x = clipSound(m, id, false);
-  if (!x.frames()) return false;
-  std::string buf = "cmt" + fm::edits::newId(), file = dir + "/" + buf + ".wav";
-  if (!m.addAudio(buf, file, x)) return false;
-  fm::ObjBuilder u;
-  for (const char* key : {"buf", "dur", "off", "cd", "warp"}) if (c.find(key)) u.set(fm::key(key), c.get(key));
-  return m.setClip(id, {{"cdu", u.build()}, {"buf", Value::str(buf)}, {"dur", N(x.seconds())}, {"off", N(0)}, {"cd", Value()}, {"warp", Value()}}, "Commit clip devices");
+  return c.isObj() && needsRender(parseClip(c, m.bpm())) && bounce(m, {id}, dir, {false, false}) == 1;
 }
 
-bool uncommit(ClipModel& m, const std::string& id) {
+bool unbounce(ClipModel& m, const std::string& id) {
   Value c = m.clip(id), u = c.get("cdu");
   if (!u.isObj()) return false;
   KeyEdits k;
-  for (const char* key : {"buf", "dur", "off", "cd", "warp"}) k.push_back({key, u.get(key)});
+  for (const char* key : kBaked) k.push_back({key, u.get(key)});
+  if (u.get("v").num() >= 2) for (const char* key : kLevel) k.push_back({key, u.get(key)});
+  // cut or trimmed since: the same part of the original
+  for (auto& [key, v] : k) if (key == "off") v = N(u.get("off").num() + c.get("off").num());
   k.push_back({"cdu", Value()});
-  return m.setClip(id, k, "Uncommit clip devices");
+  return m.setClip(id, k, "Bring back the original");
 }
 
 void copyChain(ClipModel& m, const std::string& id) {

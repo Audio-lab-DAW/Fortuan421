@@ -1,6 +1,6 @@
 // Fortuan Native (task NGP clipfx): the clip devices in the app: ClipFx (one per window: the model, the render cache, the
 // windows) and its windows: the Audio Clip device panel (Clip / Fades / Warp / Slices / Clip FX tabs, picture left),
-// Strip silence (#cdmWin) and Bounce / Consolidate (#bncWin). The gain line is drawn on the clips in the arrangement
+// Strip silence (#cdmWin). The gain line is drawn on the clips in the arrangement
 // (drawOnClip) and edited in the panel's picture.
 #pragma once
 #include <functional>
@@ -33,10 +33,10 @@ class ClipFx : public std::enable_shared_from_this<ClipFx> {
 
   ui::View* openPanel(const std::string& clipId, SkPoint at = {40, 70});
   ui::View* openStrip(const std::string& clipId);
-  ui::View* openBounce(std::vector<std::string> ids, bool consolidate);
   ClipPanel* panel() const { return fPanel; }
   void selectTab(int i);  // the open panel's tab (0 Clip, 1 Fades, 2 Warp, 3 Slices, 4 Clip FX)
   void panelClosed(ClipPanel* p) { if (fPanel == p) fPanel = nullptr; }
+  std::function<void(std::vector<std::string> ids, bool consolidate)> onBounce;  // opens the Bounce window (rest/bounce.cpp)
   void menuItems(const std::string& clipId, std::vector<ui::MenuItem>& items);
   void drawOnClip(SkCanvas* c, const std::string& clipId, const SkRect& body, float x0, float ppb);
   bool toDrumPads(const std::string& clipId);

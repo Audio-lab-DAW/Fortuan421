@@ -69,8 +69,6 @@ std::shared_ptr<ClipFx> install(frame::Registry& cmds, ui::Window& w, ui::Arrang
   };
   add("clip.device", "Audio Clip device", "clip devices transpose pitch formant reverse gain line fades warp slices clip fx", [F] { F->openPanel(F->firstAudioSelected()); });
   add("clip.stripSilence", "Strip silence…", "audio gate silence split remove quiet", [F] { F->openStrip(F->firstAudioSelected()); });
-  add("clip.bounce", "Bounce in place…", "render freeze bake audio clip devices", [F] { F->openBounce(F->model().selection(), false); });
-  add("clip.consolidate", "Consolidate…", "join glue render one clip", [F] { F->openBounce(F->model().selection(), true); });
   add("clip.toDrumPads", "Slice to drum pads", "slice rearrange drums pads kit sampler", [F] { F->toDrumPads(F->firstAudioSelected()); });
   return fx;
 }

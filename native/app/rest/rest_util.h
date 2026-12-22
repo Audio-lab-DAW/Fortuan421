@@ -72,7 +72,24 @@ bool saveBundle(AppCore& app, const std::string& out, std::string& err);
 bool exportAlbum(AppCore& app, const std::string& outWav, std::function<void(bool, std::string)> done);
 void openCpuPer(AppCore& app);
 bool renderTestNote(AppCore& app, int track, const std::string& name);
-// a MIDI clip rendered by its own instrument (only that clip sounds) onto an audio track (-1 = a new one) at its start
-bool bounceClipToAudio(AppCore& app, const std::string& clipId, int dstTrack, double at = -1);
+
+// ---- Bounce (bounce.cpp): the one command that turns something of the song into audio
+struct BouncePlan {
+  std::vector<std::string> clips;  // these clips, or
+  std::string track;               // all of a track, or of a group with everything in it (its id)
+  bool one = false;                // one clip per track, first start to last end; else a clip each
+  bool newTrack = false;           // beside the original, which is muted; else in its place (audio clips only)
+  bool level = true;               // audio in place: gain and fades are baked in too
+  bool fx = false;                 // with the track's effects, level and pan (always on a new track)
+  // Paste as audio, MIDI dropped on an audio track: put the result on this track (id, "" = as above) at this beat
+  bool place = false;
+  std::string dst;
+  double at = 0;
+};
+// false = nothing to bounce (said to the user). Audio clips in place are done at once, the rest renders in the background
+// and lands as one undo step.
+bool runBounce(AppCore& app, BouncePlan p);
+void openBounce(AppCore& app, std::vector<std::string> clips, const std::string& track, bool one = false);
+void installBounce(AppCore& app, Reg& C);
 
 }  // namespace fn::rest

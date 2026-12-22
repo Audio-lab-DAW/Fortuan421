@@ -1,4 +1,4 @@
-// Fortuan Native (task NGP7): linked clips, Shift-drag copies, MIDI clips bounced onto audio tracks, note chance and slide
+// Fortuan Native (task NGP7): linked clips, Shift-drag copies, note chance and slide
 // windows, automation over a range, fair compare, record the launcher to the arrangement, CPU per track; the Sheet window.
 #include <algorithm>
 #include <atomic>
@@ -90,63 +90,6 @@ bool workRange(AppCore& app, double& a, double& b, std::string* from) {
   }
   if (hi > lo) { a = lo; b = hi; if (from) *from = "the selected clips"; return true; }
   return false;
-}
-
-// ---------------------------------------------------------------- MIDI clip -> audio
-bool bounceClipToAudio(AppCore& app, const std::string& clipId, int dstTrack, double at) {
-  ui::ArrangeScreen* A = app.arrangement();
-  song::Song* S = songOf(app);
-  int ti, ci;
-  if (!S || !S->findClip(clipId, ti, ci) || !S->tracks[ti].clips[ci].midi) return false;
-  const song::Clip& k = S->tracks[ti].clips[ci];
-  const std::string tid = S->tracks[ti].id, name = (k.name.empty() ? S->tracks[ti].name : k.name) + " (audio)";
-  const double start = k.start, len = k.len;
-  Value sc;
-  std::string err;
-  if (!fm::json::read(S->sceneJsonOnly(48000, S->audioDir(), {tid}), sc, err)) return false;
-  Value N = sc.get("nodes");
-  std::vector<Value> ns;
-  for (size_t i = 0; i < N.size(); ++i) {
-    Value n = N.at(i);
-    if (n.get("clips").isArr()) {
-      std::vector<Value> keep;
-      if (std::string(n.get("id").str()) == tid) {
-        Value C = n.get("clips");
-        for (size_t j = 0; j < C.size(); ++j) if (std::fabs(C.at(j).get("s").num() - start) < 1e-6) keep.push_back(C.at(j));
-      }
-      n = fm::objWith(n, fm::key("clips"), fm::makeArr(std::move(keep)));
-    }
-    ns.push_back(n);
-  }
-  sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(ns)));
-  const std::string work = (fs::temp_directory_path() / "fortuan-render").string();
-  fs::create_directories(work);
-  song::Engine::BounceJob j;
-  j.scene = fm::json::toText(sc);
-  j.out = work + "/" + clipId + "-bounce.wav";
-  j.from = start;
-  j.to = start + len;
-  j.tail = 1;
-  j.rate = 48000;
-  const std::string dstId = dstTrack >= 0 && dstTrack < (int)S->tracks.size() ? S->tracks[dstTrack].id : "";
-  AppCore* ap = &app;
-  const std::string out = j.out;
-  const double place = at >= 0 ? at : start;
-  bouncePending(app, 1);
-  A->engine().bounce(j, work, [ap, out, name, dstId, place](bool ok, std::string res) {
-    ui::ArrangeScreen* A = ap->arrangement();
-    song::Song* S = songOf(*ap);
-    files::Pcm pcm;
-    std::string err;
-    bouncePending(*ap, -1);
-    if (!ok || !S || !files::readAudio(out, pcm, err)) { ap->ui().notify("The bounce failed: " + (ok ? err : res), 3); return; }
-    std::string buf = S->addAudio(pcm.L, pcm.R, pcm.sr, err);
-    int tr = -1;
-    if (buf.empty() || S->addAudioClip(dstId.empty() ? -1 : S->trackIndex(dstId), buf, place, name, &tr).empty()) { ap->ui().notify(err, 3); return; }
-    A->edited(true);
-    ap->ui().notify("The MIDI clip is audio now: " + name, 1);
-  });
-  return true;
 }
 
 // ---------------------------------------------------------------- engine polling while a bounce runs
@@ -560,18 +503,6 @@ void installClips(AppCore& app, Reg& C) {
     [ap] { ap->ui().notify("Shift-drag (or Alt-drag) a clip to copy it; Alt+Shift-drag makes a linked copy.", 0); });
   C("clip.marquee", "Select clips with a rectangle", "Edit", "marquee box select rectangle",
     [ap] { ap->ui().notify("Drag on an empty part of the arrangement (or right-drag anywhere) to select the clips in the box.", 0); });
-  C("clip.dropToAudio", "Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio", "Edit", "bounce midi audio render",
-    [ap] {
-      ui::ArrangeScreen* a = ap->arrangement();
-      song::Song* S = songOf(*ap);
-      if (!S) return needSong(*ap);
-      int dst = a->selTrack >= 0 && a->selTrack < (int)S->tracks.size() && S->tracks[a->selTrack].kind == "audio" ? a->selTrack : -1;
-      int n = 0;
-      for (auto& id : a->selected()) n += bounceClipToAudio(*ap, id, dst) ? 1 : 0;
-      if (!n) ap->ui().notify("Select a MIDI clip to bounce; drag a MIDI clip onto an audio track to do the same.", 0);
-    });
-  A->onMidiOnAudio = [ap](const std::string& clipId, int dst, double beat) { bounceClipToAudio(*ap, clipId, dst, beat); };
-
   // note chance and slide (the open piano roll's selected notes)
   C("note.chance", "Note chance, ratchet and condition…", "Edit", "probability ratchet condition random", [ap] { openChance(*ap); });
   C("note.expr", "Note slide and pressure…", "Edit", "glide slide pressure expression mpe", [ap] { openExpr(*ap); });
@@ -680,7 +611,7 @@ const std::vector<std::string>& ids() {
     "sq.cleanAll", "sq.classicAll", "lt.nudgeEarly", "lt.nudgeLate", "lt.nudgeReset", "inst.acen.setB", "inst.acen.ab", "inst.quasar.setB",
     "inst.quasar.ab", "fx.blackHole.setB", "fx.blackHole.ab", "inst.acen.abduct", "inst.acen.loadSample", "inst.fila.render",
     "inst.rmat.render", "inst.latt.render", "inst.mlth.render", "inst.topo.render", "inst.acen.render", "inst.cortex.render",
-    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "note.chance", "note.expr",
+    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "clip.bounce", "clip.consolidate", "edit.pasteAudio", "note.chance", "note.expr",
     "auto.range", "auto.piece", "fx.fair", "fx.fairOff", "ses.record",
     // part B
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
@@ -712,6 +643,7 @@ void install(AppCore& app) {
   installC(app, C);
   installRacks(app, C);
   installPitch(app, C);
+  installBounce(app, C);
   installSync(app, C);
   installRecComputer(app, C);
 }

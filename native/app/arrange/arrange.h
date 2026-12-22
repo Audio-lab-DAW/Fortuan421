@@ -208,6 +208,9 @@ class ArrangeScreen : public View, public ClipsHost {
   // drawn on a clip
   std::function<void()> onClipsChanged;
   std::function<void(const std::string& clipId, std::vector<MenuItem>& items)> clipMenuExtra;
+  std::function<void(int track, std::vector<MenuItem>& items)> trackMenuExtra;  // the Bounce row of a track or group
+  std::function<bool()> onGlueAudio;  // Glue on audio that is not one recording end to end: bounced into one clip
+  const std::vector<fm::Value>& clipboard() const { return fClipboard; }
   std::function<void(SkCanvas*, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
   // task NGP7: drawn over the clips, under the playhead (phrase lines, the energy arc); x = (beat - x0) * ppb
   std::function<void(SkCanvas*, const SkRect& area, double x0, double ppb)> timelineOver;
