@@ -143,56 +143,6 @@ class NotesView : public View {
 
 }  // namespace
 
-// ======================================================================= Check my mix
-
-std::string mixAnswer(AiServices& ai, const std::string& focus) {
-  song::Song* s = ai.bridge.song ? ai.bridge.song() : nullptr;
-  if (!s || s->empty()) return "No song is open: open one and ask again.";
-  TrackStats master;
-  auto tr = measureSong(*s, ai.dir + "/analysis-audio", &master, 60);
-  if (tr.empty()) return "No audio tracks to measure yet (MIDI tracks are measured once the engine can bounce them).";
-  auto fs0 = findings(tr, &master);
-  std::string out = "Measured " + std::to_string(tr.size()) + " audio tracks over the first 60 s. Mix: peak " + f1(master.peakDb) +
-                    " dBFS, " + f1(master.lufs) + " LUFS.\n";
-  int n = 0;
-  for (auto& f : fs0)
-    if (focus.empty() || f.kind == focus) { out += "• " + f.text + "\n"; ++n; }
-  if (!n) out += focus.empty() ? "Nothing to fix: levels, low end and mono look fine.\n" : "Nothing found for this check.\n";
-  ai.lastMixReport = report(tr, &master);
-  return out;
-}
-
-View* AiServices::openMixCheck(const std::string& focus) {
-  auto box = std::make_unique<Panel>(560, focus == "hot" ? "Gain staging" : focus == "clash" ? "Clashes" : focus == "mono" ? "Mono loss"
-                                          : focus == "highpass" ? "High-pass hints" : "Check my mix");
-  Panel* b = box.get();
-  auto* msg = b->add<Label>("Measuring…", 2, Label::Lab);
-  auto* table = b->add<Label>("", 1, Label::Mut);
-  table->mono();
-  View* v = win.openLayer(std::move(box), {60, 70}, false, true);
-  song::Song* s = bridge.song ? bridge.song() : nullptr;
-  if (!s || s->empty()) { msg->setText("No song is open."); return v; }
-  // measuring reads the song on a worker; the song value is not changed meanwhile (one reader)
-  const std::string d = dir + "/analysis-audio";
-  work([this, s, d, focus, msg, table, b](Jobs::Cancel) -> std::function<void()> {
-    TrackStats master;
-    auto tr = measureSong(*s, d, &master, 120);
-    return [this, tr, master, focus, msg, table, b] {
-      if (!win.hasLayer(b)) return;
-      std::string out;
-      int n = 0;
-      for (auto& f : findings(tr, &master))
-        if (focus.empty() || f.kind == focus) { out += "• " + f.text + "\n"; ++n; }
-      if (tr.empty()) out = "No audio tracks to measure yet.";
-      else if (!n) out = "Nothing found: this part of the mix looks fine.";
-      msg->setText(out);
-      lastMixReport = report(tr, &master);
-      table->setText(lastMixReport);
-    };
-  });
-  return v;
-}
-
 // ======================================================================= Assistant
 
 namespace {

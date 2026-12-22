@@ -45,6 +45,9 @@
 //   compensation's lead is cut off, so the file starts on the beat. Playback stops first; 'play' and 'project' are
 //   refused while it runs ("exporting"); status and the knobs go on. Progress: {"ev":"bounce","done":0.4}. Answered when
 //   the file is written. {"cmd":"bouncecancel"} stops it (the answer then says "cancelled").
+//   Task W1-E: "measure":"/.../x.mixm" in place of "out" writes no sound but the measurements of every track from one pass
+//   (dsp/al_mixmeasure.h); "bg":true = in the background: refused with "busy" while something plays, and given up
+//   ("cancelled") as soon as somebody plays, loads, records or exports.
 // alengine 0.12 (task NB, recording): {"cmd":"input","on":true,"uid":"..."} opens an input (the default input without uid; it
 //   must run at the output's rate); {"cmd":"record","dir":"/...","tracks":"[{\"id\":\"t3\",\"ch\":[0,1]}]"} arms tracks (ch: one
 //   input channel for mono, two for stereo, from 0). While armed and playing every armed track records into its own
@@ -534,6 +537,7 @@ static al::pw::Click PWK;
 #include "../mix/np_retro.h"   // task NP 26 (alengine 0.98): the Capture panel's sound buffer on what the project plays
 #include "../mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
 #include "../core/jsmath.h"   // task SLF: the modulators' sin and cos as the page's
+#include "../../dsp/al_mixmeasure.h"   // task W1-E: what the measuring export notes down
 #include "../jobs/ajob.h"   // task CPP: the page's analysis and renders as jobs (waveform first)
 #include "../core/param_table.h"   // task VE3: the parameter table (values by handle)
 #include "../core/mod_graph.h"     // task VE7: the modulation graph (lanes, sources, routes, controls, the value law)
@@ -668,7 +672,7 @@ std::string devicesLine() {
 // The typed calls hold the command lock, as a command line does (the latency watcher reloads between commands).
 std::string loadProject(const std::string& scenePath) {
     std::lock_guard<std::mutex> l(E.cmdM);
-    if (E.bouncing.load()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
+    if (E.bouncing.load() && !E.bounceBg.load()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     return ::loadProject(scenePath);
 }
 std::string openOutput(const std::string& uid, double rate, int buffer) {

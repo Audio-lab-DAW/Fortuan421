@@ -51,6 +51,7 @@ DevicesDock::DevicesDock() {
   };
   fHost.knobMenu = [this](const DeviceState& s, const std::string& k, SkPoint at) { knobMenu(s, k, at); };
   fHost.look = [this](const std::string& id, const std::string& k) { return look ? look(pidOf(id, k)) : ui::DialLook(); };
+  fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
 
   // task WLP: the web dock: no button bar, only the "Devices" drop-down at the top right (browsers, drawers, tracks)
@@ -180,7 +181,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   auto list = devicesOfTrack(trackValue());
   for (auto& s : list)
     if (DevicePanel* p = fChain->panel(s.id))
-      if (p->state().v != s.v || p->state().s != s.s) p->setState(s);
+      if (p->state().v != s.v || p->state().s != s.s || p->state().on != s.on) p->setState(s);
   if (!fMods->hidden() && fTrack >= 0 && !trackValue().get("mods").sameNode(fMods->mods())) {  // changed elsewhere (undo)
     DevicePanel* p = fChain->panel(fModsFor);
     fMods->set(trackValue().get("mods"), trackId(), p ? &p->def() : nullptr, fModsFor);

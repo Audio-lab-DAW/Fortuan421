@@ -20,6 +20,9 @@
 #include "platform/platform.h"
 #include "plugins/plugins.h"
 
+namespace fn::smp {
+class SamplesFeature;
+}
 namespace fn {
 namespace bench { class B1Runner; }
 
@@ -90,6 +93,7 @@ class AppCore {
   float lastScale() const { return fScale; }
   // stage 15: analysis and AI (assistant, Generate, stems, sample listening, Cortex models, mix checks)
   ai::AiServices* ai() const { return fAi.get(); }
+  smp::SamplesFeature* samples() const { return fSamples; }
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
@@ -127,6 +131,7 @@ class AppCore {
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
   void feedDock();
+  smp::SamplesFeature* fSamples = nullptr;  // a view of the window
   std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song

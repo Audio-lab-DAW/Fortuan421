@@ -304,10 +304,11 @@ void Song::commitRoot(const Value& R, const char* label) {
 }
 
 double Song::vcaGain(const Track& t) const {
-  if (t.vca.empty()) return 1;
+  const double f = fairGain(t.id);
+  if (t.vca.empty()) return f;
   for (const Vca& v : vcas)
-    if (v.id == t.vca) return v.mute || v.db <= -60 ? 0 : std::pow(10, v.db / 20);
-  return 1;
+    if (v.id == t.vca) return v.mute || v.db <= -60 ? 0 : f * std::pow(10, v.db / 20);
+  return f;
 }
 
 void Song::rebuild() {
@@ -479,6 +480,12 @@ void Song::rebuild() {
   }
   readSes();
   ++version;
+  // a fair match ends when its device is on again or gone, whoever did it
+  for (auto it = fair.begin(); it != fair.end();) {
+    bool off = false;
+    for (auto& t : tracks) if (t.id == it->first) for (auto& f : t.fx) off = off || (f.id == it->second.fx && !f.on);
+    it = off ? std::next(it) : fair.erase(it);
+  }
 }
 
 void Song::setTrackKey(int track, const char* key, Value v) {
@@ -680,6 +687,21 @@ std::string Song::wavPath(const std::string& buf) const {
 }
 
 std::string Song::sceneJson(double sr, const std::string& audioDir) const { return sceneFrom(value(), sr, audioDir); }
+
+std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const {
+  std::string text = sceneJson(sr, audioDir), err;
+  Value sc;
+  if (fair.empty() || !fm::json::read(text, sc, err)) return text;
+  Value N = sc.get("nodes");
+  std::vector<Value> out;
+  for (size_t i = 0; i < N.size(); ++i) {
+    Value n = N.at(i);
+    const double g = fairGain(std::string(n.get("id").str()));
+    if (g != 1 && n.get("vol").isNum()) n = fm::objWith(n, fm::key("vol"), Value::num(n.get("vol").num() * g));
+    out.push_back(n);
+  }
+  return fm::json::toText(fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out))));
+}
 
 std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {
   // every other track (not group / return buses: they carry the kept tracks and the returns' share) is muted, solo off

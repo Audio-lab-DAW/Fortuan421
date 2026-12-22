@@ -284,6 +284,7 @@ static std::string recordCmd(const Msg& m) {
         std::string t; { std::lock_guard<std::mutex> g(E.recM); t = E.takesJson; E.takesJson.clear(); }
         return "\"ok\":true,\"takes\":[" + t + "],\"overruns\":" + std::to_string(E.inOverruns.load()) + ",\"frames\":" + std::to_string(E.recFrames.load()) + ",\"drop\":" + std::to_string(E.recDrop.load()) + ",\"disk\":" + std::to_string(E.recDisk.load()) + ",\"stall\":" + std::to_string(E.recStall.load()) + ",\"input\":" + std::to_string(E.recInLost.load()) + ",\"gapFrames\":" + std::to_string(E.inGapFill.load());
     }
+    bounceYield();   // task W1-E
     if (E.bouncing.load()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
     if (E.recRun.load()) return "\"ok\":false,\"error\":\"already recording: send record off first\"";
     if (!E.inOn.load()) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }

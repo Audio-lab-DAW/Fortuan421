@@ -1,7 +1,7 @@
 // Fortuan Native (task NGP7 part B): views over the whole song: phrases and the DJ check (arr.phrases), the build
-// designer (arr.build), the energy arc and the drawn target line (ni.energyArc, ni.drawArc), the frequency map
-// (ni.freqMap), the kick and bass lab (ni.kickBass), the level journey (ni.levelJourney), the harmonic ruler
-// (ni.harmonicRuler) and the guided tour (help.tour).
+// designer (arr.build), the energy arc and the drawn target line (ni.energyArc, ni.drawArc), the harmonic ruler
+// (ni.harmonicRuler) and the guided tour (help.tour). The frequency map, kick and bass and the levels are pages of the Mix
+// check (mixcheck.cpp).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -15,6 +15,7 @@
 #include "include/core/SkPath.h"
 #include "json.h"
 #include "rest/analysis.h"
+#include "rest/mixstore.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "spectral/view.h"
@@ -110,45 +111,57 @@ void paintOver(const song::Song& s, SkCanvas* c, const SkRect& r, double x0, dou
   }
 }
 
-// measure the whole song: the mix and each track, one bar per segment
+// measure the whole song (the shared store's pass, mixstore.h), one bar per segment: loudness, how many tracks play, how
+// bright the mix is
 void measureArc(AppCore& app, std::function<void()> then) {
   song::Song* S = songOf(app);
   if (!S) return needSong(app);
   Over& o = over();
   if (o.measuring) return;
+  if (app.arrangement()->playing()) { app.ui().notify("Stop first: the song is measured while nothing plays.", 2); return; }
   o.measuring = true;
-  const double end = songEndBeat(*S);
-  auto ids = playingTracks(*S);
-  std::vector<RenderReq> reqs{{mixScene(*S), renderDir() + "/arc-mix.wav", 0, end, 0, 24000}};
-  for (size_t i = 0; i < ids.size(); ++i) reqs.push_back({trackScene(*S, ids[i]), renderDir() + "/arc-" + std::to_string(i) + ".wav", 0, end, 0, 24000, ids[i]});
   AppCore* ap = &app;
   app.ui().notify("Measuring the energy over the song…", 0);
-  const double spb = 60.0 / std::max(1.0, S->bpm);
-  renderAll(app, std::move(reqs), [ap, then, spb](std::vector<std::string> got) {
-    background(*ap, [ap, then, spb, got]() -> std::function<void()> {
-      ai::Audio mix;
-      if (got.empty() || !loadWav(got[0], mix)) return [ap] { over().measuring = false; ap->ui().notify("The render failed.", 3); };
-      std::vector<ai::Audio> st(got.size() - 1);
-      for (size_t i = 1; i < got.size(); ++i) loadWav(got[i], st[i - 1]);
-      auto e = std::make_shared<Energy>(energyCurve(mix, st, 4 * spb));
-      return [ap, then, e] {
-        Over& o = over();
-        o.measuring = false;
-        double mc = 1;
-        for (double v : e->count) mc = std::max(mc, v);
-        o.from = 0;
-        o.segBeats = 4;
-        o.count = e->count;
-        o.bright = e->bright;
-        o.energy.clear();
-        for (size_t i = 0; i < e->db.size(); ++i)
-          o.energy.push_back(std::clamp(0.6 * std::clamp((e->db[i] + 48) / 42, 0.0, 1.0) + 0.25 * e->count[i] / mc +
-                                        0.15 * std::clamp(std::log2(std::max(1.0, e->bright[i]) / 200) / 6, 0.0, 1.0), 0.0, 1.0));
-        redraw(*ap);
-        if (then) then();
-      };
-    });
-  });
+  std::vector<std::string> own = playingTracks(*S);
+  MixStore::of(app).pass(0, songEndBeat(*S), "the whole song", [ap, then, own](MixStore::Snap m, bool again) {
+    Over& o = over();
+    o.measuring = false;
+    if (!m) { ap->ui().notify(again ? "Measuring stopped because the song played or changed." : "The song could not be measured.", 2); return; }
+    const int mi = m->find("@master");
+    if (mi < 0) return;
+    const al::mm::Track& M = m->r.tracks[mi];
+    const double bar = 240 / m->bpm;
+    const int n = (int)std::floor(m->r.seconds / bar + 1e-6);
+    auto level = [&](const al::mm::Track& t, int b) {  // dB over bar b, after the fader
+      double s = 0;
+      int c = 0;
+      for (size_t i = (size_t)(b * bar / al::mm::kPowSec); i < std::min(t.powOut.size(), (size_t)((b + 1) * bar / al::mm::kPowSec)); ++i) { s += t.powOut[i]; ++c; }
+      return c && s > 0 ? 10 * std::log10(s / c / 2) : -140.0;
+    };
+    o.from = 0;
+    o.segBeats = 4;
+    o.energy.clear();
+    o.count.clear();
+    o.bright.clear();
+    double mc = 1;
+    std::vector<double> db;
+    for (int b = 0; b < n; ++b) {
+      db.push_back(level(M, b));
+      int c = 0;
+      for (auto& id : own) { const int k = m->find(id); c += k >= 0 && level(m->r.tracks[k], b) > -50; }
+      o.count.push_back(c);
+      mc = std::max(mc, (double)c);
+      double num = 0, den = 0;
+      for (int s = (int)(b * bar / al::mm::kSpecSec); s < std::min(M.specs(), (int)((b + 1) * bar / al::mm::kSpecSec)); ++s)
+        for (int q = 0; q < al::mm::kBandsN; ++q) { const double a = std::pow(10, M.mid[(size_t)s * al::mm::kBandsN + q] / 20); num += a * al::mm::bandHz(q + 0.5); den += a; }
+      o.bright.push_back(den > 1e-9 ? num / den : 0);
+    }
+    for (int b = 0; b < n; ++b)
+      o.energy.push_back(std::clamp(0.6 * std::clamp((db[b] + 48) / 42, 0.0, 1.0) + 0.25 * o.count[b] / mc +
+                                    0.15 * std::clamp(std::log2(std::max(1.0, o.bright[b]) / 200) / 6, 0.0, 1.0), 0.0, 1.0));
+    redraw(*ap);
+    if (then) then();
+  }, "", true);
 }
 
 // ---------------------------------------------------------------- draw your energy line
@@ -372,77 +385,6 @@ void openBuild(AppCore& app) {
   sh->note->setText(m);
 }
 
-// ---------------------------------------------------------------- frequency map
-SkColor trackColor(int i) {
-  static const SkColor pal[] = {0xff6fa8ff, 0xffffb15c, 0xff6fe0a0, 0xffff6f91, 0xffc59bff, 0xfff2e35a, 0xff5ce1e6, 0xffff8f6b, 0xff9be35a, 0xffe08fd6};
-  return pal[i % 10];
-}
-void openFreqMap(AppCore& app) {
-  song::Song* S = songOf(app);
-  if (!S) return needSong(app);
-  AppCore* ap = &app;
-  Sheet* sh = openSheet(app, "freqMap", std::make_unique<Sheet>("Frequency map", 660));
-  auto ids = playingTracks(*S);
-  double a, b;
-  std::string what;
-  analysisRange(*S, a, b, &what);
-  sh->note->setText("Rendering each track over " + what + "…");
-  std::vector<RenderReq> reqs;
-  for (size_t i = 0; i < ids.size(); ++i) reqs.push_back({trackScene(*S, ids[i]), renderDir() + "/fm-" + std::to_string(i) + ".wav", a, b, 0, 24000, ids[i]});
-  renderAll(app, std::move(reqs), [ap, sh, ids, what](std::vector<std::string> got) {
-    background(*ap, [ap, sh, ids, what, got]() -> std::function<void()> {
-    std::vector<ai::Audio> st(got.size());
-    for (size_t i = 0; i < got.size(); ++i) loadWav(got[i], st[i]);
-    double secs = 0;
-    for (auto& s : st) secs = std::max(secs, s.seconds());
-    auto map = std::make_shared<FreqMap>(freqMap(st, std::max(0.25, secs / 160), 40));
-    return [ap, sh, ids, what, map] {
-    if (findSheet("freqMap") != sh) return;
-    song::Song* S = songOf(*ap);
-    if (!S) return;
-    sh->body->add<Paint>([map](SkCanvas* c, const SkRect& r, const Ctx& x) {
-      c->drawRoundRect(r, 6, 6, fillP(x.th.display));
-      if (!map->nt) return;
-      const float cw = r.width() / map->nt, ch = (r.height() - 14) / map->nb;
-      for (int t = 0; t < map->nt; ++t)
-        for (int bnd = 0; bnd < map->nb; ++bnd) {
-          const size_t k = (size_t)t * map->nb + bnd;
-          if (map->own[k] < 0) continue;
-          const float al = std::clamp((map->lvl[k] + 80) / 60, 0.08f, 1.f);
-          c->drawRect(SkRect::MakeXYWH(t * cw, r.height() - 14 - (bnd + 1) * ch, cw + 0.5f, ch + 0.5f), fillP(withAlpha(trackColor(map->own[k]), al)));
-        }
-      for (double hz : {50.0, 100.0, 250.0, 500.0, 1000.0, 2500.0, 5000.0, 10000.0}) {
-        const float y = r.height() - 14 - (float)(std::log(hz / 30) / std::log(16000.0 / 30)) * (r.height() - 14);
-        c->drawLine(0, y, r.width(), y, lineP(withAlpha(x.th.ink, 0.12f), 1));
-        drawText(c, x, hz >= 1000 ? std::to_string((int)(hz / 1000)) + "k" : std::to_string((int)hz), 3, y - 2, 9, withAlpha(x.th.ink, 0.6f));
-      }
-    }, 280);
-    View* leg = nullptr;
-    for (size_t i = 0; i < ids.size(); ++i) {
-      if (i % 7 == 0) { leg = sh->body->add<View>(); leg->row().gap(10); }  // seven names a row
-      const int ti = S->trackIndex(ids[i]);
-      auto* l = leg->add<ui::Label>("\xE2\x96\xA0 " + (ti >= 0 ? S->tracks[ti].name : ids[i]), 1, ui::Label::Custom);
-      l->setColor(trackColor((int)i));
-    }
-    sh->note->setText("Each cell: the track with the most energy in that band at that time (brighter = louder), over " + what + ".");
-    };
-    });
-  });
-}
-
-// ---------------------------------------------------------------- kick and bass lab
-int findTrack(const song::Song& s, std::initializer_list<const char*> words, std::initializer_list<const char*> notWords) {
-  for (size_t i = 0; i < s.tracks.size(); ++i) {
-    if (s.tracks[i].bus || s.tracks[i].group || s.tracks[i].clips.empty()) continue;
-    std::string n = s.tracks[i].name;
-    for (auto& ch : n) ch = (char)std::tolower((unsigned char)ch);
-    bool bad = false;
-    for (auto* w : notWords) bad = bad || n.find(w) != std::string::npos;
-    if (bad) continue;
-    for (auto* w : words) if (n.find(w) != std::string::npos) return (int)i;
-  }
-  return -1;
-}
 }  // namespace
 
 std::string kickBassVerdict(double kickHz, double bassHz, double* fixSemis) {
@@ -464,98 +406,6 @@ std::string kickBassVerdict(double kickHz, double bassHz, double* fixSemis) {
 }
 
 namespace {
-void openKickBass(AppCore& app) {
-  song::Song* S = songOf(app);
-  if (!S) return needSong(app);
-  const int k = findTrack(*S, {"kick", "bd", "bassdrum", "bass drum"}, {}), bs = findTrack(*S, {"bass", "sub", "808"}, {"drum", "kick"});
-  if (k < 0 || bs < 0) { app.ui().notify("Name the tracks Kick and Bass (or Sub / 808) so the lab finds them.", 2); return; }
-  AppCore* ap = &app;
-  Sheet* sh = openSheet(app, "kickBass", std::make_unique<Sheet>("Kick and bass lab", 460));
-  double a, b;
-  std::string what;
-  analysisRange(*S, a, b, &what);
-  sh->note->setText("Listening to " + S->tracks[k].name + " and " + S->tracks[bs].name + " over " + what + "…");
-  const std::string kn = S->tracks[k].name, bn = S->tracks[bs].name;
-  renderAll(app, {{trackScene(*S, S->tracks[k].id), renderDir() + "/kb-kick.wav", a, b, 0, 48000, S->tracks[k].id},
-                  {trackScene(*S, S->tracks[bs].id), renderDir() + "/kb-bass.wav", a, b, 0, 48000, S->tracks[bs].id}},
-            [ap, sh, kn, bn](std::vector<std::string> got) {
-              background(*ap, [sh, kn, bn, got]() -> std::function<void()> {
-              ai::Audio ka, ba;
-              if (got.size() < 2 || !loadWav(got[0], ka) || !loadWav(got[1], ba))
-                return [sh] { if (findSheet("kickBass") == sh) sh->note->setText("The render failed."); };
-              const double kh = fundamentalHz(ka, 30, 120), bh = fundamentalHz(ba, 30, 250);
-              return [sh, kn, bn, kh, bh] {
-              if (findSheet("kickBass") != sh) return;
-              double kc = 0, bc = 0;
-              char l1[96], l2[96];
-              noteName(kh, &kc);
-              std::snprintf(l1, sizeof l1, "%s: %.1f Hz = %s (%+.0f cents)", kn.c_str(), kh, noteName(kh).c_str(), kc);
-              noteName(bh, &bc);
-              std::snprintf(l2, sizeof l2, "%s: %.1f Hz = %s (%+.0f cents)", bn.c_str(), bh, noteName(bh).c_str(), bc);
-              sh->body->add<ui::Label>(l1, 2, ui::Label::Ink, 600);
-              sh->body->add<ui::Label>(l2, 2, ui::Label::Ink, 600);
-              sh->body->add<ui::Label>(kickBassVerdict(kh, bh, nullptr), 2, ui::Label::Lab)->lines(3);
-              sh->note->setText("The strongest low pitch of each, over the loudest 0.4 s.");
-              };
-              });
-            });
-}
-
-// ---------------------------------------------------------------- level journey
-void openJourney(AppCore& app) {
-  ui::ArrangeScreen* A = app.arrangement();
-  song::Song* S = songOf(app);
-  if (!S) return needSong(app);
-  const int t = A->selTrack;
-  if (t < 0 || t >= (int)S->tracks.size() || S->tracks[t].clips.empty()) { app.ui().notify("Select a track with clips first.", 2); return; }
-  const song::Track& T = S->tracks[t];
-  AppCore* ap = &app;
-  Sheet* sh = openSheet(app, "journey", std::make_unique<Sheet>("Level journey · " + T.name, 460));
-  double a, b;
-  std::string what;
-  analysisRange(*S, a, b, &what);
-  std::vector<RenderReq> reqs;
-  std::vector<std::string> names{"Into the devices"};
-  for (size_t k = 0; k <= T.fx.size(); ++k) {
-    reqs.push_back({trackScene(*S, T.id, (int)k), renderDir() + "/lj-" + std::to_string(k) + ".wav", a, b, 0, 24000, T.id});
-    if (k) names.push_back("after " + T.fx[k - 1].type + (T.fx[k - 1].on ? "" : " (off)"));
-  }
-  sh->note->setText("Rendering the track after each device (" + std::to_string(reqs.size()) + " renders over " + what + ")…");
-  renderAll(app, std::move(reqs), [ap, sh, names](std::vector<std::string> got) {
-    background(*ap, [sh, names, got]() -> std::function<void()> {
-    auto rows = std::make_shared<std::vector<std::pair<double, double>>>();  // peak, rms dB
-    for (auto& g : got) {
-      ai::Audio au;
-      if (!loadWav(g, au)) { rows->push_back({-120, -120}); continue; }
-      float pk = 0;
-      for (auto& c : au.ch) for (float v : c) pk = std::max(pk, std::fabs(v));
-      std::vector<float> m = ai::mono(au);
-      rows->push_back({pk > 0 ? 20 * std::log10((double)pk) : -120, ai::rmsDb(m.data(), m.size())});
-    }
-    return [sh, names, rows] {
-    if (findSheet("journey") != sh) return;
-    auto nm = std::make_shared<std::vector<std::string>>(names);
-    sh->body->add<Paint>([rows, nm](SkCanvas* c, const SkRect& r, const Ctx& x) {
-      const float rh = 26;
-      for (size_t i = 0; i < rows->size(); ++i) {
-        const float y = i * rh;
-        auto W = [&](double db) { return (float)std::clamp((db + 60) / 66, 0.0, 1.0) * (r.width() - 200); };
-        const double pk = (*rows)[i].first, rm = (*rows)[i].second;
-        c->drawRoundRect(SkRect::MakeXYWH(150, y + 6, r.width() - 200, 12), 3, 3, fillP(x.th.display));
-        c->drawRoundRect(SkRect::MakeXYWH(150, y + 6, W(rm), 12), 3, 3, fillP(withAlpha(x.th.accent, 0.8f)));
-        c->drawRect(SkRect::MakeXYWH(150 + W(pk) - 1, y + 4, 2, 16), fillP(pk > -0.1 ? x.th.warn : x.th.ink));
-        drawText(c, x, i < nm->size() ? (*nm)[i] : "", 0, y + 17, 11, x.th.lab);
-        char b[32];
-        std::snprintf(b, sizeof b, "%.1f / %.1f", rm, pk);
-        drawText(c, x, b, r.width(), y + 17, 11, x.th.mut, true);
-      }
-    }, 26.f * rows->size() + 4);
-    sh->note->setText("Bars: loudness (RMS dB); tick: peak (dBFS). A device that changes the level a lot is worth a look.");
-    };
-    });
-  });
-}
-
 // ---------------------------------------------------------------- guided tour
 struct TourStep { const char* title; const char* body; const char* cmd; };
 const TourStep kTour[] = {
@@ -622,10 +472,6 @@ void installViews(AppCore& app, Reg& C) {
     ap->ui().notify(o.arc ? "Energy arc on: the blue line over the song (steps: how many tracks play)" : "Energy arc off", 0);
   }, [] { return over().arc; });
   C("ni.drawArc", "Draw your energy line", "View", "energy target draw arc", [ap] { openDrawArc(*ap); });
-  C("ni.freqMap", "Frequency map of the whole song", "View", "frequency map masking spectrum tracks", [ap] { openFreqMap(*ap); });
-  C("ni.kickBass", "Kick and bass lab (is the kick in tune with the bass?)", "View", "kick bass tune pitch low end", [ap] { openKickBass(*ap); });
-  C("ni.levelJourney", "Level journey of the selected track (level after each device)", "View", "gain staging level device chain",
-    [ap] { openJourney(*ap); });
   P.define("view.harmonicRuler", Json(false));
   spectral::noteRuler() = P.flag("view.harmonicRuler");
   C("ni.harmonicRuler", "Harmonic ruler on / off (note names along every spectrum view)", "View", "note names spectrum ruler", [ap, pp] {

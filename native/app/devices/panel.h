@@ -24,6 +24,7 @@ struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key, int phase)> touch;
   std::function<void(const DeviceState&, const std::string& key, SkPoint at)> knobMenu;
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
+  std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
   std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
@@ -70,6 +71,7 @@ class IconButton : public ui::View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return tip; }
   std::function<void()> onClick;
+  std::function<void()> onAlt;  // Alt + click (none: the same as a click)
 
  private:
   Icon fIcon;

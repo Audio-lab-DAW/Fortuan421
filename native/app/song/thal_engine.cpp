@@ -282,6 +282,20 @@ class ThalEngine : public Engine {
             (j.autoList.empty() ? std::string() : ",\"auto\":\"" + esc(j.autoList) + "\"") + "}",
         std::move(done));
   }
+  void watchDevice(const std::string& track, int fx, bool on, std::function<void(bool, double, double)> done) override {
+    ask("{\"cmd\":\"devwatch\",\"n\":\"" + esc(track) + "\",\"i\":" + std::to_string(fx) + ",\"on\":" + (on ? "true}" : "false}"), [done](bool ok, std::string r) {
+      auto num = [&](const char* k) { const size_t i = r.find(k); return i == std::string::npos ? 0.0 : std::atof(r.c_str() + i + std::strlen(k)); };
+      if (done) done(ok, num("\"in\":"), num("\"out\":"));
+    });
+  }
+  void measure(const BounceJob& j, const std::string& dir, std::function<void(bool, std::string)> done) override {
+    std::string scene = dir + "/measure-scene.json";
+    { std::ofstream f(scene, std::ios::binary); f << j.scene; }
+    fProgress = 0;
+    ask("{\"cmd\":\"bounce\",\"bg\":true,\"scene\":\"" + esc(scene) + "\",\"measure\":\"" + esc(j.out) + "\",\"from\":" + num(j.from) + ",\"to\":" +
+            num(j.to) + ",\"auto\":\"" + esc(j.autoList) + "\"}",
+        std::move(done));
+  }
   double bounceProgress() const override { return fProgress; }
   void cancelBounce() override {
     fAsk.emplace_back([this] {

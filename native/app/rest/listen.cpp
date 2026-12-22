@@ -1,5 +1,5 @@
 // Fortuan Native (task NGP7 part B): reference tracks (ref.panel, ref.flip, ref.mode, ref.loopLoud), the mastering page
-// for an album (album.page, album.export) and Fit to headroom (mix.mfit).
+// for an album (album.page, album.export).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -409,89 +409,6 @@ bool exportAlbum(AppCore& app, const std::string& outWav, std::function<void(boo
   return true;
 }
 
-// ---------------------------------------------------------------- Fit to headroom
-namespace {
-void openFit(AppCore& app) {
-  song::Song* S = songOf(app);
-  if (!S) return needSong(app);
-  AppCore* ap = &app;
-  auto sh = std::make_unique<Sheet>("Fit to headroom", 480);
-  Sheet* p = openSheet(app, "mfit", std::move(sh));
-  double a, b;
-  std::string what;
-  analysisRange(*S, a, b, &what);
-  p->note->setText("Rendering " + what + " and each track…");
-  auto ids = playingTracks(*S);
-  std::vector<RenderReq> reqs{{mixScene(*S), renderDir() + "/fit-mix.wav", a, b, 0, 24000}};
-  for (size_t i = 0; i < ids.size(); ++i) reqs.push_back({trackScene(*S, ids[i]), renderDir() + "/fit-" + std::to_string(i) + ".wav", a, b, 0, 24000, ids[i]});
-  renderAll(app, std::move(reqs), [ap, p, ids, a](std::vector<std::string> got) {
-    background(*ap, [ap, p, ids, a, got]() -> std::function<void()> {
-    auto mix = std::make_shared<ai::Audio>();
-    if (got.empty() || !loadWav(got[0], *mix)) return [p] { if (findSheet("mfit") == p) p->note->setText("The render failed."); };
-    auto moments = loudestMoments(*mix, 5, 2);
-    // per moment: each track's peak (dB) within 0.25 s of it
-    auto lvls = std::make_shared<std::vector<std::vector<std::pair<double, std::string>>>>();
-    for (auto& m : moments) {
-      std::vector<std::pair<double, std::string>> lv;
-      for (size_t i = 0; i < ids.size(); ++i) {
-        ai::Audio st;
-        if (i + 1 >= got.size() || !loadWav(got[i + 1], st)) continue;
-        const size_t c = (size_t)(m.t * st.sr), h = (size_t)(0.25 * st.sr), s0 = c > h ? c - h : 0, s1 = std::min(st.frames(), c + h);
-        float pk = 0;
-        for (auto& ch : st.ch) for (size_t k = s0; k < s1; ++k) pk = std::max(pk, std::fabs(ch[k]));
-        if (pk > 0) lv.push_back({20 * std::log10((double)pk), ids[i]});
-      }
-      std::sort(lv.rbegin(), lv.rend());
-      lvls->push_back(std::move(lv));
-    }
-    return [ap, p, a, moments, lvls] {
-    if (findSheet("mfit") != p) return;
-    song::Song* S = songOf(*ap);
-    if (!S) return;
-    const double spb = 60.0 / std::max(1.0, S->bpm);
-    const double need = moments.empty() ? 0 : moments[0].peakDb - (-1.0);
-    std::map<std::string, int> makers;
-    for (size_t mi = 0; mi < moments.size(); ++mi) {
-      const Moment& m = moments[mi];
-      const auto& lv = (*lvls)[mi];
-      std::string who;
-      for (size_t k = 0; k < lv.size() && k < 3; ++k) {
-        const int ti = S->trackIndex(lv[k].second);
-        who += (k ? ", " : "") + (ti >= 0 ? S->tracks[ti].name : lv[k].second) + " " + dbText(lv[k].first);
-        if (k == 0) makers[lv[k].second]++;
-      }
-      char line[96];
-      std::snprintf(line, sizeof line, "%s (%s): peak %.1f dBFS", barText(a + m.t / spb).c_str(), timeText(m.t).c_str(), m.peakDb);
-      View* r = p->body->add<View>();
-      r->add<ui::Label>(line, 2, m.peakDb > -1 ? ui::Label::Accent : ui::Label::Ink, 600);
-      r->add<ui::Label>(who.empty() ? "no single track stands out" : "made by " + who, 1, ui::Label::Mut);
-    }
-    if (moments.empty()) { p->note->setText("Silence: nothing to fit."); return; }
-    if (need <= 0.05) { p->note->setText("The loudest moment peaks at " + dbText(moments[0].peakDb) + ": it already fits under -1 dBFS."); return; }
-    std::vector<std::string> who;
-    for (auto& m : makers) who.push_back(m.first);
-    char b[160];
-    std::snprintf(b, sizeof b, "Turn down the %d track(s) that make the loudest moments by %.1f dB", (int)who.size(), need);
-    p->body->add<ui::Button>(b, [ap, who, need, p] {
-      song::Song* S = songOf(*ap);
-      if (!S) return;
-      const size_t before = S->history().undoSteps().size();
-      const double g = std::pow(10, -need / 20);
-      for (auto& id : who) {
-        const int ti = S->trackIndex(id);
-        if (ti >= 0) S->setTrackNum(ti, "vol", S->tracks[ti].vol * g);
-      }
-      S->squashSince(before, "Fit to headroom");
-      ap->arrangement()->edited(true);
-      p->note->setText("Done (one undo step). Measure again to check.");
-    });
-    p->note->setText("The five loudest moments of the song, 2 s apart, and the tracks loudest in each.");
-    };
-    });
-  });
-}
-}  // namespace
-
 void installB(AppCore& app, Reg& C) {
   AppCore* ap = &app;
   frame::Prefs& P = app.frame().prefs;
@@ -536,7 +453,6 @@ void installB(AppCore& app, Reg& C) {
       });
     });
   });
-  C("mix.mfit", "Fit to headroom (the song's loudest moments and the tracks that make them)", "Mix", "headroom loudest peak fit clip", [ap] { openFit(*ap); });
   (void)P;
   installViews(app, C);
 }

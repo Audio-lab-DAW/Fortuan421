@@ -172,6 +172,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_ngp8_test --out nui-out/ngp8 --engine | tee ngp8.txt
           { echo "### Linux racks, pitch, sync, computer sound"; echo; echo '```'; grep -v '^ok' ngp8.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Mix check windows and fair compare (engine and app)
+        run: |
+          set -o pipefail
+          build/fortuan_native_mix_test --out nui-out/mix --engine | tee mix.txt
+          { echo "### Linux mix check"; echo; echo '```'; grep -v '^ok' mix.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Lanes and modulators for every knob (dials, Touch and Latch; exports through the engine)
         run: |
           set -o pipefail
@@ -228,6 +233,7 @@ jobs:
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop
           build/Release/fortuan_native_ngp7_test.exe --out nui-out/ngp7
           build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8
+          build/Release/fortuan_native_mix_test.exe --out nui-out/mix
           build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs
       - name: Arrangement checks (stage 6)
         run: |

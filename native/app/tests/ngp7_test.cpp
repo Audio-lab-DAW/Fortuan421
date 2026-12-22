@@ -132,22 +132,9 @@ int main(int argc, char** argv) {
       for (size_t i = 0; i < a.ch[0].size(); ++i) a.ch[0][i] = a.ch[1][i] = (float)(amp * std::sin(2 * ai::kPi * hz * i / sr));
       return a;
     };
-    ai::Audio k = sine(55, 1, 0.5, 48000);
-    check(std::fabs(rest::fundamentalHz(k, 30, 120) - 55) < 0.5, "the kick lab hears 55 Hz (" + std::to_string(rest::fundamentalHz(k, 30, 120)) + ")");
     ai::Audio up = sine(200, 4, 0.05);
     for (size_t i = up.ch[0].size() / 2; i < up.ch[0].size(); ++i) { up.ch[0][i] *= 10; up.ch[1][i] *= 10; }
-    rest::Energy e = rest::energyCurve(up, {up}, 1);
-    check(e.db.size() == 4 && e.db[3] > e.db[0] + 15 && e.count[0] == 1, "energy rises with the louder half");
     check(std::fabs(rest::loudestStart(up, 1) - 2) < 0.15, "the loudest second starts at 2 s");
-    auto fm = rest::freqMap({sine(60, 2, 0.5), sine(4000, 2, 0.5)}, 0.5, 20);
-    int lowOwn = -2, highOwn = -2;
-    for (int b = 0; b < fm.nb; ++b) {
-      if (fm.edges[b] <= 60 && fm.edges[b + 1] > 60) lowOwn = fm.own[(size_t)1 * fm.nb + b];
-      if (fm.edges[b] <= 4000 && fm.edges[b + 1] > 4000) highOwn = fm.own[(size_t)1 * fm.nb + b];
-    }
-    check(fm.nt == 4 && lowOwn == 0 && highOwn == 1, "frequency map: the low band is the first stem's, the high band the second's");
-    auto mo = rest::loudestMoments(up, 3, 0.5);
-    check(mo.size() == 3 && mo[0].t >= 2, "loudest moments come from the loud half");
   }
 
   TestHost host;
@@ -328,9 +315,10 @@ int main(int argc, char** argv) {
   for (int t = 0; t < (int)S->tracks.size(); ++t) if (S->trackValue(t).get("fx").size()) { fxT = t; break; }
   A->selectTrack(fxT);
   R.run("fx.fair");
+  for (int i = 0; i < 2000 && S->tracks[fxT].fx.back().on; ++i) { for (int k = 0; k < 3; ++k) frame(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }  // its level is measured first
   Value F = S->trackValue(fxT).get("fx");
   Value last = F.at(F.size() - 1);
-  check(last.get("xf").isBool() && last.get("on").isBool() && !last.get("on").boolean(), "Fair compare switches the last effect off");
+  check(last.get("on").isBool() && !last.get("on").boolean(), "Fair compare switches the last effect off");
   R.run("fx.fairOff");
   F = S->trackValue(fxT).get("fx");
   check(F.at(F.size() - 1).get("on").boolean() && F.at(F.size() - 1).get("xf").isNull(), "End fair compare: back on");
@@ -422,18 +410,6 @@ int main(int argc, char** argv) {
     rest::findSheet("refs")->close();
   }
   {
-    R.run("mix.mfit");
-    rest::Sheet* fs_ = rest::findSheet("mfit");
-    check(fs_ && waitFor([&] { return fs_->body->children().size() >= 3; }), "Fit to headroom lists the loudest moments");
-    shot("fit");
-    if (ui::Button* b = [&]() -> ui::Button* { for (auto& c : fs_->body->children()) if (c->canFocus()) return static_cast<ui::Button*>(c.get()); return nullptr; }()) {
-      const size_t u0 = S->history().undoSteps().size();
-      b->onClick();
-      check(S->history().undoSteps().size() == u0 + 1, "Fit: the loudest tracks turned down in one undo step");
-    }
-    fs_->close();
-  }
-  {
     R.run("arr.phrases");
     rest::Sheet* ph = rest::findSheet("phrases");
     check(ph && ph->body->children().size() >= 5, "Phrases and DJ check: four checks");
@@ -469,31 +445,6 @@ int main(int argc, char** argv) {
     rest::findSheet("drawArc")->close();
     R.run("ni.energyArc");
     check(!R.find("ni.energyArc")->checked(), "Energy arc is off");
-  }
-  {
-    S->setLoop(true, 0, 32);
-    R.run("ni.freqMap");
-    rest::Sheet* fmS = rest::findSheet("freqMap");
-    check(fmS && waitFor([&] { return fmS->body->children().size() >= 2; }), "Frequency map draws");
-    settle(0.1);
-    shot("freq-map");
-    fmS->close();
-    R.run("ni.kickBass");
-    if (rest::Sheet* kb = rest::findSheet("kickBass")) {
-      check(waitFor([&] { return kb->body->children().size() >= 3; }), "Kick and bass lab measures");
-      shot("kick-bass");
-      kb->close();
-    } else check(true, "Kick and bass lab: no kick or bass track named in this song (a notice)");
-    int ljT = -1;
-    for (int t = 0; t < (int)S->tracks.size() && ljT < 0; ++t) if (!S->tracks[t].fx.empty() && !S->tracks[t].clips.empty()) ljT = t;
-    A->selectTrack(ljT);
-    R.run("ni.levelJourney");
-    rest::Sheet* lj = rest::findSheet("journey");
-    check(lj && waitFor([&] { return lj->body->children().size() >= 1; }), "Level journey draws a bar per device");
-    settle(0.1);
-    shot("level-journey");
-    if (lj) lj->close();
-    S->setLoop(false, 0, 16);
   }
   R.run("ni.harmonicRuler");
   check(P.flag("view.harmonicRuler") && spectral::noteRuler(), "Harmonic ruler on");

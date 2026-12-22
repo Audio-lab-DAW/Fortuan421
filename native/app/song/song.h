@@ -164,8 +164,9 @@ class Song {
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
   // the engine's automation list as JSON text: the lanes and the modulators of every knob (song/knobs.h). only: a stem export's
-  // tracks (sceneJsonOnly); held, heldV: the knob in the hand while its lane is written; pids: which knobs are in the list
-  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; };
+  // tracks (sceneJsonOnly); held, heldV: the knob in the hand while its lane is written; pids: which knobs are in the list;
+  // live: with the fair matches, for what plays
+  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; bool live = false; };
   std::string autoListJson() const { return autoListJson(AutoArgs()); }
   std::string autoListJson(const AutoArgs& a) const;
   double liveGain(int track) const;
@@ -289,13 +290,19 @@ class Song {
   // task NGP5 (macros): the undo steps made since there were `steps` become one step named `label`
   bool squashSince(size_t steps, const std::string& label);  // the next change merges into the newest undo step (a slider drag)
   const fm::Store& history() const { return fStore; }
-  double vcaGain(const Track& t) const;  // the track's VCA level (1 = none)
+  double vcaGain(const Track& t) const;  // what the track's volume is multiplied by live: its VCA level and its fair match (1 = none)
+  // Fair compare: a device switched off with its level matched lifts or lowers its track by what it was adding. Only what
+  // you hear: not in the file, not in exports, not in undo, and gone as soon as the device is on again (from anywhere).
+  struct Fair { std::string fx; double gain = 1; };
+  std::unordered_map<std::string, Fair> fair;  // by track id
+  double fairGain(const std::string& trackId) const { auto i = fair.find(trackId); return i == fair.end() ? 1 : i->second.gain; }
   struct Vca { std::string id, name; double db = 0; bool mute = false; };
   std::vector<Vca> vcas;
 
   // The engine's scene (fm::scene, the C++ nbScene) as JSON text. audioDir: where the WAV files of the audio clips are
   // (written by writeAudio); "" = audio tracks go without clips.
   std::string sceneJson(double sampleRate, const std::string& audioDir) const;
+  std::string sceneJsonLive(double sampleRate, const std::string& audioDir) const;  // what plays: with the fair matches
   // the same with only these tracks audible (a stem export: every other track is muted, group and return buses stay)
   std::string sceneJsonOnly(double sampleRate, const std::string& audioDir, const std::vector<std::string>& trackIds) const;
 

@@ -77,7 +77,10 @@ bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
 void ArrangeScreen::soundChanged(bool reload) {
   fHeaders->invalidate();
   if (reload) reloadEngine();
-  else pushAuto();
+  else {
+    pushAuto();
+    if (onSound) onSound();
+  }
 }
 
 ArrangeScreen::~ArrangeScreen() {
@@ -161,6 +164,7 @@ void ArrangeScreen::selectTrack(int t) {
   if (autoZoom) updateRows();
   syncLiveTracks();
   if (onSelTrack) onSelTrack(t);
+  if (onPlace) onPlace();
 }
 
 void ArrangeScreen::syncLiveTracks() {
@@ -227,12 +231,13 @@ void ArrangeScreen::songChanged(bool reload) {
 
 void ArrangeScreen::reloadEngine() {
   if (!fSong) return;
+  if (onSound) onSound();
   if (fEngine->loading()) { fReloadAgain = true; wake(); return; }
   std::error_code ec;
   std::filesystem::create_directories(fWorkDir, ec);
   prepareWarps();
   syncLiveTracks();  // before the scene, so the first load already knows them
-  std::string scene = fSong->sceneJson(48000, fWorkDir + "/audio");
+  std::string scene = fSong->sceneJsonLive(48000, fWorkDir + "/audio");
   { auto l = fSong->sendLinks(); fLinks = {l.begin(), l.end()}; }
   fStatus->setText(fEngine->name() + ": loading…");
   ++stats.loads;
@@ -307,6 +312,7 @@ void ArrangeScreen::play(double beat) {
   fPlayBtn->setText("❚❚ Stop");
   frameStateChanged();
   wake();
+  if (onPlace) onPlace();
 }
 void ArrangeScreen::stop() {
   fEngine->stop();
@@ -314,12 +320,14 @@ void ArrangeScreen::stop() {
   fPlayBtn->setText("▶ Play");
   frameStateChanged();
   wake();
+  if (onPlace) onPlace();
 }
 void ArrangeScreen::locate(double b) {
   fCursor = std::max(0.0, b);
   if (playing()) fEngine->play(fCursor);
   else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fClock->set(fBeat, fSong ? fSong->bpm : 120); }
   wake();
+  if (onPlace) onPlace();
 }
 void ArrangeScreen::toggleLoop() {
   if (!fSong) return;
@@ -328,6 +336,7 @@ void ArrangeScreen::toggleLoop() {
   fSong->setLoop(!fSong->loopOn, a, b);
   fEngine->setLoop(fSong->loopOn, a, b);
   fLoopBtn->setOn(fSong->loopOn);
+  if (onSound) onSound();
   refreshButtons();
   fTimeline->invalidate();
   fRuler->invalidate();

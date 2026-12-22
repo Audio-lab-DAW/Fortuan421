@@ -18,6 +18,7 @@ static std::string pingJson(const std::string& rq) {
 // task NUI1: 'play' (the command) and thal::play (the library) share this: the answer's body
 static std::string playAt(double beat, double inMs) {
     if (!E.graph) return "\"ok\":false,\"error\":\"no project loaded\"";
+    bounceYield();   // task W1-E
     if (E.bouncing.load()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     E.outPub = -1; E.stopReq = false; E.seekReq = (long long)std::llround(beat * framesPerBeat()); E.modQ = 0;   // task SLF: Free modulators start again
     { const long long wf = (long long)std::llround(inMs * E.rate.load() / 1000.0); NPC.play(wf, E.rate.load()); E.waitFrames = wf; }   // task NP 29: the count-in set first, then the head start
@@ -191,7 +192,7 @@ static bool commandLine(const std::string& line) {
         say(re + "\"ok\":" + tf(ok) + ",\"error\":" + jstr(err) + ",\"type\":" + jstr(t) + extra + "}");
     }
     // task NB, the bridge: the project and its transport
-    else if (c == "project" && E.bouncing.load()) say(re + "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"}");   // task NB, export
+    else if (c == "project" && E.bouncing.load() && !E.bounceBg.load()) say(re + "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"}");   // task NB, export
     else if (c == "project") say(re + loadProject(m.str("path")) + "}");
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
@@ -267,6 +268,13 @@ static bool commandLine(const std::string& line) {
     else if (c == "pv") { const std::string r = pvCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE3: values by handle (fire and forget)
     else if (c == "ph") { const std::string r = phCmd(m); if (!rq.empty()) say(re + r + "}"); }
     else if (c == "pmap") say(re + pmapCmd(m) + "}");
+    else if (c == "devwatch") {   // task W1-E: {"n":"<node>","i":<the scene's fx index>,"on":true} listens to one device of the playing project; "on":false answers what it heard and stops
+        BusGraph* g = E.graph; const int ni = g ? g->find(m.str("n")) : -1, i = (int)m.num("i", -1);
+        if (ni < 0 || i < 0 || i >= (int)g->nodes[ni].fxMap.size() || g->nodes[ni].fxMap[i] < 0 || !g->nodes[ni].chain) { say(re + "\"ok\":false,\"error\":\"no such device\"}"); return true; }
+        auto& C = *g->nodes[ni].chain; const int k = g->nodes[ni].fxMap[i];
+        if (m.flag("on")) { C.watch = -1; C.watchIn = 0; C.watchOut = 0; C.watch = k; say(re + "\"ok\":true}"); }
+        else { const bool was = C.watch.exchange(-1) == k; say(re + "\"ok\":" + tf(was) + ",\"in\":" + jnum(was ? C.watchIn.load() : 0) + ",\"out\":" + jnum(was ? C.watchOut.load() : 0) + "}"); }
+    }
     else if (c == "params") say(re + queueParams(m.str("list"), (uint64_t)std::max(0.0, m.num("seq", 0))) + "}");   // task NB, live knobs
     else if (c == "play") {
         double beat = 0, inMs = 0; std::string e;
@@ -313,6 +321,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "plugstate") say(re + "\"ok\":true," + vst3StateJson(m.str("key"), m.flag("all")) + "}");
     else if (c == "pluglist") say(re + "\"ok\":true,\"loaded\":" + vst3ListJson() + "}");
     else if (c == "plugrenew") {   // task NB RL1: 'Try again' on the device panel: the plug-in is switched off and on again
+        bounceYield();   // task W1-E
         if (E.bouncing.load()) say(re + "\"ok\":false,\"error\":\"an export is running: try again when it is done\"}");
         else { const int was = E.source.load(); quiesce(); const std::string r = vst3Renew(m.str("key")); E.source = was; say(re + r + "}"); }
     }

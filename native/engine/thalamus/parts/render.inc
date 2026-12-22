@@ -125,7 +125,11 @@ static void renderProject(float* L, float* R, int frames) {
     mgTakeNext();   // task VE7: a graph the command thread handed over is the current one from this callback on, also while the song stands
                     // (before, a set sent while stopped was taken at the first played quantum: the playback path rendered its first slots ahead with the old one)
     monApply(g);   // task NB, input monitoring
-    applyLive(g);   // task NB, live notes
+    // task W1-E: a key while a background measurement runs: the measurement stops first (they may share a plug-in), the key waits
+    // in the queue for that one block
+    const bool liveWaits = E.bouncing.load(std::memory_order_acquire) && E.bounceBg.load(std::memory_order_relaxed) && E.lvR.load(std::memory_order_relaxed) != E.lvW.load(std::memory_order_acquire);
+    if (liveWaits) E.bounceCancel.store(true, std::memory_order_relaxed);
+    else applyLive(g);   // task NB, live notes
     if (g) {   // task NB, meters: a new period asked for: hand over the sums (no lock, no allocation)
         const uint32_t tk = E.mtTick.load(std::memory_order_acquire);
         if (tk != E.mtSeen) {
