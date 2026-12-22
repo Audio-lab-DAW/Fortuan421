@@ -276,6 +276,75 @@ int main(int argc, char** argv) {
       check(press(railButton("f1", "Modulators")) && D->modulatorsOpen(), "the modulators button in the rail opens them");
       press(railButton("f1", "Modulators"));
       check(!D->modulatorsOpen(), "and closes them");
+
+      // ---- Remote Controls, with real clicks
+      auto F1 = [&] { return D->chain()->panel("f1"); };
+      auto under = [&](ui::View* top, const std::string& what, int nth) -> ui::View* {
+        std::function<ui::View*(ui::View*)> go = [&](ui::View* v) -> ui::View* {
+          if (v->hidden()) return nullptr;
+          if (v->describe() == what && nth-- == 0) return v;
+          for (auto& k : v->children()) if (ui::View* x = go(k.get())) return x;
+          return nullptr;
+        };
+        return go(top);
+      };
+      auto rightClick = [&](ui::View* v) { const SkRect q = v->winRect(); a.click({q.centerX(), q.centerY()}, 1); };
+      const float w0 = F1()->winRect().width();
+      size_t undo = a.song()->history().undoSteps().size();
+      check(press(railButton("f1", "Show Remote Controls")) && F1()->remotesOpen() && F1()->picture()->hidden() && F1()->remoteDial(0) && F1()->remoteDial(1) && !F1()->remoteDial(2),
+            "Remote Controls in the rail opens 8 dials in the picture's place, the first ones mapped");
+      a.png("remotes.png");
+      ui::Dial* rd = F1()->remoteDial(0);
+      r = rd->winRect();
+      const double f0 = a.param(0, 0, "freq").num();
+      a.app->pointer({PointerEvent::Move, r.centerX(), r.top() + 18});
+      a.app->pointer({PointerEvent::Down, r.centerX(), r.top() + 18, 0, 1, 0});
+      a.app->pointer({PointerEvent::Move, r.centerX(), r.top() - 22});
+      check(std::fabs(F1()->dial("freq")->value() - rd->value()) < 1e-6 && rd->value() > 0.4f, "the device's own dial turns with it");
+      a.app->pointer({PointerEvent::Up, r.centerX(), r.top() - 22, 0, 1, 0});
+      a.settle(0.8);
+      check(a.param(0, 0, "freq").num() > f0 * 1.2 && a.song()->history().undoSteps().size() == undo + 1, "and the song has the value, one undo step");
+      F1()->setValue("freq", 300);
+      a.settle(0.8);
+      check(std::fabs(F1()->remoteDial(0)->value() - F1()->dial("freq")->value()) < 1e-6, "it follows the device's own dial");
+      // map a free one
+      check(press(under(F1()->remotesView(), "free remote", 1)) && F1()->mappingRemote() == 3, "a click on a free dial waits for a dial of the device");
+      a.png("remotes-map.png");
+      const double res = a.param(0, 0, "q").num();
+      press(F1()->dial("q"));
+      a.settle(0.8);
+      check(F1()->mappingRemote() < 0 && F1()->remoteDial(3) && F1()->remotes()[0].s[3] == "q" && a.param(0, 0, "q").num() == res, "the clicked dial is mapped and does not turn");
+      check(a.fx(0).at(0).get("rc").get("pages").at(0).get("s").at(3).str() == "q", "the song keeps it");
+      press(under(F1()->remotesView(), "free remote", 0));
+      a.app->key({true, false, Key::Escape, 0});
+      a.settle();
+      check(F1()->mappingRemote() < 0 && !F1()->remoteDial(2), "Escape stops waiting");
+      rightClick(F1()->remoteDial(3));
+      check(a.pick("Clear") && (a.settle(0.8), !F1()->remoteDial(3)), "right-click, Clear");
+      a.app->frame().cmds.run("edit.undo");
+      a.settle();
+      check(F1()->remoteDial(3) != nullptr, "Undo brings it back");
+      // pages
+      check(press(under(F1()->remotesView(), "\xEF\xBC\x8B", 0)) && F1()->remotes().size() == 2 && F1()->remotePage() == 1 && !F1()->remoteDial(0), "+ adds an empty page and shows it");
+      a.settle(0.5);
+      rightClick(under(F1()->remotesView(), "2", 0));
+      check(a.pick("Rename page\xE2\x80\xA6"), "right-click a page: Rename");
+      a.type("Live");
+      a.app->key({true, false, Key::Enter, 0});
+      a.settle(0.8);
+      check(F1()->remotes()[1].name == "Live", "it has its new name");
+      check(a.song()->save(out + "/remotes.421", err), "saved " + err);
+      rightClick(under(F1()->remotesView(), "2", 0));
+      check(a.pick("Remove page") && (a.settle(0.8), F1()->remotes().size() == 1 && F1()->remotePage() == 0 && F1()->remoteDial(0)), "Remove page");
+      check(press(railButton("f1", "Hide Remote Controls")) && !F1()->remotesOpen() && !F1()->picture()->hidden() && std::fabs(F1()->winRect().width() - w0) < 1, "the button closes them, the picture is back");
+      {
+        App b(out + "/again", out + "/remotes.421");
+        b.settle();
+        dev::DevicePanel* q = b.dock()->chain()->panel("f1");
+        check(q->remotesOpen() && q->remotePage() == 1 && q->remotes()[1].name == "Live" && q->remotes()[0].s[3] == "q", "opened again: the pages, the names and the open page are there");
+      }
+      F1()->setValue("freq", 800);
+      a.settle(0.8);
     }
 
     // ---- own presets, with the real name box

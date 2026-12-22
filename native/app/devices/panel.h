@@ -3,6 +3,7 @@
 // top left of the parameter side, next to the tabs. The frame (colour line, name, power, modulators with the Map icon,
 // fold, remove) is the same for all. Values go out through DeviceHost; the song / engine side decides what they do.
 #pragma once
+#include <array>
 #include <functional>
 #include <memory>
 #include <string>
@@ -43,6 +44,9 @@ struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& name)> ownRemove;
   std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
   std::function<DevicePanel*(const std::string& id)> panelOf;
+  // Remote Controls: open or not and the page that shows (kept with the song, no undo step)
+  std::function<std::pair<bool, int>(const std::string& id)> remotesView;
+  std::function<void(const std::string& id, bool open, int page)> setRemotesView;
   // a device in its own window over the arrangement: out of the panel, back, its window to the front
   std::function<void(const std::string& id)> floatDevice;
   std::function<void(const std::string& id)> unfloat;
@@ -102,7 +106,7 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool disc = false;  // task WLP: the side rail's round button face
@@ -145,6 +149,8 @@ class GainFader : public ui::ValueView {
   void hoverChanged() override { invalidate(); }
   void valueChanged() override { invalidate(); }
 };
+
+constexpr float kRemotesW = 262;  // the Remote Controls, in the picture's place
 
 // the preset name: click = the preset menu, scroll = step through the presets
 class PresetButton : public ui::Button {
@@ -189,6 +195,16 @@ class DevicePanel : public ui::View {
   void updateLooks(bool moving);
   uint64_t looksAsked = 0;
   PictureView* picture() const { return fPic; }
+  // Remote Controls (remotes.cpp): 8 dials in the picture's place, each turns a parameter of this device that you pick
+  void showRemotes(bool on);
+  bool remotesOpen() const { return fRcOpen; }
+  int remotePage() const { return fRcPage; }
+  void setRemotePage(int i);
+  std::vector<RemotePage> remotes() const { return fS.rc.empty() ? fRcFirst : fS.rc; }
+  ui::Dial* remoteDial(int slot) const;  // null = a free one
+  void mapRemote(int slot);              // the next dial clicked in this device goes there; the same slot again or -1 = stop
+  int mappingRemote() const { return fRcMap; }
+  View* remotesView() const { return fRc; }
   // stage 9b: the track's levels for analysis pictures (a meter in the picture + the picture drawn from them);
   // other families ignore it. Redraws the picture at most 30 times a second.
   bool wantsLive() const { return fD.family == Family::Analysis; }
@@ -248,6 +264,21 @@ class DevicePanel : public ui::View {
   ui::Button *fEqDisplay = nullptr, *fEqOn = nullptr;
   void wake(double now) override;
   bool fEqDirty = false;
+  // Remote Controls
+  class RemoteMap;
+  void buildRemotes();
+  void remotesLater() { fRcDirty = true; wakeAt(now()); }
+  void syncRemotes();
+  void editRemotes(const std::function<void(std::vector<RemotePage>&)>& f);
+  void remoteMenu(int slot, SkPoint at);
+  void remotePageMenu(int page, SkPoint at);
+  View* fRc = nullptr;
+  IconButton* fRcBtn = nullptr;
+  RemoteMap* fRcOver = nullptr;
+  std::vector<RemotePage> fRcFirst;             // what it starts with: the device's first dials
+  std::array<ui::Dial*, 8> fRcDials{};
+  int fRcPage = 0, fRcMap = -1;
+  bool fRcOpen = false, fRcDirty = false;
   View* fEqBox = nullptr;
   int fBand = 0;
   int fTab = 0;

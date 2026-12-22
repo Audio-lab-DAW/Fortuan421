@@ -201,6 +201,10 @@ void DevicePanel::wake(double) {
     fEqDirty = false;
     eqBands();
   }
+  if (fRcDirty) {
+    fRcDirty = false;
+    if (fRcOpen) buildRemotes();
+  }
 }
 
 void DevicePanel::eqEdit(const std::function<void(Band&)>& f) {

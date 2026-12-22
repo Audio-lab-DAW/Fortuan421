@@ -3,6 +3,7 @@
 // FXSEL, PHY.reg, PRESETS, FBG/IBG) by tools/native-ui/devices_dump.py into devices/catalog.json, which is compiled in.
 // One panel engine (panel.h) builds every device from this description; only the picture is per family (pictures.h).
 #pragma once
+#include <array>
 #include <map>
 #include <string>
 #include <vector>
@@ -110,6 +111,13 @@ bool silentEffect(const std::string& type);
 Family familyOf(const std::string& type, const std::string& group, bool inst);
 const char* familyName(Family f);
 
+// one page of a device's Remote Controls: 8 dials, each turns the parameter with that key ("" = a free dial)
+struct RemotePage {
+  std::string name;
+  std::array<std::string, 8> s;
+  bool operator==(const RemotePage& o) const { return name == o.name && s == o.s; }
+};
+
 // The state of one device on a track (what the song keeps): values by key, choices as text.
 struct DeviceState {
   std::string id, type;
@@ -122,6 +130,7 @@ struct DeviceState {
   std::vector<Step> steps;  // Arpeggiator: always 16
   std::string keySrc;       // the track the device listens to (sidechain, track_pick.h); "" = its own sound
   bool keyPre = true;       // it listens before that track's fader (p.sc.tap "fx"), so a muted track still drives it
+  std::vector<RemotePage> rc;  // Remote Controls; empty = never changed: one page with the device's first dials
   double get(const DeviceDef& d, const std::string& k) const;  // value or the parameter's default
   static DeviceState fresh(const DeviceDef& d, const std::string& id);  // defaults + the first preset's choices
   void apply(const DeviceDef& d, const Preset& p);

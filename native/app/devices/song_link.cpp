@@ -61,6 +61,36 @@ Value writeFlat(Value o, const DeviceState& s) {
   return o;
 }
 
+// Remote Controls: {pages: [{n, s: [parameter or null, 8 of them]}]} beside the device's values
+std::vector<RemotePage> remotesOf(const Value& rc) {
+  std::vector<RemotePage> out;
+  const Value P = rc.get("pages");
+  for (size_t i = 0; i < P.size(); ++i) {
+    RemotePage g;
+    g.name = std::string(P.at(i).get("n").str());
+    const Value S = P.at(i).get("s");
+    for (size_t k = 0; k < g.s.size() && k < S.size(); ++k) if (S.at(k).isStr()) g.s[k] = std::string(S.at(k).str());
+    out.push_back(std::move(g));
+  }
+  return out;
+}
+
+Value withRemotes(const Value& o, const DeviceState& s) {
+  if (s.rc.empty()) return o;
+  std::vector<Value> pages;
+  for (auto& g : s.rc) {
+    std::vector<Value> S;
+    for (auto& k : g.s) S.push_back(k.empty() ? Value() : Value::str(k));
+    fm::ObjBuilder b;
+    b.set(fm::key("n"), Value::str(g.name));
+    b.set(fm::key("s"), fm::makeArr(std::move(S)));
+    pages.push_back(b.build());
+  }
+  fm::ObjBuilder rc;
+  rc.set(fm::key("pages"), fm::makeArr(std::move(pages)));
+  return fm::objWith(o, fm::key("rc"), rc.build());
+}
+
 Value bandsValue(const std::vector<Band>& bs) {
   std::vector<Value> out;
   for (auto& b : bs) {
@@ -105,6 +135,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     if (const DeviceDef* d = cat.inst(type)) {
       DeviceState s = DeviceState::fresh(*d, "inst");
       readFlat(*d, I, s, "preset");
+      s.rc = remotesOf(I.get("rc"));
       out.push_back(std::move(s));
     }
   }
@@ -132,6 +163,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     s.on = !(on.isBool() && !on.boolean());
     Value p = f.get("p");
     readFlat(*d, p, s, "bands");
+    s.rc = remotesOf(f.get("rc"));
     if (Value S = p.get("steps"); s.type == "arp" && S.size())
       for (size_t j = 0; j < s.steps.size(); ++j) {
         Value x = S.at(j % S.size());
@@ -174,7 +206,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
 }
 
 Value instValue(const Value& old, const DeviceState& s) {
-  Value o = writeFlat(old, s);
+  Value o = withRemotes(writeFlat(old, s), s);
   return fm::objWith(o, fm::key("preset"), Value::str(s.type));
 }
 
@@ -204,7 +236,7 @@ Value fxValue(const Value& old, const DeviceState& s) {
       p = inSrc ? fm::objWith(p, fm::key("src"), Value::str(s.keySrc)) : fm::objWithout(p, fm::key("src"));
     }
   }
-  return fm::objWith(o, fm::key("p"), p);
+  return fm::objWith(withRemotes(o, s), fm::key("p"), p);
 }
 
 Value newFx(const DeviceDef& d, const std::string& id) { return fxValue(Value(), DeviceState::fresh(d, id)); }

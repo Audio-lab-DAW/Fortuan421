@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <unordered_map>
 
 #include "core/text.h"
@@ -146,10 +147,28 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       c->drawLine(r.centerX(), r.top() + 4.5f, r.centerX(), r.bottom() - 2, q);
       break;
     }
-    case Mods:  // the modulators: four rings
-      for (int i = 0; i < 4; ++i)
-        c->drawCircle(r.left() + (i % 2 ? 8.4f : 2.6f), r.top() + (i / 2 ? 8.4f : 2.6f), 2.1f, line(ink, 1.3f));
+    case Remotes: {  // four small dials
+      SkPaint q = line(ink, 1.2f);
+      const float a = r.left() + 2.4f, b2 = r.left() + 8.6f, t = r.top() + 2.4f, u = r.top() + 8.6f;
+      for (SkPoint o : {SkPoint{a, t}, {b2, t}, {a, u}, {b2, u}}) c->drawCircle(o, 2.2f, q);
+      c->drawLine(a, t, a, t - 1.8f, q);
+      c->drawLine(b2, t, b2 + 1.2f, t - 1.2f, q);
+      c->drawLine(a, u, a - 1.3f, u + 1.2f, q);
+      c->drawLine(b2, u, b2 + 1.8f, u, q);
       break;
+    }
+    case Mods: {  // the modulators: a dot that sends an arrow
+      SkPaint q = line(ink, 1.5f), d;
+      d.setAntiAlias(true);
+      d.setColor(ink);
+      const float y = r.centerY();
+      c->drawCircle(r.left() + 1.5f, y, 2.8f, d);
+      c->drawLine(r.left() + 5, y, r.right() + 1, y, q);
+      SkPathBuilder a;
+      a.moveTo(r.right() - 2, y - 3).lineTo(r.right() + 1, y).lineTo(r.right() - 2, y + 3);
+      c->drawPath(a.detach(), q);
+      break;
+    }
     case Change: {  // two arrows, one each way
       SkPaint q = line(ink, 1.3f);
       SkPathBuilder a;
@@ -388,11 +407,14 @@ class DeviceRail : public View {
     float len = bot - top - 12;
     if (len < 20) return;
     auto para = x.text.paragraph(fName, x.th.fs2, withAlpha(0xffe6e8ee, *fOn ? 1.f : 0.45f), 1000, true);
-    float w = std::min(para->getMaxIntrinsicWidth(), len), h = para->getHeight();
+    // a long name gets a little smaller before it is cut
+    const float full = para->getMaxIntrinsicWidth(), k = std::clamp(len / std::max(1.f, full), 0.72f, 1.f);
+    float w = std::min(full, len / k), h = para->getHeight();
     c->save();
     float cy = (top + bot) / 2;
-    c->translate(b.centerX() - h / 2, cy + w / 2);
+    c->translate(b.centerX() - h * k / 2, cy + w * k / 2);
     c->rotate(-90);
+    c->scale(k, k);
     c->clipRect(SkRect::MakeWH(w, h));
     para->paint(c, 0, 0);
     c->restore();
@@ -536,7 +558,7 @@ void DevicePanel::build() {
   row();
   // ---- task WLP: the side rail (the web device's left column): power, the name sideways, remove
   auto* rail = add<DeviceRail>(fD.name, fD.color, &fS.on);
-  rail->width(28).alignItems(1).padding(5, 0).gap(4);
+  rail->width(28).alignItems(1).padding(5, 0).gap(2);
   fPower = rail->add<IconButton>(IconButton::Power, [this] {
     fS.on = !fS.on;
     fPower->on = fS.on;
@@ -548,6 +570,11 @@ void DevicePanel::build() {
   fPower->lit = fD.color;
   fPower->disc = true;
   fPower->width(22).height(22);
+  if (fHost && fHost->remotesView) {
+    fRcBtn = rail->add<IconButton>(IconButton::Remotes, [this] { showRemotes(!fRcOpen); }, "Remote Controls");
+    fRcBtn->width(22).height(20);
+    fRcBtn->lit = fD.color;
+  }
   auto* mods = rail->add<IconButton>(IconButton::Mods, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
   mods->width(22).height(20);
   auto vis = [this] { showVisual(!fShowVis); };
@@ -576,6 +603,7 @@ void DevicePanel::build() {
     fPic->row().justify(2).alignItems(2).padding(6);
     fMeter = fPic->add<MeterView>(MeterView::StereoBar, 8, kPicH - 40);  // below the twin button
   }
+  if (fRcBtn) { fRc = fBody->add<View>(); fRc->setHidden(true); }
   View* side = fBody->add<ParamCard>();
   fSide = side;
   side->alignItems(0).gap(5).padding(6, 8);
@@ -716,6 +744,12 @@ void DevicePanel::build() {
       emit("og");
     };
   }
+  if (fRc) {  // the first 8 dials; the panel remembers whether it was open
+    fRcFirst = {RemotePage{"Page 1", {}}};
+    for (size_t i = 0; i < std::min<size_t>(8, fDials.size()); ++i) fRcFirst[0].s[i] = fDials[i].first;
+    if (fDials.empty()) fRcBtn->setHidden(true);
+    else std::tie(fRcOpen, fRcPage) = fHost->remotesView(fS.id);
+  }
   // the twin button lies over both halves, so it comes last
   fTwin = fBody->add<TwinButton>(false, vis, par);
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
@@ -730,6 +764,7 @@ void DevicePanel::build() {
   auto it = shownMemo().find(fS.id);
   if (it != shownMemo().end()) { fShowVis = it->second & 1; fShowPar = it->second & 2; }
   applyShown();
+  if (fRcOpen) buildRemotes();
 }
 
 void DevicePanel::sidechainMenu() {
@@ -756,7 +791,14 @@ void DevicePanel::sidechainMenu() {
 void DevicePanel::showVisual(bool on) { fShowVis = on; applyShown(); }
 void DevicePanel::showParams(bool on) { fShowPar = on; applyShown(); }
 void DevicePanel::applyShown() {
-  fPic->setHidden(!fShowVis);
+  fPic->setHidden(!fShowVis || fRcOpen);
+  if (fRc) {
+    fRc->setHidden(!fShowVis || !fRcOpen);
+    fRcBtn->on = fRcOpen;
+    fRcBtn->tip = std::string(fRcOpen ? "Hide" : "Show") + " Remote Controls (8 dials you map to any dial of this device)";
+    fRcBtn->invalidate();
+    if (fRcMap >= 0 && fRc->hidden()) mapRemote(-1);
+  }
   fSide->setHidden(!fShowPar);
   if (fGain) fGain->setHidden(!fShowPar);
   fFolded = !fShowVis && !fShowPar;
@@ -765,7 +807,7 @@ void DevicePanel::applyShown() {
   fRailTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setHidden(!fFolded);
   // both shown: the split sits exactly on the border. One shown: the whole button moves inside that part.
-  const float picW = fD.type == "eq" ? 300 : kPicW, full = 2 * TwinButton::kHalf;
+  const float picW = fRcOpen ? kRemotesW : fD.type == "eq" ? 300 : kPicW, full = 2 * TwinButton::kHalf;
   float x = !fShowVis ? kPad + 6 : !fShowPar ? kPad + picW - full - 6 : kPad + picW + kPad / 2 - TwinButton::kHalf;
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, x);
   // the presets start right of the button
@@ -812,6 +854,7 @@ void DevicePanel::sync() {
     fKeyBtn->setOn(!fS.keySrc.empty());
   }
   if (fPresetLabel) fPresetLabel->setText(presetText());
+  syncRemotes();
   fPower->on = fS.on;
   fPower->invalidate();
   fPic->invalidate();
@@ -819,10 +862,12 @@ void DevicePanel::sync() {
 }
 
 void DevicePanel::emit(const std::string& k) {
+  syncRemotes();
   if (fHost && fHost->changed) fHost->changed(fS, k);
 }
 
 void DevicePanel::setState(const DeviceState& s) {
+  if (fRcOpen && !(s.rc == fS.rc)) remotesLater();
   fS = s;
   if (fS.preset.rfind(kOwnPreset, 0) == 0) fOwnLast = fS.preset.substr(kOwnPreset.size());
   if (fEqBox) eqBands();
@@ -855,6 +900,7 @@ void DevicePanel::selectTab(int i) {
   fTab = std::clamp(i, 0, (int)fPages.size() - 1);
   for (int k = 0; k < (int)fPages.size(); ++k) fPages[k]->setHidden(k != fTab);
   for (int k = 0; k < (int)fTabBtns.size(); ++k) fTabBtns[k]->setOn(k == fTab);
+  if (fRcMap >= 0 && fRc) fRc->parent()->invalidate();  // other dials to pick from
   updateLooks(false);
 }
 
@@ -908,6 +954,11 @@ void DevicePanel::setFolded(bool f) {
 
 void DevicePanel::updateLooks(bool moving) {
   if (!fHost || !fHost->look || (moving && fFolded)) return;
+  if (fRcOpen && fShowVis) {
+    const auto pages = remotes();
+    for (int i = 0; i < 8; ++i)
+      if (Dial* d = fRcDials[i]; d && (!moving || d->look().lane || d->look().mod)) { ++looksAsked; d->setLook(fHost->look(fS.id, pages[fRcPage].s[i])); }
+  }
   for (auto& [k, d] : fDials) {
     if (k.rfind("band.", 0) == 0) continue;  // the Pro EQ's bands have no lanes yet
     if (moving) {
@@ -938,6 +989,9 @@ void DevicePanel::eachDial(const std::function<void(const std::string&, const Di
     for (const View* v = d; v && v != this; v = v->parent()) shown = shown && !v->hidden();
     if (shown) f(k, d);
   }
+  if (!fRcOpen || !fShowVis) return;
+  const auto pages = remotes();
+  for (int i = 0; i < 8; ++i) if (fRcDials[i]) f(pages[fRcPage].s[i], fRcDials[i]);
 }
 
 // ------------------------------------------------------------------------------------------------- DeviceChain

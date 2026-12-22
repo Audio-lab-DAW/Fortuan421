@@ -171,6 +171,8 @@ int main(int argc, char** argv) {
       DeviceHost host;
       int changes = 0;
       host.changed = [&](const DeviceState&, const std::string&) { ++changes; };
+      host.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+      host.setRemotesView = [](const std::string&, bool, int) {};
       auto t0 = std::chrono::steady_clock::now();
       auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "d1"), &host);
       r.settle();
@@ -203,6 +205,20 @@ int main(int argc, char** argv) {
         p->applyPreset((int)d.presets.size() - 1);
         check(p->state().preset == d.presets.back().id && changes > 0, tag + ": preset applies");
       }
+      const std::string first = p->remotes()[0].s[0];
+      if (first.empty()) continue;  // no dials to map
+      auto many = p->state();
+      many.rc = p->remotes();
+      many.rc[0].name = "A page with quite a long name";
+      while (many.rc.size() < 8) many.rc.push_back({"Page", {}});
+      p->setState(many);
+      p->showRemotes(true);
+      r.settle();
+      std::string bad;
+      check(p->remoteDial(0) && p->picture()->hidden() && inside(p, p->winRect(), bad), tag + ": Remote Controls fit, 8 pages too " + bad);
+      p->remoteDial(0)->setValue(0.8f, true);
+      check(p->dial(first) && std::fabs(p->dial(first)->value() - p->remoteDial(0)->value()) < 1e-5, tag + ": a remote turns the device's " + first);
+      if (d.type == "eq" || d.type == "comp") r.png(out + "/devices/" + tag + "-remotes.png", SkIRect::MakeXYWH(0, 0, 1200, 240));
     }
   }
   std::printf("     widest panel %d pt, slowest build %.1f ms (%s), overflowing tabs %d\n", maxW, worstMs, worstName.c_str(), worstOverflow);

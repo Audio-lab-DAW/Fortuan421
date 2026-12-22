@@ -67,6 +67,18 @@ DevicesDock::DevicesDock() {
     auto items = scoped(effectMenu(id));
     if (window() && !items.empty()) openMenu(*window(), std::move(items), at);
   };
+  fHost.remotesView = [this](const std::string& id) {
+    const fm::Value v = viewValue ? viewValue("remotes").get(trackId() + "/" + id) : fm::Value();
+    return std::pair<bool, int>(v.get("open").boolean(), (int)v.get("pg").num());
+  };
+  fHost.setRemotesView = [this](const std::string& id, bool open, int page) {
+    if (!viewValue || !setViewValue) return;
+    const fm::Value v = viewValue("remotes");
+    fm::ObjBuilder b;
+    b.set(fm::key("open"), fm::Value::boolean(open));
+    b.set(fm::key("pg"), fm::Value::num(page));
+    setViewValue("remotes", fm::objWith(v.isObj() ? v : fm::emptyObj(), fm::key(trackId() + "/" + id), b.build()));
+  };
   fHost.panelOf = [this](const std::string& id) { return panelOf(id); };
   fHost.floatDevice = [this](const std::string& id) { floatDevice(id); };
   fHost.unfloat = [this](const std::string& id) { unfloat(trackId(), id); };
@@ -370,7 +382,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   auto list = devicesOfTrack(trackValue());
   for (auto& s : list)
     if (DevicePanel* p = fChain->panel(s.id))
-      if (p->state().v != s.v || p->state().s != s.s) p->setState(s);
+      if (p->state().v != s.v || p->state().s != s.s || !(p->state().rc == s.rc)) p->setState(s);
   if (!fMods->hidden() && fTrack >= 0 && !trackValue().get("mods").sameNode(fMods->mods())) {  // changed elsewhere (undo)
     DevicePanel* p = panelOf(fModsFor);
     fMods->set(trackValue().get("mods"), trackId(), p ? &p->def() : nullptr, fModsFor);
@@ -667,7 +679,7 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     for (size_t i = 0; i < F.size(); ++i) xs.push_back((int)i == slot ? fxValue(F.at(i), s) : F.at(i));
     v = fm::makeArr(std::move(xs));
   } else return;
-  put(k, v, !live && key != "c:an" && key != "eqs");  // how the Pro EQ draws its spectrum is no sound: no new scene
+  put(k, v, !live && key != "c:an" && key != "eqs" && key != "rc");  // the Pro EQ's spectrum and the Remote Controls are no sound: no new scene
 }
 
 // the dock's own copy first (so the song coming back unchanged in shape rebuilds nothing), then the song
@@ -866,6 +878,8 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->ownSave = within(tid, fHost.ownSave);
   h->deviceMenu = within(tid, fHost.deviceMenu);
   h->panelOf = within(tid, fHost.panelOf);
+  h->remotesView = within(tid, fHost.remotesView);
+  h->setRemotesView = within(tid, fHost.setRemotesView);
   h->unfloat = within(tid, fHost.unfloat);
   h->raiseFloat = within(tid, fHost.raiseFloat);
   h->floating = [](const std::string&) { return true; };
@@ -1025,7 +1039,7 @@ void DevicesDock::syncFloats() {
     if (!d) { close(f); continue; }
     if (f.win && f.type != st->type) close(f);
     if (!f.win) open(f, *st, *d);
-    else if (f.win->panel()->state().v != st->v || f.win->panel()->state().s != st->s || f.win->panel()->state().on != st->on) f.win->panel()->setState(*st);
+    else if (f.win->panel()->state().v != st->v || f.win->panel()->state().s != st->s || f.win->panel()->state().on != st->on || !(f.win->panel()->state().rc == st->rc)) f.win->panel()->setState(*st);
     const fm::Value col = T.get("color");
     f.win->setTrack(std::string(T.get("name").str()), song::parseColor(col.isStr() ? col.str() : "", 0xff888888));
   }
