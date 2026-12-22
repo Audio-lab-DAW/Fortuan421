@@ -387,6 +387,8 @@ View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> 
   const auto& sch = settingsSchema();
   for (size_t i = 0; i < sch.size(); ++i) if (sch[i].id == tab) sv->select((int)i);
   if (!search.empty()) sv->setSearch(search);
+  sv->winId = "settings";
+  sv->floats = true;  // moved aside, it leaves the song usable next to it
   View* l = w.openLayer(std::move(v), {0, 0}, true);
   return l;
 }

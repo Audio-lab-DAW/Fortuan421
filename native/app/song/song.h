@@ -157,7 +157,10 @@ class Song {
   bool canRedo() const { return fStore.canRedo(); }
   std::string undoLabel() const { return fStore.canUndo() ? fStore.undoSteps().back().label : ""; }
   std::string redoLabel() const { return fStore.canRedo() ? fStore.redoSteps().back().label : ""; }
-  bool dirty() const { return fStore.seq() != fSavedSeq; }
+  bool dirty() const { return fStore.seq() != fSavedSeq || fViewDirty; }
+  // things the song keeps that are no edit (the devices floating over the arrangement): saved with it, never in the undo history
+  fm::Value viewValue(const char* key) const { return fFile.view.get(key); }
+  void setViewValue(const char* key, fm::Value v);
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
   bool save(const std::string& path, std::string& err);
   bool saveCopy(const std::string& path, std::string& err) const;  // the same file, but the song stays where and as it is (autosave)
@@ -353,6 +356,7 @@ class Song {
   fm::Store fStore;
   fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
   uint64_t fSavedSeq = 0;
+  bool fViewDirty = false;
   bool fLive = false;
   fm::Tx tx(const char* label, bool live);
   bool done(fm::Tx& t, bool live);

@@ -105,11 +105,7 @@ void TrackStrip::setTrack(const fm::Value& t, int index) {
   fPhase = tru(t.get("phase"));
   fm::Value F = t.get("fx");
   fHasFx = F.size() > 0;
-  fFxOn = !fHasFx;
-  for (size_t i = 0; i < F.size(); ++i) {
-    fm::Value on = F.at(i).get("on");
-    if (on.isNull() || tru(on)) fFxOn = true;
-  }
+  fFxOn = !tru(t.get("fxByp"));
   if (fDrag == None) { fLiveVol = -1; fLivePan = -9; fLiveTrim = -100; fLiveWidth = -1; }
   invalidate();
 }
@@ -290,7 +286,8 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
           "Pick the track whose devices show here", "Gain: the track's level before its fader (drag, double-click = 0 dB)",
           "Volume (drag, double-click = 0 dB)", "Pan (drag, double-click = centre)", "Width (drag, double-click = 100 %)",
           "Volume (drag up / down)", "Mute", "Solo", "Record (R)", "Phase: flip the track's polarity",
-          "Mono: width 0 %", "Bass mono is not in Fortuan Native yet", "All of this track's devices on / off",
+          "Mono: width 0 %", "Bass mono is not in Fortuan Native yet",
+          "All of this track's effects off for a moment, to hear the difference (the instrument and note effects stay on)",
           "A / B device chains are not in Fortuan Native yet", "A / B device chains are not in Fortuan Native yet",
           "A / B device chains are not in Fortuan Native yet"};
       tip = h == None ? "" : tips[h];

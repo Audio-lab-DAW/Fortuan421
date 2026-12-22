@@ -122,6 +122,8 @@ struct Processor {
     static const JValue& noChange() { static const JValue e = [] { JValue j; j.t = JValue::Object; return j; }(); return e; }
     void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
     // ---- end task VE3 ----
+    // true: the device puts its own Gain (p.og, dB) on its output; false: Chain::process does it after the device
+    virtual bool ownGain() const { return false; }
     virtual void process(const float* L, const float* R, float* oL, float* oR, int n) = 0;
     virtual void flushTiny() = 0;
     virtual std::vector<std::pair<std::string, double>> meters() const { return {}; }

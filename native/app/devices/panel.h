@@ -15,6 +15,11 @@
 
 namespace fn::dev {
 
+// a DeviceState::preset that names one of the user's own presets starts with this
+inline const std::string kOwnPreset = "my:";
+
+class DevicePanel;
+
 // what the panels tell the rest of the app (all optional)
 struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key)> changed;  // key: param, choice, "on" or "preset"
@@ -24,9 +29,24 @@ struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key, int phase)> touch;
   std::function<void(const DeviceState&, const std::string& key, SkPoint at)> knobMenu;
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
+  std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates
+  std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
   std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
+  // the user's own presets of this kind of device
+  std::function<std::vector<std::string>(const DeviceState&)> ownNames;
+  std::function<void(const std::string& id, const std::string& name)> ownApply;
+  std::function<void(const DeviceState&, const std::string& name)> ownSave;
+  std::function<void(const DeviceState&, const std::string& from, const std::string& to)> ownRename;
+  std::function<void(const DeviceState&, const std::string& name)> ownRemove;
+  std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
+  std::function<DevicePanel*(const std::string& id)> panelOf;
+  // a device in its own window over the arrangement: out of the panel, back, its window to the front
+  std::function<void(const std::string& id)> floatDevice;
+  std::function<void(const std::string& id)> unfloat;
+  std::function<void(const std::string& id)> raiseFloat;
+  std::function<bool(const std::string& id)> floating;
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
 };
 
@@ -61,7 +81,7 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool disc = false;  // task WLP: the side rail's round button face
@@ -74,6 +94,35 @@ class IconButton : public ui::View {
  private:
   Icon fIcon;
   bool fDown = false;
+};
+
+// One button in two halves: left = show / hide the picture, right = show / hide the parameters. A dimmed half is hidden.
+class TwinButton : public ui::View {
+ public:
+  static constexpr float kHalf = 23, kH = 22;
+  TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params);
+  void setShown(bool visual, bool params);
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  std::string describe() const override { return "twin button"; }
+
+ private:
+  bool fStacked;
+  IconButton *fVis, *fPar;
+};
+
+// the device's Gain at its right edge: -24 to +24 dB after the device; double-click = 0 dB, wheel = half a dB
+class GainFader : public ui::ValueView {
+ public:
+  GainFader();
+  double db() const { return fV * 48 - 24; }
+  void setDb(double db) { setValue((float)((db + 24) / 48)); }
+  bool held() const { return fDragging; }
+  std::string describe() const override { return "device gain"; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void hoverChanged() override { invalidate(); }
+  void valueChanged() override { invalidate(); }
 };
 
 // the preset name: click = the preset menu, scroll = step through the presets
@@ -95,7 +144,9 @@ class DevicePanel : public ui::View {
   const DeviceState& state() const { return fS; }
   void setState(const DeviceState& s);  // from outside (undo, automation): refreshes every control
   void setValue(const std::string& k, double v);
-  void applyPreset(int i);
+  void applyPreset(int i);  // the device's own list first, then the user's own presets
+  int presetCount() const { return (int)(fD.presets.size() + ownNames().size()); }
+  std::vector<ui::MenuItem> presetMenu();
   void stepPreset(int d);  // the preset wheel / arrows: next (+1) or previous (-1), wrapping
   void stepGroup(int d);   // task WLP: the first preset of the next (+1) or previous (-1) group
   void selectTab(int i);
@@ -104,12 +155,14 @@ class DevicePanel : public ui::View {
   int tabCount() const { return (int)fPages.size(); }
   void setFolded(bool f);  // both halves hidden: only the side rail with the title shows
   bool folded() const { return fFolded; }
-  // task WLP: the side rail's buttons hide the picture (visual part) or the parameters; both hidden = folded
+  // the twin button (left of the presets, split in half over the border between picture and parameters) hides the
+  // picture or the parameters; both hidden = folded, with the twin button in the side rail
   void showVisual(bool on);
   void showParams(bool on);
   bool visualShown() const { return fShowVis; }
   bool paramsShown() const { return fShowPar; }
   ui::Dial* dial(const std::string& k) const;
+  GainFader* gain() const { return fGain; }  // null: a MIDI device, it has no sound of its own
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
   void updateLooks(bool moving);
   uint64_t looksAsked = 0;
@@ -121,22 +174,45 @@ class DevicePanel : public ui::View {
   const LiveLevels& live() const { return fLive; }
   ui::MeterView* meter() const { return fMeter; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
+
+ public:
+  std::string presetText() const;
 
  private:
   void build();
   void sync();
   void emit(const std::string& k);
-  std::string presetText() const;
+  std::vector<std::string> ownNames() const;
+  int presetIndex() const;  // which preset shows, -1 = own settings
+  std::string presetFolder(int i) const;
+  void ownSave(const std::string& name);
+  void ownRename(const std::string& name);
+  std::string fOwnLast;     // the own preset this device came from, also after a dial was turned ("Save changes to")
   const DeviceDef& fD;
   DeviceState fS;
   DeviceHost* fHost;
   View *fBody = nullptr, *fTabsBar = nullptr, *fSide = nullptr;
-  IconButton *fVisBtn = nullptr, *fParBtn = nullptr;
+  TwinButton *fTwin = nullptr, *fRailTwin = nullptr;  // on the border; in the rail while folded
+  View* fTopRow = nullptr;
   bool fShowVis = true, fShowPar = true;
   void applyShown();
+  // hiding or showing a half (as in the old app): what goes fades out, then the device changes its width over 200 ms and
+  // everything right of the change slides by that one distance; what comes only fades in
+  void show(bool vis, bool par);
+  void slideTo(double now);  // the widths and places at this moment of the slide
+  void endSlide();
+  bool tick(double now) override;
+  float twinX() const;
+  float topPad() const;
+  enum { Still, Fading, Moving } fMotion = Still;
+  ui::Tween fMove;
+  bool fComeVis = false, fComePar = false, fGoVis = false, fGoPar = false;
+  float fW0 = 0, fW1 = 0, fTwin0 = 0, fPad0 = 0;
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
+  GainFader* fGain = nullptr;
   PictureView* fPic = nullptr;
   ui::MeterView* fMeter = nullptr;
   LiveLevels fLive;
@@ -172,6 +248,39 @@ class AddSlot : public ui::View {
   ui::Button* button() const { return fBtn; }
  private:
   ui::Button* fBtn;
+};
+
+// stands in the chain for a device that shows in its own window
+class PinnedCard : public ui::View {
+ public:
+  PinnedCard(const DeviceDef& d, DeviceState s, DeviceHost* host);
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::string describe() const override { return "pinned " + fD.type; }
+ private:
+  const DeviceDef& fD;
+  std::string fId;
+  DeviceHost* fHost;
+};
+
+// the window of a pinned device: a title row to move it by, the device under it
+class FloatWindow : public ui::View {
+ public:
+  FloatWindow(const DeviceDef& d, DeviceState s, DeviceHost* host, std::string key);
+  void setTrack(const std::string& name, SkColor col);
+  DevicePanel* panel() const { return fPanel; }
+  void flash();
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void paintOver(SkCanvas* c, const ui::Ctx& x) override;
+  void wake(double now) override;
+  std::string describe() const override { return winId; }
+ private:
+  std::string fTrackName;
+  ui::Label* fTrack = nullptr;
+  SkColor fCol = 0xff888888;
+  bool fFlash = false;
+  double fFlashEnd = -1;
+  DevicePanel* fPanel;
 };
 
 // a track's device chain: instrument first, then the effects, then "+ Add effect", in one scrolling row.

@@ -268,6 +268,7 @@ class ScrollView : public View {
   ScrollView();
   View* content() const { return fContent; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
+  bool dragsLayer(SkPoint p) const override;  // not from the scroll bar
   void paintOver(SkCanvas* c, const Ctx& x) override;
   float offset() const { return -scrollOff.y(); }
   void scrollTo(float y);

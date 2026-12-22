@@ -18,6 +18,7 @@ class DeviceCard : public ui::View {
   DeviceCard(const DeviceDef& d, float w, float h);
   const DeviceDef& def() const { return fD; }
   bool selected = false;
+  bool was = false;  // Change: the device that was there before
   std::function<void(DeviceCard*, int clicks)> onClick;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -46,6 +47,11 @@ class BrowserDrawer : public ui::View {
   std::function<void(const DeviceDef&)> onAdd;   // live add onto the selected track
   std::function<void(bool full)> onCards;          // the screen grows / shrinks the drawer
   std::function<void()> onClose;
+  // Change (the devices' rail button): one click or an arrow key hands the device to onPick at once, a double-click, Enter or
+  // Keep to onAdd; `was` is the type that was there. "" = the plain browser again
+  void setChanging(const std::string& was);
+  bool changing() const { return !fWas.empty(); }
+  std::function<void(const DeviceDef&)> onPick;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
@@ -54,6 +60,10 @@ class BrowserDrawer : public ui::View {
  private:
   void rebuild();
   void select(DeviceCard* c);
+  void step(int dx, int dy);  // the nearest card that way
+  std::string fWas;
+  ui::Button* fBAdd = nullptr;
+  void info();
   bool fInst = false, fCards = false;
   std::string fQuery, fGroup;
   const DeviceDef* fSel = nullptr;

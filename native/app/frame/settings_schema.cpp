@@ -130,7 +130,8 @@ std::vector<SettingTab> build() {
   t.push_back({"performance", "Performance", {
     H("Drawing"),
     C("performance.frameLimit", "Frame limit", "display", {"display|As fast as the screen", "120|120 a second", "60|60 a second (saves battery)", "30|30 a second"}),
-    T("performance.hud", "Frame-rate read-out on screen", false, "Frame time, UI ms, GPU ms"),
+    T("performance.hud", "Frame-rate read-out on screen", false, "Drag it anywhere; double-click switches simple and full", "fps counter hud"),
+    C("performance.hudStyle", "Read-out shows", "full", {"simple|Only the frame rate", "full|Everything: frame time, UI ms, GPU ms, graph"}, "", "fps counter simple"),
     T("performance.halfRes", "Half resolution on a Retina Mac", false, "4 times fewer pixels; from the next start"),
     S("performance.meterRate", "Meters and scopes", 30, 10, 60, 5, " a second"),
     T("performance.lightest", "Lightest look", false, "No lights, paper texture or animations; meters 15 a second", "extra light old computer"),

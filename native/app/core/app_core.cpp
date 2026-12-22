@@ -12,6 +12,7 @@
 #include "bench/b1.h"
 #include "pianoroll/piano_roll.h"
 #include "clipfx/install.h"
+#include "clips/clips.h"
 #include "cmds/more_commands.h"
 #include "rest/rest.h"
 #include "lessons/lessons.h"
@@ -122,7 +123,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->trackKey = [this](int t, const char* k, fm::Value v) {
     song::Song* s = fArr->song();
     if (!s || t < 0 || t >= (int)s->tracks.size()) return;
-    s->label(std::string(k) == "trim" ? "Track gain" : std::string(k) == "width" ? "Track width" : "Track phase");
+    s->label(std::string(k) == "trim" ? "Track gain" : std::string(k) == "width" ? "Track width" : std::string(k) == "fxByp" ? "Track effects on / off" : "Track phase");
     s->setMixValue(t, k, std::move(v));
     fArr->edited(true);
   };
@@ -130,16 +131,30 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->toggleTrack(t, k);
     if (song::Song* s = fArr->song()) fDevices->setTracks(s->value().get("tracks"));
   };
+  fDevices->savePins = [this](const fm::Value& pins) { if (song::Song* s = fArr->song()) s->setViewValue("pins", pins); };
+  fDevices->selectTrack = [this](int t) { showDevices(true); fArr->selectTrack(t); };
   fDevices->record = [this] { fFrame->cmds.run("transport.record"); };
+  fDevices->changeStep = [this, from = std::make_shared<size_t>(0)](int phase) {  // Change: one undo step for the whole visit
+    song::Song* s = fArr->song();
+    if (!s) return;
+    if (phase == 0) *from = s->history().undoSteps().size();
+    else if (phase == 1) { s->squashSince(*from, "Change device"); fArr->edited(true); }
+    else while (s->history().undoSteps().size() > *from && fArr->undoRedo(false)) {}
+  };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
+  };
+  fDevices->askName = [this](const std::string& title, const std::string& first, std::function<void(const std::string&)> done) {
+    ui::askText(fUi, title, first, std::move(done));
   };
   // stage 9b: Chord sets = its own drawer in the dock (Ilja 17 Dec, task BTS), the Chord Match preset picker
   fDevices->addDrawer("Chord sets", midiwin::makeChordPicker(midiwin::hub()), "Chord Match presets: pick the chord set the pads play");
   fArr->onSongChanged = [this] {
     song::Song* s = fArr->song();
     if (!s) return;
+    const fm::Value pins = s->viewValue("pins");
+    fDevices->setPins(pins.isArr() ? pins : s->value().get("pins"));  // (a song of the web app has them in the song itself)
     fDevices->setTracks(s->value().get("tracks"));
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
@@ -166,6 +181,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fi.platform = FN_APP_PLATFORM;
   fFrame = std::make_unique<frame::AppFrame>(host, fUi, fi);
   fFrame->begin();
+  fFrame->prefs.define("devices.ownPresets", frame::Json(std::string()));
+  fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
+  fDevices->saveOwn = [this](const std::string& json) { fFrame->prefs.set("devices.ownPresets", frame::Json(json)); };
   fArr->onCommand = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP2: + Audio / + Instrument
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; }});
@@ -174,8 +192,24 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.observe([this](const std::string& id) {
     if (id == "look.theme" && fG.themeBtn) fG.themeBtn->setText("Theme: " + fUi.theme().name);
     if (id == "look.zoom" && fG.size) fG.size->setValue((fUi.zoom() - 0.5f) / 1.5f);
-    if (id == "performance.hud") fUi.invalidateAll();
+    if (id == "performance.hud" || id == "performance.hudStyle") fUi.invalidateAll();
   });
+  // task MWA: moved windows and the frame-rate read-out come back where they were left
+  {
+    frame::Prefs& P = fFrame->prefs;
+    P.define("view.windowPlaces", frame::Json::object());
+    P.define("performance.hudPos", frame::Json::object());
+    for (auto& [name, at] : P.get("view.windowPlaces").o)
+      fUi.places[name] = {(float)at.getNum("x"), (float)at.getNum("y")};
+    fUi.onPlaced = [this] {
+      fDevices->placed();  // a device's own window: the song keeps its place
+      frame::Json all = frame::Json::object();
+      for (auto& [name, at] : fUi.places) all.set(name, frame::Json::object().set("x", (double)at.x()).set("y", (double)at.y()));
+      fFrame->prefs.set("view.windowPlaces", std::move(all));
+    };
+    const frame::Json h = P.get("performance.hudPos");
+    if (h.find("x")) { fHudPlaced = true; fHudAt = {(float)h.getNum("x"), (float)h.getNum("y")}; }
+  }
   if (fG.themeBtn) fG.themeBtn->setText("Theme: " + fUi.theme().name);
   // stage 10b: the piano roll's own settings (tools, snap, key, quantize, capture, where it opens) live in Prefs
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
@@ -392,7 +426,12 @@ void AppCore::feedDock() {
     const song::Meter& m = fArr->meters()[(size_t)fDevTrack];
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
-  if (!fDevices->hidden() && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
+  fDevices->eachFloat([&](int t, dev::DevicePanel& p) {
+    if (!p.wantsLive() || (size_t)t >= fArr->meters().size()) return;
+    const auto& m = fArr->meters()[(size_t)t];
+    p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
+  });
+  if ((!fDevices->hidden() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
 }
 
 AppCore::~AppCore() {
@@ -536,7 +575,7 @@ std::vector<Menu> AppCore::menus() {
         {"Split at Playhead", Command::SplitAtPlayhead, Key::E}, {"Glue", Command::Glue, Key::J}, {""},
         {"Select All", Command::SelectAll, Key::A}}},
       {"View",
-       {{"Show Performance HUD", Command::ToggleHud, Key::H, true},
+       {{"Show Frame Rate", Command::ToggleHud, Key::H, true},
         {""},
         {"Arrangement", Command::ShowArrangement, Key::Num3},
         {"Next Theme", Command::NextTheme, Key::T, true},
@@ -568,6 +607,8 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
   fScale = scale;
   fDrawnAt = now;
+  fViewW = widthPx / scale;
+  fViewH = heightPx / scale;
   fUi.draw(c, widthPx, heightPx, scale, now, full);
   plugCovered();
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
@@ -582,6 +623,11 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
     if (fFiles2) fFiles2->autoImportFromElectron();  // task NUI16: the old app's hand-over, once
   }
   if (hudVisible()) {
+    if (now - fHudFpsT > 0.25 || now < fHudFpsT) {  // a number that can be read: 4 a second
+      const double iv = fStats.avgInterval(60);
+      fHudFps = iv > 0 ? 1000.0 / iv : 0;
+      fHudFpsT = now;
+    }
     const ui::DrawStats& d = fUi.stats();
     HudInfo hi{fHost.backendName(), fHost.displayHz(), shapeCount(), animating(), scale, widthPx, heightPx};
     hi.dirtyShare = d.dirtyShare;
@@ -589,12 +635,58 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
     hi.views = d.viewsPainted;
     c->save();
     c->scale(scale, scale);
-    drawHud(c, fText, fStats, hi, widthPx / scale);
+    if (hudSimple()) drawHudSimple(c, fText, fHudFps, hudBox());
+    else drawHud(c, fText, fStats, hi, hudBox());
     c->restore();
   }
 }
 
-void AppCore::pointer(const PointerEvent& e) { fUi.pointer(e); }
+SkRect AppCore::hudBox() const { return hudRect(hudSimple(), fHudPlaced ? &fHudAt : nullptr, fViewW, fViewH); }
+
+bool AppCore::hudPointer(const PointerEvent& e) {
+  if (!hudVisible()) { fHudDrag = false; return false; }
+  const SkRect r = hudBox();
+  if (fHudDrag) {
+    if (e.kind == PointerEvent::Move) {
+      fHudAt = {e.x - fHudGrab.x(), e.y - fHudGrab.y()};
+      fHudPlaced = true;
+      const SkRect n = hudBox();
+      fHudAt = {n.x(), n.y()};
+      fUi.invalidateWin(SkRect::MakeXYWH(0, 0, 1, 1));  // the read-out is drawn over the finished picture: any frame moves it
+    } else if (e.kind == PointerEvent::Up) {
+      fHudDrag = false;
+      if (fHudPlaced) fFrame->prefs.set("performance.hudPos", frame::Json::object().set("x", (double)fHudAt.x()).set("y", (double)fHudAt.y()));
+    }
+    return true;
+  }
+  if (e.kind == PointerEvent::Leave || fUi.captured() || fUi.movingLayer() || !r.contains(e.x, e.y)) return false;
+  if (e.kind == PointerEvent::Move) {  // nothing under it lights up
+    PointerEvent l = e;
+    l.kind = PointerEvent::Leave;
+    fUi.pointer(l);
+    return true;
+  }
+  if (e.kind != PointerEvent::Down) return true;
+  auto style = [this](const char* s) { fFrame->prefs.set("performance.hudStyle", frame::Json(std::string(s))); };
+  if (e.button == 1) {
+    std::vector<ui::MenuItem> m(4);
+    m[0].label = "Only the frame rate"; m[0].check = true; m[0].checked = hudSimple(); m[0].run = [style] { style("simple"); };
+    m[1].label = "Everything"; m[1].check = true; m[1].checked = !hudSimple(); m[1].run = [style] { style("full"); };
+    m[2].label = "-";
+    m[3].label = "Hide"; m[3].run = [this] { fFrame->prefs.set("performance.hud", frame::Json(false)); };
+    ui::openMenu(fUi, std::move(m), {r.left() / fUi.zoom(), (r.bottom() + 4) / fUi.zoom()});
+  } else if (e.button == 0 && e.clicks == 2) {
+    style(hudSimple() ? "full" : "simple");
+  } else if (e.button == 0) {
+    fHudDrag = true;
+    fHudGrab = {e.x - r.x(), e.y - r.y()};
+  }
+  return true;
+}
+
+void AppCore::pointer(const PointerEvent& e) {
+  if (!hudPointer(e)) fUi.pointer(e);
+}
 void AppCore::scroll(const ScrollEvent& e) { fUi.scroll(e); }
 
 void AppCore::pinch(const PinchEvent& e) {

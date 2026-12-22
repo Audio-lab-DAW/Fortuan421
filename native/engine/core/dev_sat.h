@@ -115,6 +115,7 @@ struct Chan {
 };
 
 struct Core : Processor {
+    bool ownGain() const override { return true; }
     const bool one; const double sr;
     Chan ch[2];
     // targets and their glided values

@@ -824,6 +824,7 @@ class MenuView : public View {
     padding(4, 0);
     minWidth(170);
     outset = 8;
+    movable = false;
     for (size_t i = 0; i < items.size(); ++i) rows.push_back(add<MenuRow>(this, std::move(items[i]), (int)i));
   }
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -926,12 +927,21 @@ class MenuView : public View {
       if (it.check && it.checked) { setActive(r->index, false); return; }
       for (size_t k = 0; k < it.kids.size(); ++k)
         if (it.kids[k].check && it.kids[k].checked) {
-          setActive(r->index, true);
-          if (sub) sub->setActive((int)k, false);
+          setActive(r->index, false);
+          startKid = (int)k;  // its list opens beside the row, so it waits for the first layout
+          wakeAt(now());
           return;
         }
     }
   }
+  void wake(double) override {
+    if (startKid < 0 || sub || active < 0) return;
+    if (frame().isEmpty()) { wakeAt(now() + 0.002); return; }  // (the next frame, not this one again)
+    setActive(active, true);
+    if (sub) sub->setActive(startKid, false);
+    startKid = -1;
+  }
+  int startKid = -1;
   std::vector<MenuRow*> rows;
   MenuView *parentMenu, *sub = nullptr;
   MenuRow* subRow = nullptr;
@@ -984,6 +994,29 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
   if (!fIt.shortcut.empty()) add<Label>(fIt.shortcut, 1, Label::Mut)->lines(1).shrink(0);
   if (fIt.onOff) add<View>()->width(24);
   if (list()) add<Label>("\xE2\x80\xBA", 3, Label::Mut);  // ›
+}
+
+SkRect MenuRow::cellRect(int i) const {
+  if (!fIt.chips) return SkRect::MakeXYWH(14 + (i % 12) * 18.f, 4 + (i / 12) * 18.f, 14, 14);
+  float x = 12;
+  for (int k = 0;; ++k) {
+    size_t n = 0;  // letters: close enough before a font is at hand
+    for (unsigned char ch : fIt.kids[k].label) n += (ch & 0xC0) != 0x80;
+    const float w = 16 + n * 6.6f;
+    if (k == i) return SkRect::MakeXYWH(x, 3, w, 22);
+    x += w + 4;
+  }
+}
+
+void MenuRow::runCell(int i) {
+  if (fIt.disabled || i < 0 || i >= cellCount()) return;
+  if (!fIt.chips) { fMenu->close([f = fIt.pick, c = fIt.swatches[i]] { if (f) f(c); }); return; }
+  const MenuItem k = fIt.kids[i];
+  if (k.disabled) return;
+  if (!k.keep) { fMenu->close(k.run); return; }
+  if (k.check) for (int j = 0; j < cellCount(); ++j) fIt.kids[j].checked = j == i;
+  invalidate();
+  if (k.run) k.run();
 }
 
 SkRect MenuRow::cellRect(int i) const {
@@ -1150,6 +1183,10 @@ bool ScrollView::scroll(const ScrollEvent& e, SkPoint) {
   return true;
 }
 
+bool ScrollView::dragsLayer(SkPoint p) const {
+  return p.x() < bounds().width() - 10 || fContent->frame().height() <= bounds().height() + 0.5f;
+}
+
 void ScrollView::paintOver(SkCanvas* c, const Ctx& x) {
   float h = bounds().height(), ch = fContent->frame().height();
   if (ch <= h + 0.5f) return;
@@ -1296,7 +1333,15 @@ View* openDialog(Window& w, const std::string& title, const std::string& body, s
   return v;
 }
 
-std::unique_ptr<View> makeTooltip(const std::string& text) { return std::make_unique<Tooltip>(text); }
-std::unique_ptr<View> makeToast(const std::string& text, int kind) { return std::make_unique<Toast>(text, kind); }
+std::unique_ptr<View> makeTooltip(const std::string& text) {
+  auto t = std::make_unique<Tooltip>(text);
+  t->movable = false;
+  return t;
+}
+std::unique_ptr<View> makeToast(const std::string& text, int kind) {
+  auto t = std::make_unique<Toast>(text, kind);
+  t->movable = false;
+  return t;
+}
 
 }  // namespace fn::ui
