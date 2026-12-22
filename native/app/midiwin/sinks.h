@@ -6,6 +6,7 @@
 //  - Pad sink: ChordMatch -> 8x8 pad colours + notes out (chordmatch.h, PadSink); the Push profile of the controllers stage
 //    implements it; the window has its own.
 #pragma once
+#include <cmath>
 #include <functional>
 #include <string>
 #include <vector>
@@ -28,6 +29,8 @@ class NoteSink {
   virtual double playhead() const = 0;         // beats
   virtual double bpm() const = 0;
   virtual bool songRunning() const { return false; }
+  // the song beat heard `age` seconds ago, NaN = the song stands; pass = the loop's pass by then
+  virtual double heard(double age, int* pass) const { (void)age; if (pass) *pass = 0; return songRunning() ? playhead() : NAN; }
   // places the clip; returns the new clip id ("" = could not)
   virtual std::string place(int track, double beat, const CapturedClip& c) = 0;
   int indexOf(const std::string& id) const {
@@ -44,6 +47,7 @@ class SongSink : public NoteSink {
   std::function<song::Song*()> song;
   std::function<double()> beat;          // the playhead
   std::function<bool()> running;
+  std::function<double(double age, int* pass)> heardAt;
   std::function<int()> selected;
   std::function<void()> edited;          // redraw + reload the engine after the change
   int trackCount() const override;
@@ -54,6 +58,7 @@ class SongSink : public NoteSink {
   double playhead() const override { return beat ? beat() : 0; }
   double bpm() const override;
   bool songRunning() const override { return running && running(); }
+  double heard(double age, int* pass) const override { return heardAt ? heardAt(age, pass) : NoteSink::heard(age, pass); }
   std::string place(int track, double beat, const CapturedClip& c) override;
 };
 

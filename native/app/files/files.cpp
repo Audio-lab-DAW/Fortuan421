@@ -351,8 +351,10 @@ FileServices::FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, 
   sk_sp<SkFontMgr> fonts = host.fontMgr();
   song::Song::previews = [fonts](const song::Song& s) { return songPreviews(s, fonts); };
   registerCommands();
+  installRecord();
+  if (fArr) installSound();
 }
-FileServices::~FileServices() = default;
+FileServices::~FileServices() { uninstallRecord(); uninstallSound(); }
 
 void FileServices::registerCommands() {
   auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key key = Key::Unknown, uint32_t mods = 0,
@@ -366,7 +368,12 @@ void FileServices::registerCommands() {
   C("file.export", "Export…", "File", [this] { openExport(false); }, Key::E, kPrimary | kShift, "bounce render mixdown wav flac mp3");
   C("file.exportStems", "Export stems…", "File", [this] { openExport(true); }, Key::Unknown, 0, "bounce render tracks separately");
   C("arr.placeAudio", "Place an audio file at the playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac");
-  C("transport.record", "Record", "Transport", [this] { toggleRecord(); }, Key::R, 0, "record take input microphone");
+  C("transport.record", "Record", "Transport", [this] { toggleRecord(); }, Key::R, 0, "record take input microphone notes midi overdub");
+  if (auto* r = fFrame.cmds.find("transport.record")) {
+    frame::CommandDef d = *r;
+    d.checked = [this] { return recording(); };
+    fFrame.cmds.add(std::move(d));
+  }
   C("file.importElectron", "Bring over projects from the old Fortuan app", "File", [this] {
       std::string msg;
       importFromElectron(electronMigrateDir(), msg);
@@ -453,83 +460,25 @@ void FileServices::importAudio() {
   });
 }
 
-void FileServices::toggleRecord() {
-  if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
-  song::Engine& e = fArr->engine();
-  song::Song& s = *fArr->song();
-  if (fRec == RecOn) {
-    fRec = RecStopping;
-    e.recordStop([this](bool ok, std::string res) {
-      fRec = RecOff;
-      if (onRecording) onRecording();
-      if (fArr->playing()) fArr->stop();
-      if (!ok) { fWin.notify("Recording stopped with a problem: " + res.substr(0, 160), 3); return; }
-      bool parsed = false;
-      Json j = Json::parse("{" + res + "}", &parsed);
-      song::Song* s = fArr->song();
-      int n = 0, first = -1;
-      std::string err;
-      if (parsed && s)
-        for (const Json& t : j.find("takes") ? j.find("takes")->a : std::vector<Json>{}) {
-          int track = -1;
-          for (auto& [id, ti] : fRecTracks) if (id == t.get("id")) track = ti;
-          Pcm p;
-          if (!readAudio(t.get("path"), p, err)) continue;
-          double beat = t.getNum("beat");
-          if (recTrim && !p.L.empty()) {  // task NGP8: silence off both ends
-            size_t a = 0, b = p.L.size();
-            auto loud = [&](size_t i) { return std::fabs(p.L[i]) > 1e-4f || (!p.R.empty() && std::fabs(p.R[i]) > 1e-4f); };
-            while (a < b && !loud(a)) ++a;
-            while (b > a && !loud(b - 1)) --b;
-            if (b <= a) continue;  // nothing but silence
-            p.L = std::vector<float>(p.L.begin() + (long)a, p.L.begin() + (long)b);
-            if (!p.R.empty()) p.R = std::vector<float>(p.R.begin() + (long)a, p.R.begin() + (long)b);
-            beat += a / p.sr * s->bpm / 60.0;
-          }
-          std::string buf = s->addAudio(p.L, p.R, p.sr, err);
-          if (buf.empty()) continue;
-          ++n;
-          std::string name = recTakeName.empty() ? "Take " + std::to_string(n) : recTakeName;
-          int at = -1;
-          s->addAudioClip(track, buf, beat, name, &at);
-          if (track < 0) for (auto& r : fRecTracks) if (r.second < 0) r.second = at;  // later takes of the same new track
-          if (first < 0) first = track >= 0 ? track : at;
-        }
-      fArr->edited(true);
-      recInput.clear(); recTakeName.clear(); recTrim = false; recNewTrack = false;
-      fArr->engine().recordInput.clear();
-      if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(first); }
-      fWin.notify(n ? "Recorded " + std::to_string(n) + " take" + (n == 1 ? "" : "s") : "Nothing was recorded" + (err.empty() ? "" : ": " + err), n ? 1 : 2);
-    });
-    return;
-  }
-  if (fRec != RecOff) return;
-  // the selected track when it is an audio track, else a new one (made when the take comes in)
-  int ti = fArr->selTrack;
-  bool audio = !recNewTrack && ti >= 0 && ti < (int)s.tracks.size() && !s.tracks[ti].bus;
-  if (audio) for (auto& c : s.tracks[ti].clips) if (c.midi) audio = false;
-  if (audio && s.value().get("tracks").at((size_t)ti).find("inst")) audio = false;
-  fRecTracks = {{audio ? s.tracks[ti].id : std::string("new"), audio ? ti : -1}};
-  std::string tracks = "[{\"id\":\"" + fRecTracks[0].first + "\",\"ch\":[0,1]}]";
-  std::string dir = (s.audioDir().empty() ? fs::temp_directory_path().string() : fs::path(s.audioDir()).parent_path().string()) + "/takes";
-  std::error_code ec;
-  fs::create_directories(dir, ec);
-  fRec = RecStarting;
-  e.recordInput = recInput.empty() ? fFrame.prefs.text("audio.input") : recInput;
-  if (onRecording) onRecording();
-  e.recordStart(tracks, dir, [this](bool ok, std::string res) {
-    if (!ok) {
-      fRec = RecOff;
-      if (onRecording) onRecording();
-      fArr->engine().recordInput.clear(); recInput.clear(); recTakeName.clear(); recTrim = false; recNewTrack = false;
-      fWin.notify("Recording did not start: " + res.substr(0, 160), 3);
-      if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }
-      return;
-    }
-    fRec = RecOn;
-    if (!fArr->playing()) fArr->play(fArr->cursor());
-    fWin.notify("Recording… press R again to stop", 2);
-  });
+std::string recordProblem(const std::string& answer) {
+  bool ok = false;
+  const Json j = Json::parse("{" + answer + "}", &ok);
+  const std::string e = ok ? j.get("error") : answer;
+  auto has = [&](const char* w) { return e.find(w) != std::string::npos; };
+#ifdef _WIN32
+  const char* privacy = "Turn it on in Windows Settings > Privacy & security > Microphone, then press Record again.";
+#else
+  const char* privacy = "Turn Fortuan on in System Settings > Privacy & Security > Microphone, then start Fortuan again.";
+#endif
+  if (has("microphone asked")) return "macOS asks if Fortuan may use the microphone. Allow it, then press Record again.";
+  if (has("microphone refused") || has("0x80070005")) return std::string("Fortuan is not allowed to use the microphone. ") + privacy;
+  if (has("no input is connected")) return "No microphone or audio input is connected. Connect one, then press Record again.";
+  if (has("the chosen input is not connected")) return "The input chosen in Settings > Audio is not connected. Connect it or choose another one there.";
+  if (has("has no inputs")) return "The input chosen in Settings > Audio has no inputs. Choose another one there.";
+  if (has("the input has ")) return "This input has fewer channels than the track asks for. Choose another input channel for the track.";
+  if (has("exporting")) return "An export is running. Record again when it is finished.";
+  if (has("already recording")) return "The last recording is still being finished. Press Record again in a moment.";
+  return e.empty() ? "The sound engine gave no reason. Check the input in Settings > Audio." : "The input could not be opened (" + e.substr(0, 160) + "). Check it in Settings > Audio.";
 }
 
 // ---- the Electron app's migrate folder (first start)

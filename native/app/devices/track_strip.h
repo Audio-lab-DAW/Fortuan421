@@ -24,6 +24,7 @@ class TrackStrip : public ui::View {
   std::function<void(const char* key, fm::Value v)> onKey;               // "trim" | "width" | "phase": one step, new scene
   std::function<void(const char* key)> onToggle;                         // "mute" | "solo"
   std::function<void()> onRecord;
+  std::function<bool()> armed;  // the record button is lit
   std::function<void()> onFxOn;                                          // all the track's devices on / off
 
   void paint(SkCanvas* c, const ui::Ctx& x) override;

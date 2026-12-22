@@ -182,6 +182,7 @@ void AppCore::wireSettings() {
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter" ||
              id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
     else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion") { applyRates(); fUi.invalidateAll(); }
+    else if (id == "audio.input") fFiles2->syncMonitor(true);
     else if (id.rfind("arrange.", 0) == 0) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));

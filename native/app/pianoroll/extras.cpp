@@ -290,51 +290,62 @@ Takes takesFrom(const Value& v) {
   Takes t;
   if (!v.isObj()) return t;
   t.id = std::string(v.get("id").str());
-  t.buf = std::string(v.get("buf").str());
   t.name = std::string(v.get("name").str());
-  t.dur = num(v.get("dur"));
   t.a = num(v.get("a"));
   t.L = num(v.get("L"), 4);
-  t.o = num(v.get("o"));
-  Value P = v.get("P"), C = v.get("comp");
-  for (size_t i = 0; i < P.size(); ++i) t.P.push_back({(int)num(P.at(i).get("k")), num(P.at(i).get("x0")), num(P.at(i).get("x1"))});
+  const Value P = v.get("P"), C = v.get("comp"), buf = v.get("buf");
+  const double o = num(v.get("o")), dur = num(v.get("dur"));
+  for (size_t i = 0; i < P.size(); ++i) {
+    const Value q = P.at(i), cl = q.get("cl"), n = q.get("n");
+    TakePass p;
+    p.k = (int)num(q.get("k"));
+    p.x0 = num(q.get("x0"));
+    p.x1 = num(q.get("x1"));
+    if (cl.isArr()) {
+      for (size_t j = 0; j < cl.size(); ++j) p.cl.push_back(cl.at(j));
+    } else {  // the page's loop takes: a part of one buffer, or notes from the loop's start
+      Value c = with(with(fm::emptyObj(), "start", N(p.x0)), "len", N(p.x1 - p.x0));
+      if (n.isArr()) {
+        c = with(with(c, "off", N(p.x0)), "notes", n);
+        if (q.get("cc").isObj()) c = with(c, "cc", q.get("cc"));
+      } else {
+        c = with(with(with(c, "off", N(r6(o + (p.k - 1) * t.L + p.x0))), "buf", buf), "dur", N(dur));
+      }
+      p.cl.push_back(c);
+    }
+    t.P.push_back(std::move(p));
+  }
   for (size_t i = 0; i < C.size(); ++i) t.comp.push_back({num(C.at(i).get("x0")), num(C.at(i).get("x1")), (int)num(C.at(i).get("k"))});
   return t;
 }
 
 Value takesValue(const Takes& t) {
   std::vector<Value> P, C;
-  for (const auto& p : t.P) P.push_back(with(with(with(fm::emptyObj(), "k", N(p.k)), "x0", N(r6(p.x0))), "x1", N(r6(p.x1))));
+  for (const auto& p : t.P)
+    P.push_back(with(with(with(with(fm::emptyObj(), "k", N(p.k)), "x0", N(r6(p.x0))), "x1", N(r6(p.x1))), "cl", fm::makeArr(std::vector<Value>(p.cl))));
   for (const auto& s : t.comp) C.push_back(with(with(with(fm::emptyObj(), "x0", N(r6(s.x0))), "x1", N(r6(s.x1))), "k", N(s.k)));
   Value v = fm::emptyObj();
   v = with(v, "id", Value::str(t.id));
-  v = with(v, "buf", Value::str(t.buf));
-  v = with(v, "dur", N(t.dur));
+  v = with(v, "ftB", N(1));
   v = with(v, "a", N(t.a));
   v = with(v, "L", N(t.L));
-  v = with(v, "o", N(t.o));
   v = with(v, "name", Value::str(t.name));
   v = with(v, "P", fm::makeArr(std::move(P)));
   v = with(v, "comp", fm::makeArr(std::move(C)));
   return v;
 }
 
-bool takesFromLoop(Takes& t, double tot, double a, double L, double o, int lastFull) {
-  if (!(L > 0)) return false;
-  t.a = a; t.L = L; t.o = o;
-  t.P.clear();
+std::vector<TakePass> loopPasses(double tot, double L, double o) {
+  std::vector<TakePass> P;
+  if (!(L > 0)) return P;
   const double mn = std::min(1.0, L * 0.25);
   for (int k = 0; k < 4096; ++k) {
     const double s = o + (k - 1) * L;
     if (s >= tot - 1e-9) break;
     const double x0 = std::max(0.0, -s), x1 = std::min(L, tot - s);
-    if (x1 - x0 >= mn) t.P.push_back({k, x0, x1});
+    if (x1 - x0 >= mn) P.push_back({k, x0, x1, {}});
   }
-  if (t.P.size() < 2) return false;
-  TakePass use = t.P.back();
-  for (const auto& p : t.P) if (p.k == lastFull && p.x0 <= 1e-9 && p.x1 >= L - 1e-9) use = p;
-  t.comp = {{use.x0, use.x1, use.k}};
-  return true;
+  return P;
 }
 
 bool takesUse(Takes& T, int k, double x0, double x1) {

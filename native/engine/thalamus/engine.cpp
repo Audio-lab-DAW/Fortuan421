@@ -751,4 +751,15 @@ Load load() {
     l.overloads = E.stream.overloads.load(std::memory_order_relaxed) + E.tbLate.load(std::memory_order_relaxed); l.rate = E.rate.load(std::memory_order_relaxed);
     return l;
 }
+double heardBeat(long long ns) {
+    long long pub; int64_t at;
+    do { pub = E.outPub.load(); at = E.outPubNs.load(); } while (pub != E.outPub.load());   // one block's pair
+    const double fpb = E.outFpb.load(), rate = E.rate.load();
+    if (!E.playing.load() || pub < 0 || !(fpb > 0) || !(rate > 0)) return NAN;
+    return ((double)pub + (double)(ns - at) * 1e-9 * rate - E.outLat.load() - E.graphLead.load()) / fpb;
+}
+void latencyRefresh() {
+    const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo();
+    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer);
+}
 }  // namespace thal

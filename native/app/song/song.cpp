@@ -310,6 +310,55 @@ double Song::vcaGain(const Track& t) const {
   return 1;
 }
 
+Clip Song::clipFrom(const Value& c) {
+  Clip x;
+  x.id = text(c.get("id"));
+  x.name = text(c.get("name"));
+  x.start = num(c.get("start"));
+  x.len = std::max(0.0625, num(c.get("len"), 4));
+  x.off = num(c.get("off"));
+  x.mute = truthy(c.get("mute"));
+  x.buf = text(c.get("buf"));
+  x.dur = num(c.get("dur"));
+  x.gain = num(c.get("gain"));
+  x.fi = std::max(0.0, num(c.get("fi")));
+  x.fo = std::max(0.0, num(c.get("fo")));
+  x.fic = std::clamp(num(c.get("fic")), -1.0, 1.0);
+  x.foc = std::clamp(num(c.get("foc")), -1.0, 1.0);
+  x.fis = truthy(c.get("fis"));
+  x.fos = truthy(c.get("fos"));
+  x.rg = text(c.get("rg"));
+  x.rgL = num(c.get("rgL"), x.len);
+  for (const char* k : {"vol", "pan", "cut", "res"}) {
+    std::vector<Pt> e = clipEnv(c, k);
+    if (!e.empty()) x.env[k] = std::move(e);
+    if (truthy(c.get("envOff").get(k))) x.envOff[k] = true;
+  }
+  Value W = c.get("warp");
+  if (W.isObj()) {
+    x.warpOn = truthy(W.get("on"));
+    x.warpMode = text(W.get("mode"));
+    Value wp = W.get("pts");
+    for (size_t q = 0; q < wp.size(); ++q) x.warp.push_back({num(wp.at(q).get("s")), num(wp.at(q).get("b"))});
+  }
+  x.pitchEdit = c.get("cd").get("pe").isObj();
+  Value N = c.get("notes");
+  x.midi = N.isArr();
+  for (size_t q = 0; q < N.size(); ++q) {
+    Value n = N.at(q);
+    Note o;
+    o.s = (float)(num(n.get("s")) - x.off);
+    o.l = (float)std::max(0.01, num(n.get("l"), 0.25));
+    o.v = (float)num(n.get("v"), 1);
+    o.p = (uint8_t)std::clamp((int)num(n.get("p"), 60), 0, 127);
+    if (o.s + o.l <= 0 || o.s >= x.len) continue;
+    x.lo = std::min<int>(x.lo, o.p);
+    x.hi = std::max<int>(x.hi, o.p);
+    x.notes.push_back(o);
+  }
+  return x;
+}
+
 void Song::rebuild() {
   const Value& S = fStore.root();
   vcas.clear();
@@ -362,9 +411,17 @@ void Song::rebuild() {
         if (lab.isStr()) l.label = text(lab);
         else { const Knob kn = findKnob(T, id); l.label = kn ? kn.name() : id; }
         l.off = truthy(S.get("pautoOff").get(id));
+      } else if (key.rfind("tk:", 0) == 0) {  // a take lane: shown while the track has takes (arrange/takes.h)
+        if (!t.get("tk").isObj() && !t.get("tk").isArr()) continue;
+        l.take = std::max(0, std::atoi(key.c_str() + 3));
+        l.label = "Take";
+        const Value sets = t.get("tk"), P = (sets.isArr() ? sets.at(0) : sets).get("P");
+        int no = l.take;
+        for (size_t z = 0; z < P.size(); ++z) if ((int)num(P.at(z).get("k")) == l.take) no = (int)z + 1;
+        l.label += " " + std::to_string(no);
       } else {
         auto it = names.find(key);
-        if (it == names.end()) continue;  // tk:/+ lanes and others come with later stages
+        if (it == names.end()) continue;  // others are not shown
         l.label = it->second;
       }
       k.lanes.push_back(l);
@@ -384,51 +441,7 @@ void Song::rebuild() {
     Value C = t.get("clips");
     for (size_t j = 0; j < C.size(); ++j) {
       Value c = C.at(j);
-      Clip x;
-      x.id = text(c.get("id"));
-      x.name = text(c.get("name"));
-      x.start = num(c.get("start"));
-      x.len = std::max(0.0625, num(c.get("len"), 4));
-      x.off = num(c.get("off"));
-      x.mute = truthy(c.get("mute"));
-      x.buf = text(c.get("buf"));
-      x.dur = num(c.get("dur"));
-      x.gain = num(c.get("gain"));
-      x.fi = std::max(0.0, num(c.get("fi")));
-      x.fo = std::max(0.0, num(c.get("fo")));
-      x.fic = std::clamp(num(c.get("fic")), -1.0, 1.0);
-      x.foc = std::clamp(num(c.get("foc")), -1.0, 1.0);
-      x.fis = truthy(c.get("fis"));
-      x.fos = truthy(c.get("fos"));
-      x.rg = text(c.get("rg"));
-      x.rgL = num(c.get("rgL"), x.len);
-      for (const char* k : {"vol", "pan", "cut", "res"}) {
-        std::vector<Pt> e = clipEnv(c, k);
-        if (!e.empty()) x.env[k] = std::move(e);
-        if (truthy(c.get("envOff").get(k))) x.envOff[k] = true;
-      }
-      Value W = c.get("warp");
-      if (W.isObj()) {
-        x.warpOn = truthy(W.get("on"));
-        x.warpMode = text(W.get("mode"));
-        Value wp = W.get("pts");
-        for (size_t q = 0; q < wp.size(); ++q) x.warp.push_back({num(wp.at(q).get("s")), num(wp.at(q).get("b"))});
-      }
-      x.pitchEdit = c.get("cd").get("pe").isObj();
-      Value N = c.get("notes");
-      x.midi = N.isArr();
-      for (size_t q = 0; q < N.size(); ++q) {
-        Value n = N.at(q);
-        Note o;
-        o.s = (float)(num(n.get("s")) - x.off);
-        o.l = (float)std::max(0.01, num(n.get("l"), 0.25));
-        o.v = (float)num(n.get("v"), 1);
-        o.p = (uint8_t)std::clamp((int)num(n.get("p"), 60), 0, 127);
-        if (o.s + o.l <= 0 || o.s >= x.len) continue;
-        x.lo = std::min<int>(x.lo, o.p);
-        x.hi = std::max<int>(x.hi, o.p);
-        x.notes.push_back(o);
-      }
+      Clip x = clipFrom(c);
       endBeat = std::max(endBeat, x.start + x.len);
       k.clips.push_back(std::move(x));
     }

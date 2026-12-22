@@ -4,6 +4,8 @@
 // a message arrives, without waiting for a display frame. Ports come and go (hot-plug): changed() is called, the hub
 // rescans. Nothing polls.
 #pragma once
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -11,6 +13,18 @@
 #include <vector>
 
 namespace fn::ctl {
+
+// When the message being handled came in (steady clock, ns), 0 = now. The backends set it around onMessage / onSync, so a
+// note is recorded where it was played even when the UI thread was busy for a moment.
+inline int64_t& midiEventNs() { static int64_t t = 0; return t; }
+inline int64_t midiNowNs() {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+inline double midiEventAge() { return midiEventNs() ? std::clamp((double)(midiNowNs() - midiEventNs()) * 1e-9, 0.0, 1.0) : 0; }  // seconds
+struct MidiEventTime {  // for one message
+  explicit MidiEventTime(int64_t ns) { midiEventNs() = ns; }
+  ~MidiEventTime() { midiEventNs() = 0; }
+};
 
 struct MidiPort {
   std::string id;        // stable while plugged in ("in:<uid>" / "out:<uid>")

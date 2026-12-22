@@ -17,6 +17,7 @@
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
 #include "midiwin/midiwin.h"
+#include "files/audio.h"
 #include "midiwin/silence_gate.h"
 #include "../../engine/mix/np_retro.h"
 #include "pf421.h"
@@ -497,10 +498,137 @@ void windowChecks(const std::string& out) {
   S->undo();
   check(S->tracks[1].clips.size() == bassBefore, "one undo takes the dropped clip away");
 
+  // ---- the history: a take dragged onto the arrangement (it alone, or with the chosen ones)
   ui::View* hw = openCaptureHistory(rig.win(), h);
   double msHist = rig.shot("capture-history");
+  auto mouse = [&](PointerEvent::Kind k, SkPoint at, int clicks = 1) { rig.app->pointer({k, at.x(), at.y(), 0, clicks, 0}); };
+  std::vector<ui::View*> rows;
+  { std::function<void(ui::View*)> f = [&](ui::View* v) { if (v->describe().find(" note") != std::string::npos && v->canFocus()) rows.push_back(v); for (auto& k : v->children()) f(k.get()); }; f(hw); }
+  check(rows.size() >= 3, "the history lists the takes (" + std::to_string(rows.size()) + ")");
+  if (rows.size() >= 3) {
+    const SkRect rr = rows[1]->winRect();
+    const SkPoint from{rr.left() + 60, rr.centerY()};
+    bassBefore = S->tracks[1].clips.size();
+    const int undo0 = (int)S->store().undoSteps().size();
+    mouse(PointerEvent::Move, from);
+    mouse(PointerEvent::Down, from);
+    mouse(PointerEvent::Move, {from.x() + 20, from.y() + 10});
+    mouse(PointerEvent::Move, drop);
+    rig.shot("capture-history-drag");
+    check(hw->alpha < 0.5f, "dragging a take fades the history and shows a ghost");
+    mouse(PointerEvent::Up, drop);
+    rig.settle();
+    check(S->tracks[1].clips.size() == bassBefore + 1 && std::fabs(S->tracks[1].clips.back().start - 8) < 1e-9 && !S->tracks[1].clips.back().notes.empty() &&
+              (int)S->store().undoSteps().size() == undo0 + 1 && !rig.win().hasLayer(hw),
+          "the take lands on Bass at beat 8, one undo step, and the history closes");
+    S->undo();
+    hw = openCaptureHistory(rig.win(), h);
+    rig.settle();
+  }
   rig.win().closeLayer(hw);
   rig.settle();
+
+  // ---- the sound lane, with a made-up engine: 40 s of sound, then silence
+  {
+    auto& B = h.sound;
+    const auto keepSend = B.send;
+    const auto keepMic = B.microphone;
+    { std::string err; S->writeAudio((std::filesystem::temp_directory_path() / "fn-midiwin-song" / "audio").string(), err); }
+    std::vector<std::string> lines;
+    double wsec = 40;
+    bool live = true;
+    int src = -1, sec = 0;
+    B.send = [&](const std::string& l, std::function<void(const std::string&)> done) {
+      lines.push_back(l);
+      const frame::Json j = frame::Json::parse(l);
+      if (j.find("src")) src = j.get("src") == "input";
+      if (j.find("sec")) sec = (int)j.getNum("sec");
+      std::string a = "{\"re\":\"retro\",\"ok\":true,\"rate\":48000,\"gen\":" + std::to_string(src + 5) + ",\"live\":" + (live ? "true" : "false") + ",\"w\":" + std::to_string((long long)(wsec * 48000));
+      if (j.find("since")) {
+        const long long first = (long long)j.getNum("since"), per = (long long)j.getNum("per"), last = (long long)(wsec * 48000 / 128 / per);
+        a += ",\"first\":" + std::to_string(first) + ",\"p\":[";
+        for (long long i = first; i < last; ++i) { char t[16]; std::snprintf(t, sizeof t, "%s%.3f", i > first ? "," : "", 0.5 + 0.4 * std::sin(i * 0.05)); a += t; }
+        a += "]";
+      }
+      if (j.find("out")) {
+        files::Pcm p;
+        p.L.assign((size_t)j.getNum("n"), 0.25f);
+        std::string err;
+        files::WriteOpts wo;
+        wo.bits = 32;
+        files::writeAudio(j.get("out"), p, wo, err);
+        a += ",\"frames\":" + std::to_string(p.L.size()) + ",\"fileRate\":48000";
+      }
+      if (done) done(a + "}");
+    };
+    B.microphone = [](bool) { return 1; };
+    B.listen(SoundBuffer::Off);
+    ui::View* sw = openCapture(rig.win(), h);
+    rig.shot("capture-sound-off");
+    auto button = [&](const char* t) { ui::View* r = nullptr; std::function<void(ui::View*)> f = [&](ui::View* v) { if (v->canFocus() && v->describe() == t) r = v; for (auto& k : v->children()) f(k.get()); }; f(sw); return r; };
+    auto press = [&](ui::View* v) { if (v) rig.click({v->winRect().centerX(), v->winRect().centerY()}); };
+    check(button("Keep") && !button("Keep")->enabled(), "sound off: nothing to keep");
+    press(button("Mix"));
+    for (int i = 0; i < 4; ++i) rig.settle();
+    check(src == 0 && sec == 60 && B.source() == SoundBuffer::Mix && rig.app->frame().prefs.text("capture.sound") == "mix", "Mix turns the buffer on and is remembered");
+    check(button("Keep all 0:40") != nullptr, "Keep all 0:40: what is in the buffer");
+    ui::View* lane = nullptr;
+    { std::function<void(ui::View*)> f = [&](ui::View* v) { if (v->describe().rfind("sound lane", 0) == 0) lane = v; for (auto& k : v->children()) f(k.get()); }; f(sw); }
+    const SkRect lr = lane->winRect();
+    auto at = [&](double ago) { return SkPoint{lr.right() - (float)(ago / 60) * (lr.width() - 96), lr.centerY()}; };
+    auto dragS = [&](double a, double b) { mouse(PointerEvent::Move, at(a)); mouse(PointerEvent::Down, at(a)); mouse(PointerEvent::Move, at((a + b) / 2)); mouse(PointerEvent::Move, at(b)); mouse(PointerEvent::Up, at(b)); };
+    dragS(22, 10);
+    rig.shot("capture-sound");
+    check(button("Keep 0:12") != nullptr, "a drag across the lane chooses 12 seconds");
+    live = false;
+    rig.settle();
+    A->locate(4);
+    A->selectTrack(0);
+    size_t tracks = S->tracks.size();
+    int undo0 = (int)S->store().undoSteps().size();
+    press(button("Keep 0:12"));
+    rig.settle();
+    check(S->tracks.size() == tracks + 1 && S->tracks[1].name == "Captured mix" && S->tracks[1].clips.size() == 1 && S->tracks[1].clips[0].name == "Mix · 0:12" &&
+              std::fabs(S->tracks[1].clips[0].start - 4) < 1e-6 && std::fabs(S->tracks[1].clips[0].len * 60 / S->bpm - 12) < 0.15 && A->selTrack == 1,
+          "Keep: a clip on a new track under the selected one, at the cursor while the song stands");
+    check((int)S->store().undoSteps().size() == undo0 + 1 && S->undoLabel() == "Capture sound", "one undo step");
+    // a double-click lets go; the chosen part dragged onto that audio track, then onto the instrument track
+    dragS(22, 10);
+    mouse(PointerEvent::Down, at(15), 2);
+    mouse(PointerEvent::Up, at(15), 2);
+    check(button("Keep all 0:40") != nullptr, "a double-click clears the choice");
+    dragS(8, 4);
+    SkPoint onAudio{tr.left() + (float)((8.05 - V.x0) * V.ppb), tr.top() + A->rowTop(1) - V.y0 + A->rowHeight(1) / 2};
+    mouse(PointerEvent::Move, at(6));
+    mouse(PointerEvent::Down, at(6));
+    mouse(PointerEvent::Move, {at(6).x() + 10, at(6).y() + 10});
+    mouse(PointerEvent::Move, onAudio);
+    rig.shot("capture-sound-drag");
+    mouse(PointerEvent::Up, onAudio);
+    rig.settle();
+    check(S->tracks.size() == tracks + 1 && S->tracks[1].clips.size() == 2 && std::fabs(S->tracks[1].clips[1].start - 8) < 1e-6 && !rig.win().hasLayer(sw),
+          "the chosen part dropped on the audio track lies there at beat 8");
+    S->undo();
+    S->undo();
+    check(S->tracks.size() == tracks, "undo takes both away");
+    // closed: nobody asks for peaks
+    lines.clear();
+    for (int i = 0; i < 6; ++i) rig.settle();
+    check(lines.empty(), "with the window closed nothing asks the engine");
+    // the input: a refused microphone says so and changes nothing
+    B.microphone = [](bool) { return -1; };
+    B.listen(SoundBuffer::Input);
+    check(B.source() == SoundBuffer::Mix && lines.empty(), "a refused microphone: the source stays");
+    B.microphone = [](bool) { return 1; };
+    B.listen(SoundBuffer::Input);
+    check(src == 1 && lines.back().find("\"c1\":1") != std::string::npos && B.source() == SoundBuffer::Input, "Input listens to input 1+2");
+    B.listen(SoundBuffer::Off);
+    check(sec == 0, "Off frees the buffer");
+    B.send = keepSend;
+    B.microphone = keepMic;
+    A->edited(true);
+    rig.settle();
+  }
   captureMenu(rig.win(), h, {300, 120});
   double msMenu = rig.shot("capture-menu");
   rig.win().closeLayersAbove(nullptr);

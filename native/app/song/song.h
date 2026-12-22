@@ -56,6 +56,7 @@ struct Clip {
 struct Lane {
   std::string key, label;
   bool param = false, off = false;
+  int take = -1;  // >= 0: a take lane ("tk:<k>", task RECB), not automation
 };
 
 // an archived track (or a group with its members) or automation, in S.arch
@@ -179,6 +180,9 @@ class Song {
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`
   bool setFades(const std::string& id, double fi, double fo, bool live);
   int splitClips(const std::vector<std::string>& ids, double at);
+  // one clip as written in the song cut at song beat `at` (fades, envelopes, offset); false = `at` is not inside it
+  static Clip clipFrom(const fm::Value& clip);  // a clip as written in the song, read
+  static bool cutClip(const fm::Value& clip, double at, fm::Value& left, fm::Value& right);
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
   bool editTime(int op, double a, double b);
@@ -240,7 +244,7 @@ class Song {
   std::vector<ENote> clipNotes(const std::string& clipId) const;
   // writes the whole list (sorted by start); the clip grows to whole bars when notes end past it (the page's fitClip)
   bool setClipNotes(const std::string& clipId, std::vector<ENote> ns, bool live, const char* label = "Edit notes");
-  std::string addMidiClip(int track, double start, double len);
+  std::string addMidiClip(int track, double start, double len, const char* label = "Add MIDI clip");
   // ---- the chord lane (stage 10): S.chords [{b,l,r,q}] in song beats, r = root pitch class, q = maj min dim aug sus2
   // sus4 maj7 min7 dom7 (the page's FTC.Q ids). One transaction per write.
   struct LaneChord { double b = 0, l = 4; int r = 0; std::string q = "maj"; };
@@ -285,7 +289,7 @@ class Song {
 
   // ---- undo names: label() names the next Mixer step, amendNext() merges it into the newest
   void label(const std::string& l) { fLabel = l; }
-  void amendNext() { fAmend = true; }
+  void amendNext(bool on = true) { fAmend = on; }
   // task NGP5 (macros): the undo steps made since there were `steps` become one step named `label`
   bool squashSince(size_t steps, const std::string& label);  // the next change merges into the newest undo step (a slider drag)
   const fm::Store& history() const { return fStore; }
@@ -307,6 +311,8 @@ class Song {
   // one undo step: an audio clip of buffer `buf` (len in beats from its frames) on `track` at `beat`; track < 0 = a new
   // audio track named `name` at the end. Returns the clip id ("" = failed); *trackOut = the track it went on.
   std::string addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut = nullptr);
+  // one undo step: a new audio track after track `after` (past a group's members, in its group; -1 = at the end) with one clip
+  std::string addAudioTrack(int after, const std::string& trackName, const std::string& buf, double beat, const std::string& clipName, const char* label, int* trackOut = nullptr);
   const std::string& audioDir() const { return fAudioDir; }
   // the pictures saved at the front of every .421 (preview/icon.png 512x512, preview/wide.png 1280x720, read by the
   // Finder / Explorer thumbnail extensions), as {name, png}; set by the app's file services (empty = none)

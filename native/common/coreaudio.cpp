@@ -546,6 +546,20 @@ bool recordInput(uint32_t dev, double seconds, std::vector<float>& interleaved, 
 }
 
 // ---- task NB, recording (alengine 0.12): the input stream ------------------------------------------------
+int micAccess(bool ask) {   // AVCaptureDevice, reached at run time (no AVFoundation link for the engine's tools)
+    static void* av = dlopen("/System/Library/Frameworks/AVFoundation.framework/AVFoundation", RTLD_LAZY);
+    Class C = av ? objc_getClass("AVCaptureDevice") : nullptr;
+    if (!C) return 1;
+    const CFStringRef audio = CFSTR("soun");   // AVMediaTypeAudio
+    const long st = ((long (*)(Class, SEL, id))objc_msgSend)(C, sel_registerName("authorizationStatusForMediaType:"), (id)audio);
+    if (st == 3) return 1;
+    if (st != 0) return -1;   // denied, or not allowed by a profile
+    if (ask) {
+        void (^done)(BOOL) = ^(BOOL) {};
+        ((void (*)(Class, SEL, id, void (^)(BOOL)))objc_msgSend)(C, sel_registerName("requestAccessForMediaType:completionHandler:"), (id)audio, done);
+    }
+    return 0;
+}
 uint32_t defaultInputDevice() {
     AudioObjectID d = kAudioObjectUnknown;
     get(kAudioObjectSystemObject, addr(kAudioHardwarePropertyDefaultInputDevice), d);

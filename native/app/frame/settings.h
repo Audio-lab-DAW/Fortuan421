@@ -51,6 +51,8 @@ struct SettingLive { std::function<std::string()> value, button, hint; };
 std::map<std::string, SettingLive>& settingLive();
 std::function<void()>& settingsClosed();  // the window went away (a test tone ends with it)
 inline bool hasValue(const SettingRow& r) { return r.kind != SettingRow::Header && r.kind != SettingRow::Action && r.kind != SettingRow::Info; }
+// how many channels each audio input has, by its uid ("" = the system's default); empty until the engine has listed them
+std::map<std::string, int>& inputChannels();
 // Some rows of the schema by id, as a list view of their own (the Export window shows the Export rows this way)
 std::unique_ptr<ui::View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids,
                                            std::function<void(const std::string&)> run = {});

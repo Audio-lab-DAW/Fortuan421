@@ -126,7 +126,7 @@ static bool commandLine(const std::string& line) {
     { std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName = c; } E.cmdSinceNs.store(steadyNs(), std::memory_order_relaxed);   // task OVS: what 'ping' reports
     struct CmdDone { ~CmdDone() { E.cmdSinceNs.store(0, std::memory_order_relaxed); std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName.clear(); } } cmdDone;
     if (c == "ping") { say(pingJson(rq)); return true; }   // a ping the reader did not catch (never, kept for safety)
-    if (c == "devices") say(re + "\"defaultOutput\":" + std::to_string(defaultOutputDevice()) + ",\"devices\":" + devicesJson(listDevices()) + "}");
+    if (c == "devices") say(re + "\"defaultOutput\":" + std::to_string(defaultOutputDevice()) + ",\"defaultInput\":" + std::to_string(defaultInputDevice()) + ",\"devices\":" + devicesJson(listDevices()) + "}");
     else if (c == "formats") { double x = 0; std::string e; if (m.has("id") && !m.has("uid") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         uint32_t d = m.has("uid") ? deviceByUid(m.str("uid")) : m.has("id") ? (uint32_t)x : E.dev.load(); say(re + "\"formats\":" + formatsJson(d) + "}"); }
     else if (c == "open") say(re + openDevice(m) + "}");

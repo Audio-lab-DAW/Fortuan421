@@ -14,13 +14,18 @@
 #include <vector>
 
 #include "files/audio.h"
+#include "files/note_rec.h"
+#include "midiwin/sound.h"
+#include "include/core/SkRect.h"
 #include "include/core/SkFontMgr.h"
 #include "include/core/SkRefCnt.h"
+
+class SkCanvas;
 
 namespace fn {
 class Host;
 namespace ui { class Window; class View; class ArrangeScreen; }
-namespace frame { class AppFrame; class Prefs; }
+namespace frame { class AppFrame; class Json; class Prefs; }
 namespace song { class Song; class Engine; }
 }  // namespace fn
 
@@ -83,6 +88,9 @@ class Exporter {
   std::vector<std::string> fWritten;
 };
 
+// why a recording did not start, in plain words, from the engine's answer ("\"ok\":false,\"error\":\"...\"")
+std::string recordProblem(const std::string& answer);
+
 class FileServices {
  public:
   FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen* arr);
@@ -92,7 +100,21 @@ class FileServices {
   void importAudio();
   bool placeAudio(const std::string& path, std::string& err);  // at the play position, on the selected track
   bool placeAudioAt(const std::string& path, int track, double beat, std::string& err);  // task NGP2: a drop on a track row
+  // ---- Record (record.cpp, task RECB). Goes to the armed tracks: audio tracks take the input, instrument tracks the notes
+  // played on them (MIDI keyboard, Push, keyboard piano, Chord Match). Nothing armed = the selected track; an audio input
+  // with no audio track = a new one. With the loop on, every pass adds its notes (overdub). One undo step.
   void toggleRecord();
+  // input of an audio track, saved with the song: t.recIn "1", "2", "1+2" (default), t.mon "auto" | "in" ("" = off)
+  std::string inputDefault = "1+2", monitorDefault;  // for tracks without a choice of their own; then syncMonitor()
+  std::string trackInput(int track) const;
+  void setTrackInput(int track, const std::string& in);
+  std::string monitoring(int track) const;
+  void setMonitoring(int track, const std::string& mode);
+  void armMenu(int track, SkPoint at);
+  bool punching() const;                  // Record keeps only what lies between the locators (rec.punch)
+  void syncMonitor(bool force = false);   // tells the engine which tracks hear the input (sent only when it changed)
+  const NoteRec& noteTake() const { return fNotes; }
+  std::string monitorLine() const { return fMonSent; }  // tests
   bool recording() const { return fRec != RecOff; }
   std::function<void()> onRecording;  // a recording begins or ended (the metronome follows)
   // task NGP8 (rec.computer): how the next recording goes; reset after it ends
@@ -116,7 +138,33 @@ class FileServices {
   ui::ArrangeScreen* fArr;
   std::unique_ptr<Exporter> fExp;
   enum Rec { RecOff, RecStarting, RecOn, RecStopping } fRec = RecOff;
-  std::vector<std::pair<std::string, int>> fRecTracks;  // take id -> track index (-1 = a new track)
+  // ---- record.cpp
+  class RecTick;  // the frame clock wakes it (record.cpp)
+  void installRecord();
+  void installSound();                  // sound_keep.cpp: Capture's sound buffer
+  void uninstallSound();
+  std::string placeSound(const midiwin::SoundBuffer::Part& p, int track, double at);
+  bool onAudioTrack(int track) const;
+  void uninstallRecord();
+  void startNotes();
+  void recTick();                       // about 20 times a second while recording: the picture, the loop's passes
+  void writePass(bool final);
+  void endRecord(int audioTakes, int firstTrack, const std::string& err);
+  void placeTakes(const frame::Json& takes, int& n, int& first, std::string& err);
+  void drawTake(SkCanvas* c, const SkRect& area);
+  void resetOptions();
+  void recChanged();
+  std::vector<std::string> fRecAudio, fRecNotes;  // track ids of this recording ("new" = an audio track made with the take)
+  std::unique_ptr<ui::View> fTick;
+  NoteRec fNotes;
+  bool fSound = false;                            // a take holds more than exact silence
+  song::Song* fRecSong = nullptr;                 // the song it goes into
+  bool fWasPlaying = false, fHeardPlay = false;   // it played before Record; playback has begun since
+  int fPass = 0, fTakes = 0;
+  bool fLoopOn = false, fPunch = false;
+  double fLoopA = 0, fLoopB = 0;
+  double fDrawnTo = 0;
+  std::string fMonSent;                           // the monitor list the engine has
 };
 
 // the pictures a .421 carries at its front: {"preview/icon.png" 512x512, "preview/wide.png" 1280x720}: the song's name,

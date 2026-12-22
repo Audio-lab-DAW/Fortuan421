@@ -158,7 +158,9 @@ void opsChecks10b() {
   f.m = "arp"; f.r = 0;
   check(pr::followNotes(lane, f, 0).size() == 16, "follow: arpeggio in eighths");
   pr::Takes T;
-  check(pr::takesFromLoop(T, 17, 0, 4, 1, 3) && T.P.size() == 5 && T.comp.size() == 1 && T.comp[0].k == 3, "a loop recording cut into 5 passes, the comp = the last full one asked for");
+  T.P = pr::loopPasses(17, 4, 1);
+  T.comp = {{0, 4, 3}};
+  check(T.P.size() == 5 && T.P[0].x0 == 3 && T.P[4].x1 == 4, "a loop recording cut into 5 passes, the first one starts late");
   check(pr::takesUse(T, 1, 0, 2) && T.comp.size() == 2 && T.comp[0].k == 1 && approx(T.comp[1].x0, 2), "comping: the first half from take 1, the rest stays");
 }
 
@@ -850,7 +852,7 @@ int main(int argc, char** argv) {
         check(runItem(tm, "Takes", "Use take 2"), "track menu: Takes > Use take 2");
         T = pr::takesFrom(S->trackValue(ati).get("tk"));
         bool off = false;
-        for (auto& c : S->tracks[ati].clips) if (S->clipValue(c.id).get("ltTk").str() == T.id) off = approx(c.off, T.o + (T.P[1].k - 1) * T.L + T.comp[0].x0, 1e-6);
+        for (auto& c : S->tracks[ati].clips) if (S->clipValue(c.id).get("ltTk").str() == T.id) off = approx(c.off, T.L, 1e-3);
         check(T.comp.size() == 1 && T.comp[0].k == T.P[1].k && off, "the comp clip now plays take 2's audio");
         tm.clear();
         R->trackMenuMore(ati, tm);

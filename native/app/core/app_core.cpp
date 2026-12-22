@@ -132,7 +132,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->toggleTrack(t, k);
     if (song::Song* s = fArr->song()) fDevices->setTracks(s->value().get("tracks"));
   };
-  fDevices->record = [this] { fFrame->cmds.run("transport.record"); };
+  fDevices->record = [this] { fFrame->cmds.run("rec.arm"); };
+  fDevices->armed = [this] { song::Song* s = fArr->song(); return s && fDevTrack >= 0 && fDevTrack < (int)s->tracks.size() && fArr->armed(s->tracks[(size_t)fDevTrack].id); };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
@@ -215,7 +216,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
-  fArr->moreLive = [this](std::vector<std::string>& ids) { fCtlModel->liveTracks(ids); };
+  fCtlModel->onRecording = [this] { return fFiles2->recording(); };
+  fCtlModel->onRecord = [this] { fFiles2->toggleRecord(); };
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
@@ -234,6 +236,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
                       "Samples: your folders, Find similar, Fits this song");
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
+  fArr->onArmed = [this, monitor = fArr->onArmed] { if (monitor) monitor(); fDevices->invalidate(); };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states
   fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };

@@ -113,6 +113,9 @@ struct InputStream {
     void stop();
 };
 uint32_t defaultInputDevice();
+// The system's microphone permission for this app: 1 = allowed, 0 = not asked yet, -1 = refused (the input would be silent).
+// ask = the system shows its question now when it has not been asked. Always 1 where there is no such question.
+int micAccess(bool ask);
 // task NGP8 (rec.computer): the computer's own sound as an input: what every program plays (YouTube, another app). Windows:
 // WASAPI loopback of the default output; macOS 14.2 and later: a Core Audio process tap (all processes, not muted) in a private
 // aggregate device, made at start and removed at stop (the system asks the person once: Screen & System Audio Recording); the

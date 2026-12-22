@@ -327,7 +327,10 @@ static void render(void*, float** out, int, int frames) {
         uint64_t w = E.mrW.load(std::memory_order_relaxed);
         for (int i = 0; i < frames; i++) { const size_t k = (size_t)(w + i) & (Eng::MRN - 1); E.mrL[k] = out[0][i]; E.mrR[k] = out[1][i]; }
         E.mrW.store(w + (uint64_t)frames, std::memory_order_release);
-        NPR.push(out[0], out[1], frames);   // task NP 26: the sound buffer, at the meters' point (before listening and click)
+        {   // task RECB: with the beat at the block's end, so a kept part lands where it was heard
+            const long long pb = E.outPub.load(std::memory_order_relaxed); const double fb = E.outFpb.load(std::memory_order_relaxed);
+            NPR.feed(0, out[0], out[1], frames, E.playing.load(std::memory_order_relaxed) && pb >= 0 && fb > 0 ? ((double)(pb + frames) - E.graphLead.load(std::memory_order_relaxed)) / fb : NAN);
+        }   // task NP 26: the sound buffer, at the meters' point (before listening and click)
         NPL.process(out[0], out[1], frames, E.rate.load());   // task NP 15b: after the meters' samples, as the web's MON
         PWK.mix(out[0], out[1], frames);   // task PW 5: the click, past the meters and the listening stage (as the web click)
         NPC.mix(out[0], out[1], frames);   // task NP 29: the count-in's clicks, at the same point

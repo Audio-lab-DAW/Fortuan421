@@ -108,6 +108,7 @@ static std::string openDevice(const Msg& m) {
     E.deepBits = deepestIntegerBits(want, deviceInfo(want).rate, E.deepMixable.load());
     if (m.has("buffer")) { uint32_t now = 0; std::string e; if (!setDeviceBuffer(want, (uint32_t)m.num("buffer"), now, e)) notes += "buffer not set, the device runs " + std::to_string(now) + " frames; "; }
     E.rate = deviceInfo(want).rate;
+    if (NPR.sec() > 0 && NPR.from.load() == 0) NPR.set(NPR.sec(), E.rate.load());   // task RECB: the sound buffer at the device's rate
     if (E.source.load() == 3) E.rateOk = E.pageRate.load() == E.rate.load();   // another device or rate: the contract is checked again
     if (E.graph && E.graph->sr != E.rate.load() && !E.projPath.empty()) notes += "project reloaded at the device's rate: " + loadProject(E.projPath) + "; ";   // task NB
     resetCounters();

@@ -68,6 +68,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     T("midi.clickPlay", "Click while the song plays", true, "", "metronome"),
     T("midi.clickRec", "Click while recording", true, "", "metronome"),
     T("midi.clickCount", "Click during the count-in", true, "", "metronome"),
+    H("Recording notes"),
+    T("midi.recQuantize", "Quantize while recording", false, "Uses the piano roll's Quantize settings. Back to played timing undoes it", "record quantise snap input"),
   });
   // Capture rows come from the Capture window (midiwin/, settings_schema.cpp); here they get the page's labels
   if (R* r = row(t, "midi.capPlace")) r->label = "Place it";
