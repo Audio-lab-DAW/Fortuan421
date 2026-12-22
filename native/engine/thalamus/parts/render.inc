@@ -166,7 +166,7 @@ static void renderProject(float* L, float* R, int frames) {
             for (auto& n : g->nodes) if (n.inst) {
                 E.liveHeldN -= n.npClear();
                 for (int k = 0; k < 128; k++) n.liveHeld[k] = 0;
-                n.inst->allNotesOff(0); n.chordClear(); n.inst->control(1, 1, 0);
+                n.inst->allNotesOff(0); n.chordClear(); n.inst->ctl(1, 1, 0);
             }
             g->clearDelays();
         }

@@ -140,7 +140,7 @@ struct BusNode {
         if (k < 0) { npMainP[ch] = (int8_t)p; nOn(0, p, v, -1, Q, srr); return !was; }
         NpLv& x = npLv[k];
         if (x.sync || x.quiet > 0) npLvSync(*this, x);
-        x.inst->control(4, 0, 0); x.inst->noteOn(0, p, v, -1); NOTE_TAP.put(tapId, p, v, 0);
+        x.inst->ctl(4, 0, 0); x.inst->noteOn(0, p, v, -1); NOTE_TAP.put(tapId, p, v, 0);
         x.ch = ch; x.pitch = p; x.held = true; x.g = x.gT = 1.f; x.quiet = 0; x.age = ++npAge;
         return !was;
     }
@@ -151,11 +151,11 @@ struct BusNode {
         if (npMainP[ch] >= 0) { nOff(0, npMainP[ch], Q); npMainP[ch] = -1; return true; }
         return false;
     }
-    void npBend(int ch, double st) { ch &= 15; for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->control(4, 0, std::max(-48.0, std::min(48.0, st))); return; } }
+    void npBend(int ch, double st) { ch &= 15; for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->ctl(4, 0, std::max(-48.0, std::min(48.0, st))); return; } }
     void npPress(int ch, double q) { ch &= 15; q = std::max(0.0, std::min(1.0, q)); for (auto& x : npLv) if (x.held && x.ch == ch) { x.gT = (float)(q * q); return; } }
     int npClear() {   // the held keys that ended
         int k = 0;
-        for (auto& x : npLv) { if (x.held) k++; x.inst->allNotesOff(0); x.inst->control(4, 0, 0); x.held = false; x.ch = -1; x.gT = 1.f; }
+        for (auto& x : npLv) { if (x.held) k++; x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.held = false; x.ch = -1; x.gT = 1.f; }
         for (auto& p : npMainP) if (p >= 0) { k++; p = -1; }
         return k;
     }
@@ -252,7 +252,7 @@ struct BusNode {
                     for (int i = 0; i < n; i++) if (hv > 0) { nOn(off, h[i], hv, -1, Q, sr); sgH[i] = h[i]; } } }
             else if (kind == 1) { nOff(off, pitch, Q); if (sgHeld == pitch) sgHeld = -1;
                 for (int& hx : sgH) if (hx >= 0) { nOff(off, hx, Q); hx = -1; } }
-            else { if (!inst->control(4, 0, v)) inst->control(2, 0, std::max(-1.0, std::min(1.0, v / 2))); sgBent = v != 0; }
+            else { if (!inst->ctl(4, 0, v)) inst->ctl(2, 0, std::max(-1.0, std::min(1.0, v / 2))); sgBent = v != 0; }
         };
         const bool listen = sg && monIn && monOn && !monAdd;
         if (!listen) {
@@ -686,8 +686,8 @@ struct BusGraph {
             n.notePos = k; n.inst->allNotesOff(0); n.chordClear();   // task NB FX run 48
             for (auto& x : n.nx) {   // task NP 3: the expression lanes jump too; their bend and controllers as they stand at the frame
                 size_t q = 0; while (q < x.notes.size() && x.notes[q].frame < (long)frame) q++;
-                x.pos = q; x.inst->allNotesOff(0); x.inst->control(4, 0, 0); x.inst->control(1, 1, 0); x.gk = 0;
-                for (size_t j = 0; j < q; j++) if (x.notes[j].on == 2) x.inst->control(x.notes[j].ctl, x.notes[j].pitch, x.notes[j].vel);
+                x.pos = q; x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.inst->ctl(1, 1, 0); x.gk = 0;
+                for (size_t j = 0; j < q; j++) if (x.notes[j].on == 2) x.inst->ctl(x.notes[j].ctl, x.notes[j].pitch, x.notes[j].vel);
             }
             // alengine 0.19: the clip lanes' bend and controllers as they stand at the frame (the last value of each)
             bool any = false; for (auto& e : n.notes) if (e.on == 2) { any = true; break; }
@@ -698,11 +698,11 @@ struct BusGraph {
                 bool dup = false; for (int q = 0; q < ns; q++) if (seen[q][0] == e.ctl && seen[q][1] == e.pitch) { dup = true; break; }
                 if (dup) continue;
                 if (ns < 16) { seen[ns][0] = e.ctl; seen[ns][1] = e.pitch; ns++; }
-                n.inst->control(e.ctl, e.pitch, e.vel);
+                n.inst->ctl(e.ctl, e.pitch, e.vel);
             }
             bool pb = false, mw = false; for (int q = 0; q < ns; q++) { if (seen[q][0] == 2) pb = true; if (seen[q][0] == 1 && seen[q][1] == 1) mw = true; }
-            if (!pb) n.inst->control(2, 0, 0);
-            if (!mw) n.inst->control(1, 1, 0);
+            if (!pb) n.inst->ctl(2, 0, 0);
+            if (!mw) n.inst->ctl(1, 1, 0);
         }
     }
 
@@ -857,7 +857,7 @@ struct BusGraph {
                 const NoteEv& e = nd.notes[nd.notePos++];
                 const int off = (int)std::max(0L, e.frame - (long)pos);
                 if (nd.instByp) continue;
-                if (e.on == 2) nd.inst->control(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOn(off, e.pitch, e.vel, e.len, Q, sr); else nd.nOff(off, e.pitch, Q);   // task NB FX run 48: through the Chord
+                if (e.on == 2) nd.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOn(off, e.pitch, e.vel, e.len, Q, sr); else nd.nOff(off, e.pitch, Q);   // task NB FX run 48: through the Chord
             }
             if (!nd.instByp) nd.singRun(monIn, monCh, monStride, Q, sr, w[3]);   // task SNG3: the Sing device's notes
             if (!nd.instByp) nd.noteFxRun(ctx, sr, Q, pos, !liveOnly);   // the Arpeggiator, MIDI Toolkit and Bouncy Notes
@@ -886,7 +886,7 @@ struct BusGraph {
                         x.stopped = false;
                         while (x.pos < x.notes.size() && x.notes[x.pos].frame < (long)(pos + Q)) {
                             const NoteEv& e = x.notes[x.pos++]; const int off = (int)std::max(0L, e.frame - (long)pos);
-                            if (e.on == 2) x.inst->control(e.ctl, e.pitch, e.vel); else if (e.on) { x.inst->noteOn(off, e.pitch, e.vel, e.len); NOTE_TAP.put(nd.tapId, e.pitch, e.vel, e.len > 0 ? e.len / sr : 0); } else { x.inst->noteOff(off, e.pitch); NOTE_TAP.put(nd.tapId, e.pitch, 0, 0); }
+                            if (e.on == 2) x.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) { x.inst->noteOn(off, e.pitch, e.vel, e.len); NOTE_TAP.put(nd.tapId, e.pitch, e.vel, e.len > 0 ? e.len / sr : 0); } else { x.inst->noteOff(off, e.pitch); NOTE_TAP.put(nd.tapId, e.pitch, 0, 0); }
                         }
                     }
                     if (sync) x.inst->setOutDb(nd.inst->outDb());
@@ -1017,19 +1017,44 @@ struct BusGraph {
         }
     }
 
+    // an export: the nodes nobody can hear are not rendered (a stem's scene holds the whole song with the other tracks at volume 0).
+    // moves[i] = 1: something moves node i's volume; ties: {a, b} = b also needs a (a modulator that listens to it)
+    std::vector<uint8_t> unheard;
+    void skipUnheard(const std::vector<uint8_t>& moves, const std::vector<std::pair<int, int>>& ties) {
+        const size_t N = nodes.size(); std::vector<uint8_t> need(N, 0);
+        auto loud = [&](int k) { return nodes[(size_t)k].vol != 0 || moves[(size_t)k]; };
+        auto hear = [&](const std::vector<BusConn>& in) { for (auto& c : in) if (c.pre || c.aux >= 0 || loud(c.from)) need[(size_t)c.from] = 1; };
+        hear(masterIn);
+        for (bool more = true; more;) {
+            const std::vector<uint8_t> was = need;
+            for (size_t i = 0; i < N; i++) if (need[i]) {
+                BusNode& n = nodes[i]; hear(n.in);
+                for (auto& k : n.keys) if (n.keyPre(k.first) || loud(k.second)) need[(size_t)k.second] = 1;
+                for (auto& k : n.kinSlots) need[(size_t)k.second] = 1;
+            }
+            for (size_t i = 0; i < N; i++) for (auto& f : nodes[i].fol) if (need[(size_t)(f - nodes.data())]) need[i] = 1;   // its notes play another track's instrument
+            for (auto& t : ties) if (t.first >= 0 && t.second >= 0 && need[(size_t)t.second]) need[(size_t)t.first] = 1;
+            more = was != need;
+        }
+        unheard.assign(N, 0); size_t k = 0;
+        for (size_t i = 0; i < N; i++) if (!need[i]) { unheard[i] = 1; k++; std::fill(nodes[i].oL.begin(), nodes[i].oL.end(), 0.f); std::fill(nodes[i].oR.begin(), nodes[i].oR.end(), 0.f); }
+        if (!k) unheard.clear();
+    }
+
     // one quantum (quantum frames) at the absolute frame pos, into outL/outR (task NB: the live engine calls this
     // at any position; render() below calls it from 0, giving exactly the same bits as before)
     // pool (an export): the nodes on up to `threads` threads, the same bits
     void renderQuantum(size_t pos, float* outL, float* outR, NodePool* pool = nullptr, int threads = 1) {
         const int Q = quantum;
         if (poolFits(pool, threads)) {
-            PoolJob j{this, pos, true, monIn}; pool->run(jobs, nullptr, poolRun, &j, threads);
+            PoolJob j{this, pos, true, monIn}; pool->run(jobs, unheard.empty() ? nullptr : unheard.data(), poolRun, &j, threads);
             ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);
             mixMaster(Q, ownL.data(), ownR.data(), outL, outR); return;
         }
         float* w[8] = {wL.data(), wR.data(), wtL.data(), wtR.data(), wvL.data(), wvR.data(), wsL.data(), wsR.data()};
         ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);   // task NB tempo
-        if (pool) for (int ni : topo) timedNode(ni, pos, w, monIn, true); else   // still measured: it may get dearer
+        if (!unheard.empty()) { for (int ni : topo) if (!unheard[(size_t)ni]) timedNode(ni, pos, w, monIn, true); }
+        else if (pool) for (int ni : topo) timedNode(ni, pos, w, monIn, true); else   // still measured: it may get dearer
         for (int ni : topo) liveNode(ni, pos, w, ownL.data(), ownR.data(), monIn);
         mixMaster(Q, ownL.data(), ownR.data(), outL, outR);
     }

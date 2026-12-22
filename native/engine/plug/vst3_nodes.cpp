@@ -132,6 +132,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
 
 class VstInstrument : public inst::Instrument {
 public:
+    bool restsExact() const override { return false; }   // a plug-in may play by itself
     explicit VstInstrument(std::shared_ptr<PluginInstance> p) : p_(std::move(p)) { notes_.reserve(kMaxEvents); }
     const std::vector<inst::ParamInfo>& params() const override { static const std::vector<inst::ParamInfo> none; return none; }
     void setJson(const JValue&) override {}

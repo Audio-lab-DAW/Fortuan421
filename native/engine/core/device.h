@@ -12,6 +12,7 @@
 // So a device exposes its settings (set) and its meter values (meters) and nothing about drawing.
 #pragma once
 #include <algorithm>
+#include <cstdlib>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -228,6 +229,7 @@ public:
     bool tailAsleep() const { const double ts = p_->tailSleepSec(); return ts > 0 && (p_->worklet() ? q_ : tq_) > std::max(3.0, ts) * sr_; }   // task NB 1.21
     long catchUpFrames() const { return catchUp_; }
     long catchUpNonZero() const { return catchUpNZ_; }
+    static bool never() { static const bool off = std::getenv("AL_REST_OFF") != nullptr; return off; }   // for the check only: nothing sleeps
     static constexpr int kMaxWin = 4096;
     int win() const { return std::max(1, std::min(kMaxWin, ctx_.quantum)); }
 
@@ -237,7 +239,7 @@ private:
         if (off == 0) {
             winSilent_ = true; winQuiet_ = true; winRan_ = false; pend_ = 0;
             const bool ros = p_->runsOnSilence(); const double ts = ros ? p_->tailSleepSec() : 0;   // task NB 1.21: a tail that is over sleeps too
-            mayskip_ = ts > 0 ? (q_ + W > std::max(3.0, ts) * sr_) : (!ros && (q_ + W > sr_ * 3));
+            mayskip_ = never() ? false : ts > 0 ? (q_ + W > std::max(3.0, ts) * sr_) : (!ros && (q_ + W > sr_ * 3));
         }
         bool sil = true;
         for (int i = 0; i < m && sil; i++) if (L[i] != 0 || R[i] != 0) sil = false;

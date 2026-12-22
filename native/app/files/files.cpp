@@ -324,9 +324,18 @@ void Exporter::next() {
   }
   const Job& j = fJobs[fAt];
   song::Engine::BounceJob b;
+  auto lanes = [&](const Job& x) { song::Song::AutoArgs a; a.only = x.only; return fSong.autoListJson(a); };  // a stem: no lane opens a muted track
   b.scene = j.only.empty() ? fSong.sceneJson(fES.rate, fSong.audioDir()) : fSong.sceneJsonOnly(fES.rate, fSong.audioDir(), j.only);
-  { song::Song::AutoArgs a; a.only = j.only; b.autoList = fSong.autoListJson(a); }  // a stem: no lane opens a muted track
-  b.out = fWork + "/bounce.wav";
+  b.autoList = lanes(j);
+  b.out = bounceFile(0);
+  // stems are made side by side, one on each core but one. A plug-in has one copy in the whole app: then one after the other
+  fN = 1;
+  const size_t side = std::clamp<size_t>(std::thread::hardware_concurrency(), 2, 9) - 1;
+  if (!j.only.empty() && b.scene.find("\"vst3\"") == std::string::npos)
+    for (; fN < side && fAt + fN < fJobs.size(); ++fN) {
+      const Job& x = fJobs[fAt + fN];
+      b.more.push_back({fSong.sceneJsonOnly(fES.rate, fSong.audioDir(), x.only), bounceFile(fN), lanes(x)});
+    }
   b.from = fFrom;
   b.to = fTo;
   b.tail = fES.tail;
@@ -344,48 +353,62 @@ void Exporter::bounced(bool ok, const std::string& res) {
   fState = Processing;
   fWorkDone = false;
   if (fWorker.joinable()) fWorker.join();
-  const Job j = fJobs[fAt];
+  std::vector<Job> js(fJobs.begin() + (long)fAt, fJobs.begin() + (long)(fAt + fN));
+  std::vector<std::string> srcs;
+  for (size_t k = 0; k < fN; ++k) srcs.push_back(bounceFile(k));
   const ExportSettings es = fES;
-  const std::string src = fWork + "/bounce.wav";
-  const bool mainFile = j.only.empty();
   const long long seed = fSong.exportSeed();
-  fWorker = std::thread([this, j, es, src, mainFile, seed] {
-    Pcm pcm;
-    std::string err;
-    bool ok = readAudio(src, pcm, err);
-    std::error_code ec;
-    fs::remove(src, ec);
-    if (ok) {
-      PostOpts po;
-      // the loudness target and normalise act on the song only: stems keep their share of the mix
-      po.lufsTarget = mainFile ? es.lufs : 0;
-      po.normalizePeak = mainFile ? es.normPeak : 1;
-      po.limiter = es.limiter && mainFile;
-      po.ceiling = es.ceiling;
-      PostReport r = postProcess(pcm, po);
-      WriteOpts wo;
-      wo.format = es.format;
-      wo.bits = es.bits;
-      wo.mp3Kbps = es.mp3Kbps;
-      wo.dither = es.dither != "off";
-      wo.shape = es.dither == "shaped";
-      wo.flacBest = es.flacBest;
-      // the dither's noise: the song's own, or another one each time
-      if (seed != 1) wo.seed = seed < 0 ? std::random_device{}() | 1u : (uint32_t)(seed * 2654435761u) | 1u;
-      ok = writeAudio(j.out, pcm, wo, err);
-      if (ok && mainFile && es.report) {
-        std::string t = reportText("Fortuan export report", r, fs::path(j.out).filename().string());
-        FILE* f = std::fopen((fs::path(j.out).replace_extension("").string() + " report.txt").c_str(), "wb");
-        if (f) { std::fwrite(t.data(), 1, t.size(), f); std::fclose(f); }
+  fWorker = std::thread([this, js, es, srcs, seed] {
+    // one file: read, finished and written; "" = done, else what went wrong
+    auto write = [&](size_t k) -> std::string {
+      const Job& j = js[k];
+      const std::string& src = srcs[k];
+      const bool mainFile = j.only.empty();
+      Pcm pcm;
+      std::string err;
+      bool ok = readAudio(src, pcm, err);
+      std::error_code ec;
+      fs::remove(src, ec);
+      if (ok) {
+        PostOpts po;
+        // the loudness target and normalise act on the song only: stems keep their share of the mix
+        po.lufsTarget = mainFile ? es.lufs : 0;
+        po.normalizePeak = mainFile ? es.normPeak : 1;
+        po.limiter = es.limiter && mainFile;
+        po.ceiling = es.ceiling;
+        PostReport r = postProcess(pcm, po);
+        WriteOpts wo;
+        wo.format = es.format;
+        wo.bits = es.bits;
+        wo.mp3Kbps = es.mp3Kbps;
+        wo.dither = es.dither != "off";
+        wo.shape = es.dither == "shaped";
+        wo.flacBest = es.flacBest;
+        // the dither's noise: the song's own, or another one each time
+        if (seed != 1) wo.seed = seed < 0 ? std::random_device{}() | 1u : (uint32_t)(seed * 2654435761u) | 1u;
+        ok = writeAudio(j.out, pcm, wo, err);
+        if (ok && mainFile && es.report) {
+          std::string t = reportText("Fortuan export report", r, fs::path(j.out).filename().string());
+          FILE* f = std::fopen((fs::path(j.out).replace_extension("").string() + " report.txt").c_str(), "wb");
+          if (f) { std::fwrite(t.data(), 1, t.size(), f); std::fclose(f); }
+        }
+        if (ok && mainFile) {
+          char b[160];
+          std::snprintf(b, sizeof b, "%.1f LUFS, true peak %.1f dBTP", r.after.integrated, r.after.truePeak);
+          fWorkErr = b;
+        }
       }
-      if (ok && mainFile) {
-        char b[160];
-        std::snprintf(b, sizeof b, "%.1f LUFS, true peak %.1f dBTP", r.after.integrated, r.after.truePeak);
-        fWorkErr = b;
-      }
-    }
-    fWorkOk = ok;
-    if (!ok) fWorkErr = err;
+      return ok ? "" : j.out + ": " + (err.empty() ? "it did not work" : err);
+    };
+    std::atomic<size_t> next{0};
+    std::vector<std::string> errs(js.size());
+    auto work = [&] { for (size_t k; (k = next++) < js.size();) errs[k] = write(k); };
+    std::vector<std::thread> team;
+    for (size_t t = 1; t < std::min<size_t>({js.size(), 4, std::max(1u, std::thread::hardware_concurrency())}); ++t) team.emplace_back(work);  // at most 4: each holds its whole file in memory
+    work();
+    for (auto& t : team) t.join();
+    fWorkOk = true;
+    for (auto& e : errs) if (!e.empty() && fWorkOk) { fWorkOk = false; fWorkErr = e; }
     fWorkDone = true;
   });
 }
@@ -432,10 +455,11 @@ void Exporter::poll() {
   if (fState == Processing && fWorkDone.load()) {
     fWorker.join();
     fState = Idle;
-    if (!fWorkOk) { finish(false, "Could not write " + fJobs[fAt].out + ": " + fWorkErr); return; }
-    fWritten.push_back(fJobs[fAt].out);
+    if (!fWorkOk) { finish(false, "Could not write " + fWorkErr); return; }
+    for (size_t k = 0; k < fN; ++k) fWritten.push_back(fJobs[fAt + k].out);
     if (fJobs[fAt].only.empty()) fSummary = fWorkErr;
-    ++fAt;
+    fAt += fN;
+    fN = 1;
     next();
   }
 }
@@ -450,15 +474,17 @@ void Exporter::finish(bool ok, const std::string& msg) {
 double Exporter::progress() const {
   if (fJobs.empty()) return 0;
   double part = fState == Bouncing ? 0.8 * std::clamp(fEngine.bounceProgress(), 0.0, 1.0) : fState == Processing ? 0.9 : 0;
-  return std::min(1.0, (fAt + part) / (double)fJobs.size());
+  return std::min(1.0, (fAt + part * fN) / (double)fJobs.size());
 }
 
 std::string Exporter::status() const {
   if (!busy()) return fSummary;
   char b[200];
   const Job& j = fJobs[std::min(fAt, fJobs.size() - 1)];
-  std::snprintf(b, sizeof b, "%s %s (%zu of %zu) · %d%%", fState == Bouncing ? "Rendering" : "Writing", j.name.c_str(), fAt + 1,
-                fJobs.size(), (int)std::round(progress() * 100));
+  const char* what = fState == Bouncing ? "Rendering" : "Writing";
+  const int pct = (int)std::round(progress() * 100);
+  if (fN > 1) std::snprintf(b, sizeof b, "%s %zu to %zu of %zu at once · %d%%", what, fAt + 1, fAt + fN, fJobs.size(), pct);
+  else std::snprintf(b, sizeof b, "%s %s (%zu of %zu) · %d%%", what, j.name.c_str(), fAt + 1, fJobs.size(), pct);
   return b;
 }
 
