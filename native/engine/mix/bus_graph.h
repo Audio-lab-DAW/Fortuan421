@@ -987,12 +987,12 @@ struct BusGraph {
                 if (monIn && nd.monOn && !nd.monAdd) {   // task NP 25: not in mode "add"
                     const bool k0 = nd.monC0 < monCh, k1 = nd.monC1 < monCh && nd.monC1 != nd.monC0; float* x = w[2];
                     for (int i = 0; i < Q; i++) { const float* f = monIn + (size_t)i * monStride; x[i] = k0 && k1 ? .5f * (f[nd.monC0] + f[nd.monC1]) : k0 ? f[nd.monC0] : k1 ? f[nd.monC1] : 0.f; }
-                    nd.inst->input(x, Q); nd.instIn = true;
+                    nd.inst->inputLive(true); nd.inst->input(x, Q); nd.instIn = true;
                 } else if (!liveOnly && (nd.hasSrc || !nd.aclips.empty())) {   // ---- task NB 1.33 (PHY2's NB needs): Effect mode on an
                     // audio track: the track's own sound (its audio clips or its buffer), mono, is the listening instrument's input
                     nbTrackAudio(nd, L, R, Q, pos); float* x = w[2];
                     for (int i = 0; i < Q; i++) { x[i] = .5f * (L[i] + R[i]); L[i] = R[i] = 0.f; }
-                    nd.inst->input(x, Q); nd.instIn = true;   // ---- end task NB 1.33 ----
+                    nd.inst->inputLive(false); nd.inst->input(x, Q); nd.instIn = true;   // ---- end task NB 1.33 ----
                 } else if (nd.instIn) { nd.inst->inputEnd(); nd.instIn = false; }
             }
             nd.inst->process(L, R, Q); }

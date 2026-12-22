@@ -79,9 +79,12 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 
 ## The microphone for instruments (`devices/voice.h`, `files/voice_in.*`)
 - Sing Synth: Listen. Mouth Kit: Listen, Plays (its own pads or another instrument track), Teach / Forget per pad. Cortex: Microphone
-  box on the Sound tab (Input, Channel, Test, Listen). One Sing Synth and one Mouth Kit listen at a time.
+  box on the Sound tab (Input, Channel, Test, Microphone on / off). One Sing Synth and one Mouth Kit listen at a time.
 - `VoiceIn` (owned by `FileServices`) keeps which tracks listen and puts them into the engine's input list (`syncMonitor`, mode
   "in"). The engine finds pitch and hits, plays, and answers with lines `{"ev":"vxs"...}` / `{"ev":"vxk"...}` -> `Engine::onVoice`.
+- Cortex listens from the start (`inst.src` "Audio", what a new one has; "MIDI" = switched off) and its notes play beside it. A new
+  one opens the input at once, one in a song that is only opened when its device shows. Presets leave `src` alone. While macOS still
+  asks for the microphone the input stays closed (`waits()`), because an input opened before the answer stays silent.
 - The pictures get a `VoiceLive*` (`PicArgs::voice`); it wakes 30 times a second only while something listens or is tested.
 - Arming a Sing Synth or Mouth Kit turns Listen on; what it plays goes into the take through `midiwin::hub().onNote`.
 - Taught hits are the user's, not the song's: preference `voice.mouthKit`. The song keeps `inst.tgt` (track the kit plays).

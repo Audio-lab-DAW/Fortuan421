@@ -1284,7 +1284,7 @@ void DevicePanel::buildMic(View* page) {
   View* row = sec->add<View>();
   row->row().gap(4);
   addVoice(row, VoiceAsk::Test, "Test", "Opens the input for 8 seconds and shows its level");
-  addVoice(row, VoiceAsk::Listen, "Listen", "Cortex plays from this input. Press it again and the notes play it");
+  addVoice(row, VoiceAsk::Listen, "Microphone on", "What you sing, hum or play into the microphone plays Cortex. Notes play it too. Click to switch the microphone off or on");
   fMicLevel = sec->add<MicLevel>();
   fMicLevel->height(8).alignSelf(3);
   fMicLine = sec->add<Label>("", 0, Label::Mut);
@@ -1309,7 +1309,7 @@ void DevicePanel::voiceChanged(bool shows) {
   for (auto& [what, b] : fVoice) {
     switch (what) {
       case VoiceAsk::Listen:
-        b->setText(v->on ? "Listening" : "Listen");
+        b->setText(fD.type == "cortex" ? (v->on ? "Microphone on" : "Microphone off") : v->on ? "Listening" : "Listen");
         b->setOn(v->on);
         break;
       case VoiceAsk::Teach:
