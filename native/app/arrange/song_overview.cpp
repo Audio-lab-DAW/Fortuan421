@@ -177,6 +177,7 @@ void SongOverview::open(bool zoomed) {
     fSy = first * fRh - (top - kTop);
     // the song's start and the first track stay at the edge where they were
     if (v.x0 >= 0) fX0 = std::max(fX0, -kEdge / fPpb);
+    if (v.x0 >= fS->song()->endBeat) fX0 = -kEdge / fPpb;  // the view was past the song's end: show the song
     if (v.y0 >= 0) fSy = std::max(fSy, 0.f);
     fMinPpb = std::min({fPpb * 0.75, fit * 0.9, fPpb * 0.95 * room / (n * fRh)});  // out until the whole song fits, no further
     fLeaveAt = fPpb;
