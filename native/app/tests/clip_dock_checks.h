@@ -221,7 +221,7 @@ void testDock(Rig& R) {
     R.click("Compressor");
     R.settle();
     check(cd("c1", "fx").size() == 2 && look("device comp"), "a second device joins the chain");
-    if (ui::View* c = look("device comp")) if (ui::View* bin = Rig::find(c, "Remove")) {
+    if (ui::View* c = look("device comp")) if (ui::View* bin = Rig::find(c, "Remove this device")) {
       show(bin);
       const SkRect r = bin->winRect();
       R.clickAt(r.centerX(), r.centerY());

@@ -16,6 +16,7 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkPixmap.h"
 #include "include/core/SkStream.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
@@ -50,6 +51,11 @@ struct TestHost : Host {
   Cursor cursor = Cursor::Arrow;
   int cursorSets = 0;
   void setCursor(Cursor c) override { cursor = c; ++cursorSets; }
+  int reduce = -1, dimFlash = -1;
+  double later = -1;
+  int reduceMotion() override { return reduce; }
+  int dimFlashing() override { return dimFlash; }
+  void callLater(double s) override { later = s; }
 };
 
 const char* kSong = R"({"bpm":120,"tracks":[
@@ -73,10 +79,14 @@ struct Rig {
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
   }
   ~Rig() { app->frame().shutdown(); }
-  void open() {
+  void openText(const std::string& file) {
+    std::ifstream f(file);
+    open(std::string(std::istreambuf_iterator<char>(f), {}));
+  }
+  void open(const std::string& json = kSong) {
     fm::Value v;
     std::string err;
-    fm::json::read(kSong, v, err);
+    fm::json::read(json, v, err);
     auto s = std::make_unique<song::Song>();
     s->openValue(v, "Test");
     app->showArrangement(true);
@@ -384,6 +394,239 @@ void testPointer(Rig& r) {
   SkPngEncoder::Encode(&f, pm, {});
 }
 
+// the hint line, keys in tooltips, a little room around small buttons, areas
+void testHints(Rig& r) {
+  ui::ArrangeScreen* A = r.app->arrangement();
+  ui::Window& W = r.app->ui();
+  auto at = [&](SkPoint p, uint32_t mods = 0) { r.app->pointer({PointerEvent::Move, p.x(), p.y(), 0, 0, mods}); r.frame(); };
+  auto in = [&](View* v, SkPoint q) { const SkRect w = v->winRect(); return SkPoint{w.left() + q.x(), w.top() + q.y()}; };
+  auto hint = [&](const char* t) { return A->hintLine()->hint().find(t) != std::string::npos; };
+  ui::ArrTimeline* T = A->timeline();
+  const SkRect c = T->clipRect(0, 0);
+  at(in(T, {c.centerX(), c.bottom() - 12}));
+  check(hint("Shift: copy") && hint("Double-click"), "Hints: over a clip, what a drag and the keys do");
+  r.shot("hint-clip");
+  r.app->modifiers(kShift);
+  r.frame();
+  r.shot("hint-clip-shift");
+  r.app->modifiers(0);
+  at(in(T, {c.right() - 2, c.bottom() - 6}));
+  check(hint("length"), "Hints: a clip's lower edge changes its length");
+  at(in(T, {c.right() - 2, c.top() + 20}));
+  check(hint("repeat"), "Hints: a clip's upper edge repeats it");
+  // the song's setting row switches it off
+  r.app->frame().prefs.set("general.hints", frame::Json(false));
+  at(in(T, {c.centerX(), c.bottom() - 12}));
+  check(A->hintLine()->hint().empty(), "Hints: Settings switches them off");
+  r.app->frame().prefs.set("general.hints", frame::Json(true));
+  ui::ArrHeaders* H = A->headers();
+  at(in(H, {H->volRect(0).centerX(), H->volRect(0).centerY()}));
+  check(hint("Volume"), "Hints: the volume box");
+  // a press three points beside the small Mute button still mutes
+  const SkRect m = H->buttonRect(0, 0);
+  const bool mute0 = A->song()->tracks[0].mute;
+  const SkPoint beside = in(H, {m.centerX(), m.top() - 3});
+  at(beside);
+  check(hint("Mute"), "Headers: the small buttons react a little outside their edge");
+  auto click = [&] {
+    r.app->pointer({PointerEvent::Down, beside.x(), beside.y(), 0, 1, 0});
+    r.app->pointer({PointerEvent::Up, beside.x(), beside.y(), 0, 1, 0});
+    r.frame();
+  };
+  click();
+  check(A->song()->tracks[0].mute != mute0, "Headers: a press beside M mutes");
+  click();
+  // the launcher over the arrangement: the hint goes with the view, without a move of the mouse
+  at(in(T, {c.centerX(), c.bottom() - 12}));
+  r.app->frame().cmds.run("view.clips");
+  r.settle();
+  check(A->hintLine()->hint().empty(), "Hints: gone with the view they spoke of");
+  r.app->frame().cmds.run("view.clips");
+  r.settle();
+  // the tooltip shows the key the command has now
+  frame::Registry& R = r.app->frame().cmds;
+  View* play = A->playButton();
+  at(in(play, {8, 8}));
+  r.settle(0.9);
+  check(W.tooltip() && W.tipText(play).find("(Space)") != std::string::npos && hint("(Space)"), "Tooltip: Play shows its key");
+  R.setKey("transport.play", Key::P, kShift, "");
+  at(in(T, {600, 300}));
+  at(in(play, {8, 8}));
+  check(hint("(Shift+P)"), "Tooltip: a changed key shows at once");
+  R.setKey("transport.play", Key::Space, 0, "");
+  at(in(T, {600, 300}));
+  // areas
+  A->focus();
+  r.frame();
+  check(W.activeArea() == A, "Areas: a click in the tracks makes them the active area");
+  r.app->showDevices(true);
+  r.settle();
+  r.key(Key::F6);
+  check(W.activeArea() == r.app->devicesDock(), "Areas: F6 jumps to the devices");
+  r.shot("area-devices");
+  r.key(Key::F6);
+  check(W.activeArea() == r.app->bottomBar(), "Areas: F6 again jumps to the transport");
+  r.key(Key::F6, kShift);
+  check(W.activeArea() == r.app->devicesDock(), "Areas: Shift+F6 goes back");
+  r.settle();
+  const uint64_t drawn = W.stats().framesDrawn;
+  r.settle(1);
+  check(W.stats().framesDrawn == drawn, "Hints and areas: nothing is drawn while nothing moves");
+  A->focus();
+  r.settle();
+}
+
+// the computer's Reduce motion, Night, OLED care, Focus
+void testComfort(Rig& r) {
+  ui::ArrangeScreen* A = r.app->arrangement();
+  ui::Window& W = r.app->ui();
+  Comfort& C = r.app->comfort();
+  auto& P = r.app->frame().prefs;
+  auto color = [&](float x, float y) { r.settle(0.5); SkBitmap b; b.allocN32Pixels(1, 1); r.surf->readPixels(b, (int)x, (int)y); return b.getColor(0, 0); };
+  auto num = [&](const char* k, double v) { P.set(k, frame::Json(v)); };
+  // the system's switches count until the advanced setting is off
+  r.host.reduce = r.host.dimFlash = 1;
+  r.app->systemLookChanged();
+  check(ui::Tween::instant && ui::calmFlash, "Motion: the computer's Reduce motion and Dim flashing lights are followed");
+  P.set("look.systemMotion", frame::Json(false));
+  check(!ui::Tween::instant && !ui::calmFlash, "Motion: the advanced setting switches that off");
+  P.set("look.systemMotion", frame::Json(true));
+  r.host.reduce = r.host.dimFlash = 0;
+  r.app->systemLookChanged();
+  check(!ui::Tween::instant && !ui::calmFlash, "Motion: the computer's switch counts at once");
+  // Night: the last copy to the screen only
+  const SkRect h = A->headers()->winRect();
+  const float px = h.left() + 9, py = h.top() + 60;
+  const SkColor day = color(px, py);
+  r.shot("comfort-off");
+  const uint64_t painted = W.stats().framesDrawn;
+  num("comfort.brightness", 50);
+  num("comfort.warmth", 0);
+  P.set("comfort.night", frame::Json(true));
+  const SkColor dark = color(px, py);
+  check(W.veiled() && std::abs((int)SkColorGetR(dark) - (int)SkColorGetR(day) / 2) <= 2 && std::abs((int)SkColorGetB(dark) - (int)SkColorGetB(day) / 2) <= 2, "Night: 50 % brightness halves every colour");
+  num("comfort.warmth", 100);
+  const SkColor warm = color(px, py);
+  check(SkColorGetB(warm) < SkColorGetB(dark) && std::abs((int)SkColorGetR(warm) - (int)SkColorGetR(dark)) <= 1, "Night: warmth takes the blue away");
+  check(W.stats().framesDrawn == painted, "Night: nothing is painted again for it");
+  num("comfort.brightness", 80);
+  num("comfort.warmth", 40);
+  r.settle(0.5);
+  r.shot("comfort-night");
+  int minute = 12 * 60;
+  C.minuteOfDay = [&] { return minute; };
+  P.set("comfort.nightWhen", frame::Json("clock"));
+  check(!C.night() && std::fabs(r.host.later - 9 * 3600) < 1, "Night: between two hours, it waits for the first one");
+  minute = 23 * 60;
+  check(C.night(), "Night: on past the first hour");
+  minute = 6 * 60 + 59;
+  check(C.night(), "Night: over midnight");
+  minute = 7 * 60;
+  check(!C.night(), "Night: off at the second hour");
+  P.set("comfort.night", frame::Json(false));
+  r.settle(0.5);
+  check(!W.veiled(), "Night: off, the picture is as it was");
+  // dim when idle
+  double clock = 1000;
+  C.clock = [&] { return clock; };
+  P.set("comfort.idleDim", frame::Json(true));
+  check(std::fabs(r.host.later - 600) < 1, "OLED care: it asks to be called in ten minutes, no frame is drawn for it");
+  clock += 300;
+  r.app->pointer({PointerEvent::Move, 700, 400, 0, 0, 0});
+  clock += 300;
+  r.app->timeUp();
+  check(!C.idle() && std::fabs(r.host.later - 300) < 1, "OLED care: a move in between starts the ten minutes again");
+  clock += 300;
+  r.app->timeUp();
+  r.settle(2.5);
+  check(C.idle() && W.veiled(), "OLED care: dark after ten minutes without input");
+  r.shot("comfort-idle");
+  r.app->pointer({PointerEvent::Move, 702, 400, 0, 0, 0});
+  r.settle(0.5);
+  check(!C.idle() && !W.veiled(), "OLED care: any input wakes it");
+  P.set("comfort.idleDim", frame::Json(false));
+  P.set("comfort.staticDim", frame::Json(true));
+  r.settle(0.5);
+  r.shot("comfort-static");
+  P.set("comfort.staticDim", frame::Json(false));
+  // Focus
+  r.app->showDevices(true);
+  r.settle();
+  const float top = A->timeline()->winRect().top();
+  frame::Registry& R = r.app->frame().cmds;
+  R.run("view.focus");
+  r.settle(0.5);
+  r.shot("comfort-focus");
+  check(r.app->devicesDock()->hidden() && A->timeline()->winRect().top() < top - 20 && !r.app->bottomBar()->hidden(), "Focus: only the arrangement, the transport and the Map");
+  R.run("view.focus");
+  r.settle(0.5);
+  check(!r.app->devicesDock()->hidden() && std::fabs(A->timeline()->winRect().top() - top) < 0.5f, "Focus: off, everything is back");
+}
+
+// the lit "Back to automation" button: every lane that is off, at once
+void testBack(const std::string& out, const std::string& tmp) {
+  Rig r(tmp + "/back", out);
+  std::ofstream(tmp + "/back.421") << R"({"bpm":120,"tracks":[
+ {"id":"t1","name":"Bass","color":"#7209b7","kind":"inst","vol":0.8,"inst":{"preset":"bass"},"fx":[],"lanes":["p:t:t1:vol"],"clips":[{"id":"c1","name":"Line","start":0,"len":8,"notes":[]}]},
+ {"id":"t2","name":"Pads","color":"#f72585","kind":"inst","vol":0.8,"inst":{"preset":"bass"},"fx":[],"lanes":["p:t:t2:vol"],"clips":[]}],
+ "pauto":{"t:t1:vol":[{"b":0,"v":0.2},{"b":16,"v":0.6}],"t:t2:vol":[{"b":0,"v":0.8},{"b":16,"v":0.4}]}})";
+  r.openText(tmp + "/back.421");
+  ui::ArrangeScreen* A = r.app->arrangement();
+  r.settle();
+  song::Song* S = A->song();
+  ui::Button* b = A->backButton();
+  check(S->lanesOff() == 0 && !b->on(), "Back to automation: dark while every lane plays");
+  r.shot("back-dark");
+  A->knobLaneOff("t:t1:vol", true);
+  A->knobLaneOff("t:t2:vol", true);
+  r.settle();
+  check(S->lanesOff() == 2 && b->on() && b->tip.find("2 lanes are off") != std::string::npos, "Back to automation: lit once lanes are off, and says how many");
+  r.shot("back-lit");
+  const size_t steps = S->history().undoSteps().size();
+  b->onClick();
+  r.settle();
+  check(S->lanesOff() == 0 && !b->on() && S->history().undoSteps().size() == steps + 1, "Back to automation: one press, one undo step, every lane plays");
+  A->undo();
+  r.settle();
+  check(S->lanesOff() == 2 && b->on(), "Back to automation: undo lights it again");
+}
+
+// empty places say what to do first
+void testEmpty(const std::string& out, const std::string& tmp) {
+  Rig r(tmp + "/empty", out);
+  std::ofstream(tmp + "/empty.421") << R"({"bpm":120,"tracks":[
+ {"id":"t1","name":"Bass","color":"#7209b7","kind":"inst","vol":0.8,"inst":{"preset":"bass"},"fx":[],"clips":[]},
+ {"id":"t2","name":"Vocals","color":"#f72585","kind":"audio","vol":0.8,"fx":[],"clips":[]}],"ses":{"scenes":[{"id":"s1","name":"Scene 1"}]}})";
+  r.openText(tmp + "/empty.421");
+  ui::ArrangeScreen* A = r.app->arrangement();
+  r.settle();
+  A->selTrack = 1;
+  A->select({}, false);
+  r.app->showDevices(true);
+  r.settle();
+  r.shot("empty-song");
+  check(A->timeline()->emptyHint.find("Double-click") == 0, "Empty places: the arrangement says how to make a clip");
+  // it does what it says
+  const SkPoint row{300, A->headers()->buttonRect(0, 0).centerY()};
+  const SkRect w = A->timeline()->winRect();
+  for (int n = 1; n <= 2; ++n) {
+    r.app->pointer({PointerEvent::Down, w.left() + row.x(), w.top() + row.y(), 0, n, 0});
+    r.app->pointer({PointerEvent::Up, w.left() + row.x(), w.top() + row.y(), 0, n, 0});
+    r.frame();
+  }
+  r.settle();
+  check(A->song()->tracks[0].clips.size() == 1 && A->timeline()->emptyHint.empty(), "Empty places: a double-click makes the clip, the line is gone");
+  if (A->song()->tracks[0].clips.empty()) return;
+  A->openPianoRoll(A->song()->tracks[0].clips[0].id);
+  r.settle();
+  r.shot("empty-notes");
+  check(!A->pianoRoll()->canvas()->emptyHint.empty(), "Empty places: the note editor says how to make a note");
+  A->pianoRoll()->close();
+  r.app->frame().cmds.run("view.clips");
+  r.settle();
+  r.shot("empty-launcher");
+}
+
 // the shortcuts window: click a key, press a new one (the old app's Settings > Keyboard shortcuts)
 void testKeyWindow(Rig& r) {
   frame::Registry& R = r.app->frame().cmds;
@@ -415,6 +658,21 @@ void testKeyWindow(Rig& r) {
   bool gone = false;
   for (auto& m : r.app->menusNow()) for (auto& it : m.items) if (it.cmd == Command::Export) gone = it.key == Key::Unknown;
   check(gone, "Shortcuts: the menu bar follows");
+  int byId = 0, dead = 0, dead2 = 0;
+  for (auto& m : AppCore::menus())
+    for (auto& it : m.items) {
+      if (it.cmd < Command::FirstById) continue;
+      ++byId;
+      const char* id = AppCore::menuCommand(it.cmd);
+      if (!id || !R.find(id)) { ++dead; std::printf("     no command behind %s\n", it.title.c_str()); }
+    }
+  const bool mixer = R.find("view.mixer")->checked && R.find("view.mixer")->checked();
+  r.app->command(Command::FirstById);  // View > Mixer
+  r.settle();
+  if (r.app->menuChecked(Command::FirstById) == mixer) ++dead2;
+  r.app->command(Command::FirstById);
+  r.settle();
+  check(byId == (int)AppCore::menuIds().size() && !dead && !dead2, "Menu bar: the added View and Help items run their command and show a tick");
   View* back = r.inLayers("↺");
   check(back != nullptr, "Shortcuts: a changed key can go back");
   if (back) click(back);
@@ -456,8 +714,12 @@ int main(int argc, char** argv) {
     testOldKeys(r);
     testKeyWindow(r);
     testPointer(r);
+    testHints(r);
+    testComfort(r);
     testPalette(r);
   }
+  testBack(out, out + "/state");
+  testEmpty(out, out + "/state");
   {
     Rig r(out + "/state", out);
     r.open();

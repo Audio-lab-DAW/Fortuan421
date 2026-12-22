@@ -90,6 +90,7 @@ class ArrRuler;
 extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (look.clipAlpha)
 class ArrOverview;
 class ArrClock;
+class HintLine;
 class MixerPanel;
 class AutoEditor;
 class MinuteWaker;
@@ -201,6 +202,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // Settings > Layout: the rows of the window. topSlot() lies between the tab bar and the tracks; AppCore puts the
   // devices dock, the transport bar and the Map there or into bottom(), in the chosen order
   View* topSlot() const { return fTopSlot; }
+  void showTopBar(bool on);  // Focus hides it
   View* transportRow() const { return fTransportRow; }
   void setHeadersRight(bool on);
   bool headersRight() const { return fHdrRight; }
@@ -296,6 +298,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<std::string> selected() const { return {sel.begin(), sel.end()}; }
   void edited(bool reload = true);    // the song changed: rows, drawing, engine
   void liveEdited();                  // a drag step changed the song: the timeline only
+  void backToAutomation();            // every lane that is off plays again, one undo step
   void autoChanged();                 // only automation changed: drawing + the engine's lanes
   bool undo();
   bool redo();
@@ -675,9 +678,11 @@ class ArrangeScreen : public View, public ClipsHost {
   PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
+  HintLine* hintLine() const { return fStatus; }
   ArrRuler* ruler() const { return fRuler; }
   ArrOverview* overview() const { return fOverview; }
   Button* playButton() const { return fPlayBtn; }
+  Button* backButton() const { return fBackBtn; }  // Back to automation
   Button* loopButton() const { return fLoopBtn; }
   NumberField* tempoField() const { return fTempo; }
   Button* archiveButton() const { return fArchBtn; }
@@ -804,7 +809,8 @@ class ArrangeScreen : public View, public ClipsHost {
   AudioBar* fAudioBar = nullptr;
   PianoRoll* fPiano = nullptr;
   Button *fDragBtn = nullptr, *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
-  Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
+  Button *fBackBtn = nullptr, *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
+  int fLanesOff = -1;
   song::Launcher fLaunch;
   int fSentAtLoad = 0;                                 // launches sent when the last scene load began
   bool fOnlyTold = false;
@@ -888,7 +894,8 @@ class ArrangeScreen : public View, public ClipsHost {
   MixerPanel* fMixer = nullptr;
   Button* fMixerBtn = nullptr;
   View* fTabStrip = nullptr;
-  Label *fName = nullptr, *fStatus = nullptr;
+  Label* fName = nullptr;
+  HintLine* fStatus = nullptr;  // the engine's state, or what is under the pointer (task EASE)
   // task WLP: the frame bars (frame_bars.cpp)
   void buildTopBar();
   void buildBottom();
@@ -914,8 +921,6 @@ class ArrangeScreen : public View, public ClipsHost {
   void orderControls();
   std::vector<BarExtra*> fExtras;
   PlayheadTime* fPhTime = nullptr;
-  mutable std::string fStatusSeen;
-  mutable float fStatusW = 0;
   std::shared_ptr<MinuteWaker> fMinute;
   const song::Song* fWorkSong = nullptr;
   double fWorkAt = 0, fActedAt = -1e9;
@@ -968,6 +973,7 @@ class ArrTimeline : public View {
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void paintCrosses(SkCanvas* c, const Ctx& x);              // measure.cpp
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
+  std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
@@ -990,6 +996,7 @@ class ArrTimeline : public View {
   const std::string& hoverClip() const { return fHover.clipId; }
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
   double beatAt(float x) const { return fS->fV.x0 + x / fS->fV.ppb; }
+  std::string emptyHint;  // the line an empty song shows now
   int picturesBuilt = 0, clipsDrawn = 0;
   void paintPads(SkCanvas* c, const Ctx& x, const std::function<float(double beat)>& at);  // a Live page's pad slots
   LoopDock dock;                  // the space outside the song (loop_dock.h)
@@ -1105,6 +1112,8 @@ class ArrHeaders : public View {
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
+  std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
+  int buttonAt(int track, SkPoint p) const;  // the small button here (as in buttonRect), -1 = none; each reaches out a few points
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void knobSpots(std::vector<KnobSpot>& out) const override;
@@ -1175,6 +1184,7 @@ class ArrCorner : public View {
   explicit ArrCorner(ArrangeScreen* s) : fS(s) { height(30); }  // = ArrRuler::kH (the ruler row beside it)
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
+  std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 5.5f, 26, 19); }  // 0 auto zoom, 1 collapse, 2 sections
   SkRect controls() const { return SkRect::MakeXYWH(bounds().width() - 82, 5.5f, 74, 19); }  // which parts the headers show
@@ -1193,6 +1203,7 @@ class ArrRuler : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
+  std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void playheadTo(double beat);

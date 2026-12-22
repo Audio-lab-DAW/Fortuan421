@@ -49,7 +49,8 @@ struct Heard {
   double env(const Note& n, double a, double d, double s, double r) const;
   double env(double a, double d, double s, double r) const;  // the loudest of all
   // 1 at the hit, falling to 0 in `s` seconds
-  float flash(const Note& n, double s) const { const double u = 1 - age(n) / s; return u > 0 && u <= 1 ? (float)u : u > 1 ? 1.f : 0.f; }
+  float flash(const Note& n, double s) const { const double u = 1 - age(n) / s; return (u > 0 && u <= 1 ? (float)u : u > 1 ? 1.f : 0.f) * (calm ? 0.35f : 1.f); }
+  inline static bool calm = false;  // the computer asks for dimmed flashing lights
 };
 
 // whether a picture moves now, and when its next frame is due (PictureView and GridView keep one each)
