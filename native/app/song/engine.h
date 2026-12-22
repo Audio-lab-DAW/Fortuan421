@@ -36,6 +36,16 @@ class Engine {
   double lastCountInMs = 0;
   virtual void stop() = 0;
   virtual void setLoop(bool on, double a, double b) = 0;
+  // Settings > Audio: the sound card ("" = the system's default), its rate and buffer (0 = as they are). Before the first
+  // song loads it is only kept; later the output opens again. done(ok, what went wrong) from poll(). A card that is not
+  // there: the default plays instead and ok is false.
+  virtual void setOutput(const std::string& uid, double rate, int buffer, std::function<void(bool, std::string)> done) {
+    outputUid = uid; outputRate = rate; outputBuffer = buffer;
+    if (done) done(true, "");
+  }
+  std::string outputUid;
+  double outputRate = 0;
+  int outputBuffer = 0;
   virtual bool playing() const = 0;
   virtual double beat(double now) = 0;        // the beat heard now (now = the UI frame clock, seconds)
   virtual double bpm() const = 0;

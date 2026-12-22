@@ -54,7 +54,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
 AppFrame::~AppFrame() { shutdown(); }
 
 void AppFrame::begin() {
-  fCrashed = guard.start();
+  fCrashed = fCrashedLast = guard.start();
   fSafe = guard.safeModeAdvised();
   prefs.load();
   bool found = false;
@@ -163,7 +163,7 @@ void AppFrame::registerCommands() {
   C("app.palette", "Command palette…", "View", [this] { openPalette(fWin, cmds); }, Key::K, kPrimary, "search find run");
   C("app.about", "About Fortuan", "Help", [this] {
       openAbout(fWin, {info.version, info.release, info.engine, info.build, info.platform, info.product}); });
-  C("app.quit", "Quit", "File", [this] { shutdown(); fHost.quit(); }, Key::Q, kPrimary);
+  C("app.quit", "Quit", "File", [this] { if (mayQuit && !mayQuit()) return; shutdown(); fHost.quit(); }, Key::Q, kPrimary);
   C("edit.undoHistory", "Undo history…", "Edit", [this] { if (history) openHistory(fWin, *history); else notices.post("Nothing to undo yet", 0, Notices::Quiet); },
     Key::Unknown, 0, "undo redo list");
   C("project.timeMachine", "Time Machine…", "File", [this] {

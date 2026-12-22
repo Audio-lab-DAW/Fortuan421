@@ -12,6 +12,15 @@
 namespace fn::frame {
 using namespace ui;
 
+std::map<std::string, std::vector<std::string>>& settingChoices() {
+  static std::map<std::string, std::vector<std::string>> m;
+  return m;
+}
+static const std::vector<std::string>& optionsOf(const SettingRow& r) {
+  auto it = settingChoices().find(r.id);
+  return it == settingChoices().end() ? r.options : it->second;
+}
+
 std::vector<std::pair<const SettingTab*, const SettingRow*>> searchSettings(const std::string& q) {
   std::vector<std::pair<const SettingTab*, const SettingRow*>> r;
   auto low = [](std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; };
@@ -31,7 +40,7 @@ static std::string valueText(const SettingRow& r, const Json& v) {
     case SettingRow::Toggle: return v.boolean() ? "on" : "off";
     case SettingRow::Choice:
       if (r.id == "look.theme") return Theme::load(v.str()).name;
-      for (auto& o : r.options) {
+      for (auto& o : optionsOf(r)) {
         size_t bar = o.find('|');
         if (o.substr(0, bar) == v.str()) return bar == std::string::npos ? o : o.substr(bar + 1);
       }
@@ -63,7 +72,7 @@ std::vector<std::pair<std::string, std::string>> choices(const SettingRow& r) {
     for (auto& id : Theme::ids()) o.push_back({id, Theme::load(id).name});
     return o;
   }
-  for (auto& s : r.options) {
+  for (auto& s : optionsOf(r)) {
     size_t bar = s.find('|');
     o.push_back({s.substr(0, bar), bar == std::string::npos ? s : s.substr(bar + 1)});
   }
@@ -141,7 +150,7 @@ class RowView : public View {
     }
     if (fNumber && !fNumber->editing() && fNumber->value() != v.num()) fNumber->setValue(v.num());
     if (fText && fText->value() != v.str() && window() && window()->focused() != fText) fText->setValue(v.str());
-    if (fRow.kind != SettingRow::Action) fReset->setHidden(fPrefs.isDefault(fRow.id));
+    fReset->setHidden(fRow.kind == SettingRow::Action || fPrefs.isDefault(fRow.id));
   }
   const SettingRow& setting() const { return fRow; }
   std::string describe() const override { return fRow.label; }

@@ -40,6 +40,8 @@ class AppCore {
   // full = redraw everything (tests compare it with the dirty-area result)
   void draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full = false);
   void frameDone(const FrameTiming& t);
+  // Settings > Performance > Frame limit: false = this display refresh is skipped (the platform asks after needsFrame)
+  bool frameDue(double now) const { return fFrameLimit <= 0 || now - fDrawnAt >= 1.0 / fFrameLimit - 0.002; }
   const FrameStats& stats() const { return fStats; }
 
   // Input (all in points, UI thread).
@@ -54,6 +56,12 @@ class AppCore {
   // task NUI13: the window moved / the app went to the back: the plug-in panels follow / hide
   void windowMoved();
   void appShown(bool shown);
+
+  // the platform's quit button or menu: true = close now
+  bool closeAsked() { return mayQuit(); }
+  // what the listening stage does: the reference window's mode with the Settings' mono, swap and safety limiter
+  void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
+  void sendListen();
 
   // Test and HUD state.
   bool animating() const { return fG.shapes && fG.shapes->playing; }
@@ -85,6 +93,19 @@ class AppCore {
 
  private:
   ai::SongBridge songBridge();
+  // core/app_settings.cpp: the Settings rows reach the parts of the app they are about
+  void wireSettings();
+  void applyRates();
+  void openAudioDevice(bool say);
+  void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
+  void keepUnsaved();           // another song opens: the unsaved changes go into the autosave
+  bool mayQuit();               // false: it asks about unsaved changes first and quits after the answer
+  double fFrameLimit = 0, fDrawnAt = -1;
+  bool fInBack = false, fQuitOk = false;
+  double fAutosaveT = -1, fSnapT = -1;
+  uint64_t fAutosaveSeq = 0, fSnapSeq = 0;
+  std::string fListenMode = "stereo";
+  ui::View* fQuitAsk = nullptr;
   Host& fHost;
   TextKit fText;
   ui::Window fUi;

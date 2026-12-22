@@ -52,11 +52,14 @@ class AppFrame {
   TimeMachine timeMachine;
   FrameInfo info;
 
+  bool down() const { return fDown; }
   bool crashed() const { return fCrashed; }
   bool safeMode() const { return fSafe; }
   // hooks the song layer (stage 2/6) and the platform fill in
   std::function<void(const std::string& path)> openProject;     // load a project file
   std::function<void(const Template&)> newProject;
+  std::function<bool()> mayQuit;  // false = not yet (it asks about unsaved changes)
+  bool crashedLast() const { return fCrashedLast; }
   std::function<std::string()> snapshotProject;                 // the project as bytes for the Time Machine ("" = none open)
   std::function<void(const std::string& data, const std::string& label)> restoreProject;
   HistoryModel* history = nullptr;
@@ -76,7 +79,7 @@ class AppFrame {
   ui::Window& fWin;
   Benchmark fBench;
   ui::View* fClock = nullptr;
-  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false;
+  bool fCrashed = false, fCrashedLast = false, fSafe = false, fDown = false, fSplashShown = false;
   friend class ClockView;
 };
 

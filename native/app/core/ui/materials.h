@@ -73,6 +73,7 @@ class LightEngine {
 // ----------------------------------------------------------------------------------------------------- textures
 enum class Texture { Grain, Paper };
 // draws the tile pattern over rr, `amount` 0..1 (the page's .16 Mixer paper, device grain ~.5)
+extern bool texturesOn;  // false = the lightest look (Settings > Performance)
 void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount = 0.5f);
 
 // sunk-in well (track screens, meter wells): crisp dark top wall, short cast shadow, lit bottom lip
@@ -112,6 +113,8 @@ class MeterView : public View {
   bool hitSelf(SkPoint) const override { return false; }
   // what the pass draws, in local points (the pass maps it with the paint's matrix)
   void quads(const Theme& th, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
+  static float fall;     // how fast a level falls back, of the meter's height a second (0 = at once)
+  static bool holdPeaks;  // the thin line at the highest level
   static double rate;  // meter frames per second (30)
 
  private:

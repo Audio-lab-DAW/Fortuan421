@@ -166,9 +166,16 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrView& view() { return fV; }
   void scrollBy(double beats, float dy);
   void zoomAt(double factor, float xInTimeline);
+  // Settings > Arrange > Zoom and scroll. The keys are modifier sets (kCtrl also means Cmd); 0 = no key does it
+  struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift; double speed = 1; bool invert = false, pinch = true; };
+  WheelKeys wheel;
+  double wheelZoom(float dy) const;     // the zoom factor of one wheel step
+  void setTrackScale(float k);          // all tracks taller, 1 (the usual height) .. 3
+  float trackScale() const { return fTrackScale; }
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
   float rowHeight(int track) const;
+  float fTrackScale = 1;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
   float masterTop() const { return fRowY.empty() ? 0 : fRowY.back(); }  // task WLP2: where the Master row starts
   // task WLP2: the Master lane's loudness map, one cell per beat (0..255 = the master's peak, 255 = 0 dBFS and over), filled while the

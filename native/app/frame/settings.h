@@ -3,6 +3,7 @@
 // no tab is hand-drawn. Stages that need a setting add a row here and read it with Prefs::get(id).
 #pragma once
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -42,6 +43,8 @@ std::vector<std::pair<const SettingTab*, const SettingRow*>> searchSettings(cons
 // `run` executes an Action row's command id.
 ui::View* openSettings(ui::Window& w, Prefs& p, std::function<void(const std::string&)> run = {},
                        const std::string& tab = "", const std::string& search = "");
+// choices only the running app knows (the sound card names): "value|Shown name" by row id
+std::map<std::string, std::vector<std::string>>& settingChoices();
 // Some rows of the schema by id, as a list view of their own (the Export window shows the Export rows this way)
 std::unique_ptr<ui::View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids,
                                            std::function<void(const std::string&)> run = {});

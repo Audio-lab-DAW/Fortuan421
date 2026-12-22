@@ -199,6 +199,7 @@ class Window {
   bool hasLayer(const View* v) const;
   View* topLayer() const;
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
+  bool tipsOn = true;  // Settings > General > tooltips
   bool tooltipOpen() const { return fTip != nullptr; }
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)

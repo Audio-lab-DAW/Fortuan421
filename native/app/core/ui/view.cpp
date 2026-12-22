@@ -531,7 +531,7 @@ void Window::tooltipTarget(View* t) {
 
 void Window::showTip() {
   fTipDue = -1;
-  if (!fTipFor || fCapture) return;
+  if (!tipsOn || !fTipFor || fCapture) return;
   SkRect r = fTipFor->winRect();
   fTip = openLayer(makeTooltip(fTipFor->tip), {r.x(), r.bottom() + 6}, false, false);
 }

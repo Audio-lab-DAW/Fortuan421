@@ -62,8 +62,7 @@ class ThalEngine : public Engine {
       bool ok = false;
       { std::ofstream f(path, std::ios::binary); f << scene; }
       if (!fOpen) {
-        std::string o = thal::openOutput("");
-        fOpen = o.rfind("\"ok\":true", 0) == 0;
+        std::string o = openChosen();
         if (!fOpen) res = "the sound output did not open: " + o;
       }
       if (fOpen) {
@@ -74,6 +73,17 @@ class ThalEngine : public Engine {
       std::lock_guard<std::mutex> g(fM);
       fUi.push_back([done, ok, res] { done(ok, res); });
       fLoading = false;
+    });
+  }
+  void setOutput(const std::string& uid, double rate, int buffer, std::function<void(bool, std::string)> done) override {
+    outputUid = uid; outputRate = rate; outputBuffer = buffer;
+    post([this, uid, rate, buffer, done = std::move(done)] {
+      fUid = uid; fRate = rate; fBuffer = buffer;
+      fCardError.clear();
+      std::string o;
+      if (fOpen) o = openChosen();  // else the first load opens it
+      std::lock_guard<std::mutex> g(fM);
+      if (done) fUi.push_back([done, ok = (!fOpen || o.rfind("\"ok\":true", 0) == 0) && fCardError.empty(), e = fCardError.empty() ? o : fCardError] { done(ok, ok ? "" : e); });
     });
   }
   bool loading() const override { return fLoading; }
@@ -265,6 +275,20 @@ class ThalEngine : public Engine {
   void recordStop(std::function<void(bool, std::string)> done) override { ask("{\"cmd\":\"record\",\"off\":true}", std::move(done)); }
 
  private:
+  // engine thread: the chosen card, else the default (fCardError says why)
+  std::string openChosen() {
+    std::string o = thal::openOutput(fUid, fRate, fBuffer);
+    fOpen = o.rfind("\"ok\":true", 0) == 0;
+    if (!fOpen && !fUid.empty()) {
+      fCardError = o;
+      o = thal::openOutput("", 0, 0);
+      fOpen = o.rfind("\"ok\":true", 0) == 0;
+    }
+    return o;
+  }
+  std::string fUid, fCardError;
+  double fRate = 0;
+  int fBuffer = 0;
   std::string runJob(const std::string& job) override {
     if (job.size() < 2 || job[0] != '{') return "";
     std::string req = std::to_string(4210000000LL + ++fJobN);  // numbers the app's own lines never use

@@ -30,7 +30,7 @@ crash offer (safe mode / start normally) -> else reopen the last project (Settin
   `fortuan-native-manifest.json` on the `fortuan-native-preview` release: nothing publishes it yet.
 - Native menu bar is still `AppCore::menus()` (Command enum); the registry feeds in-app menus and the palette. Moving the bar to the registry needs a platform change.
 - VoiceOver / UI Automation bridges are not written (the tree and the announce hook exist). Real VoiceOver needs the Mac layer.
-- Settings rows for stages not built yet (Mixer, Export...) store values only (see task NGP below). The page's decided old looks are dropped on purpose.
+- Every Settings row is read by the app (task WLP): most are applied in core/app_settings.cpp, and tests/settings_test.cpp fails for a row whose id no source file names. Autosave writes `<settings>/autosave/<song>.421` on edits and when the app goes back, never while playing; a save keeps the old file in `song backups`. The page's decided old looks are dropped on purpose.
 - Safe mode only sets a flag (`safeMode()`) and skips the saved look; plug-ins (stage 13) read the flag.
 - Interface-size change is instant (one zoom and relayout), not the page's slow path.
 

@@ -91,6 +91,7 @@ float ArrangeScreen::rowHeight(int t) const {
   if (fSong->tracks[t].hidden) return 0;
   float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
   if (!hdrShow[HdrButtons] && h > 60) h -= 19;  // task WLP: no button row under the volume: shorter tracks
+  if (!collapsed) h = std::round(h * fTrackScale);
   if (fWarpBar && t == fWarpBar->track()) return std::max(h, 180.f);  // task WLP: the warp view's clip grows tall (the page's wzTall)
   if (autoZoom && t == selTrack) return collapsed ? fV.rowH : std::max(h, std::min(220.f, h * 2.6f));
   return h;
@@ -265,6 +266,16 @@ void ArrangeScreen::zoomAt(double f, float x) {
   double b = fV.x0 + x / fV.ppb;
   fV.ppb = std::clamp(fV.ppb * f, 0.5, 400.0);
   fV.x0 = b - x / fV.ppb;
+  viewChanged();
+}
+
+double ArrangeScreen::wheelZoom(float dy) const { return std::exp((wheel.invert ? dy : -dy) * 0.01 * wheel.speed); }
+void ArrangeScreen::setTrackScale(float k) {
+  k = std::clamp(k, 1.f, 3.f);
+  if (k == fTrackScale) return;
+  fTrackScale = k;
+  updateRows();
+  fTimeline->dropPictures();
   viewChanged();
 }
 
@@ -648,9 +659,21 @@ void ArrTimeline::playheadTo(double beat) {
 }
 
 bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
-  if (e.mods & (kCtrl | kCmd)) { fS->zoomAt(std::exp(-e.dy * 0.01), p.x()); return true; }
+  const ArrangeScreen::WheelKeys& w = fS->wheel;
+  if (e.pinch) { if (w.pinch) fS->zoomAt(std::exp(-e.dy * 0.01 * w.speed), p.x()); return true; }
+  uint32_t m = e.mods;
+  if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
   float dx = e.dx, dy = e.dy;
-  if (e.mods & kShift && dx == 0) { dx = dy; dy = 0; }
+  if (dy == 0 && (m & kShift)) dy = dx;  // the Mac turns a wheel sideways by itself while Shift is held
+  if (m && m == w.zoom) { fS->zoomAt(fS->wheelZoom(dy), p.x()); return true; }
+  if (m && m == w.height) {  // the track under the pointer stays there
+    const float y = fS->fV.y0 + p.y(), was = fS->trackScale();
+    fS->setTrackScale(was * (float)fS->wheelZoom(dy));
+    if (fS->trackScale() != was) fS->scrollBy(0, y * (fS->trackScale() / was - 1));
+    return true;
+  }
+  dy = e.dy;
+  if (m && m == w.side && dx == 0) { dx = dy; dy = 0; }
   fS->scrollBy(-dx / fS->fV.ppb, -dy);
   return true;
 }
@@ -835,7 +858,8 @@ bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {
   // over the ruler the wheel zooms (as in the page)
   float d = std::fabs(e.dy) > std::fabs(e.dx) ? e.dy : 0;
   if (d == 0) { fS->scrollBy(-e.dx / fS->fV.ppb, 0); return true; }
-  fS->zoomAt(std::exp(-d * 0.01), p.x());
+  if (e.pinch && !fS->wheel.pinch) return true;
+  fS->zoomAt(e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d), p.x());
   return true;
 }
 

@@ -10,9 +10,10 @@ inline float easeOut(float t) { return 1 - (1 - t) * (1 - t) * (1 - t); }
 inline float easeInOut(float t) { return t < 0.5f ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3.f) / 2; }
 
 struct Tween {
+  inline static bool instant = false;  // Settings > Look > Fewer animations: every fade and slide ends at once
   float from = 0, to = 0;
   double t0 = 0, dur = 0;
-  void start(float a, float b, double now, double d) { from = a; to = b; t0 = now; dur = d; }
+  void start(float a, float b, double now, double d) { from = a; to = b; t0 = now; dur = instant ? 0 : d; }
   void jump(float v) { from = to = v; dur = 0; }
   float at(double now) const {
     if (dur <= 0 || now >= t0 + dur) return to;

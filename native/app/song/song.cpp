@@ -218,6 +218,19 @@ bool Song::openValue(const Value& v, const std::string& nm) {
   return true;
 }
 
+std::function<void(const std::string&)> Song::beforeSave;
+std::function<void(const Song&)> Song::afterSave;
+
+bool Song::saveCopy(const std::string& p, std::string& err) const {
+  fm::pf::PieceCache cache;
+  fm::pf::SaveInfo info;
+  info.name = name;
+  info.version = "native";
+  info.parts = fNewParts;
+  const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
+  return fm::pf::save(p, value(), fFile.view, old, info, cache, err);
+}
+
 bool Song::save(const std::string& to, std::string& err) {
   std::string p = to.empty() ? path : to;
   if (p.empty()) { err = "the song has no file yet"; return false; }
@@ -230,6 +243,7 @@ bool Song::save(const std::string& to, std::string& err) {
   info.parts = fNewParts;
   if (previews)  // the song's pictures (stage 16), renewed at every save
     for (auto& [n, png] : previews(*this)) if (!png.empty()) info.parts.push_back({n, png, Value()});
+  if (beforeSave) beforeSave(p);
   if (!fm::pf::save(p, value(), fFile.view, old, info, cache, err)) return false;
   fSavedSeq = fStore.seq();
   if (p != path || !fNewParts.empty()) {
@@ -239,6 +253,7 @@ bool Song::save(const std::string& to, std::string& err) {
     if (fm::pf::open(p, s, e2)) { s.song = Value(); fFile = std::move(s); }
     path = p;
   }
+  if (afterSave) afterSave(*this);
   return true;
 }
 
