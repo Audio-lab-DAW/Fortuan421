@@ -827,6 +827,12 @@ int main(int argc, char** argv) {
     nb = 0;
     for (auto& t : b2.tracks) nb += t.clips.size();
     check(nb == n1, "and the page's clips");
+    b2.showLive(false);
+    song::Song b3;  // a song without a loop of its own
+    b3.showLive(true);
+    const double pageEnd = b3.loopB;
+    b3.showLive(false);
+    check(pageEnd == 32 && b3.loopA == 0 && b3.loopB == 16 && !b3.loopOn, "a song that never set a loop does not keep the page's");
 
     A->setMode(Mode::Arrangement);
     settle(0.3);

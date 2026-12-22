@@ -2262,7 +2262,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
         openMenu(*window(), fS->skipItems(), {winRect().left() + p.x(), winRect().top() + p.y()});
         return true;
       }
-      if (fS->runCmd) fS->runCmd("snap.menu");
+      fS->snapMenu({winRect().left() + p.x(), winRect().top() + p.y()});  // at the pointer
       return true;
     }
     if (e.button != 0) return true;

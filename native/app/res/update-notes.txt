@@ -1,4 +1,6 @@
-v1.819 Tempo and time signature changes count everywhere: warped audio, clip effects, fades, bar numbers, new clips, the piano roll, MIDI clock to other devices, MIDI files and DAWproject files all follow the song. DAWproject files also carry groups, sends and automation.
+v1.820 Tempo and time signature changes count everywhere: warped audio, clip effects, fades, bar numbers, new clips, the piano roll, MIDI clock to other devices, MIDI files and DAWproject files all follow the song. DAWproject files also carry groups, sends and automation.
+v1.819 Right-click on the ruler opens the Grid menu at the pointer. De-noise learns the noise from the selection in the Spectrum window. The Visualizer has its rows in Settings, Layout, and the preset bar on an instrument's picture keeps off the points you can grab.
+v1.819 After a visit to Live the song keeps its own loop, the clip menu tells its two Copy entries apart, and Bounce in place shows the new clip in the clip panel.
 v1.818 An empty song, clip launcher, note editor or device chain tells you in one line what to do first.
 v1.818 A new button left of Grid lights up when automation is off somewhere, for example after you moved a knob by hand. One press brings it all back.
 v1.818 Settings, Look has Night (darker and warmer, always or between two hours), OLED care (dims what never moves, and the whole picture after ten idle minutes, never while the song plays or records) and Focus (only the arrangement, the transport and the Map). All are off until you turn them on.

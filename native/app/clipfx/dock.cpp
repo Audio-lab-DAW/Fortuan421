@@ -25,6 +25,7 @@
 #include "rest/rest.h"
 #include "scene.h"
 #include "spectral/repair.h"
+#include "spectral/view.h"
 
 namespace fn::clipfx {
 using fm::Value;
@@ -805,7 +806,7 @@ class Builder {
       sync([d, k, l] { l->setText(par(d, k, "f", 0) == 0 && d->measure() ? "Found " + std::to_string((int)d->measure()->hum) + " Hz" : ""); });
     } else if (k == "noise") {
       const bool has = rep(d, k).get("p").get("np").size() == 64;
-      button(b, "Learn noise", "Learn the noise from the quietest part of the clip", [d] { learn(d); })->setOn(has);
+      button(b, "Learn noise", "Learn the noise from your selection in the Spectrum window, or from the quietest part of the clip", [d] { learn(d); })->setOn(has);
       if (has) button(b, "Auto", "Forget the learned print and find the noise by itself", [d, k] {
         const Value q = rep(d, k);
         setRep(d, k, with(q, "p", with(with(q.get("p"), "np", Value()), "nps", Value())), "Forget the noise print");
@@ -819,8 +820,20 @@ class Builder {
     }
     if (*R.note) note(s, R.note);
   }
-  // the quietest half second of the clip becomes the noise print
+  static void learned(ClipDock* d, const std::vector<float>& print, const char* from) {
+    std::vector<Value> np;
+    for (float v : print) np.push_back(N(std::round(v * 10) / 10));
+    const Value r = rep(d, "noise");
+    setRep(d, "noise", with(r, "p", with(with(r.get("p"), "np", fm::makeArr(std::move(np))), "nps", T(from))), "Learn noise");
+    d->M().notify(std::string("Noise print learned from ") + from + ".", 1);
+  }
+  // the selection in the Spectrum window, or the quietest half second of the clip, becomes the noise print
   static void learn(ClipDock* d) {
+    if (std::vector<float> p; spectral::editorNoisePrint(d->clipId(), p)) {
+      if (p.empty()) d->M().notify("Select at least a twentieth of a second of noise.", 1);
+      else learned(d, p, "your selection");
+      return;
+    }
     const ClipMeasure* m = d->measure();
     if (!m || !d->sound() || !d->sound()->used) { d->M().notify("Still listening to the clip, try again in a moment.", 1); return; }
     const double cell = m->seconds / ClipMeasure::kT;
@@ -834,11 +847,7 @@ class Builder {
     }
     const Buf& u = *d->sound()->used;
     const Buf q = u.slice((size_t)(at * cell * u.sr), (size_t)std::max(4096.0, w * cell * u.sr));
-    std::vector<Value> np;
-    for (float v : spectral::learnNoise(q.ch, q.sr)) np.push_back(N(std::round(v * 10) / 10));
-    const Value r = rep(d, "noise");
-    setRep(d, "noise", with(r, "p", with(with(r.get("p"), "np", fm::makeArr(std::move(np))), "nps", T("the quietest part"))), "Learn noise");
-    d->M().notify("Noise print learned from the quietest part.", 1);
+    learned(d, spectral::learnNoise(q.ch, q.sr), "the quietest part");
   }
   void spectrum() {
     ClipDock* d = &D;

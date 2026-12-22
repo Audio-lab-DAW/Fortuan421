@@ -520,8 +520,8 @@ bool placeAudio(AppCore& app, const files::Pcm& a, const Placed& p, const char* 
   ts[dst] = with(ts[dst], "clips", fm::makeArr(std::move(cl)));
   tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(ts)));
   if (!tx.commit()) return false;
+  app.arrangement()->select({cid}, false);  // first: the clip dock follows the selection when the edit is told
   app.arrangement()->edited(true);
-  app.arrangement()->select({cid}, false);
   return true;
 }
 
@@ -758,7 +758,7 @@ void clipboardEntries(Menu& m, AppCore* ap, const std::string& id) {
   ui::ArrangeScreen* A = ap->arrangement();
   m.sep();
   m.add("Copy", [A] { A->copySelection(false); }, "", "⌘C");
-  m.add("Copy to Live", [A, id] { A->toSlot(id); }, "A copy in the Live view, in the first free slot of its track");
+  m.add("Copy to the Clips view", [A, id] { A->toSlot(id); }, "A copy in the first free slot of its track");  // "Copy to Live" (the Live page) stands further down
   m.add("Cut", [A] { A->copySelection(true); }, "", "⌘X");
   m.add("Paste at playhead", [A] { A->paste(); }, "", "⌘V");
   m.sep();

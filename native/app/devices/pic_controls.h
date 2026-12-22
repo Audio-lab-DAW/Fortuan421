@@ -77,6 +77,7 @@ class PicControls : public ui::View {
   std::string fMade;               // what fChips was made for
   SkRect fDock = SkRect::MakeEmpty();
   SkSize fSize{-1, -1};
+  SkPoint fPillAt{0, -1};
   std::string fLine;               // the line of values at rest
   Text fLineText;
   int fPage = 0, fPages = 1;

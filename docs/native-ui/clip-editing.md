@@ -82,7 +82,7 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - Clip FX (`clipfx/effects.cpp`): EQ, Compressor, Reverb, Delay, Drive, Filter, Timeless delay, Blur; the old app's chains are `fxPresets()` in `dock.cpp`. A new effect needs `runFx`, `fxParams`, `fxTypes` and `makeFx`.
 - The gain line is drawn and edited by one piece of code, `clipfx/gain_edit.h`: on the device's picture and, while "Draw on clips" is on (`ClipFx::setDrawing`), right on the clips. The arrangement gives a press on an audio clip's body to `ArrangeScreen::clipDraw` first; Escape goes to `clipDrawEnd`.
 - The Pitch Editor's large window is `ClipDock::pitchWindow`. Both pictures show the same part of the clip (`ClipDock::pitchView`). The wheel moves in pitch, with Shift in time, with Ctrl or Cmd it zooms in time.
-- Not there: learning noise from a selection in the spectral editor.
+- "Learn noise" of De-noise, in the dock and in the Spectrum window, takes the selection of the Spectrum window that is open on the clip, else the quietest part of the clip (`editorNoisePrint`).
 
 ## Repeats (one clip, pulled out)
 
