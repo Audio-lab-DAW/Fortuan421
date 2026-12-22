@@ -13,6 +13,7 @@
 
 #include "core/app_core.h"
 #include "json.h"
+#include "arrange/shapes_window.h"
 #include "arrange/auto_editor.h"
 #include "arrange/measure.h"
 #include "arrange/frame_bars.h"
@@ -2064,6 +2065,87 @@ int main(int argc, char** argv) {
       check(near(S->pauto.at(pv)[1].b, 4, 0.01) && S->undoLabel() == "Automation editor", "Apply keeps it");
       A->undo();
       check(near(S->pauto.at(pv)[1].b, 8, 0.01), "all of it is one undo step");
+      {  // every shape stays in the range and between Low and High; Length, Cycles per bar and Hz, Speed ramp; saved shapes
+        const std::vector<song::Pt> was = S->pauto.at(pv);
+        E = open();
+        E->r0 = 0; E->r1 = 16;
+        for (const ui::AutoShape& sh : ui::autoShapes()) {
+          bool ok = true;
+          for (double n : {1.0, 2.5, 7.0}) for (double sp : {0.0, 0.8, -0.8}) for (double cv : {0.0, 0.9, -0.9}) {
+            ui::AutoControls c;
+            c.gen = sh.id; c.lo = 0.2; c.hi = 0.7; c.speed = sp; c.curve = cv;
+            const std::vector<song::Pt> p = ui::autoGenerate(c, 4, 20, n);
+            ok = ok && p.size() >= 2 && near(p.front().b, 4) && near(p.back().b, 20);
+            for (size_t i = 0; i < p.size(); ++i) ok = ok && p[i].v > 0.199 && p[i].v < 0.701 && (!i || p[i].b >= p[i - 1].b - 1e-9);
+            for (int i = 0; i <= 200; ++i) { const double v = song::ptsAt(p, 4 + 16 * i / 200.0, -1); ok = ok && v > 0.19 && v < 0.71; }
+          }
+          check(ok, std::string("shape ") + sh.name + ": in the range, between Low and High, in order");
+        }
+        E->cycles = 4;
+        E->pickShape("pump");
+        check(near(at(0), 0.05) && near(at(1.8), 0.95) && near(at(4.01), 0.05, 0.03), "Pump: down on each beat of the cycle, then up (" + num(at(0)) + ", " + num(at(1.8)) + ")");
+        E->pickShape("square");
+        E->setUnit(ui::AutoControls::PerBar);
+        check(near(E->cycles, 1) && near(at(1), 1) && near(at(3), 0) && near(at(5), 1), "Per bar: the same shape, said another way (" + num(E->cycles) + ")");
+        E->cycles = 2;
+        E->apply();
+        check(near(at(0.5), 1) && near(at(1.5), 0) && near(at(2.5), 1), "2 per bar");
+        E->setUnit(ui::AutoControls::Hz);
+        check(near(E->cycles, 8 / S->tempo.span(0, 16), 0.02), "Hz follows the tempo (" + num(E->cycles) + ")");
+        E->setUnit(ui::AutoControls::InRange);
+        check(near(E->cycles, 8), "and back to 8 in the range");
+        E->speed = 0.8;
+        E->pickShape("sine");
+        {
+          auto tops = [&](double a, double b) { int n = 0; for (const song::Pt& p : S->pauto.at(pv)) n += p.b >= a && p.b < b && p.v > 0.99; return n; };
+          const int l = tops(0, 8), r = tops(8, 16);
+          E->speed = -0.8;
+          E->apply();
+          check(l > r + 2 && tops(8, 16) > tops(0, 8) + 2, "Speed ramp: right = fast first, left = fast at the end (" + std::to_string(l) + ", " + std::to_string(r) + ")");
+        }
+        E->speed = 0;
+        E->pickShape("random");
+        const double r1 = at(0.1), r2 = at(2.1);
+        ++E->seed;
+        E->apply();
+        check(!near(r1, at(0.1), 1e-6) || !near(r2, at(2.1), 1e-6), "New random: another pattern");
+        // save the range, take it away, load it into another range
+        std::string kept;
+        const auto p0 = A->pref;
+        const auto p1 = A->setPref;
+        A->pref = [&](const std::string&) { return kept; };
+        A->setPref = [&](const std::string&, const std::string& v) { kept = v; };
+        E->pickShape("sawup");
+        const double mid = at(1);
+        E->openShapes(true);
+        frame();
+        auto* sw = static_cast<ui::ShapesWindow*>(E->shapesWindow());
+        check(sw && sw->shown() == 0, "Save opens the Shapes window");
+        if (sw) { sw->field->setValue("My saw"); sw->save(); }
+        const auto rd = ui::readShapes(kept);
+        check(rd.size() == 1 && rd[0].name == "My saw" && ui::writeShapes(rd) == kept, "the shape is kept and reads back");
+        E->reset();
+        E->r0 = 0; E->r1 = 32;
+        E->openShapes(false);
+        frame();
+        sw = static_cast<ui::ShapesWindow*>(E->shapesWindow());
+        check(sw && sw->shown() == 1 + ui::autoShapes().size() - 1, "Load shows the saved, the standard and the extra ones");
+        shot("auto-editor-shapes");
+        if (rd.size() == 1) E->pickShape("mine", rd[0].pts);
+        check(near(at(2), mid) && near(at(1), mid / 2), "a saved shape fills the new range (" + num(at(2)) + " = " + num(mid) + ")");
+        if (sw) { sw->field->setValue("pluck"); sw->field->onChange("pluck"); check(sw->shown() == 1, "search finds one"); }
+        for (int i = 0; i < 13 && sw; ++i) sw->save();
+        check(ui::readShapes(kept).size() == 12, "twelve are kept");
+        if (sw) sw->remove(0);
+        check(ui::readShapes(kept).size() == 11, "and one can be removed");
+        A->pref = p0;
+        A->setPref = p1;
+        E->finish(false);
+        frame();
+        bool back = S->pauto.at(pv).size() == was.size();
+        for (size_t i = 0; back && i < was.size(); ++i) back = near(S->pauto.at(pv)[i].v, was[i].v, 1e-9);
+        check(back && !A->autoEd, "Cancel closes both windows, the lane is as it was");
+      }
       // the bend box and a slider by hand, the window floating over a usable arrangement
       E = open();
       std::function<ui::View*(ui::View*, const std::string&)> find = [&](ui::View* v, const std::string& n) -> ui::View* {

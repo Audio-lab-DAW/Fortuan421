@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "arrange/auto_shapes.h"
 #include "core/ui/widgets.h"
 #include "song/song.h"
 
@@ -22,20 +23,6 @@ namespace fn::ui {
 class ArrangeScreen;
 class AutoGraph;
 class BendPad;
-
-// what the controls say
-struct AutoControls {
-  std::string gen;          // "" none, sine tri sawup sawdn square random rampup rampdn
-  int cycles = 4;
-  double lo = 0, hi = 1;    // the generator's range
-  double phase = 0;         // -180..180 degrees, 360 = one bar: the dots slide along the range and wrap round
-  double shift = 0;         // -1..1: the dots crowd to the left or the right, the range's ends stay
-  double scale = 0, offset = 0, ramp = 0;  // scale -1..1 around the middle of what is there, offset -0.5..0.5, ramp -1..1
-  double bend = 0, bendAt = 0, narrow = 0;  // the bend box: how much (up / down), where its peak is (left / right), Focus 0..1
-  double simplify = 0;      // 0..1
-  bool flip = false, reverse = false;
-  bool idle() const { return gen.empty() && !phase && !shift && !scale && !offset && !ramp && !bend && !simplify && !flip && !reverse; }
-};
 
 class AutoEditor : public Box, public AutoControls {
  public:
@@ -61,6 +48,11 @@ class AutoEditor : public Box, public AutoControls {
   void paintLane(SkCanvas* c, const Ctx& x);       // the outline of the range on its lane (timeline points)
   const std::string& clipId() const { return fClip; }
   bool canGoBack() const { return !fStash.empty(); }
+  void pickShape(const std::string& id, const std::vector<song::Pt>& own = {});  // "" = none, "mine" = a saved one
+  std::vector<song::Pt> rangeShape() const;        // what is in the range, time and value 0..1 (fewer than 2 = nothing to save)
+  void openShapes(bool save);                      // the Shapes window: load or save
+  View* shapesWindow() const { return View::alive(fLib) ? fLib : nullptr; }
+  void setUnit(int u);                             // how `cycles` counts
   void goBack();                                   // to the clip that was left last, with its changes
 
   bool changed() const { return fAt > 0; }
@@ -86,6 +78,7 @@ class AutoEditor : public Box, public AutoControls {
   std::vector<Part> parts() const;
   const Dots& now(const std::string& clip) const;
   Dots& base(const std::string& clip);
+  double cycleCount(double a, double b) const;
   Dots pipeline(Dots mid, double a, double b) const;
   void takeBack();                               // the lane as it was, without the window's undo steps where that is possible
   void switchClip(const std::string& id, const Step* s);
@@ -115,7 +108,13 @@ class AutoEditor : public Box, public AutoControls {
   std::vector<std::pair<Range, Button*>> fRangeBtns;
   Button *fFlipBtn = nullptr, *fRevBtn = nullptr, *fBarsBtn = nullptr, *fBackBtn = nullptr, *fResetBtn = nullptr;
   Label *fWhat = nullptr, *fInfo = nullptr;
-  NumberField* fCycles = nullptr;
+  Button *fDice = nullptr, *fUnits[3] = {}, *fUndo = nullptr, *fRedo = nullptr;
+  std::vector<std::pair<int, Button*>> fLenBtns;
+  std::vector<std::pair<double, Button*>> fRates;
+  Slider *fLo = nullptr, *fHi = nullptr, *fSpeed = nullptr, *fCurve = nullptr;
+  Toggle* fRecSimp = nullptr;
+  View* fLib = nullptr;                          // the Shapes window
+  NumberField *fCycles = nullptr, *fRate = nullptr, *fLen = nullptr;
   AutoGraph* fGraph = nullptr;
   BendPad* fPad = nullptr;
 };

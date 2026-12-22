@@ -14,6 +14,8 @@
 #include <set>
 #include <string>
 
+#include "arrange/auto_editor.h"
+#include "arrange/shapes_window.h"
 #include "arrange/arrange.h"
 #include "arrange/auto_editor.h"
 #include "core/app_core.h"
@@ -305,6 +307,20 @@ int main(int argc, char** argv) {
         R->openAutoEditor(t, l, a);
         if (R->autoEd) { R->autoEd->gen = "sine"; R->autoEd->bend = 0.5; R->autoEd->apply(); R->autoEd->clipPicked(b); R->autoEd->gen = "tri"; R->autoEd->apply(); }
         A.sweep("automation editor");
+        if (ui::AutoEditor* E = R->autoEd) {
+          E->unit = ui::AutoControls::PerBar;
+          E->pickShape("random");
+          E->setRange(ui::AutoEditor::Range::Clip);
+          E->apply();
+          A.sweep("automation editor, random");
+          E->openShapes(true);
+          if (auto* sh = static_cast<ui::ShapesWindow*>(E->shapesWindow())) { sh->field->setValue("A shape with a very long name indeed"); sh->save(); }
+          A.sweep("automation editor, save shape");
+          E->speed = 0.7;
+          E->pickShape("pump");
+          E->openShapes(false);
+          A.sweep("automation editor, load shape");
+        }
         A.fresh();
         A.settle();
       }
