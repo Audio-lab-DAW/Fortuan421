@@ -10,6 +10,8 @@
 #include <functional>
 
 #include "arrange/arrange.h"
+
+#include "../../dsp/al_level.h"
 #include "ai/audio.h"
 #include "arrange/warp_bar.h"
 #include "arrange/draw_util.h"
@@ -1902,7 +1904,7 @@ void ArrangeScreen::drawMapNow() {
     for (size_t c = 0; c < cells; ++c) {
       size_t s0 = (size_t)(c * spb), s1 = std::min(a.frames(), (size_t)((c + 1) * spb));
       float pk = 0;
-      for (size_t i = s0; i < s1; ++i) pk = std::max(pk, std::max(std::fabs(L[i]), std::fabs(R[i])));
+      if (s1 > s0) pk = al::dsp::peak(L + s0, R + s0, s1 - s0);
       m[c] = (uint8_t)std::clamp(std::lround(std::min(pk, 1.f) * 255), 0L, 255L);
     }
     masterMap = std::move(m);

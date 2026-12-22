@@ -1,6 +1,6 @@
 // Fortuan Native (task NUI stage 15): audio buffers, WAV, resampling (audio.h).
 #include "ai/audio.h"
-
+#include "../../dsp/al_level.h"
 #include "../../dsp/al_resample.h"
 
 #include <algorithm>
@@ -99,14 +99,13 @@ std::vector<float> mono(const Audio& a) {
 
 double peakOf(const Audio& a) {
   double p = 0;
-  for (auto& c : a.ch) for (float v : c) p = std::max(p, (double)std::fabs(v));
+  for (auto& c : a.ch) p = std::max(p, (double)al::dsp::peak(c.data(), c.size()));
   return p;
 }
 
 double rmsDb(const float* x, size_t n) {
   if (!n) return -120;
-  double s = 0;
-  for (size_t i = 0; i < n; ++i) s += (double)x[i] * x[i];
+  const double s = al::dsp::sumSquares(x, n);
   return 10 * std::log10(std::max(s / n, 1e-12));
 }
 

@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP samples): the sample library (see library.h).
 #include "samples/library.h"
 
+#include "../../dsp/al_level.h"
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -381,7 +383,8 @@ Info analyse(const Pcm& a, const std::string& name) {
   std::vector<float> v(P, 0.f);
   float mx = 1e-9f;
   for (size_t p = 0; p < P; ++p) {
-    for (size_t i = p * n / P, e = (p + 1) * n / P; i < e; ++i) v[p] = std::max({v[p], std::fabs(L[i]), std::fabs(R[i])});
+    const size_t s = p * n / P, e = (p + 1) * n / P;
+    v[p] = al::dsp::peak(L + s, R + s, e - s);
     mx = std::max(mx, v[p]);
   }
   for (float x : v) {

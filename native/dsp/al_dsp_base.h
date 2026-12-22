@@ -10,6 +10,10 @@
 //   al_sat.h          saturation curves, with first-order antiderivative anti-aliasing
 //   al_delayline.h    a delay line with fractional (cubic) reads
 //   al_dsp.h          all of the above
+// Included one by one:
+//   al_biquad.h       fixed biquads (RBJ shapes)
+//   al_level.h        peak and power of a run of samples
+//   al_loudness.h     LUFS (momentary, short-term, integrated, range) and true peak: the one meter
 // Not for the audio thread (tables, buffers), included one by one:
 //   al_fft.h          the real FFT for analysis, stems, spectral editing and render jobs
 //   al_resample.h     whole buffers from one sample rate to another

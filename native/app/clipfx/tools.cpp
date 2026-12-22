@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP clipfx): see tools.h.
 #include "clipfx/tools.h"
 
+#include "../../dsp/al_level.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -33,7 +35,7 @@ std::vector<std::pair<double, double>> soundRegions(const Buf& a, const StripOpt
   double start = -1, lastLoud = -1;
   for (size_t i = 0; i < N; i += F) {
     float pk = 0;
-    for (auto& c : a.ch) for (size_t k = i; k < std::min(N, i + F); ++k) pk = std::max(pk, std::fabs(c[k]));
+    for (auto& c : a.ch) pk = std::max(pk, al::dsp::peak(c.data() + i, std::min(N - i, F)));
     double t = i / a.sr;
     if (pk >= thr) {
       if (start < 0) start = t;

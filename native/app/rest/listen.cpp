@@ -9,6 +9,8 @@
 #include <memory>
 
 #include "arrange/arrange.h"
+
+#include "../../dsp/al_level.h"
 #include "files/audio.h"
 #include "frame/frame.h"
 #include "frame/json.h"
@@ -438,7 +440,7 @@ void openFit(AppCore& app) {
         if (i + 1 >= got.size() || !loadWav(got[i + 1], st)) continue;
         const size_t c = (size_t)(m.t * st.sr), h = (size_t)(0.25 * st.sr), s0 = c > h ? c - h : 0, s1 = std::min(st.frames(), c + h);
         float pk = 0;
-        for (auto& ch : st.ch) for (size_t k = s0; k < s1; ++k) pk = std::max(pk, std::fabs(ch[k]));
+        if (s1 > s0) for (auto& ch : st.ch) pk = std::max(pk, al::dsp::peak(ch.data() + s0, s1 - s0));
         if (pk > 0) lv.push_back({20 * std::log10((double)pk), ids[i]});
       }
       std::sort(lv.rbegin(), lv.rend());

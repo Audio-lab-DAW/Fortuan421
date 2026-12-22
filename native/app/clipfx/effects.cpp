@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP clipfx): see effects.h.
 #include "clipfx/effects.h"
 
+#include "../../dsp/al_biquad.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -8,41 +10,14 @@ namespace fn::clipfx {
 
 namespace {
 
-struct Biquad {
-  double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
-  float run(float x) {
-    double y = b0 * x + z1;
-    z1 = b1 * x - a1 * y + z2;
-    z2 = b2 * x - a2 * y;
-    return (float)y;
-  }
-  // RBJ cookbook: 0 low shelf, 1 bell, 2 high shelf
-  void set(int kind, double f, double q, double db, double sr) {
-    double A = std::pow(10, db / 40), w = 2 * kPi * std::clamp(f, 10.0, sr * 0.45) / sr, cs = std::cos(w), sn = std::sin(w), al = sn / (2 * q);
-    double B0, B1, B2, A0, A1, A2;
-    if (kind == 1) {
-      B0 = 1 + al * A; B1 = -2 * cs; B2 = 1 - al * A; A0 = 1 + al / A; A1 = -2 * cs; A2 = 1 - al / A;
-    } else {
-      double s = 2 * std::sqrt(A) * al;
-      if (kind == 0) {
-        B0 = A * ((A + 1) - (A - 1) * cs + s); B1 = 2 * A * ((A - 1) - (A + 1) * cs); B2 = A * ((A + 1) - (A - 1) * cs - s);
-        A0 = (A + 1) + (A - 1) * cs + s; A1 = -2 * ((A - 1) + (A + 1) * cs); A2 = (A + 1) + (A - 1) * cs - s;
-      } else {
-        B0 = A * ((A + 1) + (A - 1) * cs + s); B1 = -2 * A * ((A - 1) + (A + 1) * cs); B2 = A * ((A + 1) + (A - 1) * cs - s);
-        A0 = (A + 1) - (A - 1) * cs + s; A1 = 2 * ((A - 1) - (A + 1) * cs); A2 = (A + 1) - (A - 1) * cs - s;
-      }
-    }
-    b0 = B0 / A0; b1 = B1 / A0; b2 = B2 / A0; a1 = A1 / A0; a2 = A2 / A0;
-  }
-};
-
 void eq(const FxSpec& f, Buf& b) {
   for (auto& c : b.ch) {
-    Biquad lo, mid, hi;
-    lo.set(0, 120, 0.707, f.get("lo", 0), b.sr);
-    mid.set(1, f.get("mf", 1000), 1.0, f.get("mid", 0), b.sr);
-    hi.set(2, 8000, 0.707, f.get("hi", 0), b.sr);
-    for (float& x : c) x = hi.run(mid.run(lo.run(x)));
+    using al::dsp::Biquad;
+    auto at = [&](double hz) { return std::clamp(hz, 10.0, b.sr * 0.45); };
+    Biquad lo = Biquad::lowShelf(at(120), 0.707, f.get("lo", 0), b.sr);
+    Biquad mid = Biquad::bell(at(f.get("mf", 1000)), 1.0, f.get("mid", 0), b.sr);
+    Biquad hi = Biquad::highShelf(at(8000), 0.707, f.get("hi", 0), b.sr);
+    for (float& x : c) x = (float)hi.run(mid.run(lo.run(x)));
   }
 }
 

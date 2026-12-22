@@ -14,6 +14,7 @@
 #include <complex>
 #include <cmath>
 #include <algorithm>
+#include "../../dsp/al_biquad.h"
 #include "../../dsp/al_fft.h"
 namespace wsh {
 using Stretch = signalsmith::stretch::SignalsmithStretch<float>;
@@ -37,17 +38,11 @@ struct Map {
 		return o0 + (o1 - o0) * (s - i0) / std::max(1e-9, i1 - i0);
 	}
 };
-struct Biquad { double b0, b1, b2, a1, a2; };
-static Biquad lowpass(double fc, double q, double sr) { double w = 2 * M_PI * fc / sr, c = std::cos(w), al = std::sin(w) / (2 * q), a0 = 1 + al; return {(1 - c) / 2 / a0, (1 - c) / a0, (1 - c) / 2 / a0, -2 * c / a0, (1 - al) / a0}; }
-static void runBq(float *x, long n, const Biquad &b, bool rev) {
-	double z1 = 0, z2 = 0;
-	for (long k = 0; k < n; k++) { long i = rev ? n - 1 - k : k; double in = x[i], y = b.b0 * in + z1; z1 = b.b1 * in - b.a1 * y + z2; z2 = b.b2 * in - b.a2 * y; x[i] = (float)y; }
-}
 // 8th-order Butterworth run forwards and backwards: zero phase, so (x - low) is an exact complement, and steep, so the band
 // where both halves overlap (and where their different processing could partly cancel) stays narrow
 static void zeroPhaseLP(float *x, long n, double fc, double sr) {
 	const double Q[4] = {0.5098, 0.6013, 0.9000, 2.5629};
-	for (int r = 0; r < 2; r++) for (double q : Q) runBq(x, n, lowpass(fc, q, sr), r == 1);
+	for (int r = 0; r < 2; r++) for (double q : Q) al::dsp::Biquad::lowpass(fc, q, sr).run(x, (size_t)n, r == 1);
 }
 
 struct Onset { long s; float lowRise; };

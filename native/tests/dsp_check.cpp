@@ -1,7 +1,10 @@
 // dsp_check (task NB, N1/N5): 'does it work' checks of the shared DSP toolkit (native/dsp/). No references, no
 // sound card. Prints one JSON object; exit code 1 when any check fails.
 #include "../dsp/al_dsp.h"
+#include "../dsp/al_biquad.h"
 #include "../dsp/al_fft.h"
+#include "../dsp/al_level.h"
+#include "../dsp/al_loudness.h"
 #include "../dsp/al_resample.h"
 #include <chrono>
 #include <cstdio>
@@ -223,6 +226,41 @@ int main() {
         check("resample: a steady level stays", std::fabs(y[1600] - 0.25f) < 1e-6, y[1600]);
         resample(dc.data(), 5, 1, 44100, 48000, y.data(), y.size());
         check("resample: silence after the end", y[3000] == 0, y[3000]);
+    }
+    // ---- the shared biquad (al_biquad.h) ----
+    {
+        Biquad b = Biquad::bell(1000, 1, 6, SR); double g = sineGain(1000, [&](double x) { return b.run(x); });
+        check("biquad: bell +6 dB at its centre", std::fabs(g - 6) < 0.05, g);
+        b = Biquad::lowShelf(200, 0.707, -9, SR); g = sineGain(30, [&](double x) { return b.run(x); });
+        check("biquad: low shelf -9 dB far below", std::fabs(g + 9) < 0.1, g);
+        b = Biquad::highShelf(4000, 0.707, 5, SR); g = sineGain(18000, [&](double x) { return b.run(x); });
+        check("biquad: high shelf +5 dB far above", std::fabs(g - 5) < 0.1, g);
+        b = Biquad::lowpass(1000, std::sqrt(0.5), SR); g = sineGain(1000, [&](double x) { return b.run(x); });
+        check("biquad: low pass -3 dB at its corner", std::fabs(g + 3.01) < 0.05, g);
+        b = Biquad::highpass(1000, std::sqrt(0.5), SR); g = sineGain(100, [&](double x) { return b.run(x); });
+        check("biquad: high pass -40 dB a decade below", std::fabs(g + 40) < 0.5, g);
+    }
+    // ---- loudness and true peak (al_loudness.h) ----
+    for (double sr : {44100.0, 48000.0, 96000.0}) {   // EBU Tech 3341: 1 kHz on both channels reads its own dBFS
+        const size_t n = (size_t)(sr * 5); std::vector<float> x(n); for (size_t i = 0; i < n; i++) x[i] = (float)(std::pow(10, -23 / 20.0) * std::sin(kTau * 1000 * i / sr));
+        const double st = integratedLufs(x.data(), x.data(), n, sr), mo = integratedLufs(x.data(), nullptr, n, sr);
+        check("loudness: 1 kHz at -23 dBFS reads -23 LUFS", std::fabs(st + 23) < 0.1, st);
+        check("loudness: on one channel 3 LU less", std::fabs(st - mo - 3.01) < 0.01, mo);
+        LoudnessMeter m(sr); for (size_t i = 0; i < n; i++) m.push(x[i], x[i]);
+        check("loudness: the running meter and the whole buffer agree", m.integrated() == st && std::fabs(m.momentary() - st) < 0.05 && std::fabs(m.shortTerm() - st) < 0.05, m.shortTerm());
+        const double s = integratedLufs(x.data(), x.data(), (size_t)(sr * 0.2), sr);
+        check("loudness: a 200 ms sound is measured too", std::fabs(s + 23) < 0.5, s);
+    }
+    {
+        const size_t n = 48000; std::vector<float> x(n), env(n, 0.f); for (size_t i = 0; i < n; i++) x[i] = (float)(0.5 * std::sin(kPi / 2 * i + kPi / 4) * std::sin(kPi * i / n));
+        truePeakEnvelope(x.data(), n, env.data());
+        const double sp = peak(x.data(), n), tp = peak(env.data(), n);
+        check("true peak: a tone at sr / 4 between its samples (dBTP)", std::fabs(gainToDb(tp) + 6.02) < 0.3 && gainToDb(sp) < -8.9, gainToDb(tp));
+        bool over = true; for (size_t i = 0; i < n; i++) over = over && env[i] >= std::fabs(x[i]) - 1e-7f;
+        check("true peak: the envelope is never under the samples", over, 0);
+        check("loudness: silence", integratedLufs(std::vector<float>(n).data(), nullptr, n, SR) == kNoLoudness, 0);
+        double s = 0; float p = 0; for (size_t i = 0; i < 1003; i++) { s += (double)x[i + 5] * x[i + 5]; p = std::max(p, std::fabs(x[i + 5])); }
+        check("level: peak and power of an odd run", peak(x.data() + 5, 1003) == p && std::fabs(sumSquares(x.data() + 5, 1003) - s) < 1e-12 * s, p);
     }
     printf("{\"tool\":\"dsp_check\",\"ok\":%s,\"failed\":%d,\"checks\":[%s\n]}\n", fails ? "false" : "true", fails, out.c_str());
     return fails ? 1 : 0;

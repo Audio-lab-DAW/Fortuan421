@@ -1,5 +1,5 @@
 #include "spectral/dsp.h"
-
+#include "../../dsp/al_level.h"
 #include "../../dsp/al_fft.h"
 
 #include <algorithm>
@@ -96,8 +96,7 @@ Spectrogram spectrogram(const Chans& ch, double sr, int n, int hop, int64_t lo, 
 double rmsDb(const std::vector<float>& x, int64_t a, int64_t b) {
   if (b < 0 || b > (int64_t)x.size()) b = (int64_t)x.size();
   if (b <= a) return -200;
-  double s = 0;
-  for (int64_t i = a; i < b; ++i) s += (double)x[i] * x[i];
+  const double s = al::dsp::sumSquares(x.data() + a, (size_t)(b - a));
   return 10 * std::log10(std::max(1e-20, s / (double)(b - a)));
 }
 

@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 16): see audio.h.
 #include "files/audio.h"
+#include "../../dsp/al_level.h"
+#include "../../dsp/al_loudness.h"
 
 #include <algorithm>
 #include <cmath>
@@ -347,89 +349,18 @@ bool writeAudio(const std::string& path, const Pcm& in, const WriteOpts& o, std:
 
 // ---- loudness (ITU-R BS.1770-4) and true peak
 namespace {
-struct Biquad {
-  double b0, b1, b2, a1, a2, z1 = 0, z2 = 0;
-  double run(double x) { double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
-};
-void kWeighting(double fs, Biquad& s1, Biquad& s2) {
-  double f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
-  double K = std::tan(kPi * f0 / fs), Vh = std::pow(10.0, G / 20.0), Vb = std::pow(Vh, 0.4996667741545416);
-  double a0 = 1.0 + K / Q + K * K;
-  s1 = {(Vh + Vb * K / Q + K * K) / a0, 2.0 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0, 2.0 * (K * K - 1.0) / a0, (1.0 - K / Q + K * K) / a0};
-  f0 = 38.13547087602444;
-  Q = 0.5003270373238773;
-  K = std::tan(kPi * f0 / fs);
-  a0 = 1.0 + K / Q + K * K;
-  s2 = {1.0, -2.0, 1.0, 2.0 * (K * K - 1.0) / a0, (1.0 - K / Q + K * K) / a0};
-}
-double integratedLufs(const Pcm& in) {
-  const size_t seg = (size_t)std::max(1.0, std::round(in.sr * 0.1)), n = in.frames();
-  if (n < seg * 4) return -70;
-  std::vector<double> segSum(n / seg, 0.0);
-  for (int c = 0; c < in.channels(); ++c) {
-    Biquad a, b;
-    kWeighting(in.sr, a, b);
-    const std::vector<float>& x = c ? in.R : in.L;
-    for (size_t i = 0; i < segSum.size() * seg; ++i) { double y = b.run(a.run(x[i])); segSum[i / seg] += y * y; }
-  }
-  std::vector<double> blocks;
-  for (size_t i = 0; i + 4 <= segSum.size(); ++i) blocks.push_back((segSum[i] + segSum[i + 1] + segSum[i + 2] + segSum[i + 3]) / (4.0 * seg));
-  auto lufs = [](double z) { return z > 0 ? -0.691 + 10 * std::log10(z) : -200.0; };
-  double sum = 0;
-  int cnt = 0;
-  for (double z : blocks) if (lufs(z) > -70) { sum += z; ++cnt; }
-  if (!cnt) return -70;
-  const double rel = lufs(sum / cnt) - 10;
-  sum = 0;
-  cnt = 0;
-  for (double z : blocks) if (lufs(z) > -70 && lufs(z) > rel) { sum += z; ++cnt; }
-  return cnt ? lufs(sum / cnt) : -70;
-}
-// 4x oversampled peak per sample (the largest of the sample and the three points after it), both channels together
-constexpr int kTaps = 8;  // per side
-struct Interp {
-  float h[3][2 * kTaps];
-  Interp() {
-    for (int ph = 1; ph <= 3; ++ph)
-      for (int k = 0; k < 2 * kTaps; ++k) {
-        double t = (k - (kTaps - 1)) - ph / 4.0;  // offset of tap k from the point i + ph/4
-        double s = t == 0 ? 1 : std::sin(kPi * t) / (kPi * t);
-        double w = 0.5 + 0.5 * std::cos(kPi * t / kTaps);
-        h[ph - 1][k] = (float)(s * w);
-      }
-  }
-};
+// 4x oversampled peak around every sample, both channels together
 void peakEnvelope(const Pcm& in, std::vector<float>& env) {
-  static const Interp I;
-  const size_t n = in.frames();
-  env.assign(n, 0.f);
-  for (int c = 0; c < in.channels(); ++c) {
-    const std::vector<float>& x = c ? in.R : in.L;
-    for (size_t i = 0; i < n; ++i) {
-      float m = std::fabs(x[i]);
-      if (m > 1e-6f || (i + 1 < n && std::fabs(x[i + 1]) > 1e-6f)) {
-        for (int ph = 0; ph < 3; ++ph) {
-          float acc = 0;
-          for (int k = 0; k < 2 * kTaps; ++k) {
-            const long j = (long)i + k - (kTaps - 1);
-            if (j >= 0 && j < (long)n) acc += I.h[ph][k] * x[(size_t)j];
-          }
-          m = std::max(m, std::fabs(acc));
-        }
-      }
-      env[i] = std::max(env[i], m);
-    }
-  }
+  env.assign(in.frames(), 0.f);
+  for (int c = 0; c < in.channels(); ++c) al::dsp::truePeakEnvelope(c ? in.R.data() : in.L.data(), in.frames(), env.data());
 }
 double db(double lin) { return lin > 1e-6 ? 20 * std::log10(lin) : -120; }
 }  // namespace
 
 Loudness measure(const Pcm& in) {
   Loudness r;
-  r.integrated = integratedLufs(in);
-  float sp = 0;
-  for (float v : in.L) sp = std::max(sp, std::fabs(v));
-  for (float v : in.R) sp = std::max(sp, std::fabs(v));
+  r.integrated = std::max(-70.0, al::dsp::integratedLufs(in.L.data(), in.channels() > 1 ? in.R.data() : nullptr, in.frames(), in.sr));
+  const float sp = std::max(al::dsp::peak(in.L.data(), in.L.size()), al::dsp::peak(in.R.data(), in.R.size()));
   r.samplePeak = db(sp);
   std::vector<float> env;
   peakEnvelope(in, env);

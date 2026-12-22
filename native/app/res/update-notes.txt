@@ -1,3 +1,4 @@
+v1.805 One loudness meter: the master meter, the Loudness and Meter devices, the mix check and the export report now always show the same LUFS and true peak for the same sound.
 v1.804 Audio recorded at another sample rate (44.1 kHz in a 48 kHz song) keeps its high notes clean. Stem splitting, voices, the mix check and the Pitch tool get ready faster.
 v1.801 Fortuan no longer asks about safe mode when it did not crash: the build checks on the same computer keep their own settings folder, and an app ended by the system closes cleanly.
 v1.800 One flat button style everywhere: the same shape, colour and corners in the top bar, tracks, Mixer, devices, piano roll and windows.

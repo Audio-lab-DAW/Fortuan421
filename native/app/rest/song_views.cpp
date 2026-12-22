@@ -8,6 +8,8 @@
 #include <memory>
 
 #include "arrange/arrange.h"
+
+#include "../../dsp/al_level.h"
 #include "frame/frame.h"
 #include "frame/json.h"
 #include "include/core/SkCanvas.h"
@@ -528,7 +530,7 @@ void openJourney(AppCore& app) {
       ai::Audio au;
       if (!loadWav(g, au)) { rows->push_back({-120, -120}); continue; }
       float pk = 0;
-      for (auto& c : au.ch) for (float v : c) pk = std::max(pk, std::fabs(v));
+      for (auto& c : au.ch) pk = std::max(pk, al::dsp::peak(c.data(), c.size()));
       std::vector<float> m = ai::mono(au);
       rows->push_back({pk > 0 ? 20 * std::log10((double)pk) : -120, ai::rmsDb(m.data(), m.size())});
     }

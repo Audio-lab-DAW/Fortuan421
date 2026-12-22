@@ -90,5 +90,6 @@ Stage 16 (native/app/files/, docs/native-ui/files-export.md): FileServices = Exp
 - NUI16 switch-over (21 Dec): web app, Electron shell and page tools removed; only native/ remains. Old app's MG1 folder imported at start.
 
 One maths code (task ONE, 22 Dec 2026): use native/dsp/, never write a new FFT or resampler. al_fft.h `RealFft` (real input, n / 2 + 1 bins, one
-object per job or thread), al_resample.h `Resampler` (whole buffers, off the audio thread), al_sincread.h (reads at play time).
+object per job or thread), al_resample.h `Resampler` (whole buffers, off the audio thread), al_sincread.h (reads at play time),
+al_loudness.h (LUFS and true peak: every meter and report), al_biquad.h (fixed filters), al_level.h (peak, power).
 Check: `aldspcheck` (native/tests/dsp_check.cpp).

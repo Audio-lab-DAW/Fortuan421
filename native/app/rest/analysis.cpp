@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP7 part B): renders and measurements, see analysis.h.
 #include "rest/analysis.h"
 
+#include "../../dsp/al_level.h"
+
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -146,7 +148,7 @@ std::vector<Moment> loudestMoments(const ai::Audio& a, int n, double minGap) {
   std::vector<Moment> all;
   for (size_t i = 0; i + bl <= a.frames(); i += bl) {
     float pk = 0;
-    for (auto& c : a.ch) for (size_t k = i; k < i + bl; ++k) pk = std::max(pk, std::fabs(c[k]));
+    for (auto& c : a.ch) pk = std::max(pk, al::dsp::peak(c.data() + i, bl));
     all.push_back({i / a.sr, pk > 0 ? 20 * std::log10((double)pk) : -120});
   }
   std::sort(all.begin(), all.end(), [](const Moment& x, const Moment& y) { return x.peakDb > y.peakDb; });
