@@ -241,6 +241,7 @@ class Window {
   void invalidateWin(const SkRect& r);
   void invalidateAll();
   void layoutDirty() { fLayoutDirty = true; fHost.requestFrame(); }
+  void layoutNow() { if (fLayoutDirty) layoutAll(); }  // a new layer has its size before the next frame
   void animate(View* v);
   void wakeAt(View* v, double t);
   void useOverlay(View* v);

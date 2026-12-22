@@ -56,3 +56,10 @@ redrawn): panel 6-8 ms, Slices tab 7-10 ms, Strip silence / Bounce windows 11-15
 Parity ids covered: `behaviour:clip-devices-md-clip-devices-on-audio-clips-c-cd-pitc` (without the Pitch Editor),
 `behaviour:clip-edit-commands-md-audio-clip-right-click-edit-commands-st` (strip silence, consolidate, bounce in place;
 split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
+
+## The clip's right-click menu
+- `rest/clip_menu.cpp` builds the whole menu in the old web app's order (hook `ArrangeScreen::clipMenuBuild`). It takes the arrangement's own entries by their label; anything it does not know goes to the end, so a new entry from another part always shows.
+- `rest/clip_windows.cpp`: Bounce to audio, Convert to MIDI, Slice. `rest/audio_notes.cpp`: the notes, chords and tempo heard in audio (pure functions).
+- Bounces go through `rest::renderPart` (a part of the song through 421Thalamus) and `rest::placeAudio` (the clip or track, one undo step).
+- Samples of the Sampler, its zones and the Drum kit's pads reach the engine as absolute paths (`file`, `sfile`), added in `Song::sceneFrom`.
+- Test: `fortuan_native_clip_menu_test --engine` right-clicks and clicks every entry. A new entry gets a check there.

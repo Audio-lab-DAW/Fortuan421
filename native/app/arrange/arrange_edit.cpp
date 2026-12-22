@@ -496,6 +496,7 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at) {
   if (clipMenuExtra) clipMenuExtra(id, items);
   items.push_back({"-"});
   add(sel.size() > 1 ? "Delete clips" : "Delete", [this] { deleteSelection(); }, "⌫", true);
+  if (clipMenuBuild) items = clipMenuBuild(id, std::move(items));
   openMenu(*window(), items, at);
 }
 

@@ -223,7 +223,7 @@ void SampleBrowser::say(const std::string& s) {
   if (window()) window()->notify(s, 0);
 }
 
-void SampleBrowser::setQuery(const std::string& q) { fQuery = q; if (!fSimTo.empty()) fSimTo.clear(); rebuildList(); }
+void SampleBrowser::setQuery(const std::string& q) { fQuery = q; fSimTo.clear(); fSimSong = false; rebuildList(); }
 void SampleBrowser::setFavOnly(bool on) { fFav = on; fBFav->setOn(on); rebuildList(); }
 void SampleBrowser::setFitsOnly(bool on) { fFits = on; fBFits->setOn(on); rebuildList(); }
 void SampleBrowser::setKind(const std::string& k) {
@@ -231,8 +231,16 @@ void SampleBrowser::setKind(const std::string& k) {
   for (auto& [kk, b] : fKinds) b->setOn(kk == k);
   rebuildList();
 }
-void SampleBrowser::showSimilar(const std::string& path, bool sameKind) { fSimTo = path; fSimSame = sameKind; rebuildList(); }
-void SampleBrowser::clearSimilar() { fSimTo.clear(); rebuildList(); }
+void SampleBrowser::showSimilar(const std::string& path, bool sameKind) { fSimTo = path; fSimSame = sameKind; fSimSong = false; rebuildList(); }
+void SampleBrowser::showSimilarTo(const Info& a, const std::string& name) {
+  fSimInfo = a;
+  fSimName = name;
+  fSimTo.clear();
+  fSimSame = false;
+  fSimSong = true;
+  rebuildList();
+}
+void SampleBrowser::clearSimilar() { fSimTo.clear(); fSimSong = false; rebuildList(); }
 
 std::vector<std::string> SampleBrowser::shownPaths() const {
   std::vector<std::string> v;
@@ -261,12 +269,12 @@ void SampleBrowser::rebuildList() {
   fList->clearChildren();
   fRows.clear();
   SongInfo song = fHost.song();
-  if (!fSimTo.empty()) {
+  if (similarMode()) {
     Sample to;
-    fLib.get(fSimTo, &to);
+    if (fSimSong) to.name = fSimName; else fLib.get(fSimTo, &to);
     auto* back = fList->add<Button>("\xE2\x86\x90 Back   \xC2\xB7   Similar to " + to.name + (fSimSame ? " (same kind)" : ""), [this] { clearSimilar(); });
     back->alignSelf(0);
-    for (auto& [s, score] : fLib.similar(fSimTo, 60, fSimSame)) {
+    for (auto& [s, score] : fSimSong ? fLib.similarTo(fSimInfo, 60) : fLib.similar(fSimTo, 60, fSimSame)) {
       auto* r = fList->add<SampleRow>(s, this, score, fits(s.a, song), fCompact);
       fRows.push_back(r);
     }
@@ -439,7 +447,7 @@ bool SampleBrowser::key(const KeyEvent& e) {
   return false;
 }
 
-View* openSampleBrowser(Window& w, Library& lib, SampleHost& host) {
+View* openSampleBrowser(Window& w, Library& lib, SampleHost& host, SampleBrowser** out) {
   auto box = std::make_unique<PanelBox>(900);
   PanelBox* b = box.get();
   b->height(560);
@@ -450,6 +458,7 @@ View* openSampleBrowser(Window& w, Library& lib, SampleHost& host) {
   top->add<Button>("\xE2\x9C\x95", [win, b] { win->closeLayer(b); })->tip = "Close";
   auto* sb = b->add<SampleBrowser>(lib, host, false);
   sb->grow(1);
+  if (out) *out = sb;
   return w.openLayer(std::move(box), {60, 50}, false, false);
 }
 

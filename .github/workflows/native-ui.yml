@@ -134,6 +134,11 @@ jobs:
         run: |
           build/fortuan_native_midiwin_test --out nui-out/midiwin | tee midiwin.txt
           { echo "### Linux Capture and Chord Match"; echo; echo '```'; tail -2 midiwin.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The clip's right-click menu, entry by entry, with 421Thalamus
+        run: |
+          set -o pipefail
+          build/fortuan_native_clip_menu_test --out nui-out/clip-menu --engine | tee clip-menu.txt
+          { echo "### Linux clip menu"; echo; echo '```'; tail -4 clip-menu.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Audio clip devices (task NGP clipfx - render pipeline, gain line, Clip FX, slices, Strip silence, Bounce)
         run: |
           build/fortuan_native_clipfx_test --out nui-out/clipfx | tee clipfx.txt
@@ -220,6 +225,7 @@ jobs:
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin
+          build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx
           build/Release/fortuan_native_samples_test.exe --out nui-out/samples
           build/Release/fortuan_native_ngp2_test.exe --out nui-out/ngp2 --engine

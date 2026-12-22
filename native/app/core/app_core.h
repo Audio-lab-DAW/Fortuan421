@@ -22,6 +22,7 @@
 
 namespace fn {
 namespace bench { class B1Runner; }
+namespace smp { class SamplesFeature; }
 
 class AppCore {
  public:
@@ -90,6 +91,7 @@ class AppCore {
   float lastScale() const { return fScale; }
   // stage 15: analysis and AI (assistant, Generate, stems, sample listening, Cortex models, mix checks)
   ai::AiServices* ai() const { return fAi.get(); }
+  smp::SamplesFeature* samples() const { return fSamples; }
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
@@ -118,6 +120,7 @@ class AppCore {
   ui::ArrangeScreen* fArr = nullptr;
   std::unique_ptr<frame::HistoryModel> fHist;  // stage 8: the song's undo history for the history window
   dev::DevicesDock* fDevices = nullptr;
+  smp::SamplesFeature* fSamples = nullptr;
   bool fDevicesOn = true;
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
