@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6/7): small drawing helpers the arrangement's files share.
 #pragma once
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -20,6 +21,13 @@ inline float textW(const Ctx& x, const std::string& s, float size, bool mono = f
   SkFont f = mono ? x.text.mono() : x.text.ui();
   f.setSize(size);
   return f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
+}
+// what to do first in an empty place: one quiet line, its middle at (px, py); left away where it does not fit
+inline bool emptyLine(SkCanvas* c, const Ctx& x, const std::string& s, const SkRect& room, float py) {
+  const float w = textW(x, s, 13);
+  if (w > room.width() - 24 || py - 14 < room.top() || py + 8 > room.bottom()) return false;
+  textAt(c, x, s, std::round(room.centerX() - w / 2), std::round(py), 13, x.th.lk ? x.th.lkRulerTxt : x.th.mut);
+  return true;
 }
 // the beat step between drawn lines so they stay at least minPx apart (16ths, beats, bars, 2/4/8/16... bars)
 inline double gridStep(double ppb, double minPx) {

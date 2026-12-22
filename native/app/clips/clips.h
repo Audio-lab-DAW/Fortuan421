@@ -79,6 +79,7 @@ class ClipsCanvas : public View {
   void select(const std::string& track, const std::string& scene);
   void show(const std::string& track, const std::string& scene);  // selects it and scrolls it into view
   std::string selTrack, selScene;    // the slot the clip box shows
+  std::string emptyHint;             // the line an empty grid shows now
   std::function<void()> onSelect;
   void beatTo(double beat);          // the playing cells' progress lines
   void dataChanged() { invalidate(); }

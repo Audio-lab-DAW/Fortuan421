@@ -36,6 +36,7 @@ using namespace fn;
 using fm::Value;
 
 namespace {
+const char* const kMap = "Map: let an LFO, envelope or sidechain move this device's knobs";
 int gFails = 0, gChecks = 0;
 double gEngine = 0;  // seconds of playing with 421Thalamus
 void check(bool ok, const std::string& what) {
@@ -466,8 +467,8 @@ int main(int argc, char** argv) {
       a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, 2, 0});
       a.settle(0.8);
       check(a.param(0, 0, "og").num() == 0, "a double-click is 0 dB");
-      check(press(railButton("f1", "Modulators")) && D->modulatorsOpen(), "the modulators button in the rail opens them");
-      press(railButton("f1", "Modulators"));
+      check(press(railButton("f1", kMap)) && D->modulatorsOpen(), "the modulators button in the rail opens them");
+      press(railButton("f1", kMap));
       check(!D->modulatorsOpen(), "and closes them");
 
       // ---- Remote Controls, with real clicks
@@ -1179,9 +1180,9 @@ int main(int argc, char** argv) {
     // the tab shows the same list
     hit(in(P(), "modulator Sidechain 5"), "modulator Sidechain 5");
     check(!P()->modsColumn()->controls(), "a click on the open slot closes its controls");
-    hit(P(), "Modulators");
+    hit(P(), kMap);
     check(D->modulatorsOpen() && D->modulatorsView()->count() == 5, "the Map button still opens the Modulators tab, with the same ones");
-    hit(P(), "Modulators");
+    hit(P(), kMap);
     // the bin and undo
     hit(in(P(), "modulator LFO 1"), "Remove this modulator (undo brings it back)");
     check(mods().size() == 4 && P()->modsColumn()->count() == 4, "the bin removes it");

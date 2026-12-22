@@ -232,7 +232,10 @@ void PlayheadTime::step() {
 }
 
 void PlayheadTime::paintOverlay(SkCanvas* c, const Ctx& x) {
-  if (fShown) textAt(c, x, fText, fAt.centerX() - textW(x, fText, 10.5f) / 2, fAt.centerY() + 4, 10.5f, 0xffa9afbe);
+  if (!fShown) return;
+  const float half = textW(x, fText, 10.5f) / 2 + 6;  // a hint may stand here: the time covers its piece of the bar
+  if (!fS->hintLine()->hint().empty()) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(fAt.centerX() - half, fAt.top(), fAt.centerX() + half, fAt.bottom()), 4, 4), fillP(pageC(0xff14161a)));
+  textAt(c, x, fText, fAt.centerX() - textW(x, fText, 10.5f) / 2, fAt.centerY() + 4, 10.5f, 0xffa9afbe);
 }
 
 bool PlayheadTime::pointer(const PointerEvent& e, SkPoint) {
@@ -248,13 +251,8 @@ float ArrangeScreen::playheadWinX() const { return fRuler->winRect().left() + fl
 SkRect ArrangeScreen::topFree() const {
   const SkRect r = fStatus->winRect(), t = fPhTime->winRect();
   if (!r.contains(r.centerX(), r.centerY())) return SkRect::MakeEmpty();
-  if (fStatus->text() != fStatusSeen) {  // measured once per text
-    fStatusSeen = fStatus->text();
-    fStatusW = fStatusSeen.empty() ? 0 : fStatus->measure(1e5f, false, 0, false).width() + 8;
-    fStatus->refresh();
-  }
   const float x = fRuler->winRect().left();
-  return SkRect::MakeLTRB(std::max(r.left() + fStatusW, x) - t.left(), 0, r.right() - t.left(), t.height());
+  return SkRect::MakeLTRB(std::max(r.left() + fStatus->statusWidth(), x) - t.left(), 0, r.right() - t.left(), t.height());
 }
 
 void ArrangeScreen::showPlayheadTime(bool on) { if (fPhTime) { fPhTime->on = on; fPhTime->step(); } }
