@@ -957,6 +957,27 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   YGNodeStyleSetPositionType(fRow->node(), YGPositionTypeAbsolute);
 }
 
+void DeviceChain::showPanel(const std::string& id) {
+  if (id == fToShow) return;
+  fToShow = id;
+  wakeAt(now());
+}
+
+void DeviceChain::wake(double t) {
+  DevicePanel* p = panel(fToShow);
+  if (!p) return;
+  if (p->frame().width() <= 0) { wakeAt(t + 0.02); return; }  // just made: laid out in this frame
+  View* row = fRow->parent();
+  const float room = row->bounds().width(), over = std::max(0.f, fRow->frame().width() - room);
+  float x = row->scrollOff.x();
+  if (p->frame().right() + 8 + x > room) x = room - p->frame().right() - 8;
+  if (p->frame().left() - 8 + x < 0) x = 8 - p->frame().left();
+  x = std::clamp(x, -over, 0.f);
+  if (x == row->scrollOff.x()) return;
+  row->scrollOff.fX = x;
+  row->invalidate();
+}
+
 DevicePanel* DeviceChain::panel(const std::string& id) const {
   for (auto* p : fPanels) if (p->state().id == id) return p;
   return nullptr;

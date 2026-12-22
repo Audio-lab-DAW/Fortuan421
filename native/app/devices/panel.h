@@ -183,6 +183,8 @@ class DeviceChain : public ui::View {
   void setDevices(const std::vector<DeviceState>& list);
   std::vector<DevicePanel*> panels() const { return fPanels; }
   DevicePanel* panel(const std::string& id) const;
+  void showPanel(const std::string& id);  // scrolls until this device is in view, once per device
+  void wake(double now) override;
   bool showTrackTabs = false;
 
  private:
@@ -190,6 +192,7 @@ class DeviceChain : public ui::View {
   ui::ScrollView* fScroll;
   View* fRow;
   std::vector<DevicePanel*> fPanels;
+  std::string fToShow;
 };
 
 // the Map icon (folded map) used by the modulator buttons, drawn in r

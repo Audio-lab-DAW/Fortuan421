@@ -57,6 +57,12 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
   editor's file). Layers: always, Shift / Select / Delete held, one pad mode, one knob mode; the most special one wins. An action is a Push function
   or any app command (`cmd:<id>`). A release goes to what the press started.
 - `push_editor.*`: the window (command `ctl.pushEditor`, Controllers window, right-click a button in the Push window).
+- **The blue box** (`focus_box.*`, `View::setMark`): the selected track's header, the device on the knobs, with the Mixer open the bank's strips
+  (or the selected one). The mark is drawn by the view itself, so it scrolls and folds with it; nothing is measured per frame. A newly marked
+  device, strip or track scrolls into view once.
+- **Presets window** (`push_list.*`): opens, follows and closes with the list on the Push (`Hub::onPushList`); a click picks, double-click or Use = Select.
+- **Add lists on the pads**: three lists of 8 rows, two pads wide, in the group colours, the picked row white. The bottom or top pad scrolls on. In
+  Browse the pads go on playing.
 - The hub's echo guard: 127 and 0 are both a press or release and a step of a glowing light, so they count as the finger unless other lights came
   back in the same second. Otherwise a press within 50 ms of a light step was lost.
 
@@ -71,4 +77,4 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 - `SongModel::drumPads` reads the kit's `inst.pads` (type colours as the page's DTYPE); drum tracks are `inst.type == "drums"` (or named like a kit).
 
 ## Not done yet
-- Tried on a virtual Push and controller only, not on a real one. The blue focus box, the on-screen Presets window and the browser's pad picture; Linux ALSA MIDI, step lane pages past 32 steps and loop length pads.
+- Tried on a virtual Push and controller only, not on a real one. The old end-stop blink of the add lists; Linux ALSA MIDI, step lane pages past 32 steps and loop length pads.

@@ -14,6 +14,9 @@
 #include "ctl/controllers.h"
 #include "ctl/push1.h"
 #include "ctl/push_editor.h"
+#include "ctl/push_list.h"
+#include "devices/dock.h"
+#include "devices/panel.h"
 #include "ctl/push_map.h"
 #include "devices/catalog.h"
 #include "json.h"
@@ -328,6 +331,85 @@ int pushAppChecks(const std::string& out) {
   shot("chord-pads.png");
   while (win.layers().size()) win.closeLayer(win.layers().back());
 
+  // ---- the blue box: the selected track's header, the device on the knobs, the bank's strips in the Mixer
+  {
+    auto marked = [&] {
+      std::string r;
+      for (auto* d : app->devicesDock()->chain()->panels()) r += d->mark() ? "#" : ".";
+      return r;
+    };
+    auto strips = [&] {
+      std::string r;
+      for (auto* m : A->mixer()->strips()) r += m->mark() ? (m->mark() & ui::View::MarkLeft ? "-" : "#") : ".";
+      return r;
+    };
+    if (p->mode() == Push1::Mode::Chord) p->setChordMatch(false);
+    if (p->page() != Push1::Page::Device) press(p1::Device);
+    press(Row2);
+    frames(3);
+    check(A->markedTrack() == S->tracks[0].id, "the blue box is on the header of the track the Push works on");
+    press(Row2 + 1);
+    frames(3);
+    check(A->markedTrack() == S->tracks[1].id && marked().find('#') != std::string::npos, "and on the device its knobs turn (" + marked() + ")");
+    const std::string one = marked();
+    press(p1::Right);
+    frames(3);
+    check(marked().size() < 2 || marked() != one, "Right: the box goes to the next device (" + marked() + ")");
+    for (auto* d : app->devicesDock()->chain()->panels())
+      if (d->mark()) check(d->winRect().right() <= win.size().width() && d->winRect().left() >= 0, "which scrolls into view");
+    press(p1::Left);
+    frames(3);
+    shot("push-box-device.png");
+    press(Volume);
+    frames(30);
+    check(strips().substr(0, 2) == "#-" && marked().find('#') == std::string::npos, "Volume: one box round the bank's strips in the Mixer (" + strips() + ")");
+    shot("push-box-mixer.png");
+    press(Volume);
+    frames(30);
+  }
+
+  // ---- the Presets window follows the list on the Push, and the other way round
+  {
+    press(p1::Browse);
+    frames(3);
+    auto* pl = static_cast<ctl::PushList*>(layerNamed("Push list"));
+    check(pl && pl->mark(), "Browse: the Presets window opens, with the blue box");
+    if (pl) {
+      auto* col = pl->column(2);
+      p->listPick(1, 1);  // the compressor: it has presets
+      p->listPick(2, 0);
+      frames(3);
+      const int at = col->picked();
+      press(p1::Down);
+      frames(3);
+      check(col->rows() > 1 && at == 0 && col->picked() == 1, "the row follows the Push");
+      shot("push-presets-window.png");
+      const SkRect w = col->winRect(), r = col->rowRect(0);
+      app->pointer({PointerEvent::Down, w.left() + 30, w.top() + r.centerY(), 0, 1, 0});
+      app->pointer({PointerEvent::Up, w.left() + 30, w.top() + r.centerY(), 0, 1, 0});
+      frames(3);
+      check(p->listAt()[2] == 0 && p->listKind() == 2, "a click on a row moves the Push");
+    }
+    press(p1::Browse);
+    frames(3);
+    check(!layerNamed("Push list"), "the same button again closes it");
+    press(AddTrack);
+    frames(3);
+    shot("push-add-track.png");
+    check(p->pad(56) == kWhite || p->pad(59) == kWhite, "Add Track: the lists are on the pads, the picked row white");
+    pad(56 + 3 - 16, true);  // the second list, third row
+    pad(56 + 3 - 16, false);
+    frames(3);
+    check(p->listAt()[1] == 2 && p->listLevel() == 1 && p->pad(56 + 3 - 16) == kWhite, "a pad picks its row");
+    auto* add = static_cast<ctl::PushList*>(layerNamed("Push list"));
+    check(add && add->column(1)->picked() == 2, "and so does the window");
+    const size_t n = S->tracks.size();
+    press(p1::Select);
+    frames(6);
+    check(S->tracks.size() == n + 1 && !layerNamed("Push list"), "Select adds the track and the window goes");
+    check(A->markedTrack() == S->tracks[(size_t)A->selTrack].id, "the box goes to the new track");
+  }
+
   // ---- the Push editor: the picture, a button chosen by a click, its action and light changed, tried on the Push
   {
     auto* ed = static_cast<ctl::PushEditor*>(app->controllers()->openPushEditor());
@@ -385,6 +467,7 @@ int pushAppChecks(const std::string& out) {
     win.closeLayer(ed);
   }
   app->controllers()->hub().setMidi(nullptr);
+  check(A->markedTrack().empty(), "the Push goes: no blue box");
   check(!ch.showPresetsOnPads, "the Push goes: its presets page goes with it");
   return gFails;
 }

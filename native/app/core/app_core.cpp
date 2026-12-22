@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "core/app_core.h"
+#include "ctl/focus_box.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
 
@@ -220,6 +221,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtlModel->app.on = [this](const std::string& id) {
     const frame::CommandDef* d = fFrame->cmds.find(id);
     return d && d->checked && d->checked();
+  };
+  fCtlModel->app.focus = [this](const std::string& kind, int first, int count, int device) {
+    ctl::markFocus(*fArr, *fDevices, kind, first, count, device);
   };
   fCtlModel->app.recording = [this] { return fFiles2 && fFiles2->recording(); };
   fCtlModel->app.notify = [this](const std::string& t) { fUi.notify(t, 0); };

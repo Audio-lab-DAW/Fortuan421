@@ -61,6 +61,7 @@ int SongModel::selectedTrack() {
 void SongModel::selectTrack(int i) {
   if (idOf(i).empty()) return;
   fArr.selectTrack(i);
+  fArr.showRow(i);
   fArr.headers()->invalidate();
 }
 
@@ -486,6 +487,7 @@ void SongModel::browseAdd(int kind, const std::vector<int>& path) {
   if (p >= 0 && p < (int)d.presets.size()) st.apply(d, d.presets[(size_t)p]);
   if (d.inst) {
     if (app.addInstrument) app.addInstrument(d.type, dev::instValue(fm::Value(), st));
+    fArr.showRow(selectedTrack());
     return;
   }
   const int t = selectedTrack();

@@ -1017,6 +1017,24 @@ void MixerPanel::setPanelHeight(float h) {
 
 SkRect MixerPanel::resizeGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(0, b.bottom() - 8, b.right(), b.bottom()); }
 
+void MixerPanel::showStrips(int first, int last) {
+  const View *a = nullptr, *b = nullptr;
+  for (const MixerStrip* m : fStrips) {
+    if (m->track() < first || m->track() > last) continue;
+    if (!a) a = m;
+    b = m;
+  }
+  if (!a || fArea->frame().width() <= 0) return;
+  const float room = fArea->frame().width(), content = fArea->children().back()->frame().right() + 8;
+  float x = fArea->scrollOff.x();
+  if (b->frame().right() + 8 + x > room) x = room - b->frame().right() - 8;
+  if (a->frame().left() - 8 + x < 0) x = 8 - a->frame().left();
+  x = std::clamp(x, std::min(0.f, room - content), 0.f);
+  if (x == fArea->scrollOff.x()) return;
+  fArea->scrollOff.fX = x;
+  fArea->invalidate();
+}
+
 float MixerPanel::stripWidth(int track) const {
   if (track < 0) return opts.compact ? 64 : opts.masterW;  // the Master panel (its tools fit)
   if (opts.compact) return 56;

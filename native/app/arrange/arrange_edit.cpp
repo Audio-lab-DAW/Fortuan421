@@ -1487,6 +1487,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     // the meter's well (the MeterView child draws the levels)
     c->drawRRect(SkRRect::MakeRectXY(meterRect((int)i).makeOutset(1.5f, 1.5f), 2, 2), fillP(0xff0b0c0e));
     c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(0xff0f1012));
+    if (!fS->fMarkTrack.empty() && t.id == fS->fMarkTrack) drawMark(c, row, MarkOn);
     // lanes: name, live value, on/off, ✕
     for (size_t l = 0; l < t.lanes.size(); ++l) {
       const song::Lane& L = t.lanes[l];

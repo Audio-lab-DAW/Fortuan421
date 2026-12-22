@@ -1,6 +1,10 @@
 // Fortuan Native (task NUI stage 4): see view.h.
 #include "core/ui/view.h"
 
+#include "include/core/SkPaint.h"
+
+#include "include/core/SkRRect.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -373,6 +377,24 @@ void Window::layoutAll() {
 
 // ---- drawing
 
+void View::drawMark(SkCanvas* c, const SkRect& b, uint8_t mark) {
+  // over the neighbour's edge the lines run on (2 points: half the gap between Mixer strips), its own end lies there
+  const SkRect clip = SkRect::MakeLTRB(b.left() - (mark & MarkLeft ? 2 : 0), b.top(), b.right() + (mark & MarkRight ? 2 : 0), b.bottom());
+  SkRect r = SkRect::MakeLTRB(b.left() - (mark & MarkLeft ? 20 : 0), b.top(), b.right() + (mark & MarkRight ? 20 : 0), b.bottom());
+  c->save();
+  c->clipRect(clip);
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setColor(SkColorSetARGB(60, 0x3d, 0x8b, 0xff));  // the faint glow, one wider line instead of a blur
+  p.setStrokeWidth(4);
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), 6, 6), p);
+  p.setColor(SkColorSetRGB(0x3d, 0x8b, 0xff));
+  p.setStrokeWidth(1.5f);
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.75f, .75f), 7, 7), p);
+  c->restore();
+}
+
 void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fHidden) return;
   SkRect r = v->fFrame;
@@ -405,6 +427,7 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   // a fader cap or pan line over its own meters: draw those meters first (one small draw for this view)
   if (fMat && v->paintsOverMeters && fMat->meters.pending() > metersBefore) fMat->meters.flush(c, fTheme);
   v->paintOver(c, x);
+  if (v->fMark) View::drawMark(c, v->bounds(), v->fMark);
   if (v->alpha < 1) c->restore();
   c->restore();
 }

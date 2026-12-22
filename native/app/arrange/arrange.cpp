@@ -252,6 +252,20 @@ void ArrangeScreen::reloadEngine() {
 
 void ArrangeScreen::wake() { animate(); }
 
+void ArrangeScreen::markTrack(const std::string& id) {
+  if (id == fMarkTrack) return;
+  fMarkTrack = id;
+  fHeaders->invalidate();
+}
+
+void ArrangeScreen::showRow(int t) {
+  if (!fSong || t < 0 || t >= (int)fSong->tracks.size() || fSong->tracks[t].hidden) return;
+  const float top = rowTop(t), h = rowHeight(t), room = fTimeline->frame().height();
+  if (room <= 0 || (top >= fV.y0 && top + h <= fV.y0 + room)) return;
+  fV.y0 = std::max(0.f, top - std::max(0.f, (room - h) / 2));
+  viewChanged();
+}
+
 void ArrangeScreen::viewChanged() {
   float maxY = std::max(0.f, contentHeight() - fTimeline->frame().height() + 40);
   fV.y0 = std::clamp(fV.y0, 0.f, maxY);

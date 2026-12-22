@@ -158,6 +158,7 @@ class MixerPanel : public View {
   void live(const std::string& node, const char* k, double v, const std::string& from = {});
   void commit(bool reload);   // a change went into the song: headers redraw, the engine reloads when needed
   float stripWidth(int track) const;
+  void showStrips(int first, int last);  // scrolls until these tracks' strips are in view (the first one wins)
 
   // the add-effect grid for a track (-1 = the Master); at = where it opens
   void openAddEffect(int track, SkPoint at);

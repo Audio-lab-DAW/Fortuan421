@@ -393,10 +393,10 @@ void Push1::nudge(const std::string& id, double dn) {
 
 void Push1::setFocus() {
   const Page pg = page();
-  if (pg == Page::Browser) fM.focus("browser", fM.selectedTrack(), 1, -1);
+  if (pg == Page::Browser) fM.focus("browser", fM.selectedTrack(), 1, fBrKind == 2 ? fBrSel[1] + 1 : -1);
   else if (fMode == Mode::Session || fMode == Mode::Mixer || pg == Page::Volume || pg == Page::Pan)
     fM.focus(fMode == Mode::Mixer ? "mixer" : "tracks", fTrackBank, 8, -1);
-  else if (pg == Page::Device) fM.focus("device", fM.selectedTrack(), 1, fDevice);
+  else if (pg == Page::Device) fM.focus("device", fM.selectedTrack(), 1, fDevice < 0 ? 1 : fDevice);  // 0 = the track's own knobs
   else fM.focus("track", fM.selectedTrack(), 1, -1);
 }
 
@@ -454,7 +454,7 @@ void Push1::padMsg(int note, int vel, bool on) {
   const Mode md = mode();
   if (on) fHeld.insert(note); else fHeld.erase(note);
   if (setsOpen()) { setsPad(i, on, vel); return; }
-  if (fBrKind >= 0 && on) { flash(); return; }  // pads stay quiet while the browser picks (a tap answers with light)
+  if (fBrKind >= 0 && fBrKind != 2) { if (on) browserPad(x, 7 - y); return; }  // the pads show the lists; with Browse they go on playing
   if (md == Mode::Session) {
     if (!on) return;
     const int t = fTrackBank + x, sc = fScene + (7 - y);
@@ -655,6 +655,7 @@ void Push1::openBrowser(int kind) {
   st.resize(3);
   fBrSel = {st[0], st[1], st[2]};
   fBrLevel = kind == 2 ? 2 : 1;
+  fBrTop = {};
   fScales = false;
   fRepeatPage = false;
 }
@@ -677,7 +678,14 @@ void Push1::browserTurn(int knob, int dir) {
       at = at < 0 ? std::max(0, size(level) - 1) : 0;
     }
   }
-  fBrSel[level] = std::clamp(at, 0, std::max(0, size(level) - 1));
+  browserSet(level, at);
+}
+
+// the cursor of one list onto a row; the lists that hang on it follow
+void Push1::browserSet(int level, int at) {
+  const int n = (int)fM.browse(fBrKind, level, {fBrSel[0], fBrSel[1], fBrSel[2]}).items.size();
+  fBrLevel = level;
+  fBrSel[level] = std::clamp(at, 0, std::max(0, n - 1));
   if (fBrKind == 2) {
     if (level == 1) {  // another device: its own presets, from the one it has now
       fM.browseCancel();
@@ -691,6 +699,54 @@ void Push1::browserTurn(int knob, int dir) {
     return;
   }
   for (int l = level + 1; l < 3; l++) fBrSel[l] = 0;
+}
+
+// Add a device / effect / track: three lists of 8 rows on the pads, two pads wide. The bottom or top pad of a list that goes on
+// also scrolls it by one, so pressing it again keeps going.
+void Push1::browserPad(int x, int row) {
+  const int lv = x / 3;
+  if (x % 3 == 2) return;
+  const int n = (int)fM.browse(fBrKind, lv, {fBrSel[0], fBrSel[1], fBrSel[2]}).items.size(), k = fBrTop[lv] + row;
+  if (k >= n) return;
+  browserSet(lv, k);
+  if (row == 7 && fBrTop[lv] + 8 < n) fBrTop[lv]++;
+  else if (row == 0 && fBrTop[lv] > 0) fBrTop[lv]--;
+}
+
+void Push1::wantListPads(Want& w) {
+  const std::vector<int> path(fBrSel.begin(), fBrSel.end());
+  const CList groups = fM.browse(fBrKind, 0, path);
+  const uint32_t group = fBrSel[0] < (int)groups.colors.size() ? groups.colors[fBrSel[0]] : 0xffffff;
+  for (int lv = 0; lv < 3; lv++) {
+    const CList l = lv ? fM.browse(fBrKind, lv, path) : groups;
+    const int n = (int)l.items.size();
+    int& top = fBrTop[lv];
+    top = std::clamp(top, std::max(0, fBrSel[lv] - 7), std::max(0, fBrSel[lv]));  // the cursor stays in view
+    top = std::clamp(top, 0, std::max(0, n - 8));
+    for (int row = 0; row < 8 && top + row < n; row++) {
+      const int k = top + row, i = (7 - row) * 8 + lv * 3;
+      const uint8_t c = colorOf(k < (int)l.colors.size() ? l.colors[k] : group);
+      const bool act = lv == fBrLevel;
+      w.pad[i] = w.pad[i + 1] = k == fBrSel[lv] ? (act ? kWhite : shade(c, 0)) : shade(c, act ? 1 : 2);
+      w.padRaw[i] = w.padRaw[i + 1] = true;
+    }
+  }
+}
+
+void Push1::listPick(int level, int row) {
+  if (fBrKind < 0 || level < 0 || level > 2) return;
+  browserSet(level, row);
+  paint();
+}
+void Push1::listUse() {
+  if (fBrKind < 0) return;
+  browserSelect();
+  paint();
+  fHub.rewake();
+}
+void Push1::listLeave() {
+  closeBrowser();
+  paint();
 }
 
 void Push1::browserSelect() {
@@ -1109,10 +1165,16 @@ void Push1::paint() {
     const double t = g.next(fHub.now() + kGlowLead);
     if (t > 0 && (fGlowAt < 0 || t < fGlowAt)) fGlowAt = t;
   }
+  setFocus();  // cheap: only what changed is marked again (the app may have made its strips or devices anew)
   if (changed || fFirst) {
     fFirst = false;
-    setFocus();
     fHub.paintPush();
+  }
+  const std::array<int, 5> now = {fBrKind, fBrLevel, fBrSel[0], fBrSel[1], fBrSel[2]};
+  if (now != fBrTold) {
+    const bool was = fBrTold[0] >= 0;
+    fBrTold = now;
+    if ((was || fBrKind >= 0) && fHub.onPushList) fHub.onPushList();
   }
 }
 
@@ -1146,6 +1208,7 @@ void Push1::wantPads(Want& w) {
     const uint8_t c = t < 0.06 ? kWhite : t < 0.3 ? kWhite : t < 0.55 ? 2 : t < 0.8 ? 1 : 0;
     if (c) { w.pad.fill(c); w.padRaw.fill(true); return; }
   }
+  if (fBrKind >= 0 && fBrKind != 2) { wantListPads(w); return; }
   auto ts = fM.tracks();
   const int sel = fM.selectedTrack();
   const Mode md = mode();

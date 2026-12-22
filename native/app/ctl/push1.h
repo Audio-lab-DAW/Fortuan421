@@ -65,6 +65,13 @@ class Push1 : public Surface {
   // ---- what the Push shows now (the app's Push window mirrors it cell for cell)
   const std::array<std::string, 4>& lcd() const { return fSentLine; }
   uint8_t pad(int i) const { return fSentPad[i]; }   // i 0..63, bottom-left first
+  // the list on the screen (presets, devices, effects, instruments), for the window that shows the same one
+  int listKind() const { return fBrKind; }     // -1 = closed
+  int listLevel() const { return fBrLevel; }
+  const std::array<int, 3>& listAt() const { return fBrSel; }
+  void listPick(int level, int row);
+  void listUse();
+  void listLeave();
   bool glows(int cc) const { return fGlow.count(cc) > 0; }  // the light moves by itself: what it stands for is on
   uint8_t button(int cc) const { return fSentBtn[cc & 127]; }
   enum class Mode : uint8_t { Note, Drum, Session, Mixer, Chord };  // Chord = Chord Match on the pads (Shift + Note)
@@ -133,6 +140,9 @@ class Push1 : public Surface {
   void releaseHold(int cc);
   void openBrowser(int kind);
   void closeBrowser();
+  void browserSet(int level, int at);
+  void browserPad(int x, int row);
+  void wantListPads(Want& w);
   void browserTurn(int knob, int dir);
   void browserSelect();
   void flash();
@@ -215,6 +225,8 @@ class Push1 : public Surface {
   // browser
   int fBrKind = -1;                    // -1 closed; 0 instruments, 1 effects, 2 presets, 3 new track
   std::array<int, 3> fBrSel{};         // cursor per level
+  std::array<int, 3> fBrTop{};         // the first row of each list the pads show
+  std::array<int, 5> fBrTold{-1};      // what onPushList was told last
   int fBrLevel = 1;                    // list the arrows move
   double fFlashT = -1;                 // all-pad confirm flash start
   double fPeriodAt = -1;               // next stepped light update

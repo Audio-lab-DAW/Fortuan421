@@ -100,6 +100,11 @@ class View {
   // meter says so. coversMeters: everything this view paints covers the meters painted before it (an opaque panel laid
   // over the arrangement). paintsOverMeters: its paintOver covers the meters of its own children (fader caps, pan lines).
   bool coversMeters = false, paintsOverMeters = false;
+  // the blue box that shows where the Push works: MarkOn, with MarkLeft / MarkRight where the box goes on into the neighbour
+  enum : uint8_t { MarkOn = 1, MarkLeft = 2, MarkRight = 4 };
+  uint8_t mark() const { return fMark; }
+  void setMark(uint8_t m) { if (m != fMark) { fMark = m; invalidate(); } }
+  static void drawMark(SkCanvas* c, const SkRect& r, uint8_t mark);
   SkPoint scrollOff{0, 0};   // children are drawn and hit-tested moved by this (scroll views)
   float outset = 3;          // how far the look may paint outside the bounds (focus ring, glow), points
   float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer
@@ -148,6 +153,7 @@ class View {
   YGNodeRef fNode;
   SkRect fFrame = SkRect::MakeEmpty();
   SkRect fLastWin = SkRect::MakeEmpty();
+  uint8_t fMark = 0;
   bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;
 };
 

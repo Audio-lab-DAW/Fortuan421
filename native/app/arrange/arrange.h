@@ -196,6 +196,9 @@ class ArrangeScreen : public View, public ClipsHost {
   float trackScale() const { return fTrackScale; }
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
+  const std::string& markedTrack() const { return fMarkTrack; }
+  void markTrack(const std::string& id);  // the blue box round this track's header ("" = none)
+  void showRow(int track);                // scrolls until the track is in view
   float rowHeight(int track) const;
   float fTrackScale = 1;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
@@ -317,6 +320,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
   ArrTimeline* fTimeline = nullptr;
+  std::string fMarkTrack;
   ArrHeaders* fHeaders = nullptr;
   ArrRuler* fRuler = nullptr;
   ArrOverview* fOverview = nullptr;

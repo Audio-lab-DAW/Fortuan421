@@ -105,6 +105,7 @@ class Hub {
   // the app's pictures of the Push: called when its lights or screen changed (by the view that listens)
   std::map<const void*, std::function<void()>> pushPaint;
   void paintPush() { for (auto& [who, f] : pushPaint) f(); }
+  std::function<void()> onPushList;  // the list on the Push's screen opened, moved or closed: the Presets window follows
   std::function<void(const std::string& control)> editPush;  // opens the Push editor at a button
   std::function<void()> onChanged;   // device list, on/off or a mapping changed (Controllers window repaints)
   std::string status() const;        // one line: "Core MIDI: 2 devices, Push 1 on"
