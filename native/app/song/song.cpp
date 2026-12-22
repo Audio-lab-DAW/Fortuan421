@@ -508,6 +508,7 @@ void Song::rebuild() {
   bpm = std::clamp(num(S.get("bpm"), 120), 20.0, 999.0);
   loopOn = truthy(S.get("loop"));
   Value lr = S.get("loopRange");
+  loopA = 0; loopB = 16;  // a song that never had a loop of its own (also when it comes back from the Live page)
   if (lr.isObj()) { loopA = num(lr.get("a"), 0); loopB = num(lr.get("b"), loopA + 16); }
   readTempo();
   readLive();

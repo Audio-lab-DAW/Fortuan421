@@ -263,19 +263,44 @@ SkRect PicControls::lineRect() const {
 void PicControls::place() {
   if (!window() || bounds().width() < 40) return;
   const SkSize size{bounds().width(), bounds().height()};
-  if (size != fSize) { fSize = size; fLine = line(); }
+  if (size != fSize) { fSize = size; fLine = line(); fPillAt = {0, -1}; }  // (it stays where it is while a value moves)
   const float W = size.width(), H = size.height(), right = W - (fP->wantsLive() ? 20 : 6);
   std::vector<SkRect> used{SkRect::MakeLTRB(W - kTwinW, 0, W, 34)};
+  // the picture's own grab points stay free where there is room
+  std::vector<Anchor> a;
+  std::vector<SkPoint> clear;
+  if (fP->def().type == "eq") {
+    const SkRect in = eqmap::inner(bounds());
+    const auto& B = fP->state().bands;
+    for (auto& q : B) clear.push_back({eqmap::x(in, q.f), eqmap::y(in, q.g)});
+    if (fP->band() >= 0 && fP->band() < (int)B.size()) for (auto* k : {"band.f", "band.g", "band.q"}) a.push_back({k, clear[fP->band()]});
+  } else {
+    handlesOf(*fP->picture(), a, clear);
+    if (a.empty()) a = anchorsOf(fP->def(), fP->state(), size);
+  }
+  auto covers = [&](const SkRect& r) {
+    int n = 0;
+    for (SkPoint o : clear) n += isNear(r, SkRect::MakeXYWH(o.x() - 7, o.y() - 7, 14, 14), 1);
+    return n;
+  };
   const SkColor ink = SK_ColorWHITE;
   // the preset pill, top left; "More" beside it
   const float more = fOnPic ? 44 : 0, pill = std::min(fP->def().type == "eq" ? 46.f : 150.f, W - kTwinW - 8 - 34 - more);  // (the EQ writes its band beside it)
-  float x = 6;
+  const float bar = (fP->presetCount() ? 32 + pill : 0) + more;
+  float x = 6, y = 6;
+  if (int least = fPillAt.y() < 0 ? covers(SkRect::MakeXYWH(x, y, bar, 22)) : 0) {  // the first place that covers none, else the fewest
+    for (float ty : {6.f, H - 28})
+      for (float tx = 6; tx + bar <= (ty < 34 ? W - kTwinW : right); tx += 8)
+        if (const int n = covers(SkRect::MakeXYWH(tx, ty, bar, 22)); n < least && (ty < 34 || fOnPic)) { least = n; x = tx; y = ty; }
+  }
+  if (fPillAt.y() >= 0) { x = fPillAt.x(); y = fPillAt.y(); }
+  fPillAt = {x, y};
   int docked = 0;
   for (auto& c : fChips) {
     const float w = c.what == "prev" || c.what == "next" ? 16 : c.what == "preset" ? pill : c.what == "more" ? 40 : 0;
     if (w > 0) {
       if (c.what == "more") x += 4;
-      c.r = SkRect::MakeXYWH(x, 6, w, 22);
+      c.r = SkRect::MakeXYWH(x, y, w, 22);
       x += w;
       used.push_back(c.r);
     }
@@ -302,17 +327,6 @@ void PicControls::place() {
   }
   if (!fOnPic) return;
   // the chips beside what they change: right, left, above or below it, then a step further out, whichever is clear
-  std::vector<Anchor> a;
-  std::vector<SkPoint> clear;
-  if (fP->def().type == "eq") {
-    const SkRect in = eqmap::inner(bounds());
-    const auto& B = fP->state().bands;
-    for (auto& q : B) clear.push_back({eqmap::x(in, q.f), eqmap::y(in, q.g)});
-    if (fP->band() >= 0 && fP->band() < (int)B.size()) for (auto* k : {"band.f", "band.g", "band.q"}) a.push_back({k, clear[fP->band()]});
-  } else {
-    handlesOf(*fP->picture(), a, clear);
-    if (a.empty()) a = anchorsOf(fP->def(), fP->state(), size);
-  }
   for (auto& c : fChips) {
     if (c.docked) continue;
     const auto k = std::find_if(a.begin(), a.end(), [&](const Anchor& q) { return q.key == c.what; });
