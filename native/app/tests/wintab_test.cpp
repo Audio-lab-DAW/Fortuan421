@@ -192,10 +192,11 @@ int main(int argc, char** argv) {
       const SkPoint p{T.left() + 14, T.centerY()};  // dragged by its name
       r.ptr(PointerEvent::Move, p);
       r.ptr(PointerEvent::Down, p);
-      r.ptr(PointerEvent::Move, {p.x() - 20, p.y() + 12});
-      r.ptr(PointerEvent::Move, {p.x() - 40, p.y() + 24});
-      r.ptr(PointerEvent::Up, {p.x() - 40, p.y() + 24});
-      if (std::fabs(M->winRect().left() - W.left() + 40) > 1.5f) bad += " a drag does not move it;";
+      const float dx = W.left() > 60 ? -40.f : 40.f;
+      r.ptr(PointerEvent::Move, {p.x() + dx / 2, p.y() + 12});
+      r.ptr(PointerEvent::Move, {p.x() + dx, p.y() + 24});
+      r.ptr(PointerEvent::Up, {p.x() + dx, p.y() + 24});
+      if (std::fabs(M->winRect().left() - W.left() - dx) > 1.5f) bad += " a drag does not move it;";
       r.click(mid(t->shut));
       r.settle(0.2);
       if (!M->hidden()) bad += " the X does not close it;";
@@ -254,14 +255,19 @@ int main(int argc, char** argv) {
     if (out) {
       if (T.bottom() > L.top() + .5f || T.bottom() < L.top() - 4 || T.right() > L.right() + .5f || T.top() < 0) bad += " not above the edge;";
     } else {
-      if (std::fabs(T.right() - L.right()) > 1 || std::fabs(T.top() - L.top()) > 1) bad += " not in the corner;";
+      const float in = ui::WinTab::kInset;
+      if (std::fabs(T.right() - L.right() + in) > 1 || std::fabs(T.top() - L.top() - in) > 1) bad += " not in the corner;";
       if (const std::string u = under(l, t, T); !u.empty()) bad += " \"" + u + "\" lies under it;";
     }
     if (T.left() < L.left() - .5f) bad += " wider than the window;";
     // the gear, and a right-click on the name
-    for (int k = 0; k < 2; ++k) {
+    const auto tab = [&] { return r.win().hasLayer(l) ? ui::winTabOf(l) : nullptr; };  // a window that rebuilt itself has a new pill
+    const auto grip = [&] { const SkRect q = tab()->winRect(); return SkPoint{q.left() + 14, q.top() + ui::WinTab::kH / 2}; };
+    for (int k = 0; k < 2 && tab(); ++k) {
+      if (out) near();
+      if (!tab()) break;
       const size_t was = r.win().layers().size();
-      if (k) r.click({t->winRect().left() + 20, t->winRect().centerY()}, 1); else r.click(mid(t->gear));
+      if (k) r.click(grip(), 1); else r.click(mid(tab()->gear));
       View* m = r.win().layers().size() > was ? r.win().layers().back() : nullptr;
       if (!m || m->movable || !r.has(m, "Close")) bad += k ? " no menu on a right-click;" : " no menu on the gear;";
       if (m && k == 0) r.shot("menu-" + file, [&] { SkRect q = m->winRect(); q.join(l->winRect()); return q; }());
@@ -269,10 +275,11 @@ int main(int argc, char** argv) {
       r.settle(0.05);
       if (!r.win().hasLayer(l)) { bad += " its menu closed it;"; break; }
     }
-    if (r.win().hasLayer(l)) {  // dragged by its name
+    if (tab()) {  // dragged by its name
+      if (out) near();
       const SkRect a = l->winRect();
       const float dx = a.left() > 60 ? -30.f : 30.f;
-      const SkPoint p{t->winRect().left() + 20, t->winRect().centerY()};
+      const SkPoint p = grip();
       r.ptr(PointerEvent::Move, p);
       r.ptr(PointerEvent::Down, p);
       r.ptr(PointerEvent::Move, {p.x() + dx / 2, p.y() + 10});
@@ -281,7 +288,8 @@ int main(int argc, char** argv) {
       const SkRect b = r.win().hasLayer(l) ? l->winRect() : SkRect::MakeEmpty();
       if (std::fabs(b.left() - a.left() - dx) > 1.5f || std::fabs(b.top() - a.top() - 20) > 1.5f) bad += " a drag does not move it;";
     }
-    if (r.win().hasLayer(l)) {  // taken by its edge: the few points around the window
+    bool popup = false;
+    if (tab()) {  // taken by its edge: the few points around the window (a pop-up closes on a press outside instead)
       const SkRect a = l->winRect();
       const bool right = a.right() + 3 < scr.width() - 40;
       const float dx = right ? 24.f : -24.f;
@@ -292,13 +300,13 @@ int main(int argc, char** argv) {
         r.ptr(PointerEvent::Move, {p.x() + dx / 2, p.y() + 6});
         r.ptr(PointerEvent::Move, {p.x() + dx, p.y() + 12});
         r.ptr(PointerEvent::Up, {p.x() + dx, p.y() + 12});
-        const SkRect b = r.win().hasLayer(l) ? l->winRect() : SkRect::MakeEmpty();
-        if (std::fabs(b.left() - a.left() - dx) > 1.5f) bad += " its edge does not move it;";
+        popup = !r.win().hasLayer(l);
+        if (!popup && std::fabs(l->winRect().left() - a.left() - dx) > 1.5f) bad += " its edge does not move it;";
       }
-      if (out && r.win().hasLayer(l)) near();
     }
-    if (r.win().hasLayer(l)) {
-      r.click(mid(t->shut));
+    if (tab()) {
+      if (out) near();
+      if (tab()) r.click(mid(tab()->shut));
       r.settle(0.1);
       if (r.win().hasLayer(l)) bad += " the X does not close it;";
     }

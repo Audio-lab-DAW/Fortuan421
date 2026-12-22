@@ -827,8 +827,13 @@ View* Window::ringLayer(SkPoint p) const {
 }
 
 void Window::watchPointer(View* v) { if (std::find(fWatch.begin(), fWatch.end(), v) == fWatch.end()) fWatch.push_back(v); }
-bool Window::menuOpen() const {
-  for (auto& l : fLayers) if (l.closeOutside && !l.modal && l.v.get() != fTip) return true;
+bool Window::menuOpen(const View* over) const {
+  while (over && over->fParent) over = over->fParent;
+  bool above = over == fRoot.get();
+  for (auto& l : fLayers) {
+    if (l.v.get() == over) { above = true; continue; }
+    if (above && l.closeOutside && !l.modal && l.v.get() != fTip) return true;
+  }
   return false;
 }
 

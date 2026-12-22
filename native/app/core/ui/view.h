@@ -303,7 +303,7 @@ class Window {
   bool hasLayer(const View* v) const;
   View* topLayer() const;
   void watchPointer(View* v);        // v->pointerAt() on every pointer move until it leaves the window's tree
-  bool menuOpen() const;             // a menu or pop-up that closes on a press outside is open
+  bool menuOpen(const View* over) const;  // a menu or pop-up is open above the layer that holds this view
   SkPoint pointerPos() const { return fPtr; }
   View* viewUnder(SkPoint p, const View* skip) const;  // the view at a point of the window as if layer `skip` were not there
   bool dialogOpen() const { for (auto& l : fLayers) if (l.modal) return true; return false; }

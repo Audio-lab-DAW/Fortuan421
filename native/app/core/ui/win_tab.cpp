@@ -301,7 +301,7 @@ void WinTab::pointerAt(SkPoint p) {
 void WinTab::wake(double t) {
   if (fHideAt < 0 || t < fHideAt - .01 || !window()) return;
   if (alwaysOut || nearPill(window()->pointerPos())) { fHideAt = -1; return; }
-  if (window()->menuOpen()) { fHideAt = t + .4; wakeAt(fHideAt); return; }  // its menu is open: it waits
+  if (window()->menuOpen(this)) { fHideAt = t + .4; wakeAt(fHideAt); return; }  // its menu is open: it waits
   fHideAt = -1;
   want(0);
 }
