@@ -247,40 +247,17 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius) {
 WebButton::WebButton(std::string text, const Icon* icon, std::function<void()> onClick) : Button(std::move(text), std::move(onClick)), fIcon(icon) {
   fLabel->setHidden(true);
   outset = 0;
+  glows = false;
 }
 
-float WebButton::lampPower = 0.8f;
-
-WebButton::~WebButton() {
-  if (window() && fLamp) window()->materials().light.removeLamp(fLamp);
-}
-
-// task WLP (Ilja 22 Dec): the web app's light engine, about 20% dimmer: a button that is on is a lamp in its own colour,
-// and every button nearby catches a thin band of that light on the edge facing it. A lamp only relights the buttons in
-// its reach, and only when it turns on or off (the CPU rules: no frames while nothing changes).
-void WebButton::light(SkCanvas* c, bool on, float rad) {
-  Window* w = window();
-  if (!w || style == Lcd) return;
-  const float pw = on && lampPower > 0 ? lampPower : 0.f;
-  const SkRect r = winRect();
-  if (pw != fPower || (fLamp && w->materials().light.lamp(fLamp) &&
-                       (std::fabs(w->materials().light.lamp(fLamp)->at.x() - r.centerX()) > 0.5f ||
-                        std::fabs(w->materials().light.lamp(fLamp)->at.y() - r.centerY()) > 0.5f))) {
-    if (!fLamp && pw > 0) {
-      Lamp l;
-      l.at = {r.centerX(), r.centerY()};
-      l.color = litTop ? mix(litTop, SK_ColorWHITE, 0.8f) : SkColorSetRGB(76, 141, 255);
-      l.power = pw;
-      l.spread = 26;
-      fLamp = w->materials().light.addLamp(l);
-    } else if (fLamp) {
-      w->materials().light.move(fLamp, {r.centerX(), r.centerY()});
-      w->materials().light.setPower(fLamp, pw);
-    }
-    fPower = pw;
-  }
-  if (lampPower > 0)
-    w->materials().light.band(c, this, SkRRect::MakeRectXY(bounds(), std::max(rad, 4.f), std::max(rad, 4.f)), true, 1.2f, fLamp);
+// task WLP / LGT (Ilja 22 Dec): the web app's light engine: a button that is on is a lamp in its own colour and the buttons
+// nearby catch its light on the edge facing it. The transport buttons take no part (`lit` = false; Ilja's exception).
+void WebButton::light(SkCanvas* c, const Ctx& x, bool on, float rad) {
+  if (style == Lcd || !lit) return;
+  Lit l(this, c, x);
+  if (on && enabled()) l.lamp(bounds(), litTop ? withAlpha(mix(litTop, SK_ColorWHITE, 0.8f), 1) : SkColorSetRGB(76, 141, 255));
+  l.ready();
+  l.edge(bounds(), std::max(rad, 4.f));
 }
 
 void WebButton::paint(SkCanvas* c, const Ctx& x) {
@@ -307,7 +284,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), std::max(rad, 4.f), std::max(rad, 4.f)), p);
   }
   if ((hot || down) && style == Seg) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB(down ? 28 : 16, 255, 255, 255)));
-  light(c, on, rad);
+  light(c, x, on, rad);
   SkColor ic = on && onInk ? onInk : ink;
   if (!enabled()) ic = withAlpha(ic, 0.4f);
   std::string t = showText ? fLabel->text() : std::string();
@@ -779,6 +756,7 @@ void ArrangeScreen::buildBottom() {
   WebGroup* gt = group(162);
   auto tbtn = [&](const Icon* ic, SkColor ink, std::function<void()> f) {
     auto* b = gt->add<WebButton>("", ic, std::move(f));
+    b->lit = false;       // no light on the transport buttons (Ilja, 22 Dec)
     b->showText = false;  // the screen still writes "▶ Play" / "❚❚ Stop" into the play button's label
     b->width(32);
     b->height(26);

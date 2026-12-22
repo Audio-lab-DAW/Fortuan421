@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 4): see widgets.h.
 #include "core/ui/widgets.h"
+#include "core/ui/materials.h"
 
 #include <algorithm>
 #include <cmath>
@@ -40,7 +41,7 @@ static float fsOf(const Theme& t, int s) { return s <= 1 ? t.fs1 : s == 2 ? t.fs
 void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f) {
   const float rad = f.radius < 0 ? t.radius + 1 : f.radius;
   const SkColor idle = mix(t.btnTop, t.btnBot, 0.5f);
-  SkColor col = f.on ? mix(f.onColor ? f.onColor : t.onTop, t.btnBot, t.light ? 0.95f : 0.6f) : idle;
+  SkColor col = f.on ? mix(f.onColor ? f.onColor : t.onTop, t.btnBot, t.light ? 0.95f : f.lamp ? 0.92f : 0.6f) : idle;
   if (f.down) col = mix(col, SK_ColorBLACK, 0.85f);
   else if (f.hot) col = mix(col, SK_ColorWHITE, 0.93f);
   SkPaint p = fill(col);
@@ -168,7 +169,22 @@ Button::Button(std::string text, std::function<void()> click) : onClick(std::mov
 }
 
 void Button::paint(SkCanvas* c, const Ctx& x) {
-  flatFace(c, x.th, bounds(), {fOn, hovered() && enabled(), fPressed && hovered(), !enabled()});
+  Lit lit(this, c, x);
+  const bool lamp = fOn && enabled();
+  if (lamp) lit.lamp(bounds(), x.th.onTop);
+  lit.ready();
+  if (lamp && LightEngine::power > 0) {  // the glow falls between the buttons next to it, not over them
+    c->save();
+    if (parent())
+      for (auto& k : parent()->children())
+        if (k.get() != this && !k->hidden()) {
+          SkRect r = k->frame().makeOffset(-frame().x(), -frame().y());
+          if (SkRect::Intersects(r, bounds().makeOutset(Lit::kHalo, Lit::kHalo)) && !r.contains(bounds())) c->clipRect(r, SkClipOp::kDifference);
+        }
+    lit.halo(bounds().makeOutset(Lit::kHalo, Lit::kHalo));
+    c->restore();
+  }
+  lit.button(bounds(), {fOn, hovered() && enabled(), fPressed && hovered(), !enabled()});
   if (showRing(this)) focusRing(c, x.th, bounds(), x.th.radius);
 }
 

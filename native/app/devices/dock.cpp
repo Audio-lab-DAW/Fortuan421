@@ -24,6 +24,7 @@ std::string newId(const char* p) {
 
 DevicesDock::DevicesDock() {
   clips = true;
+  lightRoom = true;
   fHost.changed = [this](const DeviceState& s, const std::string& k) { changed(s, k); };
   fHost.remove = [this](const std::string& id) { remove(id); };
   fHost.openPlugin = [this](const DeviceState& s) { if (openPlugin) openPlugin(s); };

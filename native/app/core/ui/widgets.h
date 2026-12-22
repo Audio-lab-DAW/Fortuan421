@@ -64,10 +64,16 @@ class Button : public View {
  public:
   Button(std::string text, std::function<void()> onClick = {});
   void setText(const std::string& t) { fLabel->setText(t); }
-  void setOn(bool on) { if (on != fOn) { fOn = on; invalidate(); fLabel->refresh(); } }
+  void setOn(bool on) {
+    if (on == fOn) return;
+    if (on && glows) { fOutset = outset; outset = std::max(outset, 21.f); }  // room for the glow (Lit::kHalo)
+    fOn = on; invalidate(); fLabel->refresh();
+    if (!on && glows) outset = fOutset;
+  }
   bool on() const { return fOn; }
   Button& toggles() { fToggles = true; return *this; }
   std::function<void()> onClick;
+  bool glows = true;  // lights the surface around it while on (a button that draws itself says no)
   std::function<void()> onRightClick;  // a right-click on the button (its settings menu)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -79,6 +85,7 @@ class Button : public View {
  protected:
   Label* fLabel;
   bool fPressed = false, fOn = false, fToggles = false;
+  float fOutset = 3;
 };
 
 // ---- switch (Settings rows)
@@ -283,6 +290,7 @@ class Tabs : public View {
 // ---- the one button face (flat): used by Button, the frame bars, the track headers, the Mixer and the devices' channel strip
 struct Face {
   bool on = false, hot = false, down = false, dim = false;
+  bool lamp = false;     // on and shining: the colour at nearly full strength (class Lit, materials.h)
   SkColor onColor = 0;   // 0 = the theme's
   float radius = -1;     // -1 = the theme's
 };

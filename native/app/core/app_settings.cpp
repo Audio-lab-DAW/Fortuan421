@@ -11,6 +11,7 @@
 
 #include "arrange/frame_bars.h"
 #include "core/app_core.h"
+#include "core/ui/materials.h"
 #include "core/ui/anim.h"
 #include "json.h"
 #include "mixer/mixer.h"
@@ -92,7 +93,7 @@ void AppCore::applyRates() {
   ui::HistoryView::fps = back ? 8 : light ? 20 : 60;
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
-  ui::WebButton::lampPower = light ? 0.f : 0.8f;
+  ui::LightEngine::power = light ? 0.f : 0.8f;
   ui::texturesOn = !light;
   ui::Tween::instant = light || p.flag("look.reduceMotion");
 }

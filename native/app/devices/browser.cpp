@@ -94,6 +94,7 @@ bool DeviceCard::pointer(const PointerEvent& e, SkPoint) {
 BrowserDrawer::BrowserDrawer() {
   padding(8).gap(6).alignItems(3);
   clips = true;
+  lightRoom = true;
   View* bar = add<View>();
   fBar = bar;
   bar->row().alignItems(1).gap(6);

@@ -431,7 +431,7 @@ class ArrTimeline : public View {
 
 class ArrHeaders : public View {
  public:
-  explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; outset = 0; }
+  explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; outset = 0; lightRoom = true; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;

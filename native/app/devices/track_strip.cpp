@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "core/text.h"
+#include "core/ui/materials.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkRRect.h"
@@ -58,8 +59,8 @@ void well(SkCanvas* c, const SkRect& r, float rad = 5) {
   c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(kWell));
   c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(0x14ffffff, 1));
 }
-void pill(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& label, bool on, bool hot, bool dim, SkColor onCol = 0) {
-  flatFace(c, x.th, r, {on, hot, false, false, onCol, 3});
+void pill(Lit& lit, SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& label, bool on, bool hot, bool dim, SkColor onCol = 0) {
+  lit.button(r, {.on = on, .hot = hot, .onColor = onCol, .radius = 3});
   SkColor ink = dim ? withAlpha(x.th.ink, 0.35f) : on ? SK_ColorWHITE : 0xffdcdee6;
   txt(c, x, label, r.left(), r.centerY(), 12, ink, true, 1, r.width());
 }
@@ -156,12 +157,21 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 12, 12), stroke(0x16ffffff, 1));
   const bool live = fIndex >= 0;
   auto hot = [&](Part p) { return fHot == p || fDrag == p; };
+  Lit lit(this, c, x);
+  if (fMute) lit.lamp(rect(Mute), 0xffd9a52b);
+  if (fSolo) lit.lamp(rect(Solo), 0xff3b9be0);
+  if (fPhase) lit.lamp(rect(Phase), x.th.onTop);
+  if (widthPct() < 0.5) lit.lamp(rect(Mono), x.th.onTop);
+  lit.lamp(rect(A), x.th.onTop);  // the chain that plays
+  lit.ready();
+  lit.halo(b);
   // name + dot
   c->drawCircle(14, 19.5f, 4.5f, fill(live ? fColor : x.th.dis));
   txt(c, x, fName, 24, 19.5f, 13, hot(Name) ? SK_ColorWHITE : 0xffe6e8ee, true, 0, rect(Name).right() - 26);
   // Gain (trim)
   SkRect g = rect(Gain);
   well(c, g);
+  lit.screen(g, 5);
   txt(c, x, "Gain", g.left() + 5, g.centerY(), 11, x.th.lab);
   c->drawRect(SkRect::MakeXYWH(g.left() + 32, g.top() + 3, 2, g.height() - 6), fill(0xffdcdee6));
   char buf[32];
@@ -200,34 +210,37 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   txt(c, x, buf, wd.left(), wd.top() + 6, 12, 0xffeef0f4, true, 2, wd.width());
   SkRect wb = SkRect::MakeLTRB(wd.left(), wd.top() + 14, wd.right(), wd.bottom());
   well(c, wb, 2);
+  lit.screen(wb, 2);
   float fw = (float)std::clamp(widthPct() / 200.0, 0.0, 1.0) * (wb.width() - 2);
   c->drawRect(SkRect::MakeXYWH(wb.left() + 1, wb.top() + 1, fw, wb.height() - 2), fill(withAlpha(x.th.accent, 0.22f)));
   for (int i = 1; i < 4; ++i) c->drawRect(SkRect::MakeXYWH(wb.left() + wb.width() * i / 4, wb.top() + 2, 1.5f, wb.height() - 4), fill(withAlpha(x.th.ink, 0.45f)));
   // volume read-out
   SkRect ro = rect(Readout);
   well(c, ro, 5);
+  lit.screen(ro, 5);
   double v = vol();
   std::string dbs = v < 0.001 ? "-inf" : (std::snprintf(buf, sizeof buf, "%.1f", std::fabs(20 * std::log10(v)) < 0.05 ? 0.0 : 20 * std::log10(v)), buf);
   numUnit(c, x, dbs, "DB", ro.left(), ro.right(), ro.centerY(), 14, 0xffeef0f4, true);
   // M S record phase
-  pill(c, x, rect(Mute), "M", fMute, hot(Mute), !live, 0xffd9a52b);
-  pill(c, x, rect(Solo), "S", fSolo, hot(Solo), !live, 0xff3b9be0);
+  pill(lit, c, x, rect(Mute), "M", fMute, hot(Mute), !live, 0xffd9a52b);
+  pill(lit, c, x, rect(Solo), "S", fSolo, hot(Solo), !live, 0xff3b9be0);
   {
     SkRect r = rect(Rec);
-    pill(c, x, r, "", false, hot(Rec), !live);
+    pill(lit, c, x, r, "", false, hot(Rec), !live);
     c->drawCircle(r.centerX(), r.centerY(), 4, fill(live ? 0xffe6e8ee : x.th.dis));
   }
-  pill(c, x, rect(Phase), "\xC3\x98", fPhase, hot(Phase), !live);
-  pill(c, x, rect(Mono), "Mono", widthPct() < 0.5, hot(Mono), !live);
+  pill(lit, c, x, rect(Phase), "\xC3\x98", fPhase, hot(Phase), !live);
+  pill(lit, c, x, rect(Mono), "Mono", widthPct() < 0.5, hot(Mono), !live);
   SkRect bm = rect(BassMono);
   txt(c, x, "Bass mono", bm.left() + 4, bm.centerY(), 12, withAlpha(x.th.lab, 0.6f));
   numUnit(c, x, "120", "HZ", bm.left() + 66, bm.left() + 120, bm.centerY(), 12, withAlpha(x.th.ink, 0.45f), false, false);
-  pill(c, x, rect(FxOn), fHasFx ? (fFxOn ? "FX on" : "FX off") : "FX on", false, hot(FxOn), !live || !fHasFx);
+  pill(lit, c, x, rect(FxOn), fHasFx ? (fFxOn ? "FX on" : "FX off") : "FX on", false, hot(FxOn), !live || !fHasFx);
   // A / B (device chain snapshots, not in Fortuan Native yet: drawn dim)
   SkRect ab = SkRect::MakeLTRB(rect(A).left() - 1, rect(A).top() - 1, rect(AtoB).right() + 1, rect(A).bottom() + 1);
   c->drawRRect(SkRRect::MakeRectXY(ab, 8, 8), fill(0xff15161b));
-  pill(c, x, rect(A), "A", true, false, false, withAlpha(x.th.onTop, 0.55f));
-  pill(c, x, rect(B), "B", false, false, true);
+  lit.halo(ab);
+  pill(lit, c, x, rect(A), "A", true, false, false, withAlpha(x.th.onTop, 0.55f));
+  pill(lit, c, x, rect(B), "B", false, false, true);
   txt(c, x, "A\xE2\x86\x92" "B", rect(AtoB).left(), rect(AtoB).centerY(), 11, withAlpha(x.th.ink, 0.35f), true, 1, rect(AtoB).width());
 }
 
