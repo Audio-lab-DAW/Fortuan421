@@ -97,10 +97,10 @@ music() {  # a music app is at work (its processor use, not only open)
   ps axo pcpu=,command= | awk '$1 > 12 && /\/MacOS\/(Fortuan|Bitwig|Cubase|REAPER|AudioLab)/ && !/--selftest/ {f=1} END {exit !f}'
 }
 tree() { local c; echo "$1"; for c in $(pgrep -P "$1"); do tree "$c"; done; }
-pace() {  # while music runs the build keeps to the small cores with slow disk use; else it may use what is free
-  local want=-B p; music && want=-b
+pace() {  # while music or a release build runs, the build keeps to the small cores with slow disk use; else it may use what is free
+  local want=-B p; { music || releasing; } && want=-b
   for p in $(tree "$1"); do taskpolicy $want -p "$p" 2>/dev/null; done
-  [ "$want" = "$PACE" ] || log "building $([ $want = -b ] && echo 'slowly: a music app is at work' || echo 'at normal speed')"
+  [ "$want" = "$PACE" ] || log "building $([ $want = -b ] && echo 'slowly: a music app or a release build is at work' || echo 'at normal speed')"
   PACE=$want
 }
 
@@ -117,7 +117,7 @@ follow() {
   alive "$(cat "$LOCK" 2>/dev/null)" && return 0   # the follower of the last window goes on
   echo $$ > "$LOCK"
   renice -n 15 -p $$ > /dev/null 2>&1
-  local job="" want="" bad="" asked="" front="" full="" tick=0 gone=0 last=0 t0=0 pid new code
+  local job="" want="" bad="" asked="" front="" full="" held="" tick=0 gone=0 last=0 t0=0 pid new code
   log "following $BRANCH"
   while :; do
     pid=$(cat "$PIDFILE" 2>/dev/null)
@@ -153,7 +153,11 @@ follow() {
     if [ -z "$job" ] && [ -z "$asked" ] && [ $(( $(date +%s) - last )) -ge "$POLL" ]; then
       last=$(date +%s)
       new=$(git ls-remote "$REPO" "refs/heads/$BRANCH" 2>/dev/null | cut -f1)
-      if [ -n "$new" ] && [ "$new" != "$(cat "$HOME_DIR/installed-commit" 2>/dev/null)" ] && [ "$new" != "$bad" ] && ! releasing; then
+      if [ -n "$new" ] && [ "$new" != "$(cat "$HOME_DIR/installed-commit" 2>/dev/null)" ] && [ "$new" != "$bad" ]; then
+        if releasing; then
+          [ "$held" = "$new" ] || log "new: ${new:0:8}, waiting for the release build on this Mac"
+          held="$new"; sleep 1; continue
+        fi
         if ! room; then
           [ -z "$full" ] && log "less than ${FN_PREVIEW_ROOM:-700} MB free on the disk: waiting with ${new:0:8}"
           full=1; continue
