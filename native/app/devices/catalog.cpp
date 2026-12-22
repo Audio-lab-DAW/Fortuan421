@@ -65,6 +65,8 @@ static SkColor css(const std::string& s, SkColor d) {
   return d;
 }
 
+bool silentEffect(const std::string& t) { return t == "rmat" || t == "fila" || t == "cortex" || t == "sdly"; }
+
 Family familyOf(const std::string& t, const std::string& g, bool inst) {
   auto in = [&](std::initializer_list<const char*> l) { for (auto* x : l) if (t == x) return true; return false; };
   if (t == "vst3") return Family::Plugin;
@@ -197,6 +199,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
   d.group = j.get("group");
   d.desc = j.get("desc");
   d.inst = inst;
+  d.offered = inst || !silentEffect(d.type);
   d.midi = j.find("midi") && j.find("midi")->boolean();
   d.color = css(j.get("color"), 0xff8a93a6);
   d.family = familyOf(d.type, d.group, inst);
@@ -290,6 +293,7 @@ const DeviceDef* Catalog::inst(const std::string& t) const {
 std::vector<Catalog::Group> Catalog::groups(bool inst) const {
   std::vector<Group> g;
   for (auto& d : inst ? fInst : fFx) {
+    if (!d.offered) continue;
     auto it = std::find_if(g.begin(), g.end(), [&](const Group& x) { return x.name == d.group; });
     if (it == g.end()) {
       g.push_back({d.group, d.color, {}});

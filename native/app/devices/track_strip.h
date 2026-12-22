@@ -1,6 +1,6 @@
 // Fortuan Native (task WLP stream 3): the track strip at the left of the devices dock, in the web app's look.
 // Name (click = pick another track), Gain (the track's trim), the volume fader with its level meter, Pan, Width,
-// the volume read-out, M / S / record / phase, Mono, Bass mono, FX on, A / B. One view draws it all (one paint, hit
+// the volume read-out, M / S / record / phase, Mono, FX on. One view draws it all (one paint, hit
 // areas), the meter is a MeterView child so it joins the window's one meter pass.
 #pragma once
 #include <functional>
@@ -33,7 +33,7 @@ class TrackStrip : public ui::View {
   std::string describe() const override { return "track strip " + fName; }
 
   // the parts (local rects; tests click them)
-  enum Part { None = -1, Name, Gain, Fader, Pan, Width, Readout, Mute, Solo, Rec, Phase, Mono, BassMono, FxOn, A, B, AtoB, kParts };
+  enum Part { None = -1, Name, Gain, Fader, Pan, Width, Readout, Mute, Solo, Rec, Phase, Mono, FxOn, kParts };
   SkRect rect(Part p) const;
   Part partAt(SkPoint p) const;
   // shown values

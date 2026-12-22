@@ -230,6 +230,12 @@ void testApplied(const std::string& out) {
   AppCore& a = *r.app;
   auto* A = a.arrangement();
   ui::MixerOpts& o = A->mixer()->opts;
+  // the button rows open something: each one's command exists
+  int noCmd = 0;
+  for (auto& t : settingsSchema())
+    for (auto& w : t.rows)
+      if (w.kind == SettingRow::Action && !r.fr().cmds.find(w.id)) { ++noCmd; std::printf("     no command %s\n", w.id.c_str()); }
+  check(noCmd == 0, "Every button row has a command behind it");
   check(o.fx && !o.sends && o.pic == 1 && o.stripW == 84 && o.masterW == 108, "Mixer: the defaults look as before");
   P.set("mixer.showFx", Json(false)); P.set("mixer.picture", Json("0")); P.set("mixer.stripPx", Json(120.0)); P.set("mixer.sendMode", Json("pre"));
   check(!o.fx && !o.picture && o.stripW == 120 && o.sendPre, "Mixer: rows change the strips");
@@ -338,8 +344,31 @@ void testWindows(const std::string& out) {
   r.fr().prefs.set("audio.sampleRate", Json("48000"));
   r.fr().cmds.run("view.cpu");
   check(r.layers() >= 1 && r.findAny("CPU and frames") != nullptr, "CPU box: opens");
+  check(r.findAny("Drawing 24 %") != nullptr, "CPU box: without a sound engine the big number is the drawing load");
   double msCpu = r.shot("cpu-box");
   r.closeAll();
+
+  // the transport bar's CPU number is the sound engine's load, not the drawing's
+  {
+    ui::CpuMeter* cpu = r.app->arrangement()->cpuMeter();
+    check(cpu && cpu->value() == -1, "CPU meter: no engine to measure = no number");
+    int asked = 0;
+    bool plays = true;
+    cpu->read = [&] { ++asked; return 37.4; };
+    cpu->playing = [&] { return plays; };
+    for (int i = 0; i < 90; ++i) { cpu->invalidate(); r.settle(1 / 60.0); }  // 1.5 s of drawn frames: AppCore asks the meter
+    cpu->wakeAt(r.now + 1.5);  // plays on: it wakes itself
+    check(cpu->value() == 37 && asked >= 1 && asked <= 2, "CPU meter: shows the engine's load, asked at most once a second");
+    r.fr().cmds.run("view.cpu");
+    check(r.findAny("Sound 37 %") != nullptr, "CPU box: the big number is the one in the transport bar");
+    r.shot("cpu-box-engine");
+    r.closeAll();
+    plays = false;
+    r.settle(6);
+    const int n6 = asked;
+    r.settle(6);
+    check(asked == n6, "CPU meter: a few seconds after Stop it rests (" + std::to_string(n6) + " readings)");
+  }
 
   r.fr().cmds.run("help.whatsNew");
   check(r.layers() == 1 && r.findAny("What is new") != nullptr, "What is new: opens");

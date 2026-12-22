@@ -105,7 +105,6 @@ class ArrangeScreen : public View, public ClipsHost {
   View* bottom() const { return fBottom; }
   ArrMapPanel* mapPanel() const { return fMap; }
   void toggleMap();
-  void setCpu(double pct) { if (fCpu) fCpu->set(pct); }
   CpuMeter* cpuMeter() const { return fCpu; }
   void frameStateChanged();  // on/off looks of the bars follow (commands' checked states, loop, tool, follow)
   std::function<void(const std::string&)> runCmd;        // set by AppCore: runs a command of the app's registry
@@ -342,7 +341,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unique_ptr<View> fBottomOwn;
   ArrMapPanel* fMap = nullptr;
   CpuMeter* fCpu = nullptr;
-  Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr;
+  Button *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr;
   LocatorLcd *fLocL = nullptr, *fLocR = nullptr;
   friend class LocatorLcd;
   friend class ArrMapPanel;

@@ -120,20 +120,16 @@ SkRect TrackStrip::rect(Part p) const {
     case Name: return SkRect::MakeLTRB(8, 8, 114, 30);
     case Gain: return SkRect::MakeLTRB(118, 9, R, 29);
     case Fader: return SkRect::MakeLTRB(8, kFaderTop - 6, 44, kFaderBot + 6);
-    case Pan: return SkRect::MakeLTRB(L, 36, R, 54);
-    case Width: return SkRect::MakeLTRB(L, 58, R, 86);
-    case Readout: return SkRect::MakeLTRB(L, 90, R, 110);
+    case Pan: return SkRect::MakeLTRB(L, 38, R, 57);
+    case Width: return SkRect::MakeLTRB(L, 67, R, 96);
+    case Readout: return SkRect::MakeLTRB(L, 106, R, 128);
     case Mute: case Solo: case Rec: case Phase: {
       float w = (W - 3 * 5) / 4;
       int i = p - Mute;
-      return SkRect::MakeXYWH(L + i * (w + 5), 115, w, 17);
+      return SkRect::MakeXYWH(L + i * (w + 5), 138, w, 18);
     }
-    case Mono: return SkRect::MakeXYWH(L, 136, 70, 17);
-    case BassMono: return SkRect::MakeLTRB(L, 156, R, 170);
-    case FxOn: return SkRect::MakeLTRB(L, 174, R, 191);
-    case A: return SkRect::MakeXYWH(L, 195, 44, 15);
-    case B: return SkRect::MakeXYWH(L + 46, 195, 44, 15);
-    case AtoB: return SkRect::MakeLTRB(L + 92, 195, R, 210);
+    case Mono: return SkRect::MakeLTRB(L, 162, R, 180);
+    case FxOn: return SkRect::MakeLTRB(L, 186, R, 204);
     default: return SkRect::MakeEmpty();
   }
 }
@@ -219,16 +215,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   }
   pill(c, x, rect(Phase), "\xC3\x98", fPhase, hot(Phase), !live);
   pill(c, x, rect(Mono), "Mono", widthPct() < 0.5, hot(Mono), !live);
-  SkRect bm = rect(BassMono);
-  txt(c, x, "Bass mono", bm.left() + 4, bm.centerY(), 12, withAlpha(x.th.lab, 0.6f));
-  numUnit(c, x, "120", "HZ", bm.left() + 66, bm.left() + 120, bm.centerY(), 12, withAlpha(x.th.ink, 0.45f), false, false);
   pill(c, x, rect(FxOn), fHasFx ? (fFxOn ? "FX on" : "FX off") : "FX on", false, hot(FxOn), !live || !fHasFx);
-  // A / B (device chain snapshots, not in Fortuan Native yet: drawn dim)
-  SkRect ab = SkRect::MakeLTRB(rect(A).left() - 1, rect(A).top() - 1, rect(AtoB).right() + 1, rect(A).bottom() + 1);
-  c->drawRRect(SkRRect::MakeRectXY(ab, 8, 8), fill(0xff15161b));
-  pill(c, x, rect(A), "A", true, false, false, withAlpha(x.th.onTop, 0.55f));
-  pill(c, x, rect(B), "B", false, false, true);
-  txt(c, x, "A\xE2\x86\x92" "B", rect(AtoB).left(), rect(AtoB).centerY(), 11, withAlpha(x.th.ink, 0.35f), true, 1, rect(AtoB).width());
 }
 
 bool TrackStrip::scroll(const ScrollEvent& e, SkPoint p) {
@@ -290,9 +277,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
           "Pick the track whose devices show here", "Gain: the track's level before its fader (drag, double-click = 0 dB)",
           "Volume (drag, double-click = 0 dB)", "Pan (drag, double-click = centre)", "Width (drag, double-click = 100 %)",
           "Volume (drag up / down)", "Mute", "Solo", "Record (R)", "Phase: flip the track's polarity",
-          "Mono: width 0 %", "Bass mono is not in Fortuan Native yet", "All of this track's devices on / off",
-          "A / B device chains are not in Fortuan Native yet", "A / B device chains are not in Fortuan Native yet",
-          "A / B device chains are not in Fortuan Native yet"};
+          "Mono: width 0 %", "All of this track's devices on / off"};
       tip = h == None ? "" : tips[h];
       invalidate();
     }
@@ -323,7 +308,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
         fStart = h == Pan ? fPan : h == Gain ? fTrim : h == Width ? fWidth : fVol;
         if (h == Fader) drag(p, false);
         return true;
-      default: return true;  // dim parts take the click and do nothing
+      default: return true;
     }
   }
   if (e.kind == PointerEvent::Move && fDrag != None) { drag(p, false); return true; }
