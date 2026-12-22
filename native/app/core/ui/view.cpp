@@ -276,6 +276,7 @@ void Window::forget(View* v) {
   if (fFocus == v) fFocus = nullptr;
   if (fTipFor == v) { fTipFor = nullptr; fTipDue = -1; }
   if (fTip == v) fTip = nullptr;
+  if (fArea == v) fArea = nullptr;
   fAnim.erase(std::remove(fAnim.begin(), fAnim.end(), v), fAnim.end());
   fWakes.erase(std::remove_if(fWakes.begin(), fWakes.end(), [v](const Wake& w) { return w.v == v; }), fWakes.end());
   fToasts.erase(std::remove(fToasts.begin(), fToasts.end(), v), fToasts.end());
@@ -424,6 +425,20 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
     }
   }
   if (fLayoutDirty) layoutAll();
+  if (View* a = activeArea(); fArea || !fAreaRect.isEmpty()) {  // the outline follows its area when that moves or hides
+    bool shown = a != nullptr;
+    for (View* v = a; v; v = v->fParent) shown = shown && !v->fHidden;
+    const SkRect now2 = shown ? a->winRect() : SkRect::MakeEmpty();
+    if (now2 != fAreaRect) {
+      for (const SkRect& r : {fAreaRect, now2})
+        if (!r.isEmpty())
+          for (const SkRect& e : {SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 2), SkRect::MakeLTRB(r.left(), r.bottom() - 2, r.right(), r.bottom()),
+                                  SkRect::MakeLTRB(r.left(), r.top(), r.left() + 2, r.bottom()), SkRect::MakeLTRB(r.right() - 2, r.top(), r.right(), r.bottom())})
+            invalidateWin(e);
+      fAreaRect = now2;
+    }
+    if (!shown) fArea = nullptr;
+  }
 
   if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) {
     SkImageInfo ii = SkImageInfo::MakeN32Premul(widthPx, heightPx, target->imageInfo().refColorSpace());
@@ -463,6 +478,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       if (fMat) fMat->meters.beginRect();
       if (fRoot) paintTree(fRoot.get(), c, x, r);
       if (fMat) fMat->meters.flush(c, fTheme);  // every meter of this area in one draw, over the tree, under the layers
+      paintArea(c, r);
       for (auto& l : fLayers) {
         if (l.modal) {  // dim what is under a dialog
           c->save();
@@ -489,7 +505,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
 // ---- hit testing and input
 
 View* Window::hitIn(View* v, SkPoint p) const {
-  if (v->fHidden || !v->fFrame.contains(p.x(), p.y())) return nullptr;
+  if (v->fHidden || !v->fFrame.makeOutset(v->hitPad, v->hitPad).contains(p.x(), p.y())) return nullptr;
   SkPoint q{p.x() - v->fFrame.x() - v->scrollOff.x(), p.y() - v->fFrame.y() - v->scrollOff.y()};
   for (auto it = v->fKids.rbegin(); it != v->fKids.rend(); ++it)
     if (View* h = hitIn(it->get(), q)) return h;
@@ -517,7 +533,7 @@ void Window::setHover(View* v) {
   if (v) { v->fHover = true; v->hoverChanged(); }
   // tooltip: the nearest view with a tip
   View* t = v;
-  while (t && t->tip.empty()) t = t->fParent;
+  while (t && t->tip.empty() && t->cmd.empty()) t = t->fParent;
   tooltipTarget(t);
 }
 
@@ -533,10 +549,89 @@ void Window::showTip() {
   fTipDue = -1;
   if (!tipsOn || !fTipFor || fCapture) return;
   SkRect r = fTipFor->winRect();
-  fTip = openLayer(makeTooltip(fTipFor->tip), {r.x(), r.bottom() + 6}, false, false);
+  fTip = openLayer(makeTooltip(tipText(fTipFor)), {r.x(), r.bottom() + 6}, false, false);
+}
+
+std::string Window::tipText(const View* v) const {
+  const std::string k = !v->cmd.empty() && keyOf ? keyOf(v->cmd) : std::string();
+  if (k.empty()) return v->tip;
+  // the key goes behind the first sentence: "Play / stop (Space)", "Metronome (K). Right-click: count-in"
+  const size_t dot = v->tip.find(". ");
+  return dot == std::string::npos ? v->tip + " (" + k + ")" : v->tip.substr(0, dot) + " (" + k + ")" + v->tip.substr(dot);
+}
+
+void Window::updatePointer() {
+  View* v = fCapture ? fCapture : fHover;
+  if (v && !View::alive(v)) v = nullptr;
+  Cursor c = Cursor::None;
+  std::string hint;
+  for (View* w = v; w && (c == Cursor::None || hint.empty()); w = w->fParent) {
+    const SkPoint q = w->toLocal(fPtr);
+    if (c == Cursor::None && w->fEnabled) c = w->cursorAt(q, fMods);
+    if (hint.empty()) hint = w->hintAt(q);
+    if (hint.empty() && !w->tip.empty()) hint = tipText(w);
+  }
+  if (c == Cursor::None) c = Cursor::Arrow;
+  if (c != fCursor) { fCursor = c; fHost.setCursor(c); }
+  if (hint != fHint) { fHint = hint; if (onHint) onHint(fHint, fMods); }
+}
+
+void Window::modifiers(uint32_t mods) {
+  if (mods == fMods) return;
+  fMods = mods;
+  if (onHint) onHint(fHint, fMods);
+  updatePointer();
+}
+
+// ---- areas
+
+static void collectFocusable(View* v, std::vector<View*>& out) {
+  if (v->hidden() || !v->enabled()) return;
+  if (v->canFocus()) out.push_back(v);
+  for (auto& k : v->children()) collectFocusable(k.get(), out);
+}
+
+void Window::setArea(View* a) {
+  if (a == fArea) return;
+  fArea = a;
+  fHost.requestFrame();
+}
+
+void Window::nextArea(bool back) {
+  if (!areas) return;
+  std::vector<View*> all;
+  for (View* a : areas()) {
+    bool shown = a != nullptr;
+    for (View* v = a; v; v = v->fParent) shown = shown && !v->fHidden;
+    if (shown) all.push_back(a);
+  }
+  if (all.empty()) return;
+  auto it = std::find(all.begin(), all.end(), fArea);
+  int i = it == all.end() ? (back ? 0 : -1) : int(it - all.begin());
+  i = (i + (back ? -1 : 1) + (int)all.size()) % (int)all.size();
+  std::vector<View*> in;
+  collectFocusable(all[i], in);
+  keyFocus = true;
+  focus(in.empty() ? nullptr : in[0]);
+  setArea(all[i]);
+}
+
+void Window::paintArea(SkCanvas* c, const SkRect& clip) {
+  if (!fArea || fAreaRect.isEmpty() || !SkRect::Intersects(fAreaRect, clip)) return;
+  SkPaint p;
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(1);
+  p.setColor(withAlpha(fTheme.accent, 0.6f));
+  c->drawRect(fAreaRect.makeInset(0.5f, 0.5f), p);
 }
 
 void Window::pointer(const PointerEvent& in) {
+  fMods = in.kind == PointerEvent::Leave ? fMods : in.mods;
+  route(in);
+  updatePointer();
+}
+
+void Window::route(const PointerEvent& in) {
   PointerEvent e = in;
   e.x /= fTheme.zoom;
   e.y /= fTheme.zoom;
@@ -601,6 +696,7 @@ void Window::scroll(const ScrollEvent& in) {
   for (View* v = hitTest(p); v; v = v->fParent)
     if (v->scroll(e, v->toLocal(p))) {
       setHover(hitTest(p));  // content moved under the pointer
+      updatePointer();
       return;
     }
 }
@@ -611,13 +707,13 @@ void Window::focus(View* v) {
   fFocus = v;
   if (old) { old->fFocus = false; old->focusChanged(); }
   if (v) { v->fFocus = true; v->focusChanged(); }
+  if (v && areas) {  // the innermost area that holds the focus
+    const std::vector<View*> all = areas();
+    for (View* p = v; p; p = p->fParent)
+      if (std::find(all.begin(), all.end(), p) != all.end()) { setArea(p); break; }
+  }
 }
 
-static void collectFocusable(View* v, std::vector<View*>& out) {
-  if (v->hidden() || !v->enabled()) return;
-  if (v->canFocus()) out.push_back(v);
-  for (auto& k : v->children()) collectFocusable(k.get(), out);
-}
 
 void Window::cycleFocus(bool back) {
   std::vector<View*> all;

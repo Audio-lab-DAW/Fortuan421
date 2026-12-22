@@ -85,6 +85,10 @@ class WebHost : public fn::Host {
   bool mac = isMac();
 
   // ---- fn::Host ----
+  void setCursor(fn::Cursor c) override {
+    static const char* const css[] = {"default", "default", "text", "ew-resize", "ns-resize", "grab", "grabbing", "crosshair", "copy"};
+    EM_ASM({ document.getElementById('canvas').style.cursor = UTF8ToString($0); }, css[(int)c]);
+  }
   void requestFrame() override {
     if (looping) return;
     looping = true;
@@ -218,6 +222,7 @@ class WebHost : public fn::Host {
     const fn::Key k = keyOf(e);
     // let the browser fire its clipboard events for paste
     if (primary && k == fn::Key::V) return EM_FALSE;
+    h->core->modifiers(mods);
     h->core->key({down, (bool)e->repeat, k, mods});
     // typed text: one printable character, no shortcut key held
     if (down && !primary && !e->ctrlKey && !e->metaKey) {

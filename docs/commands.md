@@ -113,6 +113,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Arrangement | Cmd/Ctrl+3 | `view.arrangement` |
 | Clips view on / off | Tab (arrangement) | `view.clips` |
 | Map on / off |  | `view.map` |
+| Next area: tracks, note editor, Mixer, devices, transport | F6 | `view.nextArea` |
+| Previous area | Shift+F6 | `view.prevArea` |
 | Samples on / off |  | `view.samples` |
 | Note editor on / off (selected clip) | P (arrangement) | `view.noteEditor` |
 | Workshop: commands, macros and my toolbar |  | `view.commandsTab` |
@@ -356,4 +358,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Mute tool | 7 (note editor) | `note.tool7` |
 | Hand tool | 8 (note editor) | `note.tool8` |
 
-282 commands.
+284 commands.

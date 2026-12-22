@@ -70,6 +70,7 @@ class Button : public View {
   std::function<void()> onClick;
   std::function<void()> onRightClick;  // a right-click on the button (its settings menu)
   void paint(SkCanvas* c, const Ctx& x) override;
+  void paintOver(SkCanvas* c, const Ctx& x) override;  // the corner mark of a button with a right-click menu
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
@@ -123,6 +124,7 @@ class ValueView : public View {
 class Dial : public ValueView {
  public:
   explicit Dial(std::string name, float size = 34);
+  std::string hintAt(SkPoint) const override;
   bool bipolar = false;
   SkColor color = 0;  // value arc colour (0 = the theme's accent); a dial screen lights its walls with it
   float size() const { return fSize; }
@@ -142,6 +144,7 @@ class Dial : public ValueView {
 class Slider : public ValueView {
  public:
   explicit Slider(float width = 120);
+  std::string hintAt(SkPoint) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
 };
@@ -153,6 +156,8 @@ class NumberField : public View {
   double value() const { return fValue; }
   void setValue(double v, bool notify = false);
   double step = 0.1;
+  Cursor cursorAt(SkPoint, uint32_t) const override { return fEditing ? Cursor::Text : Cursor::SizeV; }
+  std::string hintAt(SkPoint) const override;
   std::function<void(double)> onChange;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;

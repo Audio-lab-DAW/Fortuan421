@@ -34,6 +34,9 @@ struct TestHost : Host {
   std::string dir;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
   void requestFrame() override {}
+  Cursor cursor = Cursor::Arrow;
+  int cursorSets = 0;
+  void setCursor(Cursor c) override { cursor = c; ++cursorSets; }
   void setClipboardText(const std::string&) override {}
   std::string clipboardText() override { return {}; }
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
@@ -180,6 +183,79 @@ void testKeys(Rig& r) {
   R.setKey("tool.scissors", Key::C, 0, "arrange");
 }
 
+// pointer shapes, the hint line, keys in tooltips, areas
+void testPointer(Rig& r) {
+  ui::ArrangeScreen* A = r.app->arrangement();
+  ui::Window& W = r.app->ui();
+  auto at = [&](SkPoint p, uint32_t mods = 0) { r.app->pointer({PointerEvent::Move, p.x(), p.y(), 0, 0, mods}); r.frame(); };
+  auto in = [&](View* v, SkPoint q) { const SkRect w = v->winRect(); return SkPoint{w.left() + q.x(), w.top() + q.y()}; };
+  auto hint = [&](const char* t) { return A->hintLine()->hint().find(t) != std::string::npos; };
+  ui::ArrTimeline* T = A->timeline();
+  const SkRect c = T->clipRect(0, 0);
+  at(in(T, {c.centerX(), c.bottom() - 12}));
+  check(r.host.cursor == Cursor::Grab && hint("Alt: copy"), "Pointer: over a clip a hand and what a drag does");
+  r.shot("hint-clip");
+  const int sets = r.host.cursorSets;
+  at(in(T, {c.centerX() + 4, c.bottom() - 12}));
+  check(r.host.cursorSets == sets, "Pointer: the shape is set only when it changes");
+  r.app->modifiers(kAlt);
+  check(r.host.cursor == Cursor::Copy, "Pointer: Alt over a clip shows the copy shape at once");
+  r.shot("hint-clip-alt");
+  r.app->modifiers(0);
+  at(in(T, {c.right() - 2, c.bottom() - 6}));
+  check(r.host.cursor == Cursor::SizeH && hint("length"), "Pointer: a clip's lower edge changes its length");
+  at(in(T, {c.right() - 2, c.top() + 20}));
+  check(hint("repeat"), "Pointer: a clip's upper edge repeats it");
+  ui::ArrHeaders* H = A->headers();
+  at(in(H, {H->volRect(0).centerX(), H->volRect(0).centerY()}));
+  check(r.host.cursor == Cursor::SizeH && hint("Volume"), "Pointer: the volume box");
+  // a press three points beside the small Mute button still mutes
+  const SkRect m = H->buttonRect(0, 0);
+  const bool mute0 = A->song()->tracks[0].mute;
+  const SkPoint beside = in(H, {m.left() - 3, m.top() - 3});
+  at(beside);
+  check(hint("Mute"), "Headers: the small buttons react a little outside their edge");
+  auto click = [&] {
+    r.app->pointer({PointerEvent::Down, beside.x(), beside.y(), 0, 1, 0});
+    r.app->pointer({PointerEvent::Up, beside.x(), beside.y(), 0, 1, 0});
+    r.frame();
+  };
+  click();
+  check(A->song()->tracks[0].mute != mute0, "Headers: a press beside M mutes");
+  click();
+  // the tooltip shows the key the command has now
+  frame::Registry& R = r.app->frame().cmds;
+  View* play = A->playButton();
+  at(in(play, {8, 8}));
+  r.settle(0.9);
+  check(W.tooltip() && r.find(W.tooltip(), "Play / stop (Space)") && hint("(Space)"), "Tooltip: Play shows its key");
+  R.setKey("transport.play", Key::P, kShift, "");
+  at(in(T, {600, 300}));
+  at(in(play, {8, 8}));
+  check(hint("(Shift+P)"), "Tooltip: a changed key shows at once");
+  R.setKey("transport.play", Key::Space, 0, "");
+  at(in(T, {600, 300}));
+  // areas
+  A->focus();
+  r.frame();
+  check(W.activeArea() == A, "Areas: a click in the tracks makes them the active area");
+  r.app->showDevices(true);
+  r.settle();
+  r.key(Key::F6);
+  check(W.activeArea() == r.app->devicesDock(), "Areas: F6 jumps to the devices");
+  r.shot("area-devices");
+  r.key(Key::F6);
+  check(W.activeArea() == r.app->bottomBar(), "Areas: F6 again jumps to the transport");
+  r.key(Key::F6, kShift);
+  check(W.activeArea() == r.app->devicesDock(), "Areas: Shift+F6 goes back");
+  r.settle();
+  const uint64_t drawn = W.stats().framesDrawn;
+  r.settle(1);
+  check(W.stats().framesDrawn == drawn, "Pointer and areas: nothing is drawn while nothing moves");
+  A->focus();
+  r.settle();
+}
+
 void testPalette(Rig& r) {
   ui::ArrangeScreen* A = r.app->arrangement();
   frame::Registry& R = r.app->frame().cmds;
@@ -256,6 +332,7 @@ int main(int argc, char** argv) {
     if (!md.empty()) std::ofstream(md) << text;
     check(text.find("`transport.play`") != std::string::npos, "commands.md is made from the registry");
     testKeys(r);
+    testPointer(r);
     testPalette(r);
   }
   {

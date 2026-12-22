@@ -17,14 +17,14 @@ namespace fn::ui {
 
 namespace {
 const char* kToolTip[] = {
-    "Select: click, drag to move (Alt = copy), edges resize, drag empty space for a box (1)",
-    "Draw: click to add a note, drag for its length; drag a note to move it (2)",
-    "Paint: drag to paint notes one grid step each (3)",
-    "Velocity: drag a note up or down to change how hard it plays (4)",
-    "Erase: click or drag over notes to remove them (5)",
-    "Slice: click a note to cut it at the grid (Alt = exactly there, Shift = every note under the line) (6)",
-    "Mute: click notes to mute or unmute them (7)",
-    "Hand: drag to move the view (8)"};
+    "Select: click, drag to move (Alt = copy), edges resize, drag empty space for a box",
+    "Draw: click to add a note, drag for its length; drag a note to move it",
+    "Paint: drag to paint notes one grid step each",
+    "Velocity: drag a note up or down to change how hard it plays",
+    "Erase: click or drag over notes to remove them",
+    "Slice: click a note to cut it at the grid (Alt = exactly there, Shift = every note under the line)",
+    "Mute: click notes to mute or unmute them",
+    "Hand: drag to move the view"};
 bool isBlack(int p) { int k = ((p % 12) + 12) % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
 // QWERTY piano: the page's keyboard layout (A = C, W = C#, ... K = C an octave up)
 int qwertyOffset(Key k) {
@@ -56,7 +56,8 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   for (int i = 0; i < 8; ++i) {
     Tool t = (Tool)i;
     Button* b = bar->add<Button>(toolName(t), [this, t] { setTool(t); });
-    b->tip = std::string(kToolTip[i]) + " · right-click: its settings";
+    b->tip = std::string(kToolTip[i]) + ". Right-click: its settings";
+    b->cmd = "note.tool" + std::to_string(i + 1);
     b->onRightClick = [this, t, b] { SkRect r = b->winRect(); toolMenu(t, {r.left(), r.bottom() + 2}); };
     fToolBtn[i] = b;
   }
@@ -77,8 +78,11 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   };
   fQBtn = bar->add<Button>("Quantize", [this] { quantize(); });
   fQBtn->onRightClick = [this] { openQuantize(); };
-  fQBtn->tip = "Quantize the selected notes, or all (Q) · Shift+Q or right-click: Quantize settings";
-  bar->add<Button>("…", [this] { openQuantize(); })->tip = "Quantize settings: grid, strength, swing, keep the feel (Shift+Q)";
+  fQBtn->tip = "Quantize the selected notes, or all. Right-click: Quantize settings";
+  fQBtn->cmd = "note.quantize";
+  Button* qs = bar->add<Button>("…", [this] { openQuantize(); });
+  qs->tip = "Quantize settings: grid, strength, swing, keep the feel";
+  qs->cmd = "note.quantizeWindow";
   bar->add<View>()->width(8);
   fKeyBtn = bar->add<Button>("Key: none", [this] { SkRect r = fKeyBtn->winRect(); keyMenu({r.left(), r.bottom() + 2}); });
   fKeyBtn->tip = "The song's key and scale: rows outside it are darker, notes outside it get a mark";
@@ -90,7 +94,7 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fLinkBtn->tip = "Line the notes up with the arrangement above: zoom and scroll move both";
   fCapBtn = bar->add<Button>("Capture", [this] { capture(); });
   fCapBtn->onRightClick = [this] { SkRect r = fCapBtn->winRect(); captureMenu({r.left(), r.bottom() + 2}); };
-  fCapBtn->tip = "Capture what you just played (keyboard piano) as a new clip · right-click: settings";
+  fCapBtn->tip = "Capture what you just played (keyboard piano) as a new clip. Right-click: settings";
   fGhostBtn = bar->add<Button>("Ghosts", [this] { SkRect r = fGhostBtn->winRect(); ghostMenu({r.left(), r.bottom() + 2}); });
   fGhostBtn->tip = "Show other tracks' notes faintly behind these (to compare)";
   fKeysBtn = bar->add<Button>("Keys", [this] { keysOn = !keysOn; refreshBar(); if (keysOn) focus(); });

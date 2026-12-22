@@ -1504,22 +1504,22 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (e.button == 1) { fS->trackMenu(ti, at); return true; }
-    for (int b = 0; b < 2; ++b)
-      if (buttonRect(ti, b).makeOutset(1, 1).contains(p.x(), p.y())) { fS->toggleTrack(ti, b == 0 ? "mute" : "solo"); return true; }
+    const int hb = buttonAt(ti, p);
+    if (hb == 0 || hb == 1) { fS->toggleTrack(ti, hb == 0 ? "mute" : "solo"); return true; }
     if (fS->rowHeight(ti) >= 40) {  // task WLP2: record arm, e (devices), R (read automation), automation (volume lane), lanes
       const song::Track& T = S->tracks[ti];
       const bool grp = T.group || T.bus;
-      if (buttonRect(ti, 2).makeOutset(1, 1).contains(p.x(), p.y())) {
+      if (hb == 2) {
         if (!grp) { fS->armTrack = fS->armTrack == T.id ? "" : T.id; fS->selectTrack(ti); invalidate(); }
         return true;
       }
-      if (buttonRect(ti, 3).makeOutset(1, 1).contains(p.x(), p.y())) {
+      if (hb == 3) {
         fS->selectTrack(ti);
         if (fS->onEditTrack) fS->onEditTrack(ti);
         invalidate();
         return true;
       }
-      if (buttonRect(ti, 4).makeOutset(1, 1).contains(p.x(), p.y())) {
+      if (hb == 4) {
         bool anyOff = false;
         for (const song::Lane& L : T.lanes) anyOff |= L.off;
         bool changed = false;
@@ -1530,7 +1530,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         return true;
       }
-      if (buttonRect(ti, 5).makeOutset(1, 1).contains(p.x(), p.y())) {
+      if (hb == 5) {
         const std::string k = "p:t:" + T.id + ":vol";
         bool shown = false;
         for (const song::Lane& L : T.lanes) shown |= L.key == k;
@@ -1538,7 +1538,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         fS->edited(false);
         return true;
       }
-      if (buttonRect(ti, 6).makeOutset(1, 1).contains(p.x(), p.y())) {
+      if (hb == 6) {
         SkRect lr = buttonRect(ti, 6);
         fS->trackMenu(ti, {wr.left() + lr.left(), wr.top() + lr.bottom() + 2});
         return true;

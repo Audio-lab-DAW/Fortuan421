@@ -138,6 +138,21 @@ class MacWindow : public fn::Host {
   double selftestStart = -1;
 
   void requestFrame() override;
+  NSCursor* cursor = NSCursor.arrowCursor;
+  void setCursor(fn::Cursor c) override {
+    switch (c) {
+      case fn::Cursor::Text: cursor = NSCursor.IBeamCursor; break;
+      case fn::Cursor::SizeH: cursor = NSCursor.resizeLeftRightCursor; break;
+      case fn::Cursor::SizeV: cursor = NSCursor.resizeUpDownCursor; break;
+      case fn::Cursor::Grab: cursor = NSCursor.openHandCursor; break;
+      case fn::Cursor::Grabbing: cursor = NSCursor.closedHandCursor; break;
+      case fn::Cursor::Cross: cursor = NSCursor.crosshairCursor; break;
+      case fn::Cursor::Copy: cursor = NSCursor.dragCopyCursor; break;
+      default: cursor = NSCursor.arrowCursor;
+    }
+    [cursor set];
+    [view.window invalidateCursorRectsForView:view];
+  }
   void setClipboardText(const std::string& s) override {
     NSPasteboard* pb = NSPasteboard.generalPasteboard;
     [pb clearContents];
@@ -395,6 +410,8 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
   if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags)});
   if (!(e.modifierFlags & NSEventModifierFlagCommand)) [self interpretKeyEvents:@[ e ]];
 }
+- (void)flagsChanged:(NSEvent*)e { _host->core->modifiers(modsOf(e.modifierFlags)); }
+- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:_host->cursor]; }  // AppKit sets it again after a menu or a window switch
 - (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags)}); }
 - (void)doCommandBySelector:(SEL)s { /* arrows, delete etc. already went to the core as keys */ }
 - (void)insertText:(id)s replacementRange:(NSRange)r {

@@ -203,6 +203,8 @@ class PrCanvas : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool canFocus() const override { return true; }
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/hints.cpp
+  std::string hintAt(SkPoint p) const override;
   void fit();                       // the whole clip in view, notes centred
   void playheadTo(double clipBeat);
 

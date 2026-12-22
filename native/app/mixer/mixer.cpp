@@ -900,7 +900,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fMetersBtn->tip = "Level meters view: big meters instead of faders";
   fSetBtn = fHeader->add<Button>("⚙", [this] { SkRect r = fSetBtn->winRect(); openSettings({r.left(), r.bottom() + 2}); });
   fSetBtn->tip = "Mixer settings: what the strips show, strip width, VCA, snapshots, routing, guard";
-  fHeader->add<Button>("✕", [this] { open(false); })->tip = "Close the Mixer (X)";
+  fHeader->add<Button>("✕", [this] { open(false); })->tip = "Close the Mixer";
   fBody = add<View>();
   fBody->row().grow();
   fArea = fBody->add<StripsArea>(this);

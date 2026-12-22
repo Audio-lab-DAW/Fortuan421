@@ -71,13 +71,30 @@ class WebGroup : public View {
   bool fTop;
 };
 
+// task EASE: the grey line in the top bar: what the thing under the pointer does, else the sound engine's state.
+// " · " divides the hint; a part that begins with Shift, Mod or Alt is bright while that key is held.
+class HintLine : public View {
+ public:
+  HintLine() { grow(); shrink(1); height(24); outset = 0; clips = true; }
+  void setText(const std::string& status) { if (status != fStatus) { fStatus = status; if (fHint.empty()) invalidate(); } }
+  void setHint(const std::string& hint, uint32_t mods);
+  const std::string& hint() const { return fHint; }
+  bool hitSelf(SkPoint) const override { return false; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  std::string describe() const override { return fHint.empty() ? fStatus : fHint; }
+
+ private:
+  std::string fStatus, fHint;
+  uint32_t fMods = 0;
+};
+
 // the page's .lcd: a dark sunk-in read-out
 void drawLcd(SkCanvas* c, const SkRect& r, float radius = 9);
 
 // loop start / end read-out (bars. beats. sixteenths. ticks)
 class LocatorLcd : public View {
  public:
-  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { width(124); height(28); }
+  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { width(124); height(28); cursor = Cursor::SizeV; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   std::string describe() const override { return fEnd ? "loop end" : "loop start"; }
@@ -129,6 +146,8 @@ class ArrMapPanel : public View {
   void master(const song::Meter& m);  // the master's meter lines (from the screen's meter step)
   bool wantsScopes() const;           // the stereo picture and spectrum need the meter lines' frames
   void songChanged();
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return p.y() < 4 || fResize ? Cursor::SizeV : Cursor::None; }
+  std::string hintAt(SkPoint p) const override { return p.y() < 4 ? "Drag: make the Map taller or shorter · Double-click: normal height" : ""; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // the top edge: drag to make it taller or shorter

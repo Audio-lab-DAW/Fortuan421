@@ -84,6 +84,8 @@ class MixerStrip : public View {
               Guard, GuardReset, Fit, Vca, Snaps, Routing };
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
+  Cursor cursorAt(SkPoint p, uint32_t) const override;
+  std::string hintAt(SkPoint p) const override;
   SkRect faderRect() const { return fFader; }
   SkRect panRect() const { return fPan; }
   SkRect fxRect(int i) const;
@@ -166,6 +168,7 @@ class MixerPanel : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool hitSelf(SkPoint) const override { return true; }
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return resizeGrip().makeOutset(0, 2).contains(p.x(), p.y()) ? Cursor::SizeV : Cursor::None; }
 
   // tests
   const std::vector<MixerStrip*>& strips() const { return fStrips; }

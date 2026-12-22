@@ -68,6 +68,7 @@ class ArrHeaders;
 class ArrRuler;
 class ArrOverview;
 class ArrClock;
+class HintLine;
 class MixerPanel;
 class AutoEditor;
 class PianoRoll;
@@ -236,6 +237,7 @@ class ArrangeScreen : public View, public ClipsHost {
   PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
+  HintLine* hintLine() const { return fStatus; }
   ArrRuler* ruler() const { return fRuler; }
   ArrOverview* overview() const { return fOverview; }
   Button* playButton() const { return fPlayBtn; }
@@ -335,7 +337,8 @@ class ArrangeScreen : public View, public ClipsHost {
   NumberField* fTempo = nullptr;
   MixerPanel* fMixer = nullptr;
   Button* fMixerBtn = nullptr;
-  Label *fName = nullptr, *fStatus = nullptr;
+  Label* fName = nullptr;
+  HintLine* fStatus = nullptr;
   // task WLP: the frame bars (frame_bars.cpp)
   void buildTopBar();
   void buildBottom();
@@ -365,6 +368,8 @@ class ArrTimeline : public View {
   void playheadTo(double beat);   // invalidates the old and new strip only
   void dropPictures() { fPics.clear(); }
   ArrHit hitAt(SkPoint p) const;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/hints.cpp
+  std::string hintAt(SkPoint p) const override;
   SkRect clipRect(int track, int clip) const;
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
   double beatAt(float x) const { return fS->fV.x0 + x / fS->fV.ppb; }
@@ -411,6 +416,10 @@ class ArrHeaders : public View {
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void metersChanged(const std::vector<song::Meter>& old);
   SkRect meterRect(int track) const;
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/hints.cpp
+  std::string hintAt(SkPoint p) const override;
+  // the button under p, -1 = none: each takes presses up to 4 points around it, the nearest one wins (task EASE)
+  int buttonAt(int track, SkPoint p) const;
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
   SkRect iconRect(int track) const;                // the instrument picture box
@@ -445,6 +454,7 @@ class ArrCorner : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 5.5f, 26, 19); }  // 0 auto zoom, 1 collapse
+  std::string hintAt(SkPoint p) const override;
   SkRect controls() const { return SkRect::MakeXYWH(bounds().width() - 82, 5.5f, 74, 19); }  // which parts the headers show
 
  private:
@@ -457,6 +467,8 @@ class ArrRuler : public View {
   static constexpr float kH = 30, kRowA = 13, kRowB = 26;
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; outset = 0; }
   bool drawingLoop() const { return fLoopDraw; }
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/hints.cpp
+  std::string hintAt(SkPoint p) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -474,6 +486,7 @@ class ArrRuler : public View {
 class ArrOverview : public View {
  public:
   explicit ArrOverview(ArrangeScreen* s) : fS(s) { grow(); clips = true; outset = 0; }
+  std::string hintAt(SkPoint p) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void drop() { fPic.reset(); }

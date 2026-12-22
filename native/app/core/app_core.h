@@ -50,6 +50,8 @@ class AppCore {
   void scroll(const ScrollEvent& e);
   void pinch(const PinchEvent& e);
   void key(const KeyEvent& e);
+  ui::View* bottomBar() const { return fArrBottom; }  // the transport bar and the Map
+  void modifiers(uint32_t mods) { fUi.modifiers(mods); }  // task EASE: Shift / Cmd / Alt went down or up
   void text(const TextEvent& e);
   void filesDropped(const std::vector<std::string>& paths, float x, float y);
   void command(Command c);

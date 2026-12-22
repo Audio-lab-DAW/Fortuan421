@@ -110,6 +110,9 @@ struct FrameTiming {
   double intervalMs = 0;  // display-link time since the previous drawn frame
 };
 
+// The pointer's shape (task EASE). None = no wish of its own: the view above decides, an arrow at the end.
+enum class Cursor : uint8_t { None, Arrow, Text, SizeH, SizeV, Grab, Grabbing, Cross, Copy };
+
 // Services the platform gives the core. Everything is called on the UI thread.
 class Host {
  public:
@@ -133,6 +136,7 @@ class Host {
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}
+  virtual void setCursor(Cursor c) {}  // task EASE: called only when the shape changes
   // task NUI13: a window point (points, top-left) as the plug-in panels place themselves: on the Mac points with a top-left
   // origin on the main screen, on Windows physical screen pixels. False where there is no screen (headless, browser).
   virtual bool screenPoint(float x, float y, double& sx, double& sy) { return false; }

@@ -263,6 +263,20 @@ class WinWindow : public fn::Host {
   }
 
   // ---- fn::Host ----
+  HCURSOR cursor = LoadCursorW(nullptr, IDC_ARROW);
+  void setCursor(fn::Cursor c) override {  // WM_SETCURSOR shows the same one again after every move
+    LPCWSTR id = IDC_ARROW;
+    switch (c) {
+      case fn::Cursor::Text: id = IDC_IBEAM; break;
+      case fn::Cursor::SizeH: id = IDC_SIZEWE; break;
+      case fn::Cursor::SizeV: id = IDC_SIZENS; break;
+      case fn::Cursor::Grab: case fn::Cursor::Grabbing: id = IDC_HAND; break;  // Windows has no open or closed hand
+      case fn::Cursor::Cross: case fn::Cursor::Copy: id = IDC_CROSS; break;
+      default: break;
+    }
+    cursor = LoadCursorW(nullptr, id);
+    SetCursor(cursor);
+  }
   void requestFrame() override {
     wantFrame = true;
     PostMessageW(hwnd, WM_NULL, 0, 0);  // wake the loop if it waits for messages only
@@ -606,6 +620,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       mm->ptMinTrackSize = {(LONG)(640 * w->scale()), (LONG)(400 * w->scale())};
       return 0;
     }
+    case WM_SETCURSOR:
+      if (LOWORD(lp) != HTCLIENT) break;  // the window's edges keep the system's shapes
+      SetCursor(w->cursor);
+      return TRUE;
     case WM_MOUSEMOVE: {
       TRACKMOUSEEVENT t = {sizeof(t), TME_LEAVE, h, 0};
       TrackMouseEvent(&t);
@@ -650,11 +668,13 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_KEYDOWN: case WM_SYSKEYDOWN: {
       fn::Key k = keyOf(wp);
+      w->core->modifiers(mods());
       w->core->key({true, (lp & (1 << 30)) != 0, k, mods()});
       if (msg == WM_SYSKEYDOWN && wp != VK_F4) break;  // Alt opens the menu bar
       return 0;
     }
     case WM_KEYUP: case WM_SYSKEYUP:
+      w->core->modifiers(mods());
       w->core->key({false, false, keyOf(wp), mods()});
       break;
     case WM_CHAR: {

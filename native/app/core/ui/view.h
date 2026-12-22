@@ -90,6 +90,10 @@ class View {
   bool enabled() const { return fEnabled; }
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
+  // task EASE: the command this control runs: its tooltip and hint end with that command's current key
+  std::string cmd;
+  Cursor cursor = Cursor::None;  // the pointer's shape over it
+  float hitPad = 0;          // a small control takes presses this far outside its frame (points)
   bool clips = false;        // clip children to the bounds
   // task NPF, the order of meters: meters are drawn in one pass after the tree, so a view that must stay ON TOP of a
   // meter says so. coversMeters: everything this view paints covers the meters painted before it (an opaque panel laid
@@ -117,6 +121,10 @@ class View {
   virtual bool text(const TextEvent& e) { return false; }
   virtual bool canFocus() const { return false; }
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
+  // task EASE: asked when the pointer or the modifier keys change. The hint is one line for the thing at this point, in
+  // parts divided by " · "; a part that begins with Shift, Mod or Alt lights up while that key is held. "" = the tip.
+  virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }
+  virtual std::string hintAt(SkPoint local) const { return {}; }
   virtual void hoverChanged() { invalidate(); }
   virtual void focusChanged() { invalidate(); }
   virtual void themeChanged() {}                 // drop cached text and colours
@@ -179,6 +187,7 @@ class Window {
   // ---- input, platform points
   void pointer(const PointerEvent& e);
   void scroll(const ScrollEvent& e);
+  void modifiers(uint32_t mods);  // task EASE: Shift / Cmd / Alt went down or up
   bool key(const KeyEvent& e);   // false = nobody used it (AppCore then tries its menu shortcuts)
   bool text(const TextEvent& e);
   void focus(View* v);
@@ -200,6 +209,13 @@ class Window {
   View* topLayer() const;
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
   bool tipsOn = true;  // Settings > General > tooltips
+  // ---- task EASE: pointer shapes, the hint line, areas
+  std::function<void(const std::string& hint, uint32_t mods)> onHint;  // the hint or the held modifiers changed
+  std::function<std::string(const std::string& cmd)> keyOf;            // a command's current key as text ("" = none)
+  std::function<std::vector<View*>()> areas;  // the window's areas in jump order, floating ones first when they overlap
+  View* activeArea() const { return View::alive(fArea) ? fArea : nullptr; }  // gets a thin outline
+  void nextArea(bool back);                    // the keyboard jumps to the next area
+  Cursor cursorNow() const { return fCursor; }
   bool tooltipOpen() const { return fTip != nullptr; }
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
@@ -233,6 +249,11 @@ class Window {
   void runWakes();
   void showTip();
   void cycleFocus(bool back);
+  void updatePointer();
+  void route(const PointerEvent& e);
+  std::string tipText(const View* v) const;
+  void setArea(View* a);
+  void paintArea(SkCanvas* c, const SkRect& clip);
 
   Host& fHost;
   const TextKit& fText;
@@ -243,6 +264,11 @@ class Window {
   std::vector<View*> fToasts;
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
+  View* fArea = nullptr;
+  SkRect fAreaRect = SkRect::MakeEmpty();  // where its outline was drawn last
+  Cursor fCursor = Cursor::Arrow;
+  std::string fHint;
+  uint32_t fMods = 0;
   SkPoint fPtr{-1, -1};
   std::vector<View*> fAnim;
   struct Wake { View* v; double t; };

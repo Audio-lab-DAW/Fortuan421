@@ -99,6 +99,7 @@ class MapToggle : public View {
   MapToggle(std::string label, bool* v, std::function<void()> changed, std::string t) : fLabel(std::move(label)), fV(v), fChanged(std::move(changed)) {
     tip = std::move(t);
     height(14);
+    hitPad = 4;
     width(16 + 5.2f * (float)fLabel.size() + 6);
   }
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -122,7 +123,7 @@ class MapToggle : public View {
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down) return true;
-    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) { *fV = !*fV; invalidate(); if (fChanged) fChanged(); }
+    if (e.kind == PointerEvent::Up && bounds().makeOutset(hitPad, hitPad).contains(p.x(), p.y())) { *fV = !*fV; invalidate(); if (fChanged) fChanged(); }
     return true;
   }
   std::string describe() const override { return fLabel; }
@@ -166,7 +167,7 @@ class SongTab : public View {
     c->drawLine(cx + 3, cy - 3, cx - 3, cy + 3, xp);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
-    bool in = closeRect().contains(p.x(), p.y());
+    bool in = closeRect().makeOutset(4, 4).contains(p.x(), p.y());
     if (in != fXHover) { fXHover = in; invalidate(); }
     if (e.kind == PointerEvent::Down) return true;
     if (e.kind == PointerEvent::Up && in && fS->runCmd) fS->runCmd("project.new");
@@ -548,18 +549,14 @@ void ArrangeScreen::buildTopBar() {
   smp->first = true;
   smp->grow();
   smp->tip = "Samples: your own samples and loops. Drag one onto the timeline or into the Sampler";
+  smp->cmd = "view.samples";
   userBar = bar->add<View>();  // task NGP5: My toolbar (the Workshop's command buttons)
   userBar->row().alignItems(1).gap(4);
   userBar->height(24);
   userBar->setHidden(true);
   View* sp = bar->add<View>();
   sp->width(10);
-  fStatus = bar->add<Label>("", 1, Label::Custom, 400);
-  fStatus->colorFn = [](const Theme&) { return 0xff7d8292; };
-  fStatus->lines(1);
-  fStatus->shrink(1);
-  fStatus->grow();
-  marginTop(fStatus, 7);
+  fStatus = bar->add<HintLine>();
   // Grid (the one snap setting)
   WebGroup* gg = group(81);
   fSnapBtn = gg->add<WebButton>("Grid", &kMagnet);
@@ -780,11 +777,13 @@ void ArrangeScreen::buildBottom() {
   auto* home = tbtn(&kHome, 0xffc9ccd4, [this] { locate(0); });
   fHomeBtn = home;
   home->first = true;
-  home->tip = "Go to start (Home)";
+  home->tip = "Go to start";
+  home->cmd = "transport.home";
   auto* loop = tbtn(&kCycle, 0xffc9ccd4, [this] { toggleLoop(); });
   fLoopBtn = loop;
   loop->onInk = 0xff6aa8ff;
-  loop->tip = "Cycle: loop the loop range (L)";
+  loop->tip = "Cycle: loop the loop range";
+  loop->cmd = "transport.loop";
   auto* stopB = tbtn(&kStop, 0xffc9ccd4, [this] { if (playing()) stop(); else locate(0); });
   fStopBtn = stopB;
   stopB->onFn = [this] { return !playing(); };
@@ -795,9 +794,11 @@ void ArrangeScreen::buildBottom() {
   auto* playB = tbtn(&kPlay, 0xff3ecf8e, [this] { togglePlay(); });
   fPlayBtn = playB;
   playB->litTop = SkColorSetARGB(70, 62, 207, 142);
-  playB->tip = "Play / stop (Space)";
+  playB->tip = "Play / stop";
+  playB->cmd = "transport.play";
   auto* recB = tbtn(&kRec, 0xffff5a5a, [this] { if (runCmd) runCmd("transport.record"); });
-  recB->tip = "Record (R): arm a track first";
+  recB->tip = "Record: arm a track first";
+  recB->cmd = "transport.record";
   // capture and the keyboard piano
   WebGroup* gc = group(76);
   auto* cap = gc->add<WebButton>("", nullptr, [this] { if (runCmd) runCmd("capture.window"); });
@@ -820,6 +821,7 @@ void ArrangeScreen::buildBottom() {
   kb->ink = 0xff4cc9f0;
   kb->onFn = [this] { return cmdOn && cmdOn("view.keyboard"); };
   kb->tip = "Computer keyboard piano";
+  kb->cmd = "view.keyboard";
   // tempo, metronome, position, time
   fTempo = bar->add<TempoLcd>();
   fTempo->step = 0.5;
@@ -833,6 +835,7 @@ void ArrangeScreen::buildBottom() {
   click->onFn = [this] { return cmdOn && cmdOn("transport.metronome"); };
   click->litTop = SkColorSetARGB(55, 245, 200, 76);
   click->tip = "Metronome. Right-click: count-in and tap tempo";
+  click->cmd = "transport.metronome";
   click->onRightClick = [this, click] {
     SkRect r = click->winRect();
     std::vector<MenuItem> items;
@@ -865,7 +868,8 @@ void ArrangeScreen::buildBottom() {
     b->setOn(i == 0);
   }
   fModeBtn[0]->tip = "The arrangement";
-  fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across (Tab)";
+  fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across";
+  fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars";
   auto* dk = gv->add<WebButton>("", &kDock, [this] { setDock(!fDockOn); });
   fDockBtn = dk;
@@ -879,6 +883,7 @@ void ArrangeScreen::buildBottom() {
   mapB->ink = 0xffdcdee6;
   mapB->onFn = [this] { return fMap && !fMap->hidden(); };
   mapB->tip = "The Map: stereo picture, spectrum, the song's wave, levels and the song overview";
+  mapB->cmd = "view.map";
   auto* lat = plain("Latency", nullptr, 66, nullptr);
   fLatBtn = lat;
   lat->caps = true;
@@ -908,7 +913,8 @@ void ArrangeScreen::buildBottom() {
   mx->ink = 0xffdcdee6;
   mx->textInk = 0xffdcdee6;
   mx->onInk = SK_ColorWHITE;
-  mx->tip = "Show / hide the Mixer (X)";
+  mx->tip = "Show / hide the Mixer";
+  mx->cmd = "view.mixer";
   fCpu = bar->add<CpuMeter>();
   fCpu->tip = "CPU: how busy drawing the app keeps the computer. Click for the CPU and frame box";
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
