@@ -231,6 +231,11 @@ void MixerStrip::place(float h) {
   }
   fName = SkRect::MakeLTRB(pad, 5, W - pad, 21);
   float y = 25;
+  fThrowR = SkRect::MakeEmpty();
+  if (t && t->kind == "return") {  // hold it: the selected track is thrown into this return
+    fThrowR = SkRect::MakeLTRB(pad, y, W - pad, y + 20);
+    y = fThrowR.bottom() + 4;
+  }
   fFxRows = fSendRows = fInstRow = 0;
   fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fLoud = fPic = fValue = fPeak = fNum = fTruePk = fTarget = fStereo = SkRect::MakeEmpty();
   fGuardR = fGuardRst = fFitR = fVcaR = fSnapR = fRouteR = fMonoR = fDimR = fSwapR = fAR = fBR = fCopyR = fLossR = SkRect::MakeEmpty();
@@ -441,6 +446,7 @@ MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
   if (in(fMute)) return {Mute, -1};
   if (in(fSolo)) return {Solo, -1};
   if (in(fArm)) return {Arm, -1};
+  if (in(fThrowR)) return {Throw, -1};
   for (Part q : {Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss})
     if (in(toolRect(q))) return {q, -1};
   if (fFxRows && in(fFxArea)) {
@@ -779,6 +785,7 @@ faderPart:
       c->drawRRect(SkRRect::MakeRectXY(fPan, 3, 3), fillP(pageC(kWellBlack)));
       lit.screen(fPan, 3);
     }
+    if (t && !fThrowR.isEmpty()) flatBtn(lit, c, x, fThrowR, "Throw", fP->screen()->throwing() == t->id, t->color, SK_ColorWHITE);
     // M / S
     if (t && !fMute.isEmpty()) {
       flatBtn(lit, c, x, fMute, "M", t->mute, th.warn, SK_ColorBLACK);
@@ -1278,6 +1285,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
         }
       } else if (h.part == Fader) faderMenu(at);
       else if (h.part == Pic) fP->picMenu(fTrack, at);
+      else if (h.part == Throw) fP->lastLayer = openMenu(*window(), fP->screen()->throwMenu(), at);
       else if (!master() && h.part != Pic) {  // a channel: the same menu as its track in the arrangement
         fP->screen()->selectTrack(fTrack);
         fP->screen()->trackMenu(fTrack, at);
@@ -1302,6 +1310,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
         if (fP->toggleCheck) fP->toggleCheck(h.part);
         invalidate();
         return true;
+      case Throw: if (fP->screen()->throwDown(trk()->id)) fDrag = Throw; invalidate(fThrowR); return true;
       case Fold: fP->foldLater(fTrack); return true;
       case Arm: fP->screen()->toggleArm(fTrack); return true;
       case Mute: case Solo:
@@ -1438,6 +1447,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Up && fDrag != None) {
     Part d = fDrag;
     fDrag = None;
+    if (d == Throw) { invalidate(fThrowR); fP->screen()->throwUp(); return true; }
     if (d == FxSlot) {
       if (fCabling) { SkRect w = winRect(); fCabling = false; fP->fxDragEnd(fTrack, fDragIndex, {w.left() + p.x(), w.top() + p.y()}, (e.mods & (kAlt | kShift)) != 0); }
       return true;

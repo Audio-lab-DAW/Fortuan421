@@ -111,7 +111,8 @@ class MixerStrip : public View {
   // part rectangles (local points) for tests
   enum Part { None, Name, Fold, Arm, Pic, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip,
               // the Master's tool buttons (task WLP4: the web Mixer's Master panel)
-              Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss, Peak, Clip, TruePk, Target };
+              Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss, Peak, Clip, TruePk, Target,
+              Throw };  // a return: hold it to send the selected track into it
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
   SkRect faderRect() const { return fFader; }
@@ -124,6 +125,7 @@ class MixerStrip : public View {
   SkRect armRect() const { return fArm; }
   SkRect foldRect() const;
   SkRect nameRect() const { return fName; }
+  SkRect throwRect() const { return fThrowR; }
   SkRect gripRect() const;
   SkRect picRect() const { return fPic; }
   SkRect peakRect() const { return fPeak; }
@@ -149,6 +151,7 @@ class MixerStrip : public View {
   float fW = 84, fH = 300;
   bool fShortMaster = false;
   // parts
+  SkRect fThrowR{0, 0, 0, 0};
   SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fValue, fLoud, fPic, fPeak, fNum, fTruePk, fTarget, fStereo;
   float fTpMax = 0;
   double fFlashT = 0;       // since when it flashes red (it clipped), 0 = not
