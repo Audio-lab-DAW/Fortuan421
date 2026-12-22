@@ -12,7 +12,7 @@
 
 namespace fn {
 namespace ui { class ArrangeScreen; class Window; }
-namespace frame { class AppFrame; }
+namespace frame { class AppFrame; struct Json; }
 
 class SoundPage {
  public:
@@ -61,6 +61,7 @@ class SoundPage {
   void setDeviceVolume(double percent);
   void showVolume(double v);                        // 0..1, or -1 = fixed: the slider shows it
   void rateChanged();
+  void dropped(const frame::Json& j);               // the engine was late: which track cost the most
   bool heardBefore(const std::string& uid);         // and from now on it is known
   std::string outputNow() const;
   void event(const std::string& line);
@@ -88,6 +89,9 @@ class SoundPage {
   bool fShowing = false, fLoose = false;  // the slider is being set from the device; the chosen rate is not asked for (keepRate off)
   double fLookT = 0, fKeepT = -100;
   std::set<std::string> fTold;       // outputs checkOutput() spoke about since the start
+  std::string fDropWho;              // the heaviest track at the last dropout, and its share
+  double fDropT = -100, fDropNoteT = -100;
+  int fDrops = 0;
   bool fBusy = false, fLow = false;  // a setup is being switched to; the output started quietly
   std::string fOn, fGone, fGoneName, fSetup = "listen";  // the uid the sound is on; the one that was unplugged
 };

@@ -27,11 +27,13 @@ struct Svf {
         a1 = 1.0 / (1.0 + g * (g + k)); a2 = g * a1; a3 = g * a2;
     }
     void reset() { ic1 = ic2 = lp = bp = hp = 0; }
-    void tick(double x) {
+    double tick(double x) {   // returns the low pass
         const double v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
         ic1 = flush(2 * v1 - ic1); ic2 = flush(2 * v2 - ic2);
         lp = v2; bp = v1; hp = x - k * v1 - v2;
+        return lp;
     }
+    double bandNorm() const { return bp * k; }   // band pass with 0 dB at the centre
     double tickMode(double x, Mode m) {
         tick(x);
         switch (m) {

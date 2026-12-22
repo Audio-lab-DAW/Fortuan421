@@ -6,6 +6,7 @@
 #pragma once
 #include "song/tempo.h"
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,7 @@ class ClipLog {
   // the master's waveform: one byte per beat, 0..255 = 0..1.275 linear (255 = over), size = beats seen so far
   const std::vector<uint8_t>& masterWave() const { return fWave; }
   void clear();
+  std::function<void()> onClear;
   uint64_t version() const { return fVer; }
 
  private:

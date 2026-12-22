@@ -140,19 +140,27 @@ void Label::build(const Ctx* x, float w) {
   fPW = w;
 }
 
+// lay out for a box of width w. A box may be a fraction of a point narrower than the text (device pixels at 90 %, 125 %...
+// interface size, or a width Yoga worked out from the paddings): then the text keeps its own width, or it would lose its
+// last letters or break. That holds in both steps, also for a label that lost its layout after it was measured (a new colour).
+void Label::fit(const Ctx* x, float w) {
+  build(x, w);
+  const float own = fP ? fP->getMaxIntrinsicWidth() : 0;
+  if (std::ceil(own) > w && own - w < 1) build(x, std::ceil(own));  // rounded up: a cut text reports a little less than it needs
+}
+
 SkSize Label::measure(float maxW, bool exact, float, bool) {
-  build(nullptr, maxW);
+  fit(nullptr, maxW);
   if (!fP) return {0, 0};
-  float w = exact ? maxW : std::min(maxW, std::ceil(fP->getMaxIntrinsicWidth()));
-  if (w != fPW) build(nullptr, w);  // lay out again at the width we will paint with
+  const float own = std::ceil(fP->getMaxIntrinsicWidth()), w = exact ? maxW : std::min(maxW, own);
+  if (fPW != w && fPW != own) build(nullptr, w);  // lay out again at the width we will paint with
   return {w, std::ceil(fP->getHeight())};
 }
 
 void Label::paint(SkCanvas* c, const Ctx& x) {
-  // task CTX: the box differs from the measured width by less than a point (device pixels at 90 %, 125 %... interface size):
-  // keep the measured layout and centre it. Laying out again in a box half a pixel too narrow broke "0 %" over two lines.
+  // task CTX: the box differs from the measured width by less than a point: keep the measured layout and centre it
   const float w = bounds().width();
-  if (!fP || std::fabs(fPW - w) >= 1) build(&x, w);
+  if (!fP || std::fabs(fPW - w) >= 1) fit(&x, w);
   if (fP) fP->paint(c, (w - fPW) / 2, std::round((bounds().height() - fP->getHeight()) / 2));
 }
 

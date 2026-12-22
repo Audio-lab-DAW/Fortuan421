@@ -21,7 +21,7 @@ struct MixEar : BusGraph::Measure {
     };
     std::vector<std::unique_ptr<Node>> nodes; std::unique_ptr<al::mm::Meter> master; bool on = false;
     MixEar(BusGraph& g, double secs) {
-        auto fft = std::make_shared<const al::mm::Fft>(g.sr);
+        auto fft = std::make_shared<const al::mm::Plan>(g.sr);
         for (auto& nd : g.nodes) {
             std::unique_ptr<Node> n(new Node()); n->m.reset(new al::mm::Meter(nd.id, g.sr, fft, secs));
             auto& sl = n->m->t.slots; sl.push_back({"", "in"});
@@ -111,13 +111,18 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
         std::vector<float> qL(Q), qR(Q), io; io.reserve(8192 * 2);
         long long skip = lat, done = 0, renderPos = f0; uint64_t nonFinite = 0; float peak = 0; bool ok = true, cancelled = false;
         std::unique_ptr<MixEar> ear; if (!f) ear.reset(new MixEar(*G, (double)n / G->sr));
+        // the tracks over all cores (the same bits); one in the background stays on one thread, out of everybody's way
+        const int hw = std::max(1, (int)std::thread::hardware_concurrency()), threads = bg ? 1 : std::min((int)al::NodePool::MAXT, std::max(1, hw > 2 ? hw - 1 : hw)); long long quanta = 0; int use = threads;
+        std::unique_ptr<al::NodePool> pool;
+        if (threads > 1 && G->nodes.size() > 1) { al::NodePool::Hooks h; h.begin = [](int) { al::npsg::quiet() = true; }; pool.reset(new al::NodePool(threads, h)); }
         G->seek((size_t)f0);   // the graph's sources start 'lat' frames late (delay compensation): that much more is rendered and dropped
         if (XT) { int direct = 0; for (int s : XT->used) pvTake(XT, G, s, 1, direct); }   // task VE7: the export's table: its values into this graph (a graph target's becomes its base)
         while (done < n) {
             if (E.bounceCancel.load()) { cancelled = true; break; }
             applyAutoSet(AS, G, renderPos, false, 0, nullptr, (double)(renderPos - f0) / G->sr);   // task SLF: Free modulators from the export's start
             if (ear) ear->on = skip < Q;   // the delay-compensation lead (whole quanta of it) is not measured
-            G->renderQuantum((size_t)renderPos, qL.data(), qR.data());
+            if (pool && (quanta++ & 127) == 8) { G->sortJobs(); use = BusGraph::threadsFor(G->nsAll(), threads); }
+            G->renderQuantum((size_t)renderPos, qL.data(), qR.data(), pool.get(), use);
             renderPos += Q;
             if (ear && ear->on) ear->quantum(*G, qL.data(), qR.data(), Q);
             for (int i = 0; i < Q && done < n; i++) {

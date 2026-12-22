@@ -10,7 +10,9 @@
 #include <string>
 
 #include "devices/browser.h"
+#include "devices/drag.h"
 #include "devices/duck.h"
+#include "devices/family.h"
 #include "devices/macros.h"
 #include "devices/mods.h"
 #include "devices/own_presets.h"
@@ -68,6 +70,7 @@ class DevicesDock : public ui::View {
   void showDevice(const std::string& id);  // scrolls the chain until this device is in the middle ("" = its start)
   bool wantsNotes() const;  // an instrument's picture is on the screen that moves while it plays
   void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report = nullptr);  // once a frame while it does
+  void setReductions(const std::function<float(const std::string& fxId)>& dB);  // the folded devices' gain reduction bars
   uint64_t liveSets = 0;
   DeviceChain* chain() const { return fChain; }
   void remove(const std::string& id);  // a device's bin button
@@ -135,6 +138,15 @@ class DevicesDock : public ui::View {
   void closeDuck(const std::string& id);
   DuckWindow* duckWindow(const std::string& id) const;
   void eachDuck(const std::function<void(const std::string& id, const std::function<void(int count, float key, float gain)>& put)>& f);  // the ones that show
+  // an effect dragged by its name (drag.h): the track under a window point (-2 none, -1 the Master) and where that one shows;
+  // and the move itself: place `slot` of a track to place `at` of `to` (-1 = its end), one undo step
+  std::function<int(SkPoint win, SkRect& shown)> trackAt;
+  std::function<void(int track, int slot, int to, int at, bool copy)> moveDevice;
+  // a merged device's mode switch (family.h): another type in the same place, its lanes and links go along
+  void switchMode(const std::string& id, int mode);
+  std::vector<ui::MenuItem> modeItems(const std::string& id);  // the modes as menu entries ({} = a device of its own)
+  std::vector<ui::MenuItem> modeItemsOn(int track, const std::string& id);  // of any track (the Mixer's slots), -1 = the Master
+  std::function<void(int track, const std::string& id, fm::Value v, const std::vector<KnobMove>& moves, const std::string& device, const std::string& label)> swapMode;
   std::function<void(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label)> writeEffects;  // several tracks, one step
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
@@ -225,6 +237,9 @@ class DevicesDock : public ui::View {
   void addDevice(const DeviceDef& d);
   struct Chg { bool on = false, inst = false; std::string track, id, type, now; fm::Value was; int swaps = 0; } fChg;
   void swapDevice(const DeviceDef& d);
+  void dragDevice(const std::string& id, int phase, SkPoint win, bool copy);
+  DragMark* fDrag = nullptr;
+  std::map<std::string, fm::Value> fModeWas;  // "track/device/type": how a mode was left
   void pickTrack();
   void browserHeight(float h);
   float browserRoom(bool withDevices) const;

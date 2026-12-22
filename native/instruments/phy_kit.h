@@ -11,6 +11,7 @@
 // Part 4 (with Cortex, task CX-E4): the bodies a Cortex voice plays through (a driven string, a modal body) and their mode
 // ratios, tuned to a moving pitch (re-tuned per control frame without clicks).
 #pragma once
+#include "../dsp/al_biquad.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -67,16 +68,10 @@ inline double dispDelay(int K, const double* r, const double* th, double f, doub
 }
 
 // ---- small filters ----
-// 2nd-order Butterworth low or high pass (RBJ, Q = 1/sqrt 2), transposed direct form II; LR4 = two in series
-struct Bw2 {
-    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
-    void make(double f, double fs, bool hp) {
-        const double w = 2 * kPi * clampd(f, 5.0, fs * 0.45) / fs, cs = std::cos(w), al = std::sin(w) / (2 * 0.70710678118654752), a0 = 1 + al;
-        if (hp) { b0 = (1 + cs) / 2 / a0; b1 = -(1 + cs) / a0; } else { b0 = (1 - cs) / 2 / a0; b1 = (1 - cs) / a0; }
-        b2 = b0; a1 = -2 * cs / a0; a2 = (1 - al) / a0;
-    }
-    inline double tick(double x) { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
-    void reset() { z1 = z2 = 0; }
+// 2nd-order Butterworth low or high pass on the shared biquad; LR4 = two in series
+struct Bw2 : al::dsp::Biquad {
+    void make(double f, double fs, bool hp) { f = clampd(f, 5.0, fs * 0.45); shape(hp ? highpass(f, 0.70710678118654752, fs) : lowpass(f, 0.70710678118654752, fs)); }
+    inline double tick(double x) { return run(x); }
 };
 struct Lr4 {
     Bw2 a, b;

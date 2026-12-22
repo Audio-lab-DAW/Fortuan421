@@ -50,7 +50,7 @@ endif()
 # ---- the engine, first part (task NB-N1): owns the audio output, driven by JSON lines -------------------
 # task NUI1 (C++ stage 1, 21 Dec 2026): 421Thalamus is the library 'thalamus' (engine/thalamus/, API in thalamus.h); alengine
 # is the thin program over it (engine/alengine_main.cpp: the line reader, the parent watch). The native app links 'thalamus'.
-add_library(thalamus STATIC engine/thalamus/engine.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
+add_library(thalamus STATIC engine/thalamus/engine.cpp engine/thalamus/render_fx.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
 target_include_directories(thalamus PUBLIC engine/thalamus)
 # task NB, the bridge: the engine plays the project with the core's devices and the instruments
 target_compile_options(thalamus PRIVATE -ffp-contract=off)
@@ -76,11 +76,11 @@ if(WIN32)   # task NB W1b: alengine on Windows with the null device; the sound s
 # task NB N3 W2: alengine plays through WASAPI (shared mode, common/wasapi.cpp); alengine_null keeps the null device for
 # the checks on GitHub's Windows machine (no sound card there)
 # task NUI1: two libraries, 'thalamus' (WASAPI) and 'thalamus_null' (the null device); each program is the same thin main
-add_library(thalamus STATIC engine/thalamus/engine.cpp engine/plat_win.cpp common/coreaudio.cpp common/wasapi.cpp engine/core/devices.cpp)
+add_library(thalamus STATIC engine/thalamus/engine.cpp engine/thalamus/render_fx.cpp engine/plat_win.cpp common/coreaudio.cpp common/wasapi.cpp engine/core/devices.cpp)
 target_include_directories(thalamus PUBLIC engine/thalamus)
 target_compile_definitions(thalamus PUBLIC AL_WASAPI)
 target_link_libraries(thalamus PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments ole32 avrt)
-add_library(thalamus_null STATIC engine/thalamus/engine.cpp engine/plat_win.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
+add_library(thalamus_null STATIC engine/thalamus/engine.cpp engine/thalamus/render_fx.cpp engine/plat_win.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
 target_include_directories(thalamus_null PUBLIC engine/thalamus)
 target_link_libraries(thalamus_null PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments)
 add_executable(alengine engine/alengine_main.cpp)   # plat_win.cpp comes with the library

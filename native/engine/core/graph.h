@@ -43,6 +43,7 @@ constexpr int kQuantum = 128;  // the web engine's render quantum
 constexpr int kMaxBlock = 4096;
 
 struct ChainSlot {
+    std::shared_ptr<void> hold;             // task W2-C: a device kept from an earlier graph reads that graph's RenderContext: kept alive as long as the device (declared first, let go last)
     std::string type;
     bool on = true;
     std::unique_ptr<WorkletShell> dev;

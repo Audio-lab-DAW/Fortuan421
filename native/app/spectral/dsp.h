@@ -1,9 +1,8 @@
-// Fortuan Native (task NGP, worker spectral): the small DSP kit of the repair devices and the spectral editor: a radix-2
-// FFT, Hann windows and one STFT pass that hands every frame's power to a callback which writes per-bin gains (the same
-// gains for every channel, like the page's cdrWStft), then overlap-adds the result. No library; a few hundred lines.
+// Fortuan Native (task NGP, worker spectral): the small DSP kit of the repair devices and the spectral editor (its FFT is
+// the shared dsp/al_fft.h): Hann windows and one STFT pass that hands every frame's power to a callback which writes per-bin gains (the same
+// gains for every channel, like the page's cdrWStft), then overlap-adds the result.
 #pragma once
 #include <cmath>
-#include <complex>
 #include <cstdint>
 #include <functional>
 #include <vector>
@@ -12,20 +11,6 @@ namespace fn::spectral {
 
 using Chans = std::vector<std::vector<float>>;  // channels of equal length (1 = mono, 2 = stereo)
 constexpr double kPi = 3.14159265358979323846;
-
-// In-place complex FFT, n = power of two. inverse = true also divides by n.
-class Fft {
- public:
-  explicit Fft(int n = 0) { init(n); }
-  void init(int n);
-  int size() const { return fN; }
-  void run(double* re, double* im, bool inverse) const;
-
- private:
-  int fN = 0;
-  std::vector<int> fRev;
-  std::vector<double> fCos, fSin;
-};
 
 std::vector<double> hann(int n);  // periodic Hann
 inline bool isPow2(int n) { return n > 0 && (n & (n - 1)) == 0; }

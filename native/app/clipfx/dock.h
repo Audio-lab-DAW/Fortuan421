@@ -14,6 +14,7 @@
 #include "clipfx/panel.h"
 #include "clipfx/settings.h"
 #include "core/ui/widgets.h"
+#include "devices/panel.h"
 #include "frame/json.h"
 
 namespace al::aj { struct CpeCurve; }
@@ -97,6 +98,7 @@ class ClipDock : public ui::View {
   bool pitchWindowOpen() const { return fPitchWin && ui::View::alive(fPitchWin); }
   void pictures();                                        // paint every picture again
   bool tick(double now) override;
+  void wake(double now) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   std::string describe() const override { return "clip devices"; }
 
@@ -106,6 +108,10 @@ class ClipDock : public ui::View {
   void build();
   void listen();              // reads what the pictures need, one job at a time, the newest wish wins
   void keep();
+  void endFx();
+  dev::DeviceHost fFxHost;  // the Clip FX devices' panels
+  std::string fFxOwn;       // the one that is changing the song right now
+  double fFxEnd = -1;
   std::shared_ptr<ClipFx> fFx;
   ClipDockHooks fH;
   std::string fId, fShape;

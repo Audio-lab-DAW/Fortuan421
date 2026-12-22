@@ -29,6 +29,7 @@
 #include <cstring>
 #include <mutex>
 #include <vector>
+#include "../dsp/al_biquad.h"
 #include "instrument.h"
 #include "phy_kit.h"
 
@@ -309,8 +310,8 @@ private:
         hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd"); noise_ = p("noise"); strike_ = p("strike"); pick_ = p("pick");
         pwid_ = p("pwid"); sg_ = dbToGain(symp_); ng_ = noise_ > -89 ? dbToGain(noise_) : 0.0; ea_ = 1 - std::exp(-1 / (0.03 * sr_)); glideMs_ = p("glide"); tune_ = p("tune"); fine_ = p("fine"); mix_ = p("mix") / 100; knote_ = (int)std::lround(p("knote"));
         for (int k = 0; k < kBodyN[body_]; k++) {   // RBJ band pass, peak gain 1
-            const BodyPart& b = kBodies[body_][k]; const double w = 2 * kPi * std::min(b.f, 0.45 * sr_) / sr_, al = std::sin(w) / (2 * b.q), a0 = 1 + al;
-            bb0_[k] = al / a0; bb2_[k] = -al / a0; ba1_[k] = -2 * std::cos(w) / a0; ba2_[k] = (1 - al) / a0; bg_[k] = 2 * b.g;
+            const BodyPart& b = kBodies[body_][k]; const auto q = al::dsp::Biquad::bandpass(std::min(b.f, 0.45 * sr_), b.q, sr_);
+            bb0_[k] = q.b0; bb2_[k] = q.b2; ba1_[k] = q.a1; ba2_[k] = q.a2; bg_[k] = 2 * b.g;
         }
     }
     inline double bpTick(int k, int ch, double x) {   // transposed direct form II

@@ -54,10 +54,10 @@ void LoopDock::paintPageUnder(SkCanvas* c, const Ctx& x, float ya, float yb) {
     if (S.tracks[i].hidden || y > yb || y + h < ya) continue;
     c->drawRect(SkRect::MakeLTRB(xl, y, xr, y + h - 1), fillP(pageC(0xff1e2023)));
   }
-  const int bars = int(pageBeats() / 4);
+  const int bars = int(std::lround(pageBeats() / bar()));
   int step = 1;
-  while (step * 4 * pageZoom() < 12) step *= 2;
-  for (int n = 0; n <= bars; n += step) c->drawRect(SkRect::MakeXYWH(std::floor(pageX(n * 4)), ya, 1, yb - ya), fillP(withAlpha(x.th.ink, 0.07f)));
+  while (step * bar() * pageZoom() < 12) step *= 2;
+  for (int n = 0; n <= bars; n += step) c->drawRect(SkRect::MakeXYWH(std::floor(pageX(n * bar())), ya, 1, yb - ya), fillP(withAlpha(x.th.ink, 0.07f)));
   if (fS->live()->pads)
     fT->paintPads(c, x, [this](double b) { return pageX(b); });
   textAt(c, x, "Live", pageX(0) + 16, std::max(ya, 0.f) + 62, 56, withAlpha(x.th.ink, 0.08f), false, true);

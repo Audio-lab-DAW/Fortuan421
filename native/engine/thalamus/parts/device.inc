@@ -110,7 +110,7 @@ static std::string openDevice(const Msg& m) {
     E.rate = deviceInfo(want).rate;
     if (NPR.sec() > 0 && NPR.from.load() == 0) NPR.set(NPR.sec(), E.rate.load());   // task RECB: the sound buffer at the device's rate
     if (E.source.load() == 3) E.rateOk = E.pageRate.load() == E.rate.load();   // another device or rate: the contract is checked again
-    if (E.graph && E.graph->sr != E.rate.load() && !E.projPath.empty()) notes += "project reloaded at the device's rate: " + loadProject(E.projPath) + "; ";   // task NB
+    if (E.graph && E.graph->sr != E.rate.load() && E.doc.head) notes += "project reloaded at the device's rate: " + loadAgain(true) + "; ";   // task NB
     resetCounters();
     { double v0 = -1; if (getVolume(want, v0)) { std::lock_guard<std::mutex> g(E.ceilLock); if (!E.ceiling.count(want)) E.ceiling[want] = v0; } }
     E.stream.dither16 = m.flag("dither", false);   // task NB-R4 (review C7): off unless asked for

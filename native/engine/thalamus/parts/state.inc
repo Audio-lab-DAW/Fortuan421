@@ -55,7 +55,10 @@ struct Eng {
     // thread at the start of its next callback (one quantum: 128 frames, 2.7 ms at 48 kHz), never by reloading it.
     // gen: the project they were resolved against (a reload makes older ones stale). parDone: the last seq applied.
     struct ParMsg { int node = -1; int kind = 0; int slot = -1; double v = 0; JValue p; uint64_t gen = 0; uint64_t seq = 0; };
-    std::mutex parM; std::vector<ParMsg> parQ; uint64_t gen = 0;
+    std::mutex parM; std::vector<ParMsg> parQ, parBin; uint64_t gen = 0;   // parBin (task W2-C): messages an audio thread is done with, let go by the command thread
+    // task W2-C: the scene that plays (parts/edit.inc), the tracks that got values it does not have (by node, the master last),
+    // the edits by the way they took (values, clips, part, whole) and what the last load left out
+    SceneDoc doc; std::vector<uint8_t> dirty; std::atomic<uint64_t> edits[4] = {}; std::string skippedText = "[]";
     // task VE3 (alengine 1.42): the parameter table of the playing graph (core/param_table.h). The command thread builds one per
     // 'pmap' and publishes it here; the audio threads read the pointer at each quantum. A table that was replaced waits in pvOld and
     // is freed, with the current one, only when a project load has both audio threads off the graph (loadProject), so a thread never
@@ -150,7 +153,7 @@ struct Eng {
     static constexpr size_t MRN = 1u << 15;
     float mrL[MRN] = {}, mrR[MRN] = {}; std::atomic<uint64_t> mrW{0};
     std::shared_ptr<al::eqs::Ring> mrSpec;   // task RST-A: the master's live spectrum ("trk:@master"), made with the first project
-    std::mutex mtIdM; std::string mtIds = "[]"; uint64_t mtGen = 0;
+    std::mutex mtIdM; std::string mtIds = "[]"; std::vector<std::string> mtIdL; uint64_t mtGen = 0;
     std::atomic<bool> mtRun{false}, mtWanted{true}, luReset{false}; std::thread mtThread;
     // task NB scopes (alengine 0.63): every third hand-over the device's thread also copies each sounding node's last
     // BusNode::SCN frames here (oldest first; ok 0 = silent) and raises scPub; the meter thread sends them as "ts"
@@ -198,6 +201,15 @@ struct Eng {
     // track); their delay drops to their own late nudge (BusGraph::played reads these flags by node index)
     std::atomic<uint8_t> plFlag[TBN] = {}; std::mutex plM; std::string plIds = "[]"; std::atomic<int> plN{0};
     std::atomic<uint64_t> tbLate{0}, tbPrimes{0}, tbPrimeFrames{0}, tbHandovers{0}, tbQuanta{0}, tbDeferred{0}, tbRuns{0};
+    // The playback path over all cores (mix/node_pool.h). tbThreads: the setting "Processing threads" (0 = automatic); tbPool: that many
+    // threads less one, made by tbAlloc (command thread, the playback path stopped). How many of them a quantum uses follows the
+    // song: one while one thread is quick enough (then the pool sleeps), more as the tracks cost more, all while the queue is low.
+    std::atomic<int> tbThreads{0}, tbUsed{1}; std::unique_ptr<al::NodePool> tbPool; std::atomic<float> tbWork{0};   // tbWork: the tracks' render time, 1 = one core full
+    std::atomic<int> wgGen{0}; std::atomic<uint32_t> wgPoolDev{0}; std::atomic<double> wgPeriod{0.003};             // the pool threads follow the playback thread into the device's audio group
+    std::atomic<bool> tbAway{true};   // the playback thread touches neither the graph nor the pool now
+    al::Sem tbSem; std::atomic<uint64_t> tbNap{0};   // the playback thread sleeps until slot tbNap - 1 has been played (0: awake)
+    // dropouts: how many, and which track took the longest then (dropNode by index in the graph dropGen; written by the audio threads)
+    std::atomic<uint64_t> dropN{0}, dropGen{0}; std::atomic<int> dropNode{-1}, dropReq{0}; std::atomic<float> dropLoad{0}, dropAll{0}; std::atomic<bool> dropLive{false};
     std::atomic<uint64_t> tbBusyNs{0}, tbBusyFrames{0};   // the playback thread's render time and the frames it made (thal::load)
     std::atomic<int> tbLiveN{0}, tbPlayN{0};
     std::atomic<AutoSet*> autoW{nullptr}, autoWUse{nullptr}; AutoSet* autoDefer = nullptr;   // the playback thread's lanes (hazard pointer)
@@ -258,6 +270,22 @@ static inline void devLatCheck(BusGraph* g, int node) {
     if (!nd.chain) return;
     if (BusGraph::ownLatOf(nd) != nd.ownLat) E.devLatSeq.fetch_add(1, std::memory_order_relaxed);
 }
+// one message into the sound; false: its place is gone
+static bool parApply(BusGraph* g, Eng::ParMsg& m) {
+    if (m.kind == PK_MASTER) { g->master = (float)m.v; return true; }
+    if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); return true; } return false; }
+    if (m.node < 0 || m.node >= (int)g->nodes.size()) return false;
+    BusNode& nd = g->nodes[m.node];
+    if (m.kind == PK_VOL) nd.vol = (float)m.v;
+    else if (m.kind == PK_PAN) nd.pan = (float)m.v;
+    else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else return false; }
+    else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); devLatCheck(g, m.node); } else return false; }
+    else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does
+        for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0);
+            else if (kv.second.t == JValue::String && nd.inst->liveText(kv.first, kv.second.s)) nd.inst->setText(kv.first, kv.second.s); }
+    } else return false;
+    return true;
+}
 static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) {
     std::unique_lock<std::mutex> l(E.parM, std::try_to_lock);
     if (!l.owns_lock() || E.parQ.empty()) return;
@@ -270,24 +298,29 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
             if (!mine) { if (keep != qi) E.parQ[keep] = std::move(m); keep++; continue; }
         }
         last = std::max(last, m.seq);
+        struct Bin { Eng::ParMsg& m; ~Bin() { if (E.parBin.size() < E.parBin.capacity()) E.parBin.push_back(std::move(m)); } } bin{m};   // room was made when it was queued: no allocation, and nothing is freed here
         if (!g || m.gen != E.gen) continue;
-        if (m.kind == PK_MASTER) { g->master = (float)m.v; n++; continue; }
-        if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); n++; } continue; }
-        if (m.node < 0 || m.node >= (int)g->nodes.size()) continue;
-        BusNode& nd = g->nodes[m.node];
-        if (m.kind == PK_VOL) nd.vol = (float)m.v;
-        else if (m.kind == PK_PAN) nd.pan = (float)m.v;
-        else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else continue; }
-        else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); devLatCheck(g, m.node); } else continue; }
-        else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does
-            for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0);
-                else if (kv.second.t == JValue::String && nd.inst->liveText(kv.first, kv.second.s)) nd.inst->setText(kv.first, kv.second.s); }
-        } else continue;
-        n++;
+        if (parApply(g, m)) n++;
     }
     E.parQ.resize(keep);   // never grows: no allocation
     E.parApplied += n; if (last > E.parDone.load(std::memory_order_relaxed)) E.parDone = last;
     if (n) E.autoDirty = true;   // task NB, automation: an automated value the page set gets the lane's value back at the next quantum
+}
+// task W2-C: which tracks got values the scene does not have (parts/edit.inc reads it), and the way to the audio threads
+enum { DT_MIX = 1, DT_DEV = 2 };
+static void dirtyMark(int node, int kind) {   // command thread
+    BusGraph* g = E.graph; if (!g) return;
+    const size_t i = node == -2 ? g->nodes.size() : (size_t)std::max(0, node);
+    if (i < E.dirty.size()) E.dirty[i] |= kind == PK_FX || kind == PK_INST ? DT_DEV : DT_MIX;
+}
+// messages for the audio threads; what they are done with is let go here, never there
+static void parSend(std::vector<Eng::ParMsg>& q, uint64_t seq) {
+    std::vector<Eng::ParMsg> done;
+    std::lock_guard<std::mutex> l(E.parM);
+    done.swap(E.parBin);
+    if (q.empty() && seq > E.parDone) E.parDone = seq;
+    for (auto& x : q) { x.gen = E.gen; x.seq = seq; E.parQ.push_back(std::move(x)); }
+    E.parBin.reserve(E.parQ.size());
 }
 // An export that holds the engine. One made in the background ("bg", a picture for the app: its own graph, no plug-ins)
 // never does; exportInWay also tells it to give up, and does not wait for it: play starts at once.

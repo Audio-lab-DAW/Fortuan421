@@ -13,6 +13,7 @@ on:
     paths:
       - 'native/app/**'
       - 'native/engine/**'
+      - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
       - 'tools/native-app/**'
@@ -22,6 +23,7 @@ on:
     paths:
       - 'native/app/**'
       - 'native/engine/**'
+      - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
       - 'tools/native-app/**'
@@ -124,7 +126,9 @@ jobs:
       - name: Fractals through the linked 421Thalamus (null device)
         run: |
           build/fortuan_native_play_test nui-out/Fractals.421 2 | tee play.txt
+          build/fortuan_native_play_test --reductions
           grep -q '"audioClips":10' play.txt || { echo "::error title=play test::the vocals did not reach the engine"; exit 1; }
+          build/fortuan_native_edits_test nui-out/Fractals.421 > edits.txt || { cat edits.txt; echo "::error title=edits test::an edit while playing loads the whole song again"; exit 1; }
           { echo "### Linux 421Thalamus in-process"; echo; echo '```'; cut -c1-600 play.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Plug-ins (stage 13) - scan list, device panel, Remote Controls, editor frame; a real VST3 through the linked engine
         run: |
@@ -239,6 +243,11 @@ jobs:
           build/fortuan_native_extras_test --out nui-out/extras | tee extras.txt
           build/fortuan_native_extras_test --out nui-out/extras-engine --engine 3 | tee -a extras.txt
           { echo "### Linux device extras"; echo; echo '```'; grep -v '^ok' extras.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Merged devices (mode switch, lanes and links go along)
+        run: |
+          set -o pipefail
+          build/fortuan_native_family_test --out nui-out/family | tee family.txt
+          { echo "### Linux merged devices"; echo; echo '```'; grep -v '^ok' family.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Automation by hand (pencil, dots, bends, trim, shapes, clip envelopes)
         run: |
           set -o pipefail
@@ -317,6 +326,7 @@ jobs:
           build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"
           build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs || bad="$bad knobs"
           build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
+          build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
           [ -z "$bad" ] || { echo "::error title=Windows app checks::failed:$bad"; exit 1; }
       - name: Arrangement checks (stage 6)

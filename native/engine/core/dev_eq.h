@@ -30,6 +30,8 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "../../dsp/al_biquad.h"
+#include "../../dsp/al_fft.h"
 #include "../../dsp/al_mix.h"
 #include "device.h"
 #include "eqs_spec.h"   // task EQS S1: the live spectrum (pre and post) for the page's display
@@ -116,8 +118,8 @@ struct Det {
     void block(const float* x0, const float* x1, int n, double sr) {   // x1 null: one channel
         if (f != bf || q != bq) {
             bf = f; bq = q;
-            const double ff = std::min(std::max(f, 20.0), sr * .49), qq = std::max(q, .5), w = 2 * 3.14159265358979323846 * ff / sr, al = std::sin(w) / (2 * qq), a0 = 1 + al;
-            b0 = al / a0; a1 = -2 * std::cos(w) / a0; a2 = (1 - al) / a0;
+            const double ff = std::min(std::max(f, 20.0), sr * .49), qq = std::max(q, .5);
+            const auto bp = dsp::Biquad::bandpass(ff, qq, sr); b0 = bp.b0; a1 = bp.a1; a2 = bp.a2;
         }
         const double ce = 1 - std::exp(-1 / (.004 * sr));
         const int nc = x1 ? 2 : 1;
@@ -142,34 +144,10 @@ struct Det {
     }
 };
 
-// radix-2 complex FFT, in place; the inverse scales by 1/N
-struct LFft {
-    int N = 0; std::vector<int> rev; std::vector<double> cs, sn;
-    void init(int n) {
-        N = n; rev.assign(n, 0); cs.resize(n / 2); sn.resize(n / 2);
-        int b = 0; while ((1 << b) < n) b++;
-        for (int i = 0; i < n; i++) { int r = 0; for (int j = 0; j < b; j++) if (i & (1 << j)) r |= 1 << (b - 1 - j); rev[i] = r; }
-        for (int i = 0; i < n / 2; i++) { cs[i] = std::cos(2 * 3.14159265358979323846 * i / n); sn[i] = -std::sin(2 * 3.14159265358979323846 * i / n); }
-    }
-    void run(double* re, double* im, bool inv) const {
-        for (int i = 0; i < N; i++) { const int j = rev[i]; if (j > i) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); } }
-        for (int s = 2; s <= N; s <<= 1) {
-            const int h = s >> 1, st = N / s;
-            for (int i = 0; i < N; i += s)
-                for (int k = 0; k < h; k++) {
-                    const double c = cs[k * st], sg = inv ? -sn[k * st] : sn[k * st];
-                    const int a = i + k, d = a + h;
-                    const double tr = re[d] * c - im[d] * sg, ti = re[d] * sg + im[d] * c;
-                    re[d] = re[a] - tr; im[d] = im[a] - ti; re[a] += tr; im[a] += ti;
-                }
-        }
-        if (inv) { const double g = 1.0 / N; for (int i = 0; i < N; i++) { re[i] *= g; im[i] *= g; } }
-    }
-};
 // one chain's linear-phase FIR (up to two channels)
 struct LinFir {
     static constexpr int B = 128, F = 2 * B, N = 4096, NB = N / 2 + 1, C = N / 2 - B, TAPS = 2 * C + 1, P = (TAPS + B - 1) / B;
-    LFft fb, fn;
+    dsp::ComplexFft<double> fb, fn;
     std::vector<double> hr, hi, pr, pi, xr[2], xi[2], re, im, r2, i2, sre, sim;
     std::vector<double> lm;     // the chain's summed log magnitude, NB points
     double pv[2][B]; float inb[2][B], outb[2][B];

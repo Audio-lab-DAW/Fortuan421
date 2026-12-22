@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <vector>
 
+#include "../../../dsp/al_fft.h"
 #include "core/ui/theme.h"
 
 namespace fn::ui {
@@ -34,33 +36,7 @@ SkColor three(const PicBands& b, float v) {
   auto q = [k](float x) { return (U8CPU)std::clamp(std::lround(x * k), 0L, 255L); };
   return SkColorSetRGB(q(r * 255 + g * 50), q(g * 215 + r * 35 + t * 25), q(t * 255 + g * 20));
 }
-void fft(float* re, float* im, size_t n) {
-  for (size_t i = 1, j = 0; i < n; ++i) {
-    size_t bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
-  }
-  for (size_t len = 2; len <= n; len <<= 1) {
-    const double a = -2 * 3.14159265358979323846 / (double)len;
-    const float wr = (float)std::cos(a), wi = (float)std::sin(a);
-    for (size_t i = 0; i < n; i += len) {
-      float cr = 1, ci = 0;
-      for (size_t k = 0; k < len / 2; ++k) {
-        const size_t u = i + k, v = u + len / 2;
-        const float tr = re[v] * cr - im[v] * ci, ti = re[v] * ci + im[v] * cr;
-        re[v] = re[u] - tr; im[v] = im[u] - ti;
-        re[u] += tr; im[u] += ti;
-        const float nr = cr * wr - ci * wi;
-        ci = cr * wi + ci * wr;
-        cr = nr;
-      }
-    }
-  }
-}
 }  // namespace
-
-void spectrumFft(std::vector<float>& re, std::vector<float>& im) { fft(re.data(), im.data(), std::min(re.size(), im.size())); }
 
 PicScheme picScheme(const std::string& id) {
   for (size_t i = 1; i < std::size(kInfo); ++i) if (id == kInfo[i].id) return (PicScheme)i;
@@ -104,20 +80,22 @@ void picSpectrum(const std::vector<int8_t>& sc, float peak, float out[kPicBands]
   const size_t frames = sc.size() / 2, n = frames >= 256 ? 256 : frames >= 128 ? 128 : 0;
   std::fill(out, out + kPicBands, 0.f);
   if (!n) return;
-  float re[256], im[256] = {};
+  float re[256];
+  std::complex<float> X[129];
   const size_t f0 = frames - n;
   for (size_t i = 0; i < n; ++i) {  // one Hann window of the line's last frames (mono)
     const float w = 0.5f - 0.5f * (float)std::cos(2 * 3.14159265358979323846 * (double)i / (double)(n - 1));
     re[i] = w * (sc[2 * (f0 + i)] + sc[2 * (f0 + i) + 1]) / 254.f;
   }
-  fft(re, im, n);
+  static thread_local std::map<size_t, al::dsp::RealFft<float>> plans;  // a power of two up to 256
+  plans.try_emplace(n, n).first->second.forward(re, X);
   const float norm = 4.f / (float)n * peak;  // the frames are scaled to their own peak: back to the real level
   for (int b = 0; b < kPicBands; ++b) {
     size_t lo = (size_t)std::lround(std::pow(n / 2.0, (double)b / kPicBands)), hi = (size_t)std::lround(std::pow(n / 2.0, (double)(b + 1) / kPicBands));
     lo = std::max<size_t>(1, lo);
     hi = std::max(lo + 1, std::min(hi, n / 2));
     float m = 0;
-    for (size_t k = lo; k < hi; ++k) m = std::max(m, std::sqrt(re[k] * re[k] + im[k] * im[k]));
+    for (size_t k = lo; k < hi; ++k) m = std::max(m, std::sqrt(al::dsp::power(X[k])));
     const float db = m * norm > 1e-6f ? 20 * std::log10(m * norm) : -120;
     out[b] = std::clamp((db + 72) / 72, 0.f, 1.f);
   }

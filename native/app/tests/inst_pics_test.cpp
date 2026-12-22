@@ -348,6 +348,31 @@ int main(int argc, char** argv) {
         app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, 1, 0});
         settle(0.2);
       };
+      auto menu = [&](const std::string& what) {  // an entry of the menu that is open
+        std::function<ui::View*(ui::View*)> find = [&](ui::View* v) -> ui::View* {
+          if (v->describe() == what) return v;
+          for (auto& k : v->children()) if (auto* f = find(k.get())) return f;
+          return nullptr;
+        };
+        ui::View* top = app->ui().topLayer();
+        ui::View* b = top ? find(top) : nullptr;
+        check(b != nullptr, "kit: the menu has '" + what + "'");
+        if (!b) return;
+        const SkRect r = b->winRect();
+        app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
+        app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 1, 0});
+        app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, 1, 0});
+        settle(0.7);
+      };
+      press("Choke: Hats only");
+      menu("Group 2");
+      ready();
+      check(pad(2).get("chk").str() == "2" && !pad(3).get("chk").isStr() && !kit().find("pad:chk"), "kit: Choke is that pad's alone");
+      png("app-kit-choke.png");
+      press("Choke: Group 2");
+      menu("Hats only");
+      ready();
+      check(!pad(2).get("chk").isStr() && pad(2).get("name").str() == "Snare", "kit: Hats only leaves nothing behind in the song");
       press("Snare  D3");  // rename it
       { TextEvent te; te.utf8 = "Boom"; app->text(te); }
       app->key({true, false, Key::Enter, 0});

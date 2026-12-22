@@ -34,12 +34,12 @@ inline std::vector<std::pair<double, double>> curveFrom(const J& v) {
 }
 
 struct HitPlayer {
-    struct V { Hit buf; size_t pos = 0; double gl = 0, gr = 0; int fade = 0, fadeN = 0, fin = 0, finN = 0; bool on = false; };
+    struct V { Hit buf; size_t pos = 0; double gl = 0, gr = 0; int fade = 0, fadeN = 0, fin = 0, finN = 0; bool on = false; int tag = -1; };   // tag: who started it (the Drum kit's pad)
     static constexpr int kVoices = 4;
     V v[kVoices];
     void clear() { for (V& x : v) { x.on = false; x.buf.reset(); } }
     // start a hit; the ones still sounding fade out in `chokeFrames`
-    void start(const Hit& h, double gl, double gr, int chokeFrames) {
+    void start(const Hit& h, double gl, double gr, int chokeFrames, int tag = -1) {
         if (!h || h->empty()) return;
         V* slot = nullptr;
         for (V& x : v) {
@@ -50,7 +50,7 @@ struct HitPlayer {
             slot = &v[0];
             for (V& x : v) if (x.fade && x.fade < slot->fade) slot = &x;
         }
-        slot->buf = h; slot->pos = 0; slot->gl = gl; slot->gr = gr; slot->fade = 0; slot->fin = 0; slot->on = true;
+        slot->buf = h; slot->pos = 0; slot->gl = gl; slot->gr = gr; slot->fade = 0; slot->fin = 0; slot->on = true; slot->tag = tag;
     }
     // task NB (H20): a setting moved while a hit sounds: each sounding hit goes on in the new hit `h` from the same
     // place, crossfaded in `xf` frames (no click). False when nothing sounded.

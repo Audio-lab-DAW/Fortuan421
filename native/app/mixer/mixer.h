@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "include/core/SkPicture.h"
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "mixer/pic_view.h"
@@ -36,8 +37,8 @@ struct MixerOpts {
   float stripW = 84;                         // the Mixer's strip width (Narrow 64, Normal 84, Wide 120)
   // task NPF: the picture in each strip's pan screen: 0 stereo dots (now), 1 scrolling wave, 2 scrolling stereo field,
   // 3 scrolling spectrogram (all three scroll at the screen's rate from one ring image per strip), 4 level meters,
-  // 5 spectrum, 6 a fun picture. A channel can have its own (song: Track::mxv), chosen with a right-click on the picture
-  static constexpr int kPics = 7;
+  // 5 spectrum, 6 a fun picture, 7 the curve of its EQs. A channel can have its own (song: Track::mxv), chosen with a right-click on the picture
+  static constexpr int kPics = 8;
   int pic = 1;
   int anim = 0;                              // which fun picture (PicView::Anim)
   PicScheme picCol[kPics] = {};              // the colours of each picture
@@ -52,6 +53,7 @@ struct MixerOpts {
   bool loudness = true;                      // LUFS and peak on the Master
   int fader = 7;                             // the fader and meter design (mixer/fader_looks.h; 7 = Flat bars)
   bool sendPre = false;                      // new sends start before the fader
+  bool reduction = true;                     // a thin bar beside the fader: how far the channel's effects turn it down
   bool peak = false;                         // the highest peak of each channel as a number under its fader
   bool value = false;                        // the fader's setting in dB as a number under it
   bool groupBand = false;                    // a second colour band on the channels of a group
@@ -102,6 +104,7 @@ class MixerStrip : public View {
   void meter(const song::Meter& m);
   MeterView* meterView() const { return fMeter; }
   MeterView* scopeView() const { return fScope; }
+  MeterView* reductionView() const { return fRed; }  // hidden when nothing on the track turns it down
   HistoryView* historyView() const { return fHist; }
   PicView* picView() const { return fPicView; }
   int picture() const;     // which picture this strip shows (MixerOpts::pic), -1 = none
@@ -137,6 +140,7 @@ class MixerStrip : public View {
   bool flashing() const { return fFlashT > 0; }
   float truePeak() const { return fTpMax; }  // the highest since its reset (linear)
   SkRect clipRect() const;  // the Master's clip light
+  int eqDrawn = 0;  // tests: how often the EQ curve was worked out
   SkRect toolRect(Part p) const;  // the Master's tool buttons (empty when the strip is too short for them)
 
  private:
@@ -166,11 +170,18 @@ class MixerStrip : public View {
   int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
   SkRect fLevels{0, 0, 0, 0};                     // where a design draws the two levels
   std::string fInst;                              // the instrument's type (chip), "" = none
-  MeterView *fMeter = nullptr, *fScope = nullptr;
+  MeterView *fMeter = nullptr, *fScope = nullptr, *fRed = nullptr;
   HistoryView* fHist = nullptr;
   PicView* fPicView = nullptr;
   float fHitAvg = 0;                         // the wave's hits: the level lately, columns since the last hit
   int fHitGap = 0;
+  bool fEqOn = false;
+  void drawEq(SkCanvas* c, const Ctx& x);
+  sk_sp<SkPicture> fEqPic;   // the EQ curve, drawn again only when the track's effects, the size or the theme change
+  fm::Value fEqOf;
+  SkRect fEqRect = SkRect::MakeEmpty();
+  std::string fEqTheme;
+  uint32_t fEqCol = 0;
   // drags
   Part fDrag = None;
   int fDragIndex = -1;
@@ -207,6 +218,7 @@ class MixerPanel : public View {
   std::vector<MenuItem> picItems(int track, bool all);  // all = for every channel (the settings menu)
   void songChanged();         // the track list may have changed: strips again (only values while a strip is held)
   bool holdStrips = false;
+  void reductionsIn();        // the gain reduction bars take the screen's new values
   void valuesChanged();       // a value changed (mute, solo, vol...) outside the Mixer: redraw the strips
   void open(bool on);
   void setPanelHeight(float h);
@@ -228,7 +240,9 @@ class MixerPanel : public View {
   MixerOpts opts;
   std::function<void(const MixerOpts&)> onOpts;  // AppCore keeps them in the settings
   std::function<void(const std::string&)> runCmd;  // AppCore: runs a registry command (the Master's Fit to headroom)
+  std::function<std::vector<ui::MenuItem>(int track, const std::string& fxId)> modeItems;  // AppCore: a merged device's modes
   std::function<void(int track, const std::string& fxId)> goDevice;  // AppCore: shows a track's devices, at one of them
+  std::function<void(const std::string& trackId, const std::string& fxId)> openDuck;  // AppCore: a Ducker's sidechain window
   // the Master's checks (AppCore: they change what is heard, never the song or the export)
   std::function<bool(MixerStrip::Part)> checkOn;
   std::function<void(MixerStrip::Part)> toggleCheck;
@@ -273,6 +287,7 @@ class MixerPanel : public View {
   void cableMove(int fromTrack, SkPoint win);
   void cableEnd(int fromTrack, SkPoint win, bool send);
   MixerStrip* stripAt(SkPoint win) const;
+  int trackUnder(SkPoint win) const;  // the same as a track: -1 = the Master, -2 = no strip there
   // an effect dragged by its row: a line shows where it lands; Alt or Shift = a copy
   void fxDragMove(int fromTrack, int slot, SkPoint win, bool copy);
   void fxDragEnd(int fromTrack, int slot, SkPoint win, bool copy);

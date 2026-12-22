@@ -27,7 +27,7 @@ class SkCanvas;
 
 namespace fn {
 class Host;
-namespace ui { class Window; class View; class ArrangeScreen; struct MenuItem; }
+namespace ui { class Window; class View; class ArrangeScreen; struct MenuItem; struct SlotSound; }
 namespace frame { class AppFrame; class Json; class Prefs; }
 namespace song { class Song; class Engine; }
 }  // namespace fn
@@ -47,6 +47,7 @@ struct ExportSettings {
   std::string dither = "tpdf"; // tpdf | shaped | off
   bool mix = true;             // false = the stems alone
   bool report = true, stems = false, stemsByGroup = false;
+  bool midi = false;           // the song's notes as a .mid beside the file
   std::string fileName = "{song}";
   bool flacBest = true;
   static ExportSettings fromPrefs(const frame::Prefs& p);
@@ -56,6 +57,10 @@ void saveExportPreset(frame::Prefs& p, const std::string& name);
 bool deleteExportPreset(frame::Prefs& p);
 // a preset's values into the Export rows (custom = nothing changes)
 void applyExportPreset(frame::Prefs& p, const std::string& preset);
+// what to look at before this export is written, one sentence each (nothing = all good). outDir: for the free space, may be ""
+std::vector<std::string> exportCheck(const song::Song& s, const ExportSettings& es, double cursorBeat, const std::string& outDir);
+// the next free version of an exported file: "Song.wav" -> "Song v2.wav" -> "Song v3.wav"
+std::string nextVersion(const std::string& path);
 // "{song}" / "{date}" filled in, characters a file name cannot hold replaced
 std::string exportFileName(const std::string& pattern, const std::string& song);
 
@@ -101,7 +106,7 @@ class Exporter {
   enum State { Idle, Bouncing, Processing };
   song::Song& fSong;
   song::Engine& fEngine;
-  std::string fWork;
+  std::string fWork, fMain;
   BounceWave fWave;
   ExportSettings fES;
   std::vector<Job> fJobs;
@@ -117,6 +122,7 @@ class Exporter {
 
 // why a recording did not start, in plain words, from the engine's answer ("\"ok\":false,\"error\":\"...\"")
 std::string recordProblem(const std::string& answer);
+std::string inputChannels(const std::string& in);  // "1+2" -> "[0,1]", the engine's channel list
 
 class FileServices {
  public:
@@ -124,6 +130,7 @@ class FileServices {
   ~FileServices();
   void openExport(bool stems, bool only = false);  // only = the stems without the mix
   void quickExport(bool stems);  // straight to the save dialog, with the settings the Export window has now
+  void exportAgain();  // the last export of this song once more, with the choices of now, under the next version number
   void saveAs(std::function<void(bool saved)> done = nullptr);
   void importAudio();
   // "Load a file" of the Sampler: the file becomes the song's own audio, done gets its id (not called when nothing was loaded)
@@ -172,6 +179,10 @@ class FileServices {
 
  private:
   void registerCommands();
+  void rememberExport(const std::string& out, bool only);
+  void runExport(Exporter* ex, ui::View* panel, const ExportSettings& es, const std::string& out, bool only);
+  ui::View* fPanel = nullptr;  // the Export window opened last (it may be closed)
+  std::string lastExport(bool* only = nullptr) const;  // "" = this song was not exported on this computer yet
   Host& fHost;
   ui::Window& fWin;
   frame::AppFrame& fFrame;
@@ -186,6 +197,9 @@ class FileServices {
   std::string placeSound(const midiwin::SoundBuffer::Part& p, int track, double at);
   void uninstallRecord();
   void startNotes();
+  void slotSoundStart(const std::string& track, std::function<void(bool)> started);  // slot_sound.cpp
+  void slotSoundStop(std::function<void(ui::SlotSound&&)> done);
+  bool fSlotSound = false;                        // the recorder works for a slot of the Clips view
   void recTick();                       // about 20 times a second while recording: the picture, the loop's passes
   void writePass(bool final);
   void endRecord(int audioTakes, int firstTrack, const std::string& err);

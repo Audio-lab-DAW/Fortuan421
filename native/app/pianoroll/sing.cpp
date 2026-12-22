@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../../dsp/al_biquad.h"
 #include "../../instruments/sing_front.h"
 
 namespace fn::pr {
@@ -24,10 +25,6 @@ constexpr double kPi = 3.14159265358979323846, kBack = .75, kFrame = 0.004;
 constexpr double kMinLen = 1 / 16.0;
 const int kResp[3][3] = {{3, 4, 12}, {5, 6, 15}, {10, 10, 25}};  // 4 ms frames: start a note, change it, silence that ends it
 const SingFeat kDrum[3] = {{.04, .02, .98}, {.33, 1.5, .33}, {.55, 2.7, .02}};
-void lowpass(double sr, double fc, double q, double* o) {
-  const double w = 2 * kPi * fc / sr, c = std::cos(w), al = std::sin(w) / (2 * q), a0 = 1 + al;
-  o[0] = (1 - c) / 2 / a0; o[1] = (1 - c) / a0; o[2] = o[0]; o[3] = -2 * c / a0; o[4] = (1 - al) / a0;
-}
 double median(std::vector<double> v) {
   if (v.empty()) return 0;
   std::sort(v.begin(), v.end());
@@ -208,8 +205,8 @@ void Sing::start(double rate) {
   fE->tr.make(o.voice != 2);
   const int q = std::max(1, (int)std::lround(fRate / 12000));
   const double fc = std::min(4000.0, 0.4 * fRate / q);
-  lowpass(fRate, fc, 0.5412, fA);
-  lowpass(fRate, fc, 1.3066, fB);
+  al::dsp::Biquad::lowpass(fc, 0.5412, fRate).coefs(fA);
+  al::dsp::Biquad::lowpass(fc, 1.3066, fRate).coefs(fB);
   std::fill(fS, fS + 8, 0.0);
   fPx = fSs = fSdf = fSl = 0;
   fZc = fN = 0;

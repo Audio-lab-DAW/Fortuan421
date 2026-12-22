@@ -23,6 +23,39 @@ static void applyClips(BusGraph* g, long long P, int mode, const uint8_t* live) 
 }
 // the command: read the track's clips (command thread), queue them; done and dropped swaps are freed here
 static void bounceYield();   // parts/bounce.inc
+// a track's new clips for the swap, from a scene's node; not empty: why it cannot be swapped (the graph has to be made again)
+static std::string clipsRead(BusGraph* g, int k, const JValue& v, const std::string& dir, Eng::ClipSwap& c) {
+    const BusNode& nd = g->nodes[(size_t)k]; std::string err; c.node = k;
+    if (!nd.nx.empty()) return "the track plays slides or pressure lanes";
+    const double fpb = g->sr * 60.0 / g->ctx.lineBpm();
+    if (v["clips"].t == JValue::Array) {
+        if (!nd.inst) return "the track has no instrument here";
+        std::vector<SceneNpX> npX;
+        sceneClipNotes(v["clips"], fpb, !nd.noteBus, c.notes, &npX, &c.cenv, g->sr);   // task NB 1.25
+        if (!npX.empty()) return "the clips have slides or pressure";
+        BusGraph::sortNotes(c.notes); c.hasNotes = true;
+    }
+    if (v["aclips"].t == JValue::Array) {
+        if (nd.inst || nd.hasSrc) return "the track is not an audio clip track here";
+        if (nd.ara) return "the track's clips play through an ARA plug-in (send the project again)";   // task ARA stage 2
+        SceneOpts o; o.lenient = false; o.sr = g->sr; o.cache = &E.audioCache;
+        if (!sceneAudioClips(v["aclips"], g->sr, fpb, dir, o, c.ac, err)) return err.empty() ? "an audio clip could not be read" : err;
+        c.hasAc = true;
+        if (!nd.wasSource && !c.ac.empty()) return "the track had no audio clips (its graph place may differ)";
+    }
+    if (!c.hasNotes && !c.hasAc) return "no clips";
+    return "";
+}
+static void clipsQueue(std::unique_ptr<Eng::ClipSwap> c) {
+    const int k = c->node;
+    std::lock_guard<std::mutex> l(E.clipM);   // the render threads only try this lock
+    c->gen = E.gen;
+    for (auto& o : E.clipQ) if (o->state == 0 && o->node == k) { o->state = 2; E.clipDropped++; }   // a newer list for the same track wins
+    E.clipQ.erase(std::remove_if(E.clipQ.begin(), E.clipQ.end(), [](const std::unique_ptr<Eng::ClipSwap>& o) { return o->state != 0; }), E.clipQ.end());
+    E.clipQ.push_back(std::move(c));
+    int pend = 0; for (auto& o : E.clipQ) if (o->state == 0) pend++;
+    E.clipPend.store(pend, std::memory_order_release);
+}
 static std::string clipsCmd(const Msg& m) {
     BusGraph* g = E.graph;
     auto refuse = [](const std::string& why) { E.clipRefused++; return "\"ok\":false,\"reload\":true,\"error\":" + jstr(why); };
@@ -30,39 +63,17 @@ static std::string clipsCmd(const Msg& m) {
     bounceYield();   // task W1-E
     if (exportInWay()) return refuse("exporting");
     const int k = g->find(m.str("n")); if (k < 0) return refuse("no track " + m.str("n"));
-    const BusNode& nd = g->nodes[k];
-    if (!nd.nx.empty()) return refuse("the track plays slides or pressure lanes");
     JValue v; std::string err; if (!parseJson(m.str("node"), v, err)) return refuse("node: " + err);
-    std::unique_ptr<Eng::ClipSwap> c(new Eng::ClipSwap()); c->node = k;
-    const double fpb = g->sr * 60.0 / g->ctx.lineBpm();
-    if (v["clips"].t == JValue::Array) {
-        if (!nd.inst) return refuse("the track has no instrument here");
-        std::vector<SceneNpX> npX;
-        sceneClipNotes(v["clips"], fpb, !nd.noteBus, c->notes, &npX, &c->cenv, g->sr);   // task NB 1.25
-        if (!npX.empty()) return refuse("the clips have slides or pressure");
-        BusGraph::sortNotes(c->notes); c->hasNotes = true;
-    }
-    if (v["aclips"].t == JValue::Array) {
-        if (nd.inst || nd.hasSrc) return refuse("the track is not an audio clip track here");
-        if (nd.ara) return refuse("the track's clips play through an ARA plug-in (send the project again)");   // task ARA stage 2
-        SceneOpts o; o.lenient = false; o.sr = g->sr; o.cache = &E.audioCache;
-        const std::string dir = pathDir(E.projPath);
-        if (!sceneAudioClips(v["aclips"], g->sr, fpb, dir, o, c->ac, err)) return refuse(err);
-        c->hasAc = true;
-        if (nd.aclips.empty() && !c->ac.empty()) return refuse("the track had no audio clips (its graph place may differ)");
-    }
-    if (!c->hasNotes && !c->hasAc) return refuse("no clips");
-    c->at = m.has("at") ? (long long)std::llround(m.num("at") * fpb) : -1;
+    std::unique_ptr<Eng::ClipSwap> c(new Eng::ClipSwap());
+    const std::string why = clipsRead(g, k, v, E.doc.dir, *c); if (!why.empty()) return refuse(why);
+    c->at = m.has("at") ? (long long)std::llround(m.num("at") * g->sr * 60.0 / g->ctx.lineBpm()) : -1;
     const size_t notes = c->notes.size(), ac = c->ac.size();
-    {
-        std::lock_guard<std::mutex> l(E.clipM);   // the render threads only try this lock
-        c->gen = E.gen;
-        for (auto& o : E.clipQ) if (o->state == 0 && o->node == k) { o->state = 2; E.clipDropped++; }   // a newer list for the same track wins
-        E.clipQ.erase(std::remove_if(E.clipQ.begin(), E.clipQ.end(), [](const std::unique_ptr<Eng::ClipSwap>& o) { return o->state != 0; }), E.clipQ.end());
-        E.clipQ.push_back(std::move(c));
-        int pend = 0; for (auto& o : E.clipQ) if (o->state == 0) pend++;
-        E.clipPend.store(pend, std::memory_order_release);
+    if ((size_t)k < E.doc.nodes.size()) {   // task W2-C: the scene that plays has them from now on, so the next edit leaves this launch alone
+        auto n = std::make_shared<JValue>(); n->t = JValue::Object;
+        for (auto& kv : E.doc.nodes[(size_t)k]->o) n->o.push_back({kv.first, kv.first == "clips" && c->hasNotes ? v["clips"] : kv.first == "aclips" && c->hasAc ? v["aclips"] : kv.second});
+        E.doc.nodes[(size_t)k] = g->nodes[(size_t)k].src = n;
     }
+    clipsQueue(std::move(c));
     E.clipIn++;
     return "\"ok\":true,\"notes\":" + std::to_string(notes) + ",\"audioClips\":" + std::to_string(ac);
 }
@@ -180,10 +191,21 @@ static std::string queueMpe(const Msg& m) {
 // task NB, item 6 (the user's report: one 30 ms block in 15 s): a block that took over half the buffer's time is noted with
 // what was going on: knobs applied (1), automation set (2), live notes (4), a plug-in state read or write or a window
 // opening (8), a project load (16). status: "slow":[{"us","budgetUs","why":[...],"agoMs"}]
+// a dropout (task CORES): which track took the longest then; the meter thread tells the app
+static void dropNote(int node, float share, float all, bool live) {
+    E.dropGen.store(E.gen, std::memory_order_relaxed); E.dropLoad.store(share, std::memory_order_relaxed); E.dropAll.store(all, std::memory_order_relaxed);
+    E.dropLive.store(live, std::memory_order_relaxed); E.dropNode.store(node, std::memory_order_relaxed); E.dropN.fetch_add(1, std::memory_order_release);
+}
 static void slowNote(std::chrono::steady_clock::time_point t0, int frames, uint64_t pa0, uint64_t as0, uint64_t lv0) {
     const auto t1 = std::chrono::steady_clock::now();
     const double us = std::chrono::duration<double, std::micro>(t1 - t0).count(), budget = frames * 1e6 / std::max(1.0, E.rate.load());
     if (us <= budget * 0.5) return;
+    if (us > budget && E.playing.load(std::memory_order_relaxed) && E.graph) {   // a dropout on this thread: the live track that costs the most
+        BusGraph* g = E.graph; int top = -1; float all = 0;
+        for (size_t k = 0; k < g->nodes.size(); k++) { const float v = g->nodes[k].nsLive; if (k < E.cbLive.size() && !E.cbLive[k]) continue; all += v; if (top < 0 || v > g->nodes[(size_t)top].nsLive) top = (int)k; }
+        const float period = (float)(g->quantum * 1e9 / std::max(1.0, g->sr));
+        if (top >= 0) dropNote(top, g->nodes[(size_t)top].nsLive / period, all / period, true);
+    }
     uint32_t why = 0;
     if (E.parApplied.load(std::memory_order_relaxed) != pa0) why |= 1;
     if (E.autoSets.load(std::memory_order_relaxed) != as0) why |= 2;

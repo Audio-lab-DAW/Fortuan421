@@ -30,6 +30,7 @@ struct LaunchState {
 
 class Launcher {
  public:
+  struct Point { double at; int pass; };
   void bind(Song* s, Engine* e) { fS = s; fE = e; reset(); }
   void reset();                                          // every track plays its song clips again (nothing is sent)
   std::function<void()> needTransport;                   // a launch while stopped starts the play position
@@ -38,6 +39,10 @@ class Launcher {
   std::function<double()> random;                        // 0..1, for follow actions (tests set their own)
   bool transport = false;                                // the UI keeps this current
   double quantise(double now) const;                     // the next launch point at or after `now`
+  Point point(double now, double q) const { return next(now, q); }  // the same with the loop pass it lies in
+  int pass() const { return fPass; }
+  // at once, at a place in its loop chosen by the caller: `pos` = how far it would be at `now` (a take that goes on as a loop)
+  bool launchAt(const std::string& track, const std::string& scene, double now, double pos);
   bool launch(const std::string& track, const std::string& scene, double now);   // false: no such slot, or it does not fit
   int launchScene(const std::string& scene, double now); // every track that has a slot there; the others stop (unless sc.keep)
   // a click on a slot by its press mode: Trigger starts it again, Toggle stops it when it plays, Gate plays until release()
@@ -64,7 +69,6 @@ class Launcher {
   int sent = 0, refused = 0;                             // commands handed to the engine (stats for the tests)
 
  private:
-  struct Point { double at; int pass; };
   Point next(double now, double q) const;
   Point map(double at, double now) const;                // a beat past the song loop's end lands after the wrap
   bool looping(double now) const { return fS && !fOnly && fS->loopOn && fS->loopB > fS->loopA + 1e-6 && now < fS->loopB; }

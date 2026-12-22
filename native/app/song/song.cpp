@@ -109,25 +109,6 @@ bool readPk(const std::string& raw, Peaks& p) {
   return true;
 }
 
-void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double sr, Peaks& p, int n = 2000) {
-  const size_t m = L.size();
-  p.frames = (double)m;
-  p.sr = sr;
-  p.mm.assign(2 * n, 0);
-  if (!m) return;
-  for (int i = 0; i < n; ++i) {
-    size_t a = m * i / n, b = std::max(a + 1, m * (i + 1) / n);
-    float lo = 0, hi = 0;
-    for (size_t k = a; k < b && k < m; ++k) {
-      float x = 0.5f * (L[k] + (R.empty() ? L[k] : R[k]));
-      lo = std::min(lo, x);
-      hi = std::max(hi, x);
-    }
-    p.mm[2 * i] = (int16_t)std::lround(std::max(-1.f, lo) * 32767);
-    p.mm[2 * i + 1] = (int16_t)std::lround(std::min(1.f, hi) * 32767);
-  }
-}
-
 bool writeWav(const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int sr) {
   std::ofstream f(path, std::ios::binary);
   if (!f) return false;
@@ -681,6 +662,17 @@ void Song::setTop(const char* key, Value v, const char* label) {
   else t.set({fm::Seg::key(k)}, std::move(v));
   t.commit();
 }
+bool Song::anySolo() const {
+  for (const Track& t : tracks) if (t.solo) return true;
+  return false;
+}
+bool Song::clearSolos() {
+  if (!anySolo()) return false;
+  fm::Tx t = fStore.begin("Clear solos");
+  for (size_t i = 0; i < tracks.size(); ++i)
+    if (tracks[i].solo) t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("solo"))}, Value::boolean(false));
+  return t.commit();
+}
 void Song::setBpm(double b) {
   fm::Tx t = fStore.begin("Tempo");
   t.set({fm::Seg::key(fm::key("bpm"))}, Value::num(std::clamp(b, 20.0, 999.0)));
@@ -854,6 +846,46 @@ void Song::addFx(int t, const std::string& type, const std::vector<std::pair<std
 void Song::removeFx(int t, int slot) {
   editFx("Remove effect", t, [&](std::vector<Value>& xs) { if (slot >= 0 && slot < (int)xs.size()) xs.erase(xs.begin() + slot); });
 }
+std::vector<uint8_t> toneOf(const std::vector<float>& L, const std::vector<float>& R, double sr, int n, const std::atomic<bool>* stop) {
+  std::vector<uint8_t> out;
+  const size_t m = L.size();
+  if (n <= 0 || !m || sr <= 0) return out;
+  const float kl = 1 - (float)std::exp(-2 * 3.14159265358979 * 250 / sr), kh = 1 - (float)std::exp(-2 * 3.14159265358979 * 2500 / sr);
+  float a = 0, a2 = 0, b = 0, b2 = 0, g = 0, g2 = 0, q = 0;  // two one-pole filters in a row per edge
+  std::vector<float> t((size_t)n, -1.f);
+  for (int i = 0; i < n; ++i) {
+    if (stop && *stop) return {};
+    const size_t s = m * (size_t)i / (size_t)n, e = std::max(s + 1, m * (size_t)(i + 1) / (size_t)n);
+    double lo = 0, mi = 0, hi = 0;
+    for (size_t k = s; k < e && k < m; ++k) {
+      const float x = R.size() == m ? 0.5f * (L[k] + R[k]) : L[k];
+      a += kl * (x - a); a2 += kl * (a - a2);
+      b += kh * (x - b); b2 += kh * (b - b2);
+      g += kl * (b2 - g);
+      const float m1 = b2 - g;
+      g2 += kl * (m1 - g2);
+      const float ml = m1 - g2, h1 = x - b;
+      q += kh * (h1 - q);
+      const float h = h1 - q;
+      lo += a2 * a2;
+      mi += ml * ml;
+      hi += h * h;
+    }
+    hi *= 2.5;  // highs carry less energy than they are heard
+    const double all = lo + mi + hi;
+    if (all > 1e-9) t[(size_t)i] = (float)((mi * 0.5 + hi) / all);
+  }
+  // a little smoothing, so the colour moves in shapes and not in specks; silence keeps its neighbour's colour
+  float v = 0.5f;
+  for (float x : t) if (x >= 0) { v = x; break; }
+  out.resize((size_t)n);
+  for (int i = 0; i < n; ++i) {
+    if (t[(size_t)i] >= 0) v += 0.45f * (t[(size_t)i] - v);
+    out[(size_t)i] = (uint8_t)std::lround(std::clamp(v, 0.f, 1.f) * 255);
+  }
+  return out;
+}
+
 void Song::moveFx(int t, int from, int to) {
   editFx("Move effect", t, [&](std::vector<Value>& xs) {
     if (from < 0 || from >= (int)xs.size()) return;
@@ -987,6 +1019,29 @@ bool Song::outLoops(int t, const std::string& out) const {
   return true;
 }
 
+void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double sr, Peaks& p, int n) {
+  const size_t m = L.size();
+  const bool st = R.size() >= m && m;
+  auto lv = std::make_shared<al::dsp::PeakLevels>();
+  lv->build(L.data(), st ? R.data() : nullptr, m);
+  p.levels = std::move(lv);
+  if (p.n() > 0) return;
+  p.frames = (double)m;
+  p.sr = sr;
+  p.mm.assign(2 * (size_t)n, 0);
+  if (!m) return;
+  std::vector<float> x;
+  for (int i = 0; i < n; ++i) {
+    const size_t a = m * i / n, b = std::max(a + 1, m * (i + 1) / n);
+    x.assign(L.begin() + a, L.begin() + b);
+    if (st) for (size_t k = a; k < b; ++k) x[k - a] = 0.5f * (L[k] + R[k]);
+    float lo, hi;
+    al::dsp::minMax(x.data(), x.size(), lo, hi);
+    p.mm[2 * i] = al::dsp::peak16(lo);
+    p.mm[2 * i + 1] = al::dsp::peak16(hi);
+  }
+}
+
 int Song::writeAudio(const std::string& dir, std::string& err) {
   // task NGP2: the first folder is the song's audio folder for good (the engine's scene and new audio use it); a later
   // call with another folder (an analysis) decodes what is missing there and keeps whole paths
@@ -1009,7 +1064,7 @@ int Song::writeAudio(const std::string& dir, std::string& err) {
     for (char c : id) fname += std::isalnum((unsigned char)c) || c == '_' || c == '-' ? c : '_';
     fname = "a_" + fname + ".wav";
     if (!writeWav(dir + "/" + fname, L, R, (int)rate)) { err = "cannot write " + fname; continue; }
-    if (!peaks.count(id)) peaksFrom(L, R, rate, peaks[id]);
+    peaksFrom(L, R, rate, peaks[id]);
     if (own) fWav[id] = fname;
     else { auto u = std::filesystem::absolute(std::filesystem::u8path(dir + "/" + fname), ec).u8string(); fWav[id] = std::string(u.begin(), u.end()); }
     ++n;
@@ -1056,10 +1111,11 @@ std::string Song::playNodeJson(const std::string& track, const std::vector<Value
   return k ? std::string("{\"") + k + "\":" + fm::json::toText(n.get(k)) + "}" : "";
 }
 
-std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const {
-  std::string text = sceneJson(sr, audioDir, true), err;
-  Value sc;
-  if (fair.empty() || !fm::json::read(text, sc, err)) return text;
+std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const { return fm::json::toText(sceneLive(sr, audioDir)); }
+
+Value Song::sceneLive(double sr, const std::string& audioDir) const {
+  Value sc = sceneFrom(value(), sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
+  if (fair.empty()) return sc;
   Value N = sc.get("nodes");
   std::vector<Value> out;
   for (size_t i = 0; i < N.size(); ++i) {
@@ -1068,7 +1124,7 @@ std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const {
     if (g != 1 && n.get("vol").isNum()) n = fm::objWith(n, fm::key("vol"), Value::num(n.get("vol").num() * g));
     out.push_back(n);
   }
-  return fm::json::toText(fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out))));
+  return fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
 }
 
 std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const std::vector<std::string>& ids) const {

@@ -11,10 +11,13 @@
 
 #include "arrange/arrange.h"
 #include "core/ui/materials.h"
+#include "devices/pictures.h"
+#include "devices/song_link.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
+#include "include/core/SkPictureRecorder.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "yoga/Yoga.h"
@@ -24,6 +27,7 @@ namespace fn::ui {
 // ============================================================================================ the effect tables
 
 namespace {
+constexpr int kEq = 7;  // MixerOpts::pic: the EQ curve
 struct FxCat { const char* name; std::vector<const char*> types; };
 struct FxDef { const char* type; const char* name; const char* shortName; std::vector<std::pair<const char*, double>> p; };
 #include "mixer/fx_table.inc"
@@ -58,6 +62,7 @@ void placeAt(View* v, const SkRect& r) {
   v->width(std::max(0.f, r.width())).height(std::max(0.f, r.height()));
 }
 
+constexpr float kRedRange = 24;  // dB of gain reduction that fill the bar
 constexpr float kStripTop = 20;  // room above the strips for the group frames' names
 constexpr float kTabH = 24, kRadius = 8, kEdge = 5;  // the floating Mixer's tab height, corner radius, edge padding
 
@@ -196,6 +201,8 @@ MixerStrip::MixerStrip(MixerPanel* p, int track) : fP(p), fTrack(track) {
   outset = 0;
   fMeter = add<MeterView>(MeterView::StereoBar, 10, 100);
   fScope = add<MeterView>(MeterView::Scope, 60, 30);
+  fRed = add<MeterView>(MeterView::Reduction, 3, 100);
+  fRed->setHidden(true);
   fHist = add<HistoryView>(HistoryView::Wave, 60, 30);
   fPicView = add<PicView>();
   fPicView->setHidden(true);
@@ -376,14 +383,15 @@ void MixerStrip::place(float h) {
   const bool dotsPlus = pic == 0 && (po.stGrid || po.stTrail || po.stPhase || po.stPolar || po.picCol[0] != PicScheme::Default);
   fScope->setHidden(pic != 0 || dotsPlus);
   fHist->setHidden(pic < 1 || pic > 3);
-  fPicView->setHidden(pic < 4 && !dotsPlus);
+  fEqOn = pic == kEq;  // painted by the strip itself: it stands still
+  fPicView->setHidden((pic < 4 && !dotsPlus) || fEqOn);
   if (pic == 0 && !dotsPlus) placeAt(fScope, fPic.makeInset(2, 2));
   else if (pic >= 1 && pic <= 3) {
     fHist->setKind(pic == 1 ? HistoryView::Wave : pic == 2 ? HistoryView::Field : HistoryView::Spectrum);
     fHist->setColors(fP->opts.picCol[pic], tint, fP->opts.waveStyle);
     fHist->setMarks(po.waveHits, po.waveClip, po.waveCentre);
     placeAt(fHist, fPic.makeInset(2, 2));
-  } else if (pic >= 0) {
+  } else if (pic >= 0 && !fEqOn) {
     const MixerOpts& o = po;
     PicView::Look l;
     l.colors = o.picCol[pic];
@@ -393,6 +401,13 @@ void MixerStrip::place(float h) {
     fPicView->set(pic == 0 ? PicView::Stereo : pic == 4 ? PicView::Levels : pic == 5 ? PicView::Bars : PicView::Fun, (PicView::Anim)o.anim, l);
     placeAt(fPicView, fPic.makeInset(2, 2));
   }
+  // gain reduction: a thin bar right of the fader and its levels, only when an effect of the channel can turn it down
+  bool red = false;
+  if (S && o.reduction) for (const song::Fx& f : t ? t->fx : S->masterFx) red |= f.on && song::reducesGain(f.type);
+  const float clear = o.meters ? 0 : std::max({fFader.right() + (look() ? 3.f : 12.f), look() ? fLevels.right() + 2 : 0, capRect().right() + 2});
+  const float rx = o.meters ? W - 4 : std::min(W - 5, std::max(clear, fFader.right() + (look() ? 3.f : 16.f)));
+  fRed->setHidden(!red || fFader.isEmpty() || rx < clear);
+  if (!fRed->hidden()) placeAt(fRed, SkRect::MakeLTRB(rx, fFader.top() + 2, rx + 3, fFader.bottom() - 2));
   relayout();
   invalidate();
 }
@@ -538,6 +553,29 @@ SkRect MixerStrip::clipRect() const {
   return master() && !fLoud.isEmpty() ? SkRect::MakeLTRB(fLoud.right() - 11, fLoud.top() - 1, fLoud.right() + 3, fLoud.bottom()) : SkRect::MakeEmpty();
 }
 
+void MixerStrip::drawEq(SkCanvas* c, const Ctx& x) {
+  const song::Track* t = trk();
+  if (!t && !master()) return;
+  const uint32_t tint = t ? t->color : 0xffcfd3db;
+  const fm::Value fx = t ? fP->song()->trackValue(fTrack).get("fx") : fP->song()->value().get("mfx");
+  if (!fEqPic || !fx.sameNode(fEqOf) || fEqRect != fPic || fEqTheme != x.th.id || fEqCol != tint) {
+    fEqOf = fx;
+    fEqRect = fPic;
+    fEqTheme = x.th.id;
+    fEqCol = tint;
+    ++eqDrawn;
+    std::vector<dev::Band> bands;  // every Pro EQ that is on, one after the other
+    fm::Value T = t ? fP->song()->trackValue(fTrack) : fm::Value();
+    if (!t) { const fm::Value all = dev::tracksAndMaster(fP->song()->value()); T = all.at(all.size() - 1); }
+    for (const dev::DeviceState& d : dev::devicesOfTrack(T))
+      if (d.type == "eq" && d.on) for (const dev::Band& b : d.bands) if (b.on) bands.push_back(b);
+    SkPictureRecorder rec;
+    dev::drawEqCurve(rec.beginRecording(fPic), fPic.makeInset(2, 2), bands, mix(tint, pageC(SK_ColorWHITE), 0.8f), x.th);
+    fEqPic = rec.finishRecordingAsPicture();
+  }
+  c->drawPicture(fEqPic);
+}
+
 void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   song::Song* S = fP->song();
@@ -668,6 +706,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(fPic, 3, 3), fillP(pageC(kWellBlack)));
     lit.screen(fPic, 3);
   }
+  if (!fPic.isEmpty() && fEqOn) drawEq(c, x);
   if (!fLoud.isEmpty()) {  // the Master: LUFS (short term) left, true peak right; red near 0 dBTP
     char a[32], tp[32];
     if (fLufsS <= -69) std::snprintf(a, sizeof a, "- LUFS");
@@ -1007,6 +1046,8 @@ void MixerStrip::fxMenu(int slot, SkPoint at) {
   });
   add("Customise the channel device slot…", [P] { if (P->runCmd) P->runCmd("mixer.customise"); });
   items.push_back({"-"});
+  if (fP->modeItems)
+    if (auto modes = fP->modeItems(tr, id); !modes.empty()) add("Mode", nullptr).kids = std::move(modes);
   if (tr >= 0 && fP->goDevice) add("Show the device", [P, tr, id] { P->goDevice(tr, id); });
   if (slot > 0) add("Move up", [P, tr, slot] { P->song()->moveFx(tr, slot, slot - 1); P->commit(true); });
   if (slot < n - 1) add("Move down", [P, tr, slot] { P->song()->moveFx(tr, slot, slot + 1); P->commit(true); });
@@ -1035,8 +1076,9 @@ constexpr PicInfo kPicInfo[MixerOpts::kPics] = {
     {"sgram", "Spectrogram (scrolling)", "Frequencies over time"},
     {"meter", "Level meters", "How loud, left and right"},
     {"spec", "Spectrum", "Bass at the bottom, treble at the top"},
-    {"fun", "Fun", "Moves with the sound"}};
-constexpr int kPicOrder[] = {1, 4, 5, 3, 0, 2, 6};
+    {"fun", "Fun", "Moves with the sound"},
+    {"eq", "EQ curve", "What the channel's EQs do; it stands still"}};
+constexpr int kPicOrder[] = {1, 4, 5, 3, 7, 0, 2, 6};
 }  // namespace
 
 const char* MixerPanel::picId(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[p].id : ""; }
@@ -1077,7 +1119,7 @@ std::vector<MenuItem> MixerPanel::picItems(int track, bool all) {
     else m.run = [choose, p] { choose(p); };
     items.push_back(m);
   }
-  if (cur >= 0) {
+  if (cur >= 0 && cur != kEq) {  // (the EQ curve has the track's colour)
     using C = PicScheme;
     std::vector<C> cs{C::Default, C::Heat, C::Tri, C::Bass, C::Fire, C::Ice, C::Spectral, C::White, C::Track};
     if (cur == 0) cs.insert(cs.begin() + 1, C::Zones);
@@ -1923,6 +1965,19 @@ void MixerPanel::metersIn(const std::vector<std::pair<std::string, song::Meter>>
     int i = S->trackIndex(id);
     if (i >= 0 && i < (int)fStrips.size()) fStrips[i]->meter(v);
   }
+}
+
+void MixerPanel::reductionsIn() {
+  song::Song* S = song();
+  if (!S) return;
+  auto take = [&](MixerStrip* s, const std::vector<song::Fx>& fx) {
+    if (!s || s->fRed->hidden()) return;
+    float d = 0;  // the whole chain: one after another, so their dB add up
+    for (const song::Fx& f : fx) if (f.on) d += fS->reduction(f.id);
+    s->fRed->setLevel(d / kRedRange);
+  };
+  for (size_t i = 0; i < fStrips.size() && i < S->tracks.size(); ++i) take(fStrips[i], S->tracks[i].fx);
+  take(fMaster, S->masterFx);
 }
 
 bool MixerPanel::metersIdle() {

@@ -6,6 +6,8 @@
 // Task NB slice pads (FT-F23n's 'NB needs'): pad type 'smp' (Slice... > To pads) plays its own sample "f" (scene_load hands it
 // over with setPadSample) from s to e seconds, the end pulled in by Decay, 2 ms in and 6 ms out, rate 2^(Tune/12), Level, Pan.
 // The cowbell's Tone moves its band (the app's has no tone). A closed or open hat chokes an open hat that still rings (6 ms), as in the app. Notes outside 36..51: silent.
+// Choke per pad (task W2-A), "chk": "auto" (or not there) = the hats as above; "off" = nothing stops it and it stops nothing;
+// "1".."8" = a group: a hit stops every pad of its group that still rings, itself too (6 ms).
 #include <cstdio>
 #include <map>
 #include "hits.h"
@@ -68,7 +70,7 @@ class DrumKit : public Instrument {
 public:
     struct Pad {
         Ty type = tOff; std::string kp = "house"; kick::KickParams k = kpre("psyzap");
-        double tune = 0, dec = 1, tone = .5, lvl = .8, pan = 0; bool mute = false;
+        double tune = 0, dec = 1, tone = .5, lvl = .8, pan = 0; bool mute = false; int chk = 0;   // choke: 0 auto, -1 off, else the group
         Hit hit; bool dirty = true;
         double s = 0, e = 0; std::shared_ptr<const std::vector<float>> sL, sR;   // task NB slice pads: 'smp'
     };
@@ -101,6 +103,7 @@ public:
         if (std::sscanf(key.c_str(), "p%d.%15s", &i, f) == 2 && i >= 0 && i < 16) {
             if (std::string(f) == "type") pad_[i].type = tyOf(v);
             else if (std::string(f) == "kp") pad_[i].kp = v;
+            else if (std::string(f) == "chk") { pad_[i].chk = v == "off" ? -1 : v.size() == 1 && v[0] >= '1' && v[0] <= '8' ? v[0] - '0' : 0; return; }
             pad_[i].dirty = true;
         }
     }
@@ -113,6 +116,7 @@ public:
                 const std::string b = "p" + std::to_string(i) + ".";
                 setText(b + "type", q["type"].str("off"));
                 if (q["kp"].t == JValue::String) setText(b + "kp", q["kp"].s);
+                setText(b + "chk", q["chk"].str("auto"));
                 pad_[i].s = std::max(0.0, q["s"].num(0)); pad_[i].e = q["e"].num(0);   // task NB slice pads (seconds)
                 for (const char* k : kPadKeys) {
                     const JValue& x = q[k];
@@ -171,14 +175,15 @@ protected:
         double gl, gr; dsp::panGains(d.pan, gl, gr);
         const double g = d.lvl * vel;   // x the kit's Level at the output (it glides, task NB H20)
         gl *= g; gr *= g;
+        if (d.chk > 0) chokeGroup(d.chk);
         if (d.type == tKick || d.type == tKd) {
             if (d.dirty) renderPad(i);   // a setting moved one by one: render now
-            hits_.start(d.hit, gl * 1.1, gr * 1.1, (int)(.004 * sr_));
+            hits_.start(d.hit, gl * 1.1, gr * 1.1, (int)(.004 * sr_), i);
             return;
         }
-        if (d.type == tSmp) { startSmp(d, gl, gr); return; }
-        if (d.type == tChat || d.type == tOhat)   // hats choke the open hat
-            for (DV& v : dv_) if (v.on && v.ty == tOhat && !v.fade) { v.fade = v.fadeN = (int)(.006 * sr_); }
+        if (d.type == tSmp) { startSmp(d, i, gl, gr); return; }
+        if (!d.chk && (d.type == tChat || d.type == tOhat))   // hats choke the open hat
+            for (DV& v : dv_) if (v.on && v.ty == tOhat && !v.fade && !pad_[v.pad].chk) { v.fade = v.fadeN = (int)(.006 * sr_); }
         start(pickVoice(), d, i, gl, gr);
     }
     void onNoteOff(int) override {}   // drums play to their end
@@ -197,6 +202,12 @@ protected:
     dsp::Smooth gS_;
 
 private:
+    void chokeGroup(int g) {
+        const int n = std::max(1, (int)(.006 * sr_));
+        for (DV& v : dv_) if (v.on && !v.fade && pad_[v.pad].chk == g) v.fade = v.fadeN = n;
+        for (SV& v : sv_) if (v.on && !v.fade && pad_[v.pad].chk == g) v.fade = v.fadeN = n;
+        for (auto& v : hits_.v) if (v.on && !v.fade && v.tag >= 0 && pad_[v.tag].chk == g) v.fade = v.fadeN = n;
+    }
     // one sounding pad
     struct DV {
         bool on = false; Ty ty = tOff; int pad = 0; long n = 0, nEnd = 0, nBody = 0, ng = 0, ng2 = 0;
@@ -317,10 +328,10 @@ private:
     // ---- task NB slice pads: one sounding slice (pos and end in sample frames of the pad's file, at the engine's rate)
     struct SV {
         bool on = false; std::shared_ptr<const std::vector<float>> L, R; double pos = 0, end = 0, rate = 1, gl = 0, gr = 0;
-        long n = 0, nLen = 0, nIn = 1, nOut = 1; int fade = 0, fadeN = 0;
+        long n = 0, nLen = 0, nIn = 1, nOut = 1; int fade = 0, fadeN = 0, pad = 0;
     };
     static constexpr int kSmpVoices = 16;
-    void startSmp(const Pad& d, double gl, double gr) {
+    void startSmp(const Pad& d, int pad, double gl, double gr) {
         if (!d.sL) return;
         const double len = (double)d.sL->size(), s0 = std::min(len, d.s * sr_);
         const double s1 = std::min(len, d.e > 0 ? d.e * sr_ : len), end = std::min(s1, s0 + (s1 - s0) * std::max(.05, d.dec));
@@ -328,7 +339,7 @@ private:
         SV* v = &sv_[0];
         for (SV& x : sv_) { if (!x.on) { v = &x; break; } if (x.n > v->n) v = &x; }   // a free voice, else the oldest
         *v = SV();
-        v->on = true; v->L = d.sL; v->R = d.sR; v->pos = s0; v->end = end; v->rate = std::pow(2.0, d.tune / 12.0); v->gl = gl; v->gr = gr;
+        v->on = true; v->pad = pad; v->L = d.sL; v->R = d.sR; v->pos = s0; v->end = end; v->rate = std::pow(2.0, d.tune / 12.0); v->gl = gl; v->gr = gr;
         v->nLen = std::max(1L, (long)((end - s0) / v->rate));
         v->nIn = std::max(1L, (long)(.002 * sr_)); v->nOut = std::max(1L, std::min(v->nLen / 2, (long)(.006 * sr_)));
     }

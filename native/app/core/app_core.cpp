@@ -1,9 +1,11 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
+#include "arrange/warp_bar.h"
 #include "core/app_core.h"
 #include "core/preset_sounds.h"
 #include "core/templates.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
+#include "core/track_presets.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
 
@@ -124,6 +126,25 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->writeEffects = [this](const std::vector<std::pair<int, fm::Value>>& x, const char* label) {
     if (song::Song* s = fArr->song(); s && s->setEffects(x, label)) fArr->edited(true);
+  };
+  fDevices->trackAt = [this](SkPoint w, SkRect& r) {
+    if (ui::MixerPanel* m = fArr->mixer(); m && !m->hidden())
+      if (const ui::View* s = m->stripAt(w)) { r = s->winRect(); return m->trackUnder(w); }
+    return fArr->trackUnder(w, r);
+  };
+  fDevices->moveDevice = [this](int t, int slot, int to, int at, bool copy) {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    s->moveFxTo(t, slot, to, at, copy);
+    fArr->edited(true);
+    if (to != t) fUi.notify(std::string(copy ? "Copied" : "Moved") + " to " + (to < 0 ? "Master" : s->tracks[(size_t)to].name), 1);
+  };
+  fDevices->swapMode = [this](int t, const std::string& id, fm::Value v, const std::vector<dev::KnobMove>& moves, const std::string& device, const std::string& label) {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    std::vector<song::Song::KnobGoes> go;
+    for (auto& m : moves) go.push_back({m.from, m.to, device, m.b->label, [m](double n) { return m.norm(n); }});
+    if (s->swapDevice(isMasterAt(t) ? -1 : t, id, std::move(v), go, label.c_str())) fArr->edited(true);
   };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
   // a device's dials: Touch / Latch / override, lanes, modulators (song/knobs.h ids)
@@ -307,6 +328,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("voice.mouthKit", frame::Json());          // the sounds the user taught the Mouth Kit (files/voice_in.h)
   fFrame->prefs.define("voice.headphonesHint", frame::Json(false));  // the headphones hint was shown
   fFrame->prefs.define("devices.ownPresets", frame::Json(std::string()));
+  fFrame->prefs.define("devices.favourites", frame::Json(std::string()));  // devices/browser.h setMarks
+  fFrame->prefs.define("devices.recent", frame::Json(std::string()));
+  fDevices->browser()->setMarks(fFrame->prefs.text("devices.favourites"), fFrame->prefs.text("devices.recent"));
+  fDevices->browser()->saveMarks = [this](const std::string& f, const std::string& r) {
+    fFrame->prefs.set("devices.favourites", frame::Json(f));
+    fFrame->prefs.set("devices.recent", frame::Json(r));
+  };
   fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
   fDevices->saveOwn = [this](const std::string& json) { fFrame->prefs.set("devices.ownPresets", frame::Json(json)); };
   const std::string soundDir = host.settingsDir() + "/preset-sounds";
@@ -376,7 +404,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     const size_t cm = ws.find(',');
     if (cm != std::string::npos && cm > 0) { fArr->wzSnap = ws.substr(0, cm); fArr->wzSnapHits = ws.substr(cm + 1) != "0"; }
   }
-  fArr->onWarpPrefs = [this] { fFrame->prefs.set("warp.snap", frame::Json(fArr->wzSnap + (fArr->wzSnapHits ? ",1" : ",0"))); };
+  fFrame->prefs.define("warp.amount", frame::Json(1.0));
+  fFrame->prefs.define("warp.sensitivity", frame::Json(0.5));
+  if (fArr->warpBar()) fArr->warpBar()->setTools(fFrame->prefs.number("warp.amount"), fFrame->prefs.number("warp.sensitivity"));
+  fArr->onWarpPrefs = [this] {
+    fFrame->prefs.set("warp.snap", frame::Json(fArr->wzSnap + (fArr->wzSnapHits ? ",1" : ",0")));
+    fFrame->prefs.set("warp.amount", frame::Json(fArr->wzAmount));
+    fFrame->prefs.set("warp.sensitivity", frame::Json(fArr->wzSens));
+  };
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
   fArr->pianoRoll()->applySettings(fFrame->prefs.text("pianoroll.state"));
   // the keyboard piano: over the whole window, under menus and dialogs
@@ -573,11 +608,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->mixer()->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP4: the Master's Fit to headroom
 
   // the Mixer as in the web app: a double-click on a channel or an effect goes to the devices; Mono, Dim and L/R
+  fArr->mixer()->modeItems = [this](int track, const std::string& fx) { return fDevices->modeItemsOn(track, fx); };
   fArr->mixer()->goDevice = [this](int track, const std::string& fx) {
     fArr->selectTrack(track);
     showDevices(true);
     fDevices->showDevice(fx);
   };
+  fArr->mixer()->openDuck = [this](const std::string& track, const std::string& fx) { fDevices->openDuck(track, fx); };
   fArr->mixer()->checkOn = [this](ui::MixerStrip::Part p) {
     return p == ui::MixerStrip::Dim ? fDim : fFrame->prefs.flag(p == ui::MixerStrip::Mono ? "audio.monoCheck" : "audio.swapLR");
   };
@@ -622,6 +659,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
+  trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
   fComfort = std::make_unique<Comfort>(*this);
   wireSettings();
   // the loudness target is the app's, as in the web app; the window opens from its button or the palette
@@ -699,6 +737,7 @@ ai::SongBridge AppCore::songBridge() {
   ai::SongBridge b;
   b.song = [this]() -> song::Song* { return fArr->song() && !fArr->song()->empty() ? fArr->song() : nullptr; };
   b.toggle = [this](int t, const char* k) { fArr->toggleTrack(t, k); };
+  b.startLoop = [this](const std::string& g, const ai::MusicKey& k, int bars, uint32_t seed) { return tpl::startLoop(*this, {g, k, bars, seed}); };
   b.setBpm = [this](double v) { fArr->setBpm(v); };
   b.playing = [this] { return fArr->playing(); };
   b.selectedTrack = [this] { return fArr->song() ? fArr->selTrack : -1; };
@@ -834,6 +873,7 @@ void AppCore::feedDock() {
     const auto& m = *mp;
     p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   });
+  fDevices->setReductions([this](const std::string& id) { return fArr->reduction(id); });
   feedEqs();
   feedDucks();
   feedNotes();

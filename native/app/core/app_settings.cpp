@@ -173,6 +173,7 @@ void AppCore::wireSettings() {
     o.number = p.flag("mixer.channelNumber");
     o.loudness = p.flag("mixer.masterLoudness");
     o.peak = p.flag("mixer.showPeak");
+    o.reduction = p.flag("mixer.showReduction");
     o.value = p.flag("mixer.showValue");
     o.groupBand = p.flag("mixer.groupBand");
     const std::string pk = p.text("mixer.panControl");
@@ -297,7 +298,8 @@ void AppCore::wireSettings() {
   auto look = [this] {
     auto& p = fFrame->prefs;
     ui::songGridLook = {(float)p.number("look.gridBright"), p.flag("look.gridTicks"), p.flag("look.grid4")};
-    ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale")};
+    ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale"), p.flag("look.waveTone")};
+    fArr->tonesChanged();
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
     ui::waveHover = p.flag("look.waveHover");
     dev::sketches = p.flag("look.sketches");
@@ -321,7 +323,7 @@ void AppCore::wireSettings() {
   icon();
   p.observe([this, look, icon](const std::string& id) {
     if (id == "look.theme" || id == "look.iconFollows") icon();
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "arrange.phTime" && id.rfind("look.grid", 0) != 0) return;
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "arrange.phTime" && id.rfind("look.grid", 0) != 0) return;
     look();
     fUi.invalidateAll();
   });

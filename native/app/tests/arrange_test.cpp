@@ -20,6 +20,7 @@
 #include "arrange/warp_bar.h"
 #include "frame/controls.h"
 #include "song/shape.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -122,6 +123,45 @@ int main(int argc, char** argv) {
   check(S && std::fabs(S->bpm - 145) < 1e-9, "tempo 145");
   check(A->stats.loads == 1 && A->stats.loadOk, "the scene went to the engine once (" + A->stats.lastLoad + ")");
   check(A->tempoField()->value() == 145, "the tempo field shows 145");
+  {  // feature audit "Information in the picture": loop band, solo lamp, clip marks
+    auto px = [&](float x, float y) { SkPixmap pm; surf->peekPixels(&pm); return pm.getColor((int)x, (int)y); };
+    auto lum = [](SkColor c) { return (int)(SkColorGetR(c) + SkColorGetG(c) + SkColorGetB(c)); };
+    const bool on0 = S->loopOn;
+    const double a0 = S->loopA, b0 = S->loopB;
+    S->setLoop(true, 8, 24);
+    A->timeline()->invalidate();
+    settle(0.2);
+    const SkRect tr = A->timeline()->winRect();
+    const float y = tr.top() + 110;  // inside the first tracks, before their first clip
+    const float in = tr.left() + A->timeline()->xOf(15.3), away = tr.left() + A->timeline()->xOf(27.3);
+    check(lum(px(in, y)) > lum(px(away, y)) + 6, "the loop's bars are lighter than the rest (" + std::to_string(lum(px(in, y))) + " / " + std::to_string(lum(px(away, y))) + ")");
+    shot("loop-band");
+    S->setLoop(on0, a0, b0);
+    A->toggleTrack(2, "solo");
+    A->toggleTrack(4, "solo");
+    check(S->anySolo(), "two tracks soloed");
+    shot("solo-lamp");
+    A->clearSolos();
+    check(!S->anySolo(), "the solo lamp clears every solo");
+    S->undo();
+    check(S->tracks[2].solo && S->tracks[4].solo, "as one undo step");
+    S->redo();
+    A->edited(true);
+    settle(0.3);
+    int ti = 0;
+    while (S->tracks[ti].clips.empty()) ++ti;
+    const double at = S->tracks[ti].clips[0].start + 2;
+    const auto pics = A->timeline()->picturesBuilt;
+    A->setOvers({{S->tracks[ti].id, {at}}});
+    settle(0.1);
+    const SkRect cr = A->timeline()->clipRect(ti, 0);
+    const SkColor tick = px(tr.left() + A->timeline()->xOf(at), tr.top() + cr.top() + 2);
+    check(SkColorGetR(tick) > 220 && SkColorGetG(tick) < 110, "a red tick where the track clipped");
+    check(A->timeline()->picturesBuilt == pics && app.ui().stats().dirtyShare < 0.05, "only the tick is redrawn");
+    shot("clip-marks");
+    A->setOvers({});
+    settle(0.1);
+  }
   std::string scene = S->sceneJson(48000, "");
   check(scene.find("\"nodes\":[") != std::string::npos && scene.find("\"plant\"") != std::string::npos, "the scene has nodes and the instruments");
   shot("arrange-fractals");
@@ -1578,6 +1618,13 @@ int main(int argc, char** argv) {
   app.key({true, false, Key::Right, 0});
   check(clipOf(pid)->start > 0.2, "Right nudges the selected clip later (" + std::to_string(clipOf(pid)->start) + ")");
   app.key({true, false, Key::Z, kPrimary});
+  {  // the waves' low / mid / high tint
+    std::vector<float> x(48000 * 3);
+    for (size_t i = 0; i < x.size(); ++i) x[i] = 0.6f * (float)std::sin(6.283185307 * (i < 48000 ? 60.0 : i < 96000 ? 900.0 : 8000.0) * (double)i / 48000);
+    const auto tn = song::toneOf(x, {}, 48000, 300);
+    check(tn.size() == 300 && tn[50] < 60 && tn[150] > 90 && tn[150] < 170 && tn[250] > 215,
+          "60 Hz, 900 Hz and 8 kHz are low, mid and high (" + std::to_string(tn[50]) + " " + std::to_string(tn[150]) + " " + std::to_string(tn[250]) + ")");
+  }
   // fades on an audio clip: drag the fade-in dot (on an audio track the test adds: the .audiolab has no recordings)
   {
     fm::Tx t = S->store().begin("Add audio track");
@@ -2228,6 +2275,72 @@ int main(int argc, char** argv) {
     const double x2 = playX();
     check(std::fabs(x1 - x0) < 1.5 && std::fabs(x2 - x1) > 10, "Zoom around: the playhead stays at " + say(x0) + " (" + say(x1) + "), with Mouse it moves (" + say(x2) + ")");
     settle(0.2);
+    settle(0.2);
+  }
+  {  // task ONE: a long recording's waveform comes from the level that fits the zoom
+    song::Song* N = A->song();
+    const int sr = 48000, secs = 240;
+    std::vector<float> L((size_t)sr * secs), R(L.size());
+    for (size_t i = 0; i < L.size(); ++i) {  // a hit every half second, a quiet tone under it
+      const double t = i / (double)sr, h = std::fmod(t, 0.5);
+      L[i] = float(0.8 * std::exp(-h * 18) * std::sin(2 * 3.14159265 * 90 * h) + 0.05 * std::sin(2 * 3.14159265 * 700 * t));
+      R[i] = 0.8f * L[i];
+    }
+    std::string e;
+    N->writeAudio(out + "/audio", e);  // the song's audio folder
+    const std::string buf = N->addAudio(L, R, sr, e);
+    const std::string clip = buf.empty() ? "" : N->addAudioClip(-1, buf, 0, "Four minutes");
+    A->edited(true);
+    settle(0.2);
+    check(!clip.empty() && N->peaks[buf].levels && N->peaks[buf].n() == 2000, "a new recording has its waveform levels and overview " + e);
+    int wt = -1, wc = -1;
+    N->findClip(clip, wt, wc);
+    auto wave = [&](const char* name, double ppb, double x0) {
+      A->view().ppb = ppb;
+      A->view().x0 = x0;
+      if (wt >= 0) A->view().y0 += A->timeline()->clipRect(wt, wc).top() - 60;  // its track on screen
+      A->timeline()->invalidate();
+      settle(0.1);
+      const double ms = fullMs(5);
+      std::printf("note waveform %s at %.1f points per beat: full redraw %.2f ms\n", name, ppb, ms);
+      shot(name);
+    };
+    wave("wave-song", 2.5, 0);
+    wave("wave-bars", 40, 60);
+    wave("wave-beat", 400, 100);
+    const int built = A->timeline()->picturesBuilt;
+    for (int i = 0; i < 40; ++i) { A->scrollBy(0.02, 0); frame(); }
+    check(A->timeline()->picturesBuilt - built <= 1, "scrolling reuses the waveform picture (" + std::to_string(A->timeline()->picturesBuilt - built) + " built in 40 steps)");
+    auto lv = N->peaks[buf].levels;
+    N->peaks[buf].levels = nullptr;  // audio that could not be read: the overview still draws
+    wave("wave-overview-song", 2.5, 0);
+    wave("wave-overview-bars", 40, 60);
+    wave("wave-overview-beat", 400, 100);
+    N->peaks[buf].levels = lv;
+    // a tempo change under the recording: twice as fast from beat 132, so its hits (every half second) lie two beats apart
+    const song::TempoMap flat = N->tempo;
+    song::TempoPt fast;
+    fast.b = 132;
+    fast.bpm = N->bpm * 2;
+    N->tempo.set(N->bpm, false, {fast});
+    wave("wave-tempo", 40, 124);
+    const SkRect wr = A->timeline()->clipRect(wt, wc), tl = A->timeline()->winRect();
+    auto high = [&](double beat) {  // is the wave tall just after this beat?
+      SkBitmap bm;
+      bm.allocPixels(SkImageInfo::MakeN32Premul(1, 1));
+      surf->readPixels(bm, (int)(tl.left() + A->timeline()->xOf(beat) + 3), (int)(tl.top() + wr.top() + 16 + (wr.height() - 19) * 0.42f));
+      return SkColorGetG(bm.getColor(0, 0)) > 150;
+    };
+    const double at = 132 * 60 / N->bpm;  // seconds where the song turns twice as fast
+    auto beatOf = [&](double t) { return t < at ? t * N->bpm / 60 : 132 + (t - at) * 2 * N->bpm / 60; };
+    int hits = 0, right = 0;
+    for (double t = 0; beatOf(t) < 150; t += 0.5) {
+      if (beatOf(t) < 125) continue;
+      ++hits;
+      right += high(beatOf(t)) && !high(beatOf(t + 0.25));
+    }
+    check(hits > 10 && right == hits, "a tempo change stretches the waveform under it (" + std::to_string(right) + " of " + std::to_string(hits) + " hits in place)");
+    N->tempo = flat;
   }
   {  // the real app's first frame opens the DAW (an empty song), never the widget gallery
     TestHost h2;
