@@ -767,6 +767,8 @@ class ArrangeScreen : public View, public ClipsHost {
   float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed
   bool fFollowHeld = false;    // you scrolled while playing and follow waits for the next Play
   bool fPhHeld = false, fPhWas = false;  // the playhead is held by the mouse; the song played when it was grabbed
+  bool fFresh = false;        // just started: no place near fFreshBeat was heard yet
+  double fFreshAt = -1, fFreshBeat = 0;
   bool fStarting = false;     // play() was sent and the engine's thread has not started yet: keep looking
   double fStartingAt = -1;    // when tick() first saw that
   float fMasterScale = 1;

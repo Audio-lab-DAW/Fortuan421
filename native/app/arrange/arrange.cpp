@@ -604,7 +604,9 @@ void ArrangeScreen::play(double beat) {
   if (!was && fMode == Mode::Clips) clipOnly();   // the song's own clips stay quiet
   const double cin = !was && countIn ? countIn() : 0;  // task NGP6: the count-in (ms of head start; 0 = none)
   if (cin > 0) fEngine->playIn(beat, cin); else fEngine->play(beat);
-  fStarting = !was;
+  fStarting = fFresh = !was;
+  fFreshAt = -1;
+  fFreshBeat = beat;
   fStartingAt = -1;
   fLaunch.transport = true;
   fPlayBtn->setOn(true);
@@ -802,6 +804,10 @@ bool ArrangeScreen::tick(double now) {
   if (fSong && (pl || fWasPlaying)) {
     double b = fEngine->beat(now);
     if (!pl) b = fBeat;  // stopped: the playhead stays where it was heard last
+    else if (fFresh) {   // the engine's first answers after Play can still be the place where it stopped before
+      if (fFreshAt < 0) fFreshAt = now;
+      if (std::fabs(b - fFreshBeat) < 2 || now - fFreshAt > 0.5) fFresh = false; else b = fFreshBeat;
+    }
     fBeat = b;
     const bool only = pl && fLaunch.only();  // only launched clips play: the song's playhead stays where it was
     if (!only) {

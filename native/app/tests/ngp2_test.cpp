@@ -344,6 +344,49 @@ int main(int argc, char** argv) {
       check(loud > 0.01f && soft < loud * 0.1f, "421Thalamus plays one repeat and keeps the next one silent (" + std::to_string(loud) + ", " + std::to_string(soft) + ")");
       A->stop();
     }
+#ifndef _WIN32
+    // sound recorded into a slot: the test microphone's tone, through the app's own take, then heard as a loop
+    {
+      setenv("AL_NULL_INPUT_TONE", "440", 1);
+      live(0.3, nullptr);
+      A->launcher().reset();
+      const std::string scene = S->addScene("Take"), scene2 = S->addScene("Take 2");
+      A->edited(true);
+      live(2, nullptr);
+      A->arm(toneTrack, true);
+      ui::SlotRec& R = A->hSlotRec();
+      R.bars = 1;
+      A->locate(0);
+      const double sec = S->tempo.span(0, 4);
+      auto body = [&](const std::string& sc, double beats) {  // full length, and the tone from its first to its last moment
+        const song::SlotClip* k = S->ses.slot(toneTrack, sc);
+        files::Pcm p;
+        if (!k || !files::readAudio(S->wavPath(k->buf), p, err)) { std::printf("  (%s %s)\n", k ? "unreadable" : "empty slot", err.c_str()); return false; }
+        const size_t n = p.L.size(), w = (size_t)(p.sr * 0.02);
+        float least = 1;
+        for (size_t i = w; i + 2 * w < n; i += w) { float m = 0; for (size_t j = i; j < i + w; ++j) m = std::max(m, std::fabs(p.L[j])); least = std::min(least, m); }
+        std::printf("  (%zu samples at %.0f, quietest 20 ms %.3f, clip %.2f beats)\n", n, p.sr, least, k->len);
+        return k->len == beats && std::fabs((double)n / p.sr - sec * beats / 4) < 0.002 && least > 0.05f;
+      };
+      R.press(toneTrack, scene);
+      live(12, [&] { return !R.active(); });
+      check(body(scene, 4), "one bar of the microphone is in the slot, whole");
+      live(0.3, nullptr);
+      check(A->playing() && A->launcher().state(toneTrack) && A->launcher().state(toneTrack)->playing == scene, "and it plays on");
+      A->arm(toneTrack, false);
+      live(1.5, nullptr);
+      top = 0;
+      live(2 * sec, nullptr);
+      check(top > 0.01f, "it is heard (" + std::to_string(top) + ")");
+      A->arm(toneTrack, true);
+      R.press(toneTrack, scene2);
+      live(12, [&] { return !R.active(); });
+      check(body(scene2, 4), "a second one while playing, from the bar line on");
+      A->stop();
+      A->arm(toneTrack, false);
+      unsetenv("AL_NULL_INPUT_TONE");
+    }
+#endif
   }
 #else
   if (engine) check(false, "--engine needs a build with FN_ENGINE");

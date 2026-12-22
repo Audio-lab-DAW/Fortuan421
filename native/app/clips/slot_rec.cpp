@@ -11,7 +11,7 @@ namespace {
 constexpr double kEarly = 0.125;   // a key pressed this many beats before the start belongs to the first beat
 constexpr double kLead = 0.15;     // the notes go in this many seconds before the end, so the next pass starts with them
 constexpr double kOpenBars = 64;
-constexpr double kTail = 0.25;     // seconds the recorder runs on, so the last sound is in the take
+constexpr double kTail = 0.12;     // seconds the recorder runs on, so the last sound is in the take
 constexpr double kEdge = 0.002;    // seconds of fade at both ends of a recorded loop: no click
 constexpr double kOver = 0.2;      // a click this far (of a bar) behind a bar line still means that line
 }  // namespace
