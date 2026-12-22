@@ -380,7 +380,7 @@ void testFloating(const std::string& out) {
   }
   auto px = [&](float x, float y) { SkPixmap pm; a.surf->peekPixels(&pm); return pm.getColor((int)x, (int)y); };
   auto off = [](SkColor p, SkColor q) { return std::abs((int)SkColorGetR(p) - (int)SkColorGetR(q)) + std::abs((int)SkColorGetG(p) - (int)SkColorGetG(q)) + std::abs((int)SkColorGetB(p) - (int)SkColorGetB(q)); };
-  const float fx = panel.right() - 90, fy = panel.centerY();
+  const float fx = panel.right() - 40, fy = panel.centerY();  // right of the last card
   const SkColor before = px(fx, fy);
   a.png("float.png");
   A->scrollBy(0, 74);  // a red row stands where a green one was

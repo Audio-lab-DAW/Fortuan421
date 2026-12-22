@@ -13,6 +13,7 @@
 
 #include "devices/eq.h"
 #include "devices/own_presets.h"
+#include "devices/preset_wheel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -798,18 +799,53 @@ std::vector<ui::MenuItem> DevicePanel::presetMenu() {
     if (p.folder != folder) { folder = p.folder; items.push_back(ui::MenuItem{folder}); }  // "Group|Name": one submenu per group
     items.back().kids.push_back(row(p.name, p.id, i));
   }
-  if (!fHost || !fHost->ownSave || !fHost->askName) {
-    if (items.empty()) items.push_back(ui::MenuItem{"No presets yet", nullptr, "", false, false, false, true});
-    return items;
-  }
-  if (!items.empty()) items.push_back({"-"});
+  std::vector<ui::MenuItem> low = ownMenu();
+  if (items.empty() && low.empty()) items.push_back(ui::MenuItem{"No presets yet", nullptr, "", false, false, false, true});
+  if (!items.empty() && !low.empty()) items.push_back({"-"});
+  for (auto& m : low) items.push_back(std::move(m));
+  return items;
+}
+
+std::vector<PresetGroup> DevicePanel::presetGroups() const {
+  std::vector<PresetGroup> gs;
+  auto put = [&](const std::string& folder, const std::string& name, int i) {
+    const std::string g = folder.empty() ? "Presets" : folder;
+    auto it = std::find_if(gs.begin(), gs.end(), [&](const PresetGroup& x) { return x.name == g; });
+    if (it == gs.end()) it = gs.insert(gs.end(), PresetGroup{g, {}, {}});
+    it->names.push_back(name);
+    it->at.push_back(i);
+  };
+  const int n = (int)fD.presets.size();
+  const auto own = ownNames();
+  for (int k = 0; k < (int)own.size(); ++k) put("My presets", own[(size_t)k], n + k);
+  for (int i = 0; i < n; ++i) put(fD.presets[(size_t)i].folder, fD.presets[(size_t)i].name, i);
+  return gs;
+}
+
+bool DevicePanel::fromOwn() const {
+  const auto own = ownNames();
+  return !fOwnLast.empty() && std::find(own.begin(), own.end(), fOwnLast) != own.end();
+}
+
+void DevicePanel::openPresets(SkRect box) {
+  if (!window() || PresetWheel::open(*this, fHost, box)) return;
+  openMenu(*window(), presetMenu(), {box.left(), box.bottom() + 2});  // no presets yet: saving one
+}
+
+void DevicePanel::askSave() {
+  for (auto& m : ownMenu()) if (m.label.rfind("Save as my preset", 0) == 0) { m.run(); return; }
+}
+
+std::vector<ui::MenuItem> DevicePanel::ownMenu() {
+  std::vector<ui::MenuItem> items;
+  if (!fHost || !fHost->ownSave || !fHost->askName) return items;
   // the name box stays open while the song may change under it: the panel is looked up again when it closes
   auto ask = [h = fHost, id = fS.id](const std::string& title, const std::string& first, void (DevicePanel::*then)(const std::string&)) {
     h->askName(title, first, [h, id, then](const std::string& name) {
       if (DevicePanel* p = h->panelOf ? h->panelOf(id) : nullptr) (p->*then)(OwnPresets::clean(name));
     });
   };
-  const bool have = !fOwnLast.empty() && std::find(own.begin(), own.end(), fOwnLast) != own.end();
+  const bool have = fromOwn();
   const std::string q = "\xE2\x80\x9C" + fOwnLast + "\xE2\x80\x9D";
   if (have && fS.preset != kOwnPreset + fOwnLast) items.push_back({"Save changes to " + q, [this] { ownSave(std::string(fOwnLast)); }});
   items.push_back({"Save as my preset\xE2\x80\xA6", [ask, first = have ? fOwnLast : fD.name] { ask("Name of your preset", first, &DevicePanel::ownSave); }});
@@ -988,15 +1024,21 @@ void DevicePanel::build() {
   top->add<IconButton>(IconButton::Prev, [this] { stepPreset(-1); }, "Previous preset");
   auto* pb = top->add<PresetButton>(presetText());
   pb->onStep = [this](int d) { stepPreset(d); };
-  pb->onGroup = [this](int d) { stepGroup(d); };
-  pb->tip = "Presets (scroll to step through them; click, then the arrow keys play them live)";
-  pb->minWidth(96);
+  pb->onArrow = [this, pb](Key k) {
+    openPresets(pb->winRect());
+    if (View* w = window() ? window()->topLayer() : nullptr) { KeyEvent e; e.key = k; w->key(e); }
+  };
+  pb->tip = "Presets: click, then the arrow keys play them live (scroll to step, right-click for the list)";
+  pb->width(132).shrink(0);  // the same size for every preset (Ilja, 22 Dec 2026); a longer name ends in dots, the wheel shows it whole
+  pb->label()->shrink(1);
   fPresetLabel = pb->label();
   pb->onClick = [this, pb] {
-    std::vector<ui::MenuItem> items = presetMenu();
-    SkRect r = pb->winRect();
-    pb->focus();  // after the menu closes the arrow keys keep stepping through the presets
-    openMenu(*window(), items, {r.left(), r.bottom() + 2});
+    pb->focus();  // after the wheel closes the arrow keys open it again
+    openPresets(pb->winRect());
+  };
+  pb->onRightClick = [this, pb] {
+    const SkRect r = pb->winRect();
+    openMenu(*window(), presetMenu(), {r.left(), r.bottom() + 2});
   };
   top->add<IconButton>(IconButton::Next, [this] { stepPreset(1); }, "Next preset");
   fTabsBar = topRow->add<View>();
@@ -1806,23 +1848,8 @@ bool PresetButton::scroll(const ScrollEvent& e, SkPoint) {
 
 bool PresetButton::key(const KeyEvent& e) {
   if (e.mods & (kPrimary | kAlt)) return ui::Button::key(e);
-  if (e.key == Key::Down || e.key == Key::Up) { if (onStep) onStep(e.key == Key::Down ? 1 : -1); return true; }
-  if (e.key == Key::Right || e.key == Key::Left) { if (onGroup) onGroup(e.key == Key::Right ? 1 : -1); return true; }
+  if (e.key == Key::Down || e.key == Key::Up || e.key == Key::Right || e.key == Key::Left) { if (onArrow) onArrow(e.key); return true; }
   return ui::Button::key(e);
-}
-
-void DevicePanel::stepGroup(int d) {
-  int n = presetCount();
-  if (!n) return;
-  int i = std::max(0, presetIndex());
-  // the group starts: index of the first preset of every group, in list order
-  std::vector<int> starts;
-  for (int k = 0; k < n; ++k) if (k == 0 || presetFolder(k) != presetFolder(k - 1)) starts.push_back(k);
-  int g = 0;
-  for (int s = 0; s < (int)starts.size(); ++s) if (starts[s] <= i) g = s;
-  if (starts.size() < 2) { stepPreset(d); return; }  // one group: left / right step like up / down
-  int m = (int)starts.size();
-  applyPreset(starts[((g + d) % m + m) % m]);
 }
 
 void DevicePanel::stepPreset(int d) {

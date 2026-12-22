@@ -579,7 +579,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Glue and drum bus devices _(glue-drum-bus.md)_ `behaviour:glue-drum-bus-md-glue-and-drum-bus-devices`
 - [ ] Instrument pictures are touchable (hover, drag, numbers) _(instrument-touch.md)_ `behaviour:instrument-touch-md-instrument-pictures-are-touchable-hover`
 - [ ] Modulators tab with tabs, Random, Amount/Restart; modulation range drawn and dragged on controls _(modulation-range-mrn.md)_ `behaviour:modulation-range-mrn-md-modulators-tab-with-tabs-random-amount`
-- [ ] Preset wheel (#dsmenu) _(preset-wheel-pwb.md)_ `behaviour:preset-wheel-pwb-md-preset-wheel-dsmenu`
+- [x] Preset wheel (#dsmenu) _(preset-wheel-pwb.md)_ `behaviour:preset-wheel-pwb-md-preset-wheel-dsmenu`
 - [ ] Pro EQ compact menu panel (band tiles + analyser switches) _(pro-eq-menu.md)_ `behaviour:pro-eq-menu-md-pro-eq-compact-menu-panel-band-tiles`
 - [ ] Split devices with tabs (Proxima Centauri), physical devices layout + Preview _(split-devices.md)_ `behaviour:split-devices-md-split-devices-with-tabs-proxima-centaur`
 - [x] Track controls window (presets, Normal/Compact, Per track, tray) _(track-controls-editor.md)_ `behaviour:track-controls-editor-md-track-controls-window-presets-normal-c`
@@ -883,7 +883,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Keyboard piano overlay (#kbov) opens, looks and works the same _(task DV-11)_ `window:kbov`
 - [ ] Latency settings (#lvmPop) opens, looks and works the same _(task PR3)_ `window:lvmPop`
 - [ ] New project (#np) opens, looks and works the same _(task AO)_ `window:np`
-- [ ] Preset wheel (#dsmenu) opens, looks and works the same _(task KPM)_ `window:dsmenu`
+- [x] Preset wheel (#dsmenu) opens, looks and works the same _(task KPM)_ `window:dsmenu`
 - [ ] Presets (#pbrPan) opens, looks and works the same _(task PBR)_ `window:pbrPan`
 - [ ] Presets window (#presWin) opens, looks and works the same _(task AO)_ `window:presWin`
 - [ ] Send and notes (#ftcoWin) opens, looks and works the same _(task FT)_ `window:ftcoWin`

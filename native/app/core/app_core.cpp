@@ -231,6 +231,18 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     else if (phase == 1) { s->squashSince(*from, "Change device"); fArr->edited(true); }
     else while (s->history().undoSteps().size() > *from && fArr->undoRedo(false)) {}
   };
+  // the preset wheel: all presets heard in one visit are one undo step, and Esc takes that step back
+  fDevices->presetStep = [this, mine = std::make_shared<size_t>(0), had = std::make_shared<size_t>(0)](int phase) {
+    song::Song* s = fArr->song();
+    if (!s) return false;
+    const size_t n = s->history().undoSteps().size();
+    const bool ours = *mine && n == *mine;  // the newest step is the wheel's own
+    if (phase == 0) *mine = 0;
+    else if (phase == 1) { *had = n; if (ours) s->amendNext(); else *mine = 0; }
+    else if (phase == 2) { s->amendNext(false); if (!ours) *mine = n == *had + 1 ? n : 0; }
+    else if (phase == 3) { *mine = 0; return ours && fArr->undoRedo(false); }
+    return true;
+  };
   dev::setPicSample([this](const std::string& id) -> const std::vector<int16_t>* {  // the Sampler draws the song's own audio
     song::Song* s = fArr ? fArr->song() : nullptr;
     if (!s) return nullptr;

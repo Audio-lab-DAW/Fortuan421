@@ -31,6 +31,13 @@ class DeviceMods;
 class TrainBox;
 class PicControls;
 
+// the presets of a device by group, as the preset wheel shows them: names, and their places in the device's list
+struct PresetGroup {
+  std::string name;
+  std::vector<std::string> names;
+  std::vector<int> at;
+};
+
 // what the panels tell the rest of the app (all optional)
 struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key)> changed;  // key: param, choice, "on" or "preset"
@@ -76,6 +83,13 @@ struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& name)> ownRemove;
   std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
   std::function<DevicePanel*(const std::string& id)> panelOf;
+  // the preset wheel: the track it stands on, the device as the song holds it, and that put back
+  std::function<std::string()> trackId;
+  std::function<fm::Value(const std::string& id)> deviceValue;
+  std::function<void(const std::string& id, const fm::Value& v, const std::string& preset)> putDevice;
+  // one undo step per visit: 0 it opens, 1 before a preset is loaded, 2 after it, 3 take them back (false = not possible)
+  std::function<bool(int phase)> presetStep;
+  std::shared_ptr<int> life = std::make_shared<int>(0);  // gone with the host
   // Remote Controls: open or not and the page that shows (kept with the song, no undo step)
   std::function<std::pair<bool, int>(const std::string& id)> remotesView;
   std::function<void(const std::string& id, bool open, int page)> setRemotesView;
@@ -239,12 +253,12 @@ class GainFader : public ui::ValueView {
 
 constexpr float kRemotesW = 262;  // the Remote Controls, in the picture's place
 
-// the preset name: click = the preset menu, scroll = step through the presets
+// the preset name: click = the preset wheel, right click = the list, scroll = step through the presets
 class PresetButton : public ui::Button {
  public:
   using ui::Button::Button;
   std::function<void(int)> onStep;
-  std::function<void(int)> onGroup;  // task WLP: left / right = previous / next preset group
+  std::function<void(Key)> onArrow;  // the arrow keys open the wheel and turn it
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
  private:
@@ -261,8 +275,15 @@ class DevicePanel : public ui::View {
   void applyPreset(int i);  // the device's own list first, then the user's own presets
   int presetCount() const { return (int)(fD.presets.size() + ownNames().size()); }
   std::vector<ui::MenuItem> presetMenu();
+  std::vector<ui::MenuItem> ownMenu();  // its lower part: save, rename and delete own presets
+  std::vector<PresetGroup> presetGroups() const;
+  int presetIndex() const;  // which preset shows, -1 = own settings
+  std::vector<std::string> ownNames() const;
+  bool fromOwn() const;     // it came from one of the user's own presets
+  void askSave();           // "Save as my preset..."
+  void openPresets(SkRect box);  // the preset wheel over `box` (window points)
+  void putBack(const DeviceState& s) { setState(s); emit("preset"); }
   void stepPreset(int d);  // the preset wheel / arrows: next (+1) or previous (-1), wrapping
-  void stepGroup(int d);   // task WLP: the first preset of the next (+1) or previous (-1) group
   void selectTab(int i);
   int tab() const { return fTab; }
   int band() const { return fBand; }
@@ -356,8 +377,6 @@ class DevicePanel : public ui::View {
   ui::Label* fMicLine = nullptr;
   void sync();
   void emit(const std::string& k);
-  std::vector<std::string> ownNames() const;
-  int presetIndex() const;  // which preset shows, -1 = own settings
   std::string presetFolder(int i) const;
   void ownSave(const std::string& name);
   void ownRename(const std::string& name);

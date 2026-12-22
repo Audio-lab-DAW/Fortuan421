@@ -149,7 +149,8 @@ device goes to another track.
 - The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab
   each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),
   "Map to a knob of <device>". Writes the whole `t.mods`.
-- Preset wheel: scroll over the preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
+- Preset wheel (`preset_wheel.h`): a click on the preset name opens it. Up / Down load presets at once, Left / Right change the group and load nothing, the mouse wheel and the wheel's own arrows only browse, a click on a row loads it, Enter keeps, Esc puts the old sound back, a click outside keeps what plays. One visit is one undo step (`DeviceHost::presetStep`). Right-click on the name = the list. The box is 132 wide whatever the preset is called. Test: `fortuan_native_inst_pics_test --part 0/1`.
+- Scroll over the closed preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
 
 ### Inside a device (`dev_mods.h`)
 - The rail's dot-and-arrow button opens the device's own modulators between the rail and the picture (count at its corner). Slots in columns of three: wave, name, map button, bin; ＋ adds one; a click opens its controls (`ModulatorsView(true)`). The map button carries the word MAP (`IconButton::word`). The Map icon at the card's top right still opens the Modulators tab with the same list.
@@ -197,7 +198,7 @@ device goes to another track.
 - Filament as an effect (`native/engine/core/dev_fila.h`) wraps the instrument `native/instruments/fila.cpp` in Mode Effect; `tools/native-lab/fila_fx_check.py` compares it with samples of the old web engine. Pitch from "Song key" and "MIDI track" ring at Note, as they did there. Resonant Matter and Cortex never had an effect processor (`silentEffect`).
 
 ## Own presets, effects on / off, right-click menus
-- Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset box lists them under "My presets"; Save, Save as, Rename and Delete are at the bottom of the same menu, and the arrows and the wheel step through them after the built-in ones. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
+- Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset wheel and the list (right-click) have them as the group "My presets"; Save as is at the foot of the wheel, with "..." for Save changes, Rename and Delete; the list has all four at its end. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
 - The sounds of an own preset (a Sampler's sample) are kept in `<settings>/preset-sounds/<id>.421` (`core/preset_sounds.h`) under names of their own and go into every song the preset is used in.
 - Track effects on / off is the track's own `fxByp`: every device keeps its switch, note devices go on playing.
 - Right click on an effect or on the empty area: `DevicesDock::effectMenu` and `areaMenu`, in the old app's order.
