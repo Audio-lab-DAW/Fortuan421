@@ -18,7 +18,7 @@ Bouncy Notes is Fortuan's **physics-driven MIDI note generator** for instrument 
    - **Drag inside the black picture** above the keyboard to draw a glowing purple **wall**: balls crossing it kick sideways toward its lower end, changing pitches while keeping their exact bounce timing and loudness. Click any wall to remove it.
 
 Tips:
-- **Acts on MIDI clips:** like [Arpeggiator](arpeggiator.md) and [MIDI Toolkit](midi-toolkit.md), Bouncy Notes transforms notes inside **MIDI clips** (in both 421Thalamus and the web engine). Keys played live on your computer keyboard or MIDI controller go straight to the instrument.
+- **Clips and live keys:** Bouncy Notes works on **MIDI clips** and on keys you play live: hold a key and it bounces.
 - **Exact & repeatable:** every bounce time and random kick is calculated from closed formulas and **Seed** (never frame-rate dependent), so playback, freeze, and export produce bit-identical notes every time.
 - **Duplicate notes suppressed automatically:** if two balls (or harmony notes) land on the exact same pitch and tick, Bouncy Notes emits only one note.
 - **Walls stay when you change presets:** drawn walls are kept when you browse presets so you can test different rhythms and scales against the same wall layout.
@@ -108,7 +108,7 @@ Tips:
 
 ## If it does not sound right
 - **I can't find Bouncy Notes in the Mixer `＋ Add effect` popup:** open the **Effects Browser** panel on the left (under **MIDI**) or use the **Command Palette** to add **Bouncy Notes** to an instrument track.
-- **I play keys on my MIDI keyboard and nothing bounces:** Bouncy Notes processes notes inside **MIDI clips**, not live keyboard input. Record or draw notes into a clip and press **Play**.
+- **I play keys on my MIDI keyboard and nothing bounces:** hold the key a little longer, the bounces play while it is held, and check that Bouncy Notes is on (`⏻`) on the track you are playing.
 - **In `Free (gravity)` mode, the first note sounds late:** a ball in Free mode has to fall from the top of the canvas before its first bounce lands. Turn **Thru** on (on the **Notes** tab) to hear your clip note immediately on the beat, or switch **Rhythm** to a note length (balls start directly on the keys at beat `0`).
 - **Turning `Gravity`, `Friction`, or `Vel fade` didn't change the sound:** when **Rhythm** is locked to a note length, **Gravity** is solved automatically from the rhythm. Likewise, when **Bounce** is **`Steady`**, **`Halving`**, or **`Two thirds`**, **Friction** is overridden by that fixed ratio — and in **`Steady`** mode, because every bounce lands at identical speed, **Vel fade** has no fade to apply (switch **Bounce** to **`By friction`** if you want synced bounces that gradually soften).
 - **`Next balls` didn't do anything:** **Next balls** requires **Auto** checked, a clip note held longer than **Interval** (so a 2nd/3rd/4th ball is actually dropped), and **Rhythm** set to a note length rather than `Free (gravity)`.

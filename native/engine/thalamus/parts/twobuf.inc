@@ -37,6 +37,7 @@ static void tbWorker() {
             const int k = E.tbRetK.load(std::memory_order_relaxed); bool ok = k >= 0 && k < (int)N && live[k] && !clo[k];
             if (ok) for (auto& c : g->nodes[k].in) if (live[c.from]) { ok = false; break; }
             if (ok) for (auto& kk : g->nodes[k].keys) if (live[kk.second]) { ok = false; break; }
+            if (ok) for (size_t n = 0; n < N && ok; n++) if (live[n]) for (auto& kk : g->nodes[n].keys) if (kk.second == k && g->nodes[n].keyPre(kk.first)) { ok = false; break; }   // a live sidechain listens before this one's fader
             if (ok) { live[k] = 0; E.tbRetOk.store((long long)w, std::memory_order_release); E.tbReturns++; }
         }
         applyParamsOwn(g, true, live.data());

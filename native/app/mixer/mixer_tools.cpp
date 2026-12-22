@@ -8,6 +8,7 @@
 #include <cstdio>
 
 #include "arrange/arrange.h"
+#include "devices/track_pick.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPathEffect.h"
@@ -479,6 +480,7 @@ namespace {
 class RoutingMap : public View {
  public:
   explicit RoutingMap(MixerPanel* P) : fP(P) { width(720).height(470); }
+  std::string describe() const override { return "Routing map, " + std::to_string(links) + (links == 1 ? " sidechain" : " sidechains"); }
   struct Box { int track; SkRect r; };
   void place() {
     fBoxes.clear();
@@ -531,6 +533,31 @@ class RoutingMap : public View {
         c->drawPath(q, dp);
       }
     }
+    // sidechains: a dotted amber line from the track a device listens to, its dot at the listening track
+    const Value tracks = S->value().get("tracks");
+    links = 0;
+    for (auto& b : fBoxes) {
+      if (b.track < 0) continue;
+      for (auto& src : dev::sidechainsOf(tracks.at((size_t)b.track))) {
+        const int from = S->trackIndex(src);  // a track that is gone has no line (-1 would be the Master's box)
+        const Box* f = from < 0 ? nullptr : boxOf(from);
+        if (!f) continue;
+        const bool same = f->r.left() == b.r.left(), back = f->r.left() > b.r.left();  // back: from a group to a track on its left
+        const SkPoint a{back ? f->r.left() : f->r.right(), f->r.centerY() + 4};
+        const SkPoint z{same ? b.r.right() : f->r.left() < b.r.left() ? b.r.left() : b.r.right(), b.r.centerY() + 4};
+        const float bend = same ? std::min(90.f, 24 + std::fabs(a.y() - z.y()) * 0.3f) : 50;
+        SkPath q;
+        q.moveTo(a);
+        q.cubicTo(a.x() + (back ? -bend : bend), a.y(), z.x() + (z.x() == b.r.left() ? -bend : bend), z.y(), z.x(), z.y());
+        SkPaint dp = strokeP(kKeyCol, 1.4f);
+        const SkScalar iv[] = {1.5f, 3.5f};
+        dp.setStrokeCap(SkPaint::kRound_Cap);
+        dp.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(iv, 2), 0));
+        c->drawPath(q, dp);
+        c->drawCircle(z.x(), z.y(), 3, fillP(kKeyCol));
+        ++links;
+      }
+    }
     for (auto& b : fBoxes) {
       SkColor col = b.track < 0 ? th.accent : S->tracks[b.track].color;
       bool hot = fDragFrom >= 0 && b.r.contains(fAt.x(), fAt.y());
@@ -574,7 +601,8 @@ class RoutingMap : public View {
     }
     return true;
   }
-  int moves = 0;
+  int moves = 0, links = 0;
+  static constexpr SkColor kKeyCol = 0xfff5b84c;
   std::vector<Box> fBoxes;
 
  private:
@@ -588,7 +616,7 @@ class RoutingMap : public View {
 View* MixerPanel::openRouting() {
   if (!window() || !song()) return nullptr;
   ToolWin w = makeWin(*window(), "Routing map", 740, nullptr);
-  w.body->add<Label>("Lines: where each track goes. Dashed: sends. Drag a track onto a group, a return or the Master to re-route it.", 1, Label::Mut)->width(720);
+  w.body->add<Label>("Lines: where each track goes. Dashed: sends. Dotted amber: sidechains, the dot is the track that listens. Drag a track onto a group, a return or the Master to re-route it.", 1, Label::Mut)->width(720);
   w.body->add<RoutingMap>(this);
   lastLayer = w.root;
   return w.root;
