@@ -93,7 +93,7 @@ static std::string openDevice(const Msg& m) {
     std::string notes, err;
     if (want != E.dev) stopRamp();
     closeDeviceLocked(want != E.dev || !m.flag("exclusive"));
-    E.dev = want; E.fallback = m.flag("fallback", true);
+    E.dev = want; E.devGone = false; E.fallback = m.flag("fallback", true);
     DeviceInfo before = deviceInfo(want);
     if (before.outChannels < 1) return "\"ok\":false,\"error\":\"this device has no outputs\"";
     if (m.flag("exclusive") && !E.hog) { int owner = -1; std::string e; bool ok = setHog(want, true, owner, e); E.hog = ok; if (!ok) notes += "exclusive use not taken (" + (e.empty() ? "held by process " + std::to_string(owner) : e) + "); "; }
@@ -238,6 +238,7 @@ static void onWatch(void*, const char* what, uint32_t dev) {
     else if (w == "default-output") { say("{\"ev\":\"default-output\",\"id\":" + std::to_string(defaultOutputDevice()) + ",\"name\":" + jstr(deviceInfo(defaultOutputDevice()).name) + "}"); }
     else if (w == "devices" || w == "alive") {
         bool here = false; for (auto& d : listDevices()) if (d.id == E.dev) here = true;
+        E.devGone = !here && E.dev != 0;
         say(std::string("{\"ev\":\"devices\",\"ourDeviceStillThere\":") + tf(here || !E.dev) + "}");
     }
     (void)dev;

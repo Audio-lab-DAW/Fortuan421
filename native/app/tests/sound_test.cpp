@@ -1,0 +1,292 @@
+// Fortuan Native: Settings > Audio in the running app, clicked with the pointer, with 421Thalamus playing on the null device
+// (Linux: a pretend sound card with 4 outputs whose input is a cable from its output, 10 ms longer than it reports).
+//   fortuan_native_sound_test --out DIR   (exit code 0 = every check passed; PNGs of the page go to DIR)
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <thread>
+
+#include "core/app_core.h"
+#include "core/sound_page.h"
+#include "frame/frame.h"
+#include "frame/settings.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "platform/fontmgr.h"
+#include "song/engine.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using namespace fn::frame;
+using fn::ui::View;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  std::atomic<bool> ready{false};
+  void wakeFromThread() override { ready = true; }
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1280, 900, SkColorSpace::MakeSRGB()));
+  std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+  int frames = 0;
+  double now() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); }
+  // the real clock: the engine plays in real time beside it
+  bool until(double s, const std::function<bool()>& done) {
+    for (const double end = now() + s; now() < end;) {
+      if (host.ready.exchange(false)) app->engineReady();  // as the platforms do: a message, no frame
+      if (app->needsFrame(now())) { app->draw(surf->getCanvas(), 1280, 900, 1, now()); app->frameDone({2.0, -1, 16}); ++frames; }
+      if (done()) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(8));
+    }
+    return done();
+  }
+  void run(double s) { until(s, [] { return false; }); }
+  void shot(const std::string& file) {
+    run(0.3);
+    app->draw(surf->getCanvas(), 1280, 900, 1, now(), true);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f(file.c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
+  View* find(View* v, const std::function<bool(View*)>& is) {
+    if (v->hidden()) return nullptr;
+    if (is(v)) return v;
+    for (auto& k : v->children()) if (View* f = find(k.get(), is)) return f;
+    return nullptr;
+  }
+  View* named(const std::string& t, View* in = nullptr) {
+    auto is = [&](View* v) { return v->describe() == t; };
+    if (in) return find(in, is);
+    auto ls = app->ui().layers();
+    for (auto it = ls.rbegin(); it != ls.rend(); ++it) if (View* f = find(*it, is)) return f;
+    return nullptr;
+  }
+  bool click(View* v) {
+    if (!v) return false;
+    const SkRect b = v->winRect();
+    app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
+    app->pointer({PointerEvent::Down, b.centerX(), b.centerY(), 0, 1, 0});
+    app->pointer({PointerEvent::Up, b.centerX(), b.centerY(), 0, 1, 0});
+    return true;
+  }
+  // the button on the right of a settings row, found by the row's label (searched for, so it is in sight)
+  View* rowButton(const std::string& label, size_t k = 0) {
+    app->ui().closeLayer(app->ui().layers().back());
+    openSettings(app->ui(), app->frame().prefs, [this](const std::string& id) { app->frame().cmds.run(id); }, "", label);
+    run(0.1);
+    View* row = nullptr;
+    auto ls = app->ui().layers();
+    find(ls.back(), [&](View* v) { if (v->describe() == label && v->children().size() == 3) row = v; return row != nullptr; });
+    return row ? row->children()[2]->children()[k].get() : nullptr;
+  }
+  Json ask(const std::string& line) {
+    auto a = std::make_shared<std::string>();
+    app->arrangement()->engine().send(line, [a](const std::string& r) { *a = r; });
+    until(5, [&] { return !a->empty(); });
+    return Json::parse(*a);
+  }
+  void page() { openSettings(app->ui(), app->frame().prefs, [this](const std::string& id) { app->frame().cmds.run(id); }, "audio"); run(1.2); }
+};
+void env(const char* k, const char* v) {
+#ifdef _WIN32
+  _putenv_s(k, v);
+#else
+  setenv(k, v, 1);
+#endif
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "sound-out";
+  for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--out") out = argv[i + 1];
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  out = fs::absolute(out).string();
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  env("AL_NULL_OUT_CH", "4");
+  env("AL_NULL_EXTRA_DELAY", "480");
+  song::useThalamus();
+  Rig r;
+  r.host.dir = out + "/state";
+  r.app = std::make_unique<AppCore>(r.host, 0, false);
+  auto& P = r.app->frame().prefs;
+  auto* A = r.app->arrangement();
+  auto& live = settingLive();
+  auto text = [&](const char* id) { return live[id].value(); };
+  r.app->newSong("");
+  check(r.until(20, [&] { return A->stats.loadOk; }), "421Thalamus plays an empty song");
+
+  auto drawn = [&] { return (long long)r.app->ui().stats().framesDrawn; };
+  r.run(2);
+  const long long rest0 = drawn();
+  r.run(2);
+  const long long rest = drawn() - rest0;  // what the app draws at rest without the page
+  check(!r.app->needsFrame(r.now()), "At rest the display clock stops");
+  bool heard = false;
+  const int asleep = r.frames;
+  A->engine().send("{\"cmd\":\"running\"}", [&](const std::string&) { heard = true; });
+  check(r.until(2, [&] { return heard; }) && r.frames == asleep, "The engine's answer arrives at rest without a frame");
+  r.page();
+  const bool known = r.until(3, [&] { return text("audio.nowRate").find("kHz") != std::string::npos; });
+  check(known, "Running now: " + text("audio.nowDevice") + "; " + text("audio.nowRate") + "; delay " + text("audio.nowDelay") + "; dropouts " + text("audio.nowDrops"));
+  check(r.named(text("audio.nowRate")) != nullptr, "Running now: the page shows it");
+  check(settingChoices()["audio.output"].size() == 3 && settingChoices()["audio.outPair"].size() == 2, "The lists hold 2 outputs and the pairs 1 + 2 and 3 + 4");
+  r.shot(out + "/audio.png");
+  const long long d0 = drawn();
+  r.run(2);
+  check(drawn() - d0 <= rest + 8, "The page rests between its read-outs (" + std::to_string(drawn() - d0) + " drawn frames in 2 s, " + std::to_string(rest) + " without it)");
+
+  // the test tone: a click plays it, its rows change it, closing the window ends it
+  check(r.click(r.rowButton("Test tone")) && r.app->sound()->tone(), "Test tone: a click on Play plays it");
+  r.run(0.4);
+  Json s;
+  P.set("audio.toneKind", Json("pink"));
+  r.run(0.2);
+  r.app->ui().closeLayer(r.app->ui().layers().back());
+  r.run(0.2);
+  check(!r.app->sound()->tone(), "Test tone: it ends with the window");
+
+  // the measured delay
+  r.page();
+  check(r.click(r.rowButton("Measure the delay")) && r.app->sound()->measuring(), "Measure the delay: it starts");
+  const bool ended = r.until(8, [&] { return !r.app->sound()->measuring(); });
+  check(ended, "Measure the delay: it ends. " + live["audio.measure"].hint());
+  r.run(0.8);
+  check(live["audio.useMeasured"].button().rfind("Use 9.", 0) == 0 || live["audio.useMeasured"].button().rfind("Use 10", 0) == 0, "The 10 ms the card does not report are found: " + live["audio.useMeasured"].button());
+  r.click(r.rowButton("Use what was measured"));
+  check(std::fabs(P.number("audio.recOffset") - 10) < 1.1, "Use what was measured sets the recording delay");
+  r.shot(out + "/audio-measured.png");
+
+  // the rows reach the engine
+  P.set("audio.outPair", Json("1"));
+  s = r.ask("{\"cmd\":\"running\"}");
+  check(s.getNum("outFirst") == 3, "Output channels 3 + 4");
+  P.set("audio.balance", Json(-50.0)); P.set("audio.dcBlock", Json(true)); P.set("audio.ceiling", Json("-6"));
+  s = r.ask("{\"cmd\":\"listen\",\"mode\":\"stereo\",\"bal\":-50,\"dc\":true,\"ceil\":-6}");
+  const double want = s.getNum("word");
+  A->engine().send("{\"cmd\":\"listen\"}", nullptr);
+  P.set("audio.balance", Json(-49.0)); P.set("audio.balance", Json(-50.0));
+  s = r.ask("{\"cmd\":\"listenstate\"}");
+  check(s.getNum("word") == want && s.getNum("ceil") == -600, "Balance, DC and the limiter's level reach the listening stage");
+
+  // the restart: the song is there again and plays on
+  A->play(0);
+  r.run(0.5);
+  const int loads = A->stats.loads;
+  r.app->frame().cmds.run("audio.restartEngine");
+  check(r.until(10, [&] { return A->stats.loads > loads && A->playing() && A->beatNow() > 1.2; }), "Restart the audio engine: the song plays on");
+  s = r.ask("{\"cmd\":\"running\"}");
+  check(s.find("open") && s.find("open")->boolean() && s.getNum("rate") == s.getNum("songRate"), "Restart the audio engine: the output is open, the song has its rate");
+
+  // the computer's default output and rate change under it
+  P.reset("audio.output");
+  r.ask("{\"cmd\":\"null\",\"change\":\"default\",\"id\":2}");
+  check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-2"; }), "System default: it follows the computer to another output");
+  r.run(0.5);
+  r.ask("{\"cmd\":\"null\",\"change\":\"rate\",\"value\":96000,\"id\":2}");
+  check(r.until(8, [&] { Json j = r.ask("{\"cmd\":\"running\"}"); return j.getNum("rate") == 96000 && j.getNum("songRate") == 96000; }), "Another program sets 96 kHz: the song follows, at its own speed");
+  check(A->playing(), "It plays all along");
+
+  // the setups: each keeps its own output
+  r.ask("{\"cmd\":\"null\",\"change\":\"rate\",\"value\":48000,\"id\":2}");
+  P.set("audio.output", Json("al-null-1"));
+  r.run(0.5);
+  r.page();
+  check(r.click(r.rowButton("Setup in use", 1)) && P.text("audio.setup") == "rec" && P.text("audio.output") == "al-null-1", "Recording setup: a click switches to it");
+  P.set("audio.output", Json("al-null-2"));
+  P.set("audio.setup", Json("listen"));
+  check(P.text("audio.output") == "al-null-1", "Listening setup: its own output is back");
+  P.set("audio.setup", Json("rec"));
+  check(P.text("audio.output") == "al-null-2" && r.until(3, [&] { return r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-2"; }), "Recording setup: it kept the output chosen in it, and the sound goes there");
+  P.set("audio.setup", Json("listen"));
+  r.run(0.5);
+  r.shot(out + "/audio-setups.png");
+  r.app->ui().closeLayer(r.app->ui().topLayer());
+
+  // unplugged: it stops and asks; back: it is there again; the other choices
+  auto level = [&] { return r.ask("{\"cmd\":\"outlevel\",\"peek\":true}").getNum("now", -1); };
+  const std::string pull = "{\"cmd\":\"null\",\"change\":\"unplug\",\"id\":1}", plug = "{\"cmd\":\"null\",\"change\":\"plug\",\"id\":1}";
+  A->play(0);
+  r.run(0.4);
+  r.ask(pull);
+  check(r.until(3, [&] { return !A->playing(); }), "Unplugged: playback stops");
+  r.run(0.3);
+  check(r.named("Play through AudioLab null output 2") && r.named("Wait for it"), "Unplugged: it asks");
+  r.shot(out + "/unplugged.png");
+  r.ask(plug);
+  check(r.until(3, [&] { return !r.named("Wait for it") && r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-1"; }) && !A->playing(), "Back again: the sound is on it, still stopped");
+  r.ask(pull);
+  r.until(3, [&] { return r.named("Wait for it") != nullptr; });
+  r.run(0.3);
+  r.click(r.named("Play through AudioLab null output 2"));
+  check(P.text("audio.output") == "al-null-2" && r.until(3, [&] { return r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-2"; }), "Unplugged: a click plays through the other output");
+  r.ask(plug);
+  r.run(0.5);
+  P.set("audio.output", Json("al-null-1"));
+  P.set("audio.unplug", Json("keep"));
+  A->play(0);
+  r.run(0.4);
+  r.ask(pull);
+  check(r.until(3, [&] { return r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-2"; }) && A->playing(), "Unplugged, keep playing: it goes on through the default output");
+  r.ask(plug);
+  check(r.until(3, [&] { return r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-1"; }), "Keep playing: back on the chosen output when it is there again");
+
+  // a device Fortuan never played through starts at 20 %
+  r.ask("{\"cmd\":\"null\",\"change\":\"reuid\",\"value\":5,\"id\":2}");
+  r.run(0.6);
+  P.set("audio.output", Json("al-null-2-port5"));
+  r.run(2);
+  check(std::fabs(level() - 0.2) < 0.01 && r.app->sound()->quietStart() && r.named("Normal level"), "A new device starts at 20 % and says so");
+  r.click(r.named("Normal level"));
+  r.run(2);
+  check(level() == 1 && !r.app->sound()->quietStart(), "Normal level");
+  P.set("audio.output", Json("al-null-1"));
+  r.run(2);
+  P.set("audio.output", Json("al-null-2-port5"));
+  r.run(2);
+  check(level() == 1, "The second time it is known: full level");
+
+  // a headset in call mode
+  P.set("audio.output", Json("al-null-2-port5"));
+  r.ask("{\"cmd\":\"null\",\"change\":\"rate\",\"value\":16000,\"id\":1}");
+  r.run(0.3);
+  P.set("audio.output", Json("al-null-1"));
+  check(r.until(3, [&] { return r.named("It is fine") != nullptr; }), "Check the output device: 16 kHz is said, with a better output");
+  r.click(r.named("It is fine"));
+  r.run(0.3);
+
+  r.app->frame().cmds.run("audio.panic");
+  r.run(0.3);
+  check(!A->playing() && r.ask("{\"cmd\":\"status\"}").getNum("hushes") >= 1, "Stop all sound");
+  r.app.reset();
+  std::printf("%d failed\n", gFails);
+  return gFails ? 1 : 0;
+}

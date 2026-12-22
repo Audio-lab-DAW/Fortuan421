@@ -542,6 +542,12 @@ static al::np::CountIn NPC;   // task NP 29
 #include "../mix/pv_preview.h"   // task NGP2: one-shot previews (Sample browser, spectral Hear) over what the device plays
 static al::pv::Preview PVW;
 static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
+#include "../mix/np_sound.h"   // Settings > Audio: the test tone, the delay measurement, the output's starting level
+static al::np::Tone NPT;
+static al::np::OutLevel NPO;
+static al::np::RoundTrip NPX;
+static std::thread gTripThread;
+static std::atomic<double> gRecOffMs{0};   // Settings > Audio: takes land this much earlier (below 0: later)
 #include "../mix/np_sync.h"   // task NGP8: MIDI clock and time code out (np_sync.h), sample-timed on the device's thread
 // the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)
 struct SyncOutRing {

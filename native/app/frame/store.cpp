@@ -72,6 +72,12 @@ std::vector<std::string> Prefs::changedIds() const {
   return r;
 }
 
+std::vector<std::string> Prefs::definedIds() const {
+  std::vector<std::string> r;
+  for (auto& kv : fDefs) r.push_back(kv.first);
+  return r;
+}
+
 int Prefs::observe(std::function<void(const std::string&)> f) {
   fObs.emplace_back(fNext, std::move(f));
   return fNext++;

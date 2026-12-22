@@ -81,7 +81,7 @@ class ThalEngine : public Engine {
         thal::command("{\"cmd\":\"meters\",\"on\":true}");
       }
       std::lock_guard<std::mutex> g(fM);
-      fUi.push_back([this, map, done, ok, res] {
+      toUi([this, map, done, ok, res] {
         if (ok && map != fHeard) {  // task RST-A: other tempo changes: the same song beat is at another place on the line
           const bool pl = playing();
           const double b = pl ? fSongBeat : 0;
@@ -101,7 +101,7 @@ class ThalEngine : public Engine {
       std::string o;
       if (fOpen) o = openChosen();  // else the first load opens it
       std::lock_guard<std::mutex> g(fM);
-      if (done) fUi.push_back([done, ok = (!fOpen || o.rfind("\"ok\":true", 0) == 0) && fCardError.empty(), e = fCardError.empty() ? o : fCardError] { done(ok, ok ? "" : e); });
+      if (done) toUi([done, ok = (!fOpen || o.rfind("\"ok\":true", 0) == 0) && fCardError.empty(), e = fCardError.empty() ? o : fCardError] { done(ok, ok ? "" : e); });
     });
   }
   bool loading() const override { return fLoading; }
@@ -244,6 +244,7 @@ class ThalEngine : public Engine {
     return std::max(pct(l.renderNs - p.renderNs, l.frames - p.frames), pct(l.aheadNs - p.aheadNs, l.aheadFrames - p.aheadFrames));
   }
   long long dropouts() override { return (long long)thal::load().overloads; }
+  void whenReady(std::function<void()> ready) override { std::lock_guard<std::mutex> g(fM); fReady = std::move(ready); }
   void poll() override {
     std::deque<std::function<void()>> ui;
     { std::lock_guard<std::mutex> g(fM); ui.swap(fUi); }
@@ -414,14 +415,20 @@ class ThalEngine : public Engine {
       if (it == fWait.end()) return;
       auto d = std::move(it->second);
       fWait.erase(it);
-      fUi.push_back([d, l] { d(l); });
+      toUi([d, l] { d(l); });
       return;
     }
     if (l.rfind("{\"ev\":\"editor\"", 0) == 0 || l.rfind("{\"ev\":\"plug", 0) == 0) {
       std::lock_guard<std::mutex> g(fM);
-      fUi.push_back([this, l] { if (onEvent) onEvent(l); });
+      toUi([this, l] { if (onEvent) onEvent(l); });
       return;
     }
+    for (const char* k : {"devices", "default-output", "rate", "buffer", "roundtrip"})
+      if (l.rfind(std::string("{\"ev\":\"") + k + "\"", 0) == 0) {
+        std::lock_guard<std::mutex> g(fM);
+        toUi([this, l] { if (onDevice) onDevice(l); });
+        return;
+      }
     if (l.rfind("{\"ev\":\"meters\"", 0) != 0) return;
     std::vector<float> t;
     size_t i = arrayAt(l, "\"t\":[");
@@ -501,6 +508,11 @@ class ThalEngine : public Engine {
   bool fOpen = false;
   std::mutex fM;
   std::deque<std::function<void()>> fUi;  // to run on the UI thread at the next poll()
+  std::function<void()> fReady;           // tells the UI thread that fUi is no longer empty (whenReady)
+  void toUi(std::function<void()> f) {    // with fM held
+    fUi.push_back(std::move(f));
+    if (fUi.size() == 1 && fReady) fReady();
+  }
   std::map<long long, std::function<void(const std::string&)>> fWait;
   long long fReq = 0;
   std::mutex fJobM;

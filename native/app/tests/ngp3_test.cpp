@@ -295,6 +295,8 @@ int main(int argc, char** argv) {
   P.set("look.zoom", frame::Json(1.0));
   host.nextOpen = {out + "/mine.json"};
   R.run("customise.open");
+  check(std::fabs(P.number("look.zoom") - 1.0) < 1e-9, "Open a customisations file: a question first, nothing has changed yet");
+  { KeyEvent yes; yes.key = Key::Enter; app->key(yes); }
   check(std::fabs(P.number("look.zoom") - 1.1) < 1e-9, "Customisations saved to a file and opened again");
   const bool l0 = app->ui().theme().light;
   R.run("view.lightMode");
