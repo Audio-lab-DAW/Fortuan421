@@ -2022,7 +2022,25 @@ int main(int argc, char** argv) {
       settle(0.5);
       R->velLane = true; R->setWave(3); R->refreshBar();
       settle(0.2);
-      check(C->waveBtn().isEmpty() && C->waveDrawn == 0 && !C->viewBtn().isEmpty() && C->viewBtn().right() <= ui::PrCanvas::KEYW, "in the clip the velocity button sits under the Velocity switch, the wave button stays in the window");
+      check(C->waveBtn().isEmpty() && C->waveDrawn == 0, "in the clip the wave button stays in the window");
+      {
+        const float KW = ui::PrCanvas::KEYW;
+        const SkRect o = C->velBtn(), vb2 = C->viewBtn(), cw2 = C->winRect();
+        check(!vb2.isEmpty() && o.left() >= KW && vb2.left() >= o.right() && o.top() > C->gridBottom() + 5, "in the clip the velocity buttons sit in the lane, right of the keys");
+        shot2("in-clip-velocity-open");
+        click(cw2.left() + o.centerX(), cw2.top() + o.centerY());
+        const SkRect h = C->velBtn();
+        check(!R->velLane && C->viewBtn().isEmpty() && h.left() >= KW && h.bottom() <= C->gridBottom(), "a click hides the lane, Velocity stays right of the keys");
+        shot2("in-clip-velocity-hidden");
+        const size_t n = R->notes.size();
+        const float ky = C->winRect().top() + C->gridBottom() - 6;
+        press(C->winRect().left() + 20, ky);
+        check(C->pressedKey >= 0 && !R->velLane, "the lowest key can be played, nothing lies over it");
+        release(C->winRect().left() + 20, ky);
+        click(C->winRect().left() + h.centerX(), C->winRect().top() + h.centerY());
+        check(R->velLane && R->notes.size() == n, "and a click on Velocity shows the lane again");
+        settle(0.1);
+      }
       shot("in-clip-velocity-wave");
       R->setWave(0);
       R->setHost(host);

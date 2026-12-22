@@ -84,7 +84,7 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - Note editor in clip (`pianoroll/in_clip.cpp`, look shared in `pianoroll/pic_look.h`): the canvas sits on the clip (keys just
   left of it), draws the clip's light name strip with "N notes · B bars", a bar ruler counted from the clip's start with the
   chord lane's names in amber, a frame in the clip colour, Fold (rows with notes only, `PianoRoll::fold`, saved in
-  "pianoroll.state") over the keys and the Velocity toggle under them. The Window pill sits over the clip's top right corner;
+  "pianoroll.state") over the keys and the Velocity toggle right of them (`velBtn`: over the notes, or in the open lane). The Window pill sits over the clip's top right corner;
   the round tool bar (icon tools, snap, root, scale, lock, chords, velocity lane, quantize, link, capture, keyboard
   piano, close) floats under the clip. The overlay is transparent to the pointer outside its parts (`hitSelf`). The docked
   window host keeps its old top bar.

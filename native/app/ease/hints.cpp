@@ -227,6 +227,7 @@ std::string ArrRuler::hintAt(SkPoint p) const {
 std::string PrCanvas::hintAt(SkPoint p) const {
   const bool keys = p.x() < KEYW;
   if (keys && fR->inClip && p.y() < RUL) return "Fold: only the rows that hold notes";
+  if (velBtn().contains(p.x(), p.y())) return std::string(fR->velLane ? "Click: hide the lane" : "Click: show how hard the notes play") + " · Right-click: how velocity is shown";
   if (p.y() < RUL0) return "Click: move the playhead";
   if (p.y() < RUL) return "Chords · Click: hear one · Right-click: menu";
   if (keys) return p.y() < gridBottom() ? "Click: hear the note · Shift: select every note of this pitch" : "";

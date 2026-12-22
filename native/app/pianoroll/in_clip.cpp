@@ -1,6 +1,6 @@
 // Fortuan Native (task WLP stream 5): the note editor inside the clip with the web app's look (the page's PIC design A,
 // pic.css): the clip's own name strip with "N notes · B bars", a bar ruler counted from the clip's start with the chord
-// names in amber, the Fold button over the keys, "Velocity" under them, a thin frame in the clip's colour, the Window pill
+// names in amber, the Fold button over the keys, "Velocity" right of them, a thin frame in the clip's colour, the Window pill
 // over the clip's top right corner and the round tool bar floating under the clip (icon tools, snap, key and scale, lock,
 // chords, velocity, quantize, sound, link, capture, keyboard piano, close). Same PianoRoll state and commands as the
 // window host; only the look and where things sit differ. Drawing stays in the one frame (docs/perf/cpu-rules.md).
@@ -442,20 +442,12 @@ void PrCanvas::drawClipKeys(SkCanvas* c, const Ctx& x, float gb) {
     }
   }
   c->restore();
-  // Fold over the keys (where the ruler is), Velocity under them
+  // Fold over the keys (where the ruler is)
   const SkRect fb = SkRect::MakeLTRB(0, 0, KEYW, RUL);
   c->drawRect(fb, fillP(pageC(0xff15171e)));
   if (fR->fold) c->drawRoundRect(fb.makeInset(4, 7), 6, 6, fillP(pageC(0x29ffd35a)));
   const char* fl = "Fold";
   textAt(c, x, fl, (KEYW - textW(x, fl, 10)) / 2, RUL / 2 + 4, 10, fR->fold ? pageC(kOnInk) : pageC(0xffaab1c0), false, true);
-  const float vy = fR->velLane ? gb : gb - 16;
-  c->drawRect(SkRect::MakeLTRB(0, vy, KEYW, vy + 16), fillP(pageC(0xff15171e)));
-  SkPath chev;
-  const float cx = 7, cy = vy + 8;
-  if (fR->velLane) { chev.moveTo(cx - 3, cy - 1.5f); chev.lineTo(cx, cy + 1.5f); chev.lineTo(cx + 3, cy - 1.5f); }
-  else { chev.moveTo(cx - 3, cy + 1.5f); chev.lineTo(cx, cy - 1.5f); chev.lineTo(cx + 3, cy + 1.5f); }
-  c->drawPath(chev, picStroke(pageC(0xffaab1c0), 1.2f));
-  textAt(c, x, "Velocity", 12, vy + 11.5f, 9, fR->velLane ? pageC(0xffcfd6e6) : pageC(0xffaab1c0), false, true);
   c->drawLine(KEYW - 0.5f, 0, KEYW - 0.5f, bounds().height(), lineP(withAlpha(pageC(0xffffffff), 0.08f)));
 }
 
