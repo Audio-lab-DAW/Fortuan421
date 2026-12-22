@@ -79,7 +79,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   switch (fG) {
     case G::Pan: case G::Hand: return Cursor::Grabbing;
     case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
-    case G::ResizeL: case G::ResizeR: case G::Repeat: case G::Warp: case G::Playhead: return Cursor::SizeH;
+    case G::ResizeL: case G::ResizeR: case G::Repeat: case G::Warp: case G::WarpPiece: case G::Playhead: return Cursor::SizeH;
     case G::FadeIn: case G::FadeOut: case G::FadeCurve: return Cursor::Curve;
     case G::Cut: return Cursor::Scissors;
     case G::Gain: return Cursor::SizeV;

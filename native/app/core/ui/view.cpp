@@ -870,6 +870,7 @@ void Window::updateCursor() {
 void Window::modifiers(uint32_t mods) {
   if (mods == fMods) return;
   fMods = mods;
+  if (View* v = fCapture ? fCapture : fHover; v && View::alive(v)) v->keysChanged(v->toLocal(fPtr), mods);
   updateCursor();
   updateHint();
 }

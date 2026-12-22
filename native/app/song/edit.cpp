@@ -197,6 +197,7 @@ fm::Tx Song::tx(const char* label, bool live) {
   return fStore.begin(label);
 }
 bool Song::done(fm::Tx& t, bool live) {
+  shareWarp(t);    // clips warped together, repeats (song/warp_group.cpp)
   shareLinked(t);  // linked clips follow (song/links.cpp)
   bool ok = t.commit();
   if (live) fLive = true;
@@ -1357,10 +1358,7 @@ bool Song::setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>
     p = plainWarp(tracks[(size_t)ti].clips[(size_t)ci]);
   }
   if (pts || !W.get("pts").isArr() || !W.get("pts").size()) {
-    std::sort(p.begin(), p.end(), [](const WarpPt& a, const WarpPt& b) { return a.s < b.s; });
-    std::vector<Value> a;
-    for (const WarpPt& q : p) { fm::ObjBuilder x; x.set(K("s"), N(q.s)); x.set(K("b"), N(q.b)); a.push_back(x.build()); }
-    W = with(W, "pts", fm::makeArr(std::move(a)));
+    W = with(W, "pts", warpPtsValue(std::move(p)));
   }
   c = warpSwitched(c, with(c, "warp", W), tempo);
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
@@ -1385,7 +1383,7 @@ bool Song::setWarpMode(const std::string& clipId, const std::string& mode) {
   W = with(W, "mp", Str(mode.c_str()));  // picked by hand: an automatic pick never overrides it
   c = with(c, "warp", W);
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
-  if (!t.commit()) return false;
+  if (!done(t, false)) return false;
   if (!tracks[ti].clips[ci].warpOn) return setWarp(clipId, true, nullptr, false);
   return true;
 }

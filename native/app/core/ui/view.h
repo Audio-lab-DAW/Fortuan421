@@ -176,6 +176,7 @@ class View {
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
   virtual bool dragsLayer(SkPoint local) const { return true; }  // false = a press here never moves the window (scroll bars)
   virtual void hoverChanged() { invalidate(); }
+  virtual void keysChanged(SkPoint local, uint32_t mods) {}  // Shift, Cmd or Alt went down or up while the pointer rests on it
   virtual void hoverWithin(bool in) {}           // the pointer came onto this view or anything in it, or left all of it
   virtual void focusChanged() { invalidate(); }
   virtual void themeChanged() {}                 // drop cached text and colours

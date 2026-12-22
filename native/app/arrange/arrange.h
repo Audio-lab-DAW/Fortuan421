@@ -269,6 +269,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void wzFollow(const std::string& clipId);  // the warp view: same, without zoom (Ilja 15 Dec: it only scrolls the clip into view)
   bool fWzSaved = false;
   float wzH = 0;  // the warp view's track height (the page's wfxTallH)
+  float wzHo = 0; // and that of the other clips warped together with it
   // task WLP5e: the warp bar's Snap (the page's UI.wzSnap / UI.wzHits): "song" (the top bar's snap), "1" "0.5" "0.25"
   // "0.125" (beats), "t16" (1/16 triplets), "hits" (only hits on other tracks), "free"; hits = also snap to other tracks' hits
   std::string wzSnap = "song";
@@ -278,6 +279,11 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onWarpPrefs;  // the app keeps them in its settings
   double warpSel = -1;    // the marker last taken in the warp view (its second in the recording): Delete removes it; -1 = none
   bool deleteWarpMarker(const std::string& clipId, double s);  // not the first and last: they hold the clip's ends
+  double wzSnapStep() const;  // the bar's Snap as a grid in beats, 0 = none
+  // the picked audio clips right above each other around `lead`, one a track, five at most; left = how many more are picked there
+  std::vector<std::string> warpRun(const std::string& lead, int* left = nullptr) const;
+  void warpToggle(const std::string& id);    // Cmd-click in the warp view: in or out of the clips warped together
+  bool linkPicked(const std::string& lead);  // they warp together from now on
   double wzSnapBeat(double songBeat, bool free, const std::string& clipId) const;  // a dragged warp marker's song beat
   ArrView fWzView;
   double picFp = 0;   // the ppb of the fit: zoom stays within 0.45x..8x of it while the editor is in the clip (picZoomF)
@@ -938,6 +944,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void tonesChanged();  // Settings: Low, mid and high in waveforms
  private:
   std::set<std::string> fWarpTried;
+  std::map<std::string, std::string> fWarpBuf;  // the recording each clip's last render was made from
   std::shared_ptr<std::atomic<int>> fWarpDone = std::make_shared<std::atomic<int>>(0), fWarpPending = std::make_shared<std::atomic<int>>(0);
  public:
   int warpPending() const { return *fWarpPending; }
@@ -1065,6 +1072,14 @@ class ArrTimeline : public View {
  private:
   sk_sp<SkPicture> wavePicture(int track, int clip, const Theme& th, float pxPerPoint);  // an audio clip on its track, for the zoom on screen
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
+  // Shift in the warp view (Ilja, 13 Dec): the piece between two markers lights up under the pointer and slides with both of them
+  struct WarpPiece { std::string clipId; int k = -1; bool operator==(const WarpPiece&) const = default; } fPiece;  // k = its left marker
+  WarpPiece warpPieceAt(SkPoint p, uint32_t mods) const;
+  void hoverPiece(SkPoint p, uint32_t mods);
+  void drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, float top, float bottom);
+  void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) hoverPiece(p, mods); }
+  void drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r);
+  void warpLines(const song::Clip& k, const SkRect& r, double step, const std::function<void(float, int)>& f) const;
   void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
   struct Pads { double beats; int count; };                 // one Live pad, and how many the page has
   Pads livePads() const;
@@ -1099,7 +1114,7 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line } fG = G::None;
+  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece } fG = G::None;
   song::Song::Repeats fRep;  // the clip or chain whose end is pulled (G::Repeat, G::RepeatL)
   int fSegIdx = -1;
   int fTakeK = -1;                          // the take swiped across, from fB0 to fTakeB

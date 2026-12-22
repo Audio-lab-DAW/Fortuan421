@@ -744,13 +744,14 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     std::vector<MenuItem> edit;
     for (auto& k : own) if (k.label == "Edit audio") edit = k.kids;
     drop(own, "Edit audio");
-    MenuItem& w = m.add("Warp", [ap, A, id, on = c.warpOn] {
+    const size_t run = c.warpOn && !c.wg.empty() ? 1 : A->warpRun(id).size();
+    MenuItem& w = m.add(run > 1 ? "Warp " + std::to_string(run) + " clips together" : "Warp", [ap, A, id, on = c.warpOn && run < 2] {
       song::Song* S = songOf(*ap);
       if (on) {
         if (A->tool == ui::ArrangeScreen::Tool::Warp) A->setTool(ui::ArrangeScreen::Tool::Pointer);
         if (S->setWarp(id, false, nullptr, false)) A->edited();
       } else openWarp(*ap, id);
-    }, c.warpOn ? "Warp off: the clip plays at its own speed" : "Turn warp on and open the warp view inside the clip");
+    }, run > 1 ? "One set of markers for all of them: a marker moved in one moves at the same moment in the others" : c.warpOn ? "Warp off: the clip plays at its own speed" : "Turn warp on and open the warp view inside the clip");
     w.icon = icon(I::Warp);
     w.onOff = true;
     w.checked = c.warpOn;
@@ -885,7 +886,7 @@ void openWarp(AppCore& app, const std::string& id) {
     if (S->clipValue(id).get("warp").get("mp").isStr()) { S->setWarp(id, true, nullptr, false); A->edited(); }
     else if (!warpAuto(app, id)) return;
   }
-  A->select({id}, false);
+  if (A->warpRun(id).size() < 2) A->select({id}, false);  // several clips picked above each other stay picked: they warp together
   showWarpView(A, id);
 }
 
