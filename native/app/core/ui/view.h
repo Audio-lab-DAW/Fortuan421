@@ -299,6 +299,11 @@ class Window {
   void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
   bool hasLayer(const View* v) const;
   View* topLayer() const;
+  // Menus belong to the window they were opened from: it stays open under them, and when it closes they close too (their
+  // entries point into it). menuOwner() = that window for a menu opened now: the one last pressed, null for the main view.
+  View* menuOwner() const;
+  void setMenuOf(View* menu, View* owner);
+  void menuChosen(View* owner) { fPressLayer = owner; }  // the menu closed: a menu its entry opens has the same owner
   View* viewUnder(SkPoint p, const View* skip) const;  // the view at a point of the window as if layer `skip` were not there
   bool dialogOpen() const { for (auto& l : fLayers) if (l.modal) return true; return false; }
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
@@ -364,6 +369,8 @@ class Window {
     std::unique_ptr<View> v;
     SkPoint at;
     bool modal, closeOutside;
+    bool menu = false;     // a menu, opened from the layer `from` (null = the main view)
+    View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr) const;
@@ -410,6 +417,7 @@ class Window {
   uint32_t fHintMods = 0;
   View* fArea = nullptr;
   SkRect fAreaRect = SkRect::MakeEmpty();  // where its outline was drawn last
+  View* fPressLayer = nullptr;  // the layer of the last press; check hasLayer() before use
   View* fMove = nullptr;    // the layer being moved (or pressed on empty space: it moves after 3 points)
   SkPoint fMoveFrom{0, 0}, fMoveAt{0, 0};
   bool fMoving = false;

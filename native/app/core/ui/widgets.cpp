@@ -1047,7 +1047,7 @@ class MenuView : public View {
     leaveHover();
     Window* w = window();
     for (MenuView* m = this; m; m = m->parentMenu)
-      if (!m->parentMenu) { View* stay = View::alive(m->owner) ? m->owner : nullptr; w->closeLayer(m); w->closeLayersAbove(stay); break; }
+      if (!m->parentMenu) { View* stay = View::alive(m->owner) ? m->owner : nullptr; w->closeLayer(m); w->closeLayersAbove(stay); w->menuChosen(stay); break; }
     if (run) run();
   }
   bool key(const KeyEvent& e) override {
@@ -1309,6 +1309,9 @@ void MenuView::openSubmenu(MenuRow* r) {
   Window* w = window();
   float x = me.right() - 4;
   w->openLayer(std::move(v), {x, rr.y() - 4});
+  MenuView* root = this;
+  while (root->parentMenu) root = root->parentMenu;
+  w->setMenuOf(sub, root->owner);
   // no room on the right: open to the left, by the submenu's own width
   YGNodeCalculateLayout(sub->node(), YGUndefined, YGUndefined, YGDirectionLTR);
   const float sw = YGNodeLayoutGetWidth(sub->node());
@@ -1317,6 +1320,7 @@ void MenuView::openSubmenu(MenuRow* r) {
 }  // namespace
 
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from) {
+  if (!from) from = w.menuOwner();
   w.closeLayersAbove(from);
   bool live = false;
   for (auto& it : items) {
@@ -1325,6 +1329,7 @@ View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from) {
   }
   View* v = w.openLayer(std::make_unique<MenuView>(std::move(items), nullptr), at);
   static_cast<MenuView*>(v)->owner = from;
+  w.setMenuOf(v, from);
   if (live) static_cast<MenuView*>(v)->startAtChecked();
   return v;
 }
