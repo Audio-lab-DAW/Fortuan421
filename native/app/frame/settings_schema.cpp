@@ -248,6 +248,7 @@ std::vector<SettingTab> build() {
     A("export.seed", "Seed", "", "New seed", "random reverb dither"),
     H("Extra files and name"),
     T("export.report", "Write a loudness report beside the file", true),
+    T("export.midi", "Also write the song's notes as a MIDI file", false),
     T("export.stems", "Also export stems (one file per track)", false),
     T("export.stemsByGroup", "Stems by group: a group and its tracks in one file", false),
     X("export.fileName", "File name", "{song}", "{song} = the song's name, {date} = today"),

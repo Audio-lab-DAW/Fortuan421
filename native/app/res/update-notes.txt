@@ -1,3 +1,4 @@
+v1.819 The Export window has three large choices on top, Streaming, Club and Archive, and says what may not be meant, like a track on solo. Export again (Cmd+Alt+E) writes the next version with one key. The notes can go out as a MIDI file beside it.
 v1.818 Track presets: right-click a track, Track presets, and save it with its instrument, effects and mixer settings. Add it to any song from the same menu. A group is saved with its tracks.
 v1.815 Look closer: the Visualizer is back (spectrogram, spectrum, waveform and levels of the master; right-click the Map), the change shows while you drag a slider or fader, quiet waves grow under the mouse, and the time stands above the playhead.
 v1.815 Devices show their own modulators inside the device again, the Vector Map modulator is back, and with a device's parameters hidden its controls appear on the picture. An own preset of a Sampler keeps its sample.
