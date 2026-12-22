@@ -1164,7 +1164,7 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
       }
       if (fD.type == "sampler" && ch->k == "mode" && v == "classic") fS.s["loop"] = "1";  // Classic loops by itself
       if (fD.type == "sfx" && ch->k == "kind") fS.nest["pc"] = fS.nest["ac"] = fm::Value();  // a new effect has its own curves
-      if (pads::own(ch->k)) { fS.preset.clear(); pads::typed(fS); }
+      if (pads::own(ch->k)) { fS.preset.clear(); if (ch->k == "pad:chk") pads::store(fS); else pads::typed(fS); }
       sync();
       emit("c:" + ch->k);
     }};

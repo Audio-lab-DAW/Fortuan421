@@ -73,6 +73,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   state keys `pad:tune` ..., written into `inst.pads[psel]`, sent live as `p3.tune`. They have no lanes or modulators.
 - A pad of type `kd` has its own Kick designer: the dock shows it beside the kit as device id `kd` (`DeviceState::pad`), kept in
   `pads[i].k`, sent live as `p3.k.start`. Its bin turns the pad back into a plain kick, its power button is the pad's mute.
+- Choke per pad (`pads[i].chk`, `DrumKit::chokeGroup`): none = only hats stop the open hat, as always; "off" = never; "1".."4" = a
+  group whose pads stop each other in 6 ms. A new choice reloads the scene, like Sound does. Kicks still replace each other.
 - A `smp` pad (Slice to drum pads) plays the song's own audio: `Song::sceneFrom` adds the file (`pads[i].file`; samplers: `sfile`).
 
 ## The microphone for instruments (`devices/voice.h`, `files/voice_in.*`)
