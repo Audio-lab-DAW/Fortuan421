@@ -662,8 +662,8 @@ bool Song::setFold(int track, bool fold) {
   return t.commit();
 }
 
-bool Song::moveTrack(int from, int to, const std::string& grp) {
-  fm::Tx t = fStore.begin("Move track");
+bool Song::moveTrack(int from, int to, const std::string& grp, bool live) {
+  fm::Tx t = tx("Move track", live);
   Value T = t.root().get("tracks");
   if (from < 0 || from >= (int)T.size()) return false;
   std::vector<int> b = block(T, from);
@@ -677,7 +677,14 @@ bool Song::moveTrack(int from, int to, const std::string& grp) {
   moving[0] = grp.empty() ? without(moving[0], "grp") : with(moving[0], "grp", Str(grp));
   rest.insert(rest.begin() + std::clamp(before, 0, (int)rest.size()), moving.begin(), moving.end());
   t.set(tracksP(), fm::makeArr(std::move(rest)));
-  return t.commit();
+  return done(t, live);
+}
+
+bool Song::clearOutput(int track, bool live) {
+  if (track < 0 || track >= (int)tracks.size() || !trackValue(track).find("out")) return false;
+  fm::Tx t = tx("Move track", live);
+  t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)track)}, without(t.root().get("tracks").at(track), "out"));
+  return done(t, live);
 }
 
 bool Song::archiveTrack(int track) {

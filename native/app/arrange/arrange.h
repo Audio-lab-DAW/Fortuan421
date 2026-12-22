@@ -205,6 +205,15 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(int track, double beat)> importAudioAt;  // set by the file services: asks for files, places them there
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
+  // while a track is dragged: how far each row is drawn from its place, and the dragged rows, which are drawn last
+  std::vector<float> rowShift;
+  int heldRow = -1, heldRows = 0;
+  float shiftOf(int row) const { return rowShift.size() + 1 == fRowY.size() ? rowShift[row] : 0; }
+  bool isHeld(int row) const { return heldRow >= 0 && row >= heldRow && row < heldRow + heldRows; }
+  int drawRow(int i) const {
+    const int n = (int)fRowY.size() - 1;
+    return heldRow < 0 || i < heldRow ? i : i < n - heldRows ? i + heldRows : i - (n - heldRows) + heldRow;
+  }
   float rowHeight(int track) const;
   float fTrackScale = 1;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
@@ -407,8 +416,12 @@ class ArrTimeline : public View {
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void dropPictures() { fPics.clear(); }
   // ---- hands.cpp
-  bool tick(double now) override;                      // the glide after a drag of empty space
-  void stopGlide() { fVel = {0, 0}; }
+  bool tick(double now) override;                      // the glide after a drag of empty space, and the wheel's
+  void stopGlide() { fVel = {0, 0}; fWheel = {}; }
+  // the wheel eases out (40 ms) instead of jumping a notch at a time; points, or the log of a zoom factor
+  void wheelPan(float dx, float dy, bool precise);
+  void wheelZoomBy(double f, float x);
+  void wheelHeightBy(double f, float y);
   bool holding() const { return fG == G::Hand || fG == G::Pan || fVel.x() != 0 || fVel.y() != 0; }
   bool cancelHand();
   static double (*handClock)();                        // seconds; the tests put their own clock here
@@ -445,6 +458,12 @@ class ArrTimeline : public View {
   std::vector<std::string> fCopyIds, fCopySrc;
   size_t fSteps0 = 0;
   std::vector<Orig> fOrig;
+  struct Wheel { double x = 0, y = 0, zoom = 0, tall = 0; bool on() const { return x != 0 || y != 0 || zoom != 0 || tall != 0; } } fWheel;
+  double fWheelT = 0;
+  float fWheelX = 0, fWheelY = 0;
+  bool wheelStep(double now);
+  void wheelStart();
+  void tallerAt(double f, float y);
   int fGhost = -1;  // a clip held where it has no track: the row a new track goes to when it is let go
   int ghostRow(SkPoint p) const;
   void drawGhost(SkCanvas* c, const Ctx& x);
@@ -495,13 +514,30 @@ class ArrHeaders : public View {
   SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕
   void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + 18, bounds().width() - 48, laneTopV(track, lane) + 34)); }
-  int dropIndex = -1;  // where a dragged track would land (drawn as a line), -1 = none
-  std::string dropGroup;
+  // ---- track_drag.cpp: a dragged track moves with the hand, the others make room
+  bool tick(double now) override;
+  bool cancelDrag();                 // Esc: everything back where it was
+  bool dragging() const { return fDragTrack >= 0 && fMoved; }
 
  private:
   float laneTopV(int track, int lane) const;
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
+  struct Plan { int at = 0; std::string group; };
+  struct Glide { float from; double t0; };
+  Plan plan(float top, float dx) const;
+  void dragStart(SkPoint p);
+  void dragTo(SkPoint p);
+  void dragEnd(bool keep);
+  bool place(double now);            // the rows' offsets for this moment; true while something still moves
+  std::unordered_map<std::string, Glide> fGlide;
+  std::vector<std::pair<std::string, std::string>> fOrder0;  // id and group of every track before the drag
+  std::string fDragId, fSelId0;
+  SkPoint fDragP{0, 0};
+  float fGrab = 0, fPin = 0;
+  int fDepth0 = 0;
+  bool fStep = false;
+  double fScrollT = 0;
   int fDragTrack = -1, fPanTrack = -1, fVolTrack = -1;
   // the edges of a row change the height (hands.cpp): 1 bottom, -1 top, 0 none
   int edgeAt(SkPoint p, int* track = nullptr, int* lane = nullptr) const;
