@@ -204,7 +204,7 @@ Table copyOf(const Value& inst, const Value& wtu) {
     for (size_t i = 0; i < wtu.size(); ++i)
       if ((long long)number(wtu.at(i).get("k")) == own) { t = read(wtu.at(i)); t.name = cut(t.name + " copy", 28); }
   if (t.frames.empty() && venom(inst)) {
-    const int i = own ? 0 : std::clamp((int)number(inst.get("aw")), 0, 15);
+    const int i = own ? 0 : std::clamp((int)number(inst.get("aw")), -8, 15);
     t = make(builtInTableName(true, std::to_string(i)) + " copy", sound::venomCycles(i));
   } else if (t.frames.empty()) {
     const std::string w = own || inst.get("wt").str().empty() ? "basic" : std::string(inst.get("wt").str());

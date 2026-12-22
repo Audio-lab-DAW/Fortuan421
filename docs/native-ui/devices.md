@@ -46,7 +46,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   "c:k" is a choice; `button` works while it is held (Abduct).
 - A choice with one option that starts with "@" is a button, not a setting: `@type` asks for words, `@setb` keeps the settings as
   State B (`stateB`), `@ab` goes to it and back with Morph. The song never holds these keys.
-- `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Venom, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
+- `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
   shared drawing helpers: `inst_pics_kit.h`). `InstPic` says how a click beside the points behaves (`jump`), what plays while a point is
   held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.
 - The Sampler's Sample list holds the built-in sounds, the song's own audio and "Load a file…" (`DeviceHost::samples`, `loadSample`).
@@ -65,7 +65,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Zones: `inst.npz` = [{f = the song's audio | b = a built-in sample, lo, hi, root, vlo, vhi, name}], `inst.zrr` = "rand" for random turns.
   `Song::sceneJson` adds `file`, so exports hear them too.
 - Tables: the song key `wtu` = [{k, name, a, b}] (`devices/wave_table.h`). Every edit gives a table a new number `k` and repoints the instruments in
-  the same undo step (`Song::setTables`), so nothing keeps an old one. Wavetable plays `wt: "u<k>"`, Venom `aw` / `bw: 16 + k`.
+  the same undo step (`Song::setTables`), so nothing keeps an old one. Wavetable plays `wt: "u<k>"`, Ballistic `aw` / `bw: 16 + k`.
 - Test: `fortuan_native_inst_windows_test` (needs the engine), real clicks in the whole app.
 
 ## Drum kit (`drum_pads.*`)
@@ -195,3 +195,11 @@ device goes to another track.
 
 ## Not done yet
 - The Tuner has no pitch from the engine yet (needle = balance).
+
+## Ballistic (type `venom`, was Venom)
+
+- The id stays `venom` everywhere (song, presets, engine); only the shown name changed.
+- `inst_pics6.cpp` draws it. The picture follows the panel's tab: `DevicePanel::selectTab` calls `setPicTab(id, tab)` and the picture reads `picTab` (FX and Space share one view). A tab in catalog.json can give `w` (the page's width, sections wrap) and a section `row` (dials on one screen).
+- The matrix lives in the state as one number a link: `ms0..15` (source), `mt0..15` (target), `ma0..15` (amount). `DeviceState::read` makes them from the song's lists `ms` / `mt` / `ma`, `instValue` writes both, and the engine takes the numbers through `Instrument::setExtra`, so a dragged amount is sent live like a dial. A number wins over the list.
+- Built-in tables 17 to 24 have the ids -1 to -8, because 16 and up are the song's own tables.
+- A preset first sets every setting back to its default (`DeviceState::apply`), so presets from before the echo and the reverb have them off.

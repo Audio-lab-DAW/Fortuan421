@@ -153,7 +153,7 @@ class DevicesDock : public ui::View {
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
-  std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Venom's Tables
+  std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Ballistic's Tables
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;    // the song's own wavetables (number, name)
   void tablesChanged();  // a table has another name or shape: the instrument on show says so
   std::function<void(const std::string& trackId, int pitch, bool on)> hear;  // a click in an instrument's picture plays it

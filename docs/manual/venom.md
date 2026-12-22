@@ -1,5 +1,7 @@
 # Venom: a plain-language guide
 
+> **Venom is now called Ballistic.** This page describes the old web app's Venom and is kept as history. The current guide is [Ballistic](ballistic.md).
+
 Venom is Fortuan's flagship **dual-oscillator wavetable synthesizer** built for dubstep growls, neuro reeses, wide supersaw leads, psytrance lines, acid squelches, plucks, pads, and sound effects. It pairs **two independent 16-frame scanning wavetable oscillators** (each with up to **16 stereo unison voices**, **9 warp modes**, and audio-rate **cross-FM**), a dedicated **Sub** and **Noise** generator, a **2× oversampled multimode Filter**, **4 ADSR envelopes**, **2 syncable LFOs**, a drawable **MSEG**, **4 auto-labelled Macros**, a **16-slot Mod Matrix**, and a built-in **2× oversampled Distortion, Chorus, Width, and Mono bass** effects rack. Venom runs with **zero latency** in both **421Thalamus** and the **web engine**, ships with **72 built-in presets**, and lives at the top of **Synths** in the **Instruments** browser.
 
 *(For a streamlined single-oscillator wavetable synth that shares custom **`Tables…`** with Venom, see [Wavetable](wavetable.md); for a dedicated vowel-mouth bass synth, see [Growl](growl.md); for classic layered supersaws and pads, see [Plant](plant.md); for dedicated sub or psytrance bass, see [Sub](sub.md), [Psy Bass](psy-bass.md), and [Acid](acid.md); for extra space or rhythmic pumping after Venom, see [Hall](hall.md), [Echo delay](echo-delay.md), and [Ducker](ducker.md).)*

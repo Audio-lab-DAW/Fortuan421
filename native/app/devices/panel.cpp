@@ -885,6 +885,7 @@ void DevicePanel::build() {
     if (k.rfind("menu:", 0) == 0) {
       const SkRect r = fPic->winRect();
       if (const ChoiceDef* ch = fD.choice(k.substr(5))) choiceMenu(ch, {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
+      else if (fD.type == "venom") linkMenu(k.substr(5), {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
       return;
     }
     if (fPic->inst() && !fS.preset.empty()) fS.preset.clear();
@@ -982,6 +983,7 @@ void DevicePanel::build() {
   for (auto& t : fD.tabs) {
     View* page = pagesIn->add<View>();
     page->row().wrap().gap(6).alignItems(0);
+    if (t.width > 0) page->width(t.width);
     if (fD.inst && fD.type == "cortex" && &t == &fD.tabs.front()) buildMic(page);
     for (auto& s : t.sections) {
       View* sec = page->add<View>();
@@ -994,12 +996,13 @@ void DevicePanel::build() {
       View* dialsCol = bodyRow->add<View>();
       dialsCol->gap(3);
       // dials in rows of 6 on one lit screen per row
-      for (size_t i = 0; i < ps.size(); i += 6) {
+      const size_t per = (size_t)s.perRow;
+      for (size_t i = 0; i < ps.size(); i += per) {
         DialRow* row = dialsCol->add<DialRow>();
         row->row().padding(4, 4).gap(2);
-        for (size_t j = i; j < std::min(ps.size(), i + 6); ++j) {
+        for (size_t j = i; j < std::min(ps.size(), i + per); ++j) {
           const ParamDef* q = ps[j];
-          Dial* d = row->addDial(q->label, fD.color, ps.size() > 6 ? 28 : 32);
+          Dial* d = row->addDial(q->label, fD.color, ps.size() > per ? 28 : 32);
           d->defaultValue = (float)q->toNorm(q->def);
           d->bipolar = q->lo < 0 && q->hi > 0;
           d->format = [q](float t) { return q->format(q->fromNorm(t)); };
@@ -1133,7 +1136,7 @@ void DevicePanel::setDelay(double ms) {
 }
 
 const std::string kStar = "\xE2\x98\x85 ";
-// Wavetable and Venom also play the song's own tables: "u<number>" in Wavetable, 16 + the number in Venom
+// Wavetable and Ballistic also play the song's own tables: "u<number>" in Wavetable, 16 + the number in Ballistic
 bool DevicePanel::tableChoice(const std::string& k) const {
   return fD.inst && ((fD.type == "wtab" && k == "wt") || (fD.type == "venom" && (k == "aw" || k == "bw")));
 }
@@ -1176,6 +1179,31 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
     }};
     m.check = true;
     m.checked = (ch->presets() ? fS.preset : fS.s[ch->k]) == v;
+    items.push_back(m);
+  }
+  openMenu(*window(), items, at);
+}
+
+// Ballistic's matrix: the list of sources ("msN") or targets ("mtN") of one link
+void DevicePanel::linkMenu(const std::string& key, SkPoint at) {
+  if (key.size() < 3 || !window()) return;
+  const bool source = key[1] == 's';
+  const std::string n = key.substr(2);
+  std::vector<ui::MenuItem> items;
+  const int now = (int)fS.v["m" + std::string(source ? "s" : "t") + n];
+  for (int i = 0; i < (source ? 15 : 21); ++i) {
+    ui::MenuItem m{i ? (source ? ballisticSource(i) : ballisticTarget(i)) : "None", [this, key, n, source, i] {
+      fS.v[key] = i;
+      const bool whole = fS.v["ms" + n] >= 1 && fS.v["mt" + n] >= 1;
+      if (whole && fS.v["ma" + n] == 0) { fS.v["ma" + n] = .5; emit("ma" + n); }  // a new link does something at once
+      fS.preset.clear();
+      sync();
+      emit(key);
+      if (!source && i == 0) return;
+      if (source && i && fS.v["mt" + n] < 1) fPic->onTouch("menu:mt" + n);  // a source alone does nothing: its target next
+    }};
+    m.check = true;
+    m.checked = i == now;
     items.push_back(m);
   }
   openMenu(*window(), items, at);
@@ -1709,6 +1737,10 @@ void DevicePanel::selectTab(int i) {
   for (int k = 0; k < (int)fPages.size(); ++k) fPages[k]->setHidden(k != fTab);
   for (int k = 0; k < (int)fTabBtns.size(); ++k) fTabBtns[k]->setOn(k == fTab);
   if (fRcMap >= 0 && fRc) fRc->parent()->invalidate();  // other dials to pick from
+  if (fD.inst && fD.type == "venom" && fPic) {  // Ballistic's picture shows the part its tab is about
+    setPicTab(fS.id, std::min(fTab, 8));  // FX and Space share one picture
+    fPic->invalidate();
+  }
   updateLooks(false);
 }
 

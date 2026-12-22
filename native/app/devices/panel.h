@@ -333,6 +333,7 @@ class DevicePanel : public ui::View {
   void buildVoice(View* row);  // Sing Synth, Mouth Kit
   void buildMic(View* page);   // Cortex's Microphone box
   void choiceMenu(const ChoiceDef* ch, SkPoint at);
+  void linkMenu(const std::string& key, SkPoint at);
   bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
   void act(const ChoiceDef& ch);
