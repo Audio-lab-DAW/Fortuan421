@@ -453,12 +453,39 @@ void AppCore::feedDock() {
     const auto& m = fArr->meters()[(size_t)t];
     p.setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   });
+  feedEqs();
   if ((!fDevices->hidden() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
+}
+
+// the Pro EQs that show their graph: 421Thalamus measures only those (asked again every 1.5 s, it forgets after 6)
+void AppCore::feedEqs() {
+  std::string ids, pre;
+  std::vector<dev::DevicePanel*> shown;
+  auto look = [&](dev::DevicePanel& p) {
+    const std::string w = p.wantsSpectrum();
+    if (w.empty()) return;
+    ids += (ids.empty() ? "" : ",") + p.state().id;
+    if (w == "prepost") pre += (pre.empty() ? "" : ",") + p.state().id;
+    shown.push_back(&p);
+  };
+  if (!fDevices->hidden()) for (dev::DevicePanel* p : fDevices->chain()->panels()) look(*p);
+  fDevices->eachFloat([&](int, dev::DevicePanel& p) { look(p); });
+  song::Engine& e = fArr->engine();
+  const double t = fUi.now();
+  if (ids != e.eqIds || pre != e.eqPre || (!ids.empty() && t - fEqAsked > 1.5)) {
+    e.eqSpectrum(ids, pre);
+    fEqAsked = t;
+  }
+  if (ids.empty() || !e.eqSpectra(fEqGot)) return;
+  for (dev::DevicePanel* p : shown)
+    for (size_t i = fEqGot.size(); i-- > 0;)  // the newest one
+      if (fEqGot[i].id == p->state().id) { p->picture()->setSpectrum(fEqGot[i].post, fEqGot[i].pre, fEqGot[i].moves); break; }
 }
 
 AppCore::~AppCore() {
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
+  song::Song::previews = nullptr;  // it reads this app's settings
   rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
   // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now

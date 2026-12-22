@@ -537,7 +537,7 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     for (size_t i = 0; i < F.size(); ++i) xs.push_back((int)i == slot ? fxValue(F.at(i), s) : F.at(i));
     v = fm::makeArr(std::move(xs));
   } else return;
-  put(k, v, !live);
+  put(k, v, !live && key != "c:an" && key != "eqs");  // how the Pro EQ draws its spectrum is no sound: no new scene
 }
 
 // the dock's own copy first (so the song coming back unchanged in shape rebuilds nothing), then the song

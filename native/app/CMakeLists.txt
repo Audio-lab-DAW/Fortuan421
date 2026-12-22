@@ -102,7 +102,7 @@ add_library(fn_core STATIC
   song/song.cpp song/edit.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
-  devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
+  devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/eq.cpp devices/eq_panel.cpp devices/browser.cpp
   song/devices_edit.cpp song/knobs.cpp devices/song_link.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   plugins/plugins.cpp
   bench/b1.cpp
@@ -299,7 +299,12 @@ if(NOT EMSCRIPTEN)
   endif()
   # own presets, track effects on / off, effect menus in the whole app
   add_executable(fortuan_native_extras_test tests/extras_test.cpp)
-  target_link_libraries(fortuan_native_extras_test PRIVATE fn_core)
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_extras_test PRIVATE fn_engine)
+    target_compile_definitions(fortuan_native_extras_test PRIVATE FN_EXTRAS_ENGINE=1)
+  else()
+    target_link_libraries(fortuan_native_extras_test PRIVATE fn_core)
+  endif()
   # task NGP3: the parity list's missing commands through the registry
   add_executable(fortuan_native_workshop_test tests/workshop_test.cpp)
   target_link_libraries(fortuan_native_workshop_test PRIVATE fn_core)

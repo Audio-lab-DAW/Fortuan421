@@ -320,6 +320,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<song::Meter> fMeters;
   std::unordered_map<std::string, int> fTrackIndex;
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;
+  bool fStarting = false;     // play() was sent and the engine's thread has not started yet: keep looking
+  double fStartingAt = -1;    // when tick() first saw that
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
   ArrTimeline* fTimeline = nullptr;

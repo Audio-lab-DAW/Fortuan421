@@ -1,11 +1,15 @@
 // Fortuan Native: device extras in the whole app (own presets, track effects on / off, effect and device area menus).
-//   fortuan_native_extras_test --out DIR      (exit 0 = every check passed)
+//   fortuan_native_extras_test --out DIR [--engine SECONDS]      (exit 0 = every check passed)
+// --engine (FN_ENGINE builds): with 421Thalamus, the Pro EQ's part plays that long and its live spectrum must show the note.
 // Real pointer events on the app with a song open; what is kept is read back from the song and from a second start.
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
+#include <set>
 #include <string>
+#include <thread>
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
@@ -18,6 +22,7 @@
 #include "json.h"
 #include "platform/fontmgr.h"
 #include "scene.h"
+#include "song/engine.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -26,6 +31,7 @@ using fm::Value;
 
 namespace {
 int gFails = 0, gChecks = 0;
+double gEngine = 0;  // seconds of playing with 421Thalamus
 void check(bool ok, const std::string& what) {
   ++gChecks;
   std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
@@ -75,9 +81,11 @@ struct App {
   void frame() {
     now += 1 / 60.0;
     if (!app->needsFrame(now)) return;
+    ++frames;
     app->draw(surf->getCanvas(), W, H, 1, now);
     app->frameDone({2.0, -1, 1000 / 60.0});
   }
+  long frames = 0;
   void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
   void png(const std::string& n) {
     SkPixmap pm;
@@ -124,11 +132,24 @@ struct App {
     click({s.left() + r.centerX(), s.top() + r.centerY()});
   }
 };
+// lets the app run for s seconds; with the real engine in real time, its sound has to be made
+void run(App& a, double s) {
+  for (double t = 0; t < s; t += 1 / 60.0) {
+    a.frame();
+    if (gEngine > 0) std::this_thread::sleep_for(std::chrono::milliseconds(16));
+  }
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
-  for (int i = 1; i + 1 < argc; ++i) if (std::string(argv[i]) == "--out") out = argv[++i];
+  for (int i = 1; i + 1 < argc; ++i) {
+    if (std::string(argv[i]) == "--out") out = argv[++i];
+    else if (std::string(argv[i]) == "--engine") gEngine = std::atof(argv[++i]);
+  }
+#ifdef FN_EXTRAS_ENGINE
+  if (gEngine > 0) song::useThalamus(argv[0]);
+#endif
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::remove_all(out);
   fs::create_directories(out + "/state");
@@ -140,7 +161,8 @@ int main(int argc, char** argv) {
     fm::json::read(kSong, v, err);
     check(seed.openValue(v, "Extras") && seed.save(file, err), "the test song saves " + err);
   }
-  {
+  // --engine SECONDS: only the Pro EQ part, because 421Thalamus opens its sound output once per process
+  if (gEngine <= 0) {
     App a(out, file);
     a.app->arrangement()->selectTrack(0);
     a.settle();
@@ -197,7 +219,7 @@ int main(int argc, char** argv) {
     check(a.song()->save(out + "/extras2.421", err), "the song saves " + err);
     a.settle(1.5);  // the preferences are written a moment later
   }
-  {
+  if (gEngine <= 0) {
     App a(out, out + "/extras2.421");
     a.app->arrangement()->selectTrack(1);
     a.settle();
@@ -211,7 +233,7 @@ int main(int argc, char** argv) {
     check(a.param(1, 0, "freq").num() == 800, "picking it on another track sets it");
   }
   // ---- a device in its own window: pinned, moved, turned, on another track, undo, reopened
-  {
+  if (gEngine <= 0) {
     App a(out, file);
     ui::ArrangeScreen* A = a.app->arrangement();
     dev::DevicesDock* D = a.dock();
@@ -256,7 +278,7 @@ int main(int argc, char** argv) {
     drag(c, {c.x(), c.y() - 24});
     const double turned = a.param(0, 0, "freq").num();
     check(turned > 850 && a.param(1, 0, "freq").num() == bass, "its dial turns the device on its own track (" + std::to_string((int)turned) + " Hz), the shown track is left alone");
-    check(A->engine().lastParams.find("\"ta\"") != std::string::npos, "and is heard at once on that track");
+    if (gEngine <= 0) check(A->engine().lastParams.find("\"ta\"") != std::string::npos, "and is heard at once on that track");
     a.song()->undo();
     A->edited(true);
     a.settle();
@@ -329,7 +351,7 @@ int main(int argc, char** argv) {
     check(a.param(0, 0, "freq").num() > 850, "with the devices hidden a pinned device still turns");
   }
   // ---- macros: added, linked by moving a knob, turned, followed back, designed, saved
-  {
+  if (gEngine <= 0) {
     App a(out, file, 2300);  // the filter shows beside the macros
     ui::ArrangeScreen* A = a.app->arrangement();
     dev::DevicesDock* D = a.dock();
@@ -465,6 +487,156 @@ int main(int argc, char** argv) {
     check(D->macros()->hidden() && !a.song()->value().get("tracks").at(0).get("macro").isObj(), "removing asks first, then it is gone");
     undo();
     check(!D->macros()->hidden() && D->macros()->items() == 6, "Undo brings it back");
+  }
+  // ---- Pro EQ: what older songs hold stays, the graph's hands, menus, the live spectrum, the presets
+  {
+    const std::string eqs = out + "/eq.421";
+    {
+      song::Song seed;
+      Value v;
+      fm::json::read(R"({"bpm":120,"master":0,"tracks":[{"id":"ta","name":"Saw","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],
+"clips":[{"id":"c1","name":"a","start":0,"len":16,"off":0,"loop":false,"notes":[{"s":0,"l":16,"p":45,"v":0.9},{"s":0,"l":16,"p":57,"v":0.9}]}],
+"fx":[{"id":"q1","type":"eq","on":true,"p":{"out":0,"gs":100,"an":"post","auto":false,"lin":false,"eqs":{"tilt":3},"bands":[
+{"t":"highpass","f":90,"g":0,"q":0.7,"on":true,"sl":48,"pl":"s"},{"t":"peaking","f":250,"g":3,"q":1,"on":true,"sl":12,"pl":"st","dyn":1,"dr":-10,"th":-34},
+{"t":"peaking","f":2000,"g":-4,"q":1,"on":true,"sl":12,"pl":"m"},{"t":"highshelf","f":9000,"g":2,"q":0.7,"on":true,"sl":12,"pl":"st"}]}}]}]})", v, err);
+      check(seed.openValue(v, "EQ") && seed.save(eqs, err), "an older song with a Pro EQ " + err);
+    }
+    if (gEngine <= 0) song::setSimMeters(true);
+    App a(out, eqs, 2000);
+    ui::ArrangeScreen* A = a.app->arrangement();
+    A->selectTrack(0);
+    a.settle();
+    dev::DevicesDock* D = a.dock();
+    auto P = [&] { return D->chain()->panel("q1"); };
+    auto graph = [&] { SkRect w = P()->picture()->winRect(); return dev::eqmap::inner(w); };
+    auto dot = [&](int i) { return P()->picture()->eq()->dot(graph(), P()->state(), i); };
+    auto band = [&](int i) { return a.param(0, 0, "bands").at((size_t)i); };
+    auto at = [&](double hz, double db) { return SkPoint{dev::eqmap::x(graph(), hz), dev::eqmap::y(graph(), db)}; };
+    auto press = [&](PointerEvent::Kind k, SkPoint p, int clicks = 1, uint32_t mods = 0) { a.app->pointer({k, p.x(), p.y(), 0, clicks, mods}); };
+    auto drag = [&](SkPoint from, SkPoint to, uint32_t mods = 0) {
+      press(PointerEvent::Move, from);
+      press(PointerEvent::Down, from, 1, mods);
+      for (int i = 1; i <= 6; ++i) press(PointerEvent::Move, {from.x() + (to.x() - from.x()) * i / 6, from.y() + (to.y() - from.y()) * i / 6}, 1, mods);
+      press(PointerEvent::Up, to, 1, mods);
+      a.settle(0.6);
+    };
+    auto twice = [&](SkPoint p) {
+      press(PointerEvent::Move, p);
+      for (int n = 1; n <= 2; ++n) { press(PointerEvent::Down, p, n); press(PointerEvent::Up, p, n); }
+      a.settle(0.6);
+    };
+    auto wheel = [&](SkPoint p, float dy) { ScrollEvent s; s.x = p.x(); s.y = p.y(); s.dy = dy; a.app->scroll(s); a.settle(0.6); };
+    auto button = [&](const char* l) { ui::View* v = nullptr; std::function<void(ui::View*)> go = [&](ui::View* x) { if (x->hidden() || v) return; if (x->describe() == l) { v = x; return; } for (auto& k : x->children()) go(k.get()); }; go(P()); return v; };
+    auto push = [&](const char* l) { ui::View* v = button(l); if (!v) { std::printf("     no button \"%s\"\n", l); return; } SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); a.settle(0.4); };
+
+    check(P()->dial("band.f") && button("48 dB/oct"), "the first band shows its slope");
+    a.click(dot(1));
+    check(P()->dial("band.dr") && P()->dial("band.th") && std::fabs(P()->state().bands[1].dr + 10) < .01, "a click on a dot selects it; a reacting band has Range and Thresh");
+    check(!a.song()->canUndo(), "selecting a band changes nothing in the song");
+    drag(dot(1), at(400, 6));
+    check(std::fabs(band(1).get("f").num() - 400) < 12 && std::fabs(band(1).get("g").num() - 6) < .5, "dragging the dot moves frequency and gain");
+    check(band(0).get("sl").num() == 48 && band(0).get("pl").str() == "s" && band(1).get("dr").num() == -10 && band(1).get("th").num() == -34 && band(1).get("dyn").boolean() && band(2).get("pl").str() == "m",
+          "slope, mid / side and the reacting band's settings of an older song stay");
+    check(a.param(0, 0, "eqs").get("tilt").num() == 3, "so do the analyser's settings");
+    if (gEngine <= 0) check(A->engine().lastParams.find("\"sl\":48,\"pl\":\"s\"") != std::string::npos && A->engine().lastParams.find("\"dr\":-10") != std::string::npos, "and the engine hears them while a dot moves");
+    // a box selects several, dragging one moves all, the buttons act on all
+    drag(at(150, 12), at(4000, -12));
+    check(P()->picture()->eq()->sel == std::set<int>({1, 2}) && button("2 bands selected"), "a box over the graph selects the bands in it");
+    a.png("eq-box.png");
+    const double f1 = band(1).get("f").num(), f2 = band(2).get("f").num();
+    drag(dot(1), {dot(1).x() + 28, dot(1).y()});
+    check(std::fabs(band(1).get("f").num() / f1 - band(2).get("f").num() / f2) < .02 && band(1).get("f").num() > f1 * 1.5, "one of them moves them all");
+    push("Gain 0");
+    check(band(1).get("g").num() == 0 && band(2).get("g").num() == 0, "Gain 0 for all of them");
+    a.song()->undo(); A->edited(true); a.settle();
+    check(band(1).get("g").num() > 3, "one Undo brings them back");
+    // wheel, double-click, menus
+    const double q0 = band(3).get("q").num();
+    a.click(dot(2));
+    const double q2 = band(2).get("q").num();
+    wheel(dot(2), 60);
+    check(band(2).get("q").num() > q2 && band(3).get("q").num() == q0, "the wheel over a dot makes its band narrower");
+    wheel(dot(0), -30);
+    check(band(0).get("sl").num() == 36, "and changes a cut's slope");
+    twice(dot(3));
+    check(!band(3).get("on").boolean(), "a double-click on a dot switches the band off");
+    twice(at(6000, -8));
+    check(a.param(0, 0, "bands").size() == 5 && std::fabs(band(4).get("g").num() + 8) < .6 && band(4).get("t").str() == "peaking", "on the empty graph it adds one");
+    a.click(dot(4), 1);
+    check(a.find("Make dynamic") && a.find("Side only") && a.find("Delete band"), "right-click on a dot: the band's menu");
+    a.png("eq-band-menu.png");
+    a.pick("Make dynamic");
+    a.settle(0.5);
+    check(band(4).get("dyn").boolean() && P()->dial("band.th"), "Make dynamic");
+    a.click(dot(4), 1);
+    a.pick("Delete band");
+    a.settle(0.5);
+    check(a.param(0, 0, "bands").size() == 4, "Delete band");
+    a.click(dot(2));
+    push("Solo");
+    check(band(2).get("solo").boolean(), "Solo");
+    push("Solo");
+    check(!band(2).get("solo").isBool() || !band(2).get("solo").boolean(), "and back");
+    push("Side");
+    check(band(2).get("pl").str() == "s", "Side");
+    push("Auto gain");
+    check(a.param(0, 0, "auto").boolean(), "Auto gain");
+
+    a.click(at(40, 18), 1);
+    a.png("eq-graph-menu.png");
+    check(a.find("Add band") && a.find("Tilt, dB an octave"), "right-click on the empty graph: Add band and the analyser's settings");
+    a.app->key({true, false, Key::Escape, 0});
+    a.settle();
+    // the live spectrum
+    auto& E = A->engine();
+    auto* g = P()->picture()->eq();
+    check(E.eqIds == "q1" && E.eqPre.empty(), "the engine is asked for this EQ's spectrum");
+    for (int i = 0; i < 600 && gEngine > 0 && (i < 60 || E.loading()); ++i) run(a, 1 / 60.0);
+    A->play(0);
+    run(a, gEngine > 0 ? gEngine : 1);
+    check(A->beatNow() > 1, "the playhead moves with the sound, also when the engine starts a few frames late (beat " + std::to_string(A->beatNow()) + ")");
+    check(g->shows() && g->levelAt(110) > -70, "while the song plays its spectrum shows (" + std::to_string(g->levelAt(110)) + " dB at 110 Hz)");
+    if (gEngine > 0) check(g->levelAt(110) > g->levelAt(70) + 12, "110 Hz (the note played) stands out");
+    a.png("eq-spectrum.png");
+    push("Display...");
+    check(a.find("Analyser speed") && a.find("Peak line"), "Display: the analyser's settings");
+    a.png("eq-display-menu.png");
+    const auto loads = A->stats.loads;
+    auto chip = [&](const char* head, float x) {  // the small button x points into the row under a heading
+      ui::View* v = a.find(head);
+      if (v) { SkRect r = v->winRect(); a.click({r.left() + x, r.bottom() + 13}); }
+    };
+    chip("Spectrum", 130);
+    chip("Peak line", 123);
+    chip("Analyser speed", 137);
+    a.app->key({true, false, Key::Escape, 0});
+    a.app->key({true, false, Key::Escape, 0});
+    run(a, 1.0);
+    check(E.eqPre == "q1" && a.param(0, 0, "an").str() == "prepost" && a.param(0, 0, "eqs").get("pk").str() == "freeze" && a.param(0, 0, "eqs").get("sp").str() == "f", "Pre+Post, Fast and Freeze are kept in the song");
+    check(A->stats.loads == loads, "without a new scene for the sound");
+    check(g->peakAt(110) > -70, "the peak line holds the loudest level");
+    a.png("eq-prepost.png");
+    if (A->playing()) A->togglePlay();
+    run(a, 6);
+    check(!g->shows() || g->levelAt(110) < -150, "after Stop it falls away");
+    const auto drawn = a.frames;
+    run(a, 0.5);
+    check(a.frames - drawn < 4, "and nothing is drawn any more (" + std::to_string(a.frames - drawn) + " frames in half a second)");
+    push("Analyser: Pre+Post");
+    a.pick("Off");
+    a.settle();
+    check(E.eqIds.empty(), "Analyser off: the engine measures nothing");
+    push("Linear phase");
+    check(a.param(0, 0, "lin").boolean(), "Linear phase");
+    // whole-EQ presets as they were
+    int de = -1;
+    const dev::DeviceDef& d = P()->def();
+    for (int i = 0; i < (int)d.presets.size(); ++i) if (d.presets[i].name == "Dynamic de-ess") de = i;
+    P()->applyPreset(de);
+    a.settle(0.6);
+    check(a.param(0, 0, "bands").size() == 1 && band(0).get("dyn").boolean() && band(0).get("dr").num() == -10 && band(0).get("th").num() == -34, "the preset Dynamic de-ess reacts again");
+    a.png("eq-deess.png");
+    check(a.song()->save(out + "/eq-saved.421", err) && a.app->openSong(out + "/eq-saved.421") && (a.settle(), band(0).get("dyn").boolean() && P()->state().bands[0].th == -34), "saved and opened again");
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

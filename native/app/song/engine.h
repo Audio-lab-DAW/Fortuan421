@@ -23,6 +23,13 @@ struct Meter {
   float tp = 0, lufsM = -70, lufsS = -70;  // the master only: true peak (linear), loudness momentary / short-term (LUFS)  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
 };
 
+// one report of a Pro EQ's live spectrum (about 30 a second, native/engine/core/eqs_spec.h): 200 log-spaced points from 10 Hz to
+// 22 kHz in dB, after the EQ and (Pre+Post) before it; moves = how far its reacting bands move it now, dB by band
+struct EqSpectrum {
+  std::string id;
+  std::vector<float> post, pre, moves;
+};
+
 class Engine {
  public:
   virtual ~Engine() = default;
@@ -90,6 +97,12 @@ class Engine {
   virtual void params(const std::string& listJson) { lastParams = listJson; ++paramsSent; }
   // stage 8: the stereo pictures (scopes) in the meter lines, only while the Mixer shows them
   virtual void scopes(bool on) { scopesOn = on; }
+  // the Pro EQs whose graph shows (device ids "f1,f2"; pre = the ones drawn Pre+Post). Asked again every second or two while
+  // they show, "" = none; the engine measures nothing else. eqSpectra: the reports since the last call (false = none).
+  virtual void eqSpectrum(const std::string& ids, const std::string& pre) { eqIds = ids; eqPre = pre; ++eqAsked; }
+  virtual bool eqSpectra(std::vector<EqSpectrum>& out) { (void)out; return false; }
+  std::string eqIds, eqPre;
+  int eqAsked = 0;
   // task SPB: the tracks that must answer at once (selected, armed, played from the keyboard). While a song plays, the engine
   // renders every other track a little ahead on its own thread (two buffers), so a busy screen or a heavy track cannot
   // break the sound; these tracks stay in the device's own short buffer. Cheap to call often: sent only when it changed.
