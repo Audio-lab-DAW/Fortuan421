@@ -1,3 +1,4 @@
+v1.833 A controller that sends back what Fortuan tells it no longer moves a knob or fader when the screen is busy for a moment.
 v1.833 The Settings button at the left of the transport bar moves again: the moons go round, tilt under the pointer, and the sun shines while Settings is open. The axolotl button beside it is about twice as big.
 v1.833 The blue outline that shows where you are working follows the round corners everywhere: the devices, the transport bar, the Mixer with its tab, and buttons.
 v1.833 Crash fixed: in Generate, pressing Genre or the key made the window disappear, and picking another genre closed the app. The window stays open now, and the same is fixed for menus in every other small window.
