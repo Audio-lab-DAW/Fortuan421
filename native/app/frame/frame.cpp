@@ -4,6 +4,7 @@
 #include <cmath>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 
 #include "frame/splash.h"
 #include "yoga/Yoga.h"
@@ -51,11 +52,18 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
   registerCommands();
 }
 
+std::filesystem::path AppFrame::safeNextFile() const {
+  const std::string d = fHost.settingsDir() + "/safe-next";
+  return std::filesystem::path(std::u8string(d.begin(), d.end()));
+}
+
 AppFrame::~AppFrame() { shutdown(); }
 
 void AppFrame::begin() {
   fCrashed = fCrashedLast = guard.start();
   fSafe = guard.safeModeAdvised();
+  std::error_code ec;
+  if (std::filesystem::remove(safeNextFile(), ec)) fSafe = true;  // the last run asked for it
   prefs.load();
   bool found = false;
   session = loadSession(host().settingsDir(), &found);
@@ -124,6 +132,9 @@ void AppFrame::shutdown() {
   if (!fSafe) prefs.save();
   fn::frame::saveSession(fHost.settingsDir(), session);
   guard.finish();
+  if (restart == NoRestart) return;
+  if (restart == RestartSafe) std::ofstream(safeNextFile()) << "1";
+  if (relaunch) relaunch();
 }
 
 void AppFrame::frameDone(const FrameTiming& t, double dirtyShare) { perf.frame(t, dirtyShare); }
@@ -162,7 +173,10 @@ void AppFrame::registerCommands() {
   C("app.settings", "Settings…", "File", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }); }, Key::Comma, kPrimary, "preferences options");
   C("app.palette", "Command palette…", "View", [this] { openPalette(fWin, cmds); }, Key::K, kPrimary, "search find run");
   C("app.about", "About Fortuan", "Help", [this] {
-      openAbout(fWin, {info.version, info.release, info.engine, info.build, info.platform, info.product}); });
+      AboutInfo a{info.version, info.release, info.engine, info.build, info.platform, info.product};
+      a.checkUpdates = [this] { cmds.run("help.checkUpdates"); };
+      if (fillAbout) fillAbout(a);
+      openAbout(fWin, a); });
   C("app.quit", "Quit", "File", [this] { if (mayQuit && !mayQuit()) return; shutdown(); fHost.quit(); }, Key::Q, kPrimary);
   C("edit.undoHistory", "Undo history…", "Edit", [this] { if (history) openHistory(fWin, *history); else notices.post("Nothing to undo yet", 0, Notices::Quiet); },
     Key::Unknown, 0, "undo redo list");
@@ -228,10 +242,16 @@ void AppFrame::registerCommands() {
       });
       if (fClock) fClock->animate();
     }, Key::Unknown, 0, "speed test");
-  C("help.safeMode", "Restart in safe mode", "Help", [this] {
-      guard.note("safe mode asked by the user");
-      fSafe = true;
-      notices.post("Safe mode until you quit: default look, plug-ins off", 2, Notices::Loud);
+  auto again = [this](Restart how) {
+    if (!relaunch) { notices.post("This build cannot start itself again: quit and open Fortuan", 0, Notices::Loud); return; }
+    restart = how;
+    cmds.run("app.quit");
+  };
+  // (only the Mac and Windows apps can start themselves again: main_mac.mm, main_win.cpp)
+  C("app.restart", "Restart Fortuan", "Help", [again] { again(RestartNormal); }, Key::Unknown, 0, "reload start again");
+  C("help.safeMode", "Restart in safe mode…", "Help", [this, again] {
+      openDialog(fWin, "Restart in safe mode?", "Fortuan starts as it came: the default look and no plug-ins. Nothing is deleted, and the next normal start brings everything back.",
+                 {"Cancel", "Restart"}, [again](int i) { if (i == 1) again(RestartSafe); });
     });
   C("help.showFolder", "Show the settings folder", "Help", [this] { fHost.setClipboardText(fHost.settingsDir()); notices.post("Folder path copied: " + fHost.settingsDir(), 0, Notices::Loud); });
   C("help.resetAll", "Reset every setting…", "Help", [this] {

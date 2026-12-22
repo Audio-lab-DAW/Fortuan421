@@ -35,7 +35,7 @@ struct ArrView {
   double ppb = 12;    // points per beat
   float y0 = 0;       // vertical scroll (points)
   float rowH = 74, groupH = 74, laneH = 40;  // task WLP2: the web app's track rows (74 pt, groups the same)
-  float masterH = 94;  // task WLP2: the add-track row (30) and the Master row (64) under the tracks
+  float masterH = 118;  // the add-track rows (kAddH = 54) and the Master row (64) under the tracks
 };
 
 // what the pointer is over in the timeline (stage 7)
@@ -72,6 +72,17 @@ class ArrClock;
 class MixerPanel;
 class AutoEditor;
 class PianoRoll;
+
+// one control of the top or the bottom bar that can be hidden and renamed (the ids are the old app's)
+struct BarControl {
+  std::string id, name, tip, text;
+  View* view = nullptr;
+  Button* button = nullptr;
+  View* group = nullptr;  // the button group it sits in
+  float width = 0;      // its share of its button group
+  bool keep = false;    // Fortuan always shows it
+  bool rename = true;   // its text is a name (not a state such as "Read")
+};
 
 class ArrangeScreen : public View, public ClipsHost {
  public:
@@ -110,6 +121,19 @@ class ArrangeScreen : public View, public ClipsHost {
   void frameStateChanged();  // on/off looks of the bars follow (commands' checked states, loop, tool, follow)
   std::function<void(const std::string&)> runCmd;        // set by AppCore: runs a command of the app's registry
   std::function<bool(const std::string&)> cmdOn;         // a command's checked state
+  // ---- the bars' right-click menus (bar_menus.cpp): hooks set by AppCore
+  std::function<bool(const std::string&)> hasCmd;        // the app has this command
+  std::function<std::string(const std::string&)> pref;   // a setting as text ("" = its default)
+  std::function<void(const std::string&, const std::string&)> setPref;  // "" = back to the default
+  void addControlItems(std::vector<MenuItem>& items, const std::string& id);  // "Hide the ..." and "Customise the ..."
+  void openBarMenu(View* at, std::vector<MenuItem> items);
+  void hideControl(const std::string& id, bool hide);
+  void renameControl(const std::string& id, const std::string& name);
+  void customiseControl(const std::string& id);
+  void applyControls();                                  // the bars follow the settings (hidden and renamed controls)
+  const BarControl* findControl(const std::string& id) const;
+  void setFlash(const std::string& how);                 // the Play button's flash: "beat", "kick" or "" (off)
+  float playFlash() const { return fPlayFlash; }
   std::function<void()> onSamples;                       // the Samples drawer of the devices dock
   void soundChanged(bool reload);
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
@@ -140,6 +164,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void trackMenu(int track, SkPoint at);
   void clipMenu(const std::string& id, SkPoint at);
   void laneMenu(int track, int lane, SkPoint at);
+  void lanesMenu(int track, SkPoint at);                      // right-click on the header's pencil or lanes button
+  bool writesAuto(int track) const;                           // moves are recorded: this track's pencil, or Touch / Latch when no pencil is on
   void shapeMenu(int track, int lane, const std::string& clipId, int seg, SkPoint at);  // a line's shape (right-click)
   void openAutoEditor(int track, int lane, const std::string& clipId);                 // the Automation editor window
   void laneRemoveAsk(int track, int lane, SkPoint at);
@@ -193,6 +219,10 @@ class ArrangeScreen : public View, public ClipsHost {
   float rowHeight(int track) const;
   float fTrackScale = 1;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
+  static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
+  // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
+  void allLanes(bool hide);
+  bool allLanesOn() const { return fLanesFor == fSong.get() && !fLanesPrev.empty(); }
   float masterTop() const { return fRowY.empty() ? 0 : fRowY.back(); }  // task WLP2: where the Master row starts
   // task WLP2: the Master lane's loudness map, one cell per beat (0..255 = the master's peak, 255 = 0 dBFS and over), filled while the
   // song plays (the web's "play the song to draw its map"); masterLv = the master meter now
@@ -207,6 +237,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
   std::function<void(int track)> onEditTrack;       // task WLP2: the header's e button (AppCore shows the devices dock)
+  std::map<std::string, std::vector<std::string>> fLanesPrev, fLanesHid;  // track id -> its lanes before allLanes()
+  const song::Song* fLanesFor = nullptr;
   std::string armTrack;                             // task WLP2: the header's record button (lit on this track id)
   std::function<void(const std::string& id)> onCommand;  // task WLP2: runs an app command (the + Audio / + Instrument buttons)
   bool collapsed = false;                           // task WLP2: every row thin (the corner's collapse button)
@@ -364,6 +396,17 @@ class ArrangeScreen : public View, public ClipsHost {
   // task WLP: the frame bars (frame_bars.cpp)
   void buildTopBar();
   void buildBottom();
+  void barControl(const std::string& id, const std::string& name, View* v, float w, bool keep = false, Button* b = nullptr, bool grouped = false);
+  void addCmd(std::vector<MenuItem>& items, const char* label, const char* id, const char* key = "");
+  void logoMenu(View* at);
+  void playMenu(View* at);
+  void recordMenu(View* at);
+  void flashStep(double beat, double bpm, bool playing);
+  std::vector<BarControl> fBarControls;
+  int fFlash = 0, fKickTrack = -1;
+  long long fKickLook = -1;
+  float fPlayFlash = 0, fKickAvg = 0;
+  double fKickBeat = -1;
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
   ArrMapPanel* fMap = nullptr;
@@ -441,7 +484,7 @@ class ArrHeaders : public View {
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
   SkRect iconRect(int track) const;                // the instrument picture box
   SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
-                                                   // 5 the add-track row, 6 + Audio, 7 + Instrument
+                                                   // 5 the add-track rows, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
   const std::vector<MeterView*>& meterViews() const { return fMeters; }
   SkRect foldRect(int track) const;

@@ -108,7 +108,16 @@ bool drawArt(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, bool 
     p.setColor(SkColorSetRGB(4, 17, 26));
     c->drawRect(dst, p);
   }
-  if (title) {
+  if (title) drawArtTitle(c, dst, art, text, ax, ay);
+  c->restore();
+  return img != nullptr;
+}
+
+void drawArtTitle(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, float ax, float ay) {
+  const Spec& sp = kSpecs[art == Art::About ? 1 : 0];
+  const float s = std::max(dst.width() / sp.W, dst.height() / sp.H);
+  const float x0 = dst.left() + (dst.width() - sp.W * s) * ax, y0 = dst.top() + (dst.height() - sp.H * s) * ay;
+  {
     const Line& n = sp.n;
     drawLine(c, text.inter(n.weight, n.size * s), "Fortuan", x0 + n.cx * s, y0 + n.base * s, n.ls * s, n.color);
     const Line& d = sp.d;
@@ -118,8 +127,18 @@ bool drawArt(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, bool 
     const Line& v = sp.v;
     drawLine(c, text.inter(v.weight, v.size * s), gVersionLine, x0 + v.cx * s, y0 + v.base * s, v.ls * s, v.color);
   }
-  c->restore();
-  return img != nullptr;
+}
+
+bool ArtView::pointer(const PointerEvent& e, SkPoint p) {
+  if (!onClick || e.button != 0) return false;
+  if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) onClick();
+  return e.kind == PointerEvent::Down || e.kind == PointerEvent::Up;
+}
+
+bool ArtView::key(const KeyEvent& e) {
+  if (!onClick || (e.key != Key::Enter && e.key != Key::Space)) return false;
+  onClick();
+  return true;
 }
 
 void ArtView::paint(SkCanvas* c, const Ctx& x) {

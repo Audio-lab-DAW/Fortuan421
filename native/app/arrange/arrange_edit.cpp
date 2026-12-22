@@ -179,7 +179,7 @@ void ArrangeScreen::sendKnob(const song::Knob& k, double n) {
 
 bool ArrangeScreen::knobOwned(const std::string& pid) const {
   if (!fSong) return false;
-  if (playing() && autoRec != AutoRec::Off) return true;
+  if (playing() && writesAuto(song::findKnob(fSong->value().get("tracks"), pid).ti)) return true;
   auto it = fSong->pauto.find(pid);
   return (it != fSong->pauto.end() && !it->second.empty()) || std::find(fAutoPids.begin(), fAutoPids.end(), pid) != fAutoPids.end();
 }
@@ -548,6 +548,82 @@ void ArrangeScreen::laneMenu(int ti, int li, SkPoint at) {
   items.push_back({"-"});
   add("Archive automation", [this, ti, L] { if (fSong->removeLane(ti, L.key, true)) { edited(false); autoChanged(); } });
   add("Remove automation", [this, ti, L] { if (fSong->removeLane(ti, L.key, false)) { edited(false); autoChanged(); } }, true);
+  openMenu(*window(), items, at);
+}
+
+void ArrangeScreen::allLanes(bool hide) {
+  if (!fSong) return;
+  if (fLanesFor != fSong.get()) { fLanesPrev.clear(); fLanesHid.clear(); fLanesFor = fSong.get(); }
+  auto now = [this] {
+    std::map<std::string, std::vector<std::string>> m;
+    for (const song::Track& t : fSong->tracks) {
+      std::vector<std::string>& k = m[t.id];
+      for (const song::Lane& l : t.lanes) k.push_back(l.key);
+    }
+    return m;
+  };
+  std::map<std::string, std::vector<std::string>> to;
+  std::map<std::string, std::vector<std::string>>& back = hide ? fLanesHid : fLanesPrev;
+  if (!back.empty()) {
+    to.swap(back);
+  } else {
+    back = to = now();
+    for (size_t i = 0; i < fSong->tracks.size(); ++i) {
+      std::vector<std::string>& k = to[fSong->tracks[i].id];
+      if (hide) { k.clear(); continue; }
+      for (const std::string& d : fSong->drawnLanes((int)i)) if (std::find(k.begin(), k.end(), d) == k.end()) k.push_back(d);
+      if (k.empty()) k.push_back("p:t:" + fSong->tracks[i].id + ":vol");
+    }
+  }
+  (hide ? fLanesPrev : fLanesHid).clear();
+  if (fSong->setAllLanes(to)) edited(false);
+  fHeaders->invalidate();
+}
+
+bool ArrangeScreen::writesAuto(int ti) const {
+  if (!fSong) return false;
+  bool any = false;
+  for (const song::Track& t : fSong->tracks) any |= t.autoArm;
+  if (any) return ti >= 0 && ti < (int)fSong->tracks.size() && fSong->tracks[ti].autoArm;
+  return autoRec != AutoRec::Off;
+}
+
+void ArrangeScreen::lanesMenu(int ti, SkPoint at) {
+  if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size() || !window()) return;
+  const song::Track& t = fSong->tracks[ti];
+  const std::vector<std::string> drawn = fSong->drawnLanes(ti);
+  std::vector<MenuItem> items;
+  auto add = [&](const char* l, std::function<void()> f, bool on = true) {
+    MenuItem m; m.label = l; m.disabled = !on; m.run = std::move(f); items.push_back(m);
+  };
+  auto show = [this, ti](std::vector<std::string> k) { return [this, ti, k] { if (fSong->setLanes(ti, k)) edited(false); }; };
+  { MenuItem m; m.label = "Lanes"; m.kids = laneItems(ti); items.push_back(m); }
+  add("Show the lanes in use", show(drawn), !drawn.empty());
+  std::vector<std::string> kept;
+  for (const song::Lane& l : t.lanes) if (std::find(drawn.begin(), drawn.end(), l.key) != drawn.end()) kept.push_back(l.key);
+  add("Hide empty lanes", show(kept), kept.size() < t.lanes.size());
+  add("Hide all lanes", show({}), !t.lanes.empty());
+  items.push_back({"-"});
+  int first = 0;
+  while (first < (int)t.lanes.size() && !t.lanes[first].param) ++first;
+  add("Automation editor…", [this, ti, first] { if (first < (int)fSong->tracks[ti].lanes.size()) openAutoEditor(ti, first, ""); }, first < (int)t.lanes.size());
+  {
+    MenuItem m; m.label = "Write automation on this track"; m.check = true; m.checked = t.autoArm;
+    m.run = [this, ti, on = !t.autoArm] { fSong->setTrackFlag(ti, "autoArm", on); edited(false); };
+    items.push_back(m);
+    const char* nm[3] = {"Read", "Touch", "Latch"};
+    MenuItem r; r.label = "Record mode";
+    for (int i = 0; i < 3; ++i) {
+      MenuItem k; k.label = nm[i]; k.check = true; k.checked = autoRec == AutoRec(i);
+      k.run = [this, i] { setAutoRec(AutoRec(i)); frameStateChanged(); };
+      r.kids.push_back(k);
+    }
+    items.push_back(r);
+  }
+  items.push_back({"-"});
+  MenuItem cl; cl.label = "Clear automation on this track"; cl.danger = true; cl.disabled = drawn.empty();
+  cl.run = [this, ti] { if (fSong->clearAutomation(ti)) { edited(false); autoChanged(); } };
+  items.push_back(cl);
   openMenu(*window(), items, at);
 }
 
@@ -1310,7 +1386,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   if (!S) return;
   SkRect clip = c->getLocalClipBounds();
   const float w = bounds().width();
-  // task LGT: the lit buttons of every row on screen are lamps: M, S, record, R, the volume lane and the lanes' switches
+  // task LGT: the lit buttons of every row on screen are lamps: M, S, record, R, automation write, the lanes button and the lanes' switches
   Lit lit(this, c, x);
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     const song::Track& t = S->tracks[i];
@@ -1320,17 +1396,19 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (t.solo) lit.lamp(buttonRect(k, 1), kSoloLit);
     if (fS->rowHeight(k) < 40) continue;
     if (!t.group && !t.bus && fS->armTrack == t.id) lit.lamp(buttonRect(k, 2), kArmLit);
-    bool readOn = true, volShown = false;
+    bool readOn = true;
     for (size_t l = 0; l < t.lanes.size(); ++l) {
       const song::Lane& L = t.lanes[l];
       if (L.off) readOn = false;
       else lit.lamp(laneButton(k, (int)l, 0), kReadLit);
-      if (L.key == "p:t:" + t.id + ":vol") volShown = true;
     }
     if (readOn) lit.lamp(buttonRect(k, 4), kReadLit);
-    if (volShown) lit.lamp(buttonRect(k, 5), kLaneLit);
+    if (t.autoArm) lit.lamp(buttonRect(k, 5), kArmLit);
+    if (!t.lanes.empty()) lit.lamp(buttonRect(k, 6), kLaneLit);
   }
   if (fS->fMixer && !fS->fMixer->hidden()) lit.lamp(masterRect(3), kLaneLit);
+  if (fS->autoRec != ArrangeScreen::AutoRec::Off) lit.lamp(masterRect(8), kArmLit);
+  if (fS->allLanesOn()) lit.lamp(masterRect(9), kLaneLit);
   lit.ready();
   // the colour of the group a track sits in (for the dark indent strip)
   std::vector<SkColor> grpCol(S->tracks.size(), 0);
@@ -1488,9 +1566,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     hdrButton(lit, c, x, buttonRect((int)i, 4), "R", readOn, kReadLit, 0xffffffff);
     {
       SkRect ar = buttonRect((int)i, 5);
-      bool volShown = false;
-      for (const song::Lane& L : t.lanes) if (L.key == "p:t:" + t.id + ":vol") volShown = true;
-      hdrButton(lit, c, x, ar, "", volShown, kLaneLit, 0xffffffff);
+      hdrButton(lit, c, x, ar, "", t.autoArm, kArmLit, 0xffffffff);
       SkPaint lp = lineP(0xffd9dce2, 1.3f);
       lp.setAntiAlias(true);
       SkPath z;
@@ -1500,7 +1576,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     }
     {
       SkRect lr = buttonRect((int)i, 6);
-      hdrButton(lit, c, x, lr, "", false, 0, 0);
+      hdrButton(lit, c, x, lr, "", !t.lanes.empty(), kLaneLit, 0xffffffff);
       SkPaint lp = lineP(0xffd9dce2, 1.3f);
       lp.setAntiAlias(true);
       SkPath z;  // the web's node-curve picture, the lane count, a chevron
@@ -1553,6 +1629,22 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
         hdrButton(lit, c, x, r, "", false, 0, 0);
         const char* l = b == 6 ? "+  Audio" : "+  Instrument";
         textAt(c, x, l, r.centerX() - textW(x, l, 10.5f) / 2, r.centerY() + 3.8f, 10.5f, 0xffc9ccd3, false, true);
+      }
+      // the page's Write and Lanes buttons, for every track at once
+      for (int b = 8; b <= 9; ++b) {
+        const SkRect r = masterRect(b);
+        hdrButton(lit, c, x, r, "", b == 8 ? fS->autoRec != ArrangeScreen::AutoRec::Off : fS->allLanesOn(), b == 8 ? kArmLit : kLaneLit, 0xffffffff);
+        SkPaint lp = lineP(0xffd9dce2, 1.4f);
+        lp.setAntiAlias(true);
+        SkPath z;
+        const float l = r.left() + 8, t = r.top() + 4;
+        if (b == 8) {
+          z.moveTo(l, t + 10); z.lineTo(l + 4, t + 6); z.lineTo(l + 7, t + 8); z.lineTo(l + 14, t + 1);
+        } else {
+          z.moveTo(l, t + 10); z.lineTo(l + 4, t + 4); z.lineTo(l + 8, t + 8); z.lineTo(l + 14, t + 1);
+          for (SkPoint q : {SkPoint{l + 4, t + 4}, SkPoint{l + 8, t + 8}}) c->drawCircle(q, 1.5f, fillP(0xffd9dce2));
+        }
+        c->drawPath(z, lp);
       }
     }
   }
@@ -1641,7 +1733,14 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     fDragTrack = -1;
     int lane = -1;
     if (masterRect(5).contains(p.x(), p.y())) {  // task WLP2: + Audio / + Instrument
-      if (fS->onCommand) {
+      if (masterRect(8).makeOutset(1, 1).contains(p.x(), p.y())) {
+        fS->setAutoRec(fS->autoRec == ArrangeScreen::AutoRec::Off ? ArrangeScreen::AutoRec::Touch : ArrangeScreen::AutoRec::Off);
+        fS->frameStateChanged();
+        invalidate();
+        return true;
+      }
+      if (masterRect(9).makeOutset(1, 1).contains(p.x(), p.y())) { fS->allLanes(e.button == 1); return true; }
+      if (fS->onCommand && e.button == 0) {
         if (masterRect(6).makeOutset(1, 1).contains(p.x(), p.y())) fS->onCommand("track.newAudio");
         else if (masterRect(7).makeOutset(1, 1).contains(p.x(), p.y())) fS->onCommand("track.newInstrument");
       }
@@ -1689,7 +1788,13 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       }
       return true;
     }
-    if (e.button == 1) { fS->trackMenu(ti, at); return true; }
+    if (e.button == 1) {
+      const bool lanes = fS->rowHeight(ti) >= 40 && (buttonRect(ti, 5).makeOutset(1, 1).contains(p.x(), p.y()) ||
+                                                     buttonRect(ti, 6).makeOutset(1, 1).contains(p.x(), p.y()));
+      if (lanes) fS->lanesMenu(ti, at);
+      else fS->trackMenu(ti, at);
+      return true;
+    }
     for (int b = 0; b < 2; ++b)
       if (buttonRect(ti, b).makeOutset(1, 1).contains(p.x(), p.y())) { fS->toggleTrack(ti, b == 0 ? "mute" : "solo"); return true; }
     if (fS->rowHeight(ti) >= 40) {  // task WLP2: record arm, e (devices), R (read automation), automation (volume lane), lanes
@@ -1716,17 +1821,13 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         return true;
       }
-      if (buttonRect(ti, 5).makeOutset(1, 1).contains(p.x(), p.y())) {
-        const std::string k = "p:t:" + T.id + ":vol";
-        bool shown = false;
-        for (const song::Lane& L : T.lanes) shown |= L.key == k;
-        S->showLane(ti, k, !shown);
+      if (buttonRect(ti, 5).makeOutset(1, 1).contains(p.x(), p.y())) {  // the pencil: write this track's moves
+        S->setTrackFlag(ti, "autoArm", !T.autoArm);
         fS->edited(false);
         return true;
       }
-      if (buttonRect(ti, 6).makeOutset(1, 1).contains(p.x(), p.y())) {
-        SkRect lr = buttonRect(ti, 6);
-        fS->trackMenu(ti, {wr.left() + lr.left(), wr.top() + lr.bottom() + 2});
+      if (buttonRect(ti, 6).makeOutset(1, 1).contains(p.x(), p.y())) {  // the lanes button: open / close the lanes
+        if (S->toggleLanes(ti)) fS->edited(false);
         return true;
       }
       if (!grp && volRect(ti).contains(p.x(), p.y())) {  // the volume box: drag sideways (or up), double click = 0 dB
@@ -1906,7 +2007,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   if (phase == 0) fHeldKnob = id;
   const bool start = phase == 0 || phase == 3 || (phase == 1 && fHeldKnob == id && !fRec.active);  // 1: held on over the loop's end
   if (phase == 2) fHeldKnob.clear();
-  if (start && playing() && autoRec != AutoRec::Off) {
+  if (start && playing() && writesAuto(ti)) {
     if (fRec.active && fRec.id != id) recFinish(fBeat);
     fRec.last = v;
     if (!fRec.active) {
@@ -1941,7 +2042,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   if (fRec.active && fRec.id == id) {
     fRec.last = v;
     sendKnob(k, v);
-    if (phase == 2) { fRec.held = false; if (autoRec == AutoRec::Touch) recFinish(fBeat); }
+    if (phase == 2) { fRec.held = false; if (autoRec != AutoRec::Latch) recFinish(fBeat); }
     return Touched::Written;
   }
   if (std::find(fAutoPids.begin(), fAutoPids.end(), id) == fAutoPids.end()) return Touched::Free;

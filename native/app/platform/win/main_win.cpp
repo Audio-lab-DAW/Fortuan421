@@ -31,6 +31,7 @@
 #endif
 #include "bench/b1.h"
 #include "core/app_core.h"
+#include "frame/relaunch.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
@@ -791,6 +792,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (ww.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
   #endif
   ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
+  ww.core->frame().relaunch = fn::frame::relaunchApp;
   ww.settingsDir();
   if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
   DragAcceptFiles(ww.hwnd, TRUE);

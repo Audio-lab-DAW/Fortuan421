@@ -365,6 +365,7 @@ bool ArrangeScreen::tick(double now) {
     // only move the playhead
     const bool numbers = !pl || now - fLastMeterT >= 1 / 30.0;
     if (numbers) fClock->set(b, fSong->bpm);
+    if (fFlash) flashStep(b, fSong->bpm, pl);
     fLaunch.transport = pl;
     fLaunch.update(b);
     if (fMode == Mode::Clips) fClipsV->canvas()->beatTo(b);
@@ -374,7 +375,7 @@ bool ArrangeScreen::tick(double now) {
     if (fRec.active && fRec.letGo > 0 && now >= fRec.letGo) {  // a wheel step over a knob: let go
       fRec.letGo = 0;
       fRec.held = false;
-      if (autoRec == AutoRec::Touch) recFinish(b);
+      if (autoRec != AutoRec::Latch) recFinish(b);
     }
     if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
     // follow, page by page: one full redraw per page instead of a scroll every frame
@@ -407,8 +408,8 @@ bool ArrangeScreen::tick(double now) {
             uint8_t q = (uint8_t)std::clamp(masterLv * 255.f, 0.f, 255.f);
             if (q > masterMap[cell]) {
               masterMap[cell] = q;
-              float my = masterTop() - fV.y0 + 30, mx = float((cell - fV.x0) * fV.ppb);
-              fTimeline->invalidate(SkRect::MakeXYWH(mx - 1, my, float(fV.ppb) + 2, fV.masterH - 30));
+              float my = masterTop() - fV.y0 + kAddH, mx = float((cell - fV.x0) * fV.ppb);
+              fTimeline->invalidate(SkRect::MakeXYWH(mx - 1, my, float(fV.ppb) + 2, fV.masterH - kAddH));
             }
           }
         }
@@ -624,7 +625,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   }
   // task WLP2: the Master lane: the loudness map (one bar per beat from the master's peaks while the song played)
   {
-    float my = fS->masterTop() - v.y0 + 30, mh = v.masterH - 30;  // under the add-track row
+    float my = fS->masterTop() - v.y0 + ArrangeScreen::kAddH, mh = v.masterH - ArrangeScreen::kAddH;  // under the add-track row
     if (my < clip.bottom() && my + mh > clip.top()) {
       c->drawRect(SkRect::MakeLTRB(clip.left(), my, clip.right(), my + mh), fillP(0xff141618));
       const auto& mm = fS->masterMap;
@@ -730,12 +731,14 @@ SkRect ArrHeaders::iconRect(int t) const {
   return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrPicture] ? contentX(t) : kHdrAway, y + 5, 34, 38);
 }
 SkRect ArrHeaders::masterRect(int which) const {
-  float y0 = fS->masterTop() - fS->fV.y0, w = bounds().width(), y = y0 + 30, h = fS->fV.masterH - 30;
+  float y0 = fS->masterTop() - fS->fV.y0, w = bounds().width(), kA = ArrangeScreen::kAddH, y = y0 + kA, h = fS->fV.masterH - kA;
   switch (which) {
     case 0: return SkRect::MakeXYWH(0, y, w, h);
-    case 5: return SkRect::MakeXYWH(0, y0, w, 30);
-    case 6: return SkRect::MakeXYWH(26, y0 + 7, 62, 17);
-    case 7: return SkRect::MakeXYWH(94, y0 + 7, 86, 17);
+    case 5: return SkRect::MakeXYWH(0, y0, w, kA);
+    case 6: return SkRect::MakeXYWH(26, y0 + kA - 23, 62, 17);
+    case 7: return SkRect::MakeXYWH(94, y0 + kA - 23, 86, 17);
+    case 8: return SkRect::MakeXYWH(w - 74, y0 + 6, 30, 19);
+    case 9: return SkRect::MakeXYWH(w - 40, y0 + 6, 30, 19);
     case 1: return SkRect::MakeLTRB(26, y + 22, w - 22, y + 36);
     default: { static const float bx[3] = {26, 78, 132}, bw[3] = {48, 50, 56}; return SkRect::MakeXYWH(bx[which - 2], y + 41, bw[which - 2], 16); }
   }

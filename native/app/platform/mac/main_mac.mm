@@ -23,6 +23,7 @@
 #include <string>
 
 #include "core/app_core.h"
+#include "frame/relaunch.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
@@ -572,7 +573,10 @@ static NSMenu* buildMenuBar(FNAppDelegate* del) {
   // the app menu
   NSMenuItem* appItem = [[NSMenuItem alloc] init];
   NSMenu* app = [[NSMenu alloc] initWithTitle:@"Fortuan Native"];
-  [app addItemWithTitle:@"About Fortuan Native" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+  // our own About page (the axolotl card), not the system's small panel
+  NSMenuItem* about = [app addItemWithTitle:@"About Fortuan" action:@selector(menuCommand:) keyEquivalent:@""];
+  about.tag = (NSInteger)fn::Command::About;
+  about.target = del;
   [app addItem:NSMenuItem.separatorItem];
   [app addItemWithTitle:@"Hide Fortuan Native" action:@selector(hide:) keyEquivalent:@"h"];
   NSMenuItem* others = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
@@ -677,6 +681,7 @@ int main(int argc, const char* argv[]) {
     if (mw.selftestDir.empty()) fn::song::useThalamus(argv[0]);  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
     #endif
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
+    mw.core->frame().relaunch = fn::frame::relaunchApp;
     mw.settingsDir();  // make the folder
     if (!bench.empty()) mw.core->bench().start(bench, benchTrace, benchQuit);
     del.main = &mw;

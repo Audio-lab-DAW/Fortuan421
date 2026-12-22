@@ -346,6 +346,14 @@ void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, b.right() - 8 - w, b.centerY() + 4.3f, f, fillP(withAlpha(kInkLcd, S && S->loopOn ? 1.f : 0.8f)));
 }
 
+bool TempoLcd::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.button == 1 && onRightClick && !editing()) {
+    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) onRightClick();
+    return true;
+  }
+  return NumberField::pointer(e, p);
+}
+
 bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->song();
   if (!S) return false;
@@ -676,12 +684,14 @@ void ArrangeScreen::buildTopBar() {
   un->ink = 0xffcfd3db;
   auto* re = gu->add<WebButton>("", &kRedo, [this] { redo(); });
   fRedoBtn = re;
+  un->onRightClick = re->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   re->grow();
   re->ink = 0xffcfd3db;
   // Time Machine (lit, the page's .tmic)
   WebGroup* gm = group(32);
   auto* tm = gm->add<WebButton>("", &kTime, [this] { if (onTimeMachine) onTimeMachine(); });
   tm->first = true;
+  tm->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   tm->grow();
   tm->ink = 0xffd9c6ff;
   tm->onFn = [] { return true; };
@@ -694,7 +704,8 @@ void ArrangeScreen::buildTopBar() {
   hp->first = true;
   hp->grow();
   hp->tip = "Help: tour, lessons, shortcuts, what is new";
-  hp->onClick = [this, hp] {
+  hp->onClick = [this] { if (runCmd) runCmd("help.tour"); };
+  hp->onRightClick = [this, hp] {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
     openMenu(*window(), menuOf({{"Guided tour", R("help.tour")}, {"Lessons…", R("help.lessons")}, {"Keyboard shortcuts", R("help.shortcuts")},
@@ -734,17 +745,12 @@ void ArrangeScreen::buildBottom() {
     b->height(30);
     return b;
   };
-  // logo: Settings and export
+  // logo: a click opens Settings, a right-click the quick actions (as in the web app)
   auto* logo = plain("", nullptr, 36, nullptr);
-  logo->tip = "Fortuan: settings and export";
+  logo->tip = "Settings. Right-click: quick actions";
   logo->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawLogo(c, b); };
-  logo->onClick = [this, logo] {
-    SkRect r = logo->winRect();
-    auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
-    openMenu(*window(), menuOf({{"Settings…", R("view.settings")}, {"Export…", R("project.export")}, {"Save", R("project.save")},
-                                {"Save as…", R("project.saveAs")}, {"What is new", R("help.whatsNew")}}),
-             {r.left(), r.top() - 150});
-  };
+  logo->onClick = [this] { if (runCmd) runCmd("view.settings"); };
+  logo->onRightClick = [this, logo] { logoMenu(logo); };
   auto* ai = plain("", &kAxolotl, 34, [this] { if (runCmd) runCmd("help.assistant"); });
   ai->ink = 0xff7c8190;
   ai->tip = "Axolotl, the assistant";
@@ -781,9 +787,14 @@ void ArrangeScreen::buildBottom() {
   auto* playB = tbtn(&kPlay, 0xff3ecf8e, [this] { togglePlay(); });
   fPlayBtn = playB;
   playB->litTop = SkColorSetARGB(70, 62, 207, 142);
-  playB->tip = "Play / stop (Space)";
+  playB->tip = "Play / stop (Space). Right-click: the button's flash";
+  playB->onRightClick = [this, playB] { playMenu(playB); };
+  playB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
+    if (fPlayFlash > 0) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB((int)(150 * fPlayFlash), 62, 207, 142)));
+  };
   auto* recB = tbtn(&kRec, 0xffff5a5a, [this] { if (runCmd) runCmd("transport.record"); });
-  recB->tip = "Record (R): arm a track first";
+  recB->tip = "Record (R): arm a track first. Right-click: record what this computer plays";
+  recB->onRightClick = [this, recB] { recordMenu(recB); };
   // capture and the keyboard piano
   WebGroup* gc = group(76);
   auto* cap = gc->add<WebButton>("", nullptr, [this] { if (runCmd) runCmd("capture.window"); });
@@ -811,6 +822,11 @@ void ArrangeScreen::buildBottom() {
   fTempo->step = 0.5;
   fTempo->onChange = [this](double v) { setBpm(v); };
   fTempo->tip = "Tempo (drag, or double-click to type)";
+  static_cast<TempoLcd*>(fTempo)->onRightClick = [this] {
+    std::vector<MenuItem> items;
+    addControlItems(items, "transport.tempo");
+    openBarMenu(fTempo, std::move(items));
+  };
   WebGroup* gm = group(26);
   auto* click = gm->add<WebButton>("", &kMetro, [this] { if (runCmd) runCmd("transport.metronome"); frameStateChanged(); });
   click->first = true;
@@ -873,8 +889,9 @@ void ArrangeScreen::buildBottom() {
   lat->ink = 0xff6f7482;
   lat->onInk = 0xffe6f1ff;
   lat->litTop = SkColorSetARGB(90, 59, 120, 224);
-  lat->tip = "For playing live: draws the arrangement simply; meters are never slowed";
-  lat->onClick = [this, lat] {
+  lat->tip = "For playing live: draws the arrangement simply; meters are never slowed. Right-click: Off, Auto or On";
+  lat->onClick = [this] { setLatency(latency == 0 ? 2 : 0); };
+  lat->onRightClick = [this, lat] {
     std::vector<MenuItem> items;
     const char* nm[3] = {"Off", "Auto (clip and Live views, playing loops)", "On"};
     for (int i = 0; i < 3; ++i) {
@@ -898,6 +915,23 @@ void ArrangeScreen::buildBottom() {
   fCpu = bar->add<CpuMeter>();
   fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box";
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
+  // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
+  barControl("transport.logo", "Fortuan menu button", logo, 36, true, logo);
+  barControl("transport.assistant", "Assistant button", ai, 34, false, ai);
+  barControl("transport.locatorLeft", "left locator", fLocL, 124);
+  barControl("transport.locatorRight", "right locator", fLocR, 124);
+  barControl("transport.home", "Go to start button", home, 32, false, home, true);
+  barControl("transport.loop", "Loop button", loop, 32, false, loop, true);
+  barControl("transport.stop", "Stop button", stopB, 32, false, stopB, true);
+  barControl("transport.play", "Play button", playB, 32, false, playB, true);
+  barControl("transport.record", "Record button", recB, 32, true, recB, true);
+  barControl("transport.capture", "Capture button", cap, 74, false, cap, true);
+  barControl("transport.keyboard", "Keyboard piano button", kb, 32, false, kb, true);
+  barControl("transport.tempo", "tempo box", fTempo, 48);
+  barControl("transport.metronome", "Metronome button", click, 24, false, click, true);
+  barControl("transport.mixer", "Mixer button", mx, 68, false, mx, true);
+  barControl("transport.performance", "performance meter", fCpu, 74, true, fCpu);
+  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "transport.stop") k.rename = false;  // their text is a state
   // the Map
   fMap = h->add<ArrMapPanel>(this);
   fBottom = h;

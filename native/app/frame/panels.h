@@ -65,8 +65,9 @@ ui::View* openStart(ui::Window& w, const std::vector<std::string>& recent, Start
 // ---- About
 struct AboutInfo {
   std::string version, release, engine, build, platform, product;
+  int instruments = 0, effects = 0, plugins = -1;  // -1 = no scan yet, not shown
+  std::function<void()> checkUpdates;
 };
-const std::vector<std::pair<std::string, std::string>>& featureList();
 ui::View* openAbout(ui::Window& w, const AboutInfo& info);
 
 }  // namespace fn::frame

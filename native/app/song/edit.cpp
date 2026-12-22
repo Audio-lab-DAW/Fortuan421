@@ -798,6 +798,95 @@ bool Song::showLane(int track, const std::string& key, bool on) {
   return t.commit();
 }
 
+std::vector<std::string> Song::drawnLanes(int track) const {
+  std::vector<std::string> out;
+  if (track < 0 || track >= (int)tracks.size()) return out;
+  const Track& T = tracks[track];
+  for (const Knob& k : knobsOf(value().get("tracks"), track)) {
+    auto it = pauto.find(k.pid);
+    if (it != pauto.end() && !it->second.empty()) out.push_back("p:" + k.pid);
+  }
+  for (const char* k : {"vol", "pan", "cut", "res"})
+    for (const Clip& c : T.clips) {
+      auto e = c.env.find(k);
+      if (e != c.env.end() && !e->second.empty()) { out.push_back(k); break; }
+    }
+  return out;
+}
+
+bool Song::setLanes(int track, const std::vector<std::string>& keys) {
+  if (track < 0 || track >= (int)tracks.size()) return false;
+  fm::Tx t = fStore.begin(keys.empty() ? "Hide lanes" : "Show lanes");
+  Value tr = t.root().get("tracks").at(track);
+  std::vector<Value> L;
+  for (const std::string& k : keys) L.push_back(Str(k));
+  if (tr.get("lanes").size()) tr = with(tr, "lanesPrev", tr.get("lanes"));
+  t.set(trackP(track), with(tr, "lanes", fm::makeArr(std::move(L))));
+  return t.commit();
+}
+
+bool Song::setAllLanes(const std::map<std::string, std::vector<std::string>>& byId) {
+  fm::Tx t = fStore.begin("Automation lanes");
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    auto it = byId.find(tracks[i].id);
+    if (it == byId.end()) continue;
+    std::vector<Value> L;
+    for (const std::string& k : it->second) L.push_back(Str(k));
+    t.set(trackP((int)i), with(t.root().get("tracks").at(i), "lanes", fm::makeArr(std::move(L))));
+  }
+  return t.commit();
+}
+
+bool Song::toggleLanes(int track) {
+  if (track < 0 || track >= (int)tracks.size()) return false;
+  if (!tracks[track].lanes.empty()) return setLanes(track, {});
+  std::vector<std::string> keys;
+  const Value T = value().get("tracks");
+  for (const Value& l : items(T.at(track).get("lanesPrev"))) {
+    const std::string k = text(l);
+    if (k == "vol" || k == "pan" || k == "cut" || k == "res" || (k.rfind("p:", 0) == 0 && findKnob(T, k.substr(2)))) keys.push_back(k);
+  }
+  if (keys.empty()) keys = drawnLanes(track);
+  if (keys.empty()) keys.push_back("p:t:" + tracks[track].id + ":vol");
+  return setLanes(track, keys);
+}
+
+bool Song::fxAB(int track, char act) {
+  if (track < 0 || track >= (int)tracks.size()) return false;
+  const Value now = value().get("tracks").at(track);
+  Value AB = now.get("fxAB").isObj() ? now.get("fxAB") : fm::emptyObj();
+  const std::string cur = text(AB.get("cur")) == "b" ? "b" : "a", other = cur == "a" ? "b" : "a";
+  if (act != 'c' && cur[0] == act) return false;
+  fm::Tx t = fStore.begin(act == 'c' ? "Copy devices to the other version" : act == 'a' ? "Devices A" : "Devices B");
+  Value tr = now;
+  if (act == 'c') {
+    AB = fm::objWith(AB, K(other.c_str()), tr.get("fx"));
+    AB = fm::objWith(AB, K("cur"), Str(cur));
+  } else {
+    AB = fm::objWith(AB, K(cur.c_str()), tr.get("fx"));
+    if (!AB.get(other).isNull()) tr = with(tr, "fx", AB.get(other));  // else: starts as a copy of this one
+    AB = fm::objWith(AB, K("cur"), Str(other));
+  }
+  t.set(trackP(track), with(tr, "fxAB", AB));
+  return t.commit();
+}
+
+bool Song::clearAutomation(int track) {
+  const std::vector<std::string> keys = drawnLanes(track);
+  if (keys.empty()) return false;
+  fm::Tx t = fStore.begin("Clear automation");
+  const Value& R = t.root();
+  std::vector<Value> cl = items(R.get("tracks").at(track).get("clips"));
+  for (Value& c : cl)
+    if (c.get("env").isObj()) c = with(c, "env", fm::emptyObj());
+  t.set(clipsP(track), fm::makeArr(std::move(cl)));
+  Value PA = R.get("pauto");
+  for (const std::string& k : keys)
+    if (k.rfind("p:", 0) == 0) PA = fm::objWithout(PA, K(k.c_str() + 2));
+  if (PA.isObj()) t.set(rootKey("pauto"), PA);
+  return t.commit();
+}
+
 const std::vector<Pt>* Song::lanePoints(int track, const std::string& key, const std::string& clipId) const {
   if (key.rfind("p:", 0) == 0) { auto it = pauto.find(key.substr(2)); return it == pauto.end() ? nullptr : &it->second; }
   int ti, ci;

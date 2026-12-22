@@ -197,6 +197,44 @@ void AppCore::wireSettings() {
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));
   });
 
+  // ---- commands of the logo's, Record's and the bars' menus (arrange/bar_menus.cpp)
+  auto C = [this](const char* id, const char* title, const char* group, const char* kw, std::function<void()> run) {
+    frame::CommandDef d;
+    d.id = id; d.title = title; d.group = group; d.keywords = kw; d.run = std::move(run);
+    fFrame->cmds.add(std::move(d));
+  };
+  C("transport.panic", "Stop all sound (panic)", "Transport", "silence hush notes hang", [this] {
+    if (fArr->playing()) fArr->stop();
+    fArr->engine().previewStop();
+    fArr->engine().hush();
+  });
+  C("audio.restart", "Restart audio engine", "Transport", "sound card reopen", [this] {
+    const bool was = fArr->playing();
+    const double at = was ? fArr->engine().beat(fUi.now()) : fArr->cursor();
+    if (was) fArr->stop();
+    fArr->engine().hush();
+    fArr->locate(at);
+    openAudioDevice(false);
+    fArr->soundChanged(true);
+    if (was) fArr->togglePlay();
+    fUi.notify("Audio engine restarted", 1);
+  });
+  auto page = [this](const char* tab) {
+    frame::openSettings(fUi, fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, tab);
+  };
+  C("settings.export", "Export settings…", "File", "format stems loudness", [page] { page("export"); });
+  C("settings.audio", "Interface and DAC…", "File", "audio settings sound card output buffer", [page] { page("audio"); });
+  C("rec.computerSong", "Song plays while recording computer audio", "Transport", "record computer audio song", [this] {
+    auto& p = fFrame->prefs;
+    p.set("rec.computer.song", frame::Json(!p.flag("rec.computer.song")));
+  });
+  if (auto* d = const_cast<frame::CommandDef*>(fFrame->cmds.find("rec.computerSong"))) d->checked = [this] { return fFrame->prefs.flag("rec.computer.song"); };
+  fArr->setFlash(p.text("transport.flash"));
+  fArr->applyControls();
+  p.observe([this](const std::string& id) {
+    if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0) fArr->applyControls();
+  });
+
   // ---- Project: backups at each save, snapshots, autosave
   // (the hooks belong to every Song: they are cleared with the app)
   song::Song::beforeSave = [this](const std::string& path) { backup(path, (int)fFrame->prefs.number("project.backups")); };
@@ -298,6 +336,7 @@ bool AppCore::mayQuit() {
                             [this, quit](int i) {
     fQuitAsk = nullptr;
     if (i == 1) quit();
+    if (i <= 0) fFrame->restart = frame::AppFrame::NoRestart;  // cancelled: a restart that was asked for too
     if (i != 2) return;
     if (fArr->song()->path.empty()) fFiles2->saveAs([quit](bool saved) { if (saved) quit(); });
     else if (fArr->save()) quit();

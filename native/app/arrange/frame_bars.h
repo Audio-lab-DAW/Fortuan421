@@ -91,6 +91,8 @@ class TempoLcd : public NumberField {
  public:
   TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(48); height(28); }
   void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::function<void()> onRightClick;
 };
 
 // BAR position (with the sixteenths ruler) and the time, side by side (the page's .lcd.mdtk pair)

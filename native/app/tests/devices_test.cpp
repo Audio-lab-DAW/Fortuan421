@@ -527,7 +527,18 @@ int main(int argc, char** argv) {
       r.settle();
       F = tracks.at(1).get("fx");
       check(F.at(0).get("on").boolean() && F.at(1).get("on").boolean(), "strip: and on again");
+      r.click({sr.left() + st->rect(TrackStrip::BassMono).left() + 20, sr.top() + st->rect(TrackStrip::BassMono).centerY()});
+      check(tracks.at(1).get("bmono").get("on").boolean() && tracks.at(1).get("bmono").get("f").num() == 120, "strip: Bass mono on at 120 Hz");
+      std::string abs;
+      dock->trackAB = [&](int t, char a) { abs += std::to_string(t) + a; };
+      r.click(at(TrackStrip::B));
+      r.click(at(TrackStrip::A));
+      r.click(at(TrackStrip::AtoB));
+      check(abs == "1b1a1c", "strip: A, B and the copy arrow ask for the other version of the devices (" + abs + ")");
+      r.settle();
       r.png(out + "/dock-strip.png");
+      r.click({sr.left() + st->rect(TrackStrip::BassMono).left() + 20, sr.top() + st->rect(TrackStrip::BassMono).centerY()});
+      check(!tracks.at(1).get("bmono").get("on").boolean(), "strip: Bass mono off again");
       // put the song back as it was for the checks below
       std::vector<fm::Value> xs;
       for (size_t i = 0; i < tracks.size(); ++i) {

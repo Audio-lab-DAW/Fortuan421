@@ -94,6 +94,7 @@ DevicesDock::DevicesDock() {
   fStrip->onToggle = [this](const char* k) { if (fTrack >= 0 && toggleTrack) toggleTrack(fTrack, k); };
   fStrip->onRecord = [this] { if (record) record(); };
   fStrip->onFxOn = [this] { fxOnOff(); };
+  fStrip->onAB = [this](char act) { if (fTrack >= 0 && trackAB) trackAB(fTrack, act); };
   fMain->add<ChainArrow>()->width(18).height(214);
   fChain = fMain->add<DeviceChain>(&fHost);
   fChain->height(226).grow(1).shrink(1);

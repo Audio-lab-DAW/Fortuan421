@@ -58,6 +58,8 @@ std::vector<std::string> describeChanges(const Prefs& p) {
   for (auto& id : p.changedIds()) {
     const SettingRow* r = findSetting(id);
     if (!r && id.rfind("pianoroll.", 0) == 0) continue;  // the piano roll's own state (stage 10b), not a Settings row
+    if (id.rfind("ui.hide.", 0) == 0) { out.push_back("Hidden control: " + id.substr(8)); continue; }
+    if (id.rfind("ui.name.", 0) == 0) { out.push_back("Renamed control: " + id.substr(8) + ", now " + p.text(id)); continue; }
     std::string tab;
     for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) tab = t.title;
     out.push_back(r ? tab + " › " + r->label + ": " + valueText(*r, p.get(id)) : id + ": " + p.get(id).dump());
@@ -269,6 +271,8 @@ class SettingsView : public Box {
     // task SPN (Ilja 21 Dec 2026): the Settings card under the tabs shows the splash picture and title, like the page's
     fArt = side->add<ArtView>(Art::Splash, 0.5f, 1.f, 6.f);
     fArt->height(150);  // the bottom stays (title), a little sky is cut
+    fArt->tip = "About Fortuan";
+    fArt->onClick = [this] { if (fRun) fRun("app.about"); };
     fScroll = body->add<ScrollView>();
     fScroll->grow();
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
@@ -350,7 +354,8 @@ class SettingsView : public Box {
   std::function<void(const std::string&)> fRun;
   TextField* fSearch;
   ScrollView* fScroll;
-  View *fSide = nullptr, *fArt = nullptr, *fCard = nullptr;
+  ArtView* fArt = nullptr;  // the Fortuan card: a click opens About
+  View *fSide = nullptr, *fCard = nullptr;
   float fW = 820, fH = 700;
   std::vector<TabItem*> fTabs;
   std::vector<RowView*> fRows;

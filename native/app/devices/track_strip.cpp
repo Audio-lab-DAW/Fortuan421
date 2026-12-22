@@ -104,6 +104,10 @@ void TrackStrip::setTrack(const fm::Value& t, int index) {
   fMute = tru(t.get("mute"));
   fSolo = tru(t.get("solo"));
   fPhase = tru(t.get("phase"));
+  const fm::Value bm = t.get("bmono");
+  fBassMono = bm.isObj() && tru(bm.get("on"));
+  fBassHz = bm.isObj() && bm.get("f").isNum() ? bm.get("f").num() : 120;
+  fB = t.get("fxAB").isObj() && std::string(t.get("fxAB").get("cur").str()) == "b";
   fm::Value F = t.get("fx");
   fHasFx = F.size() > 0;
   fFxOn = !fHasFx;
@@ -162,7 +166,8 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   if (fSolo) lit.lamp(rect(Solo), 0xff3b9be0);
   if (fPhase) lit.lamp(rect(Phase), x.th.onTop);
   if (widthPct() < 0.5) lit.lamp(rect(Mono), x.th.onTop);
-  lit.lamp(rect(A), x.th.onTop);  // the chain that plays
+  if (fBassMono) lit.lamp(rect(BassMono), x.th.onTop);
+  if (live) lit.lamp(rect(fB ? B : A), x.th.onTop);  // the chain that plays
   lit.ready();
   lit.halo(b);
   // name + dot
@@ -232,16 +237,17 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   pill(lit, c, x, rect(Phase), "\xC3\x98", fPhase, hot(Phase), !live);
   pill(lit, c, x, rect(Mono), "Mono", widthPct() < 0.5, hot(Mono), !live);
   SkRect bm = rect(BassMono);
-  txt(c, x, "Bass mono", bm.left() + 4, bm.centerY(), 12, withAlpha(x.th.lab, 0.6f));
-  numUnit(c, x, "120", "HZ", bm.left() + 66, bm.left() + 120, bm.centerY(), 12, withAlpha(x.th.ink, 0.45f), false, false);
+  if (fBassMono || hot(BassMono)) pill(lit, c, x, bm, "", fBassMono, hot(BassMono), !live);
+  txt(c, x, "Bass mono", bm.left() + 4, bm.centerY(), 12, fBassMono ? SK_ColorWHITE : x.th.lab);
+  numUnit(c, x, std::to_string((int)std::lround(fBassHz)), "HZ", bm.left() + 66, bm.left() + 120, bm.centerY(), 12, fBassMono ? SK_ColorWHITE : x.th.ink, false, false);
   pill(lit, c, x, rect(FxOn), fHasFx ? (fFxOn ? "FX on" : "FX off") : "FX on", false, hot(FxOn), !live || !fHasFx);
-  // A / B (device chain snapshots, not in Fortuan Native yet: drawn dim)
+  // A / B: two versions of this track's devices
   SkRect ab = SkRect::MakeLTRB(rect(A).left() - 1, rect(A).top() - 1, rect(AtoB).right() + 1, rect(A).bottom() + 1);
   c->drawRRect(SkRRect::MakeRectXY(ab, 8, 8), fill(0xff15161b));
   lit.halo(ab);
-  pill(lit, c, x, rect(A), "A", true, false, false, withAlpha(x.th.onTop, 0.55f));
-  pill(lit, c, x, rect(B), "B", false, false, true);
-  txt(c, x, "A\xE2\x86\x92" "B", rect(AtoB).left(), rect(AtoB).centerY(), 11, withAlpha(x.th.ink, 0.35f), true, 1, rect(AtoB).width());
+  pill(lit, c, x, rect(A), "A", live && !fB, hot(A), !live);
+  pill(lit, c, x, rect(B), "B", live && fB, hot(B), !live);
+  txt(c, x, fB ? "B\xE2\x86\x92" "A" : "A\xE2\x86\x92" "B", rect(AtoB).left(), rect(AtoB).centerY(), 11, withAlpha(x.th.ink, !live ? 0.35f : hot(AtoB) ? 1.f : 0.8f), true, 1, rect(AtoB).width());
 }
 
 bool TrackStrip::scroll(const ScrollEvent& e, SkPoint p) {
@@ -259,6 +265,35 @@ bool TrackStrip::scroll(const ScrollEvent& e, SkPoint p) {
   }
   invalidate();
   return true;
+}
+
+void TrackStrip::setBass(bool on, double hz) {
+  fm::ObjBuilder b;
+  b.set(fm::key("on"), fm::Value::boolean(on));
+  b.set(fm::key("f"), fm::Value::num(hz));
+  if (onKey) onKey("bmono", b.build());
+}
+
+void TrackStrip::bassMenu() {
+  if (!window()) return;
+  std::vector<ui::MenuItem> items;
+  for (int f : {50, 80, 100, 120, 150, 200, 300, 500}) {
+    ui::MenuItem m;
+    m.label = std::to_string(f) + " Hz";
+    m.check = true;
+    m.checked = fBassMono && std::lround(fBassHz) == f;
+    m.run = [this, f] { setBass(true, f); };
+    items.push_back(std::move(m));
+  }
+  items.push_back({"-"});
+  ui::MenuItem off;
+  off.label = "Off";
+  off.check = true;
+  off.checked = !fBassMono;
+  off.run = [this] { setBass(false, fBassHz); };
+  items.push_back(std::move(off));
+  const SkRect r = rect(BassMono), w = winRect();
+  openMenu(*window(), std::move(items), {w.left() + r.left(), w.top() + r.bottom() + 2});
 }
 
 void TrackStrip::drag(SkPoint p, bool commit) {
@@ -303,15 +338,17 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
           "Pick the track whose devices show here", "Gain: the track's level before its fader (drag, double-click = 0 dB)",
           "Volume (drag, double-click = 0 dB)", "Pan (drag, double-click = centre)", "Width (drag, double-click = 100 %)",
           "Volume (drag up / down)", "Mute", "Solo", "Record (R)", "Phase: flip the track's polarity",
-          "Mono: width 0 %", "Bass mono is not in Fortuan Native yet", "All of this track's devices on / off",
-          "A / B device chains are not in Fortuan Native yet", "A / B device chains are not in Fortuan Native yet",
-          "A / B device chains are not in Fortuan Native yet"};
+          "Mono: width 0 %",
+          "Bass mono: below this frequency left and right play the same bass, so the low end stays solid on a club system. Click: on / off. Right-click or click the number: the frequency",
+          "All of this track's devices on / off", "Devices A: the first version of this track's devices",
+          "Devices B: a second version of this track's devices. Switch to compare", "Copy the devices you hear to the other version"};
       tip = h == None ? "" : tips[h];
       invalidate();
     }
     return false;
   }
   if (fIndex < 0) return false;
+  if (e.kind == PointerEvent::Down && e.button == 1 && partAt(p) == BassMono) { bassMenu(); return true; }
   if (e.kind == PointerEvent::Down && e.button == 0) {
     Part h = partAt(p);
     if (h == None) return false;
@@ -330,6 +367,13 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Phase: if (onKey) onKey("phase", fm::Value::boolean(!fPhase)); return true;
       case Mono: if (onKey) onKey("width", fm::Value::num(widthPct() < 0.5 ? 100 : 0)); return true;
       case FxOn: if (fHasFx && onFxOn) onFxOn(); return true;
+      case BassMono:
+        if (p.x() >= rect(BassMono).left() + 66) bassMenu();
+        else setBass(!fBassMono, fBassHz);
+        return true;
+      case A: if (onAB) onAB('a'); return true;
+      case B: if (onAB) onAB('b'); return true;
+      case AtoB: if (onAB) onAB('c'); return true;
       case Fader: case Readout: case Pan: case Gain: case Width:
         fDrag = h;
         fDown = p;

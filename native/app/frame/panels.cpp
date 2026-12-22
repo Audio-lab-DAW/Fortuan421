@@ -252,39 +252,4 @@ View* openStart(Window& w, const std::vector<std::string>& recent, StartActions 
   return w.openLayer(std::move(box), {0, 0}, true);
 }
 
-// ---- About
-
-const std::vector<std::pair<std::string, std::string>>& featureList() {
-  static const std::vector<std::pair<std::string, std::string>> f = {
-      {"421Thalamus engine", "Your song plays in its own native sound engine, so a busy screen cannot make the music stutter."},
-      {"Fast start", "The splash is the real loading screen and appears almost at once."},
-      {"Updates inside the app", "Finds, shows and installs updates, and waits until you are not working."},
-      {"One drawing surface", "The whole window is drawn on the graphics card at the display's refresh rate; nothing is drawn when nothing changes."},
-      {"Open source", "Fortuan is free software under the GPL; the list of parts it is built from is in NOTICE.md."},
-  };
-  return f;
-}
-
-View* openAbout(Window& w, const AboutInfo& i) {
-  auto box = std::make_unique<PanelBox>(520);
-  PanelBox* b = box.get();
-  // task SPN (Ilja 21 Dec 2026): his wide axolotl picture on top, with Fortuan / 4 : 2 : 1 / v<version> · Axolotl drawn on it
-  b->add<ArtView>(Art::About, 1.f, 0.5f, 8.f)->height(246);
-  b->add<Label>("Version " + (i.product.empty() ? i.version : i.product + " (app " + i.version + ")") + (i.release.empty() ? "" : " · " + i.release), 2, Label::Lab);
-  b->add<Label>(i.engine + " · " + i.platform + (i.build.empty() ? "" : " · build " + i.build), 1, Label::Mut);
-  for (auto& f : featureList()) {
-    View* r = b->add<View>();
-    r->gap(1);
-    r->add<Label>(f.first, 2, Label::Ink, 600);
-    r->add<Label>(f.second, 1, Label::Lab)->lines(3);
-  }
-  View* row = b->add<View>();
-  row->row().gap(8).justify(2);
-  Window* win = &w;
-  std::string info = "Fortuan " + i.version + " · " + i.engine + " · " + i.platform + " · " + i.build;
-  row->add<Button>("Copy details", [win, info] { win->host().setClipboardText(info); win->notify("Copied", 1); });
-  row->add<Button>("Close", [win, b] { win->closeLayer(b); })->setOn(true);
-  return w.openLayer(std::move(box), {0, 0}, true);
-}
-
 }  // namespace fn::frame
