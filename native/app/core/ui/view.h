@@ -18,6 +18,7 @@
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "include/core/SkColorFilter.h"
+#include "include/core/SkRRect.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
 #include "platform/platform.h"
@@ -157,7 +158,9 @@ class View {
   float pixelScale() const;             // device pixels per local point (to move a line by whole pixels)
 
   // ---- hooks for subclasses
-  virtual void coverRects(std::vector<SkRect>& out) const { out.push_back(winRect()); }  // what of it hides a moving line of an earlier view
+  // what of it hides a moving line of an earlier view, window points: a view that is not a plain rectangle (round corners, a
+  // tab, panels with gaps) gives its real shape, or the line stops short of it. Rounded rectangles only: they clip cheaply.
+  virtual void covers(std::vector<SkRRect>& out) const { out.push_back(SkRRect::MakeRect(winRect())); }
   virtual SkRect areaRect() const { return winArea(); }  // where the thin outline of the active area goes, window points
   virtual void paint(SkCanvas* c, const Ctx& x) {}      // local points, under the children
   virtual void paintOver(SkCanvas* c, const Ctx& x) {}  // over the children (scroll bars, rings)

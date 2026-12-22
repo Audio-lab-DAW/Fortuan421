@@ -614,7 +614,7 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
     if (!shown(v)) continue;
     SkRect vis = v->winArea();
     float alpha = v->alpha;
-    std::vector<SkRect> over;  // what was painted after this view
+    std::vector<SkRRect> over;  // what was painted after this view
     const View* top = v;
     for (const View* p = v->fParent; p; top = p, p = p->fParent) {
       alpha *= p->alpha;
@@ -622,7 +622,7 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
       bool after = false;
       for (auto& s : p->fKids) {
         if (s.get() == top) { after = true; continue; }
-        if (after && !s->fHidden && s->alpha > 0.004f) s->coverRects(over);
+        if (after && !s->fHidden && s->alpha > 0.004f) s->covers(over);
       }
     }
     if (vis.isEmpty()) continue;
@@ -633,14 +633,14 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
       if (!above) continue;
       if (l.modal && !l.v->dimsUnder) continue;  // see-through: what is under it stays visible
       if (l.modal) ++dims;
-      if (!l.v->fHidden) over.push_back(l.v->fFrame);
+      if (!l.v->fHidden) over.push_back(SkRRect::MakeRect(l.v->fFrame));
     }
     if (!above) continue;  // not in this window's tree
     c->save();
     c->scale(k, k);
     c->clipRect(vis);
-    for (const SkRect& o : over)
-      if (SkRect::Intersects(o, vis)) c->clipRect(o, SkClipOp::kDifference);
+    for (const SkRRect& o : over)
+      if (SkRect::Intersects(o.rect(), vis)) c->clipRRect(o, SkClipOp::kDifference, !o.isRect());
     const bool layer = alpha < 1 || dims || fVeil;
     if (layer) {  // as dimmed as the picture under it
       SkPaint lp;
@@ -955,9 +955,9 @@ void Window::paintArea(SkCanvas* c, const SkRect& clip) {
     bool after = false;
     for (auto& s : p->fKids) {
       if (s.get() == top) { after = true; continue; }
-      std::vector<SkRect> over;
-      if (after && !s->fHidden && s->alpha > 0.004f) s->coverRects(over);
-      for (const SkRect& r : over) c->clipRect(r, SkClipOp::kDifference);
+      std::vector<SkRRect> over;
+      if (after && !s->fHidden && s->alpha > 0.004f) s->covers(over);
+      for (const SkRRect& r : over) c->clipRRect(r, SkClipOp::kDifference, !r.isRect());
     }
   }
   SkPaint p;
