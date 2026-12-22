@@ -204,6 +204,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   songChanged(true);
   fMixer->songChanged();
   if (fMap) fMap->songChanged();
+  loud.reset();
   return true;
 }
 
@@ -421,6 +422,11 @@ bool ArrangeScreen::tick(double now) {
     const bool wantScopes = !fMixer->hidden() || (pl && fMap && fMap->wantsScopes());
     if (fEngine->scopesOn != wantScopes) fEngine->scopes(wantScopes);
     if (!pl && !fMixer->hidden() && fMixer->metersIdle()) fMixerTail = true; else if (!pl) fMixerTail = false;
+    {
+      const song::Meter* mm = nullptr;
+      if (changed) for (auto& [id, v] : m) if (id == "@master") mm = &v;
+      loud.step(now, mm, pl);
+    }
     if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
   }

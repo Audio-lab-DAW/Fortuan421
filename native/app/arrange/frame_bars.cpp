@@ -16,6 +16,7 @@
 #include "include/effects/SkGradientShader.h"
 #include "include/utils/SkParsePath.h"
 #include "core/ui/materials.h"
+#include "arrange/loudness.h"
 #include "mixer/mixer.h"
 #include "yoga/Yoga.h"
 
@@ -425,7 +426,8 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkRect bar = SkRect::MakeXYWH(0, 0, 140, b.height()), tm = SkRect::MakeLTRB(145, 0, b.width(), b.height());
   drawLcd(c, bar);
-  drawLcd(c, tm);
+  const bool time = b.width() > 200;  // a narrow window keeps the bar position only
+  if (time) drawLcd(c, tm);
   SkFont lab = x.text.inter(700, 8.5f);
   c->drawSimpleText("BAR", 3, SkTextEncoding::kUTF8, 9, 15, lab, fillP(0xfff5a742));
   SkFont f = x.text.mono();
@@ -441,6 +443,7 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
     float h = i % 4 == 0 ? 4.f : 2.f;
     c->drawLine(tx, y - h + 0.5f, tx, y + 0.5f, lineP(i == fSix ? 0xfff5a742 : SkColorSetARGB(i % 4 == 0 ? 150 : 90, 255, 255, 255)));
   }
+  if (!time) return;
   SkFont tf = x.text.mono();
   tf.setSize(11);
   tf.setEmbolden(true);
@@ -454,7 +457,7 @@ void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
   if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(SkColorSetARGB(12, 255, 255, 255)));
   SkFont lab = x.text.inter(600, 9);
   float lx = 11;
-  for (char ch : std::string("CPU")) { c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, lx, b.centerY() + 3.5f, lab, fillP(0xff8a8f9c)); lx += lab.measureText(&ch, 1, SkTextEncoding::kUTF8) + 1.4f; }
+  if (!small) for (char ch : std::string("CPU")) { c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, lx, b.centerY() + 3.5f, lab, fillP(0xff8a8f9c)); lx += lab.measureText(&ch, 1, SkTextEncoding::kUTF8) + 1.4f; }
   const SkColor col = fV < 0 ? 0xff8a8f9c : fV >= 85 ? 0xffff6b6b : fV >= 60 ? 0xfff5c84c : 0xff3ecf8e;
   std::string v = fV < 0 ? "-" : std::to_string(fV);  // - = no sound engine to measure
   SkFont f = x.text.mono();
@@ -491,7 +494,30 @@ class TopBar : public View {
 class BottomBar : public View {  // the transport bar's outer strip: the page's floating, rounded glass bar
  public:
   BottomBar() { row(); alignItems(1); gap(4); height(39); YGNodeStyleSetPadding(node(), YGEdgeLeft, 6); YGNodeStyleSetPadding(node(), YGEdgeRight, 6); }
+  // A window too narrow for everything (the web app's trFit): these parts take their small form, one after the other,
+  // until the bar fits. Nothing leaves the bar.
+  struct Fold { float saves; std::function<void(bool)> set; bool on = false; };
+  std::vector<Fold> folds;
+  View* spacer = nullptr;
+  int wanted() const {  // how many folds the bar needs at its width
+    float need = 12 - 4;
+    for (auto& k : children()) if (!k->hidden() && k.get() != spacer) need += k->frame().width() + 4;
+    need += 4;  // the spacer's gap
+    for (auto& f : folds) if (f.on) need += f.saves;
+    int n = 0;
+    while (n < (int)folds.size() && need > bounds().width() + 0.5f) need -= folds[(size_t)n++].saves;
+    return n;
+  }
+  int folded() const { int n = 0; for (auto& f : folds) n += f.on; return n; }
+  bool tick(double) override {
+    const int n = wanted();
+    for (int i = 0; i < (int)folds.size(); ++i)
+      if (folds[(size_t)i].on != (i < n)) { folds[(size_t)i].on = i < n; folds[(size_t)i].set(i < n); }
+    relayout();
+    return false;
+  }
   void paint(SkCanvas* c, const Ctx& x) override {
+    if (wanted() != folded()) animate();  // sizes change on the next frame, never while drawing
     SkRect b = bounds();
     SkRRect rr = SkRRect::MakeRectXY(b, 12, 12);
     SkPaint p;
@@ -742,7 +768,7 @@ void ArrangeScreen::buildBottom() {
   View* outer = h->add<View>();
   outer->height(47);
   outer->padding(4, 10);
-  View* bar = outer->add<BottomBar>();
+  auto* bar = outer->add<BottomBar>();
   fTransport = bar;
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
@@ -857,7 +883,8 @@ void ArrangeScreen::buildBottom() {
     openMenu(*window(), items, {r.left(), r.top() - 64});
   };
   fClock = bar->add<ArrClock>();
-  bar->add<View>()->grow();
+  bar->spacer = bar->add<View>();
+  bar->spacer->grow();
   // the Arrangement / Clips / Live switch and the loop dock (native, Ilja kept them)
   WebGroup* gv = group(168);
   const char* mn[3] = {"Arrange", "Clips", "Live"};
@@ -908,22 +935,35 @@ void ArrangeScreen::buildBottom() {
     openMenu(*window(), items, {r.left(), r.top() - 76});
   };
   // the native Mixer button (Ilja kept it)
-  WebGroup* gx = group(70);
+  WebGroup* gx = group(192);
   auto* mx = gx->add<WebButton>("Mixer", &kMixer, [this] { toggleMixer(); });
   fMixerBtn = mx;
   mx->first = true;
-  mx->grow();
+  mx->width(68);
   mx->ink = 0xffdcdee6;
   mx->textInk = 0xffdcdee6;
   mx->onInk = SK_ColorWHITE;
   mx->tip = "Show / hide the Mixer (X)";
+  // the master's loudness, in the Mixer button's group as in the web app
+  auto* lb = gx->add<LoudButton>(loud, [this] { toggleLoudness(); });
+  fLoudBtn = lb;
+  lb->grow();
   fCpu = bar->add<CpuMeter>();
   fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box";
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
+  auto pair = [lb, mx, gx] { gx->width((mx->showText ? 70.f : 36.f) + (lb->compact ? 58.f : 122.f)); };
+  bar->folds.push_back({64, [lb, pair](bool on) { lb->compact = on; pair(); }});
+  bar->folds.push_back({28, [this](bool on) { fCpu->small = on; fCpu->width(on ? 46 : 74); }});
+  bar->folds.push_back({34, [mx, pair](bool on) { mx->showText = !on; mx->width(on ? 34 : 68); pair(); }});
+  bar->folds.push_back({96, [this](bool on) { fClock->width(on ? 140 : 236); }});
   // the Map
   fMap = h->add<ArrMapPanel>(this);
   fBottom = h;
   fBottomOwn = std::move(holder);
+}
+
+void ArrangeScreen::toggleLoudness() {
+  if (Window* w = window()) LoudWindow::toggle(*w, loud, fBottom && !fBottom->hidden() ? fLoudBtn : nullptr, nullptr);
 }
 
 void ArrangeScreen::toggleMap() {
@@ -1157,8 +1197,7 @@ void ArrMapPanel::master(const song::Meter& m) {
   fScope->setScope(pts);
   const float pk = std::max(dbOf(m.l), dbOf(m.r));
   bool lufs = m.lufsM != fLufsM || m.lufsS != fLufsS;
-  if (m.lufsS > -69) { fISum += m.lufsS; ++fIN; }
-  const float li = fIN ? float(fISum / fIN) : -70;
+  const float li = m.lufsI;  // gated, measured by the engine since the song was opened (or the loudness window's Reset)
   if (std::fabs(li - fLufsI) > 0.05f) lufs = true;
   fLufsM = m.lufsM;
   fLufsS = m.lufsS;
@@ -1173,8 +1212,6 @@ void ArrMapPanel::songChanged() {
   fWaveH->clear();
   fSpecH->clear();
   fLufsM = fLufsS = fLufsI = -70;
-  fISum = 0;
-  fIN = 0;
   fPeakDb = -200;
   invalidate();
 }

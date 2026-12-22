@@ -92,6 +92,8 @@ class SimEngine : public Engine {
     lastTrack = track; lastNode = node; lastAt = at;
     return true;
   }
+  void loudnessReset() override { fTpMax = 0; }
+  float fTpMax = 0;
   bool meters(std::vector<std::pair<std::string, Meter>>& out) override {
     if (!gSimMeters || !fPlaying) return false;
     out.clear();
@@ -111,7 +113,7 @@ class SimEngine : public Engine {
           m.scope[2 * f + 1] = (int8_t)std::lround(b * 120);
         }
       }
-      if (i == fIds.size()) { m.tp = std::max(m.l, m.r) * 1.05f; m.lufsM = float(-14 + 3 * std::sin(ph)); m.lufsS = -14.5f; }
+      if (i == fIds.size()) { m.tp = std::max(m.l, m.r) * 1.05f; m.lufsM = float(-14 + 3 * std::sin(ph)); m.lufsS = float(-14.5 + std::sin(ph * 0.4)); m.lufsI = -14.6f; m.lra = 5.2f; m.tpMax = fTpMax = std::max(fTpMax, m.tp); }
       out.push_back({i < fIds.size() ? fIds[i] : std::string("@master"), m});
     }
     return true;

@@ -20,6 +20,7 @@ struct Meter {
   std::vector<Col> cols;
   float corr = 0;      // left/right correlation -1..1 (stage 8: the Mixer's stereo screens)
   std::vector<int8_t> scope;
+  float lufsI = -70, lra = 0, tpMax = 0;   // the master, since the last loudnessReset(): integrated (gated) LUFS, range LU, highest true peak (linear)
   float tp = 0, lufsM = -70, lufsS = -70;  // the master only: true peak (linear), loudness momentary / short-term (LUFS)  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
 };
 
@@ -103,6 +104,7 @@ class Engine {
   }
   std::vector<std::string> liveIds;
   int liveSent = 0;
+  virtual void loudnessReset() {}  // the integrated loudness, its range and the highest true peak start again
   uint64_t paramsSent = 0;
   bool scopesOn = false;
   // stage 10: a note played live on a track's instrument (the piano roll's keys, note sound, keyboard piano).

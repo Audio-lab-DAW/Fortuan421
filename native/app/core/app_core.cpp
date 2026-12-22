@@ -306,6 +306,18 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   wireSettings();
+  // the loudness target is the app's, as in the web app; the window opens from its button or the palette
+  fFrame->prefs.define("loud.target", frame::Json(std::string("spot")));
+  fArr->loud.setTarget(fFrame->prefs.text("loud.target"));
+  fArr->loud.onTarget = [this](const std::string& id) { fFrame->prefs.set("loud.target", frame::Json(id)); };
+  fArr->loud.onReset = [this] { fArr->engine().loudnessReset(); };
+  {
+    frame::CommandDef d;
+    d.id = "view.loudness"; d.title = "Master loudness"; d.group = "View"; d.keywords = "lufs true peak integrated target streaming spotify meter";
+    d.run = [this] { fArr->toggleLoudness(); };
+    d.checked = [this] { return fArr->loud.window != nullptr; };
+    fFrame->cmds.add(std::move(d));
+  }
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
 }
 

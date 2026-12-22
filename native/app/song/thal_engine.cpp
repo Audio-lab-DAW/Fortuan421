@@ -187,6 +187,7 @@ class ThalEngine : public Engine {
       for (const Line& ln : q)
         if (ln.m5.size() >= 2) { m.l = std::max(m.l, ln.m5[0]); m.r = std::max(m.r, ln.m5[1]); m.cols.push_back({ln.m5[0], ln.m5[1], {}}); }
       if (z.m5.size() >= 9) { m.tp = std::max(z.m5[5], z.m5[6]); m.lufsM = z.m5[7]; m.lufsS = z.m5[8]; }
+      if (z.li.size() >= 3) { m.lufsI = z.li[0]; m.lra = z.li[1]; m.tpMax = z.li[2]; }
       out.push_back({"@master", m});
     }
     return true;
@@ -202,6 +203,7 @@ class ThalEngine : public Engine {
     scopesOn = on;
     thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}");
   }
+  void loudnessReset() override { thal::command("{\"cmd\":\"meters\",\"reset\":true}"); }
   std::string statusJson() override { return "{" + thal::status() + "}"; }
   double engineLoad() override {
     const thal::Load l = thal::load(), p = fLoadWas;
@@ -419,7 +421,7 @@ class ThalEngine : public Engine {
     }
     std::lock_guard<std::mutex> g(fM);
     if (k != std::string::npos && ids != fIds) { fIds.swap(ids); fLines.clear(); }  // new track list: older lines index the old one
-    fLines.push_back({std::move(t), std::move(mv), std::move(sc)});
+    fLines.push_back({std::move(t), std::move(mv), std::move(sc), numbers(l, "\"li\":[")});
     while (fLines.size() > 32) fLines.pop_front();  // the UI has not looked for half a second: keep the newest
   }
   static std::vector<float> numbers(const std::string& l, const char* key) {
@@ -466,7 +468,7 @@ class ThalEngine : public Engine {
   std::condition_variable fJobCv;
   std::unordered_map<std::string, std::string> fJobs;
   std::atomic<int> fJobN{0};
-  struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; };
+  struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; std::vector<float> li; };
   std::deque<Line> fLines;  // meter lines since the UI last looked (task NPF: every one becomes a scrolling column)
   uint64_t fSeq = 0;
   std::vector<std::string> fIds;

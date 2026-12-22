@@ -112,6 +112,7 @@ class ArrClock : public View {
 // the native CPU meter (Ilja kept it: "much simpler"): CPU and one number, refreshed at most once a second by the app
 class CpuMeter : public Button {
  public:
+  bool small = false;  // a narrow window: the number only
   CpuMeter() : Button("") { width(74); height(28); fLabel->setHidden(true); }
   void set(double pct) { int v = (int)std::lround(pct); if (v != fV) { fV = v; invalidate(); } }
   int value() const { return fV; }  // -1 = nothing to measure
@@ -150,8 +151,6 @@ class ArrMapPanel : public View {
   MeterView *fScope = nullptr, *fL = nullptr, *fR = nullptr;
   HistoryView *fSpecH = nullptr, *fWaveH = nullptr;
   float fLufsM = -70, fLufsS = -70, fLufsI = -70, fCorr = 0, fPeakDb = -200;
-  double fISum = 0;
-  int fIN = 0;
   bool fResize = false;
   float fY0 = 0, fH0 = 0;
   SkRect levelsRect() const;

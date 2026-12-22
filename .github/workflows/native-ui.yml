@@ -90,6 +90,7 @@ jobs:
       - name: Mixer (stage 8) - strips, Master, meters, fader/pan/send/width/height drags, effects, Level meters view
         run: |
           build/fortuan_native_mixer_test --out nui-out/mixer --song nui-out/Fractals.421 | tee mixer.txt
+          build/fortuan_native_loud_test --out nui-out/loud --song nui-out/Fractals.421
           { echo "### Linux Mixer"; echo; echo '```'; tail -2 mixer.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Piano roll (stage 10) - note operations, then drawing, editing, quantize and keys on Fractals
         run: |
@@ -235,6 +236,7 @@ jobs:
       - name: Mixer checks (stage 8)
         run: |
           build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab
+          build/Release/fortuan_native_loud_test.exe --out nui-out/loud --song tools/test-songs/Fractals_remake.audiolab
           build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab
       - name: Files and export checks (stage 16)
         run: |

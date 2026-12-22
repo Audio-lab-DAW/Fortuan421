@@ -18,6 +18,7 @@
 
 #include "core/ui/materials.h"
 #include "arrange/frame_bars.h"
+#include "arrange/loudness.h"
 #include "clips/clips.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkPicture.h"
@@ -100,6 +101,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<double()> countIn;  // task NGP6: before a play from stopped: the head start in ms (it arms the clicks), 0 = none
   View* userBar = nullptr;  // task NGP5: My toolbar (workshop/workshop.cpp fills it; hidden when empty)
   void toggleMixer();
+  // the master's loudness (arrange/loudness.h): its button right of the Mixer button, its window
+  LoudModel loud;
+  LoudButton* loudButton() const { return fLoudBtn; }
+  void toggleLoudness();
   // ---- task WLP (stream 1): the web app's frame. The transport bar and the Map go under the devices dock: AppCore
   // takes them with takeBottom() and puts them last in the window's root (they stay with the screen when nobody does).
   std::unique_ptr<View> takeBottom() { return std::move(fBottomOwn); }
@@ -368,6 +373,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unique_ptr<View> fBottomOwn;
   ArrMapPanel* fMap = nullptr;
   CpuMeter* fCpu = nullptr;
+  LoudButton* fLoudBtn = nullptr;
   Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr;
   LocatorLcd *fLocL = nullptr, *fLocR = nullptr;
   friend class LocatorLcd;
