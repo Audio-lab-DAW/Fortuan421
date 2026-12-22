@@ -171,7 +171,7 @@ void MixerPanel::fxDragEnd(int from, int slot, SkPoint win, bool copy) {
   commit(true);
 }
 
-void MixerPanel::paintOver(SkCanvas* c, const Ctx& x) {
+void MixerPanel::paintCable(SkCanvas* c, const Ctx& x) {
   if (fDropOn && fDropOk) {
     c->drawRect(fDropLine, fillP(x.th.warn));
     SkFont f = x.text.ui();

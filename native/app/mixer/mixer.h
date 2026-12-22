@@ -151,6 +151,18 @@ class MixerPanel : public View {
   void open(bool on);
   void setPanelHeight(float h);
   float panelHeight() const { return fHeight; }
+  // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
+  // bottom and right edges and the corner; place = top-left inside the arrangement screen
+  void moveTo(float x, float y);
+  void setPlace(float x, float y, float w, float h);  // a saved place (w 0 = as wide as the arrangement allows)
+  std::function<void(float x, float y, float w, float h)> onPlace;  // after a move or resize: AppCore saves it
+  float savedWidth() const { return fW; }
+  void setPanelWidth(float w);
+  SkPoint place() const { return {fX, fY}; }
+  float panelWidth() const;
+  SkRect tabRect() const;     // the tab (local), the only place that moves the window
+  SkRect rightGrip() const;   // the right edge (local)
+  int moves = 0;
   void optsChanged();         // after MixerOpts changed: widths and parts again
   MixerOpts opts;
   std::function<void(const MixerOpts&)> onOpts;  // AppCore keeps them in the settings
@@ -228,7 +240,11 @@ class MixerPanel : public View {
   std::vector<MixerStrip*> fStrips;
   MixerStrip* fMaster = nullptr;
   float fHeight = 420, fDragH0 = 0, fDragY0 = 0;
-  bool fResizing = false;
+  float fX = 10, fY = 86, fW = 0;  // fW 0 = as wide as the arrangement allows
+  float fDragX0 = 0, fDragW0 = 0, fGrabX = 0, fGrabY = 0;
+  bool fResizing = false, fResizingW = false, fMoving = false;
+  void clampPlace();
+  void paintCable(SkCanvas* c, const Ctx& x);
   int fWellRows = 3;
   std::vector<float> fFall;  // per strip (and master last) shown level while falling after a stop
   Button *fGuardBtn = nullptr;

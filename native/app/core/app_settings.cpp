@@ -133,6 +133,18 @@ void AppCore::wireSettings() {
     ui::MeterView::holdPeaks = p.flag("mixer.peakHold");
   };
   toMixer();
+  // task MFL: the floating Mixer opens where it was left (outside "mixer." so the rows' observer ignores it)
+  {
+    frame::Json pl = p.get("window.mixer");
+    if (pl.type == frame::Json::Obj)
+      mx->setPlace((float)pl.getNum("x", 10), (float)pl.getNum("y", 86), (float)pl.getNum("w", 0), (float)pl.getNum("h", 420));
+  }
+  mx->onPlace = [this](float x, float y, float w, float h) {
+    frame::Json o = frame::Json::object();
+    o.set("x", frame::Json((double)std::round(x))).set("y", frame::Json((double)std::round(y)));
+    o.set("w", frame::Json((double)std::round(w))).set("h", frame::Json((double)std::round(h)));
+    fFrame->prefs.set("window.mixer", o);
+  };
   auto busy = std::make_shared<bool>(false);
   mx->onOpts = [this, busy](const ui::MixerOpts& o) {
     if (*busy) return;
