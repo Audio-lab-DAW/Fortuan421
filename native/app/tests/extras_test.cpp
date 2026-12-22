@@ -54,9 +54,6 @@ struct TestHost : Host {
   std::string clipboardText() override { return {}; }
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
   void saveFileDialog(const std::string& s, std::function<void(std::string)> done) override { done(dir + "/" + fs::path(s).filename().string()); }
-  size_t icon = 0;  // the bytes of the picture the app last gave the Dock
-  std::string iconStart;
-  void setAppIcon(const void* png, size_t bytes) override { icon = bytes; iconStart.assign((const char*)png, png ? 4 : 0); }
   void toggleFullScreen() override {}
   void minimize() override {}
   void quit() override {}
@@ -383,20 +380,6 @@ int main(int argc, char** argv) {
     dev::DevicesDock* D = a.dock();
     if (!a.song() || !D || !D->chain()->panel("f1")) { check(false, "the filter shows in the devices"); return 1; }
 
-    // ---- Look > Icon follows theme
-    {
-      auto& P = a.app->frame().prefs;
-      const size_t orbit = a.host.icon;
-      check(orbit > 1000 && a.host.iconStart == "\x89PNG", "the app's icon is the theme's at the start");
-      std::string missing;
-      for (auto& id : ui::Theme::ids()) { P.set("look.theme", frame::Json(id)); const bool studio = id.rfind("studio-", 0) == 0; if (studio ? a.host.icon != 0 : a.host.icon < 1000 || (id != "orbit" && a.host.icon == orbit)) missing += id + " "; }
-      check(missing.empty(), "every theme brings its own icon (the looks of other programs keep the app's) " + missing);
-      P.set("look.iconFollows", frame::Json(false));
-      check(a.host.icon == 0, "switched off: the app's own icon again");
-      P.reset("look.iconFollows");
-      P.reset("look.theme");
-      check(a.host.icon == orbit, "and back");
-    }
     // ---- right click on an effect
     a.deviceMenu("f1");
     a.png("effect-menu.png");

@@ -125,8 +125,8 @@ the setting took.
 | macOS drawing the icon, app with `Assets.car` | Default blue; **Dark blue, 0.00 difference to Default** at 512 px; Tinted and Clear as above (system treatment). |
 | Same for the really built AudioLab Pro.app | Same result: Default and Dark blue, tile colour 21, 80, 168 against 20, 80, 168 wanted. |
 | Default against today's picture (`dock-icon.png`) at 512 px | Tile box identical (50 to 461 px in both, so no grey plate and the same margin). Mean difference inside the tile 1.6 of 255; 1.4 % of pixels differ by more than 24, all on the edges of the rings (smoothing) and the tile's rim, where macOS 26 adds its thin light edge. The old `.icns` drawn by macOS 26 differs from the same reference by 3.2, so the new icon is the closer one. |
-| Real Dock, style Dark (photographs of the build machine's screen, `docs/app-icon-mac-styles/dock-macos26.png`) | Released desktop app (DMG 0.219) kept in the Dock, closed: **black tile**. The same app open: blue (its own picture). New build closed: **blue**. New build open: **blue**. |
-| The four styles as macOS draws the new app (`docs/app-icon-mac-styles/styles-macos26.png`) | Default blue, Dark blue, Tinted and Clear the system's treatment; beside them the old app's Default and Dark. |
+| Real Dock, style Dark (photographs of the build machine's screen, deleted with the old atom logo on 22 Dec 2026) | Released desktop app (DMG 0.219) kept in the Dock, closed: **black tile**. The same app open: blue (its own picture). New build closed: **blue**. New build open: **blue**. |
+| The four styles as macOS draws the new app (picture deleted with the old atom logo on 22 Dec 2026) | Default blue, Dark blue, Tinted and Clear the system's treatment; beside them the old app's Default and Dark. |
 | Windows | `desktop/build/icon.ico` not touched (sha256 unchanged, see the log); the Windows part of `package.json` and the Windows code path in `main.js` are unchanged. |
 
 ## What macOS decides and we cannot change
