@@ -299,7 +299,8 @@ struct MenuItem {
   bool onOff = false;              // a switch at the right end, on when `checked`
   std::string tip;                 // what the entry does, as a tooltip
 };
-View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at);  // returns the menu layer
+// returns the menu layer. from = the open layer (itself a menu of pictures) it belongs to: that one stays open
+View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);
 
 // ---- scroll view: one content child, wheel/trackpad scroll, thin bar on the right
 class ScrollView : public View {

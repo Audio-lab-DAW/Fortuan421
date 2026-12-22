@@ -1,0 +1,648 @@
+#include "mixer/mixer_look.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <utility>
+
+#include "include/core/SkCanvas.h"
+#include "include/core/SkFont.h"
+#include "include/core/SkPathBuilder.h"
+#include "include/core/SkRRect.h"
+#include "include/effects/SkDashPathEffect.h"
+#include "core/safe_text.h"
+#include "mixer/fader_looks.h"
+
+namespace fn::ui {
+namespace {
+
+constexpr SkColor kOrange = 0xffff9d3c, kTrack = 0xff4f8dff;
+
+SkPaint ink(SkColor c) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(c);
+  return p;
+}
+SkPaint pen(SkColor c, float w = 1.4f) {
+  SkPaint p = ink(c);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(w);
+  p.setStrokeCap(SkPaint::kRound_Cap);
+  p.setStrokeJoin(SkPaint::kRound_Join);
+  return p;
+}
+void box(SkCanvas* c, float x, float y, float w, float h, SkColor col, float r = 1.5f) {
+  if (w > 0 && h > 0) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x, y, w, h), r, r), ink(col));
+}
+bool starts(const std::string& s, const char* p) { return s.rfind(p, 0) == 0; }
+
+// the inks of one picture: dimmed as a whole when it is not lit
+struct Inks {
+  SkColor hi, lo, face, acc, ok, unit, rec, org, trk;
+  Inks(const Theme& t, bool lit) {
+    const float a = lit ? 1.f : 0.5f;
+    hi = withAlpha(t.ink, a);
+    lo = withAlpha(t.mut, lit ? 0.8f : 0.45f);
+    face = withAlpha(mix(t.ink, t.panel2, 0.22f), lit ? 1.f : 0.7f);
+    acc = withAlpha(t.accent, a);
+    ok = withAlpha(t.ok, a);
+    unit = withAlpha(t.unit, a);
+    rec = withAlpha(t.rec, a);
+    org = withAlpha(kOrange, a);
+    trk = withAlpha(kTrack, a);
+  }
+};
+
+// the pictures of a channel (MixerOpts::pic + 1, 0 = none), as they look when a sound plays
+void drawPic(SkCanvas* c, const Theme& t, const Inks& k, int pic, const SkRect& r) {
+  c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), ink(t.display));
+  c->save();
+  c->clipRect(r.makeInset(1, 1));
+  const float w = r.width(), h = r.height(), cx = r.centerX(), cy = r.centerY();
+  auto wob = [](float q) { return std::fabs(std::sin(q * 0.9f) * std::cos(q * 0.23f + 0.4f)); };
+  switch (pic) {
+    case 0: c->drawLine(cx - 6, cy + 6, cx + 6, cy - 6, pen(k.lo)); break;
+    case 1:
+      for (int i = 0; i < 34; ++i) {
+        const float a = i * 2.4f, d = std::sqrt(i / 34.f) * h * 0.42f;
+        c->drawCircle(cx + std::cos(a) * d * 0.62f + std::sin(a) * d * 0.4f, cy - std::sin(a) * d, 0.8f, ink(k.acc));
+      }
+      break;
+    case 2:
+      for (float q = 2; q < w - 2; q += 2) { const float v = 1 + wob(q) * h * 0.38f; box(c, r.left() + q, cy - v, 1.3f, 2 * v, k.trk, 0.6f); }
+      break;
+    case 3:
+      for (float q = 2; q < w - 2; q += 2) { const float v = 1.5f + wob(q) * h * 0.3f, m = cy + std::sin(q * 0.16f) * h * 0.14f; box(c, r.left() + q, m - v, 2, 2 * v, withAlpha(k.trk, 0.35f + 0.5f * wob(q)), 0); }
+      break;
+    case 4:
+      for (float q = 1; q < w - 1; q += 3)
+        for (int b = 0; b < 6; ++b) box(c, r.left() + q, r.bottom() - 1 - (b + 1) * (h - 2) / 6, 3, (h - 2) / 6, withAlpha(b < 2 ? k.org : k.trk, std::clamp(wob(q + b * 5) * (1.1f - b * 0.13f), 0.05f, 0.9f)), 0);
+      break;
+    case 5:
+      for (int i = 0; i < 2; ++i) {
+        const float y = r.top() + h * (0.3f + 0.28f * i), len = (w - 10) * (0.72f - 0.1f * i);
+        box(c, r.left() + 5, y, w - 10, h * 0.16f, withAlpha(k.lo, 0.35f), 1);
+        box(c, r.left() + 5, y, len, h * 0.16f, k.ok, 1);
+        box(c, r.left() + 7 + len, y, 1.5f, h * 0.16f, k.unit, 0);
+      }
+      break;
+    case 6:
+      for (int i = 0; i < 9; ++i) { const float bw = (w - 8) / 9, v = h * (0.72f - 0.055f * i) * (0.55f + 0.45f * wob(i * 3.f + 1)); box(c, r.left() + 4 + i * bw, r.bottom() - 2 - v, bw - 1.2f, v, mix(k.ok, k.trk, 1 - i / 9.f), 0.5f); }
+      break;
+    case 7: {
+      const SkColor cs[5] = {k.org, k.ok, k.trk, k.rec, k.unit};
+      for (int i = 0; i < 5; ++i) c->drawCircle(r.left() + w * (0.16f + 0.17f * i), cy + std::sin(i * 2.1f) * h * 0.2f, 1.6f + (i % 3), ink(cs[i]));
+      break;
+    }
+    case 8: {
+      SkPathBuilder b;
+      b.moveTo(r.left() + 2, cy + h * 0.28f);
+      b.cubicTo(r.left() + w * 0.2f, cy - h * 0.1f, r.left() + w * 0.28f, cy - h * 0.42f, r.left() + w * 0.42f, cy);
+      b.cubicTo(r.left() + w * 0.55f, cy + h * 0.36f, r.left() + w * 0.66f, cy - h * 0.22f, r.right() - 2, cy - h * 0.2f);
+      c->drawLine(r.left() + 2, cy, r.right() - 2, cy, pen(withAlpha(k.lo, 0.4f), 0.8f));
+      c->drawPath(b.detach(), pen(k.trk, 1.6f));
+      break;
+    }
+    default: break;
+  }
+  c->restore();
+}
+
+void drawFaderDesign(SkCanvas* c, const Theme& t, const Inks& k, int n, const SkRect& r, bool lit) {
+  const FaderLook& l = faderLook(n);
+  // drawn at 80 %, so a whole cap fits
+  c->save();
+  c->clipRect(r);
+  if (!lit) c->saveLayerAlphaf(&r, 0.6f);
+  const float s = 0.8f;
+  c->translate(r.left(), r.top());
+  c->scale(s, s);
+  const float w = r.width() / s, h = r.height() / s;
+  const float lane = l.side ? l.capW : std::max(l.bars, l.capW), all = lane + (l.side ? 3 + l.bars : 0);
+  const float x0 = (w - all) / 2, y = h * 0.42f;
+  const SkRect ln = SkRect::MakeXYWH(x0, 2, lane, h - 4);
+  box(c, x0, 0, lane, h, withAlpha(t.display, 0.8f), 2);
+  paintFaderGroove(c, l, ln, y, kTrack);
+  const float bx = l.side ? ln.right() + 3 : ln.centerX() - l.bars / 2;
+  for (int i = 0; i < 2; ++i) {
+    const float x = i ? bx + l.bars - l.bar : bx, top = h * (0.3f + 0.08f * i), step = l.segOn > 0 ? l.segOn + l.segGap : 2;
+    for (float yy = h - 2 - step; yy > 2; yy -= step) {
+      const float at = 1 - yy / h;
+      const SkColor col = yy < top ? withAlpha(k.lo, 0.18f) : l.tint == 2 ? t.meter[1] : at > 0.62f ? t.meter[2] : t.meter[1];
+      box(c, x, yy, l.bar, l.segOn > 0 ? l.segOn : step + 0.3f, col, 0);
+    }
+  }
+  const SkRect cap = SkRect::MakeXYWH(ln.centerX() - l.capW / 2, y - l.capH / 2, l.capW, l.capH);
+  paintFaderCap(c, l, cap, kTrack, false);
+  if (!lit) c->restore();
+  c->restore();
+}
+
+void strips(SkCanvas* c, const Inks& k, const SkRect& r, float w, int n, bool master = false) {
+  const float gap = 2, all = n * w + (n - 1) * gap;
+  float x = r.centerX() - all / 2;
+  for (int i = 0; i < n; ++i, x += w + gap) {
+    const bool m = master && i == n - 1;
+    box(c, x, r.top() + 2, w, r.height() - 4, m ? k.acc : k.face, 1.5f);
+    if (!m) box(c, x, r.top() + 2, w, 2.5f, k.trk, 1);
+    box(c, x + w / 2 - 0.7f, r.top() + 8, 1.4f, r.height() - 13, m ? k.hi : k.lo, 0.7f);
+    box(c, x + w / 2 - std::min(4.f, w * 0.3f), r.top() + 11 + (i * 5) % 7, std::min(8.f, w * 0.6f), 3, k.hi, 1);
+  }
+}
+
+void dial(SkCanvas* c, const Inks& k, float cx, float cy, float rad, float from, float sweep) {
+  c->drawArc(SkRect::MakeLTRB(cx - rad, cy - rad, cx + rad, cy + rad), from, sweep, false, pen(k.lo, 2));
+  c->drawArc(SkRect::MakeLTRB(cx - rad, cy - rad, cx + rad, cy + rad), -90, 40, false, pen(k.acc, 2));
+  const float a = -50 * 3.14159265f / 180;
+  c->drawLine(cx + std::cos(a) * rad * 0.35f, cy + std::sin(a) * rad * 0.35f, cx + std::cos(a) * rad * 0.8f, cy + std::sin(a) * rad * 0.8f, pen(k.hi, 1.6f));
+}
+
+void arrow(SkCanvas* c, float x0, float y0, float x1, float y1, SkColor col, float head = 3.5f, float w = 1.5f) {
+  c->drawLine(x0, y0, x1, y1, pen(col, w));
+  const float a = std::atan2(y1 - y0, x1 - x0);
+  for (float d : {2.5f, -2.5f}) c->drawLine(x1, y1, x1 + std::cos(a + d) * head, y1 + std::sin(a + d) * head, pen(col, w));
+}
+
+void speaker(SkCanvas* c, float x, float cy, float s, SkColor col) {
+  SkPathBuilder b;
+  b.moveTo(x, cy - s * 0.25f).lineTo(x + s * 0.3f, cy - s * 0.25f).lineTo(x + s * 0.65f, cy - s * 0.55f);
+  b.lineTo(x + s * 0.65f, cy + s * 0.55f).lineTo(x + s * 0.3f, cy + s * 0.25f).lineTo(x, cy + s * 0.25f).close();
+  c->drawPath(b.detach(), ink(col));
+}
+
+}  // namespace
+
+void lookText(SkCanvas* c, const Ctx& x, const std::string& s, float px, float base, float size, SkColor col, float maxW, bool centre, bool bold) {
+  if (s.empty()) return;
+  SkFont f = x.text.ui();
+  f.setSize(size);
+  if (bold) f.setEmbolden(true);
+  float w = utf8::width(f, s);
+  if (w > maxW && w > 0) {
+    f.setSize(std::max(7.f, size * maxW / w - 0.05f));
+    w = utf8::width(f, s);
+  }
+  utf8::draw(c, s, centre ? px - w / 2 : px, base, f, ink(col));
+}
+
+void drawMixerLook(SkCanvas* c, const Ctx& x, const std::string& n, const SkRect& r, bool lit) {
+  const Theme& t = x.th;
+  const Inks k(t, lit);
+  const float cx = r.centerX(), cy = r.centerY(), w = r.width(), h = r.height(), l = r.left(), y = r.top();
+  if (starts(n, "pic.")) {
+    drawPic(c, t, k, std::atoi(n.c_str() + 4), SkRect::MakeXYWH(cx - std::min(w, 46.f) / 2, y, std::min(w, 46.f), h));
+  } else if (starts(n, "fader.")) {
+    drawFaderDesign(c, t, k, std::atoi(n.c_str() + 6), r, lit);
+  } else if (starts(n, "speed.")) {  // the level after a hit: straight down, a slope, a long slope
+    const float a = cx - 15, b = cx + 17, top = y + 3, bot = r.bottom() - 3;
+    const float end = n == "speed.fast" ? a + 3 : n == "speed.normal" ? cx + 3 : b;
+    SkPathBuilder p;
+    p.moveTo(a, bot).lineTo(a, top).lineTo(end, bot).close();
+    c->drawPath(p.detach(), ink(withAlpha(k.ok, lit ? 0.35f : 0.18f)));
+    c->drawLine(a, bot, b, bot, pen(k.lo, 1));
+    c->drawLine(a, bot, a, top, pen(k.ok, 2));
+    c->drawLine(a, top, end, bot, pen(k.ok, 2));
+  } else if (n == "hold") {
+    box(c, cx - 7, y + 1, 14, h - 2, t.display, 2);
+    for (int i = 0; i < 2; ++i) box(c, cx - 5 + i * 5.5f, y + h * 0.5f, 4.5f, h * 0.5f - 2, k.ok, 1);
+    box(c, cx - 10, y + h * 0.22f, 20, 2, k.unit, 0.5f);
+  } else if (n == "faders") {
+    for (int i = 0; i < 3; ++i) { const float q = cx - 14 + i * 14; box(c, q - 0.8f, y + 2, 1.6f, h - 4, k.lo, 0.8f); box(c, q - 5, y + h * (0.28f + 0.16f * ((i * 2) % 3)), 10, 5, k.hi, 1.5f); }
+  } else if (n == "levels") {
+    for (int i = 0; i < 6; ++i) { const float v = (h - 4) * (0.45f + 0.09f * ((i * 3) % 6)), q = cx - 20 + i * 7; box(c, q, y + 2, 5.5f, h - 4, t.display, 1); box(c, q, r.bottom() - 2 - v, 5.5f, v, k.ok, 1); }
+  } else if (n == "width.64") strips(c, k, r, 6, 5);
+  else if (n == "width.84") strips(c, k, r, 10, 3);
+  else if (n == "width.120") strips(c, k, r, 18, 2);
+  else if (n == "width.compact") strips(c, k, r, 4, 7);
+  else if (n == "width.reset") {
+    strips(c, k, SkRect::MakeLTRB(l, y, r.right(), r.bottom() - 6), 8, 3);
+    for (int i = -1; i <= 1; ++i) c->drawLine(cx + i * 10 - 3, r.bottom() - 2, cx + i * 10 + 3, r.bottom() - 2, pen(k.acc, 1.5f));
+  } else if (n == "pinMaster") {
+    strips(c, k, r, 8, 4, true);
+    c->drawCircle(cx + 15, y + 3, 2.5f, ink(k.org));
+  } else if (n == "groupBand") {
+    for (int i = 0; i < 3; ++i) { const float q = cx - 19 + i * 13; box(c, q, y + 2, 12, h - 4, k.face, 1.5f); box(c, q, y + 2, 12, 3, k.trk, 1); box(c, q, y + 6, 12, 3, k.org, 0); }
+  } else if (n == "clipFlash") {
+    for (int i = 0; i < 3; ++i) box(c, cx - 19 + i * 13, y + 2, 12, h - 4, i == 1 ? k.rec : k.face, 1.5f);
+    box(c, cx - 0.8f, y + 7, 1.6f, h * 0.35f, SK_ColorWHITE, 0.8f);
+    c->drawCircle(cx, y + 7 + h * 0.35f + 4, 1.2f, ink(SK_ColorWHITE));
+  } else if (n == "fx") {
+    const float rh = (h - 2) / 2;
+    for (int i = 0; i < 2; ++i) { box(c, l, y + i * (rh + 2), w, rh, k.face, 2); c->drawCircle(l + 5, y + i * (rh + 2) + rh / 2, 1.8f, ink(i ? k.lo : k.ok)); box(c, l + 10, y + i * (rh + 2) + rh / 2 - 1, w * (0.5f - 0.14f * i), 2, k.hi, 1); }
+  } else if (n == "sends" || n == "sendsOnOpen") {
+    const float a = l + (n == "sends" ? 0 : w / 2 - 18), ww = n == "sends" ? w : 36;
+    for (int i = 0; i < 2; ++i) { const float q = y + h * (0.3f + 0.4f * i) - 1.5f; box(c, a, q, ww, 3, withAlpha(k.lo, 0.5f), 1.5f); box(c, a, q, ww * (0.66f - 0.3f * i), 3, k.acc, 1.5f); c->drawCircle(a + ww * (0.66f - 0.3f * i), q + 1.5f, 2.8f, ink(k.hi)); }
+  } else if (n == "send.pre" || n == "send.post") {  // a fader, and the send leaving above or below it
+    const bool pre = n == "send.pre";
+    const float fx = cx - 9;
+    box(c, fx - 0.8f, y + 1, 1.6f, h - 2, k.lo, 0.8f);
+    box(c, fx - 6, cy - 3, 12, 6, k.hi, 1.5f);
+    const float q = pre ? y + 5 : r.bottom() - 5;
+    arrow(c, fx + 1, q, fx + 24, q, k.acc);
+  } else if (n == "cables") {
+    const float a = cx - std::min(w * 0.4f, 24.f), b = cx + std::min(w * 0.4f, 24.f);
+    for (int i = 0; i < 2; ++i) {
+      SkPathBuilder p;
+      p.moveTo(a + i * 12, y + 4).cubicTo(a + i * 12, r.bottom() + 5, b - 2, r.bottom() + 5, b, y + 4);
+      c->drawPath(p.detach(), pen(i ? k.org : k.acc, 1.7f));
+      c->drawCircle(a + i * 12, y + 4, 2.4f, ink(i ? k.org : k.acc));
+    }
+    c->drawCircle(b, y + 4, 2.8f, ink(k.hi));
+  } else if (n == "out") {
+    box(c, l, y, w, h, k.face, 2);
+    arrow(c, l + 5, cy, l + 15, cy, k.acc, 3);
+    lookText(c, x, "Master", l + 20, cy + 3.2f, 9, k.hi, w - 24);
+  } else if (n == "number") {
+    lookText(c, x, "1", l + 1, cy + 3.5f, 10, k.unit, 8, false, true);
+    lookText(c, x, "Drums", l + 11, cy + 3.5f, 10, withAlpha(t.ink, 1), w - 12, false, true);
+  } else if (n == "scale" || n == "reduction" || n == "meterzone") {
+    // drawn by the ChannelMap around its fader
+  } else if (n == "value") lookText(c, x, "-6.0 dB", cx, cy + 3.4f, 9.5f, k.unit, w, true);
+  else if (n == "peak") {
+    box(c, l + 2, y + 1, w - 4, h - 2, withAlpha(k.org, 0.22f), 2);
+    lookText(c, x, "peak -0.3", cx, cy + 3.2f, 9, k.org, w - 8, true);
+  } else if (n == "pan" || n == "pan.slider") {
+    const float ww = std::min(w, 60.f);
+    box(c, cx - ww / 2, cy - 5, ww, 10, t.display, 2);
+    box(c, cx - 0.4f, cy - 4, 0.8f, 8, k.lo, 0);
+    box(c, cx + ww * 0.14f - 1.3f, cy - 4, 2.6f, 8, k.hi, 1);
+  } else if (n == "pan.half") dial(c, k, cx, r.bottom() - 5, 13, 180, 180);
+  else if (n == "pan.full") dial(c, k, cx, cy + 1, 10, 135, 270);
+  else if (n == "pan.auto") {
+    box(c, cx - 23, cy - 4, 24, 8, t.display, 2);
+    box(c, cx - 9, cy - 3, 2.4f, 6, k.hi, 1);
+    dial(c, k, cx + 15, cy + 5, 9, 180, 180);
+  } else if (n == "buttons") {
+    const float bw = std::min(20.f, w / 2 - 2);
+    box(c, cx - bw - 1.5f, y, bw, h, k.face, 2);
+    box(c, cx + 1.5f, y, bw, h, k.unit, 2);
+    lookText(c, x, "M", cx - 1.5f - bw / 2, cy + 3.2f, 9, k.hi, bw, true, true);
+    lookText(c, x, "S", cx + 1.5f + bw / 2, cy + 3.2f, 9, 0xff16181d, bw, true, true);
+  } else if (n == "loudness") {
+    box(c, l, y, w, h, t.display, 2);
+    lookText(c, x, "-14.2 LUFS", cx, cy + 3.4f, 9.5f, k.unit, w - 6, true);
+  } else if (n == "truepeak") {
+    box(c, l, y, w, h, t.display, 2);
+    lookText(c, x, "-1.0 dBTP", cx, cy + 3.4f, 9.5f, k.org, w - 6, true);
+  } else if (n == "target") {
+    box(c, l, y, w, h, t.display, 2);
+    box(c, l + 5, cy - 1.5f, w - 10, 3, withAlpha(k.lo, 0.5f), 1.5f);
+    box(c, l + 5, cy - 1.5f, (w - 10) * 0.6f, 3, k.ok, 1.5f);
+    box(c, l + 5 + (w - 10) * 0.72f, cy - 6, 2, 12, k.hi, 1);
+  } else if (n == "correlation") {
+    box(c, l, y, w, h, t.display, 2);
+    lookText(c, x, "-1", l + 4, cy + 3, 8, k.lo, 12);
+    lookText(c, x, "+1", r.right() - 14, cy + 3, 8, k.lo, 12);
+    box(c, l + 18, cy - 1, w - 36, 2, withAlpha(k.lo, 0.6f), 1);
+    c->drawCircle(l + 18 + (w - 36) * 0.78f, cy, 3, ink(k.ok));
+  } else if (n == "tool.vca") {  // one fader that moves three
+    for (int i = 0; i < 4; ++i) { const float q = cx - 18 + i * 12 + (i ? 3 : 0); box(c, q - 0.8f, y + 2, 1.6f, h - 4, k.lo, 0.8f); box(c, q - 4.5f, cy - 2 + (i ? 1 : -2), 9, 5, i ? k.hi : k.acc, 1.5f); }
+  } else if (n == "tool.snapshots") {
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 14, cy - 7, 28, 17), 3, 3), pen(k.hi, 1.6f));
+    box(c, cx - 5, cy - 11, 10, 4, k.hi, 1);
+    c->drawCircle(cx, cy + 1.5f, 4.8f, pen(k.acc, 1.8f));
+  } else if (n == "tool.routing") {
+    const SkPoint a[3] = {{cx - 17, y + 4}, {cx - 17, cy}, {cx - 17, r.bottom() - 4}};
+    for (int i = 0; i < 3; ++i) { c->drawLine(a[i].x(), a[i].y(), i < 2 ? cx : cx + 16, i < 2 ? y + h * 0.33f : cy, pen(k.lo, 1.3f)); c->drawCircle(a[i].x(), a[i].y(), 3, ink(k.trk)); }
+    c->drawLine(cx, y + h * 0.33f, cx + 16, cy, pen(k.lo, 1.3f));
+    c->drawCircle(cx, y + h * 0.33f, 3, ink(k.org));
+    c->drawCircle(cx + 16, cy, 4, ink(k.hi));
+  } else if (n == "tool.guard") {
+    SkPathBuilder p;
+    p.moveTo(cx, y + 1).lineTo(cx + 11, y + 5).cubicTo(cx + 11, cy + 5, cx + 6, r.bottom() - 2, cx, r.bottom()).cubicTo(cx - 6, r.bottom() - 2, cx - 11, cy + 5, cx - 11, y + 5).close();
+    c->drawPath(p.detach(), pen(k.hi, 1.6f));
+    SkPathBuilder q;
+    q.moveTo(cx - 4.5f, cy).lineTo(cx - 1, cy + 3.5f).lineTo(cx + 5, cy - 3.5f);
+    c->drawPath(q.detach(), pen(k.ok, 2));
+  } else if (n == "tool.fit") {
+    c->drawLine(cx - 18, y + 3, cx + 18, y + 3, pen(k.rec, 1.6f));
+    for (int i = 0; i < 3; ++i) box(c, cx - 14 + i * 10, y + 9 + (i * 3) % 5, 7, h - 11 - (i * 3) % 5, k.ok, 1);
+    arrow(c, cx + 19, y + 6, cx + 19, r.bottom() - 2, k.hi, 3.5f);
+  } else if (n == "tool.loss") {
+    SkPathBuilder p;
+    p.moveTo(cx - 20, cy - 4).cubicTo(cx - 10, cy - 7, cx - 6, cy - 4, cx - 3, cy + 7).cubicTo(cx, cy + 10, cx + 3, cy + 4, cx + 6, cy - 3).cubicTo(cx + 10, cy - 7, cx + 15, cy - 5, cx + 20, cy - 4);
+    c->drawLine(cx - 20, cy - 5, cx + 20, cy - 5, pen(withAlpha(k.lo, 0.6f), 1));
+    c->drawPath(p.detach(), pen(k.org, 1.8f));
+  } else if (n == "tool.mono") {
+    c->drawCircle(cx - 4, cy, 9, pen(k.trk, 1.7f));
+    c->drawCircle(cx + 4, cy, 9, pen(k.org, 1.7f));
+  } else if (n == "tool.dim") {
+    speaker(c, cx - 15, cy, 17, k.hi);
+    arrow(c, cx + 8, cy - 7, cx + 8, cy + 7, k.acc, 4, 1.8f);
+  } else if (n == "tool.swap") {
+    lookText(c, x, "L", cx - 17, cy + 4.5f, 12, k.hi, 12, false, true);
+    lookText(c, x, "R", cx + 9, cy + 4.5f, 12, k.hi, 12, false, true);
+    arrow(c, cx - 5, cy - 4, cx + 5, cy - 4, k.acc, 3);
+    arrow(c, cx + 5, cy + 4, cx - 5, cy + 4, k.acc, 3);
+  } else if (n == "tool.a" || n == "tool.b") {
+    lookText(c, x, n == "tool.a" ? "A" : "B", cx, cy + 7, 20, k.hi, 30, true, true);
+  } else if (n == "tool.copyAB" || n == "tool.copyBA") {
+    const bool ab = n == "tool.copyAB";
+    lookText(c, x, ab ? "A" : "B", cx - 20, cy + 5, 13, k.hi, 14, false, true);
+    lookText(c, x, ab ? "B" : "A", cx + 11, cy + 5, 13, k.hi, 14, false, true);
+    arrow(c, cx - 7, cy, cx + 7, cy, k.acc);
+  }
+}
+
+// ============================================================================================ a tile
+
+LookTile::LookTile(std::string look, std::string name, float w, float h) : fLook(std::move(look)), fName(std::move(name)) {
+  width(w).height(h);
+  cursor = Cursor::Point;
+}
+
+void LookTile::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  const SkRect b = bounds();
+  const bool lit = on && on();
+  const SkRRect rr = SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5, 5);
+  c->drawRRect(rr, ink(lit ? mix(t.accentFill, t.panel2, 0.34f) : mix(t.ink, t.panel2, hovered() ? 0.12f : 0.05f)));
+  c->drawRRect(rr, pen(lit ? t.accent : withAlpha(t.ink, hovered() ? 0.25f : 0.1f), lit ? 1.5f : 1));
+  if (window() && window()->keyFocus && focused()) c->drawRRect(SkRRect::MakeRectXY(b.makeOutset(1.5f, 1.5f), 6.5f, 6.5f), pen(t.focusOut, 1.5f));
+  const SkRect pic = SkRect::MakeLTRB(b.left() + 4, b.top() + 5, b.right() - 4, named ? b.bottom() - 19 : b.bottom() - 4);
+  if (fLevel >= 0) {  // the speed's demo: a level that falls
+    const SkRect m = SkRect::MakeXYWH(pic.centerX() - 7, pic.top(), 14, pic.height());
+    box(c, m.left(), m.top(), 14, m.height(), t.display, 2);
+    const float v = (m.height() - 3) * fLevel;
+    for (int i = 0; i < 2; ++i) box(c, m.left() + 1.5f + i * 5.7f, m.bottom() - 1.5f - v, 5, v, t.ok, 1);
+  } else drawMixerLook(c, x, fLook, pic, lit || !on || hovered());
+  if (named) lookText(c, x, name(), b.centerX(), b.bottom() - 6.5f, 10.5f, lit || !on ? t.ink : t.lab, b.width() - 6, true);
+  if (lamp) {
+    c->drawCircle(b.right() - 7, b.top() + 7, 2.6f, ink(lit ? t.accent : withAlpha(t.ink, 0.12f)));
+    if (!lit) c->drawCircle(b.right() - 7, b.top() + 7, 2.6f, pen(withAlpha(t.ink, 0.35f), 1));
+  }
+  if (changed && changed()) c->drawCircle(b.left() + 6, b.top() + 6, 1.8f, ink(t.unit));
+}
+
+bool LookTile::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down) {
+    if (e.button == 1 && !rightClick) return true;
+    fDown = true;
+    return true;
+  }
+  if (e.kind == PointerEvent::Up && std::exchange(fDown, false) && bounds().contains(p.x(), p.y())) {
+    const SkRect r = winRect();
+    if (e.button == 1) rightClick({r.left() + p.x(), r.top() + p.y()});
+    else if (click) { auto f = click; f(); }  // (it may close the window this tile is in)
+    return true;
+  }
+  return e.kind == PointerEvent::Up;
+}
+
+bool LookTile::key(const KeyEvent& e) {
+  if (e.key != Key::Enter && e.key != Key::Space) return false;
+  if (click) { auto f = click; f(); }
+  return true;
+}
+
+void LookTile::hoverChanged() {
+  if (fallsBy >= 0) {
+    fLevel = hovered() && !Tween::instant ? 1.f : -1.f;
+    fDrop = -1;
+    if (fLevel > 0) animate();
+  }
+  invalidate();
+}
+
+bool LookTile::tick(double now) {
+  if (fLevel < 0) return false;
+  if (fDrop < 0) fDrop = now;
+  const double s = now - fDrop - 0.25;  // it stands a moment, then falls
+  if (s <= 0) return true;
+  fLevel = fallsBy > 0 ? std::max(0.f, 1 - (float)s * fallsBy) : 0;
+  const bool rest = s > (fallsBy > 0 ? 1 / fallsBy : 0) + 0.35;
+  if (rest) fLevel = -1;  // back to the picture
+  invalidate();
+  return !rest;
+}
+
+// ============================================================================================ a channel, part by part
+
+namespace {
+constexpr float kMapPad = 8, kMapZone = 26;
+}
+
+ChannelMap::ChannelMap(MixBind b, bool master, float w) : fB(std::move(b)), fMaster(master) {
+  if (master)
+    fParts = {{"mixer.masterLoudness", "Loudness and peak", "loudness", "Short-term loudness in LUFS and the highest true peak", 22},
+              {"mixer.masterTruePeak", "True peak", "truepeak", "The highest true peak, which is what streaming services check. Click it in the Mixer to reset", 22},
+              {"mixer.masterTarget", "Loudness target", "target", "How far the mix is from the loudness target. Click it in the Mixer to choose another", 22},
+              {"mixer.masterCorrelation", "Stereo correlation", "correlation", "+1 is mono, 0 is very wide, below 0 can vanish in mono. Needs a tall Mixer", 22}};
+  else
+    fParts = {{"mixer.channelNumber", "Channel number", "number", "The number in front of each channel name", 20},
+              {"mixer.showFx", "Effects", "fx", "The list of the instrument and effects on each channel", 32},
+              {"mixer.showSends", "Sends", "sends", "The send amounts to return channels", 24},
+              {"mixer.showOut", "Output", "out", "Where the channel goes: Master or a group", 20},
+              {"mixer.showScale", "dB scale", "scale", "The numbers beside the fader", kMapZone},
+              {"mixer.showReduction", "Gain reduction", "reduction", "A thin orange bar beside the fader of a channel with a compressor, limiter, gate or ducker: how far it turns the sound down now", kMapZone},
+              {"mixer.showPeak", "Highest peak", "peak", "A number under each fader. Click it to reset, Shift and click to reset all", 18},
+              {"mixer.showValue", "Volume number", "value", "The fader setting in dB under the fader", 18},
+              {"mixer.showPan", "Pan", "pan", "The pan control under the fader", 18},
+              {"mixer.showButtons", "Mute and solo", "buttons", "The buttons at the bottom of each channel", 20},
+              {"mixer.cables", "Cables", "cables", "Sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one", 26}};
+  float h = 2 * kMapPad + (master ? 14 : 0);
+  for (auto& p : fParts) h += p.h;
+  width(w).height(h);
+  cursor = Cursor::Point;
+}
+
+SkRect ChannelMap::partRect(int i) const {
+  float y = kMapPad + (fMaster ? 14 : 0);
+  for (int k = 0; k < i; ++k) y += fParts[k].h;
+  return SkRect::MakeXYWH(0, y, bounds().width(), fParts[i].h);
+}
+
+int ChannelMap::at(SkPoint p) const {
+  for (int i = 0; i < (int)fParts.size(); ++i) if (partRect(i).contains(p.x(), p.y())) return i;
+  return -1;
+}
+
+void ChannelMap::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  const SkRect b = bounds();
+  const float sw = std::min(96.f, b.width() * 0.4f), sx = 6, in = sx + 7, iw = sw - 14, tx = sx + sw + 12;
+  // the strip itself (the cables hang under it)
+  const float top = 4, bottom = fMaster ? b.bottom() - 2 : partRect((int)fParts.size() - 1).top() - 1;
+  const SkRRect body = SkRRect::MakeRectXY(SkRect::MakeLTRB(sx, top, sx + sw, bottom), 5, 5);
+  c->drawRRect(body, ink(t.strip));
+  c->drawRRect(body, pen(withAlpha(t.ink, 0.14f), 1));
+  c->save();
+  c->clipRRect(body, true);
+  c->drawRect(SkRect::MakeLTRB(sx, top, sx + sw, top + 3), ink(fMaster ? t.accent : kTrack));
+  c->restore();
+  if (fMaster) lookText(c, x, "Master", in, top + 14, 10, t.ink, iw, false, true);
+  if (!fMaster) {  // the fader and its levels: always there, across the two parts beside it
+    int z = 0;
+    while (fParts[z].look != "scale") ++z;
+    const SkRect a = partRect(z), q = SkRect::MakeLTRB(sx + sw / 2 - 7, a.top() + 3, sx + sw / 2 + 7, a.bottom() + kMapZone - 3);
+    box(c, q.left(), q.top(), 14, q.height(), t.display, 2);
+    for (int i = 0; i < 2; ++i) box(c, q.left() + 2 + i * 5.5f, q.top() + q.height() * (0.34f + 0.07f * i), 4.5f, q.height() * (0.66f - 0.07f * i) - 2, t.ok, 1);
+    box(c, q.centerX() - 11, q.top() + q.height() * 0.42f, 22, 5, t.ink, 1);
+    const bool sc = fB.on("mixer.showScale"), rd = fB.on("mixer.showReduction");
+    static const char* db[3] = {"0", "-12", "-40"};
+    for (int i = 0; i < 3; ++i) lookText(c, x, db[i], in, q.top() + 8 + i * (q.height() - 10) / 2, 8, withAlpha(t.lab, sc ? 1 : 0.2f), 18);
+    const SkRect g = SkRect::MakeXYWH(q.right() + 9, q.top(), 4, q.height());
+    box(c, g.left(), g.top(), 4, g.height(), rd ? t.display : withAlpha(t.ink, 0.06f), 1);
+    if (rd) box(c, g.left(), g.top(), 4, g.height() * 0.4f, kOrange, 1);
+  }
+  for (int i = 0; i < (int)fParts.size(); ++i) {
+    const Part& p = fParts[i];
+    const SkRect r = partRect(i);
+    const bool lit = fB.on(p.id), hot = i == fHot || (focused() && window() && window()->keyFocus && i == fKey);
+    if (hot) box(c, r.left() + 2, r.top(), r.width() - 4, r.height(), withAlpha(t.accent, 0.16f), 3);
+    const SkRect pr = SkRect::MakeLTRB(in, r.top() + 2, in + iw, r.bottom() - 2);
+    if (p.look != "scale" && p.look != "reduction") {
+      if (lit) drawMixerLook(c, x, p.look, pr, true);
+      else {  // hidden: only its place
+        if (p.look == "number") lookText(c, x, "Drums", in + 1, pr.centerY() + 3.5f, 10, t.ink, iw, false, true);
+        else {
+          SkPaint d = pen(withAlpha(t.ink, hot ? 0.45f : 0.2f), 1);
+          const SkScalar dash[2] = {3, 3};
+          d.setPathEffect(SkDashPathEffect::Make({dash, 2}, 0));
+          c->drawRRect(SkRRect::MakeRectXY(pr.makeInset(0.5f, 0.5f), 2, 2), d);
+        }
+      }
+    }
+    // a thin line to its name, then the switch
+    c->drawLine(sx + sw + 2, r.centerY(), tx - 3, r.centerY(), pen(withAlpha(t.ink, lit ? 0.35f : 0.12f), 1));
+    const float kx = b.right() - 28, ky = r.centerY() - 5.5f;
+    lookText(c, x, p.name, tx, r.centerY() + 4, 11, lit ? t.ink : t.mut, kx - tx - 6);
+    if (fB.changed && fB.changed(p.id)) c->drawCircle(kx - 5, r.centerY(), 1.8f, ink(t.unit));
+    box(c, kx, ky, 20, 11, lit ? t.accentFill : mix(t.ink, t.panel2, 0.16f), 5.5f);
+    c->drawCircle(lit ? kx + 14.5f : kx + 5.5f, ky + 5.5f, 3.8f, ink(lit ? SK_ColorWHITE : t.lab));
+  }
+}
+
+bool ChannelMap::pointer(const PointerEvent& e, SkPoint p) {
+  const int i = at(p);
+  if (e.kind == PointerEvent::Move) {
+    if (i != fHot) { fHot = i; invalidate(); }
+    return true;
+  }
+  if (e.kind == PointerEvent::Down) { fDown = i; return true; }
+  if (e.kind == PointerEvent::Up) {
+    const int d = std::exchange(fDown, -1);
+    if (d < 0 || d != i) return true;
+    const SkRect r = winRect();
+    if (e.button == 1) { if (fB.menu) fB.menu(fParts[i].id, {r.left() + p.x(), r.top() + p.y()}); }
+    else { fKey = i; turn(i); }
+    return true;
+  }
+  return false;
+}
+
+bool ChannelMap::key(const KeyEvent& e) {
+  const int n = (int)fParts.size();
+  if (e.key == Key::Down || e.key == Key::Up) { fKey = (fKey + (e.key == Key::Down ? 1 : n - 1)) % n; invalidate(); return true; }
+  if (e.key == Key::Space || e.key == Key::Enter) { turn(fKey); return true; }
+  return false;
+}
+
+void ChannelMap::hoverChanged() { if (!hovered()) fHot = -1; invalidate(); }
+
+std::string ChannelMap::hintAt(SkPoint p) const {
+  const int i = at(p);
+  return i < 0 ? "Click a part to show or hide it" : fParts[i].name + ": " + fParts[i].tip;
+}
+
+// ============================================================================================ sections
+
+View* lookHead(View* to, const std::string& title, std::function<std::string()> now) {
+  class Head : public View {
+   public:
+    Head(std::string t, std::function<std::string()> n) : fT(std::move(t)), fN(std::move(n)) { height(16); }
+    bool hitSelf(SkPoint) const override { return false; }
+    void paint(SkCanvas* c, const Ctx& x) override {
+      const SkRect b = bounds();
+      SkFont f = x.text.ui();
+      f.setSize(11.5f);
+      f.setEmbolden(true);
+      const float w = f.measureText(fT.data(), fT.size(), SkTextEncoding::kUTF8);
+      lookText(c, x, fT, 0, 12, 11.5f, x.th.lab, b.width(), false, true);
+      if (fN) lookText(c, x, fN(), w + 8, 12, 11.5f, x.th.accent, b.width() - w - 8);
+    }
+    std::string fT;
+    std::function<std::string()> fN;
+  };
+  return to->add<Head>(title, std::move(now));
+}
+
+View* tileRow(View* to) {
+  View* r = to->add<View>();
+  r->row().wrap().gap(5);
+  return r;
+}
+
+namespace {
+void wire(LookTile* q, const MixBind& b, const std::string& id, const std::string& tip) {
+  q->tip = tip;
+  if (b.menu) q->rightClick = [m = b.menu, id](SkPoint at) { m(id, at); };
+}
+}  // namespace
+
+LookTile* addSwitch(View* row, const MixBind& b, const std::string& id, const std::string& look, const std::string& name, const std::string& tip, float w) {
+  LookTile* q = row->add<LookTile>(look, name, w);
+  q->lamp = true;
+  q->on = [b, id] { return b.on(id); };
+  q->click = [b, id] { b.set(id, b.on(id) ? "0" : "1"); };
+  if (b.changed) q->changed = [b, id] { return b.changed(id); };
+  wire(q, b, id, tip);
+  return q;
+}
+
+LookTile* addChoice(View* row, const MixBind& b, const std::string& id, const std::string& value, const std::string& look, const std::string& name, const std::string& tip, float w) {
+  LookTile* q = row->add<LookTile>(look, name, w);
+  q->on = [b, id, value] { return b.get(id) == value; };
+  q->click = [b, id, value] { b.set(id, value); };
+  wire(q, b, id, tip);
+  return q;
+}
+
+namespace {
+constexpr struct { const char *value, *name, *tip; float fall; } kSpeeds[] = {
+    {"fast", "At once", "The levels drop at once when the sound does", 0},
+    {"normal", "Normal", "The levels fall in half a second", 2.f},
+    {"slow", "Slow", "The levels fall in about a second and a half: easy to read", 0.7f}};
+constexpr struct { const char *name, *tip; } kPics[] = {
+    {"None", "No picture: the fader gets the room"},
+    {"Stereo dots", "How wide the sound is: centre, sides and phase"},
+    {"Wave", "The sound itself, scrolling by"},
+    {"Stereo field", "Where the sound sits, over time"},
+    {"Spectrogram", "Frequencies over time"},
+    {"Level meters", "How loud, left and right"},
+    {"Spectrum", "Bass on the left, treble on the right"},
+    {"Fun", "Moves with the sound"},
+    {"EQ curve", "What the channel's EQs do; it stands still"}};
+}  // namespace
+
+std::string pictureName(const std::string& v) { const int i = std::atoi(v.c_str()); return i >= 0 && i < (int)std::size(kPics) ? kPics[i].name : ""; }
+std::string speedName(const std::string& v) {
+  for (auto& s : kSpeeds) if (v == s.value) return s.name;
+  return "";
+}
+
+void addLevelTiles(View* to, const MixBind& b, float w) {
+  View* r = tileRow(to);
+  for (auto& s : kSpeeds) addChoice(r, b, "mixer.meterBallistics", s.value, std::string("speed.") + s.value, s.name, s.tip, w)->fallsBy = s.fall;
+  r->add<View>()->width(4);
+  addSwitch(r, b, "mixer.peakHold", "hold", "Hold peaks", "A line stays at the highest level for a moment", w);
+  addSwitch(r, b, "mixer.levelWells", "levels", "Big meters", "Level meters view: big meters instead of the faders", w);
+}
+
+void addPictureTiles(View* to, const MixBind& b, const std::string& id, float w) {
+  View* r = tileRow(to);
+  for (int i : {0, 2, 5, 6, 4, 8, 1, 3, 7}) addChoice(r, b, id, std::to_string(i), "pic." + std::to_string(i), kPics[i].name, kPics[i].tip, w);
+}
+
+void addFaderTiles(View* to, const MixBind& b, float w) {
+  View* r = tileRow(to);
+  r->gap(4);
+  for (int i = 1; i <= kFaderLooks; ++i) {
+    LookTile* q = addChoice(r, b, "mixer.fader", std::to_string(i), "fader." + std::to_string(i), faderLook(i).name, faderLook(i).name, w);
+    q->named = false;
+    q->height(46);
+  }
+}
+
+}  // namespace fn::ui
