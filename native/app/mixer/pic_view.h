@@ -37,6 +37,7 @@ class PicView : public View {
   void push(float l, float r, const std::vector<int8_t>& scope);  // one look at the channel's meter (linear peaks)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
+  void stilled() override { fMoving = false; }
   bool hitSelf(SkPoint) const override { return false; }
   // tests
   bool moving() const { return fMoving; }

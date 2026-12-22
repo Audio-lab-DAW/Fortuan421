@@ -66,6 +66,7 @@ void placeAt(View* v, const SkRect& r) {
 constexpr float kRedRange = 24;  // dB of gain reduction that fill the bar
 constexpr float kStripTop = 20;  // room above the strips for the group frames' names
 constexpr float kTabH = 24, kRadius = 8, kEdge = 5;  // the floating Mixer's tab height, corner radius, edge padding
+constexpr float kMasterGap = 6, kRowEnd = 8;  // room on both sides of the Master, and after the last strip of the scrolling row
 
 // the floating Mixer's tab (top right, as in the web Mixer): name + buttons on a dark rounded plate. Dragging its
 // empty part moves the window (MixerPanel::pointer gets those clicks: the tab and its label take none themselves).
@@ -106,8 +107,8 @@ class StripsArea : public View {
   bool hitSelf(SkPoint) const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint) override {
     float d = std::fabs(e.dx) > std::fabs(e.dy) ? e.dx : e.dy;
-    float content = 8;
-    for (auto& k : children()) if (!k->hidden()) content = std::max(content, k->frame().right() + 8);
+    float content = kRowEnd;
+    for (auto& k : children()) if (!k->hidden()) content = std::max(content, k->frame().right() + kRowEnd);
     float minX = std::min(0.f, frame().width() - content);
     float nx = std::clamp(scrollOff.x() + d, minX, 0.f);
     if (nx != scrollOff.x()) { scrollOff.fX = nx; invalidate(); if (fP->opts.cables) fP->cableLane()->invalidate(); }
@@ -219,6 +220,8 @@ const song::Track* MixerStrip::trk() const {
   return s && fTrack >= 0 && fTrack < (int)s->tracks.size() ? &s->tracks[fTrack] : nullptr;
 }
 
+float MixerStrip::askedW() const { return fLiveW > 0 ? fLiveW : fP->stripWidth(fTrack); }
+
 double MixerStrip::gain() const {
   if (fLiveGain >= 0) return fLiveGain;
   if (master()) { song::Song* s = fP->song(); double db = s ? s->masterDb : 0; return db <= -60 ? 0 : std::pow(10, db / 20); }
@@ -228,7 +231,7 @@ double MixerStrip::gain() const {
 
 void MixerStrip::place(float h) {
   fH = h;
-  fW = fLiveW > 0 ? fLiveW : fP->stripWidth(fTrack);
+  fW = askedW();
   width(fW).height(h);
   const MixerOpts& o = fP->opts;
   const float W = fW, pad = 5;
@@ -1497,6 +1500,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Grip: {
         fLiveW = std::clamp(fStartV + (p.x() - fGrab), 56.f, 260.f);
         place(fH);  // smooth: the strip follows every move, the row lays out again
+        fP->fitWidth();  // and the window with it
         break;
       }
       default: break;
@@ -1710,7 +1714,7 @@ void MixerPanel::focusStrip(int track) {
     x += s->stripW() + YGNodeStyleGetMargin(s->node(), YGEdgeRight).value;
   }
   if (w > 0) {
-    const float room = std::max(50.f, fS->frame().width() - (fMaster ? fMaster->stripW() + 12 : 0));
+    const float room = std::max(50.f, rowRoom());
     fArea->scrollOff.fX = std::clamp(room / 2 - at - w / 2, std::min(0.f, room - x - 8), 0.f);
   }
   fFocus = track;
@@ -1753,8 +1757,8 @@ void MixerPanel::rebuild() {
   fPinned = masterPinned();
   fMaster = (fPinned ? fBody : fArea)->add<MixerStrip>(this, -1);
   YGNodeStyleSetMargin(fMaster->node(), YGEdgeTop, kStripTop);
-  YGNodeStyleSetMargin(fMaster->node(), YGEdgeLeft, 6);
-  YGNodeStyleSetMargin(fMaster->node(), YGEdgeRight, 6);
+  YGNodeStyleSetMargin(fMaster->node(), YGEdgeLeft, kMasterGap);
+  YGNodeStyleSetMargin(fMaster->node(), YGEdgeRight, kMasterGap);
   if (S) {  // the guard's turn-down as saved
     fm::Value g = S->value().get("hg").get("g");
     fGuardG = fGuardSaved = g.isNum() ? (float)std::min(0.0, g.num()) : 0.f;
@@ -1763,7 +1767,11 @@ void MixerPanel::rebuild() {
 }
 
 // the Master lets go in a narrow Mixer, where it would cover the channels, and comes back in a wider one
-bool MixerPanel::masterPinned() const { return opts.pinMaster && panelWidth() >= (opts.compact ? 360 : 600); }
+// (when every channel fits there is nothing to cover)
+bool MixerPanel::masterPinned() const {
+  const float w = panelWidth();
+  return opts.pinMaster && (w >= (opts.compact ? 360 : 600) || w >= fullWidth() - 0.5f);
+}
 
 void MixerPanel::scrollStrips(float dx) {
   ScrollEvent e{};
@@ -1809,6 +1817,8 @@ void MixerPanel::placeAll() {
     }
   for (MixerStrip* s : fStrips) s->place(bodyH);
   if (fMaster) fMaster->place(bodyH);
+  if (fS->frame().width() > 0) clampPlace();  // the width follows the channels, the tab stays in reach
+  clampScroll();
   fMetersBtn->setOn(opts.meters);
   if (fGuardBtn) fGuardBtn->setOn(guardOn());
   relayout();
@@ -1860,19 +1870,60 @@ void MixerPanel::setPanelHeight(float h) {
   placeAll();
 }
 
+// The window is never wider than its channels and the Master, so no empty space can show between them.
+float MixerPanel::rowWidth() const {
+  float x = 0, last = 0;
+  for (const MixerStrip* m : fStrips) {
+    if (m->hidden()) continue;  // inside a folded group
+    x += YGNodeStyleGetMargin(m->node(), YGEdgeLeft).value + m->askedW();
+    last = YGNodeStyleGetMargin(m->node(), YGEdgeRight).value;
+    x += last;
+  }
+  return x + std::max(0.f, kRowEnd - last);
+}
+
+float MixerPanel::tabNeed() const { return std::max(240.f, fHeader ? fHeader->frame().width() : 0.f); }
+
+// the few channels of a small song are narrower than the tab: the Master fills the rest
+float MixerPanel::masterWidth() const {
+  const float w = opts.compact ? 64 : opts.masterW;
+  return std::max(w, tabNeed() - 2 * kEdge - 2 * kMasterGap - rowWidth());
+}
+
+float MixerPanel::fullWidth() const {
+  // not kept in view, the Master ends the scrolling row, which keeps a little more room at its end
+  return 2 * kEdge + rowWidth() + 2 * kMasterGap + masterWidth() + (opts.pinMaster ? 0 : kRowEnd - kMasterGap);
+}
+
+float MixerPanel::rowRoom() const { return panelWidth() - 2 * kEdge - (fMaster && fPinned ? fMaster->askedW() + 2 * kMasterGap : 0); }
+
+void MixerPanel::clampScroll() {
+  const float row = rowWidth() + (fMaster && !fPinned ? fMaster->askedW() + kMasterGap + kRowEnd : 0);
+  const float x = std::clamp(fArea->scrollOff.x(), std::min(0.f, rowRoom() - row), 0.f);
+  if (x == fArea->scrollOff.x()) return;
+  fArea->scrollOff.fX = x;
+  fArea->invalidate();
+}
+
 float MixerPanel::panelWidth() const {
-  const float maxW = std::max(240.f, fS->frame().width() - fX - 10);
+  const float maxW = std::min(fullWidth(), std::max(240.f, fS->frame().width() - fX - 10));
   return fW > 0 ? std::min(fW, maxW) : maxW;
 }
 
-void MixerPanel::setPanelWidth(float w) {
-  const float maxW = std::max(240.f, fS->frame().width() - fX - 4);
-  fW = std::clamp(w, 240.f, maxW);
-  width(fW);
-  ++resizes;
-  if (fMaster && masterPinned() != fPinned) rebuild();
+void MixerPanel::fitWidth() {
+  if (window()) window()->invalidateWin(winRect().makeOutset(outset, outset));  // where it was
+  width(panelWidth());
   relayout();
   invalidate();
+}
+
+void MixerPanel::setPanelWidth(float w) {
+  const float full = fullWidth(), maxW = std::max(240.f, fS->frame().width() - fX - 4);
+  fW = w >= full - 0.5f && full <= maxW ? 0 : std::clamp(w, 240.f, maxW);  // as wide as it goes = it follows the channels
+  ++resizes;
+  if (fMaster && masterPinned() != fPinned) rebuild();
+  clampScroll();
+  fitWidth();
 }
 
 void MixerPanel::clampPlace() {
@@ -1906,14 +1957,16 @@ void MixerPanel::fitArea() {
   fX = fWish.x; fY = fWish.y; fW = fWish.w; fHeight = fWish.h;
   // too low: it moves up first, then it gets shorter (the strips leave out parts); too narrow: it moves left, then narrower
   fY = std::min(fY, std::max(0.f, a.height() - fHeight - 6));
-  if (fW > 0) fX = std::min(fX, std::max(10.f, a.width() - fW - 10));
+  fFitTab = tabNeed();
+  if (const float full = fullWidth(), want = fW > 0 ? std::min(fW, full) : full; fW > 0 || want <= a.width() - 20)
+    fX = std::min(fX, std::max(10.f, a.width() - want - 10));
   clampPlace();
   setPanelHeight(fHeight);
 }
 
 bool MixerPanel::tick(double) {  // asked for by paint
   const SkRect a = fS->frame();
-  if (!fMoving && !fResizing && !fResizingW && fFitFor != SkSize{a.width(), a.height()}) fitArea();
+  if (!fMoving && !fResizing && !fResizingW && (fFitFor != SkSize{a.width(), a.height()} || fFitTab != tabNeed())) fitArea();
   return false;
 }
 
@@ -1950,7 +2003,7 @@ void MixerPanel::showStrips(int first, int last) {
 }
 
 float MixerPanel::stripWidth(int track) const {
-  if (track < 0) return opts.compact ? 64 : opts.masterW;  // the Master panel (its tools fit)
+  if (track < 0) return masterWidth();  // the Master panel (its tools fit)
   if (opts.compact) return 56;
   song::Song* S = song();
   if (S && track < (int)S->tracks.size() && S->tracks[track].mxw > 0) return std::clamp(S->tracks[track].mxw, 56.f, 260.f);
@@ -2037,7 +2090,7 @@ bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= kTabH || p.x() >= ta
 void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   SkRect b = bounds();
-  if (fFitFor != SkSize{fS->frame().width(), fS->frame().height()}) animate();  // placed on the next frame, never while drawing
+  if (fFitFor != SkSize{fS->frame().width(), fS->frame().height()} || fFitTab != tabNeed()) animate();  // placed on the next frame, never while drawing
   const SkPath win = outline(0);
   // a soft shadow (three flat outlines, no blur: cheap on every partial frame) and the floating window's body with its tab
   for (int i = 3; i >= 1; --i) c->drawPath(win, strokeP(withAlpha(SK_ColorBLACK, i == 3 ? 0.07f : 0.1f), i * 5.f));

@@ -111,6 +111,7 @@ class MixerStrip : public View {
   SkRect capRect() const;  // the fader cap, local (empty in the Level meters view)
   bool shortMaster() const { return fShortMaster; }
   float stripW() const { return fW; }
+  float askedW() const;  // the width it should have now (also while its edge is dragged)
   float lufsM() const { return fLufsM; }
 
   // part rectangles (local points) for tests
@@ -229,12 +230,14 @@ class MixerPanel : public View {
   // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
   // bottom and right edges and the corner; place = top-left inside the arrangement screen
   void moveTo(float x, float y);
-  void setPlace(float x, float y, float w, float h);  // a saved place (w 0 = as wide as the arrangement allows)
+  void setPlace(float x, float y, float w, float h);  // a saved place (w 0 = as wide as its channels, or as the arrangement allows)
   std::function<void(float x, float y, float w, float h)> onPlace;  // after a move or resize: AppCore saves it
   float savedWidth() const { return fW; }
   void setPanelWidth(float w);
   SkPoint place() const { return {fX, fY}; }
   float panelWidth() const;
+  float fullWidth() const;    // every channel and the Master: the window is never wider
+  void fitWidth();            // a channel's width changed: the window follows
   SkRect tabRect() const;     // the tab (local), the only place that moves the window
   SkRect rightGrip() const;   // the right edge (local)
   int moves = 0;
@@ -334,10 +337,16 @@ class MixerPanel : public View {
   MixerStrip* fMaster = nullptr;
   bool fPinned = true;
   float fHeight = 420, fDragH0 = 0, fDragY0 = 0;
-  float fX = 10, fY = 86, fW = 0;  // fW 0 = as wide as the arrangement allows
+  float fX = 10, fY = 86, fW = 0;  // fW 0 = as wide as its channels (or as the arrangement allows)
   float fDragX0 = 0, fDragW0 = 0, fGrabX = 0, fGrabY = 0;
   bool fResizing = false, fResizingW = false, fMoving = false;
   void clampPlace();
+  float rowWidth() const;     // the channels with their gaps
+  float rowRoom() const;      // what the window shows of that row
+  float tabNeed() const;      // the least width that holds the tab
+  float masterWidth() const;
+  void clampScroll();         // never scrolled past the last channel
+  float fFitTab = 0;
   // task CTX: the arrangement got another size: from the place and size the user gave it, as much as fits now
   void fitArea();
   void wish() { fWish = {fX, fY, fW, fHeight}; }
