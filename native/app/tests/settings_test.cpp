@@ -257,7 +257,7 @@ void testApplied(const std::string& out) {
   P.set("audio.output", Json("card-1")); P.set("audio.buffer", Json("128")); P.set("audio.sampleRate", Json("96000"));
   check(A->engine().outputUid == "card-1" && A->engine().outputBuffer == 128 && A->engine().outputRate == 96000, "Audio: card, buffer and rate reach the engine");
   P.set("arrange.zoomKey", Json("alt")); P.set("arrange.heightKey", Json("ctrl")); P.set("arrange.zoomInvert", Json(true));
-  check(A->wheel.zoom == kAlt && A->wheel.height == kCtrl && A->wheelZoom(10) > 1, "Arrange: zoom keys");
+  check(A->wheel.zoom == kAlt && A->wheel.height == kCtrl && A->wheelZoom(10) < 1, "Arrange: zoom keys");
 
   // a song on disk: backups, versions, autosave, the question before quitting
   const std::string song = dir + "/Test.421";

@@ -186,7 +186,18 @@ class ArrangeScreen : public View, public ClipsHost {
   struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift; double speed = 1; bool invert = false, pinch = true; };
   WheelKeys wheel;
   double wheelZoom(float dy) const;     // the zoom factor of one wheel step
-  void setTrackScale(float k);          // all tracks taller, 1 (the usual height) .. 3
+  void setTrackScale(float k);          // all tracks taller or lower (1 = the usual height)
+  float minTrackScale() const { return 24 / fV.rowH; }
+  float maxTrackScale() const;          // one track fills the view
+  static constexpr double kPpbMin = 0.5, kPpbMax = 400;
+  // map_box.cpp: a place in the track list that stays put while the rows change height (under the tracks: points)
+  struct RowPos { int track = 0; float in = 0; };
+  RowPos rowAt(float yContent) const;
+  float yAt(const RowPos& r) const;
+  void zoomBoth(double factor, double beat, float yContent);  // time and track height together, around that point
+  struct ViewState { bool on = false; double x0 = 0, ppb = 1; float y0 = 0, scale = 1; };
+  ViewState viewState() const { return {false, fV.x0, fV.ppb, fV.y0, fTrackScale}; }
+  void fitSongToggle(const ViewState* before = nullptr);      // the whole song in the view, and back
   float trackScale() const { return fTrackScale; }
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
@@ -305,6 +316,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unique_ptr<song::Song> fSong;
   ArrView fV;
   std::vector<float> fRowY;
+  ViewState fFitBack;
   std::vector<song::Meter> fMeters;
   std::unordered_map<std::string, int> fTrackIndex;
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;
@@ -502,18 +514,37 @@ class ArrOverview : public View {
   explicit ArrOverview(ArrangeScreen* s) : fS(s) { grow(); clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
-  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;  // the view box and the mouse: map_box.cpp
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  bool tick(double now) override;
+  void hoverChanged() override;
   void drop() { fPic.reset(); }
   void playheadTo(double beat);
+  SkRect viewBox() const;  // what the arrangement shows
+  bool holding() const { return fGrab != Grab::None; }
 
  private:
+  enum class Grab { None, Out, Move, Left, Right, Top, Bottom };
+  static constexpr float kTop = 9, kAutoH = 26;  // the first track's row; the automation strip's height
+  float clipsBottom() const { return bounds().height() - kAutoH; }
+  float rowStep() const;                 // the height of one track's row
+  float mapY(float yContent) const;
+  float contentY(float mapY) const;
+  Grab grabAt(SkPoint p) const;
+  void drawBox(SkCanvas* c, const Ctx& x) const;
+  Grab fGrab = Grab::None, fHoverG = Grab::None;
+  ArrangeScreen::ViewState fStart, fBefore;
+  ArrangeScreen::RowPos fTopRow, fBotRow, fZoomRow;
+  SkPoint fP0{0, 0};
+  float fMapY0 = 0, fBotY = 0;
+  double fZoomLeft = 0, fZoomBeat = 0, fZoomT = 0;
   double beatAt(float x) const;
   float xOf(double b) const;
   ArrangeScreen* fS;
   sk_sp<SkPicture> fPic;
   float fPicW = 0, fPicH = 0;
   LinePos fPlay;
-  bool fDrag = false, fHide = false;
+  bool fHide = false;
   SkRect hideRect() const { return SkRect::MakeXYWH(bounds().width() - 48, 3, 44, 16); }
 };
 

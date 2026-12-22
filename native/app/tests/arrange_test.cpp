@@ -248,7 +248,7 @@ int main(int argc, char** argv) {
   SkRect tr = A->timeline()->winRect();
   double ppb0 = A->view().ppb;
   ScrollEvent z;
-  z.x = tr.centerX(); z.y = tr.centerY(); z.dy = -60; z.mods = kCtrl;
+  z.x = tr.centerX(); z.y = tr.centerY(); z.dy = 60; z.mods = kCtrl;
   app.scroll(z);
   frame();
   check(A->view().ppb > ppb0 * 1.5, "Ctrl + wheel zooms in");
@@ -275,6 +275,78 @@ int main(int argc, char** argv) {
   check(A->view().y0 > 0, "the wheel scrolls the tracks");
   check(A->view().x0 > 0, "sideways scroll moves in time");
   shot("arrange-zoomed");
+
+  // the Map: the wheel zooms time and tracks around the pointer, the box moves, its sides zoom, a double-click shows it all
+  {
+    ui::ArrOverview* O = A->overview();
+    A->view().ppb = 12; A->view().x0 = 200; A->view().y0 = 300;
+    A->setTrackScale(1);
+    A->viewChanged();
+    settle(0.2);
+    const SkRect ow = O->winRect();
+    auto at = [&](PointerEvent::Kind k, SkPoint p, int clicks = 1) { app.pointer({k, ow.left() + p.x(), ow.top() + p.y(), 0, clicks, 0}); frame(); };
+    auto pull = [&](SkPoint a, SkPoint b) {
+      at(PointerEvent::Move, a); at(PointerEvent::Down, a);
+      for (int i = 1; i <= 6; ++i) at(PointerEvent::Move, {a.x() + (b.x() - a.x()) * i / 6, a.y() + (b.y() - a.y()) * i / 6});
+      at(PointerEvent::Up, b);
+    };
+    auto near = [](double a, double b, double t) { return std::fabs(a - b) < t; };
+    SkRect b = O->viewBox();
+    shot("map-box");
+    ScrollEvent wz;
+    wz.x = ow.left() + b.centerX(); wz.y = ow.top() + b.centerY(); wz.dy = 48;
+    const double p0 = A->view().ppb, mid = A->view().x0 + A->timelineWidth() / p0 / 2;
+    app.scroll(wz);
+    settle(0.5);
+    check(A->view().ppb > p0 * 1.3 && A->trackScale() > 1.3f, "the wheel over the Map zooms in, time and tracks (" + std::to_string(A->view().ppb / p0) + ", " + std::to_string(A->trackScale()) + ")");
+    check(near(A->view().x0 + A->timelineWidth() / A->view().ppb / 2, mid, 3), "around the pointer");
+    wz.dy = -48;
+    app.scroll(wz);
+    settle(0.5);
+    check(near(A->view().ppb, p0, 0.05) && near(A->trackScale(), 1, 0.01), "and out again to where it was");
+    app.scroll(wz);
+    settle(0.5);
+    int drawn = 0;
+    for (int i = 0; i < 18; ++i) drawn += frame();
+    check(drawn <= 3, "nothing draws once the zoom has run out");
+    A->view().ppb = 12; A->setTrackScale(1); A->view().x0 = 200; A->view().y0 = 300; A->viewChanged();
+    settle(0.1);
+    b = O->viewBox();
+    double x0 = A->view().x0;
+    float y0 = A->view().y0;
+    pull({b.centerX(), b.centerY()}, {b.centerX() + 60, b.centerY() + 6});
+    check(A->view().x0 > x0 + 10 && A->view().y0 > y0 + 50 && A->view().ppb == 12, "dragging the box moves the view in time and tracks");
+    b = O->viewBox();
+    const double left = A->view().x0;
+    pull({b.right(), b.centerY()}, {b.right() + 80, b.centerY()});
+    check(near(A->view().x0, left, 0.01) && A->view().ppb < 11, "its right side zooms out, the left stays");
+    b = O->viewBox();
+    const double right = A->view().x0 + A->timelineWidth() / A->view().ppb;
+    pull({b.left(), b.centerY()}, {b.left() + 30, b.centerY()});
+    check(near(A->view().x0 + A->timelineWidth() / A->view().ppb, right, 0.05), "its left side zooms in, the right stays");
+    b = O->viewBox();
+    const float topY = A->view().y0;
+    pull({b.centerX(), b.bottom()}, {b.centerX(), b.bottom() - b.height() / 3});
+    check(A->trackScale() > 1.2f && near(A->yAt(A->rowAt(A->view().y0)), A->view().y0, 1) && A->view().y0 >= topY - 1, "its bottom edge makes the tracks taller (" + std::to_string(A->trackScale()) + ")");
+    A->setTrackScale(1);
+    A->view().x0 = 200; A->view().ppb = 12; A->view().y0 = 300; A->viewChanged();
+    settle(0.1);
+    const double cur = A->cursor();
+    at(PointerEvent::Move, {100, 30}); at(PointerEvent::Down, {100, 30}); at(PointerEvent::Up, {100, 30});
+    at(PointerEvent::Down, {100, 30}, 2); at(PointerEvent::Up, {100, 30}, 2);
+    settle(0.2);
+    shot("map-whole-song");
+    double last = 0;
+    for (const song::Track& t : S->tracks) for (const song::Clip& c : t.clips) last = std::max(last, c.start + c.len);
+    const double seen = A->view().x0 + A->timelineWidth() / A->view().ppb;
+    check(A->view().x0 < 2 && seen >= last - 1 && seen < last + 8 && A->trackScale() < 1,
+          "a double-click shows the whole song (from " + std::to_string(A->view().x0) + " to " + std::to_string(seen) + ", the last clip ends at " + std::to_string(last) + ")");
+    at(PointerEvent::Down, {100, 30}); at(PointerEvent::Up, {100, 30});
+    at(PointerEvent::Down, {100, 30}, 2); at(PointerEvent::Up, {100, 30}, 2);
+    settle(0.2);
+    check(near(A->view().x0, 200, 0.5) && near(A->view().ppb, 12, 0.01) && near(A->view().y0, 300, 1), "and a second one goes back");
+    check(A->cursor() == cur, "the Map's mouse leaves the play position alone");
+  }
 
   // zoom to the whole song, then mute the bass from its header
   A->view().ppb = 2; A->view().x0 = 0; A->view().y0 = 0;

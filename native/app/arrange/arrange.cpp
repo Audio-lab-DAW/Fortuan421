@@ -142,7 +142,8 @@ void ArrangeScreen::updateRows() {
       if (!fSong->tracks[i].hidden) y += fSong->tracks[i].lanes.size() * fV.laneH;
     }
   fRowY.push_back(y);
-  fMeters.assign(fSong ? fSong->tracks.size() : 0, {});
+  const size_t n = fSong ? fSong->tracks.size() : 0;
+  if (fMeters.size() != n) fMeters.assign(n, {});  // a height drag keeps the levels
 }
 
 bool ArrangeScreen::open(const std::string& path, std::string& err) {
@@ -280,18 +281,21 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
 
 void ArrangeScreen::zoomAt(double f, float x) {
   double b = fV.x0 + x / fV.ppb;
-  fV.ppb = std::clamp(fV.ppb * f, 0.5, 400.0);
+  fV.ppb = std::clamp(fV.ppb * f, kPpbMin, kPpbMax);
   fV.x0 = b - x / fV.ppb;
   viewChanged();
 }
 
-double ArrangeScreen::wheelZoom(float dy) const { return std::exp((wheel.invert ? dy : -dy) * 0.01 * wheel.speed); }
+double ArrangeScreen::wheelZoom(float dy) const { 
+  // up = closer, as in the old app (dy > 0: the wheel turned up); a hard turn counts for 60 points at most
+  return std::exp((wheel.invert ? -1 : 1) * std::clamp(dy, -60.f, 60.f) * 0.0085 * wheel.speed);
+}
+float ArrangeScreen::maxTrackScale() const { return std::max(240.f, fTimeline->frame().height()) / fV.rowH; }
 void ArrangeScreen::setTrackScale(float k) {
-  k = std::clamp(k, 1.f, 3.f);
+  k = std::clamp(k, minTrackScale(), maxTrackScale());
   if (k == fTrackScale) return;
   fTrackScale = k;
   updateRows();
-  fTimeline->dropPictures();
   viewChanged();
 }
 
@@ -379,7 +383,7 @@ bool ArrangeScreen::tick(double now) {
     if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
     // follow, page by page: one full redraw per page instead of a scroll every frame
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
-    if (pl && follow && (x > w * 0.92f || x < 0)) {
+    if (pl && follow && !fOverview->holding() && (x > w * 0.92f || x < 0)) {
       fV.x0 = b - w * 0.04 / fV.ppb;
       ++stats.follows;
       viewChanged();
@@ -894,6 +898,12 @@ double ArrOverview::beatAt(float x) const {
   return (x - 4) / (bounds().width() - 8) * total;
 }
 
+float ArrOverview::rowStep() const {
+  int rows = 0;
+  if (fS->fSong) for (const song::Track& t : fS->fSong->tracks) if (!t.bus) ++rows;
+  return std::max(0.6f, (clipsBottom() - 12) / std::max(1, rows));
+}
+
 void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
   useOverlay();
   // task WLP: the page's Map overview: sections on top, every clip as a thin bar, the automation strip under it, the
@@ -903,16 +913,14 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   c->drawRect(b, fillP(0xff0c0e10));
   song::Song* S = fS->fSong.get();
-  const float autoH = 26, clipsB = b.height() - autoH;
+  const float autoH = kAutoH, clipsB = clipsBottom();
   if (S) {
     if (!fPic || fPicW != b.width() || fPicH != b.height()) {  // the whole song, drawn once per song / size
       SkPictureRecorder rec;
       SkCanvas* pc = rec.beginRecording(b);
       for (const song::Section& s : S->sections)
         pc->drawRect(SkRect::MakeLTRB(xOf(s.start) + 0.5f, 2, xOf(s.start + s.len) - 0.5f, 6), fillP(withAlpha(s.color, 0.9f)));
-      int rows = 0;
-      for (const song::Track& t : S->tracks) if (!t.bus) ++rows;
-      float rh = std::max(0.6f, (clipsB - 12) / std::max(1, rows)), y = 9;
+      float rh = rowStep(), y = kTop;
       for (const song::Track& t : S->tracks) {
         if (t.bus) continue;
         for (const song::Clip& k : t.clips)
@@ -948,14 +956,7 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
       fPicH = b.height();
     }
     c->drawPicture(fPic);
-    // the visible part
-    double vb0 = fS->fV.x0, vb1 = vb0 + fS->timelineWidth() / fS->fV.ppb;
-    SkRect vr = SkRect::MakeLTRB(xOf(vb0), 1, std::max(xOf(vb0) + 6, xOf(vb1)), clipsB - 1);
-    vr.intersect(SkRect::MakeLTRB(1, 1, b.width() - 1, clipsB - 1));
-    c->drawRRect(SkRRect::MakeRectXY(vr, 6, 6), fillP(SkColorSetARGB(20, 255, 255, 255)));
-    SkPaint st = lineP(SkColorSetARGB(140, 220, 222, 230), 1.5f);
-    st.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(vr.makeInset(0.75f, 0.75f), 6, 6), st);
+    drawBox(c, x);  // the visible part
   }
   // Hide (the page's #cfMapHide)
   SkRect hr = hideRect();
@@ -973,21 +974,6 @@ void ArrOverview::paintOverlay(SkCanvas* c, const Ctx& x) {
 
 void ArrOverview::playheadTo(double beat) {
   if (fPlay.moved(this, xOf(beat), 0, bounds().width())) overlayMoved();
-}
-
-bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
-  if (e.kind == PointerEvent::Down && hideRect().contains(p.x(), p.y())) { fHide = true; return true; }
-  if (fHide) { if (e.kind == PointerEvent::Up) { fHide = false; if (hideRect().contains(p.x(), p.y())) fS->toggleMap(); } return true; }
-  if (!fS->fSong) return false;
-  if (e.kind == PointerEvent::Down) fDrag = true;
-  if (e.kind == PointerEvent::Up) { fDrag = false; return true; }
-  if (fDrag && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Move)) {
-    double w = fS->timelineWidth() / fS->fV.ppb;
-    fS->fV.x0 = beatAt(p.x()) - w / 2;
-    fS->viewChanged();
-    return true;
-  }
-  return false;
 }
 
 }  // namespace fn::ui
