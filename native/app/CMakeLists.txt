@@ -97,7 +97,7 @@ add_library(fn_core STATIC
   core/app_core.cpp core/app_settings.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
-  frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp
+  frame/updater.cpp frame/update_install.cpp core/app_update.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp
   core/ui/materials.cpp
   song/song.cpp song/edit.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp
@@ -237,6 +237,12 @@ target_sources(fn_core PRIVATE workshop/workshop.cpp)  # task NGP5: Workshop
 if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
   target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
+  # task IAU: an update from the zip to the swapped files, with real processes (it links little: no Skia needed at run time)
+  add_executable(fortuan_native_update_test tests/update_test.cpp)
+  target_link_libraries(fortuan_native_update_test PRIVATE fn_core)
+  if(WIN32)
+    target_link_libraries(fortuan_native_update_test PRIVATE shell32)
+  endif()
   # stage 6: the arrangement with the test clock (open, draw, play, follow, zoom, scroll, mute, dirty areas)
   add_executable(fortuan_native_arrange_test tests/arrange_test.cpp)
   target_link_libraries(fortuan_native_arrange_test PRIVATE fn_core)
@@ -340,6 +346,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME clipfx COMMAND fortuan_native_clipfx_test --out ${CMAKE_BINARY_DIR}/clipfx-out)
   add_test(NAME samples COMMAND fortuan_native_samples_test --out ${CMAKE_BINARY_DIR}/samples-out)
   add_test(NAME monkey COMMAND fortuan_native_monkey_test --out ${CMAKE_BINARY_DIR}/monkey-out --steps 400)
+  add_test(NAME update COMMAND fortuan_native_update_test --out ${CMAKE_BINARY_DIR}/update-out)
   add_test(NAME files COMMAND fortuan_native_files_test --out ${CMAKE_BINARY_DIR}/files-out)
   add_test(NAME ngp2 COMMAND fortuan_native_ngp2_test --out ${CMAKE_BINARY_DIR}/ngp2-out)
   add_test(NAME ngp3 COMMAND fortuan_native_ngp3_test --out ${CMAKE_BINARY_DIR}/ngp3-out)

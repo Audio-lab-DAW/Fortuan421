@@ -96,6 +96,7 @@ class AppCore {
   ai::SongBridge songBridge();
   // core/app_settings.cpp: the Settings rows reach the parts of the app they are about
   void wireSettings();
+  void wireUpdates();  // core/app_update.cpp: updates inside the app
   void applyRates();
   void openAudioDevice(bool say);
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back

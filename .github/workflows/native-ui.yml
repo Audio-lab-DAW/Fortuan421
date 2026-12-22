@@ -77,6 +77,13 @@ jobs:
         run: |
           build/fortuan_native_frame_test --out nui-out/frame | tee frame.txt
           { echo "### Linux app frame"; echo; echo '```'; tail -3 frame.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Updates (task IAU) - the manifest script, then an update from the zip to the swapped files with real processes
+        run: |
+          build/fortuan_native_update_test --out nui-out/update | tee update.txt
+          V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
+          python3 tools/native-app/make_manifest.py --version "$V" --build "$GITHUB_RUN_NUMBER" --base "https://github.com/$GITHUB_REPOSITORY/releases/download/check" \
+            --mac nui-out/update/package.zip --win nui-out/update/package.zip --notes native/app/res/update-notes.txt --out nui-out/manifest.json
+          { echo "### Linux updates"; echo; echo '```'; tail -3 update.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Settings rows and small frame windows (task NGP)
         run: |
           build/fortuan_native_settings_test --out nui-out/settings | tee settings.txt
@@ -254,6 +261,11 @@ jobs:
           cp -r build/Release/bench pkg/"Fortuan Native"/   # task NBM: the benchmark B1 songs
           (cd pkg && 7z a -bd -tzip ../Fortuan-Native-windows-x64.zip "Fortuan Native" > /dev/null)
           ls -la Fortuan-Native-windows-x64.zip
+      - name: Update check (task IAU) - real processes, then the packaged zip takes the place of an older copy
+        run: |
+          build/Release/fortuan_native_update_test.exe --out upd
+          build/Release/fortuan_native_update_test.exe --out upd-net --net
+          build/Release/fortuan_native_update_test.exe --out upd-pkg --package Fortuan-Native-windows-x64.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: fortuan-native-windows
@@ -334,6 +346,12 @@ jobs:
         run: |
           ditto -c -k --keepParent "nui-out/Fortuan Native.app" Fortuan-Native-mac-universal.zip
           ls -la Fortuan-Native-mac-universal.zip
+      - name: Update check (task IAU) - real processes, then the packaged app takes the place of an older copy (nothing is opened)
+        run: |
+          build-arm64/fortuan_native_update_test --out upd
+          build-arm64/fortuan_native_update_test --out upd-net --net
+          build-arm64/fortuan_native_update_test --out upd-pkg --package Fortuan-Native-mac-universal.zip
+          codesign --verify --deep --strict "upd-pkg/Applications/Fortuan Native.app" && echo "the replaced app's signature is valid"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: fortuan-native-mac
@@ -422,7 +440,10 @@ jobs:
           path: dist
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
         with:
-          sparse-checkout: native/app/res/daw-version.txt
+          sparse-checkout: |
+            native/app/res/daw-version.txt
+            native/app/res/update-notes.txt
+            tools/native-app/make_manifest.py
           sparse-checkout-cone-mode: false
           path: src
       - name: Publish the app as the Latest release on its own tag (fortuan-<version>-build<run>)
@@ -438,8 +459,11 @@ jobs:
           Mac (Apple Silicon and Intel): download Fortuan-Native-mac-universal.zip, unzip, move Fortuan Native.app to Applications (replace any older Fortuan Native.app), then right-click it > Open the first time (it is not notarized).
           Windows: unzip Fortuan-Native-windows-x64.zip, run Fortuan Native.exe (SmartScreen: More info > Run anyway).
           Commit ${GITHUB_SHA::10}, run ${{ github.run_id }}."
+          # what the installed app reads to find this build (native/app/frame/updater.h): always from releases/latest
+          python3 src/tools/native-app/make_manifest.py --version "$V" --build "${{ github.run_number }}" --base "https://github.com/$GH_REPO/releases/download/$T" \
+            --mac dist/Fortuan-Native-mac-universal.zip --win dist/Fortuan-Native-windows-x64.zip --notes src/native/app/res/update-notes.txt --out dist/fortuan-native-manifest.json
           # a new tag per build: GitHub keeps sorting a re-made tag (the old rolling 'fortuan-native-preview') at its first date
-          gh release create "$T" dist/Fortuan-Native-mac-universal.zip dist/Fortuan-Native-windows-x64.zip --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
+          gh release create "$T" dist/Fortuan-Native-mac-universal.zip dist/Fortuan-Native-windows-x64.zip dist/fortuan-native-manifest.json --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
           # Ilja 21 Dec: delete every old release (Electron/web app native-app-*, v*, lab tests, older native builds);
           # only the cortex-* model releases stay (the app downloads models from them)
           for round in 1 2 3 4 5 6 7 8 9 10; do

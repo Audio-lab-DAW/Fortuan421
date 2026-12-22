@@ -30,6 +30,7 @@ struct HttpResponse {
 // Blocking calls, always made from a worker thread (Jobs), never from the UI thread.
 class Http {
  public:
+  std::atomic<bool> stop{false};  // the app closes: running requests end soon, or closing would wait for a big download
   virtual ~Http() = default;
   virtual HttpResponse send(const HttpRequest& r) = 0;
   // Streams a big file to `path` (written as path + ".part", renamed when whole). progress(got, total) may be called often.

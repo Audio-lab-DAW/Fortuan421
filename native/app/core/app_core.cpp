@@ -255,6 +255,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   wireSettings();
+  wireUpdates();
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
 }
 
@@ -366,6 +367,7 @@ void AppCore::appShown(bool shown) {
   fInBack = !shown;
   applyRates();
   if (!shown) songTick(true);
+  else fFrame->checkUpdatesQuietly();
 }
 
 // a layer over an open plug-in window (a menu, Settings, the palette) hides the plug-in panels: they are system windows
@@ -498,6 +500,8 @@ std::vector<Menu> AppCore::menus() {
         {"Actual Size", Command::ZoomReset, Key::Num0},
         {""},
         {"Full Screen", Command::FullScreen, Key::F, true}}},
+      {"Help",
+       {{"Check for Updates…", Command::CheckUpdates}}},
   };
 }
 

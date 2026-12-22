@@ -31,7 +31,8 @@ class MacHttp : public Http {
               dispatch_semaphore_signal(sem);
             }];
       [t resume];
-      dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+      while (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC)) != 0)
+        if (stop) [t cancel];  // the completion handler still runs and ends the wait
     }
     return out;
   }
@@ -63,7 +64,8 @@ class MacHttp : public Http {
       [t resume];
       // progress while it runs: the task's own counters, read every 0.3 s on this (worker) thread
       while (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC)) != 0)
-        if (progress) progress(t.countOfBytesReceived, t.countOfBytesExpectedToReceive);
+        if (stop) [t cancel];
+        else if (progress) progress(t.countOfBytesReceived, t.countOfBytesExpectedToReceive);
     }
     return out;
   }

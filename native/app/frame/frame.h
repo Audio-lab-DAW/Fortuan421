@@ -71,13 +71,16 @@ class AppFrame {
   Benchmark& benchmark() { return fBench; }
   void applyLook();
   void saveSession();
+  // Looks for a new version after the start and when the app comes to the front, at most every 4 hours; no timer.
+  void checkUpdatesQuietly();
+  std::function<bool()> updateBusy;  // true = no window by itself now (playing, recording, benchmark)
 
  private:
   void registerCommands();
-  void checkUpdatesQuietly();
   Host& fHost;
   ui::Window& fWin;
   Benchmark fBench;
+  double fUpdateLook = -1;
   ui::View* fClock = nullptr;
   bool fCrashed = false, fCrashedLast = false, fSafe = false, fDown = false, fSplashShown = false;
   friend class ClockView;

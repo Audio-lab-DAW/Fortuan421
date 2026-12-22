@@ -128,6 +128,9 @@ class Host {
   virtual void minimize() = 0;
   virtual void quit() = 0;
   virtual std::string settingsDir() = 0;  // own folder, never the Electron app's ("Fortuan Native")
+  // The installed app that an update replaces: the .app on the Mac, the program's folder on Windows. "" = none (tests,
+  // self-tests, browser): then the app never looks for updates.
+  virtual std::string appPath() { return {}; }
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)

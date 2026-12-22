@@ -35,6 +35,7 @@
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlTypes.h"
 #include "platform/fontmgr.h"
+#include "frame/update_install.h"
 #include "bench/b1.h"
 #include "platform/gpu_selftest.h"
 
@@ -193,6 +194,8 @@ class MacWindow : public fn::Host {
     [NSFileManager.defaultManager createDirectoryAtURL:d withIntermediateDirectories:YES attributes:nil error:nil];
     return d.path.UTF8String;
   }
+  bool installed = false;  // the app as the user opened it (not a self-test): updates may replace it
+  std::string appPath() override { return installed ? std::string(NSBundle.mainBundle.bundlePath.UTF8String) : std::string(); }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "Metal"; }
   double displayHz() override {
@@ -599,6 +602,10 @@ static NSMenu* buildMenuBar(FNAppDelegate* del) {
 }
 
 int main(int argc, const char* argv[]) {
+  {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
+    int code = 0;
+    if (fn::frame::updateChild(argc, argv, code)) return code;
+  }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
     int code = 0;
@@ -661,6 +668,7 @@ int main(int argc, const char* argv[]) {
     #ifdef FN_ENGINE
     if (mw.selftestDir.empty()) fn::song::useThalamus(argv[0]);  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
     #endif
+    mw.installed = selftestWindow.empty() && bench.empty() && [NSBundle.mainBundle.bundlePath hasSuffix:@".app"];
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
     mw.settingsDir();  // make the folder
     if (!bench.empty()) mw.core->bench().start(bench, benchTrace, benchQuit);

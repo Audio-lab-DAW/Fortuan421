@@ -297,9 +297,11 @@ bool AppCore::mayQuit() {
                             [this, quit](int i) {
     fQuitAsk = nullptr;
     if (i == 1) quit();
+    if (i < 1) fFrame->updater.disarm();  // Cancel: a waiting update stays where it is too
     if (i != 2) return;
-    if (fArr->song()->path.empty()) fFiles2->saveAs([quit](bool saved) { if (saved) quit(); });
+    if (fArr->song()->path.empty()) fFiles2->saveAs([this, quit](bool saved) { if (saved) quit(); else fFrame->updater.disarm(); });
     else if (fArr->save()) quit();
+    else fFrame->updater.disarm();
   });
   return false;
 }

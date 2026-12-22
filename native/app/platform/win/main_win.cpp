@@ -41,6 +41,7 @@
 #include "include/gpu/ganesh/d3d/GrD3DBackendContext.h"
 #include "include/gpu/ganesh/d3d/GrD3DTypes.h"
 #include "platform/fontmgr.h"
+#include "frame/update_install.h"
 #include "platform/gpu_selftest.h"
 
 #pragma comment(lib, "imm32.lib")
@@ -342,6 +343,13 @@ class WinWindow : public fn::Host {
   void minimize() override { ShowWindow(hwnd, SW_MINIMIZE); }
   void quit() override { PostMessageW(hwnd, WM_CLOSE, 0, 0); }
   std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
+  bool installed = false;  // the app as the user opened it (not a self-test): updates may replace its folder
+  std::string appPath() override {
+    if (!installed) return {};
+    std::wstring p(32768, 0);
+    p.resize(GetModuleFileNameW(nullptr, p.data(), (DWORD)p.size()));
+    return toUtf8(p.substr(0, p.find_last_of(L'\\')));
+  }
   std::string settingsDir() override {
     if (!ownSettings.empty()) {
       std::error_code ec;
@@ -708,13 +716,17 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
+  std::vector<std::string> a8;
+  for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
+  std::vector<char*> av;
+  for (auto& s : a8) av.push_back(s.data());
+  av.push_back(nullptr);
+  {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
+    int code = 0;
+    if (fn::frame::updateChild(__argc, av.data(), code)) return code;
+  }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
-    std::vector<std::string> a8;
-    for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
-    std::vector<char*> av;
-    for (auto& s : a8) av.push_back(s.data());
-    av.push_back(nullptr);
     int code = 0;
     if (fn::song::pluginScannerChild(__argc, av.data(), code)) return code;
   }
@@ -775,6 +787,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   #ifdef FN_ENGINE
   if (ww.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
   #endif
+  ww.installed = selftestWindow.empty() && bench.empty();
   ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
   ww.settingsDir();
   if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
