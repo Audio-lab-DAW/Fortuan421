@@ -483,6 +483,24 @@ int main(int argc, char** argv) {
     check(drawn <= 3, "nothing draws once the zoom has run out");
     A->view().ppb = 12; A->setTrackScale(1); A->view().x0 = 200; A->view().y0 = 300; A->viewChanged();
     settle(0.1);
+    {  // the song's end is no wall: the view goes on to the right at every zoom, and the Map brings it back
+      for (double ppb : {2.0, 12.0}) {
+        A->view().ppb = ppb; A->view().x0 = 0; A->viewChanged();
+        ScrollEvent r;
+        const SkRect tl = A->timeline()->winRect();
+        r.x = tl.centerX(); r.y = tl.centerY(); r.precise = true;
+        r.dx = float(-(S->endBeat + 500) * ppb);
+        app.scroll(r);
+        frame();
+        check(isNear(A->view().x0, S->endBeat + 500, 0.1), "scrolling right goes on past the song's end (" + std::to_string(ppb) + " points a beat)");
+      }
+      shot("past-the-end");
+      b = O->viewBox();
+      pull({b.centerX(), b.centerY()}, {b.centerX() - 60, b.centerY()});
+      check(A->view().x0 < S->endBeat && A->view().x0 > 0 && A->view().ppb == 12, "the Map's box comes back from its edge at once");
+      A->view().x0 = 200; A->view().y0 = 300; A->viewChanged();
+      settle(0.1);
+    }
     b = O->viewBox();
     double x0 = A->view().x0;
     float y0 = A->view().y0;

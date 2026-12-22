@@ -361,6 +361,13 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - `song::toneOf` gives every bin of a wave one byte (0 low, 255 high) on a worker (`ToneJob`); `ArrTimeline::clipPicture` draws the wave in five
   shades of the track colour. Setting `look.waveTone`, on. The looks of other DAWs keep their own waves.
 
+## Scrolling past the song's end (22 Dec 2026)
+
+- To the right the view moves freely at every zoom: `ArrangeScreen::viewChanged` only stops it `kPastEnd` (10,000 bars) after the
+  song's end. Before, it stopped 16 bars after the end, so a song that fitted the window could not be moved at all.
+- The Map still shows the song alone. Past its end the box waits at the right edge, and dragging it brings the view back at once.
+- Down, the last track and the Master row scroll clear of the floating panels. The Live page keeps its own limits.
+
 ## Zooming like a picture (22 Dec 2026)
 
 - Ctrl/Cmd + wheel, a trackpad pinch, the wheel over the ruler, dragging the ruler up or down and the wheel over the Map zoom time, tracks and
