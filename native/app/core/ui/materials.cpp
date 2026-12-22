@@ -520,8 +520,9 @@ void histFft(std::vector<float>& re, std::vector<float>& im) {
 }
 }  // namespace
 
-void HistoryView::push(float l, float r, const std::vector<int8_t>& sc) {
+void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t mark) {
   Col col{};
+  col.mark = mark;
   const float pk = std::max(l, r);
   const size_t frames = sc.size() / 2;
   if (fKind == Wave) {
@@ -609,10 +610,23 @@ void HistoryView::drawCol(SkCanvas* rc, const Col& col, float x0, float w, float
   p.setAntiAlias(false);
   if (fKind == Wave) {
     const float mid = std::round(h / 2);
-    p.setColor(0xff2fd06a);
+    // task WLP: the web's Beat / Bars lines under the wave, Clip marks over it; Heat off = white
+    if ((col.mark & kBar) && showBar) {
+      p.setColor(SkColorSetARGB(60, 255, 255, 255));
+      rc->drawRect(SkRect::MakeLTRB(x0, 0, x0 + 1, h), p);
+    } else if ((col.mark & (kBar | kBeat)) && showBeat) {
+      p.setColor(SkColorSetARGB(24, 255, 255, 255));
+      rc->drawRect(SkRect::MakeLTRB(x0, 0, x0 + 1, h), p);
+    }
+    const float big = std::max(col.a, col.b);
+    p.setColor(heat ? (big > 0.97f ? 0xffff6b3d : big > 0.85f ? 0xfff2c94c : 0xff2fd06a) : 0xffe8ecf4);
     if (col.a > 0) rc->drawRect(SkRect::MakeLTRB(x0, mid - col.a * (mid - 1), x0 + w, mid), p);
-    p.setColor(0xff1fa35a);
+    p.setColor(heat ? (big > 0.97f ? 0xffd9502b : big > 0.85f ? 0xffc9a43a : 0xff1fa35a) : 0xffb9bfca);
     if (col.b > 0) rc->drawRect(SkRect::MakeLTRB(x0, mid, x0 + w, mid + col.b * (h - mid - 1)), p);
+    if ((col.mark & kClip) && showClip) {
+      p.setColor(0xffff2d55);
+      rc->drawRect(SkRect::MakeLTRB(x0, 0, x0 + std::max(w, 2.f), 4), p);
+    }
   } else if (fKind == Field) {
     if (col.c <= 0) return;
     const float cy = h / 2 + col.a * h * 0.45f, half = (0.05f + col.b * 0.9f) * h / 2;

@@ -48,11 +48,16 @@ class WebButton : public Button {
   int textWeight = 600;
   std::function<bool()> onFn;     // on/off read when drawn (a command's checked state)
   std::function<void(SkCanvas*, const Ctx&, const SkRect&)> extra;  // more drawing (the capture box, the logo)
+  ~WebButton() override;
   void paint(SkCanvas* c, const Ctx& x) override;
   std::string describe() const override { return fLabel->text().empty() ? tip : fLabel->text(); }
+  static float lampPower;  // task WLP: the web light engine, 20% dimmer (0 = no light: the lightest look)
 
  private:
+  void light(SkCanvas* c, bool on, float rad);
   const Icon* fIcon;
+  int fLamp = 0;
+  float fPower = -1;
 };
 
 // the page's .cb button group: one rounded face, the buttons side by side with hairlines between
@@ -129,6 +134,8 @@ class ArrMapPanel : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;  // the top edge: drag to make it taller or shorter
   View* overviewPane() const { return fOvPane; }
   bool gridStereo = true, numsStereo = true, gridSpec = true;
+  bool heatWave = true, beatWave = true, barsWave = true, clipWave = true;  // task WLP: the web Map's wave switches
+  double lastBeat = -1;
   float panelHeight = 110;
 
  private:
