@@ -437,6 +437,26 @@ int main(int argc, char** argv) {
       }
       check(vis, "every note of the clip is in view");
       shot2("pic-1-opened");
+      {  // Ctrl + wheel over the notes: the arrangement zooms like a picture, the keys and the track with it
+        ui::PrCanvas* C = R->canvas();
+        const float tall = A->rowHeight(mt), key = C->rowH, px = 300, py = cv.height() * 0.5f;
+        const double ppb = A->view().ppb, beat = C->beatAt(px);
+        const float pitch = (C->y0 + py - ui::PrCanvas::RUL) / key;
+        ScrollEvent e;
+        e.x = cv.left() + px; e.y = cv.top() + py; e.dy = 40; e.mods = kCtrl;
+        app.scroll(e);
+        settle(0.4);
+        const float k = float(A->view().ppb / ppb);
+        const SkRect n = C->winRect();
+        const float at = (C->y0 + e.y - n.top() - ui::PrCanvas::RUL) / C->rowH;
+        check(k > 1.3f && std::fabs(A->rowHeight(mt) / tall / k - 1) < 0.01f && std::fabs(C->rowH / key / k - 1) < 0.01f, "Ctrl + wheel over the notes in a clip: time, track and keys grow together (" + std::to_string(k) + ", " + std::to_string(C->rowH / key) + ")");
+        check(std::fabs(C->beatAt(e.x - n.left()) - beat) < 0.05 && std::fabs(at - pitch) < 1.2f, "the note under the pointer stays (" + std::to_string(at - pitch) + " keys)");
+        shot2("pic-1b-zoomed");
+        e.dy = -40;
+        app.scroll(e);
+        settle(0.4);
+        check(std::fabs(A->view().ppb - ppb) < 0.01 && std::fabs(A->rowHeight(mt) - tall) < 1.5f && std::fabs(C->rowH - key) < 0.05f, "and back out");
+      }
       // a click on another MIDI clip edits that one (another short MIDI clip in view)
       std::string other;
       for (int t = 0; t < (int)S->tracks.size() && other.empty(); ++t) {
@@ -1451,6 +1471,16 @@ int main(int argc, char** argv) {
           check(lo && la == wc.start && lb == wc.start + wc.len, "the loop follows the warp view's clip (wzLoop)");
           check(wc.warpOn, "opening the warp view warps the clip");
           shot2("wz-1-opened");
+          {
+            const float tall = A->rowHeight(a0);
+            const double fit = v.ppb;
+            A->zoomView(1.5, 200, 150);
+            settle(0.1);
+            check(std::fabs(v.ppb / fit - 1.5) < 0.001 && std::fabs(A->rowHeight(a0) / tall - 1.5) < 0.01, "the warp view zooms like a picture, its track grows too");
+            shot2("wz-1b-zoomed");
+            A->zoomView(1 / 1.5, 200, 150);
+            settle(0.1);
+          }
         }
         check(A->tool == ui::ArrangeScreen::Tool::Warp && A->warpClip == vid, "Open the warp view puts the clip's warp view inside it");
         ui::WarpBar* wb = A->warpBar();

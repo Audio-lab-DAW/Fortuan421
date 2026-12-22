@@ -826,9 +826,15 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     if (k.midi) {  // the page's miniNotes area: 2 pt in from the sides, 3 pt from top and bottom
       SkRect nb = SkRect::MakeLTRB(r.left() + 2, r.top() + 16 + 3, r.right() - 2, r.bottom() - 3);
       if (nb.height() > 2) {
-        sk_sp<SkPicture> pic = clipPicture(k, t.color, th, t.mute, nb.height());
+        // a height close to the one its picture was made for stretches that picture (while a zoom glides: up to a quarter),
+        // so zooming like a picture does not draw every note again in every frame
+        const float want = std::max(2.f, std::round(nb.height()));
+        float& made = fNoteH[k.id];
+        const float ratio = made > 0 ? want / made : 0, room = fS->zooming() ? 1.25f : 1.04f;
+        if (ratio < 1 / room || ratio > room) made = want;
+        sk_sp<SkPicture> pic = clipPicture(k, t.color, th, t.mute, made);
         SkMatrix m = SkMatrix::Translate(xOf(k.start), nb.top());
-        m.preScale((float)fS->fV.ppb, 1);
+        m.preScale((float)fS->fV.ppb, want / made);
         c->save();
         c->clipRect(nb);
         c->drawPicture(pic, &m, nullptr);
@@ -2338,7 +2344,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (fD == D::Zoom) {  // up = out, down = in, around the spot pressed
-      v.ppb = std::clamp(fPpb0 * std::exp(dy * 0.012), 0.5, 400.0);
+      fS->zoomView(fPpb0 * std::exp(dy * 0.012) / v.ppb, fX0 + dx, 0);
       v.x0 = fBeat0 - fX0 / v.ppb - dx / v.ppb;
       fS->viewChanged();
       fMovedD = true;
@@ -2627,7 +2633,7 @@ int ArrangeScreen::masterEdge(float y) const {
 void ArrangeScreen::masterDrag(int phase, int edge, float y) {
   if (phase == 0) { fMasterSize = {edge, y, fV.masterH - kAddH, fV.y0}; return; }
   const float d = edge == 1 ? fMasterSize.y0 - y : y - fMasterSize.y0;
-  const float h = std::clamp(fMasterSize.h0 + d, 64.f, 260.f), unit = std::max(1.f, fV.rowH * fTrackScale * 0.5f);
+  const float h = std::clamp(fMasterSize.h0 + d, 64.f, 260.f), unit = std::max(1.f, fV.rowH * fV.scale * 0.5f);
   if (h != fV.masterH - kAddH) setMasterScale(h / unit);
   if (phase == 2 && onMasterLook) onMasterLook();
 }

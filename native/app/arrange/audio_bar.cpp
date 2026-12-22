@@ -99,7 +99,7 @@ bool AudioBar::open(const std::string& id) {
   if (fS->inClip) fS->inClip->close();
   if (fS->tool != ArrangeScreen::Tool::Pointer) fS->setTool(ArrangeScreen::Tool::Pointer);
   if (fId.empty()) fSaved = fS->fV;
-  else fS->fV.rowH = fSaved.rowH;  // every fit starts from the track height from before
+  else { fS->fV.rowH = fSaved.rowH; fS->fV.scale = fSaved.scale; fS->fV.laneH = fSaved.laneH; }  // every fit starts from the heights from before
   fId = id;
   fTrack = t;
   fBounceFrom = 0;

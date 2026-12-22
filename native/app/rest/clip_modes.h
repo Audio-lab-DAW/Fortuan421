@@ -28,6 +28,7 @@ class InClipBar : public ui::View, public ui::InClipEdit {
   const std::string& clipId() const override { return fId; }
   int track() const override { return fId.empty() ? -1 : fTrack; }
   float rowH() const override;
+  float fScale0 = 1;  // the tracks' height when it opened: the clip's track keeps its share while the view zooms
   void place() override;
   void sync() override;
   bool escape() override { if (fId.empty()) return false; close(); return true; }

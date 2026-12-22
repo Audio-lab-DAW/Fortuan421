@@ -240,8 +240,8 @@ int main(int argc, char** argv) {
     part(HpSends);
     check(app->ui().topLayer() != A->hdrWindow(), "Sends opens its menu");
     key(Key::Escape);
-    const float rows = A->fTrackScale;
-    A->fTrackScale = 1.4f;
+    const float rows = A->view().scale;
+    A->view().scale = 1.4f;
     A->edited(false);
     settle();
     part(HpPhase);
@@ -251,7 +251,7 @@ int main(int argc, char** argv) {
     part(HpPhase);
     part(HpMono);
     check(raw("width").num() == 100, "... and back");
-    A->fTrackScale = rows;
+    A->view().scale = rows;
     A->edited(false);
   }
   press(HdrWindow::Custom);
@@ -267,10 +267,10 @@ int main(int argc, char** argv) {
   check(hd->buttonRect(ti, 1).right() < 0, "small tracks use it");
   shot("8-compact-collapsed");
   A->setCollapsed(false);
-  A->fTrackScale = 0.75f;
+  A->view().scale = 0.75f;
   A->edited(false);
   shot("9-compact-low");
-  A->fTrackScale = 1;
+  A->view().scale = 1;
   A->edited(false);
   settle();
   check(hd->buttonRect(ti, 1).left() > 0, "normal tracks keep theirs");
