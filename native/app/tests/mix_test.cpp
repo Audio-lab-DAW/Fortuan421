@@ -645,7 +645,7 @@ int main(int argc, char** argv) {
       check(E->playing() && !arc.fresh(), "Play goes first");
       E->togglePlay();
       wait([&] { return !E->playing(); });
-      check(wait([&] { return arc.latest()->from > got; }), "and it goes on where it was");
+      check(wait([&] { return arc.latest() && arc.latest()->from > got; }), "and it goes on where it was");
       run(0.3);
       shot("engine-energy-arc");
       app->frame().cmds.run("ni.energyArc");
