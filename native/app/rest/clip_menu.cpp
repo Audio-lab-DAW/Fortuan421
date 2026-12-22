@@ -891,6 +891,7 @@ void openWarp(AppCore& app, const std::string& id) {
 
 void installClipMenu(AppCore& app) {
   AppCore* ap = &app;
+  app.arrangement()->sampleToSampler = [ap](const std::string& name, const std::string& buf) { return sampleToSampler(*ap, name, buf); };
   app.arrangement()->clipMenuBuild = [ap](const std::string& id, std::vector<MenuItem> own) { return build(ap, id, std::move(own)); };
 }
 

@@ -31,6 +31,12 @@ using ui::MenuItem;
 namespace {
 SkPaint fillOf(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 
+// a Sampler that plays its sounds whole, once and as recorded: not with the sound a new Sampler starts with
+Value asRecorded(Value inst) {
+  for (auto [k, x] : {std::pair{"tune", 0.0}, {"start", 0.0}, {"end", 1.0}, {"a", .001}, {"s", 1.0}, {"cut", 20000.0}, {"fenv", 0.0}, {"lfoa", 0.0}, {"gain", .8}}) inst = fm::objWith(inst, fm::key(k), Value::num(x));
+  return fm::objWith(fm::objWith(inst, fm::key("mode"), Value::str("oneshot")), fm::key("loop"), Value::boolean(false));
+}
+
 // a picture that takes the pointer: `fn` draws, `press` gets every event with the position in the picture
 class Canvas : public ui::View {
  public:
@@ -701,10 +707,7 @@ class Slicer : public Sheet {
     S->editTrack(t, "Slice", [&](Value& v) {
       Value inst = fm::objWith(v.get("inst"), fm::key(pads ? "pads" : "npz"), fm::makeArr(std::move(list)));
       if (pads) inst = fm::objWith(inst, fm::key("psel"), num(0));
-      else {  // every slice whole, once and as recorded: not with the sound a new Sampler starts with
-        for (auto [k, x] : {std::pair{"tune", 0.0}, {"start", 0.0}, {"end", 1.0}, {"a", .001}, {"s", 1.0}, {"cut", 20000.0}, {"fenv", 0.0}, {"lfoa", 0.0}, {"gain", .8}}) inst = fm::objWith(inst, fm::key(k), num(x));
-        inst = fm::objWith(fm::objWith(inst, fm::key("mode"), Value::str("oneshot")), fm::key("loop"), Value::boolean(false));
-      }
+      else inst = asRecorded(inst);
       v = fm::objWith(fm::objWith(v, fm::key("name"), Value::str(nm)), fm::key("inst"), inst);
       if (fClipToo->on() && !N.empty()) {
         fm::ObjBuilder c;
@@ -770,6 +773,28 @@ void openAudioToMidi(AppCore& app, const std::string& id) {
 }
 void openSlicer(AppCore& app, const std::string& id) {
   if (auto b = soundOf(app, id)) openSheet(app, "slicer", std::make_unique<Slicer>(app, id, b));
+}
+
+bool sampleToSampler(AppCore& app, const std::string& name, const std::string& buf) {
+  song::Song* S = songOf(app);
+  if (!S || buf.empty()) return false;
+  const size_t steps = S->history().undoSteps().size();
+  const int t = cmds::addInstrumentTrack(app, "sampler");
+  if (t < 0) return false;
+  fm::ObjBuilder o;
+  o.set(fm::key("name"), Value::str(name));
+  o.set(fm::key("f"), Value::str(buf));
+  for (auto [k, x] : {std::pair{"lo", 0.0}, {"hi", 127.0}, {"root", 60.0}, {"vlo", 0.0}, {"vhi", 127.0}}) o.set(fm::key(k), Value::num(x));
+  S->editTrack(t, "To Sampler", [&](Value& v) {
+    const Value inst = fm::objWith(v.get("inst"), fm::key("npz"), fm::makeArr({o.build()}));
+    v = fm::objWith(fm::objWith(v, fm::key("name"), Value::str(name)), fm::key("inst"), asRecorded(inst));
+    return true;
+  });
+  S->squashSince(steps, "To Sampler");
+  ensureZoneFiles(*S);
+  app.arrangement()->edited(true);
+  app.arrangement()->selectTrack(t);
+  return true;
 }
 
 }  // namespace fn::rest

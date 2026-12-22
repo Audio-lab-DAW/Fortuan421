@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "arrange/warp_bar.h"
 #include "arrange/audio_bar.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
@@ -800,6 +801,79 @@ void testEditor(Rig& R) {
   check(B->clipId().empty(), "the note editor closes it");
 }
 
+// the warp view: one marker away (Delete, double-click, right-click), how far Quantize pulls, how quiet a hit counts
+void testWarpTools(Rig& R) {
+  R.fresh();
+  ui::WarpBar* B = R.A->warpBar();
+  R.A->openWarpView("c1");
+  R.settle();
+  std::string out;
+  float last = 0;
+  for (const char* t : {"Mode: Beats", "Snap: Song grid", "Quantize", "Find Hit Markers", "Clear all", "A", "B", "Reset", "Amount", "Sensitivity"}) {
+    ui::View* v = Rig::find(B, t);
+    if (!v || v->winRect().left() < last || v->winRect().right() > B->winRect().right()) out += std::string(t) + " ";
+    if (v) last = v->winRect().left();
+  }
+  check(out.empty(), "the warp bar has every button in its old order, the two sliders after them " + out);
+  auto find = [&](double s) { R.A->song()->setWarp("c1", true, nullptr, false); B->clearAll(); R.A->wzSens = s; B->findHits(); R.settle(); return R.clip("c1")->warp.size(); };
+  const size_t low = find(0), mid = find(.5), high = find(1);
+  check(low <= mid && mid <= high && low < high && mid >= 8, "Sensitivity: " + std::to_string(low) + ", " + std::to_string(mid) + ", " + std::to_string(high) + " markers");
+  find(.5);
+  R.shot("warp_tools");
+  auto x = [&](size_t i) { const song::Clip* c = R.clip("c1"); return R.A->timeline()->winRect().left() + (float)((c->start + c->warp[i].b - c->off - R.A->view().x0) * R.A->view().ppb); };
+  const float y = R.A->timeline()->winRect().top() + R.A->rowTop(0) - R.A->view().y0 + R.A->rowHeight(0) * .6f;
+  size_t n = R.clip("c1")->warp.size();
+  double s = R.clip("c1")->warp[3].s;
+  auto gone = [&](const std::string& how) {
+    bool there = false;
+    for (auto& q : R.clip("c1")->warp) there |= std::fabs(q.s - s) < 1e-9;
+    check(!there && R.clip("c1")->warp.size() == n - 1, how);
+    n = R.clip("c1")->warp.size();
+    s = R.clip("c1")->warp[3].s;
+  };
+  KeyEvent del;
+  del.down = true;
+  del.key = Key::Delete;
+  R.clickAt(x(3), y);
+  R.settle();
+  R.shot("warp_marker_taken");
+  R.app->key(del);
+  R.settle();
+  gone("Delete removes the marker last taken, the clip stays");
+  R.clickAt(x(3), y);
+  R.clickAt(x(3), y, 0, 2);
+  R.settle();
+  gone("a double-click on a marker removes it");
+  R.clickAt(x(3), y, 1);
+  R.settle(.1);
+  R.shot("warp_marker_menu");
+  check(R.click("Delete this warp marker"), "a right-click on a marker offers to delete it");
+  R.settle();
+  gone("and does");
+  R.clickAt((x(3) + x(4)) / 2, y);
+  R.clickAt((x(3) + x(4)) / 2, y, 0, 2);
+  R.settle();
+  check(R.clip("c1")->warp.size() == n + 1, "a double-click beside the markers still makes a new one");
+  check(R.A->undo() && R.clip("c1")->warp.size() == n, "undo is one step");
+  // Amount: half way to the grid
+  std::vector<song::WarpPt> w = R.clip("c1")->warp;
+  w = {w.front(), {w[2].s, 1.2}, w.back()};
+  auto pulled = [&](double a) { R.A->song()->setWarp("c1", true, &w, false); R.A->wzAmount = a; B->quantize(1); return R.clip("c1")->warp[1].b; };
+  check(std::fabs(pulled(.5) - 1.1) < 1e-6 && std::fabs(pulled(1) - 1) < 1e-6, "Amount 50% pulls half way, 100% onto the grid");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.settle();
+  // a sample on a Sampler track
+  const std::string buf = R.clip("c1")->buf;
+  const size_t tracks = R.S->tracks.size();
+  R.A->selTrack = 0;
+  check(R.A->sampleToSampler && R.A->sampleToSampler("Kick", buf) && R.S->tracks.size() == tracks + 1, "To Sampler makes a track");
+  const Value inst = R.S->trackValue(R.A->selTrack).get("inst");
+  check(inst.get("npz").size() == 1 && inst.get("npz").at(0).get("f").str() == buf && inst.get("mode").str() == "oneshot", "with the sample on every key, played whole");
+  check(R.A->undo() && R.S->tracks.size() == tracks, "and one undo takes it back");
+  R.A->wzAmount = 1;
+  R.A->wzSens = .5;
+}
+
 // the Pitch tool on the clip: c2 is four plain tones C4 E4 G4 C5, a second each
 void testPitch(Rig& R) {
   R.fresh();
@@ -947,6 +1021,7 @@ int main(int argc, char** argv) {
       testAddAudio(R);
       testEditor(R);
       testPitch(R);
+      testWarpTools(R);
     }
     testDock(R);
   }

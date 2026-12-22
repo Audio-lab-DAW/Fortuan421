@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
+#include "arrange/warp_bar.h"
 #include "core/app_core.h"
 #include "core/preset_sounds.h"
 #include "core/templates.h"
@@ -376,7 +377,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     const size_t cm = ws.find(',');
     if (cm != std::string::npos && cm > 0) { fArr->wzSnap = ws.substr(0, cm); fArr->wzSnapHits = ws.substr(cm + 1) != "0"; }
   }
-  fArr->onWarpPrefs = [this] { fFrame->prefs.set("warp.snap", frame::Json(fArr->wzSnap + (fArr->wzSnapHits ? ",1" : ",0"))); };
+  fFrame->prefs.define("warp.amount", frame::Json(1.0));
+  fFrame->prefs.define("warp.sensitivity", frame::Json(0.5));
+  if (fArr->warpBar()) fArr->warpBar()->setTools(fFrame->prefs.number("warp.amount"), fFrame->prefs.number("warp.sensitivity"));
+  fArr->onWarpPrefs = [this] {
+    fFrame->prefs.set("warp.snap", frame::Json(fArr->wzSnap + (fArr->wzSnapHits ? ",1" : ",0")));
+    fFrame->prefs.set("warp.amount", frame::Json(fArr->wzAmount));
+    fFrame->prefs.set("warp.sensitivity", frame::Json(fArr->wzSens));
+  };
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
   fArr->pianoRoll()->applySettings(fFrame->prefs.text("pianoroll.state"));
   // the keyboard piano: over the whole window, under menus and dialogs
