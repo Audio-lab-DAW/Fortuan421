@@ -118,6 +118,51 @@ const Spectrum& spectrum(const std::string& id) {
   });
 }
 bool emitterOn(const V& v, int k) { return on(v, k ? "on2" : "on1", !k); }
+void emitDots(SkCanvas* c, const EmitBox& G, const std::vector<sound::Dot>& dots, float loud) {
+  c->save();
+  c->clipRect(SkRect::MakeWH(G.W, G.H));
+  for (auto& d : dots) {
+    const float x = d.x * G.W, y = G.H - d.y * G.H, al = std::min(1.f, d.a) * loud;
+    if (al <= .01f) continue;
+    c->drawCircle(x, y, 6, add(fill(withAlpha(d.slot ? 0xffff5fa2 : 0xffffaa50, al * .22f))));
+    c->drawCircle(x, y, 2, add(fill(withAlpha(0xffffecd6, al * .95f))));
+  }
+  c->restore();
+}
+// while a note sounds the particles run: the engine's own movement, a frame's time further each time
+struct Running {
+  std::string key, parts;
+  std::shared_ptr<sound::Swarm> swarm;
+  double t = 0;
+};
+const sound::Swarm& running(const PicArgs& a, const std::string& parts, const std::function<std::shared_ptr<sound::Swarm>()>& make) {
+  auto r = std::static_pointer_cast<Running>(a.heard->kept);
+  const std::string key = keyOf(a.s);
+  const auto* n = a.heard->last();
+  const bool first = n && a.heard->notes.size() == 1 && r && r->t < n->t;  // it had fallen silent: the particles start anew
+  if (!r || r->parts != parts || first) {
+    r = std::make_shared<Running>();
+    r->parts = parts;
+    r->key = key;
+    r->swarm = make();
+    r->swarm->step(.03);
+    a.heard->kept = r;
+  } else {
+    if (r->key != key) { r->key = key; r->swarm->set(a.s.v, a.s.s); }
+    r->swarm->step(clampd(a.heard->now - r->t, 0, .1));
+  }
+  r->t = a.heard->now;
+  return *r->swarm;
+}
+// how loud it is, for the ones that fade out as a whole
+float swell(const PicArgs& a, double r) {
+  float l = 0;
+  for (const auto& n : a.heard->notes) l = std::max(l, n.held() ? 1.f : (float)clampd(1 - (a.heard->age(n) - a.heard->dur(n)) / std::max(.05, r), 0, 1));
+  return l;
+}
+double cloudTail(const DeviceDef& d, const DeviceState& s) { return clampd(V{d, s}("rel", .5) + .1, .25, 6); }
+double emitTail(const DeviceDef& d, const DeviceState& s) { return clampd(V{d, s}("life1", 1.5), .3, 4); }
+
 void emitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   EmitBox G(z);
@@ -156,17 +201,12 @@ void emitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawCircle(m, 2.5f, fill(col));
     text(c, a, n, R.left() + 3, R.top() + 10, col, 9, 0, true);
   }
-  const auto& dots = memo<std::vector<sound::Dot>>(keyOf(a.s), [&] { return sound::emit(a.s.v, a.s.s); });
-  c->save();
-  c->clipRect(SkRect::MakeWH(G.W, G.H));
-  for (auto& d : dots) {
-    if (d.a <= .01f) continue;
-    const float x = d.x * G.W, y = G.H - d.y * G.H, al = std::min(1.f, d.a);
-    c->drawCircle(x, y, 6, add(fill(withAlpha(d.slot ? 0xffff5fa2 : 0xffffaa50, al * .22f))));
-    c->drawCircle(x, y, 2, add(fill(withAlpha(0xffffecd6, al * .95f))));
-  }
-  c->restore();
+  if (!a.under) emitDots(c, G, memo<std::vector<sound::Dot>>(keyOf(a.s), [&] { return sound::emit(a.s.v, a.s.s); }), 1);
   text(c, a, "drag an emitter, its corner or its white dot · click beside it to hear it", 6, z.height() - 6, white(.4f), 8.5f);
+}
+void emitMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const auto& S = running(a, "", [&] { return sound::emitSwarm(a.s.v, a.s.s); });
+  emitDots(c, EmitBox(z), S.dots, swell(a, emitTail(a.d, a.s)));
 }
 void emitHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -301,14 +341,33 @@ const std::vector<float>& outline(const std::string& id) {  // the loudest sampl
     return o;
   });
 }
+void grainDots(SkCanvas* c, const Field& G, const std::vector<sound::Dot>& dots) {
+  trails(c, G, dots, grainCol);
+  for (auto& d : dots) c->drawCircle(G.x(d.x), G.y(d.y), (2.6f + d.mass * 3.4f) * .45f, fill(white(.72f)));
+  const float W = G.fx1 - G.fx0;
+  for (auto& d : dots) {  // the piece each one loops
+    const float x = G.fx0 + d.start * W, wd = std::max(1.5f, std::min(1.f, d.size) * W), end = G.fx0 + W;
+    const SkColor col = grainCol(d.slot);
+    c->drawRect(SkRect::MakeLTRB(x, G.wy0, std::min(end, x + wd), G.wy1), fill(withAlpha(col, .15f)));
+    if (x + wd > end) c->drawRect(SkRect::MakeLTRB(G.fx0, G.wy0, G.fx0 + x + wd - end, G.wy1), fill(withAlpha(col, .15f)));
+    c->drawRect(SkRect::MakeXYWH(x, G.wy0, 1.5f, G.wy1 - G.wy0), fill(withAlpha(col, .7f)));
+  }
+}
+struct Faded {  // draws through one layer only while it fades out
+  SkCanvas* c;
+  bool on;
+  Faded(SkCanvas* c, SkSize z, float a) : c(c), on(a < .99f) { if (on) { const SkRect r = SkRect::MakeSize(z); c->saveLayerAlphaf(&r, a); } }
+  ~Faded() { if (on) c->restore(); }
+};
+void grainMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const auto& S = running(a, "", [&] { return sound::grainSwarm(a.s.v, a.s.s, picTempo()); });
+  Faded f(c, z, swell(a, V{a.d, a.s}("rel", .5)));
+  grainDots(c, Field(z), S.dots);
+}
 void grainPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   Field G(z);
   fieldPaint(c, z, G, v, kTeal, 0xff04060a);
-  const double bpm = picTempo();
-  const auto& dots = memo<std::vector<sound::Dot>>(keyOf(a.s, fmt("|%g", bpm)), [&] { return sound::grains(a.s.v, a.s.s, bpm); });
-  trails(c, G, dots, grainCol);
-  for (auto& d : dots) c->drawCircle(G.x(d.x), G.y(d.y), (2.6f + d.mass * 3.4f) * .45f, fill(white(.72f)));
   const auto& w = outline(v.text("buf", "@choir"));
   const float W = G.fx1 - G.fx0, mid = (G.wy0 + G.wy1) / 2, H = (G.wy1 - G.wy0) / 2;
   SkPathBuilder p;
@@ -317,13 +376,8 @@ void grainPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     p.moveTo(G.fx0 + i + .5f, mid - h).lineTo(G.fx0 + i + .5f, mid + h);
   }
   c->drawPath(p.detach(), stroke(0x5796aac8, 1));
-  for (auto& d : dots) {  // the piece each one loops
-    const float x = G.fx0 + d.start * W, wd = std::max(1.5f, std::min(1.f, d.size) * W), end = G.fx0 + W;
-    const SkColor col = grainCol(d.slot);
-    c->drawRect(SkRect::MakeLTRB(x, G.wy0, std::min(end, x + wd), G.wy1), fill(withAlpha(col, .15f)));
-    if (x + wd > end) c->drawRect(SkRect::MakeLTRB(G.fx0, G.wy0, G.fx0 + x + wd - end, G.wy1), fill(withAlpha(col, .15f)));
-    c->drawRect(SkRect::MakeXYWH(x, G.wy0, 1.5f, G.wy1 - G.wy0), fill(withAlpha(col, .7f)));
-  }
+  const double bpm = picTempo();
+  if (!a.under) grainDots(c, G, memo<std::vector<sound::Dot>>(keyOf(a.s, fmt("|%g", bpm)), [&] { return sound::grains(a.s.v, a.s.s, bpm); }));
   text(c, a, "drag the bars: where the particles may move · click to hear it", G.fx0 + 6, G.fy0 + 10, white(.4f), 8.5f);
 }
 void grainHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) { rangeHandles(V{d, s}, Field(z), kTeal, o); }
@@ -369,24 +423,24 @@ void overtones(SkCanvas* c, const PicArgs& a, float x0, float x1, float y0, floa
 }
 // which one bends which (white lines), a ring round the ones you hear, and round a pair one that grows with Index
 template <class At>
-void joints(SkCanvas* c, const Chains& C, const sound::FmField& F, SkColor (*col)(int), float base, float perMass, At at) {
+void joints(SkCanvas* c, const Chains& C, const std::vector<sound::Dot>& dots, const std::vector<sound::Operator>& ops, SkColor (*col)(int), float base, float perMass, At at) {
   std::map<int, const sound::Dot*> by;
-  for (auto& d : F.dots) by[d.slot] = &d;
-  const int n = (int)F.ops.size();
+  for (auto& d : dots) by[d.slot] = &d;
+  const int n = (int)ops.size();
   for (int k = 0; k < n; ++k) {
-    auto it = by.find(F.ops[k].slot);
+    auto it = by.find(ops[k].slot);
     if (it == by.end()) continue;
     const SkPoint p = at(*it->second);
     const float r = base + it->second->mass * perMass;
-    if (F.ops[k].heard) c->drawCircle(p, r + 2.6f, stroke(white(.78f), 1.2f));
+    if (ops[k].heard) c->drawCircle(p, r + 2.6f, stroke(white(.78f), 1.2f));
     else if (C.pair) {
-      const float ix = std::min(1.f, F.ops[k].index / 8);
+      const float ix = std::min(1.f, ops[k].index / 8);
       if (ix > .02f) c->drawCircle(p, r + 5 + ix * 8, stroke(withAlpha(col(it->first), .2f + .4f * ix), 1));
     } else {
       const int b = k - k % C.L;
-      const SkPaint l = stroke(white(.16f + .45f * std::min(1.f, F.ops[k].index / 6)), 1);
+      const SkPaint l = stroke(white(.16f + .45f * std::min(1.f, ops[k].index / 6)), 1);
       for (int q = C.alg == 0 ? k - 1 : b; q < (C.alg == 1 ? b + 1 : k); ++q)
-        if (auto t = by.find(F.ops[q].slot); t != by.end()) c->drawLine(p, at(*t->second), l);
+        if (auto t = by.find(ops[q].slot); t != by.end()) c->drawLine(p, at(*t->second), l);
     }
   }
 }
@@ -394,15 +448,22 @@ const sound::FmField& fmField(const DeviceState& s, bool orbit) {
   const std::string balls = orbit ? json(s, "balls") : "", masses = orbit ? json(s, "bm") : "";
   return memo<sound::FmField>(keyOf(s, balls + "|" + masses), [&] { return sound::fmField(orbit, s.v, s.s, balls, masses); });
 }
+void fmDots(SkCanvas* c, const PicArgs& a, const Field& G, const std::vector<sound::Dot>& dots, const std::vector<sound::Operator>& ops) {
+  const Chains C(V{a.d, a.s});
+  trails(c, G, dots, fmCol);
+  joints(c, C, dots, ops, fmCol, 2.6f, 3.4f, [&](const sound::Dot& d) { return SkPoint{G.x(d.x), G.y(d.y)}; });
+  overtones(c, a, G.fx0, G.fx1, G.wy0, G.wy1, C, ops, fmCol);
+}
+void fmMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const auto& S = running(a, "", [&] { return sound::fieldSwarm(false, a.s.v, a.s.s, "", ""); });
+  Faded f(c, z, swell(a, V{a.d, a.s}("rel", .5)));
+  fmDots(c, a, Field(z), S.dots, S.ops);
+}
 void fmPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   Field G(z);
   fieldPaint(c, z, G, v, kLilac, 0xff05050c);
-  const auto& F = fmField(a.s, false);
-  const Chains C(v);
-  trails(c, G, F.dots, fmCol);
-  joints(c, C, F, fmCol, 2.6f, 3.4f, [&](const sound::Dot& d) { return SkPoint{G.x(d.x), G.y(d.y)}; });
-  overtones(c, a, G.fx0, G.fx1, G.wy0, G.wy1, C, F.ops, fmCol);
+  if (!a.under) { const auto& F = fmField(a.s, false); fmDots(c, a, G, F.dots, F.ops); }
   text(c, a, "drag the bars: where the particles may move · click to hear it", G.fx0 + 6, G.fy0 + 10, white(.4f), 8.5f);
 }
 void fmHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) { rangeHandles(V{d, s}, Field(z), kLilac, o); }
@@ -441,6 +502,54 @@ SkPath ellipse(const Chart& G, const Kepler& K) {
   return p.close().detach();
 }
 double pull(const V& v) { return 4 * v("cen", 40) / 100 * std::max(0., v("grav", 30) / 100); }
+Kepler pathOf(const sound::Dot& d, double gm, double kp) {  // with Precession the ellipse itself turns
+  const double r2 = d.x * d.x + d.y * d.y + 1e-9, vr = (d.vx * d.x + d.vy * d.y) / r2;
+  return kepler(d.x, d.y, vr * d.x + (d.vx - vr * d.x) / kp, vr * d.y + (d.vy - vr * d.y) / kp, gm);
+}
+void orbitField(SkCanvas* c, const PicArgs& a, const Chart& G, const std::vector<sound::Dot>& dots, const std::vector<sound::Operator>& ops, double gm, double kp, double spd) {
+  const Chains C(V{a.d, a.s});
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(G.cx - G.R - 8, G.cy - G.R - 8, G.cx + G.R + 8, G.cy + G.R + 8));
+  for (auto& d : dots) {
+    const Kepler K = pathOf(d, gm, kp);
+    if (!K.ok) continue;
+    c->drawPath(ellipse(G, K), stroke(withAlpha(ballCol(d.slot), .34f), 1));
+    const SkPoint q = along(G, K, 0);
+    c->drawRect(SkRect::MakeLTRB(q.x() - 1.5f, q.y() - 1.5f, q.x() + 1.5f, q.y() + 1.5f), fill(withAlpha(ballCol(d.slot), .75f)));
+    if (spd <= 0) continue;
+    // the piece it has just come along
+    const double dx = d.x - K.cx, dy = d.y - K.cy, th = std::atan2((dy * K.ux - dx * K.uy) / K.b, (dx * K.ux + dy * K.uy) / K.a), co = std::cos(th), si = std::sin(th);
+    const double way = d.x * d.vy - d.y * d.vx >= 0 ? 1 : -1;
+    const double step = way * std::min(2.4, std::hypot(d.vx, d.vy) * spd * .3 / (std::sqrt(K.a * K.a * si * si + K.b * K.b * co * co) + 1e-6)) / 10;
+    for (int part = 0; part < 2; ++part) {
+      SkPathBuilder p;
+      p.moveTo(along(G, K, th - step * part * 5));
+      for (int i = 1; i <= 5; ++i) p.lineTo(along(G, K, th - step * (part * 5 + i)));
+      c->drawPath(p.detach(), stroke(withAlpha(ballCol(d.slot), part ? .2f : .6f), 1.5f));
+    }
+  }
+  for (auto& d : dots) {
+    const SkPoint p = G.at(d.x, d.y);
+    const float rad = 2.2f + d.mass * 2.8f;
+    const double sp = std::hypot(d.vx, d.vy) * spd;
+    if (sp > .02) {
+      const float len = std::min(18.f, (float)sp * G.R * .11f), ux = (float)(d.vx * spd / sp), uy = (float)(-d.vy * spd / sp);
+      c->drawLine(p.x() + ux * (rad + 1), p.y() + uy * (rad + 1), p.x() + ux * (rad + 1 + len), p.y() + uy * (rad + 1 + len), stroke(withAlpha(ballCol(d.slot), .65f), 1));
+    }
+    c->drawCircle(p, rad, fill(ballCol(d.slot)));
+    if (!a.heard && dots.size() <= 8) text(c, a, std::to_string(d.slot + 1), p.x() + rad + 4, p.y() - rad - 2, withAlpha(ballCol(d.slot), .5f), 8);
+  }
+  joints(c, C, dots, ops, ballCol, 2.2f, 2.8f, [&](const sound::Dot& d) { return G.at(d.x, d.y); });
+  c->restore();
+  overtones(c, a, G.sx0, G.sx1, G.wy0, G.wy1, C, ops, ballCol);
+}
+void orbitMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  const std::string balls = json(a.s, "balls"), masses = json(a.s, "bm");
+  const auto& S = running(a, balls + "|" + masses, [&] { return sound::fieldSwarm(true, a.s.v, a.s.s, balls, masses); });
+  Faded f(c, z, swell(a, v("rel", .5)));
+  orbitField(c, a, Chart(v, z), S.dots, S.ops, pull(v), 1 + v("pre", 0) / 100 * .25, v("spd", 100) / 100);
+}
 void orbitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   V v{a.d, a.s};
   Chart G(v, z);
@@ -483,42 +592,9 @@ void orbitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   auto num = [](double q) { return q < 10 ? fmt("%.2f", q) : q < 100 ? fmt("%.1f", q) : std::string(">99"); };
   const float row = std::min(10.f, (G.cy + G.R - 29) / std::max<size_t>(1, F.dots.size()));
   float ty = 27;
-  c->save();
-  c->clipRect(SkRect::MakeLTRB(G.cx - G.R - 8, G.cy - G.R - 8, G.cx + G.R + 8, G.cy + G.R + 8));
   std::vector<Kepler> Ks;
-  for (auto& d : F.dots) {
-    const double r2 = d.x * d.x + d.y * d.y + 1e-9, vr = (d.vx * d.x + d.vy * d.y) / r2;  // with Precession the ellipse itself turns
-    const Kepler K = kepler(d.x, d.y, vr * d.x + (d.vx - vr * d.x) / kp, vr * d.y + (d.vy - vr * d.y) / kp, gm);
-    Ks.push_back(K);
-    if (!K.ok) continue;
-    c->drawPath(ellipse(G, K), stroke(withAlpha(ballCol(d.slot), .34f), 1));
-    const SkPoint q = along(G, K, 0);
-    c->drawRect(SkRect::MakeLTRB(q.x() - 1.5f, q.y() - 1.5f, q.x() + 1.5f, q.y() + 1.5f), fill(withAlpha(ballCol(d.slot), .75f)));
-    if (spd <= 0) continue;
-    // the piece it has just come along
-    const double dx = d.x - K.cx, dy = d.y - K.cy, th = std::atan2((dy * K.ux - dx * K.uy) / K.b, (dx * K.ux + dy * K.uy) / K.a), co = std::cos(th), si = std::sin(th);
-    const double way = d.x * d.vy - d.y * d.vx >= 0 ? 1 : -1;
-    const double step = way * std::min(2.4, std::hypot(d.vx, d.vy) * spd * .3 / (std::sqrt(K.a * K.a * si * si + K.b * K.b * co * co) + 1e-6)) / 10;
-    for (int part = 0; part < 2; ++part) {
-      SkPathBuilder p;
-      p.moveTo(along(G, K, th - step * part * 5));
-      for (int i = 1; i <= 5; ++i) p.lineTo(along(G, K, th - step * (part * 5 + i)));
-      c->drawPath(p.detach(), stroke(withAlpha(ballCol(d.slot), part ? .2f : .6f), 1.5f));
-    }
-  }
-  for (auto& d : F.dots) {
-    const SkPoint p = G.at(d.x, d.y);
-    const float rad = 2.2f + d.mass * 2.8f;
-    const double sp = std::hypot(d.vx, d.vy) * spd;
-    if (sp > .02) {
-      const float len = std::min(18.f, (float)sp * G.R * .11f), ux = (float)(d.vx * spd / sp), uy = (float)(-d.vy * spd / sp);
-      c->drawLine(p.x() + ux * (rad + 1), p.y() + uy * (rad + 1), p.x() + ux * (rad + 1 + len), p.y() + uy * (rad + 1 + len), stroke(withAlpha(ballCol(d.slot), .65f), 1));
-    }
-    c->drawCircle(p, rad, fill(ballCol(d.slot)));
-    if (F.dots.size() <= 8) text(c, a, std::to_string(d.slot + 1), p.x() + rad + 4, p.y() - rad - 2, withAlpha(ballCol(d.slot), .5f), 8);
-  }
-  joints(c, C, F, ballCol, 2.2f, 2.8f, [&](const sound::Dot& d) { return G.at(d.x, d.y); });
-  c->restore();
+  for (auto& d : F.dots) Ks.push_back(pathOf(d, gm, kp));
+  if (!a.under) orbitField(c, a, G, F.dots, F.ops, gm, kp, spd);
   for (size_t i = 0; i < F.dots.size(); ++i) {  // a: half the long axis, e: how stretched, T: seconds for one round
     const Kepler& K = Ks[i];
     ty += row;
@@ -530,7 +606,6 @@ void orbitPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
     text(c, a, fmt("%.2f", std::sqrt(std::max(0., 1 - K.b * K.b / (K.a * K.a)))), col[2], ty, w, 8);
     text(c, a, spd > 0 ? num(2 * kPi * std::sqrt(K.a * K.a * K.a / gm) / spd) + "s" : "--", col[3], ty, w, 8);
   }
-  overtones(c, a, G.sx0, G.sx1, G.wy0, G.wy1, C, F.ops, ballCol);
 
   if (u.pts.size() != 2) return;  // a ball in the hand: the way it is thrown and the orbit it will get
   const SkPoint p = u.pts[0], q = u.pts[1], d = q - p;
@@ -634,6 +709,15 @@ bool orbitWheel(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, float d
 }
 }  // namespace
 
+double picSeconds(const std::string& id) {
+  if (!id.empty() && id[0] != '@' && !gAudio) return 0;
+  const double& t = memo<double>("seconds|" + id, [&] {
+    double sr = 11025;
+    const std::vector<float> x = id.empty() || id[0] == '@' ? sound::builtInSample(id, sr) : gAudio(id, sr);
+    return x.empty() ? 0 : x.size() / sr;
+  });
+  return t;
+}
 void setPicAudio(std::function<std::vector<float>(const std::string&, double&)> f) { gAudio = std::move(f); }
 
 void addPics3(std::map<std::string, InstPic>& o) {
@@ -646,10 +730,11 @@ void addPics3(std::map<std::string, InstPic>& o) {
     p.hearPitch = 60;
     return p;
   };
-  put("emit", 440, emitPaint, emitHandles);
-  put("vgrain", 440, grainPaint, grainHandles);
-  put("vfm", 440, fmPaint, fmHandles);
-  auto& orb = put("orb", 440, orbitPaint, orbitHandles);
+  auto go = [](InstPic& p, auto* move, auto* tail) -> InstPic& { p.move = move; p.tail = tail; return p; };
+  go(put("emit", 440, emitPaint, emitHandles), emitMove, emitTail);
+  go(put("vgrain", 440, grainPaint, grainHandles), grainMove, cloudTail);
+  go(put("vfm", 440, fmPaint, fmHandles), fmMove, cloudTail);
+  auto& orb = go(put("orb", 440, orbitPaint, orbitHandles), orbitMove, cloudTail);
   orb.press = orbitPress;
   orb.right = orbitRight;
   orb.wheel = orbitWheel;

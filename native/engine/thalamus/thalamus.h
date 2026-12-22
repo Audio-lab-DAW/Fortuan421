@@ -79,6 +79,12 @@ struct Position {
 };
 Position position();        // atomics only: any thread, any time
 
+// The notes one track's instrument gets while it plays (the song's, after its MIDI devices, and keys played live), for its picture.
+// Lock-free; one reader. vel 0 = the key was let go; seconds = the note's length when it is known, else 0.
+struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };
+void watchNotes(const std::string& track);   // "" = none; notes not yet read are dropped
+void playedNotes(std::vector<PlayedNote>& out);
+
 // How much time making the sound takes, as running totals (compare two readings): the device's thread (renderNs for
 // `frames` frames at `rate`) and the playback path's own thread when it runs (aheadNs for aheadFrames). The device's totals
 // start again when an output opens. Atomics only: any thread, any time.

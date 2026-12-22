@@ -75,7 +75,7 @@ void quasarPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     const auto [rx, u] = lane(i);
     c->drawArc(oval(G.cx, G.cy, rx, rx * G.K), 0, 180, false, stroke(withAlpha(mix(in, out, std::min(1.f, u * 1.6f)), lit * (1 - .7f * u)), 1.1f));
   }
-  if (heard(v("bin", -6))) {
+  if (heard(v("bin", -6)) && !a.under) {
     const float d = G.R * 3.25f, t = .12f * 2 * (float)kPi, r2 = G.R * (float)clampd(v("bratio", .8), .25, 1) * .55f;
     const SkPoint q{G.cx + std::cos(t) * d, G.cy + std::sin(t) * d * .5f};
     c->drawArc(oval(G.cx, G.cy, d, d * .5f), 43.2f - 69, 60, false, stroke(withAlpha(kMut, .45f), 1, true, 2, 3));
@@ -87,6 +87,33 @@ void quasarPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, on(v, "real") ? fmt("%.3g suns", v("msun", 10)) : "Mass " + pct(v("mass", 60)), w - kTwin - 8, 14, kInk, 10, 2);
   text(c, a, "click to hear it", G.cx, h - 6, kMut, 8.5f, 1);
   if (v("morph") > 0) text(c, a, "Morph " + pct(v("morph")) + " to B", w - 10, h - 6, kMut, 8.5f, 2);
+}
+double ringTail(const DeviceDef&, const DeviceState&) { return 6; }  // these fade by themselves: until the track is silent
+void quasarMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the second hole spirals in, the ring sounds, the hot spots run round
+  V v{a.d, a.s};
+  const Hole G(v, z);
+  const Heard& H = *a.heard;
+  const float pk = (float)std::min(1., H.rep(1) * 1.5), ring = (float)std::min(1., H.rep(4));
+  if (heard(v("bin", -6)) && H.rep(3) > .02) {
+    const float d = G.R * (1.1f + 2.15f * (float)std::sqrt(clampd(H.rep(3), 0, 1))), t = (float)H.rep(2), r2 = G.R * (float)clampd(v("bratio", .8), .25, 1) * .55f;
+    const SkPoint q{G.cx + std::cos(t) * d, G.cy + std::sin(t) * d * .5f};
+    if (std::sin(t) > -.2f || d > G.R * 1.6f) {
+      c->drawArc(oval(G.cx, G.cy, d, d * .5f), t * 180 / (float)kPi - 70, 62, false, stroke(withAlpha(kOr, .5f), 1.2f));
+      c->drawCircle(q, r2, fill(SK_ColorBLACK));
+      c->drawCircle(q, r2, stroke(kOr, 1.5f));
+    }
+  }
+  if (ring > .01f)
+    for (int k = 0; k < 3; ++k) c->drawCircle(G.cx, G.cy, G.R * (1.08f + .16f * k + .05f * (float)std::sin(H.now * 24 + k)), stroke(withAlpha(0xffe6f2ff, ring * (.8f - .22f * k)), 2));
+  c->drawCircle(G.cx, G.cy, G.R * 1.06f, stroke(withAlpha(0xfffff0d0, .3f + .7f * pk), 1.4f + 1.6f * pk));
+  if (heard(v("dsk", -90)))
+    for (int k = 0; k < std::min(6, (int)std::lround(v("dspots"))); ++k) {
+      const float t = (float)(H.rep(8 + k) * 2 * kPi), r = G.Ri + (G.Ro - G.Ri) * (.15f + .13f * k);
+      const float y = G.cy + std::sin(t) * r * G.K;
+      if (std::sin(t) > 0 || std::fabs(std::cos(t) * r) > G.R * 1.3f) spot(c, G.cx + std::cos(t) * r, y, 2.4f, 0xfffff0d0, .9f);
+    }
+  if (const float jet = (float)std::min(1., H.rep(6)); jet > .01f)
+    for (float s : {-1.f, 1.f}) c->drawRect(SkRect::MakeLTRB(G.cx - 2 - 3 * jet, s < 0 ? 22 : G.cy + G.R, G.cx + 2 + 3 * jet, s < 0 ? G.cy - G.R : z.height() - 16), fill(withAlpha(0xffbfe0ff, .6f * jet)));
 }
 void quasarHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -193,6 +220,29 @@ void cortexPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   const std::string src = v.text("src", "MIDI");
   text(c, a, src == "MIDI" ? "Input MIDI" : "Input " + src, G.mx, z.height() - 8, kMut, 8.5f);
+}
+void cortexMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // as loud as the voice is
+  V v{a.d, a.s};
+  const Chart G(z);
+  const float l = (float)a.heard->env(.02, .3, .8, .3), w = z.width();
+  if (l < .01f) return;
+  if (harmonics(v)) {
+    const float x1 = w - G.mx, yb = G.top + G.hh;
+    const float x = G.mx + (x1 - G.mx) * (float)clampd(v("hcount", 64), 8, 64) / 64;
+    c->drawRect(SkRect::MakeLTRB(G.mx, G.top + 14, x, yb), down(G.top + 14, yb, withAlpha(kPink, 0), withAlpha(kPink, .4f * l)));
+    return;
+  }
+  const SkPoint at = blendAt(v, G);
+  for (int k = 0; k < 3; ++k) {
+    const double u = std::fmod(a.heard->now * .9 + k / 3., 1.);
+    c->drawCircle(at, 7 + (float)u * 34, stroke(withAlpha(kOr, (float)(1 - u) * .7f * l), 1.5f));
+  }
+  spot(c, at.x(), at.y(), 4, kOr, l);
+  const float nx = G.mx + G.wd + 24, nw = w - nx - 20;
+  for (int k = 0; k < 24; ++k) {  // the units of the network, each with its own pace
+    const float g = l * (float)std::pow(.5 + .5 * std::sin(a.heard->now * (3 + (k * 7) % 5) + k * 1.9), 2);
+    c->drawCircle(nx + nw * (k / 8) / 2, G.top + 8 + (G.mh - 20) * (k % 8 + .5f) / 8, 2.4f + g, fill(withAlpha(kPink, g)));
+  }
 }
 void cortexHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -304,6 +354,20 @@ void singPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawRect(SkRect::MakeLTRB(w - 12, y0, w - 8, y1), fill(white(.08f)));
   c->drawRect(SkRect::MakeLTRB(w - 15, t - .5f, w - 5, t + .5f), fill(SK_ColorWHITE));
 }
+void singMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the keys that sound, a line at each one's height
+  const float rh = singRow(z), xr = z.width() - kLevelW;
+  V v{a.d, a.s};
+  for (const auto& n : a.heard->notes) {
+    const float l = (float)a.heard->env(n, v("aa", .01), v("ad", .3), v("as", .8), v("ar", .2));
+    if (l < .01f) continue;
+    int m = n.pitch;
+    while (m < kSingLo) m += 12;
+    while (m > kSingHi) m -= 12;
+    const float y = singY(z, m) - rh / 2;
+    c->drawRect(SkRect::MakeXYWH(0, y + .5f, kKeyW, std::max(1.f, rh - 1)), fill(withAlpha(kPink, l)));
+    c->drawRect(SkRect::MakeXYWH(kKeyW + 2, y, xr - kKeyW - 2, rh - .5f), fill(withAlpha(kPink, .35f * l)));
+  }
+}
 void singHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   const double t = V{d, s}("thr", -50), a = lo(d, "thr", -70), b = hi(d, "thr", -20);
   const float span = z.height() - kSingTop - 16;
@@ -325,6 +389,7 @@ bool mouthTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector
   keys = {"vsel"};
   return true;
 }
+void mouthMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) { mouth::light(c, z, a); }
 int mouthNote(const DeviceState&, SkSize z, SkPoint p) { const int i = mouth::hit(z, p); return i < 0 ? -1 : mouth::kNotes[i]; }
 
 // ================================================================================================= Proxima Centauri: the cockpit
@@ -602,6 +667,37 @@ std::function<void(DeviceState&, SkPoint, SkPoint)> turn(const DeviceDef& d, con
     for (auto& o : os) s.v[o.p->k] = o.p->fromNorm(clampd(o.n + (o.way == 1 ? q.x() : o.way == 2 ? -q.y() : -q.y() + q.x() * .3f) / per, 0, 1));
   };
 }
+void cockpitMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the reactor, the three emitters and one cycle of the wave
+  V v{a.d, a.s};
+  const Cock G(z);
+  const Heard& H = *a.heard;
+  const float loud = (float)clampd(H.report.empty() ? H.env(.005, .3, .7, .3) : H.rep(10), 0, 1);
+  const SkPoint f = G.field(), dome = G.at(320, 158), focus = G.at(320, 44);
+  const float dr = 34 * G.k;
+  c->drawOval(oval(dome.x(), dome.y() - dr * .3f, dr * 1.1f, dr * .9f), glow({dome.x(), dome.y() - dr * .3f}, dr * 1.1f, withAlpha(0xffffc890, .7f * loud), withAlpha(0xffff7a3a, .25f * loud)));
+  c->drawOval(oval(f.x(), f.y(), G.rx(), G.ry()), stroke(withAlpha(0xffc8ecff, loud), 1.6f));
+  for (int k = 0; k < 3; ++k) {
+    const float g = (float)clampd(H.rep(5 + k, -1), 0, 1);
+    if (g < .01f) continue;
+    const SkPoint e = emitter(v, G, k), b = G.at(kBays[k].x, kBays[k].y);
+    c->drawLine(e, focus, stroke(withAlpha(kBay[k], .8f * g), 1.4f));
+    spot(c, e.x(), e.y(), 3.6f, kBay[k], g);
+    c->drawCircle(b, kBays[k].r * G.k, stroke(withAlpha(kBay[k], g), 2.4f));
+  }
+  if (const auto* n = H.last()) {  // the pulse that plays now
+    const SkPoint t0 = G.at(14, 62), t1 = G.at(230, 84);
+    const double len = std::max(.02, v("len", 200) / 1000), u = H.age(*n) / len;
+    if (u >= 0 && u < 1) playline(c, t0.x() + 8 + (float)u * (t1.x() - t0.x() - 16), t0.y() + 2, t1.y() - 2, .8f);
+  }
+  if (H.report.size() < 61 || loud < .01f) return;
+  SkPathBuilder w;
+  const float ww = G.rx() * .9f;
+  for (int i = 0; i < 48; ++i) {
+    const SkPoint q{f.x() - ww + 2 * ww * i / 47, f.y() - H.report[13 + i] * G.ry() * .9f};
+    i ? w.lineTo(q) : w.moveTo(q);
+  }
+  c->drawPath(w.detach(), stroke(withAlpha(0xffeaf6ff, .35f + .6f * loud), 1.4f));
+}
 void cockpitHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   const Cock G(z);
@@ -681,19 +777,25 @@ void addPics5(std::map<std::string, InstPic>& o) {
     p.hearPitch = pitch;
     return p;
   };
-  put("quasar", 440, quasarPaint, quasarHandles, 48);
+  auto go = [](InstPic& p, auto* move, auto* tail) -> InstPic& { p.move = move; p.tail = tail; return p; };
+  go(put("quasar", 440, quasarPaint, quasarHandles, 48), quasarMove, ringTail);
   InstPic& cx = put("cortex", 330, cortexPaint, cortexHandles, 60);
   cx.press = cortexPress;
   cx.tap = cortexTap;
-  put("vxsyn", 360, singPaint, singHandles, 60).pitchAt = singNote;
+  cx.move = cortexMove;
+  InstPic& sg = put("vxsyn", 360, singPaint, singHandles, 60);
+  sg.pitchAt = singNote;
+  sg.move = singMove;
   InstPic& mk = put("vxkit", 320, mouthPaint, mouthHandles, 36);
   mk.tap = mouthTap;
   mk.pitchAt = mouthNote;
+  mk.move = mouthMove;
   InstPic& ac = put("acen", 520, cockpitPaint, cockpitHandles, 36);
   ac.press = cockpitPress;
   ac.tap = cockpitTap;
   ac.twice = cockpitTwice;
   ac.pitchAt = cockpitNote;
+  go(ac, cockpitMove, ringTail);
 }
 
 }  // namespace fn::dev

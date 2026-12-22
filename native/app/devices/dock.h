@@ -49,6 +49,8 @@ class DevicesDock : public ui::View {
   // analysis devices draw them
   void setLive(float l, float r, float corr, const std::vector<int8_t>* scope = nullptr);
   bool wantsLive() const;
+  bool wantsNotes() const;  // an instrument's picture is on the screen that moves while it plays
+  void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report = nullptr);  // once a frame while it does
   uint64_t liveSets = 0;
   DeviceChain* chain() const { return fChain; }
   void remove(const std::string& id);  // a device's bin button

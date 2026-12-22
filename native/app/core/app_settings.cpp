@@ -102,6 +102,7 @@ void AppCore::applyRates() {
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
   ui::LightEngine::power = light ? 0.f : 0.8f;
   ui::texturesOn = !light;
+  dev::Heard::motion = !light && !back;  // the instruments' pictures move while they play
   ui::Tween::instant = light || p.flag("look.reduceMotion");
 }
 

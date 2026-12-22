@@ -92,4 +92,15 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a) {
   text(c, a, "click a pad to choose and hear it", z.width() - 34, 16, white(.4f), 9, 2);
 }
 
+void light(SkCanvas* c, SkSize z, const PicArgs& a) {
+  for (int i = 0; i < kPads; ++i) {
+    float on = 0;
+    for (const auto& n : a.heard->notes) if (n.pitch == kNotes[i]) on = std::max(on, a.heard->flash(n, .35) * (.4f + .6f * n.vel));
+    if (on < .01f) continue;
+    const SkRect r = padRect(z, i);
+    const float rad = std::min(10.f, r.width() * .16f);
+    c->drawRoundRect(r, rad, rad, fill(withAlpha(kPad[i].color, .6f * on)));
+    c->drawRoundRect(r.makeInset(.5f, .5f), rad, rad, stroke(white(.85f * on), 2));
+  }
+}
 }  // namespace fn::dev::mouth

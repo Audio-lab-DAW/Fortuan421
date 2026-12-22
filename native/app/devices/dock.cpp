@@ -759,6 +759,18 @@ void DevicesDock::openDrawer(const std::string& name) {
   relayout();
 }
 
+bool DevicesDock::wantsNotes() const {
+  if (hidden() || !Heard::motion) return false;
+  for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) return true;
+  return false;
+}
+
+void DevicesDock::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
+  if (hidden()) return;
+  for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) p->heard(in, level, stopped, report);
+  if (fGridWin && trackId() == fGridOn && !trackId().empty()) fGridWin->view()->heard(in, level, stopped);
+}
+
 bool DevicesDock::wantsLive() const {
   if (hidden()) return false;
   for (DevicePanel* p : fChain->panels()) if (p->wantsLive()) return true;

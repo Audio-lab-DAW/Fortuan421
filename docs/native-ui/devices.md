@@ -27,6 +27,13 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Instruments' own pictures with grab points (`inst_pics.h`, the old app's IVT): saw square sub bass reese pad strings pluck keys acid
   growl fm6 zsnare zclap zhat ztom kick crk sbass psyb. `instPic(type)` gives width, paint, handles and pen. The nearest handle within its
   reach lights up; a drag moves its keys and shows the value; places are frozen at the press. Types without one keep `touchPair`.
+- Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
+  (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
+  (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).
+  `StillCopy` keeps what stands still as one image, `InstPic::move` draws the moving parts over it from the notes and the
+  instrument's own report (`Heard::rep`). A painter leaves out what `move` draws when `PicArgs::under` is set. `InstPic::tail` =
+  how long it goes on after a note. The Grid does the same in `GridView`. Test: `fortuan_native_inst_moves_test`
+  (every instrument in the whole app; prints what one frame costs).
 - What the picture draws is computed by the engine's own code (`inst_sound.*`, built with `#define al fn_pic_al` so it never clashes with
   the linked engine) and kept until a value changes (`memo`). No timers.
 - Kick designer: Pitch / Amp, Draw, Reset (`DeviceState::curves`, song keys `pc`, `ac`). Fractal: Draw, Reset (`fd`), live while drawing

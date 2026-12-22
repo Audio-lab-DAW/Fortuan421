@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/ui/materials.h"
+#include "include/core/SkImage.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "devices/grid_view.h"
@@ -83,6 +84,15 @@ class PictureView : public ui::View {
   std::string describe() const override { return "picture " + fD.type; }
   TouchPair pair() const { return fPair; }
   const LiveLevels* live = nullptr;  // analysis devices: the track's live levels (owned by the panel)
+  // instruments that move while they play: the notes since the last call (level: how loud the track is now)
+  bool moves() const { return fInst && fInst->move; }
+  void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report);
+  const Heard& playing() const { return fMove.notes; }
+  bool moving() const { return fMove.on; }
+  bool tick(double now) override;
+  void invalidate() { fStill.stale = true; View::invalidate(); }  // the still picture too
+  int movePaints = 0;                      // tests: how often each was drawn
+  int stillPaints() const { return fPaints + fStill.paints; }
 
  private:
   const DeviceDef& fD;
@@ -94,6 +104,10 @@ class PictureView : public ui::View {
   bool handlePointer(const PointerEvent& e, SkPoint p);
   void sent(const std::vector<std::string>& keys);
   const InstPic* fInst = nullptr;
+  double tail() const;
+  Moving fMove;
+  StillCopy fStill;
+  int fPaints = 0;
   PicUi fUi;
   std::string fHot;   // the grab point under the mouse
   PicHandle fHeld;    // the one in the hand, as it was at the press
@@ -185,6 +199,8 @@ class DevicePanel : public ui::View {
   // other families ignore it. Redraws the picture at most 30 times a second.
   bool wantsLive() const { return fD.family == Family::Analysis; }
   void setLive(float l, float r, float corr, const std::vector<int8_t>* scope);
+  bool wantsNotes() const { return fPic && (fPic->moves() || fGrid) && !fFolded && !fPic->hidden(); }
+  void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report = nullptr);
   const LiveLevels& live() const { return fLive; }
   ui::MeterView* meter() const { return fMeter; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;

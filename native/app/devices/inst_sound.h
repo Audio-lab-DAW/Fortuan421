@@ -4,6 +4,7 @@
 #pragma once
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -60,6 +61,20 @@ std::vector<Dot> emit(const Vals& v, const Texts& s);
 std::vector<Dot> grains(const Vals& v, const Texts& s, double bpm);
 struct FmField { std::vector<Dot> dots; std::vector<Operator> ops; };
 FmField fmField(bool orbit, const Vals& v, const Texts& s, const std::string& balls, const std::string& masses);  // the last two: JSON, or empty
+
+// the same, running: a held C3 whose particles go on moving. step() works out the next moment (no sound), set() takes new dials
+struct Swarm {
+  virtual ~Swarm() = default;
+  virtual void set(const Vals& v, const Texts& s) = 0;
+  virtual void step(double seconds) = 0;
+  std::vector<Dot> dots;
+  std::vector<Operator> ops;
+};
+std::shared_ptr<Swarm> emitSwarm(const Vals& v, const Texts& s);
+std::shared_ptr<Swarm> grainSwarm(const Vals& v, const Texts& s, double bpm);
+std::shared_ptr<Swarm> fieldSwarm(bool orbit, const Vals& v, const Texts& s, const std::string& balls, const std::string& masses);
+// the dots of this step, each with the way it came (newest first)
+void follow(std::vector<Dot>& dots, std::map<int, Dot>& now);
 
 // Topograph: a landscape (64 x 64 heights, -1..1, its edges meet) and one turn of the orbit over it (x, y, -1..1)
 std::vector<double> landscape(const std::string& name, double detail);

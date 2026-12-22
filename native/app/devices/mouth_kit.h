@@ -20,4 +20,5 @@ std::string liveKey(const DeviceState& s, const std::string& k);  // the engine'
 
 int hit(SkSize z, SkPoint p);                       // the pad under the pointer, -1 = none
 void paint(SkCanvas* c, SkSize z, const PicArgs& a);
+void light(SkCanvas* c, SkSize z, const PicArgs& a);  // over it: the pads that were just hit (a.heard)
 }  // namespace fn::dev::mouth

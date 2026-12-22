@@ -197,6 +197,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
   };
+  fArr->engine().onNote = [this] { fArr->animate(); };  // a key played while the song stands: the pictures look at once
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
   fArr->onEditTrack = [this](int) { showDevices(true); };  // task WLP2: the header's e button
   fArr->onSelTrack = [this](int t) {
@@ -541,7 +542,31 @@ void AppCore::feedDock() {
     const song::Meter& m = fArr->meters()[(size_t)fDevTrack];
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
+  feedNotes();
   if (!fDevices->hidden() && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
+}
+
+// the notes the shown instrument plays: its picture moves with them. The engine writes down only this one track's
+void AppCore::feedNotes() {
+  song::Engine* e = &fArr->engine();
+  std::string id;
+  if (e && fArr->song() && fDevTrack >= 0 && fDevices->wantsNotes()) id = std::string(fArr->song()->value().get("tracks").at((size_t)fDevTrack).get("id").str());
+  if (id != fNotesOf) {
+    fNotesOf = id;
+    if (e) e->watchNotes(id);
+  }
+  if (id.empty()) return;
+  std::vector<song::PlayedNote> n;
+  e->playedNotes(n);
+  std::vector<dev::NoteIn> in;
+  in.reserve(n.size());
+  for (const auto& q : n) in.push_back({q.pitch, q.vel, q.seconds});
+  const bool pl = fArr->playing(), stopped = fNotesPlay && !pl;
+  fNotesPlay = pl;
+  const song::Meter* m = (size_t)fDevTrack < fArr->meters().size() ? &fArr->meters()[(size_t)fDevTrack] : nullptr;
+  std::vector<float> rep;
+  const bool told = e->playedReport(rep);
+  fDevices->heard(in, m ? std::max(m->l, m->r) : 0, stopped, told ? &rep : nullptr);
 }
 
 AppCore::~AppCore() {

@@ -19,6 +19,7 @@ namespace fn::dev {
 // live levels of the track the device sits on (stage 9b: analysis pictures). Filled by the dock from the engine's
 // meters, at most 30 times a second; hist = the last levels (newest last), scope = interleaved L R bytes when the
 // engine sends them (only while the Mixer shows scopes).
+struct Heard;
 struct LiveLevels {
   float l = 0, r = 0, corr = 0;
   std::vector<float> hist;
@@ -35,6 +36,8 @@ struct PicArgs {
   const LiveLevels* live = nullptr;  // analysis pictures draw these when given
   const TextKit* text = nullptr;    // small numbers in the picture (none in thumbnails)
   SkRect r = SkRect::MakeEmpty();    // set by drawPicture: the whole picture
+  bool under = false;                // the still picture under moving parts: leave out what the moving parts draw
+  const Heard* heard = nullptr;      // an instrument's moving parts: the notes it plays now
 };
 
 // the Arpeggiator's 16 steps in its picture: loudness bars, under them the transpose numbers

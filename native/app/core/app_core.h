@@ -186,6 +186,9 @@ class AppCore {
   bool fDevicesOn = true;
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
+  void feedNotes();
+  std::string fNotesOf;     // the track whose notes the engine writes down for its picture
+  bool fNotesPlay = false;
   bench::B1Runner* fB1 = nullptr;
   float fScale = 1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first

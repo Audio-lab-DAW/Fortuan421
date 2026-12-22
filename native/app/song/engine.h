@@ -26,6 +26,8 @@ struct Meter {
   float tp = 0, lufsM = -70, lufsS = -70;  // the master only: true peak (linear), loudness momentary / short-term (LUFS)  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
 };
 
+struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };  // vel 0 = the key was let go; seconds: its length when known, else 0
+
 class Engine {
  public:
   virtual ~Engine() = default;
@@ -120,7 +122,14 @@ class Engine {
   void note(const std::string& track, bool on, int pitch, float vel) {
     (on ? notesOn : notesOff)++;
     liveNote(track, on, pitch, vel);
+    if (onNote) onNote();
   }
+  std::function<void()> onNote;  // a note was played live: the pictures should look (frames may be standing)
+  // the notes the shown track's instrument gets (the song's and live ones), for its picture; "" = none
+  virtual void watchNotes(const std::string& track) { (void)track; }
+  virtual void playedNotes(std::vector<PlayedNote>& out) { (void)out; }
+  // what that instrument last told of its own state (Instrument::drRead, up to 64 numbers); false: nothing new
+  virtual bool playedReport(std::vector<float>& out) { (void)out; return false; }
   int notesOn = 0, notesOff = 0;
   // task NGP2: a one-shot sound outside the song (Sample browser preview, the spectral editor's Hear): R empty = mono,
   // rate = the sound's own rate (the engine resamples). Never waits. Counted here so the headless tests see what would sound.

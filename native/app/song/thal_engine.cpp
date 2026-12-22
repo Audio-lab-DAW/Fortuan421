@@ -154,6 +154,24 @@ class ThalEngine : public Engine {
     std::string cmd = std::string("{\"cmd\":\"live\",\"n\":\"") + q + "\",\"t\":\"" + kind + b;
     post([cmd] { thal::command(cmd); });
   }
+  void watchNotes(const std::string& track) override {
+    thal::watchNotes(track);
+    std::lock_guard<std::mutex> g(fM);
+    fReportOf = track.empty() ? "" : "\"" + track + "\":[";
+    fReport.clear();
+  }
+  bool playedReport(std::vector<float>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    if (fReport.empty()) return false;
+    out.swap(fReport);
+    fReport.clear();
+    return true;
+  }
+  void playedNotes(std::vector<PlayedNote>& out) override {
+    std::vector<thal::PlayedNote> n;
+    thal::playedNotes(n);
+    for (const auto& e : n) out.push_back({e.pitch, e.vel, e.seconds});
+  }
   bool playing() const override { return thal::position().playing; }
   double beat(double now) override {
     thal::Position p = thal::position();
@@ -442,7 +460,14 @@ class ThalEngine : public Engine {
       ++s;
       if (s < l.size() && l[s] == ',') ++s;
     }
+    // "di":{"track":[reports since the last line, the numbers ...]}: read for the one track whose picture shows
+    std::string of;
+    { std::lock_guard<std::mutex> g(fM); of = fReportOf; }
+    std::vector<float> rep;
+    if (!of.empty())
+      if (const size_t d = l.find("\"di\":{"); d != std::string::npos) rep = numbers(l.substr(d, l.find('}', d) - d + 1), of.c_str());
     std::lock_guard<std::mutex> g(fM);
+    if (rep.size() > 1 && of == fReportOf) fReport.assign(rep.begin() + 1, rep.end());
     if (k != std::string::npos && ids != fIds) { fIds.swap(ids); fLines.clear(); }  // new track list: older lines index the old one
     fLines.push_back({std::move(t), std::move(mv), std::move(sc), numbers(l, "\"li\":[")});
     while (fLines.size() > 32) fLines.pop_front();  // the UI has not looked for half a second: keep the newest
@@ -478,6 +503,8 @@ class ThalEngine : public Engine {
   std::condition_variable fQC;
   std::deque<std::function<void()>> fQ;
   bool fQuit = false;
+  std::string fReportOf;        // under fM: the watched track as it stands in a meter line, its instrument's last report
+  std::vector<float> fReport;
   std::vector<std::thread> fAsk;  // stage 16: export / record lines
   std::set<std::thread::id> fAskDone;
   std::atomic<double> fProgress{0};

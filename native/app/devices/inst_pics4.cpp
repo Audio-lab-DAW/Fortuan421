@@ -90,6 +90,36 @@ void matterPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, s + "  " + std::to_string(modes) + " modes", 10, 14, kInk, 10);
   text(c, a, "Decay " + secs(v("damp", 1.5)), z.width() - kTwin - 8, 14, kMut, 9, 2);
 }
+double physTail(const DeviceDef& d, const DeviceState& s) {  // these ring on by themselves: until the track is silent
+  (void)d; (void)s;
+  return 6;
+}
+// how loud a level in dB looks: 0 at -60, 1 at 0
+float lit(double db) { return (float)clampd(1 + db / 60, 0, 1); }
+void matterMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the modes swing as loud as the instrument says they are
+  V v{a.d, a.s};
+  const Body B(z);
+  const Heard& H = *a.heard;
+  const std::string s = v.text("shape", "Bar");
+  float l[5];
+  for (int k = 0; k < 5; ++k) l[k] = H.report.size() > 20 ? lit(H.rep(16 + k, -200) + 12) : (float)H.env(.002, .3 / (k + 1), .2, .4);
+  if (s == "Bar" || s == "Tube" || s == "Free") {
+    c->drawPath(curve(60, [&](double u) {
+      double y = 0;
+      for (int k = 0; k < 5; ++k) y += std::sin(u * kPi * (k + 1)) * l[k] * std::cos(H.now * (22 + 17 * k)) * (1 - .15 * k);
+      return SkPoint{B.x0 + (float)u * B.W, B.cy + (float)y * 15};
+    }), stroke(white(.3f + .6f * l[0]), 2.2f));
+    return;
+  }
+  const float R = s == "Plate" ? B.H * .62f : B.H * .75f;
+  for (int k = 0; k < 4; ++k) {
+    const float g = l[k];
+    if (g < .03f) continue;
+    const float r = R * (.3f + .23f * k) * (1 + .05f * g * (float)std::cos(H.now * (20 + 13 * k))), y = B.cy + (s == "Bell" || s == "Glass bowl" ? R * (.1f + .16f * k) : 0);
+    if (s == "Plate") c->drawRect(SkRect::MakeLTRB(B.cx - r * 1.25f, y - r * .85f, B.cx + r * 1.25f, y + r * .85f), stroke(withAlpha(k ? kOr : kHi, .8f * g), 1 + 2 * g));
+    else c->drawOval(oval(B.cx, y, r, s == "Bell" || s == "Glass bowl" ? r * .16f : r), stroke(withAlpha(k ? kOr : kHi, .8f * g), 1 + 2 * g));
+  }
+}
 void matterHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   const Body B(z);
@@ -125,13 +155,13 @@ void wirePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     line(c, G.x0, G.cy + r, x1, G.cy + r, p);
     const bool reed = body == "Tube (reed)";
     if (reed) line(c, G.x0, G.cy - r, G.x0, G.cy + r, p);
-    c->drawPath(curve(64, [&](double u) { return SkPoint{G.x0 + (float)u * G.W, G.cy + (float)std::sin(u * kPi * (reed ? 1.5 : 2)) * r * .48f}; }), stroke(kOr, 1.5f));
+    if (!a.under) c->drawPath(curve(64, [&](double u) { return SkPoint{G.x0 + (float)u * G.W, G.cy + (float)std::sin(u * kPi * (reed ? 1.5 : 2)) * r * .48f}; }), stroke(kOr, 1.5f));
   } else {
     if (v("symp", -90) > -89.95)
       for (int k = 0; k < 6; ++k) hline(c, G.cy + (k + 1) * h * .07f * (k % 2 ? 1 : -1), G.x0, x1, stroke(withAlpha(kMut, .3f), .8f));
     SkPathBuilder b;
     b.moveTo(G.x0, G.cy).lineTo(G.at(st), G.cy - h * .1f * (1 - .3f * (float)v("stiff") / 100)).lineTo(x1, G.cy);
-    c->drawPath(b.detach(), stroke(kInk, 1.8f));
+    if (!a.under) c->drawPath(b.detach(), stroke(kInk, 1.8f));
     for (float x : {G.x0 - 2, x1 - 1}) c->drawRect(SkRect::MakeXYWH(x, G.cy - 9, 3, 18), fill(kInk));
   }
   const double pk = v("pick", 20) / 100, w = v("pwid", 50) / 100 * .2;
@@ -141,6 +171,21 @@ void wirePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, body, 10, 14, kInk, 10);
   text(c, a, "Sustain " + secs(v("loss", 4)), z.width() - kTwin - 8, 14, kMut, 9, 2);
   if (G.len != 1) text(c, a, fmt("Length %g x", G.len), 10, h - 8, kMut, 9);
+}
+void wireMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the string (or the air in the tube) as it swings now
+  V v{a.d, a.s};
+  const Wire G(v, z);
+  const Heard& H = *a.heard;
+  const bool tube = v.text("body", "String").rfind("Tube", 0) == 0;
+  const float x1 = G.x0 + G.W, room = z.height() * (tube ? .13f : .2f);
+  if (H.report.size() < 48) return;
+  float pk = 1e-6f;
+  for (int i = 16; i < 48; ++i) pk = std::max(pk, std::fabs(H.report[i]));
+  const float loud = lit(H.rep(14, -200) + 6), k = pk > 1e-5f ? room * loud / pk : 0;
+  if (!tube && v("symp", -90) > -89.95)
+    for (int q = 0; q < 6; ++q)
+      if (const float s = lit(H.rep(8 + q, -200)); s > .02f) hline(c, G.cy + (q + 1) * z.height() * .07f * (q % 2 ? 1 : -1), G.x0, x1, stroke(withAlpha(kOr, .8f * s), 1.4f));
+  c->drawPath(curve(31, [&](double u) { return SkPoint{G.x0 + (float)u * G.W, G.cy - H.report[16 + (size_t)std::lround(u * 31)] * k}; }), stroke(withAlpha(kHi, .35f + .65f * loud), 2));
 }
 void wireHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -240,6 +285,27 @@ void monoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (route != "Modal into Object") arrow(c, G.ex1 - 2, hy + 10, G.mx0 - 3, oc);
   if (route == "Modal into Object") arrow(c, G.x(0) - 10, G.my1 + 2, G.x(0) - 10, G.oy0 + 4);
   if (route == "Object into Modal") arrow(c, G.x(0) - 10, G.oy0 + 4, G.x(0) - 10, G.my1 + 2);
+}
+void monoMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the mallet, the bands and the object
+  V v{a.d, a.s};
+  const Mono G(v, z);
+  const Heard& H = *a.heard;
+  const float cx = (G.ex0 + G.ex1) / 2;
+  if (const auto* n = H.last())
+    if (const float f = H.flash(*n, .2); f > 0) spot(c, cx + 4, G.my0 + 20, 5, kHi, f);
+  if (const float nl = (float)clampd(H.rep(2), 0, 1); nl > .01f && v("nlev") > 0) c->drawRect(SkRect::MakeLTRB(G.ex0, G.oy0 + 2, G.ex1, G.oy1 - 12), fill(withAlpha(kOr, .22f * nl)));
+  for (int k = 0; k < 8; ++k) {
+    const float l = lit(H.rep(8 + k, -200) + 6);
+    if (l < .02f) continue;
+    const float x = G.x(k) + (float)std::sin(H.now * (18 + 5 * k)) * 2.5f * l;
+    c->drawRect(SkRect::MakeXYWH(x - 3, G.my0 + 2, 6, G.len(k)), fill(withAlpha(kHi, .9f * l)));
+  }
+  if (H.report.size() < 48) return;
+  const float oc = (G.oy0 + G.oy1) / 2, oh = G.oy1 - G.oy0 - 4;
+  float pk = 1e-6f;
+  for (int i = 16; i < 48; ++i) pk = std::max(pk, std::fabs(H.report[i]));
+  const float loud = lit(std::max({H.rep(48, -200), H.rep(49, -200), H.rep(50, -200), H.rep(51, -200)}) + 6), k = pk > 1e-6f ? oh * .34f * loud / pk : 0;
+  if (loud > .02f) c->drawPath(curve(31, [&](double u) { return SkPoint{G.mx0 + (float)u * (G.mx1 - G.mx0), oc - H.report[16 + (size_t)std::lround(u * 31)] * k}; }), stroke(withAlpha(kHi, .3f + .6f * loud), 1.8f));
 }
 void monoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -344,6 +410,25 @@ void sheetPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawCircle(q, 3, stroke(kInk, 1));
     text(c, a, k ? "R" : "L", q.x(), q.y() - 7, kMut, 7, 1);
   }
+}
+void sheetMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the grid as it bends now, 7 x 7 points of it
+  V v{a.d, a.s};
+  const Sheet G(v, z);
+  const Heard& H = *a.heard;
+  if (H.report.size() < 58) return;
+  const float pk = std::max(1e-9f, H.report[57]), loud = std::min(1.f, .15f + std::sqrt(std::min(1.f, pk * 20))), k = pk > 1e-7f ? 22 * loud / pk : 0;
+  auto p = [&](int i, int j) { const float h = H.report[8 + j * 7 + i]; const SkPoint q = G.at(i / 6., G.line1 ? .5 : j / 6.); return SkPoint{q.x(), q.y() - (h < -8 ? 0 : h * k)}; };
+  auto in = [&](int i, int j) { return H.report[8 + j * 7 + i] > -8; };
+  SkPathBuilder b;
+  if (G.line1) { for (int i = 0; i < 7; ++i) i ? b.lineTo(p(i, 3)) : b.moveTo(p(i, 3)); }
+  else for (int j = 0; j < 7; ++j)
+    for (int i = 0; i < 7; ++i) {
+      if (!in(i, j)) continue;
+      if (i < 6 && in(i + 1, j)) b.moveTo(p(i, j)).lineTo(p(i + 1, j));
+      if (j < 6 && in(i, j + 1)) b.moveTo(p(i, j)).lineTo(p(i, j + 1));
+    }
+  c->drawPath(b.detach(), stroke(withAlpha(kHi, .25f + .6f * loud), 1.4f));
+  if (const float hits = (float)std::min(1., H.rep(6) / 6); G.rattles && hits > 0) c->drawRect(SkRect::MakeLTRB(G.at(0, 1).x(), G.bot + 2, G.at(1, 1).x(), G.bot + 8), fill(withAlpha(kOr, .45f * hits)));
 }
 void sheetHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -454,6 +539,23 @@ void mapPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawPath(b.detach(), stroke(withAlpha(kHi, .85f), 1.5f));
   text(c, a, "Ripple " + pct(rip * 100) + (v("rain") > 0 ? "  rain" : "") + "  size " + pct(size * 100), 10, z.height() - 6, kMut, 8);
 }
+void mapMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the way the sound reads the land: its trail and where it is
+  V v{a.d, a.s};
+  const Heard& H = *a.heard;
+  if (H.report.size() < 42) return;
+  const Map P(z);
+  const Land& M = landOf(v);
+  const float l = (float)clampd(H.rep(2), 0, 1);
+  auto at = [&](int i) { const double x = tile(H.report[i]), y = tile(H.report[i + 1]); return P.at(x, y, height(M, x, y) + .04); };
+  SkPoint was = at(8);
+  for (int i = 1; i < 16; ++i) {
+    const SkPoint q = at(8 + i * 2);
+    if (std::fabs(H.report[8 + i * 2] - H.report[6 + i * 2]) < 1 && std::fabs(H.report[9 + i * 2] - H.report[7 + i * 2]) < 1) c->drawLine(was, q, stroke(white((.1f + .8f * i / 15) * (.3f + .7f * l)), 2));
+    was = q;
+  }
+  const SkPoint q = at(40);
+  spot(c, q.x(), q.y(), 4, kHi, .4f + .6f * l);
+}
 void mapHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   const Map P(z);
@@ -522,6 +624,33 @@ void pianoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     x += step;
   }
 }
+void pianoMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the keys that are down, their strings and hammers
+  const Keys G(z);
+  const Heard& H = *a.heard;
+  const bool grand = V{a.d, a.s}("size", 100) / 100 >= .45;
+  float level[88] = {0};
+  bool down[88] = {false};
+  if (H.report.size() >= 52)
+    for (int i = 0; i < 44; ++i) {
+      const int q = (int)std::lround(H.report[8 + i]), v2[2] = {q / 256, q % 256};
+      for (int j = 0; j < 2; ++j) { down[i * 2 + j] = v2[j] >= 100; level[i * 2 + j] = (v2[j] % 100) / 99.f; }
+    }
+  for (const auto& n : H.notes)
+    if (const int k = n.pitch - 21; k >= 0 && k < 88) {
+      if (n.off > H.now) down[k] = true;
+      if (const float f = H.flash(n, .2); f > 0) c->drawRect(SkRect::MakeXYWH(G.str(k) - 1.5f, G.hy - 5 * f, 3, 8), fill(withAlpha(kHi, f)));
+    }
+  for (int pass = 0; pass < 2; ++pass)
+    for (int k = 0; k < 88; ++k) {
+      if (level[k] > .02f && !pass) {
+        const float x = G.str(k), y = stringTop(G, grand, k), w = (float)std::sin(H.now * (30 + k)) * 1.6f * level[k];
+        c->drawLine(grand ? x : x - 6 + 12 * (k / 87.f), y, x + w, G.hy - 2, stroke(withAlpha(kHi, .9f * level[k]), 1.4f));
+      }
+      if (down[k] && Keys::black(k) == (pass == 1)) c->drawRect(G.key(k), fill(kOr));
+      if (!pass && down[k] && !Keys::black(k))
+        for (int q : {k - 1, k + 1}) if (q >= 0 && q < 88 && Keys::black(q)) c->drawRect(G.key(q), fill(0xff16161a));  // the black ones lie over it
+    }
+}
 void pianoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   const Keys G(z);
@@ -559,12 +688,13 @@ void addPics4(std::map<std::string, InstPic>& o) {
     p.hearPitch = 60;
     return p;
   };
-  put("rmat", 320, matterPaint, matterHandles);
-  put("fila", 320, wirePaint, wireHandles);
-  put("mlth", 340, monoPaint, monoHandles);
-  put("latt", 320, sheetPaint, sheetHandles);
-  put("topo", 340, mapPaint, mapHandles);
-  put("pno", 360, pianoPaint, pianoHandles).pitchAt = pianoKey;
+  auto go = [](InstPic& p, auto* move) -> InstPic& { p.move = move; p.tail = physTail; return p; };
+  go(put("rmat", 320, matterPaint, matterHandles), matterMove);
+  go(put("fila", 320, wirePaint, wireHandles), wireMove);
+  go(put("mlth", 340, monoPaint, monoHandles), monoMove);
+  go(put("latt", 320, sheetPaint, sheetHandles), sheetMove);
+  go(put("topo", 340, mapPaint, mapHandles), mapMove);
+  go(put("pno", 360, pianoPaint, pianoHandles), pianoMove).pitchAt = pianoKey;
 }
 
 }  // namespace fn::dev

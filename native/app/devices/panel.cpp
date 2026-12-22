@@ -163,14 +163,24 @@ PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) :
 }
 
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
-  PicArgs args{fD, fS, fD.color, x.th, false, live, &x.text};
+  PicArgs args{fD, fS, fD.color, x.th, false, live};
+  args.text = &x.text;
   if (fInst) {
     SkRRect rr = SkRRect::MakeRectXY(bounds(), 6, 6);
     c->save();
     c->clipRRect(rr, true);
     c->drawColor(0xff07080c);
     const SkSize z = SkSize::Make(bounds().width(), bounds().height());
-    fInst->paint(c, z, args, fUi);
+    if (fMove.on) {
+      args.under = true;
+      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
+      args.heard = &fMove.notes;
+      fInst->move(c, z, args, fUi);
+      ++movePaints;
+    } else {
+      fInst->paint(c, z, args, fUi);
+      ++fPaints;
+    }
     paintHandles(c, z, args, handles(), fHot, fDrag);
     c->restore();
     c->drawRRect(rr, line(0x8c000000, 1));
@@ -185,6 +195,26 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     auto para = x.text.paragraph(t, x.th.fs1, withAlpha(x.th.ink, fDrag ? 0.95f : 0.6f), bounds().width() - 12);
     para->paint(c, 6, bounds().bottom() - 18);
   }
+}
+
+double PictureView::tail() const {
+  if (fInst->tail) return fInst->tail(fD, fS);
+  auto it = fS.v.find("r");
+  const ParamDef* p = fD.param("r");
+  return std::clamp((it != fS.v.end() ? it->second : p ? p->def : .3) + .1, .25, 6.);
+}
+
+void PictureView::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
+  if (!moves() || !fMove.feed(in, level, stopped, report, now())) return;
+  fStill.stale = true;
+  animate();
+}
+
+bool PictureView::tick(double t) {
+  if (!fMove.due(t, tail())) return fMove.on;
+  if (!fMove.on) fStill.drop();
+  View::invalidate();
+  return fMove.on;
 }
 
 bool PictureView::scroll(const ScrollEvent& e, SkPoint p) {
@@ -1514,6 +1544,15 @@ void DevicePanel::setLive(float l, float r, float corr, const std::vector<int8_t
   fLive.hist.push_back(std::max(l, r));
   if (fLive.hist.size() > 120) fLive.hist.erase(fLive.hist.begin());
   if (fPic && !fFolded) fPic->invalidate();
+}
+
+void DevicePanel::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
+  if (!wantsNotes()) return;
+  if (fGrid) { fGrid->heard(in, level, stopped); return; }
+  if (fS.pad < 0) { fPic->heard(in, level, stopped, report); return; }
+  std::vector<NoteIn> mine;  // the Kick designer beside the Drum kit: its own pad
+  for (const NoteIn& n : in) if (n.pitch == 36 + fS.pad) { mine.push_back(n); mine.back().pitch = 36; }
+  fPic->heard(mine, level, stopped, nullptr);
 }
 
 }  // namespace fn::dev
