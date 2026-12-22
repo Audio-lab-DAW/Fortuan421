@@ -29,12 +29,13 @@ ClipBar::ClipBar(ArrangeScreen* s) : Box(Box::Panel2, 8, true), fS(s) {
   fFo = add<NumberField>(0, 0, 64, "beats", 2);
   fFo->step = 0.25;
   fFo->onChange = [this](double v) { fade(-1, v); };
+  // Warp opens the warp view inside the clip (warp goes on with it), as in the old app; off = right-click or the mode menu
   fWarp = add<Button>("Warp", [this] {
-    song::Song* S = fS->song();
-    int a, b;
-    if (S && S->findClip(fId, a, b) && S->setWarp(fId, !S->tracks[a].clips[b].warpOn, nullptr, false)) fS->edited();
+    const std::string id = fId;  // the bar hides, and forgets its clip, when the warp view opens
+    if (!id.empty()) fS->openWarpView(id);
   });
-  fWarp->tip = "Warp on / off (the clip follows the song's tempo)";
+  fWarp->onRightClick = [this] { setWarp(!fWarp->on()); };
+  fWarp->tip = "Open the warp view on this clip; right-click turns warp on or off";
   fMode = add<Button>("Beats", [this] {
     std::vector<MenuItem> items;
     for (auto [m, l] : std::vector<std::pair<std::string, std::string>>{{"", "Smooth"}, {"beats", "Beats"}, {"pitch", "Re-Pitch"}, {"cx", "Complex"}}) {
@@ -42,16 +43,23 @@ ClipBar::ClipBar(ArrangeScreen* s) : Box(Box::Panel2, 8, true), fS(s) {
       o.run = [this, m = m] { if (song::Song* S = fS->song(); S && S->setWarpMode(fId, m)) fS->edited(); };
       items.push_back(o);
     }
+    items.push_back({"-"});
+    MenuItem off; off.label = "Warp off"; off.run = [this] { setWarp(false); };
+    items.push_back(off);
     SkRect r = fMode->winRect();
     if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 2});
   });
-  fMode->tip = "Warp mode";
+  fMode->tip = "Warp mode, and Warp off";
   fMute = add<Button>("Mute", [this] { if (song::Song* S = fS->song(); S && S->muteClips({fId})) fS->edited(); });
   add<Button>("Split at hits", [this] {
     song::Song* S = fS->song();
     if (S && S->splitAtHits(fId, 0.5)) fS->edited();
     else if (window()) window()->notify("No clear hits found in this clip", 1);
   });
+}
+
+void ClipBar::setWarp(bool on) {
+  if (song::Song* S = fS->song(); S && S->setWarp(fId, on, nullptr, false)) fS->edited();
 }
 
 void ClipBar::fade(double fi, double fo) {
@@ -66,6 +74,7 @@ void ClipBar::sync() {
   song::Song* S = fS->song();
   int a = -1, b = -1;
   bool show = S && fS->sel.size() == 1 && S->findClip(*fS->sel.begin(), a, b) && !S->tracks[a].clips[b].midi;
+  if (fS->editingAudio() || (fS->inClip && fS->inClip->track() >= 0)) show = false;  // the round bar under the clip takes over
   if (fS->tool == ArrangeScreen::Tool::Warp) show = false;  // task WLP: the warp view's round bar under the clip takes over
   if (!show) { if (!hidden()) { setHidden(true); } fId.clear(); return; }
   const song::Clip& c = S->tracks[a].clips[b];

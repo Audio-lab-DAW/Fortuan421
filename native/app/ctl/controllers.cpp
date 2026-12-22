@@ -7,6 +7,8 @@
 #include "ctl/ctl_panel.h"
 #include "ctl/learn_view.h"
 #include "ctl/push1.h"
+#include "ctl/push_editor.h"
+#include "ctl/push_list.h"
 #include "ctl/push_view.h"
 #include "frame/frame.h"
 
@@ -40,8 +42,11 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
     for (ui::View* l : fWin.layers()) {
       if (l->describe() == "Controllers") static_cast<CtlPanel*>(l)->changed();
       if (l->describe() == "Push 1") static_cast<PushView*>(l)->hubChanged();
+      if (l->describe() == "Push editor") static_cast<PushEditor*>(l)->changed();
     }
   };
+  fHub->onPushList = [this] { syncPushList(); };
+  fHub->editPush = [this](const std::string& id) { openPushEditor(id); };
   fHub->rewake();
   fObs = fr.prefs.observe([this](const std::string& id) {
     if (id == "midi.padBrightness" || id == "midi.pushHold")
@@ -63,6 +68,7 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
          }});
   R.add({"ctl.mappings", "Controllers and MIDI mappings", "Help", "midi devices push keyboard", Key::Unknown, 0, [this] { openWindow(); }});
   R.add({"view.push", "Push window", "View", "ableton push 1 pads screen", Key::Unknown, 0, [this] { openPush(); }});
+  R.add({"ctl.pushEditor", "Push editor (what the buttons do and how they light)", "View", "ableton push 1 buttons colours lights remap", Key::Unknown, 0, [this] { openPushEditor(); }});
   R.add({"midi.pressure", "Pad and key pressure on or off", "Edit", "aftertouch", Key::Unknown, 0, [this] {
            if (Push1* p = fHub->push()) {
              auto o = p->opts();
@@ -86,9 +92,11 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
 Controllers::~Controllers() {
   fFr.prefs.unobserve(fObs);
   for (ui::View* l : fWin.layers())
-    if (l->describe() == "Push 1" || l->describe() == "Controllers") fWin.closeLayer(l);
+    if (l->describe() == "Push 1" || l->describe() == "Controllers" || l->describe() == "Push editor" || l->describe() == "Push list") fWin.closeLayer(l);
+  fWin.freeClosedLayers();  // they still know the hub
   fHub->maps().say = nullptr;
   fHub->maps().learnMode(false);  // its outlines and press filter go
+  fHub->onPushList = nullptr;
   fHub.reset();  // goodbye to every controller while the window still exists
 }
 
@@ -96,6 +104,27 @@ ui::View* Controllers::openWindow() {
   for (ui::View* l : fWin.layers())
     if (l->describe() == "Controllers") return l;
   return fWin.openLayer(std::make_unique<CtlPanel>(*this), {80, 80}, false, false);
+}
+
+void Controllers::syncPushList() {
+  PushList* v = nullptr;
+  for (ui::View* l : fWin.layers())
+    if (l->describe() == "Push list") v = static_cast<PushList*>(l);
+  Push1* p = fHub->push();
+  const bool on = p && p->listKind() >= 0;
+  if (!on) { if (v) fWin.closeLayer(v); return; }
+  if (v) { v->sync(); return; }
+  v = static_cast<PushList*>(fWin.openLayer(std::make_unique<PushList>(*fHub), {std::max(20.f, fWin.size().width() - PushList::kW - 30), 90}, false, false));
+  v->setMark(ui::View::MarkOn);
+}
+
+ui::View* Controllers::openPushEditor(const std::string& control) {
+  ui::View* v = nullptr;
+  for (ui::View* l : fWin.layers())
+    if (l->describe() == "Push editor") v = l;
+  if (!v) v = fWin.openLayer(std::make_unique<PushEditor>(*this), {30, 40}, false, false);
+  if (!control.empty()) static_cast<PushEditor*>(v)->select(control);
+  return v;
 }
 
 ui::View* Controllers::openPush() { return openPushWindow(fWin, *fHub); }

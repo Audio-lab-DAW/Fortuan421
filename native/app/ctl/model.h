@@ -76,6 +76,11 @@ class Model {
   virtual double paramDefault(const std::string& id) { return id.rfind("hp:", 0) == 0 ? .5 : param(id).norm; }  // 0..1
   virtual std::string paramText(const std::string& id, double norm) { return {}; }  // what the knob would show at 0..1
 
+  // ---- the app's commands (the Push editor's actions), and the return tracks (id, name) for the send knobs
+  virtual void runCommand(const std::string& id) {}
+  virtual bool commandOn(const std::string& id) { return false; }  // a switch that is on
+  virtual std::vector<std::pair<std::string, std::string>> returns() { return {}; }
+
   // ---- the song's own controller mappings (ctl/maps.h), as the text of its "ctl" value
   virtual std::string songMaps() { return {}; }
   virtual void setSongMaps(const std::string& json) {}  // "" = none; one undo step

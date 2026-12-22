@@ -47,6 +47,7 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
     if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 4});
   };
   add<PicSep>();
+  fSnap = pill(Ic::None, "Snap: Song grid", true, [this] { snapMenu(); }, "Snap while dragging a marker (hold Cmd or Alt: no snap)");
   fQ = pill(Ic::None, "Quantize", true, nullptr, "Quantize: pull the markers onto the grid");
   fQ->onClick = [this] {
     std::vector<MenuItem> items;
@@ -69,6 +70,8 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
   };
   fA = pill(Ic::None, "A", false, ab(false), "A: hear the clip as it was recorded");
   fB = pill(Ic::None, "B", false, ab(true), "B: hear the clip warped");
+  pill(Ic::None, "Reset", false, [this] { if (!reset() && window()) window()->notify("Nothing to reset: the clip is as it was when you opened the warp view.", 0); },
+       "Put the clip back to how it was when you opened the warp view (undo with Cmd+Z)");
   add<PicSep>();
   auto* x = static_cast<PicPill*>(pill(Ic::Close, "", false, [this] { fS->setTool(ArrangeScreen::Tool::Pointer); }, "Leave the warp view (W)"));
   x->danger = true;
@@ -95,6 +98,10 @@ void WarpBar::sync() {
   fId = id;
   fTrack = track;
   if (rows) { fS->updateRows(); fS->viewChanged(); fS->fHeaders->invalidate(); }  // the warp view's row grows / shrinks
+  if (other && !id.empty()) {  // task WLP5e: what Reset goes back to
+    int oa, ob;
+    if (S->findClip(id, oa, ob)) { fOrg = S->tracks[oa].clips[ob].warp; fOrgOn = S->tracks[oa].clips[ob].warpOn; }
+  }
   if (other) fS->wzFollow(id);  // task WLP5c: the clip in view, its loop, and the view back on leave (the page's wzEnter/wzLeave)
   if (id.empty()) { if (!hidden()) setHidden(true); return; }
   S->findClip(id, a, b);
@@ -104,6 +111,7 @@ void WarpBar::sync() {
   fMode->setEnabled(c.warpOn);
   fA->setOn(!c.warpOn);
   fB->setOn(c.warpOn);
+  syncSnap();
   if (hidden()) setHidden(false);
   fS->timeline()->invalidate();
   place();
@@ -164,6 +172,54 @@ bool WarpBar::findHits() {
   out.push_back(last);
   if (out.size() <= 2) return false;
   if (S->setWarp(fId, true, &out, false)) { fS->edited(); return true; }
+  return false;
+}
+
+namespace {
+const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (top bar snap)"}, {"1", "1/4"}, {"0.5", "1/8"}, {"0.25", "1/16"},
+                                                       {"0.125", "1/32"}, {"t16", "1/16 triplets"}, {"hits", "Only hits on other tracks"},
+                                                       {"free", "Free (no snap)"}};
+}
+
+void WarpBar::syncSnap() {
+  std::string l = "Song grid";
+  for (auto [v, n] : kSnaps)
+    if (fS->wzSnap == v) { l = n; if (l == "Song grid (top bar snap)") l = "Song grid"; }
+  fSnap->setText("Snap: " + l);
+  fSnap->setOn(true);
+}
+
+void WarpBar::snapMenu() {
+  std::vector<MenuItem> items;
+  MenuItem h; h.label = "Snap while dragging a marker"; h.disabled = true; items.push_back(h);
+  for (auto [v, n] : kSnaps) {
+    MenuItem m; m.label = n; m.check = true; m.checked = fS->wzSnap == v;
+    m.run = [this, v = std::string(v)] { fS->wzSnap = v; syncSnap(); place(); if (fS->onWarpPrefs) fS->onWarpPrefs(); };
+    items.push_back(m);
+  }
+  items.push_back({"-"});
+  MenuItem hi; hi.label = "Also snap to hits on other tracks"; hi.check = true; hi.checked = fS->wzSnapHits;
+  hi.run = [this] { fS->wzSnapHits = !fS->wzSnapHits; if (fS->onWarpPrefs) fS->onWarpPrefs(); };
+  items.push_back(hi);
+  MenuItem n; n.label = "Hold Cmd or Alt while dragging: no snap"; n.disabled = true; items.push_back(n);
+  SkRect r = fSnap->winRect();
+  if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 4});
+}
+
+bool WarpBar::reset() {
+  song::Song* S = fS->song();
+  int ti, ci;
+  if (!S || fId.empty() || !S->findClip(fId, ti, ci)) return false;
+  const song::Clip& c = S->tracks[ti].clips[ci];
+  auto same = [](const std::vector<song::WarpPt>& a, const std::vector<song::WarpPt>& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) if (std::fabs(a[i].s - b[i].s) > 1e-9 || std::fabs(a[i].b - b[i].b) > 1e-9) return false;
+    return true;
+  };
+  if (same(c.warp, fOrg) && c.warpOn) return false;
+  // the page: back to the warp it had (or the plain warp when it had none), and warp stays on in the view
+  std::vector<song::WarpPt> w = fOrg;
+  if (S->setWarp(fId, true, w.size() >= 2 ? &w : nullptr, false)) { fS->edited(); sync(); return true; }
   return false;
 }
 

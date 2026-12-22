@@ -48,8 +48,59 @@ void ArrTimeline::handUp() {
   fGlideT = now();
   animate();
 }
+// ---- the wheel: every notch adds to what is left to do, and that eases out
+void ArrTimeline::wheelStart() {
+  fVel = {0, 0};
+  if (fWheel.on()) return;
+  fWheelT = now();
+  animate();
+}
+void ArrTimeline::wheelPan(float dx, float dy, bool precise) {
+  if (precise || Tween::instant) {  // a trackpad is smooth by itself
+    fVel = {0, 0};
+    fS->scrollBy(-dx / fS->fV.ppb, -dy);
+    return;
+  }
+  wheelStart();
+  fWheel.x += dx;
+  fWheel.y += dy;
+}
+void ArrTimeline::wheelZoomBy(double f, float x) {
+  if (Tween::instant) { fS->zoomAt(f, x); return; }
+  wheelStart();
+  fWheel.zoom += std::log(f);
+  fWheelX = x;
+}
+void ArrTimeline::wheelHeightBy(double f, float y) {
+  if (Tween::instant) { tallerAt(f, y); return; }
+  wheelStart();
+  fWheel.tall += std::log(f);
+  fWheelY = y;
+}
+void ArrTimeline::tallerAt(double f, float py) {  // the track under the pointer stays there
+  const float y = fS->fV.y0 + py, was = fS->trackScale();
+  fS->setTrackScale(was * (float)f);
+  if (fS->trackScale() != was) fS->scrollBy(0, y * (fS->trackScale() / was - 1));
+}
+bool ArrTimeline::wheelStep(double t) {
+  if (!fWheel.on()) return false;
+  const double k = 1 - std::exp(-std::clamp(t - fWheelT, 1 / 240.0, 0.064) / 0.04);
+  fWheelT = t;
+  auto part = [k](double& left, double end) {
+    const double d = std::fabs(left) < end ? left : left * k;
+    left -= d;
+    return d;
+  };
+  const double dx = part(fWheel.x, 0.4), dy = part(fWheel.y, 0.4), z = part(fWheel.zoom, 0.003), h = part(fWheel.tall, 0.003);
+  if (dx != 0 || dy != 0) fS->scrollBy(-dx / fS->fV.ppb, (float)-dy);
+  if (z != 0) fS->zoomAt(std::exp(z), fWheelX);
+  if (h != 0) tallerAt(std::exp(h), fWheelY);
+  return fWheel.on();
+}
+
 bool ArrTimeline::tick(double t) {
-  if (fVel.x() == 0 && fVel.y() == 0) return false;
+  const bool wheel = wheelStep(t);
+  if (fVel.x() == 0 && fVel.y() == 0) return wheel;
   const double dt = std::clamp((t - fGlideT) * 1000, 0.0, 50.0), k = std::pow(0.998, dt), way = (1 - k) / -std::log(0.998);
   fGlideT = t;
   ArrView& v = fS->fV;
@@ -90,16 +141,6 @@ void ArrTimeline::emptyDouble(SkPoint p) {
   fS->openPianoRoll(id);
 }
 
-void ArrangeScreen::emptyMenu(SkPoint at) {
-  if (!window() || !onCommand) return;
-  MenuItem audio, inst;
-  audio.label = "Add audio track";
-  audio.run = [this] { onCommand("track.newAudio"); };
-  inst.label = "Add instrument track…";
-  inst.run = [this] { onCommand("track.newInstrument"); };
-  openMenu(*window(), {audio, inst}, at);
-}
-
 // ---- a clip dropped where it has no track: a new one appears for it
 int ArrTimeline::ghostRow(SkPoint p) const {
   const song::Song* S = fS->fSong.get();
@@ -132,7 +173,7 @@ void ArrTimeline::drawGhost(SkCanvas* c, const Ctx& x) {
   dash.setPathEffect(SkDashPathEffect::Make(on, 0));
   c->drawRect(SkRect::MakeXYWH(1.5f, y + 1.5f, w - 3, h - 3), dash);
   c->drawRect(SkRect::MakeXYWH(0, y, 3, h), fillP(t.color));
-  textAt(c, x, k.midi ? "New MIDI track: let go to create it" : "New audio track: let go to create it", 12, y + 16, 12, 0xffe8f6ff, false, true);
+  textAt(c, x, k.midi ? "New MIDI track: let go to create it" : "New audio track: let go to create it", 12, y + 16, 12, pageC(0xffe8f6ff), false, true);
   for (const Orig& o : fOrig) {
     int a, b;
     if (!fS->fSong->findClip(o.id, a, b)) continue;
@@ -241,7 +282,7 @@ void ArrTimeline::drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, co
     shade.lineTo(in ? r.left() : r.right(), base - h);
     shade.close();
     c->drawPath(shade, fillP(withAlpha(0xff000000, 0.35f)));
-    SkPaint p = lineP(withAlpha(0xffffffff, 0.7f), 1);
+    SkPaint p = lineP(withAlpha(pageC(0xffffffff), 0.7f), 1);
     p.setAntiAlias(true);
     c->drawPath(line, p);
     if (hover && w > 14 && h >= 12) c->drawCircle(in ? r.left() + w / 2 : r.right() - w / 2, base - float(clipfx::fadeShape(0.5, curve, s)) * h, fHover.zone == z ? 4 : 3, fillP(fHover.zone == z ? x.th.ink : withAlpha(x.th.ink, 0.6f)));
@@ -253,7 +294,7 @@ void ArrTimeline::drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, co
   const float gy = gainY(r, k.gain), mx = r.centerX();
   const bool on = hover && fHover.zone == ArrHit::Gain;
   if (k.gain != 0) c->drawLine(r.left(), gy, r.right(), gy, lineP(withAlpha(0xffffd166, 0.8f), 1));
-  if (hover) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(mx - 8, gy - 2, mx + 8, gy + 2), 2, 2), fillP(on ? 0xffffd166 : withAlpha(0xffffffff, 0.7f)));
+  if (hover) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(mx - 8, gy - 2, mx + 8, gy + 2), 2, 2), fillP(on ? pageC(0xffffd166) : withAlpha(pageC(0xffffffff), 0.7f)));
   if (k.gain != 0 || on) {
     char t[24];
     std::snprintf(t, sizeof t, "%+.1f dB", k.gain);

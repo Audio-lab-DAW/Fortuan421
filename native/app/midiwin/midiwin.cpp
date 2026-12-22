@@ -35,17 +35,23 @@ Hub& hub() {
   return h;
 }
 
-void Hub::noteOn(const std::string& track, int p, float v) {
-  double b = sink && sink->songRunning() ? sink->playhead() : NAN;
-  ring.noteOn(track, p, v, now(), b);
+void Hub::noteOn(const std::string& track, int p, float v, double age) {
+  int pass = 0;
+  double b = sink ? sink->heard(age, &pass) : NAN;
+  ring.noteOn(track, p, v, now() - age, b);
+  played.on(p);
   ++version;
+  if (onNote) onNote(track, p, v, true, b, pass);
 }
-void Hub::noteOff(const std::string& track, int p) {
-  double b = sink && sink->songRunning() ? sink->playhead() : NAN;
-  double t = now();
+void Hub::noteOff(const std::string& track, int p, double age) {
+  int pass = 0;
+  double b = sink ? sink->heard(age, &pass) : NAN;
+  double t = now() - age;
   ring.noteOff(track, p, t, b);
+  played.off(p);
   ring.prune(t);
   ++version;
+  if (onNote) onNote(track, p, 0, false, b, pass);
 }
 void Hub::control(const std::string& track, const std::string& label, int cc, double value) {
   ring.control(track, label, cc, value, now());
@@ -112,9 +118,19 @@ std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double bea
 }
 
 void Hub::padDown(int x, int y, float vel) {
-  cm.press(x, y, vel, fOut.get());
+  if (cm.isChordPad(x, y)) padSel = cm.chordIndex(x, y);
+  cm.press(x, y, vel, fOut.get(), now());
+  if (cm.nextDue() >= 0 && wakeIn) wakeIn(cm.nextDue() - now());
   repaintPush();
   cmbChanged();
+}
+void Hub::strumTick() {
+  if (cm.nextDue() < 0) return;
+  const double t = now();
+  const bool due = cm.nextDue() <= t;
+  cm.tick(t, fOut.get());
+  if (cm.nextDue() >= 0 && wakeIn) wakeIn(cm.nextDue() - t);
+  if (due) { repaintPush(); cmbChanged(); }
 }
 void Hub::padUp(int x, int y) {
   cm.release(x, y, fOut.get());
@@ -153,6 +169,15 @@ void Hub::saveCmb() {
     const SetCfg& c = s.cfg;
     o.set("name", s.name).set("pin", s.pin).set("ks", c.ks).set("kr", c.kr).set("rows", c.rows).set("vo", c.vo).set("cs", c.cs)
         .set("fit", c.fit).set("mo", c.mo).set("ms", c.ms).set("sd", c.sd).set("ch", ch);
+    if (!s.pads.empty()) {
+      frame::Json pads = frame::Json::array();
+      for (auto& [n, st] : s.pads) {
+        frame::Json q = frame::Json::object();
+        q.set("n", n).set("c", (double)(st.color & 0xffffff)).set("own", st.color != 0).set("fx", st.fx).set("b", st.bright);
+        pads.push(std::move(q));
+      }
+      o.set("pads", pads);
+    }
     own.push(std::move(o));
   }
   prefs->set("cmb.pins", pins);
@@ -163,12 +188,14 @@ void Hub::bind(frame::Prefs& p) {
   prefs = &p;
   p.define("cmb.hint", frame::Json(true));
   p.define("cmb.set", frame::Json(""));
+  p.define("cmb.padPage", frame::Json("groups"));  // hold Note on the Push: "groups" or "grid" (everything at once)
   auto apply = [this] {
     ring.set.quant = quantOf(prefs->text("midi.capQuantize"));
     if (!prefs->get("midi.capGap").isNull()) ring.set.gapSec = prefs->number("midi.capGap");
     if (!prefs->get("midi.capLookBack").isNull()) ring.set.lookBackMin = prefs->number("midi.capLookBack");
     if (!prefs->get("midi.capLength").isNull()) ring.set.lengthSec = clampLength(prefs->number("midi.capLength"));
     ring.set.atPlayhead = prefs->text("midi.capPlace") == "playhead";
+    sound.setLength(ring.set.lengthSec);
   };
   apply();
   p.observe([apply](const std::string& id) { if (id.rfind("midi.cap", 0) == 0) apply(); });
@@ -190,6 +217,15 @@ void Hub::bind(frame::Prefs& p) {
       s.cfg.mo = (int)o.getNum("mo");
       s.cfg.ms = (int)o.getNum("ms", 40);
       s.cfg.sd = o.get("sd", "up");
+      if (const frame::Json* ps = o.find("pads"))
+        for (const frame::Json& q : ps->a) {
+          PadStyle st;
+          if (q.find("own") && q.find("own")->boolean()) st.color = 0xff000000u | (SkColor)q.getNum("c");
+          st.fx = std::clamp((int)q.getNum("fx"), 0, (int)padEffects().size() - 1);
+          st.bright = std::clamp((int)q.getNum("b"), 0, 2);
+          const int n = (int)q.getNum("n", -1);
+          if (n >= 0 && n < 64 && !st.plain()) s.pads[n] = st;
+        }
       std::string ch = o.get("ch"), tok;
       int i = 0;
       for (size_t k = 0; k <= ch.size() && i < kChordPads; ++k) {
@@ -241,12 +277,31 @@ void registerCommands(frame::Registry& r, ui::Window& w, Hub& h) {
          [hp] { return hp->cm.hintsOn; }});
 }
 
+namespace {
+// wakes the hub when a strummed note is due; nothing runs while no note is waiting
+class StrumClock : public ui::View {
+ public:
+  explicit StrumClock(Hub& h) : fH(h) {
+    setHidden(true);
+    h.wakeIn = [this](double s) { wakeAt(now() + std::max(0.0, s)); };
+  }
+  ~StrumClock() override { fH.wakeIn = nullptr; }
+  void wake(double) override { fH.strumTick(); }
+
+ private:
+  Hub& fH;
+};
+}  // namespace
+
 void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) {
+  if (w.root()) w.root()->add<StrumClock>(h);
   static SongSink sink;
   if (arr) {
     sink.song = [arr] { return arr->song(); };
     sink.beat = [arr] { return arr->beatNow(); };
     sink.running = [arr] { return arr->playing(); };
+    sink.heardAt = [arr](double age, int* pass) { return arr->playing() ? arr->engine().heardBeat(age, pass) : NAN; };
+    arr->onPlayed = [&h](const std::string& track, int p, float v, bool on, double age) { on ? h.noteOn(track, p, v, age) : h.noteOff(track, p, age); };
     sink.selected = [arr] { return arr->selTrack; };
     sink.edited = [arr] { arr->edited(true); };
     h.sink = &sink;
@@ -272,6 +327,7 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
       d.beat = std::max(0.0, b);
       d.ppb = (float)V.ppb;
       float top = r.top() + arr->rowTop(t) - V.y0;
+      d.page = arr->dock()->pageBeatAt(p.x() - r.left());
       d.row = SkRect::MakeLTRB(r.left() + (float)((d.beat - V.x0) * V.ppb), top, r.right(), top + arr->rowHeight(t));
       return d;
     };

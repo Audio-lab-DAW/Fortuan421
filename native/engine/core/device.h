@@ -122,6 +122,8 @@ struct Processor {
     static const JValue& noChange() { static const JValue e = [] { JValue j; j.t = JValue::Object; return j; }(); return e; }
     void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
     // ---- end task VE3 ----
+    // true: the device puts its own Gain (p.og, dB) on its output; false: Chain::process does it after the device
+    virtual bool ownGain() const { return false; }
     virtual void process(const float* L, const float* R, float* oL, float* oR, int n) = 0;
     virtual void flushTiny() = 0;
     virtual std::vector<std::pair<std::string, double>> meters() const { return {}; }
@@ -144,6 +146,10 @@ struct Processor {
     // browser's grid (task NB-N3g, dev_shape.h); maxAddedLatency: the most it can be (known before the first call).
     virtual int addedLatency() const { return 0; }
     virtual int maxAddedLatency() const { return 0; }
+    // How many frames late the device hands its sound on by design (a look-ahead, a spectral frame, a linear-phase filter), with
+    // the settings it holds now: the old app's fxLat. The bus graph's delay compensation counts it on every track, group and
+    // return. A device on the grid (GridDevice) is late only where it is held (maxAddedLatency on a source track) and says 0.
+    virtual int lookAhead() const { return 0; }
     // task NB (NP 19's 'NB needs', 5 Dec): the bus graph counts a source track's devices at maxAddedLatency in its delay
     // compensation, so it asks them to add exactly that, on the grid too (GridDevice: hold a sub-block from the first call)
     bool gridHold = false;
@@ -276,6 +282,10 @@ private:
 
 // The registry: device type (FXDEF name in the app) -> factory.
 using ProcessorFactory = std::function<std::unique_ptr<Processor>(RenderContext&)>;
+// A device that works without a processor: Sample Delay moves its whole track in time (the scene's nudgeUs, native/model/scene.h),
+// so its slot is left out of the chain and costs nothing.
+inline bool timingDevice(const std::string& type) { return type == "sdly"; }
+
 inline std::map<std::string, ProcessorFactory>& deviceRegistry() {
     static std::map<std::string, ProcessorFactory> r;
     return r;

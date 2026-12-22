@@ -26,6 +26,9 @@ struct LiveLevels {
   bool on = false;  // the transport plays (or the levels still fall)
 };
 
+class EqGraph;
+class DuckGraph;
+
 struct PicArgs {
   const DeviceDef& d;
   const DeviceState& s;
@@ -34,6 +37,8 @@ struct PicArgs {
   bool thumb = false;      // a browser card thumbnail: fewer details
   const LiveLevels* live = nullptr;  // analysis pictures draw these when given
   const TextKit* text = nullptr;    // small numbers in the picture (none in thumbnails)
+  EqGraph* eq = nullptr;             // the Pro EQ's own graph (eq.h); without it (a thumbnail) the sum of the bands
+  DuckGraph* duck = nullptr;         // the Ducker's (duck.h); without it one beat of its curve
   SkRect r = SkRect::MakeEmpty();    // set by drawPicture: the whole picture
 };
 
@@ -54,12 +59,13 @@ struct TouchPair {
 };
 TouchPair touchPair(const DeviceDef& d);
 
-// Pro EQ display mapping (20 Hz .. 20 kHz log, -18 .. +18 dB) inside the picture's inner area
+// Pro EQ display mapping (20 Hz .. 20 kHz log, -24 .. +24 dB) inside the picture's inner area
 namespace eqmap {
 SkRect inner(const SkRect& picture);
 float x(const SkRect& in, double hz);
 double hz(const SkRect& in, float x);
 float y(const SkRect& in, double db);
+float yFree(const SkRect& in, double db);  // not held inside the picture (curves)
 double db(const SkRect& in, float y);
 SkColor bandColor(int i);  // the page's EQC12
 }  // namespace eqmap

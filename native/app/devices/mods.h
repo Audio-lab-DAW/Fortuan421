@@ -15,6 +15,8 @@
 
 namespace fn::dev {
 
+fm::Value newModulator(const std::string& type);  // a fresh one that moves nothing yet: lfo, rnd, steps, env, side
+
 class ModPicture : public ui::View {
  public:
   ModPicture() { cursor = Cursor::SizeV; width(180).height(112); }

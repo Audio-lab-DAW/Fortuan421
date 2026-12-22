@@ -22,7 +22,7 @@ class Notices {
   int unread() const { return fUnread; }
   void clear() { fHist.clear(); fUnread = 0; }
   std::function<void(const std::string&)> announce;  // screen reader (platform layer)
-  ui::View* openList(SkPoint at = {40, 60});         // the bell: every notice, newest first, filter by kind
+  ui::View* openList(SkPoint at = {0, 0});  // 0, 0 = under its button; the bell: every notice, newest first, filter by kind
 
  private:
   ui::Window& fWin;

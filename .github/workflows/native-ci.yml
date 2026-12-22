@@ -78,6 +78,7 @@ jobs:
           python3 tools/native-lab/song_check.py build/albus out/song > out/song.json || { cat out/song.json; exit 1; }
           python3 tools/native-lab/song_check.py build-asan/albus out/song-asan > out/song-asan.json || { cat out/song-asan.json; exit 1; }
           python3 tools/native-lab/fx_check.py build/albus out/fx > out/fx.json || { cat out/fx.json; exit 1; }   # filter, delay, ducker, utility (29 Nov)
+          python3 tools/native-lab/fila_fx_check.py build/albus out/fila-fx   # Filament as an effect against the old web engine's samples
           # 14 Dec 2026: AL_RT=1, as fx_check.py says for a sanitizer build (it ran with the Release margin of 20 x and failed on every heavy device)
           AL_RT=1 python3 tools/native-lab/fx_check.py build-asan/albus out/fx-asan > out/fx-asan.json || { cat out/fx-asan.json; exit 1; }
       - name: The ring under two threads (Release, then sanitizers)
@@ -89,12 +90,15 @@ jobs:
           set -o pipefail   # a failed check fails the step (tee alone hid the test's exit code)
           python3 tools/native-lab/engine_null_test.py build/alengine out/null | tee out/engine-null.txt
           python3 tools/native-lab/volume_keys_check.py build/alengine | tee out/volume-keys.txt   # task VKS
+          python3 tools/native-lab/np_sound_check.py build/alengine build/albus out/sound | tee out/sound-page.txt   # Settings > Audio
           python3 tools/native-lab/engine_null_test.py build-asan/alengine out/null-asan | tee out/engine-null-asan.txt
           # task NB, the bridge: the engine plays a project itself (live equals the offline render, transport, loop, reload)
           python3 tools/native-lab/engine_project_test.py build/alengine build/albus out/project | tee out/engine-project.txt
           python3 tools/native-lab/engine_project_test.py build-asan/alengine build-asan/albus out/project-asan | tee out/engine-project-asan.txt
           # task NB, export (alengine 0.11 'bounce'): its own thread beside the device's (also under AddressSanitizer)
           python3 tools/native-lab/nb_export_check.py build/alengine build/albus out/export | tee out/engine-export.txt
+          python3 -c "import numpy" 2>/dev/null || pip3 install --user --break-system-packages numpy
+          python3 tools/native-lab/nb_pdc_check.py build/alengine build/albus out/pdc | tee out/engine-pdc.txt   # delay compensation for look-ahead devices (22 Dec)
           python3 tools/native-lab/nb_mod_check.py build/alengine build/albus out/mod | tee out/engine-mod.txt   # Envelope, Sidechain, modulators without a lane (22 Dec)
           python3 tools/native-lab/nb_export_check.py build-asan/alengine build-asan/albus out/export-asan | tee out/engine-export-asan.txt
           # task NB-N1c: the deepest integer format on the wire ("bits":"deepest"), kept after a rate change
@@ -275,6 +279,7 @@ jobs:
           ETAPE_CPU_SLACK=3 build/aletapecheck > out/etapecheck.txt || { cat out/etapecheck.txt; exit 1; }; tail -1 out/etapecheck.txt   # task NB H30
           python3 tools/native-lab/song_check.py build/albus out/song > out/song.json || { cat out/song.json; exit 1; }
           python3 tools/native-lab/fx_check.py build/albus out/fx > out/fx.json || { cat out/fx.json; exit 1; }
+          python3 tools/native-lab/fila_fx_check.py build/albus out/fila-fx
           head -c 600 out/song.json
       - name: 'The engine plays a project on the null device (task NB, the bridge)'
         run: |
@@ -318,7 +323,7 @@ jobs:
           al_win_cmake native build out/cmake.txt || exit 1
           cmake --build build --config Release --parallel 4 -- -m 2>&1 | tee out/build.txt | grep -E ' error |error:|LNK[0-9]+' | head -80 || true
           B=build/Release
-          for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck alhallcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck; do
+          for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck alhallcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
             test -f $B/$t.exe && echo "built $t" || echo "MISSING $t"
           done | tee out/built.txt
           ls build/instruments/Release/inst_check.exe 2>/dev/null && echo "built inst_check" | tee -a out/built.txt || echo "MISSING inst_check" | tee -a out/built.txt
@@ -327,7 +332,7 @@ jobs:
         run: |
           B=build/Release; fails=""
           $B/aldspcheck > out/dspcheck.json || fails="$fails aldspcheck"; tail -c 300 out/dspcheck.json; echo
-          for t in almbcheck alfx2check alfiltcheck alhallcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck; do
+          for t in almbcheck alfx2check alfiltcheck alhallcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
             $B/$t > out/$t.txt 2>&1 || fails="$fails $t"; tail -1 out/$t.txt
           done
           ETAPE_CPU_SLACK=3 $B/aletapecheck > out/etapecheck.txt 2>&1 || fails="$fails aletapecheck"; tail -1 out/etapecheck.txt

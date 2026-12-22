@@ -355,6 +355,13 @@ int main(int argc, char** argv) {
   check(g.name->composing() == "日本", "input method composing text is shown, not yet committed");
   check(host.imeX > 0, "the caret rectangle goes to the platform (input method window placement)");
   app.text({"日本語", false});
+  {  // the platform sends every key before its text: a name with an r or a space in it must not record or play
+    int runs = 0;
+    for (Key k : {Key::R, Key::Space, Key::Num1, Key::Comma}) win.addShortcut({k, 0, [&runs] { ++runs; }, "typed", "typed"});
+    for (Key k : {Key::R, Key::Space, Key::Num1, Key::Comma}) app.key({true, false, k, 0});
+    check(!runs && !app.arrangement()->playing() && win.focused() == g.name, "letters and spaces typed into a field are never shortcuts");
+    win.replaceShortcuts("typed", {});
+  }
   frame();
   check(g.name->value() == "Hello 日本語", "Cmd/Ctrl+A then typing replaces; IME commit inserts");
   key(Key::Left, kShift);

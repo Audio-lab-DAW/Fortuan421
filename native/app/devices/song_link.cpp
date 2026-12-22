@@ -1,9 +1,14 @@
 // Fortuan Native (task NUI stage 9): devices <-> the song value and the engine (song_link.h).
 #include "devices/song_link.h"
 
+#include "devices/grid_patch.h"
+
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
+#include "devices/drum_pads.h"
+#include "devices/mouth_kit.h"
 #include "devices/track_pick.h"
 #include "edits.h"
 #include "scene.h"
@@ -29,36 +34,59 @@ std::string jstr(std::string_view s) {
   return o + "\"";
 }
 
-// flat object -> numbers and texts of the state (bools as 0/1 numbers)
-void readFlat(const DeviceDef& d, const Value& o, DeviceState& s, std::string_view skip) {
-  const fm::ObjRep* r = o.obj();
-  if (!r) return;
-  for (uint32_t i = 0; i < r->size(); ++i) {
-    const std::string& k = fm::keyText(r->keyAt(i));
-    if (k == skip || k.empty() || k[0] == '_') continue;
-    const Value& v = r->valAt(i);
-    if (const ChoiceDef* c = d.choice(k); c && c->check) {  // an on/off box: "1" / "0" here, a bool in the song
-      s.s[k] = (v.isBool() && v.boolean()) || (v.isNum() && v.num() != 0) || v.str() == "1" || v.str() == "true" ? "1" : "0";
-      continue;
-    }
-    if (v.isNum()) s.v[k] = v.num();
-    else if (v.isBool()) s.v[k] = v.boolean() ? 1 : 0;
-    else if (v.isStr()) s.s[k] = std::string(v.str());
-  }
+bool isNumber(const std::string& s) {  // a list can hold both (the Filament's length: Real, 0.5, 1 ...)
+  char* end = nullptr;
+  std::strtod(s.c_str(), &end);
+  return !s.empty() && end == s.c_str() + s.size();
 }
+
 // numbers and texts back into an object; a key that was a bool stays a bool
 Value writeFlat(Value o, const DeviceState& s) {
   if (!o.isObj()) o = fm::ObjBuilder().build();
   for (auto& [k, x] : s.v) {
+    if (pads::own(k) || mouth::padKey(s, k)) continue;  // in the pads
     const Value* old = o.find(k);
-    o = fm::objWith(o, fm::key(k), old && old->isBool() ? Value::boolean(x >= .5) : Value::num(x));
+    o = fm::objWith(o, fm::key(k), (old && old->isBool()) || s.bools.count(k) ? Value::boolean(x >= .5) : Value::num(x));
   }
   const DeviceDef* d = Catalog::get().find(s.type, s.inst);
   for (auto& [k, x] : s.s) {
+    if (pads::own(k)) continue;
     const ChoiceDef* c = d ? d->choice(k) : nullptr;
-    o = fm::objWith(o, fm::key(k), c && c->check ? Value::boolean(x == "1" || x == "true") : Value::str(x));
+    // the Sampler's Loop stays unset while it is what the mode does by itself
+    if (s.type == "sampler" && k == "loop" && !o.get("loop").isBool() && (x == "1") == (s.s.count("mode") && s.s.at("mode") == "classic")) continue;
+    o = fm::objWith(o, fm::key(k), c && c->check ? Value::boolean(x == "1" || x == "true") : s.nums.count(k) && isNumber(x) ? Value::num(std::atof(x.c_str())) : Value::str(x));
   }
   return o;
+}
+
+// Remote Controls: {pages: [{n, s: [parameter or null, 8 of them]}]} beside the device's values
+std::vector<RemotePage> remotesOf(const Value& rc) {
+  std::vector<RemotePage> out;
+  const Value P = rc.get("pages");
+  for (size_t i = 0; i < P.size(); ++i) {
+    RemotePage g;
+    g.name = std::string(P.at(i).get("n").str());
+    const Value S = P.at(i).get("s");
+    for (size_t k = 0; k < g.s.size() && k < S.size(); ++k) if (S.at(k).isStr()) g.s[k] = std::string(S.at(k).str());
+    out.push_back(std::move(g));
+  }
+  return out;
+}
+
+Value withRemotes(const Value& o, const DeviceState& s) {
+  if (s.rc.empty()) return o;
+  std::vector<Value> pages;
+  for (auto& g : s.rc) {
+    std::vector<Value> S;
+    for (auto& k : g.s) S.push_back(k.empty() ? Value() : Value::str(k));
+    fm::ObjBuilder b;
+    b.set(fm::key("n"), Value::str(g.name));
+    b.set(fm::key("s"), fm::makeArr(std::move(S)));
+    pages.push_back(b.build());
+  }
+  fm::ObjBuilder rc;
+  rc.set(fm::key("pages"), fm::makeArr(std::move(pages)));
+  return fm::objWith(o, fm::key("rc"), rc.build());
 }
 
 Value bandsValue(const std::vector<Band>& bs) {
@@ -70,8 +98,14 @@ Value bandsValue(const std::vector<Band>& bs) {
     o.set(fm::key("g"), Value::num(b.g));
     o.set(fm::key("q"), Value::num(b.q));
     o.set(fm::key("on"), Value::boolean(b.on));
-    o.set(fm::key("sl"), Value::num(12));
-    o.set(fm::key("pl"), Value::str("st"));
+    o.set(fm::key("sl"), Value::num(b.sl));
+    o.set(fm::key("pl"), Value::str(b.pl));
+    if (b.solo) o.set(fm::key("solo"), Value::boolean(true));
+    if (b.dyn || b.dr != Band().dr || b.th != Band().th) {
+      o.set(fm::key("dyn"), Value::boolean(b.dyn));
+      o.set(fm::key("dr"), Value::num(b.dr));
+      o.set(fm::key("th"), Value::num(b.th));
+    }
     out.push_back(o.build());
   }
   return fm::makeArr(std::move(out));
@@ -90,6 +124,23 @@ Value stepsValue(const std::vector<Step>& st) {
 
 }  // namespace
 
+Value tracksAndMaster(const Value& song) {
+  const Value T = song.get("tracks"), fx = song.get("mfx"), bm = song.get("bmono");
+  std::vector<Value> xs;
+  for (size_t i = 0; i < T.size(); ++i) xs.push_back(T.at(i));
+  const double db = song.get("master").isNum() ? song.get("master").num() : 0;
+  fm::ObjBuilder m;
+  m.set(fm::key("id"), Value::str(kMasterId));
+  m.set(fm::key("kind"), Value::str("master"));
+  m.set(fm::key("name"), Value::str("Master"));
+  m.set(fm::key("color"), Value::str("#cfd3db"));
+  m.set(fm::key("vol"), Value::num(db <= -60 ? 0 : std::pow(10, db / 20)));
+  m.set(fm::key("fx"), fx.isArr() ? fx : fm::makeArr({}));
+  if (bm.isObj()) m.set(fm::key("bmono"), bm);
+  xs.push_back(m.build());
+  return fm::makeArr(std::move(xs));
+}
+
 std::vector<DeviceState> devicesOfTrack(const Value& t) {
   std::vector<DeviceState> out;
   const Catalog& cat = Catalog::get();
@@ -98,7 +149,16 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     std::string type(I.get("preset").str());
     if (const DeviceDef* d = cat.inst(type)) {
       DeviceState s = DeviceState::fresh(*d, "inst");
-      readFlat(*d, I, s, "preset");
+      s.read(*d, I, "preset");
+      if (auto id = s.s.find(type == "kick" ? "kp" : "ipk"); id != s.s.end()) s.preset = id->second;
+      if (s.type == "kick")
+        for (const char* k : {"pc", "ac"}) {
+          Value c = I.get(k);
+          std::vector<std::pair<double, double>> q;
+          for (size_t i = 0; i < c.size(); ++i) q.push_back({c.at(i).at(0).num(), c.at(i).at(1).num()});
+          if (q.size() >= 2) s.curves[k] = std::move(q);
+        }
+      s.rc = remotesOf(I.get("rc"));
       out.push_back(std::move(s));
     }
   }
@@ -125,7 +185,8 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     Value on = f.get("on");
     s.on = !(on.isBool() && !on.boolean());
     Value p = f.get("p");
-    readFlat(*d, p, s, "bands");
+    s.read(*d, p, "bands");
+    s.rc = remotesOf(f.get("rc"));
     if (Value S = p.get("steps"); s.type == "arp" && S.size())
       for (size_t j = 0; j < s.steps.size(); ++j) {
         Value x = S.at(j % S.size());
@@ -147,18 +208,49 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
         x.f = b.get("f").isNum() ? b.get("f").num() : 1000;
         x.g = b.get("g").num();
         x.q = b.get("q").isNum() ? b.get("q").num() : 1;
-        x.on = !(b.get("on").isBool() && !b.get("on").boolean());
+        auto yes = [&](const char* k) { Value v = b.get(k); return (v.isBool() && v.boolean()) || (v.isNum() && v.num() != 0); };
+        x.on = !b.get("on").isBool() || yes("on");
+        x.solo = yes("solo");
+        x.dyn = yes("dyn");
+        if (b.get("sl").num() > 0) x.sl = (int)b.get("sl").num();
+        if (b.get("pl").str() == "m" || b.get("pl").str() == "s") x.pl = std::string(b.get("pl").str());
+        if (b.get("dr").isNum()) x.dr = b.get("dr").num();
+        if (b.get("th").isNum()) x.th = b.get("th").num();
         s.bands.push_back(x);
       }
     }
+    if (Value E = p.get("eqs"); s.type == "eq" && E.isObj())
+      for (const char* k : {"sp", "res", "tilt", "rng", "pk"})
+        if (Value v = E.get(k); v.isStr()) s.eqs[k] = std::string(v.str());
+        else if (v.isNum()) s.eqs[k] = num(v.num());
     out.push_back(std::move(s));
   }
   return out;
 }
 
-Value instValue(const Value& old, const DeviceState& s) {
-  Value o = writeFlat(old, s);
+Value instValue(const Value& old, const DeviceState& st) {
+  DeviceState kit;
+  if (st.inst && st.type == "vxkit") { kit = st; mouth::store(kit); }
+  if (st.type == "drums") { kit = st; pads::store(kit); if (!kit.nest.count("pads")) kit.nest["pads"] = pads::list(kit); }
+  const DeviceState& s = kit.type.empty() ? st : kit;
+  Value o = withRemotes(writeFlat(old, s), s);
+  for (auto& [k, x] : s.nest) o = fm::objWith(o, fm::key(k), x);
+  if (s.type == "kick")
+    for (const char* k : {"pc", "ac"}) {
+      auto it = s.curves.find(k);
+      if (it == s.curves.end() || it->second.size() < 2) { o = fm::objWithout(o, fm::key(k)); continue; }
+      std::vector<Value> q;
+      for (auto& [x, y] : it->second) q.push_back(fm::makeArr({Value::num(x), Value::num(y)}));
+      o = fm::objWith(o, fm::key(k), fm::makeArr(std::move(q)));
+    }
   return fm::objWith(o, fm::key("preset"), Value::str(s.type));
+}
+
+// what "Set B" keeps: every setting of the sound, without Morph itself, the loudness beside it and the sample
+Value stateB(const DeviceState& st) {
+  Value o = instValue(Value(), st);
+  for (const char* k : {"preset", "ipk", "b", "morph", "gain", "buf", "sname", "abd"}) o = fm::objWithout(o, fm::key(k));
+  return o;
 }
 
 Value fxValue(const Value& old, const DeviceState& s) {
@@ -167,7 +259,14 @@ Value fxValue(const Value& old, const DeviceState& s) {
   o = fm::objWith(o, fm::key("type"), Value::str(s.type));
   o = fm::objWith(o, fm::key("on"), Value::boolean(s.on));
   Value p = writeFlat(o.get("p"), s);
-  if (s.type == "eq") p = fm::objWith(p, fm::key("bands"), bandsValue(s.bands));
+  if (s.type == "eq") {
+    p = fm::objWith(p, fm::key("bands"), bandsValue(s.bands));
+    if (!s.eqs.empty()) {
+      fm::ObjBuilder e;
+      for (auto& [k, v] : s.eqs) e.set(fm::key(k), k == "tilt" || k == "rng" ? Value::num(std::atof(v.c_str())) : Value::str(v));
+      p = fm::objWith(p, fm::key("eqs"), e.build());
+    }
+  }
   if (s.type == "arp") p = fm::objWith(p, fm::key("steps"), stepsValue(s.steps));
   if (hasSidechain(s.type)) {
     const bool own = s.keySrc.empty(), inSrc = s.type == "duck" || s.type == "ftvs";
@@ -180,11 +279,16 @@ Value fxValue(const Value& old, const DeviceState& s) {
       p = inSrc ? fm::objWith(p, fm::key("src"), Value::str(s.keySrc)) : fm::objWithout(p, fm::key("src"));
     }
   }
-  return fm::objWith(o, fm::key("p"), p);
+  return fm::objWith(withRemotes(o, s), fm::key("p"), p);
 }
 
 Value newFx(const DeviceDef& d, const std::string& id) { return fxValue(Value(), DeviceState::fresh(d, id)); }
-Value newInst(const DeviceDef& d) { return instValue(Value(), DeviceState::fresh(d, "inst")); }
+Value newInst(const DeviceDef& d) {
+  DeviceState s = DeviceState::fresh(d, "inst");
+  s.read(d, d.start, "preset");
+  if (d.type != "kick" && !d.startId.empty()) s.s["ipk"] = d.startId;
+  return instValue(Value(), s);
+}
 
 Value& deviceClip() {
   static Value v;
@@ -210,6 +314,19 @@ int sceneFxIndex(const Value& F, int slot, bool byp) {
   return -1;
 }
 
+// a knob of a Grid module: its value lies in the patch
+static bool gridNumber(const DeviceState& s, const std::string& key, std::string& name, double& v) {
+  auto it = s.nest.find("g");
+  return s.inst && s.type == "grid" && it != s.nest.end() && grid::liveNumber(it->second, key, name, v);
+}
+
+bool liveText(const DeviceState& s, const std::string& key) {
+  std::string name;
+  double v;
+  if (gridNumber(s, key, name, v)) return true;
+  return s.inst && ((s.type == "crk" && key == "fd") || (s.type == "acen" && key == "c:abd"));  // Abduct: the note goes on while it pulls
+}
+
 std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceState& s, const std::string& key) {
   std::string p;
   if (s.type == "eq" && key.rfind("band", 0) == 0) {
@@ -218,7 +335,8 @@ std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceSta
     for (size_t i = 0; i < s.bands.size(); ++i) {
       auto& b = s.bands[i];
       p += (i ? "," : "") + std::string("{\"t\":") + jstr(b.t) + ",\"f\":" + num(b.f) + ",\"g\":" + num(b.g) + ",\"q\":" + num(b.q) +
-           ",\"on\":" + (b.on ? "true" : "false") + ",\"sl\":12,\"pl\":\"st\"}";
+           ",\"on\":" + (b.on ? "true" : "false") + ",\"sl\":" + std::to_string(b.sl) + ",\"pl\":" + jstr(b.pl) + ",\"solo\":" +
+           (b.solo ? "true" : "false") + ",\"dyn\":" + (b.dyn ? "true" : "false") + ",\"dr\":" + num(b.dr) + ",\"th\":" + num(b.th) + "}";
     }
     p += "]";
   } else if (key == "steps") {
@@ -228,8 +346,17 @@ std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceSta
     p += "]";
   } else {
     auto it = s.v.find(key);
-    if (it == s.v.end()) return "";
-    p = jstr(key) + ":" + num(it->second);
+    auto t = s.s.find(key);
+    // a drum pad's dials and its Kick designer's: the kit's "p3.tune", "p3.k.start"
+    std::string knob;
+    double value;
+    if (gridNumber(s, key, knob, value)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{" + jstr(knob) + ":" + num(value) + "}}";
+    if (key == "c:abd" && liveText(s, key)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{\"abd\":" + (s.s.count("abd") && s.s.at("abd") == "1" ? "1" : "0") + "}}";
+    std::string to = mouth::padKey(s, key) ? mouth::liveKey(s, key) : s.type == "drums" && pads::own(key) ? "p" + std::to_string(pads::selected(s)) + "." + key.substr(4)
+                     : s.id == "kd" ? "p" + std::to_string(s.pad) + ".k." + key : key;
+    if (it != s.v.end()) p = jstr(to) + ":" + num(it->second);
+    else if (liveText(s, key) && t != s.s.end()) p = jstr(key) + ":" + jstr(t->second);
+    else return "";
   }
   if (s.inst) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{" + p + "}}";
   if (sceneFx < 0) return "";

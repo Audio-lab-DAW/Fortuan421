@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "arrange/map_wave.h"
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "song/engine.h"
@@ -105,7 +106,8 @@ std::string clockText(double seconds, const std::string& format);
 // BAR position (with the sixteenths ruler) and the time, side by side (the page's .lcd.mdtk pair)
 class ArrClock : public View {
  public:
-  ArrClock() { width(236); height(28); outset = 0; }
+  ArrClock();
+  std::function<void()> onBar;  // a click on the BAR box
   void set(double beat, const song::Song* song);
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;  // rolls the tick strips toward the playhead (only while they still have a way to go)
@@ -159,18 +161,34 @@ class ArrMapPanel : public View {
   Cursor cursorAt(SkPoint p, uint32_t) const override { return p.y() < 4 || fResize ? Cursor::SizeV : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;  // the top edge: drag to make it taller or shorter
   View* overviewPane() const { return fOvPane; }
-  bool gridStereo = true, numsStereo = true, gridSpec = true;
-  bool heatWave = true, beatWave = true, barsWave = true, clipWave = true;  // task WLP: the web Map's wave switches
-  double lastBeat = -1;
+  bool heatStereo = true, gridStereo = true, numsStereo = true;
+  bool trackSpec = true, scrollSpec = false;  // task MWV: the selected tracks over the master; the scrolling picture instead of the line
+  MapWave* wave() const { return fWaveV; }
+  MapSpectrum* spectrum() const { return fSpecV; }
+  void playheadMoved();
+  // the Map's switches and choices as text, kept with the app's settings
+  std::string state() const;
+  void applyState(const std::string& s);
+  std::function<void(const std::string&)> onState;
   float panelHeight = 110;
+  void setPanelHeight(float h);
+  void setAtTop(bool on);  // above the tracks: the edge to drag is the lower one
+  std::function<void(float)> onHeight;  // after a drag
 
  private:
   ArrangeScreen* fS;
   View *fStereo = nullptr, *fSpec = nullptr, *fWave = nullptr, *fLevels = nullptr, *fOvPane = nullptr;
   MeterView *fScope = nullptr, *fL = nullptr, *fR = nullptr;
-  HistoryView *fSpecH = nullptr, *fWaveH = nullptr;
+  HistoryView* fSpecH = nullptr;
+  MapWave* fWaveV = nullptr;
+  MapSpectrum* fSpecV = nullptr;
+  View *fPlaceBtn = nullptr, *fStyleBtn = nullptr;
+  void sync(bool keep);
+  std::vector<MenuItem> placeItems(), styleItems();
+  void waveMenu(SkPoint at);
+  void specMenu(SkPoint at);
   float fLufsM = -70, fLufsS = -70, fLufsI = -70, fCorr = 0, fPeakDb = -200;
-  bool fResize = false;
+  bool fResize = false, fAtTop = false;
   float fY0 = 0, fH0 = 0;
   SkRect levelsRect() const;
   friend class MapToggle;

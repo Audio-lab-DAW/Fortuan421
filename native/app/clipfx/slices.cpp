@@ -21,6 +21,11 @@ std::vector<size_t> sliceCuts(const Buf& a, const SliceSet& s, double spb) {
     for (double t = step; t < N - a.sr * 0.005 && (int)cuts.size() < kMaxSlices; t += step) cuts.push_back((size_t)std::llround(t));
     return cuts;
   }
+  if (s.by == "equal") {  // in n equal parts
+    const int n = std::clamp(s.n, 2, kMaxSlices);
+    for (int i = 1; i < n; ++i) cuts.push_back((size_t)std::llround((double)N * i / n));
+    return cuts;
+  }
   // hits: 5 ms frames, a frame much louder than the recent level after a minimum gap of 1/16 beat (at least 60 ms)
   const size_t F = std::max<size_t>(16, (size_t)(a.sr * 0.005));
   std::vector<double> e;

@@ -8,10 +8,25 @@
 #include <set>
 
 #include "core/ui/resources.h"
+#include "devices/drum_pads.h"
+#include "devices/mouth_kit.h"
 #include "frame/json.h"
+#include "json.h"
 
 namespace fn::dev {
 using frame::Json;
+
+static double gRate = 48000;
+double soundRate() { return gRate; }
+void setSoundRate(double hz) { if (hz >= 8000 && hz <= 768000) gRate = hz; }
+std::string delayText(double ms, bool samples) {  // the page's sdlTxt
+  char b[40];
+  if (samples) std::snprintf(b, sizeof b, "%ld", std::labs(std::lround(ms * gRate / 1000)));
+  else std::snprintf(b, sizeof b, "%.*f", std::fabs(ms) < 10 ? 2 : 1, std::fabs(ms));
+  std::string s = b;
+  if (s.find('.') != std::string::npos) { while (s.back() == '0') s.pop_back(); if (s.back() == '.') s.pop_back(); }
+  return (s == "0" ? "" : ms > 0 ? "+" : "\xE2\x88\x92") + s + (samples ? " smp" : " ms");
+}
 
 double ParamDef::toNorm(double v) const {
   v = std::clamp(v, std::min(lo, hi), std::max(lo, hi));
@@ -23,12 +38,14 @@ double ParamDef::toNorm(double v) const {
 double ParamDef::fromNorm(double t) const {
   t = std::clamp(t, 0.0, 1.0);
   double v = (log && lo > 0 && hi > 0) ? lo * std::pow(hi / lo, t) : lo + (hi - lo) * t;
+  if (unit == "sdlM") v = std::round(v * 100) / 100;
   if (unit == "n" || unit == "st" || unit == "semi" || unit == "ph:n" || (unit == "x" && hi - lo > 8)) v = std::round(v);
   return v;
 }
 
 std::string ParamDef::format(double v) const {
   std::string u = unit;
+  if (u == "sdlM") return delayText(v, false);
   if (u.rfind("ph:", 0) == 0) u = u.substr(3);
   if (u == "x%") { v *= 100; u = "%"; }
   if (u == "n") u = "";
@@ -36,7 +53,7 @@ std::string ParamDef::format(double v) const {
   double a = std::fabs(v);
   if (u == "Hz" && a >= 1000) { std::snprintf(b, sizeof b, "%.2f kHz", v / 1000); return b; }
   if (u == "s" && a < 1) { std::snprintf(b, sizeof b, "%.0f ms", v * 1000); return b; }
-  int dec = (unit == "n" || hi - lo >= 100 || a >= 100) ? 0 : (hi - lo >= 10 || a >= 10) ? 1 : 2;
+  int dec = (unit == "n" || unit == "x%" || hi - lo >= 100 || a >= 100) ? 0 : (hi - lo >= 10 || a >= 10) ? 1 : 2;
   if (u == ":1") { std::snprintf(b, sizeof b, "%.1f:1", v); return b; }
   if (u == "pan") {
     if (std::fabs(v) < 0.005) return "C";
@@ -65,7 +82,7 @@ static SkColor css(const std::string& s, SkColor d) {
   return d;
 }
 
-bool silentEffect(const std::string& t) { return t == "rmat" || t == "fila" || t == "cortex" || t == "sdly"; }
+bool silentEffect(const std::string& t) { return t == "rmat" || t == "cortex"; }
 
 Family familyOf(const std::string& t, const std::string& g, bool inst) {
   auto in = [&](std::initializer_list<const char*> l) { for (auto* x : l) if (t == x) return true; return false; };
@@ -223,6 +240,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
       ChoiceDef c;
       c.k = x.get("k");
       c.label = x.get("l", c.k);
+      c.def = x.get("def");
       c.check = x.find("chk") && x.find("chk")->boolean();
       if (c.label.size() > 22 || c.label.empty()) {  // a long description as the name: show the key instead
         c.label = c.k;
@@ -245,7 +263,18 @@ static DeviceDef readDef(const Json& j, bool inst) {
       if (auto* bs = x.find("bands"); bs && bs->type == Json::Arr) {
         q.hasBands = true;
         for (auto& b : bs->a)
-          if (b.a.size() >= 4) q.bands.push_back(Band{b.a[0].str(), b.a[1].num(), b.a[2].num(), b.a[3].num(), true});
+          if (b.a.size() >= 4) {  // [type, Hz, Q, dB, {sl, pl, dyn, dr, th}]
+            Band x{b.a[0].str(), b.a[1].num(), b.a[2].num(), b.a[3].num(), true};
+            if (b.a.size() >= 5) {
+              const Json& o = b.a[4];
+              if (auto* n = o.find("sl")) x.sl = (int)n->num();
+              x.pl = o.get("pl", x.pl);
+              if (auto* n = o.find("dyn")) x.dyn = n->num() != 0;
+              if (auto* n = o.find("dr")) x.dr = n->num();
+              if (auto* n = o.find("th")) x.th = n->num();
+            }
+            q.bands.push_back(x);
+          }
       }
       if (auto* v = x.find("v"); v && v->find("steps") && v->find("steps")->type == Json::Arr)
         for (auto& s : v->find("steps")->a)
@@ -279,9 +308,35 @@ const Catalog& Catalog::get() {
   static Catalog c = [] {
     Catalog k;
     if (auto* b = res::find("devices/catalog.json")) k.load(std::string((const char*)b->data, b->size));
+    if (auto* b = res::find("devices/inst_presets.json")) k.loadInstPresets(std::string_view((const char*)b->data, b->size));
     return k;
   }();
   return c;
+}
+
+// {"saw":{"def":id,"new":{..},"list":[{"id","name","g","p":{..}}]}}: the instruments' presets and what a new one starts with
+bool Catalog::loadInstPresets(std::string_view text) {
+  fm::Value j;
+  std::string err;
+  if (!fm::json::read(text, j, err)) return false;
+  for (auto& d : fInst) {
+    fm::Value t = j.get(d.type);
+    if (!t.isObj()) continue;
+    d.start = t.get("new");
+    d.startId = std::string(t.get("def").str());
+    fm::Value L = t.get("list");
+    d.presets.clear();
+    for (size_t i = 0; i < L.size(); ++i) {
+      fm::Value x = L.at(i);
+      Preset p;
+      p.id = std::string(x.get("id").str());
+      p.name = std::string(x.get("name").str());
+      p.folder = std::string(x.get("g").str());
+      p.full = x.get("p");
+      d.presets.push_back(std::move(p));
+    }
+  }
+  return true;
 }
 
 const DeviceDef* Catalog::fx(const std::string& t) const {
@@ -320,21 +375,74 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
   s.type = d.type;
   s.inst = d.inst;
   for (auto& p : d.params) s.v[p.k] = p.def;
-  for (auto& c : d.choices) s.s[c.k] = c.check ? "0" : (c.opts.empty() ? "" : c.opts[0].first);
+  for (auto& c : d.choices) if (!c.presets() && !c.action()) s.s[c.k] = !c.def.empty() ? c.def : c.check ? "0" : (c.opts.empty() ? "" : c.opts[0].first);
   if (d.type == "eq")  // the page's new Pro EQ (index.html, type==='eq' p.bands)
     s.bands = {{"highpass", 30, .7, 0, false}, {"lowshelf", 120, .7, 0, true}, {"peaking", 400, 1, 0, true},
                {"peaking", 1500, 1, 0, true}, {"peaking", 5000, 1, 0, true}, {"highshelf", 10000, .7, 0, true},
                {"lowpass", 18000, .7, 0, false}};
+  if (d.type == "eq") {
+    s.bands.front().sl = s.bands.back().sl = 24;
+    s.s["an"] = "post";
+  }
   if (d.type == "arp") s.steps.assign(16, Step());
   return s;
 }
 
+// numbers and texts of the state (bools as 0/1 numbers); an instrument keeps its other parts as they are
+void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view skip) {
+  const fm::ObjRep* r = o.obj();
+  if (!r) return;
+  for (uint32_t i = 0; i < r->size(); ++i) {
+    const std::string& k = fm::keyText(r->keyAt(i));
+    if (k == skip || k.empty() || k[0] == '_') continue;
+    const fm::Value& x = r->valAt(i);
+    if (x.isNull() && d.choice(k)) continue;  // "its own": the default stays
+    if (const ChoiceDef* c = d.choice(k); c && c->check) {  // an on/off box: "1" / "0" here, a bool in the song
+      s[k] = (x.isBool() && x.boolean()) || (x.isNum() && x.num() != 0) || x.str() == "1" || x.str() == "true" ? "1" : "0";
+      continue;
+    }
+    if (x.isNum() && d.choice(k) && !d.param(k)) {
+      char b[40];
+      std::snprintf(b, sizeof b, "%.9g", x.num());
+      s[k] = b;
+      nums.insert(k);
+    } else if (x.isNum()) v[k] = x.num();
+    else if (x.isBool()) { v[k] = x.boolean() ? 1 : 0; bools.insert(k); }
+    else if (x.isStr()) s[k] = std::string(x.str());
+    else if (inst && !(type == "kick" && (k == "pc" || k == "ac"))) nest[k] = x;  // the kick's curves: song_link
+  }
+  if (type == "drums") pads::load(*this);
+  if (inst && type == "vxkit") mouth::load(*this);
+  if (type == "sampler" && !o.get("loop").isBool()) s["loop"] = s["mode"] == "classic" ? "1" : "0";  // unset: Classic loops
+}
+
+bool DeviceState::same(const DeviceState& o) const {
+  if (pad != o.pad || (pad >= 0 && on != o.on) || v != o.v || s != o.s || curves != o.curves || nest.size() != o.nest.size()) return false;
+  for (auto a = nest.begin(), b = o.nest.begin(); a != nest.end(); ++a, ++b)
+    if (a->first != b->first || !a->second.sameNode(b->second)) return false;
+  return true;
+}
+
 void DeviceState::apply(const DeviceDef& d, const Preset& p) {
+  if (p.full.isObj()) {
+    curves.clear();
+    if (type == "crk") { s["fd"].clear(); v["cd"] = 0; }
+    read(d, p.full, "preset");
+    s[type == "kick" ? "kp" : "ipk"] = p.id;
+    preset = p.id;
+    return;
+  }
   for (auto& [k, x] : p.num)
     if (auto* q = d.param(k)) v[k] = std::clamp(x, std::min(q->lo, q->hi), std::max(q->lo, q->hi));
   for (auto& [k, x] : p.text) s[k] = x;
   if (p.hasBands) bands = p.bands;
   if (!p.steps.empty()) for (size_t i = 0; i < steps.size(); ++i) steps[i] = p.steps[i % p.steps.size()];
+  curves.clear();  // a preset forgets what was drawn (Kick designer, Fractal)
+  if (type == "crk") {
+    if (s.count("fd") && !p.text.count("fd")) s["fd"].clear();
+    if (auto c = p.num.find("cd"); c != p.num.end()) v["cd"] = c->second;
+    else if (v.count("cd")) v["cd"] = 0;
+  }
   preset = p.id;
 }
 
@@ -354,40 +462,51 @@ const char* bandTypeName(const std::string& t) {
 
 double Band::db(double hz, double sr) const {
   if (!on) return 0;
-  const double kPi = 3.14159265358979;
-  double w0 = 2 * kPi * std::clamp(f, 10.0, sr * 0.49) / sr, cw = std::cos(w0), sw = std::sin(w0);
-  double Q = std::max(0.1, q), alpha = sw / (2 * Q);
-  double gain = g;
-  std::string type = t;
-  if (type == "tilt") { type = "highshelf"; }
-  double A = std::pow(10.0, gain / 40);
-  double b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
-  if (type == "peaking") {
-    b0 = 1 + alpha * A; b1 = -2 * cw; b2 = 1 - alpha * A; a0 = 1 + alpha / A; a1 = -2 * cw; a2 = 1 - alpha / A;
-  } else if (type == "lowshelf" || type == "highshelf") {
-    double sa = 2 * std::sqrt(A) * alpha, s = type == "lowshelf" ? 1 : -1;
-    b0 = A * ((A + 1) - s * (A - 1) * cw + sa);
-    b1 = s * 2 * A * ((A - 1) - s * (A + 1) * cw);
-    b2 = A * ((A + 1) - s * (A - 1) * cw - sa);
-    a0 = (A + 1) + s * (A - 1) * cw + sa;
-    a1 = -s * 2 * ((A - 1) + s * (A + 1) * cw);
-    a2 = (A + 1) + s * (A - 1) * cw - sa;
-  } else if (type == "highpass") {
-    b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
-  } else if (type == "lowpass") {
-    b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
-  } else if (type == "notch") {
-    b0 = 1; b1 = -2 * cw; b2 = 1; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
-  } else if (type == "bandpass") {
-    b0 = alpha; b1 = 0; b2 = -alpha; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+  if (t == "tilt") {  // two shelves, half the gain each way
+    Band lo = *this, hi = *this;
+    lo.t = "lowshelf"; lo.g = -g / 2;
+    hi.t = "highshelf"; hi.g = g / 2;
+    return lo.db(hz, sr) + hi.db(hz, sr);
   }
-  double w = 2 * kPi * hz / sr, c1 = std::cos(w), s1 = std::sin(w), c2 = std::cos(2 * w), s2 = std::sin(2 * w);
-  double nr = b0 + b1 * c1 + b2 * c2, ni = -(b1 * s1 + b2 * s2);
-  double dr = a0 + a1 * c1 + a2 * c2, di = -(a1 * s1 + a2 * s2);
-  double m = std::sqrt((nr * nr + ni * ni) / std::max(1e-30, dr * dr + di * di));
-  double db = 20 * std::log10(std::max(1e-9, m));
-  if (type == "highpass" || type == "lowpass") db *= 2;  // the page's default 24 dB/oct slope for the cuts
-  return db;
+  const double kPi = 3.14159265358979;
+  const double w0 = 2 * kPi * std::clamp(f, 10.0, sr * 0.49) / sr, cw = std::cos(w0), sw = std::sin(w0);
+  const double w = 2 * kPi * hz / sr, c1 = std::cos(w), s1 = std::sin(w), c2 = std::cos(2 * w), s2 = std::sin(2 * w);
+  auto stage = [&](double Q) {
+    const double alpha = sw / (2 * Q), A = std::pow(10.0, g / 40);
+    double b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+    if (t == "peaking") {
+      b0 = 1 + alpha * A; b1 = -2 * cw; b2 = 1 - alpha * A; a0 = 1 + alpha / A; a1 = -2 * cw; a2 = 1 - alpha / A;
+    } else if (t == "lowshelf" || t == "highshelf") {
+      const double sa = 2 * std::sqrt(A) * alpha, s = t == "lowshelf" ? 1 : -1;
+      b0 = A * ((A + 1) - s * (A - 1) * cw + sa);
+      b1 = s * 2 * A * ((A - 1) - s * (A + 1) * cw);
+      b2 = A * ((A + 1) - s * (A - 1) * cw - sa);
+      a0 = (A + 1) + s * (A - 1) * cw + sa;
+      a1 = -s * 2 * ((A - 1) + s * (A + 1) * cw);
+      a2 = (A + 1) + s * (A - 1) * cw - sa;
+    } else if (t == "highpass") {
+      b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+    } else if (t == "lowpass") {
+      b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+    } else if (t == "notch") {
+      b0 = 1; b1 = -2 * cw; b2 = 1; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+    } else if (t == "bandpass") {
+      b0 = alpha; b1 = 0; b2 = -alpha; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+    }
+    const double nr = b0 + b1 * c1 + b2 * c2, ni = -(b1 * s1 + b2 * s2);
+    const double dr = a0 + a1 * c1 + a2 * c2, di = -(a1 * s1 + a2 * s2);
+    return 10 * std::log10(std::max(1e-18, (nr * nr + ni * ni) / std::max(1e-30, dr * dr + di * di)));
+  };
+  if (t == "lowshelf" || t == "highshelf") return stage(.70710678);  // a shelf's Q does nothing in 421Thalamus
+  if (t != "highpass" && t != "lowpass") return stage(std::max(.1, q));
+  // a cut: Butterworth stages of 12 dB, the last one takes the resonance (dev_eq.h)
+  const int n = std::max(1, (int)std::lround(sl / 12.0));
+  double d = 0;
+  for (int k = 0; k < n; ++k) {
+    const double bw = 1 / (2 * std::cos(kPi * (2 * k + 1) / (4 * n)));
+    d += stage(k == n - 1 ? bw * std::max(.3, q) / .70710678 : bw);
+  }
+  return d;
 }
 
 }  // namespace fn::dev

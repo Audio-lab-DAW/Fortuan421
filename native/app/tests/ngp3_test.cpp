@@ -240,7 +240,7 @@ int main(int argc, char** argv) {
   R.run("track.group");
   S = A->song();
   int g = -1;
-  for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[i].group && S->tracks[i].name == "Group") g = i;
+  for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[i].group && S->tracks[i].name.rfind("Group ", 0) == 0) g = i;  // "Group 3", numbered as in the web app
   check(S->tracks.size() == nt + 1 && g >= 0 && g + 1 < (int)S->tracks.size() && S->tracks[g + 1].grp == S->tracks[g].id, "Group the selected track: a group track holds it");
   A->selectTrack(g);
   R.run("track.ungroup");
@@ -259,6 +259,12 @@ int main(int argc, char** argv) {
   R.run("fx.prism.add");
   S = A->song();
   check(S->tracks[A->selTrack].fx.size() == fx0 + 1 && S->tracks[A->selTrack].fx.back().type == "prism", "Add Prism to the selected track");
+  R.run("fx.fila.add");
+  S = A->song();
+  {
+    std::string sc = S->sceneJson(48000, "");
+    check(S->tracks[A->selTrack].fx.back().type == "fila" && sc.find("\"type\":\"fila\"") != std::string::npos, "Add Filament to the selected track: it is in the engine's scene");
+  }
   R.run("inst.cortex.add");  // the analysis stage's command, now with the devices bridge
   check(A->song()->tracks.size() == nt + 3, "Add a Cortex track (the older command now adds the track)");
   R.run("track.solo");
@@ -295,6 +301,8 @@ int main(int argc, char** argv) {
   P.set("look.zoom", frame::Json(1.0));
   host.nextOpen = {out + "/mine.json"};
   R.run("customise.open");
+  check(std::fabs(P.number("look.zoom") - 1.0) < 1e-9, "Open a customisations file: a question first, nothing has changed yet");
+  { KeyEvent yes; yes.key = Key::Enter; app->key(yes); }
   check(std::fabs(P.number("look.zoom") - 1.1) < 1e-9, "Customisations saved to a file and opened again");
   const bool l0 = app->ui().theme().light;
   R.run("view.lightMode");

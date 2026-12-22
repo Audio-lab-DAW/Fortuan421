@@ -1,0 +1,153 @@
+// Fortuan Native: values, pens and grab points shared by the instruments' own pictures (inst_pics.cpp, inst_pics2.cpp).
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "core/text.h"
+#include "core/ui/theme.h"
+#include "devices/inst_pics.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
+#include "include/core/SkRRect.h"
+#include "include/effects/SkDashPathEffect.h"
+#include "include/effects/SkGradientShader.h"
+#include "modules/skparagraph/include/Paragraph.h"
+
+namespace fn::dev::pic {
+using ui::withAlpha;
+
+inline double clampd(double v, double a, double b) { return std::min(b, std::max(a, v)); }
+
+// ------------------------------------------------------------------------------------------------- values
+struct V {
+  const DeviceDef& d;
+  const DeviceState& s;
+  double operator()(const char* k, double dflt = 0) const {  // the value, the catalog's default, or the one given
+    auto it = s.v.find(k);
+    if (it != s.v.end()) return it->second;
+    const ParamDef* p = d.param(k);
+    return p ? p->def : dflt;
+  }
+  std::string text(const char* k, const char* dflt) const {
+    auto it = s.s.find(k);
+    return it == s.s.end() || it->second.empty() ? dflt : it->second;
+  }
+};
+inline double lo(const DeviceDef& d, const char* k, double f) { const ParamDef* p = d.param(k); return p ? p->lo : f; }
+inline double hi(const DeviceDef& d, const char* k, double f) { const ParamDef* p = d.param(k); return p ? p->hi : f; }
+
+template <class... A>
+inline std::string fmt(const char* f, A... a) {
+  char b[120];
+  std::snprintf(b, sizeof b, f, a...);
+  return b;
+}
+inline std::string hzText(double f) { return f >= 1000 ? fmt(f >= 10000 ? "%.1f kHz" : "%.2f kHz", f / 1000) : fmt("%.0f Hz", f); }
+inline std::string msText(double s) { return s >= 1 ? fmt("%.2f s", s) : fmt("%.0f ms", s * 1000); }
+inline std::string pct(double v) { return fmt("%.0f%%", v); }
+inline std::string noteName(int p) {  // C3 = 60, as everywhere in the app
+  static const char* N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+  return std::string(N[((p % 12) + 12) % 12]) + std::to_string((int)std::floor(p / 12.0) - 2);
+}
+inline double hzOf(double n) { return 440 * std::pow(2.0, (n - 69) / 12); }
+
+// ------------------------------------------------------------------------------------------------- pen and paper
+inline SkPaint stroke(SkColor c, float w, bool dash = false, float a = 3, float b = 3) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(w);
+  p.setStrokeJoin(SkPaint::kRound_Join);
+  p.setColor(c);
+  if (dash) {
+    const SkScalar iv[2] = {a, b};
+    p.setPathEffect(SkDashPathEffect::Make(iv, 0));
+  }
+  return p;
+}
+inline SkPaint fill(SkColor c) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(c);
+  return p;
+}
+inline SkPaint down(float y0, float y1, SkColor a, SkColor b) {
+  SkPoint q[2] = {{0, y0}, {0, y1}};
+  SkColor cs[2] = {a, b};
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setShader(SkGradientShader::MakeLinear(q, cs, nullptr, 2, SkTileMode::kClamp));
+  return p;
+}
+inline SkColor white(float a) { return withAlpha(SK_ColorWHITE, a); }
+
+// text on its baseline, align 0 left, 1 centre, 2 right of x
+inline float text(SkCanvas* c, const PicArgs& a, const std::string& s, float x, float y, SkColor col, float size, int align = 0, bool bold = false) {
+  if (!a.text) return 0;
+  auto p = a.text->paragraph(s, size, col, 1000, bold);
+  const float w = p->getMaxIntrinsicWidth();
+  p->paint(c, x - (align == 1 ? w / 2 : align == 2 ? w : 0), y - p->getAlphabeticBaseline());
+  return w;
+}
+// the area under a line, then the line
+inline void area(SkCanvas* c, const SkPathBuilder& line, float x0, float x1, float base, const SkPaint& under, const SkPaint& over) {
+  SkPath l = line.snapshot();
+  SkPathBuilder f(l);
+  f.lineTo(x1, base).lineTo(x0, base).close();
+  c->drawPath(f.detach(), under);
+  c->drawPath(l, over);
+}
+inline void vline(SkCanvas* c, float x, float y0, float y1, const SkPaint& p) { c->drawLine(std::round(x) + .5f, y0, std::round(x) + .5f, y1, p); }
+inline void hline(SkCanvas* c, float y, float x0, float x1, const SkPaint& p) { c->drawLine(x0, std::round(y) + .5f, x1, std::round(y) + .5f, p); }
+
+// a sound as one column per point: lowest and highest sample of each
+inline void wave(SkCanvas* c, const std::vector<float>& d, double perPt, float x0, float x1, float mid, float amp, const SkPaint& p) {
+  SkPathBuilder b;
+  const int n = (int)(x1 - x0);
+  for (int i = 0; i < n; ++i) {
+    size_t a = (size_t)(i * perPt), e = std::max(a + 1, (size_t)((i + 1) * perPt));
+    float l = 0, h = 0;
+    for (size_t k = a; k < e && k < d.size(); ++k) { l = std::min(l, d[k]); h = std::max(h, d[k]); }
+    b.moveTo(x0 + i + .5f, mid - h * amp - .4f).lineTo(x0 + i + .5f, mid - l * amp + .4f);
+  }
+  c->drawPath(b.detach(), p);
+}
+
+// a sound is worked out again only when one of its values moved
+template <class T>
+const T& memo(const std::string& key, const std::function<T()>& make) {
+  static std::map<std::string, T> m;
+  auto it = m.find(key);
+  if (it != m.end()) return it->second;
+  if (m.size() > 8) m.clear();
+  return m[key] = make();
+}
+inline std::string keyOf(const DeviceState& s, const std::string& more = {}) {
+  std::string k = s.type + more;
+  for (auto& [n, v] : s.v) k += fmt("|%.7g", v);
+  for (auto& [n, v] : s.s) k += "|" + v;
+  for (auto& [n, v] : s.curves) for (auto& q : v) k += fmt("|%.4g,%.4g", q.first, q.second);
+  return k;
+}
+
+inline PicHandle handle(std::string id, float x, float y, SkColor c, std::string tag, std::vector<std::string> keys,
+                 std::function<void(DeviceState&, SkPoint, SkPoint)> set) {
+  PicHandle h;
+  h.id = std::move(id);
+  h.x = x;
+  h.y = y;
+  h.c = c;
+  h.tag = std::move(tag);
+  h.keys = std::move(keys);
+  h.set = std::move(set);
+  return h;
+}
+
+}  // namespace fn::dev::pic

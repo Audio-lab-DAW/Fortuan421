@@ -54,7 +54,7 @@ struct PinchEvent {
 enum class Key : uint16_t {
   Unknown = 0, Escape, Enter, Tab, Backspace, Delete, Space, Left, Right, Up, Down, Home, End, PageUp, PageDown,
   A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
-  Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9, Plus, Minus, F11, Comma, F6, F1, Slash
+  Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9, Plus, Minus, F11, Comma, F6, F1, Slash, Grave  // Grave: the ` key, left of 1
 };
 inline Key letterKey(char c) {  // 'a'..'z' / 'A'..'Z' / '0'..'9', else Unknown
   if (c >= 'a' && c <= 'z') return Key(int(Key::A) + (c - 'a'));
@@ -75,6 +75,8 @@ struct KeyEvent {
   bool repeat = false;
   Key key = Key::Unknown;
   uint32_t mods = 0;
+  // the key's place whatever the layout (keyboard piano): 1..13 number row, 14..25 Q row, 26..36 A row, 37..46 Z row, 0 = another key
+  uint8_t pos = 0;
 };
 
 // Committed text from the keyboard or an input method; composing (marked) text comes as TextEvent with composing=true.
@@ -122,6 +124,8 @@ class Host {
  public:
   virtual ~Host() = default;
   virtual void requestFrame() = 0;  // something changed: draw at the next display refresh
+  // The one call that may come from any thread: runs AppCore::engineReady() on the UI thread soon, without drawing.
+  virtual void wakeFromThread() {}
   virtual void setClipboardText(const std::string& utf8) = 0;
   virtual std::string clipboardText() = 0;
   // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).
@@ -142,6 +146,7 @@ class Host {
   virtual std::string appPath() { return {}; }
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"
+  virtual int systemDark() { return -1; }  // the computer's look: 1 dark, 0 light, -1 unknown. A change: AppCore::systemLookChanged()
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}

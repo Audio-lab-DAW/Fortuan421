@@ -31,6 +31,7 @@ struct Finding {
 
 TrackStats measure(const Audio& a, const std::string& id = "", const std::string& name = "");
 double integratedLufs(const Audio& a);
+std::vector<std::vector<float>> kWeighted(const Audio& a);  // the channels through the BS.1770 K-weighting
 // All findings over the tracks and the mix (master may be empty).
 std::vector<Finding> findings(const std::vector<TrackStats>& tracks, const TrackStats* master);
 std::string report(const std::vector<TrackStats>& tracks, const TrackStats* master);  // a short table as text

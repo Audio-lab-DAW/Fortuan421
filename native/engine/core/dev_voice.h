@@ -165,6 +165,7 @@ struct Voice : Processor {
         (void)tabs();
     }
     static int64_t latOf(double sr, const std::string& r) { const double fmin = r == "l" ? 65 : r == "h" ? 140 : 85; return (int64_t)std::lround(2 * sr / fmin); }
+    int lookAhead() const override { return (int)latOf(sr, p.orStr("rg", "n")); }
     void set(const JValue& np) override { Processor::set(np); configure(); }
     // the knobs; also at the first block (the graph gives a device its first settings with init(), which only stores them)
     void configure() {

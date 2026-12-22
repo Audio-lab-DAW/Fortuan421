@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/ui/pic_colors.h"
 #include "core/ui/anim.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkColor.h"
@@ -154,6 +155,11 @@ class MeterView : public View {
   bool hitSelf(SkPoint) const override { return false; }
   // what the pass draws, in local points (the pass maps it with the paint's matrix)
   void quads(const Theme& th, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
+  // the Mixer's fader designs: one bar's width (0 = both fill the view), segments (lit / gap height, 0 = a plain bar),
+  // and how the level colours the bar: a gradient, stepped zones, or all of it in the colour of the level now
+  enum Tint { Gradient, Steps, Whole };
+  void setLook(float bar, float segOn, float segGap, int tint);
+  enum class Dots { Accent, Heat, White } dots = Dots::Accent;  // the scope's colours (Heat, White: the Map's stereo picture)
   static float fall;     // how fast a level falls back, of the meter's height a second (0 = at once)
   static bool holdPeaks;  // the thin line at the highest level
   static double rate;  // meter frames per second (30)
@@ -161,12 +167,16 @@ class MeterView : public View {
  private:
   void take(double now);
   Kind fKind;
+  float fBar = 0, fSegOn = 0, fSegGap = 0;
+  int fTint = Gradient;
   float fPend[2] = {0, 0}, fShown[2] = {0, 0}, fPeak[2] = {0, 0};
   double fPeakT[2] = {0, 0};
   std::vector<SkPoint> fPendScope, fScope;
   bool fHasPend = false, fWaking = false;
   double fLast = -1;
 };
+
+void spectrumFft(std::vector<float>& re, std::vector<float>& im);  // in place, a power of two long
 
 // task NPF: a scrolling picture of what a track played: Wave (left peaks up, right down), Field (where the sound sits
 // left/right and how wide, over time) or Spectrum (a spectrogram, 24 bands). One column per engine meter line, none
@@ -183,15 +193,22 @@ class HistoryView : public View {
   // one column: peaks 0..1 (shown on the meters' dB scale) and the line's frames (interleaved L R, scaled to their peak)
   void push(float l, float r, const std::vector<int8_t>& scope, uint8_t mark = 0);
   // task WLP: the web Map's view switches. mark bits per column: 1 a beat, 2 a bar, 4 the sound clipped
-  enum Mark : uint8_t { kBeat = 1, kBar = 2, kClip = 4 };
+  enum Mark : uint8_t { kBeat = 1, kBar = 2, kClip = 4, kHit = 8, kClipL = 16, kClipR = 32 };
   bool showBeat = true, showBar = true, showClip = true, heat = true, hold = true;
   // the old app's wave: heat colour by the column's loudness (level ^ heatPow, 16 steps: 0.7 on the Map, 0.5 in the
   // Mixer), and on the Map the height is the level itself (linear) instead of the meters' dB scale
   float heatPow = 0.5f;
   bool linear = false;
+  // the Mixer's colour schemes (Default = as above) and the wave's look: 0 filled, 1 its outline, 2 an outline over a soft fill
+  void setColors(PicScheme s, SkColor track, int waveStyle = 0);
+  // the Mixer's wave: a line on every hit, a red mark on the side that clipped, the centre line
+  void setMarks(bool hits, bool clips, bool centre);
+  int hitsSeen() const { int n = 0; for (const Col& c : fRing) n += (c.mark & kHit) != 0; return n; }  // tests
+  PicScheme scheme() const { return fScheme; }
   static SkColor heatColor(float v);  // 0..1: dark blue, blue, turquoise, yellow, orange, red (the old app's heat map)
   void clear();
   void paint(SkCanvas* c, const Ctx& x) override;
+  void themeChanged() override { fSurf.reset(); }
   bool tick(double now) override;
   bool hitSelf(SkPoint) const override { return false; }
   // tests / HUD
@@ -202,7 +219,11 @@ class HistoryView : public View {
   static const char* kindName(Kind k);
 
  private:
-  static constexpr int kBands = 24;
+  static constexpr int kBands = kPicBands;
+  PicScheme fScheme = PicScheme::Default;
+  SkColor fTrack = 0xff888888;
+  int fWaveStyle = 0;
+  bool fHits = false, fClips = false, fCentre = false;
   struct Col { float a = 0, b = 0, c = 0; float band[kBands]; uint8_t mark = 0; };
   void drawCol(SkCanvas* rc, const Col& col, float x0, float w, float h, const Theme& th) const;
   Kind fKind;

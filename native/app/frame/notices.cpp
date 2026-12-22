@@ -69,6 +69,7 @@ class BellView : public Box {
 
 View* Notices::openList(SkPoint at) {
   fUnread = 0;
+  if (at.isZero()) at = {fWin.size().width(), 28};  // under the bell, at the right end of the top bar
   return fWin.openLayer(std::make_unique<BellView>(*this), at, false, true);
 }
 

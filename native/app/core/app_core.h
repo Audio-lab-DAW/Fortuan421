@@ -11,6 +11,7 @@
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
 #include "arrange/arrange.h"
+#include "keyboard/key_piano.h"
 #include "devices/dock.h"
 #include "ctl/controllers.h"
 #include "ctl/song_model.h"
@@ -20,10 +21,15 @@
 #include "platform/platform.h"
 #include "plugins/plugins.h"
 
+namespace fn::smp {
+class SamplesFeature;
+}
 namespace fn {
 namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
+class SoundPage;
+namespace clipfx { class ClipFx; class ClipDock; }
 
 class AppCore {
  public:
@@ -41,6 +47,7 @@ class AppCore {
 
   // Frame contract: draw only when needsFrame(now) is true. Everything is in points; scale = pixels per point.
   bool needsFrame(double now) const;
+  void engineReady();  // after Host::wakeFromThread(): the engine has answers or events, taken without a frame
   // full = redraw everything (tests compare it with the dirty-area result)
   // task SPB: the first half of a frame, before the platform takes a drawable: animation ticks and layout. false = nothing
   // on the screen changed, so skip the frame (no drawable, no copy, no present).
@@ -57,6 +64,7 @@ class AppCore {
   void pinch(const PinchEvent& e);
   void key(const KeyEvent& e);
   void modifiers(uint32_t mods) { fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
+  void capsLock(bool lit);  // the platform tells it with every key and when the app comes to the front
   void text(const TextEvent& e);
   void filesDropped(const std::vector<std::string>& paths, float x, float y);
   void command(Command c);
@@ -64,6 +72,7 @@ class AppCore {
   // task NUI13: the window moved / the app went to the back: the plug-in panels follow / hide
   void windowMoved();
   void appShown(bool shown);
+  void systemLookChanged();  // the computer went light or dark: the themes with two halves follow
 
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked() { return mayQuit(); }
@@ -71,6 +80,7 @@ class AppCore {
   // what the listening stage does: the reference window's mode with the Settings' mono, swap and safety limiter
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
+  SoundPage* sound() { return fSound.get(); }  // Settings > Audio
 
   // Test and HUD state.
   bool animating() const { return fG.shapes && fG.shapes->playing; }
@@ -85,6 +95,7 @@ class AppCore {
   ui::Gallery& gallery() { return fG; }
   // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
   ui::ArrangeScreen* arrangement() const { return fArr; }
+  ui::KeyPiano* keyPiano() const { return fKeys; }
   dev::DevicesDock* devicesDock() const { return fDevices; }
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
@@ -117,10 +128,10 @@ class AppCore {
   float lastScale() const { return fScale; }
   // stage 15: analysis and AI (assistant, Generate, stems, sample listening, Cortex models, mix checks)
   ai::AiServices* ai() const { return fAi.get(); }
+  smp::SamplesFeature* samples() const { return fSamples; }
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
-  smp::SamplesFeature* samples() const { return fSmp; }  // the sample library and the clip log (null without a window root)
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
@@ -173,18 +184,49 @@ class AppCore {
   bool fInBack = false, fKeepFailed = false, fQuitWaits = false;
   bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
   double fFileSaveT = -1, fAutosaveT = -1, fSnapT = -1;
-  uint64_t fSnapSeq = 0;
+  // the Time Machine (core/song_versions.cpp): fSnapT = when the changes since the last version began, fSeenT = the last one
+  bool keepVersion(const std::string& kind, const std::string& label);
+  void versionTick();
+  void versionLeave();  // the changes so far, before another song or another app comes to the front
+  void songOpened(bool back = false);
+  std::string versionsKey(song::Song& s);
+  void wireVersions();
+  void takeFileVersions(song::Song& s);  // the versions in the song's file join the Time Machine's list (once per file)
+  bool versionsForFile(const song::Song& s, bool saving, fm::pf::History& h);
+  void versionsOutOfFile();
+  std::string giveKeepId(song::Song& s);  // its name in the autosave folder
+  std::string fSaveNode;  // the version the save under way writes into the file
+  double fSaveTime = 0;
+  uint64_t fSaveSeq = ~0ull;
+  void goBack(const frame::Snapshot& v, const std::string& data);
+  void openVersion(const frame::Snapshot& v, const std::string& data);
+  double fVersionDue = -1;  // when versionTick wants to look again: at a frame or a mouse move after that, no timer (an idle app draws nothing)
+  double fSeenT = 0;
+  uint64_t fSeenSeq = ~0ull;
+  std::string fVersionsOf;  // the key the open song's last version was kept under
+  bool fHadFile = false;    // the song had a file then
   std::string fListenMode = "stereo";
+  bool fDim = false;  // the Mixer's Dim: speakers 15 dB down, until the app closes
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
-  smp::SamplesFeature* fSmp = nullptr;
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
   std::unique_ptr<frame::HistoryModel> fHist;  // stage 8: the song's undo history for the history window
   dev::DevicesDock* fDevices = nullptr;
+  smp::SamplesFeature* fSamples = nullptr;
+  ui::KeyPiano* fKeys = nullptr;
   bool fDevicesOn = true;
+  void applyLayout();  // Settings > Layout: the order of tracks, devices, transport and Map, headers left or right
+  std::vector<std::string> fLayout;
+  // the selected audio clip's own devices in the dock
+  void wireClipDock();
+  void syncClipDock();
+  std::shared_ptr<clipfx::ClipFx> fClipFx;
+  clipfx::ClipDock* fClipDock = nullptr;
+  int fClipTrack = -1;
+  std::string fClipShown;
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
   bench::B1Runner* fB1 = nullptr;
@@ -193,6 +235,12 @@ class AppCore {
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
   void feedDock();
+  bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
+  void feedDucks();
+  std::vector<song::Engine::DeviceReport> fReports;
+  void feedEqs();
+  std::vector<song::EqSpectrum> fEqGot;
+  double fEqAsked = -1;
   std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
@@ -200,6 +248,7 @@ class AppCore {
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;
+  std::unique_ptr<SoundPage> fSound;  // Settings > Audio (core/sound_page.cpp); last: destroyed first
 };
 
 }  // namespace fn

@@ -140,7 +140,7 @@ class ClipPicture : public View {
 
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
-    c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(0xff0d0f15));
+    c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(pageC(0xff0d0f15)));
     SkRect r = area();
     prepare((int)r.width());
     if (mode == Slices) { paintSlices(c, x, r); return; }
@@ -149,7 +149,7 @@ class ClipPicture : public View {
     // 0 dB copy (faint white), then the wave scaled by gain and fades in the clip colour
     for (size_t i = 0; i < fCols.size(); ++i) {
       float px = r.left() + i, lo = fCols[i].first, hi = fCols[i].second;
-      c->drawLine(px, mid - hi * h, px, mid - lo * h, lineP(0x22ffffff));
+      c->drawLine(px, mid - hi * h, px, mid - lo * h, lineP(pageC(0x22ffffff)));
       double beat = fJob.len * i / std::max<size_t>(1, fCols.size()), fw = 1;
       if (fJob.fi > 0 && beat < fJob.fi) fw = fadeShape(beat / fJob.fi, fJob.fic, fJob.fis);
       if (fJob.fo > 0 && beat > fJob.len - fJob.fo) fw = std::min(fw, fadeShape((fJob.len - beat) / fJob.fo, fJob.foc, fJob.fos));
@@ -159,7 +159,7 @@ class ClipPicture : public View {
     }
     if (fUsed.frames() == 0) textAt(c, x, "No audio for this clip yet", r.left() + 8, r.centerY(), 11, x.th.mut);
     // fade curves
-    SkPaint fl = lineP(0xe0ffffff, 1.2f);
+    SkPaint fl = lineP(pageC(0xe0ffffff), 1.2f);
     fl.setAntiAlias(true);
     auto fadePath = [&](bool in) {
       SkPath p;
@@ -175,7 +175,7 @@ class ClipPicture : public View {
     if (fJob.fi > 0) fadePath(true);
     if (fJob.fo > 0) fadePath(false);
     // the gain line (yellow) with its dots; 0 dB as a dotted guide
-    c->drawLine(r.left(), yDb(0, r), r.right(), yDb(0, r), lineP(0x30ffffff));
+    c->drawLine(r.left(), yDb(0, r), r.right(), yDb(0, r), lineP(pageC(0x30ffffff)));
     if (!fJob.gl.empty()) {
       SkPath p;
       for (int s = 0; s <= (int)r.width(); s += 2) {
@@ -183,11 +183,11 @@ class ClipPicture : public View {
         float py = yDb(gainLineAt(fJob.gl, beat), r);
         if (s == 0) p.moveTo(r.left() + s, py); else p.lineTo(r.left() + s, py);
       }
-      SkPaint gp = lineP(0xffffd166, 1.6f);
+      SkPaint gp = lineP(pageC(0xffffd166), 1.6f);
       gp.setAntiAlias(true);
       c->drawPath(p, gp);
       for (size_t i = 0; i < fJob.gl.size(); ++i)
-        c->drawCircle(xBeat(fJob.gl[i].x, r), yDb(fJob.gl[i].v, r), (int)i == fDot ? 4.5f : 3.5f, fillP(0xffffd166));
+        c->drawCircle(xBeat(fJob.gl[i].x, r), yDb(fJob.gl[i].v, r), (int)i == fDot ? 4.5f : 3.5f, fillP(pageC(0xffffd166)));
     }
     // badges
     std::string bd;
@@ -200,12 +200,12 @@ class ClipPicture : public View {
     if (fJob.warp.on) bd += "WARP ";
     if (fJob.fxOn()) bd += "FX ";
     if (fJob.sl.on) bd += "SLICED ";
-    if (!bd.empty()) textAt(c, x, bd, r.left() + 4, r.top() + 11, 10, 0xffffffff, false, true);
-    textAt(c, x, fmt("%+.1f dB", fJob.gain), r.right() - 52, r.top() + 11, 10, 0xffc8cbd6, true);
+    if (!bd.empty()) textAt(c, x, bd, r.left() + 4, r.top() + 11, 10, pageC(0xffffffff), false, true);
+    textAt(c, x, fmt("%+.1f dB", fJob.gain), r.right() - 52, r.top() + 11, 10, pageC(0xffc8cbd6), true);
   }
   static SkColor parseCol(const std::string& s) {
     if (s.size() == 7 && s[0] == '#') return 0xff000000 | (SkColor)std::strtoul(s.c_str() + 1, nullptr, 16);
-    return 0xff7a8bff;
+    return pageC(0xff7a8bff);
   }
 
   // ORIGINAL strip (the recording cut into slices, numbered) over the PLAYS AS tiles (play order)
@@ -214,8 +214,8 @@ class ClipPicture : public View {
     const size_t N = fUsed.frames();
     SkRect top = SkRect::MakeLTRB(r.left(), r.top() + 12, r.right(), r.centerY() - 4);
     SkRect bot = SkRect::MakeLTRB(r.left(), r.centerY() + 10, r.right(), r.bottom());
-    textAt(c, x, "ORIGINAL", r.left(), r.top() + 9, 9, 0xff9fa3b0, false, true);
-    textAt(c, x, "PLAYS AS", r.left(), r.centerY() + 7, 9, 0xff9fa3b0, false, true);
+    textAt(c, x, "ORIGINAL", r.left(), r.top() + 9, 9, pageC(0xff9fa3b0), false, true);
+    textAt(c, x, "PLAYS AS", r.left(), r.centerY() + 7, 9, pageC(0xff9fa3b0), false, true);
     if (!N) { textAt(c, x, "No audio", r.left() + 8, r.centerY(), 11, x.th.mut); return; }
     auto drawWave = [&](const SkRect& box, size_t from, size_t n, SkColor col, bool rev) {
       auto cols = columns(fUsed, from, n, std::max(1, (int)box.width()));
@@ -230,8 +230,8 @@ class ClipPicture : public View {
       SkRect s = SkRect::MakeLTRB(top.left() + top.width() * fCuts[i] / N, top.top(), top.left() + top.width() * (fCuts[i] + L) / N, top.bottom());
       c->drawRect(s, fillP(withAlpha(kSlice[i % 8], 0.18f)));
       drawWave(s, fCuts[i], L, withAlpha(kSlice[i % 8], 0.9f), false);
-      c->drawLine(s.left(), s.top(), s.left(), s.bottom(), lineP(0x80ffffff));
-      if (s.width() > 10) textAt(c, x, std::to_string(i + 1), s.left() + 2, s.top() + 9, 9, 0xffffffff, false, true);
+      c->drawLine(s.left(), s.top(), s.left(), s.bottom(), lineP(pageC(0x80ffffff)));
+      if (s.width() > 10) textAt(c, x, std::to_string(i + 1), s.left() + 2, s.top() + 9, 9, pageC(0xffffffff), false, true);
     }
     std::vector<SlicePad> p = playOrder(fJob.sl, (int)fCuts.size());
     tiles.clear();
@@ -244,16 +244,16 @@ class ClipPicture : public View {
       SkColor col = kSlice[p[k].i % 8];
       c->drawRRect(SkRRect::MakeRectXY(t.makeInset(0.5f, 0), 2, 2), fillP(withAlpha(col, p[k].m ? 0.06f : 0.22f)));
       if (!p[k].m) drawWave(t.makeInset(1, 6), fCuts[p[k].i], L, withAlpha(col, 0.9f), p[k].r);
-      if ((int)k == selSlot) { SkPaint e = lineP(0xffffffff, 1.5f); c->drawRRect(SkRRect::MakeRectXY(t.makeInset(1, 1), 2, 2), e); }
+      if ((int)k == selSlot) { SkPaint e = lineP(pageC(0xffffffff), 1.5f); c->drawRRect(SkRRect::MakeRectXY(t.makeInset(1, 1), 2, 2), e); }
       std::string tag = std::to_string(p[k].i + 1) + (p[k].r ? "◂" : "") + (p[k].m ? "×" : "") + (p[k].x > 1 ? "x" + std::to_string(p[k].x) : "") +
                         (p[k].st != 0 ? fmt("%+.0f", p[k].st) : "");
-      if (t.width() > 12) textAt(c, x, tag, t.left() + 2, t.top() + 9, 9, 0xffffffff, false, true);
+      if (t.width() > 12) textAt(c, x, tag, t.left() + 2, t.top() + 9, 9, pageC(0xffffffff), false, true);
     }
     if (fJob.sl.on) {
       std::string s = std::to_string(fCuts.size()) + " slices";
-      textAt(c, x, s, r.right() - textW(x, s, 9), r.top() + 9, 9, 0xff9fa3b0);
+      textAt(c, x, s, r.right() - textW(x, s, 9), r.top() + 9, 9, pageC(0xff9fa3b0));
     } else {
-      textAt(c, x, "Off: press Slice it", r.right() - 100, r.top() + 9, 9, 0xff9fa3b0);
+      textAt(c, x, "Off: press Slice it", r.right() - 100, r.top() + 9, 9, pageC(0xff9fa3b0));
     }
   }
 
@@ -644,42 +644,93 @@ class ClipPanel : public Win {
 // ======================================================================= Strip silence (#cdmWin)
 
 namespace {
+// the first clip's wave: bright what stays, red what goes, the threshold as two yellow lines
+class StripPic : public View {
+ public:
+  StripPic(const StripClip& c, const StripOpts& o) : fC(c), fO(o) { height(110); clips = true; }
+  void paint(SkCanvas* c, const Ctx&) override {
+    const float W = bounds().width(), H = bounds().height(), mid = H / 2;
+    const auto keep = stripKeep(fC, fO);
+    const double sec = std::max(1e-6, fC.seconds);
+    c->drawRect(bounds(), fillP(0xff0a0c13));
+    c->drawRect(bounds(), fillP(0x38ff5a5a));
+    auto x = [&](double s) { return (float)(s / sec) * W; };
+    for (auto& [a, b] : keep) {
+      const SkRect r = SkRect::MakeLTRB(x(a), 0, x(b), H);
+      c->drawRect(r, fillP(0xff0f1118));
+      c->drawRect(r, fillP(0x12ffffff));
+    }
+    const size_t n = fC.peak.size();
+    size_t k = 0;
+    for (int i = 0; i < (int)W; ++i) {
+      const size_t a = (size_t)(i / W * n), b = std::max(a + 1, (size_t)((i + 1) / W * n));
+      float m = 0;
+      for (size_t q = a; q < b && q < n; ++q) m = std::max(m, fC.peak[q]);
+      const double s = (i + .5) / W * sec;
+      while (k < keep.size() && keep[k].second < s) ++k;
+      const float h = std::max(.5f, std::min(1.f, m) * mid * .95f);
+      c->drawRect(SkRect::MakeXYWH((float)i, mid - h, 1, 2 * h), fillP(k < keep.size() && s >= keep[k].first ? 0xe6ffffff : 0x4dffffff));
+    }
+    const float t = (float)dbToGain(fO.thrDb) * mid * .95f;
+    c->drawRect(SkRect::MakeXYWH(0, mid - t, W, 1), fillP(0xccffc850));
+    c->drawRect(SkRect::MakeXYWH(0, mid + t, W, 1), fillP(0xccffc850));
+    for (auto& [a, b] : keep) {
+      c->drawRect(SkRect::MakeXYWH(x(a), 0, 1.5f, H), fillP(0xff7fe0a0));
+      c->drawRect(SkRect::MakeXYWH(x(b) - 1.5f, 0, 1.5f, H), fillP(0xff7fe0a0));
+    }
+  }
+  std::string describe() const override { return "strip silence picture"; }
+
+ private:
+  const StripClip& fC;
+  const StripOpts& fO;
+};
+
 class StripWin : public Win {
  public:
-  StripWin(ClipFx& fx, std::string id) : Win(460), fKeep(fx.shared_from_this()), fFx(fx), fId(std::move(id)) {
-    header("Strip silence");
+  StripWin(ClipFx& fx, std::vector<StripClip> clips) : Win(500), fKeep(fx.shared_from_this()), fFx(fx), fClips(std::move(clips)) {
+    header(fClips.size() > 1 ? "Strip silence \u00b7 " + std::to_string(fClips.size()) + " clips" : "Strip silence");
+    fPic = add<StripPic>(fClips[0], fO);
+    fInfo = add<Label>("", 2, Label::Lab);
     View* r = add<View>();
     r->row().gap(12);
-    auto mk = [&](const char* n, double lo, double hi, double v, const char* f, double* dst) {
-      auto* d = r->add<RangeDial>(n, lo, hi, 0, [f](double x) { return fmt(f, x); });
-      d->set(v);
+    auto mk = [&](const char* n, double lo, double hi, double step, double* dst, std::function<std::string(double)> show) {
+      auto* d = r->add<RangeDial>(n, lo, hi, step, std::move(show));
+      d->def(*dst);
+      d->set(*dst);
       d->onChange = [this, d, dst](float t) { *dst = d->val(t); update(); };
     };
-    mk("Threshold", -80, -10, fO.thrDb, "%.0f dB", &fO.thrDb);
-    mk("Min silence", 0.05, 2, fO.minSilence, "%.2f s", &fO.minSilence);
-    mk("Pad", 0, 0.2, fO.pad, "%.3f s", &fO.pad);
-    mk("Min sound", 0.01, 1, fO.minSound, "%.2f s", &fO.minSound);
-    fInfo = add<Label>("", 2, Label::Lab);
+    auto ms = [](double v) { return fmt("%.0f ms", v * 1000); };
+    mk("Threshold", -80, -10, 1, &fO.thrDb, [](double v) { return fmt("%.0f dB", v); });
+    mk("Min silence", .02, 2, .01, &fO.minSilence, ms);
+    mk("Pad before", 0, .2, .005, &fO.pad, ms);
+    mk("Pad after", 0, .5, .005, &fO.padAfter, ms);
+    mk("Min sound", .002, 1, 0, &fO.minSound, ms);
     View* b = add<View>();
     b->row().gap(6).justify(2);
     b->add<Button>("Cancel", [this] { window()->closeLayer(this); });
     b->add<Button>("Strip", [this] {
-      bool ok = stripSilence(fFx.model(), fId, fO);
-      Window* w = window();
-      if (!ok) fFx.model().notify("Nothing to strip: no silence found at this threshold", 1);
-      w->closeLayer(this);
+      const StripResult R = stripApply(fFx.model(), fClips, fO);
+      fFx.model().notify(R.cut ? "Removed " + std::to_string(R.cut) + (R.cut == 1 ? " silent part (" : " silent parts (") + fmt("%.1f s).", R.seconds)
+                         : R.allSilent ? "That clip is all silence at this threshold, so nothing was removed." : "No silence found at these settings.", 1);
+      window()->closeLayer(this);
     })->setOn(true);
     update();
   }
   void update() {
-    int n = stripPreview(fFx.model(), fId, fO);
-    fInfo->setText(n ? "Leaves " + std::to_string(n) + (n == 1 ? " clip" : " clips") + " where there is sound" : "No sound above the threshold (or no audio)");
+    const auto k = stripKeep(fClips[0], fO);
+    double kept = 0;
+    for (auto& [a, b] : k) kept += b - a;
+    fInfo->setText(k.empty() ? "Everything is quieter than the threshold."
+                             : std::to_string(k.size()) + (k.size() == 1 ? " part kept, " : " parts kept, ") + fmt("%.1f s removed", fClips[0].seconds - kept) + (fClips.size() > 1 ? " (first clip shown)" : ""));
+    fPic->invalidate();
   }
   std::string describe() const override { return "Strip silence"; }
   std::shared_ptr<ClipFx> fKeep;
   ClipFx& fFx;
-  std::string fId;
+  std::vector<StripClip> fClips;
   StripOpts fO;
+  StripPic* fPic = nullptr;
   Label* fInfo = nullptr;
 };
 
@@ -739,11 +790,14 @@ void ClipFx::newSong() {
 void ClipFx::songChanged() {
   fCache->changed(fW.now());
   if (fPanel) fPanel->changed();
+  if (onChanged) onChanged();
   if (wake && (fCache->nextDue() >= 0)) wake();
 }
 
 bool ClipFx::tick(double now) {
+  const int had = fCache->renders;
   bool busy = fCache->poll(now);
+  if (onChanged && fCache->renders != had) onChanged();
   return busy;
 }
 
@@ -757,8 +811,13 @@ View* ClipFx::openPanel(const std::string& id, SkPoint at) {
 }
 
 View* ClipFx::openStrip(const std::string& id) {
-  if (!fM->clip(id).isObj()) return nullptr;
-  return fW.openLayer(std::make_unique<StripWin>(*this, id), {120, 120}, true, true);
+  // the selected audio clips when this one is among them, else this one
+  std::vector<std::string> ids = fM->selection();
+  if (ids.size() < 2 || std::find(ids.begin(), ids.end(), id) == ids.end()) ids = {id};
+  else std::stable_partition(ids.begin(), ids.end(), [&](const std::string& q) { return q == id; });
+  std::vector<StripClip> c = stripRead(*fM, ids);
+  if (c.empty()) { fM->notify("Select an audio clip first", 1); return nullptr; }
+  return fW.openLayer(std::make_unique<StripWin>(*this, std::move(c)), {120, 120}, true, true);
 }
 
 View* ClipFx::openBounce(std::vector<std::string> ids, bool consolidate) {
@@ -819,12 +878,12 @@ void ClipFx::drawOnClip(SkCanvas* c, const std::string& id, const SkRect& body, 
     if (first) p.moveTo(px, y(gainLineAt(pts, beat))); else p.lineTo(px, y(gainLineAt(pts, beat)));
     first = false;
   }
-  SkPaint lp = lineP(0xe0ffd166, 1.4f);
+  SkPaint lp = lineP(pageC(0xe0ffd166), 1.4f);
   lp.setAntiAlias(true);
   c->drawPath(p, lp);
   for (const GainPt& q : pts) {
     float px = x0 + (float)((q.x - off) * ppb);
-    if (px >= body.left() - 3 && px <= body.right() + 3) c->drawCircle(px, y(q.v), 2.5f, fillP(0xffffd166));
+    if (px >= body.left() - 3 && px <= body.right() + 3) c->drawCircle(px, y(q.v), 2.5f, fillP(pageC(0xffffd166)));
   }
 }
 

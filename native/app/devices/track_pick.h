@@ -23,4 +23,9 @@ std::string sidechainOf(const fm::Value& fx);
 // the tracks a track's switched-on effects listen to, each once
 std::vector<std::string> sidechainsOf(const fm::Value& track);
 
+// the sound of `from` reaches `to` already (output, sends, sidechains): `from` listening to `to` would close a circle
+bool feeds(const fm::Value& tracks, const std::string& from, const std::string& to);
+// the effect entry with this track as its source ("" = its own sound); also the mark on the Sidechain pump effect
+fm::Value withSidechain(const fm::Value& fx, const std::string& src);
+
 }  // namespace fn::dev

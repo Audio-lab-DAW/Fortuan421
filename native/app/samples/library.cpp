@@ -14,6 +14,8 @@
 #include "dr_libs/dr_flac.h"  // the implementation is compiled once in song/song.cpp
 #define DR_MP3_NO_STDIO
 #include "dr_libs/dr_mp3.h"   // files/audio.cpp
+#include "files/m4a.h"
+#include "files/ogg.h"
 #include "frame/store.h"
 
 namespace fs = std::filesystem;
@@ -317,7 +319,7 @@ double tempoFromAudio(const float* L, const float* R, size_t n, double sr, doubl
 
 bool isAudioFile(const std::string& path) {
   std::string e = lower(U8(P8(path).extension()));
-  return e == ".wav" || e == ".wave" || e == ".aif" || e == ".aiff" || e == ".aifc" || e == ".flac" || e == ".mp3";
+  return e == ".wav" || e == ".wave" || e == ".aif" || e == ".aiff" || e == ".aifc" || e == ".flac" || e == ".mp3" || e == ".ogg" || e == ".oga" || e == ".m4a" || e == ".aac";
 }
 
 bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* err) {
@@ -326,6 +328,18 @@ bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* 
   bool ok = false;
   if (ext == ".flac") {
     ok = readFlac(path, out, maxSecs, e);
+  } else if (ext == ".ogg" || ext == ".oga" || ext == ".m4a" || ext == ".aac") {
+    auto* read = ext[1] == 'o' ? files::readOgg : files::readM4a;
+    std::string b;
+    double sr = 0;
+    if (!frame::readFile(path, &b)) e = "cannot open";
+    else if ((ok = read(b, maxSecs > 1e8 ? INT64_MAX : (int64_t)(maxSecs * 192000), out.L, out.R, sr, out.frames, e))) {
+      const size_t want = (size_t)std::min(1e18, maxSecs * sr);
+      if (out.L.size() > want) { out.L.resize(want); if (!out.R.empty()) out.R.resize(want); }
+      out.sr = sr;
+      out.ch = out.R.empty() ? 1 : 2;
+      if (out.R.empty()) out.R = out.L;
+    }
   } else {
     FILE* f = openRead(path);
     if (!f) e = "cannot open";
@@ -366,7 +380,7 @@ double tempoFromName(const std::string& name) {
     size_t k = j;
     while (k < low.size() && low[k] == ' ') ++k;
     const bool tagged = low.compare(k, 3, "bpm") == 0;
-    const bool alone = i > 0 && sep(low[i - 1]) && j < low.size() && sep(low[j]) && low.compare(j, 4, ".wav") && low.compare(j, 4, ".aif") && low.compare(j, 5, ".flac") && low.compare(j, 4, ".mp3");
+    const bool alone = i > 0 && sep(low[i - 1]) && j < low.size() && sep(low[j]) && low.compare(j, 4, ".ogg") && low.compare(j, 4, ".m4a") && low.compare(j, 4, ".aac") && low.compare(j, 4, ".wav") && low.compare(j, 4, ".aif") && low.compare(j, 5, ".flac") && low.compare(j, 4, ".mp3");
     if ((tagged || alone) && b >= 60 && b <= 200) return b;
   }
   return 0;
@@ -633,11 +647,20 @@ void Library::removeTag(const std::string& path, const std::string& tag) {
 }
 
 std::vector<std::pair<Sample, double>> Library::similar(const std::string& path, size_t n, bool sameKind) const {
-  std::vector<std::pair<Sample, double>> out;
   std::lock_guard<std::mutex> g(fM);
-  const Sample* to = nullptr;
-  for (auto& s : fS) if (s.path == path) to = &s;
-  if (!to || to->a.fp.empty()) return out;
+  for (auto& s : fS) if (s.path == path) return closest(s, n, sameKind);
+  return {};
+}
+std::vector<std::pair<Sample, double>> Library::similarTo(const Info& a, size_t n) const {
+  std::lock_guard<std::mutex> g(fM);
+  Sample s;
+  s.a = a;
+  return closest(s, n, false);
+}
+std::vector<std::pair<Sample, double>> Library::closest(const Sample& it, size_t n, bool sameKind) const {
+  std::vector<std::pair<Sample, double>> out;
+  const Sample* to = &it;
+  if (to->a.fp.empty()) return out;
   const size_t D = to->a.fp.size();
   // the library's mean and spread per number (z-scores: each number counts by how unusual it is here)
   std::vector<double> m(D, 0), sd(D, 0);

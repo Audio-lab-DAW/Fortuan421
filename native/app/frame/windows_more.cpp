@@ -316,8 +316,7 @@ View* openWhatsNew(Window& w, const std::vector<NoteLine>& notes, const std::str
 std::string snapForArrangement(const std::string& v) {
   if (v == "off") return "Off";
   if (v == "bar") return "1 bar";
-  if (v == "1/2" || v == "1/4" || v == "1/8" || v == "1/16" || v == "1/32") return v;
-  return "1/16";
+  return v.empty() ? "auto" : v;
 }
 
 void installMore(AppFrame& f, MoreHooks h) {

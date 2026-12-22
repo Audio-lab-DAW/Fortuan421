@@ -1,6 +1,6 @@
-// Fortuan Native (task NGP, worker spectral): the Spectrum view of an audio clip: a spectrogram with zoom, selection
-// tools (time, frequency, box, harmonics, brush), Delete / Extract / Heal / Hear, the list of edits (kept as shapes) and
-// the repair panel with the five devices. It talks to the song through SpectralModel (song_model.cpp adapts song::Song).
+// Fortuan Native (task NGP, worker spectral): the Spectrum view of an audio clip: the clip's part of its recording as a
+// spectrogram or a wave, with zoom, selection tools (time, frequency, box, lasso, harmonics, brush), Delete / Extract /
+// Attenuate / Erase / Heal / Hear, the list of edits (kept as shapes: click one to move, change or remove it) and the repair panel with the five devices. It talks to the song through SpectralModel (song_model.cpp adapts song::Song).
 // Commands: audio.spectral (open for the selected audio clip), audio.spectralDelete / Extract / Heal.
 #pragma once
 #include <functional>
@@ -28,6 +28,11 @@ class SpectralModel {
   virtual void setSp(const std::string& id, const frame::Json& sp, const std::string& label) = 0;  // one undo step
   // Extract: the selection as a new buffer, for a new audio track below the clip's track
   virtual void extracted(const std::string& id, const Chans& buf, double sr, int64_t startSample) = 0;
+  virtual void heard(bool live) { (void)live; }  // after setSp: the clip sounds different (live = a step of a drag)
+  virtual void clipRange(const std::string& id, double& b0, double& b1) const { (void)id; (void)b0; (void)b1; }  // the clip's part of its audio, beats
+  virtual std::string barText(const std::string& id, double beat) const { (void)id; (void)beat; return ""; }      // "3.2" = bar 3, beat 2 of the song there
+  virtual SkColor color(const std::string& id) const { (void)id; return 0xfff0c060; }                            // the track's
+  virtual double gainDb(const std::string& id) const { (void)id; return 0; }
   virtual void preview(const Chans& buf, double sr) = 0;  // Hear the selection
 };
 
@@ -44,12 +49,16 @@ void editorSelect(SpectralEditor* e, const Edit& sel);   // set the selection (t
 bool editorApply(SpectralEditor* e, const std::string& op);  // "att" (Delete), "erase", "heal": adds an edit
 bool editorExtract(SpectralEditor* e);
 bool editorHear(SpectralEditor* e);
-void editorSetTool(SpectralEditor* e, const std::string& tool);  // time | freq | box | harm | brush
+void editorSetTool(SpectralEditor* e, const std::string& tool);  // time | freq | box | lasso | harm | brush
 void editorZoom(SpectralEditor* e, double b0, double b1);        // visible beats
 double editorLastMs(SpectralEditor* e);                          // the last render (repair + edits + picture), ms
 ui::View* editorCanvas(SpectralEditor* e);                       // the spectrogram (pointer tests)
 void editorFlush(SpectralEditor* e);                             // apply a pending re-render now (tests)
 frame::Json editorSp(SpectralEditor* e);
+SkPoint editorAt(SpectralEditor* e, double beat, double hz);     // where that is in the window (pointer tests)
+void editorSongChanged(SpectralModel* m);                        // the open window reads the clip again (undo)
+// "Notes" in the window: opens the clip's Pitch Editor (empty = the button is off)
+std::function<void(const std::string& clipId)>& notesHook();
 
 void registerCommands(frame::Registry& r, ui::Window& w, std::function<SpectralModel*()> model);
 // App wiring: one call from AppCore (the model over the arrangement's song)

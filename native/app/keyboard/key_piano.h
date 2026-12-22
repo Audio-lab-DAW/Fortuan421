@@ -1,0 +1,94 @@
+// Fortuan Native (task NTE): the keyboard piano window of the old web app (its tasks KBR, KBS and KQP). The computer's
+// keys play the armed instrument tracks, or the selected one, at any time, with no clip open. The window shows which key
+// plays which note (Piano with 1 to 5 rows, QWERTY, Pads), can be played with the mouse, moved, scaled, made compact or
+// see-through, and hidden while the keys go on playing. Scale lock and chords as on Push.
+// AppCore gives it every key before the shortcuts; keys go by their place on the keyboard (KeyEvent::pos), so every
+// language layout plays the same shape. Played notes go to the engine and to Capture (midiwin::Hub::noteOn).
+#pragma once
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "core/ui/widgets.h"
+
+namespace fn::ui {
+class ArrangeScreen;
+
+namespace kp {  // pure parts, tested on their own
+struct ScaleDef { const char *id, *name; std::vector<int> notes; };
+struct ChordDef { const char *id, *name; std::vector<int> degrees, fixed; };  // degrees: in the scale (empty = always the same shape)
+const std::vector<ScaleDef>& scales();
+const std::vector<ChordDef>& chords();
+struct Cfg {
+  bool lock = false, inKey = true, fixed = false;
+  int root = 0, scale = 0;
+  int layPiano = 0, layQwerty = 1;  // piano style, 4ths, 3rds, octaves
+  int chord = -1, chordLast = 0, voicing = 0, inversion = 0;
+};
+constexpr int kKeys = 46;  // places: 1..13 number row, 14..25 Q row, 26..36 A row, 37..46 Z row; 0 = none of them
+// the note offset from the octave's C for every place (index 0 unused); kNone = plays nothing
+constexpr int kNone = -1000;
+std::vector<int> keyMap(const Cfg& c, bool piano);
+bool inScale(const Cfg& c, int pitch);
+std::vector<int> chordNotes(const Cfg& c, int pitch);
+int posOfKey(Key k);           // the US place of a key without a position (tests, old events)
+const char* posName(int pos);  // the US letter
+int padOfPos(int pos);         // 0..15 (Z X C V at the bottom), -1
+}  // namespace kp
+
+class KeyPiano : public View {
+ public:
+  explicit KeyPiano(ArrangeScreen* a);
+  bool on = false, power = true, shown = true;
+  int mode = 0;            // 0 piano, 1 QWERTY, 2 pads
+  int rows = 1, octave = 3;
+  bool compact = false, pin = false;
+  kp::Cfg cfg;
+  float unit[6] = {34, 640, 330, 24, 340, 256};  // the size per mode, and per mode while compact
+  float px = -1, py = -1;  // place in the window; -1 = not placed yet
+
+  void toggle();           // the transport's keyboard button: on / off, or show it again when hidden
+  void setPower(bool on);
+  void capsLock(bool on);  // Caps Lock switches the keyboard on too, for as long as it is lit
+  bool active() const { return on || fCaps; }
+  void hide();
+  bool keyEvent(const KeyEvent& e);  // true = a note, the octave or a release was played
+  void releaseAll();
+  std::vector<int> lit() const;
+  std::string settings() const;
+  void apply(const std::string& json);
+  std::function<void()> onSettings, onState;  // save; the transport button's light
+  SkSize sizedFor() const { return fSizedFor; }  // the window's size at the last refresh()
+  void refresh();                    // the head's texts, the size and the picture
+  void press(int id, int pitch, float vel, bool chord = true);
+  void release(int id);
+  void setUnit(float u);
+  void moveTo(float x, float y, bool snap);
+  int pitchOf(int off) const { return octave * 12 + off; }
+  int snapIn(int off) const;         // a dimmed key plays the nearest note of the key below it
+  bool act() const { return cfg.lock && mode != 2; }
+  float curUnit() const { return unit[mode + (compact ? 3 : 0)]; }
+  SkSize bodySize() const;
+  std::string keyName(int pos) const { return fNames[pos]; }
+  std::string noteLabel(int pitch) const;
+  void paint(SkCanvas* c, const Ctx& x) override;
+  View* body() const { return fBody; }
+  void save() { if (onSettings) onSettings(); }
+
+ private:
+  SkSize fSizedFor = {0, 0};
+  struct Held { int id; std::vector<std::pair<std::string, int>> notes; std::vector<int> pitches; };
+  std::vector<std::string> targets() const;
+  void changed();
+  std::vector<MenuItem> scaleMenu(), chordMenu();
+  ArrangeScreen* fA;
+  std::vector<Held> fHeld;
+  bool fCaps = false;
+  std::string fNames[kp::kKeys + 1];
+  View *fHead, *fBody, *fGrip, *fEdge;
+  Toggle* fPower;
+  Label *fInfo, *fOct;
+  Button *fScale, *fScaleMore, *fChord, *fChordMore, *fDown, *fUp, *fMode[3], *fRows, *fCompact, *fPin, *fHide;
+};
+}  // namespace fn::ui

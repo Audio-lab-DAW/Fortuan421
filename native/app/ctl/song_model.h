@@ -15,7 +15,8 @@ namespace fn::ctl {
 
 class SongModel : public Model {
  public:
-  explicit SongModel(ui::ArrangeScreen& arr) : fArr(arr) {}
+  explicit SongModel(ui::ArrangeScreen& arr);
+  ~SongModel() override;
 
   // what only the app (AppCore) knows
   struct App {
@@ -57,6 +58,9 @@ class SongModel : public Model {
   bool recording() override { return app.recording && app.recording(); }
   void play() override;
   void stop() override;
+  void runCommand(const std::string& id) override { run(id.c_str()); }
+  bool commandOn(const std::string& id) override { return app.on && app.on(id.c_str()); }
+  std::vector<std::pair<std::string, std::string>> returns() override;
   void record() override { run("transport.record"); }
   double beat() override;
   void setBeat(double b) override;

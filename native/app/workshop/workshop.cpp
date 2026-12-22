@@ -117,8 +117,7 @@ Data load() {
 
 void apply();
 void save(const Data& d) {
-  F().prefs.set("workshop.commands", Json(toJson(d).dump()));
-  apply();
+  F().prefs.set("workshop.commands", Json(toJson(d).dump()));  // the observer below applies it
 }
 
 void fillToolbar(const Data& d) {
@@ -615,6 +614,7 @@ void install(AppCore& app) {
   S = State{};
   S.app = &app;
   F().prefs.define("workshop.commands", Json("{}"));
+  F().prefs.observe([](const std::string& id) { if (id == "workshop.commands") apply(); });  // also after a reset or a restored backup
   frame::CommandDef c;
   c.id = "view.commandsTab";
   c.title = "Workshop: commands, macros and my toolbar";

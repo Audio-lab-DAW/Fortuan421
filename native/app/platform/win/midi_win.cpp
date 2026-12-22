@@ -166,18 +166,19 @@ class WinMidi : public MidiSystem {
   void queue(const std::string& id, std::vector<uint8_t> b) {
     {
       std::lock_guard<std::mutex> g(fQm);
-      fQ.push_back({id, std::move(b)});
+      fQ.push_back({id, std::move(b), midiNowNs()});
     }
     PostMessageW(fWnd, kDrain, 0, 0);
   }
   void drain() {
-    std::vector<std::pair<std::string, std::vector<uint8_t>>> q;
+    std::vector<Msg> q;
     {
       std::lock_guard<std::mutex> g(fQm);
       q.swap(fQ);
     }
-    for (auto& [id, b] : q) {
+    for (auto& [id, b, at] : q) {
       if (!fIn.count(id)) continue;
+      MidiEventTime when(at);
       if (isSyncMessage(b.data(), b.size())) {
         if (onSync) onSync(id, b.data(), b.size());
       } else if (onMessage) {
@@ -222,7 +223,8 @@ class WinMidi : public MidiSystem {
   std::map<std::string, HMIDIOUT> fOut;
   std::mutex fOutM;
   std::mutex fQm;
-  std::vector<std::pair<std::string, std::vector<uint8_t>>> fQ;
+  struct Msg { std::string id; std::vector<uint8_t> b; int64_t at; };
+  std::vector<Msg> fQ;
 };
 
 }  // namespace

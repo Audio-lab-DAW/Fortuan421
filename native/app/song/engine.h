@@ -4,14 +4,18 @@
 // a song loads on a worker thread, the playhead and meters are read from atomics on display frames.
 #pragma once
 #include <algorithm>
-#include <functional>
+#include <cmath>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "song/tempo.h"
 
+namespace al::mm {
+struct Result;
+}
 namespace fn::song {
 
 struct Meter {
@@ -23,7 +27,28 @@ struct Meter {
   float corr = 0;      // left/right correlation -1..1 (stage 8: the Mixer's stereo screens)
   std::vector<int8_t> scope;
   float lufsI = -70, lra = 0, tpMax = 0;   // the master, since the last loudnessReset(): integrated (gated) LUFS, range LU, highest true peak (linear)
+  // task MWV, the master only (and only while scopes are on): every sample since the last call, interleaved L R, 16 bit,
+  // and the same (mono) of the tracks asked for with watch(): the Map's wave, spectrum and stereo picture
+  std::vector<int16_t> pcm;
+  double rate = 48000;
+  std::vector<std::pair<std::string, std::vector<int16_t>>> watched;
   float tp = 0, lufsM = -70, lufsS = -70;  // the master only: true peak (linear), loudness momentary / short-term (LUFS)  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
+};
+
+// one report of a Pro EQ's live spectrum (about 30 a second, native/engine/core/eqs_spec.h): 200 log-spaced points from 10 Hz to
+// 22 kHz in dB, after the EQ and (Pre+Post) before it; moves = how far its reacting bands move it now, dB by band
+struct EqSpectrum {
+  std::string id;
+  std::vector<float> post, pre, moves;
+};
+// one report of the analyser's live picture of a track or "@master" (about 30 a second; native/engine/core/spec_taps.h)
+struct LiveSpectrum {
+  static constexpr int P = 320;    // log-spaced points, 20 Hz to 20 kHz
+  std::string id;
+  std::vector<float> db;           // P levels in dB
+  std::vector<int8_t> frames;      // the last frames, interleaved L R (127 = scale)
+  float scale = 0, corr = 0;
+  float col[6] = {0, 0, 0, 0, 0, 0};  // lowest, highest sample of the time since the last report, in three parts
 };
 
 class Engine {
@@ -59,6 +84,10 @@ class Engine {
   virtual bool playing() const = 0;
   virtual double beat(double now) = 0;        // the beat heard now (now = the UI frame clock, seconds)
   virtual double bpm() const = 0;
+  // The beat heard `age` seconds ago (the output's latency taken off): where a note played then belongs. NaN = not playing.
+  // pass = how often the loop had come round by then (0 = the first time through) since playback started.
+  virtual double heardBeat(double age, int* pass = nullptr) { (void)age; if (pass) *pass = 0; return NAN; }
+  virtual void refreshLatency() {}            // a recording starts: the output's latency is read again
   // Per track id, the meters since the last call; false when nothing new arrived. The master comes as id "@master".
   virtual bool meters(std::vector<std::pair<std::string, Meter>>& out) = 0;
   virtual void poll() = 0;                    // UI thread, every frame: runs finished load callbacks
@@ -71,6 +100,11 @@ class Engine {
     if (done) done("{\"ok\":false,\"error\":\"this build has no plug-in host\"}");
   }
   std::function<void(const std::string& line)> onEvent;
+  // the sound card: {"ev":"devices"} (one came or went), "default-output", "rate", "buffer", "roundtrip" (the measured delay)
+  std::function<void(const std::string& line)> onDevice;
+  // `ready` is called from an engine thread when something waits for poll() and nothing did before, so that the app can
+  // sleep at rest and still hear about answers and events. It must only post a message to the UI thread.
+  virtual void whenReady(std::function<void()> ready) {}
   virtual bool pluginWindows() const { return false; }  // plug-in windows can open here (the Mac and Windows apps)
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
@@ -83,6 +117,8 @@ class Engine {
   virtual void autoBase(const std::string& json) { lastBase = json; }
   std::string lastAuto, lastAutoParams, lastBase, lastParams;
   uint64_t autosSent = 0;
+  // a launch was refused after all and the scene has to be loaded again (asked once a frame; reading it clears it)
+  virtual bool takeReload() { return false; }
   // task NBM: the engine's status as one JSON object (render time, callbacks, overloads, device); "" when it has none.
   // Takes the engine's locks: the benchmark asks at step edges only, never per frame.
   virtual std::string statusJson() { return ""; }
@@ -97,8 +133,27 @@ class Engine {
   // stage 8 (Mixer): live values while a fader, pan or send moves, without a new scene. The list is the engine's
   // 'params' command list as JSON text: [{"n":"<track id>"|"@master","k":"vol"|"pan"|"gain"|"send","v":..,"from":..}].
   virtual void params(const std::string& listJson) { lastParams = listJson; ++paramsSent; }
+  // task RST-A: live spectra of tracks ("@master" = the master), for the spectrum overlay: `ids` are the ones shown now (ask
+  // again at least every 5 s). spectrum(id) = the newest curve: 200 points, 10 Hz to 22 kHz in equal steps of pitch, each
+  // byte b = 12 - b / 2 dB; `seq` counts the reports. Empty while the track is silent or not asked for.
+  virtual void showSpectra(const std::vector<std::string>& ids) { spectraShown = ids; }
+  struct Spectrum { std::vector<uint8_t> pts; uint64_t seq = 0; };
+  virtual Spectrum spectrum(const std::string& id) { (void)id; return {}; }
+  std::vector<std::string> spectraShown;
   // stage 8: the stereo pictures (scopes) in the meter lines, only while the Mixer shows them
   virtual void scopes(bool on) { scopesOn = on; }
+  // the Pro EQs whose graph shows (device ids "f1,f2"; pre = the ones drawn Pre+Post). Asked again every second or two while
+  // they show, "" = none; the engine measures nothing else. eqSpectra: the reports since the last call (false = none).
+  virtual void eqSpectrum(const std::string& ids, const std::string& pre) { eqIds = ids; eqPre = pre; ++eqAsked; }
+  virtual bool eqSpectra(std::vector<EqSpectrum>& out) { (void)out; return false; }
+  std::string eqIds, eqPre;
+  // the display reports of the devices whose picture shows (ids with commas, "" = none): what the engine's drRead gives, about 30
+  // a second. Reports since the last call (false = none).
+  struct DeviceReport { std::string id; int count = 1; std::vector<float> v; };
+  virtual void wantReports(const std::string& ids) { reportIds = ids; }
+  virtual bool deviceReports(std::vector<DeviceReport>& out) { (void)out; return false; }
+  std::string reportIds;
+  int eqAsked = 0;
   // task SPB: the tracks that must answer at once (selected, armed, played from the keyboard). While a song plays, the engine
   // renders every other track a little ahead on its own thread (two buffers), so a busy screen or a heavy track cannot
   // break the sound; these tracks stay in the device's own short buffer. Cheap to call often: sent only when it changed.
@@ -112,20 +167,30 @@ class Engine {
   }
   std::vector<std::string> liveIds;
   int liveSent = 0;
+  // the analyser: the tracks it shows ("@master,t3"; asked again every second or two, "" = none), and the reports since the
+  // last call, oldest first (false = none)
+  virtual void showSpectra(const std::string& ids) { spectrumIds = ids; }
+  virtual bool spectra(std::vector<LiveSpectrum>& out) { (void)out; return false; }
+  std::string spectrumIds;
   virtual void loudnessReset() {}  // the integrated loudness, its range and the highest true peak start again
+  virtual void watch(const std::vector<std::string>& trackIds) { watching = trackIds; }  // task MWV: at most three
+  std::vector<std::string> watching;
   uint64_t paramsSent = 0;
   bool scopesOn = false;
   // stage 10: a note played live on a track's instrument (the piano roll's keys, note sound, keyboard piano).
   // Counted here so the headless tests see what would sound.
   void note(const std::string& track, bool on, int pitch, float vel) {
     (on ? notesOn : notesOff)++;
+    if (on && onSound) onSound();
     liveNote(track, on, pitch, vel);
   }
   int notesOn = 0, notesOff = 0;
+  std::function<void()> onSound;  // task MWV: a key or a preview starts: the levels and the Map wake up in a standing song
   // task NGP2: a one-shot sound outside the song (Sample browser preview, the spectral editor's Hear): R empty = mono,
   // rate = the sound's own rate (the engine resamples). Never waits. Counted here so the headless tests see what would sound.
   void preview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain = 0.8f) {
     ++previewsPlayed;
+    if (onSound) onSound();
     previewFrames += (int64_t)L.size();
     previewRate = rate;
     playPreview(L, R, rate, gain);
@@ -136,16 +201,52 @@ class Engine {
   double previewRate = 0;
   virtual void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) { (void)L; (void)R; (void)rate; (void)gain; }
   virtual void stopPreviews() {}
+  // the reference track (rest/references.cpp): from `at` seconds, past the meters and before the listening modes; L null = stop.
+  // referenceLevel: true = the reference is heard and the mix runs on unheard
+  using Samples = std::shared_ptr<const std::vector<float>>;
+  virtual void referencePlay(Samples L, Samples R, double rate, double at) { (void)R; (void)rate; if (L) { ++refPlays; refAt = at; } else ++refStops; }
+  virtual void referenceLevel(bool on, float gain) { refOn = on; refGain = gain; }
+  int refPlays = 0, refStops = 0;
+  double refAt = 0;
+  bool refOn = false;
+  float refGain = 1;
   // task NGP8: MIDI clock and time code out (421Thalamus times them to the sample, np_sync.h); syncDrain: the messages made
   // since the last call, each with the steady-clock time (ns) its sample left for the device. Any thread.
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
   virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
   virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
+  // task NTE: Sing to notes. hear opens or closes the microphone (uid "" = the default input); hearTake appends what it heard
+  // since the last call, mono, in blocks with the song beat heard at each block's start (NAN = the song stands still), and
+  // returns the rate. Here, without a sound card, tests put the sound into `heard`.
+  struct HearBlock { int frames = 0; double beat = 0; };
+  struct Heard { double rate = 0; std::vector<float> x; std::vector<HearBlock> blocks; } heard;
+  virtual void hear(bool on, const std::string& uid, std::function<void(bool, std::string)> done) {
+    (void)on; (void)uid; if (done) done(heard.rate > 0, heard.rate > 0 ? "" : "no microphone");
+  }
+  virtual double hearTake(std::vector<float>& x, std::vector<HearBlock>& blocks) {
+    x.insert(x.end(), heard.x.begin(), heard.x.end());
+    blocks.insert(blocks.end(), heard.blocks.begin(), heard.blocks.end());
+    heard.x.clear(); heard.blocks.clear();
+    return heard.rate;
+  }
   virtual void liveNote(const std::string& track, bool on, int pitch, float vel) { (void)track; (void)on; (void)pitch; (void)vel; }                    // UI thread, every frame: runs finished load callbacks
   // ---- export (stage 16): renders a scene offline into a stereo 32-bit float WAV (out) at `rate`, from beat `from` to beat
   // `to` plus `tail` seconds. Playback stops first. done(ok, the engine's answer as JSON text) comes from poll().
   // autoList: the automation and modulators it plays (Song::autoListJson); "" = the ones that play now
-  struct BounceJob { std::string scene, out, autoList; double from = 0, to = 0, tail = 0, rate = 48000; };
+  // background: a picture made while the song stands; refused while it plays, and cancelled by play, a reload or an export
+  struct BounceJob { std::string scene, out, autoList; double from = 0, to = 0, tail = 0, rate = 48000; bool background = false; };
+  // task W1-E (Mix check): what a measuring pass writes instead of a sound (`measure` in place of `out`): every track's level,
+  // loudness and spectrum (dsp/al_mixmeasure.h). It is a render that steps aside: it does not start while something plays
+  // (the answer has "busy") and gives up ("cancelled") as soon as somebody plays, records, exports or changes the song.
+  virtual void measure(const BounceJob& job, const std::string& workDir,
+                       std::function<void(bool, std::string)> done) {
+    (void)job; (void)workDir; done(false, "this engine cannot measure");
+  }
+  // one device of the playing song (fx = the scene's fx index): on = start listening; off = done(ok, energy going in, coming
+  // out) since then. Not ok when the song was loaded again in between.
+  virtual void watchDevice(const std::string& track, int fx, bool on, std::function<void(bool, double, double)> done) {
+    (void)track; (void)fx; (void)on; if (done) done(false, 0, 0);
+  }
   virtual void bounce(const BounceJob& job, const std::string& workDir, std::function<void(bool, std::string)> done) {
     (void)job; (void)workDir; done(false, "this engine cannot export");
   }
@@ -156,6 +257,8 @@ class Engine {
   virtual void recordStart(const std::string& tracksJson, const std::string& dir, std::function<void(bool, std::string)> done) {
     (void)tracksJson; (void)dir; done(false, "this engine cannot record");
   }
+  // the system's microphone permission: 1 allowed, 0 not asked yet (ask = the system asks now), -1 refused
+  virtual int microphone(bool ask) { (void)ask; return 1; }
   std::string recordInput;   // task NGP8: the input recordStart records from ("" = the default, "computer" = the computer's sound)
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
@@ -169,6 +272,9 @@ class Engine {
 std::unique_ptr<Engine> makeSimEngine();
 // tests: the test clock makes up meters (and scopes) for every track while it plays
 void setSimMeters(bool on);
+void setSimTakeSeconds(double s);  // the length of the test clock's recorded takes (1 s)
+// tests: what the test clock's measuring passes find (null = a tone per track)
+void setSimMeasure(std::function<void(const std::string& scene, double seconds, al::mm::Result&)> f);
 // The real engine when the program was built with it (FN_ENGINE), else the sim. argv0 = the program (plug-in scanner).
 using EngineFactory = std::unique_ptr<Engine> (*)();
 void setEngineFactory(EngineFactory f);

@@ -12,6 +12,8 @@
 #include <thread>
 
 #include "song/engine.h"
+#include "song/launcher.h"
+#include "pianoroll/sing.h"
 #include "plugins/plugins.h"
 #include "song/song.h"
 
@@ -109,6 +111,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < 600 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(50)); }
   std::string why;
   auto need = [&](bool c, const char* w) { if (!c) why += std::string(why.empty() ? "" : "; ") + w; };
+  const std::string loaded = res;  // the whole song; the parts below load others
   need(done && ok, "the scene loads");
   e->play(0);
   auto t0 = std::chrono::steady_clock::now();
@@ -147,6 +150,125 @@ int main(int argc, char** argv) {
     std::this_thread::sleep_for(std::chrono::milliseconds(700));
     need(num(e->statusJson(), "\"liveNodes\":") == 0, "it goes back when nothing is live");
   }
+  // the clip launcher: a slot takes over on its beat, sounds while the song's own clips are silent, and hands the track back
+  {
+    int ti = -1;
+    for (size_t i = 0; i < s.tracks.size() && ti < 0; ++i)
+      if (!s.tracks[i].bus && !s.tracks[i].mute) for (auto& c : s.tracks[i].clips) if (c.midi && c.notes.size() > 3 && c.len >= 4) { ti = (int)i; break; }
+    if (ti >= 0) {
+      const std::string tid = s.tracks[ti].id;
+      std::string from;
+      for (auto& c : s.tracks[ti].clips) if (c.midi && c.notes.size() > 3 && c.len >= 4) { from = c.id; break; }
+      auto num = [&](const char* k) { std::string st = e->statusJson(); size_t l = st.find("\"launch\":{"); l = l == std::string::npos ? l : st.find(k, l); return l == std::string::npos ? -1.0 : std::atof(st.c_str() + l + std::strlen(k)); };
+      const std::string sc = s.addScene("Launch check");
+      s.slotFromClip(from, sc, false);
+      s.setQuant(-1);  // the next beat
+      fn::song::Launcher L;
+      L.bind(&s, e.get());
+      L.transport = true;
+      e->play(0);
+      auto t1 = std::chrono::steady_clock::now();
+      auto now = [&] { return e->beat(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()); };
+      auto run = [&](double seconds, const std::function<bool()>& until) {
+        t1 = std::chrono::steady_clock::now();
+        float top = 0;
+        while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count() < seconds && !(until && until())) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(8));
+          e->poll();
+          L.update(now());
+          if (e->meters(m)) for (auto& [id, v] : m) if (id == tid) top = std::max(top, std::max(v.l, v.r));
+        }
+        return top;
+      };
+      run(0.3, nullptr);
+      const double refused = num("\"refused\":");
+      need(refused >= 0, "the engine counts launches");
+      need(L.launch(tid, sc, now()), "a slot launches");
+      need(!e->takeReload(), "the engine takes the launch while playing");
+      run(3, [&] { const auto* st = L.state(tid); return st && st->playing == sc; });
+      need(L.state(tid) && L.state(tid)->playing == sc, "it plays from its beat");
+      const float loud = run(60 / s.bpm * std::min(16.0, s.ses.slot(tid, sc)->len), nullptr);
+      need(loud > 0.001f, "the launched clip sounds");
+      need(num("\"refused\":") == refused && !e->takeReload(), "no launch is refused");
+      L.stop(tid, now());
+      run(3, [&] { const auto* st = L.state(tid); return st && st->playing.empty(); });
+      L.back(tid, now());
+      run(3, [&] { return !L.state(tid); });
+      need(!L.state(tid), "the track goes back to the song");
+      // an audio slot: a tone, whose own clip lies far behind the playhead
+      std::vector<float> tone(48000);
+      for (size_t i = 0; i < tone.size(); ++i) tone[i] = 0.4f * std::sin(float(i) * 0.0576f);
+      std::string aerr;
+      int at = -1;
+      const std::string buf = s.addAudio(tone, tone, 48000, aerr), clip = buf.empty() ? "" : s.addAudioClip(-1, buf, 400, "Tone", &at);
+      need(!clip.empty() && at >= 0, "an audio clip for the launcher");
+      if (!clip.empty() && at >= 0) {
+        const std::string aid = s.tracks[at].id;
+        need(s.slotFromClip(clip, sc, false), "an audio clip goes into a slot");
+        e->stop();
+        done = false;
+        s.writeAudio(dir + "/audio", aerr);
+        e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool o, std::string r) { done = true; ok = o; res = r; });
+        for (int i = 0; i < 200 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+        need(done && ok, "the scene with the audio track loads");
+        L.bind(&s, e.get());
+        L.transport = true;
+        e->play(0);
+        float heard = 0;
+        auto listen = [&](double seconds) {
+          auto a = std::chrono::steady_clock::now();
+          heard = 0;
+          while (std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count() < seconds) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+            e->poll();
+            L.update(now());
+            if (e->meters(m)) for (auto& [id, v] : m) if (id == aid) heard = std::max(heard, std::max(v.l, v.r));
+          }
+        };
+        listen(0.3);
+        need(heard < 0.001f, "the audio track is silent before the launch");
+        L.launch(aid, sc, now());
+        listen(1.5);
+        need(!e->takeReload(), "an audio slot is not refused");
+        need(heard > 0.05f, "the launched audio clip sounds");
+        L.back(aid, now());
+        // a Live page of one bar with the tone in its second half: it loops, sounds there and is silent before
+        e->stop();
+        L.reset();
+        L.transport = false;
+        need(s.copyToLive({clip}) == 1, "the tone goes to the Live page");
+        s.showLive(true);
+        s.setLiveBars(1);
+        const std::string onPage = s.tracks[at].clips.empty() ? "" : s.tracks[at].clips[0].id;
+        need(!onPage.empty() && s.setClipEdges(onPage, 2, 6, false), "it is on the page");
+        done = false;
+        e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool o, std::string r) { done = true; ok = o; res = r; });
+        for (int i = 0; i < 200 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+        need(done && ok, "the Live page loads");
+        e->setLoop(true, 0, s.liveBeats());
+        e->play(0);
+        float early = 0, late = 0;
+        int passes = 0;
+        double was = 0;
+        auto t1 = std::chrono::steady_clock::now();
+        while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count() < 2.5 * 4 * 60 / s.bpm) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(8));
+          e->poll();
+          const double b = now();
+          if (b < was - 1) ++passes;
+          was = b;
+          if (e->meters(m)) for (auto& [id, v] : m) if (id == aid) {
+            if (b > 1 && b < 1.8) early = std::max(early, std::max(v.l, v.r));
+            if (b > 2.4 && b < 3.8) late = std::max(late, std::max(v.l, v.r));
+          }
+        }
+        need(passes == 2, "the Live page loops");
+        need(late > 0.05f && early < late * 0.25f, "its clip sounds at its place on the page");
+        s.showLive(false);
+        e->setLoop(false, 0, 0);
+      }
+    }
+  }
   const double cpu = e->engineLoad();
   need(cpu > 0 && cpu < 1000, "the engine's load is measured");
   need(std::fabs(beat - want) < 0.25 * want + 0.5, "the playhead moves at the song's tempo");
@@ -181,10 +303,101 @@ int main(int argc, char** argv) {
     }
   }
   need(warped == 1 || audio == 0, "an audio clip was warped");
+  // task NTE: the note editor's wave ghost: one clip rendered in the background while the song stands; play never waits for it
+  {
+    int bt = -1, bc = -1;
+    for (int i = 0; i < (int)s.tracks.size() && bt < 0; ++i)
+      for (int k = 0; k < (int)s.tracks[i].clips.size(); ++k)
+        if (s.tracks[i].clips[k].midi && !s.tracks[i].clips[k].notes.empty() && !s.clipScene(i, k, 48000, "").empty()) { bt = i; bc = k; break; }
+    need(bt >= 0, "a clip to render alone");
+    if (bt >= 0) {
+      const fn::song::Clip& c = s.tracks[bt].clips[bc];
+      fn::song::Engine::BounceJob j;
+      j.scene = s.clipScene(bt, bc, 48000, "");
+      j.out = dir + "/ghost.wav";
+      j.from = c.start;
+      j.to = c.start + c.len;
+      j.background = true;
+      bool said = false, good = false;
+      std::string what;
+      auto go = [&] { said = good = false; e->bounce(j, dir, [&](bool o, std::string r) { said = true; good = o; what = r; }); };
+      auto wait = [&] { for (int i = 0; i < 1000 && !said; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); } };
+      go();
+      wait();
+      need(good && what.find("\"peak\":0,") == std::string::npos, "the clip alone is rendered and sounds");
+      if (!good) std::fprintf(stderr, "ghost: %s\n", what.c_str());
+      j.to = c.start + 4000;  // a long one: play comes in the middle
+      go();
+      std::this_thread::sleep_for(std::chrono::milliseconds(150));
+      e->play(4);
+      const auto p0 = std::chrono::steady_clock::now();
+      while (!e->playing() && std::chrono::steady_clock::now() - p0 < std::chrono::seconds(3)) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p0).count();
+      wait();
+      e->stop();
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+      e->play(4);
+      const auto p1 = std::chrono::steady_clock::now();
+      while (!e->playing() && std::chrono::steady_clock::now() - p1 < std::chrono::seconds(3)) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      const double ms1 = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p1).count();
+      need(e->playing() && ms < 100, "play starts at once and cancels it");
+      need(said && !good, "the cancelled render says so");
+      std::fprintf(stderr, "ghost: play after %.1f ms (%.1f without one), %s\n", ms, ms1, what.c_str());
+      go();
+      wait();
+      need(!good && e->playing(), "while the song plays it is refused, and the song goes on");
+      e->stop();
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+  }
+#if defined(__linux__)
+  // task NTE: the Sing window's microphone. The null device's input plays an A (440 Hz): heard, in blocks with the song's beat
+  {
+    setenv("AL_NULL_INPUT_TONE", "440", 1);
+    std::vector<float> x;
+    std::vector<fn::song::Engine::HearBlock> b;
+    auto hear = [&](bool on) {
+      bool said = false, good = false;
+      e->hear(on, "", [&](bool o, std::string) { said = true; good = o; });
+      for (int i = 0; i < 100 && !said; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+      return good;
+    };
+    need(hear(true), "the microphone opens");
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    double rate = e->hearTake(x, b);
+    need(rate == 48000 && x.size() > 4000 && !b.empty() && b.back().beat != b.back().beat, "it is heard while the song stands still, without a beat");
+    e->play(8);
+    const auto p0 = std::chrono::steady_clock::now();
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    x.clear(); b.clear();
+    e->hearTake(x, b);
+    const double now = 8 + std::chrono::duration<double>(std::chrono::steady_clock::now() - p0).count() * s.bpm / 60;
+    size_t n = 0;
+    for (auto& k : b) n += (size_t)k.frames;
+    need(n == x.size() && b.back().beat > 8 && std::fabs(b.back().beat - now) < 0.6, "while it plays each block carries the song's beat");
+    if (n != x.size() || !(std::fabs(b.back().beat - now) < 0.6)) std::fprintf(stderr, "hear: beat %.3f, expected about %.3f\n", b.back().beat, now);
+    fn::pr::Sing v;
+    int heard = -1;
+    v.onSound = [&](int p, float, bool on) { if (on) heard = p; };
+    v.start(rate);
+    size_t at = 0;
+    for (auto& k : b) { v.feed(x.data() + at, k.frames, k.beat); at += (size_t)k.frames; }
+    need(heard == 69, "Sing hears the A");
+    e->stop();
+    hear(false);
+    x.clear(); b.clear();
+    e->hearTake(x, b);
+    x.clear();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    e->hearTake(x, b);
+    need(x.empty(), "and it closes again");
+    unsetenv("AL_NULL_INPUT_TONE");
+  }
+#endif
   std::printf("{\"ok\":%s,\"why\":\"%s\",\"engine\":\"%s\",\"beat\":%.3f,\"expected\":%.3f,\"meterLines\":%d,\"tracksMetered\":%d,"
               "\"loudest\":%.4f,\"cpu\":%.1f,\"audioFiles\":%d,\"warpRenderMs\":%.0f,\"load\":%s}\n",
               why.empty() ? "true" : "false", why.c_str(), e->name().c_str(), beat, want, meterLines, known, loudest, cpu, audio, warpMs,
-              res.empty() ? "null" : ("{" + res + "}").c_str());
+              loaded.empty() ? "null" : ("{" + loaded + "}").c_str());
   e.reset();
   return why.empty() ? 0 : 1;
 }

@@ -1,0 +1,900 @@
+// Fortuan Native: the clip's right-click menu, headless: every entry of the old web app is there in the old order, and
+// every one does its work, by real pointer events on the open menu.
+//   fortuan_native_clip_menu_test --out DIR [--engine]   (exit 0 = every check passed; PNGs of the menus and windows go to
+// DIR; --engine, FN_ENGINE builds: the bounces and the played notes come from 421Thalamus)
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <thread>
+
+#include "arrange/arrange.h"
+#include "arrange/audio_bar.h"
+#include "core/app_core.h"
+#include "devices/catalog.h"
+#include "devices/song_link.h"
+#include "files/audio.h"
+#include "frame/frame.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "platform/fontmgr.h"
+#include "rest/audio_notes.h"
+#include "clipfx/dock.h"
+#include "clipfx/pipeline.h"
+#include "rest/clip_menu.h"
+#include "rest/pitch_bar.h"
+#include "rest/rest.h"
+#include "rest/rest_util.h"
+#include "song/engine.h"
+#include "song/song.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using fm::Value;
+
+namespace {
+int gFails = 0, gChecks = 0;
+void check(bool ok, const std::string& what) {
+  ++gChecks;
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+std::string gOut;
+bool gEngine = false;
+constexpr double kTau = 6.283185307179586;
+
+struct TestHost : Host {
+  std::string clip, dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string& s) override { clip = s; }
+  std::string clipboardText() override { return clip; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void saveFileDialog(const std::string& s, std::function<void(std::string)> done) override { done(dir + "/" + fs::path(s).filename().string()); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+// one decaying hit every `every` seconds
+std::vector<float> hits(double secs, double every) {
+  std::vector<float> o((size_t)(secs * 48000));
+  uint32_t r = 1;
+  for (double t = 0; t < secs - .05; t += every)
+    for (int i = 0; i < 1900; ++i) { r = r * 1664525u + 1013904223u; o[(size_t)(t * 48000) + i] = ((r >> 8) / 16777216.f - .5f) * 1.6f * std::exp(-i / 380.f); }
+  return o;
+}
+// notes with overtones, `each` seconds long; every entry is a chord
+std::vector<float> tones(const std::vector<std::vector<int>>& ns, double each) {
+  std::vector<float> o;
+  for (auto& n : ns)
+    for (int i = 0; i < (int)(each * 48000); ++i) {
+      double v = 0;
+      const double t = i / 48000.0;
+      for (int p : n) { const double f = 440 * std::pow(2, (p - 69) / 12.0); v += std::sin(kTau * f * t) + .4 * std::sin(2 * kTau * f * t) + .2 * std::sin(3 * kTau * f * t); }
+      o.push_back((float)(v * .22 / std::sqrt((double)n.size()) * std::min(1.0, t * 100) * std::min(1.0, (each - t) * 50)));
+    }
+  return o;
+}
+
+// a row of small choices or icons is called "one | two | three"
+std::vector<std::string> split(const std::string& d) {
+  std::vector<std::string> o;
+  size_t a = 0;
+  for (size_t b; (b = d.find(" | ", a)) != std::string::npos; a = b + 3) o.push_back(d.substr(a, b - a));
+  o.push_back(d.substr(a));
+  return o;
+}
+
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  ui::ArrangeScreen* A;
+  song::Song* S = nullptr;
+  std::string dir;
+  double now = 0;
+  int W = 1440, H = 1000, songs = 0;
+  explicit Rig(const std::string& d) : dir(d) {
+    fs::create_directories(d + "/settings");
+    host.dir = d + "/settings";
+    app = std::make_unique<AppCore>(host, 50, false);
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+    app->showArrangement(true);
+    A = app->arrangement();
+  }
+  // a fresh song for every group of checks: a beat (c1, c3), a tune (c2) with chords behind it (c4), notes (m1, m2)
+  void fresh() {
+    const std::string pluck = fm::json::toText(dev::newInst(*dev::Catalog::get().inst("pluck")));
+    const std::string text = R"({"bpm":120,"tracks":[
+      {"id":"t1","kind":"audio","name":"Beat","color":"#f72585","vol":0.8,"pan":0,"fx":[],"clips":[
+        {"id":"c1","name":"Loop","buf":"b1","start":0,"len":8,"off":0,"dur":4},{"id":"c3","name":"Loop","buf":"b1","start":8,"len":4,"off":2,"dur":4}]},
+      {"id":"t2","kind":"audio","name":"Tune","color":"#4cc9f0","vol":0.8,"pan":0,"fx":[],"clips":[
+        {"id":"c2","name":"Tune","buf":"b2","start":0,"len":8,"off":0,"dur":4},{"id":"c4","name":"Pads","buf":"b3","start":12,"len":8,"off":0,"dur":4}]},
+      {"id":"t3","kind":"inst","name":"Pluck","color":"#80ed99","vol":0.8,"pan":0,"fx":[],"inst":)" + pluck + R"(,"clips":[
+        {"id":"m1","name":"Notes","start":0,"len":4,"off":0,"notes":[{"s":0,"l":1.9,"p":57,"v":0.8},{"s":0,"l":1.9,"p":60,"v":0.8},{"s":0,"l":1.9,"p":64,"v":0.8},{"s":2.05,"l":1.5,"p":53,"v":0.8},{"s":2.05,"l":1.5,"p":57,"v":0.8},{"s":2.05,"l":1.5,"p":60,"v":0.8}]},
+        {"id":"m2","name":"Notes","start":8,"len":4,"off":0,"notes":[{"s":0,"l":1.9,"p":57,"v":0.8},{"s":0,"l":1.9,"p":60,"v":0.8},{"s":0,"l":1.9,"p":64,"v":0.8},{"s":2.05,"l":1.5,"p":53,"v":0.8},{"s":2.05,"l":1.5,"p":57,"v":0.8},{"s":2.05,"l":1.5,"p":60,"v":0.8}]}]}]})";
+    Value v;
+    std::string err;
+    if (!fm::json::read(text, v, err)) { check(false, "the test song reads: " + err); return; }
+    closeAll();
+    auto s = std::make_unique<song::Song>();
+    s->openValue(v, "clip menu test " + std::to_string(++songs));
+    s->writeAudio(dir + "/audio" + std::to_string(songs), err);  // the song's audio folder
+    for (auto& [id, x] : std::vector<std::pair<std::string, std::vector<float>>>{{"b1", hits(4, .5)}, {"b2", tones({{60}, {64}, {67}, {72}}, 1)}, {"b3", tones({{57, 60, 64}, {53, 57, 60}}, 2)}})
+      if (s->addAudioAs(id, x, x, 48000, err).empty()) check(false, "the test audio: " + err);
+    A->openSong(std::move(s));
+    S = A->song();
+    settle();
+  }
+  void closeAll() { while (!app->ui().layers().empty()) { app->ui().closeLayer(app->ui().layers().back()); frame(); } }
+  void frame(double dt = 1 / 60.0) {
+    now += dt;
+    if (!app->needsFrame(now)) return;
+    app->draw(surf->getCanvas(), W, H, 1, now);
+    app->frameDone({2.0, -1, dt * 1000});
+  }
+  void settle(double s = .3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  bool until(const std::function<bool()>& f, double secs = 20) {
+    for (int i = 0; i < secs * 200; ++i) { if (f()) return true; frame(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+    return f();
+  }
+  void shot(const std::string& name) {
+    settle(.2);
+    app->draw(surf->getCanvas(), W, H, 1, now, true);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f((gOut + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
+  static ui::View* find(ui::View* v, const std::string& t) {
+    if (v->hidden()) return nullptr;
+    if (v->describe() == t) return v;
+    for (auto& k : v->children()) if (ui::View* f = find(k.get(), t)) return f;
+    return nullptr;
+  }
+  ui::View* findTop(const std::string& t) {
+    auto ls = app->ui().layers();
+    for (auto it = ls.rbegin(); it != ls.rend(); ++it) if (ui::View* f = find(*it, t)) return f;
+    return nullptr;
+  }
+  void at(PointerEvent::Kind k, float x, float y, int button = 0, int clicks = 1, uint32_t mods = 0) { app->pointer({k, x, y, button, clicks, mods}); }
+  void clickAt(float x, float y, int button = 0, int clicks = 1) {
+    at(PointerEvent::Move, x, y);
+    at(PointerEvent::Down, x, y, button, clicks);
+    at(PointerEvent::Up, x, y, button, clicks);
+    frame();
+  }
+  bool click(const std::string& t) {
+    ui::View* v = findTop(t);
+    if (!v && !app->ui().layers().empty())  // a chip: drawn in its row, which knows its place by the letters of the labels
+      for (auto& row : app->ui().layers().back()->children()) {
+        const auto ks = split(row->describe());
+        float x = 12;
+        for (size_t i = 0; ks.size() > 1 && i < ks.size(); ++i) {
+          size_t n = 0;
+          for (unsigned char ch : ks[i]) n += (ch & 0xC0) != 0x80;
+          if (ks[i] == t) { clickAt(row->winRect().left() + x + 8, row->winRect().centerY()); return true; }
+          x += 16 + n * 6.6f + 4;
+        }
+      }
+    if (!v) { check(false, "no \"" + t + "\" to click"); return false; }
+    const SkRect r = v->winRect();
+    clickAt(r.centerX(), r.centerY());
+    return true;
+  }
+  const song::Clip* clip(const std::string& id, int* track = nullptr) {
+    int t, c;
+    if (!S->findClip(id, t, c)) return nullptr;
+    if (track) *track = t;
+    return &S->tracks[t].clips[c];
+  }
+  void menu(const std::string& id) {
+    int t = 0;
+    const song::Clip* c = clip(id, &t);
+    app->ui().closeLayersAbove(nullptr);
+    settle(.1);
+    const SkRect r = A->timeline()->winRect();
+    clickAt(r.left() + (float)((c->start + c->len * .4 - A->view().x0) * A->view().ppb), r.top() + A->rowTop(t) - A->view().y0 + 8, 1);
+    settle(.1);
+  }
+  // "Entry" or "List > Entry", on clip `id`
+  bool run(const std::string& id, const std::string& path, bool keepSelection = false) {
+    if (!keepSelection) A->select({id}, false);
+    menu(id);
+    const size_t gt = path.find(" > ");
+    if (gt != std::string::npos) {
+      ui::View* v = findTop(path.substr(0, gt));
+      if (!v) { check(false, "no list \"" + path.substr(0, gt) + "\""); return false; }
+      const SkRect r = v->winRect();
+      at(PointerEvent::Move, r.centerX(), r.centerY());
+      settle(.1);
+      return click(path.substr(gt + 3));
+    }
+    return click(path);
+  }
+  Value val(const std::string& id) { return S->clipValue(id); }
+  bool wait() { return until([&] { return rest::pendingBounces() == 0; }); }
+};
+
+std::vector<std::string> labels(ui::View* menu) {
+  std::vector<std::string> o;
+  for (auto& r : menu->children()) {
+    const std::string d = r->describe();
+    if (d == "-") continue;
+    if (d.find(" | ") == std::string::npos) { o.push_back(d); continue; }
+    for (auto& k : split(d)) o.push_back("[" + k + "]");
+  }
+  return o;
+}
+void sameList(const std::vector<std::string>& got, const std::vector<std::string>& want, const std::string& what) {
+  size_t i = 0;
+  while (i < want.size() && i < got.size() && got[i] == want[i]) ++i;
+  check(i == want.size(), what + (i == want.size() ? "" : ": entry " + std::to_string(i + 1) + " is \"" + (i < got.size() ? got[i] : "nothing") + "\", the old app had \"" + want[i] + "\""));
+  for (size_t k = want.size(); k < got.size(); ++k) std::printf("     after the old entries: %s\n", got[k].c_str());
+}
+
+void testNotes() {
+  auto H = [](const std::vector<float>& x, double len) { return rest::hear({x}, 48000, .5, len); };
+  rest::A2mSettings p;
+  auto n = rest::audioNotes(H(tones({{60}, {64}, {67}, {72}}, 1), 8), p);
+  bool ok = n.size() == 4;
+  const int want[] = {60, 64, 67, 72};
+  for (size_t i = 0; ok && i < 4; ++i) ok = n[i].p == want[i] && std::fabs(n[i].s - 2.0 * i) < .26;
+  std::string got;
+  for (auto& x : n) got += std::to_string(x.p) + "@" + std::to_string(x.s).substr(0, 4) + " ";
+  check(ok, "Convert to MIDI, melody: C E G C, one every two beats (" + got + ")");
+  p.mode = "chords";
+  n = rest::audioNotes(H(tones({{57, 60, 64}, {53, 57, 60}}, 2), 8), p);
+  int a = 0, f = 0;
+  for (auto& x : n) { if (x.s < 3 && (x.p == 57 || x.p == 60 || x.p == 64)) ++a; if (x.s >= 3 && (x.p == 53 || x.p == 57 || x.p == 60)) ++f; }
+  check(a >= 3 && f >= 2, "chords: A minor, then F (" + std::to_string(n.size()) + " notes)");
+  p.mode = "drums";
+  n = rest::audioNotes(H(hits(4, .5), 8), p);
+  check(n.size() == 8, "drums: 8 hits (" + std::to_string(n.size()) + ")");
+  const double bpm = rest::guessBpm(hits(8, .5), 48000);
+  check(std::fabs(bpm - 120) < 1.5, "the tempo of a beat with a hit every half second is 120 (" + std::to_string(bpm) + ")");
+}
+
+void testMenus(Rig& R) {
+  R.fresh();
+  R.A->select({"m1"}, false);
+  R.menu("m1");
+  if (R.app->ui().layers().empty()) { check(false, "a right-click on the clip opens its menu"); return; }
+  sameList(labels(R.app->ui().layers().back()), {"Notes · MIDI clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Open in piano roll", "Make step sequencer clip",
+    "Chords from this clip → chord lane", "Duplicate as linked copy", "Link with its 1 copy", "Quantize notes (1/16)", "Transpose +1 octave", "Transpose −1 octave", "Bounce to audio",
+    "Export as MIDI file…", "Pitch bend range: 2 semitones", "Copy", "Copy to Live", "Cut", "Paste at playhead", "Automation editor…", "Show envelope"}, "the MIDI clip's menu has every old entry in the old order");
+  R.shot("menu_midi");
+  R.A->select({"c1"}, false);
+  R.menu("c1");
+  sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Chords from this clip → chord lane", "Duplicate as linked copy",
+    "Warp", "Warp markers and quantize", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce in place", "Pitch on the clip", "Normalize", "Reverse",
+    "Remove fades", "Crossfade with next clip", "Crossfade (linear)", "Glue 2 clips into one", "Reset clip gain", "Copy", "Copy to Live", "Cut", "Paste at playhead", "Automation editor…", "Show envelope"},
+    "the audio clip's menu has every old entry in the old order");
+  R.shot("menu_audio");
+  auto open = [&](const char* list, const char* pic) {
+    const SkRect r = R.findTop(list)->winRect();
+    R.at(PointerEvent::Move, r.centerX(), r.centerY());
+    R.settle(.1);
+    if (pic) R.shot(pic);
+    return labels(R.app->ui().layers().back());
+  };
+  sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in the arrangement", "Reset warp markers", "Warp mode", "[Auto]", "[Beats]", "[Complex]", "[Re-Pitch]", "[Tones]", "[Texture]", "[Smooth]",
+    "Find the hits (warp markers on transients)", "Quantize audio: pull the hits onto the grid", "[1/4]", "[1/8]", "[1/16]", "[1/32]", "[1/4 · 50%]", "[1/8 · 50%]", "[1/16 · 50%]"}, "the Warp list");
+  sameList(open("Edit audio", "menu_edit"), {"Strip silence…", "Split at hits", "Crop", "Crop to clip", "Crop to selection"}, "the Edit audio list");
+  sameList(open("Normalize", nullptr), {"Peak to −1 dBFS", "Peak to 0 dBFS", "Peak to −3 dBFS", "Peak to −6 dBFS"}, "the Normalize list");
+  // no label wraps onto a second line: every row is one line high
+  R.menu("m1");
+  bool one = true;
+  for (auto& r : R.app->ui().layers().back()->children()) if (r->describe() == "Make step sequencer clip") for (auto& k : r->children()) one &= k->bounds().height() < 22 && k->bounds().width() > 100;
+  check(one, "\"Make step sequencer clip\" is on one line");
+}
+
+void testMidi(Rig& R) {
+  song::Song*& S = R.S;
+  R.fresh();
+  R.run("m1", "Link with its 1 copy");
+  check(R.val("m1").get("link").isStr() && R.val("m1").get("link").str() == R.val("m2").get("link").str(), "Link with its copy");
+  R.run("m1", "Select linked copies");
+  check(R.A->selected().size() == 2, "Select linked copies");
+  R.run("m1", "Make unique");
+  check(!R.val("m1").get("link").isStr(), "Make unique");
+  R.run("m1", "Transpose +1 octave");
+  check(S->clipNotes("m1")[0].p == 69, "Transpose +1 octave");
+  R.run("m1", "Transpose −1 octave");
+  check(S->clipNotes("m1")[0].p == 57, "Transpose -1 octave");
+  R.run("m1", "Quantize notes (1/16)");
+  check(std::fabs(S->clipNotes("m1").back().s - 2) < 1e-6, "Quantize notes: 2.05 goes to 2");
+  R.run("m1", "Pitch bend range: 2 semitones");
+  check(R.val("m1").get("pbr").num() == 7, "Pitch bend range: 2 becomes 7");
+  R.menu("m1");
+  check(R.findTop("Pitch bend range: 7 semitones"), "and the menu says so");
+  R.run("m1", "Chords from this clip → chord lane");
+  R.until([&] { return S->value().get("chords").size() > 0; }, 5);
+  check(S->value().get("chords").size() == 1, "Chords from this clip: one chord for its bar, on the chord lane (" + std::to_string(S->value().get("chords").size()) + ")");
+  R.run("m1", "Make step sequencer clip");
+  check(R.val("m1").get("steps").isObj() || R.val("m1").get("seq").isObj() || R.val("m1").get("step").isObj(), "Make step sequencer clip: " + fm::json::toText(R.val("m1")).substr(0, 200));
+  R.fresh();
+  R.run("m1", "Export as MIDI file…");
+  bool mid = false;
+  for (auto& f : fs::directory_iterator(R.host.dir)) mid |= f.path().extension() == ".mid";
+  check(mid, "Export as MIDI file");
+  R.run("m1", "Automation editor…");
+  R.settle();
+  check(!R.app->ui().layers().empty(), "Automation editor opens");
+  R.closeAll();
+  R.fresh();
+  R.run("m1", "Show envelope > Envelope: Volume");
+  check(!S->tracks[2].lanes.empty(), "Show envelope: Volume");
+  R.run("m1", "Open in piano roll");
+  R.settle(.6);
+  R.shot("open_piano_roll");
+  R.fresh();
+  R.run("m1", "Bounce to audio");
+  R.settle();
+  check(R.findTop("Bounce to audio"), "Bounce to audio opens its window");
+  R.wait();
+  R.shot("window_bounce");
+  const size_t tr = S->tracks.size();
+  R.click("New track below");
+  R.settle();
+  check(S->tracks.size() == tr + 1 && S->tracks[3].kind == "audio" && S->tracks[3].name == "Pluck bounce" && S->tracks[3].clips.size() == 1 && S->tracks[3].clips[0].name == "Notes bounce", "Bounce to audio: a new audio track right below with the clip");
+  check(R.clip("m1")->mute, "and the MIDI clip is muted");
+  if (S->tracks.size() == tr + 1) check(S->tracks[3].clips[0].len > 3.9, "the bounce is as long as the clip (" + std::to_string(S->tracks[3].clips[0].len) + " beats)");
+  S->undo();
+  check(S->tracks.size() == tr && !R.clip("m1")->mute, "one undo takes it all back");
+  R.fresh();
+  R.run("m1", "Bounce to audio");
+  R.wait();
+  R.settle();
+  if (ui::View* w = R.findTop("Bounce to audio")) {  // drag the clip picture onto the Tune track, beat 30
+    ui::View* pic = nullptr;
+    std::function<void(ui::View*)> walk = [&](ui::View* v) { for (auto& k : v->children()) { if (!pic && std::fabs(k->bounds().height() - 110) < 1) pic = k.get(); walk(k.get()); } };
+    walk(w);
+    const SkRect t = R.A->timeline()->winRect(), p = pic->winRect();
+    const float x = t.left() + (float)((9.5 - R.A->view().x0) * R.A->view().ppb), y = t.top() + R.A->rowTop(1) - R.A->view().y0 + 20;
+    R.at(PointerEvent::Move, p.centerX(), p.centerY());
+    R.at(PointerEvent::Down, p.centerX(), p.centerY());
+    R.at(PointerEvent::Move, x, y);
+    R.at(PointerEvent::Up, x, y);
+    R.settle();
+    check(S->tracks[1].clips.size() == 3, "Bounce to audio: the clip dragged onto another audio track lands there");
+  }
+}
+
+double peak(song::Song* S, const std::string& buf) {
+  files::Pcm a;
+  std::string err;
+  if (!files::readAudio(S->wavPath(buf), a, err)) return -1;
+  float m = 0;
+  for (float v : a.L) m = std::max(m, std::fabs(v));
+  return m;
+}
+
+void testAudio(Rig& R) {
+  song::Song*& S = R.S;
+  R.fresh();
+  R.run("c1", "Warp");
+  R.settle();
+  check(R.clip("c1")->warpOn && R.A->tool == ui::ArrangeScreen::Tool::Warp && R.A->warpClip == "c1", "Warp: on, and the warp view is open in the clip");
+  R.shot("warp_on");
+  R.run("c1", "Warp");
+  check(!R.clip("c1")->warpOn && R.A->tool != ui::ArrangeScreen::Tool::Warp, "Warp again: off");
+  R.run("c1", "Warp markers and quantize > Warp in the arrangement");
+  check(R.clip("c1")->warpOn && R.A->tool == ui::ArrangeScreen::Tool::Warp, "Warp in the arrangement");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  for (auto [l, k] : {std::pair{"Complex", "cx"}, {"Tones", "ton"}, {"Texture", "tex"}, {"Re-Pitch", "pitch"}, {"Beats", "beats"}}) {
+    R.run("c1", std::string("Warp markers and quantize > ") + l);
+    check(R.clip("c1")->warpMode == k, std::string("Warp mode ") + l);
+    if (std::string(k) == "cx") {
+      R.run("c1", "Warp markers and quantize > High");
+      check(R.val("c1").get("warp").get("q").isStr() && R.clip("c1")->warpQ == "h", "Complex quality High");
+    }
+  }
+  R.run("c1", "Warp markers and quantize > Auto");
+  check(R.val("c1").get("warp").get("au").isNum(), "Warp mode Auto");
+  R.run("c1", "Warp markers and quantize > Find the hits (warp markers on transients)");
+  check(R.clip("c1")->warp.size() >= 8, "Find the hits: " + std::to_string(R.clip("c1")->warp.size()) + " markers");
+  R.run("c1", "Warp markers and quantize > Reset warp markers");
+  check(R.clip("c1")->warp.size() == 2, "Reset warp markers");
+  // the hits lie on whole beats; moved 0.1 beat late by the clip's own start, then pulled onto the grid
+  S->editClip("c1", "x", [](Value& v) { v = fm::objWith(v, fm::key("start"), Value::num(.1)); return true; });
+  R.run("c1", "Warp markers and quantize > 1/4");
+  {
+    const song::Clip* c = R.clip("c1");
+    double worst = 0;
+    int n = 0;
+    for (size_t i = 1; i + 1 < c->warp.size(); ++i) { const double b = c->start + c->warp[i].b - c->off; worst = std::max(worst, std::fabs(b - std::round(b))); ++n; }
+    check(n >= 6 && worst < .02, "Quantize audio 1/4: the hits sit on the beats (" + std::to_string(n) + " hits, worst " + std::to_string(worst) + ")");
+  }
+  R.fresh();
+  S->setBpm(100);
+  R.A->edited();
+  R.menu("c1");
+  {
+    const SkRect r = R.findTop("Warp markers and quantize")->winRect();
+    R.at(PointerEvent::Move, r.centerX(), r.centerY());
+    R.settle(.1);
+    std::string beats, tempo;
+    for (auto& l : labels(R.app->ui().layers().back())) { if (l.rfind("Warp to beats", 0) == 0) beats = l; if (l.rfind("Warp to tempo", 0) == 0) tempo = l; }
+    check(beats == "Warp to beats (120 BPM)" && !tempo.empty(), "the recording's own tempo is in the menu: " + beats);
+    if (!tempo.empty()) R.click(tempo);
+    const song::Clip* c = R.clip("c1");
+    check(c->warpOn && c->warp.size() == 2 && std::fabs((c->warp[1].b - c->warp[0].b) / (c->warp[1].s - c->warp[0].s) - 2) < .03, "Warp to tempo only: 2 beats a second of the recording");
+  }
+  R.fresh();
+  R.run("c1", "Reverse");
+  R.settle();
+  check(R.val("c1").get("buf").str() != "b1" || R.val("c1").get("cd").get("rev").isBool(), "Reverse");
+  R.fresh();
+  R.run("c2", "Normalize > Peak to −6 dBFS");
+  R.settle();
+  {
+    const song::Clip* c = R.clip("c2");
+    const double p = 20 * std::log10(peak(S, c->buf)) + c->gain;
+    check(std::fabs(p + 6) < .2, "Normalize to -6 dBFS: peak " + std::to_string(p) + " dB");
+  }
+  S->setClipGain("c2", -5);
+  R.run("c2", "Reset clip gain");
+  check(R.clip("c2")->gain == 0, "Reset clip gain");
+  R.fresh();
+  R.run("c1", "Crossfade with next clip");
+  {
+    const song::Clip *a = R.clip("c1"), *b = R.clip("c3");
+    check(a->start + a->len > b->start - 1e-6 && (a->fo > 0 || b->fi > 0), "Crossfade with the next clip: " + fm::json::toText(R.val("c1")).substr(0, 260));
+  }
+  R.run("c1", "Remove fades");
+  check(R.clip("c1")->fo == 0, "Remove fades");
+  R.fresh();
+  R.run("c3", "Edit audio > Crop to clip");
+  R.settle();
+  check(R.clip("c3")->off == 0 && R.clip("c3")->dur < 2.1 && R.val("c3").get("buf").str() != "b1", "Crop to clip: new audio of 2 s");
+  S->setLoop(true, 2, 4);
+  R.run("c1", "Edit audio > Crop to selection");
+  R.settle();
+  check(std::fabs(R.clip("c1")->start - 2) < 1e-6 && std::fabs(R.clip("c1")->len - 2) < 1e-6, "Crop to selection: only the loop range is left");
+  R.fresh();
+  R.run("c1", "Edit audio > Split at hits");
+  check(S->tracks[0].clips.size() >= 8, "Split at hits: " + std::to_string(S->tracks[0].clips.size()) + " clips");
+  R.fresh();
+  R.run("c1", "Edit audio > Strip silence…");
+  check(R.findTop("Strip silence"), "Strip silence opens");
+  R.fresh();
+  R.A->select({"c1", "c3"}, false);
+  R.run("c1", "Consolidate", true);
+  R.wait();
+  R.settle();
+  check(S->tracks[0].clips.size() == 1 && std::fabs(S->tracks[0].clips[0].len - 12) < .01, "Consolidate: one clip of 12 beats");
+  R.fresh();
+  R.run("c1", "Bounce in place");
+  R.wait();
+  R.settle();
+  check(S->tracks.size() == 4 && S->tracks[1].kind == "audio" && S->tracks[1].clips.size() == 1 && R.clip("c1")->mute, "Bounce in place: new audio on a track right below, the original muted");
+  if (gEngine && S->tracks.size() == 4) {
+    const double p = peak(S, S->tracks[1].clips[0].buf), q = peak(S, "b1");
+    check(std::fabs(p / q - 1) < .05, "and it sounds as loud as the recording (" + std::to_string(p / q) + ")");
+  }
+  R.fresh();
+  R.run("c1", "Glue 2 clips into one");
+  R.wait();
+  R.settle();
+  check(S->tracks[0].clips.size() == 1, "Glue");
+  R.fresh();
+  R.run("c4", "Chords from this clip → chord lane");
+  R.until([&] { return S->value().get("chords").size() > 0; }, 10);
+  {
+    const Value ch = S->value().get("chords");
+    check(ch.size() >= 2 && ch.at(0).get("r").num() == 9 && ch.at(ch.size() - 1).get("r").num() == 5, "Chords from audio: " + fm::json::toText(ch).substr(0, 300));
+  }
+  R.run("c2", "Pitch on the clip");
+  R.settle();
+  check(R.A->editingIn("c2"), "Pitch on the clip");
+  R.A->inClip->close();
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.run("c2", "Find similar samples");
+  R.settle();
+  check(!R.app->ui().layers().empty(), "Find similar samples opens the Sample browser");
+  R.shot("similar");
+  R.closeAll();
+  R.run("c1", "Split into stems…");
+  R.settle();
+  check(!R.app->ui().layers().empty(), "Split into stems opens");
+}
+
+void testShared(Rig& R) {
+  song::Song*& S = R.S;
+  R.fresh();
+  R.run("c1", "Mute");
+  check(R.clip("c1")->mute, "Mute");
+  R.run("c1", "Mute");
+  check(!R.clip("c1")->mute, "Mute again: plays");
+  R.A->locate(2);
+  R.run("c2", "Split");
+  check(S->tracks[1].clips.size() == 3, "Split at the playhead");
+  R.run("c4", "Duplicate");
+  check(S->tracks[1].clips.size() == 4, "Duplicate");
+  R.run("c4", "Delete");
+  check(!R.clip("c4"), "Delete");
+  R.run("c1", "Duplicate as linked copy");
+  check(R.val("c1").get("link").isStr(), "Duplicate as linked copy");
+  R.fresh();
+  R.run("c2", "Copy");
+  R.A->locate(24);
+  R.run("c2", "Paste at playhead");
+  check(S->tracks[1].clips.size() == 3, "Copy, then Paste at playhead");
+  R.run("c2", "Cut");
+  check(!R.clip("c2"), "Cut");
+  R.run("c1", "Copy to Live");
+  check(R.clip("c1") && fm::json::toText(S->value()).find("\"ses\"") != std::string::npos, "Copy to Live: the clip stays, a copy is in Live");
+  R.run("c1", "Rename");
+  R.settle();
+  R.shot("rename");
+}
+
+void testWindows(Rig& R) {
+  song::Song*& S = R.S;
+  R.fresh();
+  R.run("c2", "Convert to MIDI…");
+  R.settle();
+  check(R.findTop("Convert to MIDI"), "Convert to MIDI opens");
+  check(R.until([&] { return R.findTop("4 notes") != nullptr; }, 20), "and hears 4 notes");
+  R.shot("window_midi");
+  const int pv = R.A->engine().previewsPlayed;
+  R.click("▶ MIDI");
+  R.wait();
+  R.until([&] { return R.A->engine().previewsPlayed > pv; }, 3);
+  check(R.A->engine().previewsPlayed > pv, "▶ MIDI plays the notes");
+  R.click("Create MIDI clip");
+  R.settle();
+  check(S->tracks.size() == 4 && S->tracks[2].kind == "inst" && S->tracks[2].name == "Tune (MIDI)" && S->tracks[2].clips.size() == 1, "Create MIDI clip: an instrument track right below the audio");
+  if (S->tracks.size() == 4 && S->tracks[2].clips.size() == 1) check(S->clipNotes(S->tracks[2].clips[0].id).size() == 4, "with the 4 notes");
+  S->undo();
+  check(S->tracks.size() == 3, "one undo takes it back");
+  for (bool pads : {false, true}) {
+    R.fresh();
+    R.run("c1", "Slice…");
+    R.settle();
+    check(R.findTop("8 slices"), "Slice finds the 8 hits");
+    if (!pads) R.shot("window_slice");
+    R.click(pads ? "To pads" : "To Sampler");
+    R.settle();
+    const bool made = S->tracks.size() == 4;
+    check(made && S->tracks[1].name == "Loop slices" && S->tracks[1].clips.size() == 1, pads ? "To pads: a drum kit right below" : "To Sampler: a Sampler right below");
+    if (!made) continue;
+    const Value inst = S->trackValue(1).get("inst");
+    if (pads) check(inst.get("pads").size() == 16 && inst.get("pads").at(7).get("type").str() == "smp" && inst.get("pads").at(8).get("type").str() == "off", "8 pads hold a slice");
+    else check(inst.get("npz").size() == 8 && inst.get("npz").at(7).get("root").num() == 43, "8 slices on the keys from C3 up");
+    check(S->clipNotes(S->tracks[1].clips[0].id).size() == 8, "and a clip that plays them in order");
+    if (gEngine) {  // the slices in order sound like the recording
+      files::Pcm got;
+      bool done = false;
+      song::Song::BouncePart part;
+      part.tracks = {S->tracks[1].id};
+      part.level = false;
+      rest::renderPart(*R.app, part, 0, 8, 0, [&](files::Pcm a) { got = std::move(a); done = true; }, [&] { done = true; });
+      R.until([&] { return done; });
+      int heard = 0;
+      for (int k = 0; k < 8 && got.sr > 0; ++k) { float m = 0; for (int i = 0; i < 4000; ++i) { const size_t q = (size_t)(k * .5 * got.sr) + i; if (q < got.L.size()) m = std::max(m, std::fabs(got.L[q])); } heard += m > .05f; }
+      check(heard == 8, "421Thalamus plays all 8 slices (" + std::to_string(heard) + ")");
+    }
+  }
+}
+// files from outside: the "Add audio" window, below the last track, tempo, several files, notes and stems
+void testAddAudio(Rig& R) {
+  R.fresh();
+  std::string err;
+  const std::string beat = gOut + "/my beat.wav", tune = gOut + "/my tune.wav";
+  files::Pcm a, b;
+  a.L = hits(8, 60.0 / 140); a.sr = 48000;
+  b.L = tones({{60}, {64}, {67}, {72}}, 1); b.R = b.L; b.sr = 48000;
+  check(files::writeAudio(beat, a, {}, err) && files::writeAudio(tune, b, {}, err), "test files " + err);
+  const double g = rest::guessBpm(a.L, a.sr);
+  check(std::fabs(g - 140) <= 1, "the tempo of a beat at 140 BPM is heard (" + std::to_string(g) + ")");
+  auto below = [&](std::vector<std::string> p, double at) {
+    const SkRect r = R.A->timeline()->winRect();
+    const int last = (int)R.S->tracks.size() - 1;
+    const float x = r.left() + (float)((at - R.A->view().x0) * R.A->view().ppb), y = r.bottom() - 6;
+    check(y > r.top() + R.A->rowTop(last) + R.A->rowHeight(last) - R.A->view().y0, "there is room under the tracks");
+    R.app->filesDropped(p, x * R.app->ui().zoom(), y * R.app->ui().zoom());
+    R.settle();
+  };
+  const size_t n0 = R.S->tracks.size();
+  below({beat}, 8);
+  check(R.findTop("Add audio") && R.S->tracks.size() == n0, "a dropped file asks first");
+  R.shot("add-audio");
+  R.click("Cancel");
+  R.settle();
+  check(!R.findTop("Add audio") && R.S->tracks.size() == n0, "Cancel adds nothing");
+  below({beat}, 8);
+  if (ui::View* w = R.findTop("Add audio")) {  // the tempo switch: off, the song has clips
+    std::function<ui::Toggle*(ui::View*)> tog = [&](ui::View* v) -> ui::Toggle* {  // it stands before its text
+      for (auto& k : v->children()) {
+        if (k->describe().rfind("Set the project tempo to", 0) == 0) return static_cast<ui::Toggle*>(v->children()[0].get());
+        if (auto* t = tog(k.get())) return t;
+      }
+      return nullptr;
+    };
+    ui::Toggle* t = tog(w);
+    check(t && !t->on(), "it offers the file's tempo, off because the song has clips");
+    if (t) { const SkRect r = t->winRect(); R.clickAt(r.centerX(), r.centerY()); }
+  }
+  const size_t steps = R.S->history().undoSteps().size();
+  R.click("Continue");
+  R.settle();
+  const song::Track* T = &R.S->tracks.back();
+  check(R.S->tracks.size() == n0 + 1 && T->kind == "audio" && T->clips.size() == 1 && std::fabs(T->clips[0].start - 8) < .6 && T->clips[0].name == "my beat",
+        "below the last track: a new audio track with the clip where it was dropped");
+  check(std::fabs(R.S->bpm - g) < 1e-6 && T->clips.size() == 1 && std::fabs(T->clips[0].len - 8 * g / 60) < .05, "the song takes over the tempo and the clip has its length in it");
+  check(R.S->history().undoSteps().size() == steps + 1, "one undo step");
+  R.S->undo();
+  R.A->edited(true);
+  R.settle();
+  check(R.S->tracks.size() == n0 && std::fabs(R.S->bpm - 120) < 1e-6, "Undo takes the track and the tempo back");
+  below({beat, tune, beat}, 4);
+  R.app->ui().key({true, false, Key::Enter, 0});
+  R.settle();
+  T = &R.S->tracks.back();
+  bool chain = R.S->tracks.size() == n0 + 1 && T->clips.size() == 3;
+  for (size_t i = 1; chain && i < 3; ++i) chain = std::fabs(T->clips[i].start - T->clips[i - 1].start - T->clips[i - 1].len) < 1e-6;
+  check(chain && !R.findTop("Add audio"), "three files at once: asked once, one after the other on one track");
+  below({tune}, 4);
+  R.click("Convert to MIDI");
+  R.shot("add-audio-midi");
+  R.click("Continue");
+  R.settle();
+  check(R.S->tracks.back().clips.size() == 1 && rest::findSheet("a2m"), "Convert to MIDI adds the clip and opens its window");
+  R.closeAll();
+  below({tune}, 4);
+  R.click("Split into stems");
+  R.click("Continue");
+  R.settle();
+  check(R.app->ui().layers().size() >= 1 && !R.findTop("Add audio"), "Split into stems adds the clip and opens the splitter");
+  R.shot("add-audio-stems");
+  R.closeAll();
+  below({gOut + "/not there.wav"}, 4);
+  check(!R.findTop("Add audio"), "a file that cannot be read asks nothing");
+}
+
+
+// a double-click on an audio clip: the editor inside the clip with its round bar
+void testEditor(Rig& R) {
+  song::Song*& S = R.S;
+  R.fresh();
+  ui::AudioBar* B = R.A->audioBar();
+  auto press = [&](const char* t, int button = 0) {
+    ui::View* v = Rig::find(B, t);
+    if (!v) { check(false, std::string("no button \"") + t + "\" on the bar"); return; }
+    R.clickAt(v->winRect().centerX(), v->winRect().centerY(), button);
+    R.settle();
+  };
+  auto spot = [&](const std::string& id, double part) {
+    int t = 0;
+    const song::Clip* c = R.clip(id, &t);
+    const SkRect r = R.A->timeline()->winRect();
+    return SkPoint{r.left() + (float)((c->start + c->len * part - R.A->view().x0) * R.A->view().ppb), r.top() + R.A->rowTop(t) - R.A->view().y0 + R.A->rowHeight(t) * .6f};
+  };
+  auto twice = [&](const std::string& id) { const SkPoint p = spot(id, .4); R.clickAt(p.x(), p.y()); R.clickAt(p.x(), p.y(), 0, 2); R.settle(); };
+  const ui::ArrView was = R.A->view();
+  const float row = R.A->rowHeight(1);
+  twice("c2");
+  check(B->clipId() == "c2" && !B->hidden(), "a double-click on an audio clip opens it in place");
+  const double w = R.clip("c2")->len * R.A->view().ppb / R.A->timelineWidth();
+  check(w > .7 && w < .85 && R.A->rowHeight(1) > row * 1.5f, "the clip fills most of the width and its track is tall (" + std::to_string(w) + ", " + std::to_string(R.A->rowHeight(1)) + ")");
+  bool on = false;
+  double a = 0, b = 0;
+  R.A->loopNow(on, a, b);
+  check(on && a == 0 && b == 8 && !S->loopOn, "the loop is on the clip, the song's own loop stays as it was");
+  std::string all;
+  for (const char* t : {"Tune", "Split into stems", "Convert to MIDI", "Slice", "Find similar samples", "Edit audio", "Bounce in place", "Normalize", "Reverse", "Warp"}) {
+    ui::View* v = Rig::find(B, t);
+    if (!v || v->winRect().right() > B->winRect().right() || v->winRect().left() < B->winRect().left()) all += std::string(t) + " ";
+  }
+  check(all.empty(), "the bar has every old button, inside its edges " + all);
+  R.shot("editor");
+  const double fit = R.A->view().ppb;
+  for (int i = 0; i < 60; ++i) R.A->zoomAt(.8, 300);
+  check(R.A->view().ppb > fit * .2, "zooming out stops a little beyond the clip");
+  press("Reverse");
+  check(R.val("c2").get("buf").str() != "b2" || R.val("c2").get("cd").get("rev").isBool(), "Reverse on the bar");
+  press("Normalize");
+  check(std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 1) < .2, "Normalize on the bar: -1 dB");
+  press("Normalize", 1);
+  check(R.findTop("Normalize: loudest peak to") && R.click("Peak to −3 dBFS") && std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 3) < .2, "its right-click: other levels");
+  press("Edit audio");
+  check(R.findTop("Strip silence…"), "Edit audio shows its list");
+  R.shot("editor_edit");
+  R.app->ui().closeLayersAbove(nullptr);
+  R.settle();
+  press("Slice");
+  check(R.findTop("Slice window"), "Slice on the bar");
+  R.closeAll();
+  press("Convert to MIDI");
+  check(R.findTop("Convert to MIDI"), "Convert to MIDI on the bar");
+  R.closeAll();
+  KeyEvent esc;
+  esc.down = true;
+  esc.key = Key::Escape;
+  R.app->key(esc);
+  R.settle();
+  check(B->clipId().empty() && R.A->view().ppb == was.ppb && R.A->view().x0 == was.x0 && R.A->rowHeight(1) == row, "Escape closes it, the view is as before");
+  twice("c1");
+  const SkPoint p = spot("c3", .05);
+  R.clickAt(p.x(), p.y());
+  R.settle();
+  check(B->clipId() == "c3", "a click on another audio clip goes on with that one");
+  press("Bounce in place");
+  R.wait();
+  R.settle();
+  check(S->tracks.size() == 4 && B->clipId() == S->tracks[1].clips[0].id, "Bounce in place on the bar, and the bounce is open now");
+  press("Warp");
+  check(B->clipId().empty() && R.A->tool == ui::ArrangeScreen::Tool::Warp, "Warp on the bar opens the warp view");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.settle();
+  check(R.A->view().ppb == was.ppb, "and leaving it brings the first view back");
+  twice("c1");
+  R.A->openPianoRoll("m1");
+  R.settle();
+  check(B->clipId().empty(), "the note editor closes it");
+}
+
+// the Pitch tool on the clip: c2 is four plain tones C4 E4 G4 C5, a second each
+void testPitch(Rig& R) {
+  R.fresh();
+  song::Song*& S = R.S;
+  auto* B = static_cast<rest::PitchBar*>(R.A->inClip);
+  auto press = [&](const char* t) {
+    ui::View* v = Rig::find(B, t);
+    if (!v || v->hidden()) { check(false, std::string("no button \"") + t + "\" on the Pitch bar"); return; }
+    R.clickAt(v->winRect().centerX(), v->winRect().centerY());
+    R.settle();
+  };
+  auto at = [&](int n, double part = .5) { const SkRect r = R.A->timeline()->winRect(); const SkPoint p = B->spot(n, part); return SkPoint{r.left() + p.x(), r.top() + p.y()}; };
+  auto drag = [&](SkPoint a, float dx, float dy, uint32_t mods = 0) {
+    PointerEvent e;
+    e.kind = PointerEvent::Down; e.x = a.x(); e.y = a.y(); e.clicks = 1; e.mods = mods;
+    R.app->pointer(e);
+    for (int i = 1; i <= 8; ++i) { e.kind = PointerEvent::Move; e.x = a.x() + dx * i / 8; e.y = a.y() + dy * i / 8; R.app->pointer(e); R.frame(); }
+    e.kind = PointerEvent::Up;
+    R.app->pointer(e);
+    R.settle();
+  };
+  auto N = [&] { return rest::peNotes(R.val("c2")); };
+  const float row = R.A->rowHeight(1);
+  R.menu("c2");
+  check(R.click("Pitch on the clip") && B->clipId() == "c2", "Pitch on the clip opens it on the clip");
+  R.until([&] { return !B->busy(); });
+  std::string got;
+  for (auto& n : N()) got += std::to_string(n.p).substr(0, 5) + "@" + std::to_string(n.s).substr(0, 4) + "-" + std::to_string(n.e).substr(0, 4) + " ";
+  check(N().size() >= 4, "it finds the four notes (" + got + ")");  // the hard start of the last one may stand alone
+  R.settle();
+  if (N().size() < 4) return;
+  const int last = (int)N().size() - 1;
+  const size_t count = N().size();
+  check(R.A->rowHeight(1) > row * 1.5f && R.A->tool == ui::ArrangeScreen::Tool::Pointer, "the clip's track grows, the pointer stays the tool");
+  std::string all;
+  for (const char* t : {"Pitch", "Snap: C chromatic", "Flatten drift", "Vibrato 100%", "Pen", "Formant", "Note gain", "Split", "Join", "A/B", "Done ✓"}) {
+    ui::View* v = Rig::find(B, t);
+    if (!v || v->hidden() || v->winRect().right() > B->winRect().right() || v->winRect().left() < B->winRect().left()) all += std::string(t) + " ";
+  }
+  check(all.empty(), "the bar has every old button, inside its edges " + all);
+  R.shot("pitch");
+  R.A->zoomAt(3, 0);  // the keys cover the first note at the first zoom
+  R.settle();
+  const size_t steps = S->history().undoSteps().size();
+  const float semi = std::fabs(B->spot(1).y() - B->spot(0).y()) / 4;
+  drag(at(1), 0, -semi * 3);
+  check(N()[1].d == 3 && N()[0].d == 0 && S->history().undoSteps().size() == steps + 1, "a note dragged up: three semitones, one undo step (" + std::to_string(N()[1].d) + ")");
+  R.shot("pitch_moved");
+  drag(at(2), 90, 0);
+  check(N()[2].at(N()[2].e) < N()[3].s, "a note does not move over its neighbour");
+  drag(at(last, .999), -60, 0, kAlt);
+  check(N()[(size_t)last].k < 1 && N()[(size_t)last].t == 0, "its end dragged: shorter (" + std::to_string(N()[(size_t)last].k) + ")");
+  drag(at(last), 25, 0, kAlt);
+  check(N()[(size_t)last].t > .01, "now it has room: moved later (" + std::to_string(N()[(size_t)last].t) + " s)");
+  press("Formant");
+  drag(at(0), 0, -40);
+  press("Note gain");
+  drag(at(0), 0, 30);
+  check(std::fabs(N()[0].fm - 3.2) < .11 && std::fabs(N()[0].g + 6) < .21 && N()[0].d == 0, "Formant and Note gain change what a drag does");
+  press("Pen");
+  drag(at(0, .3), 40, -semi);
+  check(!N()[0].pl.empty(), "the pen draws a pitch line");
+  drag(at(0, .3), 40, -semi, kAlt);
+  check(N()[0].pl.empty(), "Alt rubs it out");
+  press("Pitch");
+  press("Flatten drift");
+  check(N()[0].dr == 1 && N()[1].dr == 0, "Flatten drift on the picked note");
+  press("Vibrato 100%");
+  check(R.click("50%") && N()[0].vb == .5, "Vibrato 50%");
+  R.clickAt(at(1, .6).x(), at(1, .6).y());
+  R.clickAt(at(1, .6).x(), at(1, .6).y(), 0, 2);
+  R.settle();
+  check(N().size() == count + 1 && N()[1].d == 3 && N()[2].d == 3, "a double-click splits a note");
+  { PointerEvent e; const SkPoint p = at(1); e.kind = PointerEvent::Down; e.x = p.x(); e.y = p.y(); e.mods = kShift; R.app->pointer(e); e.kind = PointerEvent::Up; R.app->pointer(e); R.settle(); }
+  check(B->picked().size() == 2, "Shift-click picks one more");
+  press("Join");
+  check(N().size() == count && N()[1].d == 3, "Join puts them together again");
+  R.clickAt(at(1).x(), at(1).y());
+  R.settle();
+  press("Snap: C chromatic");
+  if (ui::View* v = R.findTop("Scale: chromatic")) { const SkRect r = v->winRect(); R.at(PointerEvent::Move, r.centerX(), r.centerY()); R.settle(.1); }
+  check(R.click("major") && R.val("c2").get("cd").get("pe").get("sc").str() == "major", "a scale of its own");
+  press("Snap: C major");
+  R.shot("pitch_snap");
+  R.app->ui().closeLayersAbove(nullptr);
+  R.settle();
+  press("A/B");
+  check(!rest::peActive(R.val("c2")), "A/B: the original");
+  press("A/B: original");
+  check(rest::peActive(R.val("c2")), "and back");
+  R.shot("pitch_edited");
+  { const auto j = clipfx::parseClip(R.val("c2"), 120);
+    clipfx::Buf rec;
+    clipfx::readWav(S->wavPath(R.clip("c2")->buf), rec);
+    const auto out = rest::peFind(clipfx::renderClip(j, rec).ch[0], rec.sr);
+    std::string got;
+    bool g4 = false;
+    for (auto& n : out) { got += std::to_string(n.p).substr(0, 5) + "@" + std::to_string(n.s).substr(0, 4) + "-" + std::to_string(n.e).substr(0, 4) + " "; g4 = g4 || (std::fabs(n.p - 67) < .3 && n.s > .9 && n.s < 1.15); }
+    check(g4 && !out.empty() && std::fabs(out.back().p - 72) < .3 && out.back().s > 3.01 && out.back().e < 3.99, "it sounds like that: E4 sings G4, the last note is later and shorter (" + got + ")"); }
+  KeyEvent esc;
+  esc.down = true;
+  esc.key = Key::Escape;
+  R.app->key(esc);
+  check(B->clipId() == "c2" && B->picked().empty(), "Escape first lets the notes go");
+  R.app->key(esc);
+  R.settle();
+  check(B->clipId().empty() && B->hidden() && R.A->rowHeight(1) == row, "then closes it");
+  R.app->frame().cmds.run("cpt.tool");
+  R.settle();
+  check(B->clipId() == "c2", "the Pitch tool opens the picked clip");
+  press("Done ✓");
+  check(B->clipId().empty() && R.A->tool == ui::ArrangeScreen::Tool::Pitch, "Done closes it, the tool stays for the next clip");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+}
+#include "clip_dock_checks.h"
+}  // namespace
+
+int main(int argc, char** argv) {
+  gOut = "clip-menu-out";
+  std::string only;  // dock: just the clip devices in the dock
+  for (int i = 1; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--out" && i + 1 < argc) gOut = argv[++i];
+    else if (a == "--engine") gEngine = true;
+    else if (a == "--only" && i + 1 < argc) only = argv[++i];
+  }
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::remove_all(gOut);
+  fs::create_directories(gOut);
+  gOut = fs::absolute(gOut).string();
+#ifdef FN_ENGINE
+  if (gEngine) song::useThalamus(argv[0]);
+#else
+  if (gEngine) check(false, "--engine needs a build with FN_ENGINE");
+#endif
+  if (only.empty()) testNotes();
+  {
+    Rig R(gOut + "/app");
+    if (only.empty()) {
+      testMenus(R);
+      testMidi(R);
+      testAudio(R);
+      testShared(R);
+      testWindows(R);
+      testAddAudio(R);
+      testEditor(R);
+      testPitch(R);
+    }
+    testDock(R);
+  }
+  std::printf("%d checks, %d failed\n", gChecks, gFails);
+  return gFails ? 1 : 0;
+}

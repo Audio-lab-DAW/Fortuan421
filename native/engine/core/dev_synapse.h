@@ -34,6 +34,7 @@ struct Synapse : Processor {
         d.setPar(q);
     }
     bool worklet() const override { return false; }   // its own rules: wakes on sound, sleeps after 1 s of silence
+    int lookAhead() const override { return d.latencyAt(c.sampleRate); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         for (int i = 0; i < n; i++) oL[i] = 0.5f * (L[i] + R[i]);
         d.run(oL, oL, n);

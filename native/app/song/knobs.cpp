@@ -175,7 +175,7 @@ Knob findKnob(const Value& T, const std::string& pid) {
   for (size_t i = 0; i < F.size(); ++i) {
     if (fxIdOf(F.at(i), i) != fid) continue;
     const dev::DeviceDef* d = dev::Catalog::get().fx(text(F.at(i).get("type")));
-    const dev::ParamDef* q = d ? d->param(key) : nullptr;
+    const dev::ParamDef* q = d && d->automates() ? d->param(key) : nullptr;
     return q ? deviceKnob(ti, id, *d, *q, fid, dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")) : none;
   }
   return none;
@@ -195,10 +195,12 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
   const dev::Catalog& cat = dev::Catalog::get();
   if (t.get("inst").isObj())
     if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))))
-      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, "", -1, t.get("inst")));
+      for (const dev::ParamDef& q : d->params)
+        if (q.k.find(':') == std::string::npos)  // "pad:tune": the dials of the drum pad selected now, no knob of their own
+          o.push_back(deviceKnob(ti, id, *d, q, "", -1, t.get("inst")));
   Value F = t.get("fx");
   for (size_t i = 0; i < F.size(); ++i)
-    if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))))
+    if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates())
       for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")));
   return o;
 }
