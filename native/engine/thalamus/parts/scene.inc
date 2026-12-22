@@ -154,6 +154,7 @@ static std::string loadProject(const std::string& path) {
     if (NT) E.pvTab.store(NT.release());   // task VE7: the rebuilt table of a 'pgraph' project
     mgFlags(nullptr, AS); E.mgLast = AS;
     { std::lock_guard<std::mutex> l(E.mtIdM); E.mtIds = mIds + "]"; E.mtGen = E.gen; E.drIds.swap(mDi); E.diIds.swap(mDii); }
+    { std::map<std::string, const void*> sp; for (auto& nd : E.graph->nodes) sp[nd.id] = &nd; al::sptap::bind(std::move(sp)); }   // the app's analyser finds its tracks in the new graph
     E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
     E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; plResolve();   // task NB H29, the played-track rule

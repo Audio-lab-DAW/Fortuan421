@@ -60,6 +60,7 @@ const Icon kKeys{20, {{"M3.3 4h13.4a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1-1.8 
                       {"M4 6.6h1.8v1.6H4zM6.9 6.6h1.8v1.6H6.9zM9.8 6.6h1.8v1.6H9.8zM12.7 6.6h1.8v1.6h-1.8zM5.4 9.2h1.8v1.6H5.4zM8.3 9.2h1.8v1.6H8.3zM11.2 9.2h1.8v1.6h-1.8zM14.1 9.2h1.8v1.6h-1.8zM6.2 11.9h7.6v1.6H6.2z", 0}}};
 const Icon kMetro{16, {{"M6 2.5h4l2.6 11H3.4z", 1.5f}, {"M8 10.5 12 3.5", 1.5f}}};
 const Icon kFollow{16, {{"M2.5 8h9M8.5 4.5 12 8l-3.5 3.5M13.5 3v10", 1.6f}}};
+const Icon kSpectrum{20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.7f}}};
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
 const Icon kMixer{24, {{"M6 4v16M12 4v16M18 4v16", 2}, {"M4.5 13h3a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1zM10.5 7h3a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM16.5 11h3a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1z", 0}}};
 const Icon kDock{16, {{"M2.5 3.5h11v9h-11zM6 3.5v9", 1.4f}}};
@@ -764,6 +765,7 @@ void ArrangeScreen::buildBottom() {
   auto holder = std::make_unique<BottomHolder>();
   View* h = holder.get();
   h->padding(0, 0);
+  analysers.bottom = h->add<View>();  // a docked analyser above the transport bar
   // the transport bar
   View* outer = h->add<View>();
   outer->height(47);
@@ -934,6 +936,18 @@ void ArrangeScreen::buildBottom() {
     SkRect r = lat->winRect();
     openMenu(*window(), items, {r.left(), r.top() - 76});
   };
+  // the see-through spectrum, left of the Mixer group as in the web app
+  auto* sp = group(34)->add<WebButton>("", &kSpectrum, [this] { toggleSpectrum(); });
+  fSpecBtn = sp;
+  analysers.button = sp;
+  sp->first = true;
+  sp->grow();
+  sp->ink = 0xffdcdee6;
+  sp->onInk = 0xfff3ecff;
+  sp->litTop = SkColorSetARGB(102, 180, 140, 255);
+  sp->litBot = SkColorSetARGB(41, 180, 140, 255);
+  sp->onFn = [this] { return analysers.isOpen(); };
+  sp->tip = "Spectrum: a see-through spectrum of the master (and the selected track) that floats over everything. Click again to close it.";
   // the native Mixer button (Ilja kept it)
   WebGroup* gx = group(192);
   auto* mx = gx->add<WebButton>("Mixer", &kMixer, [this] { toggleMixer(); });
@@ -959,11 +973,26 @@ void ArrangeScreen::buildBottom() {
   // the Map
   fMap = h->add<ArrMapPanel>(this);
   fBottom = h;
+  analysers.window = [this] { return window(); };
+  analysers.engine = [this] { return fEngine.get(); };
+  analysers.wakeUp = [this] { animate(); };
+  auto track = [this](const std::string& id) -> const song::Track* {
+    if (fSong) for (auto& t : fSong->tracks) if (t.id == id) return &t;
+    return nullptr;
+  };
+  analysers.tracks = [this] { std::vector<std::string> o; if (fSong) for (auto& t : fSong->tracks) o.push_back(t.id); return o; };
+  analysers.trackName = [track](const std::string& id) { auto* t = track(id); return t ? t->name : std::string(); };
+  analysers.trackColor = [track](const std::string& id) { auto* t = track(id); return t ? t->color : SkColor(0xff4cc9f0); };
   fBottomOwn = std::move(holder);
 }
 
 void ArrangeScreen::toggleLoudness() {
-  if (Window* w = window()) LoudWindow::toggle(*w, loud, fBottom && !fBottom->hidden() ? fLoudBtn : nullptr, nullptr);
+  if (Window* w = window()) LoudWindow::toggle(*w, loud, fBottom && !fBottom->hidden() ? fLoudBtn : nullptr, [this] { analysers.show(); });
+}
+
+void ArrangeScreen::toggleSpectrum() {
+  const bool sel = fSong && selTrack >= 0 && selTrack < (int)fSong->tracks.size();
+  analysers.toggle(sel ? fSong->tracks[(size_t)selTrack].id : "");
 }
 
 void ArrangeScreen::toggleMap() {

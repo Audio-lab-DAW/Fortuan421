@@ -115,6 +115,7 @@ static void meterLoop() {
             tp.push(l, r, tpL, tpR); lu.push(l, r);
             if (f >= sendFrom) { pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, l)) * 32767.f)); pcm.push_back((int16_t)std::lrint(std::max(-1.f, std::min(1.f, r)) * 32767.f)); }
         }
+        al::sptap::master(E.mrL, E.mrR, Eng::MRN - 1, rd, w);
         rd = w;
         if (pkL > 1e-6f || pkR > 1e-6f) any = true;
         quietN = any ? 0 : quietN + 1;
@@ -130,6 +131,7 @@ static void meterLoop() {
         if (!ts.empty()) line += ",\"ts\":[" + ts + "]";   // task NB scopes
         line += taps.line(rate);   // task NB FX run 47: the analysis devices
         line += al::eqs::reader().line(rate, [](const uint8_t* b, size_t n) { return base64(b, n); }, [](const std::string& s) { return jstr(s); });   // task EQS S1
+        line += al::sptap::reader().line(rate, [](const uint8_t* b, size_t n) { return base64(b, n); }, [](const std::string& s) { return jstr(s); });   // the app's analyser
         if (pg == gen) {   // task PW 3 (alengine 0.70): the devices' display reports that are new since the last line
             if (drGen != gen) { std::lock_guard<std::mutex> l(E.mtIdM); drIdsL = E.drIds; diIdsL = E.diIds; drGen = gen; drSeen.clear(); }
             std::string dr, di; const uint32_t dn1 = std::min<uint32_t>(E.drN.load(std::memory_order_relaxed), (uint32_t)Eng::DRN);
