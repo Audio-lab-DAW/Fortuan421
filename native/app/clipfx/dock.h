@@ -16,6 +16,8 @@
 #include "core/ui/widgets.h"
 #include "frame/json.h"
 
+namespace al::aj { struct CpeCurve; }
+
 namespace fn::clipfx {
 
 // what the row needs from the rest of the app
@@ -88,6 +90,11 @@ class ClipDock : public ui::View {
   std::vector<std::string> audioSelection() const;
   int slot = 0;                                           // the picked pad
   std::set<int> notes;                                    // the picked notes of the Pitch Editor
+  // the part of the clip both pitch pictures show: from second t0 of the recording for sec seconds, from pitch lo for span
+  struct PitchView { std::string clip; double lo = 0, span = 0, t0 = 0, sec = 0, of0 = 0, ofSec = 0; } pitchView;
+  const al::aj::CpeCurve* curve() const { return fCurveKey.empty() ? nullptr : fCurve.get(); }  // the sung pitch, null = not read yet
+  void pitchWindow(bool on);                              // the Pitch Editor's picture in a large window
+  bool pitchWindowOpen() const { return fPitchWin && ui::View::alive(fPitchWin); }
   void pictures();                                        // paint every picture again
   bool tick(double now) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
@@ -110,7 +117,9 @@ class ClipDock : public ui::View {
   WaveCols fAfterCols;
   std::shared_ptr<ClipMeasure> fMeasure;
   std::vector<std::pair<int64_t, int64_t>> fClicks;
-  std::string fSoundKey, fAfterKey, fMeasureKey, fClicksKey;
+  std::string fSoundKey, fAfterKey, fMeasureKey, fClicksKey, fCurveKey;
+  std::shared_ptr<al::aj::CpeCurve> fCurve;
+  ui::View *fPitchWin = nullptr, *fPitchBig = nullptr;
   std::shared_ptr<bool> fAlive = std::make_shared<bool>(true);
   frame::Json fKept = frame::Json::object();
   ui::View* fRow = nullptr;
@@ -120,7 +129,7 @@ class ClipDock : public ui::View {
 
 // the pictures (dock_pics.cpp)
 std::unique_ptr<ui::View> clipPicture(ClipDock& d);
-std::unique_ptr<ui::View> pitchPicture(ClipDock& d);
+std::unique_ptr<ui::View> pitchPicture(ClipDock& d, bool big = false);
 std::unique_ptr<ui::View> repairPicture(ClipDock& d, const std::string& key);  // click hum noise verb ess spec
 std::unique_ptr<ui::View> gainPicture(ClipDock& d);
 std::unique_ptr<ui::View> slicePicture(ClipDock& d);

@@ -56,6 +56,7 @@ class View {
   void removeChild(View* v);
   std::unique_ptr<View> takeChild(View* v);  // out of this view but alive, to be added somewhere else
   void clearChildren();
+  void orderChildren(const std::vector<View*>& order);  // the same children in another order
   View* parent() const { return fParent; }
   const std::vector<std::unique_ptr<View>>& children() const { return fKids; }
   Window* window() const { return fWin; }
@@ -160,6 +161,7 @@ class View {
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
   virtual bool dragsLayer(SkPoint local) const { return true; }  // false = a press here never moves the window (scroll bars)
   virtual void hoverChanged() { invalidate(); }
+  virtual void hoverWithin(bool in) {}           // the pointer came onto this view or anything in it, or left all of it
   virtual void focusChanged() { invalidate(); }
   virtual void themeChanged() {}                 // drop cached text and colours
   virtual bool tick(double now) { return false; }  // animation step; true = keep ticking
@@ -350,6 +352,7 @@ class Window {
   bool fPressUsed = false;
   uint32_t fMods = 0;
   std::vector<std::pair<std::string, View*>> fNotes;  // the notices with buttons, by key (also in fToasts)
+  std::vector<View*> fWithin;  // the hovered view and what it is in
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
   Cursor fCursor = Cursor::Arrow;

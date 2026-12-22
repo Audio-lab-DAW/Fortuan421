@@ -434,6 +434,7 @@ void Analysers::place() {
   for (auto it = fSrc.begin(); it != fSrc.end();) {  // sources nobody shows
     bool used = false;
     for (auto& s : fList) used |= std::find(s->src.begin(), s->src.end(), it->first) != s->src.end();
+    used |= onVisual && it->first == "@master";
     it = used ? std::next(it) : fSrc.erase(it);
   }
 }
@@ -441,24 +442,37 @@ void Analysers::place() {
 void Analysers::ask(double now) {
   std::string ids;
   std::vector<std::string> had;
+  if (onMaster || onVisual) { had.push_back("@master"); ids = "@master"; }
   for (auto& s : fList)
     for (auto& k : s->src)
       if (std::find(had.begin(), had.end(), k) == had.end() && had.size() < 8) { had.push_back(k); ids += (ids.empty() ? "" : ",") + k; }
-  if (onMaster && std::find(had.begin(), had.end(), "@master") == had.end()) ids += ids.empty() ? "@master" : ",@master";
   if (ids == fAsked && (ids.empty() || now - fAskAt < 1.5)) return;  // the engine forgets a list nobody asks for again
   if (song::Engine* e = engine ? engine() : nullptr) { e->showSpectra(ids); fAsked = ids; fAskAt = now; }
 }
 
+bool Analysers::sounding(const std::string& src, double now) const {
+  auto it = fSrc.find(src);
+  return it != fSrc.end() && now - it->second.act < kHoldOn;
+}
+
 bool Analysers::step(double now, double beat, bool playing) {
   if (fPlace) place();
-  if (fList.empty() && fAsked.empty() && !onMaster) return false;
+  if (fList.empty() && fAsked.empty() && !onMaster && !onVisual) return false;
   ask(now);
   std::vector<song::LiveSpectrum> in;
   song::Engine* e = engine ? engine() : nullptr;
-  const bool any = e && e->spectra(in), got = any && !fList.empty();
+  const bool any = e && e->spectra(in), got = any && (!fList.empty() || onVisual);
   if (any && onMaster) for (auto& s : in) if (s.id == "@master") onMaster(s);
   if (got)
-    for (auto& s : in) { bool used = false; for (auto& l : fList) used |= std::find(l->src.begin(), l->src.end(), s.id) != l->src.end(); if (used) source(s.id).take(std::move(s), now, beat, playing); }
+    for (auto& s : in) {
+      const bool also = onVisual && s.id == "@master";
+      bool used = also;
+      for (auto& l : fList) used |= std::find(l->src.begin(), l->src.end(), s.id) != l->src.end();
+      if (!used) continue;
+      AnaSource& to = source(s.id);
+      to.take(std::move(s), now, beat, playing);
+      if (also && now - to.act < kHoldOn) onVisual(to.last, now);
+    }
   bool active = false;
   for (auto& [k, s] : fSrc) active |= now - s.act < kHoldOn;
   if ((got && active) || active != fWasActive) for (auto* v : fViews) v->report(std::clamp(now - fNow, 0.0, 0.1));

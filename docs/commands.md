@@ -23,6 +23,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Export stems… |  | `file.exportStems` |
 | Export stems (one file per track)… |  | `file.exportStemsOnly` |
 | Save the export choices as a preset… |  | `export.savePreset` |
+| New seed for this song's renders |  | `export.seed` |
 | Delete the picked export preset |  | `export.deletePreset` |
 | Place an audio file at the playhead… |  | `arr.placeAudio` |
 | Bring over projects from the old Fortuan app |  | `file.importElectron` |
@@ -76,6 +77,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Frame-rate read-out |  | `view.hud` |
 | Workshop: every setting by its id |  | `view.workshop` |
 | What is changed |  | `view.whatIsChanged` |
+| Customise the buttons… |  | `view.controls` |
+| Bring all buttons back |  | `view.controlsReset` |
 | Settings backups… |  | `settings.backups` |
 | Back up every setting now |  | `settings.backupNow` |
 | Save my customisations as one file |  | `customise.save` |
@@ -128,6 +131,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Show header pan |  | `hdr.pan` |
 | Show header button row |  | `hdr.buttons` |
 | Track controls: arrange the parts of every track |  | `hdr.window` |
+| Track controls: back to the default layout |  | `hdr.reset` |
 | CPU per track and device |  | `view.cpuPer` |
 | Reference tracks… |  | `ref.panel` |
 | Load a reference song… |  | `ref.add` |
@@ -145,6 +149,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Frequency map of the whole song |  | `ni.freqMap` |
 | Kick and bass lab (is the kick in tune with the bass?) |  | `ni.kickBass` |
 | Why is this clipping? (where it clipped) |  | `ni.clipExplain` |
+| Visualizer |  | `view.visualizer` |
 | Master loudness |  | `view.loudness` |
 | Spectrum overlay |  | `view.spectrum` |
 | Tempo orbit |  | `view.tempoOrbit` |
@@ -421,6 +426,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Use the Listening setup |  | `audio.setupListen` |
 | Use the Recording setup |  | `audio.setupRecord` |
 | Fill the Recording setup by itself |  | `audio.setupAuto` |
+| Use the recommended sound card settings |  | `audio.recommended` |
+| Sound card's own volume at 100 % |  | `audio.volumeFull` |
 
 ## Notes
 
@@ -441,4 +448,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
 
-362 commands.
+369 commands.

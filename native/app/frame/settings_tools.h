@@ -12,9 +12,9 @@ namespace ui { class Window; }
 namespace frame {
 
 class AppFrame;
-enum class ToolsTab { All, Changed, Backups };
+enum class ToolsTab { All, Changed, Backups, Controls };
 void addSettingsTools(AppFrame& f, Host& host, ui::Window& w);  // the commands
-void openSettingsTools(AppFrame& f, Host& host, ui::Window& w, ToolsTab tab);
+void openSettingsTools(AppFrame& f, Host& host, ui::Window& w, ToolsTab tab, const std::string& search = "");
 
 }  // namespace frame
 }  // namespace fn

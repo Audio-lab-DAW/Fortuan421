@@ -143,7 +143,7 @@ class DuckWindow::Picture : public View {
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     c->drawRRect(SkRRect::MakeRectXY(bounds(), 8, 8), fill(0xff07080c));
-    fW->fGraph.draw(c, bounds(), PicArgs{fW->fD, fW->fS, fW->fD.color, x.th, false, nullptr, &x.text}, 0);
+    fW->fGraph.draw(c, bounds(), PicArgs{fW->fD, fW->fS, fW->fD.color, x.th, false, nullptr, nullptr, &x.text}, 0);
   }
   std::string describe() const override { return "ducker picture"; }
  private:

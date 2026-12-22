@@ -502,6 +502,9 @@ class Song {
   bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
   void setTop(const char* key, fm::Value v, const char* label);  // a key of the song itself; null = taken out. One undo step
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
+  // the song's own wavetables (S.wtu) and what the instruments make of the change, as one undo step. inst: the new value of a
+  // track's instrument, or null to leave it
+  void setTables(fm::Value wtu, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst);
   fm::Value clipValue(const std::string& clipId) const;
   // ---- task RST-A: whole tracks (song/track_ops.cpp), the web app's track menu. One undo step each; tracks by index
   std::vector<int> trackBlock(int track) const;                       // the track and, for a group, everything in it
@@ -544,6 +547,9 @@ class Song {
   void setTrackNum(int track, const char* key, double v);       // "vol" | "pan"
   void setSend(int track, const std::string& ret, double level);
   void setSendPre(int track, const std::string& ret, bool pre);
+  // the Mixer's Throw: sends of several tracks, and what it wrote on their lanes (empty = nothing); one undo step
+  struct Throw { int track; std::string ret; double level; std::vector<Pt> pts; };
+  bool throwSends(const std::vector<Throw>& list, const std::string& label, bool amend);
   void setOut(int track, const std::string& out);               // "" = default (group or master)
   void setMixerWidth(int track, float w);                       // <= 0 = back to the Mixer's width
   void setMasterDb(double db);
@@ -565,6 +571,7 @@ class Song {
   void setVcas(fm::Value list);                                 // S.vca = [{id,n,db,mute}]
   void setTrackVca(int track, const std::string& vca);          // "" = none
   void setSongKey(const char* key, fm::Value v, const char* label = "Mixer");                // any top-level key (S.snaps, S.hg...)
+  long long exportSeed() const;                                // for a render: the song's seed, or -1 with Settings > Export > Fixed seed off
   void setMixValue(int track, const char* key, fm::Value v);  // any track key (snapshot recall)
   void recallMix(const fm::Value& tracksById, const fm::Value& master, bool lv, bool pn, bool ms, bool sd, bool fx);
 
@@ -693,5 +700,11 @@ SkColor parseColor(std::string_view css, SkColor fallback);
 // task NUI13 (ARA, as the page's nbAraFx): when set, the first plug-in on an audio track that the filter says offers ARA
 // (by its bundle path and uid) gets "ara":true in the scene and plays the track's clips. Null = off (the default).
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok);
+// Settings > Audio > Internal headroom and Bit-perfect: how much quieter than its fader the master runs (-6 dB as it comes).
+// The scene (playing and exports) and every live move of the master level read it here.
+void setHeadroomDb(double db);
+double headroomDb();
+inline bool fixedSeed = true;   // Settings > Export > Fixed seed
+double masterGainAt(double db);  // the master fader's dB as the engine's gain (-60 = off)
 
 }  // namespace fn::song

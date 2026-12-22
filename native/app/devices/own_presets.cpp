@@ -13,8 +13,8 @@ namespace {
 fm::KeyId slotKey(const std::string& type, bool inst) { return fm::key((inst ? "inst:" : "fx:") + type); }
 
 // the keys that stay with the song: a sampler's audio, the track a device listens to
-std::vector<std::string> songKeys(const std::string& type, bool inst) {
-  if (inst) return {"buf", "sname"};
+std::vector<std::string> songKeys(const std::string& type, bool inst, bool sounds) {
+  if (inst) return sounds ? std::vector<std::string>{} : std::vector<std::string>{"buf", "sname"};
   if (hasSidechain(type)) return {"sc", "src"};
   return {};
 }
@@ -56,8 +56,15 @@ Value OwnPresets::find(const std::string& type, bool inst, const std::string& na
   return Value();
 }
 
+std::string OwnPresets::sounds(const std::string& type, bool inst, const std::string& name) const {
+  const Value* L = fAll.isObj() ? fAll.find(slotKey(type, inst)) : nullptr;
+  for (size_t i = 0; L && i < L->size(); ++i)
+    if (L->at(i).get("n").str() == name) return std::string(L->at(i).get("snd").str());
+  return "";
+}
+
 // v null = take the preset away
-void OwnPresets::put(const std::string& type, bool inst, const std::string& name, Value v) {
+void OwnPresets::put(const std::string& type, bool inst, const std::string& name, Value v, const std::string& sounds) {
   const fm::KeyId k = slotKey(type, inst);
   std::vector<Value> xs;
   if (const Value* L = fAll.isObj() ? fAll.find(k) : nullptr)
@@ -67,18 +74,19 @@ void OwnPresets::put(const std::string& type, bool inst, const std::string& name
     fm::ObjBuilder o;
     o.set(fm::key("n"), Value::str(name));
     o.set(fm::key("v"), std::move(v));
+    if (!sounds.empty()) o.set(fm::key("snd"), Value::str(sounds));
     xs.push_back(o.build());
   }
   if (!fAll.isObj()) fAll = fm::emptyObj();
   fAll = xs.empty() ? fm::objWithout(fAll, k) : fm::objWith(fAll, k, fm::makeArr(std::move(xs)));
 }
 
-bool OwnPresets::save(const std::string& type, bool inst, const std::string& name, const Value& dev) {
+bool OwnPresets::save(const std::string& type, bool inst, const std::string& name, const Value& dev, const std::string& sounds) {
   const std::string n = clean(name);
   Value v = body(dev, inst);
   if (n.empty() || !v.isObj()) return false;
-  for (const std::string& k : songKeys(type, inst)) v = fm::objWithout(v, fm::key(k));
-  put(type, inst, n, v);
+  for (const std::string& k : songKeys(type, inst, !sounds.empty())) v = fm::objWithout(v, fm::key(k));
+  put(type, inst, n, v, sounds);
   return true;
 }
 
@@ -86,7 +94,7 @@ Value OwnPresets::apply(const std::string& type, bool inst, const std::string& n
   Value v = find(type, inst, name);
   if (v.isNull()) return dev;
   const Value old = body(dev, inst);
-  for (const std::string& k : songKeys(type, inst)) {
+  for (const std::string& k : songKeys(type, inst, !sounds(type, inst, name).empty())) {
     v = fm::objWithout(v, fm::key(k));
     if (const Value* x = old.isObj() ? old.find(k) : nullptr) v = fm::objWith(v, fm::key(k), *x);
   }
@@ -98,8 +106,9 @@ bool OwnPresets::rename(const std::string& type, bool inst, const std::string& f
   Value v = find(type, inst, from);
   if (n.empty() || v.isNull()) return false;
   if (n == from) return true;
+  const std::string snd = sounds(type, inst, from);
   put(type, inst, from, Value());
-  put(type, inst, n, v);
+  put(type, inst, n, v, snd);
   return true;
 }
 

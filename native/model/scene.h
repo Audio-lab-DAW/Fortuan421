@@ -175,7 +175,9 @@ public:
             }
             { auto it = nudge.find(id); if (it != nudge.end() && it->second > 0) n.set(key("nudgeUs"), Value::num(it->second)); }
             if (!bus && truthy(inst)) {
-                n.set(key("inst"), instOf(inst));
+                Value I = instOf(inst);
+                if (std::string_view p = I.get("preset").str(); p == "vxsyn" || p == "vxkit") I = objWith(I, key("npvk"), Value::str(idText(t.get("id"))));  // the name these two answer the microphone under
+                n.set(key("inst"), I);
                 std::vector<Value> clips;
                 Value cl = t.get("clips");
                 for (size_t c = 0; c < cl.size(); c++) {

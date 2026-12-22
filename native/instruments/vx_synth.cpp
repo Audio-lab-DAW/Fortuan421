@@ -16,11 +16,17 @@
 // Notes from clips and keys play the same synth (no voice modulation then), so takes and exports sound like the voice.
 // Settings use the app's keys and units (t.inst); "kr" (key root, -1 = free) and "ks" (scale) are the key the page
 // resolved (the project key or the chosen one). Written fresh in C++ after the app's worklet; no third-party code.
+#include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <vector>
 #include "inst_dsp.h"
 #include "instrument.h"
+#include "vx_kit_io.h"
 
 namespace al {
 namespace inst {
@@ -43,7 +49,24 @@ const Scale kScales[] = {{"chrom", 0, {0}}, {"major", 7, {0, 2, 4, 5, 7, 9, 11}}
     {"phryg", 7, {0, 1, 3, 5, 7, 8, 10}}, {"phrdom", 7, {0, 1, 4, 5, 7, 8, 10}}, {"harm", 7, {0, 2, 3, 5, 7, 8, 11}},
     {"dorian", 7, {0, 2, 3, 5, 7, 9, 10}}, {"penta", 5, {0, 3, 5, 7, 10}}};
 const int kCL[4] = {1116, 1188, 1277, 1356}, kAL[2] = {556, 441};
+
+// what the voice does, for the picture and for recording (vx_kit_io.h)
+struct VxsEv { char n[48]; float raw, out, note, db; double at; };
+struct VxsOut { std::mutex m; std::array<VxsEv, 256> q; size_t r = 0, w = 0; std::atomic<uint64_t> dropped{0}; };
+VxsOut& vxsq() { static VxsOut o; return o; }
+double steadyNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 }  // namespace
+
+void vxsDrain(const std::function<void(const std::string&)>& out) {
+    VxsOut& o = vxsq(); std::vector<VxsEv> got;
+    { std::lock_guard<std::mutex> l(o.m); while (o.r < o.w) { got.push_back(o.q[o.r % o.q.size()]); o.r++; } }
+    const double now = steadyNow();
+    for (const VxsEv& e : got) {
+        char b[256];
+        std::snprintf(b, sizeof b, "{\"ev\":\"vxs\",\"n\":\"%s\",\"r\":%.3f,\"o\":%.3f,\"c\":%.0f,\"m\":%.1f,\"ago\":%.2f}", e.n, e.raw, e.out, e.note, e.db, std::max(0.0, now - e.at) * 1000);
+        out(b);
+    }
+}
 
 class VxSynth : public Instrument {
 public:
@@ -72,6 +95,7 @@ public:
         else if (key == "w2") w2_ = wv(v);
         else if (key == "fty") fty_ = v == "bp" ? 1 : v == "hp" ? 2 : 0;
         else if (key == "g16") g16_ = v == "16" ? 1 : v == "roll" ? 2 : 0;
+        else if (key == "npvk") track_ = v.size() < sizeof(VxsEv::n) ? v : "";
         else if (key == "lat") { lat_ = v == "fast" ? 0 : v == "steady" ? 2 : 1; }
         else if (key == "rng") { rng_ = v == "low" ? 0 : v == "high" ? 2 : 1; }   // task NP 13: the tracker's range (VXS_RNG)
         else if (key == "ks") { sc_ = nullptr; for (const Scale& s : kScales) if (v == s.k) sc_ = s.n ? &s : nullptr; }
@@ -99,7 +123,7 @@ public:
         if (!T.ok || T.rng != rng_ || T.hopMs != hopS() * 1000) trkInit();
         for (int i = 0; i < n; i++) if (trkStep((double)x[i])) trkFrame();
     }
-    void inputEnd() override { voice_ = false; vgate_ = false; c_ = Cor(); tk_.ok = false; }
+    void inputEnd() override { voice_ = false; vgate_ = false; c_ = Cor(); tk_.ok = false; tk_.db = -120; m_ = 0; tell(true); }
     // test hook (inst_check): the last corrected pitch, -1 when the voice gate is closed
     double voiceOut() const { return vgate_ ? tp_ : -1; }
     unsigned long inputFrames() const { return inN_; }   // task NP 13: tracker frames made from the input
@@ -287,6 +311,26 @@ private:
         tl_ = dsp::clamp((T.db - thr) / 30, 0, 1); tb_ = dsp::clamp((std::log10(T.hf + 1e-6) + 3) / 2.5, 0, 1);
         tbr_ = vo ? dsp::clamp((T.ap - .04) / .2, 0, 1) : 0; m_ = vo ? m : 0; inN_++;
         frame();
+        tell(false);
+    }
+    void tell(bool now) {   // audio thread: never waits (a busy queue drops the line, counted)
+        if (track_.empty()) return;
+        double note = 0;
+        if (vgate_ && c_.on) {
+            const double lo = std::lround(p("lo")), hi = std::lround(p("hi"));
+            note = std::lround(c_.T) + 12 * std::lround(p("oct"));
+            if (hi - lo >= 12) { while (note < lo) note += 12; while (note > hi) note -= 12; }
+        }
+        if (!now && note == told_ && ++toldN_ < (int)std::lround(.02 / hopS())) return;
+        VxsOut& o = vxsq();
+        if (!o.m.try_lock()) { o.dropped++; return; }   // (a new note is told with the next frame then)
+        if (o.w - o.r < o.q.size()) {
+            VxsEv& e = o.q[o.w % o.q.size()]; o.w++;
+            std::memset(e.n, 0, sizeof e.n); std::memcpy(e.n, track_.data(), track_.size());
+            e.raw = (float)m_; e.out = note > 0 ? (float)c_.out : 0.f; e.note = (float)note; e.db = (float)tk_.db; e.at = steadyNow();
+            told_ = note; toldN_ = 0;
+        } else o.dropped++;
+        o.m.unlock();
     }
     // the latency mode's hop (s), confirmation frames and release (s), as in the app (VXS_LAT)
     double hopS() const { return lat_ == 2 ? .005 : .0025; }
@@ -344,6 +388,7 @@ private:
 
     int w1_ = 0, w2_ = 0, fty_ = 0, g16_ = 0, lat_ = 1, rng_ = 1;
     Trk tk_; unsigned long inN_ = 0;   // task NP 13
+    std::string track_; double told_ = 0; int toldN_ = 0;   // tell()
     const Scale* sc_ = &kScales[2];
     std::vector<int> held_;
     bool ngate_ = false, vgate_ = false, voice_ = false;

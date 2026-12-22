@@ -59,7 +59,7 @@ inline std::string noteName(int p) {  // C3 = 60, as everywhere in the app
 inline double hzOf(double n) { return 440 * std::pow(2.0, (n - 69) / 12); }
 
 // ------------------------------------------------------------------------------------------------- pen and paper
-inline SkPaint stroke(SkColor c, float w, bool dash = false, float a = 3, float b = 3) {
+inline SkPaint stroke(SkColor c, float w, bool dash = false, float a = 3, float b = 3, float phase = 0) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setStyle(SkPaint::kStroke_Style);
@@ -68,7 +68,7 @@ inline SkPaint stroke(SkColor c, float w, bool dash = false, float a = 3, float 
   p.setColor(c);
   if (dash) {
     const SkScalar iv[2] = {a, b};
-    p.setPathEffect(SkDashPathEffect::Make(iv, 0));
+    p.setPathEffect(SkDashPathEffect::Make(iv, phase));
   }
   return p;
 }
@@ -87,6 +87,15 @@ inline SkPaint down(float y0, float y1, SkColor a, SkColor b) {
   return p;
 }
 inline SkColor white(float a) { return withAlpha(SK_ColorWHITE, a); }
+
+// a white line where the sound is now
+inline void playline(SkCanvas* c, float x, float y0, float y1, float a = .85f) { c->drawRect(SkRect::MakeLTRB(x, y0, x + 1.5f, y1), fill(white(a))); }
+// a soft light around a spot: three rings, no blur
+inline void spot(SkCanvas* c, float x, float y, float r, SkColor col, float a) {
+  c->drawCircle(x, y, r * 2.2f, fill(withAlpha(col, .12f * a)));
+  c->drawCircle(x, y, r * 1.5f, fill(withAlpha(col, .25f * a)));
+  c->drawCircle(x, y, r, fill(withAlpha(col, a)));
+}
 
 // text on its baseline, align 0 left, 1 centre, 2 right of x
 inline float text(SkCanvas* c, const PicArgs& a, const std::string& s, float x, float y, SkColor col, float size, int align = 0, bool bold = false) {

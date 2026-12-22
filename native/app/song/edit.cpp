@@ -1174,6 +1174,29 @@ bool Song::setPoints(int track, const std::string& key, const std::string& clipI
   return done(t, live);
 }
 
+bool Song::throwSends(const std::vector<Throw>& list, const std::string& label, bool amend) {
+  fm::Tx t = amend ? fStore.amend() : fStore.begin(label);
+  for (const Throw& w : list) {
+    if (w.track < 0 || w.track >= (int)tracks.size()) continue;
+    Value tr = t.root().get("tracks").at(w.track), s = tr.get("sends");
+    if (!s.isObj()) s = fm::emptyObj();
+    s = w.level > 0 ? fm::objWith(s, K(w.ret.c_str()), Value::num(std::min(1.0, w.level))) : fm::objWithout(s, K(w.ret.c_str()));
+    tr = with(tr, "sends", s);
+    if (!w.pts.empty()) {
+      const std::string id = "t:" + tracks[w.track].id + ":sd-" + w.ret;
+      const Value PA = t.root().get("pauto"), PL = t.root().get("pautoL");
+      t.set(rootKey("pauto"), fm::objWith(PA.isObj() ? PA : fm::emptyObj(), K(id.c_str()), ptsValue(w.pts)));
+      const int r = trackIndex(w.ret);
+      if (!PL.isObj() || !PL.find(id)) t.set(rootKey("pautoL"), fm::objWith(PL.isObj() ? PL : fm::emptyObj(), K(id.c_str()), Str(tracks[w.track].name + " \u00b7 Send to " + (r >= 0 ? tracks[r].name : "return"))));
+      std::vector<Value> L = items(tr.get("lanes"));
+      if (std::none_of(L.begin(), L.end(), [&](const Value& l) { return text(l) == "p:" + id; })) L.push_back(Str("p:" + id));
+      tr = with(tr, "lanes", fm::makeArr(std::move(L)));
+    }
+    t.set(trackP(w.track), tr);
+  }
+  return done(t, false);
+}
+
 bool Song::setEnvLayers(const std::vector<EnvEdit>& edits, const char* label) {
   fm::Tx t = tx(label, false);
   bool any = false;
@@ -1350,7 +1373,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     if (!k || k.ti >= (int)tracks.size() || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
     const Track& t = tracks[k.ti];
     if (k.kind == Knob::Vol && (t.mute || (solo && !t.solo && !t.bus) || (!kept(k.ti) && !t.bus))) continue;  // a lane must not open a muted track
-    const std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id) : "";
+    const std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat)) : "";
     const bool held = a.held == id;
     auto pa = pauto.find(id);
     std::vector<Pt> pts;

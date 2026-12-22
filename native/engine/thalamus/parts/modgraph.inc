@@ -274,6 +274,7 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
             for (size_t r = 0; r < L.routes.size(); r++) {
                 const ModGraph::Route& R = L.routes[r]; const ModGraph::Src& M = S->src[(size_t)R.src];
                 if (M.type == ModGraph::EXT) s += S->rs[L.r0 + (int)r].load(std::memory_order_relaxed) * R.d;
+                else if (M.type == ModGraph::VMAP) s += ModGraph::vecVal(M, playing ? beat * 60.0 / bpm : fs) * R.d;
                 else if (M.type >= ModGraph::ENV) s += ModGraph::stateVal(M, S->ss[R.src]) * R.d;
                 else s += ModGraph::srcVal(M, S->ss[R.src].trig.load(std::memory_order_relaxed), beat, fs, bpm) * R.d;
             }

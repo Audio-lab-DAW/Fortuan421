@@ -227,6 +227,9 @@ class MacWindow : public fn::Host {
   }
   std::function<void()> rebuildMenu;
   void menusChanged() override { if (rebuildMenu) rebuildMenu(); }
+  void setAppIcon(const void* png, size_t bytes) override {
+    [NSApp setApplicationIconImage:png ? [[NSImage alloc] initWithData:[NSData dataWithBytes:png length:bytes]] : nil];
+  }
   void toggleFullScreen() override { [window toggleFullScreen:nil]; }
   void minimize() override { [window miniaturize:nil]; }
   void quit() override { [NSApp terminate:nil]; }

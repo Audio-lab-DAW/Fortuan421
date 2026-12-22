@@ -134,6 +134,7 @@ bool bounceClipToAudio(AppCore& app, const std::string& clipId, int dstTrack, do
   j.to = start + len;
   j.tail = 1;
   j.rate = 48000;
+  j.seed = S->exportSeed();
   const std::string dstId = dstTrack >= 0 && dstTrack < (int)S->tracks.size() ? S->tracks[dstTrack].id : "";
   AppCore* ap = &app;
   const std::string out = j.out;

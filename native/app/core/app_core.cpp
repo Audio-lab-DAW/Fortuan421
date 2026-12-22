@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "core/app_core.h"
+#include "core/preset_sounds.h"
 #include "core/templates.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
@@ -110,6 +111,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr = root->add<ui::ArrangeScreen>(song::makeEngine());
   fArr->setHidden(true);
   fArr->engine().whenReady([this] { fHost.wakeFromThread(); });
+  fArr->wakeApp = [this] { fHost.wakeFromThread(); };
   // stage 9: the devices dock under the arrangement: the selected track's instrument and effects, the browser drawer
   fDevices = root->add<dev::DevicesDock>();
   fDevices->setHidden(true);
@@ -142,6 +144,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->showLane = [this](const std::string& pid) { fArr->showKnobLane(pid); };
   fDevices->laneOff = [this](const std::string& pid, bool off) { fArr->knobLaneOff(pid, off); };
   fDevices->mods = [this](int t, fm::Value v, bool done) { fArr->modsEdited(t, std::move(v), done); };
+  fDevices->seconds = [this](double b) { const song::Song* s = fArr->song(); return s ? s->tempo.secOf(b) : 0; };
   fDevices->look = [this](const std::string& pid) {
     const auto k = fArr->knobLook(pid);
     ui::DialLook l;
@@ -235,7 +238,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     return o;
   };
   fDevices->loadSample = [this](std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done)); };
-  fDevices->hear = [this](const std::string& t, int p, bool on) { fArr->engine().note(t, on, p, 0.9f); };
+  fDevices->hear = [this](const std::string& t, int p, bool on) {
+    song::Song* s = fArr->song();
+    const std::string to = s && fFiles2 && fFiles2->voice() ? fFiles2->voice()->target(*s, s->trackIndex(t)) : "";  // a Mouth Kit that plays another track
+    fArr->engine().note(to.empty() ? t : to, on, p, 0.9f);
+  };
+  fDevices->voice = [this](const std::string& t) { return fFiles2 && fFiles2->voice() ? fFiles2->voice()->live(t) : nullptr; };
+  fDevices->voiceAsk = [this](const std::string& t, dev::VoiceAsk what, SkPoint at) { if (fFiles2 && fFiles2->voice()) fFiles2->voice()->ask(t, what, at); };
   fDevices->fair = [this](int t, const std::string& fx) { if (fArr->onFair) fArr->onFair(t, fx); };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
@@ -261,6 +270,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (show != fDevTrack) { fDevTrack = show; fDevices->setTrack(fDevTrack); }
     syncClipDock();
   };
+  fArr->engine().onNote = [this] { fArr->animate(); };  // a key played while the song stands: the pictures look at once
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
   fArr->devicesHeight = [this] { const float h = fDevices ? fDevices->frame().height() : 0; return h > 40 ? h : 262.f; };
   fArr->onEditTrack = [this](int) { showDevices(true); fDevices->showClip(false); };  // task WLP2: the header's e button
@@ -294,9 +304,26 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fi.platform = FN_APP_PLATFORM;
   fFrame = std::make_unique<frame::AppFrame>(host, fUi, fi);
   fFrame->begin();
+  fFrame->prefs.define("voice.mouthKit", frame::Json());          // the sounds the user taught the Mouth Kit (files/voice_in.h)
+  fFrame->prefs.define("voice.headphonesHint", frame::Json(false));  // the headphones hint was shown
   fFrame->prefs.define("devices.ownPresets", frame::Json(std::string()));
   fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
   fDevices->saveOwn = [this](const std::string& json) { fFrame->prefs.set("devices.ownPresets", frame::Json(json)); };
+  const std::string soundDir = host.settingsDir() + "/preset-sounds";
+  fDevices->keepSounds = [this, soundDir](bool inst, fm::Value& v) {
+    std::string err, f;
+    if (song::Song* s = fArr->song()) f = presetsounds::keep(soundDir, *s, inst, v, err);
+    if (!err.empty()) fUi.notify("The preset is kept without its sample: " + err, 2);
+    return f;
+  };
+  fDevices->bringSounds = [this, soundDir](const std::string& f) {
+    std::string err;
+    song::Song* s = fArr->song();
+    if (s && presetsounds::bring(soundDir, f, *s, err)) return true;
+    fUi.notify("The preset's sample could not be read: " + err, 3);
+    return false;
+  };
+  fDevices->dropSounds = [soundDir](const std::string& f) { presetsounds::drop(soundDir, f); };
   fArr->onCommand = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP2: + Audio / + Instrument
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; fArr->snapChanged(); }, [this](bool on) { fArr->follow = on; fArr->frameStateChanged(); },
@@ -481,6 +508,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
+  if (files::VoiceIn* v = fFiles2->voice()) v->onChange = [this](const std::string& track) { fDevices->voiceChanged(track); };
   fArr->onArmed = [this, monitor = fArr->onArmed] { if (monitor) monitor(); fDevices->invalidate(); };
   fArr->onHistory = [this](SkPoint at, int dir) {
     if (fHist) frame::openHistory(fUi, *fHist, at, dir, [this] { fFrame->cmds.run("project.timeMachine"); });
@@ -588,6 +616,35 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("analyser.open", frame::Json(std::string("[]")));
   fArr->analysers.restore(fFrame->prefs.text("analyser.open"));
   fArr->analysers.onSave = [this](const std::string& s) { fFrame->prefs.set("analyser.open", frame::Json(s)); };
+  // the Visualizer: shown or not and where it sits are settings, its pictures and sizes are kept beside them
+  {
+    frame::Prefs& P = fFrame->prefs;
+    P.define("layout.viz", frame::Json(false));
+    P.define("layout.vizDock", frame::Json(std::string("bottom")));
+    P.define("visualizer", frame::Json(std::string("{}")));
+    fArr->viz.restore(P.text("visualizer"));
+    auto apply = [this] {
+      if (fVizSet) return;  // our own change
+      frame::Prefs& P = fFrame->prefs;
+      if (P.flag("layout.viz")) fArr->viz.setDock(P.text("layout.vizDock"));
+      else fArr->viz.show(false);
+    };
+    apply();
+    P.observe([apply](const std::string& id) { if (id == "layout.viz" || id == "layout.vizDock") apply(); });
+    fArr->viz.onChange = [this] {
+      fVizSet = true;
+      frame::Prefs& P = fFrame->prefs;
+      P.set("layout.vizDock", frame::Json(fArr->viz.state().dock));
+      P.set("layout.viz", frame::Json(fArr->viz.state().on));
+      P.set("visualizer", frame::Json(fArr->viz.save()));
+      fVizSet = false;
+    };
+    frame::CommandDef d;
+    d.id = "view.visualizer"; d.title = "Visualizer"; d.group = "View"; d.keywords = "spectrogram spectrum waveform levels clipping panel";
+    d.run = [this] { fArr->viz.show(!fArr->viz.state().on); };
+    d.checked = [this] { return fArr->viz.state().on; };
+    fFrame->cmds.add(std::move(d));
+  }
   // the tempo orbit: a switch in Settings > Look, its corner is kept
   fFrame->prefs.define("look.tempoOrbitCorner", frame::Json(std::string("tr")));
   auto orbit = [this] { fArr->orbit()->setCorner(fFrame->prefs.text("look.tempoOrbitCorner")); fArr->orbit()->show(fFrame->prefs.flag("look.tempoOrbit")); };
@@ -765,6 +822,8 @@ void AppCore::feedDock() {
   });
   feedEqs();
   feedDucks();
+  feedNotes();
+  if (fArr->song()) fDevices->followSong(fArr->beatNow(), fArr->song()->tempo.bpmAt(fArr->beatNow()));
   if ((!fDevices->hidden() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
 }
 
@@ -803,6 +862,29 @@ void AppCore::feedEqs() {
   for (dev::DevicePanel* p : shown)
     for (size_t i = fEqGot.size(); i-- > 0;)  // the newest one
       if (fEqGot[i].id == p->state().id) { p->picture()->setSpectrum(fEqGot[i].post, fEqGot[i].pre, fEqGot[i].moves); break; }
+}
+
+// the notes the shown instrument plays: its picture moves with them. The engine writes down only this one track's
+void AppCore::feedNotes() {
+  song::Engine* e = &fArr->engine();
+  std::string id;
+  if (e && fArr->song() && fDevTrack >= 0 && fDevices->wantsNotes()) id = std::string(fArr->song()->value().get("tracks").at((size_t)fDevTrack).get("id").str());
+  if (id != fNotesOf) {
+    fNotesOf = id;
+    if (e) e->watchNotes(id);
+  }
+  if (id.empty()) return;
+  std::vector<song::PlayedNote> n;
+  e->playedNotes(n);
+  std::vector<dev::NoteIn> in;
+  in.reserve(n.size());
+  for (const auto& q : n) in.push_back({q.pitch, q.vel, q.seconds});
+  const bool pl = fArr->playing(), stopped = fNotesPlay && !pl;
+  fNotesPlay = pl;
+  const song::Meter* m = (size_t)fDevTrack < fArr->meters().size() ? &fArr->meters()[(size_t)fDevTrack] : nullptr;
+  std::vector<float> rep;
+  const bool told = e->playedReport(rep);
+  fDevices->heard(in, m ? std::max(m->l, m->r) : 0, stopped, told ? &rep : nullptr);
 }
 
 AppCore::~AppCore() {
@@ -1036,7 +1118,7 @@ std::vector<Menu> AppCore::menus() {
 }
 
 void AppCore::engineReady() {
-  if (auto* a = arrangement()) a->engine().poll();
+  if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); }
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
@@ -1045,6 +1127,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   fScale = scale;
   fDrawnAt = now;
   if (fStartup || hudVisible()) fUi.presentNext();  // the HUD shows every frame's numbers
+  if (fArr) fArr->stepExtras(now);
   if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
   plugCovered();
   feedDock();
@@ -1057,6 +1140,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   fDrawnAt = now;
   fViewW = widthPx / scale;
   fViewH = heightPx / scale;
+  if (fArr) fArr->stepExtras(now);
   fUi.draw(c, widthPx, heightPx, scale, now, full);
   if (fKeys && fKeys->sizedFor() != fUi.size()) fKeys->refresh();  // a smaller window or a bigger interface: it stays inside
   plugCovered();
@@ -1131,11 +1215,15 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 }
 
 void AppCore::pointer(const PointerEvent& e) {
+  if (fArr) fArr->acted(fUi.now());
   if (!hudPointer(e)) fUi.pointer(e);
   if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
   if (e.kind == PointerEvent::Up) syncClipDock();
 }
-void AppCore::scroll(const ScrollEvent& e) { fUi.scroll(e); }
+void AppCore::scroll(const ScrollEvent& e) {
+  if (fArr) fArr->acted(fUi.now());
+  fUi.scroll(e);
+}
 
 void AppCore::pinch(const PinchEvent& e) {
   // trackpad pinch: the same path as Ctrl + wheel, to whatever is under the pointer (the shape test zooms)
@@ -1157,6 +1245,7 @@ void AppCore::key(const KeyEvent& e) {
   const bool used = fUi.key(e);
   if (e.down) syncClipDock();
   if (used) return;
+  if (fArr) fArr->acted(fUi.now());
   // nothing has the keyboard and no window is open: the arrangement takes the key
   if (e.down && !fUi.focused() && !fUi.topLayer() && !fArr->hidden() && fArr->key(e)) { syncClipDock(); return; }
   if (!e.down || !(e.mods & kPrimary)) {

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "devices/heard.h"
 #include "devices/pictures.h"
 #include "include/core/SkPoint.h"
 #include "include/core/SkSize.h"
@@ -65,6 +66,9 @@ struct InstPic {
   bool (*press)(const DeviceDef&, const DeviceState&, SkSize, SkPoint, PicHandle& held) = nullptr;  // a press beside the grab points that takes hold of something
   bool (*tap)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;  // a click beside the grab points; true: it changed something. The key "menu:k" opens choice k's list there
   int (*pitchAt)(const DeviceState&, SkSize, SkPoint) = nullptr;  // the note a click there plays (a key, a pad), -1 = none; unset: hearPitch
+  // what moves while it plays, drawn over the still picture (a.heard is set). Keep it cheap: up to 30 times a second. Null: nothing moves
+  void (*move)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
+  double (*tail)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds it goes on moving after a note's end; null: its release
 };
 void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Venom, Bounce (inst_pics2.cpp)
 void addPics3(std::map<std::string, InstPic>& o);  // Emit, Vector Grain, Vector FM, Orbit (inst_pics3.cpp)
@@ -86,9 +90,11 @@ void setPicTempo(double bpm);
 double picTempo();
 // the song's key (-1 = none), for the Sing Synth's picture
 void setPicKey(int root, const std::string& scale);
+std::string builtInTableName(bool venom, const std::string& id);  // Wavetable's by key ("basic"), Venom's by number ("3")
 // the song's own audio as low / high pairs (the Sampler's picture); null: no such audio
 void setPicSample(std::function<const std::vector<int16_t>*(const std::string& id)> f);
 // the same audio itself, one channel; empty: no such audio
+double picSeconds(const std::string& id);  // how long a sample is, 0 = unknown
 void setPicAudio(std::function<std::vector<float>(const std::string& id, double& sr)> f);
 
 }  // namespace fn::dev

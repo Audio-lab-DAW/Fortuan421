@@ -97,6 +97,38 @@ private:
     }
     std::vector<double> re_, im_, P_;
 };
+
+// Built-in examples: made-up mouth sounds (the app's vxkSynth), six of each of the first four pads, measured at 48 kHz.
+constexpr int kDefCls = 4, kDefN = 6;
+std::vector<float> mouthSound(int cls, int seed) {
+    const double sr = 48000, tau = 6.283185307179586;
+    uint32_t s = (uint32_t)seed * 7919u + 13u;
+    auto rn = [&] { s = (s * 1103515245u + 12345u) & 0x7fffffffu; return s / 1073741824.0 - 1; };
+    const int n = (int)std::lround(sr * .12), pre = (int)std::lround(sr * (.001 + (seed % 3) * .001));
+    std::vector<float> x((size_t)(n + pre), 0.f);
+    double ph = 0, a = 0, b = 0, c = 0, d = 0; const double f0 = 60 + (seed % 5) * 9;
+    for (int i = 0; i < n; i++) {
+        const double t = i / sr, z = rn(); double y;
+        if (cls == 0) { ph += tau * f0 * (1 + 1.6 * std::exp(-t / .008)) / sr; a += .08 * (z - a); y = std::sin(ph) * std::exp(-t / .06) + a * 3 * std::exp(-t / .004); }
+        else if (cls == 1) { a += .55 * (z - a); const double hp = a - b; b += .13 * (a - b); y = hp * 2.2 * std::exp(-t / (.06 + (seed % 3) * .01)) + .25 * std::sin(tau * (190 + seed * 7) * t) * std::exp(-t / .025); }
+        else { const double h1 = z - c; c = z; const double h2 = h1 - d; d = h1; y = h2 * .35 * std::min(1.0, t / .002) * std::exp(-t / (cls == 3 ? .22 + (seed % 3) * .03 : .016 + (seed % 3) * .004)); }
+        x[(size_t)(pre + i)] = (float)(y * .45 + rn() * 1e-4);
+    }
+    return x;
+}
+const std::array<float, kNF>& builtIn(int cls, int i, int D) {   // D = 12, 20 or 30 ms
+    static const auto all = [] {
+        std::vector<std::array<float, kNF>> v; VxkFeat f; const int Ds[3] = {12, 20, 30};
+        for (int w : Ds) for (int c = 0; c < kDefCls; c++) for (int s = 1; s <= kDefN; s++) {
+            const std::vector<float> x = mouthSound(c, s);
+            size_t on = 0; while (on < x.size() && std::fabs(x[on]) < .01f) on++;
+            on = on > 48 ? on - 48 : 0;
+            std::array<float, kNF> o{}; f.feat(x.data() + on, (int)std::min(x.size() - on, (size_t)(48 * (w + 1))), 48000, o.data()); v.push_back(o);
+        }
+        return v;
+    }();
+    return all[(size_t)(((D == 12 ? 0 : D == 30 ? 2 : 1) * kDefCls + cls) * kDefN + i)];
+}
 }  // namespace
 
 bool vxkSetCfg(const std::string& track, const JValue& c, std::string& err) {
@@ -114,6 +146,11 @@ bool vxkSetCfg(const std::string& track, const JValue& c, std::string& err) {
         std::array<float, kNF> f{}; bool good = true;
         for (int i = 0; i < kNF; i++) { const double x = e.a[i + 1].num(NAN); if (!std::isfinite(x)) { good = false; break; } f[i] = (float)x; }
         if (good && v->ex.size() < 400) { v->ex.push_back(f); v->exC.push_back(k); }
+    }
+    const JValue& def = c["def"];
+    if (def.t == JValue::Array) for (const JValue& e : def.a) {
+        const int k = (int)e.num(-1);
+        if (k >= 0 && k < kDefCls) for (int i = 0; i < kDefN && v->ex.size() < 400; i++) { v->ex.push_back(builtIn(k, i, v->D)); v->exC.push_back(k); }
     }
     if (!v->ex.empty()) {   // the app's vxkStats: each feature's spread over the examples (+ 0.05)
         std::array<double, kNF> m{}; const double N = (double)v->ex.size();

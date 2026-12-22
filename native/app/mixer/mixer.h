@@ -19,6 +19,7 @@
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "mixer/pic_view.h"
+#include "include/core/SkPath.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -111,7 +112,8 @@ class MixerStrip : public View {
   // part rectangles (local points) for tests
   enum Part { None, Name, Fold, Arm, Pic, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip,
               // the Master's tool buttons (task WLP4: the web Mixer's Master panel)
-              Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss, Peak, Clip, TruePk, Target };
+              Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss, Peak, Clip, TruePk, Target,
+              Throw };  // a return: hold it to send the selected track into it
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
   std::string helpAt(SkPoint p, SkRect* area) const override;  // arrange/tutorial.cpp
@@ -125,6 +127,7 @@ class MixerStrip : public View {
   SkRect armRect() const { return fArm; }
   SkRect foldRect() const;
   SkRect nameRect() const { return fName; }
+  SkRect throwRect() const { return fThrowR; }
   SkRect gripRect() const;
   SkRect picRect() const { return fPic; }
   SkRect peakRect() const { return fPeak; }
@@ -150,6 +153,7 @@ class MixerStrip : public View {
   float fW = 84, fH = 300;
   bool fShortMaster = false;
   // parts
+  SkRect fThrowR{0, 0, 0, 0};
   SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fValue, fLoud, fPic, fPeak, fNum, fTruePk, fTarget, fStereo;
   float fTpMax = 0;
   double fFlashT = 0;       // since when it flashes red (it clipped), 0 = not
@@ -205,7 +209,8 @@ class MixerPanel : public View {
   void valuesChanged();       // a value changed (mute, solo, vol...) outside the Mixer: redraw the strips
   void open(bool on);
   void setPanelHeight(float h);
-  float panelHeight() const { return fHeight; }
+  float panelHeight() const { return fHeight; }  // without the tab, which stands on top of it
+  SkPath outline(float inset) const;             // the window and its tab in one shape
   // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
   // bottom and right edges and the corner; place = top-left inside the arrangement screen
   void moveTo(float x, float y);
@@ -251,7 +256,7 @@ class MixerPanel : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t) const override { return fResizing || resizeGrip().makeOutset(0, 2).contains(p.x(), p.y()) ? Cursor::SizeV : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  bool hitSelf(SkPoint) const override { return true; }
+  bool hitSelf(SkPoint p) const override;  // not beside the tab: the arrangement shows and works there
 
   // tests
   const std::vector<MixerStrip*>& strips() const { return fStrips; }

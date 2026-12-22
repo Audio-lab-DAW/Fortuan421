@@ -27,6 +27,13 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Instruments' own pictures with grab points (`inst_pics.h`, the old app's IVT): saw square sub bass reese pad strings pluck keys acid
   growl fm6 zsnare zclap zhat ztom kick crk sbass psyb. `instPic(type)` gives width, paint, handles and pen. The nearest handle within its
   reach lights up; a drag moves its keys and shows the value; places are frozen at the press. Types without one keep `touchPair`.
+- Pictures that move with the sound (`heard.h`): the engine writes the notes of the one shown track into a lock-free ring
+  (`engine/mix/note_tap.h`), `AppCore::feedNotes` hands them to the dock once a frame. `Moving` decides whether a picture moves
+  (30 times a second at most, only while a note sounds or rings, never in Lightest or in the background; at rest no frame at all).
+  `StillCopy` keeps what stands still as one image, `InstPic::move` draws the moving parts over it from the notes and the
+  instrument's own report (`Heard::rep`). A painter leaves out what `move` draws when `PicArgs::under` is set. `InstPic::tail` =
+  how long it goes on after a note. The Grid does the same in `GridView`. Test: `fortuan_native_inst_moves_test`
+  (every instrument in the whole app; prints what one frame costs).
 - What the picture draws is computed by the engine's own code (`inst_sound.*`, built with `#define al fn_pic_al` so it never clashes with
   the linked engine) and kept until a value changes (`memo`). No timers.
 - Kick designer: Pitch / Amp, Draw, Reset (`DeviceState::curves`, song keys `pc`, `ac`). Fractal: Draw, Reset (`fd`), live while drawing
@@ -52,12 +59,31 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - The view (corner, zoom) is kept per track by the dock, not in the song. No timers; cables and waves stand still.
 - Test: `fortuan_native_grid_test` (needs the engine), real clicks in the whole app.
 
+## The Sampler's Zones and the wavetable editor (`rest/inst_windows.cpp`)
+- Both are sheets (`rest_util.h`) that stay on their track, follow undo (`onSongChanged`) and close when the instrument is gone. They build
+  themselves anew at the next frame after a change (`later()`), never inside a click.
+- Zones: `inst.npz` = [{f = the song's audio | b = a built-in sample, lo, hi, root, vlo, vhi, name}], `inst.zrr` = "rand" for random turns.
+  `Song::sceneJson` adds `file`, so exports hear them too.
+- Tables: the song key `wtu` = [{k, name, a, b}] (`devices/wave_table.h`). Every edit gives a table a new number `k` and repoints the instruments in
+  the same undo step (`Song::setTables`), so nothing keeps an old one. Wavetable plays `wt: "u<k>"`, Venom `aw` / `bw: 16 + k`.
+- Test: `fortuan_native_inst_windows_test` (needs the engine), real clicks in the whole app.
+
 ## Drum kit (`drum_pads.*`)
 - The picture is the 16 pads: a click plays and selects, M mutes. The dials and the Sound / Kick lists belong to the selected pad:
   state keys `pad:tune` ..., written into `inst.pads[psel]`, sent live as `p3.tune`. They have no lanes or modulators.
 - A pad of type `kd` has its own Kick designer: the dock shows it beside the kit as device id `kd` (`DeviceState::pad`), kept in
   `pads[i].k`, sent live as `p3.k.start`. Its bin turns the pad back into a plain kick, its power button is the pad's mute.
 - A `smp` pad (Slice to drum pads) plays the song's own audio: `Song::sceneFrom` adds the file (`pads[i].file`; samplers: `sfile`).
+
+## The microphone for instruments (`devices/voice.h`, `files/voice_in.*`)
+- Sing Synth: Listen. Mouth Kit: Listen, Plays (its own pads or another instrument track), Teach / Forget per pad. Cortex: Microphone
+  box on the Sound tab (Input, Channel, Test, Listen). One Sing Synth and one Mouth Kit listen at a time.
+- `VoiceIn` (owned by `FileServices`) keeps which tracks listen and puts them into the engine's input list (`syncMonitor`, mode
+  "in"). The engine finds pitch and hits, plays, and answers with lines `{"ev":"vxs"...}` / `{"ev":"vxk"...}` -> `Engine::onVoice`.
+- The pictures get a `VoiceLive*` (`PicArgs::voice`); it wakes 30 times a second only while something listens or is tested.
+- Arming a Sing Synth or Mouth Kit turns Listen on; what it plays goes into the take through `midiwin::hub().onNote`.
+- Taught hits are the user's, not the song's: preference `voice.mouthKit`. The song keeps `inst.tgt` (track the kit plays).
+- Tests feed lines by hand (files_test) or a tone / mouth sounds (`AL_NULL_INPUT_TONE`, `AL_NULL_INPUT_HITS`, inst_pics_test).
 
 ## Instrument presets (`inst_presets.json`)
 - The old app's 943 presets of 37 instruments and what a new one of each starts with (`newInst`). A preset holds the settings as the song
@@ -80,6 +106,13 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),
   "Map to a knob of <device>". Writes the whole `t.mods`.
 - Preset wheel: scroll over the preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
+
+### Inside a device (`dev_mods.h`)
+- The rail's dot-and-arrow button opens the device's own modulators between the rail and the picture (count at its corner). Slots in columns of three: wave, name, map button, bin; ＋ adds one; a click opens its controls (`ModulatorsView(true)`). The Map icon at the card's top right still opens the Modulators tab with the same list.
+- A modulator belongs to `mod.dev` ("inst" or the effect's id), else to the device of its first target (`ModulatorsView::deviceOf`). `mod.off` = switched off. Open or closed is kept in the song without an undo step (`devMods`).
+- Map: `ModMapper` lies over the window; the line is an overlay, so following the pointer repaints nothing. Targets: the dials that show, the strip's fader and pan, the device's own window.
+- The waves use `song::modAt`, the same values as the ring on a dial, at most 30 times a second and only in open devices. What only the engine knows (Hz, on every note, envelope, sidechain) stands still.
+- Vector Map (`vmap`, `devices/vector_map.h`, `song/vector_map.h`): up to 16 moving particles, 8 outputs (`routes[].pt` = particle, `.at` = x y d s a). The particles are `engine/core/vector_map.h`: a pure function of the song's seconds, settings and seed. The command thread works the movement out ahead as a `Track` (2 to 32 ms for five minutes, kept in a small cache); audio threads and the app's picture only read it, so picture, sound and export are the same. While the song stands the sound runs on the Free clock as in the web app, but the picture moves only under the pointer or right after a change. New outputs get their particle in `song::vmFix`.
 
 ### Every knob: lanes and modulators in the sound (22 Dec 2026, `song/knobs.h`)
 - One law for playing and exporting: knob = clamp(lane value or own value + sum of depth x modulator, 0..1), then the knob's
@@ -120,11 +153,15 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 
 ## Own presets, effects on / off, right-click menus
 - Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset box lists them under "My presets"; Save, Save as, Rename and Delete are at the bottom of the same menu, and the arrows and the wheel step through them after the built-in ones. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
+- The sounds of an own preset (a Sampler's sample) are kept in `<settings>/preset-sounds/<id>.421` (`core/preset_sounds.h`) under names of their own and go into every song the preset is used in.
 - Track effects on / off is the track's own `fxByp`: every device keeps its switch, note devices go on playing.
 - Right click on an effect or on the empty area: `DevicesDock::effectMenu` and `areaMenu`, in the old app's order.
 - Pinned devices: the pin in a device's side rail takes it into a window of its own (`FloatWindow`), moved by the shared window mover (`Window::moveLayer`). `DevicesDock` stays the one place that changes a device: a window's `DeviceHost` runs the dock's own functions with that window's track as the current one (`Scope`). The list is in the song's view values (`Song::setViewValue("pins")`), saved with the song but no undo step. A window closes with its device and comes back when that is undone.
 - Macros: `devices/macros.{h,cpp}` is the panel (the song's `t.macro`, as the web app wrote it), `arrange/macro_turn.cpp` moves the knobs, both ways, through `ArrangeScreen::turnKnob`. A linked knob in the dock is written by the screen, not by the dock (`fDevices->touch` answers 2). Not yet: automating a macro itself, linking switches and choices.
+- Controls on the picture (`pic_controls.h`): a right click on the twin button picks Hover reveal (a line of values at rest, the controls while the mouse is over the device) or On the picture (a chip beside what it changes, the rest behind More); they show only while the parameters are hidden. The Pro EQ starts with On the picture. One view over the picture whose chips turn the panel's own dials, so lanes, modulators and undo need nothing extra. Places: `anchorsOf` per effect, or a picture's own `handles()` where it has them; a device without places shows Hover reveal and the menu says so. The choice is in the song's view values (`picControls`), no undo step. `View::hoverWithin(in)` tells a view that the pointer came onto it or anything in it.
+- `ui::askText` selects the suggested name, so typing replaces it.
 - Check in the whole app: `fortuan_native_extras_test`.
+  `--pictures` before `--out` runs only the controls on the pictures.
 - Pro EQ: `devices/eq.{h,cpp}` draws the graph (dots, selection box, live spectrum, peak line, auto gain, the moves of reacting bands), `devices/eq_panel.cpp` is its hands and menus. Settings of the analyser are the song's `p.eqs` {sp, res, tilt, rng, pk}, bands keep `sl`, `pl`, `solo`, `dyn`, `dr`, `th` as the web app wrote them. `AppCore::feedEqs()` asks 421Thalamus (`eqspec`) only for the EQs that show their graph, every 1.5 s, and nothing while the analyser is off. Slopes are 12/24/36/48 dB an octave (the old "6" sounded the same as 12). `fortuan_native_extras_test --engine 3` checks the spectrum with the real engine; it runs only that part, because the engine opens its output once per process.
 - Ducker window: `devices/duck.{h,cpp}` (`DuckWindow`, `DuckGraph`), opened with `DevicesDock::openDuck(track id, device id)` from the device's Window button or its right-click menu. It changes the song through the device's own host, so dials, automation and undo are the same as in the device. The live picture reads `Engine::deviceReports`; only Duckers on screen are asked for (`reportIds`), and it rests when the song stops. Spectral and "Only this band" are in `native/engine/core/dev_nb.h`, checked by `alduckcheck`. Swap writes two tracks as one undo step (`Song::setEffects`).
 - Play: the engine starts on its own thread, so `ArrangeScreen::tick` keeps going after `play()` until it has started (`fStarting`). Before, the playhead, clock and meters could stand still while the song sounded.

@@ -777,6 +777,12 @@ int Song::ownPictures() const {
   for (const Track& t : tracks) n += t.mxv.empty() ? 0 : 1;
   return n;
 }
+long long Song::exportSeed() const {
+  if (!fixedSeed) return -1;
+  const Value v = fStore.root().get("seed");
+  return v.isNum() && v.num() >= 0 ? (long long)v.num() : 1;
+}
+
 void Song::clearPictures() {
   if (!ownPictures()) return;
   Value R = fStore.root();
@@ -1014,6 +1020,10 @@ namespace {
 std::function<bool(const std::string&, const std::string&)> gAra;
 bool absPath(const std::string& f) { return !f.empty() && (f[0] == '/' || f[0] == '\\' || (f.size() > 2 && f[1] == ':')); }
 }  // namespace
+namespace { double gHeadroom = -6; }
+void setHeadroomDb(double db) { gHeadroom = std::clamp(db, -24.0, 0.0); }
+double headroomDb() { return gHeadroom; }
+double masterGainAt(double db) { return db <= -60 ? 0 : std::pow(10, gHeadroom / 20) * std::pow(10, db / 20); }
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok) { gAra = std::move(ok); }
 
 std::string Song::wavPath(const std::string& buf) const {
@@ -1226,6 +1236,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
   }
   fm::scene::Options o;
   o.sampleRate = sr;
+  o.headroomDb = gHeadroom;
   Value sc = fm::scene::build(song, o);
   if (part) sc = fm::objWith(sc, fm::key("master"), Value::num(1));  // no headroom: it plays through the master again
   if (gAra) {  // task NUI13: ARA plug-in first on an audio track plays its clips

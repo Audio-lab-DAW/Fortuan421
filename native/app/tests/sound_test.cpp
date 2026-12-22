@@ -15,6 +15,7 @@
 #include "core/sound_page.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
+#include "frame/settings_backup.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -340,6 +341,79 @@ int main(int argc, char** argv) {
   check(r.until(3, [&] { return r.named("It is fine") != nullptr; }), "Check the output device: 16 kHz is said, with a better output");
   r.click(r.named("It is fine"));
   r.run(0.3);
+
+  // Interface and DAC: known models, the mode, the card's own rate and volume, the bit-perfect check
+  {
+    DeviceProfile d;
+    check(deviceProfile("Speakers (Scarlett 18i20 USB)", "", d) && d.name == "Focusrite Scarlett 18i20" && d.ins == 18 && d.outs == 20 && !d.dac, "Profiles: a Scarlett 18i20 by its name");
+    check(deviceProfile("Zoom AMS-24", "", d) && d.name == "Zoom AMS-24" && d.outs == 4 && d.maxRate == 96000, "Profiles: a Zoom AMS-24");
+    check(deviceProfile("M-Track Solo", "", d) && d.maxRate == 48000 && d.bits == 16, "Profiles: an M-Track Solo has its own limits");
+    check(deviceProfile("USB Audio", "chord", d) && d.dac && d.maxRate == 768000, "Profiles: one chosen by hand");
+    check(!deviceProfile("MacBook Pro Speakers", "", d) && deviceKind("MacBook Pro Speakers", "built-in", 0, 2, nullptr) == DeviceKind::BuiltIn, "Profiles: built-in speakers are no known model");
+    check(deviceKind("USB Audio Device", "USB", 2, 2, nullptr) == DeviceKind::Interface && deviceKind("SMSL DAC", "USB", 0, 2, nullptr) == DeviceKind::Dac, "Kinds: an interface, a DAC");
+  }
+  P.set("audio.output", Json("al-null-1"));
+  P.set("audio.sampleRate", Json("48000"));
+  auto rate = [&] { return r.ask("{\"cmd\":\"running\"}").getNum("rate"); };
+  auto songRate = [&] { return r.ask("{\"cmd\":\"running\"}").getNum("songRate"); };
+  check(r.until(5, [&] { return rate() == 48000 && songRate() == 48000; }), "Sample rate: 48 kHz sets the card to it");
+  r.page();
+  r.run(1);
+  bool offers = false;
+  for (auto& o : settingChoices()["audio.sampleRate"]) offers |= o == "192000|192 kHz";
+  check(offers, "Sample rate: the rates the card offers are in the list");
+  P.set("audio.profile", Json("scarlett"));
+  check(text("audio.deviceIs").rfind("Focusrite Scarlett, up to 192 kHz, 24 bit", 0) == 0, "Device profile: " + text("audio.deviceIs"));
+  check(live["audio.deviceMode"].hint().find("Interface mode because this is recognised as Focusrite") != std::string::npos, "Made for: " + live["audio.deviceMode"].hint());
+  check(r.click(r.rowButton("Recommended settings")) && P.text("audio.buffer") == "128" && P.text("audio.sampleRate") == "48000", "Recommended settings: an interface gets 128 samples");
+  check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").getNum("buffer") == 128; }), "Recommended settings: the card runs with them");
+  // another program changes the rate: set back; when it insists, followed; with the switch off, followed at once
+  r.run(2.2);
+  const std::string to96 = "{\"cmd\":\"null\",\"change\":\"rate\",\"value\":96000,\"id\":1}";
+  r.ask(to96);
+  r.run(1.5);
+  check(rate() == 48000 && songRate() == 48000, "Keep the rate: another program's 96 kHz is set back to 48");
+  r.ask(to96);
+  r.run(1.5);
+  check(r.until(5, [&] { return rate() == 96000 && songRate() == 96000; }), "Keep the rate: a program that insists is followed");
+  P.set("audio.sampleRate", Json("44100"));
+  check(r.until(5, [&] { return rate() == 44100 && songRate() == 44100; }), "Sample rate: a new choice counts again");
+  P.set("audio.keepRate", Json(false));
+  r.run(2.2);
+  r.ask(to96);
+  r.run(1.5);
+  check(rate() == 96000 && songRate() == 96000, "Keep the rate, off: the song follows the other program");
+  P.set("audio.keepRate", Json(true));
+  check(r.until(5, [&] { return rate() == 44100 && songRate() == 44100; }), "Keep the rate, on again: the chosen rate is back");
+  // the card's own volume
+  auto volume = [&] { const Json j = r.ask("{\"cmd\":\"devices\"}"); return j.find("devices")->a[0].getNum("volume"); };
+  const double v0 = volume();
+  r.until(7, [&] { r.page(); return std::fabs(P.number("audio.deviceVolume") - std::round(v0 * 100)) < 0.5; });
+  check(std::fabs(P.number("audio.deviceVolume") - std::round(v0 * 100)) < 0.5, "The card's volume: the slider shows " + std::to_string(P.number("audio.deviceVolume")));
+  check(ownData(P, "audio.deviceVolume"), "The card's volume is in no backup and no reset");
+  P.set("audio.deviceVolume", Json(30.0));
+  check(r.until(3, [&] { return std::fabs(volume() - 0.3) < 0.005; }), "The card's volume: the slider moves it");
+  P.reset("audio.deviceVolume");
+  r.run(0.5);
+  check(std::fabs(volume() - 0.3) < 0.005 && P.number("audio.deviceVolume") == 30, "The card's volume: a reset leaves it");
+  std::string why = live["audio.bitCheck"].hint();
+  check(text("audio.bitCheck") == "No" && why.find("30 %") != std::string::npos && why.find("Bit-perfect is off") != std::string::npos, "Bit-perfect check: " + why);
+  check(r.click(r.rowButton("Its volume at 100 %")) && r.until(3, [&] { return volume() > 0.999; }), "The card's volume: 100 % by its button");
+  P.set("audio.bitPerfect", Json(true));
+  r.run(0.5);
+  check(r.until(3, [&] { return text("audio.bitCheck").rfind("Yes", 0) == 0; }), "Bit-perfect check: " + text("audio.bitCheck") + ". " + live["audio.bitCheck"].hint());
+  P.reset("audio.bitPerfect");
+  // a card with a fixed level
+  P.set("audio.output", Json("al-null-2-port5"));
+  r.run(1);
+  check(live["audio.volumeFull"].button() == "Fixed" && live["audio.deviceVolume"].hint().find("fixed level") != std::string::npos, "A card with a fixed level says so");
+  P.set("audio.deviceVolume", Json(10.0));
+  check(P.number("audio.deviceVolume") == 100, "A card with a fixed level: the slider goes back");
+  P.set("audio.output", Json("al-null-1"));
+  P.reset("audio.profile");
+  r.run(0.5);
+  r.rowButton("dac");
+  r.shot(out + "/audio-dac.png");
 
   r.app->frame().cmds.run("audio.panic");
   r.run(0.3);

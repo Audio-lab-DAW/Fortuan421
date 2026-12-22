@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include "core/device_profiles.h"
+
 namespace fn {
 namespace ui { class ArrangeScreen; class Window; }
 namespace frame { class AppFrame; }
@@ -31,11 +33,13 @@ class SoundPage {
   bool switching() const { return fBusy; }
   bool quietStart() const { return fLow; }
   bool tone() const { return fTone; }
+  double wantedRate() const;   // to open the output with; 0 = the rate the sound card has
   bool measuring() const { return fMeasuring; }
 
  private:
   struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; int buffer = 0, outs = 2, first = 1; long long drops = 0; };
-  struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0; };
+  struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0;
+                  std::vector<double> rates; bool rateSettable = false, volumeSettable = false; double volume = -1; int owner = -1; std::string wire; };
   struct Pair { std::string out, in; };             // of a setup: "" = the system default
   const Device* device(const std::string& uid, bool out) const;  // "" = the default one
   std::string nameOf(const std::string& uid, bool out) const;
@@ -48,6 +52,15 @@ class SoundPage {
   std::string inputHint();     // of the input test; asks for the next level while it runs
   void cameBack();
   void checkOutput();
+  // the group "Interface and DAC": about the output in use
+  const DeviceProfile* known() const;               // its profile, or null for a model that is not in the list
+  bool interfaceMode() const;
+  std::string whatItIs() const, tipsText() const, modeText() const, recommendedText() const, rateText() const, volumeText() const;
+  std::string bitCheck(std::string* why) const;     // the verdict, and what it is made of
+  void recommended();
+  void setDeviceVolume(double percent);
+  void showVolume(double v);                        // 0..1, or -1 = fixed: the slider shows it
+  void rateChanged();
   bool heardBefore(const std::string& uid);         // and from now on it is known
   std::string outputNow() const;
   void event(const std::string& line);
@@ -69,6 +82,11 @@ class SoundPage {
   double fExtra = 0, fAskT = -1, fFollowT = -10;
   std::string fMeasured, fTrouble;
   std::vector<Device> fDevices;
+  mutable std::string fKnownFor = "?";
+  mutable DeviceProfile fKnown;
+  mutable bool fIsKnown = false;
+  bool fShowing = false, fLoose = false;  // the slider is being set from the device; the chosen rate is not asked for (keepRate off)
+  double fLookT = 0, fKeepT = -100;
   std::set<std::string> fTold;       // outputs checkOutput() spoke about since the start
   bool fBusy = false, fLow = false;  // a setup is being switched to; the output started quietly
   std::string fOn, fGone, fGoneName, fSetup = "listen";  // the uid the sound is on; the one that was unplugged

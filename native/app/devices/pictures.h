@@ -13,12 +13,14 @@
 class SkCanvas;
 namespace fn { class TextKit; }
 namespace fn::ui { struct Theme; }
+#include "devices/voice.h"
 
 namespace fn::dev {
 
 // live levels of the track the device sits on (stage 9b: analysis pictures). Filled by the dock from the engine's
 // meters, at most 30 times a second; hist = the last levels (newest last), scope = interleaved L R bytes when the
 // engine sends them (only while the Mixer shows scopes).
+struct Heard;
 struct LiveLevels {
   float l = 0, r = 0, corr = 0;
   std::vector<float> hist;
@@ -36,10 +38,13 @@ struct PicArgs {
   const ui::Theme& th;
   bool thumb = false;      // a browser card thumbnail: fewer details
   const LiveLevels* live = nullptr;  // analysis pictures draw these when given
+  const VoiceLive* voice = nullptr;  // an instrument that listens to the microphone: what it hears
   const TextKit* text = nullptr;    // small numbers in the picture (none in thumbnails)
   EqGraph* eq = nullptr;             // the Pro EQ's own graph (eq.h); without it (a thumbnail) the sum of the bands
   DuckGraph* duck = nullptr;         // the Ducker's (duck.h); without it one beat of its curve
   SkRect r = SkRect::MakeEmpty();    // set by drawPicture: the whole picture
+  bool under = false;                // the still picture under moving parts: leave out what the moving parts draw
+  const Heard* heard = nullptr;      // an instrument's moving parts: the notes it plays now
 };
 
 // the Arpeggiator's 16 steps in its picture: loudness bars, under them the transpose numbers

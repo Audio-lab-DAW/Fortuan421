@@ -25,6 +25,7 @@
 #include "../core/delay_ring.h"
 #include "../core/dev_midi.h"   // task NB FX run 48: the Chord device
 #include "../core/spec_taps.h"   // the app's analyser: single tracks' sound
+#include "note_tap.h"
 #include "clip_env.h"   // task NB 1.25: clip envelopes
 #include "../../instruments/instrument.h"   // task NB2's instruments, linked as the object library al_instruments
 #include <algorithm>
@@ -75,6 +76,7 @@ inline constexpr int WATCHN = 3;
 inline WatchRing gWatch[WATCHN];
 struct BusNode {
     std::string id, kind;                    // kind: "audio", "group", "return"
+    uint32_t tapId = 0;                      // set in the graph that plays: its instrument's notes go to the app's picture (note_tap.h)
     std::vector<float> srcL, srcR; bool hasSrc = false, srcMono = false;
     // task SM (seamless reload, 8 Dec 2026): a chain kept from an earlier graph still reads that graph's RenderContext; this
     // keeps that graph (emptied) alive as long as the chain is. Declared before the chain, so it is let go after it.
@@ -134,14 +136,14 @@ struct BusNode {
         if (k < 0) { npMainP[ch] = (int8_t)p; nOn(0, p, v, -1, Q, srr); return !was; }
         NpLv& x = npLv[k];
         if (x.sync || x.quiet > 0) npLvSync(*this, x);
-        x.inst->control(4, 0, 0); x.inst->noteOn(0, p, v, -1);
+        x.inst->control(4, 0, 0); x.inst->noteOn(0, p, v, -1); NOTE_TAP.put(tapId, p, v, 0);
         x.ch = ch; x.pitch = p; x.held = true; x.g = x.gT = 1.f; x.quiet = 0; x.age = ++npAge;
         return !was;
     }
     // true when a held key ended
     bool npOff(int ch, int Q) {
         ch &= 15;
-        for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->noteOff(0, x.pitch); x.held = false; x.ch = -1; return true; }
+        for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->noteOff(0, x.pitch); NOTE_TAP.put(tapId, x.pitch, 0, 0); x.held = false; x.ch = -1; return true; }
         if (npMainP[ch] >= 0) { nOff(0, npMainP[ch], Q); npMainP[ch] = -1; return true; }
         return false;
     }
@@ -316,6 +318,7 @@ struct BusNode {
     void nOff(int off, int pitch, int Q) { if (noteBus) push(off, pitch, 0, -1, false); else rawOff(off, pitch, Q); }
     // ---- end note effects ----
     void rawOn(int off, int pitch, double vel, long len, int Q, double sr) {
+        NOTE_TAP.put(tapId, pitch, vel, len > 0 ? len / sr : 0);
         lastNote = pitch; for (BusNode* f : fol) if (f->inst && !f->instByp) f->inst->noteOn(off, pitch, vel, len);   // task KIN
         const midi::Chord* c = noteBus ? nullptr : chordDev(); ChordState::Out& o = chs.held[pitch & 127];
         if (!c || (c->n == 1 && c->iv[0] == 0)) { o.n = 0; inst->noteOn(off, pitch, vel, len); return; }
@@ -330,6 +333,7 @@ struct BusNode {
         }
     }
     void rawOff(int off, int pitch, int Q) {
+        NOTE_TAP.put(tapId, pitch, 0, 0);
         for (BusNode* f : fol) if (f->inst && !f->instByp) f->inst->noteOff(off, pitch);   // task KIN
         ChordState::Out& o = chs.held[pitch & 127];
         if (!o.n) { inst->noteOff(off, pitch); return; }
@@ -354,6 +358,7 @@ struct BusGraph {
     float master = 1, masterNow = 1;         // masterNow: see BusNode::volNow
     std::vector<int> masterFxMap;
     RenderContext ctx;
+    std::vector<std::unique_ptr<AppRandom>> seeded;   // an export's own random numbers, one set per device (SceneOpts::seed)
     // task NB tempo (NP 7's 'NB needs'): the song's tempo map on the engine's line (scene 'tmap'); empty: none
     std::vector<double> tmW, tmB, tmT;
     // the rendering thread's tempo for the block at pos: the song's bpm there and the beat0 that puts pos on the song's beat
@@ -825,7 +830,7 @@ struct BusGraph {
                         x.stopped = false;
                         while (x.pos < x.notes.size() && x.notes[x.pos].frame < (long)(pos + Q)) {
                             const NoteEv& e = x.notes[x.pos++]; const int off = (int)std::max(0L, e.frame - (long)pos);
-                            if (e.on == 2) x.inst->control(e.ctl, e.pitch, e.vel); else if (e.on) x.inst->noteOn(off, e.pitch, e.vel, e.len); else x.inst->noteOff(off, e.pitch);
+                            if (e.on == 2) x.inst->control(e.ctl, e.pitch, e.vel); else if (e.on) { x.inst->noteOn(off, e.pitch, e.vel, e.len); NOTE_TAP.put(nd.tapId, e.pitch, e.vel, e.len > 0 ? e.len / sr : 0); } else { x.inst->noteOff(off, e.pitch); NOTE_TAP.put(nd.tapId, e.pitch, 0, 0); }
                         }
                     }
                     if (sync) x.inst->setOutDb(nd.inst->outDb());

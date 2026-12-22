@@ -1,8 +1,9 @@
 // Fortuan Native (task NGP, worker spectral): spectral edits of an audio clip (the page's task CDR, stage 'spectral',
-// order 55). Edits stay shapes in c.cd.sp.edits: {id, on, op: att | erase | heal, db, k: box | harm | brush | lasso,
+// order 55). Edits stay shapes in c.cd.sp.edits: {id, on, op: att | erase | heal, db, k: box | harm | brush | lasso | sel,
 // t0, t1 (beats of the clip's audio), f0, f1 (Hz), f, n, w (harmonics: fundamental Hz, count, half-width in semitones),
+// parts [shape...] for k = sel: several shapes as one, in order; one with sub = true is taken away from those before it,
 // pts [[beat, Hz]...], rt (brush radius, beats), rf (brush radius, octaves)}. sp.eab = true: hear the clip without them.
-// sp.n = the FFT size (1024 | 2048 | 4096, default 2048). Pure functions on float channels.
+// sp.n = the FFT size (1024 | 2048 | 4096 | 8192, default 2048). Pure functions on float channels.
 #pragma once
 #include <string>
 #include <utility>
@@ -25,9 +26,17 @@ struct Edit {
   int n = 8;
   std::vector<std::pair<double, double>> pts;  // [beat, Hz]
   double rt = 0.05, rf = 0.15;
+  bool sub = false;          // as a part of a sel: takes away
+  std::vector<Edit> parts;   // k = sel
   // bounding box (beats, Hz) for drawing and hit tests
   void bounds(double& b0, double& b1, double& h0, double& h1, double sr) const;
 };
+
+// the shapes of a selection, and a selection of shapes (one shape stays itself)
+std::vector<Edit> partsOf(const Edit& e);
+Edit joined(std::vector<Edit> parts);
+void moveShape(Edit& e, double beats, double ratio);                    // in time, and in frequency by a factor
+bool insideShape(const Edit& e, double beat, double hz, double tol);    // tol: beats of slack
 
 Edit parseEdit(const frame::Json& j);
 frame::Json editJson(const Edit& e);

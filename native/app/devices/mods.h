@@ -1,5 +1,5 @@
 // Fortuan Native (task NUI stage 9): the Modulators tab, opened by a device's Map button.
-// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side, p:{...}, routes:[{pid, d}]}];
+// A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap, p:{...}, routes:[{pid, d}]}];
 // a route's pid names a knob: 'f:<track>:<fx id>:<key>' (an effect) or 'i:<track>:<key>' (the instrument).
 // One tab per modulator, its picture and dials, its routes with a depth dial each, "Map to a knob" for the device that
 // opened the tab. Changes go out as the whole new t.mods (write).
@@ -12,6 +12,7 @@
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "value.h"
+#include "devices/vector_map.h"
 
 namespace fn::dev {
 
@@ -19,28 +20,43 @@ fm::Value newModulator(const std::string& type);  // a fresh one that moves noth
 
 class ModPicture : public ui::View {
  public:
-  ModPicture() { cursor = Cursor::SizeV; width(180).height(112); }
+  ModPicture() { cursor = Cursor::SizeV; width(180).height(112); useOverlay(); }
+  inline static bool orbit = true;           // Settings > Look > LFO orbit
+  void follow(double beat, double bpm);      // the song is here: the dot of an LFO that follows it moves
   fm::Value mod;
   std::function<void(int step, double v)> onStep;  // Steps: click / drag sets a step
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void paintOverlay(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "modulator picture"; }
+  double phase() const { return fPhase; }    // 0..1, or -1 = none is shown
 
  private:
+  double fPhase = -1, fBpm = 120;
   bool fDrag = false;
 };
 
 class ModulatorsView : public ui::View {
  public:
-  ModulatorsView();
+  explicit ModulatorsView(bool inDevice = false);  // inDevice: one modulator's controls, beside its slot (dev_mods.h)
   // the track's mods; focus = the device whose Map button opened the tab (its knobs are offered for mapping)
   void set(const fm::Value& mods, const std::string& trackId, const DeviceDef* focusDef, const std::string& focusId);
   void select(int i);
   int selected() const { return fSel; }
+  ModPicture* picture() const { return fPic; }
   int count() const { return (int)fMods.size(); }
   const fm::Value& mods() const { return fMods; }
   std::string pidFor(const std::string& key) const;  // the route id of a knob of the focused device
-  void addMod(const std::string& type);
+  void addMod(const std::string& type);  // it belongs to the focused device
+  void removeSelected();
+  static fm::Value modNew(const std::string& type, const std::string& device);
+  static SkColor colorOf(const fm::Value& mod);
+  // the device a modulator shows in: its own, else the one of the first knob it moves, else the track's first
+  static std::string deviceOf(const fm::Value& track, const fm::Value& mod);
+  void setSec(double sec);          // the song plays and is here: a Vector Map's picture moves with it
+  VectorField* field() const { return fField; }  // of a Vector Map that shows, else null
+  std::function<void(View* button)> onMap;  // inDevice: click a knob to link it
+  bool mapping = false;
   void addRoute(const std::string& key);   // a knob of the focused device
   void addPid(const std::string& pid);     // any knob of the track (song/knobs.h ids)
   void removePid(const std::string& pid);
@@ -66,7 +82,12 @@ class ModulatorsView : public ui::View {
   int fSel = 0;
   bool fDirty = false;
   ModPicture* fPic = nullptr;
-  View *fTabs = nullptr, *fBody = nullptr;
+  VectorField* fField = nullptr;
+  std::vector<DepthBar*> fDepths;          // a Vector Map's outputs
+  void buildVector();
+  void vectorNow();
+  bool fIn = false;
+  View *fTabs = nullptr, *fBody = nullptr, *fRoutes = nullptr;
 };
 
 }  // namespace fn::dev

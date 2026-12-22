@@ -755,8 +755,7 @@ void installMoreCommands(AppCore& app) {
       ui::ArrangeScreen* a = ap->arrangement();
       if (!a->song()) { needSong(*ap); return; }
       if (a->song()->path.empty() || a->song()->path.size() < 4 || a->song()->path.compare(a->song()->path.size() - 4, 4, ".421") != 0) { R.run("file.saveAs"); return; }
-      std::string err;
-      a->save(&err);  // save() says it itself
+      a->save();  // says so itself, once
     });
   C("project.open", "Open project…", "File", "open", run("file.open"));
   C("project.saveAs", "Save as…", "File", "save as", run("file.saveAs"));

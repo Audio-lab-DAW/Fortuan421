@@ -41,7 +41,7 @@ uint64_t mix(uint64_t h, uint64_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6)
 uint64_t bits(double v) { uint64_t u; std::memcpy(&u, &v, 8); return u; }
 }  // namespace
 
-double masterGainOf(const song::Song& s) { return s.masterDb <= -60 ? 0 : std::pow(10, -6.0 / 20) * std::pow(10, s.masterDb / 20); }
+double masterGainOf(const song::Song& s) { return song::masterGainAt(s.masterDb); }
 
 const char* MasterMap::key(int v) { return kKeys[std::clamp(v, 0, (int)ViewCount - 1)]; }
 const char* MasterMap::label(int v) { return kLabels[std::clamp(v, 0, (int)ViewCount - 1)]; }

@@ -67,6 +67,14 @@ void ArrangeScreen::hdrOwnClear() {
   if (fSong->editTracks({selTrack}, "Track controls as on all tracks", [](fm::Value& t) { t = fm::objWithout(t, fm::key("hczd")); })) edited(false);
 }
 
+// every track's layout as it came, small tracks included; the last own layout stays under Custom
+void ArrangeScreen::hdrReset() {
+  hdr.hasCompact = false;
+  const bool own = std::exchange(hdrPerTrack, false);
+  hdrChange(HdrLayout::preset("std"), false);
+  hdrPerTrack = own;
+}
+
 // the saved layouts; Null = the ones here changed: the tracks follow
 void ArrangeScreen::loadHdr(const frame::Json& j) {
   if (!j.isNull()) hdr.load(j);

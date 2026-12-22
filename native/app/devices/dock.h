@@ -66,6 +66,8 @@ class DevicesDock : public ui::View {
   void setLive(float l, float r, float corr, const std::vector<int8_t>* scope = nullptr);
   bool wantsLive() const;
   void showDevice(const std::string& id);  // scrolls the chain until this device is in the middle ("" = its start)
+  bool wantsNotes() const;  // an instrument's picture is on the screen that moves while it plays
+  void heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report = nullptr);  // once a frame while it does
   uint64_t liveSets = 0;
   DeviceChain* chain() const { return fChain; }
   void remove(const std::string& id);  // a device's bin button
@@ -84,9 +86,11 @@ class DevicesDock : public ui::View {
   // engine and the song, 1 = the engine has it already (a modulated knob), 2 = its lane is being written, the song's value stays
   std::function<int(const std::string& pid, double n, int phase)> touch;
   std::function<ui::DialLook(const std::string& pid)> look;
+  std::function<double(double beat)> seconds;  // the song's seconds at a beat
   std::function<void(const std::string& pid)> showLane;
   std::function<void(const std::string& pid, bool off)> laneOff;
   std::function<void(int track, fm::Value mods, bool done)> mods;  // a modulator changed: heard at once, done = one undo step ends
+  void followSong(double beat, double bpm) { if (!hidden() && !fMods->hidden()) fMods->picture()->follow(beat, bpm); }  // the LFO's orbit
   void updateLooks(double beat);  // every frame is fine: asks at most 30 times a second, only for dials that move
   std::function<void(int track, const std::string& fx)> fair;  // Alt + click on an effect's on/off
   std::function<void(const DeviceState& plugin)> openPlugin;  // a VST3 slot's Open button
@@ -102,6 +106,11 @@ class DevicesDock : public ui::View {
   void setOwnPresets(const std::string& json);
   const OwnPresets& ownPresets() const { return fOwn; }
   std::function<void(const std::string& json)> saveOwn;
+  // the sounds of a preset (a Sampler's sample): keep them (v then names the kept ones; returns their file, "" = none),
+  // put them into the song, throw them away
+  std::function<std::string(bool inst, fm::Value& v)> keepSounds;
+  std::function<bool(const std::string& file)> bringSounds;
+  std::function<void(const std::string& file)> dropSounds;
   std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
   // the track's macro device, before its devices
   MacroPanel* macros() const { return fMacros; }
@@ -130,7 +139,13 @@ class DevicesDock : public ui::View {
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
+  std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Venom's Tables
+  std::function<std::vector<std::pair<std::string, std::string>>()> tables;    // the song's own wavetables (number, name)
+  void tablesChanged();  // a table has another name or shape: the instrument on show says so
   std::function<void(const std::string& trackId, int pitch, bool on)> hear;  // a click in an instrument's picture plays it
+  std::function<const VoiceLive*(const std::string& trackId)> voice;  // Sing Synth, Mouth Kit, Cortex: what the microphone does
+  std::function<void(const std::string& trackId, VoiceAsk, SkPoint at)> voiceAsk;
+  void voiceChanged(const std::string& trackId);
   TrackStrip* strip() const { return fStrip; }
   void devicesMenu();  // the "Devices" drop-down: browsers, drawers, which track
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -199,6 +214,10 @@ class DevicesDock : public ui::View {
   void delayChanged(DeviceState s, const std::string& key);
   std::string pidOf(const std::string& id, const std::string& key) const;
   void looks();
+  void syncMods();                                       // the modulators inside the devices and the tab show the song's list
+  void mapMod(const std::string& modId, SkRect from);
+  std::string fMapMod;
+  ui::View* fMapper = nullptr;
   void knobMenu(const DeviceState& s, const std::string& key, SkPoint at);
   void knobMenuMoving(std::vector<ui::MenuItem>& items, const DeviceState& s, const std::string& pid);
   std::vector<std::string> fHeldKnobs;

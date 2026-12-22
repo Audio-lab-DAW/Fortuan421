@@ -1,8 +1,11 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
+#include "devices/pic_controls.h"
 #include "devices/panel.h"
+#include "devices/dev_mods.h"
 #include "devices/duck.h"
 #include "clips/clips.h"
 #include "devices/drum_pads.h"
+#include "devices/mouth_kit.h"
 #include "devices/song_link.h"
 
 #include "devices/eq.h"
@@ -185,6 +188,10 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       break;
     }
   }
+  if (count > 0) {
+    auto t = x.text.paragraph(std::to_string(count), 9, ink, 20);
+    t->paint(c, b.right() - t->getLongestLine(), b.bottom() - t->getHeight() + 3);
+  }
 }
 
 bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
@@ -240,21 +247,27 @@ bool GainFader::pointer(const PointerEvent& e, SkPoint p) {
     fDragging = true;
     fDragStart = p.y();
     fV0 = fV;
+    {
+      const SkRect b = bounds();
+      const float y = b.height() - 24 - fV * (b.height() - 46);
+      ui::dragnote::begin(this, SkRect::MakeLTRB(0, 16, b.right(), b.bottom()), db(), "dB", 1, {b.centerX() - 13, y}, {b.centerX() + 13, y});
+    }
     invalidate();
     return true;
   }
   if (e.kind == PointerEvent::Move && fDragging) {
     const float want = fV0 + (fDragStart - p.y()) / len * ((e.mods & kShift) ? fine : 1.f);
     setValue(std::abs(want - 0.5f) < 0.006f ? 0.5f : want, true);
+    ui::dragnote::move(db());
     return true;
   }
-  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; invalidate(); return true; }
+  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; ui::dragnote::end(); invalidate(); return true; }
   return false;
 }
 
 bool GainFader::scroll(const ScrollEvent& e, SkPoint) {
   if (e.dy == 0 || std::abs(e.dx) > std::abs(e.dy)) return false;  // sideways moves the chain
-  setValue(fV + (e.dy < 0 ? 0.5f : -0.5f) / 48, true);
+  setValue(fV + (e.dy > 0 ? 0.5f : -0.5f) / 48, true);  // up = louder
   return true;
 }
 
@@ -270,14 +283,23 @@ PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) :
 }
 
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
-  PicArgs args{fD, fS, fD.color, x.th, false, live, &x.text, fEq.get(), fDuck.get()};
+  PicArgs args{fD, fS, fD.color, x.th, false, live, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
   if (fInst) {
     SkRRect rr = SkRRect::MakeRectXY(bounds(), 6, 6);
     c->save();
     c->clipRRect(rr, true);
     c->drawColor(0xff07080c);
     const SkSize z = SkSize::Make(bounds().width(), bounds().height());
-    fInst->paint(c, z, args, fUi);
+    if (fMove.on) {
+      args.under = true;
+      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(0xff07080c); fInst->paint(q, z, args, fUi); });
+      args.heard = &fMove.notes;
+      fInst->move(c, z, args, fUi);
+      ++movePaints;
+    } else {
+      fInst->paint(c, z, args, fUi);
+      ++fPaints;
+    }
     paintHandles(c, z, args, handles(), fHot, fDrag);
     c->restore();
     c->drawRRect(rr, line(0x8c000000, 1));
@@ -292,6 +314,26 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     auto para = x.text.paragraph(t, x.th.fs1, withAlpha(x.th.ink, fDrag ? 0.95f : 0.6f), bounds().width() - 12);
     para->paint(c, 6, bounds().bottom() - 18);
   }
+}
+
+double PictureView::tail() const {
+  if (fInst->tail) return fInst->tail(fD, fS);
+  auto it = fS.v.find("r");
+  const ParamDef* p = fD.param("r");
+  return std::clamp((it != fS.v.end() ? it->second : p ? p->def : .3) + .1, .25, 6.);
+}
+
+void PictureView::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
+  if (!moves() || !fMove.feed(in, level, stopped, report, now())) return;
+  fStill.stale = true;
+  animate();
+}
+
+bool PictureView::moveTick(double t) {
+  if (!fMove.due(t, tail())) return fMove.on;
+  if (!fMove.on) fStill.drop();
+  View::invalidate();
+  return fMove.on;
 }
 
 // the Arpeggiator's steps: drag over the bars to draw how loud each step plays (down to silent); drag a number under them
@@ -526,6 +568,12 @@ void TwinButton::setShown(bool visual, bool params) {
   fVis->alpha = visual ? 1 : 0.5f;
   fPar->alpha = params ? 1 : 0.5f;
   invalidate();
+}
+
+bool TwinButton::pointer(const PointerEvent& e, SkPoint) {
+  if (e.kind != PointerEvent::Down || e.button != 1 || !onMenu) return false;
+  onMenu({e.x, e.y});
+  return true;
 }
 
 void TwinButton::paint(SkCanvas* c, const Ctx& x) {
@@ -792,8 +840,12 @@ void DevicePanel::build() {
     fRcBtn->width(22).height(20);
     fRcBtn->lit = fD.color;
   }
-  auto* mods = rail->add<IconButton>(IconButton::Mods, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
-  mods->width(22).height(20);
+  const bool inside = fHost && fHost->modsView && fHost->modsTrack;
+  fModsBtn = rail->add<IconButton>(IconButton::Mods, [this, inside] {
+    if (inside) showMods(!fModsOpen);
+    else if (fHost && fHost->modulators) fHost->modulators(fS.id);
+  }, "Modulators");
+  fModsBtn->width(22).height(20);
   auto vis = [this] { showVisual(!fShowVis); };
   auto par = [this] { showParams(!fShowPar); };
   fRailTwin = rail->add<TwinButton>(true, vis, par);  // only while folded: both halves are hidden then
@@ -809,6 +861,12 @@ void DevicePanel::build() {
   auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove");
   rm->width(22).height(20);
   fName = nullptr;
+  if (inside) {
+    fMods = add<DeviceMods>(this, fHost);
+    fModsOpen = fHost->modsView(fS.id).first;
+    fMods->setHidden(!fModsOpen);
+    syncMods();
+  }
   // ---- body: picture | parameters
   fBody = add<View>();
   fBody->row().padding(kPad).gap(kPad).alignItems(3);
@@ -827,6 +885,7 @@ void DevicePanel::build() {
   };
   fPic->onHold = [this](const std::string& k, int phase) { if (fHost && fHost->touch) fHost->touch(fS, k, phase); };
   fPic->onHear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(fS.pad >= 0 ? 36 + fS.pad : pitch, on); };
+  if (fD.inst && hearsVoice(fD.type)) fPic->voice = [this] { return voiceNow(); };
   fPic->onPad = [this](int pad, bool mute, int clicks) {
     if (mute) {
       pads::setMuted(fS, pad, !pads::muted(fS, pad));
@@ -870,6 +929,12 @@ void DevicePanel::build() {
   fTabsBar->row().gap(2).shrink(0);
   if (fPic->inst() && fPic->inst()->pen) buildPen(topRow);
   if (fPic->inst() && fPic->inst()->pads) buildPads(topRow);
+  if (fD.inst && fD.type == "vxsyn") buildVoice(topRow);
+  if (fD.inst && fD.type == "vxkit") {
+    View* row = side->add<View>();
+    row->row().gap(4).alignItems(1).shrink(0);
+    buildVoice(row);
+  }
   // the modulators (Map) at the card's top right, where the web device had its eye / pin buttons
   topRow->add<View>()->grow(1);  // pushes the rest to the right; the card is as wide as the row needs
   // the pin, at the card's top right as in the web app
@@ -908,6 +973,7 @@ void DevicePanel::build() {
   for (auto& t : fD.tabs) {
     View* page = pagesIn->add<View>();
     page->row().wrap().gap(6).alignItems(0);
+    if (fD.inst && fD.type == "cortex" && &t == &fD.tabs.front()) buildMic(page);
     for (auto& s : t.sections) {
       View* sec = page->add<View>();
       sec->gap(3);
@@ -994,8 +1060,10 @@ void DevicePanel::build() {
     else std::tie(fRcOpen, fRcPage) = fHost->remotesView(fS.id);
   }
   if (fD.type == "sdly") buildDelay(side);
+  fCtl = fPic->add<PicControls>(this);
   // the twin button lies over both halves, so it comes last
   fTwin = fBody->add<TwinButton>(false, vis, par);
+  fTwin->onMenu = fRailTwin->onMenu = [this](SkPoint at) { openMenu(*window(), pictureMenu(), at); };
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 13);
   if (fD.type == "eq" && !fChoices.empty()) {  // beside the Analyser switch, as the web app's "..." was
@@ -1042,6 +1110,13 @@ void DevicePanel::setDelay(double ms) {
   if (ms != fS.v["ms"]) setValue("ms", ms);
 }
 
+const std::string kStar = "\xE2\x98\x85 ";
+// Wavetable and Venom also play the song's own tables: "u<number>" in Wavetable, 16 + the number in Venom
+bool DevicePanel::tableChoice(const std::string& k) const {
+  return fD.inst && ((fD.type == "wtab" && k == "wt") || (fD.type == "venom" && (k == "aw" || k == "bw")));
+}
+std::string DevicePanel::tableId(const std::string& n) const { return fD.type == "wtab" ? "u" + n : std::to_string(16 + std::atoll(n.c_str())); }
+
 // the list of a choice's values
 void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   std::vector<ui::MenuItem> items;
@@ -1051,6 +1126,8 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
     auto own = fHost->samples();
     opts.insert(opts.end() - 1, own.begin(), own.end());
   }
+  if (tableChoice(ch->k) && fHost && fHost->tables)  // the song's own wavetables
+    for (auto& [n, name] : fHost->tables()) opts.push_back({tableId(n), kStar + name});
   for (auto& [v, l] : opts) {
     ui::MenuItem m{l, [this, ch, sample, v = v] {
       if (ch->presets()) {  // the instrument's preset list
@@ -1058,6 +1135,7 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
         return;
       }
       fS.s[ch->k] = v;
+      if (tableChoice(ch->k) && fD.type == "venom") fS.nums.insert(ch->k);  // the engine wants a number
       if (sample && v == "@load") {
         if (!fHost || !fHost->loadSample) return;
         fHost->loadSample([this, w = std::weak_ptr<int>(fAlive)](const std::string& id) {
@@ -1094,6 +1172,10 @@ void DevicePanel::act(const ChoiceDef& ch) {
       sync();
       emit("c:" + k);
     });
+  } else if (what == "@zones") {
+    if (fHost && fHost->zones) fHost->zones();
+  } else if (what == "@tables") {
+    if (fHost && fHost->tablesEditor) fHost->tablesEditor();
   } else if (what == "@setb") {  // these settings become the other end of Morph
     fS.nest["b"] = stateB(fS);
     sync();
@@ -1103,6 +1185,130 @@ void DevicePanel::act(const ChoiceDef& ch) {
     sync();
     emit("morph");
   }
+}
+
+// ---- the microphone: Sing Synth, Mouth Kit, Cortex (files/voice_in.h)
+namespace {
+std::string shortText(const std::string& s, size_t n) {
+  if (s.size() <= n) return s;
+  while (n > 0 && (s[n] & 0xC0) == 0x80) --n;  // not inside a UTF-8 character
+  return s.substr(0, n) + "\xE2\x80\xA6";
+}
+}  // namespace
+
+class DevicePanel::MicLevel : public View {
+ public:
+  void set(float db) {
+    const float v = std::clamp((db + 60) / 60, 0.f, 1.f);
+    if (std::fabs(v - fV) < .004f) return;
+    fV = v;
+    invalidate();
+  }
+  void paint(SkCanvas* c, const Ctx&) override {
+    const SkRect r = bounds();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(0xff0a0b0e);
+    c->drawRoundRect(r, 3, 3, p);
+    if (fV <= 0) return;
+    c->save();
+    c->clipRect(SkRect::MakeWH(r.width() * fV, r.height()));
+    p.setColor(fV > .94f ? 0xffff5a50 : fV > .8f ? 0xfff5c84c : 0xff3ecf8e);
+    c->drawRoundRect(r, 3, 3, p);
+    c->restore();
+  }
+  std::string describe() const override { return "microphone level"; }
+
+ private:
+  float fV = 0;
+};
+
+Button* DevicePanel::addVoice(View* to, VoiceAsk what, const char* text, const char* tip) {
+  auto* b = to->add<Button>(text);
+  b->onClick = [this, b, what] {
+    if (!fHost || !fHost->voiceAsk) return;
+    const SkRect r = b->winRect();
+    fHost->voiceAsk(fS, what, {r.left(), r.bottom() + 2});
+  };
+  b->tip = tip;
+  b->shrink(0);
+  fVoice.push_back({what, b});
+  return b;
+}
+
+Button* DevicePanel::voiceButton(VoiceAsk what) const {
+  for (auto& [w, b] : fVoice) if (w == what) return b;
+  return nullptr;
+}
+
+void DevicePanel::buildVoice(View* row) {
+  if (fD.type == "vxsyn") {
+    addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play the synth with your voice. The input comes from Settings > Audio. Use headphones");
+    return;
+  }
+  addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play the kit by beatboxing. The input comes from Settings > Audio. Use headphones");
+  addVoice(row, VoiceAsk::Target, "Plays this kit", "Which sounds the hits play: this kit's own pads, or another instrument track (a Drum kit, say). The take is written on that track");
+  addVoice(row, VoiceAsk::Teach, "Teach kick", "Teach this pad your own sound: make it 8 times into the microphone. Kept for you in every project");
+  addVoice(row, VoiceAsk::Forget, "Forget pad", "Forget what this pad learned");
+  addVoice(row, VoiceAsk::ForgetAll, "Forget all", "Forget every pad's taught sounds");
+}
+
+void DevicePanel::buildMic(View* page) {
+  View* sec = page->add<View>();
+  sec->gap(4).width(196).shrink(0);
+  sec->add<Label>("Microphone", 1, Label::Mut, 600);
+  addVoice(sec, VoiceAsk::Input, "System default", "The input Fortuan listens to and records from (the same as in Settings > Audio)");
+  addVoice(sec, VoiceAsk::Channel, "Channel: 1 and 2", "Which channel of the input: a microphone on input 1 is channel 1");
+  View* row = sec->add<View>();
+  row->row().gap(4);
+  addVoice(row, VoiceAsk::Test, "Test", "Opens the input for 8 seconds and shows its level");
+  addVoice(row, VoiceAsk::Listen, "Listen", "Cortex plays from this input. Press it again and the notes play it");
+  fMicLevel = sec->add<MicLevel>();
+  fMicLevel->height(8).alignSelf(3);
+  fMicLine = sec->add<Label>("", 0, Label::Mut);
+  fMicLine->height(40).alignSelf(3);
+}
+
+void DevicePanel::voiceChanged(bool shows) {
+  if (fVoice.empty()) return;
+  const VoiceLive* v = voiceNow();
+  static const VoiceLive none;
+  if (!v) v = &none;
+  if (shows) fPic->invalidate();
+  if (shows && fMicLevel) fMicLevel->set(v->on || v->testing ? (float)v->level : -120);
+  const bool kit = fD.type == "vxkit";
+  const int pad = kit ? mouth::selected(fS) : 0;
+  int all = 0;
+  for (int n : v->known) all += n;
+  std::string sig = std::to_string(v->on) + std::to_string(v->testing) + "/" + std::to_string(v->teach) + "/" + std::to_string(v->taught) + "/" + std::to_string(pad) + "/" +
+                    std::to_string(v->known[pad]) + "/" + std::to_string(all) + "/" + std::to_string(v->tone) + v->plays + "|" + v->line + "|" + v->input + "|" + v->channel;
+  if (sig == fVoiceShown) return;
+  fVoiceShown = std::move(sig);
+  for (auto& [what, b] : fVoice) {
+    switch (what) {
+      case VoiceAsk::Listen:
+        b->setText(v->on ? "Listening" : "Listen");
+        b->setOn(v->on);
+        break;
+      case VoiceAsk::Teach:
+        b->setText(v->teach >= 0 ? "Teaching " + std::to_string(v->taught) + "/" + std::to_string(VoiceLive::kTeach) : std::string("Teach ") + mouth::name(pad));
+        b->setOn(v->teach >= 0);
+        break;
+      case VoiceAsk::Forget: b->setEnabled(v->known[pad] > 0); break;
+      case VoiceAsk::ForgetAll: b->setEnabled(all > 0); break;
+      case VoiceAsk::Target: b->setText(v->plays.empty() ? "Plays this kit" : "Plays " + shortText(v->plays, 18)); break;
+      case VoiceAsk::Test:
+        b->setText(v->testing ? "Stop test" : "Test");
+        b->setOn(v->testing);
+        break;
+      case VoiceAsk::Input: b->setText(shortText(v->input.empty() ? "System default" : v->input, 26)); break;
+      case VoiceAsk::Channel: b->setText("Channel: " + (v->channel.empty() ? std::string("1 and 2") : v->channel)); break;
+    }
+  }
+  if (!fMicLine) return;
+  fMicLine->setText(v->line);
+  if (v->tone == VoiceLive::Plain) fMicLine->setRole(Label::Mut);
+  else fMicLine->setColor(v->tone == VoiceLive::Good ? 0xff7fd99a : v->tone == VoiceLive::Warn ? 0xfff5c84c : 0xffff7a70);
 }
 
 void DevicePanel::buildPads(View* top) {
@@ -1165,7 +1371,41 @@ void DevicePanel::buildPen(View* top) {
   fPenReset->tip = "Forget what was drawn: the dials set the curve again";
 }
 
-void DevicePanel::sidechainMenu() {
+std::vector<ui::MenuItem> DevicePanel::pictureMenu() {
+  std::vector<ui::MenuItem> items;
+  ui::MenuItem head{fD.name};
+  head.head = true;
+  items.push_back(head);
+  ui::MenuItem open{fShowPar ? "Hide the parameters" : "Show the parameters", [this] { showParams(!fShowPar); }};
+  open.sub = "Same as a click on the right half";
+  items.push_back(open);
+  items.push_back({"-"});
+  ui::MenuItem when{"When the parameters are hidden"};
+  when.head = true;
+  items.push_back(when);
+  const std::string kept = fHost && fHost->picView ? fHost->picView(fS.id) : "";
+  const bool ready = PicControls::ready(*this), onPic = kept.empty() ? fD.type == "eq" : kept == "picture";
+  ui::MenuItem hover{"Hover reveal", [this] { setPicMode("hover"); }};
+  hover.sub = "A clean picture; the controls appear while the mouse is over the device";
+  hover.check = true;
+  hover.checked = !onPic;
+  items.push_back(hover);
+  ui::MenuItem pic{"On the picture", [this] { setPicMode("picture"); }};
+  pic.sub = ready ? "Each control sits at the part of the picture it changes" : "Not ready on this device yet: it shows hover reveal until then";
+  pic.check = true;
+  pic.checked = onPic;
+  items.push_back(pic);
+  return items;
+}
+
+void DevicePanel::setPicMode(const std::string& mode) {
+  if (fHost && fHost->setPicView) fHost->setPicView(fS.id, mode);
+  applyShown();
+}
+
+void DevicePanel::hoverWithin(bool in) { if (fCtl) fCtl->setInside(in); }
+
+void DevicePanel::sidechainMenu(const SkPoint* at) {
   auto set = [this](std::string src, bool pre) {
     fS.keySrc = std::move(src);
     fS.keyPre = pre;
@@ -1183,7 +1423,7 @@ void DevicePanel::sidechainMenu() {
     items.push_back(m);
   }
   SkRect r = fKeyBtn->winRect();
-  openMenu(*window(), items, {r.left(), r.bottom() + 2});
+  openMenu(*window(), items, at ? *at : SkPoint{r.left(), r.bottom() + 2});
 }
 
 void DevicePanel::showVisual(bool on) { show(on, fShowPar); }
@@ -1263,6 +1503,28 @@ void DevicePanel::endSlide() {
   applyShown();
 }
 
+void DevicePanel::showMods(bool on) {
+  if (!fMods || on == fModsOpen) return;
+  fModsOpen = on;
+  fMods->setHidden(!on);
+  fHost->setModsView(fS.id, on, fMods->opened());
+  syncMods();
+  relayout();
+}
+
+void DevicePanel::syncMods() {
+  if (!fMods) return;
+  fMods->sync();
+  const int n = fMods->count();
+  fModsBtn->on = fModsOpen || n > 0;
+  fModsBtn->lit = fModsOpen ? fD.color : 0xff7fe3b0;
+  fModsBtn->count = n;
+  fModsBtn->tip = std::string(fModsOpen ? "Hide" : "Show") + " this device's modulators" + (n ? " (" + std::to_string(n) + ")" : "");
+  fModsBtn->invalidate();
+}
+
+void DevicePanel::setBeat(double beat) { if (fModsOpen) fMods->setBeat(beat); }
+
 void DevicePanel::applyShown() {
   fPic->setHidden(!fShowVis || fRcOpen);
   if (fRc) {
@@ -1273,6 +1535,13 @@ void DevicePanel::applyShown() {
     if (fRcMap >= 0 && fRc->hidden()) mapRemote(-1);
   }
   fSide->setHidden(!fShowPar);
+  const bool ctl = fShowVis && !fShowPar && !fRcOpen;
+  fCtl->setHidden(!ctl);
+  if (ctl) {
+    const std::string kept = fHost && fHost->picView ? fHost->picView(fS.id) : "";
+    fCtl->setMode(kept.empty() ? fD.type == "eq" : kept == "picture");
+    fCtl->changed();
+  }
   if (fGain) fGain->setHidden(!fShowPar);
   fFolded = !fShowVis && !fShowPar;
   fBody->setHidden(fFolded);
@@ -1329,6 +1598,14 @@ void DevicePanel::sync() {
       }
       if (shown.empty()) shown = ch->label;
       b->tip = opt.empty() ? ch->label : ch->label + ": " + opt;
+      if (k == "zones") {  // lit, with how many there are
+        auto z = fS.nest.find("npz");
+        const size_t n = z == fS.nest.end() ? 0 : z->second.size();
+        b->setOn(n > 0);
+        if (n) shown += " " + std::to_string(n);
+      }
+      if (tableChoice(k) && fHost && fHost->tables)
+        for (auto& [n, name] : fHost->tables()) if (tableId(n) == v) shown = ch->label + ": " + kStar + name;
       b->setText(shown);
     }
   }
@@ -1355,12 +1632,14 @@ void DevicePanel::sync() {
     fDelayMs->setHidden(smp);
     fDelaySmp->setHidden(!smp);
   }
+  voiceChanged();
   if (fPresetLabel) fPresetLabel->setText(presetText());
   syncRemotes();
   fPower->on = fS.on;
   fPower->invalidate();
   fPic->invalidate();
   fSyncing = false;
+  if (fCtl) fCtl->changed();
 }
 
 void DevicePanel::emit(const std::string& k) {
@@ -1462,17 +1741,20 @@ void DevicePanel::updateLooks(bool moving) {
     for (int i = 0; i < 8; ++i)
       if (Dial* d = fRcDials[i]; d && (!moving || d->look().lane || d->look().mod)) { ++looksAsked; d->setLook(fHost->look(fS.id, pages[fRcPage].s[i])); }
   }
+  int asked = 0;
   for (auto& [k, d] : fDials) {
     if (k.rfind("band.", 0) == 0) continue;  // the Pro EQ's bands have no lanes yet
     if (moving) {
       if (!d->look().lane && !d->look().mod) continue;
       bool shown = true;
       for (const View* v = d; v && v != this; v = v->parent()) shown = shown && !v->hidden();
-      if (!shown) continue;
+      if (!shown && fCtl->hidden()) continue;
     }
     ++looksAsked;
+    ++asked;
     d->setLook(fHost->look(fS.id, k));
   }
+  if (asked) fCtl->changed();
 }
 
 bool DevicePanel::pointer(const PointerEvent& e, SkPoint) {
@@ -1555,6 +1837,7 @@ void AddSlot::paint(SkCanvas* c, const Ctx& x) {
   f.setColor(pageC(0xff17181d));
   c->drawRRect(rr, f);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), 0.08f), 1));
+  if (!sketches) return;
   // the sketch: golden rectangles with their quarter arcs, very faint
   c->save();
   c->clipRRect(rr, true);
@@ -1775,6 +2058,15 @@ void DevicePanel::setLive(float l, float r, float corr, const std::vector<int8_t
   fLive.hist.push_back(std::max(l, r));
   if (fLive.hist.size() > 120) fLive.hist.erase(fLive.hist.begin());
   if (fPic && !fFolded) fPic->invalidate();
+}
+
+void DevicePanel::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
+  if (!wantsNotes()) return;
+  if (fGrid) { fGrid->heard(in, level, stopped); return; }
+  if (fS.pad < 0) { fPic->heard(in, level, stopped, report); return; }
+  std::vector<NoteIn> mine;  // the Kick designer beside the Drum kit: its own pad
+  for (const NoteIn& n : in) if (n.pitch == 36 + fS.pad) { mine.push_back(n); mine.back().pitch = 36; }
+  fPic->heard(mine, level, stopped, nullptr);
 }
 
 }  // namespace fn::dev

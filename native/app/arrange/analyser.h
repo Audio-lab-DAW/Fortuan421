@@ -93,6 +93,8 @@ class Analysers {
   const std::vector<std::shared_ptr<AnaState>>& list() const { return fList; }
   AnalyserView* view(const std::string& id) const;
   View* button = nullptr;
+  std::function<void(const song::LiveSpectrum&, double now)> onVisual;  // the Visualizer: set = the master is measured too
+  bool sounding(const std::string& src, double now) const;
 
  private:
   friend class AnalyserView;

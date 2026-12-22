@@ -91,6 +91,21 @@ void fxPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, m ? "By note (multi)" : K.name, 8, 13, K.c, 10, 0, true);
   text(c, a, m ? "each key its own effect" : "colour: pitch / filter · white: level · double-click resets", z.width() - kTwin, 13, white(.45f), 8.5f, 2);
 }
+void fxMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // where the effect is, on both curves
+  const auto* n = a.heard->last();
+  if (!n) return;
+  FxBox G(z);
+  const double u = a.heard->age(*n) / std::max(.05, a.heard->dur(*n, 2));
+  if (u < 0 || u > 1.02) return;
+  playline(c, G.x(std::min(1., u)), G.y0, G.y1, .7f);
+  if (multi(a.s)) return;
+  for (bool amp : {true, false}) {
+    const Curve q = curveOf(a.s, amp);
+    double t0 = 0, t1 = 1;  // the point of the curve above u
+    for (int i = 0; i < 14; ++i) { const double t = (t0 + t1) / 2; (2 * (1 - t) * t * q.xm + t * t < u ? t0 : t1) = t; }
+    spot(c, G.x(std::min(1., u)), G.y(clampd((1 - t0) * (1 - t0) * q.y0 + 2 * (1 - t0) * t0 * q.ym + t0 * t0 * q.y1, -.05, 1.2)), 3.2f, amp ? 0xffe6e8f5 : kindOf(a.s).c, 1);
+  }
+}
 void fxHandles(const DeviceDef&, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   if (multi(s)) return;
   FxBox G(z);
@@ -119,13 +134,17 @@ bool fxTwice(const DeviceDef&, DeviceState& s, SkSize, SkPoint, std::vector<std:
 }
 
 // ================================================================================================= Percussion: what is struck
-void percPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
-  V v{a.d, a.s};
+SkColor percColor(const V& v) {
+  const float mat = (float)v("mat", 30), hsv[3] = {30 + mat * 1.6f, .75f, .62f + mat * .002f};
+  return SkHSVToColor(hsv);
+}
+double percWake(const V& v, int k) {  // how much this hit point and mallet wake overtone k
+  return std::fabs(std::sin(3.14159265 * (k + 1) * v("pos", .3))) * std::exp(-k * (1 - v("stiff", 45) / 100) * .55) / std::pow(k + 1, .35);
+}
+void percBody(SkCanvas* c, SkSize z, const V& v) {
   const std::string rt = v.text("rt", "beam");
   const float w = z.width(), h = z.height(), mx = 20, MW = w - 40, yc = h * .55f;
-  const float mat = (float)v("mat", 30);
-  const float hsv[3] = {30 + mat * 1.6f, .75f, .62f + mat * .002f};
-  const SkColor col = SkHSVToColor(hsv);
+  const SkColor col = percColor(v);
   if (rt == "membrane" || rt == "plate") {
     const float cx = w / 2, cy = h * .56f, R = h * .36f;
     for (int i = 6; i >= 1; --i) {
@@ -141,16 +160,56 @@ void percPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (rt == "pipe" || rt == "tube") for (int i = 0; i < 8; ++i) c->drawRect(SkRect::MakeXYWH(mx + MW * (i + .5f) / 8, yc - 1, 2, 2), fill(white(.25f)));
     if (rt != "string") c->drawRect(SkRect::MakeXYWH(mx, yc - th / 2, MW, 1), fill(white(.25f)));
   }
+}
+void percPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  V v{a.d, a.s};
+  const float w = z.width(), h = z.height(), mx = 20, MW = w - 40, yc = h * .55f;
+  const SkColor col = percColor(v);
+  if (!a.under) percBody(c, z, v);
   // the overtones this hit point and mallet wake
   const float px = mx + (float)v("pos", .3) * MW, st = (float)v("stiff", 45), by = h - 10;
   for (int k = 0; k < 6; ++k) {
-    const double A = std::fabs(std::sin(3.14159265 * (k + 1) * v("pos", .3))) * std::exp(-k * (1 - st / 100) * .55) / std::pow(k + 1, .35);
+    const double A = percWake(v, k);
     c->drawRect(SkRect::MakeLTRB(w - 62 + k * 9.f, by - (float)A * 26, w - 56 + k * 9.f, by), fill(withAlpha(col, .55f)));
   }
   const float py = yc - 42 + (1 - st / 100) * 8, grey = 77 + st * 1.5f;
   c->drawLine(px + 18, py - 24, px + 2, py - 2, stroke(0xffcccccc, 2));
   c->drawCircle(px, py, 7, fill(SkColorSetRGB((U8CPU)grey, (U8CPU)grey, (U8CPU)grey)));
   text(c, a, "drag the mallet: left / right hit point, up / down hardness · click to strike", 6, 12, white(.4f), 9);
+}
+double percTail(const DeviceDef& d, const DeviceState& s) { return clampd(V{d, s}("decay", 1), .5, 5); }
+void percMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // what was struck swings, each overtone fading in its own time
+  V v{a.d, a.s};
+  const auto* n = a.heard->last();
+  const double t = n ? std::max(0., a.heard->age(*n)) : 9, len = std::max(.05, v("decay", 1) / 2);
+  const std::string rt = v.text("rt", "beam");
+  const float w = z.width(), h = z.height(), mx = 20, MW = w - 40, yc = h * .55f;
+  const SkColor col = percColor(v);
+  double m[6];
+  for (int k = 0; k < 6; ++k) m[k] = percWake(v, k) * std::exp(-t * (1 + k * .8) / len) * std::cos(a.heard->now * (40 + k * 23)) * (n ? .4 + .6 * n->vel : 0);
+  if (rt == "membrane" || rt == "plate") {
+    const float cx = w / 2, cy = h * .56f, R = h * .36f;
+    for (int i = 6; i >= 1; --i) {
+      const float r = R * i / 6, up = (float)((m[0] * std::cos(i / 6. * 1.5708) + m[1] * std::sin(i / 6. * 3.1416) + m[2] * std::cos(i / 6. * 4.712)) * 14);
+      const float sx = rt == "membrane" ? 1.5f : 1.8f;
+      const SkRect q = SkRect::MakeLTRB(cx - r * sx, cy - r + up, cx + r * sx, cy + r + up);
+      const SkPaint f = fill(i == 6 ? col : 0x1f000000), l = stroke(white(.08f + .3f * (float)std::exp(-t / len)), 1);
+      if (rt == "membrane") { c->drawOval(q, f); c->drawOval(q, l); } else { c->drawRect(q, f); c->drawRect(q, l); }
+    }
+  } else {
+    const float th = rt == "string" ? 2 : rt == "pipe" || rt == "tube" ? 26 : 16;
+    SkPathBuilder p;
+    for (int i = 0; i <= 60; ++i) {
+      double y = 0;
+      for (int k = 0; k < 6; ++k) y += m[k] * std::sin(3.14159265 * (k + 1) * i / 60.);
+      const SkPoint q{mx + MW * i / 60, yc + (float)y * 14};
+      i ? p.lineTo(q) : p.moveTo(q);
+    }
+    SkPaint b = stroke(col, th);
+    b.setStrokeCap(SkPaint::kButt_Cap);
+    c->drawPath(p.detach(), b);
+  }
+  if (t < .25) c->drawCircle(mx + (float)v("pos", .3) * MW, yc, 4 + (float)t * 90, stroke(white(1 - (float)t * 4), 2));
 }
 void percHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -181,6 +240,17 @@ struct Env {
     sy = yb - (yb - yt) * (float)s;
   }
 };
+void envMove(SkCanvas* c, const PicArgs& a, SkRect q) {  // where each note is on it
+  V v{a.d, a.s};
+  Env P(v, q);
+  for (const auto& n : a.heard->notes) {
+    const double t = a.heard->age(n), l = a.heard->dur(n);
+    if (t < 0 || t > l + P.r) continue;
+    const double x = t > l ? P.sx + (P.rx - P.sx) * (t - l) / std::max(.001, P.r) : t < P.a ? P.x0 + t * P.sc : t < P.a + P.d ? P.ax + (t - P.a) * P.sc
+                   : P.dx + (P.sx - P.dx) * (1 - std::exp(-(t - P.a - P.d)));
+    spot(c, (float)x, P.yb - (P.yb - P.yt) * (float)clampd(a.heard->env(n, P.a, P.d, P.s, P.r), 0, 1), 3.4f, SK_ColorWHITE, 1);
+  }
+}
 void envPaint(SkCanvas* c, const PicArgs& a, SkRect q) {
   V v{a.d, a.s};
   Env P(v, q);
@@ -282,6 +352,35 @@ void plantPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     glow(c, p.detach(), kViolet, 1.5f);
   }
   envPaint(c, a, G.e);
+}
+void plantMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const auto* n = a.heard->last();
+  if (!n) return;
+  V v{a.d, a.s};
+  PlantBox G(z);
+  const double t = std::max(0., a.heard->age(*n)), lfo = std::sin(a.heard->now * v("lfo", .3) * 2 * 3.14159265), amt = v("lamt", 15) / 100, res = v("res", 1.2);
+  const float l = (float)a.heard->env(v("a", .02), v("d", .4), v("s", .7), v("r", .5));
+  // the filter as it is now
+  const double fc = clampd(v("cut", 2400) * std::pow(2., v("fenv", 40) / 100 * 5 * std::exp(-t / std::max(.03, v("d", .4) / 2)) + lfo * amt * 2), 20, 18000);
+  SkPathBuilder p;
+  for (float x = G.f.left(); x <= G.f.right(); x += 3) {
+    const double q = G.hz(x) / fc, m = 1 / std::sqrt((1 - q * q) * (1 - q * q) + (q / res) * (q / res));
+    const float y = std::clamp(G.fy(20 * std::log10(std::max(1e-6, m))), G.f.top() + 4, G.f.bottom() + 4);
+    if (x > G.f.left()) p.lineTo(x, y); else p.moveTo(x, y);
+  }
+  c->save();
+  c->clipRect(G.f);
+  c->drawPath(p.detach(), stroke(white(.25f + .65f * l), 1.6f));
+  c->restore();
+  // the slow wave, and how loud both oscillators are
+  const double turn = a.heard->now * v("lfo", .3), f = turn - std::floor(turn), cyc = clampd(v("lfo", .3), .25, 6);
+  const float A = (float)amt * G.l.height() * .3f;
+  spot(c, G.l.left() + G.l.width() * (float)(f / std::max(1., cyc)), G.l.top() + G.l.height() * .62f - (float)std::sin(f * 2 * 3.14159265 * std::min(1., cyc)) * A, 3, kViolet, 1);
+  for (int k = 0; k < 2; ++k) {
+    const SkRect r = k ? G.b : G.a;
+    c->drawRect(r, fill(withAlpha(k ? kPink : kCyan, .1f * l * (float)(k ? v("morph", .3) : 1 - v("morph", .3)))));
+  }
+  envMove(c, a, G.e);
 }
 void plantHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -402,6 +501,37 @@ void samplerPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   envPaint(c, a, G.e);
 }
+double samplerTail(const DeviceDef& d, const DeviceState& s) {
+  V v{d, s};
+  return clampd(std::max(v("r", .5) + .1, v.text("mode", "classic") == "oneshot" ? picSeconds(v.text("buf", "@choir")) : 0), .25, 8);
+}
+void samplerMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // where each note is in the sample; the grains
+  V v{a.d, a.s};
+  SampleBox G(z);
+  const std::string mode = v.text("mode", "classic");
+  const double D = picSeconds(v.text("buf", "@choir")), s0 = std::min(v("start", 0), v("end", 1)), s1 = std::max(v("start", 0), v("end", 1));
+  const bool back = v("rev", 0) >= .5 || v.text("rev", "0") == "1", loop = mode == "classic" && v.text("loop", "1") != "0";
+  for (const auto& n : a.heard->notes) {
+    const double t = a.heard->age(n), len = a.heard->dur(n), l = mode == "oneshot" ? 1 : a.heard->env(n, v("a", .02), v("d", .4), v("s", .7), v("r", .5));
+    if (t < 0 || l < .01) continue;
+    if (grains(v)) {
+      if (&n != a.heard->last()) continue;
+      const double dens = std::max(1., v("dens", 18)), pos = v("pos", .3) + v("scan", 0) / 100 * t * .1;
+      const float sw = (float)v("spray", 15) / 100 * .4f * (G.w.width() - 12);
+      for (int i = 0; i < std::min(40, (int)dens); ++i) {
+        const double r = std::sin(i * 12.9898 + std::floor(a.heard->now * dens / 4) * 78.233) * 43758.5453, q = r - std::floor(r);
+        c->drawCircle((float)clampd(G.x(pos) + (q - .5) * sw, G.x(0), G.x(1)), G.w.height() * (.18f + std::fmod(i * .37f, .66f)), 2 + (float)v("size", .09) * 14, fill(withAlpha(0xffd8f6ff, (.35f + .6f * (float)q) * (float)l)));
+      }
+      continue;
+    }
+    if (D <= 0 || s1 - s0 < 1e-4) continue;
+    double u = t * std::pow(2., (n.pitch - 60 + v("tune", 0)) / 12) / D;
+    if (loop) u = std::fmod(u, s1 - s0);
+    if (u > s1 - s0 || (mode != "oneshot" && t > len + v("r", .5))) continue;
+    playline(c, G.x(back ? s1 - u : s0 + u), 0, G.w.height(), .3f + .6f * (float)std::min(1., l * 1.5));
+  }
+  if (mode != "oneshot" || a.heard->last()) envMove(c, a, G.e);
+}
 void samplerHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   SampleBox G(z);
@@ -481,7 +611,7 @@ void wavePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (size_t k = 0; k < now.size(); ++k) now[k] = T.w[i0][k] * (1 - fr) + T.w[i1][k] * fr;
   c->drawRect(SkRect::MakeXYWH(rx + .5f, G.H0 + .5f, rw, 56), stroke(white(.1f), 1));
   hline(c, G.H0 + 28, rx, rx + rw, stroke(white(.07f), 1));
-  glow(c, wavePath(now, rx, G.H0 + 28, rw, 24).detach(), kCyan, 2);
+  if (!a.under) glow(c, wavePath(now, rx, G.H0 + 28, rw, 24).detach(), kCyan, 2);
   const float top = G.H0 + 64, room = G.Hb - top - 14;
   c->drawRect(SkRect::MakeLTRB(rx + .5f, top + .5f, rx + rw, G.Hb), stroke(white(.1f), 1));
   text(c, a, "HARMONICS", rx + 3, top + 10, white(.35f), 8);
@@ -494,6 +624,24 @@ void wavePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   hline(c, std::clamp(G.y(cut), 10.f, G.h - 8), 8, G.WL, stroke(white(.18f), 1, true));
   text(c, a, std::string(tableName(wt)) + " · position " + pct(pos * 100), 8, 11, white(.6f), 9);
   text(c, a, "drag: left / right position, up / down cutoff · " + hzText(cut), 8, G.h - 3, white(.4f), 8);
+}
+void waveMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the wave as the LFO and the envelope move it
+  const auto* n = a.heard->last();
+  if (!n) return;
+  V v{a.d, a.s};
+  WaveBox G(z);
+  const auto& T = sound::wavetable(v.text("wt", "basic"));
+  const int F = (int)T.w.size();
+  const double t = std::max(0., a.heard->age(*n));
+  const double pos = clampd(v("pos", .2) + v("lamt", 0) / 200 * std::sin(2 * 3.14159265 * v("lfoRate", .4) * t) + v("penv", 0) / 100 * std::exp(-t * 3 / std::max(.02, v("pd", .5))), 0, 1), fp = pos * (F - 1);
+  const int i0 = (int)fp, i1 = std::min(F - 1, i0 + 1);
+  const float fr = (float)(fp - i0), rx = G.WL + 6, rw = G.w - rx - 8, l = (float)a.heard->env(v("a", .01), v("d", .3), v("s", .7), v("r", .3));
+  std::vector<float> now(T.w[i0].size());
+  for (size_t k = 0; k < now.size(); ++k) now[k] = T.w[i0][k] * (1 - fr) + T.w[i1][k] * fr;
+  glow(c, wavePath(now, rx, G.H0 + 28, rw, 6 + 18 * l).detach(), kCyan, 2);
+  const float dx = (G.WL - 70) / (F - 1) * .45f, dy = (G.Hb - G.H0 - 58) / (F - 1), W = G.WL - 16 - dx * (F - 1);
+  c->drawPath(wavePath(now, 8 + (float)fp * dx, G.Hb - 8 - (float)fp * dy, W, 22).detach(), stroke(white(.25f + .7f * l), 2));
+  spot(c, G.x(pos), G.H0 + .5f, 3, kCyan, 1);
 }
 void waveHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -549,7 +697,7 @@ void venomPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (int k = 0; k < 2; ++k) {
     const SkRect r = G.osc[k];
     const SkColor col = k ? kHot : kLime;
-    const int ti = std::clamp(pick(v, k ? "bw" : "aw", 0), 0, 15);
+    const int ti = std::max(0, pick(v, k ? "bw" : "aw", 0));  // 16 and up: the song's own
     const double pos = clampd(v(k ? "bp" : "ap", .5), 0, 1);
     const bool on = !k || v("bl", 0) > 0 || pick(v, "awm", 0) == 1;
     const auto& T = sound::venomTable(ti);
@@ -564,7 +712,7 @@ void venomPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       if (isNear > 0) glow(c, p, withAlpha(col, dim * (.55f + isNear * .45f)), 1 + isNear); else c->drawPath(p, stroke(white(.16f * dim), 1));
     }
     vline(c, G.px(k, pos), 16, r.bottom(), stroke(white(.22f), 1, true));
-    text(c, a, std::string(k ? "OSC B · " : "OSC A · ") + kVenomTables[ti], r.left() + 2, 11, withAlpha(col, on ? 1 : .5f), 9);
+    text(c, a, std::string(k ? "OSC B · " : "OSC A · ") + (ti < 16 ? kVenomTables[ti] : "Your own table"), r.left() + 2, 11, withAlpha(col, on ? 1 : .5f), 9);
     if (!on) text(c, a, "level 0", r.right() - 2, 24, white(.35f), 8, 2);
   }
   vline(c, G.osc[1].left() - 4, 6, z.height() - 6, stroke(white(.08f), 1));
@@ -584,6 +732,31 @@ void venomPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   vline(c, G.fx(fc), 16, z.height(), stroke(white(.2f), 1, true));
   hline(c, G.fy(res), G.f.left(), G.f.right(), stroke(white(.2f), 1, true));
   text(c, a, std::string(kVenomFilters[ft]) + " · " + hzText(fc), G.f.left() + 4, 11, white(.6f), 9);
+}
+double venomTail(const DeviceDef& d, const DeviceState& s) { return clampd(V{d, s}("r1", .2) + .1, .25, 5); }
+void venomMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // both waves and the filter glow as loud as the sound is
+  V v{a.d, a.s};
+  VenomBox G(z);
+  const float l = (float)a.heard->env(v("a1", .003), v("d1", .3), v("s1", .8), v("r1", .15));
+  if (l < .01f) return;
+  const int ft = std::clamp(pick(v, "ft", 0), 0, 6);
+  const double fc = v("fc", 2000), res = v("fr", .2);
+  for (int k = 0; k < 2; ++k) {
+    if (k && !(v("bl", 0) > 0 || pick(v, "awm", 0) == 1)) continue;
+    const double pos = clampd(v(k ? "bp" : "ap", .5), 0, 1);
+    const auto& T = sound::venomTable(std::max(0, pick(v, k ? "bw" : "aw", 0)));
+    const int F = (int)T.w.size(), i = (int)std::lround(pos * (F - 1));
+    const SkRect r = G.osc[k];
+    const float dx = (r.width() - 34) / (F - 1) * .55f, W = r.width() - dx * (F - 1) - 2, dy = (r.height() - 62) / (F - 1), amp = std::min(20.f, r.height() * .13f);
+    c->drawPath(wavePath(T.w[i], r.left() + i * dx, r.bottom() - 24 - i * dy, W, amp * (1 + .35f * l)).detach(), stroke(white(.8f * l), 2));
+  }
+  SkPathBuilder p;
+  for (float x = G.f.left(); x <= G.f.right(); x += 3) {
+    const double db = clampd(20 * std::log10(std::max(1e-4, venomGain(ft, G.hz(x), fc, res))), -30, 18);
+    const float y = std::clamp(z.height() * .82f - (float)db / 48 * z.height() * .9f, 16.f, z.height());
+    if (x > G.f.left()) p.lineTo(x, y); else p.moveTo(x, y);
+  }
+  area(c, p, G.f.left(), G.f.right(), z.height(), fill(withAlpha(kCyan, .3f * l)), stroke(white(.75f * l), 2));
 }
 void venomHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -668,6 +841,39 @@ void ballPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawLine(G.gx - 4, gy + 7, G.gx, gy + 12, g);
   c->drawLine(G.gx + 4, gy + 7, G.gx, gy + 12, g);
 }
+sound::BallPath ballOf(const DeviceState& s, const V& v) { return sound::ball(s.v, v.text("sync", "off"), v.text("bmode", "free"), picTempo()); }
+double ballTail(const DeviceDef& d, const DeviceState& s) {
+  V v{d, s};
+  const auto B = ballOf(s, v);
+  return v.text("hold", "r") == "n" ? .3 : clampd(B.end / B.sp + .3, .3, 6);
+}
+void ballMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // a ball for every note, and a ring where it lands
+  V v{a.d, a.s};
+  BallBox G(z);
+  const auto B = ballOf(a.s, v);
+  const double span = clampd(B.end / B.sp, 1, 6);
+  const float br = (float)clampd(3 + 2.4 * std::sqrt(v("mass", 1)), 3.5, 8);
+  const bool cut = v.text("hold", "r") == "n";
+  for (const auto& n : a.heard->notes) {
+    const double t = a.heard->age(n);
+    if (t < 0 || t > span || (cut && t > a.heard->dur(n))) continue;
+    const float hsv[3] = {(float)((n.pitch * 30 + 40) % 360), .6f, 1};
+    const SkColor col = SkHSVToColor(hsv);
+    for (size_t k = B.tk.size(); k-- > 0;) {
+      const double d = t - B.tk[k] / B.sp;
+      if (d < 0) continue;
+      if (d < .45) {
+        const float imp = std::min(1.f, (float)(B.vk[k] / B.vk[0])), r = 4 + (float)d * 60 * (.3f + imp), x = G.x(B.tk[k] / B.sp / span);
+        c->drawOval(SkRect::MakeLTRB(x - r, G.K - r * .28f, x + r, G.K + r * .28f), stroke(withAlpha(col, (float)(1 - d / .45) * std::min(1.f, .25f + imp)), 1.5f));
+      }
+      break;
+    }
+    if (t * B.sp > B.end) continue;
+    for (int j = 4; j >= 1; --j)
+      if (const double q = t - j * .02; q > 0) c->drawCircle(G.x(q / span), G.y(B.y(q * B.sp)) - 1, br * (1 - j * .14f), fill(withAlpha(col, .16f)));
+    spot(c, G.x(t / span), G.y(B.y(t * B.sp)) - 1, br, col, 1);
+  }
+}
 void ballHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   BallBox G(z);
@@ -682,6 +888,10 @@ void ballHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
 
 void setPicSample(std::function<const std::vector<int16_t>*(const std::string&)> f) { gSample = std::move(f); }
 
+std::string builtInTableName(bool venom, const std::string& id) {
+  return venom ? kVenomTables[std::clamp(std::atoi(id.c_str()), 0, 15)] : tableName(id);
+}
+
 void addPics2(std::map<std::string, InstPic>& o) {
   auto put = [&](const char* t, float w, auto* paint, auto* handles) -> InstPic& {
     InstPic& p = o[t];
@@ -694,20 +904,35 @@ void addPics2(std::map<std::string, InstPic>& o) {
   auto& fx = put("sfx", 340, fxPaint, fxHandles);
   fx.hear = fx.after = true;
   fx.twice = fxTwice;
+  fx.move = fxMove;
+  fx.tail = [](const DeviceDef&, const DeviceState&) { return .1; };
   auto& pc = put("perc", 340, percPaint, percHandles);
   pc.hear = pc.after = true;
   pc.jump = InstPic::Across;
+  pc.move = percMove;
+  pc.tail = percTail;
   auto& pl = put("plant", 540, plantPaint, plantHandles);
   pl.jump = InstPic::Near;
   pl.wheel = plantWheel;
   pl.twice = plantTwice;
   pl.during = true;
-  put("sampler", 520, samplerPaint, samplerHandles).jump = InstPic::There;
+  pl.move = plantMove;
+  auto& sm = put("sampler", 520, samplerPaint, samplerHandles);
+  sm.jump = InstPic::There;
+  sm.move = samplerMove;
+  sm.tail = samplerTail;
   auto& wt = put("wtab", 440, wavePaint, waveHandles);
   wt.jump = InstPic::There;
   wt.during = true;
-  put("venom", 500, venomPaint, venomHandles).jump = InstPic::There;
-  put("bball", 440, ballPaint, ballHandles).hear = true;
+  wt.move = waveMove;
+  auto& vn = put("venom", 500, venomPaint, venomHandles);
+  vn.jump = InstPic::There;
+  vn.move = venomMove;
+  vn.tail = venomTail;
+  auto& bb = put("bball", 440, ballPaint, ballHandles);
+  bb.hear = true;
+  bb.move = ballMove;
+  bb.tail = ballTail;
 }
 
 }  // namespace fn::dev

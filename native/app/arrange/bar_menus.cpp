@@ -9,6 +9,7 @@
 #include "arrange/arrange.h"
 #include "arrange/frame_bars.h"
 #include "core/ui/materials.h"
+#include "yoga/Yoga.h"
 
 namespace fn::ui {
 
@@ -107,23 +108,33 @@ const BarControl* ArrangeScreen::findControl(const std::string& id) const {
 
 void ArrangeScreen::applyControls() {
   if (!pref) return;
+  orderControls();  // knows the bars as built before a part is added
+  buildExtras();
   std::vector<std::pair<View*, float>> groups;  // a button group is as wide as the buttons it still shows
   for (auto& k : fBarControls) {
     const bool hide = !k.keep && pref("ui.hide." + k.id) == "1";
     const std::string name = pref("ui.name." + k.id);
     k.view->setHidden(hide);
-    k.view->tip = name.empty() ? k.tip : name + ". " + k.tip;
-    if (k.button && !k.text.empty() && k.rename) k.button->setText(name.empty() ? k.text : name);
+    float w = k.width;
+    if (!name.empty() || k.named) {
+      k.view->tip = name.empty() ? k.tip : name + ". " + k.tip;
+      if (k.button && !k.text.empty() && k.rename) {
+        k.button->setText(name.empty() ? k.text : name);
+        if (k.group && YGNodeStyleGetFlexGrow(k.view->node()) > 0) w += std::max(0.f, ((float)name.size() - (float)k.text.size()) * 6.5f);
+      }
+    }
+    k.named = !name.empty();
     View* g = k.group;
     if (!g) continue;
     auto it = std::find_if(groups.begin(), groups.end(), [&](auto& p) { return p.first == g; });
     if (it == groups.end()) it = groups.insert(groups.end(), std::pair<View*, float>(g, 0.f));
-    if (!hide) it->second += k.width;
+    if (!hide) it->second += w;
   }
   for (auto& [g, w] : groups) {
     g->setHidden(w <= 0);
     if (w > 0) g->width(w + 2);
   }
+  orderControls();
   if (fMixerPair) fMixerPair();
   if (fTopBar) fTopBar->relayout();
   if (fBottom) fBottom->relayout();
@@ -142,6 +153,16 @@ void ArrangeScreen::renameControl(const std::string& id, const std::string& name
   setPref("ui.name." + id, trimmed(name));
 }
 
+void ArrangeScreen::askControlName(const std::string& id) {
+  const BarControl* k = findControl(id);
+  if (!k || !pref || !window()) return;
+  auto v = std::make_unique<AskView>("New name for the " + k->name, "24 characters at most. Empty puts back its own name.", pref("ui.name." + id), "New name",
+                                      "Rename", [this, id](std::string t) { renameControl(id, t); });
+  TextField* f = v->field;
+  window()->openLayer(std::move(v), {0, 0}, true);
+  window()->focus(f);
+}
+
 void ArrangeScreen::customiseControl(const std::string& id) {
   const BarControl* k = findControl(id);
   if (!k || !pref || !window()) return;
@@ -150,22 +171,20 @@ void ArrangeScreen::customiseControl(const std::string& id) {
   std::vector<std::string> buttons{"Cancel"};
   if (hidden || !name.empty()) buttons.push_back("Put it back as it came");
   if (!k->keep) buttons.push_back(hidden ? "Show it again" : "Hide it");
-  buttons.push_back("Rename…");
+  buttons.push_back("Move it…");
+  if (k->rename) buttons.push_back("Rename…");
   std::string body = "The " + k->name + (name.empty() ? " is as it came." : " is named “" + name + "” now.") +
                      " You can give it another name" + (k->keep ? " (Fortuan always shows it, so it cannot be hidden)." : " or hide it.") +
                      " A hidden one comes back from the Fortuan button's right-click menu, Show again.";
-  const std::string title = "Customise the " + k->name, shown = k->name;
-  openDialog(*window(), title, body, buttons, [this, id, buttons, hidden, name, shown](int i) {
+  const std::string title = "Customise the " + k->name;
+  openDialog(*window(), title, body, buttons, [this, id, buttons, hidden](int i) {
     if (i <= 0 || i >= (int)buttons.size()) return;
     if (buttons[i] == "Rename…") {
-      auto v = std::make_unique<AskView>("New name for the " + shown, "24 characters at most. Empty puts back its own name.", name, "New name", "Rename",
-                                          [this, id](std::string t) { renameControl(id, t); });
-      TextField* f = v->field;
-      window()->openLayer(std::move(v), {0, 0}, true);
-      window()->focus(f);
+      askControlName(id);
     } else if (buttons[i] == "Put it back as it came") {
-      setPref("ui.hide." + id, "");
-      setPref("ui.name." + id, "");
+      resetControl(id);
+    } else if (buttons[i] == "Move it…") {
+      if (runCmd) runCmd("view.controls");
     } else {
       hideControl(id, !hidden);
     }
@@ -258,6 +277,7 @@ void ArrangeScreen::logoMenu(View* at) {
   for (auto& k : fBarControls)
     if (!k.keep && pref && pref("ui.hide." + k.id) == "1") back.kids.push_back(entry("The " + k.name, [this, id = k.id] { hideControl(id, false); }));
   if (!back.kids.empty()) v.push_back(back);
+  addCmd(v, "Customise the buttons…", "view.controls");
   openBarMenu(at, std::move(v));
 }
 

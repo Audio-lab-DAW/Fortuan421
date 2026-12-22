@@ -51,6 +51,8 @@ struct LiveSpectrum {
   float col[6] = {0, 0, 0, 0, 0, 0};  // lowest, highest sample of the time since the last report, in three parts
 };
 
+struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; };  // vel 0 = the key was let go; seconds: its length when known, else 0
+
 class Engine {
  public:
   virtual ~Engine() = default;
@@ -105,6 +107,9 @@ class Engine {
   // `ready` is called from an engine thread when something waits for poll() and nothing did before, so that the app can
   // sleep at rest and still hear about answers and events. It must only post a message to the UI thread.
   virtual void whenReady(std::function<void()> ready) {}
+  // what an instrument heard in the microphone ({"ev":"vxs"} Sing Synth, {"ev":"vxk"} Mouth Kit; native/instruments/vx_kit_io.h).
+  // UI thread, from poll(); age = how many seconds ago the line was written.
+  std::function<void(const std::string& line, double age)> onVoice;
   virtual bool pluginWindows() const { return false; }  // plug-in windows can open here (the Mac and Windows apps)
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
@@ -183,7 +188,14 @@ class Engine {
     (on ? notesOn : notesOff)++;
     if (on && onSound) onSound();
     liveNote(track, on, pitch, vel);
+    if (onNote) onNote();
   }
+  std::function<void()> onNote;  // a note was played live: the pictures should look (frames may be standing)
+  // the notes the shown track's instrument gets (the song's and live ones), for its picture; "" = none
+  virtual void watchNotes(const std::string& track) { (void)track; }
+  virtual void playedNotes(std::vector<PlayedNote>& out) { (void)out; }
+  // what that instrument last told of its own state (Instrument::drRead, up to 64 numbers); false: nothing new
+  virtual bool playedReport(std::vector<float>& out) { (void)out; return false; }
   int notesOn = 0, notesOff = 0;
   std::function<void()> onSound;  // task MWV: a key or a preview starts: the levels and the Map wake up in a standing song
   // task NGP2: a one-shot sound outside the song (Sample browser preview, the spectral editor's Hear): R empty = mono,
@@ -234,7 +246,7 @@ class Engine {
   // `to` plus `tail` seconds. Playback stops first. done(ok, the engine's answer as JSON text) comes from poll().
   // autoList: the automation and modulators it plays (Song::autoListJson); "" = the ones that play now
   // background: a picture made while the song stands; refused while it plays, and cancelled by play, a reload or an export
-  struct BounceJob { std::string scene, out, autoList; double from = 0, to = 0, tail = 0, rate = 48000; bool background = false; };
+  struct BounceJob { std::string scene, out, autoList; double from = 0, to = 0, tail = 0, rate = 48000; bool background = false; long long seed = -1; };  // seed: Song::exportSeed(), -1 = other random numbers every time
   // task W1-E (Mix check): what a measuring pass writes instead of a sound (`measure` in place of `out`): every track's level,
   // loudness and spectrum (dsp/al_mixmeasure.h). It is a render that steps aside: it does not start while something plays
   // (the answer has "busy") and gives up ("cancelled") as soon as somebody plays, records, exports or changes the song.

@@ -44,11 +44,6 @@ bool audioTrack(const song::Song& s, int ti) {
   const song::Track& t = s.tracks[(size_t)ti];
   return !t.bus && !t.group && !holdsNotes(s, ti);
 }
-// instruments that sing what the microphone hears: they take the input beside their notes
-bool voiceTrack(const song::Song& s, int ti) {
-  const fm::Value ty = s.trackValue(ti).get("inst").get("type");
-  return ty.isStr() && (ty.str() == "vxsyn" || ty.str() == "vxkit");
-}
 std::string channels(const std::string& in) {
   if (in == "1+2") return "[0,1]";
   const size_t plus = in.find('+');
@@ -103,14 +98,16 @@ void FileServices::setMonitoring(int ti, const std::string& m) {
 
 void FileServices::syncMonitor(bool force) {
   song::Song* s = fArr ? fArr->song() : nullptr;
+  if (fVoice) fVoice->songChanged();
   std::string list;
   if (s && recInput.empty())
     for (int i = 0; i < (int)s->tracks.size(); ++i) {
-      const std::string m = monitoring(i), &id = s->tracks[(size_t)i].id;
-      const bool armed = fArr->armed(id), voice = voiceTrack(*s, i);
-      if (m.empty() || (!voice && !audioTrack(*s, i)) || (voice && m == "auto" && !armed)) continue;
+      const std::string& id = s->tracks[(size_t)i].id;
+      const bool armed = fArr->armed(id), voice = fVoice && fVoice->listens(id);  // an instrument that plays what it hears
+      const std::string m = voice ? "in" : audioTrack(*s, i) ? monitoring(i) : "";
+      if (m.empty()) continue;
       list += std::string(list.empty() ? "" : ",") + "{\"id\":\"" + plain(id) + "\",\"ch\":" + channels(trackInput(i)) + ",\"mode\":\"" +
-              (voice ? "add" : m) + "\",\"armed\":" + (armed ? "true" : "false") + "}";
+              m + "\",\"armed\":" + (armed ? "true" : "false") + "}";
     }
   if (!force && list == fMonSent) return;
   if (list.empty() && fMonSent.empty()) return;  // the input stays closed
@@ -129,8 +126,29 @@ void FileServices::syncMonitor(bool force) {
     bool ok = false;
     const Json j = Json::parse(a, &ok);
     const Json* o = j.find("ok");
-    if (some && ok && o && !o->boolean() && fArr->engine().hasSound()) fWin.notify("You can't hear the input. " + recordProblem("\"error\":" + Json(j.get("error")).dump()), 3);
+    if (some && ok && o && o->boolean() && fVoice) fVoice->opened(j.getNum("inMs"));
+    if (!some || !ok || !o || o->boolean() || !fArr->engine().hasSound()) return;
+    if (fVoice && fVoice->any()) fVoice->failed(j.get("error"));
+    else fWin.notify("You can't hear the input. " + recordProblem("\"error\":" + Json(j.get("error")).dump()), 3);
   });
+}
+
+std::vector<MenuItem> FileServices::inputItems(int ti) {
+  std::vector<MenuItem> out;
+  auto& chs = frame::inputChannels();
+  auto it = chs.find(fFrame.prefs.text("audio.input"));
+  const int n = std::clamp(it == chs.end() ? 2 : it->second, 1, 32);
+  const std::string cur = trackInput(ti);
+  auto add = [&](const std::string& label, const std::string& v) {
+    MenuItem m;
+    m.label = label; m.check = true; m.checked = cur == v; m.run = [this, ti, v] { setTrackInput(ti, v); };
+    out.push_back(m);
+  };
+  if (n == 1) { add("Input 1", "1+2"); return out; }  // a one-channel microphone: both sides get it
+  for (int i = 1; i + 1 <= n; i += 2) add("Inputs " + std::to_string(i) + " + " + std::to_string(i + 1) + " (stereo)", std::to_string(i) + "+" + std::to_string(i + 1));
+  out.push_back({"-"});
+  for (int i = 1; i <= n; ++i) add("Input " + std::to_string(i), std::to_string(i));
+  return out;
 }
 
 void FileServices::armMenu(int ti, SkPoint at) {
@@ -148,21 +166,16 @@ void FileServices::armMenu(int ti, SkPoint at) {
   { MenuItem m; m.label = "Record on this track only"; m.run = [this, id] { fArr->disarmAll(); fArr->arm(id, true); }; items.push_back(m); }
   { MenuItem m; m.label = "Record on no track"; m.disabled = fArr->armedTracks().empty(); m.run = [this] { fArr->disarmAll(); }; items.push_back(m); }
   items.push_back({"-"});
-  if (audio || voiceTrack(*s, ti)) {
+  const std::string voice = VoiceIn::kind(*s, ti);
+  if (audio || !voice.empty()) {
     MenuItem in;
     in.label = "Input";
-    auto& chs = frame::inputChannels();
-    auto it = chs.find(fFrame.prefs.text("audio.input"));
-    const int n = std::clamp(it == chs.end() ? 2 : it->second, 1, 32);
-    const std::string cur = trackInput(ti);
-    auto add = [&](const std::string& label, const std::string& v) { in.kids.push_back(tick(label, cur == v, [this, ti, v] { setTrackInput(ti, v); })); };
-    if (n == 1) add("Input 1", "1+2");  // a one-channel microphone: both sides get it
-    else {
-      for (int i = 1; i + 1 <= n; i += 2) add("Inputs " + std::to_string(i) + " + " + std::to_string(i + 1) + " (stereo)", std::to_string(i) + "+" + std::to_string(i + 1));
-      in.kids.push_back({"-"});
-      for (int i = 1; i <= n; ++i) add("Input " + std::to_string(i), std::to_string(i));
-    }
+    in.kids = inputItems(ti);
     items.push_back(in);
+  }
+  if (!voice.empty() && fVoice)
+    items.push_back(tick("Listen: play it with the microphone", fVoice->listens(id), [this, id] { fVoice->listen(id, !fVoice->listens(id)); }));
+  if (audio) {
     MenuItem mon;
     mon.label = "Hear the input (monitoring)";
     const std::string m = monitoring(ti);
@@ -214,7 +227,8 @@ void FileServices::monitorMenu(int ti, SkPoint at) {
 void FileServices::installRecord() {
   fTick = std::make_unique<RecTick>(*this);
   if (!fArr) return;
-  fArr->onArmed = [this] { syncMonitor(); };
+  fVoice = std::make_unique<VoiceIn>(*this, fWin, fFrame, *fArr);
+  fArr->onArmed = [this] { fVoice->armed(); syncMonitor(); };
   fArr->monitorOf = [this](int t) { return monitorButton(t); };
   fArr->onMonitor = [this](int t) { const int m = monitorButton(t); if (m >= 0) pickMonitor(t, m == 0 ? "auto" : m == 1 ? "in" : ""); };
   fArr->onMonitorMenu = [this](int t, SkPoint at) { monitorMenu(t, at); };
@@ -285,6 +299,7 @@ void FileServices::uninstallRecord() {
   fArr->recordOver = nullptr;
   fArr->takeMenuExtra = nullptr;
   fArr->onSongChanged = nullptr;
+  fVoice.reset();
 }
 
 // ------------------------------------------------------------------------------------------------ record
@@ -323,6 +338,7 @@ void FileServices::toggleRecord() {
   if (fRec == RecOn) {
     int pass = 0;
     const double now = e.heardBeat(0, &pass);
+    if (fVoice) fVoice->recordEnds();
     fNotes.write(s, true, now, pass);
     if (!fRecAudio.empty()) {
       fRec = RecStopping;
@@ -347,7 +363,12 @@ void FileServices::toggleRecord() {
   std::string tracks;
   auto take = [&](int ti) {
     const std::string& id = s.tracks[(size_t)ti].id;
-    if (holdsNotes(s, ti)) { fRecNotes.push_back(id); return; }
+    if (holdsNotes(s, ti)) {
+      fRecNotes.push_back(id);
+      const std::string to = fVoice ? fVoice->target(s, ti) : "";  // a Mouth Kit that plays another track: the take goes there
+      if (!to.empty() && fVoice->listens(id)) fRecNotes.push_back(to);
+      return;
+    }
     if (!audioTrack(s, ti)) return;
     fRecAudio.push_back(id);
     tracks += std::string(tracks.empty() ? "" : ",") + "{\"id\":\"" + plain(id) + "\",\"ch\":" + channels(recInput.empty() ? trackInput(ti) : "1+2") + "}";

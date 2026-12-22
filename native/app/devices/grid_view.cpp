@@ -180,7 +180,15 @@ float waveAt(const std::string& t, float u) {
 }
 
 // a module's small screen: its wave, curve or envelope
-void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor col) {
+bool runs(const std::string& t) {  // its little screen moves while a note sounds
+  for (const char* q : {"osc", "sub", "wt", "pulse", "super", "noise", "lfo", "sh"}) if (t == q) return true;
+  return false;
+}
+bool lights(const std::string& t, const Kind& k) { return t == "note" || t == "out" || k.cat == 1 || k.cat == 4; }  // oscillators, modulators
+
+// tm: seconds the patch has been sounding, the waves run with it
+void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor col, float tm = 0) {
+  const float run = tm * .125f;
   auto P = [&](const char* q) { const Knob* n = k.knob(q); return n ? (float)m.num(*n) : 0.f; };
   auto W = [&](const char* q) { const Knob* n = k.knob(q); return n ? m.word(*n) : std::string(); };
   c->save();
@@ -208,16 +216,16 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
     if (d1 > d0) c->drawLine(X(d0), Y(P("s")), X(d1), Y(P("s")), stroke(0xff08090b, 1.6f, true));  // the held part is dashed
     for (auto& q : dots) c->drawCircle(X(q.first), Y(q.second), 2.6f, fill(col));
   };
-  if (t == "osc") { const auto v = W("wave"); plot([&](float u) { return waveAt(v, u); }); }
-  else if (t == "sub") { const auto v = W("wave"); plot([&](float u) { return waveAt(v, u * .5f); }); }
-  else if (t == "lfo") { const auto v = W("wave"); const float n = std::min(4.f, P("rate") / 2); plot([&](float u) { return waveAt(v, u * n); }); }
-  else if (t == "wt") { const float q = P("morph"); plot([&](float u) { return (1 - q) * waveAt("sine", u) + q * waveAt("saw", u); }); }
-  else if (t == "pulse") { const float q = P("width") / 100; plot([&](float u) { return std::fmod(u * 2, 1.f) < q ? 1.f : -1.f; }); }
-  else if (t == "super") { for (int i = 0; i < 3; ++i) plot([&](float u) { return waveAt("saw", u * (1 + (i - 1) * P("det") / 1200 * 8)); }, .4f + i * .2f); }
+  if (t == "osc") { const auto v = W("wave"); plot([&](float u) { return waveAt(v, u + run); }); }
+  else if (t == "sub") { const auto v = W("wave"); plot([&](float u) { return waveAt(v, u * .5f + run); }); }
+  else if (t == "lfo") { const auto v = W("wave"); const float n = std::min(4.f, P("rate") / 2); plot([&](float u) { return waveAt(v, u * n + run + tm * P("rate") * .1f); }); }
+  else if (t == "wt") { const float q = P("morph"); plot([&](float u) { return (1 - q) * waveAt("sine", u + run) + q * waveAt("saw", u + run); }); }
+  else if (t == "pulse") { const float q = P("width") / 100; plot([&](float u) { return std::fmod((u + run) * 2, 1.f) < q ? 1.f : -1.f; }); }
+  else if (t == "super") { for (int i = 0; i < 3; ++i) plot([&](float u) { return waveAt("saw", u * (1 + (i - 1) * P("det") / 1200 * 8) + run); }, .4f + i * .2f); }
   else if (t == "noise") {
     SkPaint p = fill(withAlpha(col, .8f));
     for (float i = 0; i < w; i += .6f) {
-      const float q = std::sin(i * 12.9898f) * 43758.5f;
+      const float q = std::sin(i * 12.9898f + std::floor(tm * 20) * 7.82f) * 43758.5f;
       c->drawRect(SkRect::MakeXYWH(r.left() + i, r.centerY() + (std::fmod(q, 1.f)) * .5f * h * .9f, .9f, .9f), p);
     }
   } else if (t == "filt" || t == "ladder") {
@@ -261,7 +269,7 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
     for (int i = 1; i <= 20; ++i) l.push_back({A + D * i / 20, std::exp(-i / 20.f * 4)});
     curve({{0, 0}, {A, 1}, {A + D * .3f, std::exp(-1.2f)}, {A + D, 0}}, l, A + D, 0, 0);
   } else if (t == "sh") {
-    for (int i = 0; i < 8; ++i) c->drawRect(SkRect::MakeXYWH(r.left() + i * w / 8 + 1, r.centerY() - std::fmod(std::sin(i * 91.7f) * 43758.5f, 1.f) * h * .4f, w / 8 - 2, 2), fill(col));
+    for (int i = 0; i < 8; ++i) c->drawRect(SkRect::MakeXYWH(r.left() + i * w / 8 + 1, r.centerY() - std::fmod(std::sin((i + std::floor(tm * P("rate") * .3f)) * 91.7f) * 43758.5f, 1.f) * h * .4f, w / 8 - 2, 2), fill(col));
   } else if (t == "delay" || t == "verb" || t == "chorus") {
     const int n = t == "verb" ? 14 : 6;
     for (int i = 0; i < n; ++i) {
@@ -314,6 +322,7 @@ const Patch& GridView::patch() const {
   if (!g.sameNode(fRead)) {
     const std::string was = fPatch.mods.empty() ? "" : fPatch.mods[0].id;
     fRead = g;
+    const_cast<GridView*>(this)->fStill.stale = true;
     fPatch = Patch::read(g);
     if (!was.empty() && fPatch.find(was) < 0) const_cast<GridView*>(this)->fFit = true;  // another patch: a preset
   }
@@ -740,13 +749,29 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
   }
 }
 
-void GridView::paint(SkCanvas* c, const ui::Ctx& x) {
+bool GridView::tick(double t) {
+  if (!fMove.due(t, .8)) return fMove.on;
+  if (!fMove.on) fStill.drop();
+  View::invalidate();
+  return fMove.on;
+}
+
+void GridView::heard(const std::vector<NoteIn>& in, float level, bool stopped) {
+  if (!fMove.feed(in, level, stopped, nullptr, now())) return;
+  fStill.stale = true;
+  animate();
+}
+
+float GridView::loud() const {  // full while a note is held and .3 s after it, then out within .5 s
+  double m = 0;
+  for (const auto& n : fMove.notes.notes) m = std::max(m, n.held() ? 1. : 1 - (fMove.notes.now - n.off - .3) * 2);
+  return (float)std::clamp(m, 0., 1.);
+}
+
+// everything but the cables; kept as a copy under the parts that move
+void GridView::paintModules(SkCanvas* c, const ui::Ctx& x, const std::vector<Layout>& L) {
   const Patch& p = patch();
   const float W = bounds().width(), H = bounds().height();
-  if (fFit || fLook.z <= 0) { place(); wakeAt(now()); }  // the others hear of it after this frame
-  if (fLook.z <= 0) return;
-  c->save();
-  c->clipRRect(round(bounds(), 6), true);
   c->drawColor(0xff060708);
   c->save();
   c->scale(fLook.z, fLook.z);
@@ -755,12 +780,44 @@ void GridView::paint(SkCanvas* c, const ui::Ctx& x) {
   const SkPaint thin = stroke(white(.018f), 1 / fLook.z), thick = stroke(white(.04f), 1 / fLook.z);
   for (int i = (int)std::floor(seen.left() / kCell); i * kCell < seen.right(); ++i) c->drawLine(i * kCell, seen.top(), i * kCell, seen.bottom(), i % 4 ? thin : thick);
   for (int i = (int)std::floor(seen.top() / kCell); i * kCell < seen.bottom(); ++i) c->drawLine(seen.left(), i * kCell, seen.right(), i * kCell, i % 4 ? thin : thick);
-  std::vector<Layout> L(p.mods.size());
   for (size_t i = 0; i < p.mods.size(); ++i) {
     const Kind* k = kind(p.mods[i].type);
-    if (!k) continue;
-    L[i] = layout(p.mods[i], *k);
-    if (SkRect::Intersects(L[i].box.makeOutset(4, 14), seen)) drawModule(c, x, p.mods[i], *k, L[i], (int)i);
+    if (k && SkRect::Intersects(L[i].box.makeOutset(4, 14), seen)) drawModule(c, x, p.mods[i], *k, L[i], (int)i);
+  }
+  c->restore();
+}
+
+void GridView::paint(SkCanvas* c, const ui::Ctx& x) {
+  const Patch& p = patch();
+  const float W = bounds().width(), H = bounds().height();
+  if (fFit || fLook.z <= 0) { place(); wakeAt(now()); }  // the others hear of it after this frame
+  if (fLook.z <= 0) return;
+  c->save();
+  c->clipRRect(round(bounds(), 6), true);
+  std::vector<Layout> L(p.mods.size());
+  for (size_t i = 0; i < p.mods.size(); ++i)
+    if (const Kind* k = kind(p.mods[i].type)) L[i] = layout(p.mods[i], *k);
+  const bool moving = fMove.on;
+  if (moving) fStill.draw(c, {W, H}, x.th.id, [&](SkCanvas* q) { paintModules(q, x, L); });
+  else paintModules(c, x, L);
+  c->save();
+  c->scale(fLook.z, fLook.z);
+  c->translate(-fLook.x, -fLook.y);
+  const SkRect seen = SkRect::MakeXYWH(fLook.x, fLook.y, W / fLook.z, H / fLook.z);
+  const float act = moving ? loud() : 0, tm = moving ? (float)(fMove.notes.now - fMove.since) : 0;
+  if (moving) {
+    ++movePaints;
+    for (size_t i = 0; i < p.mods.size(); ++i) {
+      const Kind* k = kind(p.mods[i].type);
+      if (!k || !SkRect::Intersects(L[i].box.makeOutset(6, 6), seen)) continue;
+      const SkColor col = cats()[k->cat].color;
+      if (runs(p.mods[i].type) && !L[i].screen.isEmpty()) screen(c, p.mods[i], *k, L[i].screen, col, tm);
+      if (act > .05f && lights(p.mods[i].type, *k)) {
+        const SkRRect box = round(L[i].box.makeInset(.5f, .5f), 4);
+        c->drawRRect(box, stroke(withAlpha(col, .16f * act), 7));
+        c->drawRRect(box, stroke(withAlpha(col, .85f * act), 1.5f));
+      }
+    }
   }
   for (auto& cb : p.cables) {
     const int ai = p.find(cb.a), bi = p.find(cb.b);
@@ -773,9 +830,9 @@ void GridView::paint(SkCanvas* c, const ui::Ctx& x) {
     SkPathBuilder pb;
     pb.moveTo(a.x(), a.y()).cubicTo(a.x() + dx, a.y() + sag, b.x() - dx, b.y() + sag, b.x(), b.y());
     const SkPath path = pb.detach();
-    c->drawPath(path, stroke(withAlpha(col, .16f), thinner ? 5 : 6));
+    c->drawPath(path, stroke(withAlpha(col, .16f + .18f * act), thinner ? 5 : 6));
     c->drawPath(path, stroke(withAlpha(col, .95f), thinner ? 1.4f : 1.8f));
-    c->drawPath(path, stroke(white(.55f), thinner ? 1.4f : 1.8f, true, 1.5f, 9));
+    c->drawPath(path, stroke(white(.55f + .4f * act), thinner ? 1.4f : 1.8f, true, 1.5f, 9, 10.5f - std::fmod(tm * 60, 10.5f)));
     // which way it goes: an arrow in the middle
     const float mx = .125f * (a.x() + b.x()) + .375f * (a.x() + b.x()), my = .5f * (a.y() + b.y()) + .75f * sag;
     const float tx = .75f * (b.x() - a.x()) + .75f * (b.x() - a.x() - 2 * dx), ty = 1.5f * (b.y() - a.y());

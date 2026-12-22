@@ -452,8 +452,19 @@ int main(int argc, char** argv) {
   }
   check(hashPixels(surf.get()) != h0 && shapeN == 30, "the shape test animates every frame");
   shot("shapes@2x");
-  app.command(Command::ToggleAnimation);
-  settle(0.2);
+  {  // as the browser check does it: the wheel, then Ctrl+P
+    ScrollEvent w;
+    w.x = 400;
+    w.y = 300;
+    w.dy = -120;
+    w.precise = true;
+    app.scroll(w);
+    settle(0.5);
+    app.key({true, false, Key::P, kPrimary});
+    app.key({false, false, Key::P, kPrimary});
+  }
+  check(!app.animating(), "Ctrl+P pauses the shapes");
+  settle(1);
   check(!app.needsFrame(now + 0.1), "paused: no frames");
   app.command(Command::ShowGallery);
   settle(0.1);

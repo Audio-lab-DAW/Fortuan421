@@ -120,6 +120,57 @@ void testDock(Rig& R) {
     check(!n.empty() && n[0].d >= 1 && std::fabs(n[0].d + n[0].p - std::round(n[0].d + n[0].p)) < .01, "dragging it up retunes it onto a note (" + std::to_string(n[0].d) + ")");
   }
   R.shot("dock_pitch");
+  // its large window
+  auto wheel = [&](ui::View* v, float dy, uint32_t mods) {
+    ScrollEvent e;
+    const SkRect r = v->winRect();
+    e.x = r.centerX(); e.y = r.centerY(); e.dy = dy; e.mods = mods;
+    R.app->scroll(e);
+    R.settle(.05);
+  };
+  press("Pitch Editor", "\u2922");
+  check(row->pitchWindowOpen() && R.findTop("Pitch Editor window"), "the arrows open the Pitch Editor in a large window");
+  R.until([&] { return row->curve() != nullptr; }, 10);
+  check(row->curve() != nullptr, "the sung pitch is read for the notes' shapes and lines");
+  if (ui::View* p = R.findTop("large pitch picture")) {
+    check(p->bounds().width() > R.app->ui().size().width() * .8f && p->bounds().height() > R.app->ui().size().height() * .35f, "it is large");
+    R.settle(.1);
+    R.shot("pitch_window");
+    const auto was = row->pitchView;
+    wheel(p, 60, kPrimary);
+    check(row->pitchView.sec < was.sec * .8 && row->pitchView.t0 > was.t0, "Ctrl + wheel up zooms in at the pointer");
+    const double t0 = row->pitchView.t0;
+    wheel(p, 60, kShift);
+    check(row->pitchView.t0 < t0, "Shift + wheel moves sideways");
+    const double lo = row->pitchView.lo;
+    wheel(p, 30, 0);
+    check(row->pitchView.lo > lo, "the wheel moves up and down");
+    R.shot("pitch_window_zoom");
+    // the note in the middle of the view, dragged down
+    const auto V = row->pitchView;
+    const auto n0 = rest::peNotes(R.val("c2"));
+    const double sh = 0;
+    int i = -1;
+    for (int k = 0; k < (int)n0.size(); ++k) if (n0[(size_t)k].s < V.t0 + V.sec / 2 && n0[(size_t)k].e > V.t0 + V.sec * .1) i = k;
+    if (i >= 0) {
+      const float W = p->bounds().width() - 30, H = p->bounds().height() - 8;
+      const double at = std::max(n0[(size_t)i].s, V.t0) + .03;
+      const SkPoint q{26 + (float)((at - V.t0) / V.sec) * W, p->bounds().height() - 4 - (float)((n0[(size_t)i].p + n0[(size_t)i].d + sh - V.lo) * H / V.span)};
+      const SkRect r = p->winRect();
+      const float step = (float)(H / V.span);
+      R.at(PointerEvent::Move, r.left() + q.x(), r.top() + q.y());
+      R.at(PointerEvent::Down, r.left() + q.x(), r.top() + q.y());
+      for (int k = 1; k <= 4; ++k) R.at(PointerEvent::Move, r.left() + q.x(), r.top() + q.y() + step * 2 * k / 4);
+      R.at(PointerEvent::Up, r.left() + q.x(), r.top() + q.y() + step * 2);
+      R.settle(.1);
+      const auto n1 = rest::peNotes(R.val("c2"));
+      check(std::fabs(n1[(size_t)i].d - (std::round(n0[(size_t)i].p + n0[(size_t)i].d - 2) - n0[(size_t)i].p)) < .02, "a note is retuned in the large window (" + std::to_string(n0[(size_t)i].d) + " to " + std::to_string(n1[(size_t)i].d) + ")");
+      R.app->frame().cmds.run("edit.undo"); R.settle();
+    } else check(false, "a note is in the zoomed view");
+    if (ui::View* b = Rig::find(p->parent(), "Close")) { const SkRect r = b->winRect(); R.clickAt(r.centerX(), r.centerY()); R.settle(.1); }
+  } else check(false, "the large window has the picture");
+  check(!row->pitchWindowOpen(), "Close closes it");
+  row->pitchView = {};
 
   // Repair: every device comes with its picture and its dials, and is heard
   for (const char* n : {"De-click", "De-hum", "De-noise", "De-reverb", "De-ess"}) {
@@ -155,12 +206,81 @@ void testDock(Rig& R) {
   R.until([&] { return row->after() != nullptr; }, 20);
   check(row->after() != nullptr, "the clip is rendered with it");
   R.shot("dock_fx");
+  // the old app's chains
+  for (auto& [n, types] : std::vector<std::pair<std::string, std::string>>{{"Warm drive", "drive,"}, {"Telephone", "filter,drive,"}, {"Tape echo", "tdelay,"}, {"Dream blur", "blur,"}}) {
+    ui::View* now = look("clip device Clip FX");
+    std::function<ui::View*(ui::View*)> box = [&](ui::View* v) -> ui::View* {
+      if (v->tip == "Chains of clip effects") return v;
+      for (auto& k : v->children()) if (ui::View* f = box(k.get())) return f;
+      return nullptr;
+    };
+    ui::View* b = now ? box(now) : nullptr;
+    if (!b) { check(false, "Clip FX has its preset box"); break; }
+    show(b);
+    { const SkRect r = b->winRect(); R.clickAt(r.centerX(), r.centerY()); R.settle(.1); }
+    if (!R.findTop(n)) { check(false, "the preset " + n + " is in the list"); continue; }
+    R.click(n);
+    R.settle(.2);
+    std::string t;
+    for (size_t i = 0; i < cd("c1", "fx").size(); ++i) t += std::string(cd("c1", "fx").at(i).get("type").str()) + ",";
+    check(t == types, n + " puts " + t + " on the clip");
+    if (n == "Tape echo") { if (ui::View* v = look("clip device Timeless delay")) show(v); R.shot("dock_tape"); }
+  }
+  R.until([&] { return !row->rendering(); }, 20);
   ui::View* g = look("gain line picture");
   drag(g, {80, 60}, {80, 90});
   check(cd("c1", "gl").size() >= 1 && !cd("c1", "gl").isNull(), "a press in the gain line picture sets a dot");
   R.shot("dock_gain");
   press("Gain Line", "Reset");
   check(!cd("c1", "gl").size(), "Reset makes it flat again");
+  // Draw on clips
+  press("Gain Line", "Draw on clips");
+  check(row->fx().drawing(), "Draw on clips is on");
+  {
+    ui::ArrTimeline* L = R.A->timeline();
+    auto body = [&](const std::string& id) {
+      int t = 0, i = 0;
+      R.S->findClip(id, t, i);
+      const SkRect w = L->winRect();
+      return ui::ArrTimeline::clipBody(L->clipRect(t, i)).makeOffset(w.left(), w.top());
+    };
+    auto stroke = [&](SkPoint a, SkPoint b, uint32_t mods, int clicks) {
+      R.at(PointerEvent::Move, a.x(), a.y());
+      R.at(PointerEvent::Down, a.x(), a.y(), 0, clicks, mods);
+      for (int i = 1; i <= 6; ++i) R.at(PointerEvent::Move, a.x() + (b.x() - a.x()) * i / 6, a.y() + (b.y() - a.y()) * i / 6, 0, 1, mods);
+      R.at(PointerEvent::Up, b.x(), b.y(), 0, clicks, mods);
+      R.settle(.1);
+    };
+    const SkRect B = body("c1");
+    const float zero = B.top() + B.height() * .25f, x = B.left() + B.width() * .5f;
+    const double start = R.clip("c1")->start;
+    stroke({x, zero}, {x, zero}, 0, 1);
+    check(cd("c1", "gl").size() == 1 && std::fabs(cd("c1", "gl").at(0).get("v").num()) < .5, "a click on the line adds a dot on it");
+    R.settle(.5);
+    stroke({x, zero}, {x + 10, B.bottom() - 6}, 0, 1);
+    check(cd("c1", "gl").size() == 1 && cd("c1", "gl").at(0).get("v").num() < -8 && R.clip("c1")->start == start, "dragging it turns that place down, the clip stays put");
+    R.shot("draw_on_clips");
+    R.app->frame().cmds.run("edit.undo"); R.settle();
+    check(cd("c1", "gl").size() == 1 && cd("c1", "gl").at(0).get("v").num() > -.5, "one undo step (" + fm::json::toText(cd("c1", "gl")) + ")");
+    R.settle(.5);
+    stroke({x, zero}, {x, zero}, kAlt, 1);
+    check(!cd("c1", "gl").size(), "Alt-click takes a dot away (" + fm::json::toText(cd("c1", "gl")) + ")");
+    stroke({B.left() + 12, B.bottom() - 8}, {B.right() - 12, B.bottom() - 14}, 0, 1);
+    check(cd("c1", "gl").size() >= 2, "a drag off the line draws one (" + std::to_string(cd("c1", "gl").size()) + " dots)");
+    const SkRect B2 = body("c2");
+    stroke({B2.left() + B2.width() * .3f, B2.top() + B2.height() * .25f}, {B2.left() + B2.width() * .3f, B2.top() + B2.height() * .25f}, 0, 1);
+    check(R.val("c2").get("cd").get("gl").size() == 1 && row->clipId() == "c2", "a press on another clip goes on there and selects it");
+    KeyEvent k;
+    k.key = Key::Escape; k.down = true;
+    R.app->key(k);
+    R.settle(.1);
+    check(!row->fx().drawing() && R.A->sel.count("c2"), "Esc ends it, the selection stays");
+    const size_t n = R.val("c2").get("cd").get("gl").size();
+    stroke({B2.left() + B2.width() * .6f, B2.top() + B2.height() * .7f}, {B2.left() + B2.width() * .6f, B2.top() + B2.height() * .7f}, 0, 1);
+    check(R.val("c2").get("cd").get("gl").size() == n, "after that a click only selects");
+    pick("c1");
+    press("Gain Line", "Reset");
+  }
   press("Slice & Rearrange", "Slice it");
   ready();
   check(row->cuts().size() == 8, "Slice it cuts the beat at its 8 hits (" + std::to_string(row->cuts().size()) + ")");

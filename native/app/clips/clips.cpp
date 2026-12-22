@@ -65,6 +65,7 @@ void askText(Window& w, const std::string& title, const std::string& initial, st
   *self = w.openLayer(std::move(box), {0, 0}, true);
   tf->focus();
   tf->key({true, false, Key::A, kPrimary});  // the suggested name is selected: typing replaces it
+  tf->selectAll();
 }
 
 // ================================================================================================== Clips grid

@@ -99,8 +99,8 @@ bool ArrTimeline::wheelStep(double t) {
 }
 
 bool ArrTimeline::tick(double t) {
-  const bool wheel = wheelStep(t);
-  if (fVel.x() == 0 && fVel.y() == 0) return wheel;
+  const bool wheel = wheelStep(t), waves = waveStep(t) || wheel;
+  if (fVel.x() == 0 && fVel.y() == 0) return waves;
   const double dt = std::clamp((t - fGlideT) * 1000, 0.0, 50.0), k = std::pow(0.998, dt), way = (1 - k) / -std::log(0.998);
   fGlideT = t;
   ArrView& v = fS->fV;
@@ -113,7 +113,55 @@ bool ArrTimeline::tick(double t) {
   fVel.fX = std::fabs(dx) > 0.01f && std::fabs(v.x0 - x) * v.ppb <= 0.01 ? 0 : fVel.x() * (float)k;
   fVel.fY = std::fabs(dy) > 0.01f && std::fabs(v.y0 - y) <= 0.01f ? 0 : fVel.y() * (float)k;
   if (std::hypot(fVel.x(), fVel.y()) < 0.02f) fVel = {0, 0};
-  return fVel.x() != 0 || fVel.y() != 0;
+  return waves || fVel.x() != 0 || fVel.y() != 0;
+}
+
+// ---- quiet waves grow under the pointer
+
+float ArrTimeline::quietZoom(const song::Clip& k) const {
+  const song::Song* S = fS->fSong.get();
+  if (!waveHover || k.midi || fHeld) return 1;
+  auto it = S->peaks.find(k.buf);
+  if (it == S->peaks.end() || it->second.n() <= 0) return 1;
+  const song::Peaks& P = it->second;
+  const double bin = P.frames / P.sr / P.n() * S->bpm / 60;  // beats
+  int m = 0;
+  for (int i = std::max(0, (int)(k.off / bin)), n = std::min(P.n(), (int)std::ceil((k.off + k.len) / bin)); i < n; ++i)
+    m = std::max({m, std::abs((int)P.mm[2 * i]), std::abs((int)P.mm[2 * i + 1])});
+  const float p = m / 32767.f;
+  return p <= 0.0005f || p >= 0.8f ? 1 : std::min(16.f, 0.836f / p);
+}
+
+void ArrTimeline::waveTargets() {
+  const song::Song* S = fS->fSong.get();
+  if (!S || !window()) return;
+  int a, b;
+  const bool on = !fHover.clipId.empty() && S->findClip(fHover.clipId, a, b);
+  const float z = on ? quietZoom(S->tracks[a].clips[b]) : 1;
+  bool known = false, move = false;
+  const double now = window()->now();
+  for (auto& w : fWaves) {
+    const float to = on && w.id == fHover.clipId ? z : 1;
+    known |= on && w.id == fHover.clipId;
+    if (to != w.to) { w.from = w.z; w.to = to; w.t0 = now; move = true; }
+  }
+  if (on && !known && z > 1.01f) { fWaves.push_back({fHover.clipId, 1, 1, z, now}); move = true; }
+  if (move) animate();
+}
+
+bool ArrTimeline::waveStep(double now) {
+  bool more = false;
+  for (size_t i = fWaves.size(); i-- > 0;) {
+    WaveZoom& w = fWaves[i];
+    if (w.z == w.to && w.to != 1) continue;  // stands
+    const double u = Tween::instant ? 1 : std::clamp((now - w.t0) / 0.12, 0.0, 1.0);
+    w.z = u >= 1 ? w.to : w.from + (w.to - w.from) * float(1 - std::pow(1 - u, 3));
+    int a, b;
+    if (fS->fSong && fS->fSong->findClip(w.id, a, b)) invalidate(clipRect(a, b));
+    if (u < 1) more = true;
+    else if (w.to == 1) fWaves.erase(fWaves.begin() + (long)i);
+  }
+  return more;
 }
 
 // ---- double-clicks on empty space
