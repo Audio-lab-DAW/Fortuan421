@@ -936,6 +936,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   BOOL dark = TRUE;
   DwmSetWindowAttribute(ww.hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));
   ShowWindow(ww.hwnd, show);
+  // Ilja, 22 Dec 2026: always starts in full screen (F11 leaves it). Not in the self-tests and benchmarks, nor when opened minimized
+  if (ww.installed && !IsIconic(ww.hwnd) && ww.core->frame().prefs.flag("general.fullScreen")) ww.toggleFullScreen();
   UpdateWindow(ww.hwnd);
 
   // The frame clock: wait for the swap chain to accept a frame (display rate) only while the core has something to
