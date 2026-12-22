@@ -281,6 +281,11 @@ struct MenuItem {
   std::vector<SkColor> swatches;   // a row of colours: swatch = the one in use
   SkColor swatch = 0;
   std::function<void(SkColor)> pick;
+  // the web app's clip menu: a row of icon buttons over their names (the kids), icons in front of entries, switches
+  bool icons = false;
+  std::function<void(SkCanvas*, SkPoint, SkColor)> icon;  // paints it: canvas, centre, ink
+  bool onOff = false;              // a switch at the right end, on when `checked`
+  std::string tip;                 // what the entry does, as a tooltip
 };
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at);  // returns the menu layer
 

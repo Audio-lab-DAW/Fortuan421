@@ -68,7 +68,7 @@ struct Clip {
   std::unordered_map<std::string, std::vector<EnvLayer>> envL;  // their layers, what the song keeps (song/env_layers.h)
   std::unordered_map<std::string, bool> envOff;          // bypassed envelopes
   bool warpOn = false;
-  std::string warpMode;
+  std::string warpMode, warpQ;  // warpQ: Complex quality, "l" light, "" normal, "h" high
   std::vector<WarpPt> warp;
   bool pitchEdit = false;  // has a Pitch Editor (c.cd.pe)
 };
@@ -354,6 +354,15 @@ class Song {
   // the same with only these tracks audible (a stem export: every other track is muted, group and return buses stay)
   std::string sceneJsonOnly(double sampleRate, const std::string& audioDir, const std::vector<std::string>& trackIds) const;
 
+  // a part of the song alone, for a bounce that comes back as audio: the master chain, its level and headroom are left out (the
+  // audio passes them again when it plays). clips: only these (heard even when muted); empty = all of the tracks' clips.
+  // group: a group's own devices and level count, its tracks play as they do in the song. fx off (single tracks only): the raw
+  // clips or instrument, without the track's effects, level, pan, sends and automation (MIDI devices stay: they make notes).
+  // level off (single tracks only): the effects count, the track's own level, pan and sends do not. upTo >= 0: only the
+  // first upTo effects.
+  struct BouncePart { std::vector<std::string> tracks, clips; std::string group; bool fx = true, level = true; int upTo = -1; };
+  std::string sceneJsonPart(double sampleRate, const std::string& audioDir, const BouncePart& part) const;
+
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC
   // part), and as a WAV into the audio folder now so the engine plays it. Returns the buffer id ("" = failed).
   std::string addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err);
@@ -410,7 +419,7 @@ class Song {
   mutable std::unordered_map<std::string, std::string> fCovers;  // cover pictures seen in this session (SHA-256 -> JPEG or PNG bytes)
   void addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const;
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
-  std::string sceneFrom(const fm::Value& song, double sr, const std::string& audioDir) const;
+  std::string sceneFrom(const fm::Value& song, double sr, const std::string& audioDir, const BouncePart* part = nullptr) const;
 };
 
 SkColor parseColor(std::string_view css, SkColor fallback);

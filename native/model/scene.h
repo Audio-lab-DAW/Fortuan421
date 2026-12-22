@@ -175,6 +175,7 @@ public:
                             if ((kn == "pb" || digits) && truthy(lane) && lane.size()) { cb.set(cc.obj()->keyAt(k), lane); any = true; }
                         }
                         if (any) o.set(key("cc"), cb.build());
+                        if (any && C.get("pbr").isNum() && C.get("pbr").num() != 2) o.set(key("pbr"), C.get("pbr"));  // bend range, semitones
                     }
                     clips.push_back(o.build());
                 }

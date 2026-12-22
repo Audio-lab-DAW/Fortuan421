@@ -58,6 +58,7 @@ bool workRange(AppCore& app, double& a, double& b, std::string* from = nullptr);
 
 // a bounce in flight: the engine is polled on display frames until it answers (the arrangement only ticks while it plays)
 void bouncePending(AppCore& app, int delta);
+int pendingBounces();
 
 void installA(AppCore& app, Reg& C);
 void installClips(AppCore& app, Reg& C);

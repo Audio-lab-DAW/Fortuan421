@@ -117,10 +117,10 @@ class AppCore {
   float lastScale() const { return fScale; }
   // stage 15: analysis and AI (assistant, Generate, stems, sample listening, Cortex models, mix checks)
   ai::AiServices* ai() const { return fAi.get(); }
+  smp::SamplesFeature* samples() const { return fSamples; }
   // stage 16: export, Save As, import audio, recording, the hand-over from the Electron app
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
-  smp::SamplesFeature* samples() const { return fSmp; }  // the sample library and the clip log (null without a window root)
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
@@ -177,12 +177,12 @@ class AppCore {
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
-  smp::SamplesFeature* fSmp = nullptr;
   ui::Gallery fG;
   ui::View* fGalleryRoot = nullptr;
   ui::ArrangeScreen* fArr = nullptr;
   std::unique_ptr<frame::HistoryModel> fHist;  // stage 8: the song's undo history for the history window
   dev::DevicesDock* fDevices = nullptr;
+  smp::SamplesFeature* fSamples = nullptr;
   bool fDevicesOn = true;
   void applyLayout();  // Settings > Layout: the order of tracks, devices, transport and Map, headers left or right
   std::vector<std::string> fLayout;

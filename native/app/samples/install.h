@@ -53,7 +53,7 @@ class SamplesFeature : public ui::View {
   std::atomic<bool> playing{false};
   std::atomic<double> lastTick{0};
   void meters(double beat, bool playing, const std::vector<std::pair<std::string, song::Meter>>* m);
-  ui::View* openBrowser();
+  ui::View* openBrowser(SampleBrowser** out = nullptr);
   ui::View* openClips();
 
  private:

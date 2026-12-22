@@ -922,8 +922,9 @@ class MenuRow : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override;
   bool sep() const { return fIt.label == "-"; }
+  bool list() const { return !fIt.kids.empty() && !fIt.chips && !fIt.icons; }  // opens a submenu
   bool cells() const { return fIt.chips || !fIt.swatches.empty(); }
-  bool passive() const { return sep() || fIt.head; }  // nothing to choose
+  bool passive() const { return sep() || fIt.head || fIt.icons; }  // nothing to choose
   int cellCount() const { return fIt.chips ? (int)fIt.kids.size() : (int)fIt.swatches.size(); }
   SkRect cellRect(int i) const;
   void runCell(int i);
@@ -933,6 +934,20 @@ class MenuRow : public View {
   std::string describe() const override { return fIt.label; }
   int index;
   bool active = false;
+
+ private:
+  MenuView* fMenu;
+  MenuItem fIt;
+};
+
+// one button of an icon row
+class MenuIcon : public View {
+ public:
+  MenuIcon(MenuView* m, MenuItem it);
+  void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  void hoverChanged() override;
+  std::string describe() const override { return fIt.label; }
 
  private:
   MenuView* fMenu;
@@ -975,7 +990,7 @@ class MenuView : public View {
     active = i;
     // a submenu opens beside its row on hover; any other row closes the one that is open
     if (sub && (i < 0 || rows[i] != subRow)) closeSub();
-    if (openSub && i >= 0 && !rows[i]->item().kids.empty() && !rows[i]->cells() && !sub) openSubmenu(rows[i]);
+    if (openSub && i >= 0 && rows[i]->list() && !sub) openSubmenu(rows[i]);
   }
   void openSubmenu(MenuRow* r);
   void closeSub() {
@@ -987,7 +1002,7 @@ class MenuView : public View {
     if (r->item().disabled || r->passive()) return;
     if (r->cells()) { if (r->cell >= 0) r->runCell(r->cell); return; }
     if (r->item().keep) { r->turnCheck(); if (r->item().run) r->item().run(); return; }
-    if (!r->item().kids.empty()) { setActive(r->index, true); return; }
+    if (r->list()) { setActive(r->index, true); return; }
     close(r->item().run);
   }
   void close(std::function<void()> run) {  // the whole menu goes, then it runs
@@ -1014,7 +1029,7 @@ class MenuView : public View {
       r->invalidate();
       return true;
     }
-    if (e.key == Key::Right && active >= 0 && !rows[active]->item().kids.empty()) {
+    if (e.key == Key::Right && active >= 0 && rows[active]->list()) {
       setActive(active, true);
       if (sub) { sub->setActive(0, false); sub->previewActive(); }
       return true;
@@ -1045,7 +1060,7 @@ class MenuView : public View {
     int n = (int)rows.size();
     for (int k = 1; k <= n; ++k) {
       int i = ((active < 0 ? 0 : active) + d * k + n * 4) % n;
-      if (!rows[i]->item().kids.empty() && !rows[i]->cells()) {
+      if (rows[i]->list()) {
         closeSub();
         setActive(i, true);
         if (sub) { sub->setActive(0, false); sub->previewActive(); }
@@ -1083,14 +1098,20 @@ class MenuView : public View {
 };
 
 MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std::move(it)) {
+  tip = fIt.tip;
   if (sep()) {
     height(9);
     return;
   }
   cursor = Cursor::Point;
+  if (fIt.icons) {
+    row().height(42).padding(0, 4);
+    for (auto& k : fIt.kids) add<MenuIcon>(fMenu, k);
+    return;
+  }
   if (fIt.head) {
     row().alignItems(1).height(22).padding(0, 10);
-    add<Label>(fIt.label, 1, Label::Mut)->grow();
+    add<Label>(fIt.label, 1, Label::Mut)->lines(1).grow().shrink(0);
     return;
   }
   if (cells()) {  // drawn in paint(); the row is as wide as its cells
@@ -1107,7 +1128,9 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     auto* l = two->add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink);
     if (fIt.danger) l->setColor(0xffff6b6b);
     if (fIt.disabled) l->setEnabled(false);
-    two->add<Label>(fIt.sub, 0, Label::Mut);
+    l->lines(1).shrink(0);
+    two->shrink(0);
+    two->add<Label>(fIt.sub, 0, Label::Mut)->lines(1).shrink(0);
     if (!fIt.shortcut.empty()) add<Label>(fIt.shortcut, 1, Label::Mut);
     if (!fIt.kids.empty()) add<Label>("\xE2\x80\xBA", 3, Label::Mut);
     return;
@@ -1122,7 +1145,8 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
   YGNodeStyleSetMargin(l->node(), YGEdgeLeft, 14);  // room for the check mark
   if (fIt.disabled) l->setEnabled(false);
   if (!fIt.shortcut.empty()) add<Label>(fIt.shortcut, 1, Label::Mut)->oneLine();
-  if (!fIt.kids.empty()) add<Label>("\xE2\x80\xBA", 3, Label::Mut);  // ›
+  if (fIt.onOff) add<View>()->width(24);
+  if (list()) add<Label>("\xE2\x80\xBA", 3, Label::Mut);  // ›
 }
 
 SkRect MenuRow::cellRect(int i) const {
@@ -1170,13 +1194,20 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
     }
     return;
   }
-  if (fIt.head) return;
+  if (fIt.head || fIt.icons) return;
   if (sep()) {
     c->drawRect(SkRect::MakeXYWH(8, 4, bounds().width() - 16, 1), fill(withAlpha(t.light ? t.ink : 0xffffffff, 0.08f)));
     return;
   }
   if (active && !fIt.disabled)
     c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(4, 0), 4, 4), fill(t.accentFill));
+  if (fIt.icon) fIt.icon(c, {13.5f, 12}, active ? t.onAccent : t.accent);
+  if (fIt.onOff) {
+    const float r = bounds().right() - 10;
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(r - 24, 5, r, 19), 7, 7),
+                 fill(fIt.checked ? (active ? withAlpha(t.onAccent, 0.35f) : t.accentFill) : withAlpha(t.ink, 0.25f)));
+    c->drawCircle(fIt.checked ? r - 7 : r - 17, 12, 5, fill(0xffffffff));
+  }
   if (fIt.check && fIt.checked) {
     SkPath p;
     p.moveTo(10, 12.5f);
@@ -1187,6 +1218,33 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
     s.setStrokeJoin(SkPaint::kRound_Join);
     c->drawPath(p, s);
   }
+}
+
+MenuIcon::MenuIcon(MenuView* m, MenuItem it) : fMenu(m), fIt(std::move(it)) {
+  tip = fIt.tip;
+  setEnabled(!fIt.disabled);
+  alignItems(1).shrink(0).height(40).padding(0, 6).minWidth(48).grow().justify(2);
+  YGNodeStyleSetPadding(node(), YGEdgeBottom, 4);
+  auto* l = add<Label>(fIt.label, 1, Label::Custom);
+  l->lines(1).shrink(0);
+  const bool danger = fIt.danger, off = fIt.disabled, on = fIt.checked;
+  l->colorFn = [danger, off, on](const Theme& t) { return off ? t.dis : danger ? 0xffff6b6b : on ? t.accent : t.lab; };
+}
+
+void MenuIcon::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  if (hovered() && enabled()) c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), fill(withAlpha(t.ink, 0.12f)));
+  if (fIt.icon) fIt.icon(c, {bounds().centerX(), 13}, !enabled() ? t.dis : fIt.danger ? 0xffff6b6b : fIt.checked ? t.accent : t.ink);
+}
+
+void MenuIcon::hoverChanged() {
+  if (hovered()) fMenu->setActive(-1, false);  // closes a submenu that is open
+  invalidate();
+}
+
+bool MenuIcon::pointer(const PointerEvent& e, SkPoint) {
+  if (e.kind == PointerEvent::Up && !fIt.disabled) fMenu->close(fIt.run);
+  return e.kind == PointerEvent::Down || e.kind == PointerEvent::Up;
 }
 
 void MenuRow::hoverChanged() {
