@@ -70,12 +70,14 @@ std::string settingName(const std::string& id) {
   if (id.rfind("ui.hide.", 0) == 0) return "Hidden control: " + id.substr(8);
   if (id.rfind("ui.name.", 0) == 0) return "Renamed control: " + id.substr(8);
   if (id == "ui.extras") return "Extra parts of the transport bar";
+  if (id == "auto.shapes") return "Your automation shapes";
   if (id.rfind("ui.order.", 0) == 0) return "Order of the buttons: " + id.substr(9);
   for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) return t.title + " › " + row.label;
   return id;
 }
 std::string settingText(const std::string& id, const Json& v) {
   if (id == "workshop.commands") return "your own";
+  if (id == "auto.shapes") return std::to_string(std::count(v.str().begin(), v.str().end(), '\n'));
   if (id.rfind("ui.hide.", 0) == 0) return v.str() == "1" ? "hidden" : "shown";
   if (id == "ui.extras") return v.str().empty() ? "none" : std::to_string(1 + std::count(v.str().begin(), v.str().end(), ','));
   if (id.rfind("ui.order.", 0) == 0) return v.str().empty() ? "as it came" : "changed";

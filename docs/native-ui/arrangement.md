@@ -108,7 +108,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Automation editor (`arrange/auto_editor.cpp`, lane menu, shape menu, clip menu): a floating window, so the arrangement stays
   usable. Range = Selection, Selected dots, Clip, Loop, Whole lane, or N bars from the playhead (goes along with it);
   outlined on the lane (`paintLane`). Graph: drag / click dots, diamonds bend, double-click or right-click deletes. Shape
-  generator (Sine, Triangle, Saws, Square, Random, Ramps; cycles, low / high), Phase, Shift dots, Scale, Offset, Ramp, the Bend
+  generator (below), Phase, Shift dots, Scale, Offset, Ramp, the Bend
   box with Focus, Simplify, Flip, Reverse, Reset.
   - One pipeline (`run`) from the dots as they were (`fBase`); outside the range the lane is always as it was, with a second
     dot where the value jumps at an edge. A hand edit in the graph is the new base.
@@ -116,6 +116,11 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
     step by its dots). Apply joins them into one, Cancel / Esc takes them back. An edit made elsewhere in between stays.
   - It follows the clip that is clicked on its track (`clipPicked`). The clip that is left gets its old line back; its changes
     are kept aside (8 clips), the Back button brings them back.
+  - Shapes (`arrange/auto_shapes.{h,cpp}`): 11 with a button, 10 extra ones in the Shapes window. Length = bars from the
+    playhead, Cycles in the range, per bar or in Hz (`cycleCount`), Low / High, Curve, Speed ramp (moves the dots so the
+    cycles start fast and slow down, or the other way round). Add a shape to `autoShapes()` and `drawn()`.
+  - Save / Load (`arrange/shapes_window.{h,cpp}`): the range as a shape of its own, time and value 0..1, at most 12, kept in the
+    setting `auto.shapes` as text; loading one fills the range with it.
   - Cost: nothing runs while it is idle. While playing with the range on the playhead the outline moves 10 times a second,
     the dots are written 4 times a second (2 for clip envelopes) and only when a control is not at rest.
 - Touch / Latch (top bar "Auto: Read / Touch / Latch"): `ArrangeScreen::touchParam(track, "vol"|"pan", v, phase)` is
@@ -134,7 +139,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   gain, fades, Warp (opens the warp view inside the clip; right-click or the mode menu turns warp off), mode, mute, Split at hits.
 
 ## Partly done / not yet (parity notes)
-The editor's saved shapes and range pills; Push touch starting a write; strip silence / consolidate / bounce in place; Pitch editing on the clip
+Push touch starting a write; strip silence / consolidate / bounce in place; Pitch editing on the clip
 (goes to the piano roll stage); linked warp, Find hits, the warp tool and magnifier; the rounded repeat tab look.
 
 ## Checks
@@ -189,7 +194,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Picture cache keyed by clip id + length + offset + mute + tempo (moves reuse pictures).
 
 ## Partly done / not yet (parity notes)
-The Automation editor's shape library (Save, Load), its extra shapes, Length and Speed ramp; shapes between dots and bends; Touch / Latch recording (no
+Shapes between dots and bends; Touch / Latch recording (no
 native knobs yet); trim handle (Alt-drag does it); clip envelopes moved like clips; envelope multi-select and Merge;
 strip silence / consolidate / bounce in place; double-click audio clip edit bar; Pitch editing on the clip and the Pitch
 Editor; linked warp, warp modes, Find hits; the rounded repeat tab look; "Make this repeat a single clip".
