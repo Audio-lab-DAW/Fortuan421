@@ -163,6 +163,11 @@ class Dial : public ValueView {
 class Slider : public ValueView {
  public:
   explicit Slider(float width = 120);
+  // the value counts when the mouse lets go (onChange); onDrag tells what it would be meanwhile
+  bool onRelease = false;
+  std::function<void(float)> onDrag;
+  bool dragging() const { return fDragging; }
+  std::string describe() const override { return "Slider"; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
 };

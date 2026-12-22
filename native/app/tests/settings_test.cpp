@@ -337,6 +337,43 @@ void testWindows(const std::string& out) {
   check(r.fr().cmds.find("help.shortcuts") && r.fr().cmds.find("view.cpu") && r.fr().cmds.find("help.whatsNew"), "Commands: the three windows are in the Registry");
   check(!r.fr().cmds.search("what is new").empty() && r.fr().cmds.search("what is new")[0].cmd->id == "help.whatsNew", "Palette: finds What is new");
 
+  // Interface size: 50 to 200 %, only when the mouse lets go; Settings fits at every size
+  {
+    auto& P = r.fr().prefs;
+    openSettings(r.win(), P, nullptr, "look");
+    r.settle(0.3);
+    View* sv = r.win().layers().back();
+    View* row = r.find(sv, "Interface size");
+    ui::Slider* sl = row ? static_cast<ui::Slider*>(r.find(row, "Slider")) : nullptr;
+    check(sl != nullptr, "Interface size: has a slider");
+    if (sl) {
+      SkRect b = sl->winRect();
+      auto ev = [&](PointerEvent::Kind k, float x) { r.app->pointer({k, x, b.centerY(), 0, 1, 0}); r.settle(0.05); };
+      ev(PointerEvent::Move, b.centerX()); ev(PointerEvent::Down, b.centerX()); ev(PointerEvent::Move, b.right() - 3);
+      check(r.win().zoom() == 1 && P.number("look.zoom") == 1 && sl->winRect() == b && r.findAny("2.00 ×"), "Interface size: dragging shows the number and moves nothing");
+      ev(PointerEvent::Up, b.right() - 3);
+      check(r.win().zoom() == 2 && P.number("look.zoom") == 2, "Interface size: 200 % when the mouse lets go");
+    }
+    for (double z : {0.5, 1.0, 1.5, 2.0}) {
+      P.set("look.zoom", Json(z));
+      r.settle(0.3);
+      SkRect w = sv->winRect();
+      View* done = r.findAny("Done");
+      check(w.left() >= 0 && w.top() >= 0 && w.right() <= r.win().size().width() && w.bottom() <= r.win().size().height() && done && w.contains(done->winRect()),
+            "Settings fits at " + std::to_string((int)std::lround(z * 100)) + " %");
+      r.shot("settings-size-" + std::to_string((int)std::lround(z * 100)));
+    }
+    const int W0 = r.W, H0 = r.H;
+    r.W = 640; r.H = 400;
+    r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+    check(r.win().zoom() < 2 && r.win().size().width() >= 479, "A small window takes less than the size asked for");
+    r.W = W0; r.H = H0;
+    r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+    check(r.win().zoom() == 2, "A bigger window takes it again");
+    P.reset("look.zoom");
+    r.closeAll();
+  }
+
   r.fr().cmds.run("help.shortcuts");
   check(r.layers() == 1 && r.findAny("Keyboard shortcuts") != nullptr, "Keys: window opens");
   check(r.findAny("Next theme") != nullptr, "Keys: lists Next theme");

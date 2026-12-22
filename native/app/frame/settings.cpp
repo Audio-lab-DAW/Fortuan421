@@ -109,11 +109,13 @@ class RowView : public View {
       case SettingRow::Slider:
         fSlider = ctl->add<Slider>(150.f);
         fSlider->onChange = [this](float v) {
-          double x = fRow.lo + v * (fRow.hi - fRow.lo);
-          x = std::round(x / fRow.step) * fRow.step;
-          x = std::clamp(x, fRow.lo, fRow.hi);
-          fPrefs.set(fRow.id, Json(x));
+          fPrefs.set(fRow.id, Json(sliderAt(v)));
+          sync();  // the knob sits on the step, also when the value stayed the same
         };
+        if (r.id == "look.zoom") {  // Ilja 22 Dec 2026: sized live, the slider moves away under the mouse
+          fSlider->onRelease = true;
+          fSlider->onDrag = [this](float v) { fValue->setText(valueText(fRow, Json(sliderAt(v)))); };
+        }
         fSlider->defaultValue = (float)((r.def.num() - r.lo) / (r.hi - r.lo));
         fValue = ctl->add<Label>("", 2, Label::Unit);
         fValue->mono();
@@ -142,7 +144,7 @@ class RowView : public View {
     Json v = fPrefs.get(fRow.id);
     if (fToggle && fToggle->on() != v.boolean()) fToggle->setOn(v.boolean(), false);
     if (fChoice) fChoice->setText(valueText(fRow, v) + "  ▾");
-    if (fSlider) {
+    if (fSlider && !fSlider->dragging()) {
       float f = (float)((v.num() - fRow.lo) / (fRow.hi - fRow.lo));
       if (std::fabs(fSlider->value() - f) > 1e-4f) fSlider->setValue(f);
       std::string t = valueText(fRow, v);
@@ -160,6 +162,10 @@ class RowView : public View {
   }
 
  private:
+  double sliderAt(float v) const {
+    double x = fRow.lo + v * (fRow.hi - fRow.lo);
+    return std::clamp(std::round(x / fRow.step) * fRow.step, fRow.lo, fRow.hi);
+  }
   void openChoices() {
     std::vector<ui::MenuItem> items;
     std::string cur = fPrefs.get(fRow.id).str();
@@ -214,7 +220,7 @@ class TabItem : public View {
 class SettingsView : public Box {
  public:
   SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, 8, true), fPrefs(p), fRun(std::move(run)) {
-    width(780).height(540).padding(14).gap(10);
+    width(fW).height(fH).padding(14).gap(10);
     outset = 14;
     View* top = add<View>();
     top->row().alignItems(1).gap(10);
@@ -225,16 +231,20 @@ class SettingsView : public Box {
     top->add<Button>("Done", [this] { window()->closeLayer(this); })->setOn(true);
     View* body = add<View>();
     body->row().gap(14).grow();
-    View* tabs = body->add<View>();
-    tabs->width(170).gap(2);
+    View* side = fSide = body->add<View>();
+    side->width(170);
+    auto* sideScroll = side->add<ScrollView>();
+    sideScroll->grow();
+    View* tabs = sideScroll->content();
+    tabs->gap(2);
     int idx = 0;
     for (auto& t : settingsSchema()) {
       int i = idx++;
       fTabs.push_back(tabs->add<TabItem>(t.title, [this, i] { select(i); }));
     }
     // task SPN (Ilja 21 Dec 2026): the Settings card under the tabs shows the splash picture and title, like the page's
-    tabs->add<View>()->grow();
-    tabs->add<ArtView>(Art::Splash, 0.5f, 1.f, 6.f)->height(150);  // the bottom stays (title), a little sky is cut
+    fArt = side->add<ArtView>(Art::Splash, 0.5f, 1.f, 6.f);
+    fArt->height(150);  // the bottom stays (title), a little sky is cut
     fScroll = body->add<ScrollView>();
     fScroll->grow();
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
@@ -250,6 +260,17 @@ class SettingsView : public Box {
   bool key(const KeyEvent& e) override {
     if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
     return false;
+  }
+  // as tall as the window allows, to see many rows at once (Ilja 22 Dec 2026). A big interface size or a small window:
+  // the picture goes, the tabs scroll
+  void fitTo(SkSize s) override {
+    const float w = std::min(820.f, s.width() - 16), h = std::min(860.f, s.height() - (s.height() > 500 ? 48 : 16));
+    if (w == fW && h == fH) return;
+    fW = w; fH = h;
+    width(w).height(h);
+    fSide->width(w < 700 ? 124 : 170);
+    fSearch->width(w < 560 ? 150 : 240);
+    fArt->setHidden(h < 530);
   }
   int tab() const { return fTab; }
   const std::vector<RowView*>& rows() const { return fRows; }
@@ -291,6 +312,8 @@ class SettingsView : public Box {
   std::function<void(const std::string&)> fRun;
   TextField* fSearch;
   ScrollView* fScroll;
+  View *fSide = nullptr, *fArt = nullptr;
+  float fW = 820, fH = 700;
   std::vector<TabItem*> fTabs;
   std::vector<RowView*> fRows;
   int fTab = 0, fObs = 0;
