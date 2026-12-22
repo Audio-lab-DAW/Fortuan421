@@ -4,8 +4,10 @@
 #include <cmath>
 #include <cstdio>
 
+#include "../../engine/jobs/aj_pitch.h"
 #include "arrange/draw_util.h"
 #include "clipfx/dock.h"
+#include "clipfx/gain_edit.h"
 #include "clipfx/pipeline.h"
 #include "clipfx/slices.h"
 #include "clipfx/tools.h"
@@ -291,32 +293,39 @@ class ClipPic : public Pic {
 // ================================================================================================= Pitch Editor
 class PitchPic : public Pic {
  public:
-  explicit PitchPic(ClipDock& d) : Pic(d, "pitch picture") {}
+  PitchPic(ClipDock& d, bool big) : Pic(d, big ? "large pitch picture" : "pitch picture"), fBig(big) {
+    tip = "Notes of the clip: drag up/down to retune, double-click to split. Wheel = up/down, Shift+wheel = sideways, Ctrl/\u2318+wheel = zoom";
+  }
   static constexpr float kKeys = 26;
   struct Geo { double lo, rh, t0, sec, sh; SkRect r; };
+  // both pictures show the same part of the clip (ClipDock::pitchView)
   Geo geo(const std::vector<rest::PeNote>& n) const {
     const ClipJob& j = D.job();
+    ClipDock::PitchView& V = D.pitchView;
     Geo g;
     g.r = SkRect::MakeLTRB(kKeys, 4, bounds().width() - 4, bounds().height() - 4);
-    g.t0 = j.off * j.spb();
-    g.sec = std::max(1e-6, j.len * j.spb());
     g.sh = j.st + j.ct / 100;
-    if (fClip != D.clipId() || fSpan <= 0) {
+    const double t0 = j.off * j.spb(), sec = std::max(1e-6, j.len * j.spb());
+    if (V.clip != D.clipId() || V.span <= 0) {
       double lo = 1e9, hi = -1e9;
       for (auto& q : n) { lo = std::min(lo, q.p + q.d + g.sh); hi = std::max(hi, q.p + q.d + g.sh); }
       if (lo > hi) { lo = 55; hi = 72; }
-      fClip = D.clipId();
-      fSpan = std::max(14.0, hi - lo + 6);
-      fLo = (lo + hi) / 2 - fSpan / 2;
+      V.clip = D.clipId();
+      V.span = std::max(14.0, hi - lo + 6);
+      V.lo = (lo + hi) / 2 - V.span / 2;
+      V.sec = 0;
     }
-    g.lo = fLo;
-    g.rh = g.r.height() / fSpan;
+    if (V.sec <= 0 || V.of0 != t0 || V.ofSec != sec) { V.t0 = V.of0 = t0; V.sec = V.ofSec = sec; }  // new or trimmed: all of it
+    g.t0 = V.t0;
+    g.sec = V.sec;
+    g.lo = V.lo;
+    g.rh = g.r.height() / V.span;
     return g;
   }
   static float x(const Geo& g, double s) { return g.r.left() + (float)((s - g.t0) / g.sec) * g.r.width(); }
   static float y(const Geo& g, double m) { return (float)(g.r.bottom() - (m - g.lo) * g.rh); }
   SkRect box(const Geo& g, const rest::PeNote& n, bool was = false) const {
-    const float h = std::clamp((float)g.rh * .9f, 5.f, 14.f), a = x(g, was ? n.s : n.at(n.s)), b = x(g, was ? n.e : n.at(n.e)), m = y(g, n.p + (was ? 0 : n.d) + g.sh);
+    const float h = std::clamp((float)g.rh * .9f, 5.f, 40.f), a = x(g, was ? n.s : n.at(n.s)), b = x(g, was ? n.e : n.at(n.e)), m = y(g, n.p + (was ? 0 : n.d) + g.sh);
     return SkRect::MakeLTRB(a, m - h / 2, std::max(a + 3, b), m + h / 2);
   }
 
@@ -327,21 +336,72 @@ class PitchPic : public Pic {
     c->save();
     c->clipRRect(SkRRect::MakeRectXY(bounds(), 8, 8), true);
     auto black = [](int m) { const int q = ((m % 12) + 12) % 12; return q == 1 || q == 3 || q == 6 || q == 8 || q == 10; };
-    for (int m = (int)std::floor(g.lo); m <= (int)std::ceil(g.lo + fSpan); ++m) {
+    for (int m = (int)std::floor(g.lo); m <= (int)std::ceil(g.lo + D.pitchView.span); ++m) {
       const float t = y(g, m + .5);
       c->drawRect(SkRect::MakeXYWH(0, t, bounds().width(), (float)g.rh - .5f), fillP(black(m) ? 0xff0b0c12 : 0xff14161e));
       if (m % 12 == 0 || g.rh >= 11) textAt(c, ctx, pr::noteName(m), 4, t + (float)g.rh / 2 + 3.5f, 9, 0x80ffffff);
     }
-    if (D.sound()) drawWave(c, D.sound()->cols, 0, 1, g.r, withAlpha(D.color(), .10f), [](double) { return .9; });
+    const double clip0 = D.pitchView.of0, clipSec = D.pitchView.ofSec;
+    if (D.sound()) drawWave(c, D.sound()->cols, (g.t0 - clip0) / clipSec, (g.t0 + g.sec - clip0) / clipSec, g.r, withAlpha(D.color(), .10f), [](double) { return .9; });
     for (int i = 0; i < (int)n.size(); ++i) {
       const auto& q = n[(size_t)i];
       const SkRect r = box(g, q);
       if (r.right() < kKeys || r.left() > bounds().width()) continue;
       const bool on = D.notes.count(i) > 0;
-      if (rest::peEdited(q)) c->drawRoundRect(box(g, q, true), 4, 4, dashed(0x80ffffff, 1, 2, 3));
-      c->drawRoundRect(r, 4, 4, fillP(on ? 0xfffff3cf : D.color()));
-      if (on) c->drawRoundRect(r, 4, 4, stroke(0xffffffff, 1.6f));
-      if (r.width() > 24) textAt(c, ctx, pr::noteName((int)std::lround(q.p + q.d + g.sh)), r.left() + 4, r.centerY() + 3.2f, 9, 0xd90a0c13, false, true);
+      const bool ed = rest::peEdited(q);
+      if (ed) c->drawRoundRect(box(g, q, true), 4, 4, dashed(0x80ffffff, 1, 2, 3));
+      // as thick as it is loud, once the clip's pitch is read
+      const al::aj::CpeCurve* A = D.curve();
+      const SkColor col = on ? 0xfffff3cf : withAlpha(D.color(), ed ? .85f : .6f);
+      const float mid = r.centerY(), half = (float)g.rh * .9f;
+      const long fa = A ? std::max(0L, (long)std::ceil((q.s * A->sr - A->o0) / A->hop)) : 0, fb = A ? std::min((long)A->F - 1, (long)std::floor((q.e * A->sr - A->o0) / A->hop)) : -1;
+      if (fb - fa < 2) {
+        c->drawRoundRect(r, 4, 4, fillP(col));
+        if (on) c->drawRoundRect(r, 4, 4, stroke(0xffffffff, 1.6f));
+      } else {
+        auto X = [&](long f) { return x(g, q.at(al::aj::cpeT(*A, (double)f))); };
+        SkPath b;
+        std::vector<SkPoint> low;
+        b.moveTo(r.left(), mid);
+        for (long f = fa, st = std::max(1L, (fb - fa) / std::max(60L, (long)(r.width() / 4))); f <= fb; f += st) {
+          const float h = std::max(2.f, (float)std::clamp((A->rms[(size_t)f] - (A->rmax - 40)) / 40, 0.0, 1.0) * half);
+          b.lineTo(X(f), mid - h);
+          low.push_back({X(f), mid + h});
+        }
+        b.lineTo(r.right(), mid);
+        for (size_t k = low.size(); k-- > 0;) b.lineTo(low[k]);
+        b.close();
+        SkPaint fp = fillP(col);
+        fp.setAntiAlias(true);
+        c->drawPath(b, fp);
+        if (on) c->drawPath(b, stroke(0xffffffff, 1.5f));
+        // the pitch as it was sung, and over it as it will sound
+        std::vector<float> off((size_t)(fb - fa + 1));
+        al::aj::CpeNote en{q.s, q.e, q.p, q.d, q.dr, q.vb, q.fm, q.g};
+        en.hasPl = !q.pl.empty();
+        en.pl = q.pl;
+        if (ed) al::aj::cpeOff(A->cv, fa, fb, (double)std::max(1L, std::lround(.075 * A->sr / A->hop)), en, off);
+        auto curve = [&](bool now) {
+          SkPath l;
+          bool pen = false;
+          for (long f = fa; f <= fb; ++f) {
+            const double v = A->cv[(size_t)f] + (now ? off[(size_t)(f - fa)] : q.d) + g.sh;
+            if (std::isnan(v)) { pen = false; continue; }
+            const SkPoint at{X(f), y(g, v)};
+            pen ? l.lineTo(at) : l.moveTo(at);
+            pen = true;
+          }
+          return l;
+        };
+        const SkColor ink = on ? 0xff0a0c13 : 0xffffffff;
+        c->drawPath(curve(false), stroke(withAlpha(ink, .4f), 1));
+        if (ed) c->drawPath(curve(true), stroke(ink, 1.4f));
+      }
+      if (r.width() > 26 && g.rh > 6) {
+        const double m = q.p + q.d + g.sh, cents = std::round((m - std::round(m)) * 100);
+        const float left = std::max(r.left(), kKeys);
+        textAt(c, ctx, pr::noteName((int)std::lround(m)) + (cents != 0 ? (cents > 0 ? " +" : " ") + fmt("%.0f", cents) : ""), left + 3, std::max(12.f, mid - (fb - fa < 2 ? r.height() / 2 : half) - 3), 10, 0xe6ffffff, false, true);
+      }
     }
     if (fBox) {
       const SkRect q = SkRect::MakeLTRB(std::min(fAt.x(), fNow.x()), std::min(fAt.y(), fNow.y()), std::max(fAt.x(), fNow.x()), std::max(fAt.y(), fNow.y()));
@@ -390,7 +450,9 @@ class PitchPic : public Pic {
     if (e.kind == PointerEvent::Up) {
       const bool moved = fMoved && !fDrag.empty(), marq = fBox;
       fBox = fMoved = false;
+      const int hit = fHit;
       fHit = -1;
+      if (!moved && !marq && hit >= 0) play(hit);
       if (moved) { const auto n = std::move(fDrag); fDrag.clear(); D.set({{"cd", rest::peWithNotes(D.val(), n).get("cd")}}, "Retune notes"); }
       else if (marq) {
         const auto n = rest::peNotes(D.val());
@@ -403,15 +465,35 @@ class PitchPic : public Pic {
     }
     return false;
   }
-  // the wheel moves the picture up and down, sideways it goes on to the row
-  bool scroll(const ScrollEvent& e, SkPoint) override {
-    if (std::fabs(e.dx) > std::fabs(e.dy)) return false;
-    fLo = std::clamp(fLo + e.dy * fSpan / std::max(1.f, bounds().height()), 0.0, 127 - fSpan);
-    invalidate();
+  // the wheel: up and down in pitch; Shift or sideways in time; Ctrl / Cmd zooms the time at the pointer. A dock picture that
+  // shows the whole clip leaves a sideways swipe to the row
+  bool scroll(const ScrollEvent& e, SkPoint p) override {
+    ClipDock::PitchView& V = D.pitchView;
+    const Geo g = geo(rest::peNotes(D.val()));
+    const bool side = std::fabs(e.dx) > std::fabs(e.dy);
+    const double by = side ? e.dx : e.dy;
+    if (e.mods & (kPrimary | kCtrl)) {
+      const double at = g.t0 + (p.x() - g.r.left()) / g.r.width() * g.sec;
+      V.sec = std::clamp(g.sec * std::exp(-by * .01), std::min(.05, V.ofSec), V.ofSec);
+      V.t0 = at - (p.x() - g.r.left()) / g.r.width() * V.sec;
+    } else if (side || (e.mods & kShift)) {
+      if (!fBig && V.sec >= V.ofSec - 1e-9) return !side;
+      V.t0 -= by / g.r.width() * V.sec;
+    } else V.lo = std::clamp(V.lo + by * V.span / std::max(1.f, bounds().height()), 0.0, 127 - V.span);
+    V.t0 = std::clamp(V.t0, V.of0, V.of0 + V.ofSec - V.sec);
+    D.pictures();
     return true;
   }
 
  private:
+  // a click on a note plays that part of the recording
+  void play(int i) {
+    const auto n = rest::peNotes(D.val());
+    if (i >= (int)n.size() || !D.hooks().hear || !D.sound() || !D.sound()->used) return;
+    const auto& q = n[(size_t)i];
+    const double sr = D.sound()->used->sr;
+    D.hooks().hear(D.sound()->used->slice((size_t)std::max(0.0, (q.s - D.pitchView.of0) * sr), (size_t)(std::min(4.0, q.e - q.s + .04) * sr)));
+  }
   std::vector<rest::PeNote> shown() const { return fMoved && !fDrag.empty() ? fDrag : rest::peNotes(D.val()); }
   // both halves keep their place in time, their edits and their share of a drawn line
   void split(std::vector<rest::PeNote> n, int i, double at) {
@@ -434,8 +516,7 @@ class PitchPic : public Pic {
     D.notes = {i + 1};
     D.set({{"cd", rest::peWithNotes(D.val(), n).get("cd")}}, "Split a note");
   }
-  mutable std::string fClip;
-  mutable double fLo = 0, fSpan = 0;
+  const bool fBig;
   std::vector<rest::PeNote> fFrom, fDrag;
   SkPoint fAt{0, 0}, fNow{0, 0};
   int fHit = -1;
@@ -658,97 +739,36 @@ class RepairPic : public Pic {
 class GainPic : public Pic {
  public:
   explicit GainPic(ClipDock& d) : Pic(d, "gain line picture") {}
-  static double up(double db) { return db >= 0 ? .75 + db / 48 : .75 * std::exp(db / 14); }
-  static double dbAt(double n) { return std::clamp(n >= .75 ? (n - .75) * 48 : 14 * std::log(std::max(n, 1e-4) / .75), -60.0, 12.0); }
-  float yDb(double db) const { return 6 + (float)(1 - up(db)) * (bounds().height() - 12); }
-  double dbY(float y) const { return std::round(dbAt(1 - (y - 6) / (bounds().height() - 12)) * 10) / 10; }
-  float xB(double b) const { return (float)((b - D.job().off) / D.job().len) * bounds().width(); }
-  double bX(float x) const { return D.job().off + std::clamp(x / bounds().width(), 0.f, 1.f) * D.job().len; }
+  GainGeo geo() const { return {0, bounds().width() / D.job().len, D.job().off, D.job().off + D.job().len, 6, bounds().height() - 12}; }
 
   void paint(SkCanvas* c, const Ctx& x) override {
     back(c);
     const float W = bounds().width(), H = bounds().height();
-    const auto& gl = D.job().gl;
+    const GainGeo G = geo();
     if (D.wave()) drawWave(c, *D.wave(), 0, 1, SkRect::MakeLTRB(0, 4, W, H - 4), withAlpha(D.color(), .45f), [](double) { return 1.0; });
-    c->drawLine(0, yDb(0), W, yDb(0), dashed(0x47ffffff, 1, 3, 4));
-    textAt(c, x, "0 dB", 4, yDb(0) - 3, 10, 0x73ffffff);
+    textAt(c, x, "0 dB", 4, G.y(0) - 3, 10, 0x73ffffff);
     textAt(c, x, "+12", 4, 15, 10, 0x73ffffff);
-    SkPath p;
-    for (float q = 0; q <= W; q += 2) { const float y = yDb(gainLineAt(gl, D.job().off + q / W * D.job().len)); q > 0 ? p.lineTo(q, y) : p.moveTo(q, y); }
-    c->drawPath(p, stroke(0x8c000000, 3.5f));
-    c->drawPath(p, stroke(0xffffffff, 1.6f));
-    for (int i = 0; i < (int)gl.size(); ++i) {
-      const bool on = i == fDot && fHow != None;
-      const SkPoint q{xB(gl[(size_t)i].x), yDb(gl[(size_t)i].v)};
-      c->drawCircle(q, on ? 5 : 3.2f, fillP(0xffffffff));
-      if (!on) continue;
-      c->drawCircle(q, 2, fillP(0xff17130a));
-      textAt(c, x, sign(gl[(size_t)i].v, "%.1f") + " dB", std::clamp(q.x() + 8, 4.f, W - 60), std::clamp(q.y() - 8, 12.f, H - 4), 11, 0xffffffff, false, true);
-    }
-  }
-
-  void put(std::vector<GainPt> g, bool live) {
-    std::stable_sort(g.begin(), g.end(), [](auto& a, auto& b) { return a.x < b.x; });
-    D.cd({{"gl", g.empty() ? Value() : gainLineValue(g)}}, "Gain line", live);
-  }
-  static int at(const std::vector<GainPt>& g, double x) {
-    int b = -1;
-    for (int i = 0; i < (int)g.size(); ++i) if (b < 0 || std::fabs(g[(size_t)i].x - x) < std::fabs(g[(size_t)b].x - x)) b = i;
-    return b;
+    drawGainLine(c, x, D.job().gl, G, 0, W, true, fEdit.dot());
   }
 
   bool pointer(const PointerEvent& e, SkPoint p) override {
-    std::vector<GainPt> g = D.job().gl;
-    const double b = bX(p.x());
+    const std::vector<GainPt> g = D.job().gl;
+    auto put = [this](const std::vector<GainPt>& q, bool live) { D.cd({{"gl", q.empty() ? Value() : gainLineValue(q)}}, "Gain line", live); };
     if (e.kind == PointerEvent::Down) {
-      fHow = None;
-      fDot = -1;
-      for (int i = 0; i < (int)g.size(); ++i) if (std::fabs(xB(g[(size_t)i].x) - p.x()) < 7 && std::fabs(yDb(g[(size_t)i].v) - p.y()) < 8) fDot = i;
-      if (fDot >= 0 && (e.button == 1 || (e.mods & kAlt) || e.clicks >= 2)) { g.erase(g.begin() + fDot); fDot = -1; put(g, false); return true; }
-      if (e.button != 0) return false;
-      fHow = Dot;
-      if (fDot >= 0) return true;
-      const double v = gainLineAt(g, b);
-      const bool near = std::fabs(p.y() - yDb(v)) < 9;
-      if (near && g.size() > 1 && (e.mods & (kShift | kPrimary | kCtrl)))
-        for (int i = 0; i + 1 < (int)g.size(); ++i) if (g[(size_t)i].x <= b && g[(size_t)i + 1].x > b) { fHow = Bend; fDot = i; fBend = g[(size_t)i].c; fY = p.y(); return true; }
-      g.push_back({b, near ? std::round(v * 10) / 10 : dbY(p.y()), 0});
-      if (!near) { fHow = Draw; fX = p.x(); }
-      put(g, true);
-      fDot = at(D.job().gl, b);
-      return true;
+      if (e.button != 0 && (e.button != 1 || GainEdit::dotAt(g, geo(), p) < 0)) return false;
+      return fEdit.press(g, geo(), p, e.button == 1 ? (uint32_t)kAlt : e.mods, e.clicks, put);  // a right click on a dot takes it away
     }
-    if (e.kind == PointerEvent::Move && fHow != None && fDot >= 0 && fDot < (int)g.size()) {
-      GainPt& q = g[(size_t)fDot];
-      if (fHow == Bend) {
-        const double s = g[(size_t)fDot + 1].v >= q.v ? 1 : -1, k = std::clamp(fBend + s * (fY - p.y()) / 70, -1.0, 1.0);
-        q.c = std::fabs(k) < .04 ? 0 : k;
-      } else if (fHow == Dot) {
-        const double lo = fDot ? g[(size_t)fDot - 1].x + 1e-3 : D.job().off, hi = fDot + 1 < (int)g.size() ? g[(size_t)fDot + 1].x - 1e-3 : D.job().off + D.job().len;
-        q.x = std::clamp(b, lo, std::max(lo, hi));
-        if (!(e.mods & kShift)) q.v = dbY(p.y());
-      } else {
-        if (std::fabs(p.x() - fX) < 8) return true;
-        const double a = std::min(bX(fX), b), z = std::max(bX(fX), b);
-        std::erase_if(g, [&](auto& t) { return t.x > a + 1e-4 && t.x < z - 1e-4; });
-        g.push_back({b, dbY(p.y()), 0});
-        fX = p.x();
-        put(g, true);
-        fDot = at(D.job().gl, b);
-        return true;
-      }
-      put(g, true);
-      return true;
-    }
-    if (e.kind == PointerEvent::Up && fHow != None) { fHow = None; fDot = -1; D.end(); invalidate(); return true; }
-    return false;
+    if (!fEdit.held()) return false;
+    if (e.kind == PointerEvent::Move) { fEdit.drag(g, geo(), p, e.mods, put); return true; }
+    if (e.kind != PointerEvent::Up) return false;
+    fEdit.release();
+    D.end();
+    invalidate();
+    return true;
   }
 
  private:
-  enum { None, Dot, Draw, Bend } fHow = None;
-  int fDot = -1;
-  float fX = 0, fY = 0;
-  double fBend = 0;
+  GainEdit fEdit;
 };
 
 // ================================================================================================= Slice & Rearrange
@@ -969,7 +989,7 @@ std::shared_ptr<ClipMeasure> measureClip(const Buf& b) {
 }
 
 std::unique_ptr<View> clipPicture(ClipDock& d) { return std::make_unique<ClipPic>(d); }
-std::unique_ptr<View> pitchPicture(ClipDock& d) { return std::make_unique<PitchPic>(d); }
+std::unique_ptr<View> pitchPicture(ClipDock& d, bool big) { return std::make_unique<PitchPic>(d, big); }
 std::unique_ptr<View> repairPicture(ClipDock& d, const std::string& k) { return std::make_unique<RepairPic>(d, k); }
 std::unique_ptr<View> gainPicture(ClipDock& d) { return std::make_unique<GainPic>(d); }
 std::unique_ptr<View> slicePicture(ClipDock& d) { return std::make_unique<SlicePic>(d); }

@@ -559,6 +559,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Delete:
     case Key::Backspace: deleteSelection(); return true;
     case Key::Escape:
+      if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
       if (editingAudio()) { fAudioBar->close(); return true; }
       setTool(Tool::Pointer); select({}, false); return true;

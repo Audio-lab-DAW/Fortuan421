@@ -1,6 +1,8 @@
 // Fortuan Native: the clip's own devices in the devices dock (see dock.h). The cards; their pictures are in dock_pics.cpp.
 #include "clipfx/dock.h"
 
+#include "../../engine/jobs/aj_pitch.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -184,7 +186,11 @@ const std::vector<FxPre>& fxPresets() {
       {"Clean", {}, 0},
       {"Throw delay", {{"delay", {{"time", .75}, {"fb", .45}, {"mix", .35}}}}, 4},
       {"Reverb wash", {{"reverb", {{"size", .85}, {"mix", .45}}}}, 8},
-      {"Vocal polish", {{"comp", {{"thr", -24}, {"ratio", 3}, {"att", 8}, {"rel", 150}, {"mk", 4}}}, {"reverb", {{"size", .45}, {"mix", .15}}}}, 2}};
+      {"Warm drive", {{"drive", {{"drive", 28}, {"mix", 80}}}}, 0},
+      {"Telephone", {{"filter", {{"freq", 2600}, {"q", 2}}}, {"drive", {{"drive", 40}, {"mix", 60}}}}, 0},
+      {"Vocal polish", {{"comp", {{"thr", -24}, {"ratio", 3}, {"att", 8}, {"rel", 150}, {"mk", 4}}}, {"reverb", {{"size", .45}, {"mix", .15}}}}, 2},
+      {"Tape echo", {{"tdelay", {{"fb", 55}, {"mix", 30}}}}, 6},
+      {"Dream blur", {{"blur", {{"mix", 55}}}}, 4}};
   return P;
 }
 
@@ -666,6 +672,7 @@ class Builder {
     });
     head->add<View>()->grow(1);
     button(head, "On the clip", "Edit the notes right on the clip in the arrangement (Pitch tool)", [d] { if (d->hooks().pitchTool) d->hooks().pitchTool(d->clipId()); })->height(20);
+    button(head, "\u2922", "Open the Pitch Editor in a large window", [d] { d->pitchWindow(!d->pitchWindowOpen()); })->height(20);
     View* s = body(c, pitchPicture(D), 440, 400);
     View* top = line(s, 8);
     presets(top, [d] { return d->notes.empty() ? std::string("For every note") : "For " + std::to_string(d->notes.size()) + " selected"; }, [d] {
@@ -970,7 +977,7 @@ class Builder {
     h->add<dev::IconButton>(dev::IconButton::Close, [d, i] { auto x = d->job().fx; if (i < x.size()) { x.erase(x.begin() + (long)i); setFx(d, x, "Remove Clip FX"); } }, "Remove from the clip");
     View* r = c->add<View>();
     const auto& P = fxParams(f.type);
-    r->row().gap(12).wrap().width(P.size() > 3 ? 220.f : 70.f * (float)P.size());
+    r->row().gap(12).wrap().width(P.size() > 6 ? 74.f * (float)((P.size() + 1) / 2) : P.size() > 3 ? 220.f : 70.f * (float)P.size());
     FxSpec def = makeFx(f.type);
     for (const FxParam& q : P) {
       const std::string key = q.key;
@@ -1023,6 +1030,8 @@ class Builder {
     tabs(top, "gain", {{"line", "Line"}, {"phr", "Phrases"}});
     View* r = line(s);
     if (D.tab("gain") == "line") {
+      Button* on = button(r, "Draw on clips", "Draw and move the gain line right on the clips in the arrangement", [d] { d->fx().setDrawing(!d->fx().drawing()); });
+      sync([d, on] { on->setOn(d->fx().drawing()); });
       Button* a = button(r, "Reset", "A flat line", [d] { setLine(d, {}, "Clear gain line"); });
       Button* b = button(r, "Copy to selected clips", "The other selected audio clips get the same line", [d] {
         const auto L = d->audioSelection();
@@ -1293,6 +1302,7 @@ ClipDock::ClipDock(std::shared_ptr<ClipFx> fx, ClipDockHooks h) : fFx(std::move(
 }
 ClipDock::~ClipDock() {
   *fAlive = false;
+  pitchWindow(false);
   fFx->onChanged = nullptr;
 }
 
@@ -1359,12 +1369,13 @@ std::string ClipDock::shape() const {
 
 void ClipDock::show(const std::string& id) {
   if (id == fId) { changed(); return; }
+  if (id.empty()) pitchWindow(false);
   fId = id;
   slot = 0;
   notes.clear();
   scrollOff = {0, 0};
   fSound.reset(); fAfter.reset(); fMeasure.reset(); fClicks.clear();
-  fSoundKey.clear(); fAfterKey.clear(); fMeasureKey.clear(); fClicksKey.clear();
+  fSoundKey.clear(); fAfterKey.clear(); fMeasureKey.clear(); fClicksKey.clear(); fCurveKey.clear();
   changed();
 }
 
@@ -1377,11 +1388,59 @@ void ClipDock::changed() {
   if (c.size() == 7 && c[0] == '#') fCol = 0xff000000 | (SkColor)std::strtoul(c.c_str() + 1, nullptr, 16);
   if (shape() != fShape) { fRebuild = true; animate(); }
   else if (!fRebuild) for (auto& f : fSyncs) f();
+  if (pitchWindowOpen() && rest::peNotes(fJob.clip).empty()) pitchWindow(false);
   listen();
   pictures();
 }
 
-void ClipDock::pictures() { for (View* p : fPics) p->invalidate(); }
+void ClipDock::pictures() {
+  for (View* p : fPics) p->invalidate();
+  if (pitchWindowOpen()) fPitchBig->invalidate();
+}
+
+namespace {
+class PitchWin : public Box {
+ public:
+  explicit PitchWin(ClipDock& d) : Box(Box::Panel2, 12, true), D(d) {
+    padding(10).gap(6);
+    outset = 14;
+    floats = true;
+    View* h = add<View>();
+    h->row().alignItems(1).gap(12);
+    h->add<Label>("Pitch Editor", 3, Label::Ink, 600);
+    h->add<Label>("Drag notes up/down (Alt = free) \u00b7 double-click splits \u00b7 Ctrl/\u2318+wheel zooms \u00b7 the knobs are in the dock", 1, Label::Mut)->grow(1).shrink(1);
+    h->add<Button>("Close", [this] { D.pitchWindow(false); });
+    pic = addChild(pitchPicture(d, true));
+    pic->grow(1);
+  }
+  void fitTo(SkSize s) override { width(std::round(s.width() * .9f)).height(std::round(s.height() * .52f)); }
+  bool key(const KeyEvent& e) override {
+    if (!e.down || e.key != Key::Escape) return false;
+    D.pitchWindow(false);
+    return true;
+  }
+  std::string describe() const override { return "Pitch Editor window"; }
+  View* pic;
+
+ private:
+  ClipDock& D;
+};
+}  // namespace
+
+void ClipDock::pitchWindow(bool on) {
+  if (on == pitchWindowOpen()) return;
+  if (!on) {
+    View* v = fPitchWin;
+    fPitchWin = fPitchBig = nullptr;
+    if (v->window()) v->window()->closeLayer(v);
+    return;
+  }
+  if (!window() || fId.empty() || rest::peNotes(val()).empty()) return;
+  auto w = std::make_unique<PitchWin>(*this);
+  fPitchBig = w->pic;
+  const SkSize s = window()->size();
+  fPitchWin = window()->openLayer(std::move(w), {s.width() * .05f, s.height() * .09f}, false, false);
+}
 
 // the views are made anew on the next frame, never inside a click on one of them
 bool ClipDock::tick(double) {
@@ -1423,11 +1482,11 @@ void ClipDock::listen() {
     std::snprintf(b, sizeof b, "|%.1f|%.1f", cs, cm);
     ck = sk + b;
   } else fClicksKey.clear();
-  const bool doS = sk != fSoundKey, doA = !akey.empty() && akey != fAfterKey, doM = rep && sk != fMeasureKey, doC = !ck.empty() && ck != fClicksKey;
-  if (path.empty() || !(doS || doA || doM || doC)) return;
+  const bool doS = sk != fSoundKey, doA = !akey.empty() && akey != fAfterKey, doM = rep && sk != fMeasureKey, doC = !ck.empty() && ck != fClicksKey, doP = sk != fCurveKey && !rest::peNotes(j.clip).empty();
+  if (path.empty() || !(doS || doA || doM || doC || doP)) return;
   fBusy = true;
   auto have = doS ? nullptr : fSound;
-  fH.work([this, alive = fAlive, j, id, path, sk, ak, akey, ck, cs, cm, doA, doM, doC, have]() -> std::function<void()> {
+  fH.work([this, alive = fAlive, j, id, path, sk, ak, akey, ck, cs, cm, doA, doM, doC, doP, have]() -> std::function<void()> {
     auto S = have;
     if (!S) {
       S = std::make_shared<ClipSound>();
@@ -1455,6 +1514,13 @@ void ClipDock::listen() {
     if (doM && S->used) Q = measureClip(*S->used);
     std::vector<std::pair<int64_t, int64_t>> C;
     if (doC && S->used) C = spectral::findClicks(S->used->ch, S->used->sr, cs, cm);
+    std::shared_ptr<al::aj::CpeCurve> P;
+    if (doP && S->used && S->used->frames() >= 4096) {
+      std::vector<float> m(S->used->frames(), 0.f);
+      for (auto& c : S->used->ch) for (size_t i = 0; i < m.size(); ++i) m[i] += c[i] / (float)S->used->ch.size();
+      P = std::make_shared<al::aj::CpeCurve>(al::aj::cpeCurve(al::aj::a2m(m.data(), m.size(), S->used->sr), std::round(j.off * j.spb() * S->used->sr), 1, S->used->sr));
+      if (P->F <= 0) P.reset();
+    }
     return [=, this] {
       if (!*alive) return;
       fBusy = false;
@@ -1463,6 +1529,7 @@ void ClipDock::listen() {
         if (doA) { fAfter = A; fAfterCols = ac; fAfterKey = akey; }
         if (doM) { fMeasure = Q; fMeasureKey = sk; }
         if (doC) { fClicks = C; fClicksKey = ck; }
+        if (doP) { fCurve = P; fCurveKey = sk; }
       }
       changed();  // shows it, and goes on with what was asked for meanwhile
     };

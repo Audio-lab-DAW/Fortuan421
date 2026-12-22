@@ -154,6 +154,28 @@ void testDsp() {
   runFx(makeFx("reverb"), rv, 0.5);
   check(rmsOf(rv.ch[0], 12000, 24000) > 1e-3, "Clip FX Reverb: a tail after the sound");
 
+  // the effects of the old app's chains
+  auto with = [](const char* type, std::vector<std::pair<std::string, double>> q) { FxSpec f = makeFx(type); for (auto& [k, v] : q) for (auto& p : f.p) if (p.first == k) p.second = v; return f; };
+  auto peak = [](const std::vector<float>& c, size_t a, size_t b) { float m = 0; for (size_t i = a; i < b; ++i) m = std::max(m, std::fabs(c[i])); return m; };
+  Buf dq = sine(200, 1, 48000, 0.1f), d1 = sine(200, 1, 48000, 1.f);
+  runFx(with("drive", {{"drive", 28}}), dq, 0.5);
+  runFx(with("drive", {{"drive", 28}}), d1, 0.5);
+  check(rmsOf(d1.ch[0], 24000, 48000) / rmsOf(dq.ch[0], 24000, 48000) < 2 && std::fabs(peak(d1.ch[0], 24000, 48000) - 1 / (1 + 28 / 60.)) < .05, "Clip FX Drive: soft and loud come together, full scale at 1 / (1 + drive / 60)");
+  Buf f1 = sine(200, 1, 48000, 0.5f), f2 = sine(10000, 1, 48000, 0.5f);
+  runFx(makeFx("filter"), f1, 0.5);
+  runFx(makeFx("filter"), f2, 0.5);
+  check(rmsOf(f1.ch[0], 24000, 48000) > .33 && rmsOf(f2.ch[0], 24000, 48000) < .035, "Clip FX Filter: a low pass at 2.5 kHz");
+  auto burstAt = [] { Buf b; b.sr = 48000; b.ch.assign(2, std::vector<float>(48000 * 4, 0.f)); for (int i = 0; i < 480; ++i) b.ch[0][(size_t)i] = b.ch[1][(size_t)i] = .5f * (float)std::sin(2 * kPi * 1000 * i / 48000); return b; };
+  Buf t1 = burstAt();
+  runFx(with("tdelay", {{"wow", 0}, {"width", 0}}), t1, 0.5);  // 1.5 beats at 120 = 0.75 s
+  check(peak(t1.ch[0], 0, 480) > .49 && peak(t1.ch[0], 2000, 35000) < 1e-3 && peak(t1.ch[0], 36000, 36600) > .1 && peak(t1.ch[0], 72000, 72700) > .03 && peak(t1.ch[0], 72000, 72700) < peak(t1.ch[0], 36000, 36600), "Clip FX Timeless delay: the sound stays, the echoes come every 1.5 beats and get quieter");
+  Buf t2 = burstAt();
+  runFx(with("tdelay", {{"wow", 0}, {"width", 0}, {"ping", 1}}), t2, 0.5);
+  check(peak(t2.ch[0], 36000, 36600) > .1 && peak(t2.ch[1], 36000, 36600) < 1e-3 && peak(t2.ch[1], 72000, 72700) > .03, "Ping-pong: left, then right");
+  Buf b1 = burstAt();
+  runFx(with("blur", {{"hold", 99}, {"mix", 100}}), b1, 0.5);
+  check(peak(b1.ch[0], 0, 480) > .49 && rmsOf(b1.ch[0], 24000, 48000) > 1e-3 && rmsOf(b1.ch[1], 140000, 190000) > 1e-3 && peak(b1.ch[0], 480, 190000) < 2, "Clip FX Blur: a smear that holds on without running away");
+
   // fades
   check(std::fabs(fadeShape(0.5, 0, true) - 0.5) < 1e-9 && fadeShape(0.5, -0.5, false) < 0.3 && fadeShape(0.5, 0.5, false) > 0.7, "Fade shapes: S, slow start, fast start");
 
