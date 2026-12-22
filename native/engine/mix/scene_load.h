@@ -416,10 +416,10 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
                 else if (b.chain->slot(k).type == "latt" && d["ksrc"].str() == "MIDI track" && d["ksrcT"].t == JValue::String && !d["ksrcT"].s.empty()) b.noteNames.push_back({k, d["ksrcT"].s}); }
         if (n["inst"].t == JValue::Object && n["inst"]["ksrc"].str() == "MIDI track" && n["inst"]["ksrcT"].t == JValue::String) b.instNoteSrc = n["inst"]["ksrcT"].s;
         // the track's own trim, width and phase (mxUtilOff in the app), after its devices
-        if (n["trim"].t == JValue::Number || n["width"].t == JValue::Number || (n["phase"].t == JValue::Bool && n["phase"].b)) {
+        if (n["trim"].t == JValue::Number || n["width"].t == JValue::Number || (n["phase"].t == JValue::Bool && n["phase"].b) || n["bmono"].t == JValue::Number) {
             JValue up; std::string e2;
             const bool ph = n["phase"].t == JValue::Bool && n["phase"].b;
-            char js[200]; snprintf(js, sizeof js, "{\"gain\":%.9g,\"width\":%.9g,\"phl\":%s,\"phr\":%s}", n["trim"].num(0), n["width"].num(100), ph ? "true" : "false", ph ? "true" : "false");
+            char js[240]; snprintf(js, sizeof js, "{\"gain\":%.9g,\"width\":%.9g,\"phl\":%s,\"phr\":%s,\"bmf\":%.9g}", n["trim"].num(0), n["width"].num(100), ph ? "true" : "false", ph ? "true" : "false", n["bmono"].num(0));
             if (!parseJson(js, up, e2) || !b.chain->add("util", up, err)) return false;
         }
         {   // task SM: what a playing graph needs to hand this track's instrument and devices over (see BusNode::instSig)
@@ -427,7 +427,7 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             if (b.inst && in.t == JValue::Object && in["preset"].str() != "vst3") {
                 b.instSig = "I"; stSig(in, b.instSig, true); b.instSig += "|m"; stSig(n["npmpe"], b.instSig); b.instCfg = in; }
             b.chainSig = stFxSig(n["fx"]);
-            if (!b.chainSig.empty()) { b.chainSig += "|u"; stSig(n["trim"], b.chainSig); stSig(n["width"], b.chainSig); stSig(n["phase"], b.chainSig); }
+            if (!b.chainSig.empty()) { b.chainSig += "|u"; stSig(n["trim"], b.chainSig); stSig(n["width"], b.chainSig); stSig(n["phase"], b.chainSig); stSig(n["bmono"], b.chainSig); }
         }
         g.nodes.push_back(std::move(b));
     }

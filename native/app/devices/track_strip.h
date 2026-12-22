@@ -24,6 +24,7 @@ class TrackStrip : public ui::View {
   std::function<void(const char* key, fm::Value v)> onKey;               // "trim" | "width" | "phase": one step, new scene
   std::function<void(const char* key)> onToggle;                         // "mute" | "solo"
   std::function<void()> onRecord;
+  std::function<void(char act)> onAB;                                    // 'a' / 'b' = switch, 'c' = copy to the other
   std::function<void()> onFxOn;                                          // all the track's devices on / off
 
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -49,7 +50,10 @@ class TrackStrip : public ui::View {
   SkColor fColor = 0xff7a8bff;
   double fVol = 0.8, fPan = 0, fTrim = 0, fWidth = 100;
   double fLiveVol = -1, fLivePan = -9, fLiveTrim = -100, fLiveWidth = -1;
-  bool fMute = false, fSolo = false, fPhase = false, fFxOn = true, fHasFx = false;
+  bool fMute = false, fSolo = false, fPhase = false, fFxOn = true, fHasFx = false, fBassMono = false, fB = false;
+  double fBassHz = 120;
+  void bassMenu();
+  void setBass(bool on, double hz);
   Part fDrag = None;
   int fHot = -1;
   SkPoint fDown{0, 0};

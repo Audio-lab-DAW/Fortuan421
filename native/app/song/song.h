@@ -5,6 +5,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -100,6 +101,7 @@ struct Track {
   bool mute = false, solo = false, bus = false, group = false, fold = false;
   bool hidden = false;  // inside a folded group
   std::vector<Lane> lanes;
+  bool autoArm = false;                                 // the header's pencil: moves are written on this track while playing
   double vol = 0.8, pan = 0;
   std::vector<Clip> clips;
   std::unordered_map<std::string, std::vector<EnvPiece>> envP;  // the clip envelope lanes' visible pieces, by key, in time order
@@ -221,6 +223,14 @@ class Song {
   bool dropArchive(const std::string& id);
   bool deleteTrack(int track);
   bool showLane(int track, const std::string& key, bool on);
+  // the header's lanes button (the page's lanesToggle): open lanes close and are remembered; closed ones come back, else
+  // every lane with a line drawn, else the volume lane
+  bool toggleLanes(int track);
+  bool setLanes(int track, const std::vector<std::string>& keys);
+  bool setAllLanes(const std::map<std::string, std::vector<std::string>>& byId);  // one step; tracks not named keep theirs
+  std::vector<std::string> drawnLanes(int track) const;  // the keys of the track's lanes that hold points
+  bool fxAB(int track, char act);                         // two versions of the track's devices (t.fxAB): 'a' / 'b' switch, 'c' copy to the other
+  bool clearAutomation(int track);                        // every line drawn on the track, in its clips and its knobs
   // a lane's points: param lanes ("p:<id>") in song beats; clip envelopes (vol pan cut res) per clip, clip beats
   bool setPoints(int track, const std::string& key, const std::string& clipId, std::vector<Pt> pts, bool live, const char* label = "Edit automation");
   // clip envelopes by layer: the whole list of layers of each clip for one key (an empty list = none). One undo step.

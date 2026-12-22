@@ -134,6 +134,7 @@ class ThalEngine : public Engine {
   void play(double beat) override { post([beat] { thal::play(std::max(0.0, beat)); }); fLastHeard = -1; }
   void playIn(double beat, double inMs) override { lastCountInMs = inMs; post([beat, inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); fLastHeard = -1; }
   void stop() override { post([] { thal::stop(); }); }
+  void hush() override { ++hushes; post([] { thal::stop(true); }); }
   void setLoop(bool on, double a, double b) override { post([on, a, b] { thal::loop(on && b > a, a, b); }); }
   void live(const std::string& id, const char* kind, int p, double v) override {
     std::string q;  // a track id is plain text (letters, digits, '-', '_'); quotes and backslashes are dropped

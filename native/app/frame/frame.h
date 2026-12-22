@@ -4,6 +4,7 @@
 // It owns no loop or timer: its clock view takes wakes from the window's frame clock (a save 0.5 s after the last change,
 // the benchmark steps) and nothing else.
 #pragma once
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -51,10 +52,14 @@ class AppFrame {
   Updater updater;
   TimeMachine timeMachine;
   FrameInfo info;
+  std::function<void(AboutInfo&)> fillAbout;  // the app adds what only it knows (counts, the sound card's rate)
 
   bool down() const { return fDown; }
   bool crashed() const { return fCrashed; }
   bool safeMode() const { return fSafe; }
+  // start again once this run has ended cleanly (Restart Fortuan, Restart in safe mode)
+  enum Restart { NoRestart, RestartNormal, RestartSafe } restart = NoRestart;
+  std::function<bool()> relaunch;  // starts a second copy that waits for this one to end (frame/relaunch.cpp; tests replace it)
   // hooks the song layer (stage 2/6) and the platform fill in
   std::function<void(const std::string& path)> openProject;     // load a project file
   std::function<void(const Template&)> newProject;
@@ -80,6 +85,7 @@ class AppFrame {
   ui::Window& fWin;
   Benchmark fBench;
   ui::View* fClock = nullptr;
+  std::filesystem::path safeNextFile() const;  // its presence starts the next run in safe mode
   bool fCrashed = false, fCrashedLast = false, fSafe = false, fDown = false, fSplashShown = false;
   friend class ClockView;
 };

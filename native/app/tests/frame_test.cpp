@@ -307,6 +307,28 @@ void testPerf(const std::string& out) {
   check(r.layers() == 1, "Performance window opens");
   r.closeAll();
   r.fr().shutdown();
+  const std::string rd = dirFor("restart");
+  {  // Restart in safe mode: the next run starts as it came, the one after that normally
+    Rig a(rd, out);
+    int again = 0;
+    a.fr().relaunch = [&] { ++again; return true; };
+    a.fr().restart = AppFrame::RestartSafe;
+    a.fr().shutdown();
+    check(again == 1, "Restart starts a second copy after a clean end");
+  }
+  {
+    Rig b(rd, out);
+    check(b.fr().safeMode(), "Restart in safe mode: the next run is in safe mode");
+    int again = 0;
+    b.fr().relaunch = [&] { ++again; return true; };
+    b.fr().shutdown();
+    check(again == 0, "a normal quit does not start the app again");
+  }
+  {
+    Rig c(rd, out);
+    check(!c.fr().safeMode(), "the run after safe mode starts normally");
+    c.fr().shutdown();
+  }
 }
 
 void testUpdater(const std::string& out) {
@@ -437,9 +459,9 @@ void testPanels(const std::string& out) {
   // About
   r.fr().cmds.run("app.about");
   r.shot("about");
-  check(r.findAny("421Thalamus engine") != nullptr && r.findAny("Open source") != nullptr, "About: the feature list is shown");
+  check(r.findAny("421Thalamus engine") != nullptr && r.findAny("Synapse") != nullptr && r.findAny("Check for updates") != nullptr, "About: the features and Check for updates are shown");
   r.click(r.findAny("Copy details"));
-  check(r.host.clip.find("Fortuan 0.1.0") == 0, "About: Copy details");
+  check(r.host.clip.find("Fortuan ") == 0 && r.host.clip.find("0.1.0") != std::string::npos, "About: Copy details");
   r.closeAll();
 
   // notifications
@@ -493,6 +515,9 @@ void testStartup(const std::string& out) {
     r.settle(0.2);
     check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the splash picture and title");
     r.shot("settings-card");
+    r.click(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()));
+    r.settle(0.2);
+    check(r.findAny("Check for updates") != nullptr && r.findAny("Chord Match") != nullptr, "Settings: a click on the card opens the About page");
     r.closeAll();
     r.fr().session.project = lastPath;
     r.fr().session.addRecent(lastPath);

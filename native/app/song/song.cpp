@@ -356,6 +356,7 @@ void Song::rebuild() {
     k.color = parseColor(t.get("color").str(), 0xff7a8bff);
     k.mute = truthy(t.get("mute"));
     k.solo = truthy(t.get("solo"));
+    k.autoArm = truthy(t.get("autoArm"));
     k.vol = num(t.get("vol"), 0.8);
     k.pan = num(t.get("pan"), 0);
     k.bus = k.kind == "group" || k.kind == "return";
