@@ -255,6 +255,9 @@ class AppCore {
   void feedEqs();
   std::vector<song::EqSpectrum> fEqGot;
   double fEqAsked = -1;
+  void wireTraining();                      // core/app_train.cpp
+  void trainHold();                         // training waits while the song plays, records or a microphone listens
+  const song::Song* fTrainSong = nullptr;   // the song the training was started in
   std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song

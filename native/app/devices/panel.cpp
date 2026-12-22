@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/pic_controls.h"
 #include "devices/panel.h"
+
+#include "devices/train_box.h"
 #include "devices/dev_mods.h"
 #include "devices/duck.h"
 #include "devices/family.h"
@@ -983,6 +985,13 @@ void DevicePanel::build() {
     View* page = pagesIn->add<View>();
     page->row().wrap().gap(6).alignItems(0);
     if (fD.inst && fD.type == "cortex" && &t == &fD.tabs.front()) buildMic(page);
+    if (fD.inst && fD.type == "cortex" && t.name == "Train" && fHost && fHost->train) {
+      TrainBox::Host h;
+      h.live = fHost->train;
+      h.ask = [this](TrainAsk a, const std::string& text) { if (fHost->trainAsk) fHost->trainAsk(fS, a, text); };
+      h.song = fHost->samples;
+      fTrain = page->add<TrainBox>(std::move(h));
+    }
     for (auto& s : t.sections) {
       View* sec = page->add<View>();
       sec->gap(3);
@@ -1150,8 +1159,11 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   }
   if (tableChoice(ch->k) && fHost && fHost->tables)  // the song's own wavetables
     for (auto& [n, name] : fHost->tables()) opts.push_back({tableId(n), kStar + name});
+  const size_t models = opts.size();
+  if (modelChoice(ch->k) && fHost && fHost->models) for (auto& [id, name] : fHost->models()) opts.push_back({id, "Mine \xC2\xB7 " + name});
   for (auto& [v, l] : opts) {
-    ui::MenuItem m{l, [this, ch, sample, v = v] {
+    ui::MenuItem m{l, [this, ch, sample, mine = opts.size() > models && v.rfind("mine-", 0) == 0, v = v] {
+      if (mine) { if (fHost && fHost->useModel) fHost->useModel(fS, ch->k, v); return; }  // it goes into the song too
       if (ch->presets()) {  // the instrument's preset list
         for (int i = 0; i < (int)fD.presets.size(); ++i) if (fD.presets[i].id == v) applyPreset(i);
         return;
@@ -1609,6 +1621,11 @@ void DevicePanel::sync() {
       if (fD.inst && k == "buf" && !v.empty() && v[0] != '@') {  // the song's own audio
         shown = (name.empty() ? "" : name + ": ") + "your audio";
         if (fHost && fHost->samples) for (auto& [id, file] : fHost->samples()) if (id == v) shown = (name.empty() ? "" : name + ": ") + file;
+      }
+      if (modelChoice(k) && v.rfind("mine-", 0) == 0) {
+        opt = "your own model";
+        if (fHost && fHost->models) for (auto& [id, n] : fHost->models()) if (id == v) opt = n;
+        shown = name + ": " + opt;
       }
       if (ch->action()) {
         shown = ch->label;

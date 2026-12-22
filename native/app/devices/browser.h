@@ -82,9 +82,11 @@ class BrowserDrawer : public ui::View {
   void select(DeviceCard* c);
   void addSelected();
   void lightOnly();
+  void otherKind(bool found);  // a search in Instruments that names effects says so (and the other way round), with the way there
   std::vector<std::string> fFav, fRecent;
   Only fOnly = All;
   ui::Button *fBFav = nullptr, *fBRecent = nullptr;
+  bool fGoOther = false;
   bool fInst = false, fCards = false, fAskOn = false, fRebuild = false;
   std::string fQuery, fGroup, fGroupNext;
   SkSize fFit{0, 0};                    // the window size the columns were made for

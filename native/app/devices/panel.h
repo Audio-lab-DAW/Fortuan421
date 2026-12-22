@@ -17,6 +17,7 @@
 #include "devices/grid_view.h"
 #include "devices/inst_pics.h"
 #include "devices/pictures.h"
+#include "devices/train.h"
 #include "value.h"
 
 namespace fn::dev {
@@ -27,6 +28,7 @@ inline const std::string kOwnPreset = "my:";
 class DevicePanel;
 class DuckGraph;
 class DeviceMods;
+class TrainBox;
 class PicControls;
 
 // what the panels tell the rest of the app (all optional)
@@ -45,6 +47,11 @@ struct DeviceHost {
   // the Sampler: the song's own audio to choose from, and "Load a file" (done gets the new audio's id)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
   std::function<void(std::function<void(const std::string& id)> done)> loadSample;
+  // Cortex: its Train page, the models made there (id, name), and one of them for the choice `key` ("ma".."md")
+  std::function<const TrainLive*()> train;
+  std::function<void(const DeviceState&, TrainAsk, const std::string& text)> trainAsk;
+  std::function<std::vector<std::pair<std::string, std::string>>()> models;
+  std::function<void(const DeviceState&, const std::string& key, const std::string& id)> useModel;
   // the Sampler's Zones window; the editor of the song's own wavetables, and their names (number, name)
   std::function<void()> zones, tablesEditor;
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;
@@ -307,6 +314,7 @@ class DevicePanel : public ui::View {
   // the Pro EQ's live spectrum: what to ask 421Thalamus for ("" = nothing, "post", "prepost")
   std::string wantsSpectrum() const;
   ui::MeterView* meter() const { return fMeter; }
+  TrainBox* trainBox() const { return fTrain; }  // Cortex: its Train page (null: no such page)
   void voiceChanged(bool shows = true);  // what the instrument hears, or its buttons; shows = false: the dock is closed
   ui::Button* voiceButton(VoiceAsk what) const;  // null: it has none
   // how far the device turns the sound down (dB): a bar on the rail while the device is folded
@@ -333,6 +341,8 @@ class DevicePanel : public ui::View {
   void buildVoice(View* row);  // Sing Synth, Mouth Kit
   void buildMic(View* page);   // Cortex's Microphone box
   void choiceMenu(const ChoiceDef* ch, SkPoint at);
+  bool modelChoice(const std::string& k) const { return fD.inst && fD.type == "cortex" && k.size() == 2 && k[0] == 'm' && k[1] >= 'a' && k[1] <= 'd'; }
+  TrainBox* fTrain = nullptr;
   bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
   void act(const ChoiceDef& ch);

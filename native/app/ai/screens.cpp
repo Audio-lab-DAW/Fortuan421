@@ -916,7 +916,8 @@ class CortexView : public Panel {
       const bool ok = A->cortex.download(id, [A, w, self, l, b](double f, double) {
         A->jobs.post([w, self, l, b, f] { if (!l.expired() && w->hasLayer(self)) b->setText(std::to_string((int)(f * 100)) + " %"); });
       }, c, err);
-      return [w, self, l, ok, err] {
+      return [A, w, self, l, ok, err] {
+        if (ok && A->modelsChanged) A->modelsChanged();  // a Cortex of the song may be waiting for it
         if (l.expired() || !w->hasLayer(self)) return;
         if (!ok) self->fInfo->setText("Download failed: " + err);
         self->fill();

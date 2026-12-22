@@ -541,7 +541,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (const ctl::Mapping* m = maps.of(pid))
       items.push_back({"Remove the link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
-  fArr->onState = [this] { if (fCtl) fCtl->hub().appChangedSoon(); };  // the controllers' lights and screens follow the app
+  fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     if (fG.files) fG.files->setText("Opened 1 file: " + p);
@@ -659,6 +659,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   B("help.benchmarkLight", "Run the benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
   B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
+  wireTraining();
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
   cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
@@ -864,6 +865,7 @@ void AppCore::frameDone(const FrameTiming& t) {
 bool AppCore::isMasterAt(int t) const { return fArr->song() && t == (int)fArr->song()->tracks.size(); }
 
 void AppCore::feedDock() {
+  trainHold();
   if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
   // stage 9b: the shown track's levels into the dock's analysis pictures (the dock skips unchanged values)
   auto meterOf = [this](int t) -> const song::Meter* {
@@ -951,6 +953,7 @@ void AppCore::feedNotes() {
 AppCore::~AppCore() {
   frame::settingNotes().erase("project.save");
   fArr->engine().whenReady({});
+  song::setCortexFiles({});
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
   song::Song::previews = nullptr;  // it reads this app's settings
@@ -963,6 +966,7 @@ AppCore::~AppCore() {
   fDevices->clearDrawers();
   dev::setPicSample({});
   dev::setPicAudio({});
+  dev::setPicModel({});
   // the plug-in windows and panels go before the engine they talk to
   for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
   fUi.freeClosedLayers();  // task NGP7: closed layers wait for the next frame; a plug-in panel among them must go before fPlug
@@ -1223,6 +1227,7 @@ std::vector<Menu> AppCore::menus() {
 
 void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); }
+  if (fAi) fAi->jobs.pump();  // the training helper said something
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
@@ -1375,6 +1380,10 @@ void AppCore::text(const TextEvent& e) { fUi.text(e); }
 
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;
+  if (fDevices && fAi && fDevices->trainAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // Cortex's Train page: recordings
+    for (const std::string& p : paths) fAi->trainer.add(p);
+    return;
+  }
   auto sound = [](const std::string& p) {  // never a song: no "damaged song" message for it
     std::string x = std::filesystem::path(p).extension().string();
     for (char& c : x) c = (char)std::tolower((unsigned char)c);

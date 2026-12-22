@@ -137,14 +137,14 @@ add_library(fn_core STATIC
   arrange/map_wave.cpp
   song/vector_map.cpp devices/vector_map.cpp
   devices/pic_controls.cpp
-  devices/wave_table.cpp
+  devices/wave_table.cpp devices/train_box.cpp core/app_train.cpp
   devices/heard.cpp
   plugins/plugins.cpp
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
   pianoroll/extras.cpp pianoroll/piano_roll_more.cpp pianoroll/in_clip.cpp pianoroll/tools.cpp
   pianoroll/wave_ghost.cpp pianoroll/feel.cpp pianoroll/feel_windows.cpp pianoroll/sing.cpp pianoroll/sing_window.cpp pianoroll/chord_lane.cpp pianoroll/chord_window.cpp keyboard/key_piano.cpp
-  ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
+  ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/child.cpp ai/train.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
   ai/skills.cpp ai/screens.cpp ai/ai.cpp
   ai/rx.cpp ai/song_edit.cpp ai/studio.cpp ai/measure.cpp ai/ear.cpp ai/moves.cpp ai/skills_listen.cpp ai/skills_checks.cpp ai/skills_fixit.cpp ai/skills_mix.cpp ai/skills_arrange.cpp ai/skills_write.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
@@ -379,6 +379,9 @@ if(NOT EMSCRIPTEN)
   if(FN_ENGINE)  # the instruments' pictures and presets in the whole app, heard through 421Thalamus
     add_executable(fortuan_native_inst_pics_test tests/inst_pics_test.cpp)
     target_link_libraries(fortuan_native_inst_pics_test PRIVATE fn_engine_check)
+    add_executable(fortuan_native_train_test tests/train_test.cpp)  # Cortex's Train page: recordings to a model that plays, with a pretend helper
+    target_compile_definitions(fortuan_native_train_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+    target_link_libraries(fortuan_native_train_test PRIVATE fn_engine_check)
     add_executable(fortuan_native_grid_test tests/grid_test.cpp)  # the Grid's modules, cables and big editor, with real clicks
     target_link_libraries(fortuan_native_grid_test PRIVATE fn_engine_check)
     add_executable(fortuan_native_inst_windows_test tests/inst_windows_test.cpp)  # the Sampler's Zones and the wavetable editor, with real clicks

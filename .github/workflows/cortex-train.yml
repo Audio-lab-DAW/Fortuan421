@@ -1,7 +1,7 @@
 # for: task CX-L3 (15 Dec 2026)
 # Builds `cortex-train`, the Cortex Train page's helper (tools/cortex-lab/cortex_train.py frozen with PyInstaller, the v2 base
-# models inside), for Apple Silicon, Intel Mac and Windows; times a short fine-tune on each runner; publishes the zips and their
-# SHA-256 on ONE fixed release 'cortex-train' (assets replaced each build). desktop/cortex-train.js downloads from there on first
+# models inside), for Apple Silicon, Intel Mac and Windows; times a short fine-tune on each; publishes the zips and their
+# SHA-256 on ONE fixed release 'cortex-train' (assets replaced each build). native/app/ai/train.cpp downloads from there on first
 # use. The app updater only reads 'native-app-<run>' tags, so this release never shows up as an app update.
 name: cortex-train
 on:
@@ -14,28 +14,23 @@ on:
       - 'tools/cortex-lab/train2.py'
       - 'tools/cortex-lab/features.py'
       - 'tools/cortex-lab/models/v2/base*.cortex'
+      - 'tools/cortex-lab/requirements*.txt'
       - '.github/workflows/cortex-train.yml'
 concurrency: { group: cortex-train, cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-15, plat: mac-arm64 }
-          - { os: macos-15-intel, plat: mac-x64 }
-          - { os: windows-2025, plat: win-x64 }
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-2025
     timeout-minutes: 60
+    env: { PLAT: win-x64 }
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 1 }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - name: Install (PyTorch CPU/MPS wheels from PyPI)
+      - name: Install (PyTorch CPU wheels from PyPI)
         run: python -m pip install -q -r tools/cortex-lab/requirements.txt pyinstaller==6.*
       - name: Freeze
         run: |
@@ -44,7 +39,7 @@ jobs:
           pyinstaller --noconfirm --onedir --name cortex-train --paths . $H --collect-all swift_f0 --collect-all onnxruntime cortex_train.py
           mkdir -p dist/cortex-train/models
           cp models/v2/base.cortex models/v2/base-light.cortex models/v2/base.perf.cortex dist/cortex-train/models/
-      - name: Smoke test and timing (20 steps, Light on CPU)
+      - name: Smoke test and timing (20 steps, Light on CPU, a "listen now" version after every second)
         run: |
           cd tools/cortex-lab
           python - <<'PY'
@@ -58,72 +53,67 @@ jobs:
           PY
           EXE=dist/cortex-train/cortex-train; [ -f "$EXE.exe" ] && EXE="$EXE.exe"
           "$EXE" --no-stdin --base dist/cortex-train/models/base.cortex --perf dist/cortex-train/models/base.perf.cortex \
-              --input ci_in --out ci_out --name CI --max-steps 20 --snapshot-every 1000 | tee ci_log.jsonl || true
+              --input ci_in --out ci_out --name CI --max-steps 20 --snapshot-every 1 | tee ci_log.jsonl || true
+          grep -q '"t": "snapshot"' ci_log.jsonl
           grep -q '"t": "done"' ci_log.jsonl
-          python -c "import json;L=[json.loads(l) for l in open('ci_log.jsonl') if l.startswith('{')];p=[x for x in L if x['t']=='progress'][-1];s=[x for x in L if x['t']=='start'][0];d=[x for x in L if x['t']=='done'][0];print(json.dumps(dict(plat='${{ matrix.plat }}',device=s['device'],threads=s['threads'],base=s['base'],sec_per_step=p['sec_per_step'],seconds_20_steps_plus_labels_and_performer=d['seconds'])))" | tee timing-${{ matrix.plat }}.json
+          python -c "import json;L=[json.loads(l) for l in open('ci_log.jsonl') if l.startswith('{')];p=[x for x in L if x['t']=='progress'][-1];s=[x for x in L if x['t']=='start'][0];d=[x for x in L if x['t']=='done'][0];print(json.dumps(dict(plat='$PLAT',device=s['device'],threads=s['threads'],base=s['base'],sec_per_step=p['sec_per_step'],seconds_20_steps_plus_labels_and_performer=d['seconds'])))" | tee "timing-$PLAT.json"
       - name: Pack
         run: |
           cd tools/cortex-lab/dist
-          Z=cortex-train-${{ matrix.plat }}.zip
-          if [ "$RUNNER_OS" = "Windows" ]; then pwsh -NoProfile -Command "Compress-Archive -Path cortex-train -DestinationPath $Z"; else ditto -c -k --keepParent cortex-train "$Z"; fi
-          python -c "import hashlib,sys;h=hashlib.sha256(open('$Z','rb').read()).hexdigest();open('$Z.sha256','w').write(h+'  $Z\n');print(h)"
+          Z=cortex-train-$PLAT.zip
+          pwsh -NoProfile -Command "Compress-Archive -Path cortex-train -DestinationPath $Z"
+          python -c "import hashlib;h=hashlib.sha256(open('$Z','rb').read()).hexdigest();open('$Z.sha256','w').write(h+'  $Z\n');print(h)"
           ls -la "$Z"
-          mv "$Z" "$Z.sha256" ../timing-${{ matrix.plat }}.json "$GITHUB_WORKSPACE/"
+          mv "$Z" "$Z.sha256" "../timing-$PLAT.json" "$GITHUB_WORKSPACE/"
       - uses: actions/upload-artifact@v4
         with:
-          name: cortex-train-${{ matrix.plat }}
+          name: cortex-train-win-x64
           path: |
-            cortex-train-${{ matrix.plat }}.zip
-            cortex-train-${{ matrix.plat }}.zip.sha256
-            timing-${{ matrix.plat }}.json
+            cortex-train-win-x64.zip
+            cortex-train-win-x64.zip.sha256
+            timing-win-x64.json
           retention-days: 7
-  # task CXB (16 Dec 2026): GitHub's hosted Macs were not handed out from 15 Dec ~14:30 UTC on (jobs cancelled after 15 min), so the
-  # Apple Silicon helper was never published and the Train page on a Mac had nothing to download. When the hosted build did not
-  # fully succeed, this builds the Apple Silicon helper on the Mac mini (a venv in the runner's temp folder; nothing outside the
-  # work folder). Same safety lock as native-app.yml's mac job. Intel Mac helper still needs a hosted Intel Mac.
-  build-mac-own:
-    needs: build
+  # Both Mac helpers are built on the Mac mini, one after the other: GitHub's hosted Macs do not start (since 15 Dec 2026). A Python
+  # of its own in the runner's temp folder, nothing outside the work folder. The Intel one is made and tested by an Intel Python
+  # under Rosetta, with the last PyTorch that has Intel Mac wheels (requirements-mac-x64.txt).
+  mac:
     if: >-
-      !cancelled() && needs.build.result != 'success' && github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' &&
       github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - { plat: mac-arm64, python: cpython-3.12-macos-aarch64-none, req: requirements.txt }
+          - { plat: mac-x64, python: cpython-3.12-macos-x86_64-none, req: requirements-mac-x64.txt }
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 60
-    permissions: { contents: read, actions: read }
+    env: { PLAT: '${{ matrix.plat }}' }
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 1 }
-      - name: Is the Apple Silicon helper already built?
-        id: have
-        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Rosetta runs Intel programs here
+        if: matrix.plat == 'mac-x64'
+        run: arch -x86_64 /usr/bin/true || { echo "::error title=Rosetta::this Mac has no Rosetta, so the Intel helper cannot be built on it"; exit 1; }
+      - name: Python and PyTorch (uv, wheels from PyPI)
         run: |
-          n=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" | grep -c '"name": "cortex-train-mac-arm64"' || true)
-          echo "skip=$([ "${n:-0}" -gt 0 ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
-      - name: Python venv (PyTorch wheels from PyPI)
-        if: steps.have.outputs.skip != '1'
-        run: |
-          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-          # PyTorch and SciPy need a Python with wheels (3.10 to 3.13); the Mac's own python3 may be newer, so uv fetches 3.12 into the temp folder
-          VENV="$RUNNER_TEMP/ctvenv"; rm -rf "$VENV"; echo "VENV=$VENV" >> "$GITHUB_ENV"
-          PY=""; for c in python3.12 python3.11 python3.13; do command -v $c > /dev/null && { PY=$c; break; }; done
-          if [ -n "$PY" ]; then "$PY" -m venv "$VENV"
-          else
-            export UV_INSTALL_DIR="$RUNNER_TEMP/uv" UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/uvpy" UV_NO_MODIFY_PATH=1
-            curl -LsSf https://astral.sh/uv/install.sh | sh
-            "$RUNNER_TEMP/uv/uv" venv --python 3.12 --seed "$VENV"
-          fi
+          VENV="$RUNNER_TEMP/ctvenv-$PLAT"; rm -rf "$VENV"; echo "VENV=$VENV" >> "$GITHUB_ENV"
+          export UV_INSTALL_DIR="$RUNNER_TEMP/uv" UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/uvpy" UV_NO_MODIFY_PATH=1
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          "$RUNNER_TEMP/uv/uv" venv --python "${{ matrix.python }}" --seed "$VENV"
           "$VENV/bin/python" -m pip install -q --upgrade pip
-          "$VENV/bin/python" -m pip install -q -r tools/cortex-lab/requirements.txt pyinstaller==6.*
+          "$VENV/bin/python" -m pip install -q -r "tools/cortex-lab/${{ matrix.req }}" pyinstaller==6.*
+          "$VENV/bin/python" -c "import platform, torch; print(platform.machine(), torch.__version__)"
       - name: Freeze
-        if: steps.have.outputs.skip != '1'
         run: |
-          cd tools/cortex-lab
+          cd tools/cortex-lab; rm -rf build dist ci_in ci_out
           H=""; for m in common ddsp ddsp2 refsynth cortexfile features performer sets train2 export export2 make_data; do H="$H --hidden-import $m"; done
           "$VENV/bin/pyinstaller" --noconfirm --onedir --name cortex-train --paths . $H --collect-all swift_f0 --collect-all onnxruntime cortex_train.py
           mkdir -p dist/cortex-train/models
           cp models/v2/base.cortex models/v2/base-light.cortex models/v2/base.perf.cortex dist/cortex-train/models/
-      - name: Smoke test and timing (20 steps, Light on CPU)
-        if: steps.have.outputs.skip != '1'
+      - name: Smoke test and timing (20 steps, Light on CPU, a "listen now" version after every second)
         run: |
           cd tools/cortex-lab
           "$VENV/bin/python" - <<'PY'
@@ -137,29 +127,28 @@ jobs:
           PY
           EXE=dist/cortex-train/cortex-train; [ -f "$EXE.exe" ] && EXE="$EXE.exe"
           "$EXE" --no-stdin --base dist/cortex-train/models/base.cortex --perf dist/cortex-train/models/base.perf.cortex \
-              --input ci_in --out ci_out --name CI --max-steps 20 --snapshot-every 1000 | tee ci_log.jsonl || true
+              --input ci_in --out ci_out --name CI --max-steps 20 --snapshot-every 1 | tee ci_log.jsonl || true
+          grep -q '"t": "snapshot"' ci_log.jsonl
           grep -q '"t": "done"' ci_log.jsonl
-          "$VENV/bin/python" -c "import json;L=[json.loads(l) for l in open('ci_log.jsonl') if l.startswith('{')];p=[x for x in L if x['t']=='progress'][-1];s=[x for x in L if x['t']=='start'][0];d=[x for x in L if x['t']=='done'][0];print(json.dumps(dict(plat='mac-arm64',device=s['device'],threads=s['threads'],base=s['base'],sec_per_step=p['sec_per_step'],seconds_20_steps_plus_labels_and_performer=d['seconds'])))" | tee timing-mac-arm64.json
+          "$VENV/bin/python" -c "import json;L=[json.loads(l) for l in open('ci_log.jsonl') if l.startswith('{')];p=[x for x in L if x['t']=='progress'][-1];s=[x for x in L if x['t']=='start'][0];d=[x for x in L if x['t']=='done'][0];print(json.dumps(dict(plat='$PLAT',device=s['device'],threads=s['threads'],base=s['base'],sec_per_step=p['sec_per_step'],seconds_20_steps_plus_labels_and_performer=d['seconds'])))" | tee "timing-$PLAT.json"
       - name: Pack
-        if: steps.have.outputs.skip != '1'
         run: |
           cd tools/cortex-lab/dist
-          Z=cortex-train-mac-arm64.zip
-          if [ "$RUNNER_OS" = "Windows" ]; then pwsh -NoProfile -Command "Compress-Archive -Path cortex-train -DestinationPath $Z"; else ditto -c -k --keepParent cortex-train "$Z"; fi
-          "$VENV/bin/python" -c "import hashlib,sys;h=hashlib.sha256(open('$Z','rb').read()).hexdigest();open('$Z.sha256','w').write(h+'  $Z\n');print(h)"
+          Z=cortex-train-$PLAT.zip
+          ditto -c -k --keepParent cortex-train "$Z"
+          "$VENV/bin/python" -c "import hashlib;h=hashlib.sha256(open('$Z','rb').read()).hexdigest();open('$Z.sha256','w').write(h+'  $Z\n');print(h)"
           ls -la "$Z"
-          mv "$Z" "$Z.sha256" ../timing-mac-arm64.json "$GITHUB_WORKSPACE/"
+          mv "$Z" "$Z.sha256" "../timing-$PLAT.json" "$GITHUB_WORKSPACE/"
       - uses: actions/upload-artifact@v4
-        if: steps.have.outputs.skip != '1'
         with:
-          name: cortex-train-mac-arm64
+          name: cortex-train-${{ matrix.plat }}
           path: |
-            cortex-train-mac-arm64.zip
-            cortex-train-mac-arm64.zip.sha256
-            timing-mac-arm64.json
+            cortex-train-${{ matrix.plat }}.zip
+            cortex-train-${{ matrix.plat }}.zip.sha256
+            timing-${{ matrix.plat }}.json
           retention-days: 7
   publish:
-    needs: [build, build-mac-own]
+    needs: [windows, mac]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     permissions:
