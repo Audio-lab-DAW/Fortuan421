@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "arrange/audio_bar.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
@@ -581,6 +582,86 @@ void testWindows(Rig& R) {
     }
   }
 }
+// a double-click on an audio clip: the editor inside the clip with its round bar
+void testEditor(Rig& R) {
+  song::Song*& S = R.S;
+  R.fresh();
+  ui::AudioBar* B = R.A->audioBar();
+  auto press = [&](const char* t, int button = 0) {
+    ui::View* v = Rig::find(B, t);
+    if (!v) { check(false, std::string("no button \"") + t + "\" on the bar"); return; }
+    R.clickAt(v->winRect().centerX(), v->winRect().centerY(), button);
+    R.settle();
+  };
+  auto spot = [&](const std::string& id, double part) {
+    int t = 0;
+    const song::Clip* c = R.clip(id, &t);
+    const SkRect r = R.A->timeline()->winRect();
+    return SkPoint{r.left() + (float)((c->start + c->len * part - R.A->view().x0) * R.A->view().ppb), r.top() + R.A->rowTop(t) - R.A->view().y0 + R.A->rowHeight(t) * .6f};
+  };
+  auto twice = [&](const std::string& id) { const SkPoint p = spot(id, .4); R.clickAt(p.x(), p.y()); R.clickAt(p.x(), p.y(), 0, 2); R.settle(); };
+  const ui::ArrView was = R.A->view();
+  const float row = R.A->rowHeight(1);
+  twice("c2");
+  check(B->clipId() == "c2" && !B->hidden(), "a double-click on an audio clip opens it in place");
+  const double w = R.clip("c2")->len * R.A->view().ppb / R.A->timelineWidth();
+  check(w > .7 && w < .85 && R.A->rowHeight(1) > row * 1.5f, "the clip fills most of the width and its track is tall (" + std::to_string(w) + ", " + std::to_string(R.A->rowHeight(1)) + ")");
+  bool on = false;
+  double a = 0, b = 0;
+  R.A->loopNow(on, a, b);
+  check(on && a == 0 && b == 8 && !S->loopOn, "the loop is on the clip, the song's own loop stays as it was");
+  std::string all;
+  for (const char* t : {"Tune", "Split into stems", "Convert to MIDI", "Slice", "Find similar samples", "Edit audio", "Bounce in place", "Normalize", "Reverse", "Warp"}) {
+    ui::View* v = Rig::find(B, t);
+    if (!v || v->winRect().right() > B->winRect().right() || v->winRect().left() < B->winRect().left()) all += std::string(t) + " ";
+  }
+  check(all.empty(), "the bar has every old button, inside its edges " + all);
+  R.shot("editor");
+  const double fit = R.A->view().ppb;
+  for (int i = 0; i < 60; ++i) R.A->zoomAt(.8, 300);
+  check(R.A->view().ppb > fit * .2, "zooming out stops a little beyond the clip");
+  press("Reverse");
+  check(R.val("c2").get("buf").str() != "b2" || R.val("c2").get("cd").get("rev").isBool(), "Reverse on the bar");
+  press("Normalize");
+  check(std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 1) < .2, "Normalize on the bar: -1 dB");
+  press("Normalize", 1);
+  check(R.findTop("Normalize: loudest peak to") && R.click("Peak to −3 dBFS") && std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 3) < .2, "its right-click: other levels");
+  press("Edit audio");
+  check(R.findTop("Strip silence…"), "Edit audio shows its list");
+  R.shot("editor_edit");
+  R.app->ui().closeLayersAbove(nullptr);
+  R.settle();
+  press("Slice");
+  check(R.findTop("Slice window"), "Slice on the bar");
+  R.closeAll();
+  press("Convert to MIDI");
+  check(R.findTop("Convert to MIDI"), "Convert to MIDI on the bar");
+  R.closeAll();
+  KeyEvent esc;
+  esc.down = true;
+  esc.key = Key::Escape;
+  R.app->key(esc);
+  R.settle();
+  check(B->clipId().empty() && R.A->view().ppb == was.ppb && R.A->view().x0 == was.x0 && R.A->rowHeight(1) == row, "Escape closes it, the view is as before");
+  twice("c1");
+  const SkPoint p = spot("c3", .05);
+  R.clickAt(p.x(), p.y());
+  R.settle();
+  check(B->clipId() == "c3", "a click on another audio clip goes on with that one");
+  press("Bounce in place");
+  R.wait();
+  R.settle();
+  check(S->tracks.size() == 4 && B->clipId() == S->tracks[1].clips[0].id, "Bounce in place on the bar, and the bounce is open now");
+  press("Warp");
+  check(B->clipId().empty() && R.A->tool == ui::ArrangeScreen::Tool::Warp, "Warp on the bar opens the warp view");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.settle();
+  check(R.A->view().ppb == was.ppb, "and leaving it brings the first view back");
+  twice("c1");
+  R.A->openPianoRoll("m1");
+  R.settle();
+  check(B->clipId().empty(), "the note editor closes it");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -607,6 +688,7 @@ int main(int argc, char** argv) {
     testAudio(R);
     testShared(R);
     testWindows(R);
+    testEditor(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

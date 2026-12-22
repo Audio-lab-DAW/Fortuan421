@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 11): the arrange screen's view modes (Arrangement / Clips / Live), the loop dock and
 // the Latency switch. The views themselves are in clips/clips.cpp; this file only wires them to the screen.
 #include "arrange/arrange.h"
+#include "arrange/audio_bar.h"
 
 #include <algorithm>
 
@@ -24,6 +25,7 @@ void ArrangeScreen::layoutMode() {
 
 void ArrangeScreen::setMode(Mode m) {
   if (m == fMode) return;
+  if (fAudioBar) fAudioBar->close();
   if (fMode == Mode::Live) fLive->deactivate();
   fMode = m;
   layoutMode();

@@ -63,3 +63,7 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - Bounces go through `rest::renderPart` (a part of the song through 421Thalamus) and `rest::placeAudio` (the clip or track, one undo step).
 - Samples of the Sampler, its zones and the Drum kit's pads reach the engine as absolute paths (`file`, `sfile`), added in `Song::sceneFrom`.
 - Test: `fortuan_native_clip_menu_test --engine` right-clicks and clicks every entry. A new entry gets a check there.
+
+## The audio clip editor inside the clip
+- `arrange/audio_bar.cpp`: a double-click on an audio clip zooms to it, grows its track, loops it and shows the round bar under it (the old app's task AED). A button runs the clip menu's entry of the same name (`ArrangeScreen::clipItems`), so both always do the same. ✕ or Escape puts the view and the loop back.
+- One editor at a time: the note editor, the warp view, another tool, another view or another song closes it.

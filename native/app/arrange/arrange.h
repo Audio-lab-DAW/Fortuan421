@@ -47,6 +47,7 @@ struct ArrHit {
 
 class ArrangeScreen;
 class WarpBar;
+class AudioBar;
 // the audio clip edit bar (stage 7b): shown while one audio clip is selected
 class ClipBar : public Box {
  public:
@@ -280,6 +281,9 @@ class ArrangeScreen : public View, public ClipsHost {
   Button* archiveButton() const { return fArchBtn; }
   ClipBar* clipBar() const { return fClipBar; }
   WarpBar* warpBar() const { return fWarpBar; }
+  AudioBar* audioBar() const { return fAudioBar; }  // an audio clip opened in place (double-click)
+  bool editingAudio() const;
+  std::vector<MenuItem> clipItems(const std::string& clipId);  // the entries of a clip's right-click menu
   Button* recButton() const { return fRecBtn; }
 
   // ---- stage 11: Clips view, loop dock, Live view, Latency
@@ -313,7 +317,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // the loop as shown and played: the song's own, or the open in-clip note editor's clip (task WLP5c, the page's picLoop)
   bool loopNow(bool& on, double& a, double& b) const {
     if (!fSong) return false;
-    if ((picOn() || fWzSaved) && picLoopOn) { on = true; a = picLoopA; b = picLoopB; return true; }
+    if ((picOn() || fWzSaved || editingAudio()) && picLoopOn) { on = true; a = picLoopA; b = picLoopB; return true; }
     on = fSong->loopOn; a = fSong->loopA; b = fSong->loopB;
     return true;
   }
@@ -343,6 +347,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrClock* fClock = nullptr;
   ClipBar* fClipBar = nullptr;
   WarpBar* fWarpBar = nullptr;
+  AudioBar* fAudioBar = nullptr;
   PianoRoll* fPiano = nullptr;
   Button *fPlayBtn = nullptr, *fLoopBtn = nullptr, *fSnapBtn = nullptr, *fFollowBtn = nullptr;
   Button *fArchBtn = nullptr, *fToolBtn = nullptr, *fUndoBtn = nullptr, *fRedoBtn = nullptr;
@@ -403,6 +408,7 @@ class ArrangeScreen : public View, public ClipsHost {
   friend class ArrRuler;
   friend class ArrOverview;
   friend class WarpBar;
+  friend class AudioBar;
 };
 
 // the clips area

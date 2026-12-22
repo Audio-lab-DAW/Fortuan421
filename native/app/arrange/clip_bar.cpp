@@ -66,6 +66,7 @@ void ClipBar::sync() {
   song::Song* S = fS->song();
   int a = -1, b = -1;
   bool show = S && fS->sel.size() == 1 && S->findClip(*fS->sel.begin(), a, b) && !S->tracks[a].clips[b].midi;
+  if (fS->editingAudio()) show = false;  // the round bar under the clip takes over
   if (fS->tool == ArrangeScreen::Tool::Warp) show = false;  // task WLP: the warp view's round bar under the clip takes over
   if (!show) { if (!hidden()) { setHidden(true); } fId.clear(); return; }
   const song::Clip& c = S->tracks[a].clips[b];

@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "arrange/arrange.h"
+#include "arrange/audio_bar.h"
 #include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
@@ -57,6 +58,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fLive->setHidden(true);
   fPiano = add<PianoRoll>(this);
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
+  fAudioBar = add<AudioBar>(this);
   fWarpBar = add<WarpBar>(this);  // task WLP: the warp view's round bar under the clip
   char d[64];
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
@@ -93,6 +95,7 @@ float ArrangeScreen::rowHeight(int t) const {
   float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
   if (!hdrShow[HdrButtons] && h > 60) h -= 19;  // task WLP: no button row under the volume: shorter tracks
   if (!collapsed) h = std::round(h * fTrackScale);
+  if (fAudioBar && t == fAudioBar->track()) return std::max(h, fAudioBar->rowH());
   if (fWarpBar && t == fWarpBar->track()) return std::max(h, wzH > 0 ? wzH : 180.f);
   if (t == pianoRow) return std::max(h, picH > 0 ? picH : 260.f);  // task WLP5b: the note editor inside this track's clip  // task WLP: the warp view's clip grows tall (the page's wzTall)
   if (autoZoom && t == selTrack) return collapsed ? fV.rowH : std::max(h, std::min(220.f, h * 2.6f));
@@ -175,7 +178,10 @@ void ArrangeScreen::syncLiveTracks() {
   fEngine->liveTracks(std::move(ids));
 }
 
+bool ArrangeScreen::editingAudio() const { return fAudioBar && !fAudioBar->clipId().empty(); }
+
 bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
+  fAudioBar->close();
   if (tool == Tool::Warp) setTool(Tool::Pointer);  // task WLP5b: the warp view and the note editor are never open together
   if (!fPiano->openClip(clipId)) return false;
   int ti, ci;
@@ -257,6 +263,7 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
 
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
+  if (fAudioBar) fAudioBar->close();
   if (playing()) fEngine->stop();
   if (fPiano && !fPiano->clipId.empty()) fPiano->close();
   fSong = std::move(s);
@@ -334,6 +341,7 @@ void ArrangeScreen::viewChanged() {
   fHeaders->placeMeters();
   if (fDockOn) fDock->invalidate();
   if (fPiano) fPiano->syncFromArrange();
+  if (fAudioBar) fAudioBar->place();
   if (fWarpBar) fWarpBar->place();
   if (chordRow && !chordRow->hidden()) chordRow->invalidate();
 }
@@ -353,6 +361,7 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
 }
 
 void ArrangeScreen::zoomAt(double f, float x) {
+  if (editingAudio()) f = fAudioBar->zoom(f);
   double b = fV.x0 + x / fV.ppb;
   double p = std::clamp(fV.ppb * f, 0.5, 400.0);
   if (picOn() && picFp > 0) {  // task WLP5c: the page's picZoomF: 0.45x..8x of the fit while the note editor is in the clip
@@ -403,7 +412,7 @@ void ArrangeScreen::locate(double b) {
 }
 void ArrangeScreen::toggleLoop() {
   if (!fSong) return;
-  if ((picOn() || fWzSaved) && picLoopOn) {  // task WLP5c: the clip's loop goes off; the song's own loop comes back
+  if ((picOn() || fWzSaved || editingAudio()) && picLoopOn) {  // task WLP5c: the clip's loop goes off; the song's own loop comes back
     picLoopOn = false;
     hRestoreLoop();
     fLoopBtn->setOn(fSong->loopOn);
@@ -545,7 +554,9 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Tab: setMode(fMode == Mode::Arrangement ? Mode::Clips : Mode::Arrangement); return true;
     case Key::Delete:
     case Key::Backspace: deleteSelection(); return true;
-    case Key::Escape: setTool(Tool::Pointer); select({}, false); return true;
+    case Key::Escape:
+      if (editingAudio()) { fAudioBar->close(); return true; }
+      setTool(Tool::Pointer); select({}, false); return true;
     case Key::C: setTool(tool == Tool::Scissors ? Tool::Pointer : Tool::Scissors); return true;
     case Key::W: setTool(tool == Tool::Warp ? Tool::Pointer : Tool::Warp); return true;  // task NGP7: the warp tool
     case Key::P:  // the selected MIDI clip in the piano roll (again: close it)
