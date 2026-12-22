@@ -455,6 +455,61 @@ int main(int argc, char** argv) {
   M->opts.pic = 0;
   M->optsChanged();
   check(!s0->scopeView()->hidden() && s0->historyView()->hidden(), "Stereo dots brings back the stereo picture");
+  // the stereo pictures: the engine sends one with about every third meter line; no blank frame between them, a short
+  // afterglow, and the pan box under the fader shows the sound too
+  {
+    settle(1);
+    song::ScopeHold hold;
+    auto line = [&](bool pic, float l, float r, int turn) {
+      song::Meter q;
+      q.l = l; q.r = r;
+      if (pic) for (int i = 0; i < 256; ++i) { const double a = i * 0.1 + turn; q.scope.push_back((int8_t)std::lround(std::sin(a) * 120 * l)); q.scope.push_back((int8_t)std::lround(std::sin(a + 0.4) * 120 * r)); }
+      hold.fill("x", q.l, q.r, q.scope);
+      s0->meter(q);
+    };
+    ui::MeterView *dots = s0->scopeView(), *pan = s0->panScope();
+    auto newest = [&](ui::MeterView* v) {
+      std::vector<SkRect> r; std::vector<SkColor> a, b;
+      v->quads(app.ui().theme(), r, a, b);
+      return r.size();
+    };
+    check(dots->clouds() == 0 && pan->clouds() == 0 && !pan->hidden(), "stopped: both stereo pictures are empty");
+    size_t least = 1e6, leastPan = 1e6;
+    for (int i = 0; i < 60; ++i) {
+      line(i % 3 == 0, 0.8f, 0.5f, i);
+      now += 1 / 30.0; app.draw(surf->getCanvas(), W, H, 1, now);
+      least = std::min(least, newest(dots)); leastPan = std::min(leastPan, newest(pan));
+    }
+    check(least >= 60 && leastPan >= 40, "no blank frame between two stereo pictures (" + std::to_string(least) + " and " + std::to_string(leastPan) + " dots at least)");
+    check(dots->clouds() == 7 && pan->clouds() == 7, "the last pictures stay as an afterglow");
+    check(newest(dots) <= 64 * 4, "the afterglow stays cheap (" + std::to_string(newest(dots)) + " dots)");
+    shot("mixer-pan-scopes");
+    line(false, 0, 0, 0);
+    settle(1);
+    check(dots->clouds() == 0 && pan->clouds() == 0, "after the sound the afterglow fades out");
+    int n = 0;
+    for (int i = 0; i < 30; ++i) n += frame();
+    check(n == 0, "and the Mixer rests (" + std::to_string(n) + " frames)");
+    M->opts.panKind = 2;
+    M->optsChanged();
+    check(pan->hidden() , "a pan dial has no stereo picture");
+    M->opts.panKind = 1;
+    M->optsChanged();
+    app.key({true, false, Key::Space, 0});
+    for (int i = 0; i < 90; ++i) frame();
+    shot("mixer-stereo-playing");
+    auto cost = [&] { std::vector<double> v; for (int i = 0; i < 180; ++i) { now += 1 / 60.0; auto t0 = clk::now(); app.draw(surf->getCanvas(), W, H, 1, now); v.push_back(std::chrono::duration<double, std::milli>(clk::now() - t0).count()); } double s = 0; for (double x : v) s += x; return s / (double)v.size(); };
+    const double with = cost();
+    ui::MeterView::maxGhosts = 0;
+    for (auto* q : M->strips()) q->panScope()->setHidden(true);
+    const double without = cost();
+    ui::MeterView::maxGhosts = 6;
+    M->optsChanged();
+    std::printf("stereo pictures: %.2f ms a frame with afterglow and pan screens, %.2f ms without\n", with, without);
+    app.key({true, false, Key::Space, 0});
+    settle(1);
+  }
+  s0 = M->strips()[0];
   M->opts.pic = 1;
   M->optsChanged();
 

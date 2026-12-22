@@ -137,6 +137,7 @@ class MixerStrip : public View {
   SkRect peakRect() const { return fPeak; }
   SkRect truePeakRect() const { return fTruePk; }
   SkRect targetRect() const { return fTarget; }
+  MeterView* panScope() const { return fPanScope; }
   bool flashing() const { return fFlashT > 0; }
   float truePeak() const { return fTpMax; }  // the highest since its reset (linear)
   SkRect clipRect() const;  // the Master's clip light
@@ -162,6 +163,7 @@ class MixerStrip : public View {
   SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fValue, fLoud, fPic, fPeak, fNum, fTruePk, fTarget, fStereo;
   float fTpMax = 0;
   double fFlashT = 0;       // since when it flashes red (it clipped), 0 = not
+  float fPanPk = 0;         // the pan box's stereoscope: the recent peak it is scaled to
   float fBal = -9;          // where the sound really sits, -1..1 (-9 = silence)
   int panKind() const;
   void paintPan(SkCanvas* c, const Ctx& x);
@@ -170,7 +172,7 @@ class MixerStrip : public View {
   int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
   SkRect fLevels{0, 0, 0, 0};                     // where a design draws the two levels
   std::string fInst;                              // the instrument's type (chip), "" = none
-  MeterView *fMeter = nullptr, *fScope = nullptr, *fRed = nullptr;
+  MeterView *fMeter = nullptr, *fScope = nullptr, *fPanScope = nullptr, *fRed = nullptr;
   HistoryView* fHist = nullptr;
   PicView* fPicView = nullptr;
   float fHitAvg = 0;                         // the wave's hits: the level lately, columns since the last hit

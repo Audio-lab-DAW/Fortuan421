@@ -231,6 +231,7 @@ class ThalEngine : public Engine {
         Meter::Col c{ln.t[5 * i], ln.t[5 * i + 1], {}};
         auto sc = ln.scope.find((int)i);
         if (sc != ln.scope.end()) c.scope = std::move(sc->second);
+        if (scopesOn) fHold.fill(ids[i], c.l, c.r, c.scope);
         m.l = std::max(m.l, c.l);
         m.r = std::max(m.r, c.r);
         m.cols.push_back(std::move(c));
@@ -252,6 +253,17 @@ class ThalEngine : public Engine {
           if (it == m.watched.end()) m.watched.push_back({id, std::move(v)});
           else it->second.insert(it->second.end(), v.begin(), v.end());
         }
+      }
+      if (const size_t n = m.pcm.size() / 2; scopesOn && n) {  // the Master's stereo picture: its newest 256 samples, scaled to their peak
+        const size_t k = std::min<size_t>(n, 256);
+        const int16_t* s = m.pcm.data() + 2 * (n - k);
+        int pk = 0;
+        for (size_t i = 0; i < 2 * k; ++i) pk = std::max(pk, std::abs((int)s[i]));
+        if (pk > 3) for (size_t i = 0; i < 2 * k; ++i) m.scope.push_back((int8_t)(s[i] * 127 / pk));
+      }
+      if (scopesOn) {
+        fHold.fill("@master", m.l, m.r, m.scope);
+        for (Meter::Col& c : m.cols) c.scope = m.scope;
       }
       out.push_back({"@master", m});
     }
@@ -288,6 +300,7 @@ class ThalEngine : public Engine {
   void scopes(bool on) override {
     if (on == scopesOn) return;
     scopesOn = on;
+    fHold.clear();
     fPcmOn = on;
     post([on] { thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}"); });
   }
@@ -691,6 +704,7 @@ class ThalEngine : public Engine {
   std::atomic<double> fProgress{0};
   std::atomic<bool> fLoading{false};
   std::atomic<bool> fWantsReload{false};
+  ScopeHold fHold;                 // UI thread
   std::atomic<bool> fPcmOn{true};  // scopesOn for the engine's writer thread
   bool fOpen = false;
   std::mutex fM;

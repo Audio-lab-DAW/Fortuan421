@@ -297,6 +297,24 @@ class Engine {
 };
 
 std::unique_ptr<Engine> makeSimEngine();
+// 421Thalamus measures a channel's levels more often than its stereo picture, so many meter lines carry no picture. An empty
+// one means silence to every view, and the pictures blinked. This gives those lines the channel's last picture again, as long
+// as it sounds and for at most kLines lines.
+class ScopeHold {
+ public:
+  static constexpr int kLines = 15;
+  void fill(const std::string& id, float l, float r, std::vector<int8_t>& scope) {
+    Last& k = fLast[id];
+    if (!scope.empty()) { k.scope = scope; k.age = 0; }
+    else if (std::max(l, r) < 1e-4f || ++k.age > kLines) k.scope.clear();
+    else scope = k.scope;
+  }
+  void clear() { fLast.clear(); }
+ private:
+  struct Last { std::vector<int8_t> scope; int age = 0; };
+  std::unordered_map<std::string, Last> fLast;
+};
+
 // tests: the test clock makes up meters (and scopes) for every track while it plays
 void setSimMeters(bool on);
 void setSimTakeSeconds(double s);  // the length of the test clock's recorded takes (1 s)

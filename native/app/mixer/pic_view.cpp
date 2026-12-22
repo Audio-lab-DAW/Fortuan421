@@ -83,7 +83,7 @@ void PicView::push(float l, float r, const std::vector<int8_t>& sc) {
   fPrev = std::max(pk, fPrev * .8f);
   fL = l;
   fR = r;
-  if (fKind != Levels) fScope = sc;
+  if (fKind != Levels && sc != fScope) { fScope = sc; fNew = true; }
   fPushed = window() ? now() : 0;
   if (!fMoving && window()) { fMoving = true; fLast = now(); animate(); }
 }
@@ -134,7 +134,7 @@ void PicView::step(float dt) {
     return;
   }
   if (fKind == Stereo) {
-    constexpr size_t kTrail = 9;
+    const size_t keep = fLook.trail ? 9 : 5;  // without trails a short afterglow: single pictures flicker
     if (pk <= 0) {
       if (!fDots.empty()) fDots.pop_back();
       return;
@@ -160,8 +160,10 @@ void PicView::step(float dt) {
       }
       ds.push_back(d);
     }
-    fDots.insert(fDots.begin(), std::move(ds));
-    if (fDots.size() > (fLook.trail ? kTrail : 1)) fDots.resize(fLook.trail ? kTrail : 1);
+    if (fNew || fDots.empty()) fDots.insert(fDots.begin(), std::move(ds));
+    else fDots.front() = std::move(ds);  // the same picture again: no step in the trail
+    fNew = false;
+    if (fDots.size() > keep) fDots.resize(keep);
     const float e = std::min(1.f, dt * 5), cc = sl * sr > 1e-9 ? (float)(sc / std::sqrt(sl * sr)) : 0;
     fCorr += (cc - fCorr) * e;
     fBal += ((sl + sr > 1e-9 ? (float)((sr - sl) / (sr + sl)) : 0) - fBal) * e;
@@ -379,7 +381,7 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
       pts[std::min(kSteps - 1, (int)(d.v * kSteps))].push_back({cx + std::clamp(d.x, -1.f, 1.f) * R, cy - std::clamp(d.y, -1.f, 1.f) * R});
     for (int k = 0; k < kSteps; ++k) {
       if (pts[k].empty()) continue;
-      SkPaint p = fill(withAlpha(s == PicScheme::Default ? x.th.accent : picColor(s, (k + .5f) / kSteps, fLook.track, b3), .7f * std::pow(.72f, (float)i)));
+      SkPaint p = fill(withAlpha(s == PicScheme::Default ? x.th.accent : picColor(s, (k + .5f) / kSteps, fLook.track, b3), .7f * std::pow(fLook.trail ? .72f : .55f, (float)i)));
       p.setStrokeWidth(1.5f);
       c->drawPoints(SkCanvas::kPoints_PointMode, {pts[k].data(), pts[k].size()}, p);
     }
