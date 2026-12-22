@@ -58,6 +58,13 @@ uint32_t modsOf(NSEventModifierFlags f) {
   return m;
 }
 
+// the key's place on the keyboard (fn::KeyEvent::pos)
+static uint8_t posOf(NSEvent* e) {
+  static const uint8_t code[46] = {50, 18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33, 30,
+                                   0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44};
+  for (int i = 0; i < 46; ++i) if (code[i] == e.keyCode) return (uint8_t)(i + 1);
+  return 0;
+}
 fn::Key keyOf(NSEvent* e) {
   switch (e.keyCode) {  // Carbon virtual key codes (kVK_*)
     case 53: return fn::Key::Escape;
@@ -85,6 +92,7 @@ fn::Key keyOf(NSEvent* e) {
   if (ch == '+' || ch == '=') return fn::Key::Plus;
   if (ch == '-') return fn::Key::Minus;
   if (ch == ',') return fn::Key::Comma;
+  if (ch == '`') return fn::Key::Grave;
   if (ch == '/' || ch == '?') return fn::Key::Slash;
   return ch < 128 ? fn::letterKey((char)ch) : fn::Key::Unknown;
 }
@@ -178,6 +186,7 @@ class MacWindow : public fn::Host {
     made = [[NSCursor alloc] initWithImage:img hotSpot:NSMakePoint(hx, hy)];
     return made;
   }
+  void wakeFromThread() override;
   void setClipboardText(const std::string& s) override {
     NSPasteboard* pb = NSPasteboard.generalPasteboard;
     [pb clearContents];
@@ -240,6 +249,10 @@ class MacWindow : public fn::Host {
   std::string appPath() override { return installed ? std::string(NSBundle.mainBundle.bundlePath.UTF8String) : std::string(); }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "Metal"; }
+  int systemDark() override {
+    NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
+    return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;
+  }
   double displayHz() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
     if (@available(macOS 12.0, *)) return (double)s.maximumFramesPerSecond;
@@ -373,6 +386,10 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
   [super viewDidChangeBackingProperties];
   if (_host) _host->updateDrawableSize();
 }
+- (void)viewDidChangeEffectiveAppearance {  // the Mac went light or dark
+  [super viewDidChangeEffectiveAppearance];
+  if (_host && _host->core) _host->core->systemLookChanged();
+}
 - (void)setFrameSize:(NSSize)s {
   [super setFrameSize:s];
   if (_host) {
@@ -437,12 +454,16 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 
 // ---- keyboard and text input ----
 - (void)keyDown:(NSEvent*)e {
-  if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags)});
+  _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
+  if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e)});
   if (!(e.modifierFlags & NSEventModifierFlagCommand)) [self interpretKeyEvents:@[ e ]];
 }
-- (void)flagsChanged:(NSEvent*)e { _host->core->modifiers(modsOf(e.modifierFlags)); }
+- (void)flagsChanged:(NSEvent*)e {
+  _host->core->modifiers(modsOf(e.modifierFlags));
+  _host->core->capsLock((e.modifierFlags & NSEventModifierFlagCapsLock) != 0);
+}
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:_host->cursor]; }  // AppKit sets it again after a menu or a window switch
-- (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags)}); }
+- (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags), posOf(e)}); }
 - (void)doCommandBySelector:(SEL)s { /* arrows, delete etc. already went to the core as keys */ }
 - (void)insertText:(id)s replacementRange:(NSRange)r {
   NSString* str = [s isKindOfClass:NSAttributedString.class] ? [s string] : s;
@@ -486,6 +507,11 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 
 // ---------------------------------------------------------------------------------------------------------------
 void MacWindow::requestFrame() { [view startClock]; }
+void MacWindow::wakeFromThread() {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (core) core->engineReady();
+  });
+}
 
 void MacWindow::updateDrawableSize() {
   if (!layer || !window) return;
@@ -619,7 +645,11 @@ void MacWindow::render(double now) {
 - (void)windowDidMiniaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
 - (void)windowDidDeminiaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
 - (void)applicationDidResignActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
-- (void)applicationDidBecomeActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
+- (void)applicationDidBecomeActive:(NSNotification*)n {
+  if (!_main || !_main->core) return;
+  _main->core->appShown(true);
+  _main->core->capsLock((NSEvent.modifierFlags & NSEventModifierFlagCapsLock) != 0);  // it may have changed in another app
+}
 @end
 
 static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& menus) {

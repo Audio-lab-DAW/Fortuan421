@@ -129,6 +129,67 @@ f2 = E.cmd(timeout=120, cmd="bounce", out=ob, **{"from": 0}, to=4, tail=0)
 pk_one = max(abs(v) for v in wav_floats(ob)) if f2.get("ok") else -1
 check(f1.get("ok") and f2.get("ok") and pk_all == 0 and pk_one > 0.01, "a bypassed instrument plays nothing, the one switched back on plays", {"allBypassed": pk_all, "oneOn": pk_one})
 E.cmd(cmd="project", path=sp)
+# task W1-E: the measuring export ("measure": every track's level, loudness and spectrum from one pass, dsp/al_mixmeasure.h),
+# and the background mode ("bg") that steps aside for Play, a key and a project load
+def read_measure(path):
+    d = open(path, "rb").read(); at = [8]
+    assert d[:8] == b"FNMIXM02"
+    def take(fmt):
+        v = struct.unpack_from("<" + fmt, d, at[0]); at[0] += struct.calcsize("<" + fmt); return v
+    def text(): n = take("Q")[0]; at[0] += n; return d[at[0] - n:at[0]].decode()
+    def vec(c): n = take("Q")[0]; return take("%d%s" % (n, c))
+    r = {"seconds": take("d")[0], "rate": take("d")[0], "tracks": {}}
+    for _ in range(take("Q")[0]):
+        t = {"id": text(), "slots": []}
+        for _ in range(take("Q")[0]): t["slots"].append((text(), text(), take("f")[0], take("d")[0]))
+        for k, c in (("peak", "f"), ("out", "f"), ("pow", "f"), ("powOut", "f"), ("mid", "f"), ("side", "f"), ("low", "h")): t[k] = vec(c)
+        t["lowRate"] = take("d")[0]; t["wave"] = vec("h"); t["waveRate"] = take("d")[0]; r["tracks"][t["id"]] = t
+    assert at[0] == len(d)
+    return r
+def answer_of(cmd, secs):
+    deadline = time.time() + secs
+    while time.time() < deadline:
+        with E.cv:
+            for q in E.answers:
+                if q.get("re") == cmd: E.answers.remove(q); return q
+        time.sleep(0.01)
+    return None
+E.cmd(cmd="stop"); time.sleep(0.2)
+om = os.path.join(out, "m.mixm")
+m = E.cmd(timeout=120, cmd="bounce", measure=om, to=BEATS, tail=TAIL)
+M = read_measure(om) if m.get("ok") else {"tracks": {}}
+ids = [n["id"] for n in scene["nodes"]]
+check(m.get("ok") and sorted(M["tracks"]) == sorted(ids + ["@master"]) and abs(M["seconds"] - N / 48000) < 1e-3, "a measuring pass notes every track and the master", {k: m.get(k) for k in ("ok", "error", "realtime")})
+mt = M["tracks"].get("@master", {"out": [0], "mid": []})
+check(abs(max(mt["out"]) - max(abs(v) for v in x)) < 1e-6, "the measured mix peaks where the exported file peaks", {"measured": max(mt["out"]), "file": max(abs(v) for v in x)})
+okS = all([s[1] for s in M["tracks"][n["id"]]["slots"]][1:len(n.get("fx", [])) + 1] == [f["type"] for f in n.get("fx", []) if f["type"] != "nosuchdevice"] for n in scene["nodes"]) if m.get("ok") else False
+check(okS and all(abs(max(t["peak"], default=0) - t["slots"][-1][2]) < 1e-5 for i, t in M["tracks"].items() if i != "@master"), "the level after every device; the last one is the track's level before its fader")
+bands = len(mt["mid"]) // 40
+pw = sum(10 ** (v / 10) for v in list(mt["mid"]) + list(mt.get("side", []))) / max(1, bands); fl = x[:2 * 48000 * bands // 4]
+rms = sum(v * v for v in fl) / max(1, len(fl))
+check(bands >= 4 and 0.5 < pw / max(1e-12, rms) < 1.6, "the bands add up to the mix's power", {"bands": pw, "file": rms})
+E.cmd(cmd="play", beat=0); time.sleep(0.2)
+bz = E.cmd(cmd="bounce", measure=om, bg=True, to=BEATS)
+check(not bz.get("ok") and bz.get("busy") and E.cmd(cmd="status").get("playing"), "a background measurement is refused while the song plays, which plays on", bz)
+# fair compare: one device of the playing song is listened to
+wn = next(n for n in scene["nodes"] if any(f["type"] != "nosuchdevice" for f in n.get("fx", [])) and any(s[3] > 1e-6 for s in M["tracks"][n["id"]]["slots"]))
+wi = next(i for i, f in enumerate(wn["fx"]) if f["type"] != "nosuchdevice")
+E.cmd(cmd="play", beat=0); w0 = E.cmd(cmd="devwatch", n=wn["id"], i=wi, on=True); time.sleep(1); w1 = E.cmd(cmd="devwatch", n=wn["id"], i=wi, on=False); w2 = E.cmd(cmd="devwatch", n=wn["id"], i=wi, on=False)
+check(w0.get("ok") and w1.get("ok") and w1["in"] > 0 and w1["out"] > 0 and not w2.get("ok") and E.cmd(cmd="status").get("playing"), "one device of the playing song is heard, going in and coming out", [w1, w2])
+check(not E.cmd(cmd="devwatch", n=wn["id"], i=99, on=True).get("ok") and not E.cmd(cmd="devwatch", n="nobody", i=0, on=True).get("ok"), "a device that is not there is refused")
+E.cmd(cmd="stop"); time.sleep(0.3)
+def background(what, act):
+    ol = os.path.join(out, "bg.mixm")
+    E.p.stdin.write(json.dumps({"cmd": "bounce", "measure": ol, "bg": True, "to": 20000}) + "\n"); E.p.stdin.flush(); time.sleep(0.5)
+    on = E.cmd(cmd="status").get("exporting"); t0 = time.time(); r = act(); ms = (time.time() - t0) * 1000; q = answer_of("bounce", 5)
+    check(on and r.get("ok") and q and q.get("cancelled") and not os.path.exists(ol) and ms < 1500, "a background measurement gives way to " + what, {"ms": round(ms, 1), "answer": q, "got": r.get("error")})
+background("Play", lambda: E.cmd(cmd="play", beat=0)); E.cmd(cmd="stop"); time.sleep(0.3)
+background("a project load", lambda: E.cmd(cmd="project", path=sp))
+background("a key", lambda: E.cmd(cmd="live", n=scene["nodes"][0]["id"], t="on", p=60, v=0.8, req=901))
+E.cmd(cmd="project", path=sp); time.sleep(3.1)
+E.p.stdin.write(json.dumps({"cmd": "bounce", "measure": om, "bg": True, "to": 20000}) + "\n"); E.p.stdin.flush(); time.sleep(0.5)
+q1 = E.cmd(timeout=60, cmd="bounce", out=o2, to=BEATS, tail=TAIL); q2 = q1 if q1.get("ok") else answer_of("bounce", 60)
+check((q1.get("cancelled") or q1.get("ok")) and q2 and q2.get("ok") and open(o1, "rb").read() == open(o2, "rb").read(), "an export takes over from a background measurement, and is the same file", [q1.get("cancelled"), q2 and q2.get("ok")])
 # the speed (the cloud's machine, not the Mac)
 check(a.get("realtime", 0) > 1, "faster than real time", {"realtime": a.get("realtime"), "renderMs": a.get("renderMs")})
 E.cmd(cmd="quit")

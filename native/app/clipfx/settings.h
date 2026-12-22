@@ -24,9 +24,9 @@ struct FxSpec {
 struct SlicePad { int i = 0; bool r = false, m = false; int x = 1; double st = 0, g = 0; };  // source slice, reverse, mute, stutter, semitones, dB
 struct SliceSet {
   bool on = false;
-  std::string by = "hits";  // hits | grid | bars
+  std::string by = "hits";  // hits | grid | bars | equal (n equal parts)
   double gr = 1;            // grid size, beats
-  int n = 1;                // bars per slice
+  int n = 1;                // bars per slice, or how many equal parts
   std::vector<SlicePad> p;  // play order
   int seed = 1;
   double amt = 0;

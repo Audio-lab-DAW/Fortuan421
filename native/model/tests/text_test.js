@@ -2,7 +2,7 @@
 // Usage: node native/model/tests/text_test.js ALMODEL [--numbers N] [--seed S]
 // Cases: N random doubles (bit patterns incl. denormals, powers of ten near 1e-7 and 1e21, integers up to 2^53) written
 // in several forms; key-order, string-escape and lone-surrogate cases; the three reference songs, the pieces of
-// desktop/native/pf-thumb/test/big50.421 and the JSON of tools/test-songs/Fractals_remake.audiolab.
+// native/pf-thumb/test/big50.421 and the JSON of tools/test-songs/Fractals_remake.audiolab.
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), zlib = require('zlib'), cp = require('child_process');
 const args = process.argv.slice(2);
@@ -55,7 +55,7 @@ for (const n of ['fractals', 'psytrance', 'shrine'])
 }
 {
   // a minimal ZIP reader: the central directory, then each entry (stored or deflate)
-  const z = fs.readFileSync(path.join(root, 'desktop/native/pf-thumb/test/big50.421'));
+  const z = fs.readFileSync(path.join(root, 'native/pf-thumb/test/big50.421'));
   let eocd = z.length - 22; while (z.readUInt32LE(eocd) !== 0x06054b50) eocd--;
   let n = z.readUInt16LE(eocd + 10), off = z.readUInt32LE(eocd + 16), count = 0;
   for (let i = 0; i < n; i++) {

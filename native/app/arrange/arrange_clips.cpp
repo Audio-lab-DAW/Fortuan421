@@ -1,20 +1,20 @@
 // Fortuan Native (task NUI stage 11): the arrange screen's view modes (Arrangement / Clips / Live), the loop dock and
 // the Latency switch. The views themselves are in clips/clips.cpp; this file only wires them to the screen.
 #include "arrange/arrange.h"
+#include "arrange/audio_bar.h"
 
 #include <algorithm>
+
+#include "pianoroll/piano_roll.h"
 
 namespace fn::ui {
 
 void ArrangeScreen::layoutMode() {
-  const bool arr = fMode == Mode::Arrangement;
-  fLeftV->setHidden(!arr);
-  fLineV->setHidden(!arr);
-  fRightV->setHidden(!arr);
-  const bool dockOn = arr && fDockOn;
-  fDock->setHidden(!dockOn);
-  if (dockOn) fDock->width(fDock->wantedWidth());
-  fClipsV->setHidden(fMode != Mode::Clips);
+  const bool grid = fMode == Mode::Clips;
+  fLeftV->setHidden(grid);
+  fLineV->setHidden(grid);
+  fRightV->setHidden(grid);
+  fClipsV->setHidden(!grid);
   fLive->setHidden(fMode != Mode::Live);
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
   fDockBtn->setOn(fDockOn);
@@ -24,19 +24,35 @@ void ArrangeScreen::layoutMode() {
 
 void ArrangeScreen::setMode(Mode m) {
   if (m == fMode) return;
-  if (fMode == Mode::Live) fLive->deactivate();
+  const bool live = m == Mode::Live || fMode == Mode::Live;
+  if (fAudioBar) fAudioBar->close();
+  if (inClip) inClip->close();
   fMode = m;
   layoutMode();
-  if (m == Mode::Live) fLive->activate();
+  if (live && fSong) edited(true);  // the page's clips take the place of the song's, or the other way round
   if (m == Mode::Clips) fClipsV->refresh();
-  if (m == Mode::Arrangement) { viewChanged(); }
+  if (m != Mode::Clips) viewChanged();
   fTimeline->invalidate();   // Latency Auto follows the view
 }
 
 void ArrangeScreen::setDock(bool on) {
-  fDockOn = on;
-  layoutMode();
-  if (on) { fDock->dataChanged(); viewChanged(); }
+  if (!fSong) return;
+  if (on && fMode != Mode::Arrangement) setMode(Mode::Arrangement);
+  fV.x0 = on ? dock()->openBeat() : std::max(0.0, fV.x0);
+  if (!on) fV.y0 = std::max(0.f, fV.y0);
+  viewChanged();
+}
+
+void ArrangeScreen::setGridStyle(bool left, const std::string& id) {
+  const auto& all = left ? LoopDock::dockStyles() : LoopDock::rightStyles();
+  if (std::none_of(all.begin(), all.end(), [&](const LoopDock::Style& s) { return id == s.id; })) return;
+  std::string& now = left ? dock()->gridL : dock()->gridR;
+  if (now == id) return;
+  now = id;
+  if (!left) snapOpt.outside = id;
+  fTimeline->invalidate();
+  fRuler->invalidate();
+  if (onPref) onPref(left ? "arrange.gridDock" : "arrange.gridAfter", id);
 }
 
 void ArrangeScreen::setLatency(int m) {
@@ -56,15 +72,27 @@ void ArrangeScreen::toSlot(const std::string& clipId) {
     if (!song::Session::isDock(s) && !fSong->ses.slot(track, s.id)) { scene = s.id; break; }
   if (scene.empty()) scene = fSong->addScene("");
   if (scene.empty() || !fSong->slotFromClip(clipId, scene, false)) return;
-  edited(false);
+  hEdited(false);
   if (window()) window()->notify("Copied to the Clips view", 0);
 }
 
 void ArrangeScreen::toDock(const std::string& clipId) {
   if (!fSong || fSong->dockClip(clipId).empty()) return;
+  dock()->showPage(false);
   setDock(true);
-  edited(false);
+  hEdited(false);
   if (window()) window()->notify("Parked in the loop dock", 0);
+}
+
+bool ArrangeScreen::hEditSlot(const std::string& track, const std::string& scene) {
+  const song::SlotClip* c = fSong ? fSong->ses.slot(track, scene) : nullptr;
+  if (!c) return false;
+  if (!c->midi) {
+    if (window()) window()->notify("Audio clips are edited in the arrangement: place the clip, edit it, then capture it back.", 0);
+    return false;
+  }
+  selectTrack(fSong->trackIndex(track));
+  return fPiano->openClip(c->id);
 }
 
 }  // namespace fn::ui

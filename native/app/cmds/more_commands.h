@@ -4,9 +4,11 @@
 // (time edits, groups, metronome click, tap tempo, MIDI import, settings and theme files). Ids stay the page's.
 // A command whose feature is not in the native app yet is NOT registered (no empty entries): see docs/native-ui/last-gaps.md.
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
+#include "edits.h"
 #include "song/tempo.h"
 #include "value.h"
 
@@ -23,8 +25,12 @@ const std::vector<std::string>& moreCommandIds();
 
 // helpers the tests call directly
 // a new track with instrument `type` (catalog id) after the selected track; returns its index (-1 = unknown type)
-int addInstrumentTrack(AppCore& app, const std::string& type);
+// `more` completes the track before it goes into the song (name, clips), so it stays one undo step
+int addInstrumentTrack(AppCore& app, const std::string& type, const char* label = "Add an instrument track", const std::function<void(fm::Value&)>& more = {});
 int addInstrumentTrack(AppCore& app, const std::string& type, const fm::Value& inst);  // with these settings (a preset)
+// new tracks under all others, outside any group (the menu under the last track)
+int addAudioTrackAtEnd(AppCore& app);
+int addInstrumentTrackAtEnd(AppCore& app, const std::string& type);
 // effect `type` at the end of track t's chain; false = unknown type or not a track that takes effects
 bool addEffect(AppCore& app, int track, const std::string& type);
 // the metronome click list for the engine's 'click' command: beats 0..end, accent on each bar (4/4)

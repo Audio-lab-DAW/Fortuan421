@@ -10,6 +10,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -62,8 +63,16 @@ int setParam(uint64_t gen, int handle, double base, double raw = 0, bool hasRaw 
 // empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.
 // Returns the sound's id (0 = refused). Any thread; never waits on the command lock (the hand-over is lock-free).
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain = 0.8f);
+// The reference track: it plays before the listening stage in place of the mix, which keeps running (np_reference.h). Play:
+// from `at` seconds, the one before stops; L null = stop. Level: which of the two is heard, and the reference's gain.
+void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at);
+void referenceLevel(bool on, float gain);
 void previewStop();          // every preview fades out
 bool previewPlaying();
+// task NTE: what the microphone heard since the last call ({"cmd":"hear"} switches it on), mono, in blocks with the song beat
+// that was heard when each block's first sample came in (NAN while the song stands still). One reader; never waits.
+struct HearBlock { int frames = 0; double beat = 0; };
+double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks);   // appends; returns the input's rate
 // task NGP8: MIDI clock and time code out, timed to the sample the device plays (np_sync.h). syncDrain hands over the messages
 // made since the last call (UI thread or a MIDI thread): ns = steady-clock time the message's sample leaves for the device.
 struct SyncEvent { int64_t ns = 0; std::vector<unsigned char> bytes; };
@@ -78,6 +87,11 @@ struct Position {
     double framesPerBeat = 0;
 };
 Position position();        // atomics only: any thread, any time
+// The song beat that was heard at steady-clock time ns (the way out to the speakers taken off, as for a take): where a note
+// played then belongs. Before a loop's wrap is taken into account it may lie before the loop start by the output's latency;
+// NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).
+double heardBeat(long long ns);
+void latencyRefresh();
 
 // How much time making the sound takes, as running totals (compare two readings): the device's thread (renderNs for
 // `frames` frames at `rate`) and the playback path's own thread when it runs (aheadNs for aheadFrames). The device's totals

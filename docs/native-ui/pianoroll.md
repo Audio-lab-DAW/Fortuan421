@@ -100,3 +100,39 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - Slice cuts where the line crosses the middle of each note (`PrCanvas::cutsOf`, `pr::cutNotes`), Shift-drag copies, a right-drag draws a selection box, a right-click on a note opens the menu.
 - Nudge: a grid step, a fine step, to the next / previous grid line. Quantize note ends. Select notes with the same pitch.
 - Wheel up zooms in (it was the other way round), pinch as before.
+
+## The second bar row (restore part G2, 22 Dec 2026)
+- `pianoroll/feel.*` (pure maths: groove pool, humanize, chords of a key, chance / ratchet / condition, slide and pressure shapes, controller names and drawing) and `pianoroll/feel_windows.cpp` (the windows and the buttons, docked and inside a clip).
+- Timing, Length and Shape menus, Chord stamp, Scale lock, Live quantize (clip `lq`, its amount is also the Quantize window's strength), Feel (Quantize, Groove pool, Humanize, Chords; heard at once, Revert), Chance (`ch`, `rt`, `cd`), Slide (`nex`), Generate, Sing.
+- Controller lanes (clip `cc`): the name at the right of the lane opens the list; drag draws, right-drag erases. The lane's top edge and the window's top edge change the height; a double-click on the window's edge gives it the devices panel's height.
+- Live edits: `PianoRoll::commitLive` writes at most every 0.15 s while a slider moves and is one undo step. `ValueView::onDone` tells when a slider is let go.
+
+## Keyboard piano window (restore part G3, 22 Dec 2026)
+- `keyboard/key_piano.*`: the old app's keyboard piano (its tasks KBR, KBS, KQP). The transport's keyboard button (`view.keyboard`) turns it on; it plays the armed track, or the selected one, with no clip open. Piano (1 to 5 rows), QWERTY, Pads, scale lock, chords, octave, compact, see-through, hide, power switch. State in Prefs `keyboard.state`.
+- `AppCore::key` gives it every key before the shortcuts, except while a view is `typing()` or a dialog is open. Keys count by place (`KeyEvent::pos`, filled by the Mac, Windows and web layers), so AZERTY plays the same shape.
+- With the piano off the letters stay shortcuts, also when a track is armed (the old app played notes then; here R and L must work after arming). Every note also goes to `midiwin::hub()` (Capture).
+- The note editor's own Keys button (A W S E D ...) is unchanged; while the window is on, the window gets the keys first.
+
+## Sing window (restore part G4, 22 Dec 2026)
+- `pianoroll/sing.*` (no drawing): microphone samples in, notes out. Pitch tracker and live note finder are the engine's (`instruments/sing_front.h`); chords on the sung note, beatbox hits (three features, Teach), Measure for the gate, writing with quantize / minimum length / octave, and the whole take decoded again with look-ahead when Record stops (`singTake`), which is what the clip keeps.
+- `pianoroll/sing_window.cpp`: the window (Notes / Chords / Drums, Listen, Record, the pitch picture, settings). It ticks only while the microphone is on. A take is one undo step; when the song loops, each round is written so the next one plays it. "From a file…" is the command `note.sing`.
+- Microphone: engine command `{"cmd":"hear","on":true,"uid":..}` and `thal::hearTake()` (`song::Engine::hear`, `hearTake`): a lock-free mono ring with the song's beat at each buffer's start, placed like a recorded take. Whoever closes the input must leave it open while `gHear.on`.
+- Tests: `singChecks()` and the window in `pianoroll_test`; the engine path in `play_test` (the null device's 440 Hz input).
+
+## Chord lane, Chords window, Follow (restore part G5, 22 Dec 2026)
+- `pianoroll/chord_lane.*` (pure): place, split, repeat, fill, degrees, roman numerals, colours, chords as notes. `pianoroll/chord_window.cpp`: the menus of a chord and of the lane, the Chords window (command `chord.track`), the Follow window (track menu > Follow the chord lane > All settings).
+- `ArrChordRow`: drag moves, edges resize, empty space draws, double-click adds or opens, right-click is the menu; Delete, arrows and 1 to 7 while it has the focus. A drag shows `fShow` and writes once on release.
+- Every edit goes through `PianoRoll::writeLane` (one undo step) and `chordLaneChanged` (follow tracks are written again).
+- Follow (`t.chf`): `r` as text = the Follow window's patterns (`rh`), as a number = the quick menu's plain rhythm. `fit` keeps the written notes in the clip's `clnS`; Off puts them back (`leaveFollow`).
+- The lane is hidden by hand with `ArrangeScreen::chordRowOff`, else shown when the song has chords.
+- Chord Match (`midiwin/windows.cpp`): the right side edits the pad pressed last (`Hub::padSel`); `Hub::played` holds the chord last played on any keyboard, `detectChord` names it.
+
+## Velocity views, the wave ghost, small choices in the menus (restore part G7)
+
+- `pianoroll/wave_ghost.cpp`. Two buttons at the bottom left of the canvas (`PrCanvas::viewBtn`, `waveBtn`), as in the old app: how velocity is shown (`velView`: tabs as long as the notes, lines, stems, heat; `noteView`: plain, brightness, level line, heat colour) and the wave ghost (`waveMode`: off, behind the notes, behind each note, inside the notes; `waveAlpha`). A right-click on the Velocity button opens the first one too.
+- A press in the velocity lane takes the notes under the pointer (`velHits`: a note's start, or anywhere on its tab), selects them, and with selected ones among them changes only those.
+- The wave is one render of the clip alone (`Song::clipScene`: its instrument and note effects, no faders, no other effects), 0.45 s after the last change, only while the song stands and only when the scene differs from the last one. It is measured on a worker thread into 192 peaks a beat; the canvas draws it as one path when it paints anyway. A plug-in instrument is not rendered.
+- 421Thalamus: `"bg":true` on `bounce` (`BounceJob::background`). A background render is refused while the song plays and does not touch the output. Play, a reload, recording and a real export tell it to stop and never wait for it (`exportInWay`, `exporting` in `parts/state.inc`).
+- The notes menu uses the shared menu parts: headings and rows of small choices (grid, velocity set, fine step).
+- The notes menu has the clip menu's icon row (`rest::menuIcon`) for Duplicate, Mute and Delete.
+- Caps Lock: the platform calls `AppCore::capsLock(lit)` with every key and when the app comes to the front; `KeyPiano::active()` = the button or Caps Lock. It is not one of the modifier bits, because shortcuts match those exactly. The web preview does not report it.

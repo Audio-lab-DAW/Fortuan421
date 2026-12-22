@@ -10,6 +10,7 @@
 #include "devices/song_link.h"
 #include "edits.h"
 #include "json.h"
+#include "ctl/midi.h"
 #include "midiwin/midiwin.h"
 #include "mixer/mixer.h"
 #include "pianoroll/note_ops.h"
@@ -26,6 +27,12 @@ std::string low(std::string s) {
 }
 std::string str(const fm::Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
 }  // namespace
+
+// Chord Match's note pads use the Push's key when their set has none
+SongModel::SongModel(ui::ArrangeScreen& arr) : fArr(arr) {
+  midiwin::hub().cm.pushKey = [this] { return midiwin::PadKey{keyRoot(), scale()}; };
+}
+SongModel::~SongModel() { midiwin::hub().cm.pushKey = nullptr; }
 
 std::string SongModel::idOf(int i) {
   auto* s = fArr.song();
@@ -45,7 +52,7 @@ std::vector<CTrack> SongModel::tracks() {
     c.group = t.kind == "group";
     c.mute = t.mute;
     c.solo = t.solo;
-    c.arm = fArr.armTrack == t.id;
+    c.arm = fArr.armed(t.id);
     c.drum = c.inst && (str(s->trackValue((int)r.size()).get("inst").get("preset")) == "drums" ||
                         t.name.find("rum") != std::string::npos || t.name.find("Kit") != std::string::npos);
     r.push_back(c);
@@ -61,15 +68,14 @@ int SongModel::selectedTrack() {
 void SongModel::selectTrack(int i) {
   if (idOf(i).empty()) return;
   fArr.selectTrack(i);
+  fArr.showRow(i);
   fArr.headers()->invalidate();
 }
 
 void SongModel::setArm(int i, bool on) {
   const std::string id = idOf(i);
-  if (id.empty() || (fArr.armTrack == id) == on) return;
-  fArr.armTrack = on ? id : "";
-  fArr.syncLiveTracks();  // heard without the look-ahead
-  fArr.headers()->invalidate();
+  if (id.empty() || fArr.armed(id) == on) return;
+  fArr.arm(id, on);
 }
 void SongModel::newTrack() { run("track.newInstrument"); }
 void SongModel::setMute(int i, bool on) {
@@ -86,6 +92,13 @@ std::string SongModel::pid(const std::string& id) {
   if (id.rfind("hd:", 0) == 0) return "t:" + id.substr(3) + ":vol";
   if (id.rfind("hp:", 0) == 0) return "t:" + id.substr(3) + ":pan";
   return id;
+}
+
+std::vector<std::pair<std::string, std::string>> SongModel::returns() {
+  std::vector<std::pair<std::string, std::string>> r;
+  if (auto* s = fArr.song())
+    for (auto& t : s->tracks) if (t.kind == "return") r.push_back({t.id, t.name});
+  return r;
 }
 
 CParam SongModel::param(const std::string& id) {
@@ -188,8 +201,7 @@ void SongModel::note(int track, bool on, int pitch, float vel) {
   const std::string id = idOf(track);
   if (id.empty()) return;
   fArr.engine().live(id, on ? "on" : "off", pitch, vel);
-  if (on) midiwin::hub().noteOn(id, pitch, vel);  // Capture hears what is played
-  else midiwin::hub().noteOff(id, pitch);
+  fArr.played(id, pitch, vel, on, midiEventAge());  // Capture and Record hear it too
 }
 void SongModel::pressure(int track, int pitch, float v) {
   const std::string id = idOf(track);
@@ -479,6 +491,7 @@ void SongModel::browseAdd(int kind, const std::vector<int>& path) {
   if (p >= 0 && p < (int)d.presets.size()) st.apply(d, d.presets[(size_t)p]);
   if (d.inst) {
     if (app.addInstrument) app.addInstrument(d.type, dev::instValue(fm::Value(), st));
+    fArr.showRow(selectedTrack());
     return;
   }
   const int t = selectedTrack();

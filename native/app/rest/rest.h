@@ -29,7 +29,9 @@ const std::vector<std::string>& ids();  // every command id this part registers
 fm::Value snapB(const fm::Value& knobs);
 // A/B: morph to 0 or 100 (the engine morphs every knob toward b); false when no B is stored
 bool flipAB(fm::Value& knobs);
-// timing nudge: per track id the delay in frames the scene gives it (negatives make every other track wait)
+// plays the track ms later (negative: earlier) through its first Sample Delay, added at the start of the chain when there is none
+bool setTiming(fm::Value& track, double ms);
+// its timing: per track id the delay in frames the scene gives it (negatives make every other track wait)
 std::vector<std::pair<std::string, int>> nudgePlan(const fm::Value& song, double sr);
 // automation shapes over [a, b): fade in, fade out, swell, dip, hold (points in song beats, values 0..1)
 struct RangePt { double b, v; };
@@ -71,10 +73,20 @@ fm::Value rackMap(const std::string& devId, const std::string& devType, const st
 bool rackWrapTrack(AppCore& app, int track, int* moved);
 bool rackAddPreset(AppCore& app, int track, const fm::Value& preset);
 // task NGP8: the Pitch tool's notes (pitch_tool.cpp): c.cd.pe.n, seconds of the recording
-struct PeNote { double s = 0, e = 0, p = 60, d = 0, dr = 0, vb = 1, fm = 0, g = 0; };
+// s, e: where it was sung; p its pitch; d semitones up or down, dr drift taken out (0..1), vb vibrato (1 = as sung), fm formant,
+// g dB, t seconds later, k times as long, pl a drawn pitch line (points spread over the note, semitones from p + d, NaN = not drawn)
+struct PeNote {
+  double s = 0, e = 0, p = 60, d = 0, dr = 0, vb = 1, fm = 0, g = 0, t = 0, k = 1;
+  std::vector<double> pl;
+  double at(double sec) const { return s + t + (sec - s) * k; }     // where a second of the recording sounds now
+  double from(double sec) const { return s + (sec - s - t) / k; }   // and back
+};
 std::vector<PeNote> peNotes(const fm::Value& clip);
 bool peEdited(const PeNote& n);
 bool peActive(const fm::Value& clip);
+fm::Value peWithNotes(const fm::Value& clip, const std::vector<PeNote>& notes);
+// [source, output] anchors when notes were moved or stretched in time (empty = none were), for audio from second t0 of `len` seconds
+std::vector<std::pair<double, double>> peTimeMap(const std::vector<PeNote>& notes, double t0, double len, double sr);
 fm::Value peWithFound(const fm::Value& clip, const std::vector<PeNote>& found);
 fm::Value peSetShift(const fm::Value& clip, int note, double semitones);
 std::vector<PeNote> peFind(const std::vector<float>& mono, double sr);

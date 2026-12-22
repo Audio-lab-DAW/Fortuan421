@@ -1,7 +1,7 @@
 // Fortuan Native (task NUI stage 15): headless checks of analysis and AI.
 //   fortuan_native_ai_test --out DIR [--song F.421]
 // Stems (STFT, HTDemucs and RoFormer chunking with stand-in models, Quick), archives, SHA-256, sample listening
-// (similar, fits), mix analyser, Generate, Sing to notes, MIDI files, the assistant's conversation with a fake AI (Claude
+// (similar, fits), Generate, Sing to notes, MIDI files, the assistant's conversation with a fake AI (Claude
 // and OpenAI formats, tool calls, local answers), and screenshots of every screen. Optional, real model (not in CI):
 //   FN_ORT_LIB=/path/libonnxruntime.so FN_STEM_MODEL=/path/htdemucs_fp16weights.onnx FN_STEM_WAV=song.wav
 #include <chrono>
@@ -11,15 +11,19 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <set>
 #include <thread>
 
 #include "ai/ai.h"
+#include "ai/studio.h"
+#include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "miniz/miniz.h"
+#include "json.h"
 #include "platform/fontmgr.h"
 #include "song/song.h"
 
@@ -193,6 +197,242 @@ std::string makeTgz(const std::string& name, const std::string& body) {
   mz_free(c);
   return gz;
 }
+// ---- the production skills (ai/skills_*.cpp) on a made-up eight bar loop
+std::vector<GNote> hits(std::initializer_list<double> at, int bars, int pitch, double len = .25) {
+  std::vector<GNote> n;
+  for (int b = 0; b < bars; ++b) for (double x : at) n.push_back({b * 4 + x, len, pitch, .8});
+  return n;
+}
+Value loopSong(const Value& empty) {
+  Edit e(empty);
+  auto put = [&](const char* inst, const char* name, const std::vector<GNote>& n) {
+    const int t = e.addInstrument(inst, name);
+    e.addClip(t, 0, 32, name, n);
+    return t;
+  };
+  put("drums", "Kick", hits({0, 1, 2, 3}, 8, 36));
+  put("drums", "Snare", hits({1, 3}, 8, 38));
+  put("drums", "Hats", hits({.5, 1.5, 2.5, 3.5}, 8, 42));
+  put("bass", "Bass", hits({0, .75, 2, 2.5}, 8, 33, .5));
+  std::vector<GNote> pad;
+  for (int b = 0; b < 8; ++b) for (int p : (b % 2 ? std::vector<int>{53, 57, 60} : std::vector<int>{57, 60, 64})) pad.push_back({b * 4.0, 4, p, .7});
+  put("pad", "Pads", pad);
+  put("pluck", "Lead", hits({0, 1.5, 3}, 8, 76, .5));
+  put("saw", "Vocal", hits({0, 2}, 8, 69, 1.5));
+  e.addReturn("hall", "Reverb", {});
+  return e.build();
+}
+bool overlaps(const Value& song) {
+  const Edit e(song);
+  for (auto& t : e.tracks) {
+    std::vector<std::pair<double, double>> c;
+    for (auto& x : listOf(t.get("clips"))) c.push_back({numOf(x.get("start")), numOf(x.get("start")) + numOf(x.get("len"))});
+    std::sort(c.begin(), c.end());
+    for (size_t i = 1; i < c.size(); ++i) if (c[i].first < c[i - 1].second - 1e-6) return true;
+  }
+  return false;
+}
+void skillsTest(const std::string& dir, const std::string& out) {
+  Rig r(dir, out);
+  AiServices* ai = r.app->ai();
+  Assistant& a = ai->assistant;
+  check(r.app->newSong("empty"), "a new song for the skills");
+  r.settle();
+  song::Song* s = r.app->arrangement()->song();
+  s->restore(loopSong(s->store().root()), "Loop");
+  r.app->arrangement()->edited(true);
+  r.settle();
+  const Value start = s->store().root();
+  auto root = [&] { return s->store().root(); };
+  auto text = [](const Value& v) { return fm::json::toText(v); };
+  const std::string startText = text(start);
+  auto ask = [&](const std::string& t) { a.send(t); r.waitJobs(60); return a.messages().empty() ? std::string() : a.messages().back().text; };
+  auto reset = [&] { while (text(root()) != startText && r.app->arrangement()->undo()) {} a.clear(); };
+
+  // tools: one owner each, a good schema
+  std::set<std::string> names;
+  bool unique = true, shaped = true;
+  for (auto& k : ai->skills.list()) for (auto& t : k.tools) {
+    unique = unique && names.insert(t.name).second;
+    shaped = shaped && t.schema.get("type") == "object" && t.run && !t.description.empty() && t.name.size() <= 64;
+  }
+  check(unique && shaped && names.count("sidechain") && names.count("write_drums"), "every tool has one name and a schema (" + std::to_string(names.size()) + ")");
+
+  // every sentence of the lists: answered here, one undo step, no clip over another, and undo brings the song back
+  int lines = 0;
+  for (auto& k : ai->skills.list())
+    for (auto& m : k.menu) {
+      if (m.section == "Check") continue;  // measures; tested above
+      ++lines;
+      if (k.id == "listen" || k.id == "checks" || k.id == "fixit") {  // these listen first (what they hear and do: listen_test); here a test tone
+        const std::string was = text(root());
+        const size_t before = s->store().undoSteps().size();
+        r.app->arrangement()->selectTrack(0);
+        const std::string said = ask(m.phrase);
+        const size_t steps = s->store().undoSteps().size() - before;
+        std::string why;
+        if (said.find("Add an API key") != std::string::npos || said.find("no network") != std::string::npos) why += " not answered";
+        if (a.waiting() || said.find("…") == said.size() - 3) why += " never finished";
+        if (steps > 1) why += " " + std::to_string(steps) + " undo steps";
+        if (steps) a.undoLast();
+        if (text(root()) != was) why += " undo leaves something";
+        check(why.empty(), "\"" + m.phrase + "\"" + why + " -> " + said.substr(0, 160));
+        r.closeAll();
+        reset();
+        continue;
+      }
+      // transitions need a longer song than the loop, a B version needs a clip
+      if (m.section == "Transitions") {
+        Edit e(start);
+        for (size_t t = 0; t < e.tracks.size(); ++t) if (e.kind((int)t) != "return")
+          e.editClips((int)t, [](std::vector<Value>& c) {
+            if (c.empty()) return;
+            for (double at : {32.0, 64.0}) c.push_back(fm::objWith(fm::objWith(c[0], fm::key("start"), vNum(at)), fm::key("id"), vStr(textOf(c[0].get("id")) + std::to_string((int)at))));
+          });
+        s->restore(e.build(), "Longer");
+      }
+      const std::string was = text(root());
+      r.app->arrangement()->selectTrack(0);
+      if (m.section == "Variations") for (auto& t : s->tracks) if (t.name == "Lead") r.app->arrangement()->select({t.clips[0].id}, false);
+      const size_t before = s->store().undoSteps().size();
+      a.send(m.phrase);
+      const std::string said = a.messages().back().text;
+      const size_t steps = s->store().undoSteps().size() - before;
+      const bool local = said.find("Add an API key") == std::string::npos && said.find("no network") == std::string::npos;
+      const bool list = m.phrase.rfind("Ways", 0) == 0 || m.phrase.rfind("List", 0) == 0 || m.phrase.rfind("What", 0) == 0;
+      std::string why;
+      if (!local) why += " not answered";
+      if (steps != (list ? 0u : 1u)) why += " " + std::to_string(steps) + " undo steps";
+      if (overlaps(root())) why += " clips overlap";
+      if (a.canUndo() != (steps == 1)) why += " undo button wrong";
+      if (steps) { a.undoLast(); if (text(root()) != was) why += " undo leaves something"; }
+      check(why.empty(), "\"" + m.phrase + "\"" + why + " -> " + said.substr(0, 160));
+      if (std::getenv("FN_VERBOSE")) std::printf("  [%s / %s] %s\n    %s\n", m.tab.c_str(), m.section.c_str(), m.phrase.c_str(), said.c_str());
+      reset();
+    }
+  check(lines > 70, "the lists hold " + std::to_string(lines) + " sentences");
+
+  // questions never change the song
+  for (const char* q : {"What is sidechaining?", "Should I sidechain the bass to the kick?", "How do I glue the drums?", "Why is my mix muddy?", "What is a B version?",
+                        "How do I write house drums?", "When should I arrange my loop?", "What are transitions?"}) {
+    ask(q);
+    check(text(root()) == startText, std::string("a question changes nothing: ") + q);
+    a.clear();
+  }
+
+  // versions: switching keeps what was changed by hand in between; keep and off
+  ask("Sidechain the bass to the kick, 3 ways");
+  VariantSet* vs = ai->studio->set();
+  check(vs && vs->v.size() == 3 && vs->cur == 0, "three versions, A is on");
+  const std::string withA = text(root());
+  const size_t count = Edit(start).tracks.size();
+  r.app->frame().cmds.run("help.assistant");
+  r.shot("assistant-versions");
+  auto* tab = static_cast<ui::Button*>(r.find(ai->assistantView, "Write"));
+  const size_t layers = r.win().layers().size();
+  if (tab) tab->onClick();
+  check(tab && r.win().layers().size() == layers + 1 && r.find(ai->assistantView, "Teach me"), "a list opens from its button and the old buttons are still there");
+  r.shot("assistant-list");
+  if (r.win().layers().size() > layers) r.win().closeLayer(r.win().layers().back());
+  s->setTrackNum(1, "vol", .5);
+  ask("Switch to B");
+  vs = ai->studio->set();
+  check(vs && vs->cur == 1 && text(root()) != withA && std::fabs(s->tracks[1].vol - .5) < 1e-6, "B is on and the fader moved by hand stays");
+  ask("Compare off");
+  check(ai->studio->set() && ai->studio->set()->cur == -1 && s->tracks.size() == count, "off: the song without them");
+  ask("Switch to C");
+  ask("Keep C");
+  check(!ai->studio->set() && text(root()) != startText, "kept: the set is gone, the change stays");
+  s->setTrackNum(2, "vol", .4);
+  check(!a.undoLast() && std::fabs(s->tracks[2].vol - .4) < 1e-6, "the undo button leaves a later change by hand alone");
+  r.closeAll();
+  reset();
+
+  // drums, chords, melody, bass lock
+  auto clipNotes = [&](const std::string& track) { size_t n = 0; for (auto& t : s->tracks) if (t.name == track) for (auto& c : t.clips) n += c.notes.size(); return n; };
+  size_t all0 = 0, all1 = 0;
+  for (auto& t : s->tracks) all0 += clipNotes(t.name);
+  ask("Write techno drums");
+  for (auto& t : s->tracks) all1 += clipNotes(t.name);
+  check(all1 > all0 + 60, "techno drums: " + std::to_string(all1 - all0) + " notes");
+  ask("Chords in A minor for 8 bars");
+  ask("Melody over the chords");
+  check(!overlaps(root()), "drums, chords and a melody one after the other: nothing is written over");
+  const std::string one = text(root());
+  ask("Another one");
+  check(text(root()) != one, "another one: a new melody (" + a.messages().back().text.substr(0, 90) + ")");
+  reset();
+  ask("Lock the bass to the kick");
+  check(ai->studio->set() && text(root()) != startText, "bass lock gives versions");
+  reset();
+  const double end0 = s->endBeat;
+  ask("Arrange my loop");
+  r.settle(1);
+  check(s->endBeat > end0 * 4 && s->sections.size() > 3, "arranged: " + std::to_string((int)s->endBeat / 4) + " bars, " + std::to_string(s->sections.size()) + " sections");
+  r.shot("assistant-arranged");
+  // it saves and opens again as it was
+  std::string err;
+  const std::string file = out + "/arranged.421";
+  const std::string saved = text(root());
+  check(s->save(file, err) && r.app->openSong(file), "the arranged song saves and opens " + err);
+  r.settle();
+  check(r.app->arrangement()->song()->endBeat > end0 * 4, "and is as long as before");
+}
+
+// ---- the conversation with an AI: history only grows, steps join, a cut answer never runs half a tool
+void talkTest() {
+  Jobs jobs(1);
+  FakeHttp http;
+  MemoryKeyStore keys;
+  Skills sk;
+  int steps = 0, ran = 0;
+  bool teach = false;
+  Skill k;
+  k.id = "t";
+  k.local = [](const std::string& t) { return t == "local" ? std::string("done here") : std::string(); };
+  k.sys = [&] { return teach ? std::string("Teach.") : std::string("Work."); };
+  k.tools = {{"do_it", "x", Json::object(), [&](const Json&) { steps += 2; ++ran; return std::string("did"); }}};
+  sk.add(k);
+  Assistant a(&http, &keys, jobs, sk);
+  a.undoSteps = [&] { return (size_t)steps; };
+  a.joinSteps = [&](size_t since) { steps = (int)since + 1; };
+  a.undo = [&] { --steps; return true; };
+  check(a.setKey("sk-ant-0123456789012345678901234567890"), "a key for the test");
+  auto body = [](const char* stop, const char* blocks) { return std::string("{\"stop_reason\":\"") + stop + "\",\"content\":" + blocks + ",\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}"; };
+  const std::string think = "{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"sig/+=\"}";
+  auto turn = [&](const std::string& t) { a.send(t); for (int i = 0; i < 400 && a.busy(); ++i) { jobs.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); } };
+  http.answers = {body("tool_use", ("[" + think + ",{\"type\":\"tool_use\",\"id\":\"1\",\"name\":\"do_it\",\"input\":{}}]").c_str()),
+                  body("tool_use", "[{\"type\":\"tool_use\",\"id\":\"2\",\"name\":\"do_it\",\"input\":{}}]"), body("end_turn", "[{\"type\":\"text\",\"text\":\"ok\"}]"),
+                  body("end_turn", "[{\"type\":\"text\",\"text\":\"ok 2\"}]"), body("max_tokens", "[{\"type\":\"tool_use\",\"id\":\"3\",\"name\":\"do_it\",\"input\":{}}]"),
+                  body("refusal", "[]"), body("end_turn", "[{\"type\":\"text\",\"text\":\"ok 3\"}]")};
+  turn("go");
+  check(ran == 2 && steps == 1 && a.canUndo(), "two rounds of tools are one undo step (" + std::to_string(steps) + ")");
+  a.undoLast();
+  check(steps == 0 && !a.canUndo(), "undone once");
+  turn("local");
+  teach = true;
+  turn("next");
+  const Json b1 = Json::parse(http.seen[2].body), b2 = Json::parse(http.seen[3].body);
+  const Json *m1 = b1.find("messages"), *m2 = b2.find("messages");
+  bool same = b1.get("system") == b2.get("system") && m2->a.size() > m1->a.size();
+  for (size_t i = 0; same && i < m1->a.size(); ++i) same = m1->a[i].dump() == m2->a[i].dump();
+  check(same && http.seen[3].body.find("sig/+=") != std::string::npos, "earlier turns, the thinking and the system text are sent again unchanged");
+  const std::string last = m2->a.back().dump();
+  check(last.find("done here") != std::string::npos && last.find("Teach.") != std::string::npos && last.find("took your last change back") != std::string::npos,
+        "what happened in between goes with the new message");
+  check(b1.getNum("max_tokens") >= 16000 && b1.get("model") == "claude-opus-5-6", "Opus 5.6 with room to think");
+  turn("long");
+  check(ran == 2 && a.messages().back().role == "error", "a cut-off answer runs nothing");
+  turn("no");
+  check(a.messages().back().text.find("declined") != std::string::npos, "a declined question says so");
+  turn("again");
+  const Json b3 = Json::parse(http.seen.back().body);
+  bool alt = true;
+  const auto& ms = b3.find("messages")->a;
+  for (auto& m : ms) alt = alt && !m.find("content")->a.empty();
+  check(alt && a.messages().back().text == "ok 3" && http.seen.back().body.find("\"no\"") == std::string::npos, "and the talk goes on without it");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -205,6 +445,12 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   const fs::path root = fs::absolute(out);
   std::atomic<bool> no{false};
+  if (argc > 1 && !std::strcmp(argv[argc - 1], "--skills")) {  // only the assistant's skills (a few seconds)
+    talkTest();
+    skillsTest((root / "skills").string(), out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
 
   // ---- SHA-256 and archives
   check(sha256("abc", 3) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 of 'abc'");
@@ -395,23 +641,6 @@ int main(int argc, char** argv) {
     check(back.samples().size() == 5 && back.todo() == 0, "listening results saved and read back");
   }
 
-  // ---- mix analyser
-  {
-    Audio hot = tone(1000, 4, .95), bass1 = tone(70, 4, .3), bass2 = tone(75, 4, .3);
-    TrackStats a = measure(hot, "a", "Lead"), b = measure(bass1, "b", "Bass"), c = measure(bass2, "c", "Sub");
-    check(std::fabs(a.peakDb - 20 * std::log10(.95)) < .05, "peak dBFS (" + std::to_string(a.peakDb) + ")");
-    Audio ref = tone(997, 10, std::pow(10, -20 / 20.0) * std::sqrt(2.0) / std::sqrt(2.0));
-    ref.ch.resize(1);
-    const double l = integratedLufs(ref);
-    check(std::fabs(l - (-20 - 3.01 + 0.69 - 0.69)) < 1.0 || std::fabs(l + 23) < 1.0, "LUFS of a -20 dBFS 997 Hz tone, one channel (" + std::to_string(l) + ")");
-    auto fs0 = findings({a, b, c}, nullptr);
-    bool hotF = false, clash = false;
-    for (auto& f : fs0) { hotF |= f.kind == "hot"; clash |= f.kind == "clash"; }
-    check(hotF, "finding: the lead is too hot");
-    check(clash, "finding: bass and sub clash");
-    Audio wide = noise(3, .3, 4);
-    check(measure(wide).monoLossDb > 2.5, "mono loss of uncorrelated noise ~3 dB");
-  }
 
   // ---- Generate
   {
@@ -537,8 +766,8 @@ int main(int argc, char** argv) {
     Rig r((root / "state").string(), out);
     AiServices* ai = r.app->ai();
     check(ai != nullptr, "AppCore made the AI services");
-    for (const char* id : {"help.assistant", "note.generate", "note.sing", "audio.splitStems", "smp.panel", "inst.cortex.models", "ni.mixCheck",
-                           "audio.voiceAi", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "fx.snps.add", "inst.cortex.add"})
+    for (const char* id : {"help.assistant", "note.generate", "note.sing", "audio.splitStems", "smp.panel", "inst.cortex.models", 
+                           "audio.voiceAi", "fx.snps.add", "inst.cortex.add"})
       check(r.app->frame().cmds.find(id) != nullptr, std::string("command ") + id);
     if (!songPath.empty()) {
       check(r.app->openSong(songPath), "song opened for the screens");
@@ -685,18 +914,15 @@ int main(int argc, char** argv) {
     r.waitJobs(10);
     r.shot("cortex");
     r.closeAll();
-    // mix check window
-    r.app->frame().cmds.run("ni.mixCheck");
-    r.waitJobs(120);
-    r.shot("mix-check");
-    if (!ai->lastMixReport.empty()) std::printf("%s", ai->lastMixReport.c_str());
-    r.closeAll();
     // idle: no frames once everything closed and no job runs
     r.settle(1);
     int drawn = 0;
     for (int i = 0; i < 60; ++i) { r.now += 1 / 60.0; drawn += r.app->needsFrame(r.now); }
     check(drawn == 0, "idle afterwards: no frames (" + std::to_string(drawn) + ")");
   }
+
+  talkTest();
+  skillsTest((root / "skills").string(), out);
 
   // ---- optional: a real model through ONNX Runtime
   if (const char* lib = std::getenv("FN_ORT_LIB")) {

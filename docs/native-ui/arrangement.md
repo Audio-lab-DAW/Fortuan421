@@ -117,7 +117,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   render 421Thalamus makes with its `ajob` warp / cx kinds (`Song::warpJob`, `Engine::runJob`, `prepareWarps` on a
   worker; the scene points the aclip at the render). Until it is ready, and with the test clock, it plays unwarped.
 - Audio clip edit bar (`arrange/clip_bar.cpp`): floats over the timeline's foot while one audio clip is selected:
-  gain, fades, warp on, mode, mute, Split at hits.
+  gain, fades, Warp (opens the warp view inside the clip; right-click or the mode menu turns warp off), mode, mute, Split at hits.
 
 ## Partly done / not yet (parity notes)
 The editor's saved shapes and range pills; Push touch starting a write; strip silence / consolidate / bounce in place; Pitch editing on the clip
@@ -192,13 +192,15 @@ linked engine and checks the scene plays the render.
 ## Stage 11: Clips view, loop dock, Live view, Latency (task NUI11)
 
 - Data: `Song::ses` (native/app/song/ses.cpp) = the page's S.ses: scenes `sc`, slots `sl[track][scene]` (normal clips, start 0, len = loop), quantise `q`. Scenes named "Dock N" are the loop dock's loops; the Clips grid leaves them out. Every edit is one undo step; saved in the .421 as the page does.
-- Launcher (native/app/song/launcher.cpp, no drawing): launch / scene / stop / back. A launch is sent at once to the engine with the beat of the next launch point (now / 1 beat / 1, 2, 4 bars): `Engine::launch` = the 'clips' command (switched on the frame, no reload). Slot loops are fed 128 beats at a time. A scene reload (any song edit that reloads the engine) hands every track back to its song clips. MIDI slots only; audio slots wait for the warp/stretch stage.
-- Views (native/app/clips/clips.cpp): `ClipsView` (toolbar + grid: scenes down, tracks across, stop buttons, scene menu, cell menu, loop length), `LoopDock` (left of the song start, lines up with the track rows, one column per dock loop, sweeping line, click = launch / hand back), `LiveView` (one playhead loops a page of 1/2/4/8/16/32 bars, 8 step pads per track, display only, length change waits for the pass end, the engine loop is set without touching the song's loop).
-- Arrange screen: Arrangement / Clips / Live buttons + Dock + Latency in the top bar (arrange_clips.cpp); clip menu: "Copy to the Clips view", "Park in the loop dock". Latency Off / Auto / On: clips are drawn without note or waveform pictures (Auto = Clips or Live view open, or a loop playing); meters are never touched.
-- Drawing cost: progress lines and sweep lines invalidate only their own strip; Clips view full redraw 2.5 ms (CPU raster, 1440x900), a playing frame redraws ~7% of the window (the top bar clock included).
-- Test: `fortuan_native_clips_test` (ctest clips), ~60 checks with real pointer events and a recording engine.
-- Follow-up in the same PR: drag a slot to another scene row (Alt copies), rename scene / clip (small modal text box, `askText`), clip-only play (Play or the first launch in the Clips view silences the MIDI tracks that are not launched; Back to arrangement restores them).
-- Not done (later): drag from the arrangement into the grid / dock (menus do it now); audio slots (need the engine's aclips launch + warp); record into slots; scene tempo; Live pages with their own clip sets and tap-to-fill pads (Push, stage 12); Latency kept in Settings; engine dual path.
+- Launcher (native/app/song/launcher.cpp, no drawing): launch / scene / stop / back, follow actions, launch modes (Trigger / Toggle / Hold), legato, own quantise. Each launch sends the whole plan of the track (what plays now up to the launch point, then the launched clip) with `Engine::launch` = the 'clips' command, which waits for the beat; a newer plan replaces a waiting one. Note and audio slots. When the engine answers `reload` the screen reloads and the launches are sent again.
+- Views (native/app/clips/clips.cpp): `ClipsView` (toolbar + grid + clip box; select, drag, keyboard, menus, scenes from sections, Capture, Record to song). A double-click on a slot opens its notes in the piano roll.
+- Record into slots (clips/slot_rec.{h,cpp}): a click on the red dot of an empty slot (its track armed) plays an empty clip there from the next launch point; what comes through `ArrangeScreen::noteTap` lands in it. Record: Open / 1 / 2 / 4 / 8 bars; the notes are written 0.15 s before the end, so the next pass starts with them. Overdub adds notes to the clip an armed track plays. Tests feed `midiwin::hub().onNote`.
+- Loop dock and clip dock (native/app/arrange/loop_dock.{h,cpp}): no view of its own, it is part of `ArrTimeline`. The loops lie at negative beats left of the song start at their real length (longer than 16 bars: folded, with a tag that says the real length), the clip dock (`Song::shelf`, parked clips) above the first track (folded from 8 bars). Click = launch / hand back, drag = move between song, loop dock and clip dock (one undo step), double-click a parked clip = listen, right-click = menus, ruler = play all, record dot, 1 2 4 8 bars. Looping envelopes (arrange/dock_env.cpp, song/env_loop.cpp): `clip.envLoop[key]` = an envelope's own length in beats, drawn as a strip under the loop; the engine gets every repeat with its own part written out as plain dots, and so does a copy laid into the song. The lines over playing loops are drawn in the timeline's overlay, so a frame of play repaints nothing.
+- Live (song/live.cpp, arrange/live_page.cpp, `LiveView` = its bar): pages of 1 to 64 bars with their own clips, `S.live` as the web app kept it. While Live is shown the tracks hold the page's clips (`Song::showLive`, a change without an undo step) and the song's wait in `live.song`, so every tool of the arrangement edits the page; `ArrangeScreen::syncLive` puts the right set in place after undo or a restore. `Song::sceneFrom` cuts what plays at the page end. 8 pads per track are drawn under the clips, the playing pads in the timeline's overlay. A new length or page waits for the pass end while playing. "Copy to Live" is in the clip menu. Beside the song (arrange/dock_page.cpp) the space left of bar 1 shows the current page at its own zoom, or the loops (`LoopDock::page`, in the dock's menu): drag a clip on the page, to the song or from it (copies), double-click opens Live.
+- Grids outside the song: Settings `arrange.gridDock` (left of the start) and `arrange.gridAfter` (after the end), also in the Grid menu.
+- Arrange screen: Arrangement / Clips / Live buttons + Dock + Latency (arrange_clips.cpp); clip menu: "Copy to the Clips view", "Park in the loop dock". Latency Off / Auto / On: clips are drawn without note or waveform pictures; meters are never touched.
+- Test: `fortuan_native_clips_test` (ctest clips) with real pointer events and a recording engine; `fortuan_native_play_test` launches a note slot and an audio slot in the real engine.
+- Not done (later): looping envelopes with their own length; recording sound into slots; scene tempo; time signatures other than 4/4; devices on clips inside slots.
 
 ## The web app's frame (task WLP stream 1, 21 Dec 2026)
 
@@ -208,12 +210,12 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   the status line, then Grid (snap), Overlap (only Overlap works natively; the other drag modes are listed, greyed),
   the left/right tool picks, Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
 - **Ruler** (`ArrRuler::kH` = 30): bar numbers, then the time (m:ss) row that is also the loop strip, then each section as a
-  line in its colour. The playhead is the page's grey pin. `LoopDock::kHead` must equal `ArrRuler::kH`.
+  line in its colour. The playhead is the page's grey pin.
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
   Mixer button and the simple CPU meter (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
 - **Map** (`ArrMapPanel`, 110 pt, drag its top edge): stereo picture (MeterView Scope), spectrum and song wave
-  (HistoryView, coloured by `HistoryView::heatColor`, the old app's heat map), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
+  (`arrange/map_wave`: MapWave keeps the wave by song position, with heat colours, Follow, playhead place, line style and zoom; MapSpectrum is the line spectrum with Avg and Track), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the
   song plays with the Map shown (`view.mapHide` hides it and the scopes stop).
 - Buttons run app commands through `ArrangeScreen::runCmd` / `cmdOn` (set by AppCore).
@@ -239,3 +241,91 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - Clock: setting `arrange.clock` (hms, ms, tc), or right-click the clock.
 - Known gap: a clip with clip devices is rendered at the song's first tempo; MIDI clock out runs at the first tempo.
 - Test: `fortuan_native_tempo_test`; with the engine it renders and plays two clicks across a tempo change.
+
+## Song time, sections, markers (task W1-C, 22 Dec 2026)
+
+- **One way to move time** (`song/arrange_time.{h,cpp}`): `Song::relayTime(segs, label)` takes a list of `TimeSeg` (old beats
+  [a, b) go to `to`, `copy` = a second copy) and sends everything through it in one undo step: clips (cut only where their
+  two sides part; the first piece keeps the id; repeat chains stay chains inside a piece), sections, chords, markers, bar
+  notes, every automation lane in `S.pauto`, the drawn energy line and loop takes. Insert / delete / duplicate time
+  (`editTime`) and section moves (`moveBlock`) are such lists; a new time edit should be one too. `relayPoints` cuts bent and
+  shaped lines without changing their form and adds no dots where the line runs on.
+- **Sections row** (`arrange/sections.{h,cpp}`, `ArrSectionRow`): under the ruler, off by default as in the web app; the flag
+  button over the track headers, `view.sections`, or the first section or marker added shows it (pref `arrange.sections`).
+  Drag a section = its block of time moves on every track, Alt = a copy, Cmd / Ctrl = the label alone. It lands before or
+  after the section under the pointer, on whole bars in empty places. A click loops a section, the next one ends that. Edges resize (a longer one pushes its neighbour). A drag in the empty strip draws one. Double
+  click renames, or adds on an empty place. Right-click (also on the ruler) has the rest. While dragging only a line and a
+  tint are drawn; the song changes and the engine loads once, on release.
+- **Markers**: `S.markers` = [{id, name, b, color}], flags above the sections; the row grows only when there are some.
+- **Lay out as a song** (`Song::layOutScenes`): Clips view button, `ses.layOut`. Every scene with loops, behind the song's
+  end, each 4 / 8 / 16 / 32 bars (longer when a loop is), loops as repeat chains, a section per scene. Dock scenes stay out.
+- Insert several bars: `arr.insertSeveral`, or right-click the ruler.
+- Colours: `openSwatches` (`arrange/swatches.h`).
+- Test: `fortuan_native_arrtime_test` (ctest `arrtime`).
+- **Track name and colour** (`arrange/track_name.cpp`): Alt + double click the name in the header, the track menu, or `track.rename` /
+  `track.colour`. A text field sits on the name (Enter or a click elsewhere keeps it, Escape does not); the lanes' labels
+  follow (`Song::renameTrack`). A group can hand its colour to everything in it (`Song::setTrackColor(..., members)`).
+- **Time range** (`arrange/range.cpp`, `song/arrange_range.{h,cpp}`), as the web app had it: right-drag with Ctrl / Cmd, Alt or
+  Shift (live: let the key go and it is the box again), or the Marquee tool. Tracks with all their automation (a folded
+  group with everything in it), or one automation lane alone. Drag inside = move (Alt = no snap, Shift = the rows close up,
+  Alt + Shift = a copy; other tracks only when every row fits), the four edges resize only the frame. Drawn straight down it
+  is a cutting line. Cut, copy, paste, duplicate, delete, arrows, loop, insert / delete time and the export range use it while
+  there is one. `ArrangeScreen::timeRange(a, b)` and `rangeSel()` give it to other code. The range is never saved.
+- **Linked clips** (`song/links.cpp`), as in the web app: clips with the same `link` share notes, controllers and bend range, or gain and
+  warp, and their envelopes in content time. `Song::done` calls `shareLinked` for every edit, so a new clip edit that ends with `done` is
+  shared by itself; a move, a resize or a split is not. A plain drag copy is unique, `Clip::linked` draws the chain.
+- **Snap and grid** (`arrange/snap.{h,cpp}`), the web app's Grid menu: the Grid button (right-click = on / off) and a right-click on the
+  ruler open it. `snapChoices()` is the one list (button, menu, Settings, `snap.next`); the setting is `arrange.snap`, `auto` by
+  default (you snap to the finest lines you see). Use `snapBeat(beat, free)` for any place and `snapMove(start, delta, len, free)` for
+  something that is moved: it knows clip edges (`arrange.snapEdges`, 8 points, listed once per drag by `snapHold`) and relative moves
+  (`arrange.snapRelative`). `ArrTimeline::paintGrid` draws the lines and the style behind the song's end (`arrange.gridOutside`).
+## Track menus, freeze and bounce, spectrum overlay (task RST-A, 22 Dec 2026)
+
+- `cmds/track_menu.cpp` fills the menus: `ArrangeScreen::trackMenu(track, at, beat, single)` for the header, an empty part of
+  the row, a group and a return, `emptyMenu` under the tracks. Entries and order are the web app's (commit 8264f85b); the
+  native entries Automation lanes, Takes and Show the chord lane are added near the end. The Mixer can call `trackMenu` too.
+- Cmd/Ctrl-click on a header adds a track to `trackSel`, Shift-click selects up to there; the menu, Mute and Solo then work on all.
+- `song/track_ops.cpp` holds the edits (duplicate with own ids and automation, groups, returns, freeze, bounce).
+- Freeze records the track through 421Thalamus' `bounce`. The recording replaces the clips; the live track is kept in `frz`
+  (as in web projects) and comes back with Unfreeze. "Without effects" records before the effects, which stay live.
+- `rest/spectrum_overlay.cpp`: the engine's `eqspec` list also takes `trk:<track id>` and `trk:@master`; it works only while a
+  window shows. It feeds from the meter hook and has no timer.
+- `ArrangeScreen::play` keeps ticking up to 3 s until the engine plays: before, a quick Stop and Play could leave the playhead still.
+- Test: `fortuan_native_trackmenu_test --out DIR [--song FILE]`.
+
+## The Master lane (task RST-A, 22 Dec 2026)
+
+- `arrange/master_map.{h,cpp}` (`MasterMap`, in `ArrangeScreen::master`): loudness map, waveform, colour waveform, outline, as in
+  the web app. One cell per quarter beat. A cell shows an estimate from the clips at once (dim), what was heard while playing,
+  or an offline measurement (`drawMapNow`, "Re-analyse now", worked out on a thread of its own and taken by `tick`).
+- An edit scales a measured cell by how much its estimate moved, so faders and mutes show at once.
+- `masterMenu` is the header's Map button. Both edges of the lane drag its height (`masterEdge`, `masterDrag`), also on the header.
+- Settings: `arrange.master`, `arrange.masterBeats`, `arrange.masterScale`.
+- Other than in the web app, the song is not measured by itself while stopped: the engine cannot play while it renders.
+
+## Track controls (task RST-A)
+
+The window behind the Controls button over the track headers (`arrange/hdr_window.*`), as in the web app's `#hczEd`. The model is
+`arrange/hdr_layout.*` and draws nothing per frame.
+
+- Every part of a header sits on a grid of 10 x 5 squares; the colour strip snaps to a side. A part dropped on others moves them out
+  of the way (`HdrLayout::place`), or the drop is refused. Icon, name, level meter, volume, Mute and Solo can be resized.
+- `HdrLayouts::of(track, height)` gives a track's layout, or null for the starting look. Null means that `ArrHeaders` draws the row with
+  its own code, so nothing moves until somebody moves it. With a layout, `ArrHeaders::gridRect` places the parts, and
+  `buttonRect`, `volRect`, `panRect`, `iconRect`, `meterRect` and `foldRect` follow it, so clicks and drags use the same code.
+- A track shows the rows that fit. Under 69 points it uses the small set, and the Compact layout if there is one.
+- Shared layouts are the setting `arrange.hdr.layout`. The four switches `arrange.hdr.*` follow the normal one. A right-click on Controls
+  opens these switches.
+- Per track keeps only the difference from the shared layout in the song, `track.hczd = {norm, cmp}`, one undo step per change.
+- A new header button needs an entry in `HdrPart` and `kInfo`, a picture in `drawHdrPart`, a state in `ArrangeScreen::hdrState` and an
+  action in `cmds/track_menu.cpp` (`headerPart`).
+- Tests: `tests/headers_test.cpp` (ctest `headers`).
+
+## The input monitor button and reference songs by drop (task RST-A)
+
+- Every audio track has the headphones button under its record button (`HpMon` in `hdr_layout.h`, `buttonRect(t, 7)`): a click goes
+  Off, Auto, In; a right-click opens the menu. The state is the track's `mon` and the work is done in `files/record.cpp`
+  (`monitorButton`, `pickMonitor`, `monitorMenu`); the arrangement only draws it and asks `monitorOf`.
+- `AppCore::filesDropped`: sound files over the Master row, the Map or the open Mixer (`ArrangeScreen::takesReference`) become
+  reference songs (`addRefFiles` in `rest/listen.cpp`, read beside the frames); under the last track they make a new audio track at the beat
+  under the pointer; on an audio track they become clips. Tests: `tests/headers_test.cpp`.

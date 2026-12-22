@@ -11,6 +11,7 @@
 #include "clips/clips.h"
 #include "core/app_core.h"
 #include "core/templates.h"
+#include "devices/dock.h"
 #include "files/audio.h"
 #include "json.h"
 #include "pf421.h"
@@ -65,6 +66,7 @@ void AppCore::lookBack(const SongTab& t) {
 
 // `open` puts another song into the arrangement: in a tab of its own, or in place of a new song nobody touched
 bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
+  if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   song::Song* cur = fArr->song();
   if (fTabs.empty()) { fTabs.emplace_back(); fTab = 0; }
   if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
@@ -73,7 +75,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
     ui::openDialog(fUi, "Seven songs are open", "That is the most at once. Close a song tab first, then try again.", {"OK"}, [](int) {});
     return false;
   }
-  if (!reuse) { keepSong(*cur); noteTab(); }
+  if (!reuse) { versionLeave(); keepSong(*cur); noteTab(); }
   std::unique_ptr<song::Song> old;
   fArr->onPark = [&old](std::unique_ptr<song::Song> s) { old = std::move(s); };
   fTabBusy = true;
@@ -91,6 +93,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   fTabs[fTab].blank = blank;
   fArr->locate(0);  // the time readouts too
   if (fCtl) fCtl->hub().appChanged();
+  songOpened();
   noteTab();
   showTabs();
   noteSession();
@@ -121,7 +124,9 @@ bool AppCore::switchTab(int i) {
   if (i == fTab) return true;
   if (i < 0 || i >= (int)fTabs.size()) return false;
   if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
+  if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   if (fArr->playing()) fArr->stop();
+  versionLeave();
   if (fArr->song()) keepSong(*fArr->song());
   noteTab();
   showArrangement(true);
@@ -138,6 +143,7 @@ bool AppCore::switchTab(int i) {
   fTab = i;
   lookBack(fTabs[i]);
   if (fCtl) fCtl->hub().appChanged();
+  songOpened(true);
   showTabs();
   noteSession();
   return true;
@@ -145,11 +151,13 @@ bool AppCore::switchTab(int i) {
 
 bool AppCore::closeTab(int i) {
   if (i < 0 || i >= (int)fTabs.size()) return false;
+  if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   song::Song* s = i == fTab ? fArr->song() : fTabs[i].song.get();
   const std::string name = s ? s->name : fTabs[i].name;
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;
   if (i == fTab && fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
   if (i == fTab && fArr->playing()) fArr->stop();
+  if (i == fTab) versionLeave();
   if (s && dirty && !keepSong(*s)) return false;
   if (fTabs.size() == 1) {  // the last one: a new song behind the start screen
     if (dirty || !fTabs[0].blank) {
@@ -162,6 +170,7 @@ bool AppCore::closeTab(int i) {
       fTabs[0] = SongTab();
       fTabs[0].blank = true;
       if (fCtl) fCtl->hub().appChanged();
+      songOpened(true);
     }
     noteTab();
     showTabs();

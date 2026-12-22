@@ -13,8 +13,15 @@ namespace fn::dev {
 
 // the instrument (id "inst", when the track has one) then the effects, in song order
 std::vector<DeviceState> devicesOfTrack(const fm::Value& track);
+
+// the Master in the dock: it stands behind the song's tracks as one more "track" (kind "master", id "@master" like in the
+// engine) whose effects are the song's mfx, whose vol is the master level as a gain and whose bmono is the song's
+constexpr const char* kMasterId = "@master";
+fm::Value tracksAndMaster(const fm::Value& song);
+inline bool isMaster(const fm::Value& track) { return track.get("id").str() == kMasterId; }
 // the song values back: the old value keeps the keys the panel does not know
 fm::Value instValue(const fm::Value& old, const DeviceState& s);
+fm::Value stateB(const DeviceState& s);  // what "Set B" keeps of an instrument, the other end of its Morph
 fm::Value fxValue(const fm::Value& old, const DeviceState& s);
 // a fresh effect / instrument value for the browser's live add (new id from the clock)
 fm::Value newFx(const DeviceDef& d, const std::string& id);
@@ -26,6 +33,7 @@ std::string fxTitle(const fm::Value& fx);       // its name: "Pro EQ", a plug-in
 // the scene's index of effect slot `slot` (the scene skips switched-off and empty slots), -1 = not in the scene
 int sceneFxIndex(const fm::Value& fxList, int slot, bool byp = false);  // byp: the track's FX are off (t.fxByp)
 // one 'params' list entry (JSON) for a value change; "" when the key is not a number (choices need a new scene)
+bool liveText(const DeviceState& s, const std::string& key);  // a text the engine takes while it plays (Fractal's drawing)
 std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceState& s, const std::string& key);
 
 }  // namespace fn::dev

@@ -7,6 +7,7 @@
 #include <fstream>
 
 #include "../engine/jobs/aj_pitch.h"
+#include "ai/studio.h"
 #include "frame/frame.h"
 #include "song/song.h"
 #include "edits.h"
@@ -53,7 +54,27 @@ AiServices::AiServices(ui::Window& w, frame::AppFrame& f, SongBridge b, std::uni
   assistant.settings.provider = f.prefs.get("assistant.provider").str("claude");
   assistant.settings.model = f.prefs.get("assistant.model").str("");
   assistant.settings.stopUsd = f.prefs.get("assistant.stopUsd").num(200);
+  // the production skills get a sentence first; the built-in ones answer what is left
+  studio = std::make_unique<Studio>(*this);
+  Skill cmp;
+  cmp.id = "versions";
+  cmp.title = "Versions to compare";
+  cmp.local = [this](const std::string& t) { return studio->compareRule(t); };
+  skills.add(std::move(cmp));
+  addMixSkills(*studio);
+  addArrangeSkills(*studio);
+  addWriteSkills(*studio);
+  addListenSkills(*studio);
+  addCheckSkills(*studio);
+  addFixSkills(*studio);
   addBuiltInSkills(skills, bridge, f.cmds, *this);
+  // one undo step per answer, whatever it took
+  assistant.undoSteps = [this]() -> size_t { song::Song* s = studio->song(); return s ? s->history().undoSteps().size() : 0; };
+  assistant.joinSteps = [this](size_t since) {
+    song::Song* s = studio->song();
+    if (s && s->squashSince(since, "Assistant")) { studio->restamp(); if (bridge.edited) bridge.edited(); }
+  };
+  assistant.answered = [this](const std::string& skill) { studio->lastSkill = skill; };
   // the listening results of earlier runs
   std::ifstream in(fs::u8path(dir + "/samples.json"));
   if (in) samples.load(frame::Json::parse(std::string((std::istreambuf_iterator<char>(in)), {})));
@@ -63,7 +84,7 @@ AiServices::AiServices(ui::Window& w, frame::AppFrame& f, SongBridge b, std::uni
 AiServices::~AiServices() {
   if (http) http->stop = true;
   jobs.cancelAll();
-}
+}  // here, where Studio is complete
 
 void AiServices::kick() { if (fPump) fPump->kick(); }
 
@@ -99,11 +120,6 @@ void AiServices::registerCommands() {
   add("audio.voiceAi", "AI voices: sing with another voice…", "Edit", "voice ai openvoice singer timbre convert clone", [this] { openVoices(); });
   add("smp.panel", "Sample browser: listen, find similar, fits this song…", "View", "samples similar fits key tempo library", [this] { openSamples(); });
   add("inst.cortex.models", "Cortex models (download real instruments)…", "View", "cortex models nsynth strings brass", [this] { openCortex(); });
-  add("ni.mixCheck", "Check my mix (levels, clashes, mono, high-pass)", "View", "analyse mix check loudness lufs", [this] { openMixCheck(); });
-  add("ni.gainStaging", "Gain staging check (tracks too hot or too quiet, the master's headroom)", "View", "gain level headroom", [this] { openMixCheck("hot"); });
-  add("ni.clashes", "Show clashes between tracks", "View", "masking clash frequency", [this] { openMixCheck("clash"); });
-  add("ni.monoLoss", "Mono loss map (what each track loses in mono)", "View", "mono phase width", [this] { openMixCheck("mono"); });
-  add("ni.hpHints", "High-pass hints (tracks with low end they do not need)", "View", "high pass low cut rumble", [this] { openMixCheck("highpass"); });
   auto addDev = [this](const std::string& type, bool newTrack) {
     const int t = bridge.selectedTrack ? bridge.selectedTrack() : -1;
     if (!bridge.addDevice || !bridge.addDevice(newTrack ? -2 : t, type))
@@ -237,50 +253,4 @@ void AiServices::singToNotesFrom(const std::string& path) {
     };
   });
 }
-
-// ---- measuring the song's audio tracks
-std::vector<TrackStats> measureSong(song::Song& s, const std::string& audioDir, TrackStats* master, double maxSeconds) {
-  std::vector<TrackStats> out;
-  std::string err;
-  std::error_code ec;
-  fs::create_directories(fs::u8path(audioDir), ec);
-  s.writeAudio(audioDir, err);
-  const double spb = 60 / std::max(1.0, s.bpm), sr = 44100;
-  const size_t total = (size_t)(std::min(maxSeconds, s.endBeat * spb) * sr);
-  Audio mix;
-  mix.sr = sr;
-  mix.ch.assign(2, std::vector<float>(total, 0.f));
-  for (auto& t : s.tracks) {
-    if (t.bus) continue;
-    Audio tr;
-    tr.sr = sr;
-    tr.ch.assign(2, std::vector<float>(total, 0.f));
-    bool any = false;
-    for (auto& c : t.clips) {
-      if (c.midi || c.mute || c.buf.empty()) continue;
-      Audio src;
-      const std::string wp = s.wavPath(c.buf);  // the song's own WAV (its audio folder, or audioDir when it had none)
-      if (wp.empty() || !readWav(wp, src, err)) continue;
-      src = resample(stereo(src), sr);
-      const double g = std::pow(10, c.gain / 20);
-      const size_t at = (size_t)(c.start * spb * sr), from = (size_t)(c.off * spb * sr), len = (size_t)(c.len * spb * sr);
-      for (size_t i = 0; i < len && at + i < total && from + i < src.frames(); ++i) {
-        tr.ch[0][at + i] += (float)(src.ch[0][from + i] * g);
-        tr.ch[1][at + i] += (float)(src.ch[1][from + i] * g);
-      }
-      any = true;
-    }
-    if (!any) continue;
-    // the fader and pan as the engine applies them (equal-power pan)
-    const double v = t.mute ? 0 : t.vol, pl = std::cos((t.pan + 1) * kPi / 4) * std::sqrt(2.0), pr = std::sin((t.pan + 1) * kPi / 4) * std::sqrt(2.0);
-    for (size_t i = 0; i < total; ++i) {
-      mix.ch[0][i] += (float)(tr.ch[0][i] * v * pl);
-      mix.ch[1][i] += (float)(tr.ch[1][i] * v * pr);
-    }
-    out.push_back(measure(tr, t.id, t.name));
-  }
-  if (master) *master = measure(mix, "master", "Mix");
-  return out;
-}
-
 }  // namespace fn::ai

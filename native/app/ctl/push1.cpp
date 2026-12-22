@@ -153,6 +153,9 @@ static const char* kStripName[2] = {"Pitch", "Mod"};
 static const float kMeterDb[7] = {-48, -36, -24, -15, -9, -4.5f, -1.5f};
 
 // ================================================================ life
+// a wake may come a moment early: the step it came for is taken then
+constexpr double kGlowLead = 0.002;
+
 Push1::Push1(Hub& hub, Send send) : fHub(hub), fM(hub.model()), fSend(std::move(send)), fArp(hub.model()) { loadOpts(); }
 // Chord Match tells the Push when its pads change (a preset picked in the window, a pad played there)
 struct Push1::CmSink : midiwin::PadSink {
@@ -163,7 +166,10 @@ struct Push1::CmSink : midiwin::PadSink {
 };
 
 Push1::~Push1() {
-  if (auto* cm = fM.chordMatch(); cm && fCmSink && cm->push == fCmSink.get()) cm->push = nullptr;
+  if (auto* cm = fM.chordMatch()) {
+    if (fCmSink && cm->push == fCmSink.get()) cm->push = nullptr;
+    if (fAttached) cm->presetsOnPads = nullptr, cm->showPresetsOnPads = nullptr;
+  }
 }
 
 void Push1::setChordMatch(bool on) {
@@ -241,6 +247,10 @@ void Push1::hello() {
 
 void Push1::attach() {
   fAttached = true;
+  if (auto* cm = fM.chordMatch()) {
+    cm->presetsOnPads = [this] { return setsOpen(); };
+    cm->showPresetsOnPads = [this](bool on) { showSets(on); };
+  }
   hello();
   for (auto& l : fSentLine) l = std::string(68, '\x01');  // nothing known: everything goes out once
   fSentPad.fill(255);
@@ -250,6 +260,12 @@ void Push1::attach() {
 
 void Push1::detach() {
   fArp.setOn(false, fHub.now());
+  if (auto* cm = fM.chordMatch(); cm && fAttached) {
+    if (setsOpen()) setsEnd();
+    fSetsStay = false;
+    cm->presetsOnPads = nullptr;
+    cm->showPresetsOnPads = nullptr;
+  }
   for (auto& [n, tp] : fHeldPitch) fM.note(tp.first, false, tp.second, 0);
   fHeldPitch.clear();
   fHeld.clear();
@@ -297,6 +313,7 @@ Push1::Mode Push1::mode() const {
 }
 
 Push1::Page Push1::page() const {
+  if (setsOpen()) return Page::Sets;
   if (fHoldOpen) return Page::Hold;
   if (fBrKind >= 0) return Page::Browser;
   if (fScales) return Page::Scales;
@@ -331,7 +348,7 @@ std::vector<std::string> Push1::knobParams(std::vector<std::string>* names) {
   if (pg == Page::Volume || pg == Page::Pan) {
     auto ts = fM.tracks();
     for (int i : bankTracks()) {
-      ids.push_back((pg == Page::Volume ? "hd:" : "hp:") + ts[i].id);
+      ids.push_back(pg == Page::Volume ? "hd:" + ts[i].id : fRet.empty() ? "hp:" + ts[i].id : "t:" + ts[i].id + ":sd-" + fRet);
       if (names) names->push_back(ts[i].name);
     }
     return ids;
@@ -376,10 +393,10 @@ void Push1::nudge(const std::string& id, double dn) {
 
 void Push1::setFocus() {
   const Page pg = page();
-  if (pg == Page::Browser) fM.focus("browser", fM.selectedTrack(), 1, -1);
+  if (pg == Page::Browser) fM.focus("browser", fM.selectedTrack(), 1, fBrKind == 2 ? fBrSel[1] + 1 : -1);
   else if (fMode == Mode::Session || fMode == Mode::Mixer || pg == Page::Volume || pg == Page::Pan)
     fM.focus(fMode == Mode::Mixer ? "mixer" : "tracks", fTrackBank, 8, -1);
-  else if (pg == Page::Device) fM.focus("device", fM.selectedTrack(), 1, fDevice);
+  else if (pg == Page::Device) fM.focus("device", fM.selectedTrack(), 1, fDevice < 0 ? 1 : fDevice);  // 0 = the track's own knobs
   else fM.focus("track", fM.selectedTrack(), 1, -1);
 }
 
@@ -436,7 +453,8 @@ void Push1::padMsg(int note, int vel, bool on) {
   const double now = fHub.now();
   const Mode md = mode();
   if (on) fHeld.insert(note); else fHeld.erase(note);
-  if (fBrKind >= 0 && on) { flash(); return; }  // pads stay quiet while the browser picks (a tap answers with light)
+  if (setsOpen()) { setsPad(i, on, vel); return; }
+  if (fBrKind >= 0 && fBrKind != 2) { if (on) browserPad(x, 7 - y); return; }  // the pads show the lists; with Browse they go on playing
   if (md == Mode::Session) {
     if (!on) return;
     const int t = fTrackBank + x, sc = fScene + (7 - y);
@@ -525,6 +543,10 @@ void Push1::encoder(int cc, int raw) {
     a = 0;
     return s;
   };
+  if (setsOpen()) {  // knobs 1 and 2 pick the group and the preset, the others rest
+    if (cc == Enc0 || cc == Enc0 + 1) setsKnob(cc - Enc0, stepOf(500 + cc, 2));
+    return;
+  }
   if (cc == Tempo) {  // song position, 1 beat a click; Shift: tempo
     if (fShift) fM.setBpm(std::clamp(fM.bpm() + dl, 20.0, 999.0));
     else fM.setBeat(std::max(0.0, std::floor(fM.beat() + 1e-6) + dl));
@@ -597,7 +619,7 @@ void Push1::encoder(int cc, int raw) {
     if (fPage == Page::Volume || fPage == Page::Pan) {
       auto ts = fM.tracks();
       const int t = fTrackBank + 8;
-      if (t < (int)ts.size()) nudge((fPage == Page::Volume ? "hd:" : "hp:") + ts[t].id, dn);
+      if (t < (int)ts.size()) nudge(fPage == Page::Volume ? "hd:" + ts[t].id : fRet.empty() ? "hp:" + ts[t].id : "t:" + ts[t].id + ":sd-" + fRet, dn);
     } else {
       const int s = fM.selectedTrack();
       if (s < 0) return;
@@ -633,6 +655,7 @@ void Push1::openBrowser(int kind) {
   st.resize(3);
   fBrSel = {st[0], st[1], st[2]};
   fBrLevel = kind == 2 ? 2 : 1;
+  fBrTop = {};
   fScales = false;
   fRepeatPage = false;
 }
@@ -655,7 +678,14 @@ void Push1::browserTurn(int knob, int dir) {
       at = at < 0 ? std::max(0, size(level) - 1) : 0;
     }
   }
-  fBrSel[level] = std::clamp(at, 0, std::max(0, size(level) - 1));
+  browserSet(level, at);
+}
+
+// the cursor of one list onto a row; the lists that hang on it follow
+void Push1::browserSet(int level, int at) {
+  const int n = (int)fM.browse(fBrKind, level, {fBrSel[0], fBrSel[1], fBrSel[2]}).items.size();
+  fBrLevel = level;
+  fBrSel[level] = std::clamp(at, 0, std::max(0, n - 1));
   if (fBrKind == 2) {
     if (level == 1) {  // another device: its own presets, from the one it has now
       fM.browseCancel();
@@ -669,6 +699,54 @@ void Push1::browserTurn(int knob, int dir) {
     return;
   }
   for (int l = level + 1; l < 3; l++) fBrSel[l] = 0;
+}
+
+// Add a device / effect / track: three lists of 8 rows on the pads, two pads wide. The bottom or top pad of a list that goes on
+// also scrolls it by one, so pressing it again keeps going.
+void Push1::browserPad(int x, int row) {
+  const int lv = x / 3;
+  if (x % 3 == 2) return;
+  const int n = (int)fM.browse(fBrKind, lv, {fBrSel[0], fBrSel[1], fBrSel[2]}).items.size(), k = fBrTop[lv] + row;
+  if (k >= n) return;
+  browserSet(lv, k);
+  if (row == 7 && fBrTop[lv] + 8 < n) fBrTop[lv]++;
+  else if (row == 0 && fBrTop[lv] > 0) fBrTop[lv]--;
+}
+
+void Push1::wantListPads(Want& w) {
+  const std::vector<int> path(fBrSel.begin(), fBrSel.end());
+  const CList groups = fM.browse(fBrKind, 0, path);
+  const uint32_t group = fBrSel[0] < (int)groups.colors.size() ? groups.colors[fBrSel[0]] : 0xffffff;
+  for (int lv = 0; lv < 3; lv++) {
+    const CList l = lv ? fM.browse(fBrKind, lv, path) : groups;
+    const int n = (int)l.items.size();
+    int& top = fBrTop[lv];
+    top = std::clamp(top, std::max(0, fBrSel[lv] - 7), std::max(0, fBrSel[lv]));  // the cursor stays in view
+    top = std::clamp(top, 0, std::max(0, n - 8));
+    for (int row = 0; row < 8 && top + row < n; row++) {
+      const int k = top + row, i = (7 - row) * 8 + lv * 3;
+      const uint8_t c = colorOf(k < (int)l.colors.size() ? l.colors[k] : group);
+      const bool act = lv == fBrLevel;
+      w.pad[i] = w.pad[i + 1] = k == fBrSel[lv] ? (act ? kWhite : shade(c, 0)) : shade(c, act ? 1 : 2);
+      w.padRaw[i] = w.padRaw[i + 1] = true;
+    }
+  }
+}
+
+void Push1::listPick(int level, int row) {
+  if (fBrKind < 0 || level < 0 || level > 2) return;
+  browserSet(level, row);
+  paint();
+}
+void Push1::listUse() {
+  if (fBrKind < 0) return;
+  browserSelect();
+  paint();
+  fHub.rewake();
+}
+void Push1::listLeave() {
+  closeBrowser();
+  paint();
 }
 
 void Push1::browserSelect() {
@@ -696,7 +774,84 @@ void Push1::playPress() {
   }
 }
 
+// the layers that hold now, the most special first
+std::vector<std::string> Push1::layers() const {
+  const Mode md = mode();
+  const std::string pads = md == Mode::Session ? "p:session|" : md == Mode::Drum ? "p:drum|" : "p:note|";
+  const std::string knobs = fScales ? "k:scales|" : fPage == Page::Volume ? "k:vol|" : fPage == Page::Pan ? "k:pan|" : "k:device|";
+  const std::string mod = fShift ? "shift" : fHeldMod;
+  std::vector<std::string> r;
+  if (!mod.empty()) r = {pads + mod, knobs + mod, "all|" + mod};
+  r.insert(r.end(), {pads, knobs, "all|"});
+  return r;
+}
+
 void Push1::button(int cc, bool down) {
+  const PushControl* c = pushButton(cc);
+  if (cc == Shift || !c) { press(cc, down); return; }  // Shift always is Shift
+  if (cc == Select || cc == Delete) fHeldMod = down ? c->id : fHeldMod == c->id ? "" : fHeldMod;
+  if (!down) {
+    auto it = fPressed.find(cc);
+    if (it == fPressed.end()) return;
+    const std::string a = it->second;
+    fPressed.erase(it);
+    act(*c, a, false);
+    return;
+  }
+  // while a list is open its own buttons work the list
+  const bool list = (fBrKind >= 0 && (cc == Select || cc == Left || cc == Right || cc == Up || cc == Down || cc == PgL || cc == PgR)) ||
+                    (setsOpen() && (cc == OctUp || cc == OctDn || cc == Note));
+  std::string a = "=";
+  if (!list) {
+    a = fHub.pushMap().get(c->id, layers()).action;
+    if (a.empty()) a = "none";
+  }
+  fPressed[cc] = a;
+  act(*c, a, true);
+}
+
+void Push1::act(const PushControl& c, const std::string& action, bool down) {
+  if (action == "none") return;
+  if (action == "=") { press(c.num, down); return; }
+  if (action.rfind("cmd:", 0) == 0) { if (down) fM.runCommand(action.substr(4)); return; }
+  const PushAction* a = pushAction(action);
+  if (!a) return;
+  if (a->cc >= 0) {
+    const bool was = fShift;
+    if (a->cc != Shift && c.num != a->cc) fShift = a->shift;  // on another button Shift only chose the layer
+    press(a->cc, down);
+    if (a->cc != Shift) fShift = was;
+    return;
+  }
+  if (!down) return;
+  if (a->cmd) { fM.runCommand(a->cmd); return; }
+  const auto ts = fM.tracks();
+  const int t = fTrackBank + std::max(0, c.column);
+  const bool there = t < (int)ts.size();
+  if (action == "tsel" && there) { fM.selectTrack(t); fDevice = -1; }
+  else if (action == "tarm" && there) {  // Mute and Solo turn the arm buttons into mute or solo buttons
+    if (fRow == 1) fM.setMute(t, !ts[t].mute);
+    else if (fRow == 2) fM.setSolo(t, !ts[t].solo);
+    else fM.setArm(t, !ts[t].arm);
+  } else if (action == "tmute" && there) fM.setMute(t, !ts[t].mute);
+  else if (action == "tsolo" && there) fM.setSolo(t, !ts[t].solo);
+  else if (action == "tstop" && there) fM.stopTrack(t);
+  else if (action == "tempoUp" || action == "tempoDn") fM.setBpm(std::clamp(fM.bpm() + (action == "tempoUp" ? 1 : -1), 20.0, 999.0));
+  else if (action == "stopall") {
+    for (int i = 0; i < (int)ts.size(); i++) fM.stopTrack(i);
+    fM.stop();
+  } else if (action == "bankL" || action == "bankR") {
+    fTrackBank = std::clamp(fTrackBank + (action == "bankR" ? 8 : -8), 0, std::max(0, ((int)ts.size() - 1) / 8 * 8));
+  } else if (action == "seclaunch" && c.num >= RateLo && c.num <= RateHi) {
+    if (fScene + (RateHi - c.num) < fM.scenes()) fM.launchScene(fScene + (RateHi - c.num));
+  } else if (action == "rate" && c.num >= RateLo && c.num <= RateHi) {
+    fArp.set.rate = RateHi - c.num;
+    if (!fArp.on) fArp.setOn(true, fHub.now());
+    saveOpts();
+  }
+}
+
+void Push1::press(int cc, bool down) {
   const double now = fHub.now();
   if (cc == Shift) { fShift = down; return; }
   if (cc == Select) { fSelectHeld = down; if (down && fBrKind >= 0) browserSelect(); return; }
@@ -726,30 +881,13 @@ void Push1::button(int cc, bool down) {
     }
     return;
   }
-  if (!down) return;
-  // the rate column: arp rates (Repeat), scene launch (Session)
-  if (cc >= RateLo && cc <= RateHi) {
-    if (fMode == Mode::Session) { fM.launchScene(fScene + (RateHi - cc)); return; }
-    fArp.set.rate = RateHi - cc;
-    if (!fArp.on) fArp.setOn(true, now);
-    saveOpts();
+  if (!down) {
+    if (cc == Note) releaseHold(cc);
     return;
   }
+  if (setsOpen() && (cc == OctUp || cc == OctDn)) { setsScroll(cc == OctDn ? 1 : -1); return; }
   auto ts = fM.tracks();
   const int nT = (int)ts.size(), sel = fM.selectedTrack();
-  if (cc >= Row1 && cc < Row1 + 8) {
-    const int t = fTrackBank + (cc - Row1);
-    if (t < nT) { fM.selectTrack(t); fDevice = -1; }
-    return;
-  }
-  if (cc >= Row2 && cc < Row2 + 8) {
-    const int t = fTrackBank + (cc - Row2);
-    if (t >= nT) return;
-    if (fLower == 1) fM.setMute(t, !ts[t].mute);
-    else if (fLower == 2) fM.setSolo(t, !ts[t].solo);
-    else fM.setArm(t, !ts[t].arm);
-    return;
-  }
   auto closeOverlays = [&] { closeBrowser(); fScales = false; fRepeatPage = false; };
   switch (cc) {
     case Play: playPress(); break;
@@ -760,7 +898,6 @@ void Push1::button(int cc, bool down) {
       break;
     case Metro: fM.setMetronome(!fM.metronome()); break;
     case Tap: {
-      if (!fShift) { fM.openMixer(!fM.mixerOpen()); break; }
       if (!fTaps.empty() && now - fTaps.back() > 2) fTaps.clear();
       fTaps.push_back(now);
       if (fTaps.size() > 4) fTaps.erase(fTaps.begin());
@@ -781,6 +918,16 @@ void Push1::button(int cc, bool down) {
       break;
     }
     case Note:
+      if (fSetsStay) { showSets(false); break; }
+      if (!fShift && fM.chordMatch()) {  // still down later: Chord Match's presets on the pads, and the tap is taken back
+        fHoldBtn = cc;
+        fHoldT = now;
+        fHoldOpen = false;
+        fSnapMode = fMode;
+        fSnapScales = fScales;
+        fSnapRepeat = fRepeatPage;
+        fSnapArp = fArp.on;
+      }
       closeOverlays();
       if (fShift && fM.chordMatch()) { setChordMatch(fMode != Mode::Chord); break; }
       if (fMode == Mode::Chord) setChordMatch(false);
@@ -803,7 +950,9 @@ void Push1::button(int cc, bool down) {
     case AddTrack: openBrowser(3); break;
     case Volume:
       closeOverlays();
-      if (fMode == Mode::Mixer) {  // Volume again: the Mixer closes, back to the device
+      if (fMode == Mode::Mixer && fPage != Page::Volume) {  // from the pans or sends: the volumes again
+        fPage = Page::Volume;
+      } else if (fMode == Mode::Mixer) {  // Volume again: the Mixer closes, back to the device
         fMode = Mode::Note;
         fPage = Page::Device;
         fM.openMixer(false);
@@ -813,9 +962,22 @@ void Push1::button(int cc, bool down) {
         fM.openMixer(true);
       }
       break;
-    case Pan: closeOverlays(); fPage = Page::Pan; break;
-    case Mute: fLower = fLower == 1 ? 0 : 1; break;
-    case Solo: fLower = fLower == 2 ? 0 : 2; break;
+    case Pan: {
+      closeOverlays();
+      std::string next;
+      if (fMode == Mode::Mixer && fPage == Page::Pan) {  // again: the sends, one return after the other, then the pans
+        const auto R = fM.returns();
+        size_t i = 0;
+        while (i < R.size() && R[i].first != fRet) i++;
+        if (fRet.empty()) i = 0; else i++;
+        if (i < R.size()) next = R[i].first;
+      }
+      fRet = next;
+      fPage = Page::Pan;
+      break;
+    }
+    case Mute: fRow = fRow == 1 ? 0 : 1; break;
+    case Solo: fRow = fRow == 2 ? 0 : 2; break;
     case Left:
     case Right: {
       const int d = cc == Right ? 1 : -1;
@@ -863,6 +1025,7 @@ void Push1::button(int cc, bool down) {
 
 void Push1::releaseHold(int cc) {
   if (fHoldBtn != cc) return;
+  if (cc == Note && fHoldOpen) setsEnd();
   fHoldBtn = -1;
   fHoldOpen = false;
 }
@@ -882,12 +1045,26 @@ void Push1::wantChordPads(Want& w) {
     if (!L.color) { w.pad[i] = 0; continue; }
     const uint8_t c = colorOf(L.color & 0xffffff);
     if (L.held) { w.pad[i] = kWhite; continue; }
+    if (L.fx) {  // the pad's own effect, stepped here
+      const double t = fHub.now();
+      if (L.fx == 1) {
+        const double h = std::fmod(t / 4 + i * .03, 1.0) * 14;  // round the palette's fourteen hues
+        w.pad[i] = shade((uint8_t)(5 + 4 * std::min(13, (int)h)), L.shade);
+      } else if (L.fx <= 4) {
+        const double per = L.fx == 2 ? 2 : L.fx == 3 ? 1 : .5, ph = (1 - std::cos(2 * 3.14159265358979 * t / per)) / 2;
+        w.pad[i] = shade(c, std::max(L.shade, 2 - std::min(2, (int)(ph * 3))));
+      } else {
+        const double per = L.fx == 5 ? 1 : L.fx == 6 ? .5 : .25;
+        w.pad[i] = std::fmod(t / per, 1.0) < .5 ? shade(c, L.shade) : 0;
+      }
+      continue;
+    }
     if (L.chord) {
       const int x = i % 8, y = i / 8;
       const bool last = cm->cm.chordIndex(x, y) == cm->cm.cur();
-      w.pad[i] = last ? c : L.hint >= 0 && cm->cm.hintsOn ? (up ? c : shade(c, 1)) : shade(c, 1);
+      w.pad[i] = last ? c : L.hint >= 0 && cm->cm.hintsOn ? (up ? c : shade(c, 1)) : shade(c, L.shade);
     } else {
-      w.pad[i] = shade(c, 2);
+      w.pad[i] = shade(c, L.shade);
     }
   }
 }
@@ -899,21 +1076,41 @@ double Push1::period() const {
   if (fFlashT >= 0) take(0.05);
   if (fM.metronome() || fM.playing() || fArp.on) take(0.1);
   if (fMode == Mode::Session) take(0.15);
-  if (fMode == Mode::Chord) take(0.2);  // hint breathing
+  if (fMode == Mode::Chord && !setsOpen()) {
+    take(0.2);  // hint breathing
+    for (auto& [pad, st] : fM.chordMatch()->cm.current().pads)
+      if (st.fx) { take(0.1); break; }
+  }
   return p;
+}
+
+double Push1::holdSec() const {  // Note a little longer: a quick tap must stay a tap
+  return (fHoldBtn == Note ? std::max(250, fO.holdMs) : fO.holdMs) / 1000.0;
 }
 
 double Push1::nextDue() const {
   double best = fArp.due();
   auto take = [&](double t) { if (t >= 0 && (best < 0 || t < best)) best = t; };
-  if (fHoldBtn >= 0 && !fHoldOpen) take(fHoldT + fO.holdMs / 1000.0);
+  if (fHoldBtn >= 0 && !fHoldOpen) take(fHoldT + holdSec());
   if (period() > 0) take(fPeriodAt >= 0 ? fPeriodAt : fHub.now());
+  take(fGlowAt);
   return best;
 }
 
 void Push1::tick(double now) {
-  if (fHoldBtn >= 0 && !fHoldOpen && now >= fHoldT + fO.holdMs / 1000.0 - 0.001) {
+  // only a glow is due: just that light
+  const bool hold = fHoldBtn >= 0 && !fHoldOpen, rest = hold || fArp.on || fMode == Mode::Mixer || fFlashT >= 0 || period() > 0;
+  if (!rest && fPeriodAt < 0 && fGlowAt >= 0) {
+    if (now >= fGlowAt - 0.001) stepGlows(now);
+    return;
+  }
+  if (fHoldBtn >= 0 && !fHoldOpen && now >= fHoldT + holdSec() - 0.001) {
     // a hold: the tap is taken back (holding never switches anything), the settings page shows while held
+    if (fHoldBtn == Note) {
+      if (fSnapMode == Mode::Chord) setChordMatch(true);
+      else fMode = fSnapMode;
+      setsBegin();
+    }
     fHoldOpen = true;
     fScales = fSnapScales;
     fRepeatPage = fSnapRepeat;
@@ -962,10 +1159,22 @@ void Push1::paint() {
     if (w.btn[cc] == 255) continue;  // not a button we light
     if (w.btn[cc] != fSentBtn[cc]) { send({0xB0, (uint8_t)cc, w.btn[cc]}); fSentBtn[cc] = w.btn[cc]; changed = true; }
   }
+  fGlow = std::move(w.glow);
+  fGlowAt = -1;
+  for (auto& [cc, g] : fGlow) {
+    const double t = g.next(fHub.now() + kGlowLead);
+    if (t > 0 && (fGlowAt < 0 || t < fGlowAt)) fGlowAt = t;
+  }
+  setFocus();  // cheap: only what changed is marked again (the app may have made its strips or devices anew)
   if (changed || fFirst) {
     fFirst = false;
-    setFocus();
-    if (onPaint) onPaint();
+    fHub.paintPush();
+  }
+  const std::array<int, 5> now = {fBrKind, fBrLevel, fBrSel[0], fBrSel[1], fBrSel[2]};
+  if (now != fBrTold) {
+    const bool was = fBrTold[0] >= 0;
+    fBrTold = now;
+    if ((was || fBrKind >= 0) && fHub.onPushList) fHub.onPushList();
   }
 }
 
@@ -993,11 +1202,13 @@ void Push1::wantPads(Want& w) {
   const int ph = (int)std::floor(now / 0.15);  // the pulse / blink step (no MIDI clock on Push 1: we step it)
   auto pulse = [&](uint8_t c) { static const int s[4] = {0, 1, 2, 1}; return shade(c, s[ph & 3]); };
   auto blink = [&](uint8_t c) { return (ph / 2) & 1 ? c : (uint8_t)0; };
+  if (setsOpen()) { wantSetPads(w); return; }
   if (fFlashT >= 0) {  // confirm: every pad white, then fading
     const double t = now - fFlashT;
     const uint8_t c = t < 0.06 ? kWhite : t < 0.3 ? kWhite : t < 0.55 ? 2 : t < 0.8 ? 1 : 0;
     if (c) { w.pad.fill(c); w.padRaw.fill(true); return; }
   }
+  if (fBrKind >= 0 && fBrKind != 2) { wantListPads(w); return; }
   auto ts = fM.tracks();
   const int sel = fM.selectedTrack();
   const Mode md = mode();
@@ -1092,30 +1303,27 @@ void Push1::wantButtons(Want& w) {
   if (fM.metronome()) {
     const double beat = playing ? fM.beat() : now * fM.bpm() / 60.0, f = beat - std::floor(beat);
     b[Metro] = f < .15 ? kFull : f < .35 ? kLit : kDim;
+    w.own[Metro] = true;
   } else {
     b[Metro] = kDim;
   }
-  const int ph = (int)std::floor(now / 0.4);
-  const bool blinkOn = ph & 1;
-  b[Note] = fMode == Mode::Note ? kLit : kDim;
-  b[Session] = fMode == Mode::Session ? kLit : kDim;
-  b[p1::Device] = fPage == Page::Device && fMode != Mode::Mixer ? (fBrKind == 0 ? (blinkOn ? kLit : kDim) : kLit) : kDim;
-  b[Browse] = fBrKind == 2 ? (blinkOn ? kLit : kDim) : kLit;
-  if (fBrKind == 1) b[AddFx] = blinkOn ? kLit : kDim;
-  if (fBrKind == 3) b[AddTrack] = blinkOn ? kLit : kDim;
-  b[Volume] = fMode == Mode::Mixer ? (blinkOn ? kLit : kDim) : fPage == Page::Volume ? kLit : kDim;
-  b[Pan] = fPage == Page::Pan ? kLit : kDim;
-  b[Mute] = fLower == 1 ? kLit : kDim;
-  b[Solo] = fLower == 2 ? kLit : kDim;
-  b[Accent] = fAccent ? kLit : kDim;
-  // held hold-button blinks fast only while its feature is on; off = steady dim (Ilja's rule, PR 458)
-  const bool fast = ((int)std::floor(now / 0.15)) & 1;
-  const bool scOn = fScales, rpOn = fArp.on;
-  b[Scales] = fHoldOpen && fHoldBtn == Scales ? (scOn ? (fast ? kLit : kDim) : kDim) : scOn ? kLit : kDim;
-  b[Repeat] = fHoldOpen && fHoldBtn == Repeat ? (rpOn ? (fast ? kLit : kDim) : kDim) : rpOn ? (fRepeatPage ? kLit : (blinkOn ? kLit : kDim)) : kDim;
-  b[Quantize] = fHoldOpen && fHoldBtn == Quantize ? kLit : kDim;
-  b[OctUp] = fMode == Mode::Note && !drumTrack() ? kLit : kOff;
-  b[OctDn] = b[OctUp];
+  // here only "usable" (dim) and "on" (lit): how that looks is wantLights' and the Push editor's
+  auto lit = [](bool on) { return on ? kLit : kDim; };
+  b[Note] = lit(fMode == Mode::Note || setsOpen());
+  b[Session] = lit(fMode == Mode::Session);
+  b[p1::Device] = lit(fPage == Page::Device && fMode != Mode::Mixer);
+  b[Browse] = lit(fBrKind == 2);
+  b[AddFx] = lit(fBrKind == 1);
+  b[AddTrack] = lit(fBrKind == 3);
+  b[Volume] = lit(fPage == Page::Volume);
+  b[Pan] = lit(fPage == Page::Pan);
+  b[Mute] = lit(fRow == 1);
+  b[Solo] = lit(fRow == 2);
+  b[Accent] = lit(fAccent);
+  b[Scales] = lit(fScales);
+  b[Repeat] = lit(fArp.on);
+  b[Quantize] = lit(fHoldOpen && fHoldBtn == Quantize);
+  b[OctUp] = b[OctDn] = setsOpen() || (fMode == Mode::Note && !drumTrack()) ? kDim : kOff;
   {
     std::vector<std::string> nm;
     const bool dev = fPage == Page::Device && sel >= 0;
@@ -1129,15 +1337,13 @@ void Push1::wantButtons(Want& w) {
     }
     b[PgL] = b[PgR] = nb > 1 || fBrKind >= 0 ? kDim : kOff;
   }
-  // upper row: the bank's tracks (selected green); lower row: arm / mute / solo in the palette
+  // upper row: arm, mute or solo of the bank's tracks; lower row: the tracks in their colours, the selected one glows
   for (int x = 0; x < 8; x++) {
     const int t = fTrackBank + x;
-    if (t >= (int)ts.size()) { b[Row1 + x] = kOff; b[Row2 + x] = kOff; continue; }
-    b[Row1 + x] = t == sel ? kGreen : kAmberDim;
-    const uint8_t c = colorOf(ts[t].rgb);
-    if (fLower == 1) b[Row2 + x] = ts[t].mute ? 1 : kPadYellow;
-    else if (fLower == 2) b[Row2 + x] = ts[t].solo ? kPadBlue : shade(c, 2);
-    else b[Row2 + x] = ts[t].arm ? kPadRed : shade(c, 2);
+    b[Row1 + x] = b[Row2 + x] = kOff;
+    if (t >= (int)ts.size()) continue;
+    b[Row1 + x] = fRow == 1 ? (ts[t].mute ? kYellow : kAmberDim) : fRow == 2 ? (ts[t].solo ? kGreen : kAmberDim) : ts[t].arm ? kRed : kOff;
+    b[Row2 + x] = colorOf(ts[t].rgb);
   }
   // the rate column: arp rates, master meter in Mixer mode, scenes in Session
   for (int cc = RateLo; cc <= RateHi; cc++) b[cc] = kOff;
@@ -1145,14 +1351,89 @@ void Push1::wantButtons(Want& w) {
     static const uint8_t col[8] = {kGreen, kGreen, kGreen, kGreen, kYellow, kYellow, kAmber, kRed};
     static const float th[8] = {-48, -36, -24, -15, -9, -4.5f, -1.5f, -0.5f};
     for (int i = 0; i < 8; i++) b[RateLo + i] = fMasterMeter >= th[i] ? col[i] : kOff;
-    b[Master] = fMasterMeter >= -0.5f ? kLit : kDim;
-    b[Stop] = fMasterClip >= 0 && now - fMasterClip < 1.5 ? kFull : kDim;
+    b[Stop] = fMasterClip >= 0 && now - fMasterClip < 1.5 ? kFull : kOff;
+    b[Master] = fMasterMeter >= -0.5f ? kFull : kOff;
+    w.own[Stop] = w.own[Master] = true;
+    for (int i = 0; i < 8; i++) w.own[RateLo + i] = true;
   } else if (fMode == Mode::Session) {
     for (int i = 0; i < 8; i++) b[RateHi - i] = fScene + i < fM.scenes() ? kAmberDim : kOff;
   } else if (fArp.on) {
     for (int r = 0; r < 8; r++) b[RateHi - r] = r == fArp.set.rate ? kGreen : kAmberDim;
   }
   (void)pg;
+  (void)sel;
+  wantLights(w);
+}
+
+// is what a button does switched on now?
+bool Push1::actionOn(const PushControl& c, const std::string& action, const Want& w) const {
+  if (action.rfind("cmd:", 0) == 0) return fM.commandOn(action.substr(4));
+  const PushAction* a = pushAction(action);
+  if (!a) return false;
+  if (a->cc >= 0) return !a->shift && w.btn[a->cc] != kOff && (w.btn[a->cc] != kDim || w.own[a->cc]);
+  if (a->cmd) return fM.commandOn(a->cmd);
+  const auto ts = fM.tracks();
+  const int t = fTrackBank + c.column;
+  if (c.column >= 0 && t < (int)ts.size()) {
+    if (action == "tsel") return t == fM.selectedTrack();
+    if (action == "tarm") return fRow == 1 ? ts[t].mute : fRow == 2 ? ts[t].solo : ts[t].arm;
+    if (action == "tmute") return ts[t].mute;
+    if (action == "tsolo") return ts[t].solo;
+  }
+  if (action == "rate") return fArp.on && fArp.set.rate == RateHi - c.num;
+  return false;
+}
+
+// how the buttons look: Ilja's rule (usable = full brightness, on = a quick wave, dark = nothing there), or the user's own
+// lights from the Push editor. Meters, the metronome's beat and what cannot be used now stay as they are.
+void Push1::wantLights(Want& w) {
+  auto& b = w.btn;
+  const auto state = b;
+  const auto ts = fM.tracks();
+  const auto L = layers();
+  Want st;
+  st.btn = state;
+  st.own = w.own;
+  for (const PushControl& c : pushControls()) {
+    if (c.kind != PushControl::Button) continue;
+    const int cc = c.num;
+    if (w.own[cc]) continue;
+    const bool list = setsOpen() && (cc == OctUp || cc == OctDn);
+    bool mine = false;
+    const PushEntry e = fHub.pushMap().get(c.id, L, &mine);
+    if (e.action == "none" || e.action.empty()) { b[cc] = kOff; continue; }
+    const int t = fTrackBank + c.column;
+    if (c.column >= 0 && t >= (int)ts.size()) { b[cc] = kOff; continue; }
+    const PushAction* a = pushAction(e.action);
+    const bool on = list ? false : actionOn(c, e.action, st);
+    if (a && a->cc >= 0 && state[a->cc] == kOff) { b[cc] = kOff; continue; }  // nothing to do with it now
+    if (!mine || !e.lights) {
+      if (c.id.rfind("up", 0) == 0 && e.action == "tarm") continue;                // red, yellow or green, as set above
+      if (cc >= RateLo && cc <= RateHi && (e.action == "rate" || e.action == "seclaunch")) continue;
+    }
+    const PushLight l = mine && e.lights ? (on ? e.on : e.off) : PushMap::builtInLight(c, on);
+    PushGlow g = pushGlow(c.led, l, c.column >= 0 ? colorOf(ts[t].rgb) : kWhite);
+    b[cc] = g.at(fHub.now() + kGlowLead);
+    if (g.levels.size() > 1) w.glow[cc] = std::move(g);
+  }
+}
+
+// the lights that move by themselves, stepped without working out the rest of the Push
+void Push1::stepGlows(double now) {
+  bool changed = false;
+  for (auto& [cc, g] : fGlow) {
+    const uint8_t v = g.at(now + kGlowLead);
+    if (v == fSentBtn[cc]) continue;
+    send({0xB0, (uint8_t)cc, v});
+    fSentBtn[cc] = v;
+    changed = true;
+  }
+  fGlowAt = -1;
+  for (auto& [cc, g] : fGlow) {
+    const double t = g.next(now + kGlowLead);
+    if (t > 0 && (fGlowAt < 0 || t < fGlowAt)) fGlowAt = t;
+  }
+  if (changed) fHub.paintPush();
 }
 
 void Push1::wantScreen(Want& w) {
@@ -1165,6 +1446,7 @@ void Push1::wantScreen(Want& w) {
   const auto upper = [](std::string s) { for (auto& c : s) c = (char)std::toupper((unsigned char)c); return s; };
   auto nameCell = [&](int i, const std::string& n) { return fTouched == i ? upper(shortName(n, 8)) : shortName(n, 8); };
 
+  if (pg == Page::Sets) { wantSetScreen(w); return; }
   if (pg == Page::Browser) {
     static const char* what[4] = {"Device", "Effect", "Device", "Instrument"};
     std::vector<std::string> title, r1, r2, r3;
@@ -1231,21 +1513,23 @@ void Push1::wantScreen(Want& w) {
     std::vector<std::string> n, v, br;
     int i = 0;
     for (int t : bankTracks()) {
-      const CParam p = fM.param((fPage == Page::Pan ? "hp:" : "hd:") + ts[t].id);
+      const CParam p = fM.param(fPage != Page::Pan ? "hd:" + ts[t].id : fRet.empty() ? "hp:" + ts[t].id : "t:" + ts[t].id + ":sd-" + fRet);
       std::string nm = fTouched == i ? upper(shortName(ts[t].name, 8)) : shortName(ts[t].name, 8);
       if (t == sel && fTouched != i) nm = std::string(1, kSelGlyph) + shortName(ts[t].name, 7);
       n.push_back(nm);
       v.push_back(shortName(p.text, 8));
-      br.push_back(bar(p.norm, p.bipolar));
+      br.push_back(p.valid() ? bar(p.norm, p.bipolar) : "");
       i++;
     }
     L[0] = cells8(n);
     L[1] = cells8(v);
     L[2] = cells8(br);
-    static const char* lower[3] = {"Lower: Arm", "Lower: Mute", "Lower: Solo"};
+    static const char* upperRow[3] = {"Upper: Arm", "Upper: Mute", "Upper: Solo"};
+    std::string send;
+    for (auto& [id, name] : fM.returns()) if (id == fRet) send = "Send " + shortName(name, 11);
     const int a = fTrackBank + 1, b = std::min((int)ts.size(), fTrackBank + 8);
-    L[3] = cells4({fMode == Mode::Mixer ? "Mixer" : fPage == Page::Pan ? "Pan" : "Volume",
-                   "Tracks " + std::to_string(a) + "-" + std::to_string(b), lower[fLower], "Device: back"});
+    L[3] = cells4({fPage == Page::Pan ? (fRet.empty() ? "Pan" : send) : fMode == Mode::Mixer ? "Mixer" : "Volume",
+                   "Tracks " + std::to_string(a) + "-" + std::to_string(b), upperRow[fRow], "Device: back"});
     return;
   }
   // device page

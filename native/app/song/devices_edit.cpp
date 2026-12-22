@@ -9,12 +9,27 @@
 namespace fn::song {
 
 bool Song::setTrackDevices(int track, const char* key, fm::Value v, bool live) {
-  if (track < 0 || track >= (int)tracks.size()) return false;
+  if (track < -1 || track >= (int)tracks.size()) return false;
   std::string k(key);
-  const char* label = k == "inst" ? "Change instrument" : k == "mods" ? "Change modulators" : "Change effects";
+  if (track < 0) {  // the master: effects only
+    if (k != "fx") return false;
+    fm::Tx t = tx("Change master effects", live);
+    t.set({fm::Seg::key(fm::key("mfx"))}, std::move(v));
+    return done(t, live);
+  }
+  const char* label = k == "inst" ? "Change instrument" : k == "mods" ? "Change modulators" : k == "macro" ? "Macro" : "Change effects";
   fm::Tx t = tx(label, live);
-  t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)track), fm::Seg::key(fm::key(key))}, std::move(v));
+  const fm::Path at{fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)track)};
+  if (v.isNull()) t.erase(at, fm::key(key));  // (the macro device removed)
+  else t.set({at[0], at[1], fm::Seg::key(fm::key(key))}, std::move(v));
   return done(t, live);
+}
+
+bool Song::setEffects(const std::vector<std::pair<int, fm::Value>>& perTrack, const char* label) {
+  for (auto& [t, v] : perTrack) if (t < 0 || t >= (int)tracks.size()) return false;
+  fm::Tx t = tx(label, false);
+  for (auto& [i, v] : perTrack) t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("fx"))}, v);
+  return done(t, false);
 }
 
 bool Song::setKnob(const std::string& pid, double v, bool live) {

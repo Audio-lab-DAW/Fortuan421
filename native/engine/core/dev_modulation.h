@@ -261,6 +261,7 @@ struct Voc : Processor {
     bool haveVfr = false;
     std::vector<double> vfr, ph2;
     explicit Voc(RenderContext& cx) : sr(cx.sampleRate), ctx(&cx) { build(16); }
+    int lookAhead() const override { return (int)std::lround(.00445 * sr); }   // the filter bank's own delay, as the page measured it
     void build(int n) {
         nb = n;
         me.assign(n, 0.f); ce.assign(n, 0.f); gs.assign(n, 0.f);

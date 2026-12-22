@@ -4,7 +4,7 @@
 //   writes the clip's notes, so playback, export and the engine only ever see ordinary notes),
 //   the groove pool for Quantize "to a groove" (the page's GROOVES: per 1/16 a timing shift in 16ths and a velocity),
 //   follow tracks (the page's CLN t.chf: a track whose clip is written from the chord lane: chords, bass or arpeggio),
-//   loop-record takes (the page's LT H22 t.tk: passes of one loop recording, the comp made of ordinary clips).
+//   takes (the page's t.tk, tasks LT H22 / FT-F7a / FT-F7b: what was recorded over one place, the comp made of ordinary clips).
 #pragma once
 #include <string>
 #include <vector>
@@ -46,26 +46,48 @@ double grooveTarget(const Groove& g, double x, double base);
 double hitTarget(const std::vector<double>& hits, double x, double step, double sw);
 
 // ---- follow tracks (t.chf)
-struct Follow { std::string m = "chords"; int o = 3; double r = 0; std::string cid; bool p = false; };  // r: 0 = held, else beats a hit
+struct Follow {
+  std::string m = "chords";  // chords, bass, arp, fit (the track's own notes move onto the chords)
+  int o = 3;
+  double r = 0;              // the quick menu's rhythm: 0 = held, else beats a hit
+  std::string cid;
+  bool p = false;            // paused: its clip was edited by hand
+  // the Follow window (the page's clnCfg): its patterns; `rh` empty = the quick menu's plain rhythm above
+  std::string rh, b = "hold", ad = "up", fs = "key";
+  int st = 0, ao = 1;
+  double ar = 0.25;
+  bool vl = true;
+};
+struct Choice { const char* id; const char* name; };
+const std::vector<Choice>& followRhythms();   // chords
+const std::vector<Choice>& followPatterns();  // bass
+// the Follow window's modes keep the notes a clip had; `first` = the lane's first chord (Move with the root)
+int fitNote(int pitch, double songBeat, double len, const std::string& how, const std::vector<LaneChord>& lane, int keyRoot, unsigned keyMask);
 Follow followFrom(const fm::Value& chf);
 fm::Value followValue(const Follow& f);
 std::vector<Note> followNotes(const std::vector<LaneChord>& lane, const Follow& f, double from);  // clip beats from `from`
 std::string notesHash(const std::vector<Note>& ns);
 
-// ---- loop-record takes (t.tk)
-struct TakePass { int k = 0; double x0 = 0, x1 = 0; };
+// ---- takes (t.tk; the song edits are in arrange/takes.h)
+// One take holds clip copies (`cl`, starts in beats from the set's start `a`), so audio and notes, loop passes and
+// recordings made over older clips are the same thing. The page wrote three shapes (audio of one buffer, notes, clips):
+// all are read, the clips one is written.
+struct TakePass { int k = 0; double x0 = 0, x1 = 0; std::vector<fm::Value> cl; };
 struct TakeSeg { double x0 = 0, x1 = 0; int k = 0; };
 struct Takes {
-  std::string id, buf, name;
-  double dur = 0, a = 0, L = 4, o = 0;
-  std::vector<TakePass> P;
-  std::vector<TakeSeg> comp;
+  std::string id, name;
+  double a = 0, L = 4;
+  std::vector<TakePass> P;    // oldest first; k = the take's id, also in its lane's key "tk:<k>"
+  std::vector<TakeSeg> comp;  // what plays: beats from a, sorted, no overlaps
   bool ok() const { return !P.empty() && L > 0; }
+  const TakePass* pass(int k) const { for (auto& p : P) if (p.k == k) return &p; return nullptr; }
+  int number(int k) const { for (size_t i = 0; i < P.size(); ++i) if (P[i].k == k) return (int)i + 1; return 0; }
 };
 Takes takesFrom(const fm::Value& tk);
 fm::Value takesValue(const Takes& t);
-// a loop recording (clip of `durBeats`, loop a..a+L, recording starting o beats into pass 1) cut into passes; false = fewer than 2
-bool takesFromLoop(Takes& t, double durBeats, double a, double L, double o, int lastFull);
+// one recording of `tot` beats that ran round a loop of L beats, `o` = its beat at the loop's second start: the passes
+// (x0..x1 only; a pass shorter than a beat or a quarter of the loop is left out)
+std::vector<TakePass> loopPasses(double tot, double L, double o);
 bool takesUse(Takes& t, int k, double x0, double x1);  // the comp plays pass k over x0..x1 (loop beats); false = nothing changed
 
 }  // namespace fn::pr

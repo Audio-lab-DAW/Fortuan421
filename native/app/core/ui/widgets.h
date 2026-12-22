@@ -119,6 +119,7 @@ class ValueView : public View {
   float defaultValue = 0.5f;
   float fine = 0.1f;                                   // Shift = fine drag
   std::function<void(float)> onChange;
+  std::function<void()> onDone;                        // a slider drag (or its double-click reset) ended
   std::function<std::string(float)> format;            // "−6.0 dB"; unit after the last space is drawn amber
   std::function<void()> onLook;                        // the value's look changed (a dial screen relights its walls)
   bool canFocus() const override { return true; }
@@ -162,9 +163,21 @@ class Dial : public ValueView {
   std::string describe() const override { return "dial"; }
   std::function<void()> onPress, onRelease;            // the hand takes it / lets go (moves in between come as onChange)
   std::function<void(SkPoint at)> onMenu;              // right click, window coordinates
+  // while the hand turns it: how far the value has moved since the press, inside the ring, and ticks that scroll under
+  // the value. Both only then: an automated or modulated dial costs nothing extra.
+  bool tick(double now) override;
+  const std::string& turned() const { return fTurned; }
+  static std::string change(const std::string& from, const std::string& to);  // "1.20 kHz", "2.80 kHz" -> "+1.6k"; "" = no numbers
 
  private:
-  void valueChanged() override { refresh(); }
+  void valueChanged() override;
+  void turnStart();
+  void paintTurn(SkCanvas* c, const Ctx& x, float cx, float cy, float r);
+  std::string fFrom, fTurned;                          // the read-out at the press; the change since then
+  float fTurn = 0;                                     // 0 away .. 1 there
+  bool fTurning = false;
+  float fTickAt = 0, fTickLeft = 0, fTickV = 0;        // the ticks' place, how far they still have to go, the value they stand for
+  double fTurnT = 0;
   void takeShown() { fV = shown(); }                   // the hand goes on from where the lane had it
   DialLook fLook;
   float fSize;
@@ -201,6 +214,7 @@ class NumberField : public View {
   void focusChanged() override;
   bool editing() const { return fEditing; }
   std::string describe() const override { return "number"; }
+  bool typing() const override { return fEditing; }
   void themeChanged() override { fP.reset(); }
 
  private:
@@ -235,6 +249,7 @@ class TextField : public View {
   size_t anchor() const { return fAnchor; }
   const std::string& composing() const { return fComp; }
   std::string selected() const;
+  bool typing() const override { return true; }
   std::string describe() const override { return fPlaceholder; }  // the field's name for tests and screen readers
 
  private:
@@ -269,6 +284,11 @@ struct MenuItem {
   std::vector<SkColor> swatches;   // a row of colours: swatch = the one in use
   SkColor swatch = 0;
   std::function<void(SkColor)> pick;
+  // the web app's clip menu: a row of icon buttons over their names (the kids), icons in front of entries, switches
+  bool icons = false;
+  std::function<void(SkCanvas*, SkPoint, SkColor)> icon;  // paints it: canvas, centre, ink
+  bool onOff = false;              // a switch at the right end, on when `checked`
+  std::string tip;                 // what the entry does, as a tooltip
 };
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at);  // returns the menu layer
 
@@ -319,6 +339,6 @@ View* openDialog(Window& w, const std::string& title, const std::string& body, s
 
 // overlay pieces the Window makes itself
 std::unique_ptr<View> makeTooltip(const std::string& text);
-std::unique_ptr<View> makeToast(const std::string& text, int kind);
+std::unique_ptr<View> makeToast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons = {}, double seconds = 0);
 
 }  // namespace fn::ui

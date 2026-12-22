@@ -1,0 +1,197 @@
+{
+ "$description": "Fortuan look Pro Tools style: the web app's look of another DAW (its THEMES table); lk* = the arrangement, clips, faders and meters",
+ "color": {
+  "bg": {
+   "$type": "color",
+   "$value": "#2A2B2D"
+  },
+  "chrome": {
+   "$type": "color",
+   "$value": "#303234"
+  },
+  "panel": {
+   "$type": "color",
+   "$value": "#343639"
+  },
+  "panel2": {
+   "$type": "color",
+   "$value": "#3E4043"
+  },
+  "strip": {
+   "$type": "color",
+   "$value": "#4A4C50"
+  },
+  "display": {
+   "$type": "color",
+   "$value": "#121213"
+  },
+  "glass": {
+   "$type": "color",
+   "$value": "#343639"
+  },
+  "line": {
+   "$type": "color",
+   "$value": "#606165"
+  },
+  "ink": {
+   "$type": "color",
+   "$value": "#F2F2F4"
+  },
+  "lab": {
+   "$type": "color",
+   "$value": "#DBDBDC"
+  },
+  "mut": {
+   "$type": "color",
+   "$value": "#BEBFC0"
+  },
+  "dis": {
+   "$type": "color",
+   "$value": "#9A9B9D"
+  },
+  "accent": {
+   "$type": "color",
+   "$value": "#4FD66A"
+  },
+  "onAccent": {
+   "$type": "color",
+   "$value": "#101010"
+  },
+  "accentFill": {
+   "$type": "color",
+   "$value": "#1E8436"
+  },
+  "sel": {
+   "$type": "color",
+   "$value": "#F5C84C"
+  },
+  "unit": {
+   "$type": "color",
+   "$value": "#FFB547"
+  },
+  "rec": {
+   "$type": "color",
+   "$value": "#FF5A5A"
+  },
+  "over": {
+   "$type": "color",
+   "$value": "#FF6B6B"
+  },
+  "warn": {
+   "$type": "color",
+   "$value": "#F5C84C"
+  },
+  "ok": {
+   "$type": "color",
+   "$value": "#3ECF8E"
+  },
+  "focusIn": {
+   "$type": "color",
+   "$value": "#4FD66A"
+  },
+  "focusOut": {
+   "$type": "color",
+   "$value": "#121213"
+  },
+  "tip": {
+   "$type": "color",
+   "$value": "#2A2B2E"
+  },
+  "tipInk": {
+   "$type": "color",
+   "$value": "#F2F2F4"
+  },
+  "tipEdge": {
+   "$type": "color",
+   "$value": "#929496"
+  },
+  "lkLane": {
+   "$type": "color",
+   "$value": "#D6D8DB"
+  },
+  "lkSel": {
+   "$type": "color",
+   "$value": "#ECEEF0"
+  },
+  "lkSep": {
+   "$type": "color",
+   "$value": "#A3A6AA"
+  },
+  "lkRuler": {
+   "$type": "color",
+   "$value": "#C4C6C9"
+  },
+  "lkRulerLine": {
+   "$type": "color",
+   "$value": "#4A4D51"
+  },
+  "lkRulerTxt": {
+   "$type": "color",
+   "$value": "#111111"
+  },
+  "lkHint": {
+   "$type": "color",
+   "$value": "#6A6D71"
+  },
+  "lkPlay": {
+   "$type": "color",
+   "$value": "#101010"
+  },
+  "lkPage": {
+   "$type": "color",
+   "$value": "#B4B7BB"
+  },
+  "lkGrid": {
+   "$type": "color",
+   "$value": "#000000"
+  }
+ },
+ "look": {
+  "lkGridK": {
+   "$type": "number",
+   "$value": "2.2"
+  },
+  "lkMixA": {
+   "$type": "number",
+   "$value": "0"
+  },
+  "lkClipA": {
+   "$type": "number",
+   "$value": "1.0"
+  },
+  "lkRadius": {
+   "$type": "number",
+   "$value": "0"
+  },
+  "lkHead": {
+   "$type": "number",
+   "$value": "9"
+  },
+  "lkDarkInk": {
+   "$type": "number",
+   "$value": "1"
+  },
+  "lkFader": {
+   "$type": "number",
+   "$value": "20"
+  },
+  "lkSharp": {
+   "$type": "number",
+   "$value": "1"
+  },
+  "lkMeter": {
+   "$type": "string",
+   "$value": "classic"
+  },
+  "lkPal": {
+   "$type": "string",
+   "$value": "#4a6fd6 #3fa65a #9b5bc9 #c94f9b #c8423a #e0a23a #3fb5c4 #8bc34a #d66b3a"
+  }
+ },
+ "$extensions": {
+  "audiolab": {
+   "name": "Pro Tools style",
+   "mode": "dark"
+  }
+ }
+}

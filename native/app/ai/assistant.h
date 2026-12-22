@@ -34,12 +34,15 @@ struct ToolDef {
   std::function<std::string(const Json&)> run;      // UI thread; returns text for the AI (and the card)
 };
 
+struct MenuLine { std::string tab, section, phrase; };  // a sentence offered in the assistant's Mix / Dynamics / ... lists
+
 struct Skill {
   std::string id, title;
   std::vector<std::string> chips;                   // suggestions under the chat
   std::function<std::string(const std::string&)> local;  // answer without the AI ("" = not mine)
   std::vector<ToolDef> tools;
   std::function<std::string()> sys;                 // extra system prompt lines (may be null)
+  std::vector<MenuLine> menu;                       // every phrase here is answered by `local`
 };
 
 class Skills {
@@ -48,7 +51,8 @@ class Skills {
   const std::vector<Skill>& list() const { return fList; }
   const ToolDef* tool(const std::string& name) const;
   std::vector<std::string> chips(size_t max = 8) const;
-  std::string localAnswer(const std::string& text) const;  // the first skill that answers
+  std::string localAnswer(const std::string& text, std::string* id = nullptr) const;  // the first skill that answers
+  std::string owner(const std::string& tool) const;  // the skill a tool belongs to
   std::string systemPrompt() const;
 
  private:
@@ -84,14 +88,27 @@ class Assistant {
   // Sends a message. Without a key (or with a skill that answers locally) the answer comes at once.
   void send(const std::string& text);
   bool busy() const { return fBusy; }
-  void stop();
+  void stop();                               // also ends an answer that is still listening
   void clear();
   const std::vector<ChatMsg>& messages() const { return fMsgs; }
   std::function<void()> changed;             // UI thread: the conversation changed
   std::function<bool()> undo;                // the song's undo (per answer)
-  std::function<void()> beginAnswer;         // the song layer opens one undo group for the tools of one answer
+  // the song's undo steps now, and joining all steps since a count into one: an answer is one undo step
+  std::function<size_t()> undoSteps;
+  std::function<void(size_t since)> joinSteps;
+  std::function<void(const std::string& skill)> answered;  // which skill did something just now
   bool undoLast();
+  bool canUndo() const;                      // an answer changed the song and that is not undone yet
   double monthUsd() const { return fMonthUsd; }
+
+  // An answer that takes time (listening to the song). A rule or tool calls later() while it runs and returns what to show
+  // meanwhile; the Answer is called once on the UI thread with what to do then (change the song) and say. It does nothing
+  // when the conversation was stopped or cleared in the meantime.
+  using Answer = std::function<void(const std::function<std::string()>&)>;
+  Answer later();
+  bool waiting() const { return fWait != nullptr; }
+  void progress(const std::string& text);    // what the waiting answer shows now
+  std::function<void()> stopped;             // the user pressed Stop or Clear while an answer was waiting
 
   // For tests: the request body the provider would get, and feeding a response by hand.
   Json requestBody() const;
@@ -99,7 +116,14 @@ class Assistant {
 
  private:
   void request();
-  void runTools(const Json& calls);
+  void beginChange();
+  void endChange();                          // joins the answer's steps into one and marks it undoable
+  void refuseTools(const Json& calls, const std::string& why);  // answers the calls without running them
+  bool stepTools();                          // runs the open calls; false = one of them answers later
+  void toolDone(const std::string& out);
+  void closeTools();                         // the calls' answers go into the conversation
+  void localDone(const std::string& text);
+  void dropWait();
   void loadUsage();
   void addUsage(double usd);
   std::string currentModel() const;
@@ -109,6 +133,15 @@ class Assistant {
   Skills& fSkills;
   std::vector<ChatMsg> fMsgs;
   std::vector<Json> fConv;                   // the conversation in the Claude format (content blocks)
+  std::string fSystem, fSysNow;              // the system text this conversation started with, and the newest one
+  std::string fLocal;                        // what happened without the AI since its last answer
+  size_t fSteps = 0, fAfter = 0;             // undo steps when the answer began, and after its newest change
+  bool fOpen = false;
+  std::shared_ptr<int> fWait;                // an answer that comes later: where its message stands
+  Json fCalls, fRes;                         // the tool calls being answered, and the answers so far
+  size_t fAt = 0;
+  bool fTools = false;                       // fCalls are open
+  std::string fSkill, fAsked;                // a waiting answer of a skill: which one, and the question
   bool fBusy = false, fStopped = false, fUsageRead = false;
   int fRounds = 0;
   double fMonthUsd = 0;

@@ -420,7 +420,15 @@ const std::vector<ChordQ>& chordQualities() {
   static const std::vector<ChordQ> Q = {
       {"maj", "", {0, 4, 7}},       {"min", "m", {0, 3, 7}},       {"dim", "dim", {0, 3, 6}},
       {"aug", "aug", {0, 4, 8}},    {"sus2", "sus2", {0, 2, 7}},   {"sus4", "sus4", {0, 5, 7}},
-      {"maj7", "maj7", {0, 4, 7, 11}}, {"min7", "m7", {0, 3, 7, 10}}, {"dom7", "7", {0, 4, 7, 10}}};
+      {"maj7", "maj7", {0, 4, 7, 11}}, {"min7", "m7", {0, 3, 7, 10}}, {"dom7", "7", {0, 4, 7, 10}},
+      // the rest of Chord Match's kinds: the lane holds them, listening (detectChords) keeps to the nine above
+      {"m7b5", "m7b5", {0, 3, 6, 10}}, {"6", "6", {0, 4, 7, 9}},        {"m6", "m6", {0, 3, 7, 9}},
+      {"9", "9", {0, 4, 7, 10, 14}}, {"add9", "add9", {0, 4, 7, 14}},   {"7sus4", "7sus4", {0, 5, 7, 10}},
+      {"dim7", "dim7", {0, 3, 6, 9}}, {"madd9", "madd9", {0, 3, 7, 14}}, {"maj9", "maj9", {0, 4, 7, 11, 14}},
+      {"m9", "m9", {0, 3, 7, 10, 14}}, {"5", "5", {0, 7}},              {"69", "69", {0, 4, 7, 9, 14}},
+      {"mmaj7", "mMaj7", {0, 3, 7, 11}}, {"7b9", "7b9", {0, 4, 7, 10, 13}}, {"7#9", "7#9", {0, 4, 7, 10, 15}},
+      {"7#5", "7#5", {0, 4, 8, 10}}, {"9sus4", "9sus4", {0, 5, 7, 10, 14}}, {"13", "13", {0, 4, 10, 14, 21}},
+      {"m11", "m11", {0, 3, 10, 14, 17}}, {"maj7#11", "maj7#11", {0, 4, 7, 11, 18}}};
   return Q;
 }
 
@@ -466,7 +474,7 @@ std::vector<LaneChord> detectChords(const std::vector<Note>& ns, double songOff,
     double best = -1e9;
     LaneChord k;
     for (int r = 0; r < 12; ++r)
-      for (size_t qi = 0; qi < Q.size(); ++qi) {
+      for (size_t qi = 0; qi < 9; ++qi) {
         const auto& iv = Q[qi].iv;
         double in = 0;
         bool seventh = iv.size() > 3;
@@ -501,7 +509,7 @@ int fitToChords(std::vector<Note>& ns, const std::vector<int>& which, const std:
     for (int d = 0; d <= 6 && bd == 99; ++d)
       for (int p : {n.p - d, n.p + d}) {  // down first on a tie
         int pc = (((p - k->r) % 12) + 12) % 12;
-        if (std::find(iv.begin(), iv.end(), pc) != iv.end()) { best = p; bd = d; break; }
+        if (std::any_of(iv.begin(), iv.end(), [&](int i) { return i % 12 == pc; })) { best = p; bd = d; break; }
       }
     if (best != n.p) { n.p = std::clamp(best, 0, 127); ++moved; }
   };

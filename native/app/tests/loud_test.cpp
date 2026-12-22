@@ -1,4 +1,4 @@
-// Fortuan Native: the master's loudness button and window in the whole app, headless.
+// Fortuan Native: the master's loudness button and window and the see-through analyser in the whole app, headless.
 //   fortuan_native_loud_test --out DIR [--song FILE] [--engine SECONDS]
 // With the test clock (made-up meters): the button, its narrow forms, the window, pin, target, Reset, idle. With --engine
 // (FN_ENGINE builds) the song plays in 421Thalamus and the integrated loudness must arrive and start again on Reset.
@@ -10,6 +10,7 @@
 #include <string>
 #include <thread>
 
+#include "../../engine/core/spec_taps.h"
 #include "../../engine/mix/meters.h"
 #include "arrange/loudness.h"
 #include "core/app_core.h"
@@ -107,6 +108,196 @@ void measured(const std::vector<Part>& parts, double I, double range, const char
   std::snprintf(t, sizeof t, "%s: %.2f LUFS, range %.1f LU", what, l.prog.I, l.prog.range);
   check((I > 0 || std::fabs(l.prog.I - I) <= 0.1) && (range < 0 || std::fabs(l.prog.range - range) <= 1), t);
 }
+// the analyser's sound data: a 1 kHz sine lies at 1 kHz with a sensible level, equal channels correlate fully
+void tapped() {
+  namespace sp = al::sptap;
+  const size_t N = 65536;
+  std::vector<float> l(N), r(N);
+  for (size_t i = 0; i < N; ++i) l[i] = r[i] = 0.5f * (float)std::sin(2 * 3.14159265358979 * 1000 * (double)i / 48000);
+  auto raw = [](const uint8_t* b, size_t n) { std::string o; char t[4]; for (size_t i = 0; i < n; ++i) { std::snprintf(t, sizeof t, "%02x", b[i]); o += t; } return o; };
+  auto quote = [](const std::string& s) { return "\"" + s + "\""; };
+  check(sp::reader().line(48000, raw, quote).empty(), "nothing asked for: nothing reported");
+  check(sp::ask("@master") == 1, "the master is asked for");
+  std::string got;
+  for (int k = 0; k < 12; ++k) {
+    sp::master(l.data(), r.data(), N - 1, (uint64_t)k * 1600, (uint64_t)(k + 1) * 1600);
+    std::this_thread::sleep_for(std::chrono::milliseconds(35));
+    const std::string s = sp::reader().line(48000, raw, quote);
+    if (!s.empty()) got = s;
+  }
+  const size_t at = got.find("[\"@master\",\"");
+  check(at != std::string::npos, "a report of the master");
+  if (at == std::string::npos) return;
+  float best = -300;
+  int bi = 0;
+  for (int i = 0; i < sp::P; ++i) {
+    const char* h = got.c_str() + at + 12 + 4 * i;
+    auto byte = [](const char* q) { return (int)std::strtol(std::string(q, 2).c_str(), nullptr, 16); };
+    const float v = (float)(int16_t)(byte(h) | byte(h + 2) << 8) / 256;
+    if (v > best) { best = v; bi = i; }
+  }
+  const double hz = 20 * std::pow(1000, bi / double(sp::P - 1));
+  char t[120];
+  std::snprintf(t, sizeof t, "a 1 kHz sine at -6 dB: highest at %.0f Hz with %.1f dB", hz, best);
+  check(std::fabs(hz - 1000) < 40 && best > -27 && best < -19, t);  // the web AnalyserNode: -19.6 dB in the middle bin, a little less as a mean of the band
+  check(got.find(",1.000,") != std::string::npos, "equal channels: correlation 1");
+  sp::ask("");
+  check(sp::reader().line(48000, raw, quote).empty(), "asked for nothing again: quiet");
+}
+// the see-through analyser: opened by its button, every picture, menus, pin, docks, silence
+ui::View* begins(ui::View* v, const std::string& what) {
+  if (v->describe().rfind(what, 0) == 0) return v;
+  for (auto& k : v->children()) if (ui::View* f = begins(k.get(), what)) return f;
+  return nullptr;
+}
+double drawMs(Rig& r, int n) {  // median of n playing frames
+  std::vector<double> ms;
+  for (int i = 0; i < n; ++i) {
+    const auto t = std::chrono::steady_clock::now();
+    r.frames(1);
+    ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
+  }
+  double sum = 0;
+  for (double m : ms) sum += m;
+  return sum / n;
+}
+void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
+  ui::Analysers& N = A->analysers;
+  ui::WebButton* B = A->spectrumButton();
+  check(B && B->winRect().right() <= A->loudButton()->parent()->winRect().left() + 1, "the Spectrum button sits left of the Mixer group");
+  A->selTrack = 1;
+  const std::string track = A->song()->tracks[1].id;
+  const double before = drawMs(r, 120);
+  r.press(mid(B));
+  ui::AnalyserView* v = N.view("main");
+  check(v && N.list().size() == 1 && N.list()[0]->src == std::vector<std::string>({"@master", track}), "it opens the master and the selected track");
+  if (!v) return;
+  ui::AnaState& s = *N.list()[0];
+  r.frames(60);
+  check(v->winRect().width() == 460 && v->winRect().height() == 210, "at the web app's size");
+  check(!v->moduleRect("spec").isEmpty() && s.count() == 1, "with the spectrum alone");
+  check(N.source("@master").sgN > 20 && N.source(track).last.db.size() == 320, "both get the engine's reports");
+  r.png(out + "/ana-float.png");
+  const uint64_t f0 = v->frames;
+  const double with = drawMs(r, 120);
+  std::printf("     a frame while playing: %.2f ms, with the analyser open %.2f ms, its picture drawn %d times in 2 s\n", before, with, int(v->frames - f0));
+  check(v->frames - f0 <= 70, "its picture is drawn at most 30 times a second");
+  // the title row
+  r.press(mid(begins(v, "Spectrogram:")));
+  v = N.view("main");
+  check(s.on("sgram") && !v->moduleRect("sgram").isEmpty(), "a module button shows its picture");
+  r.press(mid(begins(v, "Spectrogram:")));
+  r.press(mid(begins(v, "Spectrum:")));
+  check(s.on("spec") && s.count() == 1, "one module always stays on");
+  const SkPoint a = mid(begins(v, "Correlation:")), b = mid(begins(v, "Spectrum:"));
+  r.drag(a, b);
+  check(s.mods[0].first == "corr" && !s.on("corr"), "a module button dragged onto another takes its place");
+  r.press(mid(begins(v, "Peak")));
+  check(!s.hold, "Peak switches the peak line off");
+  r.press(mid(begins(v, "Peak")));
+  SkRect w0 = v->winRect();
+  r.drag({w0.left() + 200, w0.top() + 14}, {w0.left() - 100, w0.top() + 114});
+  check(std::fabs(v->winRect().left() - w0.left() + 300) < 2 && std::fabs(v->winRect().top() - w0.top() - 100) < 2, "it moves by its title row");
+  w0 = v->winRect();
+  r.drag({w0.right() - 5, w0.bottom() - 5}, {w0.right() + 295, w0.bottom() + 95});
+  check(std::fabs(v->winRect().width() - 760) < 2 && std::fabs(v->winRect().height() - 310) < 2, "its corner resizes it");
+  for (auto& m : s.mods) if (!m.second) v->toggleModule(m.first);
+  r.frames(240);
+  r.png(out + "/ana-all.png");
+  for (const char* col : {"heat", "tri", "bass", "fire", "ice", "spectral", "white", "rainbow", "logo"}) { s.col = col; v->invalidate(); r.frames(3); }
+  s.col = "heat";
+  v->invalidate();
+  r.frames(30);
+  r.png(out + "/ana-heat.png");
+  std::printf("     a frame with every picture floating: %.2f ms\n", drawMs(r, 120));
+  // right-click menu
+  const SkPoint in{v->winRect().left() + 60, v->winRect().top() + 100};
+  r.press(in, 1);
+  check(v->window()->topLayer() != v, "a right-click opens its menu");
+  r.png(out + "/ana-menu.png");
+  r.press({20, 300});
+  // docks
+  const float body0 = A->timeline()->winRect().height(), wide0 = A->timeline()->winRect().width();
+  for (const char* d : {"bottom", "top", "left", "right"}) {
+    N.setDock(s, d);
+    r.frames(60);
+    v = N.view("main");
+    check(v && !v->winRect().isEmpty(), std::string("docked: ") + d);
+    r.png(out + "/ana-" + d + ".png");
+    const SkRect t = A->timeline()->winRect();
+    if (std::string(d) == "bottom") std::printf("     a frame with every picture docked: %.2f ms\n", drawMs(r, 120));
+    if (std::string(d) == "bottom" || std::string(d) == "top") check(std::fabs(t.height() - body0 + 160) < 2, "  the arrangement makes room (" + std::to_string((int)t.height()) + ")");
+    else check(std::fabs(t.width() - wide0 + 250) < 2, "  the arrangement makes room (" + std::to_string((int)t.width()) + ")");
+  }
+  w0 = v->winRect();
+  r.drag({w0.left() + 2, w0.centerY()}, {w0.left() - 98, w0.centerY()});
+  check(std::fabs(v->winRect().width() - 350) < 2, "a docked one is resized at its edge");
+  check(r.app->frame().prefs.text("analyser.open").find("\"right\"") != std::string::npos, "a docked analyser is kept for the next start");
+  N.setDock(s, "float");
+  r.frames(5);
+  // pinned: only the picture and two small buttons
+  v = N.view("main");
+  r.press(mid(begins(v, "Pin: stays")));
+  r.frames(20);
+  v = N.view("main");
+  check(v && s.pin && v->compact(), "Pin keeps it as a bare picture");
+  r.png(out + "/ana-pinned.png");
+  r.press({600, 300});
+  check(N.view("main") == v, "a click elsewhere leaves it open");
+  // silence: nothing is drawn after two seconds
+  A->stop();
+  r.frames(240);
+  const uint64_t f1 = v->frames;
+  const int idle = r.frames(120);
+  check(v->frames == f1 && idle <= 10, "stopped: its picture rests (" + std::to_string(idle) + " frames in two seconds)");
+  A->play(0);
+  r.frames(60);
+  check(v->frames > f1 + 10, "it moves again with the sound");
+}
+void orbits(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
+  ui::TempoOrbit* o = A->orbit();
+  auto& P = r.app->frame().prefs;
+  check(o && o->hidden(), "the tempo orbit is off by default");
+  A->play(0);
+  const double before = drawMs(r, 120);
+  P.set("look.tempoOrbit", frame::Json(true));
+  r.frames(20);
+  const SkRect t = A->timeline()->winRect();
+  SkRect b = o->winRect();
+  check(!o->hidden() && std::fabs(b.right() - t.right() + 10) < 2 && std::fabs(b.top() - t.top() - 10) < 2, "the switch shows it at the top right");
+  uint64_t f = o->frames;
+  const double with = drawMs(r, 120);
+  std::printf("     a frame while playing: %.2f ms, with the tempo orbit %.2f ms, drawn %d times in 2 s\n", before, with, int(o->frames - f));
+  check(o->frames > f + 10 && o->frames - f <= 80, "it moves with the song, without a redraw every frame");
+  r.png(out + "/orbit.png");
+  r.drag(mid(o), {t.left() + 200, t.bottom() - 100});
+  b = o->winRect();
+  check(o->corner() == "bl" && std::fabs(b.left() - t.left() - 10) < 2 && std::fabs(b.bottom() - t.bottom() + 10) < 2, "dragged, it lands on the nearest corner");
+  r.size(1500, 900);
+  r.frames(10);
+  check(std::fabs(o->winRect().bottom() - A->timeline()->winRect().bottom() + 10) < 2, "it keeps to its corner in a smaller window");
+  r.size(1920, 1000);
+  r.frames(10);
+  A->stop();
+  r.frames(60);
+  f = o->frames;
+  r.frames(120);
+  check(o->frames == f, "stopped: it is not redrawn");
+  A->locate(35);
+  r.frames(3);
+  check(o->frames > f, "a jump of the stopped song is shown");
+  r.press(mid(o), 1);
+  check(o->window()->topLayer() != nullptr, "a right-click opens its menu");
+  r.png(out + "/orbit-menu.png");
+  r.press({900, 20});
+  o->onHide();
+  r.frames(5);
+  check(o->hidden() && !P.flag("look.tempoOrbit"), "its menu hides it, the switch follows");
+  P.set("look.tempoOrbit", frame::Json(true));
+  r.frames(3);
+  A->play(0);
+  r.frames(10);
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -134,6 +325,7 @@ int main(int argc, char** argv) {
     measured({{-20, 20}, {-15, 20}}, 1, 5, "Tech 3342 case 2");
     measured({{-40, 20}, {-20, 20}}, 1, 20, "Tech 3342 case 3");
   }
+  if (engine <= 0) tapped();
   song::setSimMeters(engine <= 0);
   Rig r;
   r.host.dir = out + "/state";
@@ -159,6 +351,23 @@ int main(int argc, char** argv) {
     check(L.window != nullptr, "a click on the button opens the window");
     r.frames(10);
     r.png(out + "/loud-engine.png");
+    A->selTrack = 1;
+    r.press({900, 20});
+    r.press(mid(A->spectrumButton()));
+    ui::AnaState& s = *A->analysers.list()[0];
+    for (auto& m : s.mods) m.second = true;
+    s.w = 760; s.h = 300; s.x = 500;
+    A->analysers.changed(true);
+    const auto t0 = std::chrono::steady_clock::now();
+    r.frames(240);
+    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    ui::AnaSource &m = A->analysers.source("@master"), &t = A->analysers.source(A->song()->tracks[1].id);
+    std::printf("421Thalamus in %.1f s: master %d columns, track %d columns\n", secs, (int)m.sgN, (int)t.sgN);
+    check(std::fabs(m.sgN / secs - 60) < 8 && std::fabs(t.sgN / secs - 60) < 8, "the master's and the track's pictures arrive about 30 times a second");
+    float mx = -200;
+    for (float v : m.last.db) mx = std::max(mx, v);
+    check(mx > -60 && mx < 0, "the master's spectrum has a sensible level (" + std::to_string(mx) + " dB)");
+    r.png(out + "/ana-engine.png");
     A->stop();
     r.frames(60);
     L.reset();
@@ -206,7 +415,7 @@ int main(int argc, char** argv) {
   r.press(mid(B));
   check(L.window == nullptr, "the button closes it again");
   // the narrow forms: nothing leaves the bar
-  for (int w : {1600, 1440, 1360}) {
+  for (int w : {1600, 1440, 1360, 1280}) {
     r.size(w, 900);
     r.frames(10);
     const SkRect c = A->cpuMeter()->winRect(), b = B->winRect();
@@ -216,6 +425,14 @@ int main(int argc, char** argv) {
   r.size(1920, 1000);
   r.frames(10);
   check(!B->compact && B->winRect().width() > 115, "wide again: full size again");
+  // the loudness window opens the analyser
+  r.press(mid(B));
+  r.press(mid(find(L.window, "Spectrum overlay")));
+  check(!L.window && A->analysers.isOpen(), "Spectrum overlay closes the loudness window and opens the analyser");
+  r.press(mid(A->spectrumButton()));
+  check(!A->analysers.isOpen() && !A->analysers.view("main") && A->engine().spectrumIds.empty(), "the Spectrum button closes it, and the engine stops reporting");
+  analyser(r, A, out);
+  orbits(r, A, out);
   // at rest nothing is drawn
   A->stop();
   r.frames(240);
@@ -229,6 +446,9 @@ int main(int argc, char** argv) {
   q.size(1920, 1000);
   q.app = std::make_unique<AppCore>(q.host, 0, false);
   q.frames(5);
+  ui::AnalyserView* kept = q.app->arrangement()->analysers.view("main");
+  check(kept && kept->compact(), "the pinned analyser opens again at the next start");
+  check(!q.app->arrangement()->orbit()->hidden() && q.app->arrangement()->orbit()->corner() == "bl", "the tempo orbit is back in its corner at the next start");
   check(std::string(q.app->arrangement()->loud.target().id) == "club", "the target is kept for the next start");
   q.app.reset();
   std::printf("%d failed\n", gFails);

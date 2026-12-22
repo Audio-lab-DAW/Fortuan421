@@ -77,7 +77,7 @@ std::vector<MenuItem> ArrangeScreen::lanesMenuItems(int ti, SkPoint listAt) {
   auto isUsed = [&](const std::string& k) { return std::find(used.begin(), used.end(), k) != used.end(); };
   std::vector<std::string> open, kept;
   int off = 0;
-  for (const song::Lane& l : t.lanes) { open.push_back(l.key); off += l.off; if (isUsed(l.key)) kept.push_back(l.key); }
+  for (const song::Lane& l : t.lanes) if (l.take < 0) { open.push_back(l.key); off += l.off; if (isUsed(l.key)) kept.push_back(l.key); }
   // the menu can stay open for a while: the track is looked up again when an entry runs
   auto at = [this, id](std::function<void(int)> f) { return [this, id, f] { const int i = fSong ? fSong->trackIndex(id) : -1; if (i >= 0) f(i); }; };
   auto lanes = [this, at](std::vector<std::string> k) { return at([this, k](int i) { if (fSong->setLanes(i, k)) edited(false); }); };
@@ -100,7 +100,7 @@ std::vector<MenuItem> ArrangeScreen::lanesMenuItems(int ti, SkPoint listAt) {
       chip("Clip write", t.clipWrite, flag("aw", !t.clipWrite))}));
   v.push_back(item(off ? "Turn all open lanes on" : "Turn all open lanes off", at([this, on = off > 0](int i) {
     std::vector<std::string> k;
-    for (const song::Lane& l : fSong->tracks[i].lanes) k.push_back(l.key);
+    for (const song::Lane& l : fSong->tracks[i].lanes) if (l.take < 0) k.push_back(l.key);
     const size_t steps = fSong->history().undoSteps().size();
     bool any = false;
     for (const std::string& q : k) any |= fSong->setLaneOff(i, q, !on);

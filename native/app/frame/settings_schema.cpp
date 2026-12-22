@@ -15,8 +15,8 @@ R C(std::string id, std::string label, std::string def, std::vector<std::string>
   r.keywords = std::move(kw);
   return r;
 }
-R S(std::string id, std::string label, double def, double lo, double hi, double step, std::string unit, std::string hint = "") {
-  R r; r.kind = R::Slider; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def; r.lo = lo; r.hi = hi; r.step = step; r.unit = std::move(unit);
+R S(std::string id, std::string label, double def, double lo, double hi, double step, std::string unit, std::string hint = "", std::string kw = "") {
+  R r; r.kind = R::Slider; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def; r.lo = lo; r.hi = hi; r.step = step; r.unit = std::move(unit); r.keywords = std::move(kw);
   return r;
 }
 R N(std::string id, std::string label, double def, double lo, double hi, double step, std::string unit, std::string hint = "") {
@@ -27,8 +27,13 @@ R X(std::string id, std::string label, std::string def, std::string hint = "") {
   R r; r.kind = R::Text; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def;
   return r;
 }
-R A(std::string cmd, std::string label, std::string hint = "", std::string button = "") {
-  R r; r.kind = R::Action; if (!button.empty()) r.options = {std::move(button)}; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint);
+// button: what its button says (none = "Open…")
+R A(std::string cmd, std::string label, std::string hint = "", std::string button = "", std::string kw = "") {
+  R r; r.kind = R::Action; if (!button.empty()) r.options = {std::move(button)}; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint); r.keywords = std::move(kw);
+  return r;
+}
+R I(std::string id, std::string label, std::string kw = "") {
+  R r; r.kind = R::Info; r.id = std::move(id); r.label = std::move(label); r.keywords = std::move(kw);
   return r;
 }
 R H(std::string label) { R r; r.kind = R::Header; r.label = std::move(label); return r; }
@@ -44,22 +49,86 @@ std::vector<SettingTab> build() {
     T("general.checkUpdates", "Look for new versions by itself", true, "Shows them; nothing is installed until you click", "update upgrade version"),
     A("help.checkUpdates", "Check for updates", "Download and install a new version of Fortuan"),
     C("general.notifications", "Notifications", "all", {"all|All", "important|Only warnings and errors", "off|Off"}, "What the corner cards show"),
+    H("Settings backup and restore"),
+    A("settings.backupNow", "Back up every setting now", "The last 3 backups are kept on this computer. A reset makes one first", "Back up", "backup back up save settings"),
+    A("settings.backups", "Settings backups…", "Restore one, see what differs from now, or save it as a file"),
+    A("customise.save", "Save my customisations as one file…", "To keep, or for another computer. The sound cards are never in it", "Save…", "export settings"),
+    A("customise.open", "Open a customisations file…", "You see what it changes before anything happens"),
   }});
   t.push_back({"look", "Look", {
     C("look.theme", "Theme", "orbit", {}, "Colours of the whole app"),
+    T("look.follow", "Follow system appearance", true, "Blueprint and Patent drawing have a light and a dark half: switch with the computer's setting", "automatic night day dark light mode"),
+    T("look.recolourTracks", "Also recolour the tracks in this project", false, "When you pick the look of another DAW", "daw style colours"),
     S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
+    C("look.density", "Density", "dense", {"dense|Dense", "today|Medium", "roomy|Roomy"}, "How tall the tracks are. Tracks you made taller or lower yourself keep their height", "track height compact spacing"),
+    H("Background"),
+    S("look.bright", "Background brightness", 35, 0, 100, 1, " %", "", "dark light black"),
+    S("look.tintHue", "Background tint", 215, 0, 359, 1, "°", "The colour of the tint", "hue colour"),
+    S("look.tint", "Tint amount", 25, 0, 100, 1, " %", "0 is a plain grey", "colour saturation"),
+    H("Clips"),
+    S("look.clipAlpha", "Clip transparency", 60, 10, 100, 1, " %", "How strong a clip's own colour is. Lower is more see-through", "clips opacity"),
+    H("Arrangement grid"),
+    S("look.gridBright", "Grid lines brightness", 30, 0, 100, 1, " %", "0 hides them", "arrangement lines"),
+    T("look.gridTicks", "Thin lines between beats", true, "", "ticks sixteenths grid"),
+    T("look.grid4", "Stronger lines every 4 bars", true, "", "bar lines grid"),
+    H("Measuring"),
+    T("look.caliper", "Measuring line while dragging", true, "While you drag a clip's edge, a thin line shows its length in bars and seconds and where it starts", "caliper length dimension"),
+    T("look.gridCross", "Grid coordinates on a key", true, "Hold the ` key: every crossing shows its bar and track number. The ruler also shows how long a bar is, in seconds", "cross ruler scale bar"),
+    T("look.waveScale", "Scale bars on waveforms", false, "On the selected or hovered audio clip: how long a short bar is, and how big 6 dB is", "microscope ms time"),
+  }});
+  t.push_back({"layout", "Layout", {
+    C("layout.order", "Order, from top to bottom", "arr,fx,tr,map", {"arr,fx,tr,map|Classic", "map,arr,fx,tr|Map on top", "tr,map,arr,fx|Transport and Map on top",
+      "tr,arr,fx,map|Transport on top", "arr,tr,map,fx|Devices last"}, "Or drag the blocks in the picture", "ableton cubase focus preset transport devices"),
+    T("layout.headersRight", "Track headers on the right", false, "", "side left"),
+    T("layout.map", "Map (overview of the whole song)", true),
+    T("look.tempoOrbit", "Tempo orbit", false, "A small floating orbit: the inner body goes round once per 4 bars, the outer once per 16, locked to the song position, with the bar and the tempo. Moves only while the song plays.", "bar beat bpm position"),
   }});
   t.push_back({"audio", "Audio", {
     H("Sound card"),
     C("audio.output", "Output device", "", {"|System default"}, "", "sound card speakers headphones"),
     C("audio.input", "Input device", "", {"|System default"}, "For recording", "microphone"),
+    C("audio.inputChannels", "Input channels", "1+2", {"1+2|Stereo: inputs 1 + 2", "1|Input 1 only", "2|Input 2 only"}, "A track can have its own: right-click its record button. One input = one microphone", "mono stereo left right"),
+    T("audio.hearInput", "Hear yourself", false, "Armed tracks play their input. Leave it off with direct monitoring; near speakers it can howl", "input monitoring microphone"),
+    A("audio.testInput", "Test the input", "Shows for 8 seconds how loud it is. Nothing is recorded"),
     C("audio.sampleRate", "Sample rate", "auto", {"auto|Follow the device", "44100|44.1 kHz", "48000|48 kHz", "96000|96 kHz"}),
     C("audio.buffer", "Buffer", "auto", {"auto|Automatic", "64|64", "128|128", "256|256", "512|512", "1024|1024"}, "Samples; smaller = lower latency"),
+    C("audio.outPair", "Output channels", "0", {"0|1 + 2"}, "Which two outputs of the sound card play", "pair headphones 3 4"),
+    A("audio.refresh", "Look for devices again", "New sound cards show up by themselves; this asks the computer once more", "", "refresh find"),
+    T("audio.checkDevice", "Check the output device", true, "Says so when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output"),
+    H("Listening and Recording"),
+    C("audio.setup", "Setup in use", "listen", {"listen|Listening", "rec|Recording"}, "Each keeps its own output and input: choose them above while the setup is in use", "interface switch role"),
+    C("audio.armSetup", "Switch to Recording when I arm", "audio", {"audio|An audio track (recommended)", "any|Any track, also instruments", "off|Never: I switch myself"}, "And back to Listening when no such track is armed any more", "automatic record enable"),
+    I("audio.setupUses", "Other setup", "listening recording devices"),
+    A("audio.setupAuto", "Fill the Recording setup by itself again", "It takes a connected audio interface, and plays through it too"),
+    H("Safe volume"),
+    T("audio.fadeIn", "Fade in over 1.5 s for a new or returning device", true, "Instead of at once"),
+    S("audio.newDeviceLevel", "A new device starts at", 20, 0, 100, 5, " %", "Of Fortuan's own level, until you press Normal level; 100 % is off"),
+    A("audio.normalLevel", "Normal level", "Brings a device that started quietly up to the full level"),
+    C("audio.unplug", "When the listening device is unplugged", "ask", {"ask|Stop and ask (recommended)", "keep|Keep playing on the default output", "wait|Stop and wait for it"}),
+    H("Running now"),
+    I("audio.nowDevice", "Plays through", "output device"),
+    I("audio.nowRate", "Rate and buffer", "sample rate khz samples"),
+    I("audio.nowDelay", "Delay to your ears", "latency ms"),
+    I("audio.nowDrops", "Dropouts", "clicks gaps overload"),
+    A("audio.restartEngine", "Restart the audio engine", "When the sound stopped or crackles: the song stays open", "", "reset fix"),
+    A("audio.panic", "Stop all sound", "Ends every note, tail and test tone at once", "", "panic hanging note silence"),
     H("Listening"),
     T("audio.swapLR", "Swap left and right channels", false),
     T("audio.monoCheck", "Mono check: hear the mix in mono", false),
     T("audio.limiter", "Safety limiter on the master", true, "Catches sudden loud peaks"),
+    C("audio.ceiling", "The limiter holds peaks at", "-0.3", {"-0.3|−0.3 dBFS", "-1|−1 dBFS", "-3|−3 dBFS", "-6|−6 dBFS", "-10|−10 dBFS"}, "Lower protects ears and speakers more; exports are not changed", "safety ceiling volume loud"),
+    S("audio.balance", "Balance", 0, -100, 100, 1, "", "Below 0 is left, above 0 is right; exports are not changed"),
+    T("audio.dcBlock", "Remove DC offset", false, "Filters what is below hearing (4 Hz) before the sound card", "dc blocker rumble"),
+    H("Test tone"),
+    A("audio.tone", "Test tone", "Checks the speakers, their sides and the level. It ends when this window closes", "", "speaker check sine noise"),
+    C("audio.toneKind", "Kind", "sine", {"sine|Sine", "sweep|Sweep 20 Hz to 20 kHz", "pink|Pink noise", "white|White noise", "lr|Left, right, left…"}, "", "test tone"),
+    N("audio.toneHz", "Pitch", 447, 20, 20000, 1, " Hz", "For the sine and left, right"),
+    S("audio.toneDb", "Level", -24, -60, 0, 1, " dB", "Test tone"),
+    H("Recording delay"),
+    A("audio.measure", "Measure the delay", "", "", "round trip latency loopback offset"),
+    A("audio.useMeasured", "Use what was measured", "Sets the recording delay below", "", "offset latency"),
+    N("audio.recOffset", "Recording delay", 0, -500, 500, 0.1, " ms", "Moves recorded audio earlier by this much; what the sound card itself reports is already made up for"),
     H("Plug-ins"),
     A("plugins.list", "VST3 plug-ins…", "What was found, what did not load, the song's plug-ins"),
     T("audio.araClips", "Play audio clips through ARA plug-ins (experimental)", false, "Melodyne and other ARA plug-ins first on an audio track play its clips", "melodyne ara"),
@@ -89,7 +158,7 @@ std::vector<SettingTab> build() {
     C("mixer.sendMode", "New sends are", "post", {"pre|Pre-fader", "post|Post-fader"}),
   }});
   t.push_back({"arrange", "Arrange", {
-    C("arrange.snap", "Snap", "1/16", {"off|Off", "bar|Bar", "1/4|1/4", "1/8|1/8", "1/16|1/16", "auto|Follow zoom"}, "Same as the top bar's Snap"),
+    C("arrange.snap", "Snap", "auto", {"auto|Adaptive grid: follows the zoom"}, "Same as the top bar's Snap"),
     T("arrange.follow", "Follow the playhead", true),
     C("arrange.followMode", "How it follows", "page", {"center|Keep centred", "stay|Stay in place", "lead|Look ahead", "page|Page by page", "edge|Push at the edge"}, "Also on a right-click on the playhead"),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),
@@ -116,13 +185,15 @@ std::vector<SettingTab> build() {
     N("project.backups", "Keep backups", 10, 0, 100, 1, "", "The files earlier saves wrote, in a “song backups” folder beside the song"),
     T("project.saveFile", "Also save the song file itself every 10 minutes", false, "Off: autosave keeps your changes aside, and the song file changes only when you save"),
     T("project.backupsInApp", "Keep the backups in the app's folder", false, "Off: in a “song backups” folder next to the song"),
+    T("project.undoInFile", "Save the undo history and the Time Machine's versions in the song file", true, "Undo and Redo work again after you reopen it"),
+    C("project.undoKeep", "Undo steps kept in the file", "40", {"20|20", "40|40", "80|80"}),
     T("project.pictures", "Save a picture of the song into the file", true, "For Finder and Explorer: title, BPM, key, length, tracks and cover. Updates when you save"),
     T("project.pngNext", "Also save the picture next to the song as a .png file", false),
     H("Files"),
     X("project.folder", "Projects folder", "", "Where Save As starts for a new song"),
     H("Time Machine"),
-    T("project.timeMachine", "Time Machine snapshots", true, "A version at each save and every 10 minutes of work"),
-    N("project.timeMachineKeep", "Keep snapshots", 50, 5, 500, 5, ""),
+    T("project.timeMachine", "Time Machine snapshots", true, "A version a few seconds after each change and at each save"),
+    N("project.timeMachineKeep", "Versions kept of each song", 100, 5, 500, 5, ""),
   }});
   t.push_back({"export", "Export", {
     C("export.preset", "Preset", "custom", {"custom|Your own choices", "streaming|Streaming: Spotify, YouTube (-14 LUFS)", "apple|Apple Music and podcasts (-16 LUFS)",
@@ -168,7 +239,8 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"developer", "Developer", {
     A("view.commandsTab", "Workshop: commands, macros and my toolbar…"),
-    A("view.whatIsChanged", "What is changed", "Every customisation, with reset"),
+    A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
+    A("view.whatIsChanged", "What is changed", "Every customisation, each with its own way back"),
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show the settings folder"),
     A("help.resetAll", "Reset every setting…"),
@@ -187,7 +259,7 @@ const std::vector<SettingTab>& settingsSchema() {
 void defineSettings(Prefs& p) {
   for (auto& t : settingsSchema())
     for (auto& r : t.rows)
-      if (r.kind != R::Action && r.kind != R::Header) p.define(r.id, r.def);
+      if (hasValue(r)) p.define(r.id, r.def);
 }
 
 const SettingRow* findSetting(const std::string& id) {

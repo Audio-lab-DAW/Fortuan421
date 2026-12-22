@@ -1,6 +1,5 @@
 // Fortuan Native (task NGP7 part B): renders through 421Thalamus and the measurements behind the listening windows
-// (reference tracks, the mastering page, Fit to headroom, the energy arc, the frequency map, the kick and bass lab, the
-// level journey, phrases). Renders go one after the other through the engine's offline bounce; the maths run on the AI
+// (reference tracks, albums, phrases). What the tracks of the song sound like is measured by the store (mixstore.h), not here. Renders go one after the other through the engine's offline bounce; the maths run on the AI
 // job threads and come back on the UI thread.
 #pragma once
 #include <functional>
@@ -27,10 +26,8 @@ struct RenderReq {
 std::string renderDir();  // a temp folder for renders (made on demand)
 // the requests one after the other; done(paths) gets "" for a render that failed. Engine without sound (tests): a tone.
 void renderAll(AppCore& app, std::vector<RenderReq> reqs, std::function<void(std::vector<std::string>)> done);
-// the scene of the whole song / of one track alone (every other track muted, buses stay), or with only the first `upTo`
-// effects of that track on (the level journey; -1 = all)
-std::string mixScene(song::Song& s);
-std::string trackScene(song::Song& s, const std::string& trackId, int upTo = -1);
+std::string mixScene(song::Song& s);  // the scene of the whole song
+std::string trackScene(song::Song& s, const std::string& trackId, int upTo = -1);  // one track alone, only its first `upTo` effects (-1 = all)
 double songEndBeat(const song::Song& s);  // the last clip's end (at least one bar)
 // what the listening tools measure: the loop when it is on, else the whole song; `what` names it
 void analysisRange(const song::Song& s, double& a, double& b, std::string* what = nullptr);
@@ -43,16 +40,6 @@ void background(AppCore& app, std::function<std::function<void()>()> w);  // "" 
 // ---- measurements (pure)
 // start (seconds) of the loudest `win` seconds (0.1 s blocks)
 double loudestStart(const ai::Audio& a, double win);
-struct Moment { double t = 0, peakDb = -120; };
-std::vector<Moment> loudestMoments(const ai::Audio& a, int n, double minGap = 2);  // peaks, at least minGap apart
-// over the song in segments of `seg` seconds: loudness (dB RMS), how many stems play (> -50 dB), brightness (centroid Hz)
-struct Energy { double seg = 1; std::vector<double> db, count, bright; };
-Energy energyCurve(const ai::Audio& mix, const std::vector<ai::Audio>& stems, double seg);
-// time x frequency: per cell the stem with the most energy (-1 none) and the level (dB); bands log-spaced 30 Hz..16 kHz
-struct FreqMap { int nt = 0, nb = 0; double seg = 0.5; std::vector<int> own; std::vector<float> lvl; std::vector<double> edges; };
-FreqMap freqMap(const std::vector<ai::Audio>& stems, double seg, int bands);
-// the strongest frequency between lo and hi Hz (parabolic peak of a 16k-point spectrum over the loudest 0.4 s)
-double fundamentalHz(const ai::Audio& a, double lo, double hi);
 std::string noteName(double hz, double* cents = nullptr);  // "A1" and how many cents off
 // phrase lines every `len` bars from bar `off`; the DJ checks of intro and outro (true = mixable) as text lines
 struct PhraseCheck { bool ok; std::string what, why; };

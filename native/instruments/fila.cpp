@@ -201,6 +201,7 @@ public:
     bool wantsInput() const override { return effA_ || excA_ == EAudio; }
     void input(const float* x, int n) override { for (int i = 0; i < n; i++) { inBuf_[inW_ & (kIn - 1)] = x[i]; inW_++; } }
     void inputEnd() override { inR_ = inW_; }
+    void wake() override { std::memset(bz_, 0, sizeof bz_); dcL_ = dcR_ = 0; }
     int drRead(float* o, uint32_t& seq) const override {
         if (drSeq_ == 0) return 0;
         seq = drSeq_; for (int k = 0; k < kDrN; k++) o[k] = drV_[k]; return kDrN;

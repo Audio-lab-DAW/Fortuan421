@@ -29,6 +29,7 @@ class ClipFx : public std::enable_shared_from_this<ClipFx> {
   void songChanged();     // after every change of the song (and when a new song opened: newSong first)
   void newSong();
   bool tick(double now);  // display frames while renders are pending; true = keep ticking
+  std::function<void()> onChanged;  // the clip devices in the dock (dock.h): the song or a render changed
   std::function<void()> wake;  // asks for display frames (set by install)
 
   ui::View* openPanel(const std::string& clipId, SkPoint at = {40, 70});

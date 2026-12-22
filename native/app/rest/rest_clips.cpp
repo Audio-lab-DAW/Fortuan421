@@ -19,8 +19,10 @@
 #include "include/core/SkPaint.h"
 #include "json.h"
 #include "pianoroll/piano_roll.h"
+#include "rest/clip_menu.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "scene.h"
 #include "song/launcher.h"
 
 namespace fn::rest {
@@ -63,7 +65,8 @@ Sheet* openSheet(AppCore& app, const std::string& id, std::unique_ptr<Sheet> s) 
   if (Sheet* old = findSheet(id)) old->close();
   Sheet* p = s.get();
   ui::Window& w = app.ui();
-  w.openLayer(std::move(s), {std::max(8.f, w.size().width() - 520), 48}, false, false);
+  const float down = 26.f * (float)(sheets().size() % 8);  // each a little lower, so the title of the one before stays in sight
+  w.openLayer(std::move(s), {std::max(8.f, w.size().width() - 520 - down), 48 + down}, false, false);
   sheets()[id] = p;
   return p;
 }
@@ -80,6 +83,7 @@ bool workRange(AppCore& app, double& a, double& b, std::string* from) {
   ui::ArrangeScreen* A = app.arrangement();
   song::Song* S = songOf(app);
   if (!S) return false;
+  if (A->timeRange(a, b)) { if (from) *from = "the range"; return true; }
   if (S->loopOn && S->loopB > S->loopA) { a = S->loopA; b = S->loopB; if (from) *from = "the loop"; return true; }
   double lo = 1e300, hi = -1e300;
   for (auto& id : A->selected()) {
@@ -104,6 +108,7 @@ bool bounceClipToAudio(AppCore& app, const std::string& clipId, int dstTrack, do
   Value sc;
   std::string err;
   if (!fm::json::read(S->sceneJsonOnly(48000, S->audioDir(), {tid}), sc, err)) return false;
+  sc = fm::scene::withoutTiming(sc);
   Value N = sc.get("nodes");
   std::vector<Value> ns;
   for (size_t i = 0; i < N.size(); ++i) {
@@ -168,6 +173,7 @@ class Poller : public ui::View {
   AppCore& fApp;
 };
 }  // namespace
+int pendingBounces() { return gPoller ? gPoller->pending : 0; }
 void bouncePending(AppCore& app, int delta) {
   if (!gPoller || gPoller->window() != &app.ui()) gPoller = app.ui().root()->add<Poller>(app);
   gPoller->pending = std::max(0, gPoller->pending + delta);
@@ -501,6 +507,7 @@ class LaunchWatch : public ui::View {
       const song::Clip* c = S->ses.slot(g.track, g.scene);
       const int t = S->trackIndex(g.track);
       if (!c || t < 0 || b - g.a < 1e-3 || c->len <= 0) continue;
+      if (!c->midi || !c->env.empty()) { made += S->layLoop(g.track, g.scene, g.a, b) ? 1 : 0; continue; }
       std::string id = S->addMidiClip(t, g.a, b - g.a);
       if (id.empty()) continue;
       std::vector<song::Song::ENote> ns;
@@ -547,7 +554,7 @@ void installClips(AppCore& app, Reg& C) {
     S->squashSince(before, "Duplicate as linked copy");
     a->edited(true);
     a->select(nids, false);
-    ap->ui().notify(nids.size() == 1 ? "Linked copy: an edit of the notes in one changes both" : std::to_string(nids.size()) + " linked copies", 0);
+    ap->ui().notify(nids.size() == 1 ? "Linked copy: editing the notes, gain, warp or envelopes of one changes all " + std::to_string(linkedClips(*S, nids[0]).size()) + "." : std::to_string(nids.size()) + " linked copies", 0);
   });
   C("clip.unique", "Make unique (break the link)", "Edit", "unlink unique linked", [ap] {
     song::Song* S = songOf(*ap);
@@ -592,61 +599,6 @@ void installClips(AppCore& app, Reg& C) {
     ui::openMenu(ap->ui(), items, {240, 80});
   });
 
-  // fair compare: the selected track's last effect off (marked xf), back on with fx.fairOff
-  C("fx.fair", "Fair compare: the selected track's last effect off and on", "Edit", "compare bypass a b fair", [ap] {
-    ui::ArrangeScreen* a = ap->arrangement();
-    song::Song* S = songOf(*ap);
-    if (!S) return needSong(*ap);
-    int t = a->selTrack, slot = -1;
-    Value F = S->trackValue(t).get("fx");
-    for (size_t i = 0; i < F.size(); ++i) if (F.at(i).isObj()) slot = (int)i;
-    if (slot < 0) { ap->ui().notify("The selected track has no effect to compare", 2); return; }
-    bool off = false;
-    S->editTrack(t, "Fair compare", [&](Value& tv) {
-      std::vector<Value> xs;
-      Value F = tv.get("fx");
-      for (size_t i = 0; i < F.size(); ++i) {
-        Value x = F.at(i);
-        if ((int)i == slot) {
-          off = !x.get("xf").isBool();
-          x = off ? fm::objWith(fm::objWith(x, fm::key("on"), Value::boolean(false)), fm::key("xf"), Value::boolean(true))
-                  : fm::objWithout(fm::objWith(x, fm::key("on"), Value::boolean(true)), fm::key("xf"));
-        }
-        xs.push_back(x);
-      }
-      tv = fm::objWith(tv, fm::key("fx"), fm::makeArr(std::move(xs)));
-      return true;
-    });
-    a->edited(true);
-    ap->ui().notify(off ? "Fair compare: the effect is off. Run it again (or End fair compare) to hear it back." : "Fair compare ended: the effect is on", 0);
-  });
-  C("fx.fairOff", "End fair compare: switch the compared device back on", "Edit", "compare bypass end", [ap] {
-    ui::ArrangeScreen* a = ap->arrangement();
-    song::Song* S = songOf(*ap);
-    if (!S) return needSong(*ap);
-    int n = 0;
-    for (int t = 0; t < (int)S->tracks.size(); ++t) {
-      Value F = S->trackValue(t).get("fx");
-      bool has = false;
-      for (size_t i = 0; i < F.size(); ++i) has = has || F.at(i).get("xf").isBool();
-      if (!has) continue;
-      S->editTrack(t, "End fair compare", [&](Value& tv) {
-        std::vector<Value> xs;
-        Value F = tv.get("fx");
-        for (size_t i = 0; i < F.size(); ++i) {
-          Value x = F.at(i);
-          if (x.get("xf").isBool()) { x = fm::objWithout(fm::objWith(x, fm::key("on"), Value::boolean(true)), fm::key("xf")); ++n; }
-          xs.push_back(x);
-        }
-        tv = fm::objWith(tv, fm::key("fx"), fm::makeArr(std::move(xs)));
-        return true;
-      });
-    }
-    if (!n) { ap->ui().notify("No fair compare is running.", 0); return; }
-    a->edited(true);
-    ap->ui().notify("The compared device is on again", 0);
-  });
-
   // record the launcher to the arrangement
   auto rec = std::make_shared<LaunchRec>();
   LaunchWatch* watch = app.ui().root()->add<LaunchWatch>(app, rec);
@@ -685,7 +637,7 @@ const std::vector<std::string>& ids() {
     "auto.range", "auto.piece", "fx.fair", "fx.fairOff", "ses.record",
     // part B
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
-    "ni.energyArc", "ni.drawArc", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.harmonicRuler", "help.tour",
+    "ni.energyArc", "ni.drawArc", "ni.mixCheck", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.clipExplain", "ni.harmonicRuler", "help.tour",
     // part C
     "file.exportDawproject", "file.importDawproject", "file.bundle", "share.sign", "osc.panel", "device.import", "smp.zones", "wz.tool",
     "fx.rack", "fx.rackPreset", "fx.rackPanel", "cpt.tool", "midi.sync", "rec.computer",
@@ -711,8 +663,11 @@ void install(AppCore& app) {
   installA(app, C);
   installB(app, C);
   installC(app, C);
+  installMix(app, C);
+  installFair(app, C);
   installRacks(app, C);
   installPitch(app, C);
+  installClipMenu(app);
   installSync(app, C);
   installRecComputer(app, C);
 }

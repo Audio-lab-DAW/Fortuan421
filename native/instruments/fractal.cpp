@@ -47,6 +47,8 @@ public:
             {"h5", "Shape E", "%", 0, 100, 15, false}, {"h6", "Shape F", "%", 0, 100, 15, false}, {"h7", "Shape G", "%", 0, 100, 15, false}, {"h8", "Shape H", "%", 0, 100, 15, false}};   // checked in the glide list (+24 dB is past the runaway limit)
         return P;
     }
+    Fractal() { fd_.reserve(256); }
+    bool liveText(const std::string& key, const std::string& v) const override { return key == "fd" && v.size() <= 256; }
     void setText(const std::string& key, const std::string& v) override {
         if (key == "fd") { fd_ = v; dirty_ = true; }   // task CPD 2: the freehand drawing
         if (key == "wv") { wv_ = v == "sq" ? 1 : v == "sin" ? 2 : v == "noi" ? 3 : v == "2saw" ? 4 : v == "sub" ? 5 : 0; }

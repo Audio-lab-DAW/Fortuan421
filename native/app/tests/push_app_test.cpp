@@ -1,19 +1,30 @@
 // Fortuan Native: a Push 1 on the whole app (AppCore, the real song, the test clock), not on a made-up model: every knob,
 // button and pad must reach the song on the screen. Run by fortuan_native_ctl_test.
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <set>
 #include <string>
+#include <thread>
 
 #include "arrange/arrange.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
+#include "devices/song_link.h"
 #include "ctl/controllers.h"
 #include "ctl/push1.h"
+#include "ctl/push_editor.h"
+#include "ctl/push_list.h"
+#include "devices/dock.h"
+#include "devices/panel.h"
+#include "ctl/push_map.h"
 #include "devices/catalog.h"
 #include "json.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
 #include "midiwin/midiwin.h"
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
@@ -87,18 +98,21 @@ int pushAppChecks(const std::string& out) {
   auto value = [&](const std::string& pid) { return song::findKnob(S->value().get("tracks"), pid).value; };
 
   // ---- tracks: both ways
-  press(Row1 + 1);
-  check(A->selTrack == 1, "an upper button selects the track in the app");
+  press(Row2 + 1);
+  check(A->selTrack == 1, "a lower button selects the track in the app");
   A->selectTrack(2);
   frames(3);
-  check(p->button(Row1 + 2) == kGreen && has(p->lcd()[3], S->tracks[2].name.substr(0, 6)), "a track clicked in the app shows on the Push");
+  check(p->glows(Row2 + 2) && has(p->lcd()[3], S->tracks[2].name.substr(0, 6)), "a track clicked in the app shows on the Push");
+  press(Row2 + 1);
   press(Row1 + 1);
-  press(Row2 + 1);
-  check(A->armTrack == S->tracks[1].id && p->button(Row2 + 1) == kPadRed, "a lower button arms the track in the app");
-  press(Row2 + 1);
-  check(A->armTrack.empty(), "and disarms it");
+  check(A->armed(S->tracks[1].id) && p->button(Row1 + 1) == kRed, "an upper button arms the track in the app");
+  press(Row1 + 1);
+  check(A->armedTracks().empty(), "and disarms it");
 
-  // ---- the instrument's knobs
+  // ---- the instrument's knobs (the song's first instrument is the Drum kit, whose dials belong to the pad picked in the app)
+  S->editTrack(1, "test", [](fm::Value& t) { t = fm::objWith(t, fm::key("inst"), dev::newInst(*dev::Catalog::get().inst("saw"))); return true; });
+  A->edited(true);
+  frames(3);
   const auto ds = app->controllers()->hub().model().devices(1);
   check(ds.size() >= 2 && ds[1].params.size() >= 2, "the track's devices are on the Push");
   if (ds.size() < 2 || ds[1].params.size() < 2) return gFails;
@@ -143,9 +157,9 @@ int pushAppChecks(const std::string& out) {
   u0 = undoSteps();
   cc(Shift, 127); cc(Swing, 120); frames(1); cc(Swing, 120); cc(Shift, 0); frames(60);
   check(S->masterDb < mdb - 0.5 && undoSteps() == u0 + 1, "Shift + Swing knob: the master volume, one step");
-  press(Mute); press(Row2);
-  check(S->tracks[0].mute, "the lower row mutes in the app");
-  press(Row2); press(Mute);
+  press(Mute); press(Row1);
+  check(S->tracks[0].mute, "the upper row mutes in the app");
+  press(Row1); press(Mute);
   press(p1::Device);
 
   // ---- key, metronome, transport
@@ -158,12 +172,12 @@ int pushAppChecks(const std::string& out) {
   check(app->frame().prefs.flag("midi.metronome"), "Metronome");
   press(Metro);
   press(Play);
-  check(A->playing() && p->button(Play) == kLit, "Play");
+  check(A->playing() && p->glows(Play), "Play");
   A->togglePlay(); frames(3);
-  check(p->button(Play) == kDim, "stopped in the app: the light follows");
+  check(!p->glows(Play) && p->button(Play) == kFull, "stopped in the app: the light follows");
 
   // ---- pads reach Capture
-  press(Row1 + 1);
+  press(Row2 + 1);
   const size_t heard = midiwin::hub().ring.notes().size();
   pad(0, true); pad(0, false);
   check(midiwin::hub().ring.notes().size() == heard + 1, "notes played on the pads can be captured");
@@ -192,7 +206,7 @@ int pushAppChecks(const std::string& out) {
   press(AddFx);
   press(p1::Select);
   check(S->trackValue(t).get("fx").size() == 1, "Add Effect puts an effect on it");
-  press(Row1 + 1);
+  press(Row2 + 1);
   press(p1::Device);
   if (p->page() != Push1::Page::Device) press(p1::Device);
   cmds::addEffect(*app, 1, "comp");
@@ -212,6 +226,253 @@ int pushAppChecks(const std::string& out) {
   frames(3);
   press(p1::Select);
   check(fm::json::toText(S->trackValue(1).get("fx")) != before && undoSteps() == u0 + 1, "Select keeps the preset, one undo step");
+
+  // ---- Chord Match's presets on the pads: hold Note (the hub runs on the real clock: a hold is really held)
+  auto wait = [&](int ms) {
+    for (int i = 0; i < ms; i += 10) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); frames(1); }
+  };
+  auto shot = [&](const std::string& file) {
+    frames(4);
+    SkPixmap px;
+    SkFILEWStream f((out + "/" + file).c_str());
+    if (surf->peekPixels(&px)) SkPngEncoder::Encode(&f, px, {});
+  };
+  midiwin::Hub& ch = midiwin::hub();
+  const int own0 = (int)ch.cm.own.size();
+  press(p1::Device);
+  press(Note);
+  check(p->mode() != Push1::Mode::Chord && !p->setsOpen(), "a tap on Note stays a tap");
+  cc(Note, 127); wait(320);
+  check(p->setsOpen() && has(p->lcd()[0], "My sets") && has(p->lcd()[0], "Soul/Jz"), "holding Note names the groups on the display");
+  check(p->pad(56 + 2) != 0 && p->pad(48 + 3) != 0 && p->pad(48 + 4) == 0, "twelve groups light the top two pad rows");
+  pad(56 + 2, true); pad(56 + 2, false); frames(2);
+  check(p->pad(56 + 2) == colorOf(midiwin::padGroupColor(2) & 0xffffff) && p->pad(40) != 0 && p->pad(40 + 7) != 0, "a group pad opens it: its eight presets below");
+  pad(40 + 3, true); pad(40 + 3, false); frames(2);
+  check(ch.cm.selected() == own0 + 3 && p->pad(40 + 3) == kPadGreen && p->mode() == Push1::Mode::Chord, "a preset pad loads it, in green, and turns Chord Match on");
+  std::printf("     %s\n     %s\n     %s\n     %s\n", p->lcd()[0].c_str(), p->lcd()[1].c_str(), p->lcd()[2].c_str(), p->lcd()[3].c_str());
+  const size_t h0 = ch.ring.notes().size();
+  pad(0, true); frames(1);
+  check(ch.cm.cur() == 0 && p->pad(0) == kPadGreen, "the bottom row plays its chords");
+  pad(0, false); frames(1);
+  (void)h0;
+  cc(Shift, 127); pad(40 + 5, true); pad(40 + 5, false); cc(Shift, 0); frames(1);
+  check(ch.cm.pinned(own0 + 5) && ch.cm.selected() == own0 + 3, "Shift + a preset makes it a favourite");
+  for (int i = 0; i < 2; ++i) cc(Enc0 + 1, 1);
+  check(ch.cm.selected() == own0 + 4, "knob 2: the next preset");
+  for (int i = 0; i < 2; ++i) cc(Enc0, 1);
+  check(ch.cm.selected() == own0 + 8 && has(p->lcd()[0], std::string(1, kSelGlyph) + "Soul"), "knob 1: the next group");
+  app->controllers()->openPush();
+  shot("push-presets.png");
+  cc(Note, 0); frames(2);
+  check(!p->setsOpen() && p->mode() == Push1::Mode::Chord && ch.cm.selected() == own0 + 8, "let go: the pads play the preset");
+  cc(Note, 127); wait(320); cc(Note, 0); frames(2);
+  check(p->mode() == Push1::Mode::Chord, "a hold alone switches nothing");
+  ch.prefs->set("cmb.padPage", frame::Json("grid"));
+  ch.showPresetsOnPads(true); frames(2);
+  check(p->setsOpen() && p->pad(0) != 0 && has(p->lcd()[3], "Knob 2 Preset"), "from the menu, everything at once: every pad a preset");
+  press(OctDn);
+  check(p->pad(63) != 0 && p->pad(7) != 0, "Octave scrolls the page");
+  pad(56, true); pad(56, false); frames(1);
+  press(Note);
+  check(!p->setsOpen() && p->mode() == Push1::Mode::Chord, "Note closes it");
+  ch.prefs->set("cmb.padPage", frame::Json("groups"));
+
+  // ---- a pad's own colour, effect and brightness, kept in the preset
+  ch.cm.load((int)ch.cm.own.size() + 1);
+  frames(2);
+  const std::string base = ch.cm.current().name;
+  midiwin::PadStyle ps;
+  ps.color = midiwin::padColours()[0].first;
+  ch.cm.setPadStyle(63, ps);
+  ch.repaintPush();
+  check(ch.cm.current().name == "My " + base && p->pad(63) == shade(colorOf(0xff4d4d), 1), "a chord pad's own colour shows on the Push; a built-in preset becomes yours first");
+  ch.cm.setPadStyle(0, ps);
+  ch.repaintPush();
+  check(p->pad(0) == colorOf(0xff4d4d), "a note pad with its own colour stands out at full brightness");
+  ps.bright = 2;
+  ch.cm.setPadStyle(0, ps);
+  ch.repaintPush();
+  check(p->pad(0) == shade(colorOf(0xff4d4d), 2), "Low brightness dims it");
+  auto seen = [&](int fx, int i) {
+    midiwin::PadStyle q;
+    q.fx = fx;
+    ch.cm.setPadStyle(i, q);
+    ch.repaintPush();
+    std::set<int> v;
+    for (int k = 0; k < 60; ++k) { std::this_thread::sleep_for(std::chrono::milliseconds(18)); frames(2); v.insert(p->pad(i)); }
+    return v;
+  };
+  const auto rain = seen(1, 1), breath = seen(3, 2), flash = seen(6, 3);
+  check(rain.size() >= 3, "Rainbow walks through the hues (" + std::to_string(rain.size()) + ")");
+  check(breath.size() == 3, "Breathe steps through three shades (" + std::to_string(breath.size()) + ")");
+  check(flash.size() == 2 && flash.count(0), "Flash goes on and off");
+  ch.saveCmb();
+  {
+    midiwin::Hub again;
+    again.bind(*ch.prefs);
+    check(again.cm.current().pads.size() == 5 && again.cm.padStyle(63).color == midiwin::padColours()[0].first && again.cm.padStyle(2).fx == 3, "the looks come back from the settings");
+  }
+
+  // ---- the right-click on a pad, in the Push window and in the Chord Match window
+  ui::Window& win = app->controllers()->window();
+  auto layerNamed = [&](const std::string& n) -> ui::View* {
+    for (ui::View* l : win.layers()) if (l->describe() == n) return l;
+    return nullptr;
+  };
+  ui::View* pw = layerNamed("Push 1");
+  frames(3);
+  const size_t before2 = win.layers().size();
+  if (pw) {
+    const SkRect r = pw->winRect();
+    app->pointer({PointerEvent::Down, r.left() + 132 + 26, r.top() + 150 + 19, 1, 1, 0});
+    app->pointer({PointerEvent::Up, r.left() + 132 + 26, r.top() + 150 + 19, 1, 1, 0});
+  }
+  shot("push-pad-menu.png");
+  check(pw && win.layers().size() == before2 + 1, "a right-click on a pad of the Push window opens its menu");
+  while (win.layers().size() > before2) win.closeLayer(win.layers().back());
+  if (pw) win.closeLayer(pw);
+  midiwin::openChordMatch(win, ch);
+  shot("chord-pads.png");
+  while (win.layers().size()) win.closeLayer(win.layers().back());
+
+  // ---- the blue box: the selected track's header, the device on the knobs, the bank's strips in the Mixer
+  {
+    auto marked = [&] {
+      std::string r;
+      for (auto* d : app->devicesDock()->chain()->panels()) r += d->mark() ? "#" : ".";
+      return r;
+    };
+    auto strips = [&] {
+      std::string r;
+      for (auto* m : A->mixer()->strips()) r += m->mark() ? (m->mark() & ui::View::MarkLeft ? "-" : "#") : ".";
+      return r;
+    };
+    if (p->mode() == Push1::Mode::Chord) p->setChordMatch(false);
+    if (p->page() != Push1::Page::Device) press(p1::Device);
+    press(Row2);
+    frames(3);
+    check(A->markedTrack() == S->tracks[0].id, "the blue box is on the header of the track the Push works on");
+    press(Row2 + 1);
+    frames(3);
+    check(A->markedTrack() == S->tracks[1].id && marked().find('#') != std::string::npos, "and on the device its knobs turn (" + marked() + ")");
+    const std::string one = marked();
+    press(p1::Right);
+    frames(3);
+    check(marked().size() < 2 || marked() != one, "Right: the box goes to the next device (" + marked() + ")");
+    for (auto* d : app->devicesDock()->chain()->panels())
+      if (d->mark()) check(d->winRect().right() <= win.size().width() && d->winRect().left() >= 0, "which scrolls into view");
+    press(p1::Left);
+    frames(3);
+    shot("push-box-device.png");
+    press(Volume);
+    frames(30);
+    check(strips().substr(0, 2) == "#-" && marked().find('#') == std::string::npos, "Volume: one box round the bank's strips in the Mixer (" + strips() + ")");
+    shot("push-box-mixer.png");
+    press(Volume);
+    frames(30);
+  }
+
+  // ---- the Presets window follows the list on the Push, and the other way round
+  {
+    press(p1::Browse);
+    frames(3);
+    auto* pl = static_cast<ctl::PushList*>(layerNamed("Push list"));
+    check(pl && pl->mark(), "Browse: the Presets window opens, with the blue box");
+    if (pl) {
+      auto* col = pl->column(2);
+      p->listPick(1, 1);  // the compressor: it has presets
+      p->listPick(2, 0);
+      frames(3);
+      const int at = col->picked();
+      press(p1::Down);
+      frames(3);
+      check(col->rows() > 1 && at == 0 && col->picked() == 1, "the row follows the Push");
+      shot("push-presets-window.png");
+      const SkRect w = col->winRect(), r = col->rowRect(0);
+      app->pointer({PointerEvent::Down, w.left() + 30, w.top() + r.centerY(), 0, 1, 0});
+      app->pointer({PointerEvent::Up, w.left() + 30, w.top() + r.centerY(), 0, 1, 0});
+      frames(3);
+      check(p->listAt()[2] == 0 && p->listKind() == 2, "a click on a row moves the Push");
+    }
+    press(p1::Browse);
+    frames(3);
+    check(!layerNamed("Push list"), "the same button again closes it");
+    press(AddTrack);
+    frames(3);
+    shot("push-add-track.png");
+    check(p->pad(56) == kWhite || p->pad(59) == kWhite, "Add Track: the lists are on the pads, the picked row white");
+    pad(56 + 3 - 16, true);  // the second list, third row
+    pad(56 + 3 - 16, false);
+    frames(3);
+    check(p->listAt()[1] == 2 && p->listLevel() == 1 && p->pad(56 + 3 - 16) == kWhite, "a pad picks its row");
+    auto* add = static_cast<ctl::PushList*>(layerNamed("Push list"));
+    check(add && add->column(1)->picked() == 2, "and so does the window");
+    const size_t n = S->tracks.size();
+    press(p1::Select);
+    frames(6);
+    check(S->tracks.size() == n + 1 && !layerNamed("Push list"), "Select adds the track and the window goes");
+    check(A->markedTrack() == S->tracks[(size_t)A->selTrack].id, "the box goes to the new track");
+  }
+
+  // ---- the Push editor: the picture, a button chosen by a click, its action and light changed, tried on the Push
+  {
+    auto* ed = static_cast<ctl::PushEditor*>(app->controllers()->openPushEditor());
+    frames(3);
+    auto click = [&](const char* id) {
+      const SkRect w = ed->picture()->winRect(), r = ed->picture()->rectOf(*ctl::pushControl(id));
+      for (auto k : {PointerEvent::Down, PointerEvent::Up}) app->pointer({k, w.left() + r.centerX(), w.top() + r.centerY(), 0, 1, 0});
+      frames(3);
+    };
+    std::string missing;
+    for (auto& a : ctl::pushActions())
+      if (a.cmd && !app->controllers()->frame().cmds.find(a.cmd)) missing += std::string(" ") + a.cmd;
+    check(missing.empty(), "every action that is an app command exists" + missing);
+    click("user");
+    check(ed->selected() == "user", "a click on the picture chooses the button");
+    ctl::PushEntry e;
+    e.action = "cmd:view.themeNext";
+    e.lights = true;
+    e.off = {ctl::PushLight::Steady, 1, 4};
+    e.on = {ctl::PushLight::Wave, 4, 4};
+    app->controllers()->hub().pushMap().set("all|", "user", e);
+    frames(3);
+    shot("push-editor.png");
+    auto menu = [&](size_t which, const char* file) {  // opens the editor's which-th drop-down
+      std::vector<ui::Button*> drops;
+      std::function<void(ui::View*)> walk = [&](ui::View* v) {
+        if (v->describe().find("\xE2\x96\xBE") != std::string::npos) { drops.push_back(static_cast<ui::Button*>(v)); return; }  // not its label too
+        for (auto& c : v->children()) walk(c.get());
+      };
+      walk(ed);
+      const size_t n = win.layers().size();
+      if (which < drops.size()) drops[which]->onClick();
+      frames(3);
+      shot(file);
+      const bool ok = win.layers().size() == n + 1;
+      while (win.layers().size() > n) win.closeLayer(win.layers().back());
+      return ok;
+    };
+    check(menu(1, "push-editor-actions.png") && menu(2, "push-editor-lights.png"), "the action and light menus open");
+    const std::string theme = win.theme().id;
+    press(p1::User);
+    check(win.theme().id != theme, "the button runs the app's command");
+    ed->setLayer("all|shift");
+    ed->select("play");
+    frames(3);
+    shot("push-editor-shift.png");
+    ed->setLayer("all|");
+    ed->picture()->play = true;
+    click("metro");
+    bool met = false;  // it glows for a third of every beat: wait for that (the lights run on the real clock)
+    for (int i = 0; i < 200 && !met; ++i) { frames(1); std::this_thread::sleep_for(std::chrono::milliseconds(10)); met = p->glows(Metro) || p->button(Metro) != kFull; }
+    check(ed->selected() == "play" && met, "Play it: a click presses the Push's button");
+    ed->picture()->play = true;
+    click("metro");
+    app->controllers()->hub().pushMap().resetAll();
+    win.closeLayer(ed);
+  }
   app->controllers()->hub().setMidi(nullptr);
+  check(A->markedTrack().empty(), "the Push goes: no blue box");
+  check(!ch.showPresetsOnPads, "the Push goes: its presets page goes with it");
   return gFails;
 }

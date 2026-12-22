@@ -99,6 +99,8 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
         }
         // alengine 0.19: the clip's lanes ("pb" 0..1 with 0.5 the middle, "<cc number>" 0..1), each point at its
         // frame; at the clip's end the bend goes back to the middle and the mod wheel to 0
+        // "pbr": the clip's bend range in semitones when it is not the usual 2 (sent as control 4, which counts in semitones)
+        const double pbr = c["pbr"].num(2); const int pbCtl = pbr != 2 ? 4 : 2; const double pbK = pbr != 2 ? pbr : 1;
         if (c["cc"].t == JValue::Object) for (auto& kv : c["cc"].o) {
             const bool pb = kv.first == "pb"; int num = 0;
             if (!pb) { if (kv.first.empty() || kv.first.find_first_not_of("0123456789") != std::string::npos) continue; num = std::atoi(kv.first.c_str()); if (num < 0 || num > 127) continue; }
@@ -106,11 +108,11 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
             for (auto& q : kv.second.a) {
                 const double qb = q["b"].num(-1), qv = q["v"].num(pb ? .5 : 0);
                 if (qb < off || qb > off + cl) continue;
-                NoteEv e; e.on = 2; e.frame = std::lround((cs + qb - off) * fpb); e.ctl = pb ? 2 : 1; e.pitch = num;
-                e.vel = pb ? std::max(-1.0, std::min(1.0, qv * 2 - 1)) : std::max(0.0, std::min(1.0, qv));
+                NoteEv e; e.on = 2; e.frame = std::lround((cs + qb - off) * fpb); e.ctl = pb ? pbCtl : 1; e.pitch = num;
+                e.vel = pb ? pbK * std::max(-1.0, std::min(1.0, qv * 2 - 1)) : std::max(0.0, std::min(1.0, qv));
                 notes.push_back(e); any = true;
             }
-            if (any && (pb || num == 1)) { NoteEv e; e.on = 2; e.frame = std::lround((cs + cl) * fpb); e.ctl = pb ? 2 : 1; e.pitch = num; e.vel = 0; notes.push_back(e); }
+            if (any && (pb || num == 1)) { NoteEv e; e.on = 2; e.frame = std::lround((cs + cl) * fpb); e.ctl = pb ? pbCtl : 1; e.pitch = num; e.vel = 0; notes.push_back(e); }
         }
     }
 }
@@ -197,6 +199,7 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             g.ctx.appRandom = nullptr;
             if (d["seed"].t == JValue::String) { rnds.emplace_back(new AppRandom(d["seed"].str())); g.ctx.appRandom = rnds.back().get(); }
             registerCoreDevices();
+            if (timingDevice(d["type"].str())) return true;   // its time is in the node's nudgeUs
             if (d["type"].str() == "vst3") {          // task NB, N4: a plug-in effect
                 if (d["on"].t == JValue::Bool && !d["on"].b) return true;
                 std::string pe; std::unique_ptr<Processor> pr;
@@ -213,9 +216,13 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         return true;
     };
     // map (task NB, live knobs): for each entry of the scene's fx list, the chain slot it became, or -1 when left out
-    auto chainOf = [&](const JValue& fx, std::unique_ptr<Chain>& ch, std::vector<int>* map = nullptr) -> bool {
+    auto chainOf = [&](const JValue& fx, std::unique_ptr<Chain>& ch, std::vector<int>* map = nullptr, double bassMono = 0) -> bool {
         ch.reset(new Chain(g.ctx));
         if (map) map->clear();
+        if (bassMono > 0) {   // the master's Bass mono: a utility in front of its effects (the map skips it)
+            JValue up; std::string e2; char js[64]; snprintf(js, sizeof js, "{\"gain\":0,\"width\":100,\"bmf\":%.9g}", bassMono);
+            if (!parseJson(js, up, e2) || !ch->add("util", up, err)) return false;
+        }
         if (fx.t != JValue::Array) return true;
         for (auto& d : fx.a) {
             const size_t before = ch->size();
@@ -224,8 +231,9 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
         }
         return true;
     };
-    if (!chainOf(s["masterFx"], g.masterChain, &g.masterFxMap)) return false;
+    if (!chainOf(s["masterFx"], g.masterChain, &g.masterFxMap, s["masterBmono"].num(0))) return false;
     g.masterSig = stFxSig(s["masterFx"]);   // task SM
+    if (!g.masterSig.empty()) { g.masterSig += "|b"; stSig(s["masterBmono"], g.masterSig); }
     g.masterNow = g.master;
     g.nudgeLead = s["nudgeLeadUs"].t == JValue::Number ? std::max(0, (int)std::lround(s["nudgeLeadUs"].num(0) * g.sr / 1e6)) : 0;   // task NB H29
     for (auto& n : s["nodes"].a) {
@@ -280,7 +288,8 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
                     for (char& ch : k) if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '.' || ch == '-')) ch = '_';
                     if (k.size() > 80) k.resize(80);
                     SceneOpts::Buf zb; std::string ze;
-                    if (loadAudioFile(sceneRel(dir, k + ".wav"), g.sr, opt, zb, ze)) { b.inst->setZoneSample(zi, zb.L, zb.R); npZ.push_back({zi, zb}); }
+                    const std::string kf = Z[zi]["file"].t == JValue::String ? Z[zi]["file"].s : k + ".wav";   // "file": where the app keeps it
+                    if (loadAudioFile(sceneRel(dir, kf), g.sr, opt, zb, ze)) { b.inst->setZoneSample(zi, zb.L, zb.R); npZ.push_back({zi, zb}); }
                     else if (opt.skipped) opt.skipped->push_back("zone sample " + k + " (track " + b.id + "): " + ze);
                 }
             }
@@ -290,12 +299,14 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             if (n["inst"]["pads"].t == JValue::Array) {
                 const auto& P = n["inst"]["pads"].a;
                 for (size_t pi = 0; pi < P.size() && pi < 16; pi++) {
-                    if (P[pi]["f"].t != JValue::String) continue;
-                    std::string k = P[pi]["f"].s;
+                    const bool whole = P[pi]["file"].t == JValue::String;   // the native app names the file itself, as for an audio clip
+                    if (!whole && P[pi]["f"].t != JValue::String) continue;
+                    std::string k = whole ? "" : P[pi]["f"].s;
                     for (char& ch : k) if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '.' || ch == '-')) ch = '_';
                     if (k.size() > 80) k.resize(80);
                     SceneOpts::Buf pb; std::string pe;
-                    if (loadAudioFile(sceneRel(dir, k + ".wav"), g.sr, opt, pb, pe)) { b.inst->setPadSample(pi, pb.L, pb.R); nbP.push_back({pi, pb}); }
+                    const std::string kf = P[pi]["file"].t == JValue::String ? P[pi]["file"].s : k + ".wav";   // "file": where the app keeps it
+                    if (loadAudioFile(sceneRel(dir, kf), g.sr, opt, pb, pe)) { b.inst->setPadSample(pi, pb.L, pb.R); nbP.push_back({pi, pb}); }
                     else if (opt.skipped) opt.skipped->push_back("pad sample " + k + " (track " + b.id + "): " + pe);
                 }
             }

@@ -234,6 +234,7 @@ struct DxLoop {
 };
 
 struct TDelay : shape::GridDevice {
+    bool ownGain() const override { return true; }
     struct Side {
         std::unique_ptr<DelayKernel> d;
         cr::BiquadNode hp, lp;

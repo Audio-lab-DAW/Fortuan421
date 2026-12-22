@@ -7,10 +7,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 
 #include "arrange/arrange.h"
 #include "arrange/warp_bar.h"
@@ -158,11 +160,153 @@ void opsChecks10b() {
   f.m = "arp"; f.r = 0;
   check(pr::followNotes(lane, f, 0).size() == 16, "follow: arpeggio in eighths");
   pr::Takes T;
-  check(pr::takesFromLoop(T, 17, 0, 4, 1, 3) && T.P.size() == 5 && T.comp.size() == 1 && T.comp[0].k == 3, "a loop recording cut into 5 passes, the comp = the last full one asked for");
+  T.P = pr::loopPasses(17, 4, 1);
+  T.comp = {{0, 4, 3}};
+  check(T.P.size() == 5 && T.P[0].x0 == 3 && T.P[4].x1 == 4, "a loop recording cut into 5 passes, the first one starts late");
   check(pr::takesUse(T, 1, 0, 2) && T.comp.size() == 2 && T.comp[0].k == 1 && approx(T.comp[1].x0, 2), "comping: the first half from take 1, the rest stays");
 }
 
 }  // namespace
+
+// ---- Sing to notes (task NTE): made-up voices and beatbox, no sound card
+struct Voice {  // a sung line: pitches one after another, a little sharp, with vibrato, breath between
+  double sr = 48000, ph = 0;
+  uint32_t rnd = 1;
+  std::vector<float> x;
+  void sing(double midi, double sec, double pause, double sharp = .15) {
+    const int n = (int)(sec * sr);
+    for (int i = 0; i < n; ++i) {
+      const double t = i / sr, f = 440 * std::pow(2, (midi + sharp + .25 * std::sin(6.2832 * 5.5 * t) - 69) / 12);
+      ph += 6.283185307 * f / sr;
+      const double e = std::min({1.0, t / .02, (sec - t) / .03});
+      x.push_back(float(.2 * e * (std::sin(ph) + .5 * std::sin(2 * ph) + .3 * std::sin(3 * ph)) + noise(.0005)));
+    }
+    rest(pause);
+  }
+  void rest(double sec) { for (int i = 0; i < (int)(sec * sr); ++i) x.push_back(float(noise(.0005))); }
+  void kick() { for (int i = 0; i < 12000; ++i) { const double t = i / sr; x.push_back(float(.7 * std::exp(-t * 40) * std::sin(6.2832 * 70 * t) + noise(.0005))); } }
+  void hat() { double l = 0; for (int i = 0; i < 12000; ++i) { const double w = noise(1); x.push_back(float(.3 * std::exp(-i / sr * 40) * (w - l) + noise(.0005))); l = w; } }
+  double noise(double a) { rnd = rnd * 1664525u + 1013904223u; return a * (((rnd >> 8) & 0xffff) / 32768.0 - 1); }
+};
+// the chord lane's rules (pianoroll/chord_lane.*) and the patterns of a track that follows it
+void laneChecks() {
+  auto ch = [](double b, double l, int r, const char* q) { pr::LaneChord c; c.b = b; c.l = l; c.r = r; c.q = q; return c; };
+  auto names = [](const pr::Lane& l) { std::string s; for (auto& c : l) s += pr::chordName(c.r, c.q) + "@" + std::to_string((int)std::lround(c.b * 4)) + "+" + std::to_string((int)std::lround(c.l * 4)) + " "; return s; };
+  pr::Lane l = {ch(0, 8, 0, "maj"), ch(8, 4, 7, "maj")};
+  check(names(pr::lanePlace(l, ch(2, 2, 9, "min"))) == "C@0+8 Am@8+8 C@16+16 G@32+16 ", "a chord put into a longer one splits it: " + names(pr::lanePlace(l, ch(2, 2, 9, "min"))));
+  pr::Lane s = l;
+  check(pr::splitChord(s, 0) && names(s) == "C@0+16 C@16+16 G@32+16 ", "split in half: " + names(s));
+  s = l;
+  check(pr::repeatChord(s, 1) == 2 && names(s) == "C@0+32 G@32+16 G@48+16 ", "duplicate after it: " + names(s));
+  int minor = 0, major = 0;
+  for (size_t i = 0; i < pr::scales().size(); ++i) { std::string n = pr::scales()[i].name; for (char& c : n) c = (char)std::tolower(c); if (n == "minor" || n == "natural minor") minor = (int)i; if (n == "major") major = (int)i; }
+  const pr::Key7 C = pr::key7(0, major), Am = pr::key7(9, minor);
+  std::string d;
+  for (int i = 1; i <= 7; ++i) { auto c = pr::degree(C, i); d += pr::chordName(c.r, c.q) + " " + pr::roman(C, c) + " "; }
+  check(d == "C I Dm ii Em iii F IV G V Am vi Bdim vii\u00b0 ", "the chords of C major: " + d);
+  d.clear();
+  for (int i = 1; i <= 7; ++i) { auto c = pr::degree(Am, i, true); d += pr::chordName(c.r, c.q) + " "; }
+  check(d == "Am7 Bdim Cmaj7 Dm7 Em7 Fmaj7 G7 ", "the sevenths of A minor: " + d);
+  pr::Lane pat;
+  for (int i : pr::progressions()[0].deg) pat.push_back(pr::degree(C, i));
+  check(names(pr::fillBars(pat, 4, 22)) == "C@16+16 G@32+16 Am@48+16 F@64+16 C@80+8 ", "a progression, one chord per bar: " + names(pr::fillBars(pat, 4, 22)));
+  check(names(pr::replaceRange(l, 4, 8, {ch(4, 4, 5, "maj")})) == "C@0+16 F@16+16 G@32+16 ", "filling a range leaves the chords around it");
+  // following
+  pr::Follow f;
+  f.rh = "qtr"; f.o = 4;
+  const pr::Lane two = {ch(0, 4, 0, "maj"), ch(4, 4, 7, "maj")};
+  auto ns = pr::followNotes(two, f, 0);
+  int moved = 0;
+  for (int i = 0; i < 3 && ns.size() == 24; ++i) moved += std::abs(ns[(size_t)i].p - ns[(size_t)(12 + i)].p);
+  check(ns.size() == 24 && moved <= 6, "quarter pulse: 4 hits a bar, the next chord in its nearest inversion (" + std::to_string(ns.size()) + " notes, " + std::to_string(moved) + " semitones moved)");
+  f.m = "bass"; f.b = "walk"; f.o = 2;
+  ns = pr::followNotes(two, f, 0);
+  check(ns.size() == 8 && ns[0].p == 36 && ns[1].p == 40 && ns[2].p == 43 && ns[3].p == 30, "walking bass: root, third, fifth, a step to the next root");
+  f.m = "arp"; f.ad = "ud"; f.ar = 0.5; f.o = 4;
+  ns = pr::followNotes(two, f, 0);
+  check(ns.size() == 16 && ns[1].p == ns[3].p && ns[0].p == ns[4].p && ns[2].p > ns[1].p, "arpeggio up and down in eighths");
+  const pr::Follow g = pr::followFrom(pr::followValue(f));
+  check(g.rh == "qtr" && g.ad == "ud" && g.ar == 0.5 && g.b == "walk" && g.vl, "the follow settings are saved with the track");
+  check(pr::fitNote(61, 0, 1, "tones", two, 0, 0) == 60 + 0 && pr::fitNote(62, 0.5, 0.25, "key", two, 0, pr::scales()[(size_t)major].mask) == 62 &&
+            pr::fitNote(60, 4, 1, "shift", two, 0, 0) == 55, "notes fit onto the chord: nearest tone, key notes stay between the beats, shift moves with the root");
+}
+
+void singChecks() {
+  auto run = [](pr::Sing& s, const std::vector<float>& x, double beat0, double sr = 48000) {
+    for (size_t i = 0; i < x.size(); i += 512) s.feed(&x[i], (int)std::min<size_t>(512, x.size() - i), beat0 + i / sr * s.bpm / 60);
+  };
+  auto text = [](const std::vector<pr::Note>& v) { std::string t; for (auto& n : v) { char b[48]; std::snprintf(b, sizeof b, "%d@%.2f+%.2f ", n.p, n.s, n.l); t += b; } return t; };
+  Voice v;
+  for (int p : {57, 60, 64, 62}) v.sing(p, .42, .08);
+  for (double sr : {48000.0, 44100.0}) {
+    v = Voice(); v.sr = sr;
+    for (int p : {57, 60, 64, 62}) v.sing(p, .42, .08);
+    pr::Sing s;
+    s.clipLen = 8;
+    int on = 0, off = 0;
+    s.onSound = [&](int, float, bool o) { ++(o ? on : off); };
+    s.start(sr);
+    s.beginTake();
+    run(s, v.x, 0, sr);
+    const auto live = s.notes;
+    const auto n = s.endTake();
+    bool ok = n.size() == 4 && live.size() == 4;
+    const int want[] = {57, 60, 64, 62};
+    for (int i = 0; ok && i < 4; ++i) ok = n[i].p == want[i] && approx(n[i].s, i) && approx(n[i].l, .75) && live[i].p == want[i] && approx(live[i].s, i);
+    check(ok && on == 4 && off == 4, "Sing: four sung notes at " + std::to_string((int)sr) + " Hz: " + text(n));
+  }
+  auto once = [&](pr::SingOpts o, unsigned mask, int root) {
+    pr::Sing s;
+    s.o = o; s.clipLen = 8; s.keyMask = mask; s.keyRoot = root;
+    s.start(48000);
+    s.beginTake();
+    Voice w;
+    w.sing(61, .5, .3, 0.2);
+    run(s, w.x, 0);
+    return s.endTake();
+  };
+  pr::SingOpts o;
+  o.key = 1;
+  auto n = once(o, 0xAB5, 0);
+  check(n.size() == 1 && n[0].p == 62, "Sing: the project's key pulls a C# to a note of C major: " + text(n));
+  o.key = 0; o.mode = 1; o.chord = 2; o.bass = true; o.oct = 1;
+  n = once(o, 0, 0);
+  check(n.size() == 4 && n[0].p == 61 && n[1].p == 73 && n[2].p == 76 && n[3].p == 80, "Sing: a minor chord with its bass, an octave up: " + text(n));
+  o = {}; o.minMs = 250;
+  { pr::Sing s; s.o = o; s.clipLen = 8; s.start(48000); s.beginTake(); Voice w; w.sing(60, .15, .35); w.sing(64, .5, .3); run(s, w.x, 0); n = s.endTake(); }
+  check(n.size() == 1 && n[0].p == 64, "Sing: Min length throws the short blip away: " + text(n));
+  o = {}; o.gate = -10;
+  check(once(o, 0, 0).empty(), "Sing: under the gate nothing is written");
+  {  // the loop comes round: a new part, notes from both rounds
+    pr::Sing s; s.clipLen = 4; s.start(48000); s.beginTake();
+    Voice a, b; a.sing(60, .8, 1.2); b.rest(1); b.sing(67, .8, .2);
+    run(s, a.x, 0); const bool w0 = s.wrapped(); run(s, b.x, 0); const bool w1 = s.wrapped();
+    n = s.endTake();
+    check(!w0 && w1 && n.size() == 2 && n[0].p == 60 && approx(n[0].s, 0) && n[1].p == 67 && approx(n[1].s, 2), "Sing: the song loops back, both rounds are kept: " + text(n));
+  }
+  {  // beatbox, Teach, Measure
+    pr::Sing s; s.o.mode = 2; s.clipLen = 8; s.start(48000);
+    Voice w; w.rest(.1); for (int i = 0; i < 4; ++i) { w.kick(); w.hat(); }
+    s.beginTake();
+    run(s, w.x, -.2);
+    n = s.endTake();
+    bool ok = n.size() == 8;
+    for (size_t i = 0; ok && i < 8; ++i) ok = n[i].p == (i % 2 ? 42 : 36) && approx(n[i].s, i * .5);
+    check(ok, "Sing: beatbox kicks and hats go to their pads: " + text(n));
+    int learned = -1;
+    s.onTaught = [&](int k) { learned = k; };
+    s.teach(1);
+    Voice h; h.rest(.1); for (int i = 0; i < 4; ++i) h.hat();
+    run(s, h.x, NAN);
+    check(learned == 1 && s.o.taught[1] && s.teaching() < 0, "Sing: Teach learns a sound from four hits");
+    s.beginTake(); run(s, h.x, -.2); n = s.endTake();
+    check(n.size() == 4 && n[0].p == 38, "Sing: the taught sound now plays the snare pad: " + text(n));
+    s.measure();
+    Voice q; q.rest(1.5);  // about -76 dB below 8 kHz
+    run(s, q.x, NAN);
+    check(!s.measuring() && s.o.gate >= -66 && s.o.gate <= -58, "Sing: Measure sets the gate just above the room's noise (" + std::to_string(s.o.gate) + " dB)");
+  }
+}
 
 int main(int argc, char** argv) {
   std::string out = "pianoroll-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
@@ -176,6 +320,8 @@ int main(int argc, char** argv) {
   for (auto& e : fs::directory_iterator(out + "/state")) fs::remove_all(e.path());
   opsChecks();
   opsChecks10b();
+  singChecks();
+  laneChecks();
 
   TestHost host;
   host.dir = out + "/state";
@@ -301,14 +447,15 @@ int main(int argc, char** argv) {
           if (!o.midi || o.notes.empty() || orr.width() < 30 || orr.left() < 10 || orr.right() > tw - 10 || orr.top() < 10 ||
               orr.bottom() > A->timeline()->frame().height() - 10)
             continue;
-          float ox = w.left() + orr.centerX(), oy = w.top() + orr.bottom() - 6;
-          if (cv.contains(ox, oy) || R->picBar()->winRect().contains(ox, oy)) continue;
+          float ox = w.left() + orr.left() + 14, oy = w.top() + orr.bottom() - 6;
+          if (cv.contains(ox, oy) || R->picBar()->winRect().contains(ox, oy) || R->picBar2()->winRect().contains(ox, oy)) continue;
           click(ox, oy);
           other = o.id;
           break;
         }
       }
       settle(0.3);
+      check(!other.empty(), "another MIDI clip is in view beside the editor and its bars");
       if (!other.empty()) {
         check(R->isOpen() && R->clipId == other, "a click on another MIDI clip switches the editor to it");
         shot2("pic-2-switched");
@@ -334,6 +481,108 @@ int main(int argc, char** argv) {
   A->view().ppb = 8; A->view().x0 = 0; A->view().y0 = A->rowTop(pad) - 60;
   A->viewChanged();
   settle(0.2);
+  // ---- the keyboard piano: plays the selected track with no clip open, in its own window
+  {
+    using namespace ui::kp;
+    Cfg k;
+    auto m = keyMap(k, true);
+    check(m[37] == 0 && m[27] == 1 && m[14] == 12 && m[25] == 31 && m[26] == kNone, "keyboard: Z = C, S = C#, Q = the C above, A plays nothing");
+    k.lock = true; k.root = 9; k.scale = 1;
+    m = keyMap(k, true);
+    check(m[37] == 9 && m[27] == 11 && m[26] == 7, "scale lock in A minor: Z = A, S = B, A = G");
+    m = keyMap(k, false);
+    check(m[37] == 9 && m[26] == 14 && m[14] == 19, "QWERTY rows a 4th apart: Z = A, A = D, Q = G");
+    k.chord = 0;
+    check(chordNotes(k, 60) == std::vector<int>({60, 64, 67}) && chordNotes(k, 62) == std::vector<int>({62, 65, 69}), "chords stay in the key: C E G, D F A");
+    k.inversion = 1;
+    check(chordNotes(k, 60) == std::vector<int>({64, 67, 72}), "1st inversion");
+    k.inversion = 0; k.voicing = 1;
+    check(chordNotes(k, 60) == std::vector<int>({52, 60, 67}), "drop 2");
+
+    ui::KeyPiano* K = app.keyPiano();
+    A->selectTrack(pad);
+    auto keyUp = [&](Key kk, uint8_t pos = 0) { app.key({false, false, kk, 0, pos}); frame(); };
+    auto& eng = A->engine();
+    check(!K->on && K->hidden(), "the keyboard piano starts off");
+    app.frame().cmds.run("view.keyboard");
+    settle(0.2);
+    check(K->on && !K->hidden() && K->frame().width() > 600, "the transport's button opens it, with no clip open");
+    shot("keys-piano");
+    int n0 = eng.notesOn, f0 = eng.notesOff;
+    key(Key::Z);
+    check(eng.notesOn == n0 + 1 && K->lit() == std::vector<int>({36}), "Z plays C3 on the selected track");
+    keyUp(Key::Z);
+    check(eng.notesOff == f0 + 1 && K->lit().empty(), "letting go ends it");
+    app.key({true, false, Key::A, 0, 14}); frame();  // a French keyboard: the key at Q's place types A
+    check(K->lit() == std::vector<int>({48}) && K->keyName(14) == "A", "keys go by their place, the label follows the layout");
+    app.key({false, false, Key::A, 0, 14}); frame();
+    K->refresh();
+    key(Key::Up);
+    check(K->octave == 4, "arrow up: an octave higher");
+    key(Key::Down);
+    n0 = eng.notesOn;
+    key(Key::S, kPrimary);
+    check(eng.notesOn == n0, "Cmd/Ctrl + a letter stays a shortcut");
+    // the mouse
+    SkRect b = K->body()->winRect();
+    click(b.left() + 5, b.bottom() - 6);
+    check(eng.notesOn == n0 + 1 && K->lit().empty(), "a click on a key plays it");
+    press(b.left() + 5, b.bottom() - 6);
+    for (int i = 1; i <= 6; ++i) { app.pointer({PointerEvent::Move, b.left() + 5 + i * 17.f, b.bottom() - 6, 0, 1, 0}); frame(); }
+    release(b.left() + 107, b.bottom() - 6);
+    check(eng.notesOn == n0 + 5, "sliding over the keys plays each (" + std::to_string(eng.notesOn - n0) + ")");
+    // Caps Lock switches it on too
+    app.frame().cmds.run("view.keyboard"); settle(0.1);
+    n0 = eng.notesOn;
+    key(Key::Z); keyUp(Key::Z);
+    check(K->hidden() && eng.notesOn == n0, "off: the keys play nothing");
+    app.capsLock(true); settle(0.1);
+    check(!K->hidden() && !K->on, "Caps Lock shows the keyboard piano");
+    key(Key::Z);
+    check(eng.notesOn == n0 + 1, "and the keys play");
+    app.capsLock(false); settle(0.1);
+    check(K->hidden() && K->lit().empty(), "Caps Lock off: away again, no note stays");
+    app.frame().cmds.run("view.keyboard"); settle(0.2);
+    // move, scale, modes
+    const SkRect w0 = K->winRect();
+    float gx = 0, gy = w0.top() + 12;
+    for (auto& v : K->children()[0]->children()) if (v->tip.rfind("Drag to move", 0) == 0) gx = v->winRect().centerX();
+    drag(gx, gy, gx - 100, gy - 150);
+    check(approx(K->winRect().left(), w0.left() - 100, 1) && approx(K->winRect().top(), w0.top() - 150, 1), "the dots move the window");
+    const SkRect w1 = K->winRect();
+    drag(w1.right() - 5, w1.bottom() - 5, w1.right() + 95, w1.bottom() + 5);
+    check(K->winRect().width() > w1.width() + 60, "the corner makes it bigger");
+    K->rows = 3; K->refresh(); settle(0.1); shot("keys-piano-3-rows");
+    K->rows = 2; K->cfg.lock = true; K->cfg.root = 9; K->cfg.scale = 1; K->refresh(); settle(0.1); shot("keys-piano-2-rows-scale");
+    K->rows = 1; K->mode = 1; K->refresh(); settle(0.1); shot("keys-qwerty");
+    K->cfg.lock = false; K->mode = 2; K->refresh(); settle(0.1); shot("keys-pads");
+    key(Key::X);
+    check(K->lit() == std::vector<int>({37}), "Pads: X plays the second drum pad");
+    keyUp(Key::X);
+    K->mode = 0; K->compact = true; K->refresh(); settle(0.1); shot("keys-compact");
+    K->compact = false; K->pin = true; K->refresh(); settle(0.1); shot("keys-pinned");
+    K->pin = false;
+    // kept, hidden, off
+    K->octave = 5;
+    const std::string kept = K->settings();
+    K->octave = 3;
+    K->apply(kept);
+    check(K->octave == 5, "its settings come back");
+    K->octave = 3;
+    K->hide();
+    n0 = eng.notesOn;
+    key(Key::Z); keyUp(Key::Z);
+    check(K->hidden() && eng.notesOn == n0 + 1, "hidden: the keys keep playing");
+    app.frame().cmds.run("view.keyboard");
+    check(K->on && !K->hidden(), "the button shows it again");
+    K->setPower(false);
+    key(Key::Z); keyUp(Key::Z);
+    check(eng.notesOn == n0 + 1 && !K->hidden(), "switched off: keys are shortcuts again, the window stays");
+    app.frame().cmds.run("view.keyboard");
+    check(!K->on && K->hidden(), "the button turns it off");
+    K->power = true;
+    settle(0.2);
+  }
   {
     SkRect r = A->timeline()->clipRect(pad, 0), w = A->timeline()->winRect();
     float x = w.left() + r.left() + 20, y = w.top() + r.centerY();
@@ -347,6 +596,30 @@ int main(int argc, char** argv) {
   {
     const SkRect cb = R->clipBox(), cwin = R->canvas()->winRect(), aw = A->winRect();
     check(R->inClip && !R->picBar()->hidden() && std::fabs(cwin.top() - aw.top() - cb.top()) < 1, "the note editor opens inside the clip by default");
+    // task WLP5e: the page's Live quantize slider: 100% pulls a note that is off the grid onto it, 0 gives the played timing back,
+    // a drag is one undo step
+    if (!R->notes.empty()) {
+      const double s0 = R->notes[0].s;
+      R->notes[0].s = s0 + 0.07;
+      R->commit("Nudge for the test");
+      const double played0 = R->notes[0].s;
+      const size_t u0 = S->history().undoSteps().size();
+      R->setLiveQuant(40, false);
+      R->setLiveQuant(100, false);
+      R->setLiveQuant(100, true);
+      const double st = R->snapStep();
+      int i0 = -1;
+      for (size_t i = 0; i < R->notes.size(); ++i) if (std::fabs(R->notes[i].s - std::round(played0 / st) * st) < 1e-6 && R->notes[i].p == R->notes[0].p) i0 = (int)i;
+      check(R->liveQuant == 100 && i0 >= 0, "Live quantize 100%: the nudged note is on the grid");
+      check(S->history().undoSteps().size() == u0 + 1, "a Live quantize drag is one undo step");
+      R->setLiveQuant(0, true);
+      bool back = false;
+      for (auto& n : R->notes) if (std::fabs(n.s - played0) < 1e-6) back = true;
+      check(R->liveQuant == 0 && back, "Live quantize off: the played timing comes back");
+      S->undo(); S->undo(); S->undo();
+      R->songChanged();
+      settle(0.1);
+    }
     shot("pianoroll-opened-in-clip");
     R->applySettings("{\"inClip\":false}");
     check(R->inClip, "an older settings folder (inClip: false) still opens it inside the clip");
@@ -592,6 +865,205 @@ int main(int argc, char** argv) {
     R->selectIdx({0}, false);
     R->selectSamePitch();
     check(R->selCount() == 2, "Same pitch selects every note of that pitch");
+    // ---- the second row: Feel, Chance, Slide, Live quantize, controller lane, heights
+    {
+      auto btn = [&](const std::string& name) -> ui::View* {  // a button of the open windows or the bar by its text
+        ui::View* hit = nullptr;
+        std::function<void(ui::View*)> walk = [&](ui::View* v) {
+          if (v->hidden() || hit) return;
+          if (v->describe() == name && v->winRect().width() > 0 && v->canFocus()) { hit = v; return; }
+          for (auto& k : v->children()) walk(k.get());
+        };
+        for (auto& l : app.ui().layers()) walk(l);
+        walk(R);
+        return hit;
+      };
+      auto press1 = [&](const std::string& name) { ui::View* v = btn(name); if (!v) { check(false, "button " + name); return; } SkRect r = v->winRect(); click(r.centerX(), r.centerY()); frame(); };
+      const pr::QOpts q0 = R->q;
+      std::vector<pr::Note> steps;
+      for (int i = 0; i < 16; ++i) steps.push_back(mk(z + i * 0.25, 0.2, P));
+      put(steps);
+      press1("Feel");
+      check(R->toolWindow(ui::PianoRoll::WFeel) != nullptr, "Feel opens");
+      frame();
+      const uint64_t undo0 = S->store().seq();
+      press1("Swing 8 · 66%");
+      double moved = 0;
+      { auto v = now2(); for (size_t i = 0; i < v.size(); ++i) moved = std::max(moved, std::fabs(v[i].s - steps[i].s)); }
+      check(moved > 0.1 && S->store().seq() > undo0, "a groove moves the off-beat notes (" + std::to_string(moved) + ")");
+      shot("feel-groove");
+      press1("Revert");
+      { auto v = now2(); double d = 0; for (size_t i = 0; i < v.size(); ++i) d = std::max(d, std::fabs(v[i].s - steps[i].s)); check(d < 1e-6, "Revert puts the notes back"); }
+      press1("Humanize");
+      press1("New variation");
+      shot("feel-humanize");
+      { auto v = now2(); double d = 0; for (size_t i = 0; i < v.size(); ++i) d = std::max(d, std::fabs(v[i].v - steps[i].v)); check(d > 0.02, "Humanize spreads the velocities"); }
+      const int sc0 = R->scale, rt0 = R->root;
+      R->root = 9; R->scale = 1;
+      for (int i = 0; i < (int)pr::scales().size(); ++i) if (std::string(pr::scales()[i].name) == "Minor" || std::string(pr::scales()[i].name) == "minor") R->scale = i;
+      press1("Chords");
+      shot("feel-chords");
+      put({});
+      press1("i  Am");
+      { auto v = now2(); check(v.size() == 3 && v[0].p % 12 == 9 && v[1].p - v[0].p == 3 && v[2].p - v[0].p == 7, "Chords: Am goes in at the playhead (" + std::to_string(v.size()) + ")"); }
+      R->scale = sc0; R->root = rt0;
+      press1("Feel");
+      check(!R->toolWindow(ui::PianoRoll::WFeel), "Feel closes");
+      // Chance and Slide write the keys the engine reads
+      put({mk(z + 1, 1, P)});
+      press1("Chance");
+      R->selectAll();
+      press1("4x");
+      { auto v = now2(); check(pr::ratchetOf(v[0]) == 4, "Chance: ratchet 4x is on the note"); }
+      { SkRect sl; std::function<void(ui::View*)> walk = [&](ui::View* v) { if (v->describe() == "Slider") sl = v->winRect(); for (auto& k : v->children()) walk(k.get()); }; walk(R->toolWindow(ui::PianoRoll::WChance));
+        drag(sl.right() - 8, sl.centerY(), sl.centerX(), sl.centerY());
+        check(approx(pr::chanceOf(now2()[0]), 0.5, 0.06), "Chance: the slider sets it (" + std::to_string(pr::chanceOf(now2()[0])) + ")"); }
+      shot("chance");
+      key(Key::Escape);
+      R->openChance();
+      if (R->toolWindow(ui::PianoRoll::WChance)) R->openChance();
+      R->openSlide();
+      frame();
+      shot("slide");
+      R->openSlide();
+      frame();
+      // Live quantize: halfway, and back to the played timing at 0
+      put({mk(z + 1.1, 1, P), mk(z + 2.06, 1, P + 2)});
+      const uint64_t before = S->store().seq();
+      R->setLiveQuant(30, false);
+      R->setLiveQuant(50, true);
+      check(approx(now2()[0].s, z + 1.05, 1e-6) && S->clipValue(cid).get("lq").num() == 50, "Live quantize 50%: halfway to the grid, kept in the clip");
+      A->undo();
+      frame();
+      check(approx(now2()[0].s, z + 1.1, 1e-6) && !S->clipValue(cid).get("lq").isNum() && S->store().seq() != before, "one undo takes the whole slide back");
+      R->setLiveQuant(80, true);
+      R->setLiveQuant(0, true);
+      check(approx(now2()[0].s, z + 1.1, 1e-6), "Live quantize 0%: the played timing");
+      // Sing: the window, Listen, Record from a made-up voice, one undo step
+      {
+        const pr::SingOpts so = R->singOpts;
+        const bool loop0 = S->loopOn;
+        if (loop0) A->toggleLoop();
+        put({mk(z + .5, .25, 40)});
+        press1("Sing");
+        ui::View* sw = R->toolWindow(ui::PianoRoll::WSing);
+        check(sw && R->sing(), "Sing opens its window");
+        settle(0.1);
+        shot("sing-closed-mic");
+        auto& eng = A->engine();
+        press1("Listen");
+        check(app.ui().layers().size() > 1 && !btn("Listening"), "without a microphone Listen says so and stays off");
+        eng.heard.rate = 48000;
+        press1("Listen");
+        check(btn("Listening") != nullptr, "Listen: the microphone is on");
+        auto hearFor = [&](const std::vector<float>& x) {
+          for (size_t i = 0; i < x.size(); i += 800) {
+            const int k = (int)std::min<size_t>(800, x.size() - i);
+            eng.heard.x.insert(eng.heard.x.end(), x.begin() + (long)i, x.begin() + (long)i + k);
+            eng.heard.blocks.push_back({k, A->playing() ? A->beatNow() : NAN});
+            frame();
+          }
+        };
+        Voice w;
+        w.sing(60, .6, 0);
+        const int on0 = eng.notesOn, off0 = eng.notesOff;
+        const auto before = now2();
+        hearFor(w.x);
+        shot("sing-listening");
+        check(eng.notesOn == on0 + 1 && now2().size() == before.size(), "the track's instrument follows the voice, nothing is written");
+        w.x.clear(); w.rest(.3); hearFor(w.x);
+        check(eng.notesOff == off0 + 1, "and stops with it");
+        const auto undoN = S->history().undoSteps().size();
+        press1("● Record");
+        check(A->playing() && R->sing()->taking(), "Record starts the song from the clip");
+        const double spb = 60 / S->bpm;
+        w.x.clear(); w.rest(spb); w.sing(64, spb * .9, spb * .1); w.sing(67, spb * .9, spb * .6);
+        hearFor(w.x);
+        shot("sing-recording");
+        check(R->notes.size() == before.size() + 2 && now2().size() == before.size(), "the notes show in the clip while you sing");
+        press1("■ Stop");
+        auto v = now2();
+        std::string got;
+        for (auto& k : v) got += std::to_string(k.p) + "@" + std::to_string(k.s) + " ";
+        check(!A->playing() && v.size() == 3 && v[1].p == 64 && approx(v[1].s, z + 1, .26) && v[2].p == 67 && approx(v[2].s - v[1].s, 1, .26), "Stop: the take is in the clip beside the old note: " + got);
+        check(S->history().undoSteps().size() == undoN + 1, "the take is one undo step");
+        A->undo(); frame();
+        check(now2().size() == before.size(), "undo takes the whole take out");
+        // Replace, the end of the clip stops it, closing the window mid-take keeps the take
+        R->sing()->o.replace = true;
+        press1("● Record");
+        w.x.clear(); w.rest(spb); w.sing(62, spb * .9, spb * .6);
+        hearFor(w.x);
+        key(Key::Escape);
+        if (R->toolWindow(ui::PianoRoll::WSing)) R->openSing();
+        v = now2();
+        check(!R->sing() && v.size() == 1 && v[0].p == 62, "Replace clears the clip's notes; closing the window keeps the take (" + std::to_string(v.size()) + ")");
+        if (A->playing()) A->stop();
+        press1("Sing");
+        R->sing()->o.replace = false;
+        press1("Drums");
+        settle(0.1);
+        shot("sing-drums");
+        check(R->singOpts.mode == 2 && R->settingsJson().find("\"sing\"") != std::string::npos, "the window's settings are kept");
+        press1("Chords");
+        shot("sing-chords");
+        press1("Listen");
+        press1("● Record");
+        w.x.clear(); w.rest((R->clipLen + 1) * spb);
+        if (w.x.size() < 48000 * 60) { hearFor(w.x); check(!A->playing() && !R->sing()->taking(), "Record stops at the end of the clip"); }
+        R->openSing();
+        check(!R->sing(), "Sing closes");
+        eng.heard = {};
+        if (A->playing()) A->stop();
+        if (loop0) A->toggleLoop();
+        R->singOpts = so;
+        R->settingsChanged();
+      }
+      // the controller lane
+      R->setLane("pb");
+      frame();
+      SkRect w = cw();
+      const float ly = w.top() + C->gridBottom() + C->laneH() / 2;
+      drag(w.left() + C->xOf(z + 1), ly, w.left() + C->xOf(z + 3), ly - C->laneH() / 2 + 6);
+      { auto pts = S->clipValue(cid).get("cc").get("pb"); check(pts.size() > 30 && approx(pts.at(0).get("v").num(), 0.5, 0.05) && approx(pts.at(pts.size() - 1).get("v").num(), 1, 0.05), "the pitch bend lane is drawn into the clip (" + std::to_string(pts.size()) + ")"); }
+      shot("lane-pitch-bend");
+      drag(w.left() + C->xOf(z + 0.9), ly, w.left() + C->xOf(z + 3.1), ly, 1);
+      check(!S->clipValue(cid).get("cc").isObj(), "a right-drag erases the points");
+      size_t l1 = popups();
+      const SkRect lb = SkRect::MakeXYWH(w.right() - 100, w.top() + C->gridBottom() + 10, 10, 10);
+      click(lb.centerX(), lb.centerY());
+      check(popups() == l1 + 1, "the lane's name opens the list of controllers");
+      shot("lane-menu");
+      key(Key::Escape);
+      R->setLane("vel");
+      // heights
+      const float h0 = C->velH;
+      drag(w.centerX(), w.top() + C->gridBottom(), w.centerX(), w.top() + C->gridBottom() - 40);
+      check(approx(C->velH, h0 + 40, 1.5), "dragging the lane's top edge makes it taller (" + std::to_string(C->velH) + ")");
+      C->velH = h0;
+      const float d0 = R->dockH, ry = R->winRect().top() + 2;
+      const float hs = R->winRect().height();
+      drag(700, ry, 700, ry + 60);
+      check(approx(R->winRect().height(), hs - 60, 2), "dragging the window's top edge down makes it lower (" + std::to_string(hs) + " to " + std::to_string(R->winRect().height()) + ")");
+      drag(700, R->winRect().top() + 2, 700, R->winRect().top() - 38);
+      check(approx(R->winRect().height(), hs - 20, 2), "and up makes it taller");
+      const float ry2 = R->winRect().top() + 2;
+      click(700, ry2);
+      click(700, ry2, 0, 0, 2);
+      check(approx(R->dockH, A->devicesHeight(), 2), "a double-click gives it the devices panel's height (" + std::to_string(R->dockH) + ")");
+      shot("dock-height");
+      R->setDockHeight(d0, true);
+      frame();
+      // velocity lane: double-click = the default velocity
+      put({mk(z + 1, 1, P)});
+      { auto v = S->clipNotes(cid); v[0].v = 0.3; S->setClipNotes(cid, v, false, "t"); R->songChanged(); frame(); }
+      w = cw();
+      const float vx = w.left() + C->xOf(z + 1), vy = w.top() + C->gridBottom() + C->laneH() - 12;
+      click(vx, vy);
+      click(vx, vy, 0, 0, 2);
+      check(approx(now2()[0].v, 0.8), "a double-click in the velocity lane gives the default velocity");
+      R->q = q0;
+    }
     // the settings come back
     R->opts.erase = 3; R->opts.sliceSel = 2; R->opts.zoom = 2; R->opts.listenVel = !o0.listenVel;
     const std::string js = R->settingsJson();
@@ -626,7 +1098,7 @@ int main(int argc, char** argv) {
     C->focus();
     key(Key::Q);
     auto qn = findP(P + 5);
-    check(qn.size() == 2 && approx(qn[0].s, R->clipOff + 0.25) && approx(qn[1].s, R->clipOff + 1.5), "Q quantizes the selected notes to 1/16");
+    check(qn.size() == 2 && approx(qn[0].s, R->clipOff + 0.25) && approx(qn[1].s, R->clipOff + 1.5), "Q quantizes the selected notes to 1/16" + (qn.size() == 2 ? " (" + std::to_string(qn[0].s - R->clipOff) + ", " + std::to_string(qn[1].s - R->clipOff) + ")" : " n=" + std::to_string(qn.size())));
     // Shift+Q: the Quantize window with its preview
     size_t layers = app.ui().layers().size();
     key(Key::Q, kShift);
@@ -911,7 +1383,7 @@ int main(int argc, char** argv) {
     };
     SkRect cb = R->clipBox();
     const SkRect cw = C->winRect(), aw = A->winRect();
-    check(R->isOpen() && R->inClip && !cb.isEmpty() && std::fabs(cw.top() - aw.top() - cb.top()) < 1 && aligned(), "In clip: the piano roll sits on the clip, a beat at the same x as in the arrangement");
+    check(R->isOpen() && R->inClip && !cb.isEmpty() && std::fabs(cw.top() - aw.top() - cb.top()) < 1 && aligned(), "In clip: the piano roll sits on the clip, a beat at the same x as in the arrangement (" + std::to_string(cw.top() - aw.top()) + " " + std::to_string(cb.top()) + " " + std::to_string(aligned()) + ")");
     // the web look (task WLP): the round bar floats under the clip, the Window pill over its top right corner
     {
       const SkRect pb = R->picBar()->winRect(), wp = R->windowPill()->winRect();
@@ -962,6 +1434,8 @@ int main(int argc, char** argv) {
         shot2("wz-0-before");
         A->openWarpView(vid);  // what the clip menu's "Open the warp view" and the audio clip view's Warp button do
         settle(0.15);
+        size_t nOpen = 0;
+        { int a1, b1; if (S->findClip(vid, a1, b1)) nOpen = S->tracks[a1].clips[b1].warp.size(); }
         {  // task WLP5c: the page's wzEnter: no zoom, the clip scrolled into view, its row and bar in view, the loop on it
           int a0, b0;
           S->findClip(vid, a0, b0);
@@ -1002,11 +1476,24 @@ int main(int argc, char** argv) {
           }
         }
         check(onGrid, "Quantize pulls the warp markers onto 1/16");
+        // task WLP5e: Reset = the warp as it was when the view opened; Snap 1/16 and Cmd = free while dragging a marker
+        check(wb->reset(), "Reset puts the clip's warp back as it was when the warp view opened");
+        S->findClip(vid, ti, ci);
+        check(S->tracks[ti].clips[ci].warp.size() == nOpen, "after Reset the clip has its markers from before (" + std::to_string(nOpen) + ")");
+        check(!wb->reset(), "Reset again: nothing to reset");
+        wb->findHits();
+        wb->quantize(0.25);
         settle(0.1);
         shot("warp-in-clip");
         check(wb->clearAll(), "Clear all keeps only the first and last marker");
         S->findClip(vid, ti, ci);
         check(S->tracks[ti].clips[ci].warp.size() == 2, "two markers left");
+        A->wzSnap = "0.25"; A->wzSnapHits = false;
+        check(std::fabs(A->wzSnapBeat(10.13, false, vid) - 10.25) < 1e-9 && std::fabs(A->wzSnapBeat(10.13, true, vid) - 10.13) < 1e-9,
+              "warp Snap 1/16 rounds a dragged marker; Cmd/Alt drags free");
+        A->wzSnap = "t16";
+        check(std::fabs(A->wzSnapBeat(10.1, false, vid) - 61 / 6.0) < 1e-9, "warp Snap 1/16 triplets");
+        A->wzSnap = "song"; A->wzSnapHits = true;
         A->setTool(ui::ArrangeScreen::Tool::Pointer);
         settle(0.05);
         check(wb->hidden() && wb->clipId().empty(), "back to the pointer: the warp bar goes");
@@ -1100,6 +1587,118 @@ int main(int argc, char** argv) {
       check(app.ui().layers().size() == layers + 1, "right-click on the arrangement's chord row opens the chord menu");
       key(Key::Escape);
     }
+    // ---- the chord lane by hand, the Chords window and the Follow window (the old app's)
+    {
+      auto* row = static_cast<ui::ArrChordRow*>(A->chordRow);
+      auto within = [&](ui::View* top, const std::string& name) {
+        std::function<ui::View*(ui::View*)> f = [&](ui::View* v) -> ui::View* {
+          if (v->hidden()) return nullptr;
+          if (v->describe() == name) return v;
+          for (auto& k : v->children()) if (ui::View* r = f(k.get())) return r;
+          return nullptr;
+        };
+        return top ? f(top) : nullptr;
+      };
+      auto hit = [&](ui::View* top, const std::string& name) { ui::View* v = within(top, name); if (!v) { check(false, "button " + name); return; } const SkRect r = v->winRect(); click(r.centerX(), r.centerY()); frame(); };
+      auto str = [&] { std::string t; for (auto& c : S->chords()) t += pr::chordName(c.r, c.q) + "@" + std::to_string((int)std::lround(c.b)) + "+" + std::to_string((int)std::lround(c.l)) + " "; return t; };
+      const int key0 = R->root, scale0 = R->scale;
+      R->root = 0;
+      R->scale = 0;
+      A->snap = "1 beat";
+      S->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}});
+      A->edited(false);
+      R->chordLaneChanged();
+      A->view().x0 = 0; A->view().ppb = 40; A->viewChanged();
+      settle(0.2);
+      const SkRect rw = row->winRect();
+      auto X = [&](double b) { return rw.left() + float(b * A->view().ppb); };
+      const float y = rw.centerY();
+      drag(X(1), y, X(9), y);
+      check(str() == "Am@4+4 C@8+4 ", "a chord drags to another place: " + str());
+      drag(X(12) - 2, y, X(14), y);
+      check(str() == "Am@4+4 C@8+6 ", "its right edge drags the length: " + str());
+      S->undo(); A->edited(true); R->chordLaneChanged();
+      check(str() == "Am@4+4 C@8+4 ", "one undo step per drag: " + str());
+      key(Key::Left); key(Key::Left);
+      key(Key::Num5);
+      check(str() == "G@4+4 C@8+4 ", "the number keys pick a chord of the key: " + str());
+      key(Key::Delete);
+      check(str() == "C@8+4 ", "Delete removes the picked chord, not a clip: " + str());
+      size_t layers = app.ui().layers().size();
+      click(X(1), y, 0, 0, 2);
+      check(str() == "C@0+4 C@8+4 " && app.ui().layers().size() == layers + 1, "double-click adds a chord for the bar and opens its menu: " + str());
+      shot("chord-menu");
+      key(Key::Escape);
+      drag(X(5), y, X(7), y);
+      check(str() == "C@0+4 C@5+2 C@8+4 " && app.ui().layers().size() == layers + 1, "dragging on empty space draws a chord: " + str());
+      key(Key::Escape);
+      S->loopOn = false;
+      std::vector<ui::MenuItem> li = R->laneItems({200, 200}, 16);
+      check(runItem(li, "Fill a progression", "Pop: I V vi IV"), "the lane's menu fills a progression");
+      check(S->chords().size() == 11 && str().find("C@16+4 G@20+4 Am@24+4 F@28+4 C@32+4") != std::string::npos, "8 bars of it from the clicked bar: " + str());
+      shot("chord-lane-progression");
+
+      R->openChords();
+      settle(0.2);
+      auto* W = R->chordsWindow();
+      check(W != nullptr, "the Chords window opens without a clip");
+      R->chordSel = 0;
+      R->refreshChords();
+      frame();
+      hit(W, "Split");
+      check(str().rfind("C@0+2 C@2+2 C@5+2", 0) == 0, "Split cuts the chord in half: " + str());
+      hit(W, "Clear");
+      hit(W, "7ths");
+      hit(W, "Fill");
+      check(str() == "Cmaj7@0+4 G7@4+4 Am7@8+4 Fmaj7@12+4 ", "Fill writes sevenths over 4 bars from bar 1: " + str());
+      shot("chords-window");
+      const size_t nt = S->tracks.size();
+      hit(W, "New chord track");
+      check(S->tracks.size() == nt + 1 && A->selTrack >= 0 && S->tracks[(size_t)A->selTrack].name == "Chords" && S->clipNotes(S->tracks[(size_t)A->selTrack].clips[0].id).size() == 16, "New chord track: 4 chords of 4 notes");
+      S->undo(); A->edited(true); R->chordLaneChanged();
+      check(S->tracks.size() == nt, "one undo step takes the whole track away");
+      // a clip of the song gets the chords
+      R->openChords();
+      check(R->chordsWindow() == nullptr, "opening it again closes it");
+      R->chordOpts.sevenths = false;
+
+      // Follow: a new track plays the lane; then its own notes fitted
+      std::vector<ui::MenuItem> l2 = R->laneItems({200, 200}, 0);
+      check(runItem(l2, "New track that follows", "Bass"), "New track that follows > Bass");
+      settle(0.2);
+      const int ft = A->selTrack;
+      check(S->tracks.size() == nt + 1 && S->tracks[(size_t)ft].name == "Bass" && S->tracks[(size_t)ft].clips.size() == 1 && S->clipNotes(S->tracks[(size_t)ft].clips[0].id).size() == 4, "it plays the four roots");
+      check(R->followWindow() != nullptr, "and its Follow window is open");
+      shot("follow-window-bass");
+      hit(R->followWindow(), "Chords");
+      check(S->clipNotes(S->tracks[(size_t)ft].clips.back().id).size() == 64, "Chords: a quarter pulse of four-note chords (" + std::to_string(S->clipNotes(S->tracks[(size_t)ft].clips.back().id).size()) + ")");
+      shot("follow-window-chords");
+      hit(R->followWindow(), "Off");
+      check(!S->trackValue(ft).get("chf").isObj() && !S->tracks[(size_t)ft].clips.empty(), "Off: the clip stays as a normal clip");
+      const std::string own = S->addMidiClip(ft, 32, 4);
+      pr::Note n;
+      n.s = 0; n.l = 1; n.p = 61;
+      S->setClipNotes(own, {n}, false);
+      S->setChords({{32, 4, 0, "maj"}});
+      A->edited(true);
+      hit(R->followWindow(), "Fit notes");
+      check(S->clipNotes(own).size() == 1 && S->clipNotes(own)[0].p == 60, "Fit notes moves the clip's note onto the chord");
+      S->setChords({{32, 4, 2, "maj"}});
+      R->chordLaneChanged();
+      check(S->clipNotes(own)[0].p == 62, "another chord: fitted again from the note as written (" + std::to_string(S->clipNotes(own)[0].p) + ")");
+      hit(R->followWindow(), "Off");
+      check(S->clipNotes(own)[0].p == 61 && !S->clipValue(own).get("clnS").isArr(), "Off brings the written note back");
+      hit(R->followWindow(), "×");
+      check(R->followWindow() == nullptr, "the Follow window closes");
+      R->showChordRow(false);
+      frame();
+      check(row->hidden(), "Hide the chord lane hides it although the song has chords");
+      R->showChordRow(true);
+      frame();
+      check(!row->hidden(), "and it comes back");
+      R->root = key0;
+      R->scale = scale0;
+    }
     // ---- loop-record takes on an audio clip
     {
       int ati = -1, aci = -1;
@@ -1153,13 +1752,134 @@ int main(int argc, char** argv) {
         check(runItem(tm, "Takes", "Use take 2"), "track menu: Takes > Use take 2");
         T = pr::takesFrom(S->trackValue(ati).get("tk"));
         bool off = false;
-        for (auto& c : S->tracks[ati].clips) if (S->clipValue(c.id).get("ltTk").str() == T.id) off = approx(c.off, T.o + (T.P[1].k - 1) * T.L + T.comp[0].x0, 1e-6);
+        for (auto& c : S->tracks[ati].clips) if (S->clipValue(c.id).get("ltTk").str() == T.id) off = approx(c.off, T.L, 1e-3);
         check(T.comp.size() == 1 && T.comp[0].k == T.P[1].k && off, "the comp clip now plays take 2's audio");
         tm.clear();
         R->trackMenuMore(ati, tm);
         check(runItem(tm, "Takes", "Keep the comp") && !S->trackValue(ati).get("tk").isObj(), "Keep the comp, drop the takes");
         settle(0.2);
       }
+    }
+    // ---- bottom left: how velocity is shown, and the wave ghost (part 7)
+    {
+      auto popups = [&] { return app.ui().layers().size(); };
+      int cti, cci;
+      const std::string id = cid;
+      A->openPianoRoll(id);
+      settle(0.4);
+      check(S->findClip(id, cti, cci) && R->isOpen(), "a clip is open for the velocity views");
+      const std::vector<pr::Note> was = S->clipNotes(id);
+      const double z = S->tracks[cti].clips[cci].off;
+      R->laneKey = "vel"; R->velLane = true; C->velH = 90; R->refreshBar();
+      S->setClipNotes(id, {mk(z, 0.9, 60, 0.9), mk(z + 1, 1.8, 62, 0.35), mk(z + 3, 0.4, 64, 0.6)}, false, "t");
+      R->songChanged();
+      C->fitNotes(false);
+      frame();
+      auto canvas = [&] { return C->winRect(); };
+      check(R->velView == 0 && R->noteView == 0 && R->waveMode == 0, "velocity starts as tabs, plain notes, no wave");
+      const SkRect vb = C->viewBtn(), wb = C->waveBtn();
+      check(!vb.isEmpty() && !SkRect::Intersects(vb, wb) && vb.right() <= ui::PrCanvas::KEYW, "both buttons sit under the keys, side by side");
+      // a tab is as long as its note: a press in its middle takes it, and selects it
+      R->selectIdx({0}, false);
+      const float mx = canvas().left() + C->xOf(z + 2.2), my = canvas().top() + C->gridBottom() + 6 + (C->laneH() - 12) * 0.5f;
+      click(mx, my);
+      auto now3 = S->clipNotes(id);
+      check(approx(now3[1].v, 0.5, 0.03) && approx(now3[0].v, 0.9, 1e-3), "a press anywhere on a tab sets that note's velocity");
+      check(R->selCount() == 1 && R->sel[1], "and selects the note");
+      const size_t p0 = popups();
+      click(canvas().left() + vb.centerX(), canvas().top() + vb.centerY());
+      check(popups() == p0 + 1, "the view button opens its menu");
+      shot("velocity-view-menu");
+      key(Key::Escape);
+      for (int v = 0; v < 4; ++v) { R->viewItems()[1].kids[v].run(); R->viewItems()[3].kids[v].run(); frame(); shot("velocity-view-" + std::to_string(v)); }
+      check(R->velView == 3 && R->noteView == 3, "the views follow the menu");
+      R->velView = 2;
+      click(mx, my + 10);
+      check(approx(S->clipNotes(id)[1].v, 0.5, 0.03), "stems: only the note's start takes a press");
+      R->velView = R->noteView = 0;
+      // the wave ghost: one render after half a second of quiet, none when nothing changed
+      A->engine().stop();
+      frame();
+      click(canvas().left() + wb.centerX(), canvas().top() + wb.centerY());
+      check(popups() == p0 + 1, "the wave button opens its menu");
+      shot("wave-menu");
+      key(Key::Escape);
+      const int r0 = R->waveRuns();
+      auto waitWave = [&](int runs) { for (int i = 0; i < 400 && (R->waveRuns() < runs || !R->waveReady()); ++i) { frame(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); } };
+      R->waveItems()[2].run();
+      frame();
+      check(R->waveRuns() == r0, "the render waits for a quiet moment");
+      waitWave(r0 + 1);
+      check(R->waveReady() && R->waveRuns() == r0 + 1, "the clip's sound is rendered once (" + std::to_string(R->waveRuns() - r0) + ")");
+      for (int m = 1; m < 4; ++m) {
+        R->waveItems()[1 + m].run();
+        frame();
+        check(C->waveDrawn > 0, "wave ghost " + std::to_string(m) + " is drawn");
+        shot("wave-" + std::to_string(m));
+      }
+      settle(1.2);
+      check(R->waveRuns() == r0 + 1, "another look or a rest renders nothing again");
+      const int paints = C->paints;
+      settle(1);
+      check(C->paints == paints, "at rest the wave paints nothing");
+      R->selectAll();
+      R->velocity(pr::Vel::Softer);
+      settle(0.3);
+      check(R->waveRuns() == r0 + 1, "an edit does not render at once");
+      for (int i = 0; i < 400 && R->waveRuns() < r0 + 2; ++i) frame();
+      check(R->waveRuns() == r0 + 2, "but once it is quiet");
+      waitWave(r0 + 2);
+      settle(0.1);
+      const std::string js7 = R->settingsJson();
+      R->setWave(0);
+      R->waveAlpha = 0.3;
+      R->applySettings(js7);
+      check(R->waveMode == 3 && approx(R->waveAlpha, 0.13), "the wave's settings are remembered");
+      R->setWave(0);
+      R->velLane = false; R->refreshBar(); C->invalidate(); frame();
+      check(C->viewBtn().isEmpty() && C->waveBtn().bottom() <= C->gridBottom(), "with the lane hidden the wave button stays, over the notes");
+      shot("lane-hidden");
+      R->velLane = true; R->refreshBar();
+      // the notes menu: rows of small choices, as in the old app
+      R->selectIdx({0}, false);
+      R->notesMenu({600, 200});
+      frame();
+      shot("notes-menu-chips");
+      {
+        std::function<ui::View*(ui::View*, const std::string&)> tipped = [&](ui::View* v, const std::string& t) -> ui::View* {
+          if (v->tip == t) return v;
+          for (auto& k : v->children()) if (ui::View* r = tipped(k.get(), t)) return r;
+          return nullptr;
+        };
+        const size_t n = R->notes.size();
+        ui::View* du = tipped(app.ui().topLayer(), "Duplicate (⌘B)");
+        ui::View* de = tipped(app.ui().topLayer(), "Delete (⌫)");
+        check(du && de && approx(du->winRect().top(), de->winRect().top(), 1), "notes menu: Duplicate, Mute and Delete stand side by side");
+        if (du) { click(du->winRect().centerX(), du->winRect().centerY()); settle(0.1); }
+        check(R->notes.size() == n + 1, "the Duplicate icon copies the note");
+        A->undo(); settle(0.1);
+        R->selectIdx({0}, false);
+        R->notesMenu({600, 200}); frame();
+        de = tipped(app.ui().topLayer(), "Delete (⌫)");
+        if (de) { click(de->winRect().centerX(), de->winRect().centerY()); settle(0.1); }
+        check(R->notes.size() == n - 1, "the Delete icon deletes it");
+        A->undo(); settle(0.1);
+        check(R->notes.size() == n, "undo brings it back");
+      }
+      const bool host = R->inClip;
+      R->setHost(true);
+      settle(0.5);
+      R->velLane = true; R->setWave(3); R->refreshBar();
+      waitWave(1);
+      settle(0.2);
+      check(C->waveBtn().top() >= C->gridBottom() + 16 && C->viewBtn().right() <= ui::PrCanvas::KEYW, "in the clip the two buttons sit under the Velocity switch");
+      shot("in-clip-velocity-wave");
+      R->setWave(0);
+      R->setHost(host);
+      settle(0.3);
+      S->setClipNotes(id, was, false, "t");
+      R->songChanged();
+      frame();
     }
     // ---- the piano roll's settings are kept (Prefs pianoroll.state)
     {

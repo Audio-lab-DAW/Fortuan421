@@ -1,0 +1,197 @@
+{
+ "$description": "Fortuan look Logic style: the web app's look of another DAW (its THEMES table); lk* = the arrangement, clips, faders and meters",
+ "color": {
+  "bg": {
+   "$type": "color",
+   "$value": "#1C1C1D"
+  },
+  "chrome": {
+   "$type": "color",
+   "$value": "#252527"
+  },
+  "panel": {
+   "$type": "color",
+   "$value": "#2B2B2D"
+  },
+  "panel2": {
+   "$type": "color",
+   "$value": "#343436"
+  },
+  "strip": {
+   "$type": "color",
+   "$value": "#3E3E40"
+  },
+  "display": {
+   "$type": "color",
+   "$value": "#0C0C0C"
+  },
+  "glass": {
+   "$type": "color",
+   "$value": "#2B2B2D"
+  },
+  "line": {
+   "$type": "color",
+   "$value": "#555557"
+  },
+  "ink": {
+   "$type": "color",
+   "$value": "#F2F2F4"
+  },
+  "lab": {
+   "$type": "color",
+   "$value": "#C9C9CA"
+  },
+  "mut": {
+   "$type": "color",
+   "$value": "#AAAAAB"
+  },
+  "dis": {
+   "$type": "color",
+   "$value": "#8B8B8C"
+  },
+  "accent": {
+   "$type": "color",
+   "$value": "#2D8CFF"
+  },
+  "onAccent": {
+   "$type": "color",
+   "$value": "#101010"
+  },
+  "accentFill": {
+   "$type": "color",
+   "$value": "#1F6FE0"
+  },
+  "sel": {
+   "$type": "color",
+   "$value": "#F5C84C"
+  },
+  "unit": {
+   "$type": "color",
+   "$value": "#FFB547"
+  },
+  "rec": {
+   "$type": "color",
+   "$value": "#FF5A5A"
+  },
+  "over": {
+   "$type": "color",
+   "$value": "#FF6B6B"
+  },
+  "warn": {
+   "$type": "color",
+   "$value": "#F5C84C"
+  },
+  "ok": {
+   "$type": "color",
+   "$value": "#3ECF8E"
+  },
+  "focusIn": {
+   "$type": "color",
+   "$value": "#2D8CFF"
+  },
+  "focusOut": {
+   "$type": "color",
+   "$value": "#0C0C0C"
+  },
+  "tip": {
+   "$type": "color",
+   "$value": "#222224"
+  },
+  "tipInk": {
+   "$type": "color",
+   "$value": "#F2F2F4"
+  },
+  "tipEdge": {
+   "$type": "color",
+   "$value": "#8B8B8C"
+  },
+  "lkLane": {
+   "$type": "color",
+   "$value": "#28282A"
+  },
+  "lkSel": {
+   "$type": "color",
+   "$value": "#3E3E42"
+  },
+  "lkSep": {
+   "$type": "color",
+   "$value": "#1A1A1B"
+  },
+  "lkRuler": {
+   "$type": "color",
+   "$value": "#363638"
+  },
+  "lkRulerLine": {
+   "$type": "color",
+   "$value": "#707070"
+  },
+  "lkRulerTxt": {
+   "$type": "color",
+   "$value": "#E4E4E4"
+  },
+  "lkHint": {
+   "$type": "color",
+   "$value": "#707070"
+  },
+  "lkPlay": {
+   "$type": "color",
+   "$value": "#F4F4F4"
+  },
+  "lkPage": {
+   "$type": "color",
+   "$value": "#202021"
+  },
+  "lkGrid": {
+   "$type": "color",
+   "$value": "#FFFFFF"
+  }
+ },
+ "look": {
+  "lkGridK": {
+   "$type": "number",
+   "$value": "1"
+  },
+  "lkMixA": {
+   "$type": "number",
+   "$value": "0"
+  },
+  "lkClipA": {
+   "$type": "number",
+   "$value": "0.96"
+  },
+  "lkRadius": {
+   "$type": "number",
+   "$value": "6"
+  },
+  "lkHead": {
+   "$type": "number",
+   "$value": "-0.22"
+  },
+  "lkDarkInk": {
+   "$type": "number",
+   "$value": "1"
+  },
+  "lkFader": {
+   "$type": "number",
+   "$value": "18"
+  },
+  "lkSharp": {
+   "$type": "number",
+   "$value": "0"
+  },
+  "lkMeter": {
+   "$type": "string",
+   "$value": "classic"
+  },
+  "lkPal": {
+   "$type": "string",
+   "$value": "#3d8fe0 #4fc267 #e5c344 #e0574f #e8873d #a5d04c #3dc6c0 #6a73e0 #b065d6 #d95c9f"
+  }
+ },
+ "$extensions": {
+  "audiolab": {
+   "name": "Logic style",
+   "mode": "dark"
+  }
+ }
+}

@@ -7,6 +7,7 @@
 #include <fstream>
 
 #include "frame/splash.h"
+#include "frame/settings_tools.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -61,6 +62,16 @@ std::filesystem::path AppFrame::safeNextFile() const {
 
 AppFrame::~AppFrame() { shutdown(); }
 
+// the themes with a light and a dark half
+static std::string otherHalf(const std::string& id) {
+  static const char* pairs[][2] = {{"blueprint", "blueprint-light"}, {"patent", "patent-dark"}};
+  for (auto& p : pairs) {
+    if (id == p[0]) return p[1];
+    if (id == p[1]) return p[0];
+  }
+  return "";
+}
+
 void AppFrame::begin() {
   fCrashed = guard.start();
   fSafe = guard.safeModeAdvised();
@@ -71,8 +82,21 @@ void AppFrame::begin() {
   session = loadSession(host().settingsDir(), &found);
   perf.setDisplayHz(fHost.displayHz());
   if (!fSafe) applyLook();
+  fLookFader = fWin.theme().lkFader;
   prefs.observe([this](const std::string& id) {
-    if (id == "look.theme" || id == "look.zoom") applyLook();
+    if (id == "look.theme" && prefs.flag("look.follow")) {  // the other half than the computer's was picked by hand: keep it
+      const std::string now = prefs.text("look.theme");
+      const int dark = fHost.systemDark();
+      if (dark >= 0 && !otherHalf(now).empty() && Theme::load(now).light == (dark == 1)) prefs.set("look.follow", Json(false));
+    }
+    if (id == "look.theme" || id == "look.follow" || id == "look.zoom" || id == "look.bright" || id == "look.tintHue" || id == "look.tint") applyLook();
+    if (id == "look.theme") {  // a look of another DAW brings its faders (each can still be changed); the other themes the usual ones
+      const int was = fLookFader;
+      fLookFader = fWin.theme().lkFader;
+      const std::string now = prefs.text("mixer.fader");
+      if (fLookFader) prefs.set("mixer.fader", Json(std::to_string(fLookFader)));
+      else if (was && now == std::to_string(was)) prefs.reset("mixer.fader");
+    }
     if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
@@ -96,7 +120,12 @@ void AppFrame::begin() {
 
 void AppFrame::applyLook() {
   std::string id = prefs.text("look.theme");
-  if (id != fWin.theme().id) fWin.setTheme(id);
+  if (const int dark = fHost.systemDark(); dark >= 0 && prefs.flag("look.follow"))
+    if (const std::string o = otherHalf(id); !o.empty() && Theme::load(id).light == (dark == 1)) id = o;
+  const Shade want{(float)prefs.number("look.bright"), (float)prefs.number("look.tintHue"), (float)prefs.number("look.tint")};
+  const bool other = want.bright != pageShade.bright || want.hue != pageShade.hue || want.tint != pageShade.tint;
+  pageShade = want;
+  if (other || id != fWin.theme().id) fWin.setTheme(id);
   float z = (float)prefs.number("look.zoom");
   if (z >= Window::kZoomMin && z <= Window::kZoomMax) fWin.setZoom(z);
 }
@@ -223,6 +252,7 @@ void AppFrame::registerCommands() {
         if (openProject) openProject(p[0]);
       });
     }, Key::O, kPrimary);
+  C("mixer.customise", "Customise the Mixer's channels…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }, "mixer"); }, Key::Unknown, 0, "mixer channel strip hide show slot fader");
   C("app.settings", "Settings…", "File", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }); }, Key::Comma, kPrimary, "preferences options");
   C("app.palette", "Command palette…", "View", [this] { openPalette(fWin, cmds); }, Key::K, kPrimary, "search find run");
   C("app.about", "About Fortuan", "Help", [this] {
@@ -234,13 +264,16 @@ void AppFrame::registerCommands() {
   C("edit.undoHistory", "Undo history…", "Edit", [this] { if (history) openHistory(fWin, *history); else notices.post("Nothing to undo yet", 0, Notices::Quiet); },
     Key::Unknown, 0, "undo redo list");
   C("project.timeMachine", "Time Machine…", "File", [this] {
-      openTimeMachine(fWin, timeMachine, [this](const Snapshot& s, const std::string& d) { if (restoreProject) restoreProject(d, s.label); });
+      TimeMachineHooks h;
+      if (timeMachineFor) h = timeMachineFor();
+      if (!h.restore) h.restore = [this](const Snapshot& s, const std::string& d) { if (restoreProject) restoreProject(d, s.label); };
+      h.place = [this] { const Json* p = session.extra.find("timeMachine"); return p ? *p : Json(); };
+      h.setPlace = [this](const Json& p) { session.extra.set("timeMachine", p); };
+      openTimeMachine(fWin, timeMachine, std::move(h));
     }, Key::Unknown, 0, "versions snapshots go back");
   C("project.snapshot", "Keep this version now", "File", [this] {
-      std::string d = snapshotProject ? snapshotProject() : "";
-      if (d.empty()) { notices.post("No project is open", 0, Notices::Quiet); return; }
-      timeMachine.add("Saved by hand", d, unixNow());
-      notices.post("Version kept", 1, Notices::Quiet);
+      if (keepVersion && keepVersion()) notices.post("Version kept", 1, Notices::Quiet);
+      else notices.post("No project is open", 0, Notices::Quiet);
     }, Key::Unknown, 0, "save version");
   C("view.themeNext", "Next theme", "View", [this] {
       auto ids = Theme::ids();
@@ -250,6 +283,11 @@ void AppFrame::registerCommands() {
   C("view.themePick", "Choose a theme…", "View", [this] {
       std::vector<ui::MenuItem> items;
       for (auto& id : Theme::ids()) {
+        if (id == "studio-ableton") {  // from here: the looks of other DAWs
+          ui::MenuItem line;
+          line.label = "-";
+          items.push_back(std::move(line));
+        }
         ui::MenuItem m;
         m.label = Theme::load(id).name;
         m.check = true;
@@ -270,14 +308,7 @@ void AppFrame::registerCommands() {
       openPerformance(fWin, perf, [this] { return reportHeader(); }, [this] { cmds.run("help.benchmark"); }); }, Key::Unknown, 0, "cpu gpu fps report");
   C("view.hud", "Frame-rate read-out", "View", [this] { prefs.set("performance.hud", Json(!prefs.flag("performance.hud"))); }, Key::H, kPrimary | kShift)
       .checked = [this] { return prefs.flag("performance.hud"); };
-  C("view.whatIsChanged", "What is changed", "View", [this] {
-      auto ch = describeChanges(prefs);
-      std::string body;
-      for (size_t i = 0; i < ch.size() && i < 14; ++i) body += ch[i] + "\n";
-      if (ch.size() > 14) body += "… and " + std::to_string(ch.size() - 14) + " more";
-      if (ch.empty()) body = "Every setting is at its default.";
-      openDialog(fWin, "What is changed", body, {"Close", "Reset all"}, [this](int i) { if (i == 1) cmds.run("help.resetAll"); });
-    }, Key::Unknown, 0, "customisation reset");
+  addSettingsTools(*this, fHost, fWin);  // the Workshop: every setting by id, what is changed, backups, resets
   C("view.fullScreen", "Full screen", "View", [this] { fHost.toggleFullScreen(); }, Key::F, kPrimary | kShift);
   C("help.checkUpdates", "Check for updates…", "Help", [this] {
       if (!updater.hasIO()) { notices.post("Updates are not available in this build", 0, Notices::Quiet); return; }
@@ -307,13 +338,6 @@ void AppFrame::registerCommands() {
                  {"Cancel", "Restart"}, [again](int i) { if (i == 1) again(RestartSafe); });
     });
   C("help.showFolder", "Show the settings folder", "Help", [this] { fHost.setClipboardText(fHost.settingsDir()); notices.post("Folder path copied: " + fHost.settingsDir(), 0, Notices::Loud); });
-  C("help.resetAll", "Reset every setting…", "Help", [this] {
-      openDialog(fWin, "Reset every setting?", "All settings go back to their defaults. Your projects are not touched.", {"Cancel", "Reset"}, [this](int i) {
-        if (i != 1) return;
-        for (auto& id : prefs.changedIds()) prefs.reset(id);
-        notices.post("Settings reset", 1, Notices::Loud);
-      });
-    });
   C("help.shortcuts", "Keyboard shortcuts", "Help", [this] {
       std::string body;
       for (auto& c : cmds.all()) {

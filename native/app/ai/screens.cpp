@@ -9,6 +9,7 @@
 #include <filesystem>
 
 #include "ai/ai.h"
+#include "ai/studio.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
 #include "include/core/SkCanvas.h"
@@ -51,6 +52,9 @@ class Panel : public Box {
     head->add<Button>("✕", [this] { if (window()) window()->closeLayer(this); })->tip = "Close";
   }
   View* head() const { return fHead; }
+  // for work that reports back later: expired once this panel is gone. The address alone is not enough, a panel opened
+  // afterwards can get the same one
+  std::weak_ptr<int> life() const { return fLife; }
   void paint(SkCanvas* c, const ui::Ctx& x) override {
     if (!fBg) { Box::paint(c, x); return; }
     SkPaint p;
@@ -67,6 +71,7 @@ class Panel : public Box {
   SkColor fBg;
   Label* fTitle;
   View* fHead;
+  std::shared_ptr<int> fLife = std::make_shared<int>(0);
 };
 
 // a chat bubble / card: rounded fill with wrapped text
@@ -143,56 +148,6 @@ class NotesView : public View {
 
 }  // namespace
 
-// ======================================================================= Check my mix
-
-std::string mixAnswer(AiServices& ai, const std::string& focus) {
-  song::Song* s = ai.bridge.song ? ai.bridge.song() : nullptr;
-  if (!s || s->empty()) return "No song is open: open one and ask again.";
-  TrackStats master;
-  auto tr = measureSong(*s, ai.dir + "/analysis-audio", &master, 60);
-  if (tr.empty()) return "No audio tracks to measure yet (MIDI tracks are measured once the engine can bounce them).";
-  auto fs0 = findings(tr, &master);
-  std::string out = "Measured " + std::to_string(tr.size()) + " audio tracks over the first 60 s. Mix: peak " + f1(master.peakDb) +
-                    " dBFS, " + f1(master.lufs) + " LUFS.\n";
-  int n = 0;
-  for (auto& f : fs0)
-    if (focus.empty() || f.kind == focus) { out += "• " + f.text + "\n"; ++n; }
-  if (!n) out += focus.empty() ? "Nothing to fix: levels, low end and mono look fine.\n" : "Nothing found for this check.\n";
-  ai.lastMixReport = report(tr, &master);
-  return out;
-}
-
-View* AiServices::openMixCheck(const std::string& focus) {
-  auto box = std::make_unique<Panel>(560, focus == "hot" ? "Gain staging" : focus == "clash" ? "Clashes" : focus == "mono" ? "Mono loss"
-                                          : focus == "highpass" ? "High-pass hints" : "Check my mix");
-  Panel* b = box.get();
-  auto* msg = b->add<Label>("Measuring…", 2, Label::Lab);
-  auto* table = b->add<Label>("", 1, Label::Mut);
-  table->mono();
-  View* v = win.openLayer(std::move(box), {60, 70}, false, true);
-  song::Song* s = bridge.song ? bridge.song() : nullptr;
-  if (!s || s->empty()) { msg->setText("No song is open."); return v; }
-  // measuring reads the song on a worker; the song value is not changed meanwhile (one reader)
-  const std::string d = dir + "/analysis-audio";
-  work([this, s, d, focus, msg, table, b](Jobs::Cancel) -> std::function<void()> {
-    TrackStats master;
-    auto tr = measureSong(*s, d, &master, 120);
-    return [this, tr, master, focus, msg, table, b] {
-      if (!win.hasLayer(b)) return;
-      std::string out;
-      int n = 0;
-      for (auto& f : findings(tr, &master))
-        if (focus.empty() || f.kind == focus) { out += "• " + f.text + "\n"; ++n; }
-      if (tr.empty()) out = "No audio tracks to measure yet.";
-      else if (!n) out = "Nothing found: this part of the mix looks fine.";
-      msg->setText(out);
-      lastMixReport = report(tr, &master);
-      table->setText(lastMixReport);
-    };
-  });
-  return v;
-}
-
 // ======================================================================= Assistant
 
 namespace {
@@ -227,12 +182,13 @@ class AssistantView : public Panel {
     c->drawImageRect(im, SkRect::MakeXYWH(r.left(), r.bottom() - h, r.width(), h), SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
     c->restore();
   }
-  explicit AssistantView(AiServices& ai) : Panel(400, "axolotl", 0xff101116), fAi(ai) {
+  explicit AssistantView(AiServices& ai) : Panel(430, "axolotl", 0xff101116), fAi(ai) {
     fProv = head()->add<Label>("", 1, Label::Custom);
     fProv->setColor(0xff9aa0b0);
     auto* gear = head()->add<Button>("⚙", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); });
     gear->tip = "Assistant settings";
-    head()->add<Button>("↶", [this] { fAi.assistant.undoLast(); })->tip = "Undo the last answer's changes";
+    fUndo = head()->add<Button>("↶", [this] { fAi.assistant.undoLast(); });
+    fUndo->tip = "Undo the last answer's changes";
     head()->add<Button>("Clear", [this] { fAi.assistant.clear(); });
     // settings (hidden until ⚙)
     fSettings = add<View>();
@@ -243,6 +199,18 @@ class AssistantView : public Panel {
     fScroll->height(360);
     fList = fScroll->content();
     fList->gap(6).padding(2);
+    fVersions = add<View>();  // the versions being compared: A / B / C, off, keep
+    fVersions->row().wrap().gap(4);
+    fFixes = add<View>();  // the newest fix-it list: a button per item, lit while its change is in the song
+    fFixes->row().wrap().gap(4);
+    // everything the assistant can do without an AI, by kind of work
+    View* tabs = add<View>();
+    tabs->row().wrap().gap(4);
+    for (const char* t : {"Mix", "Dynamics", "Write", "Arrange", "Sound"}) {
+      auto* b = tabs->add<Button>(t);
+      b->onClick = [this, b, t = std::string(t)] { openTab(t, b); };
+      b->tip = std::string("What I can do: ") + t;
+    }
     fChips = add<View>();
     fChips->row().wrap().gap(4);
     for (auto& c : fAi.skills.chips()) fChips->add<Button>(c, [this, c] { fAi.assistant.send(c); });
@@ -283,12 +251,76 @@ class AssistantView : public Panel {
       else fList->add<Bubble>(x.text, 0xff3a1c1f, 0xffffc4c4);
     }
     if (fAi.assistant.busy()) fList->add<Label>("thinking…", 1, Label::Mut);
+    fUndo->alpha = fAi.assistant.canUndo() ? 1.f : .45f;
+    showVersions();
+    showFixes();
     relayout();
     fScroll->scrollTo(1e6f);
   }
   std::string describe() const override { return "assistant"; }
 
  private:
+  void openTab(const std::string& tab, Button* at) {
+    std::vector<ui::MenuItem> items;
+    // the sentences name bar 17 (or 9); in a shorter song it is a bar half way
+    const song::Song* s = fAi.studio->song();
+    const int bars = s ? (int)std::ceil(s->endBeat / 4 - 1e-6) : 32;
+    auto fit = [&](std::string p) {
+      for (int b : {17, 9})
+        if (const size_t at = p.find("bar " + std::to_string(b)); at != std::string::npos && bars < b) p.replace(at + 4, b == 17 ? 2 : 1, std::to_string(std::max(2, bars / 2 + 1)));
+      return p;
+    };
+    for (auto& sk : fAi.skills.list())
+      for (auto& m : sk.menu) {
+        if (m.tab != tab) continue;
+        auto it = std::find_if(items.begin(), items.end(), [&](const ui::MenuItem& x) { return x.label == m.section; });
+        if (it == items.end()) { items.push_back({m.section, {}}); it = items.end() - 1; }
+        const std::string p = fit(m.phrase);
+        it->kids.push_back({p, [this, p] { sendText(p); }});
+      }
+    if (!items.empty()) ui::openMenu(*window(), items, {at->winRect().left(), at->winRect().bottom()});
+  }
+  void showVersions() {
+    fVersions->clearChildren();
+    VariantSet* vs = fAi.studio->set();
+    fVersions->setHidden(!vs);
+    if (!vs) return;
+    auto say = [this](const std::string& t) { return [this, t] { fAi.assistant.send(t); }; };
+    for (size_t i = 0; i < vs->v.size(); ++i) {
+      const std::string l(1, (char)('A' + i));
+      auto* b = fVersions->add<Button>(l + "  " + vs->v[i].name, say("Switch to " + l));
+      b->setOn((int)i == vs->cur);
+      b->tip = vs->v[i].note;
+    }
+    auto* off = fVersions->add<Button>("Off", say("Compare off"));
+    off->setOn(vs->cur < 0);
+    off->tip = "Hear the song without any of them";
+    if (vs->cur >= 0) {
+      const std::string l(1, (char)('A' + vs->cur));
+      fVersions->add<Button>("Keep " + l, say("Keep " + l))->tip = "Keep this one and stop comparing";
+    }
+  }
+  void showFixes() {
+    fFixes->clearChildren();
+    const auto& l = fAi.studio->fixes;
+    size_t can = 0, open = 0;
+    if (l) for (auto& it : l->items) if (it.move || it.run) { ++can; open += !fAi.studio->isDone(it); }
+    fFixes->setHidden(!l);
+    if (!l) return;
+    auto say = [this](const std::string& t) { return [this, t] { sendText(t); }; };
+    for (size_t i = 0; i < l->items.size(); ++i) {
+      const FixItem& it = l->items[i];
+      if (!it.move && !it.run) continue;
+      const std::string n = std::to_string(i + 1);
+      const bool on = fAi.studio->isDone(it);
+      auto* b = fFixes->add<Button>(n, say((on ? "Undo " : "Fix ") + n));
+      b->setOn(on);
+      b->tip = (on ? "Take back: " : "") + it.fix;
+    }
+    if (open) fFixes->add<Button>("Fix next", say("Fix next"))->tip = "Do the most urgent item that is open";
+    fFixes->add<Button>("Re-check", say("Re-check"))->tip = "Listen again and make a new list";
+    fFixes->add<Button>("Close list", [this] { fAi.studio->fixes = nullptr; rebuild(); })->tip = "Put the list away; what was done stays";
+  }
   void buildSettings() {
     auto& st = fAi.assistant.settings;
     View* r1 = fSettings->add<View>();
@@ -342,7 +374,8 @@ class AssistantView : public Panel {
   }
   AiServices& fAi;
   Label *fProv = nullptr, *fSpend = nullptr;
-  View *fSettings = nullptr, *fList = nullptr, *fChips = nullptr;
+  View *fSettings = nullptr, *fList = nullptr, *fChips = nullptr, *fVersions = nullptr, *fFixes = nullptr;
+  Button* fUndo = nullptr;
   ScrollView* fScroll = nullptr;
   ui::TextField *fField = nullptr, *fKey = nullptr;
   Button *fProvBtn = nullptr, *fModelBtn = nullptr;
@@ -357,7 +390,7 @@ View* AiServices::openAssistant(const std::string& text) {
   }
   auto v = std::make_unique<AssistantView>(*this);
   const SkSize ws = win.size();
-  assistantView = win.openLayer(std::move(v), {std::max(10.f, ws.width() - 420), 50}, false, false);
+  assistantView = win.openLayer(std::move(v), {std::max(10.f, ws.width() - 450), 50}, false, false);
   if (!text.empty()) static_cast<AssistantView*>(assistantView)->fill(text);
   return assistantView;
 }
@@ -522,7 +555,7 @@ class SplitView : public Panel {
     AiServices* A = &fAi;
     SplitView* self = this;
     Window* w = &fAi.win;  // not window(): a panel can start a job before it is attached (the constructor)
-    auto alive = [w, self] { return w->hasLayer(self); };
+    auto alive = [w, self, l = life()] { return !l.expired() && w->hasLayer(self); };
     fAi.work([A, key, path, keep, self, w, alive, this](Jobs::Cancel) -> std::function<void()> {
       Audio in;
       std::string err;
@@ -647,7 +680,7 @@ class VoiceView : public Panel {
     AiServices* A = &fAi;
     VoiceView* self = this;
     Window* w = &fAi.win;
-    auto alive = [w, self] { return w->hasLayer(self); };
+    auto alive = [w, self, l = life()] { return !l.expired() && w->hasLayer(self); };
     fAi.work([A, wav, self, alive](Jobs::Cancel c) -> std::function<void()> {
       Audio ex;
       std::string err;
@@ -683,7 +716,7 @@ class VoiceView : public Panel {
     AiServices* A = &fAi;
     VoiceView* self = this;
     Window* w = &fAi.win;
-    auto alive = [w, self] { return w->hasLayer(self); };
+    auto alive = [w, self, l = life()] { return !l.expired() && w->hasLayer(self); };
     fAi.work([A, path, v, self, alive, this](Jobs::Cancel) -> std::function<void()> {
       const auto t0 = std::chrono::steady_clock::now();
       Audio in, out;
@@ -773,11 +806,11 @@ class SamplesView : public Panel {
     AiServices* A = &fAi;
     Window* w = &fAi.win;  // not window(): a panel can start a job before it is attached (the constructor)
     SamplesView* self = this;
-    fAi.work([A, w, self](Jobs::Cancel c) -> std::function<void()> {
+    fAi.work([A, w, self, l = life()](Jobs::Cancel c) -> std::function<void()> {
       A->samples.runIdle(1 << 30, c);
-      return [A, w, self] {
+      return [A, w, self, l] {
         A->saveSamples();
-        if (!w->hasLayer(self)) return;
+        if (l.expired() || !w->hasLayer(self)) return;
         self->fBusy = false;
         self->fill();
       };
@@ -843,12 +876,12 @@ class CortexView : public Panel {
     AiServices* A = &fAi;
     Window* w = &ai.win;
     CortexView* self = this;
-    fAi.work([A, w, self](Jobs::Cancel) -> std::function<void()> {
+    fAi.work([A, w, self, l = life()](Jobs::Cancel) -> std::function<void()> {
       std::string err;
       bool online = false;
       const bool ok = A->cortex.refresh(err, &online);
-      return [A, w, self, ok, err, online] {
-        if (!w->hasLayer(self)) return;
+      return [A, w, self, l, ok, err, online] {
+        if (l.expired() || !w->hasLayer(self)) return;
         self->fInfo->setText(ok ? (online ? "Real-instrument models for Cortex: download once, then they play offline." : "Offline: the last known list.")
                                 : "Could not read the model list: " + err);
         self->fill();
@@ -874,13 +907,13 @@ class CortexView : public Panel {
     AiServices* A = &fAi;
     Window* w = &fAi.win;
     CortexView* self = this;
-    fAi.work([A, w, self, id, b](Jobs::Cancel c) -> std::function<void()> {
+    fAi.work([A, w, self, l = life(), id, b](Jobs::Cancel c) -> std::function<void()> {
       std::string err;
-      const bool ok = A->cortex.download(id, [A, w, self, b](double f, double) {
-        A->jobs.post([w, self, b, f] { if (w->hasLayer(self)) b->setText(std::to_string((int)(f * 100)) + " %"); });
+      const bool ok = A->cortex.download(id, [A, w, self, l, b](double f, double) {
+        A->jobs.post([w, self, l, b, f] { if (!l.expired() && w->hasLayer(self)) b->setText(std::to_string((int)(f * 100)) + " %"); });
       }, c, err);
-      return [w, self, ok, err] {
-        if (!w->hasLayer(self)) return;
+      return [w, self, l, ok, err] {
+        if (l.expired() || !w->hasLayer(self)) return;
         if (!ok) self->fInfo->setText("Download failed: " + err);
         self->fill();
       };

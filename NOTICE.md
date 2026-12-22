@@ -17,6 +17,8 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | VocalSet voice blends (tone colours of the three built-in AI voices, from the page's table); the OpenVoice V2 model itself (MyShell, MIT; ONNX export moonbox-dev, MIT) is downloaded on first use with pinned SHA-256s | `native/app/ai/voice.cpp` | CC BY 4.0 (VocalSet, Wilkins et al. 2018) |
 | dr_flac (David Reid, dr_libs) 0.13.x, FLAC decoding of `.421` audio in the native app | `native/third_party/dr_libs/dr_flac.h` | Public domain or MIT-0 (licence text at the end of the file) |
 | dr_mp3 (David Reid, dr_libs) 0.7.5, based on minimp3 (lieff, CC0): MP3 decoding in the native app | `native/third_party/dr_libs/dr_mp3.h` | Public domain or MIT-0 (licence text at the end of the file) |
+| stb_vorbis 1.25 (Sean Barrett): OGG decoding in the native app | `native/third_party/stb/stb_vorbis.c` | MIT or public domain (licence text at the end of the file) |
+| FAAD2 2.11.4 (M. Bakker, Nero AG): AAC decoding of M4A files in the native app. Code from FAAD2 is copyright (c) Nero AG, www.nero.com | `native/third_party/faad2/` | GPL-2.0-or-later ([COPYING](native/third_party/faad2/COPYING)) |
 | shine 3.1.1 (MP3 encoder of the native app's export) | `native/third_party/shine/` | LGPL-2.0-or-later ([COPYING](native/third_party/shine/COPYING)) |
 | RustFFT bridge | `native/third_party/rustfft_ffi/` | BSD-3-Clause (RustFFT itself MIT or Apache-2.0) |
 | VST3 SDK (Steinberg) | fetched at build time | MIT |

@@ -93,7 +93,7 @@ static std::string openDevice(const Msg& m) {
     std::string notes, err;
     if (want != E.dev) stopRamp();
     closeDeviceLocked(want != E.dev || !m.flag("exclusive"));
-    E.dev = want; E.fallback = m.flag("fallback", true);
+    E.dev = want; E.devGone = false; E.fallback = m.flag("fallback", true);
     DeviceInfo before = deviceInfo(want);
     if (before.outChannels < 1) return "\"ok\":false,\"error\":\"this device has no outputs\"";
     if (m.flag("exclusive") && !E.hog) { int owner = -1; std::string e; bool ok = setHog(want, true, owner, e); E.hog = ok; if (!ok) notes += "exclusive use not taken (" + (e.empty() ? "held by process " + std::to_string(owner) : e) + "); "; }
@@ -108,6 +108,7 @@ static std::string openDevice(const Msg& m) {
     E.deepBits = deepestIntegerBits(want, deviceInfo(want).rate, E.deepMixable.load());
     if (m.has("buffer")) { uint32_t now = 0; std::string e; if (!setDeviceBuffer(want, (uint32_t)m.num("buffer"), now, e)) notes += "buffer not set, the device runs " + std::to_string(now) + " frames; "; }
     E.rate = deviceInfo(want).rate;
+    if (NPR.sec() > 0 && NPR.from.load() == 0) NPR.set(NPR.sec(), E.rate.load());   // task RECB: the sound buffer at the device's rate
     if (E.source.load() == 3) E.rateOk = E.pageRate.load() == E.rate.load();   // another device or rate: the contract is checked again
     if (E.graph && E.graph->sr != E.rate.load() && !E.projPath.empty()) notes += "project reloaded at the device's rate: " + loadProject(E.projPath) + "; ";   // task NB
     resetCounters();
@@ -237,6 +238,7 @@ static void onWatch(void*, const char* what, uint32_t dev) {
     else if (w == "default-output") { say("{\"ev\":\"default-output\",\"id\":" + std::to_string(defaultOutputDevice()) + ",\"name\":" + jstr(deviceInfo(defaultOutputDevice()).name) + "}"); }
     else if (w == "devices" || w == "alive") {
         bool here = false; for (auto& d : listDevices()) if (d.id == E.dev) here = true;
+        E.devGone = !here && E.dev != 0;
         say(std::string("{\"ev\":\"devices\",\"ourDeviceStillThere\":") + tf(here || !E.dev) + "}");
     }
     (void)dev;

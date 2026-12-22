@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <thread>
 
@@ -200,6 +201,10 @@ int main(int argc, char** argv) {
         midiwin::Hub::DropSpot d = h.dropAt(SkPoint::Make(x, y));
         const size_t before = S->tracks[target].clips.size(), nt = S->tracks.size();
         app->filesDropped({toneA, toneB}, x * z, y * z);
+        settle(0.2);
+        check(app->ui().focused() && app->ui().focused()->describe() == "Add audio", "dropped audio files ask what to do with them");
+        app->ui().key({true, false, Key::Enter, 0});  // Continue: as audio, the other file too
+        settle(0.2);
         S = A->song();
         double first = -1, second = -1;
         for (auto& c : S->tracks[target].clips) {
@@ -210,6 +215,30 @@ int main(int argc, char** argv) {
         check(placed, "two files dropped on track " + std::to_string(target + 1) + " land on it at beat " + std::to_string(d.beat) + ", one after the other (" +
                           std::to_string(first) + ", " + std::to_string(second) + ")");
       }
+    }
+    if (placed) {  // the same drop on the Live page beside the song: onto the page, not into the song, one undo step a file
+      ui::LoopDock* K = A->dock();
+      K->showPage(true);
+      A->setDock(true);
+      A->view().y0 = std::max(0.f, A->rowTop(target) - 100);
+      A->viewChanged();
+      settle(0.2);
+      const SkRect r = tl->winRect();
+      const float z = app->ui().zoom(), y = r.top() + A->rowTop(target) - A->view().y0 + A->rowHeight(target) / 2;
+      const size_t before = S->tracks[target].clips.size(), nt = S->tracks.size(), u0 = S->history().undoSteps().size();
+      app->filesDropped({toneA, toneB}, (r.left() + K->pageX(8) + 2) * z, y * z);
+      settle(0.1);
+      const auto& on = S->livePageClips[S->tracks[target].id];
+      check(on.size() == 2 && std::fabs(on[0].start - 8) < 1e-6 && on[1].start > 8 && S->tracks[target].clips.size() == before && S->tracks.size() == nt &&
+                S->history().undoSteps().size() == u0 + 2,
+            "two files dropped on the Live page beside the song land on the page at bar 3 (" + std::to_string(on.size()) + " there)");
+      A->undo();
+      A->undo();
+      check(S->livePageClips[S->tracks[target].id].empty() && S->tracks[target].clips.size() == before, "and undo takes them off again");
+      A->redo();
+      A->redo();
+      A->setDock(false);
+      settle(0.1);
     }
     if (!placed) check(false, "a visible audio track row to drop on (track " + std::to_string(target) + (tl ? "" : ", no timeline") + ")");
   }
@@ -244,6 +273,77 @@ int main(int argc, char** argv) {
     check(thal::previewPlaying(), "421Thalamus holds the preview");
     e->previewStop();
     e.reset();
+    // a click on a clip parked in the clip dock is heard: the app with the real engine, in real time
+    app.reset();
+    app = std::make_unique<AppCore>(host, 0, false);
+    const auto T0 = std::chrono::steady_clock::now();
+    const double n0 = now;
+    float top = 0;
+    auto live = [&](double secs, const std::function<bool()>& until) {
+      const double end = now + secs;
+      top = 0;
+      std::vector<std::pair<std::string, song::Meter>> m;
+      while (now < end && !(until && until())) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(8));
+        frame(n0 + std::chrono::duration<double>(std::chrono::steady_clock::now() - T0).count() - now);
+        if (app->arrangement() && app->arrangement()->engine().meters(m)) for (auto& [id, v] : m) top = std::max({top, v.l, v.r});
+      }
+    };
+    live(0.2, nullptr);
+    check(app->openSong(songPath), "the song opens with 421Thalamus");
+    A = app->arrangement();
+    S = A->song();
+    live(20, [&] { return A->engine().statusJson().find("\"ok\":true") != std::string::npos; });
+    std::string notes;
+    for (auto& t : S->tracks) if (!t.bus && !t.mute && notes.empty()) for (auto& c : t.clips) if (c.midi && c.notes.size() > 3 && c.len <= 32) { notes = c.id; break; }
+    std::string err;
+    const std::string buf = S->addAudio(a441, a441, 44100, err), tone = S->addAudioClip(-1, buf, 0, "tone");
+    std::string toneTrack;
+    for (auto& t : S->tracks) for (auto& c : t.clips) if (c.id == tone) toneTrack = t.id;
+    const std::string parkedN = S->parkClip(notes, -8, 60, true), parkedT = S->parkClip(tone, -20, 60, false);
+    A->edited(true);
+    live(3, nullptr);
+    live(1, nullptr);
+    const float quiet = top;
+    check(quiet < 0.001f, "nothing sounds before the click (" + std::to_string(quiet) + ")");
+    A->dock()->listen(parkedN);
+    live(2.5, nullptr);
+    check(top > 0.001f && A->dock()->listening() == parkedN, "a parked note clip is heard on its instrument (" + std::to_string(top) + ")");
+    A->dock()->listen(parkedN);
+    live(3, nullptr);
+    live(0.5, nullptr);
+    check(top < 0.01f && A->dock()->listening().empty(), "a second click stops it, no note hangs (" + std::to_string(top) + ")");
+    A->dock()->listen(parkedT);
+    live(0.4, nullptr);
+    check(thal::previewPlaying(), "a parked audio clip is heard");
+    A->dock()->listen(parkedT);
+    live(0.3, nullptr);
+    check(!thal::previewPlaying(), "and stops on a second click");
+    // a docked loop with a Volume envelope of twice its length: every second repeat is silent
+    {
+      const std::string track = toneTrack, dock = S->parkedToDock(parkedT, track);
+      const double len = S->ses.slot(track, dock) ? S->ses.slot(track, dock)->len : 0;
+      check(len > 0.5, "the parked tone becomes a loop (" + std::to_string(len) + " beats)");
+      auto dot = [](double b, double v) { song::Pt q; q.b = b; q.v = v; return q; };
+      check(S->setSlotEnv(track, dock, "vol", {dot(0, 0.75), dot(len - 0.01, 0.75), dot(len, 0), dot(2 * len, 0)}, 2 * len, false, "Envelope"), "with an envelope twice as long");
+      A->edited(true);
+      live(3, nullptr);
+      song::Launcher& L = A->launcher();
+      L.enterOnly();  // the song's own clips stay quiet
+      if (!A->playing()) A->play(0);
+      check(L.launch(track, dock, A->beatNow()), "it is launched");
+      live(5, [&] { return L.state(track) && L.state(track)->playing == dock && A->beatNow() > L.state(track)->since; });
+      float loud = 0, soft = 0;
+      const double since = L.state(track) ? L.state(track)->since : 0, end = since + 6 * len;
+      live(12, [&] {
+        const double ph = (A->beatNow() - since) / len, at = ph - std::floor(ph);
+        if (ph > 0 && at > 0.6 && at < 0.9) { float& to = int(ph) % 2 ? soft : loud; to = std::max(to, top); }
+        top = 0;
+        return A->beatNow() > end;
+      });
+      check(loud > 0.01f && soft < loud * 0.1f, "421Thalamus plays one repeat and keeps the next one silent (" + std::to_string(loud) + ", " + std::to_string(soft) + ")");
+      A->stop();
+    }
   }
 #else
   if (engine) check(false, "--engine needs a build with FN_ENGINE");

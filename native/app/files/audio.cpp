@@ -13,6 +13,8 @@
 #define DR_MP3_IMPLEMENTATION
 #define DR_MP3_NO_STDIO
 #include "dr_libs/dr_mp3.h"
+#include "files/m4a.h"
+#include "files/ogg.h"
 
 extern "C" {
 #include "layer3.h"
@@ -254,6 +256,14 @@ bool readAudioBytes(const std::string& s, Pcm& out, std::string& err) {
     for (drflac_uint64 i = 0; i < n; ++i) { out.L[i] = f[i * ch]; if (ch > 1) out.R[i] = f[i * ch + 1]; }
     drflac_free(f, nullptr);
     return true;
+  }
+  if (isOgg(s)) {
+    int64_t total = 0;
+    return readOgg(s, INT64_MAX, out.L, out.R, out.sr, total, err);
+  }
+  if (isM4a(s)) {
+    int64_t total = 0;
+    return readM4a(s, INT64_MAX, out.L, out.R, out.sr, total, err);
   }
   const bool sync = s.size() >= 4 && (uint8_t)s[0] == 0xFF && ((uint8_t)s[1] & 0xE6) == 0xE2;  // a layer III frame
   if (sync || (s.size() >= 10 && s.compare(0, 3, "ID3") == 0)) {

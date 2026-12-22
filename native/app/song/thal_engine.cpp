@@ -4,6 +4,7 @@
 // Task NUI13 (plug-ins): the app's main thread is the plug-ins' UI thread (thal::attachWindows), and plug-in calls inside
 // the engine wait for it. So the UI thread never calls into the engine's command lock itself: loads, transport and
 // protocol lines all run in order on one engine thread (fJobs); answers and events come back through poll().
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -30,8 +31,8 @@ namespace {
 std::string gArgv0 = "Fortuan Native";
 
 // "...\"key\":[" -> the position after '[' (npos when missing)
-size_t arrayAt(const std::string& l, const char* key) {
-  size_t i = l.find(key);
+size_t arrayAt(const std::string& l, const char* key, size_t from = 0) {
+  size_t i = l.find(key, from);
   return i == std::string::npos ? i : i + std::strlen(key);
 }
 
@@ -81,7 +82,7 @@ class ThalEngine : public Engine {
         thal::command("{\"cmd\":\"meters\",\"on\":true}");
       }
       std::lock_guard<std::mutex> g(fM);
-      fUi.push_back([this, map, done, ok, res] {
+      toUi([this, map, done, ok, res] {
         if (ok && map != fHeard) {  // task RST-A: other tempo changes: the same song beat is at another place on the line
           const bool pl = playing();
           const double b = pl ? fSongBeat : 0;
@@ -101,18 +102,20 @@ class ThalEngine : public Engine {
       std::string o;
       if (fOpen) o = openChosen();  // else the first load opens it
       std::lock_guard<std::mutex> g(fM);
-      if (done) fUi.push_back([done, ok = (!fOpen || o.rfind("\"ok\":true", 0) == 0) && fCardError.empty(), e = fCardError.empty() ? o : fCardError] { done(ok, ok ? "" : e); });
+      if (done) toUi([done, ok = (!fOpen || o.rfind("\"ok\":true", 0) == 0) && fCardError.empty(), e = fCardError.empty() ? o : fCardError] { done(ok, ok ? "" : e); });
     });
   }
   bool loading() const override { return fLoading; }
   bool launch(const std::string& track, const std::string& node, double at) override {
-    auto esc = [](const std::string& in) { std::string o; for (char ch : in) { if (ch == '"' || ch == '\\') o += '\\'; o += ch; } return o; };
     char a[48];
     std::snprintf(a, sizeof a, "%.6f", fMap.line(at));
     std::string q = "{\"cmd\":\"clips\",\"n\":\"" + esc(track) + "\",\"node\":\"" + esc(lineNode(node, fMap)) + "\",\"at\":" + a + "}";
-    post([q] { thal::command(q); });  // engine thread (the UI thread never enters the engine lock, task NUI13)
+    // through the engine thread (the UI thread never enters the engine lock, task NUI13). It refuses what it cannot swap while playing (a
+    // track with slides, a first audio clip): then the whole scene has to be sent again
+    send(q, [this](const std::string& a) { if (a.find("\"reload\":true") != std::string::npos) fWantsReload = true; });
     return true;
   }
+  bool takeReload() override { return fWantsReload.exchange(false); }
   void setAuto(const std::string& list, const std::string& params) override {
     ++autosSent;
     std::string q = "{\"cmd\":\"auto\",\"list\":\"" + esc(lineAuto(list, fMap)) + "\"}", p;
@@ -133,6 +136,8 @@ class ThalEngine : public Engine {
   }
   // task NGP2: the preview voice (lock-free hand-over in the engine, never the command lock: straight from the UI thread)
   void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) override { thal::previewPlay(L, R, rate, gain); }
+  void referencePlay(Samples L, Samples R, double rate, double at) override { Engine::referencePlay(L, R, rate, at); thal::referencePlay(L, R, rate, at); }
+  void referenceLevel(bool on, float gain) override { Engine::referenceLevel(on, gain); thal::referenceLevel(on, gain); }
   void stopPreviews() override { thal::previewStop(); }
   void syncOut(bool on, bool clock, bool mtc, double fps) override { thal::syncOut(on, clock, mtc, fps); }
   size_t syncDrain(std::vector<SyncMsg>& out) override {
@@ -141,11 +146,11 @@ class ThalEngine : public Engine {
     for (auto& e : ev) out.push_back({e.ns, std::move(e.bytes)});
     return n;
   }
-  void play(double beat) override { post([beat = fMap.line(beat)] { thal::play(std::max(0.0, beat)); }); fLastHeard = -1; }
-  void playIn(double beat, double inMs) override { lastCountInMs = inMs; post([beat = fMap.line(beat), inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); fLastHeard = -1; }
+  void play(double beat) override { post([beat = fMap.line(beat)] { thal::play(std::max(0.0, beat)); }); restartPass(); }
+  void playIn(double beat, double inMs) override { lastCountInMs = inMs; post([beat = fMap.line(beat), inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); restartPass(); }
   void stop() override { post([] { thal::stop(); }); }
   void hush() override { ++hushes; post([] { thal::stop(true); }); }
-  void setLoop(bool on, double a, double b) override { post([on = on && b > a, a = fMap.line(a), b = fMap.line(b)] { thal::loop(on && b > a, a, b); }); }
+  void setLoop(bool on, double a, double b) override { fLoop = on && b > a; fLoopA = a; fLoopB = b; post([on = on && b > a, a = fMap.line(a), b = fMap.line(b)] { thal::loop(on && b > a, a, b); }); }
   void live(const std::string& id, const char* kind, int p, double v) override {
     std::string q;  // a track id is plain text (letters, digits, '-', '_'); quotes and backslashes are dropped
     for (char c : id) if (c != '"' && c != '\\') q += c;
@@ -162,6 +167,7 @@ class ThalEngine : public Engine {
     long long f = p.heardFrame >= 0 ? p.heardFrame : p.frame;
     if (!p.playing) { fLastHeard = -1; return fSongBeat = fStopBeat = fHeard.unline(f / p.framesPerBeat); }
     // the heard frame moves once per device buffer: between moves, go on at the device's pace (at most 60 ms)
+    countPass(p);
     if (f != fLastHeard) { fLastHeard = f; fAt = now; }
     double ahead = std::min(0.06, std::max(0.0, now - fAt)) * (p.rate > 0 ? p.rate : 48000);
     const double b = fHeard.unline((f + ahead) / p.framesPerBeat);
@@ -172,6 +178,17 @@ class ThalEngine : public Engine {
     }
     return fSongBeat = b;
   }
+  double heardBeat(double age, int* pass) override {
+    const long long now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    countPass(thal::position());
+    double b = thal::heardBeat(now - (long long)(std::max(0.0, age) * 1e9));
+    int k = fPass;
+    if (std::isfinite(b)) b = fHeard.unline(b);
+    if (fLoop && k > 0 && b < fLoopA) { b += fLoopB - fLoopA; --k; }  // heard: still the end of the pass before
+    if (pass) *pass = k;
+    return b;
+  }
+  void refreshLatency() override { post([] { thal::latencyRefresh(); }); }
   double bpm() const override { return fBpm; }
   bool meters(std::vector<std::pair<std::string, Meter>>& out) override {
     std::deque<Line> q;
@@ -205,6 +222,15 @@ class ThalEngine : public Engine {
         if (ln.m5.size() >= 2) { m.l = std::max(m.l, ln.m5[0]); m.r = std::max(m.r, ln.m5[1]); m.cols.push_back({ln.m5[0], ln.m5[1], {}}); }
       if (z.m5.size() >= 9) { m.tp = std::max(z.m5[5], z.m5[6]); m.lufsM = z.m5[7]; m.lufsS = z.m5[8]; }
       if (z.li.size() >= 3) { m.lufsI = z.li[0]; m.lra = z.li[1]; m.tpMax = z.li[2]; }
+      m.rate = z.rate;
+      for (Line& ln : q) {
+        m.pcm.insert(m.pcm.end(), ln.pcm.begin(), ln.pcm.end());
+        for (auto& [id, v] : ln.wa) {
+          auto it = std::find_if(m.watched.begin(), m.watched.end(), [&](const auto& w) { return w.first == id; });
+          if (it == m.watched.end()) m.watched.push_back({id, std::move(v)});
+          else it->second.insert(it->second.end(), v.begin(), v.end());
+        }
+      }
       out.push_back({"@master", m});
     }
     return true;
@@ -218,9 +244,65 @@ class ThalEngine : public Engine {
   void scopes(bool on) override {
     if (on == scopesOn) return;
     scopesOn = on;
+    fPcmOn = on;
     thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}");
   }
+  void showSpectra(const std::string& ids) override {
+    spectrumIds = ids;
+    thal::command("{\"cmd\":\"spectrum\",\"ids\":\"" + esc(ids) + "\"}");
+  }
+  bool spectra(std::vector<LiveSpectrum>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    out.clear();
+    out.swap(fSpectra);
+    return !out.empty();
+  }
   void loudnessReset() override { thal::command("{\"cmd\":\"meters\",\"reset\":true}"); }
+  void eqSpectrum(const std::string& ids, const std::string& pre) override {
+    { std::lock_guard<std::mutex> g(fM); eqIds = ids; eqPre = pre; if (ids.empty()) fEqs.clear(); }
+    ++eqAsked;
+    askSpectra();
+  }
+  bool eqSpectra(std::vector<EqSpectrum>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    out.clear();
+    out.swap(fEqs);
+    return !out.empty();
+  }
+  // the engine keeps one list: the EQs that show and the tracks with a spectrum overlay go in it together
+  void askSpectra() {
+    std::string q;
+    { std::lock_guard<std::mutex> g(fM);
+      std::string l = esc(eqIds);
+      for (const std::string& id : spectraShown) l += (l.empty() ? "trk:" : ",trk:") + esc(id);
+      q = "{\"cmd\":\"eqspec\",\"ids\":\"" + l + "\",\"pre\":\"" + esc(eqPre) + "\"}"; }
+    post([q] { thal::command(q); });  // never the engine lock on the UI thread
+  }
+  void showSpectra(const std::vector<std::string>& ids) override {
+    { std::lock_guard<std::mutex> g(fM);
+      spectraShown = ids;
+      for (auto it = fSpec.begin(); it != fSpec.end();) it = std::count(ids.begin(), ids.end(), it->first) ? std::next(it) : fSpec.erase(it); }
+    askSpectra();
+  }
+  Spectrum spectrum(const std::string& id) override {
+    std::lock_guard<std::mutex> g(fM);
+    auto it = fSpec.find(id);
+    return it == fSpec.end() ? Spectrum{} : it->second;
+  }
+  void wantReports(const std::string& ids) override { std::lock_guard<std::mutex> g(fM); reportIds = ids; if (ids.empty()) fReports.clear(); }
+  bool deviceReports(std::vector<DeviceReport>& out) override {
+    std::lock_guard<std::mutex> g(fM);
+    out.clear();
+    out.swap(fReports);
+    return !out.empty();
+  }
+  void watch(const std::vector<std::string>& ids) override {
+    if (ids == watching) return;
+    watching = ids;
+    std::string q;
+    for (auto& id : ids) { if (!q.empty()) q += ','; for (char c : id) if (c != '"' && c != '\\') q += c; }
+    post([q] { thal::command("{\"cmd\":\"meters\",\"on\":true,\"watch\":\"" + q + "\"}"); });
+  }
   std::string statusJson() override { return "{" + thal::status() + "}"; }
   double engineLoad() override {
     const thal::Load l = thal::load(), p = fLoadWas;
@@ -230,6 +312,7 @@ class ThalEngine : public Engine {
     return std::max(pct(l.renderNs - p.renderNs, l.frames - p.frames), pct(l.aheadNs - p.aheadNs, l.aheadFrames - p.aheadFrames));
   }
   long long dropouts() override { return (long long)thal::load().overloads; }
+  void whenReady(std::function<void()> ready) override { std::lock_guard<std::mutex> g(fM); fReady = std::move(ready); }
   void poll() override {
     std::deque<std::function<void()>> ui;
     { std::lock_guard<std::mutex> g(fM); ui.swap(fUi); }
@@ -240,6 +323,8 @@ class ThalEngine : public Engine {
     size_t b = l.find('{');
     if (b == std::string::npos) { if (done) done("{\"ok\":false,\"error\":\"not a JSON object\"}"); return; }
     long long req;
+    if (done && fHeard.on() && l.find("\"cmd\":\"retro\"") != std::string::npos)  // a kept part of the sound buffer: its place in song beats
+      done = [map = fHeard, done](const std::string& a) { done(unlineTakes(a, map)); };
     { std::lock_guard<std::mutex> g(fM); req = ++fReq; if (done) fWait[req] = std::move(done); }
     std::string line = l.substr(0, b + 1) + "\"req\":" + std::to_string(req) + "," + l.substr(b + 1);
     post([line] { thal::command(line); });
@@ -293,12 +378,33 @@ class ThalEngine : public Engine {
   }
   static std::string num(double v) { char b[48]; std::snprintf(b, sizeof b, "%.9g", v); return b; }
   void bounce(const BounceJob& j, const std::string& dir, std::function<void(bool, std::string)> done) override {
-    std::string scene = dir + "/export-scene.json";
+    // a file of its own: another open copy of the app may render from the same folder at the same time
+    static const std::string own = std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
+    static std::atomic<int> n{0};
+    std::string scene = dir + "/export-scene-" + own + "-" + std::to_string(++n) + ".json";
     { std::ofstream f(scene, std::ios::binary); f << lineScene(j.scene, fMap); }
-    fProgress = 0;
+    if (!j.background) fProgress = 0;
     ask("{\"cmd\":\"bounce\",\"scene\":\"" + esc(scene) + "\",\"out\":\"" + esc(j.out) + "\",\"from\":" + num(fMap.line(j.from)) + ",\"to\":" +
             num(fMap.line(j.to)) + ",\"tail\":" + num(j.tail) + ",\"rate\":" + num(j.rate) +
-            (j.autoList.empty() ? std::string() : ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"") + "}",
+            (j.autoList.empty() ? std::string() : ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"") +
+            (j.background ? ",\"bg\":true}" : "}"),
+        [scene, done = std::move(done)](bool ok, std::string res) {
+          std::remove(scene.c_str());
+          done(ok, std::move(res));
+        });
+  }
+  void watchDevice(const std::string& track, int fx, bool on, std::function<void(bool, double, double)> done) override {
+    ask("{\"cmd\":\"devwatch\",\"n\":\"" + esc(track) + "\",\"i\":" + std::to_string(fx) + ",\"on\":" + (on ? "true}" : "false}"), [done](bool ok, std::string r) {
+      auto num = [&](const char* k) { const size_t i = r.find(k); return i == std::string::npos ? 0.0 : std::atof(r.c_str() + i + std::strlen(k)); };
+      if (done) done(ok, num("\"in\":"), num("\"out\":"));
+    });
+  }
+  void measure(const BounceJob& j, const std::string& dir, std::function<void(bool, std::string)> done) override {
+    std::string scene = dir + "/measure-scene.json";
+    { std::ofstream f(scene, std::ios::binary); f << lineScene(j.scene, fMap); }
+    fProgress = 0;
+    ask("{\"cmd\":\"bounce\",\"bg\":true,\"scene\":\"" + esc(scene) + "\",\"measure\":\"" + esc(j.out) + "\",\"from\":" + num(fMap.line(j.from)) + ",\"to\":" +
+            num(fMap.line(j.to)) + ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"}",
         std::move(done));
   }
   double bounceProgress() const override { return fProgress; }
@@ -309,6 +415,7 @@ class ThalEngine : public Engine {
       fAskDone.insert(std::this_thread::get_id());
     });
   }
+  int microphone(bool ask) override { return al::micAccess(ask); }
   void recordStart(const std::string& tracks, const std::string& dir, std::function<void(bool, std::string)> done) override {
     if (recordInput != "computer") {
       const int mic = al::micAccess(true);
@@ -316,6 +423,16 @@ class ThalEngine : public Engine {
     }
     ask("{\"cmd\":\"record\",\"tracks\":\"" + esc(tracks) + "\",\"dir\":\"" + esc(dir) + "\"" +
         (recordInput.empty() ? std::string() : ",\"uid\":\"" + esc(recordInput) + "\"") + "}", std::move(done));
+  }
+  void hear(bool on, const std::string& uid, std::function<void(bool, std::string)> done) override {
+    ask(on ? "{\"cmd\":\"hear\",\"on\":true" + (uid.empty() ? std::string() : ",\"uid\":\"" + esc(uid) + "\"") + "}" : std::string("{\"cmd\":\"hear\",\"on\":false}"),
+        done ? std::move(done) : [](bool, std::string) {});
+  }
+  double hearTake(std::vector<float>& x, std::vector<HearBlock>& blocks) override {
+    std::vector<thal::HearBlock> b;
+    const double r = thal::hearTake(x, b);
+    for (const auto& k : b) blocks.push_back({k.frames, k.beat});
+    return r;
   }
   void recordStop(std::function<void(bool, std::string)> done) override { 
     ask("{\"cmd\":\"record\",\"off\":true}", [map = fHeard, done = std::move(done)](bool ok, std::string body) { done(ok, unlineTakes(body, map)); });
@@ -399,15 +516,24 @@ class ThalEngine : public Engine {
       if (it == fWait.end()) return;
       auto d = std::move(it->second);
       fWait.erase(it);
-      fUi.push_back([d, l] { d(l); });
+      toUi([d, l] { d(l); });
       return;
     }
     if (l.rfind("{\"ev\":\"editor\"", 0) == 0 || l.rfind("{\"ev\":\"plug", 0) == 0) {
       std::lock_guard<std::mutex> g(fM);
-      fUi.push_back([this, l] { if (onEvent) onEvent(l); });
+      toUi([this, l] { if (onEvent) onEvent(l); });
       return;
     }
+    for (const char* k : {"devices", "default-output", "rate", "buffer", "roundtrip"})
+      if (l.rfind(std::string("{\"ev\":\"") + k + "\"", 0) == 0) {
+        std::lock_guard<std::mutex> g(fM);
+        toUi([this, l] { if (onDevice) onDevice(l); });
+        return;
+      }
     if (l.rfind("{\"ev\":\"meters\"", 0) != 0) return;
+    readEqs(l);
+    readReports(l);
+    readSpectra(l);
     std::vector<float> t;
     size_t i = arrayAt(l, "\"t\":[");
     if (i == std::string::npos) return;
@@ -442,14 +568,142 @@ class ThalEngine : public Engine {
       ++s;
       if (s < l.size() && l[s] == ',') ++s;
     }
+    // "eqs":{"trk:<track id>":["base64 of 200 bytes"], ...} (task RST-A, only while a spectrum shows)
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> spec;
+    for (size_t e = l.find("\"eqs\":{"); e != std::string::npos;) {
+      e = l.find("\"trk:", e);
+      if (e == std::string::npos) break;
+      const size_t e1 = l.find('"', e + 5), b0 = e1 == std::string::npos ? e1 : l.find('"', e1 + 1), b1 = b0 == std::string::npos ? b0 : l.find('"', b0 + 1);
+      if (b1 == std::string::npos) break;
+      std::vector<int8_t> v = unbase64(l.substr(b0 + 1, b1 - b0 - 1));
+      spec.emplace_back(l.substr(e + 5, e1 - e - 5), std::vector<uint8_t>(v.begin(), v.end()));
+      e = b1 + 1;
+    }
+    // task MWV: the master's samples and the watched tracks' (the Map's wave, spectrum and stereo picture)
+    std::vector<int16_t> pcm;
+    std::vector<std::pair<std::string, std::vector<int16_t>>> wa;
+    double rate = 48000;
+    if (fPcmOn) {
+      size_t p = l.rfind(",\"s\":\"");
+      if (p != std::string::npos) pcm = samples(l.substr(p + 6));
+      if ((p = arrayAt(l, "\"sr\":")) != std::string::npos) rate = std::max(8000.0, std::atof(l.c_str() + p));
+      p = arrayAt(l, ",\"wa\":[");
+      while (p != std::string::npos && p + 1 < l.size() && l[p] == '[') {
+        size_t a = l.find('"', p + 2), b = a == std::string::npos ? a : l.find('"', a + 1), e = b == std::string::npos ? b : l.find('"', b + 1);
+        if (e == std::string::npos) break;
+        wa.push_back({l.substr(p + 2, a - p - 2), samples(l.substr(b + 1, e - b - 1))});
+        p = e + 2;
+        if (p < l.size() && l[p] == ',') ++p;
+      }
+    }
     std::lock_guard<std::mutex> g(fM);
+    for (auto& [id, v] : spec) {
+      if (std::find(spectraShown.begin(), spectraShown.end(), id) == spectraShown.end()) continue;
+      Spectrum& s = fSpec[id];
+      s.pts = std::move(v);
+      ++s.seq;
+    }
     if (k != std::string::npos && ids != fIds) { fIds.swap(ids); fLines.clear(); }  // new track list: older lines index the old one
-    fLines.push_back({std::move(t), std::move(mv), std::move(sc), numbers(l, "\"li\":[")});
+    Line ln{std::move(t), std::move(mv), std::move(sc), numbers(l, "\"li\":[")};
+    ln.pcm = std::move(pcm);
+    ln.wa = std::move(wa);
+    ln.rate = rate;
+    fLines.push_back(std::move(ln));
     while (fLines.size() > 32) fLines.pop_front();  // the UI has not looked for half a second: keep the newest
   }
-  static std::vector<float> numbers(const std::string& l, const char* key) {
+  // "sp":[["id","spectrum",scale,"frames",corr,mn,mx,mn,mx,mn,mx], ...] (only while the analyser is open)
+  void readSpectra(const std::string& l) {
+    size_t i = arrayAt(l, "\"sp\":[");
+    std::vector<LiveSpectrum> got;
+    auto text = [&](size_t& at) {
+      size_t a = l.find('"', at), b = a == std::string::npos ? a : l.find('"', a + 1);
+      if (b == std::string::npos) { at = b; return std::string(); }
+      at = b + 1;
+      return l.substr(a + 1, b - a - 1);
+    };
+    while (i != std::string::npos && i < l.size() && l[i] == '[') {
+      LiveSpectrum s;
+      s.id = text(i);
+      if (i == std::string::npos) break;
+      std::vector<int8_t> raw = unbase64(text(i));
+      if (i == std::string::npos || raw.size() != 2 * LiveSpectrum::P) break;
+      s.db.resize(LiveSpectrum::P);
+      for (int k = 0; k < LiveSpectrum::P; ++k) s.db[(size_t)k] = float((int16_t)((uint8_t)raw[(size_t)(2 * k)] | (raw[(size_t)(2 * k + 1)] << 8))) / 256.f;
+      s.scale = std::strtof(l.c_str() + i + 1, nullptr);
+      s.frames = unbase64(text(i));
+      if (i == std::string::npos) break;
+      char* e = nullptr;
+      const char* p = l.c_str() + i + 1;
+      s.corr = std::strtof(p, &e);
+      for (float& v : s.col) { if (*e != ',') break; v = std::strtof(e + 1, &e); }
+      got.push_back(std::move(s));
+      i = size_t(e - l.c_str());
+      if (i >= l.size() || l[i] != ']') break;
+      ++i;
+      if (i < l.size() && l[i] == ',') ++i;
+    }
+    if (got.empty()) return;
+    std::lock_guard<std::mutex> g(fM);
+    for (auto& s : got) fSpectra.push_back(std::move(s));
+    if (fSpectra.size() > 64) fSpectra.erase(fSpectra.begin(), fSpectra.end() - 64);
+  }
+  // "eqs":{"<fx id>":["<200 bytes after the EQ>"(,"<before it>")], ...} (dB = 12 - byte / 2), and from
+  // "dr":{"<fx id>":[n, dB, dB, ...], ...} the moves of the same EQs' reacting bands
+  void readEqs(const std::string& l) {
+    const size_t at = l.find("\"eqs\":{");
+    if (at == std::string::npos) return;
+    const size_t dr = l.find("\"dr\":{");
+    std::vector<EqSpectrum> got;
+    size_t i = at + 7;
+    while (i < l.size() && l[i] == '"') {
+      const size_t e = l.find('"', i + 1);
+      if (e == std::string::npos) break;
+      EqSpectrum s;
+      s.id = l.substr(i + 1, e - i - 1);
+      i = l.find('[', e);
+      if (i == std::string::npos) break;
+      for (int k = 0; ++i < l.size() && l[i] == '"'; ++k) {
+        const size_t z = l.find('"', i + 1);
+        if (z == std::string::npos) return;
+        for (int8_t b : unbase64(l.substr(i + 1, z - i - 1))) (k ? s.pre : s.post).push_back(12 - (uint8_t)b / 2.f);
+        i = z + 1;
+        if (i < l.size() && l[i] == ']') break;
+      }
+      if (dr != std::string::npos)
+        if (const size_t d = l.find("\"" + s.id + "\":[", dr); d != std::string::npos) {
+          s.moves = numbers(l, ("\"" + s.id + "\":[").c_str(), dr);
+          if (!s.moves.empty()) s.moves.erase(s.moves.begin());  // how many reports it stands for
+        }
+      got.push_back(std::move(s));
+      if (++i < l.size() && l[i] == ',') ++i;
+    }
+    std::lock_guard<std::mutex> g(fM);
+    if (eqIds.empty()) return;
+    for (auto& s : got) fEqs.push_back(std::move(s));
+    if (fEqs.size() > 64) fEqs.erase(fEqs.begin(), fEqs.end() - 64);
+  }
+  // "dr":{"<fx id>":[n, v, v, ...], ...}: only the devices asked for
+  void readReports(const std::string& l) {
+    std::lock_guard<std::mutex> g(fM);
+    if (reportIds.empty()) return;
+    const size_t dr = l.find("\"dr\":{");
+    if (dr == std::string::npos) return;
+    for (size_t a = 0; a <= reportIds.size();) {
+      const size_t b = std::min(reportIds.find(',', a), reportIds.size());
+      const std::string id = reportIds.substr(a, b - a), key = "\"" + id + "\":[";
+      a = b + 1;
+      if (l.find(key, dr) == std::string::npos) continue;
+      DeviceReport r{id, 1, numbers(l, key.c_str(), dr)};
+      if (r.v.empty()) continue;
+      r.count = (int)r.v[0];
+      r.v.erase(r.v.begin());
+      fReports.push_back(std::move(r));
+    }
+    if (fReports.size() > 128) fReports.erase(fReports.begin(), fReports.end() - 128);
+  }
+  static std::vector<float> numbers(const std::string& l, const char* key, size_t from = 0) {
     std::vector<float> o;
-    size_t i = arrayAt(l, key);
+    size_t i = arrayAt(l, key, from);
     while (i != std::string::npos && i < l.size() && l[i] != ']') {
       char* e = nullptr;
       o.push_back(std::strtof(l.c_str() + i, &e));
@@ -457,6 +711,12 @@ class ThalEngine : public Engine {
       i = size_t(e - l.c_str());
       if (i < l.size() && l[i] == ',') ++i;
     }
+    return o;
+  }
+  static std::vector<int16_t> samples(const std::string& b64) {
+    std::vector<int8_t> b = unbase64(b64);
+    std::vector<int16_t> o(b.size() / 2);
+    std::memcpy(o.data(), b.data(), o.size() * 2);
     return o;
   }
   static std::vector<int8_t> unbase64(const std::string& b) {
@@ -482,19 +742,42 @@ class ThalEngine : public Engine {
   std::set<std::thread::id> fAskDone;
   std::atomic<double> fProgress{0};
   std::atomic<bool> fLoading{false};
+  std::atomic<bool> fWantsReload{false};
+  std::atomic<bool> fPcmOn{true};  // scopesOn for the engine's writer thread
   bool fOpen = false;
   std::mutex fM;
   std::deque<std::function<void()>> fUi;  // to run on the UI thread at the next poll()
+  std::function<void()> fReady;           // tells the UI thread that fUi is no longer empty (whenReady)
+  void toUi(std::function<void()> f) {    // with fM held
+    fUi.push_back(std::move(f));
+    if (fUi.size() == 1 && fReady) fReady();
+  }
   std::map<long long, std::function<void(const std::string&)>> fWait;
   long long fReq = 0;
   std::mutex fJobM;
   std::condition_variable fJobCv;
   std::unordered_map<std::string, std::string> fJobs;
   std::atomic<int> fJobN{0};
-  struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; std::vector<float> li; };
+  struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; std::vector<float> li;
+                std::vector<int16_t> pcm; std::vector<std::pair<std::string, std::vector<int16_t>>> wa; double rate = 48000; };
+  std::vector<DeviceReport> fReports;
+  std::vector<EqSpectrum> fEqs;  // the Pro EQs' spectra since the UI last looked
   std::deque<Line> fLines;  // meter lines since the UI last looked (task NPF: every one becomes a scrolling column)
+  std::unordered_map<std::string, Spectrum> fSpec;  // task RST-A: the newest spectrum per shown track
+  std::vector<LiveSpectrum> fSpectra;
   uint64_t fSeq = 0;
   std::vector<std::string> fIds;
+  // the loop's passes since playback started: the engine's frame jumped back
+  void countPass(const thal::Position& p) {
+    if (!p.playing || p.heardFrame < 0) return;
+    if (fPassF >= 0 && p.heardFrame < fPassF && fLoop) ++fPass;
+    fPassF = p.heardFrame;
+  }
+  void restartPass() { fLastHeard = -1; fPassF = -1; fPass = 0; }
+  long long fPassF = -1;
+  int fPass = 0;
+  bool fLoop = false;
+  double fLoopA = 0, fLoopB = 0;
   long long fLastHeard = -1;
   double fAt = 0, fBpm = 120, fStopBeat = 0;
   TempoMap fHeard;       // the tempo changes of the song that sounds now (fMap: of the newest one)
