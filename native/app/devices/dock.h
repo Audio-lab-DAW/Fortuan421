@@ -39,6 +39,7 @@ class DevicesDock : public ui::View {
   void beginChange(const std::string& id);
   void endChange(bool keep);
   bool changing() const { return fChg.on; }
+  std::function<bool(int phase)> presetStep;  // the preset wheel, see DeviceHost
   std::function<void(int phase)> changeStep;  // 0 it begins, 1 kept (join the steps), 2 back (take them away again)
   void closeBrowser();
   // "+ Instrument": the browser opens to choose one; `made` runs with the choice, closing it without one adds nothing.
@@ -265,6 +266,7 @@ class DevicesDock : public ui::View {
   fm::Value deviceValue(const std::string& id) const;  // the device as the song holds it
   void ownSave(const DeviceState& s, const std::string& name);
   void ownApply(const std::string& id, const std::string& name);
+  void putDevice(const std::string& id, const fm::Value& v, const std::string& preset);
   TrackStrip* fStrip = nullptr;
   View* fMain = nullptr;
   void put(const char* key, const fm::Value& v, bool reload);

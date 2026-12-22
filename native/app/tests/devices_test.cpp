@@ -464,6 +464,7 @@ int main(int argc, char** argv) {
     const DeviceDef* d = cat.fx("comp");
     auto* p = r.root->add<DevicePanel>(*d, DeviceState::fresh(*d, "c1"), &host);
     r.settle();
+    host.panelOf = [p](const std::string&) { return p; };
     ui::Dial* thr = p->dial("threshold");
     check(thr != nullptr, "comp: threshold dial");
     double before = p->state().get(*d, "threshold");
@@ -577,27 +578,31 @@ int main(int argc, char** argv) {
         r.win.scroll(se);
         r.frame();
         check(pbv && p->state().preset == d->presets[1].id, "comp: the preset wheel steps through presets (" + p->state().preset + ")");
-        // task WLP: click the preset box, then the arrow keys play the presets live (in the menu and after it closes)
+        // a click on the preset box opens the wheel: the arrow keys play the presets live (preset_wheel.h)
         if (pbv) {
+          auto press = [&](Key k) { KeyEvent ke; ke.key = k; r.win.key(ke); r.frame(); };
+          auto wheel = [&] { View* t = r.win.topLayer(); return t && t->describe() == "preset wheel"; };
+          const std::string was = p->state().preset;
           r.click(mid(pbv));
           r.settle();
-          KeyEvent ke;
-          ke.key = Key::Down;
-          r.win.key(ke);
-          r.frame();
+          check(wheel(), "comp: a click on the preset box opens the wheel");
+          r.png(out + "/preset-wheel.png", SkIRect::MakeWH(1200, 260));
+          press(Key::Down);
           const std::string a = p->state().preset;
-          check(!a.empty() && a != d->presets[1].id, "comp: Down in the open preset list plays the next preset (" + a + ")");
-          ke.key = Key::Escape;
-          while (r.win.topLayer()) r.win.key(ke);  // the group, then the list
-          r.frame();
-          ke.key = Key::Down;
-          r.win.key(ke);
-          r.frame();
-          check(p->state().preset != a, "comp: after the list closes, Down still steps the presets (" + p->state().preset + ")");
-          ke.key = Key::Up;
-          r.win.key(ke);
-          r.frame();
-          check(p->state().preset == a, "comp: Up steps back");
+          check(!a.empty() && a != was && wheel(), "comp: Down plays the next preset, the wheel stays (" + a + ")");
+          press(Key::Escape);
+          check(!wheel() && p->state().preset == was, "comp: Esc puts the old one back (" + p->state().preset + ")");
+          press(Key::Down);
+          check(wheel() && p->state().preset == a, "comp: with the wheel closed, Down opens it and goes on");
+          press(Key::Up);
+          check(p->state().preset == was, "comp: Up steps back");
+          press(Key::Enter);
+          check(!wheel() && p->state().preset == was, "comp: Enter closes it");
+          { PointerEvent pe; pe.x = mid(pbv).x(); pe.y = mid(pbv).y(); pe.button = 1; pe.kind = PointerEvent::Down; r.win.pointer(pe); pe.kind = PointerEvent::Up; r.win.pointer(pe); }
+          r.settle();
+          check(r.win.topLayer() && !wheel(), "comp: a right-click opens the list");
+          press(Key::Escape);
+          while (r.win.topLayer()) press(Key::Escape);
         }
       }
       r.click(mid(icons[3]));
