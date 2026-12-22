@@ -517,6 +517,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onPlace;                    // task W1-E: another track is selected, or the playhead was moved, started or stopped
   std::function<void(int track, const std::string& fx)> onFair;  // Alt + click on an effect's on/off (devices, Mixer)
+  std::function<void()> onSettle;                   // Stop, an edit, a value, another selected or armed track: what waits for quiet starts to count again (rest/autofreeze.h)
   std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)

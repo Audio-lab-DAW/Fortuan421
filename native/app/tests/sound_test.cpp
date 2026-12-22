@@ -21,6 +21,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "rest/autofreeze.h"
 #include "song/engine.h"
 
 namespace fs = std::filesystem;
@@ -437,6 +438,68 @@ int main(int argc, char** argv) {
   r.shot(out + "/dropout.png");
   check(noted, "Dropout: when it keeps happening, a note names the track");
   check(text("audio.nowDrops").find(name) != std::string::npos || text("audio.nowDrops").rfind("None", 0) == 0, "Dropout: the Settings row: " + text("audio.nowDrops"));
+
+  // Settings > Performance: freeze heavy tracks in the background. The engine's own check is tools/native-lab/nb_autofreeze_check.py;
+  // here: the switch, when it is due, and that the song knows nothing of it
+  {
+    const char* key = "performance.freeze";
+    check(!P.flag(key) && live[key].hint().find("now") == std::string::npos, "Background freeze: off by default");
+    std::vector<float> L(48000 * 3);
+    for (size_t i = 0; i < L.size(); ++i) L[i] = 0.2f * std::sin(float(i) * 0.05f) * std::exp(-float(i % 24000) / 9000.f);
+    std::string err;
+    std::vector<std::string> ids;
+    song::Song& S = *A->song();
+    for (int k = 0; k < 2; ++k) {
+      const std::string buf = S.addAudio(L, L, 48000, err);
+      int t = -1;
+      S.addAudioTrack((int)S.tracks.size() - 1, "Heavy", buf, 0, "Tone", "Add a track", &t);
+      S.addFx(t, "delay", {});
+      S.addFx(t, "filter", {});
+      ids.push_back(S.tracks[t].id);
+    }
+    const int other = S.trackIndex(heavy);
+    A->selectTrack(other);
+    A->edited(true);
+    r.run(1);
+    rest::AutoFreeze::share = 0.0001;  // any machine: these two are heavy enough
+    auto* F = r.app->autoFreeze();
+    auto state = [&](const std::string& id) { const Json j = r.ask("{\"cmd\":\"freeze\",\"state\":true}"); if (const Json* t = j.find("tracks")) for (auto& x : t->a) if (x.get("id") == id) return (int)x.getNum("state"); return -1; };
+    auto files = [] { int n = 0; std::error_code ec; for (auto& e : fs::directory_iterator(rest::AutoFreeze::folder(), ec)) n += e.path().extension() == ".frz"; return n; };
+    auto playFor = [&](double s) { A->play(0); r.run(s); A->stop(); };
+    playFor(2);
+    r.run(6);
+    check(state(ids[0]) == 0 && files() == 0, "Background freeze: nothing happens while it is off");
+    const int before = r.frames;
+    r.run(2);
+    const int still = r.frames - before;  // what the standing app draws anyway
+    const auto seq = S.history().seq();
+    P.set(key, Json(true));
+    check(r.until(25, [&] { return F->frozen() >= 2; }) && r.until(3, [&] { return state(ids[0]) == 1 && state(ids[1]) == 1; }), "on: both tracks play from recordings a few seconds after the last thing anybody did");
+    check(S.history().seq() == seq && files() >= 2, "the song has no edit from it, the recordings are in their folder");
+    check(live[key].hint().find("tracks play from a recording now") != std::string::npos, "the row says how many");
+    const int asleep = r.frames;
+    r.run(2);
+    check(r.frames - asleep <= still + 20, "nothing left to do: no frames for it (" + std::to_string(r.frames - asleep) + ", switched off " + std::to_string(still) + ")");
+    r.rowButton("Freeze heavy tracks in the background");
+    r.shot(out + "/freeze-setting.png");
+    r.app->ui().closeLayer(r.app->ui().layers().back());
+    A->play(0); r.run(0.7);
+    check(state(ids[0]) == 1 && state(ids[1]) == 1, "they stay recordings while the song plays");
+    A->selectTrack(S.trackIndex(ids[0]));
+    r.run(0.4);
+    check(state(ids[0]) != 1 && state(ids[1]) == 1, "a selected track goes back to itself, the other one does not");
+    A->stop();
+    A->selectTrack(other);
+    check(r.until(20, [&] { return state(ids[0]) == 1; }), "left alone again: it is a recording again");
+    S.addFx(S.trackIndex(ids[1]), "util", {});
+    A->edited(true);
+    r.run(0.8);
+    check(state(ids[1]) == 0 && state(ids[0]) == 1, "an edited track is live, the other one is not touched");
+    check(r.until(20, [&] { return state(ids[1]) == 1; }), "and it is recorded again as it is now");
+    P.set(key, Json(false));
+    r.run(0.5);
+    check(state(ids[0]) == 0 && state(ids[1]) == 0 && files() == 0 && F->frozen() == 0, "off again: every track is live, the folder is empty");
+  }
 
   r.app->frame().cmds.run("audio.panic");
   r.run(0.3);
