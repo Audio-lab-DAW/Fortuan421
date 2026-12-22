@@ -17,6 +17,8 @@ namespace fn::frame {
 struct MoreHooks {
   std::function<void(const std::string& snap)> snap;   // Arrange › Snap, in the arrangement's own words ("1/16", "1 bar", "Off")
   std::function<void(bool on)> follow;                 // Arrange › Follow the playhead
+  std::function<void(const std::string& mode, bool resume)> followHow;
+  std::function<void(const std::string& style, const std::string& colour, double width)> playhead;  // Arrange › Playhead look, colour, thickness  // Arrange › How it follows, Follow again after 3 s
 };
 void installMore(AppFrame& f, MoreHooks h);
 std::string snapForArrangement(const std::string& settingValue);  // "bar" -> "1 bar", "off" -> "Off", "1/8" -> "1/8"

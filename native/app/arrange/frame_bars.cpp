@@ -247,6 +247,10 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius) {
 WebButton::WebButton(std::string text, const Icon* icon, std::function<void()> onClick) : Button(std::move(text), std::move(onClick)), fIcon(icon) {
   fLabel->setHidden(true);
   outset = 0;
+  // the bars' buttons fill their group (20 points in the top bar): Button's own 26-point minimum pushed them out of it,
+  // and the top bar cut them off
+  YGNodeStyleSetMinHeight(node(), 0);
+  YGNodeStyleSetPadding(node(), YGEdgeVertical, 0);
 }
 
 float WebButton::lampPower = 0.8f;
@@ -407,6 +411,31 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   f.setEmbolden(true);
   float w = f.measureText(t, std::strlen(t), SkTextEncoding::kUTF8);
   c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, b.centerX() - w / 2, b.centerY() + 4, f, fillP(kInkLcd));
+  // − and +
+  for (int k = -1; k <= 1; k += 2) {
+    const float cx = k < 0 ? b.left() + kStepW / 2 + 1 : b.right() - kStepW / 2 - 1, cy = b.centerY();
+    if (hot == k) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 6.5f, cy - 7, cx + 6.5f, cy + 7), 3, 3), fillP(SkColorSetARGB(30, 255, 255, 255)));
+    SkPaint pn = lineP(hot == k ? 0xffe6f1ff : 0xff8fa3bd, 1.4f);
+    pn.setAntiAlias(true);
+    pn.setStrokeCap(SkPaint::kRound_Cap);
+    c->drawLine(cx - 3.5f, cy, cx + 3.5f, cy, pn);
+    if (k > 0) c->drawLine(cx, cy - 3.5f, cx, cy + 3.5f, pn);
+  }
+}
+
+bool TempoLcd::pointer(const PointerEvent& e, SkPoint p) {
+  const int zone = editing() ? 0 : p.x() < kStepW + 2 ? -1 : p.x() > bounds().width() - kStepW - 2 ? 1 : 0;
+  if (e.kind == PointerEvent::Move || e.kind == PointerEvent::Leave) {
+    const int h = e.kind == PointerEvent::Leave ? 0 : zone;
+    if (h != hot) { hot = h; invalidate(); }
+    if (zone == 0 || e.kind == PointerEvent::Leave) return NumberField::pointer(e, p);
+    return true;
+  }
+  if (zone != 0 && e.button == 0) {
+    if (e.kind == PointerEvent::Down) setValue(std::clamp(std::round(value()) + zone, 20.0, 999.0), true);
+    return true;
+  }
+  return NumberField::pointer(e, p);
 }
 
 void ArrClock::set(double beat, double bpm) {
@@ -418,6 +447,39 @@ void ArrClock::set(double beat, double bpm) {
   std::snprintf(t, sizeof t, "%02d:%02d:%02d.%03d", hr, mn, sec, ms);
   const int six = int(std::fmod(beat, 4) * 4);
   if (fBars != a || fTime != t || six != fSix) { fBars = a; fTime = t; fSix = six; invalidate(); }
+  const double tg = beat * 10;
+  if (fPrev >= 0 && tg != fPrev) {
+    // while playing the strips move with the clock's numbers (30 a second, no frames of their own); a jump or a scrub
+    // rolls the rest out at 3 points a frame
+    fPend = std::clamp(fPend + tg - fPrev, -36.0, 36.0);
+    const double st = std::clamp(fPend, -6.0, 6.0);
+    fPend -= st;
+    fPos = std::fmod(fPos + st + 40, 40);
+    SkRect ra, rb;
+    stripRects(ra, rb);
+    invalidate(ra);
+    invalidate(rb);
+    if (std::fabs(fPend) >= 0.05) animate();
+  }
+  fPrev = tg;
+}
+
+void ArrClock::stripRects(SkRect& a, SkRect& b) const {
+  const float h = bounds().height();
+  a = SkRect::MakeLTRB(7, h - 6, 140 - 7, h - 2);
+  b = SkRect::MakeLTRB(145 + 7, h - 6, bounds().width() - 7, h - 2);
+}
+
+bool ArrClock::tick(double) {
+  if (std::fabs(fPend) < 0.05) { fPos = std::fmod(fPos + fPend + 40, 40); fPend = 0; return false; }
+  const double st = std::clamp(fPend * 0.22, -3.0, 3.0);
+  fPend -= st;
+  fPos = std::fmod(fPos + st + 40, 40);
+  SkRect a, b;
+  stripRects(a, b);
+  invalidate(a);
+  invalidate(b);
+  return true;
 }
 
 void ArrClock::paint(SkCanvas* c, const Ctx& x) {
@@ -433,19 +495,25 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   f.setEmbolden(true);
   float w = f.measureText(fBars.data(), fBars.size(), SkTextEncoding::kUTF8);
   c->drawSimpleText(fBars.data(), fBars.size(), SkTextEncoding::kUTF8, bar.right() - 10 - w, 15, f, fillP(kInkLcd));
-  // the sixteenths of the bar under the numbers; the one playing now is lit
-  const float rx0 = 9, rx1 = bar.right() - 10, y = b.height() - 5;
-  c->drawLine(rx0, y + 0.5f, rx1, y + 0.5f, lineP(SkColorSetARGB(60, 255, 255, 255)));
-  for (int i = 0; i <= 16; ++i) {
-    float tx = std::round(rx0 + (rx1 - rx0) * i / 16.f) + 0.5f;
-    float h = i % 4 == 0 ? 4.f : 2.f;
-    c->drawLine(tx, y - h + 0.5f, tx, y + 0.5f, lineP(i == fSix ? 0xfff5a742 : SkColorSetARGB(i % 4 == 0 ? 150 : 90, 255, 255, 255)));
-  }
   SkFont tf = x.text.mono();
   tf.setSize(11);
   tf.setEmbolden(true);
   float tw = tf.measureText(fTime.data(), fTime.size(), SkTextEncoding::kUTF8);
-  c->drawSimpleText(fTime.data(), fTime.size(), SkTextEncoding::kUTF8, tm.centerX() - tw / 2, tm.centerY() + 4, tf, fillP(kInkLcd));
+  c->drawSimpleText(fTime.data(), fTime.size(), SkTextEncoding::kUTF8, tm.centerX() - tw / 2, tm.centerY() - 1, tf, fillP(kInkLcd));
+  // the scrolling tick strips (a long tick every 40 points = a bar, a short one every 10 = a beat)
+  SkRect sa, sb;
+  stripRects(sa, sb);
+  for (const SkRect& r : {sa, sb}) {
+    c->save();
+    c->clipRect(r);
+    for (int k = 0; k < 64; ++k) {
+      const float tx = std::round(r.left() - float(fPos) + k * 10) + 0.5f;
+      if (tx > r.right() + 1) break;
+      if (k % 4 == 0) c->drawLine(tx, r.bottom() - 4, tx, r.bottom(), lineP(SkColorSetARGB(168, 255, 255, 255)));
+      else c->drawLine(tx, r.bottom() - 2.5f, tx, r.bottom(), lineP(SkColorSetARGB(110, 255, 255, 255)));
+    }
+    c->restore();
+  }
 }
 
 void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
@@ -682,14 +750,15 @@ void ArrangeScreen::buildTopBar() {
     c->drawSimpleText(n.data(), n.size(), SkTextEncoding::kUTF8, b.right() - 7 - w / 2, b.top() + 8, f, fillP(SK_ColorWHITE));
   };
   WebGroup* gf = group(32);
-  auto* fol = gf->add<WebButton>("", &kFollow, [this] { follow = !follow; frameStateChanged(); });
+  auto* fol = gf->add<WebButton>("", &kFollow, [this] { setFollow(!follow); });
   fFollowBtn = fol;
   fol->first = true;
   fol->grow();
   fol->ink = 0xffc9ccd4;
   fol->onInk = 0xff6aa8ff;
   fol->onFn = [this] { return follow; };
-  fol->tip = "Follow: the view follows the playhead";
+  fol->tip = "Follow: the view follows the playhead. Right-click: how it follows";
+  fol->onRightClick = [this, fol] { SkRect r = fol->winRect(); followMenu({r.left(), r.bottom() + 2}); };
   // undo / redo
   WebGroup* gu = group(64);
   auto* un = gu->add<WebButton>("", &kUndo, [this] { undo(); });
@@ -832,7 +901,7 @@ void ArrangeScreen::buildBottom() {
   fTempo = bar->add<TempoLcd>();
   fTempo->step = 0.5;
   fTempo->onChange = [this](double v) { setBpm(v); };
-  fTempo->tip = "Tempo (drag, or double-click to type)";
+  fTempo->tip = "Tempo: − and + change it by 1 BPM; drag the number, or double-click to type";
   WebGroup* gm = group(26);
   auto* click = gm->add<WebButton>("", &kMetro, [this] { if (runCmd) runCmd("transport.metronome"); frameStateChanged(); });
   click->first = true;

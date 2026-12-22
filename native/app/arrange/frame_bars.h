@@ -92,8 +92,12 @@ class LocatorLcd : public View {
 // the tempo read-out: drag, arrows and typing as the native number field, drawn as the page's LCD
 class TempoLcd : public NumberField {
  public:
-  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(48); height(28); }
+  // the web app's tempo box with − and + beside the number (one BPM a click; the middle drags or types as before)
+  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(74); height(28); }
   void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  static constexpr float kStepW = 15;
+  int hot = 0;  // -1 / 1: the pointer is over − / +
 };
 
 // BAR position (with the sixteenths ruler) and the time, side by side (the page's .lcd.mdtk pair)
@@ -103,10 +107,16 @@ class ArrClock : public View {
   void set(double beat, double bpm);
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return false; }
+  bool tick(double now) override;  // rolls the tick strips toward the playhead (only while they still have a way to go)
 
  private:
   std::string fBars, fTime;
   int fSix = 0;
+  // the web app's tick strips under both boxes (10 points a beat, a long tick every bar) scroll with the playhead: they
+  // roll by how far it moved, at most 3 points a frame (bigger steps would look like jitter or like running backwards)
+  double fPrev = -1, fPend = 0, fPos = 0;
+  float fTextEnd = 0;  // where the time's text ends (the strip fades in after it)
+  void stripRects(SkRect& a, SkRect& b) const;
 };
 
 // the native CPU meter (Ilja kept it: "much simpler"): CPU and one number, refreshed at most once a second by the app

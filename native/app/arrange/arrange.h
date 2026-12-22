@@ -90,6 +90,12 @@ class ArrangeScreen : public View, public ClipsHost {
   void stop();
   void toggleLoop();
   void locate(double beat);   // the play position (plays from there when playing)
+  // the playhead held by the mouse (ruler, Map; as in the web app): the song pauses while it is held and plays on from
+  // where it is let go; it snaps to the grid (free = Alt or Shift: no snap)
+  void grabPlayhead(double beat, bool free);
+  void dragPlayhead(double beat, bool free);
+  void dropPlayhead();
+  bool holdingPlayhead() const { return fPhHeld; }
   bool playing() const { return fEngine->playing(); }
   double beatNow() const { return fBeat; }
   double cursor() const { return fCursor; }
@@ -201,7 +207,23 @@ class ArrangeScreen : public View, public ClipsHost {
   bool mapRendering = false;
   float masterLv = 0;
   float timelineWidth() const;
-  bool follow = true;          // the view follows the playhead (page by page)
+  bool follow = true;          // the view follows the playhead
+  // how it follows (the web app's playhead menu): "center" keep centred, "stay" stay where Play was pressed, "lead" a
+  // quarter in, "page" page by page, "edge" pushed at the right edge. followResume: after you scroll while playing, the
+  // view follows again 3 s later (off: it waits for the next Play)
+  std::string followMode = "page";
+  bool followResume = true;
+  void setFollow(bool on, const std::string& mode = "");
+  void followMenu(SkPoint winPt);  // right-click on the playhead (ruler marker, its line, the Follow button)
+  void jumpToPlayhead();
+  std::function<void()> onFollowChanged;
+  // the playhead's look (the web app's Settings › Navigation › Playhead): "logic" a hairline with Logic's marker in the
+  // ruler, "hair" a plain line, "glow" a line with a soft glow; colour; thickness in points (1 = one screen pixel)
+  std::string phStyle = "logic";
+  SkColor phColor = 0xffe8eaef;
+  float phWidth = 1;
+  std::function<void()> onPlayheadLook;
+  void playheadLookChanged();  // the overlays draw the playhead again  // "Playhead look…": AppCore opens Settings there  // AppCore keeps the choice in the settings
   std::string snap = "1/16";
   std::function<void()> onOpenFile, onTimeMachine;  // set by AppCore (the app frame's commands)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
@@ -308,6 +330,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<song::Meter> fMeters;
   std::unordered_map<std::string, int> fTrackIndex;
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;
+  double fUserScrollT = -1e9;  // when you last moved the view yourself (follow waits 3 s)
+  float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed
+  bool fFollowHeld = false;    // you scrolled while playing and follow waits for the next Play
+  bool fPhHeld = false, fPhWas = false;  // the playhead is held by the mouse; the song played when it was grabbed
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
   ArrTimeline* fTimeline = nullptr;
@@ -411,7 +437,7 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend, Hook } fG = G::None;
+  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend, Hook } fG = G::None;
   int fSegIdx = -1;
   SkPoint fP0{0, 0};
   double fB0 = 0;
@@ -482,7 +508,7 @@ class ArrRuler : public View {
   // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row), the sections' lines
   static constexpr float kH = 30, kRowA = 13, kRowB = 26;
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; outset = 0; }
-  bool drawingLoop() const { return fLoopDraw; }
+  bool drawingLoop() const { return fD == D::NewLoop; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -492,10 +518,16 @@ class ArrRuler : public View {
  private:
   ArrangeScreen* fS;
   LinePos fPlay;
-  bool fLoopDraw = false;
-  double fLoopB0 = 0;
-  float fX0 = 0;
+  bool fLoopDraw = false, fPhDrag = false;
+  // what a press on the ruler became: undecided (a click locates), a new loop (sideways), a zoom (up or down), an
+  // edge of the loop, the loop band (click = on/off, drag moves the loop)
+  enum class D { None, Pending, NewLoop, Zoom, EdgeA, EdgeB, Band } fD = D::None;
+  int fHover = 0;  // 1 / 2: the pointer is on the loop's start / end handle
+  double fLoopB0 = 0, fPpb0 = 0, fBeat0 = 0, fA0 = 0, fB0 = 0;
+  float fX0 = 0, fY0 = 0;
+  bool fMovedD = false;
 };
+void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, float px, float top, float bottom);
 
 class ArrOverview : public View {
  public:
@@ -513,7 +545,7 @@ class ArrOverview : public View {
   sk_sp<SkPicture> fPic;
   float fPicW = 0, fPicH = 0;
   LinePos fPlay;
-  bool fDrag = false, fHide = false;
+  bool fDrag = false, fHide = false, fPhDrag = false;
   SkRect hideRect() const { return SkRect::MakeXYWH(bounds().width() - 48, 3, 44, 16); }
 };
 

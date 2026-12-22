@@ -890,6 +890,11 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     return false;
   }
+  if (fG == G::Playhead) {
+    if (e.kind == PointerEvent::Move) fS->dragPlayhead(beatAt(p.x()), e.mods & (kShift | kAlt));
+    if (e.kind == PointerEvent::Up) { fG = G::None; fS->dropPlayhead(); }
+    if (e.kind != PointerEvent::Down) return true;
+  }
   if (e.kind == PointerEvent::Down) {
     fS->focus();
     fP0 = p;
@@ -897,9 +902,20 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     fCopied = false;
     if (e.button == 2) { fG = G::Pan; fLast = p; return true; }  // middle drag pans
     ArrHit h = hitAt(p);
+    // the playhead's line can be grabbed anywhere in the tracks (within 7 points; on automation the point wins), as
+    // in the web app: the song pauses while it is held
+    if (e.button == 0 && h.zone != ArrHit::Lane && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) {
+      fG = G::Playhead;
+      fS->grabPlayhead(beatAt(p.x()), e.mods & (kShift | kAlt));
+      return true;
+    }
     fHover = h;
     if (h.track >= 0 && h.zone != ArrHit::Lane) { fS->selectTrack(h.track); fS->fHeaders->invalidate(); }
     if (h.zone == ArrHit::Lane) return lanePointer(e, p, h);
+    if (e.button == 1 && h.zone != ArrHit::Lane) {  // right-click on the playhead's line (on a clip: right on it)
+      const float d = std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
+      if (d < (h.clip >= 0 ? 3.f : 6.f)) { fS->followMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+    }
     if (e.button == 1) {  // right: a press, then a marquee if it moves, else the menu
       fG = G::RightPress;
       fClipId = h.clipId;
@@ -1796,40 +1812,113 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
 // ============================================================================================ ruler: locate + loop drawing
 
 bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
+  // the web app's ruler (tasks LPD, LGL, MPH): over the playhead you grab it; a loop edge (8 points) moves that edge;
+  // the loop band (top half) is a button (click = looping on / off) and moves the loop when dragged; anywhere else a
+  // sideways drag draws a new loop (after 2 points, the snap step at least), up or down zooms around that spot, a click
+  // locates and a double-click plays from there. Right-click: on the playhead how the view follows, on the band loop off
+  // (again: the loop is removed), elsewhere the Snap menu. Shift or Alt = no snap.
   song::Song* S = fS->fSong.get();
-  const double b = fS->fV.x0 + p.x() / fS->fV.ppb;
-  const bool free = e.mods & kShift;
+  ArrView& v = fS->fV;
+  const double b = v.x0 + p.x() / v.ppb;
+  const bool free = e.mods & (kShift | kAlt);
+  const float phx = float((fS->fBeat - v.x0) * v.ppb);
+  const bool hasLoop = S && S->loopB > S->loopA;
+  const float lx1 = hasLoop ? float((S->loopA - v.x0) * v.ppb) : -1e9f, lx2 = hasLoop ? float((S->loopB - v.x0) * v.ppb) : -1e9f;
+  auto setLoopTo = [&](bool on, double a, double z) {
+    S->setLoop(on, a, z, true);
+    fS->engine().setLoop(on, a, z);
+    fS->loopButton()->setOn(on);
+    invalidate();
+    fS->timeline()->invalidate();
+  };
+  const double minLen = std::max(fS->snapStep(), 1 / 16.0);
+  if (e.kind == PointerEvent::Move && fD == D::None && !fPhDrag) {  // hover: the loop handles light up
+    int h = 0;
+    if (hasLoop && std::fabs(p.x() - lx1) <= 8) h = 1;
+    else if (hasLoop && std::fabs(p.x() - lx2) <= 8) h = 2;
+    if (h != fHover) { fHover = h; invalidate(); }
+    return false;
+  }
+  if (e.kind == PointerEvent::Leave) { if (fHover) { fHover = 0; invalidate(); } return false; }
   if (e.kind == PointerEvent::Down) {
-    if (S && p.y() >= kRowA && p.y() < kRowB) {  // the loop strip (task WLP: the page's time row)
-      if (e.button == 1) { fS->toggleLoop(); return true; }  // right click: loop on / off
-      fLoopDraw = true;
-      fLoopB0 = fS->snapBeat(b, free);
-      fX0 = p.x();
+    if (!S) return true;
+    const bool onPh = std::fabs(p.x() - phx) < 6;
+    if (e.button == 1) {
+      if (onPh) { fS->followMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+      if (hasLoop && p.y() < kRowA + 2 && p.x() > lx1 && p.x() < lx2) {  // the band: off, then removed
+        if (S->loopOn) setLoopTo(false, S->loopA, S->loopB);
+        else setLoopTo(false, 0, 0);
+        S->endGesture();
+        fS->edited(false);
+        return true;
+      }
+      if (fS->runCmd) fS->runCmd("snap.menu");
       return true;
     }
-    fS->locate(b);
+    if (e.button != 0) return true;
+    if (e.clicks >= 2 && !onPh) {  // play from there (on the grid when it is close, else 1/16)
+      const double gb = fS->snapBeat(b, free);
+      fS->play(std::max(0.0, free || std::fabs(gb - b) * v.ppb < 5 ? gb : std::round(b * 16) / 16));
+      fD = D::None;
+      return true;
+    }
+    if (onPh) { fPhDrag = true; fS->grabPlayhead(b, free); return true; }
+    fX0 = p.x(); fY0 = p.y(); fBeat0 = b; fPpb0 = v.ppb; fMovedD = false;
+    if (hasLoop) { fA0 = S->loopA; fB0 = S->loopB; }
+    if (hasLoop && std::fabs(p.x() - lx1) <= 8) fD = D::EdgeA;
+    else if (hasLoop && std::fabs(p.x() - lx2) <= 8) fD = D::EdgeB;
+    else if (hasLoop && p.y() < kRowA + 2 && p.x() > lx1 + 9 && p.x() < lx2 - 9) fD = D::Band;
+    else fD = D::Pending;
     return true;
   }
-  if (e.kind == PointerEvent::Move && window() && window()->captured() == this) {
-    if (fLoopDraw) {
-      if (std::fabs(p.x() - fX0) < 3) return true;
-      double step = std::max(fS->snapStep(), 1 / 16.0), b1 = fS->snapBeat(b, free);
-      double a = std::min(fLoopB0, b1), z = std::max(fLoopB0, b1);
-      if (z - a < step) z = a + step;  // min length = the snap step
-      S->setLoop(true, a, z, true);
-      fS->engine().setLoop(true, a, z);
-      fS->loopButton()->setOn(true);
-      invalidate();
-      fS->timeline()->invalidate();
+  if (fPhDrag) {
+    if (e.kind == PointerEvent::Move) fS->dragPlayhead(b, free);
+    if (e.kind == PointerEvent::Up) { fPhDrag = false; fS->dropPlayhead(); }
+    return true;
+  }
+  if (fD == D::None || !S) return false;
+  if (e.kind == PointerEvent::Move) {
+    const float dx = p.x() - fX0, dy = p.y() - fY0;
+    if (fD == D::Pending) {
+      if (std::fabs(dx) > 2 && std::fabs(dx) > std::fabs(dy)) fD = D::NewLoop;
+      else if (std::fabs(dy) > 5) fD = D::Zoom;
+      else return true;
+    }
+    if (fD == D::NewLoop) {
+      const double a0 = fS->snapBeat(fBeat0, free), bb = fS->snapBeat(b, free);
+      const double lo = std::max(0.0, std::min(a0, bb)), hi = std::max(a0, bb);
+      if (hi - lo >= minLen - 1e-9) { setLoopTo(true, lo, hi); fMovedD = true; }
       return true;
     }
-    fS->locate(b);
+    if (fD == D::Zoom) {  // up = out, down = in, around the spot pressed
+      v.ppb = std::clamp(fPpb0 * std::exp(dy * 0.012), 0.5, 400.0);
+      v.x0 = fBeat0 - fX0 / v.ppb - dx / v.ppb;
+      fS->viewChanged();
+      fMovedD = true;
+      return true;
+    }
+    if (!fMovedD && std::fabs(dx) < 4) return true;
+    fMovedD = true;
+    const double d = dx / v.ppb;
+    if (fD == D::EdgeA) setLoopTo(S->loopOn, std::clamp(fS->snapBeat(fA0 + d, free), 0.0, std::max(0.0, fB0 - minLen)), fB0);
+    else if (fD == D::EdgeB) setLoopTo(S->loopOn, fA0, std::max(fA0 + minLen, fS->snapBeat(fB0 + d, free)));
+    else if (fD == D::Band) { const double na = std::max(0.0, fS->snapBeat(fA0 + d, free)); setLoopTo(S->loopOn, na, na + (fB0 - fA0)); }
     return true;
   }
   if (e.kind == PointerEvent::Up) {
-    if (fLoopDraw && std::fabs(p.x() - fX0) < 3) fS->locate(b);  // a click in the strip only locates
-    if (fLoopDraw && S) { S->endGesture(); fS->edited(false); }
-    fLoopDraw = false;
+    const D d = fD;
+    fD = D::None;
+    if (fMovedD) {
+      if (d != D::Zoom) { S->endGesture(); fS->edited(false); }
+      return true;
+    }
+    if (d == D::Band) {  // a click on the band: looping on / off
+      setLoopTo(!S->loopOn, S->loopA, S->loopB);
+      S->endGesture();
+      fS->edited(false);
+      return true;
+    }
+    fS->locate(fS->snapBeat(fBeat0, free));  // a click locates
     return true;
   }
   return false;

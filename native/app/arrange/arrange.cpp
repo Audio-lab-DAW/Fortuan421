@@ -273,12 +273,14 @@ void ArrangeScreen::updateChordRow() {
 }
 
 void ArrangeScreen::scrollBy(double beats, float dy) {
+  if (beats != 0 && playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   fV.x0 += beats;
   fV.y0 += dy;
   viewChanged();
 }
 
 void ArrangeScreen::zoomAt(double f, float x) {
+  if (playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   double b = fV.x0 + x / fV.ppb;
   fV.ppb = std::clamp(fV.ppb * f, 0.5, 400.0);
   fV.x0 = b - x / fV.ppb;
@@ -320,6 +322,64 @@ void ArrangeScreen::locate(double b) {
   if (playing()) fEngine->play(fCursor);
   else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fClock->set(fBeat, fSong ? fSong->bpm : 120); }
   wake();
+}
+void ArrangeScreen::setFollow(bool on, const std::string& mode) {
+  follow = on;
+  if (!mode.empty()) followMode = mode;
+  fUserScrollT = -1e9;
+  fFollowHeld = false;
+  fStayX = float((fBeat - fV.x0) * fV.ppb);
+  frameStateChanged();
+  if (onFollowChanged) onFollowChanged();
+  wake();
+}
+void ArrangeScreen::playheadLookChanged() {
+  fTimeline->overlayMoved();
+  fRuler->overlayMoved();
+  wake();
+}
+void ArrangeScreen::jumpToPlayhead() {
+  fV.x0 = std::max(0.0, fBeat - timelineWidth() * (followMode == "center" ? 0.5 : 0.1) / fV.ppb);
+  fUserScrollT = -1e9;
+  fFollowHeld = false;
+  viewChanged();
+}
+void ArrangeScreen::followMenu(SkPoint at) {
+  if (!window()) return;
+  std::vector<MenuItem> items;
+  MenuItem head; head.label = "Follow the playhead"; head.disabled = true; items.push_back(head);
+  auto mode = [&](const char* label, const char* m) {
+    MenuItem i; i.label = label; i.check = true; i.checked = follow && followMode == m;
+    std::string mm = m;
+    i.run = [this, mm] { setFollow(true, mm); };
+    items.push_back(i);
+  };
+  mode("Keep centred", "center");
+  mode("Stay in place", "stay");
+  mode("Look ahead", "lead");
+  mode("Page by page", "page");
+  mode("Push at the edge", "edge");
+  MenuItem off; off.label = "Don't follow"; off.check = true; off.checked = !follow; off.run = [this] { setFollow(false); }; items.push_back(off);
+  MenuItem sep; sep.label = "-"; items.push_back(sep);
+  MenuItem res; res.label = "Follow again after 3 s"; res.check = true; res.checked = followResume;
+  res.run = [this] { followResume = !followResume; fFollowHeld = false; if (onFollowChanged) onFollowChanged(); };
+  items.push_back(res);
+  MenuItem jump; jump.label = "Jump to playhead"; jump.run = [this] { jumpToPlayhead(); }; items.push_back(jump);
+  if (onPlayheadLook) { MenuItem look; look.label = "Playhead look…"; look.run = [this] { onPlayheadLook(); }; items.push_back(look); }
+  openMenu(*window(), items, at);
+}
+void ArrangeScreen::grabPlayhead(double b, bool free) {
+  fPhWas = playing();
+  if (fPhWas) stop();
+  fPhHeld = true;
+  dragPlayhead(b, free);
+}
+void ArrangeScreen::dragPlayhead(double b, bool free) { locate(std::max(0.0, snapBeat(b, free))); }
+void ArrangeScreen::dropPlayhead() {
+  if (!fPhHeld) return;
+  fPhHeld = false;
+  if (fPhWas) play(fCursor);
+  fPhWas = false;
 }
 void ArrangeScreen::toggleLoop() {
   if (!fSong) return;
@@ -377,12 +437,23 @@ bool ArrangeScreen::tick(double now) {
       if (autoRec == AutoRec::Touch) recFinish(b);
     }
     if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
-    // follow, page by page: one full redraw per page instead of a scroll every frame
+    // follow (the web app's five ways). "page" is one full redraw per page; the others scroll every frame while playing
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
-    if (pl && follow && (x > w * 0.92f || x < 0)) {
-      fV.x0 = b - w * 0.04 / fV.ppb;
-      ++stats.follows;
-      viewChanged();
+    if (pl && !fWasPlaying) { fStayX = std::clamp(x, w * 0.1f, w * 0.9f); fFollowHeld = false; }
+    const bool waiting = fFollowHeld || (now - fUserScrollT < 3.0) || fPhHeld;
+    if (pl && follow && !waiting && w > 0) {
+      double want = fV.x0;
+      if (followMode == "center") want = b - w * 0.5 / fV.ppb;
+      else if (followMode == "lead") want = b - w * 0.25 / fV.ppb;
+      else if (followMode == "stay") want = b - (fStayX < 0 ? w * 0.25f : fStayX) / fV.ppb;
+      else if (followMode == "edge") { if (x > w * 0.85f) want = b - w * 0.85 / fV.ppb; else if (x < 0) want = b - w * 0.1 / fV.ppb; }
+      else if (x > w * 0.92f || x < 0) want = b - w * 0.04 / fV.ppb;  // page
+      want = std::max(0.0, want);
+      if (std::fabs((want - fV.x0) * fV.ppb) >= 0.5) {
+        fV.x0 = want;
+        ++stats.follows;
+        viewChanged();
+      }
     }
     if (!pl && fWasPlaying) { fPlayBtn->setOn(false); fPlayBtn->setText("▶ Play"); frameStateChanged(); }
   }
@@ -662,7 +733,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
   const float px = LinePos::snap(this, xOf(fS->fBeat));
   if (px < -4 || px > bounds().width() + 4) return;
-  c->drawRect(LinePos::line(this, px, 1.5f, 0, bounds().height()), fillP(x.th.ink));
+  drawPlayheadLine(c, this, fS, px, 0, bounds().height());  // task PHL: the chosen look (default a hairline)
   // the live value line: each parameter lane's value where the playhead is
   song::Song* S = fS->fSong.get();
   for (size_t i = 0; i < S->tracks.size(); ++i) {
@@ -785,57 +856,116 @@ bool ArrHeaders::scroll(const ScrollEvent& e, SkPoint) { fS->scrollBy(0, -e.dy);
 
 void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   useOverlay();
-  // task WLP: the page's ruler. Top row: bar numbers (every other label bright); middle row: the time (m:ss) and the
-  // loop strip; bottom: each section as a line in its colour with a mark where it starts.
+  // the web app's Logic-style ruler (task LGL / LGF): the top half is the loop bar (bar numbers on it; the loop is one
+  // solid band over it, blue with a light outline, faint diagonal lines over the rest while looping is on); the lower
+  // half is the time (m:ss, ticks from its bottom edge, the playhead's marker sits here); under it each section as a line
   c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const ArrView& v = fS->fV;
   SkRect b = bounds();
-  c->drawRect(SkRect::MakeLTRB(0, 0, b.width(), kRowA), fillP(0xff1c1e22));
+  c->drawRect(SkRect::MakeLTRB(0, 0, b.width(), kRowA), fillP(0xff1e2024));
   c->drawRect(SkRect::MakeLTRB(0, kRowA, b.width(), b.height()), fillP(0xff17191c));
-  c->drawLine(0, kRowA + 0.5f, b.width(), kRowA + 0.5f, lineP(0xff24272c));
+  // a subtle dark line between the loop bar and the time bar, as in Logic
+  c->drawLine(0, kRowA - 0.5f, b.width(), kRowA - 0.5f, lineP(SkColorSetARGB(97, 0, 0, 0)));
+  c->drawLine(0, kRowA + 0.5f, b.width(), kRowA + 0.5f, lineP(SkColorSetARGB(9, 255, 255, 255)));
   song::Song* S = fS->fSong.get();
   auto xOf = [&](double beat) { return float((beat - v.x0) * v.ppb); };
   SkRect clip = c->getLocalClipBounds();
   const double b0 = v.x0 + clip.left() / v.ppb - 1, b1 = v.x0 + clip.right() / v.ppb + 1;
-  // loop strip
-  if (S && S->loopB > S->loopA) {
-    SkRect r = SkRect::MakeLTRB(xOf(S->loopA), kRowA + 1.5f, xOf(S->loopB), kRowB - 1.5f);
-    if (S->loopOn) {
-      c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(SkColorSetARGB(150, 29, 58, 99)));
-      SkPaint e = lineP(SkColorSetARGB(150, 130, 190, 255));
-      e.setAntiAlias(true);
-      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 3, 3), e);
+  const float songX = xOf(0);
+  // the loop band
+  float lx1 = 0, lx2 = 0;
+  const bool hasLoop = S && S->loopB > S->loopA;
+  if (hasLoop) { lx1 = xOf(S->loopA); lx2 = xOf(S->loopB); }
+  const bool on = hasLoop && S->loopOn;
+  auto hatch = [&](float xa, float xb) {  // faded diagonal lines (only while looping is on)
+    xa = std::max(xa, songX);
+    if (xb <= xa) return;
+    double st = 1;
+    while (st * v.ppb > 20 && st > 1 / 16.0) st /= 2;
+    while (st * v.ppb < 10) st *= 2;
+    const float pp = float(st * v.ppb), hw = pp * 0.19f, bh = kRowA - 1;
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(xa, 0, xb, bh));
+    SkPath path;
+    const double g0 = std::floor((v.x0 + xa / v.ppb) / st) * st, g1 = v.x0 + (xb + bh) / v.ppb;
+    int n = 0;
+    for (double g = g0; g <= g1 && n < 4000; g += st, ++n) {
+      const float gx = xOf(g);
+      path.moveTo(gx - hw, 0);
+      path.lineTo(gx + hw, 0);
+      path.lineTo(gx + hw - bh, bh);
+      path.lineTo(gx - hw - bh, bh);
+      path.close();
+    }
+    SkPaint hp = fillP(SkColorSetARGB(13, 255, 255, 255));
+    hp.setAntiAlias(true);
+    c->drawPath(path, hp);
+    c->restore();
+  };
+  if (on) { hatch(0, std::min(b.width(), lx1)); hatch(std::max(0.f, lx2), b.width()); }
+  if (hasLoop && lx2 > 0 && lx1 < b.width()) {
+    SkRect band = SkRect::MakeLTRB(lx1, 0, lx2, kRowA - 1);
+    if (on) {
+      c->drawRect(band, fillP(SkColorSetARGB(235, 31, 64, 112)));
+      SkPaint e = lineP(SkColorSetARGB(210, 130, 190, 255));
+      c->drawRect(band.makeInset(0.5f, 0.5f), e);
     } else {
-      c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(SkColorSetARGB(16, 255, 255, 255)));
+      c->drawRect(band, fillP(SkColorSetARGB(87, 150, 153, 162)));
+    }
+    // handles: a slightly darker strip inside each end, stronger under the mouse
+    for (int k = 0; k < 2; ++k) {
+      const bool big = fHover == (k == 0 ? 1 : 2);
+      const float hw = big ? 5 : 3, ex = k == 0 ? lx1 : lx2;
+      c->drawRect(k == 0 ? SkRect::MakeXYWH(ex, 0, hw, kRowA - 1) : SkRect::MakeXYWH(ex - hw, 0, hw, kRowA - 1), fillP(SkColorSetARGB(big ? 82 : 41, 0, 0, 0)));
+      c->drawRect(SkRect::MakeXYWH(k == 0 ? ex + hw : ex - hw - 1, 3, 1, kRowA - 7), fillP(SkColorSetARGB(big ? 140 : 56, 255, 255, 255)));
     }
   }
-  // bar numbers
-  double step = std::max(4.0, gridStep(v.ppb, 34));
-  if (std::fmod(step, 4) != 0) step = 4;
-  SkFont nf = x.text.inter(400, 11);
-  for (double g = std::floor(b0 / step) * step; g <= b1; g += step) {
-    float gx = std::floor(xOf(g)) + 0.5f;
-    const bool bright = std::fmod(std::round(g / step), 2) == 0;
-    c->drawLine(gx, 0, gx, kRowA, lineP(0xff3a3d45));
-    std::string t = std::to_string(int(g / 4) + 1);
-    c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, gx + 4, 11, nf, fillP(bright ? 0xffe6e6ea : 0xff6d717c));
+  // bar numbers: a 9-point tick and the number beside it; the in-between numbers fade in as there is room
+  SkFont nf = x.text.inter(500, 10.5f);
+  double lb = 1;
+  while (lb * 4 * v.ppb < 44) lb *= 2;
+  const double hs = lb > 1 ? lb / 2 : 1;
+  for (double bar = std::max(0.0, std::floor(b0 / 4 / hs) * hs); bar * 4 <= b1; bar += hs) {
+    const float gx = std::floor(xOf(bar * 4)) + 0.5f;
+    const bool full = std::fmod(bar, lb) == 0;
+    const float a = full ? 1.f : std::clamp(float((hs * 4 * v.ppb - 28) / 16), 0.f, 1.f);
+    if (a < 0.02f) continue;
+    const U8CPU al = U8CPU(255 * a);
+    c->drawLine(gx, 0, gx, 9, lineP(SkColorSetA(0xff6a6e78, al)));
+    std::string t = std::to_string(int(bar) + 1);
+    c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, gx + 4, 10, nf, fillP(SkColorSetA(0xffd5d8df, al)));
   }
-  // the time row: m:ss every 1..300 seconds (at least 64 points apart), small ticks between
-  const double bpm = S ? std::max(1.0, S->bpm) : 120, bps = bpm / 60;
-  double T = 300;
-  for (double t : {1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0}) if (t * bps * v.ppb >= 64) { T = t; break; }
-  const double minorT = T / 6;
-  SkFont tf = x.text.inter(400, 10.5f);
-  const double s0 = std::max(0.0, std::floor(b0 / bps / minorT) * minorT), s1 = b1 / bps;
-  for (double sec = s0; sec <= s1; sec += minorT) {
-    float gx = std::floor(xOf(sec * bps)) + 0.5f;
-    const bool major = std::fabs(std::fmod(sec + 1e-6, T)) < 1e-3;
-    c->drawLine(gx, kRowB - (major ? 3.f : 2.f), gx, kRowB, lineP(major ? 0xff55595f : 0xff3d4046));
+  if (v.ppb >= 46) {  // zoomed in: the beats as bar.beat
+    SkFont bf = x.text.inter(400, 10.5f);
+    for (double bt = std::max(0.0, std::floor(b0)); bt <= b1; bt += 1) {
+      if (std::fmod(bt, 4) == 0) continue;
+      const float gx = xOf(bt);
+      std::string t = std::to_string(int(bt / 4) + 1) + "." + std::to_string(int(std::fmod(bt, 4)) + 1);
+      c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, gx + 3, 10, bf, fillP(SkColorSetARGB(140, 213, 216, 223)));
+    }
+  }
+  // the time row: m:ss (at least 56 points apart), small ticks from its bottom edge between
+  const double bpm = S ? std::max(1.0, S->bpm) : 120, bps = bpm / 60, pps = bps * v.ppb;
+  static const double L[][2] = {{0.1, 0.02}, {0.2, 0.05}, {0.5, 0.1}, {1, 0.2}, {2, 0.5}, {5, 1}, {10, 2}, {15, 5}, {30, 5}, {60, 10}, {120, 30}, {300, 60}, {600, 120}, {1200, 300}, {1800, 300}, {3600, 600}};
+  double T = 3600, mn = 600;
+  for (auto& e : L) if (e[0] * pps >= 56) { T = e[0]; mn = e[1]; break; }
+  const int ratio = std::max(1, (int)std::lround(T / mn));
+  SkFont tf = x.text.inter(500, 10.5f);
+  const float by = kRowB;
+  const double s0 = std::max(0.0, b0 / bps), s1 = b1 / bps;
+  for (long m = std::max(0L, (long)std::ceil(s0 / mn - 1e-9)), n = 0; n < 1200; ++m, ++n) {
+    const double t = m * mn;
+    if (t > s1) break;
+    const float gx = std::floor(xOf(t * bps)) + 0.5f;
+    const bool major = m % ratio == 0;
+    c->drawLine(gx, by - (major ? 5.f : 3.f), gx, by, lineP(major ? 0xff6a6e78 : 0xff3f434a));
     if (major) {
-      char t[24];
-      const int is = (int)std::lround(sec);
-      std::snprintf(t, sizeof t, "%d:%02d", is / 60, is % 60);
-      c->drawSimpleText(t, std::strlen(t), SkTextEncoding::kUTF8, gx + 3, kRowA + 10.5f, tf, fillP(0xff7d818c));
+      char tx[24];
+      const double sec = std::round(t * 10) / 10;
+      const int mi = int(sec / 60), sc = int(std::fmod(sec, 60));
+      if (T < 1) std::snprintf(tx, sizeof tx, "%d:%04.1f", mi, std::fmod(sec, 60));
+      else std::snprintf(tx, sizeof tx, "%d:%02d", mi, sc);
+      c->drawSimpleText(tx, std::strlen(tx), SkTextEncoding::kUTF8, gx + 3, by - 3, tf, fillP(SkColorSetARGB(107, 213, 216, 223)));
     }
   }
   // sections
@@ -850,24 +980,68 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   c->drawLine(0, b.height() - 0.5f, b.width(), b.height() - 0.5f, lineP(0xff0f1113));
 }
 
+// the playhead in every view (task PHL, the web app's phDraw): its line in the chosen look; "logic" also draws the
+// marker in the ruler's time row (a small shield with the follow mode's mark inside)
+void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, float px, float top, float bottom) {
+  const float k = v->pixelScale(), lw = 1 / k + (A->phWidth - 1);
+  if (A->phStyle == "glow") {
+    c->drawRect(SkRect::MakeLTRB(px - 6 - lw / 2, top, px + 6 + lw / 2, bottom), fillP(SkColorSetA(A->phColor, 26)));
+    c->drawRect(SkRect::MakeLTRB(px - 2.5f - lw / 2, top, px + 2.5f + lw / 2, bottom), fillP(SkColorSetA(A->phColor, 51)));
+  }
+  const float w = A->phStyle == "hair" && A->phWidth <= 1 ? (k >= 1.5f ? 3 : 2) / k : lw;  // the web app's crisp 2-3 device pixels
+  c->drawRect(LinePos::line(v, px, w, top, bottom), fillP(A->phColor));
+}
+
 void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
   const float px = LinePos::snap(this, float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
   if (px < -8 || px > bounds().width() + 8) return;
-  // task WLP: the page's playhead pin (grey drop with a dark dot) and its line
-  const float py = kRowA - 2;
-  SkPath pin;
-  pin.addRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(px - 6, py, px + 6, py + 10), 3, 3));
-  SkPath tip;
-  tip.moveTo(px - 6, py + 7);
-  tip.lineTo(px + 6, py + 7);
-  tip.lineTo(px, py + 14);
-  tip.close();
-  SkPaint pp = fillP(0xff9a9da6);
-  c->drawPath(pin, pp);
-  c->drawPath(tip, pp);
-  c->drawCircle(px, py + 5, 1.8f, fillP(0xff15171a));
-  c->drawRect(LinePos::line(this, px, 1.5f, py + 13, bounds().height()), fillP(x.th.ink));
+  if (fS->phStyle != "logic") { drawPlayheadLine(c, this, fS, px, kRowA, bounds().height()); return; }
+  // Logic's marker fills the time bar under the loop bar; the hairline starts in the middle of it
+  const float y = kRowA, mh = kRowB - kRowA, hw = 5.5f, sh = std::round(mh * 0.55f), pt = mh - sh;
+  drawPlayheadLine(c, this, fS, px, y + std::round(mh / 2), bounds().height());
+  SkPath m;
+  m.moveTo(px - hw + 1.5f, y);
+  m.lineTo(px + hw - 1.5f, y);
+  m.quadTo(px + hw, y, px + hw, y + 1.5f);
+  m.lineTo(px + hw, y + sh);
+  m.lineTo(px, y + sh + pt);
+  m.lineTo(px - hw, y + sh);
+  m.lineTo(px - hw, y + 1.5f);
+  m.quadTo(px - hw, y, px - hw + 1.5f, y);
+  m.close();
+  SkPaint f = fillP(SkColorSetARGB(97, 225, 228, 236));
+  f.setAntiAlias(true);
+  c->drawPath(m, f);
+  SkPaint st = lineP(SkColorSetARGB(128, 255, 255, 255), 1);
+  st.setAntiAlias(true);
+  c->drawPath(m, st);
+  // the follow mode's mark (nothing when the view does not follow)
+  if (fS->follow) {
+    SkPaint g = fillP(SkColorSetARGB(217, 10, 12, 16));
+    g.setAntiAlias(true);
+    const std::string& md = fS->followMode;
+    if (md == "center") c->drawCircle(px, y + 4.2f, 1.7f, g);
+    else if (md == "stay") c->drawRect(SkRect::MakeXYWH(px - 0.6f, y + 2, 1.2f, 4.6f), g);
+    else if (md == "page") {
+      SkPaint s2 = lineP(SkColorSetARGB(217, 10, 12, 16), 1.2f);
+      s2.setAntiAlias(true);
+      s2.setStrokeCap(SkPaint::kRound_Cap);
+      SkPath a;
+      a.moveTo(px - 2.2f, y + 2.2f);
+      a.lineTo(px + 0.4f, y + 4.3f);
+      a.lineTo(px - 2.2f, y + 6.4f);
+      c->drawPath(a, s2);
+      c->drawRect(SkRect::MakeXYWH(px + 1.6f, y + 2, 1.1f, 4.6f), g);
+    } else {
+      SkPath a;
+      a.moveTo(px - 1.6f, y + 2);
+      a.lineTo(px + 1.6f, y + 4.3f);
+      a.lineTo(px - 1.6f, y + 6.6f);
+      a.close();
+      c->drawPath(a, g);
+    }
+  }
 }
 
 void ArrRuler::playheadTo(double beat) {
@@ -979,6 +1153,19 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down && hideRect().contains(p.x(), p.y())) { fHide = true; return true; }
   if (fHide) { if (e.kind == PointerEvent::Up) { fHide = false; if (hideRect().contains(p.x(), p.y())) fS->toggleMap(); } return true; }
   if (!fS->fSong) return false;
+  const bool free = e.mods & (kAlt | kShift);
+  // the playhead (task MPH in the web app): grab it within 6 points and drag it; a double-click on it plays from there
+  if (e.kind == PointerEvent::Down && e.button == 0 && std::fabs(p.x() - xOf(fS->fBeat)) < 6) {
+    if (e.clicks >= 2) { fS->play(fS->snapBeat(beatAt(p.x()), free)); return true; }
+    fPhDrag = true;
+    fS->grabPlayhead(beatAt(p.x()), free);
+    return true;
+  }
+  if (fPhDrag) {
+    if (e.kind == PointerEvent::Move) fS->dragPlayhead(beatAt(p.x()), free);
+    if (e.kind == PointerEvent::Up) { fPhDrag = false; fS->dropPlayhead(); }
+    return true;
+  }
   if (e.kind == PointerEvent::Down) fDrag = true;
   if (e.kind == PointerEvent::Up) { fDrag = false; return true; }
   if (fDrag && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Move)) {

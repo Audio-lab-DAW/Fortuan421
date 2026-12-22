@@ -197,3 +197,15 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the
   song plays with the Map shown (`view.mapHide` hides it and the scopes stop).
 - Buttons run app commands through `ArrangeScreen::runCmd` / `cmdOn` (set by AppCore).
+
+## The playhead in the hand (task PHG, the web app's MPH and LGF D)
+
+- Grab: the ruler's marker (6 points), the line over the tracks (7 points; on automation the point wins), the Map
+  overview (6 points). The song pauses while it is held and plays on from where it is let go
+  (`ArrangeScreen::grabPlayhead/dragPlayhead/dropPlayhead`); it snaps to the grid, Shift or Alt = free.
+  A double-click on the Map's playhead plays from there.
+- Right-click on the marker, the line or the Follow button: `followMenu` with the web app's choices. `followMode`
+  center / stay / lead / page / edge, `follow` off, `followResume` (scrolling or zooming while playing pauses follow
+  for 3 s; off = until the next Play), Jump to playhead. Kept in Settings › Arrange (arrange.followMode,
+  arrange.followResume). Every mode but "page" scrolls every frame while playing (a full redraw each frame); "page"
+  stays the default.

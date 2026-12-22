@@ -268,7 +268,7 @@ void installMoreCommands(AppCore& app) {
   C("transport.stop", "Stop", "Transport", "stop pause", [A] { if (A->playing()) A->stop(); });
   C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat", [A] { A->toggleLoop(); },
     [A] { return A->song() && A->song()->loopOn; });
-  C("view.follow", "Follow the playhead", "View", "follow scroll page", [A] { A->follow = !A->follow; }, [A] { return A->follow; });
+  C("view.follow", "Follow the playhead", "View", "follow scroll page", [A] { A->setFollow(!A->follow); }, [A] { return A->follow; });
   C("transport.metronome", "Metronome", "Transport", "click metronome tick", [ap] {
       auto& p = ap->frame().prefs;
       p.set("midi.metronome", Json(!p.flag("midi.metronome")));

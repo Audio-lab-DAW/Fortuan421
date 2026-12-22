@@ -304,9 +304,14 @@ void installMore(AppFrame& f, MoreHooks h) {
   auto apply = [F, h](const std::string& id) {
     if (id == "arrange.snap" && h.snap) h.snap(snapForArrangement(F->prefs.text("arrange.snap")));
     if (id == "arrange.follow" && h.follow) h.follow(F->prefs.flag("arrange.follow"));
+    if ((id == "arrange.phStyle" || id == "arrange.phColor" || id == "arrange.phWidth") && h.playhead)
+      h.playhead(F->prefs.text("arrange.phStyle"), F->prefs.text("arrange.phColor"), std::atof(F->prefs.text("arrange.phWidth").c_str()));
+    if ((id == "arrange.followMode" || id == "arrange.followResume") && h.followHow) h.followHow(F->prefs.text("arrange.followMode"), F->prefs.flag("arrange.followResume"));
   };
   apply("arrange.snap");
   apply("arrange.follow");
+  apply("arrange.followMode");
+  apply("arrange.phStyle");
   f.prefs.observe(apply);
   f.cmds.install(f.window());
 }

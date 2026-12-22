@@ -49,12 +49,15 @@ struct TestHost : Host {
 };
 }  // namespace
 
+static float gScale = 1;
+
 int main(int argc, char** argv) {
   std::string out = "arrange-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--song") songPath = argv[i + 1];
+    else if (a == "--scale") gScale = std::atof(argv[i + 1]);  // 2 = retina pictures (some pixel checks assume 1)
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out + "/state");
@@ -63,7 +66,7 @@ int main(int argc, char** argv) {
   host.dir = out + "/state";
   const int W = 1440, H = 900;
   AppCore app(host, 0, false);
-  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(int(W * gScale), int(H * gScale), SkColorSpace::MakeSRGB()));
   double now = 0;
   using clk = std::chrono::steady_clock;
   std::vector<double> playMs, playShare;
@@ -72,7 +75,7 @@ int main(int argc, char** argv) {
     now += dt;
     if (!app.needsFrame(now)) return false;
     auto t0 = clk::now();
-    app.draw(surf->getCanvas(), W, H, 1, now);
+    app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now);
     double ms = std::chrono::duration<double, std::milli>(clk::now() - t0).count();
     app.frameDone({ms, -1, dt * 1000});
     if (recording) { playMs.push_back(ms); playShare.push_back(app.ui().stats().dirtyShare); }
@@ -80,7 +83,7 @@ int main(int argc, char** argv) {
   };
   auto settle = [&](double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); };
   auto shot = [&](const std::string& name) {
-    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
     SkPixmap pm;
     surf->peekPixels(&pm);
     SkFILEWStream f((out + "/" + name + ".png").c_str());
@@ -90,7 +93,7 @@ int main(int argc, char** argv) {
     double best = 1e9;
     for (int i = 0; i < n; ++i) {
       auto t0 = clk::now();
-      app.draw(surf->getCanvas(), W, H, 1, now, true);
+      app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
       best = std::min(best, std::chrono::duration<double, std::milli>(clk::now() - t0).count());
     }
     return best;
@@ -156,7 +159,7 @@ int main(int argc, char** argv) {
       now += 1 / 60.0;
       if (!app.needsFrame(now)) continue;
       ++asked;
-      if (app.prepare(W, H, 1, now)) { ++shown; app.draw(surf->getCanvas(), W, H, 1, now); }
+      if (app.prepare(int(W * gScale), int(H * gScale), gScale, now)) { ++shown; app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now); }
     }
     check(asked == 20 && shown == 0, "waiting for a wake presents nothing (" + std::to_string(shown) + " of " + std::to_string(asked) + ")");
     settle(1);
@@ -203,7 +206,7 @@ int main(int argc, char** argv) {
     check(app.ui().stats().framesBlitOnly > blit0 + 5, "frames where only the playhead moved repaint nothing (" +
           std::to_string(app.ui().stats().framesBlitOnly - blit0) + " of 60)");
     auto part = pixels();
-    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
     std::string d = diff(part, pixels());
     check(d.empty(), "after playing, the ruler and the tracks equal a full redraw " + d);
     const SkRect t = A->timeline()->winRect();
@@ -220,7 +223,7 @@ int main(int argc, char** argv) {
     settle(0.6);
     const SkRect mr = A->mixer()->winRect();
     part = pixels();
-    app.draw(surf->getCanvas(), W, H, 1, now, true);
+    app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
     d = diff(part, pixels());
     check(d.empty(), "with the Mixer open too " + d);
     const int px = (int)std::lround(t.left() + A->timeline()->xOf(A->beatNow()));
@@ -378,6 +381,54 @@ int main(int argc, char** argv) {
   app.pointer({PointerEvent::Up, rr.left() + 200, rr.centerY(), 0, 1, 0});
   frame();
   check(std::fabs(A->cursor() - 100) < 1.5, "a click on the ruler sets the play position (" + std::to_string(A->cursor()) + ")");
+  {  // the playhead's marker can be grabbed and dragged (it sits in the time row, over the loop strip)
+    const double la = S->loopA, lb = S->loopB, b0 = A->cursor();
+    const float px = rr.left() + float((b0 - A->view().x0) * A->view().ppb), py = rr.top() + 19;  // the time row (kRowA..kRowB)
+    app.pointer({PointerEvent::Move, px + 2, py});
+    app.pointer({PointerEvent::Down, px + 2, py, 0, 1, 0});
+    app.pointer({PointerEvent::Move, px + 102, py, 0, 1, kShift});
+    app.pointer({PointerEvent::Up, px + 102, py, 0, 1, kShift});
+    frame();
+    const double want = b0 + 100 / A->view().ppb;
+    check(std::fabs(A->cursor() - want) < 1.01, "the playhead is dragged in the ruler (" + std::to_string(A->cursor()) + ", want " + std::to_string(want) + ")");
+    check(S->loopA == la && S->loopB == lb, "dragging the playhead leaves the loop alone");
+    A->locate(b0);
+  }
+  {  // follow: "Keep centred" holds the playhead in the middle; scrolling pauses it for 3 s; the menu opens on a right-click
+    const auto mode0 = A->followMode;
+    A->setFollow(true, "center");
+    const double ppb0 = A->view().ppb;
+    A->view().ppb = 8;
+    A->viewChanged();
+    A->play(200);
+    settle(0.5);
+    const float w = A->timelineWidth(), x = float((A->beatNow() - A->view().x0) * A->view().ppb);
+    check(std::fabs(x - w / 2) < 30, "Keep centred keeps the playhead in the middle (" + std::to_string(x) + " of " + std::to_string(w) + ")");
+    A->scrollBy(-40, 0);
+    const double x0 = A->view().x0;
+    settle(1.0);
+    check(std::fabs(A->view().x0 - x0) < 1e-9, "after you scroll, the view waits before it follows again");
+    settle(2.5);
+    check(std::fabs(A->view().x0 - x0) > 1, "3 s later it follows again");
+    A->setFollow(true, "lead");
+    settle(0.3);
+    const float xl = float((A->beatNow() - A->view().x0) * A->view().ppb);
+    check(std::fabs(xl - w / 4) < 30, "Look ahead keeps the playhead a quarter in");
+    A->stop();
+    frame();
+    const size_t layers = A->window()->layers().size();
+    const float px = rr.left() + float((A->beatNow() - A->view().x0) * A->view().ppb);
+    app.pointer({PointerEvent::Move, px, rr.top() + 19});
+    app.pointer({PointerEvent::Down, px, rr.top() + 19, 1, 1, 0});
+    app.pointer({PointerEvent::Up, px, rr.top() + 19, 1, 1, 0});
+    frame();
+    check(A->window()->layers().size() == layers + 1, "a right-click on the playhead opens the follow menu");
+    app.key({true, false, Key::Escape, 0});
+    frame();
+    A->setFollow(true, mode0);
+    A->view().ppb = ppb0;
+    A->viewChanged();
+  }
   // loop
   app.key({true, false, Key::L, 0});
   check(S->loopOn && S->loopB > S->loopA, "L turns the loop on");
@@ -473,6 +524,7 @@ int main(int argc, char** argv) {
   // Alt-drag copies
   { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
   A->select({}, false);
+  A->locate(400);  // the playhead away from the clip (its line can be grabbed in the tracks)
   drag(cr.centerX(), cr.centerY(), cr.centerX() + 64 * 8, cr.centerY(), 0, kAlt);
   check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->start - 64) < 1e-9, "Alt-drag leaves a copy and moves the clip");
   app.key({true, false, Key::Z, kPrimary});
@@ -597,8 +649,39 @@ int main(int argc, char** argv) {
   A->edited(false);
   // loop drawing in the ruler's loop strip
   SkRect rw = A->ruler()->winRect();
+  A->locate(100);  // the playhead away from where the loop is drawn (its marker can be grabbed)
+  S->setLoop(false, 0, 0);  // no loop yet: a sideways drag anywhere on the ruler draws one
   drag(rw.left() + 16 * 8, rw.top() + 21, rw.left() + 48 * 8 + 2, rw.top() + 21);
-  check(S->loopOn && std::fabs(S->loopA - 16) < 1e-9 && std::fabs(S->loopB - 48) < 0.3, "dragging in the loop strip draws the loop (" + std::to_string(S->loopA) + ".." + std::to_string(S->loopB) + ")");
+  check(S->loopOn && std::fabs(S->loopA - 16) < 1e-9 && std::fabs(S->loopB - 48) < 0.3, "dragging on the ruler draws the loop (" + std::to_string(S->loopA) + ".." + std::to_string(S->loopB) + ")");
+  {  // the web app's ruler gestures (task LPD / LGL)
+    drag(rw.left() + 48 * 8 - 2, rw.top() + 20, rw.left() + 64 * 8, rw.top() + 20);
+    check(std::fabs(S->loopB - 64) < 0.3 && std::fabs(S->loopA - 16) < 1e-9, "the loop's end edge can be dragged (" + std::to_string(S->loopB) + ")");
+    drag(rw.left() + 32 * 8, rw.top() + 6, rw.left() + 40 * 8, rw.top() + 6);
+    check(std::fabs(S->loopA - 24) < 0.3 && std::fabs(S->loopB - 72) < 0.3, "dragging the loop band moves the whole loop (" + std::to_string(S->loopA) + ".." + std::to_string(S->loopB) + ")");
+    press(rw.left() + 40 * 8, rw.top() + 6);
+    release(rw.left() + 40 * 8, rw.top() + 6);
+    check(!S->loopOn && S->loopB > S->loopA, "a click on the loop band turns looping off");
+    press(rw.left() + 40 * 8, rw.top() + 6);
+    release(rw.left() + 40 * 8, rw.top() + 6);
+    check(S->loopOn, "and on again");
+    const double ppb0 = A->view().ppb;
+    drag(rw.left() + 300, rw.top() + 20, rw.left() + 300, rw.top() + 60);
+    check(A->view().ppb > ppb0 * 1.3, "dragging down on the ruler zooms in (" + std::to_string(A->view().ppb) + ")");
+    A->view().ppb = ppb0;
+    A->viewChanged();
+    frame();
+    shot("ruler-loop");
+    app.pointer({PointerEvent::Move, rw.left() + 40 * 8, rw.top() + 6});
+    app.pointer({PointerEvent::Down, rw.left() + 40 * 8, rw.top() + 6, 1, 1, 0});
+    app.pointer({PointerEvent::Up, rw.left() + 40 * 8, rw.top() + 6, 1, 1, 0});
+    check(!S->loopOn && S->loopB > S->loopA, "a right-click on the band turns the loop off");
+    app.pointer({PointerEvent::Down, rw.left() + 40 * 8, rw.top() + 6, 1, 1, 0});
+    app.pointer({PointerEvent::Up, rw.left() + 40 * 8, rw.top() + 6, 1, 1, 0});
+    check(!(S->loopB > S->loopA), "a second right-click removes it");
+    S->setLoop(true, 16, 48);
+    A->engine().setLoop(true, 16, 48);
+    frame();
+  }
   // ================================================================ stage 7b: shapes, editor, Touch/Latch, warp modes, clip bar
   {
     A->view().x0 = 0;
