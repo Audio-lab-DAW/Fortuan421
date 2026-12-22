@@ -275,6 +275,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void setGridStyle(bool dock, const std::string& id);  // the grid in the loop dock / after the song end
   std::function<void(const char* key, const std::string& value)> onPref;  // set by AppCore: writes a setting
   void toSlot(const std::string& clipId);   // copy a song clip into the Clips view (first free scene of its track)
+  void toLive(const std::string& clipId);   // copy it (or the selected clips) onto the Live page
   void toDock(const std::string& clipId);   // park a copy in the loop dock
   song::Launcher& launcher() { return fLaunch; }
   ClipsView* clipsView() const { return fClipsV; }
@@ -302,7 +303,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<std::string> hSelClips() override { return {sel.begin(), sel.end()}; }
   void hCommand(const std::string& id) override { if (runCmd) runCmd(id); }
   bool hCommandOn(const std::string& id) override { return cmdOn && cmdOn(id); }
-  void hEngineLoop(bool on, double a, double b) override { fEngine->setLoop(on, a, b); if (playing()) fEngine->play(std::clamp(fBeat, a, b - 0.001)); }
+  void hLiveChanged() override;
   void hRestoreLoop() override { if (fSong) fEngine->setLoop(fSong->loopOn && !fLaunch.only(), fSong->loopA, fSong->loopB); }  // clip-only play never jumps
   void playButton();                                   // Play while only the dock's loops play: the song, from where it was
   void hPlayFrom(double beat) override { play(beat); }
@@ -343,6 +344,12 @@ class ArrangeScreen : public View, public ClipsHost {
   LiveView* fLive = nullptr;
   Button *fModeBtn[3] = {nullptr, nullptr, nullptr}, *fDockBtn = nullptr, *fLatBtn = nullptr;
   void layoutMode();
+  // the Live page in the timeline (live_page.cpp)
+  void syncLive();     // the tracks hold the page's clips exactly while Live is shown
+  void liveFit();      // the page fills the width (until you zoom)
+  void clampLive();
+  bool fInLive = false, fLiveFit = false;
+  struct { double x0 = 0, ppb = 12, cursor = 0; } fSongView;  // the song's view, back when Live closes
   std::vector<fm::Value> fClipboard;
   std::vector<int> fClipboardRows;
   void updateLiveValues(double beat, bool numbers = true);  // numbers: the headers show the new values now
@@ -416,6 +423,12 @@ class ArrTimeline : public View {
  private:
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
   void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
+  struct Pads { double beats; int count; };                 // one Live pad, and how many the page has
+  Pads livePads() const;
+  bool padsShown() const;
+  void paintLiveUnder(SkCanvas* c, const Ctx& x);           // live_page.cpp
+  void paintLiveEnd(SkCanvas* c, const Ctx& x);
+  void paintLivePlaying(SkCanvas* c, const Ctx& x);
   void drawLane(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h, double b0, double b1);
   bool lanePointer(const PointerEvent& e, SkPoint p, const ArrHit& h);
   float laneY(double v, float top, float h) const { return top + 4 + float(1 - v) * (h - 8); }

@@ -87,6 +87,7 @@ void LoopDock::dataChanged() {
 
 double LoopDock::openBeat() const { return start() - std::max(3.0, 54 / fS->view().ppb); }
 double LoopDock::minBeat() const {
+  if (fS->song() && fS->song()->liveOn) return 0;  // the docks belong to the song
   const double base = -openBeat();
   double sum = 0, far = 0;
   if (song::Song* S = fS->song())
@@ -97,6 +98,7 @@ double LoopDock::minBeat() const {
   return -std::min(2 * base, std::max({base, far, base * 0.4 + sum}));
 }
 float LoopDock::topRoom() const {
+  if (fS->song() && fS->song()->liveOn) return 0;
   double top = 150;
   if (song::Song* S = fS->song()) for (const auto& p : S->shelf) if (p.placed) top = std::max(top, p.yo + 12);
   return (float)top;
@@ -216,7 +218,7 @@ void LoopDock::paintGrid(SkCanvas* c, const Ctx& x) {
   song::Song* S = fS->song();
   const SkRect clip = c->getLocalClipBounds();
   const double ppb = fS->view().ppb, b0 = beatAt(std::max(0.f, clip.left())), b1 = beatAt(clip.right());
-  const double end = S ? std::max(S->endBeat, S->loopOn ? S->loopB : 0.0) : 1e12;
+  const double end = S && !S->liveOn ? std::max(S->endBeat, S->loopOn ? S->loopB : 0.0) : 1e12;
   const bool plain = fS->latency == 2;  // Latency on: both sides stay empty
   const std::string right = plain ? "none" : gridR;
   // the song's own grid, carried on past the end over 5 bars with "Fade out"

@@ -98,6 +98,12 @@ public:
         root_ = std::move(root); undo_.clear(); redo_.clear(); bytes_ = 0; seq_++;
         notify(Cause::Load, before, root_, {});
     }
+    // the same song seen another way (Live page shown or left): a new root without an undo step, the history stays
+    void restate(Value root) {
+        Value before = root_;
+        root_ = std::move(root); seq_++; amendable_ = false;
+        notify(Cause::Load, before, root_, {});
+    }
     const Value& root() const { return root_; }
     uint64_t seq() const { return seq_; }
 

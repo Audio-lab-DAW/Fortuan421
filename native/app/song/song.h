@@ -143,6 +143,13 @@ struct Session {
   bool anyDock() const { for (auto& s : scenes) if (isDock(s)) return true; return false; }
 };
 
+// one Live page: a looping mini arrangement with its own clips
+struct LivePage {
+  std::string id, name;
+  int bars = 8;
+  std::string title() const { return name.empty() ? id : name; }
+};
+
 // one parked clip: b = beat of its left edge (negative), yo = points from the first track's top up to the clip's top
 struct Parked {
   std::string id, track;        // track = where it came from (its colour, and what plays it when you listen)
@@ -172,6 +179,9 @@ class Song {
   std::unordered_map<std::string, std::string> pautoL;     // their labels
   std::vector<ArchEntry> arch;
   Session ses;
+  std::vector<LivePage> livePages{{"A", "", 8}};  // the Live pages (S.live), never empty
+  int liveCur = 0;
+  bool liveOn = false;                           // the tracks hold the Live page's clips, the song's wait
   std::vector<Parked> shelf;                     // the clip dock (S.shelf)
   uint64_t version = 0;                          // grows with every change (screens compare it)
   const std::string& fileBytes() const { return fFile.bytes; }
@@ -253,6 +263,16 @@ class Song {
   bool dockMove(const std::string& track, const std::string& scene, const std::string& toTrack);  // a loop to another track's dock
   bool emptyDock();                                           // every loop out of the dock
   bool loopToSong(const std::string& track, const std::string& scene, const std::string& toTrack, double at);  // a copy, on top
+  // the Live pages (song/live.cpp). Showing, leaving and switching pages are no undo steps, the rest are
+  double liveBeats() const { return livePages[liveCur].bars * 4.0; }
+  void showLive(bool on);
+  void setLivePage(int i);
+  bool addLivePage();                       // and goes to it
+  bool removeLivePage();                    // the shown one
+  void renameLivePage(const std::string& name);
+  bool setLiveBars(int bars);               // 1..64
+  bool doubleLivePage();                    // twice as long, the clips copied into the new half
+  int copyToLive(const std::vector<std::string>& clipIds, bool* past = nullptr);  // copies of song clips; past = some run over the page end
   // the clip dock (S.shelf): parked copies above the first track, left of the song start; never played with the song
   std::string parkClip(const std::string& clipId, double b, double yo, bool copy);  // out of the song (or a copy); returns its id
   std::string parkLoop(const std::string& track, const std::string& scene, double b, double yo);  // a copy of a dock loop
@@ -403,6 +423,10 @@ class Song {
 
  private:
   void rebuild();
+  void readLive();
+  void restate(const fm::Value& root);
+  static fm::Value songView(const fm::Value& root);      // the song's clips on the tracks, whatever was shown
+  static fm::Value cutAtPageEnd(const fm::Value& root);  // what plays of a shown Live page
   void commitRoot(const fm::Value& R, const char* label);
   bool fAmend = false;
   std::string fLabel;

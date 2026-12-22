@@ -375,7 +375,7 @@ void installMoreCommands(AppCore& app) {
     if (hi <= lo) { a->window()->notify("Select clips to loop", 0); return; }
     s->setLoop(true, lo, hi);
     a->edited(false);
-    a->engine().setLoop(true, lo, hi);
+    a->hRestoreLoop();
   });
   C("loop.sel", "Loop the selected clips", "Transport", "loop selection clips", loopSel);
   C("time.loop", "Loop the selected range or clips", "Transport", "loop range", loopSel);

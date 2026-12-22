@@ -384,7 +384,7 @@ bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
     if (fEnd) z = std::max(a + 4, fB0 + bars * 4); else a = std::clamp(fB0 + bars * 4, 0.0, z - 4);
     if (a != S->loopA || z != S->loopB) {
       S->setLoop(S->loopOn, a, z, true);
-      fS->engine().setLoop(S->loopOn, a, z);
+      fS->hRestoreLoop();
       invalidate();
       fS->timeline()->invalidate();
       fS->ruler()->invalidate();

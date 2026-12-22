@@ -26,6 +26,9 @@ namespace fn::ui {
 ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std::move(engine)) {
   grow();
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)
+  fLive = add<LiveView>(this);  // the Live page's bar, over the timeline while Live is shown
+  fLive->setHidden(true);
+  fLive->onLook = [this] { fTimeline->invalidate(); if (onPref) onPref("live.pads", fLive->pads ? "on" : "off"); };
   // ---- body: headers | ruler + timeline
   View* body = add<View>();
   body->row().grow();
@@ -50,8 +53,6 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fTimeline = right->add<ArrTimeline>(this);
   fClipsV = body->add<ClipsView>(this);
   fClipsV->setHidden(true);
-  fLive = body->add<LiveView>(this);
-  fLive->setHidden(true);
   fPiano = add<PianoRoll>(this);
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   fWarpBar = add<WarpBar>(this);  // task WLP: the warp view's round bar under the clip
@@ -198,6 +199,8 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fV.ppb = std::clamp(w / std::min(fSong->endBeat + 8, 256.0), 2.0, 60.0);
   fCursor = fBeat = 0;
   sel.clear();
+  fInLive = false;
+  syncLive();
   selTrack = 0;
   fTimeline->dropPictures();
   fName->setText(fSong->name);
@@ -216,7 +219,7 @@ void ArrangeScreen::songChanged(bool reload) {
   fLaunch.refresh(!reload);               // launched tracks go on with their clips, edited or not
   fClipsV->refresh();
   dock()->dataChanged();
-  fLive->pads()->invalidate();
+  fLive->refresh();
   if (fPiano) fPiano->songChanged();
   updateChordRow();
   refreshButtons();
@@ -243,7 +246,7 @@ void ArrangeScreen::reloadEngine() {
   fEngine->load(scene, fWorkDir, [this](bool ok, std::string res) {
     stats.loadOk = ok;
     stats.lastLoad = res;
-    if (fSong) { hRestoreLoop(); if (fLaunch.sent != fSentAtLoad) fLaunch.resend(); pushAuto(true); if (fMode == Mode::Live) fLive->activate(); }
+    if (fSong) { hRestoreLoop(); if (fLaunch.sent != fSentAtLoad) fLaunch.resend(); pushAuto(true); }
     fStatus->setText(ok ? fEngine->name() + (fEngine->hasSound() ? ": ready" : "") : "Sound: " + res.substr(0, 120));
     if (!ok && window()) window()->notify("421Thalamus could not load the song: " + res.substr(0, 200), 3);
     if (fReloadAgain) { fReloadAgain = false; reloadEngine(); }
@@ -258,6 +261,7 @@ void ArrangeScreen::viewChanged() {
   // left of the song start is the loop dock, above it the clip dock (the space above the tracks belongs to it)
   fV.x0 = std::clamp(fV.x0, fSong ? dock()->minBeat() : 0.0, std::max(0.0, (fSong ? fSong->endBeat : 64) + 64 - timelineWidth() / fV.ppb));
   fV.y0 = std::clamp(fV.y0, fSong ? -dock()->topRoom() : 0.f, maxY);
+  if (fSong && fSong->liveOn) clampLive();
   if (const bool on = fV.x0 < -1e-6; on != fDockOn) { fDockOn = on; fDockBtn->setOn(on); }
   fTimeline->invalidate();
   fRuler->invalidate();
@@ -287,6 +291,7 @@ void ArrangeScreen::zoomAt(double f, float x) {
   double b = fV.x0 + x / fV.ppb;
   const bool inSong = fV.x0 >= 0;
   fV.ppb = std::clamp(fV.ppb * f, 0.5, 400.0);
+  fLiveFit = false;
   fV.x0 = b - x / fV.ppb;
   if (inSong) fV.x0 = std::max(0.0, fV.x0);  // zooming out never slides into the loop dock
   viewChanged();
@@ -306,6 +311,7 @@ void ArrangeScreen::togglePlay() { playing() ? stop() : play(fCursor); }
 void ArrangeScreen::play(double beat) {
   if (!fSong) return;
   const bool was = playing();
+  if (fSong->liveOn && beat >= fSong->liveBeats()) beat = 0;
   syncLiveTracks();
   if (!was && fMode == Mode::Clips) clipOnly();   // the song's own clips stay quiet
   const double cin = !was && countIn ? countIn() : 0;  // task NGP6: the count-in (ms of head start; 0 = none)
@@ -353,6 +359,7 @@ void ArrangeScreen::stop() {
   }
   fPlayBtn->setOn(false);
   fPlayBtn->setText("▶ Play");
+  if (fSong && fSong->liveOn) fLive->beatTo(fBeat, false);  // a waiting page length goes in now
   frameStateChanged();
   wake();
 }
@@ -364,6 +371,7 @@ void ArrangeScreen::locate(double b) {
 }
 void ArrangeScreen::toggleLoop() {
   if (!fSong) return;
+  if (fSong->liveOn) { hNotify("The Live page always loops. Choose its length in the bar above the tracks.", 0); return; }
   double a = fSong->loopA, b = fSong->loopB;
   if (!(b > a)) { a = std::floor(fCursor / 4) * 4; b = a + 16; }
   fSong->setLoop(!fSong->loopOn, a, b);
@@ -422,7 +430,7 @@ bool ArrangeScreen::tick(double now) {
     if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
     // follow, page by page: one full redraw per page instead of a scroll every frame
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
-    if (pl && follow && !only && (x > w * 0.92f || x < 0)) {
+    if (pl && follow && !only && !fSong->liveOn && (x > w * 0.92f || x < 0)) {
       fV.x0 = std::max(0.0, b - w * 0.04 / fV.ppb);
       ++stats.follows;
       viewChanged();
@@ -595,6 +603,7 @@ sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, co
 }
 
 void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
+  fS->liveFit();  // the window got another width
   useOverlay();
   c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const Theme& th = x.th;
@@ -621,6 +630,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     textAt(c, x, "Open a song: File > Open, drop a .421 here, or Cmd/Ctrl+O", 24, 40, 14, th.mut);
     return;
   }
+  if (S->liveOn) paintLiveUnder(c, x);
   // clips, then each track's lanes
   clipsDrawn = 0;
   for (size_t i = 0; i < S->tracks.size(); ++i) {
@@ -656,7 +666,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       drawLane(c, x, (int)i, (int)l, ly, v.laneH, b0, b1);
     }
   }
-  dock.paint(c, x);
+  if (S->liveOn) paintLiveEnd(c, x); else dock.paint(c, x);
   // task WLP2: the Master lane: the loudness map (one bar per beat from the master's peaks while the song played)
   {
     float my = fS->masterTop() - v.y0 + 30, mh = v.masterH - 30;  // under the add-track row
@@ -696,7 +706,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
 
 void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
-  dock.paintOverlay(c);
+  if (fS->fSong->liveOn) paintLivePlaying(c, x); else dock.paintOverlay(c);
   const float px = LinePos::snap(this, xOf(fS->fBeat));
   if (px < -4 || px > bounds().width() + 4) return;
   c->drawRect(LinePos::line(this, px, 1.5f, 0, bounds().height()), fillP(x.th.ink));

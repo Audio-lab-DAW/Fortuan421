@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <utility>
 
 #include "arrange/draw_util.h"
 #include "include/core/SkCanvas.h"
@@ -653,109 +654,145 @@ void ClipsView::refresh() {
 
 // ================================================================================================== Live view
 
-int LivePads::column(double beat) const {
-  if (beat < pageStart() || beat >= pageEnd()) return -1;
-  return std::clamp(int((beat - pageStart()) / (pageEnd() - pageStart()) * 8), 0, 7);
-}
-bool LivePads::hasContent(int track, int pad) const {
-  song::Song* S = fH->hSong();
-  if (!S || track < 0 || track >= (int)S->tracks.size()) return false;
-  double a = pageStart() + pad * (pageEnd() - pageStart()) / 8, b = a + (pageEnd() - pageStart()) / 8;
-  for (const song::Clip& k : S->tracks[track].clips)
-    if (!k.mute && k.start < b - 1e-9 && k.start + k.len > a + 1e-9) return true;
-  return false;
-}
-
-void LivePads::paint(SkCanvas* c, const Ctx& x) {
-  c->clipRect(bounds());
-  const Theme& th = x.th;
-  c->drawRect(bounds(), fillP(th.bg));
-  textAt(c, x, "Live", bounds().width() / 2 - 40, 58, 44, withAlpha(th.ink, 0.07f), false, true);
-  song::Song* S = fH->hSong();
-  if (!S) return;
-  const float nameW = 170, top = 74, rh = 36, gap = 5;
-  const float pw = std::max(10.f, (bounds().width() - nameW - 24 - 7 * gap) / 8);
-  const int col = column(fH->hBeat());
-  float y = top - oy;
-  for (size_t ti = 0; ti < S->tracks.size(); ++ti) {
-    const song::Track& t = S->tracks[ti];
-    if (t.bus) continue;
-    if (y + rh >= top - 2 && y < bounds().height()) {
-      c->drawRect(SkRect::MakeXYWH(12, y + 4, 4, rh - 8), fillP(t.color));
-      textAt(c, x, t.name, 24, y + rh / 2 + 4, 12, th.ink, false, true);
-      for (int j = 0; j < 8; ++j) {
-        SkRect pr = SkRect::MakeXYWH(nameW + j * (pw + gap), y + 2, pw, rh - 4);
-        const bool has = hasContent((int)ti, j), now = j == col && fH->hPlaying();
-        float a = has ? (now ? 1.0f : 0.3f) : (now ? 0.22f : 0.07f);
-        roundRect(c, pr, 4, fillP(withAlpha(has ? t.color : th.ink, a)));
-      }
-    }
-    y += rh;
-  }
-}
-bool LivePads::scroll(const ScrollEvent& e, SkPoint) { oy = std::max(0.f, oy - e.dy); invalidate(); return true; }
-void LivePads::beatTo(double beat) {
-  int col = fH->hPlaying() ? column(beat) : -1;
-  if (col == fLastCol) return;
-  fLastCol = col;
-  invalidate();  // 8 pads per track change brightness; the whole view is small
-}
-
 LiveView::LiveView(ClipsHost* h) : fH(h) {
-  grow();
   View* bar = add<Box>(Box::Chrome);
   bar->row().alignItems(1).padding(4, 10).gap(6);
   bar->height(38);
   bar->add<Label>("Page length (bars)", 1, Label::Mut);
-  for (int b : {1, 2, 4, 8, 16, 32}) {
-    Button* bt = bar->add<Button>(std::to_string(b), [this, b] { setBars(b, fH->hBeat(), fH->hPlaying()); });
+  fHalf = bar->add<Button>("÷2", [this] { stepBars(false); });
+  fHalf->tip = "Half as long (at the end of the pass while playing)";
+  for (int b : {1, 2, 4, 8, 16, 32, 3, 6}) {
+    Button* bt = bar->add<Button>(std::to_string(b), [this, b] { setBars(b); });
     bt->tip = "Loop this many bars; while playing the change waits for the pass end";
-    fLen.push_back(bt);
+    fLen.push_back({b, bt});
   }
+  fTwice = bar->add<Button>("×2", [this] { stepBars(true); });
+  fTwice->tip = "Twice as long, the new bars are empty. Right-click: copy the clips into the new half";
+  fTwice->onRightClick = [this] {
+    if (!fH->hWindow() || !fH->hSong()) return;
+    MenuItem d;
+    d.label = "Double page (copy its clips into the new half)";
+    d.disabled = fH->hSong()->livePages[fH->hSong()->liveCur].bars * 2 > 64;
+    d.run = [this] { doublePage(); };
+    openMenu(*fH->hWindow(), {d}, SkPoint{fTwice->winRect().left(), fTwice->winRect().bottom() + 2});
+  };
+  fNext = bar->add<Label>("", 1, Label::Mut);
+  fNext->width(96);  // the buttons beside it stay where they are
   bar->add<View>()->width(14);
   bar->add<Button>("◀", [this] { movePage(-1); })->tip = "Previous page";
-  fPageLbl = bar->add<Label>("A", 3, Label::Ink, 600);
-  bar->add<Button>("▶", [this] { movePage(1); })->tip = "Next page";
-  fPads = add<LivePads>(h);
-  fPads->bars = 4;
-  for (size_t i = 0; i < fLen.size(); ++i) fLen[i]->setOn(i == 2);
+  fPage = bar->add<Button>("A", [this] { pageMenu(); });
+  fPage->onRightClick = [this] { pageMenu(); };
+  fPage->tip = "The Live page: choose, add, rename or remove pages";
+  bar->add<Button>("▶", [this] { movePage(1); })->tip = "Next page; after the last one a new page";
+  bar->add<View>()->width(14);
+  fPadsBtn = bar->add<Button>("Pads", [this] { pads = !pads; refresh(); if (onLook) onLook(); });
+  fPadsBtn->tip = "8 pads per track, like steps on the Push. Off: the plain timeline for fine placing";
 }
 
-void LiveView::applyLoop() {
-  if (!fOn) return;
-  fH->hEngineLoop(true, fPads->pageStart(), fPads->pageEnd());
-  fPads->invalidate();
+int LiveView::now() const {
+  const song::Song* S = fH->hSong();
+  return nextBars ? nextBars : S ? S->livePages[S->liveCur].bars : 8;
 }
-void LiveView::setBars(int b, double beatNow, bool playing) {
-  if (b == fPads->bars && !fPads->pending) return;
-  if (playing && fOn) { fPads->pending = b; }
-  else {
-    double start = fPads->pageStart();
-    fPads->bars = b;
-    fPads->page = std::max(0, (int)std::floor(start / (b * 4.0) + 1e-9));
-    fPads->pending = 0;
-    applyLoop();
-  }
-  for (size_t i = 0; i < fLen.size(); ++i) fLen[i]->setOn((int)std::lround(std::pow(2, i)) == (fPads->pending ? fPads->pending : fPads->bars));
-  (void)beatNow;
+
+static int stepped(int n, bool up) {
+  if (up) return n * 2 <= 64 ? n * 2 : n;
+  return n % 2 == 0 ? n / 2 : n;
 }
+
+void LiveView::refresh() {
+  const song::Song* S = fH->hSong();
+  if (!S) return;
+  const int n = now();
+  bool listed = false;
+  for (auto& [b, bt] : fLen) { bt->setOn(b == n); listed |= b == n; }
+  fHalf->setEnabled(stepped(n, false) != n);
+  fTwice->setEnabled(stepped(n, true) != n);
+  fNext->setText(nextPage >= 0 && nextPage < (int)S->livePages.size() ? "next: page " + S->livePages[nextPage].title()
+                 : nextBars ? "next: " + std::to_string(nextBars) : listed ? "" : std::to_string(n) + " bars");
+  fPage->setText(S->livePages[S->liveCur].title());
+  fPadsBtn->setOn(pads);
+}
+
+void LiveView::setBars(int b) {
+  song::Song* S = fH->hSong();
+  if (!S || b < 1 || b > 64) return;
+  nextBars = b == S->livePages[S->liveCur].bars ? 0 : b;
+  if (!fH->hPlaying()) apply(); else if (onLook) onLook();
+  refresh();
+}
+void LiveView::stepBars(bool up) { setBars(stepped(now(), up)); }
+
 void LiveView::movePage(int d) {
-  fPads->page = std::max(0, std::min(25, fPads->page + d));
-  fPageLbl->setText(std::string(1, char('A' + fPads->page)));
-  applyLoop();
-}
-void LiveView::activate() { fOn = true; applyLoop(); }
-void LiveView::deactivate() { fOn = false; fPads->pending = 0; fH->hRestoreLoop(); }
-void LiveView::beatTo(double beat, bool playing) {
-  if (!fOn) return;
-  // the pass end: the playhead wrapped (or reached the page end) and a new length waits
-  if (fPads->pending && playing && (beat < fLast - 0.01 || beat >= fPads->pageEnd())) {
-    int b = fPads->pending;
-    fPads->pending = 0;
-    setBars(b, beat, false);
+  song::Song* S = fH->hSong();
+  if (!S) return;
+  const int at = (nextPage >= 0 ? nextPage : S->liveCur) + d;
+  if (at < 0) return;
+  if (at >= (int)S->livePages.size()) {
+    bool any = false;
+    for (const song::Track& t : S->tracks) any |= !t.clips.empty();
+    if (fH->hPlaying()) fH->hNotify("A new page can be added while stopped", 0);
+    else if (!any) fH->hNotify("This page is still empty: put clips on it first", 0);
+    else if (S->addLivePage()) fH->hLiveChanged();
+    return;
   }
+  nextPage = at == S->liveCur ? -1 : at;
+  if (!fH->hPlaying()) apply(); else if (onLook) onLook();
+  refresh();
+}
+
+void LiveView::doublePage() {
+  song::Song* S = fH->hSong();
+  if (!S) return;
+  if (fH->hPlaying()) { fH->hNotify("Double page works while stopped", 0); return; }
+  if (S->doubleLivePage()) fH->hLiveChanged();
+}
+
+void LiveView::apply() {
+  song::Song* S = fH->hSong();
+  const int b = std::exchange(nextBars, 0), p = std::exchange(nextPage, -1);
+  if (!S || (!b && p < 0)) return;
+  bool changed = b && S->setLiveBars(b);
+  if (p >= 0 && p != S->liveCur && p < (int)S->livePages.size()) { S->setLivePage(p); changed = true; }
+  if (changed) fH->hLiveChanged();
+  refresh();
+}
+
+void LiveView::pageMenu() {
+  song::Song* S = fH->hSong();
+  if (!S || !fH->hWindow()) return;
+  std::vector<MenuItem> m;
+  for (int i = 0; i < (int)S->livePages.size(); ++i) {
+    MenuItem it;
+    it.label = "Page " + S->livePages[i].title();
+    it.check = true;
+    it.checked = i == S->liveCur;
+    it.run = [this, i] { if (song::Song* s = fH->hSong()) movePage(i - (nextPage >= 0 ? nextPage : s->liveCur)); };
+    m.push_back(it);
+  }
+  m.push_back({"-", {}});
+  const bool pl = fH->hPlaying();
+  auto edit = [&](const char* label, bool off, std::function<void()> run) {
+    MenuItem it;
+    it.label = label;
+    it.disabled = off;
+    it.run = std::move(run);
+    m.push_back(it);
+  };
+  edit("New page", pl || S->livePages.size() >= 26, [this] { if (fH->hSong()->addLivePage()) fH->hLiveChanged(); });
+  edit("Rename page…", false, [this] {
+    askText(*fH->hWindow(), "Page name", fH->hSong()->livePages[fH->hSong()->liveCur].name, [this](const std::string& n) {
+      if (fH->hSong()) { fH->hSong()->renameLivePage(n); fH->hEdited(false); refresh(); }
+    });
+  });
+  edit("Double page (copy its clips)", pl || S->livePages[S->liveCur].bars * 2 > 64, [this] { doublePage(); });
+  edit("Remove page", pl || S->livePages.size() < 2, [this] { if (fH->hSong()->removeLivePage()) fH->hLiveChanged(); });
+  openMenu(*fH->hWindow(), std::move(m), SkPoint{fPage->winRect().left(), fPage->winRect().bottom() + 2});
+}
+
+void LiveView::beatTo(double beat, bool playing) {
+  // the pass end: the playhead went back to the start and a new length or page waits; stopped, it goes in at once
+  if ((nextBars || nextPage >= 0) && (!playing || beat < fLast - 0.01)) apply();
   fLast = beat;
-  fPads->beatTo(beat);
 }
 
 }  // namespace fn::ui

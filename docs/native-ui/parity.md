@@ -913,7 +913,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Latency: Click LATENCY on the transport bar to switch it on or off; right-click it for a CPU saving slider. For playing live it simplifies what is drawn and never slows the meters you watch. _(AHF)_ `feature:latency`
 ### Menus
 
-- [ ] Menu from b(): Live page · Double page _(task LVB)_ `menu:b`
+- [x] Menu from b(): Live page · Double page _(task LVB)_ `menu:b`
 - [x] Menu from clvCtx(): Stop this track · Back to the song on this track · Clips · New scene · Scenes from sections · Stop all clips · Back to arrangement _(task CVP)_ `menu:clvCtx`
 - [x] Menu from clvSceneMenu(): Launch this scene · Other tracks keep playing · Place in the song at the playhead · Rename… · Duplicate · Move up · Move down · Delete scene _(task CVP)_ `menu:clvSceneMenu`
 - [ ] Menu from ftF8SceneMenu(): Place in the song at the playhead · Rename… · Duplicate · Move left · Move right · Delete scene _(task FT)_ `menu:ftF8SceneMenu`

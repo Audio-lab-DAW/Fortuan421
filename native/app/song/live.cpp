@@ -1,0 +1,226 @@
+// Fortuan Native: the Live pages' data (S.live = {on, pg:[{id, n?, bars, t:{trackId:[clips]}}], cur, song, sl}), same shapes as
+// the page (lvb*). A Live page is a looping mini arrangement of N bars with its own clips. While it is shown (on), every
+// track's clip list IS the page's list and the song's lists wait in live.song (its loop in live.sl), so every tool of the
+// arrangement works on the page as it is. Showing and leaving it is a view change: no undo step.
+#include <algorithm>
+#include <cmath>
+
+#include "edits.h"
+#include "song/song.h"
+
+namespace fn::song {
+using fm::Value;
+
+namespace {
+Value with(const Value& o, const char* k, Value v) { return fm::objWith(o, fm::key(k), std::move(v)); }
+Value without(const Value& o, const char* k) { return fm::objWithout(o, fm::key(k)); }
+double num(const Value& v, double d) { return v.isNum() && std::isfinite(v.num()) ? v.num() : d; }
+std::string text(const Value& v) {
+  if (v.isStr()) return std::string(v.str());
+  if (v.isNum()) { std::string o; fm::json::writeNumber(o, v.num()); return o; }
+  return "";
+}
+bool shown(const Value& root) { return num(root.get("live").get("on"), 0) != 0; }
+
+Value newPage(const std::string& id, int bars) {
+  fm::ObjBuilder o;
+  o.set(fm::key("id"), Value::str(id));
+  o.set(fm::key("bars"), Value::num(bars));
+  o.set(fm::key("t"), fm::emptyObj());
+  return o.build();
+}
+Value liveOf(const Value& root) {
+  Value L = root.get("live");
+  if (!L.isObj()) L = with(with(fm::emptyObj(), "on", Value::num(0)), "cur", Value::num(0));
+  if (!L.get("pg").isArr() || !L.get("pg").size()) L = with(L, "pg", fm::makeArr({newPage("A", 8)}));
+  return L;
+}
+size_t curOf(const Value& L) { return (size_t)std::clamp(num(L.get("cur"), 0), 0.0, double(L.get("pg").size() - 1)); }
+int barsOf(const Value& page) { return (int)std::clamp(num(page.get("bars"), 8), 1.0, 64.0); }
+Value loopRange(double a, double b) { return with(with(fm::emptyObj(), "a", Value::num(a)), "b", Value::num(b)); }
+Value put(const Value& arr, size_t i, Value v) {
+  std::vector<Value> r;
+  for (size_t k = 0; k < arr.size(); ++k) r.push_back(k == i ? v : arr.at(k));
+  return fm::makeArr(std::move(r));
+}
+Value withPage(const Value& L, size_t i, Value page) { return with(L, "pg", put(L.get("pg"), i, std::move(page))); }
+
+Value pageLoop(const Value& root) {  // the page is what loops
+  const Value L = root.get("live");
+  return with(with(root, "loop", Value::boolean(true)), "loopRange", loopRange(0, barsOf(L.get("pg").at(curOf(L))) * 4.0));
+}
+
+// the page's clips on the tracks, or the song's
+Value swapped(const Value& root, bool on) {
+  if (!root.isObj() || shown(root) == on) return root;
+  Value L = liveOf(root), page = L.get("pg").at(curOf(L)), from = on ? page.get("t") : L.get("song"), away = fm::emptyObj(), T = root.get("tracks");
+  std::vector<Value> out;
+  for (size_t i = 0; i < T.size(); ++i) {
+    const std::string id = text(T.at(i).get("id"));
+    const Value now = T.at(i).get("clips"), next = from.get(id);
+    if (on ? now.isArr() : now.size() > 0) away = with(away, id.c_str(), now);
+    out.push_back(now.isArr() || next.isArr() ? with(T.at(i), "clips", next.isArr() ? next : fm::emptyArr()) : T.at(i));
+  }
+  Value R = with(root, "tracks", fm::makeArr(std::move(out)));
+  if (on) {
+    L = with(with(withPage(L, curOf(L), with(page, "t", fm::emptyObj())), "song", away), "on", Value::num(1));
+    L = with(L, "sl", with(with(fm::emptyObj(), "lo", root.get("loop")), "r", root.get("loopRange")));
+    return pageLoop(with(R, "live", L));
+  }
+  const Value sl = L.get("sl");
+  L = without(without(with(withPage(L, curOf(L), with(page, "t", away)), "on", Value::num(0)), "song"), "sl");
+  R = with(R, "loop", sl.get("lo"));
+  R = sl.get("r").isObj() ? with(R, "loopRange", sl.get("r")) : without(R, "loopRange");
+  return with(R, "live", L);
+}
+
+// an edit made on the pages while all clips are where they belong
+template <class F> Value onPages(const Value& root, F edit) {
+  const bool on = shown(root);
+  Value R = swapped(root, false);
+  return swapped(with(R, "live", edit(liveOf(R))), on);
+}
+}  // namespace
+
+Value Song::songView(const Value& root) { return swapped(root, false); }
+
+Value Song::cutAtPageEnd(const Value& root) {
+  if (!shown(root)) return root;
+  const Value L = liveOf(root), T = root.get("tracks");
+  const double end = barsOf(L.get("pg").at(curOf(L))) * 4.0;
+  std::vector<Value> tracks;
+  for (size_t i = 0; i < T.size(); ++i) {
+    const Value C = T.at(i).get("clips");
+    std::vector<Value> keep;
+    bool cut = false;
+    for (size_t j = 0; j < C.size(); ++j) {
+      const double s = num(C.at(j).get("start"), 0), l = num(C.at(j).get("len"), 0);
+      if (s + l <= end + 1e-9) { keep.push_back(C.at(j)); continue; }
+      cut = true;
+      if (s < end - 1e-9) keep.push_back(with(C.at(j), "len", Value::num(end - s)));
+    }
+    tracks.push_back(cut ? with(T.at(i), "clips", fm::makeArr(std::move(keep))) : T.at(i));
+  }
+  return with(root, "tracks", fm::makeArr(std::move(tracks)));
+}
+
+void Song::readLive() {
+  const Value L = fStore.root().get("live");
+  liveOn = shown(fStore.root());
+  livePages.clear();
+  const Value P = L.get("pg");
+  for (size_t i = 0; i < P.size(); ++i) livePages.push_back({text(P.at(i).get("id")), text(P.at(i).get("n")), barsOf(P.at(i))});
+  if (livePages.empty()) livePages.push_back({"A", "", 8});
+  liveCur = (int)std::clamp(num(L.get("cur"), 0), 0.0, double(livePages.size() - 1));
+}
+
+void Song::restate(const Value& root) {
+  if (root.sameNode(fStore.root())) return;
+  const bool saved = !dirty();
+  fStore.restate(root);
+  if (saved) fSavedSeq = fStore.seq();
+}
+
+void Song::showLive(bool on) { restate(swapped(value(), on)); }
+
+void Song::setLivePage(int i) {
+  if (i < 0 || i == liveCur || i >= (int)livePages.size()) return;
+  restate(onPages(value(), [&](Value L) { return with(L, "cur", Value::num(i)); }));
+}
+
+bool Song::addLivePage() {
+  if (livePages.size() >= 26) return false;
+  std::string id;
+  for (char c = 'A'; c <= 'Z' && id.empty(); ++c)
+    if (std::none_of(livePages.begin(), livePages.end(), [&](const LivePage& p) { return p.id == std::string(1, c); })) id = c;
+  if (id.empty()) return false;
+  const int bars = livePages[liveCur].bars;
+  commitRoot(onPages(value(), [&](Value L) {
+    std::vector<Value> pg;
+    for (size_t i = 0; i < L.get("pg").size(); ++i) pg.push_back(L.get("pg").at(i));
+    pg.push_back(newPage(id, bars));
+    const double last = double(pg.size() - 1);
+    return with(with(L, "pg", fm::makeArr(std::move(pg))), "cur", Value::num(last));
+  }), "New Live page");
+  return true;
+}
+
+bool Song::removeLivePage() {
+  if (livePages.size() < 2) return false;
+  commitRoot(onPages(value(), [&](Value L) {
+    std::vector<Value> pg;
+    const size_t cur = curOf(L);
+    for (size_t i = 0; i < L.get("pg").size(); ++i) if (i != cur) pg.push_back(L.get("pg").at(i));
+    return with(with(L, "pg", fm::makeArr(std::move(pg))), "cur", Value::num(cur ? double(cur - 1) : 0));
+  }), "Remove Live page");
+  return true;
+}
+
+void Song::renameLivePage(const std::string& name) {
+  commitRoot(onPages(value(), [&](Value L) {
+    const Value P = L.get("pg").at(curOf(L));
+    return withPage(L, curOf(L), name.empty() ? without(P, "n") : with(P, "n", Value::str(name)));
+  }), "Rename Live page");
+}
+
+bool Song::setLiveBars(int bars) {
+  if (bars < 1 || bars > 64 || bars == livePages[liveCur].bars) return false;
+  Value R = value(), L = liveOf(R);
+  R = with(R, "live", withPage(L, curOf(L), with(L.get("pg").at(curOf(L)), "bars", Value::num(bars))));
+  commitRoot(shown(R) ? pageLoop(R) : R, "Live page length");
+  return true;
+}
+
+bool Song::doubleLivePage() {
+  const int bars = livePages[liveCur].bars;
+  if (bars * 2 > 64) return false;
+  commitRoot(onPages(value(), [&](Value L) {
+    Value P = L.get("pg").at(curOf(L)), t = P.get("t");
+    for (const Track& k : tracks) {
+      const Value C = t.get(k.id);
+      std::vector<Value> all;
+      for (size_t i = 0; i < C.size(); ++i) all.push_back(C.at(i));
+      for (size_t i = 0; i < C.size(); ++i) {
+        const double s = num(C.at(i).get("start"), 0);
+        if (s < bars * 4.0 - 1e-9) all.push_back(without(with(with(C.at(i), "id", Value::str("c" + fm::edits::newId())), "start", Value::num(s + bars * 4.0)), "link"));
+      }
+      if (C.size()) t = with(t, k.id.c_str(), fm::makeArr(std::move(all)));
+    }
+    return withPage(L, curOf(L), with(with(P, "t", t), "bars", Value::num(bars * 2)));
+  }), "Double Live page");
+  return true;
+}
+
+int Song::copyToLive(const std::vector<std::string>& ids, bool* past) {
+  if (liveOn) return 0;
+  std::vector<std::pair<std::string, Value>> found;
+  double first = 1e18, last = 0;
+  const Value T = value().get("tracks");
+  for (size_t i = 0; i < T.size(); ++i) {
+    const Value C = T.at(i).get("clips");
+    for (size_t j = 0; j < C.size(); ++j) {
+      if (std::find(ids.begin(), ids.end(), text(C.at(j).get("id"))) == ids.end()) continue;
+      found.push_back({text(T.at(i).get("id")), C.at(j)});
+      const double s = num(C.at(j).get("start"), 0);
+      first = std::min(first, s);
+      last = std::max(last, s + num(C.at(j).get("len"), 0));
+    }
+  }
+  if (found.empty()) return 0;
+  const double from = std::floor(first / 4 + 1e-6) * 4;  // the first bar of the selection becomes the page's bar 1
+  if (past) *past = last - from > livePages[liveCur].bars * 4.0 + 1e-6;
+  commitRoot(onPages(value(), [&](Value L) {
+    Value P = L.get("pg").at(curOf(L)), t = P.get("t").isObj() ? P.get("t") : fm::emptyObj();
+    for (auto& [track, clip] : found) {
+      std::vector<Value> all;
+      const Value C = t.get(track);
+      for (size_t i = 0; i < C.size(); ++i) all.push_back(C.at(i));
+      all.push_back(without(with(with(clip, "id", Value::str("c" + fm::edits::newId())), "start", Value::num(std::max(0.0, num(clip.get("start"), 0) - from))), "link"));
+      t = with(t, track.c_str(), fm::makeArr(std::move(all)));
+    }
+    return withPage(L, curOf(L), with(P, "t", t));
+  }), "Copy to Live");
+  return (int)found.size();
+}
+
+}  // namespace fn::song

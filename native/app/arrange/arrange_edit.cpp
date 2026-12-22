@@ -103,6 +103,7 @@ void ArrangeScreen::refreshButtons() {
 
 void ArrangeScreen::edited(bool reload) {
   if (!fSong) return;
+  syncLive();
   // drop selected clips that are gone
   for (auto it = sel.begin(); it != sel.end();) { int a, b; it = fSong->findClip(*it, a, b) ? std::next(it) : sel.erase(it); }
   selTrack = std::clamp(selTrack, 0, std::max(0, (int)fSong->tracks.size() - 1));
@@ -456,6 +457,10 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at) {
   if (c.midi) { std::string cid = id; add("Open in piano roll", [this, cid] { openPianoRoll(cid); }, "P"); items.push_back({"-"}); }
   add("Split at playhead", [this] { splitAtPlayhead(); }, "⌘E");
   add("Duplicate", [this] { duplicateSelection(); }, "⌘D");
+  if (!fSong->liveOn) {
+    const std::string cid = id;
+    add(sel.size() > 1 ? "Copy " + std::to_string(sel.size()) + " clips to Live" : "Copy to Live", [this, cid] { toLive(cid); });
+  }
   if (sel.size() == 1) {
     std::string cid0 = id;
     add("Copy to the Clips view", [this, cid0] { toSlot(cid0); });
@@ -1835,7 +1840,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       double a = std::min(fLoopB0, b1), z = std::max(fLoopB0, b1);
       if (z - a < step) z = a + step;  // min length = the snap step
       S->setLoop(true, a, z, true);
-      fS->engine().setLoop(true, a, z);
+      fS->hRestoreLoop();
       fS->loopButton()->setOn(true);
       invalidate();
       fS->timeline()->invalidate();

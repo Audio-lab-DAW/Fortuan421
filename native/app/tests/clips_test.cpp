@@ -579,30 +579,167 @@ int main(int argc, char** argv) {
   check(A->view().x0 >= 0, "zooming out never slides into the dock");
   L.reset();
 
-  // ---- Live view
+  // ---- Live: a looping page of N bars with its own clips, in the arrangement's own timeline
   A->stop();
-  A->setMode(ui::ArrangeScreen::Mode::Live);
-  settle(0.3);
-  ui::LivePads* P = A->live()->pads();
-  check(!A->live()->hidden() && !P->hitSelf({5, 5}), "Live opens; its pads never catch the mouse");
-  check(!gLoops.empty() && gLoops.back().first && gLoops.back().second.first == 0 && gLoops.back().second.second == 16, "the engine loops the first page (4 bars)");
-  check(P->column(1.0) == 0 && P->column(9.0) == 4 && P->column(20.0) == -1, "pad columns follow the page");
-  bool anyContent = false;
-  for (size_t t = 0; t < S->tracks.size(); ++t) for (int j = 0; j < 8; ++j) anyContent |= P->hasContent((int)t, j);
-  check(anyContent, "the pads show where the tracks have clips");
-  shot("live-view");
-  A->live()->setBars(2, 0, false);
-  check(P->bars == 2 && gLoops.back().second.second == 8, "2 bars: the loop is 8 beats");
-  A->play(0);
-  settle(0.2);
-  A->live()->setBars(4, A->beatNow(), true);
-  check(P->pending == 4 && P->bars == 2, "while playing a new length waits");
-  for (int i = 0; i < 500 && P->pending; ++i) frame();
-  check(P->pending == 0 && P->bars == 4 && gLoops.back().second.second == 16, "at the pass end the length changes");
-  shot("live-playing");
-  A->stop();
-  A->setMode(ui::ArrangeScreen::Mode::Arrangement);
-  check(!gLoops.back().first == !S->loopOn && gLoops.back().second.first == S->loopA, "leaving Live gives the song's own loop back");
+  {
+    ui::LiveView* V = A->live();
+    ui::ArrTimeline* T = A->timeline();
+    using Mode = ui::ArrangeScreen::Mode;
+    auto starts = [&] {
+      std::vector<std::pair<std::string, double>> r;
+      for (auto& t : S->tracks) for (auto& c : t.clips) r.push_back({c.id, c.start});
+      return r;
+    };
+    auto count = [&] { return starts().size(); };
+    auto buttonIn = [&](ui::View* v, const std::string& label) {
+      std::function<ui::Button*(ui::View*)> find = [&](ui::View* n) -> ui::Button* {
+        if (auto* b = n->describe() == label && n->canFocus() ? static_cast<ui::Button*>(n) : nullptr) return b;
+        for (auto& k : n->children()) if (auto* b = find(k.get())) return b;
+        return nullptr;
+      };
+      return find(v);
+    };
+    auto press = [&](const std::string& label) {
+      ui::Button* b = buttonIn(V, label);
+      check(b != nullptr, "the Live bar has " + label);
+      if (b) { SkRect r = b->winRect(); click({r.centerX(), r.centerY()}); settle(0.15); }
+    };
+    int st = -1, sc = -1;
+    for (size_t t = 0; t < S->tracks.size() && st < 0; ++t)
+      for (size_t c = 0; c < S->tracks[t].clips.size(); ++c) if (S->tracks[t].clips[c].midi && S->tracks[t].clips[c].len <= 32 && S->tracks[t].clips[c].start >= 8) { st = (int)t; sc = (int)c; break; }
+    check(st >= 0, "a song clip to copy");
+    const std::string cid = S->tracks[st].clips[sc].id;
+    const double clen = S->tracks[st].clips[sc].len;
+    const auto songClips = starts();
+    const bool loop0 = S->loopOn;
+    const double la0 = S->loopA, lb0 = S->loopB, x00 = A->view().x0, ppb0 = A->view().ppb;
+    A->select({cid}, false);
+    A->toLive(cid);
+    check(starts() == songClips && S->undoLabel() == "Copy to Live", "Copy to Live leaves the song alone, one undo step");
+    const size_t steps0 = S->history().undoSteps().size();
+    A->setMode(Mode::Live);
+    settle(0.4);
+    check(!V->hidden() && !T->hidden() == true && S->liveOn && count() == 1, "Live opens on its own clips");
+    check(S->tracks[st].clips.size() == 1 && S->tracks[st].clips[0].start < 4 && S->tracks[st].clips[0].id != cid, "the copy starts in the page's first bar");
+    check(S->history().undoSteps().size() == steps0, "opening Live is no undo step");
+    check(A->view().x0 == 0 && std::fabs(A->view().ppb * 32 * 1.04 - T->bounds().width()) < 2, "the page of 8 bars fills the width");
+    check(!gLoops.empty() && gLoops.back().first && gLoops.back().second.first == 0 && gLoops.back().second.second == 32, "the engine loops the page");
+    shot("live-view");
+
+    press("2");
+    check(S->liveBeats() == 8 && gLoops.back().second.second == 8, "2 bars: the loop is 8 beats");
+{
+      fm::Value scene;
+      std::string e;
+      double last = 0;
+      const std::string js = S->sceneJson(48000, out);
+      fm::json::Reader(js.data(), js.size(), {}).parse(scene, e);
+      for (size_t i = 0; i < scene.get("nodes").size(); ++i)
+        for (auto& q : clipsOf(fm::json::toText(scene.get("nodes").at(i)))) last = std::max(last, q.s + q.l);
+      check(last > 0 && last <= 8 + 1e-6 && S->tracks[st].clips[0].start + clen > 8, "what plays is cut at the page end, the clip keeps its length (" + std::to_string(last) + ")");
+    }
+    press("×2");
+    check(S->liveBeats() == 16, "×2 doubles the length");
+    press("3");
+    press("×2");
+    check(S->liveBeats() == 24, "3 bars go to 6");
+    press("÷2");
+    press("÷2");
+    check(S->liveBeats() == 12, "and stop at 3");
+    shot("live-odd");
+    press("2");
+
+    // edit the page with the arrangement's own tools
+    const int ti = st;
+    A->view().y0 = std::max(0.f, A->rowTop(ti) - 80);
+    A->viewChanged();
+    settle(0.1);
+    S->setClipEdges(S->tracks[ti].clips[0].id, 0, 4, false);
+    A->edited(true);
+    SkRect cr = T->clipRect(ti, 0), wr = T->winRect();
+    drag({wr.left() + cr.centerX(), wr.top() + cr.centerY() + 8}, {wr.left() + cr.centerX() + float(4 * A->view().ppb), wr.top() + cr.centerY() + 8});
+    settle(0.2);
+    check(std::fabs(S->tracks[ti].clips[0].start - 4) < 0.6, "a page clip is dragged like a song clip (" + std::to_string(S->tracks[ti].clips[0].start) + ")");
+    A->undo();
+    settle(0.1);
+    check(S->liveOn && S->tracks[ti].clips[0].start == 0, "undo works on the page");
+    A->redo();
+
+    // while playing a new length waits for the pass end
+    A->play(0);
+    settle(0.2);
+    press("4");
+    check(V->nextBars == 4 && S->liveBeats() == 8, "while playing a new length waits");
+    shot("live-playing");
+    for (int i = 0; i < 700 && V->nextBars; ++i) frame();
+    check(V->nextBars == 0 && S->liveBeats() == 16 && gLoops.back().second.second == 16 && A->playing(), "at the pass end the length changes and play goes on");
+    const int painted0 = T->clipsDrawn;
+    shares.clear();
+    rec = true;
+    settle(0.8);
+    rec = false;
+    std::sort(shares.begin(), shares.end());
+    check(!shares.empty() && shares[shares.size() / 2] < 0.02, "a playing Live page repaints next to nothing (" + std::to_string(shares.empty() ? 1 : shares[shares.size() / 2]) + ")");
+    (void)painted0;
+    A->stop();
+    settle(0.1);
+
+    // pads, double, pages
+    press("Pads");
+    check(!V->pads && app.frame().prefs.text("live.pads") == "off", "Pads switches to the plain timeline and is kept");
+    shot("live-plain");
+    press("Pads");
+    const size_t n1 = count();
+    V->doublePage();
+    check(S->liveBeats() == 32 && count() == n1 * 2, "Double page copies its clips into the new half");
+    A->undo();
+    check(S->liveBeats() == 16 && count() == n1, "in one undo step");
+    press("▶");
+    check(S->livePages.size() == 2 && S->liveCur == 1 && count() == 0, "▶ after the last page makes an empty one");
+    press("▶");
+    check(S->livePages.size() == 2, "an empty last page is not followed by another");
+    S->renameLivePage("Drop");
+    A->edited(false);
+    check(S->livePages[1].title() == "Drop", "a page can be renamed");
+    press("◀");
+    check(S->liveCur == 0 && count() == n1, "◀ goes back to the first page and its clips");
+    A->toggleLoop();
+    check(S->loopOn && S->loopB == 16, "the loop button cannot switch the page's loop off");
+
+    // saved while Live is shown: the file opens on the song, the pages are in it
+    std::string err2, f2 = out + "/live.421";
+    check(S->save(f2, err2), "the song saves while Live is shown " + err2);
+    song::Song b2;
+    size_t nb = 0;
+    check(b2.open(f2, err2) && !b2.liveOn && b2.livePages.size() == 2 && b2.livePages[1].name == "Drop", "it opens on the song, with both pages");
+    for (auto& t : b2.tracks) nb += t.clips.size();
+    check(nb == songClips.size() && b2.loopOn == loop0, "with every song clip and the song's loop");
+    b2.showLive(true);
+    nb = 0;
+    for (auto& t : b2.tracks) nb += t.clips.size();
+    check(nb == n1, "and the page's clips");
+
+    A->setMode(Mode::Arrangement);
+    settle(0.3);
+    check(starts() == songClips && S->loopOn == loop0 && S->loopA == la0 && S->loopB == lb0, "leaving Live gives the song back as it was");
+    check(gLoops.back().first == loop0 && gLoops.back().second.first == S->loopA && V->hidden(), "and its loop to the engine");
+    check(A->view().x0 == x00 && A->view().ppb == ppb0, "and its view");
+    A->undo();
+    settle(0.1);
+    check(!S->liveOn && starts() == songClips, "undo in the song after Live never swaps the views' clips");
+    A->redo();
+    A->setMode(Mode::Live); A->setMode(Mode::Clips);
+    check(!S->liveOn && starts() == songClips, "Live straight to the Clips view");
+    A->setMode(Mode::Live);
+    settle(0.1);
+    check(S->liveCur == 1, "undo and redo of a page edit goes to that page");
+    press("◀");
+    check(count() == n1, "and the first page still has its clips");
+    A->setMode(Mode::Arrangement);
+    while (S->undoLabel() != "Copy to Live" && A->undo()) {}
+    A->undo();
+    check(starts() == songClips, "undo back past every Live edit leaves the song whole");
+  }
 
   // ---- Latency
   A->timeline()->dropPictures();

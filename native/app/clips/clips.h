@@ -25,7 +25,7 @@ struct ClipsHost {
   virtual float hRowH(int track) = 0;
   virtual float hY0() = 0;
   virtual void hScrollY(float dy) = 0;
-  virtual void hEngineLoop(bool on, double a, double b) = 0;  // Live: loop this page without touching the song's loop
+  virtual void hLiveChanged() = 0;                   // the Live page got another length or other clips: play and show it
   virtual void hRestoreLoop() = 0;
   virtual void hPlayFrom(double beat) = 0;
   virtual Window* hWindow() = 0;
@@ -130,42 +130,28 @@ class ClipsView : public View {
   Button *fQ, *fRec;
 };
 
-// the Live view: one playhead loops a page of N bars; every track is a row of 8 step pads (display only, they never catch the mouse)
-class LivePads : public View {
- public:
-  explicit LivePads(ClipsHost* h) : fH(h) { grow(); clips = true; outset = 0; }
-  void paint(SkCanvas* c, const Ctx& x) override;
-  bool hitSelf(SkPoint) const override { return false; }
-  bool scroll(const ScrollEvent& e, SkPoint p) override;
-  void beatTo(double beat);
-  int bars = 4, page = 0, pending = 0;
-  double pageStart() const { return page * bars * 4.0; }
-  double pageEnd() const { return pageStart() + bars * 4.0; }
-  int column(double beat) const;                       // the pad column the playhead is on, -1 outside the page
-  bool hasContent(int track, int pad) const;
-  float oy = 0;
- private:
-  ClipsHost* fH;
-  int fLastCol = -2;
-};
-
+// the Live view: one playhead loops a page of N bars with its own clips. The page is edited in the arrangement's own
+// timeline (Song::showLive puts its clips on the tracks); this is the bar over it. arrange/live_page.cpp draws the page's look.
 class LiveView : public View {
  public:
   explicit LiveView(ClipsHost* h);
-  LivePads* pads() const { return fPads; }
-  void setBars(int b, double beatNow, bool playing);   // while playing the change waits for the pass end
-  void movePage(int d);
-  void activate();                                     // Live opened: the engine loops the page
-  void deactivate();
+  void setBars(int b);            // while playing the change waits for the pass end
+  void stepBars(bool up);         // x2 / /2: powers of two stay powers of two, 3 and 6 walk 3, 6, 12, 24, 48
+  void movePage(int d);           // past the last page: a new one, when the last has clips
+  void doublePage();
   void beatTo(double beat, bool playing);
-  bool active() const { return fOn; }
+  void refresh();                 // the bar shows what the song has
+  int nextBars = 0, nextPage = -1;  // waiting for the pass end (0, -1 = nothing)
+  bool pads = true;               // 8 pads per track under the clips
+  std::function<void()> onLook;   // the pads switch or a waiting length changed
  private:
-  void applyLoop();
+  void apply();
+  void pageMenu();
+  int now() const;                // the length that shows as chosen
   ClipsHost* fH;
-  LivePads* fPads;
-  std::vector<Button*> fLen;
-  Label* fPageLbl;
-  bool fOn = false;
+  std::vector<std::pair<int, Button*>> fLen;
+  Button *fHalf, *fTwice, *fPage, *fPadsBtn;
+  Label* fNext;
   double fLast = 0;
 };
 

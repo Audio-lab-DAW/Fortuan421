@@ -9,11 +9,11 @@
 namespace fn::ui {
 
 void ArrangeScreen::layoutMode() {
-  const bool arr = fMode == Mode::Arrangement;
-  fLeftV->setHidden(!arr);
-  fLineV->setHidden(!arr);
-  fRightV->setHidden(!arr);
-  fClipsV->setHidden(fMode != Mode::Clips);
+  const bool grid = fMode == Mode::Clips;
+  fLeftV->setHidden(grid);
+  fLineV->setHidden(grid);
+  fRightV->setHidden(grid);
+  fClipsV->setHidden(!grid);
   fLive->setHidden(fMode != Mode::Live);
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
   fDockBtn->setOn(fDockOn);
@@ -23,12 +23,12 @@ void ArrangeScreen::layoutMode() {
 
 void ArrangeScreen::setMode(Mode m) {
   if (m == fMode) return;
-  if (fMode == Mode::Live) fLive->deactivate();
+  const bool live = m == Mode::Live || fMode == Mode::Live;
   fMode = m;
   layoutMode();
-  if (m == Mode::Live) fLive->activate();
+  if (live && fSong) edited(true);  // the page's clips take the place of the song's, or the other way round
   if (m == Mode::Clips) fClipsV->refresh();
-  if (m == Mode::Arrangement) { viewChanged(); }
+  if (m != Mode::Clips) viewChanged();
   fTimeline->invalidate();   // Latency Auto follows the view
 }
 

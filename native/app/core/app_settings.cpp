@@ -163,6 +163,7 @@ void AppCore::wireSettings() {
     fArr->setGridStyle(false, p.text("arrange.gridAfter"));
     fArr->setGridStyle(true, p.text("arrange.gridDock"));
   };
+  fArr->live()->pads = p.text("live.pads") != "off";
   wheel();
   fArr->onPref = [this](const char* key, const std::string& v) { if (fFrame->prefs.text(key) != v) fFrame->prefs.set(key, frame::Json(v)); };
 

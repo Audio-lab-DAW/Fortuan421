@@ -230,6 +230,39 @@ int main(int argc, char** argv) {
         need(!e->takeReload(), "an audio slot is not refused");
         need(heard > 0.05f, "the launched audio clip sounds");
         L.back(aid, now());
+        // a Live page of one bar with the tone in its second half: it loops, sounds there and is silent before
+        e->stop();
+        L.reset();
+        L.transport = false;
+        need(s.copyToLive({clip}) == 1, "the tone goes to the Live page");
+        s.showLive(true);
+        s.setLiveBars(1);
+        const std::string onPage = s.tracks[at].clips.empty() ? "" : s.tracks[at].clips[0].id;
+        need(!onPage.empty() && s.setClipEdges(onPage, 2, 6, false), "it is on the page");
+        done = false;
+        e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool o, std::string r) { done = true; ok = o; res = r; });
+        for (int i = 0; i < 200 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+        need(done && ok, "the Live page loads");
+        e->setLoop(true, 0, s.liveBeats());
+        e->play(0);
+        float early = 0, late = 0;
+        int passes = 0;
+        double was = 0;
+        auto t1 = std::chrono::steady_clock::now();
+        while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count() < 2.5 * 4 * 60 / s.bpm) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(8));
+          e->poll();
+          const double b = now();
+          if (b < was - 1) ++passes;
+          was = b;
+          if (e->meters(m)) for (auto& [id, v] : m) if (id == aid) {
+            if (b > 1 && b < 1.8) early = std::max(early, std::max(v.l, v.r));
+            if (b > 2.4 && b < 3.8) late = std::max(late, std::max(v.l, v.r));
+          }
+        }
+        need(passes == 2, "the Live page loops");
+        need(late > 0.05f && early < late * 0.25f, "its clip sounds at its place on the page");
+        s.showLive(false);
       }
     }
   }

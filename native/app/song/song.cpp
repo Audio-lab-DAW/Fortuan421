@@ -214,7 +214,7 @@ bool Song::open(const std::string& p, std::string& err) {
 bool Song::openValue(const Value& v, const std::string& nm) {
   if (!v.isObj()) return false;
   name = nm;
-  fStore.load(v);  // rebuilds (the store's listener)
+  fStore.load(songView(v));  // rebuilds (the store's listener)
   fSavedSeq = fStore.seq();
   return true;
 }
@@ -378,6 +378,7 @@ void Song::rebuild() {
   loopOn = truthy(S.get("loop"));
   Value lr = S.get("loopRange");
   if (lr.isObj()) { loopA = num(lr.get("a"), 0); loopB = num(lr.get("b"), loopA + 16); }
+  readLive();
   tracks.clear();
   sections.clear();
   endBeat = 16;
@@ -501,6 +502,7 @@ void Song::setBpm(double b) {
   t.commit();
 }
 void Song::setLoop(bool on, double a, double b, bool live) {
+  if (liveOn) return;  // the Live page is the loop
   fm::Tx t = tx("Loop", live);
   t.set({fm::Seg::key(fm::key("loop"))}, Value::boolean(on));
   fm::ObjBuilder r;
@@ -765,7 +767,7 @@ std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L,
 }
 
 Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir, const PlayClips* over) const {
-  Value song = from;
+  Value song = cutAtPageEnd(from);
   // the launcher's clips in place of the song's own (`over`; with playOnly every other track plays none)
   auto played = [&](const std::string& id) -> const std::vector<Value>* {
     static const std::vector<Value> none;
