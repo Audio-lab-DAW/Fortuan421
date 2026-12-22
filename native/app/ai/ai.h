@@ -21,8 +21,8 @@
 #include "ai/train.h"
 #include "ai/voice.h"
 #include "core/ui/view.h"
+#include "song/song.h"
 
-namespace fn::song { class Song; }
 namespace fn::frame { class AppFrame; class Registry; }
 
 namespace fn::ai {
@@ -67,6 +67,14 @@ struct SongBridge {
   std::function<void(const fm::Value& song, const std::vector<std::string>& tracks, double from, double to, double tail,
                      std::function<void(const std::string& wav)> done)> listen;  // "" = it did not work
   std::function<std::string()> openClip;                               // the clip in the piano roll ("" = closed)
+  // the Generate window (generate_window.cpp)
+  std::function<std::pair<int, int>()> noteKey;                        // the note editor's key: root, index in pr::scales() (0 = none)
+  std::function<std::vector<int>()> selectedNotes;                     // of the clip in the piano roll, indexes in Song::clipNotes()
+  std::function<void(double beat)> play;                               // from this song beat
+  std::function<void()> stop;
+  std::function<std::vector<song::Song::LaneChord>()> chordSet;        // the Chord Match set in use
+  std::function<void()> chordsChanged;                                 // the song's chord lane was written
+  std::function<void(const std::string& clip, std::function<void(Audio)> done)> hearClip;  // one clip alone, without effects; empty = it did not work
 };
 
 // The notes as a Standard MIDI File (type 0, 480 ticks per beat).
@@ -81,6 +89,7 @@ void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, struct A
 
 class JobPump;
 class Studio;
+struct GenMemory;  // what the Generate window keeps while the app runs (generate_window.cpp)
 
 struct AiServices {
   AiServices(ui::Window& w, frame::AppFrame& f, SongBridge bridge, std::unique_ptr<Http> http = makePlatformHttp(),
@@ -126,6 +135,8 @@ struct AiServices {
   std::string lastSplitInfo, lastMixReport, lastVoiceInfo;
   std::vector<GNote> generated;
   ui::View* assistantView = nullptr;
+  ui::View* generateView = nullptr;
+  std::shared_ptr<GenMemory> genMemory;
 
  private:
   std::set<std::string> fNeeded;  // asked for since the app started
