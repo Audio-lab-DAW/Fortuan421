@@ -52,3 +52,6 @@ Kept and moved: the .421 Quick Look and Explorer pictures (`native/pf-thumb/`), 
 the JS document model for `doc_sync_test.js` (`tools/native-lab/doc_sync_ref.js`). Installed Electron apps get no more
 updates; at start Fortuan Native imports the old app's MG1 hand-over folder once per READY stamp
 (`FileServices::autoImportFromElectron`, docs/native-migration.md section 4).
+
+## Track presets, the Export window, Start me a loop (22 December 2026)
+- Track presets (`core/track_presets.cpp`): small .421 songs in `<settings>/presets/tracks`, opened from the track menu. New ids on the way in; sends and sidechains to a track outside the preset go to the track of the same name, or nowhere.

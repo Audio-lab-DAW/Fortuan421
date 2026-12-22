@@ -4,6 +4,7 @@
 #include "core/templates.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
+#include "core/track_presets.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
 
@@ -607,6 +608,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
+  trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
   wireSettings();
   // the loudness target is the app's, as in the web app; the window opens from its button or the palette
   fFrame->prefs.define("loud.target", frame::Json(std::string("spot")));

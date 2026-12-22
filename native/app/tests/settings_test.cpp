@@ -14,6 +14,7 @@
 #include <string>
 
 #include "core/app_core.h"
+#include "core/track_presets.h"
 #include "core/ui/anim.h"
 #include "core/ui/materials.h"
 #include "files/audio.h"
@@ -713,6 +714,62 @@ void testTemplates(const std::string& out) {
       check(w.saveCopy(file, err) && part(file, "history/index.json").empty() && b.open(file, err) && !b.canUndo() && b.bpm == 149, "Switched off, the file has no history");
       p.set("project.undoInFile", Json(true));
       check(w.saveCopy(file, err, false) && part(file, "history/index.json").empty(), "A template gets none");
+    }
+    {  // a whole track as a preset: its sound, effects, mixer settings and samples, without the clips
+      std::string err;
+      song::Song from, to;
+      const std::string file = r.out + "/Track preset.421", dir = r.out + "/preset-tmp";
+      auto V = [](const char* json) { fm::Value v; std::string e; fm::json::read(json, v, e); return v; };
+      check(from.openValue(V(R"({"bpm":120,"tracks":[
+        {"id":"g","kind":"group","name":"Bus","vol":0.5,"clips":[],"fx":[{"id":"f1","type":"eq","p":{"g":3}},{"id":"f2","type":"comp","p":{"sc":{"src":"a"}}},{"id":"f3","type":"comp","p":{"sc":{"src":"b"}}},{"id":"f4","type":"duck","p":{"src":"r1"}}]},
+        {"id":"a","kind":"audio","name":"Kick","grp":"g","mute":true,"vol":0.7,"sends":{"r1":0.4,"r9":0.2},"inst":{"buf":"smp1"},"clips":[{"id":"c1","start":0,"len":4}],"fx":[]},
+        {"id":"b","kind":"audio","name":"Other","clips":[],"fx":[]},
+        {"id":"r1","kind":"return","name":"Echo","clips":[],"fx":[]},{"id":"r9","kind":"return","name":"Gone","clips":[],"fx":[]}]})"), "from"), "a song with a group");
+      fs::create_directories(r.out + "/preset-from");
+      from.writeAudio(r.out + "/preset-from", err);
+      std::vector<float> L(4800);
+      for (size_t i = 0; i < L.size(); ++i) L[i] = std::sin(i * 0.05f) * 0.5f;
+      check(!from.addAudioAs("smp1", L, {}, 48000, err).empty(), "with a sample " + err);
+      check(trackpresets::saveTrack(from, 0, file, err), "The group is saved as a track preset " + err);
+      to.openValue(V(R"({"bpm":90,"tracks":[{"id":"a","kind":"audio","name":"Mine","clips":[],"fx":[]},{"id":"zz","kind":"return","name":"Echo","clips":[],"fx":[]}]})"), "to");
+      fs::create_directories(r.out + "/preset-to");
+      to.writeAudio(r.out + "/preset-to", err);
+      fs::create_directories(dir);
+      err.clear();
+      auto got = trackpresets::loadTracks(to, file, dir, err);
+      check(got.size() == 2 && got[0].get("name").str() == "Bus" && got[1].get("name").str() == "Kick", "It comes back with the tracks inside it " + err);
+      if (got.size() == 2) {
+        check(got[1].get("id").str() != "a" && got[1].get("grp").str() == got[0].get("id").str(), "The ids are new and the track is still in its group");
+        check(got[1].get("clips").size() == 0 && got[1].get("vol").num() == 0.7 && got[0].get("fx").at(0).get("p").get("g").num() == 3, "No clips, the same mixer settings and effects");
+        check(got[1].get("sends").get("zz").num() == 0.4 && got[1].get("sends").size() == 1, "Sends go to the return with the same name, others are left out");
+        fm::Value F = got[0].get("fx");
+        check(F.at(1).get("p").get("sc").get("src").str() == got[1].get("id").str() && F.at(2).get("p").get("sc").get("src").str().empty() && F.at(3).get("p").get("src").str() == "zz",
+              "Sidechains follow: a track inside, none, a track with the same name");
+        check(!to.wavPath(std::string(got[1].get("inst").get("buf").str())).empty(), "The sample came along");
+      }
+      check(fs::is_empty(dir), "Nothing is left behind");
+      // by hand: the track menu's list
+      song::Song* q = A->song();
+      const size_t n = q->tracks.size();
+      const std::string nm = q->tracks[0].name;
+      A->onTrackPresets(0, {300, 120});
+      r.settle(0.2);
+      r.shot("track-presets-empty");
+      check(r.findAny("No track presets yet") != nullptr, "The menu says when there are none");
+      r.closeAll();
+      const std::string own = r.host.settingsDir() + "/presets/tracks/My kick.421";
+      fs::create_directories(fs::path(own).parent_path());
+      check(trackpresets::saveTrack(*q, 0, own, err), "A track of the open song is saved " + err);
+      A->selTrack = 0;
+      A->onTrackPresets(0, {300, 120});
+      r.settle(0.2);
+      r.shot("track-presets");
+      check(r.findAny("My kick") != nullptr, "It is in the menu");
+      r.closeAll();
+      trackpresets::add(*r.app, own);
+      check(q->tracks.size() == n + 1 && q->tracks[1].name == nm, "Choosing it adds the track under the selected one");
+      check(q->undo() && q->tracks.size() == n, "One Undo takes it away");
+      A->edited(true);
     }
     {  // Settings > Export: presets of your own
       auto& p = r.fr().prefs;
