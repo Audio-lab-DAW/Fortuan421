@@ -236,7 +236,7 @@ void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServic
                    std::string out;
                    int n = 0;
                    for (auto& d : inst ? cat.instruments() : cat.effects())
-                     if (q.empty() || lower(d.name + " " + d.group + " " + d.desc + " " + d.type).find(q) != std::string::npos) {
+                     if (d.offered && (q.empty() || lower(d.name + " " + d.group + " " + d.desc + " " + d.type).find(q) != std::string::npos)) {
                        if (++n > 40) break;
                        out += d.type + " | " + d.name + " | " + d.group + " | " + d.desc.substr(0, 90) + "\n";
                      }
@@ -249,6 +249,7 @@ void addBuiltInSkills(Skills& sk, SongBridge& b, frame::Registry& cmds, AiServic
                   const std::string type = in.get("type");
                   const auto& cat = dev::Catalog::get();
                   if (!cat.fx(type) && !cat.inst(type)) return "Unknown device type " + type + ".";
+                  if (const auto* fx = cat.fx(type); fx && !fx->offered) return fx->name + " does not work as an effect yet.";
                   if (t < 0) return std::string("No such track.");
                   if (!B->addDevice || !B->addDevice(t, type)) return std::string("Adding devices from the assistant comes with the track device chain.");
                   return "Added " + type + " to " + so->tracks[t].name + ".";

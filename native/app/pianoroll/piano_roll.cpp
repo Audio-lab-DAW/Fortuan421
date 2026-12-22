@@ -107,6 +107,24 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   refreshBar();
 }
 
+std::string PianoRoll::scaleKey() const {
+  std::string n = pr::scales()[(size_t)std::max(0, scale)].name;
+  for (char& c : n) c = (char)std::tolower((unsigned char)c);
+  return n;
+}
+
+void PianoRoll::setKey(int r, const std::string& name) {
+  const int was = scale, wasRoot = root;
+  for (size_t i = 0; i < pr::scales().size(); ++i) {
+    scale = (int)i;
+    if (scaleKey() == name) { root = ((r % 12) + 12) % 12; break; }
+    scale = was;
+  }
+  if (scale == was && root == wasRoot) return;
+  refreshBar();
+  fCanvas->invalidate();
+}
+
 void PianoRoll::refreshBar() {
   for (int i = 0; i < 8; ++i) fToolBtn[i]->setOn((int)tool == i);
   std::string sn = "Off";
@@ -619,14 +637,14 @@ void PianoRoll::keyMenu(SkPoint at) {
   static const char* NN[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
   for (int i = 0; i < 12; ++i) {
     MenuItem m; m.label = NN[i]; m.check = true; m.checked = root == i;
-    m.run = [this, i] { root = i; if (scale == 0) scale = 1; refreshBar(); fCanvas->invalidate(); };
+    m.run = [this, i] { root = i; if (scale == 0) scale = 1; refreshBar(); fCanvas->invalidate(); keyPicked(); };
     rt.kids.push_back(m);
   }
   items.push_back(rt);
   const auto& S = pr::scales();
   for (size_t i = 0; i < S.size(); ++i) {
     MenuItem m; m.label = i == 0 ? "No key (chromatic)" : S[i].name; m.check = true; m.checked = scale == (int)i;
-    m.run = [this, i] { scale = (int)i; refreshBar(); fCanvas->invalidate(); };
+    m.run = [this, i] { scale = (int)i; refreshBar(); fCanvas->invalidate(); keyPicked(); };
     items.push_back(m);
   }
   items.push_back({"-"});

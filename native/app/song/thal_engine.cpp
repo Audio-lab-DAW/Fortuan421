@@ -198,6 +198,14 @@ class ThalEngine : public Engine {
     thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}");
   }
   std::string statusJson() override { return "{" + thal::status() + "}"; }
+  double engineLoad() override {
+    const thal::Load l = thal::load(), p = fLoadWas;
+    fLoadWas = l;
+    if (l.rate <= 0 || l.frames < p.frames || l.renderNs < p.renderNs) return -1;  // the output opened again
+    auto pct = [&](uint64_t ns, uint64_t frames) { return frames ? (double)ns / 1e7 / ((double)frames / l.rate) : -1.0; };
+    return std::max(pct(l.renderNs - p.renderNs, l.frames - p.frames), pct(l.aheadNs - p.aheadNs, l.aheadFrames - p.aheadFrames));
+  }
+  long long dropouts() override { return (long long)thal::load().overloads; }
   void poll() override {
     std::deque<std::function<void()>> ui;
     { std::lock_guard<std::mutex> g(fM); ui.swap(fUi); }
@@ -304,6 +312,7 @@ class ThalEngine : public Engine {
     return esc(l + "]");
   }
   bool fAhead = false;  // engine thread: look-ahead was set
+  thal::Load fLoadWas;
   std::string fUid, fCardError;
   double fRate = 0;
   int fBuffer = 0;

@@ -72,6 +72,11 @@ class Engine {
   // task NBM: the engine's status as one JSON object (render time, callbacks, overloads, device); "" when it has none.
   // Takes the engine's locks: the benchmark asks at step edges only, never per frame.
   virtual std::string statusJson() { return ""; }
+  // How much of the time it has the engine needs to make the sound: % since the last call, 100 = the sound breaks up; the
+  // busier of its two threads (device, playback). -1 = nothing to measure (no engine, no output). One caller, about once a
+  // second (the CPU meter); atomics only.
+  virtual double engineLoad() { return -1; }
+  virtual long long dropouts() { return 0; }  // buffers the engine was late for since the output opened
   // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call
   // waits for the answer (call it from a worker thread). "" = this engine runs no jobs.
   virtual std::string runJob(const std::string& jobJson) { (void)jobJson; return ""; }

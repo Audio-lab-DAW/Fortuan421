@@ -154,6 +154,11 @@ class PianoRoll : public View {
   std::string settingsJson() const;
   void applySettings(const std::string& json);
   std::function<void(const std::string&)> onSettings;
+  // the song's key (its root 0..11 and the scale's name in lower case, "chromatic" = none): picked here, kept in the song
+  std::function<void(int root, const std::string& scale)> onKey;
+  std::string scaleKey() const;
+  void setKey(int root, const std::string& scale);  // from the song; tells nobody
+  void keyPicked() { if (onKey) onKey(root, scaleKey()); }
   void settingsChanged() { if (onSettings) onSettings(settingsJson()); }
   // the arrangement's track / clip menu entries this stage adds (step clips, follow, takes)
   void trackMenuMore(int track, std::vector<MenuItem>& items);

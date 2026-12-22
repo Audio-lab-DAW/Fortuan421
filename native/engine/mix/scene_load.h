@@ -163,7 +163,9 @@ inline std::string stFxSig(const JValue& fx) {
         if (d["type"].str() == "vst3") return "";
         if (d.t != JValue::Object) { stSig(d, o); o += '|'; continue; }
         o += '{';
-        for (auto& kv : d.o) { o += kv.first; o += '='; stSig(kv.second, o, kv.first == "p"); o += ';'; }
+        const std::string ty = d["type"].str(); const bool note = midi::isNoteDevice(ty) || ty == "chord";   // a note device takes every setting while it plays
+        for (auto& kv : d.o) { if (note && kv.first == "p") continue;
+            o += kv.first; o += '='; stSig(kv.second, o, kv.first == "p"); o += ';'; }
         o += "}|";
     }
     return o;
@@ -301,7 +303,9 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             const double fpb = g.sr * 60.0 / g.ctx.lineBpm();   // frames per beat
             // task NP 3: the notes with a slide or pressure (nex), for the expression lanes below (not on a plug-in)
             // (task NB launch: the notes are read by sceneClipNotes, above loadScene)
-            std::vector<SceneNpX> npX; const bool npOk = b.inst && preset != "vst3";
+            std::vector<SceneNpX> npX; bool noteFx = false;   // a note device changes the notes: they play without their own slide and pressure lanes
+            if (n["fx"].t == JValue::Array) for (auto& d : n["fx"].a) if (midi::isNoteDevice(d["type"].str()) && !(d["on"].t == JValue::Bool && !d["on"].b)) noteFx = true;
+            const bool npOk = b.inst && preset != "vst3" && !noteFx;
             sceneClipNotes(n["clips"], fpb, npOk, b.notes, &npX, &b.cenv, g.sr);   // task NB 1.25: &b.cenv
             // ---- task NP 3: the expression lanes (see BusNode::NxLane). A path [[t, v], ...] (t 0..1 along the note) is read with
             // straight lines between its points, as the page's ftxAt; the bend is sent every 64 frames (the instrument glides 5 ms)
@@ -389,6 +393,10 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             for (size_t k = 0; k < b.chain->size(); k++) { const JValue& d = b.chain->slot(k).params; if (b.chain->slot(k).type == "duck" && d["src"].t == JValue::String) b.keyNames.push_back({k, d["src"].s});
                 // task NB FX run 37: OTT and Multiband read lane K's sidechain row (f.p.sc.src) the same way; run 53: the EQ (dynamic bands), Compressor and Gate; task ASG2: Transient Shaper and Resonance Suppressor
                 else if ((b.chain->slot(k).type == "ott" || b.chain->slot(k).type == "mband" || b.chain->slot(k).type == "eq" || b.chain->slot(k).type == "comp" || b.chain->slot(k).type == "gate" || b.chain->slot(k).type == "trans" || b.chain->slot(k).type == "reson") && d["sc"].t == JValue::Object && d["sc"]["src"].t == JValue::String && !d["sc"]["src"].s.empty()) b.keyNames.push_back({k, d["sc"]["src"].s}); }
+        // where each of them listens (the row's "tap"): "fx" after the source's devices and before its fader, so a track turned
+        // down or muted still drives it; anything else after the fader and pan
+        if (n["fx"].t == JValue::Array)
+            for (size_t k = 0; k < b.chain->size(); k++) { const JValue& d = b.chain->slot(k).params; if (d["sc"].t == JValue::Object && d["sc"]["tap"].str() == "fx") b.keyPreSlots.push_back(k); }
         // ==== task MD native: the Volume Shaper's sound trigger (trig audio, f.p.src) is its key ====
         if (n["fx"].t == JValue::Array)
             for (size_t k = 0; k < b.chain->size(); k++) { const JValue& d = b.chain->slot(k).params;

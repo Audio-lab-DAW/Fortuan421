@@ -5,7 +5,6 @@
 //
 // Left out on purpose (Ilja, 21 Dec: the native app has to play, not be bit-for-bit with the web app):
 //  - audio clips and the Sampler's own file: audio decoding comes with a later stage; an audio track is sent with no clips;
-//  - mfxNotes (arpeggiator and MIDI tools): notes go to the engine as written;
 //  - sqOf (the Quality switch's own lookup; a saved p._sq is passed on). The timing nudge came with task NGP7 (own nudge only).
 #pragma once
 #include "value.h"
@@ -315,7 +314,13 @@ private:
             ObjBuilder o;
             o.set(key("type"), f.get("type"));
             Value id = f.get("id"); if (!id.isNull()) o.set(key("id"), id);
-            Value p = f.get("p"); o.set(key("p"), p.isObj() ? p : emptyObj());
+            Value p = f.get("p"); if (!p.isObj()) p = emptyObj();
+            if (f.get("type").str() == "mutil" && p.get("scale").str() == "project") {   // the song's key (S.prKey, set in the note editor)
+                Value k = S_.get("prKey"); const std::string sc(k.get("scale").str());
+                p = objWith(p, key("scale"), Value::str(sc.empty() || sc == "none" || sc == "chromatic" ? "off" : sc));
+                p = objWith(p, key("root"), Value::num(numOr0(k.get("root"))));
+            }
+            o.set(key("p"), p);
             out.push_back(o.build());
         }
         return makeArr(std::move(out));

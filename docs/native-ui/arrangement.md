@@ -188,7 +188,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   line in its colour. The playhead is the page's grey pin. `LoopDock::kHead` must equal `ArrRuler::kH`.
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
-  Mixer button and the simple CPU meter (the CPU box's load, set by `AppCore::frameDone` at most once a second).
+  Mixer button and the simple CPU meter (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
 - **Map** (`ArrMapPanel`, 110 pt, drag its top edge): stereo picture (MeterView Scope), spectrum and song wave
   (HistoryView), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the

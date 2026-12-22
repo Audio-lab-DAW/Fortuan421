@@ -65,6 +65,8 @@ static SkColor css(const std::string& s, SkColor d) {
   return d;
 }
 
+bool silentEffect(const std::string& t) { return t == "rmat" || t == "fila" || t == "cortex" || t == "sdly"; }
+
 Family familyOf(const std::string& t, const std::string& g, bool inst) {
   auto in = [&](std::initializer_list<const char*> l) { for (auto* x : l) if (t == x) return true; return false; };
   if (t == "vst3") return Family::Plugin;
@@ -79,7 +81,7 @@ Family familyOf(const std::string& t, const std::string& g, bool inst) {
   if (in({"eq", "filter", "filter2", "afilt", "comb"})) return Family::Eq;
   if (in({"drive", "sat", "crush", "dbus", "clip"})) return Family::Drive;
   if (in({"reverb", "hall", "conv", "blur", "clouds", "bhole"})) return Family::Space;
-  if (in({"imager", "ftrot", "ftrack", "sdly"})) return Family::Stereo;
+  if (in({"imager", "ftrot", "ftrack", "sdly", "util"})) return Family::Stereo;
   if (in({"pshift", "pcorr", "voice", "cortex", "snps", "vocoder"})) return Family::Pitch;
   if (g == "Dynamics") return Family::Dynamics;
   if (g.rfind("Delay", 0) == 0) return Family::Delay;
@@ -197,6 +199,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
   d.group = j.get("group");
   d.desc = j.get("desc");
   d.inst = inst;
+  d.offered = inst || !silentEffect(d.type);
   d.midi = j.find("midi") && j.find("midi")->boolean();
   d.color = css(j.get("color"), 0xff8a93a6);
   d.family = familyOf(d.type, d.group, inst);
@@ -244,6 +247,9 @@ static DeviceDef readDef(const Json& j, bool inst) {
         for (auto& b : bs->a)
           if (b.a.size() >= 4) q.bands.push_back(Band{b.a[0].str(), b.a[1].num(), b.a[2].num(), b.a[3].num(), true});
       }
+      if (auto* v = x.find("v"); v && v->find("steps") && v->find("steps")->type == Json::Arr)
+        for (auto& s : v->find("steps")->a)
+          if (s.find("v") && q.steps.size() < 16) q.steps.push_back(Step{s.find("v")->num(), s.find("tr") ? (int)s.find("tr")->num() : 0});
       if (auto* v = x.find("v"))
         for (auto& [k, val] : v->o) {
           if (val.type == Json::Num) q.num[k] = val.n;
@@ -290,6 +296,7 @@ const DeviceDef* Catalog::inst(const std::string& t) const {
 std::vector<Catalog::Group> Catalog::groups(bool inst) const {
   std::vector<Group> g;
   for (auto& d : inst ? fInst : fFx) {
+    if (!d.offered) continue;
     auto it = std::find_if(g.begin(), g.end(), [&](const Group& x) { return x.name == d.group; });
     if (it == g.end()) {
       g.push_back({d.group, d.color, {}});
@@ -318,6 +325,7 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
     s.bands = {{"highpass", 30, .7, 0, false}, {"lowshelf", 120, .7, 0, true}, {"peaking", 400, 1, 0, true},
                {"peaking", 1500, 1, 0, true}, {"peaking", 5000, 1, 0, true}, {"highshelf", 10000, .7, 0, true},
                {"lowpass", 18000, .7, 0, false}};
+  if (d.type == "arp") s.steps.assign(16, Step());
   return s;
 }
 
@@ -326,6 +334,7 @@ void DeviceState::apply(const DeviceDef& d, const Preset& p) {
     if (auto* q = d.param(k)) v[k] = std::clamp(x, std::min(q->lo, q->hi), std::max(q->lo, q->hi));
   for (auto& [k, x] : p.text) s[k] = x;
   if (p.hasBands) bands = p.bands;
+  if (!p.steps.empty()) for (size_t i = 0; i < steps.size(); ++i) steps[i] = p.steps[i % p.steps.size()];
   preset = p.id;
 }
 

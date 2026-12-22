@@ -738,4 +738,11 @@ Position position() {
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     return p;
 }
+Load load() {
+    Load l;
+    l.renderNs = E.stream.sumNs.load(std::memory_order_relaxed); l.frames = E.stream.framesTotal.load(std::memory_order_relaxed);
+    l.aheadNs = E.tbBusyNs.load(std::memory_order_relaxed); l.aheadFrames = E.tbBusyFrames.load(std::memory_order_relaxed);
+    l.overloads = E.stream.overloads.load(std::memory_order_relaxed) + E.tbLate.load(std::memory_order_relaxed); l.rate = E.rate.load(std::memory_order_relaxed);
+    return l;
+}
 }  // namespace thal

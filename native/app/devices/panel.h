@@ -21,6 +21,8 @@ struct DeviceHost {
   std::function<void(const std::string& id)> remove;
   std::function<void(const std::string& id)> modulators;  // the Map button: open the device's modulators
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
+  std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
+  std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
 };
 
@@ -32,6 +34,7 @@ class PictureView : public ui::View {
   // Pro EQ: drag a band's dot (frequency, gain), wheel = its width, double-click empty space adds a bell, Alt-click removes
   int selBand = -1;
   std::function<void(int band, bool rebuild)> onBand;
+  std::function<void()> onSteps;  // Arpeggiator: a step's bar (loudness) or its transpose under it was dragged
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
@@ -44,6 +47,9 @@ class PictureView : public ui::View {
   const DeviceDef& fD;
   DeviceState& fS;
   TouchPair fPair;
+  bool stepPointer(const PointerEvent& e, SkPoint p);
+  int fStep = -1, fStepTr = 0;  // the step under the drag, its transpose when it began
+  bool fTrans = false;
   bool fDrag = false;
   SkPoint fLast{0, 0};
 };
@@ -132,6 +138,8 @@ class DevicePanel : public ui::View {
   std::vector<ui::Button*> fTabBtns;
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
+  ui::Button* fKeyBtn = nullptr;
+  void sidechainMenu();
   void buildEq(View* side);
   void eqBands();  // the band chips + the selected band's controls again
   void selectBand(int i);

@@ -20,11 +20,17 @@ Arpeggiator is Fortuan's **step-sequenced MIDI arpeggiator**. Drop it on an inst
    - Shorten **Gate** (`35–60 %`) for punchy trance plucks and rolling bass, or push it past `100 %` (`120–160 %`) so notes overlap into smooth legato glides and shimmering harp cascades.
 
 Tips:
-- **Acts on MIDI clips:** Arpeggiator transforms notes inside **MIDI clips** (in both 421Thalamus and the web engine). Keys played live on your computer keyboard or MIDI controller pass straight to the instrument; on a Push 1, press **Repeat** to arpeggiate held pads live.
+- **Clips and live keys:** Arpeggiator plays from **MIDI clips** and from keys you hold live on your computer keyboard, a MIDI keyboard or Push. With the song stopped the pattern starts at your first key; while it plays, the steps follow the song's beat.
 - **One held note is enough:** you don't need a multi-note chord to use Arpeggiator. Drop a single 4-bar note on a bass or lead track, then use the **Transpose** lane (`0`, `+7`, `+12`), **Octaves**, and muted steps to build rolling basslines, acid sequences, and trance hooks.
 - **How new chords reset the pattern:** whenever the set of held notes in your clip changes (or after a silence), the **note-ordering** sequence restarts from its first note, while the **16-step velocity and transpose lane** stays locked to the clip's step grid so your accents stay tight with the beat.
 - **Chaining with other MIDI effects:** **Arpeggiator**, [MIDI Toolkit](midi-toolkit.md), and [Bouncy Notes](bouncy-notes.md) run **left to right** in the order they appear on the track. Put [MIDI Toolkit](midi-toolkit.md) *after* Arpeggiator to lock transposed steps to a scale or add probability and humanisation; put it *before* Arpeggiator to feed scale chords into the arpeggio. If **[Chord](chord.md)** is also on the track, Chord expands each arpeggiated step into a full chord right before the instrument.
 - **Stays active with `FX off` and `Freeze`:** bypassing track audio effects (**FX off**) keeps Arpeggiator running, and **Freeze → Without effects** bakes the arpeggio directly into the frozen audio while leaving audio effects live.
+
+## In the app (the steps in the picture)
+- The 16 bars are how loud each step plays. **Drag over the bars** to draw them; at the bottom a step is silent.
+- The number under a bar is that step's transpose. **Drag it up or down** (up to 24 semitones), **double-click** it for 0.
+- **Pattern length** sets after how many steps the pattern starts again. **Style** and **Rate** are the two buttons under the knobs. Every preset brings its own steps.
+- The controls below describe the same settings as they looked in the earlier web version.
 
 ## What each control does, in sound terms
 
@@ -93,8 +99,7 @@ Tips:
 3. **Lush overlapping harp / pad shimmer.** Add Arpeggiator to a warm polyphonic pad, bell, or pluck synth and hold slow 2-bar chords in a clip. Choose **Pads and chords > Pad shimmer 1/8** or **Harp cascade 1/16** (`Octaves` `3`, **Gate** `140–160 %`). Because the gate exceeds `100 %`, each note rings into the next like a held sustain pedal. Follow with [Space reverb](space-reverb.md) or [Blur](blur.md) for wide cinematic atmosphere.
 
 ## If it does not sound right
-- **I play keys on my keyboard and hear plain chords, not an arpeggio:** Arpeggiator transforms **MIDI clips**, not live keyboard input. Record or draw a held chord in a MIDI clip and press **Play** (or, if you have an Ableton Push 1, press **Repeat** to use the Push's live pad arpeggiator).
+- **I play keys on my keyboard and hear plain chords, not an arpeggio:** check that Arpeggiator is on (`⏻`) and sits on the track you are playing.
 - **Nothing plays even though my clip has notes:** check that the purple **Velocity** bars aren't all pulled down to **off**, that the clip notes are long enough to cover at least one step at your chosen **Rate** (a tiny 1/32 note at beat `0.1` can sit between `1/8` steps), and that Arpeggiator is on (`⏻`) on an **instrument track**.
 - **Changing `Octaves` does nothing:** check **Style** — **Chord** style intentionally retriggers your exact held chord voicing on each step without adding extra octaves. Switch to **Up**, **Up-down**, or any other style (or use the **Transpose** lane) to span multiple octaves.
-- **The step pattern feels slightly out of sync with the glowing white column on the display:** the arpeggio's step grid counts from **beat 0 of each clip**, while the display's glowing column tracks the song's timeline beat. Keeping clips starting on the barline (or a multiple of `Pattern length × Rate`) keeps the visual highlight and audio steps lined up identically.
 - **Clicking a pattern button (`Random pattern`, `Shift ◀`, etc.) didn't undo with `⌘Z`:** pattern toolbar buttons edit the 16 steps directly in place. Use **Reset pattern** or re-select your preset to start fresh (and note that in 421Thalamus it can take up to a second for a toolbar-button change to sync if you don't also nudge a knob or dot).

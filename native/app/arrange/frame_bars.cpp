@@ -455,8 +455,8 @@ void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
   SkFont lab = x.text.inter(600, 9);
   float lx = 11;
   for (char ch : std::string("CPU")) { c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, lx, b.centerY() + 3.5f, lab, fillP(0xff8a8f9c)); lx += lab.measureText(&ch, 1, SkTextEncoding::kUTF8) + 1.4f; }
-  const SkColor col = fV >= 85 ? 0xffff6b6b : fV >= 60 ? 0xfff5c84c : 0xff3ecf8e;
-  std::string v = std::to_string(fV);
+  const SkColor col = fV < 0 ? 0xff8a8f9c : fV >= 85 ? 0xffff6b6b : fV >= 60 ? 0xfff5c84c : 0xff3ecf8e;
+  std::string v = fV < 0 ? "-" : std::to_string(fV);  // - = no sound engine to measure
   SkFont f = x.text.mono();
   f.setSize(12);
   f.setEmbolden(true);
@@ -465,6 +465,14 @@ void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
   float vx = b.right() - 9 - uw - 1 - vw;
   c->drawSimpleText(v.data(), v.size(), SkTextEncoding::kUTF8, vx, b.centerY() + 4.3f, f, fillP(col));
   c->drawSimpleText("%", 1, SkTextEncoding::kUTF8, vx + vw + 1, b.centerY() + 4.3f, u, fillP(withAlpha(col, 0.8f)));
+}
+
+void CpuMeter::sample(bool playing) {
+  if (!read || !window() || (fAt >= 0 && window()->now() - fAt < 0.95)) return;
+  fAt = window()->now();
+  set(read());
+  fLeft = playing ? 3 : std::max(0, fLeft - 1);  // after Stop: a few more readings, then the window rests again
+  if (fLeft > 0) wakeAt(fAt + 1);
 }
 
 // ============================================================================================ the top tab bar
@@ -910,7 +918,7 @@ void ArrangeScreen::buildBottom() {
   mx->onInk = SK_ColorWHITE;
   mx->tip = "Show / hide the Mixer (X)";
   fCpu = bar->add<CpuMeter>();
-  fCpu->tip = "CPU: how busy drawing the app keeps the computer. Click for the CPU and frame box";
+  fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box";
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
   // the Map
   fMap = h->add<ArrMapPanel>(this);

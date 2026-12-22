@@ -140,6 +140,8 @@ struct BusNode {
     // ---- end task NP 23 (lanes) ----
     // sidechain keys (task NB: the Ducker): chain slot -> the node whose output is its key (the trigger track)
     std::vector<std::pair<size_t, std::string>> keyNames; std::vector<std::pair<size_t, int>> keys;
+    std::vector<size_t> keyPreSlots;         // the slots whose key is taken before the source's fader ("sc":{"src","tap":"fx"})
+    bool keyPre(size_t slot) const { for (size_t s : keyPreSlots) if (s == slot) return true; return false; }
     // task KIN: notes from another track. A device slot (Comb and Resonator, p.psrc "notes") reads that track's newest note (noteNames/notes: slot, track);
     // an effect-mode Resonant Matter / Filament (inst ksrc "MIDI track") is played by that track's notes (instNoteSrc; the source lists it in fol)
     std::vector<std::pair<size_t, std::string>> noteNames; std::vector<std::pair<size_t, int>> kinSlots;
@@ -242,9 +244,60 @@ struct BusNode {
             if (kind) inst->noteOn(off, pitch, vel, len); else inst->noteOff(off, pitch); return; }
         chs.q[chs.nq++] = ChordState::Pend{chs.clock + at, kind, pitch, vel, len};
     }
-    void nOn(int off, int pitch, double vel, long len, int Q, double sr) {
+    // ---- the note effects (Arpeggiator, MIDI Toolkit, Bouncy Notes; core/dev_midifx.h). With one of them on, every note the
+    // instrument gets waits in noteBus until this block's noteFxRun() has taken it through the on note devices in the order
+    // of the chain (the Chord among them); what comes out plays through rawOn/rawOff. noteBus is made in prepare().
+    struct NoteBus { midi::NoteList in, a, b; };
+    std::unique_ptr<NoteBus> noteBus;
+    bool hasNoteFx() const {
+        if (chain) for (size_t i = 0; i < chain->size(); i++) { const ChainSlot& s = chain->slot(i); if (s.on && midi::isNoteDevice(s.type)) return true; }
+        return false;
+    }
+    template <class F> void eachNoteFx(F&& f) {
+        if (chain) for (size_t i = 0; i < chain->size(); i++) { ChainSlot& s = chain->slot(i); if (s.on && (midi::isNoteDevice(s.type) || s.type == "chord")) f(static_cast<midi::NoteFx&>(s.dev->proc())); }
+    }
+    // still playing something by itself after the keys are up (a ball that bounces, an echo)
+    bool noteFxBusy() { bool x = false; if (noteBus) eachNoteFx([&](midi::NoteFx& d) { x |= d.busy(); }); return x; }
+    void noteFxReset() { if (!noteBus) return; noteBus->in.n = 0; eachNoteFx([](midi::NoteFx& d) { d.reset(); }); }
+    const midi::NoteList& noteFxThrough(const midi::NoteFx::Ctx& c) {   // the waiting notes through the devices, one after the other
+        midi::NoteList* x = &noteBus->in; midi::NoteList* y = &noteBus->a;
+        for (int i = 1; i < x->n; i++) { const midi::NoteEvt e = x->e[i]; int j = i; for (; j > 0 && x->e[j - 1].at > e.at; j--) x->e[j] = x->e[j - 1]; x->e[j] = e; }   // by time (kept in order at one moment)
+        eachNoteFx([&](midi::NoteFx& d) { y->n = 0; d.run(*x, *y, c); x = y; y = x == &noteBus->a ? &noteBus->b : &noteBus->a; });
+        noteBus->in.n = 0;
+        return *x;
+    }
+    void noteFxRun(const RenderContext& ctx, double sr, int Q, size_t pos, bool rolling) {
+        if (!noteBus) return;
+        midi::NoteFx::Ctx c; c.sr = sr; c.Q = Q; c.rolling = rolling; c.bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); c.beat = (double)ctx.beat0 + (double)pos * c.bpf;
+        const midi::NoteList& o = noteFxThrough(c);
+        for (int i = 0; i < o.n; i++) { const midi::NoteEvt& e = o.e[i]; const int off = (int)std::max(0L, std::min(e.at, (long)Q - 1)); if (e.on) rawOn(off, e.p, e.v, e.len, Q, sr); else rawOff(off, e.p, Q); }
+    }
+    // a start or jump to a frame: the notes before it run through the devices unheard, in steps of a quarter second, from
+    // the start of the longest note still held there (and as far back as a device remembers), at most 64 s
+    template <class T> void noteFxWarm(const RenderContext& ctx, double sr, long frame, T&& tempoAt) {   // tempoAt(f): ctx has the song's tempo at frame f
+        if (!noteBus) return;
+        noteFxReset();
+        midi::NoteFx::Ctx c; c.sr = sr; c.rolling = true; c.bpf = std::max(1.0, (double)ctx.lineBpm()) / (60.0 * sr);
+        long mem = 0; eachNoteFx([&](midi::NoteFx& d) { mem = std::max(mem, d.memory(c)); });
+        const long limit = std::max(0L, frame - (long)(64 * sr)); long from = std::max(limit, frame - mem);
+        size_t e1 = 0; while (e1 < notes.size() && notes[e1].frame < frame) e1++;
+        for (size_t i = 0; i < e1; i++) if (notes[i].on == 1 && notes[i].frame >= limit && notes[i].frame + notes[i].len > frame) { from = std::min(from, notes[i].frame); break; }
+        size_t i = 0; while (i < e1 && notes[i].frame < from) i++;
+        const long step = (long)(sr / 4);
+        for (long f = from; f < frame; f += step) {
+            tempoAt((size_t)f); c.bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr);
+            c.Q = std::min(step, frame - f); c.beat = (double)ctx.beat0 + (double)f * c.bpf;
+            for (; i < e1 && notes[i].frame < f + c.Q; i++) { const NoteEv& e = notes[i]; if (e.on != 2) push(e.frame - f, e.pitch, e.vel, e.len, e.on == 1); }
+            noteFxThrough(c);
+        }
+    }
+    void push(long off, int pitch, double vel, long len, bool on) { midi::NoteEvt e; e.at = off; e.p = pitch; e.v = vel; e.len = len; e.on = on; noteBus->in.add(e); }
+    void nOn(int off, int pitch, double vel, long len, int Q, double sr) { if (noteBus) push(off, pitch, vel, len, true); else rawOn(off, pitch, vel, len, Q, sr); }
+    void nOff(int off, int pitch, int Q) { if (noteBus) push(off, pitch, 0, -1, false); else rawOff(off, pitch, Q); }
+    // ---- end note effects ----
+    void rawOn(int off, int pitch, double vel, long len, int Q, double sr) {
         lastNote = pitch; for (BusNode* f : fol) if (f->inst && !f->instByp) f->inst->noteOn(off, pitch, vel, len);   // task KIN
-        const midi::Chord* c = chordDev(); ChordState::Out& o = chs.held[pitch & 127];
+        const midi::Chord* c = noteBus ? nullptr : chordDev(); ChordState::Out& o = chs.held[pitch & 127];
         if (!c || (c->n == 1 && c->iv[0] == 0)) { o.n = 0; inst->noteOn(off, pitch, vel, len); return; }
         if (o.n) for (int i = 0; i < o.n; i++) chordEmit(off + o.d[i], 0, o.p[i], 0, -1, Q);   // the same key again: its chord ends first
         o.n = 0;
@@ -256,14 +309,14 @@ struct BusNode {
             chordEmit(off + d, 1, q, v, len, Q);
         }
     }
-    void nOff(int off, int pitch, int Q) {
+    void rawOff(int off, int pitch, int Q) {
         for (BusNode* f : fol) if (f->inst && !f->instByp) f->inst->noteOff(off, pitch);   // task KIN
         ChordState::Out& o = chs.held[pitch & 127];
         if (!o.n) { inst->noteOff(off, pitch); return; }
         for (int i = 0; i < o.n; i++) chordEmit(off + o.d[i], 0, o.p[i], 0, -1, Q);
         o.n = 0;
     }
-    void chordClear() { chs.nq = 0; for (auto& o : chs.held) o.n = 0; }
+    void chordClear() { noteFxReset(); chs.nq = 0; for (auto& o : chs.held) o.n = 0; }
     void chordFlush(int Q) {   // before process(): this quantum's waiting notes, then the clock moves on by Q
         int k = 0;
         for (int i = 0; i < chs.nq; i++) {
@@ -378,6 +431,7 @@ struct BusGraph {
         for (auto& n : nodes) { n.preUsed = false; n.preL.clear(); n.preR.clear(); }
         for (auto& n : nodes) for (auto& c : n.in) if (c.pre) { if (!c.send) c.pre = false; else { nodes[c.from].preUsed = true; auxAny = true; } }
         for (auto& c : masterIn) c.pre = false;
+        for (auto& n : nodes) for (auto& k : n.keys) if (n.keyPre(k.first)) { nodes[k.second].preUsed = true; auxAny = true; }   // a sidechain that listens before the fader
         for (auto& n : nodes) if (n.preUsed) { n.preL.assign(quantum, 0.f); n.preR.assign(quantum, 0.f); }
         // ---- end task NB 0.84 ----
         // depth-first from the master: a node after everything that feeds it
@@ -415,6 +469,7 @@ struct BusGraph {
             n.playedDelay = source ? std::min(n.delay, std::max(0, n.nudge - std::max(0, nudgeLead))) : n.delay;   // task NB H29
             n.dlCur = n.delay; n.dlNext = n.delay; n.dlFade = 0;
             n.notePos = 0;
+            n.noteBus.reset(n.inst && n.hasNoteFx() ? new BusNode::NoteBus() : nullptr);
             // at one frame: note offs, then controllers, then note ons
             auto rk = [](const NoteEv& e) { return e.on == 0 ? 0 : e.on == 2 ? 1 : 2; };
             std::stable_sort(n.notes.begin(), n.notes.end(), [&](const NoteEv& a, const NoteEv& b) { return a.frame != b.frame ? a.frame < b.frame : rk(a) < rk(b); });
@@ -479,7 +534,11 @@ struct BusGraph {
     // device's thread.
     // task NB, live notes: the delay lines are skipped while only live notes play; what they held is old, so it goes
     void clearDelays() { for (auto& n : nodes) { std::fill(n.dlL.begin(), n.dlL.end(), 0.f); std::fill(n.dlR.begin(), n.dlR.end(), 0.f); n.dlPos = 0; } }
-    void seek(size_t frame) { for (auto& n : nodes) seekNode(n, frame); }
+    void seek(size_t frame) { for (auto& n : nodes) jumpNode(n, frame); }
+    void jumpNode(BusNode& n, size_t frame) {   // seekNode, and the note effects as they would stand there
+        seekNode(n, frame);
+        if (n.noteBus) { n.noteFxWarm(ctx, sr, (long)frame, [&](size_t f) { tempoHere(f); }); ctx.tempoOff(); }
+    }
     static void seekNode(BusNode& n, size_t frame) {
         {
             if (!n.inst) return;
@@ -649,6 +708,7 @@ struct BusGraph {
                 if (e.on == 2) nd.inst->control(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOn(off, e.pitch, e.vel, e.len, Q, sr); else nd.nOff(off, e.pitch, Q);   // task NB FX run 48: through the Chord
             }
             if (!nd.instByp) nd.singRun(monIn, monCh, monStride, Q, sr, w[3]);   // task SNG3: the Sing device's notes
+            if (!nd.instByp) nd.noteFxRun(ctx, sr, Q, pos, !liveOnly);   // the Arpeggiator, MIDI Toolkit and Bouncy Notes
             nd.chordFlush(Q);
             if (nd.instByp) { for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f; } else
             { if (!tmW.empty()) nd.inst->setTempo(ctx.bpm);   // task NB tempo
@@ -738,7 +798,8 @@ struct BusGraph {
             }
             nd.monG = gm;
         }
-        for (auto& k : nd.keys) { Processor& pr = nd.chain->slot(k.first).dev->proc(); pr.keyL = srcL[k.second]; pr.keyR = srcR[k.second]; }
+        for (auto& k : nd.keys) { Processor& pr = nd.chain->slot(k.first).dev->proc(); const bool pre = nd.keyPre(k.first) && nodes[k.second].preUsed;   // tap "fx": the source before its own fader
+            pr.keyL = pre ? nodes[k.second].preL.data() : srcL[k.second]; pr.keyR = pre ? nodes[k.second].preR.data() : srcR[k.second]; }
         for (auto& k : nd.kinSlots) nd.chain->slot(k.first).dev->proc().keyNote = nodes[k.second].lastNote;   // task KIN
         for (auto& o : nd.aux) {   // task NB 0.84: this quantum's second outputs start silent; the device adds into them
             std::fill(o.L.begin(), o.L.end(), 0.f); std::fill(o.R.begin(), o.R.end(), 0.f);
@@ -857,6 +918,7 @@ struct BusGraph {
             }
             if (!tie) return;
             bool more = false;
+            for (int ni : topo) if (live[ni]) for (auto& k : nodes[ni].keys) if (nodes[ni].keyPre(k.first) && !live[k.second]) { auxForce[k.second] = 1; more = true; }
             for (int ni : topo) if (live[ni]) for (auto& c : nodes[ni].in) if ((c.aux >= 0 || c.pre) && !live[c.from]) { auxForce[c.from] = 1; more = true; }   // task NB 1.24: a pre-fader send too
             if (!more) return;
         }
@@ -881,7 +943,7 @@ struct BusGraph {
     }
     // seek only the nodes one path owns (own[i] == want)
     void seekSome(size_t frame, const uint8_t* live, uint8_t which) {
-        for (size_t i = 0; i < nodes.size(); i++) if ((live[i] ? 1 : 0) == which) seekNode(nodes[i], frame);
+        for (size_t i = 0; i < nodes.size(); i++) if ((live[i] ? 1 : 0) == which) jumpNode(nodes[i], frame);
     }
 
     void render(size_t n, float* outL, float* outR) {

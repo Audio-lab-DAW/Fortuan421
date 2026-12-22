@@ -456,7 +456,7 @@ bool importDevice(AppCore& app, const std::string& path, std::string& err) {
   const dev::Catalog& C = dev::Catalog::get();
   const int t = A->selTrack;
   if (t < 0 || t >= (int)S->tracks.size()) { err = "select a track first"; return false; }
-  if (const dev::DeviceDef* d = C.fx(type)) {
+  if (const dev::DeviceDef* d = C.fx(type); d && d->offered) {
     Value fx = dev::newFx(*d, "fx" + fm::edits::newId());
     if (v.get("p").isObj()) fx = fm::objWith(fx, fm::key("p"), v.get("p"));
     const bool ok = S->editTrack(t, "Add a device from a file", [&](Value& tr) {

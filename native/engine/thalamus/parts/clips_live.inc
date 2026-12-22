@@ -36,7 +36,7 @@ static std::string clipsCmd(const Msg& m) {
     if (v["clips"].t == JValue::Array) {
         if (!nd.inst) return refuse("the track has no instrument here");
         std::vector<SceneNpX> npX;
-        sceneClipNotes(v["clips"], fpb, true, c->notes, &npX, &c->cenv, g->sr);   // task NB 1.25
+        sceneClipNotes(v["clips"], fpb, !nd.noteBus, c->notes, &npX, &c->cenv, g->sr);   // task NB 1.25
         if (!npX.empty()) return refuse("the clips have slides or pressure");
         BusGraph::sortNotes(c->notes); c->hasNotes = true;
     }

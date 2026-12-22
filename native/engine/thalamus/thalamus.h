@@ -79,4 +79,10 @@ struct Position {
 };
 Position position();        // atomics only: any thread, any time
 
+// How much time making the sound takes, as running totals (compare two readings): the device's thread (renderNs for
+// `frames` frames at `rate`) and the playback path's own thread when it runs (aheadNs for aheadFrames). The device's totals
+// start again when an output opens. Atomics only: any thread, any time.
+struct Load { uint64_t renderNs = 0, frames = 0, aheadNs = 0, aheadFrames = 0, overloads = 0; double rate = 0; };
+Load load();
+
 }  // namespace thal

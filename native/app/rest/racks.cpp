@@ -37,7 +37,7 @@ Value with(const Value& o, const char* k, Value v) { return fm::objWith(o.isObj(
 bool rackDeviceOk(const std::string& type) {
   if (type.empty() || type == "ftrack" || type == "vst3" || type == "duck") return false;
   const dev::DeviceDef* d = dev::Catalog::get().fx(type);
-  return d && !d->midi;
+  return d && !d->midi && d->offered;
 }
 
 Value rackChain(const std::string& name) {
