@@ -320,6 +320,7 @@ void ArrangeScreen::stop() {
   wake();
 }
 void ArrangeScreen::locate(double b) {
+  fTimeline->stopGlide();
   fCursor = std::max(0.0, b);
   if (playing()) fEngine->play(fCursor);
   else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fClock->set(fBeat, fSong ? fSong->bpm : 120); }
@@ -383,7 +384,7 @@ bool ArrangeScreen::tick(double now) {
     if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
     // follow, page by page: one full redraw per page instead of a scroll every frame
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
-    if (pl && follow && !fOverview->holding() && (x > w * 0.92f || x < 0)) {
+    if (pl && follow && !fOverview->holding() && !fTimeline->holding() && (x > w * 0.92f || x < 0)) {
       fV.x0 = b - w * 0.04 / fV.ppb;
       ++stats.follows;
       viewChanged();
@@ -439,6 +440,7 @@ bool ArrangeScreen::tick(double now) {
 
 bool ArrangeScreen::key(const KeyEvent& e) {
   if (!e.down) return false;
+  fTimeline->stopGlide();
   if (e.mods & kPrimary) {
     const bool sh = e.mods & kShift;
     switch (e.key) {
@@ -460,7 +462,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Tab: setMode(fMode == Mode::Arrangement ? Mode::Clips : Mode::Arrangement); return true;
     case Key::Delete:
     case Key::Backspace: deleteSelection(); return true;
-    case Key::Escape: setTool(Tool::Pointer); select({}, false); return true;
+    case Key::Escape: if (fTimeline->cancelHand()) return true; setTool(Tool::Pointer); select({}, false); return true;
     case Key::C: setTool(tool == Tool::Scissors ? Tool::Pointer : Tool::Scissors); return true;
     case Key::W: setTool(tool == Tool::Warp ? Tool::Pointer : Tool::Warp); return true;  // task NGP7: the warp tool
     case Key::P:  // the selected MIDI clip in the piano roll (again: close it)
@@ -655,6 +657,8 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
 void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   if (!fS->fSong) return;
+  if (fG == G::Cut) c->drawRect(cutRect(), fillP(x.th.accent));
+  if (fG == G::Move && fGhost >= 0) drawGhost(c, x);
   if (fG == G::Marquee && !fBox.isEmpty()) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
@@ -690,6 +694,7 @@ void ArrTimeline::playheadTo(double beat) {
 
 bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
   const ArrangeScreen::WheelKeys& w = fS->wheel;
+  stopGlide();
   if (e.pinch) { if (w.pinch) fS->zoomAt(std::exp(-e.dy * 0.01 * w.speed), p.x()); return true; }
   uint32_t m = e.mods;
   if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
@@ -720,7 +725,7 @@ SkRect ArrHeaders::buttonRect(int t, int which) const {
   float w = bounds().width(), cx = contentX(t);
   if (which <= 2) return SkRect::MakeXYWH(w - 70 + which * 17, y + 5, 14, 15);
   static const float bx[4] = {1, 17, 35, 53}, bw[4] = {13, 14, 14, 32};
-  if (!fS->hdrShow[ArrangeScreen::HdrButtons]) cx = kHdrAway;
+  if (!fS->hdrShow[ArrangeScreen::HdrButtons] || fS->rowHeight(t) < 62) cx = kHdrAway;  // no room under the volume
   return SkRect::MakeXYWH(cx + bx[which - 3], y + 47, bw[which - 3], 15);
 }
 SkRect ArrHeaders::volRect(int t) const {

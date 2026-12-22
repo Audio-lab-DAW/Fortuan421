@@ -171,6 +171,9 @@ class MixerPanel : public View {
   const std::vector<MixerStrip*>& strips() const { return fStrips; }
   MixerStrip* master() const { return fMaster; }
   View* stripsArea() const { return fArea; }
+  void focusStrip(int track);  // scrolls to the track's channel and lights it up for a moment (-1 = Master)
+  bool focused(int track) const { return fFocusOn && track == fFocus; }
+  void wake(double now) override;
   SkRect resizeGrip() const;
 
   // ---- part 2: cables, VCA faders, snapshots, routing map, headroom guard (mixer_tools.cpp)
@@ -197,6 +200,9 @@ class MixerPanel : public View {
   void rebuild();
   void placeAll();
   ArrangeScreen* fS;
+  int fFocus = -1;
+  bool fFocusOn = false;
+  double fFocusEnd = 0;
   View *fHeader = nullptr, *fBody = nullptr, *fArea = nullptr;
   Button *fMetersBtn = nullptr, *fSetBtn = nullptr;
   std::vector<MixerStrip*> fStrips;

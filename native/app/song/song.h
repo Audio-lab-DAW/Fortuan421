@@ -178,6 +178,9 @@ class Song {
   bool setClipEdges(const std::string& id, double start, double len, bool live);  // resize; the left edge moves the offset
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`
   bool setFades(const std::string& id, double fi, double fo, bool live);
+  // moves the clips to a new track of the first one's kind at `row` (an instrument track copies the instrument); its name, "" = nothing done
+  std::string clipsToNewTrack(const std::vector<std::string>& ids, int row, bool live);
+  bool setFadeCurve(const std::string& id, bool in, double curve, bool live);  // -1..1, 0 = straight; takes the S shape off
   int splitClips(const std::vector<std::string>& ids, double at);
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
@@ -329,7 +332,7 @@ class Song {
   static bool warpRawToWav(const std::string& raw, const std::string& wav, double seconds, int sr);
   std::unordered_map<std::string, std::string> warpWav;  // clip id -> its rendered WAV (absolute path), used by sceneJson
   bool setWarpMode(const std::string& clipId, const std::string& mode);
-  bool setClipGain(const std::string& clipId, double dB);
+  bool setClipGain(const std::string& clipId, double dB, bool live = false);
 
  private:
   void rebuild();

@@ -366,6 +366,14 @@ void FileServices::registerCommands() {
   C("file.export", "Export…", "File", [this] { openExport(false); }, Key::E, kPrimary | kShift, "bounce render mixdown wav flac mp3");
   C("file.exportStems", "Export stems…", "File", [this] { openExport(true); }, Key::Unknown, 0, "bounce render tracks separately");
   C("arr.placeAudio", "Place an audio file at the playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac");
+  if (fArr) fArr->importAudioAt = [this](int track, double beat) {  // a double-click on an empty audio track
+    fHost.openFileDialog([this, track, beat](std::vector<std::string> paths) {
+      int n = 0;
+      std::string err;
+      for (auto& p : paths) if (placeAudioAt(p, track, beat, err)) ++n;
+      if (!n && !paths.empty()) fWin.notify("Could not place the audio: " + err, 3);
+    });
+  };
   C("transport.record", "Record", "Transport", [this] { toggleRecord(); }, Key::R, 0, "record take input microphone");
   C("file.importElectron", "Bring over projects from the old Fortuan app", "File", [this] {
       std::string msg;

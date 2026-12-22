@@ -688,10 +688,15 @@ void Window::pointer(const PointerEvent& in) {
     for (auto& l : fLayers)
       if (l.v.get() == layer) insideMenu = true;
     std::vector<View*> close;
+    // a double right-click goes through the menu its first press opened, to what is under it
+    const bool through = e.button == 1 && e.clicks >= 2;
     for (auto& l : fLayers)
-      if (l.closeOutside && !l.modal && !insideMenu) close.push_back(l.v.get());
+      if (l.closeOutside && !l.modal && (!insideMenu || through)) close.push_back(l.v.get());
     for (View* v : close) closeLayer(v);
-    if (!close.empty()) return;
+    if (!close.empty()) {
+      if (!through) return;
+      h = hitTest(p, &layer);
+    }
     View* f = h;
     while (f && !(f->canFocus() && f->fEnabled)) f = f->fParent;
     if (f || !layer) focus(f);

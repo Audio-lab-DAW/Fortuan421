@@ -22,6 +22,7 @@
 #include "platform/fontmgr.h"
 #include "devices/dock.h"
 #include "mixer/mixer.h"
+#include "pianoroll/piano_roll.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -542,13 +543,50 @@ int main(int argc, char** argv) {
   check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->len - 8) < 1e-9, "the scissors cut where clicked");
   A->setTool(ui::ArrangeScreen::Tool::Pointer);
   app.key({true, false, Key::Z, kPrimary});
-  // Alt-drag copies
+  // Shift-drag copies
   { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
   A->select({}, false);
-  drag(cr.centerX(), cr.centerY(), cr.centerX() + 64 * 8, cr.centerY(), 0, kAlt);
-  check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->start - 64) < 1e-9, "Alt-drag leaves a copy and moves the clip");
+  drag(cr.centerX(), cr.centerY(), cr.centerX() + 64 * 8, cr.centerY(), 0, kShift);
+  check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->start - 64) < 1e-9, "Shift-drag leaves a copy and moves the clip");
   app.key({true, false, Key::Z, kPrimary});
   check(S->tracks[pad].clips.size() == padN && std::fabs(clipOf(pid)->start) < 1e-9, "one undo takes the copy away too");
+  // Alt: a click cuts there, a drag moves without the grid
+  { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
+  press(cr.left() + 8 * 8, cr.centerY(), 0, kAlt);
+  release(cr.left() + 8 * 8, cr.centerY(), 0, kAlt);
+  check(S->tracks[pad].clips.size() == padN + 1 && std::fabs(clipOf(pid)->len - 8) < 1e-9, "Alt-click cuts the clip there");
+  app.key({true, false, Key::Z, kPrimary});
+  drag(cr.centerX(), cr.centerY(), cr.centerX() + 21, cr.centerY(), 0, kAlt);
+  check(S->tracks[pad].clips.size() == padN && std::fabs(clipOf(pid)->start - 21 / 8.0) < 0.01, "Alt-drag moves it off the grid, no copy (" + std::to_string(clipOf(pid)->start) + ")");
+  app.key({true, false, Key::Z, kPrimary});
+  // the scissors' line cuts every clip it is pulled across; Esc leaves everything whole
+  {
+    auto clips = [&] { size_t n = 0; for (const song::Track& t : S->tracks) n += t.clips.size(); return n; };
+    A->setTool(ui::ArrangeScreen::Tool::Scissors);
+    SkRect w = A->timeline()->winRect();
+    A->view().y0 = 0;
+    A->viewChanged();
+    frame();
+    const float x = w.left() + 72 * 8, y1 = w.top() + A->rowTop(1) + 20, y2 = w.top() + A->rowTop(2) + 20;
+    size_t n = clips();
+    int crossed = 0;
+    for (int t : {1, 2}) for (const song::Clip& c : S->tracks[t].clips) crossed += c.start < 72 && c.start + c.len > 72;
+    press(x, y1);
+    app.pointer({PointerEvent::Move, x, y2, 0, 1, 0});
+    frame();
+    shot("scissors-line");
+    app.key({true, false, Key::Escape, 0});
+    release(x, y2);
+    check(clips() == n && A->tool == ui::ArrangeScreen::Tool::Scissors, "Esc while pulling the scissors' line cuts nothing");
+    drag(x, y1, x, y2);
+    check(crossed == 2 && clips() == n + 2, "the scissors cut every clip the line crosses, on letting go (" + std::to_string(clips() - n) + ")");
+    app.key({true, false, Key::Z, kPrimary});
+    A->setTool(ui::ArrangeScreen::Tool::Pointer);
+    check(clips() == n, "one undo puts them back together");
+    A->view().y0 = A->rowTop(pad) - 120;
+    A->viewChanged();
+    frame();
+  }
   // move to another track (down one row)
   { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
   drag(cr.centerX(), cr.centerY(), cr.centerX(), cr.centerY() - A->rowHeight(pad));
@@ -561,6 +599,139 @@ int main(int argc, char** argv) {
   frame();
   drag(tw.left() + 60 * 8, tw.top() + A->rowTop(1) + 10, tw.left() + 140 * 8, tw.top() + A->rowTop(3) + 10, 1);
   check(A->sel.size() >= 4, "a right-drag box selects the clips it touches (" + std::to_string(A->sel.size()) + ")");
+  // empty space: a click clears the selection and nothing else, a drag moves the view, letting go in motion glides on
+  {
+    static double* handNow;
+    handNow = &now;
+    ui::ArrTimeline::handClock = [] { return *handNow; };
+    A->view().ppb = 8; A->view().x0 = 40; A->view().y0 = 200;
+    A->viewChanged();
+    frame();
+    auto empty = [&]() -> SkPoint {
+      SkRect w = A->timeline()->winRect();
+      for (float y = 40; y < w.height() - 40; y += 12)
+        for (float x = 200; x < w.width() - 200; x += 16)
+          if (A->timeline()->hitAt({x, y}).clip < 0 && A->timeline()->hitAt({x + 24, y}).clip < 0 && A->timeline()->hitAt({x, y}).track > 0 && !S->tracks[A->timeline()->hitAt({x, y}).track].bus) return {w.left() + x, w.top() + y};
+      return {0, 0};
+    };
+    SkPoint q = empty();
+    check(q.x() > 0, "there is empty space to test on");
+    const double cur = A->cursor();
+    const int st = A->selTrack;
+    press(q.x(), q.y());
+    release(q.x(), q.y());
+    check(A->sel.empty() && A->cursor() == cur && A->selTrack == st, "a click on empty space only clears the selection");
+    double x0 = A->view().x0;
+    float y0 = A->view().y0;
+    press(q.x(), q.y());
+    for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, q.x() - 10 * i, q.y() - 5 * i, 0, 1, 0}); frame(); }
+    check(std::fabs(A->view().x0 - x0 - 10) < 0.01 && std::fabs(A->view().y0 - y0 - 40) < 0.01, "dragging empty space moves the view with the hand");
+    const double x1 = A->view().x0;
+    release(q.x() - 80, q.y() - 40);
+    settle(0.3);
+    const double x2 = A->view().x0;
+    check(x2 > x1 + 5 && A->view().y0 > y0 + 60, "let go in motion it glides on (" + std::to_string(x2 - x1) + " beats)");
+    app.pointer({PointerEvent::Move, q.x(), q.y(), 0, 1, 0});
+    app.pointer({PointerEvent::Down, q.x(), q.y(), 2, 1, 0});
+    app.pointer({PointerEvent::Up, q.x(), q.y(), 2, 1, 0});
+    const double x3 = A->view().x0;
+    settle(0.3);
+    check(A->view().x0 == x3, "any press stops the glide");
+    q = empty();
+    press(q.x(), q.y());
+    for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, q.x() + 10 * i, q.y(), 0, 1, 0}); frame(); }
+    now += 0.2;
+    const double x4 = A->view().x0;
+    release(q.x() + 80, q.y());
+    settle(0.3);
+    check(A->view().x0 == x4, "held still before letting go: no glide");
+    // a double-click on empty space of an instrument track: a new clip there, open in the note editor
+    q = empty();
+    const int nt0 = A->timeline()->hitAt({q.x() - A->timeline()->winRect().left(), q.y() - A->timeline()->winRect().top()}).track;
+    const size_t nc = S->tracks[nt0].clips.size();
+    press(q.x(), q.y()); release(q.x(), q.y());
+    press(q.x(), q.y(), 0, 0, 2); release(q.x(), q.y());
+    check(S->tracks[nt0].clips.size() == nc + 1 && A->pianoRoll()->isOpen(), "a double-click on empty space makes a clip and opens it");
+    A->pianoRoll()->close();
+    app.key({true, false, Key::Z, kPrimary});
+    check(S->tracks[nt0].clips.size() == nc, "one undo takes it away");
+    settle(0.3);
+    // the lower edge of a header: every track taller, the dragged row's middle stays
+    A->view().y0 = 200;
+    A->viewChanged();
+    frame();
+    SkRect hw = A->headers()->winRect();
+    const int row = 5;
+    const float s0 = A->trackScale(), mid = A->rowTop(row) + A->rowHeight(row) / 2 - A->view().y0, edge = hw.top() + A->rowTop(row) + A->rowHeight(row) - A->view().y0 - 2;
+    app.pointer({PointerEvent::Move, hw.left() + 60, edge, 0, 1, 0});
+    frame();
+    shot("track-edge");
+    drag(hw.left() + 60, edge, hw.left() + 60, edge + 20);
+    check(std::fabs(A->trackScale() - s0 * (74 + 40) / 74) < 0.02 && std::fabs(A->rowTop(row) + A->rowHeight(row) / 2 - A->view().y0 - mid) < 1.5, "dragging a header's lower edge makes all tracks taller around it (" + std::to_string(A->trackScale()) + ")");
+    shot("track-taller");
+    A->setTrackScale(0.6f);
+    frame();
+    shot("track-lower");
+    A->setTrackScale(1);
+    // double-clicks on a header: its devices; with the right button: its channel in the Mixer
+    int opened = -1;
+    auto was = A->onEditTrack;
+    A->onEditTrack = [&](int t) { opened = t; };
+    A->view().y0 = 0;
+    A->viewChanged();
+    frame();
+    const float ny = hw.top() + A->rowTop(2) + 12;
+    press(hw.left() + 90, ny); release(hw.left() + 90, ny);
+    press(hw.left() + 90, ny, 0, 0, 2); release(hw.left() + 90, ny);
+    check(opened == 2, "a double-click on a header opens its devices");
+    A->onEditTrack = was;
+    press(hw.left() + 90, ny, 1); release(hw.left() + 90, ny, 1);
+    press(hw.left() + 90, ny, 1, 0, 2); release(hw.left() + 90, ny, 1);
+    settle(0.2);
+    check(!A->mixer()->hidden() && A->mixer()->focused(2), "a double right-click opens the Mixer at its channel");
+    shot("header-to-mixer");
+    settle(1.8);
+    check(!A->mixer()->focused(2), "its light goes out again");
+    A->toggleMixer();
+    settle(0.2);
+    A->view().x0 = 0; A->view().y0 = 0;
+    A->viewChanged();
+  }
+  // a clip let go below the last track: a new track with the same instrument, in one undo step
+  {
+    A->view().ppb = 8; A->view().x0 = 60; A->view().y0 = 1e6f;
+    A->viewChanged();
+    frame();
+    int src = -1, ci = -1;
+    for (int t = (int)S->tracks.size() - 1; t >= 0 && src < 0; --t)
+      for (int k = 0; k < (int)S->tracks[t].clips.size(); ++k) {
+        const SkRect r = clipWin(t, k), w = A->timeline()->winRect();
+        if (S->tracks[t].kind == "inst" && S->tracks[t].clips[k].midi && r.centerX() > w.left() + 20 && r.centerX() < w.right() - 40 && r.centerY() > w.top() + 10 && r.centerY() < w.bottom() - 10) { src = t; ci = k; break; }
+      }
+    check(src >= 0, "a MIDI clip in view to drag");
+    if (src >= 0) {
+      const size_t nt = S->tracks.size(), nc = S->tracks[src].clips.size();
+      const std::string id = S->tracks[src].clips[ci].id, sid = S->tracks[src].id;
+      const SkRect r = clipWin(src, ci);
+      const float yb = A->timeline()->winRect().top() + A->masterTop() - A->view().y0 + 20;
+      auto pull = [&] {
+        press(r.centerX(), r.centerY());
+        for (int i = 1; i <= 6; ++i) { app.pointer({PointerEvent::Move, r.centerX(), r.centerY() + (yb - r.centerY()) * i / 6, 0, 1, 0}); frame(); }
+      };
+      pull();
+      shot("ghost-track");
+      check(S->tracks.size() == nt && S->tracks[src].clips.size() == nc, "nothing is made while the clip is held");
+      release(r.centerX(), yb);
+      check(S->tracks.size() == nt + 1 && S->tracks.back().kind == "inst" && S->tracks.back().clips.size() == 1 && S->tracks.back().clips[0].id == id &&
+                S->tracks[src].clips.size() == nc - 1 && A->selTrack == (int)nt,
+            "a clip let go below the last track gets a new track of its own");
+      check(S->trackValue((int)nt).get("inst").isObj(), "the new track plays the same instrument");
+      app.key({true, false, Key::Z, kPrimary});
+      check(S->tracks.size() == nt && S->tracks[src].clips.size() == nc && S->tracks[src].id == sid, "one undo takes the track away and puts the clip back");
+    }
+    A->view().x0 = 0; A->view().y0 = 0;
+    A->viewChanged();
+  }
   // copy / paste at the play position
   size_t kick = S->tracks[1].clips.size();
   A->select({S->tracks[1].clips[0].id}, false);
@@ -595,6 +766,30 @@ int main(int argc, char** argv) {
   cr = clipWin(voc, 0);
   drag(cr.left() + 10, cr.top() + 5, cr.left() + 10 + 4 * 8, cr.top() + 5);
   check(clipOf(vid)->fi > 3, "dragging the fade-in dot makes a fade (" + std::to_string(clipOf(vid)->fi) + " beats)");
+  // the fade's curve and the clip's gain, each one undo step; a double-click puts them back
+  A->setTrackScale(1.6f);
+  A->view().y0 = std::max(0.f, A->rowTop(voc) - 100);
+  A->viewChanged();
+  frame();
+  cr = clipWin(voc, 0);
+  {
+    const float fx = cr.left() + float(clipOf(vid)->fi * 8 / 2), fy = cr.bottom() - (cr.height() - 16) / 2;
+    drag(fx, fy, fx, fy - 20);
+    check(clipOf(vid)->fic > 0.3, "dragging the middle of a fade bends it (" + std::to_string(clipOf(vid)->fic) + ")");
+    const float gy = ui::ArrTimeline::gainY(cr, 0);
+    drag(cr.centerX(), gy, cr.centerX(), gy + 25);
+    check(clipOf(vid)->gain < -3, "dragging the gain handle turns the clip down (" + std::to_string(clipOf(vid)->gain) + " dB)");
+    app.pointer({PointerEvent::Move, cr.centerX(), cr.centerY(), 0, 1, 0});
+    frame();
+    shot("clip-handles");
+    const float gy2 = ui::ArrTimeline::gainY(cr, clipOf(vid)->gain);
+    press(cr.centerX(), gy2, 0, 0, 2); release(cr.centerX(), gy2);
+    check(clipOf(vid)->gain == 0, "a double-click on it puts the gain back to 0 dB");
+  }
+  A->setTrackScale(1);
+  A->view().y0 = std::max(0.f, A->rowTop(voc) - 100);
+  A->viewChanged();
+  frame();
   // warp on, then drag its end marker
   check(S->setWarp(vid, true, nullptr, false) && clipOf(vid)->warpOn && clipOf(vid)->warp.size() == 2, "Warp turns on with two markers");
   A->edited();

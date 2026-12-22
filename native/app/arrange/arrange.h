@@ -40,7 +40,7 @@ struct ArrView {
 
 // what the pointer is over in the timeline (stage 7)
 struct ArrHit {
-  enum Zone { None, Body, Repeat, ResizeR, ResizeL, FadeIn, FadeOut, WarpMarker, Lane } zone = None;
+  enum Zone { None, Body, Repeat, ResizeR, ResizeL, FadeIn, FadeOut, WarpMarker, Lane, FadeInCurve, FadeOutCurve, Gain } zone = None;
   int track = -1, clip = -1, lane = -1, marker = -1;
   std::string clipId;
 };
@@ -199,6 +199,10 @@ class ArrangeScreen : public View, public ClipsHost {
   ViewState viewState() const { return {false, fV.x0, fV.ppb, fV.y0, fTrackScale}; }
   void fitSongToggle(const ViewState* before = nullptr);      // the whole song in the view, and back
   float trackScale() const { return fTrackScale; }
+  void setLaneHeight(float h);  // every automation lane (hands.cpp)
+  void showInMixer(int track);  // the Mixer, scrolled to this track's channel (-1 = Master)
+  void emptyMenu(SkPoint at);   // under the tracks
+  std::function<void(int track, double beat)> importAudioAt;  // set by the file services: asks for files, places them there
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
   float rowHeight(int track) const;
@@ -402,6 +406,13 @@ class ArrTimeline : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void dropPictures() { fPics.clear(); }
+  // ---- hands.cpp
+  bool tick(double now) override;                      // the glide after a drag of empty space
+  void stopGlide() { fVel = {0, 0}; }
+  bool holding() const { return fG == G::Hand || fG == G::Pan || fVel.x() != 0 || fVel.y() != 0; }
+  bool cancelHand();
+  static double (*handClock)();                        // seconds; the tests put their own clock here
+  static float gainY(const SkRect& clip, double db);   // where an audio clip's gain line sits
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
@@ -423,7 +434,7 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend, Hook } fG = G::None;
+  enum class G { None, Pan, Move, ResizeR, ResizeL, Repeat, FadeIn, FadeOut, Marquee, RightPress, Warp, Dot, Pencil, Trim, Bend, Hook, Hand, Cut, FadeCurve, Gain } fG = G::None;
   int fSegIdx = -1;
   SkPoint fP0{0, 0};
   double fB0 = 0;
@@ -434,11 +445,34 @@ class ArrTimeline : public View {
   std::vector<std::string> fCopyIds, fCopySrc;
   size_t fSteps0 = 0;
   std::vector<Orig> fOrig;
+  int fGhost = -1;  // a clip held where it has no track: the row a new track goes to when it is let go
+  int ghostRow(SkPoint p) const;
+  void drawGhost(SkCanvas* c, const Ctx& x);
+  void dropGhost();
   std::string fClipId;
   std::vector<song::Pt> fPts0;
   std::vector<song::WarpPt> fWarp0;
   SkRect fBox = SkRect::MakeEmpty();
   ArrHit fHover;
+  // ---- hands.cpp
+  void handDown(SkPoint p);
+  void handTrail(SkPoint p);
+  void handDrag(SkPoint p);
+  void handUp();
+  void emptyDouble(SkPoint p);
+  static double gainAt(const SkRect& clip, float y);
+  bool handleAt(const song::Clip& c, const SkRect& r, SkPoint p, ArrHit::Zone* z) const;
+  void drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, bool hover) const;
+  bool resetHandle(const ArrHit& h);
+  void cutLine(SkPoint p, bool free);
+  SkRect cutRect() const;
+  void cutNow();
+  ArrangeScreen::ViewState fView0;
+  std::vector<std::pair<double, SkPoint>> fTrail;
+  SkPoint fVel{0, 0};   // points per ms
+  double fGlideT = 0, fCutBeat = 0, fCurve0 = 0;
+  float fCutY1 = 0;
+  bool fCurveIn = false;
 };
 
 class ArrHeaders : public View {
@@ -448,6 +482,7 @@ class ArrHeaders : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void metersChanged(const std::vector<song::Meter>& old);
+  void hoverChanged() override { fEdgeHover = 0; invalidate(); }
   SkRect meterRect(int track) const;
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
@@ -468,6 +503,12 @@ class ArrHeaders : public View {
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
   int fDragTrack = -1, fPanTrack = -1, fVolTrack = -1;
+  // the edges of a row change the height (hands.cpp): 1 bottom, -1 top, 0 none
+  int edgeAt(SkPoint p, int* track = nullptr, int* lane = nullptr) const;
+  bool sizeDown(SkPoint p);
+  void sizeDrag(SkPoint p);
+  int fSizeSide = 0, fSizeTrack = -1, fSizeLane = -1, fEdgeHover = 0;
+  float fSizeH0 = 0, fSizeMid = 0, fEdgeY = 0;
   bool fMasterDrag = false;
   double fMasterDb0 = 0;
   double fPanV0 = 0.5, fVolV0 = 0.8;

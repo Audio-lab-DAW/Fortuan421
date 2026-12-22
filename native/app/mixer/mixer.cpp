@@ -548,6 +548,7 @@ SkRect MixerStrip::capRect() const {
 }
 
 void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
+  if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), 6, 6), strokeP(x.th.accent, 2));
   const Theme& th = x.th;
   // fader cap: the web Mixer's white bar across the well with a pointer on its right (over the levels)
   if (!fP->opts.meters) {
@@ -929,6 +930,30 @@ void MixerPanel::open(bool on) {
   engine().scopes(on);
   if (on) { rebuild(); setPanelHeight(fHeight); }
   if (window()) window()->invalidateAll();
+}
+
+void MixerPanel::focusStrip(int track) {
+  float x = 0, at = 0, w = 0;  // from the widths, because a Mixer that has just opened is not laid out yet
+  for (MixerStrip* s : fStrips) {
+    x += YGNodeStyleGetMargin(s->node(), YGEdgeLeft).value;
+    if (s->track() == track) { at = x; w = s->stripW(); }
+    x += s->stripW() + YGNodeStyleGetMargin(s->node(), YGEdgeRight).value;
+  }
+  if (w > 0) {
+    const float room = std::max(50.f, fS->frame().width() - (fMaster ? fMaster->stripW() + 12 : 0));
+    fArea->scrollOff.fX = std::clamp(room / 2 - at - w / 2, std::min(0.f, room - x - 8), 0.f);
+  }
+  fFocus = track;
+  fFocusOn = true;
+  fFocusEnd = now() + 1.6;
+  wakeAt(fFocusEnd);
+  invalidate();
+}
+void MixerPanel::wake(double t) {
+  if (!fFocusOn) return;
+  if (t < fFocusEnd - 0.01) { wakeAt(fFocusEnd); return; }
+  fFocusOn = false;
+  invalidate();
 }
 
 void MixerPanel::rebuild() {

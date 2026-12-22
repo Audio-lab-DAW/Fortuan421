@@ -257,6 +257,60 @@ bool Song::setFades(const std::string& id, double fi, double fo, bool live) {
   return done(t, live);
 }
 
+std::string Song::clipsToNewTrack(const std::vector<std::string>& ids, int row, bool live) {
+  int src, ci;
+  if (ids.empty() || !findClip(ids[0], src, ci)) return "";
+  const bool midi = tracks[src].clips[ci].midi;
+  fm::Tx t = tx("New track", live);
+  Value T = t.root().get("tracks");
+  const Value S0 = T.at(src);
+  const std::set<std::string> want(ids.begin(), ids.end());
+  std::vector<Value> out = items(T), moved;
+  for (Value& tr : out) {
+    std::vector<Value> keep;
+    bool hit = false;
+    for (const Value& c : items(tr.get("clips"))) {
+      if (want.count(text(c.get("id")))) { moved.push_back(c); hit = true; }
+      else keep.push_back(c);
+    }
+    if (hit) tr = with(tr, "clips", fm::makeArr(std::move(keep)));
+  }
+  int audio = 1;
+  for (const Track& tr : tracks) audio += tr.kind == "audio";
+  const std::string name = midi ? tracks[src].name + " 2" : "Audio " + std::to_string(audio);
+  fm::ObjBuilder b;
+  b.set(K("id"), Str("t" + rid()));
+  b.set(K("kind"), Str(midi ? "inst" : "audio"));
+  b.set(K("name"), Str(name));
+  b.set(K("color"), S0.get("color"));
+  b.set(K("vol"), N(0.8));
+  b.set(K("pan"), N(0));
+  b.set(K("mute"), Value::boolean(false));
+  b.set(K("solo"), Value::boolean(false));
+  b.set(K("fx"), fm::makeArr({}));
+  if (midi && S0.get("inst").isObj()) b.set(K("inst"), S0.get("inst"));
+  row = std::clamp(row, 0, (int)out.size());
+  if (row > 0 && row < (int)out.size()) {  // between tracks it joins the group it lands in; at the end it stands alone
+    const Value& prev = out[row - 1];
+    const std::string g = text(prev.get("kind")) == "group" ? text(prev.get("id")) : text(prev.get("grp"));
+    if (!g.empty()) b.set(K("grp"), Str(g));
+  }
+  b.set(K("clips"), fm::makeArr(std::move(moved)));
+  out.insert(out.begin() + row, b.build());
+  t.set({Seg::key(K("tracks"))}, fm::makeArr(std::move(out)));
+  return done(t, live) ? name : "";
+}
+
+bool Song::setFadeCurve(const std::string& id, bool in, double curve, bool live) {
+  int ti, ci;
+  if (!findClip(id, ti, ci)) return false;
+  fm::Tx t = tx("Fade curve", live);
+  Value c = t.root().get("tracks").at(ti).get("clips").at(ci);
+  c = with(without(c, in ? "fis" : "fos"), in ? "fic" : "foc", N(std::round(std::clamp(curve, -1.0, 1.0) * 100) / 100));
+  t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
+  return done(t, live);
+}
+
 int Song::splitClips(const std::vector<std::string>& ids, double at) {
   fm::Tx t = fStore.begin("Split");
   Value T = t.root().get("tracks");
@@ -950,12 +1004,12 @@ bool Song::setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>
   return done(t, live);
 }
 
-bool Song::setClipGain(const std::string& clipId, double dB) {
+bool Song::setClipGain(const std::string& clipId, double dB, bool live) {
   int ti, ci;
   if (!findClip(clipId, ti, ci)) return false;
-  fm::Tx t = fStore.begin("Clip gain");
+  fm::Tx t = tx("Clip gain", live);
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci), Seg::key(K("gain"))}, N(std::round(dB * 100) / 100));
-  return t.commit();
+  return done(t, live);
 }
 
 bool Song::setWarpMode(const std::string& clipId, const std::string& mode) {
