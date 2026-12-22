@@ -59,6 +59,7 @@ class AppCore {
   // task NUI13: the window moved / the app went to the back: the plug-in panels follow / hide
   void windowMoved();
   void appShown(bool shown);
+  void systemLookChanged();  // the computer went light or dark: the themes with two halves follow
 
   // the platform's quit button or menu: true = close now
   bool closeAsked() { return mayQuit(); }

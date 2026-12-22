@@ -130,6 +130,7 @@ class Host {
   virtual std::string settingsDir() = 0;  // own folder, never the Electron app's ("Fortuan Native")
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"
+  virtual int systemDark() { return -1; }  // the computer's look: 1 dark, 0 light, -1 unknown. A change: AppCore::systemLookChanged()
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}

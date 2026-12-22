@@ -32,6 +32,8 @@ void check(bool ok, const std::string& what) {
 }
 struct TestHost : Host {
   std::string dir;
+  int dark = -1;
+  int systemDark() override { return dark; }
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
   void requestFrame() override {}
   void setClipboardText(const std::string&) override {}
@@ -125,6 +127,26 @@ int main(int argc, char** argv) {
   check(prefs.text("mixer.fader") == "7", "back to Orbit night: the usual faders");
   const int diff = same(first, shot("theme-orbit-again"));
   check(diff < 400, "back to Orbit night gives the same picture (" + std::to_string(diff) + " pixels differ)");
+  // the computer's light or dark mode: only the themes with two halves follow
+  {
+    auto id = [&] { return app->ui().theme().id; };
+    host.dark = 1;
+    app->systemLookChanged();
+    check(id() == "orbit", "Orbit night has one half and stays");
+    prefs.set("look.theme", frame::Json(std::string("blueprint")));
+    check(id() == "blueprint", "Blueprint on a dark computer is dark");
+    host.dark = 0;
+    app->systemLookChanged();
+    check(id() == "blueprint-light" && prefs.text("look.theme") == "blueprint", "the computer goes light: its light half");
+    prefs.set("look.theme", frame::Json(std::string("patent")));
+    prefs.set("look.theme", frame::Json(std::string("patent-dark")));
+    check(id() == "patent-dark" && !prefs.flag("look.follow"), "picking the other half by hand stops the following");
+    prefs.set("look.follow", frame::Json(true));
+    check(id() == "patent", "Follow system appearance on again: the light half");
+    host.dark = -1;
+    prefs.set("look.theme", frame::Json(std::string("orbit")));
+    frames(10);
+  }
   // the note editors: one light, one dark theme (last: opening one selects its track)
   std::string clip;
   if (auto* sg = app->arrangement()->song()) for (auto& tr : sg->tracks) for (auto& cl : tr.clips) if (clip.empty() && cl.midi) clip = cl.id;

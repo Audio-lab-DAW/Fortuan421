@@ -12,6 +12,7 @@
 #include <string>
 
 #include "core/app_core.h"
+#include "mixer/cables.h"
 #include "mixer/mixer.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
@@ -463,6 +464,171 @@ int main(int argc, char** argv) {
       check(app.ui().topLayer() != nullptr, "a click on the output opens the output menu");
       closeTop();
     }
+  }
+  // the lane with the cables, as in the web app
+  {
+    const float hBefore = M->panelHeight();
+    M->setPanelHeight(300);  // room to grow
+    settle(0.1);
+    const float h0 = M->panelHeight(), strip0 = M->strips()[0]->frame().height();
+    press(findBtn(M, "Cables"));
+    settle(0.3);
+    ui::CableLane* L = M->cableLane();
+    const size_t outs = L->cables().size();
+    check(M->opts.cables && !L->hidden() && M->panelHeight() > h0 && std::fabs(M->strips()[0]->frame().height() - strip0) < 1.5f, "the Cables button opens the lane and the channels keep their size");
+    check(outs > 0 && L->drawn() > 0, "every output to a group is a cable (" + std::to_string(outs) + ", drawn " + std::to_string(L->drawn()) + ")");
+    int ret = -1, a = -1, b = -1;
+    for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[i].kind == "return") ret = i;
+    const bool made = ret < 0;
+    if (made) { ret = S->addReturn("reverb", {}, -1); M->songChanged(); settle(0.3); L = M->cableLane(); }
+    for (int i = 0; i < (int)S->tracks.size(); ++i)
+      if (!S->tracks[i].bus && !M->strips()[i]->hidden() && L->dot(i).x() < M->stripsArea()->frame().right()) { if (a < 0) a = i; else if (b < 0) b = i; }
+    check(a >= 0 && b >= 0 && ret >= 0, "two channels and a return for the cables");
+    const std::string rid = S->tracks[ret].id;
+    auto win = [&](SkPoint p) { SkRect w = L->winRect(); return SkPoint{w.left() + p.x(), w.top() + p.y()}; };
+    auto pick = [&](const std::string& name) {  // a click on a menu row
+      ui::View* m = app.ui().topLayer();
+      ui::View* r = m ? findBtn(m, name) : nullptr;
+      return r;
+    };
+    // drag from the dot under a channel onto another one: the menu says what the cable can mean
+    SkPoint from = win(L->dot(a));
+    SkRect to = M->strips()[b]->winRect();
+    drag(from.x(), from.y(), to.centerX(), to.centerY(), 10);
+    settle(0.2);
+    check(app.ui().topLayer() != nullptr, "a cable dropped on a channel opens the Connect menu");
+    shot("mixer-cables-menu");
+    closeTop();
+    (void)pick;
+    auto run = [&](int x, int y, const std::string& part) {
+      for (const ui::MenuItem& m : L->connectItems(x, y)) if (m.label.find(part) != std::string::npos && m.run && !m.disabled) { m.run(); settle(0.2); L = M->cableLane(); return true; }
+      return false;
+    };
+    auto has = [&](ui::Cable::Kind k, int x, int y) { for (const ui::Cable& c : L->cables()) if (c.kind == k && c.from == x && c.to == y) return true; return false; };
+    check(run(a, ret, "Send to ") && has(ui::Cable::Send, a, ret), "Send to a return: half level and a cable");
+    double lv = 0;
+    for (auto& [k, v] : S->tracks[a].sends) if (k == rid) lv = v;
+    check(std::fabs(lv - 0.5) < 1e-9, "the new send stands at 50 %");
+    check(run(a, b, "New sidechain follower") && has(ui::Cable::Side, a, b), "a new sidechain follower ducks the channel");
+    check(S->autoListJson().find("\"src\":\"" + S->tracks[a].id + "\"") != std::string::npos, "the engine gets the follower and its source");
+    const size_t fx0 = S->tracks[b].fx.size();
+    const size_t steps0 = S->history().undoSteps().size();
+    check(run(a, b, "Add a Sidechain effect") && S->tracks[b].fx.size() == fx0 + 1, "a Sidechain effect with its source marked");
+    check(S->history().undoSteps().size() == steps0 + 1, "that is one undo step");
+    check(!run(a, a, ""), "a channel can't be connected to itself");
+    if (const ui::FxInfo* cp = ui::fxInfo("comp")) {
+      S->addFx(b, "comp", cp->defaults);
+      M->commit(true);
+      check(run(a, b, "listens to"), "a compressor can listen to the other channel");
+      bool ok = false;
+      for (const ui::Cable& c : L->cables()) ok |= c.kind == ui::Cable::Side && c.fx == (int)S->tracks[b].fx.size() - 1;
+      check(ok, "and shows as a cable");
+      bool grey = false;
+      for (const ui::MenuItem& m : L->connectItems(b, a)) grey |= m.disabled && m.label.find("listens to") != std::string::npos;
+      (void)grey;
+    }
+    shot("mixer-cables");
+    M->opts.cableCurved = true;
+    M->optsChanged();
+    settle(0.2);
+    shot("mixer-cables-curved");
+    M->opts.cableCurved = false;
+    M->optsChanged();
+    settle(0.2);
+    // a click on a cable: its window; the last row removes it
+    int hitI = -1;
+    for (size_t i = 0; i < L->drawn(); ++i) if (L->drawnCable(i).kind == ui::Cable::Out || L->drawnCable(i).kind == ui::Cable::Side) {
+      SkPoint p = L->onCable(i);
+      if (p.x() > 0 && p.x() < M->stripsArea()->frame().right()) { hitI = (int)i; break; }
+    }
+    check(hitI >= 0, "a cable to click");
+    if (hitI >= 0) {
+      SkPoint p = win(L->onCable(hitI));
+      ui::View* top = app.ui().topLayer();
+      click(p.x(), p.y());
+      settle(0.2);
+      check(app.ui().topLayer() != top, "a click on a cable opens its window");
+      shot("mixer-cable-window");
+      closeTop();
+    }
+    for (int guard = 0; guard < 40; ++guard) {  // every cable into b, and the send, can be removed
+      bool any = false;
+      for (const ui::Cable& c : L->cables()) if ((c.kind == ui::Cable::Side && c.to == b) || (c.kind == ui::Cable::Send && c.from == a)) { L->remove(c); any = true; break; }
+      settle(0.05);
+      L = M->cableLane();
+      if (!any) break;
+    }
+    check(!has(ui::Cable::Side, a, b) && !has(ui::Cable::Send, a, ret), "removing the cables takes the send and the sidechains out");
+    // the legend hides a kind, Selected only keeps the selected channel's
+    M->opts.cableHide = 2;
+    M->optsChanged();
+    settle(0.2);
+    bool out = false;
+    for (size_t i = 0; i < L->drawn(); ++i) out |= L->drawnCable(i).kind == ui::Cable::Out;
+    check(!out, "the legend hides the outputs");
+    M->opts.cableHide = 0;
+    M->optsChanged();
+    settle(0.1);
+    press(findBtn(M, "Cables"));
+    settle(0.3);
+    check(!M->opts.cables && L->hidden() && std::fabs(M->panelHeight() - h0) < 1.5f, "the button closes the lane and the Mixer is as tall as before (" + std::to_string(M->panelHeight()) + ", " + std::to_string(h0) + ")");
+    M->setPanelHeight(hBefore);
+    press(findBtn(M, "Cables"));  // no room under the window: the channels give way, and get it back
+    settle(0.2);
+    press(findBtn(M, "Cables"));
+    settle(0.2);
+    check(std::fabs(M->panelHeight() - hBefore) < 1.5f, "with no room to grow the Mixer keeps its height");
+    while (S->history().undoSteps().size() > 0 && made && S->tracks.size() > 0 && S->trackIndex(rid) >= 0) { app.key({true, false, Key::Z, kPrimary}); frame(); }
+    settle(0.2);
+  }
+  // the mouse wheel over a fader, the pan box; the highest peak and the clip light
+  {
+    M->stripsArea()->scrollOff = {0, 0};
+    settle(0.1);
+    ui::MixerStrip* s1 = M->strips()[1];
+    auto wheelAt = [&](const SkRect& r, float dx, float dy) {
+      SkPoint q = at(s1, r);
+      ScrollEvent e{};
+      e.x = q.x(); e.y = q.y(); e.dx = dx; e.dy = dy;
+      app.ui().scroll(e);
+      frame();
+    };
+    const double v0 = S->tracks[1].vol, p0 = S->tracks[1].pan;
+    const size_t n0 = S->history().undoSteps().size();
+    for (int i = 0; i < 5; ++i) wheelAt(s1->faderRect(), 0, -10);
+    check(S->tracks[1].vol < v0 - 0.02, "the wheel over a fader turns it down (" + std::to_string(v0) + " -> " + std::to_string(S->tracks[1].vol) + ")");
+    check(S->history().undoSteps().size() == n0 + 1, "one turn of the wheel is one undo step");
+    for (int i = 0; i < 8; ++i) wheelAt(s1->panRect(), 0, 2);
+    check(S->tracks[1].pan > p0 + 0.02, "small wheel steps over the pan box add up (" + std::to_string(S->tracks[1].pan) + ")");
+    const float off0 = M->stripsArea()->scrollOff.x();
+    wheelAt(s1->faderRect(), -60, 0);
+    check(M->stripsArea()->scrollOff.x() < off0, "sideways over a fader still scrolls the channels");
+    M->stripsArea()->scrollOff = {0, 0};
+    app.key({true, false, Key::Z, kPrimary}); frame();
+    app.key({true, false, Key::Z, kPrimary}); frame();
+    check(std::fabs(S->tracks[1].vol - v0) < 1e-9 && std::fabs(S->tracks[1].pan - p0) < 1e-9, "two undos take both back");
+    M->opts.peak = true;
+    M->optsChanged();
+    settle(0.1);
+    song::Meter loud, soft;
+    loud.l = loud.r = 1.26f;
+    soft.l = soft.r = 0.25f;
+    const std::string id = S->tracks[1].id, id0 = S->tracks[0].id;
+    M->resetPeak("");
+    M->metersIn({{id, loud}, {id0, soft}, {"@master", loud}});
+    M->metersIn({{id, soft}, {id0, soft}, {"@master", soft}});
+    settle(0.1);
+    check(M->peakOf(id) > 1.2f && M->peakOf("@master") > 1.2f && M->peakOf(id0) < 0.3f, "the highest peak of each channel stays");
+    shot("mixer-peaks");
+    s1 = M->strips()[1];
+    SkPoint q = at(s1, s1->peakRect());
+    click(q.x(), q.y());
+    check(M->peakOf(id) == 0 && M->peakOf(id0) > 0, "a click on the number resets that channel");
+    q = at(M->master(), M->master()->clipRect());
+    if (!M->master()->clipRect().isEmpty()) { click(q.x(), q.y()); check(M->peakOf("@master") == 0, "a click puts the clip light out"); }
+    M->opts.peak = false;
+    M->optsChanged();
+    settle(0.1);
   }
   // VCA faders
   {

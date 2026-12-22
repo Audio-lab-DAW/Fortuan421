@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 8): the Mixer (see mixer.h).
 #include "mixer/mixer.h"
+#include "mixer/cables.h"
 #include "devices/catalog.h"
 #include "mixer/fader_looks.h"
 
@@ -104,7 +105,7 @@ class StripsArea : public View {
     for (auto& k : children()) if (!k->hidden()) content = std::max(content, k->frame().right() + 8);
     float minX = std::min(0.f, frame().width() - content);
     float nx = std::clamp(scrollOff.x() + d, minX, 0.f);
-    if (nx != scrollOff.x()) { scrollOff.fX = nx; invalidate(); }
+    if (nx != scrollOff.x()) { scrollOff.fX = nx; invalidate(); if (fP->opts.cables) fP->cableLane()->invalidate(); }
     return true;
   }
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -228,7 +229,7 @@ void MixerStrip::place(float h) {
   fName = SkRect::MakeLTRB(pad, 5, W - pad, 21);
   float y = 25;
   fFxRows = fSendRows = fInstRow = 0;
-  fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fLoud = fPic = fValue = SkRect::MakeEmpty();
+  fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fLoud = fPic = fValue = fPeak = SkRect::MakeEmpty();
   fGuardR = fGuardRst = fFitR = fVcaR = fSnapR = fRouteR = fMonoR = fDimR = fSwapR = fAR = fBR = fCopyR = fLossR = SkRect::MakeEmpty();
   fShortMaster = master() && !o.meters && h < 200;
   // the bottom: M / S (tracks); the Master's tool buttons when it is tall enough (they are in Settings too)
@@ -275,6 +276,10 @@ void MixerStrip::place(float h) {
   } else if (!master() && o.pan) {  // the pan box under the fader (the web Mixer's)
     fPan = SkRect::MakeLTRB(pad + 2, bottom - 15, W - pad - 2, bottom);
     bottom = fPan.top() - 6;
+  }
+  if (!master() && o.peak && h >= 150) {  // the highest peak under the fader
+    fPeak = SkRect::MakeLTRB(pad, bottom - 11, W - pad, bottom);
+    bottom = fPeak.top() - 4;
   }
   if (master() && !fShortMaster && o.loudness) {  // loudness: LUFS (short term) and the true peak
     fLoud = SkRect::MakeLTRB(pad, y, W - pad, y + 15);
@@ -406,6 +411,8 @@ MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
     return {p.x() > r.right() - 14 ? SendPre : Send, i};
   }
   if (in(fOut)) return {Out, -1};
+  if (in(fPeak)) return {Peak, -1};
+  if (in(clipRect())) return {Clip, -1};
   if (in(fPan)) return {Pan, -1};
   SkRect fz = fFader.makeOutset(14, 8);
   if (fP->opts.meters) fz = SkRect::MakeEmpty();
@@ -454,6 +461,19 @@ void tri(SkCanvas* c, float cx, float cy, float s, bool down, SkColor col) {
   c->drawPath(p, fillP(col));
 }
 }  // namespace
+
+namespace {
+std::string peakText(float v) {  // "+1.2", "-6.0", or a dash before anything was heard
+  if (v <= 3.2e-5f) return "–";
+  char b[16];
+  std::snprintf(b, sizeof b, "%+.1f", 20 * std::log10(v));
+  return b[0] == '+' && v <= 1 ? b + 1 : b;
+}
+}  // namespace
+
+SkRect MixerStrip::clipRect() const {
+  return master() && !fLoud.isEmpty() ? SkRect::MakeLTRB(fLoud.right() - 11, fLoud.top() - 1, fLoud.right() + 3, fLoud.bottom()) : SkRect::MakeEmpty();
+}
 
 void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
@@ -573,7 +593,12 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
     const float fs = fLoud.width() < 100 ? 7.5f : 8.5f;
     drawTxt(c, x, a, fLoud.left() + 1, fLoud.top() + 11, fs, th.lab, fLoud.width() / 2 + 4, false, true);
     float w = txtW(x, tp, fs, false, true);
-    drawTxt(c, x, tp, fLoud.right() - 1 - w, fLoud.top() + 11, fs, tdb > -1 ? th.rec : th.lab, fLoud.width() / 2, false, true);
+    const float lamp = 9;  // the clip light: red once the Master went over 0 dB, until it is clicked
+    const bool over = fP->peakOf("@master") > 1;
+    const SkPoint lp{fLoud.right() - 4, fLoud.centerY()};
+    if (over) c->drawCircle(lp, 5, fillP(withAlpha(0xffff3b3b, 0.35f)));
+    c->drawCircle(lp, 3, fillP(over ? 0xffff3b3b : pageC(0xff2c2e36)));
+    drawTxt(c, x, tp, fLoud.right() - 1 - lamp - w, fLoud.top() + 11, fs, tdb > -1 ? th.rec : th.lab, fLoud.width() / 2, false, true);
   }
   // the Master's tools: Guard (+ its turn-down and reset), Fit to headroom, VCA, Snapshots, Routing
   if (!fGuardR.isEmpty()) {
@@ -634,6 +659,10 @@ faderPart:
     }
     if (!fValue.isEmpty())  // Level meters view: the level
       drawTxt(c, x, dbText(std::max(fL, fR)), fValue.centerX(), fValue.top() + 11, 10, th.lab, fValue.width(), true, true);
+    if (t && !fPeak.isEmpty()) {
+      const float pk = fP->peakOf(t->id);
+      drawTxt(c, x, peakText(pk), fPeak.centerX(), fPeak.top() + 9, 9, pk > 1 ? 0xffff6b6b : pageC(0xff9aa0ad), fPeak.width(), true, true);
+    }
     // pan box
     if (!fPan.isEmpty()) c->drawRRect(SkRRect::MakeRectXY(fPan, 3, 3), fillP(pageC(kWellBlack)));
     // M / S
@@ -922,6 +951,8 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Vca: fP->openVca(); return true;
       case Snaps: fP->openSnapshots(); return true;
       case Routing: fP->openRouting(); return true;
+      case Peak: fP->resetPeak(e.mods & kShift ? "" : trk()->id); return true;
+      case Clip: fP->resetPeak("@master"); return true;
       case MixA: case MixB: fP->switchMix(h.part == MixB); return true;
       case MixCopy: fP->copyMix(); return true;
       case Loss: if (fP->runCmd) fP->runCmd("ni.monoLoss"); return true;
@@ -1099,17 +1130,53 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool MixerStrip::scroll(const ScrollEvent& e, SkPoint p) {
-  // over the fader or the pan screen with Alt: fine moves; otherwise the strips area scrolls
-  if (!(e.mods & kAlt)) return false;
-  Hit h = hit(p);
-  if (h.part == Fader) { setGain(faderGain(faderPos(gain()) - e.dy * 0.002f), true); return true; }
-  if (h.part == Pan && !master()) { setPan(trk()->pan + e.dy * 0.004, true); return true; }
-  return false;
+  // the wheel over a fader, the pan box or a send changes it (Alt = fine); sideways, and everywhere else, it scrolls the row
+  if (std::fabs(e.dx) > std::fabs(e.dy) || e.dy == 0) return false;
+  const Hit h = hit(p);
+  if (h.part != Fader && h.part != Send && (h.part != Pan || master())) return false;
+  if (!e.momentum && fDrag == None) wheel(h, e.dy * (e.mods & kAlt ? 0.0004f : 0.002f));  // the finger left the pad: no drifting on
+  return true;
+}
+
+void MixerStrip::wheel(Hit h, float by) {
+  song::Song* S = fP->song();
+  if (!S) return;
+  const std::vector<int> rets = h.part == Send ? returnsFor(S, fTrack) : std::vector<int>{};
+  if (h.part == Send && h.index >= (int)rets.size()) return;
+  const std::string rid = h.part == Send ? S->tracks[rets[h.index]].id : "";
+  const double was = h.part == Fader ? faderPos(gain()) : h.part == Pan ? (trk()->pan + 1) / 2 : sendLevel(*trk(), rid);
+  const bool on = h.part == fWheelOn.part && h.index == fWheelOn.index && now() - fWheelT < 0.6 && std::fabs(was - fWheelV) < 0.02;
+  const double v = std::clamp((on ? fWheelV : was) + by, 0., 1.);
+  if (!on && v == was) return;
+  const char* key = h.part == Fader ? "vol" : "pan";
+  const std::string pid = "t:" + (master() ? std::string() : trk()->id) + ":" + (h.part == Send ? "sd-" + rid : key);
+  if (on && (master() || !fP->screen()->knobOwned(pid))) S->amendNext();
+  fWheelOn = h;
+  fWheelT = now();
+  fWheelV = v;
+  if (h.part == Fader) setGain(faderGain((float)v), true);
+  else if (h.part == Pan) setPan(v * 2 - 1, true);
+  else {
+    using T = ArrangeScreen::Touched;
+    fP->holdStrips = true;
+    const T t = fP->screen()->touchKnob(pid, v, 0);
+    if (t != T::Free) fP->screen()->touchKnob(pid, v, 2);
+    fP->holdStrips = false;
+    if (t == T::Free) {
+      const bool had = was > 0;
+      fP->live(rid, "send", v, trk()->id);
+      S->label("Send to " + S->tracks[rets[h.index]].name);
+      S->setSend(fTrack, rid, v);
+      fP->commit(!had);
+    }
+  }
+  invalidate();
 }
 
 void MixerStrip::meter(const song::Meter& m) {
   fL = m.l;
   fR = m.r;
+  if (fP->notePeak(master() ? "@master" : trk() ? trk()->id : "", std::max(m.l, m.r))) invalidate(master() ? clipRect() : fPeak);
   if (std::fabs(m.corr - fCorr) > 0.01f && !fPan.isEmpty()) invalidate(fPan);
   fCorr = m.corr;
   if (master() && !fLoud.isEmpty() && (m.lufsM != fLufsM || m.lufsS != fLufsS || m.tp != fTp)) invalidate(fLoud);
@@ -1147,6 +1214,8 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fBody = add<View>();
   fBody->row().grow();
   fArea = fBody->add<StripsArea>(this);
+  fLane = add<CableLane>(this);
+  fLane->setHidden(true);
   add<View>()->height(8);  // the bottom border: drag it to resize
   // the tab last: it draws over the strips (task WLP4: VCA, Snapshots, Routing, Guard sit in the Master strip)
   fHeader = add<MixerTab>();
@@ -1154,6 +1223,8 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fHeader->add<Label>("MIXER", 1, Label::Lab, 700);
   fMetersBtn = fHeader->add<Button>("Level meters", [this] { opts.meters = !opts.meters; optsChanged(); });
   fMetersBtn->tip = "Level meters view: big meters instead of faders";
+  fCableBtn = fHeader->add<Button>("Cables", [this] { setCables(!opts.cables); });
+  fCableBtn->tip = "Cables: show the sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one.";
   fSetBtn = fHeader->add<Button>("⚙", [this] { SkRect r = fSetBtn->winRect(); openSettings({r.left(), r.bottom() + 2}); });
   fSetBtn->tip = "Mixer settings: what the strips show, strip width, VCA, snapshots, routing, guard";
   fHeader->add<Button>("✕", [this] { open(false); })->tip = "Close the Mixer (X)";
@@ -1227,10 +1298,19 @@ void MixerPanel::songChanged() {
 void MixerPanel::valuesChanged() {
   for (MixerStrip* s : fStrips) s->invalidate();
   if (fMaster) fMaster->invalidate();
+  if (opts.cables) fLane->refresh();
 }
 
 void MixerPanel::placeAll() {
   float bodyH = std::max(40.f, fHeight - 8 - kStripTop - 6);
+  fLane->setHidden(!opts.cables);
+  fCableBtn->setOn(opts.cables);
+  if (opts.cables) {
+    const float lane = std::min(fLane->wantedHeight(bodyH), std::max(0.f, bodyH - 60));
+    fLane->height(lane);
+    bodyH -= lane;
+    fLane->refresh();
+  }
   // every strip shows the same number of inserts rows (at most 6), so the outputs, pictures and faders line up
   fWellRows = 2;
   if (song::Song* S = song())
@@ -1247,7 +1327,38 @@ void MixerPanel::placeAll() {
   invalidate();
 }
 
+void MixerPanel::setCables(bool on) {
+  opts.cables = on;
+  optsChanged();
+}
+
+bool MixerPanel::notePeak(const std::string& id, float v) {
+  float& p = fPeaks[id];
+  if (v <= p) return false;
+  const bool say = p <= 0 || (v > 1) != (p > 1) || std::lround(200 * std::log10(v)) != std::lround(200 * std::log10(p));
+  p = v;
+  return say;
+}
+
+void MixerPanel::resetPeak(const std::string& id) {
+  if (id.empty()) fPeaks.clear();
+  else fPeaks.erase(id);
+  valuesChanged();
+}
+
 void MixerPanel::optsChanged() {
+  if (opts.cables != fCablesShown) {  // the Mixer grows by the lane, and gives the room back
+    fCablesShown = opts.cables;
+    if (opts.cables) {
+      const float was = fHeight;
+      setPanelHeight(fHeight + fLane->wantedHeight(fHeight));
+      fCableGrew = fHeight - was;
+    } else {
+      setPanelHeight(fHeight - (fCableGrew >= 0 ? fCableGrew : fLane->bounds().height()));
+      fCableGrew = -1;
+    }
+    if (onPlace) onPlace(fX, fY, fW, fHeight);
+  }
   if (opts.meters != fMetersBtn->on()) fMetersBtn->setOn(opts.meters);
   placeAll();
   if (onOpts) onOpts(opts);
@@ -1291,6 +1402,7 @@ void MixerPanel::setPlace(float x, float y, float w, float h) {
   fY = y;
   fW = w > 0 ? std::max(240.f, w) : 0;
   fHeight = std::max(110.f, h);
+  fCablesShown = opts.cables;  // the saved height has the lane in it
   YGNodeStyleSetPosition(node(), YGEdgeLeft, fX);
   YGNodeStyleSetPosition(node(), YGEdgeTop, fY);
   height(fHeight);
@@ -1389,11 +1501,31 @@ void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
     c->drawLine(b.right() - 4 - i * 4, b.bottom() - 2, b.right() - 2, b.bottom() - 4 - i * 4, strokeP(rs ? th.accent : th.mut, 1));
 }
 
+SkRect MixerPanel::markRect(int t) const {
+  const MixerStrip* s = t == -1 ? fMaster : t >= 0 && t < (int)fStrips.size() ? fStrips[t] : nullptr;
+  if (!s || s->hidden()) return SkRect::MakeEmpty();
+  SkRect r = s->winRect();
+  if (t >= 0 && !r.intersect(fArea->winRect())) return SkRect::MakeEmpty();
+  return r.makeOffset(-winRect().left(), -winRect().top());
+}
+
+void MixerPanel::markStrips(int a, int b, SkColor col) {
+  if (a == fMarkA && b == fMarkB && col == fMarkCol) return;
+  auto dirty = [this] { for (int t : {fMarkA, fMarkB}) if (SkRect r = markRect(t); !r.isEmpty()) invalidate(r.makeOutset(3, 3)); };
+  dirty();
+  fMarkA = a;
+  fMarkB = b;
+  fMarkCol = col;
+  dirty();
+}
+
 void MixerPanel::paintOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   // the window's edge over everything inside it (the strips area is square, the window round)
   const SkRRect win = SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), kRadius, kRadius);
   c->drawRRect(win, strokeP(fMoving ? th.accent : th.line, 1));
+  for (int t : {fMarkA, fMarkB})
+    if (SkRect r = markRect(t); !r.isEmpty()) c->drawRRect(SkRRect::MakeRectXY(r, 6, 6), strokeP(fMarkCol, 2));
   paintCable(c, x);
 }
 
@@ -1454,7 +1586,7 @@ void MixerPanel::openSettings(SkPoint at) {
     m.run = [this, v] { *v = !*v; optsChanged(); };
     return m;
   };
-  std::vector<MenuItem> items = {chk("Effects", &opts.fx), chk("Sends", &opts.sends), chk("Output", &opts.out), {"-"},
+  std::vector<MenuItem> items = {chk("Effects", &opts.fx), chk("Sends", &opts.sends), chk("Output", &opts.out), chk("Highest peak", &opts.peak), chk("Cables", &opts.cables), {"-"},
                                  chk("Level meters view", &opts.meters), chk("Compact", &opts.compact)};
   MenuItem w;
   w.label = "Strip width";

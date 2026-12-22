@@ -96,6 +96,16 @@ void MixerPanel::cableMove(int from, SkPoint win) {
   cableDirty();
 }
 
+void MixerPanel::dragCable(SkPoint from, SkPoint to, SkColor col) {
+  const SkRect me = winRect();
+  if (fCableOn) cableDirty();
+  fCableOn = col != 0;
+  fCableCol = col;
+  fCableA = {from.x() - me.left(), from.y() - me.top()};
+  fCableB = {to.x() - me.left(), to.y() - me.top()};
+  if (fCableOn) cableDirty();
+}
+
 void MixerPanel::cableEnd(int from, SkPoint win, bool send) {
   if (fCableOn) cableDirty();
   fCableOn = false;
@@ -187,10 +197,11 @@ void MixerPanel::paintCable(SkCanvas* c, const Ctx& x) {
   p.moveTo(fCableA);
   float sag = std::min(80.f, std::fabs(fCableB.x() - fCableA.x()) * 0.3f + 20);
   p.cubicTo(fCableA.x(), fCableA.y() + sag, fCableB.x(), fCableB.y() + sag, fCableB.x(), fCableB.y());
-  SkPaint s = strokeP(withAlpha(x.th.accent, 0.9f), 3);
+  const SkColor col = fCableCol ? fCableCol : x.th.accent;
+  SkPaint s = strokeP(withAlpha(col, 0.9f), 3);
   s.setStrokeCap(SkPaint::kRound_Cap);
   c->drawPath(p, s);
-  c->drawCircle(fCableB.x(), fCableB.y(), 4, fillP(x.th.accent));
+  c->drawCircle(fCableB.x(), fCableB.y(), 4, fillP(col));
 }
 
 // ============================================================================================ headroom guard

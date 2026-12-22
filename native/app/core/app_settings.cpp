@@ -122,6 +122,14 @@ void AppCore::wireSettings() {
     o.scale = p.flag("mixer.showScale");
     o.number = p.flag("mixer.channelNumber");
     o.loudness = p.flag("mixer.masterLoudness");
+    o.peak = p.flag("mixer.showPeak");
+    o.cables = p.flag("mixer.cables");
+    if (frame::Json k = p.get("window.mixerCables"); k.type == frame::Json::Obj) {
+      o.cableHide = (int)k.getNum("hide");
+      o.cableSel = k.getNum("sel") > 0;
+      o.cableCurved = k.getNum("curved") > 0;
+      o.cableH = (float)k.getNum("h");
+    }
     o.meters = p.flag("mixer.levelWells");
     o.compact = p.flag("mixer.compact");
     o.stripW = (float)p.number("mixer.stripPx");
@@ -155,6 +163,11 @@ void AppCore::wireSettings() {
     p.set("mixer.showOut", frame::Json(o.out));
     p.set("mixer.picture", frame::Json(std::to_string(o.picture ? o.pic + 1 : 0)));
     p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
+    p.set("mixer.showPeak", frame::Json(o.peak));
+    p.set("mixer.cables", frame::Json(o.cables));
+    frame::Json k = frame::Json::object();
+    k.set("hide", frame::Json(o.cableHide)).set("sel", frame::Json(o.cableSel ? 1 : 0)).set("curved", frame::Json(o.cableCurved ? 1 : 0)).set("h", frame::Json((double)o.cableH));
+    p.set("window.mixerCables", k);
     p.set("mixer.levelWells", frame::Json(o.meters));
     p.set("mixer.compact", frame::Json(o.compact));
     p.set("mixer.stripPx", frame::Json((double)o.stripW));

@@ -451,6 +451,8 @@ void AppCore::windowMoved() {
     if (l->describe().rfind("editor ", 0) == 0) static_cast<plug::EditorFrame*>(l)->place();
 }
 
+void AppCore::systemLookChanged() { if (fFrame) fFrame->applyLook(); }
+
 void AppCore::appShown(bool shown) {
   if (fPlug) fPlug->setAppShown(shown);
   fInBack = !shown;

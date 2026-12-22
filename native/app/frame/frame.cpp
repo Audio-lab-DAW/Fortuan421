@@ -53,6 +53,16 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
 
 AppFrame::~AppFrame() { shutdown(); }
 
+// the themes with a light and a dark half
+static std::string otherHalf(const std::string& id) {
+  static const char* pairs[][2] = {{"blueprint", "blueprint-light"}, {"patent", "patent-dark"}};
+  for (auto& p : pairs) {
+    if (id == p[0]) return p[1];
+    if (id == p[1]) return p[0];
+  }
+  return "";
+}
+
 void AppFrame::begin() {
   fCrashed = fCrashedLast = guard.start();
   fSafe = guard.safeModeAdvised();
@@ -63,7 +73,12 @@ void AppFrame::begin() {
   if (!fSafe) applyLook();
   fLookFader = fWin.theme().lkFader;
   prefs.observe([this](const std::string& id) {
-    if (id == "look.theme" || id == "look.zoom") applyLook();
+    if (id == "look.theme" && prefs.flag("look.follow")) {  // the other half than the computer's was picked by hand: keep it
+      const std::string now = prefs.text("look.theme");
+      const int dark = fHost.systemDark();
+      if (dark >= 0 && !otherHalf(now).empty() && Theme::load(now).light == (dark == 1)) prefs.set("look.follow", Json(false));
+    }
+    if (id == "look.theme" || id == "look.follow" || id == "look.zoom") applyLook();
     if (id == "look.theme") {  // a look of another DAW brings its faders (each can still be changed); the other themes the usual ones
       const int was = fLookFader;
       fLookFader = fWin.theme().lkFader;
@@ -80,6 +95,8 @@ void AppFrame::begin() {
 
 void AppFrame::applyLook() {
   std::string id = prefs.text("look.theme");
+  if (const int dark = fHost.systemDark(); dark >= 0 && prefs.flag("look.follow"))
+    if (const std::string o = otherHalf(id); !o.empty() && Theme::load(id).light == (dark == 1)) id = o;
   if (id != fWin.theme().id) fWin.setTheme(id);
   float z = (float)prefs.number("look.zoom");
   if (z >= Window::kZoomMin && z <= Window::kZoomMax) fWin.setZoom(z);

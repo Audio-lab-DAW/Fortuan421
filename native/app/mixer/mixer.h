@@ -11,6 +11,7 @@
 // double-click = back to the Mixer's width, saved as t.mxw); Level meters view; settings pop-up; add-effect grid.
 // Values move live through the engine's 'params' command while dragging and go into the song on release.
 #pragma once
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -23,6 +24,7 @@
 namespace fn::ui {
 
 class ArrangeScreen;
+class CableLane;
 class MixerPanel;
 
 struct MixerOpts {
@@ -40,6 +42,11 @@ struct MixerOpts {
   bool loudness = true;                      // LUFS and peak on the Master
   int fader = 7;                             // the fader and meter design (mixer/fader_looks.h; 7 = Flat bars)
   bool sendPre = false;                      // new sends start before the fader
+  bool peak = false;                         // the highest peak of each channel as a number under its fader
+  bool cables = false;                       // the lane with the cables under the channels (mixer/cables.h)
+  int cableHide = 0;                         // hidden kinds: 1 sends, 2 outputs, 4 sidechains
+  bool cableSel = false, cableCurved = false;
+  float cableH = 0;                          // the lane's height, 0 = as tall as the cables need
 };
 
 // effects the add-effect grid offers (made from the page's tables, mixer/fx_table.inc)
@@ -82,7 +89,7 @@ class MixerStrip : public View {
   // part rectangles (local points) for tests
   enum Part { None, Name, Fold, Arm, Pic, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip,
               // the Master's tool buttons (task WLP4: the web Mixer's Master panel)
-              Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss };
+              Guard, GuardReset, Fit, Vca, Snaps, Routing, Mono, Dim, Swap, MixA, MixB, MixCopy, Loss, Peak, Clip };
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
   SkRect faderRect() const { return fFader; }
@@ -97,6 +104,8 @@ class MixerStrip : public View {
   SkRect nameRect() const { return fName; }
   SkRect gripRect() const;
   SkRect picRect() const { return fPic; }
+  SkRect peakRect() const { return fPeak; }
+  SkRect clipRect() const;  // the Master's clip light
   SkRect toolRect(Part p) const;  // the Master's tool buttons (empty when the strip is too short for them)
 
  private:
@@ -114,7 +123,7 @@ class MixerStrip : public View {
   float fW = 84, fH = 300;
   bool fShortMaster = false;
   // parts
-  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fValue, fLoud, fPic;
+  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fValue, fLoud, fPic, fPeak;
   SkRect fGuardR, fGuardRst, fFitR, fVcaR, fSnapR, fRouteR, fMonoR, fDimR, fSwapR, fAR, fBR, fCopyR, fLossR;  // the Master's tool buttons
   int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
   SkRect fLevels{0, 0, 0, 0};                     // where a design draws the two levels
@@ -135,6 +144,10 @@ class MixerStrip : public View {
   float fCorr = 0, fTp = 0, fLufsM = -70, fLufsS = -70;
   SkPoint fDownAt{0, 0};
   bool fScrolling = false;
+  // the mouse wheel over a control: one undo step per turn of the wheel, and the value it stands at (not rounded)
+  void wheel(Hit h, float by);
+  Hit fWheelOn;
+  double fWheelT = -9, fWheelV = 0;
   bool fCabling = false;  // the press became a drag (a cable, an effect, or the strips themselves)
 };
 
@@ -225,6 +238,14 @@ class MixerPanel : public View {
   void guardStopped();                         // playing stopped: the turn-down goes into the song
   void masterLive();                           // the master's level (fader + guard) to the engine
   void paintOver(SkCanvas* c, const Ctx& x) override;
+  void setCables(bool on);                     // the lane with the cables; the Mixer grows so the channels keep their size
+  CableLane* cableLane() const { return fLane; }
+  void dragCable(SkPoint fromWin, SkPoint toWin, SkColor col);  // the cable in the hand (window points), col 0 = none
+  void markStrips(int a, int b, SkColor col);  // an outline around two channels (-1 = Master, -2 = none)
+  // the highest level of each channel (linear) until it is reset by a click; "@master" = the Master
+  float peakOf(const std::string& id) const { auto i = fPeaks.find(id); return i == fPeaks.end() ? 0 : i->second; }
+  bool notePeak(const std::string& id, float v);  // true = its number changed
+  void resetPeak(const std::string& id);          // "" = all
   int cablesMade = 0;
   int resizes = 0, rebuilds = 0;
   View* lastLayer = nullptr;
@@ -258,6 +279,15 @@ class MixerPanel : public View {
   SkPoint fCableA{0, 0}, fCableB{0, 0};
   float fGuardG = 0, fGuardSaved = 0;
   void cableDirty();
+  SkColor fCableCol = 0;
+  CableLane* fLane = nullptr;
+  Button* fCableBtn = nullptr;
+  bool fCablesShown = false;
+  float fCableGrew = -1;  // how much the Mixer grew for the lane (-1 = it was open at the start)
+  int fMarkA = -2, fMarkB = -2;
+  SkColor fMarkCol = 0;
+  SkRect markRect(int t) const;
+  std::map<std::string, float> fPeaks;
 };
 
 }  // namespace fn::ui
