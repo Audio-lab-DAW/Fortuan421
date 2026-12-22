@@ -22,6 +22,7 @@ bool ownData(const Prefs& p, const std::string& id) {
   // hidden and renamed controls, and choices made in a window of their own
   if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0) return false;
   if (id == "automation.mode" || id == "automation.glide" || id == "loud.target" || id == "transport.flash") return false;
+  if (id == "arrange.masterScale") return true;  // the Master row's height: part of the arrangement, not a setting
   const Json* d = p.defaultOf(id);
   return !d || (d->type != Json::Bool && d->type != Json::Num) || id.rfind("window.", 0) == 0;
 }

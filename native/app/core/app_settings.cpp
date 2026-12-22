@@ -219,7 +219,25 @@ void AppCore::wireSettings() {
   applyRates();
   fUi.tipsOn = p.flag("general.tooltips");
   fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
-  p.observe([this, wheel](const std::string& id) {
+  // the input of tracks without a choice of their own, and the setup that follows the armed tracks
+  auto inputs = [this] {
+    auto& p = fFrame->prefs;
+    fFiles2->inputDefault = p.text("audio.inputChannels");
+    fFiles2->monitorDefault = p.flag("audio.hearInput") ? "auto" : "";
+  };
+  auto arming = [this] {
+    const song::Song* s = fArr->song();
+    const std::string when = fFrame->prefs.text("audio.armSetup");
+    if (!s || fFiles2->recording()) return;
+    bool any = false;
+    for (int i = 0; when != "off" && i < (int)s->tracks.size(); ++i)
+      any |= fArr->armed(s->tracks[(size_t)i].id) && (when == "any" || fFiles2->onAudioTrack(i));
+    fSound->armed(any);
+  };
+  inputs();
+  fSound->inputInUse = [this] { return fFiles2->recording() || fFiles2->monitorLine().size() > 0; };
+  fArr->onArmed = [arming, then = fArr->onArmed] { arming(); if (then) then(); };  // first the device, then its input opens
+  p.observe([this, wheel, inputs, arming](const std::string& id) {
     auto& p = fFrame->prefs;
     fSound->changed(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(!fSound->switching());
@@ -227,6 +245,14 @@ void AppCore::wireSettings() {
              id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
     else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion") { applyRates(); fUi.invalidateAll(); }
     else if (id == "audio.input") fFiles2->syncMonitor(true);
+    else if (id == "audio.inputChannels" || id == "audio.hearInput") {
+      inputs();
+      fFiles2->syncMonitor();
+      if (id == "audio.hearInput" && p.flag(id) && fArr->engine().microphone(true) < 0)
+        fUi.notify("You can't hear the input: this computer does not let Fortuan use the microphone", 3);
+      else if (id == "audio.hearInput")
+        fUi.notify(p.flag(id) ? "Armed audio tracks play their input now. With speakers near the microphone it can howl: use headphones" : "Armed audio tracks no longer play their input", 0);
+    } else if (id == "audio.armSetup") arming();
     else if (id.rfind("arrange.", 0) == 0) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));

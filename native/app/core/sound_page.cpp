@@ -69,6 +69,7 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
     fFrame.prefs.set("audio.recOffset", frame::Json(std::round(fExtra * 10) / 10));
     fUi.notify("Recordings now land " + num(std::fabs(fExtra)) + (fExtra < 0 ? " ms later" : " ms earlier"), 1);
   });
+  command("audio.testInput", "Test the input", "microphone level", [this] { testInput(!fTesting); });
   command("audio.normalLevel", "Output: normal level", "safe volume quiet", [this] { normalLevel(); });
   command("audio.setupListen", "Use the Listening setup", "output device", [this] { fFrame.prefs.set("audio.setup", frame::Json("listen")); });
   command("audio.setupRecord", "Use the Recording setup", "input interface", [this] { fFrame.prefs.set("audio.setup", frame::Json("rec")); });
@@ -83,6 +84,8 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
     fOn = outputNow();
     if (fFrame.prefs.text("state.audio.known").empty()) for (auto& d : fDevices) if (d.outs > 0) heardBefore(d.uid);
     heardBefore(fOn);
+    // the Recording setup an armed track chose last time, with nothing armed now
+    if (!fArmed && fSetup == "rec" && fFrame.prefs.flag("state.audio.byArming")) setup("listen", true, false);
     checkOutput();
   });
   changed("audio.outPair");
@@ -121,6 +124,9 @@ void SoundPage::setLive() {
   live("audio.restartEngine").button = [] { return std::string("Restart"); };
   live("audio.panic").button = [] { return std::string("Stop"); };
   live("audio.refresh").button = [] { return std::string("Look"); };
+  frame::SettingLive& in = live("audio.testInput");
+  in.button = [this] { return std::string(fTesting ? "Stop" : "Test"); };
+  in.hint = [this] { return inputHint(); };
   live("audio.tone").button = [this] { return std::string(fTone ? "Stop" : "Play"); };
   frame::SettingLive& m = live("audio.measure");
   m.button = [this] { return std::string(fMeasuring ? "Listening…" : fHeard ? "Again" : "Measure"); };
@@ -133,7 +139,7 @@ void SoundPage::setLive() {
     return std::string(rec ? "Listening: " : "Recording: ") + nameOf(o.out, true) + " out, " + nameOf(o.in, false) + " in";
   };
   live("audio.useMeasured").button = [this] { return fHeard ? "Use " + num(fExtra) + " ms" : std::string("Not measured"); };
-  frame::settingsClosed() = [this] { if (fTone) toneOn(false); };
+  frame::settingsClosed() = [this] { if (fTone) toneOn(false); if (fTesting) testInput(false); };
 }
 
 std::string SoundPage::measureHint() const {
@@ -154,6 +160,7 @@ void SoundPage::changed(const std::string& id) {
     fHeard = false;
     fMeasured.clear();
     if (id == "audio.output") { fGone.clear(); fUi.dropNote("unplug"); }
+    if (id == "audio.input") { fTested.clear(); if (fTesting) testInput(false); }
     if (!fBusy) keepChoice();
     findDevices(false, [this] { checkOutput(); });
   }
@@ -175,6 +182,10 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
       const int n = (int)x.getNum("outChannels");
       const frame::Json* def = x.find("defaultOutput");
       const frame::Json* defIn = x.find("defaultInput");
+      if (x.getNum("inChannels") > 0) {
+        frame::inputChannels()[uid] = (int)x.getNum("inChannels");
+        if (defIn && defIn->boolean()) frame::inputChannels()[""] = (int)x.getNum("inChannels");
+      }
       Device v;
       v.uid = uid; v.name = name; v.transport = x.get("transport");
       v.outs = n; v.ins = (int)x.getNum("inChannels");
@@ -206,6 +217,17 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
     frame::settingChoices()["audio.output"] = out;
     frame::settingChoices()["audio.input"] = in;
     frame::settingChoices()["audio.outPair"] = pairs;
+    {  // the input channels: pairs, then single ones
+      auto& n = frame::inputChannels();
+      auto it = n.find(fFrame.prefs.text("audio.input"));
+      const int c = std::clamp(it == n.end() ? 2 : it->second, 1, 32);
+      std::vector<std::string> ch;
+      if (c == 1) ch = {"1+2|Input 1"};  // a one-channel microphone: both sides get it
+      for (int i = 1; c > 1 && i + 1 <= c; i += 2) ch.push_back(std::to_string(i) + "+" + std::to_string(i + 1) + "|Stereo: inputs " + std::to_string(i) + " + " + std::to_string(i + 1));
+      for (int i = 1; c > 1 && i <= c; ++i) ch.push_back(std::to_string(i) + "|Input " + std::to_string(i) + " only");
+      keep("audio.inputChannels", ch, fFrame.prefs.text("audio.inputChannels"));
+      frame::settingChoices()["audio.inputChannels"] = ch;
+    }
     if (then) then();
   });
 }
@@ -273,22 +295,72 @@ void SoundPage::keepChoice() {
   store("rec", r);
 }
 
-void SoundPage::setup(const std::string& mode, bool byArming) {
+void SoundPage::setup(const std::string& mode, bool byArming, bool say) {
   auto& p = fFrame.prefs;
   const Pair now{p.text("audio.output"), p.text("audio.input")};
   if (mode != fSetup && fSetup != "rec") store("listen", now);
-  if (fArr.playing() && mode != fSetup) fArr.stop();
   const Pair to = mode == "rec" ? recording() : stored("listen");
   fSetup = mode;
   fBusy = true;
   p.set("audio.setup", frame::Json(mode));
+  p.set("state.audio.byArming", frame::Json(byArming && mode == "rec"));
   if (to.in != now.in) p.set("audio.input", frame::Json(to.in));
   if (to.out != now.out) p.set("audio.output", frame::Json(to.out));
   fBusy = false;
-  if (mode != "rec") { fUi.dropNote("setup"); fUi.notify("Listening setup: " + nameOf(to.out, true), 1); return; }
+  if (mode != "rec") fUi.dropNote("setup");
+  if (!say || (byArming && to.in == now.in && to.out == now.out)) return;
+  if (mode != "rec") { fUi.notify("Listening setup: " + nameOf(to.out, true), 1); return; }
   const std::string t = "Recording setup: from " + nameOf(to.in, false) + ", listening through " + nameOf(to.out, true);
-  if (byArming) fUi.notify("setup", t, 1, {{"Back to Listening", [this] { fFrame.prefs.set("audio.setup", frame::Json("listen")); }}});
+  if (byArming) fUi.notify("setup", t, 1, {{"Back to Listening", [this] { fFrame.prefs.set("audio.setup", frame::Json("listen")); }}}, 7);
   else fUi.notify(t, 1);
+}
+
+void SoundPage::armed(bool any) {
+  const bool was = fArmed;
+  fArmed = any;
+  if (any && !was && fSetup != "rec") setup("rec", true);
+  else if (!any && fSetup == "rec" && fFrame.prefs.flag("state.audio.byArming")) setup("listen", true);
+}
+
+// ---- the input test: its level for 8 seconds, read while the page is on screen
+
+void SoundPage::testInput(bool on) {
+  if (on == fTesting) return;
+  const bool used = inputInUse && inputInUse();
+  fTesting = on;
+  if (!on) {
+    if (!used) fArr.engine().send("{\"cmd\":\"input\",\"on\":false}", nullptr);
+    return;
+  }
+  fTestT = fUi.now(); fTestPeak = fTestNow = 0;
+  fTested.clear();
+  auto fail = [this](const std::string& why) { fTesting = false; fTested = "The input did not open: " + why; };
+  if (fArr.engine().microphone(true) < 0) { fail("this computer does not let Fortuan use the microphone"); return; }
+  if (used) return;
+  const std::string uid = fFrame.prefs.text("audio.input");
+  fArr.engine().send("{\"cmd\":\"input\",\"on\":true" + (uid.empty() ? std::string() : ",\"uid\":" + quoted(uid)) + "}", [this, fail](const std::string& a) {
+    bool ok = false;
+    const frame::Json j = frame::Json::parse(a, &ok);
+    if (ok && fTesting && j.find("ok") && !j.find("ok")->boolean()) fail(j.get("error"));
+  });
+}
+
+std::string SoundPage::inputHint() {
+  if (!fTesting) return fTested.empty() ? "Shows for 8 seconds how loud it is. Nothing is recorded" : fTested;
+  if (fUi.now() - fTestT > 8) {
+    testInput(false);
+    return fTested = fTestPeak > 0.003 ? "Working: this input hears you. Loudest " + num(20 * std::log10(fTestPeak)) + " dB"
+                                       : "No signal: check the cable, the channel, or pick another input";
+  }
+  fArr.engine().send("{\"cmd\":\"status\"}", [this](const std::string& a) {
+    if (!fTesting) return;
+    fTestNow = frame::Json::parse(a).getNum("inPeak");
+    fTestPeak = std::max(fTestPeak, fTestNow);
+  });
+  const double db = fTestNow > 1e-5 ? 20 * std::log10(fTestNow) : -100;
+  std::string bar;
+  for (int k = 0; k < 20; ++k) bar += db > -60 + 3 * k ? "▮" : "▯";
+  return bar + (db > -99 ? "  " + num(db, 0) + " dB" : std::string("  silence"));
 }
 
 // ---- safe volume: Fortuan's own level at the output; the device's volume is not touched
