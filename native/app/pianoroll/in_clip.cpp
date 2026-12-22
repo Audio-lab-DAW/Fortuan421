@@ -351,7 +351,7 @@ void PrCanvas::foldCalc() {
   if (!fR->fold || !fR->inClip) return;
   bool has[128] = {};
   for (const pr::Note& n : fR->notes) has[std::clamp(n.p, 0, 127)] = true;
-  if (const song::Song* S = fR->screen()->song(); S && !fR->behind.empty())  // the rows of the notes behind them too
+  if (const song::Song* S = fR->screen()->song(); S && !(fR->inClip ? fR->behind : fR->ghostTracks).empty())  // the rows of the notes behind them too
     for (const song::Track& t : S->tracks)
       for (const song::Clip& k : t.clips)
         if (fR->ghosted(t.id, k)) for (const song::Note& n : k.notes) has[std::clamp((int)n.p, 0, 127)] = true;
