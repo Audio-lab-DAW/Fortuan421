@@ -107,6 +107,7 @@ class ValueView : public View {
   float defaultValue = 0.5f;
   float fine = 0.1f;                                   // Shift = fine drag
   std::function<void(float)> onChange;
+  std::function<void()> onDone;                        // a slider drag (or its double-click reset) ended
   std::function<std::string(float)> format;            // "−6.0 dB"; unit after the last space is drawn amber
   std::function<void()> onLook;                        // the value's look changed (a dial screen relights its walls)
   bool canFocus() const override { return true; }

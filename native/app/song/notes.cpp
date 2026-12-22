@@ -103,14 +103,14 @@ bool Song::editTrack(int ti, const char* label, const std::function<bool(fm::Val
   return done(t, false);
 }
 
-bool Song::editClip(const std::string& id, const char* label, const std::function<bool(fm::Value&)>& f) {
+bool Song::editClip(const std::string& id, const char* label, const std::function<bool(fm::Value&)>& f, bool live) {
   int ti, ci;
   if (!findClip(id, ti, ci)) return false;
-  fm::Tx t = tx(label, false);
+  fm::Tx t = tx(label, live);
   Value v = t.root().get("tracks").at(ti).get("clips").at(ci);
   if (!f(v)) return false;
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, v);
-  return done(t, false);
+  return done(t, live);
 }
 
 bool Song::linkClips(const std::vector<std::string>& a, const std::vector<std::string>& b) {

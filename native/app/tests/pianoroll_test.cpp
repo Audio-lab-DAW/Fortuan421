@@ -467,6 +467,125 @@ int main(int argc, char** argv) {
     R->selectIdx({0}, false);
     R->selectSamePitch();
     check(R->selCount() == 2, "Same pitch selects every note of that pitch");
+    // ---- the second row: Feel, Chance, Slide, Live quantize, controller lane, heights
+    {
+      auto btn = [&](const std::string& name) -> ui::View* {  // a button of the open windows or the bar by its text
+        ui::View* hit = nullptr;
+        std::function<void(ui::View*)> walk = [&](ui::View* v) {
+          if (v->hidden() || hit) return;
+          if (v->describe() == name && v->winRect().width() > 0 && v->canFocus()) { hit = v; return; }
+          for (auto& k : v->children()) walk(k.get());
+        };
+        for (auto& l : app.ui().layers()) walk(l);
+        walk(R);
+        return hit;
+      };
+      auto press1 = [&](const std::string& name) { ui::View* v = btn(name); if (!v) { check(false, "button " + name); return; } SkRect r = v->winRect(); click(r.centerX(), r.centerY()); frame(); };
+      const pr::QOpts q0 = R->q;
+      std::vector<pr::Note> steps;
+      for (int i = 0; i < 16; ++i) steps.push_back(mk(z + i * 0.25, 0.2, P));
+      put(steps);
+      press1("Feel");
+      check(R->toolWindow(ui::PianoRoll::WFeel) != nullptr, "Feel opens");
+      frame();
+      const uint64_t undo0 = S->store().seq();
+      press1("Swing 8 · 66%");
+      double moved = 0;
+      { auto v = now2(); for (size_t i = 0; i < v.size(); ++i) moved = std::max(moved, std::fabs(v[i].s - steps[i].s)); }
+      check(moved > 0.1 && S->store().seq() > undo0, "a groove moves the off-beat notes (" + std::to_string(moved) + ")");
+      shot("feel-groove");
+      press1("Revert");
+      { auto v = now2(); double d = 0; for (size_t i = 0; i < v.size(); ++i) d = std::max(d, std::fabs(v[i].s - steps[i].s)); check(d < 1e-6, "Revert puts the notes back"); }
+      press1("Humanize");
+      press1("New variation");
+      shot("feel-humanize");
+      { auto v = now2(); double d = 0; for (size_t i = 0; i < v.size(); ++i) d = std::max(d, std::fabs(v[i].v - steps[i].v)); check(d > 0.02, "Humanize spreads the velocities"); }
+      const int sc0 = R->scale, rt0 = R->root;
+      R->root = 9; R->scale = 1;
+      for (int i = 0; i < (int)pr::scales().size(); ++i) if (std::string(pr::scales()[i].name) == "Minor" || std::string(pr::scales()[i].name) == "minor") R->scale = i;
+      press1("Chords");
+      shot("feel-chords");
+      put({});
+      press1("i  Am");
+      { auto v = now2(); check(v.size() == 3 && v[0].p % 12 == 9 && v[1].p - v[0].p == 3 && v[2].p - v[0].p == 7, "Chords: Am goes in at the playhead (" + std::to_string(v.size()) + ")"); }
+      R->scale = sc0; R->root = rt0;
+      press1("Feel");
+      check(!R->toolWindow(ui::PianoRoll::WFeel), "Feel closes");
+      // Chance and Slide write the keys the engine reads
+      put({mk(z + 1, 1, P)});
+      press1("Chance");
+      R->selectAll();
+      press1("4x");
+      { auto v = now2(); check(pr::ratchetOf(v[0]) == 4, "Chance: ratchet 4x is on the note"); }
+      { SkRect sl; std::function<void(ui::View*)> walk = [&](ui::View* v) { if (v->describe() == "Slider") sl = v->winRect(); for (auto& k : v->children()) walk(k.get()); }; walk(R->toolWindow(ui::PianoRoll::WChance));
+        drag(sl.right() - 8, sl.centerY(), sl.centerX(), sl.centerY());
+        check(approx(pr::chanceOf(now2()[0]), 0.5, 0.06), "Chance: the slider sets it (" + std::to_string(pr::chanceOf(now2()[0])) + ")"); }
+      shot("chance");
+      key(Key::Escape);
+      R->openChance();
+      if (R->toolWindow(ui::PianoRoll::WChance)) R->openChance();
+      R->openSlide();
+      frame();
+      shot("slide");
+      R->openSlide();
+      frame();
+      // Live quantize: halfway, and back to the played timing at 0
+      put({mk(z + 1.1, 1, P), mk(z + 2.06, 1, P + 2)});
+      const uint64_t before = S->store().seq();
+      R->setLiveQuant(30, false);
+      R->setLiveQuant(50, true);
+      check(approx(now2()[0].s, z + 1.05, 1e-6) && S->clipValue(cid).get("lq").num() == 50, "Live quantize 50%: halfway to the grid, kept in the clip");
+      A->undo();
+      frame();
+      check(approx(now2()[0].s, z + 1.1, 1e-6) && !S->clipValue(cid).get("lq").isNum() && S->store().seq() != before, "one undo takes the whole slide back");
+      R->setLiveQuant(80, true);
+      R->setLiveQuant(0, true);
+      check(approx(now2()[0].s, z + 1.1, 1e-6), "Live quantize 0%: the played timing");
+      // the controller lane
+      R->setLane("pb");
+      frame();
+      SkRect w = cw();
+      const float ly = w.top() + C->gridBottom() + C->laneH() / 2;
+      drag(w.left() + C->xOf(z + 1), ly, w.left() + C->xOf(z + 3), ly - C->laneH() / 2 + 6);
+      { auto pts = S->clipValue(cid).get("cc").get("pb"); check(pts.size() > 30 && approx(pts.at(0).get("v").num(), 0.5, 0.05) && approx(pts.at(pts.size() - 1).get("v").num(), 1, 0.05), "the pitch bend lane is drawn into the clip (" + std::to_string(pts.size()) + ")"); }
+      shot("lane-pitch-bend");
+      drag(w.left() + C->xOf(z + 0.9), ly, w.left() + C->xOf(z + 3.1), ly, 1);
+      check(!S->clipValue(cid).get("cc").isObj(), "a right-drag erases the points");
+      size_t l1 = popups();
+      const SkRect lb = SkRect::MakeXYWH(w.right() - 100, w.top() + C->gridBottom() + 10, 10, 10);
+      click(lb.centerX(), lb.centerY());
+      check(popups() == l1 + 1, "the lane's name opens the list of controllers");
+      shot("lane-menu");
+      key(Key::Escape);
+      R->setLane("vel");
+      // heights
+      const float h0 = C->velH;
+      drag(w.centerX(), w.top() + C->gridBottom(), w.centerX(), w.top() + C->gridBottom() - 40);
+      check(approx(C->velH, h0 + 40, 1.5), "dragging the lane's top edge makes it taller (" + std::to_string(C->velH) + ")");
+      C->velH = h0;
+      const float d0 = R->dockH, ry = R->winRect().top() + 2;
+      const float hs = R->winRect().height();
+      drag(700, ry, 700, ry + 60);
+      check(approx(R->winRect().height(), hs - 60, 2), "dragging the window's top edge down makes it lower (" + std::to_string(hs) + " to " + std::to_string(R->winRect().height()) + ")");
+      drag(700, R->winRect().top() + 2, 700, R->winRect().top() - 38);
+      check(approx(R->winRect().height(), hs - 20, 2), "and up makes it taller");
+      const float ry2 = R->winRect().top() + 2;
+      click(700, ry2);
+      click(700, ry2, 0, 0, 2);
+      check(approx(R->dockH, A->devicesHeight(), 2), "a double-click gives it the devices panel's height (" + std::to_string(R->dockH) + ")");
+      shot("dock-height");
+      R->setDockHeight(d0, true);
+      frame();
+      // velocity lane: double-click = the default velocity
+      put({mk(z + 1, 1, P)});
+      { auto v = S->clipNotes(cid); v[0].v = 0.3; S->setClipNotes(cid, v, false, "t"); R->songChanged(); frame(); }
+      w = cw();
+      const float vx = w.left() + C->xOf(z + 1), vy = w.top() + C->gridBottom() + C->laneH() - 12;
+      click(vx, vy);
+      click(vx, vy, 0, 0, 2);
+      check(approx(now2()[0].v, 0.8), "a double-click in the velocity lane gives the default velocity");
+      R->q = q0;
+    }
     // the settings come back
     R->opts.erase = 3; R->opts.sliceSel = 2; R->opts.zoom = 2; R->opts.listenVel = !o0.listenVel;
     const std::string js = R->settingsJson();
@@ -501,7 +620,7 @@ int main(int argc, char** argv) {
     C->focus();
     key(Key::Q);
     auto qn = findP(P + 5);
-    check(qn.size() == 2 && approx(qn[0].s, R->clipOff + 0.25) && approx(qn[1].s, R->clipOff + 1.5), "Q quantizes the selected notes to 1/16");
+    check(qn.size() == 2 && approx(qn[0].s, R->clipOff + 0.25) && approx(qn[1].s, R->clipOff + 1.5), "Q quantizes the selected notes to 1/16" + (qn.size() == 2 ? " (" + std::to_string(qn[0].s - R->clipOff) + ", " + std::to_string(qn[1].s - R->clipOff) + ")" : " n=" + std::to_string(qn.size())));
     // Shift+Q: the Quantize window with its preview
     size_t layers = app.ui().layers().size();
     key(Key::Q, kShift);
@@ -786,7 +905,7 @@ int main(int argc, char** argv) {
     };
     SkRect cb = R->clipBox();
     const SkRect cw = C->winRect(), aw = A->winRect();
-    check(R->isOpen() && R->inClip && !cb.isEmpty() && std::fabs(cw.top() - aw.top() - cb.top()) < 1 && aligned(), "In clip: the piano roll sits on the clip, a beat at the same x as in the arrangement");
+    check(R->isOpen() && R->inClip && !cb.isEmpty() && std::fabs(cw.top() - aw.top() - cb.top()) < 1 && aligned(), "In clip: the piano roll sits on the clip, a beat at the same x as in the arrangement (" + std::to_string(cw.top() - aw.top()) + " " + std::to_string(cb.top()) + " " + std::to_string(aligned()) + ")");
     // the web look (task WLP): the round bar floats under the clip, the Window pill over its top right corner
     {
       const SkRect pb = R->picBar()->winRect(), wp = R->windowPill()->winRect();

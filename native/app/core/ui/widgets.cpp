@@ -430,7 +430,7 @@ bool Slider::pointer(const PointerEvent& e, SkPoint p) {
     if (onRelease && onDrag) onDrag(fV);
   };
   if (e.kind == PointerEvent::Down && e.button == 0) {
-    if (e.clicks >= 2) { setValue(defaultValue, true); return true; }
+    if (e.clicks >= 2) { setValue(defaultValue, true); if (onDone) onDone(); return true; }
     fDragging = true;
     move();
     return true;
@@ -440,6 +440,7 @@ bool Slider::pointer(const PointerEvent& e, SkPoint p) {
     fDragging = false;
     invalidate();
     if (onRelease && onChange) onChange(fV);
+    if (onDone) onDone();
     return true;
   }
   return false;

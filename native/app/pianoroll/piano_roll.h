@@ -15,6 +15,7 @@
 
 #include "core/ui/widgets.h"
 #include "pianoroll/extras.h"
+#include "pianoroll/feel.h"
 #include "pianoroll/note_ops.h"
 
 namespace fn::ui {
@@ -122,6 +123,31 @@ class PianoRoll : public View {
   std::vector<MenuItem> stampItems();
   std::vector<MenuItem> nudgeItems();
   void openQuantize();
+  // ---- the old bar's second half: menus and windows for the notes (task NTE)
+  std::vector<MenuItem> fxItems(int group);  // 0 Timing, 1 Length, 2 Shape
+  void openFeel(int tab);                    // 0 Groove pool, 1 Humanize, 2 Chords; again closes it
+  void openChance();
+  void openSlide();
+  enum Win { WFeel, WChance, WSlide, kWins };
+  View* toolWindow(Win w) const { return fWin[w]; }
+  void toolWindowClosed(Win w) { fWin[w] = nullptr; fWinRefresh[w] = nullptr; refreshBar(); }
+  std::function<void()> fWinRefresh[kWins];  // the notes or the selection changed
+  void notesChanged() { for (auto& f : fWinRefresh) if (f) f(); }
+  // a slider's edit: heard while it moves (written at most every 0.15 s), one undo step; done = the slider was let go
+  void commitLive(const char* label, bool done);
+  // Live quantize: the open clip's notes sit this far (0..100 %) from played to the grid; kept in the clip (c.lq)
+  int liveQuant = 0;
+  void setLiveQuant(int percent, bool done);
+  void runCommand(const char* id);           // Generate, Sing: commands of the app
+  // the lane under the notes: velocity, pitch bend or a controller
+  std::string laneKey = "vel";
+  pr::CcPts ccPts;                           // the shown controller's points (clip beats)
+  int bendRange = 2;
+  void setLane(const std::string& key);
+  void laneMenu(SkPoint at);
+  void commitLane();                         // writes ccPts into the clip
+  float dockH = 340;                         // the docked window's height; its top edge drags it
+  void setDockHeight(float h, bool save);
   void notesMenu(SkPoint at);
   void toolMenu(Tool t, SkPoint at);
   void keyMenu(SkPoint at);
@@ -226,6 +252,7 @@ class PianoRoll : public View {
   void buildPicBar();
   void refreshPicBar();
   float picBarWidth() const;
+  float fxBarWidth() const;
   View* fPicBar = nullptr;
   Button* fWinPill = nullptr;
   Button* fPicTool[kTools] = {};
@@ -235,6 +262,22 @@ class PianoRoll : public View {
   std::vector<PicPill*> fPicPills;
   int fPicSeps = 0;
   StepGrid* fSteps = nullptr;
+  void write(const char* label, bool live);
+  void buildFxBar();
+  void refreshFxBar();
+  void loadLane();
+  View* fFxBar = nullptr;                    // the docked window's second row
+  View* fDockEdge = nullptr;
+  View* fPicBar2 = nullptr;                  // the same buttons under the clip
+  std::vector<PicPill*> fPicPills2;
+  int fPicSeps2 = 0;
+  Button *fStampBtn = nullptr, *fPicStamp = nullptr, *fLockBtn = nullptr, *fWinBtn[kWins] = {}, *fPicWin[kWins] = {};
+  Slider *fLiveSl = nullptr, *fPicLiveSl = nullptr;
+  Label *fLiveLab = nullptr, *fPicLiveLab = nullptr;
+  View* fWin[kWins] = {};
+  std::string fLiveLabel;
+  uint64_t fLiveSeq = 0;
+  double fLiveAt = 0;
   bool fCommitting = false;
   std::vector<pr::Note> fClip;   // clipboard
   std::vector<std::pair<Key, std::vector<int>>> fHeld;
@@ -273,7 +316,9 @@ class PrCanvas : public View {
     return folded() ? fFoldP[std::clamp(i, 0, (int)fFoldP.size() - 1)] : std::clamp(127 - i, 0, 127);
   }
   void foldCalc();                  // the folded rows from the notes (kept while a drag is on)
-  float gridBottom() const { return bounds().height() - (fR->velLane ? velH : 0); }
+  // the lane keeps its height, but always leaves 60 points of notes
+  float laneH() const { return std::clamp(velH, 32.f, std::max(32.f, bounds().height() - RUL - 60)); }
+  float gridBottom() const { return bounds().height() - (fR->velLane ? laneH() : 0); }
   SkRect noteRect(const pr::Note& n) const;
   int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
   int pressedKey = -1;
@@ -290,7 +335,7 @@ class PrCanvas : public View {
   std::vector<int> fFoldP;
   std::array<int, 128> fFoldRow{};
   PianoRoll* fR;
-  enum class G { None, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, Slice, Zoom, Listen, Mute } fG = G::None;
+  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, Slice, Zoom, Listen, Mute } fG = G::None;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fPitch0 = 0, fIdx = -1, fLastPitch = -1;
@@ -312,6 +357,11 @@ class PrCanvas : public View {
   bool fToggled = false, fWasSel = false, fPlaced = false;
   bool fBoxSel = false;         // the box was started by the Select tool (its options apply)
   int fMuteTo = -1;
+  float fH0 = 0;                // LaneH, DockH: the height at the press
+  std::pair<double, double> fCcLast;
+  void drawCc(SkCanvas* c, const Ctx& x);
+  void drawMarks(SkCanvas* c, const Ctx& x, const pr::Note& n, const SkRect& r, bool selected);
+  SkRect laneBtn() const;       // the lane's name at its right end: a click picks another controller
   float fListenX = -1;
   double fPaintEnd = -1;
   std::vector<double> fPress;  // the pressure being drawn (33 samples)
@@ -356,5 +406,6 @@ class ArrChordRow : public View {
 
 // the compact Quantize window (a non-modal layer); returns the layer
 View* openQuantizeWindow(PianoRoll* r, SkPoint at);
+View* addDockEdge(PianoRoll* r);  // the docked window's top edge (feel_windows.cpp)
 
 }  // namespace fn::ui

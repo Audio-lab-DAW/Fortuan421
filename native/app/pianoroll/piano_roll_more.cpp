@@ -120,7 +120,7 @@ void setFlow(View* v) {
   YGNodeStyleSetHeightAuto(v->node());
 }
 // in clip: the Window pill's row over the clip, the gap and the round bar under it (the page's pic.css)
-constexpr float kPicTop = 26, kPicGap = 5, kPicBarH = 30, kPicH = 300;
+constexpr float kPicTop = 26, kPicGap = 5, kPicBarH = 30, kPicH = 300, kPicBars = kPicBarH * 2 + 4;
 }  // namespace
 
 void PianoRoll::setHost(bool clip) {
@@ -128,6 +128,9 @@ void PianoRoll::setHost(bool clip) {
   if (fHostBtn) fHostBtn->setText(inClip ? "Window" : "In clip");
   if (inClip) { link = true; velLane = false; }
   YGNodeStyleSetPositionType(node(), inClip ? YGPositionTypeAbsolute : YGPositionTypeRelative);
+  if (fFxBar) fFxBar->setHidden(inClip);
+  if (fPicBar2) fPicBar2->setHidden(!inClip);
+  if (fDockEdge) fDockEdge->setHidden(inClip);
   if (fBar) fBar->setHidden(inClip);  // in clip the round bar under the clip takes the top bar's place
   if (fPicBar) fPicBar->setHidden(!inClip);
   if (fWinPill) fWinPill->setHidden(!inClip);
@@ -135,7 +138,7 @@ void PianoRoll::setHost(bool clip) {
     YGNodeStyleSetPosition(node(), YGEdgeLeft, YGUndefined);
     YGNodeStyleSetPosition(node(), YGEdgeTop, YGUndefined);
     YGNodeStyleSetWidthAuto(node());
-    height(340);
+    height(dockH);
     setFlow(fCanvas); fCanvas->grow();
     setFlow(fSteps); fSteps->grow();
   }
@@ -158,26 +161,30 @@ void PianoRoll::place() {
   float cL = std::max(tlL - KW, b.left() - KW);
   float cR = std::min(tlR, std::max(b.right(), cL + KW + 240));
   if (cR - cL < KW + 240) cL = std::max(tlL - KW, cR - KW - 240);
-  const float cW = cR - cL, H = std::max(kPicH, b.height());
+  const float cW = cR - cL;
+  float H = std::max(kPicH, b.height());
   // the canvas starts on the clip's top (its name strip is drawn by the canvas); room for the pill above, the bar below
   const float bottom = ar.height() - 8;
   float cT = b.top();
-  if (cT + H + kPicGap + kPicBarH > bottom) cT = std::max(tlT + kPicTop, bottom - H - kPicGap - kPicBarH);
+  // little room under the clip: a lower note area first (down to 220), so it stays on the clip; only then does it move up
+  H = std::max(std::min(H, bottom - cT - kPicGap - kPicBars), std::min(H, 220.f));
+  if (cT + H + kPicGap + kPicBars > bottom) cT = std::max(tlT + kPicTop, bottom - H - kPicGap - kPicBars);
   if (cT < kPicTop) cT = kPicTop;
   // the round bar, centred under the clip, kept inside the arrangement
   const float barW = fPicBarW = picBarWidth();
-  float bx = (cL + KW + cR) / 2 - barW / 2;
-  bx = std::clamp(bx, std::min(tlL - KW, cL), std::max(tlL - KW, std::max(cR, tlR) - barW));
+  auto barX = [&](float w) { return std::clamp((cL + KW + cR) / 2 - w / 2, std::min(tlL - KW, cL), std::max(tlL - KW, std::max(cR, tlR) - w)); };
+  const float bx = barX(barW), barW2 = fxBarWidth(), bx2 = barX(barW2);
   // the overlay spans the canvas, the pill's row and the bar; it is transparent to the pointer elsewhere (hitSelf)
-  const float L = std::min(cL, bx), R = std::max(cR, bx + barW), T = cT - kPicTop;
+  const float L = std::min({cL, bx, bx2}), R = std::max({cR, bx + barW, bx2 + barW2}), T = cT - kPicTop;
   YGNodeStyleSetPosition(node(), YGEdgeLeft, L);
   YGNodeStyleSetPosition(node(), YGEdgeTop, T);
   width(R - L);
-  height(kPicTop + H + kPicGap + kPicBarH);
+  height(kPicTop + H + kPicGap + kPicBars);
   setAbs(fCanvas, cL - L, kPicTop, cW, H);
   setAbs(fSteps, cL - L, kPicTop, cW, H);
   setAbs(fWinPill, cR - L - 82, 0, 80, 22);
   setAbs(fPicBar, bx - L, kPicTop + H + kPicGap, -1, kPicBarH);
+  setAbs(fPicBar2, bx2 - L, kPicTop + H + kPicGap + kPicBarH + 4, -1, kPicBarH);
   relayout();
   // the notes line up with the arrangement: same points per beat, a song beat at the same x
   const ArrView& v = fS->view();
@@ -681,6 +688,9 @@ std::string PianoRoll::settingsJson() const {
   t.set("stamp", opts.stamp);
   j.set("tools", t);
   j.set("tool", (int)tool);
+  j.set("lane", laneKey);
+  j.set("laneH", fCanvas ? fCanvas->velH : 64.f);
+  j.set("dockH", dockH);
   j.set("scaleLock", scaleLock);
   j.set("octave", octave);
   j.set("chordSet", chordSet);
@@ -722,6 +732,10 @@ void PianoRoll::applySettings(const std::string& text) {
   noteSound = b("noteSound", noteSound);
   link = b("link", link);
   scaleLock = b("scaleLock", scaleLock);
+  laneKey = j.get("lane", laneKey);
+  if (fCanvas) fCanvas->velH = std::clamp((float)j.getNum("laneH", fCanvas->velH), 32.f, 400.f);
+  dockH = std::clamp((float)j.getNum("dockH", dockH), 150.f, 2000.f);
+  if (!inClip) height(dockH);
   tool = (Tool)std::clamp((int)j.getNum("tool", (double)(int)tool), 0, kTools - 1);
   if (const frame::Json* t = j.find("tools"); t && t->type == frame::Json::Obj) {
     auto tb = [&](const char* k, bool& v) { const frame::Json* q = t->find(k); if (q && q->type == frame::Json::Bool) v = q->b; };

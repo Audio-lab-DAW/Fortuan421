@@ -249,7 +249,7 @@ class Song {
   // stage 10b: generic edits of one track / clip value (one undo step; f returns false = nothing changed). Keys the typed
   // copy does not know (steps, chf, tk, clnG ...) live only in the value and travel through every edit and save.
   bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
-  bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f);
+  bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
   fm::Value clipValue(const std::string& clipId) const;
   // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); notes edits reach every copy.
   // unlinkClips: the clips are unique again. One undo step each; false = nothing changed.

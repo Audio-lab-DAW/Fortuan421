@@ -108,6 +108,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void toggleMap();
   CpuMeter* cpuMeter() const { return fCpu; }
   void frameStateChanged();  // on/off looks of the bars follow (commands' checked states, loop, tool, follow)
+  std::function<float()> devicesHeight;                 // set by AppCore: the devices panel's height, also while it is hidden
   std::function<void(const std::string&)> runCmd;        // set by AppCore: runs a command of the app's registry
   std::function<bool(const std::string&)> cmdOn;         // a command's checked state
   std::function<void()> onSamples;                       // the Samples drawer of the devices dock

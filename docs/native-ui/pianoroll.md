@@ -100,3 +100,9 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - Slice cuts where the line crosses the middle of each note (`PrCanvas::cutsOf`, `pr::cutNotes`), Shift-drag copies, a right-drag draws a selection box, a right-click on a note opens the menu.
 - Nudge: a grid step, a fine step, to the next / previous grid line. Quantize note ends. Select notes with the same pitch.
 - Wheel up zooms in (it was the other way round), pinch as before.
+
+## The second bar row (restore part G2, 22 Dec 2026)
+- `pianoroll/feel.*` (pure maths: groove pool, humanize, chords of a key, chance / ratchet / condition, slide and pressure shapes, controller names and drawing) and `pianoroll/feel_windows.cpp` (the windows and the buttons, docked and inside a clip).
+- Timing, Length and Shape menus, Chord stamp, Scale lock, Live quantize (clip `lq`, its amount is also the Quantize window's strength), Feel (Quantize, Groove pool, Humanize, Chords; heard at once, Revert), Chance (`ch`, `rt`, `cd`), Slide (`nex`), Generate, Sing.
+- Controller lanes (clip `cc`): the name at the right of the lane opens the list; drag draws, right-drag erases. The lane's top edge and the window's top edge change the height; a double-click on the window's edge gives it the devices panel's height.
+- Live edits: `PianoRoll::commitLive` writes at most every 0.15 s while a slider moves and is one undo step. `ValueView::onDone` tells when a slider is let go.
