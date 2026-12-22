@@ -199,6 +199,7 @@ class Slider : public ValueView {
   std::function<void(float)> onDrag;
   bool dragging() const { return fDragging; }
   bool number = false;  // no read-out next to it: a small number follows the knob while it is dragged (`format`, else percent)
+  bool bipolar = false;  // its rest is the middle: the bar fills from there
   std::string describe() const override { return "Slider"; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;

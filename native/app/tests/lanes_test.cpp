@@ -213,8 +213,33 @@ int main(int argc, char** argv) {
     check(p.size() == 6 && about(p[4].b, 60) && about(p[5].b, 68), "copy and paste put dots at the play position " + say(p));
     key1(Key::Escape);
     check(!hand.any(), "Escape lets go of the selection");
-    click(X(40), Y(0.6), 1);
-    check(hand.dots().size() == 1 && app.ui().layers().empty(), "a right-click on a dot selects it");
+    {
+      const auto was = pts();
+      const size_t s1 = steps();
+      click(X(40), Y(0.6), 1, kShift);
+      check(hand.dots().size() == 1 && pts().size() == was.size() && steps() == s1, "Shift-right-click on a dot selects it (" + std::to_string(hand.dots().size()) + ", " + std::to_string(app.ui().layers().size()) + " layers, " + n2(X(40)) + ", " + n2(Y(0.6)) + ")");
+      click(X(40), Y(0.6), 1);
+      check(pts().size() == was.size() - 1 && std::none_of(pts().begin(), pts().end(), [&](const Pt& q) { return about(q.b, 40); }) && !hand.any() && app.ui().layers().empty(),
+            "a right-click on a dot takes it away at once " + say(pts()));
+      check(steps() == s1 + 1, "that is one undo step");
+      A->undo();
+      check(pts().size() == was.size(), "undo brings the dot back");
+      // a dot of a clip's envelope too
+      const std::string cid = S->tracks[pad].clips[0].id;
+      const double at = S->tracks[pad].clips[0].start;
+      std::vector<Pt> ep;
+      for (double b : {1.0, 6.0, 12.0}) { Pt q; q.b = b; q.v = 0.6; ep.push_back(q); }
+      S->setPoints(pad, "vol", cid, ep, false, "test");
+      A->edited(false);
+      settle(0.05);
+      const size_t s2 = steps();
+      click(X(at + 6), E(0.6), 1);
+      const auto* left = S->lanePoints(pad, "vol", cid);
+      check(left && left->size() == 2 && steps() == s2 + 1, "the same on a clip envelope");
+      A->undo();
+      A->undo();
+      settle(0.05);
+    }
     const double x0 = A->view().x0;
     set({{40, 0.5}, {60, 0.5}});
     drag(X(20), Y(0.5), X(14), Y(0.5));

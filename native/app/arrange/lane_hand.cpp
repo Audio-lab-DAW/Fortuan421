@@ -387,6 +387,14 @@ bool LaneHand::handleAt(int ti, int li, SkPoint* at) const {
   return !r.isEmpty();
 }
 
+bool LaneHand::onDot(SkPoint p, const ArrHit& h) const {
+  if (h.zone != ArrHit::Lane) return false;
+  const Place P = place(h.track, h.lane);
+  if (!P.L) return false;
+  const Line l = lineAt(P, beatAt(p.x()), false);
+  return l.ok() && dotAt(l, P, p, 9) >= 0;
+}
+
 void LaneHand::hover(SkPoint p, const ArrHit& h) {
   Line l;
   if (h.zone == ArrHit::Lane) l = lineAt(place(h.track, h.lane), beatAt(p.x()), false);
@@ -1008,7 +1016,14 @@ void LaneHand::rightClick(const PointerEvent& e, SkPoint p) {
       const auto in = std::find(d.begin(), d.end(), dot);
       if (!(e.mods & (kShift | kPrimary))) {
         if (d.size() > 1 && in != d.end()) { shapeMenu(l, P, d[0], at); return; }  // one of several: the shape of all their lines
-        d = {dot};
+        // a plain right-click takes the dot away at once, one undo step (Ilja, 13 Dec 2026)
+        Line x = l;
+        std::vector<Pt> q = *points(l);
+        q.erase(q.begin() + dot);
+        clearSelection();
+        put(x, std::move(q));
+        commit(x, "Delete dot");
+        return;
       } else if (in != d.end()) d.erase(in);
       else d.push_back(dot);
       for (const EnvSel& s : fEnv) touch(s.track, s.key);

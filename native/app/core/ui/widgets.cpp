@@ -589,7 +589,7 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
     c->clipRect(SkRect::MakeLTRB(at - 3, r.top(), at + w + 3, r.bottom()), SkClipOp::kDifference);
   }
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y - 2, rr, y + 2), 2, 2), fill(t.line));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y - 2, xv, y + 2), 2, 2), fill(enabled() ? t.accent : t.dis));
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(bipolar ? std::min(xv, (l + rr) / 2) : l, y - 2, bipolar ? std::max(xv, (l + rr) / 2) : xv, y + 2), 2, 2), fill(enabled() ? t.accent : t.dis));
   c->restore();
   c->drawCircle(xv, y, 6.5f, fill(hovered() || fDragging ? 0xffffffff : mix(0xffffffff, t.lab, 0.6f)));
   c->drawCircle(xv, y, 6.5f, stroke(t.btnEdge, 1));

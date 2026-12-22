@@ -287,7 +287,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 ### Automation
 
 - [ ] Add envelope on parameter lanes = clip envelope e:<id> _(envelopes-on-param-lanes.md)_ `behaviour:envelopes-on-param-lanes-md-add-envelope-on-parameter-lanes-clip-e`
-- [ ] Automation editor range switch reverts outside the range; per-clip stash + back button _(automation-editor-range-stash.md)_ `behaviour:automation-editor-range-stash-md-automation-editor-range-switch-reverts-o`
+- [x] Automation editor range switch reverts outside the range; per-clip stash + back button _(automation-editor-range-stash.md)_ `behaviour:automation-editor-range-stash-md-automation-editor-range-switch-reverts-o`
 - [ ] Automation editor window keeps its height on redraw _(automation-editor-height-growth.md)_ `behaviour:automation-editor-height-growth-md-automation-editor-window-keeps-its-heigh`
 - [x] Clip envelope right-click menu: Bypass, Duplicate, Delete, editor, Simplify, Reverse, Flip, Reset _(envelope-menu.md)_ `behaviour:envelope-menu-md-clip-envelope-right-click-menu-bypass`
 - [x] Clip envelopes move like clips (grab the bar on top), Alt copies, drop on any clip/track, keep their own kind _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-clip-envelopes-move-like-clips-grab-the`

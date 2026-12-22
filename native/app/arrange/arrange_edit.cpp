@@ -12,6 +12,7 @@
 #include <functional>
 #include <thread>
 
+#include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
 
 #include "../../dsp/al_level.h"
@@ -97,6 +98,7 @@ void ArrangeScreen::select(const std::vector<std::string>& ids, bool add) {
   fTimeline->invalidate();
   if (fClipBar) fClipBar->sync();
   if (fWarpBar) fWarpBar->sync();
+  if (autoEd && ids.size() == 1 && !add) autoEd->clipPicked(ids[0]);  // the Automation editor follows the clip that is clicked
 }
 
 void ArrangeScreen::refreshButtons() {
@@ -136,6 +138,7 @@ void ArrangeScreen::edited(bool reload) {
   if (inClip) inClip->sync();
   if (fWarpBar) fWarpBar->sync();
   if (onInClip) onInClip();
+  if (autoEd) autoEd->songEdited();
 }
 
 void ArrangeScreen::liveEdited() {
@@ -160,6 +163,7 @@ void ArrangeScreen::autoChanged() {
   fHeaders->invalidate();
   pushAuto();
   updateLiveValues(fBeat);
+  if (autoEd) autoEd->songEdited();
 }
 
 void ArrangeScreen::laneHeld() {
@@ -1042,7 +1046,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fS->selectTrack(h.track); fS->fHeaders->invalidate(); }
     if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && S->tracks[h.track].lanes[h.lane].take >= 0 && e.button != 2) return takePointer(e, p, h.track, h.lane);
     bool pan = false;
-    if (!rangePress && fHand->pointer(e, p, h, &pan)) {  // a lane; its empty background is dragged like paper
+    if ((!rangePress || fHand->onDot(p, h)) && fHand->pointer(e, p, h, &pan)) {  // a lane; its empty background is dragged like paper
       fG = pan ? G::Hand : G::None;
       if (pan) handDown(p);
       return true;
