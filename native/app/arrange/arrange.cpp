@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "files/audio.h"
+#include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
 #include "arrange/tempo_row.h"
 #include "arrange/lane_hand.h"
@@ -417,6 +418,7 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
 bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   if (!s) return false;
   fSongOv->drop();
+  if (autoEd) autoEd->finish(true);
   if (fAudioBar) fAudioBar->close();
   if (inClip) inClip->close();
   if (playing()) fEngine->stop();
@@ -811,6 +813,7 @@ void ArrangeScreen::locate(double b) {
   fCursor = std::max(0.0, b);
   if (playing()) { fEngine->play(fCursor); fLaunch.jumped(fCursor); }
   else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); }
+  if (autoEd && !playing()) autoEd->playheadTo(fBeat, true);
   wake();
   if (onPlace) onPlace();
 }
@@ -1002,6 +1005,7 @@ bool ArrangeScreen::tick(double now) {
       fRec.held = false;
       if (autoMode != AutoRec::Latch) recFinish(autoMode == AutoRec::Write ? fRecMoved : b);
     }
+    if (autoEd && !only) autoEd->playheadTo(b, !pl);
     if (fRec.active) { if (pl) recStep(b); else recFinish(b); }
     if (!pl && !fClipW.key.empty()) clipWriteEnd();
     // follow (the web app's five ways). "page" is one full redraw per page; the others scroll every frame while playing
@@ -1506,6 +1510,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   }
   if (fS->inClip && fS->inClip->track() >= 0) fS->inClip->paintClip(c, x);
   fHand->drawOver(c, x);
+  if (fS->autoEd) fS->autoEd->paintLane(c, x);
   dock.paintOver(c, x);
   if (fS->range.on()) paintRange(c, x);
   if (fS->dropB > fS->dropA) {  // a section block in the hand (task W1-C): what comes along, and where it would go

@@ -517,6 +517,7 @@ class Song {
   std::string playNodeJson(const std::string& track, const std::vector<fm::Value>& clips) const;
   std::string trackClipsJson(const std::string& track) const { return playNodeJson(track, songClips(track)); }
   void endGesture() { fStore.closeStep(); fLive = false; }
+  void endLive() { fLive = false; }  // the same, but amendNext() can still join the next edit to this step
   // a track's knob (stage 7b: "pan" -1..1, "vol" 0..1 fader position) as one undo step, or part of a drag (live)
   bool setTrackValue(int track, const char* key, double v, bool live);
   const std::vector<Pt>* lanePoints(int track, const std::string& key, const std::string& clipId) const;

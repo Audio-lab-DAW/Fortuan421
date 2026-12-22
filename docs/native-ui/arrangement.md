@@ -62,7 +62,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Headers: group arrow folds (`t.fold`; members take no room); drag a header to move a track (into a group = between
   its tracks, or over the group row's middle); right click = lanes, fold, take out of group, archive, delete.
 - Lanes (`t.lanes`: `p:t:<id>:vol|pan` parameter lanes in `S.pauto`, `vol pan cut res` clip envelopes per clip):
-  see "Automation by hand" below. Lane header: live value at the playhead, ● bypass, × remove or archive (empty lanes
+  see "Automation by hand" below. Lane header: the name on its own line, under it the live value at the playhead, ● bypass, × remove or archive (empty lanes
   just close). Right click on the header: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
 - Ruler loop strip (y 18-26): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
@@ -85,7 +85,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   visible pieces (`Track::envP`) and each clip's visible dots (`Clip::env`); `envPlay` is what a clip plays.
 - Automation by hand (`arrange/lane_hand.h`, class LaneHand, `ArrTimeline::hand()`), as in the web app: freehand pencil,
   thinned to a few bent lines on release (`fitPts`, 1 %); a click adds a dot. Dots: drag (Ctrl/Cmd or Alt = no snap), past
-  each other too, Shift-click or right-click selects, Shift-drag copies, right-drag box, Delete, arrows, copy and paste at
+  each other too, Shift-click selects, a right-click removes it at once (Shift / Cmd-right-click selects), Shift-drag copies, right-drag box, Delete, arrows, copy and paste at
   the play position, double-click deletes. Lines: the diamond in the middle or Cmd-drag bends, Alt-drag moves the line,
   Alt-drag elsewhere trims, right-click = shapes, shown on the lane while the pointer rests on them (`MenuItem::hover`).
   Trim handle on the line under the pointer: up / down, Shift stretches, only the selected dots when there are some.
@@ -105,10 +105,19 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   `s` = h / sc / st / sn / pu. Right-click a line = shape menu (Line, curves, Hold, S-curve, Stairs, Sine, Pulse,
   More / Fewer, Automation editor). Cmd/Ctrl-drag a line bends it. 421Thalamus gets shaped lines baked into plain dots
   (`bake`, in autoListJson and the aclips' envelopes), as the page sends them.
-- Automation editor (`arrange/auto_editor.cpp`, lane menu or shape menu): graph (drag / click / double-click dots),
-  shape generator (Sine, Triangle, Saws, Square, Random, Ramps; cycles, low / high), Scale, Offset, Simplify, Flip,
-  Reverse. All live in one pipeline from the base; Apply = one undo step, Cancel / Esc puts the lane back. Range = the
-  clip (envelopes), else the loop, else the lane's dots.
+- Automation editor (`arrange/auto_editor.cpp`, lane menu, shape menu, clip menu): a floating window, so the arrangement stays
+  usable. Range = Selection, Selected dots, Clip, Loop, Whole lane, or N bars from the playhead (goes along with it);
+  outlined on the lane (`paintLane`). Graph: drag / click dots, diamonds bend, double-click or right-click deletes. Shape
+  generator (Sine, Triangle, Saws, Square, Random, Ramps; cycles, low / high), Phase, Shift dots, Scale, Offset, Ramp, the Bend
+  box with Focus, Simplify, Flip, Reverse, Reset.
+  - One pipeline (`run`) from the dots as they were (`fBase`); outside the range the lane is always as it was, with a second
+    dot where the value jumps at an edge. A hand edit in the graph is the new base.
+  - Each control is one undo step while the window is open; undo and redo move the controls along (`songEdited` finds the
+    step by its dots). Apply joins them into one, Cancel / Esc takes them back. An edit made elsewhere in between stays.
+  - It follows the clip that is clicked on its track (`clipPicked`). The clip that is left gets its old line back; its changes
+    are kept aside (8 clips), the Back button brings them back.
+  - Cost: nothing runs while it is idle. While playing with the range on the playhead the outline moves 10 times a second,
+    the dots are written 4 times a second (2 for clip envelopes) and only when a control is not at rest.
 - Touch / Latch (top bar "Auto: Read / Touch / Latch"): `ArrangeScreen::touchParam(track, "vol"|"pan", v, phase)` is
   the knob hook (the header's pan arc is one; the Mixer can call it). While writing, the line lives in the typed copy
   only (drawing + the engine's list) and goes into the history once, at the end, with a 250 ms glide back to the old
@@ -180,7 +189,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Picture cache keyed by clip id + length + offset + mute + tempo (moves reuse pictures).
 
 ## Partly done / not yet (parity notes)
-Envelope menu Duplicate and the Automation editor window; shapes between dots and bends; Touch / Latch recording (no
+The Automation editor's shape library (Save, Load), its extra shapes, Length and Speed ramp; shapes between dots and bends; Touch / Latch recording (no
 native knobs yet); trim handle (Alt-drag does it); clip envelopes moved like clips; envelope multi-select and Merge;
 strip silence / consolidate / bounce in place; double-click audio clip edit bar; Pitch editing on the clip and the Pitch
 Editor; linked warp, warp modes, Find hits; the rounded repeat tab look; "Make this repeat a single clip".
