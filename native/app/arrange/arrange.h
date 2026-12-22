@@ -1187,8 +1187,13 @@ class ArrHeaders : public View {
   void fold(int track, bool on);     // the rows below slide over the tracks of the group, or off them
 
   void paintGridRow(SkCanvas* c, const Ctx& x, int track, const HdrLayout& L, class Lit& lit);
-  // the small parts can be used: always on the grid, from 40 points on in the starting look
-  bool partsOn(int track) const { return fS->hdrGrid(track) || fS->rowHeight(track) >= 40; }
+  // the starting look on a thin track: the controls used most stay, smaller: Mute, Solo, record, volume; with room for two
+  // lines also pan, lanes, devices and the input monitor. An empty rectangle = not shown
+  static constexpr float kTwoLines = 32;
+  struct Thin { SkRect icon, name, vol, pan, btn[8]; };  // btn as in buttonRect
+  bool isThin(int track) const { return !fS->hdrGrid(track) && fS->rowHeight(track) < (fS->hdrShow[ArrangeScreen::HdrButtons] ? 62 : 46); }
+  Thin thin(int track) const;
+  void paintThin(SkCanvas* c, const Ctx& x, int track, class Lit& lit);
 
  private:
   float laneTopV(int track, int lane) const;

@@ -1494,6 +1494,7 @@ SkRect ArrHeaders::nameRect(int t) const {
     const SkRect r = gridRect(t, HpTitle);
     if (!r.isEmpty()) return r;
   }
+  if (isThin(t)) return thin(t).name;
   const float y = fS->fRowY[t] - fS->fV.y0, nx = fS->hdrShow[ArrangeScreen::HdrPicture] ? iconRect(t).right() + 6 : contentX(t) + 4;
   return SkRect::MakeLTRB(nx - 2, y + 3, buttonRect(t, 0).left() - 3, y + std::min(fS->rowHeight(t), 25.f));
 }
@@ -1507,20 +1508,66 @@ SkRect ArrHeaders::gridRect(int t, int part) const {
   return HdrGrid::of(*L, r, fS->fSong->tracks[t].depth * 14.f).rect(*L, part);
 }
 static SkRect orAway(SkRect r) { return r.isEmpty() ? SkRect::MakeXYWH(kHdrAway, 0, 14, 15) : r; }
+ArrHeaders::Thin ArrHeaders::thin(int t) const {
+  Thin T{};
+  const song::Track& tr = fS->fSong->tracks[t];
+  const bool* show = fS->hdrShow;
+  const bool grp = tr.group || tr.bus, two = fS->rowHeight(t) >= kTwoLines;
+  const float y = fS->fRowY[t] - fS->fV.y0, h = fS->rowHeight(t), gap = 2, bw = h < 46 ? 13 : 14;
+  const float bh = two ? std::clamp((h - 9) / 2, 11.f, 15.f) : std::min(13.f, h - 8);
+  const float y1 = std::round(two ? y + (h - 2 * bh - 4) / 2 : y + (h - bh) / 2 - 0.5f), y2 = y1 + bh + 4;
+  float l = contentX(t), r = bounds().width() - 21;
+  if (h >= 46 && show[ArrangeScreen::HdrPicture]) {
+    T.icon = SkRect::MakeXYWH(l, y + 4, 34, std::min(38.f, h - 9));
+    l += 38;
+  }
+  // Mute, Solo and record stand in the same columns on every track
+  for (int b = 0; b < 3; ++b) if (b < 2 || !grp) T.btn[b] = SkRect::MakeXYWH(r - (3 - b) * bw - (2 - b) * gap, y1, bw, bh);
+  float nameR = T.btn[0].left() - 3;
+  const bool vol = show[ArrangeScreen::HdrVolume] && !grp, pan = show[ArrangeScreen::HdrPan] && !tr.bus;  // as in a tall row a group's volume is not dragged here
+  if (!two) {  // one line: a short fader where the name leaves room for it
+    const float fw = std::min(46.f, nameR - 1 - l - 56);
+    if ((vol || pan) && fw >= 26) {
+      (vol ? T.vol : T.pan) = SkRect::MakeXYWH(nameR - 1 - fw, y1, fw, bh);
+      nameR -= fw + 4;
+    }
+  } else {  // the second line, from the right: lanes, devices, input monitor, pan; the volume takes the rest
+    float x = r;
+    auto put = [&](SkRect& q, float w, float keep) {  // `keep` = what has to stay for the volume
+      if (x - w - gap - l < keep) return;
+      q = SkRect::MakeXYWH(x - w, y2, w, bh);
+      x -= w + gap;
+    };
+    const float fader = vol ? 34 : 0, panW = 34;
+    if (show[ArrangeScreen::HdrButtons]) {
+      const float left = fader + (pan ? panW + gap : 0);
+      put(T.btn[6], bw, left);
+      const bool mon = tr.kind == "audio" && fS->monitorOf && fS->monitorOf(t) >= 0;
+      put(T.btn[3], bw, left + (mon ? bw + gap : 0));
+      if (mon) put(T.btn[7], bw, left);
+    }
+    if (pan) put(T.pan, panW, fader);
+    if (vol && x - l >= 20) T.vol = SkRect::MakeLTRB(l + 1, y2, x, y2 + bh);
+  }
+  T.name = SkRect::MakeLTRB(l - 1, y1, std::max(l, nameR), y1 + bh);
+  return T;
+}
 SkRect ArrHeaders::buttonRect(int t, int which) const {
   static constexpr int kParts[] = {HpMute, HpSolo, HpArm, HpEdit, HpRead, HpWrite, HpLanes, HpMon};
   if (which == 7 && !(fS->monitorOf && fS->monitorOf(t) >= 0)) return SkRect::MakeXYWH(kHdrAway, 0, 14, 15);  // audio tracks have it
   if (fS->hdrGrid(t)) return orAway(gridRect(t, kParts[which]));
+  if (isThin(t)) return orAway(thin(t).btn[which]);
   float y = fS->fRowY[t] - fS->fV.y0;
   float w = bounds().width(), cx = contentX(t);
   if (which <= 2) return SkRect::MakeXYWH(w - 70 + which * 17, y + 5, 14, 15);
   if (which == 7) return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrButtons] ? w - 36 : kHdrAway, y + 47, 14, 15);  // under the record button
   static const float bx[4] = {1, 17, 35, 53}, bw[4] = {13, 14, 14, 32};
-  if (!fS->hdrShow[ArrangeScreen::HdrButtons] || fS->rowHeight(t) < 62) cx = kHdrAway;  // no room under the volume
+  if (!fS->hdrShow[ArrangeScreen::HdrButtons]) cx = kHdrAway;
   return SkRect::MakeXYWH(cx + bx[which - 3], y + 47, bw[which - 3], 15);
 }
 SkRect ArrHeaders::volRect(int t) const {
   if (fS->hdrGrid(t)) return orAway(gridRect(t, HpVol));
+  if (isThin(t)) return orAway(thin(t).vol);
   float y = fS->fRowY[t] - fS->fV.y0;
   if (!fS->hdrShow[ArrangeScreen::HdrVolume]) return SkRect::MakeXYWH(kHdrAway, y + 28, 80, 15);
   return SkRect::MakeLTRB(contentX(t) + (fS->hdrShow[ArrangeScreen::HdrPicture] ? 38 : 2), y + 28,
@@ -1539,6 +1586,7 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
 }
 SkRect ArrHeaders::iconRect(int t) const {
   if (fS->hdrGrid(t)) return orAway(gridRect(t, HpIcon));
+  if (isThin(t)) return orAway(thin(t).icon);
   float y = fS->fRowY[t] - fS->fV.y0;
   return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrPicture] ? contentX(t) : kHdrAway, y + 5, 34, 38);
 }
