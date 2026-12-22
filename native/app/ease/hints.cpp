@@ -259,12 +259,14 @@ std::string PrCanvas::hintAt(SkPoint p) const {
 
 std::string MixerStrip::hintAt(SkPoint p) const {
   switch (hit(p).part) {
-    case Fader: return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
+    case Fader: if (fP->opts.meters) return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB";
+      return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
     case Pan: return "Pan · Drag · Shift: fine · Double-click: centre";
     case Send: return "Send · Drag sideways · Right-click: before or after the fader, remove";
     case Grip: return "Strip width · Drag · Double-click: normal";
     case FxSlot: return "Effect · Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
     case Out: return "Output · Click: where the sound goes · Drag: a cable to a group or return · Alt: a send";
+    case Peak: return "Highest level so far · Click: start again · Shift-click: every channel";
     default: return {};
   }
 }

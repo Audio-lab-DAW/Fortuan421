@@ -323,7 +323,11 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
     case SendPre: return "Pre or post fader|Pre: the send does not follow the track's fader.";
     case Out: return "Output|Where this track's sound goes.";
     case Pan: *area = panRect(); return "Pan|Drag to move the track left or right.";
-    case Fader: *area = faderRect(); return "Volume|Drag the fader. Double-click for 0 dB.";
+    case Peak: *area = peakRect(); return "Highest level|The loudest moment so far. Red is too loud. Click it to start again.";
+    case Fader:
+      if (fP->opts.meters) { *area = volumeRect(); return "Volume|Drag the number up or down. Double-click for 0 dB."; }
+      *area = faderRect();
+      return "Volume|Drag the fader. Double-click for 0 dB.";
     case Mute: return "Mute|Silences this track.";
     case Solo: return "Solo|Only soloed tracks are heard. Click again to bring everything back.";
     case Grip: return "Strip width|Drag to make the strip wider or narrower.";
