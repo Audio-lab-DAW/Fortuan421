@@ -290,12 +290,13 @@ inline bool loadScene(const std::string& path, BusGraph& g, size_t& frames, std:
             if (n["inst"]["pads"].t == JValue::Array) {
                 const auto& P = n["inst"]["pads"].a;
                 for (size_t pi = 0; pi < P.size() && pi < 16; pi++) {
-                    if (P[pi]["f"].t != JValue::String) continue;
-                    std::string k = P[pi]["f"].s;
+                    const bool whole = P[pi]["file"].t == JValue::String;   // the native app names the file itself, as for an audio clip
+                    if (!whole && P[pi]["f"].t != JValue::String) continue;
+                    std::string k = whole ? "" : P[pi]["f"].s;
                     for (char& ch : k) if (!(std::isalnum((unsigned char)ch) || ch == '_' || ch == '.' || ch == '-')) ch = '_';
                     if (k.size() > 80) k.resize(80);
                     SceneOpts::Buf pb; std::string pe;
-                    if (loadAudioFile(sceneRel(dir, k + ".wav"), g.sr, opt, pb, pe)) { b.inst->setPadSample(pi, pb.L, pb.R); nbP.push_back({pi, pb}); }
+                    if (loadAudioFile(sceneRel(dir, whole ? P[pi]["file"].s : k + ".wav"), g.sr, opt, pb, pe)) { b.inst->setPadSample(pi, pb.L, pb.R); nbP.push_back({pi, pb}); }
                     else if (opt.skipped) opt.skipped->push_back("pad sample " + k + " (track " + b.id + "): " + pe);
                 }
             }

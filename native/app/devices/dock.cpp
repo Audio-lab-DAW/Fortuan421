@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
 #include "devices/dock.h"
+#include "devices/drum_pads.h"
 
 #include "devices/track_pick.h"
 
@@ -42,14 +43,24 @@ DevicesDock::DevicesDock() {
     else openModulators(id);
   };
   fHost.touch = [this](const DeviceState& s, const std::string& k, int phase) {
+    if (s.pad >= 0 || pads::own(k)) return;  // a drum pad's dials have no lanes
     const std::string pid = pidOf(s.id, k);
-    fHeldKnob = phase == 0 ? pid : "";
+    // a grab point of a picture can hold two knobs at once
+    if (phase == 0) fHeldKnobs.push_back(pid);
+    else fHeldKnobs.clear();
     const DeviceDef* d = Catalog::get().find(s.type, s.inst);
     const ParamDef* q = d ? d->param(k) : nullptr;
     if (!touch || !q) return;
     DevicePanel* p = fChain->panel(s.id);
     ui::Dial* dl = p ? p->dial(k) : nullptr;
     touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase);
+  };
+  fHost.hear = [this](int pitch, bool on) { if (hear && fTrack >= 0) hear(trackId(), pitch, on); };
+  fHost.samples = [this] { return samples ? samples() : std::vector<std::pair<std::string, std::string>>(); };
+  fHost.loadSample = [this](std::function<void(const std::string&)> done) {
+    // the file dialog can outlive the panel: the sample goes to the track that was open, if it still has its Sampler
+    const std::string t = trackId();
+    if (loadSample) loadSample([this, t, done = std::move(done)](const std::string& id) { if (trackId() == t) done(id); });
   };
   fHost.knobMenu = [this](const DeviceState& s, const std::string& k, SkPoint at) { knobMenu(s, k, at); };
   fHost.look = [this](const std::string& id, const std::string& k) { return look ? look(pidOf(id, k)) : ui::DialLook(); };
@@ -310,10 +321,10 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   if (shape() != fShape) { later(); return; }
   if (fTrack >= 0) fStrip->setTrack(trackValue(), fTrack);
   // same devices: values changed elsewhere (undo, another screen) go into the panels in place
-  auto list = devicesOfTrack(trackValue());
+  auto list = shownDevices(trackValue());
   for (auto& s : list)
     if (DevicePanel* p = fChain->panel(s.id))
-      if (p->state().v != s.v || p->state().s != s.s) p->setState(s);
+      if (!p->state().same(s)) p->setState(s);
   if (!fMods->hidden() && fTrack >= 0 && !trackValue().get("mods").sameNode(fMods->mods())) {  // changed elsewhere (undo)
     DevicePanel* p = fChain->panel(fModsFor);
     fMods->set(trackValue().get("mods"), trackId(), p ? &p->def() : nullptr, fModsFor);
@@ -338,7 +349,7 @@ void DevicesDock::updateLooks(double beat) {
 }
 
 void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint at) {
-  if (!window() || fTrack < 0) return;
+  if (!window() || fTrack < 0 || s.pad >= 0 || pads::own(key)) return;
   const std::string pid = pidOf(s.id, key);
   std::vector<ui::MenuItem> items;
   const ui::DialLook L = look ? look(pid) : ui::DialLook();
@@ -406,7 +417,7 @@ void DevicesDock::rebuild() {
   fShape = shape();
   fm::Value t = trackValue();
   fStrip->setTrack(t, fTrack);
-  auto list = devicesOfTrack(t);
+  auto list = shownDevices(t);
   fInfo->setText(list.empty() ? "No devices on this track" : "");
   for (auto& s : list)  // a device added or removed beside it: this one still shows its preset's name
     if (DevicePanel* p = fChain->panel(s.id))
@@ -497,31 +508,32 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   const DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
   // a moved number goes to the engine live; everything else (on, preset, choices) needs a new scene
-  bool live = key != "on" && key != "preset" && (s.v.count(key) || key.rfind("band", 0) == 0 || (key == "steps" && !s.steps.empty()));
+  bool live = key != "on" && key != "preset" && (s.v.count(key) || liveText(s, key) || key.rfind("band", 0) == 0 || (key == "steps" && !s.steps.empty()));
   fm::Value F = t.get("fx");
   int slot = -1;
   for (size_t i = 0; i < F.size(); ++i)
     if (F.at(i).get("id").str() == s.id) slot = (int)i;
   int owned = 0;
-  if (live && touch) {
+  if (live && touch && s.pad < 0 && !pads::own(key)) {
     const DeviceDef* d = Catalog::get().find(s.type, s.inst);
     if (const ParamDef* q = d ? d->param(key) : nullptr) {
       const std::string pid = pidOf(s.id, key);
-      owned = touch(pid, q->toNorm(s.get(*d, key)), fHeldKnob == pid ? 1 : 3);
+      owned = touch(pid, q->toNorm(s.get(*d, key)), std::find(fHeldKnobs.begin(), fHeldKnobs.end(), pid) != fHeldKnobs.end() ? 1 : 3);
       if (owned == 2) return;  // Touch / Latch: the lane takes it
       if (DevicePanel* p = fChain->panel(s.id)) if (p->state().v != s.v) p->setState(s);
       t = trackValue();        // (an automation that just went off came back through setTracks)
       F = t.get("fx");
     }
   }
-  if (live && params && !owned) {
+  if (live && params && !owned && key != "psel") {
     std::string e = paramsEntry(trackId(), s.inst ? -1 : sceneFxIndex(F, slot, fxOff()), s, key);
     if (!e.empty()) { params("[" + e + "]"); ++paramsSent; }
     else live = false;
   }
   const char* k = s.inst ? "inst" : "fx";
   fm::Value v;
-  if (s.inst) v = instValue(t.get("inst"), s);
+  if (s.pad >= 0) v = pads::withKick(t.get("inst"), s);  // the Kick designer inside a drum pad
+  else if (s.inst) v = instValue(t.get("inst"), s);
   else if (slot >= 0) {
     std::vector<fm::Value> xs;
     for (size_t i = 0; i < F.size(); ++i) xs.push_back((int)i == slot ? fxValue(F.at(i), s) : F.at(i));
@@ -559,10 +571,17 @@ void DevicesDock::flush() {
   if (write) write(p.track, p.key.c_str(), p.v, false);
 }
 
+// the track's devices as the dock shows them: a drum pad's Kick designer stands beside its kit
+std::vector<DeviceState> DevicesDock::shownDevices(const fm::Value& t) {
+  auto list = devicesOfTrack(t);
+  if (!list.empty() && list[0].type == "drums" && pads::kickPad(list[0]) >= 0) list.insert(list.begin() + 1, pads::kickOf(list[0]));
+  return list;
+}
+
 std::string DevicesDock::shape() const {
   std::string sig;
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) return sig;
-  for (auto& s : devicesOfTrack(trackValue())) sig += s.id + "/" + s.type + ";";
+  for (auto& s : shownDevices(trackValue())) sig += s.id + "/" + s.type + (s.pad >= 0 ? std::to_string(s.pad) : "") + ";";
   return sig;
 }
 
@@ -582,6 +601,14 @@ void DevicesDock::wake(double t) {
 void DevicesDock::remove(const std::string& id) {
   if (fTrack < 0) return;
   fm::Value t = trackValue();
+  if (id == "kd") {  // the pad becomes a plain kick again
+    DeviceState s = devicesOfTrack(t).at(0);
+    pads::select(s, pads::kickPad(s));
+    s.s["pad:type"] = "kick";
+    pads::typed(s);
+    put("inst", instValue(t.get("inst"), s), true);
+    return;
+  }
   if (id == "inst") return;  // an instrument is swapped from the browser, never left empty
   fm::Value F = t.get("fx");
   std::vector<fm::Value> xs;

@@ -276,7 +276,8 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
         else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else continue; }
         else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); devLatCheck(g, m.node); } else continue; }
         else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does
-            for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0); }
+            for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0);
+                else if (kv.second.t == JValue::String && nd.inst->liveText(kv.first, kv.second.s)) nd.inst->setText(kv.first, kv.second.s); }
         } else continue;
         n++;
     }

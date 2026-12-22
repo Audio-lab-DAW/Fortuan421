@@ -681,6 +681,19 @@ std::string recordProblem(const std::string& answer) {
   return e.empty() ? "The sound engine gave no reason. Check the input in Settings > Audio." : "The input could not be opened (" + e.substr(0, 160) + "). Check it in Settings > Audio.";
 }
 
+void FileServices::importSample(std::function<void(const std::string&)> done) {
+  if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
+  fHost.openFileDialog([this, done = std::move(done)](std::vector<std::string> paths) {
+    if (paths.empty() || !fArr->song()) return;
+    Pcm p;
+    std::string err, id;
+    if (loadForSong(paths[0], p, err)) id = fArr->song()->addAudio(p.L, p.R, p.sr, err);
+    if (id.empty()) { fWin.notify("Could not read that file: " + err, 3); return; }
+    done(id);
+    fWin.notify(fs::path(paths[0]).filename().string() + " loaded into the Sampler", 1);
+  });
+}
+
 // ---- the Electron app's migrate folder (first start)
 void FileServices::autoImportFromElectron() {
   std::string dir = electronMigrateDir(), ready, done;

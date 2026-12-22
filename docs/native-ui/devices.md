@@ -24,6 +24,30 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   LFO, drive curve, bit steps, spectrum/tuner/loudness, stereo field, notes, pitch line + formant, modes/string/surface,
   synth wave + ADSR, drum steps, sample). Repainted only when a value changes; no timers or canvases.
 - Touch engine (basic): dragging on a picture moves its pair of parameters (`touchPair`), numbers show while touching.
+- Instruments' own pictures with grab points (`inst_pics.h`, the old app's IVT): saw square sub bass reese pad strings pluck keys acid
+  growl fm6 zsnare zclap zhat ztom kick crk sbass psyb. `instPic(type)` gives width, paint, handles and pen. The nearest handle within its
+  reach lights up; a drag moves its keys and shows the value; places are frozen at the press. Types without one keep `touchPair`.
+- What the picture draws is computed by the engine's own code (`inst_sound.*`, built with `#define al fn_pic_al` so it never clashes with
+  the linked engine) and kept until a value changes (`memo`). No timers.
+- Kick designer: Pitch / Amp, Draw, Reset (`DeviceState::curves`, song keys `pc`, `ac`). Fractal: Draw, Reset (`fd`), live while drawing
+  (`liveText`, engine `Instrument::liveText`). A click beside the points of a drum designer or the Kick plays it (`DeviceHost::hear`).
+
+- `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Venom, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
+  shared drawing helpers: `inst_pics_kit.h`). `InstPic` says how a click beside the points behaves (`jump`), what plays while a point is
+  held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.
+- The Sampler's Sample list holds the built-in sounds, the song's own audio and "Load a file…" (`DeviceHost::samples`, `loadSample`).
+
+## Drum kit (`drum_pads.*`)
+- The picture is the 16 pads: a click plays and selects, M mutes. The dials and the Sound / Kick lists belong to the selected pad:
+  state keys `pad:tune` ..., written into `inst.pads[psel]`, sent live as `p3.tune`. They have no lanes or modulators.
+- A pad of type `kd` has its own Kick designer: the dock shows it beside the kit as device id `kd` (`DeviceState::pad`), kept in
+  `pads[i].k`, sent live as `p3.k.start`. Its bin turns the pad back into a plain kick, its power button is the pad's mute.
+- A `smp` pad (Slice to drum pads) plays the song's own audio: `Song::sceneFrom` adds the file (`pads[i].file`; samplers: `sfile`).
+
+## Instrument presets (`inst_presets.json`)
+- The old app's 943 presets of 37 instruments and what a new one of each starts with (`newInst`). A preset holds the settings as the song
+  keeps them, nested parts too (`Preset::full` -> `DeviceState::read` -> v, s, `nest`). The song keeps the preset's id in `ipk` (kick: `kp`).
+- `fortuan_native_inst_pics_test` (needs the engine) drags every grab point in the whole app and plays every preset through 421Thalamus.
 
 ## Browser drawer (`browser.h`)
 - Instruments | Effects (Samples and Chord sets are their own drawers, task BTS). Search, groups in colour, cards = the device's

@@ -79,6 +79,7 @@ foreach(k C D)  # stage 15: the axolotl chat picture (the page's baked crops: C 
 endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
+list(APPEND _embed "devices/inst_presets.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/inst_presets.json")  # the instruments' presets and start values
 # task SPN: Ilja's splash and About pictures (text painted out by tools/edits/spn; the title is drawn live)
 list(APPEND _embed "art/splash.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/splash.jpg" "art/about.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/res/about.jpg")
 fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
@@ -102,7 +103,7 @@ add_library(fn_core STATIC
   song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/notes.cpp song/ses.cpp song/live.cpp song/env_loop.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/loop_dock.cpp arrange/live_page.cpp arrange/dock_page.cpp arrange/dock_env.cpp arrange/takes.cpp arrange/take_lanes.cpp arrange/map_box.cpp arrange/hands.cpp clips/clips.cpp clips/slot_rec.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/loudness.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp song/track_ops.cpp arrange/master_map.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
-  devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
+  devices/catalog.cpp devices/pictures.cpp devices/inst_pics.cpp devices/inst_pics2.cpp devices/drum_pads.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/inst_sound_wt.cpp devices/inst_sound_ball.cpp devices/panel.cpp devices/browser.cpp
   song/devices_edit.cpp song/knobs.cpp devices/song_link.cpp devices/own_presets.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   plugins/plugins.cpp
   bench/b1.cpp
@@ -293,6 +294,10 @@ if(NOT EMSCRIPTEN)
     target_include_directories(fortuan_native_ngp2_test PRIVATE ../engine/thalamus)
   else()
     target_link_libraries(fortuan_native_ngp2_test PRIVATE fn_core)
+  endif()
+  if(FN_ENGINE)  # the instruments' pictures and presets in the whole app, heard through 421Thalamus
+    add_executable(fortuan_native_inst_pics_test tests/inst_pics_test.cpp)
+    target_link_libraries(fortuan_native_inst_pics_test PRIVATE fn_engine)
   endif()
   # lanes and modulators for every knob: the list, the dials, Touch / Latch; with the engine: exports are heard
   add_executable(fortuan_native_knobs_test tests/knobs_test.cpp)

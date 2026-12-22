@@ -145,6 +145,28 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->record = [this] { fFrame->cmds.run("rec.arm"); };
   fDevices->armed = [this] { song::Song* s = fArr->song(); return s && fDevTrack >= 0 && fDevTrack < (int)s->tracks.size() && fArr->armed(s->tracks[(size_t)fDevTrack].id); };
+  dev::setPicSample([this](const std::string& id) -> const std::vector<int16_t>* {  // the Sampler draws the song's own audio
+    song::Song* s = fArr ? fArr->song() : nullptr;
+    if (!s) return nullptr;
+    auto it = s->peaks.find(id);
+    return it == s->peaks.end() ? nullptr : &it->second.mm;
+  });
+  fDevices->samples = [this] {
+    std::vector<std::pair<std::string, std::string>> o;
+    song::Song* s = fArr->song();
+    if (!s) return o;
+    std::map<std::string, std::string> names;  // as the first clip that plays it is called
+    for (auto& t : s->tracks) for (auto& c : t.clips) if (!c.buf.empty() && !c.name.empty()) names.emplace(c.buf, c.name);
+    int n = 0;
+    for (auto& [id, x] : std::map<std::string, song::Audio>(s->audio.begin(), s->audio.end())) {
+      ++n;
+      auto it = names.find(id);
+      o.push_back({id, it == names.end() ? "Audio " + std::to_string(n) : it->second});
+    }
+    return o;
+  };
+  fDevices->loadSample = [this](std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done)); };
+  fDevices->hear = [this](const std::string& t, int p, bool on) { fArr->engine().note(t, on, p, 0.9f); };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
@@ -158,6 +180,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     song::Song* s = fArr->song();
     if (!s) return;
     if (fCtl) fCtl->hub().appChangedSoon();
+    dev::setPicTempo(s->bpm);  // Psy Bass and Fractal draw note lengths
     fDevices->setTracks(s->value().get("tracks"));
     if (fm::Value k = s->value().get("prKey"); k.isObj()) fArr->pianoRoll()->setKey((int)k.get("root").num(), std::string(k.get("scale").str()));
     if (fArr->selTrack != fDevTrack) { fDevTrack = fArr->selTrack; fDevices->setTrack(fDevTrack); }
@@ -519,6 +542,7 @@ AppCore::~AppCore() {
   // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now
   fDevices->clearDrawers();
+  dev::setPicSample({});
   // the plug-in windows and panels go before the engine they talk to
   for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
   fUi.freeClosedLayers();  // task NGP7: closed layers wait for the next frame; a plug-in panel among them must go before fPlug

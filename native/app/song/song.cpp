@@ -927,6 +927,31 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
     }
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   }
+  if (!audioDir.empty() && !fWav.empty()) {  // the song's own audio in instruments: a drum pad's slice (file), a sampler's sample (sfile)
+    Value nodes = sc.get("nodes");
+    std::vector<Value> out;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      Value n = nodes.at(i), I = n.get("inst"), P = I.get("pads");
+      if (auto w = fWav.find(text(I.get("buf"))); I.isObj() && w != fWav.end())
+        n = fm::objWith(n, fm::key("inst"), fm::objWith(I, fm::key("sfile"), Value::str(absPath(w->second) ? w->second : audioDir + "/" + w->second)));
+      if (text(I.get("preset")) == "drums" && P.isArr()) {
+        std::vector<Value> ps;
+        bool any = false;
+        for (size_t k = 0; k < P.size(); ++k) {
+          Value p = P.at(k);
+          auto w = text(p.get("type")) == "smp" ? fWav.find(text(p.get("buf"))) : fWav.end();
+          if (w != fWav.end()) {
+            p = fm::objWith(p, fm::key("file"), Value::str(absPath(w->second) ? w->second : audioDir + "/" + w->second));
+            any = true;
+          }
+          ps.push_back(p);
+        }
+        if (any) n = fm::objWith(n, fm::key("inst"), fm::objWith(I, fm::key("pads"), fm::makeArr(std::move(ps))));
+      }
+      out.push_back(n);
+    }
+    sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
+  }
   if (!audioDir.empty() && !fWav.empty()) {  // audio clips (the page's aclips, without warp and tempo maps)
     Value nodes = sc.get("nodes");
     std::vector<Value> out;
