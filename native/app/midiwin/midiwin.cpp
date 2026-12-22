@@ -1,5 +1,6 @@
 // Fortuan Native (task NGP, worker midiwin): the hub, settings and commands of Capture and Chord Match (see midiwin.h).
 #include "midiwin/midiwin.h"
+#include "arrange/bar_buttons.h"
 
 #include <chrono>
 #include <cmath>
@@ -40,7 +41,7 @@ void Hub::noteOn(const std::string& track, int p, float v, double age) {
   double b = sink ? sink->heard(age, &pass) : NAN;
   ring.noteOn(track, p, v, now() - age, b);
   played.on(p);
-  ++version;
+  changed();
   if (onNote) onNote(track, p, v, true, b, pass);
 }
 void Hub::noteOff(const std::string& track, int p, double age) {
@@ -50,12 +51,12 @@ void Hub::noteOff(const std::string& track, int p, double age) {
   ring.noteOff(track, p, t, b);
   played.off(p);
   ring.prune(t);
-  ++version;
+  changed();
   if (onNote) onNote(track, p, 0, false, b, pass);
 }
 void Hub::control(const std::string& track, const std::string& label, int cc, double value) {
   ring.control(track, label, cc, value, now());
-  ++version;
+  changed();
 }
 
 static song::SigMap barsOf(const NoteSink* k) { return k && k->sigs() ? *k->sigs() : song::SigMap(); }
@@ -93,7 +94,7 @@ std::string Hub::place(const std::vector<uint64_t>& ids, bool atPlayhead, const 
   double start = C.timed ? C.at : barsOf(sink).barAt(sink->playhead());
   if (sink->place(t, start, C).empty()) return "The captured notes could not be placed.";
   ring.markUsed(C.from);
-  ++version;
+  changed();
   int n = (int)C.notes.size();
   return "Captured " + std::to_string(n) + " note" + (n > 1 ? "s" : "") + " into " + sink->trackName(t) + " at bar " +
          barsOf(sink).bar(start) + (C.timed ? ", exactly where you played them." : ".");
@@ -111,7 +112,7 @@ std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double bea
   double start = std::max(0.0, beat);
   if (sink->place(t, start, C).empty()) return "The captured notes could not be placed.";
   ring.markUsed(C.from);
-  ++version;
+  changed();
   int n = (int)C.notes.size();
   const std::string b = barsOf(sink).barBeat(start);
   return "Dropped " + std::to_string(n) + " note" + (n > 1 ? "s" : "") + " onto " + sink->trackName(t) + " at " + b + ".";
@@ -139,7 +140,7 @@ void Hub::padUp(int x, int y) {
 }
 void Hub::repaintPush() { if (push) cm.paint(*push); }
 void Hub::cmbChanged() {
-  ++version;
+  changed();
   if (onCmbChange) onCmbChange();
   const auto watch = cmbWatch;  // (one may take itself out while it runs)
   for (auto& w : watch) if (w.second) w.second();
@@ -273,7 +274,7 @@ void registerCommands(frame::Registry& r, ui::Window& w, Hub& h) {
   r.add({"capture.menu", "Capture settings", "Transport", "capture quantize phrase silence look back place", Key::Unknown, 0,
          [win, hp, mid] { captureMenu(*win, *hp, mid()); }, nullptr, nullptr});
   r.add({"capture.forget", "Forget the notes played so far", "Transport", "capture clear", Key::Unknown, 0,
-         [win, hp] { hp->ring.forget(); ++hp->version; win->notify("Captured notes cleared.", 0); },
+         [win, hp] { hp->ring.forget(); hp->changed(); win->notify("Captured notes cleared.", 0); },
          [hp] { return !hp->ring.notes().empty(); }, nullptr});
   r.add({"view.chordMemory", "Chord Match (chords on top, matching notes below, on the Push pads)", "View",
          "chord memory match pads push progression", Key::Unknown, 0, [win, hp] { openChordMatch(*win, *hp); }, nullptr, nullptr});
@@ -312,6 +313,19 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
     sink.selected = [arr] { return arr->selTrack; };
     sink.edited = [arr] { arr->edited(true); };
     h.sink = &sink;
+    // the Capture button draws the phrase that waits: the selected track's, else the last one played
+    arr->captureButton()->read = [&h](bool* held) {
+      const std::string sel = h.currentTrack();
+      const double now = h.now();
+      std::vector<ui::BarNote> out;
+      for (const std::string& t : {sel, std::string()}) {
+        for (uint64_t id : h.ring.phrase(t, now)) if (const PlayedNote* n = h.ring.note(id)) out.push_back({n->t0, n->t1, n->p});
+        for (const PlayedNote& n : h.ring.openNotes(now)) if (t.empty() || n.track == t) { out.push_back({n.t0, n.t1, n.p}); *held = true; }
+        if (!out.empty()) break;
+      }
+      return out;
+    };
+    h.onChanged = [arr, alive = std::weak_ptr<bool>(arr->captureButton()->alive)] { if (!alive.expired()) arr->captureChanged(); };
     // task NGP2: Chord Match's pads (window and Push) sound on the track's instrument through 421Thalamus's live notes
     if (!h.noteOut)
       h.noteOut = [arr](int, const std::string& track, int pitch, float vel, bool on) {

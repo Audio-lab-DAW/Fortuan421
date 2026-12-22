@@ -228,8 +228,18 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **Ruler** (`ArrRuler::kH` = 30): bar numbers, then the time (m:ss) row that is also the loop strip, then each section as a
   line in its colour. The playhead is the page's grey pin.
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
-  `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
-  Mixer button and the simple CPU meter (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
+  `ArrangeScreen::takeBottom()`. Redone 22 Dec 2026 (Ilja): no light engine on this
+  bar (`lit = false` on every button), a button that is on has a flat face. No solo lamp: `track.clearSolos` (Clear every solo) does its job.
+  - **Views**: Arrange / Clips / Live is a switch of three, one is always on and solid blue; a second click on Clips or Live goes back to
+    the arrangement. The loop dock and the Map are switches beside it. The dock opens only by its own switch
+    (`ArrangeScreen::setDock`, kept in the song's view as `dock`); scrolling never opens it.
+  - **Loop start and end** (`LocatorLcd::part`): name and colour of the section each one stands in; an end on a border belongs to the
+    section before it. Right-click = loop a section.
+  - **Mixer** (`arrange/bar_buttons`, `MixerButton`): four looks, setting `look.mixerButton`; scroll = master volume.
+  - **Loudness** (`LoudButton`) is a button of its own: short-term LUFS and a line with the target. The rest is in its window.
+  - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none.
+  - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
+  - Test: `fortuan_native_bar_test --out DIR --song FILE` (pictures at 2x).
 - **Floating panels** (Ilja, 22 Dec 2026): the devices panel and the transport bar float over the foot of the tracks, which go on
   behind them down to the Map. `arrange/float_glass.h` (`FloatHolder`) is the column that holds them. The tracks' views are laid out
   as before and get `View::setUnder`: `frame()` / `bounds()` stay the part in the clear (scrolling, fitting, the Mixer, the round

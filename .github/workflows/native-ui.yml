@@ -106,6 +106,7 @@ jobs:
         run: |
           build/fortuan_native_mixer_test --out nui-out/mixer --song nui-out/Fractals.421 | tee mixer.txt
           build/fortuan_native_loud_test --out nui-out/loud --song nui-out/Fractals.421
+          build/fortuan_native_bar_test --out nui-out/bar --song nui-out/Fractals.421
           { echo "### Linux Mixer"; echo; echo '```'; tail -2 mixer.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Light of lit buttons (task LGT) - Mute and Solo on tracks and in the Mixer, none on the transport
         run: |
@@ -346,6 +347,7 @@ jobs:
         run: |
           bad=""
           build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab || bad="$bad mixer"
+          build/Release/fortuan_native_bar_test.exe --out nui-out/bar || bad="$bad bar"
           build/Release/fortuan_native_loud_test.exe --out nui-out/loud --song tools/test-songs/Fractals_remake.audiolab || bad="$bad loud"
           build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab || bad="$bad pianoroll"
           [ -z "$bad" ] || { echo "::error title=Windows mixer checks::failed:$bad"; exit 1; }

@@ -134,8 +134,7 @@ void LoudModel::reset() {
 
 std::string LoudModel::look() const {
   char t[96];
-  auto px = [](float d) { return (int)std::lround(std::clamp((d + 48) / 48, 0.f, 1.f) * 20); };
-  std::snprintf(t, sizeof t, "%s %d %d %d %d", loudNumber(S).c_str(), px(dB(pk[0])), px(dB(pk[1])), px(hold[0]), px(hold[1]));
+  std::snprintf(t, sizeof t, "%s %d", loudNumber(S).c_str(), (int)std::lround(std::clamp((S - target().lufs + 18) / 24, 0.f, 1.f) * 72));
   return t;
 }
 
@@ -168,7 +167,7 @@ void LoudModel::step(double now, const song::Meter* m, bool playing) {
   if (button && (now - fButtonAt >= 0.25 || now < fButtonAt)) {
     fButtonAt = now;
     std::string l = look();
-    if (added || l != fLook) { fLook = std::move(l); button->invalidate(); }
+    if (l != fLook) { fLook = std::move(l); button->invalidate(); }
   }
 }
 
@@ -246,7 +245,7 @@ void drawLoudHistory(SkCanvas* c, const Ctx& x, const LoudModel& m, const SkRect
 LoudButton::LoudButton(LoudModel& m, std::function<void()> f) : WebButton("", nullptr, std::move(f)), fM(m), fAlive(m.alive) {
   m.button = this;
   onFn = [this] { return fM.window != nullptr; };
-  tip = "Master loudness: short-term LUFS and the last 30 seconds, green near your target. Click for details, right-click for the target";
+  tip = "Master loudness: how loud the last 3 seconds were (LUFS). The green piece of the line is your target. Click: details and history. Right-click: the target";
   onRightClick = [this] {
     SkRect r = winRect();
     openMenu(*window(), fM.targetMenu(), {r.left(), r.top() - 220});
@@ -254,27 +253,26 @@ LoudButton::LoudButton(LoudModel& m, std::function<void()> f) : WebButton("", nu
 }
 LoudButton::~LoudButton() { if (!fAlive.expired() && fM.button == this) fM.button = nullptr; }
 
+// the number, and under it where it lies: the green piece is the target, give or take 1 LU
 void LoudButton::paint(SkCanvas* c, const Ctx& x) {
   WebButton::paint(c, x);
   const SkRect b = bounds();
-  const float top = std::round(b.centerY() - 10);
-  for (int i = 0; i < 2; ++i) {
-    const SkRect w = SkRect::MakeXYWH(8 + i * 5.f, top, 4, 20);
-    c->drawRect(w, fillP(pageC(0xff1b1e26)));
-    const float d = dB(fM.pk[i]), h = std::clamp((d + 48) / 48, 0.f, 1.f) * 20, hh = std::clamp((fM.hold[i] + 48) / 48, 0.f, 1.f) * 20;
-    c->drawRect(SkRect::MakeLTRB(w.left(), w.bottom() - h, w.right(), w.bottom()), fillP(d > -3 ? kRed : d > -12 ? kYellow : kGreen));
-    if (fM.hold[i] > -47) c->drawRect(SkRect::MakeXYWH(w.left(), w.bottom() - hh, 4, 1), fillP(fM.hold[i] >= -0.1f ? pageC(0xffff1d6e) : pageC(SkColorSetARGB(217, 240, 244, 250))));
-  }
-  const float T = fM.target().lufs;
-  if (!compact) {
-    const SkRect g = SkRect::MakeXYWH(22, top, 34, 20);
-    c->drawRRect(SkRRect::MakeRectXY(g, 3, 3), fillP(pageC(SkColorSetARGB(8, 255, 255, 255))));
-    drawLoudHistory(c, x, fM, g.makeInset(0, 1), 30, T - 18, T + 6, false);
-  }
-  const std::string t = loudNumber(fM.S) + (compact ? "" : " LUFS");
-  SkFont f = x.text.inter(600, 10.5f);
-  const float w = utf8::width(f, t);
-  utf8::draw(c, t, b.right() - 6 - w, b.centerY() + 3.8f, f, fillP(numberColor(fM.S, T)));
+  const float T = fM.target().lufs, l = b.left() + 8, w = b.width() - 16, y = b.bottom() - (compact ? 5.5f : 7.5f);
+  const std::string t = loudNumber(fM.S);
+  const SkFont f = x.text.inter(700, 12), u = x.text.inter(600, 8.5f);
+  const SkColor col = numberColor(fM.S, T);
+  const bool sounds = fM.S > kNone;
+  utf8::draw(c, t, l, b.top() + (compact ? 13.5f : 14.5f), f, fillP(sounds ? col : pageC(0xff8a8e99)));
+  if (!compact) utf8::draw(c, "LUFS", b.right() - 8 - utf8::width(u, "LUFS"), b.top() + 14, u, fillP(pageC(0xff8a8e99)));
+  auto X = [&](float v) { return l + w * std::clamp((v - T + 18) / 24, 0.f, 1.f); };
+  auto bar = [&](float a, float z, float h, SkColor k) {
+    SkPaint p = fillP(k);
+    p.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(a, y - h / 2, z, y + h / 2), h / 2, h / 2), p);
+  };
+  bar(l, l + w, 2, pageC(SkColorSetARGB(36, 255, 255, 255)));
+  bar(X(T - 1), X(T + 1), 2, kGreen);
+  if (sounds) { const float at = std::clamp(X(fM.S), l + 1.5f, l + w - 1.5f); bar(at - 1.5f, at + 1.5f, compact ? 5 : 7, col); }
 }
 
 // ============================================================================================ the window

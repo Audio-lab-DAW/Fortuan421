@@ -47,6 +47,8 @@ class Hub {
   bool cmbMore = false;                   // the window shows its More settings
   int padSel = 0;                         // the chord pad the window edits (the one pressed last)
   uint64_t version = 0;                   // grows with every change the windows show
+  std::function<void()> onChanged;        // and is told to the Capture button
+  void changed() { ++version; if (onChanged) onChanged(); }
 
   // ---- Capture actions; each returns the message the app shows
   std::string captureNow();                                        // the last phrase of the played track

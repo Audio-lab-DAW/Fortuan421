@@ -140,9 +140,9 @@ int main(int argc, char** argv) {
     A->toggleTrack(2, "solo");
     A->toggleTrack(4, "solo");
     check(S->anySolo(), "two tracks soloed");
-    shot("solo-lamp");
+    shot("two-solos");
     A->clearSolos();
-    check(!S->anySolo(), "the solo lamp clears every solo");
+    check(!S->anySolo(), "Clear every solo ends them all");
     S->undo();
     check(S->tracks[2].solo && S->tracks[4].solo, "as one undo step");
     S->redo();

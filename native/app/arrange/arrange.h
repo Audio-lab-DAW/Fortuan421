@@ -96,6 +96,7 @@ class ArrClock;
 class HintLine;
 class SettingsMark;
 class MixerPanel;
+class CaptureButton;
 class AutoEditor;
 class MinuteWaker;
 class PianoRoll;
@@ -247,6 +248,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void showPlayheadTime(bool on);
   float playheadWinX() const;                             // the playhead in the window, and the top bar's free place
   SkRect topFree() const;
+  void mixerLook(const std::string& id);                  // Settings > Look > Mixer button
+  void captureChanged();                                  // a note came in, or was captured
+  CaptureButton* captureButton() const { return fCapture; }
+  void partsMenu(LocatorLcd* l, SkPoint at);
   void shrinkBar(bool on);                                // Settings > Look > Shrink the transport bar
   void midiSeen(int note);                                // a note came in from a keyboard or controller
   std::function<void()> wakeApp;                          // any thread: AppCore looks again soon (Host::wakeFromThread)
@@ -761,6 +766,7 @@ class ArrangeScreen : public View, public ClipsHost {
   int latency = 0;                          // 0 off, 1 auto, 2 on
   bool latencyActive() const { return latency == 2 || (latency == 1 && (fMode != Mode::Arrangement || fLaunch.anyPlaying())); }
   void setLatency(int m);
+  void latencyText();
   // ClipsHost
   song::Song* hSong() override { return fSong.get(); }
   song::Launcher& hLauncher() override { return fLaunch; }
@@ -897,6 +903,7 @@ class ArrangeScreen : public View, public ClipsHost {
   LiveView* fLive = nullptr;
   SlotRec fSlotRec{this};
   Button *fModeBtn[3] = {nullptr, nullptr, nullptr}, *fDockBtn = nullptr, *fLatBtn = nullptr;
+  bool fLatSmall = false;  // a narrow window: "Lat"
   void layoutMode();
   // the Live page in the timeline (live_page.cpp)
   void syncLive();     // the tracks hold the page's clips exactly while Live is shown
@@ -1016,7 +1023,7 @@ class ArrangeScreen : public View, public ClipsHost {
   View *fTopSlot = nullptr, *fTransportRow = nullptr;
   std::map<std::string, std::vector<double>> fOvers;
   int fSongsOpened = 0;
-  Button* fSoloBtn = nullptr;
+  CaptureButton* fCapture = nullptr;
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
   FloatHolder* fFoot = nullptr;
