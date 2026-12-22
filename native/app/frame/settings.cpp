@@ -28,6 +28,7 @@ std::map<std::string, std::function<std::string()>>& settingNotes() {
 }
 std::map<std::string, SettingLive>& settingLive() { static std::map<std::string, SettingLive> m; return m; }
 std::function<void()>& settingsClosed() { static std::function<void()> f; return f; }
+std::map<std::string, std::function<void(ui::View*)>>& settingsExtra() { static std::map<std::string, std::function<void(ui::View*)>> m; return m; }
 
 static const std::vector<std::string>& optionsOf(const SettingRow& r) {
   auto it = settingChoices().find(r.id);
@@ -433,6 +434,7 @@ class SettingsView : public Box {
           if (const SettingRow* r = findSetting(id)) { fRows.push_back(to->add<RowView>(*r, fPrefs, fRun, "")); fRows.back()->last = true; }
         });
       else for (auto& r : t.rows) addRow(c, r, "");
+      if (auto ex = settingsExtra().find(t.id); ex != settingsExtra().end() && ex->second) { endCard(); ex->second(c); }
     } else {
       for (auto* tb : fTabs) tb->setOn(false);
       auto hits = searchSettings(q);

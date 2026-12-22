@@ -163,7 +163,7 @@ void testJsonAndStores() {
   bool unique = true;
   size_t rows = 0;
   for (auto& t : settingsSchema()) for (auto& r : t.rows) { rows++; if (hasValue(r)) { bool nw = ids.insert(r.id).second; if (!nw) std::printf("duplicate setting id %s\n", r.id.c_str()); unique &= nw; } }
-  check(settingsSchema().size() == 11 && unique && rows > 70, "Settings: 11 tabs, unique ids, " + std::to_string(rows) + " rows");
+  check(settingsSchema().size() >= 12 && unique && rows > 70, "Settings: 12 tabs or more, unique ids, " + std::to_string(rows) + " rows");
 
   Session s;
   for (int i = 0; i < 15; ++i) s.addRecent("/p/" + std::to_string(i % 13) + ".421");

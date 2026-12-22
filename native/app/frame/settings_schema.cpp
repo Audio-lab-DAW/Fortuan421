@@ -292,6 +292,12 @@ std::vector<SettingTab> build() {
     A("view.performance", "Performance report…", "CPU of both engines, heaviest tracks, dropouts, Copy report"),
     A("help.benchmark", "Run the benchmark…", "A scripted run with a per-step report"),
   }});
+  // task VMN: Ilja's Chord sets page (14 Dec 2026). The sets themselves are drawn under these rows by midiwin (settingsExtra)
+  t.push_back({"chords", "Chord sets", {
+    C("cmb.padPage", "Hold Note on the Push shows", "groups", {"groups|Groups", "grid|Everything at once"},
+      "Groups: one pad row of groups, the sets of the open group under it", "push pads presets chord match"),
+    T("cmb.hint", "Show which chords fit next", true, "The pads of chords that lead on well from the one played are lit", "hints chord match"),
+  }});
   t.push_back({"developer", "Developer", {
     A("view.commandsTab", "Workshop: commands, macros and my toolbar…"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),

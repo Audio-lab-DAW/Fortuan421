@@ -53,7 +53,9 @@ std::map<std::string, int>& inputChannels();
 // line under the label (else the row's hint). Read when the page opens and twice a second while such a row is on screen.
 struct SettingLive { std::function<std::string()> value, button, hint; };
 std::map<std::string, SettingLive>& settingLive();
-std::function<void()>& settingsClosed();  // the window went away (a test tone ends with it)
+std::function<void()>& settingsClosed();
+// More of a page than rows: a part of the app draws its own things under the rows of a tab, by tab id (the chord sets)
+std::map<std::string, std::function<void(ui::View* page)>>& settingsExtra();  // the window went away (a test tone ends with it)
 inline bool hasValue(const SettingRow& r) { return r.kind != SettingRow::Header && r.kind != SettingRow::Action && r.kind != SettingRow::Info && !(r.kind == SettingRow::Slider && r.def.num() < r.lo); }  // a slider that shows the sound card has no default
 // Some rows of the schema by id, as a list view of their own (the Export window shows the Export rows this way)
 std::unique_ptr<ui::View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids,
