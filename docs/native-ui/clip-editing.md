@@ -56,3 +56,13 @@ redrawn): panel 6-8 ms, Slices tab 7-10 ms, Strip silence / Bounce windows 11-15
 Parity ids covered: `behaviour:clip-devices-md-clip-devices-on-audio-clips-c-cd-pitc` (without the Pitch Editor),
 `behaviour:clip-edit-commands-md-audio-clip-right-click-edit-commands-st` (strip silence, consolidate, bounce in place;
 split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
+
+## The Spectrum window (`spectral/view.cpp`)
+
+- Shows the clip's part of its recording (`SpectralModel::clipRange`), a warped clip as it plays. The picture is made by one worker
+  (`ai::Jobs`), never on the UI thread; the window ticks only while it waits for it.
+- An edit is a shape in `c.cd.sp.edits`. A click on one (picture or list) selects it: drag moves it, the bar under it changes what it
+  does, Delete removes it. Shift starts a new selection on top of an edit.
+- Every change goes through `writeSp`: `setSp` (one undo step), then `heard`, which has the clip rendered again. `editorSongChanged`
+  brings an undo into the open window.
+- `notesHook()` is what the Notes button opens (the clip's Pitch Editor); the button is off while nothing is set.

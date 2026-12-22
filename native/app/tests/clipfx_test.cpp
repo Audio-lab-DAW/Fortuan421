@@ -25,6 +25,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
+#include "spectral/view.h"
 #include "platform/fontmgr.h"
 #include "song/song.h"
 #include "spectral/repair.h"
@@ -515,6 +516,37 @@ void testApp() {
   R.win().closeLayer(R.findAny("Audio Clip device"));
   R.settle();
   R.shot("clipfx_arrangement");
+  // the Spectrum window over the song: the clip's part, an edit is rendered at once, undo reaches the open window
+  {
+    A->select({"c1"}, false);
+    const song::Clip* c = &A->song()->tracks[0].clips[0];
+    A->song()->setClipEdges("c1", c->start + 1, 2, false);
+    A->edited(true);
+    R.settle();
+    check(cmds.run("audio.spectral") && spectral::currentEditor(), "Spectrum: opens for the selected clip");
+    spectral::SpectralEditor* E = spectral::currentEditor();
+    spectral::editorFlush(E);
+    R.settle();
+    c = &A->song()->tracks[0].clips[0];
+    const SkRect pic = spectral::editorCanvas(E)->winRect();
+    check(std::fabs(spectral::editorAt(E, c->off, 1000).x() - pic.left() - 46) < 1 && std::fabs(spectral::editorAt(E, c->off + c->len, 1000).x() - pic.right() + 6) < 1,
+          "Spectrum: shows the clip's part of its recording");
+    const std::string before = F->cache().state("c1") ? F->cache().state("c1")->key : "";
+    spectral::Edit cut;
+    cut.k = "box"; cut.t0 = c->off; cut.t1 = c->off + 1; cut.f0 = 100; cut.f1 = 8000;
+    spectral::editorSelect(E, cut);
+    check(spectral::editorApply(E, "erase"), "Spectrum: Erase");
+    const clipfx::RenderCache::State* st = F->cache().state("c1");
+    check(st && st->key != before, "Spectrum: the edit asks for a new render of the clip at once");
+    spectral::editorFlush(E);
+    R.settle();
+    R.shot("clipfx_spectrum");
+    A->undoRedo(false);
+    R.settle();
+    check(spectral::currentEditor() == E && spectral::parseEdits(spectral::editorSp(E), false).empty(), "Spectrum: undo takes the edit out of the open window");
+    R.win().closeLayer(R.win().topLayer());
+    R.settle();
+  }
   std::printf("     UI ms per full frame (headless CPU raster, 1280x800): panel Clip %.2f, Clip FX %.2f, Slices %.2f, Strip silence %.2f, Bounce %.2f\n",
               msClip, msFx, msSl, msStrip, msB);
 }
