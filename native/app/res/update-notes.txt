@@ -1,4 +1,5 @@
 v1.827 Thin tracks keep the buttons you use most, smaller and finer: Mute, Solo, record and volume on the thinnest ones, and with a little more height also pan, the automation lanes, the devices and the input monitor.
+v1.826 Fortuan always shows its own logo, the white rings with the gold centre, in the Dock and the taskbar. The old atom logo is gone, and so is the setting Icon follows theme that brought it back.
 v1.823 Instruments that are silent rest until their next note, so songs with many tracks need much less of the processor. Exporting stems is several times faster, and several stems are made at the same time.
 v1.823 Right-click an effect and pick "Freeze up to here": the track plays a recording up to that effect, and the effects after it stay live.
 v1.822 Start me a loop begins on the right bar in songs that are not in 4/4, and picks its style by the tempo at that place.

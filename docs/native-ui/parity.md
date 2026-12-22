@@ -203,7 +203,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Settings › Look › Theme: 75%200% (slider) _(Settings window (#set))_ `setting:Look/75%200%`
 - [ ] Settings › Look › Theme: Also recolour the tracks in this project (switch) _(Settings window (#set))_ `setting:Look/Also recolour the tracks in this project`
 - [ ] Settings › Look › Theme: Follow system appearance (switch) _(Settings window (#set))_ `setting:Look/Follow system appearance`
-- [ ] Settings › Look › Theme: Icon follows theme (switch) _(Settings window (#set))_ `setting:Look/Icon follows theme`
+- [ ] Settings › Look › Theme: Icon follows theme (switch) _(Settings window (#set))_ `setting:Look/Icon follows theme` **dropped 22 Dec 2026: it showed the old atom logo; the app has one logo, the 4-2-1 rings**
 
 ## Stage 6: Transport + arrangement that plays
 
