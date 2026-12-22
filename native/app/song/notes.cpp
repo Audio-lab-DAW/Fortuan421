@@ -73,7 +73,8 @@ bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live,
   double end = 0;
   c = with(c, "notes", notesValue(ns, &end));
   double off = num(c.get("off")), len = num(c.get("len"), 4);
-  if (end > off + len + 1e-9) c = with(c, "len", N(std::ceil((end - off) / 4 - 1e-9) * 4));
+  if (end > off + len + 1e-9 && chainOf(id).size() < 2)  // a repeat never grows past its seam
+    c = with(c, "len", N(std::ceil((end - off) / 4 - 1e-9) * 4));
   t.set(cp, c);
   // task NGP7: linked copies (c.link, Alt+Shift-drag or Duplicate as linked copy) take the same notes
   if (c.get("link").isStr() && !c.get("link").str().empty()) {
@@ -86,7 +87,7 @@ bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live,
         Value o = C.at(j);
         if (!o.get("link").isStr() || std::string(o.get("link").str()) != L || !o.get("notes").isArr()) continue;
         o = with(o, "notes", c.get("notes"));
-        if (num(o.get("len"), 4) < num(c.get("len"), 4) && num(o.get("off")) == off) o = with(o, "len", c.get("len"));
+        if (!o.find("rg") && num(o.get("len"), 4) < num(c.get("len"), 4) && num(o.get("off")) == off) o = with(o, "len", c.get("len"));
         t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("clips")), Seg::idx((uint32_t)j)}, o);
       }
     }

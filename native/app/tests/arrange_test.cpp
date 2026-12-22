@@ -747,6 +747,67 @@ int main(int argc, char** argv) {
   for (const song::Clip& c : S->tracks[pad].clips) if (!rg.empty() && c.rg == rg) ++chain;
   check(!rg.empty() && chain == 3, "the upper half of the right edge repeats the clip: one chain of 3 (" + std::to_string(chain) + ")");
   shot("edit-repeats");
+  {  // a repeated clip is one clip: its ends pull repeats, the seams inside are no edges
+    auto chainIds = [&] { return S->chainOf(pid); };
+    auto win = [&](const std::string& id) { int a, b; S->findClip(id, a, b); return clipWin(a, b); };
+    auto undo = [&] { app.key({true, false, Key::Z, kPrimary}); };
+    SkRect e = win(chainIds().back());
+    drag(e.right() - 2, e.bottom() - 4, e.right() - 2 - 12 * 8, e.bottom() - 4);
+    std::vector<std::string> ch = chainIds();
+    check(ch.size() == 3 && std::fabs(clipOf(ch[2])->len - 12) < .01 && clipOf(ch[2])->start == 48, "the lower half of a repeated clip's end cuts its last repeat, the chain stays");
+    undo();
+    e = win(pid);
+    drag(e.right() - 2, e.bottom() - 4, e.right() - 2 + 16 * 8, e.bottom() - 4);
+    ch = chainIds();
+    check(ch.size() == 3 && clipOf(ch[0])->start == 16 && clipOf(ch[2])->start == 64 && clipOf(ch[0])->len == 24, "a drag at a seam moves the whole repeated clip");
+    e = win(ch[0]);
+    drag(e.left() + 2, e.top() + 18, e.left() + 2 - 8 * 8, e.top() + 18);
+    ch = chainIds();
+    const song::Clip* f = clipOf(ch[0]);
+    check(ch.size() == 4 && f->start == 8 && std::fabs(f->len - 8) < .01 && std::fabs(f->off - clipOf(ch[1])->off - 16) < .01, "the left end pulls out repeats to the left, the new one cut in step (" + std::to_string(ch.size()) + " repeats)");
+    check(A->sel.size() == 4, "and the whole chain is selected");
+    e = win(ch[0]);
+    drag(e.left() + 2, e.top() + 18, e.left() + 2 + 20 * 8, e.top() + 18);
+    ch = chainIds();
+    check(ch.size() == 3 && clipOf(ch[0])->start == 28 && std::fabs(clipOf(ch[0])->len - 12) < .01 && clipOf(ch[1])->start == 40, "pushed back in, it cuts the first repeat");
+    undo(); undo(); undo();
+    ch = chainIds();
+    check(ch.size() == 3 && clipOf(ch[0])->start == 0, "one undo step for each pull");
+    // an edit in one repeat shows in all, and never pushes a repeat past its seam
+    S->setClipNotes(ch[1], {{1, 40, .8, 60}}, false, "Edit notes");
+    ch = chainIds();
+    check(ch.size() == 3 && clipOf(ch[0])->notes.size() == 1 && clipOf(ch[2])->notes.size() == 1 && clipOf(ch[1])->len == 24, "notes edited in one repeat change in all of them");
+    undo();
+    // one repeat on its own: its neighbours stay clips, nothing is taken along
+    auto run = [&](const std::string& id, const std::string& label) {
+      const SkRect q = win(id);
+      app.pointer({PointerEvent::Move, q.centerX(), q.top() + 8});
+      app.pointer({PointerEvent::Down, q.centerX(), q.top() + 8, 1, 1, 0});
+      app.pointer({PointerEvent::Up, q.centerX(), q.top() + 8, 1, 1, 0});
+      settle(0.1);
+      if (app.ui().layers().empty()) return false;
+      for (auto& row : app.ui().layers().back()->children())
+        if (row->describe() == label) {
+          const SkRect m = row->winRect();
+          app.pointer({PointerEvent::Move, m.centerX(), m.centerY()});
+          app.pointer({PointerEvent::Down, m.centerX(), m.centerY(), 0, 1, 0});
+          app.pointer({PointerEvent::Up, m.centerX(), m.centerY(), 0, 1, 0});
+          settle(0.1);
+          return true;
+        }
+      return false;
+    };
+    A->select({ch[1]}, false);
+    check(run(ch[1], "Make this repeat a single clip"), "the menu can make one repeat a single clip");
+    check(A->sel.size() == 1 && S->chainOf(ch[1]).size() == 1 && clipOf(ch[1])->link.empty() && S->chainOf(ch[0]).size() == 1, "it is on its own then, and no longer linked");
+    S->setClipNotes(ch[1], {{1, 1, .8, 60}}, false, "Edit notes");
+    check(clipOf(ch[0])->notes.size() != 1, "its notes are its own");
+    undo(); undo();
+    A->select({ch[1]}, false);
+    check(chainIds().size() == 3 && run(ch[1], "Make all repeats separate clips") && chainIds().size() == 1 && !clipOf(ch[0])->link.empty(), "or all of them separate clips, still linked");
+    undo();
+    check(chainIds().size() == 3, "undo joins them again");
+  }
   // a click on a repeat selects the whole chain; Delete deletes it; undo brings it back
   A->select({pid}, false);
   check((int)A->sel.size() == 3, "selecting a repeat selects its chain");

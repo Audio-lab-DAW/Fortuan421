@@ -56,3 +56,18 @@ redrawn): panel 6-8 ms, Slices tab 7-10 ms, Strip silence / Bounce windows 11-15
 Parity ids covered: `behaviour:clip-devices-md-clip-devices-on-audio-clips-c-cd-pitc` (without the Pitch Editor),
 `behaviour:clip-edit-commands-md-audio-clip-right-click-edit-commands-st` (strip silence, consolidate, bounce in place;
 split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
+
+## Repeats (one clip, pulled out)
+
+- The upper half of a clip's left or right edge repeats it; the lower half resizes it. Repeats stay ordinary clips in the song, with
+  `rg` (which chain), `rgL` (length of a whole repeat) and `rgO` (its offset). `Song::rebuild` finds the chains: same `rg`, same track,
+  each touching the next. `Clip::chain / repI / repN` say where a repeat stands.
+- A drag calls `Song::openRepeats` once and `Song::layRepeats` on every move, always from the state at mouse down.
+- A chain is selected, moved and deleted as one; notes and envelopes edited in one repeat change in all (`link`).
+- Menu: "Make this repeat a single clip" (`unlockRepeat`) and "Make all repeats separate clips" (`unchainClips`).
+
+## Strip silence
+
+- `stripRead` reads the clips' loudness once (warped clips as warped), `stripKeep` finds the parts that stay, `stripApply` cuts them
+  through `Song::keepParts` in one undo step. Every part keeps its piece of the envelopes, the outer ends keep their fades.
+- The window works on all selected audio clips and shows the first one: red goes, bright stays, yellow is the threshold.

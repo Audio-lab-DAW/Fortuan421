@@ -304,9 +304,39 @@ void testSongCache() {
   check(!S0->playAs.count("c1") && S0->sceneJson(48000, d).find(std::string(c1.get("buf").str()) + ".wav") != std::string::npos, "Commit: the engine plays the committed file");
   check(uncommit(*model, "c1") && model->clip("c1").get("cd").get("st").num() == 3, "Uncommit: the settings come back");
   // Strip silence on c2 (tone, silence, tone)
+  {
+    Value env;
+    std::string e2;
+    fm::json::read(R"({"vol":[{"b":0,"v":0},{"b":12,"v":1}]})", env, e2);
+    model->setClip("c2", {{"env", env}, {"fi", Value::num(.5)}, {"fo", Value::num(.5)}}, "Envelope");
+  }
+  {
+    StripOpts o;
+    o.pad = o.padAfter = 0;
+    const auto plain = stripRead(*model, {"c1", "c2", "nope"});
+    check(plain.size() == 2 && plain[0].id == "c1" && plain[1].id == "c2", "Strip silence: reads several clips at once");
+    const Value was = model->clip("c2").get("warp");
+    Value w;
+    std::string e2;
+    fm::json::read(R"({"on":true,"mode":"repitch","pts":[{"s":0,"b":0},{"s":4,"b":16}]})", w, e2);
+    model->setClip("c2", {{"warp", w}}, "Warp");
+    const auto slow = stripRead(*model, {"c2"});
+    const auto k0 = stripKeep(plain[1], o), k1 = slow.empty() ? k0 : stripKeep(slow[0], o);
+    check(!k0.empty() && !k1.empty() && std::fabs(k1[0].second / k0[0].second - 2) < .03, "Strip silence: a warped clip is read as it plays (" + std::to_string(k1[0].second / k0[0].second) + "x)");
+    model->setClip("c2", {{"warp", was}}, "Warp");
+  }
   int n = stripPreview(*model, "c2", StripOpts{});
   check(n == 2 && stripSilence(*model, "c2", StripOpts{}) && S0->tracks[1].clips.size() == 2, "Strip silence: c2 becomes 2 clips");
+  S0->undo();
+  check(S0->tracks[1].clips.size() == 1, "Strip silence: one undo brings the clip back");
+  S0->redo();
   check(std::fabs(S0->tracks[1].clips[1].off - S0->tracks[1].clips[1].start) < 1e-9 && S0->tracks[1].clips[1].start > 4.8, "Strip silence: the second part stays where it played");
+  {
+    const song::Clip &p1 = S0->tracks[1].clips[0], &p2 = S0->tracks[1].clips[1];
+    const std::vector<song::Pt>* v = p2.env.count("vol") ? &p2.env.at("vol") : nullptr;
+    check(v && !v->empty() && std::fabs((*v)[0].v - p2.start / 12) < .02, "Strip silence: the second part keeps its piece of the envelope");
+    check(p1.fi == .5 && p1.fo == 0 && p2.fi == 0 && p2.fo == .5, "Strip silence: the outer fades stay, the cuts get none");
+  }
   // Bounce in place, Consolidate
   setCd(*model, "c3", {{"pol", Value::boolean(true)}}, "Polarity");
   check(bounce(*model, {"c3"}, d, BounceOpts{}) == 1, "Bounce in place: one clip");
@@ -494,6 +524,7 @@ void testApp() {
   check(cmds.run("clip.stripSilence") && R.findAny("Strip silence"), "Strip silence window opens");
   R.settle();
   double msStrip = R.ms();
+  check(R.findAny("strip silence picture"), "Strip silence: the window shows what stays and what goes");
   R.shot("clipfx_strip");
   if (ui::View* b = R.findAny("Strip")) R.click(b);
   R.settle();

@@ -644,42 +644,93 @@ class ClipPanel : public Win {
 // ======================================================================= Strip silence (#cdmWin)
 
 namespace {
+// the first clip's wave: bright what stays, red what goes, the threshold as two yellow lines
+class StripPic : public View {
+ public:
+  StripPic(const StripClip& c, const StripOpts& o) : fC(c), fO(o) { height(110); clips = true; }
+  void paint(SkCanvas* c, const Ctx&) override {
+    const float W = bounds().width(), H = bounds().height(), mid = H / 2;
+    const auto keep = stripKeep(fC, fO);
+    const double sec = std::max(1e-6, fC.seconds);
+    c->drawRect(bounds(), fillP(0xff0a0c13));
+    c->drawRect(bounds(), fillP(0x38ff5a5a));
+    auto x = [&](double s) { return (float)(s / sec) * W; };
+    for (auto& [a, b] : keep) {
+      const SkRect r = SkRect::MakeLTRB(x(a), 0, x(b), H);
+      c->drawRect(r, fillP(0xff0f1118));
+      c->drawRect(r, fillP(0x12ffffff));
+    }
+    const size_t n = fC.peak.size();
+    size_t k = 0;
+    for (int i = 0; i < (int)W; ++i) {
+      const size_t a = (size_t)(i / W * n), b = std::max(a + 1, (size_t)((i + 1) / W * n));
+      float m = 0;
+      for (size_t q = a; q < b && q < n; ++q) m = std::max(m, fC.peak[q]);
+      const double s = (i + .5) / W * sec;
+      while (k < keep.size() && keep[k].second < s) ++k;
+      const float h = std::max(.5f, std::min(1.f, m) * mid * .95f);
+      c->drawRect(SkRect::MakeXYWH((float)i, mid - h, 1, 2 * h), fillP(k < keep.size() && s >= keep[k].first ? 0xe6ffffff : 0x4dffffff));
+    }
+    const float t = (float)dbToGain(fO.thrDb) * mid * .95f;
+    c->drawRect(SkRect::MakeXYWH(0, mid - t, W, 1), fillP(0xccffc850));
+    c->drawRect(SkRect::MakeXYWH(0, mid + t, W, 1), fillP(0xccffc850));
+    for (auto& [a, b] : keep) {
+      c->drawRect(SkRect::MakeXYWH(x(a), 0, 1.5f, H), fillP(0xff7fe0a0));
+      c->drawRect(SkRect::MakeXYWH(x(b) - 1.5f, 0, 1.5f, H), fillP(0xff7fe0a0));
+    }
+  }
+  std::string describe() const override { return "strip silence picture"; }
+
+ private:
+  const StripClip& fC;
+  const StripOpts& fO;
+};
+
 class StripWin : public Win {
  public:
-  StripWin(ClipFx& fx, std::string id) : Win(460), fKeep(fx.shared_from_this()), fFx(fx), fId(std::move(id)) {
-    header("Strip silence");
+  StripWin(ClipFx& fx, std::vector<StripClip> clips) : Win(500), fKeep(fx.shared_from_this()), fFx(fx), fClips(std::move(clips)) {
+    header(fClips.size() > 1 ? "Strip silence \u00b7 " + std::to_string(fClips.size()) + " clips" : "Strip silence");
+    fPic = add<StripPic>(fClips[0], fO);
+    fInfo = add<Label>("", 2, Label::Lab);
     View* r = add<View>();
     r->row().gap(12);
-    auto mk = [&](const char* n, double lo, double hi, double v, const char* f, double* dst) {
-      auto* d = r->add<RangeDial>(n, lo, hi, 0, [f](double x) { return fmt(f, x); });
-      d->set(v);
+    auto mk = [&](const char* n, double lo, double hi, double step, double* dst, std::function<std::string(double)> show) {
+      auto* d = r->add<RangeDial>(n, lo, hi, step, std::move(show));
+      d->def(*dst);
+      d->set(*dst);
       d->onChange = [this, d, dst](float t) { *dst = d->val(t); update(); };
     };
-    mk("Threshold", -80, -10, fO.thrDb, "%.0f dB", &fO.thrDb);
-    mk("Min silence", 0.05, 2, fO.minSilence, "%.2f s", &fO.minSilence);
-    mk("Pad", 0, 0.2, fO.pad, "%.3f s", &fO.pad);
-    mk("Min sound", 0.01, 1, fO.minSound, "%.2f s", &fO.minSound);
-    fInfo = add<Label>("", 2, Label::Lab);
+    auto ms = [](double v) { return fmt("%.0f ms", v * 1000); };
+    mk("Threshold", -80, -10, 1, &fO.thrDb, [](double v) { return fmt("%.0f dB", v); });
+    mk("Min silence", .02, 2, .01, &fO.minSilence, ms);
+    mk("Pad before", 0, .2, .005, &fO.pad, ms);
+    mk("Pad after", 0, .5, .005, &fO.padAfter, ms);
+    mk("Min sound", .002, 1, 0, &fO.minSound, ms);
     View* b = add<View>();
     b->row().gap(6).justify(2);
     b->add<Button>("Cancel", [this] { window()->closeLayer(this); });
     b->add<Button>("Strip", [this] {
-      bool ok = stripSilence(fFx.model(), fId, fO);
-      Window* w = window();
-      if (!ok) fFx.model().notify("Nothing to strip: no silence found at this threshold", 1);
-      w->closeLayer(this);
+      const StripResult R = stripApply(fFx.model(), fClips, fO);
+      fFx.model().notify(R.cut ? "Removed " + std::to_string(R.cut) + (R.cut == 1 ? " silent part (" : " silent parts (") + fmt("%.1f s).", R.seconds)
+                         : R.allSilent ? "That clip is all silence at this threshold, so nothing was removed." : "No silence found at these settings.", 1);
+      window()->closeLayer(this);
     })->setOn(true);
     update();
   }
   void update() {
-    int n = stripPreview(fFx.model(), fId, fO);
-    fInfo->setText(n ? "Leaves " + std::to_string(n) + (n == 1 ? " clip" : " clips") + " where there is sound" : "No sound above the threshold (or no audio)");
+    const auto k = stripKeep(fClips[0], fO);
+    double kept = 0;
+    for (auto& [a, b] : k) kept += b - a;
+    fInfo->setText(k.empty() ? "Everything is quieter than the threshold."
+                             : std::to_string(k.size()) + (k.size() == 1 ? " part kept, " : " parts kept, ") + fmt("%.1f s removed", fClips[0].seconds - kept) + (fClips.size() > 1 ? " (first clip shown)" : ""));
+    fPic->invalidate();
   }
   std::string describe() const override { return "Strip silence"; }
   std::shared_ptr<ClipFx> fKeep;
   ClipFx& fFx;
-  std::string fId;
+  std::vector<StripClip> fClips;
   StripOpts fO;
+  StripPic* fPic = nullptr;
   Label* fInfo = nullptr;
 };
 
@@ -757,8 +808,13 @@ View* ClipFx::openPanel(const std::string& id, SkPoint at) {
 }
 
 View* ClipFx::openStrip(const std::string& id) {
-  if (!fM->clip(id).isObj()) return nullptr;
-  return fW.openLayer(std::make_unique<StripWin>(*this, id), {120, 120}, true, true);
+  // the selected audio clips when this one is among them, else this one
+  std::vector<std::string> ids = fM->selection();
+  if (ids.size() < 2 || std::find(ids.begin(), ids.end(), id) == ids.end()) ids = {id};
+  else std::stable_partition(ids.begin(), ids.end(), [&](const std::string& q) { return q == id; });
+  std::vector<StripClip> c = stripRead(*fM, ids);
+  if (c.empty()) { fM->notify("Select an audio clip first", 1); return nullptr; }
+  return fW.openLayer(std::make_unique<StripWin>(*this, std::move(c)), {120, 120}, true, true);
 }
 
 View* ClipFx::openBounce(std::vector<std::string> ids, bool consolidate) {

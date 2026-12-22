@@ -60,6 +60,7 @@ struct Clip {
   bool fis = false, fos = false;
   std::string rg;              // repeat chain id (corner-notch / Logic-edge repeats: one clip made of repeats)
   double rgL = 0;              // the chain's repeat length
+  int chain = -1, repI = 0, repN = 0;  // repeats of one rg that touch end to start: which chain of the song (-1 = none), the place in it, how many
   std::string link;            // linked copies share this id (c.link); the arrangement shows a chain mark
   bool mute = false, midi = false;
   std::vector<Note> notes;
@@ -212,12 +213,31 @@ class Song {
   struct ClipMove { std::string id; double start = 0; int track = -1; };
   bool moveClips(const std::vector<ClipMove>& m, bool copy, bool live, std::vector<std::string>* newIds = nullptr);
   bool setClipEdges(const std::string& id, double start, double len, bool live);  // resize; the left edge moves the offset
+  // repeats, as the page's crpStart / crpLay: openRepeats reads a clip (or the chain it is in), layRepeats fills a..b with whole
+  // and cut repeats, in step with where they were; what was opened stays the template for the whole drag
+  struct Repeats {
+    int track = -1;
+    double a = 0, b = 0;          // where the chain is now
+    double p = 0, l = 4, o = 0;   // one repeat's start, its length, its content offset
+    double fi = 0, fo = 0;
+    fm::Value tmpl;
+    std::string rg, link;
+    std::vector<std::string> ids; // in time order; reused, so a repeat keeps its id
+    int n = 1;
+  };
+  bool openRepeats(const std::string& id, Repeats& r) const;
+  bool layRepeats(Repeats& r, double a, double b, bool live);
+  std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
+  bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`
   bool setFades(const std::string& id, double fi, double fo, bool live);
   // moves the clips to a new track of the first one's kind at `row` (an instrument track copies the instrument); its name, "" = nothing done
   std::string clipsToNewTrack(const std::vector<std::string>& ids, int row, bool live);
   bool setFadeCurve(const std::string& id, bool in, double curve, bool live);  // -1..1, 0 = straight; takes the S shape off
   int splitClips(const std::vector<std::string>& ids, double at);
+  // only these parts of each clip stay, in beats from the clip's start and in order; every part keeps its envelopes, the outer
+  // ends their fades (Strip silence). One undo step; returns the ids of the parts
+  std::vector<std::string> keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label);
   bool glueClips(const std::vector<std::string>& ids);
   // task NGP3: 0 insert a gap of (b - a) at a, 1 delete [a, b) and close the gap, 2 duplicate [a, b) after itself; one undo step
   bool editTime(int op, double a, double b);

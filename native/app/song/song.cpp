@@ -5,6 +5,7 @@
 #include "song/shape.h"
 
 #include <algorithm>
+#include <map>
 #include <chrono>
 #include <functional>
 #include <cmath>
@@ -376,6 +377,7 @@ void Song::rebuild() {
   endBeat = 16;
   Value T = S.get("tracks");
   std::unordered_map<std::string, std::string> grpOf;
+  int chains = 0;
   for (size_t i = 0; i < T.size(); ++i) {
     Value t = T.at(i);
     Track k;
@@ -478,6 +480,19 @@ void Song::rebuild() {
       }
       endBeat = std::max(endBeat, x.start + x.len);
       k.clips.push_back(std::move(x));
+    }
+    {  // repeats: clips of one rg that touch end to start are one chain
+      std::map<std::string, std::vector<Clip*>> rs;
+      for (Clip& c : k.clips) if (!c.rg.empty()) rs[c.rg].push_back(&c);
+      for (auto& [rg, v] : rs) {
+        std::sort(v.begin(), v.end(), [](const Clip* a, const Clip* b) { return a->start < b->start; });
+        for (size_t a = 0, b; a < v.size(); a = b) {
+          for (b = a + 1; b < v.size() && std::fabs(v[b - 1]->start + v[b - 1]->len - v[b]->start) < 1e-5;) ++b;
+          if (b - a < 2) continue;
+          for (size_t i = a; i < b; ++i) { v[i]->chain = chains; v[i]->repI = (int)(i - a); v[i]->repN = (int)(b - a); }
+          ++chains;
+        }
+      }
     }
     deriveEnv(k);
     tracks.push_back(std::move(k));

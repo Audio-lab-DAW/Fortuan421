@@ -29,6 +29,8 @@ class ClipModel {
   virtual void endGesture() = 0;
   // replaces clips by others on the same track (Strip silence, Consolidate); one undo step
   virtual bool replaceClips(const std::vector<std::string>& ids, const std::vector<fm::Value>& with, const char* label) = 0;
+  // of each clip only these parts stay (beats from its start), with their envelopes and outer fades; one undo step
+  virtual bool keepParts(const std::vector<std::pair<std::string, std::vector<std::pair<double, double>>>>& parts, const char* label) { (void)parts; (void)label; return false; }
   virtual bool addTrack(const fm::Value& track, const char* label) = 0;  // after the clip's track ("To drum pads")
   // the WAV file of a buffer's recording ("" = unknown); source() decodes it once (shared cache, any thread)
   virtual std::string sourcePath(const std::string& buf) const = 0;
