@@ -720,8 +720,9 @@ class ArrangeScreen : public View, public ClipsHost {
   enum class Mode { Arrangement, Clips, Live };
   void setMode(Mode m);
   Mode mode() const { return fMode; }
-  void setDock(bool on);
+  void setDock(bool on);                        // the button: the song remembers it
   bool dockShown() const { return fDockOn; }   // the space left of the song start is in view
+  bool dockOpen() const { return fDockOpen; }  // its button is on; off = no scroll or drag brings it back
   void setGridStyle(bool dock, const std::string& id);  // the grid in the loop dock / after the song end
   std::function<void(const char* key, const std::string& value)> onPref;  // set by AppCore: writes a setting
   void toSlot(const std::string& clipId);   // copy a song clip into the Clips view (first free scene of its track)
@@ -851,8 +852,9 @@ class ArrangeScreen : public View, public ClipsHost {
   int fSentAtLoad = 0;                                 // launches sent when the last scene load began
   bool fOnlyTold = false;
   void clipOnly();
+  void openDock(bool on);
   Mode fMode = Mode::Arrangement;
-  bool fDockOn = false;
+  bool fDockOn = false, fDockOpen = false;
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr, *fSectionSpacer = nullptr;
   void syncSectionRow();
   std::unique_ptr<song::RangeData> fRangeClip;  // the copied range; null = clips were copied last
