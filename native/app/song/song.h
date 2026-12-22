@@ -303,6 +303,9 @@ class Song {
   // copy does not know (steps, chf, tk, clnG ...) live only in the value and travel through every edit and save.
   bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
   void setTop(const char* key, fm::Value v, const char* label);  // a key of the song itself; null = taken out. One undo step
+  // the song's own wavetables (S.wtu) and what the instruments make of the change, as one undo step. inst: the new value of a
+  // track's instrument, or null to leave it
+  void setTables(fm::Value wtu, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst);
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f);
   fm::Value clipValue(const std::string& clipId) const;
   // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); notes edits reach every copy.

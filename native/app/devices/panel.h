@@ -34,6 +34,9 @@ struct DeviceHost {
   // the Sampler: the song's own audio to choose from, and "Load a file" (done gets the new audio's id)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
   std::function<void(std::function<void(const std::string& id)> done)> loadSample;
+  // the Sampler's Zones window; the editor of the song's own wavetables, and their names (number, name)
+  std::function<void()> zones, tablesEditor;
+  std::function<std::vector<std::pair<std::string, std::string>>()> tables;
   // the Grid: its big editor, and the part of the patch that shows (kept per track while the panels are made anew)
   std::function<void()> gridEditor;
   std::function<bool()> gridOpen;
@@ -198,6 +201,8 @@ class DevicePanel : public ui::View {
   void buildPads(View* top);  // Drum kit: + Kick designer, Default kit; the selected pad's name
   void padsChanged(const std::string& key);
   void choiceMenu(const ChoiceDef* ch, SkPoint at);
+  bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
+  std::string tableId(const std::string& n) const;     // and what it is set to for table n
   void act(const ChoiceDef& ch);
   ui::Button *fPadName = nullptr, *fPadStack = nullptr;
   void sync();

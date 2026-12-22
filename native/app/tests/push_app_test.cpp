@@ -8,6 +8,7 @@
 #include "arrange/arrange.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
+#include "devices/song_link.h"
 #include "ctl/controllers.h"
 #include "ctl/push1.h"
 #include "devices/catalog.h"
@@ -98,7 +99,10 @@ int pushAppChecks(const std::string& out) {
   press(Row2 + 1);
   check(A->armTrack.empty(), "and disarms it");
 
-  // ---- the instrument's knobs
+  // ---- the instrument's knobs (the song's first instrument is the Drum kit, whose dials belong to the pad picked in the app)
+  S->editTrack(1, "test", [](fm::Value& t) { t = fm::objWith(t, fm::key("inst"), dev::newInst(*dev::Catalog::get().inst("saw"))); return true; });
+  A->edited(true);
+  frames(3);
   const auto ds = app->controllers()->hub().model().devices(1);
   check(ds.size() >= 2 && ds[1].params.size() >= 2, "the track's devices are on the Push");
   if (ds.size() < 2 || ds[1].params.size() < 2) return gFails;

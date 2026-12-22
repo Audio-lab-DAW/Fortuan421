@@ -25,10 +25,65 @@ void level(std::vector<float>& w) {
   for (float x : w) m = std::max(m, std::fabs(x));
   for (float& x : w) x /= m;
 }
+std::function<bool(long long, Parts&)> gOwn;
+// a table of the song itself, `frames` steps along it; null: there is none with that number
+const WaveTable* own(long long number, int frames) {
+  static std::map<std::pair<long long, int>, WaveTable> made;
+  auto it = made.find({number, frames});
+  if (it != made.end()) return &it->second;
+  Parts P;
+  if (!gOwn || !gOwn(number, P) || P.a.empty() || P.b.size() != P.a.size()) return nullptr;
+  if (made.size() > 12) made.clear();  // the ones before an edit
+  WaveTable& T = made[{number, frames}];
+  const int n = (int)P.a.size();
+  auto at = [](const std::vector<double>& v, int h) { return h < (int)v.size() ? v[h] : 0.; };
+  for (int f = 0; f < frames; ++f) {
+    const double p = f / double(frames - 1) * (n - 1);
+    const int i0 = std::min(n - 1, (int)p), i1 = std::min(n - 1, i0 + 1);
+    const double t = p - i0;
+    std::vector<float> w(kPts), bars(kBars + 1);
+    std::vector<double> A(64), B(64);
+    for (int h = 1; h < 64; ++h) {
+      A[h] = at(P.a[i0], h) * (1 - t) + at(P.a[i1], h) * t;
+      B[h] = at(P.b[i0], h) * (1 - t) + at(P.b[i1], h) * t;
+      if (h <= kBars) bars[h] = (float)std::hypot(A[h], B[h]);
+    }
+    for (int k = 0; k < kPts; ++k) {
+      double v = 0;
+      for (int h = 1; h < 64; ++h) v += A[h] * std::sin(kTurn * h * k / kPts) + B[h] * std::cos(kTurn * h * k / kPts);
+      w[k] = (float)v;
+    }
+    level(w);
+    T.w.push_back(std::move(w));
+    T.a.push_back(std::move(bars));
+  }
+  return &T;
+}
 }  // namespace
+
+void setOwnTables(std::function<bool(long long, Parts&)> f) { gOwn = std::move(f); }
+
+std::vector<std::vector<double>> tableHarmonics(const std::string& name) {
+  namespace wt = fn_pic_al::inst::wtt;
+  int ti = 0;
+  for (int i = 0; i < wt::kNT; ++i) if (name == wt::kWtNames[i]) ti = i;
+  std::vector<std::vector<double>> o;
+  for (int f = 0; f < wt::WTF; ++f) { const auto a = wt::wtFrame(ti, f); o.emplace_back(a.begin(), a.end()); }
+  return o;
+}
+
+std::vector<std::vector<float>> venomCycles(int i) {
+  namespace v = fn_pic_al::inst;
+  const std::vector<float> b = v::buildTable(std::clamp(i, 0, v::NTAB - 1));
+  std::vector<std::vector<float>> o;
+  for (int f = 0; f < v::NF; ++f) { const float* p = b.data() + (size_t)(f * v::NM) * v::TW; o.emplace_back(p, p + v::TS); }
+  return o;
+}
 
 const WaveTable& wavetable(const std::string& name) {
   namespace wt = fn_pic_al::inst::wtt;
+  if (name.size() > 1 && name[0] == 'u')
+    if (const WaveTable* T = own(std::atoll(name.c_str() + 1), wt::WTF)) return *T;
   static std::map<std::string, WaveTable> made;
   int ti = 0;
   for (int i = 0; i < wt::kNT; ++i) if (name == wt::kWtNames[i]) ti = i;
@@ -49,9 +104,11 @@ const WaveTable& wavetable(const std::string& name) {
   return T;
 }
 
-const WaveTable& venomTable(int i) {
+const WaveTable& venomTable(long long number) {
+  if (number >= 16)
+    if (const WaveTable* T = own(number - 16, fn_pic_al::inst::NF)) return *T;
   static std::map<int, WaveTable> made;
-  i = std::clamp(i, 0, fn_pic_al::inst::NTAB - 1);
+  const int i = number >= 16 ? 0 : std::clamp((int)number, 0, fn_pic_al::inst::NTAB - 1);
   WaveTable& T = made[i];
   if (!T.w.empty()) return T;
   const std::vector<float> b = fn_pic_al::inst::buildTable(i);

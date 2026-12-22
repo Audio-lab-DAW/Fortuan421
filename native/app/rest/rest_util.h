@@ -64,6 +64,7 @@ void installClips(AppCore& app, Reg& C);
 void installB(AppCore& app, Reg& C);      // listen.cpp: references, album, Fit to headroom
 void installViews(AppCore& app, Reg& C);  // song_views.cpp: phrases, build, energy arc, maps, tour
 void installC(AppCore& app, Reg& C);      // files_c.cpp: DAWproject, bundle, signing, OSC, device import, zones, warp tool
+void installInstWindows(AppCore& app);    // inst_windows.cpp
 void installRacks(AppCore& app, Reg& C);
 void installPitch(AppCore& app, Reg& C);
 void installSync(AppCore& app, Reg& C);

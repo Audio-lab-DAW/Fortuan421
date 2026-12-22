@@ -52,6 +52,15 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - The view (corner, zoom) is kept per track by the dock, not in the song. No timers; cables and waves stand still.
 - Test: `fortuan_native_grid_test` (needs the engine), real clicks in the whole app.
 
+## The Sampler's Zones and the wavetable editor (`rest/inst_windows.cpp`)
+- Both are sheets (`rest_util.h`) that stay on their track, follow undo (`onSongChanged`) and close when the instrument is gone. They build
+  themselves anew at the next frame after a change (`later()`), never inside a click.
+- Zones: `inst.npz` = [{f = the song's audio | b = a built-in sample, lo, hi, root, vlo, vhi, name}], `inst.zrr` = "rand" for random turns.
+  `Song::sceneJson` adds `file`, so exports hear them too.
+- Tables: the song key `wtu` = [{k, name, a, b}] (`devices/wave_table.h`). Every edit gives a table a new number `k` and repoints the instruments in
+  the same undo step (`Song::setTables`), so nothing keeps an old one. Wavetable plays `wt: "u<k>"`, Venom `aw` / `bw: 16 + k`.
+- Test: `fortuan_native_inst_windows_test` (needs the engine), real clicks in the whole app.
+
 ## Drum kit (`drum_pads.*`)
 - The picture is the 16 pads: a click plays and selects, M mutes. The dials and the Sound / Kick lists belong to the selected pad:
   state keys `pad:tune` ..., written into `inst.pads[psel]`, sent live as `p3.tune`. They have no lanes or modulators.

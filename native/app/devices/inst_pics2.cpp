@@ -549,7 +549,7 @@ void venomPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   for (int k = 0; k < 2; ++k) {
     const SkRect r = G.osc[k];
     const SkColor col = k ? kHot : kLime;
-    const int ti = std::clamp(pick(v, k ? "bw" : "aw", 0), 0, 15);
+    const int ti = std::max(0, pick(v, k ? "bw" : "aw", 0));  // 16 and up: the song's own
     const double pos = clampd(v(k ? "bp" : "ap", .5), 0, 1);
     const bool on = !k || v("bl", 0) > 0 || pick(v, "awm", 0) == 1;
     const auto& T = sound::venomTable(ti);
@@ -564,7 +564,7 @@ void venomPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       if (near > 0) glow(c, p, withAlpha(col, dim * (.55f + near * .45f)), 1 + near); else c->drawPath(p, stroke(white(.16f * dim), 1));
     }
     vline(c, G.px(k, pos), 16, r.bottom(), stroke(white(.22f), 1, true));
-    text(c, a, std::string(k ? "OSC B · " : "OSC A · ") + kVenomTables[ti], r.left() + 2, 11, withAlpha(col, on ? 1 : .5f), 9);
+    text(c, a, std::string(k ? "OSC B · " : "OSC A · ") + (ti < 16 ? kVenomTables[ti] : "Your own table"), r.left() + 2, 11, withAlpha(col, on ? 1 : .5f), 9);
     if (!on) text(c, a, "level 0", r.right() - 2, 24, white(.35f), 8, 2);
   }
   vline(c, G.osc[1].left() - 4, 6, z.height() - 6, stroke(white(.08f), 1));
@@ -681,6 +681,10 @@ void ballHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
 }  // namespace
 
 void setPicSample(std::function<const std::vector<int16_t>*(const std::string&)> f) { gSample = std::move(f); }
+
+std::string builtInTableName(bool venom, const std::string& id) {
+  return venom ? kVenomTables[std::clamp(std::atoi(id.c_str()), 0, 15)] : tableName(id);
+}
 
 void addPics2(std::map<std::string, InstPic>& o) {
   auto put = [&](const char* t, float w, auto* paint, auto* handles) -> InstPic& {

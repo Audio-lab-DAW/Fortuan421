@@ -103,6 +103,16 @@ bool Song::editTrack(int ti, const char* label, const std::function<bool(fm::Val
   return done(t, false);
 }
 
+void Song::setTables(Value wtu, const char* label, const std::function<Value(const Value& inst)>& inst) {
+  fm::Tx t = tx(label, false);
+  const Value T = t.root().get("tracks");
+  t.set({Seg::key(K("wtu"))}, std::move(wtu));
+  for (size_t i = 0; inst && i < T.size(); ++i)
+    if (const Value I = T.at(i).get("inst"); I.isObj())
+      if (Value v = inst(I); v.isObj()) t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("inst"))}, std::move(v));
+  done(t, false);
+}
+
 bool Song::editClip(const std::string& id, const char* label, const std::function<bool(fm::Value&)>& f) {
   int ti, ci;
   if (!findClip(id, ti, ci)) return false;

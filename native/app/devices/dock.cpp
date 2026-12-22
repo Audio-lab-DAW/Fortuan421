@@ -56,6 +56,9 @@ DevicesDock::DevicesDock() {
     touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase);
   };
   fHost.hear = [this](int pitch, bool on) { if (hear && fTrack >= 0) hear(trackId(), pitch, on); };
+  fHost.zones = [this] { if (zones && fTrack >= 0) zones(trackId()); };
+  fHost.tablesEditor = [this] { if (tablesEditor && fTrack >= 0) tablesEditor(trackId()); };
+  fHost.tables = [this] { return tables ? tables() : std::vector<std::pair<std::string, std::string>>(); };
   fHost.gridEditor = [this] { gridEditor(); };
   fHost.gridOpen = [this] { return fGridWin && fTrack >= 0 && trackId() == fGridOn; };
   fHost.gridFrame = [this](SkRect& r) {
@@ -338,6 +341,11 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
     fMods->set(trackValue().get("mods"), trackId(), p ? &p->def() : nullptr, fModsFor);
   }
   looks();
+}
+
+void DevicesDock::tablesChanged() {
+  DevicePanel* p = fTrack >= 0 ? fChain->panel("inst") : nullptr;
+  if (p && (p->def().type == "wtab" || p->def().type == "venom")) p->setState(DeviceState(p->state()));
 }
 
 // ---- the Grid's big editor: it stays on its track while the dock shows another one

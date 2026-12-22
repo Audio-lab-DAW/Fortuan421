@@ -890,6 +890,13 @@ void DevicePanel::build() {
   applyShown();
 }
 
+const std::string kStar = "\xE2\x98\x85 ";
+// Wavetable and Venom also play the song's own tables: "u<number>" in Wavetable, 16 + the number in Venom
+bool DevicePanel::tableChoice(const std::string& k) const {
+  return fD.inst && ((fD.type == "wtab" && k == "wt") || (fD.type == "venom" && (k == "aw" || k == "bw")));
+}
+std::string DevicePanel::tableId(const std::string& n) const { return fD.type == "wtab" ? "u" + n : std::to_string(16 + std::atoll(n.c_str())); }
+
 // the list of a choice's values
 void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   std::vector<ui::MenuItem> items;
@@ -899,6 +906,8 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
     auto own = fHost->samples();
     opts.insert(opts.end() - 1, own.begin(), own.end());
   }
+  if (tableChoice(ch->k) && fHost && fHost->tables)  // the song's own wavetables
+    for (auto& [n, name] : fHost->tables()) opts.push_back({tableId(n), kStar + name});
   for (auto& [v, l] : opts) {
     ui::MenuItem m{l, [this, ch, sample, v = v] {
       if (ch->presets()) {  // the instrument's preset list
@@ -906,6 +915,7 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
         return;
       }
       fS.s[ch->k] = v;
+      if (tableChoice(ch->k) && fD.type == "venom") fS.nums.insert(ch->k);  // the engine wants a number
       if (sample && v == "@load") {
         if (!fHost || !fHost->loadSample) return;
         fHost->loadSample([this, w = std::weak_ptr<int>(fAlive)](const std::string& id) {
@@ -942,6 +952,10 @@ void DevicePanel::act(const ChoiceDef& ch) {
       sync();
       emit("c:" + k);
     });
+  } else if (what == "@zones") {
+    if (fHost && fHost->zones) fHost->zones();
+  } else if (what == "@tables") {
+    if (fHost && fHost->tablesEditor) fHost->tablesEditor();
   } else if (what == "@setb") {  // these settings become the other end of Morph
     fS.nest["b"] = stateB(fS);
     sync();
@@ -1197,6 +1211,14 @@ void DevicePanel::sync() {
       }
       for (auto& [ov, ol] : ch->opts)
         if (ov == v) shown = ch->label + ": " + ol;
+      if (k == "zones") {  // lit, with how many there are
+        auto z = fS.nest.find("npz");
+        const size_t n = z == fS.nest.end() ? 0 : z->second.size();
+        b->setOn(n > 0);
+        if (n) shown += " " + std::to_string(n);
+      }
+      if (tableChoice(k) && fHost && fHost->tables)
+        for (auto& [n, name] : fHost->tables()) if (tableId(n) == v) shown = ch->label + ": " + kStar + name;
       if (fD.inst && k == "buf" && !v.empty() && v[0] != '@') {  // the song's own audio
         shown = ch->label + ": your audio";
         if (fHost && fHost->samples) for (auto& [id, name] : fHost->samples()) if (id == v) shown = ch->label + ": " + name;

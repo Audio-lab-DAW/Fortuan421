@@ -2,6 +2,7 @@
 // very hit or note they play, so the picture asks the engine's own code for it (native/instruments/), offline, on the UI
 // thread, and only when a value moved (inst_pics.cpp keeps the last one).
 #pragma once
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -28,7 +29,14 @@ PsyNote psy(const Vals& v, const std::string& filter, int pitch, double bpm);
 // a wavetable as its picture needs it: one cycle of each frame (128 points, peak 1) and the level of its first overtones
 struct WaveTable { std::vector<std::vector<float>> w, a; };
 const WaveTable& wavetable(const std::string& name);  // Wavetable's tables by key (basic, pwm, ...)
-const WaveTable& venomTable(int i);                   // Venom's sixteen
+const WaveTable& venomTable(long long i);             // Venom's sixteen
+// the song's own tables, for the two above: Wavetable's "u<number>", Venom's 16 + number. f gives a table's frames (the sine
+// and cosine part of each harmonic); an edited table has a new number, so a drawn one never goes stale
+struct Parts { std::vector<std::vector<double>> a, b; };
+void setOwnTables(std::function<bool(long long number, Parts& out)> f);
+// the built-in tables themselves, to make an own one from: Wavetable's harmonics, Venom's cycles (2048 points each)
+std::vector<std::vector<double>> tableHarmonics(const std::string& name);
+std::vector<std::vector<float>> venomCycles(int i);
 std::vector<float> builtInSample(const std::string& id, double sr);  // @choir, @glass, @rain
 
 struct BallPath {  // Bounce: a ball's way down and up again, in seconds (sp: how fast it is played)

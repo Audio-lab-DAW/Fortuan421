@@ -86,6 +86,7 @@ void setPicTempo(double bpm);
 double picTempo();
 // the song's key (-1 = none), for the Sing Synth's picture
 void setPicKey(int root, const std::string& scale);
+std::string builtInTableName(bool venom, const std::string& id);  // Wavetable's by key ("basic"), Venom's by number ("3")
 // the song's own audio as low / high pairs (the Sampler's picture); null: no such audio
 void setPicSample(std::function<const std::vector<int16_t>*(const std::string& id)> f);
 // the same audio itself, one channel; empty: no such audio

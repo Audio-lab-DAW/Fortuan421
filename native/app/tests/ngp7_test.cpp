@@ -233,7 +233,7 @@ int main(int argc, char** argv) {
   int ac = A->selTrack;
   check(S->trackValue(ac).get("inst").get("preset").isStr() && std::string(S->trackValue(ac).get("inst").get("preset").str()) == "acen", "a Proxima Centauri track");
   R.run("inst.acen.ab");
-  check(S->trackValue(ac).get("inst").get("b").isNull(), "A/B before Set B: nothing");
+  check(S->trackValue(ac).get("inst").get("b").obj()->size() == 0 && S->trackValue(ac).get("inst").get("morph").num() == 0, "A/B before Set B: nothing");
   R.run("inst.acen.setB");
   check(S->trackValue(ac).get("inst").get("b").isObj() && S->trackValue(ac).get("inst").get("b").obj()->size() > 3, "Set B stores the knobs");
   R.run("inst.acen.ab");
