@@ -357,10 +357,7 @@ float txtW(const Ctx& x, const std::string& s, float size, bool bold = false, bo
 // the web Mixer's dark rounded buttons (M / S, the Master's tools); on = lit
 void flatBtn(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& label, bool on, SkColor onCol, SkColor onInk) {
   const Theme& th = x.th;
-  SkRRect rr = SkRRect::MakeRectXY(r, 3.5f, 3.5f);
-  c->drawRRect(rr, fillP(on ? onCol : 0xff2b2d34));
-  c->drawRRect(rr, strokeP(on ? withAlpha(SK_ColorWHITE, 0.18f) : 0xff0d0e12));
-  if (!on) c->drawLine(r.left() + 3, r.top() + 0.8f, r.right() - 3, r.top() + 0.8f, strokeP(withAlpha(SK_ColorWHITE, 0.07f)));
+  flatFace(c, th, r, {on, false, false, false, onCol, 3});
   drawTxt(c, x, label, r.centerX(), r.centerY() + 3.6f, 10, on ? onInk : th.btnInk, r.width() - 2, true, false, true);
 }
 constexpr SkColor kWellBlack = 0xff0a0b0e;

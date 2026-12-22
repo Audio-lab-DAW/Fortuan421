@@ -1143,11 +1143,7 @@ static void drawTrackIcon(SkCanvas* c, const song::Track& t, SkRect box, SkColor
 
 // a small grey button (web .zw buttons): face, rim, text or a picture
 static void hdrButton(SkCanvas* c, const Ctx& x, SkRect r, const char* label, bool on, SkColor onFace, SkColor onInk, bool off = false) {
-  SkColor face = on ? onFace : 0xff34373d;
-  c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(face));
-  SkPaint rim = lineP(on ? withAlpha(0xffffffff, 0.25f) : 0xff464a51);
-  rim.setAntiAlias(true);
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 3, 3), rim);
+  flatFace(c, x.th, r, {on, false, false, false, onFace, 3});
   if (label && *label) {
     SkColor ink = on ? onInk : (off ? 0xff6c7079 : 0xffd9dce2);
     textAt(c, x, label, r.centerX() - textW(x, label, 10.5f) / 2, r.centerY() + 3.8f, 10.5f, ink, false, true);
