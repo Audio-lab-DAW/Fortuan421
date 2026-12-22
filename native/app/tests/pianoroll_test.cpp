@@ -260,11 +260,11 @@ int main(int argc, char** argv) {
   auto added = findP(P);
   check(ns.size() == n0 + 1 && added.size() == 1 && approx(added[0].s, R->clipOff + 1.0) && approx(added[0].l, 0.25), "Draw: a click adds a 1/16 note on the grid");
   check(A->engine().notesOn > 0 && A->engine().notesOff > 0, "drawing plays the note (note sound)");
-  // drag to draw a longer note
-  SkPoint p2 = at(R->clipOff + 2, P - 1);
-  drag(p2.x(), p2.y(), p2.x() + 40 * 1.5f, p2.y());
+  // the new note follows the pointer until it is released (the old app's Draw)
+  SkPoint p2 = at(R->clipOff + 1, P - 2);
+  drag(p2.x(), p2.y(), p2.x() + 40, p2.y() - C->rowH);
   auto d2 = findP(P - 1);
-  check(d2.size() == 1 && approx(d2[0].l, 1.75, 0.01), "Draw: a drag sets the length (" + std::to_string(d2.empty() ? 0 : d2[0].l) + ")");
+  check(d2.size() == 1 && approx(d2[0].s, R->clipOff + 2) && findP(P - 2).empty(), "Draw: dragging moves the note just placed");
   // ---- Select tool: move one beat right and a semitone up
   R->setTool(ui::PianoRoll::Tool::Select);
   SkPoint m0 = at(R->clipOff + 1.0, P);
@@ -275,11 +275,13 @@ int main(int argc, char** argv) {
   SkPoint m1 = at(R->clipOff + 2.0, P + 1);
   drag(m1.x() + 2, m1.y(), m1.x() + 2 + 80, m1.y(), 0, kAlt);
   check(findP(P + 1).size() == 2, "Alt-drag copies");
-  // resize the right edge
+  // resize the right edge (a note needs more than 14 points for its edges)
+  C->ppb = 80;
   auto lst = findP(P + 1);
   SkRect wr = cw();
   float ex = wr.left() + C->xOf(lst[1].s + lst[1].l) - 2, ey = wr.top() + C->yOf(P + 1) + C->rowH / 2;
-  drag(ex, ey, ex + 40, ey);
+  drag(ex, ey, ex + 80, ey);
+  C->ppb = 40;
   lst = findP(P + 1);
   check(lst.size() == 2 && approx(lst[1].l, 1.25), "dragging a note's right edge makes it longer (" + std::to_string(lst.size() == 2 ? lst[1].l : 0) + ")");
   // box select (drag on empty space) then Delete
@@ -308,12 +310,20 @@ int main(int argc, char** argv) {
   check(findP(P + 2).size() == e0.size() - 1, "Erase: a click removes the note");
   // ---- Slice tool
   R->setTool(ui::PianoRoll::Tool::Slice);
+  {
+    auto all = S->clipNotes(cid);
+    for (auto& n : all) if (n.p == P) n.l = 1.75;
+    S->setClipNotes(cid, all, false, "test notes");
+    R->songChanged();
+  }
   auto sl = findP(P);
   size_t sl0 = sl.size();
   SkPoint sp = at(sl[0].s + 1.0, P);
+  R->opts.sliceGrid = true;
   click(sp.x() - 3, sp.y());
   sl = findP(P);
-  check(sl.size() == sl0 + 1 && approx(sl[0].l, 1.0), "Slice: a click cuts the note at the grid");
+  check(sl.size() == sl0 + 1 && approx(sl[0].l, 1.0), "Slice to the grid: a click cuts the note at the grid");
+  R->opts.sliceGrid = false;
   // ---- Mute tool
   R->setTool(ui::PianoRoll::Tool::Mute);
   SkPoint mp = at(sl[0].s + 0.1, P);
@@ -336,6 +346,145 @@ int main(int argc, char** argv) {
     click(rp.x(), rp.y(), 1);
     check(app.ui().layers().size() == layers + 1, "right-click opens the notes menu");
     key(Key::Escape);
+  }
+  // ---- the restored tools (task NTE), on a clean set of notes that is put back afterwards
+  {
+    using T = ui::PianoRoll::Tool;
+    const auto keep = S->clipNotes(cid);
+    const auto o0 = R->opts;
+    const double z = R->clipOff, ppb0 = C->ppb, x00 = C->x0, snap0 = R->snap;
+    const float y00 = C->y0, row0 = C->rowH;
+    auto put = [&](std::vector<pr::Note> v) { S->setClipNotes(cid, v, false, "test notes"); R->songChanged(); C->ppb = 80; C->x0 = z - 0.25; C->y0 = y00; C->rowH = row0; R->selectAll(false); frame(); };
+    auto now2 = [&] { auto v = S->clipNotes(cid); std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.s != b.s ? a.s < b.s : a.p < b.p; }); return v; };
+    auto popups = [&] { return app.ui().layers().size(); };
+    R->setSnap(0.25);
+    // right-click a note: gone; right-click in a selection of several: the menu
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    R->setTool(T::Select);
+    SkPoint a = at(z + 1.2, P);
+    size_t l0 = popups();
+    click(a.x(), a.y(), 1);
+    check(now2().size() == 1 && popups() == l0, "right-click on a note deletes it, no menu");
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    R->selectAll();
+    click(a.x(), a.y(), 1);
+    check(now2().size() == 2 && popups() == l0 + 1, "right-click in a selection of several opens the notes menu");
+    shot("notes-menu");
+    key(Key::Escape);
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    SkPoint r0 = at(z + 0.5, P + 2), r1 = at(z + 2.5, P - 2);
+    drag(r0.x(), r0.y(), r1.x(), r1.y(), 1);
+    check(R->selCount() == 1 && now2().size() == 2, "a right-drag selects with a box");
+    // Slice: a slanted line cuts each note where it crosses
+    put({mk(z + 1, 2, P + 1), mk(z + 1, 2, P - 1), mk(z + 4, 1, P)});
+    R->setTool(T::Slice);
+    SkPoint s0 = at(z + 1.5, P + 1), s1 = at(z + 2.5, P - 1);
+    press(s0.x(), s0.y() - C->rowH);
+    for (int i = 1; i <= 4; ++i) app.pointer({PointerEvent::Move, s0.x() + (s1.x() - s0.x()) * i / 4, s0.y() - C->rowH + (s1.y() + 2 * C->rowH - s0.y()) * i / 4, 0, 1, 0});
+    shot("slice-line");
+    release(s1.x(), s1.y() + C->rowH);
+    {
+      auto v = findP(P + 1), w = findP(P - 1);
+      check(v.size() == 2 && w.size() == 2 && now2().size() == 5 && v[0].l < w[0].l - 0.2, "Slice: a slanted line cuts each note where it crosses");
+    }
+    // Shift-drag copies too; Shift-click adds to the selection
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    R->setTool(T::Select);
+    a = at(z + 1.2, P);
+    drag(a.x(), a.y(), a.x() + 40, a.y(), 0, kShift);
+    check(now2().size() == 3, "Shift-drag copies");
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    click(a.x(), a.y());
+    SkPoint b = at(z + 3.2, P);
+    click(b.x(), b.y(), 0, kShift);
+    const int two = R->selCount();
+    click(b.x(), b.y(), 0, kShift);
+    check(two == 2 && R->selCount() == 1, "Shift-click adds a note to the selection and takes it out again");
+    // a note off the grid keeps its offset; Alt moves freely
+    put({mk(z + 1.1, 1, P)});
+    a = at(z + 1.4, P);
+    drag(a.x(), a.y(), a.x() + 40, a.y());
+    check(approx(now2()[0].s, z + 1.6), "moving goes in grid steps from where the note was");
+    // Erase only selected / Mute only
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    R->setTool(T::Erase);
+    R->opts.erase = 2;
+    a = at(z + 1.2, P);
+    click(a.x(), a.y());
+    check(now2().size() == 2, "Erase, only selected notes: an unselected note stays");
+    R->selectIdx({0}, false);
+    click(a.x(), a.y());
+    check(now2().size() == 1, "Erase, only selected notes: a selected note goes");
+    put({mk(z + 1, 1, P), mk(z + 1, 1, P + 4), mk(z + 3, 1, P)});
+    R->setTool(T::Mute);
+    R->opts.muteChord = true;
+    click(a.x(), a.y());
+    { auto v = now2(); check(v[0].m && v[1].m && !v[2].m, "Mute, whole chord: both notes of the chord"); }
+    // Paint with its own step, Draw with a stamp and a fixed velocity
+    put({});
+    R->setTool(T::Paint);
+    R->opts.paintStep = 0.5;
+    a = at(z + 1, P); b = at(z + 2.9, P);
+    drag(a.x(), a.y(), b.x() - 6, b.y());
+    { auto v = now2(); check(v.size() == 4 && approx(v[1].s - v[0].s, 0.5), "Paint: one note per 1/8 (" + std::to_string(v.size()) + ")"); }
+    put({});
+    R->setTool(T::Draw);
+    R->opts.stamp = 1;
+    R->opts.velFixed = true;
+    R->opts.vel = 0.5;
+    click(a.x(), a.y());
+    { auto v = now2(); check(v.size() == 3 && v[1].p - v[0].p == 4 && v[2].p - v[0].p == 7 && approx(v[0].v, 0.5), "Draw with the major chord stamp and a fixed velocity"); }
+    R->opts = o0;
+    // Zoom: a click zooms around the pointer, Alt out again; a box fills the view
+    put({mk(z + 1, 1, P), mk(z + 3, 1, P)});
+    R->setTool(T::Zoom);
+    const double bx = C->beatAt(a.x() - cw().left());
+    click(a.x(), a.y());
+    check(approx(C->ppb, 80 * R->opts.zoom, 0.5) && approx(C->beatAt(a.x() - cw().left()), bx, 0.02), "Zoom: a click zooms in around the pointer");
+    click(a.x(), a.y(), 0, kAlt);
+    check(approx(C->ppb, 80, 0.5), "Zoom: Alt-click zooms out");
+    a = at(z + 1, P + 3); b = at(z + 3, P - 3);
+    drag(a.x(), a.y(), b.x(), b.y());
+    check(C->ppb > 200 && approx(C->beatAt(ui::PrCanvas::KEYW), z + 1, 0.1), "Zoom: a box fills the view (" + std::to_string(C->ppb) + ")");
+    // Listen: sounds the notes under the pointer, changes nothing
+    put({mk(z + 1, 1, P), mk(z + 1, 1, P + 4)});
+    R->setTool(T::Listen);
+    const auto on0 = A->engine().notesOn, off0 = A->engine().notesOff;
+    a = at(z + 1.3, P);
+    press(a.x(), a.y());
+    const auto on1 = A->engine().notesOn;
+    shot("listen");
+    release(a.x(), a.y());
+    check(on1 == on0 + 2 && A->engine().notesOff >= off0 + 2 && now2().size() == 2, "Listen: hears both notes under the pointer, then stops them");
+    // nudge
+    put({mk(z + 1.1, 1, P), mk(z + 2.1, 1, P)});
+    R->selectAll();
+    R->nudgeToGrid(1);
+    check(approx(now2()[0].s, z + 1.25) && approx(now2()[1].s, z + 2.25), "to the next grid line: the first note lands on it, the rest keep their distance");
+    R->opts.nudgeFine = 3;
+    R->nudgeFine(-1);
+    check(approx(now2()[0].s, z + 1.25 - 1 / 16.0), "fine nudge: a 1/64 note");
+    R->selectIdx({0}, false);
+    R->selectSamePitch();
+    check(R->selCount() == 2, "Same pitch selects every note of that pitch");
+    // the settings come back
+    R->opts.erase = 3; R->opts.sliceSel = 2; R->opts.zoom = 2; R->opts.listenVel = !o0.listenVel;
+    const std::string js = R->settingsJson();
+    R->opts = {};
+    R->applySettings(js);
+    check(R->opts.erase == 3 && R->opts.sliceSel == 2 && approx(R->opts.zoom, 2) && R->opts.listenVel == !o0.listenVel, "tool settings are remembered");
+    // every tool has its own menu
+    int menus = 0;
+    for (int i = 0; i < ui::PianoRoll::kTools; ++i) { size_t n = popups(); R->toolMenu((T)i, {600, 300}); frame(); menus += popups() == n + 1; if (i == 8) shot("zoom-menu"); key(Key::Escape); }
+    check(menus == ui::PianoRoll::kTools, "every tool's settings menu opens");
+    R->opts = o0;
+    S->setClipNotes(cid, keep, false, "test notes");
+    R->songChanged();
+    R->setSnap(snap0);
+    C->ppb = ppb0; C->x0 = x00; C->y0 = y00; C->rowH = row0;
+    R->setTool(T::Select);
+    R->selectAll(false);
+    frame();
   }
   // ---- quantize: notes off the grid, Q, then Back to played
   {
@@ -499,7 +648,7 @@ int main(int argc, char** argv) {
     check(std::fabs(xa - xp) < 0.5f, "Link: a beat is at the same x in the arrangement and the piano roll");
     ScrollEvent z;
     SkRect w = cw();
-    z.x = w.centerX(); z.y = w.centerY(); z.dy = -40; z.mods = kPrimary;
+    z.x = w.centerX(); z.y = w.centerY(); z.dy = 40; z.mods = kPrimary;
     double ppbA = A->view().ppb;
     app.scroll(z);
     frame();

@@ -224,6 +224,156 @@ void erase(std::vector<Note>& ns, std::vector<int> which) {
   for (int i : which) if (i >= 0 && i < (int)ns.size()) ns.erase(ns.begin() + i);
 }
 
+int cutNotes(std::vector<Note>& ns, std::vector<char>& sel, const std::vector<Cut>& cuts, CutSel how) {
+  if (cuts.empty()) return 0;
+  sel.resize(ns.size(), 0);
+  if (how != CutSel::Keep) std::fill(sel.begin(), sel.end(), 0);
+  int n = 0;
+  for (const Cut& k : cuts) {
+    if (k.i < 0 || k.i >= (int)ns.size()) continue;
+    const Note a = ns[k.i];
+    if (k.at <= a.s + 1e-9 || k.at >= a.s + a.l - 1e-9) continue;
+    Note b = a;
+    b.s = k.at;
+    b.l = a.s + a.l - k.at;
+    b.qo = b.ql = 0;
+    ns[k.i].l = k.at - a.s;
+    const char was = sel[k.i];
+    if (how == CutSel::Both) sel[k.i] = 1;
+    ns.push_back(b);
+    sel.push_back(how == CutSel::Keep ? was : 1);
+    ++n;
+  }
+  return n;
+}
+
+void nudgeBy(std::vector<Note>& ns, const std::vector<int>& which, Nudge how, int dir, double step, double grid) {
+  if (which.empty()) return;
+  if (how == Nudge::Length) {
+    for (int i : which) ns[i].l = std::max(1 / 64.0, ns[i].l + dir * step);
+    return;
+  }
+  double a = 1e9;
+  for (int i : which) a = std::min(a, ns[i].s);
+  double d = dir * step;
+  if (how == Nudge::Line) d = (dir > 0 ? std::floor(a / grid + 1e-6) * grid + grid : std::ceil(a / grid - 1e-6) * grid - grid) - a;
+  d = std::max(-a, d);
+  for (int i : which) ns[i].s += d;
+}
+
+void noteFx(std::vector<Note>& ns, std::vector<char>& sel, Fx how, double g) {
+  sel.resize(ns.size(), 0);
+  std::vector<int> ix;
+  for (size_t i = 0; i < sel.size(); ++i) if (sel[i]) ix.push_back((int)i);
+  if (ix.empty()) ix = pick(ns, {});
+  if (ix.empty()) return;
+  static std::mt19937 rng{std::random_device{}()};
+  std::uniform_real_distribution<double> U(-0.5, 0.5);
+  auto human = [&](double dv, double ds) {
+    for (int i : ix) { ns[i].v = std::clamp(ns[i].v + U(rng) * dv, 0.05, 1.0); ns[i].s = std::max(0.0, ns[i].s + U(rng) * ds); }
+  };
+  switch (how) {
+    case Fx::Half50: for (int i : ix) ns[i].s = std::max(0.0, ns[i].s + (std::round(ns[i].s / g) * g - ns[i].s) * 0.5); break;
+    case Fx::Ends: for (int i : ix) ns[i].l = std::max(ns[i].s + g, std::round((ns[i].s + ns[i].l) / g) * g) - ns[i].s; break;
+    case Fx::Humanize: human(0.3, 0.03); break;
+    case Fx::HumanizeMore: human(0.5, 0.07); break;
+    case Fx::Legato: length(ns, ix, Len::Legato, g); break;
+    case Fx::Half: for (int i : ix) ns[i].l = std::max(1 / 32.0, ns[i].l / 2); break;
+    case Fx::Double: for (int i : ix) ns[i].l *= 2; break;
+    case Fx::OctaveUp: transpose(ns, ix, 12); break;
+    case Fx::OctaveDown: transpose(ns, ix, -12); break;
+    case Fx::Flip: {
+      int lo = 127, hi = 0;
+      for (int i : ix) { lo = std::min(lo, ns[i].p); hi = std::max(hi, ns[i].p); }
+      for (int i : ix) ns[i].p = lo + hi - ns[i].p;
+      break;
+    }
+    case Fx::Reverse: {
+      double a = 1e9, z = -1e9;
+      for (int i : ix) { a = std::min(a, ns[i].s); z = std::max(z, ns[i].s + ns[i].l); }
+      for (int i : ix) ns[i].s = a + z - (ns[i].s + ns[i].l);
+      break;
+    }
+    case Fx::Strum: {
+      std::sort(ix.begin(), ix.end(), [&](int a, int b) { return std::fabs(ns[a].s - ns[b].s) > 1e-4 ? ns[a].s < ns[b].s : ns[a].p < ns[b].p; });
+      double at = -1e9;
+      int k = 0;
+      for (int i : ix) {
+        if (std::fabs(ns[i].s - at) > 1e-4) { at = ns[i].s; k = 0; }
+        ns[i].s += k * 0.04;
+        ns[i].l = std::max(0.05, ns[i].l - k * 0.04);
+        ++k;
+      }
+      break;
+    }
+    case Fx::Chop: {
+      for (int i : ix) {
+        const Note a = ns[i];
+        if (a.l <= g + 1e-6) continue;
+        ns[i].l = g;
+        for (int k = 1; a.s + k * g < a.s + a.l - 1e-6; ++k) {
+          Note b = a;
+          b.s = a.s + k * g;
+          b.l = std::min(g, a.s + a.l - b.s);
+          b.qo = b.ql = 0;
+          ns.push_back(b);
+          sel.push_back(sel[i]);
+        }
+      }
+      break;
+    }
+    case Fx::Glue: {
+      std::sort(ix.begin(), ix.end(), [&](int a, int b) { return ns[a].p != ns[b].p ? ns[a].p < ns[b].p : ns[a].s < ns[b].s; });
+      std::vector<int> gone;
+      int last = -1;
+      for (int i : ix) {
+        if (last >= 0 && ns[last].p == ns[i].p && ns[i].s <= ns[last].s + ns[last].l + 1e-3) {
+          ns[last].l = std::max(ns[last].l, ns[i].s + ns[i].l - ns[last].s);
+          gone.push_back(i);
+        } else last = i;
+      }
+      std::sort(gone.begin(), gone.end(), std::greater<int>());
+      for (int i : gone) { ns.erase(ns.begin() + i); sel.erase(sel.begin() + i); }
+      break;
+    }
+  }
+}
+
+const std::vector<const char*>& stampNames() {
+  static const std::vector<const char*> n = {"none", "major", "minor", "7th", "maj7", "min7", "sus4", "power"};
+  return n;
+}
+
+int lockPitch(int p, int root, unsigned mask) {
+  if (!mask) return p;
+  for (int d = 0; d < 12; ++d) {
+    if (inScale(p + d, root, mask)) return std::clamp(p + d, 0, 127);
+    if (inScale(p - d, root, mask)) return std::clamp(p - d, 0, 127);
+  }
+  return p;
+}
+
+std::vector<int> stampPitches(int p, int chord, bool lock, int root, unsigned mask) {
+  static const std::vector<std::vector<int>> iv = {{0}, {0, 4, 7}, {0, 3, 7}, {0, 4, 7, 10}, {0, 4, 7, 11}, {0, 3, 7, 10}, {0, 5, 7}, {0, 7, 12}};
+  static const std::vector<std::vector<int>> st = {{0}, {0, 2, 4}, {0, 2, 4}, {0, 2, 4, 6}, {0, 2, 4, 6}, {0, 2, 4, 6}, {0, 3, 4}, {0, 4, 7}};
+  chord = std::clamp(chord, 0, (int)iv.size() - 1);
+  const bool keyed = lock && mask != 0xFFF && mask;
+  if (keyed) p = lockPitch(p, root, mask);
+  std::vector<int> r;
+  int count = 0;
+  for (int k = 0; k < 12; ++k) count += mask >> k & 1;
+  if (keyed && count >= 7) {  // stacked on the key's own steps
+    for (int s : st[chord]) {
+      int q = p, left = s;
+      while (left > 0 && q < 200) if (inScale(++q, root, mask)) --left;
+      r.push_back(std::clamp(q, 0, 127));
+    }
+    return r;
+  }
+  for (int d : iv[chord]) r.push_back(std::clamp(p + d, 0, 127));
+  return r;
+}
+
 const std::vector<Scale>& scales() {
   static const std::vector<Scale> s = {
       {"Chromatic", 0xFFF},        {"Major", 0xAB5},           {"Minor", 0x5AD},
