@@ -452,6 +452,27 @@ void FileServices::importAudio() {
   });
 }
 
+std::string recordProblem(const std::string& answer) {
+  bool ok = false;
+  const Json j = Json::parse("{" + answer + "}", &ok);
+  const std::string e = ok ? j.get("error") : answer;
+  auto has = [&](const char* w) { return e.find(w) != std::string::npos; };
+#ifdef _WIN32
+  const char* privacy = "Turn it on in Windows Settings > Privacy & security > Microphone, then press Record again.";
+#else
+  const char* privacy = "Turn Fortuan on in System Settings > Privacy & Security > Microphone, then start Fortuan again.";
+#endif
+  if (has("microphone asked")) return "macOS asks if Fortuan may use the microphone. Allow it, then press Record again.";
+  if (has("microphone refused") || has("0x80070005")) return std::string("Fortuan is not allowed to use the microphone. ") + privacy;
+  if (has("no input is connected")) return "No microphone or audio input is connected. Connect one, then press Record again.";
+  if (has("the chosen input is not connected")) return "The input chosen in Settings > Audio is not connected. Connect it or choose another one there.";
+  if (has("has no inputs")) return "The input chosen in Settings > Audio has no inputs. Choose another one there.";
+  if (has("the input has ")) return "This input has fewer channels than the track asks for. Choose another input channel for the track.";
+  if (has("exporting")) return "An export is running. Record again when it is finished.";
+  if (has("already recording")) return "The last recording is still being finished. Press Record again in a moment.";
+  return e.empty() ? "The sound engine gave no reason. Check the input in Settings > Audio." : "The input could not be opened (" + e.substr(0, 160) + "). Check it in Settings > Audio.";
+}
+
 void FileServices::toggleRecord() {
   if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
   song::Engine& e = fArr->engine();
@@ -462,11 +483,12 @@ void FileServices::toggleRecord() {
       fRec = RecOff;
       if (onRecording) onRecording();
       if (fArr->playing()) fArr->stop();
-      if (!ok) { fWin.notify("Recording stopped with a problem: " + res.substr(0, 160), 3); return; }
+      if (!ok) { fWin.notify("Recording stopped. " + recordProblem(res), 3); return; }
       bool parsed = false;
       Json j = Json::parse("{" + res + "}", &parsed);
       song::Song* s = fArr->song();
       int n = 0, first = -1;
+      bool sound = false;  // a take that is exactly silent: the input gives nothing
       std::string err;
       if (parsed && s)
         for (const Json& t : j.find("takes") ? j.find("takes")->a : std::vector<Json>{}) {
@@ -485,6 +507,7 @@ void FileServices::toggleRecord() {
             if (!p.R.empty()) p.R = std::vector<float>(p.R.begin() + (long)a, p.R.begin() + (long)b);
             beat += a / p.sr * s->bpm / 60.0;
           }
+          for (size_t i = 0; !sound && i < p.L.size(); ++i) sound = p.L[i] != 0 || (!p.R.empty() && p.R[i] != 0);
           std::string buf = s->addAudio(p.L, p.R, p.sr, err);
           if (buf.empty()) continue;
           ++n;
@@ -498,6 +521,7 @@ void FileServices::toggleRecord() {
       recInput.clear(); recTakeName.clear(); recTrim = false; recNewTrack = false;
       fArr->engine().recordInput.clear();
       if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(first); }
+      if (n && !sound) { fWin.notify("The recording is silent. Check the input in Settings > Audio, and the microphone's own switch.", 2); return; }
       fWin.notify(n ? "Recorded " + std::to_string(n) + " take" + (n == 1 ? "" : "s") : "Nothing was recorded" + (err.empty() ? "" : ": " + err), n ? 1 : 2);
     });
     return;
@@ -521,7 +545,7 @@ void FileServices::toggleRecord() {
       fRec = RecOff;
       if (onRecording) onRecording();
       fArr->engine().recordInput.clear(); recInput.clear(); recTakeName.clear(); recTrim = false; recNewTrack = false;
-      fWin.notify("Recording did not start: " + res.substr(0, 160), 3);
+      fWin.notify("Recording did not start. " + recordProblem(res), 3);
       if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }
       return;
     }

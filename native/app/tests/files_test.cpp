@@ -340,6 +340,17 @@ int main(int argc, char** argv) {
           "the take is a clip on a new audio track where the recording started");
   }
 
+  // a recording that does not start says why in plain words
+  {
+    auto why = [](const char* e) { return files::recordProblem(std::string("\"ok\":false,\"error\":\"") + e + "\""); };
+    check(why("microphone refused").find("not allowed to use the microphone") != std::string::npos && why("no input is connected").find("No microphone") == 0 &&
+              why("the chosen input is not connected").find("Settings > Audio") != std::string::npos && why("something odd").find("something odd") != std::string::npos,
+          "why a recording did not start, in plain words");
+    bool raw = false;
+    for (const char* e : {"microphone asked", "microphone refused", "no input is connected", "track new: the input has 1 channels", ""}) raw |= why(e).find("\"ok\"") != std::string::npos || why(e).empty();
+    check(!raw, "never the engine's own answer line");
+  }
+
   // the hand-over from the Electron app (its migrate folder)
   {
     std::string mig = out + "/AudioLab/migrate";
@@ -381,6 +392,37 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
     files::Pcm p;
     bool rd = ok && x.ok() && files::readAudio(out + "/Fractals 421Thalamus.wav", p, err);
+#ifndef _WIN32
+    // a one-channel 44.1 kHz microphone beside a 48 kHz output: records, both sides get it
+    {
+      setenv("AL_NULL_INPUT_RATE", "44100", 1);
+      setenv("AL_NULL_INPUT_TONE", "440", 1);
+      setenv("AL_NULL_INPUT_CHANNELS", "1", 1);
+      auto spin = [&](double sec) { for (int i = 0; i < (int)(sec * 100); ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); } };
+      bool loaded = false, started = false, stopped = false;
+      std::string ans;
+      e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool k, std::string) { loaded = k; });
+      for (int i = 0; i < 80 && !loaded; ++i) spin(0.1);
+      e->recordStart("[{\"id\":\"new\",\"ch\":[0,1]}]", dir, [&](bool k, std::string a) { started = k; ans = a; });
+      for (int i = 0; i < 50 && ans.empty(); ++i) spin(0.05);
+      check(started, "recording starts from a one-channel microphone at another rate than the output: " + ans.substr(0, 120));
+      e->play(0);
+      spin(1.2);
+      ans.clear();
+      e->recordStop([&](bool k, std::string a) { stopped = k; ans = a; });
+      for (int i = 0; i < 50 && ans.empty(); ++i) spin(0.05);
+      e->stop();
+      const frame::Json j = frame::Json::parse("{" + ans + "}");
+      files::Pcm t;
+      const frame::Json* tk = j.find("takes");
+      const bool got = stopped && tk && tk->a.size() == 1 && files::readAudio(tk->a[0].get("path"), t, err);
+      check(got && t.sr == 44100 && t.frames() > 30000 && rms(t) > 0.1 && t.R == t.L && std::fabs(tk->a[0].getNum("beat")) < 0.3,
+            "the take is there: " + std::to_string(got ? t.frames() : 0) + " frames at " + fmt(t.sr) + " Hz from beat " + fmt(got ? tk->a[0].getNum("beat") : -1));
+      unsetenv("AL_NULL_INPUT_RATE");
+      unsetenv("AL_NULL_INPUT_TONE");
+      unsetenv("AL_NULL_INPUT_CHANNELS");
+    }
+#endif
     check(rd && rms(p) > 0.001, "421Thalamus renders Fractals' first 8 beats into a WAV with sound (rms " + fmt(rms(p) * 1000) + "e-3; " + x.summary() + ")");
     e.reset();
   }

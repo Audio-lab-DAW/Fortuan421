@@ -83,6 +83,9 @@ class Exporter {
   std::vector<std::string> fWritten;
 };
 
+// why a recording did not start, in plain words, from the engine's answer ("\"ok\":false,\"error\":\"...\"")
+std::string recordProblem(const std::string& answer);
+
 class FileServices {
  public:
   FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen* arr);

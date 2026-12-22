@@ -22,6 +22,7 @@
 
 #include "song/engine.h"
 #include "thalamus.h"
+#include "../../common/coreaudio.h"  // micAccess
 
 namespace fn::song {
 namespace {
@@ -269,6 +270,10 @@ class ThalEngine : public Engine {
     });
   }
   void recordStart(const std::string& tracks, const std::string& dir, std::function<void(bool, std::string)> done) override {
+    if (recordInput != "computer") {
+      const int mic = al::micAccess(true);
+      if (mic <= 0) { done(false, std::string("\"ok\":false,\"error\":\"") + (mic < 0 ? "microphone refused" : "microphone asked") + "\""); return; }
+    }
     ask("{\"cmd\":\"record\",\"tracks\":\"" + esc(tracks) + "\",\"dir\":\"" + esc(dir) + "\"" +
         (recordInput.empty() ? std::string() : ",\"uid\":\"" + esc(recordInput) + "\"") + "}", std::move(done));
   }
