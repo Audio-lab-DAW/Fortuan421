@@ -86,6 +86,24 @@ std::string NoteRec::clipFor(song::Song& s, int ti, double beat) {
   return id;
 }
 
+void NoteRec::fitClips(song::Song& s, double a, double b) {
+  for (auto& [track, id] : fClip) {
+    int t, ci;
+    if (!s.findClip(id, t, ci)) continue;
+    const song::Clip c = s.tracks[(size_t)t].clips[(size_t)ci];
+    double from = std::min(a, c.start), to = std::max(b, c.start + c.len);
+    for (auto& o : s.tracks[(size_t)t].clips) {
+      if (o.id == id) continue;
+      if (o.start + o.len <= c.start + 1e-6) from = std::max(from, o.start + o.len);
+      if (o.start >= c.start + c.len - 1e-6) to = std::min(to, o.start);
+    }
+    if (from > c.start - 1e-6 && to < c.start + c.len + 1e-6) continue;
+    joinUndo(s);
+    s.setClipEdges(id, from, to - from, false);
+    wrote(s);
+  }
+}
+
 void NoteRec::joinUndo(song::Song& s) {
   if (fMine && s.store().seq() == fSeq) { s.amendNext(); return; }
   fMine = false;
