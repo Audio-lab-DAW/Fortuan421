@@ -18,13 +18,6 @@ void ShapesView::paint(SkCanvas* c, const Ctx& x) {
   c->restore();
 }
 
-bool ShapesView::shown() const {
-  if (hidden() || !window()) return false;
-  for (const View* p = parent(); p; p = p->parent())
-    if (p->hidden()) return false;
-  return true;
-}
-
 bool ShapesView::tick(double now) {
   if (fLast >= 0) fT += std::min(now - fLast, 0.1);
   fLast = now;
