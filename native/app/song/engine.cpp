@@ -93,6 +93,35 @@ class SimEngine : public Engine {
     return true;
   }
   void loudnessReset() override { fTpMax = 0; }
+  bool spectra(std::vector<Spectrum>& out) override {  // made up: a bass hump, a mid hump and air, moving with the beat
+    out.clear();
+    if (!gSimMeters || !fPlaying || spectrumIds.empty()) return false;
+    const double t = fLast * 60.0 / fBpm;
+    int n = 0;
+    for (size_t a = 0; a <= spectrumIds.size(); ++n) {
+      size_t b = std::min(spectrumIds.find(',', a), spectrumIds.size());
+      Spectrum s;
+      s.id = spectrumIds.substr(a, b - a);
+      a = b + 1;
+      s.db.resize(Spectrum::P);
+      const double pump = 6 * std::fabs(std::sin(t * 3.1 + n));
+      for (int i = 0; i < Spectrum::P; ++i) {
+        const double u = i / double(Spectrum::P - 1), k = (u - 0.15 - 0.1 * n) / 0.09, m = (u - 0.55) / 0.2;
+        s.db[(size_t)i] = float(-62 - 40 * u + (30 - pump) * std::exp(-k * k) + (18 + pump) * std::exp(-m * m) + 2 * std::sin(i * 0.9 + t * 7) - 6 * n);
+      }
+      s.scale = 0.6f;
+      s.corr = float(0.6 + 0.35 * std::sin(t * 1.7));
+      s.frames.resize(512);
+      for (int f = 0; f < 256; ++f) {
+        const double x = std::sin(f * 0.21 + t * 40);
+        s.frames[(size_t)(2 * f)] = (int8_t)std::lround(120 * x);
+        s.frames[(size_t)(2 * f + 1)] = (int8_t)std::lround(120 * std::sin(f * 0.21 + t * 40 + 0.5 + 0.3 * std::sin(t)));
+      }
+      for (int c = 0; c < 3; ++c) { const float v = float(0.25 + 0.5 * std::fabs(std::sin(t * 5 + c * 0.1))); s.col[2 * c] = -v; s.col[2 * c + 1] = v * 0.9f; }
+      out.push_back(std::move(s));
+    }
+    return true;
+  }
   float fTpMax = 0;
   bool meters(std::vector<std::pair<std::string, Meter>>& out) override {
     if (!gSimMeters || !fPlaying) return false;

@@ -29,8 +29,10 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   grow();
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)
   // ---- body: headers | ruler + timeline
+  analysers.top = add<View>();  // docked analysers: nothing there until one is
   View* body = add<View>();
   body->row().grow();
+  analysers.left = body->add<View>();
   View* left = body->add<View>();
   fLeftV = left;
   left->width(214);
@@ -61,6 +63,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fClipsV->setHidden(true);
   fLive = body->add<LiveView>(this);
   fLive->setHidden(true);
+  analysers.right = body->add<View>();
   fPiano = add<PianoRoll>(this);
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   fWarpBar = add<WarpBar>(this);  // task WLP: the warp view's round bar under the clip
@@ -68,6 +71,13 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
   fWorkDir = (std::filesystem::temp_directory_path() / d).string();
   fStatus->setText("Sound: " + fEngine->name());
+  fOrbit = add<TempoOrbit>();  // under the Mixer
+  fOrbit->ask = [this] { fOrbit->beat(fBeat, fSong.get()); };
+  fOrbit->area = [this]() -> View* {
+    if (fMode == Mode::Clips) return fClipsV;
+    if (fMode == Mode::Live) return fLive;
+    return fTimeline;
+  };
   fMixer = add<MixerPanel>(this);  // last child: floats over the body
   fMixer->setHidden(true);
   buildBottom();  // task WLP: the transport bar and the Map (AppCore puts them under the devices dock)
@@ -292,6 +302,8 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fMixer->songChanged();
   if (fMap) fMap->songChanged();
   loud.reset();
+  fOrbit->beat(0, fSong.get());
+  analysers.songChanged();
   return true;
 }
 
@@ -442,7 +454,7 @@ void ArrangeScreen::locate(double b) {
   fTimeline->stopGlide();
   fCursor = std::max(0.0, b);
   if (playing()) fEngine->play(fCursor);
-  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); }
+  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); }
   wake();
 }
 void ArrangeScreen::setFollow(bool on, const std::string& mode) {
@@ -536,6 +548,7 @@ void ArrangeScreen::setBpm(double v) {
   }
   if (std::fabs(v - fSong->bpm) < 1e-9) return;
   fSong->setBpm(v);
+  fOrbit->beat(fBeat, fSong.get());
   songChanged(true);  // the engine takes the tempo with the scene (seamless reload while playing)
 }
 void ArrangeScreen::toggleTrack(int t, const char* key) {
@@ -554,6 +567,7 @@ bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
+  analysers.settle();
   const bool pl = fEngine->playing();
   if (fStarting) {  // the engine starts on its own thread, often after this frame (at most 5 s, then it did not start)
     if (fStartingAt < 0) fStartingAt = now;
@@ -577,6 +591,7 @@ bool ArrangeScreen::tick(double now) {
     }
     if (pl) skipStep(b); else fSkipArm = false;
     if (fFlash) flashStep(b, fSong->bpm, pl);
+    fOrbit->beat(b, fSong.get());
     fLaunch.transport = pl;
     fLaunch.update(b);
     if (fMode == Mode::Clips) fClipsV->canvas()->beatTo(b);
@@ -651,6 +666,7 @@ bool ArrangeScreen::tick(double now) {
       const song::Meter* mm = nullptr;
       if (changed) for (auto& [id, v] : m) if (id == "@master") mm = &v;
       loud.step(now, mm, pl);
+      fSpecTail = analysers.step(now, fBeat, pl);
     }
     if (changed) { ++stats.meterUpdates; fHeaders->metersChanged(old); }
     if (onMeters) onMeters(fBeat, pl, changed && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
@@ -659,7 +675,7 @@ bool ArrangeScreen::tick(double now) {
   fWasPlaying = pl;
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
-  if (pl || fStarting || wasLoading || turning || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
+  if (pl || fStarting || wasLoading || turning || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail || fSpecTail) return true;
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
