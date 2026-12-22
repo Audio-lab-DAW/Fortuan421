@@ -75,7 +75,7 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
   t->paint(c, 6, b.height() - 21);
   p.setStyle(SkPaint::kStroke_Style);
   p.setStrokeWidth(selected ? 2 : 1);
-  p.setColor(selected ? x.th.accent : withAlpha(SK_ColorBLACK, 0.5f));
+  p.setColor(selected ? x.th.accent : was ? 0xffffd166 : withAlpha(SK_ColorBLACK, 0.5f));
   c->drawRRect(rr, p);
   p.setStyle(SkPaint::kFill_Style);
   p.setColor(fD.color);
@@ -110,7 +110,7 @@ BrowserDrawer::BrowserDrawer() {
   View* spacer = bar->add<View>();
   spacer->grow(1);
   fBCards = bar->add<Button>("Cards", [this] { setCards(!fCards); });
-  bar->add<Button>("Add", [this] { if (fSel && onAdd) onAdd(*fSel); });
+  fBAdd = bar->add<Button>("Add", [this] { if (fSel && onAdd) onAdd(*fSel); });
   bar->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the browser";
   View* body = add<View>();
   body->row().grow(1).gap(8).alignItems(3);
@@ -170,6 +170,51 @@ void BrowserDrawer::setMode(bool inst) {
   rebuild();
 }
 
+void BrowserDrawer::setChanging(const std::string& was) {
+  fWas = was;
+  fBAdd->setText(was.empty() ? "Add" : "Keep");
+  fBInst->setHidden(!was.empty() && !fInst);  // it is this kind of device that is being changed
+  fBFx->setHidden(!was.empty() && fInst);
+  if (fSamples) fBSamples->setHidden(!was.empty());
+  for (auto* c : fCardsV) {
+    c->was = !was.empty() && c->def().type == was;
+    c->invalidate();
+    if (c->was) select(c);
+  }
+  info();
+  relayout();
+}
+
+void BrowserDrawer::step(int dx, int dy) {
+  auto v = visibleCards();
+  if (v.empty()) return;
+  DeviceCard *cur = nullptr, *best = nullptr;
+  for (auto* c : v) if (c->selected) cur = c;
+  if (!cur) best = v[0];
+  else {
+    const SkRect a = cur->winRect();
+    float score = 1e18f;
+    for (auto* c : v) {
+      if (c == cur) continue;
+      const SkRect r = c->winRect();
+      const float along = dx ? (r.centerX() - a.centerX()) * dx : (r.centerY() - a.centerY()) * dy;
+      const float off = std::abs(dx ? r.centerY() - a.centerY() : r.centerX() - a.centerX());
+      if (along < 4 || (dx && off > a.height() / 2)) continue;
+      if (along + off * 4 < score) { score = along + off * 4; best = c; }
+    }
+    if (!best && dx) {  // the end of a row: on to the next or the last one of the row before
+      const int i = (int)(std::find(v.begin(), v.end(), cur) - v.begin()) + dx;
+      if (i >= 0 && i < (int)v.size()) best = v[i];
+    }
+  }
+  if (!best) return;
+  select(best);
+  const SkRect r = best->winRect(), s = fScroll->winRect();
+  const float top = r.top() - fScroll->content()->winRect().top();
+  if (r.top() < s.top() || r.bottom() > s.bottom()) fScroll->scrollTo(std::max(0.f, top - 8));
+  if (changing() && onPick) onPick(best->def());
+}
+
 void BrowserDrawer::setQuery(const std::string& q) {
   fQuery = lower(q);
   rebuild();
@@ -192,6 +237,15 @@ void BrowserDrawer::select(DeviceCard* c) {
     if (k->selected != s) { k->selected = s; k->invalidate(); }
   }
   fSel = c ? &c->def() : nullptr;
+  info();
+}
+
+void BrowserDrawer::info() {
+  if (changing()) {
+    fInfo->setText((fSel ? fSel->name + " \xC2\xB7 " : std::string()) +
+                   "One click puts it on the track. Double-click or Enter keeps it. Escape brings the old one back.");
+    return;
+  }
   fInfo->setText(fSel ? fSel->name + " \xC2\xB7 " + fSel->group + (fSel->desc.empty() ? "" : " \xC2\xB7 " + fSel->desc) : "");
 }
 
@@ -223,8 +277,11 @@ void BrowserDrawer::rebuild() {
       auto* card = fGrid->add<DeviceCard>(*d, kCardW, kCardH);
       card->onClick = [this](DeviceCard* c, int clicks) {
         select(c);
-        if (clicks >= 2 && onAdd) onAdd(c->def());
+        const DeviceDef& d = c->def();
+        if (clicks >= 2) { if (onAdd) onAdd(d); }
+        else if (changing() && onPick) { focus(); onPick(d); }
       };
+      card->was = !fWas.empty() && d->type == fWas;
       fCardsV.push_back(card);
     }
   }
@@ -236,6 +293,11 @@ void BrowserDrawer::rebuild() {
 bool BrowserDrawer::key(const KeyEvent& e) {
   if (!e.down) return false;
   if (e.key == Key::Escape) { if (onClose) onClose(); return true; }
+  if (e.key == Key::Enter && fSel) { if (onAdd) onAdd(*fSel); return true; }
+  if (e.key == Key::Left) { step(-1, 0); return true; }
+  if (e.key == Key::Right) { step(1, 0); return true; }
+  if (e.key == Key::Up) { step(0, -1); return true; }
+  if (e.key == Key::Down) { step(0, 1); return true; }
   return false;
 }
 

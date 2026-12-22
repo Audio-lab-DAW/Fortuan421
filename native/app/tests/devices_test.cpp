@@ -244,16 +244,21 @@ int main(int argc, char** argv) {
         walk(k.get());
       }
     };
-    walk(p);
+    walk(p->children()[1].get());  // the body first; the rail's own twin button shows only while folded
+    { auto body = ib; walk(p->children()[0].get()); for (auto& [k, v] : body) ib[k] = v; }
     std::vector<IconButton*> icons;
     for (const char* n : {"On / off", "Modulators", "Show / hide the visual part", "Remove", "Show / hide the parameters"})
       if (ib.count(n)) icons.push_back(ib[n]);
-    check(icons.size() == 5, "comp: rail has power, show/hide visual, show/hide parameters, remove; Map on the card");
+    check(icons.size() == 5, "comp: rail has power and remove, the twin button has show/hide visual and parameters; Map on the card");
     if (icons.size() == 5) {
       SkRect rail = icons[0]->winRect();
-      check(ib["Remove"]->winRect().centerX() == rail.centerX() && ib["Show / hide the parameters"]->winRect().centerX() == rail.centerX() &&
-                rail.left() < p->picture()->winRect().left(),
+      check(ib["Remove"]->winRect().centerX() == rail.centerX() && rail.left() < p->picture()->winRect().left(),
             "comp: the rail buttons sit in one column left of the picture");
+      SkRect hv = icons[2]->winRect(), hp = icons[4]->winRect(), pw = p->picture()->winRect();
+      SkRect nx = icons[1]->parent()->parent()->winRect();  // Map > top row > the parameter card
+      check(std::fabs(hv.right() - hp.left()) < 0.6f && std::fabs(hv.right() - (pw.right() + nx.left()) / 2) < 0.6f,
+            "comp: the twin button's split is exactly on the border between picture and parameters");
+      check(hv.centerX() < pw.right() && hp.centerX() > nx.left() && hv.top() > pw.top(), "comp: one half over each side");
       r.click(mid(icons[0]));
       check(!p->state().on && last == "on", "comp: power turns it off");
       r.click(mid(icons[1]));
@@ -271,7 +276,13 @@ int main(int argc, char** argv) {
       r.click(mid(icons[2]));
       r.settle();
       check(p->folded() && p->winRect().width() < 32 && p->winRect().height() > 200, "comp: both hidden = folded to the rail with its sideways title");
-      p->setFolded(false);
+      View* railTwin = p->children()[0]->children()[2].get();
+      check(!railTwin->hidden(), "comp: the folded rail shows the twin button");
+      r.click(mid(railTwin->children()[1].get()));
+      r.settle();
+      check(!p->folded() && !p->visualShown() && p->paramsShown() && railTwin->hidden(), "comp: it brings the parameters back");
+      r.png(out + "/comp-params-only.png", SkIRect::MakeWH(1200, 260));
+      r.click(mid(icons[2]));
       r.settle();
       check(!p->folded() && p->visualShown() && p->paramsShown() && std::fabs(p->winRect().width() - w0) < 0.5f, "comp: unfold");
       // the preset wheel: scrolling over the preset name steps through the presets

@@ -176,6 +176,7 @@ public:
     void inputEnd() override { detReset(); VxkEv e{}; fillName(e); e.type = 0; e.lv = -120; vxkPush(e); }
     void setJson(const JValue& o) override {
         if (o["npvk"].t == JValue::String && o["npvk"].s.size() < 48) track_ = o["npvk"].s;   // task NP 13b: the page's track id
+        if (o["og"].t == JValue::Number) set("og", o["og"].n);   // the Gain fader
         if (!in_) return;
         const JValue& vp = o["vp"];
         if (vp.t == JValue::Array) in_->setJson(padsJson(&vp, false));

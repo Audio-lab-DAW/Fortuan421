@@ -132,6 +132,7 @@ inline double clipF(double a, const ClipP& p) {
 inline double jsSign(double x) { return x > 0 ? 1 : x < 0 ? -1 : x; }
 
 struct Clip : GridDevice {
+    bool ownGain() const override { return true; }
     cr::WaveShaper ws;
     cr::BiquadNode hp;
     std::unique_ptr<cr::DelayLine> dl[2];
@@ -206,6 +207,7 @@ private:
 };
 
 struct Drive : GridDevice {
+    bool ownGain() const override { return true; }
     cr::WaveShaper ws;
     std::unique_ptr<cr::DelayLine> dl[2];
     float gDry = 0.f, gWet = 1.f, gOg = 1.f;

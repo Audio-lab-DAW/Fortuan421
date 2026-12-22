@@ -74,6 +74,11 @@ DevicesDock::DevicesDock() {
   fHost.askName = [this](const std::string& title, const std::string& first, std::function<void(const std::string&)> done) {
     if (askName) askName(title, first, std::move(done));
   };
+  fHost.change = [this](const std::string& id) {
+    const bool same = fChg.on && fChg.id == id;
+    if (fChg.on) endChange(true);
+    if (!same) beginChange(id);
+  };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
 
   // task WLP: the web dock: no button bar, only the "Devices" drop-down at the top right (browsers, drawers, tracks)
@@ -92,7 +97,12 @@ DevicesDock::DevicesDock() {
   fBrowser = add<BrowserDrawer>();
   fBrowser->height(270);
   fBrowser->setHidden(true);
-  fBrowser->onAdd = [this](const DeviceDef& d) { addDevice(d); };
+  fBrowser->onAdd = [this](const DeviceDef& d) {
+    if (!fChg.on) { addDevice(d); return; }
+    swapDevice(d);
+    endChange(true);
+  };
+  fBrowser->onPick = [this](const DeviceDef& d) { swapDevice(d); };
   fBrowser->onClose = [this] { closeBrowser(); };
   fBrowser->onCards = [this](bool full) { fBrowser->height(full ? 560 : 270); relayout(); };
 
@@ -375,6 +385,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
 
 void DevicesDock::setTrack(int i) {
   if (i < 0 || (size_t)i >= fTracks.size()) return;
+  if (i != fTrack && fChg.on) endChange(true);
   Scope here(this, -1);
   flush();
   if (i != fTrack && !fMods->hidden()) closeModulators();
@@ -417,7 +428,77 @@ void DevicesDock::pickTrack() {
   openMenu(*window(), items, {r.left() + n.left(), r.top() + n.bottom() + 2});
 }
 
+void DevicesDock::beginChange(const std::string& id) {
+  if (fChg.on) endChange(true);
+  if (cur() < 0) return;
+  const fm::Value t = trackValue();
+  Chg c;
+  c.on = true;
+  c.track = trackId();
+  c.id = id;
+  c.inst = id == "inst";
+  if (c.inst) c.was = t.get("inst");
+  else {
+    const fm::Value F = t.get("fx");
+    for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == id) c.was = F.at(i);
+  }
+  c.type = c.now = std::string(c.was.get(c.inst ? "preset" : "type").str());
+  if (c.type.empty()) return;
+  flush();  // a dial that still moves belongs before this visit
+  openBrowser(c.inst);
+  fChg = c;
+  if (changeStep) changeStep(0);
+  fBrowser->setChanging(c.type);
+  fBrowser->focus();
+}
+
+void DevicesDock::swapDevice(const DeviceDef& d) {
+  const int at = fChg.on ? trackIndex(fChg.track) : -1;
+  if (at < 0 || d.type == fChg.now) return;
+  Scope there(this, at);  // (it may be a device in a window of its own, on another track)
+  const bool back = d.type == fChg.type;  // the old one again: as it was, with its settings
+  if (fChg.inst) {
+    fChg.now = d.type;
+    ++fChg.swaps;
+    put("inst", back ? fChg.was : newInst(d), true);
+    return;
+  }
+  const fm::Value F = trackValue().get("fx");
+  std::vector<fm::Value> xs;
+  bool found = false;
+  std::string id;
+  for (size_t i = 0; i < F.size(); ++i) {
+    fm::Value f = F.at(i);
+    if (f.get("id").str() == fChg.id) {
+      found = true;
+      const fm::Value on = f.get("on");
+      f = back ? fChg.was : fm::objWith(newFx(d, newId("fx")), fm::key("on"), on);
+      id = std::string(f.get("id").str());
+    }
+    xs.push_back(f);
+  }
+  if (!found) return;
+  fChg.id = id;
+  fChg.now = d.type;
+  ++fChg.swaps;
+  put("fx", fm::makeArr(std::move(xs)), true);
+}
+
+void DevicesDock::endChange(bool keep) {
+  if (!fChg.on) return;
+  const Chg c = fChg;
+  if (!keep || c.now == c.type) {
+    if (changeStep) { if (c.swaps) changeStep(2); }
+    else if (const DeviceDef* d = Catalog::get().find(c.type, c.inst)) swapDevice(*d);
+  } else if (changeStep) changeStep(1);
+  fChg = Chg();
+  fBrowser->setChanging("");
+  fBrowser->setHidden(true);
+  relayout();
+}
+
 void DevicesDock::openBrowser(bool inst) {
+  if (fChg.on) endChange(true);
   if (!fDrawerOn.empty()) openDrawer("");
   fBrowser->setMode(inst);
   fBrowser->setHidden(false);
@@ -439,6 +520,7 @@ void DevicesDock::closeModulators() {
 }
 
 void DevicesDock::closeBrowser() {
+  if (fChg.on) { endChange(false); return; }
   fBrowser->setHidden(true);
   relayout();
 }
@@ -688,6 +770,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   };
   h->modulators = [this, show](const std::string& id) { if (show()) fHost.modulators(id); };
   h->browse = [this, show](bool inst) { if (show()) fHost.browse(inst); };
+  h->change = [this, show](const std::string& id) { if (show()) fHost.change(id); };
   return h.get();
 }
 

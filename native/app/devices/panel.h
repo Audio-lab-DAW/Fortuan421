@@ -30,6 +30,7 @@ struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key, SkPoint at)> knobMenu;
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
   std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates
+  std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
   std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
@@ -80,7 +81,7 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool disc = false;  // task WLP: the side rail's round button face
@@ -93,6 +94,35 @@ class IconButton : public ui::View {
  private:
   Icon fIcon;
   bool fDown = false;
+};
+
+// One button in two halves: left = show / hide the picture, right = show / hide the parameters. A dimmed half is hidden.
+class TwinButton : public ui::View {
+ public:
+  static constexpr float kHalf = 23, kH = 22;
+  TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params);
+  void setShown(bool visual, bool params);
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  std::string describe() const override { return "twin button"; }
+
+ private:
+  bool fStacked;
+  IconButton *fVis, *fPar;
+};
+
+// the device's Gain at its right edge: -24 to +24 dB after the device; double-click = 0 dB, wheel = half a dB
+class GainFader : public ui::ValueView {
+ public:
+  GainFader();
+  double db() const { return fV * 48 - 24; }
+  void setDb(double db) { setValue((float)((db + 24) / 48)); }
+  bool held() const { return fDragging; }
+  std::string describe() const override { return "device gain"; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  void hoverChanged() override { invalidate(); }
+  void valueChanged() override { invalidate(); }
 };
 
 // the preset name: click = the preset menu, scroll = step through the presets
@@ -125,12 +155,14 @@ class DevicePanel : public ui::View {
   int tabCount() const { return (int)fPages.size(); }
   void setFolded(bool f);  // both halves hidden: only the side rail with the title shows
   bool folded() const { return fFolded; }
-  // task WLP: the side rail's buttons hide the picture (visual part) or the parameters; both hidden = folded
+  // the twin button (left of the presets, split in half over the border between picture and parameters) hides the
+  // picture or the parameters; both hidden = folded, with the twin button in the side rail
   void showVisual(bool on);
   void showParams(bool on);
   bool visualShown() const { return fShowVis; }
   bool paramsShown() const { return fShowPar; }
   ui::Dial* dial(const std::string& k) const;
+  GainFader* gain() const { return fGain; }  // null: a MIDI device, it has no sound of its own
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
   void updateLooks(bool moving);
   uint64_t looksAsked = 0;
@@ -162,11 +194,13 @@ class DevicePanel : public ui::View {
   DeviceState fS;
   DeviceHost* fHost;
   View *fBody = nullptr, *fTabsBar = nullptr, *fSide = nullptr;
-  IconButton *fVisBtn = nullptr, *fParBtn = nullptr;
+  TwinButton *fTwin = nullptr, *fRailTwin = nullptr;  // on the border; in the rail while folded
+  View* fTopRow = nullptr;
   bool fShowVis = true, fShowPar = true;
   void applyShown();
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
+  GainFader* fGain = nullptr;
   PictureView* fPic = nullptr;
   ui::MeterView* fMeter = nullptr;
   LiveLevels fLive;
