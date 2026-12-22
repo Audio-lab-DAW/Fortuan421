@@ -162,6 +162,7 @@ class View {
   virtual bool keyUp(const KeyEvent& e) { return false; }  // key releases go through the focus chain (keyboard piano)
   virtual bool text(const TextEvent& e) { return false; }
   virtual bool typing() const { return false; }  // letters go into it now (the keyboard piano leaves them alone)
+  virtual bool ownsSpace() const { return false; }  // Space does something of its own here instead of play and stop
   virtual bool canFocus() const { return false; }
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
@@ -263,6 +264,7 @@ class Window {
   void modifiers(uint32_t mods);  // Shift / Cmd / Alt went down or up
   Cursor cursorNow() const { return fCursor; }
   bool key(const KeyEvent& e);   // false = nobody used it (AppCore then tries its menu shortcuts)
+  bool runShortcut(const KeyEvent& e);  // only the shortcut table
   bool text(const TextEvent& e);
   void focus(View* v);
   View* focused() const { return fFocus; }

@@ -259,7 +259,10 @@ int main(int argc, char** argv) {
   click(centre(cnt));
   check(find(win.root(), "Count 1") != nullptr, "button click runs its action");
   key(Key::Space);
-  check(find(win.root(), "Count 2") != nullptr, "the clicked button has focus; Space presses it");
+  check(find(win.root(), "Count 1") != nullptr, "the clicked button has focus, but Space leaves it alone");
+  if (app.arrangement()->playing()) key(Key::Space);
+  key(Key::Enter);
+  check(find(win.root(), "Count 2") != nullptr, "Enter presses it");
   bool t0 = g.toggle->on();
   click(centre(g.toggle));
   check(g.toggle->on() != t0, "toggle switches on click");

@@ -588,7 +588,7 @@ class BigChoice : public View {
     return false;
   }
   bool key(const KeyEvent& e) override {
-    if (e.key != Key::Space && e.key != Key::Enter) return false;
+    if (e.key != Key::Enter) return false;
     fPrefs.set("export.preset", Json(fPreset));
     return true;
   }

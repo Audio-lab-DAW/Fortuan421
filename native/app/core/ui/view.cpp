@@ -1122,12 +1122,29 @@ void Window::replaceShortcuts(const std::string& owner, std::vector<Shortcut> li
   fShortcuts = std::move(out);
 }
 
+bool Window::runShortcut(const KeyEvent& e) {
+  const uint32_t mods = e.mods & (kPrimary | kShift | kAlt);
+  for (auto& s : fShortcuts)
+    if (s.key == e.key && s.mods == mods) {
+      s.run();
+      return true;
+    }
+  return false;
+}
+
 bool Window::key(const KeyEvent& e) {
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   if (!e.down) {
     for (View* v = fFocus; v; v = v->fParent)
       if (v->fEnabled && v->keyUp(e)) return true;
     return false;
+  }
+  // Space plays and stops the song wherever the focus is: a clicked button, a menu or a dialog never takes it (Enter
+  // presses the focused button). Exceptions: typing, setting a new shortcut and views with a use of their own for it.
+  if (e.key == Key::Space && !keyCapture && !(fFocus && fFocus->typing())) {
+    bool own = topLayer() && topLayer()->ownsSpace();
+    for (View* v = fFocus; v && !own; v = v->fParent) own = v->ownsSpace();
+    if (!own) return runShortcut(e);
   }
   // the top layer (an open menu or dialog) gets keys first
   if (View* t = topLayer()) {
@@ -1136,15 +1153,10 @@ bool Window::key(const KeyEvent& e) {
   }
   for (View* v = fFocus; v; v = v->fParent)
     if (v->fEnabled && v->key(e)) return true;
-  const uint32_t mods = e.mods & (kPrimary | kShift | kAlt);
   // a letter, digit, sign or space typed into a text field is text, never a shortcut (R would record, Space would play)
-  if (fFocus && fFocus->typing() && !(mods & kPrimary) &&
+  if (fFocus && fFocus->typing() && !(e.mods & kPrimary) &&
       (keyChar(e.key) || e.key == Key::Space || e.key == Key::Comma || e.key == Key::Slash || e.key == Key::Grave)) return false;
-  for (auto& s : fShortcuts)
-    if (s.key == e.key && s.mods == mods) {
-      s.run();
-      return true;
-    }
+  if (runShortcut(e)) return true;
   if (e.key == Key::Tab && !(e.mods & (kPrimary | kAlt))) {
     cycleFocus(e.mods & kShift);
     return true;

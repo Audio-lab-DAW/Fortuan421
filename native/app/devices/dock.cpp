@@ -156,15 +156,15 @@ DevicesDock::DevicesDock() {
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
 
-  // task WLP: the web dock: no button bar, only the "Devices" drop-down at the top right (browsers, drawers, tracks)
+  // task WLP: the web dock: no button bar, only the "Devices" button at the top right: a click folds the panel, a right-click has the browsers, drawers and tracks
   View* bar = add<View>();
   fBar = bar;
   bar->row().alignItems(1).justify(2).gap(6).padding(2, 12).height(26);
   fClipBtns = bar->add<View>();  // Clip | Track: only while an audio clip is selected
   fClipBtns->row().alignItems(1).gap(2);
-  fClipB = fClipBtns->add<Button>("Clip", [this] { showClip(true); });
+  fClipB = fClipBtns->add<Button>("Clip", [this] { setFolded(false); showClip(true); });
   fClipB->tip = "The selected clip's own devices";
-  fTrackB = fClipBtns->add<Button>("Track", [this] { showClip(false); });
+  fTrackB = fClipBtns->add<Button>("Track", [this] { setFolded(false); showClip(false); });
   fTrackB->tip = "The devices of the track the clip is on";
   fClipB->height(20);
   fTrackB->height(20);
@@ -175,8 +175,9 @@ DevicesDock::DevicesDock() {
   fDrawerBtns = bar->add<View>();  // stage 9b: the own drawers' buttons live in the Devices menu (kept for their state)
   fDrawerBtns->row().alignItems(1).gap(6);
   fDrawerBtns->setHidden(true);
-  fTrackBtn = bar->add<Button>("Devices  \xE2\x96\xBE", [this] { devicesMenu(); });
-  fTrackBtn->tip = "Instruments, effects, Samples, Chord sets and which track shows here";
+  fTrackBtn = bar->add<Button>("Devices  \xE2\x96\xBE", [this] { setFolded(!fFolded); });
+  fTrackBtn->onRightClick = [this] { devicesMenu(); };
+  fTrackBtn->tip = "Fold the devices away, or bring them back. Right-click: instruments, effects, Samples, Chord sets and which track shows here";
   fTrackBtn->height(22);
 
   fBrowser = add<BrowserDrawer>();
@@ -294,6 +295,21 @@ void DevicesDock::showClip(bool on) {
   fInfo->setHidden(on);
   relayout();
   invalidate();
+}
+
+void DevicesDock::setFolded(bool on) {
+  if (on == fFolded) return;
+  if (on) {  // what is open in the panel goes with it
+    if (!fDrawerOn.empty()) openDrawer("");
+    if (fChg.on) endChange(true);
+    if (!fBrowser->hidden()) closeBrowser();
+    if (!fMods->hidden()) closeModulators();
+  }
+  fFolded = on;
+  fMain->setHidden(on);
+  fTrackBtn->setText(on ? "Devices  \xE2\x96\xB4" : "Devices  \xE2\x96\xBE");
+  relayout();
+  if (window()) window()->invalidateAll();  // the arrangement takes the room, or gives it back
 }
 
 void DevicesDock::devicesMenu() {
@@ -981,7 +997,7 @@ void DevicesDock::endChange(bool keep) {
   fChg = Chg();
   fBrowser->setChanging("");
   fBrowser->setHidden(true);
-  fMain->setHidden(false);  // (Cards had taken its room)
+  fMain->setHidden(fFolded);  // (Cards had taken its room)
   relayout();
 }
 
@@ -989,6 +1005,7 @@ void DevicesDock::openBrowser(bool inst) {
   if (fChg.on) endChange(true);
   if (!fDrawerOn.empty()) openDrawer("");
   fAskDone = nullptr;
+  setFolded(false);
   if (fChosen) closeBrowser();  // another way into the browser: the waiting "+ Instrument" is dropped
   fBrowser->setHidden(false);
   fBrowser->clearSearch();
@@ -997,6 +1014,7 @@ void DevicesDock::openBrowser(bool inst) {
 }
 void DevicesDock::openModulators(const std::string& deviceId) {
   if (cur() < 0) return;
+  setFolded(false);
   fModsFor = deviceId;
   const DeviceDef* def = nullptr;
   if (DevicePanel* p = panelOf(deviceId)) def = &p->def();
@@ -1015,7 +1033,7 @@ void DevicesDock::closeBrowser() {
   fChosen = nullptr;
   fBrowser->setHidden(true);
   fBrowser->setAsk(false);
-  fMain->setHidden(false);
+  fMain->setHidden(fFolded);
   relayout();
   auto done = std::move(fAskDone);
   fAskDone = nullptr;
@@ -1238,6 +1256,7 @@ ui::View* DevicesDock::drawer(const std::string& name) const {
 }
 
 void DevicesDock::openDrawer(const std::string& name) {
+  if (!name.empty()) setFolded(false);
   bool any = false;
   for (auto& d : fDrawers) {
     bool on = d.name == name;
@@ -1252,25 +1271,25 @@ void DevicesDock::openDrawer(const std::string& name) {
 }
 
 bool DevicesDock::wantsNotes() const {
-  if (hidden() || !Heard::motion) return false;
+  if (!shows() || !Heard::motion) return false;
   for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) return true;
   return false;
 }
 
 void DevicesDock::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
-  if (hidden()) return;
+  if (!shows()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) p->heard(in, level, stopped, report);
   if (fGridWin && trackId() == fGridOn && !trackId().empty()) fGridWin->view()->heard(in, level, stopped);
 }
 
 bool DevicesDock::wantsLive() const {
-  if (hidden()) return false;
+  if (!shows()) return false;
   for (DevicePanel* p : fChain->panels()) if (p->wantsLive()) return true;
   return false;
 }
 
 void DevicesDock::setReductions(const std::function<float(const std::string&)>& dB) {
-  if (hidden()) return;
+  if (!shows()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsReduction()) p->setReduction(dB(p->state().id));
 }
 

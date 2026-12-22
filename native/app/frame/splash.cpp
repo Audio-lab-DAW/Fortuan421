@@ -136,7 +136,7 @@ bool ArtView::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool ArtView::key(const KeyEvent& e) {
-  if (!onClick || (e.key != Key::Enter && e.key != Key::Space)) return false;
+  if (!onClick || e.key != Key::Enter) return false;
   onClick();
   return true;
 }
@@ -223,6 +223,7 @@ class SplashView : public View {
     if (fPhase == 1) startOut(now());
     return true;
   }
+  bool ownsSpace() const override { return true; }  // any key ends it
   std::string describe() const override { return "Splash"; }
 
  private:

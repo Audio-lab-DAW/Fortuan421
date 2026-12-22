@@ -249,7 +249,7 @@ bool Button::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool Button::key(const KeyEvent& e) {
-  if (e.key == Key::Space || e.key == Key::Enter) {
+  if (e.key == Key::Enter) {
     if (fToggles) setOn(!fOn);
     if (onClick) onClick();
     return true;
@@ -309,7 +309,7 @@ bool Toggle::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool Toggle::key(const KeyEvent& e) {
-  if (e.key != Key::Space && e.key != Key::Enter) return false;
+  if (e.key != Key::Enter) return false;
   setOn(!fOn);
   if (onChange) onChange(fOn);
   return true;
@@ -1066,7 +1066,7 @@ class MenuView : public View {
       parentMenu->closeSub();
       return true;
     }
-    if ((e.key == Key::Enter || e.key == Key::Space) && active >= 0) { choose(rows[active]); return true; }
+    if (e.key == Key::Enter && active >= 0) { choose(rows[active]); return true; }
     if (e.key == Key::Escape) {
       Window* w = window();
       if (parentMenu) parentMenu->closeSub();

@@ -363,7 +363,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
     if (h != fHot) {
       fHot = h;
       static const char* tips[kParts] = {
-          "Pick the track whose devices show here", "Gain: the track's level before its fader (drag, double-click = 0 dB)",
+          "The track whose devices show here. Right-click: show another track's", "Gain: the track's level before its fader (drag, double-click = 0 dB)",
           "Volume (drag, double-click = 0 dB)", "Pan (drag, double-click = centre)", "Width (drag, double-click = 100 %)",
           "Volume (drag up / down)", "Mute", "Solo", "Record (Shift+R)", "Phase: flip the track's polarity",
           "Mono: width 0 %",
@@ -377,6 +377,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (fIndex < 0) return false;
   if (e.kind == PointerEvent::Down && e.button == 1 && partAt(p) == BassMono) { bassMenu(); return true; }
+  if (e.kind == PointerEvent::Down && e.button == 1 && partAt(p) == Name) { if (onPick) onPick(); return true; }
   if (e.kind == PointerEvent::Down && e.button == 0) {
     Part h = partAt(p);
     if (h == None) return false;
@@ -388,7 +389,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
       if (h == Fader || h == Readout || h == Pan || h == Gain || h == Width) { invalidate(); return true; }
     }
     switch (h) {
-      case Name: if (onPick) onPick(); return true;
+      case Name: return true;  // (its list is on the right-click)
       case Mute: if (onToggle) onToggle("mute"); return true;
       case Solo: if (onToggle) onToggle("solo"); return true;
       case Rec: if (onRecord) onRecord(); return true;
