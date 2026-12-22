@@ -750,7 +750,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   const float s = GetDpiForSystem() / 96.f;
   RECT r = {0, 0, (LONG)(1280 * s), (LONG)(800 * s)};
   AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, TRUE, 0, GetDpiForSystem());
-  ww.hwnd = CreateWindowExW(0, wc.lpszClassName, L"Fortuan Native", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+  const wchar_t* title = sizeof(FN_BUILD_NUMBER) > 1 ? L"Fortuan Native " L"" FN_DAW_VERSION L" (build " L"" FN_BUILD_NUMBER L")"
+                                                     : L"Fortuan Native " L"" FN_DAW_VERSION;
+  ww.hwnd = CreateWindowExW(0, wc.lpszClassName, title, WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                             r.right - r.left, r.bottom - r.top, nullptr, ww.menuBar, inst, nullptr);
   if (!ww.hwnd || !ww.makeSwapChain()) {
     if (!selftestWindow.empty()) {  // CI: never block on a dialog

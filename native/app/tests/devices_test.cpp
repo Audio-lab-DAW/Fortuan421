@@ -285,6 +285,28 @@ int main(int argc, char** argv) {
         r.win.scroll(se);
         r.frame();
         check(pbv && p->state().preset == d->presets[1].id, "comp: the preset wheel steps through presets (" + p->state().preset + ")");
+        // task WLP: click the preset box, then the arrow keys play the presets live (in the menu and after it closes)
+        if (pbv) {
+          r.click(mid(pbv));
+          r.settle();
+          KeyEvent ke;
+          ke.key = Key::Down;
+          r.win.key(ke);
+          r.frame();
+          const std::string a = p->state().preset;
+          check(!a.empty() && a != d->presets[1].id, "comp: Down in the open preset list plays the next preset (" + a + ")");
+          ke.key = Key::Escape;
+          while (r.win.topLayer()) r.win.key(ke);  // the group, then the list
+          r.frame();
+          ke.key = Key::Down;
+          r.win.key(ke);
+          r.frame();
+          check(p->state().preset != a, "comp: after the list closes, Down still steps the presets (" + p->state().preset + ")");
+          ke.key = Key::Up;
+          r.win.key(ke);
+          r.frame();
+          check(p->state().preset == a, "comp: Up steps back");
+        }
       }
       r.click(mid(icons[3]));
       check(removed, "comp: remove");

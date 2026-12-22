@@ -796,11 +796,16 @@ class MenuView : public View {
         if (!rows[i]->sep() && !rows[i]->item().disabled) { setActive(i, false); return; }
       }
     };
-    if (e.key == Key::Down) { step(1); return true; }
-    if (e.key == Key::Up) { step(-1); return true; }
+    if (e.key == Key::Down) { step(1); previewActive(); return true; }
+    if (e.key == Key::Up) { step(-1); previewActive(); return true; }
     if (e.key == Key::Right && active >= 0 && !rows[active]->item().kids.empty()) {
       setActive(active, true);
-      if (sub) sub->setActive(0, false);
+      if (sub) { sub->setActive(0, false); sub->previewActive(); }
+      return true;
+    }
+    // task WLP: in a live-preview list (presets), left / right inside a group jump to the previous / next group
+    if ((e.key == Key::Left || e.key == Key::Right) && parentMenu && active >= 0 && rows[active]->item().preview) {
+      parentMenu->nextGroup(e.key == Key::Right ? 1 : -1);
       return true;
     }
     if (e.key == Key::Left && parentMenu) {
@@ -815,6 +820,35 @@ class MenuView : public View {
       return true;
     }
     return true;  // a menu swallows other keys while open
+  }
+  void previewActive() {
+    if (active >= 0 && rows[active]->item().preview) rows[active]->item().preview();
+  }
+  // task WLP: the next / previous row with a submenu (a preset group): open it and hear its first entry
+  void nextGroup(int d) {
+    int n = (int)rows.size();
+    for (int k = 1; k <= n; ++k) {
+      int i = ((active < 0 ? 0 : active) + d * k + n * 4) % n;
+      if (!rows[i]->item().kids.empty()) {
+        closeSub();
+        setActive(i, true);
+        if (sub) { sub->setActive(0, false); sub->previewActive(); }
+        return;
+      }
+    }
+  }
+  // task WLP: open on the checked entry (inside its group), so the arrows start from the current preset
+  void startAtChecked() {
+    for (MenuRow* r : rows) {
+      const MenuItem& it = r->item();
+      if (it.check && it.checked) { setActive(r->index, false); return; }
+      for (size_t k = 0; k < it.kids.size(); ++k)
+        if (it.kids[k].check && it.kids[k].checked) {
+          setActive(r->index, true);
+          if (sub) sub->setActive((int)k, false);
+          return;
+        }
+    }
   }
   std::vector<MenuRow*> rows;
   MenuView *parentMenu, *sub = nullptr;
@@ -882,7 +916,14 @@ void MenuView::openSubmenu(MenuRow* r) {
 
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at) {
   w.closeLayersAbove(nullptr);
-  return w.openLayer(std::make_unique<MenuView>(std::move(items), nullptr), at);
+  bool live = false;
+  for (auto& it : items) {
+    if (it.preview) live = true;
+    for (auto& k : it.kids) if (k.preview) live = true;
+  }
+  View* v = w.openLayer(std::make_unique<MenuView>(std::move(items), nullptr), at);
+  if (live) static_cast<MenuView*>(v)->startAtChecked();
+  return v;
 }
 
 // ======================================================================= ScrollView

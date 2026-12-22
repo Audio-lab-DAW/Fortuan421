@@ -137,7 +137,10 @@ class HistoryView : public View {
   Kind kind() const { return fKind; }
   void setKind(Kind k);
   // one column: peaks 0..1 (shown on the meters' dB scale) and the line's frames (interleaved L R, scaled to their peak)
-  void push(float l, float r, const std::vector<int8_t>& scope);
+  void push(float l, float r, const std::vector<int8_t>& scope, uint8_t mark = 0);
+  // task WLP: the web Map's view switches. mark bits per column: 1 a beat, 2 a bar, 4 the sound clipped
+  enum Mark : uint8_t { kBeat = 1, kBar = 2, kClip = 4 };
+  bool showBeat = true, showBar = true, showClip = true, heat = true, hold = true;
   void clear();
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
@@ -151,7 +154,7 @@ class HistoryView : public View {
 
  private:
   static constexpr int kBands = 24;
-  struct Col { float a = 0, b = 0, c = 0; float band[kBands]; };
+  struct Col { float a = 0, b = 0, c = 0; float band[kBands]; uint8_t mark = 0; };
   void drawCol(SkCanvas* rc, const Col& col, float x0, float w, float h, const Theme& th) const;
   Kind fKind;
   std::vector<Col> fRing;  // the newest columns (ring, slot = index % size)

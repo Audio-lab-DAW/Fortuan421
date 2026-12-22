@@ -12,6 +12,8 @@
 #include "include/core/SkSurface.h"
 #include "yoga/Yoga.h"
 
+#include <unordered_set>
+
 namespace fn::ui {
 
 static YGConfigRef cfg() {
@@ -25,9 +27,21 @@ static YGConfigRef cfg() {
 
 // ======================================================================= View
 
-View::View() : fNode(YGNodeNewWithConfig(cfg())) { YGNodeSetContext(fNode, this); }
+// every live view (task WLP crash fix, build 270: a mouse-up reached a captured view that was already freed). The window
+// checks a remembered view (capture, hover, focus) against this set before it calls it.
+static std::unordered_set<const View*>& liveViews() {
+  static std::unordered_set<const View*> s;
+  return s;
+}
+bool View::alive(const View* v) { return v && liveViews().count(v); }
+
+View::View() : fNode(YGNodeNewWithConfig(cfg())) {
+  YGNodeSetContext(fNode, this);
+  liveViews().insert(this);
+}
 
 View::~View() {
+  liveViews().erase(this);
   if (fWin) fWin->forget(this);
   for (auto& k : fKids) YGNodeRemoveChild(fNode, k->fNode);
   fKids.clear();
@@ -497,7 +511,7 @@ View* Window::hitTest(SkPoint p, View** layerOut) const {
 
 void Window::setHover(View* v) {
   if (v == fHover) return;
-  View* old = fHover;
+  View* old = View::alive(fHover) ? fHover : nullptr;
   fHover = v;
   if (old) { old->fHover = false; old->hoverChanged(); }
   if (v) { v->fHover = true; v->hoverChanged(); }
@@ -532,6 +546,9 @@ void Window::pointer(const PointerEvent& in) {
     setHover(nullptr);
     return;
   }
+  if (fCapture && !View::alive(fCapture)) fCapture = nullptr;  // freed without the window hearing of it
+  if (fHover && !View::alive(fHover)) fHover = nullptr;
+  if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   if (fCapture && e.kind != PointerEvent::Down) {
     View* c = fCapture;
     c->pointer(e, c->toLocal(p));
@@ -547,7 +564,7 @@ void Window::pointer(const PointerEvent& in) {
   if (e.kind == PointerEvent::Move) {
     setHover(h);
     for (View* v = h; v; v = v->fParent)
-      if (v->fEnabled && v->pointer(e, v->toLocal(p))) break;
+      if ((v->fEnabled && v->pointer(e, v->toLocal(p))) || !View::alive(v)) break;
     return;
   }
   if (e.kind == PointerEvent::Down) {
@@ -566,11 +583,13 @@ void Window::pointer(const PointerEvent& in) {
     View* f = h;
     while (f && !(f->canFocus() && f->fEnabled)) f = f->fParent;
     if (f || !layer) focus(f);
-    for (View* v = h; v; v = v->fParent)
+    for (View* v = h; v; v = v->fParent) {
       if (v->fEnabled && v->pointer(e, v->toLocal(p))) {
-        fCapture = v;
+        fCapture = View::alive(v) ? v : nullptr;
         break;
       }
+      if (!View::alive(v)) break;  // the handler freed its own tree: stop walking up through freed parents
+    }
   }
 }
 
@@ -588,7 +607,7 @@ void Window::scroll(const ScrollEvent& in) {
 
 void Window::focus(View* v) {
   if (v == fFocus) return;
-  View* old = fFocus;
+  View* old = View::alive(fFocus) ? fFocus : nullptr;
   fFocus = v;
   if (old) { old->fFocus = false; old->focusChanged(); }
   if (v) { v->fFocus = true; v->focusChanged(); }
@@ -626,6 +645,7 @@ void Window::replaceShortcuts(const std::string& owner, std::vector<Shortcut> li
 }
 
 bool Window::key(const KeyEvent& e) {
+  if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   if (!e.down) {
     for (View* v = fFocus; v; v = v->fParent)
       if (v->fEnabled && v->keyUp(e)) return true;
@@ -656,6 +676,7 @@ bool Window::key(const KeyEvent& e) {
 }
 
 bool Window::text(const TextEvent& e) {
+  if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   for (View* v = fFocus; v; v = v->fParent)
     if (v->fEnabled && v->text(e)) return true;
   return false;

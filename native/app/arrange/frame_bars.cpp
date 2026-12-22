@@ -15,6 +15,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
 #include "include/utils/SkParsePath.h"
+#include "core/ui/materials.h"
 #include "mixer/mixer.h"
 #include "yoga/Yoga.h"
 
@@ -248,6 +249,40 @@ WebButton::WebButton(std::string text, const Icon* icon, std::function<void()> o
   outset = 0;
 }
 
+float WebButton::lampPower = 0.8f;
+
+WebButton::~WebButton() {
+  if (window() && fLamp) window()->materials().light.removeLamp(fLamp);
+}
+
+// task WLP (Ilja 22 Dec): the web app's light engine, about 20% dimmer: a button that is on is a lamp in its own colour,
+// and every button nearby catches a thin band of that light on the edge facing it. A lamp only relights the buttons in
+// its reach, and only when it turns on or off (the CPU rules: no frames while nothing changes).
+void WebButton::light(SkCanvas* c, bool on, float rad) {
+  Window* w = window();
+  if (!w || style == Lcd) return;
+  const float pw = on && lampPower > 0 ? lampPower : 0.f;
+  const SkRect r = winRect();
+  if (pw != fPower || (fLamp && w->materials().light.lamp(fLamp) &&
+                       (std::fabs(w->materials().light.lamp(fLamp)->at.x() - r.centerX()) > 0.5f ||
+                        std::fabs(w->materials().light.lamp(fLamp)->at.y() - r.centerY()) > 0.5f))) {
+    if (!fLamp && pw > 0) {
+      Lamp l;
+      l.at = {r.centerX(), r.centerY()};
+      l.color = litTop ? mix(litTop, SK_ColorWHITE, 0.8f) : SkColorSetRGB(76, 141, 255);
+      l.power = pw;
+      l.spread = 26;
+      fLamp = w->materials().light.addLamp(l);
+    } else if (fLamp) {
+      w->materials().light.move(fLamp, {r.centerX(), r.centerY()});
+      w->materials().light.setPower(fLamp, pw);
+    }
+    fPower = pw;
+  }
+  if (lampPower > 0)
+    w->materials().light.band(c, this, SkRRect::MakeRectXY(bounds(), std::max(rad, 4.f), std::max(rad, 4.f)), true, 1.2f, fLamp);
+}
+
 void WebButton::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   const bool on = onFn ? onFn() : fOn;
@@ -278,6 +313,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), std::max(rad, 4.f), std::max(rad, 4.f)), p);
   }
   if ((hot || down) && style == Seg) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 4, 4), fillP(SkColorSetARGB(down ? 28 : 16, 255, 255, 255)));
+  light(c, on, rad);
   SkColor ic = on && onInk ? onInk : ink;
   if (!enabled()) ic = withAlpha(ic, 0.4f);
   std::string t = showText ? fLabel->text() : std::string();
@@ -1003,6 +1039,18 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   auto* wv = add<MapPane>();
   fWave = wv;
   wv->grow(632);
+  View* cw = chips(wv);  // task WLP: the web's wave switches (Heat, Beat, Bars, Clip)
+  auto wset = [this] {
+    fWaveH->heat = heatWave;
+    fWaveH->showBeat = beatWave;
+    fWaveH->showBar = barsWave;
+    fWaveH->showClip = clipWave;
+    invalidate();
+  };
+  cw->add<MapToggle>("Heat", &heatWave, wset, "Heat colours: yellow and red where it gets loud (off: white)");
+  cw->add<MapToggle>("Beat", &beatWave, wset, "The beat lines");
+  cw->add<MapToggle>("Bars", &barsWave, wset, "The bar lines");
+  cw->add<MapToggle>("Clip", &clipWave, wset, "Mark where the sound clips");
   fWaveH = wv->add<HistoryView>(HistoryView::Wave, 60, 30);
   fWaveH->grow();
   fWaveH->widthPct(100);
@@ -1080,8 +1128,22 @@ void ArrMapPanel::master(const song::Meter& m) {
   if (hidden()) return;
   fL->setLevel(meterPos(m.l));
   fR->setLevel(meterPos(m.r));
-  if (m.cols.empty()) { fWaveH->push(m.l, m.r, m.scope); fSpecH->push(m.l, m.r, m.scope); }
-  else for (const song::Meter::Col& c : m.cols) { fWaveH->push(c.l, c.r, c.scope); fSpecH->push(c.l, c.r, c.scope); }
+  // task WLP: a beat or bar line where the playhead crossed one since the last columns; a clip mark over 0 dB
+  uint8_t mark = 0;
+  const double b = fS->beatNow();
+  if (fS->playing() && lastBeat >= 0 && b > lastBeat && b - lastBeat < 2) {
+    if (std::floor(b / 4) != std::floor(lastBeat / 4)) mark |= HistoryView::kBar;
+    else if (std::floor(b) != std::floor(lastBeat)) mark |= HistoryView::kBeat;
+  }
+  lastBeat = fS->playing() ? b : -1;
+  auto clip = [](float l, float r) { return std::max(l, r) >= 1.f ? (uint8_t)HistoryView::kClip : (uint8_t)0; };
+  if (m.cols.empty()) { fWaveH->push(m.l, m.r, m.scope, mark | clip(m.l, m.r)); fSpecH->push(m.l, m.r, m.scope); }
+  else
+    for (size_t i = 0; i < m.cols.size(); ++i) {
+      const song::Meter::Col& c = m.cols[i];
+      fWaveH->push(c.l, c.r, c.scope, (i == 0 ? mark : 0) | clip(c.l, c.r));
+      fSpecH->push(c.l, c.r, c.scope);
+    }
   std::vector<SkPoint> pts;
   if (m.scope.size() >= 2) {
     float k = 0.75f * std::sqrt(std::clamp(std::max(m.l, m.r), 0.f, 1.f));

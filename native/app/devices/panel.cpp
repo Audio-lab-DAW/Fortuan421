@@ -395,7 +395,8 @@ void DevicePanel::build() {
   top->add<IconButton>(IconButton::Prev, [this] { stepPreset(-1); }, "Previous preset");
   auto* pb = top->add<PresetButton>(presetText());
   pb->onStep = [this](int d) { stepPreset(d); };
-  pb->tip = "Presets (scroll to step through them)";
+  pb->onGroup = [this](int d) { stepGroup(d); };
+  pb->tip = "Presets (scroll to step through them; click, then the arrow keys play them live)";
   pb->minWidth(96);
   fPresetLabel = pb->label();
   pb->onClick = [this, pb] {
@@ -413,12 +414,14 @@ void DevicePanel::build() {
         }
       }
       ui::MenuItem m{p.name, [this, i] { applyPreset(i); }};
+      m.preview = [this, i] { applyPreset(i); };  // task WLP: the arrow keys play each preset at once
       m.check = true;
       m.checked = p.id == fS.preset;
       into->push_back(m);
     }
     if (items.empty()) items.push_back(ui::MenuItem{"No presets yet", nullptr, "", false, false, false, true});
     SkRect r = pb->winRect();
+    pb->focus();  // after the menu closes the arrow keys keep stepping through the presets
     openMenu(*window(), items, {r.left(), r.bottom() + 2});
   };
   top->add<IconButton>(IconButton::Next, [this] { stepPreset(1); }, "Next preset");
@@ -728,6 +731,29 @@ bool PresetButton::scroll(const ScrollEvent& e, SkPoint) {
     if (onStep) onStep(d);
   }
   return true;
+}
+
+bool PresetButton::key(const KeyEvent& e) {
+  if (e.mods & (kPrimary | kAlt)) return ui::Button::key(e);
+  if (e.key == Key::Down || e.key == Key::Up) { if (onStep) onStep(e.key == Key::Down ? 1 : -1); return true; }
+  if (e.key == Key::Right || e.key == Key::Left) { if (onGroup) onGroup(e.key == Key::Right ? 1 : -1); return true; }
+  return ui::Button::key(e);
+}
+
+void DevicePanel::stepGroup(int d) {
+  int n = (int)fD.presets.size();
+  if (!n) return;
+  int i = 0;
+  for (int k = 0; k < n; ++k) if (fD.presets[k].id == fS.preset) i = k;
+  const std::string cur = fD.presets[i].folder;
+  // the group starts: index of the first preset of every group, in list order
+  std::vector<int> starts;
+  for (int k = 0; k < n; ++k) if (k == 0 || fD.presets[k].folder != fD.presets[k - 1].folder) starts.push_back(k);
+  int g = 0;
+  for (int s = 0; s < (int)starts.size(); ++s) if (starts[s] <= i) g = s;
+  if (starts.size() < 2) { stepPreset(d); return; }  // one group: left / right step like up / down
+  int m = (int)starts.size();
+  applyPreset(starts[((g + d) % m + m) % m]);
 }
 
 void DevicePanel::stepPreset(int d) {

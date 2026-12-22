@@ -219,6 +219,7 @@ struct MenuItem {
   std::string shortcut;            // shown on the right ("⌘C")
   bool check = false, checked = false, danger = false, disabled = false;
   std::vector<MenuItem> kids;      // submenu
+  std::function<void()> preview;   // task WLP: arrow keys onto this row run it at once (hear presets live)
 };
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at);  // returns the menu layer
 

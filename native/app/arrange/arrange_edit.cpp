@@ -10,6 +10,7 @@
 #include <functional>
 
 #include "arrange/arrange.h"
+#include "ai/audio.h"
 #include "arrange/warp_bar.h"
 #include "arrange/draw_util.h"
 #include "mixer/mixer.h"
@@ -1478,11 +1479,15 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         return true;
       }
       if (masterRect(4).makeOutset(1, 1).contains(p.x(), p.y())) {
+        MenuItem d;
+        d.label = fS->mapRendering ? "Drawing the map…" : "Draw the whole song's map now";
+        d.disabled = fS->mapRendering;
+        d.run = [this] { fS->drawMapNow(); };
         MenuItem m;
         m.label = "Clear the map (it draws again while the song plays)";
         m.run = [this] { fS->masterMap.clear(); fS->fTimeline->invalidate(); };
         SkRect r = masterRect(4);
-        openMenu(*window(), {m}, {wr.left() + r.left(), wr.top() + r.bottom() + 2});
+        openMenu(*window(), {d, m}, {wr.left() + r.left(), wr.top() + r.bottom() + 2});
         return true;
       }
       return true;
@@ -1849,5 +1854,48 @@ bool ArrCorner::pointer(const PointerEvent& e, SkPoint p) {
   if (button(0).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setAutoZoom(!fS->autoZoom); fS->viewChanged(); invalidate(); }
   else if (button(1).makeOutset(2, 2).contains(p.x(), p.y())) { fS->setCollapsed(!fS->collapsed); invalidate(); }
   return true;
+}
+}  // namespace fn::ui
+
+namespace fn::ui {
+// task WLP: the web's whole-song loudness map without playing: 421Thalamus renders the song offline once (as an export
+// does), then each beat's cell takes the loudest sample in it, on the same 0..255 scale the playing meter fills.
+void ArrangeScreen::drawMapNow() {
+  if (!fSong || mapRendering) return;
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path dir = fs::temp_directory_path(ec) / "fortuan-map";
+  fs::create_directories(dir, ec);
+  song::Engine::BounceJob b;
+  b.rate = 48000;
+  b.scene = fSong->sceneJson(b.rate, fSong->audioDir());
+  b.out = (dir / "map.wav").string();
+  b.from = 0;
+  b.to = std::max(4.0, fSong->endBeat);
+  b.tail = 0;
+  mapRendering = true;
+  animate();  // tick() polls the engine for the answer
+  const double bpm = fSong->bpm, to = b.to;
+  const std::string out = b.out;
+  fEngine->bounce(b, dir.string(), [this, bpm, to, out](bool ok, std::string) {
+    mapRendering = false;
+    ai::Audio a;
+    std::string err;
+    if (!ok || !ai::readWav(out, a, err) || !a.frames()) return;
+    const double spb = 60.0 / std::max(1.0, bpm) * a.sr;  // samples per beat
+    const size_t cells = (size_t)std::ceil(to);
+    std::vector<uint8_t> m(cells, 0);
+    const float *L = a.L(), *R = a.R();
+    for (size_t c = 0; c < cells; ++c) {
+      size_t s0 = (size_t)(c * spb), s1 = std::min(a.frames(), (size_t)((c + 1) * spb));
+      float pk = 0;
+      for (size_t i = s0; i < s1; ++i) pk = std::max(pk, std::max(std::fabs(L[i]), std::fabs(R[i])));
+      m[c] = (uint8_t)std::clamp(std::lround(std::min(pk, 1.f) * 255), 0L, 255L);
+    }
+    masterMap = std::move(m);
+    std::error_code e2;
+    std::filesystem::remove(out, e2);
+    if (fTimeline) fTimeline->invalidate();
+  });
 }
 }  // namespace fn::ui

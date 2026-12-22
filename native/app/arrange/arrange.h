@@ -174,6 +174,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // task WLP2: the Master lane's loudness map, one cell per beat (0..255 = the master's peak, 255 = 0 dBFS and over), filled while the
   // song plays (the web's "play the song to draw its map"); masterLv = the master meter now
   std::vector<uint8_t> masterMap;
+  void drawMapNow();          // task WLP: renders the song once (421Thalamus, offline) and fills the whole Master map
+  bool mapRendering = false;
   float masterLv = 0;
   float timelineWidth() const;
   bool follow = true;          // the view follows the playhead (page by page)

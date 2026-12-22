@@ -86,6 +86,7 @@ class View {
   void setHidden(bool h);
   bool hovered() const { return fHover; }
   bool focused() const { return fFocus; }
+  static bool alive(const View* v);  // still a live view (not freed)
   bool enabled() const { return fEnabled; }
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)

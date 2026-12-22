@@ -76,6 +76,7 @@ class RowView : public View {
   RowView(const SettingRow& r, Prefs& p, std::function<void(const std::string&)> run, const std::string& tabTitle)
       : fRow(r), fPrefs(p) {
     row().alignItems(1).gap(12).padding(7, 4);
+    YGNodeStyleSetPadding(node(), YGEdgeRight, 16);  // clear of the scroll bar
     View* left = add<View>();
     left->grow().shrink(1).gap(1);
     auto* l = left->add<Label>(r.label, 3, Label::Ink);
@@ -107,12 +108,14 @@ class RowView : public View {
         fSlider->defaultValue = (float)((r.def.num() - r.lo) / (r.hi - r.lo));
         fValue = ctl->add<Label>("", 2, Label::Unit);
         fValue->mono();
-        fValue->width(64);
+        fValue->width(92);
+        fValue->lines(1);
         break;
       case SettingRow::Number:
         fNumber = ctl->add<NumberField>(r.def.num(), r.lo, r.hi, r.unit, fabs(r.step - std::round(r.step)) < 1e-9 ? 0 : 2);
         fNumber->step = r.step;
         fNumber->onChange = [this](double v) { fPrefs.set(fRow.id, Json(v)); };
+        fNumber->minWidth(84);
         break;
       case SettingRow::Text:
         fText = ctl->add<TextField>("", "default", 190.f);
@@ -142,6 +145,10 @@ class RowView : public View {
   }
   const SettingRow& setting() const { return fRow; }
   std::string describe() const override { return fRow.label; }
+  void paint(SkCanvas* c, const Ctx& x) override {  // a hairline between rows (the flat look)
+    SkRect b = bounds();
+    c->drawRect(SkRect::MakeLTRB(4, b.bottom() - 1, b.right() - 16, b.bottom()), [&] { SkPaint p; p.setColor(withAlpha(x.th.ink, 0.06f)); return p; }());
+  }
 
  private:
   void openChoices() {
@@ -255,12 +262,17 @@ class SettingsView : public Box {
       if (hits.empty()) c->add<Label>("No setting matches “" + q + "”", 2, Label::Mut);
       for (auto& h : hits) addRow(c, *h.second, h.first->title);
     }
+    YGNodeStyleSetPadding(c->node(), YGEdgeBottom, 14);
     fScroll->scrollTo(0);
     c->relayout();
   }
   void addRow(View* c, const SettingRow& r, const std::string& tabTitle) {
-    if (r.kind == SettingRow::Header) {
-      c->add<Label>(r.label, 1, Label::Mut, 600);
+    if (r.kind == SettingRow::Header) {  // a section title with room above it
+      View* h = c->add<View>();
+      h->padding(0, 4);
+      YGNodeStyleSetPadding(h->node(), YGEdgeTop, 16);
+      YGNodeStyleSetPadding(h->node(), YGEdgeBottom, 2);
+      h->add<Label>(r.label, 2, Label::Mut, 600);
       return;
     }
     RowView* rv = c->add<RowView>(r, fPrefs, fRun, tabTitle);
