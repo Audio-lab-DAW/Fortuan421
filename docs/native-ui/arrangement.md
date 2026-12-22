@@ -227,6 +227,9 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   Alt + Shift = a copy; other tracks only when every row fits), the four edges resize only the frame. Drawn straight down it
   is a cutting line. Cut, copy, paste, duplicate, delete, arrows, loop, insert / delete time and the export range use it while
   there is one. `ArrangeScreen::timeRange(a, b)` and `rangeSel()` give it to other code. The range is never saved.
+- **Linked clips** (`song/links.cpp`), as in the web app: clips with the same `link` share notes, controllers and bend range, or gain and
+  warp, and their envelopes in content time. `Song::done` calls `shareLinked` for every edit, so a new clip edit that ends with `done` is
+  shared by itself; a move, a resize or a split is not. A plain drag copy is unique, `Clip::linked` draws the chain (`linkMark`).
 - **Snap and grid** (`arrange/snap.{h,cpp}`), the web app's Grid menu: the Grid button (right-click = on / off) and a right-click on the
   ruler open it. `snapChoices()` is the one list (button, menu, Settings, `snap.next`); the setting is `arrange.snap`, `auto` by
   default (you snap to the finest lines you see). Use `snapBeat(beat, free)` for any place and `snapMove(start, delta, len, free)` for

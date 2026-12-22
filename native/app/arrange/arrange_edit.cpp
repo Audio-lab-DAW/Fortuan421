@@ -637,6 +637,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     std::string nm = k.name;
     textAt(c, x, nm, r.left() + 5, r.top() + 11.5f, 11, nameInk, false, true);
     c->restore();
+    if (k.linked) linkMark(c, std::max(r.left(), 0.f) + 5 + (r.left() >= 0 && !nm.empty() ? textW(x, nm, 11) + 6 : 0), r.top() + 2.5f, r.right() - 3);
   }
   if (lastOfChain && chainN > 1 && r.width() > 30) {
     std::string n = "×" + std::to_string(chainN);
@@ -1203,6 +1204,10 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       if (S->linkClips(fCopySrc, fCopyIds)) S->squashSince(fSteps0, "Linked copy");
       fS->edited(true);
       return true;
+    }
+    if (g == G::Move && fMoved && fCopied && !fLink) {  // a plain copy (the clips in the hand) of a linked clip is unique
+      S->endGesture();
+      if (S->unlinkClips(fCopySrc)) S->squashSince(fSteps0, "Copy clips");
     }
     if (g == G::Move && !fMoved && !(e.mods & (kShift | kPrimary))) {  // a click on a selected clip: only it
       int a, b;

@@ -16,6 +16,7 @@ inline void textAt(SkCanvas* c, const Ctx& x, const std::string& s, float px, fl
   if (bold) f.setEmbolden(true);
   c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, px, py, f, fillP(col));
 }
+void linkMark(SkCanvas* c, float x, float y, float right);  // the chain of a linked clip, 13 x 10 (link_mark.cpp); nothing when it does not fit
 inline float textW(const Ctx& x, const std::string& s, float size, bool mono = false) {
   SkFont f = mono ? x.text.mono() : x.text.ui();
   f.setSize(size);

@@ -197,6 +197,48 @@ int main(int argc, char** argv) {
     check(s.save(f, err), "the song saves " + err);
     song::Song r;
     check(r.open(f, err) && r.markers.size() == 1 && r.markers[0].name == "Drop" && names(r) == names(s) && heard(r) == heard(s), "and opens again with its sections and markers");
+    // linked clips (links.cpp)
+    {
+      song::Song q;
+      q.openValue(V, "small");
+      auto cv = [&](const std::string& id) { return q.clipValue(id); };
+      auto dots = [&](const std::string& id, const char* k) { std::string r; fm::Value p = cv(id).get("env").get(k); char b[48]; for (size_t i = 0; i < p.size(); ++i) { std::snprintf(b, sizeof b, "%g:%g ", p.at(i).get("b").num(), p.at(i).get("v").num()); r += b; } return r; };
+      const std::vector<std::string> two = q.duplicateClips({"a"});
+      check(two.size() == 1 && q.linkClips({"a"}, two) && clip(q, "a")->linked && clip(q, two[0])->linked && !clip(q, "b")->linked, "a clip and its linked copy carry the link");
+      const std::string d = two[0];
+      q.setPoints(0, "vol", "a", {{0, 0.2}, {8, 0.9}}, false, "Envelope");
+      check(dots(d, "vol") == "0:0.2 8:0.9 ", "an envelope drawn in one is in the other (" + dots(d, "vol") + ")");
+      check(q.undo() && dots(d, "vol").empty() && dots("a", "vol").empty(), "one undo step takes both back");
+      q.redo();
+      // the copy starts 4 beats into the content: its envelope keeps in step with the notes
+      q.editClip(d, "Offset", [](fm::Value& c) { c = fm::objWith(fm::objWith(c, fm::key("off"), fm::Value::num(4)), fm::key("len"), fm::Value::num(12)); return true; });
+      check(dots("a", "vol") == "0:0.2 8:0.9 ", "a resize is no edit to share");
+      q.setPoints(0, "vol", "a", {{0, 0.5}, {10, 1}}, false, "Envelope");
+      check(dots(d, "vol") == "-4:0.5 6:1 ", "a copy with an offset gets it in content time (" + dots(d, "vol") + ")");
+      q.setPoints(0, "pan", d, {{1, 0.3}}, false, "Envelope");
+      check(dots("a", "pan") == "5:0.3 ", "and the other way round (" + dots("a", "pan") + ")");
+      auto ns = q.clipNotes("a");
+      ns[0].p = 72;
+      q.setClipNotes("a", ns, true);
+      ns[0].p = 74;
+      q.setClipNotes("a", ns, true);
+      q.endGesture();
+      check(q.clipNotes(d)[0].p == 74 && eq(clip(q, d)->len, 12), "notes follow while dragging, the length stays its own");
+      check(q.unlinkClips({d}) == 1 && !clip(q, "a")->linked, "made unique: no link left to show");
+      q.setPoints(0, "vol", "a", {{0, 1}}, false, "Envelope");
+      check(dots(d, "vol") == "-4:0.5 6:1 ", "a unique clip stays as it is");
+      // audio: gain and warp
+      const std::string au = R"({"bpm":120,"tracks":[{"id":"w","name":"Vox","kind":"audio","vol":0.8,"pan":0,"clips":[{"id":"p","link":"L1","start":0,"len":8,"off":0,"buf":"x","dur":4,"gain":0},{"id":"q","link":"L1","start":8,"len":8,"off":2,"buf":"x","dur":4,"gain":0,"fi":1},{"id":"r","start":16,"len":8,"off":0,"buf":"x","dur":4,"gain":0}]}]})";
+      fm::Value AV;
+      check(fm::json::read(au, AV, perr), "an audio song reads " + perr);
+      song::Song w;
+      w.openValue(AV, "audio");
+      const std::vector<song::WarpPt> wp = {{0, 0}, {2, 5}};
+      w.setClipGain("p", -6);
+      w.setWarp("p", true, &wp, false);
+      check(eq(clip(w, "q")->gain, -6) && clip(w, "q")->warpOn && clip(w, "q")->warp.size() == 2 && eq(clip(w, "q")->fi, 1) && eq(clip(w, "q")->off, 2), "gain and warp follow, fades and offset stay its own");
+      check(eq(clip(w, "r")->gain, 0) && !clip(w, "r")->warpOn, "a clip of the same recording without the link does not");
+    }
     // scenes as a song
     double from = 0;
     song::Song k;
@@ -510,6 +552,42 @@ int main(int argc, char** argv) {
     A->key(k);
     check(!A->range.on() && A->tool == ui::ArrangeScreen::Tool::Pointer && heard(*Q) == snap0, "Escape takes it away");
     A->edited(false);
+  }
+  // a linked copy on screen, and a plain copy of it that is on its own
+  {
+    song::Song* Q = A->song();
+    const auto h0 = heard(*Q);
+    const size_t u0 = Q->history().undoSteps().size();
+    int ti = -1;
+    for (size_t i = 0; i < Q->tracks.size() && ti < 0; ++i) if (!Q->tracks[i].hidden && !Q->tracks[i].clips.empty() && Q->tracks[i].clips[0].midi) ti = (int)i;
+    const std::string id = Q->tracks[ti].clips[0].id;
+    A->view().ppb = 6;
+    A->view().x0 = std::max(0.0, Q->tracks[ti].clips[0].start - 8);
+    A->select({id}, false);
+    app.frame().cmds.run("clip.linkedDup");
+    settle();
+    shot("16-linked");
+    check(clip(*Q, id)->linked && A->selected().size() == 1 && clip(*Q, A->selected()[0])->linked, "Duplicate as linked copy: both carry the chain");
+    int a, b;
+    Q->findClip(id, a, b);
+    const SkRect r = A->timeline()->clipRect(a, b), w = A->timeline()->winRect();
+    const float px = w.left() + r.centerX(), py = w.top() + r.centerY();
+    A->select({id}, false);
+    const size_t n0 = Q->tracks[a].clips.size();
+    down(px, py, kShift);
+    move(px + 30, py, kShift);
+    move(px + 600, py, kShift);
+    up(px + 600, py, kShift);
+    settle();
+    int linked = 0;
+    for (auto& c : Q->tracks[a].clips) linked += c.linked;
+    check(Q->tracks[a].clips.size() == n0 + 1 && linked == 2, "a Shift-drag makes a plain copy: still two linked (" + std::to_string(linked) + ", " + std::to_string(Q->tracks[a].clips.size() - n0) + " more)");
+    check(Q->history().undoSteps().size() == u0 + 2, "two undo steps (" + std::to_string(Q->history().undoSteps().size() - u0) + ")");
+    Q->undo();
+    Q->undo();
+    A->edited(false);
+    check(heard(*Q) == h0, "and both can be undone");
+    A->view().x0 = 0;
   }
   // the Grid menu (snap.cpp)
   {

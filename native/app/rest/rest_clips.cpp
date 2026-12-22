@@ -548,7 +548,7 @@ void installClips(AppCore& app, Reg& C) {
     S->squashSince(before, "Duplicate as linked copy");
     a->edited(true);
     a->select(nids, false);
-    ap->ui().notify(nids.size() == 1 ? "Linked copy: an edit of the notes in one changes both" : std::to_string(nids.size()) + " linked copies", 0);
+    ap->ui().notify(nids.size() == 1 ? "Linked copy: editing the notes, gain, warp or envelopes of one changes all " + std::to_string(linkedClips(*S, nids[0]).size()) + "." : std::to_string(nids.size()) + " linked copies", 0);
   });
   C("clip.unique", "Make unique (break the link)", "Edit", "unlink unique linked", [ap] {
     song::Song* S = songOf(*ap);

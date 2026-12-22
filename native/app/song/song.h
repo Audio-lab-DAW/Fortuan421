@@ -49,6 +49,7 @@ struct Clip {
   bool warpOn = false;
   std::string warpMode;
   std::vector<WarpPt> warp;
+  bool linked = false;     // shares its content with another clip (c.link)
   bool pitchEdit = false;  // has a Pitch Editor (c.cd.pe)
 };
 
@@ -291,10 +292,11 @@ class Song {
   bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f);
   fm::Value clipValue(const std::string& clipId) const;
-  // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); notes edits reach every copy.
+  // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); edits reach every copy (links.cpp).
   // unlinkClips: the clips are unique again. One undo step each; false = nothing changed.
   bool linkClips(const std::vector<std::string>& a, const std::vector<std::string>& b);
   int unlinkClips(const std::vector<std::string>& ids);
+  void shareLinked(fm::Tx& t);  // what an edit changed in a linked clip goes into its copies (song/links.cpp)
   fm::Value trackValue(int track) const;
   static fm::Value notesValue(const std::vector<ENote>& ns, double* end = nullptr);  // sorted, rounded, as setClipNotes writes  // an empty MIDI clip; "" when the track is not an instrument
 

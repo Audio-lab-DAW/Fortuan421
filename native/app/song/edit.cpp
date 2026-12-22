@@ -138,6 +138,7 @@ fm::Tx Song::tx(const char* label, bool live) {
   return fStore.begin(label);
 }
 bool Song::done(fm::Tx& t, bool live) {
+  shareLinked(t);  // linked clips follow (song/links.cpp)
   bool ok = t.commit();
   if (live) fLive = true;
   return ok;
@@ -312,7 +313,7 @@ bool Song::glueClips(const std::vector<std::string>& ids) {
     bool midi = isMidi(pick[0]);
     double s = num(pick[0].get("start")), e = s;
     for (const Value& c : pick) e = std::max(e, num(c.get("start")) + num(c.get("len"), 4));
-    Value g = without(without(pick[0], "rg"), "rgL");
+    Value g = without(without(without(pick[0], "rg"), "rgL"), "link");  // a glued clip is its own
     if (midi) {
       std::vector<Value> notes;
       for (const Value& c : pick) {
