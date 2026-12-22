@@ -7,8 +7,8 @@
 #
 # Open the app = it follows main: a new commit is built in the background and the preview closes and opens again with it.
 # Close the app = the following stops too. Nothing runs at login. A build that fails, or a new version that does not start,
-# leaves the last working preview as it was. It waits for the release builds (GitHub runner) on this Mac, builds at background
-# priority, and does not close the preview while it plays or records.
+# leaves the last working preview as it was. It waits for the release builds (GitHub runner) on this Mac, builds on the
+# small cores while a music app is at work, and does not close the preview while it plays or records.
 # Everything is in ~/.cache/fortuan-native/preview (log: preview.log). To remove it all, delete that folder and the app, and
 # ~/Library/Application Support/Fortuan Preview.
 set -uo pipefail
@@ -93,6 +93,17 @@ setup() {
   log "setup: ready in $(( $(date +%s) - t0 )) s: $APP"
 }
 
+music() {  # a music app is at work (its processor use, not only open)
+  ps axo pcpu=,command= | awk '$1 > 12 && /\/MacOS\/(Fortuan|Bitwig|Cubase|REAPER|AudioLab)/ && !/--selftest/ {f=1} END {exit !f}'
+}
+tree() { local c; echo "$1"; for c in $(pgrep -P "$1"); do tree "$c"; done; }
+pace() {  # while music runs the build keeps to the small cores with slow disk use; else it may use what is free
+  local want=-B p; music && want=-b
+  for p in $(tree "$1"); do taskpolicy $want -p "$p" 2>/dev/null; done
+  [ "$want" = "$PACE" ] || log "building $([ $want = -b ] && echo 'slowly: a music app is at work' || echo 'at normal speed')"
+  PACE=$want
+}
+
 update() {  # 0 = STAGE is ready or nothing to do, 1 = this commit does not build, 2 = try again (no network)
   fetch || return 2
   if [ "$(trees_of)" = "$(cat "$HOME_DIR/installed-trees" 2>/dev/null)" ]; then head_of > "$HOME_DIR/installed-commit"; return 0; fi
@@ -105,9 +116,8 @@ follow() {
   echo "$1" > "$PIDFILE"
   alive "$(cat "$LOCK" 2>/dev/null)" && return 0   # the follower of the last window goes on
   echo $$ > "$LOCK"
-  # disk and processor in the background: music and release builds go first
-  taskpolicy -b -p $$ 2>/dev/null; renice -n 15 -p $$ > /dev/null 2>&1
-  local job="" want="" bad="" asked="" front="" full="" gone=0 last=0 t0=0 pid new code
+  renice -n 15 -p $$ > /dev/null 2>&1
+  local job="" want="" bad="" asked="" front="" full="" tick=0 gone=0 last=0 t0=0 pid new code
   log "following $BRANCH"
   while :; do
     pid=$(cat "$PIDFILE" 2>/dev/null)
@@ -118,12 +128,13 @@ follow() {
       fi
       gone=$((gone + 1))   # Restart Fortuan inside the app takes a few seconds
       if [ "$gone" -ge 6 ]; then
-        [ -n "$job" ] && { pkill -P "$job"; kill "$job"; } 2>/dev/null
+        [ -n "$job" ] && kill $(tree "$job") 2>/dev/null
         rm -f "$LOCK"; log "the preview was closed: stopped following"; return 0
       fi
       sleep 1; continue
     fi
-    gone=0
+    gone=0; tick=$(( (tick + 1) % 4 ))
+    [ -n "$job" ] && [ "$tick" = 0 ] && kill -0 "$job" 2>/dev/null && pace "$job"
     if [ -n "$job" ] && ! kill -0 "$job" 2>/dev/null; then
       wait "$job"; code=$?
       if [ $code = 0 ]; then
@@ -149,7 +160,7 @@ follow() {
         fi
         full=""; want="$new"; t0=$(date +%s); log "new: ${new:0:8}, building"
         update &
-        job=$!
+        job=$!; PACE=""
       fi
     fi
     sleep 1

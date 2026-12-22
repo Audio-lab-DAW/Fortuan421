@@ -87,7 +87,7 @@ shows the version, the commit and the commit's time.
 
 - While it is open, it starts the script's `follow` mode: every new commit in main that changes the app is built in the background and
   the preview closes and opens again with it. Closing the preview stops everything; nothing runs at login.
-- It waits while a release build (the GitHub runner) works on this Mac, builds at background priority, and does not restart while it
+- It waits while a release build (the GitHub runner) works on this Mac, builds slowly while a music app is at work, and does not restart while it
   plays or records. A build that fails, or a version that does not stay open, leaves the last working preview.
 - Own checkout and build: `~/.cache/fortuan-native/preview` (log `preview.log`, last build `last-build.txt`). Not a work folder: the
   checkout is reset to main.
