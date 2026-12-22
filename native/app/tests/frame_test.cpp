@@ -386,6 +386,14 @@ void testPanels(const std::string& out) {
     void jump(int s) override { jumped = s; }
   } hm;
   r.fr().history = &hm;
+  for (int dir : {-1, 1}) {  // the web app's two lists: right-click Undo, right-click Redo
+    View* v = openHistory(r.app->ui(), hm, {40, 60}, dir, [] {});
+    r.frame();
+    r.shot(dir < 0 ? "history-undo" : "history-redo");
+    r.app->ui().closeLayer(v);
+    r.frame();
+  }
+  check(agoText(2) == "now" && agoText(130) == "2 min ago" && agoText(7300) == "2 h ago", "History: how long ago");
   r.fr().cmds.run("edit.undoHistory");
   r.shot("history");
   check(r.layers() == 1, "History: the pop-up opens");

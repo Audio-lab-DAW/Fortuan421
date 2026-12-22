@@ -113,6 +113,10 @@ class MeterView : public View {
   bool hitSelf(SkPoint) const override { return false; }
   // what the pass draws, in local points (the pass maps it with the paint's matrix)
   void quads(const Theme& th, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
+  // the Mixer's fader designs: one bar's width (0 = both fill the view), segments (lit / gap height, 0 = a plain bar),
+  // and how the level colours the bar: a gradient, stepped zones, or all of it in the colour of the level now
+  enum Tint { Gradient, Steps, Whole };
+  void setLook(float bar, float segOn, float segGap, int tint);
   static float fall;     // how fast a level falls back, of the meter's height a second (0 = at once)
   static bool holdPeaks;  // the thin line at the highest level
   static double rate;  // meter frames per second (30)
@@ -120,6 +124,8 @@ class MeterView : public View {
  private:
   void take(double now);
   Kind fKind;
+  float fBar = 0, fSegOn = 0, fSegGap = 0;
+  int fTint = Gradient;
   float fPend[2] = {0, 0}, fShown[2] = {0, 0}, fPeak[2] = {0, 0};
   double fPeakT[2] = {0, 0};
   std::vector<SkPoint> fPendScope, fScope;

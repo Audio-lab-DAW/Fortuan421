@@ -14,6 +14,7 @@ namespace fn::frame {
 // ---- undo / redo history (right-click Undo or Redo opens it)
 struct HistoryEntry {
   std::string verb, name, detail;  // "Moved" "Kick" "2 clips, 1 bar later"
+  double time = 0;                 // unix seconds (0 = unknown)
 };
 class HistoryModel {
  public:
@@ -22,7 +23,9 @@ class HistoryModel {
   virtual std::vector<HistoryEntry> redoList() const = 0;  // next redo first
   virtual void jump(int steps) = 0;                        // < 0 undo that many, > 0 redo that many (one restore)
 };
-ui::View* openHistory(ui::Window& w, HistoryModel& m, SkPoint at = {40, 60});
+// dir < 0: "Undo history", > 0: "Redo history" (the web app's two lists), 0: both in one
+ui::View* openHistory(ui::Window& w, HistoryModel& m, SkPoint at = {40, 60}, int dir = 0, std::function<void()> older = {});
+std::string agoText(double seconds);  // "now", "3 min ago"
 
 // ---- Time Machine: snapshots of the project on disk (at each save and on a timer chosen by the song layer)
 struct Snapshot {

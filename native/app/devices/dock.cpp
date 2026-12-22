@@ -461,6 +461,11 @@ bool DevicesDock::wantsLive() const {
   return false;
 }
 
+void DevicesDock::showDevice(const std::string& id) {
+  flush();
+  fChain->reveal(id);
+}
+
 void DevicesDock::setLive(float l, float r, float corr, const std::vector<int8_t>* scope) {
   if (hidden()) return;
   if (l == fLastL && r == fLastR) return;  // nothing new (stopped, or the same meter frame again)

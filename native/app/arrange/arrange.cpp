@@ -160,6 +160,8 @@ void ArrangeScreen::selectTrack(int t) {
   selTrack = t;
   if (autoZoom) updateRows();
   syncLiveTracks();
+  fHeaders->invalidate();
+  if (!fMixer->hidden()) fMixer->valuesChanged();  // the selected channel's frame
   if (onSelTrack) onSelTrack(t);
 }
 
@@ -172,6 +174,16 @@ void ArrangeScreen::syncLiveTracks() {
   if (fPiano && fPiano->isOpen() && fSong->findClip(fPiano->clipId, ti, ci)) ids.push_back(fSong->tracks[ti].id);
   if (moreLive) moreLive(ids);
   fEngine->liveTracks(std::move(ids));
+}
+
+void ArrangeScreen::toggleArm(int t) {
+  if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return;
+  const std::string& id = fSong->tracks[t].id;
+  armTrack = armTrack == id ? "" : id;
+  selectTrack(t);
+  syncLiveTracks();
+  fHeaders->invalidate();
+  if (!fMixer->hidden()) fMixer->valuesChanged();
 }
 
 bool ArrangeScreen::openPianoRoll(const std::string& clipId) {

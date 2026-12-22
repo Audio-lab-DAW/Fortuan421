@@ -701,9 +701,16 @@ void ArrangeScreen::buildTopBar() {
   fRedoBtn = re;
   re->grow();
   re->ink = 0xffcfd3db;
+  // right-click: the list of steps (the web app's Undo, Redo and Time Machine buttons)
+  auto steps = [this](WebButton* b, int dir) {
+    return [this, b, dir] { SkRect r = b->winRect(); if (onHistory) onHistory({r.left(), r.bottom() + 4}, dir); };
+  };
+  un->onRightClick = steps(un, -1);
+  re->onRightClick = steps(re, 1);
   // Time Machine (lit, the page's .tmic)
   WebGroup* gm = group(32);
   auto* tm = gm->add<WebButton>("", &kTime, [this] { if (onTimeMachine) onTimeMachine(); });
+  tm->onRightClick = steps(tm, -1);
   tm->first = true;
   tm->grow();
   tm->ink = 0xffd9c6ff;

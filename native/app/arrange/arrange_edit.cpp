@@ -1664,7 +1664,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       const song::Track& T = S->tracks[ti];
       const bool grp = T.group || T.bus;
       if (buttonRect(ti, 2).makeOutset(1, 1).contains(p.x(), p.y())) {
-        if (!grp) { fS->armTrack = fS->armTrack == T.id ? "" : T.id; fS->selectTrack(ti); fS->syncLiveTracks(); invalidate(); }
+        if (!grp) fS->toggleArm(ti);
         return true;
       }
       if (buttonRect(ti, 3).makeOutset(1, 1).contains(p.x(), p.y())) {

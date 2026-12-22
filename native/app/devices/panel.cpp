@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <utility>
 
 #include "core/text.h"
 #include "devices/track_pick.h"
@@ -952,6 +953,22 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
 DevicePanel* DeviceChain::panel(const std::string& id) const {
   for (auto* p : fPanels) if (p->state().id == id) return p;
   return nullptr;
+}
+
+void DeviceChain::reveal(const std::string& id) {
+  fReveal = id;
+  fRevealOn = true;
+  wakeAt(now() + 0.03);  // after the dock has opened and laid out
+}
+
+void DeviceChain::wake(double) {
+  if (!std::exchange(fRevealOn, false)) return;
+  View* view = fRow->parent();
+  const float w = view->bounds().width(), over = std::max(0.f, fRow->frame().width() - w);
+  float x = 0;
+  if (DevicePanel* p = panel(fReveal)) x = p->frame().centerX() - w / 2;
+  view->scrollOff.fX = -std::clamp(x, 0.f, over);
+  view->invalidate();
 }
 
 void DeviceChain::setDevices(const std::vector<DeviceState>& list) {

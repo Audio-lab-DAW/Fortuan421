@@ -378,10 +378,19 @@ void MeterView::paint(SkCanvas* c, const Ctx& x) {
     ax.setStrokeWidth(1);
     c->drawLine(b.centerX(), b.top() + 3, b.centerX(), b.bottom() - 3, ax);
     c->drawLine(b.left() + 3, b.centerY(), b.right() - 3, b.centerY(), ax);
-  } else {
+  } else if (fBar <= 0) {  // a fader design draws its own wells around its groove
     c->drawRect(b, solid(mix(x.th.display, SK_ColorBLACK, 0.55f)));
   }
   if (Window* w = window()) w->materials().meters.submit(this, c);
+}
+
+void MeterView::setLook(float bar, float segOn, float segGap, int tint) {
+  if (bar == fBar && segOn == fSegOn && segGap == fSegGap && tint == fTint) return;
+  fBar = bar;
+  fSegOn = segOn;
+  fSegGap = segGap;
+  fTint = tint;
+  invalidate();
 }
 
 void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkColor>& top,
@@ -400,13 +409,36 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
   }
   const SkColor g0 = 0xff1d7a45, g1 = 0xff2fd06a, y1 = 0xfff2c94c, r1 = 0xffef4b4b;
   const int chs = fKind == StereoBar ? 2 : 1;
-  const float gap = chs == 2 ? 1 : 0, bw = (b.width() - gap) / chs;
+  const float bw = fBar > 0 && chs == 2 ? std::min(fBar, b.width() / 2) : (b.width() - (chs == 2 ? 1 : 0)) / chs;
+  const float gap = chs == 2 ? b.width() - 2 * bw : 0;
   for (int ch = 0; ch < chs; ++ch) {
     float x0 = b.left() + ch * (bw + gap), x1 = x0 + bw;
     float lv = fShown[ch], H = b.height();
     auto yAt = [&](float v) { return b.bottom() - v * H; };
     struct Seg { float a, z; SkColor ca, cz; } segs[3] = {{0, .7f, g0, g1}, {.7f, .9f, g1, y1}, {.9f, 1, y1, r1}};
-    for (auto& s : segs) {
+    if (fSegOn > 0 || fTint != Gradient) {  // a fader design of its own: segments or stepped / whole-bar colours
+      auto colAt = [&](float v) {
+        if (fTint == Steps) return v > .9f ? r1 : v > .7f ? y1 : g1;
+        for (auto& s : segs) if (v <= s.z) return mix(s.cz, s.ca, (v - s.a) / (s.z - s.a));
+        return r1;
+      };
+      auto put = [&](float a, float z, SkColor k) {
+        rs.push_back(SkRect::MakeLTRB(x0, yAt(z), x1, yAt(a)));
+        top.push_back(k);
+        bot.push_back(k);
+      };
+      if (fSegOn > 0) {
+        const float step = fSegOn + fSegGap;
+        for (float y = 0; y < lv * H; y += step) {
+          const float a = y / H, z = std::min((y + fSegOn) / H, lv);
+          put(a, z, colAt(fTint == Whole ? lv : (a + z) / 2));
+        }
+      } else if (fTint == Whole) {
+        if (lv > 0) put(0, lv, colAt(lv));
+      } else {
+        for (auto& s : segs) if (lv > s.a) put(s.a, std::min(lv, s.z), colAt((s.a + s.z) / 2));
+      }
+    } else for (auto& s : segs) {
       if (lv <= s.a) break;
       float z = std::min(lv, s.z);
       SkColor cz = mix(s.cz, s.ca, (z - s.a) / (s.z - s.a));

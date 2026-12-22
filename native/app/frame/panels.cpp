@@ -60,27 +60,46 @@ class PanelBox : public Box {
 
 // ---- history
 
-View* openHistory(Window& w, HistoryModel& m, SkPoint at) {
+std::string agoText(double s) {
+  if (s < 5) return "now";
+  if (s < 60) return std::to_string((int)s) + " s ago";
+  if (s < 3600) return std::to_string((int)(s / 60)) + " min ago";
+  if (s < 86400) return std::to_string((int)(s / 3600)) + " h ago";
+  return std::to_string((int)(s / 86400)) + " d ago";
+}
+
+View* openHistory(Window& w, HistoryModel& m, SkPoint at, int dir, std::function<void()> older) {
   auto box = std::make_unique<PanelBox>(380);
   PanelBox* b = box.get();
-  b->add<Label>("History", 3, Label::Ink, 600);
+  std::vector<HistoryEntry> redo, undo;
+  if (dir >= 0) redo = m.redoList();
+  if (dir <= 0) undo = m.undoList();
+  const size_t n = redo.size() + undo.size();
+  View* top = b->add<View>();
+  top->row().alignItems(1);
+  top->add<Label>(dir < 0 ? "Undo history" : dir > 0 ? "Redo history" : "History", 3, Label::Ink, 600);
+  top->add<View>()->grow();
+  top->add<Label>(std::to_string(n) + (n == 1 ? " step" : " steps"), 1, Label::Mut);
   ScrollView* sv = b->add<ScrollView>();
   sv->height(300);
   View* c = sv->content();
   c->gap(1);
-  auto redo = m.redoList(), undo = m.undoList();
   Window* win = &w;
-  for (int i = (int)redo.size() - 1; i >= 0; --i) {  // furthest redo on top, so time runs downwards… up to now
-    int steps = i + 1;
-    auto* r = c->add<ListRow>(redo[i].verb, redo[i].name, redo[i].detail, [&m, win, b, steps](int) { win->closeLayer(b); m.jump(steps); });
-    r->dim(true);
-  }
-  c->add<Label>(redo.empty() && undo.empty() ? "Nothing to undo yet" : "— now —", 1, Label::Accent, 600)->center();
-  for (size_t i = 0; i < undo.size(); ++i) {
-    int steps = -(int)(i + 1);
-    auto* r = c->add<ListRow>(undo[i].verb, undo[i].name, undo[i].detail, [&m, win, b, steps](int) { win->closeLayer(b); m.jump(steps); });
-    if (i == 0) r->setCurrent(true);
-  }
+  const double t = (double)std::time(nullptr);
+  auto entry = [&](const HistoryEntry& e, int steps) {
+    const std::string when = e.time > 0 ? agoText(t - e.time) : "";
+    auto* r = c->add<ListRow>(e.verb, e.name + (e.detail.empty() ? "" : (e.name.empty() ? "" : " · ") + e.detail), when,
+                              [&m, win, b, steps](int) { win->closeLayer(b); m.jump(steps); });
+    r->tip = std::string(steps < 0 ? "Undo " : "Redo ") + std::to_string(std::abs(steps)) + (std::abs(steps) == 1 ? " step" : " steps");
+    return r;
+  };
+  if (dir == 0)
+    for (int i = (int)redo.size() - 1; i >= 0; --i) entry(redo[i], i + 1)->dim(true);  // furthest redo on top: time runs down
+  c->add<Label>(n ? "— now —" : dir > 0 ? "Nothing to redo" : "Nothing to undo yet", 1, Label::Accent, 600)->center();
+  if (dir > 0)
+    for (size_t i = 0; i < redo.size(); ++i) entry(redo[i], (int)i + 1);
+  for (size_t i = 0; i < undo.size(); ++i) entry(undo[i], -(int)(i + 1))->setCurrent(dir == 0 && i == 0);
+  if (older && dir <= 0) b->add<Button>("Older steps are in the Time Machine", [win, b, older] { win->closeLayer(b); older(); });
   return w.openLayer(std::move(box), at, false, true);
 }
 

@@ -159,6 +159,7 @@ void AppFrame::registerCommands() {
         if (openProject) openProject(p[0]);
       });
     }, Key::O, kPrimary);
+  C("mixer.customise", "Customise the Mixer's channels…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }, "mixer"); }, Key::Unknown, 0, "mixer channel strip hide show slot fader");
   C("app.settings", "Settings…", "File", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }); }, Key::Comma, kPrimary, "preferences options");
   C("app.palette", "Command palette…", "View", [this] { openPalette(fWin, cmds); }, Key::K, kPrimary, "search find run");
   C("app.about", "About Fortuan", "Help", [this] {

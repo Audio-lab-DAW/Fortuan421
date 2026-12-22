@@ -68,7 +68,7 @@ void backup(const std::string& path, int keep) {
 void AppCore::sendListen() {
   auto& p = fFrame->prefs;
   auto b = [](bool v) { return v ? "true" : "false"; };
-  std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(p.flag("audio.monoCheck")) + ",\"swap\":" + b(p.flag("audio.swapLR"));
+  std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(p.flag("audio.monoCheck")) + ",\"swap\":" + b(p.flag("audio.swapLR")) + ",\"dim\":" + b(fDim);
   if (p.flag("audio.limiter")) l += ",\"ceil\":-0.3";
   fArr->engine().send(l + "}", nullptr);
 }
@@ -120,6 +120,7 @@ void AppCore::wireSettings() {
     o.compact = p.flag("mixer.compact");
     o.stripW = (float)p.number("mixer.stripPx");
     o.masterW = (float)p.number("mixer.masterPx");
+    o.fader = std::atoi(p.text("mixer.fader").c_str());
     o.sendPre = p.text("mixer.sendMode") == "pre";
     const std::string f = p.text("mixer.meterBallistics");
     ui::MeterView::fall = f == "slow" ? 0.7f : f == "normal" ? 2.f : 0.f;
@@ -135,6 +136,7 @@ void AppCore::wireSettings() {
     p.set("mixer.showSends", frame::Json(o.sends));
     p.set("mixer.showOut", frame::Json(o.out));
     p.set("mixer.picture", frame::Json(std::to_string(o.picture ? o.pic + 1 : 0)));
+    p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
     p.set("mixer.levelWells", frame::Json(o.meters));
     p.set("mixer.compact", frame::Json(o.compact));
     p.set("mixer.stripPx", frame::Json((double)o.stripW));

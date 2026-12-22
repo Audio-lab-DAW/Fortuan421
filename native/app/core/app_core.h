@@ -109,6 +109,7 @@ class AppCore {
   double fAutosaveT = -1, fSnapT = -1;
   uint64_t fAutosaveSeq = 0, fSnapSeq = 0;
   std::string fListenMode = "stereo";
+  bool fDim = false;  // the Mixer's Dim: speakers 15 dB down, until the app closes
   ui::View* fQuitAsk = nullptr;
   Host& fHost;
   TextKit fText;

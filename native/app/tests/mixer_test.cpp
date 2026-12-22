@@ -564,6 +564,209 @@ int main(int argc, char** argv) {
     check(M->strips().size() == n0, "Touch: the strips stay while writing");
     A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
   }
+  // the web Mixer's ways of working: click, double-click, drag and right-click on the channels
+  {
+    if (A->playing()) { app.key({true, false, Key::Space, 0}); settle(0.2); }
+    M->stripsArea()->scrollOff = {0, 0};
+    settle(0.1);
+    auto st = [&](int i) { return M->strips()[(size_t)i]; };
+    auto closeMenus = [&] { while (app.ui().topLayer()) { app.key({true, false, Key::Escape, 0}); frame(); } settle(0.05); };
+    auto pickItem = [&](const std::string& label) {  // clicks a row of the open menu
+      ui::View* top = app.ui().topLayer();
+      ui::View* hit = nullptr;
+      std::function<void(ui::View*)> walk = [&](ui::View* v) {
+        if (v->describe().find(label) != std::string::npos && !v->winRect().isEmpty() && v->children().empty()) hit = v;
+        for (auto& k : v->children()) walk(k.get());
+      };
+      if (top) walk(top);
+      if (!hit) return false;
+      const SkRect r = hit->winRect();
+      click(r.centerX(), r.centerY());
+      settle(0.1);
+      return true;
+    };
+    SkPoint p = at(st(2), st(2)->nameRect());
+    click(p.x(), p.y());
+    check(A->selTrack == 2, "a click on a channel's name selects its track");
+    shot("mixer-selected");
+    p = at(st(1), st(1)->fxRect(0));
+    click(p.x(), p.y());
+    check(A->selTrack == 1 && !app.ui().topLayer(), "a click on an effect selects its track and opens no menu");
+    app.showDevices(false);
+    settle(0.2);
+    p = at(st(2), st(2)->fxRect(1));
+    click(p.x(), p.y(), 1);
+    click(p.x(), p.y(), 2);
+    settle(0.4);
+    check(A->selTrack == 2 && app.devicesDock() && !app.devicesDock()->hidden(), "a double-click on an effect opens its track's devices");
+
+    // drag an effect to another channel, then copy one with Alt
+    const size_t a0 = S->tracks[2].fx.size(), b0 = S->tracks[1].fx.size();
+    const std::string moved = S->tracks[2].fx[1].id;
+    SkPoint q = at(st(1), st(1)->fxRect(0));
+    q.fY -= 7;
+    app.pointer({PointerEvent::Move, p.x(), p.y()});
+    app.pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+    for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, p.x() + (q.x() - p.x()) * i / 8, p.y() + (q.y() - p.y()) * i / 8, 0, 1, 0}); frame(); }
+    check(M->fxDragging(), "dragging an effect shows where it lands");
+    shot("mixer-effect-drag");
+    app.pointer({PointerEvent::Up, q.x(), q.y(), 0, 1, 0});
+    settle(0.2);
+    check(S->tracks[2].fx.size() == a0 - 1 && S->tracks[1].fx.size() == b0 + 1 && S->tracks[1].fx[0].id == moved, "it moves to the other channel, in front of the first effect");
+    S->undo();
+    M->songChanged();
+    settle(0.1);
+    check(S->tracks[2].fx.size() == a0 && S->tracks[1].fx.size() == b0, "one undo brings it back");
+    app.pointer({PointerEvent::Move, p.x(), p.y()});
+    app.pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, kAlt});
+    for (int i = 1; i <= 8; ++i) app.pointer({PointerEvent::Move, p.x() + (q.x() - p.x()) * i / 8, p.y() + (q.y() - p.y()) * i / 8, 0, 1, kAlt});
+    app.pointer({PointerEvent::Up, q.x(), q.y(), 0, 1, kAlt});
+    settle(0.2);
+    check(S->tracks[2].fx.size() == a0 && S->tracks[1].fx.size() == b0 + 1 && S->tracks[1].fx[0].id != moved && S->tracks[1].fx[0].type == S->tracks[2].fx[1].type, "Alt and drag copies it, with an id of its own");
+    S->undo();
+    M->songChanged();
+    settle(0.1);
+
+    // the menus
+    p = at(st(2), st(2)->fxRect(1));
+    click(p.x(), p.y(), 1, 1);
+    check(pickItem("Copy device"), "the effect's menu has Copy device");
+    closeMenus();
+    p = at(st(1), st(1)->fxRect(0));
+    click(p.x(), p.y(), 1, 1);
+    check(pickItem("Paste after this") && S->tracks[1].fx.size() == b0 + 1 && S->tracks[1].fx[1].type == S->tracks[2].fx[1].type, "Paste after this puts it behind the effect");
+    closeMenus();
+    click(p.x(), p.y(), 1, 1);
+    check(pickItem("Duplicate") && S->tracks[1].fx.size() == b0 + 2 && S->tracks[1].fx[1].type == S->tracks[1].fx[0].type, "Duplicate");
+    closeMenus();
+    S->undo(); S->undo();
+    M->songChanged();
+    settle(0.1);
+    check(S->tracks[1].fx.size() == b0, "undo takes both away");
+    p = at(st(2), st(2)->nameRect());
+    click(p.x(), p.y(), 1, 1);
+    check(app.ui().topLayer() && A->selTrack == 2, "a right-click on a channel opens the track's menu");
+    shot("mixer-track-menu");
+    closeMenus();
+
+    // the output: tracks too, no loops, a new group, a new return with a send
+    p = at(st(2), st(2)->outRect());
+    click(p.x(), p.y());
+    shot("mixer-output-menu");
+    const size_t n0 = S->tracks.size();
+    check(pickItem("New reverb return"), "the output menu makes a new reverb return");
+    settle(0.2);
+    check(S->tracks.size() == n0 + 1 && S->tracks.back().kind == "return" && S->tracks.back().fx.size() == 1 && S->tracks[2].sends.size() >= 1, "it is there, with its effect, and the track sends to it");
+    app.showDevices(false);
+    settle(0.2);
+    M->setPanelHeight(600);
+    settle(0.1);
+    check(M->strips().size() == S->tracks.size() && st(2)->sendRect(0).height() > 0 && st(2)->sendRect(0).width() > 10, "the Mixer shows it, with the send on the channel");
+    shot("mixer-new-return");
+    M->setPanelHeight(420);
+    const std::string ret = S->tracks.back().id;
+    S->removeSend(2, ret);
+    bool still = false;
+    for (auto& [k, v] : S->tracks[2].sends) still |= k == ret;
+    check(!still, "Remove send");
+    S->undo(); S->undo();
+    A->edited(true);
+    settle(0.2);
+    check(S->tracks.size() == n0, "undo takes the return away");
+    S->setOut(1, S->tracks[2].id);
+    check(S->outLoops(2, S->tracks[1].id) && !S->outLoops(1, S->tracks[2].id), "an output that would make a loop is seen");
+    S->undo();
+    check(S->groupTrack(2) && S->tracks[2].kind == "group" && S->tracks[3].grp == S->tracks[2].id, "Put in a new group");
+    S->undo();
+    A->edited(true);
+    settle(0.2);
+
+    // fold a group from its channel, record arm, and the row follows a drag on empty space
+    p = at(st(0), st(0)->foldRect());
+    const bool was = S->tracks[0].fold;
+    click(p.x(), p.y());
+    settle(0.2);
+    check(S->tracks[0].fold != was && st(1)->hidden() == !was, "the triangle on a group's channel folds it");
+    shot("mixer-folded");
+    p = at(st(0), st(0)->foldRect());
+    click(p.x(), p.y());
+    settle(0.2);
+    check(S->tracks[0].fold == was && !st(1)->hidden(), "and opens it again");
+    {  // A/B on the Master: the mix you leave keeps its settings
+      auto press = [&](ui::MixerStrip::Part q) {
+        SkPoint z = at(M->master(), M->master()->toolRect(q));
+        click(z.x(), z.y());
+        settle(0.1);
+      };
+      const float h0 = M->panelHeight();
+      M->setPanelHeight(420);
+      settle(0.1);
+      if (M->master()->toolRect(ui::MixerStrip::MixA).isEmpty()) check(false, "the Master shows A, B, copy and Loss");
+      const double v0 = S->tracks[1].vol;
+      press(ui::MixerStrip::MixB);
+      S->setTrackNum(1, "vol", v0 / 2);
+      M->commit(false);
+      press(ui::MixerStrip::MixA);
+      check(M->mixAB() == 0 && std::fabs(S->tracks[1].vol - v0) < 1e-6, "Mix A comes back as it was");
+      press(ui::MixerStrip::MixB);
+      check(M->mixAB() == 1 && std::fabs(S->tracks[1].vol - v0 / 2) < 1e-6, "and Mix B keeps its own");
+      shot("mixer-ab");
+      press(ui::MixerStrip::MixA);
+      M->setPanelHeight(h0);
+      settle(0.1);
+    }
+    {  // the fader designs: right-click a fader, 22 of them, the levels stay beside or behind the cap
+      const SkRect f0 = st(1)->faderRect();
+      const double g0 = S->tracks[1].vol;
+      auto items = M->faderItems();
+      check(items.size() == 22 && items[6].checked && items[0].label == "Classic" && items[21].label == "Flat bars 2", "22 fader designs in the old order, Flat bars in use");
+      bool inside = true;
+      for (int n = 1; n <= 22; ++n) {
+        M->faderItems()[n - 1].run();
+        for (int k : {4, 5}) st(k)->meterView()->setLevel(0.93f, 0.6f);
+        settle(0.05);
+        const SkRect cap = st(1)->capRect(), lv = st(1)->meterView()->frame();
+        inside = inside && M->opts.fader == n && cap.left() >= 0 && lv.right() <= st(1)->stripW() && lv.width() > 5;
+        shot("fader-" + std::to_string(n));
+      }
+      check(inside, "every design fits the channel");
+      M->faderItems()[6].run();
+      settle(0.05);
+      check(st(1)->faderRect() == f0 && S->tracks[1].vol == g0, "Flat bars again: as before");
+      SkPoint q = at(st(1), st(1)->faderRect());
+      click(q.x(), q.y(), 1, 1);
+      settle(0.2);
+      check(app.ui().topLayer() != nullptr, "right-click a fader opens the designs");
+      shot("fader-menu");
+      app.ui().closeLayersAbove(nullptr);
+      settle(0.1);
+    }
+    check(!st(1)->armRect().isEmpty() && st(0)->armRect().isEmpty(), "tracks have a record button, groups have none");
+    p = at(st(1), st(1)->armRect());
+    click(p.x(), p.y());
+    check(A->armTrack == S->tracks[1].id, "it arms the track");
+    click(p.x(), p.y());
+    check(A->armTrack.empty(), "and disarms it");
+    p = at(st(4), st(4)->nameRect());
+    drag(p.x(), p.y(), p.x() - 160, p.y());
+    check(M->stripsArea()->scrollOff.x() < -140, "dragging a channel's empty part scrolls the row");
+    M->stripsArea()->scrollOff = {0, 0};
+    settle(0.1);
+    if (!M->master()->toolRect(ui::MixerStrip::Mono).isEmpty()) {
+      p = at(M->master(), M->master()->toolRect(ui::MixerStrip::Mono));
+      click(p.x(), p.y());
+      const bool m1 = M->checkOn(ui::MixerStrip::Mono);
+      p = at(M->master(), M->master()->toolRect(ui::MixerStrip::Swap));
+      click(p.x(), p.y());
+      check(m1 && !M->checkOn(ui::MixerStrip::Mono) && M->checkOn(ui::MixerStrip::Swap), "Mono and L/R on the Master, one at a time");
+      p = at(M->master(), M->master()->toolRect(ui::MixerStrip::Dim));
+      click(p.x(), p.y());
+      check(M->checkOn(ui::MixerStrip::Dim), "Dim");
+      shot("mixer-master-checks");
+      click(p.x(), p.y());
+      M->toggleCheck(ui::MixerStrip::Swap);
+    } else check(false, "Mono, Dim and L/R fit on the Master");
+  }
   // Shift+M (the page's key) opens and closes the Mixer too
   app.key({true, false, Key::M, kShift});
   frame();

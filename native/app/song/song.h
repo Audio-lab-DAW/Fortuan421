@@ -277,6 +277,14 @@ class Song {
   void addFx(int track, const std::string& type, const std::vector<std::pair<std::string, double>>& defaults, int at = -1);
   void removeFx(int track, int slot);
   void moveFx(int track, int from, int to);
+  fm::Value fxValue(int track, int slot) const;                 // an effect with all its settings (null = none there)
+  void insertFx(int track, const fm::Value& fx, int at = -1);   // a copy of it, with ids of its own
+  void moveFxTo(int track, int slot, int toTrack, int at, bool copy);  // onto another track, or a copy: one undo step
+  void removeSend(int track, const std::string& ret);
+  // a new return track at the end with one effect; `from` (>= 0) sends to it at 50%. Returns its index.
+  int addReturn(const std::string& fxType, const std::vector<std::pair<std::string, double>>& defaults, int from);
+  bool outLoops(int track, const std::string& out) const;       // `out` already plays into this track
+  bool groupTrack(int track);                                   // puts one track (a group with its tracks) into a new group
   void setVcas(fm::Value list);                                 // S.vca = [{id,n,db,mute}]
   void setTrackVca(int track, const std::string& vca);          // "" = none
   void setSongKey(const char* key, fm::Value v);                // any top-level key (S.snaps, S.hg...)
