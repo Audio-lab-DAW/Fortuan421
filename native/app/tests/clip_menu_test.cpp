@@ -487,6 +487,61 @@ void testAudio(Rig& R) {
   R.wait();
   R.settle();
   check(S->tracks[0].clips.size() == 1, "Glue");
+  // the one Bounce command, Glue and Paste as audio by their keys
+  auto wait = [&] { R.wait(); R.settle(); };
+  auto steps = [&] { return S->history().undoSteps().size(); };
+  R.fresh();
+  R.A->select({"c1", "c3"}, false);
+  R.app->key({true, false, Key::J, kPrimary});
+  wait();
+  check(S->tracks[0].clips.size() == 1 && std::fabs(S->tracks[0].clips[0].len - 12) < .01, "⌘J glues two recordings with whatever is between them");
+  R.fresh();
+  R.A->select({"c1", "c2", "m1"}, false);
+  { const size_t n = steps();
+    R.app->key({true, false, Key::B, kPrimary});
+    wait(); wait(); wait();
+    check(S->tracks.size() == 6 && S->tracks[1].name == "Beat (bounced)" && S->tracks[3].name == "Tune (bounced)" && S->tracks[5].name == "Pluck (bounced)", "⌘B bounces the picked clips of three tracks, each onto a new track below its own");
+    check(R.clip("c1")->mute && R.clip("c2")->mute && R.clip("m1")->mute && !R.clip("c3")->mute, "the originals are muted, the others play on");
+    check(R.A->selected().size() == 3 && steps() == n + 1, "the new clips are selected, one undo step");
+    if (gEngine && S->tracks.size() == 6) check(peak(S, S->tracks[5].clips[0].buf) > .01, "the MIDI clip is heard in its bounce");
+    S->undo(); R.A->edited(true); R.settle();
+    check(S->tracks.size() == 3 && !R.clip("c1")->mute, "undo takes it all back"); }
+  R.fresh();
+  R.A->select({"m1"}, false);
+  R.A->copySelection(false);
+  R.A->selectTrack(1);
+  R.A->locate(24);
+  { const size_t n = S->tracks[1].clips.size();
+    R.menu("c2");  // a clip of the track it goes on
+    check(R.findTop("Paste as audio"), "the clip menu has Paste as audio at its end");
+    R.shot("menu_paste_audio");
+    R.click("Paste as audio");
+    wait();
+    check(S->tracks.size() == 3 && S->tracks[1].clips.size() == n + 1 && !R.clip("m1")->mute, "Paste as audio: the copied notes land as audio on the selected audio track");
+    bool at = false;
+    for (auto& c : S->tracks[1].clips) at = at || (std::fabs(c.start - 24) < 1e-6 && !c.midi && c.len > 3.9);
+    check(at, "at the playhead, at least as long as the notes"); }
+  R.fresh();
+  R.A->select({}, false);
+  R.A->selectTrack(0);
+  R.app->key({true, false, Key::B, kPrimary});
+  wait();
+  R.until([&] { return S->tracks.size() == 4; }, 20);
+  check(S->tracks.size() == 4 && S->tracks[1].name == "Beat (bounced)" && S->tracks[0].mute, "⌘B with no clip picked bounces the selected track");
+  R.fresh();
+  { std::string g;
+    S->groupTracks({0, 1}, &g);
+    R.A->edited(true); R.settle();
+    R.A->select({}, false);
+    R.A->selectTrack(S->trackIndex(g));
+    const size_t n = S->tracks.size();
+    R.app->key({true, false, Key::B, kPrimary});
+    wait();
+    R.until([&] { return S->tracks.size() == n + 1; }, 20);
+    int made = -1;
+    for (int t = 0; t < (int)S->tracks.size(); ++t) if (S->tracks[t].name.find("(bounced)") != std::string::npos) made = t;
+    check(made > S->trackIndex(g) && S->tracks[S->trackIndex(g)].mute && S->tracks[made].clips.size() == 1, "a group is bounced to one clip on a track below it, and muted");
+    if (gEngine && made >= 0) check(peak(S, S->tracks[made].clips[0].buf) > .05, "with its tracks' sound"); }
   R.fresh();
   R.run("c4", "Chords from this clip → chord lane");
   R.until([&] { return S->value().get("chords").size() > 0; }, 10);

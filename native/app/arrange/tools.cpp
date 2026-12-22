@@ -122,7 +122,10 @@ bool ArrangeScreen::glueNext(int track, const std::string& id) {
 }
 bool ArrangeScreen::glueIds(const std::vector<std::string>& ids) {
   if (fSong->glueClips(ids)) { edited(); return true; }
-  if (window()) window()->notify("Only MIDI clips, or audio pieces of one recording laid end to end, can be glued", 1);
+  bool audio = true;
+  for (auto& id : ids) { int t, i; audio = audio && fSong->findClip(id, t, i) && !fSong->tracks[t].clips[i].midi; }
+  if (audio && glueAudio && glueAudio(ids)) return true;  // other recordings, or gaps between them: rendered into one clip
+  if (window()) window()->notify("Pick two or more clips of the same kind on one track to glue them", 1);
   return false;
 }
 

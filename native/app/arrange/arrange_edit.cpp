@@ -392,8 +392,7 @@ void ArrangeScreen::splitAtPlayhead() {
 }
 void ArrangeScreen::glueSelection() {
   if (!fSong || sel.size() < 2) return;
-  if (fSong->glueClips(selected())) { edited(); }
-  else if (window()) window()->notify("Only MIDI clips, or audio pieces of one recording laid end to end, can be glued", 1);
+  glueIds(selected());
 }
 void ArrangeScreen::copySelection(bool cut) {
   if (rangeCopy(cut)) { fTimeline->hand().dropClipboard(); return; }

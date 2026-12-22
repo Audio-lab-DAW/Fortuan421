@@ -12,6 +12,7 @@
 #include "arrange/arrange.h"
 #include "clipfx/panel.h"
 #include "clipfx/tools.h"
+#include "cmds/track_menu.h"
 #include "edits.h"
 #include "frame/frame.h"
 #include "json.h"
@@ -439,6 +440,7 @@ void renderPart(AppCore& app, const song::Song::BouncePart& part, double from, d
   j.to = to;
   j.tail = tail;
   j.rate = 48000;
+  if (part.tracks.size() == 1) j.autoList = cmds::recordingAuto(*S, S->trackIndex(part.tracks[0]), part.fx);  // knobs of its effects that move
   const double keep = (to - from) * 60 / S->bpm;
   AppCore* ap = &app;
   bouncePending(app, 1);
@@ -461,8 +463,14 @@ void renderPart(AppCore& app, const song::Song::BouncePart& part, double from, d
 bool placeAudio(AppCore& app, const files::Pcm& a, const Placed& p, const char* label) {
   song::Song* S = songOf(app);
   if (!S || !a.frames()) return false;
-  std::string err;
-  const std::string buf = S->addAudio(a.L, a.R, a.sr, err);
+  std::string err, buf;
+  float top = 0;
+  for (auto* c : {&a.L, &a.R}) for (float v : *c) top = std::max(top, std::fabs(v));
+  if (top > 1) {  // the song file keeps 24 bits up to full scale: louder goes in lower, with the clip's gain up
+    std::vector<float> L = a.L, R = a.R;
+    for (auto* c : {&L, &R}) for (float& v : *c) v /= top;
+    buf = S->addAudio(L, R, a.sr, err);
+  } else buf = S->addAudio(a.L, a.R, a.sr, err);
   if (buf.empty()) { app.ui().notify("Could not add the audio: " + err, 3); return false; }
   const double secs = a.frames() / a.sr;
   fm::ObjBuilder c;
@@ -474,6 +482,7 @@ bool placeAudio(AppCore& app, const files::Pcm& a, const Placed& p, const char* 
   c.set(fm::key("off"), Value::num(0));
   c.set(fm::key("buf"), Value::str(buf));
   c.set(fm::key("dur"), Value::num(secs));
+  if (top > 1) c.set(fm::key("gain"), Value::num(20 * std::log10((double)top)));
   fm::Tx tx = S->store().begin(label);
   const Value T = tx.root().get("tracks");
   std::vector<Value> ts;
@@ -521,77 +530,6 @@ bool placeAudio(AppCore& app, const files::Pcm& a, const Placed& p, const char* 
   if (!tx.commit()) return false;
   app.arrangement()->edited(true);
   app.arrangement()->select({cid}, false);
-  return true;
-}
-
-namespace {
-struct Span { std::string track, name, clipName; double a = 1e300, b = -1e300; std::vector<std::string> ids; };
-Span spanOf(const song::Song& S, const std::vector<std::string>& ids) {  // the picked audio clips of the first clip's track
-  Span s;
-  for (auto& id : ids) {
-    int t, c;
-    if (!S.findClip(id, t, c) || S.tracks[t].clips[c].midi || (!s.track.empty() && s.track != S.tracks[t].id)) continue;
-    const song::Clip& k = S.tracks[t].clips[c];
-    s.track = S.tracks[t].id;
-    s.name = S.tracks[t].name;
-    if (k.start < s.a) s.clipName = k.name.empty() ? s.name : k.name;
-    s.a = std::min(s.a, k.start);
-    s.b = std::max(s.b, k.start + k.len);
-    s.ids.push_back(id);
-  }
-  return s;
-}
-}  // namespace
-
-bool bounceInPlace(AppCore& app, const std::vector<std::string>& ids) {
-  song::Song* S = songOf(app);
-  if (!S) return false;
-  const Span s = spanOf(*S, ids);
-  if (s.ids.empty()) return false;
-  double tail = 1;  // echoes and reverbs ring on
-  const Value F = S->trackValue(S->trackIndex(s.track)).get("fx");
-  for (size_t i = 0; i < F.size(); ++i) {
-    const std::string ty = txt(F.at(i).get("type"));
-    for (const char* k : {"reverb", "hall", "conv", "blur", "clouds", "bhole", "delay", "echo", "dly"}) if (ty.find(k) != std::string::npos) tail = 6;
-  }
-  song::Song::BouncePart part;
-  part.tracks = {s.track};
-  part.clips = s.ids;
-  part.level = false;
-  AppCore* ap = &app;
-  app.ui().notify("Bouncing…", 0);
-  renderPart(app, part, s.a, s.b, tail, [ap, s](files::Pcm a) {
-    Placed p;
-    p.name = s.clipName + " bounce";
-    p.src = s.track;
-    p.trackName = s.name + " (bounced)";
-    p.at = s.a;
-    p.keepLevel = true;
-    p.mute = s.ids;
-    if (placeAudio(*ap, a, p, "Bounce in place")) ap->ui().notify("Bounced with the track's devices onto \"" + p.trackName + "\". The original is muted.", 1);
-  });
-  return true;
-}
-
-bool consolidateClips(AppCore& app, const std::vector<std::string>& ids) {
-  song::Song* S = songOf(app);
-  if (!S) return false;
-  const Span s = spanOf(*S, ids);
-  if (s.ids.size() < 2) { app.ui().notify("Select two or more audio clips on one track to consolidate", 0); return false; }
-  song::Song::BouncePart part;
-  part.tracks = {s.track};
-  part.clips = s.ids;
-  part.fx = false;
-  AppCore* ap = &app;
-  renderPart(app, part, s.a, s.b, 0, [ap, s](files::Pcm a) {
-    Placed p;
-    p.name = s.clipName + " (consolidated)";
-    p.src = p.dst = s.track;
-    p.at = s.a;
-    p.len = s.b - s.a;
-    p.remove = s.ids;
-    if (placeAudio(*ap, a, p, "Consolidate")) ap->ui().notify("Consolidated " + std::to_string(s.ids.size()) + " clips into one", 1);
-  });
   return true;
 }
 
@@ -926,6 +864,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   own.erase(std::remove_if(own.begin(), own.end(), [](auto& k) { return k.label == "-"; }), own.end());
   if (!own.empty()) m.sep();
   for (auto& k : own) m.items.push_back(k);
+  m.add("Paste as audio", [ap] { pasteAsAudio(*ap); }, "The copied clips as they sound, with their track's instrument and effects", "⇧⌘V").disabled = A->clipboard().empty();
   return m.items;
 }
 }  // namespace

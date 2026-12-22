@@ -71,6 +71,7 @@ void installFair(AppCore& app, Reg& C);   // fair.cpp: a bypass with the level m
 void installMix(AppCore& app, Reg& C);    // mixcheck.cpp: the Mix check window (task W1-E)
 void installInstWindows(AppCore& app);    // inst_windows.cpp
 void installRacks(AppCore& app, Reg& C);
+void installBounce(AppCore& app, Reg& C);  // bounce.cpp
 void installPitch(AppCore& app, Reg& C);
 void installSync(AppCore& app, Reg& C);
 void installRecComputer(AppCore& app, Reg& C);   // rec_computer.cpp (task NGP8)   // midi_sync.cpp: MIDI clock and time code (task NGP8)  // pitch_tool.cpp: the Pitch tool and its render stage (task NGP8)  // racks.cpp: Rack chains, macros, saved racks (task NGP8)

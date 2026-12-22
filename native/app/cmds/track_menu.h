@@ -20,6 +20,8 @@ bool freezeAsk(AppCore& app, const std::vector<int>& tracks);
 bool freezeTracks(AppCore& app, const std::vector<int>& tracks, song::Song::Render mode);
 bool unfreezeTracks(AppCore& app, const std::vector<int>& tracks);
 bool bounceTrack(AppCore& app, int track);  // to a new audio track under it; the original is muted
+// a track's automation for a recording of it: its fader, pan and sends stay with the live track; fxToo false = its effects too
+std::string recordingAuto(const song::Song& S, int track, bool fxToo);
 bool freezing();                            // a recording for one of these is being made
 // the track's notes as a MIDI file; "" = a file dialog asks where
 bool exportTrackMidi(AppCore& app, int track, const std::string& path = "");

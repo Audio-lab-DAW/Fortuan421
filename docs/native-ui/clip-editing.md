@@ -113,3 +113,10 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - Every change goes through `writeSp`: `setSp` (one undo step), then `heard`, which has the clip rendered again. `editorSongChanged`
   brings an undo into the open window.
 - `notesHook()` is what the Notes button opens (the clip's Pitch Editor); the button is off while nothing is set.
+
+## Bounce (1.817)
+
+- `rest/bounce.cpp` holds Bounce in place, Consolidate, Glue on audio (`ArrangeScreen::glueAudio`) and Paste as audio. Each renders the picked clips track by track (`renderPart`), then lays everything down as one undo step (`placeAudio`). When one render fails, nothing changes.
+- `edit.bounce` (Cmd+B in the arrangement) picks for you: one MIDI clip opens the Bounce to audio window, other clips are bounced in place, no clip picked bounces the selected track or group (`cmds::bounceTrack`).
+- `renderPart` plays the automation of the track's effects (`cmds::recordingAuto`), as a track bounce does. Audio louder than full scale is stored lower, with the clip's gain up.
+- Paste as audio needs the copied clips to be in the song still: after Cut it says so.
