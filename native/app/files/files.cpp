@@ -523,6 +523,7 @@ void FileServices::registerCommands() {
   C("file.exportStems", "Export stems…", "File", [this] { openExport(true); }, Key::Unknown, 0, "bounce render tracks separately");
   if (fArr) fArr->importAudioAt = [this](int track, double beat) {  // a double-click on an empty audio track
     fHost.openFileDialog([this, track, beat](std::vector<std::string> paths) {
+      if (addAudio) { addAudio(std::move(paths), track, beat); return; }
       int n = 0;
       std::string err;
       for (auto& p : paths) if (placeAudioAt(p, track, beat, err)) ++n;
@@ -627,22 +628,29 @@ bool FileServices::placeAudio(const std::string& path, std::string& err) {
 
 bool FileServices::placeAudioAt(const std::string& path, int track, double beat, std::string& err) {
   if (!fArr || !fArr->song()) { err = "no song is open"; return false; }
-  song::Song& s = *fArr->song();
   Pcm p;
-  if (!loadForSong(path, p, err)) return false;
+  return loadForSong(path, p, err) && !placePcm(p, fs::path(path).stem().string(), track, beat, err).empty();
+}
+
+bool FileServices::readForSong(const std::string& path, Pcm& p, std::string& err) { return loadForSong(path, p, err); }
+
+std::string FileServices::placePcm(const Pcm& p, const std::string& name, int track, double beat, std::string& err) {
+  if (!fArr || !fArr->song()) { err = "no song is open"; return ""; }
+  song::Song& s = *fArr->song();
   std::string buf = s.addAudio(p.L, p.R, p.sr, err);
-  if (buf.empty()) return false;
+  if (buf.empty()) return "";
   int t = -1;
-  std::string id = s.addAudioClip(track, buf, beat, fs::path(path).stem().string(), &t);
-  if (id.empty()) { err = "the clip could not be added"; return false; }
+  std::string id = s.addAudioClip(track, buf, beat, name, &t);
+  if (id.empty()) { err = "the clip could not be added"; return ""; }
   fArr->selTrack = t;
   fArr->edited(true);
-  return true;
+  return id;
 }
 
 void FileServices::importAudio() {
   if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
   fHost.openFileDialog([this](std::vector<std::string> paths) {
+    if (addAudio) { addAudio(std::move(paths), fArr->selTrack, fArr->cursor()); return; }
     int n = 0;
     std::string err;
     for (auto& p : paths) if (placeAudio(p, err)) ++n;

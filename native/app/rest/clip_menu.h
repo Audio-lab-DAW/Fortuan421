@@ -39,6 +39,8 @@ bool consolidateClips(AppCore& app, const std::vector<std::string>& ids);  // on
 // ---- windows
 void openMidiBounce(AppCore& app, const std::string& clipId);
 void openAudioToMidi(AppCore& app, const std::string& clipId);
+// asks what to do with each file (add, stems, notes, tempo), then places them one after the other; track -1 = a new one
+void addAudioFiles(AppCore& app, std::vector<std::string> paths, int track, double beat);
 void openSlicer(AppCore& app, const std::string& clipId);
 
 void openWarp(AppCore& app, const std::string& id);  // warp on when it was off, and the warp view inside the clip

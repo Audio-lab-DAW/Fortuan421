@@ -200,6 +200,10 @@ int main(int argc, char** argv) {
         midiwin::Hub::DropSpot d = h.dropAt(SkPoint::Make(x, y));
         const size_t before = S->tracks[target].clips.size(), nt = S->tracks.size();
         app->filesDropped({toneA, toneB}, x * z, y * z);
+        settle(0.2);
+        check(app->ui().focused() && app->ui().focused()->describe() == "Add audio", "dropped audio files ask what to do with them");
+        app->ui().key({true, false, Key::Enter, 0});  // Continue: as audio, the other file too
+        settle(0.2);
         S = A->song();
         double first = -1, second = -1;
         for (auto& c : S->tracks[target].clips) {

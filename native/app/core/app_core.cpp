@@ -17,6 +17,7 @@
 #include "devices/catalog.h"
 #include "clips/clips.h"
 #include "cmds/more_commands.h"
+#include "rest/clip_menu.h"
 #include "rest/rest.h"
 #include "lessons/lessons.h"
 #include "workshop/workshop.h"
@@ -331,6 +332,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
                       "Samples: your folders, Find similar, Fits this song");
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
+  fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states
   fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
@@ -784,27 +786,29 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   for (const std::string& p : paths)
     if (openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }
   if (!fArr->hidden() && fArr->song()) {  // stage 16: audio files dropped on the arrangement go in at the playhead
-    int n = 0;
-    std::string err;
-    // task NGP2: on the track row and the snapped beat under the pointer (the Capture drop's spot), else at the playhead
+    // on the track row and the snapped beat under the pointer (task NGP2), below the last track on a new one, else at the playhead
+    const SkPoint at = SkPoint::Make(x / fUi.zoom(), y / fUi.zoom());  // window points, as pointer events
+    int track = fArr->selTrack;
+    double beat = fArr->cursor();
     midiwin::Hub::DropSpot d;
-    if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()));  // window points, as pointer events
-    double at = d.ok ? d.beat : fArr->cursor();
-    for (const std::string& p : paths) {
-      bool ok = d.ok ? fFiles2->placeAudioAt(p, d.track, at, err) : fFiles2->placeAudio(p, err);
-      if (!ok) continue;
-      ++n;
-      if (d.ok && fArr->song()) {  // the next file of the same drop goes after this one, on the same track
-        song::Song* S = fArr->song();
-        if (fArr->selTrack >= 0 && fArr->selTrack < (int)S->tracks.size()) {
-          d.track = fArr->selTrack;
-          double next = at;
-          for (auto& c : S->tracks[d.track].clips) if (std::fabs(c.start - at) < 1e-9) next = std::max(next, c.start + c.len);
-          at = next;
-        }
-      }
+    if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(at);
+    ui::ArrTimeline* tl = fArr->timeline();
+    if (d.ok) { track = d.track; beat = d.beat; }
+    else if (tl && !tl->hidden() && tl->winRect().contains(at.x(), at.y())) {
+      const auto& V = fArr->view();
+      track = -1;
+      beat = V.x0 + (at.x() - tl->winRect().left()) / V.ppb;
+      if (const double q = fArr->snapStep(); q > 0) beat = std::round(beat / q) * q;
+      beat = std::max(0.0, beat);
     }
-    if (n) { fUi.notify("Placed " + std::to_string(n) + " audio file" + (n == 1 ? "" : "s"), 1); return; }
+    std::vector<std::string> audio;
+    for (const std::string& p : paths) {
+      std::string low = p;
+      for (char& c : low) c = (char)std::tolower((unsigned char)c);
+      for (const std::string e : {".wav", ".wave", ".flac", ".mp3", ".aif", ".aiff", ".m4a", ".ogg"})
+        if (low.size() > e.size() && low.compare(low.size() - e.size(), e.size(), e) == 0) { audio.push_back(p); break; }
+    }
+    if (!audio.empty()) { rest::addAudioFiles(*this, std::move(audio), track, beat); return; }
   }
   if (!paths.empty()) fFrame->session.addRecent(paths[0]);
   std::string s = "Dropped " + std::to_string(paths.size()) + " file(s): ";
