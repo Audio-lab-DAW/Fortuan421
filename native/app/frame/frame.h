@@ -63,6 +63,7 @@ class AppFrame {
   std::function<std::string()> snapshotProject;                 // the project as bytes for the Time Machine ("" = none open)
   std::function<void(const std::string& data, const std::string& label)> restoreProject;
   HistoryModel* history = nullptr;
+  std::function<double()> engineLoad;   // the sound engine's load in %, as the CPU meter shows it (-1 or unset = no engine)
   std::function<std::vector<std::string>()> engineLines;        // report lines from the engine (CPU, heaviest tracks)
   std::function<std::vector<BenchStep>()> benchmarkSteps;       // set by the screens that exist
   ui::Window& window() { return fWin; }

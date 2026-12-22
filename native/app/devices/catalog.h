@@ -69,6 +69,7 @@ enum class Family {
 struct DeviceDef {
   std::string type, name, group, desc;
   bool inst = false, midi = false;
+  bool offered = true;            // false: no menu, browser or command offers it (silentEffect); a song that holds it still opens
   SkColor color = 0xff8a93a6;
   Family family = Family::Modulation;
   std::vector<ParamDef> params;
@@ -88,7 +89,7 @@ class Catalog {
   const DeviceDef* find(const std::string& type, bool inst) const { return inst ? this->inst(type) : fx(type); }
   const std::vector<DeviceDef>& effects() const { return fFx; }
   const std::vector<DeviceDef>& instruments() const { return fInst; }
-  // the browser's groups in page order with their colours
+  // the browser's groups in page order with their colours (offered devices only)
   struct Group { std::string name; SkColor color; std::vector<const DeviceDef*> items; };
   std::vector<Group> groups(bool inst) const;
   std::string pageVersion;
@@ -96,6 +97,10 @@ class Catalog {
  private:
   std::vector<DeviceDef> fFx, fInst;
 };
+
+// effects 421Thalamus has no processor for: the slot would pass the sound through unchanged, so nothing offers them. Take a
+// type off this list when its processor lands in engine/core/devices.cpp (devices_test compares the two).
+bool silentEffect(const std::string& type);
 
 Family familyOf(const std::string& type, const std::string& group, bool inst);
 const char* familyName(Family f);

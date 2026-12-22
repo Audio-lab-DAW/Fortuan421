@@ -248,6 +248,9 @@ int main(int argc, char** argv) {
   std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (!tile && k->tip == "Compressor") tile = k.get(); find(k.get()); } };
   if (M->lastLayer) find(M->lastLayer);
   check(tile != nullptr, "the grid has a Compressor tile");
+  bool silent = false;
+  for (auto& [cat, types] : ui::fxCategories()) for (auto& t : types) silent |= t == "sdly" || t == "rmat" || t == "fila" || t == "cortex";
+  check(!silent && ui::fxInfo("sdly"), "the grid leaves out effects that do nothing; a slot that holds one keeps its name");
   int loads1 = (int)A->stats.loads;
   if (tile) { SkRect tr = tile->winRect(); click(tr.centerX(), tr.centerY()); }
   settle(0.3);

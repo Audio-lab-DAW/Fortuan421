@@ -269,6 +269,17 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     d.id = id; d.title = title; d.group = "Help"; d.run = std::move(run); d.keywords = kw;
     fFrame->cmds.add(std::move(d));
   };
+  if (auto* cpu = fArr->cpuMeter()) {
+    cpu->read = [this] { return fArr->engine().engineLoad(); };
+    cpu->playing = [this] { return fArr->playing(); };
+    fFrame->engineLoad = [cpu] { return cpu->value(); };
+  }
+  fFrame->engineLines = [this]() -> std::vector<std::string> {
+    if (!fArr->engine().hasSound()) return {};
+    char b[64];
+    std::snprintf(b, sizeof b, "Late buffers     %6lld", fArr->engine().dropouts());
+    return {b};
+  };
   std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
   if (const frame::CommandDef* d = fFrame->cmds.find("help.benchmark")) frameBench = d->run;
   B("help.benchmark", "Run the benchmark (B1: Light, Normal, Heavy)…", [this, frameBench] {
@@ -361,12 +372,7 @@ void AppCore::frameDone(const FrameTiming& t) {
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
   fFrame->frameDone(t, fUi.stats().dirtyShare);
-  // task WLP: the bottom bar's CPU number (the CPU box's load: drawing time per frame budget), at most once a second
-  if (fUi.now() - fCpuT >= 1.0 || fCpuT < 0) {
-    fCpuT = fUi.now();
-    const double hz = fHost.displayHz() > 0 ? fHost.displayHz() : 60;
-    fArr->setCpu(frame::cpuNumbers(fFrame->perf, hz, 2).load);
-  }
+  if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
   fB1->frame(t, fUi.stats().dirtyShare);
 }
 AppCore::~AppCore() {
