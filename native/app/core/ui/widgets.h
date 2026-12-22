@@ -119,6 +119,7 @@ class ValueView : public View {
   float defaultValue = 0.5f;
   float fine = 0.1f;                                   // Shift = fine drag
   std::function<void(float)> onChange;
+  std::function<void()> onDone;                        // a slider drag (or its double-click reset) ended
   std::function<std::string(float)> format;            // "−6.0 dB"; unit after the last space is drawn amber
   std::function<void()> onLook;                        // the value's look changed (a dial screen relights its walls)
   bool canFocus() const override { return true; }
@@ -201,6 +202,7 @@ class NumberField : public View {
   void focusChanged() override;
   bool editing() const { return fEditing; }
   std::string describe() const override { return "number"; }
+  bool typing() const override { return fEditing; }
   void themeChanged() override { fP.reset(); }
 
  private:
@@ -235,6 +237,7 @@ class TextField : public View {
   size_t anchor() const { return fAnchor; }
   const std::string& composing() const { return fComp; }
   std::string selected() const;
+  bool typing() const override { return true; }
   std::string describe() const override { return fPlaceholder; }  // the field's name for tests and screen readers
 
  private:

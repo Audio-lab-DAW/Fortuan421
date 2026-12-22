@@ -197,17 +197,17 @@ void needSong(AppCore& app) { app.ui().notify("Open a song first", 0); }
 
 }  // namespace
 
-int addInstrumentTrack(AppCore& app, const std::string& type) {
-  const dev::DeviceDef* d = dev::Catalog::get().inst(type);
-  return d ? addInstrumentTrack(app, type, dev::newInst(*d)) : -1;
-}
-
-int addInstrumentTrack(AppCore& app, const std::string& type, const Value& inst) {
+int addInstrumentTrack(AppCore& app, const std::string& type, const char* label, const std::function<void(Value&)>& more) {
   const dev::DeviceDef* d = dev::Catalog::get().inst(type);
   if (!d || !songOf(app)) return -1;
   Value t = trackShell("inst", d->name, "#7a8bff");
-  t = fm::objWith(t, fm::key("inst"), inst);
-  return insertTrack(app, t, app.arrangement()->selTrack, "Add an instrument track");
+  t = fm::objWith(t, fm::key("inst"), dev::newInst(*d));
+  if (more) more(t);
+  return insertTrack(app, t, app.arrangement()->selTrack, label);
+}
+
+int addInstrumentTrack(AppCore& app, const std::string& type, const Value& inst) {
+  return addInstrumentTrack(app, type, "Add an instrument track", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), inst); });
 }
 
 bool addEffect(AppCore& app, int track, const std::string& type) {
@@ -685,21 +685,9 @@ void installMoreCommands(AppCore& app) {
       for (auto& id : a->selected()) if (a->openPianoRoll(id)) return;
       a->window()->notify("Select a MIDI clip", 0);
     }));
-  C("view.keyboard", "Keyboard piano on / off", "View", "keyboard piano qwerty", [A] {
-      ui::PianoRoll* pr = A->pianoRoll();
-      if (!pr || !pr->isOpen()) { A->window()->notify("Open a MIDI clip in the piano roll first", 0); return; }
-      pr->keysOn = !pr->keysOn;
-      pr->invalidate();
-      pr->settingsChanged();
-    }, [A] { return A->pianoRoll() && A->pianoRoll()->keysOn; });
-  auto chordRow = [A](bool force) {
-    return [A, force] {
-      A->chordRowOn = force ? true : !A->chordRowOn;
-      A->updateChordRow();
-    };
-  };
-  C("view.chordLane", "Chord lane on the timeline (show / hide)", "View", "chord lane", chordRow(false), [A] { return A->chordRowOn; });
-  C("chord.track", "Chord track and progressions…", "View", "chord track progression", chordRow(true));
+  C("view.keyboard", "Keyboard piano on / off", "View", "keyboard piano qwerty keys pads play", [ap] { ap->keyPiano()->toggle(); }, [ap] { return ap->keyPiano()->on; });
+  C("view.chordLane", "Chord lane on the timeline (show / hide)", "View", "chord lane", [A] { A->pianoRoll()->showChordRow(A->chordRow->hidden()); }, [A] { return !A->chordRow->hidden(); });
+  C("chord.track", "Chord track and progressions…", "View", "chord track progression", [A] { A->pianoRoll()->openChords(); });
 
   // ---- the clip launcher (stage 11)
   C("ses.panel", "Clip launcher (clip slots and scenes)…", "View", "clip launcher session scenes", S([](ui::ArrangeScreen* a, song::Song*) {

@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "song/engine.h"
+#include "pianoroll/sing.h"
 #include "plugins/plugins.h"
 #include "song/song.h"
 
@@ -181,6 +182,50 @@ int main(int argc, char** argv) {
     }
   }
   need(warped == 1 || audio == 0, "an audio clip was warped");
+#if defined(__linux__)
+  // task NTE: the Sing window's microphone. The null device's input plays an A (440 Hz): heard, in blocks with the song's beat
+  {
+    setenv("AL_NULL_INPUT_TONE", "440", 1);
+    std::vector<float> x;
+    std::vector<fn::song::Engine::HearBlock> b;
+    auto hear = [&](bool on) {
+      bool said = false, good = false;
+      e->hear(on, "", [&](bool o, std::string) { said = true; good = o; });
+      for (int i = 0; i < 100 && !said; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+      return good;
+    };
+    need(hear(true), "the microphone opens");
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    double rate = e->hearTake(x, b);
+    need(rate == 48000 && x.size() > 4000 && !b.empty() && b.back().beat != b.back().beat, "it is heard while the song stands still, without a beat");
+    e->play(8);
+    const auto p0 = std::chrono::steady_clock::now();
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    x.clear(); b.clear();
+    e->hearTake(x, b);
+    const double now = 8 + std::chrono::duration<double>(std::chrono::steady_clock::now() - p0).count() * s.bpm / 60;
+    size_t n = 0;
+    for (auto& k : b) n += (size_t)k.frames;
+    need(n == x.size() && b.back().beat > 8 && std::fabs(b.back().beat - now) < 0.6, "while it plays each block carries the song's beat");
+    if (n != x.size() || !(std::fabs(b.back().beat - now) < 0.6)) std::fprintf(stderr, "hear: beat %.3f, expected about %.3f\n", b.back().beat, now);
+    fn::pr::Sing v;
+    int heard = -1;
+    v.onSound = [&](int p, float, bool on) { if (on) heard = p; };
+    v.start(rate);
+    size_t at = 0;
+    for (auto& k : b) { v.feed(x.data() + at, k.frames, k.beat); at += (size_t)k.frames; }
+    need(heard == 69, "Sing hears the A");
+    e->stop();
+    hear(false);
+    x.clear(); b.clear();
+    e->hearTake(x, b);
+    x.clear();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    e->hearTake(x, b);
+    need(x.empty(), "and it closes again");
+    unsetenv("AL_NULL_INPUT_TONE");
+  }
+#endif
   std::printf("{\"ok\":%s,\"why\":\"%s\",\"engine\":\"%s\",\"beat\":%.3f,\"expected\":%.3f,\"meterLines\":%d,\"tracksMetered\":%d,"
               "\"loudest\":%.4f,\"cpu\":%.1f,\"audioFiles\":%d,\"warpRenderMs\":%.0f,\"load\":%s}\n",
               why.empty() ? "true" : "false", why.c_str(), e->name().c_str(), beat, want, meterLines, known, loudest, cpu, audio, warpMs,

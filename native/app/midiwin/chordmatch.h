@@ -116,6 +116,19 @@ struct PadNote {
 };
 PadNote melodyPad(const ChordSet& s, const Chord& harm, int x, int y, int pushOct = 2);
 
+// the chord two or more notes make (the page's cmbDetect), with its octave and inversion; false = no chord
+bool detectChord(const std::vector<int>& notes, Chord* out);
+// the notes held together last, from any keyboard: the chord "Use what I just played" takes (the page's cmbSeen)
+class PlayedChord {
+ public:
+  void on(int p) { fDown.insert(p); if (fDown.size() >= 2) last.assign(fDown.begin(), fDown.end()); }
+  void off(int p) { fDown.erase(p); }
+  std::vector<int> last;  // rising
+
+ private:
+  std::set<int> fDown;
+};
+
 // the notes a chord pad plays (voicing + voice leading from the chord before)
 std::vector<int> chordNotes(const Chord& c, const std::string& voicing, const std::vector<int>& last);
 

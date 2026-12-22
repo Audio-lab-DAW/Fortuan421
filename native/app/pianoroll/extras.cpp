@@ -224,12 +224,180 @@ double hitTarget(const std::vector<double>& H, double x, double step, double sw)
 }
 
 // ---------------------------------------------------------------- follow tracks
+namespace {
+struct Hit { double t, l, v; char d; };                 // d: which note of the chord the bass plays
+struct Pattern { const char* id; const char* name; bool start; std::vector<Hit> h; };  // start = also a hit where the chord begins
+const std::vector<Pattern>& chordPatterns() {
+  static const std::vector<Pattern> p = [] {
+    std::vector<Pattern> r = {
+        {"hold", "Hold", false, {}},
+        {"bar", "Every bar", true, {{0, 4, .8, 0}}},
+        {"half", "Half notes", true, {{0, 2, .8, 0}, {2, 2, .7, 0}}},
+        {"qtr", "Quarter pulse", true, {{0, .9, .82, 0}, {1, .9, .66, 0}, {2, .9, .74, 0}, {3, .9, .66, 0}}},
+        {"8th", "Eighth pulse", true, {{0, .45, .85, 0}, {.5, .4, .6, 0}, {1, .45, .72, 0}, {1.5, .4, .6, 0}, {2, .45, .78, 0}, {2.5, .4, .6, 0}, {3, .45, .72, 0}, {3.5, .4, .6, 0}}},
+        {"off", "Off-beat stabs", false, {{.5, .3, .85, 0}, {1.5, .3, .75, 0}, {2.5, .3, .82, 0}, {3.5, .3, .75, 0}}},
+        {"push", "Pop push", true, {{0, 1.4, .85, 0}, {1.5, 1.4, .75, 0}, {3.5, .5, .7, 0}}},
+        {"charl", "Charleston", true, {{0, 1.4, .85, 0}, {1.5, 2.4, .75, 0}}},
+        {"synco", "Syncopated", true, {{0, .7, .85, 0}, {.75, .7, .7, 0}, {1.5, 1.2, .78, 0}, {3, .45, .7, 0}, {3.5, .45, .66, 0}}},
+        {"skank", "Reggae skank", false, {{1, .35, .8, 0}, {3, .35, .8, 0}}},
+        {"gate", "Trance gate 1/16", true, {}}};
+    for (int i = 0; i < 16; ++i) r.back().h.push_back({i * .25, .18, i % 4 == 2 ? .85 : i % 2 ? .55 : .7, 0});
+    return r;
+  }();
+  return p;
+}
+const std::vector<Pattern>& bassPatterns() {
+  static const std::vector<Pattern> p = {
+      {"hold", "Hold the root", true, {}},
+      {"r8", "Root eighths", true, {{0, .45, .9, 'r'}, {.5, .4, .7, 'r'}, {1, .45, .8, 'r'}, {1.5, .4, .7, 'r'}, {2, .45, .85, 'r'}, {2.5, .4, .7, 'r'}, {3, .45, .8, 'r'}, {3.5, .4, .7, 'r'}}},
+      {"r5", "Root and fifth", true, {{0, 1.9, .9, 'r'}, {2, 1.9, .8, '5'}}},
+      {"oct", "Octave bounce", true, {{0, .45, .9, 'r'}, {.5, .4, .75, 'o'}, {1, .45, .8, 'r'}, {1.5, .4, .75, 'o'}, {2, .45, .85, 'r'}, {2.5, .4, .75, 'o'}, {3, .45, .8, 'r'}, {3.5, .4, .75, 'o'}}},
+      {"walk", "Walking", true, {{0, .95, .9, 'r'}, {1, .95, .75, '3'}, {2, .95, .8, '5'}, {3, .95, .75, 'a'}}},
+      {"off", "Off-beat (house)", true, {{.5, .4, .9, 'r'}, {1.5, .4, .85, 'r'}, {2.5, .4, .9, 'r'}, {3.5, .4, .85, 'r'}}},
+      {"synco", "Syncopated", true, {{0, .7, .9, 'r'}, {.75, .7, .75, 'r'}, {1.5, .45, .8, 'o'}, {2.5, .45, .8, 'r'}, {3, .95, .75, '5'}}}};
+  return p;
+}
+const Pattern& pattern(const std::vector<Pattern>& ps, const std::string& id) {
+  for (const auto& p : ps) if (id == p.id) return p;
+  return ps[0];
+}
+// the pattern's hits inside one chord, in song beats, none longer than the way to the next
+std::vector<Hit> hitsIn(const LaneChord& c, const Pattern& pat, double heldV) {
+  const double e = c.b + c.l;
+  if (pat.h.empty()) return {{c.b, c.l, heldV, 'r'}};
+  std::vector<Hit> out;
+  for (double bar = std::floor(c.b / 4 + 1e-6) * 4; bar < e - 1e-6; bar += 4)
+    for (Hit h : pat.h) { h.t += bar; if (h.t >= c.b - 1e-6 && h.t < e - 1e-6) out.push_back(h); }
+  std::sort(out.begin(), out.end(), [](const Hit& a, const Hit& b) { return a.t < b.t; });
+  if (pat.start && (out.empty() || out[0].t > c.b + 1e-6)) out.insert(out.begin(), {c.b, (out.empty() ? e : out[0].t) - c.b, .85, 'r'});
+  for (size_t i = 0; i < out.size(); ++i) out[i].l = std::max(.05, std::min({out[i].l, (i + 1 < out.size() ? out[i + 1].t : e) - out[i].t, e - out[i].t}));
+  return out;
+}
+// the inversion closest to the chord before (voice leading), or to the octave's middle
+std::vector<int> voiceNear(const LaneChord& c, const std::vector<int>& prev, int oct, bool lead) {
+  const auto& iv = chordQ(c.q).iv;
+  const int n = (int)iv.size(), mid = 12 * (oct + 1) + 4;
+  std::vector<int> best;
+  double bs = 1e9;
+  for (int m = 1; m <= 8; ++m)
+    for (int k = 0; k < n; ++k) {
+      std::vector<int> ns;
+      double mean = 0;
+      for (int i = 0; i < n; ++i) ns.push_back(12 * m + c.r + iv[(size_t)i] + (i < k ? 12 : 0));
+      std::sort(ns.begin(), ns.end());
+      if (ns.front() < 24 || ns.back() > 100) continue;
+      for (int p : ns) mean += p / (double)n;
+      double s = 0;
+      if (lead && !prev.empty()) {
+        for (int p : ns) { int d = 99; for (int r : prev) d = std::min(d, std::abs(p - r)); s += d; }
+        s += .35 * std::fabs(mean - mid);
+      } else s = std::fabs(mean - mid) + k * 2.5;
+      if (s < bs) { bs = s; best = ns; }
+    }
+  return best;
+}
+std::vector<Choice> choices(const std::vector<Pattern>& ps) {
+  std::vector<Choice> r;
+  for (const auto& p : ps) r.push_back({p.id, p.name});
+  return r;
+}
+std::vector<Note> followPattern(const std::vector<LaneChord>& lane, const Follow& f, double from) {
+  std::vector<Note> out;
+  auto add = [&](int p, double t, double l, double v) {
+    if (t - from < -1e-6 || l <= 0) return;
+    Note n; n.p = std::clamp(p, 0, 127); n.s = r6(std::max(0.0, t - from)); n.l = r6(std::max(.03, l)); n.v = std::round(std::min(1.0, v) * 1000) / 1000;
+    out.push_back(n);
+  };
+  std::vector<int> prev;
+  unsigned rs = 0;
+  for (size_t ci = 0; ci < lane.size(); ++ci) {
+    const LaneChord& c = lane[ci];
+    const double e = c.b + c.l;
+    if (f.m == "bass") {
+      const auto& iv = chordQ(c.q).iv;
+      auto rootOf = [&](const LaneChord& x) { return std::max(24, 12 * (f.o + 1) + x.r - (x.r >= 7 ? 12 : 0)); };
+      auto has = [&](int x) { return std::find(iv.begin(), iv.end(), x) != iv.end(); };
+      const int root = rootOf(c), fifth = has(7) ? 7 : has(6) ? 6 : 8;
+      for (const Hit& h : hitsIn(c, pattern(bassPatterns(), f.b), .85)) {
+        int p = root + (h.d == '5' ? fifth : h.d == 'o' ? 12 : h.d == '3' ? iv[1] : 0);
+        if (h.d == 'a') {  // a step towards the next chord's root
+          p = root + fifth;
+          if (ci + 1 < lane.size() && std::fabs(lane[ci + 1].b - e) < 1e-6) { const int nr = rootOf(lane[ci + 1]); p = std::abs(nr - 1 - root) <= 7 ? nr - 1 : nr + 1; }
+        }
+        add(p, h.t, h.l * .95, h.v);
+      }
+      continue;
+    }
+    std::vector<int> ns = voiceNear(c, prev, f.o, f.vl);
+    prev = ns;
+    if (f.m == "arp") {
+      std::vector<int> pool = ns, seq;
+      if (f.ao > 1) for (int p : ns) pool.push_back(p + 12);
+      seq = pool;
+      if (f.ad == "down") std::reverse(seq.begin(), seq.end());
+      if (f.ad == "ud") for (int i = (int)pool.size() - 2; i > 0; --i) seq.push_back(pool[(size_t)i]);
+      rs = (unsigned)(ci + 1) * 9301 + 49297;
+      const double st = f.ar > 0.05 ? f.ar : 0.25;
+      if (seq.empty()) continue;
+      for (int i = 0; c.b + i * st < e - 1e-6 && i < 4096; ++i) {
+        const double t = c.b + i * st;
+        int p = seq[(size_t)i % seq.size()];
+        if (f.ad == "rnd") { rs = (rs * 9301 + 49297) % 233280; p = pool[(size_t)(rs / 233280.0 * (double)pool.size())]; }
+        add(p, t, std::min(st * .85, e - t), std::fabs(t - std::round(t)) < 1e-6 ? .82 : .64);
+      }
+      continue;
+    }
+    const double sp = f.st == 1 ? .03 : f.st == 2 ? .07 : 0;
+    for (const Hit& h : hitsIn(c, pattern(chordPatterns(), f.rh), .8))
+      for (size_t j = 0; j < ns.size(); ++j) if (sp * (double)j < h.l - .02) add(ns[j], h.t + sp * (double)j, h.l * .96 - sp * (double)j, h.v - (j ? .04 : 0));
+  }
+  std::stable_sort(out.begin(), out.end(), [](const Note& a, const Note& b) { return a.s < b.s || (a.s == b.s && a.p < b.p); });
+  return out;
+}
+}  // namespace
+
+const std::vector<Choice>& followRhythms() { static const auto r = choices(chordPatterns()); return r; }
+const std::vector<Choice>& followPatterns() { static const auto r = choices(bassPatterns()); return r; }
+
+int fitNote(int pitch, double at, double len, const std::string& how, const std::vector<LaneChord>& lane, int keyRoot, unsigned keyMask) {
+  const LaneChord* h = chordAt(lane, at);
+  if (!h) return pitch;
+  if (how == "shift") {
+    int d = ((h->r - lane.front().r) % 12 + 12) % 12;
+    return std::clamp(pitch + (d > 6 ? d - 12 : d), 0, 127);
+  }
+  unsigned tones = 0, key = 0;
+  for (int i : chordQ(h->q).iv) tones |= 1u << ((h->r + i) % 12);
+  for (int i = 0; i < 12; ++i) if (keyMask & (1u << i)) key |= 1u << ((keyRoot + i) % 12);
+  // off the beat a short note may be any note of the key
+  if (how == "key" && key && key != 0xFFF && len < 1 && std::fabs(at - std::round(at)) >= .08) tones |= key;
+  int best = pitch;
+  double bd = 99;
+  for (int p = pitch - 6; p <= pitch + 6; ++p) {
+    const double d = std::abs(p - pitch) + (p < pitch ? .1 : 0);
+    if (p >= 0 && p <= 127 && (tones & (1u << (p % 12))) && d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+
 Follow followFrom(const Value& v) {
   Follow f;
   if (!v.isObj()) return f;
   if (v.get("m").isStr()) f.m = std::string(v.get("m").str());
-  f.o = (int)num(v.get("o"), 3);
-  f.r = num(v.get("r"), 0);
+  if (v.get("r").isStr()) {
+    f.rh = std::string(v.get("r").str());
+    f.o = (int)num(v.get("o"), f.m == "bass" ? 2 : 4);
+    if (v.get("b").isStr()) f.b = std::string(v.get("b").str());
+    if (v.get("ad").isStr()) f.ad = std::string(v.get("ad").str());
+    if (v.get("fs").isStr()) f.fs = std::string(v.get("fs").str());
+    f.st = (int)num(v.get("st"));
+    f.ao = (int)num(v.get("ao"), 1);
+    f.ar = num(v.get("ar"), .25);
+    f.vl = v.get("vl").isNull() || v.get("vl").boolean();
+  } else {
+    f.o = (int)num(v.get("o"), 3);
+    f.r = num(v.get("r"), 0);
+  }
   if (v.get("cid").isStr()) f.cid = std::string(v.get("cid").str());
   f.p = v.get("p").boolean() || num(v.get("p")) != 0;
   return f;
@@ -239,13 +407,23 @@ Value followValue(const Follow& f) {
   Value v = fm::emptyObj();
   v = with(v, "m", Value::str(f.m));
   v = with(v, "o", N(f.o));
-  v = with(v, "r", N(f.r));
+  v = with(v, "r", f.rh.empty() ? N(f.r) : Value::str(f.rh));
+  if (!f.rh.empty()) {
+    v = with(v, "b", Value::str(f.b));
+    v = with(v, "ad", Value::str(f.ad));
+    v = with(v, "fs", Value::str(f.fs));
+    v = with(v, "st", N(f.st));
+    v = with(v, "ao", N(f.ao));
+    v = with(v, "ar", N(f.ar));
+    v = with(v, "vl", Value::boolean(f.vl));
+  }
   if (!f.cid.empty()) v = with(v, "cid", Value::str(f.cid));
   if (f.p) v = with(v, "p", Value::boolean(true));
   return v;
 }
 
 std::vector<Note> followNotes(const std::vector<LaneChord>& lane, const Follow& f, double from) {
+  if (!f.rh.empty()) return followPattern(lane, f, from);
   std::vector<Note> out;
   const int low = 12 * (f.o + 2);  // octave 3 = middle C (60)
   for (const auto& k : lane) {

@@ -427,7 +427,8 @@ std::vector<ui::MenuItem> trackItems(Hub& h, std::string* slot, std::function<vo
 
 class CmbBox : public Panel {
  public:
-  CmbBox(Hub& h) : Panel(8 * CmbPads::kPad + 7 * CmbPads::kGap + 28), fH(h) {}
+  CmbBox(Hub& h) : Panel(8 * CmbPads::kPad + 7 * CmbPads::kGap + 28 + 14 + kCard), fH(h) {}
+  static constexpr float kCard = 262;
   void build() {
     Hub& h = fH;
     View* top = add<View>();
@@ -471,7 +472,10 @@ class CmbBox : public Panel {
     });
     fTop = choice(bar, "", [this] { return trackItems(fH, &fH.cm.topTrack, [this] { fH.cmbChanged(); }); });
     fBot = choice(bar, "", [this] { return trackItems(fH, &fH.cm.bottomTrack, [this] { fH.cmbChanged(); }); });
-    fPads = add<CmbPads>(h);
+    View* mid = add<View>();
+    mid->row().gap(14);
+    fPads = mid->add<CmbPads>(h);
+    padCard(mid);
     fFoot = add<Label>("", 1, Label::Mut);
     h.onCmbChange = [this] { refresh(); };
     onClose = [&h] { h.onCmbChange = nullptr; };
@@ -499,11 +503,124 @@ class CmbBox : public Panel {
     }
     fFoot->setText(f);
     fPads->invalidate();
+    refreshCard();
   }
   CmbPads* pads() const { return fPads; }
 
  private:
+  // ---- the pad pressed last: its chord by hand (the old window's right side)
+  void padCard(View* to) {
+    static const std::pair<const char*, const char*> kMood[] = {{"maj", "Happy"}, {"min", "Sad"}, {"maj7", "Dreamy"}, {"m7", "Mellow"}, {"7", "Bluesy"}, {"sus4", "Floating"}, {"dim", "Tense"}, {"5", "Strong"}};
+    View* c = to->add<View>();
+    c->width(kCard).gap(6);
+    fPadName = c->add<Label>("", 2, Label::Ink, 600);
+    c->add<Label>("Note", 1, Label::Mut);
+    for (int r = 0; r < 12; r += 6) {
+      View* v = c->add<View>();
+      v->row().gap(4);
+      for (int k = r; k < r + 6; ++k) { fRoot[k] = v->add<Button>("", [this, k] { edit([k](Chord& c) { c.r = k; }, true); }); fRoot[k]->grow().padding(0, 2); }
+    }
+    c->add<Label>("Mood", 1, Label::Mut);
+    for (int r = 0; r < 8; r += 4) {
+      View* v = c->add<View>();
+      v->row().gap(4);
+      for (int k = r; k < r + 4; ++k) {
+        const std::string q = kMood[k].first;
+        fMood[k] = v->add<Button>(kMood[k].second, [this, q] { edit([q](Chord& c) { c.q = q; c.inv = -1; }, true); });
+        fMood[k]->grow().padding(0, 2);
+        fMood[k]->tip = chordType(q).name;
+        fMoodId[k] = q;
+      }
+    }
+    fUse = c->add<Button>("Use what I just played", [this] {
+      Chord n;
+      if (!detectChord(fH.played.last, &n)) { window()->notify("Play a chord first (two notes or more), then store it.", 0); return; }
+      edit([n](Chord& c) { c = n; }, true);
+      window()->notify("Chord " + std::to_string(fH.padSel + 1) + ": " + chordName(n, fH.cm.current().cfg), 1);
+    });
+    fUse->tip = "Play a chord on any keyboard or the Push, then press this";
+    auto line = [c](const char* n) { View* v = c->add<View>(); v->row().alignItems(1).gap(6); v->add<Label>(n, 1, Label::Lab)->width(84); return v; };
+    fType = choice(line("Chord type"), "", [this] {
+      std::vector<ui::MenuItem> m;
+      const Chord* k = cur();
+      for (const auto& t : chordTypes()) {
+        ui::MenuItem it;
+        it.label = t.name;
+        it.check = true;
+        const std::string q = t.id;
+        it.checked = k && k->q == q;
+        it.run = [this, q] { edit([q](Chord& c) { c.q = q; c.inv = -1; }, true); };
+        m.push_back(it);
+      }
+      return m;
+    });
+    fType->grow();
+    fInv = choice(line("Lowest note"), "", [this] {
+      std::vector<ui::MenuItem> m;
+      const Chord* k = cur();
+      for (int i = -1; k && i < std::min(5, (int)chordType(k->q).iv.size()); ++i) {
+        ui::MenuItem it;
+        it.label = invName(i);
+        it.check = true;
+        it.checked = k->inv == i;
+        it.run = [this, i] { edit([i](Chord& c) { c.inv = i; }, false); };
+        m.push_back(it);
+      }
+      return m;
+    });
+    fInv->grow();
+    View* o = line("Octave");
+    fLow = o->add<Button>("Lower", [this] { edit([](Chord& c) { c.o = std::max(0, c.o - 1); }, false); });
+    fOct = o->add<Label>("", 1, Label::Ink);
+    fOct->center().grow();
+    fHigh = o->add<Button>("Higher", [this] { edit([](Chord& c) { c.o = std::min(8, c.o + 1); }, false); });
+    View* v = line("Move pad");
+    v->add<Button>("←", [this] { move(-1); })->grow();
+    v->add<Button>("→", [this] { move(1); })->grow();
+    fClr = c->add<Button>("Clear this pad", [this] { fH.cm.editable().has[(size_t)fH.padSel] = false; changed(); });
+  }
+  static std::string invName(int i) { static const char* n[] = {"Auto", "Root", "1st", "2nd", "3rd", "4th"}; return n[std::clamp(i + 1, 0, 5)]; }
+  const Chord* cur() const { const ChordSet& s = fH.cm.current(); return s.has[(size_t)fH.padSel] ? &s.ch[(size_t)fH.padSel] : nullptr; }
+  void changed() { fH.saveCmb(); fH.cmbChanged(); fH.repaintPush(); }
+  template <class F> void edit(F f, bool create) {
+    const size_t i = (size_t)fH.padSel;
+    if (!create && !cur()) return;
+    ChordSet& s = fH.cm.editable();
+    Chord c = s.has[i] ? s.ch[i] : Chord{};
+    f(c);
+    s.ch[i] = c;
+    s.has[i] = true;
+    s.job[i] = 0;  // its colour follows the chord's place in the key
+    changed();
+  }
+  void move(int d) {
+    const int i = fH.padSel, j = i + d;
+    if (j < 0 || j >= fH.cm.rows() * 8) return;
+    ChordSet& s = fH.cm.editable();
+    std::swap(s.ch[(size_t)i], s.ch[(size_t)j]);
+    std::swap(s.has[(size_t)i], s.has[(size_t)j]);
+    std::swap(s.job[(size_t)i], s.job[(size_t)j]);
+    fH.padSel = j;
+    changed();
+  }
+  void refreshCard() {
+    if (fH.padSel >= fH.cm.rows() * 8) fH.padSel = 0;
+    const ChordSet& s = fH.cm.current();
+    const Chord* c = cur();
+    fPadName->setText("Pad " + std::to_string(fH.padSel + 1) + (c ? ": " + chordName(*c, s.cfg) + ", " + chordType(c->q).name : ": empty, pick a note"));
+    const bool fl = flatNames(s.cfg);
+    for (int k = 0; k < 12; ++k) { fRoot[k]->setText(noteName(k, fl)); fRoot[k]->setOn(c && c->r == k); }
+    for (int k = 0; k < 8; ++k) fMood[k]->setOn(c && c->q == fMoodId[k]);
+    fType->setText((c ? std::string(chordType(c->q).name) : "–") + " ▾");
+    fInv->setText((c ? invName(c->inv) : "–") + " ▾");
+    fOct->setText(c ? std::to_string(c->o) : "–");
+    for (Button* b : {fType, fInv, fLow, fHigh, fClr}) b->setEnabled(c != nullptr);
+  }
+
   Hub& fH;
+  Label *fPadName = nullptr, *fOct = nullptr;
+  Button *fRoot[12] = {}, *fMood[8] = {}, *fUse = nullptr, *fType = nullptr, *fInv = nullptr, *fLow = nullptr, *fHigh = nullptr, *fClr = nullptr;
+  std::string fMoodId[8];
   Label *fKey = nullptr, *fFoot = nullptr;
   Button *fSet = nullptr, *fRows = nullptr, *fFit = nullptr, *fTop = nullptr, *fBot = nullptr, *fHint = nullptr;
   CmbPads* fPads = nullptr;

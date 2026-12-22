@@ -206,7 +206,7 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
   const song::Clip& c = fSong->tracks[t].clips[ci];
   // picFit: the clip fills 80% of the width (room for the keys on its left), the track 80% of the height left after one
   // track above, one below and the tool bar
-  const float K = 0.8f, KEYW = 54, BAR = 44;
+  const float K = 0.8f, KEYW = 54, BAR = 78;  // BAR: the gap, both round bars and a margin (kPicGap + kPicBars)
   const float W = timelineWidth() > 50 ? timelineWidth() : 1000;
   const float L = fTimeline->frame().height() > 50 ? fTimeline->frame().height() : 600;
   const float w = std::max(80.f, (W - KEYW - 28) * K);
@@ -251,7 +251,7 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
   wzH = std::min(wzH, 440.f);
   updateRows();
   // wzTall: the grown track and the round bar under it in view
-  const float top = rowTop(t) - fV.y0, h = rowHeight(t), BAR = 44;
+  const float top = rowTop(t) - fV.y0, h = rowHeight(t), BAR = 78;
   if (top + h + BAR > lane - 8) fV.y0 += top + h + BAR - lane + 8;
   if (rowTop(t) - fV.y0 < 0) fV.y0 = rowTop(t);
   // wzLoop: the loop follows the clip; the playhead goes to its start when stopped
@@ -362,7 +362,7 @@ float ArrangeScreen::rowsAbove() const {
 double ArrangeScreen::tempoShown(double beat) const { return playing() ? fSong->tempo.bpmAt(beat) : fSong->bpm; }
 
 void ArrangeScreen::updateChordRow() {
-  const bool on = fSong && (chordRowOn || !fSong->chords().empty());
+  const bool on = fSong && !chordRowOff && (chordRowOn || !fSong->chords().empty());
   if (on == !chordRow->hidden()) { chordRow->invalidate(); return; }
   chordRow->setHidden(!on);
   fChordSpacer->setHidden(!on);

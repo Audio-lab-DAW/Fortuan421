@@ -202,6 +202,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "px") { const std::string r = pxCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE7: external sources (fire and forget)
     else if (c == "input") say(re + inputCmd(m) + "}");   // task NB, recording
     else if (c == "record") say(re + recordCmd(m) + "}");
+    else if (c == "hear") say(re + hearCmd(m) + "}");   // task NTE, Sing to notes
     else if (c == "monitor") say(re + monitorCmd(m) + "}");   // alengine 0.17, input monitoring
     else if (c == "vxin") say(re + monitorCmd(m, true) + "}");   // task NP 25 (alengine 0.89): monitoring with mode "add"
     else if (c == "retro") say(re + retroCmd(m) + "}");   // task NP 26 (alengine 0.98): the Capture panel's sound buffer

@@ -141,6 +141,20 @@ class Engine {
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
   virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
   virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
+  // task NTE: Sing to notes. hear opens or closes the microphone (uid "" = the default input); hearTake appends what it heard
+  // since the last call, mono, in blocks with the song beat heard at each block's start (NAN = the song stands still), and
+  // returns the rate. Here, without a sound card, tests put the sound into `heard`.
+  struct HearBlock { int frames = 0; double beat = 0; };
+  struct Heard { double rate = 0; std::vector<float> x; std::vector<HearBlock> blocks; } heard;
+  virtual void hear(bool on, const std::string& uid, std::function<void(bool, std::string)> done) {
+    (void)on; (void)uid; if (done) done(heard.rate > 0, heard.rate > 0 ? "" : "no microphone");
+  }
+  virtual double hearTake(std::vector<float>& x, std::vector<HearBlock>& blocks) {
+    x.insert(x.end(), heard.x.begin(), heard.x.end());
+    blocks.insert(blocks.end(), heard.blocks.begin(), heard.blocks.end());
+    heard.x.clear(); heard.blocks.clear();
+    return heard.rate;
+  }
   virtual void liveNote(const std::string& track, bool on, int pitch, float vel) { (void)track; (void)on; (void)pitch; (void)vel; }                    // UI thread, every frame: runs finished load callbacks
   // ---- export (stage 16): renders a scene offline into a stereo 32-bit float WAV (out) at `rate`, from beat `from` to beat
   // `to` plus `tail` seconds. Playback stops first. done(ok, the engine's answer as JSON text) comes from poll().

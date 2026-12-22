@@ -57,6 +57,13 @@ uint32_t modsOf(NSEventModifierFlags f) {
   return m;
 }
 
+// the key's place on the keyboard (fn::KeyEvent::pos)
+static uint8_t posOf(NSEvent* e) {
+  static const uint8_t code[46] = {50, 18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33, 30,
+                                   0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44};
+  for (int i = 0; i < 46; ++i) if (code[i] == e.keyCode) return (uint8_t)(i + 1);
+  return 0;
+}
 fn::Key keyOf(NSEvent* e) {
   switch (e.keyCode) {  // Carbon virtual key codes (kVK_*)
     case 53: return fn::Key::Escape;
@@ -434,12 +441,12 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 
 // ---- keyboard and text input ----
 - (void)keyDown:(NSEvent*)e {
-  if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags)});
+  if (!self.hasMarkedText) _host->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e)});
   if (!(e.modifierFlags & NSEventModifierFlagCommand)) [self interpretKeyEvents:@[ e ]];
 }
 - (void)flagsChanged:(NSEvent*)e { _host->core->modifiers(modsOf(e.modifierFlags)); }
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:_host->cursor]; }  // AppKit sets it again after a menu or a window switch
-- (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags)}); }
+- (void)keyUp:(NSEvent*)e { _host->core->key({false, false, keyOf(e), modsOf(e.modifierFlags), posOf(e)}); }
 - (void)doCommandBySelector:(SEL)s { /* arrows, delete etc. already went to the core as keys */ }
 - (void)insertText:(id)s replacementRange:(NSRange)r {
   NSString* str = [s isKindOfClass:NSAttributedString.class] ? [s string] : s;

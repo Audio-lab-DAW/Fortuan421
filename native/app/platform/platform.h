@@ -75,6 +75,8 @@ struct KeyEvent {
   bool repeat = false;
   Key key = Key::Unknown;
   uint32_t mods = 0;
+  // the key's place whatever the layout (keyboard piano): 1..13 number row, 14..25 Q row, 26..36 A row, 37..46 Z row, 0 = another key
+  uint8_t pos = 0;
 };
 
 // Committed text from the keyboard or an input method; composing (marked) text comes as TextEvent with composing=true.

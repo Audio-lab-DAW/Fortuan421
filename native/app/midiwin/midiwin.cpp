@@ -38,12 +38,14 @@ Hub& hub() {
 void Hub::noteOn(const std::string& track, int p, float v) {
   double b = sink && sink->songRunning() ? sink->playhead() : NAN;
   ring.noteOn(track, p, v, now(), b);
+  played.on(p);
   ++version;
 }
 void Hub::noteOff(const std::string& track, int p) {
   double b = sink && sink->songRunning() ? sink->playhead() : NAN;
   double t = now();
   ring.noteOff(track, p, t, b);
+  played.off(p);
   ring.prune(t);
   ++version;
 }
@@ -112,6 +114,7 @@ std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double bea
 }
 
 void Hub::padDown(int x, int y, float vel) {
+  if (cm.isChordPad(x, y)) padSel = cm.chordIndex(x, y);
   cm.press(x, y, vel, fOut.get());
   repaintPush();
   cmbChanged();

@@ -144,6 +144,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void toggleMap();
   CpuMeter* cpuMeter() const { return fCpu; }
   void frameStateChanged();  // on/off looks of the bars follow (commands' checked states, loop, tool, follow)
+  std::function<float()> devicesHeight;                 // set by AppCore: the devices panel's height, also while it is hidden
   std::function<void(const std::string&)> runCmd;        // set by AppCore: runs a command of the app's registry
   std::function<bool(const std::string&)> cmdOn;         // a command's checked state
   // ---- the bars' right-click menus (bar_menus.cpp): hooks set by AppCore
@@ -391,7 +392,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string&)> onClockFormat;
   ArrClock* clock() const { return fClock; }
   View* chordRow = nullptr;
-  bool chordRowOn = false;
+  bool chordRowOn = false, chordRowOff = false;  // shown by hand, hidden by hand; neither = shown when the song has chords
   void updateChordRow();
   float rowsAbove() const;     // the height of the rows between the ruler and the tracks
   PianoRoll* pianoRoll() const { return fPiano; }

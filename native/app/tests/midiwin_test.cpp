@@ -542,6 +542,29 @@ void windowChecks(const std::string& out) {
   rig.settle();
   check(h.cm.current().name == "Canon", "picker: Famous progressions > Canon loads it");
   double msCmb2 = rig.shot("chord-match-canon");
+  {  // the pad pressed last, by hand; the chord just played on any keyboard goes onto it
+    Chord d;
+    check(detectChord({52, 55, 60}, &d) && d.r == 0 && d.q == "maj" && d.inv == 2 && d.o == 4, "E G C is C major on its second inversion");
+    check(detectChord({57, 60, 64, 67}, &d) && d.r == 9 && d.q == "m7" && d.inv == 0 && d.o == 3, "A C E G is Am7");
+    check(!detectChord({60}, &d), "one note is no chord");
+    auto press = [&](const char* n) { ui::View* v = findText(cmw, n); if (!v) { check(false, std::string("Chord Match has ") + n); return; } rig.click({v->winRect().centerX(), v->winRect().centerY()}); rig.settle(); };
+    h.padDown(2, 7, 0.8f);
+    h.padUp(2, 7);
+    check(h.padSel == 2, "a pressed chord pad is the one to edit");
+    for (int p : {62, 65, 69}) h.noteOn("", p, 0.8f);
+    for (int p : {62, 65, 69}) h.noteOff("", p);
+    press("Use what I just played");
+    check(h.cm.current().has[2] && h.cm.current().ch[2].r == 2 && h.cm.current().ch[2].q == "min" && h.cm.current().name == "My Canon", "Use what I just played: D minor, in your own copy of the preset (" + h.cm.current().name + ")");
+    press("Dreamy");
+    check(h.cm.current().ch[2].q == "maj7", "a mood sets the kind");
+    press("Higher");
+    check(h.cm.current().ch[2].o == 5, "an octave higher");
+    press("→");
+    check(h.padSel == 3 && h.cm.current().ch[3].q == "maj7", "the pad moves to the right");
+    rig.shot("chord-match-pad");
+    press("Clear this pad");
+    check(!h.cm.current().has[3], "and can be cleared");
+  }
   chordMatchMenu(rig.win(), h, {700, 120});
   rig.shot("chord-match-menu");
   rig.win().closeLayersAbove(nullptr);

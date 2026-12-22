@@ -553,6 +553,28 @@ void ChordMatch::load(int i) {
   if (recent.size() > 8) recent.resize(8);
 }
 
+bool detectChord(const std::vector<int>& notes, Chord* out) {
+  if (notes.size() < 2) return false;
+  std::vector<int> ms = notes;
+  std::sort(ms.begin(), ms.end());
+  std::set<int> pc;
+  for (int m : ms) pc.insert(m % 12);
+  int best = -1000000;
+  for (int m : ms)  // the roots in playing order, lowest first: the first of equals wins
+    for (const ChordType& t : chordTypes()) {
+      std::set<int> q;
+      for (int i : t.iv) q.insert((m + i) % 12);
+      int hit = 0;
+      for (int p : pc) hit += (int)q.count(p);
+      const int sc = hit * 3 - ((int)pc.size() - hit) * 4 - ((int)q.size() - hit) * 2 + (m % 12 == ms[0] % 12 ? 1 : 0);
+      if (sc > best) { best = sc; out->r = m % 12; out->q = t.id; }
+    }
+  const auto root = std::find_if(ms.begin(), ms.end(), [&](int m) { return m % 12 == out->r; });
+  out->o = std::clamp(*root / 12 - 1, 0, 8);
+  out->inv = std::min((int)(root - ms.begin()), (int)chordType(out->q).iv.size() - 1);
+  return true;
+}
+
 ChordSet& ChordMatch::editable() {
   int n = (int)own.size();
   if (fSel < n) return own[fSel];

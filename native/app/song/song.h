@@ -291,6 +291,7 @@ class Song {
     fm::Value raw;  // the note as read: its other keys (glide nex, chance ch, ratchet rt, condition cd) travel along
   };
   std::vector<ENote> clipNotes(const std::string& clipId) const;
+  static std::vector<ENote> notesFrom(const fm::Value& list);  // the reverse of notesValue
   // writes the whole list (sorted by start); the clip grows to whole bars when notes end past it (the page's fitClip)
   bool setClipNotes(const std::string& clipId, std::vector<ENote> ns, bool live, const char* label = "Edit notes");
   std::string addMidiClip(int track, double start, double len);
@@ -303,7 +304,7 @@ class Song {
   // copy does not know (steps, chf, tk, clnG ...) live only in the value and travel through every edit and save.
   bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
   void setTop(const char* key, fm::Value v, const char* label);  // a key of the song itself; null = taken out. One undo step
-  bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f);
+  bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
   fm::Value clipValue(const std::string& clipId) const;
   // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); notes edits reach every copy.
   // unlinkClips: the clips are unique again. One undo step each; false = nothing changed.

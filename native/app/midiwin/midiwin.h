@@ -33,6 +33,8 @@ class Hub {
   void noteOff(const std::string& track, int p);
   void control(const std::string& track, const std::string& label, int cc, double value);
   double now() const { return clock ? clock() : 0; }
+  PlayedChord played;                     // for "Use what I just played"
+  int padSel = 0;                         // the chord pad the window edits (the one pressed last)
   uint64_t version = 0;                   // grows with every change the windows show
 
   // ---- Capture actions; each returns the message the app shows

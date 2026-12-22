@@ -57,6 +57,21 @@ static bool cxrPush(const float* const* in, int C, int frames, double ratio) {
     if (room) { E.monW.store(w, std::memory_order_release); gCxrFrames.fetch_add(w - w0, std::memory_order_relaxed); }
     return room;
 }
+// task NTE: Sing to notes hears the input ({"cmd":"hear"}): the input's thread writes a mono ring with the song's beat at each
+// buffer's first sample (NAN while it stands still, placed as a take's beat below), hearTake() reads it. No lock, no allocation.
+struct HearRing {
+    static constexpr uint64_t N = 1 << 17, B = 1024;
+    std::atomic<bool> on{false}; std::vector<float> x; struct Blk { int n = 0; double beat = 0; } blk[B];
+    std::atomic<uint64_t> w{0}, r{0}, bw{0}, br{0};
+    void push(const float* const* in, int ch, int n, double beat) {
+        const uint64_t W = w.load(std::memory_order_relaxed), K = bw.load(std::memory_order_relaxed);
+        if (ch < 1 || W - r.load(std::memory_order_acquire) + (uint64_t)n > N || K - br.load(std::memory_order_acquire) >= B) return;   // nobody reads: dropped
+        const float* a = in[0]; const float* b = ch > 1 ? in[1] : in[0];
+        for (int i = 0; i < n; i++) x[(W + (uint64_t)i) % N] = 0.5f * (a[i] + b[i]);
+        blk[K % B] = {n, beat};
+        w.store(W + (uint64_t)n, std::memory_order_release); bw.store(K + 1, std::memory_order_release);
+    }
+} gHear;
 static void onInput(void*, const float* const* in, int ch, int frames) {
     const int64_t nowNs = steadyNs();
     if (E.inHoldNs.load(std::memory_order_relaxed) > nowNs) return;   // alengine 0.16: a test holds the input back (a stall)
@@ -75,6 +90,14 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
         }
     }
     const long long pub = E.outPub.load();
+    if (gHear.on.load(std::memory_order_acquire)) {
+        double bt = NAN;
+        if (E.playing.load() && E.source.load() == 4 && pub >= 0 && E.seekReq.load() < 0 && E.outFpb.load() > 0) {
+            const double k = E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0;
+            bt = ((double)pub + (double)(nowNs - E.outPubNs.load()) * 1e-9 * E.rate.load() - E.outLat.load() - (double)E.input.latencyFrames * k - E.graphLead.load()) / E.outFpb.load();
+        }
+        gHear.push(in, ch, frames, bt);
+    }
     // alengine 0.15: a take starts only once the device has taken the play's seek (seekReq consumed, outPub fresh); a
     // stale outPub from an earlier play (stopped by an export or a reload, not by the callback) placed takes 30 beats late
     const bool want = E.recArmed.load() && E.playing.load() && E.source.load() == 4 && pub >= 0 && E.seekReq.load() < 0 && !E.bouncing.load() && E.inCap > 0;
@@ -222,7 +245,7 @@ static void recWriter() {
 static std::string inputCmd(const Msg& m) {
     if (!m.flag("on")) {
         if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
-        E.monWant = false; E.monCh = 0; E.input.stop(); E.inOn = false; return "\"ok\":true,\"on\":false";
+        E.monWant = false; if (gHear.on.load()) return "\"ok\":true,\"on\":true"; E.monCh = 0; E.input.stop(); E.inOn = false; return "\"ok\":true,\"on\":false";
     }
     if (E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
     const bool comp = m.str("uid") == "computer";   // task NGP8: the computer's own sound (coreaudio.h, kComputerAudioDevice)
@@ -269,10 +292,22 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     E.monMargin = 128 + (int)std::max<uint32_t>(256, od.buffer);   // one quantum and the larger of a device buffer or 256 frames in hand
     E.monWant = !sl.empty() && E.inOn.load();
     E.monGen.store(ng, std::memory_order_release);
-    if (sl.empty() && E.inOn.load() && !E.recArmed.load() && !E.recRun.load()) { E.monCh = 0; E.input.stop(); E.inOn = false; }
+    if (sl.empty() && E.inOn.load() && !E.recArmed.load() && !E.recRun.load() && !gHear.on.load()) { E.monCh = 0; E.input.stop(); E.inOn = false; }
     const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;
     const double lat = (double)E.input.latencyFrames * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load() + (double)(od.latency + od.safetyOffset + od.streamLatency + od.buffer);
     return "\"ok\":true,\"monitoring\":" + std::to_string(sl.size()) + ",\"channels\":" + std::to_string(E.monCh.load()) + ",\"latencyMs\":" + jnum(std::round(lat * 10000.0 / rt) / 10) + ",\"resampled\":" + (rsOn ? "true" : "false") + ",\"inRate\":" + jnum(E.input.rate);
+}
+// {"cmd":"hear","on":true[,"uid":input]}: opens the input when it is closed; "on":false closes it when nobody else uses it
+static std::string hearCmd(const Msg& m) {
+    if (!m.flag("on")) {
+        gHear.on = false;
+        if (E.inOn.load() && !E.monWant.load() && !E.recArmed.load() && !E.recRun.load()) { E.monCh = 0; E.input.stop(); E.inOn = false; }
+        return "\"ok\":true,\"on\":false";
+    }
+    if (gHear.x.empty()) gHear.x.assign(HearRing::N, 0.f);
+    if (!E.inOn.load()) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    gHear.on.store(true, std::memory_order_release);
+    return "\"ok\":true,\"on\":true,\"rate\":" + jnum(E.input.rate);
 }
 static std::string recordCmd(const Msg& m) {
     if (m.flag("off")) {

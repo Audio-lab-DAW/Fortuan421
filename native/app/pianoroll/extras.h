@@ -46,7 +46,23 @@ double grooveTarget(const Groove& g, double x, double base);
 double hitTarget(const std::vector<double>& hits, double x, double step, double sw);
 
 // ---- follow tracks (t.chf)
-struct Follow { std::string m = "chords"; int o = 3; double r = 0; std::string cid; bool p = false; };  // r: 0 = held, else beats a hit
+struct Follow {
+  std::string m = "chords";  // chords, bass, arp, fit (the track's own notes move onto the chords)
+  int o = 3;
+  double r = 0;              // the quick menu's rhythm: 0 = held, else beats a hit
+  std::string cid;
+  bool p = false;            // paused: its clip was edited by hand
+  // the Follow window (the page's clnCfg): its patterns; `rh` empty = the quick menu's plain rhythm above
+  std::string rh, b = "hold", ad = "up", fs = "key";
+  int st = 0, ao = 1;
+  double ar = 0.25;
+  bool vl = true;
+};
+struct Choice { const char* id; const char* name; };
+const std::vector<Choice>& followRhythms();   // chords
+const std::vector<Choice>& followPatterns();  // bass
+// the Follow window's modes keep the notes a clip had; `first` = the lane's first chord (Move with the root)
+int fitNote(int pitch, double songBeat, double len, const std::string& how, const std::vector<LaneChord>& lane, int keyRoot, unsigned keyMask);
 Follow followFrom(const fm::Value& chf);
 fm::Value followValue(const Follow& f);
 std::vector<Note> followNotes(const std::vector<LaneChord>& lane, const Follow& f, double from);  // clip beats from `from`
