@@ -15,7 +15,7 @@ echo "installed: $OLD   published: $NEW"
 export HOME="$D/home" CFFIXED_USER_HOME="$D/home" DYLD_INSERT_LIBRARIES="$D/enter.dylib"
 FN_LIVE_PRESS=1 FN_UPDATE_NO_START=1 "$BIN" > "$D/app.log" 2>&1 & P=$!
 rc=running
-for i in $(seq 150); do kill -0 $P 2>/dev/null || { rc=0; wait $P || rc=$?; break; }; sleep 2; [ $((i % 5)) = 0 ] && ls "$SET/updates" 2>/dev/null | tr '\n' ' '; done
+for i in $(seq 150); do kill -0 $P 2>/dev/null || { rc=0; wait $P || rc=$?; break; }; sleep 2; [ $((i % 5)) = 0 ] && ls "$SET/updates" 2>/dev/null | tr '\n' ' ' || true; done
 echo; tail -5 "$D/app.log"; echo "the old app closed: exit $rc"
 [ "$rc" != running ] || { kill $P; echo "FAIL it never closed"; exit 1; }
 for i in $(seq 60); do [ -f "$SET/updates/result.json" ] && break; sleep 1; done
@@ -27,5 +27,5 @@ env -u DYLD_INSERT_LIBRARIES codesign --verify --deep --strict "$APP" && echo "s
 "$BIN" > "$D/app2.log" 2>&1 & P=$!
 sleep 15
 if kill -0 $P 2>/dev/null; then echo "the new version opens and stays open"; UP=1; kill $P; wait $P 2>/dev/null || true; else echo "the new version closed by itself"; UP=0; fi
-[ ! -f "$SET/updates/result.json" ] && echo "the new version read the result"
+if [ ! -f "$SET/updates/result.json" ]; then echo "the new version read the result"; fi
 [ "$NOW" = "$NEW" ] && [ "$UP" = 1 ] && echo PASS
