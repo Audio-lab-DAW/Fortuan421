@@ -289,6 +289,7 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
       showVolume(o ? o->volume : -1);
     }
     if (then) then();
+    if (onVolume) onVolume();
   });
 }
 
@@ -441,6 +442,7 @@ void SoundPage::opening() {
   auto& p = fFrame.prefs;
   const double level = std::clamp(p.number("audio.newDeviceLevel") / 100, 0.0, 1.0);
   fLow = isNew && level < 1;
+  fLevel = fLow ? level : 1;
   const bool fade = p.flag("audio.fadeIn");
   fUi.dropNote("quiet");
   fArr.engine().send("{\"cmd\":\"outlevel\",\"from\":0,\"level\":" + num(fLow ? level : 1, 2) + ",\"sec\":" + (fade ? "1.5" : "0.05") + "}", nullptr);
@@ -451,7 +453,9 @@ void SoundPage::normalLevel() {
   fUi.dropNote("quiet");
   if (!fLow) return;
   fLow = false;
+  fLevel = 1;
   fArr.engine().send("{\"cmd\":\"outlevel\",\"level\":1,\"sec\":1.5}", nullptr);
+  if (onVolume) onVolume();
 }
 
 void SoundPage::lost() {
@@ -614,6 +618,7 @@ void SoundPage::event(const std::string& l) {
     const double v = j.getNum("value", -1);
     for (auto& d : fDevices) if (d.outs > 0 && d.uid == outputNow()) d.volume = v;
     showVolume(v);
+    if (onVolume) onVolume();
   }
 }
 
@@ -755,6 +760,21 @@ void SoundPage::setDeviceVolume(double percent) {
   fArr.engine().send("{\"cmd\":\"volume\",\"value\":" + num(std::clamp(percent / 100, 0.0, 1.0), 3) + ",\"confirm\":true}", nullptr);
 }
 
+SoundPage::Volume SoundPage::volume() const {
+  const Device* d = device(outputNow(), true);
+  if (d && d->volumeSettable && d->volume >= 0) return {d->name, d->volume, false};
+  return {d ? d->name : "No output found", fLevel, true};
+}
+
+void SoundPage::setVolume(double v) {
+  v = std::clamp(v, 0.0, 1.0);
+  if (!volume().own) { setDeviceVolume(v * 100); return; }
+  fLevel = v;
+  fLow = v < 0.995;  // Settings > Audio offers the normal level again
+  fUi.dropNote("quiet");
+  fArr.engine().send("{\"cmd\":\"outlevel\",\"level\":" + num(v, 3) + ",\"sec\":0.05}", nullptr);
+}
+
 std::string SoundPage::volumeText() const {
   const Device* d = device(outputNow(), true);
   if (!d) return "No output found";
@@ -776,6 +796,7 @@ std::string SoundPage::bitCheck(std::string* why) const {
   }
   if (d && d->volume >= 0) row(d->volume >= 0.995, d->volume >= 0.995 ? "Its volume is at 100 %." : "Its volume is at " + num(d->volume * 100, 0) + " %, which many converters apply before they convert.");
   else if (d) row(true, "Its level is fixed.");
+  if (fLow) row(false, "Fortuan's own level is at " + num(fLevel * 100, 0) + " %.");
   if (why) *why = no + (no.empty() || fine.empty() ? "" : " ") + fine + " Sounds of other programs are mixed in by the computer.";
   return !fNow.open ? "Nothing plays" : no.empty() ? "Yes, as far as Fortuan can check" : "No";
 }
