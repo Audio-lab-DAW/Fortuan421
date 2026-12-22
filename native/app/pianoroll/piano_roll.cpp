@@ -194,6 +194,7 @@ void PianoRoll::close() {
   for (auto& h : fHeld) for (int p : h.second) preview(p, 0, false);
   fHeld.clear();
   clipId.clear();
+  behind.clear();
   slotClip = false;
   ghost.clear();
   setHidden(true);
@@ -781,11 +782,10 @@ void PrCanvas::fit() {
   x0 = fR->clipOff - 0.25;
   int lo = 127, hi = 0;
   for (auto& n : fR->notes) { lo = std::min(lo, n.p); hi = std::max(hi, n.p); }
-  if (song::Song* S = fR->screen()->song())  // ghost tracks' notes in this clip's time count too
+  if (song::Song* S = fR->screen()->song())  // the notes drawn behind count too
     for (const song::Track& t : S->tracks)
-      if (fR->ghostTracks.count(t.id))
-        for (const song::Clip& gc : t.clips)
-          if (gc.midi && gc.start < fR->clipStart + fR->clipLen && gc.start + gc.len > fR->clipStart) { lo = std::min(lo, gc.lo); hi = std::max(hi, gc.hi); }
+      for (const song::Clip& gc : t.clips)
+        if (fR->ghosted(t.id, gc) && !gc.notes.empty()) { lo = std::min(lo, gc.lo); hi = std::max(hi, gc.hi); }
   if (lo > hi) { lo = 55; hi = 72; }
   float gh = std::max(60.f, gridBottom() - RUL);
   foldCalc();
@@ -795,7 +795,7 @@ void PrCanvas::fit() {
     if (fR->inClip) fR->place();
     return;
   }
-  rowH = std::clamp(gh / float(hi - lo + 7), 7.f, 18.f);
+  rowH = std::clamp(gh / float(hi - lo + 7), fR->inClip && !fR->behind.empty() ? 4.f : 7.f, 18.f);
   float mid = (127 - (lo + hi) / 2.f) * rowH;
   y0 = std::clamp(mid - gh / 2, 0.f, std::max(0.f, rows() * rowH - gh));
   if (fR->inClip) fR->place();  // in clip the time stays locked to the arrangement
@@ -856,14 +856,14 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     c->drawLine(gx, RUL, gx, gb, bar ? pB : beat ? pb : pm);
   }
   drawWaveBehind(c, gb);
-  // ghost notes of the picked tracks (song time mapped into this clip's beats)
+  drawPickedWaves(c, x, gb);
+  // ghost notes of the picked tracks (in the clip: of the picked clips) (song time mapped into this clip's beats)
   ghostsDrawn = 0;
-  if (song::Song* S = fR->screen()->song(); S && !fR->ghostTracks.empty()) {
+  if (song::Song* S = fR->screen()->song(); S && !(pic ? fR->behind : fR->ghostTracks).empty()) {
     const double songOff0 = fR->clipStart - fR->clipOff;
     for (const song::Track& t : S->tracks) {
-      if (!fR->ghostTracks.count(t.id)) continue;
       for (const song::Clip& gc : t.clips) {
-        if (!gc.midi) continue;
+        if (!fR->ghosted(t.id, gc)) continue;
         double a = gc.start - songOff0, z = gc.start + gc.len - songOff0;
         if (z < b0 || a > b1) continue;
         for (const song::Note& n : gc.notes) {  // typed notes: s is after the clip's offset

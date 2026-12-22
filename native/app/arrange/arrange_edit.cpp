@@ -743,6 +743,19 @@ SkRect ArrTimeline::clipRect(int ti, int ci) const {
 
 float clipTint = 1;
 
+void ArrTimeline::drawWaveIn(SkCanvas* c, const Theme& th, int ti, int ci, const SkRect& r, float alpha) {
+  const song::Clip& k = fS->fSong->tracks[ti].clips[ci];
+  sk_sp<SkPicture> pic = wavePicture(ti, ci, th, c->getTotalMatrix().getScaleX());
+  SkMatrix m = SkMatrix::Translate(r.left(), r.top());
+  m.preScale(r.width() / std::max(1e-3f, (float)k.len), r.height());
+  SkPaint p;
+  p.setAlphaf(alpha);
+  c->save();
+  c->clipRect(r);
+  c->drawPicture(pic, &m, &p);
+  c->restore();
+}
+
 void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h) {
   const Theme& th = x.th;
   const song::Track& t = fS->fSong->tracks[ti];
@@ -897,6 +910,13 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     p.setAntiAlias(true);
     c->drawRRect(rr(r.makeInset(0.5f, 0.5f), CR), p);
   }
+  if (fS->pianoRoll() && fS->pianoRoll()->isBehind(k.id)) {  // shown behind the notes of the open clip
+    const SkScalar iv[] = {4, 3};
+    SkPaint p = lineP(mix(base, pageC(0xffffffff), 0.35f), 1.5f);
+    p.setAntiAlias(true);
+    p.setPathEffect(SkDashPathEffect::Make(iv, 0));
+    c->drawRRect(rr(r.makeInset(1.25f, 1.25f), CR), p);
+  }
   // the hovered edge says what it does: dotted upper half = repeat, plain lower half = resize; fade dots on audio
   if (fHover.clipId == k.id && fS->tool == ArrangeScreen::Tool::Pointer) {
     SkPaint hint = lineP(withAlpha(pageC(0xffffffff), 0.85f), 1.5f);
@@ -1029,16 +1049,24 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     if (e.button == 0 && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
     if (fS->tool == ArrangeScreen::Tool::Marquee && e.button == 0) { fS->select({}, false); fG = G::Range; return true; }
     ArrHit h = hitAt(p);
+    // while the note editor is open inside a clip, Shift-click on another clip (notes or sound) shows it behind the notes
+    fPick.clear();
+    if (PianoRoll* R = fS->pianoRoll(); R && e.button == 0 && h.clip >= 0 && h.zone != ArrHit::Lane && fS->tool == ArrangeScreen::Tool::Pointer &&
+        (e.mods & kShift) && !(e.mods & (kPrimary | kAlt)) && R->canPick(h.clipId)) {
+      fPick = h.clipId;
+      fPickSel = fS->sel;
+    }
+    const int clicks = fPick.empty() ? e.clicks : 1;
     // the playhead's line can be grabbed anywhere in the tracks (within 7 points; on automation the point wins), as
     // in the web app: the song pauses while it is held
-    if (e.button == 0 && h.zone != ArrHit::Lane && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) {
+    if (e.button == 0 && fPick.empty() && h.zone != ArrHit::Lane && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) {
       fG = G::Playhead;
       fS->grabPlayhead(beatAt(p.x()), e.mods & (kShift | kAlt));
       return true;
     }
     fHover = h;
     const bool rangePress = e.button == 1 && (e.mods & (kCtrl | kPrimary | kShift | kAlt));  // right-drag with a key: a time range, over lanes too
-    if (h.clip >= 0 && h.zone != ArrHit::Lane) {  // the background never selects a track
+    if (h.clip >= 0 && h.zone != ArrHit::Lane && fPick.empty()) {  // the background never selects a track
       fS->selectTrack(h.track); fS->fHeaders->invalidate(); }
     if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && S->tracks[h.track].lanes[h.lane].take >= 0 && e.button != 2) return takePointer(e, p, h.track, h.lane);
     bool pan = false;
@@ -1075,7 +1103,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     const song::Clip& c = S->tracks[h.track].clips[h.clip];
     const std::string cid0 = c.id;  // the edit makes the clips anew: c is gone after it
-    if (!c.midi && fS->clipDraw && fS->clipDraw(0, cid0, p, clipBody(clipRect(h.track, h.clip)), e.mods, e.clicks)) {
+    if (!c.midi && fPick.empty() && fS->clipDraw && fS->clipDraw(0, cid0, p, clipBody(clipRect(h.track, h.clip)), e.mods, e.clicks)) {
       fClipId = cid0;
       if (!fS->sel.count(cid0)) fS->select({cid0}, false);
       fG = G::Line;
@@ -1128,8 +1156,8 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fG = G::Warp;
       return true;
     }
-    if (e.clicks >= 2 && resetHandle(h)) { fG = G::None; return true; }
-    if (e.clicks >= 2 && c.midi) {  // double-click a MIDI clip: the piano roll (stage 10)
+    if (clicks >= 2 && resetHandle(h)) { fG = G::None; return true; }
+    if (clicks >= 2 && c.midi) {  // double-click a MIDI clip: the piano roll (stage 10)
       fS->openPianoRoll(c.id);
       fG = G::None;
       return true;
@@ -1138,7 +1166,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fG = G::None;  // double-click an audio clip: edit it in place (a new warp marker: a double-click in the warp view)
       return true;
     }
-    if (e.clicks >= 2 && c.warpOn) {  // double-click a warped clip: a new warp marker there
+    if (clicks >= 2 && c.warpOn) {  // double-click a warped clip: a new warp marker there
       double cb = beatAt(p.x()) - c.start + c.off;
       std::vector<song::WarpPt> w = c.warp;
       double s = 0;
@@ -1334,6 +1362,16 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     if (g == G::Cut) { invalidate(cutRect().makeOutset(4, 4)); cutNow(); return true; }
     if (g == G::Slide) { slideEnd(); return true; }
     fRight = false;
+    if (!fPick.empty()) {
+      const std::string id = std::move(fPick);
+      fPick.clear();
+      if (!fMoved) {  // the selection and the keys stay with the editor
+        fShiftOff.clear();
+        fS->select({fPickSel.begin(), fPickSel.end()}, false);
+        if (PianoRoll* R = fS->pianoRoll()) { R->pickBehind(id); R->canvas()->focus(); }
+        return true;
+      }
+    }
     if (g == G::Range) {  // a click with the Range tool: no range
       if (!fMoved) fS->setRange({});
       else if (fS->rangeNarrow()) fS->rangeCut();  // drawn straight down: a cutting line

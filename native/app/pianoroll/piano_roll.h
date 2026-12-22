@@ -139,6 +139,7 @@ class PianoRoll : public View {
   void viewMenu(SkPoint at);
   void waveMenu(SkPoint at);
   void setWave(int mode);
+  int waveNow() const { return inClip ? 0 : waveMode; }  // the window's only: in the clip a Shift-click brings a sound behind the notes
   bool waveReady() const { return !fWave.pk.empty() && fWave.clip == clipId; }
   int waveRuns() const { return fWave.runs; }
   float wavePeak(double b0, double b1, bool linear) const;  // the loudest between two clip beats, 0..1
@@ -182,6 +183,13 @@ class PianoRoll : public View {
   // ghost notes: other tracks' notes drawn faintly behind (picked in the Ghosts menu, track ids)
   std::set<std::string> ghostTracks;
   void ghostMenu(SkPoint at);
+  // in the clip there is no Ghosts button: Shift-click on other clips of the arrangement (notes or sound, as many as you like)
+  // shows them behind the notes, again takes them away (in_clip.cpp); forgotten when the editor closes or goes to the window
+  std::set<std::string> behind;                            // clip ids
+  bool canPick(const std::string& id) const;               // a Shift-click on this clip belongs to the open editor
+  void pickBehind(const std::string& id);
+  bool isBehind(const std::string& id) const { return inClip && behind.count(id) > 0; }
+  bool ghosted(const std::string& trackId, const song::Clip& c) const;  // its notes are drawn behind the open clip's
   // slide (glide) and pressure: the page's n.nex {ps:[[t,semitones]], pp:[[t,0..1]]}; t = 0..1 along the note
   void setSlide(const std::vector<int>& which, double semis);
   void clearExpr(const std::vector<int>& which);
@@ -321,7 +329,7 @@ class PianoRoll : public View {
   Button* fWinPill = nullptr;
   Button* fPicTool[kTools] = {};
   Button *fPicSnap = nullptr, *fPicRoot = nullptr, *fPicScale = nullptr, *fPicLock = nullptr, *fPicChord = nullptr, *fPicVel = nullptr,
-         *fPicSnd = nullptr, *fPicLink = nullptr, *fPicGhost = nullptr, *fPicCap = nullptr, *fPicKeys = nullptr;
+         *fPicSnd = nullptr, *fPicLink = nullptr, *fPicCap = nullptr, *fPicKeys = nullptr;
   mutable float fPicBarW = 0;
   float fPicCut = 0, fPicZoom = 0, fPicRow = 0, fPicRowRaw = 0;  // in clip: how much of the track is above the view, the zoom and key height last set
   float fPlacedH = 0;  // the in-clip box height place() last set (task WLP5c)
@@ -407,9 +415,11 @@ class PrCanvas : public View {
   int pressedKey = -1;
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
   std::string emptyHint;  // the line an editor without notes shows now
-  int notesDrawn = 0, ghostsDrawn = 0, chordsDrawn = 0, paints = 0, waveDrawn = 0;
+  int notesDrawn = 0, ghostsDrawn = 0, wavesBehind = 0, chordsDrawn = 0, paints = 0, waveDrawn = 0;
   SkRect viewBtn() const;           // bottom left: how velocity is shown (empty = no room)
-  SkRect waveBtn() const;           // the wave ghost's button
+  void showBehind();                // the picked clips' notes come into view
+  void drawPickedWaves(SkCanvas* c, const Ctx& x, float gb);
+  SkRect waveBtn() const;           // the wave ghost's button (empty in the clip)
 
  private:
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);

@@ -89,7 +89,7 @@ void PianoRoll::setWave(int mode) {
 // =====================================================================================================================
 // the render
 void PianoRoll::waveTouch() {  // the clip or its sound may have changed
-  if (!waveMode || clipId.empty() || hidden() || stepClip || !window()) return;
+  if (!waveNow() || clipId.empty() || hidden() || stepClip || !window()) return;
   fWave.want = true;
   fWave.due = now() + 0.45;
   if (!fWave.busy) wakeAt(fWave.due);
@@ -97,7 +97,7 @@ void PianoRoll::waveTouch() {  // the clip or its sound may have changed
 
 void PianoRoll::wake(double t) {
   if (!fWave.want || fWave.busy) return;
-  if (!waveMode || clipId.empty() || hidden()) { fWave.want = false; return; }
+  if (!waveNow() || clipId.empty() || hidden()) { fWave.want = false; return; }
   if (t < fWave.due - 1e-3) { wakeAt(fWave.due); return; }
   if (fS->playing() || fS->mapRendering) { fWave.due = t + 1.5; wakeAt(fWave.due); return; }
   waveRun();
@@ -201,14 +201,15 @@ SkRect PrCanvas::viewBtn() const {
   if (!fR->velLane || fR->laneKey != "vel" || laneH() < 50) return SkRect::MakeEmpty();
   return SkRect::MakeXYWH(3, bounds().height() - 20, KEYW - 6, 16);
 }
-SkRect PrCanvas::waveBtn() const {  // with the lane hidden it stays at the bottom left, over the notes
+SkRect PrCanvas::waveBtn() const {
+  if (fR->inClip) return SkRect::MakeEmpty();
+  // with the lane hidden it stays at the bottom left, over the notes
   return fR->velLane ? SkRect::MakeXYWH(3, gridBottom() + 17, 22, 14) : SkRect::MakeXYWH(KEYW + 4, gridBottom() - 19, 22, 15);
 }
 
 void PrCanvas::drawViewBtns(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
-  {
-    const SkRect b = waveBtn();
+  if (const SkRect b = waveBtn(); !b.isEmpty()) {
     const bool on = fR->waveMode != 0;
     c->drawRoundRect(b, 4, 4, fillP(on ? withAlpha(th.accent, 0.35f) : fR->velLane ? withAlpha(th.ink, 0.08f) : mix(th.panel, th.ink, 0.88f)));
     static constexpr float H[] = {1, 3, 5, 2.4f, 4, 1.6f};
@@ -240,7 +241,7 @@ bool PrCanvas::viewBtnDown(SkPoint p) {
 
 void PrCanvas::drawWaveBehind(SkCanvas* c, float gb) {
   waveDrawn = 0;
-  if ((fR->waveMode != 1 && fR->waveMode != 2) || !fR->waveReady()) return;
+  if ((fR->waveNow() != 1 && fR->waveNow() != 2) || !fR->waveReady()) return;
   const float W = bounds().width();
   SkPath path;
   // one closed shape from x0 to x1 around `mid`, `step` points a column
@@ -280,7 +281,7 @@ void PrCanvas::drawWaveBehind(SkCanvas* c, float gb) {
 }
 
 void PrCanvas::drawWaveIn(SkCanvas* c, const SkRect& r) {  // the loudness while the note sounds, rising from its bottom
-  if (fR->waveMode != 3 || !fR->waveReady() || rowH < 8 || r.width() < 4) return;
+  if (fR->waveNow() != 3 || !fR->waveReady() || rowH < 8 || r.width() < 4) return;
   const float x0 = std::max(KEYW, std::ceil(r.left())), x1 = std::min(bounds().width(), r.right());
   if (x1 - x0 < 1) return;
   SkPath p;
