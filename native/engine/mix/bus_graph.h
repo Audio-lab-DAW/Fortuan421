@@ -87,7 +87,7 @@ struct BusNode {
     // values); two graphs with the same signature for a track can hand the playing instrument and devices over. Empty: never.
     // task W2-C: per device (ChainMade), so a device added or moved leaves the others of its track playing.
     std::string instSig; std::shared_ptr<const JValue> src;   // src: the scene's node
-    ChainMade made; bool instKept = false, lanesKept = false, wasSource = false; int instLat = 0;   // kept: a stand-in, the playing one takes its place in the swap
+    ChainMade made; bool instKept = false, lanesKept = false, wasSource = false, planSource = false; int instLat = 0;   // kept: a stand-in, the playing one takes its place in the swap
     const JValue& instCfg() const { static const JValue none; return src ? (*src)["inst"] : none; }
     int delay = 0;                           // delay compensation in samples
     DelayRing dl;                            // its line
@@ -626,7 +626,7 @@ struct BusGraph {
         int changed = 0; std::vector<uint8_t> moved(N, 0);
         for (size_t q = 0; q < masterIn.size(); q++) if (masterIn[q].late != eOut[q]) { masterIn[q].late = eOut[q]; moved[masterIn[q].from] = 1; }
         for (int i = 0; i < N; i++) {
-            BusNode& n = nodes[i]; const bool source = n.isSource();
+            BusNode& n = nodes[i]; const bool source = n.isSource(); n.planSource = source;
             if (n.userDelay < 0) n.userDelay = n.delay;
             const int d = std::max(0, n.userDelay + std::min(top, D[i]) + std::max(0, n.nudge)), h = std::min(top, H[i]);
             if (d != n.delay || h != n.head) moved[i] = 1;
@@ -663,9 +663,10 @@ struct BusGraph {
         eachLine([](DelayRing& r, int d) { r.grow(d); });
         return changed;
     }
+    // task W2-C: the sources as planned, not isSource(): an audio thread may be swapping a track's clips while a command asks
     int sourceDelay() const {
-        if (planned) { int u = 0; for (auto& n : nodes) if (n.isSource()) u = std::max(u, n.userDelay); return target + u + std::max(0, nudgeLead); }
-        int d = 0; for (auto& n : nodes) if (n.isSource()) d = std::max(d, n.delay - std::max(0, n.nudge) + n.ownLat); return d + std::max(0, nudgeLead);
+        if (planned) { int u = 0; for (auto& n : nodes) if (n.planSource) u = std::max(u, n.userDelay); return target + u + std::max(0, nudgeLead); }
+        int d = 0; for (auto& n : nodes) if (n.planSource) d = std::max(d, n.delay - std::max(0, n.nudge) + n.ownLat); return d + std::max(0, nudgeLead);
     }
 
     // task NB, the bridge: jump to a frame while the engine plays. Notes before it are skipped, every instrument is
