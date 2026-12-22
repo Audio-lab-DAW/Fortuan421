@@ -839,7 +839,7 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
     }
   }
   if (!fPan.isEmpty()) paintPan(c, x);
-  if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), 5.5f, 5.5f), strokeP(0xffff3b3b, 2));  // it clipped
+  if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), 5.5f, 5.5f), strokeP(calmFlash ? 0x80ff3b3b : 0xffff3b3b, 2));  // it clipped
   // width grip: shows on hover
   if (hovered() && !master()) c->drawRect(gripRect().makeInset(1, 0), fillP(withAlpha(th.accent, fDrag == Grip ? 0.7f : 0.25f)));
 }
@@ -1619,7 +1619,9 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fCableBtn->tip = "Cables: show the sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one.";
   fSetBtn = fHeader->add<Button>("⚙", [this] { SkRect r = fSetBtn->winRect(); openSettings({r.left(), r.bottom() + 2}); });
   fSetBtn->tip = "Mixer settings: what the strips show, strip width, VCA, snapshots, routing, guard";
-  fHeader->add<Button>("✕", [this] { open(false); })->tip = "Close the Mixer (Shift+M)";
+  Button* shut = fHeader->add<Button>("✕", [this] { open(false); });
+  shut->tip = "Close the Mixer";
+  shut->cmd = "view.mixer";
   fHeader->tip = "Drag the tab to move the Mixer";
 }
 
