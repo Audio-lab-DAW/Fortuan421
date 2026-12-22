@@ -1,3 +1,4 @@
+v1.816 Clip FX uses the real devices: about 50 effects with their own panels and presets, at the bottom of the window and in the Audio Clip window, rendered into the clip so they cost nothing while playing. Songs with the older clip effects open and sound alike.
 v1.815 Look closer: the Visualizer is back (spectrogram, spectrum, waveform and levels of the master; right-click the Map), the change shows while you drag a slider or fader, quiet waves grow under the mouse, and the time stands above the playhead.
 v1.815 Devices show their own modulators inside the device again, the Vector Map modulator is back, and with a device's parameters hidden its controls appear on the picture. An own preset of a Sampler keeps its sample.
 v1.815 Instruments move with the sound. The Sampler has its Zones window, Wavetable and Venom have their Tables editor, and Sing Synth, Mouth Kit and Cortex listen to your microphone again.

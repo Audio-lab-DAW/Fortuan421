@@ -351,7 +351,12 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_midiwin_test tests/midiwin_test.cpp)
   target_link_libraries(fortuan_native_midiwin_test PRIVATE fn_core)
   add_executable(fortuan_native_clipfx_test tests/clipfx_test.cpp)
-  target_link_libraries(fortuan_native_clipfx_test PRIVATE fn_core)
+  if(FN_ENGINE)  # Clip FX renders the engine's devices
+    target_link_libraries(fortuan_native_clipfx_test PRIVATE fn_engine)
+    target_include_directories(fortuan_native_clipfx_test PRIVATE ../engine/thalamus)
+  else()
+    target_link_libraries(fortuan_native_clipfx_test PRIVATE fn_core)
+  endif()
   # the clip's right-click menu, entry by entry, with 421Thalamus when it is built in
   add_executable(fortuan_native_clip_menu_test tests/clip_menu_test.cpp)
   if(FN_ENGINE)

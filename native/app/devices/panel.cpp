@@ -846,6 +846,7 @@ void DevicePanel::build() {
     else if (fHost && fHost->modulators) fHost->modulators(fS.id);
   }, "Modulators");
   fModsBtn->width(22).height(20);
+  if (fHost && !inside && !fHost->modulators) fModsBtn->setHidden(true);  // Clip FX: rendered once, nothing moves them
   auto vis = [this] { showVisual(!fShowVis); };
   auto par = [this] { showParams(!fShowPar); };
   fRailTwin = rail->add<TwinButton>(true, vis, par);  // only while folded: both halves are hidden then

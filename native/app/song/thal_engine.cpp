@@ -22,6 +22,7 @@
 #include <thread>
 #include <unordered_map>
 
+#include "clipfx/effects.h"
 #include "song/engine.h"
 #include "thalamus.h"
 #include "../../common/coreaudio.h"  // micAccess
@@ -826,6 +827,7 @@ std::unique_ptr<Engine> makeThal() { return std::make_unique<ThalEngine>(); }
 void useThalamus(const char* argv0) {
   if (argv0 && *argv0) gArgv0 = argv0;
   setEngineFactory(&makeThal);
+  clipfx::setFxRenderer(&thal::renderFx);  // Clip FX: the engine's own devices, rendered into the clip
 }
 bool pluginScannerChild(int argc, char** argv, int& code) { return thal::scannerChild(argc, argv, code); }
 
