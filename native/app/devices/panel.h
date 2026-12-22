@@ -29,6 +29,8 @@ struct DeviceHost {
   // a knob's lane and modulators: the hand takes a dial (0) or lets go (2); right click; what its dial draws
   std::function<void(const DeviceState&, const std::string& key, int phase)> touch;
   std::function<void(const DeviceState&, const std::string& key, SkPoint at)> knobMenu;
+  std::function<const VoiceLive*(const DeviceState&)> voice;  // an instrument that can listen to the microphone; null = none
+  std::function<void(const DeviceState&, VoiceAsk, SkPoint at)> voiceAsk;  // its buttons; at = where a menu opens
   std::function<void(int pitch, bool on)> hear;  // a click beside the grab points of a picture plays the instrument
   // the Sampler: the song's own audio to choose from, and "Load a file" (done gets the new audio's id)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
@@ -73,6 +75,7 @@ class PictureView : public ui::View {
   void hoverChanged() override { if (!hovered() && !fDrag) { fHot.clear(); fUi.hover = -1; } invalidate(); }
   std::string describe() const override { return "picture " + fD.type; }
   TouchPair pair() const { return fPair; }
+  std::function<const VoiceLive*()> voice;
   const LiveLevels* live = nullptr;  // analysis devices: the track's live levels (owned by the panel)
 
  private:
@@ -176,6 +179,8 @@ class DevicePanel : public ui::View {
   void setLive(float l, float r, float corr, const std::vector<int8_t>* scope);
   const LiveLevels& live() const { return fLive; }
   ui::MeterView* meter() const { return fMeter; }
+  void voiceChanged(bool shows = true);  // what the instrument hears, or its buttons; shows = false: the dock is closed
+  ui::Button* voiceButton(VoiceAsk what) const;  // null: it has none
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
@@ -188,9 +193,18 @@ class DevicePanel : public ui::View {
   void buildPen(View* row);  // Kick designer, Fractal: Pitch / Amp, Draw, Reset
   void buildPads(View* top);  // Drum kit: + Kick designer, Default kit; the selected pad's name
   void padsChanged(const std::string& key);
+  const VoiceLive* voiceNow() const { return fHost && fHost->voice ? fHost->voice(fS) : nullptr; }
+  ui::Button* addVoice(View* to, VoiceAsk what, const char* text, const char* tip);
+  void buildVoice(View* row);  // Sing Synth, Mouth Kit
+  void buildMic(View* page);   // Cortex's Microphone box
   void choiceMenu(const ChoiceDef* ch, SkPoint at);
   void act(const ChoiceDef& ch);
   ui::Button *fPadName = nullptr, *fPadStack = nullptr;
+  std::vector<std::pair<VoiceAsk, ui::Button*>> fVoice;
+  std::string fVoiceShown;
+  class MicLevel;
+  MicLevel* fMicLevel = nullptr;
+  ui::Label* fMicLine = nullptr;
   void sync();
   void emit(const std::string& k);
   std::vector<std::string> ownNames() const;

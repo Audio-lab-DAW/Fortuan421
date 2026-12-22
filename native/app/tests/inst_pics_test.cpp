@@ -22,6 +22,8 @@
 #include "devices/inst_pics.h"
 #include "devices/mouth_kit.h"
 #include "devices/song_link.h"
+#include "files/files.h"
+#include "files/voice_in.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -699,6 +701,84 @@ int main(int argc, char** argv) {
         if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
       }
     }
+#ifndef _WIN32
+    // ---- the microphone: 421Thalamus hears the input (a tone, then mouth sounds), the instruments play it
+    {
+      auto png = [&](const std::string& name) {
+        SkPixmap pm;
+        SkFILEWStream f((out + "/" + name + ".png").c_str());
+        if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+      };
+      auto until = [&](std::function<bool()> ok, double secs) {
+        for (auto t0 = std::chrono::steady_clock::now(); !ok() && std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < secs;) settle(0.02);
+        return ok();
+      };
+      auto open = [&](const char* type) {
+        openSong(out + "/one-" + type + ".421");
+        app->showArrangement(true);
+        app->showDevices(true);
+        app->arrangement()->selectTrack(0);
+        auto& E = app->arrangement()->engine();
+        settle(0.3);
+        until([&] { return !E.loading(); }, 10);
+        return app->arrangement()->song()->tracks[0].id;
+      };
+      auto loud = [&](const std::string& id, double secs) {
+        auto& E = app->arrangement()->engine();
+        std::vector<std::pair<std::string, song::Meter>> m;
+        E.meters(m);
+        float peak = 0;
+        until([&] {
+          m.clear();
+          if (E.meters(m)) for (auto& [t, k] : m) if (t == id) peak = std::max({peak, (float)k.l, (float)k.r});
+          return peak > 0.01f;
+        }, secs);
+        return peak;
+      };
+      setenv("AL_NULL_INPUT_TONE", "220", 1);
+      std::string id = open("vxsyn");
+      auto& V = *app->fileServices().voice();
+      V.ask(id, dev::VoiceAsk::Listen, {});
+      check(until([&] { return V.live(id)->note == 57; }, 5), "Sing Synth hears an A (220 Hz) as note " + std::to_string(V.live(id)->note));
+      const float sing = loud(id, 4);
+      check(sing > 0.01f, "and plays it (" + std::to_string(sing) + ")");
+      settle(0.5);
+      png("voice-real-sing");
+      V.ask(id, dev::VoiceAsk::Listen, {});
+
+      id = open("cortex");
+      V.ask(id, dev::VoiceAsk::Test, {});
+      check(until([&] { return V.live(id)->level > -30; }, 5), "Cortex's Test hears the input: " + std::to_string(V.live(id)->level) + " dB, " + V.live(id)->line);
+      settle(0.2);
+      png("voice-real-cortex");
+      V.ask(id, dev::VoiceAsk::Test, {});
+      V.ask(id, dev::VoiceAsk::Listen, {});
+      const float ctx = loud(id, 6);
+      check(ctx > 0.01f, "Listen: Cortex plays from the input (" + std::to_string(ctx) + ")");
+      V.ask(id, dev::VoiceAsk::Listen, {});
+      unsetenv("AL_NULL_INPUT_TONE");
+
+      setenv("AL_NULL_INPUT_HITS", "350", 1);
+      id = open("vxkit");
+      V.ask(id, dev::VoiceAsk::Listen, {});
+      auto count = [&](int pad) { int n = 0; for (auto& h : V.live(id)->hits) n += h.pad == pad; return n; };
+      until([&] { return V.live(id)->hits.size() >= 13; }, 9);
+      check(count(0) >= 3 && count(2) >= 3 && count(3) >= 3 && count(0) + count(2) + count(3) >= (int)V.live(id)->hits.size() - 1,
+            "Mouth Kit knows kick, closed and open hat without being taught (" + std::to_string(count(0)) + ", " + std::to_string(count(2)) + ", " + std::to_string(count(3)) + " of " + std::to_string(V.live(id)->hits.size()) + ")");
+      const float kit = loud(id, 3);
+      check(kit > 0.01f, "and plays them (" + std::to_string(kit) + ")");
+      png("voice-real-kit");
+      V.ask(id, dev::VoiceAsk::Teach, {});
+      settle(0.3);
+      png("voice-real-teach");
+      check(until([&] { return V.live(id)->teach < 0; }, 8) && V.live(id)->known[0] == 8, "Teach takes the next eight hits (" + std::to_string(V.live(id)->known[0]) + ")");
+      V.ask(id, dev::VoiceAsk::ForgetAll, {});
+      V.ask(id, dev::VoiceAsk::Listen, {});
+      settle(0.2);
+      check(!V.any() && app->fileServices().monitorLine().empty(), "Listen off closes the input");
+      unsetenv("AL_NULL_INPUT_HITS");
+    }
+#endif
     std::printf("     the app: %d grab points dragged, %d presets picked\n", drags, picks);
   }
 

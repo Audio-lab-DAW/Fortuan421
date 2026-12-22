@@ -178,7 +178,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     return o;
   };
   fDevices->loadSample = [this](std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done)); };
-  fDevices->hear = [this](const std::string& t, int p, bool on) { fArr->engine().note(t, on, p, 0.9f); };
+  fDevices->hear = [this](const std::string& t, int p, bool on) {
+    song::Song* s = fArr->song();
+    const std::string to = s && fFiles2 && fFiles2->voice() ? fFiles2->voice()->target(*s, s->trackIndex(t)) : "";  // a Mouth Kit that plays another track
+    fArr->engine().note(to.empty() ? t : to, on, p, 0.9f);
+  };
+  fDevices->voice = [this](const std::string& t) { return fFiles2 && fFiles2->voice() ? fFiles2->voice()->live(t) : nullptr; };
+  fDevices->voiceAsk = [this](const std::string& t, dev::VoiceAsk what, SkPoint at) { if (fFiles2 && fFiles2->voice()) fFiles2->voice()->ask(t, what, at); };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
@@ -222,6 +228,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fi.platform = FN_APP_PLATFORM;
   fFrame = std::make_unique<frame::AppFrame>(host, fUi, fi);
   fFrame->begin();
+  fFrame->prefs.define("voice.mouthKit", frame::Json());          // the sounds the user taught the Mouth Kit (files/voice_in.h)
+  fFrame->prefs.define("voice.headphonesHint", frame::Json(false));  // the headphones hint was shown
   fFrame->prefs.define("devices.ownPresets", frame::Json(std::string()));
   fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
   fDevices->saveOwn = [this](const std::string& json) { fFrame->prefs.set("devices.ownPresets", frame::Json(json)); };
@@ -370,6 +378,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
                       "Samples: your folders, Find similar, Fits this song");
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
+  if (files::VoiceIn* v = fFiles2->voice()) v->onChange = [this](const std::string& track) { fDevices->voiceChanged(track); };
   fArr->onArmed = [this, monitor = fArr->onArmed] { if (monitor) monitor(); fDevices->invalidate(); };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states

@@ -2,6 +2,7 @@
 #include "devices/panel.h"
 #include "clips/clips.h"
 #include "devices/drum_pads.h"
+#include "devices/mouth_kit.h"
 #include "devices/song_link.h"
 
 #include "devices/own_presets.h"
@@ -163,7 +164,7 @@ PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) :
 }
 
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
-  PicArgs args{fD, fS, fD.color, x.th, false, live, &x.text};
+  PicArgs args{fD, fS, fD.color, x.th, false, live, voice ? voice() : nullptr, &x.text};
   if (fInst) {
     SkRRect rr = SkRRect::MakeRectXY(bounds(), 6, 6);
     c->save();
@@ -715,6 +716,7 @@ void DevicePanel::build() {
   };
   fPic->onHold = [this](const std::string& k, int phase) { if (fHost && fHost->touch) fHost->touch(fS, k, phase); };
   fPic->onHear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(fS.pad >= 0 ? 36 + fS.pad : pitch, on); };
+  if (fD.inst && hearsVoice(fD.type)) fPic->voice = [this] { return voiceNow(); };
   fPic->onPad = [this](int pad, bool mute, int clicks) {
     if (mute) {
       pads::setMuted(fS, pad, !pads::muted(fS, pad));
@@ -757,6 +759,12 @@ void DevicePanel::build() {
   fTabsBar->row().gap(2).shrink(0);
   if (fPic->inst() && fPic->inst()->pen) buildPen(topRow);
   if (fPic->inst() && fPic->inst()->pads) buildPads(topRow);
+  if (fD.inst && fD.type == "vxsyn") buildVoice(topRow);
+  if (fD.inst && fD.type == "vxkit") {
+    View* row = side->add<View>();
+    row->row().gap(4).alignItems(1).shrink(0);
+    buildVoice(row);
+  }
   // the modulators (Map) at the card's top right, where the web device had its eye / pin buttons
   topRow->add<View>()->grow(1);  // pushes the rest to the right; the card is as wide as the row needs
   if (fS.pad < 0) topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
@@ -780,6 +788,7 @@ void DevicePanel::build() {
   for (auto& t : fD.tabs) {
     View* page = pagesIn->add<View>();
     page->row().wrap().gap(6).alignItems(0);
+    if (fD.inst && fD.type == "cortex" && &t == &fD.tabs.front()) buildMic(page);
     for (auto& s : t.sections) {
       View* sec = page->add<View>();
       sec->gap(3);
@@ -920,6 +929,130 @@ void DevicePanel::act(const ChoiceDef& ch) {
     sync();
     emit("morph");
   }
+}
+
+// ---- the microphone: Sing Synth, Mouth Kit, Cortex (files/voice_in.h)
+namespace {
+std::string shortText(const std::string& s, size_t n) {
+  if (s.size() <= n) return s;
+  while (n > 0 && (s[n] & 0xC0) == 0x80) --n;  // not inside a UTF-8 character
+  return s.substr(0, n) + "\xE2\x80\xA6";
+}
+}  // namespace
+
+class DevicePanel::MicLevel : public View {
+ public:
+  void set(float db) {
+    const float v = std::clamp((db + 60) / 60, 0.f, 1.f);
+    if (std::fabs(v - fV) < .004f) return;
+    fV = v;
+    invalidate();
+  }
+  void paint(SkCanvas* c, const Ctx&) override {
+    const SkRect r = bounds();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(0xff0a0b0e);
+    c->drawRoundRect(r, 3, 3, p);
+    if (fV <= 0) return;
+    c->save();
+    c->clipRect(SkRect::MakeWH(r.width() * fV, r.height()));
+    p.setColor(fV > .94f ? 0xffff5a50 : fV > .8f ? 0xfff5c84c : 0xff3ecf8e);
+    c->drawRoundRect(r, 3, 3, p);
+    c->restore();
+  }
+  std::string describe() const override { return "microphone level"; }
+
+ private:
+  float fV = 0;
+};
+
+Button* DevicePanel::addVoice(View* to, VoiceAsk what, const char* text, const char* tip) {
+  auto* b = to->add<Button>(text);
+  b->onClick = [this, b, what] {
+    if (!fHost || !fHost->voiceAsk) return;
+    const SkRect r = b->winRect();
+    fHost->voiceAsk(fS, what, {r.left(), r.bottom() + 2});
+  };
+  b->tip = tip;
+  b->shrink(0);
+  fVoice.push_back({what, b});
+  return b;
+}
+
+Button* DevicePanel::voiceButton(VoiceAsk what) const {
+  for (auto& [w, b] : fVoice) if (w == what) return b;
+  return nullptr;
+}
+
+void DevicePanel::buildVoice(View* row) {
+  if (fD.type == "vxsyn") {
+    addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play the synth with your voice. The input comes from Settings > Audio. Use headphones");
+    return;
+  }
+  addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play the kit by beatboxing. The input comes from Settings > Audio. Use headphones");
+  addVoice(row, VoiceAsk::Target, "Plays this kit", "Which sounds the hits play: this kit's own pads, or another instrument track (a Drum kit, say). The take is written on that track");
+  addVoice(row, VoiceAsk::Teach, "Teach kick", "Teach this pad your own sound: make it 8 times into the microphone. Kept for you in every project");
+  addVoice(row, VoiceAsk::Forget, "Forget pad", "Forget what this pad learned");
+  addVoice(row, VoiceAsk::ForgetAll, "Forget all", "Forget every pad's taught sounds");
+}
+
+void DevicePanel::buildMic(View* page) {
+  View* sec = page->add<View>();
+  sec->gap(4).width(196).shrink(0);
+  sec->add<Label>("Microphone", 1, Label::Mut, 600);
+  addVoice(sec, VoiceAsk::Input, "System default", "The input Fortuan listens to and records from (the same as in Settings > Audio)");
+  addVoice(sec, VoiceAsk::Channel, "Channel: 1 and 2", "Which channel of the input: a microphone on input 1 is channel 1");
+  View* row = sec->add<View>();
+  row->row().gap(4);
+  addVoice(row, VoiceAsk::Test, "Test", "Opens the input for 8 seconds and shows its level");
+  addVoice(row, VoiceAsk::Listen, "Listen", "Cortex plays from this input. Press it again and the notes play it");
+  fMicLevel = sec->add<MicLevel>();
+  fMicLevel->height(8).alignSelf(3);
+  fMicLine = sec->add<Label>("", 0, Label::Mut);
+  fMicLine->height(40).alignSelf(3);
+}
+
+void DevicePanel::voiceChanged(bool shows) {
+  if (fVoice.empty()) return;
+  const VoiceLive* v = voiceNow();
+  static const VoiceLive none;
+  if (!v) v = &none;
+  if (shows) fPic->invalidate();
+  if (shows && fMicLevel) fMicLevel->set(v->on || v->testing ? (float)v->level : -120);
+  const bool kit = fD.type == "vxkit";
+  const int pad = kit ? mouth::selected(fS) : 0;
+  int all = 0;
+  for (int n : v->known) all += n;
+  std::string sig = std::to_string(v->on) + std::to_string(v->testing) + "/" + std::to_string(v->teach) + "/" + std::to_string(v->taught) + "/" + std::to_string(pad) + "/" +
+                    std::to_string(v->known[pad]) + "/" + std::to_string(all) + "/" + std::to_string(v->tone) + v->plays + "|" + v->line + "|" + v->input + "|" + v->channel;
+  if (sig == fVoiceShown) return;
+  fVoiceShown = std::move(sig);
+  for (auto& [what, b] : fVoice) {
+    switch (what) {
+      case VoiceAsk::Listen:
+        b->setText(v->on ? "Listening" : "Listen");
+        b->setOn(v->on);
+        break;
+      case VoiceAsk::Teach:
+        b->setText(v->teach >= 0 ? "Teaching " + std::to_string(v->taught) + "/" + std::to_string(VoiceLive::kTeach) : std::string("Teach ") + mouth::name(pad));
+        b->setOn(v->teach >= 0);
+        break;
+      case VoiceAsk::Forget: b->setEnabled(v->known[pad] > 0); break;
+      case VoiceAsk::ForgetAll: b->setEnabled(all > 0); break;
+      case VoiceAsk::Target: b->setText(v->plays.empty() ? "Plays this kit" : "Plays " + shortText(v->plays, 18)); break;
+      case VoiceAsk::Test:
+        b->setText(v->testing ? "Stop test" : "Test");
+        b->setOn(v->testing);
+        break;
+      case VoiceAsk::Input: b->setText(shortText(v->input.empty() ? "System default" : v->input, 26)); break;
+      case VoiceAsk::Channel: b->setText("Channel: " + (v->channel.empty() ? std::string("1 and 2") : v->channel)); break;
+    }
+  }
+  if (!fMicLine) return;
+  fMicLine->setText(v->line);
+  if (v->tone == VoiceLive::Plain) fMicLine->setRole(Label::Mut);
+  else fMicLine->setColor(v->tone == VoiceLive::Good ? 0xff7fd99a : v->tone == VoiceLive::Warn ? 0xfff5c84c : 0xffff7a70);
 }
 
 void DevicePanel::buildPads(View* top) {
@@ -1190,6 +1323,7 @@ void DevicePanel::sync() {
     fKeyBtn->setText(fS.keySrc.empty() ? "Sidechain" : "Sidechain: " + fHost->sidechainName(fS));
     fKeyBtn->setOn(!fS.keySrc.empty());
   }
+  voiceChanged();
   if (fPresetLabel) fPresetLabel->setText(presetText());
   fPower->on = fS.on;
   fPower->invalidate();

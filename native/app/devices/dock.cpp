@@ -56,6 +56,11 @@ DevicesDock::DevicesDock() {
     touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase);
   };
   fHost.hear = [this](int pitch, bool on) { if (hear && fTrack >= 0) hear(trackId(), pitch, on); };
+  fHost.voice = [this](const DeviceState& s) { return voice && s.inst && s.pad < 0 && fTrack >= 0 ? voice(trackId()) : nullptr; };
+  fHost.voiceAsk = [this](const DeviceState&, VoiceAsk what, SkPoint at) {
+    flush();  // a dial that was just turned goes into the song first
+    if (voiceAsk && fTrack >= 0) voiceAsk(trackId(), what, at);
+  };
   fHost.samples = [this] { return samples ? samples() : std::vector<std::pair<std::string, std::string>>(); };
   fHost.loadSample = [this](std::function<void(const std::string&)> done) {
     // the file dialog can outlive the panel: the sample goes to the track that was open, if it still has its Sampler
@@ -334,6 +339,11 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
 
 std::string DevicesDock::pidOf(const std::string& id, const std::string& key) const {
   return id == "inst" ? "i:" + trackId() + ":" + key : "f:" + trackId() + ":" + id + ":" + key;
+}
+
+void DevicesDock::voiceChanged(const std::string& id) {
+  if (id != trackId()) return;
+  if (DevicePanel* p = fChain->panel("inst")) p->voiceChanged(!hidden());
 }
 
 void DevicesDock::looks() {

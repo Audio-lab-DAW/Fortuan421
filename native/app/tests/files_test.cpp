@@ -17,7 +17,12 @@
 #include "core/app_core.h"
 #include "files/audio.h"
 #include "arrange/takes.h"
+#include "devices/catalog.h"
+#include "devices/dock.h"
+#include "devices/mouth_kit.h"
+#include "devices/song_link.h"
 #include "files/files.h"
+#include "files/voice_in.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -519,6 +524,133 @@ int main(int argc, char** argv) {
     FS.monitorDefault = "";
     A->disarmAll();
     settle(0.2);
+
+    // ---- the microphone for instruments. The engine's lines come in by hand here (inst_pics_test hears the real ones)
+    {
+      files::VoiceIn& V = *FS.voice();
+      auto& E = A->engine();
+      auto inst = [&](const std::string& id) { return A->song()->trackValue(A->song()->trackIndex(id)).get("inst"); };
+      auto give = [&](const std::string& id, const char* type) {
+        S = A->song();
+        S->editTrack(S->trackIndex(id), "Instrument", [&](fm::Value& t) { t = fm::objWith(t, fm::key("inst"), dev::newInst(*dev::Catalog::get().inst(type))); return true; });
+        A->edited(true);
+        settle(0.2);
+      };
+      const std::string sing = mk("track.newInstrument"), kit = mk("track.newInstrument"), ctx = mk("track.newInstrument");
+      give(sing, "vxsyn");
+      give(kit, "vxkit");
+      give(ctx, "cortex");
+      check(V.kind(*A->song(), A->song()->trackIndex(sing)) == "vxsyn" && !V.live(a) && V.live(kit), "Sing Synth, Mouth Kit and Cortex can listen, others not");
+
+      // Sing Synth: arming it listens; what it plays is recorded
+      fr.prefs.set("midi.takesOverdub", frame::Json(true));
+      A->locate(200);
+      A->arm(sing, true);
+      settle(0.1);
+      check(V.listens(sing) && FS.monitorLine().find("\"id\":\"" + sing + "\"") != std::string::npos && FS.monitorLine().find("\"mode\":\"in\"") != std::string::npos,
+            "arming a Sing Synth turns Listen on: " + FS.monitorLine());
+      auto sung = [&](int note, double raw) {
+        E.onVoice("{\"ev\":\"vxs\",\"n\":\"" + sing + "\",\"r\":" + fmt(raw) + ",\"o\":" + std::to_string(note) + ",\"c\":" + std::to_string(note) + ",\"m\":-18,\"ago\":0}", 0);
+      };
+      fr.cmds.run("transport.record");
+      check(until([&] { return FS.recording() && A->playing(); }, 2), "and Record records its notes");
+      settle(0.5);
+      sung(57, 57.2);
+      check(V.live(sing)->note == 57 && V.live(sing)->sung.size() == 1, "the picture follows the voice");
+      settle(0.5);
+      sung(60, 59.8);
+      settle(0.5);
+      sung(0, 0);
+      settle(0.3);
+      fr.cmds.run("transport.record");
+      settle(0.2);
+      S = A->song();
+      {
+        auto n = clips(sing).size() == 1 ? S->clipNotes(clips(sing)[0].id) : std::vector<song::Song::ENote>();
+        check(n.size() == 2 && n[0].p == 57 && n[1].p == 60 && std::fabs(n[0].l - 1) < 0.15 && std::fabs(n[1].s - n[0].s - 1) < 0.15,
+              "two sung notes, as long as they were sung (" + std::to_string(n.size()) + ")");
+      }
+      A->arm(sing, false);
+      V.listen(sing, false);
+      check(!V.listens(sing) && FS.monitorLine().empty() && V.live(sing)->sung.empty(), "Listen off closes the input");
+
+      // Mouth Kit: teach a pad, forget it, play and record, on its own pads and on another track
+      V.ask(kit, dev::VoiceAsk::Listen, {});
+      check(V.listens(kit) && V.sentKit().find("\"def\":[0,1,2,3]") != std::string::npos, "Mouth Kit starts with the built-in sounds: " + V.sentKit());
+      V.ask(kit, dev::VoiceAsk::Teach, {});
+      check(V.live(kit)->teach == 0 && V.sentKit().find("\"teach\":1") != std::string::npos, "Teach waits for the chosen pad's sound");
+      std::string f21 = "[0";
+      for (int i = 1; i < 21; ++i) f21 += ",0.5";
+      f21 += "]";
+      for (int i = 0; i < 8; ++i)
+        E.onVoice("{\"ev\":\"vxk\",\"n\":\"" + kit + "\",\"h\":" + std::to_string(i + 1) + ",\"pk\":-14,\"ago\":0,\"fs\":{\"12\":" + f21 + ",\"20\":" + f21 + ",\"30\":" + f21 + "}}", 0);
+      check(V.live(kit)->teach < 0 && V.live(kit)->known[0] == 8 && V.sentKit().find("\"def\":[1,2,3]") != std::string::npos && V.sentKit().find("\"teach\":0") != std::string::npos,
+            "eight hits teach it; its built-in example goes");
+      const frame::Json kept = fr.prefs.get("voice.mouthKit");
+      check(kept.find("kick") && kept.find("kick")->a.size() == 8, "what it learned is kept on this computer");
+      auto hit = [&](int id, const char* cls, bool played) {
+        E.onVoice("{\"ev\":\"vxk\",\"n\":\"" + kit + "\",\"h\":" + std::to_string(id) + ",\"pk\":-14,\"ago\":0,\"cls\":\"" + cls + "\",\"conf\":0.9,\"v\":0.7,\"played\":" + (played ? "true" : "false") + "}", 0);
+      };
+      auto beatbox = [&](double at) {
+        A->locate(at);
+        A->arm(kit, true);
+        fr.cmds.run("transport.record");
+        until([&] { return FS.recording() && A->playing(); }, 2);
+        settle(0.5);
+        hit(21, "kick", true);
+        settle(0.5);
+        hit(22, "chat", true);
+        E.onVoice("{\"ev\":\"vxk\",\"n\":\"" + kit + "\",\"tl\":22,\"r\":-9}", 0);  // still rings: the open hat
+        settle(0.3);
+        fr.cmds.run("transport.record");
+        settle(0.2);
+        A->arm(kit, false);
+        S = A->song();
+      };
+      beatbox(220);
+      {
+        auto n = clips(kit).size() == 1 ? S->clipNotes(clips(kit)[0].id) : std::vector<song::Song::ENote>();
+        check(n.size() == 2 && n[0].p == dev::mouth::kNotes[0] && n[1].p == dev::mouth::kNotes[3], "a kick and an open hat are recorded (" + std::to_string(n.size()) + ")");
+      }
+      check(V.live(kit)->hits.size() >= 2 && V.live(kit)->hits.back().pad == 3, "the picture shows the open hat");
+      S->editTrack(S->trackIndex(kit), "Mouth Kit plays", [&](fm::Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key("tgt"), fm::Value::str(b))); return true; });
+      A->edited(false);
+      settle(0.1);
+      check(V.target(*A->song(), A->song()->trackIndex(kit)) == b && V.sentKit().find("\"play\":0") != std::string::npos, "it can play another track instead");
+      const size_t nb = clips(b).size();
+      beatbox(240);
+      check(clips(b).size() == nb + 1 && clips(kit).size() == 1, "and the take is on that track");
+      V.ask(kit, dev::VoiceAsk::Forget, {});
+      check(V.live(kit)->known[0] == 0 && V.sentKit().find("\"def\":[0,1,2,3]") != std::string::npos, "Forget: the built-in kick is back");
+
+      // Cortex: Listen plays it from the input, off again from its notes
+      V.ask(ctx, dev::VoiceAsk::Listen, {});
+      check(V.listens(ctx) && inst(ctx).get("src").str() == "Audio" && V.listens(kit), "Listen: Cortex plays from the input");
+      app->showDevices(true);
+      A->selectTrack(A->song()->trackIndex(ctx));
+      shot("voice-cortex");
+      auto* cp = app->devicesDock()->chain()->panel("inst");
+      check(cp && cp->voiceButton(dev::VoiceAsk::Listen) && cp->voiceButton(dev::VoiceAsk::Listen)->describe() == "Listening", "its button shows that it listens");
+      A->selectTrack(A->song()->trackIndex(kit));
+      hit(31, "snare", true);
+      shot("voice-kit");
+      V.listen(sing, true);
+      A->selectTrack(A->song()->trackIndex(sing));
+      for (int i = 0; i < 40; ++i) { sung(i < 20 ? 57 : 60, (i < 20 ? 57 : 60) + 0.4 * std::sin(i * 0.7)); settle(0.02); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+      shot("voice-sing");
+      V.ask(ctx, dev::VoiceAsk::Listen, {});
+      check(!V.listens(ctx) && inst(ctx).get("src").str() == "MIDI", "off: Cortex plays its notes again");
+      S->deleteTrack(S->trackIndex(kit));
+      A->edited(true);
+      settle(0.1);
+      check(!V.listens(kit) && V.listens(sing), "a deleted track no longer listens");
+      V.listen(sing, false);
+      check(FS.monitorLine().empty(), "nothing listens at the end: " + FS.monitorLine());
+      app->showDevices(false);
+      fr.prefs.set("midi.takesOverdub", frame::Json(false));
+      A->disarmAll();
+      settle(0.2);
+    }
 
     // ---- take lanes. Audio round a loop: 11 beats from beat 2 of a 4-beat loop = half a pass, two whole ones, one beat
     const std::string loopT = mk("track.newAudio");

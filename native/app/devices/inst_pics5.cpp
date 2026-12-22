@@ -262,46 +262,81 @@ Tune tuneOf(const V& v) {
   return t;
 }
 constexpr float kKeyW = 34, kSingTop = 24, kLevelW = 22;
-constexpr int kSingLo = 48, kSingHi = 72;
-float singRow(SkSize z) { return (z.height() - kSingTop - 10) / (kSingHi - kSingLo + 1); }
-float singY(SkSize z, double m) { return z.height() - 10 - (float)(m - kSingLo + .5) * singRow(z); }
+constexpr int kSingRows = 25;
+int gSingLo = 48;  // the lowest row; while it listens the rows follow the voice, an octave at a time
+float singRow(SkSize z) { return (z.height() - kSingTop - 10) / kSingRows; }
+float singY(SkSize z, double m) { return z.height() - 10 - (float)(m - gSingLo + .5) * singRow(z); }
 float gateY(SkSize z, double thr) { return kSingTop + 6 + (z.height() - kSingTop - 16) * (1 - (float)clampd((thr + 70) / 60, 0, 1)); }
 void singPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
+  const VoiceLive* mic = a.voice && a.voice->on ? a.voice : nullptr;
+  if (!a.thumb) {
+    if (!mic) gSingLo = 48;
+    else if (mic->note > 0) {
+      while (mic->note < gSingLo) gSingLo -= 12;
+      while (mic->note >= gSingLo + kSingRows) gSingLo += 12;
+    }
+  }
   const float w = z.width(), rh = singRow(z), xr = w - kLevelW;
   c->drawRect(SkRect::MakeSize(z), fill(0xff05050c));
   const Tune K = tuneOf(v);
-  for (int m = kSingLo; m <= kSingHi; ++m) {
+  for (int m = gSingLo; m < gSingLo + kSingRows; ++m) {
     const int pc = m % 12;
     const bool in = K.has(m), black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10, root = K.root >= 0 && pc == K.root;
     const float y = singY(z, m) - rh / 2;
     if (in) c->drawRect(SkRect::MakeXYWH(kKeyW + 2, y, xr - kKeyW - 2, rh - .5f), fill(root ? withAlpha(kPink, .1f) : white(.035f)));
-    c->drawRect(SkRect::MakeXYWH(0, y + .5f, black ? kKeyW * .62f : kKeyW, std::max(1.f, rh - 1)), fill(withAlpha(black ? 0xff1b1d26 : 0xffc9ccd6, in ? .9f : .35f)));
+    c->drawRect(SkRect::MakeXYWH(0, y + .5f, black ? kKeyW * .62f : kKeyW, std::max(1.f, rh - 1)), fill(mic && mic->note == m ? kPink : withAlpha(black ? 0xff1b1d26 : 0xffc9ccd6, in ? .9f : .35f)));
     if (in && K.root >= 0) c->drawRect(SkRect::MakeXYWH(kKeyW - 3, y + rh * .3f, 2, rh * .4f), fill(withAlpha(kPink, .55f)));
     if (pc == 0) text(c, a, noteName(m), kKeyW + 5, y + rh / 2 + 3, white(.3f), 8);
   }
-  // a hummed phrase and what the synth makes of it
-  const double mid = 60, oct = 0;
-  const double P[8][2] = {{.06, -2.3}, {.22, -2.1}, {.28, .4}, {.46, .7}, {.52, 3.2}, {.72, 2.6}, {.78, -.3}, {.94, 0}};
-  auto X = [&](double u) { return kKeyW + 26 + (float)u * (xr - kKeyW - 34); };
-  const double str = v("str", 100) / 100;
-  SkPathBuilder hum, sung;
-  for (int i = 0; i < 8; ++i) { const SkPoint q{X(P[i][0]), singY(z, mid + P[i][1] + std::sin(i * 2.1) * .25)}; i ? hum.lineTo(q) : hum.moveTo(q); }
-  for (int i = 0; i < 8; i += 2) {
-    const double m = mid + P[i][1];
-    int best = (int)std::lround(m);
-    double far = 9;
-    for (int q = best - 2; q <= best + 2; ++q) if (K.has(q) && std::fabs(q - m) < far) { far = std::fabs(q - m); best = q; }
-    const float y = singY(z, m + (best - m) * str + oct);
-    sung.moveTo(X(P[i][0]), y).lineTo(X(P[i + 1][0]), y);
+  if (mic) {  // what you sing (thin) and what the synth plays (bright), 4 seconds
+    const float x0 = kKeyW + 2, wide = xr - x0 - 4;
+    auto draw = [&](float VoiceLive::Sung::* at, const SkPaint& pen) {
+      SkPathBuilder p;
+      bool down = false;
+      for (const auto& q : mic->sung) {
+        const float m = q.*at;
+        if (m < gSingLo - 1 || m > gSingLo + kSingRows) { down = false; continue; }  // silent, or off the picture
+        const SkPoint to{x0 + wide * (float)(1 - (mic->now - q.t) / 4), singY(z, m)};
+        down ? p.lineTo(to) : p.moveTo(to);
+        down = true;
+      }
+      c->drawPath(p.detach(), pen);
+    };
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(x0, kSingTop, xr, z.height() - 4));
+    draw(&VoiceLive::Sung::raw, stroke(withAlpha(0xffcfd3db, .55f), 1));
+    draw(&VoiceLive::Sung::out, stroke(withAlpha(kPink, .25f), 6));
+    draw(&VoiceLive::Sung::out, stroke(kPink, 2.6f));
+    c->restore();
+  } else {
+    // a hummed phrase and what the synth makes of it
+    const double mid = 60, oct = 0;
+    const double P[8][2] = {{.06, -2.3}, {.22, -2.1}, {.28, .4}, {.46, .7}, {.52, 3.2}, {.72, 2.6}, {.78, -.3}, {.94, 0}};
+    auto X = [&](double u) { return kKeyW + 26 + (float)u * (xr - kKeyW - 34); };
+    const double str = v("str", 100) / 100;
+    SkPathBuilder hum, sung;
+    for (int i = 0; i < 8; ++i) { const SkPoint q{X(P[i][0]), singY(z, mid + P[i][1] + std::sin(i * 2.1) * .25)}; i ? hum.lineTo(q) : hum.moveTo(q); }
+    for (int i = 0; i < 8; i += 2) {
+      const double m = mid + P[i][1];
+      int best = (int)std::lround(m);
+      double far = 9;
+      for (int q = best - 2; q <= best + 2; ++q) if (K.has(q) && std::fabs(q - m) < far) { far = std::fabs(q - m); best = q; }
+      const float y = singY(z, m + (best - m) * str + oct);
+      sung.moveTo(X(P[i][0]), y).lineTo(X(P[i + 1][0]), y);
+    }
+    c->drawPath(hum.detach(), stroke(withAlpha(0xffcfd3db, .45f), 1));
+    c->drawPath(sung.detach(), stroke(kPink, 2.4f));
   }
-  c->drawPath(hum.detach(), stroke(withAlpha(0xffcfd3db, .45f), 1));
-  c->drawPath(sung.detach(), stroke(kPink, 2.4f));
   static const char* const N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
   text(c, a, K.root < 0 ? "Free, any note" : std::string(N[K.root % 12]) + " " + (K.sc ? K.sc->name : ""), kKeyW + 6, 15, white(.55f), 9);
-  text(c, a, "click a row to hear it", w - kTwin - 10, 15, white(.35f), 8.5f, 2);
+  text(c, a, !mic ? "click a row to hear it" : mic->note > 0 ? noteName(mic->note) : "Listening: hum or sing", w - kTwin - 10, 15, white(mic && mic->note > 0 ? 1.f : .35f), 8.5f, 2, mic && mic->note > 0);
   const float y0 = gateY(z, -10), y1 = gateY(z, -70), t = gateY(z, v("thr", -50));
   c->drawRect(SkRect::MakeLTRB(w - 12, y0, w - 8, y1), fill(white(.08f)));
+  if (mic) {
+    const float l = gateY(z, clampd(mic->level, -70, -10));
+    c->drawRect(SkRect::MakeLTRB(w - 12, l, w - 8, y1), fill(l < t ? kPink : white(.35f)));
+  }
   c->drawRect(SkRect::MakeLTRB(w - 15, t - .5f, w - 5, t + .5f), fill(SK_ColorWHITE));
 }
 void singHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -312,7 +347,7 @@ void singHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
 }
 int singNote(const DeviceState&, SkSize z, SkPoint p) {
   if (p.y() < kSingTop || p.y() > z.height() - 10 || p.x() > z.width() - kLevelW) return -1;
-  return std::clamp(kSingHi - (int)((p.y() - kSingTop) / singRow(z)), kSingLo, kSingHi);
+  return gSingLo + std::clamp(kSingRows - 1 - (int)((p.y() - kSingTop) / singRow(z)), 0, kSingRows - 1);
 }
 
 // ================================================================================================= Mouth Kit: seven pads

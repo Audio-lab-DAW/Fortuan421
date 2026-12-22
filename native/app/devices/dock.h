@@ -86,6 +86,9 @@ class DevicesDock : public ui::View {
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
   std::function<void(const std::string& trackId, int pitch, bool on)> hear;  // a click in an instrument's picture plays it
+  std::function<const VoiceLive*(const std::string& trackId)> voice;  // Sing Synth, Mouth Kit, Cortex: what the microphone does
+  std::function<void(const std::string& trackId, VoiceAsk, SkPoint at)> voiceAsk;
+  void voiceChanged(const std::string& trackId);
   TrackStrip* strip() const { return fStrip; }
   void devicesMenu();  // the "Devices" drop-down: browsers, drawers, which track
   void paint(SkCanvas* c, const ui::Ctx& x) override;

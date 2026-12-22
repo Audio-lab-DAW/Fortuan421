@@ -13,6 +13,7 @@
 class SkCanvas;
 namespace fn { class TextKit; }
 namespace fn::ui { struct Theme; }
+#include "devices/voice.h"
 
 namespace fn::dev {
 
@@ -33,6 +34,7 @@ struct PicArgs {
   const ui::Theme& th;
   bool thumb = false;      // a browser card thumbnail: fewer details
   const LiveLevels* live = nullptr;  // analysis pictures draw these when given
+  const VoiceLive* voice = nullptr;  // an instrument that listens to the microphone: what it hears
   const TextKit* text = nullptr;    // small numbers in the picture (none in thumbnails)
   SkRect r = SkRect::MakeEmpty();    // set by drawPicture: the whole picture
 };

@@ -437,6 +437,12 @@ class ThalEngine : public Engine {
       fUi.push_back([this, l] { if (onEvent) onEvent(l); });
       return;
     }
+    if (l.rfind("{\"ev\":\"vx", 0) == 0) {
+      const auto at = std::chrono::steady_clock::now();
+      std::lock_guard<std::mutex> g(fM);
+      fUi.push_back([this, l, at] { if (onVoice) onVoice(l, std::chrono::duration<double>(std::chrono::steady_clock::now() - at).count()); });
+      return;
+    }
     if (l.rfind("{\"ev\":\"meters\"", 0) != 0) return;
     std::vector<float> t;
     size_t i = arrayAt(l, "\"t\":[");

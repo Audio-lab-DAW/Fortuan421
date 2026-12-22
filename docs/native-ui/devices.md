@@ -51,6 +51,16 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   `pads[i].k`, sent live as `p3.k.start`. Its bin turns the pad back into a plain kick, its power button is the pad's mute.
 - A `smp` pad (Slice to drum pads) plays the song's own audio: `Song::sceneFrom` adds the file (`pads[i].file`; samplers: `sfile`).
 
+## The microphone for instruments (`devices/voice.h`, `files/voice_in.*`)
+- Sing Synth: Listen. Mouth Kit: Listen, Plays (its own pads or another instrument track), Teach / Forget per pad. Cortex: Microphone
+  box on the Sound tab (Input, Channel, Test, Listen). One Sing Synth and one Mouth Kit listen at a time.
+- `VoiceIn` (owned by `FileServices`) keeps which tracks listen and puts them into the engine's input list (`syncMonitor`, mode
+  "in"). The engine finds pitch and hits, plays, and answers with lines `{"ev":"vxs"...}` / `{"ev":"vxk"...}` -> `Engine::onVoice`.
+- The pictures get a `VoiceLive*` (`PicArgs::voice`); it wakes 30 times a second only while something listens or is tested.
+- Arming a Sing Synth or Mouth Kit turns Listen on; what it plays goes into the take through `midiwin::hub().onNote`.
+- Taught hits are the user's, not the song's: preference `voice.mouthKit`. The song keeps `inst.tgt` (track the kit plays).
+- Tests feed lines by hand (files_test) or a tone / mouth sounds (`AL_NULL_INPUT_TONE`, `AL_NULL_INPUT_HITS`, inst_pics_test).
+
 ## Instrument presets (`inst_presets.json`)
 - The old app's 943 presets of 37 instruments and what a new one of each starts with (`newInst`). A preset holds the settings as the song
   keeps them, nested parts too (`Preset::full` -> `DeviceState::read` -> v, s, `nest`). The song keeps the preset's id in `ipk` (kick: `kp`).

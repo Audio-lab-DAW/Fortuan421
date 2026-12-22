@@ -76,6 +76,9 @@ class Engine {
     if (done) done("{\"ok\":false,\"error\":\"this build has no plug-in host\"}");
   }
   std::function<void(const std::string& line)> onEvent;
+  // what an instrument heard in the microphone ({"ev":"vxs"} Sing Synth, {"ev":"vxk"} Mouth Kit; native/instruments/vx_kit_io.h).
+  // UI thread, from poll(); age = how many seconds ago the line was written.
+  std::function<void(const std::string& line, double age)> onVoice;
   virtual bool pluginWindows() const { return false; }  // plug-in windows can open here (the Mac and Windows apps)
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
