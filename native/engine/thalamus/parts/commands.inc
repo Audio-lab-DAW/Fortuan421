@@ -208,6 +208,7 @@ static bool commandLine(const std::string& line) {
         if (!readScene(m.str("path"), d, e)) say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); else { if (E.doc.head) d.dir = E.doc.dir; say(re + applyScene(d, false) + "}"); }
     }
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
+    else if (c == "freeze") { const std::string r = freezeCmd(m, re); if (!r.empty()) say(re + r + "}"); }   // the automatic background freeze (parts/freeze.inc)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
     else if (c == "auto") say(re + setAuto(m.str("list")) + "}");
     else if (c == "autobase") { const std::string r = autoBase(m); if (!rq.empty()) say(re + r + "}"); }   // a modulated knob in the hand (fire and forget)
@@ -336,12 +337,13 @@ static bool commandLine(const std::string& line) {
             if (E.playing.load() && E.graph) E.seekReq = E.playFrame.load();   // the playback nodes were ahead: every node to where the sound is
         }
         int nd = -1;
-        if (m.has("live")) { { std::lock_guard<std::mutex> l(E.tbDeclM); E.tbDeclIds = m.str("live").empty() ? "[]" : m.str("live"); } nd = tbResolveDecl(); }
+        if (m.has("live")) { { std::lock_guard<std::mutex> l(E.tbDeclM); E.tbDeclIds = m.str("live").empty() ? "[]" : m.str("live"); } nd = tbResolveDecl(); frzDeclared(); }
         say(re + "\"ok\":true" + (nd >= 0 ? ",\"liveTracks\":" + std::to_string(nd) : std::string()) + tbJson() + "}");
     }
     else if (c == "played") {   // task NB H29: {"ids":"[...]"}, the page's played tracks (lane J's liveTracks)
         { std::lock_guard<std::mutex> l(E.plM); E.plIds = m.str("ids").empty() ? "[]" : m.str("ids"); }
-        say(re + "\"ok\":true,\"played\":" + std::to_string(plResolve()) + "}");
+        const int n = plResolve(); frzDeclared();
+        say(re + "\"ok\":true,\"played\":" + std::to_string(n) + "}");
     }
     else if (c == "loop") {
         double a = 0, b = 0; std::string e; const bool on = m.flag("on");

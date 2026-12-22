@@ -171,8 +171,11 @@ static void clipsMove(BusGraph* old, BusGraph* g, const std::vector<uint8_t>& cl
 // task NB, the bridge: loads a scene at the device's rate (on the command thread), then swaps it in with the device's
 // thread off the graph; the new graph continues at the old one's position. Answers what was loaded and left out.
 static void bounceYield();   // parts/bounce.inc
+static void frzCosts();   // parts/freeze.inc
+static void frzCarry(BusGraph* old, BusGraph* g, const SceneDoc& was, const SceneDoc& now, bool rolling);
 static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8_t>& same = {}, const std::vector<uint8_t>& clips = {}) {
     bounceYield();   // task W1-E: a background measurement of the song as it was stops
+    frzCosts();
     E.loadBusy = true; struct LB { ~LB() { E.loadBusy = false; } } lbGuard;   // task NB, item 6
     auto t0 = std::chrono::steady_clock::now();
     std::unique_ptr<BusGraph> g(new BusGraph());
@@ -224,6 +227,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
         { std::lock_guard<std::mutex> pl(E.parM); for (auto& m : E.parQ) if (m.gen == E.gen) parApply(old, m); }
         clipsMove(old, g.get(), clips);   // a launch that waits for its bar goes on waiting
         kept = stCarry(old, g.get(), stP, stM, pf, ghost, how, keep.dirty, stMsgs);
+        frzCarry(old, g.get(), E.doc, doc, E.playing.load());
     }
     {   // task W2-F: the MIDI clock follows the new song's tempo changes
         std::unique_ptr<al::sync::BeatMap> bm;
@@ -233,7 +237,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     if (how == SC_LOAD || !stOk) E.devLatDone = E.devLatSeq.load();   // task NB 0.91: the new graph counts every device's latency as it stands now
     E.graph = g.release(); E.doc = doc; E.dirty.assign(E.graph->nodes.size() + 1, 0); E.loads++; E.graphLead = (double)lat;   // task NB, recording: takes are placed without the lead
     { std::lock_guard<std::mutex> cl(E.clipM); int pend = 0; for (auto& o : E.clipQ) if (o->state == 0) { if (o->gen == E.gen + 1) pend++; else { o->state = 2; E.clipDropped++; } } E.clipPend.store(pend); }   // task NB launch: the new project has its clips
-    { std::lock_guard<std::mutex> pl(E.parM); E.gen++; for (auto& m : E.parQ) if (m.seq > E.parDone) E.parDone = m.seq; E.parQ.clear();   // the new project has every value already
+    { std::lock_guard<std::mutex> pl(E.parM); E.gen++; for (auto& m : E.parQ) if (m.seq > E.parDone) E.parDone = m.seq; E.parQ.clear(); E.frzAck = E.frzSent;   // the new project has every value already
       for (auto& m : stMsgs) { m.gen = E.gen; m.seq = 0; E.parQ.push_back(std::move(m)); } E.parBin.reserve(E.parBin.size() + E.parQ.size()); }   // task SM: but a device or instrument handed over gets the knobs that differ
     if (AS && E.mgLast) AS->carryFrom(*E.mgLast, false);   // task VE7: the sources go on where they were (targets are found again by the editor's next graph)
     E.drN2.store(0, std::memory_order_relaxed);

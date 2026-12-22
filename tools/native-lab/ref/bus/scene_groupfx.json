@@ -50,24 +50,7 @@
    "in": "in_st_a.wav",
    "vol": 0.9,
    "pan": 0.5,
-   "fx": [
-    {
-     "type": "crush",
-     "p": {
-      "bits": 12,
-      "rate": 2,
-      "jit": 0,
-      "dith": 0,
-      "pre": 9000,
-      "post": 12000,
-      "drive": 0,
-      "mix": 100,
-      "out": 0,
-      "shape": "round"
-     },
-     "lat": 0
-    }
-   ],
+   "fx": [],
    "delay": 0
   },
   {

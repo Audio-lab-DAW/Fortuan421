@@ -129,20 +129,9 @@
       "listen": false
      },
      "lat": 0
-    },
-    {
-     "type": "trans",
-     "p": {
-      "attack": 60,
-      "sustain": -10,
-      "speed": 1,
-      "sens": 50,
-      "out": 0
-     },
-     "lat": 0
     }
    ],
-   "delay": 96
+   "delay": 0
   },
   {
    "id": "v2",
@@ -189,7 +178,7 @@
      "lat": 0
     }
    ],
-   "delay": 96
+   "delay": 0
   },
   {
    "id": "r1",
@@ -223,28 +212,7 @@
    "in": null,
    "vol": 0.4,
    "pan": 0.3,
-   "fx": [
-    {
-     "type": "vocoder",
-     "p": {
-      "bands": 16,
-      "pitch": 45,
-      "chord": [],
-      "detune": 8,
-      "oct": 0,
-      "carrier": "saw",
-      "noise": 12,
-      "sib": 40,
-      "formant": 0,
-      "bw": 1.2,
-      "att": 3,
-      "rel": 40,
-      "mix": 100,
-      "out": 12
-     },
-     "lat": 214
-    }
-   ],
+   "fx": [],
    "delay": 0
   }
  ],

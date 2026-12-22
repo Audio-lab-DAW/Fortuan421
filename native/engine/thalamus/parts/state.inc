@@ -54,7 +54,12 @@ struct Eng {
     // task NB, live knobs (the 'params' command): changed values for the playing project, applied by the device's
     // thread at the start of its next callback (one quantum: 128 frames, 2.7 ms at 48 kHz), never by reloading it.
     // gen: the project they were resolved against (a reload makes older ones stale). parDone: the last seq applied.
-    struct ParMsg { int node = -1; int kind = 0; int slot = -1; double v = 0; JValue p; uint64_t gen = 0; uint64_t seq = 0; };
+    struct ParMsg { int node = -1; int kind = 0; int slot = -1; double v = 0; JValue p; uint64_t gen = 0; uint64_t seq = 0; std::shared_ptr<const FrzTake> frz; };
+    // the automatic background freeze (parts/freeze.inc). Command thread: the recordings by track, the one each track was given, what the
+    // tracks cost, the signatures that cannot be recorded, the messages sent; frzM: what the recording thread hands over
+    std::map<std::string, std::shared_ptr<FrzTake>> frzTakes; std::map<std::string, std::string> frzOn; std::map<std::string, double> frzCost; std::set<std::string> frzNo;
+    std::mutex frzM; std::pair<std::string, std::shared_ptr<FrzTake>> frzDone; std::vector<std::string> frzNew;
+    uint64_t frzSent = 0; std::atomic<uint64_t> frzAck{0}; std::atomic<bool> frzMaking{false};
     std::mutex parM; std::vector<ParMsg> parQ, parBin; uint64_t gen = 0;   // parBin (task W2-C): messages an audio thread is done with, let go by the command thread
     // task W2-C: the scene that plays (parts/edit.inc), the tracks that got values it does not have (by node, the master last),
     // the edits by the way they took (values, clips, part, whole) and what the last load left out
@@ -72,7 +77,8 @@ struct Eng {
     std::atomic<uint64_t> pvMaps{0}, pvIn{0}, pvVals{0}, pvApplied{0}, pvStale{0}, pvUnknown{0}, pvBad{0}, pvSlow{0}, pvRamps{0}, pvHolds{0};
     // task NB launch (alengine 0.56): clips waiting to be swapped in (command thread fills, a render thread swaps under try_lock,
     // the command thread frees what is done: no allocation or freeing on a render thread)
-    struct ClipSwap { int node = -1; uint64_t gen = 0; long long at = -1; bool hasNotes = false, hasAc = false; int state = 0;   // 0 waiting, 1 done, 2 dropped
+    struct ClipSwap { bool frz = false;   // the track's recording was made with these clips already (parts/freeze.inc)
+        int node = -1; uint64_t gen = 0; long long at = -1; bool hasNotes = false, hasAc = false; int state = 0;   // 0 waiting, 1 done, 2 dropped
         std::vector<NoteEv> notes; std::vector<AClip> ac; std::vector<ClipEnv> cenv; };   // task NB 1.25: cenv
     std::mutex clipM; std::vector<std::unique_ptr<ClipSwap>> clipQ; std::atomic<int> clipPend{0};
     std::atomic<uint64_t> clipIn{0}, clipApplied{0}, clipLate{0}, clipEnded{0}, clipDropped{0}, clipRefused{0};
@@ -251,7 +257,7 @@ static inline bool cbOwns(int i) { const int st = E.tbState.load(std::memory_ord
 
 // task NB, live knobs: the queued values into the playing project (on the device's thread; try_lock, so a command
 // that is queueing never makes the sound wait: the values then come one callback later)
-enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL };   // PK_CTL (task VE7): a control (a macro), ParamTable::CTL
+enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
 // task NB send lanes: the send from node "from" into node t (its place in t's inputs), -1 when the project has none
 static int sendSlot(const BusGraph* g, int t, const std::string& from) {
     if (!g || t < 0 || t >= (int)g->nodes.size()) return -1;
@@ -276,6 +282,13 @@ static bool parApply(BusGraph* g, Eng::ParMsg& m) {
     if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); return true; } return false; }
     if (m.node < 0 || m.node >= (int)g->nodes.size()) return false;
     BusNode& nd = g->nodes[m.node];
+    if (m.kind == PK_FRZ) {
+        const bool on = E.playing.load();
+        if (m.slot == 0) { if (!on && m.frz) { nd.frz.swap(m.frz); nd.frzNext = -1; nd.frzWrap = false; nd.frzD = 0; g->frzSet(nd, BusNode::FRZ_ON); } }   // only while the song stands; the old one goes with the message
+        else g->frzThaw(m.node, m.slot == 2, on);
+        E.frzAck++; return true;
+    }
+    if (nd.frzM && (m.kind == PK_FX || m.kind == PK_INST)) g->frzThaw(m.node, true, E.playing.load());   // a knob: the track plays itself again
     if (m.kind == PK_VOL) nd.vol = (float)m.v;
     else if (m.kind == PK_PAN) nd.pan = (float)m.v;
     else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else return false; }

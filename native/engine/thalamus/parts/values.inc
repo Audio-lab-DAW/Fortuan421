@@ -40,6 +40,7 @@ static void pvSet(BusGraph* g, ParamTable::Ent& x, double v, uint64_t ep) {
 static int pvTake(ParamTable* T, BusGraph* g, int s, uint64_t ep, int& direct) {
     return T->take(s, [&](ParamTable::Ent& x, double v, float b) {
         if (x.tgt.load(std::memory_order_relaxed)) return;
+        if (x.node >= 0 && (x.kind == PK_FX || x.kind == PK_INST) && x.node < (int)g->nodes.size() && g->nodes[(size_t)x.node].frzM) g->frzThaw(x.node, true, E.playing.load());   // background freeze
         pvSet(g, x, v, ep); x.outNow(b); direct++;
     });
 }

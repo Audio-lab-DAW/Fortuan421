@@ -46,6 +46,18 @@ namespace al {
 struct NoteEv { long frame = 0; int on = 1; int pitch = 60; double vel = 0.8; long len = -1; int ctl = 0; };
 
 // an audio clip on a track (task NB, the bridge): a decoded buffer placed at a frame, from an offset, for a length
+// The automatic background freeze (22 Dec 2026): what a track's instrument and devices play, recorded before the delay
+// compensation and the fader, from the song's first frame on (silent past the end). With a loop also the loop's second pass
+// (wL/wR, from the frame before wrapA on, one quantum past wrapB): there the tails of the pass before ring into the loop's start.
+struct FrzTake {
+    std::vector<float> L, R, wL, wR; long wrapA = -1, wrapB = -1;
+    std::string sig, autoSig;   // the track, its loop and its automation it was made from (parts/freeze.inc)
+    size_t bytes() const { return (L.size() + R.size() + wL.size() + wR.size()) * sizeof(float); }
+    void at(bool wrap, long p, float& l, float& r) const {
+        const std::vector<float>&a = wrap ? wL : L, &b = wrap ? wR : R; const long i = wrap ? p - wrapA + 1 : p;
+        if (i >= 0 && i < (long)a.size()) { l = a[(size_t)i]; r = b[(size_t)i]; } else l = r = 0.f;
+    }
+};
 struct AClip { long at = 0, off = 0, len = 0; float gain = 1; std::shared_ptr<const std::vector<float>> L, R;
     std::string src;   // task ARA stage 2: the sound file's name (an ARA audio source's id)
     std::shared_ptr<ClipEnv> env;   // task NB 1.25: the clip's envelopes (mix/clip_env.h), null when none drawn
@@ -213,6 +225,14 @@ struct BusNode {
     bool instIn = false;   // task NP 13 (alengine 0.57): the instrument is being handed the input (Sing Synth)
     bool fresh = true;                       // task NB H26: this node's first quantum since prepare() (pans set, not glided)
     float nsLive = 0;                        // the same on the device's thread (only that thread touches it)
+    // ---- the automatic background freeze: this track plays from a recording of itself (BusGraph::frzRead, frzThaw). The
+    // instrument and the devices stay where they are and rest. Only the thread that renders the node touches this.
+    enum { FRZ_OFF, FRZ_ON, FRZ_WARM };      // warm: rendered again under the recording, which is heard until frzLeft is over, then the two are crossfaded
+    std::shared_ptr<const FrzTake> frz; uint8_t frzM = FRZ_OFF; bool frzWrap = false;
+    long frzNext = -1, frzLeft = 0; int frzFade = 0;   // the frame it plays next (-1: not known), the frames until the crossfade, the crossfade's place
+    float frzDL = 0, frzDR = 0; int frzD = 0;          // after a jump: how far the sound just before the new place lies from what was heard, taken away over FRZ_DECLICK frames (an attack at the new place keeps its edge)
+    static constexpr int FRZ_DECLICK = 128;
+    // ---- end background freeze ----
     float ns = 0, nsNow = 0;                 // what a quantum of this node costs (smoothed, and the last one), in ns; only the playback path and an export measure and read it
     // ---- task NB costs (UF, FT-F37 'NB needs'): the scene's id of each chain slot's device (the page's fx id, '' when not
     // sent), and this quantum's per-slot times (scratch, sized in prepare(); never allocated on the device's thread) ----
@@ -392,12 +412,13 @@ struct BusGraph {
     // (timeCosts, set by loadProject; exports and checks never do); the times never touch a sample. Per node, one writer at a
     // time (the device's thread or the playback path's thread), read by the command thread's status. ----
     static constexpr size_t kCostDevs = 48;
-    struct CostAcc { std::atomic<uint64_t> inst{0}, rest{0}, frames{0}; std::atomic<uint64_t> dev[kCostDevs]; CostAcc() { for (auto& d : dev) d.store(0, std::memory_order_relaxed); } };
+    struct CostAcc { std::atomic<uint64_t> inst{0}, rest{0}, frames{0}, full{0}, fullFrames{0}; std::atomic<uint64_t> dev[kCostDevs]; CostAcc() { for (auto& d : dev) d.store(0, std::memory_order_relaxed); } };
     bool timeCosts = false; std::unique_ptr<CostAcc[]> costs; size_t costN = 0;
     static uint64_t costNow() { return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
     static void costAdd(std::atomic<uint64_t>& a, uint64_t v) { a.store(a.load(std::memory_order_relaxed) + v, std::memory_order_relaxed); }
     void costsInit() {   // after prepare(), before the graph plays (loadProject)
         costN = nodes.size(); costs.reset(new CostAcc[costN ? costN : 1]);
+        frzSay.reset(new std::atomic<uint8_t>[costN ? costN : 1]); for (size_t i = 0; i < costN; i++) frzSay[i].store(nodes[i].frzM);
         for (auto& n : nodes) n.slotNs.assign(std::min(kCostDevs, n.chain ? n.chain->size() : (size_t)0), 0);
         timeCosts = true;
     }
@@ -674,11 +695,57 @@ struct BusGraph {
     // device's thread.
     // task NB, live notes: the delay lines are skipped while only live notes play; what they held is old, so it goes
     void clearDelays() { eachLine([](DelayRing& r, int) { r.clear(); }); }
-    void seek(size_t frame) { for (auto& n : nodes) jumpNode(n, frame); }
-    void jumpNode(BusNode& n, size_t frame) {   // seekNode, and the note effects as they would stand there
+    // loopEnd: the loop wraps there (-1: any other jump)
+    void seek(size_t frame, long loopEnd = -1) { for (auto& n : nodes) jumpNode(n, frame, loopEnd); }
+    void jumpNode(BusNode& n, size_t frame, long loopEnd = -1) {   // seekNode, and the note effects as they would stand there
+        if (n.frzM) frzJump(n, (long)frame, loopEnd);
+        placeNode(n, frame);
+    }
+    void placeNode(BusNode& n, size_t frame) {
         seekNode(n, frame);
         if (n.noteBus) { n.noteFxWarm(ctx, sr, (long)frame, [&](size_t f) { tempoHere(f); }); ctx.tempoOff(); }
     }
+    // ---- the automatic background freeze ----
+    std::unique_ptr<std::atomic<uint8_t>[]> frzSay;   // each node's frzM for the command thread (only the playing project's graph has it)
+    void frzSet(BusNode& n, uint8_t m) { n.frzM = m; if (frzSay) frzSay[(size_t)(&n - nodes.data())].store(m, std::memory_order_release); }
+    void frzJump(BusNode& n, long frame, long loopEnd) {
+        const FrzTake& t = *n.frz; float a, b;
+        if (loopEnd < 0) {   // Play, or a jump: from silence, as every track after a jump; a track on its way back is live from here
+            n.frzNext = -1; n.frzWrap = false; if (n.frzM == BusNode::FRZ_WARM) frzSet(n, BusNode::FRZ_OFF);
+            t.at(false, frame - 1, a, b); n.frzDL = -a; n.frzDR = -b; n.frzD = BusNode::FRZ_DECLICK; return;
+        }
+        float x, y; t.at(n.frzWrap, loopEnd - 1, x, y); n.frzNext = frame;
+        n.frzWrap = t.wrapA == frame && t.wrapB == loopEnd;
+        t.at(n.frzWrap, frame - 1, a, b); n.frzDL = x - a; n.frzDR = y - b; n.frzD = BusNode::FRZ_DECLICK;
+    }
+    static void frzRead(BusNode& n, long pos, float* L, float* R, int Q) {
+        const FrzTake& t = *n.frz;
+        if (n.frzWrap && pos >= t.wrapB) {   // the loop was switched off: on in the straight part
+            float x, y, a, b; t.at(true, pos - 1, x, y); t.at(false, pos - 1, a, b);
+            n.frzWrap = false; n.frzDL = x - a; n.frzDR = y - b; n.frzD = BusNode::FRZ_DECLICK;
+        }
+        const std::vector<float>&a = n.frzWrap ? t.wL : t.L, &b = n.frzWrap ? t.wR : t.R; const long o = n.frzWrap ? pos - t.wrapA + 1 : pos;
+        const long have = std::max(0L, std::min((long)Q, (long)a.size() - o));
+        if (o < 0 || have <= 0) { std::fill(L, L + Q, 0.f); std::fill(R, R + Q, 0.f); }
+        else { std::copy(a.data() + o, a.data() + o + have, L); std::fill(L + have, L + Q, 0.f); std::copy(b.data() + o, b.data() + o + have, R); std::fill(R + have, R + Q, 0.f); }
+        for (int i = 0; i < Q && n.frzD > 0; i++, n.frzD--) { const float k = (float)n.frzD / BusNode::FRZ_DECLICK; L[i] += n.frzDL * k; R[i] += n.frzDR * k; }
+    }
+    // The track goes back to its instrument and devices. now: at once (a knob, an edit, a key); else they first run unheard until
+    // the notes sounding now have ended and the tails have built up. The transport stands: from the next sound on. Audio thread.
+    void frzThaw(int ni, bool now, bool rolling) {
+        BusNode& n = nodes[(size_t)ni];
+        if (n.frzM == BusNode::FRZ_OFF) return;
+        if (!rolling || n.frzNext < 0) { frzSet(n, BusNode::FRZ_OFF); return; }
+        if (n.frzM == BusNode::FRZ_ON) {
+            const long P = n.frzNext; long end = P;
+            placeNode(n, (size_t)P);
+            if (n.inst && !n.instByp) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];
+                if (e.on == 1 && e.len > 0 && e.frame + e.len > P) { n.nOn(0, e.pitch, e.vel, e.frame + e.len - P, quantum, sr); end = std::max(end, e.frame + e.len); } }
+            n.frzLeft = std::min(end - P, (long)(17 * sr)) + (long)(3 * sr); n.frzFade = 0; frzSet(n, BusNode::FRZ_WARM);
+        }
+        if (now) n.frzLeft = 0;
+    }
+    // ---- end background freeze ----
     static void seekNode(BusNode& n, size_t frame) {
         {
             if (!n.inst) return;
@@ -845,13 +912,64 @@ struct BusGraph {
     // nodes). w: eight scratch blocks; srcL/srcR: every node's output this quantum; monIn: the input for monitoring or null
     void renderNode(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool meter) {
         const int Q = quantum;
-        float *L = w[0], *R = w[1], *tL = w[2], *tR = w[3], *vL = w[4], *vR = w[5], *sL = w[6], *sR = w[7];
-        (void)tL; (void)tR;
+        float *L = w[0], *R = w[1], *tL = w[2], *tR = w[3], *vL = w[4], *vR = w[5];
         BusNode& nd = nodes[ni];
         const bool first = nd.fresh; nd.fresh = false;
         const bool tc = timeCosts && (size_t)ni < costN;   // task NB costs
         const uint64_t tc0 = tc ? costNow() : 0; uint64_t tcI = 0, tcD = 0;
-        bool mono;
+        bool mono = false; const bool full = nd.frzM == BusNode::FRZ_OFF;
+        if (nd.frzM == BusNode::FRZ_ON && !liveOnly) frzRead(nd, (long)pos, L, R, Q);   // the background freeze: the recording in place of the instrument and the devices
+        else nodeSound(ni, pos, w, srcL, srcR, monIn, mono, tc, tc0, tcI, tcD);
+        if (nd.frzM == BusNode::FRZ_WARM) {
+            if (liveOnly) frzSet(nd, BusNode::FRZ_OFF);
+            else {
+                if (mono) { for (int i = 0; i < Q; i++) R[i] = L[i]; mono = false; }
+                frzRead(nd, (long)pos, tL, tR, Q);
+                if (nd.frzLeft > 0) { std::copy(tL, tL + Q, L); std::copy(tR, tR + Q, R); nd.frzLeft -= Q; }
+                else {
+                    const int F = std::max(1, (int)(0.03 * sr));
+                    for (int i = 0; i < Q; i++) { const float k = std::min(1.f, (float)(nd.frzFade + i) / F); L[i] = tL[i] + (L[i] - tL[i]) * k; R[i] = tR[i] + (R[i] - tR[i]) * k; }
+                    if ((nd.frzFade += Q) >= F) frzSet(nd, BusNode::FRZ_OFF);
+                }
+            }
+        }
+        if (nd.frzM && !liveOnly) nd.frzNext = (long)pos + Q;
+        if (measure) measure->raw(ni, L, mono ? L : R, Q);
+        // the delay after the devices: exact whole samples (DelayNode at d/sr, measured). task NB H29, the played-track rule: the
+        // delay this node wants now; a change fades over 20 ms
+        if (nd.dl.cap() && !liveOnly) nd.dl.run(L, R, Q, (played && ni < playedN && played[ni].load(std::memory_order_relaxed)) ? nd.playedDelay : nd.delay, fadeLen());
+        if (measure) measure->pre(ni, L, mono ? L : R, Q);
+        if (nd.preUsed) { for (int i = 0; i < Q; i++) { nd.preL[i] = L[i]; nd.preR[i] = mono ? L[i] : R[i]; } }   // task NB 1.24: the pre-fader tap
+        if (nd.volNow == nd.vol || first) { gainFixed(nd.vol, L, vL, Q); if (!mono) gainFixed(nd.vol, R, vR, Q); }
+        else { gainGlide(nd.volNow, nd.vol, L, vL, Q); if (!mono) gainGlide(nd.volNow, nd.vol, R, vR, Q); }
+        nd.volNow = nd.vol;
+        if (nd.panNow == nd.pan || first) panFixed(nd.pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
+        else {                           // a live pan change: the old and the new pan crossfaded over the quantum, no step
+            panFixed(nd.panNow, vL, vR, mono, tL, tR, Q, false);
+            panFixed(nd.pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, false);
+            for (int i = 0; i < Q; i++) { const float k = (float)(i + 1) / Q; nd.oL[i] = tL[i] + (nd.oL[i] - tL[i]) * k; nd.oR[i] = tR[i] + (nd.oR[i] - tR[i]) * k; }
+        }
+        nd.panNow = nd.pan;
+        if (nd.ovsRamp) {   // task OVS: no step where a track's state, frozen at Stop, starts to be rendered again
+            nd.ovsRamp = false; const int F = std::min(Q, 64);
+            for (int i = 0; i < F; i++) { const float k = (float)i / F; nd.oL[i] *= k; nd.oR[i] *= k; }
+        }
+        if (tc) {   // task NB costs: the rest (source, sums, delay, fader, pan) and the frames timed
+            CostAcc& ca = costs[ni]; const uint64_t all = costNow() - tc0;
+            costAdd(ca.inst, tcI); costAdd(ca.rest, all > tcI + tcD ? all - tcI - tcD : 0); costAdd(ca.frames, (uint64_t)Q);
+            if (full && !liveOnly) { costAdd(ca.full, all); costAdd(ca.fullFrames, (uint64_t)Q); }   // what the track costs when it is not played from a recording
+        }
+        if (meter) {   // task NB, meters: after the fader and the pan, where the page's track meters listen
+            const float* a = nd.oL.data(); const float* b = nd.oR.data(); float pl = nd.mtPkL, pr = nd.mtPkR; double sl = 0, sr2 = 0, slr = 0;
+            for (int i = 0; i < Q; i++) { const float x = a[i], y = b[i]; pl = std::max(pl, std::fabs(x)); pr = std::max(pr, std::fabs(y)); sl += (double)x * x; sr2 += (double)y * y; slr += (double)x * y; }
+            nd.mtPkL = pl; nd.mtPkR = pr; nd.mtSsL += sl; nd.mtSsR += sr2; nd.mtSlr += slr; nd.mtN += (uint32_t)Q;
+            scopeAdd(nd, a, b, Q);   // task NB scopes
+        }
+    }
+    // a node's sound before the delay compensation: its source (instrument, clips or inputs), the monitored input and the devices
+    void nodeSound(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool& mono, bool tc, uint64_t tc0, uint64_t& tcI, uint64_t& tcD) {
+        const int Q = quantum; float *L = w[0], *R = w[1], *sL = w[6], *sR = w[7];
+        BusNode& nd = nodes[ni];
         if (nd.inst) {                   // an instrument: this quantum's notes at their frames, then its block
             while (!liveOnly && nd.notePos < nd.notes.size() && nd.notes[nd.notePos].frame < (long)(pos + Q)) {
                 const NoteEv& e = nd.notes[nd.notePos++];
@@ -986,35 +1104,6 @@ struct BusGraph {
                 nd.chain->process(L, R, Q, &mono);   // a worklet device gives two channels, the Pro EQ keeps one
             }
         }
-        // the delay after the devices: exact whole samples (DelayNode at d/sr, measured). task NB H29, the played-track rule: the
-        // delay this node wants now; a change fades over 20 ms
-        if (nd.dl.cap() && !liveOnly) nd.dl.run(L, R, Q, (played && ni < playedN && played[ni].load(std::memory_order_relaxed)) ? nd.playedDelay : nd.delay, fadeLen());
-        if (measure) measure->pre(ni, L, mono ? L : R, Q);
-        if (nd.preUsed) { for (int i = 0; i < Q; i++) { nd.preL[i] = L[i]; nd.preR[i] = mono ? L[i] : R[i]; } }   // task NB 1.24: the pre-fader tap
-        if (nd.volNow == nd.vol || first) { gainFixed(nd.vol, L, vL, Q); if (!mono) gainFixed(nd.vol, R, vR, Q); }
-        else { gainGlide(nd.volNow, nd.vol, L, vL, Q); if (!mono) gainGlide(nd.volNow, nd.vol, R, vR, Q); }
-        nd.volNow = nd.vol;
-        if (nd.panNow == nd.pan || first) panFixed(nd.pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
-        else {                           // a live pan change: the old and the new pan crossfaded over the quantum, no step
-            panFixed(nd.panNow, vL, vR, mono, tL, tR, Q, false);
-            panFixed(nd.pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, false);
-            for (int i = 0; i < Q; i++) { const float k = (float)(i + 1) / Q; nd.oL[i] = tL[i] + (nd.oL[i] - tL[i]) * k; nd.oR[i] = tR[i] + (nd.oR[i] - tR[i]) * k; }
-        }
-        nd.panNow = nd.pan;
-        if (nd.ovsRamp) {   // task OVS: no step where a track's state, frozen at Stop, starts to be rendered again
-            nd.ovsRamp = false; const int F = std::min(Q, 64);
-            for (int i = 0; i < F; i++) { const float k = (float)i / F; nd.oL[i] *= k; nd.oR[i] *= k; }
-        }
-        if (tc) {   // task NB costs: the rest (source, sums, delay, fader, pan) and the frames timed
-            CostAcc& ca = costs[ni]; const uint64_t all = costNow() - tc0;
-            costAdd(ca.inst, tcI); costAdd(ca.rest, all > tcI + tcD ? all - tcI - tcD : 0); costAdd(ca.frames, (uint64_t)Q);
-        }
-        if (meter) {   // task NB, meters: after the fader and the pan, where the page's track meters listen
-            const float* a = nd.oL.data(); const float* b = nd.oR.data(); float pl = nd.mtPkL, pr = nd.mtPkR; double sl = 0, sr2 = 0, slr = 0;
-            for (int i = 0; i < Q; i++) { const float x = a[i], y = b[i]; pl = std::max(pl, std::fabs(x)); pr = std::max(pr, std::fabs(y)); sl += (double)x * x; sr2 += (double)y * y; slr += (double)x * y; }
-            nd.mtPkL = pl; nd.mtPkR = pr; nd.mtSsL += sl; nd.mtSsR += sr2; nd.mtSlr += slr; nd.mtN += (uint32_t)Q;
-            scopeAdd(nd, a, b, Q);   // task NB scopes
-        }
     }
 
     // an export: the nodes nobody can hear are not rendered (a stem's scene holds the whole song with the other tracks at volume 0).
@@ -1060,7 +1149,8 @@ struct BusGraph {
     }
     // task W1-E: the measuring export's ear on every node: the sound into its devices and after them (before the fader). Its
     // own oL/oR are the sound after the fader. Never set on the playing project.
-    struct Measure { virtual ~Measure() {} virtual void in(int node, const float* L, const float* R, int n) = 0; virtual void pre(int node, const float* L, const float* R, int n) = 0; };
+    struct Measure { virtual ~Measure() {} virtual void in(int node, const float* L, const float* R, int n) = 0; virtual void pre(int node, const float* L, const float* R, int n) = 0;
+        virtual void raw(int, const float*, const float*, int) {} };   // after the devices, before the delay compensation
     Measure* measure = nullptr;
     void mixMaster(int Q, const float* const* srcL, const float* const* srcR, float* outL, float* outR) {
         float *L = wL.data(), *R = wR.data(), *sL = wsL.data(), *sR = wsR.data();
@@ -1121,8 +1211,8 @@ struct BusGraph {
         mixMaster(Q, srcL, srcR, outL, outR);
     }
     // seek only the nodes one path owns (own[i] == want)
-    void seekSome(size_t frame, const uint8_t* live, uint8_t which) {
-        for (size_t i = 0; i < nodes.size(); i++) if ((live[i] ? 1 : 0) == which) jumpNode(nodes[i], frame);
+    void seekSome(size_t frame, const uint8_t* live, uint8_t which, long loopEnd = -1) {
+        for (size_t i = 0; i < nodes.size(); i++) if ((live[i] ? 1 : 0) == which) jumpNode(nodes[i], frame, loopEnd);
     }
 
     void render(size_t n, float* outL, float* outR, NodePool* pool = nullptr, int threads = 1) {

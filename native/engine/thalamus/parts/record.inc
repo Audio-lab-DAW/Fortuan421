@@ -325,7 +325,7 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     const DeviceInfo od = E.dev ? deviceInfo(E.dev) : DeviceInfo();
     E.monMargin = 128 + (int)std::max<uint32_t>(256, od.buffer);   // one quantum and the larger of a device buffer or 256 frames in hand
     E.monWant = !sl.empty() && E.inOn.load();
-    E.monGen.store(ng, std::memory_order_release);
+    E.monGen.store(ng, std::memory_order_release); frzMonitored();
     if (sl.empty()) inputIdle();
     const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;
     const double in = (double)E.input.latencyFrames * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load();   // "inMs": from the microphone to the instrument
