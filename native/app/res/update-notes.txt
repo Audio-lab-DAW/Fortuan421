@@ -1,3 +1,4 @@
+v1.803 Automation and modulators work on every number knob of effects, instruments and sends, in playback and in exports. Dials show their automation and how far a modulator moves them, and Touch and Latch record from them. Shift+A opens the lane of the last knob touched.
 v1.801 Fortuan no longer asks about safe mode when it did not crash: the build checks on the same computer keep their own settings folder, and an app ended by the system closes cleanly.
 v1.800 One flat button style everywhere: the same shape, colour and corners in the top bar, tracks, Mixer, devices, piano roll and windows.
 v1.799 Settings: every row works now, and rows with nothing behind them are gone. New: pick the sound card, autosave, backups at each save, Time Machine versions, a question before quitting with unsaved changes, zoom keys, Mixer rows.
