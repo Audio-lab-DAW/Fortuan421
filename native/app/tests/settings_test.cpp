@@ -715,6 +715,22 @@ void testTemplates(const std::string& out) {
       p.set("project.undoInFile", Json(true));
       check(w.saveCopy(file, err, false) && part(file, "history/index.json").empty(), "A template gets none");
     }
+    {  // Start me a loop: three tracks, one undo
+      song::Song* q = A->song();
+      const size_t n = q->tracks.size();
+      size_t back = 0;
+      while (back < n && q->tracks[n - 1 - back].kind == "return") ++back;
+      const size_t at = n - back;
+      A->locate(9);
+      r.fr().cmds.run("project.startLoop");
+      check(q->tracks.size() == n + 3 && q->tracks[at].name == "Drums" && q->tracks[at].clips.size() == 1 && q->tracks[at].clips[0].start == 8 && q->tracks[at + 2].clips[0].notes.size() >= 12,
+            "Start me a loop: drums, bass and chords at the playhead's bar");
+      check(q->loopOn && q->loopA == 8 && q->loopB == 24, "The loop is around them");
+      r.settle(0.1);
+      r.shot("start-loop");
+      A->undo();
+      check(A->song()->tracks.size() == n && !(q->loopOn && q->loopB == 24), "One undo takes it all back");
+    }
     {  // a whole track as a preset: its sound, effects, mixer settings and samples, without the clips
       std::string err;
       song::Song from, to;
