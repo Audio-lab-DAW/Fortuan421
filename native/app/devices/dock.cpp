@@ -955,7 +955,7 @@ void DevicesDock::rebuild() {
   for (auto& s : list)
     for (auto& b : fBack) if (b.id == s.id && b.type == s.type && b.v == s.v && b.s == s.s) s.preset = b.preset;
   fBack.clear();
-  fChain->setDevices(list);
+  fChain->setDevices(list, trackId());
   looks();
 }
 

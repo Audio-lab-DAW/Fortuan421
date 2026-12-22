@@ -480,13 +480,90 @@ void testFloating(const std::string& out) {
   a.app->frame().prefs.reset("layout.order");
 }
 
+// the row of devices never opens scrolled into the middle of a device
+void testChainScroll(const std::string& out) {
+  auto fx = [](const std::string& t, int n) {
+    std::string s;
+    for (int i = 0; i < n; ++i) s += std::string(i ? "," : "") + R"({"id":")" + t + std::to_string(i) + R"(","type":"comp","on":true,"p":{}})";
+    return s;
+  };
+  auto track = [](const std::string& id, const std::string& fx) {
+    return R"({"id":")" + id + R"(","name":")" + id + R"(","kind":"inst","color":"#3ecf8e","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[)" + fx + "]}";
+  };
+  seed(R"({"bpm":120,"master":0,"tracks":[)" + track("a", fx("a", 4)) + "," + track("b", "") + "," + track("c", fx("c", 4)) + "]}", out + "/chain.421");
+  App a(out, out + "/chain.421", 1200);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  auto* C = D->chain();
+  auto cut = [&](const std::string& id) {  // how much of this device is out of sight
+    for (auto& s : C->spots()) if (s.id == id) {
+      const SkRect r = s.v->winRect(), c = C->winRect();
+      return std::max(0.f, c.left() - r.left()) + std::max(0.f, r.right() - c.right());
+    }
+    return 9999.f;
+  };
+  auto wheel = [&] {
+    const SkRect c = C->winRect();
+    ScrollEvent e{};
+    e.x = c.centerX();
+    e.y = c.top() + 3;
+    e.dx = -5000;
+    a.app->scroll(e);
+    a.settle();
+  };
+  A->selectTrack(0);
+  a.settle();
+  check(cut("inst") < 1, "a track's devices open from the start");
+  wheel();
+  check(cut("inst") > 100 && cut("a3") < 1, "scrolled to the end of a long chain");
+  A->selectTrack(1);
+  a.settle();
+  check(cut("inst") < 1, "a short chain opens whole after a long one that was scrolled");
+  a.png("chain-short.png");
+  A->selectTrack(0);
+  a.settle();
+  wheel();
+  A->selectTrack(2);
+  a.settle();
+  check(cut("inst") < 1, "another long chain opens from its start too");
+  A->selectTrack(0);
+  a.settle();
+  wheel();
+  for (int i = 0; i < 4; ++i) {
+    C->panel("a" + std::to_string(i))->showVisual(false);
+    C->panel("a" + std::to_string(i))->showParams(false);
+  }
+  a.settle();
+  const float end = C->spots().back().v->winRect().right(), right = C->winRect().right();
+  check(cut("inst") < 1 || end > right - 180, "a chain that gets narrower moves back into view");
+  A->selectTrack(2);
+  a.settle();
+  wheel();
+  a.deviceMenu("c3");
+  a.pick("Copy device");
+  a.deviceMenu("c3");
+  a.pick("Paste after this");
+  a.settle(0.6);
+  const std::string added = C->spots().back().id;
+  check(C->spots().size() == 6 && cut(added) < 1, "an effect that is added comes into view as a whole");
+  a.png("chain-added.png");
+  a.song()->undo();
+  A->edited(true);
+  a.settle();
+  check(C->spots().size() == 5 && C->spots().back().v->winRect().right() > C->winRect().right() - 180, "taken away again there is no empty room at the end");
+  D->showDevice("c1");
+  a.settle();
+  check(cut("c1") < 1, "a device picked elsewhere comes into view as a whole");
+}
+
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
-  bool pictures = false, floating = false;
+  bool pictures = false, floating = false, chain = false;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[++i];
     else if (std::string(argv[i]) == "--pictures") pictures = true;  // only the controls on the pictures
     else if (std::string(argv[i]) == "--float") floating = true;  // only the floating panels
+    else if (std::string(argv[i]) == "--chain") chain = true;  // only the scrolling of the devices
     else if (std::string(argv[i]) == "--engine") gEngine = std::atof(argv[++i]);
   }
 #ifdef FN_EXTRAS_ENGINE
@@ -508,8 +585,9 @@ int main(int argc, char** argv) {
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
-  if (floating || gEngine <= 0) testFloating(out);
-  if (floating) {
+  if (floating || (gEngine <= 0 && !chain)) testFloating(out);
+  if (chain || (gEngine <= 0 && !floating)) testChainScroll(out);
+  if (floating || chain) {
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -599,6 +677,8 @@ int main(int argc, char** argv) {
       a.settle();
       check(a.fx(0).at(0).get("id").str() == "f1" && a.param(0, 0, "freq").num() == 800, "Undo brings the first effect back");
       D->browser()->setQuery("");
+      D->chain()->reveal("inst");  // the swapped effect was brought into view, the instrument may be scrolled off
+      a.settle();
       press(railButton("inst", "Change:"));
       ui::View* other = nullptr;
       for (auto* c : D->browser()->visibleCards()) if (!other && c->def().type != "saw") other = c;
