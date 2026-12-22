@@ -56,6 +56,7 @@ void ArrangeScreen::setTool(Tool t) {
   if (fWarpBar) fWarpBar->sync();
   if (fClipBar) fClipBar->sync();
   if (fTimeline) fTimeline->invalidate();
+  if (onEditSync) onEditSync();
   frameStateChanged();
 }
 
@@ -70,6 +71,7 @@ void ArrangeScreen::select(const std::vector<std::string>& ids, bool add) {
   }
   fTimeline->invalidate();
   if (fClipBar) fClipBar->sync();
+  if (onEditSync) onEditSync();
   if (fWarpBar) fWarpBar->sync();
 }
 
@@ -112,6 +114,7 @@ void ArrangeScreen::edited(bool reload) {
   fLoopBtn->setOn(fSong->loopOn);
   fMixer->songChanged();
   if (fClipBar) fClipBar->sync();
+  if (onEditSync) onEditSync();
   if (fWarpBar) fWarpBar->sync();
 }
 
@@ -310,10 +313,12 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at) {
   if (!sel.count(id)) select({id}, false);
   const song::Clip& c = fSong->tracks[ti].clips[ci];
   std::vector<MenuItem> items;
+  menuAt = at;
   auto add = [&](const std::string& l, std::function<void()> f, const std::string& sc = "", bool danger = false) {
     MenuItem m; m.label = l; m.run = std::move(f); m.shortcut = sc; m.danger = danger; items.push_back(m);
   };
   if (c.midi) { std::string cid = id; add("Open in piano roll", [this, cid] { openPianoRoll(cid); }, "P"); items.push_back({"-"}); }
+  if (menuMarker >= 0) { add("Delete this warp marker", [this, cid = id, s = menuMarker] { deleteWarpMarker(cid, s); }); items.push_back({"-"}); }
   add("Split at playhead", [this] { splitAtPlayhead(); }, "⌘E");
   add("Duplicate", [this] { duplicateSelection(); }, "⌘D");
   if (sel.size() == 1 && c.midi) {
@@ -755,6 +760,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     if (e.button == 1) {  // right: a press, then a marquee if it moves, else the menu
       fG = G::RightPress;
       fClipId = h.clipId;
+      fDotIdx = h.zone == ArrHit::WarpMarker ? h.marker : -1;
       return true;
     }
     if (h.clip < 0) {  // empty: locate; a drag draws a selection box
@@ -774,6 +780,10 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     }
     fClipId = c.id;
     fB0 = beatAt(p.x());
+    if (fS->tool == ArrangeScreen::Tool::Pointer && fS->onClipPress && fS->onClipPress(c.id, fB0, h.zone == ArrHit::Body && p.y() > clipRect(h.track, h.clip).top() + 16)) {
+      fG = G::None;
+      return true;
+    }
     // task NGP8: a tool from outside (the Pitch tool) takes the press on a clip
     if (fS->tool == ArrangeScreen::Tool::Pitch && fS->toolGesture && fS->toolGesture(0, c.id, p, clipRect(h.track, h.clip), e.mods, e.clicks)) {
       fG = G::Hook;
@@ -790,11 +800,18 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       const double cb = beatAt(p.x()) - w.start + w.off;
       int best = 0;
       for (int i = 1; i < (int)w.warp.size(); ++i) if (std::fabs(w.warp[i].b - cb) < std::fabs(w.warp[best].b - cb)) best = i;
+      if (e.clicks >= 2) {  // double-click: on a marker it goes, beside one a new marker comes
+        if (std::fabs(xOf(w.start + w.warp[best].b - w.off) - p.x()) < 6) fS->deleteWarpMarker(cid, w.warp[best].s);
+        else fS->addWarpMarker(cid, cb);
+        fG = G::None;
+        return true;
+      }
       fWarp0 = w.warp;
       fDotIdx = best;
       fG = G::Warp;
       return true;
     }
+    if (h.zone == ArrHit::WarpMarker && e.clicks >= 2 && fS->deleteWarpMarker(c.id, c.warp[(size_t)h.marker].s)) { fG = G::None; return true; }
     if (h.zone == ArrHit::WarpMarker) {
       fWarp0 = c.warp;
       fDotIdx = h.marker;
@@ -806,16 +823,10 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fG = G::None;
       return true;
     }
-    if (e.clicks >= 2 && c.warpOn) {  // double-click a warped clip: a new warp marker there
-      double cb = beatAt(p.x()) - c.start + c.off;
-      std::vector<song::WarpPt> w = c.warp;
-      double s = 0;
-      for (size_t i = 1; i < w.size(); ++i)
-        if (cb <= w[i].b) { s = w[i - 1].s + (w[i].s - w[i - 1].s) * (cb - w[i - 1].b) / std::max(1e-9, w[i].b - w[i - 1].b); break; }
-      w.push_back({s, cb});
-      if (S->setWarp(c.id, true, &w, false)) fS->edited();
+    if (e.clicks >= 2 && !c.midi && fS->onOpenAudioClip) {  // double-click an audio clip: its editor, in place
+      const std::string cid = c.id;
       fG = G::None;
-      return true;
+      if (fS->onOpenAudioClip(cid)) return true;
     }
     // selection: Shift/Cmd adds or takes away; a press on an unselected clip selects only it
     fShiftOff.clear();
@@ -999,7 +1010,12 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
     if (g == G::RightPress && !fMoved) {  // a right click: the clip's menu (or the track's on empty space)
       SkRect wr = winRect();
       SkPoint at{wr.left() + p.x(), wr.top() + p.y()};
-      if (!fClipId.empty()) fS->clipMenu(fClipId, at);
+      if (!fClipId.empty()) {
+        int a, b;
+        if (fDotIdx >= 0 && S->findClip(fClipId, a, b) && fDotIdx < (int)S->tracks[a].clips[b].warp.size()) fS->menuMarker = S->tracks[a].clips[b].warp[fDotIdx].s;
+        fS->clipMenu(fClipId, at);
+        fS->menuMarker = -1;
+      }
       else { int t = fS->trackAtY(p.y() + fS->fV.y0); if (t >= 0) fS->trackMenu(t, at); }
       return true;
     }

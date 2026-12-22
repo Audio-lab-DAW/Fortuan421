@@ -59,6 +59,17 @@ bool ArrangeSampleHost::insert(const Sample& s, std::string* why) {
   return true;
 }
 
+bool ArrangeSampleHost::toSampler(const Sample& s, std::string* why) {
+  song::Song* S = fArr ? fArr->song() : nullptr;
+  if (!S || !fArr->onToSampler) { if (why) *why = "Open a song first"; return false; }
+  Pcm p;
+  std::string err;
+  if (!decodeFile(s.path, p, 3600, &err) || p.L.empty()) { if (why) *why = "Could not read " + s.name + (err.empty() ? "" : ": " + err); return false; }
+  const std::string buf = S->addAudio(p.L, p.ch > 1 ? p.R : std::vector<float>(), p.sr, err);
+  if (buf.empty()) { if (why) *why = "Could not add " + s.name + ": " + err; return false; }
+  return fArr->onToSampler(s.name, buf);
+}
+
 void ArrangeSampleHost::pickFolder(std::function<void(const std::string&)> done) {
   fHost.openFileDialog([done](std::vector<std::string> p) {
     if (p.empty()) return done("");

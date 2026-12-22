@@ -35,6 +35,14 @@ class SpectralEditor;  // the open window (one at a time)
 
 SpectralEditor* openSpectral(ui::Window& w, SpectralModel& m, const std::string& clipId);
 SpectralEditor* currentEditor();
+// the spectrogram alone, inside `parent` (the clip editor in place lays it over the clip); its bar calls the actions below.
+// onState: the tool or the selection changed. Takes the place of an open window.
+SpectralEditor* embedSpectral(ui::View* parent, SpectralModel& m, const std::string& clipId, std::function<void()> onState);
+void editorSync(SpectralEditor* e);       // the clip changed elsewhere (undo): read it again
+ui::View* editorView(SpectralEditor* e);
+std::string editorTool(SpectralEditor* e);
+double& editorDepth(SpectralEditor* e);
+SpectralModel* installedModel();          // the model install() made
 // task NGP7 (ni.harmonicRuler): note names (every C, and A) along the frequency axis, on the right
 bool& noteRuler();
 
@@ -44,7 +52,7 @@ void editorSelect(SpectralEditor* e, const Edit& sel);   // set the selection (t
 bool editorApply(SpectralEditor* e, const std::string& op);  // "att" (Delete), "erase", "heal": adds an edit
 bool editorExtract(SpectralEditor* e);
 bool editorHear(SpectralEditor* e);
-void editorSetTool(SpectralEditor* e, const std::string& tool);  // time | freq | box | harm | brush
+void editorSetTool(SpectralEditor* e, const std::string& tool);  // time | freq | box | harm | brush | lasso
 void editorZoom(SpectralEditor* e, double b0, double b1);        // visible beats
 double editorLastMs(SpectralEditor* e);                          // the last render (repair + edits + picture), ms
 ui::View* editorCanvas(SpectralEditor* e);                       // the spectrogram (pointer tests)

@@ -37,6 +37,7 @@ class ClipFx : public std::enable_shared_from_this<ClipFx> {
   void selectTab(int i);  // the open panel's tab (0 Clip, 1 Fades, 2 Warp, 3 Slices, 4 Clip FX)
   void panelClosed(ClipPanel* p) { if (fPanel == p) fPanel = nullptr; }
   std::function<void(std::vector<std::string> ids, bool consolidate)> onBounce;  // opens the Bounce window (rest/bounce.cpp)
+  std::function<void(const std::string& id)> onSampler;                            // the slices on a Sampler track
   void menuItems(const std::string& clipId, std::vector<ui::MenuItem>& items);
   void drawOnClip(SkCanvas* c, const std::string& clipId, const SkRect& body, float x0, float ppb);
   bool toDrumPads(const std::string& clipId);

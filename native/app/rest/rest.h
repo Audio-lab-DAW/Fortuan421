@@ -77,6 +77,11 @@ bool peEdited(const PeNote& n);
 bool peActive(const fm::Value& clip);
 fm::Value peWithFound(const fm::Value& clip, const std::vector<PeNote>& found);
 fm::Value peSetShift(const fm::Value& clip, int note, double semitones);
+fm::Value peSetField(const fm::Value& clip, int note, const char* key, double v);  // g level dB, fm formant semitones, vb vibrato (1 = as sung)
+// one note cut in two at a second of the recording (both keep its settings, so it sounds the same until one is changed); a
+// note joined with the one after it. A null Value when it cannot be done (too short; no note close behind).
+fm::Value peSplit(const fm::Value& clip, int note, double sec);
+fm::Value peJoin(const fm::Value& clip, int note);
 std::vector<PeNote> peFind(const std::vector<float>& mono, double sr);
 // task NGP8: MIDI clock and time code (midi_sync.cpp). The platform's MIDI layer lists its outputs here (send: bytes due at a
 // steady-clock time in ns) and passes what its inputs receive to syncInput (seconds of a steady clock)

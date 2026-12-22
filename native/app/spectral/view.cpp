@@ -10,6 +10,7 @@
 #include "include/core/SkFont.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 
@@ -81,9 +82,11 @@ class EditorBox : public Box {
     outset = 14;
   }
   bool key(const KeyEvent& e) override {
-    if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
+    if (e.key == Key::Escape && !fEmbedded) { window()->closeLayer(this); return true; }
     return false;
   }
+  bool fEmbedded = false;             // only the picture, over the clip
+  std::function<void()> fOnState;
 
   void build();
   void load();       // audio + sp from the model, then rebuild
@@ -108,6 +111,7 @@ class EditorBox : public Box {
   void setTool(const std::string& t) {
     fTool = t;
     for (auto& [k, b] : fToolBtns) b->setOn(k == t);
+    if (fOnState) fOnState();
   }
   bool apply(const std::string& op);
   bool doExtract();
@@ -115,7 +119,8 @@ class EditorBox : public Box {
   void learnNoise();
   void refreshButtons() {
     for (Button* b : fSelBtns) b->setEnabled(fHasSel);
-    fSelLabel->setText(fHasSel ? where(fSel) : "Select a sound in the picture (drag), then Delete, Extract or Heal.");
+    if (fOnState) fOnState();
+    if (fSelLabel) fSelLabel->setText(fHasSel ? where(fSel) : "Select a sound in the picture (drag), then Delete, Extract or Heal.");
   }
   std::string where(const Edit& e) const {
     double b0, b1, h0, h1;
@@ -183,6 +188,12 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
         c->drawString(s.c_str(), b.width() - 30, y - 2, f, t);
       }
   }
+  auto lasso = [&](const Edit& e, const SkPaint& s, bool closed) {
+    SkPath P;
+    for (size_t i = 0; i < e.pts.size(); ++i) { const float x = bx(e.pts[i].first), y = hy(e.pts[i].second); i ? P.lineTo(x, y) : P.moveTo(x, y); }
+    if (closed) P.close();
+    c->drawPath(P, s);
+  };
   // the edits (op colours; off = faint) and the selection (white dashed)
   auto shape = [&](const Edit& e, SkColor col, bool dashed) {
     SkPaint s;
@@ -196,6 +207,8 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
         float y0 = hy(e.f * i * std::pow(2.0, e.w / 12)), y1 = hy(e.f * i * std::pow(2.0, -e.w / 12));
         c->drawRect(SkRect::MakeLTRB(bx(e.t0), y0, bx(e.t1), std::max(y1, y0 + 2)), s);
       }
+    } else if (e.k == "lasso") {
+      lasso(e, s, true);
     } else if (e.k == "brush") {
       for (auto& q : e.pts) {
         float cx = bx(q.first), cy = hy(q.second), rx = bx(q.first + e.rt) - cx, ry = hy(q.second) - hy(q.second * std::pow(2.0, e.rf));
@@ -208,7 +221,7 @@ void SpecCanvas::paint(SkCanvas* c, const Ctx& x) {
     }
   };
   for (auto& e : parseEdits(fEd->fSp, false)) shape(e, e.on ? opColor(e.op) : withAlpha(0xffffffff, 0.3f), false);
-  if (fEd->fHasSel) shape(fEd->fSel, 0xffffffff, true);
+  if (fEd->fHasSel || (fDrag && fEd->fSel.k == "lasso")) shape(fEd->fSel, 0xffffffff, true);
 }
 
 bool SpecCanvas::pointer(const PointerEvent& e, SkPoint p) {
@@ -217,7 +230,8 @@ bool SpecCanvas::pointer(const PointerEvent& e, SkPoint p) {
     fDown = p;
     fDrag = true;
     E.fSel = Edit();
-    E.fSel.k = E.fTool == "harm" ? "harm" : E.fTool == "brush" ? "brush" : "box";
+    E.fSel.k = E.fTool == "harm" ? "harm" : E.fTool == "brush" ? "brush" : E.fTool == "lasso" ? "lasso" : "box";
+    if (E.fTool == "lasso") E.fSel.pts.emplace_back(xb(p.x()), yh(p.y()));
     if (E.fTool == "brush") {
       E.fSel.rt = (xb(10) - xb(0));
       E.fSel.rf = std::log2(yh(0) / yh(10)) * 1.0;
@@ -235,8 +249,11 @@ bool SpecCanvas::pointer(const PointerEvent& e, SkPoint p) {
     else if (E.fTool == "freq") { s.t0 = 0; s.t1 = fTotal; s.f0 = fa; s.f1 = fb; }
     else if (E.fTool == "harm") { s.t0 = ba; s.t1 = bb; s.f = yh(fDown.y()); s.n = 8; s.w = 0.6; }
     else if (E.fTool == "brush") s.pts.emplace_back(xb(p.x()), yh(p.y()));
+    else if (E.fTool == "lasso") {
+      if (std::hypot(p.x() - bx(s.pts.back().first), p.y() - hy(s.pts.back().second)) >= 3) s.pts.emplace_back(xb(p.x()), yh(p.y()));
+    }
     else { s.t0 = ba; s.t1 = bb; s.f0 = fa; s.f1 = fb; }
-    E.fHasSel = E.fTool == "brush" || (bb - ba > 1e-4);
+    E.fHasSel = E.fTool == "lasso" ? s.pts.size() >= 3 : E.fTool == "brush" || (bb - ba > 1e-4);
     invalidate();
     return true;
   }
@@ -249,6 +266,7 @@ bool SpecCanvas::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool SpecCanvas::scroll(const ScrollEvent& e, SkPoint p) {
+  if (fEd->fEmbedded) return false;  // over the clip: the arrangement scrolls and zooms, the picture follows
   double at = xb(p.x()), span = fB1 - fB0;
   if (std::fabs(e.dx) > std::fabs(e.dy)) {
     double d = -e.dx / std::max(1.f, bounds().width()) * span;
@@ -263,6 +281,12 @@ bool SpecCanvas::scroll(const ScrollEvent& e, SkPoint p) {
 // ---- the window
 
 void EditorBox::build() {
+  if (fEmbedded) {
+    fCanvas = add<SpecCanvas>(this);
+    fCanvas->grow();
+    fTool = "box";
+    return;
+  }
   View* top = add<View>();
   top->row().alignItems(1).gap(8);
   fTitle = top->add<Label>("Spectrum", 3, Label::Ink, 600);
@@ -276,7 +300,7 @@ void EditorBox::build() {
   View* tools = add<View>();
   tools->row().alignItems(1).gap(6);
   tools->add<Label>("SELECT", 1, Label::Mut, 600);
-  for (auto [k, n] : {std::pair{"time", "Time"}, {"freq", "Frequency"}, {"box", "Box"}, {"harm", "Harmonics"}, {"brush", "Brush"}}) {
+  for (auto [k, n] : {std::pair{"time", "Time"}, {"freq", "Frequency"}, {"box", "Box"}, {"harm", "Harmonics"}, {"brush", "Brush"}, {"lasso", "Lasso"}}) {
     std::string key = k;
     Button* b = tools->add<Button>(n, [this, key] { setTool(key); });
     fToolBtns.emplace_back(key, b);
@@ -317,7 +341,7 @@ void EditorBox::load() {
   if (!fM.clipAudio(fId, fAudio, fSr, fSpb) || fAudio.empty()) { fAudio = Chans(1, std::vector<float>(4096, 0.f)); }
   fSp = fM.sp(fId);
   if (fSp.type != Json::Obj) fSp = Json::object();
-  fTitle->setText("Spectrum · " + fM.clipName(fId));
+  if (fTitle) fTitle->setText("Spectrum · " + fM.clipName(fId));
   fCanvas->fNy = fSr / 2;
   fCanvas->fTotal = std::max(1e-3, fAudio[0].size() / fSpb);
   fCanvas->setView(0, fCanvas->fTotal);
@@ -357,12 +381,13 @@ void EditorBox::render() {
     fCanvas->img = bm.asImage();
   }
   fLastMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-  fStatus->setText(fmt("%.0f ms", fLastMs) + " · " + fmt("%.0f Hz", fSr) + " · " + std::to_string(fAudio.size()) + " ch");
+  if (fStatus) fStatus->setText(fmt("%.0f ms", fLastMs) + " · " + fmt("%.0f Hz", fSr) + " · " + std::to_string(fAudio.size()) + " ch");
   fCanvas->invalidate();
 }
 
 void EditorBox::lists() {
   const RepairInfo& info = fInfo;
+  if (fEmbedded) { refreshButtons(); return; }
   // the edits list
   fEditList->clearChildren();
   auto E = parseEdits(fSp, false);
@@ -490,8 +515,39 @@ class SpectralEditor : public EditorBox {
   ~SpectralEditor() override { if (gEditor == this) gEditor = nullptr; }
 };
 
+namespace {
+void dropEditor() {
+  if (!gEditor) return;
+  if (gEditor->fEmbedded) { gEditor->setHidden(true); gEditor = nullptr; }  // its owner takes it out
+  else if (gEditor->window()) gEditor->window()->closeLayer(gEditor);
+}
+}  // namespace
+
+SpectralEditor* embedSpectral(View* parent, SpectralModel& m, const std::string& clipId, std::function<void()> onState) {
+  dropEditor();
+  SpectralEditor* e = parent->add<SpectralEditor>(m, clipId);
+  e->fEmbedded = true;
+  e->padding(0).gap(0);
+  e->outset = 0;
+  e->build();
+  gEditor = e;
+  e->load();
+  e->fOnState = std::move(onState);
+  return e;
+}
+void editorSync(SpectralEditor* e) {
+  if (!e) return;
+  Json now = e->fM.sp(e->fId);
+  if (now.dump() == (e->fSp.type == Json::Obj ? e->fSp : Json::object()).dump()) return;
+  e->fSp = now;
+  e->rebuild();
+}
+ui::View* editorView(SpectralEditor* e) { return e; }
+std::string editorTool(SpectralEditor* e) { return e ? e->fTool : ""; }
+double& editorDepth(SpectralEditor* e) { return e->fDepth; }
+
 SpectralEditor* openSpectral(Window& w, SpectralModel& m, const std::string& clipId) {
-  if (gEditor) w.closeLayer(gEditor);
+  dropEditor();
   auto box = std::make_unique<SpectralEditor>(m, clipId);
   SpectralEditor* e = box.get();
   e->build();

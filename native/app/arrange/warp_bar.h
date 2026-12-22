@@ -25,7 +25,9 @@ class WarpBar : public View {
   // the commands (also for tests)
   bool findHits();               // markers on the clip's loud starts (keeps the first and last)
   bool clearAll();               // back to the first and last marker
-  bool quantize(double grid);    // the markers onto the song's grid (beats)
+  bool quantize(double grid);    // the markers toward the song's grid (beats), by quantAmt
+  double sensitivity = 0.5;      // Find Hit Markers: 0 = only the loudest starts, 1 = quiet ones too
+  double quantAmt = 1;           // how far Quantize pulls the markers, 0..1
 
  private:
   ArrangeScreen* fS;

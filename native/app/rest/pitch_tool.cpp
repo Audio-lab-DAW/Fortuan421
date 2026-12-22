@@ -8,6 +8,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "arrange/arrange.h"
@@ -31,7 +32,12 @@ Value with(const Value& o, const char* k, Value v) { return fm::objWith(o.isObj(
 struct Drag { std::string clip; int note = -1; float y0 = 0; double d0 = 0, d = 0; bool moved = false; } gDrag;
 bool gFinding = false;
 std::string gFindingClip;
+PitchPick gPick;
+void pick(const std::string& clip, int note) { gPick = {clip, note}; if (onPitchPick()) onPitchPick()(); }
 }  // namespace
+
+const PitchPick& pitchPick() { return gPick; }
+std::function<void()>& onPitchPick() { static std::function<void()> f; return f; }
 
 std::vector<PeNote> peNotes(const Value& clip) {
   std::vector<PeNote> o;
@@ -87,6 +93,52 @@ Value peSetShift(const Value& clip, int note, double d) {
     if ((int)i == note) n = std::fabs(d) < 1e-4 ? fm::objWithout(n, fm::key("d")) : with(n, "d", Value::num(std::round(d * 1000) / 1000));
     L.push_back(n);
   }
+  return with(clip, "cd", with(cd, "pe", with(pe, "n", fm::makeArr(std::move(L)))));
+}
+
+Value peSetField(const Value& clip, int note, const char* key, double v) {
+  Value cd = clip.get("cd"), pe = cd.get("pe"), N = pe.get("n");
+  const double def = std::string(key) == "vb" ? 1 : 0;
+  std::vector<Value> L;
+  for (size_t i = 0; i < N.size(); ++i) L.push_back((int)i != note ? N.at(i) : std::fabs(v - def) < 1e-4 ? fm::objWithout(N.at(i), fm::key(key)) : with(N.at(i), key, Value::num(std::round(v * 1000) / 1000)));
+  return with(clip, "cd", with(cd, "pe", with(pe, "n", fm::makeArr(std::move(L)))));
+}
+
+Value peSplit(const Value& clip, int note, double sec) {
+  Value cd = clip.get("cd"), pe = cd.get("pe"), N = pe.get("n");
+  if (note < 0 || note >= (int)N.size()) return Value();
+  Value n = N.at((size_t)note);
+  if (sec < n.get("s").num() + 0.03 || sec > n.get("e").num() - 0.03) return Value();
+  std::vector<Value> L;
+  for (size_t i = 0; i < N.size(); ++i) {
+    if ((int)i != note) { L.push_back(N.at(i)); continue; }
+    n = fm::objWithout(n, fm::key("pl"));  // a drawn line belongs to the whole note
+    L.push_back(with(n, "e", Value::num(sec)));
+    L.push_back(with(n, "s", Value::num(sec)));
+  }
+  return with(clip, "cd", with(cd, "pe", with(pe, "n", fm::makeArr(std::move(L)))));
+}
+
+Value peJoin(const Value& clip, int note) {
+  Value cd = clip.get("cd"), pe = cd.get("pe"), N = pe.get("n");
+  std::vector<PeNote> Q = peNotes(clip);
+  if (note < 0 || note >= (int)Q.size()) return Value();
+  int next = -1;
+  for (int i = 0; i < (int)Q.size(); ++i)
+    if (i != note && Q[i].s >= Q[note].e - 0.02 && (next < 0 || Q[i].s < Q[next].s)) next = i;
+  if (next < 0 || Q[next].s - Q[note].e > 0.3) return Value();
+  const PeNote &a = Q[note], &b = Q[next];
+  const double la = a.e - a.s, lb = b.e - b.s, w = lb / std::max(1e-9, la + lb);
+  auto mix = [&](double x, double y) { return std::round((x + (y - x) * w) * 1000) / 1000; };  // the longer note counts more
+  Value n = fm::objWithout(N.at((size_t)note), fm::key("pl"));
+  n = with(n, "e", Value::num(b.e));
+  n = with(n, "p", Value::num(mix(a.p, b.p)));
+  for (auto [k, x, y, def] : {std::tuple{"d", a.d, b.d, 0.0}, {"dr", a.dr, b.dr, 0.0}, {"vb", a.vb, b.vb, 1.0}, {"fm", a.fm, b.fm, 0.0}, {"g", a.g, b.g, 0.0}}) {
+    const double v = mix(x, y);
+    n = std::fabs(v - def) < 1e-4 ? fm::objWithout(n, fm::key(k)) : with(n, k, Value::num(v));
+  }
+  std::vector<Value> L;
+  for (int i = 0; i < (int)N.size(); ++i) if (i != next) L.push_back(i == note ? n : N.at((size_t)i));
   return with(clip, "cd", with(cd, "pe", with(pe, "n", fm::makeArr(std::move(L)))));
 }
 
@@ -179,7 +231,49 @@ void findNotes(AppCore& app, const std::string& clipId) {
   });
 }
 
+// the picked note, or null when it is gone
+const song::Clip* picked(AppCore& app, PeNote* n) {
+  song::Song* S = songOf(app);
+  int ti, ci;
+  if (!S || gPick.note < 0 || !S->findClip(gPick.clip, ti, ci)) return nullptr;
+  std::vector<PeNote> N = peNotes(S->clipValue(gPick.clip));
+  if (gPick.note >= (int)N.size()) return nullptr;
+  *n = N[(size_t)gPick.note];
+  return &S->tracks[ti].clips[ci];
+}
+bool change(AppCore& app, const char* label, const std::function<Value(const Value&)>& f) {
+  song::Song* S = songOf(app);
+  bool ok = false;
+  S->editClip(gPick.clip, label, [&](Value& c) { Value v = f(c); ok = !v.isNull(); if (ok) c = v; return ok; });
+  if (ok) { app.arrangement()->edited(false); pick(gPick.clip, gPick.note); }
+  return ok;
+}
 }  // namespace
+
+void pitchNeedNotes(AppCore& app, const std::string& clipId) {
+  if (song::Song* S = songOf(app); S && !gFinding && peNotes(S->clipValue(clipId)).empty()) findNotes(app, clipId);
+}
+bool pitchField(AppCore& app, const char* key, double v) {
+  PeNote n;
+  if (!picked(app, &n)) return false;
+  const std::string k = key;
+  return change(app, k == "g" ? "Note level" : k == "fm" ? "Note formant" : "Note vibrato", [&](const Value& c) { return peSetField(c, gPick.note, key, v); });
+}
+bool pitchSplit(AppCore& app, double sec) {
+  PeNote n;
+  const song::Clip* c = picked(app, &n);
+  if (!c) return false;
+  if (sec < 0) {
+    sec = (app.arrangement()->cursor() - c->start + c->off) * 60.0 / songOf(app)->bpm;
+    if (sec < n.s + 0.03 || sec > n.e - 0.03) sec = (n.s + n.e) / 2;
+  }
+  return change(app, "Split a note", [&](const Value& v) { return peSplit(v, gPick.note, sec); });
+}
+bool pitchJoin(AppCore& app) {
+  PeNote n;
+  if (!picked(app, &n)) return false;
+  return change(app, "Join two notes", [&](const Value& v) { return peJoin(v, gPick.note); });
+}
 
 void installPitch(AppCore& app, Reg& C) {
   AppCore* ap = &app;
@@ -219,8 +313,13 @@ void installPitch(AppCore& app, Reg& C) {
           if (std::fabs(d) > 1e-4) cv->drawRoundRect(blob(r, g, c, spb, n, 0, x0, ppb), 3, 3, ghost);
           fill.setColor(drag ? 0xffffd166 : std::fabs(d) > 1e-4 ? 0xe0ffb35c : 0xd08fd3ff);
           cv->drawRoundRect(b, 3, 3, fill);
-          line.setColor(0xaa000000);
+          const bool on = gPick.clip == c.id && gPick.note == i;
+          line.setColor(on ? 0xffffffff : 0xaa000000);
           cv->drawRoundRect(b, 3, 3, line);
+          if (n.g != 0 || n.fm != 0 || n.vb != 1) {  // level, formant or vibrato changed: a small dot
+            fill.setColor(0xffffd166);
+            cv->drawCircle(b.right() - 4, b.top() - 4, 2, fill);
+          }
         }
         cv->restore();
       }
@@ -240,6 +339,8 @@ void installPitch(AppCore& app, Reg& C) {
       if (N.empty()) { if (!gFinding) findNotes(*ap, clipId); return true; }
       const double spb = 60.0 / S->bpm;
       const int k = noteAt(r, geoOf(N), c, spb, N, p, A->view().x0, A->view().ppb);
+      pick(clipId, k);
+      A->timeline()->invalidate();
       if (k < 0) return true;
       if (clicks >= 2) {  // double-click: the note back where it was sung
         S->editClip(clipId, "Reset a note's pitch", [&](Value& v) { v = peSetShift(v, k, 0); return true; });
@@ -269,6 +370,35 @@ void installPitch(AppCore& app, Reg& C) {
     }
     gDrag = Drag();
     return true;
+  };
+  // right-click a note with the tool on: its commands, on top of the clip's own menu
+  auto clipMenu = A->clipMenuExtra;
+  A->clipMenuExtra = [ap, clipMenu](const std::string& id, std::vector<ui::MenuItem>& items) {
+    if (clipMenu) clipMenu(id, items);
+    ui::ArrangeScreen* A = ap->arrangement();
+    song::Song* S = songOf(*ap);
+    int ti, ci;
+    if (A->tool != ui::ArrangeScreen::Tool::Pitch || !S || !S->findClip(id, ti, ci) || S->tracks[ti].clips[ci].midi) return;
+    const song::Clip& c = S->tracks[ti].clips[ci];
+    std::vector<PeNote> N = peNotes(S->clipValue(id));
+    if (N.empty()) return;
+    const SkRect tl = A->timeline()->winRect();
+    const SkPoint p{A->menuAt.x() - tl.left(), A->menuAt.y() - tl.top()};
+    const double spb = 60.0 / S->bpm;
+    const int k = noteAt(A->timeline()->clipRect(ti, ci), geoOf(N), c, spb, N, p, A->view().x0, A->view().ppb);
+    if (k < 0) return;
+    pick(id, k);
+    const double sec = (A->view().x0 + p.x() / A->view().ppb - c.start + c.off) * spb;
+    std::vector<ui::MenuItem> top;
+    top.push_back({"Split the note here", [ap, sec] { if (!pitchSplit(*ap, sec)) ap->ui().notify("Too close to the note's end to split", 0); }});
+    top.push_back({"Join with the next note", [ap] { if (!pitchJoin(*ap)) ap->ui().notify("No note close behind this one", 0); }});
+    top.push_back({"Put the note back as sung", [ap, id, k] {
+      songOf(*ap)->editClip(id, "Reset a note", [&](Value& v) { v = peSetShift(v, k, 0); for (const char* f : {"g", "fm", "dr"}) v = peSetField(v, k, f, 0); v = peSetField(v, k, "vb", 1); return true; });
+      ap->arrangement()->edited(false);
+      pick(id, k);
+    }});
+    top.push_back({"-"});
+    items.insert(items.begin(), top.begin(), top.end());
   };
   C("cpt.tool", "Pitch tool: retune the notes of an audio clip right on the clip", "Edit", "pitch tool retune tune notes vocal melodyne correct", [ap] {
     ui::ArrangeScreen* A = ap->arrangement();

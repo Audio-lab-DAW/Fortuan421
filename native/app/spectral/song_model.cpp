@@ -130,7 +130,14 @@ class SongModel : public SpectralModel {
     std::string b = s->addAudio(buf[0], buf.size() > 1 ? buf[1] : std::vector<float>(), sr, err);
     if (b.empty()) { fWin->notify("Could not add the extracted audio: " + err, 3); return; }
     int t = -1;
+    const size_t steps = s->store().undoSteps().size();
+    const double vol = s->tracks[ti].vol, pan = s->tracks[ti].pan;
+    const std::string grp = s->tracks[ti].grp;
     if (s->addAudioClip(-1, b, beat, name, &t).empty()) { fWin->notify("Could not add the extracted clip", 3); return; }
+    // right below the clip's track, as loud and where it is
+    s->editTrack(t, "Extract", [&](fm::Value& v) { v = fm::objWith(fm::objWith(v, fm::key("vol"), fm::Value::num(vol)), fm::key("pan"), fm::Value::num(pan)); return true; });
+    if (t > ti + 1) s->moveTrack(t, ti + 1, grp);
+    s->squashSince(steps, "Extract to a new track");
     if (fArr) fArr->edited(true);
   }
   void preview(const Chans& buf, double sr) override {
@@ -148,8 +155,12 @@ class SongModel : public SpectralModel {
 
 }  // namespace
 
+namespace { std::weak_ptr<SongModel> gModel; }
+SpectralModel* installedModel() { return gModel.lock().get(); }
+
 void install(frame::Registry& r, ui::Window& w, ui::ArrangeScreen* arr) {
   auto m = std::make_shared<SongModel>(arr, w);
+  gModel = m;
   registerCommands(r, w, [m]() -> SpectralModel* { return m.get(); });
 }
 

@@ -479,6 +479,7 @@ class ClipPanel : public Win {
     sh->add<Button>("Shuffle", [this] { shuffle(); });
     sh->add<Button>("Reset order", [this] { SliceSet s = slices(); s.p.clear(); setSlices(s, "Reset slice order"); });
     sh->add<Button>("To drum pads", [this] { fFx.toDrumPads(fId); });
+    sh->add<Button>("To Sampler", [this] { if (fFx.onSampler) fFx.onSampler(fId); })->tip = "Each slice on a key of a new Sampler track";
     fSlotLabel = p->add<Label>("Click a PLAYS AS tile to change that slot", 1, Label::Mut);
     View* e = p->add<View>();
     e->row().gap(3).wrap();
@@ -768,6 +769,7 @@ void ClipFx::menuItems(const std::string& id, std::vector<ui::MenuItem>& items) 
   auto kid = [&](const std::string& l, std::function<void()> f) { ui::MenuItem m; m.label = l; m.run = std::move(f); ed.kids.push_back(m); };
   kid("Strip silence…", [this, id] { openStrip(id); });
   kid("Slice to drum pads", [this, id] { toDrumPads(id); });
+  kid("Slice to Sampler", [this, id] { if (onSampler) onSampler(id); });
   auto bounceIds = [this, id] { auto s = fM->selection(); return s.empty() ? std::vector<std::string>{id} : s; };
   kid("Bounce in place…", [this, bounceIds] { if (onBounce) onBounce(bounceIds(), false); });
   kid("Consolidate…", [this, bounceIds] { if (onBounce) onBounce(bounceIds(), true); });

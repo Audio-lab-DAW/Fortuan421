@@ -93,6 +93,7 @@ float ArrangeScreen::rowHeight(int t) const {
   if (!hdrShow[HdrButtons] && h > 60) h -= 19;  // task WLP: no button row under the volume: shorter tracks
   if (!collapsed) h = std::round(h * fTrackScale);
   if (fWarpBar && t == fWarpBar->track()) return std::max(h, 180.f);  // task WLP: the warp view's clip grows tall (the page's wzTall)
+  if (t == tallTrack) return std::max(h, tallH);
   if (autoZoom && t == selTrack) return collapsed ? fV.rowH : std::max(h, std::min(220.f, h * 2.6f));
   return h;
 }
@@ -244,6 +245,7 @@ void ArrangeScreen::viewChanged() {
   fHeaders->placeMeters();
   if (fDockOn) fDock->invalidate();
   if (fPiano) fPiano->syncFromArrange();
+  if (onEditPlace) onEditPlace();
   if (fWarpBar) fWarpBar->place();
   if (chordRow && !chordRow->hidden()) chordRow->invalidate();
 }
@@ -430,7 +432,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Tab: setMode(fMode == Mode::Arrangement ? Mode::Clips : Mode::Arrangement); return true;
     case Key::Delete:
     case Key::Backspace: deleteSelection(); return true;
-    case Key::Escape: setTool(Tool::Pointer); select({}, false); return true;
+    case Key::Escape: if (onEscape && onEscape()) return true; setTool(Tool::Pointer); select({}, false); return true;
     case Key::C: setTool(tool == Tool::Scissors ? Tool::Pointer : Tool::Scissors); return true;
     case Key::W: setTool(tool == Tool::Warp ? Tool::Pointer : Tool::Warp); return true;  // task NGP7: the warp tool
     case Key::P:  // the selected MIDI clip in the piano roll (again: close it)

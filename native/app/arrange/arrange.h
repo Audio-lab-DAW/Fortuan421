@@ -212,6 +212,20 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<bool()> onGlueAudio;  // Glue on audio that is not one recording end to end: bounced into one clip
   const std::vector<fm::Value>& clipboard() const { return fClipboard; }
   std::function<void(SkCanvas*, const std::string& clipId, const SkRect& body, float x0, float ppb)> clipDecor;
+  // the audio clip editor in place (rest/clip_edit.cpp): a double-click on an audio clip opens it; a press on its body may be
+  // the editor's; it follows the selection, the tool and the view; Escape leaves it
+  std::function<bool(const std::string& clipId)> onOpenAudioClip;
+  std::function<bool(const std::string& clipId, double beat, bool body)> onClipPress;
+  std::function<void()> onEditSync, onEditPlace;
+  std::function<bool()> onEscape;
+  int tallTrack = -1;     // its track's row grows to tallH
+  float tallH = 180;
+  float warpBarShift = 0; // the warp bar goes under the editor's own bar
+  bool deleteWarpMarker(const std::string& clipId, double s);           // the marker at second s of the recording
+  bool addWarpMarker(const std::string& clipId, double clipBeat);
+  double menuMarker = -1;  // the marker the clip menu was opened on (its second), -1 = none
+  SkPoint menuAt{0, 0};    // where it was opened
+  std::function<bool(const std::string& name, const std::string& buf)> onToSampler;  // a sample on a new Sampler track
   // task NGP7: drawn over the clips, under the playhead (phrase lines, the energy arc); x = (beat - x0) * ppb
   std::function<void(SkCanvas*, const SkRect& area, double x0, double ppb)> timelineOver;
   // task NGP8: a tool whose gestures live outside the arrangement (the Pitch tool): phase 0 press, 1 drag, 2 up, on an audio

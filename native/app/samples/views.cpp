@@ -348,6 +348,7 @@ void SampleBrowser::showDetail() {
   b1->add<Button>("Similar", [this] { showSimilar(fSel); });
   b1->add<Button>("To a track", [this] { insertSelected(); });
   b1->add<Button>(s.fav ? "\xE2\x98\x85" : "\xE2\x98\x86", [this, fav = s.fav] { fLib.setFav(fSel, !fav); refresh(); })->tip = "Favourite";
+  b1->add<Button>("To Sampler", [this] { samplerSelected(); })->tip = "Play it on the keys of a new Sampler track";
   if (!fCompact) {
     View* cs = fDetail->add<View>();
     cs->row().gap(4).wrap();
@@ -389,6 +390,14 @@ void SampleBrowser::insertSelected() {
   else say(why.empty() ? "Could not add it" : why);
 }
 
+void SampleBrowser::samplerSelected() {
+  Sample s;
+  if (fSel.empty() || !fLib.get(fSel, &s)) return;
+  std::string why;
+  if (fHost.toSampler(s, &why)) say(s.name + " is on a new Sampler track");
+  else say(why.empty() ? "Could not add it" : why);
+}
+
 void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
   if (!window()) return;
   Sample s;
@@ -409,6 +418,7 @@ void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
       {"-"},
       {"Preview", [this] { previewSelected(); }},
       {"To a track", [this] { insertSelected(); }},
+      {"To Sampler", [this] { samplerSelected(); }},
       {"-"},
       fav, col,
       {"No colour", [this, path] { fLib.setColor(path, 0); refresh(); }},

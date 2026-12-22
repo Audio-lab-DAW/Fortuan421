@@ -30,6 +30,6 @@ void renderSlices(Buf& a, const SliceSet& s, double secondsPerBeat);
 
 // "To drum pads": a new drum track (the page's ftSlMake 'pads'): one pad per slice (first 16, type 'smp' on the clip's
 // buffer, s/e in seconds of the recording) and a MIDI clip that plays them in the play order (note 36 + pad).
-fm::Value drumPadsTrack(const ClipJob& j, const std::vector<size_t>& cuts, size_t total, double sr, const std::string& color);
+fm::Value drumPadsTrack(const ClipJob& j, const std::vector<size_t>& cuts, size_t total, double sr, const std::string& color, int most = 16);  // most: slices the clip plays
 
 }  // namespace fn::clipfx

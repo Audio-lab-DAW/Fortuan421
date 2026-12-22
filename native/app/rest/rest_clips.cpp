@@ -644,6 +644,7 @@ void install(AppCore& app) {
   installRacks(app, C);
   installPitch(app, C);
   installBounce(app, C);
+  installClipEdit(app);
   installSync(app, C);
   installRecComputer(app, C);
 }

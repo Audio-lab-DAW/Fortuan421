@@ -66,6 +66,22 @@ void installViews(AppCore& app, Reg& C);  // song_views.cpp: phrases, build, ene
 void installC(AppCore& app, Reg& C);      // files_c.cpp: DAWproject, bundle, signing, OSC, device import, zones, warp tool
 void installRacks(AppCore& app, Reg& C);
 void installPitch(AppCore& app, Reg& C);
+// the Pitch tool's picked note (pitch_tool.cpp), for the bar of the clip editor
+struct PitchPick { std::string clip; int note = -1; };
+const PitchPick& pitchPick();
+std::function<void()>& onPitchPick();                    // another note picked, or its values changed
+void pitchNeedNotes(AppCore& app, const std::string& clipId);  // finds the clip's notes when it has none yet
+bool pitchField(AppCore& app, const char* key, double v);  // sets the picked note's g | fm | vb (one undo step per value change)
+bool pitchSplit(AppCore& app, double sec);               // the picked note; sec < 0 = at the playhead when it is in the note, else in the middle
+bool pitchJoin(AppCore& app);
+void installClipEdit(AppCore& app);                      // clip_edit.cpp: audio clips edited in place
+bool openClipEdit(AppCore& app, const std::string& clipId, const std::string& mode);  // clip | warp | pitch | slices | spectral
+std::string clipEditMode();                              // "" = closed
+void closeClipEdit();
+// a new Sampler track below srcTrack: buffers on keys (sampler.cpp part of clip_edit.cpp); clips = its clips or null
+struct Zone { std::string name, buf; int lo = 0, hi = 127, root = 60; };
+bool newSampler(AppCore& app, const std::vector<Zone>& zones, int srcTrack, const std::string& name, const fm::Value& clips);
+bool slicesToSampler(AppCore& app, const std::string& clipId);
 void installSync(AppCore& app, Reg& C);
 void installRecComputer(AppCore& app, Reg& C);   // rec_computer.cpp (task NGP8)   // midi_sync.cpp: MIDI clock and time code (task NGP8)  // pitch_tool.cpp: the Pitch tool and its render stage (task NGP8)  // racks.cpp: Rack chains, macros, saved racks (task NGP8)
 bool saveBundle(AppCore& app, const std::string& out, std::string& err);

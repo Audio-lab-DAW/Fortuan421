@@ -104,7 +104,7 @@ void renderSlices(Buf& a, const SliceSet& s, double spb) {
   a = std::move(out);
 }
 
-Value drumPadsTrack(const ClipJob& j, const std::vector<size_t>& cuts, size_t total, double sr, const std::string& color) {
+Value drumPadsTrack(const ClipJob& j, const std::vector<size_t>& cuts, size_t total, double sr, const std::string& color, int most) {
   const double spb = j.spb(), base = j.off * spb;  // seconds of the recording where the clip's audio starts
   std::string nm = j.name.empty() ? "Audio" : j.name.substr(0, 24);
   std::vector<Value> pads;
@@ -133,7 +133,7 @@ Value drumPadsTrack(const ClipJob& j, const std::vector<size_t>& cuts, size_t to
   size_t at = 0;
   for (const SlicePad& d : order) {
     size_t L = sliceLen(cuts, total, d.i);
-    if (!d.m && d.i < 16) {
+    if (!d.m && d.i < most) {
       fm::ObjBuilder n;
       n.set(fm::key("p"), Value::num(36 + d.i));
       n.set(fm::key("s"), Value::num(std::round(at / sr / spb * 1e4) / 1e4));

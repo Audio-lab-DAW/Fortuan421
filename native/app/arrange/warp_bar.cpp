@@ -12,7 +12,8 @@
 namespace fn::ui {
 
 namespace {
-constexpr float kBarH = 30, kGap = 5;
+constexpr float kBarH = 30, kGap = 5, kSlide = 52;
+std::string pct(double v) { return std::to_string((int)std::lround(v * 100)) + "%"; }
 }
 
 WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
@@ -60,6 +61,20 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
   pill(Ic::None, "Find Hit Markers", false, [this] { if (!findHits() && window()) window()->notify("No clear hits found in this clip", 1); },
        "Find hits: a marker on every loud start of the clip");
   pill(Ic::None, "Clear all", false, [this] { clearAll(); }, "Clear all: remove every marker between the clip's first and last");
+  // beside the commands: how far Quantize pulls, how quiet a hit Find Hit Markers still takes
+  auto slide = [this](const char* name, double* v, const char* tip) {
+    add<Label>(name, 1, Label::Mut)->width(name[0] == 'A' ? 46.f : 58.f);
+    Slider* s = add<Slider>(kSlide);
+    s->tip = tip;
+    s->defaultValue = (float)*v;
+    s->setValue((float)*v);
+    s->format = [](float x) { return pct(x); };
+    s->onChange = [v](float x) { *v = x; };
+  };
+  add<PicSep>();
+  slide("Amount", &quantAmt, "How far Quantize pulls the markers to the grid (100% = onto it)");
+  slide("Sensitivity", &sensitivity, "Find Hit Markers: higher finds quieter hits too");
+  add<PicSep>();
   auto ab = [this](bool warped) {
     return [this, warped] {
       song::Song* S = fS->song();
@@ -108,7 +123,7 @@ void WarpBar::sync() {
   place();
 }
 
-float WarpBar::barWidth() const { return picBarWidth(fPills, 2); }
+float WarpBar::barWidth() const { return picBarWidth(fPills, 4) + 46 + 58 + 2 * kSlide + 4 * 4; }
 
 void WarpBar::place() {
   if (fId.empty() || hidden()) return;
@@ -124,8 +139,8 @@ void WarpBar::place() {
   // centred under the visible part of the clip, kept inside the timeline; above the clip when there is no room below
   const float cx = (std::max(x0, tl.left()) + std::min(x1, tl.right())) / 2;
   const float L = std::clamp(cx - W / 2, tl.left() + 4, std::max(tl.left() + 4, tl.right() - W - 4));
-  float T = y1 + kGap;
-  if (T + kBarH > tl.bottom() - 4) T = std::max(tl.top() + 4, y0 - kGap - kBarH);
+  float T = y1 + kGap + fS->warpBarShift;
+  if (T + kBarH > tl.bottom() - 4) T = std::max(tl.top() + 4, y0 - kGap - kBarH - fS->warpBarShift);
   YGNodeStyleSetPosition(node(), YGEdgeLeft, L - ar.left());
   YGNodeStyleSetPosition(node(), YGEdgeTop, T - ar.top());
   width(W);
@@ -153,11 +168,13 @@ bool WarpBar::findHits() {
   };
   const double spb = P.frames / P.sr / P.n();  // seconds per peak bin
   std::vector<song::WarpPt> out{first};
+  // 50% = the thresholds of before 1.804; higher takes quieter and softer starts
+  const double loud = 0.12 * std::pow(8, 1 - 2 * sensitivity), rise = 1 + 1.2 * std::pow(4, 1 - 2 * sensitivity);
   double env = 0, lastS = -1;
   for (int i = 0; i < P.n(); ++i) {
     const double s = i * spb;
     const double a = std::max(std::abs((double)P.mm[2 * i]), std::abs((double)P.mm[2 * i + 1])) / 32767.0;
-    if (a > 0.12 && a > env * 2.2 && s - lastS >= 0.09 && s > first.s + 0.02 && s < last.s - 0.02) { out.push_back({s, beatOf(s)}); lastS = s; }
+    if (a > std::min(loud, 0.9) && a > env * rise && s - lastS >= 0.09 && s > first.s + 0.02 && s < last.s - 0.02) { out.push_back({s, beatOf(s)}); lastS = s; }
     env = std::max(a, env * 0.85);
   }
   out.push_back(last);
@@ -190,10 +207,43 @@ bool WarpBar::quantize(double grid) {
   bool moved = false;
   for (size_t i = 1; i + 1 < w.size(); ++i) {
     double b = std::round((og + w[i].b) / grid) * grid - og;
+    b = w[i].b + (b - w[i].b) * std::clamp(quantAmt, 0.0, 1.0);
     b = std::clamp(b, w[i - 1].b + 1e-3, w[i + 1].b - 1e-3);  // markers never cross
     if (std::fabs(b - w[i].b) > 1e-9) { w[i].b = b; moved = true; }
   }
   if (moved && S->setWarp(fId, true, &w, false)) { fS->edited(); return true; }
+  return false;
+}
+
+// ---- one marker (also from the pointer and the clip menu)
+bool ArrangeScreen::deleteWarpMarker(const std::string& id, double s) {
+  int ti, ci;
+  if (!fSong || !fSong->findClip(id, ti, ci)) return false;
+  std::vector<song::WarpPt> w = fSong->tracks[ti].clips[ci].warp;
+  std::sort(w.begin(), w.end(), [](const song::WarpPt& a, const song::WarpPt& b) { return a.s < b.s; });
+  for (size_t i = 1; i + 1 < w.size(); ++i)  // the first and last hold the clip's ends
+    if (std::fabs(w[i].s - s) < 1e-6) {
+      w.erase(w.begin() + (long)i);
+      if (!fSong->setWarp(id, true, &w, false)) return false;
+      edited();
+      return true;
+    }
+  return false;
+}
+
+bool ArrangeScreen::addWarpMarker(const std::string& id, double cb) {
+  int ti, ci;
+  if (!fSong || !fSong->findClip(id, ti, ci)) return false;
+  std::vector<song::WarpPt> w = fSong->tracks[ti].clips[ci].warp;
+  std::sort(w.begin(), w.end(), [](const song::WarpPt& a, const song::WarpPt& b) { return a.s < b.s; });
+  for (size_t i = 1; i < w.size(); ++i)
+    if (cb > w[i - 1].b + 1e-3 && cb < w[i].b - 1e-3) {
+      const double s = w[i - 1].s + (w[i].s - w[i - 1].s) * (cb - w[i - 1].b) / (w[i].b - w[i - 1].b);
+      w.insert(w.begin() + (long)i, {s, cb});
+      if (!fSong->setWarp(id, true, &w, false)) return false;
+      edited();
+      return true;
+    }
   return false;
 }
 
