@@ -246,6 +246,14 @@ struct MenuItem {
   bool check = false, checked = false, danger = false, disabled = false;
   std::vector<MenuItem> kids;      // submenu
   std::function<void()> preview;   // task WLP: arrow keys onto this row run it at once (hear presets live)
+  // task W1-C: what the web app's menus had
+  bool head = false;               // a heading: the label only
+  std::string sub;                 // a small second line
+  bool keep = false;               // the menu stays open; a check mark turns over
+  bool chips = false;              // the kids are small buttons in this row (checked = lit)
+  std::vector<SkColor> swatches;   // a row of colours: swatch = the one in use
+  SkColor swatch = 0;
+  std::function<void(SkColor)> pick;
 };
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at);  // returns the menu layer
 
