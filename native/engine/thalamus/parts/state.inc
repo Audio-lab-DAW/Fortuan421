@@ -46,7 +46,7 @@ struct Eng {
     // transport reaches the device's thread through atomics, read in render in the order play, seek, stop.
     BusGraph* graph = nullptr; std::string projPath; std::map<std::string, SceneOpts::Buf> audioCache;
     std::atomic<bool> hushReq{false}; bool hushPend = false; std::atomic<uint64_t> hushes{0};   // task VKS: Stop pressed again: every sound ends now (see renderProject)
-    std::atomic<bool> playing{false}, stopReq{false}; std::atomic<long long> seekReq{-1}, waitFrames{0};
+    std::atomic<bool> playing{false}, stopReq{false}, devGone{false}; std::atomic<long long> seekReq{-1}, waitFrames{0};
     std::atomic<long long> loopA{-1}, loopB{-1};
     std::atomic<long long> playFrame{0};    // the graph's next frame to render (device's thread)
     std::vector<float> qL, qR; int qRead = 0, qFill = 0, fade = 0;

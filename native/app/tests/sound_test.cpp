@@ -98,14 +98,14 @@ struct Rig {
     return true;
   }
   // the button on the right of a settings row, found by the row's label (searched for, so it is in sight)
-  View* rowButton(const std::string& label) {
+  View* rowButton(const std::string& label, size_t k = 0) {
     app->ui().closeLayer(app->ui().layers().back());
     openSettings(app->ui(), app->frame().prefs, [this](const std::string& id) { app->frame().cmds.run(id); }, "", label);
     run(0.1);
     View* row = nullptr;
     auto ls = app->ui().layers();
     find(ls.back(), [&](View* v) { if (v->describe() == label && v->children().size() == 3) row = v; return row != nullptr; });
-    return row ? row->children()[2]->children()[0].get() : nullptr;
+    return row ? row->children()[2]->children()[k].get() : nullptr;
   }
   Json ask(const std::string& line) {
     auto a = std::make_shared<std::string>();
@@ -214,6 +214,74 @@ int main(int argc, char** argv) {
   r.ask("{\"cmd\":\"null\",\"change\":\"rate\",\"value\":96000,\"id\":2}");
   check(r.until(8, [&] { Json j = r.ask("{\"cmd\":\"running\"}"); return j.getNum("rate") == 96000 && j.getNum("songRate") == 96000; }), "Another program sets 96 kHz: the song follows, at its own speed");
   check(A->playing(), "It plays all along");
+
+  // the setups: each keeps its own output
+  r.ask("{\"cmd\":\"null\",\"change\":\"rate\",\"value\":48000,\"id\":2}");
+  P.set("audio.output", Json("al-null-1"));
+  r.run(0.5);
+  r.page();
+  check(r.click(r.rowButton("Setup in use", 1)) && P.text("audio.setup") == "rec" && P.text("audio.output") == "al-null-1", "Recording setup: a click switches to it");
+  P.set("audio.output", Json("al-null-2"));
+  P.set("audio.setup", Json("listen"));
+  check(P.text("audio.output") == "al-null-1", "Listening setup: its own output is back");
+  P.set("audio.setup", Json("rec"));
+  check(P.text("audio.output") == "al-null-2" && r.until(3, [&] { return r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-2"; }), "Recording setup: it kept the output chosen in it, and the sound goes there");
+  P.set("audio.setup", Json("listen"));
+  r.run(0.5);
+  r.shot(out + "/audio-setups.png");
+  r.app->ui().closeLayer(r.app->ui().topLayer());
+
+  // unplugged: it stops and asks; back: it is there again; the other choices
+  auto level = [&] { return r.ask("{\"cmd\":\"outlevel\",\"peek\":true}").getNum("now", -1); };
+  const std::string pull = "{\"cmd\":\"null\",\"change\":\"unplug\",\"id\":1}", plug = "{\"cmd\":\"null\",\"change\":\"plug\",\"id\":1}";
+  A->play(0);
+  r.run(0.4);
+  r.ask(pull);
+  check(r.until(3, [&] { return !A->playing(); }), "Unplugged: playback stops");
+  r.run(0.3);
+  check(r.named("Play through AudioLab null output 2") && r.named("Wait for it"), "Unplugged: it asks");
+  r.shot(out + "/unplugged.png");
+  r.ask(plug);
+  check(r.until(3, [&] { return !r.named("Wait for it") && r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-1"; }) && !A->playing(), "Back again: the sound is on it, still stopped");
+  r.ask(pull);
+  r.until(3, [&] { return r.named("Wait for it") != nullptr; });
+  r.run(0.3);
+  r.click(r.named("Play through AudioLab null output 2"));
+  check(P.text("audio.output") == "al-null-2" && r.until(3, [&] { return r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-2"; }), "Unplugged: a click plays through the other output");
+  r.ask(plug);
+  r.run(0.5);
+  P.set("audio.output", Json("al-null-1"));
+  P.set("audio.unplug", Json("keep"));
+  A->play(0);
+  r.run(0.4);
+  r.ask(pull);
+  check(r.until(3, [&] { return r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-2"; }) && A->playing(), "Unplugged, keep playing: it goes on through the default output");
+  r.ask(plug);
+  check(r.until(3, [&] { return r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-1"; }), "Keep playing: back on the chosen output when it is there again");
+
+  // a device Fortuan never played through starts at 20 %
+  r.ask("{\"cmd\":\"null\",\"change\":\"reuid\",\"value\":5,\"id\":2}");
+  r.run(0.6);
+  P.set("audio.output", Json("al-null-2-port5"));
+  r.run(2);
+  check(std::fabs(level() - 0.2) < 0.01 && r.app->sound()->quietStart() && r.named("Normal level"), "A new device starts at 20 % and says so");
+  r.click(r.named("Normal level"));
+  r.run(2);
+  check(level() == 1 && !r.app->sound()->quietStart(), "Normal level");
+  P.set("audio.output", Json("al-null-1"));
+  r.run(2);
+  P.set("audio.output", Json("al-null-2-port5"));
+  r.run(2);
+  check(level() == 1, "The second time it is known: full level");
+
+  // a headset in call mode
+  P.set("audio.output", Json("al-null-2-port5"));
+  r.ask("{\"cmd\":\"null\",\"change\":\"rate\",\"value\":16000,\"id\":1}");
+  r.run(0.3);
+  P.set("audio.output", Json("al-null-1"));
+  check(r.until(3, [&] { return r.named("It is fine") != nullptr; }), "Check the output device: 16 kHz is said, with a better output");
+  r.click(r.named("It is fine"));
+  r.run(0.3);
 
   r.app->frame().cmds.run("audio.panic");
   r.run(0.3);

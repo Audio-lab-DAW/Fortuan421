@@ -4,6 +4,7 @@
 // are asked for while the page is open, everything else when a row changes or the engine says something.
 #pragma once
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -16,16 +17,35 @@ class SoundPage {
   SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, std::function<void(bool say)> openOutput);
   ~SoundPage();
   void changed(const std::string& id);  // a row has a new value
-  void findDevices(bool say);
+  void findDevices(bool say, std::function<void()> then = {});
   void panic();
   void restart();
   void toneOn(bool on);
   void measure();
+  void opening();              // the output is about to open: a device the sound was not on before comes in softly
+  void setup(const std::string& mode, bool byArming = false);  // "listen" or "rec": its output and input
+  void normalLevel();
+  bool switching() const { return fBusy; }
+  bool quietStart() const { return fLow; }
   bool tone() const { return fTone; }
   bool measuring() const { return fMeasuring; }
 
  private:
   struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; int buffer = 0, outs = 2, first = 1; long long drops = 0; };
+  struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0; };
+  struct Pair { std::string out, in; };             // of a setup: "" = the system default
+  const Device* device(const std::string& uid, bool out) const;  // "" = the default one
+  std::string nameOf(const std::string& uid, bool out) const;
+  Pair recording() const;                           // what the Recording setup uses now, the parts nobody chose filled in
+  Pair stored(const char* which) const;
+  void store(const char* which, const Pair& p);
+  void keepChoice();                                // the output and input chosen by hand belong to the setup in use
+  std::string sameCard(const std::string& input) const;  // the output of the card an input belongs to
+  void lost();
+  void cameBack();
+  void checkOutput();
+  bool heardBefore(const std::string& uid);         // and from now on it is known
+  std::string outputNow() const;
   void event(const std::string& line);
   void askNow(std::function<void()> then = {});
   void sendTone();
@@ -40,7 +60,11 @@ class SoundPage {
   Now fNow;
   bool fTone = false, fMeasuring = false, fAsking = false, fHeard = false;
   double fExtra = 0, fAskT = -1, fFollowT = -10;
-  std::string fMeasured, fTrouble, fDefaultName;
+  std::string fMeasured, fTrouble;
+  std::vector<Device> fDevices;
+  std::set<std::string> fTold;       // outputs checkOutput() spoke about since the start
+  bool fBusy = false, fLow = false;  // a setup is being switched to; the output started quietly
+  std::string fOn, fGone, fGoneName, fSetup = "listen";  // the uid the sound is on; the one that was unplugged
 };
 
 }  // namespace fn

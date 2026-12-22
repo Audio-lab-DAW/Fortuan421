@@ -233,6 +233,11 @@ class Window {
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
+  // a notice with buttons: it stays until one is clicked (or the notice itself, which only closes it). The same key again
+  // takes the place of the notice before
+  struct NoteButton { std::string label; std::function<void()> run; };
+  void notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons);
+  void dropNote(const std::string& key);
 
   // ---- shared materials of this window (light engine, meter pass, glass), stage 5 (materials.h)
   Materials& materials();
@@ -277,6 +282,7 @@ class Window {
   std::vector<Layer> fLayers;
   std::vector<std::unique_ptr<View>> fGrave;
   std::vector<View*> fToasts;
+  std::vector<std::pair<std::string, View*>> fNotes;  // the notices with buttons, by key (also in fToasts)
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
   SkPoint fPtr{-1, -1};

@@ -25,7 +25,13 @@ static std::string playAt(double beat, double inMs) {
     if (E.source.load() != 4) { stopSocket(); quiesce(); E.source = 4; }
     return "\"ok\":true,\"beat\":" + jnum(beat);
 }
-static void stopNow(bool hush) { if (hush) E.hushReq = true; else if (E.playing.load()) E.stopReq = true; }   // task VKS: hush ends every sound now
+static void stopNow(bool hush) {   // task VKS: hush ends every sound now
+    if (E.devGone.load() && E.playing.load()) {   // the device is unplugged: its thread never runs the fade, so the transport stops here
+        const int was = E.source.load(); quiesce(); E.playing = false; E.stopReq = false; E.fade = 0; E.source = was; E.outPub = -1;
+        return;
+    }
+    if (hush) E.hushReq = true; else if (E.playing.load()) E.stopReq = true;
+}
 // beats; a < b when on (the command checks its numbers first)
 static void loopSet(bool on, double a, double b) {
     const double fpb = framesPerBeat();
@@ -269,7 +275,8 @@ static bool commandLine(const std::string& line) {
     else if (c == "outlevel") {   // the level the output starts at
         const double lv = m.num("level", 1), sec = m.num("sec", 0), from = m.num("from", -1);
         if (!(lv >= 0 && lv <= 1) || !(sec >= 0 && sec <= 60) || !(from <= 1)) say(re + "\"ok\":false,\"error\":\"level is 0 to 1, sec 0 to 60\"}");
-        else { NPO.set(lv, sec, from); say(re + "\"ok\":true,\"now\":" + jnum(NPO.now.load()) + "}"); } }
+        else { if (!m.flag("peek")) NPO.set(lv, sec, from);   // peek: only what it is now (checks)
+               say(re + "\"ok\":true,\"now\":" + jnum(NPO.now.load()) + "}"); } }
     else if (c == "outpair") {   // which two of the device's outputs play (0 = 1 and 2)
         const double p = m.num("pair", 0);
         if (!(p >= 0 && p <= 31)) say(re + "\"ok\":false,\"error\":\"pair is 0 to 31\"}");

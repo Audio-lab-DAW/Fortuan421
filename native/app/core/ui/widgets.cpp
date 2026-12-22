@@ -1082,14 +1082,26 @@ class Tooltip : public Box {
 
 class Toast : public Box {
  public:
-  Toast(const std::string& text, int kind) : Box(Box::None), fKind(kind) {
+  Toast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons) : Box(Box::None), fKind(kind), fStays(!buttons.empty()) {
     row().alignItems(1).gap(10).padding(10, 14);
     YGNodeStyleSetMaxWidth(node(), 320);
     YGNodeStyleSetMinWidth(node(), 200);
     auto* dot = add<View>();
     dot->width(8).height(8);
-    auto* l = add<Label>(text, 2, Label::Ink);
-    l->lines(3).shrink(1);
+    View* in = this;
+    if (fStays) { in = add<View>(); in->gap(8).shrink(1).grow(); }
+    auto* l = in->add<Label>(text, 2, Label::Ink);
+    l->lines(fStays ? 6 : 3).shrink(1);
+    if (fStays) {
+      View* bs = in->add<View>();
+      bs->row().gap(6);
+      YGNodeStyleSetFlexWrap(bs->node(), YGWrapWrap);
+      for (auto& b : buttons) bs->add<Button>(b.label, [this, run = b.run] {
+        auto r = run;  // the notice goes first: what the button does may open another one
+        window()->closeLayer(this);
+        if (r) r();
+      });
+    }
     outset = 8;
     alpha = 0;
   }
@@ -1104,7 +1116,7 @@ class Toast : public Box {
   bool tick(double now) override {
     if (fT0 < 0) {  // first frame: start the fade-in and the 4 s stay (Window::notify starts the ticks)
       fT0 = now;
-      wakeAt(now + 4);
+      if (!fStays) wakeAt(now + 4);
     }
     float a = fOut < 0 ? (float)std::min(1.0, (now - fT0) / 0.18) : (float)std::max(0.0, 1 - (now - fOut) / 0.25);
     if (a != alpha) { alpha = a; invalidate(); }
@@ -1123,6 +1135,7 @@ class Toast : public Box {
 
  private:
   int fKind;
+  bool fStays;
   double fT0 = -1, fOut = -1;
 };
 }  // namespace
@@ -1147,6 +1160,8 @@ View* openDialog(Window& w, const std::string& title, const std::string& body, s
 }
 
 std::unique_ptr<View> makeTooltip(const std::string& text) { return std::make_unique<Tooltip>(text); }
-std::unique_ptr<View> makeToast(const std::string& text, int kind) { return std::make_unique<Toast>(text, kind); }
+std::unique_ptr<View> makeToast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons) {
+  return std::make_unique<Toast>(text, kind, std::move(buttons));
+}
 
 }  // namespace fn::ui
