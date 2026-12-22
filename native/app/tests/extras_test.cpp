@@ -363,7 +363,7 @@ void testFloating(const std::string& out) {
   auto& W = a.app->ui();
   A->selectTrack(1);
   a.settle(1);
-  const SkRect panel = D->areaRect(), bar = A->transportRow()->children()[0]->winRect(), map = A->mapPanel()->winRect();
+  const SkRect panel = D->winShape().getBounds(), bar = A->transportRow()->children()[0]->winRect(), map = A->mapPanel()->winRect();
   auto in = [&](SkPoint p, const ui::View* v) { for (const ui::View* k = W.viewAt(p); k; k = k->parent()) if (k == v) return true; return false; };
   check(std::fabs(A->timeline()->winArea().bottom() - map.top()) < 1, "the tracks go on behind the devices and the transport bar, down to the Map");
   check(A->timeline()->winRect().bottom() <= panel.top(), "scrolling counts only what is in the clear");
@@ -448,7 +448,7 @@ void testFloating(const std::string& out) {
     A->scrollBy(0, 1e6f);
     a.settle(0.3);
     const float foot = A->timeline()->winRect().top() + A->contentHeight() - A->view().y0;
-    check(foot <= D->areaRect().top() - 20, "the last tracks scroll clear of the devices panel (" + std::to_string(D->areaRect().top() - foot) + " points)");
+    check(foot <= D->winShape().getBounds().top() - 20, "the last tracks scroll clear of the devices panel (" + std::to_string(D->winShape().getBounds().top() - foot) + " points)");
     a.png("float-end.png");
     A->scrollBy(0, y - A->view().y0);
     a.settle(1);

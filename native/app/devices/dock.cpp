@@ -273,16 +273,14 @@ SkRect DevicesDock::panelRect() const {
   return r;
 }
 
-SkRect DevicesDock::areaRect() const {
-  const SkRect r = panelRect(), at = winRect();
-  const float s = winScale();
-  return SkRect::MakeXYWH(at.left() + r.left() * s, at.top() + r.top() * s, r.width() * s, r.height() * s);
-}
+static constexpr float kPanelR = 12;  // the panel's corners
+
+SkPath DevicesDock::outlinePath() const { return SkPath::RRect(SkRRect::MakeRectXY(panelRect(), kPanelR, kPanelR)); }
 
 void DevicesDock::floatPanels(std::vector<FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const {
   // a browser or drawer is read, not looked through
   const bool only = fBrowser->hidden() && fDrawerBox->hidden() && fMods->hidden();
-  if (const SkRect r = panelRect(); !r.isEmpty()) panels.push_back({r, 12, pageC(0xff111217), only ? 0.34f : 1.f});
+  if (const SkRect r = panelRect(); !r.isEmpty()) panels.push_back({r, kPanelR, pageC(0xff111217), only ? 0.34f : 1.f});
   for (auto& k : fBar->children())
     if (!k->hidden() && k->frame().width() > 1) extras.push_back(k->frame().makeOffset(fBar->frame().left(), fBar->frame().top()));
 }
@@ -292,7 +290,7 @@ void DevicesDock::paint(SkCanvas* c, const Ctx& x) {
   if (!fMain) return;
   SkRect r = panelRect();
   if (r.isEmpty()) return;
-  SkRRect rr = SkRRect::MakeRectXY(r, 12, 12);
+  SkRRect rr = SkRRect::MakeRectXY(r, kPanelR, kPanelR);
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(pageC(0xff111217));
@@ -300,7 +298,7 @@ void DevicesDock::paint(SkCanvas* c, const Ctx& x) {
   p.setStyle(SkPaint::kStroke_Style);
   p.setStrokeWidth(1);
   p.setColor(withAlpha(pageC(SK_ColorWHITE), 0.09f));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 12, 12), p);
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), kPanelR, kPanelR), p);
 }
 
 ui::View* DevicesDock::setClipRow(std::unique_ptr<View> row) {

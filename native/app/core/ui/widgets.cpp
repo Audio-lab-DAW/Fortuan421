@@ -53,7 +53,9 @@ void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f) {
 }
 
 static void focusRing(SkCanvas* c, const Theme& t, SkRect r, float radius) {
-  c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1.5f, 1.5f), radius + 1.5f, radius + 1.5f), stroke(t.focusIn, 2));
+  // inside the edge: a neighbour or the panel's edge never cuts a corner off
+  const float in = std::max(0.f, radius - 1);
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(1, 1), in, in), stroke(t.focusIn, 2));
 }
 
 // value and text boxes: the theme's sunk-in screen colour on dark themes, a light well on light ones
@@ -167,6 +169,8 @@ void Label::paint(SkCanvas* c, const Ctx& x) {
 
 // ======================================================================= Box
 
+SkPath Box::outlinePath() const { return SkPath::RRect(SkRRect::MakeRectXY(bounds(), fRadius, fRadius)); }
+
 void Box::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkColor col = fFill == Panel ? t.panel : fFill == Panel2 ? t.panel2 : fFill == Display ? t.display : fFill == Chrome ? t.chrome
@@ -204,7 +208,7 @@ void Button::paint(SkCanvas* c, const Ctx& x) {
     c->restore();
   }
   lit.button(bounds(), {fOn, hovered() && enabled(), fPressed && hovered(), !enabled()});
-  if (showRing(this)) focusRing(c, x.th, bounds(), x.th.radius);
+  if (showRing(this)) focusRing(c, x.th, bounds(), x.th.radius + 1);  // flatFace's corners
 }
 
 void Button::paintOver(SkCanvas* c, const Ctx& x) {
