@@ -51,8 +51,12 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 ## Gestures (pointer tool)
 - Click selects (Shift / Cmd adds or takes away); a repeat selects its chain. Drag = move (block keeps its shape across
   tracks, stops at the song start); Alt-drag copies. Arrow keys nudge the selection (Shift = 4 steps; Up / Down = track).
-- Side edges, Logic style: upper half of the right edge = repeat (a chain of clips sharing `rg` / `rgL`, × count on the
-  last), lower half = resize; left edge = resize (moves the offset). Hover shows a dotted (repeat) or plain (resize) hint.
+- Clip ends (`arrange/clip_tabs.cpp`): the clip under the pointer shows a tab at both top corners, in the colour of its name
+  strip. Pull it = repeat (a chain of clips sharing `rg` / `rgL`, the count shows on the tab), grabbed from up to 11 points
+  outside; a selected clip's tab wins over a neighbour's. The edge below it = resize; on a repeated clip every repeat gets the
+  new length and their number stays (`Song::resizeRepeats`). Anything drawn outside a clip on hover needs `hoverBox`.
+- Selected clip: light name strip with dark letters, the body 5.5 % brighter, no frame (`clipFace`).
+- Audio waves: the solid part is the loudness (30 ms around each point, `PeakLevels::loud`), the peaks stand faintly behind.
 - Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
   seconds with the clip's envelopes). Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
 - Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.

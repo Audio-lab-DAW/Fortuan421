@@ -1384,8 +1384,70 @@ int main(int argc, char** argv) {
   std::string rg = clipOf(pid)->rg;
   int chain = 0;
   for (const song::Clip& c : S->tracks[pad].clips) if (!rg.empty() && c.rg == rg) ++chain;
-  check(!rg.empty() && chain == 3, "the upper half of the right edge repeats the clip: one chain of 3 (" + std::to_string(chain) + ")");
+  check(!rg.empty() && chain == 3, "the edge beside the name repeats the clip: one chain of 3 (" + std::to_string(chain) + ")");
   shot("edit-repeats");
+  {  // the repeat tabs: at both ends of the clip under the pointer, grabbed from outside too; a selected clip's tab goes first
+    using Z = ui::ArrHit;
+    ui::ArrTimeline* T = A->timeline();
+    const SkRect tw = T->winRect();
+    auto rect = [&](const std::string& id) { int a, b; S->findClip(id, a, b); return clipWin(a, b); };
+    auto at = [&](float x, float y) { return T->hitAt({x - tw.left(), y - tw.top()}); };
+    const std::vector<std::string> ch = S->chainOf(pid);
+    const SkRect f = rect(ch.front()), l = rect(ch.back());
+    A->select({}, false);
+    Z h = at(l.right() + 14, l.top() + 6);
+    check(h.zone == Z::Repeat && h.clipId == ch.back(), "the tab is grabbed from outside the clip");
+    check(at(l.right() + 14, l.bottom() - 6).zone != Z::Repeat, "below the tab there is nothing of the clip outside it");
+    check(at(l.right() - 2, l.bottom() - 6).zone == Z::ResizeR && at(f.left() + 2, f.bottom() - 6).zone == Z::ResizeL, "the edges below the tabs resize, also on a repeated clip");
+    check(at(f.right() - 2, f.top() + 6).zone == Z::Body && at(f.right() - 2, f.bottom() - 6).zone == Z::Body, "a seam between two repeats is no edge");
+    // the tabs are there in the first frame after the pointer comes, whole, and gone in the first one after it leaves
+    auto pixels = [&](bool all) {
+      if (all) app.ui().invalidateAll();
+      now += 1 / 60.0;
+      app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now);
+      std::vector<SkColor> v;
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      for (int y = int(l.top() * gScale); y < int((l.top() + 20) * gScale); ++y)
+        for (const SkRect& r : {f, l}) for (int x = std::max(0, int((r.left() - 30) * gScale)); x < std::min(pm.width(), int((r.right() + 30) * gScale)); ++x) v.push_back(pm.getColor(x, y));
+      return v;
+    };
+    app.pointer({PointerEvent::Move, l.centerX(), l.bottom() + 40});
+    settle(0.2);
+    const auto off = pixels(true);
+    app.pointer({PointerEvent::Move, l.centerX(), l.centerY()});
+    const auto first = pixels(false), whole = pixels(true);
+    check(first != off && first == whole, "both tabs are whole in the first frame");
+    app.pointer({PointerEvent::Move, l.centerX(), l.bottom() + 40});
+    check(pixels(false) == off, "and gone in the first frame after the pointer left");
+    // two clips that touch: the nearest tab, or the selected clip's
+    int ti = -1, ca = -1, cb = -1;
+    for (size_t t = 0; t < S->tracks.size() && ti < 0; ++t)
+      for (size_t i = 0; i < S->tracks[t].clips.size() && ti < 0; ++i)
+        for (size_t j = 0; j < S->tracks[t].clips.size(); ++j) {
+          const song::Clip &p = S->tracks[t].clips[i], &q = S->tracks[t].clips[j];
+          if (!S->tracks[t].hidden && !S->tracks[t].bus && p.chain < 0 && q.chain < 0 && p.midi && p.len >= 16 && q.len >= 16 && std::fabs(p.start + p.len - q.start) < 1e-6) { ti = (int)t; ca = (int)i; cb = (int)j; break; }
+        }
+    check(ti >= 0, "two clips that touch");
+    if (ti >= 0) {
+      const std::string p = S->tracks[ti].clips[ca].id, q = S->tracks[ti].clips[cb].id;
+      const ui::ArrView v0 = A->view();
+      A->view().x0 = S->tracks[ti].clips[cb].start - 40;
+      A->view().y0 = A->rowTop(ti) - 120;
+      A->viewChanged();
+      settle(0.1);
+      const SkRect r = clipWin(ti, ca);
+      check(at(r.right() - 3, r.top() + 6).clipId != at(r.right() + 5, r.top() + 6).clipId, "between two clips that touch the pointer reaches both tabs");
+      for (const std::string& id : {p, q}) {
+        A->select({id}, false);
+        check(at(r.right() - 3, r.top() + 6).clipId == id && at(r.right() + 5, r.top() + 6).clipId == id, "the selected clip's tab goes before its neighbour's");
+      }
+      A->select({}, false);
+      A->view() = v0;
+      A->viewChanged();
+      settle(0.1);
+    }
+  }
   {  // a repeated clip is one clip: its ends pull repeats, the seams inside are no edges
     auto chainIds = [&] { return S->chainOf(pid); };
     auto win = [&](const std::string& id) { int a, b; S->findClip(id, a, b); return clipWin(a, b); };
@@ -1393,20 +1455,30 @@ int main(int argc, char** argv) {
     SkRect e = win(chainIds().back());
     drag(e.right() - 2, e.bottom() - 4, e.right() - 2 - 12 * 8, e.bottom() - 4);
     std::vector<std::string> ch = chainIds();
-    check(ch.size() == 3 && std::fabs(clipOf(ch[2])->len - 12) < .01 && clipOf(ch[2])->start == 48, "the lower half of a repeated clip's end cuts its last repeat, the chain stays");
+    check(ch.size() == 3 && std::fabs(clipOf(ch[0])->len - 20) < .01 && std::fabs(clipOf(ch[2])->len - 20) < .01 && std::fabs(clipOf(ch[2])->start - 40) < .01, "the edge below the tab resizes every repeat, three stay three (" + std::to_string(clipOf(ch[0])->len) + ")");
     undo();
+    ch = chainIds();
+    check(ch.size() == 3 && clipOf(ch[0])->len == 24, "one undo step for the resize");
     e = win(pid);
     drag(e.right() - 2, e.bottom() - 4, e.right() - 2 + 16 * 8, e.bottom() - 4);
     ch = chainIds();
     check(ch.size() == 3 && clipOf(ch[0])->start == 16 && clipOf(ch[2])->start == 64 && clipOf(ch[0])->len == 24, "a drag at a seam moves the whole repeated clip");
+    A->select({}, false);
     e = win(ch[0]);
-    drag(e.left() + 2, e.top() + 18, e.left() + 2 - 8 * 8, e.top() + 18);
+    const double off0 = clipOf(ch[0])->off;
+    drag(e.left() + 2, e.bottom() - 4, e.left() + 2 + 12 * 8, e.bottom() - 4);
+    ch = chainIds();
+    check(ch.size() == 3 && std::fabs(clipOf(ch[0])->start - 28) < .01 && std::fabs(clipOf(ch[0])->len - 20) < .01 && std::fabs(clipOf(ch[0])->off - off0 - 4) < .01, "the left edge resizes every repeat too, the end stays (" + std::to_string(clipOf(ch[0])->start) + ")");
+    undo();
+    ch = chainIds();
+    e = win(ch[0]);
+    drag(e.left() + 2, e.top() + 8, e.left() + 2 - 8 * 8, e.top() + 8);
     ch = chainIds();
     const song::Clip* f = clipOf(ch[0]);
     check(ch.size() == 4 && f->start == 8 && std::fabs(f->len - 8) < .01 && std::fabs(f->off - clipOf(ch[1])->off - 16) < .01, "the left end pulls out repeats to the left, the new one cut in step (" + std::to_string(ch.size()) + " repeats)");
     check(A->sel.size() == 4, "and the whole chain is selected");
     e = win(ch[0]);
-    drag(e.left() + 2, e.top() + 18, e.left() + 2 + 20 * 8, e.top() + 18);
+    drag(e.left() + 2, e.top() + 8, e.left() + 2 + 20 * 8, e.top() + 8);
     ch = chainIds();
     check(ch.size() == 3 && clipOf(ch[0])->start == 28 && std::fabs(clipOf(ch[0])->len - 12) < .01 && clipOf(ch[1])->start == 40, "pushed back in, it cuts the first repeat");
     undo(); undo(); undo();

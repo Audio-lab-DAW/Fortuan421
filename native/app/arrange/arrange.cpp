@@ -25,6 +25,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPictureRecorder.h"
+#include "include/core/SkVertices.h"
 #include "include/core/SkRRect.h"
 #include "mixer/mixer.h"
 #include "yoga/Yoga.h"
@@ -1358,6 +1359,7 @@ sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, co
 
 // An audio clip's waveform, from the level with about one pair per screen pixel. The picture covers the stretch on screen
 // rounded out to 1024 pairs, so scrolling and small zooms reuse it.
+static constexpr float kPeakAlpha = 0.45f;
 sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float pxPerPoint) {
   const song::Track& t = fS->fSong->tracks[ti];
   const song::Clip& c = t.clips[ci];
@@ -1375,6 +1377,7 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     return a.*to + (b.*to - a.*to) * (v - a.*from) / std::max(1e-9, b.*from - a.*from);
   };
   const int16_t* mm = nullptr;
+  const uint16_t* loud = nullptr;
   int n = 0, i0 = 0, i1 = 0;
   double bpb = 1, spp = 1;  // beats and seconds per pair
   auto pk = fS->fSong->peaks.find(c.buf);
@@ -1384,7 +1387,8 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     double fastest = fS->fSong->bpm;
     for (const song::TempoPt& q : tm.pts) if (tm.on()) fastest = std::max(fastest, q.bpm);
     const al::dsp::PeakLevels::Level* l = P.levels ? P.levels->pick(1 / (fastest / 60 / P.sr * fS->fV.ppb * std::max(0.1f, pxPerPoint))) : nullptr;
-    mm = l ? l->mm.data() : P.mm.data();  // audio that could not be read: the file's overview
+    mm = l ? l->mm.data() : P.mm.data();  // audio that could not be read: the file's overview, peaks only
+    loud = l ? l->loud.data() : nullptr;
     n = l ? l->n() : P.n();
     bpb = (l ? l->frames : P.frames / P.n()) * beatsPerFrame;
     spp = bpb / bps;
@@ -1413,8 +1417,7 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   if (!mm) {  // no audio data in the file: a quiet line so the clip still reads as audio
     pc->drawLine(0, 0.5f, (float)c.len, 0.5f, lineP(withAlpha(ink, 0.25f), 0.02f));
   } else if (i1 > i0) {
-    auto y = [&](int k) { return 0.5f - 0.48f * mm[k] / 32767.f; };
-    size_t seg = 1;  // the pairs come in order: one walk along the markers and one back
+    size_t seg = 1;  // the pairs come in order: one walk along the markers
     auto warped = [&](double sec) {
       while (seg + 1 < W->size() && (*W)[seg].s < sec) ++seg;
       while (seg > 1 && (*W)[seg - 1].s > sec) --seg;
@@ -1422,12 +1425,25 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
       return a.b + (b.b - a.b) * (sec - a.s) / std::max(1e-9, b.s - a.s) - c.off;
     };
     auto x = [&](int i) { return float(W ? warped(i * spp) : tm.on() ? tm.unline(l0 + i * bpb) - c.start : i * bpb - c.off); };
+    std::vector<float> xs((size_t)(i1 - i0) + 1);
+    for (int i = i0; i <= i1; ++i) xs[(size_t)(i - i0)] = x(i);
+    auto y = [&](int i, int s) { return 0.5f - 0.48f * mm[2 * std::min(i, i1 - 1) + s] / 32767.f; };
     std::vector<SkPoint> p;
-    p.reserve(2 * (size_t)(i1 - i0) + 2);
-    for (int i = i0; i < i1; ++i) p.push_back({x(i), y(2 * i + 1)});
-    p.push_back({x(i1), y(2 * i1 - 1)});
-    p.push_back({x(i1), y(2 * i1 - 2)});
-    for (int i = i1; i-- > i0;) p.push_back({x(i), y(2 * i)});
+    p.reserve(2 * xs.size());
+    // Ilja's pick (13 and 16 Dec): the solid wave is the loudness, the peaks stand faintly behind it, so every hit still shows.
+    // The peaks are a strip of triangles, which costs the graphics chip next to nothing beside a second path
+    if (loud) {
+      for (int i = i0; i <= i1; ++i) for (int s : {1, 0}) p.push_back({xs[(size_t)(i - i0)], y(i, s)});
+      pc->drawVertices(SkVertices::MakeCopy(SkVertices::kTriangleStrip_VertexMode, (int)p.size(), p.data(), nullptr, nullptr), SkBlendMode::kDst, fillP(withAlpha(ink, SkColorGetA(ink) / 255.f * kPeakAlpha)));
+      p.clear();
+    }
+    auto cut = [&](int i, int s) {  // the wave, cut at how loud it is there
+      if (!loud) return y(i, s);
+      const float m = 0.48f * loud[std::min(i, i1 - 1)] / 32767.f;
+      return std::clamp(y(i, s), 0.5f - m, 0.5f + m);
+    };
+    for (int i = i0; i <= i1; ++i) p.push_back({xs[(size_t)(i - i0)], cut(i, 1)});
+    for (int i = i1; i >= i0; --i) p.push_back({xs[(size_t)(i - i0)], cut(i, 0)});
     SkPath path;
     path.moveTo(p[0]);
     for (size_t i = 1; i < p.size(); ++i) path.lineTo(p[i]);
@@ -1492,6 +1508,8 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   if (S->liveOn) paintLiveUnder(c, x);
   // clips, then each track's lanes
   clipsDrawn = 0;
+  int tabTrack = -1, tabClip = -1;
+  tabsFor(tabTrack, tabClip);
   const SkRect area = clip;
   for (size_t q = 0; q < S->tracks.size(); ++q) {
     const size_t i = (size_t)fS->drawRow((int)q);
@@ -1535,6 +1553,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
         if (k.start + k.len < b0 || k.start > b1) continue;
         drawClip(c, x, (int)i, (int)j, y, h);
       }
+      if ((int)i == tabTrack && !fS->isHeld((int)i)) drawTabs(c, x, tabTrack, tabClip);  // over the clips beside it
     }
     auto leaving = fS->lanesLeaving.find(t.id);  // just closed: they show until the rows below cover them
     const bool gone = leaving != fS->lanesLeaving.end();

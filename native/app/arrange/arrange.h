@@ -1123,6 +1123,17 @@ class ArrTimeline : public View {
   void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) hoverPiece(p, mods); }
   void drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r);
   void warpLines(const song::Clip& k, const SkRect& r, double step, const std::function<void(float, int)>& f) const;
+  // ---- clip_tabs.cpp: a clip's colours, and the repeat tabs and resize lines at the ends of the clip under the pointer
+  static constexpr float kClipHead = 15;  // the name strip
+  static SkColor clipBase(const Theme& th, const song::Track& t, const song::Clip& k);
+  static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld);  // body and name strip; the name's ink
+  struct Ends { int first = -1, last = -1; SkRect l, r; float out = 0, rad = 0; };  // the end clips of a clip or a chain, and how far the tabs stick out
+  bool endsOf(int track, int clip, Ends& e) const;       // false: too small for tabs
+  static float tabHeight(const SkRect& clip) { return std::min(kClipHead, clip.height() / 2); }
+  bool tabAt(int track, SkPoint p, ArrHit* h) const;
+  bool tabsFor(int& track, int& clip) const;             // whose tabs show now
+  void drawTabs(SkCanvas* c, const Ctx& x, int track, int clip);
+  void hoverBox(int track, int clip);                    // redraws what the pointer on a clip changes: the clip, or its whole chain with the tabs
   void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
   struct Pads { double beats; int count; };                 // one Live pad, and how many the page has
   Pads livePads() const;
@@ -1157,8 +1168,9 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece } fG = G::None;
-  song::Song::Repeats fRep;  // the clip or chain whose end is pulled (G::Repeat, G::RepeatL)
+  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece } fG = G::None;
+  song::Song::Repeats fRep;  // the clip or chain whose end is pulled (G::Repeat, G::RepeatL, G::ChainR, G::ChainL)
+  song::Song::Repeats fRep0; // the chain as it was when its resize began
   int fSegIdx = -1;
   int fTakeK = -1;                          // the take swiped across, from fB0 to fTakeB
   double fTakeB = 0;

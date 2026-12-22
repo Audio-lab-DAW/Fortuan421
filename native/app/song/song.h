@@ -341,7 +341,10 @@ class Song {
     int n = 1;
   };
   bool openRepeats(const std::string& id, Repeats& r) const;
-  bool layRepeats(Repeats& r, double a, double b, bool live);
+  bool layRepeats(Repeats& r, double a, double b, bool live, const char* name = "Repeat clip");
+  // every repeat of the chain gets `len` beats, their number stays; from = the chain when the drag began, r = the same, for its
+  // clips' ids. left: the end stays where it is and the content starts later or earlier
+  bool resizeRepeats(const Repeats& from, Repeats& r, double len, bool left, bool live);
   std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
   bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`

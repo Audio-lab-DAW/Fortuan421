@@ -1036,7 +1036,7 @@ void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double 
   const size_t m = L.size();
   const bool st = R.size() >= m && m;
   auto lv = std::make_shared<al::dsp::PeakLevels>();
-  lv->build(L.data(), st ? R.data() : nullptr, m);
+  lv->build(L.data(), st ? R.data() : nullptr, m, sr);
   p.levels = std::move(lv);
   if (p.n() > 0) return;
   p.frames = (double)m;

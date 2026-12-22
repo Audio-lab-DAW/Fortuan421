@@ -28,6 +28,11 @@ v1.834 Pro EQ has a much larger graph. Every band is a filled shape in its own c
 v1.834 Pro EQ: drag the yellow line up or down to make a band in one move. With the mouse over the graph, the loudest peaks of the sound get a mark, and a drag from a mark makes a narrow band right there.
 v1.834 Pro EQ: the band's shape is picked from eight small pictures instead of a menu. On, Solo, Dynamic, Stereo / Mid / Side and remove stand in one row, and a band only shows the dials its shape uses.
 v1.834 Pro EQ: Ctrl (Cmd) + drag a dot changes its width, cuts can be 72 and 96 dB steep, and Display has a gain range for the graph (6, 12, 24 or 30 dB).
+v1.834 Mixer: the Level meters button is now a small icon, and its view fills the window. Every channel shows its name, highest peak, average level and volume, and the Master shows the loudness of the mix.
+v1.834 With a Push connected, the keyboard piano shows a small Push: your pads, the notes you play, and in Session mode your clips by name. Drag a clip from it into the arrangement. It works with Launchpad and APC too.
+v1.834 The Generate window is complete again: Play lets you hear the notes in your song before you keep them, Match listens to a vocal or another clip and makes chords, bass or a melody that follow it, Euclid has all its settings, you can save your own presets, and there are 20 genres.
+v1.834 Clips have a tab at both top corners to repeat them, there as soon as you point at a clip. The edge below the tab changes the length of a repeated clip, for all its repeats together.
+v1.834 A selected clip has a light name strip with dark letters instead of a frame. The waveform of an audio clip shows its loudness, with the peaks faint behind it.
 v1.834 The bar at the bottom is calmer: no light on it, no solo lamp, and the view you are in is solid blue.
 v1.834 Loudness has its own button beside the Mixer, with the number and your target.
 v1.834 The Mixer button has four looks, in Settings, Look. Scroll on it to change the master volume.
