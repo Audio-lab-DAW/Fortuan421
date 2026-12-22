@@ -254,6 +254,7 @@ class Window {
   // MIDI learn: while set, a press goes here first; true = used up (with its release)
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
+  void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;

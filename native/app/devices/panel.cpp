@@ -124,6 +124,16 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       }
       break;
     }
+    case Pin: {  // the page's pin
+      SkPaint q = line(ink, 1.3f);
+      const float cx = r.centerX();
+      SkPathBuilder a;
+      a.moveTo(cx - 2.4f, r.top() - 0.5f).lineTo(cx + 2.4f, r.top() - 0.5f).lineTo(cx + 2, r.top() + 3.5f).lineTo(cx + 4, r.top() + 5.6f)
+          .lineTo(cx + 4, r.top() + 6.8f).lineTo(cx - 4, r.top() + 6.8f).lineTo(cx - 4, r.top() + 5.6f).lineTo(cx - 2, r.top() + 3.5f).close();
+      c->drawPath(a.detach(), q);
+      c->drawLine(cx, r.top() + 6.8f, cx, r.bottom() + 0.5f, q);
+      break;
+    }
     case Trash: {
       SkPaint q = line(ink, 1.3f);
       c->drawLine(r.left(), r.top() + 2, r.right(), r.top() + 2, q);
@@ -526,6 +536,15 @@ void DevicePanel::build() {
   fRailTwin = rail->add<TwinButton>(true, vis, par);  // only while folded: both halves are hidden then
   View* room = rail->add<View>();
   room->grow(1);
+  if (fHost && fHost->floatDevice) {
+    const bool out = fHost->floating && fHost->floating(fS.id);
+    auto* pin = rail->add<IconButton>(IconButton::Pin, [this, out] { out ? fHost->unfloat(fS.id) : fHost->floatDevice(fS.id); },
+                                      out ? "Unpin: put this device back in the device panel"
+                                          : "Pin: show this device in its own window over the arrangement, so you can watch and change it while you work on other tracks");
+    pin->width(22).height(20);
+    pin->on = out;
+    pin->lit = fD.color;
+  }
   auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove");
   rm->width(22).height(20);
   fName = nullptr;
@@ -1074,6 +1093,97 @@ void AddSlot::paint(SkCanvas* c, const Ctx& x) {
   c->restore();
 }
 
+// ---- a device in its own window
+
+PinnedCard::PinnedCard(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD(d), fId(s.id), fHost(host) {
+  row().alignItems(3).width(150).height(kPanelH);
+  tip = "Bring its window to the front";
+  auto* rail = add<DeviceRail>(d.name, d.color, nullptr);
+  rail->width(28).alignItems(1).padding(5, 0).gap(4);
+  auto* pin = rail->add<IconButton>(IconButton::Pin, [this] { fHost->unfloat(fId); }, "Unpin: put this device back here");
+  pin->width(22).height(20);
+  pin->on = true;
+  pin->lit = d.color;
+  View* text = add<View>();
+  text->grow(1).shrink(1).padding(12, 8).gap(4).justify(1);
+  text->add<Label>(d.name, 2, Label::Ink, 600);
+  text->add<Label>("Pinned", 1, Label::Ink, 600);
+  for (const char* t : {"Shown in its own", "window. Click to", "bring it to the", "front."}) text->add<Label>(t, 1, Label::Lab);
+}
+
+void PinnedCard::paint(SkCanvas* c, const Ctx& x) {
+  SkRect b = bounds();
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(0xff0c0d11);
+  c->drawRRect(SkRRect::MakeRectXY(b, 10, 10), p);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(hovered() ? fD.color : SK_ColorWHITE, hovered() ? 0.5f : 0.1f), 1));
+}
+
+bool PinnedCard::pointer(const PointerEvent& e, SkPoint) {
+  if (e.kind != PointerEvent::Down || e.button != 0) return false;
+  fHost->raiseFloat(fId);
+  return true;
+}
+
+FloatWindow::FloatWindow(const DeviceDef& d, DeviceState s, DeviceHost* host, std::string key) {
+  winId = std::move(key);
+  outset = 10;
+  padding(5).gap(5);
+  View* head = add<View>();
+  head->row().alignItems(1).gap(6).height(22).padding(0, 5);
+  head->add<Label>(d.name, 2, Label::Ink, 600);
+  head->add<View>()->width(12);  // the track's dot is drawn here
+  fTrack = head->add<Label>("", 1, Label::Lab);
+  head->add<View>()->grow(1);
+  const std::string id = s.id;
+  auto* un = head->add<IconButton>(IconButton::Pin, [host, id] { host->unfloat(id); }, "Unpin: put this device back in the device panel");
+  un->width(22).height(20);
+  un->on = true;
+  un->lit = d.color;
+  fPanel = add<DevicePanel>(d, std::move(s), host);
+}
+
+void FloatWindow::setTrack(const std::string& name, SkColor col) {
+  if (name == fTrackName && col == fCol) return;
+  fTrackName = name;
+  fTrack->setText(name);
+  fCol = col;
+  invalidate();
+}
+
+void FloatWindow::flash() {
+  fFlash = true;
+  fFlashEnd = -1;  // counted from the next frame: after a rest now() is old
+  wakeAt(now());
+  invalidate();
+}
+
+void FloatWindow::wake(double t) {
+  if (!fFlash) return;
+  if (fFlashEnd < 0) { fFlashEnd = t + 0.75; wakeAt(fFlashEnd); return; }
+  if (t < fFlashEnd - 1e-6) { wakeAt(fFlashEnd); return; }
+  fFlash = false;
+  invalidate();
+}
+
+void FloatWindow::paint(SkCanvas* c, const Ctx& x) {
+  SkRect b = bounds();
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(SkColorSetARGB(80, 0, 0, 0));
+  c->drawRRect(SkRRect::MakeRectXY(b.makeOffset(0, 3).makeOutset(2, 2), 13, 13), p);
+  p.setColor(0xff1b1d24);
+  c->drawRRect(SkRRect::MakeRectXY(b, 12, 12), p);
+  const SkRect t = fTrack->frame(), h = fTrack->parent()->frame();
+  p.setColor(fCol);
+  c->drawCircle(h.left() + t.left() - 10, h.centerY(), 3.5f, p);
+}
+
+void FloatWindow::paintOver(SkCanvas* c, const Ctx& x) {
+  c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0.5f, 0.5f), 12, 12), line(fFlash ? fCol : withAlpha(SK_ColorWHITE, 0.16f), fFlash ? 2 : 1));
+}
+
 DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   auto* s = add<ChainRow>();
   s->clips = true;
@@ -1108,6 +1218,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
     }
     const DeviceDef* d = cat.find(s.type, s.inst);
     if (!d) continue;
+    if (fHost && fHost->floating && fHost->floating(s.id)) { fRow->add<PinnedCard>(*d, s, fHost); continue; }
     fPanels.push_back(fRow->add<DevicePanel>(*d, s, fHost));
   }
   if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
