@@ -30,7 +30,7 @@ class ModPicture : public ui::View {
 
 class ModulatorsView : public ui::View {
  public:
-  ModulatorsView();
+  explicit ModulatorsView(bool inDevice = false);  // inDevice: one modulator's controls, beside its slot (dev_mods.h)
   // the track's mods; focus = the device whose Map button opened the tab (its knobs are offered for mapping)
   void set(const fm::Value& mods, const std::string& trackId, const DeviceDef* focusDef, const std::string& focusId);
   void select(int i);
@@ -38,7 +38,14 @@ class ModulatorsView : public ui::View {
   int count() const { return (int)fMods.size(); }
   const fm::Value& mods() const { return fMods; }
   std::string pidFor(const std::string& key) const;  // the route id of a knob of the focused device
-  void addMod(const std::string& type);
+  void addMod(const std::string& type);  // it belongs to the focused device
+  void removeSelected();
+  static fm::Value modNew(const std::string& type, const std::string& device);
+  static SkColor colorOf(const fm::Value& mod);
+  // the device a modulator shows in: its own, else the one of the first knob it moves, else the track's first
+  static std::string deviceOf(const fm::Value& track, const fm::Value& mod);
+  std::function<void(View* button)> onMap;  // inDevice: click a knob to link it
+  bool mapping = false;
   void addRoute(const std::string& key);   // a knob of the focused device
   void addPid(const std::string& pid);     // any knob of the track (song/knobs.h ids)
   void removePid(const std::string& pid);
@@ -64,7 +71,8 @@ class ModulatorsView : public ui::View {
   int fSel = 0;
   bool fDirty = false;
   ModPicture* fPic = nullptr;
-  View *fTabs = nullptr, *fBody = nullptr;
+  bool fIn = false;
+  View *fTabs = nullptr, *fBody = nullptr, *fRoutes = nullptr;
 };
 
 }  // namespace fn::dev

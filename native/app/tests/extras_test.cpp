@@ -15,6 +15,7 @@
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
+#include "devices/dev_mods.h"
 #include "devices/dock.h"
 #include "devices/duck.h"
 #include "include/core/SkCanvas.h"
@@ -890,6 +891,183 @@ int main(int argc, char** argv) {
     D->openDuck("tb", "d1");
     a.settle();
     check(W() && std::fabs(W()->winRect().left() - r0.left() + 100) < 2, "it opens where it was left (" + std::to_string(r0.left()) + " to " + std::to_string(W() ? W()->winRect().left() : -1) + ")");
+  }
+  // ---- the modulators inside a device
+  if (gEngine <= 0) {
+    fs::remove_all(out + "/state");
+    fs::create_directories(out + "/state");
+    App a(out, file, 1800);
+    auto* A = a.app->arrangement();
+    auto* D = a.dock();
+    A->selectTrack(0);
+    a.settle();
+    auto P = [&] { return D->chain()->panel("f1"); };
+    auto mods = [&] { return a.song()->value().get("tracks").at(0).get("mods"); };
+    auto in = [](ui::View* root, const std::string& what) {  // its first shown view that is called this
+      std::function<ui::View*(ui::View*)> go = [&](ui::View* v) -> ui::View* {
+        if (v->hidden()) return nullptr;
+        if (v->describe() == what) return v;
+        for (auto& k : v->children()) if (ui::View* r = go(k.get())) return r;
+        return nullptr;
+      };
+      return go(root);
+    };
+    auto hit = [&](ui::View* root, const std::string& what, int button = 0) {
+      ui::View* v = root ? in(root, what) : nullptr;
+      check(v, "there is \"" + what + "\"");
+      if (v) a.click(v->winRect().center(), button);
+    };
+    const std::string mapTip = "Map: click, then click any knob in the devices to modulate it";
+    const float w0 = P()->bounds().width();
+    hit(P(), "Show this device's modulators");
+    check(P()->modsOpen() && P()->bounds().width() > w0 + 90 && P()->picture()->winRect().left() > P()->modsColumn()->winRect().right() - 1, "the rail's button opens them inside the device, left of the picture");
+    check(!D->modulatorsOpen(), "the Modulators tab stays closed");
+    a.png("mods-empty.png");
+    hit(P(), "add a modulator");
+    a.png("mods-menu.png");
+    a.pick("LFO");
+    check(mods().size() == 1 && mods().at(0).get("type").str() == "lfo" && mods().at(0).get("dev").str() == "f1", "an LFO is added and belongs to this device");
+    check(P()->modsColumn()->controls() && P()->modsColumn()->count() == 1, "its slot and its controls show");
+    // map it: the line, the snap, the link
+    ui::View* slot = in(P(), "modulator LFO 1");
+    check(slot, "the slot has its name");
+    hit(slot, mapTip);
+    auto* M = static_cast<dev::ModMapper*>(a.find("map a modulator"));
+    check(M && M->targets().size() > 4, "the map button waits for a knob");
+    const SkPoint k = P()->dial("freq")->winRect().center();
+    const uint64_t drawn = a.app->ui().stats().framesDrawn;
+    for (int i = 0; i < 10; ++i) { a.app->pointer({PointerEvent::Move, k.x() - 100 + 10 * i, k.y()}); a.frame(); }
+    a.app->pointer({PointerEvent::Move, k.x(), k.y()});
+    a.frame();
+    check(M && M->snapped() == "f:ta:f1:freq", "the line snaps to the knob under the pointer");
+    std::printf("     frames that painted while the line moved: %d of 11\n", (int)(a.app->ui().stats().framesDrawn - drawn));
+    a.png("mods-map.png");
+    const double freq = a.param(0, 0, "freq").num();
+    a.click(k);
+    check(!a.find("map a modulator") && mods().at(0).get("routes").size() == 1 && mods().at(0).get("routes").at(0).get("pid").str() == "f:ta:f1:freq", "a click links it");
+    check(a.param(0, 0, "freq").num() == freq, "the knob did not turn by it");
+    check(P()->dial("freq")->look().mod, "the knob shows what moves it");
+    a.png("mods-linked.png");
+    hit(in(P(), "modulator LFO 1"), mapTip);
+    a.click(P()->dial("q")->winRect().center(), 1);
+    check(!a.find("map a modulator") && mods().at(0).get("routes").size() == 1 && a.app->ui().layers().empty(), "right-click stops it and opens no menu");
+    hit(in(P(), "modulator LFO 1"), mapTip);
+    a.app->key({true, false, Key::Escape, 0});
+    a.settle();
+    check(!a.find("map a modulator"), "Escape stops it");
+    // playing: the wave moves, nothing else is asked for it
+    A->play(0);
+    a.settle(0.3);
+    const uint64_t w1 = P()->modsColumn()->wavesDrawn;
+    a.settle(1);
+    const uint64_t perS = P()->modsColumn()->wavesDrawn - w1;
+    check(perS > 10 && perS <= 33, "while the song plays its wave moves, at most 30 times a second (" + std::to_string(perS) + ")");
+    a.png("mods-play.png");
+    A->stop();
+    a.settle(1);
+    const uint64_t w2 = P()->modsColumn()->wavesDrawn;
+    a.settle(1);
+    check(P()->modsColumn()->wavesDrawn == w2, "stopped it rests");
+    // on / off
+    hit(P()->modsColumn()->controls(), "On / off");
+    check(mods().at(0).get("off").boolean() && !A->knobLook("f:ta:f1:freq").mod.any, "off: it moves nothing");
+    hit(P()->modsColumn()->controls(), "On / off");
+    check(!mods().at(0).get("off").boolean() && A->knobLook("f:ta:f1:freq").mod.any, "on again");
+    // a second, in the next slot; the other device has none of them
+    hit(P(), "add a modulator");
+    a.pick("Steps");
+    check(mods().size() == 2 && P()->modsColumn()->count() == 2 && D->chain()->panel("f2")->modsColumn()->count() == 0, "a second one; the other device has none");
+    a.png("mods-steps.png");
+    for (const char* n : {"Random", "Envelope", "Sidechain"}) { hit(P(), "add a modulator"); a.pick(n); a.png(std::string("mods-") + n + ".png"); }
+    check(P()->modsColumn()->count() == 5, "five in two columns");
+    // the tab shows the same list
+    hit(in(P(), "modulator Sidechain 5"), "modulator Sidechain 5");
+    check(!P()->modsColumn()->controls(), "a click on the open slot closes its controls");
+    hit(P(), "Modulators");
+    check(D->modulatorsOpen() && D->modulatorsView()->count() == 5, "the Map button still opens the Modulators tab, with the same ones");
+    hit(P(), "Modulators");
+    // the bin and undo
+    hit(in(P(), "modulator LFO 1"), "Remove this modulator (undo brings it back)");
+    check(mods().size() == 4 && P()->modsColumn()->count() == 4, "the bin removes it");
+    a.song()->undo(); A->edited(true); a.settle();
+    check(mods().size() == 5 && P()->modsColumn()->count() == 5 && in(P(), "modulator LFO 1"), "Undo brings it back");
+    // its own window
+    D->floatDevice("f1");
+    a.settle();
+    auto* F = D->floatWindow("ta", "f1");
+    check(F && F->panel()->modsOpen() && F->panel()->modsColumn()->count() == 5, "pinned in its own window it keeps them");
+    if (F) {
+      hit(in(F->panel(), "modulator LFO 1"), mapTip);
+      a.click(F->panel()->dial("q")->winRect().center());
+      check(mods().at(0).get("routes").size() == 2, "and maps there too");
+      a.png("mods-window.png");
+    }
+    // saved with the song
+    check(a.song()->save(out + "/mods.421", err), "the song saves");
+  }
+  if (gEngine <= 0) {
+    App a(out, out + "/mods.421", 1800);
+    a.app->arrangement()->selectTrack(0);
+    a.settle();
+    auto* F = a.dock()->floatWindow("ta", "f1");
+    check(F && F->panel()->modsOpen() && F->panel()->modsColumn()->count() == 5, "opened again: the same modulators, still open");
+  }
+  // ---- an own preset of a Sampler keeps its sample, for every song
+  if (gEngine <= 0) {
+    fs::remove_all(out + "/state");
+    fs::create_directories(out + "/state");
+    std::string buf, kept;
+    auto sampler = [](App& a, const std::string& id) {
+      Value T = a.song()->value().get("tracks").at(0), I = fm::objWith(T.get("inst"), fm::key("preset"), Value::str("sampler"));
+      if (!id.empty()) I = fm::objWith(fm::objWith(I, fm::key("buf"), Value::str(id)), fm::key("sname"), Value::str("Snare 7"));
+      a.song()->setTrackDevices(0, "inst", I, false);
+      a.app->arrangement()->edited(true);
+      a.app->arrangement()->selectTrack(0);
+      a.settle();
+    };
+    auto inst = [](App& a) { return a.song()->value().get("tracks").at(0).get("inst"); };
+    auto files = [&] { int n = 0; std::error_code ec; for (auto& f : fs::directory_iterator(out + "/state/preset-sounds", ec)) { (void)f; ++n; } return n; };
+    std::vector<float> snd(24000);
+    for (size_t i = 0; i < snd.size(); ++i) snd[i] = 0.5f * std::sin((float)i * 0.05f) * (1 - (float)i / 24000);
+    {
+      App a(out, file);
+      buf = a.song()->addAudio(snd, {}, 48000, err);
+      check(!buf.empty(), "a sample is in the song " + err);
+      sampler(a, buf);
+      auto* P = a.dock()->chain()->panel("inst");
+      check(P && P->state().type == "sampler", "the Sampler shows");
+      std::string save;
+      ui::openMenu(a.app->ui(), P->presetMenu(), {P->winRect().left(), 60});
+      a.settle();
+      for (auto& m : P->presetMenu()) if (m.label.rfind("Save as", 0) == 0) save = m.label;
+      a.pick(save);
+      a.type("Tight snare");
+      a.app->key({true, false, Key::Enter, 0});
+      a.settle();
+      check(files() == 1 && inst(a).get("buf").str() == buf, "saving keeps the sample in a file; the song's Sampler is as it was");
+      a.settle(1.5);
+    }
+    {
+      App a(out, file);  // another song, without the sample
+      check(a.song()->wavPath(buf).empty(), "the other song has no such sample");
+      sampler(a, "");
+      auto* P = a.dock()->chain()->panel("inst");
+      ui::openMenu(a.app->ui(), P->presetMenu(), {P->winRect().left(), 60});
+      a.settle();
+      a.pick("My presets");
+      a.pick("Tight snare");
+      kept = std::string(inst(a).get("buf").str());
+      const auto it = a.song()->audio.find(kept);
+      check(!kept.empty() && it != a.song()->audio.end() && it->second.len == 24000 && !a.song()->wavPath(kept).empty(), "the preset brings its sample into that song");
+      check(inst(a).get("sname").str() == "Snare 7", "with its name");
+      check(a.song()->save(out + "/sampler.421", err), "the song saves " + err);
+      a.dock()->chain()->panel("inst")->presetMenu();
+      check(files() == 1, "nothing is left behind beside the preset's file");
+    }
+    {
+      song::Song s;
+      check(s.open(out + "/sampler.421", err) && s.audio.count(kept) && s.audio[kept].len == 24000, "saved and opened again the song has the sample itself");
+    }
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

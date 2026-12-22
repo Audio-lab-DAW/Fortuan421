@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/panel.h"
+#include "devices/dev_mods.h"
 #include "devices/duck.h"
 
 #include "devices/eq.h"
@@ -180,6 +181,10 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       c->drawPath(a.detach(), q);
       break;
     }
+  }
+  if (count > 0) {
+    auto t = x.text.paragraph(std::to_string(count), 9, ink, 20);
+    t->paint(c, b.right() - t->getLongestLine(), b.bottom() - t->getHeight() + 3);
   }
 }
 
@@ -577,8 +582,12 @@ void DevicePanel::build() {
     fRcBtn->width(22).height(20);
     fRcBtn->lit = fD.color;
   }
-  auto* mods = rail->add<IconButton>(IconButton::Mods, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
-  mods->width(22).height(20);
+  const bool inside = fHost && fHost->modsView && fHost->modsTrack;
+  fModsBtn = rail->add<IconButton>(IconButton::Mods, [this, inside] {
+    if (inside) showMods(!fModsOpen);
+    else if (fHost && fHost->modulators) fHost->modulators(fS.id);
+  }, "Modulators");
+  fModsBtn->width(22).height(20);
   auto vis = [this] { showVisual(!fShowVis); };
   auto par = [this] { showParams(!fShowPar); };
   fRailTwin = rail->add<TwinButton>(true, vis, par);  // only while folded: both halves are hidden then
@@ -594,6 +603,12 @@ void DevicePanel::build() {
   auto* rm = rail->add<IconButton>(IconButton::Trash, [this] { if (fHost && fHost->remove) fHost->remove(fS.id); }, "Remove");
   rm->width(22).height(20);
   fName = nullptr;
+  if (inside) {
+    fMods = add<DeviceMods>(this, fHost);
+    fModsOpen = fHost->modsView(fS.id).first;
+    fMods->setHidden(!fModsOpen);
+    syncMods();
+  }
   // ---- body: picture | parameters
   fBody = add<View>();
   fBody->row().padding(kPad).gap(kPad).alignItems(3);
@@ -794,6 +809,28 @@ void DevicePanel::sidechainMenu() {
   SkRect r = fKeyBtn->winRect();
   openMenu(*window(), items, {r.left(), r.bottom() + 2});
 }
+
+void DevicePanel::showMods(bool on) {
+  if (!fMods || on == fModsOpen) return;
+  fModsOpen = on;
+  fMods->setHidden(!on);
+  fHost->setModsView(fS.id, on, fMods->opened());
+  syncMods();
+  relayout();
+}
+
+void DevicePanel::syncMods() {
+  if (!fMods) return;
+  fMods->sync();
+  const int n = fMods->count();
+  fModsBtn->on = fModsOpen || n > 0;
+  fModsBtn->lit = fModsOpen ? fD.color : 0xff7fe3b0;
+  fModsBtn->count = n;
+  fModsBtn->tip = std::string(fModsOpen ? "Hide" : "Show") + " this device's modulators" + (n ? " (" + std::to_string(n) + ")" : "");
+  fModsBtn->invalidate();
+}
+
+void DevicePanel::setBeat(double beat) { if (fModsOpen) fMods->setBeat(beat); }
 
 void DevicePanel::showVisual(bool on) { fShowVis = on; applyShown(); }
 void DevicePanel::showParams(bool on) { fShowPar = on; applyShown(); }

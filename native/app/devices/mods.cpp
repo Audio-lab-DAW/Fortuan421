@@ -88,7 +88,7 @@ std::string newId() {
   return "m" + std::to_string((unsigned long long)(t / 1000) % 100000000ULL) + std::to_string(++n);
 }
 
-Value modNew(const std::string& type) {  // the page's modNew
+Value newMod(const std::string& type, const std::string& device) {  // the page's modNew
   fm::ObjBuilder p;
   auto set = [&](const char* k, Value v) { p.set(fm::key(k), v); };
   if (type == "lfo") { set("sh", Value::num(0)); set("sync", Value::num(4)); set("hz", Value::num(1)); set("syn", Value::boolean(true)); set("ph", Value::num(0)); set("uni", Value::boolean(false)); set("amt", Value::num(1)); }
@@ -106,6 +106,7 @@ Value modNew(const std::string& type) {  // the page's modNew
   m.set(fm::key("type"), Value::str(type));
   m.set(fm::key("p"), p.build());
   m.set(fm::key("routes"), fm::emptyArr());
+  if (!device.empty()) m.set(fm::key("dev"), Value::str(device));
   return m.build();
 }
 
@@ -184,19 +185,35 @@ bool ModPicture::pointer(const PointerEvent& e, SkPoint q) {
 }
 
 // ---------------------------------------------------------------- the tab
-ModulatorsView::ModulatorsView() {
-  row().gap(8).padding(6, 8).alignItems(0);
+ModulatorsView::ModulatorsView(bool inDevice) : fIn(inDevice) {
   clips = true;
-  fTabs = add<View>();
-  fTabs->width(150).gap(3);
-  fPic = add<ModPicture>();
+  View* mid = this;
+  if (fIn) {  // a head, the picture beside the controls, the knobs it moves
+    gap(4).padding(5, 7).alignItems(3);
+    fTabs = add<View>();
+    fTabs->row().gap(4).alignItems(1);
+    mid = add<View>();
+    mid->row().gap(8).alignItems(0).grow(1).shrink(1);
+    fPic = mid->add<ModPicture>();
+    fPic->width(104).height(104);
+  } else {
+    row().gap(8).padding(6, 8).alignItems(0);
+    fTabs = add<View>();
+    fTabs->width(150).gap(3);
+    fPic = add<ModPicture>();
+  }
   fPic->onStep = [this](int i, double v) {
     Value m = fMods.at((size_t)fSel);
     Value st = m.get("p").get("st");
     setP("st", withAt(st, (size_t)i, Value::num(std::round(v * 100) / 100)));
   };
-  fBody = add<View>();
+  fBody = mid->add<View>();
   fBody->grow(1).gap(4);
+  if (fIn) {
+    auto* sc = add<ScrollView>();
+    sc->height(48);
+    fRoutes = sc->content();
+  }
 }
 
 void ModulatorsView::set(const Value& mods, const std::string& track, const DeviceDef* def, const std::string& id) {
@@ -285,8 +302,39 @@ std::vector<ui::MenuItem> ModulatorsView::sources() {
 
 void ModulatorsView::addMod(const std::string& type) {
   fSel = count();
-  if (write) write(fMods = withAt(fMods, fMods.size(), modNew(type)));
+  if (write) write(fMods = withAt(fMods, fMods.size(), newMod(type, fFocusId)));
   later();
+}
+
+void ModulatorsView::removeSelected() {
+  if (fSel >= count()) return;
+  fMods = without(fMods, (size_t)fSel);
+  fSel = std::max(0, fSel - 1);
+  if (write) write(fMods);
+  later();
+}
+
+Value ModulatorsView::modNew(const std::string& type, const std::string& device) { return newMod(type, device); }
+SkColor ModulatorsView::colorOf(const Value& m) { return typeOf(m.get("type").str()).color; }
+
+std::string ModulatorsView::deviceOf(const Value& t, const Value& m) {
+  const Value F = t.get("fx");
+  const bool inst = t.get("inst").isObj();
+  auto has = [&](std::string_view id) {
+    if (id == "inst") return inst;
+    for (size_t i = 0; i < F.size(); ++i) if (!id.empty() && F.at(i).get("id").str() == id) return true;
+    return false;
+  };
+  if (has(m.get("dev").str())) return std::string(m.get("dev").str());
+  const Value R = m.get("routes");
+  for (size_t i = 0; i < R.size(); ++i) {
+    const std::string pid(R.at(i).get("pid").str());
+    if (song::pidTrack(pid) != t.get("id").str()) continue;
+    if (pid[0] == 'i' && inst) return "inst";
+    const size_t a = pid.find(':', 2), b = a == std::string::npos ? a : pid.find(':', a + 1);
+    if (pid[0] == 'f' && b != std::string::npos && has(pid.substr(a + 1, b - a - 1))) return pid.substr(a + 1, b - a - 1);
+  }
+  return inst || !F.size() ? "inst" : std::string(F.at(0).get("id").str());
 }
 
 void ModulatorsView::addRoute(const std::string& key) { addPid(pidFor(key)); }
@@ -329,14 +377,37 @@ void ModulatorsView::wake(double) { if (fDirty) { fDirty = false; rebuild(); } }
 void ModulatorsView::rebuild() {
   fTabs->clearChildren();
   fBody->clearChildren();
+  if (fRoutes) fRoutes->clearChildren();
+  if (fIn) {
+    if (fSel >= count()) return;
+    const Value m = fMods.at((size_t)fSel);
+    const bool off = song::modOff(m);
+    fTabs->add<Button>("\xE2\x80\xB9", [this] { if (onClose) onClose(); })->tip = "Close the controls";
+    auto* name = fTabs->add<Label>(modName(fMods, fSel), 1, Label::Ink, 600);
+    name->colorFn = [c = colorOf(m)](const Theme&) { return c; };
+    name->refresh();
+    name->grow(1);
+    auto* map = fTabs->add<IconButton>(IconButton::Mods, nullptr, "Map: click, then click any knob in the devices to modulate it");
+    map->onClick = [this, map] { if (onMap) onMap(map); };
+    map->on = mapping;
+    map->lit = colorOf(m);
+    map->width(26);
+    auto* pow = fTabs->add<IconButton>(IconButton::Power, [this, off] {
+      put(fm::objWith(fMods.at((size_t)fSel), fm::key("off"), Value::boolean(!off)));
+      later();
+    }, "On / off");
+    pow->on = !off;
+    pow->lit = colorOf(m);
+  }
   // tabs: one per modulator, then the add buttons
-  for (int i = 0; i < count(); ++i) {
+  for (int i = 0; i < count() && !fIn; ++i) {
     const ModType& T = typeOf(fMods.at((size_t)i).get("type").str());
     auto* b = fTabs->add<Button>(std::string(T.name) + " " + std::to_string(i + 1), [this, i] { select(i); });
     b->setOn(i == fSel);
     b->label()->colorFn = [c = T.color, on = i == fSel](const Theme& th) { return on ? th.onAccent : c; };
     b->label()->refresh();
   }
+  if (!fIn) {
   auto* addB = fTabs->add<Button>("\xEF\xBC\x8B Add modulator");
   addB->tip = "LFO, Random, Steps, Envelope or Sidechain";
   addB->onClick = [this, addB] {
@@ -345,6 +416,7 @@ void ModulatorsView::rebuild() {
     SkRect r = addB->winRect();
     if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 2});
   };
+  }
 
   fPic->mod = fSel < count() ? fMods.at((size_t)fSel) : Value();
   fPic->invalidate();
@@ -363,7 +435,8 @@ void ModulatorsView::rebuild() {
 
   // the modulator's own controls
   View* top = fBody->add<View>();
-  top->row().gap(6).alignItems(1);
+  top->row().gap(fIn ? 4 : 6).alignItems(1);
+  if (fIn) top->wrap();
   DialRow* dr = top->add<DialRow>();
   dr->row().padding(4, 4).gap(2);
   auto dial = [&](const char* k, const char* name, double lo, double hi, double def, bool log, std::function<std::string(double)> fmt) {
@@ -457,19 +530,16 @@ void ModulatorsView::rebuild() {
     };
     toggle("inv", "Duck", "Follow", true);
   }
-  auto* rm = top->add<Button>("Remove", [this] {
-    fMods = without(fMods, (size_t)fSel);
-    fSel = std::max(0, fSel - 1);
-    if (write) write(fMods);
-    later();
-  });
+  if (!fIn) {  // (in a device: the bin on its slot, the arrow in the head)
+  auto* rm = top->add<Button>("Remove", [this] { removeSelected(); });
   rm->tip = "Remove this modulator";
   View* gap = top->add<View>();
   gap->grow(1);
   top->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close the modulators";
+  }
 
   // routes: which knobs it moves, with a depth each
-  View* routes = fBody->add<View>();
+  View* routes = fIn ? fRoutes : fBody->add<View>();
   routes->row().wrap().gap(6).alignItems(1);
   Value R = m.get("routes");
   for (size_t i = 0; i < R.size(); ++i) {

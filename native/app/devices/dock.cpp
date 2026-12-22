@@ -5,6 +5,7 @@
 
 #include <chrono>
 
+#include "devices/dev_mods.h"
 #include "devices/mods.h"
 #include "devices/song_link.h"
 #include "scene.h"
@@ -61,7 +62,10 @@ DevicesDock::DevicesDock() {
     if (fOwn.rename(s.type, s.inst, a, b) && saveOwn) saveOwn(fOwn.toText());
   };
   fHost.ownRemove = [this](const DeviceState& s, const std::string& n) {
-    if (fOwn.remove(s.type, s.inst, n) && saveOwn) saveOwn(fOwn.toText());
+    const std::string f = fOwn.sounds(s.type, s.inst, n);
+    if (!fOwn.remove(s.type, s.inst, n)) return;
+    if (saveOwn) saveOwn(fOwn.toText());
+    if (!f.empty() && dropSounds) dropSounds(f);
   };
   fHost.deviceMenu = [this](const std::string& id, SkPoint at) {
     auto items = scoped(effectMenu(id));
@@ -79,6 +83,23 @@ DevicesDock::DevicesDock() {
     b.set(fm::key("pg"), fm::Value::num(page));
     setViewValue("remotes", fm::objWith(v.isObj() ? v : fm::emptyObj(), fm::key(trackId() + "/" + id), b.build()));
   };
+  fHost.modsView = [this](const std::string& id) {
+    const fm::Value v = viewValue ? viewValue("devMods").get(trackId() + "/" + id) : fm::Value();
+    return std::pair<bool, std::string>(v.get("open").boolean(), std::string(v.get("ed").str()));
+  };
+  fHost.setModsView = [this](const std::string& id, bool open, const std::string& mod) {
+    if (!viewValue || !setViewValue) return;
+    const fm::Value v = viewValue("devMods");
+    fm::ObjBuilder b;
+    b.set(fm::key("open"), fm::Value::boolean(open));
+    b.set(fm::key("ed"), fm::Value::str(mod));
+    setViewValue("devMods", fm::objWith(v.isObj() ? v : fm::emptyObj(), fm::key(trackId() + "/" + id), b.build()));
+  };
+  fHost.modsTrack = [this] { return cur() >= 0 && (size_t)cur() < fTracks.size() ? trackValue() : fm::Value(); };
+  fHost.modsTracks = [this] { return fTracks; };
+  fHost.setMods = [this](const fm::Value& m) { put("mods", m, !mods); looks(); syncMods(); };
+  fHost.mapMod = [this](const std::string& id, SkRect from) { mapMod(id, from); };
+  fHost.addMacros = [this] { addMacros(); };
   fHost.panelOf = [this](const std::string& id) { return panelOf(id); };
   fHost.floatDevice = [this](const std::string& id) { floatDevice(id); };
   fHost.openDuck = [this](const std::string& id) { openDuck(trackId(), id); };
@@ -134,7 +155,7 @@ DevicesDock::DevicesDock() {
   fMods = add<ModulatorsView>();
   fMods->height(150);
   fMods->setHidden(true);
-  fMods->write = [this](const fm::Value& m) { put("mods", m, !mods); looks(); };
+  fMods->write = [this](const fm::Value& m) { put("mods", m, !mods); looks(); syncMods(); };
   fMods->tracks = [this] { return fTracks; };
   fMods->onClose = [this] { closeModulators(); };
 
@@ -335,7 +356,16 @@ fm::Value DevicesDock::deviceValue(const std::string& id) const {
 }
 
 void DevicesDock::ownSave(const DeviceState& s, const std::string& name) {
-  if (!fOwn.save(s.type, s.inst, name, deviceValue(s.id))) return;
+  fm::Value v = deviceValue(s.id);
+  const std::string was = fOwn.sounds(s.type, s.inst, OwnPresets::clean(name));
+  std::string file;
+  if (keepSounds && v.isObj()) {
+    fm::Value body = s.inst ? v : v.get("p");
+    file = keepSounds(s.inst, body);
+    if (!file.empty()) v = s.inst ? body : fm::objWith(v, fm::key("p"), body);
+  }
+  if (!fOwn.save(s.type, s.inst, name, v, file)) return;
+  if (!was.empty() && dropSounds) dropSounds(was);
   if (saveOwn) saveOwn(fOwn.toText());
 }
 
@@ -344,6 +374,7 @@ void DevicesDock::ownApply(const std::string& id, const std::string& name) {
   if (!p) return;
   const bool inst = p->state().inst;
   flush();
+  if (const std::string f = fOwn.sounds(p->state().type, inst, name); !f.empty() && !(bringSounds && bringSounds(f))) return;
   const fm::Value v = fOwn.apply(p->state().type, inst, name, deviceValue(id));
   if (!v.isObj()) return;
   if (inst) put("inst", v, true);
@@ -392,6 +423,89 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
     fMods->set(trackValue().get("mods"), trackId(), p ? &p->def() : nullptr, fModsFor);
   }
   looks();
+  syncMods();
+}
+
+void DevicesDock::syncMods() {
+  for (DevicePanel* p : fChain->panels()) p->syncMods();
+  eachFloat([](int, DevicePanel& p) { p.syncMods(); });
+  if (!fMods->hidden() && fTrack >= 0 && !fTracks.at((size_t)fTrack).get("mods").sameNode(fMods->mods())) {
+    Scope here(this, -1);
+    DevicePanel* p = panelOf(fModsFor);
+    fMods->set(trackValue().get("mods"), trackId(), p ? &p->def() : nullptr, fModsFor);
+  }
+}
+
+void DevicesDock::mapMod(const std::string& modId, SkRect from) {
+  if (!window() || cur() < 0) return;
+  auto stop = [this] {
+    if (fMapper && window() && window()->hasLayer(fMapper)) window()->closeLayer(fMapper);
+    fMapper = nullptr;
+  };
+  stop();
+  const std::string tid = trackId();
+  auto mod = [this, tid, modId] {
+    const int t = trackIndex(tid);
+    const fm::Value M = t < 0 ? fm::Value() : fTracks.at((size_t)t).get("mods");
+    for (size_t i = 0; i < M.size(); ++i) if (M.at(i).get("id").str() == modId) return (int)i;
+    return -1;
+  };
+  if (mod() < 0) return;
+  auto m = std::make_unique<ModMapper>(from, ModulatorsView::colorOf(trackValue().get("mods").at((size_t)mod())));
+  ModMapper* v = m.get();
+  // the track's knobs that show: in the chain (not the ones scrolled out of it), its strip, its devices' own windows
+  v->targets = [this, tid, v] {
+    std::vector<ModMapper::Target> out;
+    const int t = trackIndex(tid);
+    if (t < 0 || !window()) return out;
+    auto add = [&](const std::string& pid, const View* k, SkRect r) {
+      const View* h = window()->viewUnder({r.centerX(), r.centerY()}, v);
+      while (h && h != k) h = h->parent();
+      if (h && song::findKnob(fTracks, pid)) out.push_back({pid, r});
+    };
+    auto panel = [&](DevicePanel& p) {
+      const std::string id = p.state().id, own = id == "inst" ? "i:" + tid + ":" : "f:" + tid + ":" + id + ":";
+      p.eachDial([&](const std::string& key, const ui::Dial* d) { add(own + key, d, d->winRect()); });
+    };
+    if (t == fTrack) {
+      const SkRect s = fStrip->winRect();
+      add("t:" + tid + ":vol", fStrip, fStrip->rect(TrackStrip::Fader).makeOffset(s.left(), s.top()));
+      add("t:" + tid + ":pan", fStrip, fStrip->rect(TrackStrip::Pan).makeOffset(s.left(), s.top()));
+      for (DevicePanel* p : fChain->panels()) panel(*p);
+    }
+    eachFloat([&](int ti, DevicePanel& p) { if (ti == t) panel(p); });
+    return out;
+  };
+  v->passes = [this, v](SkPoint p) {  // the devices' tabs stay usable, to reach a knob on another one
+    bool tab = false;
+    const View* under = window() ? window()->viewUnder(p, v) : nullptr;
+    auto in = [&](const DevicePanel& d) { for (const View* h = under; h; h = h->parent()) tab = tab || h == d.tabsBar(); };
+    for (DevicePanel* d : fChain->panels()) in(*d);
+    eachFloat([&](int, DevicePanel& d) { in(d); });
+    return tab;
+  };
+  v->onDone = [this, tid, mod, stop](const std::string& pid) {
+    const auto close = stop;  // (closing frees this handler)
+    const int t = trackIndex(tid), i = mod();
+    if (!pid.empty() && i >= 0) {
+      Scope at(this, t);
+      const fm::Value M = trackValue().get("mods"), one = M.at((size_t)i), R = one.get("routes");
+      bool has = false;
+      std::vector<fm::Value> rs, ms;
+      for (size_t k = 0; k < R.size(); ++k) { rs.push_back(R.at(k)); has = has || R.at(k).get("pid").str() == pid; }
+      if (!has) {
+        fm::ObjBuilder r;
+        r.set(fm::key("pid"), fm::Value::str(pid));
+        r.set(fm::key("d"), fm::Value::num(.35));
+        rs.push_back(r.build());
+        for (size_t k = 0; k < M.size(); ++k) ms.push_back((int)k == i ? fm::objWith(one, fm::key("routes"), fm::makeArr(std::move(rs))) : M.at(k));
+        fHost.setMods(fm::makeArr(std::move(ms)));
+      }
+    }
+    close();
+  };
+  fMapper = window()->openLayer(std::move(m), {0, 0}, true, false);
+  fMapper->focus();
 }
 
 std::string DevicesDock::pidOf(const std::string& id, const std::string& key) const {
@@ -408,8 +522,8 @@ void DevicesDock::updateLooks(double beat) {
   if ((hidden() && !floats()) || !look || beat == fLookBeat || (now() - fLookT < 1 / 30.0 && now() >= fLookT)) return;
   fLookBeat = beat;
   fLookT = now();
-  if (!hidden()) for (DevicePanel* p : fChain->panels()) p->updateLooks(true);
-  eachFloat([](int, DevicePanel& p) { p.updateLooks(true); });
+  if (!hidden()) for (DevicePanel* p : fChain->panels()) { p->updateLooks(true); p->setBeat(beat); }
+  eachFloat([beat](int, DevicePanel& p) { p.updateLooks(true); p.setBeat(beat); });
 }
 
 void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint at) {
@@ -884,6 +998,12 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->panelOf = within(tid, fHost.panelOf);
   h->remotesView = within(tid, fHost.remotesView);
   h->setRemotesView = within(tid, fHost.setRemotesView);
+  h->modsView = within(tid, fHost.modsView);
+  h->setModsView = within(tid, fHost.setModsView);
+  h->modsTrack = within(tid, fHost.modsTrack);
+  h->setMods = within(tid, fHost.setMods);
+  h->mapMod = within(tid, fHost.mapMod);
+  h->addMacros = [this, tid] { if (trackIndex(tid) == fTrack) fHost.addMacros(); };
   h->unfloat = within(tid, fHost.unfloat);
   h->openDuck = within(tid, fHost.openDuck);
   h->trackLook = within(tid, fHost.trackLook);

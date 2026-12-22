@@ -14,6 +14,7 @@
 #include "devices/catalog.h"
 #include "devices/eq.h"
 #include "devices/pictures.h"
+#include "value.h"
 
 namespace fn::dev {
 
@@ -22,6 +23,7 @@ inline const std::string kOwnPreset = "my:";
 
 class DevicePanel;
 class DuckGraph;
+class DeviceMods;
 
 // what the panels tell the rest of the app (all optional)
 struct DeviceHost {
@@ -48,6 +50,13 @@ struct DeviceHost {
   // Remote Controls: open or not and the page that shows (kept with the song, no undo step)
   std::function<std::pair<bool, int>(const std::string& id)> remotesView;
   std::function<void(const std::string& id, bool open, int page)> setRemotesView;
+  // the device's own modulators (dev_mods.h): open or not and whose controls show (kept with the song, no undo step)
+  std::function<std::pair<bool, std::string>(const std::string& id)> modsView;
+  std::function<void(const std::string& id, bool open, const std::string& modId)> setModsView;
+  std::function<fm::Value()> modsTrack, modsTracks;         // the device's track, all tracks
+  std::function<void(const fm::Value& mods)> setMods;       // the track's whole list changed
+  std::function<void(const std::string& modId, SkRect from)> mapMod;  // the next knob clicked gets it; the same one again = stop
+  std::function<void()> addMacros;
   // a device in its own window over the arrangement: out of the panel, back, its window to the front
   std::function<void(const std::string& id)> floatDevice;
   std::function<void(const std::string& id)> unfloat;
@@ -116,6 +125,7 @@ class IconButton : public ui::View {
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool disc = false;  // task WLP: the side rail's round button face
+  int count = 0;      // a small number at its corner
   SkColor lit = 0;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -211,6 +221,13 @@ class DevicePanel : public ui::View {
   void mapRemote(int slot);              // the next dial clicked in this device goes there; the same slot again or -1 = stop
   int mappingRemote() const { return fRcMap; }
   View* remotesView() const { return fRc; }
+  const View* tabsBar() const { return fTabsBar; }
+  // the modulators inside the device, between the rail and the picture (null: nobody to keep them)
+  void showMods(bool on);
+  bool modsOpen() const { return fModsOpen; }
+  DeviceMods* modsColumn() const { return fMods; }
+  void syncMods();
+  void setBeat(double beat);  // the song's place: the waves move with it
   // stage 9b: the track's levels for analysis pictures (a meter in the picture + the picture drawn from them);
   // other families ignore it. Redraws the picture at most 30 times a second.
   bool wantsLive() const { return fD.family == Family::Analysis; }
@@ -286,6 +303,9 @@ class DevicePanel : public ui::View {
   int fRcPage = 0, fRcMap = -1;
   bool fRcOpen = false, fRcDirty = false;
   View* fEqBox = nullptr;
+  DeviceMods* fMods = nullptr;
+  IconButton* fModsBtn = nullptr;
+  bool fModsOpen = false;
   int fBand = 0;
   int fTab = 0;
   bool fFolded = false, fSyncing = false;

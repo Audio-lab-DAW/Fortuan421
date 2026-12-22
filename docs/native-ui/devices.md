@@ -42,6 +42,13 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   "Map to a knob of <device>". Writes the whole `t.mods`.
 - Preset wheel: scroll over the preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
 
+### Inside a device (`dev_mods.h`)
+- The rail's dot-and-arrow button opens the device's own modulators between the rail and the picture (count at its corner). Slots in columns of three: wave, name, map button, bin; ＋ adds one; a click opens its controls (`ModulatorsView(true)`). The Map icon at the card's top right still opens the Modulators tab with the same list.
+- A modulator belongs to `mod.dev` ("inst" or the effect's id), else to the device of its first target (`ModulatorsView::deviceOf`). `mod.off` = switched off. Open or closed is kept in the song without an undo step (`devMods`).
+- Map: `ModMapper` lies over the window; the line is an overlay, so following the pointer repaints nothing. Targets: the dials that show, the strip's fader and pan, the device's own window.
+- The waves use `song::modAt`, the same values as the ring on a dial, at most 30 times a second and only in open devices. What only the engine knows (Hz, on every note, envelope, sidechain) stands still.
+- Not there: the old Vector map (moving particles).
+
 ### Every knob: lanes and modulators in the sound (22 Dec 2026, `song/knobs.h`)
 - One law for playing and exporting: knob = clamp(lane value or own value + sum of depth x modulator, 0..1), then the knob's
   own scale. `Song::autoListJson` sends one entry per knob with a lane or a modulator; `Knob` / `findKnob` / `knobsOf` turn
@@ -79,6 +86,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 
 ## Own presets, effects on / off, right-click menus
 - Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset box lists them under "My presets"; Save, Save as, Rename and Delete are at the bottom of the same menu, and the arrows and the wheel step through them after the built-in ones. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
+- The sounds of an own preset (a Sampler's sample) are kept in `<settings>/preset-sounds/<id>.421` (`core/preset_sounds.h`) under names of their own and go into every song the preset is used in.
 - Track effects on / off is the track's own `fxByp`: every device keeps its switch, note devices go on playing.
 - Right click on an effect or on the empty area: `DevicesDock::effectMenu` and `areaMenu`, in the old app's order.
 - Pinned devices: the pin in a device's side rail takes it into a window of its own (`FloatWindow`), moved by the shared window mover (`Window::moveLayer`). `DevicesDock` stays the one place that changes a device: a window's `DeviceHost` runs the dock's own functions with that window's track as the current one (`Scope`). The list is in the song's view values (`Song::setViewValue("pins")`), saved with the song but no undo step. A window closes with its device and comes back when that is undone.

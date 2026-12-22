@@ -89,6 +89,11 @@ class DevicesDock : public ui::View {
   void setOwnPresets(const std::string& json);
   const OwnPresets& ownPresets() const { return fOwn; }
   std::function<void(const std::string& json)> saveOwn;
+  // the sounds of a preset (a Sampler's sample): keep them (v then names the kept ones; returns their file, "" = none),
+  // put them into the song, throw them away
+  std::function<std::string(bool inst, fm::Value& v)> keepSounds;
+  std::function<bool(const std::string& file)> bringSounds;
+  std::function<void(const std::string& file)> dropSounds;
   std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
   // the track's macro device, before its devices
   MacroPanel* macros() const { return fMacros; }
@@ -175,6 +180,10 @@ class DevicesDock : public ui::View {
   void changed(const DeviceState& s, const std::string& key);
   std::string pidOf(const std::string& id, const std::string& key) const;
   void looks();
+  void syncMods();                                       // the modulators inside the devices and the tab show the song's list
+  void mapMod(const std::string& modId, SkRect from);
+  std::string fMapMod;
+  ui::View* fMapper = nullptr;
   void knobMenu(const DeviceState& s, const std::string& key, SkPoint at);
   std::string fHeldKnob;
   double fLookBeat = -1, fLookT = -1;
