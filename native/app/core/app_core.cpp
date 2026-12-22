@@ -662,15 +662,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // the Visualizer: shown or not and where it sits are settings, its pictures and sizes are kept beside them
   {
     frame::Prefs& P = fFrame->prefs;
-    P.define("layout.viz", frame::Json(false));
-    P.define("layout.vizDock", frame::Json(std::string("bottom")));
     P.define("visualizer", frame::Json(std::string("{}")));
     fArr->viz.restore(P.text("visualizer"));
     auto apply = [this] {
       if (fVizSet) return;  // our own change
       frame::Prefs& P = fFrame->prefs;
       if (P.flag("layout.viz")) fArr->viz.setDock(P.text("layout.vizDock"));
-      else fArr->viz.show(false);
+      else { const std::string at = P.text("layout.vizDock"); fArr->viz.show(false); fArr->viz.placeAt(at); }
     };
     apply();
     P.observe([apply](const std::string& id) { if (id == "layout.viz" || id == "layout.vizDock") apply(); });
