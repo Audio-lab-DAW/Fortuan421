@@ -314,11 +314,12 @@ std::string startLoop(AppCore& app, LoopOpts o) {
   ui::ArrangeScreen* A = app.arrangement();
   song::Song* Sg = A ? A->song() : nullptr;
   if (!Sg) return "Open a song first";
-  if (o.genre.empty()) o.genre = genreFor(Sg->bpm);
+  const song::SigMap::Pos bar = Sg->sigs.pos(std::max(0.0, A->cursor()) + 1e-6);  // the real bar, also after time signature changes
+  const double at = bar.start;
+  if (o.genre.empty()) o.genre = genreFor(Sg->tempo.bpmAt(at));
   const ai::Genre* g = ai::genre(o.genre);
   if (!g) g = &ai::genres()[0];
   o.bars = std::clamp(o.bars, 1, 32);
-  const double at = std::floor(std::max(0.0, A->cursor()) / 4 + 1e-6) * 4;
   const auto prog = ai::progression(*g, o.key, o.bars);
   std::vector<Value> add = {withNotes(track("inst", "Drums", kRed, "drums"), at, o.bars, ai::genKit(*g, o.bars, o.seed)),
                             withNotes(track("inst", "Bass", kOrange, "sub"), at, o.bars, ai::genBass(prog, g->bass, o.bars, o.seed)),
@@ -339,8 +340,8 @@ std::string startLoop(AppCore& app, LoopOpts o) {
   if (!tx.commit()) return "The loop could not be written";
   A->edited(true);
   A->selectTrack((int)ins);
-  return g->name + " loop in " + o.key.name() + ": drums, bass and chords, " + std::to_string(o.bars) + " bars from bar " +
-         std::to_string((int)(at / 4) + 1) + ". Undo takes it all back";
+  return g->name + " loop in " + o.key.name() + ": drums, bass and chords, " + std::to_string(o.bars) + (bar.len == 4 ? " bars" : " bars of four beats") + " from bar " +
+         std::to_string(bar.bar + 1) + ". Undo takes it all back";
 }
 
 void install(AppCore& app) {
