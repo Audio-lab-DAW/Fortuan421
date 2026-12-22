@@ -115,6 +115,13 @@ int miniPushAppChecks(const std::string& out) {
   frames(2);
   check(P->line().find("Note") == 0 && P->line().find("C") != std::string::npos && P->line().find('\n') != std::string::npos, "the notes played stand under the pads (" + P->line().substr(P->line().find('\n') + 1) + ")");
   shot("mini-push-note");
+  {
+    const SkRect r = P->winRect(), k = P->cell(1, 6);  // a pad of the key, not held: white on the Push
+    SkPixmap pm;
+    const bool ok = surf->makeImageSnapshot()->peekPixels(&pm);
+    const SkColor col = ok ? pm.getColor(int((r.left() + k.centerX()) * 2), int((r.top() + k.centerY()) * 2)) : 0;
+    check(SkColorGetR(col) > 180 && SkColorGetG(col) > 180, "the pads are as bright as on the Push");
+  }
   pad(0, false);
   pad(2, false);
   frames(2);

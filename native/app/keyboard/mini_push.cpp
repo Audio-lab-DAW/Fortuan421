@@ -19,7 +19,7 @@ constexpr float kFoot = 32, kSide = 26, kPad = 5, kGap = 3, kHead = 18;
 constexpr const char* kKeys[12] = {"C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"};
 constexpr uint32_t kGreenRgb = 0x34d17c;
 SkColor solid(uint32_t rgb) { return 0xff000000 | rgb; }
-SkColor pad(uint32_t rgb) { return mix(solid(rgb), 0xff000000, 0.12f); }  // full white pads would outshine the app
+SkColor pad(uint32_t rgb) { return mix(solid(rgb), 0xff000000, 0.88f); }  // full white pads would outshine the app
 float lum(uint32_t c) { return ((c >> 16) & 255) * .3f + ((c >> 8) & 255) * .59f + (c & 255) * .11f; }
 void triangle(SkCanvas* c, float x, float y, float s, SkColor col) {
   SkPath p;
