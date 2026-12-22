@@ -63,6 +63,7 @@ void askText(Window& w, const std::string& title, const std::string& initial, st
   tf->onEnter = [go](const std::string&) { go(true); };
   *self = w.openLayer(std::move(box), {0, 0}, true);
   tf->focus();
+  tf->selectAll();
 }
 
 // ================================================================================================== Clips grid

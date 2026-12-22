@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
+#include "devices/pic_controls.h"
 #include "devices/panel.h"
 #include "devices/dev_mods.h"
 #include "devices/duck.h"
@@ -363,6 +364,12 @@ void TwinButton::setShown(bool visual, bool params) {
   fVis->alpha = visual ? 1 : 0.5f;
   fPar->alpha = params ? 1 : 0.5f;
   invalidate();
+}
+
+bool TwinButton::pointer(const PointerEvent& e, SkPoint) {
+  if (e.kind != PointerEvent::Down || e.button != 1 || !onMenu) return false;
+  onMenu({e.x, e.y});
+  return true;
 }
 
 void TwinButton::paint(SkCanvas* c, const Ctx& x) {
@@ -772,8 +779,10 @@ void DevicePanel::build() {
     if (fDials.empty()) fRcBtn->setHidden(true);
     else std::tie(fRcOpen, fRcPage) = fHost->remotesView(fS.id);
   }
+  fCtl = fPic->add<PicControls>(this);
   // the twin button lies over both halves, so it comes last
   fTwin = fBody->add<TwinButton>(false, vis, par);
+  fTwin->onMenu = fRailTwin->onMenu = [this](SkPoint at) { openMenu(*window(), pictureMenu(), at); };
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 13);
   if (fD.type == "eq" && !fChoices.empty()) {  // beside the Analyser switch, as the web app's "..." was
@@ -789,7 +798,41 @@ void DevicePanel::build() {
   if (fRcOpen) buildRemotes();
 }
 
-void DevicePanel::sidechainMenu() {
+std::vector<ui::MenuItem> DevicePanel::pictureMenu() {
+  std::vector<ui::MenuItem> items;
+  ui::MenuItem head{fD.name};
+  head.head = true;
+  items.push_back(head);
+  ui::MenuItem open{fShowPar ? "Hide the parameters" : "Show the parameters", [this] { showParams(!fShowPar); }};
+  open.sub = "Same as a click on the right half";
+  items.push_back(open);
+  items.push_back({"-"});
+  ui::MenuItem when{"When the parameters are hidden"};
+  when.head = true;
+  items.push_back(when);
+  const std::string kept = fHost && fHost->picView ? fHost->picView(fS.id) : "";
+  const bool ready = PicControls::ready(*this), onPic = kept.empty() ? fD.type == "eq" : kept == "picture";
+  ui::MenuItem hover{"Hover reveal", [this] { setPicMode("hover"); }};
+  hover.sub = "A clean picture; the controls appear while the mouse is over the device";
+  hover.check = true;
+  hover.checked = !onPic;
+  items.push_back(hover);
+  ui::MenuItem pic{"On the picture", [this] { setPicMode("picture"); }};
+  pic.sub = ready ? "Each control sits at the part of the picture it changes" : "Not ready on this device yet: it shows hover reveal until then";
+  pic.check = true;
+  pic.checked = onPic;
+  items.push_back(pic);
+  return items;
+}
+
+void DevicePanel::setPicMode(const std::string& mode) {
+  if (fHost && fHost->setPicView) fHost->setPicView(fS.id, mode);
+  applyShown();
+}
+
+void DevicePanel::hoverWithin(bool in) { if (fCtl) fCtl->setInside(in); }
+
+void DevicePanel::sidechainMenu(const SkPoint* at) {
   auto set = [this](std::string src, bool pre) {
     fS.keySrc = std::move(src);
     fS.keyPre = pre;
@@ -807,7 +850,7 @@ void DevicePanel::sidechainMenu() {
     items.push_back(m);
   }
   SkRect r = fKeyBtn->winRect();
-  openMenu(*window(), items, {r.left(), r.bottom() + 2});
+  openMenu(*window(), items, at ? *at : SkPoint{r.left(), r.bottom() + 2});
 }
 
 void DevicePanel::showMods(bool on) {
@@ -844,6 +887,13 @@ void DevicePanel::applyShown() {
     if (fRcMap >= 0 && fRc->hidden()) mapRemote(-1);
   }
   fSide->setHidden(!fShowPar);
+  const bool ctl = fShowVis && !fShowPar && !fRcOpen;
+  fCtl->setHidden(!ctl);
+  if (ctl) {
+    const std::string kept = fHost && fHost->picView ? fHost->picView(fS.id) : "";
+    fCtl->setMode(kept.empty() ? fD.type == "eq" : kept == "picture");
+    fCtl->changed();
+  }
   if (fGain) fGain->setHidden(!fShowPar);
   fFolded = !fShowVis && !fShowPar;
   fBody->setHidden(fFolded);
@@ -909,6 +959,7 @@ void DevicePanel::sync() {
   fPower->invalidate();
   fPic->invalidate();
   fSyncing = false;
+  if (fCtl) fCtl->changed();
 }
 
 void DevicePanel::emit(const std::string& k) {
@@ -1009,17 +1060,20 @@ void DevicePanel::updateLooks(bool moving) {
     for (int i = 0; i < 8; ++i)
       if (Dial* d = fRcDials[i]; d && (!moving || d->look().lane || d->look().mod)) { ++looksAsked; d->setLook(fHost->look(fS.id, pages[fRcPage].s[i])); }
   }
+  int asked = 0;
   for (auto& [k, d] : fDials) {
     if (k.rfind("band.", 0) == 0) continue;  // the Pro EQ's bands have no lanes yet
     if (moving) {
       if (!d->look().lane && !d->look().mod) continue;
       bool shown = true;
       for (const View* v = d; v && v != this; v = v->parent()) shown = shown && !v->hidden();
-      if (!shown) continue;
+      if (!shown && fCtl->hidden()) continue;
     }
     ++looksAsked;
+    ++asked;
     d->setLook(fHost->look(fS.id, k));
   }
+  if (asked) fCtl->changed();
 }
 
 bool DevicePanel::pointer(const PointerEvent& e, SkPoint) {

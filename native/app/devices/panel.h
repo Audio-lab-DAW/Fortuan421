@@ -24,6 +24,7 @@ inline const std::string kOwnPreset = "my:";
 class DevicePanel;
 class DuckGraph;
 class DeviceMods;
+class PicControls;
 
 // what the panels tell the rest of the app (all optional)
 struct DeviceHost {
@@ -53,6 +54,9 @@ struct DeviceHost {
   // the device's own modulators (dev_mods.h): open or not and whose controls show (kept with the song, no undo step)
   std::function<std::pair<bool, std::string>(const std::string& id)> modsView;
   std::function<void(const std::string& id, bool open, const std::string& modId)> setModsView;
+  // how the controls show while the parameters are hidden: "hover", "picture" or "" = as the device starts (kept with the song, no undo step)
+  std::function<std::string(const std::string& id)> picView;
+  std::function<void(const std::string& id, const std::string& mode)> setPicView;
   std::function<fm::Value()> modsTrack, modsTracks;         // the device's track, all tracks
   std::function<void(const fm::Value& mods)> setMods;       // the track's whole list changed
   std::function<void(const std::string& modId, SkRect from)> mapMod;  // the next knob clicked gets it; the same one again = stop
@@ -144,6 +148,8 @@ class TwinButton : public ui::View {
   static constexpr float kHalf = 23, kH = 22;
   TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params);
   void setShown(bool visual, bool params);
+  std::function<void(SkPoint at)> onMenu;  // right click on either half, window coordinates
+  bool pointer(const PointerEvent& e, SkPoint p) override;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   std::string describe() const override { return "twin button"; }
 
@@ -197,6 +203,11 @@ class DevicePanel : public ui::View {
   int tab() const { return fTab; }
   int band() const { return fBand; }
   int tabCount() const { return (int)fPages.size(); }
+  // Hover reveal or On the picture (pic_controls.h), picked with a right click on the twin button
+  PicControls* picControls() const { return fCtl; }
+  std::vector<ui::MenuItem> pictureMenu();
+  void setPicMode(const std::string& mode);
+  void hoverWithin(bool in) override;
   void setFolded(bool f);  // both halves hidden: only the side rail with the title shows
   bool folded() const { return fFolded; }
   // the twin button (left of the presets, split in half over the border between picture and parameters) hides the
@@ -245,6 +256,8 @@ class DevicePanel : public ui::View {
   std::string presetText() const;
 
  private:
+  friend class PicControls;
+  PicControls* fCtl = nullptr;
   void build();
   void sync();
   void emit(const std::string& k);
@@ -274,7 +287,7 @@ class DevicePanel : public ui::View {
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
   ui::Button* fKeyBtn = nullptr;
-  void sidechainMenu();
+  void sidechainMenu(const SkPoint* at = nullptr);  // null = under its button
   // Pro EQ (eq_panel.cpp)
   void buildEq(View* side);
   void eqBands();  // the band chips + the controls of what is selected again

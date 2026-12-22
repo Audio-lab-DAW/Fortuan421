@@ -641,6 +641,12 @@ void Window::setHover(View* v) {
   fHover = v;
   if (old) { old->fHover = false; old->hoverChanged(); }
   if (v) { v->fHover = true; v->hoverChanged(); }
+  std::vector<View*> was = std::move(fWithin);
+  fWithin.clear();
+  for (View* p = v; p; p = p->fParent) fWithin.push_back(p);
+  const std::vector<View*> now = fWithin;
+  for (View* p : was) if (View::alive(p) && std::find(now.begin(), now.end(), p) == now.end()) p->hoverWithin(false);
+  for (View* p : now) if (View::alive(p) && std::find(was.begin(), was.end(), p) == was.end()) p->hoverWithin(true);
   // tooltip: the nearest view with a tip
   View* t = v;
   while (t && t->tip.empty()) t = t->fParent;

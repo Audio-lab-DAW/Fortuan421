@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
+#include "devices/pic_controls.h"
 #include "devices/dock.h"
 
 #include "devices/track_pick.h"
@@ -94,6 +95,12 @@ DevicesDock::DevicesDock() {
     b.set(fm::key("open"), fm::Value::boolean(open));
     b.set(fm::key("ed"), fm::Value::str(mod));
     setViewValue("devMods", fm::objWith(v.isObj() ? v : fm::emptyObj(), fm::key(trackId() + "/" + id), b.build()));
+  };
+  fHost.picView = [this](const std::string& id) { return viewValue ? std::string(viewValue("picControls").get(trackId() + "/" + id).str()) : std::string(); };
+  fHost.setPicView = [this](const std::string& id, const std::string& mode) {
+    if (!viewValue || !setViewValue) return;
+    const fm::Value v = viewValue("picControls");
+    setViewValue("picControls", fm::objWith(v.isObj() ? v : fm::emptyObj(), fm::key(trackId() + "/" + id), fm::Value::str(mode)));
   };
   fHost.modsTrack = [this] { return cur() >= 0 && (size_t)cur() < fTracks.size() ? trackValue() : fm::Value(); };
   fHost.seconds = [this](double b) { return seconds ? seconds(b) : b / 2; };
@@ -467,6 +474,8 @@ void DevicesDock::mapMod(const std::string& modId, SkRect from) {
     auto panel = [&](DevicePanel& p) {
       const std::string id = p.state().id, own = id == "inst" ? "i:" + tid + ":" : "f:" + tid + ":" + id + ":";
       p.eachDial([&](const std::string& key, const ui::Dial* d) { add(own + key, d, d->winRect()); });
+      if (PicControls* c = p.picControls(); !c->hidden())
+        for (auto& s : c->spots()) add(own + s.what, c, s.r.makeOffset(c->winRect().left(), c->winRect().top()));
     };
     if (t == fTrack) {
       const SkRect s = fStrip->winRect();
@@ -579,6 +588,8 @@ void DevicesDock::knobSpots(std::vector<KnobSpot>& out) const {
   add(t + "pan", fStrip, fStrip->rect(TrackStrip::Pan));
   for (DevicePanel* p : fChain->panels()) {
     p->eachDial([&](const std::string& key, const ui::Dial* d) { add(pidOf(p->state().id, key), d, d->bounds()); });
+    if (PicControls* c = p->picControls(); !c->hidden())
+      for (auto& s : c->spots()) if (p->dial(s.what)) add(pidOf(p->state().id, s.what), c, s.r);
   }
 }
 
