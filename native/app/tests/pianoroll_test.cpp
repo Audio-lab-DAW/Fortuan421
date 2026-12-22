@@ -228,6 +228,22 @@ int main(int argc, char** argv) {
   settle(0.5);
   ui::PianoRoll* R = A->pianoRoll();
   check(R && !R->isOpen(), "the piano roll starts closed");
+  // ---- task WLP5d: the clips at a middle zoom, for the side-by-side with the old page (V.ppb 6, V.x 96, V.y 0)
+  {
+    ui::ArrView& v = A->view();
+    const ui::ArrView keep = v;
+    v.ppb = 6; v.x0 = 96; v.y0 = 0;
+    A->viewChanged();
+    settle(0.3);
+    shot2("clips-mid-zoom");
+    v.ppb = 24; v.x0 = 128; v.y0 = 0;
+    A->viewChanged();
+    settle(0.3);
+    shot2("clips-close-zoom");
+    v = keep;
+    A->viewChanged();
+    settle(0.2);
+  }
   // ---- task WLP5c: the old page's way of opening the note editor inside a clip (picEnter/picFit/picLeave), on a short
   // clip in the middle of the whole song (zoomed out as the song opens)
   {

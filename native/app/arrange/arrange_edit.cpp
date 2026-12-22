@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <functional>
 
@@ -644,35 +645,87 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     lastOfChain = k.start >= last - 1e-6;
     if (later) r.fLeft -= 0.5f;  // seams touch
   }
-  // task WLP2: the web's clip: the track colour as a deep tinted body, the name in a light tint of the colour on top
-  SkColor base = dim ? th.panel2 : t.color;
-  float bodyA = dim ? 0.8f : (seld ? 0.62f : 0.46f) * (later ? 0.9f : 1.f);
-  c->drawRRect(rr(r, 4), fillP(mix(base, 0xff1e2023, bodyA)));
-  SkRect top = SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 15);
+  // task WLP5d: the old page's clip (drawClip + dsClipEdge, 8264f85b): a see-through tint of the track colour over a 30% dark
+  // wash (the grid shows through), a 1.5 pt line of the full colour on top, the name in a light tint of the colour (500 weight),
+  // "N notes · B bars" and a small piano mark on the right when there is room, a chain mark on linked copies, a thin darker edge
+  SkColor base = dim ? 0xff5b5f66 : t.color;
+  const float CR = 3;
+  const float tintA = (dim ? 0.45f * 0.38f : std::min(1.f, 0.38f + (seld ? 0.12f : 0.f))) * (later ? 0.9f : 1.f);
+  const SkColor tint = mix(base, 0xff646464, 0.68f);  // measured on the page's pictures: the body tint is a little greyer than the colour
   c->save();
-  c->clipRRect(rr(r, 4), true);
-  if (seld) c->drawRect(top, fillP(withAlpha(mix(base, 0xffffffff, 0.5f), 0.55f)));
-  const SkColor nameInk = dim ? th.mut : seld ? 0xff101114 : mix(base, 0xffffffff, 0.38f);
+  c->clipRRect(rr(r, CR), true);
+  c->drawRect(r, fillP(SkColorSetARGB(77, 8, 9, 12)));
+  c->drawRect(r, fillP(withAlpha(tint, tintA)));
+  const float bpx = float(4 * fS->fV.ppb);
+  if (bpx >= 14)  // the clip's own bar lines, faint
+    for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b)), r.top() + 16, 1, r.height() - 16), fillP(SkColorSetARGB(26, 0, 0, 0)));
+  c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width(), 1.5f), fillP(withAlpha(base, dim ? 0.5f : 1.f)));
+  SkRect top = SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 15);
+  const SkColor nameInk = dim ? 0xffa9adb5 : mix(base, 0xffffffff, 0.58f);  // shade(col, .42)
   if (r.width() > 24 && !later) {
+    const float lx = std::max(r.left(), 0.f) + 5, ty = r.top() + 12;
+    std::string nm = (k.mute ? "muted · " : "") + k.name;
+    const float NS = 9.6f, MS = 7.8f;  // the page's 11 px / 9 px under its 0.87 interface zoom
+    const float nw = x.text.inter(500, NS).measureText(nm.data(), nm.size(), SkTextEncoding::kUTF8);
     c->save();
     c->clipRect(top.makeInset(3, 0));
-    std::string nm = k.name;
-    textAt(c, x, nm, r.left() + 5, r.top() + 11.5f, 11, nameInk, false, true);
+    { SkFont nf = x.text.inter(500, NS); c->drawSimpleText(nm.data(), nm.size(), SkTextEncoding::kUTF8, lx, ty, nf, fillP(nameInk)); }  // the page's 500 weight
+    float after = lx + nw + 6;
+    if (!k.link.empty() && after + 18 < r.right()) {  // linked copy: a small chain on a dark chip
+      SkRect chip = SkRect::MakeXYWH(after, r.top() + 2.5f, 14, 11);
+      c->drawRRect(rr(chip, 3), fillP(SkColorSetARGB(150, 10, 11, 14)));
+      SkPaint lp = lineP(0xffffffff, 1.1f);
+      lp.setAntiAlias(true);
+      c->save();
+      c->rotate(-45, chip.centerX(), chip.centerY());
+      c->drawRRect(rr(SkRect::MakeXYWH(chip.centerX() - 5, chip.centerY() - 1.6f, 5.5f, 3.2f), 1.6f), lp);
+      c->drawRRect(rr(SkRect::MakeXYWH(chip.centerX() - 0.5f, chip.centerY() - 1.6f, 5.5f, 3.2f), 1.6f), lp);
+      c->restore();
+      after += 20;
+    }
+    char meta[64];
+    const int bars = (int)std::lround(k.len / 4);
+    if (k.midi) std::snprintf(meta, sizeof meta, "%zu notes \xC2\xB7 %d bars", k.notes.size(), bars);
+    else std::snprintf(meta, sizeof meta, "%g bars", std::round(k.len / 4 * 10) / 10);
+    const float mw = textW(x, meta, MS);
+    const float vw = r.right() - lx;
+    if (vw > nw * 1.15f + mw + 30 && (!fS->picOn() || fS->picClip != k.id)) {
+      textAt(c, x, meta, r.right() - mw - 7, ty - 0.5f, MS, withAlpha(0xffffffff, 0.62f));
+      if (k.midi) {  // the page's three-key piano mark before it
+        const float ix = r.right() - mw - 20;
+        for (int q = 0; q < 3; ++q) c->drawRect(SkRect::MakeXYWH(ix + q * 3, r.top() + 7.5f - 3 + (q % 2) * 2, 2, 5 - (q % 2) * 3), fillP(withAlpha(0xffffffff, 0.8f)));
+      }
+    }
     c->restore();
   }
   if (lastOfChain && chainN > 1 && r.width() > 30) {
     std::string n = "×" + std::to_string(chainN);
-    textAt(c, x, n, r.right() - textW(x, n, 9.5f) - 4, r.top() + 11.5f, 9.5f, nameInk, false, true);
+    textAt(c, x, n, r.right() - textW(x, n, 9.5f) - 4, r.bottom() - 4, 9.5f, nameInk, false, true);
   }
   SkRect body = SkRect::MakeLTRB(r.left(), r.top() + 16, r.right(), r.bottom() - 3);
   if (body.height() > 3 && r.width() > 2 && !fS->latencyActive()) {   // Latency: no waveform / note pictures
-    sk_sp<SkPicture> pic = picture(ti, ci, th);
-    SkMatrix m = SkMatrix::Translate(xOf(k.start), body.top());
-    m.preScale((float)fS->fV.ppb, body.height());
-    c->save();
-    c->clipRect(body);
-    c->drawPicture(pic, &m, nullptr);
-    c->restore();
+    if (k.midi) {  // the page's miniNotes area: 2 pt in from the sides, 3 pt from top and bottom
+      SkRect nb = SkRect::MakeLTRB(r.left() + 2, r.top() + 16 + 3, r.right() - 2, r.bottom() - 3);
+      if (nb.height() > 2) {
+        sk_sp<SkPicture> pic = picture(ti, ci, th, nb.height());
+        SkMatrix m = SkMatrix::Translate(xOf(k.start), nb.top());
+        m.preScale((float)fS->fV.ppb, 1);
+        c->save();
+        c->clipRect(nb);
+        c->drawPicture(pic, &m, nullptr);
+        c->restore();
+      }
+    } else {
+      // the page's centre line under the wave (shade(col, -.4))
+      c->drawRect(SkRect::MakeXYWH(r.left(), std::round(body.centerY()), r.width(), 1), fillP(mix(base, 0xff000000, 0.6f)));
+      sk_sp<SkPicture> pic = picture(ti, ci, th);
+      SkMatrix m = SkMatrix::Translate(xOf(k.start), body.top());
+      m.preScale((float)fS->fV.ppb, body.height());
+      c->save();
+      c->clipRect(body);
+      c->drawPicture(pic, &m, nullptr);
+      c->restore();
+    }
   }
   // fades (audio): a shaded corner triangle each side
   if (!k.midi && (k.fi > 0 || k.fo > 0)) {
@@ -692,13 +745,34 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       c->drawLine(fx, body.top(), r.right(), r.bottom(), fl);
     }
   }
+  // the page's gain read-out at the bottom left of audio clips: a small ramp and "0 dB"
+  if (!k.midi && body.height() >= 26 && r.width() > 60) {
+    const float lx = std::max(r.left(), 0.f) + 5, by = r.bottom() - 3 - (k.warpOn ? 14 : 0);
+    const SkColor ink = dim ? 0xffa9adb5 : mix(base, 0xffffffff, 0.58f);
+    c->drawPath(tri({lx, by}, {lx + 8, by}, {lx + 8, by - 7}), fillP(ink));
+    char gl[32];
+    if (k.gain == 0) std::snprintf(gl, sizeof gl, "0 dB");
+    else std::snprintf(gl, sizeof gl, "%+.2f dB", k.gain);
+    SkFont gf = x.text.inter(600, 8.7f);
+    c->drawSimpleText(gl, std::strlen(gl), SkTextEncoding::kUTF8, lx + 11, by - 0.5f, gf, fillP(ink));
+  }
   // warp markers (audio clips with warp on); the clip under the warp tool shows the web's warp view (warp_bar_draw.cpp)
   if (!k.midi) drawWarp(c, x, k, r, top);
   if (!k.midi && fS->clipDecor) fS->clipDecor(c, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
   c->restore();
   // later repeats: a small notch on the seam
   if (later) c->drawRect(SkRect::MakeXYWH(r.left() - 0.5f, r.top(), 1, 5), fillP(withAlpha(0xff000000, 0.6f)));
-  c->drawRRect(rr(r, 4), [&] { SkPaint p = lineP(seld ? 0xfff1f2f5 : withAlpha(mix(base, 0xffffffff, 0.75f), dim ? 0.5f : 0.85f)); p.setAntiAlias(true); return p; }());
+  if (seld) {  // the page's selection: a soft glow, a dark line and a light line in the clip's colour
+    const SkRect sr = r.makeInset(0.75f, 0.75f);
+    auto ring = [&](SkColor col, float w) { SkPaint p = lineP(col, w); p.setAntiAlias(true); c->drawRRect(rr(sr, CR), p); };
+    ring(withAlpha(mix(base, 0xffffffff, 0.5f), 0.22f), 4);
+    ring(SkColorSetARGB(140, 0, 0, 0), 2.6f);
+    ring(mix(base, 0xffffffff, 0.55f), 1.4f);
+  } else if (fS->fV.ppb >= 8) {  // a thin darker edge (shade(col, -.45) at 60%)
+    SkPaint p = lineP(withAlpha(mix(base, 0xff000000, 0.55f), 0.6f), 1);
+    p.setAntiAlias(true);
+    c->drawRRect(rr(r.makeInset(0.5f, 0.5f), CR), p);
+  }
   // the hovered edge says what it does: dotted upper half = repeat, plain lower half = resize; fade dots on audio
   if (fHover.clipId == k.id && fS->tool == ArrangeScreen::Tool::Pointer) {
     SkPaint hint = lineP(withAlpha(0xffffffff, 0.85f), 1.5f);

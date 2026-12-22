@@ -402,6 +402,7 @@ void Song::rebuild() {
       x.fis = truthy(c.get("fis"));
       x.fos = truthy(c.get("fos"));
       x.rg = text(c.get("rg"));
+      x.link = text(c.get("link"));
       x.rgL = num(c.get("rgL"), x.len);
       for (const char* k : {"vol", "pan", "cut", "res"}) {
         std::vector<Pt> e = clipEnv(c, k);

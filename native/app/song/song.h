@@ -41,6 +41,7 @@ struct Clip {
   bool fis = false, fos = false;
   std::string rg;              // repeat chain id (corner-notch / Logic-edge repeats: one clip made of repeats)
   double rgL = 0;              // the chain's repeat length
+  std::string link;            // linked copies share this id (c.link); the arrangement shows a chain mark
   bool mute = false, midi = false;
   std::vector<Note> notes;
   int lo = 127, hi = 0;  // the notes' pitch range

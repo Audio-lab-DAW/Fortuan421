@@ -423,7 +423,7 @@ class ArrTimeline : public View {
   int picturesBuilt = 0, clipsDrawn = 0;
 
  private:
-  sk_sp<SkPicture> picture(int track, int clip, const Theme& th);
+  sk_sp<SkPicture> picture(int track, int clip, const Theme& th, float bodyH = 1);  // bodyH: MIDI pictures are in points down
   void drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h);
   void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
   void drawLane(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h, double b0, double b1);
