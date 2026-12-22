@@ -106,7 +106,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Routing map |  | `mix.routing` |
 | Cortex models (download real instruments)… |  | `inst.cortex.models` |
 | Follow the playhead |  | `view.follow` |
-| Song overview on / off | Shift+O | `view.overview` |
+| Song overview | Shift+O | `view.overview` |
+| Song picture in the Map: hide or show |  | `view.mapOverview` |
 | Map: hide or show |  | `view.mapHide` |
 | Show the automation of the last knob touched | Shift+A | `auto.lastKnob` |
 | Show automation lanes |  | `view.automation` |

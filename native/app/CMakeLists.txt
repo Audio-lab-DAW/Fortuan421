@@ -113,7 +113,7 @@ add_library(fn_core STATIC
   arrange/tools.cpp
   arrange/master_pop.cpp arrange/tutorial.cpp
   song/live.cpp song/env_loop.cpp arrange/loop_dock.cpp arrange/live_page.cpp arrange/dock_page.cpp arrange/dock_env.cpp arrange/takes.cpp arrange/take_lanes.cpp clips/slot_rec.cpp clips/slot_menu.cpp
-  song/track_ops.cpp arrange/master_map.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
+  song/track_ops.cpp arrange/master_map.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
   mixer/fader_looks.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
   arrange/song_grid.cpp arrange/measure.cpp
   core/ui/pic_colors.cpp mixer/pic_view.cpp
@@ -394,6 +394,9 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_knobs_test PRIVATE fn_core)
   endif()
+  add_executable(fortuan_native_overview_test tests/overview_test.cpp)
+  target_link_libraries(fortuan_native_overview_test PRIVATE fn_core)
+  target_compile_definitions(fortuan_native_overview_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   add_executable(fortuan_native_master_test tests/master_test.cpp)  # the Master's effects in the devices dock
   target_link_libraries(fortuan_native_master_test PRIVATE fn_core)
   # own presets, track effects on / off, effect menus in the whole app
@@ -547,6 +550,7 @@ if(NOT EMSCRIPTEN)
     add_test(NAME listen COMMAND fortuan_native_listen_test --out ${CMAKE_BINARY_DIR}/listen-out)
   endif()
   add_test(NAME knobs COMMAND fortuan_native_knobs_test --out ${CMAKE_BINARY_DIR}/knobs-out)
+  add_test(NAME overview COMMAND fortuan_native_overview_test --out ${CMAKE_BINARY_DIR}/overview-out)
   add_test(NAME master COMMAND fortuan_native_master_test --out ${CMAKE_BINARY_DIR}/master-out)
   add_test(NAME lessons COMMAND fortuan_native_lessons_test --out ${CMAKE_BINARY_DIR}/lessons-out)
   add_test(NAME workshop COMMAND fortuan_native_workshop_test --out ${CMAKE_BINARY_DIR}/workshop-out)

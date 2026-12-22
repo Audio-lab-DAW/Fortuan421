@@ -373,6 +373,24 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - The Map still shows the song alone. Past its end the box waits at the right edge, and dragging it brings the view back at once.
 - Down, the last track and the Master row scroll clear of the floating panels. The Live page keeps its own limits.
 
+## Song overview (task SOV)
+
+- `arrange/song_overview.*`: `SongOverview`, one view over the headers, the rulers and the timeline (not over docked analysers). Every shown
+  track is one row; clips with their notes and waves faint, every automation (parameter lanes and clip envelopes) as a hairline in its own
+  colour over the whole row, the sections and bars on top, the master's loudness (`MasterMap::paintSimple`) in a row at the very bottom.
+- Opens with Shift+O (`view.overview`, the whole song fitted) or by zooming out: `zoomTo` ends at `farEnd()` (the song fills 55 % of the
+  width), what is pushed past it goes to `pushed()`. It opens after a push of 0.4 (log) over at least 0.12 s; a pause of 0.6 s starts over;
+  not within 0.45 s after leaving. Zooming in leaves it 0.18 (log) past the scale it opened at, not in the first 0.35 s. So it never flickers.
+  Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an editor is open in a clip, nor on Live and Clips.
+- `ArrangeScreen::fV` stays untouched while it is open, so Esc goes back to the same place. Wheel, pinch and the Map's zoom come through
+  `zoomView` / `zoomTo` / `scrollBy`, which hand over to it. Click selects a clip, Shift or Cmd adds, empty space or the ruler moves the
+  playhead, a drag pans, a double-click goes to the arrangement at least six times closer and at most 16 bars wide.
+- Cost: once the fade is over the arrangement under it has alpha 0 and is not drawn; `View::stand` tells the overview when something in
+  there asks to be redrawn (`behind()`), and it redraws only when its signature changed. Playing moves the playhead overlay and redraws the
+  loudness columns that were heard. Notes, waves and automation lines are paths, made once per change of the song.
+- The small song picture in the Map is a different thing: `view.mapOverview` hides or shows it.
+- Test: `tests/overview_test.cpp`.
+
 ## Zooming like a picture (22 Dec 2026)
 
 - Ctrl/Cmd + wheel, a trackpad pinch, the wheel over the ruler, dragging the ruler up or down and the wheel over the Map zoom time, tracks and
@@ -380,7 +398,7 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
   (default) or `wide` = time alone, the tracks keep their height. Alt + wheel still changes the track height alone.
 - One way in: `ArrangeScreen::zoomTo` (`zoomView` for a point in the timeline, `zoomAt` = time alone). When the tracks are at their lowest or
   tallest the time goes on alone, and `fTallRow` / `fTallLane` remember the heights without the limit, so coming back gives the old proportions.
-  Zooming never opens another view.
+  Zooming out ends where the song overview begins (below).
 - The track height is part of the view (`ArrView::scale`), so an editor inside a clip puts it back with the rest. The open clip's track (notes,
   warp, audio, pitch) grows by the same factor, and the note editor's keys too (`PianoRoll::place`).
 - While a zoom glides a clip stretches the note picture it has by up to a quarter (`fNoteH` in `drawClip`) and makes a sharp one at the end.

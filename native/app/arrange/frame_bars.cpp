@@ -19,6 +19,7 @@
 #include "core/ui/materials.h"
 #include "arrange/loudness.h"
 #include "arrange/settings_mark.h"
+#include "arrange/song_overview.h"
 #include "mixer/mixer.h"
 #include "yoga/Yoga.h"
 #include "core/safe_text.h"
@@ -1347,12 +1348,13 @@ void ArrangeScreen::showTopBar(bool on) {
 void ArrangeScreen::buildTopSlot() { fTopSlot = add<FloatHolder>(); }
 
 void ArrangeScreen::placeFloats() {
+  fSongOv->place();
   if (!fFoot) return;
   setFoot(fFoot->place(hidden() ? nullptr : this));
 }
 
 void ArrangeScreen::setFoot(float h) {
-  for (View* v : {(View*)this, fLeftV->parent(), fLeftV, fRightV, (View*)fHeaders, (View*)fTimeline, (View*)fClipsV, (View*)fClipsV->canvas()}) v->setUnder(h);
+  for (View* v : {(View*)this, fLeftV->parent(), fLeftV, fRightV, (View*)fHeaders, (View*)fTimeline, (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv}) v->setUnder(h);
 }
 
 void ArrangeScreen::toggleMap() {

@@ -14,6 +14,7 @@
 #include "arrange/measure.h"
 #include "arrange/settings_mark.h"
 #include "arrange/song_grid.h"
+#include "arrange/song_overview.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/sound_page.h"
@@ -311,6 +312,7 @@ void AppCore::wireSettings() {
     w.atPlayhead = p.text("arrange.zoomAround") == "playhead";
     w.picture = p.text("arrange.zoomStyle") != "wide";
     fArr->wheel = w;
+    fArr->songOverview()->byZoom = p.flag("arrange.overview");
     fArr->setGridStyle(false, p.text("arrange.gridAfter"));
     fArr->setGridStyle(true, p.text("arrange.gridDock"));
   };
