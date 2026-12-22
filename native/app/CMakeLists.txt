@@ -143,7 +143,7 @@ add_library(fn_core STATIC
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
   pianoroll/extras.cpp pianoroll/piano_roll_more.cpp pianoroll/in_clip.cpp pianoroll/tools.cpp
-  pianoroll/wave_ghost.cpp pianoroll/feel.cpp pianoroll/feel_windows.cpp pianoroll/sing.cpp pianoroll/sing_window.cpp pianoroll/chord_lane.cpp pianoroll/chord_window.cpp keyboard/key_piano.cpp keyboard/genie.cpp
+  pianoroll/wave_ghost.cpp pianoroll/feel.cpp pianoroll/feel_windows.cpp pianoroll/sing.cpp pianoroll/sing_window.cpp pianoroll/chord_lane.cpp pianoroll/chord_window.cpp keyboard/key_piano.cpp keyboard/genie.cpp keyboard/mini_push.cpp
   ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
   ai/skills.cpp ai/screens.cpp ai/ai.cpp
   ai/rx.cpp ai/song_edit.cpp ai/studio.cpp ai/measure.cpp ai/ear.cpp ai/moves.cpp ai/skills_listen.cpp ai/skills_checks.cpp ai/skills_fixit.cpp ai/skills_mix.cpp ai/skills_arrange.cpp ai/skills_write.cpp
@@ -318,7 +318,7 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_settings_test tests/settings_test.cpp)
   target_link_libraries(fortuan_native_settings_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_settings_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-  add_executable(fortuan_native_ctl_test tests/ctl_test.cpp tests/push_app_test.cpp tests/learn_app_test.cpp tests/surfaces_app_test.cpp)
+  add_executable(fortuan_native_ctl_test tests/ctl_test.cpp tests/push_app_test.cpp tests/mini_push_app_test.cpp tests/learn_app_test.cpp tests/surfaces_app_test.cpp)
   target_link_libraries(fortuan_native_ctl_test PRIVATE fn_core)
   add_executable(fortuan_native_devices_test tests/devices_test.cpp)
   target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)

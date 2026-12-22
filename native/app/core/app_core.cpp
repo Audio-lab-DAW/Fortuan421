@@ -515,6 +515,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
+  fKeys->setHub(&fCtl->hub());
   fCtlModel->app.run = [this](const std::string& id) { fFrame->cmds.run(id); };
   fCtlModel->app.on = [this](const std::string& id) {
     const frame::CommandDef* d = fFrame->cmds.find(id);
@@ -950,6 +951,7 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers
   frame::settingNotes().erase("project.save");
   fArr->engine().whenReady({});
   song::Song::beforeSave = nullptr;

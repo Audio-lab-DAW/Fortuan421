@@ -734,6 +734,9 @@ class ArrangeScreen : public View, public ClipsHost {
   song::Launcher& launcher() { return fLaunch; }
   ClipsView* clipsView() const { return fClipsV; }
   LoopDock* dock() const;
+  // a launcher clip in the hand, in window points; false = the song does not lie free under the pointer
+  bool carrySlot(int track, const std::string& scene, SkPoint win);
+  bool dropSlot(SkPoint win);
   LiveView* live() const { return fLive; }
   int latency = 0;                          // 0 off, 1 auto, 2 on
   bool latencyActive() const { return latency == 2 || (latency == 1 && (fMode != Mode::Arrangement || fLaunch.anyPlaying())); }
