@@ -6,6 +6,7 @@
 #include <ctime>
 
 #include "arrange/arrange.h"
+#include "arrange/settings_mark.h"
 #include "core/app_core.h"
 #include "core/ui/anim.h"
 #include "core/ui/theme.h"
@@ -145,6 +146,7 @@ void Comfort::input() {
   fLast = clock();
   if (!fIdle) return;
   fIdle = false;
+  fA.arrangement()->settingsMark()->turn();
   aim(0.2);
   arm();
 }

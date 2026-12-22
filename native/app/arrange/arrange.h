@@ -93,6 +93,7 @@ extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (
 class ArrOverview;
 class ArrClock;
 class HintLine;
+class SettingsMark;
 class MixerPanel;
 class AutoEditor;
 class MinuteWaker;
@@ -212,6 +213,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void setHeadersRight(bool on);
   bool headersRight() const { return fHdrRight; }
   CpuMeter* cpuMeter() const { return fCpu; }
+  SettingsMark* settingsMark() const { return fMark; }
   void frameStateChanged();  // on/off looks of the bars follow (commands' checked states, loop, tool, follow)
   std::function<float()> devicesHeight;                 // set by AppCore: the devices panel's height, also while it is hidden
   std::function<void(const std::string&)> runCmd;        // set by AppCore: runs a command of the app's registry
@@ -1002,6 +1004,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void setFoot(float h);
   ArrMapPanel* fMap = nullptr;
   CpuMeter* fCpu = nullptr;
+  SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;
   Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr, *fRecordB = nullptr;
   WebButton* fSpecBtn = nullptr;

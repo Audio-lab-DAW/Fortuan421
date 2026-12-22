@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
+#include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
 #include "core/preset_sounds.h"
@@ -668,6 +669,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   wireClipDock();
   trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
   fComfort = std::make_unique<Comfort>(*this);
+  ui::SettingsMark* mark = fArr->settingsMark();
+  mark->later = [this](double s) { fHost.callLater(s); };
+  mark->front = [this] { return !fInBack && !fComfort->idle(); };
+  mark->settingsOpen = [this] {
+    for (ui::View* l : fUi.layers()) if (l->winId == "settings") return true;
+    return false;
+  };
   wireSettings();
   // the loudness target is the app's, as in the web app; the window opens from its button or the palette
   fFrame->prefs.define("loud.target", frame::Json(std::string("spot")));
@@ -1013,7 +1021,10 @@ void AppCore::systemLookChanged() {
   applyRates();
 }
 
-void AppCore::timeUp() { if (fComfort) fComfort->later(); }
+void AppCore::timeUp() {
+  if (fArr) fArr->settingsMark()->turn();
+  if (fComfort) fComfort->later();
+}
 
 void AppCore::appShown(bool shown) {
   if (fPlug) fPlug->setAppShown(shown);

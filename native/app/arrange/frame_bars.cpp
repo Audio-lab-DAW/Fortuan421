@@ -18,6 +18,7 @@
 #include "include/utils/SkParsePath.h"
 #include "core/ui/materials.h"
 #include "arrange/loudness.h"
+#include "arrange/settings_mark.h"
 #include "mixer/mixer.h"
 #include "yoga/Yoga.h"
 #include "core/safe_text.h"
@@ -283,19 +284,6 @@ class TabStrip : public View {
   bool fX = false, fMoved = false;
   float fX0 = 0;
 };
-
-// the orbit logo of the page's transport (#bLogo): rings, a gold planet, a blue moon
-void drawLogo(SkCanvas* c, const SkRect& r) {
-  const float cx = r.centerX(), cy = r.centerY();
-  SkPaint ring = lineP(pageC(0xff6f86b8), 1.2f);
-  ring.setAntiAlias(true);
-  c->drawCircle(cx, cy, 11, ring);
-  ring.setColor(pageC(0xff4d5f86));
-  c->drawCircle(cx, cy, 7, ring);
-  c->drawCircle(cx, cy, 3.2f, fillP(pageC(0xffc8a24a)));
-  c->drawCircle(cx + 5.5f, cy + 9.4f, 2.3f, fillP(pageC(0xfff5c84c)));
-  c->drawCircle(cx - 10.8f, cy - 1.8f, 1.6f, fillP(pageC(0xff8fb4ff)));
-}
 
 const Icon& toolIcon(ArrangeScreen::Tool t) {
   using T = ArrangeScreen::Tool;
@@ -1037,13 +1025,15 @@ void ArrangeScreen::buildBottom() {
     return b;
   };
   // logo: a click opens Settings, a right-click the quick actions (as in the web app)
-  auto* logo = plain("", nullptr, 36, nullptr);
+  auto* logo = fMark = bar->add<SettingsMark>([this] { if (runCmd) runCmd("view.settings"); });
+  logo->style = WebButton::Plain;
+  logo->width(36);
+  logo->height(30);
   logo->tip = "Settings. Right-click: quick actions";
-  logo->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawLogo(c, b); };
-  logo->onClick = [this] { if (runCmd) runCmd("view.settings"); };
   logo->onRightClick = [this, logo] { logoMenu(logo); };
-  auto* ai = plain("", &kAxolotl, 34, [this] { if (runCmd) runCmd("help.assistant"); });
-  ai->ink = 0xff7c8190;
+  auto* ai = plain("", nullptr, 34, [this] { if (runCmd) runCmd("help.assistant"); });
+  // twice the size of the other icons, so it fills the button (Ilja, 22 Dec); its drawing sits a little low in its box
+  ai->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawIcon(c, kAxolotl, SkRect::MakeXYWH(b.centerX() - 16, b.centerY() - 17, 32, 32), calmC(pageC(0xff7c8190))); };
   ai->tip = "Axolotl, the assistant";
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocL->tip = "Loop start (left locator). Drag up or down: whole bars";

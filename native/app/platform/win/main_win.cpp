@@ -454,7 +454,8 @@ class WinWindow : public fn::Host {
     BOOL on = TRUE;
     return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) ? (on ? 0 : 1) : -1;
   }
-  void callLater(double seconds) override { SetTimer(hwnd, 2, (UINT)std::clamp(seconds * 1000, 10.0, 86400000.0), nullptr); }
+  UINT_PTR lastLater = 100;  // every call its own timer: a short one must not take the place of a long one
+  void callLater(double seconds) override { SetTimer(hwnd, ++lastLater, (UINT)std::clamp(seconds * 1000, 10.0, 86400000.0), nullptr); }
   double displayHz() override {
     if (!hwnd) return 60;
     MONITORINFOEXW mi = {};
@@ -712,7 +713,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
     case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); return 0;
     case WM_TIMER:
-      if (wp == 2) { KillTimer(h, 2); if (w->core) w->core->timeUp(); return 0; }
+      if (wp > 100) { KillTimer(h, wp); if (w->core) w->core->timeUp(); return 0; }
       if (w->inSizeMove && w->core->needsFrame(nowSec())) w->render();
       return 0;
     case WM_DPICHANGED: {
