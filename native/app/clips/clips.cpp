@@ -129,13 +129,13 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
       const bool playing = st && st->playing == sid, queued = st && st->queued == sid;
       SkColor col = clip->midi ? t.color : th.dis;
       roundRect(c, cr, 4, fillP(withAlpha(col, playing ? 0.95f : queued ? 0.6f : 0.42f)));
-      if (queued) roundRect(c, cr.makeInset(1, 1), 4, lineP(withAlpha(0xffffffff, 0.8f), 1.5f));
-      miniNotes(c, cr.makeInset(6, 14).makeOffset(0, 4), *clip, withAlpha(playing ? 0xff0b0c10 : 0xffffffff, 0.75f));
+      if (queued) roundRect(c, cr.makeInset(1, 1), 4, lineP(withAlpha(pageC(0xffffffff), 0.8f), 1.5f));
+      miniNotes(c, cr.makeInset(6, 14).makeOffset(0, 4), *clip, withAlpha(playing ? 0xff0b0c10 : pageC(0xffffffff), 0.75f));
       textAt(c, x, std::string(playing ? "■ " : "▶ ") + clipLabel(*clip), cr.left() + 6, cr.top() + 11, 10, playing ? 0xff0b0c10 : th.ink, false, true);
       if (!clip->midi) textAt(c, x, "audio", cr.right() - 34, cr.bottom() - 5, 9, th.mut);
       if (playing && beat >= st->since) {  // the loop's progress line
         double f = std::fmod(beat - st->since, clip->len) / clip->len;
-        c->drawRect(SkRect::MakeXYWH(cr.left() + 3 + (float)f * (cr.width() - 6), cr.top() + 14, 1.5f, cr.height() - 18), fillP(0xff0b0c10));
+        c->drawRect(SkRect::MakeXYWH(cr.left() + 3 + (float)f * (cr.width() - 6), cr.top() + 14, 1.5f, cr.height() - 18), fillP(pageC(0xff0b0c10)));
       }
     }
   }
@@ -391,10 +391,10 @@ void LoopDock::paint(SkCanvas* c, const Ctx& x) {
       if (!clip) { roundRect(c, r, 3, fillP(withAlpha(th.panel2, 0.6f))); continue; }
       const bool playing = st && st->playing == sid, queued = st && st->queued == sid;
       roundRect(c, r, 3, fillP(withAlpha(t.color, playing ? 0.95f : queued ? 0.6f : 0.4f)));
-      miniNotes(c, r.makeInset(3, 3), *clip, withAlpha(playing ? 0xff0b0c10 : 0xffffffff, 0.8f));
+      miniNotes(c, r.makeInset(3, 3), *clip, withAlpha(playing ? 0xff0b0c10 : pageC(0xffffffff), 0.8f));
       if (playing && beat >= st->since) {  // the sweeping line
         double f = std::fmod(beat - st->since, clip->len) / clip->len;
-        c->drawRect(SkRect::MakeXYWH(r.left() + (float)f * (r.width() - 1), r.top(), 1.5f, r.height()), fillP(0xff0b0c10));
+        c->drawRect(SkRect::MakeXYWH(r.left() + (float)f * (r.width() - 1), r.top(), 1.5f, r.height()), fillP(pageC(0xff0b0c10)));
       }
     }
   }

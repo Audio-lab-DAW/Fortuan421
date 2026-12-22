@@ -75,7 +75,7 @@ class StripsArea : public View {
     return true;
   }
   void paint(SkCanvas* c, const Ctx& x) override {
-    c->drawRect(bounds(), fillP(mix(x.th.panel, SK_ColorBLACK, 0.85f)));
+    c->drawRect(bounds(), fillP(mix(x.th.panel, deep(x.th), 0.85f)));
     song::Song* S = fP->song();
     const auto& st = fP->strips();
     if (!S || st.empty()) return;
@@ -379,9 +379,9 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   // body: a dark rounded card with the page's paper grain, the track's colour as a line along its top (the web Mixer)
   const SkRRect card = SkRRect::MakeRectXY(b, 6, 6);
   SkColor col = t ? t->color : th.accent;
-  c->drawRRect(card, fillP(mix(master() ? mix(th.strip, th.panel2, 0.6f) : th.strip, SK_ColorBLACK, 0.55f)));
+  c->drawRRect(card, fillP(mix(master() ? mix(th.strip, th.panel2, 0.6f) : th.strip, deep(th), 0.55f)));
   drawTexture(c, card, Texture::Paper, 0.16f);
-  c->drawRRect(card, strokeP(0xff0c0d10));
+  c->drawRRect(card, strokeP(pageC(0xff0c0d10)));
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(3, 0, b.right() - 3, 2.2f), 1, 1), fillP(master() ? withAlpha(th.ink, 0.5f) : col));
   // header: group fold chip, number in the track's colour, name
   float nx = fName.left();
@@ -408,8 +408,8 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   // inserts: a black well; the instrument as a chip in the track's colour, effects as small dark rows with a power dot,
   // "+ Add effect" in a dashed row
   if (!fFxArea.isEmpty()) {
-    c->drawRRect(SkRRect::MakeRectXY(fFxArea, 4, 4), fillP(kWellBlack));
-    c->drawRRect(SkRRect::MakeRectXY(fFxArea, 4, 4), strokeP(0xff1d1f25));
+    c->drawRRect(SkRRect::MakeRectXY(fFxArea, 4, 4), fillP(pageC(kWellBlack)));
+    c->drawRRect(SkRRect::MakeRectXY(fFxArea, 4, 4), strokeP(pageC(0xff1d1f25)));
     if (fInstRow) {
       SkRect r = wellRow(fFxArea, 0);
       c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(mix(col, SK_ColorBLACK, 0.72f)));
@@ -422,7 +422,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
     for (int i = 0; i < shown; ++i) {
       SkRect r = fxRect(i);
       bool on = fx[i].on;
-      c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(0xff23252c));
+      c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(pageC(0xff23252c)));
       c->drawCircle(r.left() + 6, r.centerY(), 2.6f, fillP(on ? th.ok : th.dis));
       drawTxt(c, x, fxShortName(fx[i].type), r.left() + 12, r.centerY() + 3.6f, 10, on ? th.ink : th.mut, r.width() - 13);
     }
@@ -441,7 +441,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   }
   // sends: return name, level bar, pre/post switch
   if (fSendRows) {
-    c->drawRRect(SkRRect::MakeRectXY(fSendArea, 4, 4), fillP(kWellBlack));
+    c->drawRRect(SkRRect::MakeRectXY(fSendArea, 4, 4), fillP(pageC(kWellBlack)));
     std::vector<int> rets = returnsFor(S, fTrack);
     for (int i = 0; i < fSendRows && i < (int)rets.size(); ++i) {
       const song::Track& R = S->tracks[rets[i]];
@@ -451,22 +451,22 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
       float lw = std::min(26.f, r.width() * 0.32f);
       drawTxt(c, x, R.name, r.left() + 2, r.centerY() + 3.5f, 9, th.lab, lw);
       SkRect bar = SkRect::MakeLTRB(r.left() + lw + 4, r.centerY() - 2.5f, r.right() - 16, r.centerY() + 2.5f);
-      c->drawRRect(SkRRect::MakeRectXY(bar, 2, 2), fillP(mix(th.line, SK_ColorBLACK, 0.5f)));
+      c->drawRRect(SkRRect::MakeRectXY(bar, 2, 2), fillP(mix(th.line, deep(th), 0.5f)));
       SkRect fill = bar;
       fill.fRight = bar.left() + bar.width() * (float)std::clamp(lv, 0.0, 1.0);
       if (fill.width() > 0.5f) c->drawRRect(SkRRect::MakeRectXY(fill, 2, 2), fillP(R.color));
       SkRect pr = SkRect::MakeLTRB(r.right() - 13, r.top() + 2, r.right() - 1, r.bottom() - 2);
-      c->drawRRect(SkRRect::MakeRectXY(pr, 2, 2), fillP(pre ? th.onTop : mix(th.line, SK_ColorBLACK, 0.3f)));
+      c->drawRRect(SkRRect::MakeRectXY(pr, 2, 2), fillP(pre ? th.onTop : mix(th.line, deep(th), 0.3f)));
       drawTxt(c, x, "P", pr.centerX(), pr.centerY() + 3, 8, pre ? th.onAccent : th.mut, 99, true, false, true);
     }
   }
   // output: a drop-down with the target's colour dot
   if (!fOut.isEmpty()) {
     SkRRect rr = SkRRect::MakeRectXY(fOut, 4, 4);
-    c->drawRRect(rr, fillP(0xff1e2026));
-    c->drawRRect(rr, strokeP(0xff0d0e12));
+    c->drawRRect(rr, fillP(pageC(0xff1e2026)));
+    c->drawRRect(rr, strokeP(pageC(0xff0d0e12)));
     std::string to = "Master";
-    SkColor dot = 0xffd8dae0;
+    SkColor dot = pageC(0xffd8dae0);
     int ti = -1;
     if (t && !t->out.empty() && t->out != "master") ti = S->trackIndex(t->out);
     else if (t && t->out.empty() && !t->grp.empty()) ti = S->trackIndex(t->grp);
@@ -476,7 +476,7 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
     tri(c, fOut.right() - 7, fOut.centerY(), 3, true, th.mut);
   }
   // the picture (stereo dots or a scrolling wave / field / spectrogram, child views)
-  if (!fPic.isEmpty()) c->drawRRect(SkRRect::MakeRectXY(fPic, 3, 3), fillP(kWellBlack));
+  if (!fPic.isEmpty()) c->drawRRect(SkRRect::MakeRectXY(fPic, 3, 3), fillP(pageC(kWellBlack)));
   if (!fLoud.isEmpty()) {  // the Master: LUFS (short term) left, true peak right; red near 0 dBTP
     char a[32], tp[32];
     if (fLufsS <= -69) std::snprintf(a, sizeof a, "- LUFS");
@@ -507,12 +507,12 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
 faderPart:
   {
     if (fP->opts.meters) {
-      c->drawRRect(SkRRect::MakeRectXY(fFader, 3, 3), fillP(kWellBlack));
+      c->drawRRect(SkRRect::MakeRectXY(fFader, 3, 3), fillP(th.light ? th.display : pageC(kWellBlack)));
     } else {
       // the fader's well (levels inside, behind the cap) and its dB scale
       const SkRect rail = fFader;
-      c->drawRRect(SkRRect::MakeRectXY(rail, 2, 2), fillP(kWellBlack));
-      c->drawRRect(SkRRect::MakeRectXY(rail, 2, 2), strokeP(0xff1d1f25));
+      c->drawRRect(SkRRect::MakeRectXY(rail, 2, 2), fillP(th.light ? th.display : pageC(kWellBlack)));
+      c->drawRRect(SkRRect::MakeRectXY(rail, 2, 2), strokeP(pageC(0xff1d1f25)));
       float y0 = rail.bottom() - faderPos(1.0) * rail.height();
       c->drawLine(rail.left() + 1, y0, rail.right() - 1, y0, strokeP(withAlpha(th.ink, 0.35f), 1));
       struct Tick { double db; const char* t; };
@@ -530,7 +530,7 @@ faderPart:
     if (!fValue.isEmpty())  // Level meters view: the level
       drawTxt(c, x, dbText(std::max(fL, fR)), fValue.centerX(), fValue.top() + 11, 10, th.lab, fValue.width(), true, true);
     // pan box
-    if (!fPan.isEmpty()) c->drawRRect(SkRRect::MakeRectXY(fPan, 3, 3), fillP(kWellBlack));
+    if (!fPan.isEmpty()) c->drawRRect(SkRRect::MakeRectXY(fPan, 3, 3), fillP(pageC(kWellBlack)));
     // M / S
     if (t && !fMute.isEmpty()) {
       flatBtn(c, x, fMute, "M", t->mute, th.warn, SK_ColorBLACK);
@@ -551,7 +551,7 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
   if (!fP->opts.meters) {
     SkRect cap = capRect();
     float yy = cap.centerY();
-    SkColor ink = fDrag == Fader ? th.accent : 0xfff1f2f5;
+    SkColor ink = fDrag == Fader || th.light ? th.accent : pageC(0xfff1f2f5);
     c->drawRRect(SkRRect::MakeRectXY(cap, 1, 1), fillP(ink));
     SkPath tri;
     tri.moveTo(cap.right() - 1, yy);
@@ -569,7 +569,7 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
     const song::Track* t = trk();
     double pan = fLivePan > -2 ? fLivePan : t ? t->pan : 0;
     float cx = fPan.centerX() + (float)pan * (fPan.width() / 2 - 4);
-    c->drawLine(cx, fPan.top() + 3, cx, fPan.bottom() - 3, strokeP(fDrag == Pan ? th.accent : 0xffeef0f4, 2));
+    c->drawLine(cx, fPan.top() + 3, cx, fPan.bottom() - 3, strokeP(fDrag == Pan ? th.accent : pageC(0xffeef0f4), 2));
     if (fDrag == Pan) {
       char b[16];
       int pv = (int)std::lround(pan * 50);
@@ -1057,7 +1057,7 @@ void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(SkRect::MakeLTRB(0, 0, b.right(), 1), fillP(th.line));
   // the bottom border: a lit edge with a handle in the middle
   SkRect g = resizeGrip();
-  c->drawRect(g, fillP(mix(th.panel2, SK_ColorBLACK, 0.8f)));
+  c->drawRect(g, fillP(mix(th.panel2, deep(th), 0.8f)));
   c->drawRect(SkRect::MakeLTRB(0, g.bottom() - 1, b.right(), g.bottom()), fillP(fResizing ? th.accent : th.line));
   SkRect h = SkRect::MakeXYWH(b.centerX() - 22, g.centerY() - 1.5f, 44, 3);
   c->drawRRect(SkRRect::MakeRectXY(h, 1.5f, 1.5f), fillP(fResizing ? th.accent : th.mut));

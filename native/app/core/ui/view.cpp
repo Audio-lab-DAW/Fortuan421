@@ -196,6 +196,7 @@ static void themeWalk(View* v) {
 void Window::setTheme(const std::string& id) {
   float z = fTheme.zoom;
   fTheme = Theme::load(id);
+  setPageTheme(fTheme);
   fTheme.zoom = z;
   if (fRoot) themeWalk(fRoot.get());
   for (auto& l : fLayers) themeWalk(l.v.get());

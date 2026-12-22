@@ -363,6 +363,7 @@ class ArrTimeline : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void playheadTo(double beat);   // invalidates the old and new strip only
   void dropPictures() { fPics.clear(); }
+  void themeChanged() override { dropPictures(); }
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
@@ -476,6 +477,7 @@ class ArrOverview : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void drop() { fPic.reset(); }
+  void themeChanged() override { drop(); }
   void playheadTo(double beat);
 
  private:

@@ -288,14 +288,15 @@ void drawWell(SkCanvas* c, const Theme& th, const SkRRect& rr, SkColor fillC) {
   c->clipRRect(rr, true);
   // crisp dark top wall + short soft cast shadow
   SkPoint pts[2] = {{0, r.top()}, {0, r.top() + 7}};
-  SkColor cs[3] = {SkColorSetARGB(150, 0, 0, 0), SkColorSetARGB(40, 0, 0, 0), SK_ColorTRANSPARENT};
+  const bool paper = th.light && SkColorGetG(fillC) > 128;  // a light well: softer walls
+  SkColor cs[3] = {SkColorSetARGB(paper ? 45 : 150, 0, 0, 0), SkColorSetARGB(paper ? 14 : 40, 0, 0, 0), SK_ColorTRANSPARENT};
   float pos[3] = {0, 0.25f, 1};
   SkPaint sh;
   sh.setShader(SkGradientShader::MakeLinear(pts, cs, pos, 3, SkTileMode::kClamp));
   c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 7), sh);
   // side walls, faint
   SkPoint ps[2] = {{r.left(), 0}, {r.left() + 4, 0}};
-  SkColor ss[2] = {SkColorSetARGB(60, 0, 0, 0), SK_ColorTRANSPARENT};
+  SkColor ss[2] = {SkColorSetARGB(paper ? 18 : 60, 0, 0, 0), SK_ColorTRANSPARENT};
   sh.setShader(SkGradientShader::MakeLinear(ps, ss, nullptr, 2, SkTileMode::kClamp));
   c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.left() + 4, r.bottom()), sh);
   SkPoint pr[2] = {{r.right(), 0}, {r.right() - 4, 0}};
@@ -886,7 +887,7 @@ SkColor DialRow::colorOf(const Dial* d) const {
 void DialRow::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const SkRRect rr = SkRRect::MakeRectXY(b, 6, 6);
-  drawWell(c, x.th, rr, x.th.light ? mix(x.th.display, SK_ColorWHITE, 0.6f) : mix(x.th.display, SK_ColorBLACK, 0.35f));
+  drawWell(c, x.th, rr, x.th.light ? pageC(0xff0b0c10) : mix(x.th.display, SK_ColorBLACK, 0.35f));
   c->save();
   c->clipRRect(rr, true);
   drawTexture(c, rr, Texture::Grain, 0.3f);  // the picture under the glass

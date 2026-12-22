@@ -44,6 +44,45 @@ static SkColor hex(const std::map<std::string, std::string>& m, const char* k, S
   return 0xff000000 | (SkColor)std::strtoul(it->second.c_str() + 1, nullptr, 16);
 }
 
+// the theme's greys, by how light the page's grey is (Orbit night's own tokens sit at these places)
+struct Stop { float l; SkColor c; };
+struct Ramp { bool on = false, light = false; SkColor accent = 0; Stop stop[11]; };
+static Ramp gRamp;
+static float lum(SkColor c) { return (0.299f * SkColorGetR(c) + 0.587f * SkColorGetG(c) + 0.114f * SkColorGetB(c)) / 255; }
+
+static Ramp rampOf(const Theme& t) {
+  Ramp r;
+  r.on = t.id != "orbit";
+  r.light = t.light;
+  r.accent = t.accent;
+  const SkColor well = t.light ? mix(t.bg, t.line, 0.6f) : t.display;  // a light theme's display colour is dark: wells are not
+  const SkColor top = t.light ? mix(t.ink, SK_ColorBLACK, 0.7f) : mix(t.ink, SK_ColorWHITE, 0.4f);
+  const Stop s[] = {{0, well}, {0.045f, well}, {0.07f, t.bg}, {0.098f, t.chrome}, {0.153f, t.strip}, {0.26f, t.line},
+                                       {0.49f, t.dis}, {0.625f, t.mut}, {0.735f, t.lab}, {0.925f, t.ink}, {1, top}};
+  for (int i = 0; i < 11; ++i) r.stop[i] = s[i];
+  return r;
+}
+
+static SkColor map(const Ramp& r, SkColor c) {
+  if (!r.on) return c;
+  const int R = SkColorGetR(c), G = SkColorGetG(c), B = SkColorGetB(c), chroma = std::max({R, G, B}) - std::min({R, G, B});
+  const float l = lum(c);
+  SkColor o = c;
+  if (chroma <= 50) {
+    int i = 1;
+    while (i < 10 && r.stop[i].l < l) ++i;
+    const auto &a = r.stop[i - 1], &z = r.stop[i];
+    o = mix(z.c, a.c, std::clamp((l - a.l) / (z.l - a.l), 0.f, 1.f));
+  } else if (B > R + 90 && B > G + 50) {
+    o = r.accent;
+  } else if (r.light && l > 0.5f) {
+    o = mix(c, SK_ColorBLACK, 0.55f);  // pastel inks are unreadable on paper
+  }
+  return SkColorSetA(o, SkColorGetA(c));
+}
+void setPageTheme(const Theme& t) { gRamp = rampOf(t); }
+SkColor pageC(SkColor c) { return map(gRamp, c); }
+
 std::vector<std::string> Theme::ids() {
   static const char* order[] = {"rutherford", "orbit", "chart", "space", "chalk", "blueprint", "cutaway", "patent",
                                 "patent-dark", "blueprint-light"};
@@ -96,6 +135,10 @@ Theme Theme::load(const std::string& want) {
     t.btnBotHi = mix(0xffffffff, t.panel2, 0.5f);
     t.btnEdge = mix(t.ink, t.panel, 0.35f);
     t.btnInk = t.ink;
+  }
+  if (!t.light && t.id != "orbit") {  // dark themes: the page's button greys in the theme's own greys
+    const Ramp r = rampOf(t);
+    for (SkColor* k : {&t.btnTop, &t.btnBot, &t.btnTopHi, &t.btnBotHi, &t.btnEdge, &t.btnInk}) *k = map(r, *k);
   }
   if (t.id != "orbit") {  // Orbit night keeps the page's literal blue (--blu1/--blu2); other themes take their accent
     t.onTop = mix(0xffffffff, t.accentFill, 0.12f);

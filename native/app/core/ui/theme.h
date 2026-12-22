@@ -36,4 +36,12 @@ struct Theme {
 SkColor mix(SkColor a, SkColor b, float t);   // t = share of a
 SkColor withAlpha(SkColor c, float a);
 
+// The bars draw in colours taken from the page, which was made for Orbit night. pageC() is that colour in the theme in use:
+// greys keep their step between surface and text, the page's blue becomes the accent, alpha stays. Orbit night: unchanged.
+// Call it while painting, never for a stored colour. Lamps with their own ink on them (M, S, record) stay as they are.
+// what a sunk-in surface is mixed towards: black, on light themes a light grey of the theme
+inline SkColor deep(const Theme& t) { return t.light ? mix(t.line, SK_ColorWHITE, 0.35f) : SK_ColorBLACK; }
+SkColor pageC(SkColor c);
+void setPageTheme(const Theme& t);  // Window::setTheme calls it
+
 }  // namespace fn::ui

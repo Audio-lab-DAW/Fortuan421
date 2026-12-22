@@ -87,8 +87,8 @@ void picIcon(SkCanvas* c, Ic ic, float cx, float cy, SkColor ink) {
     case Ic::Magnet:
       p.moveTo(P(3, 2)); p.lineTo(P(3, 7.5f)); p.cubicTo(P(3, 13), P(11, 13), P(11, 7.5f)); p.lineTo(P(11, 2));
       { SkPaint q = picStroke(ink, 2.6f); q.setStrokeCap(SkPaint::kButt_Cap); c->drawPath(p, q); }
-      c->drawRect(SkRect::MakeXYWH(L + 1.7f, T + 1.5f, 2.6f, 2), fillP(0xffffd35a));
-      c->drawRect(SkRect::MakeXYWH(L + 9.7f, T + 1.5f, 2.6f, 2), fillP(0xffffd35a));
+      c->drawRect(SkRect::MakeXYWH(L + 1.7f, T + 1.5f, 2.6f, 2), fillP(pageC(0xffffd35a)));
+      c->drawRect(SkRect::MakeXYWH(L + 9.7f, T + 1.5f, 2.6f, 2), fillP(pageC(0xffffd35a)));
       break;
     case Ic::Lock:
       c->drawRoundRect(SkRect::MakeXYWH(L + 2.5f, T + 6, 9, 7), 1.5f, 1.5f, s);
@@ -293,7 +293,7 @@ void PrCanvas::drawClipTop(SkCanvas* c, const Ctx& x) {
   const SkColor col = fR->color;
   // the clip's name strip (the arrangement's light strip of the open clip): name left, "N notes · B bars" right
   const SkRect strip = SkRect::MakeLTRB(KEYW, 0, W, RUL0);
-  c->drawRect(strip, fillP(mix(col, 0xffffffff, 0.45f)));
+  c->drawRect(strip, fillP(mix(col, pageC(0xffffffff), 0.45f)));
   std::string name = "Clip";
   if (song::Song* S = fR->screen()->song()) {
     int ti, ci;
@@ -303,22 +303,22 @@ void PrCanvas::drawClipTop(SkCanvas* c, const Ctx& x) {
   const float iw = textW(x, info, 9.5f);
   c->save();
   c->clipRect(strip);
-  textAt(c, x, name, KEYW + 5, RUL0 - 5, 11, 0xff0b0c10, false, true);
-  if (W - KEYW > iw + textW(x, name, 11) + 24) textAt(c, x, info, W - iw - 7, RUL0 - 5, 9.5f, withAlpha(0xff0b0c10, 0.6f));
+  textAt(c, x, name, KEYW + 5, RUL0 - 5, 11, pageC(0xff0b0c10), false, true);
+  if (W - KEYW > iw + textW(x, name, 11) + 24) textAt(c, x, info, W - iw - 7, RUL0 - 5, 9.5f, withAlpha(pageC(0xff0b0c10), 0.6f));
   c->restore();
   // the bar ruler, counted from the clip's start; the chord lane's names in amber
   const SkRect rul = SkRect::MakeLTRB(KEYW, RUL0, W, RUL);
-  c->drawRect(rul, fillP(0xff12141b));
+  c->drawRect(rul, fillP(pageC(0xff12141b)));
   const double b0 = beatAt(KEYW), b1 = beatAt(W);
   double step = 4;
   while (step * ppb < 36) step *= 2;
-  SkPaint tick = lineP(withAlpha(0xffffffff, 0.16f));
+  SkPaint tick = lineP(withAlpha(pageC(0xffffffff), 0.16f));
   for (double g = std::floor((b0 - fR->clipOff) / step) * step; g + fR->clipOff <= b1; g += step) {
     if (g < -1e-6) continue;
     const float gx = std::floor(xOf(g + fR->clipOff)) + 0.5f;
     if (gx < KEYW) continue;
     c->drawLine(gx, RUL0, gx, RUL, tick);
-    textAt(c, x, std::to_string((int)std::floor(g / 4 + 1e-6) + 1), gx + 4, RUL - 4, 10, 0xffb9c0d0);
+    textAt(c, x, std::to_string((int)std::floor(g / 4 + 1e-6) + 1), gx + 4, RUL - 4, 10, pageC(0xffb9c0d0));
   }
   const double off = fR->songOff();
   chordsDrawn = 0;
@@ -341,7 +341,7 @@ void PrCanvas::drawClipKeys(SkCanvas* c, const Ctx& x, float gb) {
   constexpr float PW = 16;  // the little piano at the left edge; the names sit to its right
   c->save();
   c->clipRect(SkRect::MakeLTRB(0, RUL, KEYW, gb));
-  c->drawRect(SkRect::MakeLTRB(0, RUL, KEYW, gb), fillP(0xff15171e));
+  c->drawRect(SkRect::MakeLTRB(0, RUL, KEYW, gb), fillP(pageC(0xff15171e)));
   int pTop = pitchAt(RUL), pBot = pitchAt(gb - 1);
   if (pBot > pTop) std::swap(pBot, pTop);
   std::vector<int> held = fR->heldPitches();
@@ -351,11 +351,11 @@ void PrCanvas::drawClipKeys(SkCanvas* c, const Ctx& x, float gb) {
     if (y + rowH < RUL || y > gb) continue;
     const bool blk = blackKey(p), down = p == pressedKey || std::find(held.begin(), held.end(), p) != held.end();
     c->drawRect(SkRect::MakeLTRB(0, y, PW, y + rowH), fillP(down ? x.th.accent : blk ? 0xff17181d : 0xffe9ebf1));
-    c->drawLine(0, y + rowH - 0.5f, PW, y + rowH - 0.5f, lineP(0xff7d808c, 0.5f));
+    c->drawLine(0, y + rowH - 0.5f, PW, y + rowH - 0.5f, lineP(pageC(0xff7d808c), 0.5f));
     if (rowH >= 8.5f) {
       const std::string nm = pr::noteName(p);
       const bool isRoot = keyed && ((p - fR->root) % 12 + 12) % 12 == 0;
-      SkColor ink = isRoot ? 0xff5a9bff : blk ? 0xff8d93a3 : 0xffc9ced9;
+      SkColor ink = isRoot ? pageC(0xff5a9bff) : blk ? pageC(0xff8d93a3) : pageC(0xffc9ced9);
       if (keyed && !pr::inScale(p, fR->root, mask)) ink = withAlpha(ink, 0.45f);
       const float fs = std::min(10.f, rowH - 1.5f);
       textAt(c, x, nm, KEYW - 5 - textW(x, nm, fs), y + rowH / 2 + fs * 0.36f, fs, ink, false, isRoot);
@@ -364,19 +364,19 @@ void PrCanvas::drawClipKeys(SkCanvas* c, const Ctx& x, float gb) {
   c->restore();
   // Fold over the keys (where the ruler is), Velocity under them
   const SkRect fb = SkRect::MakeLTRB(0, 0, KEYW, RUL);
-  c->drawRect(fb, fillP(0xff15171e));
-  if (fR->fold) c->drawRoundRect(fb.makeInset(4, 7), 6, 6, fillP(0x29ffd35a));
+  c->drawRect(fb, fillP(pageC(0xff15171e)));
+  if (fR->fold) c->drawRoundRect(fb.makeInset(4, 7), 6, 6, fillP(pageC(0x29ffd35a)));
   const char* fl = "Fold";
-  textAt(c, x, fl, (KEYW - textW(x, fl, 10)) / 2, RUL / 2 + 4, 10, fR->fold ? kOnInk : 0xffaab1c0, false, true);
+  textAt(c, x, fl, (KEYW - textW(x, fl, 10)) / 2, RUL / 2 + 4, 10, fR->fold ? pageC(kOnInk) : pageC(0xffaab1c0), false, true);
   const float vy = fR->velLane ? gb : gb - 16;
-  c->drawRect(SkRect::MakeLTRB(0, vy, KEYW, vy + 16), fillP(0xff15171e));
+  c->drawRect(SkRect::MakeLTRB(0, vy, KEYW, vy + 16), fillP(pageC(0xff15171e)));
   SkPath chev;
   const float cx = 7, cy = vy + 8;
   if (fR->velLane) { chev.moveTo(cx - 3, cy - 1.5f); chev.lineTo(cx, cy + 1.5f); chev.lineTo(cx + 3, cy - 1.5f); }
   else { chev.moveTo(cx - 3, cy + 1.5f); chev.lineTo(cx, cy - 1.5f); chev.lineTo(cx + 3, cy + 1.5f); }
-  c->drawPath(chev, picStroke(0xffaab1c0, 1.2f));
-  textAt(c, x, "Velocity", 12, vy + 11.5f, 9, fR->velLane ? 0xffcfd6e6 : 0xffaab1c0, false, true);
-  c->drawLine(KEYW - 0.5f, 0, KEYW - 0.5f, bounds().height(), lineP(withAlpha(0xffffffff, 0.08f)));
+  c->drawPath(chev, picStroke(pageC(0xffaab1c0), 1.2f));
+  textAt(c, x, "Velocity", 12, vy + 11.5f, 9, fR->velLane ? pageC(0xffcfd6e6) : pageC(0xffaab1c0), false, true);
+  c->drawLine(KEYW - 0.5f, 0, KEYW - 0.5f, bounds().height(), lineP(withAlpha(pageC(0xffffffff), 0.08f)));
 }
 
 }  // namespace fn::ui

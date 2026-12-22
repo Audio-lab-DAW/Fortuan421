@@ -82,7 +82,7 @@ class AutoGraph : public View {
       c->drawPath(path, ln);
       for (size_t i = 0; i < p.size(); ++i) {
         if (p[i].b < span0() - 1e-9 || p[i].b > span1() + 1e-9) continue;
-        c->drawCircle(xOf(p[i].b), yOf(p[i].v), (int)i == fDot ? 4.5f : 3.5f, fillP((int)i == fDot ? 0xffffffff : th.accent));
+        c->drawCircle(xOf(p[i].b), yOf(p[i].v), (int)i == fDot ? 4.5f : 3.5f, fillP((int)i == fDot ? pageC(0xffffffff) : th.accent));
       }
     } else {
       textAt(c, x, "Click to add dots, or pick a shape below", 16, r.centerY() + 4, 11, th.mut);
