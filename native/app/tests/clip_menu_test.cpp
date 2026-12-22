@@ -271,13 +271,13 @@ void testMenus(Rig& R) {
   if (R.app->ui().layers().empty()) { check(false, "a right-click on the clip opens its menu"); return; }
   sameList(labels(R.app->ui().layers().back()), {"Notes · MIDI clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Open in piano roll", "Make step sequencer clip",
     "Chords from this clip → chord lane", "Duplicate as linked copy", "Link with its 1 copy", "Quantize notes (1/16)", "Transpose +1 octave", "Transpose −1 octave", "Bounce to audio",
-    "Export as MIDI file…", "Pitch bend range: 2 semitones", "Copy", "Copy to Live", "Cut", "Paste at playhead", "Automation editor…", "Show envelope"}, "the MIDI clip's menu has every old entry in the old order");
+    "Export as MIDI file…", "Pitch bend range: 2 semitones", "Copy", "Copy to the Clips view", "Cut", "Paste at playhead", "Automation editor…", "Show envelope"}, "the MIDI clip's menu has every old entry in the old order");
   R.shot("menu_midi");
   R.A->select({"c1"}, false);
   R.menu("c1");
   sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Chords from this clip → chord lane", "Duplicate as linked copy",
     "Warp", "Warp markers and quantize", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce in place", "Pitch on the clip", "Normalize", "Reverse",
-    "Remove fades", "Crossfade with next clip", "Crossfade (linear)", "Glue 2 clips into one", "Reset clip gain", "Copy", "Copy to Live", "Cut", "Paste at playhead", "Automation editor…", "Show envelope"},
+    "Remove fades", "Crossfade with next clip", "Crossfade (linear)", "Glue 2 clips into one", "Reset clip gain", "Copy", "Copy to the Clips view", "Cut", "Paste at playhead", "Automation editor…", "Show envelope"},
     "the audio clip's menu has every old entry in the old order");
   R.shot("menu_audio");
   auto open = [&](const char* list, const char* pic) {
@@ -478,6 +478,7 @@ void testAudio(Rig& R) {
   R.wait();
   R.settle();
   check(S->tracks.size() == 4 && S->tracks[1].kind == "audio" && S->tracks[1].clips.size() == 1 && R.clip("c1")->mute, "Bounce in place: new audio on a track right below, the original muted");
+  check(R.find(R.app->ui().root(), S->tracks[1].clips[0].name + " on " + S->tracks[1].name) != nullptr, "and the dock below shows the new clip");
   if (gEngine && S->tracks.size() == 4) {
     const double p = peak(S, S->tracks[1].clips[0].buf), q = peak(S, "b1");
     check(std::fabs(p / q - 1) < .05, "and it sounds as loud as the recording (" + std::to_string(p / q) + ")");
@@ -532,8 +533,8 @@ void testShared(Rig& R) {
   check(S->tracks[1].clips.size() == 3, "Copy, then Paste at playhead");
   R.run("c2", "Cut");
   check(!R.clip("c2"), "Cut");
-  R.run("c1", "Copy to Live");
-  check(R.clip("c1") && fm::json::toText(S->value()).find("\"ses\"") != std::string::npos, "Copy to Live: the clip stays, a copy is in Live");
+  R.run("c1", "Copy to the Clips view");
+  check(R.clip("c1") && fm::json::toText(S->value()).find("\"ses\"") != std::string::npos, "Copy to the Clips view: the clip stays, a copy is in a slot");
   R.run("c1", "Rename");
   R.settle();
   R.shot("rename");
