@@ -246,7 +246,9 @@ class Engine {
   // `to` plus `tail` seconds. Playback stops first. done(ok, the engine's answer as JSON text) comes from poll().
   // autoList: the automation and modulators it plays (Song::autoListJson); "" = the ones that play now
   // background: a picture made while the song stands; refused while it plays, and cancelled by play, a reload or an export
-  struct BounceJob { std::string scene, out, autoList; double from = 0, to = 0, tail = 0, rate = 48000; bool background = false; long long seed = -1; };  // seed: Song::exportSeed(), -1 = other random numbers every time
+  // more: other stems of the same stretch, rendered side by side with this one (each on a core of its own)
+  struct BounceMore { std::string scene, out, autoList; };
+  struct BounceJob { std::string scene, out, autoList; std::vector<BounceMore> more; double from = 0, to = 0, tail = 0, rate = 48000; bool background = false; long long seed = -1; };  // seed: Song::exportSeed(), -1 = other random numbers every time
   // task W1-E (Mix check): what a measuring pass writes instead of a sound (`measure` in place of `out`): every track's level,
   // loudness and spectrum (dsp/al_mixmeasure.h). It is a render that steps aside: it does not start while something plays
   // (the answer has "busy") and gives up ("cancelled") as soon as somebody plays, records, exports or changes the song.

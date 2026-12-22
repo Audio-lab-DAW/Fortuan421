@@ -210,7 +210,8 @@ class SimEngine : public Engine {
     if (j.background && fPlaying) { fLater.push_back([=] { done(false, "\"ok\":false,\"playing\":true"); }); return; }
     fPlaying = false;
     const double secs = (fMap.on() ? fMap.span(j.from, j.to) : (j.to - j.from) * 60.0 / fBpm) + j.tail;
-    const bool ok = j.to > j.from && toneWav(j.out, secs, j.rate);
+    bool ok = j.to > j.from && toneWav(j.out, secs, j.rate);
+    for (auto& x : j.more) ok = ok && toneWav(x.out, secs, j.rate);
     ++bounces;
     fLater.push_back([=] { done(ok, ok ? "\"ok\":true,\"engine\":\"test clock\"" : "\"ok\":false,\"error\":\"cannot write\""); });
   }

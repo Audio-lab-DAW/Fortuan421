@@ -1007,19 +1007,44 @@ struct BusGraph {
         }
     }
 
+    // an export: the nodes nobody can hear are not rendered (a stem's scene holds the whole song with the other tracks at volume 0).
+    // moves[i] = 1: something moves node i's volume; ties: {a, b} = b also needs a (a modulator that listens to it)
+    std::vector<uint8_t> unheard;
+    void skipUnheard(const std::vector<uint8_t>& moves, const std::vector<std::pair<int, int>>& ties) {
+        const size_t N = nodes.size(); std::vector<uint8_t> need(N, 0);
+        auto loud = [&](int k) { return nodes[(size_t)k].vol != 0 || moves[(size_t)k]; };
+        auto hear = [&](const std::vector<BusConn>& in) { for (auto& c : in) if (c.pre || c.aux >= 0 || loud(c.from)) need[(size_t)c.from] = 1; };
+        hear(masterIn);
+        for (bool more = true; more;) {
+            const std::vector<uint8_t> was = need;
+            for (size_t i = 0; i < N; i++) if (need[i]) {
+                BusNode& n = nodes[i]; hear(n.in);
+                for (auto& k : n.keys) if (n.keyPre(k.first) || loud(k.second)) need[(size_t)k.second] = 1;
+                for (auto& k : n.kinSlots) need[(size_t)k.second] = 1;
+            }
+            for (size_t i = 0; i < N; i++) for (auto& f : nodes[i].fol) if (need[(size_t)(f - nodes.data())]) need[i] = 1;   // its notes play another track's instrument
+            for (auto& t : ties) if (t.first >= 0 && t.second >= 0 && need[(size_t)t.second]) need[(size_t)t.first] = 1;
+            more = was != need;
+        }
+        unheard.assign(N, 0); size_t k = 0;
+        for (size_t i = 0; i < N; i++) if (!need[i]) { unheard[i] = 1; k++; std::fill(nodes[i].oL.begin(), nodes[i].oL.end(), 0.f); std::fill(nodes[i].oR.begin(), nodes[i].oR.end(), 0.f); }
+        if (!k) unheard.clear();
+    }
+
     // one quantum (quantum frames) at the absolute frame pos, into outL/outR (task NB: the live engine calls this
     // at any position; render() below calls it from 0, giving exactly the same bits as before)
     // pool (an export): the nodes on up to `threads` threads, the same bits
     void renderQuantum(size_t pos, float* outL, float* outR, NodePool* pool = nullptr, int threads = 1) {
         const int Q = quantum;
         if (poolFits(pool, threads)) {
-            PoolJob j{this, pos, true, monIn}; pool->run(jobs, nullptr, poolRun, &j, threads);
+            PoolJob j{this, pos, true, monIn}; pool->run(jobs, unheard.empty() ? nullptr : unheard.data(), poolRun, &j, threads);
             ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);
             mixMaster(Q, ownL.data(), ownR.data(), outL, outR); return;
         }
         float* w[8] = {wL.data(), wR.data(), wtL.data(), wtR.data(), wvL.data(), wvR.data(), wsL.data(), wsR.data()};
         ctx.currentFrame = (double)pos; RenderContext::rolling() = !liveOnly; tempoHere(pos);   // task NB tempo
-        if (pool) for (int ni : topo) timedNode(ni, pos, w, monIn, true); else   // still measured: it may get dearer
+        if (!unheard.empty()) { for (int ni : topo) if (!unheard[(size_t)ni]) timedNode(ni, pos, w, monIn, true); }
+        else if (pool) for (int ni : topo) timedNode(ni, pos, w, monIn, true); else   // still measured: it may get dearer
         for (int ni : topo) liveNode(ni, pos, w, ownL.data(), ownR.data(), monIn);
         mixMaster(Q, ownL.data(), ownR.data(), outL, outR);
     }
