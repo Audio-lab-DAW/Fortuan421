@@ -12,6 +12,7 @@
 #include "bench/b1.h"
 #include "pianoroll/piano_roll.h"
 #include "clipfx/install.h"
+#include "devices/catalog.h"
 #include "cmds/more_commands.h"
 #include "rest/rest.h"
 #include "lessons/lessons.h"
@@ -122,9 +123,15 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->trackKey = [this](int t, const char* k, fm::Value v) {
     song::Song* s = fArr->song();
     if (!s || t < 0 || t >= (int)s->tracks.size()) return;
-    s->label(std::string(k) == "trim" ? "Track gain" : std::string(k) == "width" ? "Track width" : "Track phase");
+    s->label(std::string(k) == "trim" ? "Track gain" : std::string(k) == "width" ? "Track width" : std::string(k) == "bmono" ? "Bass mono" : "Track phase");
     s->setMixValue(t, k, std::move(v));
     fArr->edited(true);
+  };
+  fDevices->trackAB = [this](int t, char act) {
+    song::Song* s = fArr->song();
+    if (!s || !s->fxAB(t, act)) return;
+    if (act == 'c') fUi.notify("Devices copied to the other version", 1);
+    fArr->edited(act != 'c');
   };
   fDevices->toggleTrack = [this](int t, const char* k) {
     fArr->toggleTrack(t, k);
@@ -193,6 +200,20 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 13: VST3 plug-ins through the engine; safe mode (after a crash) keeps every plug-in out
   fPlug = std::make_unique<plug::PluginHost>(fArr->engine(), startup ? host.settingsDir() : std::string());
   fPlug->setSafeMode(fFrame->safeMode());
+  fFrame->fillAbout = [this](frame::AboutInfo& a) {
+    if (a.build.empty()) {  // "Dec 22 2026" -> "22 December 2026"
+      static const char* full[12] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+      const std::string d = __DATE__;
+      for (const char* m : full)
+        if (d.compare(0, 3, m, 3) == 0) a.build = std::to_string(std::atoi(d.c_str() + 4)) + " " + m + " " + d.substr(7);
+    }
+    const double sr = fFrame->prefs.text("audio.sampleRate") == "auto" ? 0 : std::atof(fFrame->prefs.text("audio.sampleRate").c_str());
+    if (sr > 0) { char k[24]; std::snprintf(k, sizeof k, " · %g kHz", sr / 1000); a.engine += k; }
+    a.instruments = (int)dev::Catalog::get().instruments().size();
+    a.effects = 0;
+    for (const auto& d : dev::Catalog::get().effects()) a.effects += d.offered ? 1 : 0;
+    if (!fPlug->list().empty()) a.plugins = (int)fPlug->list().plugins.size();
+  };
   fPlug->setAraClips(fFrame->prefs.flag("audio.araClips"));
   fFrame->prefs.observe([this](const std::string& id) {
     if (id == "audio.araClips") fPlug->setAraClips(fFrame->prefs.flag("audio.araClips"));
@@ -235,6 +256,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states
   fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
+  fArr->hasCmd = [this](const std::string& id) { return fFrame->cmds.find(id) != nullptr; };
+  fArr->pref = [this](const std::string& id) {
+    const frame::Json v = fFrame->prefs.get(id);
+    return v.type == frame::Json::Bool ? std::string(v.boolean() ? "1" : "") : v.str();
+  };
+  fArr->setPref = [this](const std::string& id, const std::string& v) {
+    if (v.empty()) fFrame->prefs.reset(id); else fFrame->prefs.set(id, frame::Json(v));
+  };
   fArr->cmdOn = [this](const std::string& id) {
     const frame::CommandDef* d = fFrame->cmds.find(id);
     return d && d->checked && d->checked();

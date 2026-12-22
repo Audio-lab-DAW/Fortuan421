@@ -323,10 +323,38 @@ int main(int argc, char** argv) {
       clickAt(A->headers()->buttonRect(2, 2));
     }
     clickAt(A->headers()->buttonRect(2, 5));
-    bool volLane = false;
-    for (const auto& L : S->tracks[2].lanes) volLane |= L.key == "p:t:" + S->tracks[2].id + ":vol";
-    check(volLane, "the automation button shows the volume lane");
+    check(S->tracks[2].autoArm && A->writesAuto(2) && !A->writesAuto(0), "the pencil button writes automation on this track only");
     clickAt(A->headers()->buttonRect(2, 5));
+    check(!S->tracks[2].autoArm && !A->writesAuto(2), "the pencil button again stops writing");
+    {
+      const size_t layers = app.ui().layers().size();
+      const auto lanes0 = S->tracks[2].lanes.size();
+      const bool open0 = lanes0 > 0;
+      clickAt(A->headers()->buttonRect(2, 6));
+      check(S->tracks[2].lanes.empty() == open0, "the automation button opens or closes the track's lanes");
+      check(app.ui().layers().size() == layers, "the automation button opens no menu");
+      clickAt(A->headers()->buttonRect(2, 6));
+      check(S->tracks[2].lanes.empty() != open0, "the automation button again puts them back");
+      if (open0) check(S->tracks[2].lanes.size() == lanes0, "the same lanes come back");
+      if (!S->tracks[2].lanes.empty()) clickAt(A->headers()->buttonRect(2, 6));
+    }
+    {  // the devices strip's A / B: two versions of a track's devices
+      int ft = -1;
+      for (size_t i = 0; i < S->tracks.size() && ft < 0; ++i) if (S->tracks[i].fx.size() > 0) ft = (int)i;
+      if (ft >= 0) {
+        const bool on0 = S->tracks[ft].fx[0].on;
+        S->fxAB(ft, 'b');
+        S->setFxOn(ft, 0, !on0);
+        S->fxAB(ft, 'a');
+        const bool a = S->tracks[ft].fx[0].on;
+        S->fxAB(ft, 'b');
+        check(a == on0 && S->tracks[ft].fx[0].on == !on0, "A / B keep two versions of the track's devices");
+        S->fxAB(ft, 'c');
+        S->fxAB(ft, 'a');
+        check(S->tracks[ft].fx[0].on == !on0, "the copy arrow puts these devices into the other version");
+        S->setFxOn(ft, 0, on0);
+      }
+    }
     double v0 = S->tracks[2].vol;
     SkRect vr = A->headers()->volRect(2);
     float vx = hw.left() + vr.centerX(), vy = hw.top() + vr.centerY();
@@ -337,6 +365,28 @@ int main(int argc, char** argv) {
     settle(0.2);
     check(S->tracks[2].vol < v0 - 0.05, "dragging the volume box left turns the track down");
     check(A->contentHeight() > A->masterTop() + 40 && A->headers()->masterRect(3).height() > 10, "the Master row sits under the tracks");
+    {  // Lanes for every track at once, then as it was
+      A->view().y0 = std::max(0.f, A->masterTop() - 200);
+      settle(0.1);
+      std::vector<size_t> n0;
+      for (const auto& t : S->tracks) n0.push_back(t.lanes.size());
+      clickAt(A->headers()->masterRect(9));
+      bool all = true;
+      for (const auto& t : S->tracks) all &= !t.lanes.empty();
+      check(all && A->allLanesOn(), "the Lanes button opens the automation lanes of every track");
+      A->view().y0 = std::max(0.f, A->masterTop() - 200);
+      settle(0.1);
+      clickAt(A->headers()->masterRect(9));
+      bool same = true;
+      for (size_t i = 0; i < n0.size(); ++i) same &= S->tracks[i].lanes.size() == n0[i];
+      check(same && !A->allLanesOn(), "the Lanes button again puts every track back as it was");
+      A->view().y0 = std::max(0.f, A->masterTop() - 200);
+      settle(0.1);
+      clickAt(A->headers()->masterRect(8));
+      check(A->autoRec != ui::ArrangeScreen::AutoRec::Off, "the Write button records automation on every track");
+      clickAt(A->headers()->masterRect(8));
+      check(A->autoRec == ui::ArrangeScreen::AutoRec::Off, "the Write button again stops it");
+    }
     std::string ran;
     A->onCommand = [&](const std::string& id) { ran = id; };
     A->view().y0 = std::max(0.f, A->masterTop() - 200);
@@ -403,6 +453,88 @@ int main(int argc, char** argv) {
     for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8, button, 1, mods}); frame(); }
     release(x1, y1, button, mods);
   };
+
+  // ---- the bars' right-click menus (bar_menus.cpp): every entry runs a command the app has
+  {
+    std::vector<ui::View*> rows;
+    std::function<void(ui::View*)> walk = [&](ui::View* v) { rows.push_back(v); for (auto& k : v->children()) walk(k.get()); };
+    auto menuOf = [&](const std::string& control) {
+      while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
+      const ui::BarControl* k = A->findControl(control);
+      SkRect r = k->view->winRect();
+      press(r.centerX(), r.centerY(), 1);
+      release(r.centerX(), r.centerY(), 1);
+      settle(0.1);
+      rows.clear();
+      if (!app.ui().layers().empty()) walk(app.ui().layers().back());
+    };
+    auto row = [&](const std::string& label) -> ui::View* { for (auto* v : rows) if (v->describe() == label) return v; return nullptr; };
+    auto choose = [&](const std::string& label) {
+      ui::View* v = row(label);
+      if (!v) return false;
+      SkRect r = v->winRect();
+      press(r.centerX(), r.centerY());
+      release(r.centerX(), r.centerY());
+      settle(0.2);
+      return true;
+    };
+    menuOf("transport.logo");
+    std::string gone;
+    for (const char* e : {"Save", "Save as…", "Open project…", "Quick export: mixdown", "Quick export: stems", "Export settings…", "MIDI learn", "Controllers…",
+                          "Kick and bass lab…", "Level journey…", "Mono loss…", "High-pass hints…", "Gain staging…", "Undo", "Stop all sound (panic)", "Restart",
+                          "Song overview", "Interface and DAC…", "Workshop…", "Settings…", "Customise the Fortuan menu button…"})
+      if (!row(e)) gone += std::string(e) + "; ";
+    check(gone.empty(), "the logo's right-click menu has the old entries" + (gone.empty() ? "" : " (missing: " + gone + ")"));
+    shot("menu-logo");
+    const SkRect mr = app.ui().layers().back()->winRect();
+    check(mr.top() >= 0 && mr.bottom() <= H, "the logo's menu fits the window");
+    const int hushed = A->engine().hushes;
+    check(choose("Stop all sound (panic)") && A->engine().hushes == hushed + 1, "Stop all sound ends every sound at once");
+    menuOf("transport.logo");
+    check(choose("Interface and DAC…") && !app.ui().layers().empty(), "Interface and DAC opens Settings");
+    menuOf("transport.record");
+    check(row("Record computer audio") && choose("Song plays while recording computer audio") && app.frame().prefs.flag("rec.computer.song"),
+          "Record's menu: the song can play along with a computer recording");
+    app.frame().prefs.reset("rec.computer.song");
+    menuOf("transport.play");
+    check(row("Flash on every beat") && row("Flash on the kick drum only") && row("No flash"), "Play's menu picks what the button flashes on");
+    choose("Flash on every beat");
+    A->togglePlay();
+    float most = 0, least = 1;
+    for (int i = 0; i < 90; ++i) { frame(); most = std::max(most, A->playFlash()); least = std::min(least, A->playFlash()); }
+    A->stop();
+    check(most > 0.4f && least < 0.1f, "the Play button flashes on the beat");
+    menuOf("transport.play");
+    choose("No flash");
+    A->locate(0);
+    menuOf("transport.tempo");
+    check(row("Customise the tempo box…") && choose("Hide the tempo box"), "the tempo box has its menu");
+    settle(0.2);
+    check(A->tempoField()->hidden(), "Hide takes the tempo box off the bar");
+    menuOf("transport.loop");
+    const float gw = A->findControl("transport.home")->group->bounds().width();
+    choose("Hide the Loop button");
+    settle(0.2);
+    check(A->findControl("transport.home")->group->bounds().width() < gw - 20, "a hidden button leaves no hole in its group");
+    shot("bar-hidden");
+    menuOf("transport.logo");
+    choose("Show again");
+    rows.clear();
+    walk(app.ui().layers().back());
+    check(choose("The tempo box") && !A->tempoField()->hidden(), "Show again in the logo's menu brings a hidden control back");
+    app.frame().prefs.reset("ui.hide.transport.loop");
+    settle(0.2);
+    check(!A->tempoField()->hidden() && A->findControl("transport.home")->group->bounds().width() == gw, "putting them back restores the bar");
+    A->renameControl("transport.mixer", "  Desk  ");
+    settle(0.1);
+    check(A->findControl("transport.mixer")->button->label()->text() == "Desk", "a control can have another name");
+    A->renameControl("transport.mixer", "");
+    settle(0.1);
+    check(A->findControl("transport.mixer")->button->label()->text() == "Mixer", "an empty name puts its own back");
+    A->hideControl("transport.record", true);
+    check(!A->findControl("transport.record")->view->hidden(), "Record is always shown");
+    while (!app.ui().layers().empty()) { app.ui().closeLayer(app.ui().layers().back()); settle(0.05); }
+  }
   auto clipOf = [&](const std::string& id) -> const song::Clip* { int a, b; return S->findClip(id, a, b) ? &S->tracks[a].clips[b] : nullptr; };
   auto clipWin = [&](int t, int c) { SkRect r = A->timeline()->clipRect(t, c); SkRect w = A->timeline()->winRect(); return r.makeOffset(w.left(), w.top()); };
   A->view().ppb = 8; A->view().x0 = 0; A->view().y0 = 0;

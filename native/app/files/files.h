@@ -88,6 +88,7 @@ class FileServices {
   FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen* arr);
   ~FileServices();
   void openExport(bool stems = false);
+  void quickExport(bool stems);  // straight to the save dialog, with the settings the Export window has now
   void saveAs(std::function<void(bool saved)> done = nullptr);
   void importAudio();
   bool placeAudio(const std::string& path, std::string& err);  // at the play position, on the selected track

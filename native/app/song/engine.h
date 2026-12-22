@@ -36,6 +36,8 @@ class Engine {
   virtual void playIn(double beat, double inMs) { lastCountInMs = inMs; play(beat); }
   double lastCountInMs = 0;
   virtual void stop() = 0;
+  virtual void hush() { ++hushes; }           // every sound ends now: held notes, pedals and tails
+  int hushes = 0;
   virtual void setLoop(bool on, double a, double b) = 0;
   // Settings > Audio: the sound card ("" = the system's default), its rate and buffer (0 = as they are). Before the first
   // song loads it is only kept; later the output opens again. done(ok, what went wrong) from poll(). A card that is not

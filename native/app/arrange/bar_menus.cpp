@@ -1,0 +1,318 @@
+// Fortuan Native: the right-click menus of the two bars, entry by entry as in the old app (Quick actions on the logo, Play,
+// Record, the tempo box), and "Hide the ..." / "Customise the ..." for every control of the bars.
+// A hidden control keeps its key and command, and comes back from the logo's menu (Show again). The rules are settings
+// (ui.hide.<id>, ui.name.<id>), so View › What is changed lists them and its Reset clears them.
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+
+#include "arrange/arrange.h"
+#include "arrange/frame_bars.h"
+#include "core/ui/materials.h"
+
+namespace fn::ui {
+
+namespace {
+
+constexpr size_t kMaxName = 24;  // characters a renamed control may have
+
+MenuItem entry(std::string label, std::function<void()> run, const char* key = "") {
+  MenuItem m;
+  m.label = std::move(label);
+  m.run = std::move(run);
+  m.shortcut = key;
+  return m;
+}
+MenuItem line() { return entry("-", {}); }
+
+// asks for a control's new name
+class RenameView : public Box {
+ public:
+  RenameView(const std::string& name, const std::string& now, std::function<void(std::string)> done) : Box(Box::Panel2, 8, true), fDone(std::move(done)) {
+    width(340).padding(16).gap(10);
+    outset = 12;
+    add<Label>("New name for the " + name, 4, Label::Ink, 600);
+    add<Label>("24 characters at most. Empty puts back its own name.", 2, Label::Lab)->lines(2);
+    field = add<TextField>(now, "New name", 308.f);
+    field->onEnter = [this](const std::string&) { finish(true); };
+    View* r = add<View>();
+    r->row().justify(2).gap(8);
+    r->add<Button>("Cancel", [this] { finish(false); });
+    r->add<Button>("Rename", [this] { finish(true); })->setOn(true);
+  }
+  bool key(const KeyEvent& e) override {
+    if (e.key != Key::Escape) return false;
+    finish(false);
+    return true;
+  }
+  std::string describe() const override { return "Rename a control"; }
+  TextField* field;
+
+ private:
+  void finish(bool ok) {
+    auto done = fDone;
+    std::string t = field->value();
+    window()->closeLayer(this);
+    if (ok) done(t);
+  }
+  std::function<void(std::string)> fDone;
+};
+
+std::string trimmed(std::string t) {
+  const char* sp = " \t\r\n";
+  size_t a = t.find_first_not_of(sp);
+  if (a == std::string::npos) return "";
+  t = t.substr(a, t.find_last_not_of(sp) - a + 1);
+  size_t n = 0, i = 0;  // whole characters, not bytes
+  while (i < t.size() && n < kMaxName) {
+    ++i;
+    while (i < t.size() && ((unsigned char)t[i] & 0xC0) == 0x80) ++i;
+    ++n;
+  }
+  return t.substr(0, i);
+}
+
+}  // namespace
+
+// ---- hide and rename
+
+void ArrangeScreen::barControl(const std::string& id, const std::string& name, View* v, float w, bool keep, Button* b, bool grouped) {
+  BarControl k;
+  k.id = id;
+  k.name = name;
+  k.view = v;
+  k.width = w;
+  k.keep = keep;
+  k.tip = v->tip;
+  k.button = b;
+  k.group = grouped ? v->parent() : nullptr;
+  if (b) {
+    k.text = b->label()->text();
+    if (!b->onRightClick) b->onRightClick = [this, id, b] {
+      std::vector<MenuItem> items;
+      addControlItems(items, id);
+      openBarMenu(b, std::move(items));
+    };
+  }
+  fBarControls.push_back(std::move(k));
+}
+
+const BarControl* ArrangeScreen::findControl(const std::string& id) const {
+  for (auto& k : fBarControls) if (k.id == id) return &k;
+  return nullptr;
+}
+
+void ArrangeScreen::applyControls() {
+  if (!pref) return;
+  std::vector<std::pair<View*, float>> groups;  // a button group is as wide as the buttons it still shows
+  for (auto& k : fBarControls) {
+    const bool hide = !k.keep && pref("ui.hide." + k.id) == "1";
+    const std::string name = pref("ui.name." + k.id);
+    k.view->setHidden(hide);
+    k.view->tip = name.empty() ? k.tip : name + ". " + k.tip;
+    if (k.button && !k.text.empty() && k.rename) k.button->setText(name.empty() ? k.text : name);
+    View* g = k.group;
+    if (!g) continue;
+    auto it = std::find_if(groups.begin(), groups.end(), [&](auto& p) { return p.first == g; });
+    if (it == groups.end()) it = groups.insert(groups.end(), std::pair<View*, float>(g, 0.f));
+    if (!hide) it->second += k.width;
+  }
+  for (auto& [g, w] : groups) {
+    g->setHidden(w <= 0);
+    if (w > 0) g->width(w + 2);
+  }
+  if (fTopBar) fTopBar->relayout();
+  if (fBottom) fBottom->relayout();
+  frameStateChanged();
+}
+
+void ArrangeScreen::hideControl(const std::string& id, bool hide) {
+  const BarControl* k = findControl(id);
+  if (!k || k->keep || !setPref) return;
+  setPref("ui.hide." + id, hide ? "1" : "");
+  if (hide && window()) window()->notify("The " + k->name + " is hidden. Its key and command still work. To bring it back: right-click the Fortuan button, Show again");
+}
+
+void ArrangeScreen::renameControl(const std::string& id, const std::string& name) {
+  if (!findControl(id) || !setPref) return;
+  setPref("ui.name." + id, trimmed(name));
+}
+
+void ArrangeScreen::customiseControl(const std::string& id) {
+  const BarControl* k = findControl(id);
+  if (!k || !pref || !window()) return;
+  const bool hidden = pref("ui.hide." + id) == "1";
+  const std::string name = pref("ui.name." + id);
+  std::vector<std::string> buttons{"Cancel"};
+  if (hidden || !name.empty()) buttons.push_back("Put it back as it came");
+  if (!k->keep) buttons.push_back(hidden ? "Show it again" : "Hide it");
+  buttons.push_back("Rename…");
+  std::string body = "The " + k->name + (name.empty() ? " is as it came." : " is named “" + name + "” now.") +
+                     " You can give it another name" + (k->keep ? " (Fortuan always shows it, so it cannot be hidden)." : " or hide it.") +
+                     " A hidden one comes back from the Fortuan button's right-click menu, Show again.";
+  const std::string title = "Customise the " + k->name, shown = k->name;
+  openDialog(*window(), title, body, buttons, [this, id, buttons, hidden, name, shown](int i) {
+    if (i <= 0 || i >= (int)buttons.size()) return;
+    if (buttons[i] == "Rename…") {
+      auto v = std::make_unique<RenameView>(shown, name, [this, id](std::string t) { renameControl(id, t); });
+      TextField* f = v->field;
+      window()->openLayer(std::move(v), {0, 0}, true);
+      window()->focus(f);
+    } else if (buttons[i] == "Put it back as it came") {
+      setPref("ui.hide." + id, "");
+      setPref("ui.name." + id, "");
+    } else {
+      hideControl(id, !hidden);
+    }
+  });
+}
+
+void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::string& id) {
+  const BarControl* k = findControl(id);
+  if (!k || !pref) return;
+  if (!items.empty()) items.push_back(line());
+  MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });
+  h.disabled = k->keep;
+  items.push_back(h);
+  items.push_back(entry("Customise the " + k->name + "…", [this, id] { customiseControl(id); }));
+}
+
+// below its button in the top bar, above it in the bottom bar (moved up by the menu's own height once that is known)
+void ArrangeScreen::openBarMenu(View* at, std::vector<MenuItem> items) {
+  Window* w = window();
+  if (!w) return;
+  const SkRect r = at->winRect();
+  float h = 12;
+  for (auto& m : items) h += m.label == "-" ? 9 : 24;
+  const bool top = r.centerY() < w->size().height() / 2;
+  openMenu(*w, std::move(items), {r.left(), top ? r.bottom() + 2 : std::max(4.f, r.top() - h - 4)});
+}
+
+// ---- the menus
+
+// an entry for a command of the app; left out while no part of the app has registered it
+void ArrangeScreen::addCmd(std::vector<MenuItem>& items, const char* label, const char* id, const char* key) {
+  if (hasCmd && !hasCmd(id)) return;
+  items.push_back(entry(label, [this, id = std::string(id)] { if (runCmd) runCmd(id); }, key));
+}
+
+void ArrangeScreen::logoMenu(View* at) {
+  std::vector<MenuItem> v;
+  addCmd(v, "Save", "project.save", "⌘S");
+  addCmd(v, "Save as…", "project.saveAs", "⇧⌘S");
+  addCmd(v, "Save a copy as…", "project.saveCopy");
+  addCmd(v, "Open a backup…", "project.openBackup");
+  addCmd(v, "Song info…", "project.songInfo");
+  addCmd(v, "Check file…", "project.checkFile");
+  addCmd(v, "Collect all samples", "project.collectSamples");
+  addCmd(v, "Find missing samples…", "project.missingSamples");
+  addCmd(v, "Open project…", "project.open", "⌘O");
+  v.push_back(line());
+  addCmd(v, "Quick export: mixdown", "file.quickMix");
+  addCmd(v, "Quick export: stems", "file.quickStems");
+  addCmd(v, "Export settings…", "settings.export");
+  v.push_back(line());
+  addCmd(v, "MIDI learn", "ctl.learn", "⌘L");
+  addCmd(v, "Controllers…", "ctl.mappings");
+  addCmd(v, "Kick and bass lab…", "ni.kickBass");
+  addCmd(v, "Level journey…", "ni.levelJourney");
+  addCmd(v, "Mono loss…", "ni.monoLoss");
+  addCmd(v, "High-pass hints…", "ni.hpHints");
+  addCmd(v, "Gain staging…", "ni.gainStaging");
+  auto state = [&](const char* label, const char* id) {
+    const bool on = cmdOn && cmdOn(id);
+    const size_t n = v.size();
+    addCmd(v, (std::string(label) + (on ? ": on" : ": off")).c_str(), id);
+    if (v.size() == n) return;
+    v.back().check = true;
+    v.back().checked = on;
+  };
+  state("Harmonic ruler", "ni.harmonicRuler");
+  addCmd(v, "Undo", "edit.undo", "⌘Z");
+  if (!v.empty() && v.back().label == "Undo") v.back().disabled = !fSong || !fSong->canUndo();
+  addCmd(v, "Stop all sound (panic)", "transport.panic");
+  MenuItem r = entry("Restart", {});
+  addCmd(r.kids, "Restart audio engine", "audio.restart");
+  addCmd(r.kids, "Restart Fortuan", "app.restart");
+  addCmd(r.kids, "Restart in safe mode…", "help.safeMode");
+  v.push_back(r);
+  addCmd(v, "Song overview", "view.overview", "⇧O");
+  state("Performance mode", "xlt.toggle");
+  v.push_back(line());
+  addCmd(v, "Interface and DAC…", "settings.audio");
+  addCmd(v, "Workshop…", "view.commandsTab");
+  addCmd(v, "Settings…", "app.settings");
+  addControlItems(v, "transport.logo");
+  MenuItem back = entry("Show again", {});
+  for (auto& k : fBarControls)
+    if (!k.keep && pref && pref("ui.hide." + k.id) == "1") back.kids.push_back(entry("The " + k.name, [this, id = k.id] { hideControl(id, false); }));
+  if (!back.kids.empty()) v.push_back(back);
+  openBarMenu(at, std::move(v));
+}
+
+void ArrangeScreen::playMenu(View* at) {
+  std::vector<MenuItem> v;
+  const std::string now = pref ? pref("transport.flash") : "";
+  auto pick = [&](const char* label, const char* id) {
+    MenuItem m = entry(label, [this, id = std::string(id)] { if (setPref) setPref("transport.flash", id); setFlash(id); });
+    m.check = true;
+    m.checked = now == id;
+    v.push_back(m);
+  };
+  pick("Flash on every beat", "beat");
+  pick("Flash on the kick drum only", "kick");
+  pick("No flash", "");
+  addControlItems(v, "transport.play");
+  openBarMenu(at, std::move(v));
+}
+
+void ArrangeScreen::recordMenu(View* at) {
+  std::vector<MenuItem> v;
+  addCmd(v, "Record computer audio", "rec.computer");
+  addCmd(v, "Song plays while recording computer audio", "rec.computerSong");
+  if (!v.empty()) {
+    v.back().check = true;
+    v.back().checked = cmdOn && cmdOn("rec.computerSong");
+  }
+  addControlItems(v, "transport.record");
+  openBarMenu(at, std::move(v));
+}
+
+// ---- the Play button's flash (off unless picked: Ilja wants no light on the transport buttons)
+
+void ArrangeScreen::setFlash(const std::string& how) {
+  fFlash = how == "beat" ? 1 : how == "kick" ? 2 : 0;
+  if (fPlayFlash > 0) { fPlayFlash = 0; fPlayBtn->invalidate(); }
+}
+
+// once per frame while the song plays; the button draws again only when its light changed
+void ArrangeScreen::flashStep(double beat, double bpm, bool playing) {
+  float f = 0;
+  if (playing && fFlash == 1) {
+    const double part = beat - std::floor(beat);
+    f = (float)std::exp(-part * 60 / bpm / 0.045 * 0.5) * (((long long)std::floor(beat) & 3) == 0 ? 1.f : 0.7f);
+  } else if (playing && fFlash == 2) {
+    if (const long long now = (long long)std::floor(beat); now != fKickLook) {  // which track is the kick: looked up once a beat
+      fKickLook = now;
+      fKickTrack = -1;
+      for (size_t i = 0; fSong && i < fSong->tracks.size() && fKickTrack < 0; ++i) {
+        std::string n = fSong->tracks[i].name;
+        for (char& c : n) c = (char)std::tolower((unsigned char)c);
+        if (n.find("kick") != std::string::npos && !fSong->tracks[i].clips.empty()) fKickTrack = (int)i;
+      }
+    }
+    if (fKickTrack >= 0 && fKickTrack < (int)fMeters.size()) {
+      const float lv = std::max(fMeters[fKickTrack].l, fMeters[fKickTrack].r);
+      if (lv > 0.02f && lv > fKickAvg * 1.6f && beat - fKickBeat > 0.2) fKickBeat = beat;
+      if (beat < fKickBeat) fKickBeat = beat - 1;  // the loop went back
+      fKickAvg += (lv - fKickAvg) * 0.08f;
+    }
+    f = (float)std::exp(-(beat - fKickBeat) * 60 / bpm / 0.045 * 0.5);
+  }
+  if (f < 0.03f) f = 0;
+  if (std::fabs(f - fPlayFlash) < 0.02f && (f > 0) == (fPlayFlash > 0)) return;
+  fPlayFlash = f;
+  fPlayBtn->invalidate();
+}
+
+}  // namespace fn::ui

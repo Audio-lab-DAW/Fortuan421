@@ -139,6 +139,10 @@ public:
             if (t.get("trim").isNum() && t.get("trim").num() != 0) n.set(key("trim"), t.get("trim"));
             if (t.get("width").isNum() && t.get("width").num() != 100) n.set(key("width"), t.get("width"));
             if (truthy(t.get("phase"))) n.set(key("phase"), Value::boolean(true));
+            if (truthy(t.get("bmono").get("on"))) {  // Bass mono: the side goes away under this many Hz
+                const Value f = t.get("bmono").get("f");
+                n.set(key("bmono"), Value::num(f.isNum() && f.num() > 0 ? f.num() : 120));
+            }
             { auto it = nudge.find(id); if (it != nudge.end() && it->second > 0) n.set(key("nudgeUs"), Value::num(it->second)); }
             if (!bus && truthy(inst)) {
                 n.set(key("inst"), instOf(inst));

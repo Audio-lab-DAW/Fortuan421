@@ -364,6 +364,8 @@ void FileServices::registerCommands() {
   };
   C("file.saveAs", "Save As…", "File", [this] { saveAs(); }, Key::S, kPrimary | kShift, "save copy new name");
   C("file.export", "Export…", "File", [this] { openExport(false); }, Key::E, kPrimary | kShift, "bounce render mixdown wav flac mp3");
+  C("file.quickMix", "Quick export: mixdown", "File", [this] { quickExport(false); }, Key::Unknown, 0, "bounce render fast");
+  C("file.quickStems", "Quick export: stems", "File", [this] { quickExport(true); }, Key::Unknown, 0, "bounce render tracks fast");
   C("file.exportStems", "Export stems…", "File", [this] { openExport(true); }, Key::Unknown, 0, "bounce render tracks separately");
   C("arr.placeAudio", "Place an audio file at the playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac");
   C("transport.record", "Record", "Transport", [this] { toggleRecord(); }, Key::R, 0, "record take input microphone");
@@ -402,6 +404,27 @@ void FileServices::openExport(bool stems) {
     });
   });
   fWin.openLayer(std::move(panel), {0, 0}, true);
+}
+
+void FileServices::quickExport(bool stems) {
+  if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
+  if (fExp && fExp->busy()) { fWin.notify("An export is running already", 2); return; }
+  song::Song& s = *fArr->song();
+  ExportSettings es = ExportSettings::fromPrefs(fFrame.prefs);
+  es.stems = stems;
+  const std::string work = s.audioDir().empty() ? (fs::temp_directory_path() / "fortuan-export").string() : fs::path(s.audioDir()).parent_path().string();
+  const std::string name = exportFileName(es.fileName, s.name) + formatExt(es.format);
+  const std::string dir = s.path.empty() ? "" : fs::path(s.path).parent_path().string();
+  fHost.saveFileDialog(dir.empty() ? name : (fs::path(dir) / name).string(), [this, es, work](std::string out) {
+    if (out.empty() || !fArr->song()) return;
+    if (fArr->playing()) fArr->stop();
+    fExp = std::make_unique<Exporter>(*fArr->song(), fArr->engine(), work);
+    Exporter* ex = fExp.get();
+    ex->onDone = [this, ex] { fWin.notify(ex->summary(), ex->ok() ? 1 : 3); };
+    std::string err;
+    if (!ex->start(es, out, fArr->cursor(), err)) { fWin.notify("Could not start the export: " + err, 3); return; }
+    fWin.notify(es.stems ? "Exporting the stems…" : "Exporting the song…", 0);
+  });
 }
 
 void FileServices::saveAs(std::function<void(bool)> done) {
