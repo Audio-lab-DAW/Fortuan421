@@ -34,8 +34,8 @@ v1.834 The Generate window is complete again: Play lets you hear the notes in yo
 v1.834 Clips have a tab at both top corners to repeat them, there as soon as you point at a clip. The edge below the tab changes the length of a repeated clip, for all its repeats together.
 v1.834 A selected clip has a light name strip with dark letters instead of a frame. The waveform of an audio clip shows its loudness, with the peaks faint behind it.
 v1.834 The bar at the bottom is calmer: no light on it, no solo lamp, and the view you are in is solid blue.
-v1.834 Loudness has its own button beside the Mixer, with the number and your target.
-v1.834 The Mixer button has four looks, in Settings, Look. Scroll on it to change the master volume.
+v1.834 Loudness is a small grey number beside the Mixer. Its dot is level with the mark on target, above it when louder, below it when quieter.
+v1.834 The Mixer button shows the left and right level live under its name. Other looks are in Settings, Look. Scroll on it to change the master volume.
 v1.834 Loop start and loop end show the colour and name of the song part they are in. Right-click one to loop another part.
 v1.834 Capture shows only the notes you played, and CPU is plain text.
 v1.834 Every menu now has small pictures in front of its entries, in quiet colours by kind (red removes, green adds), so you find things by eye.

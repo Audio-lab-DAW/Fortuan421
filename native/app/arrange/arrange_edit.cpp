@@ -28,6 +28,7 @@
 #include "pianoroll/piano_roll.h"
 #include "song/shape.h"
 #include "core/safe_text.h"
+#include "include/effects/SkDashPathEffect.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPathEffect.h"
 #include "include/effects/SkGradientShader.h"
