@@ -165,6 +165,8 @@ BrowserDrawer::BrowserDrawer() {
   fBSamples = bar->add<Button>("Samples", [this] { showSamples(); });  // task NGP: shown once the app gives a page
   fBSamples->setHidden(true);
   fSearch = bar->add<TextField>("", "Search devices", 220);
+  YGNodeStyleSetFlexShrink(fSearch->node(), 1);  // a small window: the field gives way, not the buttons at the right end
+  YGNodeStyleSetMinWidth(fSearch->node(), 120);
   fSearch->onChange = [this](const std::string& q) { setQuery(q); };
   fSearch->onEnter = [this](const std::string&) {
     auto v = visibleCards();

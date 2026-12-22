@@ -240,8 +240,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     (`ArrangeScreen::setDock`, kept in the song's view as `dock`); scrolling never opens it.
   - **Loop start and end** (`LocatorLcd::part`): name and colour of the section each one stands in; an end on a border belongs to the
     section before it. Right-click = loop a section.
-  - **Mixer** (`arrange/bar_buttons`, `MixerButton`): four looks, setting `look.mixerButton`; scroll = master volume.
-  - **Loudness** (`LoudButton`) is a button of its own: short-term LUFS and a line with the target. The rest is in its window.
+  - **Mixer** (`arrange/bar_buttons`, `MixerButton`): the name over the master's left and right level (Ilja's pick), three other looks in `look.mixerButton`; scroll = master volume.
+  - **Loudness** (`LoudButton`) is a small grey number (short-term LUFS) with a dot: level with the mark = on target, above = louder, below = quieter. The rest is in its window.
   - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none.
   - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
   - Test: `fortuan_native_bar_test --out DIR --song FILE` (pictures at 2x).

@@ -35,13 +35,6 @@ std::string trimmed(float v) {  // "−14", "−0.3"
 std::string targetText(const LoudTarget& t) {
   return std::string(t.name) + " \u00b7 " + trimmed(t.lufs) + " LUFS, peaks under " + trimmed(t.dbtp) + " dBTP";
 }
-// the web's rule: green within 1 LU of the target, yellow louder, red more than 3 LU louder
-SkColor numberColor(float s, float target) {
-  if (s <= kNone) return pageC(0xffe8ebf2);
-  const float d = s - target;
-  return std::fabs(d) <= 1 ? pageC(0xff6fe6ae) : d > 3 ? pageC(0xffff8a8a) : d > 1 ? kYellow : pageC(0xffe8ebf2);
-}
-
 // a small button of the window's title row (an icon or a word)
 class HeadButton : public Button {
  public:
@@ -245,7 +238,7 @@ void drawLoudHistory(SkCanvas* c, const Ctx& x, const LoudModel& m, const SkRect
 LoudButton::LoudButton(LoudModel& m, std::function<void()> f) : WebButton("", nullptr, std::move(f)), fM(m), fAlive(m.alive) {
   m.button = this;
   onFn = [this] { return fM.window != nullptr; };
-  tip = "Master loudness: how loud the last 3 seconds were (LUFS). The green piece of the line is your target. Click: details and history. Right-click: the target";
+  tip = "Master loudness: how loud the last 3 seconds were (LUFS). The dot is level with the mark on target, above it when louder, below it when quieter. Click: details and history. Right-click: the target";
   onRightClick = [this] {
     SkRect r = winRect();
     openMenu(*window(), fM.targetMenu(), {r.left(), r.top() - 220});
@@ -253,26 +246,20 @@ LoudButton::LoudButton(LoudModel& m, std::function<void()> f) : WebButton("", nu
 }
 LoudButton::~LoudButton() { if (!fAlive.expired() && fM.button == this) fM.button = nullptr; }
 
-// the number, and under it where it lies: the green piece is the target, give or take 1 LU
+// a small grey number and a dot beside it: level with the mark = on target, over it = louder, under it = quieter
 void LoudButton::paint(SkCanvas* c, const Ctx& x) {
   WebButton::paint(c, x);
   const SkRect b = bounds();
-  const float T = fM.target().lufs, l = b.left() + 8, w = b.width() - 16, y = b.bottom() - (compact ? 5.5f : 7.5f);
-  const std::string t = loudNumber(fM.S);
-  const SkFont f = x.text.inter(700, 12), u = x.text.inter(600, 8.5f);
-  const SkColor col = numberColor(fM.S, T);
-  const bool sounds = fM.S > kNone;
-  utf8::draw(c, t, l, b.top() + (compact ? 13.5f : 14.5f), f, fillP(sounds ? col : pageC(0xff8a8e99)));
-  if (!compact) utf8::draw(c, "LUFS", b.right() - 8 - utf8::width(u, "LUFS"), b.top() + 14, u, fillP(pageC(0xff8a8e99)));
-  auto X = [&](float v) { return l + w * std::clamp((v - T + 18) / 24, 0.f, 1.f); };
-  auto bar = [&](float a, float z, float h, SkColor k) {
-    SkPaint p = fillP(k);
+  const float cy = b.centerY(), cx = b.left() + 7, T = fM.target().lufs;
+  const bool sounds = fM.S > kNone, hot = hovered();
+  c->drawRect(SkRect::MakeXYWH(cx - 3, cy - 0.5f, 6, 1), fillP(pageC(SkColorSetARGB(sounds ? 90 : 50, 255, 255, 255))));
+  if (sounds) {
+    const float off = fM.S - T;
+    SkPaint p = fillP(std::fabs(off) <= 1 ? withAlpha(kGreen, 0.8f) : off > 0 ? withAlpha(kAmber, 0.85f) : pageC(0xff8a8f9c));
     p.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(a, y - h / 2, z, y + h / 2), h / 2, h / 2), p);
-  };
-  bar(l, l + w, 2, pageC(SkColorSetARGB(36, 255, 255, 255)));
-  bar(X(T - 1), X(T + 1), 2, kGreen);
-  if (sounds) { const float at = std::clamp(X(fM.S), l + 1.5f, l + w - 1.5f); bar(at - 1.5f, at + 1.5f, compact ? 5 : 7, col); }
+    c->drawCircle(cx, cy - std::clamp(off, -9.f, 9.f) * 0.9f, 2, p);
+  }
+  utf8::draw(c, loudNumber(fM.S), b.left() + 15, cy + 4, x.text.inter(500, 11), fillP(pageC(hot ? 0xffdcdee6 : 0xff8a8f9c)));
 }
 
 // ============================================================================================ the window

@@ -494,7 +494,7 @@ int main(int argc, char** argv) {
     std::printf("%d failed\n", gFails);
     return gFails ? 1 : 0;
   }
-  check(B && !B->compact && B->winRect().width() > 80, "the loudness button is in the bar, full size in a wide window");
+  check(B && B->winRect().width() >= 44 && B->winRect().width() < 60, "the loudness button is in the bar, small");
   check(B->winRect().left() > A->findControl("transport.mixer")->view->winRect().right() + 2, "it is a button of its own, right of the Mixer button");
   A->play(0);
   r.frames(60 * 8);
@@ -541,7 +541,6 @@ int main(int argc, char** argv) {
   }
   r.size(1920, 1000);
   r.frames(10);
-  check(!B->compact && B->winRect().width() > 80, "wide again: full size again");
   // the loudness window opens the analyser
   r.press(mid(B));
   r.press(mid(find(L.window, "Spectrum overlay")));

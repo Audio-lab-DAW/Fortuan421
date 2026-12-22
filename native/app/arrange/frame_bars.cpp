@@ -426,6 +426,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
 }
 
 void WebGroup::paint(SkCanvas* c, const Ctx& x) {
+  if (bare) return;
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
@@ -1257,7 +1258,8 @@ void ArrangeScreen::buildBottom() {
   mx->cmd = "view.mixer";
   mx->tip = "Show / hide the Mixer. Right-click: the master volume. Scroll: turn it up or down";
   // the master's loudness: a button of its own
-  WebGroup* gl = group(90);
+  WebGroup* gl = group(50);
+  gl->bare = true;  // quiet: a small number on the bar, like the CPU
   auto* lb = gl->add<LoudButton>(loud, [this] { toggleLoudness(); });
   fLoudBtn = lb;
   lb->first = true;
@@ -1265,12 +1267,17 @@ void ArrangeScreen::buildBottom() {
   fCpu = bar->add<CpuMeter>();
   fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box, right-click for the Performance settings";
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
+  lb->menuMark = fCpu->menuMark = false;  // plain text on the bar: no corner marks beside it, the tips name the right-click
   fCpu->onRightClick = [this] { if (runCmd) runCmd("settings.performance"); };
-  auto fit = [lb, mx, gx, gl] { gx->width(mx->room() + 2); gl->width(lb->compact ? 50 : 90); };
+  const size_t mixFold = bar->folds.size() + 1;
+  auto fit = [bar, mx, gx, mixFold] {
+    gx->width(mx->room() + 2);
+    if (mixFold < bar->folds.size()) bar->folds[mixFold].saves = mx->room(false) - mx->room(true);  // each look has its own width
+  };
   fMixerPair = fit;
-  bar->folds.push_back({40, [lb, fit](bool on) { lb->compact = on; fit(); }});
   bar->folds.push_back({26, [this](bool on) { fCpu->small = on; fCpu->width(on ? 38 : 64); }});
   bar->folds.push_back({38, [mx, fit](bool on) { mx->small = on; fit(); }});
+  fit();
   bar->folds.push_back({96, [this](bool on) { fClock->width(on ? 140 : 236); }});
   constexpr float locW = 124;
   bar->folds.push_back({24, [this](bool on) { for (auto* l : {fLocL, fLocR}) l->width(on ? locW - 12 : locW); }});
@@ -1303,7 +1310,7 @@ void ArrangeScreen::buildBottom() {
   barControl("view.dock", "Loop dock button", fDockBtn, 33, false, fDockBtn, true);
   barControl("transport.map", "Map button", mapB, 33, false, mapB, true);
   barControl("transport.latency", "Latency button", lat, 74, false, lat, true);
-  barControl("transport.loudness", "loudness box", lb, 88, true, nullptr, true);
+  barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
   for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "transport.stop" || k.id == "track.recordAutomation" || k.id == "transport.latency") k.rename = false;  // their text is a state
   // no light on this bar (Ilja, 22 Dec): a button that is on has a flat face
   for (WebButton* b : std::initializer_list<WebButton*>{logo, ai, cap, kb, click, dk, mapB, lat, sp, mx, lb}) b->lit = false;
