@@ -116,15 +116,30 @@ struct Fake : Model {
     return r;
   }
   std::set<std::tuple<int, int, int>> stepOn;  // track, pitch, step
-  std::vector<bool> steps(int t, int pitch, int count, double, int* ps) override {
+  std::vector<bool> steps(int t, int pitch, int count, double, int* ps, int first) override {
     if (ps) *ps = -1;
     std::vector<bool> r(count);
-    for (int k = 0; k < count; k++) r[k] = stepOn.count({t, pitch, k}) > 0;
+    for (int k = 0; k < count; k++) r[k] = stepOn.count({t, pitch, first + k}) > 0;
     return r;
   }
   void setStep(int t, int pitch, int step, double, bool on, float) override {
     if (on) stepOn.insert({t, pitch, step}); else stepOn.erase({t, pitch, step});
   }
+  double clipBeats = 0;
+  double stepBeats(int) override { return clipBeats; }
+  int bars = 4, autoMode = 0, doubled = 0, turned = 0, done = 0;
+  bool fixed = false, master = false;
+  std::vector<std::tuple<int, int, double>> turns;  // part, steps, beats a step
+  CClip clip(int) override { CClip c; c.id = "c"; c.name = "Beat"; c.start = 4; c.len = 8; c.repeats = 2; c.startText = "2.1"; c.lenText = "2 bars"; return c; }
+  std::string doubleClip(int) override { doubled++; return "Beat: 4 bars now"; }
+  void turnClip(int, ClipPart p, int s, double q) override { turned++; turns.push_back({(int)p, s, q}); }
+  void clipDone() override { done++; }
+  std::vector<std::string> masterParams() override { std::vector<std::string> r{"ms"}; for (int i = 0; i < 9; i++) r.push_back("m:" + std::to_string(i)); return r; }
+  void showMaster(bool on) override { master = on; }
+  std::string nextAutoMode() override { static const char* n[] = {"Read", "Write", "Touch", "Latch"}; return n[autoMode = (autoMode + 1) % 4]; }
+  bool autoRecording() override { return autoMode > 0; }
+  int fixedBars(bool* on) override { if (on) *on = fixed; return bars; }
+  void setFixedBars(int n, bool on) override { bars = n; fixed = on; }
   midiwin::Hub cmHub;
   struct CN { int half; std::string track; int p; bool on; };
   std::vector<CN> cmNotes;
@@ -380,6 +395,99 @@ int main(int argc, char** argv) {
   m.inject("in:p1", {0x90, 36, 100});
   m.inject("in:p1", {0x80, 36, 0});
   check(p->pad(56) == 2 && p->pad(63) == 1, "step lane follows the selected pad (kick has no steps)");
+  {
+    auto tap = [&](int c) { m.inject("in:p1", {0xB0, (uint8_t)c, 127}); m.inject("in:p1", {0xB0, (uint8_t)c, 0}); };
+    auto shifted = [&](int c) { m.inject("in:p1", {0xB0, p1::Shift, 127}); tap(c); m.inject("in:p1", {0xB0, p1::Shift, 0}); };
+    // ---- step pages: a clip of 4 bars has two
+    check(p->button(p1::OctUp) == 0 && p->button(p1::OctDn) == 0, "one page of steps: Octave stays dark in drum mode");
+    model.clipBeats = 16;
+    hub.appChanged();
+    check(p->button(p1::OctUp) != 0 && p->button(p1::OctDn) == 0 && has(lcd(p, 3), "Steps 1-32"), "a longer clip: Octave Up lights, the display names the steps");
+    tap(p1::OctUp);
+    check(p->stepPage() == 1 && p->button(p1::OctUp) == 0 && p->button(p1::OctDn) != 0 && has(lcd(p, 3), "Steps 33-64, page 2 of 2"), "Octave Up: the next 32 steps");
+    m.inject("in:p1", {0x90, 36 + 56, 100});
+    m.inject("in:p1", {0x80, 36 + 56, 0});
+    check(model.stepOn.count({1, 36, 32}) == 1 && p->pad(56) == p1::colorOf(0xff3030), "the first pad is step 33 there");
+    advance(3);
+    check(has(lcd(p, 3), "Steps 33-64") && !has(lcd(p, 3), "page 2"), "the line goes after a moment");
+    tap(p1::OctDn);
+    check(p->stepPage() == 0 && p->pad(56) == 2, "Octave Down: back to the first page");
+    tap(p1::OctUp);
+    model.clipBeats = 8;
+    hub.appChanged();
+    check(p->stepPage() == 0, "a shorter clip takes the page back into the clip");
+    model.stepOn.clear();
+    advance(3);
+
+    // ---- the buttons that did nothing
+    std::string dark;
+    for (int c : {p1::Double, p1::FixedLen, p1::Track, p1::User}) if (!p->button(c)) dark += std::to_string(c) + " ";
+    check(dark.empty(), "Double, Fixed Length, Track and User are lit " + dark);
+    tap(p1::Double);
+    check(model.doubled == 1 && has(lcd(p, 3), "4 bars now"), "Double doubles the clip and says so");
+    tap(p1::FixedLen);
+    check(model.fixed && has(lcd(p, 3), "after 4 bars"), "Fixed Length: on, with its length");
+    m.inject("in:p1", {0xB0, p1::FixedLen, 127});
+    advance(0.3);
+    check(p->page() == Push1::Page::Hold && model.fixed && has(lcd(p, 1), "4 bars"), "held: its length on knob 1, still on");
+    for (int i = 0; i < 3; i++) m.inject("in:p1", {0xB0, 71, 1});
+    m.inject("in:p1", {0xB0, p1::FixedLen, 0});
+    check(model.bars == 8 && model.fixed && p->page() == Push1::Page::Device, "8 bars; let go: back");
+    tap(p1::FixedLen);
+    check(!model.fixed, "a tap turns it off");
+    tap(p1::Track);
+    check(has(lcd(p, 0), "Volume") && has(lcd(p, 0), "Pan"), "Track: the track's own controls on the knobs");
+    tap(p1::Row2 + 2);
+    check(model.sel == 2 && has(lcd(p, 0), "Volume"), "and they stay from track to track");
+    tap(p1::Track);
+    check(has(lcd(p, 0), "Cutoff"), "Track again: back to the device");
+    tap(p1::Track);
+    tap(p1::Device);
+    check(has(lcd(p, 0), "Cutoff") && p->page() == Push1::Page::Device, "Device goes back too");
+    tap(p1::User);
+    check(!model.ran.empty() && model.ran.back() == "ctl.learn", "User: MIDI learn");
+    hub.maps().learnMode(true);
+    hub.appChanged();
+    check(has(lcd(p, 0), "MIDI learn") && has(lcd(p, 1), "Click a knob"), "the display says how MIDI learn works");
+    hub.maps().learnOne("hd:t0");
+    hub.maps().learnMode(true);
+    const size_t ran = model.ran.size(), maps = hub.maps().all().size();
+    tap(p1::User);
+    check(model.ran.size() == ran + 1 && hub.maps().all().size() == maps, "User ends it and is never learned itself");
+    hub.maps().learnMode(false);
+
+    // ---- Shift: Automation, Clip and Master keep their plain jobs
+    model.ran.clear();
+    tap(p1::Automation); tap(p1::Clip); tap(p1::Master);
+    check(model.autoMode == 0 && !model.master && p->page() != Push1::Page::Clip &&
+              model.ran == std::vector<std::string>{"view.automation", "view.pianoRoll", "view.mixer"}, "Automation, Clip and Master alone do what they did");
+    shifted(p1::Automation);
+    check(model.autoMode == 1 && has(lcd(p, 3), "Automation: Write"), "Shift + Automation: the next mode, by name");
+    shifted(p1::Automation);
+    check(model.autoMode == 2, "and the next");
+    advance(3);
+    shifted(p1::Clip);
+    check(p->page() == Push1::Page::Clip && has(lcd(p, 1), "2.1") && has(lcd(p, 1), "2 bars"), "Shift + Clip: start, length and repeats");
+    m.inject("in:p1", {0x90, 1, 127});
+    m.inject("in:p1", {0xB0, 72, 2});
+    check(model.turns.size() == 1 && model.turns[0] == std::make_tuple(1, 1, 1.0) && model.done == 0, "knob 2: the length, a beat a step");
+    m.inject("in:p1", {0x80, 1, 0});
+    check(model.done == 1, "let go: one undo step");
+    shifted(p1::Clip);
+    check(p->page() == Push1::Page::Device && model.done == 1, "again: back");
+    shifted(p1::Master);
+    check(p->page() == Push1::Page::Master && model.master && has(lcd(p, 3), "Bank 1/2"), "Shift + Master: the Master's knobs, selected in the app");
+    m.inject("in:p1", {0xB0, 71, 4});
+    check(model.vals.count("ms") == 1, "knob 1: the master volume");
+    tap(p1::PgR);
+    check(has(lcd(p, 3), "Bank 2/2"), "Out pages through its effects");
+    tap(p1::Row2);
+    check(p->page() == Push1::Page::Device && !model.master && model.sel == 0, "a track button leaves the Master");
+    model.autoMode = 0;
+    model.ran.clear();
+    model.vals.clear();
+    advance(3);
+  }
   m.inject("in:p1", {0xB0, p1::Row2, 127});
 
   // ---- Chord Match on the pads: Shift + Note
@@ -468,7 +576,7 @@ int main(int argc, char** argv) {
 
   // ---- lights: usable = full and steady, on = a quick wave, nothing to do = dark; the lower row in the track colours
   hub.appChanged();
-  check(p->button(p1::Undo) == p1::kFull && !p->glows(p1::Undo) && p->button(p1::Double) == 0, "a button you can use is at full brightness, one without a job dark");
+  check(p->button(p1::Undo) == p1::kFull && !p->glows(p1::Undo) && p->button(p1::Double) == p1::kFull, "a button you can use is at full brightness");
   check(p->glows(p1::Device) && !p->glows(p1::Volume), "what is on glows");
   check(p->button(p1::Row2 + 1) == p1::colorOf(0xff5a3c) && p->glows(p1::Row2) && !p->glows(p1::Row2 + 1), "lower row: track colours, the selected one glows");
   {
@@ -508,7 +616,7 @@ int main(int argc, char** argv) {
     e.off = {PushLight::Steady, 1, 4};
     e.on = {PushLight::Blink, 4, 3};
     map.set("all|", "user", e);
-    check(p->button(p1::User) == 1, "a setting of your own: the dark User button lights dim");
+    check(p->button(p1::User) == 1, "a setting of your own: the User button lights dim");
     hit(p1::User);
     check(model.ran == std::vector<std::string>{"view.test"}, "and runs an app command");
     hub.appChanged();
@@ -533,10 +641,10 @@ int main(int argc, char** argv) {
     const std::string file = map.text();
     check(map.count() == 3, "three settings");
     map.resetAll();
-    check(map.count() == 0 && p->button(p1::User) == 0, "reset: built in again");
+    check(map.count() == 0 && p->button(p1::User) == p1::kFull, "reset: built in again");
     check(map.load(file) && map.count() == 3 && map.own("all|", "user")->on == e.on, "saved to a file and loaded again");
     map.setOn(false);
-    check(p->button(p1::User) == 0, "switched off: built in, the settings are kept");
+    check(p->button(p1::User) == p1::kFull, "switched off: built in, the settings are kept");
     map.setOn(true);
     check(!map.load("{\"v\":1}") && !map.load("nonsense") && map.count() == 3, "another file changes nothing");
     // a file of the old app's Push 1 editor: its whole table, with one button the user changed

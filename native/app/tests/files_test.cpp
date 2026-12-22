@@ -604,6 +604,70 @@ int main(int argc, char** argv) {
     A->disarmAll();
     settle(0.2);
 
+    // ---- fixed length: a recording ends by itself after so many bars, the song plays on
+    {
+      fr.prefs.set("rec.fixed", frame::Json(true));
+      fr.prefs.set("rec.fixedBars", frame::Json("1"));
+      fr.prefs.set("midi.takesOverdub", frame::Json(true));
+      const std::string f = mk("track.newInstrument");
+      A->selectTrack(A->song()->trackIndex(f));
+      A->locate(400);
+      fr.cmds.run("transport.record");
+      settle(0.5);
+      key(f, 60, true); settle(0.1); key(f, 60, false);
+      settle(1.2);
+      key(f, 62, true);  // held over the end
+      check(FS.recording(), "fixed length: it still records in the last beat");
+      settle(0.5);
+      check(!FS.recording() && A->playing(), "after one bar the recording is over and the song plays on");
+      key(f, 62, false);
+      key(f, 65, true); key(f, 65, false);
+      A->stop();
+      settle(0.2);
+      S = A->song();
+      auto n = clips(f).empty() ? std::vector<song::Song::ENote>() : S->clipNotes(clips(f)[0].id);
+      check(clips(f).size() == 1 && clips(f)[0].start == 400 && clips(f)[0].len == 4 && n.size() == 2 && std::fabs(n[1].s + n[1].l - 4) < 0.02,
+            "the clip is exactly one bar, a held note ends with it, later notes are not in it (" + std::to_string(n.size()) + " notes)");
+      // sound: the take is cut to the length
+      const std::string mic2 = mk("track.newAudio");
+      A->arm(mic2, true);
+      S = A->song();
+      S->setBpm(300);  // the made-up take is 1 s long, a bar is 0.8 s: it must be cut
+      A->edited(true);
+      settle(0.2);
+      A->locate(420);
+      fr.cmds.run("transport.record");
+      until([&] { return FS.recording() && A->playing(); }, 2);
+      settle(3);
+      until([&] { return !FS.recording(); }, 2);
+      check(!FS.recording() && A->playing(), "a sound recording ends by itself too");
+      A->stop();
+      settle(0.2);
+      S = A->song();
+      check(clips(mic2).size() == 1 && clips(mic2)[0].start + clips(mic2)[0].len <= 424.02 && clips(mic2)[0].len > 3.9, "and its take is cut to exactly the bar" + (clips(mic2).empty() ? std::string() : " (" + fmt(clips(mic2)[0].start) + ", " + fmt(clips(mic2)[0].len) + ")"));
+      A->disarmAll();
+      S->setBpm(120);
+      A->edited(true);
+      // a loop shorter than the length: it counts on through the passes
+      fr.prefs.set("rec.fixedBars", frame::Json("2"));
+      S->setLoop(true, 440, 444);
+      A->edited(true);
+      A->selectTrack(A->song()->trackIndex(f));
+      A->locate(440);
+      fr.cmds.run("transport.record");
+      settle(2.5);
+      check(FS.recording(), "in a loop of one bar, two bars are two passes");
+      settle(2);
+      check(!FS.recording() && A->playing(), "then it ends");
+      A->stop();
+      settle(0.2);
+      S = A->song();
+      S->setLoop(false, 80, 84);
+      A->edited(true);
+      fr.prefs.set("rec.fixed", frame::Json(false));
+      fr.prefs.set("midi.takesOverdub", frame::Json(false));
+    }
+
     // ---- the microphone for instruments. The engine's lines come in by hand here (inst_pics_test hears the real ones)
     {
       files::VoiceIn& V = *FS.voice();

@@ -45,6 +45,8 @@ class NoteRec {
   void finish(song::Song& s, const std::string& label);
   const std::vector<RecNote>& notes() const { return fNotes; }  // not in the song yet (drawn over the timeline)
   double from() const { return fFrom; }
+  // clips this recording made are as long as a..b when nothing is in the way (a recording with a fixed length)
+  void fitClips(song::Song& s, double a, double b);
   int written() const { return fWritten; }
   int takes() const { return fTakes; }                          // the most takes a track has after this recording (0 = none made)
 
