@@ -319,17 +319,18 @@ double Song::trackEnd(int ti) const {
   return e;
 }
 
-int Song::liveFxFrom(int ti, Render mode) const {
+int Song::liveFxFrom(int ti, Render mode, int upto) const {
   const Value F = trackValue(ti).get("fx");
   if (mode == Render::Pre) return 0;
-  for (size_t i = 0; i < F.size(); ++i) {
-    const Value f = F.at(i);
+  const int end = upto < 0 ? (int)F.size() : std::min((int)F.size(), upto + 1);
+  for (int i = 0; i < end; ++i) {
+    const Value f = F.at((size_t)i);
     if (!fxOn(f)) continue;
     // an effect that listens to another track cannot be recorded from this track alone: from it on, the chain stays live
     const std::string src = text(f.get("p").get("src"));
-    if (text(f.get("type")) == "side" || (!src.empty() && trackIndex(src) >= 0)) return (int)i;
+    if (text(f.get("type")) == "side" || (!src.empty() && trackIndex(src) >= 0)) return i;
   }
-  return (int)F.size();
+  return end;
 }
 
 double Song::trackTail(int ti, Render mode) const {
@@ -356,7 +357,7 @@ double Song::trackTail(int ti, Render mode) const {
   return std::clamp(tail, 4.0, 30.0);
 }
 
-std::string Song::trackRenderScene(int ti, Render mode, bool mixer, double sr) const {
+std::string Song::trackRenderScene(int ti, Render mode, bool mixer, double sr, int upto) const {
   if (ti < 0 || ti >= (int)tracks.size()) return "";
   const Value S = value(), T = S.get("tracks");
   std::vector<Value> out;
@@ -369,7 +370,7 @@ std::string Song::trackRenderScene(int ti, Render mode, bool mixer, double sr) c
       for (const char* k : {"grp", "out", "vca", "mute", "solo"}) t = without(t, k);
       if (!mixer) for (const char* k : {"trim", "width", "phase"}) t = without(t, k);
       const Value F = t.get("fx");
-      const int cut = mode == Render::Post && !tracks[ti].group ? liveFxFrom(ti, mode) : (int)F.size();
+      const int cut = mode == Render::Post && !tracks[ti].group ? liveFxFrom(ti, mode, upto) : (int)F.size();
       std::vector<Value> keep;
       for (size_t i = 0; i < F.size(); ++i)
         if (mode == Render::Pre ? isMidiFx(F.at(i)) : (int)i < cut || isMidiFx(F.at(i))) keep.push_back(F.at(i));
@@ -383,16 +384,17 @@ std::string Song::trackRenderScene(int ti, Render mode, bool mixer, double sr) c
   return fm::json::toText(fm::objWith(sc, K("master"), N(1)));  // exactly the track: no headroom, no master
 }
 
-bool Song::freezeTrack(int ti, Render mode, const std::string& buf, double gainDb) {
+bool Song::freezeTrack(int ti, Render mode, const std::string& buf, double gainDb, int upto) {
   auto a = audio.find(buf);
   if (ti < 0 || ti >= (int)tracks.size() || tracks[ti].frozen || a == audio.end() || a->second.sr <= 0) return false;
   const double secs = (double)a->second.len / a->second.sr;
-  const int cut = liveFxFrom(ti, mode);
+  const int cut = liveFxFrom(ti, mode, upto);
   return editTracks({ti}, "Freeze track", [&](Value& t) {
     fm::ObjBuilder z;
     z.set(K("clips"), t.get("clips"));
     z.set(K("fx"), t.get("fx"));
     z.set(K("mode"), Str(mode == Render::Pre ? "pre" : "post"));
+    z.set(K("cut"), N(cut));
     z.set(K("at"), N((double)std::time(nullptr) * 1000));
     std::vector<Value> live;
     const Value F = t.get("fx");
@@ -407,13 +409,22 @@ bool Song::unfreezeTrack(int ti) {
   if (ti < 0 || ti >= (int)tracks.size() || !tracks[ti].frozen) return false;
   return editTracks({ti}, "Unfreeze track", [&](Value& t) {
     const Value z = t.get("frz"), F = z.get("fx"), L = t.get("fx");
-    if (F.isArr()) {  // the knob changes made to the live effects while it was frozen stay
-      std::vector<Value> fx;
+    if (F.isArr()) {  // what was done to the live effects while it was frozen stays: knobs, new ones, deleted ones
+      auto at = [](const std::vector<Value>& v, const std::string& id) { for (size_t k = 0; k < v.size(); ++k) if (text(v[k].get("id")) == id) return (int)k; return -1; };
+      const int cut = z.get("cut").isNum() ? (int)z.get("cut").num() : (int)F.size();
+      std::vector<Value> fx, live;
+      for (size_t k = 0; k < L.size(); ++k) live.push_back(L.at(k));
       for (size_t i = 0; i < F.size(); ++i) {
-        Value f = F.at(i);
-        for (size_t k = 0; k < L.size(); ++k) if (text(L.at(k).get("id")) == text(f.get("id"))) f = L.at(k);
-        fx.push_back(f);
+        const int k = at(live, text(F.at(i).get("id")));
+        if (k >= 0) fx.push_back(live[(size_t)k]);
+        else if ((int)i < cut || isMidiFx(F.at(i))) fx.push_back(F.at(i));
       }
+      for (size_t k = 0; k < live.size(); ++k)
+        if (at(fx, text(live[k].get("id"))) < 0) {  // a new one: after the live effect it follows, the first one before the others
+          int to = k ? at(fx, text(live[k - 1].get("id"))) + 1 : 0;
+          if (!k) { to = (int)fx.size(); for (size_t q = 1; q < live.size() && to == (int)fx.size(); ++q) if (int p = at(fx, text(live[q].get("id"))); p >= 0) to = p; }
+          fx.insert(fx.begin() + to, live[k]);
+        }
       t = with(t, "fx", fm::makeArr(std::move(fx)));
     }
     t = with(t, "clips", z.get("clips").isArr() ? z.get("clips") : fm::emptyArr());

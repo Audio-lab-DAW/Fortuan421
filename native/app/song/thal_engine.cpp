@@ -427,14 +427,22 @@ class ThalEngine : public Engine {
     static std::atomic<int> n{0};
     std::string scene = dir + "/export-scene-" + own + "-" + std::to_string(++n) + ".json";
     { std::ofstream f(scene, std::ios::binary); f << lineScene(j.scene, fMap); }
+    std::vector<std::string> files{scene};
+    std::string more;
+    for (auto& x : j.more) {
+      files.push_back(dir + "/export-scene-" + own + "-" + std::to_string(++n) + ".json");
+      { std::ofstream f(files.back(), std::ios::binary); f << lineScene(x.scene, fMap); }
+      more += (more.empty() ? "[" : ",") + std::string("{\"scene\":\"") + esc(files.back()) + "\",\"out\":\"" + esc(x.out) + "\",\"auto\":\"" + esc(lineAuto(x.autoList, fMap)) + "\"}";
+    }
     if (!j.background) fProgress = 0;
     ask("{\"cmd\":\"bounce\",\"scene\":\"" + esc(scene) + "\",\"out\":\"" + esc(j.out) + "\",\"from\":" + num(fMap.line(j.from)) + ",\"to\":" +
             num(fMap.line(j.to)) + ",\"tail\":" + num(j.tail) + ",\"rate\":" + num(j.rate) +
             (j.autoList.empty() ? std::string() : ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"") +
             (j.seed >= 0 ? ",\"seed\":" + std::to_string(j.seed) : std::string()) +
+            (more.empty() ? std::string() : ",\"more\":\"" + esc(more + "]") + "\"") +
             (j.background ? ",\"bg\":true}" : "}"),
-        [scene, done = std::move(done)](bool ok, std::string res) {
-          std::remove(scene.c_str());
+        [files, done = std::move(done)](bool ok, std::string res) {
+          for (auto& f : files) std::remove(f.c_str());
           done(ok, std::move(res));
         });
   }

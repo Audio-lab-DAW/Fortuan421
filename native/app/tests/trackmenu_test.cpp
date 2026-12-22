@@ -427,6 +427,36 @@ int main(int argc, char** argv) {
     A->undo();
     settle();
     check(!S->tracks[fz].frozen && fm::json::toText(S->trackValue(fz)) == wasText, "undo takes the freeze back");
+    {  // Freeze up to here: the first effect is in the recording, a later one stays live, and what is done to the live part stays
+      S->editTracks({fz}, "test", [&](fm::Value& x) {
+        std::vector<fm::Value> F;
+        for (const char* q : {R"({"id":"up1","type":"filter","p":{"freq":900}})", R"({"id":"up2","type":"util","p":{"gain":-3}})"}) { fm::Value v; std::string e; fm::json::read(q, v, e); F.push_back(v); }
+        x = fm::objWith(x, fm::key("fx"), fm::makeArr(std::move(F)));
+      });
+      A->edited(true);
+      settle();
+      const std::string before = fm::json::toText(S->trackValue(fz));
+#ifdef FN_WITH_ENGINE
+      const files::Pcm all = render(fz, Song::Render::Post);
+#endif
+      check(cmds::freezeUpTo(*app, fz, "up1") && wait([&] { return S->tracks[fz].frozen; }, 60) && S->tracks[fz].fx.size() == 1 && S->tracks[fz].fx[0].type == "util", "Freeze up to here: the effect after it stays live");
+#ifdef FN_WITH_ENGINE
+      { const double d = diffDb(all, render(fz, Song::Render::Post)); check(d < -25, "and the track sounds the same (" + std::to_string(d) + " dB)"); }
+#endif
+      const fm::Value froze = S->trackValue(fz);
+      S->unfreezeTrack(fz);
+      check(fm::json::toText(S->trackValue(fz)) == before, "Unfreeze: exactly the track it was");
+      S->editTracks({fz}, "test", [&](fm::Value& x) {  // frozen again, with a new effect at the end and the live one gone
+        fm::Value v; std::string e; fm::json::read(R"({"id":"up3","type":"util","p":{}})", v, e);
+        x = fm::objWith(froze, fm::key("fx"), fm::makeArr({v}));
+      });
+      S->unfreezeTrack(fz);
+      const fm::Value F = S->trackValue(fz).get("fx");
+      check(F.size() == 2 && F.at(0).get("id").str() == "up1" && F.at(1).get("id").str() == "up3", "an effect added while it was frozen stays, a deleted one stays away");
+      S->editTracks({fz}, "test", [&](fm::Value& x) { x = was; });
+      A->edited(true);
+      settle();
+    }
     n = S->tracks.size();
     run(fz, "Bounce to new audio track");
     check(wait([&] { return S->tracks.size() == n + 1; }, 60), "Bounce makes a track");

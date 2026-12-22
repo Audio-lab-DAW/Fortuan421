@@ -87,6 +87,7 @@ struct CurveTab {
 
 class Sfx : public Instrument {
 public:
+    bool restsExact() const override { return false; }   // its clocks run on while it is silent
     const std::vector<ParamInfo>& params() const override {
         static const std::vector<ParamInfo> P = {
             {"tone", "Tone", "%", 0, 100, 60}, {"len", "Length", "x", .25, 4, 1}, {"wob", "Wobble", "%", 0, 100, 0},
