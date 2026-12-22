@@ -38,6 +38,13 @@ struct Ring {
     float pre[N] = {}, post[N] = {};
     std::atomic<uint64_t> w{0};
     std::atomic<bool> on{false};
+    // task RST-A: a source that is no EQ (a track, the master): its sound after the fader, (L+R)/2, as the post curve
+    void mono(const float* L, const float* R, int n) {
+        if (!on.load(std::memory_order_relaxed)) return;
+        const uint64_t p = w.load(std::memory_order_relaxed);
+        for (int i = 0; i < n; i++) post[(p + (uint64_t)i) & (N - 1)] = .5f * (L[i] + R[i]);
+        w.store(p + (uint64_t)n, std::memory_order_release);
+    }
 };
 struct Registry {
     std::mutex m;

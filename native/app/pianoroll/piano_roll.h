@@ -161,7 +161,7 @@ class PianoRoll : public View {
   void keyPicked() { if (onKey) onKey(root, scaleKey()); }
   void settingsChanged() { if (onSettings) onSettings(settingsJson()); }
   // the arrangement's track / clip menu entries this stage adds (step clips, follow, takes)
-  void trackMenuMore(int track, std::vector<MenuItem>& items);
+  void trackMenuMore(int track, std::vector<MenuItem>& items, double beat = -1);  // beat: where new clips go (-1 = the play position)
   void clipMenuMore(const std::string& clipId, std::vector<MenuItem>& items);
 
   PrCanvas* canvas() const { return fCanvas; }

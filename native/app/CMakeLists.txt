@@ -99,7 +99,7 @@ add_library(fn_core STATIC
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp
   core/ui/materials.cpp
-  song/song.cpp song/tempo.cpp song/edit.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
+  song/song.cpp song/tempo.cpp song/edit.cpp song/track_ops.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp
   ctl/hub.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
@@ -226,7 +226,7 @@ target_link_libraries(fortuan_native_headless PRIVATE fn_core)
 # task NGP: the rest of the Settings rows and the small frame windows (keyboard shortcuts, CPU box, What is new)
 target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
 # task NGP3: the parity list's missing commands (one file over the app's features)
-target_sources(fn_core PRIVATE cmds/more_commands.cpp)
+target_sources(fn_core PRIVATE cmds/more_commands.cpp cmds/track_menu.cpp rest/spectrum_overlay.cpp)
 target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/analysis.cpp rest/listen.cpp rest/song_views.cpp rest/dawproject.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp rest/rec_computer.cpp)
 if(WIN32)
   target_link_libraries(fn_core PRIVATE ws2_32)  # task NGP7: OSC over UDP
@@ -319,6 +319,15 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_tempo_test PRIVATE fn_core)
   endif()
+  # task RST-A: the track menus, freeze and bounce, the spectrum overlay
+  add_executable(fortuan_native_trackmenu_test tests/trackmenu_test.cpp)
+  target_compile_definitions(fortuan_native_trackmenu_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  if(FN_ENGINE)
+    target_compile_definitions(fortuan_native_trackmenu_test PRIVATE FN_WITH_ENGINE=1)
+    target_link_libraries(fortuan_native_trackmenu_test PRIVATE fn_engine)
+  else()
+    target_link_libraries(fortuan_native_trackmenu_test PRIVATE fn_core)
+  endif()
   add_executable(fortuan_native_ngp3_test tests/ngp3_test.cpp)
   target_compile_definitions(fortuan_native_ngp3_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   target_link_libraries(fortuan_native_ngp3_test PRIVATE fn_core)
@@ -363,6 +372,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME files COMMAND fortuan_native_files_test --out ${CMAKE_BINARY_DIR}/files-out)
   add_test(NAME ngp2 COMMAND fortuan_native_ngp2_test --out ${CMAKE_BINARY_DIR}/ngp2-out)
   add_test(NAME tempo COMMAND fortuan_native_tempo_test --out ${CMAKE_BINARY_DIR}/tempo-out)
+  add_test(NAME trackmenu COMMAND fortuan_native_trackmenu_test --out ${CMAKE_BINARY_DIR}/trackmenu-out)
   add_test(NAME ngp3 COMMAND fortuan_native_ngp3_test --out ${CMAKE_BINARY_DIR}/ngp3-out)
   add_test(NAME ngp7 COMMAND fortuan_native_ngp7_test --out ${CMAKE_BINARY_DIR}/ngp7-out)
   if(FN_ENGINE)

@@ -207,3 +207,17 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - Clock: setting `arrange.clock` (hms, ms, tc), or right-click the clock.
 - Known gap: a clip with clip devices is rendered at the song's first tempo; MIDI clock out runs at the first tempo.
 - Test: `fortuan_native_tempo_test`; with the engine it renders and plays two clicks across a tempo change.
+
+## Track menus, freeze and bounce, spectrum overlay (task RST-A, 22 Dec 2026)
+
+- `cmds/track_menu.cpp` fills the menus: `ArrangeScreen::trackMenu(track, at, beat, single)` for the header, an empty part of
+  the row, a group and a return, `emptyMenu` under the tracks. Entries and order are the web app's (commit 8264f85b); the
+  native entries Automation lanes, Takes and Show the chord lane are added near the end. The Mixer can call `trackMenu` too.
+- Cmd/Ctrl-click on a header adds a track to `trackSel`, Shift-click selects up to there; the menu, Mute and Solo then work on all.
+- `song/track_ops.cpp` holds the edits (duplicate with own ids and automation, groups, returns, freeze, bounce).
+- Freeze records the track through 421Thalamus' `bounce`. The recording replaces the clips; the live track is kept in `frz`
+  (as in web projects) and comes back with Unfreeze. "Without effects" records before the effects, which stay live.
+- `rest/spectrum_overlay.cpp`: the engine's `eqspec` list also takes `trk:<track id>` and `trk:@master`; it works only while a
+  window shows. It feeds from the meter hook and has no timer.
+- `ArrangeScreen::play` keeps ticking up to 3 s until the engine plays: before, a quick Stop and Play could leave the playhead still.
+- Test: `fortuan_native_trackmenu_test --out DIR [--song FILE]`.

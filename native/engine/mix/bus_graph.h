@@ -20,6 +20,7 @@
 #include <chrono>
 #include "../../dsp/al_mix.h"
 #include "../core/graph.h"
+#include "../core/eqs_spec.h"   // task RST-A: a track's live spectrum
 #include "../core/dev_midi.h"   // task NB FX run 48: the Chord device
 #include "clip_env.h"   // task NB 1.25: clip envelopes
 #include "../../instruments/instrument.h"   // task NB2's instruments, linked as the object library al_instruments
@@ -177,6 +178,9 @@ struct BusNode {
     // fader and the pan; filled only when a send takes it (preUsed), stereo (a mono chain copied to both)
     std::vector<float> preL, preR; bool preUsed = false;
     float scL[SCN] = {}, scR[SCN] = {}; uint32_t scW = 0;
+    // task RST-A: the last frames for the spectrum overlay (the 'eqspec' reports, id "trk:<node id>"); only the playing
+    // project's nodes have one, and it is written only while an overlay shows this track
+    std::shared_ptr<eqs::Ring> specR;
     // task NB, input monitoring (alengine 0.17, the user's H22 pick R3): the engine sets monOn (device's thread) from the
     // track's mode; the input's channels monC0/monC1 replace the track's source, crossfaded over 64 frames (monG)
     bool monOn = false; int monC0 = 0, monC1 = 0; float monG = 0;
@@ -651,6 +655,7 @@ struct BusGraph {
     }
     static void meterAdd(BusNode& nd, const float* a, const float* b, int Q) {
         scopeAdd(nd, a, b, Q);   // task NB scopes
+        if (nd.specR) nd.specR->mono(a, b, Q);   // task RST-A
         float pl = nd.mtPkL, pr = nd.mtPkR; double sl = 0, sr2 = 0, slr = 0;
         for (int i = 0; i < Q; i++) { const float x = a[i], y = b[i]; pl = std::max(pl, std::fabs(x)); pr = std::max(pr, std::fabs(y)); sl += (double)x * x; sr2 += (double)y * y; slr += (double)x * y; }
         nd.mtPkL = pl; nd.mtPkR = pr; nd.mtSsL += sl; nd.mtSsR += sr2; nd.mtSlr += slr; nd.mtN += (uint32_t)Q;

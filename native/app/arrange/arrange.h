@@ -139,7 +139,18 @@ class ArrangeScreen : public View, public ClipsHost {
   void paste();
   void selectAll();
   void archiveMenu(SkPoint at);
-  void trackMenu(int track, SkPoint at);
+  // a track's menu, as in the web app (cmds/track_menu.cpp fills it); `beat` = where in the song it was asked for (-1 = the
+  // play position), `single` = this track alone although several are selected. emptyMenu: under the last track
+  void trackMenu(int track, SkPoint at, double beat = -1, bool single = false);
+  void emptyMenu(SkPoint at);
+  void controlsMenu(SkPoint at);                       // which parts every track header shows
+  struct TrackMenu { std::vector<MenuItem> top, end; bool several = false; };
+  std::function<TrackMenu(int track, double beat, bool single, SkPoint at)> trackMenuFill;
+  std::function<std::vector<MenuItem>()> emptyMenuFill;
+  // several selected tracks (Cmd / Ctrl-click a header adds or takes one out, Shift-click selects up to there), by id
+  std::set<std::string> trackSel;
+  std::vector<int> severalTracks(int track) const;     // the selected ones when `track` is one of two or more, else empty
+  void setTrackSel(std::set<std::string> ids);
   void clipMenu(const std::string& id, SkPoint at);
   void laneMenu(int track, int lane, SkPoint at);
   void shapeMenu(int track, int lane, const std::string& clipId, int seg, SkPoint at);  // a line's shape (right-click)
@@ -327,6 +338,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<song::Meter> fMeters;
   std::unordered_map<std::string, int> fTrackIndex;
   double fBeat = 0, fCursor = 0, fLastMeterT = -1;
+  std::chrono::steady_clock::time_point fPlayAsked{};  // play() was called and the engine does not play yet
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
   ArrTimeline* fTimeline = nullptr;

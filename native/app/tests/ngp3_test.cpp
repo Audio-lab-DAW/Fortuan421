@@ -240,7 +240,7 @@ int main(int argc, char** argv) {
   R.run("track.group");
   S = A->song();
   int g = -1;
-  for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[i].group && S->tracks[i].name == "Group") g = i;
+  for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[i].group && S->tracks[i].name.rfind("Group ", 0) == 0) g = i;  // "Group 3", numbered as in the web app
   check(S->tracks.size() == nt + 1 && g >= 0 && g + 1 < (int)S->tracks.size() && S->tracks[g + 1].grp == S->tracks[g].id, "Group the selected track: a group track holds it");
   A->selectTrack(g);
   R.run("track.ungroup");

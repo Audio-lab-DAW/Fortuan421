@@ -318,7 +318,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Ruler loop drawing: drag threshold, minimum length = snap, right-click cycles off/remove _(loop-draw-lpd.md)_ `behaviour:loop-draw-lpd-md-ruler-loop-drawing-drag-threshold-mini`
 - [ ] Scissors: FL-style hold-and-drag cut line; slide to glue _(scissors-cut-line-glue-tcl.md)_ `behaviour:scissors-cut-line-glue-tcl-md-scissors-fl-style-hold-and-drag-cut-lin`
 - [x] Selection = light name strip, dark text, body slightly brighter, no frame _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-selection-light-name-strip-dark-text`
-- [ ] Track right-click menu: Mute/Solo toggles, inline rename, Customise only on tracks _(track-menu.md)_ `behaviour:track-menu-md-track-right-click-menu-mute-solo-toggle`
+- [x] Track right-click menu: Mute/Solo toggles, inline rename, Customise only on tracks _(track-menu.md)_ `behaviour:track-menu-md-track-right-click-menu-mute-solo-toggle`
 - [ ] Very long clips fold in the clip dock (8 bars) / loop dock (16 bars) _(dock-long-clips.md)_ `behaviour:dock-long-clips-md-very-long-clips-fold-in-the-clip-dock-8`
 ### Commands: edit
 

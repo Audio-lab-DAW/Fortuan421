@@ -320,9 +320,11 @@ void ArrangeScreen::play(double beat) {
   fPlayBtn->setOn(true);
   fPlayBtn->setText("❚❚ Stop");
   frameStateChanged();
+  fPlayAsked = std::chrono::steady_clock::now();
   wake();
 }
 void ArrangeScreen::stop() {
+  fPlayAsked = {};
   fEngine->stop();
   fPlayBtn->setOn(false);
   fPlayBtn->setText("▶ Play");
@@ -456,6 +458,9 @@ bool ArrangeScreen::tick(double now) {
   fWasPlaying = pl;
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
+  // the engine starts a moment after it was asked: go on ticking until it plays, or the playhead and the meters stand still
+  if (pl) fPlayAsked = {};
+  else if (fPlayAsked.time_since_epoch().count() && std::chrono::steady_clock::now() - fPlayAsked < std::chrono::seconds(3)) return true;
   if (pl || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   wakeAt(now + 0.25);  // a finished load that came between frames

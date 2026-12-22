@@ -1055,7 +1055,7 @@ namespace fn::song {
 std::string Song::addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut) {
   auto a = audio.find(buf);
   if (a == audio.end() || a->second.sr <= 0) return "";
-  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, secs * bpm / 60.0);
+  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, beatsFor(std::max(0.0, beat), secs));
   fm::Tx t = tx(track < 0 ? "Add an audio track" : "Add audio", false);
   std::vector<Value> T = items(t.root().get("tracks"));
   int ti = track;

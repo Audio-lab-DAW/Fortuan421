@@ -94,6 +94,13 @@ class Engine {
   // stage 8 (Mixer): live values while a fader, pan or send moves, without a new scene. The list is the engine's
   // 'params' command list as JSON text: [{"n":"<track id>"|"@master","k":"vol"|"pan"|"gain"|"send","v":..,"from":..}].
   virtual void params(const std::string& listJson) { lastParams = listJson; ++paramsSent; }
+  // task RST-A: live spectra of tracks ("@master" = the master), for the spectrum overlay: `ids` are the ones shown now (ask
+  // again at least every 5 s). spectrum(id) = the newest curve: 200 points, 10 Hz to 22 kHz in equal steps of pitch, each
+  // byte b = 12 - b / 2 dB; `seq` counts the reports. Empty while the track is silent or not asked for.
+  virtual void showSpectra(const std::vector<std::string>& ids) { spectraShown = ids; }
+  struct Spectrum { std::vector<uint8_t> pts; uint64_t seq = 0; };
+  virtual Spectrum spectrum(const std::string& id) { (void)id; return {}; }
+  std::vector<std::string> spectraShown;
   // stage 8: the stereo pictures (scopes) in the meter lines, only while the Mixer shows them
   virtual void scopes(bool on) { scopesOn = on; }
   // task SPB: the tracks that must answer at once (selected, armed, played from the keyboard). While a song plays, the engine

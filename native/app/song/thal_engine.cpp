@@ -217,6 +217,19 @@ class ThalEngine : public Engine {
     scopesOn = on;
     thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}");
   }
+  void showSpectra(const std::vector<std::string>& ids) override {
+    std::string l;
+    for (const std::string& id : ids) l += (l.empty() ? "trk:" : ",trk:") + esc(id);
+    { std::lock_guard<std::mutex> g(fM);
+      spectraShown = ids;
+      for (auto it = fSpec.begin(); it != fSpec.end();) it = std::count(ids.begin(), ids.end(), it->first) ? std::next(it) : fSpec.erase(it); }
+    post([l] { thal::command("{\"cmd\":\"eqspec\",\"ids\":\"" + l + "\"}"); });
+  }
+  Spectrum spectrum(const std::string& id) override {
+    std::lock_guard<std::mutex> g(fM);
+    auto it = fSpec.find(id);
+    return it == fSpec.end() ? Spectrum{} : it->second;
+  }
   std::string statusJson() override { return "{" + thal::status() + "}"; }
   double engineLoad() override {
     const thal::Load l = thal::load(), p = fLoadWas;
@@ -434,7 +447,24 @@ class ThalEngine : public Engine {
       ++s;
       if (s < l.size() && l[s] == ',') ++s;
     }
+    // "eqs":{"trk:<track id>":["base64 of 200 bytes"], ...} (task RST-A, only while a spectrum shows)
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> spec;
+    for (size_t e = l.find("\"eqs\":{"); e != std::string::npos;) {
+      e = l.find("\"trk:", e);
+      if (e == std::string::npos) break;
+      const size_t e1 = l.find('"', e + 5), b0 = e1 == std::string::npos ? e1 : l.find('"', e1 + 1), b1 = b0 == std::string::npos ? b0 : l.find('"', b0 + 1);
+      if (b1 == std::string::npos) break;
+      std::vector<int8_t> v = unbase64(l.substr(b0 + 1, b1 - b0 - 1));
+      spec.emplace_back(l.substr(e + 5, e1 - e - 5), std::vector<uint8_t>(v.begin(), v.end()));
+      e = b1 + 1;
+    }
     std::lock_guard<std::mutex> g(fM);
+    for (auto& [id, v] : spec) {
+      if (std::find(spectraShown.begin(), spectraShown.end(), id) == spectraShown.end()) continue;
+      Spectrum& s = fSpec[id];
+      s.pts = std::move(v);
+      ++s.seq;
+    }
     if (k != std::string::npos && ids != fIds) { fIds.swap(ids); fLines.clear(); }  // new track list: older lines index the old one
     fLines.push_back({std::move(t), std::move(mv), std::move(sc)});
     while (fLines.size() > 32) fLines.pop_front();  // the UI has not looked for half a second: keep the newest
@@ -485,6 +515,7 @@ class ThalEngine : public Engine {
   std::atomic<int> fJobN{0};
   struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; };
   std::deque<Line> fLines;  // meter lines since the UI last looked (task NPF: every one becomes a scrolling column)
+  std::unordered_map<std::string, Spectrum> fSpec;  // task RST-A: the newest spectrum per shown track
   uint64_t fSeq = 0;
   std::vector<std::string> fIds;
   long long fLastHeard = -1;
