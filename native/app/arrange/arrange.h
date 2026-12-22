@@ -1224,6 +1224,7 @@ class ArrHeaders : public View {
   bool isThin(int track) const { return !fS->hdrGrid(track) && fS->rowHeight(track) < (fS->hdrShow[ArrangeScreen::HdrButtons] ? 62 : 46); }
   Thin thin(int track) const;
   void paintThin(SkCanvas* c, const Ctx& x, int track, class Lit& lit);
+  std::string dragNumber(int track, bool volumeShown) const;  // what the hand moves now, for a row that shows no number for it
 
  private:
   float laneTopV(int track, int lane) const;

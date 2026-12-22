@@ -1591,6 +1591,22 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
   return s;
 }
 
+static std::string volText(double vol) {
+  const double db = vol > 1e-6 ? 20 * std::log10(vol) : -99;
+  char d[16];
+  std::snprintf(d, sizeof d, db <= -60 ? "-inf" : "%.1f", db);
+  return d;
+}
+static std::string panNumber(double pan) {
+  const int v = (int)std::lround(pan * 50);
+  return v == 0 ? "C" : (v < 0 ? "L" : "R") + std::to_string(std::abs(v));
+}
+std::string ArrHeaders::dragNumber(int t, bool volumeShown) const {
+  if (fVolTrack == t && !volumeShown) return volText(fS->hdrState(t, HpVol).vol);
+  if (fPanTrack == t) return panNumber(fS->hdrState(t, HpPan).pan);
+  return "";
+}
+
 void ArrHeaders::paintGridRow(SkCanvas* c, const Ctx& x, int i, const HdrLayout& L, Lit& lit) {
   const song::Track& t = fS->fSong->tracks[i];
   const float y = fS->fRowY[i] - fS->fV.y0, h = fS->rowHeight(i);
@@ -1601,6 +1617,8 @@ void ArrHeaders::paintGridRow(SkCanvas* c, const Ctx& x, int i, const HdrLayout&
     if (r.isEmpty() || !L.on[k]) continue;
     HdrState s = fS->hdrState(i, k);
     if (k == HpTitle && t.group && !sideStrip) s.indent = 14;
+    if (k == HpTitle)
+      if (std::string n = dragNumber(i, !g.small); !n.empty()) s.name = std::move(n);  // in the name's place while it is dragged
     drawHdrPart(c, x, k, r, s, L.pan, g.small, &lit);
     if (k != HpStrip || !sideStrip) continue;
     const SkColor ink = 0xff15161a;
@@ -1626,16 +1644,15 @@ void ArrHeaders::paintThin(SkCanvas* c, const Ctx& x, int i, Lit& lit) {
   const Thin T = thin(i);
   static constexpr int kBtn[8] = {HpMute, HpSolo, HpArm, HpEdit, -1, -1, HpLanes, HpMon};
   if (!T.icon.isEmpty()) drawHdrPart(c, x, HpIcon, T.icon, fS->hdrState(i, HpIcon), 0, true, &lit);
-  drawHdrPart(c, x, HpTitle, T.name, fS->hdrState(i, HpTitle), 0, true, &lit);
+  HdrState title = fS->hdrState(i, HpTitle);
+  if (std::string n = dragNumber(i, T.vol.width() >= 64); !n.empty()) title.name = std::move(n);  // no room for it elsewhere: in the name's place while it is dragged
+  drawHdrPart(c, x, HpTitle, T.name, title, 0, true, &lit);
   if (!T.vol.isEmpty()) {
     const HdrState s = fS->hdrState(i, HpVol);
     SkRect r = T.vol;
     if (r.width() >= 64) {  // the number in front of its slider
-      const double db = s.vol > 1e-6 ? 20 * std::log10(s.vol) : -99;
-      char d[16];
-      std::snprintf(d, sizeof d, db <= -60 ? "-inf" : "%.1f", db);
-      textAt(c, x, d, r.left() + 1, r.centerY() + 3.4f, 9.5f, pageC(0xffb9bdc6), true);
-      r.fLeft += 28;
+      textAt(c, x, volText(s.vol), r.left() + 1, r.centerY() + 3.4f, 9.5f, pageC(0xffb9bdc6), true);
+      r.fLeft += std::ceil(textW(x, "-00.0", 9.5f, true)) + 5;  // the same start on every row, clear of the longest number
     }
     drawHdrPart(c, x, HpVol, r, s, 0, true, &lit);
   }
@@ -1834,8 +1851,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       if (std::fabs(pan) > 0.01) c->drawRect(SkRect::MakeLTRB(std::min(mid, px), pr.top() + 5, std::max(mid, px), pr.bottom() - 5), fillP(withAlpha(th.accent, 0.55f)));
       c->drawRect(SkRect::MakeXYWH(px - 0.75f, pr.top() + 3, 1.5f, pr.height() - 6), fillP(pageC(0xfff4f5f7)));
       if (fPanTrack == (int)i) {  // its number, only while it is dragged, on the free side of the line
-        const int pv = (int)std::lround(pan * 50);
-        const std::string s = pv == 0 ? "C" : (pv < 0 ? "L" : "R") + std::to_string(std::abs(pv));
+        const std::string s = panNumber(pan);
         textAt(c, x, s, px < mid ? pr.right() - 4 - textW(x, s, 9, true) : pr.left() + 4, pr.centerY() + 3.2f, 9, pageC(0xffb9bdc6), true);
       }
     }
