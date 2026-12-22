@@ -281,7 +281,7 @@ int main(int argc, char** argv) {
   check(gLog.size() == 2 && gLog[1].node == S->trackClipsJson(tid[0]), "a second click hands the track back to the song");
   L.reset();
 
-  // ---- Live view (its button in the view switch is hidden until the pads do something; the view itself is still checked)
+  // ---- Live view
   A->stop();
   A->setMode(ui::ArrangeScreen::Mode::Live);
   settle(0.3);

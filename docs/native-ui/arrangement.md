@@ -182,13 +182,12 @@ linked engine and checks the scene plays the render.
 Ilja asked for the old web app's look back around the arrangement. `arrange/frame_bars.{h,cpp}` builds it:
 
 - **Top tab bar** (27 pt): the song tab (✕ = New project), ＋ (new / open), Samples (the dock's Samples drawer), My toolbar,
-  the status line, then Grid (snap), the left-click tool pick (the web's drag mode and right-click tool buttons
-  had one working choice each: left out until there is more to pick), Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
+  the status line, then Grid (snap), Overlap (only Overlap works natively; the other drag modes are listed, greyed),
+  the left/right tool picks, Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
 - **Ruler** (`ArrRuler::kH` = 30): bar numbers, then the time (m:ss) row that is also the loop strip, then each section as a
   line in its colour. The playhead is the page's grey pin. `LoopDock::kHead` must equal `ArrRuler::kH`.
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
-  `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips switch (Live is
-  hidden until its pads do something), the
+  `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
   Mixer button and the simple CPU meter (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
 - **Map** (`ArrMapPanel`, 110 pt, drag its top edge): stereo picture (MeterView Scope), spectrum and song wave
   (HistoryView), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
