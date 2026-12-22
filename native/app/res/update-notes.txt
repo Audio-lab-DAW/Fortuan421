@@ -1,3 +1,4 @@
+v1.821 An empty song, clip launcher, note editor or device chain tells you in one line what to do first.
 v1.820 A new button left of Grid lights up when automation is off somewhere, for example after you moved a knob by hand. One press brings it all back.
 v1.819 Settings, Look has Night (darker and warmer, always or between two hours), OLED care (dims what never moves, and the whole picture after ten idle minutes, never while the song plays or records) and Focus (only the arrangement, the transport and the Map). All are off until you turn them on.
 v1.819 Fortuan follows your computer's Reduce motion and Dim flashing lights. The switch for that is in Settings, Developer.

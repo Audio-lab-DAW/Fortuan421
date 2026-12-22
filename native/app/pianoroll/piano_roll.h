@@ -405,6 +405,7 @@ class PrCanvas : public View {
   int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
   int pressedKey = -1;
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
+  std::string emptyHint;  // the line an editor without notes shows now
   int notesDrawn = 0, ghostsDrawn = 0, chordsDrawn = 0, paints = 0, waveDrawn = 0;
   SkRect viewBtn() const;           // bottom left: how velocity is shown (empty = no room)
   SkRect waveBtn() const;           // the wave ghost's button

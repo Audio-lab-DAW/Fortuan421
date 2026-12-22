@@ -986,6 +986,7 @@ class ArrTimeline : public View {
   const std::string& hoverClip() const { return fHover.clipId; }
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
   double beatAt(float x) const { return fS->fV.x0 + x / fS->fV.ppb; }
+  std::string emptyHint;  // the line an empty song shows now
   int picturesBuilt = 0, clipsDrawn = 0;
   void paintPads(SkCanvas* c, const Ctx& x, const std::function<float(double beat)>& at);  // a Live page's pad slots
   LoopDock dock;                  // the space outside the song (loop_dock.h)

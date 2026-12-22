@@ -876,6 +876,12 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   // notes
   notesDrawn = 0;
   const auto& N = fR->notes;
+  emptyHint.clear();
+  if (N.empty() && fG == G::None) {  // what to do first (task EASE)
+    using T = PianoRoll::Tool;
+    const std::string say = fR->tool == T::Draw ? "Click to make a note" : fR->tool == T::Paint ? "Drag to paint notes" : "Double-click to make a note";
+    if (emptyLine(c, x, say, SkRect::MakeLTRB(std::max(KEYW, cx0), RUL, std::min(W, std::max(cx1, KEYW + 260)), gb), (RUL + gb) / 2)) emptyHint = say;
+  }
   for (size_t i = 0; i < N.size(); ++i) {
     const pr::Note& n = N[i];
     SkRect r = noteRect(n);

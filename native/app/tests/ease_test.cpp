@@ -591,6 +591,42 @@ void testBack(const std::string& out, const std::string& tmp) {
   check(S->lanesOff() == 2 && b->on(), "Back to automation: undo lights it again");
 }
 
+// empty places say what to do first
+void testEmpty(const std::string& out, const std::string& tmp) {
+  Rig r(tmp + "/empty", out);
+  std::ofstream(tmp + "/empty.421") << R"({"bpm":120,"tracks":[
+ {"id":"t1","name":"Bass","color":"#7209b7","kind":"inst","vol":0.8,"inst":{"preset":"bass"},"fx":[],"clips":[]},
+ {"id":"t2","name":"Vocals","color":"#f72585","kind":"audio","vol":0.8,"fx":[],"clips":[]}],"ses":{"scenes":[{"id":"s1","name":"Scene 1"}]}})";
+  r.openText(tmp + "/empty.421");
+  ui::ArrangeScreen* A = r.app->arrangement();
+  r.settle();
+  A->selTrack = 1;
+  A->select({}, false);
+  r.app->showDevices(true);
+  r.settle();
+  r.shot("empty-song");
+  check(A->timeline()->emptyHint.find("Double-click") == 0, "Empty places: the arrangement says how to make a clip");
+  // it does what it says
+  const SkPoint row{300, A->headers()->buttonRect(0, 0).centerY()};
+  const SkRect w = A->timeline()->winRect();
+  for (int n = 1; n <= 2; ++n) {
+    r.app->pointer({PointerEvent::Down, w.left() + row.x(), w.top() + row.y(), 0, n, 0});
+    r.app->pointer({PointerEvent::Up, w.left() + row.x(), w.top() + row.y(), 0, n, 0});
+    r.frame();
+  }
+  r.settle();
+  check(A->song()->tracks[0].clips.size() == 1 && A->timeline()->emptyHint.empty(), "Empty places: a double-click makes the clip, the line is gone");
+  if (A->song()->tracks[0].clips.empty()) return;
+  A->openPianoRoll(A->song()->tracks[0].clips[0].id);
+  r.settle();
+  r.shot("empty-notes");
+  check(!A->pianoRoll()->canvas()->emptyHint.empty(), "Empty places: the note editor says how to make a note");
+  A->pianoRoll()->close();
+  r.app->frame().cmds.run("view.clips");
+  r.settle();
+  r.shot("empty-launcher");
+}
+
 // the shortcuts window: click a key, press a new one (the old app's Settings > Keyboard shortcuts)
 void testKeyWindow(Rig& r) {
   frame::Registry& R = r.app->frame().cmds;
@@ -683,6 +719,7 @@ int main(int argc, char** argv) {
     testPalette(r);
   }
   testBack(out, out + "/state");
+  testEmpty(out, out + "/state");
   {
     Rig r(out + "/state", out);
     r.open();
