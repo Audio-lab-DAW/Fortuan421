@@ -205,10 +205,7 @@
     "edgeW": 1.5,
     "clipHead": 0.3,
     "gridMinor": 1.2
-   },
-   "icons": [
-    "patent-drawing"
-   ]
+   }
   }
  }
 }

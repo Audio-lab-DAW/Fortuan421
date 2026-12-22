@@ -64,7 +64,7 @@ Linux + Windows): 183 rows, ids unique, every row round-trips through settings.j
 the windows open (PNGs: keys, cpu-box, whats-new, settings-<tab>). Headless full redraw: keys 8 ms, CPU box 3 ms, What is new 9-10 ms, a Settings page 9-10 ms.
 
 Rows added (same tab, label, options and default as the page's settings table): General › Start screen drawings (34); Look › Follow system
-appearance, Icon follows theme, Also recolour the tracks; Audio › Switch to Recording when I arm (choice; replaces the draft toggle in Record and
+appearance, Also recolour the tracks; Audio › Switch to Recording when I arm (choice; replaces the draft toggle in Record and
 MIDI), unplug choices = the page's three; Record and MIDI › Count-in and metronome (6), the Capture rows of the Capture window (midiwin/) get the page's labels (replace the draft Count-in number and
 Metronome while recording); Mixer › Channels (5), Each channel shows (10), Master shows (4) (the draft 3-step Strip width became the page's slider);
 Arrange › Zoom and scroll (7), Snap values = the arrangement's; Project › File (6); Export › Preset, File name, Loudness target, True-peak ceiling,
@@ -91,7 +91,7 @@ offline render of the song and of each track (stage 15/16); #tmStyle is only the
 Lessons (#lmg, #lmgO) and Workshop (#xtWs) are too big for this task.
 
 Parity ids covered: `window:ovKeys`, `window:cpuPop`, `window:uywM`, `window:toast` (already), and these setting rows (`setting:<Tab>/<label>`):
-- `setting:Look/` (4): 75%200% · Also recolour the tracks in this project · Follow system appearance · Icon follows theme
+- `setting:Look/` (4): 75%200% · Also recolour the tracks in this project · Follow system appearance
 - `setting:Arrange/` (7): Clip width · Invert direction · Sideways · Track height · Trackpad pinch zooms · Zoom · Zoom speed
 - `setting:Mixer/` (20): Cables · Channel number · dB scale · Effect slots · Fader height · Group colour band · Highest peak · Keep the master in view · Loudness and peak · Loudness target · Master strip width · Mute, solo, record · Pan · Pan control · Picture · Sends · Stereo correlation · Strip width · True peak · Volume number
 - `setting:Audio/` (10): A new device starts at 20 % of Fortuan's level · Check the output device (warns about Bluetooth, eqMac and ca · Fade in over 1.5 s for a new or returning device · Input device · Mono check: sum left and right to hear the mix in mono · Output device · Safety limiter on the master: catches sudden loud peaks befo · Swap left and right channels · Switch to Recording when I arm · When the listening device is unplugged

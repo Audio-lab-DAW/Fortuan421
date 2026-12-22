@@ -311,19 +311,7 @@ void AppCore::wireSettings() {
     fArr->setDensity(p.text("look.density"));
   };
   look();
-  auto icon = [this] {  // Look > Icon follows theme: the picture the old app gave each theme
-    static const std::pair<const char*, const char*> of[] = {
-        {"orbit", "dipole-field"}, {"chart", "dipole-field-paper"}, {"space", "three-rings"}, {"chalk", "science-fair"},
-        {"blueprint", "blueprint"}, {"blueprint-light", "blueprint"}, {"cutaway", "cutaway-nucleus"},
-        {"rutherford", "rutherford-scattering"}, {"patent", "patent-drawing"}, {"patent-dark", "patent-drawing"}};
-    const res::Blob* b = nullptr;
-    if (fFrame->prefs.flag("look.iconFollows"))
-      for (auto& [theme, name] : of) if (fFrame->prefs.text("look.theme") == theme) b = res::find((std::string("icons/") + name + ".png").c_str());
-    fHost.setAppIcon(b ? b->data : nullptr, b ? b->size : 0);
-  };
-  icon();
-  p.observe([this, look, icon](const std::string& id) {
-    if (id == "look.theme" || id == "look.iconFollows") icon();
+  p.observe([this, look](const std::string& id) {
     if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "arrange.phTime" && id.rfind("look.grid", 0) != 0) return;
     look();
     fUi.invalidateAll();
