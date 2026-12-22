@@ -177,7 +177,7 @@ void View::setHidden(bool h) {
   if (h) invalidate();
   fHidden = h;
   YGNodeStyleSetDisplay(fNode, h ? YGDisplayNone : YGDisplayFlex);
-  if (h && fWin) fWin->forget(this);
+  if (h && fWin) { fWin->forget(this); stilled(); }
   relayout();
 }
 

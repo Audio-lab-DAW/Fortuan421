@@ -172,6 +172,7 @@ class View {
   virtual void themeChanged() {}                 // drop cached text and colours
   virtual bool tick(double now) { return false; }  // animation step; true = keep ticking
   virtual void wake(double now) {}               // a wakeAt() came due
+  virtual void stilled() {}                      // it was hidden: its ticks and wakes are gone, the next animate() starts anew
   // the song knobs this view shows (ids as in song/knobs.h, local rectangles): MIDI learn picks and outlines them
   struct KnobSpot { std::string pid; SkRect r; };
   virtual void knobSpots(std::vector<KnobSpot>& out) const {}

@@ -1305,6 +1305,157 @@ int main(int argc, char** argv) {
       M->toggleCheck(ui::MixerStrip::Swap);
     } else check(false, "Mono, Dim and L/R fit on the Master");
   }
+  // the pictures move on after everything that hides and shows them again
+  {
+    const ui::MixerOpts keep = M->opts;
+    if (!A->playing()) app.key({true, false, Key::Space, 0});
+    settle(0.4);
+    auto moves = [&](int pic) {
+      ui::MixerStrip* s = M->strips()[1];
+      auto drawn = [&] { return pic >= 4 ? s->picView()->frames : s->historyView()->frames; };
+      const int n = drawn();
+      for (int i = 0; i < 30; ++i) {
+        song::Meter q;
+        q.l = q.r = 0.3f + 0.01f * (i % 20);
+        M->metersIn({{S->tracks[1].id, q}});
+        settle(1 / 30.0);
+      }
+      return drawn() - n > 8;
+    };
+    for (int pic : {1, 2, 3, 4, 5, 6}) {
+      M->opts.pic = pic;
+      M->optsChanged();
+      settle(0.1);
+      const bool before = moves(pic);
+      M->opts.meters = true;
+      M->optsChanged();
+      settle(0.2);
+      M->opts.meters = false;
+      M->optsChanged();
+      settle(0.1);
+      const bool meters = moves(pic);
+      M->opts.picture = false;
+      M->optsChanged();
+      settle(0.2);
+      M->opts.picture = true;
+      M->optsChanged();
+      settle(0.1);
+      const bool shown = moves(pic);
+      M->opts.pic = pic == 1 ? 4 : 0;
+      M->optsChanged();
+      settle(0.2);
+      M->opts.pic = pic;
+      M->optsChanged();
+      settle(0.1);
+      const bool other = moves(pic);
+      M->open(false);
+      settle(0.2);
+      M->open(true);
+      settle(0.2);
+      const bool opened = moves(pic);
+      check(before && meters && shown && other && opened, "picture " + std::to_string(pic) + " moves on after Level meters, Picture off, another picture and closing (" +
+            std::to_string(before) + std::to_string(meters) + std::to_string(shown) + std::to_string(other) + std::to_string(opened) + ")");
+    }
+    M->opts = keep;
+    M->optsChanged();
+    app.key({true, false, Key::Space, 0});
+    settle(0.5);
+  }
+  // the window is as wide as its channels: no empty space between the last one and the Master, whatever changes
+  {
+    auto lastRight = [&] {
+      float x = 0;
+      for (ui::MixerStrip* s : M->strips()) if (!s->hidden()) x = std::max(x, s->winRect().right());
+      return x;
+    };
+    auto gap = [&] { return M->master()->winRect().left() - lastRight(); };
+    auto snug = [&] { return gap() < 18 && M->winRect().right() - M->master()->winRect().right() < 16; };
+    auto say = [&] { return " (" + std::to_string((int)M->strips().size()) + " channels, " + std::to_string(M->winRect().width()) + " wide, gap " + std::to_string(gap()) + ")"; };
+    auto remove = [&](size_t left) {
+      while (S->tracks.size() > left && S->deleteTrack((int)S->tracks.size() - 1)) {}
+      A->edited(true);
+      settle(0.2);
+    };
+    M->setPlace(10, 86, 0, 420);
+    settle(0.2);
+    M->scrollStrips(-99999);
+    settle(0.1);
+    check(snug(), "scrolled to the end, the last channel stands at the Master" + say());
+    remove(9);
+    check(snug() && M->stripsArea()->scrollOff.x() == 0 && M->winRect().width() < W - 100, "tracks removed: the Mixer gets narrower" + say());
+    shot("mixer-fit-9");
+    const float w9 = M->winRect().width();
+    SkRect rg = M->rightGrip().makeOffset(M->winRect().left(), M->winRect().top());
+    drag(rg.centerX(), rg.centerY(), rg.centerX() + 250, rg.centerY());
+    settle(0.1);
+    check(std::fabs(M->winRect().width() - w9) < 0.5f && snug(), "its edge cannot be dragged past the channels" + say());
+    drag(rg.centerX(), rg.centerY(), rg.centerX() - 200, rg.centerY());
+    settle(0.1);
+    check(std::fabs(M->winRect().width() - (w9 - 200)) < 1.5f, "narrower still works, then the channels scroll" + say());
+    rg = M->rightGrip().makeOffset(M->winRect().left(), M->winRect().top());
+    drag(rg.centerX(), rg.centerY(), rg.centerX() + 400, rg.centerY());
+    settle(0.1);
+    check(M->savedWidth() == 0 && snug(), "and dragged open again it follows the channels" + say());
+    M->setPlace(10, 86, 1980, 420);
+    settle(0.2);
+    check(std::fabs(M->winRect().width() - w9) < 0.5f && snug(), "a wider size kept from before: no empty space" + say());
+    M->open(false);
+    settle(0.1);
+    M->open(true);
+    settle(0.2);
+    check(std::fabs(M->winRect().width() - w9) < 0.5f && snug(), "opened again: the same" + say());
+    M->setPlace(10, 86, 0, 420);
+    settle(0.2);
+    int k = 0;
+    while (k + 1 < (int)M->strips().size() && (M->strips()[k]->hidden() || S->tracks[k].kind == "group")) ++k;
+    ui::MixerStrip* s = M->strips()[k];
+    const SkPoint g{s->winRect().right() - 2, s->winRect().centerY()};
+    drag(g.x(), g.y(), g.x() + 60, g.y());
+    settle(0.1);
+    check(std::fabs(M->winRect().width() - (w9 + 60)) < 1.5f && snug(), "a wider channel makes the Mixer wider" + say());
+    S->setMixerWidth(k, 0);
+    M->optsChanged();
+    M->opts.stripW = 64;
+    M->optsChanged();
+    settle(0.1);
+    check(M->winRect().width() < w9 - 50 && snug(), "Narrow channels: narrower" + say());
+    M->opts.compact = true;
+    M->optsChanged();
+    settle(0.1);
+    check(snug(), "Compact" + say());
+    M->opts.compact = false;
+    M->opts.pinMaster = false;
+    M->optsChanged();
+    settle(0.2);
+    check(snug(), "the Master not kept in view" + say());
+    M->opts.pinMaster = true;
+    M->opts.stripW = 84;
+    M->optsChanged();
+    settle(0.2);
+    check(std::fabs(M->winRect().width() - w9) < 0.5f, "back to the width of nine channels" + say());
+    for (int i = 0; i < (int)S->tracks.size(); ++i)
+      if (S->tracks[i].kind == "group" && i + 1 < (int)S->tracks.size() && S->tracks[i + 1].depth > 0) {
+        const bool was = S->tracks[i].fold;
+        S->setFold(i, true);
+        A->edited(false);
+        settle(0.2);
+        check(snug() && M->winRect().width() <= w9, "a folded group: narrower" + say());
+        S->setFold(i, was);
+        A->edited(false);
+        settle(0.2);
+        break;
+      }
+    remove(2);
+    check(snug() && M->tabRect().left() >= -0.5f, "two channels: no empty space, and the tab fits" + say());
+    shot("mixer-fit-2");
+    remove(1);
+    check(snug() && M->tabRect().left() >= -0.5f, "one channel" + say());
+    shot("mixer-fit-1");
+    while (S->undo()) if (S->tracks.size() >= 9) break;
+    A->edited(true);
+    settle(0.2);
+    check(snug(), "tracks back: wider again" + say());
+  }
   // Shift+M (the page's key) opens and closes the Mixer too
   app.key({true, false, Key::M, kShift});
   frame();

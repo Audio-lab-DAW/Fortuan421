@@ -152,6 +152,7 @@ class MeterView : public View {
   float peak(int ch = 0) const { return fPeak[ch]; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void wake(double now) override;
+  void stilled() override { fWaking = false; }
   bool hitSelf(SkPoint) const override { return false; }
   // what the pass draws, in local points (the pass maps it with the paint's matrix)
   void quads(const Theme& th, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
@@ -209,6 +210,7 @@ class HistoryView : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   void themeChanged() override { fSurf.reset(); }
   bool tick(double now) override;
+  void stilled() override { fTicking = false; }
   bool hitSelf(SkPoint) const override { return false; }
   // tests / HUD
   uint64_t pushed() const { return fCount; }
