@@ -1,0 +1,23 @@
+{
+ "versions": [
+  {
+   "version": "1.829",
+   "build": 491,
+   "notes": "v1.829 The devices panel and the transport bar float over the arrangement again, and the tracks show through behind them.\nv1.829 The Devices button floats on its own above the devices, and the empty bar beside it is gone.\nv1.829 The devices fill their panel from top to bottom, and the panel takes less height.\nv1.829 Nothing pops up over a slider or fader any more while you drag it. Controls that had no number show a small one beside the knob while you drag, and no number is shown twice. The send bars in the Mixer can be dragged again.\nv1.829 Zooming the arrangement works like a picture again: clips, tracks and automation lanes grow and shrink together around the pointer, also with a clip open for its notes, warp or audio. Settings > Arrange > Zoom style has Wider only, where the tracks keep their height.\nv1.829 A click on Devices folds the devices panel away and brings it back; its menu is on the right-click. Space always starts and stops the song, also right after you clicked a button, and Enter presses the selected button.\nv1.829 The Mixer is exactly as wide as its channels: no empty space beside the Master, also when you add, remove, fold or resize channels.\nv1.829 The waves on the Mixer's channels keep scrolling after you switch Level meters on and off. The same goes for the other channel pictures, the Map wave and the spectrum.\nv1.829 In the Mixer, the pan strips show the live stereoscope again, and the stereo pictures no longer flicker: they fade out softly, so you can read the shape while it plays.\nv1.829 Crash fixed: a song with a long track name that has a special character in it (such as \"Riff 169 (bounced) · Other\") closed the app when it opened on the Mac. Names with accents, dots or symbols are now cut cleanly in every window.",
+   "url": "https://github.com/Audio-lab-DAW/Fortuan421/releases/download/fortuan-1.829-build491/Fortuan-Native-mac-universal.zip",
+   "size": 96149548,
+   "sha256": "e58622c209ffea3e6d6545c6a9e0891500d8dd71ef39de88f5a9acbd267cb73d",
+   "macx64": {
+    "url": "https://github.com/Audio-lab-DAW/Fortuan421/releases/download/fortuan-1.829-build491/Fortuan-Native-mac-universal.zip",
+    "size": 96149548,
+    "sha256": "e58622c209ffea3e6d6545c6a9e0891500d8dd71ef39de88f5a9acbd267cb73d"
+   },
+   "win": {
+    "url": "https://github.com/Audio-lab-DAW/Fortuan421/releases/download/fortuan-1.829-build491/Fortuan-Native-windows-x64.zip",
+    "size": 53866851,
+    "sha256": "79200d7485a0bfdee072815eafe5cc436e2639fc2284c4484ad3a97c20f718de"
+   },
+   "date": "2026-12-22"
+  }
+ ]
+}

@@ -50,6 +50,8 @@ class AppFrame {
   PerfRecorder perf;
   Notices notices;
   Updater updater;
+  void liveStep(double now);
+  double fLiveAt = 0;
   TimeMachine timeMachine;
   FrameInfo info;
   std::function<void(AboutInfo&)> fillAbout;  // the app adds what only it knows (counts, the sound card's rate)

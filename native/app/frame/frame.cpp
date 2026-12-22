@@ -27,8 +27,9 @@ class ClockView : public View {
   bool hitSelf(SkPoint) const override { return false; }
   void wake(double now) override { fF.prefs.save(); }
   bool tick(double now) override {
-    bool more = fF.fBench.tick(now);
-    return more;
+    fF.fBench.tick(now);
+    fF.liveStep(now);
+    return true;
   }
   void saveSoon() { wakeAt(now() + 0.5); }
 
@@ -103,7 +104,7 @@ void AppFrame::begin() {
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
   cmds.install(fWin);
   updater.setFeeds({"https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json"});
-  updater.setOlderFeed("https://github.com/Audio-lab-DAW/Fortuan421/releases/download/older-versions/older-versions.json");
+  updater.setOlderFeed("https://raw.githubusercontent.com/Audio-lab-DAW/Fortuan421/update-revert-live/tools/native-app/live/older.json");
   updater.setOrigin("https://github.com/Audio-lab-DAW/");
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
@@ -188,6 +189,25 @@ bool AppFrame::offerUpdate() {
   return true;
 }
 
+// test build only: presses the buttons of the update window
+void AppFrame::liveStep(double now) {
+  if (fLiveAt <= 0 || now < fLiveAt) return;
+  fLiveAt = now + 3;
+  std::ofstream log(fHost.settingsDir() + "/update-log.txt", std::ios::app);
+  std::function<ui::Button*(ui::View*, const std::string&)> find = [&](ui::View* v, const std::string& t) -> ui::Button* {
+    if (v->hidden()) return nullptr;
+    if (v->canFocus() && v->describe().rfind(t, 0) == 0) return static_cast<ui::Button*>(v);
+    for (auto& k : v->children()) if (auto* b = find(k.get(), t)) return b;
+    return nullptr;
+  };
+  View* w = nullptr;
+  for (View* l : fWin.layers()) if (l->describe() == "updates") w = l;
+  log << "step: state " << Updater::stateName(updater.state()) << " window " << (w != nullptr) << " list " << updater.olderState() << "/" << updater.older().size() << " skip '" << prefs.text("updates.skip") << "' " << updater.error() << "\n";
+  if (!w) { openUpdates(fWin, updater); return; }
+  for (const char* t : {"Restart and go back", "Go back to", "Revert to older version"})
+    if (auto* b = find(w, t)) { log << "press: " << b->describe() << "\n"; log.flush(); b->onClick(); return; }
+}
+
 void AppFrame::checkUpdatesQuietly() {
   if (fStarting || !prefs.flag("general.checkUpdates") || !updater.hasIO() || !updater.fromCI()) return;
   if (updateBusy && updateBusy()) return;
@@ -199,6 +219,8 @@ void AppFrame::checkUpdatesQuietly() {
   if (fUpdateLook > 0 && t - fUpdateLook < 4 * 3600) return;
   fUpdateLook = t;
   updater.check(true);
+  fLiveAt = fWin.root()->now() + 2;
+  if (fClock) fClock->animate();
 }
 
 void AppFrame::saveSession() {
