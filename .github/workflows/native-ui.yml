@@ -329,11 +329,14 @@ jobs:
         run: |
           B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
           arch -x86_64 "$B" --selftest nui-out/gpu-x64 && { echo "### Mac GPU (x86_64 under Rosetta)"; echo; echo '```'; cat nui-out/gpu-x64/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || echo "no Rosetta here"
-      - name: Window check (opens the window for 4 s; informational)
-        continue-on-error: true
+      - name: Window check (opens the window for 4 s, then the app must close without crashing)
         run: |
           mkdir -p nui-out/window
-          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/nui-out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true )
+          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest-window "$PWD/nui-out/window" & P=$!; sleep 30; kill $P 2>/dev/null || true; R=0; wait $P || R=$?; echo $R > nui-out/window/exit.txt )
+          # the app must close without crashing (128 + 4 to 11: illegal instruction, abort, bus error, segmentation fault)
+          case "$(cat nui-out/window/exit.txt)" in 132|133|134|136|138|139)
+            echo "::error title=Mac window::the app crashed while closing"
+            F=$(ls -t ~/Library/Logs/DiagnosticReports/Fortuan*Native*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 6000 "$F"; exit 1;; esac
           W=$(cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"); echo "window: $W"
           { echo "### Mac window"; echo; echo '```'; echo "$W"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Package

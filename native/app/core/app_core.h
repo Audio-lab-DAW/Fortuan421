@@ -105,7 +105,7 @@ class AppCore {
   void keepUnsaved();           // another song opens: the unsaved changes go into the autosave
   bool mayQuit();               // false: it asks about unsaved changes first and quits after the answer
   double fFrameLimit = 0, fDrawnAt = -1;
-  bool fInBack = false, fQuitOk = false;
+  bool fInBack = false, fQuitOk = false, fQuitRec = false;
   double fAutosaveT = -1, fSnapT = -1;
   uint64_t fAutosaveSeq = 0, fSnapSeq = 0;
   std::string fListenMode = "stereo";

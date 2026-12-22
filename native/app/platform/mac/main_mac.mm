@@ -556,7 +556,15 @@ void MacWindow::render(double now) {
   return !_main || !_main->core || _main->core->closeAsked() ? NSTerminateNow : NSTerminateCancel;
 }
 - (BOOL)windowShouldClose:(NSWindow*)w { return !_main || !_main->core || _main->core->closeAsked(); }
-- (void)applicationWillTerminate:(NSNotification*)n { if (_main && _main->core) _main->core->frame().shutdown(); }  // settings, session, crash guard
+// settings, session, crash guard; then the app's core goes while everything it uses still exists. Left to exit(), it went
+// after lists its views need, and every quit crashed. _exit: nothing is left that has to run, plug-ins' leftovers included.
+- (void)applicationWillTerminate:(NSNotification*)n {
+  if (!_main || !_main->core) return;
+  _main->core->frame().shutdown();
+  _main->core.reset();
+  [NSUserDefaults.standardUserDefaults synchronize];  // the window's place
+  _exit(0);
+}
 - (void)windowDidChangeScreen:(NSNotification*)n { if (_main) _main->updateDrawableSize(); }
 // task NUI13: plug-in panels follow the window and hide while the app is in the background
 - (void)windowDidMove:(NSNotification*)n { if (_main && _main->core) _main->core->windowMoved(); }

@@ -31,7 +31,8 @@ static YGConfigRef cfg() {
 // every live view (task WLP crash fix, build 270: a mouse-up reached a captured view that was already freed). The window
 // checks a remembered view (capture, hover, focus) against this set before it calls it.
 static std::unordered_set<const View*>& liveViews() {
-  static std::unordered_set<const View*> s;
+  // never destroyed: a view that goes while the app exits still takes itself out (libc++ crashes on a destroyed set)
+  static auto& s = *new std::unordered_set<const View*>;
   return s;
 }
 bool View::alive(const View* v) { return v && liveViews().count(v); }

@@ -805,6 +805,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   for (;;) {
     while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
       if (msg.message == WM_QUIT) {
+        ww.core.reset();  // while everything it uses still exists, not in the order exit() picks
         ww.releaseBuffers();
         return (int)msg.wParam;
       }

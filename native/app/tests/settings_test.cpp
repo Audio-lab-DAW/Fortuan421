@@ -298,6 +298,19 @@ void testApplied(const std::string& out) {
   a.endNow();
   check(fs::exists(dir + "/autosave/" + A->song()->name + ".421"), "Ended from outside: the unsaved changes are in the autosave");
   check(!fs::exists(dir + "/running.lock"), "Ended from outside: not marked as a crash");
+
+  // the question switched off: the app closes, and the autosave has the changes (a fresh app: the one above has ended)
+  {
+    const std::string dir2 = dir + "-noask";
+    fs::remove_all(dir2);
+    Rig r2(dir2, out);
+    AppCore& b = *r2.app;
+    b.openSong(song);
+    b.frame().prefs.set("general.confirmClose", Json(false));
+    b.arrangement()->song()->setBpm(133);
+    check(b.closeAsked(), "Ask before closing off: quits without a question");
+    check(fs::exists(dir2 + "/autosave/" + b.arrangement()->song()->name + ".421"), "Ask before closing off: the unsaved changes are in the autosave");
+  }
 }
 
 void testNotesAndKeys() {

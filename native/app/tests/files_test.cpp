@@ -338,6 +338,15 @@ int main(int argc, char** argv) {
     S = A->song();
     check(S->tracks.size() == before + 1 && !S->tracks.back().clips.empty() && std::fabs(S->tracks.back().clips[0].start - 8) < 0.01,
           "the take is a clip on a new audio track where the recording started");
+    // closing the app in the middle of a take keeps the take: it stops first, and the next Quit asks about the changes
+    const size_t takes = S->tracks.size();
+    A->selTrack = -1;
+    fr.cmds.run("transport.record");
+    check(until([&] { return FS.recording() && A->playing(); }, 2), "Record starts again");
+    settle(0.5);
+    check(!app->closeAsked(), "Quit while recording does not close the app yet");
+    check(until([&] { return !FS.recording(); }, 2) && A->song()->tracks.size() == takes + 1, "Quit while recording: the take is kept");
+    S = A->song();
   }
 
   // the hand-over from the Electron app (its migrate folder)

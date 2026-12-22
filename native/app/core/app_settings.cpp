@@ -290,7 +290,18 @@ void AppCore::endNow() {
 
 bool AppCore::mayQuit() {
   song::Song* s = fArr->song();
-  if (fQuitOk || fFrame->down() || !s || !s->dirty() || !fFrame->prefs.flag("general.confirmClose")) return fQuitOk = true;
+  if (fQuitOk || fFrame->down()) return fQuitOk = true;
+  if (fFiles2->recording() && !fQuitRec) {  // the take comes into the song first; asked again while it still stops: go on
+    fQuitRec = true;
+    fFiles2->toggleRecord();
+    fUi.notify("The recording is stopped and kept. Quit again to close.", 2);
+    return false;
+  }
+  if (!s || !s->dirty()) return fQuitOk = true;
+  if (!fFrame->prefs.flag("general.confirmClose")) {  // no question asked: the autosave has the changes
+    keepUnsaved();
+    return fQuitOk = true;
+  }
   for (ui::View* l : fUi.layers()) if (l == fQuitAsk) return false;  // it is asking already
   auto quit = [this] { fQuitOk = true; fFrame->shutdown(); fHost.quit(); };
   fQuitAsk = ui::openDialog(fUi, "Save “" + s->name + "” before closing?", "It has changes that are not saved yet.", {"Cancel", "Don't save", "Save"},
