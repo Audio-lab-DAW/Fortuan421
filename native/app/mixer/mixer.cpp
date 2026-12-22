@@ -1701,6 +1701,11 @@ void MixerPanel::open(bool on) {
   if (window()) window()->invalidateAll();
 }
 
+SkRect MixerPanel::stripRect(int track) const {
+  for (const MixerStrip* s : fStrips) if (s->track() == track) return s->winRect();
+  return SkRect::MakeEmpty();
+}
+
 void MixerPanel::focusStrip(int track) {
   float x = 0, at = 0, w = 0;  // from the widths, because a Mixer that has just opened is not laid out yet
   for (MixerStrip* s : fStrips) {
