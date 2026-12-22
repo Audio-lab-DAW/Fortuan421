@@ -202,7 +202,7 @@ std::vector<SettingTab> build() {
   t.push_back({"mixer", "Mixer", {
     H("Meters and sends"),
     T("mixer.levelWells", "Level meters view", false),
-    C("mixer.meterBallistics", "Meter fall-back", "fast", {"fast|At once", "normal|Normal", "slow|Slow"}),
+    C("mixer.meterBallistics", "Level speed", "fast", {"fast|At once", "normal|Normal", "slow|Slow"}, "How fast the levels fall when the sound does", "speed of the levels meter speed fall-back ballistics slow fast"),
     T("mixer.peakHold", "Hold peaks", true),
     C("mixer.sendMode", "New sends are", "post", {"pre|Pre-fader", "post|Post-fader"}),
   }});
@@ -284,7 +284,7 @@ std::vector<SettingTab> build() {
     T("performance.hud", "Frame-rate read-out on screen", false, "Drag it anywhere; double-click switches simple and full", "fps counter hud"),
     C("performance.hudStyle", "Read-out shows", "full", {"simple|Only the frame rate", "full|Everything: frame time, UI ms, GPU ms, graph"}, "", "fps counter simple"),
     T("performance.halfRes", "Half resolution on a Retina Mac", false, "4 times fewer pixels; from the next start"),
-    S("performance.meterRate", "Meters and scopes", 30, 10, 60, 5, " a second"),
+    S("performance.meterRate", "Meters and scopes", 30, 10, 60, 5, " a second", "How often the levels move", "speed of the levels level speed meter updates smooth mixer"),
     T("performance.lightest", "Lightest look", false, "No lights, paper texture or animations; meters 15 a second", "extra light old computer"),
     T("performance.backgroundRest", "Rest when another app is in front", true, "Meters and pictures 8 a second; the sound is not touched"),
     H("Measure"),

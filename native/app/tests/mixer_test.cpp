@@ -14,6 +14,7 @@
 #include "core/app_core.h"
 #include "mixer/cables.h"
 #include "mixer/mixer.h"
+#include "mixer/mixer_look.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -599,6 +600,97 @@ int main(int argc, char** argv) {
   shot("mixer-compact");
   M->opts.compact = false;
   M->optsChanged();
+  {  // the ⚙ menu: pictures that switch and choose, and it stays open meanwhile
+    std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& t) -> ui::View* {
+      for (auto& k : v->children()) {
+        if (k->hidden()) continue;
+        if (k->describe() == t) return k.get();
+        if (ui::View* r = in(k.get(), t)) return r;
+      }
+      return nullptr;
+    };
+    const ui::MixerOpts was = M->opts;
+    M->openSettings({300, 100});
+    settle(0.2);
+    ui::View* menu = M->lastLayer;
+    auto tap = [&](const char* t, int button = 0) {
+      ui::View* v = app.ui().hasLayer(menu) ? in(menu, t) : nullptr;
+      if (!v) { check(false, std::string("Mixer menu: ") + t + " is there"); return; }
+      const SkRect r = v->winRect();
+      click(r.centerX(), r.centerY(), 1, button);
+      settle(0.1);
+    };
+    const SkRect all = menu->winRect();
+    check(all.left() >= 0 && all.top() >= 0 && all.right() <= app.ui().size().width() + 0.5f && all.bottom() <= app.ui().size().height() + 0.5f, "Mixer menu: all of it is in the window");
+    app.pointer({PointerEvent::Move, 2, 2});
+    settle(0.1);
+    shot("mixer-menu");
+    auto* map = static_cast<ui::ChannelMap*>(in(menu, "Parts of a channel"));
+    check(map && map->parts().size() == 11, "Mixer menu: the channel with its parts");
+    int turned = 0;
+    for (int i = 0; map && i < (int)map->parts().size(); ++i) {
+      auto n = [&] { const ui::MixerOpts& o = M->opts; return o.number | o.fx << 1 | o.sends << 2 | o.out << 3 | o.scale << 4 | o.reduction << 5 | o.peak << 6 | o.value << 7 | o.pan << 8 | o.buttons << 9 | o.cables << 10; };
+      const int before = n();
+      const SkRect r = map->partRect(i), w = map->winRect();
+      const float k = w.width() / map->bounds().width();
+      click(w.left() + r.centerX() * k, w.top() + r.centerY() * k);
+      const int after = n();
+      click(w.left() + r.centerX() * k, w.top() + r.centerY() * k);
+      turned += (before ^ after) == 1 << i && n() == before;
+    }
+    check(turned == 11, "Mixer menu: each part of the channel is switched by a click on it, and back");
+    tap("Slow");
+    check(M->opts.fall == 2 && ui::MeterView::fall == 0.7f, "Mixer menu: the level speed is set at once");
+    check(app.frame().prefs.text("mixer.meterBallistics") == "slow", "Mixer menu: the level speed is the one in Settings");
+    tap("At once");
+    tap("Hold peaks");
+    check(!ui::MeterView::holdPeaks, "Mixer menu: hold peaks off");
+    tap("Hold peaks");
+    tap("Wide");
+    check(M->opts.stripW == 120, "Mixer menu: strip width");
+    tap("Narrow");
+    check(M->opts.stripW == 64, "Mixer menu: narrow strips");
+    tap("Big meters");
+    check(M->opts.meters, "Mixer menu: the Level meters view");
+    tap("Big meters");
+    tap("Spectrum");
+    check(M->opts.picture && M->opts.pic == 5, "Mixer menu: a picture for the channels");
+    tap("None");
+    check(!M->opts.picture, "Mixer menu: no picture");
+    tap("On the Master");
+    tap("Level meters");
+    check(S->masterMxv == "meter" && !M->opts.picture, "Mixer menu: a picture on the Master only");
+    tap("None");
+    check(S->masterMxv.empty(), "Mixer menu: none on the Master");
+    tap("On the channels");
+    tap("Console");
+    check(M->opts.fader == 2, "Mixer menu: a fader design");
+    shot("mixer-menu-changed");
+    tap("Mix B");
+    check(M->mixAB() == 1 && in(menu, "Copy B to A") && !in(menu, "Copy A to B"), "Mixer menu: mix B");
+    tap("Mix A");
+    const bool guard = M->guardOn();
+    tap("Headroom guard");
+    check(M->guardOn() != guard, "Mixer menu: headroom guard");
+    tap("Headroom guard");
+    for (const char* t : {"Mono", "Dim", "Swap L/R", "Reset widths", "Fit to headroom", "Mono loss map", "Routing map", "All Mixer settings…"}) check(in(menu, t), std::string("Mixer menu: has ") + t);
+    M->opts.pic = 0;
+    M->opts.picture = true;
+    M->optsChanged();
+    tap("Colours and look  ▾");
+    check(app.ui().topLayer() != menu && app.ui().hasLayer(menu), "Mixer menu: colours and look open beside it");
+    shot("mixer-menu-colours");
+    if (ui::View* reset = in(app.ui().topLayer(), "Look")) { const SkRect q = reset->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
+    if (ui::View* grid = in(app.ui().topLayer(), "Grid lines")) { const SkRect q = grid->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
+    check(M->opts.stGrid && app.ui().topLayer() == menu, "Mixer menu: a look chosen there, and the menu is still open");
+    tap("Snapshots");
+    check(!app.ui().hasLayer(menu) && app.ui().topLayer(), "Mixer menu: a tool opens and the menu goes");
+    app.ui().closeLayersAbove(nullptr);
+    while (ui::View* t = app.ui().topLayer()) app.ui().closeLayer(t);
+    M->opts = was;
+    M->optsChanged();
+    settle(0.2);
+  }
   // sideways scroll of the strips
   SkRect ar = M->stripsArea()->winRect();
   ScrollEvent sc;

@@ -1032,7 +1032,7 @@ class MenuView : public View {
     leaveHover();
     Window* w = window();
     for (MenuView* m = this; m; m = m->parentMenu)
-      if (!m->parentMenu) { w->closeLayer(m); w->closeLayersAbove(nullptr); break; }
+      if (!m->parentMenu) { View* stay = View::alive(m->owner) ? m->owner : nullptr; w->closeLayer(m); w->closeLayersAbove(stay); break; }
     if (run) run();
   }
   bool key(const KeyEvent& e) override {
@@ -1116,6 +1116,7 @@ class MenuView : public View {
   std::vector<MenuRow*> rows;
   MenuView *parentMenu, *sub = nullptr;
   MenuRow* subRow = nullptr;
+  View* owner = nullptr;  // the small window it was opened from, which stays open
   int active = -1;
   int hot = -1;  // the row whose hover(true) ran
 };
@@ -1300,14 +1301,15 @@ void MenuView::openSubmenu(MenuRow* r) {
 }
 }  // namespace
 
-View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at) {
-  w.closeLayersAbove(nullptr);
+View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from) {
+  w.closeLayersAbove(from);
   bool live = false;
   for (auto& it : items) {
     if (it.preview) live = true;
     for (auto& k : it.kids) if (k.preview) live = true;
   }
   View* v = w.openLayer(std::make_unique<MenuView>(std::move(items), nullptr), at);
+  static_cast<MenuView*>(v)->owner = from;
   if (live) static_cast<MenuView*>(v)->startAtChecked();
   return v;
 }

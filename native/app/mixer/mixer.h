@@ -66,6 +66,9 @@ struct MixerOpts {
   bool cables = false;                       // the lane with the cables under the channels (mixer/cables.h)
   int cableHide = 0;                         // hidden kinds: 1 sends, 2 outputs, 4 sidechains
   bool cableSel = false, cableCurved = false;
+  int fall = 0;                              // how fast the levels fall: 0 at once, 1 normal, 2 slow
+  bool peakHold = true;                      // a line at the highest level of the last moment
+  int rate = 30;                             // how often levels and pictures move, a second (Settings > Performance)
   float cableH = 0;                          // the lane's height, 0 = as tall as the cables need
 };
 
@@ -264,7 +267,8 @@ class MixerPanel : public View {
   int mixAB() const { return fMixCur; }
   void switchMix(int to);  // 0 = A, 1 = B
   void copyMix();          // the mix that is on, into the other slot
-  void openSettings(SkPoint at);
+  void openSettings(SkPoint at);  // the ⚙ menu (mixer_menu.cpp)
+  void resetWidths();             // strips made wider or narrower by hand follow the Mixer again
   std::vector<MenuItem> faderItems();  // the fader and meter designs, a tick on the one in use
   bool audible(int track) const;
 

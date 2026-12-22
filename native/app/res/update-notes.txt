@@ -1,3 +1,4 @@
+v1.828 The Mixer menu (the gear on the Mixer) and Settings, Mixer are pictures now. Click a part of the channel to show or hide it, and pick the level speed, strip width, picture and fader design from small drawings. The speed of the levels is at the top of both. The menu stays open, so you see each change in the Mixer.
 v1.823 Instruments that are silent rest until their next note, so songs with many tracks need much less of the processor. Exporting stems is several times faster, and several stems are made at the same time.
 v1.823 Right-click an effect and pick "Freeze up to here": the track plays a recording up to that effect, and the effects after it stay live.
 v1.822 Start me a loop begins on the right bar in songs that are not in 4/4, and picks its style by the tempo at that place.

@@ -1,6 +1,7 @@
 // Fortuan Native: the drawn parts of the Settings window (task WLP, 22 Dec 2026): tab icons, the cards rows sit in, and
 // small previews that show what the rows below them do. Everything is drawn from the theme; nothing here moves by itself.
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -21,9 +22,10 @@ class Card : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
 };
 
-// the preview at the top of a page, if it has one: "look" a small arrangement in the theme's colours, "mixer" one channel
-// and the Master with the parts that are switched on
+// the preview at the top of a page, if it has one: "look" a small arrangement in the theme's colours
 void addLayoutPreview(ui::View* page, Prefs& p);  // settings_layout.cpp: the small window whose blocks can be dragged, and the presets
 void addPreview(ui::View* page, const std::string& tab, Prefs& p);
+// Settings > Mixer, all of it (settings_mixer.cpp); addRow puts one of the schema's rows into a card
+void addMixerPage(ui::View* page, Prefs& p, const std::function<void(ui::View*, const char*)>& addRow);
 
 }  // namespace fn::frame

@@ -158,7 +158,11 @@ void AppCore::wireSettings() {
   fArr->onThrowOpts = [this] { fFrame->prefs.set("window.mixerThrow", frame::Json::object().set("level", fArr->throwLevel).set("write", fArr->throwWrite ? 1.0 : 0.0)); };
 
   // ---- Mixer: the rows and the Mixer's own ⚙ menu are two views of the same options
-  auto toMixer = [this, mx] {
+  auto levels = [](const ui::MixerOpts& o) {
+    ui::MeterView::fall = o.fall == 2 ? 0.7f : o.fall == 1 ? 2.f : 0.f;
+    ui::MeterView::holdPeaks = o.peakHold;
+  };
+  auto toMixer = [this, mx, levels] {
     auto& p = fFrame->prefs;
     ui::MixerOpts& o = mx->opts;
     o.fx = p.flag("mixer.showFx");
@@ -216,8 +220,10 @@ void AppCore::wireSettings() {
     o.fader = std::atoi(p.text("mixer.fader").c_str());
     o.sendPre = p.text("mixer.sendMode") == "pre";
     const std::string f = p.text("mixer.meterBallistics");
-    ui::MeterView::fall = f == "slow" ? 0.7f : f == "normal" ? 2.f : 0.f;
-    ui::MeterView::holdPeaks = p.flag("mixer.peakHold");
+    o.fall = f == "slow" ? 2 : f == "normal" ? 1 : 0;
+    o.peakHold = p.flag("mixer.peakHold");
+    o.rate = (int)std::lround(p.number("performance.meterRate"));
+    levels(o);
   };
   toMixer();
   // task MFL: the floating Mixer opens where it was left (outside "mixer." so the rows' observer ignores it)
@@ -233,7 +239,7 @@ void AppCore::wireSettings() {
     fFrame->prefs.set("window.mixer", o);
   };
   auto busy = std::make_shared<bool>(false);
-  mx->onOpts = [this, busy](const ui::MixerOpts& o) {
+  mx->onOpts = [this, busy, levels](const ui::MixerOpts& o) {
     if (*busy) return;
     *busy = true;
     auto& p = fFrame->prefs;
@@ -243,6 +249,15 @@ void AppCore::wireSettings() {
     p.set("mixer.picture", frame::Json(std::to_string(o.picture ? o.pic + 1 : 0)));
     p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
     p.set("mixer.showPeak", frame::Json(o.peak));
+    p.set("mixer.showPan", frame::Json(o.pan));
+    p.set("mixer.showButtons", frame::Json(o.buttons));
+    p.set("mixer.showScale", frame::Json(o.scale));
+    p.set("mixer.channelNumber", frame::Json(o.number));
+    p.set("mixer.showReduction", frame::Json(o.reduction));
+    p.set("mixer.peakHold", frame::Json(o.peakHold));
+    p.set("mixer.meterBallistics", frame::Json(std::string(o.fall == 2 ? "slow" : o.fall == 1 ? "normal" : "fast")));
+    p.set("performance.meterRate", frame::Json((double)o.rate));
+    levels(o);
     p.set("mixer.showValue", frame::Json(o.value));
     if (p.get("loud.target").str() != o.loudTarget) p.set("loud.target", frame::Json(o.loudTarget));
     p.set("mixer.cables", frame::Json(o.cables));
@@ -265,7 +280,7 @@ void AppCore::wireSettings() {
   p.observe([this, &p, mx, toMixer, busy](const std::string& id) {
     if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fUi.theme().lk && fArr->song()) fFrame->cmds.run("track.lookColors");
     if (id == "loud.target") fArr->loud.setTarget(p.text("loud.target"));  // the loudness window and the Mixer share it
-    if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target")) return;
+    if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target" && id != "performance.meterRate")) return;
     toMixer();
     *busy = true;
     mx->optsChanged();
