@@ -530,6 +530,114 @@ void testStartup(const std::string& out) {
   }
 }
 
+// task MWA: every window moves by its empty space, stays where it was put and comes back there; the read-out too
+void testMoving(const std::string& out) {
+  const std::string dir = (gRoot / "state-moving").string();
+  fs::remove_all(dir);
+  auto ptr = [](Rig& r, PointerEvent::Kind k, float x, float y, int button = 0, int clicks = 1) {
+    PointerEvent e;
+    e.kind = k; e.x = x; e.y = y; e.button = button; e.clicks = clicks;
+    r.app->pointer(e);
+    r.settle(0.05);
+  };
+  auto drag = [&](Rig& r, SkPoint a, float dx, float dy) {
+    ptr(r, PointerEvent::Move, a.x(), a.y());
+    ptr(r, PointerEvent::Down, a.x(), a.y());
+    ptr(r, PointerEvent::Move, a.x() + dx / 2, a.y() + dy / 2);
+    ptr(r, PointerEvent::Move, a.x() + dx, a.y() + dy);
+    ptr(r, PointerEvent::Up, a.x() + dx, a.y() + dy);
+  };
+  auto grabPoint = [](View* l) { SkRect f = l->winRect(); return SkPoint{f.x() + 5, f.y() + 5}; };  // the window's own edge
+  SkRect left;
+  {
+    Rig r(dir, out);
+    r.app->newSong("");
+    r.settle(0.3);
+    // Settings: dialog first, a floating window once moved
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    View* s = r.win().topLayer();
+    SkRect a = s->winRect();
+    ptr(r, PointerEvent::Down, a.x() + 5, a.y() + 5);
+    ptr(r, PointerEvent::Move, a.x() + 6, a.y() + 5);
+    ptr(r, PointerEvent::Up, a.x() + 6, a.y() + 5);
+    check(s->winRect() == a, "Moving: a plain click does not move a window");
+    drag(r, grabPoint(s), -90, 70);
+    left = s->winRect();
+    check(std::fabs(left.x() - a.x() + 90) < 1 && std::fabs(left.y() - a.y() - 70) < 1, "Moving: Settings follows the pointer");
+    r.shot("moved-settings");
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    check(r.layers() == 1 && r.win().topLayer()->winRect() == left, "Moving: Settings opens once, where it was left");
+    drag(r, grabPoint(r.win().topLayer()), 3000, 3000);
+    SkRect e = r.win().topLayer()->winRect();
+    check(e.x() <= r.W - 89 && e.y() <= r.H - 39, "Moving: a piece always stays on screen");
+    drag(r, grabPoint(r.win().topLayer()), left.x() - e.x(), left.y() - e.y());
+    r.closeAll();
+    // every other window
+    for (const char* id : {"help.assistant", "note.generate", "ni.mixCheck", "audio.splitStems", "audio.voiceAi", "smp.panel", 
+                           "inst.cortex.models", "ctl.mappings", "view.push", "plugins.list", "view.performance", "view.cpu", "mix.whereClipped", "app.palette",
+                           "help.shortcuts", "help.whatsNew", "app.about", "edit.undoHistory", "file.export", 
+                           "capture.history", "view.chordMemory", "project.timeMachine"}) {
+      if (!r.fr().cmds.find(id)) { std::printf("     (no command %s)\n", id); continue; }
+      r.closeAll();
+      r.fr().cmds.run(id);
+      r.settle(0.2);
+      View* l = r.win().topLayer();
+      if (!l) { std::printf("     (%s opens no window here)\n", id); continue; }
+      SkRect b = l->winRect();
+      drag(r, grabPoint(l), 40, 30);
+      bool there = r.win().hasLayer(l);
+      SkRect c = there ? l->winRect() : b;
+      check(there && std::fabs(c.x() - b.x() - 40) < 1.5f && std::fabs(c.y() - b.y() - 30) < 1.5f, std::string("Moving: ") + id);
+    }
+    r.closeAll();
+    // a pop-up moved aside stays open when the pointer goes elsewhere, and the pressed window comes to the front
+    r.fr().cmds.run("help.assistant");
+    r.settle(0.2);
+    View* as = r.win().topLayer();
+    drag(r, grabPoint(as), -200, 60);
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    check(r.win().topLayer() != as, "Moving: the newest window is in front");
+    SkRect ar = as->winRect(), sr = r.win().topLayer()->winRect();
+    SkPoint free{ar.right() - 4, ar.bottom() - 4};
+    if (!sr.contains(free.x(), free.y())) {
+      ptr(r, PointerEvent::Down, free.x(), free.y());
+      ptr(r, PointerEvent::Up, free.x(), free.y());
+      check(r.win().topLayer() == as && r.layers() == 2, "Moving: a click brings a window to the front");
+    }
+    r.closeAll();
+    // the frame-rate read-out
+    r.fr().prefs.set("performance.hud", Json(true));
+    r.settle(0.2);
+    SkRect h = r.app->hudBox();
+    drag(r, {h.x() + 20, h.y() + 10}, -300, 200);
+    SkRect h2 = r.app->hudBox();
+    check(std::fabs(h2.x() - h.x() + 300) < 1 && std::fabs(h2.y() - h.y() - 200) < 1, "Frame rate: the read-out is dragged");
+    r.shot("fps-full");
+    ptr(r, PointerEvent::Down, h2.x() + 20, h2.y() + 10, 0, 2);
+    ptr(r, PointerEvent::Up, h2.x() + 20, h2.y() + 10);
+    check(r.app->hudSimple() && r.app->hudBox().width() < 100, "Frame rate: a double-click shows only the frame rate");
+    r.shot("fps-simple");
+    SkRect h3 = r.app->hudBox();
+    ptr(r, PointerEvent::Down, h3.x() + 5, h3.y() + 5, 1);
+    ptr(r, PointerEvent::Up, h3.x() + 5, h3.y() + 5, 1);
+    check(r.findAny("Everything") != nullptr, "Frame rate: a right-click opens its menu");
+    r.shot("fps-menu");
+    r.closeAll();
+    r.fr().shutdown();
+  }
+  {
+    Rig r(dir, out);
+    r.fr().cmds.run("app.settings");
+    r.settle(0.2);
+    check(r.win().topLayer()->winRect() == left, "Moving: the next start opens Settings where it was left");
+    check(r.app->hudVisible() && r.app->hudSimple() && std::fabs(r.app->hudBox().y() - 212) < 1, "Frame rate: its place and style come back too");
+    r.fr().shutdown();
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -545,6 +653,7 @@ int main(int argc, char** argv) {
   testUpdater(out);
   testPanels(out);
   testStartup(out);
+  testMoving(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

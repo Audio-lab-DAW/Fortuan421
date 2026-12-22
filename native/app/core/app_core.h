@@ -69,6 +69,8 @@ class AppCore {
   // Test and HUD state.
   bool animating() const { return fG.shapes && fG.shapes->playing; }
   bool hudVisible() const { return fFrame->prefs.flag("performance.hud"); }
+  bool hudSimple() const { return fFrame->prefs.text("performance.hudStyle") == "simple"; }
+  SkRect hudBox() const;  // where it is drawn, platform points
   frame::AppFrame& frame() { return *fFrame; }
   const std::string& typed() const { static const std::string none; return fG.name ? fG.name->value() : none; }  // the gallery's Name field
   const std::vector<std::string>& files() const { return fFiles; }
@@ -96,6 +98,11 @@ class AppCore {
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
+  bool hudPointer(const PointerEvent& e);  // task MWA: drag it, double-click = simple / full, right-click = its menu
+  bool fHudDrag = false, fHudPlaced = false;
+  SkPoint fHudGrab{0, 0}, fHudAt{0, 0};
+  float fViewW = 0, fViewH = 0;
+  double fHudFps = 0, fHudFpsT = -1;
   ai::SongBridge songBridge();
   // core/app_settings.cpp: the Settings rows reach the parts of the app they are about
   void wireSettings();

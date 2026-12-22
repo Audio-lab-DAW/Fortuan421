@@ -10,6 +10,7 @@
 //   drawn on the window's surface after that copy, so the tracks and notes under it are never painted again for it.
 #pragma once
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -102,6 +103,11 @@ class View {
   bool coversMeters = false, paintsOverMeters = false;
   SkPoint scrollOff{0, 0};   // children are drawn and hit-tested moved by this (scroll views)
   float outset = 3;          // how far the look may paint outside the bounds (focus ring, glow), points
+  // task MWA: a layer (window, dialog) is moved by any part of it that does not use the press itself (its title row, the
+  // empty space around the controls), see Window::pointer. Set on the layer's top view before openLayer():
+  bool movable = true;       // false = stays put (menus, notifications, the splash)
+  bool floats = false;       // a modal window that turns into a floating one (no dim, the app stays usable) once moved
+  std::string winId;         // name its place is remembered under; "" = describe(), else its first label
   float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer
 
   void invalidate();                    // redraw my area at the next frame
@@ -129,6 +135,7 @@ class View {
   virtual bool text(const TextEvent& e) { return false; }
   virtual bool canFocus() const { return false; }
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
+  virtual bool dragsLayer(SkPoint local) const { return true; }  // false = a press here never moves the window (scroll bars)
   virtual void hoverChanged() { invalidate(); }
   virtual void focusChanged() { invalidate(); }
   virtual void themeChanged() {}                 // drop cached text and colours
@@ -231,6 +238,10 @@ class Window {
   bool tipsOn = true;  // Settings > General > tooltips
   bool tooltipOpen() const { return fTip != nullptr; }
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
+  // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
+  std::map<std::string, SkPoint> places;
+  std::function<void()> onPlaced;
+  bool movingLayer() const { return fMove != nullptr; }
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
 
@@ -255,11 +266,16 @@ class Window {
     std::unique_ptr<View> v;
     SkPoint at;
     bool modal, closeOutside;
+    bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr) const;
   View* hitIn(View* v, SkPoint p) const;  // p in v's parent content space
   void layoutAll();
   void layoutLayer(Layer& l);
+  Layer* layerOf(const View* v);
+  static std::string layerName(const View* v);
+  void moveLayer(const PointerEvent& e);
+  void raiseLayer(View* v);
   void collectMoved(View* v, float ox, float oy);
   void paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip);
   void paintOverlays(SkCanvas* target, const Ctx& x);
@@ -279,6 +295,9 @@ class Window {
   std::vector<View*> fToasts;
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
+  View* fMove = nullptr;    // the layer being moved (or pressed on empty space: it moves after 3 points)
+  SkPoint fMoveFrom{0, 0}, fMoveAt{0, 0};
+  bool fMoving = false;
   SkPoint fPtr{-1, -1};
   std::vector<View*> fAnim;
   struct Wake { View* v; double t; };

@@ -802,6 +802,7 @@ class MenuView : public View {
     padding(4, 0);
     minWidth(170);
     outset = 8;
+    movable = false;
     for (size_t i = 0; i < items.size(); ++i) rows.push_back(add<MenuRow>(this, std::move(items[i]), (int)i));
   }
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -1000,6 +1001,10 @@ bool ScrollView::scroll(const ScrollEvent& e, SkPoint) {
   return true;
 }
 
+bool ScrollView::dragsLayer(SkPoint p) const {
+  return p.x() < bounds().width() - 10 || fContent->frame().height() <= bounds().height() + 0.5f;
+}
+
 void ScrollView::paintOver(SkCanvas* c, const Ctx& x) {
   float h = bounds().height(), ch = fContent->frame().height();
   if (ch <= h + 0.5f) return;
@@ -1146,7 +1151,15 @@ View* openDialog(Window& w, const std::string& title, const std::string& body, s
   return v;
 }
 
-std::unique_ptr<View> makeTooltip(const std::string& text) { return std::make_unique<Tooltip>(text); }
-std::unique_ptr<View> makeToast(const std::string& text, int kind) { return std::make_unique<Toast>(text, kind); }
+std::unique_ptr<View> makeTooltip(const std::string& text) {
+  auto t = std::make_unique<Tooltip>(text);
+  t->movable = false;
+  return t;
+}
+std::unique_ptr<View> makeToast(const std::string& text, int kind) {
+  auto t = std::make_unique<Toast>(text, kind);
+  t->movable = false;
+  return t;
+}
 
 }  // namespace fn::ui

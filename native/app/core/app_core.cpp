@@ -174,8 +174,23 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.observe([this](const std::string& id) {
     if (id == "look.theme" && fG.themeBtn) fG.themeBtn->setText("Theme: " + fUi.theme().name);
     if (id == "look.zoom" && fG.size) fG.size->setValue((fUi.zoom() - 0.5f) / 1.5f);
-    if (id == "performance.hud") fUi.invalidateAll();
+    if (id == "performance.hud" || id == "performance.hudStyle") fUi.invalidateAll();
   });
+  // task MWA: moved windows and the frame-rate read-out come back where they were left
+  {
+    frame::Prefs& P = fFrame->prefs;
+    P.define("view.windowPlaces", frame::Json::object());
+    P.define("performance.hudPos", frame::Json::object());
+    for (auto& [name, at] : P.get("view.windowPlaces").o)
+      fUi.places[name] = {(float)at.getNum("x"), (float)at.getNum("y")};
+    fUi.onPlaced = [this] {
+      frame::Json all = frame::Json::object();
+      for (auto& [name, at] : fUi.places) all.set(name, frame::Json::object().set("x", (double)at.x()).set("y", (double)at.y()));
+      fFrame->prefs.set("view.windowPlaces", std::move(all));
+    };
+    const frame::Json h = P.get("performance.hudPos");
+    if (h.find("x")) { fHudPlaced = true; fHudAt = {(float)h.getNum("x"), (float)h.getNum("y")}; }
+  }
   if (fG.themeBtn) fG.themeBtn->setText("Theme: " + fUi.theme().name);
   // stage 10b: the piano roll's own settings (tools, snap, key, quantize, capture, where it opens) live in Prefs
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
@@ -536,7 +551,7 @@ std::vector<Menu> AppCore::menus() {
         {"Split at Playhead", Command::SplitAtPlayhead, Key::E}, {"Glue", Command::Glue, Key::J}, {""},
         {"Select All", Command::SelectAll, Key::A}}},
       {"View",
-       {{"Show Performance HUD", Command::ToggleHud, Key::H, true},
+       {{"Show Frame Rate", Command::ToggleHud, Key::H, true},
         {""},
         {"Arrangement", Command::ShowArrangement, Key::Num3},
         {"Next Theme", Command::NextTheme, Key::T, true},
@@ -568,6 +583,8 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
   fScale = scale;
   fDrawnAt = now;
+  fViewW = widthPx / scale;
+  fViewH = heightPx / scale;
   fUi.draw(c, widthPx, heightPx, scale, now, full);
   plugCovered();
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
@@ -582,6 +599,11 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
     if (fFiles2) fFiles2->autoImportFromElectron();  // task NUI16: the old app's hand-over, once
   }
   if (hudVisible()) {
+    if (now - fHudFpsT > 0.25 || now < fHudFpsT) {  // a number that can be read: 4 a second
+      const double iv = fStats.avgInterval(60);
+      fHudFps = iv > 0 ? 1000.0 / iv : 0;
+      fHudFpsT = now;
+    }
     const ui::DrawStats& d = fUi.stats();
     HudInfo hi{fHost.backendName(), fHost.displayHz(), shapeCount(), animating(), scale, widthPx, heightPx};
     hi.dirtyShare = d.dirtyShare;
@@ -589,12 +611,58 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
     hi.views = d.viewsPainted;
     c->save();
     c->scale(scale, scale);
-    drawHud(c, fText, fStats, hi, widthPx / scale);
+    if (hudSimple()) drawHudSimple(c, fText, fHudFps, hudBox());
+    else drawHud(c, fText, fStats, hi, hudBox());
     c->restore();
   }
 }
 
-void AppCore::pointer(const PointerEvent& e) { fUi.pointer(e); }
+SkRect AppCore::hudBox() const { return hudRect(hudSimple(), fHudPlaced ? &fHudAt : nullptr, fViewW, fViewH); }
+
+bool AppCore::hudPointer(const PointerEvent& e) {
+  if (!hudVisible()) { fHudDrag = false; return false; }
+  const SkRect r = hudBox();
+  if (fHudDrag) {
+    if (e.kind == PointerEvent::Move) {
+      fHudAt = {e.x - fHudGrab.x(), e.y - fHudGrab.y()};
+      fHudPlaced = true;
+      const SkRect n = hudBox();
+      fHudAt = {n.x(), n.y()};
+      fUi.invalidateWin(SkRect::MakeXYWH(0, 0, 1, 1));  // the read-out is drawn over the finished picture: any frame moves it
+    } else if (e.kind == PointerEvent::Up) {
+      fHudDrag = false;
+      if (fHudPlaced) fFrame->prefs.set("performance.hudPos", frame::Json::object().set("x", (double)fHudAt.x()).set("y", (double)fHudAt.y()));
+    }
+    return true;
+  }
+  if (e.kind == PointerEvent::Leave || fUi.captured() || fUi.movingLayer() || !r.contains(e.x, e.y)) return false;
+  if (e.kind == PointerEvent::Move) {  // nothing under it lights up
+    PointerEvent l = e;
+    l.kind = PointerEvent::Leave;
+    fUi.pointer(l);
+    return true;
+  }
+  if (e.kind != PointerEvent::Down) return true;
+  auto style = [this](const char* s) { fFrame->prefs.set("performance.hudStyle", frame::Json(std::string(s))); };
+  if (e.button == 1) {
+    std::vector<ui::MenuItem> m(4);
+    m[0].label = "Only the frame rate"; m[0].check = true; m[0].checked = hudSimple(); m[0].run = [style] { style("simple"); };
+    m[1].label = "Everything"; m[1].check = true; m[1].checked = !hudSimple(); m[1].run = [style] { style("full"); };
+    m[2].label = "-";
+    m[3].label = "Hide"; m[3].run = [this] { fFrame->prefs.set("performance.hud", frame::Json(false)); };
+    ui::openMenu(fUi, std::move(m), {r.left() / fUi.zoom(), (r.bottom() + 4) / fUi.zoom()});
+  } else if (e.button == 0 && e.clicks == 2) {
+    style(hudSimple() ? "full" : "simple");
+  } else if (e.button == 0) {
+    fHudDrag = true;
+    fHudGrab = {e.x - r.x(), e.y - r.y()};
+  }
+  return true;
+}
+
+void AppCore::pointer(const PointerEvent& e) {
+  if (!hudPointer(e)) fUi.pointer(e);
+}
 void AppCore::scroll(const ScrollEvent& e) { fUi.scroll(e); }
 
 void AppCore::pinch(const PinchEvent& e) {
