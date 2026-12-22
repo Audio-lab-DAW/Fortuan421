@@ -325,7 +325,7 @@ std::string lenText(double s) {
 
 class CmbPads : public View {
  public:
-  explicit CmbPads(Hub& h) : fH(h) { width(8 * kPad + 7 * kGap).height(8 * kPad + 7 * kGap); }
+  explicit CmbPads(Hub& h) : fH(h) { cursor = Cursor::Point; width(8 * kPad + 7 * kGap).height(8 * kPad + 7 * kGap); }
   static constexpr float kPad = 54, kGap = 6;
   SkRect padRect(int x, int y) const {
     float l = x * (kPad + kGap), t = (7 - y) * (kPad + kGap);
@@ -513,7 +513,7 @@ class CmbBox : public Panel {
 class PickItem : public View {
  public:
   PickItem(std::string name, std::string sub, SkColor col, bool cur, std::function<void()> click)
-      : fName(std::move(name)), fSub(std::move(sub)), fCol(col), fCur(cur), fClick(std::move(click)) { width(142).height(40); }
+      : fName(std::move(name)), fSub(std::move(sub)), fCol(col), fCur(cur), fClick(std::move(click)) { cursor = Cursor::Point; width(142).height(40); }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setAntiAlias(true);

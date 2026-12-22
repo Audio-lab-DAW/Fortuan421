@@ -56,21 +56,42 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
   seconds with the clip's envelopes). Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
 - Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.
-- Scissors (✂ or C; Esc back): click cuts the clip (or the selection) there. Cmd+E / Shift+S split at the playhead,
+- Scissors (✂; Esc back): click cuts the clip (or the selection) there. Shift+S splits at the playhead,
   Cmd+J glue (MIDI, or audio pieces of one recording end to end), Cmd+D duplicate, Cmd+C / X / V, Delete, Cmd+A,
   Cmd+Z / Shift+Cmd+Z / Cmd+Y, Cmd+S save. The Edit menu has the same.
 - Headers: group arrow folds (`t.fold`; members take no room); drag a header to move a track (into a group = between
   its tracks, or over the group row's middle); right click = lanes, fold, take out of group, archive, delete.
 - Lanes (`t.lanes`: `p:t:<id>:vol|pan` parameter lanes in `S.pauto`, `vol pan cut res` clip envelopes per clip):
-  drag = pencil (replaces what lies under the stroke), drag a dot, double-click a dot deletes, click adds, Alt-drag =
-  trim (offset). Lane header: live value at the playhead, ● bypass, × remove or archive (empty lanes just close).
-  Right click: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
+  see "Automation by hand" below. Lane header: live value at the playhead, ● bypass, × remove or archive (empty lanes
+  just close). Right click on the header: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
 - Ruler loop strip (y 18-26): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
+- Add automation (`arrange/lane_list.cpp`): the + on a track's first lane, or the menu; suggested controls first, search, Shift adds more.
+- The buttons' right-click menus (`arrange/auto_menus.cpp`): `lanesMenuItems` (a track's pencil and lanes buttons), `autoMenuItems` (Record
+  automation, top bar). Write / Touch / Latch is `autoMode`; the button turns recording on and off. Clip write puts volume and pan
+  moves into the playing clip's envelopes. `Track::read` off: the track's lanes and envelopes are kept, not played.
+- No lanes open: the automation is drawn as hairlines over the clips (`LaneHand::drawFolded`), not on the clip under the pointer.
+- Clip envelopes sound: `Song::sceneFrom` writes them as `[[beat, value, bend], ...]` on instrument and audio clips, the
+  form `engine/mix/clip_env.h` reads (before, no clip's envelope was heard). `knobs_test --engine` listens to them.
 
 ## Rules kept
-- Clip envelope layers (`c.envL`): the native editor writes the visible dots as the one top layer of that key (the
-  page's top-layer-wins rule reads it the same); split keeps the first piece's layers.
+- Clip envelope layers (`c.envL`, `song/env_layers.h`): the web app's rules (docs/envelope-layers.md there). The top layer
+  whose window is there plays; covering, shrinking, moving and cutting never delete a dot. `deriveEnv` works out the
+  visible pieces (`Track::envP`) and each clip's visible dots (`Clip::env`); `envPlay` is what a clip plays.
+- Automation by hand (`arrange/lane_hand.h`, class LaneHand, `ArrTimeline::hand()`), as in the web app: freehand pencil,
+  thinned to a few bent lines on release (`fitPts`, 1 %); a click adds a dot. Dots: drag (Ctrl/Cmd or Alt = no snap), past
+  each other too, Shift-click or right-click selects, Shift-drag copies, right-drag box, Delete, arrows, copy and paste at
+  the play position, double-click deletes. Lines: the diamond in the middle or Cmd-drag bends, Alt-drag moves the line,
+  Alt-drag elsewhere trims, right-click = shapes, shown on the lane while the pointer rests on them (`MenuItem::hover`).
+  Trim handle on the line under the pointer: up / down, Shift stretches, only the selected dots when there are some.
+  Left of a lane's first dot the lane is background (moves the view).
+- Clip envelopes are blocks: the name bar selects (Shift / Cmd adds) and drags them to any clip or track (Alt copies,
+  Shift no snap, Cmd slides the line inside the window), the tabs on a selected one resize it (Alt stretches), right-click
+  = Bypass, Duplicate, Delete, editor, Simplify, Reverse, Flip, Reset; several = Merge, Bypass, Delete. A right-drag box
+  from outside every envelope selects whole envelopes.
+- Cost: while something is held only the typed copy of the song changes and only its lane redraws (6 % of the window);
+  one undo step and one engine update on release; the engine hears a held parameter lane at most 20 times a second.
+  Test: `fortuan_native_lanes_test --out DIR`.
 - No timer; a drag step redraws the timeline only (`liveEdited`), the engine reloads on release.
 - Picture cache keyed by clip id + length + offset + mute + tempo (moves reuse pictures).
 
@@ -99,8 +120,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   gain, fades, warp on, mode, mute, Split at hits.
 
 ## Partly done / not yet (parity notes)
-Envelope menu Duplicate; the editor's saved shapes and range pills; Push touch starting a write; clip envelopes moved
-like clips; envelope multi-select and Merge; strip silence / consolidate / bounce in place; Pitch editing on the clip
+The editor's saved shapes and range pills; Push touch starting a write; strip silence / consolidate / bounce in place; Pitch editing on the clip
 (goes to the piano roll stage); linked warp, Find hits, the warp tool and magnifier; the rounded repeat tab look.
 
 ## Checks
@@ -136,7 +156,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
   seconds with the clip's envelopes). Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
 - Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.
-- Scissors (✂ or C; Esc back): click cuts the clip (or the selection) there. Cmd+E / Shift+S split at the playhead,
+- Scissors (✂; Esc back): click cuts the clip (or the selection) there. Shift+S splits at the playhead,
   Cmd+J glue (MIDI, or audio pieces of one recording end to end), Cmd+D duplicate, Cmd+C / X / V, Delete, Cmd+A,
   Cmd+Z / Shift+Cmd+Z / Cmd+Y, Cmd+S save. The Edit menu has the same.
 - Headers: group arrow folds (`t.fold`; members take no room); drag a header to move a track (into a group = between
@@ -193,7 +213,29 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
   Mixer button and the simple CPU meter (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
 - **Map** (`ArrMapPanel`, 110 pt, drag its top edge): stereo picture (MeterView Scope), spectrum and song wave
-  (HistoryView), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
+  (HistoryView, coloured by `HistoryView::heatColor`, the old app's heat map), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the
   song plays with the Map shown (`view.mapHide` hides it and the scopes stop).
 - Buttons run app commands through `ArrangeScreen::runCmd` / `cmdOn` (set by AppCore).
+
+## The playhead in the hand (task PHG, the web app's MPH and LGF D)
+
+- Grab: the ruler's marker (6 points), the line over the tracks (7 points; on automation the point wins), the Map
+  overview (6 points). The song pauses while it is held and plays on from where it is let go
+  (`ArrangeScreen::grabPlayhead/dragPlayhead/dropPlayhead`); it snaps to the grid, Shift or Alt = free.
+  A double-click on the Map's playhead plays from there.
+- Right-click on the marker, the line or the Follow button: `followMenu` with the web app's choices. `followMode`
+  center / stay / lead / page / edge, `follow` off, `followResume` (scrolling or zooming while playing pauses follow
+  for 3 s; off = until the next Play), Jump to playhead. Kept in Settings › Arrange (arrange.followMode,
+  arrange.followResume). Every mode but "page" scrolls every frame while playing (a full redraw each frame); "page"
+  stays the default.
+
+## Tempo changes, time signatures, skipped part, clock (task RST-A, 22 Dec 2026)
+- The song keeps them in the web app's keys: `S.tempo [{b,bpm,ramp}]`, `S.tempoRamp0`, `S.sigN/sigD`, `S.sigs [{b,n,d}]`, `S.skipR {a,b}`. `song/tempo.{h,cpp}`: `TempoMap` (beats and seconds), `SigMap` (bars), and the song's edits, one undo step each.
+- 421Thalamus counts beats at one tempo. `Engine::setTempo()` before `load()` gives the link the map; `thal_engine.cpp` turns every beat it is given into the engine's line (`lineScene`, `lineNode`, `lineAuto`, `line()`) and every beat it reads back (`unline`, `unlineTakes`). Everything else in the app works in song beats. A song without changes takes none of these paths.
+- The lane (`arrange/tempo_row.{h,cpp}`, 44 points under the ruler, setting `arrange.tempoLane`, command `view.tempoLane`): double-click adds, drag a dot or a signature, double-click a dot to type, right-click for the rest. The transport's BPM field has the same choices on right-click and shows the tempo at the playhead while playing.
+- Bars: ruler, grid, Snap 1 bar, BAR read-out, metronome and count-in follow the time signatures. New code asks `song->sigs`, never `beat / 4`.
+- Skipped part: command `arrange.skip`, or right-click the BPM field or the red band. The playhead jumps when it comes from before the part; not while audio records.
+- Clock: setting `arrange.clock` (hms, ms, tc), or right-click the clock.
+- Known gap: a clip with clip devices is rendered at the song's first tempo; MIDI clock out runs at the first tempo.
+- Test: `fortuan_native_tempo_test`; with the engine it renders and plays two clicks across a tempo change.

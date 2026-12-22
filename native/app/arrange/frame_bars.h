@@ -17,6 +17,7 @@
 #include "core/ui/widgets.h"
 #include "song/engine.h"
 
+namespace fn::song { class Song; }
 namespace fn::ui {
 
 class ArrangeScreen;
@@ -48,16 +49,13 @@ class WebButton : public Button {
   int textWeight = 600;
   std::function<bool()> onFn;     // on/off read when drawn (a command's checked state)
   std::function<void(SkCanvas*, const Ctx&, const SkRect&)> extra;  // more drawing (the capture box, the logo)
-  ~WebButton() override;
   void paint(SkCanvas* c, const Ctx& x) override;
   std::string describe() const override { return fLabel->text().empty() ? tip : fLabel->text(); }
-  static float lampPower;  // task WLP: the web light engine, 20% dimmer (0 = no light: the lightest look)
+  bool lit = true;  // takes part in the light engine: shines while on, catches the light of its neighbours
 
  private:
-  void light(SkCanvas* c, bool on, float rad);
+  void light(SkCanvas* c, const Ctx& x, bool on, float rad);
   const Icon* fIcon;
-  int fLamp = 0;
-  float fPower = -1;
 };
 
 // the page's .cb button group: one rounded face, the buttons side by side with hairlines between
@@ -77,7 +75,7 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius = 9);
 // loop start / end read-out (bars. beats. sixteenths. ticks)
 class LocatorLcd : public View {
  public:
-  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { width(124); height(28); }
+  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { width(124); height(28); cursor = Cursor::SizeV; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   std::string describe() const override { return fEnd ? "loop end" : "loop start"; }
@@ -92,26 +90,47 @@ class LocatorLcd : public View {
 // the tempo read-out: drag, arrows and typing as the native number field, drawn as the page's LCD
 class TempoLcd : public NumberField {
  public:
-  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(48); height(28); }
+  // the web app's tempo box with − and + beside the number (one BPM a click; the middle drags or types as before)
+  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(74); height(28); }
   void paint(SkCanvas* c, const Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::function<void(SkPoint)> onMenu;  // task RST-A: right-click
+  static constexpr float kStepW = 15;
+  int hot = 0;  // -1 / 1: the pointer is over − / +
 };
+
+// a time in seconds as the clock shows it: hms 00:01:02.345, ms 1:02.345, tc 00:01:02:10 (30 frames a second)
+std::string clockText(double seconds, const std::string& format);
 
 // BAR position (with the sixteenths ruler) and the time, side by side (the page's .lcd.mdtk pair)
 class ArrClock : public View {
  public:
   ArrClock() { width(236); height(28); outset = 0; }
-  void set(double beat, double bpm);
+  void set(double beat, const song::Song* song);
   void paint(SkCanvas* c, const Ctx& x) override;
-  bool hitSelf(SkPoint) const override { return false; }
+  bool tick(double now) override;  // rolls the tick strips toward the playhead (only while they still have a way to go)
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::function<void(SkPoint)> onMenu;
+  void setFormat(const std::string& f) { fFormat = f; }
+  const std::string& format() const { return fFormat; }
+  const std::string& timeText() const { return fTime; }
+  const std::string& barText() const { return fBars; }
 
  private:
-  std::string fBars, fTime;
-  int fSix = 0;
+  std::string fBars, fTime, fFormat = "hms";
+  int fSix = 0, fCells = 16, fPer = 4;  // sixteenths in the bar, and in one of its beats
+  // the web app's tick strips under both boxes (10 points a beat, a long tick every bar) scroll with the playhead: they
+  // roll by how far it moved, at most 3 points a frame (bigger steps would look like jitter or like running backwards)
+  double fPrev = -1, fPend = 0, fPos = 0;
+  float stripSpan() const { return std::max(2.5f, fCells * 2.5f); }  // one bar in points
+  float fTextEnd = 0;  // where the time's text ends (the strip fades in after it)
+  void stripRects(SkRect& a, SkRect& b) const;
 };
 
 // the native CPU meter (Ilja kept it: "much simpler"): CPU and one number, refreshed at most once a second by the app
 class CpuMeter : public Button {
  public:
+  bool small = false;  // a narrow window: the number only
   CpuMeter() : Button("") { width(74); height(28); fLabel->setHidden(true); }
   void set(double pct) { int v = (int)std::lround(pct); if (v != fV) { fV = v; invalidate(); } }
   int value() const { return fV; }  // -1 = nothing to measure
@@ -137,6 +156,7 @@ class ArrMapPanel : public View {
   void songChanged();
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return p.y() < 4 || fResize ? Cursor::SizeV : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;  // the top edge: drag to make it taller or shorter
   View* overviewPane() const { return fOvPane; }
   bool gridStereo = true, numsStereo = true, gridSpec = true;
@@ -150,8 +170,6 @@ class ArrMapPanel : public View {
   MeterView *fScope = nullptr, *fL = nullptr, *fR = nullptr;
   HistoryView *fSpecH = nullptr, *fWaveH = nullptr;
   float fLufsM = -70, fLufsS = -70, fLufsI = -70, fCorr = 0, fPeakDb = -200;
-  double fISum = 0;
-  int fIN = 0;
   bool fResize = false;
   float fY0 = 0, fH0 = 0;
   SkRect levelsRect() const;

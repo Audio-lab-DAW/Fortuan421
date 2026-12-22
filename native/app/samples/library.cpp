@@ -12,6 +12,8 @@
 
 #include "../engine/jobs/aj_listen.h"
 #include "dr_libs/dr_flac.h"  // the implementation is compiled once in song/song.cpp
+#define DR_MP3_NO_STDIO
+#include "dr_libs/dr_mp3.h"   // files/audio.cpp
 #include "frame/store.h"
 
 namespace fs = std::filesystem;
@@ -219,6 +221,39 @@ bool readFlac(const std::string& path, Pcm& out, double maxSecs, std::string& er
   return got > 0 || (err = "empty FLAC", false);
 }
 
+size_t mpRead(void* u, void* out, size_t n) { return std::fread(out, 1, n, (FILE*)u); }
+drmp3_bool32 mpSeek(void* u, int off, drmp3_seek_origin o) {
+  return std::fseek((FILE*)u, off, o == DRMP3_SEEK_SET ? SEEK_SET : o == DRMP3_SEEK_CUR ? SEEK_CUR : SEEK_END) == 0;
+}
+drmp3_bool32 mpTell(void* u, drmp3_int64* at) {
+  long p = std::ftell((FILE*)u);
+  if (p < 0) return DRMP3_FALSE;
+  *at = p;
+  return DRMP3_TRUE;
+}
+
+bool readMp3(FILE* fh, Pcm& out, double maxSecs, std::string& err) {
+  drmp3 d;
+  if (!drmp3_init(&d, mpRead, mpSeek, mpTell, nullptr, fh, nullptr)) return err = "not an MP3 file", false;
+  const int ch = (int)d.channels;
+  out.sr = d.sampleRate;
+  out.ch = ch;
+  out.frames = (int64_t)drmp3_get_pcm_frame_count(&d);  // from the file's tag, else counted from the frame headers
+  uint64_t want = (uint64_t)(maxSecs * out.sr);
+  if (out.frames > 0) want = std::min<uint64_t>(want, (uint64_t)out.frames);
+  std::vector<float> buf((size_t)want * ch);
+  const uint64_t got = drmp3_read_pcm_frames_f32(&d, want, buf.data());
+  drmp3_uninit(&d);
+  out.L.resize((size_t)got);
+  out.R.resize((size_t)got);
+  for (uint64_t i = 0; i < got; ++i) {
+    out.L[i] = buf[i * ch];
+    out.R[i] = buf[i * ch + (ch > 1 ? 1 : 0)];
+  }
+  if (out.frames <= 0) out.frames = (int64_t)got;
+  return got > 0 || (err = "empty MP3", false);
+}
+
 std::vector<double> fpWeights() {  // the page's SBX weights: cepstrum, its spread, envelope, scalar features
   std::vector<double> w;
   for (int i = 0; i < 12; ++i) w.push_back(i < 6 ? 1 : .7);
@@ -282,7 +317,7 @@ double tempoFromAudio(const float* L, const float* R, size_t n, double sr, doubl
 
 bool isAudioFile(const std::string& path) {
   std::string e = lower(U8(P8(path).extension()));
-  return e == ".wav" || e == ".wave" || e == ".aif" || e == ".aiff" || e == ".aifc" || e == ".flac";
+  return e == ".wav" || e == ".wave" || e == ".aif" || e == ".aiff" || e == ".aifc" || e == ".flac" || e == ".mp3";
 }
 
 bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* err) {
@@ -295,7 +330,7 @@ bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* 
     FILE* f = openRead(path);
     if (!f) e = "cannot open";
     else {
-      ok = (ext == ".aif" || ext == ".aiff" || ext == ".aifc") ? readAiff(f, out, maxSecs, e) : readWav(f, out, maxSecs, e);
+      ok = ext == ".mp3" ? readMp3(f, out, maxSecs, e) : (ext == ".aif" || ext == ".aiff" || ext == ".aifc") ? readAiff(f, out, maxSecs, e) : readWav(f, out, maxSecs, e);
       std::fclose(f);
     }
   }
@@ -331,7 +366,7 @@ double tempoFromName(const std::string& name) {
     size_t k = j;
     while (k < low.size() && low[k] == ' ') ++k;
     const bool tagged = low.compare(k, 3, "bpm") == 0;
-    const bool alone = i > 0 && sep(low[i - 1]) && j < low.size() && sep(low[j]) && low.compare(j, 4, ".wav") && low.compare(j, 4, ".aif") && low.compare(j, 5, ".flac");
+    const bool alone = i > 0 && sep(low[i - 1]) && j < low.size() && sep(low[j]) && low.compare(j, 4, ".wav") && low.compare(j, 4, ".aif") && low.compare(j, 5, ".flac") && low.compare(j, 4, ".mp3");
     if ((tagged || alone) && b >= 60 && b <= 200) return b;
   }
   return 0;

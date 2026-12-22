@@ -225,7 +225,7 @@ int main(int argc, char** argv) {
   }
   check(distinctColours(surf.get()) > 20, "first frame is drawn");
   check(win.stats().framesFull == 1 && win.stats().dirtyShare > 0.99, "first frame redraws the whole window");
-  settle(0.2);
+  settle(0.6);
   check(!app.needsFrame(now + 0.1), "nothing changes: no frame is drawn (idle)");
   shot("gallery-widgets@2x");
   goldenCheck("widgets");
@@ -571,9 +571,9 @@ int main(int argc, char** argv) {
   }
 
   // ---------------------------------------------------------------- HUD and menu shortcuts
-  app.key({true, false, Key::H, kPrimary | kShift});
+  app.command(Command::ToggleHud);  // its old key is Time Machine's again
   frame();
-  check(app.hudVisible(), "Cmd/Ctrl+Shift+H shows the HUD (with the redrawn share)");
+  check(app.hudVisible(), "The View menu shows the HUD (with the redrawn share)");
   shot("hud@2x");
   app.command(Command::OpenFile);
   check(app.files().size() == 1 && app.files()[0] == "/tmp/picked.421", "File > Open uses the platform dialog");

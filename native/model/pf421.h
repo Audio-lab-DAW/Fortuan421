@@ -201,6 +201,7 @@ struct SaveInfo {
     // (id, part, enc, sr, ch, len) is added to the manifest's audio list when its id is not there yet
     struct Part { std::string name, bytes; Value audio; };
     std::vector<Part> parts;
+    bool noPictures = false;  // the song's pictures are switched off: the old file's preview/ parts are left out
 };
 
 inline std::string isoTime(int64_t ms) {
@@ -260,7 +261,7 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
     w.add("mimetype", kMime, false);
     auto renewed = [&](const std::string& n) { for (auto& p : info.parts) if (p.name == n) return true; return false; };
     for (auto& p : info.parts) if (p.name.rfind("preview/", 0) == 0) w.add(p.name, p.bytes, false);
-    if (haveOld) for (auto& e : oz.entries()) if (e.name.rfind("preview/", 0) == 0 && !renewed(e.name)) w.addRaw(e, oz.raw(e));
+    if (haveOld) for (auto& e : oz.entries()) if (!info.noPictures && e.name.rfind("preview/", 0) == 0 && !renewed(e.name)) w.addRaw(e, oz.raw(e));
     Value infoV;
     if (haveOld) { std::string it, e3; if (oz.get("info.json", 16384, it, e3)) json::read(it, infoV, e3, fileJson()); }
     if (!infoV.isObj()) infoV = emptyObj();
@@ -270,11 +271,16 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
     infoV = objWith(infoV, key("saved"), Value::str(isoTime(now)));
     infoV = objWith(infoV, key("app"), Value::str("Fortuan " + info.version));
     w.add("info.json", json::toText(infoV), false);
-    if (haveOld) for (auto& e : oz.entries()) if (e.name.rfind("cover/", 0) == 0) w.addRaw(e, oz.raw(e));
+    // the cover: a new picture replaces the old one; a song whose info names no cover any more drops it
+    bool newCover = false;
+    for (auto& p : info.parts) if (p.name.rfind("cover/", 0) == 0) { w.add(p.name, p.bytes, false); newCover = true; }
+    Value cid = song.get("info").get("coverId");
+    if (haveOld && !newCover && cid.isStr() && !cid.str().empty())
+        for (auto& e : oz.entries()) if (e.name.rfind("cover/", 0) == 0) w.addRaw(e, oz.raw(e));
     // the song's pieces, then every other old entry as it is
     for (auto& p : pieces) { std::string n = "obj/" + p.first; if (!w.has(n) && !w.add(n, *p.second, true)) { err = "cannot write " + n; return false; } }
     if (haveOld) for (auto& e : oz.entries()) {
-        if (e.name == "mimetype" || e.name == "info.json" || e.name == "manifest.json" || w.has(e.name)) continue;
+        if (e.name == "mimetype" || e.name == "info.json" || e.name == "manifest.json" || e.name.rfind("cover/", 0) == 0 || (info.noPictures && e.name.rfind("preview/", 0) == 0) || w.has(e.name)) continue;
         if (!w.addRaw(e, oz.raw(e))) { err = "cannot copy " + e.name; return false; }
     }
     for (auto& p : info.parts) if (!w.has(p.name) && !w.add(p.name, p.bytes, false)) { err = "cannot write " + p.name; return false; }

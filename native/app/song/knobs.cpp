@@ -176,7 +176,7 @@ Knob findKnob(const Value& T, const std::string& pid) {
     if (fxIdOf(F.at(i), i) != fid) continue;
     const dev::DeviceDef* d = dev::Catalog::get().fx(text(F.at(i).get("type")));
     const dev::ParamDef* q = d ? d->param(key) : nullptr;
-    return q ? deviceKnob(ti, id, *d, *q, fid, dev::sceneFxIndex(F, (int)i), F.at(i).get("p")) : none;
+    return q ? deviceKnob(ti, id, *d, *q, fid, dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")) : none;
   }
   return none;
 }
@@ -199,7 +199,7 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
   Value F = t.get("fx");
   for (size_t i = 0; i < F.size(); ++i)
     if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))))
-      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i), F.at(i).get("p")));
+      for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")));
   return o;
 }
 

@@ -1,7 +1,7 @@
 // Fortuan Native: the Settings rows and the parts of the app they are about (task WLP, 22 Dec 2026). Every row of
 // frame/settings_schema.cpp must be read somewhere: tests/settings_test.cpp looks for its id in the source.
-// Nothing here owns a timer: rows are applied when they change, and autosave and the Time Machine's own snapshots run on
-// edits and when the app goes to the back (docs/perf/cpu-rules.md).
+// Nothing here owns a timer: rows are applied when they change (docs/perf/cpu-rules.md). Autosave, the Time Machine's own
+// snapshots and what comes back at the next start: core/song_keep.cpp.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -11,9 +11,12 @@
 
 #include "arrange/frame_bars.h"
 #include "core/app_core.h"
+#include "core/ui/materials.h"
 #include "core/ui/anim.h"
+#include "files/files.h"
 #include "json.h"
 #include "mixer/mixer.h"
+#include "sha256.h"
 
 namespace fn {
 namespace fs = std::filesystem;
@@ -49,11 +52,11 @@ void pruneFiles(const fs::path& dir, const std::string& stem, int keep) {
 }
 
 // the song file goes into "song backups" beside it before a save writes over it
-void backup(const std::string& path, int keep) {
+void backup(const std::string& path, int keep, const std::string& appDir) {
   std::error_code ec;
   const fs::path p = u8(path);
   if (keep <= 0 || !fs::exists(p, ec)) return;
-  const fs::path dir = p.parent_path() / "song backups";
+  const fs::path dir = appDir.empty() ? p.parent_path() / "song backups" : u8(appDir);
   fs::create_directories(dir, ec);
   const std::time_t t = std::time(nullptr);
   char d[32];
@@ -64,6 +67,11 @@ void backup(const std::string& path, int keep) {
 }
 
 }  // namespace
+
+// the app's own place for a song's backups: one folder per song file
+std::string AppCore::backupFolder(const std::string& path) const {
+  return str(u8(fHost.settingsDir()) / "song backups" / u8(str(u8(path).stem()) + " " + fm::Sha256::hex(path).substr(0, 8)));
+}
 
 void AppCore::sendListen() {
   auto& p = fFrame->prefs;
@@ -92,7 +100,7 @@ void AppCore::applyRates() {
   ui::HistoryView::fps = back ? 8 : light ? 20 : 60;
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
-  ui::WebButton::lampPower = light ? 0.f : 0.8f;
+  ui::LightEngine::power = light ? 0.f : 0.8f;
   ui::texturesOn = !light;
   ui::Tween::instant = light || p.flag("look.reduceMotion");
 }
@@ -126,6 +134,18 @@ void AppCore::wireSettings() {
     ui::MeterView::holdPeaks = p.flag("mixer.peakHold");
   };
   toMixer();
+  // task MFL: the floating Mixer opens where it was left (outside "mixer." so the rows' observer ignores it)
+  {
+    frame::Json pl = p.get("window.mixer");
+    if (pl.type == frame::Json::Obj)
+      mx->setPlace((float)pl.getNum("x", 10), (float)pl.getNum("y", 86), (float)pl.getNum("w", 0), (float)pl.getNum("h", 420));
+  }
+  mx->onPlace = [this](float x, float y, float w, float h) {
+    frame::Json o = frame::Json::object();
+    o.set("x", frame::Json((double)std::round(x))).set("y", frame::Json((double)std::round(y)));
+    o.set("w", frame::Json((double)std::round(w))).set("h", frame::Json((double)std::round(h)));
+    fFrame->prefs.set("window.mixer", o);
+  };
   auto busy = std::make_shared<bool>(false);
   mx->onOpts = [this, busy](const ui::MixerOpts& o) {
     if (*busy) return;
@@ -196,12 +216,59 @@ void AppCore::wireSettings() {
     else if (id == "project.timeMachineKeep") fFrame->timeMachine.setKeep((int)p.number(id));
   });
 
+  // ---- commands of the logo's, Record's and the bars' menus (arrange/bar_menus.cpp)
+  auto C = [this](const char* id, const char* title, const char* group, const char* kw, std::function<void()> run) {
+    frame::CommandDef d;
+    d.id = id; d.title = title; d.group = group; d.keywords = kw; d.run = std::move(run);
+    fFrame->cmds.add(std::move(d));
+  };
+  C("transport.panic", "Stop all sound (panic)", "Transport", "silence hush notes hang", [this] {
+    if (fArr->playing()) fArr->stop();
+    fArr->engine().previewStop();
+    fArr->engine().hush();
+  });
+  C("audio.restart", "Restart audio engine", "Transport", "sound card reopen", [this] {
+    const bool was = fArr->playing();
+    const double at = was ? fArr->engine().beat(fUi.now()) : fArr->cursor();
+    if (was) fArr->stop();
+    fArr->engine().hush();
+    fArr->locate(at);
+    openAudioDevice(false);
+    fArr->soundChanged(true);
+    if (was) fArr->togglePlay();
+    fUi.notify("Audio engine restarted", 1);
+  });
+  auto page = [this](const char* tab) {
+    frame::openSettings(fUi, fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, tab);
+  };
+  C("settings.export", "Export settings…", "File", "format stems loudness", [page] { page("export"); });
+  C("settings.audio", "Interface and DAC…", "File", "audio settings sound card output buffer", [page] { page("audio"); });
+  C("rec.computerSong", "Song plays while recording computer audio", "Transport", "record computer audio song", [this] {
+    auto& p = fFrame->prefs;
+    p.set("rec.computer.song", frame::Json(!p.flag("rec.computer.song")));
+  });
+  if (auto* d = const_cast<frame::CommandDef*>(fFrame->cmds.find("rec.computerSong"))) d->checked = [this] { return fFrame->prefs.flag("rec.computer.song"); };
+  fArr->setFlash(p.text("transport.flash"));
+  fArr->applyControls();
+  p.observe([this](const std::string& id) {
+    if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0) fArr->applyControls();
+  });
+
   // ---- Project: backups at each save, snapshots, autosave
   // (the hooks belong to every Song: they are cleared with the app)
-  song::Song::beforeSave = [this](const std::string& path) { backup(path, (int)fFrame->prefs.number("project.backups")); };
+  frame::settingNotes()["project.save"] = [this]() -> std::string {
+    const song::Song* s = fArr->song();
+    if (!s) return "No song is open";
+    return "“" + s->name + "”  ·  " + (s->path.empty() ? "not saved to a file yet" : s->path) + (s->dirty() ? "  ·  unsaved changes" : "  ·  saved");
+  };
+  song::Song::beforeSave = [this](const std::string& path) {
+    backup(path, (int)fFrame->prefs.number("project.backups"), fFrame->prefs.flag("project.backupsInApp") ? backupFolder(path) : "");
+  };
   song::Song::afterSave = [this](const song::Song& s) {
-    std::error_code ec;
-    fs::remove(u8(fHost.settingsDir()) / "autosave" / u8(safeName(s.name) + ".421"), ec);  // the song's own file is newer now
+    dropKept(s);  // the song's own file is newer now
+    if (fFrame->prefs.flag("project.pngNext"))
+      for (auto& [n, png] : files::songPreviews(s, fHost.fontMgr()))
+        if (n == "preview/wide.png") frame::writeFileAtomic(str(u8(s.path).replace_extension(".png")), png);
     if (!fArr->song() || &s != fArr->song() || !fFrame->prefs.flag("project.timeMachine")) return;
     fFrame->timeMachine.add(s.name + ": saved", fFrame->snapshotProject(), wall());
     fSnapT = wall();
@@ -230,80 +297,7 @@ void AppCore::wireSettings() {
     fArr->edited(true);
     fUi.notify("Back to “" + label + "” (Undo returns)", 1);
   };
-  auto before = fArr->onSongChanged;
-  fArr->onSongChanged = [this, before] { if (before) before(); songTick(false); };
-  fFrame->mayQuit = [this] { return mayQuit(); };
-  frame::CommandDef d;
-  d.id = "project.openAutosave"; d.title = "Open the last autosave"; d.group = "File"; d.keywords = "recover crash autosave backup lost";
-  d.run = [this] {
-    std::error_code ec;
-    fs::path best;
-    fs::file_time_type t{};
-    for (auto& e : fs::directory_iterator(u8(fHost.settingsDir()) / "autosave", ec))
-      if (best.empty() || e.last_write_time(ec) > t) { best = e.path(); t = e.last_write_time(ec); }
-    if (best.empty()) { fUi.notify("There is no autosave: every song was saved", 0); return; }
-    if (!openSong(str(best))) return;
-    fArr->song()->path.clear();  // Save asks where: the autosave itself stays as it is
-    fFrame->session.project.clear();
-    fUi.notify("This is the autosave of “" + str(best.stem()) + "”. Save it under a name to keep it.", 1);
-  };
-  fFrame->cmds.add(std::move(d));
-}
-
-void AppCore::songTick(bool leaving) {
-  song::Song* s = fArr->song();
-  if (!s || s->empty()) return;
-  auto& p = fFrame->prefs;
-  const double t = wall();
-  const uint64_t seq = s->store().seq();
-  if (fAutosaveT < 0) fAutosaveT = t;
-  if (fSnapT < 0) fSnapT = t;
-  if (!s->dirty() || fArr->playing() || fFiles2->recording()) return;  // never while it plays: writing a big song takes a moment
-  if (p.flag("project.autosave") && seq != fAutosaveSeq && (leaving || t - fAutosaveT >= 60 * p.number("project.autosaveMin"))) {
-    std::error_code ec;
-    const fs::path dir = u8(fHost.settingsDir()) / "autosave";
-    fs::create_directories(dir, ec);
-    std::string err;
-    if (!s->saveCopy(str(dir / u8(safeName(s->name) + ".421")), err)) fUi.notify("Autosave did not work: " + err, 2);
-    fAutosaveT = t;
-    fAutosaveSeq = seq;
-  }
-  if (p.flag("project.timeMachine") && seq != fSnapSeq && t - fSnapT >= 600) {
-    fFrame->timeMachine.add(s->name + ": while working", fFrame->snapshotProject(), t);
-    fSnapT = t;
-    fSnapSeq = seq;
-  }
-}
-
-void AppCore::keepUnsaved() {
-  song::Song* s = fArr->song();
-  if (!s || s->empty() || !s->dirty() || !fFrame->prefs.flag("project.autosave")) return;
-  if (fArr->playing()) fArr->stop();
-  songTick(true);
-  if (fAutosaveSeq == s->store().seq()) fUi.notify("“" + s->name + "” had unsaved changes: File > Open the last autosave brings them back", 1);
-}
-
-void AppCore::endNow() {
-  keepUnsaved();
-  fFrame->shutdown();
-}
-
-bool AppCore::mayQuit() {
-  song::Song* s = fArr->song();
-  if (fQuitOk || fFrame->down() || !s || !s->dirty() || !fFrame->prefs.flag("general.confirmClose")) return fQuitOk = true;
-  for (ui::View* l : fUi.layers()) if (l == fQuitAsk) return false;  // it is asking already
-  auto quit = [this] { fQuitOk = true; fFrame->shutdown(); fHost.quit(); };
-  fQuitAsk = ui::openDialog(fUi, "Save “" + s->name + "” before closing?", "It has changes that are not saved yet.", {"Cancel", "Don't save", "Save"},
-                            [this, quit](int i) {
-    fQuitAsk = nullptr;
-    if (i == 1) quit();
-    if (i < 1) fFrame->updater.disarm();  // Cancel: a waiting update stays where it is too
-    if (i != 2) return;
-    if (fArr->song()->path.empty()) fFiles2->saveAs([this, quit](bool saved) { if (saved) quit(); else fFrame->updater.disarm(); });
-    else if (fArr->save()) quit();
-    else fFrame->updater.disarm();
-  });
-  return false;
+  wireKeep();
 }
 
 }  // namespace fn

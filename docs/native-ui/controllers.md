@@ -30,10 +30,28 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
   MIDI and WinMM now keep them instead of dropping real-time bytes, and F1 / F2 keep their data bytes. `send()` may be
   called from the clock sender thread: both backends lock their output table.
 
+## Links between controls and knobs (MIDI learn, 22 Dec 2026)
+- `maps.*`: `Maps` (owned by the hub): every link with range (lower end = turned round), takeover (pick up / scale / jump), endless knobs
+  (found by the first moves, speed), send back, kept for every project (Prefs `midi.maps`) or in the song (its `ctl` value, one undo
+  step). The song's own link wins over the general one for the same knob. Same fields as the old app's `UI.ctl` / `S.ctl`.
+- `learn_view.*`: MIDI learn on the screen (Cmd/Ctrl+L, Esc): click a knob, move a control; Shift-click = this project only, Alt-click =
+  remove. A view that shows song knobs answers `View::knobSpots()` (track headers, Mixer strips, the devices dock); a new one with
+  knobs should too. The outlines look 8 times a second where the knobs are, only while MIDI learn is on.
+- `ctl_panel.*`: the Controllers window. "Control surface" per device (Prefs `midi.surfaces`): only those get values back, at most 30 a second.
+- `follow.*`: targets that follow the app: `@dev:0-7` (the selected track's device), `@vol:` / `@pan:0-7` (a bank of 8 tracks), `@ms`, `@pad:0-15`
+  (drum kit), `@cmd:play` and the other buttons. Links, templates and surfaces share it (`Hub::follow()`).
+- `templates.*`: ready sets for MPK mini, MiniLab, Launchkey, KeyLab, Komplete Kontrol and "any controller", own ones (Prefs `midi.templates`),
+  and set up by moving. A known keyboard gets its set the first time it is plugged in (`midi.templatesSeen`). Transport messages (MMC) work.
+- `mackie.*` (Mackie Control, HUI) and `grid.*` (Launchpad, APC): `Surface` profiles. A device gets one when its name says so AND the user turned
+  Control surface on, or when the user picked it under the device (Prefs `midi.worksAs`). Grids show the clip launcher (the old app: sections).
+- The hub's guard: what we sent and read back within 50 ms is dropped; a device that loops or floods (1500 messages a second) is stopped with
+  a line to the user. Stop all controllers is remembered (`midi.stopAll`).
+- Tests on the whole app: `tests/push_app_test.cpp` (the Push), `tests/learn_app_test.cpp` (links, pictures `app/controllers.png`), `tests/surfaces_app_test.cpp` (templates, Mackie, HUI, Launchpad X, APC40).
+
 ## Chord Match and the drum step lane (task NUI12b)
 - **Chord Match on the pads**: Shift + Note (or the command "Chord Match on the Push pads"). The Push plays `midiwin::Hub` (the same object as the Chord Match window): pads go to `padDown`/`padUp`, its notes reach the top/bottom tracks through the hub's `noteOut`. Lights: chord pads one step dimmer than full, note pads two, the last played chord full, held pads white, next-chord hints breathe (stepped by the app every 0.2 s, the Push 1 has no MIDI clock). All raw: Pads brightness never squeezes these shades. A set picked in the window repaints the Push through `Hub::push`.
 - **Drum step lane**: in Drum mode the top 4 rows are 32 steps of 1/16 of the selected pad, top row first. Tap = add/remove a note of that pad's pitch (36 + pad) in the track's MIDI clip under the playhead (else its first; a new 2-bar clip when there is none). One undo step per tap. On steps in the pad's colour, beats marked, the playing step white.
 - `SongModel::drumPads` reads the kit's `inst.pads` (type colours as the page's DTYPE); drum tracks are `inst.type == "drums"` (or named like a kit).
 
 ## Not done yet
-- Browser pad picture, MCU / HUI / Launchpad / APC profiles, Linux ALSA MIDI, step lane pages past 32 steps and loop length pads.
+- Tried on a virtual Push and controller only, not on a real one. The blue focus box, the on-screen Presets window and the browser's pad picture; Linux ALSA MIDI, step lane pages past 32 steps and loop length pads.

@@ -120,11 +120,12 @@ void setFlow(View* v) {
   YGNodeStyleSetHeightAuto(v->node());
 }
 // in clip: the Window pill's row over the clip, the gap and the round bar under it (the page's pic.css)
-constexpr float kPicTop = 26, kPicGap = 5, kPicBarH = 30, kPicH = 300;
+constexpr float kPicTop = 26, kPicGap = 5, kPicBarH = 30, kPicH = 120;  // kPicH: the least box height (the track grows to fit)
 }  // namespace
 
 void PianoRoll::setHost(bool clip) {
   inClip = clip;
+  fPlacedH = 0;
   if (fHostBtn) fHostBtn->setText(inClip ? "Window" : "In clip");
   if (inClip) { link = true; velLane = false; }
   YGNodeStyleSetPositionType(node(), inClip ? YGPositionTypeAbsolute : YGPositionTypeRelative);
@@ -141,10 +142,16 @@ void PianoRoll::setHost(bool clip) {
   }
   fCanvas->foldCalc();
   refreshBar();
+  rowFollow();
   place();
   if (isOpen()) { fCanvas->needFit = true; fCanvas->invalidate(); }
   relayout();
   settingsChanged();
+}
+
+void PianoRoll::rowFollow() {
+  const bool on = inClip && !clipId.empty() && !hidden();
+  fS->picFollow(on ? track : -1, on ? clipId : std::string());
 }
 
 void PianoRoll::place() {
@@ -174,6 +181,10 @@ void PianoRoll::place() {
   YGNodeStyleSetPosition(node(), YGEdgeTop, T);
   width(R - L);
   height(kPicTop + H + kPicGap + kPicBarH);
+  // task WLP5c: when the box changes height (the track grew, a linked zoom), the same pitch stays in the middle, so the
+  // fitted notes never slide out of view (they did in build 288: fitted in the docked size, then the box shrank)
+  if (fPlacedH > 0 && std::fabs(H - fPlacedH) > 0.5f) fCanvas->y0 = std::max(0.f, fCanvas->y0 + (fPlacedH - H) / 2);
+  fPlacedH = H;
   setAbs(fCanvas, cL - L, kPicTop, cW, H);
   setAbs(fSteps, cL - L, kPicTop, cW, H);
   setAbs(fWinPill, cR - L - 82, 0, 80, 22);
@@ -653,9 +664,35 @@ std::string PianoRoll::settingsJson() const {
   j.set("velLane", velLane);
   j.set("noteSound", noteSound);
   j.set("link", link);
-  j.set("inClip", inClip);
+  j.set("host", inClip ? "clip" : "window");  // task WLP5b: new key; the old "inClip" (false in every settings folder) is ignored
   j.set("fold", fold);
-  j.set("sliceSelect", sliceSelect);
+  frame::Json t = frame::Json::object();
+  t.set("sliceGrid", opts.sliceGrid);
+  t.set("sliceStep", opts.sliceStep);
+  t.set("sliceUpright", opts.sliceUpright);
+  t.set("sliceSel", opts.sliceSel);
+  t.set("velFixed", opts.velFixed);
+  t.set("vel", opts.vel);
+  t.set("humanize", opts.humanize);
+  t.set("hear", opts.hear);
+  t.set("paintStep", opts.paintStep);
+  t.set("paintFollow", opts.paintFollow);
+  t.set("paintReplace", opts.paintReplace);
+  t.set("erase", opts.erase);
+  t.set("mute", opts.mute);
+  t.set("muteChord", opts.muteChord);
+  t.set("selectInside", opts.selectInside);
+  t.set("selectTall", opts.selectTall);
+  t.set("hand", opts.hand);
+  t.set("zoom", opts.zoom);
+  t.set("zoomTimeOnly", opts.zoomTimeOnly);
+  t.set("listen", opts.listen);
+  t.set("listenVel", opts.listenVel);
+  t.set("nudgeFine", opts.nudgeFine);
+  t.set("stamp", opts.stamp);
+  j.set("tools", t);
+  j.set("tool", (int)tool);
+  j.set("scaleLock", scaleLock);
   j.set("octave", octave);
   j.set("chordSet", chordSet);
   j.set("capGap", capGap);
@@ -695,7 +732,21 @@ void PianoRoll::applySettings(const std::string& text) {
   velLane = b("velLane", velLane);
   noteSound = b("noteSound", noteSound);
   link = b("link", link);
-  sliceSelect = b("sliceSelect", sliceSelect);
+  scaleLock = b("scaleLock", scaleLock);
+  tool = (Tool)std::clamp((int)j.getNum("tool", (double)(int)tool), 0, kTools - 1);
+  if (const frame::Json* t = j.find("tools"); t && t->type == frame::Json::Obj) {
+    auto tb = [&](const char* k, bool& v) { const frame::Json* q = t->find(k); if (q && q->type == frame::Json::Bool) v = q->b; };
+    auto ti = [&](const char* k, int& v, int hi) { v = std::clamp((int)t->getNum(k, v), 0, hi); };
+    tb("sliceGrid", opts.sliceGrid); tb("sliceUpright", opts.sliceUpright); tb("velFixed", opts.velFixed); tb("humanize", opts.humanize);
+    tb("hear", opts.hear); tb("paintFollow", opts.paintFollow); tb("paintReplace", opts.paintReplace); tb("muteChord", opts.muteChord);
+    tb("selectInside", opts.selectInside); tb("selectTall", opts.selectTall); tb("zoomTimeOnly", opts.zoomTimeOnly); tb("listenVel", opts.listenVel);
+    ti("sliceSel", opts.sliceSel, 2); ti("erase", opts.erase, 3); ti("mute", opts.mute, 2); ti("hand", opts.hand, 2); ti("listen", opts.listen, 2);
+    ti("nudgeFine", opts.nudgeFine, 4); ti("stamp", opts.stamp, (int)pr::stampNames().size() - 1);
+    opts.sliceStep = std::clamp(t->getNum("sliceStep", 0), 0.0, 4.0);
+    opts.paintStep = std::clamp(t->getNum("paintStep", 0), 0.0, 4.0);
+    opts.vel = std::clamp(t->getNum("vel", opts.vel), 0.05, 1.0);
+    opts.zoom = std::clamp(t->getNum("zoom", opts.zoom), 1.05, 4.0);
+  }
   octave = std::clamp((int)j.getNum("octave", octave), 0, 9);
   chordSet = std::clamp((int)j.getNum("chordSet", chordSet), 0, (int)pr::chordSets().size() - 1);
   capGap = j.getNum("capGap", capGap);
@@ -722,7 +773,8 @@ void PianoRoll::applySettings(const std::string& text) {
     q.tk = qj->get("tk", q.tk);
   }
   fold = b("fold", fold);
-  const bool clip = b("inClip", inClip);
+  const frame::Json* hj = j.find("host");
+  const bool clip = hj && hj->type == frame::Json::Str ? hj->s != "window" : inClip;
   if (clip != inClip) setHost(clip);
   fS->updateChordRow();
   refreshBar();

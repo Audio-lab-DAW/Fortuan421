@@ -67,7 +67,7 @@ class PanelBox : public Box {
 
 class Swatch : public View {  // a colour dot to click (ring = the sample's colour)
  public:
-  Swatch(uint32_t col, bool on, std::function<void()> click) : fCol(col), fOn(on), fClick(std::move(click)) { width(20).height(20); }
+  Swatch(uint32_t col, bool on, std::function<void()> click) : fCol(col), fOn(on), fClick(std::move(click)) { cursor = Cursor::Point; width(20).height(20); }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setAntiAlias(true);
@@ -109,6 +109,7 @@ class SampleRow : public View {
  public:
   SampleRow(const Sample& s, SampleBrowser* b, double score, Fit fit, bool compact)
       : fS(s), fB(b), fScore(score), fFit(std::move(fit)), fCompact(compact) {
+    cursor = Cursor::Point;
     height(compact ? 24 : 26);
     tip = s.path;
   }
@@ -564,7 +565,7 @@ class ClipMapView : public View {
 namespace {
 class ClipListRow : public View {
  public:
-  ClipListRow(ClipPlace p, std::string name, ClipLogHost& h, int bpb) : fP(std::move(p)), fName(std::move(name)), fH(h), fBpb(bpb) { height(22); }
+  ClipListRow(ClipPlace p, std::string name, ClipLogHost& h, int bpb) : fP(std::move(p)), fName(std::move(name)), fH(h), fBpb(bpb) { cursor = Cursor::Point; height(22); }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
     SkPaint p;

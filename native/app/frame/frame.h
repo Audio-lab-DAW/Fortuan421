@@ -4,6 +4,7 @@
 // It owns no loop or timer: its clock view takes wakes from the window's frame clock (a save 0.5 s after the last change,
 // the benchmark steps) and nothing else.
 #pragma once
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -51,15 +52,22 @@ class AppFrame {
   Updater updater;
   TimeMachine timeMachine;
   FrameInfo info;
+  std::function<void(AboutInfo&)> fillAbout;  // the app adds what only it knows (counts, the sound card's rate)
 
   bool down() const { return fDown; }
   bool crashed() const { return fCrashed; }
   bool safeMode() const { return fSafe; }
+  // start again once this run has ended cleanly (Restart Fortuan, Restart in safe mode)
+  enum Restart { NoRestart, RestartNormal, RestartSafe } restart = NoRestart;
+  std::function<bool()> relaunch;  // starts a second copy that waits for this one to end (frame/relaunch.cpp; tests replace it)
   // hooks the song layer (stage 2/6) and the platform fill in
   std::function<void(const std::string& path)> openProject;     // load a project file
   std::function<void(const Template&)> newProject;
-  std::function<bool()> mayQuit;  // false = not yet (it asks about unsaved changes)
-  bool crashedLast() const { return fCrashedLast; }
+  std::function<void()> freshSong;                              // the app opens with nothing to bring back
+  std::function<std::vector<Template>()> myTemplates;           // your own templates, for the start screen
+  std::function<void(const std::string& key)> removeTemplate;
+  std::function<bool()> mayQuit;  // false = not yet (the song could not be kept, or a recording is being put away)
+  std::function<bool()> reopenLast;  // a song with unsaved work comes back as it was; false = there is none, the project file opens
   std::function<std::string()> snapshotProject;                 // the project as bytes for the Time Machine ("" = none open)
   std::function<void(const std::string& data, const std::string& label)> restoreProject;
   HistoryModel* history = nullptr;
@@ -83,7 +91,8 @@ class AppFrame {
   Benchmark fBench;
   double fUpdateLook = -1;
   ui::View* fClock = nullptr;
-  bool fCrashed = false, fCrashedLast = false, fSafe = false, fDown = false, fSplashShown = false;
+  std::filesystem::path safeNextFile() const;  // its presence starts the next run in safe mode
+  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false;
   friend class ClockView;
 };
 

@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "song/tempo.h"
+
 namespace fn::song {
 
 struct Meter {
@@ -20,6 +22,7 @@ struct Meter {
   std::vector<Col> cols;
   float corr = 0;      // left/right correlation -1..1 (stage 8: the Mixer's stereo screens)
   std::vector<int8_t> scope;
+  float lufsI = -70, lra = 0, tpMax = 0;   // the master, since the last loudnessReset(): integrated (gated) LUFS, range LU, highest true peak (linear)
   float tp = 0, lufsM = -70, lufsS = -70;  // the master only: true peak (linear), loudness momentary / short-term (LUFS)  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
 };
 
@@ -31,11 +34,17 @@ class Engine {
   // Loads a scene (JSON text, fm::scene) on a worker; done(ok, error or summary) is called later from poll().
   virtual void load(const std::string& sceneJson, const std::string& workDir, std::function<void(bool, std::string)> done) = 0;
   virtual bool loading() const = 0;
+  // task RST-A: the song's tempo changes. Set just before load(); from then on every beat given to this class is a song beat
+  // and every beat it gives back too: the engine link puts them on 421Thalamus' straight line (song/tempo.h).
+  void setTempo(const TempoMap& m) { fMap = m; }
+  const TempoMap& tempoMap() const { return fMap; }
   virtual void play(double beat) = 0;
   // task NGP6: play after a head start of inMs (the count-in clicks a 'cin' line armed play in it); the test clock counts it
   virtual void playIn(double beat, double inMs) { lastCountInMs = inMs; play(beat); }
   double lastCountInMs = 0;
   virtual void stop() = 0;
+  virtual void hush() { ++hushes; }           // every sound ends now: held notes, pedals and tails
+  int hushes = 0;
   virtual void setLoop(bool on, double a, double b) = 0;
   // Settings > Audio: the sound card ("" = the system's default), its rate and buffer (0 = as they are). Before the first
   // song loads it is only kept; later the output opens again. done(ok, what went wrong) from poll(). A card that is not
@@ -103,6 +112,7 @@ class Engine {
   }
   std::vector<std::string> liveIds;
   int liveSent = 0;
+  virtual void loudnessReset() {}  // the integrated loudness, its range and the highest true peak start again
   uint64_t paramsSent = 0;
   bool scopesOn = false;
   // stage 10: a note played live on a track's instrument (the piano roll's keys, note sound, keyboard piano).
@@ -152,6 +162,7 @@ class Engine {
   virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }
 
  protected:
+  TempoMap fMap;
   virtual void sendLiveTracks() {}
 };
 

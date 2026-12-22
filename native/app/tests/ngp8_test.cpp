@@ -87,6 +87,32 @@ Run runChain(const std::string& type, const std::string& pJson, const std::funct
   o.ok = true;
   return o;
 }
+// Bass mono (the track utility's bmf): a tone that is only in the sides (or only in the middle), its level after the filter
+double bassMono(double hz, bool side) {
+  al::RenderContext ctx;
+  ctx.sampleRate = 48000;
+  al::Chain ch(ctx);
+  al::JValue p; std::string err;
+  if (!al::parseJson("{\"gain\":0,\"width\":100,\"bmf\":120}", p, err) || !ch.add("util", p, err)) return -1;
+  std::vector<float> L(512), R(512);
+  double peak = 0;
+  for (int b = 0; b < 100; ++b) {
+    for (int i = 0; i < 512; ++i) {
+      const double t = (b * 512 + i) / 48000.0;
+      L[(size_t)i] = (float)(0.25 * std::sin(2 * 3.14159265358979 * hz * t));
+      R[(size_t)i] = side ? -L[(size_t)i] : L[(size_t)i];
+    }
+    ctx.currentFrame = b * 512.0;
+    ch.process(L.data(), R.data(), 512);
+    if (b >= 90) for (float v : L) peak = std::max(peak, (double)std::fabs(v));
+  }
+  return peak / 0.25;
+}
+void testBassMono() {
+  check(bassMono(40, true) < 0.001, "Bass mono: a 40 Hz side signal is gone at 120 Hz");
+  check(std::fabs(bassMono(1000, true) - 1) < 0.01, "Bass mono: the sides at 1 kHz are untouched");
+  check(std::fabs(bassMono(120, false) - 1) < 0.01 && std::fabs(bassMono(40, false) - 1) < 0.01, "Bass mono: the middle keeps its level");
+}
 // a sung-like melody: notes (MIDI, seconds) with a little vibrato and gaps between them
 std::vector<float> melody(const std::vector<std::pair<double, double>>& notes, double sr, double gap = 0.08) {
   std::vector<float> x;
@@ -134,6 +160,8 @@ int main(int argc, char** argv) {
   fs::create_directories(out + "/state");
   out = fs::absolute(out).string();
   const auto t0 = std::chrono::steady_clock::now();
+
+  testBassMono();
 
   // ---- racks in 421Thalamus (native/engine/core/dev_rack.h)
   {

@@ -15,6 +15,11 @@
 
 namespace fn::dev {
 
+// a DeviceState::preset that names one of the user's own presets starts with this
+inline const std::string kOwnPreset = "my:";
+
+class DevicePanel;
+
 // what the panels tell the rest of the app (all optional)
 struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key)> changed;  // key: param, choice, "on" or "preset"
@@ -24,9 +29,18 @@ struct DeviceHost {
   std::function<void(const DeviceState&, const std::string& key, int phase)> touch;
   std::function<void(const DeviceState&, const std::string& key, SkPoint at)> knobMenu;
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
+  std::function<void(const std::string& id, SkPoint at)> deviceMenu;  // right click on a device, window coordinates
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
   std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
+  // the user's own presets of this kind of device
+  std::function<std::vector<std::string>(const DeviceState&)> ownNames;
+  std::function<void(const std::string& id, const std::string& name)> ownApply;
+  std::function<void(const DeviceState&, const std::string& name)> ownSave;
+  std::function<void(const DeviceState&, const std::string& from, const std::string& to)> ownRename;
+  std::function<void(const DeviceState&, const std::string& name)> ownRemove;
+  std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
+  std::function<DevicePanel*(const std::string& id)> panelOf;
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
 };
 
@@ -40,6 +54,7 @@ class PictureView : public ui::View {
   std::function<void(int band, bool rebuild)> onBand;
   std::function<void()> onSteps;  // Arpeggiator: a step's bar (loudness) or its transpose under it was dragged
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  Cursor cursorAt(SkPoint, uint32_t) const override { return fDrag ? Cursor::Grabbing : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override { invalidate(); }
@@ -76,6 +91,20 @@ class IconButton : public ui::View {
   bool fDown = false;
 };
 
+// One button in two halves: left = show / hide the picture, right = show / hide the parameters. A dimmed half is hidden.
+class TwinButton : public ui::View {
+ public:
+  static constexpr float kHalf = 23, kH = 22;
+  TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params);
+  void setShown(bool visual, bool params);
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  std::string describe() const override { return "twin button"; }
+
+ private:
+  bool fStacked;
+  IconButton *fVis, *fPar;
+};
+
 // the preset name: click = the preset menu, scroll = step through the presets
 class PresetButton : public ui::Button {
  public:
@@ -95,7 +124,9 @@ class DevicePanel : public ui::View {
   const DeviceState& state() const { return fS; }
   void setState(const DeviceState& s);  // from outside (undo, automation): refreshes every control
   void setValue(const std::string& k, double v);
-  void applyPreset(int i);
+  void applyPreset(int i);  // the device's own list first, then the user's own presets
+  int presetCount() const { return (int)(fD.presets.size() + ownNames().size()); }
+  std::vector<ui::MenuItem> presetMenu();
   void stepPreset(int d);  // the preset wheel / arrows: next (+1) or previous (-1), wrapping
   void stepGroup(int d);   // task WLP: the first preset of the next (+1) or previous (-1) group
   void selectTab(int i);
@@ -104,12 +135,14 @@ class DevicePanel : public ui::View {
   int tabCount() const { return (int)fPages.size(); }
   void setFolded(bool f);  // both halves hidden: only the side rail with the title shows
   bool folded() const { return fFolded; }
-  // task WLP: the side rail's buttons hide the picture (visual part) or the parameters; both hidden = folded
+  // the twin button (left of the presets, split in half over the border between picture and parameters) hides the
+  // picture or the parameters; both hidden = folded, with the twin button in the side rail
   void showVisual(bool on);
   void showParams(bool on);
   bool visualShown() const { return fShowVis; }
   bool paramsShown() const { return fShowPar; }
   ui::Dial* dial(const std::string& k) const;
+  void eachDial(const std::function<void(const std::string& key, const ui::Dial*)>& f) const;  // the ones that show
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
   void updateLooks(bool moving);
   uint64_t looksAsked = 0;
@@ -121,18 +154,28 @@ class DevicePanel : public ui::View {
   const LiveLevels& live() const { return fLive; }
   ui::MeterView* meter() const { return fMeter; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
+
+ public:
+  std::string presetText() const;
 
  private:
   void build();
   void sync();
   void emit(const std::string& k);
-  std::string presetText() const;
+  std::vector<std::string> ownNames() const;
+  int presetIndex() const;  // which preset shows, -1 = own settings
+  std::string presetFolder(int i) const;
+  void ownSave(const std::string& name);
+  void ownRename(const std::string& name);
+  std::string fOwnLast;     // the own preset this device came from, also after a dial was turned ("Save changes to")
   const DeviceDef& fD;
   DeviceState fS;
   DeviceHost* fHost;
   View *fBody = nullptr, *fTabsBar = nullptr, *fSide = nullptr;
-  IconButton *fVisBtn = nullptr, *fParBtn = nullptr;
+  TwinButton *fTwin = nullptr, *fRailTwin = nullptr;  // on the border; in the rail while folded
+  View* fTopRow = nullptr;
   bool fShowVis = true, fShowPar = true;
   void applyShown();
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;

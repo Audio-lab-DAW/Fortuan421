@@ -53,20 +53,25 @@ struct Template {
   std::string key, name, hint;
   double bpm = 120;
 };
-const std::vector<Template>& builtinTemplates();  // the five empty templates (Ilja, 10 Dec): beat, band, song, voice, mix
+const std::vector<Template>& builtinTemplates();  // beat (opens with a loop), band, song, voice, mix: the layouts of 10 Dec (core/templates.cpp)
 struct StartActions {
   std::function<void(const Template&)> newFrom;
   std::function<void(const std::string& path)> openRecent;
   std::function<void()> openFile;
   std::function<void(bool show)> showAtStart;  // the "Show this at start-up" switch
+  std::vector<Template> mine;                  // your own templates, under the built-in ones
+  std::string forNew;                          // the key of the one new songs start with ("" = the empty song)
+  std::function<void(const std::string& key)> useForNew;  // right-click on a template
+  std::function<void(const std::string& key)> remove;     // right-click on one of your own
 };
 ui::View* openStart(ui::Window& w, const std::vector<std::string>& recent, StartActions a, bool showAtStart);
 
 // ---- About
 struct AboutInfo {
   std::string version, release, engine, build, platform, product;
+  int instruments = 0, effects = 0, plugins = -1;  // -1 = no scan yet, not shown
+  std::function<void()> checkUpdates;
 };
-const std::vector<std::pair<std::string, std::string>>& featureList();
 ui::View* openAbout(ui::Window& w, const AboutInfo& info);
 
 }  // namespace fn::frame

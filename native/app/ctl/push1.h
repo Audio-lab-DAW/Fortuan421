@@ -121,6 +121,7 @@ class Push1 : public Surface {
   void button(int cc, bool down);
   void releaseHold(int cc);
   void openBrowser(int kind);
+  void closeBrowser();
   void browserTurn(int knob, int dir);
   void browserSelect();
   void flash();
@@ -159,6 +160,7 @@ class Push1 : public Surface {
   int fScene = 0;           // first scene row in Session mode
   int fDevice = -1;         // device index on the selected track (-1 = first that is not the track's own)
   std::map<std::string, int> fBank;   // track id + device -> bank of 8 params
+  std::map<int, std::string> fTouchId;  // knob touched -> the parameter it had then
   int fTouched = -1;        // knob touched (0..7, 8 master, 9 swing, 10 tempo)
   std::map<std::string, double> fAcc;  // smooth value per param during a turn
   std::map<int, int> fEncAcc;          // encoder clicks that did not make a step yet (menus)

@@ -5,6 +5,8 @@
 #include <cstdio>
 
 #include "devices/track_pick.h"
+#include "edits.h"
+#include "scene.h"
 
 namespace fn::dev {
 namespace {
@@ -184,12 +186,24 @@ Value fxValue(const Value& old, const DeviceState& s) {
 Value newFx(const DeviceDef& d, const std::string& id) { return fxValue(Value(), DeviceState::fresh(d, id)); }
 Value newInst(const DeviceDef& d) { return instValue(Value(), DeviceState::fresh(d, "inst")); }
 
-int sceneFxIndex(const Value& F, int slot) {
+Value& deviceClip() {
+  static Value v;
+  return v;
+}
+
+Value cloneFx(const Value& fx) { return fx.isObj() ? fm::objWith(fx, fm::key("id"), Value::str("fx" + fm::edits::newId())) : fx; }
+
+std::string fxTitle(const Value& fx) {
+  const std::string type(fx.get("type").str());
+  if (type == "vst3" && fx.get("p").get("name").isStr()) return std::string(fx.get("p").get("name").str());
+  const DeviceDef* d = Catalog::get().fx(type);
+  return d ? d->name : type;
+}
+
+int sceneFxIndex(const Value& F, int slot, bool byp) {
   int n = 0;
   for (size_t i = 0; i < F.size(); ++i) {
-    Value f = F.at(i);
-    Value on = f.get("on");
-    bool in = f.isObj() && f.get("type").isStr() && !f.get("type").str().empty() && !(on.isBool() && !on.boolean());
+    const bool in = fm::scene::fxInScene(F.at(i), byp);
     if ((int)i == slot) return in ? n : -1;
     if (in) ++n;
   }

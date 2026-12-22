@@ -1,0 +1,233 @@
+// Fortuan Native (task LGT): headless checks of the light of lit buttons (class Lit, core/ui/materials.h).
+//   fortuan_native_light_test --out DIR [--song FILE]   (exit code 0 = every check passed; retina PNGs in DIR)
+// Mute and Solo on a track and in the Mixer light the buttons next to them, the light goes when they go off, the
+// transport buttons neither shine nor catch light, idle draws nothing, partial frames equal a full redraw.
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "core/ui/materials.h"
+#include "mixer/mixer.h"
+#include "include/core/SkBitmap.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "platform/fontmgr.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "light-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
+  for (int i = 1; i + 1 < argc; i += 2) {
+    std::string a = argv[i];
+    if (a == "--out") out = argv[i + 1];
+    else if (a == "--song") songPath = argv[i + 1];
+  }
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::create_directories(out + "/state");
+  for (auto& e : fs::directory_iterator(out + "/state")) fs::remove_all(e.path());
+  song::setSimMeters(true);
+  TestHost host;
+  host.dir = out + "/state";
+  const int K = 2, W = 1440 * K, H = 900 * K;  // a retina screen
+  AppCore app(host, 0, false);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+  double now = 0;
+  auto frame = [&] {
+    now += 1 / 60.0;
+    if (!app.needsFrame(now)) return false;
+    app.draw(surf->getCanvas(), W, H, K, now);
+    app.frameDone({1, -1, 1000 / 60.0});
+    return true;
+  };
+  auto settle = [&](double s) { for (double t = 0; t < s; t += 1 / 60.0) frame(); };
+  auto grab = [&](bool full) {
+    if (full) app.draw(surf->getCanvas(), W, H, K, now, true);
+    SkBitmap b;
+    b.allocPixels(surf->imageInfo());
+    surf->readPixels(b.pixmap(), 0, 0);
+    return b;
+  };
+  auto shot = [&](const std::string& name) {
+    SkBitmap b = grab(true);
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, b.pixmap(), {});
+  };
+  auto click = [&](SkRect r) {
+    app.pointer({PointerEvent::Move, r.centerX(), r.centerY()});
+    app.pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 1, 0});
+    app.pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, 1, 0});
+    app.pointer({PointerEvent::Move, 700, 5});
+    settle(0.2);
+  };
+  // the strongest colour change inside r (window points) between two pictures, 0..255
+  auto change = [&](const SkBitmap& a, const SkBitmap& b, SkRect r) {
+    int m = 0;
+    for (int y = int(r.top() * K); y < int(r.bottom() * K); ++y)
+      for (int x = int(r.left() * K); x < int(r.right() * K); ++x) {
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        SkColor p = a.getColor(x, y), q = b.getColor(x, y);
+        m = std::max({m, std::abs(int(SkColorGetR(p)) - int(SkColorGetR(q))), std::abs(int(SkColorGetG(p)) - int(SkColorGetG(q))),
+                      std::abs(int(SkColorGetB(p)) - int(SkColorGetB(q)))});
+      }
+    return m;
+  };
+  auto samePicture = [&](const std::string& what) {
+    SkBitmap p = grab(false), f = grab(true);
+    int diff = 0;
+    SkIRect box = SkIRect::MakeEmpty();
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x)
+        if (*p.getAddr32(x, y) != *f.getAddr32(x, y)) { ++diff; box.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
+    if (diff) std::printf("     differing pixels in %d,%d - %d,%d\n", box.left(), box.top(), box.right(), box.bottom());
+    check(diff < W * H / 1000, what + ": partial frames equal a full redraw (" + std::to_string(diff) + " pixels differ)");
+  };
+  auto idle = [&](const std::string& what) {
+    settle(1);
+    int n = 0;
+    for (int i = 0; i < 30; ++i) n += frame();
+    check(n == 0, what + ": nothing is drawn while nothing changes (" + std::to_string(n) + " frames)");
+  };
+
+  settle(0.3);
+  check(app.openSong(songPath), "Fractals opens");
+  ui::ArrangeScreen* A = app.arrangement();
+  settle(0.6);
+  song::Song* S = A->song();
+  ui::ArrHeaders* hd = A->headers();
+  auto onTrack = [&](int t, int which) { SkRect w = hd->winRect(); return hd->buttonRect(t, which).makeOffset(w.x(), w.y()); };
+  app.pointer({PointerEvent::Move, 700, 5});
+  settle(0.2);
+
+  // ---- tracks
+  SkBitmap off = grab(true);
+  click(onTrack(1, 0));
+  click(onTrack(2, 1));
+  check(S->tracks[1].mute && S->tracks[2].solo, "Mute on track 2 and Solo on track 3 are on");
+  shot("tracks");
+  SkBitmap on = grab(true);
+  int m = change(off, on, onTrack(1, 1)), s = change(off, on, onTrack(2, 0)), rec = change(off, on, onTrack(2, 2));
+  check(m >= 40, "a lit Mute lights the Solo button next to it (" + std::to_string(m) + " of 255)");
+  check(s >= 40 && rec >= 40, "a lit Solo lights Mute and record next to it (" + std::to_string(s) + ", " + std::to_string(rec) + ")");
+  SkRect lamp = onTrack(1, 0);
+  int glow = change(off, on, SkRect::MakeXYWH(lamp.left() + 3, lamp.top() - 3, lamp.width() - 6, 2.5f));
+  check(glow >= 40, "it glows on the header around it (" + std::to_string(glow) + ")");
+  samePicture("tracks");
+  idle("tracks");
+  click(onTrack(1, 0));
+  click(onTrack(2, 1));
+  check(change(off, grab(true), onTrack(1, 1)) <= 2 && change(off, grab(true), onTrack(2, 0)) <= 2, "off again: the light is gone");
+  samePicture("tracks, off again");
+  // scrolled away: no light stays behind
+  click(onTrack(2, 0));
+  A->view().y0 += 90;
+  A->viewChanged();
+  settle(0.2);
+  samePicture("tracks, scrolled");
+  A->view().y0 -= 90;
+  A->viewChanged();
+  settle(0.2);
+  click(onTrack(2, 0));
+
+  // ---- Mixer
+  A->toggleMixer();
+  settle(0.4);
+  auto strip = [&](int i, bool solo) {
+    ui::MixerStrip* q = A->mixer()->strips()[i];
+    SkRect w = q->winRect();
+    return (solo ? q->soloRect() : q->muteRect()).makeOffset(w.x(), w.y());
+  };
+  off = grab(true);
+  click(strip(1, false));
+  click(strip(2, true));
+  click(strip(5, false));
+  check(S->tracks[1].mute && S->tracks[2].solo && S->tracks[5].mute, "Mute and Solo in the Mixer are on");
+  shot("mixer");
+  on = grab(true);
+  m = change(off, on, strip(1, true));
+  s = change(off, on, strip(2, false));
+  check(m >= 40 && s >= 40, "Mute and Solo in the Mixer light each other (" + std::to_string(m) + ", " + std::to_string(s) + ")");
+  samePicture("Mixer");
+  idle("Mixer");
+  // the lightest look: no light at all
+  const float pw = ui::LightEngine::power;
+  ui::LightEngine::power = 0;
+  uint64_t bands = app.ui().materials().light.bandsDrawn;
+  grab(true);
+  check(app.ui().materials().light.bandsDrawn == bands, "the lightest look draws no light");
+  ui::LightEngine::power = pw;
+  grab(true);
+  // cost: the same full picture with and without light
+  auto ms = [&] {
+    double best = 1e9;
+    for (int i = 0; i < 5; ++i) {
+      auto t0 = std::chrono::steady_clock::now();
+      app.draw(surf->getCanvas(), W, H, K, now, true);
+      best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
+    return best;
+  };
+  double lit = ms();
+  bands = app.ui().materials().light.bandsDrawn;
+  grab(true);
+  const uint64_t perFull = app.ui().materials().light.bandsDrawn - bands;
+  ui::LightEngine::power = 0;
+  double dark = ms();
+  ui::LightEngine::power = pw;
+  std::printf("     full redraw %.1f ms with light, %.1f ms without, %d lit edges (CPU raster)\n", lit, dark, (int)perFull);
+  // playing: meters move, the light is not drawn again unless a meter's box touches it
+  grab(true);
+  app.key({true, false, Key::Space, 0});
+  settle(0.5);
+  bands = app.ui().materials().light.bandsDrawn;
+  int frames = 0;
+  for (int i = 0; i < 60; ++i) frames += frame();
+  const double per = double(app.ui().materials().light.bandsDrawn - bands) / std::max(1, frames);
+  std::printf("     playing: %.1f lit edges a frame\n", per);
+  samePicture("Mixer, playing");
+  app.key({true, false, Key::Space, 0});
+  settle(1.5);
+  A->toggleMixer();
+  settle(0.3);
+  samePicture("Mixer closed again");
+
+  // ---- the transport takes no part
+  ui::View* gt = A->playButton()->parent();
+  off = grab(true);
+  ui::LightEngine::power = 0;
+  on = grab(true);
+  ui::LightEngine::power = pw;
+  check(change(off, on, gt->winRect()) == 0, "no light on go to start, loop, stop, play and record");
+  shot("closed");
+  std::printf("%s: %d failed\n", gFails ? "FAILED" : "all good", gFails);
+  return gFails ? 1 : 0;
+}

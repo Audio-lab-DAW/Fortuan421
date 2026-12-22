@@ -57,7 +57,7 @@ struct TapRead {
 // base64, at most 4096 frames) for the page's spectrum, stereo field and scopes. Off the device's thread: it only hands
 // over sums. While nothing sounds, one line every 250 ms.
 static void meterLoop() {
-    Loudness lu; TruePeak tp; double luRate = 0; uint64_t rd = 0, sentGen = UINT64_MAX; int quietN = 0;
+    Loudness lu; TruePeak tp; float tpMax = 0; double luRate = 0; uint64_t rd = 0, sentGen = UINT64_MAX; int quietN = 0;
     auto idT = std::chrono::steady_clock::now(); auto next = std::chrono::steady_clock::now();
     std::vector<int16_t> pcm; std::string line; line.reserve(16384);
     TapRead taps;   // task NB FX run 47
@@ -102,6 +102,7 @@ static void meterLoop() {
         // the master's new samples
         const double rate = E.rate.load() > 0 ? E.rate.load() : 48000;
         if (rate != luRate) { lu.setRate(rate); tp.reset(); luRate = rate; }
+        if (E.luReset.exchange(false)) { lu.prog.reset(); tpMax = 0; }   // the loudness window's Reset, or another song
         const uint64_t w = E.mrW.load(std::memory_order_acquire);
         if (w - rd > Eng::MRN / 2) rd = w - Eng::MRN / 2;   // behind (a line was late): keep up
         const uint64_t n = w - rd;
@@ -119,11 +120,12 @@ static void meterLoop() {
         quietN = any ? 0 : quietN + 1;
         const std::string pvs = (pvTick++ & 1) ? std::string() : pvReport(pvRep);   // task VE8: 30 a second, what moved
         if (!any && quietN > 2 && quietN % 15 && pvs.empty()) continue;   // silence: a line every 250 ms (task VE8: unless a value moved)
-        tpL = std::max(tpL, pkL); tpR = std::max(tpR, pkR);
+        tpL = std::max(tpL, pkL); tpR = std::max(tpR, pkR); tpMax = std::max(tpMax, std::max(tpL, tpR));
         const double k = n ? 1.0 / (double)n : 0, el = sl * k, er = sr2 * k;
         line = "{\"ev\":\"meters\",\"g\":" + std::to_string(gen) + ",\"sr\":" + jnum(rate) + ",\"n\":" + std::to_string(n) + ",\"playing\":" + tf(E.playing.load()) + ",\"t\":" + t +
                ",\"m\":[" + f4(pkL) + "," + f4(pkR) + "," + f4(std::sqrt(el)) + "," + f4(std::sqrt(er)) + "," + jnum(el * er > 1e-14 ? std::round(slr * k / std::sqrt(el * er) * 1000) / 1000 : 0) + "," +
-               f4(tpL) + "," + f4(tpR) + "," + jnum(std::round(lu.over(4) * 10) / 10) + "," + jnum(std::round(lu.over(30) * 10) / 10) + "]";
+               f4(tpL) + "," + f4(tpR) + "," + jnum(std::round(lu.over(4) * 10) / 10) + "," + jnum(std::round(lu.over(30) * 10) / 10) + "]" +
+               ",\"li\":[" + jnum(std::round(lu.prog.I * 10) / 10) + "," + jnum(std::round(lu.prog.range * 10) / 10) + "," + f4(tpMax) + "]";   // since the last reset: integrated loudness, range, highest true peak
         if (!ids.empty()) { line += ",\"ids\":" + ids; sentGen = gen; idT = now; }
         if (!ts.empty()) line += ",\"ts\":[" + ts + "]";   // task NB scopes
         line += taps.line(rate);   // task NB FX run 47: the analysis devices

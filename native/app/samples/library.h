@@ -28,7 +28,7 @@ struct Pcm {
   int64_t frames = 0;              // the whole file
   std::vector<float> L, R;         // what was read (R = L for mono)
 };
-bool isAudioFile(const std::string& path);  // .wav .wave .aif .aiff .aifc .flac
+bool isAudioFile(const std::string& path);  // .wav .wave .aif .aiff .aifc .flac .mp3
 bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* err = nullptr);
 bool writeWav(const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int sr);  // tests
 

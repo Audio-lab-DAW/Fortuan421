@@ -102,17 +102,30 @@ struct State {
   std::vector<double> taps;
   std::string lastSnap = "1/16";
   double clickEnd = -1;
+  size_t clickKey = 0;
   Later* later = nullptr;
 };
 
 }  // namespace
 
-std::string clickLine(double endBeat, double gain) {
+std::string clickLine(double endBeat, double gain, const song::TempoMap* tempo, const song::SigMap* sigs) {
   const int n = std::max(4, (int)std::ceil(std::max(0.0, endBeat))) ;
   std::string at;
   at.reserve((size_t)n * 8);
   char b[32];
-  for (int i = 0; i < n && i < 200000; ++i) { std::snprintf(b, sizeof b, "%s%d:%d", i ? "," : "", i, i % 4 == 0 ? 2 : 1); at += b; }
+  if ((tempo && tempo->on()) || (sigs && !sigs->flat())) {  // task RST-A: a click per 4/d beats, the accent on each bar's first
+    static const song::SigMap flat;
+    static const song::TempoMap even;
+    const song::SigMap& G = sigs ? *sigs : flat;
+    int k = 0;
+    for (int bar = 0; k < 200000 && G.barStart(bar) < n; ++bar) {
+      const song::SigMap::Pos p = G.pos(G.barStart(bar) + 1e-6);
+      for (int i = 0; i < p.sig->n; ++i, ++k) {
+        std::snprintf(b, sizeof b, "%s%.6f:%d", k ? "," : "", (tempo ? *tempo : even).line(p.start + i * 4.0 / p.sig->d), i ? 1 : 2);
+        at += b;
+      }
+    }
+  } else for (int i = 0; i < n && i < 200000; ++i) { std::snprintf(b, sizeof b, "%s%d:%d", i ? "," : "", i, i % 4 == 0 ? 2 : 1); at += b; }
   char g[32];
   std::snprintf(g, sizeof g, "%.3f", gain);
   return std::string("{\"cmd\":\"click\",\"on\":true,\"hi\":\"") + b64(clickSound(1600)) + "\",\"lo\":\"" + b64(clickSound(1000)) + "\",\"at\":\"" + at + "\",\"gain\":" + g + "}";
@@ -186,9 +199,14 @@ void needSong(AppCore& app) { app.ui().notify("Open a song first", 0); }
 
 int addInstrumentTrack(AppCore& app, const std::string& type) {
   const dev::DeviceDef* d = dev::Catalog::get().inst(type);
+  return d ? addInstrumentTrack(app, type, dev::newInst(*d)) : -1;
+}
+
+int addInstrumentTrack(AppCore& app, const std::string& type, const Value& inst) {
+  const dev::DeviceDef* d = dev::Catalog::get().inst(type);
   if (!d || !songOf(app)) return -1;
   Value t = trackShell("inst", d->name, "#7a8bff");
-  t = fm::objWith(t, fm::key("inst"), dev::newInst(*d));
+  t = fm::objWith(t, fm::key("inst"), inst);
   return insertTrack(app, t, app.arrangement()->selTrack, "Add an instrument track");
 }
 
@@ -264,11 +282,11 @@ void installMoreCommands(AppCore& app) {
   auto setSnap = [ap](const std::string& v) { ap->frame().prefs.set("arrange.snap", Json(v)); };
 
   // ---- transport and view (stage 6)
-  C("transport.home", "Go to start", "Transport", "home beginning rewind", [A] { A->locate(0); });
-  C("transport.stop", "Stop", "Transport", "stop pause", [A] { if (A->playing()) A->stop(); });
+  C("transport.home", "Go to start", "Transport", "home beginning rewind", [A] { A->home(); });
+  C("transport.stop", "Stop", "Transport", "stop pause", [A] { A->stopPress(); });
   C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat", [A] { A->toggleLoop(); },
     [A] { return A->song() && A->song()->loopOn; });
-  C("view.follow", "Follow the playhead", "View", "follow scroll page", [A] { A->follow = !A->follow; }, [A] { return A->follow; });
+  C("view.follow", "Follow the playhead", "View", "follow scroll page", [A] { A->setFollow(!A->follow); }, [A] { return A->follow; });
   C("transport.metronome", "Metronome", "Transport", "click metronome tick", [ap] {
       auto& p = ap->frame().prefs;
       p.set("midi.metronome", Json(!p.flag("midi.metronome")));
@@ -285,11 +303,12 @@ void installMoreCommands(AppCore& app) {
     ui::ArrangeScreen* a = ap->arrangement();
     if (!p.flag("midi.countIn") || !a || !a->song()) return 0;
     const int bars = std::clamp(std::atoi(p.text("midi.countBars").c_str()), 1, 4);
-    const double spb = 60.0 / std::max(20.0, a->song()->bpm), total = bars * 4 * spb;
+    const song::SigPt& sig = a->song()->sigs.at(a->cursor());  // the bar and the tempo where it starts
+    const double spb = 60.0 / std::max(20.0, a->song()->tempo.bpmAt(a->cursor())) * 4 / sig.d, total = bars * sig.n * spb;
     std::string before;
     char b[32];
     if (!p.flag("midi.clickCount")) return total * 1000;  // a silent count-in
-    for (int i = 0; i < bars * 4; ++i) { std::snprintf(b, sizeof b, "%s%.6f:%d", i ? "," : "", total - i * spb, i % 4 == 0 ? 2 : 1); before += b; }
+    for (int i = 0; i < bars * sig.n; ++i) { std::snprintf(b, sizeof b, "%s%.6f:%d", i ? "," : "", total - i * spb, i % sig.n == 0 ? 2 : 1); before += b; }
     a->engine().send(std::string("{\"cmd\":\"cin\",\"hi\":\"") + b64(clickSound(1600)) + "\",\"lo\":\"" + b64(clickSound(1000)) + "\",\"before\":\"" + before + "\",\"gain\":0.5}", nullptr);
     return total * 1000;
   };
@@ -370,7 +389,7 @@ void installMoreCommands(AppCore& app) {
   C("edit.copy", "Copy", "Edit", "copy clipboard", [A] { A->copySelection(false); });
   C("edit.cut", "Cut", "Edit", "cut clipboard", [A] { A->copySelection(true); });
   C("edit.paste", "Paste", "Edit", "paste clipboard", [A] { A->paste(); });
-  C("edit.delete", "Delete selection", "Edit", "delete remove", [A] { A->deleteSelection(); });
+  C("edit.delete", "Delete selection", "Edit", "delete remove", [A] { A->deletePress(); });
   C("edit.redoAlt", "Redo (second key)", "Edit", "redo", run("edit.redo"));
   C("clip.duplicate", "Duplicate clip", "Edit", "duplicate copy clip", [A] { A->duplicateSelection(); });
   C("clip.split", "Split clip at the playhead", "Edit", "split cut clip playhead", [A] { A->splitAtPlayhead(); });
@@ -524,7 +543,13 @@ void installMoreCommands(AppCore& app) {
       insertTrack(*ap, trackShell("audio", "Audio " + std::to_string(s->tracks.size() + 1), "#4cc9f0"), a->selTrack, "Add an audio track");
     }));
   C("track.newInstrument", "New instrument track", "Insert", "new instrument midi track", S([ap](ui::ArrangeScreen*, song::Song*) {
-      if (addInstrumentTrack(*ap, "keys") >= 0) { ap->showDevices(true); ap->devicesDock()->openBrowser(true); }
+      // the browser asks first (Ilja, 22 Dec 2026): the track comes with the chosen instrument, closing it adds nothing
+      dev::DevicesDock* D = ap->devicesDock();
+      if (D->choosing()) return;
+      const bool shown = !D->hidden();
+      ap->showDevices(true);
+      D->chooseInstrument([ap](const dev::DeviceDef& d) { if (addInstrumentTrack(*ap, d.type) >= 0) ap->showDevices(true); },
+                          [ap, shown] { if (!shown) ap->showDevices(false); });
     }));
   // task NGP6: fewer dots on the selected track's automation lines (one undo step); the shape stays within 0.4 %
   C("auto.simplify", "Simplify automation (fewer dots) on the selected track", "Edit", "automation dots thin reduce simplify", S([](ui::ArrangeScreen* a, song::Song* s) {
@@ -708,7 +733,7 @@ void installMoreCommands(AppCore& app) {
   C("project.open", "Open project…", "File", "open", run("file.open"));
   C("project.saveAs", "Save as…", "File", "save as", run("file.saveAs"));
   C("project.export", "Export…", "File", "export bounce mixdown", run("file.export"));
-  C("project.new", "New project…", "File", "new start", run("file.start"));
+  C("project.new", "New project…", "File", "new start tempo template", [ap] { ap->openNewSong(); });
   C("project.exportMidi", "Export MIDI (selected clip, or the whole song)", "File", "midi export mid", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<std::string> ids;
       for (auto& id : a->selected()) { int t, c; if (s->findClip(id, t, c) && s->tracks[t].clips[c].midi) ids.push_back(id); }
@@ -816,12 +841,15 @@ void installMoreCommands(AppCore& app) {
     const bool on = ap->frame().prefs.flag("midi.metronome") && ap->frame().prefs.flag(rec ? "midi.clickRec" : "midi.clickPlay");
     if (!on) { if (force) a->engine().send("{\"cmd\":\"click\",\"on\":false}", nullptr); st->clickEnd = -1; return; }
     const double end = s ? std::ceil((std::max(s->endBeat, s->loopB) + 64) / 64) * 64 : 256;
-    if (!force && end == st->clickEnd) return;
+    std::string line = clickLine(end, 0.5, s ? &s->tempo : nullptr, s ? &s->sigs : nullptr);
+    const size_t key = std::hash<std::string>()(line);  // the song's length, tempo changes and time signatures
+    if (!force && end == st->clickEnd && key == st->clickKey) return;
     st->clickEnd = end;
-    a->engine().send(clickLine(end, 0.5), nullptr);
+    st->clickKey = key;
+    a->engine().send(line, nullptr);
   };
   F.prefs.observe([sendClick](const std::string& id) { if (id == "midi.metronome" || id == "midi.clickPlay" || id == "midi.clickRec") sendClick(true); });
-  ap->fileServices().onRecording = [sendClick] { sendClick(true); };
+  ap->fileServices().onRecording = [sendClick, ap] { ap->arrangement()->recordingAudio = ap->fileServices().recording(); sendClick(true); };
   auto prevSong = A->onSongChanged;
   A->onSongChanged = [prevSong, sendClick] { if (prevSong) prevSong(); sendClick(false); };
   if (F.prefs.flag("midi.metronome")) sendClick(true);

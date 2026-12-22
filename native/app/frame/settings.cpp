@@ -17,6 +17,10 @@ std::map<std::string, std::vector<std::string>>& settingChoices() {
   static std::map<std::string, std::vector<std::string>> m;
   return m;
 }
+std::map<std::string, std::function<std::string()>>& settingNotes() {
+  static std::map<std::string, std::function<std::string()>> n;
+  return n;
+}
 static const std::vector<std::string>& optionsOf(const SettingRow& r) {
   auto it = settingChoices().find(r.id);
   return it == settingChoices().end() ? r.options : it->second;
@@ -58,6 +62,8 @@ std::vector<std::string> describeChanges(const Prefs& p) {
   for (auto& id : p.changedIds()) {
     const SettingRow* r = findSetting(id);
     if (!r && id.rfind("pianoroll.", 0) == 0) continue;  // the piano roll's own state (stage 10b), not a Settings row
+    if (id.rfind("ui.hide.", 0) == 0) { out.push_back("Hidden control: " + id.substr(8)); continue; }
+    if (id.rfind("ui.name.", 0) == 0) { out.push_back("Renamed control: " + id.substr(8) + ", now " + p.text(id)); continue; }
     std::string tab;
     for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) tab = t.title;
     out.push_back(r ? tab + " › " + r->label + ": " + valueText(*r, p.get(id)) : id + ": " + p.get(id).dump());
@@ -93,7 +99,9 @@ class RowView : public View {
     std::string h = r.hint;
     if (!tabTitle.empty()) h = tabTitle + (h.empty() ? "" : " · " + h);
     if (r.restart) h += (h.empty() ? "" : " · ") + std::string("from the next start");
-    if (!h.empty()) left->add<Label>(h, 1, Label::Mut)->lines(2);
+    auto note = settingNotes().find(r.id);
+    if (note != settingNotes().end()) { fNote = note->second; h = fNote(); }
+    if (!h.empty()) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(2); }
     fReset = add<Button>("↺", [this] { fPrefs.reset(fRow.id); });
     fReset->tip = "Put back to the default";
     View* ctl = add<View>();
@@ -141,7 +149,7 @@ class RowView : public View {
         fText->onChange = [this](const std::string& s) { fPrefs.set(fRow.id, Json(s)); };
         break;
       case SettingRow::Action:
-        fAction = ctl->add<Button>("Open…", [run, id = r.id] { if (run) run(id); });
+        fAction = ctl->add<Button>(r.options.empty() ? "Open…" : r.options[0], [run, id = r.id] { if (run) run(id); });
         break;
       default: break;
     }
@@ -150,6 +158,7 @@ class RowView : public View {
   // the control shows the stored value (called after any change, also from outside)
   void sync() {
     Json v = fPrefs.get(fRow.id);
+    if (fNote && fHint) { const std::string n = fNote(); if (fHint->text() != n) fHint->setText(n); }
     if (fToggle && fToggle->on() != v.boolean()) fToggle->setOn(v.boolean(), false);
     for (auto& s : fSegs) s.second->setOn(s.first == v.str());
     if (fChoice) fChoice->setText(valueText(fRow, v) + "  ▾");
@@ -207,7 +216,8 @@ class RowView : public View {
   Slider* fSlider = nullptr;
   NumberField* fNumber = nullptr;
   TextField* fText = nullptr;
-  Label* fValue = nullptr;
+  Label *fValue = nullptr, *fHint = nullptr;
+  std::function<std::string()> fNote;
 };
 
 class TabItem : public View {
@@ -215,6 +225,7 @@ class TabItem : public View {
   TabItem(std::string id, std::string title, std::function<void()> click) : fClick(std::move(click)), fId(std::move(id)) {
     padding(7, 10);
     YGNodeStyleSetPadding(node(), YGEdgeLeft, 34);
+    cursor = Cursor::Point;
     fL = add<Label>(std::move(title), 3, Label::Lab);
     clips = false;
   }
@@ -243,7 +254,12 @@ class TabItem : public View {
 
 class SettingsView : public Box {
  public:
-  SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, 8, true), fPrefs(p), fRun(std::move(run)) {
+  SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, 8, true), fPrefs(p) {
+    // after a command (Save) the rows show what is true now
+    fRun = [this, run = std::move(run), alive = std::weak_ptr<int>(fAlive)](const std::string& id) {
+      if (run) run(id);
+      if (!alive.expired()) for (RowView* r : fRows) r->sync();
+    };
     width(fW).height(fH).padding(14).gap(10);
     outset = 14;
     View* top = add<View>();
@@ -269,6 +285,8 @@ class SettingsView : public Box {
     // task SPN (Ilja 21 Dec 2026): the Settings card under the tabs shows the splash picture and title, like the page's
     fArt = side->add<ArtView>(Art::Splash, 0.5f, 1.f, 6.f);
     fArt->height(150);  // the bottom stays (title), a little sky is cut
+    fArt->tip = "About Fortuan";
+    fArt->onClick = [this] { if (fRun) fRun("app.about"); };
     fScroll = body->add<ScrollView>();
     fScroll->grow();
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
@@ -350,11 +368,13 @@ class SettingsView : public Box {
   std::function<void(const std::string&)> fRun;
   TextField* fSearch;
   ScrollView* fScroll;
-  View *fSide = nullptr, *fArt = nullptr, *fCard = nullptr;
+  ArtView* fArt = nullptr;  // the Fortuan card: a click opens About
+  View *fSide = nullptr, *fCard = nullptr;
   float fW = 820, fH = 700;
   std::vector<TabItem*> fTabs;
   std::vector<RowView*> fRows;
   int fTab = 0, fObs = 0;
+  std::shared_ptr<int> fAlive = std::make_shared<int>(0);
 };
 
 // stage 16: a few rows of the schema in another window (the Export window), kept in step with the stored values
@@ -387,6 +407,8 @@ View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> 
   const auto& sch = settingsSchema();
   for (size_t i = 0; i < sch.size(); ++i) if (sch[i].id == tab) sv->select((int)i);
   if (!search.empty()) sv->setSearch(search);
+  sv->winId = "settings";
+  sv->floats = true;  // moved aside, it leaves the song usable next to it
   View* l = w.openLayer(std::move(v), {0, 0}, true);
   return l;
 }
