@@ -51,6 +51,17 @@ struct TapRead {
     }
 };
 
+// the n-th string of a JSON list of strings (the scene's node ids)
+static std::string nthId(const std::string& list, int n) {
+    for (size_t p = 0; p < list.size();) {
+        const size_t a = list.find('"', p); if (a == std::string::npos) break;
+        size_t b = a + 1; while (b < list.size() && list[b] != '"') b += list[b] == '\\' ? 2 : 1;
+        if (n-- == 0) return list.substr(a + 1, b - a - 1);
+        p = b + 1;
+    }
+    return "";
+}
+
 // task NB, meters (alengine 0.14): about 60 times a second one {"ev":"meters"} line: per node (the scene's order, ids sent
 // with each new project and every 2 s) peak and RMS per channel and correlation, after the fader and pan; on the master
 // the same plus the true peak (4x), momentary and short-term LUFS, and the samples played since the last line (16-bit,
@@ -64,6 +75,7 @@ static void meterLoop() {
     Loudness lu; TruePeak tp; float tpMax = 0; double luRate = 0; uint64_t rd = 0, sentGen = UINT64_MAX; int quietN = 0;
     auto idT = std::chrono::steady_clock::now(); auto next = std::chrono::steady_clock::now();
     std::vector<int16_t> pcm; std::string line; line.reserve(16384);
+    uint64_t dropSeen = E.dropN.load(); std::chrono::steady_clock::time_point dropT{};
     TapRead taps;   // task NB FX run 47
     std::vector<std::string> diIdsL;   // task NB 0.79
     std::vector<std::vector<std::string>> drIdsL; uint64_t drGen = UINT64_MAX; std::map<uint32_t, uint32_t> drSeen;   // task PW 3
@@ -85,6 +97,12 @@ static void meterLoop() {
         std::string ids; uint64_t gen;
         { std::lock_guard<std::mutex> l(E.mtIdM); gen = E.mtGen; if (gen != sentGen || now - idT > std::chrono::seconds(2)) { ids = E.mtIds; if (typed) F.ids = E.mtIdL; } }
         F.newIds = typed && !ids.empty(); F.t.clear(); F.scopes.clear(); F.watched.clear(); F.eqs.clear(); F.spectra.clear(); F.reports.clear();
+        if (const uint64_t dn = E.dropN.load(std::memory_order_acquire); dn != dropSeen && now - dropT > std::chrono::milliseconds(500)) {   // at most two lines a second
+            const uint64_t k = dn - std::min(dn, dropSeen); dropSeen = dn; dropT = now;
+            std::string id; { std::lock_guard<std::mutex> l(E.mtIdM); if (E.dropGen.load(std::memory_order_relaxed) == E.mtGen) id = nthId(E.mtIds, E.dropNode.load(std::memory_order_relaxed)); }
+            say("{\"ev\":\"dropout\",\"n\":" + std::to_string(k) + ",\"track\":" + jstr(id) + ",\"share\":" + jnum(std::round(E.dropLoad.load() * 100)) + ",\"all\":" + jnum(std::round(E.dropAll.load() * 100)) +
+                ",\"live\":" + tf(E.dropLive.load()) + ",\"threads\":" + std::to_string(E.tbUsed.load()) + "}");
+        }
         bool any = false;
         std::string t = "[";
         if (pg == gen) for (uint32_t i = 0; i < nn; i++) {

@@ -143,7 +143,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
 // tbDrain stays on until the audio threads are off (stDrained): a path that starts again in between (a re-arm after the edit
 // before this one, a jump) renders nothing ahead, so every track stands at playFrame when the new graph takes it over (task W2-C)
 static void stDrain() {
-    E.tbDrainIdle = false; E.tbDrain = true; E.tbRearm = false;
+    E.tbDrainIdle = false; E.tbDrain = true; E.tbRearm = false; E.tbSem.post();   // it may nap over a full queue
     for (int i = 0; E.inRender.load() && i < 4000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50));   // a callback that did not see it yet may just be arming the path
     const auto t0 = std::chrono::steady_clock::now(); const double lim = std::min(450.0, E.tbAheadMs.load() + 150.0);
     while (E.tbState.load() == 2 && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() < lim)

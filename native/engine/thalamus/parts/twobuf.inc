@@ -3,32 +3,60 @@
 // loop's wrap itself, applies its own nodes' knobs and automation, and copies each playback node's output into the slot.
 // task NB (Next 2): while it plays, the thread joins the device's audio workgroup (macOS: real-time, scheduled with the device's
 // I/O thread); it leaves when the song stops, rejoins on another device or when the system cancels the group. AL_NO_WORKGROUP=1 skips it.
-static void tbWgLeave(WorkgroupJoin& wj) { if (!wj.joined) return; leaveDeviceWorkgroup(wj); E.wgLeaves++; E.wgJoined = false; E.wgDev = 0; }
+static void tbPoolGroup(uint32_t dev, double periodSec);
+static void tbWgLeave(WorkgroupJoin& wj) { tbPoolGroup(0, 0); if (!wj.joined) return; leaveDeviceWorkgroup(wj); E.wgLeaves++; E.wgJoined = false; E.wgDev = 0; }
 static void tbWgJoin(WorkgroupJoin& wj, double periodSec) {
     static const bool off = std::getenv("AL_NO_WORKGROUP") && std::string(std::getenv("AL_NO_WORKGROUP")) == "1";
     tbWgLeave(wj);
     std::string why = off ? "off (AL_NO_WORKGROUP)" : "";
-    if (!off) { if (joinDeviceWorkgroup(E.dev.load(), periodSec, wj, why)) { E.wgJoins++; E.wgJoined = true; E.wgDev = wj.dev; } else E.wgFails++; }
+    if (!off) { if (joinDeviceWorkgroup(E.dev.load(), periodSec, wj, why)) { E.wgJoins++; E.wgJoined = true; E.wgDev = wj.dev; tbPoolGroup(wj.dev, periodSec); } else E.wgFails++; }
     E.wgRt = wj.realtime;
     std::lock_guard<std::mutex> l(E.wgM); E.wgWhy = why;
 }
+// the pool's threads: in the device's audio group while the song plays, out of it when it stops (each one does it itself, when woken)
+static al::NodePool::Hooks tbPoolHooks() {
+    struct St { WorkgroupJoin wj; int seen = 0; };
+    auto st = std::make_shared<std::array<St, al::NodePool::MAXT>>();
+    al::NodePool::Hooks h;
+    h.tick = [st](int w) {
+        St& s = (*st)[(size_t)w]; const int g = E.wgGen.load(std::memory_order_acquire); if (g == s.seen) return;
+        s.seen = g; if (s.wj.joined) leaveDeviceWorkgroup(s.wj);
+        const uint32_t dev = E.wgPoolDev.load(); std::string why; if (dev) joinDeviceWorkgroup(dev, E.wgPeriod.load(), s.wj, why);
+    };
+    h.end = [st](int w) { St& s = (*st)[(size_t)w]; if (s.wj.joined) leaveDeviceWorkgroup(s.wj); };
+    return h;
+}
+static void tbPoolGroup(uint32_t dev, double periodSec) {
+    if (!E.tbPool || (dev == 0 && E.wgPoolDev.load() == 0)) return;
+    E.wgPeriod = periodSec; E.wgPoolDev = dev; E.wgGen.fetch_add(1, std::memory_order_release); E.tbPool->nudge();
+}
+static int tbMaxThreads() { const int s = E.tbThreads.load(); return s > 0 ? std::min(s, al::NodePool::MAXT) : al::autoThreads(); }
 static void tbWorker() {
     std::vector<uint8_t> want(Eng::TBN, 0), clo(Eng::TBN, 0), live(Eng::TBN, 0);
-    long long pos = 0; bool started = false; WorkgroupJoin wj; uint64_t wgTick = 0, run = 0;
+    long long pos = 0; bool started = false, full = false; WorkgroupJoin wj; uint64_t wgTick = 0, run = 0; float work = 0; int sortTick = 0;
     while (E.tbThRun.load()) {
         const int st = E.tbState.load(std::memory_order_acquire);
         if (st == 3) { tbWgLeave(wj); E.autoWUse.store(nullptr); int x = 3; E.tbState.compare_exchange_strong(x, 1, std::memory_order_acq_rel); started = false; continue; }
-        if (st != 2) { tbWgLeave(wj); started = false; std::this_thread::sleep_for(std::chrono::microseconds(500)); continue; }
+        if (st != 2) { tbWgLeave(wj); started = false; E.tbAway.store(true, std::memory_order_release); E.tbSem.waitMs(20); continue; }
+        E.tbAway.store(false, std::memory_order_seq_cst); if (E.tbState.load(std::memory_order_seq_cst) != 2) continue;   // woken by the start (hvoArm) and by a halt
         if (E.tbDrain.load(std::memory_order_acquire)) { E.tbDrainIdle.store(true, std::memory_order_release); std::this_thread::sleep_for(std::chrono::microseconds(100)); continue; }   // task SM
         if (E.tbState.load(std::memory_order_acquire) != 2) continue;   // task W2-C: the drain ended since the state was read: a swap may be at the graph
         BusGraph* g = E.graph;
         if (!g || E.tbK == 0) { std::this_thread::sleep_for(std::chrono::microseconds(500)); continue; }
         const int Q = g->quantum; const size_t N = std::min<size_t>(g->nodes.size(), Eng::TBN);
         const uint64_t rn = E.tbRuns.load(std::memory_order_relaxed);   // task W2-C: another run than the one it knows: a swap can be over while this thread naps, so the state alone does not tell
-        if (!started || rn != run) { pos = E.tbStart.load(); std::fill(live.begin(), live.end(), (uint8_t)0); started = true; run = rn; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
+        if (!started || rn != run) { pos = E.tbStart.load(); std::fill(live.begin(), live.end(), (uint8_t)0); started = true; full = false; run = rn; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
         else if (wj.joined && (++wgTick & 63) == 0 && (workgroupCancelled(wj) || wj.dev != E.dev.load())) { E.wgCancels++; tbWgJoin(wj, Q / std::max(1.0, (double)g->sr)); }
         const uint64_t w = E.tbW.load(std::memory_order_relaxed), r = E.tbR.load(std::memory_order_acquire);
-        if (w - r >= (uint64_t)E.tbD.load(std::memory_order_relaxed)) { std::this_thread::sleep_for(std::chrono::microseconds((int64_t)(Q * 250000.0 / g->sr))); continue; }
+        // the queue is full: sleep until a few slots are free, then render them in one go (fewer wake-ups; the queue stays at least 3/4 full)
+        const uint64_t D = (uint64_t)E.tbD.load(std::memory_order_relaxed), batch = std::max<uint64_t>(1, std::min<uint64_t>(4, D / 4));
+        if (w - r >= D) full = true; else if (w - r <= D - batch) full = false;
+        if (full) {
+            const uint64_t until = w - (D - batch);   // this many slots played
+            E.tbNap.store(until + 1, std::memory_order_seq_cst);
+            if (E.tbR.load(std::memory_order_seq_cst) < until && E.tbState.load(std::memory_order_seq_cst) == 2 && !E.tbDrain.load(std::memory_order_seq_cst)) E.tbSem.waitMs(5);
+            E.tbNap.store(0, std::memory_order_seq_cst); continue;
+        }
         const auto busy0 = std::chrono::steady_clock::now();
         const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
         if (la >= 0 && lb > la && pos >= lb) { g->seekSome((size_t)la, live.data(), 0); pos = la; }
@@ -60,7 +88,19 @@ static void tbWorker() {
             if (S == E.autoW.load(std::memory_order_acquire) && S) applyAutoSet(S, g, pos, false, 2, live.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (w - r)) * Q / g->sr);   // task SLF: the slot plays w - r quanta from now
         }
         applyClips(g, pos, 2, live.data());   // task NB launch
-        g->renderPlayback((size_t)pos, live.data());
+        {   // as many threads as this song needs (see tbThreads)
+            const float period = (float)(Q * 1e9 / g->sr); const int most = E.tbPool ? E.tbPool->threads() : 1;
+            const int use = w - r < D / 2 ? most : std::min(most, 1 + (int)(work / (0.3f * period)));
+            g->renderPlayback((size_t)pos, live.data(), E.tbPool.get(), use);
+            float sum = 0; for (size_t k = 0; k < N; k++) if (!live[k]) sum += g->nodes[k].nsNow;
+            work += (sum - work) * (sum > work ? 0.25f : 0.01f);
+            E.tbUsed.store(use, std::memory_order_relaxed); E.tbWork.store(work / period, std::memory_order_relaxed);
+            if (use > 1 && (sortTick++ & 127) == 0) g->sortJobs();
+            if (E.dropReq.exchange(0, std::memory_order_relaxed)) {   // the queue ran dry: the track that costs the most
+                int top = -1; for (size_t k = 0; k < N; k++) if (!live[k] && (top < 0 || g->nodes[k].ns > g->nodes[(size_t)top].ns)) top = (int)k;
+                if (top >= 0) dropNote(top, g->nodes[(size_t)top].ns / period, work / period, false);
+            }
+        }
         { const uint32_t tk = E.mtTick.load(std::memory_order_acquire);   // 14 Dec 2026: its own tracks' display reports, once per meter period
           if (tk != E.drSeen2) { E.drSeen2 = tk; E.drN2.store(drCollect(g, (int)std::min<size_t>(N, Eng::MTN), E.dr2, true, live.data()), std::memory_order_relaxed); } }
         Eng::TbSlot& sl = E.tbQ[w % (uint64_t)E.tbK];
@@ -75,13 +115,17 @@ static void tbWorker() {
 }
 // the command thread: stop the playback path and wait until it has (the device's thread then owns every node)
 static void tbHalt() {
-    int x = 2; E.tbState.compare_exchange_strong(x, 3);
+    int x = 2; if (E.tbState.compare_exchange_strong(x, 3)) E.tbSem.post();
     for (int i = 0; E.tbState.load() == 3 && i < 40000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50));
     if (!E.cbLive.empty()) std::fill(E.cbLive.begin(), E.cbLive.end(), (uint8_t)1);
 }
 // the command thread, with the device's thread off the graph and the playback path stopped: the queue for this graph
 static void tbAlloc() {
     BusGraph* g = E.graph; E.tbK = 0; E.tbNodes = 0;
+    if (E.tbOn.load() && (E.tbPool ? E.tbPool->threads() : 1) != tbMaxThreads()) {   // the setting changed (or the first song)
+        for (int i = 0; E.tbThRun.load() && !E.tbAway.load(std::memory_order_acquire) && i < 4000; i++) { E.tbSem.post(); std::this_thread::sleep_for(std::chrono::microseconds(50)); }
+        E.tbPool.reset(); if (tbMaxThreads() > 1) E.tbPool.reset(new al::NodePool(tbMaxThreads(), tbPoolHooks()));
+    }
     if (!g || !E.tbOn.load() || g->nodes.size() > (size_t)Eng::TBN) { E.cbLive.assign(g ? g->nodes.size() : 0, 1); return; }
     const size_t N = g->nodes.size(); const int Q = g->quantum;
     const int dmax = std::max(2, (int)std::ceil(0.25 * g->sr / Q));   // up to 250 ms ahead

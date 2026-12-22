@@ -29,9 +29,8 @@ struct SqTp {
         return h;
     }
     static const double* HP() {
-        static double hp[48]; static bool done = false;
-        if (!done) { const double* h = H(); for (int p = 0; p < 4; p++) for (int k = 0; k < 12; k++) hp[4 * k + p] = h[p * 12 + k] * .25; done = true; }
-        return hp;
+        struct T { double hp[48]; T() { const double* h = H(); for (int p = 0; p < 4; p++) for (int k = 0; k < 12; k++) hp[4 * k + p] = h[p * 12 + k] * .25; } };
+        static const T t; return t.hp;   // made once, whatever thread asks first
     }
     double sr; int D;
     std::vector<float> dl[2];

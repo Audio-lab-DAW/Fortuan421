@@ -11,10 +11,10 @@ using namespace js;
 
 struct Crush : Processor {
     double sr;
-    WorkletRandom* rnd;
+    WorkletRandom own; WorkletRandom* rnd = &own;   // its own numbers: tracks run on several threads at once, and an export must come out the same twice
     KGlide kgM, kgO;   // task NB knob glides: Mix, Out
     double ph = 1, hl[2] = {0, 0}, pl[2] = {0, 0}, po[2] = {0, 0}, rndField = 1;
-    explicit Crush(RenderContext& ctx) : sr(ctx.sampleRate), rnd(&ctx.random) {}
+    explicit Crush(RenderContext& ctx) : sr(ctx.sampleRate), own(ctx.random) { ctx.random.a += 0x9e3779b9u; ctx.random.c ^= ctx.random.a; }   // the next one starts elsewhere
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const double bits = js::max(1, js::min(24, p.orNum("bits", 8))), q = js::pow(2.0, bits - 1),
                      rt = js::max(1, p.orNum("rate", 1)), jt = p.orNum("jit", 0) / 100, dith = p.orNum("dith", 0) / 100 / q,
