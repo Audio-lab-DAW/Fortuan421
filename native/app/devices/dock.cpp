@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
 #include "devices/pic_controls.h"
 #include "devices/dock.h"
+
+#include "devices/train_box.h"
 #include "devices/drum_pads.h"
 
 #include "devices/track_pick.h"
@@ -95,6 +97,16 @@ DevicesDock::DevicesDock() {
   fHost.voiceAsk = [this](const DeviceState&, VoiceAsk what, SkPoint at) {
     flush();  // a dial that was just turned goes into the song first
     if (voiceAsk && fTrack >= 0) voiceAsk(trackId(), what, at);
+  };
+  fHost.train = [this] { return train ? train() : nullptr; };
+  fHost.trainAsk = [this](const DeviceState&, TrainAsk what, const std::string& text) {
+    flush();
+    if (trainAsk && cur() >= 0) trainAsk(std::string(trackValue().get("id").str()), what, text);
+  };
+  fHost.models = [this] { return models ? models() : std::vector<std::pair<std::string, std::string>>(); };
+  fHost.useModel = [this](const DeviceState&, const std::string& key, const std::string& id) {
+    flush();
+    if (useModel && cur() >= 0) useModel(std::string(trackValue().get("id").str()), key, id);
   };
   fHost.samples = [this] { return samples ? samples() : std::vector<std::pair<std::string, std::string>>(); };
   fHost.loadSample = [this](std::function<void(const std::string&)> done) {
@@ -794,6 +806,30 @@ void DevicesDock::voiceChanged(const std::string& id) {
   if (DevicePanel* p = fChain->panel("inst")) p->voiceChanged(!hidden());
 }
 
+void DevicesDock::modelsChanged() {
+  auto look = [](DevicePanel& p) { if (p.def().inst && p.def().type == "cortex") p.setState(DeviceState(p.state())); };
+  for (DevicePanel* p : fChain->panels()) look(*p);
+  eachFloat([&](int, DevicePanel& p) { look(p); });
+}
+
+void DevicesDock::trainChanged() {
+  for (DevicePanel* p : fChain->panels()) if (p->trainBox()) p->trainBox()->sync();
+  eachFloat([](int, DevicePanel& p) { if (p.trainBox()) p.trainBox()->sync(); });
+}
+
+bool DevicesDock::trainAt(SkPoint win) const {
+  bool on = false;
+  auto look = [&](DevicePanel& p) {
+    const TrainBox* b = p.trainBox();
+    if (!b) return;
+    for (const View* v = b; v; v = v->parent()) if (v->hidden()) return;
+    on = on || p.winRect().contains(win.x(), win.y());
+  };
+  if (shows()) for (DevicePanel* p : fChain->panels()) look(*p);
+  eachFloat([&](int, DevicePanel& p) { look(p); });
+  return on;
+}
+
 void DevicesDock::looks() {
   if (!look) return;
   for (DevicePanel* p : fChain->panels()) p->updateLooks(false);
@@ -1408,6 +1444,8 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->remove = within(tid, fHost.remove);
   h->sidechainMenu = within(tid, fHost.sidechainMenu);
   h->touch = within(tid, fHost.touch);
+  h->trainAsk = within(tid, fHost.trainAsk);
+  h->useModel = within(tid, fHost.useModel);
   h->knobMenu = within(tid, fHost.knobMenu);
   h->look = within(tid, fHost.look);
   h->ownApply = within(tid, fHost.ownApply);

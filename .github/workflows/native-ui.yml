@@ -265,9 +265,10 @@ jobs:
           r=0; for k in 0 1 2 3; do wait ${p[$k]} || r=1; cat inst-pics-$k.txt; done
           build/fortuan_native_grid_test --out nui-out/grid | tee grid.txt || r=1
           build/fortuan_native_inst_windows_test --out nui-out/inst-windows | tee inst-windows.txt || r=1
+          build/fortuan_native_train_test --out nui-out/train | tee train.txt || r=1  # Cortex's Train page
           for k in 0 1 2; do build/fortuan_native_inst_moves_test --out nui-out/inst-moves-$k --part $k/3 > inst-moves-$k.txt & p[$k]=$!; done
           for k in 0 1 2; do wait ${p[$k]} || r=1; cat inst-moves-$k.txt; done
-          { echo "### Linux instrument pictures and presets"; echo; echo '```'; cat inst-pics-?.txt grid.txt inst-windows.txt inst-moves-?.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Linux instrument pictures and presets"; echo; echo '```'; cat inst-pics-?.txt grid.txt inst-windows.txt train.txt inst-moves-?.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $r
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
@@ -332,6 +333,7 @@ jobs:
           build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"
           build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs || bad="$bad knobs"
           build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
+          build/Release/fortuan_native_train_test.exe --out nui-out/train || bad="$bad train"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
           [ -z "$bad" ] || { echo "::error title=Windows app checks::failed:$bad"; exit 1; }

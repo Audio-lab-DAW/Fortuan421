@@ -392,6 +392,40 @@ std::vector<DeviceCard*> BrowserDrawer::visibleCards() const {
   return v;
 }
 
+void BrowserDrawer::otherKind(bool found) {
+  if (fQuery.empty()) return;
+  std::vector<std::string> names;
+  for (auto& g : Catalog::get().groups(!fInst))
+    for (const DeviceDef* d : g.items) {
+      if (d->type == "vst3") continue;
+      const DeviceFamily* fam = familyOfType(d->type, d->inst);
+      std::string in = d->name + (fam ? " " + fam->name : "");
+      if (!found) in += " " + d->group + " " + d->desc;  // nothing here: whatever has to do with it over there
+      if (lower(in).find(fQuery) != std::string::npos) names.push_back(d->name);
+    }
+  if (names.empty()) {
+    if (!found && fOnly == All) fGrid->add<Label>("Nothing with that name", 1, Label::Lab);
+    return;
+  }
+  const std::string one = fInst ? "an effect" : "an instrument", many = fInst ? "effects" : "instruments";
+  std::string text;
+  if (names.size() == 1) text = names[0] + " is " + one + ".";
+  else {
+    text = std::to_string(names.size()) + " " + many + " match: ";
+    for (size_t i = 0; i < std::min<size_t>(names.size(), 4); ++i) text += (i ? ", " : "") + names[i];
+    text += names.size() > 4 ? " and more." : ".";
+  }
+  View* row = fGrid->add<View>();
+  row->row().gap(8).alignItems(1).height(28).padding(0, 4);
+  row->add<Label>(text, 1, Label::Ink);
+  if (fAskOn || changing()) return;  // only this kind can be chosen now
+  auto* b = row->add<Button>(fInst ? "Show in Effects" : "Show in Instruments", [this] {
+    fGoOther = fRebuild = true;  // after this click: the button itself is about to go
+    wakeAt(now());
+  });
+  b->tip = fInst ? "Open the effects with this search" : "Open the instruments with this search";
+}
+
 // The overview shows every device at once, in columns of groups. The drawer takes the height the longest column needs, up
 // to about half the window; long groups split over columns and the rows shrink a little before anything has to scroll.
 void BrowserDrawer::rebuild() {
@@ -430,6 +464,7 @@ void BrowserDrawer::rebuild() {
     if (fQuery.empty() && onScan) fGrid->add<Button>("Look for plug-ins", [this] { if (onScan) onScan(); })->alignSelf(0);
   } else if (gs.empty() && fOnly != All)
     fGrid->add<Label>(fOnly == Recents ? "Nothing added yet" : !fQuery.empty() ? "No favourite with that name" : "No favourites yet: click the star at a device's right end", 1, Label::Lab);
+  otherKind(!gs.empty());
   auto head = [this](View* to, const G& g) {
     to->add<GroupHead>(g.name, g.col, (int)g.items.size(), g.name == fGroup, [this, n = g.name] {
       fGroupNext = n;  // after this click: the heading itself is about to go
@@ -541,7 +576,12 @@ void BrowserDrawer::rebuild() {
 
 void BrowserDrawer::wake(double) {
   if (!fRebuild) return;
-  if (!fGroupNext.empty()) {
+  if (fGoOther) {
+    fGoOther = false;
+    fOnly = All;
+    lightOnly();
+    setMode(!fInst);
+  } else if (!fGroupNext.empty()) {
     std::string g = fGroupNext;
     fGroupNext.clear();
     setGroup(g);

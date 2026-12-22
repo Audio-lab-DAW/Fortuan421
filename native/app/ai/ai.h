@@ -7,6 +7,7 @@
 #pragma once
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "ai/models.h"
 #include "ai/net.h"
 #include "ai/stems.h"
+#include "ai/train.h"
 #include "ai/voice.h"
 #include "core/ui/view.h"
 
@@ -95,6 +97,7 @@ struct AiServices {
   StemSplitter splitter;
   VoiceAi voice;  // stage 15b: AI voices
   CortexStore cortex;
+  CortexTrainer trainer;  // Cortex's Train page
   SampleLibrary samples;
   Skills skills;
   std::unique_ptr<Studio> studio;  // the production skills' shared part
@@ -113,6 +116,9 @@ struct AiServices {
   ui::View* openCortex();
   // task W1-E: the Mix check answers (rest/mixcheck.cpp sets it); kind: "" = everything, or headroom hot clash mono highpass
   std::function<std::string(const std::string& kind)> mixAnswer;
+  // a song plays a real-instrument model that is not on this computer yet: downloaded once, then modelsChanged
+  void needCortex(const std::string& id);
+  std::function<void()> modelsChanged;
   void singToNotesFrom(const std::string& wavPath);
   void saveSamples();
 
@@ -122,6 +128,7 @@ struct AiServices {
   ui::View* assistantView = nullptr;
 
  private:
+  std::set<std::string> fNeeded;  // asked for since the app started
   void registerCommands();
   JobPump* fPump = nullptr;
 };

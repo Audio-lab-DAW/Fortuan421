@@ -1,3 +1,27 @@
+v1.834 The Piano is rebuilt from measurements of three real pianos: a concert grand, a studio grand and an upright. The hammer, key, damper and pedal noises are real recordings now and clearly heard on their sliders.
+v1.834 Your VST3 plug-ins are in the browser now, beside Fortuan's own instruments and effects, sorted into groups. Search finds them by name and by maker, and the VST3 button shows only them. If the list is still empty, press "Look for plug-ins" there once.
+v1.834 What you change in a VST3 plug-in is saved with the song and is there again when you open it. A duplicated track or effect gets a plug-in of its own with the same settings.
+v1.834 You can also add VST3 plug-ins from the Mixer's add-effect menu, from the command list (Cmd+K, "Add a VST3 plug-in"), and from the plug-ins window.
+v1.834 The song overview is back. Zoom out past the far end, or press Shift+O, and the whole song shows: every track, faint notes and waves in the clips, all automation as clear hairlines, and the master's loudness at the very bottom.
+v1.834 In the overview, click a clip to select it (Shift-click adds more), double-click a spot to zoom far in there, and press Esc to go back to where you were. Settings, Arrange can switch off that zooming out opens it.
+v1.834 The Automation editor is complete again: choose the range it works on (selection, selected dots, clip, loop, whole lane or 1 to 32 bars), with Phase, Shift dots, Ramp, a Bend box and Reset. The window floats and follows the clip you click, and undo works while it is open.
+v1.834 A right-click on an automation dot removes it at once. Shift or Cmd with a right-click selects it.
+v1.834 Every channel in the Mixer shows its track's picture before the number, the same one as in the track list.
+v1.834 Recent songs on the start screen are large pictures of their arrangement. The picture is saved in every song file: the arrangement goes from edge to edge, with the name, number of tracks, tempo and length much bigger, and the 4:2:1 planets softly behind them. A song saved with an earlier version gets the new picture when you save it again.
+v1.834 Deleting a track asks in a small window right beside the track, and the rest of the screen stays bright. Keep, Archive and Delete are next to each other. Delete track in the track's right-click menu asks the same way. The window never leaves the screen, and you can move it by grabbing it. A click beside it keeps the track.
+v1.834 The large note window has the Fold button too, over the piano keys. The rows that hold notes fill the window from top to bottom, also when you make it taller or lower.
+v1.834 Where it clipped (right-click the Mixer button) shows your song with red dots on its wave. Click a dot to go there, with the Mixer open on the channel that clipped.
+v1.834 The keyboard piano has icons on Piano, QWERTY, Pads and its other buttons. Hide it and it is sucked into its button in the transport bar, which lights up for a moment.
+v1.834 Pinned or compact, the keyboard piano is only the keys, with a small tab at the top right for moving it, going back to full size and the pin. Compact keeps your rows.
+v1.834 The map button on modulators has the word MAP under it.
+v1.834 Fractal has its own title again: thin slices in a darker blue.
+v1.834 Every menu now has small pictures in front of its entries, in quiet colours by kind (red removes, green adds), so you find things by eye.
+v1.834 Menus fade in softly and the highlight glides from row to row. Typing letters jumps to the entry.
+v1.834 Settings: every page has its own colour and picture, and the theme list shows each theme's colours.
+v1.834 New in Settings: Chord sets. See every chord set, click one to load it, star your favourites.
+v1.834 Cortex has its Train page back: add recordings of one instrument or voice, give the new model a name and press Train. It learns in the background, pauses by itself while the song plays, and lets you listen to the newest version while it goes on. The finished model plays on that Cortex, is saved inside the song, and stands under Mine in Model A to D. The first time, a helper of about 250 MB is downloaded.
+v1.834 The real instruments of Cortex (Strings, Brass, Flute, Reed, Voice) play again: a model that is not on your computer yet is downloaded once when a song uses it.
+v1.834 Searching for an effect in the instrument browser tells you that it is an effect and shows it with one click, and the other way round. Synapse is an effect: you find it under Effects, Pitch & voice.
 v1.833 A controller that sends back what Fortuan tells it no longer moves a knob or fader when the screen is busy for a moment.
 v1.833 The Settings button at the left of the transport bar moves again: the moons go round, tilt under the pointer, and the sun shines while Settings is open. The axolotl button beside it is about twice as big.
 v1.833 The blue outline that shows where you are working follows the round corners everywhere: the devices, the transport bar, the Mixer with its tab, and buttons.

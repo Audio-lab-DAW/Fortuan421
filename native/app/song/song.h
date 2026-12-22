@@ -548,6 +548,9 @@ class Song {
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
   // the song's own wavetables (S.wtu) and what the instruments make of the change, as one undo step. inst: the new value of a
   // track's instrument, or null to leave it
+  // a Cortex model of the song's own (S.crxModels: {name, g, b64, p64}), and the Cortex of track `ti` plays it as its model
+  // `key` ("ma".."md"); -1 = no track. One undo step
+  bool setCortexModel(int ti, const std::string& key, const std::string& id, fm::Value model, const char* label);
   void setTables(fm::Value wtu, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst);
   fm::Value clipValue(const std::string& clipId) const;
   // ---- task RST-A: whole tracks (song/track_ops.cpp), the web app's track menu. One undo step each; tracks by index
@@ -766,6 +769,8 @@ SkColor parseColor(std::string_view css, SkColor fallback);
 
 // task NUI13 (ARA, as the page's nbAraFx): when set, the first plug-in on an audio track that the filter says offers ARA
 // (by its bundle path and uid) gets "ara":true in the scene and plays the track's clips. Null = off (the default).
+// the file of a Cortex's model: `id` as in inst.ma, `model` = the song's own one ({name, g, b64, p64}) or nothing; "" = none
+void setCortexFiles(std::function<std::string(const std::string& id, const fm::Value& model)> file);
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok);
 // Settings > Audio > Internal headroom and Bit-perfect: how much quieter than its fader the master runs (-6 dB as it comes).
 // The scene (playing and exports) and every live move of the master level read it here.

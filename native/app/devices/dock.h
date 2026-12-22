@@ -162,6 +162,14 @@ class DevicesDock : public ui::View {
   std::function<const VoiceLive*(const std::string& trackId)> voice;  // Sing Synth, Mouth Kit, Cortex: what the microphone does
   std::function<void(const std::string& trackId, VoiceAsk, SkPoint at)> voiceAsk;
   void voiceChanged(const std::string& trackId);
+  // Cortex: the Train page, which is the same for every Cortex; the models made there; one of them for a track's Cortex
+  std::function<const TrainLive*()> train;
+  std::function<void(const std::string& trackId, TrainAsk, const std::string& text)> trainAsk;
+  std::function<std::vector<std::pair<std::string, std::string>>()> models;
+  std::function<void(const std::string& trackId, const std::string& key, const std::string& id)> useModel;
+  void trainChanged();
+  void modelsChanged();  // one of the models made there has another name: the Cortex on show says so
+  bool trainAt(SkPoint win) const;  // a Train page shows there: sound files dropped on it are recordings to learn from
   TrackStrip* strip() const { return fStrip; }
   void devicesMenu();  // the "Devices" button's right-click menu: browsers, drawers, which track
   // folded: only the "Devices" button stays (a click on it, Shift+D). Anything that opens a part of the panel unfolds it

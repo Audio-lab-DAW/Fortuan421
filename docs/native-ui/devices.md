@@ -95,7 +95,21 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   keeps them, nested parts too (`Preset::full` -> `DeviceState::read` -> v, s, `nest`). The song keeps the preset's id in `ipk` (kick: `kp`).
 - `fortuan_native_inst_pics_test` (needs the engine) drags every grab point in the whole app and plays every preset through 421Thalamus.
 
+## Cortex's Train page and its models (`devices/train.h`, `devices/train_box.*`, `ai/train.*`, `ai/child.*`, `core/app_train.cpp`)
+- Recordings (files, dropped files, the song's own audio) become a model of your own. One training at a time in the app; every Cortex shows
+  the same page (`TrainLive`). The work is done by the helper `cortex-train` (`tools/cortex-lab/cortex_train.py`), downloaded on first use from
+  the release `cortex-train` into `<settings>/cortex-train/<version>/`, checked by SHA-256 and replaced when the release has a newer one.
+- Training never disturbs playback: `CortexTrainer::hold` is on while the song plays or records or a microphone listens. Then nothing starts,
+  a running helper is told `pause`, and a finished model waits before it goes onto the track. The helper runs at the lowest priority.
+- `Song::setCortexModel` puts a model into the song (`crxModels[id] = {name, g, b64, p64}`, as every version kept it) and onto the track in one
+  undo step. The same models are kept in `<settings>/models/cortex/mine/` and are offered as "Mine" in Model A to D.
+- `song::setCortexFiles` tells `Song::sceneFrom` the file of a model (`mafile`..`mdfile`): your own ones are written to `mine/play/` under a
+  name that changes with their content (the engine keeps models by path), and the downloaded real instruments come from the store; one that
+  is missing is downloaded once.
+- Check: `fortuan_native_train_test` (whole app and engine, with a pretend helper; `FN_REAL_HELPER` and `FN_REAL_WAV` run the real one).
+
 ## Browser drawer (`browser.h`)
+- A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
 - Instruments | Effects (Samples and Chord sets are their own drawers, task BTS). Search, groups in colour, cards = the device's
   own picture as thumbnail; click selects, double-click / Add / Enter in search = live add (`onAdd`); Cards = full window (`onCards`).
 - Favourites (the star at a device's right end, or a right-click) and Recent (the last 12 added of each kind) are two buttons beside

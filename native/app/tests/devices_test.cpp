@@ -710,6 +710,36 @@ int main(int argc, char** argv) {
     r.settle();
     check(b->visibleCards().size() >= 40, "browser: instruments mode");
     r.png(out + "/browser-instruments.png");
+    // every effect searched for in Instruments: the browser says where it is and goes there (Ilja looked for Synapse)
+    std::function<View*(View*, const std::string&)> button = [&](View* v, const std::string& t) -> View* {
+      if (v->describe() == t && !v->hidden()) return v;
+      for (auto& k : v->children()) if (View* f = button(k.get(), t)) return f;
+      return nullptr;
+    };
+    int lost = 0;
+    for (int inst = 0; inst < 2; ++inst) {
+      b->setMode(!inst);
+      for (auto& g : cat.groups(inst))
+        for (const DeviceDef* d : g.items) {
+          if (d->type == "vst3") continue;
+          b->setQuery(d->name);
+          if (!button(b, inst ? "Show in Instruments" : "Show in Effects")) { ++lost; std::printf("     %s is not pointed to\n", d->name.c_str()); }
+        }
+    }
+    check(!lost, "browser: every effect is pointed to from Instruments, and the other way round");
+    b->setMode(true);
+    b->setQuery("synapse");
+    r.settle();
+    r.png(out + "/browser-other-kind.png");
+    if (View* go = button(b, "Show in Effects")) r.click(mid(go), 1);
+    r.settle();
+    check(!b->instMode() && b->visibleCards().size() == 1 && b->visibleCards()[0]->def().type == "snps", "browser: one click shows Synapse in Effects");
+    b->setMode(true);
+    b->setAsk(true);
+    r.settle();
+    check(!button(b, "Show in Effects"), "browser: a new track's instrument is asked for: the line only says it is an effect");
+    r.png(out + "/browser-other-kind-ask.png");
+    b->setAsk(false);
   }
 
   // ---- a chain

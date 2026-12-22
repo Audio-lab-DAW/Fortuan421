@@ -49,7 +49,7 @@ const Feat kFeats[12] = {
     {&kLfo, "Modulators", "LFO, Random and Steps on any knob", false},
     {&kPads, "Push 1", "Display, pads, knobs and mixer", false},
     {&kFour, "Chord Match", "Chords on top, matching notes below", false},
-    {&kPulse, "Synapse", "A second neural instrument", true},
+    {&kPulse, "Synapse", "A neural effect: any sound becomes drums or synths", false},
 };
 
 SkPaint fill(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }

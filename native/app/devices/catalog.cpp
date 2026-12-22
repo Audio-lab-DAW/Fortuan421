@@ -197,7 +197,8 @@ static void makeTabs(DeviceDef& d, const Json* tabs, const Json* sec) {
               tab.sections.push_back(take(byName[n.s]));
               placed.insert(n.s);
             }
-      if (!tab.sections.empty()) d.tabs.push_back(tab);
+      const bool train = d.inst && d.type == "cortex" && tab.name == "Train";  // a page of its own (train_box.h)
+      if (!tab.sections.empty() || train) d.tabs.push_back(tab);
     }
   } else if (!byName.empty()) {
     int count = 0;

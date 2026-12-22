@@ -1080,12 +1080,14 @@ int Song::writeAudio(const std::string& dir, std::string& err) {
 
 namespace {
 std::function<bool(const std::string&, const std::string&)> gAra;
+std::function<std::string(const std::string&, const Value&)> gCortex;
 bool absPath(const std::string& f) { return !f.empty() && (f[0] == '/' || f[0] == '\\' || (f.size() > 2 && f[1] == ':')); }
 }  // namespace
 namespace { double gHeadroom = -6; }
 void setHeadroomDb(double db) { gHeadroom = std::clamp(db, -24.0, 0.0); }
 double headroomDb() { return gHeadroom; }
 double masterGainAt(double db) { return db <= -60 ? 0 : std::pow(10, gHeadroom / 20) * std::pow(10, db / 20); }
+void setCortexFiles(std::function<std::string(const std::string&, const Value&)> file) { gCortex = std::move(file); }
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok) { gAra = std::move(ok); }
 
 std::string Song::wavPath(const std::string& buf) const {
@@ -1317,6 +1319,21 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
           L[0] = fm::objWith(f0, fm::key("p"), fm::objWith(p, fm::key("ara"), Value::boolean(true)));
           n = fm::objWith(n, fm::key("fx"), fm::makeArr(std::move(L)));
         }
+      }
+      out.push_back(n);
+    }
+    sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
+  }
+  if (gCortex) {  // Cortex: the models that are files (your own, and the downloaded real instruments)
+    const Value nodes = sc.get("nodes"), own = song.get("crxModels");
+    std::vector<Value> out;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      Value n = nodes.at(i), inst = n.get("inst");
+      if (inst.isObj() && text(inst.get("preset")) == "cortex") {
+        for (const char* k : {"ma", "mb", "mc", "md"})
+          if (const std::string id = text(inst.get(k)); !id.empty())
+            if (const std::string f = gCortex(id, own.get(id)); !f.empty()) inst = fm::objWith(inst, fm::key(std::string(k) + "file"), Value::str(f));
+        n = fm::objWith(n, fm::key("inst"), inst);
       }
       out.push_back(n);
     }
