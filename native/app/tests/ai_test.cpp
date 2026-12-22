@@ -807,6 +807,46 @@ int main(int argc, char** argv) {
     r.settle();
     check(!ai->generated.empty(), "Generate shows a full kit");
     r.shot("generate");
+    {  // Genre, Phonk with real presses: the window stays and the app lives (crash of 22 Dec: the menu's entry ran in a freed window)
+      ui::Window& w = r.win();
+      ui::View* g = w.topLayer();
+      auto part = [&](ui::View* v, const std::string& t) -> ui::View* {
+        std::function<ui::View*(ui::View*)> go = [&](ui::View* x) -> ui::View* {
+          if (x->hidden()) return nullptr;
+          if (x->describe().rfind(t, 0) == 0) return x;
+          for (auto& k : x->children()) if (ui::View* f = go(k.get())) return f;
+          return nullptr;
+        };
+        return go(v);
+      };
+      auto click = [&](ui::View* v) {
+        if (!v) return;
+        const SkRect b = v->winRect();
+        PointerEvent e{};
+        e.x = b.centerX() * w.theme().zoom; e.y = b.centerY() * w.theme().zoom; e.clicks = 1;
+        for (auto k : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { e.kind = k; w.pointer(e); r.settle(0.1); }
+      };
+      auto open = [&](const std::string& button) { click(part(g, button)); r.settle(); return w.hasLayer(g) && w.topLayer() != g ? w.topLayer() : nullptr; };
+      ui::View* m = open("Genre: House");
+      check(m && part(g, "Genre: House"), "Generate stays open while the Genre menu is open");
+      r.shot("generate-genre-menu");
+      click(m ? part(m, "Phonk") : nullptr);
+      check(m && w.topLayer() == g && part(g, "Genre: Phonk"), "picking Phonk closes only the menu, and Generate shows Phonk");
+      r.shot("generate-phonk");
+      m = open("Genre: Phonk");
+      click(part(g, "Bass"));
+      check(m && w.topLayer() == g, "a press in the window closes its open menu");
+      const std::string key = ai->generated.empty() ? "" : "D major";
+      m = nullptr;
+      for (const char* n : {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"})
+        for (const char* q : {" minor", " major"}) if (!m && part(g, std::string(n) + q)) m = open(std::string(n) + q);
+      click(m ? part(m, key) : nullptr);
+      check(m && w.topLayer() == g && part(g, key), "the key menu works the same way");
+      m = open("Genre: Phonk");
+      w.closeLayer(g);
+      check(m && !w.hasLayer(m), "closing the window closes its open menu");
+      r.settle();
+    }
     r.closeAll();
     // Split (Quick, on a made-up song) — no download needed
     std::string err;

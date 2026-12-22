@@ -1081,12 +1081,13 @@ void Window::route(const PointerEvent& in) {
     // a double right-click goes through the menu its first press opened, to what is under it
     const bool through = e.button == 1 && e.clicks >= 2;
     for (auto& l : fLayers)
-      if (l.closeOutside && !l.modal && (!insideMenu || through)) close.push_back(l.v.get());
+      if (l.closeOutside && !l.modal && (!insideMenu || through || (l.menu && l.from == layer))) close.push_back(l.v.get());
     for (View* v : close) closeLayer(v);
     if (!close.empty()) {
       if (!through) return;
       h = hitTest(p, &layer);
     }
+    fPressLayer = layer;
     View* f = h;
     while (f && !(f->canFocus() && f->fEnabled)) f = f->fParent;
     if (f || !layer) focus(f);
@@ -1230,7 +1231,7 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
       if (fLayers[i].moved && !n.empty() && layerName(fLayers[i].v.get()) == n) { closeLayer(fLayers[i].v.get()); break; }
   }
   v->attach(this);
-  fLayers.push_back({std::move(v), at, modal, closeOutside, moved});
+  fLayers.push_back({std::move(v), at, modal, closeOutside, false, nullptr, moved});
   if (modal) invalidateAll();  // the dim covers the whole window
   layoutDirty();
   return p;
@@ -1246,6 +1247,11 @@ void Window::closeLayer(View* v) {
       fGrave.push_back(std::move(fLayers[i].v));  // freed at the next frame: the caller may be the layer itself
       fLayers.erase(fLayers.begin() + i);
       layoutDirty();
+      for (bool more = true; more;) {  // its open menus: their entries point into it
+        more = false;
+        for (auto& l : fLayers)
+          if (l.menu && l.from == v) { closeLayer(l.v.get()); more = true; break; }
+      }
       return;
     }
 }
@@ -1264,6 +1270,16 @@ bool Window::hasLayer(const View* v) const {
   for (auto& l : fLayers)
     if (l.v.get() == v) return true;
   return false;
+}
+
+View* Window::menuOwner() const {
+  for (auto& l : fLayers)
+    if (l.v.get() == fPressLayer) return l.menu ? l.from : fPressLayer;
+  return nullptr;
+}
+
+void Window::setMenuOf(View* menu, View* owner) {
+  if (Layer* l = layerOf(menu)) { l->menu = true; l->from = owner; }
 }
 
 View* Window::topLayer() const {
