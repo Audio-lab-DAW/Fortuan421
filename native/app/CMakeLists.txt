@@ -109,7 +109,7 @@ add_library(fn_core STATIC
   frame/update_install.cpp core/app_update.cpp
   frame/time_machine.cpp
   core/ui/materials.cpp
-  song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp arrange/track_drag.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/loudness.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
+  song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp arrange/track_drag.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/loudness.cpp arrange/float_glass.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   arrange/tools.cpp
   arrange/master_pop.cpp arrange/tutorial.cpp
   song/live.cpp song/env_loop.cpp arrange/loop_dock.cpp arrange/live_page.cpp arrange/dock_page.cpp arrange/dock_env.cpp arrange/takes.cpp arrange/take_lanes.cpp clips/slot_rec.cpp clips/slot_menu.cpp
@@ -478,6 +478,10 @@ if(NOT EMSCRIPTEN)
   endif()
   add_executable(fortuan_native_monkey_test tests/monkey_test.cpp)
   target_link_libraries(fortuan_native_monkey_test PRIVATE fn_core)
+  # names full of special characters in every window: text that is cut in the middle of a character ends the app on the Mac
+  add_executable(fortuan_native_names_test tests/names_test.cpp)
+  target_compile_definitions(fortuan_native_names_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  target_link_libraries(fortuan_native_names_test PRIVATE fn_core)
   # every theme over the whole main window
   add_executable(fortuan_native_theme_test tests/theme_test.cpp)
   target_link_libraries(fortuan_native_theme_test PRIVATE fn_core)
@@ -525,6 +529,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME samples COMMAND fortuan_native_samples_test --out ${CMAKE_BINARY_DIR}/samples-out)
   add_test(NAME loud COMMAND fortuan_native_loud_test --out ${CMAKE_BINARY_DIR}/loud-out)
   add_test(NAME theme COMMAND fortuan_native_theme_test --out ${CMAKE_BINARY_DIR}/theme-out)
+  add_test(NAME names COMMAND fortuan_native_names_test --out ${CMAKE_BINARY_DIR}/names-out)
   add_test(NAME monkey COMMAND fortuan_native_monkey_test --out ${CMAKE_BINARY_DIR}/monkey-out --steps 400)
   add_test(NAME update COMMAND fortuan_native_update_test --out ${CMAKE_BINARY_DIR}/update-out)
   add_test(NAME files COMMAND fortuan_native_files_test --out ${CMAKE_BINARY_DIR}/files-out)

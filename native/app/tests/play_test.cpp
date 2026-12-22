@@ -187,6 +187,9 @@ int main(int argc, char** argv) {
   auto need = [&](bool c, const char* w) { if (!c) why += std::string(why.empty() ? "" : "; ") + w; };
   const std::string loaded = res;  // the whole song; the parts below load others
   need(done && ok, "the scene loads");
+  e->scopes(true);  // as while the Mixer is open
+  int pictures = 0, repeated = 0, blank = 0, masterPics = 0;
+  std::unordered_map<std::string, std::vector<int8_t>> seen;
   e->play(0);
   auto t0 = std::chrono::steady_clock::now();
   int meterLines = 0, known = 0;
@@ -200,12 +203,19 @@ int main(int argc, char** argv) {
       for (auto& [id, v] : m) {
         for (auto& t : s.tracks) if (t.id == id) { ++known; break; }
         loudest = std::max(loudest, std::max(v.l, v.r));
+        auto& was = seen[id];
+        if (v.scope.empty()) blank += !was.empty() && std::max(v.l, v.r) > 0.01f;
+        else { ++pictures; repeated += v.scope == was; masterPics += id == "@master"; was = v.scope; }
       }
     }
   }
+  e->scopes(false);
   const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   const double beat = e->beat(t), want = t * s.bpm / 60;
   need(e->playing(), "it plays");
+  need(pictures > 0 && masterPics > 0, "the tracks and the Master send stereo pictures");
+  need(blank == 0, "no channel's stereo picture goes blank while it sounds");
+  std::printf("stereo pictures: %d, %d of them held between two of the engine's, %d blank\n", pictures, repeated, blank);
   // task SPB: look-ahead runs, and the tracks named live are the ones the device's own buffer plays
   {
     auto num = [&](const std::string& st, const char* k) { size_t i = st.find(k); return i == std::string::npos ? -1.0 : std::atof(st.c_str() + i + std::strlen(k)); };

@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 3/4): see text.h.
 #include "core/text.h"
+#include "core/safe_text.h"
 
 #include <cstring>
 
@@ -80,6 +81,7 @@ std::unique_ptr<Paragraph> TextKit::paragraph(const std::string& utf8, float siz
 }
 
 std::unique_ptr<Paragraph> TextKit::layout(const std::string& utf8, const fn::TextStyle& st, float width) const {
+  if (!fn::utf8::valid(utf8)) { ++fn::utf8::broken(); return layout(fn::utf8::fix(utf8), st, width); }
   skia::textlayout::TextStyle ts;
   ts.setColor(st.color);
   ts.setFontSize(st.size);

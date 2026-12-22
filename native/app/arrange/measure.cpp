@@ -136,7 +136,7 @@ void ArrTimeline::paintCrosses(SkCanvas* c, const Ctx& x) {
     const float cx = std::floor(xOf(S->sigs.barStart(i))) + 0.5f;
     if (cx > w) break;
     if (cx < -4) continue;
-    const bool text = cx - lastText >= 44 && v.rowH * fS->fTrackScale >= 26;
+    const bool text = cx - lastText >= 44 && v.rowH * fS->fV.scale >= 26;
     if (text) lastText = cx;
     for (size_t k = 0; k < S->tracks.size(); ++k) {
       const float cy = std::floor(fS->fRowY[k] - v.y0) + 0.5f;

@@ -5,6 +5,7 @@
 #include <string>
 
 #include "core/ui/view.h"
+#include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
 
 namespace fn::ui {
@@ -15,12 +16,12 @@ inline void textAt(SkCanvas* c, const Ctx& x, const std::string& s, float px, fl
   SkFont f = mono ? x.text.mono() : x.text.ui();
   f.setSize(size);
   if (bold) f.setEmbolden(true);
-  c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, px, py, f, fillP(col));
+  utf8::draw(c, s, px, py, f, fillP(col));
 }
 inline float textW(const Ctx& x, const std::string& s, float size, bool mono = false) {
   SkFont f = mono ? x.text.mono() : x.text.ui();
   f.setSize(size);
-  return f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
+  return utf8::width(f, s);
 }
 // what to do first in an empty place: one quiet line, its middle at (px, py); left away where it does not fit
 inline bool emptyLine(SkCanvas* c, const Ctx& x, const std::string& s, const SkRect& room, float py) {

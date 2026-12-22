@@ -10,6 +10,7 @@
 #include "frame/commands.h"
 #include "frame/store.h"
 #include "midiwin/midiwin.h"
+#include "core/safe_text.h"
 
 namespace fn::midiwin {
 using namespace ui;
@@ -33,8 +34,8 @@ void drawText(SkCanvas* c, const Ctx& x, const std::string& s, float px, float p
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(col);
-  float w = center ? f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8) : 0;
-  c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, px - w / 2, py, f, p);
+  float w = center ? utf8::width(f, s) : 0;
+  utf8::draw(c, s, px - w / 2, py, f, p);
 }
 
 std::string ago(double s) {
@@ -1389,7 +1390,7 @@ View* chordMatchMenu(Window& w, Hub& h, SkPoint at) {
   cp.label = "Copy this preset";
   cp.run = [hp, done] {
     ChordSet s = hp->cm.current();
-    s.name = (s.name + " copy").substr(0, 24);
+    s.name = utf8::cut(s.name + " copy", 24);
     s.builtin = false;
     s.group = -1;
     s.pin = false;

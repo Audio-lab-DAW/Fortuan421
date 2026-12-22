@@ -3,6 +3,7 @@
 #include <array>
 
 #include "devices/inst_pics_kit.h"
+#include "core/safe_text.h"
 #include "devices/mouth_kit.h"
 
 namespace fn::dev {
@@ -162,7 +163,7 @@ void cortexPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   std::string names;
   int n = 0;
   for (int i = 0; i < 4; ++i) if (!modelId(v, i).empty() && ++n <= 2) names += (n > 1 ? " + " : "") + modelName(v, i);
-  if (names.size() > 26) names = names.substr(0, 25) + "\xE2\x80\xA6";
+  if (names.size() > 26) names = utf8::cut(names, 25) + "\xE2\x80\xA6";
   text(c, a, n ? names + (n > 2 ? fmt(" +%d", n - 2) : "") : "no model", G.mx, 15, kInk, 10);
   const int view = harmonics(v);
   for (int k = 0; k < 2; ++k) {
@@ -191,7 +192,7 @@ void cortexPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       for (int r = 1; r <= 3; ++r) c->drawCircle(P, 6 + r * 9, stroke(withAlpha(kPink, (.12f + .3f * W[i]) / r), 1));
       c->drawCircle(P, 3.5f + 2.5f * W[i], fill(withAlpha(kPink, .4f + .55f * W[i])));
       std::string nm = modelName(v, i);
-      if (nm.size() > 15) nm = nm.substr(0, 14) + "\xE2\x80\xA6";
+      if (nm.size() > 15) nm = utf8::cut(nm, 14) + "\xE2\x80\xA6";
       text(c, a, std::string(1, "ABCD"[i]) + " " + nm, P.x() + (right ? -10 : 10), P.y() + (low ? -9 : 16), kInk, 9, right ? 2 : 0);
     }
     if (n) {

@@ -272,7 +272,7 @@ int ArrTimeline::rangeZone(SkPoint p) const {
   return z ? z : 1;
 }
 
-void ArrTimeline::rangeLine(double b) { invalidate(SkRect::MakeXYWH(xOf(b) - 2, 0, 4, bounds().height())); }
+void ArrTimeline::rangeLine(double b) { invalidate(SkRect::MakeXYWH(xOf(b) - 2, 0, 4, area().height())); }
 
 // a press while there is a range. false = the press is for the clips (the range goes)
 bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {

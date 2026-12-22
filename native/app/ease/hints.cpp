@@ -13,6 +13,7 @@
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
 #include "yoga/Yoga.h"
+#include "core/safe_text.h"
 
 namespace fn::ui {
 
@@ -53,7 +54,7 @@ std::vector<HintPart> hintParts(const std::string& hint, uint32_t mods) {
   return out;
 }
 
-float widthOf(const SkFont& f, const std::string& t) { return f.measureText(t.data(), t.size(), SkTextEncoding::kUTF8); }
+float widthOf(const SkFont& f, const std::string& t) { return utf8::width(f, t); }
 }  // namespace
 
 HintLine::HintLine() {
@@ -99,7 +100,7 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(parts[i].lit ? x.th.ink : pageC(0xff7d8292));
-    c->drawSimpleText(t.data(), t.size(), SkTextEncoding::kUTF8, at, 19, f, p);
+    utf8::draw(c, t, at, 19, f, p);
     at += tw + 14;
   }
 }

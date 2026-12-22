@@ -8,6 +8,7 @@
 
 #include "arrange/frame_bars.h"
 #include "devices/inst_pics_kit.h"
+#include "core/safe_text.h"
 
 namespace fn::dev {
 using namespace grid;
@@ -28,8 +29,8 @@ void put(ui::View* v, float left, float top, float right, float bottom) {  // fr
 }
 
 void say(SkCanvas* c, const std::string& s, float x, float y, const SkFont& f, SkColor col, int align = 0) {
-  const float w = align ? f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8) : 0;
-  c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, x - (align == 1 ? w / 2 : align == 2 ? w : 0), y, f, fill(col));
+  const float w = align ? utf8::width(f, s) : 0;
+  utf8::draw(c, s, x - (align == 1 ? w / 2 : align == 2 ? w : 0), y, f, fill(col));
 }
 SkRRect round(const SkRect& r, float a) { return SkRRect::MakeRectXY(r, a, a); }
 
@@ -731,7 +732,7 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
     say(c, q.what == Ctl::Med ? P.label : P.format(v), q.x, q.y + q.r + 8.5f, f75, hot ? SK_ColorWHITE : 0xffc9ccd5, 1);
     if (hot && q.what == Ctl::Med) {
       const std::string s = P.format(v);
-      const float tw = f75.measureText(s.data(), s.size(), SkTextEncoding::kUTF8) + 6;
+      const float tw = utf8::width(f75, s) + 6;
       c->drawRRect(round(SkRect::MakeXYWH(q.x - tw / 2, q.y - q.r - 13, tw, 11), 2), fill(0xf2050608));
       say(c, s, q.x, q.y - q.r - 4.5f, f75, SK_ColorWHITE, 1);
     }

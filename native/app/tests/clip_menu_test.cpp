@@ -760,6 +760,15 @@ void testEditor(Rig& R) {
   check(all.empty(), "the bar has every old button, inside its edges " + all);
   R.shot("editor");
   const double fit = R.A->view().ppb;
+  {  // zooming like a picture: the clip's track grows with it
+    const float tall = R.A->rowHeight(1);
+    R.A->zoomView(1.3, 300, 100);
+    check(std::fabs(R.A->view().ppb / fit - 1.3) < .001 && std::fabs(R.A->rowHeight(1) / tall - 1.3) < .01, "picture zoom: the open clip grows both ways");
+    R.settle();
+    R.shot("editor_zoomed");
+    R.A->zoomView(1 / 1.3, 300, 100);
+    check(std::fabs(R.A->rowHeight(1) - tall) < 1.5f, "and back");
+  }
   for (int i = 0; i < 60; ++i) R.A->zoomAt(.8, 300);
   check(R.A->view().ppb > fit * .2, "zooming out stops a little beyond the clip");
   press("Reverse");
@@ -1029,6 +1038,14 @@ void testPitch(Rig& R) {
   }
   check(all.empty(), "the bar has every old button, inside its edges " + all);
   R.shot("pitch");
+  {
+    const float tall = R.A->rowHeight(1);
+    R.A->zoomView(1.25, 200, 100);
+    check(std::fabs(R.A->rowHeight(1) / tall - 1.25) < .01, "picture zoom: the clip with its pitch notes grows both ways");
+    R.settle();
+    R.shot("pitch_zoomed");
+    R.A->zoomView(1 / 1.25, 200, 100);
+  }
   R.A->zoomAt(3, 0);  // the keys cover the first note at the first zoom
   R.settle();
   const size_t steps = S->history().undoSteps().size();

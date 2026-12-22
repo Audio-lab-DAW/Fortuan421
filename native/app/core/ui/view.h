@@ -94,6 +94,12 @@ class View {
   float fitScale() const { return fScale; }
   float winScale() const { float s = fScale; for (const View* p = fParent; p; p = p->fParent) s *= p->fScale; return s; }
   SkRect winRect() const;                  // in window points
+  // The arrangement goes on under the bars that float over its foot (Ilja, 22 Dec 2026): `under` = how far a view is drawn
+  // and takes the pointer below its frame. frame() and bounds() stay the part in the clear, so scrolling, fitting and
+  // placing count only what can be seen. area() = bounds() with that piece, for painting.
+  void setUnder(float h);
+  SkRect area() const { SkRect b = bounds(); b.fBottom += fUnder; return b; }
+  SkRect winArea() const { SkRect r = winRect(); r.fBottom += fUnder * winScale(); return r; }
   SkPoint toLocal(SkPoint win) const;
 
   // ---- state
@@ -151,6 +157,8 @@ class View {
   float pixelScale() const;             // device pixels per local point (to move a line by whole pixels)
 
   // ---- hooks for subclasses
+  virtual void coverRects(std::vector<SkRect>& out) const { out.push_back(winRect()); }  // what of it hides a moving line of an earlier view
+  virtual SkRect areaRect() const { return winArea(); }  // where the thin outline of the active area goes, window points
   virtual void paint(SkCanvas* c, const Ctx& x) {}      // local points, under the children
   virtual void paintOver(SkCanvas* c, const Ctx& x) {}  // over the children (scroll bars, rings)
   // over the finished picture on every presented frame, local points; clipped to what is visible of this view: later
@@ -162,6 +170,7 @@ class View {
   virtual bool keyUp(const KeyEvent& e) { return false; }  // key releases go through the focus chain (keyboard piano)
   virtual bool text(const TextEvent& e) { return false; }
   virtual bool typing() const { return false; }  // letters go into it now (the keyboard piano leaves them alone)
+  virtual bool ownsSpace() const { return false; }  // Space does something of its own here instead of play and stop
   virtual bool canFocus() const { return false; }
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
@@ -172,10 +181,12 @@ class View {
   virtual void themeChanged() {}                 // drop cached text and colours
   virtual bool tick(double now) { return false; }  // animation step; true = keep ticking
   virtual void wake(double now) {}               // a wakeAt() came due
+  virtual void stilled() {}                      // it was hidden: its ticks and wakes are gone, the next animate() starts anew
   // the song knobs this view shows (ids as in song/knobs.h, local rectangles): MIDI learn picks and outlines them
   struct KnobSpot { std::string pid; SkRect r; };
   virtual void knobSpots(std::vector<KnobSpot>& out) const {}
   virtual std::string describe() const { return {}; }  // for tests and accessibility later
+  virtual const class FloatHolder* asFloatHolder() const { return nullptr; }
   virtual const Label* asLabel() const { return nullptr; }  // the layout check looks at every text (no RTTI in this build)
 
  private:
@@ -188,6 +199,7 @@ class View {
   SkRect fFrame = SkRect::MakeEmpty();
   SkRect fLastWin = SkRect::MakeEmpty();
   int fFit = 0;
+  float fUnder = 0;
   float fScale = 1;  // see fit(): my units to my parent's
   uint8_t fMark = 0;
   bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;
@@ -263,6 +275,7 @@ class Window {
   void modifiers(uint32_t mods);  // Shift / Cmd / Alt went down or up
   Cursor cursorNow() const { return fCursor; }
   bool key(const KeyEvent& e);   // false = nobody used it (AppCore then tries its menu shortcuts)
+  bool runShortcut(const KeyEvent& e);  // only the shortcut table
   bool text(const TextEvent& e);
   void focus(View* v);
   View* focused() const { return fFocus; }
@@ -315,7 +328,19 @@ class Window {
   // ---- shared materials of this window (light engine, meter pass, glass), stage 5 (materials.h)
   Materials& materials();
 
+  // Panels that float over the foot of the main view with a kept picture of what is behind them (arrange/float_glass.cpp).
+  // Changes of `main` under `rects` (window points) paint nothing: changed(points²) is told, and the panels take a new
+  // picture when it is due. So a playing, scrolling arrangement does not paint the devices again.
+  struct Floating {
+    const View* main = nullptr;
+    std::vector<SkRect> rects;
+    std::function<void(float)> changed;
+  } floating;
+  std::function<void()> onLaidOut;  // after every layout, frames are set
+  bool drawingAll() const { return fDrawAll; }  // this draw paints the whole window
+
   // ---- used by View
+  void invalidateFrom(const View* v, const SkRect& r);
   void invalidateWin(const SkRect& r);
   void invalidateAll();
   void layoutDirty() { fLayoutDirty = true; fHost.requestFrame(); }
@@ -387,6 +412,7 @@ class Window {
   std::vector<View*> fAnim;
   struct Wake { View* v; double t; };
   std::vector<Wake> fWakes;
+  bool fDrawAll = false;
   std::vector<SkRect> fDirty;
   bool fAllDirty = true, fLayoutDirty = true;
   SkSize fSize{0, 0};

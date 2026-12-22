@@ -9,6 +9,7 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "midiwin/midiwin.h"
+#include "core/safe_text.h"
 
 namespace fn::ctl {
 
@@ -80,7 +81,7 @@ void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::
         c->drawPath(t, p);
       } else if (ch > 32 && ch < 127) {
         const char str[2] = {(char)ch, 0};
-        c->drawString(str, cx + 1, y0 + lh - 5, f, p);
+        utf8::draw(c, str, cx + 1, y0 + lh - 5, f, p);
       }
     }
   }
@@ -116,7 +117,7 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
     p.setColor(SkColorSetRGB(36, 36, 40));
     c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), p);
     p.setColor(pushButtonColor(cc, v));
-    if (label) c->drawString(label, r.left() + 4, r.bottom() - 5, small, p);
+    if (label) utf8::draw(c, label, r.left() + 4, r.bottom() - 5, small, p);
     else c->drawRRect(SkRRect::MakeRectXY(r.makeInset(3, 4), 2, 2), p);
   };
   for (int i = 0; i < 8; i++) {
@@ -139,9 +140,9 @@ void PushView::paint(SkCanvas* c, const ui::Ctx& x) {
       if (const std::string& t = texts[y * 8 + xx]; !t.empty()) {
         const uint32_t rgb = v && v != 255 ? p1::rgbOf(v) : 0;
         const float lum = ((rgb >> 16) & 255) * .3f + ((rgb >> 8) & 255) * .59f + (rgb & 255) * .11f;
-        const float tw = small.measureText(t.c_str(), t.size(), SkTextEncoding::kUTF8);
+        const float tw = utf8::width(small, t);
         p.setColor(lum > 130 ? SkColorSetRGB(12, 12, 14) : SkColorSetRGB(236, 238, 244));
-        c->drawString(t.c_str(), r.centerX() - tw / 2, r.centerY() + 3, small, p);
+        utf8::draw(c, t, r.centerX() - tw / 2, r.centerY() + 3, small, p);
       }
     }
   for (int r = 0; r < 8; r++)

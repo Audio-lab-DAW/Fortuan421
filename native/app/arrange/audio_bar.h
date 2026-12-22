@@ -21,7 +21,7 @@ class AudioBar : public View {
   void place();  // the view moved: follow the clip
   const std::string& clipId() const { return fId; }  // "" = closed
   int track() const { return fId.empty() ? -1 : fTrack; }
-  float rowH() const { return std::max(24.f, std::round(fRatio * fS->view().rowH)); }  // the clip's track: keeps its share when the tracks zoom
+  float rowH() const { return std::max(24.f, std::round(fRatio * fS->view().rowH * fS->view().scale / fSaved.scale)); }  // the clip's track: keeps its share when the tracks zoom
   double zoom(double f) const;           // zooming out slows down and stops a little beyond the fit
   void paint(SkCanvas* c, const Ctx& x) override;
 

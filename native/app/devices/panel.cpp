@@ -249,21 +249,15 @@ bool GainFader::pointer(const PointerEvent& e, SkPoint p) {
     fDragging = true;
     fDragStart = p.y();
     fV0 = fV;
-    {
-      const SkRect b = bounds();
-      const float y = b.height() - 24 - fV * (b.height() - 46);
-      ui::dragnote::begin(this, SkRect::MakeLTRB(0, 16, b.right(), b.bottom()), db(), "dB", 1, {b.centerX() - 13, y}, {b.centerX() + 13, y});
-    }
     invalidate();
     return true;
   }
   if (e.kind == PointerEvent::Move && fDragging) {
     const float want = fV0 + (fDragStart - p.y()) / len * ((e.mods & kShift) ? fine : 1.f);
     setValue(std::abs(want - 0.5f) < 0.006f ? 0.5f : want, true);
-    ui::dragnote::move(db());
     return true;
   }
-  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; ui::dragnote::end(); invalidate(); return true; }
+  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; invalidate(); return true; }
   return false;
 }
 
@@ -2007,7 +2001,7 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   s->grow(1);
   fScroll = nullptr;
   View* all = s->add<View>();
-  all->row().alignItems(0).gap(4).padding(6, 4);
+  all->row().alignItems(0).gap(4).padding(0, 0);
   YGNodeStyleSetPositionType(all->node(), YGPositionTypeAbsolute);
   fFront = all->add<View>();
   fFront->setHidden(true);

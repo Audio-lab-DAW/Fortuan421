@@ -259,8 +259,8 @@ void testApplied(const std::string& out) {
   P.set("general.tooltips", Json(false)); check(!a.ui().tipsOn, "Tooltips off");
   P.set("look.reduceMotion", Json(true)); check(ui::Tween::instant, "Fewer animations");
   P.set("look.reduceMotion", Json(false));
-  P.set("look.dragChange", Json(false)); check(!ui::dragnote::on, "Change while dragging off");
-  P.set("look.dragChange", Json(true)); check(ui::dragnote::on, "and on");
+  P.set("look.dragChange", Json(false)); check(!ui::Dial::turnNumber, "Change while turning a dial off");
+  P.set("look.dragChange", Json(true)); check(ui::Dial::turnNumber, "and on");
   P.set("performance.lightest", Json(true));
   check(ui::Tween::instant && !ui::texturesOn && ui::MeterView::rate == 15, "Lightest look: no lights, texture or motion, slower meters");
   P.set("performance.lightest", Json(false));
@@ -1173,6 +1173,8 @@ void testWindows(const std::string& out) {
     const int n6 = asked;
     r.settle(6);
     check(asked == n6, "CPU meter: a few seconds after Stop it rests (" + std::to_string(n6) + " readings)");
+    cpu->read = nullptr;  // both point at this block
+    cpu->playing = nullptr;
   }
 
   r.fr().cmds.run("help.whatsNew");

@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "../../engine/jobs/aj_pitch.h"
+#include "core/safe_text.h"
 #include "arrange/draw_util.h"
 #include "clipfx/dock.h"
 #include "clipfx/gain_edit.h"
@@ -113,7 +114,7 @@ class ClipPic : public Pic {
     const float mid = a.centerY();
     const double bars = j.len / 4;
     std::string name = j.name.empty() ? "Audio clip" : j.name;
-    while (!name.empty() && textW(x, name, 10.5f) > a.width() - 60) { do name.pop_back(); while (!name.empty() && (name.back() & 0xC0) == 0x80); }
+    while (!name.empty() && textW(x, name, 10.5f) > a.width() - 60) utf8::pop(name);
     textAt(c, x, name, a.left(), 14, 10.5f, 0xbfffffff, false, true);
     const std::string len = bars >= 1 ? fmt("%.4g", std::round(bars * 100) / 100) + (bars == 1 ? " bar" : " bars") : fmt("%.4g", std::round(j.len * 100) / 100) + " beats";
     textAt(c, x, len, a.right() - textW(x, len, 10.5f), 14, 10.5f, 0x66ffffff);

@@ -519,7 +519,7 @@ void LoopDock::moving(const std::function<void(const SkRect& box, float x, bool 
 }
 void LoopDock::paintOverlay(SkCanvas* c) const {
   c->save();
-  c->clipRect(SkRect::MakeLTRB(0, 0, xOf(0) - 4, fT->bounds().height()));
+  c->clipRect(SkRect::MakeLTRB(0, 0, xOf(0) - 4, fT->area().height()));
   moving([&](const SkRect& r, float x, bool strip) {
     if (!strip) c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), x, r.bottom()), fillP(withAlpha(kWhite, 0.07f)));
     c->drawRect(LinePos::line(fT, x, strip ? 1.f : 1.5f, r.top(), r.bottom()), fillP(kWhite));
@@ -639,7 +639,7 @@ bool LoopDock::tick(double now) {
 
 // ================================================================================================== input
 
-void LoopDock::inval() { fT->invalidate(SkRect::MakeLTRB(0, 0, std::max(0.f, xOf(0) + 9), fT->bounds().height())); }
+void LoopDock::inval() { fT->invalidate(SkRect::MakeLTRB(0, 0, std::max(0.f, xOf(0) + 9), fT->area().height())); }
 void LoopDock::done(bool reload) { fS->hEdited(reload); fS->viewChanged(); }
 
 int LoopDock::hitLoop(SkPoint p, const std::vector<Loop>& L) const {

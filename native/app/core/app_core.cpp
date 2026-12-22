@@ -19,7 +19,9 @@
 #include "bench/b1.h"
 #include "ease/ease.h"
 #include "pianoroll/piano_roll.h"
+#include "arrange/float_glass.h"
 #include "clipfx/dock.h"
+#include "yoga/Yoga.h"
 #include "clipfx/install.h"
 #include "devices/catalog.h"
 #include "files/audio.h"
@@ -294,7 +296,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fArr->engine().onNote = [this] { fArr->animate(); };  // a key played while the song stands: the pictures look at once
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
-  fArr->devicesHeight = [this] { const float h = fDevices ? fDevices->frame().height() : 0; return h > 40 ? h : 262.f; };
+  fArr->devicesHeight = [this] { const float h = fDevices ? fDevices->frame().height() : 0; return h > 40 ? h : 242.f; };
   fArr->onEditTrack = [this](int) { showDevices(true); fDevices->showClip(false); };  // task WLP2: the header's e button
   fArr->onSelTrack = [this](int t) {
     if (fCtl) fCtl->hub().appChangedSoon();
@@ -313,6 +315,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   // task WLP: the web app's transport bar and Map go under the devices dock (the screen made them)
   if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); fArrBottom->fit(2); }
+  // the devices and the transport bar float over the arrangement, which goes on behind them
+  YGNodeStyleSetMargin(fDevices->node(), YGEdgeHorizontal, 10);
+  fArr->foot()->floats(fDevices, [this](auto& panels, auto& extras) { fDevices->floatPanels(panels, extras); });
+  fUi.onLaidOut = [this] { fArr->placeFloats(); };
   fArr->onSamples = [this] {
     if (fDevices->hidden() && fArr->song()) { fDevicesOn = true; showArrangement(true); }
     fDevices->openDrawer(fDevices->drawerOpen() == "Samples" ? "" : "Samples");
@@ -864,7 +870,7 @@ void AppCore::feedDock() {
     if (isMasterAt(t)) return &fArr->masterNow();
     return t >= 0 && (size_t)t < fArr->meters().size() ? &fArr->meters()[(size_t)t] : nullptr;
   };
-  if (const song::Meter* mp = fDevices->hidden() ? nullptr : meterOf(fDevices->track())) {
+  if (const song::Meter* mp = !fDevices->shows() ? nullptr : meterOf(fDevices->track())) {
     const song::Meter& m = *mp;
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
@@ -879,7 +885,7 @@ void AppCore::feedDock() {
   feedDucks();
   feedNotes();
   if (fArr->song()) fDevices->followSong(fArr->beatNow(), fArr->song()->tempo.bpmAt(fArr->beatNow()));
-  if ((!fDevices->hidden() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
+  if ((fDevices->shows() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
 }
 
 // the Duckers whose picture shows: the engine's own reports of them
@@ -905,7 +911,7 @@ void AppCore::feedEqs() {
     if (w == "prepost") pre += (pre.empty() ? "" : ",") + p.state().id;
     shown.push_back(&p);
   };
-  if (!fDevices->hidden()) for (dev::DevicePanel* p : fDevices->chain()->panels()) look(*p);
+  if (fDevices->shows()) for (dev::DevicePanel* p : fDevices->chain()->panels()) look(*p);
   fDevices->eachFloat([&](int, dev::DevicePanel& p) { look(p); });
   song::Engine& e = fArr->engine();
   const double t = fUi.now();
@@ -1075,6 +1081,7 @@ void AppCore::syncClipDock() {
 void AppCore::showDevices(bool on) {
   if (!on && fDevices->choosing()) fDevices->closeBrowser();  // hiding = cancel
   fDevicesOn = on;
+  if (on) fDevices->setFolded(false);
   fDevices->setHidden(!on || fArr->hidden());
   fUi.invalidateAll();
 }

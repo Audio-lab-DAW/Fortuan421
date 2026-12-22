@@ -305,22 +305,6 @@ void TrackStrip::bassMenu() {
   openMenu(*window(), std::move(items), {w.left() + r.left(), w.top() + r.bottom() + 2});
 }
 
-// the note with the change (Settings > Look), with a line where the fader or the width bar stood
-void TrackStrip::noteStart(Part h) {
-  const SkRect r = rect(h);
-  if (h == Fader) {
-    const float y = kFaderBot - stripFaderPos(fVol) * (kFaderBot - kFaderTop);
-    ui::dragnote::begin(this, r, ui::gainDb(fVol), "dB", 1, {r.left() - 3, y}, {r.right() + 3, y});
-  } else if (h == Readout) {
-    ui::dragnote::begin(this, r, ui::gainDb(fVol), "dB", 1);
-  } else if (h == Gain) {
-    ui::dragnote::begin(this, r, fTrim, "dB", 1);
-  } else if (h == Width) {
-    const float x = r.left() + 1 + (float)std::clamp(fWidth / 200, 0.0, 1.0) * (r.width() - 2);
-    ui::dragnote::begin(this, r, fWidth, "%", 0, {x, r.top() - 3}, {x, r.bottom() + 3});
-  }
-}
-
 void TrackStrip::drag(SkPoint p, bool commit) {
   const bool fine = false;
   switch (fDrag) {
@@ -329,7 +313,6 @@ void TrackStrip::drag(SkPoint p, bool commit) {
                                  : stripFaderPos(fStart) + (fDown.y() - p.y()) / 200.f;
       fLiveVol = stripFaderGain(pos);
       if (onNum) onNum("vol", fLiveVol, commit);
-      ui::dragnote::move(ui::gainDb(fLiveVol));
       break;
     }
     case Pan: {
@@ -342,13 +325,11 @@ void TrackStrip::drag(SkPoint p, bool commit) {
     case Gain: {
       fLiveTrim = std::clamp(std::round((fStart + (fDown.y() - p.y()) * 0.2) * 10) / 10, -24.0, 24.0);
       if (commit && onKey) onKey("trim", fm::Value::num(fLiveTrim));
-      ui::dragnote::move(fLiveTrim);
       break;
     }
     case Width: {
       fLiveWidth = std::clamp(std::round(fStart + (p.x() - fDown.x()) * 1.5), 0.0, 200.0);
       if (commit && onKey) onKey("width", fm::Value::num(fLiveWidth));
-      ui::dragnote::move(fLiveWidth);
       break;
     }
     default: break;
@@ -363,7 +344,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
     if (h != fHot) {
       fHot = h;
       static const char* tips[kParts] = {
-          "Pick the track whose devices show here", "Gain: the track's level before its fader (drag, double-click = 0 dB)",
+          "The track whose devices show here. Right-click: show another track's", "Gain: the track's level before its fader (drag, double-click = 0 dB)",
           "Volume (drag, double-click = 0 dB)", "Pan (drag, double-click = centre)", "Width (drag, double-click = 100 %)",
           "Volume (drag up / down)", "Mute", "Solo", "Record (Shift+R)", "Phase: flip the track's polarity",
           "Mono: width 0 %",
@@ -377,6 +358,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (fIndex < 0) return false;
   if (e.kind == PointerEvent::Down && e.button == 1 && partAt(p) == BassMono) { bassMenu(); return true; }
+  if (e.kind == PointerEvent::Down && e.button == 1 && partAt(p) == Name) { if (onPick) onPick(); return true; }
   if (e.kind == PointerEvent::Down && e.button == 0) {
     Part h = partAt(p);
     if (h == None) return false;
@@ -388,7 +370,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
       if (h == Fader || h == Readout || h == Pan || h == Gain || h == Width) { invalidate(); return true; }
     }
     switch (h) {
-      case Name: if (onPick) onPick(); return true;
+      case Name: return true;  // (its list is on the right-click)
       case Mute: if (onToggle) onToggle("mute"); return true;
       case Solo: if (onToggle) onToggle("solo"); return true;
       case Rec: if (onRecord) onRecord(); return true;
@@ -406,7 +388,6 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
         fDrag = h;
         fDown = p;
         fStart = h == Pan ? fPan : h == Gain ? fTrim : h == Width ? fWidth : fVol;
-        noteStart(h);
         if (h == Fader) drag(p, false);
         return true;
       default: return true;  // dim parts take the click and do nothing
@@ -421,7 +402,6 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
     if (fLiveWidth >= 0) fWidth = fLiveWidth;
     fLiveVol = -1; fLivePan = -9; fLiveTrim = -100; fLiveWidth = -1;
     fDrag = None;
-    ui::dragnote::end();
     invalidate();
     return true;
   }
