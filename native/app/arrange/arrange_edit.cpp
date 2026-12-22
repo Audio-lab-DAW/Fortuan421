@@ -1614,9 +1614,9 @@ void ArrHeaders::paintGridRow(SkCanvas* c, const Ctx& x, int i, const HdrLayout&
 }
 
 void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
-  c->clipRect(bounds());
+  c->clipRect(area());
   const Theme& th = x.th;
-  c->drawRect(bounds(), fillP(pageC(0xff16181b)));
+  c->drawRect(area(), fillP(pageC(0xff16181b)));
   song::Song* S = fS->fSong.get();
   if (!S) return;
   const SkRect area = c->getLocalClipBounds(), &clip = area;
@@ -1625,7 +1625,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   Lit lit(this, c, x);
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     const song::Track& t = S->tracks[i];
-    if (t.hidden || fS->fRowY[i] - fS->fV.y0 > bounds().height() || fS->fRowY[i + 1] - fS->fV.y0 < 0) continue;
+    if (t.hidden || fS->fRowY[i] - fS->fV.y0 > View::area().height() || fS->fRowY[i + 1] - fS->fV.y0 < 0) continue;
     const int k = (int)i;
     if (t.mute) lit.lamp(buttonRect(k, 0), kMuteLit);
     if (t.solo) lit.lamp(buttonRect(k, 1), kSoloLit);
@@ -2398,7 +2398,7 @@ void ArrangeScreen::touchParam(int ti, const std::string& k, double v, int phase
   fSong->setTrackValue(ti, k.c_str(), vol ? v : v * 2 - 1, true);
   if (t == Touched::Free) sendKnob(song::findKnob(fSong->value().get("tracks"), id), n);
   fHeaders->invalidate();
-  if (vol && masterTop() - fV.y0 < fTimeline->bounds().height()) fTimeline->invalidate(SkRect::MakeXYWH(0, masterTop() - fV.y0 + kAddH, fTimeline->bounds().width(), fV.masterH - kAddH));  // the Master lane follows the fader
+  if (vol && masterTop() - fV.y0 < fTimeline->area().height()) fTimeline->invalidate(SkRect::MakeXYWH(0, masterTop() - fV.y0 + kAddH, fTimeline->bounds().width(), fV.masterH - kAddH));  // the Master lane follows the fader
   if (phase == 2) { fSong->endGesture(); refreshButtons(); pushAuto(); }
 }
 

@@ -2007,7 +2007,7 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   s->grow(1);
   fScroll = nullptr;
   View* all = s->add<View>();
-  all->row().alignItems(0).gap(4).padding(6, 4);
+  all->row().alignItems(0).gap(4).padding(0, 0);
   YGNodeStyleSetPositionType(all->node(), YGPositionTypeAbsolute);
   fFront = all->add<View>();
   fFront->setHidden(true);

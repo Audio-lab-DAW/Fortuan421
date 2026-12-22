@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "arrange/frame_bars.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
 #include "devices/dev_mods.h"
@@ -23,6 +24,7 @@
 #include "devices/pic_controls.h"
 #include "song/knobs.h"
 #include "song/vector_map.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -348,12 +350,107 @@ void testPictureControls(const std::string& out) {
 }
 }  // namespace
 
+// the devices panel and the transport bar float over the foot of the arrangement (arrange/float_glass.h)
+void testFloating(const std::string& out) {
+  std::string tr;
+  for (int i = 0; i < 14; ++i) {
+    const std::string n = std::to_string(i);
+    tr += std::string(i ? "," : "") + R"({"id":"t)" + n + R"(","name":"T)" + n + R"(","kind":"inst","color":")" + (i % 2 ? "#ff5a5a" : "#3ecf8e") +
+          R"(","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"fx":[{"id":"c)" + n + R"(","type":"comp","on":true,"p":{}}],"clips":[{"id":"k)" + n +
+          R"(","start":0,"len":600,"notes":[]}]})";
+  }
+  seed(R"({"bpm":120,"master":0,"tracks":[)" + tr + "]}", out + "/float.421");
+  App a(out, out + "/float.421", 1900);
+  auto* D = a.dock();
+  auto* A = a.app->arrangement();
+  auto& W = a.app->ui();
+  A->selectTrack(1);
+  a.settle(1);
+  const SkRect panel = D->areaRect(), bar = A->transportRow()->children()[0]->winRect(), map = A->mapPanel()->winRect();
+  auto in = [&](SkPoint p, const ui::View* v) { for (const ui::View* k = W.viewAt(p); k; k = k->parent()) if (k == v) return true; return false; };
+  check(std::fabs(A->timeline()->winArea().bottom() - map.top()) < 1, "the tracks go on behind the devices and the transport bar, down to the Map");
+  check(A->timeline()->winRect().bottom() <= panel.top(), "scrolling counts only what is in the clear");
+  check(in({900, panel.top() - 12}, A->timeline()), "left of the Devices button there is the arrangement, no bar");
+  check(in({900, (panel.bottom() + bar.top()) / 2}, A->timeline()) && in({3, panel.centerY()}, A->headers()), "and beside the panels");
+  check(in({900, panel.centerY()}, D) && in({900, bar.centerY()}, A->transportRow()), "the panels take their own clicks");
+  a.click({900, panel.top() - 12});
+  check(A->selTrack >= 0 && A->selTrack != 1, "a click beside the button lands on the track there");
+  A->selectTrack(1);
+  a.settle(1);
+  for (auto* p : D->chain()->panels()) {
+    const SkRect r = p->winRect();
+    check(r.top() - panel.top() <= 1.5f && panel.bottom() - r.bottom() <= 1.5f, "a device fills the panel from top to bottom");
+  }
+  auto px = [&](float x, float y) { SkPixmap pm; a.surf->peekPixels(&pm); return pm.getColor((int)x, (int)y); };
+  auto off = [](SkColor p, SkColor q) { return std::abs((int)SkColorGetR(p) - (int)SkColorGetR(q)) + std::abs((int)SkColorGetG(p) - (int)SkColorGetG(q)) + std::abs((int)SkColorGetB(p) - (int)SkColorGetB(q)); };
+  const float fx = panel.right() - 90, fy = panel.centerY();
+  const SkColor before = px(fx, fy);
+  a.png("float.png");
+  A->scrollBy(0, 74);  // a red row stands where a green one was
+  a.settle(1);
+  check(off(before, px(fx, fy)) > 12, "the arrangement shows through the glass and follows a scroll");
+  const int pics = A->foot()->pictures;
+  a.settle(1);
+  const long idle = a.frames;
+  a.settle(1);
+  check(a.frames == idle && A->foot()->pictures == pics, "standing still it draws nothing");
+  // a change under the panel paints nothing at once, the glass follows
+  const SkRect spot = SkRect::MakeXYWH(700, A->timeline()->bounds().height() + 80, 60, 40);
+  A->timeline()->invalidate(spot);
+  a.frame();
+  a.frame();
+  A->timeline()->invalidate(spot);
+  const uint64_t drawn = W.stats().framesDrawn;
+  a.frame();
+  check(W.stats().framesDrawn == drawn, "a change behind the panel does not paint the devices again");
+  a.settle(1);
+  check(A->foot()->pictures == pics + 2, "it goes into the next picture");
+  // parts of a picture equal the whole one
+  SkBitmap part;
+  part.allocPixels(a.surf->imageInfo());
+  a.surf->readPixels(part, 0, 0);
+  W.invalidateAll();
+  a.settle(0.2);
+  SkBitmap whole;
+  whole.allocPixels(a.surf->imageInfo());
+  a.surf->readPixels(whole, 0, 0);
+  int bad = 0;
+  SkIRect where = SkIRect::MakeEmpty();
+  for (int y = 0; y < part.height(); ++y) for (int x = 0; x < part.width(); ++x) if (off(part.getColor(x, y), whole.getColor(x, y)) > 6) { ++bad; where.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
+  check(bad < 40, "drawn in parts it looks as drawn at once, " + std::to_string(bad) + " pixels differ, from " + std::to_string(where.left()) + ", " + std::to_string(where.top()) + " (" + std::to_string(where.width()) + " x " + std::to_string(where.height()) + ")");
+  // the devices put away: the transport bar floats alone; the Map gone: it floats over the tracks at the window's foot
+  a.app->showDevices(false);
+  A->showMap(false);
+  a.settle(0.5);
+  check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 1, "without the Map the tracks reach the window's foot behind the transport bar");
+  a.png("float-bar.png");
+  a.app->showDevices(true);
+  D->openBrowser(false);
+  a.settle(0.5);
+  a.png("float-browser.png");
+  D->closeBrowser();
+  a.app->frame().prefs.set("performance.lightest", frame::Json(true));
+  a.settle(1);
+  const int was = A->foot()->pictures;
+  A->scrollBy(0, -74);
+  a.settle(1);
+  check(A->foot()->pictures == was, "the lightest look has plain panels");
+  a.app->frame().prefs.reset("performance.lightest");
+  // Settings > Layout with the devices over the tracks: a row of its own as before, nothing goes on behind it
+  a.app->frame().prefs.set("layout.order", frame::Json(std::string("fx,arr,tr,map")));
+  a.settle(0.5);
+  if (D->winRect().top() < A->timeline()->winRect().top()) check(W.floating.rects.size() == 1, "devices above the tracks do not float");
+  a.png("float-top.png");
+  a.app->frame().prefs.reset("layout.order");
+}
+
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
-  bool pictures = false;
+  bool pictures = false, floating = false;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[++i];
     else if (std::string(argv[i]) == "--pictures") pictures = true;  // only the controls on the pictures
+    else if (std::string(argv[i]) == "--float") floating = true;  // only the floating panels
     else if (std::string(argv[i]) == "--engine") gEngine = std::atof(argv[++i]);
   }
 #ifdef FN_EXTRAS_ENGINE
@@ -372,6 +469,11 @@ int main(int argc, char** argv) {
   }
   if (pictures) {
     testPictureControls(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
+  if (floating || gEngine <= 0) testFloating(out);
+  if (floating) {
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }

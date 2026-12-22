@@ -19,7 +19,9 @@
 #include "bench/b1.h"
 #include "ease/ease.h"
 #include "pianoroll/piano_roll.h"
+#include "arrange/float_glass.h"
 #include "clipfx/dock.h"
+#include "yoga/Yoga.h"
 #include "clipfx/install.h"
 #include "devices/catalog.h"
 #include "files/audio.h"
@@ -293,7 +295,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fArr->engine().onNote = [this] { fArr->animate(); };  // a key played while the song stands: the pictures look at once
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
-  fArr->devicesHeight = [this] { const float h = fDevices ? fDevices->frame().height() : 0; return h > 40 ? h : 262.f; };
+  fArr->devicesHeight = [this] { const float h = fDevices ? fDevices->frame().height() : 0; return h > 40 ? h : 242.f; };
   fArr->onEditTrack = [this](int) { showDevices(true); fDevices->showClip(false); };  // task WLP2: the header's e button
   fArr->onSelTrack = [this](int t) {
     if (fCtl) fCtl->hub().appChangedSoon();
@@ -312,6 +314,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   // task WLP: the web app's transport bar and Map go under the devices dock (the screen made them)
   if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); fArrBottom->fit(2); }
+  // the devices and the transport bar float over the arrangement, which goes on behind them
+  YGNodeStyleSetMargin(fDevices->node(), YGEdgeHorizontal, 10);
+  fArr->foot()->floats(fDevices, [this](auto& panels, auto& extras) { fDevices->floatPanels(panels, extras); });
+  fUi.onLaidOut = [this] { fArr->placeFloats(); };
   fArr->onSamples = [this] {
     if (fDevices->hidden() && fArr->song()) { fDevicesOn = true; showArrangement(true); }
     fDevices->openDrawer(fDevices->drawerOpen() == "Samples" ? "" : "Samples");
