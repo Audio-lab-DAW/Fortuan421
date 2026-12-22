@@ -326,6 +326,11 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
   `buttonRect`, `volRect`, `panRect`, `iconRect`, `meterRect` and `foldRect` follow it, so clicks and drags use the same code.
 - Settings, Layout has two rows for it: `hdr.window` closes Settings and opens the window, `hdr.reset` puts every track back to the starting
   layout (`ArrangeScreen::hdrReset`; a track's own moves and the Custom layout stay).
+- In the starting look a track too low for its three lines uses `ArrHeaders::thin(track)` (22 Dec 2026): one line (24 to 31 points) with
+  name, volume, Mute, Solo, record; two lines (from 32) also with pan, input monitor, devices and lanes; from 46 also the picture. Read and
+  Write need a tall track. What Controls hides stays hidden, and a deep group indent drops the least used part first. `buttonRect`,
+  `volRect`, `panRect`, `iconRect` and `nameRect` follow it, `paintThin` draws it with `drawHdrPart`. A layout of one's own or a Compact
+  layout wins.
 - A track shows the rows that fit. Under 69 points it uses the small set, and the Compact layout if there is one.
 - Shared layouts are the setting `arrange.hdr.layout`. The four switches `arrange.hdr.*` follow the normal one. A right-click on Controls
   opens these switches.
