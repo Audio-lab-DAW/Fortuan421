@@ -21,7 +21,11 @@ $new = "$($m.version) $($m.build)"
 "installed: $old   published: $new"
 if ($old -eq $new) { 'nothing newer is published'; exit 1 }
 $p = Start-Process $exe -PassThru
-Start-Sleep 15; Shot '1-found'
+$t0 = Get-Date
+for ($i = 1; $i -le 9; $i++) { Start-Sleep -Milliseconds 700; Shot "0-start$i-$([int]((Get-Date) - $t0).TotalMilliseconds)" }
+while (((Get-Date) - $t0).TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }
+Shot '1-found'
+Get-Content "$env:APPDATA\Fortuan Native\settings.json" -Raw -ErrorAction SilentlyContinue
 $set = "$env:APPDATA\Fortuan Native"
 $p.Refresh(); "window: $($p.MainWindowHandle) '$($p.MainWindowTitle)' responding $($p.Responding)"
 function Files { Get-ChildItem $set -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object { "  $($_.FullName.Substring($set.Length)) $($_.Length)" } }
