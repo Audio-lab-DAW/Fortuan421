@@ -192,6 +192,8 @@ float ArrangeScreen::timelineWidth() const { return std::max(1.f, fTimeline->fra
 
 void ArrangeScreen::updateRows() {
   fV.masterH = kAddH + std::clamp(std::round(fV.rowH * fV.scale * 0.5f * fMasterScale), 64.f, 260.f);
+  std::vector<float> was;
+  for (size_t i = 0; i < fRowY.size(); ++i) was.push_back(i + 1 < fRowY.size() ? fRowY[i] + shiftOf((int)i) : masterTop());
   fRowY.clear();
   fTrackIndex.clear();
   float y = 0;
@@ -205,6 +207,14 @@ void ArrangeScreen::updateRows() {
   fRowY.push_back(y);
   const size_t n = fSong ? fSong->tracks.size() : 0;
   if (fMeters.size() != n) fMeters.assign(n, {});  // a height drag keeps the levels
+  if (fHeaders) fHeaders->rowsLaid(was);
+}
+
+float ArrangeScreen::rowEndShown(int i) const {
+  if (!laneSlide) return fRowY[i + 1];
+  size_t n = (size_t)i + 1;
+  while (n < fSong->tracks.size() && fSong->tracks[n].hidden) ++n;
+  return fRowY[i + 1] + (n < fSong->tracks.size() ? shiftOf((int)n) : masterShift);
 }
 
 bool ArrangeScreen::open(const std::string& path, std::string& err, const std::function<void(song::Song&)>& before) {
@@ -589,6 +599,7 @@ void ArrangeScreen::viewChanged() {
   fV.x0 = std::clamp(fV.x0, fSong ? dock()->minBeat() : 0.0, (fSong ? fSong->endBeat : 64) + kPastEnd);
   fV.y0 = std::clamp(fV.y0, fSong ? -dock()->topRoom() : 0.f, maxY);
   if (fSong && fSong->liveOn) clampLive();
+  fHeaders->viewMoved();
   if (const bool on = fV.x0 < -1e-6; on != fDockOn) { fDockOn = on; fDockBtn->setOn(on); }
   fTimeline->invalidate();
   fRuler->invalidate();
@@ -1335,32 +1346,39 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   SkRect clip = c->getLocalClipBounds();
   const double b0 = beatAt(std::max(0.f, clip.left())), b1 = beatAt(clip.right());
   // rows
+  auto rowBack = [&](int i, float y) {
+    const float h = fS->rowHeight(i);
+    // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
+    if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : shaded(pageC(0xff17191c)), 0.07f)));
+    else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(!th.lk ? shaded(pageC(0xff1e2023)) : i == fS->selTrack && !fS->masterSelected() ? th.lkSel : th.lkLane));
+    if (!th.lk && i == fS->selTrack && !fS->masterSelected()) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
+  };
   if (S)
     for (size_t i = 0; i < S->tracks.size(); ++i) {
-      float y = fS->fRowY[i] - v.y0 + fS->shiftOf((int)i), h = fS->rowHeight((int)i);
-      if (S->tracks[i].hidden || fS->isHeld((int)i) || y > clip.bottom() || y + h < clip.top()) continue;
-      // task WLP2: the web's lanes: track rows a little lighter than the page, group rows tinted with the group colour
-      if (S->tracks[i].bus) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(mix(S->tracks[i].color, th.lk ? shade(th.lkLane, -0.08f) : shaded(pageC(0xff17191c)), 0.07f)));
-      else c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(!th.lk ? shaded(pageC(0xff1e2023)) : (int)i == fS->selTrack && !fS->masterSelected() ? th.lkSel : th.lkLane));
-      if (!th.lk && (int)i == fS->selTrack && !fS->masterSelected()) c->drawRect(SkRect::MakeXYWH(clip.left(), y, clip.width(), h), fillP(withAlpha(th.accent, 0.04f)));
+      const float y = fS->fRowY[i] - v.y0 + fS->shiftOf((int)i);
+      if (S->tracks[i].hidden || fS->isHeld((int)i) || y > clip.bottom() || y + fS->rowHeight((int)i) < clip.top()) continue;
+      rowBack((int)i, y);
     }
-  // loop range
-  // the loop: its bars keep their light with a breath of the accent, the rest of the song is a little darker
   bool lOn = false; double lA = 0, lB = 0;
-  if (S && fS->loopNow(lOn, lA, lB) && lOn && lB > lA) {
-    const float la = xOf(lA), lb = xOf(lB);
-    const SkPaint away = fillP(withAlpha(SK_ColorBLACK, th.light ? 0.08f : 0.24f));
-    if (la > clip.left()) c->drawRect(SkRect::MakeLTRB(clip.left(), clip.top(), std::min(la, clip.right()), clip.bottom()), away);
-    if (lb < clip.right()) c->drawRect(SkRect::MakeLTRB(std::max(lb, clip.left()), clip.top(), clip.right(), clip.bottom()), away);
-    c->drawRect(SkRect::MakeLTRB(la, clip.top(), lb, clip.bottom()), fillP(withAlpha(th.accent, 0.07f)));
-  }
-  // the part playback jumps over (task RST-A)
-  if (S && !S->liveOn && S->skipB > S->skipA) {
-    const float sa = xOf(S->skipA), sb = xOf(S->skipB);
-    c->drawRect(SkRect::MakeLTRB(sa, clip.top(), sb, clip.bottom()), fillP(pageC(SkColorSetARGB(28, 217, 83, 79))));
-    for (float e : {sa, sb - 1}) c->drawRect(SkRect::MakeXYWH(e, clip.top(), 1, clip.height()), fillP(pageC(SkColorSetARGB(115, 217, 83, 79))));
-  }
-  dock.paintGrid(c, x);  // the song's grid and what lies outside the song
+  if (S) fS->loopNow(lOn, lA, lB);
+  auto overRows = [&](const SkRect& clip) {
+    // the loop: its bars keep their light with a breath of the accent, the rest of the song is a little darker
+    if (S && lOn && lB > lA) {
+      const float la = xOf(lA), lb = xOf(lB);
+      const SkPaint away = fillP(withAlpha(SK_ColorBLACK, th.light ? 0.08f : 0.24f));
+      if (la > clip.left()) c->drawRect(SkRect::MakeLTRB(clip.left(), clip.top(), std::min(la, clip.right()), clip.bottom()), away);
+      if (lb < clip.right()) c->drawRect(SkRect::MakeLTRB(std::max(lb, clip.left()), clip.top(), clip.right(), clip.bottom()), away);
+      c->drawRect(SkRect::MakeLTRB(la, clip.top(), lb, clip.bottom()), fillP(withAlpha(th.accent, 0.07f)));
+    }
+    // the part playback jumps over (task RST-A)
+    if (S && !S->liveOn && S->skipB > S->skipA) {
+      const float sa = xOf(S->skipA), sb = xOf(S->skipB);
+      c->drawRect(SkRect::MakeLTRB(sa, clip.top(), sb, clip.bottom()), fillP(pageC(SkColorSetARGB(28, 217, 83, 79))));
+      for (float e : {sa, sb - 1}) c->drawRect(SkRect::MakeXYWH(e, clip.top(), 1, clip.height()), fillP(pageC(SkColorSetARGB(115, 217, 83, 79))));
+    }
+    dock.paintGrid(c, x);  // the song's grid and what lies outside the song
+  };
+  overRows(clip);
   if (!S) {
     textAt(c, x, "Open a song: File > Open, drop a .421 here, or Cmd/Ctrl+O", 24, 40, 14, th.lk ? th.lkRulerTxt : th.mut);
     return;
@@ -1379,9 +1397,13 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     float y = fS->fRowY[i] - v.y0, h = fS->rowHeight((int)i);
     if (fS->isHeld((int)i) || fS->shiftOf((int)i) != 0) {  // rows in the hand or on their way cover what they pass over
       const SkRect row = SkRect::MakeLTRB(clip.left(), y, clip.right(), fS->fRowY[i + 1] - v.y0);
+      if (row.top() > clip.bottom() || fS->rowEndShown((int)i) - v.y0 - fS->shiftOf((int)i) < clip.top()) continue;
       if (fS->isHeld((int)i)) c->drawRect(row, fillP(mix(t.color, pageC(0xff24272b), t.bus ? 0.12f : 0.05f)));
-      else c->drawRect(row, fillP(t.bus ? mix(t.color, pageC(0xff17191c), 0.07f) : pageC(0xff1e2023)));
-      { SkAutoCanvasRestore r(c, true); c->clipRect(row); dock.paintGrid(c, x); }
+      else {  // the page under its lanes, then the row, as it looks at rest
+        c->drawRect(row, fillP(th.lk ? th.lkPage : th.bg));
+        rowBack((int)i, y);
+      }
+      { SkAutoCanvasRestore r(c, true); c->clipRect(row); overRows(row); }
     }
     if (t.group && !(y > clip.bottom() || y + h < clip.top())) {
       // task WLP2: a group's row shows every track inside it as thin bars in that track's colour (the web's group lane)
@@ -1408,12 +1430,17 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
         drawClip(c, x, (int)i, (int)j, y, h);
       }
     }
+    auto leaving = fS->lanesLeaving.find(t.id);  // just closed: they show until the rows below cover them
+    const bool gone = leaving != fS->lanesLeaving.end();
+    if (gone) S->tracks[i].lanes.swap(leaving->second);
+    if (fS->laneSlide && !t.lanes.empty()) c->clipRect(SkRect::MakeLTRB(clip.left(), y + h, clip.right(), std::max(y + h, fS->rowEndShown((int)i) - v.y0 - fS->shiftOf((int)i))));
     for (size_t l = 0; l < t.lanes.size(); ++l) {
       float ly = fS->laneTop((int)i, (int)l) - v.y0;
       if (ly > clip.bottom() || ly + v.laneH < clip.top()) continue;
       if (t.lanes[l].take >= 0) drawTakeLane(c, x, (int)i, (int)l, ly, v.laneH);
       else fHand->draw(c, x, (int)i, (int)l, ly, v.laneH, b0, b1);
     }
+    if (gone) S->tracks[i].lanes.swap(leaving->second);
   }
   if (S->liveOn) paintLiveEnd(c, x); else dock.paint(c, x);
   // the Master lane, under the add-track row
@@ -1430,7 +1457,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   // row lines
   SkPaint rl = lineP(th.lk ? th.lkSep : withAlpha(th.line, 0.7f));
   for (size_t i = 1; i <= S->tracks.size(); ++i) {
-    float y = std::floor(fS->fRowY[i] - v.y0 + fS->shiftOf((int)i - 1)) + 0.5f;
+    float y = std::floor((fS->laneSlide ? fS->rowEndShown((int)i - 1) : fS->fRowY[i] + fS->shiftOf((int)i - 1)) - v.y0) + 0.5f;
     if (fS->heldRow >= 0 && !fS->isHeld((int)i - 1)) {  // not across the rows in the hand
       const float off = fS->shiftOf(fS->heldRow) - v.y0;
       if (y > fS->fRowY[fS->heldRow] + off && y < fS->fRowY[fS->heldRow + fS->heldRows] + off) continue;
@@ -1487,12 +1514,13 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     if (S->tracks[i].hidden) continue;
     for (size_t l = 0; l < S->tracks[i].lanes.size(); ++l) {
-      const float ly = fS->laneTop((int)i, (int)l) - fS->fV.y0;
+      const float ly = fS->laneTop((int)i, (int)l) - fS->fV.y0 + fS->shiftOf((int)i);
       if (ly > area().height() || ly + fS->fV.laneH < 0) continue;
       auto it = fS->liveValues.find(S->tracks[i].id + "|" + S->tracks[i].lanes[l].key);
       if (it == fS->liveValues.end()) continue;
-      float top = fS->laneTop((int)i, (int)l) - fS->fV.y0;
-      c->drawCircle(px, LaneHand::yOf(it->second, top, fS->fV.laneH, S->tracks[i].lanes[l].param), 3, fillP(x.th.ink));
+      const float cy = LaneHand::yOf(it->second, ly, fS->fV.laneH, S->tracks[i].lanes[l].param);
+      if (fS->laneSlide && cy + 3 > fS->rowEndShown((int)i) - fS->fV.y0) continue;  // not uncovered yet
+      c->drawCircle(px, cy, 3, fillP(x.th.ink));
     }
   }
 }
@@ -1578,7 +1606,9 @@ ArrHeaders::Thin ArrHeaders::thin(int t) const {
     const float fader = vol ? 34 : 0, panW = 34;
     if (show[ArrangeScreen::HdrButtons]) {
       const float left = fader + (pan ? panW + gap : 0);
-      put(T.btn[6], bw, left);
+      // the lanes button is wider, for its arrow, where everything still fits
+      const float all = left + 2 * (bw + gap) + (tr.kind == "audio" ? bw + gap : 0);
+      put(T.btn[6], x - l - all >= 7 ? bw + 7 : bw, left);
       const bool mon = tr.kind == "audio" && fS->monitorOf && fS->monitorOf(t) >= 0;
       put(T.btn[3], bw, left + (mon ? bw + gap : 0));
       if (mon) put(T.btn[7], bw, left);
@@ -1598,7 +1628,7 @@ SkRect ArrHeaders::buttonRect(int t, int which) const {
   float w = bounds().width(), cx = contentX(t);
   if (which <= 2) return SkRect::MakeXYWH(w - 70 + which * 17, y + 5, 14, 15);
   if (which == 7) return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrButtons] ? w - 36 : kHdrAway, y + 47, 14, 15);  // under the record button
-  static const float bx[4] = {1, 17, 35, 53}, bw[4] = {13, 14, 14, 32};
+  static const float bx[4] = {1, 17, 35, 53}, bw[4] = {13, 14, 14, 34};
   if (!fS->hdrShow[ArrangeScreen::HdrButtons]) cx = kHdrAway;
   return SkRect::MakeXYWH(cx + bx[which - 3], y + 47, bw[which - 3], 15);
 }

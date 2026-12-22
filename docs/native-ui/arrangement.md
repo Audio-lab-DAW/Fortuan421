@@ -70,6 +70,11 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - The buttons' right-click menus (`arrange/auto_menus.cpp`): `lanesMenuItems` (a track's pencil and lanes buttons), `autoMenuItems` (Record
   automation, top bar). Write / Touch / Latch is `autoMode`; the button turns recording on and off. Clip write puts volume and pan
   moves into the playing clip's envelopes. `Track::read` off: the track's lanes and envelopes are kept, not played.
+- Lanes open and close with a slide of 0.18 s (`ArrHeaders::rowsLaid`, `track_drag.cpp`, the same glide as folding a group): the
+  layout is new at once, only `rowShift` and `masterShift` are drawn behind it; closed lanes stay in `lanesLeaving` until they are
+  covered. It starts by itself whenever lanes appear at or go from the end of a track's list (button, Lanes for all, undo). The
+  arrow of the lanes button (`laneArrow`, `drawArrow`) points right when closed and down when open, in all three header looks.
+  A move starts with the first frame that shows it (`Glide::t0` < 0), because `now()` is the time of the last frame drawn.
 - No lanes open: the automation is drawn as hairlines over the clips (`LaneHand::drawFolded`), not on the clip under the pointer.
 - Clip envelopes sound: `Song::sceneFrom` writes them as `[[beat, value, bend], ...]` on instrument and audio clips, the
   form `engine/mix/clip_env.h` reads (before, no clip's envelope was heard). `knobs_test --engine` listens to them.
