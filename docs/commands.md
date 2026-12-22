@@ -239,6 +239,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Duplicate the section at the playhead |  | `arr.secDup` |
 | Mute the selected track |  | `track.mute` |
 | Solo the selected track |  | `track.solo` |
+| Clear every solo |  | `track.clearSolos` |
 | Group the selected tracks | Cmd/Ctrl+G | `track.group` |
 | Ungroup | Cmd/Ctrl+Shift+G | `track.ungroup` |
 | Colour the tracks with the theme's colours |  | `track.lookColors` |
@@ -288,6 +289,30 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Select all clips | Cmd/Ctrl+A (arrangement) | `edit.selectAll` |
 | Scissors tool on / off |  | `tool.scissors` |
 | Back to automation (every lane that is off plays again) |  | `auto.back` |
+
+## Insert
+
+| Command | Key | Id |
+|---|---|---|
+| Add a VST3 plug-in… |  | `plugins.add` |
+| Add a Cortex track (the physical instrument) |  | `inst.cortex.add` |
+| Add Synapse to the selected track |  | `fx.snps.add` |
+| New audio track | Cmd/Ctrl+Shift+A | `track.newAudio` |
+| New instrument track | Cmd/Ctrl+Shift+I | `track.newInstrument` |
+| New step sequencer clip |  | `clip.newSteps` |
+| Add a Filament track (the physical instrument) |  | `inst.fila.add` |
+| Add a Lattice track (the physical instrument) |  | `inst.latt.add` |
+| Add a Monolith track (the physical instrument) |  | `inst.mlth.add` |
+| Add a Quasar track (the black hole instrument) |  | `inst.quasar.add` |
+| Add a Resonant Matter track (the physical instrument) |  | `inst.rmat.add` |
+| Add a Topograph track (the physical instrument) |  | `inst.topo.add` |
+| Add a Proxima Centauri track (the alien spaceship synth) |  | `inst.acen.add` |
+| Add Black Hole to the selected track |  | `fx.blackHole.add` |
+| Add Filament to the selected track |  | `fx.fila.add` |
+| Add Lattice to the selected track |  | `fx.latt.add` |
+| Add Prism to the selected track |  | `fx.prism.add` |
+| Proxima Centauri: play the test note for a second |  | `inst.acen.preview` |
+| Add a device from a file |  | `device.import` |
 
 ## Transport
 
@@ -348,29 +373,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Bounce in place… |  | `clip.bounce` |
 | Consolidate… |  | `clip.consolidate` |
 | Slice to drum pads |  | `clip.toDrumPads` |
-
-## Insert
-
-| Command | Key | Id |
-|---|---|---|
-| Add a Cortex track (the physical instrument) |  | `inst.cortex.add` |
-| Add Synapse to the selected track |  | `fx.snps.add` |
-| New audio track | Cmd/Ctrl+Shift+A | `track.newAudio` |
-| New instrument track | Cmd/Ctrl+Shift+I | `track.newInstrument` |
-| New step sequencer clip |  | `clip.newSteps` |
-| Add a Filament track (the physical instrument) |  | `inst.fila.add` |
-| Add a Lattice track (the physical instrument) |  | `inst.latt.add` |
-| Add a Monolith track (the physical instrument) |  | `inst.mlth.add` |
-| Add a Quasar track (the black hole instrument) |  | `inst.quasar.add` |
-| Add a Resonant Matter track (the physical instrument) |  | `inst.rmat.add` |
-| Add a Topograph track (the physical instrument) |  | `inst.topo.add` |
-| Add a Proxima Centauri track (the alien spaceship synth) |  | `inst.acen.add` |
-| Add Black Hole to the selected track |  | `fx.blackHole.add` |
-| Add Filament to the selected track |  | `fx.fila.add` |
-| Add Lattice to the selected track |  | `fx.latt.add` |
-| Add Prism to the selected track |  | `fx.prism.add` |
-| Proxima Centauri: play the test note for a second |  | `inst.acen.preview` |
-| Add a device from a file |  | `device.import` |
 
 ## Mixer
 
@@ -455,6 +457,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Quantize window… | Shift+Q (note editor) | `note.quantizeWindow` |
 | Duplicate the notes | Cmd/Ctrl+B (note editor) | `note.duplicate` |
 | Mute the selected notes | M (note editor) | `note.mute` |
+| Fold: only the rows that hold notes |  | `note.fold` |
 | Select tool | E / 1 (note editor) | `note.tool1` |
 | Draw tool | P / 2 (note editor) | `note.tool2` |
 | Paint tool | B / 3 (note editor) | `note.tool3` |
@@ -466,4 +469,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
 
-381 commands.
+385 commands.

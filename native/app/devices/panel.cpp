@@ -1031,6 +1031,7 @@ void DevicePanel::build() {
   pb->tip = "Presets: click, then the arrow keys play them live (scroll to step, right-click for the list)";
   pb->width(132).shrink(0);  // the same size for every preset (Ilja, 22 Dec 2026); a longer name ends in dots, the wheel shows it whole
   pb->label()->shrink(1);
+  pb->label()->scrolls = 4;  // a name: the layout check lets it end in dots
   fPresetLabel = pb->label();
   pb->onClick = [this, pb] {
     pb->focus();  // after the wheel closes the arrow keys open it again
