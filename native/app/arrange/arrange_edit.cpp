@@ -1652,7 +1652,7 @@ void ArrHeaders::paintThin(SkCanvas* c, const Ctx& x, int i, Lit& lit) {
     SkRect r = T.vol;
     if (r.width() >= 64) {  // the number in front of its slider
       textAt(c, x, volText(s.vol), r.left() + 1, r.centerY() + 3.4f, 9.5f, pageC(0xffb9bdc6), true);
-      r.fLeft += 28;
+      r.fLeft += std::ceil(textW(x, "-00.0", 9.5f, true)) + 5;  // the same start on every row, clear of the longest number
     }
     drawHdrPart(c, x, HpVol, r, s, 0, true, &lit);
   }

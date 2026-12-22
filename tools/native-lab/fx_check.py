@@ -394,10 +394,14 @@ for tag, ex in (("classic", dict(_sq='classic')), ("hifi", dict(_sq='clean')), (
     # check does not flip with the machine's load (task NB FX run 46; still about 7 % of one core at the slowest)
     good = all(math.isfinite(v) for v in L + R) and rms(L) > 1e-3 and -12 < lv < 12 and pk < 3.0 and clicks(L, mixL) < 4 and info["timesRealTime"] > AL_RT * .5
     check("reverb_%s_works (level dB vs dry)" % tag, good, lv)
-Rc, _, _ = render([track("a", "imp.wav", [{"type": "reverb", "p": RV(mix=100, predelay=0, lowcut=20, _sq='classic')}])], 3 * SR)
-Rh, _, _ = render([track("a", "imp.wav", [{"type": "reverb", "p": RV(mix=100, predelay=0, lowcut=20, _sq='clean')}])], 3 * SR)
+# The plain tail is new random noise in every render. A 1 kHz burst (imp.wav) hears one narrow band of it, whose level moves by
+# 2 dB and more from render to render (red on GitHub now and then); one click hears every band and gives 0.8 dB +- 0.05.
+wav_write(os.path.join(OUT, 'click.wav'), [0.8 if i == 100 else 0.0 for i in range(2 * SR)])
+Rc, _, _ = render([track("a", "click.wav", [{"type": "reverb", "p": RV(mix=100, predelay=0, lowcut=20, _sq='classic')}])], 3 * SR)
+Rh, _, _ = render([track("a", "click.wav", [{"type": "reverb", "p": RV(mix=100, predelay=0, lowcut=20, _sq='clean')}])], 3 * SR)
+tl = db(rms(Rh, SR // 10, 2 * SR)) - db(rms(Rc, SR // 10, 2 * SR))   # the click itself is over long before 0.1 s
+check("reverb_hifi_tail_has_the_plain_tails_level (dB, 0.1-2 s)", abs(tl) < 1.5, tl)
 wt = lambda x: [x[i] - 0.5 * (imp[i] if i < len(imp) else 0.0) for i in range(len(x))]
-check("reverb_hifi_tail_has_the_plain_tails_level (dB, 0.1-2 s)", abs(db(rms(wt(Rh), SR // 10, 2 * SR)) - db(rms(wt(Rc), SR // 10, 2 * SR))) < 1.5, db(rms(wt(Rh), SR // 10, 2 * SR)) - db(rms(wt(Rc), SR // 10, 2 * SR)))
 first = lambda x, th: next((i for i in range(len(x)) if abs(x[i]) > th), -1)
 Rs, _, _ = render([track("a", "imp.wav", [{"type": "reverb", "p": RV(mix=100, predelay=0, lowcut=20, psync='1/8', _sq='clean')}])], 3 * SR, bpm=120)
 ws = wt(Rs); on = first(ws[int(.02 * SR):], 0.02) + int(.02 * SR)

@@ -487,6 +487,20 @@ int main(int argc, char** argv) {
       shot("thin-lanes", SkRect::MakeWH(420, 640));
       click(in(hd, mid(hd->buttonRect(midi, 6))));
     }
+    {  // the longest numbers beside their sliders, for the picture
+      size(40);
+      int t = -1;
+      for (int i = 0; i < (int)S->tracks.size() && t < 0; ++i)
+        if (!S->tracks[i].hidden && !A->hdrGrid(i) && there(hd->volRect(i)) && hd->volRect(i).width() >= 64) t = i;
+      check(t >= 0, "a thin track with its volume number");
+      if (t >= 0) {
+        S->setTrackNum(t, "vol", std::pow(10, -14.1 / 20));
+        if (t + 1 < (int)S->tracks.size()) S->setTrackNum(t + 1, "vol", std::pow(10, -28.8 / 20));
+        A->edited(false);
+        settle(0.2);
+        shot("thin-long-number", SkRect::MakeWH(420, 640));
+      }
+    }
     A->setHdr(ArrangeScreen::HdrVolume, false);
     A->setHdr(ArrangeScreen::HdrButtons, false);
     settle();

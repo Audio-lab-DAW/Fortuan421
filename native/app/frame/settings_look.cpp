@@ -88,79 +88,6 @@ class LookPreview : public View {
   std::string describe() const override { return "Look preview"; }
 };
 
-// ---- one channel and the Master, with the parts the rows below switch on and off
-
-class MixerPreview : public View {
- public:
-  explicit MixerPreview(Prefs& p) : fP(p) {
-    height(150);
-    fObs = p.observe([this](const std::string& id) { if (id.rfind("mixer.", 0) == 0) invalidate(); });
-  }
-  ~MixerPreview() override { fP.unobserve(fObs); }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    const Theme& t = x.th;
-    const SkRect b = bounds();
-    box(c, 0, 0, b.width(), b.height(), t.bg, t.radiusL);
-    const bool compact = fP.flag("mixer.compact");
-    const float wide = (compact ? 64.f : (float)fP.number("mixer.stripPx")) * 0.8f, master = (float)fP.number("mixer.masterPx") * 0.8f;
-    static const SkColor cols[4] = {0xff4f8dff, 0xffff9d3c, 0xff35c48d, 0xffc56bff};
-    c->save();
-    c->clipRect(b);
-    float at = 8;
-    for (int i = 0; at + wide < b.width() - master - 14; ++i, at += wide + 4) strip(c, t, at, wide, cols[i % 4], i, false);
-    strip(c, t, b.width() - master - 8, master, t.accent, 0, true);
-    c->restore();
-  }
-  std::string describe() const override { return "Mixer preview"; }
-
- private:
-  void strip(SkCanvas* c, const Theme& t, float x, float w, SkColor col, int i, bool master) const {
-    const float top = 8, bottom = bounds().height() - 8;
-    const SkColor btn = mix(t.btnTop, t.btnBot, 0.6f);
-    box(c, x, top, w, bottom - top, t.strip, 3);
-    box(c, x, top, w, 3, col, 1.5f);
-    float y = top + 7, l = x + 5, in = w - 10;
-    if (!master && fP.flag("mixer.channelNumber")) { box(c, l, y, 6, 5, t.mut, 1); box(c, l + 9, y, std::max(4.f, in - 16), 5, t.ink, 2); }
-    else box(c, l, y, in * 0.7f, 5, t.ink, 2);
-    y += 10;
-    if (master && fP.flag("mixer.masterLoudness")) { box(c, l, y, in, 13, t.display, 2); box(c, l + 3, y + 4, in * 0.4f, 5, t.unit, 1); y += 17; }
-    if (!master && fP.flag("mixer.showFx")) { box(c, l, y, in, 6, btn, 1.5f); box(c, l, y + 8, in, 6, btn, 1.5f); y += 17; }
-    if (!master && fP.flag("mixer.showSends")) { box(c, l, y, in, 3, t.line); box(c, l, y, in * (0.35f + 0.12f * (i % 4)), 3, t.accent); y += 7; }
-    if (!master && fP.flag("mixer.showOut")) { box(c, l, y, in, 6, t.display, 1.5f); y += 9; }
-    const int pic = std::atoi(fP.text("mixer.picture").c_str());
-    if (!master && pic > 0) {
-      box(c, l, y, in, 18, t.display, 2);
-      for (float q = 0; q < in - 5; q += 3) {
-        const float v = std::fabs(std::sin(q * 0.35f + i * 1.3f));
-        if (pic == 2) box(c, l + 2 + q, y + 9 - 6 * v, 1.5f, 12 * v + 1, col, 0.7f);
-        else if (pic == 4) box(c, l + 2 + q, y + 3, 2.5f, 12, withAlpha(col, 0.15f + 0.7f * v), 0);
-        else box(c, l + in / 2 + (q - in / 2) * 0.5f * v, y + 3 + std::fmod(q * 5, 12.f), 1.5f, 1.5f, col, 0.7f);
-      }
-      y += 21;
-    }
-    float end = bottom - 5;
-    if (fP.flag("mixer.showButtons")) { box(c, l, end - 8, in / 2 - 1.5f, 8, btn, 2); box(c, l + in / 2 + 1.5f, end - 8, in / 2 - 1.5f, 8, i == 1 ? t.accentFill : btn, 2); end -= 12; }
-    if (!master && fP.flag("mixer.showPan")) { box(c, l, end - 4, in, 3, t.line); box(c, l + in * (0.4f + 0.1f * (i % 3)), end - 6, 2, 7, t.ink, 1); end -= 10; }
-    if (end - y < 12) return;
-    const float mid = x + w / 2, h = end - y;
-    const bool wells = fP.flag("mixer.levelWells");
-    const float mw = wells ? std::min(9.f, in * 0.18f) : 3.5f;
-    for (int k = 0; k < 2; ++k) {  // the meters
-      const float mx = wells ? mid - mw - 1 + k * (mw + 2) : mid + 7 + k * (mw + 1.5f), v = 0.55f + 0.1f * ((i * 2 + k) % 4);
-      box(c, mx, y, mw, h, t.display, 1);
-      box(c, mx, end - h * v, mw, h * v, t.ok, 1);
-      if (fP.flag("mixer.peakHold")) box(c, mx, end - h * std::min(0.97f, v + 0.1f), mw, 1.5f, t.ink, 0);
-    }
-    if (!wells) {  // the fader
-      box(c, mid - 3, y, 2, h, t.line, 1);
-      box(c, mid - 8, end - h * (0.62f + 0.06f * (i % 3)) - 3, 12, 6, t.ink, 1.5f);
-    }
-    if (fP.flag("mixer.showScale")) for (int k = 0; k < 4; ++k) box(c, l, y + 2 + k * (h - 5) / 3, 5, 1, t.mut, 0);
-  }
-  Prefs& fP;
-  int fObs = 0;
-};
-
 }  // namespace
 
 void drawTabIcon(SkCanvas* c, const std::string& tab, const SkRect& r, SkColor col) {
@@ -185,7 +112,7 @@ std::string tabAbout(const std::string& tab) {
       {"layout", "Drag the blocks up or down. Click or drag the track headers to put them on the other side"},
       {"audio", "Sound card, listening and plug-ins"},
       {"midi", "Controllers, capture, count-in and metronome"},
-      {"mixer", "What each channel shows and how the meters move"},
+      {"mixer", "Click a picture to choose it, a part of the channel to show or hide it. Right-click: back to the default"},
       {"arrange", "Grid, playhead, zoom and scroll"},
       {"project", "Copies that keep your songs safe"},
       {"export", "The file you get when you export a song"},
@@ -209,7 +136,6 @@ void Card::paint(SkCanvas* c, const Ctx& x) {
 void addPreview(View* page, const std::string& tab, Prefs& p) {
   if (tab == "look") page->add<LookPreview>();
   if (tab == "layout") addLayoutPreview(page, p);
-  if (tab == "mixer") page->add<MixerPreview>(p);
 }
 
 }  // namespace fn::frame
