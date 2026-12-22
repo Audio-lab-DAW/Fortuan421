@@ -256,7 +256,12 @@ void AutoEditor::apply() {
   std::vector<song::Pt> q = outside;
   q.insert(q.end(), mid.begin(), mid.end());
   std::stable_sort(q.begin(), q.end(), [](const song::Pt& x, const song::Pt& y) { return x.b < y.b; });
-  if (q.empty()) q.push_back(P(a, laneDefault(fKey)));
+  if (q.empty()) {
+    song::Lane L;
+    L.key = fKey;
+    L.param = fKey.rfind("p:", 0) == 0;
+    q.push_back(P(a, L.param ? fS->laneRest(L) : laneDefault(fKey)));
+  }
   fOut = q;
   fChanged = true;
   S->setPoints(fTrack, fKey, fClip, q, true, "Automation editor");

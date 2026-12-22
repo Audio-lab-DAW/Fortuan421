@@ -22,6 +22,7 @@
 #include "core/ui/widgets.h"
 #include "include/core/SkPicture.h"
 #include "song/engine.h"
+#include "song/knobs.h"
 #include "song/song.h"
 
 namespace fn::ui {
@@ -105,7 +106,6 @@ class ArrangeScreen : public View, public ClipsHost {
   View* bottom() const { return fBottom; }
   ArrMapPanel* mapPanel() const { return fMap; }
   void toggleMap();
-  void setCpu(double pct) { if (fCpu) fCpu->set(pct); }
   CpuMeter* cpuMeter() const { return fCpu; }
   void frameStateChanged();  // on/off looks of the bars follow (commands' checked states, loop, tool, follow)
   std::function<void(const std::string&)> runCmd;        // set by AppCore: runs a command of the app's registry
@@ -151,8 +151,24 @@ class ArrangeScreen : public View, public ClipsHost {
   AutoRec autoRec = AutoRec::Off;
   double autoGlideMs = 250;
   void setAutoRec(AutoRec m);
-  // a knob of a track: key "vol" | "pan", v = lane value 0..1, phase 0 press, 1 move, 2 release
+  // a track's own knob: key "vol" (v = its volume number, a gain) | "pan" (v = 0..1), phase 0 press, 1 move, 2 release
   void touchParam(int track, const std::string& key, double v, int phase);
+  // any knob (song/knobs.h ids), n = 0..1 of its travel. phase 3 = one step without a press (wheel, keys, a preset picture).
+  // Free: nothing special, the caller sets the song and the engine. Moved: a modulated knob, the engine has its new middle
+  // already. Written: Touch / Latch write the lane, the song's own value stays.
+  enum class Touched { Free, Moved, Written };
+  Touched touchKnob(const std::string& pid, double n, int phase);
+  void noteKnob(const std::string& pid) { fLastKnob = pid; }  // the last knob touched (command auto.lastKnob)
+  const std::string& lastKnob() const { return fLastKnob; }
+  bool knobOwned(const std::string& pid) const;               // a lane, a modulator or the recording has a say
+  bool showKnobLane(const std::string& pid);                  // its lane shown, its track selected, scrolled into view
+  bool showLastKnob();
+  void knobLaneOff(const std::string& pid, bool off);
+  struct KnobLook { bool lane = false, on = false; double v = 0; song::ModReach mod; };
+  KnobLook knobLook(const std::string& pid) const;            // what a dial draws, at the playhead
+  std::vector<MenuItem> laneItems(int track);                 // every knob of the track with a tick on the shown lanes
+  double laneRest(const song::Lane& L) const;                 // where a lane without dots stands: the knob's own value
+  void modsEdited(int track, fm::Value v, bool done);         // the Modulators tab: heard at once, one undo step when done
   bool recording() const { return fRec.active; }  // the open Automation editor (null when closed)
   double snapBeat(double b, bool free) const;   // to the Snap grid (free = Shift: no snap)
   double snapStep() const;
@@ -321,11 +337,16 @@ class ArrangeScreen : public View, public ClipsHost {
     bool active = false, held = false;
     int track = -1;
     std::string id;           // pauto id "t:<tid>:<key>"
-    double b0 = 0, last = 0, lastT = -1;
+    double b0 = 0, last = 0, letGo = 0;  // letGo: a knob moved without a press is let go at this time
     std::vector<song::Pt> old, pts;
   } fRec;
   void recStep(double beat, bool force = false);
   void recFinish(double beat);
+  void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
+  void sendKnob(const song::Knob& k, double n);
+  std::vector<std::string> fAutoPids;      // the knobs in the engine's list
+  std::string fAutoText, fLastKnob, fHeldKnob;
+  std::set<std::string> fLinks;            // the sends at 0 the loaded scene has a connection for
   Button* fRecBtn = nullptr;
   // warp renders (stage 7b): one worker per render, joined when the screen goes
   void prepareWarps();
@@ -347,7 +368,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unique_ptr<View> fBottomOwn;
   ArrMapPanel* fMap = nullptr;
   CpuMeter* fCpu = nullptr;
-  Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr;
+  Button *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr;
   LocatorLcd *fLocL = nullptr, *fLocR = nullptr;
   friend class LocatorLcd;
   friend class ArrMapPanel;
@@ -426,7 +447,7 @@ class ArrHeaders : public View {
   SkRect foldRect(int track) const;
   SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕
-  void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane), bounds().width(), laneTopV(track, lane) + 20)); }
+  void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + 18, bounds().width() - 48, laneTopV(track, lane) + 34)); }
   int dropIndex = -1;  // where a dragged track would land (drawn as a line), -1 = none
   std::string dropGroup;
 

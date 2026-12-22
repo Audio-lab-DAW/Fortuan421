@@ -19,6 +19,7 @@
 #include "include/core/SkSurface.h"
 #include "clipfx/pipeline.h"
 #include "clipfx/settings.h"
+#include "devices/catalog.h"
 #include "json.h"
 #include "../../engine/jobs/aj_pitch.h"
 #include "../../engine/mix/np_sync.h"
@@ -157,6 +158,15 @@ int main(int argc, char** argv) {
     check(g0.l < in * 0.1 && std::fabs(g1.l - in) < 3e-3, "macro 1 moves the mapped knob, live too (Utility gain -24 dB -> 0 dB: " + std::to_string(g0.l) + " -> " + std::to_string(g1.l) + ")");
     Run h = runChain("ftrack", "{\"ch\":[{\"id\":\"a\",\"fx\":[{\"id\":\"x\",\"type\":\"duck\"},{\"id\":\"y\",\"type\":\"arp\"},{\"id\":\"z\",\"type\":\"ftrack\"}]}]}");
     check(h.ok && std::fabs(h.l - in) < 2e-3, "the Ducker, MIDI devices and racks inside racks are left out");
+  }
+
+  // ---- effects offered in the app = effects 421Thalamus has a processor for
+  {
+    al::registerCoreDevices();
+    std::string wrong;
+    for (const dev::DeviceDef& d : dev::Catalog::get().effects())
+      if (d.type != "vst3" && d.offered != (al::deviceRegistry().count(d.type) != 0)) wrong += " " + d.type;
+    check(wrong.empty(), "every offered effect has a processor, every hidden one has none (devices/catalog.cpp silentEffect):" + wrong);
   }
 
   // ---- racks in the song (rest/racks.cpp)

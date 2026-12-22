@@ -1,0 +1,61 @@
+// Fortuan Native: every knob a lane or a modulator can move, by its id (feature audit step 1, 22 Dec 2026).
+//   t:<track>:vol | t:<track>:pan | t:<track>:sd-<return>      the track's volume, pan and sends
+//   i:<track>:<key>                                            its instrument's knobs
+//   f:<track>:<effect id>:<key>                                an effect's knobs
+// A lane's points and a modulator's depth work on 0..1 (the knob's travel); norm()/real() go between that and the value the
+// device takes, map() is the same as a table for the engine. All of it reads the song value's "tracks", so the devices dock
+// and the arrangement use the same functions.
+#pragma once
+#include <string>
+#include <vector>
+
+#include "value.h"
+
+namespace fn::dev { struct ParamDef; }
+
+namespace fn::song {
+
+// the volume fader's travel (the page's TAPER): 0..1 -> dB (-60 = off, +6 at the top) and back
+double taperDb(double n);
+double taperPos(double db);
+double gainPos(double gain);  // a track's volume number (a gain) -> the fader's travel
+
+struct Knob {
+  enum Kind { None, Vol, Pan, Send, Inst, Fx } kind = None;
+  std::string pid, track, key;  // key: vol, pan, the return's id, or the parameter's key
+  int ti = -1;                  // the track's place
+  int fx = -1;                  // Fx: its index in the engine's scene, -1 = switched off (not in the scene)
+  std::string label, device;    // "Threshold", "Compressor" ("" = the track itself)
+  double value = 0;             // the song's value (real)
+  const dev::ParamDef* def = nullptr;
+  explicit operator bool() const { return kind != None; }
+  double norm(double v) const;  // real value -> 0..1
+  double real(double n) const;  // 0..1 -> real value
+  double base() const { return norm(value); }
+  std::string text(double n) const;  // the value as the knob shows it
+  std::string name() const { return device.empty() ? label : device + " \xC2\xB7 " + label; }
+};
+
+Knob findKnob(const fm::Value& tracks, const std::string& pid);  // kind None: no such knob (a removed device)
+std::vector<Knob> knobsOf(const fm::Value& tracks, int track);   // volume, pan, sends, instrument, effects in chain order
+std::string pidTrack(const std::string& pid);                    // the track's id in a knob id
+bool pidUses(const std::string& pid, const std::string& trackId);  // the knob sits on this track, or sends to it
+
+// a modulator that moves a knob: how far it can push it (in knob travel, around the base), and where it stands now
+struct ModReach {
+  bool any = false;
+  double lo = 0, hi = 0;
+  bool live = false;   // now is known without the engine: song-synced LFO, Random and Steps
+  double now = 0;
+};
+ModReach modReach(const fm::Value& track, const std::string& pid, double beat);
+// the engine's "mods" list for a knob ("" = nothing moves it). tracks: to check a Sidechain's source
+std::string modsJson(const fm::Value& tracks, int track, const std::string& pid);
+// every knob id some modulator of the song moves
+std::vector<std::string> modulatedPids(const fm::Value& tracks);
+// what follows {"n":.. in the engine's 'auto' entry and its live 'autobase' line: "\"n\":..,\"k\":..[,\"i\":..,\"key\":..][,\"from\":..]"
+std::string knobAddress(const Knob& k);
+// a live 'params' entry that sets the knob to n (0..1). gain: a volume's factor (its VCA; 0 while muted)
+std::string knobParam(const Knob& k, double n, double gain = 1);
+
+}  // namespace fn::song

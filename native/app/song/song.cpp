@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): see song.h.
 #include "song/song.h"
+#include "song/knobs.h"
 #include "song/shape.h"
 
 #include <algorithm>
@@ -358,7 +359,8 @@ void Song::rebuild() {
       if (l.param) {
         std::string id = key.substr(2);
         Value lab = S.get("pautoL").get(id);
-        l.label = lab.isStr() ? text(lab) : id.size() > 4 && id.compare(id.size() - 4, 4, ":vol") == 0 ? "Volume" : id.size() > 4 && id.compare(id.size() - 4, 4, ":pan") == 0 ? "Pan" : id;
+        if (lab.isStr()) l.label = text(lab);
+        else { const Knob kn = findKnob(T, id); l.label = kn ? kn.name() : id; }
         l.off = truthy(S.get("pautoOff").get(id));
       } else {
         auto it = names.find(key);

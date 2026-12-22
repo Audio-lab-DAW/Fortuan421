@@ -193,6 +193,7 @@ struct Eng {
     // track); their delay drops to their own late nudge (BusGraph::played reads these flags by node index)
     std::atomic<uint8_t> plFlag[TBN] = {}; std::mutex plM; std::string plIds = "[]"; std::atomic<int> plN{0};
     std::atomic<uint64_t> tbLate{0}, tbPrimes{0}, tbPrimeFrames{0}, tbHandovers{0}, tbQuanta{0}, tbDeferred{0}, tbRuns{0};
+    std::atomic<uint64_t> tbBusyNs{0}, tbBusyFrames{0};   // the playback thread's render time and the frames it made (thal::load)
     std::atomic<int> tbLiveN{0}, tbPlayN{0};
     std::atomic<AutoSet*> autoW{nullptr}, autoWUse{nullptr}; AutoSet* autoDefer = nullptr;   // the playback thread's lanes (hazard pointer)
     // task NB H26 step 3 (alengine 0.23): a live node quiet for 4 s goes back to the playback path while the song plays. The

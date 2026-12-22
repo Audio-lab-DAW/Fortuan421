@@ -68,16 +68,26 @@ class Engine {
   // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson
   // ({"clips":[...]}) from `atBeat` on. false = refused (the caller reloads the scene instead). The test clock logs them.
   virtual bool launch(const std::string& track, const std::string& nodeJson, double atBeat) { (void)track; (void)nodeJson; (void)atBeat; return false; }
-  virtual void setAuto(const std::string& listJson) { (void)listJson; }                    // UI thread, every frame: runs finished load callbacks
+  // params: a 'params' list applied right after it (the knobs that left the list go to their own value). The test clock keeps both.
+  virtual void setAuto(const std::string& listJson, const std::string& params = "") { lastAuto = listJson; lastAutoParams = params; ++autosSent; }
+  // a knob that modulators move is in the hand: its new own value ({..address..,"b":0..1}, song/knobs.h), without a new list
+  virtual void autoBase(const std::string& json) { lastBase = json; }
+  std::string lastAuto, lastAutoParams, lastBase, lastParams;
+  uint64_t autosSent = 0;
   // task NBM: the engine's status as one JSON object (render time, callbacks, overloads, device); "" when it has none.
   // Takes the engine's locks: the benchmark asks at step edges only, never per frame.
   virtual std::string statusJson() { return ""; }
+  // How much of the time it has the engine needs to make the sound: % since the last call, 100 = the sound breaks up; the
+  // busier of its two threads (device, playback). -1 = nothing to measure (no engine, no output). One caller, about once a
+  // second (the CPU meter); atomics only.
+  virtual double engineLoad() { return -1; }
+  virtual long long dropouts() { return 0; }  // buffers the engine was late for since the output opened
   // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call
   // waits for the answer (call it from a worker thread). "" = this engine runs no jobs.
   virtual std::string runJob(const std::string& jobJson) { (void)jobJson; return ""; }
   // stage 8 (Mixer): live values while a fader, pan or send moves, without a new scene. The list is the engine's
   // 'params' command list as JSON text: [{"n":"<track id>"|"@master","k":"vol"|"pan"|"gain"|"send","v":..,"from":..}].
-  virtual void params(const std::string& listJson) { (void)listJson; ++paramsSent; }
+  virtual void params(const std::string& listJson) { lastParams = listJson; ++paramsSent; }
   // stage 8: the stereo pictures (scopes) in the meter lines, only while the Mixer shows them
   virtual void scopes(bool on) { scopesOn = on; }
   // task SPB: the tracks that must answer at once (selected, armed, played from the keyboard). While a song plays, the engine
@@ -124,7 +134,8 @@ class Engine {
   virtual void liveNote(const std::string& track, bool on, int pitch, float vel) { (void)track; (void)on; (void)pitch; (void)vel; }                    // UI thread, every frame: runs finished load callbacks
   // ---- export (stage 16): renders a scene offline into a stereo 32-bit float WAV (out) at `rate`, from beat `from` to beat
   // `to` plus `tail` seconds. Playback stops first. done(ok, the engine's answer as JSON text) comes from poll().
-  struct BounceJob { std::string scene, out; double from = 0, to = 0, tail = 0, rate = 48000; };
+  // autoList: the automation and modulators it plays (Song::autoListJson); "" = the ones that play now
+  struct BounceJob { std::string scene, out, autoList; double from = 0, to = 0, tail = 0, rate = 48000; };
   virtual void bounce(const BounceJob& job, const std::string& workDir, std::function<void(bool, std::string)> done) {
     (void)job; (void)workDir; done(false, "this engine cannot export");
   }

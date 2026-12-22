@@ -22,6 +22,7 @@ namespace fn::rest {
 struct RenderReq {
   std::string scene, out;  // scene JSON, the WAV to write
   double from = 0, to = 0, tail = 0, rate = 48000;
+  std::string track = "";  // trackScene's track: its own automation only ("" = the whole song's)
 };
 std::string renderDir();  // a temp folder for renders (made on demand)
 // the requests one after the other; done(paths) gets "" for a render that failed. Engine without sound (tests): a tone.

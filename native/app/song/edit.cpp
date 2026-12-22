@@ -5,6 +5,7 @@
 // "p:<id>", archive entries in S.arch, warp in c.warp {mode,on,pts:[{s,b}]}.
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <ctime>
 #include <random>
 #include <set>
@@ -12,6 +13,7 @@
 #include "edits.h"
 #include "json.h"
 #include "scene.h"
+#include "song/knobs.h"
 #include "song/song.h"
 #include "song/shape.h"
 
@@ -773,7 +775,7 @@ bool Song::deleteTrack(int track) {
     Value np = PA;
     for (uint32_t i = 0; i < o->size(); ++i) {
       std::string k = fm::Keys::get().text(o->keyAt(i));
-      for (const std::string& id : ids) if (k.rfind("t:" + id + ":", 0) == 0) np = fm::objWithout(np, o->keyAt(i));
+      for (const std::string& id : ids) if (pidUses(k, id)) { np = fm::objWithout(np, o->keyAt(i)); break; }
     }
     t.set(rootKey("pauto"), np);
   }
@@ -816,7 +818,8 @@ bool Song::setPoints(int track, const std::string& key, const std::string& clipI
     if (track >= 0 && track < (int)tracks.size()) {
       Value PL = R.get("pautoL").isObj() ? R.get("pautoL") : fm::emptyObj();
       if (!PL.find(id)) {
-        std::string lab = tracks[track].name + " · " + (id.size() > 4 && id.compare(id.size() - 4, 4, ":pan") == 0 ? "Pan" : "Volume");
+        const Knob kn = findKnob(R.get("tracks"), id);
+        std::string lab = tracks[track].name + " · " + (kn ? kn.name() : id);
         t.set(rootKey("pautoL"), fm::objWith(PL, K(id.c_str()), Str(lab)));
       }
     }
@@ -972,54 +975,77 @@ bool Song::setWarpMode(const std::string& clipId, const std::string& mode) {
 
 // ---------------------------------------------------------------------------------------------------- engine lanes
 
-namespace {
-// the page's volume fader taper (TAPER): fader 0..1 -> dB
-double taperDb(double n) {
-  static const double T[][2] = {{0, -60}, {.05, -52}, {.15, -40}, {.29, -24}, {.45, -12}, {.63, -6}, {.82, 0}, {1, 6}};
-  if (n <= 0) return -60;
-  if (n >= 1) return 6;
-  for (int i = 1; i < 8; ++i)
-    if (n <= T[i][0]) return T[i - 1][1] + (n - T[i - 1][0]) / (T[i][0] - T[i - 1][0]) * (T[i][1] - T[i - 1][1]);
-  return 6;
-}
-}  // namespace
-
-std::string Song::autoListJson() const {
-  std::string o = "[";
+// Every lane of a knob the engine has (volume, pan, sends, instrument and effect knobs) and every modulator on one. A modulated
+// knob without a lane that rules goes with "b", its own value: the engine moves it around that, also for live keys while the
+// song stands. held: a knob in the hand while its lane is written (Touch / Latch): it follows the hand, not the lane.
+std::string Song::autoListJson(const AutoArgs& a) const {
+  const Value T = value().get("tracks"), PO = value().get("pautoOff");
+  auto kept = [&](int ti) { return a.only.empty() || std::count(a.only.begin(), a.only.end(), tracks[ti].id) > 0; };
   bool solo = false;
-  for (const Track& t : tracks) solo = solo || t.solo;
-  Value PO = value().get("pautoOff");
-  for (const auto& [id, pts0] : pauto) {
-    const std::vector<Pt> pts = bake(pts0);
-    if (pts.empty() || fm::scene::truthy(PO.get(id))) continue;
-    if (id.rfind("t:", 0) != 0) continue;  // effects' and instruments' knobs come with the device stage
-    size_t c = id.find(':', 2);
-    if (c == std::string::npos) continue;
-    std::string tid = id.substr(2, c - 2), k = id.substr(c + 1);
-    int ti = trackIndex(tid);
-    if (ti < 0 || (k != "vol" && k != "pan")) continue;
-    const Track& t = tracks[ti];
-    if (k == "vol" && (t.mute || (solo && !t.solo && !t.bus))) continue;  // a lane must not open a muted track
+  if (a.only.empty()) for (const Track& t : tracks) solo = solo || t.solo;
+  auto sig7 = [](double v) { char b[32]; std::snprintf(b, sizeof b, "%.7g", v); return std::string(b); };  // short numbers: the list is long
+  std::vector<std::string> ids;
+  for (const auto& [id, pts] : pauto) if (!pts.empty() && !fm::scene::truthy(PO.get(id))) ids.push_back(id);
+  std::sort(ids.begin(), ids.end());  // the same song, the same text
+  const std::vector<std::string> mod = modulatedPids(T);
+  for (const std::string& id : mod) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
+  std::string o = "[";
+  for (const std::string& id : ids) {
+    const Knob k = findKnob(T, id);
+    if (!k || k.ti >= (int)tracks.size() || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
+    const Track& t = tracks[k.ti];
+    if (k.kind == Knob::Vol && (t.mute || (solo && !t.solo && !t.bus) || (!kept(k.ti) && !t.bus))) continue;  // a lane must not open a muted track
+    const std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id) : "";
+    const bool held = a.held == id;
+    auto pa = pauto.find(id);
+    std::vector<Pt> pts;
+    if (!held && pa != pauto.end() && !fm::scene::truthy(PO.get(id))) pts = bake(pa->second);
+    if (pts.empty() && mods.empty()) continue;
     if (o.size() > 1) o += ',';
-    o += "{\"n\":" + fm::json::toText(Value::str(tid)) + ",\"k\":\"" + k + "\",\"pts\":[";
+    o += "{" + knobAddress(k) + ",\"pts\":[";
+    auto num = [&](double v) { std::string x; fm::json::writeNumber(x, v); o += x; };
     for (size_t i = 0; i < pts.size(); ++i) {
       if (i) o += ',';
-      std::string a, b, cc;
-      fm::json::writeNumber(a, pts[i].b);
-      fm::json::writeNumber(b, pts[i].v);
-      fm::json::writeNumber(cc, pts[i].c);
-      o += a + "," + b + "," + cc;
+      num(pts[i].b); o += ','; num(pts[i].v); o += ','; num(pts[i].c);
     }
-    o += "],\"map\":[";
-    for (int j = 0; j < 65; ++j) {
-      double n = j / 64.0, v = k == "vol" ? (n <= 0.001 ? 0 : std::pow(10, taperDb(n) / 20)) : n * 2 - 1;
-      std::string s;
-      fm::json::writeNumber(s, std::round(v * 1e6) / 1e6);
-      o += (j ? "," : "") + s;
+    o += "]";
+    if (pts.empty()) { o += ",\"b\":"; num(held ? a.heldV : k.base()); }
+    if (!mods.empty()) o += ",\"mods\":[" + mods + "]";
+    if (k.kind != Knob::Send) {  // a send is 0..1 as it is
+      const double g = k.kind == Knob::Vol ? vcaGain(t) : 1;
+      o += ",\"map\":[";
+      for (int j = 0; j < 65; ++j) {
+        if (j) o += ',';
+        const double v = k.real(j / 64.0) * g;
+        o += sig7(v);
+      }
+      o += "]";
     }
-    o += "]}";
+    o += "}";
+    if (a.pids) a.pids->push_back(id);
   }
   return o + "]";
+}
+
+double Song::liveGain(int track) const {  // what a track's volume is multiplied with while it plays: its VCA, 0 while it is silent
+  if (track < 0 || track >= (int)tracks.size()) return 0;
+  const Track& t = tracks[track];
+  bool solo = false;
+  for (const Track& x : tracks) solo = solo || x.solo;
+  return t.mute || (solo && !t.solo && !t.bus) ? 0 : vcaGain(t);
+}
+
+std::vector<std::string> Song::sendLinks() const {
+  std::vector<std::string> o;
+  const Value T = value().get("tracks");
+  auto add = [&](const std::string& id) {
+    if (id.rfind("t:", 0) != 0 || id.find(":sd-") == std::string::npos) return;
+    const Knob k = findKnob(T, id);
+    if (k && k.value <= 0 && !std::count(o.begin(), o.end(), id)) o.push_back(id);
+  };
+  for (const auto& [id, pts] : pauto) if (!pts.empty()) add(id);
+  for (const std::string& id : modulatedPids(T)) add(id);
+  return o;
 }
 
 }  // namespace fn::song

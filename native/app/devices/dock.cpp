@@ -5,6 +5,7 @@
 
 #include "devices/mods.h"
 #include "devices/song_link.h"
+#include "song/knobs.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
 
@@ -29,6 +30,18 @@ DevicesDock::DevicesDock() {
     if (!fMods->hidden() && fModsFor == id) closeModulators();
     else openModulators(id);
   };
+  fHost.touch = [this](const DeviceState& s, const std::string& k, int phase) {
+    const std::string pid = pidOf(s.id, k);
+    fHeldKnob = phase == 0 ? pid : "";
+    const DeviceDef* d = Catalog::get().find(s.type, s.inst);
+    const ParamDef* q = d ? d->param(k) : nullptr;
+    if (!touch || !q) return;
+    DevicePanel* p = fChain->panel(s.id);
+    ui::Dial* dl = p ? p->dial(k) : nullptr;
+    touch(pid, dl ? dl->value() : q->toNorm(s.get(*d, k)), phase);
+  };
+  fHost.knobMenu = [this](const DeviceState& s, const std::string& k, SkPoint at) { knobMenu(s, k, at); };
+  fHost.look = [this](const std::string& id, const std::string& k) { return look ? look(pidOf(id, k)) : ui::DialLook(); };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
 
   // task WLP: the web dock: no button bar, only the "Devices" drop-down at the top right (browsers, drawers, tracks)
@@ -57,7 +70,8 @@ DevicesDock::DevicesDock() {
   fMods = add<ModulatorsView>();
   fMods->height(150);
   fMods->setHidden(true);
-  fMods->write = [this](const fm::Value& m) { put("mods", m, true); };
+  fMods->write = [this](const fm::Value& m) { put("mods", m, !mods); looks(); };
+  fMods->tracks = [this] { return fTracks; };
   fMods->onClose = [this] { closeModulators(); };
 
   // the track strip, an arrow, then the chain, in one framed row
@@ -139,6 +153,11 @@ std::string DevicesDock::trackId() const {
 
 void DevicesDock::setTracks(const fm::Value& tracks) {
   fTracks = tracks;
+  if (fPending.on && fPending.key != "mods" && (size_t)fPending.track < fTracks.size()) {  // a dial move the song gets in a moment stays
+    std::vector<fm::Value> xs;
+    for (size_t i = 0; i < fTracks.size(); ++i) xs.push_back((int)i == fPending.track ? fm::objWith(fTracks.at(i), fm::key(fPending.key), fPending.v) : fTracks.at(i));
+    fTracks = fm::makeArr(std::move(xs));
+  }
   if (fTrack >= (int)fTracks.size()) fTrack = (int)fTracks.size() - 1;
   if (fTrack < 0 && fTracks.size()) {
     // the first track that has an instrument or effects, else the first
@@ -153,6 +172,63 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   for (auto& s : list)
     if (DevicePanel* p = fChain->panel(s.id))
       if (p->state().v != s.v || p->state().s != s.s) p->setState(s);
+  if (!fMods->hidden() && fTrack >= 0 && !trackValue().get("mods").sameNode(fMods->mods())) {  // changed elsewhere (undo)
+    DevicePanel* p = fChain->panel(fModsFor);
+    fMods->set(trackValue().get("mods"), trackId(), p ? &p->def() : nullptr, fModsFor);
+  }
+  looks();
+}
+
+std::string DevicesDock::pidOf(const std::string& id, const std::string& key) const {
+  return id == "inst" ? "i:" + trackId() + ":" + key : "f:" + trackId() + ":" + id + ":" + key;
+}
+
+void DevicesDock::looks() {
+  if (!look) return;
+  for (DevicePanel* p : fChain->panels()) p->updateLooks(false);
+}
+
+void DevicesDock::updateLooks(double beat) {
+  if (hidden() || !look || beat == fLookBeat || (now() - fLookT < 1 / 30.0 && now() >= fLookT)) return;
+  fLookBeat = beat;
+  fLookT = now();
+  for (DevicePanel* p : fChain->panels()) p->updateLooks(true);
+}
+
+void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint at) {
+  if (!window() || fTrack < 0) return;
+  const std::string pid = pidOf(s.id, key);
+  std::vector<ui::MenuItem> items;
+  const ui::DialLook L = look ? look(pid) : ui::DialLook();
+  if (showLane) items.push_back({"Show automation", [this, pid] { showLane(pid); }});
+  if (L.lane && laneOff) items.push_back({L.on ? "Automation off" : "Automation on", [this, pid, off = L.on] { laneOff(pid, off); }});
+  // every modulator of the track with a tick when it moves this knob, then a new one
+  ui::MenuItem mod{"Modulate with"};
+  auto open = [this, id = s.id] { if (fMods->hidden() || fModsFor != id) openModulators(id); };
+  fm::Value M = trackValue().get("mods");
+  for (size_t i = 0; i < M.size(); ++i) {
+    ui::MenuItem m{ModulatorsView::modName(M, (int)i)};
+    m.check = true;
+    fm::Value R = M.at(i).get("routes");
+    for (size_t r = 0; r < R.size(); ++r) m.checked = m.checked || R.at(r).get("pid").str() == pid;
+    m.run = [this, open, i, pid, on = m.checked] {
+      open();
+      fMods->select((int)i);
+      if (on) fMods->removePid(pid); else fMods->addPid(pid);
+    };
+    mod.kids.push_back(m);
+  }
+  if (!mod.kids.empty()) mod.kids.push_back({"-"});
+  for (auto& [type, name] : ModulatorsView::types())
+    mod.kids.push_back({"New " + name, [this, open, t = type, pid] { open(); fMods->addMod(t); fMods->addPid(pid); }});
+  items.push_back(mod);
+  items.push_back({"-"});
+  items.push_back({"Back to the default", [this, id = s.id, key] {
+    DevicePanel* p = fChain->panel(id);
+    const ParamDef* q = p ? p->def().param(key) : nullptr;
+    if (q) p->setValue(key, q->def);
+  }});
+  openMenu(*window(), items, at);
 }
 
 void DevicesDock::setTrack(int i) {
@@ -176,6 +252,7 @@ void DevicesDock::rebuild() {
   auto list = devicesOfTrack(t);
   fInfo->setText(list.empty() ? "No devices on this track" : "");
   fChain->setDevices(list);
+  looks();
 }
 
 void DevicesDock::pickTrack() {
@@ -216,8 +293,9 @@ void DevicesDock::closeBrowser() {
   relayout();
 }
 
-void DevicesDock::changed(const DeviceState& s, const std::string& key) {
+void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   if (fTrack < 0) return;
+  const DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
   // a moved number goes to the engine live; everything else (on, preset, choices) needs a new scene
   bool live = key != "on" && key != "preset" && (s.v.count(key) || key.rfind("band", 0) == 0);
@@ -225,7 +303,19 @@ void DevicesDock::changed(const DeviceState& s, const std::string& key) {
   int slot = -1;
   for (size_t i = 0; i < F.size(); ++i)
     if (F.at(i).get("id").str() == s.id) slot = (int)i;
-  if (live && params) {
+  int owned = 0;
+  if (live && touch) {
+    const DeviceDef* d = Catalog::get().find(s.type, s.inst);
+    if (const ParamDef* q = d ? d->param(key) : nullptr) {
+      const std::string pid = pidOf(s.id, key);
+      owned = touch(pid, q->toNorm(s.get(*d, key)), fHeldKnob == pid ? 1 : 3);
+      if (owned == 2) return;  // Touch / Latch: the lane takes it
+      if (DevicePanel* p = fChain->panel(s.id)) if (p->state().v != s.v) p->setState(s);
+      t = trackValue();        // (an automation that just went off came back through setTracks)
+      F = t.get("fx");
+    }
+  }
+  if (live && params && !owned) {
     std::string e = paramsEntry(trackId(), s.inst ? -1 : sceneFxIndex(F, slot), s, key);
     if (!e.empty()) { params("[" + e + "]"); ++paramsSent; }
     else live = false;
@@ -251,8 +341,9 @@ void DevicesDock::put(const char* key, const fm::Value& v, bool reload) {
     // a dial move: the engine already has it; the song gets one step once the hand rests (0.3 s), not one per pixel
     if (fPending.on && (fPending.track != fTrack || fPending.key != key)) flush();
     fPending = {true, fTrack, key, v};
-    fFlushAt = now() + 0.3;
-    wakeAt(fFlushAt);
+    fFlushAt = -1;  // counted from the next frame: after a rest, now() is still the time of the last frame drawn
+    wakeAt(now());
+    if (fPending.key == "mods") mods(fTrack, v, false);
     return;
   }
   flush();
@@ -265,6 +356,7 @@ void DevicesDock::flush() {
   Pending p = fPending;
   fPending.on = false;
   ++writes;
+  if (p.key == "mods") { if (mods) mods(p.track, p.v, true); return; }
   if (write) write(p.track, p.key.c_str(), p.v, false);
 }
 
@@ -281,6 +373,7 @@ void DevicesDock::later() {  // rebuild after the click that asked returns (the 
 }
 void DevicesDock::wake(double t) {
   if (fPending.on) {
+    if (fFlushAt < 0) fFlushAt = t + 0.3;
     if (t >= fFlushAt - 1e-6) flush();
     else wakeAt(fFlushAt);
   }

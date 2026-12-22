@@ -87,6 +87,11 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   the knob hook (the header's pan arc is one; the Mixer can call it). While writing, the line lives in the typed copy
   only (drawing + the engine's list) and goes into the history once, at the end, with a 250 ms glide back to the old
   line (Touch) or at Stop (Latch). Read: moving an automated knob turns its lane off.
+- Every knob (22 Dec 2026): `touchKnob(pid, v, phase)` is the hook for device, instrument and send knobs, `touchParam`
+  for the header's volume and pan. The track menu's "Automation lanes" lists Volume, Pan, the sends and each device's
+  knobs; Shift+A (`auto.lastKnob`) opens the lane of the last knob touched. An empty lane shows a dashed line at the
+  knob's own value. Volume lanes hold the fader's travel, not the gain. Exports and stems take their own list
+  (`AutoArgs::only`), so no lane opens a muted track.
 - Warp modes (clip menu Warp submenu, clip edit bar): Smooth, Beats, Re-Pitch, Complex. A warped clip plays from a
   render 421Thalamus makes with its `ajob` warp / cx kinds (`Song::warpJob`, `Engine::runJob`, `prepareWarps` on a
   worker; the scene points the aclip at the render). Until it is ready, and with the test clock, it plays unwarped.
@@ -96,8 +101,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 ## Partly done / not yet (parity notes)
 Envelope menu Duplicate; the editor's saved shapes and range pills; Push touch starting a write; clip envelopes moved
 like clips; envelope multi-select and Merge; strip silence / consolidate / bounce in place; Pitch editing on the clip
-(goes to the piano roll stage); linked warp, Find hits, the warp tool and magnifier; the rounded repeat tab look;
-effects' and instruments' knob lanes in the engine (only track volume / pan lanes go to 421Thalamus now).
+(goes to the piano roll stage); linked warp, Find hits, the warp tool and magnifier; the rounded repeat tab look.
 
 ## Checks
 - `fortuan_native_arrange_test --out DIR [--song FILE]` (test clock): opens Fractals, draws, plays, follows, zooms
@@ -154,8 +158,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 Envelope menu Duplicate and the Automation editor window; shapes between dots and bends; Touch / Latch recording (no
 native knobs yet); trim handle (Alt-drag does it); clip envelopes moved like clips; envelope multi-select and Merge;
 strip silence / consolidate / bounce in place; double-click audio clip edit bar; Pitch editing on the clip and the Pitch
-Editor; linked warp, warp modes, Find hits; the rounded repeat tab look; "Make this repeat a single clip"; effects' and
-instruments' knob lanes in the engine (only track volume / pan lanes go to 421Thalamus now).
+Editor; linked warp, warp modes, Find hits; the rounded repeat tab look; "Make this repeat a single clip".
 
 ## Checks
 `fortuan_native_arrange_test` (ctest `arrange`) runs ~50 stage 7 checks with real pointer events on Fractals: select,
@@ -182,13 +185,14 @@ linked engine and checks the scene plays the render.
 Ilja asked for the old web app's look back around the arrangement. `arrange/frame_bars.{h,cpp}` builds it:
 
 - **Top tab bar** (27 pt): the song tab (✕ = New project), ＋ (new / open), Samples (the dock's Samples drawer), My toolbar,
-  the status line, then Grid (snap), Overlap (only Overlap works natively; the other drag modes are listed, greyed),
-  the left/right tool picks, Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
+  the status line, then Grid (snap), the left-click tool pick (the web's drag mode and right-click tool buttons
+  had one working choice each: left out until there is more to pick), Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
 - **Ruler** (`ArrRuler::kH` = 30): bar numbers, then the time (m:ss) row that is also the loop strip, then each section as a
   line in its colour. The playhead is the page's grey pin. `LoopDock::kHead` must equal `ArrRuler::kH`.
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
-  `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips / Live switch, the
-  Mixer button and the simple CPU meter (the CPU box's load, set by `AppCore::frameDone` at most once a second).
+  `ArrangeScreen::takeBottom()`. The bar keeps what Ilja liked from the native app: the Arrange / Clips switch (Live is
+  hidden until its pads do something), the
+  Mixer button and the simple CPU meter (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box).
 - **Map** (`ArrMapPanel`, 110 pt, drag its top edge): stereo picture (MeterView Scope), spectrum and song wave
   (HistoryView), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the

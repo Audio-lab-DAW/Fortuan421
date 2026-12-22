@@ -123,6 +123,7 @@ bool bounceClipToAudio(AppCore& app, const std::string& clipId, int dstTrack, do
   fs::create_directories(work);
   song::Engine::BounceJob j;
   j.scene = fm::json::toText(sc);
+  { song::Song::AutoArgs a; a.only = {tid}; j.autoList = S->autoListJson(a); }
   j.out = work + "/" + clipId + "-bounce.wav";
   j.from = start;
   j.to = start + len;

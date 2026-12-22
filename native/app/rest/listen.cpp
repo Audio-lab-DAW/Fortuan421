@@ -423,7 +423,7 @@ void openFit(AppCore& app) {
   p->note->setText("Rendering " + what + " and each track…");
   auto ids = playingTracks(*S);
   std::vector<RenderReq> reqs{{mixScene(*S), renderDir() + "/fit-mix.wav", a, b, 0, 24000}};
-  for (size_t i = 0; i < ids.size(); ++i) reqs.push_back({trackScene(*S, ids[i]), renderDir() + "/fit-" + std::to_string(i) + ".wav", a, b, 0, 24000});
+  for (size_t i = 0; i < ids.size(); ++i) reqs.push_back({trackScene(*S, ids[i]), renderDir() + "/fit-" + std::to_string(i) + ".wav", a, b, 0, 24000, ids[i]});
   renderAll(app, std::move(reqs), [ap, p, ids, a](std::vector<std::string> got) {
     background(*ap, [ap, p, ids, a, got]() -> std::function<void()> {
     auto mix = std::make_shared<ai::Audio>();

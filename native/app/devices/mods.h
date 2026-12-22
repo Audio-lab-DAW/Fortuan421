@@ -6,6 +6,7 @@
 #pragma once
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
@@ -38,7 +39,12 @@ class ModulatorsView : public ui::View {
   const fm::Value& mods() const { return fMods; }
   std::string pidFor(const std::string& key) const;  // the route id of a knob of the focused device
   void addMod(const std::string& type);
-  void addRoute(const std::string& key);
+  void addRoute(const std::string& key);   // a knob of the focused device
+  void addPid(const std::string& pid);     // any knob of the track (song/knobs.h ids)
+  void removePid(const std::string& pid);
+  std::function<fm::Value()> tracks;       // the song's tracks: names of knobs, targets beyond the focused device, Sidechain sources
+  static std::string modName(const fm::Value& mods, int i);                    // "LFO 1"
+  static std::vector<std::pair<std::string, std::string>> types();             // id, name
   std::function<void(const fm::Value& mods)> write;
   std::function<void()> onClose;
   std::string describe() const override { return "modulators"; }
@@ -50,6 +56,8 @@ class ModulatorsView : public ui::View {
   void put(const fm::Value& mod);  // the selected modulator changed
   void setP(const std::string& k, fm::Value v);
   std::string knobName(const std::string& pid) const;
+  std::vector<ui::MenuItem> targets();     // the knobs a modulator can move, the focused device first
+  std::vector<ui::MenuItem> sources();     // the tracks a Sidechain can listen to
   fm::Value fMods;
   std::string fTrack, fFocusId;
   const DeviceDef* fFocus = nullptr;
