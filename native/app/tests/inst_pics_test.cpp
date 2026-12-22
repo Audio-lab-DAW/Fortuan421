@@ -387,6 +387,8 @@ int main(int argc, char** argv) {
         auto* kd = D->chain()->panel("kd");
         check(kd && kd->state().pad == 0, "kit: the pad's Kick designer stands beside the kit");
         if (kd) {
+          D->chain()->reveal("inst");  // the new device came into view as a whole: back to the pads
+          settle(0.2);
           const float a0 = click(cell(0, false));
           kd->setValue("len", 0.9);
           settle(0.7);
