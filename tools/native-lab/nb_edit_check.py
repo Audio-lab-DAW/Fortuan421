@@ -108,7 +108,22 @@ check(a.get("way") == "part" and w["waiting"] == 1 and w["applied"] == 0 and z["
 s["frames"] = 48000 * 3; n, worst, diff = same_from_start(done(E), render(s), 2.2)
 check(SAN or n > 2 * 48000 * 2 and worst == 0.0, "and sounds as the song that has it from the start", {"worst": worst, "at": diff})
 
-# 5: any edits with the song stopped, then Play: exactly the song as if it had been loaded like that
+# 5: a value and then a new track at once, before the sound card took the value: twelve pairs, each on a device of its own; none is lost
+def quick(two):
+    s = copy.deepcopy(scene); d = node(s, "drums"); d["fx"] = [{"type": "util", "id": "q%d" % i, "p": {"gain": 0, "width": 100}} for i in range(12)]
+    E = start("quick%d" % two, s, two); E.cmd(cmd="play", beat=0, inMs=100); time.sleep(0.3)
+    for i in range(12):
+        s = copy.deepcopy(s); node(s, "drums")["fx"][i]["p"]["gain"] = -1; a = put(s)
+        s = copy.deepcopy(s); add(s, "z%d" % i) if i % 2 == 0 else drop(s, "z%d" % (i - 1)); b = put(s)
+        E.cmd(cmd="edit", path=a); r = E.cmd(cmd="edit", path=b).get("way"); time.sleep(0.02)
+    time.sleep(2.2); E.cmd(cmd="stop"); time.sleep(0.2)
+    s["frames"] = 48000 * 4; w = render(s); x = done(E); a0 = g["first_nz"](x) - g["first_nz"](w); lo, hi = 2 * int(48000 * 1.6), 2 * int(48000 * 2.4)
+    # a machine that is too busy puts a short silence in at a swap and the song goes on after it: the values are judged, not that
+    e = min([max(abs(x[a0 + z + i] - w[i]) for i in range(lo, hi, 7)) for z in range(0, 2 * 1024, 2 * 64) if a0 + z + hi <= len(x)] or [9])
+    check(SAN or (r == "part" and e < 1e-3), "a value and a new track right after it (%s), twelve times: every value arrives" % ("two paths" if two else "one path"), {"worst": e})
+quick(True); quick(False)
+
+# 6: any edits with the song stopped, then Play: exactly the song as if it had been loaded like that
 def edited(rnd, s):
     s = copy.deepcopy(s); n = rnd.choice(s["nodes"]); what = rnd.randrange(12)
     fx = n.get("fx") or []

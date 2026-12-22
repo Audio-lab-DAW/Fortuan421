@@ -261,6 +261,22 @@ static inline void devLatCheck(BusGraph* g, int node) {
     if (!nd.chain) return;
     if (BusGraph::ownLatOf(nd) != nd.ownLat) E.devLatSeq.fetch_add(1, std::memory_order_relaxed);
 }
+// one message into the sound; false: its place is gone
+static bool parApply(BusGraph* g, Eng::ParMsg& m) {
+    if (m.kind == PK_MASTER) { g->master = (float)m.v; return true; }
+    if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); return true; } return false; }
+    if (m.node < 0 || m.node >= (int)g->nodes.size()) return false;
+    BusNode& nd = g->nodes[m.node];
+    if (m.kind == PK_VOL) nd.vol = (float)m.v;
+    else if (m.kind == PK_PAN) nd.pan = (float)m.v;
+    else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else return false; }
+    else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); devLatCheck(g, m.node); } else return false; }
+    else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does
+        for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0);
+            else if (kv.second.t == JValue::String && nd.inst->liveText(kv.first, kv.second.s)) nd.inst->setText(kv.first, kv.second.s); }
+    } else return false;
+    return true;
+}
 static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) {
     std::unique_lock<std::mutex> l(E.parM, std::try_to_lock);
     if (!l.owns_lock() || E.parQ.empty()) return;
@@ -275,19 +291,7 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
         last = std::max(last, m.seq);
         struct Bin { Eng::ParMsg& m; ~Bin() { if (E.parBin.size() < E.parBin.capacity()) E.parBin.push_back(std::move(m)); } } bin{m};   // room was made when it was queued: no allocation, and nothing is freed here
         if (!g || m.gen != E.gen) continue;
-        if (m.kind == PK_MASTER) { g->master = (float)m.v; n++; continue; }
-        if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); n++; } continue; }
-        if (m.node < 0 || m.node >= (int)g->nodes.size()) continue;
-        BusNode& nd = g->nodes[m.node];
-        if (m.kind == PK_VOL) nd.vol = (float)m.v;
-        else if (m.kind == PK_PAN) nd.pan = (float)m.v;
-        else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else continue; }
-        else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).dev->proc().set(m.p); devLatCheck(g, m.node); } else continue; }
-        else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does
-            for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0);
-                else if (kv.second.t == JValue::String && nd.inst->liveText(kv.first, kv.second.s)) nd.inst->setText(kv.first, kv.second.s); }
-        } else continue;
-        n++;
+        if (parApply(g, m)) n++;
     }
     E.parQ.resize(keep);   // never grows: no allocation
     E.parApplied += n; if (last > E.parDone.load(std::memory_order_relaxed)) E.parDone = last;

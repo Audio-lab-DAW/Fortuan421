@@ -15,12 +15,13 @@ struct StPlan { int ni = -1, oi = -1; bool inst = false, lanes = false, chain = 
 struct StKept { int tracks = 0, insts = 0, chains = 0, devices = 0, ended = 0; bool master = false; };
 enum { SC_LOAD, SC_EDIT, SC_AGAIN };   // another song; the song after an edit; the same song once more (a plug-in changed its latency)
 // which slot of the old chain each new one takes over: the stand-ins say it (made.from), the rest is found by what it was made from
-static std::vector<int> stSlots(const Chain& oc, const ChainMade& om, const Chain& nc, const ChainMade& nm) {
+// exact (an edit while the song is stopped): only one with the same numbers; the others were made anew
+static std::vector<int> stSlots(Chain& oc, const ChainMade& om, Chain& nc, const ChainMade& nm, bool exact, bool dirty) {
     std::vector<int> r(nc.size(), -1); std::vector<uint8_t> used(oc.size(), 0);
     for (size_t k = 0; k < r.size() && k < nm.from.size(); k++) if (nm.from[k] >= 0) { r[k] = nm.from[k]; used[(size_t)r[k]] = 1; }
     for (size_t k = 0; k < r.size() && k < nm.sig.size(); k++) {
         if (r[k] >= 0 || nm.sig[k].empty()) continue;
-        for (size_t j = 0; j < used.size() && j < om.sig.size(); j++) if (!used[j] && om.sig[j] == nm.sig[k]) { r[k] = (int)j; used[j] = 1; break; }
+        for (size_t j = 0; j < used.size() && j < om.sig.size(); j++) if (!used[j] && om.sig[j] == nm.sig[k] && (!exact || (!dirty && sceneEq(oc.slot(j).params, nc.slot(k).params)))) { r[k] = (int)j; used[j] = 1; break; }
     }
     return r;
 }
@@ -31,16 +32,17 @@ static bool stSameLine(const BusGraph* o, const BusGraph* g) {
            o->ctx.bpm.base == g->ctx.bpm.base && o->ctx.beat0.base == g->ctx.beat0.base && o->ctx.taps == g->ctx.taps;
 }
 // command thread, before the swap: which old node hands what to which new one (both graphs' build data only: never their state)
-static bool stPlan(const BusGraph* old, const BusGraph* g, std::vector<StPlan>& plan, std::vector<int>& master) {
+static bool stPlan(const BusGraph* old, const BusGraph* g, std::vector<StPlan>& plan, std::vector<int>& master, bool exact, const std::vector<uint8_t>& dirty) {
+    auto isDirty = [&](size_t i) { return i < dirty.size() && dirty[i]; };
     plan.clear(); master.clear();
     if (!old || !g || !stSameLine(old, g)) return false;
     for (size_t i = 0; i < g->nodes.size(); i++) {
         const BusNode& n = g->nodes[i]; const int oi = old->find(n.id); if (oi < 0) continue;
         const BusNode& o = old->nodes[(size_t)oi]; if (o.kind != n.kind) continue;
         StPlan p; p.ni = (int)i; p.oi = oi;
-        p.inst = n.instKept || (o.inst && n.inst && !n.instSig.empty() && o.instSig == n.instSig && o.npLv.size() == n.npLv.size() && o.inst->shared() == n.inst->shared());
+        p.inst = n.instKept || (!exact && o.inst && n.inst && !n.instSig.empty() && o.instSig == n.instSig && o.npLv.size() == n.npLv.size() && o.inst->shared() == n.inst->shared());
         p.lanes = p.inst && n.lanesKept && o.nx.size() == n.nx.size();
-        if (o.chain && n.chain && o.wasSource == n.wasSource) p.slot = stSlots(*o.chain, o.made, *n.chain, n.made);
+        if (o.chain && n.chain && o.wasSource == n.wasSource) p.slot = stSlots(*o.chain, o.made, *n.chain, n.made, exact, isDirty((size_t)oi));
         p.chain = o.chain && n.chain && o.wasSource == n.wasSource && stAll(p.slot, o.chain->size());
         std::vector<int> on, nn;   // the note devices in their order: all the same ones, or the notes they hold end
         if (o.chain) for (size_t j = 0; j < o.chain->size(); j++) if (stNoteType(o.chain->slot(j).type)) on.push_back((int)j);
@@ -48,7 +50,7 @@ static bool stPlan(const BusGraph* old, const BusGraph* g, std::vector<StPlan>& 
         p.notes = on == nn;
         plan.push_back(std::move(p));
     }
-    if (old->masterChain && g->masterChain) master = stSlots(*old->masterChain, old->masterMade, *g->masterChain, g->masterMade);
+    if (old->masterChain && g->masterChain) master = stSlots(*old->masterChain, old->masterMade, *g->masterChain, g->masterMade, exact, isDirty(old->nodes.size()));
     return true;
 }
 // devices handed over: each gets the new scene's knobs that differ from the ones it was made with or last set to (as live values);
@@ -201,7 +203,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     std::string mIds = "["; std::vector<std::vector<std::string>> mDi; std::vector<std::string> mDii;   // task NB, meters: which node is which slot
     for (auto& n : g->nodes) if (n.inst) n.tapId = NoteTap::hash(n.id);
     for (size_t i = 0; i < g->nodes.size() && i < (size_t)Eng::MTN; i++) { mIds += (i ? "," : "") + jstr(g->nodes[i].id); mDi.push_back(g->nodes[i].slotIds); mDii.push_back(g->nodes[i].inst ? g->nodes[i].id : std::string()); }   // task PW 3, NB 0.79
-    std::vector<StPlan> stP; std::vector<int> stM; const bool stOk = (keep.live || how != SC_LOAD) && stPlan(E.graph, g.get(), stP, stM);   // task SM: another song starts clean when stopped
+    std::vector<StPlan> stP; std::vector<int> stM; const bool stOk = (keep.live || how != SC_LOAD) && stPlan(E.graph, g.get(), stP, stM, how == SC_EDIT && !keep.live, keep.dirty);   // task SM: another song starts clean when stopped
     if (how == SC_EDIT && !stOk) return loadDoc(doc, SC_LOAD);   // its stand-ins would have nothing to stand in for (applyScene does not ask for this)
     stDrain();   // task SM: the frames rendered ahead are played out first
     E.stSwap = true; struct SW { ~SW() { E.stSwap = false; } } swGuard;   // task SM: a callback in the swap waits for it
@@ -216,6 +218,8 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     if (!stOk || E.qL.size() != (size_t)g->quantum || E.qR.size() != (size_t)g->quantum) { E.qL.assign(g->quantum, 0.f); E.qR.assign(g->quantum, 0.f); E.qRead = E.qFill = 0; }
     std::vector<Eng::ParMsg> stMsgs; StKept kept;
     if (stOk && old) {
+        // values that no audio thread took yet (two edits within one buffer): the playing devices get them before they move over
+        { std::lock_guard<std::mutex> pl(E.parM); for (auto& m : E.parQ) if (m.gen == E.gen) parApply(old, m); }
         clipsMove(old, g.get(), clips);   // a launch that waits for its bar goes on waiting
         kept = stCarry(old, g.get(), stP, stM, pf, ghost, how, keep.dirty, stMsgs);
     }
