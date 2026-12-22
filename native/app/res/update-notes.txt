@@ -1,5 +1,7 @@
-v1.819 Clips view, loop dock and Push show the same clips, with the same choices in the right-click menu. A clip or a whole scene can be copied to Live, a Live page can become a scene, and each view can show you a clip in the other.
-v1.819 Record sound into the Clips view: arm an audio track and click a red dot. The take starts on the bar line, ends by itself or with a second click, and plays on. Launching follows the time signature, 3/4 included.
+v1.820 Clips view, loop dock and Push show the same clips, with the same choices in the right-click menu. A clip or a whole scene can be copied to Live, a Live page can become a scene, and each view can show you a clip in the other.
+v1.820 Record sound into the Clips view: arm an audio track and click a red dot. The take starts on the bar line, ends by itself or with a second click, and plays on. Launching follows the time signature, 3/4 included.
+v1.819 Right-click on the ruler opens the Grid menu at the pointer. De-noise learns the noise from the selection in the Spectrum window. The Visualizer has its rows in Settings, Layout, and the preset bar on an instrument's picture keeps off the points you can grab.
+v1.819 After a visit to Live the song keeps its own loop, the clip menu tells its two Copy entries apart, and Bounce in place shows the new clip in the clip panel.
 v1.818 An empty song, clip launcher, note editor or device chain tells you in one line what to do first.
 v1.818 A new button left of Grid lights up when automation is off somewhere, for example after you moved a knob by hand. One press brings it all back.
 v1.818 Settings, Look has Night (darker and warmer, always or between two hours), OLED care (dims what never moves, and the whole picture after ten idle minutes, never while the song plays or records) and Focus (only the arrangement, the transport and the Map). All are off until you turn them on.

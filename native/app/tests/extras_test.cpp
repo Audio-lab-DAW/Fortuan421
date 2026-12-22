@@ -307,6 +307,42 @@ void testPictureControls(const std::string& out) {
   }
   check(n > 40 && places >= 20 && bad.empty(), std::to_string(places) + " of " + std::to_string(n) + " effects have controls on the picture, none over another:" + bad);
   a.png("pic-all.png");
+  // every instrument, one per track: also clear of the picture's own grab points where there is room
+  std::string tracks;
+  std::vector<std::string> kinds;
+  for (auto& d : dev::Catalog::get().instruments()) if (d.type != "vst3") {
+    tracks += std::string(tracks.empty() ? "" : ",") + R"({"id":"t_)" + d.type + R"(","name":")" + d.type + R"(","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":")" + d.type + R"("},"sends":{},"lanes":[],"clips":[],"fx":[]})";
+    kinds.push_back(d.type);
+  }
+  seed(R"({"bpm":120,"master":0,"tracks":[)" + tracks + "]}", out + "/picinst.421");
+  App b(out, out + "/picinst.421", 1500);
+  places = 0;
+  bad.clear();
+  std::string on;
+  for (int t = 0; t < (int)kinds.size(); ++t) {
+    b.app->arrangement()->selectTrack(t);
+    b.settle(0.2);
+    auto* p = b.dock()->chain()->panel("inst");
+    if (!p) { bad += " " + kinds[t] + " no panel"; continue; }
+    p->showParams(false);
+    p->setPicMode("picture");
+    b.settle(0.2);
+    auto* c = p->picControls();
+    if (!c->onPicture() || c->hidden()) continue;
+    ++places;
+    on += " " + kinds[t];
+    const auto S = c->spots();
+    for (size_t i = 0; i < S.size(); ++i) {
+      const SkRect r = S[i].r;
+      if (!c->bounds().contains(r)) bad += " " + kinds[t] + ":" + S[i].what + " outside";
+      if (r.right() > c->bounds().right() - 52 && r.top() < 29) bad += " " + kinds[t] + ":" + S[i].what + " on the button";
+      for (size_t j = 0; j < i; ++j) if (SkRect::Intersects(r, S[j].r)) bad += " " + kinds[t] + ":" + S[i].what + "/" + S[j].what;
+      for (auto& h : p->picture()->handles())
+        if (h.look != dev::PicHandle::Box && h.look != dev::PicHandle::Throw && r.contains(h.x, h.y)) bad += " " + kinds[t] + ":" + S[i].what + " on handle " + h.id;
+    }
+    b.png("pi-" + kinds[t] + ".png");
+  }
+  check(places >= 9 && bad.empty(), std::to_string(places) + " instruments have controls on the picture (" + on + " ), clear of each other and of its grab points:" + bad);
 }
 }  // namespace
 

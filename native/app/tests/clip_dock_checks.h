@@ -186,6 +186,46 @@ void testDock(Rig& R) {
   check(R.val("c2").get("cd").get("sp").get("rp").get("hum").get("p").get("f").num() == 60, "De-hum: 60 Hz");
   press("De-noise", "Learn noise");
   check(R.val("c2").get("cd").get("sp").get("rp").get("noise").get("p").get("np").size() == 64, "De-noise learns the noise");
+  {
+    auto noise = [&] { return R.val("c2").get("cd").get("sp").get("rp").get("noise").get("p"); };
+    check(noise().get("nps").str() == "the quietest part", "from the quietest part, with no Spectrum window open");
+    const std::string quiet = fm::json::toText(noise().get("np"));
+    press("Repair", "Spectral editor");
+    R.settle(.3);
+    spectral::SpectralEditor* E = spectral::currentEditor();
+    check(E != nullptr, "the Spectrum window opens from the dock");
+    if (E) {
+      spectral::Edit s;
+      s.t0 = 1; s.t1 = 2;
+      spectral::editorSelect(E, s);
+      R.settle(.1);
+      const size_t steps = R.S->history().undoSteps().size();
+      auto learn = [&] {  // the window covers the left of the dock: the button is brought out beside it first
+        ui::View* v = Rig::find(look("clip device De-noise"), "Learn noise");
+        for (int i = 0; i < 20 && v->winRect().left() < 1010; ++i) {
+          ScrollEvent e;
+          e.x = 1200; e.y = row->winRect().top() + 4;
+          e.dx = std::min(200.f, 1010 - v->winRect().left());
+          R.app->scroll(e);
+          R.frame();
+        }
+        R.clickAt(v->winRect().centerX(), v->winRect().centerY());
+        R.settle(.15);
+      };
+      learn();
+      check(noise().get("nps").str() == "your selection" && noise().get("np").size() == 64 && fm::json::toText(noise().get("np")) != quiet,
+            "with a selection in the window, De-noise in the dock learns from that");
+      check(R.S->history().undoSteps().size() == steps + 1, "as one undo step");
+      s.t1 = 1.001;
+      spectral::editorSelect(E, s);
+      learn();
+      check(R.S->history().undoSteps().size() == steps + 1, "a selection that is too short changes nothing");
+      R.shot("dock_learn");
+      R.click("Close");
+      R.settle(.2);
+      check(!spectral::currentEditor(), "the window closes");
+    }
+  }
   press("De-ess", "Remove De-ess");
   check(!look("clip device De-ess"), "the cross takes a device away");
 
