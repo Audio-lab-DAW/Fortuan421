@@ -35,7 +35,7 @@ void AppCore::wireUpdates() {
 
   frame::UpdateIO io;
   io.fetch = [this](const std::string& url, std::function<void(bool, std::string)> done) {
-    fAi->work([http = fAi->http.get(), url, done](ai::Jobs::Cancel) -> std::function<void()> {
+    fAi->work([this, http = fAi->http.get(), url, done](ai::Jobs::Cancel) -> std::function<void()> {
       ai::HttpRequest r;
       r.url = url;
       r.timeoutS = 15;
