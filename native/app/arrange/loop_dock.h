@@ -84,6 +84,10 @@ class LoopDock {
   bool drop(const std::string& clipId, SkPoint p, bool copy);        // true = taken
   void dragEnd();
 
+  // ---- a launcher clip dragged in from a floating window (the small Push); p in timeline points, over = nothing covers it
+  void carrySlot(int track, const std::string& scene, SkPoint p, bool over);
+  void dropSlot(SkPoint p, bool over);
+
   void menu(SkPoint at);
   void listen(const std::string& parkedId);                // again = stop
   const std::string& listening() const { return fHear.id; }

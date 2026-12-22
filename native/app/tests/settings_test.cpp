@@ -521,7 +521,10 @@ void testTabs(const std::string& out) {
     check(r.layers() >= 1, "Open a backup: a list");
     r.closeAll();
     r.fr().cmds.run("project.checkFile");
-    check(r.findAny("The file is fine") || r.findAny("OK"), "Check file reads it");
+    bool fine = false;
+    std::function<void(View*)> look = [&](View* v) { fine |= v->describe().rfind("The file is fine: all ", 0) == 0; for (auto& k : v->children()) look(k.get()); };
+    for (View* l : r.win().layers()) look(l);
+    check(fine && !r.findAny("OK"), "Check file reads it and says so in the corner, with nothing to click away");
     r.shot("check-file");
     r.closeAll();
     while (a.tabCount() > 1) a.closeTab(0);
@@ -1218,13 +1221,27 @@ void testWindows(const std::string& out) {
   }
   r.fr().cmds.run("app.settings");
   r.settle(0.3);
-  for (const char* t : {"Mixer", "Export", "Performance", "Record and MIDI", "Arrange"}) {
+  for (const char* t : {"Mixer", "Export", "Performance", "Record and MIDI", "Chord sets", "Arrange"}) {
     if (View* v = r.findAny(t)) {
       SkRect b = v->winRect();
       r.app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
       r.app->pointer({PointerEvent::Down, b.centerX(), b.centerY(), 0, 1, 0});
       r.app->pointer({PointerEvent::Up, b.centerX(), b.centerY(), 0, 1, 0});
-      r.frame();
+      r.settle(0.2);  // task VMN: the page's short fade is over
+    }
+    if (std::string(t) == "Chord sets") {  // task VMN: the sets are on the page, a click loads one, the star keeps it
+      View* tile = r.findAny("Chord set Pop four");
+      check(tile != nullptr, "Settings > Chord sets: the sets are listed");
+      check(r.findAny("Hold Note on the Push shows") != nullptr, "Settings > Chord sets: its rows are there");
+      if (tile) {
+        const SkRect b = tile->winRect();
+        r.app->pointer({PointerEvent::Move, b.right() - 12, b.centerY()});
+        r.app->pointer({PointerEvent::Down, b.right() - 12, b.centerY(), 0, 1, 0});
+        r.app->pointer({PointerEvent::Up, b.right() - 12, b.centerY(), 0, 1, 0});
+        r.settle(0.1);
+        check(r.fr().prefs.get("cmb.pins").dump().find("Pop four") != std::string::npos, "Settings > Chord sets: the star keeps a set in Favourites");
+        check(r.findAny("Chord set Pop four") != nullptr, "Settings > Chord sets: the page is rebuilt after a click");
+      }
     }
     std::string name = std::string("settings-") + t;
     for (char& c : name) if (c == ' ') c = '-';

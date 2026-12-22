@@ -107,6 +107,7 @@ jobs:
         run: |
           build/fortuan_native_mixer_test --out nui-out/mixer --song nui-out/Fractals.421 | tee mixer.txt
           build/fortuan_native_loud_test --out nui-out/loud --song nui-out/Fractals.421
+          build/fortuan_native_bar_test --out nui-out/bar --song nui-out/Fractals.421
           { echo "### Linux Mixer"; echo; echo '```'; tail -2 mixer.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Light of lit buttons (task LGT) - Mute and Solo on tracks and in the Mixer, none on the transport
         run: |
@@ -187,6 +188,7 @@ jobs:
           build/fortuan_native_tempo_test --out nui-out/tempo | tee tempo.txt
           build/fortuan_native_trackmenu_test --out nui-out/trackmenu | tee trackmenu.txt
           build/fortuan_native_headers_test --out nui-out/headers | tee headers.txt
+          build/fortuan_native_overview_test --out nui-out/overview --song nui-out/Fractals.421
       - name: Names full of special characters in every window (half a character ends the app on the Mac), random clicks
         run: |
           build/fortuan_native_names_test --out nui-out/names | tail -30
@@ -265,9 +267,10 @@ jobs:
           r=0; for k in 0 1 2 3; do wait ${p[$k]} || r=1; cat inst-pics-$k.txt; done
           build/fortuan_native_grid_test --out nui-out/grid | tee grid.txt || r=1
           build/fortuan_native_inst_windows_test --out nui-out/inst-windows | tee inst-windows.txt || r=1
+          build/fortuan_native_train_test --out nui-out/train | tee train.txt || r=1  # Cortex's Train page
           for k in 0 1 2; do build/fortuan_native_inst_moves_test --out nui-out/inst-moves-$k --part $k/3 > inst-moves-$k.txt & p[$k]=$!; done
           for k in 0 1 2; do wait ${p[$k]} || r=1; cat inst-moves-$k.txt; done
-          { echo "### Linux instrument pictures and presets"; echo; echo '```'; cat inst-pics-?.txt grid.txt inst-windows.txt inst-moves-?.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Linux instrument pictures and presets"; echo; echo '```'; cat inst-pics-?.txt grid.txt inst-windows.txt train.txt inst-moves-?.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $r
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
@@ -321,6 +324,7 @@ jobs:
           build/Release/fortuan_native_tempo_test.exe --out nui-out/tempo || bad="$bad tempo"
           build/Release/fortuan_native_trackmenu_test.exe --out nui-out/trackmenu || bad="$bad trackmenu"
           build/Release/fortuan_native_headers_test.exe --out nui-out/headers || bad="$bad headers"
+          build/Release/fortuan_native_overview_test.exe --out nui-out/overview || bad="$bad overview"
           build/Release/fortuan_native_ngp3_test.exe --out nui-out/ngp3 || bad="$bad ngp3"
           build/Release/fortuan_native_arrtime_test.exe --out nui-out/arrtime || bad="$bad arrtime"
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons || bad="$bad lessons"
@@ -331,6 +335,7 @@ jobs:
           build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"
           build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs || bad="$bad knobs"
           build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
+          build/Release/fortuan_native_train_test.exe --out nui-out/train || bad="$bad train"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
           [ -z "$bad" ] || { echo "::error title=Windows app checks::failed:$bad"; exit 1; }
@@ -343,6 +348,7 @@ jobs:
         run: |
           bad=""
           build/Release/fortuan_native_mixer_test.exe --out nui-out/mixer --song tools/test-songs/Fractals_remake.audiolab || bad="$bad mixer"
+          build/Release/fortuan_native_bar_test.exe --out nui-out/bar || bad="$bad bar"
           build/Release/fortuan_native_loud_test.exe --out nui-out/loud --song tools/test-songs/Fractals_remake.audiolab || bad="$bad loud"
           build/Release/fortuan_native_pianoroll_test.exe --out nui-out/pianoroll --song tools/test-songs/Fractals_remake.audiolab || bad="$bad pianoroll"
           [ -z "$bad" ] || { echo "::error title=Windows mixer checks::failed:$bad"; exit 1; }

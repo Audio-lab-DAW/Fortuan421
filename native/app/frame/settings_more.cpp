@@ -124,6 +124,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     C("arrange.gridDock", "Grid in the loop dock", "ladder", {"ladder|Length ladder with dotted bar lines", "beat|Beat dots on each row", "weave|Woven tray", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|No grid"}, "How the loop dock, left of the song start, is drawn", "outside loops"),
     H("Zoom and scroll"),
     C("arrange.zoomStyle", "Zoom style", "picture", {"picture|Like a picture", "wide|Wider only"}, "Like a picture: clips and tracks grow together. Wider only: the tracks keep their height", "map height tall proportion normal ableton time"),
+    T("arrange.overview", "Zooming all the way out opens the song overview", true, "The whole song with its automation and loudness. Off: only Shift+O opens it", "overview far end whole song"),
     C("arrange.zoomKey", "Zoom", "ctrl", kModKeys, "Hold the key and scroll (Ctrl is also Cmd on a Mac)", "wheel modifier"),
     C("arrange.heightKey", "Track height", "alt", kModKeys, "Hold the key and scroll: all tracks taller or shorter", "wheel modifier"),
     C("arrange.sideKey", "Sideways", "shift", kModKeys, "Hold the key and scroll left and right", "wheel modifier"),

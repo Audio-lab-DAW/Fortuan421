@@ -8,7 +8,6 @@
 #include <fstream>
 #include <sstream>
 
-#include "arrange/frame_bars.h"
 #include "core/ui/materials.h"
 #include "frame/store.h"
 #include "include/core/SkCanvas.h"
@@ -398,7 +397,7 @@ class LogoView : public View {
     c->save();
     c->translate(20, 20);
     c->scale(1.45f, 1.45f);
-    drawLogo(c, SkRect::MakeXYWH(-13, -13, 26, 26));
+    // the shared drawing of the new logo comes here (its thread is making it)
     c->restore();
   }
 };

@@ -255,7 +255,7 @@ void AppFrame::registerCommands() {
       std::move(own),
       prefs.text("project.newTemplate"),
       [this](const std::string& key) { prefs.set("project.newTemplate", Json(key)); },
-      removeTemplate}, prefs.flag("general.startScreen")); }, Key::N, kPrimary, "new project templates recent");
+      removeTemplate, songPicture}, prefs.flag("general.startScreen")); }, Key::N, kPrimary, "new project templates recent");
   C("file.open", "Open…", "File", [this] {
       fHost.openFileDialog([this](std::vector<std::string> p) {
         if (p.empty()) return;

@@ -1,0 +1,154 @@
+#include "arrange/bar_buttons.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "arrange/arrange.h"
+#include "arrange/draw_util.h"
+#include "core/safe_text.h"
+#include "include/core/SkRRect.h"
+
+namespace fn::ui {
+
+namespace {
+constexpr float kH = 16;  // the picture's height
+constexpr int kLine = 88;  // the level line: 44 points in half points, -40..0 dB, so that every beat is seen to move
+constexpr SkColor kLevel = 0xff3ecf8e, kLoud = 0xfff5c84c, kOver = 0xffff6b6b;
+const Icon kCaptureIc{20, {{"M4.2 7.2A6.8 6.8 0 1 1 3.3 11", 1.8f}, {"M2.6 4.4l1.6 2.9 3-1.2", 1.8f}, {"M13.1 10.6a2.9 2.9 0 1 1-5.8 0a2.9 2.9 0 1 1 5.8 0z", 0}}};
+
+int steps(float peak, float n, float dB = 48) {  // -dB..0 in whole steps
+  return peak < 1e-4f ? 0 : (int)std::lround(std::clamp((20 * std::log10(peak) + dB) / dB, 0.f, 1.f) * n);
+}
+bool fall(int& now, int to, int by = 2) {  // up at once, down `by` a step, and to nothing at once in silence
+  const int v = to == 0 ? 0 : std::max(to, now - by);
+  if (v == now) return false;
+  now = v;
+  return true;
+}
+void round(SkCanvas* c, const SkRect& r, float rad, SkColor col) {
+  SkPaint p = fillP(col);
+  p.setAntiAlias(true);
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), p);
+}
+}  // namespace
+
+// ============================================================================================ Mixer
+
+MixerButton::MixerButton(ArrangeScreen* s, std::function<void()> click) : WebButton("Mixer", nullptr, std::move(click)), fS(s) { showText = false; }
+
+MixerButton::Look MixerButton::lookOf(const std::string& id) {
+  return id == "bars" ? Look::Bars : id == "volume" ? Look::Volume : id == "faders" ? Look::Faders : Look::Line;
+}
+
+float MixerButton::room(bool narrow) const {
+  if (look == Look::Line) return narrow ? 46 : 58;  // the name stays
+  if (look == Look::Volume) return narrow ? 48 : 88;
+  return narrow ? 38 : 76;
+}
+
+bool MixerButton::scroll(const ScrollEvent& e, SkPoint) { fS->nudgeMaster(e.dy); invalidate(); return true; }
+void MixerButton::wake(double) { fS->settleMaster(); invalidate(); }
+
+void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
+  if (look == Look::Volume) return;
+  bool moved = false;
+  if (look == Look::Line) {
+    moved = fall(fLr[0], steps(l, kLine, 40), 4);
+    moved = fall(fLr[1], steps(r, kLine, 40), 4) || moved;
+  } else {
+    float pk[kGroups] = {0, 0, 0, 0};
+    for (size_t i = 0; i < t.size(); ++i) { float& p = pk[i * kGroups / t.size()]; p = std::max({p, t[i].l, t[i].r}); }
+    for (int g = 0; g < kGroups; ++g) moved = fall(fPx[g], steps(pk[g], kH)) || moved;
+  }
+  if (moved) invalidate();
+}
+
+void MixerButton::paint(SkCanvas* c, const Ctx& x) {
+  WebButton::paint(c, x);
+  const SkRect b = bounds();
+  const bool on = onFn ? onFn() : fOn;
+  const SkColor text = on ? pageC(onInk) : pageC(textInk), quiet = pageC(SkColorSetARGB(46, 255, 255, 255));
+  const float cy = b.centerY(), top = std::round(cy - kH / 2);
+  auto word = [&](const std::string& s, float at, float y, float size, SkColor col) { utf8::draw(c, s, at, y, x.text.inter(600, size), fillP(col)); };
+  if (look == Look::Line) {
+    // the name, and the master's left and right level as two fine lines under it
+    word(fLabel->text(), std::round(b.centerX() - utf8::width(x.text.inter(600, 11), fLabel->text()) / 2), cy + 1.5f, 11, text);
+    const float w = std::min(44.f, b.width() - 8), l = std::round(b.centerX() - w / 2);
+    for (int k = 0; k < 2; ++k) {
+      const float y = cy + 5.5f + k * 3.f, h = 2, v = fLr[k] * w / kLine;
+      round(c, SkRect::MakeXYWH(l, y, w, h), h / 2, quiet);
+      if (v > 0) round(c, SkRect::MakeXYWH(l, y, v, h), h / 2, fLr[k] >= kLine ? kOver : fLr[k] > kLine * 0.925f ? kLoud : kLevel);
+    }
+    return;
+  }
+  if (look == Look::Volume) {
+    // the master's volume is the button: the number the wheel changes
+    char t[24];
+    const double db = fS->song() ? fS->song()->masterDb : 0;
+    if (db <= -60) std::snprintf(t, sizeof t, "-\u221e");
+    else std::snprintf(t, sizeof t, "%s%.1f", db > 0.04 ? "+" : "", std::fabs(db) < 0.05 ? 0.0 : db);
+    SkFont f = x.text.mono();
+    f.setSize(11);
+    f.setEmbolden(true);
+    const float w = utf8::width(f, t);
+    if (!small) word(fLabel->text(), 9, cy + 4, 11, text);
+    utf8::draw(c, t, small ? std::round(b.centerX() - w / 2) : b.right() - 9 - w, cy + 4, f, fillP(on ? text : pageC(0xffcfe6ff)));
+    return;
+  }
+  const float left = small ? std::round(b.centerX() - 11) : 9;
+  static constexpr float kCap[kGroups] = {.34f, .66f, .5f, .8f};
+  for (int g = 0; g < kGroups; ++g) {
+    const float h = (float)fPx[g];
+    const SkColor col = fPx[g] >= (int)kH ? kOver : fPx[g] > 13 ? kLoud : kLevel;
+    if (look == Look::Bars) {
+      const SkRect r = SkRect::MakeXYWH(left + g * 6.f, top, 4, kH);
+      round(c, r, 1.5f, quiet);
+      if (h > 0) round(c, SkRect::MakeLTRB(r.left(), r.bottom() - h, r.right(), r.bottom()), 1.5f, col);
+    } else {
+      const float px = left + 2 + g * 6.f;
+      round(c, SkRect::MakeXYWH(px - 0.75f, top, 1.5f, kH), 0.75f, quiet);
+      if (h > 0) round(c, SkRect::MakeLTRB(px - 0.75f, top + kH - h, px + 0.75f, top + kH), 0.75f, col);
+      round(c, SkRect::MakeXYWH(px - 2.5f, std::round(top + (1 - kCap[g]) * (kH - 3)), 5, 3), 1, text);
+    }
+  }
+  if (!small) word(fLabel->text(), left + 29, cy + 4, 11, text);
+}
+
+// ============================================================================================ Capture
+
+CaptureButton::CaptureButton(std::function<void()> click) : WebButton("", nullptr, std::move(click)) { showText = false; }
+
+void CaptureButton::refresh() {
+  if (!read || !window()) return;
+  bool held = false;
+  std::vector<BarNote> n = read(&held);
+  auto same = [](const BarNote& a, const BarNote& b) { return a.a == b.a && a.b == b.b && a.p == b.p; };
+  if (n.size() != fNotes.size() || !std::equal(n.begin(), n.end(), fNotes.begin(), same)) { fNotes = std::move(n); invalidate(); }
+  if (held) wakeAt(window()->now() + 0.1);
+}
+
+void CaptureButton::paint(SkCanvas* c, const Ctx& x) {
+  WebButton::paint(c, x);
+  const SkRect b = bounds();
+  const SkColor cyan = pageC(0xff4cc9f0);
+  drawIcon(c, kCaptureIc, SkRect::MakeXYWH(b.left() + 7, b.centerY() - 7.5f, 15, 15), fNotes.empty() ? pageC(0xff8a8e99) : cyan);
+  const SkRect r = SkRect::MakeLTRB(b.left() + 28, b.top() + 5, b.right() - 7, b.bottom() - 5);
+  if (fNotes.empty()) {  // nothing waits: a quiet line where the notes will be
+    c->drawLine(r.left(), std::floor(r.centerY()) + 0.5f, r.right(), std::floor(r.centerY()) + 0.5f, lineP(pageC(SkColorSetARGB(38, 255, 255, 255))));
+    return;
+  }
+  double a = fNotes[0].a, z = fNotes[0].b;
+  int lo = 127, hi = 0;
+  for (auto& n : fNotes) { a = std::min(a, n.a); z = std::max(z, n.b); lo = std::min(lo, n.p); hi = std::max(hi, n.p); }
+  const double span = std::max(2.0, z - a);                    // a first short note is not blown up to the full width
+  const int rows = std::max(8, hi - lo + 1);                  // nor two neighbouring keys to the full height
+  const float mid = (lo + hi) / 2.f, rh = r.height() / rows, h = std::clamp(rh, 1.5f, 2.5f);
+  for (auto& n : fNotes) {
+    const float x0 = r.left() + float((n.a - a) / span) * r.width(), x1 = std::max(x0 + 1.5f, r.left() + float((n.b - a) / span) * r.width() - 0.5f);
+    const float y = r.centerY() - (n.p - mid) * rh;
+    round(c, SkRect::MakeLTRB(x0, y - h / 2, std::min(x1, r.right()), y + h / 2), 0.75f, cyan);
+  }
+}
+
+}  // namespace fn::ui

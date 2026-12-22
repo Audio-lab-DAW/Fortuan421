@@ -56,8 +56,8 @@ class BrowserDrawer : public ui::View {
   void used(const DeviceDef& d);
   void setFavourite(const DeviceDef& d, bool on);
   bool favourite(const DeviceDef& d) const;
-  enum Only { All, Favourites, Recents };
-  void setOnly(Only o);  // the two buttons beside the search; the one that is on again = everything
+  enum Only { All, Favourites, Recents, Plugins };  // Plugins: only the VST3 plug-ins of this computer
+  void setOnly(Only o);  // the three buttons beside the search; the one that is on again = everything
   Only only() const { return fOnly; }
   const DeviceDef* selection() const { return fSel; }
   std::vector<DeviceCard*> visibleCards() const;
@@ -66,6 +66,7 @@ class BrowserDrawer : public ui::View {
   std::function<void(float h)> onHeight;           // the height the overview wants (0 = Cards)
   std::function<float()> onRoom;                   // the most the overview can get
   std::function<void()> onClose;
+  std::function<void()> onScan;                    // looks for VST3 plug-ins (nothing found yet)
   // Change (the devices' rail button): one click or an arrow key hands the device to onPick at once, a double-click, Enter or
   // Keep to onAdd; `was` is the type that was there. "" = the plain browser again
   void setChanging(const std::string& was);
@@ -82,9 +83,12 @@ class BrowserDrawer : public ui::View {
   void select(DeviceCard* c);
   void addSelected();
   void lightOnly();
+  void otherKind(bool found);  // a search in Instruments that names effects says so (and the other way round), with the way there
   std::vector<std::string> fFav, fRecent;
   Only fOnly = All;
-  ui::Button *fBFav = nullptr, *fBRecent = nullptr;
+  ui::Button *fBFav = nullptr, *fBRecent = nullptr, *fBPlug = nullptr;
+  uint64_t fPlugV = 0;                  // the plug-in list the cards were made from
+  bool fGoOther = false;
   bool fInst = false, fCards = false, fAskOn = false, fRebuild = false;
   std::string fQuery, fGroup, fGroupNext;
   SkSize fFit{0, 0};                    // the window size the columns were made for

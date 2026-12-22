@@ -18,7 +18,7 @@
 #include "core/ui/widgets.h"
 #include "song/engine.h"
 
-namespace fn::song { class Song; }
+namespace fn::song { class Song; struct Section; }
 namespace fn::ui {
 
 class ArrangeScreen;
@@ -65,6 +65,7 @@ class WebGroup : public View {
   explicit WebGroup(bool top) : fTop(top) { row(); padding(1); clips = false; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return false; }
+  bool bare = false;  // no face: what is in it stands on the bar itself
 
  private:
   bool fTop;
@@ -100,6 +101,9 @@ class LocatorLcd : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   std::string describe() const override { return fEnd ? "loop end" : "loop start"; }
+  double beat() const;
+  const song::Section* part() const;  // the part of the song (section) it lies in, null = none
+  std::function<void(SkPoint)> onMenu;  // right-click
 
  private:
   ArrangeScreen* fS;
@@ -149,11 +153,11 @@ class ArrClock : public View {
   void stripRects(SkRect& a, SkRect& b) const;
 };
 
-// the native CPU meter (Ilja kept it: "much simpler"): CPU and one number, refreshed at most once a second by the app
+// the native CPU meter (Ilja, 22 Dec: no box, floating text): CPU and one number, refreshed at most once a second by the app
 class CpuMeter : public Button {
  public:
   bool small = false;  // a narrow window: the number only
-  CpuMeter() : Button("") { width(74); height(28); fLabel->setHidden(true); }
+  CpuMeter() : Button("") { width(64); height(28); fLabel->setHidden(true); }
   void set(double pct) { int v = (int)std::lround(pct); if (v != fV) { fV = v; invalidate(); } }
   int value() const { return fV; }  // -1 = nothing to measure
   // the engine's load, 0..100 (-1 = none); asked at most once a second: while frames are drawn and a few seconds after Stop
@@ -214,8 +218,5 @@ class ArrMapPanel : public View {
   SkRect levelsRect() const;
   friend class MapToggle;
 };
-
-// the app's logo, about 25 points wide around the middle of r; every place in the app that shows it draws this one
-void drawLogo(SkCanvas* c, const SkRect& r);
 
 }  // namespace fn::ui

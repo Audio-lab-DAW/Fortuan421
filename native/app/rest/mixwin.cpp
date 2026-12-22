@@ -1056,7 +1056,8 @@ class ClipWin : public MixWin {
   void show(const std::string& track) {
     const auto L = events();
     fEv = {};
-    for (auto& p : L) if (track.empty() || p.track == track) { fEv = p; break; }
+    if (const smp::ClipPlace* p = track.empty() && fApp.samples() ? fApp.samples()->clipLog.chosen() : nullptr) fEv = *p;  // picked in Where it clipped
+    else for (auto& p : L) if (track.empty() || p.track == track) { fEv = p; break; }
     fSnap = nullptr;
     refill();
   }
@@ -1173,6 +1174,7 @@ class ClipWin : public MixWin {
       A->play(s);
       fApp.ui().notify("Looping " + bars(G, s, e) + ". The loop button turns it off.", 0);
     })->tip = "Loops the 2 bars around this moment and plays them";
+    fx->add<ui::Button>("Where it clipped", [ap] { ap->frame().cmds.run("mix.whereClipped"); })->tip = "A small picture of the song with every place that clipped";
     fx->add<ui::Button>("Clear", [ap] { ap->frame().cmds.run("mix.clearClips"); if (Sheet* s = findSheet("niClip")) s->close(); })->tip = "Forget the clip events of this song and reset the clip lights";
   }
 

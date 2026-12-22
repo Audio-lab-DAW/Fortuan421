@@ -1,5 +1,6 @@
 // Fortuan Native: MIDI learn on the whole app (AppCore, the real song): links by clicking, takeover, range, endless knobs, feedback,
 // kept in the song or for every project, the loop guard, and the Controllers window. Run by fortuan_native_ctl_test.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -68,9 +69,13 @@ int learnAppChecks(const std::string& out) {
   const int W = 1200, H = 800;
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
   double now = 0;
+  // a frame is 1/60 s, or longer when drawing took longer: the controllers live on the real clock, as the window does in the app
+  auto drawn = std::chrono::steady_clock::now();
   auto frames = [&](int n) {
     for (int i = 0; i < n; ++i) {
-      now += 1 / 60.0;
+      const auto real = std::chrono::steady_clock::now();
+      now += std::max(1 / 60.0, std::chrono::duration<double>(real - drawn).count());
+      drawn = real;
       if (!app->needsFrame(now)) continue;
       app->draw(surf->getCanvas(), W, H, 1, now);
       app->frameDone({2.0, -1, 16.7});
@@ -293,12 +298,31 @@ int learnAppChecks(const std::string& out) {
       std::this_thread::sleep_for(std::chrono::milliseconds(34));
       frames(2);
       const double want = knob(vol0);
-      for (auto s : std::vector<VirtualMidi::Sent>(m.sent)) { m.inject("in:kb", s.b); ++back; }
+      // the echo is back after a millisecond, but the app may be busy drawing and take it much later
+      if (i % 8 == 7) std::this_thread::sleep_for(std::chrono::milliseconds(80));
+      for (auto s : std::vector<VirtualMidi::Sent>(m.sent)) {
+        MidiEventTime when(s.at + 1'000'000);
+        m.inject("in:kb", s.b);
+        ++back;
+      }
       if (std::fabs(knob(vol0) - want) > 1e-6) { check(false, "an echo moved the volume"); break; }
     }
     check(back > 10, "what the app sends comes back and moves nothing (" + std::to_string(back) + " echoes)");
     if (!hub.find("Knobs")->on) check(hub.find("Knobs")->halt == "loop", "a device that keeps sending it back is stopped");
     hub.setOn("Knobs", true);
+    // the same value a good while after it was sent is a hand on the knob, not an echo
+    m.sent.clear();
+    A->turnKnob(vol0, knob(vol0) > 0.5 ? 0.3 : 0.7);
+    std::this_thread::sleep_for(std::chrono::milliseconds(34));
+    frames(2);
+    const double was = knob(vol0);
+    check(!m.sent.empty(), "the knob's new place is sent to the device");
+    for (auto s : std::vector<VirtualMidi::Sent>(m.sent)) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(120));
+      MidiEventTime when(s.at + 100'000'000);
+      m.inject("in:kb", s.b);
+    }
+    check(std::fabs(knob(vol0) - was) > 1e-6, "a hand that sends the same value later is heard");
   }
   // the guard counts second by second: a new second may start in the middle, so there is enough for two of them
   for (int i = 0; i < 4000 && hub.find("Knobs")->on; ++i) cc(100, i & 127);

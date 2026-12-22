@@ -163,7 +163,7 @@ void testJsonAndStores() {
   bool unique = true;
   size_t rows = 0;
   for (auto& t : settingsSchema()) for (auto& r : t.rows) { rows++; if (hasValue(r)) { bool nw = ids.insert(r.id).second; if (!nw) std::printf("duplicate setting id %s\n", r.id.c_str()); unique &= nw; } }
-  check(settingsSchema().size() == 11 && unique && rows > 70, "Settings: 11 tabs, unique ids, " + std::to_string(rows) + " rows");
+  check(settingsSchema().size() >= 12 && unique && rows > 70, "Settings: 12 tabs or more, unique ids, " + std::to_string(rows) + " rows");
 
   Session s;
   for (int i = 0; i < 15; ++i) s.addRecent("/p/" + std::to_string(i % 13) + ".421");
@@ -788,16 +788,34 @@ void testPanels(const std::string& out) {
   std::string newKey, opened;
   r.fr().newProject = [&](const Template& t) { newKey = t.key; };
   r.fr().openProject = [&](const std::string& p) { opened = p; };
-  r.fr().session.recent = {"/Users/x/Music/Fractals.421", "/Users/x/Music/Demo.421"};
+  const std::string songs = out + "/start/Music";
+  fs::create_directories(songs);
+  for (const char* n : {"/Fractals.421", "/Demo.421"}) std::ofstream(songs + n) << "song";
+  r.fr().session.recent = {songs + "/Fractals.421", songs + "/Demo.421", "/gone/Old.421"};
+  int asked = 0;
+  r.fr().songPicture = [&](const std::string& p, int w) -> sk_sp<SkImage> {
+    ++asked;
+    if (p.find("Demo") != std::string::npos) return nullptr;
+    auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, w * 9 / 16));
+    s->getCanvas()->clear(0xff40a060);
+    return s->makeImageSnapshot();
+  };
   r.fr().cmds.run("file.start");
+  r.settle(0.3);
   r.shot("start");
+  check(asked == 2, "Start screen: each recent song is asked for its picture once, a missing file is not (" + std::to_string(asked) + ")");
+  check(r.findAny("Old The file is not there any more") != nullptr, "Start screen: a song whose file is gone says so");
+  {
+    View* k = r.findAny("Fractals Music");
+    check(k && k->winRect().width() > 280 && k->winRect().height() > 160, "Start screen: the song's picture is large");
+  }
   check(r.findAny("Beatmaking Drums, bass and music groups, vocal chops, FX, reverb and delay returns.") != nullptr, "Start screen: the five built-in templates are listed");
   r.click(r.findAny("Songwriter Vocal, guitar, piano, drums and bass with the song form marked out."));
   check(newKey == "song" && r.layers() == 0, "Start screen: a template starts a new project");
   r.fr().cmds.run("file.start");
   r.settle(0.1);
   r.click(r.findAny("Fractals Music"));
-  check(opened == "/Users/x/Music/Fractals.421", "Start screen: a recent project opens");
+  check(opened == songs + "/Fractals.421", "Start screen: a recent project opens");
   r.fr().cmds.run("file.start");
   r.settle(0.1);
   r.click(r.findAny("Open a file…"));

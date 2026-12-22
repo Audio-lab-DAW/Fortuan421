@@ -1,0 +1,7 @@
+# The training helper for Intel Macs (.github/workflows/cortex-train.yml): PyTorch's last version with Intel Mac wheels is
+# 2.2.2, it needs numpy 1.x, and scipy needs numpy 2 from 1.17 on. cortex_train.py was run with exactly these (22 Dec 2026).
+torch==2.2.2
+numpy==1.26.4
+scipy>=1.13,<1.17
+onnxruntime==1.23.2
+swift-f0==0.3.0

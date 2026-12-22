@@ -230,8 +230,10 @@ class FileServices {
 };
 
 // the pictures a .421 carries at its front: {"preview/icon.png" 512x512, "preview/wide.png" 1280x720}: the song's name,
-// tempo, length, track count and a map of its clips (what Finder / Explorer show)
+// tempo, length, track count and its arrangement from edge to edge (Finder, Explorer, the start screen): song_picture.cpp
 std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& s, sk_sp<SkFontMgr> fonts);
+// the wide one out of a saved .421, at most `width` pixels wide (reads only the front of the file); null = it carries none
+sk_sp<SkImage> songPicture(const std::string& path, int width);
 
 // a JPEG or PNG for the song's cover (null = not one); prepCover also makes it at most 2048 pixels wide or high
 sk_sp<SkImage> decodePicture(const std::string& bytes);
