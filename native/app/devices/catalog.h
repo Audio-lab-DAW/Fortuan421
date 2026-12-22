@@ -46,12 +46,19 @@ struct Band {
 const char* bandTypeName(const std::string& t);  // "Bell", "Low cut"...
 extern const std::vector<std::string> kBandTypes;
 
+// one of the Arpeggiator's 16 steps (p.steps): how loud it plays (0 = silent) and its transpose in semitones
+struct Step {
+  double v = .8;
+  int tr = 0;
+};
+
 struct Preset {
   std::string id, name, folder;   // folder: the page's "Group|Name" names
   std::map<std::string, std::string> text;  // choices
   std::map<std::string, double> num;
   std::vector<Band> bands;  // Pro EQ presets
   bool hasBands = false;
+  std::vector<Step> steps;  // Arpeggiator presets
 };
 
 enum class Family {
@@ -106,6 +113,9 @@ struct DeviceState {
   std::map<std::string, std::string> s;
   std::string preset;  // preset id last applied ("" = own settings)
   std::vector<Band> bands;  // Pro EQ
+  std::vector<Step> steps;  // Arpeggiator: always 16
+  std::string keySrc;       // the track the device listens to (sidechain, track_pick.h); "" = its own sound
+  bool keyPre = true;       // it listens before that track's fader (p.sc.tap "fx"), so a muted track still drives it
   double get(const DeviceDef& d, const std::string& k) const;  // value or the parameter's default
   static DeviceState fresh(const DeviceDef& d, const std::string& id);  // defaults + the first preset's choices
   void apply(const DeviceDef& d, const Preset& p);

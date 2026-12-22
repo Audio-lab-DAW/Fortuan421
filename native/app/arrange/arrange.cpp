@@ -159,7 +159,19 @@ void ArrangeScreen::selectTrack(int t) {
   if (t == selTrack) return;
   selTrack = t;
   if (autoZoom) updateRows();
+  syncLiveTracks();
   if (onSelTrack) onSelTrack(t);
+}
+
+void ArrangeScreen::syncLiveTracks() {
+  if (!fSong) return;
+  std::vector<std::string> ids;
+  if (selTrack >= 0 && selTrack < (int)fSong->tracks.size()) ids.push_back(fSong->tracks[selTrack].id);
+  if (fTrackIndex.count(armTrack)) ids.push_back(armTrack);
+  int ti, ci;
+  if (fPiano && fPiano->isOpen() && fSong->findClip(fPiano->clipId, ti, ci)) ids.push_back(fSong->tracks[ti].id);
+  if (moreLive) moreLive(ids);
+  fEngine->liveTracks(std::move(ids));
 }
 
 bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
@@ -219,6 +231,7 @@ void ArrangeScreen::reloadEngine() {
   std::error_code ec;
   std::filesystem::create_directories(fWorkDir, ec);
   prepareWarps();
+  syncLiveTracks();  // before the scene, so the first load already knows them
   std::string scene = fSong->sceneJson(48000, fWorkDir + "/audio");
   { auto l = fSong->sendLinks(); fLinks = {l.begin(), l.end()}; }
   fStatus->setText(fEngine->name() + ": loading…");
@@ -286,6 +299,7 @@ void ArrangeScreen::togglePlay() { playing() ? stop() : play(fCursor); }
 void ArrangeScreen::play(double beat) {
   if (!fSong) return;
   const bool was = playing();
+  syncLiveTracks();
   const double cin = !was && countIn ? countIn() : 0;  // task NGP6: the count-in (ms of head start; 0 = none)
   if (cin > 0) fEngine->playIn(beat, cin); else fEngine->play(beat);
   if (!was && fMode == Mode::Clips) fLaunch.silenceOthers(beat);   // clip-only play: the song's own clips stay quiet
@@ -347,13 +361,16 @@ bool ArrangeScreen::tick(double now) {
     fRuler->playheadTo(b);
     fOverview->playheadTo(b);
     fPiano->playheadTo(b);
-    fClock->set(b, fSong->bpm);
+    // task SPB: the numbers (clock, the lanes' values in the headers) go with the meters, 30 a second: the frames between
+    // only move the playhead
+    const bool numbers = !pl || now - fLastMeterT >= 1 / 30.0;
+    if (numbers) fClock->set(b, fSong->bpm);
     fLaunch.transport = pl;
     fLaunch.update(b);
     if (fMode == Mode::Clips) fClipsV->canvas()->beatTo(b);
     if (fDockOn) fDock->beatTo(b);
     if (fMode == Mode::Live) fLive->beatTo(b, pl);
-    updateLiveValues(b);
+    updateLiveValues(b, numbers);
     if (fRec.active && fRec.letGo > 0 && now >= fRec.letGo) {  // a wheel step over a knob: let go
       fRec.letGo = 0;
       fRec.held = false;
@@ -373,6 +390,7 @@ bool ArrangeScreen::tick(double now) {
   // meters: what the engine measured (30 a second is enough for the eye)
   if (fSong && now - fLastMeterT >= 1 / 30.0) {
     fLastMeterT = now;
+    syncLiveTracks();
     std::vector<std::pair<std::string, song::Meter>> m;
     std::vector<song::Meter> old = fMeters;
     bool changed = false;
@@ -534,6 +552,7 @@ sk_sp<SkPicture> ArrTimeline::picture(int ti, int ci, const Theme& th) {
 }
 
 void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
+  useOverlay();
   c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const Theme& th = x.th;
   const ArrView& v = fS->fV;
@@ -637,17 +656,20 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.8f)));
   }
   if (fS->timelineOver) fS->timelineOver(c, bounds(), fS->fV.x0, fS->fV.ppb);
-  float px = xOf(fS->fBeat);
-  // task NPF: a paint that covers only part of the view (a meter or scrolling picture above it) draws the playhead where
-  // the window last placed it; taking the new place here would make playheadTo skip the redraw of the rest of the line
-  if (c->getLocalClipBounds().contains(bounds()) || fPlayX < -2) fPlayX = px; else px = fPlayX;
-  if (px < -2 || px > bounds().width() + 2) return;
-  c->drawRect(SkRect::MakeXYWH(std::round(px) - 0.75f, 0, 1.5f, bounds().height()), fillP(x.th.ink));
+}
+
+void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
+  if (!fS->fSong) return;
+  const float px = LinePos::snap(this, xOf(fS->fBeat));
+  if (px < -4 || px > bounds().width() + 4) return;
+  c->drawRect(LinePos::line(this, px, 1.5f, 0, bounds().height()), fillP(x.th.ink));
   // the live value line: each parameter lane's value where the playhead is
   song::Song* S = fS->fSong.get();
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     if (S->tracks[i].hidden) continue;
     for (size_t l = 0; l < S->tracks[i].lanes.size(); ++l) {
+      const float ly = fS->laneTop((int)i, (int)l) - fS->fV.y0;
+      if (ly > bounds().height() || ly + fS->fV.laneH < 0) continue;
       auto it = fS->liveValues.find(S->tracks[i].id + "|" + S->tracks[i].lanes[l].key);
       if (it == fS->liveValues.end()) continue;
       float top = fS->laneTop((int)i, (int)l) - fS->fV.y0;
@@ -657,12 +679,8 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
 }
 
 void ArrTimeline::playheadTo(double beat) {
-  float px = xOf(beat);
-  if (std::fabs(px - fPlayX) < 0.25f) return;
-  float h = bounds().height();
-  if (fPlayX > -3) invalidate(SkRect::MakeXYWH(std::round(fPlayX) - 4, 0, 8, h));
-  invalidate(SkRect::MakeXYWH(std::round(px) - 4, 0, 8, h));
-  fPlayX = px;
+  if (!fPlay.moved(this, (beat - fS->fV.x0) * fS->fV.ppb, -4, bounds().width() + 4)) return;
+  overlayMoved();
   ++fS->stats.playheadMoves;
 }
 
@@ -766,6 +784,7 @@ bool ArrHeaders::scroll(const ScrollEvent& e, SkPoint) { fS->scrollBy(0, -e.dy);
 // ============================================================================================ ruler
 
 void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
+  useOverlay();
   // task WLP: the page's ruler. Top row: bar numbers (every other label bright); middle row: the time (m:ss) and the
   // loop strip; bottom: each section as a line in its colour with a mark where it starts.
   c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
@@ -831,13 +850,10 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   c->drawLine(0, b.height() - 0.5f, b.width(), b.height() - 0.5f, lineP(0xff0f1113));
 }
 
-void ArrRuler::paintOver(SkCanvas* c, const Ctx& x) {
-  c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
+void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
-  float px = float((fS->fBeat - fS->fV.x0) * fS->fV.ppb);
-  // task NPF (as the timeline): a paint that covers only part of the view (a meter or scrolling picture above it) draws the playhead where
-  // the window last placed it; taking the new place here would make playheadTo skip the redraw of the rest of the line
-  if (c->getLocalClipBounds().contains(bounds()) || fPlayX < -2) fPlayX = px; else px = fPlayX;
+  const float px = LinePos::snap(this, float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
+  if (px < -8 || px > bounds().width() + 8) return;
   // task WLP: the page's playhead pin (grey drop with a dark dot) and its line
   const float py = kRowA - 2;
   SkPath pin;
@@ -851,15 +867,11 @@ void ArrRuler::paintOver(SkCanvas* c, const Ctx& x) {
   c->drawPath(pin, pp);
   c->drawPath(tip, pp);
   c->drawCircle(px, py + 5, 1.8f, fillP(0xff15171a));
-  c->drawRect(SkRect::MakeXYWH(std::round(px) - 0.75f, py + 13, 1.5f, bounds().height() - py - 13), fillP(x.th.ink));
+  c->drawRect(LinePos::line(this, px, 1.5f, py + 13, bounds().height()), fillP(x.th.ink));
 }
 
 void ArrRuler::playheadTo(double beat) {
-  float px = float((beat - fS->fV.x0) * fS->fV.ppb);
-  if (std::fabs(px - fPlayX) < 0.25f) return;
-  if (fPlayX > -8) invalidate(SkRect::MakeLTRB(fPlayX - 8, kRowA - 3, fPlayX + 8, bounds().height()));
-  invalidate(SkRect::MakeLTRB(px - 8, kRowA - 3, px + 8, bounds().height()));
-  fPlayX = px;
+  if (fPlay.moved(this, (beat - fS->fV.x0) * fS->fV.ppb, -8, bounds().width() + 8)) overlayMoved();
 }
 
 bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {
@@ -883,6 +895,7 @@ double ArrOverview::beatAt(float x) const {
 }
 
 void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
+  useOverlay();
   // task WLP: the page's Map overview: sections on top, every clip as a thin bar, the automation strip under it, the
   // visible part as a rounded box, Hide in the corner
   c->clipRect(bounds());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
@@ -943,11 +956,6 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
     SkPaint st = lineP(SkColorSetARGB(140, 220, 222, 230), 1.5f);
     st.setAntiAlias(true);
     c->drawRRect(SkRRect::MakeRectXY(vr.makeInset(0.75f, 0.75f), 6, 6), st);
-    float px = xOf(fS->fBeat);
-    // task NPF (as the timeline): a paint that covers only part of the view (a meter or scrolling picture above it) draws the playhead where
-    // the window last placed it; taking the new place here would make playheadTo skip the redraw of the rest of the line
-    if (c->getLocalClipBounds().contains(bounds()) || fPlayX < -2) fPlayX = px; else px = fPlayX;
-    c->drawRect(SkRect::MakeXYWH(px - 0.5f, 0, 1.2f, b.height()), fillP(0xff3ecf8e));
   }
   // Hide (the page's #cfMapHide)
   SkRect hr = hideRect();
@@ -957,12 +965,14 @@ void ArrOverview::paint(SkCanvas* c, const Ctx& x) {
   c->drawSimpleText("Hide", 4, SkTextEncoding::kUTF8, hr.centerX() - hw / 2, hr.centerY() + 3.5f, hf, fillP(0xff9f9fab));
 }
 
+void ArrOverview::paintOverlay(SkCanvas* c, const Ctx& x) {
+  if (!fS->fSong) return;
+  c->clipRect(hideRect(), SkClipOp::kDifference);  // the Hide button stays on top
+  c->drawRect(LinePos::line(this, xOf(fS->fBeat), 1.2f, 0, bounds().height()), fillP(0xff3ecf8e));
+}
+
 void ArrOverview::playheadTo(double beat) {
-  float px = xOf(beat);
-  if (std::fabs(px - fPlayX) < 0.5f) return;
-  invalidate(SkRect::MakeXYWH(fPlayX - 2, 0, 4, bounds().height()));
-  invalidate(SkRect::MakeXYWH(px - 2, 0, 4, bounds().height()));
-  fPlayX = px;
+  if (fPlay.moved(this, xOf(beat), 0, bounds().width())) overlayMoved();
 }
 
 bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {

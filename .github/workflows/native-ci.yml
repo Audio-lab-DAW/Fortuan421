@@ -70,6 +70,8 @@ jobs:
           python3 -c "import json;[exit(1) for f in ('out/selftest.json','out/selftest-asan.json') if not json.load(open(f))['ok']]"
       - name: 'The shared DSP toolkit, the new effects and a song of the native instruments (task NB: does it work, Release and sanitizers)'
         run: |
+          build/alnotefxcheck > out/notefx.txt || { cat out/notefx.txt; exit 1; }; tail -2 out/notefx.txt   # Arpeggiator, MIDI Toolkit, Bouncy Notes, a sidechain before the fader
+          build-asan/alnotefxcheck > out/notefx-asan.txt || { cat out/notefx-asan.txt; exit 1; }
           build/aldspcheck | tee out/dspcheck.json
           build-asan/aldspcheck > out/dspcheck-asan.json
           ETAPE_CPU_SLACK=3 build/aletapecheck > out/etapecheck.txt || { cat out/etapecheck.txt; exit 1; }; tail -1 out/etapecheck.txt   # task NB H30: Echo Tape, the research's test signals

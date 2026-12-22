@@ -271,5 +271,36 @@ rec = done(E)
 n, worst, _ = same_from_start(rec, ref, 3)
 check(n > 2 * 48000 * 2 and worst == 0.0, "in the workgroup: still the offline render, sample for sample (3 s)", {"compared": n, "worst": worst})
 
+# S (task SPB, the native app's order): the paths go on before the song is loaded, at device buffers near and above the 40 ms
+# queue (2048 frames = 42.7 ms): the queue holds at least two device buffers, so it never runs dry; then the song is
+# loaded again while it plays (what mute, solo, a new or deleted track do)
+for big in (1024, 2048):
+    E = engine("s%d" % big); E.cmd(cmd="open", rate=48000, buffer=big)
+    E.cmd(cmd="twobuf", on=True, aheadMs=40, live=json.dumps(["pad"]))
+    p = E.cmd(cmd="project", path=sp)
+    E.cmd(cmd="play", beat=0, inMs=100); time.sleep(1.5 * SLOW)
+    tb = E.cmd(cmd="status").get("twoBuf", {})
+    check(p.get("ok") and tb.get("state") == "run" and tb.get("liveNodes") == 1 and (TS or tb.get("late") == 0), "a device buffer of %d frames: the paths run, nothing late" % big, tb)
+    E.cmd(cmd="project", path=sp); time.sleep(1.2 * SLOW)
+    st = E.cmd(cmd="status"); tb = st.get("twoBuf", {})
+    check(tb.get("state") == "run" and tb.get("liveNodes") == 1 and (TS or tb.get("late") == 0) and st.get("playing"), "%d frames: the same after a reload while playing" % big, tb)
+    E.cmd(cmd="stop"); time.sleep(0.2)
+    rec = done(E)
+    n, worst, _ = same_from_start(rec, ref, 1.3)
+    check(n > 2 * 48000 and worst == 0.0, "%d frames: the offline render, sample for sample" % big, {"compared": n, "worst": worst})
+
+# S2: a launch for a later beat ('clips' with "at"): the track plays its own clips until that beat, then goes quiet; the
+# replacement is not taken early although the track renders 40 ms ahead
+E, p, t = start("s2")
+E.cmd(cmd="play", beat=0, inMs=100); time.sleep(0.6 * SLOW)
+c = E.cmd(cmd="clips", n="bass", node=json.dumps({"clips": []}), at=4); time.sleep(2.6 * SLOW)
+tb = E.cmd(cmd="status").get("twoBuf", {}); E.cmd(cmd="stop"); time.sleep(0.2)
+rec = done(E)
+at4 = int(4 * 60 / scene["bpm"] * 48000)
+n, worst, _ = same_from_start(rec, ref, 8, upto=2 * (at4 - 256))
+n2, worst2, _ = same_from_start(rec, ref, 8, upto=2 * (at4 + 24000))
+check(c.get("ok") and n > 2 * 24000 and worst == 0.0, "a launch for beat 4: until beat 4 nothing changes", {"compared": n, "worst": worst, "answer": c})
+check(worst2 > 0, "from beat 4 the new clips play", {"worst": worst2})
+
 print(json.dumps({"passed": sum(1 for x in results if x[0]), "of": len(results)}))
 sys.exit(0 if all(x[0] for x in results) else 1)

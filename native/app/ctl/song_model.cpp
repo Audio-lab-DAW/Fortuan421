@@ -50,6 +50,14 @@ std::vector<CTrack> SongModel::tracks() {
   return r;
 }
 
+void SongModel::liveTracks(std::vector<std::string>& ids) {
+  auto* s = fArr.song();
+  if (!s) return;
+  const int sel = selectedTrack();
+  if (fPicked && sel >= 0) ids.push_back(s->tracks[sel].id);
+  for (const std::string& id : fArmed) if (s->trackIndex(id) >= 0) ids.push_back(id);
+}
+
 int SongModel::selectedTrack() {
   auto* s = fArr.song();
   if (!s || s->tracks.empty()) return -1;

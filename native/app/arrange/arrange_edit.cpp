@@ -268,7 +268,7 @@ std::vector<MenuItem> ArrangeScreen::laneItems(int ti) {
   return out;
 }
 
-void ArrangeScreen::updateLiveValues(double beat) {
+void ArrangeScreen::updateLiveValues(double beat, bool numbers) {
   if (!fSong) return;
   for (size_t i = 0; i < fSong->tracks.size(); ++i) {
     const song::Track& t = fSong->tracks[i];
@@ -287,10 +287,14 @@ void ArrangeScreen::updateLiveValues(double beat) {
           }
       }
       auto it = liveValues.find(k);
-      if (v < 0) { if (it != liveValues.end()) { liveValues.erase(it); fHeaders->liveChanged((int)i, (int)l); } continue; }
-      if (it == liveValues.end() || std::fabs(it->second - v) > 0.004) { liveValues[k] = v; fHeaders->liveChanged((int)i, (int)l); }
+      if (v < 0) { if (it != liveValues.end()) { liveValues.erase(it); fLiveDirty.insert({(int)i, (int)l}); } continue; }
+      if (it == liveValues.end() || std::fabs(it->second - v) > 0.004) { liveValues[k] = v; fLiveDirty.insert({(int)i, (int)l}); }
     }
   }
+  if (!numbers) return;
+  for (auto [t, l] : fLiveDirty)
+    if (t < (int)fSong->tracks.size() && l < (int)fSong->tracks[t].lanes.size()) fHeaders->liveChanged(t, l);
+  fLiveDirty.clear();
 }
 
 bool ArrangeScreen::undo() {
@@ -1660,7 +1664,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       const song::Track& T = S->tracks[ti];
       const bool grp = T.group || T.bus;
       if (buttonRect(ti, 2).makeOutset(1, 1).contains(p.x(), p.y())) {
-        if (!grp) { fS->armTrack = fS->armTrack == T.id ? "" : T.id; fS->selectTrack(ti); invalidate(); }
+        if (!grp) { fS->armTrack = fS->armTrack == T.id ? "" : T.id; fS->selectTrack(ti); fS->syncLiveTracks(); invalidate(); }
         return true;
       }
       if (buttonRect(ti, 3).makeOutset(1, 1).contains(p.x(), p.y())) {

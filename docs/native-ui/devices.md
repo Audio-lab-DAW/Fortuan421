@@ -70,5 +70,12 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   compact>)` (PR 1068); Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
 - Test: `fortuan_native_devices_test` writes dock-live.png and dock-drawer.png.
 
+## Note devices, sidechain, Utility (22 Dec 2026)
+- Arpeggiator, MIDI Toolkit, Bouncy Notes and Chord change the notes inside 421Thalamus (`native/engine/core/dev_midifx.h`, one class `NoteFx`), so clips, live keys and Push all go through them in chain order. The scene keeps the clip's own notes. Check: `alnotefxcheck`.
+- Sidechain: `p.sc = {src: trackId, tap: "fx" | "fader"}` ("fx" = before the source's fader and mute). The picker (`track_pick.h`) leaves out tracks that would close a circle. Devices with it: `hasSidechain()`. The routing map draws a dotted amber line per link.
+- Utility (`util`): gain, pan, width, mono, flip left / right. On/off boxes are saved as true / false.
+- The Arpeggiator's `p.steps = [{v, tr}]` x 16 are drawn in its picture (`stepmap`).
+- MIDI Toolkit's "Project key" follows the song's `prKey {root, scale}`, picked in the note editor.
+
 ## Not done yet
 - Saved user presets. The Tuner has no pitch from the engine yet (needle = balance).

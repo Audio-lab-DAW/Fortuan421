@@ -6,6 +6,7 @@
 #include <unordered_map>
 
 #include "core/text.h"
+#include "devices/track_pick.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
@@ -149,12 +150,13 @@ bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
 // ------------------------------------------------------------------------------------------------- PictureView
 PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) : fD(d), fS(s), fPair(touchPair(d)) {
   width(w).height(h);
-  tip = fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
+  tip = d.type == "arp" ? "Drag over the bars: how loud each step plays, down to silent. Drag a number under them: that step's transpose (double-click: 0)"
+        : fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
 }
 
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
-  drawPicture(c, bounds(), PicArgs{fD, fS, fD.color, x.th, false, live});
-  if ((fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
+  drawPicture(c, bounds(), PicArgs{fD, fS, fD.color, x.th, false, live, &x.text});
+  if (fD.type != "arp" && (fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
     std::string t;
     if (fPair.x) t += fPair.x->label + " " + fPair.x->format(fS.get(fD, fPair.x->k));
     if (fPair.y) t += (t.empty() ? "" : "   ") + fPair.y->label + " " + fPair.y->format(fS.get(fD, fPair.y->k));
@@ -172,7 +174,48 @@ bool PictureView::scroll(const ScrollEvent& e, SkPoint) {
   return true;
 }
 
+// the Arpeggiator's steps: drag over the bars to draw how loud each step plays (down to silent); drag a number under them
+// up or down to transpose that step, double-click it for 0
+bool PictureView::stepPointer(const PointerEvent& e, SkPoint p) {
+  const SkRect in = stepmap::inner(bounds());
+  const int at = stepmap::step(in, p.x());
+  auto level = [&] {
+    double v = std::clamp((stepmap::bars(in).bottom() - p.y()) / stepmap::bars(in).height(), 0.f, 1.f);
+    if (v < .04) v = 0;
+    // a fast drag passes steps between two moves: draw them too
+    int a = fStep < 0 ? at : fStep, d = at >= a ? 1 : -1;
+    for (int i = a;; i += d) { fS.steps[i].v = v; if (i == at) break; }
+    fStep = at;
+  };
+  if (e.kind == PointerEvent::Down && e.button == 0) {
+    fDrag = true;
+    fLast = p;
+    fTrans = p.y() > stepmap::bars(in).bottom() + 2;
+    fStep = -1;
+    if (fTrans) {
+      fStep = at;
+      fStepTr = fS.steps[at].tr;
+      if (e.clicks >= 2) { fS.steps[at].tr = fStepTr = 0; if (onSteps) onSteps(); }
+    } else {
+      level();
+      if (onSteps) onSteps();
+    }
+    invalidate();
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fDrag) {
+    if (fTrans) fS.steps[fStep].tr = std::clamp(fStepTr + (int)std::lround((fLast.y() - p.y()) / 4), -24, 24);
+    else level();
+    invalidate();
+    if (onSteps) onSteps();
+    return true;
+  }
+  if (e.kind == PointerEvent::Up && fDrag) { fDrag = false; fStep = -1; invalidate(); return true; }
+  return false;
+}
+
 bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
+  if (fD.type == "arp" && fS.steps.size() == 16) return stepPointer(e, p);
   if (fD.type == "eq") {  // the band editor
     SkRect in = eqmap::inner(bounds());
     auto dotOf = [&](const Band& b) {
@@ -379,6 +422,7 @@ void DevicePanel::build() {
   fBody->row().padding(6).gap(6).alignItems(3);
   fPic = fBody->add<PictureView>(fD, fS, fD.type == "eq" ? 300 : kPicW, kPicH);
   fPic->onTouch = [this](const std::string& k) { sync(); emit(k); };
+  fPic->onSteps = [this] { fS.preset.clear(); if (fPresetLabel) fPresetLabel->setText(presetText()); emit("steps"); };
   if (wantsLive()) {  // stage 9b: a level meter at the picture's right edge (drawn in the window's one meter pass)
     fPic->live = &fLive;
     fPic->row().justify(2).alignItems(2).padding(6);
@@ -426,11 +470,15 @@ void DevicePanel::build() {
   };
   top->add<IconButton>(IconButton::Next, [this] { stepPreset(1); }, "Next preset");
   fTabsBar = topRow->add<View>();
-  fTabsBar->row().gap(2);
+  fTabsBar->row().gap(2).shrink(0);
   // the modulators (Map) at the card's top right, where the web device had its eye / pin buttons
-  View* topRight = topRow->add<View>();
-  topRight->grow(1).row().justify(2);
-  topRight->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
+  topRow->add<View>()->grow(1);  // pushes the rest to the right; the card is as wide as the row needs
+  topRow->add<IconButton>(IconButton::Map, [this] { if (fHost && fHost->modulators) fHost->modulators(fS.id); }, "Modulators");
+  if (hasSidechain(fD.type) && fHost && fHost->sidechainMenu) {  // which track the device listens to
+    fKeyBtn = topRow->add<Button>("Sidechain", [this] { sidechainMenu(); });
+    fKeyBtn->shrink(0);
+    fKeyBtn->tip = "Sidechain: the track this device listens to";
+  }
   for (int i = 0; i < (int)fD.tabs.size() && fD.tabs.size() > 1; ++i) {
     auto* b = fTabsBar->add<Button>(fD.tabs[i].name, [this, i] { selectTab(i); });
     b->tip = fD.tabs[i].tip;
@@ -524,6 +572,27 @@ void DevicePanel::build() {
   sync();
   auto it = shownMemo().find(fS.id);
   if (it != shownMemo().end()) { fShowVis = it->second & 1; fShowPar = it->second & 2; applyShown(); }
+}
+
+void DevicePanel::sidechainMenu() {
+  auto set = [this](std::string src, bool pre) {
+    fS.keySrc = std::move(src);
+    fS.keyPre = pre;
+    if (fD.type == "ftvs") fS.s["trig"] = fS.keySrc.empty() ? "" : "audio";  // these two start by themselves unless told to listen
+    if (fD.type == "bhole") fS.s["trig"] = fS.keySrc.empty() ? "Onsets" : "Sidechain";
+    sync();
+    emit("sidechain");
+  };
+  auto items = fHost->sidechainMenu(fS, [this, set](std::string id) { set(id, fS.keySrc.empty() || fS.keyPre); });
+  if (!fS.keySrc.empty()) {
+    items.push_back(ui::MenuItem{"-"});
+    ui::MenuItem m{"Listen before its fader and mute", [this, set] { set(fS.keySrc, !fS.keyPre); }};
+    m.check = true;
+    m.checked = fS.keyPre;
+    items.push_back(m);
+  }
+  SkRect r = fKeyBtn->winRect();
+  openMenu(*window(), items, {r.left(), r.bottom() + 2});
 }
 
 void DevicePanel::showVisual(bool on) { fShowVis = on; applyShown(); }
@@ -684,6 +753,10 @@ void DevicePanel::sync() {
       }
       b->setText(shown);
     }
+  }
+  if (fKeyBtn) {
+    fKeyBtn->setText(fS.keySrc.empty() ? "Sidechain" : "Sidechain: " + fHost->sidechainName(fS));
+    fKeyBtn->setOn(!fS.keySrc.empty());
   }
   if (fPresetLabel) fPresetLabel->setText(presetText());
   fPower->on = fS.on;

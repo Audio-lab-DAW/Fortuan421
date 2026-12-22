@@ -118,9 +118,9 @@ void registerCoreDevices() {
     // task NB FX run 48: the MIDI devices (notes before the instrument; the sound passes through)
     deviceRegistry()["chord"] = mk<midi::Chord>();
     deviceRegistry()["sing"] = mk<midi::Sing>();   // task SNG3: the Sing device (alengine 1.54)
-    deviceRegistry()["arp"] = mk<midi::Pass>();
-    deviceRegistry()["mutil"] = mk<midi::Pass>();
-    deviceRegistry()["bnotes"] = mk<midi::Pass>();
+    deviceRegistry()["arp"] = mk<midi::Arp>();
+    deviceRegistry()["mutil"] = mk<midi::Toolkit>();
+    deviceRegistry()["bnotes"] = mk<midi::Bouncy>();
     deviceRegistry()["shaper"] = mk<lfosh::Shaper>();   // the LFO Shaper
     deviceRegistry()["ftrot"] = mk<lfosh::PhaseRot>();  // lane C's Phase Rotate
     deviceRegistry()["comb"] = mk<cmb::Comb>();   // lane L's SND-18a Comb and Resonator

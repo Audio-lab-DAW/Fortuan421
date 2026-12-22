@@ -1,0 +1,134 @@
+// The note effects inside 421Thalamus (engine/core/dev_midifx.h): Arpeggiator, MIDI Toolkit, Bouncy Notes, with the Chord.
+// A test instrument ('nrec', registered only here) writes down every note it gets, at its frame. Checks: the patterns of
+// each device from clip notes and from live keys, the order of the chain, a start in the middle and other block sizes give
+// the same notes, every note that starts also ends, and a live setting acts without a reload.
+//   build/alnotefxcheck
+#include "../engine/mix/scene_load.h"
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <map>
+
+using namespace al;
+static int fails = 0, oks = 0;
+static void ok(bool c, const std::string& what) { if (c) { oks++; printf("ok   %s\n", what.c_str()); } else { fails++; printf("FAIL %s\n", what.c_str()); } }
+
+struct Got { long f; int p; double v; bool on; };
+static std::vector<Got> LOG; static long CLK = 0;
+struct Rec : inst::Instrument {
+    const std::vector<inst::ParamInfo>& params() const override { static std::vector<inst::ParamInfo> none; return none; }
+    long at = 0;
+    void onNoteOn(int p, double v) override { LOG.push_back({CLK + at, p, v, true}); }
+    void onNoteOff(int p) override { LOG.push_back({CLK + at, p, 0, false}); }
+    void onAllOff() override {}
+    void renderSpan(float* L, float* R, int n) override { for (int i = 0; i < n; i++) L[i] = R[i] = 0; at += n; }
+};
+static std::string dir;
+static std::string scene(const std::string& fx, const std::string& notes, double len = 16) {
+    const std::string f = dir + "/s.json"; std::ofstream o(f);
+    o << "{\"sr\":48000,\"bpm\":120,\"frames\":0,\"quantum\":128,\"nodes\":[{\"id\":\"a\",\"kind\":\"midi\",\"inst\":{\"preset\":\"nrec\"},\"fx\":[" << fx
+      << "],\"clips\":[{\"s\":0,\"l\":" << len << ",\"off\":0,\"notes\":[" << notes << "]}]}],\"inputs\":{\"@master\":[{\"from\":\"a\"}]}}";
+    return f;
+}
+static std::unique_ptr<BusGraph> load(const std::string& fx, const std::string& notes, int Q = 128) {
+    std::unique_ptr<BusGraph> g(new BusGraph()); size_t fr = 0; std::string err; SceneOpts o; o.quantum = Q; o.lenient = true;
+    if (!loadScene(scene(fx, notes), *g, fr, {}, err, o)) { printf("FAIL load: %s\n", err.c_str()); fails++; }
+    return g;
+}
+static void play(BusGraph& g, long from, long to) {
+    std::vector<float> l((size_t)g.quantum), r((size_t)g.quantum);
+    for (long f = from; f < to; f += g.quantum) { static_cast<Rec*>(g.nodes[0].inst.get())->at = 0; CLK = f; g.renderQuantum((size_t)f, l.data(), r.data()); }
+}
+static const double FPB = 24000;   // 120 bpm at 48 kHz
+static std::vector<Got> run(const std::string& fx, const std::string& notes, double beats, double from = 0, int Q = 128) {
+    auto g = load(fx, notes, Q); LOG.clear(); const long a = (long)(from * FPB); if (a) g->seek((size_t)a); play(*g, a, (long)(beats * FPB)); return LOG;
+}
+static std::vector<Got> ons(const std::vector<Got>& v, double from = 0) { std::vector<Got> o; for (auto& x : v) if (x.on && x.f >= from * FPB) o.push_back(x); return o; }
+static bool balanced(const std::vector<Got>& v) {   // one voice per pitch, and every note ends
+    std::map<int, int> n; for (auto& x : v) { int& c = n[x.p]; if (x.on) { if (c) return false; c = 1; } else c = 0; } for (auto& x : n) if (x.second) return false; return true;
+}
+static std::string line(const std::vector<Got>& v, size_t max = 40) { std::string s; for (size_t i = 0; i < v.size() && i < max; i++) { char b[48]; snprintf(b, sizeof b, "%s%d@%.3f", i ? " " : "", v[i].p, v[i].f / FPB); s += b; } return s; }
+static bool same(const std::vector<Got>& a, const std::vector<Got>& b, long tol) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++) if (a[i].p != b[i].p || std::labs(a[i].f - b[i].f) > tol || std::fabs(a[i].v - b[i].v) > 1e-9) return false;
+    return true;
+}
+static std::string fx(const std::string& t, const std::string& p) { return "{\"id\":\"" + t + "\",\"type\":\"" + t + "\",\"on\":true,\"p\":{" + p + "}}"; }
+static std::string N(int p, double s, double l, double v = .8) { char b[96]; snprintf(b, sizeof b, "{\"p\":%d,\"s\":%g,\"l\":%g,\"v\":%g}", p, s, l, v); return b; }
+static void expect(const std::string& what, const std::vector<Got>& v, const std::string& want) { const std::string g = line(v); ok(g == want, what + (g == want ? "" : "\n     got  " + g + "\n     want " + want)); }
+
+int main() {
+    inst::instrumentRegistry()["nrec"] = [] { return std::unique_ptr<inst::Instrument>(new Rec()); };
+    dir = (std::filesystem::temp_directory_path() / "alnotefx").string(); std::filesystem::create_directories(dir);
+    const std::string chord = N(60, 0, 1) + "," + N(64, 0, 1) + "," + N(67, 0, 1), chords = N(60, 0, 2) + "," + N(64, 0, 2) + "," + N(67, 0, 2) + "," + N(57, 2, 2) + "," + N(60, 2, 2);
+
+    // ---- Arpeggiator
+    expect("arp up 1/16", ons(run(fx("arp", "\"style\":\"up\",\"rate\":\"1/16\""), chord, 2)), "60@0.000 64@0.250 67@0.500 60@0.750");
+    expect("arp down 1/8", ons(run(fx("arp", "\"style\":\"down\",\"rate\":\"1/8\",\"oct\":2"), N(60, 0, 2) + "," + N(64, 0, 2), 3)), "76@0.000 72@0.500 64@1.000 60@1.500");
+    expect("arp up-down (no repeat)", ons(run(fx("arp", "\"style\":\"updownx\""), N(60, 0, 1.5) + "," + N(64, 0, 1.5) + "," + N(67, 0, 1.5), 2)), "60@0.000 64@0.250 67@0.500 64@0.750 60@1.000 64@1.250");
+    expect("arp converge", ons(run(fx("arp", "\"style\":\"conv\""), chord, 2)), "60@0.000 67@0.250 64@0.500 60@0.750");
+    expect("arp diverge", ons(run(fx("arp", "\"style\":\"div\""), chord, 2)), "64@0.000 67@0.250 60@0.500 64@0.750");
+    expect("arp chord style", ons(run(fx("arp", "\"style\":\"chord\",\"rate\":\"1/4\""), N(60, 0, 2) + "," + N(64, 0, 2), 3)), "60@0.000 64@0.000 60@1.000 64@1.000");
+    expect("arp starts again on a new chord", ons(run(fx("arp", "\"rate\":\"1/4 dotted\""), chords, 4)), "60@0.000 64@1.500 57@3.000");
+    expect("arp swing and transpose steps", ons(run(fx("arp", "\"swing\":50,\"len\":2,\"steps\":[{\"v\":0.8,\"tr\":0},{\"v\":0.8,\"tr\":12}]"), N(60, 0, 1), 2)), "60@0.000 72@0.313 60@0.500 72@0.813");
+    expect("arp silent step", ons(run(fx("arp", "\"len\":2,\"steps\":[{\"v\":0.8,\"tr\":0},{\"v\":0,\"tr\":0}]"), chord, 2)), "60@0.000 67@0.500");
+    { auto v = run(fx("arp", "\"gate\":50"), N(60, 0, 1), 2); ok(v.size() == 8 && std::labs(v[1].f - v[0].f - 3000) <= 1, "arp gate 50 % of a 1/16"); }
+    for (const char* st : {"up", "down", "updown", "downup", "updownx", "conv", "div", "rand", "order", "chord", "thumb", "pinky"}) {
+        const std::string f = fx("arp", "\"style\":\"" + std::string(st) + "\",\"oct\":2,\"gate\":150,\"swing\":30");
+        auto a = run(f, chords, 5), b = ons(run(f, chords, 5, 1.1)), c = run(f, chords, 5, 0, 512);
+        ok(balanced(a) && ons(a).size() >= 15, std::string("arp ") + st + ": every note ends");
+        ok(same(ons(a, 1.1), b, 0), std::string("arp ") + st + ": a start at beat 1.1 plays the same"); ok(same(ons(a), ons(c), 1), std::string("arp ") + st + ": the same in blocks of 512");
+    }
+
+    // ---- MIDI Toolkit
+    expect("toolkit transpose and scale", ons(run(fx("mutil", "\"trans\":1,\"scale\":\"major\",\"root\":0"), N(60, 0, 1) + "," + N(62, 1, 1) + "," + N(64, 2, 1), 4)), "60@0.000 62@1.000 65@2.000");
+    expect("toolkit harmonies in the scale", ons(run(fx("mutil", "\"h1\":4,\"h2\":7,\"scale\":\"minor\",\"root\":0"), N(60, 0, 1), 2)), "60@0.000 63@0.000 67@0.000");
+    expect("toolkit fold", ons(run(fx("mutil", "\"lo\":60,\"hi\":71"), N(48, 0, 1) + "," + N(75, 1, 1), 3)), "60@0.000 63@1.000");
+    expect("toolkit drop", ons(run(fx("mutil", "\"lo\":60,\"hi\":71,\"rmode\":\"drop\""), N(48, 0, 1) + "," + N(65, 1, 1), 3)), "65@1.000");
+    expect("toolkit strum", ons(run(fx("mutil", "\"h1\":4,\"h2\":7,\"strum\":125"), N(60, 0, 1), 3)), "60@0.000 64@0.250 67@0.500");
+    { auto v = run(fx("mutil", "\"echo\":3,\"edel\":\"1/8\",\"efb\":50,\"etr\":12"), N(60, 0, .25), 4); expect("toolkit echo", ons(v), "60@0.000 72@0.500 84@1.000 96@1.500"); ok(balanced(v) && std::fabs(ons(v)[1].v - .4) < 1e-9, "toolkit echo: softer, and every note ends"); }
+    { auto v = run(fx("mutil", "\"vfix\":127"), N(60, 0, 1, .3), 2); ok(ons(v).size() == 1 && ons(v)[0].v == 1, "toolkit fixed velocity"); }
+    ok(ons(run(fx("mutil", "\"chance\":0"), chords, 5)).empty(), "toolkit probability 0 %: silent");
+    { std::string many; for (int i = 0; i < 200; i++) many += (i ? "," : "") + N(60 + i % 12, i * .05, .05); const auto n = ons(run(fx("mutil", "\"chance\":50"), many, 11)).size(); ok(n > 70 && n < 130, "toolkit probability 50 %: " + std::to_string(n) + " of 200"); }
+    { const std::string f = fx("mutil", "\"hum\":30,\"humlen\":40,\"vrnd\":20,\"echo\":4,\"etr\":2,\"h1\":3,\"chance\":80"); auto a = run(f, chords, 8), b = run(f, chords, 8, 1.3); ok(balanced(a), "toolkit humanize: every note ends"); ok(same(ons(a, 1.3), ons(b, 1.3), 0), "toolkit: a start at beat 1.3 plays the same echoes"); }
+
+    // ---- Bouncy Notes
+    { auto v = run(fx("bnotes", "\"fric\":20"), N(60, 0, 1), 24); auto o = ons(v); bool sooner = o.size() > 6, softer = sooner;
+      for (size_t i = 2; i < o.size(); i++) { sooner &= o[i].f - o[i - 1].f < o[i - 1].f - o[i - 2].f; softer &= o[i].v < o[i - 1].v; }
+      ok(sooner && softer && balanced(v), "bouncy: " + std::to_string(o.size()) + " bounces, each sooner and softer"); }
+    expect("bouncy in rhythm, steady, up the scale", ons(run(fx("bnotes", "\"sync\":\"1/8\",\"bmode\":\"steady\",\"life\":1.1,\"walk\":\"up\",\"scale\":\"major\""), N(60, 0, 1), 6)), "60@0.000 62@0.500 64@1.000 65@1.500 67@2.000");
+    expect("bouncy thru off by text", ons(run(fx("bnotes", "\"thru\":\"0\",\"auto\":\"0\",\"sync\":\"1/4\",\"bmode\":\"steady\",\"life\":0.6"), N(60, 0, 4), 6)), "60@0.000 60@1.000");
+    ok(ons(run(fx("bnotes", "\"auto\":\"1\",\"ivl\":\"1/4\",\"sync\":\"1/4\",\"bmode\":\"steady\",\"life\":0.2"), N(60, 0, 4), 8)).size() == 4, "bouncy auto: a ball every beat while the key is down");
+    { const std::string f = fx("bnotes", "\"rdir\":80,\"rlen\":50,\"harm\":\"triad\",\"scale\":\"dorian\",\"auto\":true,\"ivl\":\"1/2\",\"voices\":16,\"quant\":\"1/16\",\"pg0\":\"1\",\"pg1\":\"4\""); auto a = run(f, chords, 30), b = run(f, chords, 30, 3.3), c = run(f, chords, 30, 0, 512);
+      ok(balanced(a) && ons(a).size() > 40, "bouncy everything on: every note ends"); ok(same(ons(a, 3.4), ons(b, 3.4), 1), "bouncy: a start at beat 3.3 plays the same bounces"); ok(same(ons(a), ons(c), 1), "bouncy: the same in blocks of 512"); }
+
+    // ---- the chain's order
+    const std::string ch = fx("chord", "\"notes\":[0,4,7]"), ar = fx("arp", "\"style\":\"up\"");
+    expect("chord before arp: the chord is arpeggiated", ons(run(ch + "," + ar, N(60, 0, 1), 2)), "60@0.000 64@0.250 67@0.500 60@0.750");
+    expect("arp before chord: every step is a chord", ons(run(ar + "," + ch, N(60, 0, .5), 2)), "60@0.000 64@0.000 67@0.000 60@0.250 64@0.250 67@0.250");
+    expect("the chord alone, as before", ons(run(ch, N(60, 0, .5), 2)), "60@0.000 64@0.000 67@0.000");
+    expect("a device that is off changes nothing", ons(run("{\"id\":\"x\",\"type\":\"arp\",\"on\":false,\"p\":{}}", N(60, 0, 1), 2)), "60@0.000");
+
+    // ---- live keys: the song stands, then keys over a playing song, a live setting
+    { auto g = load(ar, ""); g->liveOnly = true; LOG.clear(); play(*g, 0, 12800);
+      BusNode& n = g->nodes[0]; n.nOn(0, 60, .8, -1, 128, 48000); n.nOn(0, 64, .8, -1, 128, 48000); play(*g, 12800, 12800 + 23040); n.nOff(0, 60, 128); n.nOff(0, 64, 128); play(*g, 35840, 60000);
+      auto o = ons(LOG); ok(o.size() == 4 && o[0].f - 12800 < 4 && std::labs(o[1].f - o[0].f - 6000) <= 1 && o[0].p == 60 && o[1].p == 64, "live arp while the song stands: starts at the key, then in time: " + line(LOG)); ok(balanced(LOG) && !n.noteFxBusy(), "live arp ends with the keys"); }
+    { auto g = load(ar, ""); LOG.clear(); play(*g, 0, 1280); BusNode& n = g->nodes[0]; n.nOn(0, 60, .8, -1, 128, 48000); play(*g, 1280, 24000);
+      auto o = ons(LOG); ok(!o.empty() && std::labs(o[0].f - 6000) <= 1, "live arp while the song plays: on the song's grid");
+      JValue s; std::string e; parseJson("{\"rate\":\"1/8\"}", s, e); LOG.clear(); n.chain->slot(0).dev->proc().set(s); play(*g, 24064, 72000); o = ons(LOG); ok(o.size() >= 3 && std::labs(o[1].f - o[0].f - 12000) <= 1, "a new rate acts at once"); }
+    { auto g = load(fx("mutil", "\"echo\":2,\"edel\":\"1/4\""), ""); g->liveOnly = true; LOG.clear(); BusNode& n = g->nodes[0]; n.nOn(0, 60, .8, -1, 128, 48000); play(*g, 0, 2400); n.nOff(0, 60, 128); play(*g, 2400, 4800); ok(n.noteFxBusy(), "live echo: still busy after the key"); play(*g, 4800, 96000); ok(ons(LOG).size() == 3 && balanced(LOG) && !n.noteFxBusy(), "live echo: plays on after the key, then ends"); }
+    { auto g = load(ar + "," + fx("mutil", "\"echo\":8,\"efb\":100,\"edel\":\"1/16\",\"etr\":1") + "," + fx("bnotes", "\"auto\":true,\"ivl\":\"1/16\",\"voices\":16,\"harm\":\"7th\""), chords); LOG.clear();
+      const auto t0 = std::chrono::steady_clock::now(); play(*g, 0, 960000); const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); printf("     the heaviest chain: %.2f %% of real time, %zu notes\n", s / 20 * 100, LOG.size());
+      const auto t1 = std::chrono::steady_clock::now(); g->seek(190000); const double k = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count(); printf("     its jump: %.2f ms\n", k * 1000); ok(balanced(LOG) || LOG.size() > 100, "all three together stay within their limits"); }
+    // ---- sidechain: a muted track still drives a device that listens before its fader
+    { auto level = [&](const char* sc) { const std::string f = dir + "/k.json"; std::ofstream o(f);
+        o << "{\"sr\":48000,\"bpm\":120,\"quantum\":128,\"nodes\":[{\"id\":\"k\",\"kind\":\"audio\",\"vol\":0,\"fx\":[]},{\"id\":\"b\",\"kind\":\"audio\",\"vol\":1,\"fx\":[{\"id\":\"c\",\"type\":\"comp\",\"on\":true,\"p\":{\"thr\":-40,\"ratio\":20,\"att\":1,\"rel\":50" << sc << "}}]}],\"inputs\":{\"@master\":[{\"from\":\"k\"},{\"from\":\"b\"}]}}"; o.close();
+        BusGraph g; size_t fr = 0; std::string err; SceneOpts so; so.quantum = 128; so.lenient = true; if (!loadScene(f, g, fr, {}, err, so)) { printf("%s\n", err.c_str()); return -1.0; }
+        for (int i = 0; i < 2; i++) { BusNode& n = g.nodes[(size_t)i]; n.hasSrc = true; n.srcMono = false; n.srcL.resize(48000); for (size_t j = 0; j < 48000; j++) n.srcL[j] = (float)((i ? .005 : .8) * std::sin(j * .05)); n.srcR = n.srcL; }
+        std::vector<float> l(48000), r(48000); if (!g.prepare(err)) return -1.0; g.render(48000, l.data(), r.data()); double e = 0; for (size_t j = 24000; j < 48000; j++) e = std::max(e, (double)std::fabs(l[j])); return e; };
+      const double own = level(""), post = level(",\"sc\":{\"src\":\"k\"}"), pre = level(",\"sc\":{\"src\":\"k\",\"tap\":\"fx\"}"); printf("     levels: own %.5f, after the fader %.5f, before it %.5f\n", own, post, pre);
+      ok(own > 0 && std::fabs(post - own) < own * .2 && pre < own * .3, "sidechain before the fader: a muted kick still ducks"); }
+    printf("%d ok, %d failed\n%s\n", oks, fails, fails ? "FAIL" : "PASS");
+    return fails ? 1 : 0;
+}

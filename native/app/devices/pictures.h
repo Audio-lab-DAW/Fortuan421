@@ -11,6 +11,7 @@
 #include "include/core/SkRect.h"
 
 class SkCanvas;
+namespace fn { class TextKit; }
 namespace fn::ui { struct Theme; }
 
 namespace fn::dev {
@@ -32,7 +33,16 @@ struct PicArgs {
   const ui::Theme& th;
   bool thumb = false;      // a browser card thumbnail: fewer details
   const LiveLevels* live = nullptr;  // analysis pictures draw these when given
+  const TextKit* text = nullptr;    // small numbers in the picture (none in thumbnails)
+  SkRect r = SkRect::MakeEmpty();    // set by drawPicture: the whole picture
 };
+
+// the Arpeggiator's 16 steps in its picture: loudness bars, under them the transpose numbers
+namespace stepmap {
+SkRect inner(const SkRect& r);
+SkRect bars(const SkRect& in);
+int step(const SkRect& in, float x);  // 0..15
+}
 
 // draws the picture of a device into r (screen, grid and the family's drawing)
 void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& a);

@@ -154,6 +154,11 @@ class PianoRoll : public View {
   std::string settingsJson() const;
   void applySettings(const std::string& json);
   std::function<void(const std::string&)> onSettings;
+  // the song's key (its root 0..11 and the scale's name in lower case, "chromatic" = none): picked here, kept in the song
+  std::function<void(int root, const std::string& scale)> onKey;
+  std::string scaleKey() const;
+  void setKey(int root, const std::string& scale);  // from the song; tells nobody
+  void keyPicked() { if (onKey) onKey(root, scaleKey()); }
   void settingsChanged() { if (onSettings) onSettings(settingsJson()); }
   // the arrangement's track / clip menu entries this stage adds (step clips, follow, takes)
   void trackMenuMore(int track, std::vector<MenuItem>& items);
@@ -199,11 +204,13 @@ class PrCanvas : public View {
   explicit PrCanvas(PianoRoll* r) : fR(r) { grow(); clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
+  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool canFocus() const override { return true; }
   void fit();                       // the whole clip in view, notes centred
   void playheadTo(double clipBeat);
+  int playPx() const { return fPlay.px; }  // the device pixel the playhead was moved to last (tests)
 
   // geometry (local points)
   static constexpr float KEYW = 54, RUL0 = 18, RUL = 34;  // ruler 0..RUL0, chord lane RUL0..RUL
@@ -246,7 +253,9 @@ class PrCanvas : public View {
   std::vector<pr::Note> fBase;
   std::vector<char> fSel0;
   SkRect fBox = SkRect::MakeEmpty();
-  float fPlayX = -1;
+  LinePos fPlay;
+  double fPlayB = 0;                // the playhead's clip beat
+  bool fPlayOn = false;             // it has moved since the roll opened
   double fPaintEnd = -1;
   std::vector<double> fPress;  // the pressure being drawn (33 samples)
   float fPressT = -1, fPressV = 0;

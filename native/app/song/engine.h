@@ -3,6 +3,7 @@
 // and the browser build use SimEngine, a clock with the same contract and no sound. The UI never waits on the engine:
 // a song loads on a worker thread, the playhead and meters are read from atomics on display frames.
 #pragma once
+#include <algorithm>
 #include <functional>
 #include <cstdint>
 #include <memory>
@@ -89,6 +90,19 @@ class Engine {
   virtual void params(const std::string& listJson) { lastParams = listJson; ++paramsSent; }
   // stage 8: the stereo pictures (scopes) in the meter lines, only while the Mixer shows them
   virtual void scopes(bool on) { scopesOn = on; }
+  // task SPB: the tracks that must answer at once (selected, armed, played from the keyboard). While a song plays, the engine
+  // renders every other track a little ahead on its own thread (two buffers), so a busy screen or a heavy track cannot
+  // break the sound; these tracks stay in the device's own short buffer. Cheap to call often: sent only when it changed.
+  void liveTracks(std::vector<std::string> ids) {
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    if (ids == liveIds) return;
+    liveIds = std::move(ids);
+    ++liveSent;
+    sendLiveTracks();
+  }
+  std::vector<std::string> liveIds;
+  int liveSent = 0;
   uint64_t paramsSent = 0;
   bool scopesOn = false;
   // stage 10: a note played live on a track's instrument (the piano roll's keys, note sound, keyboard piano).
@@ -136,6 +150,9 @@ class Engine {
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
   virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }
+
+ protected:
+  virtual void sendLiveTracks() {}
 };
 
 std::unique_ptr<Engine> makeSimEngine();

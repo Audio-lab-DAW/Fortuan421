@@ -47,6 +47,7 @@ static void tbWorker() {
             const int k = E.tbRetK.load(std::memory_order_relaxed); bool ok = k >= 0 && k < (int)N && live[k] && !clo[k];
             if (ok) for (auto& c : g->nodes[k].in) if (live[c.from]) { ok = false; break; }
             if (ok) for (auto& kk : g->nodes[k].keys) if (live[kk.second]) { ok = false; break; }
+            if (ok) for (size_t n = 0; n < N && ok; n++) if (live[n]) for (auto& kk : g->nodes[n].keys) if (kk.second == k && g->nodes[n].keyPre(kk.first)) { ok = false; break; }   // a live sidechain listens before this one's fader
             if (ok) { live[k] = 0; E.tbRetOk.store((long long)w, std::memory_order_release); E.tbReturns++; }
         }
         applyParamsOwn(g, true, live.data());
@@ -82,7 +83,7 @@ static void tbAlloc() {
     if (!g || !E.tbOn.load() || g->nodes.size() > (size_t)Eng::TBN) { E.cbLive.assign(g ? g->nodes.size() : 0, 1); return; }
     const size_t N = g->nodes.size(); const int Q = g->quantum;
     const int dmax = std::max(2, (int)std::ceil(0.25 * g->sr / Q));   // up to 250 ms ahead
-    E.tbD = std::max(2, std::min(dmax, (int)std::ceil(E.tbAheadMs.load() * g->sr / 1000.0 / Q)));
+    E.tbD = E.tbDSet = std::max(2, std::min(dmax, (int)std::ceil(E.tbAheadMs.load() * g->sr / 1000.0 / Q)));
     E.tbQ.assign((size_t)dmax + 1, Eng::TbSlot());
     for (auto& sl : E.tbQ) { sl.live.assign(N, 0); sl.data.assign(N * 2 * (size_t)Q, 0.f); }
     E.cbLive.assign(N, 1); E.cbSrcL.assign(N, nullptr); E.cbSrcR.assign(N, nullptr);

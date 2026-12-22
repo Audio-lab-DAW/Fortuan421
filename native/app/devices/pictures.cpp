@@ -1,6 +1,9 @@
 // Fortuan Native (task NUI stage 9): device pictures per family (see pictures.h).
 #include "devices/pictures.h"
 
+#include "core/text.h"
+#include "modules/skparagraph/include/Paragraph.h"
+
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -420,6 +423,20 @@ void stereo(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
     c->drawCircle(m.x() - R + 2 * R * ms, m.y() + 12, 4, fill(a.col));
     return;
   }
+  if (t == "util") {  // the stereo field: its width, turned by the pan; brighter with more gain
+    const auto it = a.s.s.find("mono");
+    const bool mono = it != a.s.s.end() && it->second == "1";
+    const float w = mono ? 0 : (float)std::min(1.0, a.s.get(a.d, "width") / 200), pan = (float)a.s.get(a.d, "pan"), g = (float)a.s.get(a.d, "gain");
+    c->save();
+    c->translate(m.x(), m.y());
+    c->rotate(pan * 45);
+    const float k = std::clamp(1 + g / 60, 0.15f, 1.f), rw = std::max(1.5f, R * 0.95f * w * k), rh = R * 0.95f * k;
+    const SkRect e = SkRect::MakeLTRB(-rw, -rh, rw, rh);
+    c->drawOval(e, fill(withAlpha(a.col, 0.2f)));
+    c->drawOval(e, stroke(a.col, 1.6f));
+    c->restore();
+    return;
+  }
   float w = t == "ftrot" ? 0.4f + 0.6f * p.n({"deg"}, 0.5f) : p.n({"w2", "width", "m1", "w1"}, 0.5f);
   float rot = t == "ftrot" ? (p.n({"deg"}, 0.5f) - 0.5f) * kPi : 0;
   c->save();
@@ -442,6 +459,26 @@ void midi(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
       float y = b.bottom() - b.height() * (0.15f + notes[i] / 16.f);
       float x0 = b.left() + b.width() * (0.12f + strum * 0.08f * i);
       c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, y - 4, b.left() + b.width() * 0.8f, y + 4), 2, 2), fill(a.col));
+    }
+    return;
+  }
+  if (t == "arp" && a.s.steps.size() == 16) {
+    const SkRect in = stepmap::inner(a.r), br = stepmap::bars(in);
+    const int len = std::clamp((int)std::lround(a.s.get(a.d, "len")), 1, 16);
+    const float sw = in.width() / 16, gw = std::min(1.f, (float)(a.s.get(a.d, "gate") / 100));
+    for (int i = 0; i < 16; ++i) {
+      const Step& st = a.s.steps[i];
+      const bool in16 = i < len;  // the steps past the pattern's length are not played
+      const float x = in.left() + i * sw, w = std::max(2.f, (sw - 2) * gw), h = std::max(1.5f, br.height() * (float)st.v);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, br.top(), sw - 2, br.height()), 2, 2), fill(withAlpha(a.th.ink, i % 4 ? 0.04f : 0.08f)));
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, br.bottom() - h, w, h), 2, 2), fill(withAlpha(a.col, in16 ? 0.95f : 0.25f)));
+      if (a.thumb) continue;
+      const float my = (br.bottom() + in.bottom()) / 2 + 1, dy = std::clamp(-st.tr * 0.25f, -5.f, 5.f);
+      c->drawLine(x + 2, my, x + sw - 2, my, stroke(withAlpha(a.th.ink, 0.12f), 1));
+      if (a.text && st.tr) {
+        auto para = a.text->paragraph((st.tr > 0 ? "+" : "\xE2\x88\x92") + std::to_string(std::abs(st.tr)), 7, withAlpha(a.th.ink, in16 ? 0.9f : 0.35f), sw + 8);
+        para->paint(c, x + (sw - para->getMaxIntrinsicWidth()) / 2, my + dy - para->getHeight() / 2);
+      } else c->drawCircle(x + sw / 2, my + dy, 1.6f, fill(withAlpha(a.col, in16 ? 0.7f : 0.25f)));
     }
     return;
   }
@@ -739,7 +776,9 @@ void plugin(SkCanvas* c, const SkRect& b, const PicArgs& a, const P&) {
 }
 }  // namespace
 
-void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& a) {
+void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
+  PicArgs a = args;
+  a.r = r;
   // the screen: dark sunk-in glass, the device colour as a faint glow from below
   SkRRect rr = SkRRect::MakeRectXY(r, 6, 6);
   c->save();
@@ -783,6 +822,12 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& a) {
   c->drawRRect(rr, stroke(SkColorSetARGB(a.th.light ? 60 : 140, 0, 0, 0), 1));
 }
 
+namespace stepmap {
+SkRect inner(const SkRect& r) { return r.makeInset(8, 12); }
+SkRect bars(const SkRect& in) { return SkRect::MakeLTRB(in.left(), in.top(), in.right(), in.bottom() - 24); }
+int step(const SkRect& in, float x) { return std::clamp((int)std::floor((x - in.left()) / in.width() * 16), 0, 15); }
+}
+
 namespace eqmap {
 SkRect inner(const SkRect& r) { return r.makeInset(10, 10); }
 float x(const SkRect& in, double hz) { return in.left() + in.width() * (float)(std::log(std::clamp(hz, 20.0, 20000.0) / 20) / std::log(1000.0)); }
@@ -811,7 +856,8 @@ TouchPair touchPair(const DeviceDef& d) {
     case Family::Space: t = {pick({"decay", "size", "mass", "pos"}), pick({"mix", "damp", "dens", "hor"})}; break;
     case Family::Modulation: t = {pick({"rate", "spd", "lrate", "lfoRate", "shift"}), pick({"depth", "dep", "amt", "fb", "mix"})}; break;
     case Family::Drive: t = {pick({"drive", "d1", "gain", "crunch", "bits"}), pick({"mix", "tone", "bias", "out"})}; break;
-    case Family::Stereo: t = {pick({"w2", "width", "deg", "ms", "m1"}), pick({"out", "hz", "m2"})}; break;
+    case Family::Stereo: if (d.type == "util") { t = {pick({"pan"}), pick({"width"})}; break; }
+      t = {pick({"w2", "width", "deg", "ms", "m1"}), pick({"out", "hz", "m2"})}; break;
     case Family::Midi: t = {pick({"gate", "strum", "len", "grav"}), pick({"oct", "vel", "range", "mass"})}; break;
     case Family::Pitch: t = {pick({"pitch", "shift", "tune", "morph", "corr", "in"}), pick({"formant", "fm", "amount", "body", "mix"})}; break;
     case Family::Physical: t = {pick({"px", "cx", "strike", "size", "imp", "amt"}), pick({"py", "cy", "damp", "tens", "bright", "morph", "pitch"})}; break;

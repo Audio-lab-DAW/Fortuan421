@@ -6,6 +6,8 @@
 //   tick(now) calls on display frames, and wakeAt(t) for something due later (a tooltip, a caret blink).
 // - Dirty areas: invalidated rectangles are redrawn into a retained backing surface (clipped), which is then copied to the
 //   window's single GPU surface. A frame where nothing changed is not drawn at all.
+// - Moving lines (task SPB): a playhead or another thin line that moves on every frame is an overlay (paintOverlay). It is
+//   drawn on the window's surface after that copy, so the tracks and notes under it are never painted again for it.
 #pragma once
 #include <functional>
 #include <memory>
@@ -106,10 +108,17 @@ class View {
   void wakeAt(double t);                // one frame at time t (seconds of the frame clock)
   void focus();
   double now() const;
+  // task SPB: this view draws moving lines with paintOverlay(). overlayMoved() = they moved: present a frame, paint nothing else.
+  void useOverlay();
+  void overlayMoved();
+  float pixelScale() const;             // device pixels per local point (to move a line by whole pixels)
 
   // ---- hooks for subclasses
   virtual void paint(SkCanvas* c, const Ctx& x) {}      // local points, under the children
   virtual void paintOver(SkCanvas* c, const Ctx& x) {}  // over the children (scroll bars, rings)
+  // over the finished picture on every presented frame, local points; clipped to what is visible of this view: later
+  // siblings that cover it (the Mixer, a bar), menus and dialogs stay on top. Keep it to a few thin shapes.
+  virtual void paintOverlay(SkCanvas* c, const Ctx& x) {}
   virtual bool pointer(const PointerEvent& e, SkPoint local) { return false; }  // true = handled (Down: captures)
   virtual bool scroll(const ScrollEvent& e, SkPoint local) { return false; }
   virtual bool key(const KeyEvent& e) { return false; }
@@ -136,6 +145,16 @@ class View {
   bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;
 };
 
+// Where a moving line was last shown, in whole device pixels (task SPB): moved() is true only when it lands on another pixel,
+// so a slow playhead does not present a frame for nothing. Outside lo..hi it counts as gone.
+struct LinePos {
+  int px = kGone;
+  static constexpr int kGone = -1000000;
+  bool moved(const View* v, double x, double lo, double hi);
+  static float snap(const View* v, float x);  // x on a whole device pixel
+  static SkRect line(const View* v, float x, float width, float top, float bottom);  // a sharp upright line there
+};
+
 // A keyboard shortcut that runs whatever has focus (registered by screens; widgets handle their own keys first).
 struct Shortcut {
   Key key = Key::Unknown;
@@ -150,6 +169,7 @@ struct DrawStats {
   double dirtyShare = 0;    // share of the window they covered (0..1)
   int viewsPainted = 0;     // views whose paint() ran
   uint64_t framesDrawn = 0, framesFull = 0, framesBlitOnly = 0;
+  uint64_t framesSkipped = 0;  // task SPB: display frames where nothing was drawn, copied or presented
 };
 
 class Window {
@@ -170,6 +190,10 @@ class Window {
 
   // ---- frame clock (the platform's): AppCore forwards these
   bool needsFrame(double now) const;
+  // task SPB: the first half of a frame: due wakes, animation ticks, layout. false = the picture on the screen is still
+  // right, so the platform takes no drawable and presents nothing. A draw() with the same size and time goes on from here.
+  bool prepare(int widthPx, int heightPx, float scale, double now);
+  void presentNext() { fPresent = true; }  // the next frame is presented even when nothing changed
   // Draws into the window's surface. `full` forces a whole redraw (tests compare it with the dirty-area result).
   void draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full = false);
   const DrawStats& stats() const { return fStats; }
@@ -214,6 +238,10 @@ class Window {
   void layoutDirty() { fLayoutDirty = true; fHost.requestFrame(); }
   void animate(View* v);
   void wakeAt(View* v, double t);
+  void useOverlay(View* v);
+  void overlayMoved(View* v);
+  float pixelScale() const { return fScale * fTheme.zoom; }
+  void dropOverlay(View* v);
   void forget(View* v);
   void tooltipTarget(View* v);
 
@@ -229,6 +257,9 @@ class Window {
   void layoutLayer(Layer& l);
   void collectMoved(View* v, float ox, float oy);
   void paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip);
+  void paintOverlays(SkCanvas* target, const Ctx& x);
+  bool shown(const View* v) const;
+  bool step(int widthPx, int heightPx, float scale, double now);
   void setHover(View* v);
   void runWakes();
   void showTip();
@@ -253,7 +284,8 @@ class Window {
   float fScale = 1;
   double fNow = 0;
   sk_sp<SkSurface> fBacking;
-  bool fNeedBlit = true;
+  bool fPresent = true, fPrepared = false;
+  std::vector<View*> fOverlays;
   std::vector<Shortcut> fShortcuts;
   DrawStats fStats;
   std::unique_ptr<Materials> fMat;

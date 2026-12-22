@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
 #include "devices/dock.h"
 
+#include "devices/track_pick.h"
+
 #include <chrono>
 
 #include "devices/mods.h"
@@ -25,6 +27,13 @@ DevicesDock::DevicesDock() {
   fHost.changed = [this](const DeviceState& s, const std::string& k) { changed(s, k); };
   fHost.remove = [this](const std::string& id) { remove(id); };
   fHost.openPlugin = [this](const DeviceState& s) { if (openPlugin) openPlugin(s); };
+  fHost.sidechainName = [this](const DeviceState& s) {
+    std::string n = trackName(fTracks, s.keySrc);
+    return n.empty() ? std::string("missing track") : n;
+  };
+  fHost.sidechainMenu = [this](const DeviceState& s, std::function<void(std::string)> pick) {
+    return trackPickItems(fTracks, trackId(), s.keySrc, std::move(pick), true);
+  };
   fHost.modulators = [this](const std::string& id) {
     if (modulators) modulators(id);
     if (!fMods->hidden() && fModsFor == id) closeModulators();
@@ -298,7 +307,7 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   const DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
   // a moved number goes to the engine live; everything else (on, preset, choices) needs a new scene
-  bool live = key != "on" && key != "preset" && (s.v.count(key) || key.rfind("band", 0) == 0);
+  bool live = key != "on" && key != "preset" && (s.v.count(key) || key.rfind("band", 0) == 0 || (key == "steps" && !s.steps.empty()));
   fm::Value F = t.get("fx");
   int slot = -1;
   for (size_t i = 0; i < F.size(); ++i)
