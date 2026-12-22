@@ -220,7 +220,13 @@ void Window::setTheme(const std::string& id) {
 }
 
 void Window::setZoom(float z) {
-  z = std::clamp(z, 0.75f, 1.5f);
+  fZoomAsked = std::clamp(z, kZoomMin, kZoomMax);
+  fitZoom();
+}
+
+void Window::fitZoom() {
+  float z = fZoomAsked;
+  if (fPtsW > 0 && z > 1) z = std::clamp(std::min(fPtsW / 480, fPtsH / 300), 1.f, z);
   if (z == fTheme.zoom) return;
   fTheme.zoom = z;
   invalidateAll();
@@ -322,6 +328,7 @@ void Window::collectMoved(View* v, float ox, float oy) {
 
 void Window::layoutLayer(Layer& l) {
   View* v = l.v.get();
+  if (l.modal) v->fitTo(fSize);
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   float w = YGNodeLayoutGetWidth(v->fNode), h = YGNodeLayoutGetHeight(v->fNode);
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
@@ -493,6 +500,11 @@ bool Window::prepare(int widthPx, int heightPx, float scale, double now) {
 bool Window::step(int widthPx, int heightPx, float scale, double now) {
   fNow = now;
   fGrave.clear();
+  if (widthPx / scale != fPtsW || heightPx / scale != fPtsH) {
+    fPtsW = widthPx / scale;
+    fPtsH = heightPx / scale;
+    fitZoom();
+  }
   const float k = scale * fTheme.zoom;
   SkSize sz{widthPx / k, heightPx / k};
   if (sz != fSize || scale != fScale) {
