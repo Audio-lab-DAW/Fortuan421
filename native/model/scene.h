@@ -291,7 +291,16 @@ private:
     }
     bool sendLane(const std::string& tid, const std::string& rid) const {
         Value L = S_.get("pauto").get("t:" + tid + ":sd-" + rid);
-        return truthy(L) && L.size();
+        return (truthy(L) && L.size()) || modSends(tid).count(rid);
+    }
+    // the returns a modulator of the track opens (t.mods[].routes[].pid "t:<track>:sd-<return>")
+    std::unordered_set<std::string> modSends(const std::string& tid) const {
+        std::unordered_set<std::string> o; const std::string p = "t:" + tid + ":sd-";
+        auto it = byId_.find(tid); if (it == byId_.end()) return o;
+        Value M = it->second.get("mods");
+        for (size_t i = 0; i < M.size(); i++) { Value R = M.at(i).get("routes");
+            for (size_t r = 0; r < R.size(); r++) { std::string id = idText(R.at(r).get("pid")); if (id.compare(0, p.size(), p) == 0) o.insert(id.substr(p.size())); } }
+        return o;
     }
     std::vector<std::string> sendRids(const Value& t, const std::string& tid) const {
         std::vector<std::string> o; std::unordered_set<std::string> seen;
@@ -303,6 +312,7 @@ private:
             Value L = A.obj()->valAt(k);
             if (kn.compare(0, p.size(), p) == 0 && truthy(L) && L.size()) { std::string r = kn.substr(p.size()); if (seen.insert(r).second) o.push_back(r); }
         }
+        for (const std::string& r : modSends(tid)) if (seen.insert(r).second) o.push_back(r);
         return o;
     }
     Value fxList(const Value& list) const {   // nbFx

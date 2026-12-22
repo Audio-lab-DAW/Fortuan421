@@ -93,7 +93,7 @@ void AppFrame::applyLook() {
   std::string id = prefs.text("look.theme");
   if (id != fWin.theme().id) fWin.setTheme(id);
   float z = (float)prefs.number("look.zoom");
-  if (z >= 0.75f && z <= 1.5f && std::fabs(z - fWin.zoom()) > 1e-4f) fWin.setZoom(z);
+  if (z >= Window::kZoomMin && z <= Window::kZoomMax) fWin.setZoom(z);
 }
 
 void AppFrame::showStartup() {
@@ -216,7 +216,7 @@ void AppFrame::registerCommands() {
       }
       openMenu(fWin, std::move(items), {fWin.size().width() / 2 - 100, 80});
     }, Key::Unknown, 0, "colour skin look");
-  auto zoomBy = [this](float d) { float z = std::round((float)(d == 0 ? 1.0 : prefs.number("look.zoom") + d) * 20) / 20; prefs.set("look.zoom", Json(std::clamp(z, 0.75f, 1.5f))); };
+  auto zoomBy = [this](float d) { float z = std::round((float)(d == 0 ? 1.0 : prefs.number("look.zoom") + d) * 20) / 20; prefs.set("look.zoom", Json(std::clamp(z, Window::kZoomMin, Window::kZoomMax))); };
   C("view.zoomIn", "Bigger interface", "View", [zoomBy] { zoomBy(0.1f); }, Key::Plus, kPrimary);
   C("view.zoomOut", "Smaller interface", "View", [zoomBy] { zoomBy(-0.1f); }, Key::Minus, kPrimary);
   C("view.zoomReset", "Actual size", "View", [zoomBy] { zoomBy(0); }, Key::Num0, kPrimary);

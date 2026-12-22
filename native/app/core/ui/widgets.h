@@ -119,6 +119,17 @@ class ValueView : public View {
   bool fDragging = false;
 };
 
+// what moves a dial besides the hand: its automation lane and its modulators (positions in the dial's 0..1 travel)
+struct DialLook {
+  bool lane = false, on = false;      // has a lane; it rules (a hollow dot when it is switched off)
+  float v = 0;                        // the lane's value now: the dial stands there while the lane rules
+  bool mod = false;
+  float lo = 0, hi = 0;               // how far the modulators push it, around where it stands
+  bool live = false;                  // `now` is known: a small light runs on the range
+  float now = 0;
+  SkColor color = 0;                  // the range's colour (the modulator's)
+};
+
 // ---- dial (shape only: ring track, value arc, pointer; the stage 5 dial screens go behind it)
 class Dial : public ValueView {
  public:
@@ -131,9 +142,19 @@ class Dial : public ValueView {
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void refresh();  // the read-out again (after `format` changed)
   void setName(const std::string& n);  // task NUI13: Remote Controls slots change what they control
+  bool key(const KeyEvent& e) override;
+  void setLook(const DialLook& l);
+  const DialLook& look() const { return fLook; }
+  float shown() const { return fLook.lane && fLook.on && !fDragging ? fLook.v : fV; }
+  bool held() const { return fDragging; }
+  std::string describe() const override { return "dial"; }
+  std::function<void()> onPress, onRelease;            // the hand takes it / lets go (moves in between come as onChange)
+  std::function<void(SkPoint at)> onMenu;              // right click, window coordinates
 
  private:
   void valueChanged() override { refresh(); }
+  void takeShown() { fV = shown(); }                   // the hand goes on from where the lane had it
+  DialLook fLook;
   float fSize;
   Label *fName, *fValue;
 };
@@ -142,6 +163,11 @@ class Dial : public ValueView {
 class Slider : public ValueView {
  public:
   explicit Slider(float width = 120);
+  // the value counts when the mouse lets go (onChange); onDrag tells what it would be meanwhile
+  bool onRelease = false;
+  std::function<void(float)> onDrag;
+  bool dragging() const { return fDragging; }
+  std::string describe() const override { return "Slider"; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
 };

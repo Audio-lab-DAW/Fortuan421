@@ -571,11 +571,12 @@ int main(int argc, char** argv) {
     best = std::min(best, std::chrono::duration<double, std::milli>(clk::now() - t0).count());
   }
   app.key({true, false, Key::Space, 0});
-  int paints0 = C->paints;
+  int paints0 = C->paints, px0 = C->playPx(), moves = 0;
   std::vector<double> share, ms;
   for (int i = 0; i < 120; ++i) {
     auto t0 = clk::now();
     bool drawn = frame();
+    if (C->playPx() != px0) { px0 = C->playPx(); ++moves; }
     if (drawn) { ms.push_back(std::chrono::duration<double, std::milli>(clk::now() - t0).count()); share.push_back(app.ui().stats().dirtyShare); }
   }
   app.key({true, false, Key::Space, 0});
@@ -583,7 +584,9 @@ int main(int argc, char** argv) {
   std::sort(ms.begin(), ms.end());
   double shareMed = share.empty() ? 1 : share[share.size() / 2], msMed = ms.empty() ? 0 : ms[ms.size() / 2];
   check(shareMed < 0.06, "playing with the piano roll open redraws a small share of the window (median " + std::to_string(shareMed) + ")");
-  check(C->paints - paints0 > 0, "the piano roll's playhead moves (" + std::to_string(C->paints - paints0) + " strip paints)");
+  // task SPB: the playhead is an overlay: it moves, and the notes under it are not painted again
+  check(moves > 10 && C->paints - paints0 <= 2, "the piano roll's playhead moves (" + std::to_string(moves) + " times) and repaints no notes (" +
+        std::to_string(C->paints - paints0) + " paints)");
   shot("pianoroll-playing");
   key(Key::Escape);
   key(Key::Escape);

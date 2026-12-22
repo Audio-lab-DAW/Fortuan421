@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <thread>
 
@@ -128,6 +129,24 @@ int main(int argc, char** argv) {
   const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   const double beat = e->beat(t), want = t * s.bpm / 60;
   need(e->playing(), "it plays");
+  // task SPB: look-ahead runs, and the tracks named live are the ones the device's own buffer plays
+  {
+    auto num = [&](const std::string& st, const char* k) { size_t i = st.find(k); return i == std::string::npos ? -1.0 : std::atof(st.c_str() + i + std::strlen(k)); };
+    std::string st = e->statusJson();
+    need(st.find("\"state\":\"run\"") != std::string::npos, "look-ahead is on while playing");
+    need(num(st, "\"liveNodes\":") == 0, "no track is live until one is named");
+    std::string id;
+    for (auto& t : s.tracks) if (!t.bus && !t.clips.empty()) { id = t.id; break; }
+    e->liveTracks({id, id});
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    need(num(e->statusJson(), "\"liveNodes\":") >= 1, "the selected track moves to the short buffer while playing");
+    need(e->liveSent == 1, "the list is sent once");
+    e->liveTracks({id});
+    need(e->liveSent == 1, "the same list is not sent again");
+    e->liveTracks({});
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));
+    need(num(e->statusJson(), "\"liveNodes\":") == 0, "it goes back when nothing is live");
+  }
   const double cpu = e->engineLoad();
   need(cpu > 0 && cpu < 1000, "the engine's load is measured");
   need(std::fabs(beat - want) < 0.25 * want + 0.5, "the playhead moves at the song's tempo");

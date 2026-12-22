@@ -87,6 +87,11 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   the knob hook (the header's pan arc is one; the Mixer can call it). While writing, the line lives in the typed copy
   only (drawing + the engine's list) and goes into the history once, at the end, with a 250 ms glide back to the old
   line (Touch) or at Stop (Latch). Read: moving an automated knob turns its lane off.
+- Every knob (22 Dec 2026): `touchKnob(pid, v, phase)` is the hook for device, instrument and send knobs, `touchParam`
+  for the header's volume and pan. The track menu's "Automation lanes" lists Volume, Pan, the sends and each device's
+  knobs; Shift+A (`auto.lastKnob`) opens the lane of the last knob touched. An empty lane shows a dashed line at the
+  knob's own value. Volume lanes hold the fader's travel, not the gain. Exports and stems take their own list
+  (`AutoArgs::only`), so no lane opens a muted track.
 - Warp modes (clip menu Warp submenu, clip edit bar): Smooth, Beats, Re-Pitch, Complex. A warped clip plays from a
   render 421Thalamus makes with its `ajob` warp / cx kinds (`Song::warpJob`, `Engine::runJob`, `prepareWarps` on a
   worker; the scene points the aclip at the render). Until it is ready, and with the test clock, it plays unwarped.
@@ -96,8 +101,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 ## Partly done / not yet (parity notes)
 Envelope menu Duplicate; the editor's saved shapes and range pills; Push touch starting a write; clip envelopes moved
 like clips; envelope multi-select and Merge; strip silence / consolidate / bounce in place; Pitch editing on the clip
-(goes to the piano roll stage); linked warp, Find hits, the warp tool and magnifier; the rounded repeat tab look;
-effects' and instruments' knob lanes in the engine (only track volume / pan lanes go to 421Thalamus now).
+(goes to the piano roll stage); linked warp, Find hits, the warp tool and magnifier; the rounded repeat tab look.
 
 ## Checks
 - `fortuan_native_arrange_test --out DIR [--song FILE]` (test clock): opens Fractals, draws, plays, follows, zooms
@@ -154,8 +158,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 Envelope menu Duplicate and the Automation editor window; shapes between dots and bends; Touch / Latch recording (no
 native knobs yet); trim handle (Alt-drag does it); clip envelopes moved like clips; envelope multi-select and Merge;
 strip silence / consolidate / bounce in place; double-click audio clip edit bar; Pitch editing on the clip and the Pitch
-Editor; linked warp, warp modes, Find hits; the rounded repeat tab look; "Make this repeat a single clip"; effects' and
-instruments' knob lanes in the engine (only track volume / pan lanes go to 421Thalamus now).
+Editor; linked warp, warp modes, Find hits; the rounded repeat tab look; "Make this repeat a single clip".
 
 ## Checks
 `fortuan_native_arrange_test` (ctest `arrange`) runs ~50 stage 7 checks with real pointer events on Fractals: select,

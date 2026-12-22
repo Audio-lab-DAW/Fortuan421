@@ -32,6 +32,16 @@ static void tbWorker() {
         if (la >= 0 && lb > la && pos >= lb) { g->seekSome((size_t)la, live.data(), 0); pos = la; }
         for (size_t k = 0; k < N; k++) want[k] = (uint8_t)(E.tbDecl[k].load(std::memory_order_relaxed) | E.tbDyn[k].load(std::memory_order_relaxed));
         g->liveClosure(want.data(), clo.data());
+        {   // a modulator that reads another track's sound or notes: both on one path (ModGraph::ties)
+            Eng::AutoSet* S = E.autoW.load(std::memory_order_acquire); E.autoWUse.store(S);
+            if (S && S == E.autoW.load(std::memory_order_acquire) && S->g == g)
+                for (size_t p = 0; p <= S->ties.size(); p++) {
+                    bool more = false;
+                    for (auto& t : S->ties) if (t.first < (int)N && t.second < (int)N && (clo[t.first] || live[t.first]) && !clo[t.second]) { want[t.second] = 1; more = true; }
+                    if (!more) break;
+                    g->liveClosure(want.data(), clo.data());
+                }
+        }
         for (size_t k = 0; k < N; k++) live[k] |= clo[k];   // grows only, except a node the device's thread hands back here:
         if (E.tbRetAt.load(std::memory_order_acquire) == (long long)w) {   // task NB H26 step 3: its state is at this slot
             const int k = E.tbRetK.load(std::memory_order_relaxed); bool ok = k >= 0 && k < (int)N && live[k] && !clo[k];
@@ -73,7 +83,7 @@ static void tbAlloc() {
     if (!g || !E.tbOn.load() || g->nodes.size() > (size_t)Eng::TBN) { E.cbLive.assign(g ? g->nodes.size() : 0, 1); return; }
     const size_t N = g->nodes.size(); const int Q = g->quantum;
     const int dmax = std::max(2, (int)std::ceil(0.25 * g->sr / Q));   // up to 250 ms ahead
-    E.tbD = std::max(2, std::min(dmax, (int)std::ceil(E.tbAheadMs.load() * g->sr / 1000.0 / Q)));
+    E.tbD = E.tbDSet = std::max(2, std::min(dmax, (int)std::ceil(E.tbAheadMs.load() * g->sr / 1000.0 / Q)));
     E.tbQ.assign((size_t)dmax + 1, Eng::TbSlot());
     for (auto& sl : E.tbQ) { sl.live.assign(N, 0); sl.data.assign(N * 2 * (size_t)Q, 0.f); }
     E.cbLive.assign(N, 1); E.cbSrcL.assign(N, nullptr); E.cbSrcR.assign(N, nullptr);

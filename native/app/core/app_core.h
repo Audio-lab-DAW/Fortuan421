@@ -38,6 +38,9 @@ class AppCore {
   // Frame contract: draw only when needsFrame(now) is true. Everything is in points; scale = pixels per point.
   bool needsFrame(double now) const;
   // full = redraw everything (tests compare it with the dirty-area result)
+  // task SPB: the first half of a frame, before the platform takes a drawable: animation ticks and layout. false = nothing
+  // on the screen changed, so skip the frame (no drawable, no copy, no present).
+  bool prepare(int widthPx, int heightPx, float scale, double now);
   void draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full = false);
   void frameDone(const FrameTiming& t);
   // Settings > Performance > Frame limit: false = this display refresh is skipped (the platform asks after needsFrame)
@@ -124,6 +127,7 @@ class AppCore {
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
+  void feedDock();
   std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song

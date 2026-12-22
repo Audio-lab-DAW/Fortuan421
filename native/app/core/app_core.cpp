@@ -86,6 +86,19 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->edited(reload);
   };
   fDevices->params = [this](const std::string& list) { fArr->engine().params(list); };  // stage 8: live values
+  // a device's dials: Touch / Latch / override, lanes, modulators (song/knobs.h ids)
+  fDevices->touch = [this](const std::string& pid, double n, int phase) { return (int)fArr->touchKnob(pid, n, phase); };
+  fDevices->showLane = [this](const std::string& pid) { fArr->showKnobLane(pid); };
+  fDevices->laneOff = [this](const std::string& pid, bool off) { fArr->knobLaneOff(pid, off); };
+  fDevices->mods = [this](int t, fm::Value v, bool done) { fArr->modsEdited(t, std::move(v), done); };
+  fDevices->look = [this](const std::string& pid) {
+    const auto k = fArr->knobLook(pid);
+    ui::DialLook l;
+    l.lane = k.lane; l.on = k.on; l.v = (float)k.v;
+    l.mod = k.mod.any; l.lo = (float)k.mod.lo; l.hi = (float)k.mod.hi; l.live = k.mod.live; l.now = (float)k.mod.now;
+    l.color = 0xff4cc9f0;
+    return l;
+  };
   // task WLP: the dock's track strip (vol / pan live like the Mixer's fader, then one undo step; trim / width / phase
   // need a new scene; mute / solo and record as in the headers and the transport)
   fDevices->trackNum = [this](int t, const char* k, double v, bool commit) {
@@ -157,10 +170,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; }, [this](bool on) { fArr->follow = on; }});
   // the gallery's own size slider and theme button write the setting, so they persist and stay in step with Settings
-  if (fG.size) fG.size->onChange = [this](float v) { fFrame->prefs.set("look.zoom", frame::Json(0.75 + std::round(v * 15) * 0.05)); };
+  if (fG.size) fG.size->onChange = [this](float v) { fFrame->prefs.set("look.zoom", frame::Json(0.5 + std::round(v * 30) * 0.05)); };
   fFrame->prefs.observe([this](const std::string& id) {
     if (id == "look.theme" && fG.themeBtn) fG.themeBtn->setText("Theme: " + fUi.theme().name);
-    if (id == "look.zoom" && fG.size) fG.size->setValue((fUi.zoom() - 0.75f) / 0.75f);
+    if (id == "look.zoom" && fG.size) fG.size->setValue((fUi.zoom() - 0.5f) / 1.5f);
     if (id == "performance.hud") fUi.invalidateAll();
   });
   if (fG.themeBtn) fG.themeBtn->setText("Theme: " + fUi.theme().name);
@@ -200,6 +213,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
+  fArr->moreLive = [this](std::vector<std::string>& ids) { fCtlModel->liveTracks(ids); };
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
@@ -367,15 +381,21 @@ ai::SongBridge AppCore::songBridge() {
 
 void AppCore::frameDone(const FrameTiming& t) {
   fStats.add(t);
+  feedDock();
+  fFrame->frameDone(t, fUi.stats().dirtyShare);
+  fB1->frame(t, fUi.stats().dirtyShare);
+}
+
+void AppCore::feedDock() {
+  if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
   // stage 9b: the shown track's levels into the dock's analysis pictures (the dock skips unchanged values)
   if (!fDevices->hidden() && fDevTrack >= 0 && (size_t)fDevTrack < fArr->meters().size()) {
     const song::Meter& m = fArr->meters()[(size_t)fDevTrack];
     fDevices->setLive(m.l, m.r, m.corr, m.scope.empty() ? nullptr : &m.scope);
   }
-  fFrame->frameDone(t, fUi.stats().dirtyShare);
-  if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
-  fB1->frame(t, fUi.stats().dirtyShare);
+  if (!fDevices->hidden() && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
 }
+
 AppCore::~AppCore() {
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
@@ -538,6 +558,16 @@ std::vector<Menu> AppCore::menus() {
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
+
+bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
+  fScale = scale;
+  fDrawnAt = now;
+  if (fStartup || hudVisible()) fUi.presentNext();  // the HUD shows every frame's numbers
+  if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
+  plugCovered();
+  feedDock();
+  return false;
+}
 
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
   fScale = scale;

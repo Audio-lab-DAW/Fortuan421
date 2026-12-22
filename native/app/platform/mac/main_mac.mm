@@ -217,6 +217,7 @@ class MacWindow : public fn::Host {
   }
 
   void render(double displayTime);
+  void selftestStep(double now);
   void updateDrawableSize();
   bool halfRes = false;      // Settings > Performance > Half resolution, read once at start
   CGFloat renderScale = 1;   // pixels per point of the drawable
@@ -307,7 +308,7 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 - (void)tick {
   if (!_host || !_host->core) return;
   double now = nowSec();
-  if (!_host->core->needsFrame(now)) {  // nothing changed: stop the clock, draw nothing
+  if (!_host->core->needsFrame(now) && _host->selftestDir.empty()) {  // nothing changed: stop the clock, draw nothing
     [self stopClock];
     _host->lastFrame = -1;
     return;
@@ -464,11 +465,35 @@ void onGpuDone(void* c, const skgpu::GpuStats& s) {
 }
 }  // namespace
 
+// the window check (--selftest-window): 2 s with every frame presented, then 2 s as in use, where unchanged frames are skipped
+void MacWindow::selftestStep(double now) {
+  if (selftestDir.empty()) return;
+  if (selftestStart < 0) selftestStart = now;
+  if (now - selftestStart < 2) core->ui().presentNext();
+  if (now - selftestStart <= 4) return;
+  const auto& st = core->stats();
+  std::ofstream(selftestDir + "/window.json")
+      << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
+      << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
+      << ",\"skipped\":" << core->ui().stats().framesSkipped << "}\n";
+  [NSApp terminate:nil];
+}
+
 void MacWindow::render(double now) {
   if (!core || !gGpu.ctx) return;
-  if (now < 0) now = nowSec();
+  if (now < 0) {  // the system asks for the picture (first show, resize): always present
+    now = nowSec();
+    core->ui().presentNext();
+  }
   auto t0 = std::chrono::steady_clock::now();
   @autoreleasepool {
+    // task SPB: nothing on the screen changed: no drawable, no copy, no present; the layer keeps showing the last frame
+    const CGSize ds = layer.drawableSize;
+    if (!core->prepare((int)ds.width, (int)ds.height, (float)renderScale, now)) {
+      lastFrame = now;
+      selftestStep(now);
+      return;
+    }
     id<CAMetalDrawable> d = [layer nextDrawable];
     if (!d) return;
     const int w = (int)layer.drawableSize.width, h = (int)layer.drawableSize.height;
@@ -510,17 +535,7 @@ void MacWindow::render(double now) {
   lastFrame = now;
   if (interval > 0 && interval < 250) core->frameDone({cpu, gpuMs, interval});
 
-  if (!selftestDir.empty()) {
-    if (selftestStart < 0) selftestStart = now;
-    if (now - selftestStart > 4) {
-      const auto& st = core->stats();
-      std::ofstream(selftestDir + "/window.json")
-          << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
-          << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-          << "}\n";
-      [NSApp terminate:nil];
-    }
-  }
+  selftestStep(now);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

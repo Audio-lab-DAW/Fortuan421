@@ -96,14 +96,14 @@ endif()
 add_library(fn_core STATIC
   core/app_core.cpp core/app_settings.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp
-  frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_schema.cpp frame/perf.cpp
+  frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/update_install.cpp core/app_update.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp
   core/ui/materials.cpp
   song/song.cpp song/edit.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/arrange_clips.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp
   ctl/hub.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
   devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/browser.cpp
-  song/devices_edit.cpp devices/song_link.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
+  song/devices_edit.cpp song/knobs.cpp devices/song_link.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   plugins/plugins.cpp
   bench/b1.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp
@@ -267,6 +267,9 @@ if(NOT EMSCRIPTEN)
   # task NBM: the benchmark B1 run on the test clock (songs from bench/b1)
   add_executable(fortuan_native_bench_test tests/bench_test.cpp)
   target_link_libraries(fortuan_native_bench_test PRIVATE fn_core)
+  if(FN_ENGINE)  # task SPB: --engine 1 measures with the real 421Thalamus
+    target_link_libraries(fortuan_native_bench_test PRIVATE fn_engine)
+  endif()
   # stage 15: analysis and AI (stems, listening, mix checks, Generate, assistant with a fake AI, screens)
   add_executable(fortuan_native_ai_test tests/ai_test.cpp)
   target_link_libraries(fortuan_native_ai_test PRIVATE fn_core)
@@ -291,6 +294,14 @@ if(NOT EMSCRIPTEN)
     target_include_directories(fortuan_native_ngp2_test PRIVATE ../engine/thalamus)
   else()
     target_link_libraries(fortuan_native_ngp2_test PRIVATE fn_core)
+  endif()
+  # lanes and modulators for every knob: the list, the dials, Touch / Latch; with the engine: exports are heard
+  add_executable(fortuan_native_knobs_test tests/knobs_test.cpp)
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_knobs_test PRIVATE fn_engine)
+    target_compile_definitions(fortuan_native_knobs_test PRIVATE FN_KNOBS_ENGINE=1)
+  else()
+    target_link_libraries(fortuan_native_knobs_test PRIVATE fn_core)
   endif()
   # task NGP3: the parity list's missing commands through the registry
   add_executable(fortuan_native_workshop_test tests/workshop_test.cpp)
@@ -354,6 +365,7 @@ if(NOT EMSCRIPTEN)
   if(FN_ENGINE)
     add_test(NAME ngp8 COMMAND fortuan_native_ngp8_test --out ${CMAKE_BINARY_DIR}/ngp8-out --engine)
   endif()
+  add_test(NAME knobs COMMAND fortuan_native_knobs_test --out ${CMAKE_BINARY_DIR}/knobs-out)
   add_test(NAME lessons COMMAND fortuan_native_lessons_test --out ${CMAKE_BINARY_DIR}/lessons-out)
   add_test(NAME workshop COMMAND fortuan_native_workshop_test --out ${CMAKE_BINARY_DIR}/workshop-out)
 endif()

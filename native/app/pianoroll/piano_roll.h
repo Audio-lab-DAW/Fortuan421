@@ -204,11 +204,13 @@ class PrCanvas : public View {
   explicit PrCanvas(PianoRoll* r) : fR(r) { grow(); clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
+  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool canFocus() const override { return true; }
   void fit();                       // the whole clip in view, notes centred
   void playheadTo(double clipBeat);
+  int playPx() const { return fPlay.px; }  // the device pixel the playhead was moved to last (tests)
 
   // geometry (local points)
   static constexpr float KEYW = 54, RUL0 = 18, RUL = 34;  // ruler 0..RUL0, chord lane RUL0..RUL
@@ -251,7 +253,9 @@ class PrCanvas : public View {
   std::vector<pr::Note> fBase;
   std::vector<char> fSel0;
   SkRect fBox = SkRect::MakeEmpty();
-  float fPlayX = -1;
+  LinePos fPlay;
+  double fPlayB = 0;                // the playhead's clip beat
+  bool fPlayOn = false;             // it has moved since the roll opened
   double fPaintEnd = -1;
   std::vector<double> fPress;  // the pressure being drawn (33 samples)
   float fPressT = -1, fPressV = 0;

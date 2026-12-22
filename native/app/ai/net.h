@@ -73,7 +73,7 @@ class Jobs {
   void run(std::function<std::function<void()>(Cancel)> work);
   void post(std::function<void()> ui);  // from any thread: run this on the UI thread at the next pump
   int pump();                           // UI thread; returns how many ran
-  bool busy() const { return fBusy.load() > 0 || pending(); }
+  bool busy() const;                    // one look under the lock: a job being picked up is never missed
   bool pending() const;
   void cancelAll() { fCancel = true; }
   void wait();                          // tests: until no work is left, pumping as results arrive

@@ -4,7 +4,7 @@
 //
 // Layout: top bar (open, transport, tempo, clock, Snap, Time Machine) / overview map / [track headers | ruler + timeline].
 // One view per area. Drawing rules (docs/perf/cpu-rules.md carried over): nothing owns a timer or loop; the screen ticks on
-// the window's frame clock only while playing or loading; the playhead invalidates two thin strips per frame, meters only
+// the window's frame clock only while playing or loading; the playhead is an overlay that repaints nothing, meters only
 // their own small boxes (30 a second), a scroll or zoom redraws the timeline once. Each clip's notes or waveform are
 // recorded once into an SkPicture in beat units and replayed with a matrix, so zooming never rebuilds them.
 #pragma once
@@ -22,6 +22,7 @@
 #include "core/ui/widgets.h"
 #include "include/core/SkPicture.h"
 #include "song/engine.h"
+#include "song/knobs.h"
 #include "song/song.h"
 
 namespace fn::ui {
@@ -150,8 +151,24 @@ class ArrangeScreen : public View, public ClipsHost {
   AutoRec autoRec = AutoRec::Off;
   double autoGlideMs = 250;
   void setAutoRec(AutoRec m);
-  // a knob of a track: key "vol" | "pan", v = lane value 0..1, phase 0 press, 1 move, 2 release
+  // a track's own knob: key "vol" (v = its volume number, a gain) | "pan" (v = 0..1), phase 0 press, 1 move, 2 release
   void touchParam(int track, const std::string& key, double v, int phase);
+  // any knob (song/knobs.h ids), n = 0..1 of its travel. phase 3 = one step without a press (wheel, keys, a preset picture).
+  // Free: nothing special, the caller sets the song and the engine. Moved: a modulated knob, the engine has its new middle
+  // already. Written: Touch / Latch write the lane, the song's own value stays.
+  enum class Touched { Free, Moved, Written };
+  Touched touchKnob(const std::string& pid, double n, int phase);
+  void noteKnob(const std::string& pid) { fLastKnob = pid; }  // the last knob touched (command auto.lastKnob)
+  const std::string& lastKnob() const { return fLastKnob; }
+  bool knobOwned(const std::string& pid) const;               // a lane, a modulator or the recording has a say
+  bool showKnobLane(const std::string& pid);                  // its lane shown, its track selected, scrolled into view
+  bool showLastKnob();
+  void knobLaneOff(const std::string& pid, bool off);
+  struct KnobLook { bool lane = false, on = false; double v = 0; song::ModReach mod; };
+  KnobLook knobLook(const std::string& pid) const;            // what a dial draws, at the playhead
+  std::vector<MenuItem> laneItems(int track);                 // every knob of the track with a tick on the shown lanes
+  double laneRest(const song::Lane& L) const;                 // where a lane without dots stands: the knob's own value
+  void modsEdited(int track, fm::Value v, bool done);         // the Modulators tab: heard at once, one undo step when done
   bool recording() const { return fRec.active; }  // the open Automation editor (null when closed)
   double snapBeat(double b, bool free) const;   // to the Snap grid (free = Shift: no snap)
   double snapStep() const;
@@ -199,6 +216,10 @@ class ArrangeScreen : public View, public ClipsHost {
   bool hdrShow[HdrCount] = {true, true, true, true};
   void setHdr(int part, bool on);
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
+  // task SPB: tells the engine which tracks must answer at once: the selected one, the armed one, the open piano roll's
+  // and the controllers' (moreLive adds those). Runs with the meters and when playback starts.
+  void syncLiveTracks();
+  std::function<void(std::vector<std::string>& ids)> moreLive;
   // task NGP7: a MIDI clip dragged onto an audio track goes back and is bounced to audio there (the page's akbounce)
   std::function<void(const std::string& clipId, int dstTrack, double beat)> onMidiOnAudio;
   bool autoZoom = false;                            // task NGP7: the selected track opens tall (view.autozoom)
@@ -310,16 +331,22 @@ class ArrangeScreen : public View, public ClipsHost {
   void layoutMode();
   std::vector<fm::Value> fClipboard;
   std::vector<int> fClipboardRows;
-  void updateLiveValues(double beat);
+  void updateLiveValues(double beat, bool numbers = true);  // numbers: the headers show the new values now
+  std::set<std::pair<int, int>> fLiveDirty;                  // lanes (track, lane) whose shown number is old
   struct Rec {
     bool active = false, held = false;
     int track = -1;
     std::string id;           // pauto id "t:<tid>:<key>"
-    double b0 = 0, last = 0, lastT = -1;
+    double b0 = 0, last = 0, letGo = 0;  // letGo: a knob moved without a press is let go at this time
     std::vector<song::Pt> old, pts;
   } fRec;
   void recStep(double beat, bool force = false);
   void recFinish(double beat);
+  void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
+  void sendKnob(const song::Knob& k, double n);
+  std::vector<std::string> fAutoPids;      // the knobs in the engine's list
+  std::string fAutoText, fLastKnob, fHeldKnob;
+  std::set<std::string> fLinks;            // the sends at 0 the loaded scene has a connection for
   Button* fRecBtn = nullptr;
   // warp renders (stage 7b): one worker per render, joined when the screen goes
   void prepareWarps();
@@ -360,7 +387,8 @@ class ArrTimeline : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  void playheadTo(double beat);   // invalidates the old and new strip only
+  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
+  void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void dropPictures() { fPics.clear(); }
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
@@ -378,7 +406,7 @@ class ArrTimeline : public View {
   double laneV(float y, float top, float h) const { return std::clamp(1.0 - (y - top - 4) / std::max(1.f, h - 8), 0.0, 1.0); }
   ArrangeScreen* fS;
   std::unordered_map<std::string, sk_sp<SkPicture>> fPics;
-  float fPlayX = -1;
+  LinePos fPlay;
   bool fDrag = false;
   SkPoint fLast{0, 0};
   // the gesture in progress
@@ -419,7 +447,7 @@ class ArrHeaders : public View {
   SkRect foldRect(int track) const;
   SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕
-  void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane), bounds().width(), laneTopV(track, lane) + 20)); }
+  void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + 18, bounds().width() - 48, laneTopV(track, lane) + 34)); }
   int dropIndex = -1;  // where a dragged track would land (drawn as a line), -1 = none
   std::string dropGroup;
 
@@ -456,14 +484,14 @@ class ArrRuler : public View {
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; outset = 0; }
   bool drawingLoop() const { return fLoopDraw; }
   void paint(SkCanvas* c, const Ctx& x) override;
-  void paintOver(SkCanvas* c, const Ctx& x) override;
+  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void playheadTo(double beat);
 
  private:
   ArrangeScreen* fS;
-  float fPlayX = -1;
+  LinePos fPlay;
   bool fLoopDraw = false;
   double fLoopB0 = 0;
   float fX0 = 0;
@@ -473,6 +501,7 @@ class ArrOverview : public View {
  public:
   explicit ArrOverview(ArrangeScreen* s) : fS(s) { grow(); clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
+  void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void drop() { fPic.reset(); }
   void playheadTo(double beat);
@@ -482,7 +511,8 @@ class ArrOverview : public View {
   float xOf(double b) const;
   ArrangeScreen* fS;
   sk_sp<SkPicture> fPic;
-  float fPicW = 0, fPicH = 0, fPlayX = -1;
+  float fPicW = 0, fPicH = 0;
+  LinePos fPlay;
   bool fDrag = false, fHide = false;
   SkRect hideRect() const { return SkRect::MakeXYWH(bounds().width() - 48, 3, 44, 16); }
 };

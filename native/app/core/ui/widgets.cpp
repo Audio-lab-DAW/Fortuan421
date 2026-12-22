@@ -304,17 +304,35 @@ void Dial::setName(const std::string& n) { fName->setText(n); }
 void Dial::refresh() {
   std::string s;
   if (format) {
-    s = format(fV);
+    s = format(shown());
   } else {
     char b[32];
-    std::snprintf(b, sizeof b, "%d %%", (int)std::lround(fV * 100));
+    std::snprintf(b, sizeof b, "%d %%", (int)std::lround(shown() * 100));
     s = b;
   }
   fValue->setText(s);
 }
 
+void Dial::setLook(const DialLook& l) {
+  const bool same = l.lane == fLook.lane && l.on == fLook.on && l.mod == fLook.mod && l.live == fLook.live && l.color == fLook.color &&
+                    std::fabs(l.lo - fLook.lo) < 0.002f && std::fabs(l.hi - fLook.hi) < 0.002f && std::fabs(l.now - fLook.now) < 0.004f;
+  const bool moved = l.lane != fLook.lane || l.on != fLook.on || (l.lane && l.on && std::fabs(l.v - fLook.v) >= 0.003f);
+  if (same && !moved) return;
+  const float v = fLook.v;
+  fLook = l;
+  if (!moved) fLook.v = v;
+  if (moved && !fDragging) refresh();
+  invalidate(SkRect::MakeLTRB(0, 0, bounds().width(), fSize + 4));  // the dial, not its name
+}
+
+bool Dial::key(const KeyEvent& e) {
+  if (e.down) takeShown();
+  return ValueView::key(e);
+}
+
 void Dial::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
+  const float V = shown();
   const float cx = bounds().width() / 2, cy = 2 + fSize / 2, r = fSize / 2 - 2;
   SkRect oval = SkRect::MakeLTRB(cx - r, cy - r, cx + r, cy + r);
   // body
@@ -326,24 +344,47 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   c->drawArc(oval, 135, 270, false, tr);
   SkPaint va = stroke(enabled() ? (color ? color : t.accent) : t.dis, 3);
   va.setStrokeCap(SkPaint::kRound_Cap);
-  float a0 = bipolar ? 270 : 135, a1 = 135 + 270 * fV;
+  float a0 = bipolar ? 270 : 135, a1 = 135 + 270 * V;
   if (std::fabs(a1 - a0) > 0.5f) c->drawArc(oval, std::min(a0, a1), std::fabs(a1 - a0), false, va);
   // pointer
-  float ang = (135 + 270 * fV) * 3.14159265f / 180;
+  float ang = (135 + 270 * V) * 3.14159265f / 180;
   SkPaint pl = stroke(t.ink, 2);
   pl.setStrokeCap(SkPaint::kRound_Cap);
   c->drawLine(cx + std::cos(ang) * (r - 9), cy + std::sin(ang) * (r - 9), cx + std::cos(ang) * (r - 3.5f),
               cy + std::sin(ang) * (r - 3.5f), pl);
+  if (fLook.mod) {  // the modulators' range, just outside the track, and where they stand now
+    const float lo = std::clamp(V + fLook.lo, 0.f, 1.f), hi = std::clamp(V + fLook.hi, 0.f, 1.f), rr = r + 2.6f;
+    const SkColor mc = fLook.color ? fLook.color : t.accent;
+    c->drawArc(SkRect::MakeLTRB(cx - rr, cy - rr, cx + rr, cy + rr), 135 + 270 * lo, std::max(2.f, 270 * (hi - lo)), false, stroke(mc, 1.6f));
+    if (fLook.live) {
+      const float an = (135 + 270 * std::clamp(V + fLook.now, 0.f, 1.f)) * 3.14159265f / 180;
+      c->drawCircle(cx + std::cos(an) * rr, cy + std::sin(an) * rr, 2.2f, fill(mix(mc, SK_ColorWHITE, 0.6f)));
+    }
+  }
+  if (fLook.lane) {  // automated: a dot at the top right, hollow while the lane is off
+    const SkPoint q{cx + r * 0.86f + 2, cy - r * 0.86f - 1};
+    if (fLook.on) c->drawCircle(q, 2.6f, fill(0xffff6b5e));
+    else c->drawCircle(q, 2.2f, stroke(t.mut, 1.2f));
+  }
   if (showRing(this)) c->drawCircle(cx, cy, r + 2.5f, stroke(t.focusIn, 2));
 }
 
 bool Dial::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 1 && onMenu) {
+    const SkRect w = winRect();
+    onMenu({w.left() + p.x(), w.top() + p.y()});
+    return true;
+  }
   if (e.kind == PointerEvent::Down && e.button == 0) {
     if (e.clicks >= 2) {  // double-click: back to the default
       setValue(defaultValue, true);
       return true;
     }
+    const bool ruled = fLook.lane && fLook.on;
+    takeShown();
     fDragging = true;
+    if (onPress) onPress();
+    if (ruled && onChange) onChange(fV);  // the lane let go here: this is the knob's own value now
     fDragStart = p.y();
     fV0 = fV;
     invalidate();
@@ -356,6 +397,8 @@ bool Dial::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Up && fDragging) {
     fDragging = false;
+    if (onRelease) onRelease();
+    refresh();
     invalidate();
     return true;
   }
@@ -363,6 +406,7 @@ bool Dial::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool Dial::scroll(const ScrollEvent& e, SkPoint) {
+  takeShown();
   setValue(fV + (e.precise ? -e.dy / 300.f : (e.dy > 0 ? -0.02f : 0.02f)), true);
   return true;
 }
@@ -381,15 +425,23 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
 }
 
 bool Slider::pointer(const PointerEvent& e, SkPoint p) {
-  auto at = [&] { return (p.x() - 7) / std::max(1.f, bounds().width() - 14); };
+  auto move = [&] {
+    setValue((p.x() - 7) / std::max(1.f, bounds().width() - 14), !onRelease);
+    if (onRelease && onDrag) onDrag(fV);
+  };
   if (e.kind == PointerEvent::Down && e.button == 0) {
     if (e.clicks >= 2) { setValue(defaultValue, true); return true; }
     fDragging = true;
-    setValue(at(), true);
+    move();
     return true;
   }
-  if (e.kind == PointerEvent::Move && fDragging) { setValue(at(), true); return true; }
-  if (e.kind == PointerEvent::Up && fDragging) { fDragging = false; invalidate(); return true; }
+  if (e.kind == PointerEvent::Move && fDragging) { move(); return true; }
+  if (e.kind == PointerEvent::Up && fDragging) {
+    fDragging = false;
+    invalidate();
+    if (onRelease && onChange) onChange(fV);
+    return true;
+  }
   return false;
 }
 

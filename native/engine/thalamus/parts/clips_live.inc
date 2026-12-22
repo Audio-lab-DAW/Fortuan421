@@ -11,7 +11,11 @@ static void applyClips(BusGraph* g, long long P, int mode, const uint8_t* live) 
         if (!g || c.gen != E.gen || c.node < 0 || c.node >= (int)g->nodes.size()) { c.state = 2; E.clipDropped++; continue; }
         const bool mine = mode == 0 ? true : mode == 1 ? (cbOwns(c.node) && c.node != E.cuK) : !(live && live[c.node]);   // a node catching up (H26 step 3) waits
         if (!mine) { pend++; continue; }
-        const int ended = BusGraph::swapClips(g->nodes[c.node], c.hasNotes ? &c.notes : nullptr, c.hasAc ? &c.ac : nullptr, (long)P, g->quantum, g->sr, c.hasNotes ? &c.cenv : nullptr);
+        // task SPB (22 Dec 2026): the new list starts at 'at', so the old one plays on until the quantum that holds it (before, a clip
+        // launched for the next bar silenced the track until then). A point past the loop's end never comes: at once, as before.
+        const long long lb = E.loopB.load(std::memory_order_relaxed), la = E.loopA.load(std::memory_order_relaxed);
+        if (c.at >= P + g->quantum && !(la >= 0 && lb > la && P < lb && c.at >= lb)) { pend++; continue; }
+        const int ended = BusGraph::swapClips(g->nodes[c.node], c.hasNotes ? &c.notes : nullptr, c.hasAc ? &c.ac : nullptr, (long)P, g->quantum, g->sr, c.hasNotes ? &c.cenv : nullptr, c.at);
         if (c.at >= 0 && P > c.at) E.clipLate++;
         E.clipEnded += (uint64_t)ended; E.clipApplied++; c.state = 1;
     }

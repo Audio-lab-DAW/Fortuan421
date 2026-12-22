@@ -588,7 +588,9 @@ bool MixerStrip::touch(const char* k, double v, bool commit) {
   ArrangeScreen* A = fP->screen();
   song::Song* S = fP->song();
   if (!A || !S || master()) return false;
-  const bool on = (A->playing() && A->autoRec != ArrangeScreen::AutoRec::Off) || S->pauto.count("t:" + trk()->id + ":" + k);
+  const std::string pid = "t:" + trk()->id + ":" + k;
+  A->noteKnob(pid);
+  const bool on = A->knobOwned(pid);
   if (!on && !fTouching) return false;
   const int t = fTrack;
   MixerPanel* P = fP;
@@ -613,7 +615,7 @@ void MixerStrip::setGain(double g, bool commit) {
     else fLiveGain = g;
   } else {
     if (fP->audible(fTrack)) fP->live(trk()->id, "vol", g * S->vcaGain(*trk()));
-    if (touch("vol", std::min(g, 1.0), commit)) { fLiveGain = commit ? -1 : g; invalidate(); return; }
+    if (touch("vol", g, commit)) { fLiveGain = commit ? -1 : g; invalidate(); return; }
     if (commit) { fLiveGain = -1; S->label("Volume " + trk()->name); S->setTrackNum(fTrack, "vol", g); fP->commit(false); }
     else fLiveGain = g;
   }
@@ -797,7 +799,12 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
           float lw = std::min(26.f, r.width() * 0.32f);
           float x0 = r.left() + lw + 4, x1 = r.right() - 16;
           fLiveSend = std::clamp((p.x() - x0) / std::max(1.f, x1 - x0), 0.f, 1.f);
-          fP->live(S->tracks[rets[fDragIndex]].id, "send", fLiveSend, trk()->id);
+          const std::string rid = S->tracks[rets[fDragIndex]].id;
+          fP->holdStrips = true;  // a lane may start or go off: keep this strip alive
+          const auto t = fP->screen()->touchKnob("t:" + trk()->id + ":sd-" + rid, fLiveSend, fTouching ? 1 : 0);
+          fP->holdStrips = false;
+          fTouching = true;
+          if (t == ArrangeScreen::Touched::Free) fP->live(rid, "send", fLiveSend, trk()->id);
           invalidate();
         }
         break;
@@ -829,6 +836,11 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     else if (d == Send && fLiveSend >= 0) {
       std::vector<int> rets = returnsFor(S, fTrack);
       std::string rid = S->tracks[rets[fDragIndex]].id;
+      fTouching = false;
+      fP->holdStrips = true;
+      const auto t = fP->screen()->touchKnob("t:" + trk()->id + ":sd-" + rid, fLiveSend, 2);
+      fP->holdStrips = false;
+      if (t == ArrangeScreen::Touched::Written) { fLiveSend = -1; fP->valuesChanged(); invalidate(); return true; }
       bool had = sendLevel(*trk(), rid) > 0;
       S->setSend(fTrack, rid, fLiveSend);
       if (!had && fP->opts.sendPre) { S->amendNext(); S->setSendPre(fTrack, rid, true); }

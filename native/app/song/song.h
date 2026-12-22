@@ -163,8 +163,14 @@ class Song {
   void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
-  // the engine's automation list (the page's nbAutoList for track volume and pan lanes) as JSON text
-  std::string autoListJson() const;
+  // the engine's automation list as JSON text: the lanes and the modulators of every knob (song/knobs.h). only: a stem export's
+  // tracks (sceneJsonOnly); held, heldV: the knob in the hand while its lane is written; pids: which knobs are in the list
+  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; };
+  std::string autoListJson() const { return autoListJson(AutoArgs()); }
+  std::string autoListJson(const AutoArgs& a) const;
+  double liveGain(int track) const;
+  // sends at 0 that a lane or a modulator opens: they need their connection in the engine's scene
+  std::vector<std::string> sendLinks() const;
   // ---- arrangement edits (stage 7). Each is one undo step; live = part of a drag (one step from press to release,
   // the caller passes absolute values computed from the press and calls endGesture() on release)
   struct ClipMove { std::string id; double start = 0; int track = -1; };

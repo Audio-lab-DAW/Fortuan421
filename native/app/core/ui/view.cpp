@@ -7,6 +7,7 @@
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkColorFilter.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkRegion.h"
 #include "include/core/SkSurface.h"
@@ -42,7 +43,7 @@ View::View() : fNode(YGNodeNewWithConfig(cfg())) {
 
 View::~View() {
   liveViews().erase(this);
-  if (fWin) fWin->forget(this);
+  if (fWin) { fWin->forget(this); fWin->dropOverlay(this); }
   for (auto& k : fKids) YGNodeRemoveChild(fNode, k->fNode);
   fKids.clear();
   YGNodeFree(fNode);
@@ -51,6 +52,7 @@ View::~View() {
 void View::attach(Window* w) {
   if (fWin && fWin != w) {
     fWin->forget(this);
+    fWin->dropOverlay(this);
     fHover = fFocus = false;
   }
   fWin = w;
@@ -163,6 +165,20 @@ void View::relayout() {
 }
 void View::animate() { if (fWin) fWin->animate(this); }
 void View::wakeAt(double t) { if (fWin) fWin->wakeAt(this, t); }
+void View::useOverlay() { if (fWin) fWin->useOverlay(this); }
+void View::overlayMoved() { if (fWin) fWin->overlayMoved(this); }
+bool LinePos::moved(const View* v, double x, double lo, double hi) {
+  const int p = x < lo || x > hi ? kGone : (int)std::lround(x * v->pixelScale());
+  if (p == px) return false;
+  px = p;
+  return true;
+}
+float LinePos::snap(const View* v, float x) { return std::round(x * v->pixelScale()) / v->pixelScale(); }
+SkRect LinePos::line(const View* v, float x, float width, float top, float bottom) {
+  const float k = v->pixelScale(), w = std::max(1.f, std::round(width * k));
+  return SkRect::MakeLTRB((std::round(x * k) - std::floor(w / 2)) / k, top, (std::round(x * k) - std::floor(w / 2) + w) / k, bottom);
+}
+float View::pixelScale() const { return fWin ? fWin->pixelScale() : 1; }
 void View::focus() { if (fWin) fWin->focus(this); }
 double View::now() const { return fWin ? fWin->now() : 0; }
 
@@ -204,7 +220,13 @@ void Window::setTheme(const std::string& id) {
 }
 
 void Window::setZoom(float z) {
-  z = std::clamp(z, 0.75f, 1.5f);
+  fZoomAsked = std::clamp(z, kZoomMin, kZoomMax);
+  fitZoom();
+}
+
+void Window::fitZoom() {
+  float z = fZoomAsked;
+  if (fPtsW > 0 && z > 1) z = std::clamp(std::min(fPtsW / 480, fPtsH / 300), 1.f, z);
   if (z == fTheme.zoom) return;
   fTheme.zoom = z;
   invalidateAll();
@@ -285,7 +307,7 @@ void Window::forget(View* v) {
 bool Window::needsFrame(double now) const {
   // pending wakes keep the clock running until they come due (the platform has no timers to give us; the cost is a
   // cheap frame that only copies the backing surface, see DrawStats::framesBlitOnly)
-  return fAllDirty || !fDirty.empty() || fLayoutDirty || !fAnim.empty() || !fWakes.empty() || fTipDue >= 0;
+  return fPresent || fAllDirty || !fDirty.empty() || fLayoutDirty || !fAnim.empty() || !fWakes.empty() || fTipDue >= 0;
 }
 
 // ---- layout
@@ -306,6 +328,7 @@ void Window::collectMoved(View* v, float ox, float oy) {
 
 void Window::layoutLayer(Layer& l) {
   View* v = l.v.get();
+  if (l.modal) v->fitTo(fSize);
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   float w = YGNodeLayoutGetWidth(v->fNode), h = YGNodeLayoutGetHeight(v->fNode);
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
@@ -400,9 +423,88 @@ void Window::runWakes() {
   if (fTipDue >= 0 && fNow >= fTipDue) showTip();
 }
 
-void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full) {
+// ---- moving lines (task SPB)
+
+void Window::useOverlay(View* v) {
+  if (std::find(fOverlays.begin(), fOverlays.end(), v) == fOverlays.end()) fOverlays.push_back(v);
+}
+
+void Window::dropOverlay(View* v) { fOverlays.erase(std::remove(fOverlays.begin(), fOverlays.end(), v), fOverlays.end()); }
+
+bool Window::shown(const View* v) const {
+  for (; v; v = v->fParent) if (v->fHidden || v->alpha <= 0.004f) return false;
+  return true;
+}
+
+void Window::overlayMoved(View* v) {
+  if (!shown(v)) return;
+  useOverlay(v);
+  fPresent = true;
+  fHost.requestFrame();
+}
+
+void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
+  const float k = pixelScale();
+  for (View* v : fOverlays) {
+    if (!shown(v)) continue;
+    SkRect vis = v->winRect();
+    float alpha = v->alpha;
+    std::vector<SkRect> over;  // what was painted after this view
+    const View* top = v;
+    for (const View* p = v->fParent; p; top = p, p = p->fParent) {
+      alpha *= p->alpha;
+      if (p->clips && !vis.intersect(p->winRect())) { vis.setEmpty(); break; }
+      bool after = false;
+      for (auto& s : p->fKids) {
+        if (s.get() == top) { after = true; continue; }
+        if (after && !s->fHidden && s->alpha > 0.004f) over.push_back(s->winRect());
+      }
+    }
+    if (vis.isEmpty()) continue;
+    int dims = 0;
+    bool above = top == fRoot.get();
+    for (auto& l : fLayers) {
+      if (l.v.get() == top) { above = true; continue; }
+      if (!above) continue;
+      if (l.modal) ++dims;
+      if (!l.v->fHidden) over.push_back(l.v->fFrame);
+    }
+    if (!above) continue;  // not in this window's tree
+    c->save();
+    c->scale(k, k);
+    c->clipRect(vis);
+    for (const SkRect& o : over)
+      if (SkRect::Intersects(o, vis)) c->clipRect(o, SkClipOp::kDifference);
+    if (alpha < 1 || dims) {  // as dimmed as the picture under it
+      SkPaint lp;
+      lp.setAlphaf(alpha);
+      const float keep = std::pow(1 - 110 / 255.f, (float)dims);
+      if (dims) lp.setColorFilter(SkColorFilters::Blend(SkColor4f{0, 0, 0, 1 - keep}, nullptr, SkBlendMode::kSrcATop));
+      c->saveLayer(&vis, &lp);
+    }
+    const SkRect r = v->winRect();
+    c->translate(r.x(), r.y());
+    v->paintOverlay(c, x);
+    if (alpha < 1 || dims) c->restore();
+    c->restore();
+  }
+}
+
+bool Window::prepare(int widthPx, int heightPx, float scale, double now) {
+  fPrepared = step(widthPx, heightPx, scale, now);
+  if (!fPrepared) ++fStats.framesSkipped;
+  return fPrepared;
+}
+
+// due wakes, animation ticks and layout; true = something on the screen has to change
+bool Window::step(int widthPx, int heightPx, float scale, double now) {
   fNow = now;
   fGrave.clear();
+  if (widthPx / scale != fPtsW || heightPx / scale != fPtsH) {
+    fPtsW = widthPx / scale;
+    fPtsH = heightPx / scale;
+    fitZoom();
+  }
   const float k = scale * fTheme.zoom;
   SkSize sz{widthPx / k, heightPx / k};
   if (sz != fSize || scale != fScale) {
@@ -424,7 +526,14 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
     }
   }
   if (fLayoutDirty) layoutAll();
+  if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) fAllDirty = true;
+  return fPresent || fAllDirty || !fDirty.empty();
+}
 
+void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full) {
+  if (!fPrepared || now != fNow) step(widthPx, heightPx, scale, now);
+  fPrepared = fPresent = false;
+  const float k = pixelScale();
   if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) {
     SkImageInfo ii = SkImageInfo::MakeN32Premul(widthPx, heightPx, target->imageInfo().refColorSpace());
     fBacking = target->makeSurface(ii);
@@ -480,10 +589,13 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
     fStats.dirtyShare = std::min(1.0, area / std::max(1.0, (double)win.width() * win.height()));
   } else {
     ++fStats.framesBlitOnly;
+    fStats.dirtyRects = 0;
+    fStats.dirtyShare = 0;
   }
   SkPaint copy;
   copy.setBlendMode(SkBlendMode::kSrc);  // a plain copy, no blending
   fBacking->draw(target, 0, 0, SkSamplingOptions(), &copy);
+  if (!fOverlays.empty()) paintOverlays(target, Ctx{fTheme, fText, now});
 }
 
 // ---- hit testing and input

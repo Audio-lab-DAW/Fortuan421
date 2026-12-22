@@ -35,6 +35,7 @@ void renderNext(AppCore* ap, std::shared_ptr<std::vector<RenderReq>> q, size_t i
   const RenderReq& r = (*q)[i];
   song::Engine::BounceJob j;
   j.scene = r.scene;
+  if (song::Song* S = A->song()) { song::Song::AutoArgs a; if (!r.track.empty()) a.only = {r.track}; j.autoList = S->autoListJson(a); }
   j.out = r.out;
   j.from = r.from;
   j.to = r.to;
