@@ -624,8 +624,8 @@ void SoundPage::dropped(const frame::Json& j) {
   fDrops += (int)j.getNum("n");
   if (fDrops < 3 || now - fDropNoteT < 60) return;
   fDropNoteT = now;
-  if (fDropWho.empty()) fUi.notify("dropout", "The sound drops out: the computer is busy with something else", 0);
-  else fUi.notify("dropout", "The sound drops out. The heaviest track is \xE2\x80\x9C" + name + "\xE2\x80\x9D: it needs " + std::to_string(share) + " % of the time" + (j.find("live") && j.find("live")->boolean() ? " while it plays live" : " of one core"), 0);
+  if (fDropWho.empty()) fUi.notify("dropout", "The sound drops out: the computer is busy with something else", 0, {}, 8);
+  else fUi.notify("dropout", "The sound drops out. The heaviest track is \xE2\x80\x9C" + name + "\xE2\x80\x9D: it needs " + std::to_string(share) + " % of the time" + (j.find("live") && j.find("live")->boolean() ? " while it plays live" : " of one core"), 0, {}, 8);
 }
 
 void SoundPage::rateChanged() {
