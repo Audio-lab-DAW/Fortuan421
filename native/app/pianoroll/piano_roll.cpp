@@ -949,7 +949,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   if (pic) {
     drawClipTop(c, x);
     if (fR->velLane) drawVel(c, x);
-    drawClipKeys(c, x, gb);  // after the lane: the Velocity toggle sits over its label
+    drawClipKeys(c, x, gb);  // after the lane, so its label is over the keys column
     drawViewBtns(c, x);
     return;
   }
@@ -1168,15 +1168,21 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     fIdx = -1;
     fG = G::None;
     const bool lane = R->velLane;
+    if (velBtn().contains(p.x(), p.y())) {  // right-click: how velocity is shown, as on the bar's button
+      if (e.button == 1) { fRight = false; R->viewMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+      R->velLane = !R->velLane;
+      R->refreshBar();
+      needFit = R->fold;
+      invalidate();
+      return true;
+    }
     if (viewBtnDown(p)) return true;
     if (lane && e.button == 0 && laneBtn().contains(p.x(), p.y())) { const SkRect b = laneBtn(); R->laneMenu({winRect().left() + b.left(), winRect().top() + b.bottom() + 2}); return true; }
     if (lane && e.button == 0 && std::fabs(p.y() - gridBottom()) < 5 && !(R->inClip && p.x() < KEYW)) { fG = G::LaneH; fH0 = laneH(); return true; }
     if (!R->inClip && e.button == 0 && p.x() < KEYW && p.y() < RUL0) { R->setFold(!R->fold); return true; }
-    // in clip: Fold over the keys, Velocity under them
+    // in clip: Fold over the keys
     if (R->inClip && p.x() < KEYW && e.button == 0) {
-      const float gb = gridBottom(), vy = R->velLane ? gb : gb - 16;
       if (p.y() < RUL) { R->setFold(!R->fold); return true; }
-      if (p.y() >= vy && p.y() < vy + 16) { R->velLane = !R->velLane; R->refreshBar(); needFit = R->fold; invalidate(); return true; }
     }
     // keys: play the note (Shift = select every note of that pitch)
     if (p.x() < KEYW && p.y() > RUL && p.y() < gridBottom()) {

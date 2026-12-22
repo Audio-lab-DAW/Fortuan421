@@ -199,7 +199,13 @@ SkColor velHeat(double v) {  // blue (soft) to red (loud)
 
 SkRect PrCanvas::viewBtn() const {
   if (!fR->velLane || fR->laneKey != "vel" || laneH() < 50) return SkRect::MakeEmpty();
+  if (const SkRect v = velBtn(); !v.isEmpty()) return SkRect::MakeXYWH(v.right() + 4, v.top(), KEYW - 6, 16);
   return SkRect::MakeXYWH(3, bounds().height() - 20, KEYW - 6, 16);
+}
+SkRect PrCanvas::velBtn() const {
+  if (!fR->inClip) return SkRect::MakeEmpty();
+  // in the lane only its arrow: the lane's name is written over the keys column
+  return fR->velLane ? SkRect::MakeXYWH(KEYW + 5, gridBottom() + 7, 20, 16) : SkRect::MakeXYWH(KEYW + 5, gridBottom() - 21, 64, 16);
 }
 SkRect PrCanvas::waveBtn() const {
   if (fR->inClip) return SkRect::MakeEmpty();
@@ -209,6 +215,17 @@ SkRect PrCanvas::waveBtn() const {
 
 void PrCanvas::drawViewBtns(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
+  const SkColor over = mix(th.panel, th.ink, 0.88f);  // over notes or bars: solid
+  if (const SkRect b = velBtn(); !b.isEmpty()) {
+    c->drawRoundRect(b, 5, 5, fillP(over));
+    const float cx = b.left() + 10, cy = b.centerY(), d = fR->velLane ? 1.5f : -1.5f;
+    SkPath v;
+    v.moveTo(cx - 3, cy - d); v.lineTo(cx, cy + d); v.lineTo(cx + 3, cy - d);
+    SkPaint p = lineP(th.lab, 1.2f);
+    p.setAntiAlias(true);
+    c->drawPath(v, p);
+    if (!fR->velLane) textAt(c, x, "Velocity", b.left() + 18, b.bottom() - 4.5f, 9.5f, th.lab, false, true);
+  }
   if (const SkRect b = waveBtn(); !b.isEmpty()) {
     const bool on = fR->waveMode != 0;
     c->drawRoundRect(b, 4, 4, fillP(on ? withAlpha(th.accent, 0.35f) : fR->velLane ? withAlpha(th.ink, 0.08f) : mix(th.panel, th.ink, 0.88f)));
@@ -222,7 +239,7 @@ void PrCanvas::drawViewBtns(SkCanvas* c, const Ctx& x) {
   }
   if (const SkRect b = viewBtn(); !b.isEmpty()) {
     static const char* N[] = {"Tabs", "Lines", "Stems", "Heat"};
-    c->drawRoundRect(b, 4, 4, fillP(withAlpha(th.ink, 0.08f)));
+    c->drawRoundRect(b, fR->inClip ? 5 : 4, fR->inClip ? 5 : 4, fillP(fR->inClip ? over : withAlpha(th.ink, 0.08f)));
     textAt(c, x, N[fR->velView], b.left() + 5, b.bottom() - 4.5f, 9.5f, th.lab);
     SkPath v;
     v.moveTo(b.right() - 11, b.centerY() - 1.5f); v.lineTo(b.right() - 8, b.centerY() + 1.5f); v.lineTo(b.right() - 5, b.centerY() - 1.5f);

@@ -419,6 +419,7 @@ class PrCanvas : public View {
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
   std::string emptyHint;  // the line an editor without notes shows now
   int notesDrawn = 0, ghostsDrawn = 0, wavesBehind = 0, chordsDrawn = 0, paints = 0, waveDrawn = 0;
+  SkRect velBtn() const;            // in the clip: shows or hides the lane, right of the keys (Ilja, 16 Dec: not over them)
   SkRect viewBtn() const;           // bottom left: how velocity is shown (empty = no room)
   void showBehind();                // the picked clips' notes come into view
   void drawPickedWaves(SkCanvas* c, const Ctx& x, float gb);
