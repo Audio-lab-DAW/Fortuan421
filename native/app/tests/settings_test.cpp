@@ -730,6 +730,14 @@ void testTemplates(const std::string& out) {
       r.shot("start-loop");
       A->undo();
       check(A->song()->tracks.size() == n && !(q->loopOn && q->loopB == 24), "One undo takes it all back");
+      q = A->song();
+      check(q->addSig(0, 3, 4), "The song in 3/4");
+      A->locate(7);
+      r.fr().cmds.run("project.startLoop");
+      check(q->tracks[at].name == "Drums" && q->tracks[at].clips[0].start == 6 && q->loopA == 6, "In 3/4 it starts at the bar's own start");
+      A->undo();
+      A->undo();
+      check(A->song()->tracks.size() == n && A->song()->sigs.flat(), "Both undone");
     }
     {  // a whole track as a preset: its sound, effects, mixer settings and samples, without the clips
       std::string err;
