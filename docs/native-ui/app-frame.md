@@ -10,7 +10,7 @@ wakes from the window's frame clock (settings are saved 0.5 s after the last cha
 | Files | store.h/.cpp | `Prefs` (settings.json, only changes are stored, observers, damaged file moved to .bad), `Session` (last project, recent list, view state by key), `CrashGuard` (running.lock, 3 crashes in a row = safe mode, crash-notes.txt) |
 | Commands | commands.h/.cpp | ONE `Registry` (id, title, group, shortcut, enabled, checked). Menus (`menuFor`), the palette (Cmd/Ctrl+K, fuzzy), shortcuts (`install`) and later Push/assistant all run these. Ids match the page's xtCommands ids |
 | Settings | settings_schema.cpp, settings.cpp | 10 tabs as DATA (`settingsSchema()`), window built from it, search across tabs, ↺ per row, "What is changed". A stage adds a row, reads `Prefs::get(id)` |
-| Windows | panels.cpp | undo history pop-up (`HistoryModel`), Time Machine (`TimeMachine` store + slider window), start screen (five empty templates + recent), About (feature list) |
+| Windows | panels.cpp | undo history pop-up (`HistoryModel`), Time Machine (`TimeMachine` store + slider window), start screen (five empty templates + the recent songs as large pictures, `SongCard`, read one per frame through `AppFrame::songPicture`), About (feature list) |
 | Notices | notices.h/.cpp | gate in front of `Window::notify` (show / once / quiet / loud, "all / important / off"), bell list of 100, screen-reader announce hook; `accessTree()` = what a VoiceOver / UI Automation bridge walks |
 | Updater | updater.h/.cpp, update_install.h/.cpp | see "Updates inside the app" below |
 | Performance | perf.h/.cpp | `PerfRecorder` sees every presented frame; report text/JSON; `Benchmark` runs scripted steps on the frame clock, one segment per step |

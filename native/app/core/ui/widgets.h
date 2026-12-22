@@ -346,6 +346,10 @@ void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f);
 // ---- dialog: modal panel with title, text and buttons (Enter = the last button, Escape = close)
 View* openDialog(Window& w, const std::string& title, const std::string& body, std::vector<std::string> buttons,
                  std::function<void(int)> done);
+// the same question small and beside the thing it is about (window points), without darkening the window; a press next to it
+// = Escape. near empty (the thing is not in sight) = in the middle
+View* openAsk(Window& w, const SkRect& near_, const std::string& title, const std::string& body, std::vector<std::string> buttons,
+              std::function<void(int)> done);
 
 // overlay pieces the Window makes itself
 std::unique_ptr<View> makeTooltip(const std::string& text);

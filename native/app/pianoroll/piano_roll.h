@@ -257,7 +257,7 @@ class PianoRoll : public View {
   // editing inside the zoomed clip (the page's PIC design A): the same piano roll floats over the clip, keys just left of
   // it, its time locked to the arrangement so the notes line up with the other clips; Window / In clip switch hosts
   bool inClip = false;
-  bool fold = false;        // in clip: show only the rows that hold notes (the page's Fold button over the keys)
+  bool fold = false;        // show only the rows that hold notes (the page's Fold button over the keys)
   void setFold(bool on);
   void setHost(bool clip);
   bool slotClip = false;               // the open clip is a launcher slot's loop (slotTrack, slotScene), not a song clip
@@ -390,14 +390,16 @@ class PrCanvas : public View {
   float y0 = 0;                     // vertical scroll (points from pitch 127's top)
   float xOf(double b) const { return KEYW + float((b - x0) * ppb); }
   double beatAt(float x) const { return x0 + (x - KEYW) / ppb; }
-  // Fold (in clip): only the pitches that hold notes get a row, highest first
-  bool folded() const { return fR->fold && fR->inClip && !fFoldP.empty(); }
+  // Fold: only the pitches that hold notes get a row, highest first, stretched over the whole height
+  bool folded() const { return fR->fold && !fFoldP.empty(); }
   int rows() const { return folded() ? (int)fFoldP.size() : 128; }
   float yOf(int p) const { return RUL + (folded() ? (float)fFoldRow[std::clamp(p, 0, 127)] : float(127 - p)) * rowH - y0; }
   int pitchAt(float y) const {
     int i = (int)std::floor((y - RUL + y0) / rowH);
     return folded() ? fFoldP[std::clamp(i, 0, (int)fFoldP.size() - 1)] : std::clamp(127 - i, 0, 127);
   }
+  void fitRows();                   // the rows only: the notes in sight, the time stays
+  void stretch();
   void foldCalc();                  // the folded rows from the notes (kept while a drag is on)
   // the lane keeps its height, but always leaves 60 points of notes
   float laneH() const { return std::clamp(velH, 32.f, std::max(32.f, bounds().height() - RUL - 60)); }

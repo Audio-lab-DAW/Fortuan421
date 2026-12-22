@@ -12,7 +12,7 @@ platform (save dialog). Owned by `files::FileServices` (AppCore), commands in th
   written as WAV 16/24/32f, FLAC 16/24 (own encoder: fixed predictors, Rice) or MP3 (shine, 44.1/48 kHz). A text
   loudness report goes beside the file. Stems: every other track muted (group/return buses stay), one file per playing
   track or per top-level group, into `<name> stems/`. Loudness/limiter act on the song file only, stems keep their level.
-- **Save As…** (Cmd/Ctrl+Shift+S). Every save writes `preview/icon.png` (512x512) and `preview/wide.png` (1280x720) at the front of the .421 (name, tempo, length, tracks, a map of the clips): what the Finder / Explorer thumbnail extensions (pf-thumb) show.
+- **Save As…** (Cmd/Ctrl+Shift+S). Every save writes `preview/icon.png` (512x512) and `preview/wide.png` (1280x720) at the front of the .421 (`files/song_picture.cpp`, the design Ilja picked on 6 Dec: big track count, tempo in a yellow outline, the arrangement with notes and envelopes from edge to edge under a time ruler, a faint 4:2:1 sun behind the top): what the Finder / Explorer thumbnail extensions (pf-thumb) and the start screen's recent songs show. `files::songPicture(path, width)` reads the wide one back from the front of the file. A song saved before keeps its old picture until the next save.
 - **Place an audio file at the playhead…** and dropping WAV, FLAC, MP3 (dr_mp3) or AIFF on the arrangement: the audio goes
   into the song (FLAC part `audio/<id>.flac`, listed in the manifest's `audio`, written at the next save; WAV in the
   work folder so the engine plays it now), on the selected audio track or a new one. One undo step.

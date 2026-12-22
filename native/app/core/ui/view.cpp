@@ -448,9 +448,21 @@ void Window::layoutLayer(Layer& l) {
   h *= v->fScale;
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
   float y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - h - 4));
-  if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
+  if (l.moved && l.modal) {  // a question that was moved: all of it stays on the screen, its buttons too (Ilja, 13 Dec)
+  } else if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
     x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, fSize.width() - 90));
     y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - 40));
+  } else if (l.modal && !v->nearTo.isEmpty()) {  // beside what it is about: right of it, under its row; else above, else left
+    const SkRect& n = v->nearTo;
+    const float W = fSize.width(), H = fSize.height(), gap = 8;
+    x = n.right() + gap;
+    y = n.bottom() + gap;
+    if (y + h > H - 4) y = n.top() - gap - h;
+    if (y < 4) y = std::clamp(n.centerY() - h / 2, 4.f, std::max(4.f, H - h - 4));
+    if (x + w > W - 4) x = n.left() - gap - w;
+    if (x < 4) x = std::clamp(n.centerX() - w / 2, 4.f, std::max(4.f, W - w - 4));
+    x = std::round(x);
+    y = std::round(y);
   } else if (l.modal) {  // dialogs centre
     x = std::round((fSize.width() - w) / 2);
     y = std::round((fSize.height() - h) / 2.5f);
@@ -1086,6 +1098,12 @@ void Window::route(const PointerEvent& in) {
     if (!close.empty()) {
       if (!through) return;
       h = hitTest(p, &layer);
+    }
+    if (View* q = topLayer(); q && !q->nearTo.isEmpty() && !insideMenu) {  // a press beside a small question = Escape
+      KeyEvent esc;
+      esc.key = Key::Escape;
+      q->key(esc);
+      return;
     }
     View* f = h;
     while (f && !(f->canFocus() && f->fEnabled)) f = f->fParent;

@@ -389,17 +389,57 @@ void ArrangeScreen::deletePress() {
   double ra, rb;
   if (timeRange(ra, rb) || !sel.empty() || (fSong && fTimeline->hand().any())) { deleteSelection(); return; }  // selected dots and envelopes too
   if (!fSong || fMode != Mode::Arrangement || selTrack < 0 || selTrack >= (int)fSong->tracks.size()) return;
-  const song::Track& t = fSong->tracks[selTrack];
-  const std::string id = t.id;
-  auto gone = [this, id](bool archive) {  // by id: the song may have changed while the question was open
-    const int i = fSong ? fSong->trackIndex(id) : -1;
-    if (i >= 0 && (archive ? fSong->archiveTrack(i) : fSong->deleteTrack(i))) edited();
+  std::vector<std::string> ids;
+  for (int i : severalTracks(selTrack)) ids.push_back(fSong->tracks[i].id);
+  if (ids.empty()) ids.push_back(fSong->tracks[selTrack].id);
+  deleteTracksAsk(std::move(ids));
+}
+SkRect ArrangeScreen::trackSpot(int ti) const {
+  if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size()) return SkRect::MakeEmpty();
+  if (fMixer && !fMixer->hidden())  // the Mixer lies over the tracks
+    for (MixerStrip* s : fMixer->strips())
+      if (s->track() == ti && !s->hidden()) {
+        SkRect r = s->winRect();
+        return r.intersect(fMixer->winRect()) && r.width() > 8 ? r : SkRect::MakeEmpty();
+      }
+  if (!fHeaders || fHeaders->hidden()) return SkRect::MakeEmpty();
+  const SkRect h = fHeaders->winRect();
+  SkRect r = SkRect::MakeXYWH(h.left(), h.top() + rowTop(ti) - fV.y0, h.width(), rowHeight(ti));
+  return r.intersect(h) && r.height() > 4 ? r : SkRect::MakeEmpty();
+}
+void ArrangeScreen::deleteTracksAsk(std::vector<std::string> ids) {
+  if (!fSong || !window()) return;
+  bool holds = false;
+  int first = -1;
+  for (const std::string& id : ids) {
+    const int i = fSong->trackIndex(id);
+    if (i < 0) continue;
+    if (first < 0 || i == selTrack) first = i;
+    const song::Track& t = fSong->tracks[i];
+    holds |= t.group || !t.clips.empty() || !t.fx.empty() || !t.lanes.empty();
+  }
+  if (first < 0) return;
+  const bool one = ids.size() == 1;
+  auto gone = [this, ids, one](bool archive) {  // by id: the song may have changed while the question was open
+    if (!fSong) return;
+    const size_t steps = fSong->history().undoSteps().size();
+    int n = 0;
+    for (auto it = ids.rbegin(); it != ids.rend(); ++it) {
+      const int i = fSong->trackIndex(*it);
+      if (i < 0) continue;
+      if (archive ? fSong->archiveTrack(i) : !one && fSong->tracks[i].group ? fSong->ungroup(i) : fSong->deleteTrack(i)) ++n;
+    }
+    if (!n) return;
+    if (!one) { fSong->squashSince(steps, archive ? "Archive tracks" : "Delete tracks"); setTrackSel({}); }
+    edited();
+    if (window()) window()->notify(archive ? "Archived. Bring it back with the Archive button at the top." : one ? "Track deleted. Press \u2318Z to undo." : "The tracks are deleted. Press \u2318Z to undo.", 1);
   };
-  if (!t.group && t.clips.empty() && t.fx.empty() && t.lanes.empty()) { gone(false); return; }
-  openDialog(*window(), t.group ? "Delete this group?" : "Delete this track?",
-             "“" + t.name + "” has clips, effects or automation on it. Deleting it removes all of that. Archive keeps it, silent, in the archive. "
-             "You can undo either one.",
-             {"Keep it", "Archive", "Delete"}, [gone](int b) { if (b > 0) gone(b == 1); });
+  if (!holds) { gone(false); return; }
+  const song::Track& t = fSong->tracks[first];
+  openAsk(*window(), trackSpot(first), !one ? "Delete " + std::to_string(ids.size()) + " tracks?" : t.group ? "Delete this group?" : "Delete this track?",
+          one ? "\u201c" + t.name + "\u201d has " + (t.group ? "tracks in it, and they go with it" : "clips, effects or automation on it") + ". Archive keeps it, silent, for later."
+              : "They have clips, effects or automation on them. Archive keeps them, silent, for later.",
+          {"Keep", "Archive", "Delete"}, [gone](int b) { if (b > 0) gone(b == 1); });
 }
 void ArrangeScreen::duplicateSelection() {
   if (rangeDuplicate()) return;

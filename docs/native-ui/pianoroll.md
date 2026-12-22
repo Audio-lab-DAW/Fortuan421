@@ -83,7 +83,7 @@ Full redraw with the piano roll open ~12-16 ms; playing frame median ~1.5 ms, 0.
 Ilja asked for the web app's look in Fortuan Native, keeping the note editor and warping inside clips.
 - Note editor in clip (`pianoroll/in_clip.cpp`, look shared in `pianoroll/pic_look.h`): the canvas sits on the clip (keys just
   left of it), draws the clip's light name strip with "N notes · B bars", a bar ruler counted from the clip's start with the
-  chord lane's names in amber, a frame in the clip colour, Fold (rows with notes only, `PianoRoll::fold`, saved in
+  chord lane's names in amber, a frame in the clip colour, Fold (rows with notes only, stretched from top to bottom: `PrCanvas::stretch`, also in the large window, command `note.fold`, `PianoRoll::fold`, saved in
   "pianoroll.state") over the keys and the Velocity toggle under them. The Window pill sits over the clip's top right corner;
   the round tool bar (icon tools, snap, root, scale, lock, chords, velocity lane, quantize, link, ghosts, capture, keyboard
   piano, close) floats under the clip. The overlay is transparent to the pointer outside its parts (`hitSelf`). The docked

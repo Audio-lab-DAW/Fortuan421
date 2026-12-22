@@ -273,8 +273,7 @@ void PianoRoll::refreshPicBar() {
 void PianoRoll::setFold(bool on) {
   fold = on;
   fCanvas->foldCalc();
-  if (on) fCanvas->y0 = 0;
-  fCanvas->needFit = true;
+  fCanvas->fitRows();
   fCanvas->invalidate();
   settingsChanged();
 }
@@ -284,7 +283,7 @@ void PianoRoll::setFold(bool on) {
 
 void PrCanvas::foldCalc() {
   fFoldP.clear();
-  if (!fR->fold || !fR->inClip) return;
+  if (!fR->fold) return;
   bool has[128] = {};
   for (const pr::Note& n : fR->notes) has[std::clamp(n.p, 0, 127)] = true;
   fFoldRow.fill(-10000);
