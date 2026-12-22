@@ -361,7 +361,7 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - `song::toneOf` gives every bin of a wave one byte (0 low, 255 high) on a worker (`ToneJob`); `ArrTimeline::clipPicture` draws the wave in five
   shades of the track colour. Setting `look.waveTone`, on. The looks of other DAWs keep their own waves.
 
-## Song overview (task SOV, 1.833)
+## Song overview (task SOV)
 
 - `arrange/song_overview.*`: `SongOverview`, one view over the headers, the rulers and the timeline (not over docked analysers). Every shown
   track is one row; clips with their notes and waves faint, every automation (parameter lanes and clip envelopes) as a hairline in its own
