@@ -94,9 +94,9 @@ endif()
 
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/app_settings.cpp core/song_keep.cpp core/song_tabs.cpp core/song_windows.cpp core/templates.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
+  core/app_core.cpp core/app_settings.cpp core/sound_page.cpp core/song_keep.cpp core/song_tabs.cpp core/song_windows.cpp core/templates.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/ui/view.cpp core/ui/widgets.cpp core/ui/theme.cpp
-  frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_schema.cpp frame/perf.cpp
+  frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_backup.cpp frame/settings_tools.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/about.cpp frame/relaunch.cpp
   core/ui/materials.cpp
   song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/loudness.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
@@ -349,6 +349,11 @@ if(NOT EMSCRIPTEN)
   endif()
   add_executable(fortuan_native_monkey_test tests/monkey_test.cpp)
   target_link_libraries(fortuan_native_monkey_test PRIVATE fn_core)
+  # Settings > Audio in the running app, with 421Thalamus on its pretend sound card (needs FN_ENGINE)
+  if(FN_ENGINE)
+    add_executable(fortuan_native_sound_test tests/sound_test.cpp)
+    target_link_libraries(fortuan_native_sound_test PRIVATE fn_engine)
+  endif()
   # stage 16: codecs, loudness, export window, stems, Save As, new audio, recording, Electron hand-over
   add_executable(fortuan_native_files_test tests/files_test.cpp)
   target_compile_definitions(fortuan_native_files_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")

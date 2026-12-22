@@ -122,6 +122,8 @@ class Host {
  public:
   virtual ~Host() = default;
   virtual void requestFrame() = 0;  // something changed: draw at the next display refresh
+  // The one call that may come from any thread: runs AppCore::engineReady() on the UI thread soon, without drawing.
+  virtual void wakeFromThread() {}
   virtual void setClipboardText(const std::string& utf8) = 0;
   virtual std::string clipboardText() = 0;
   // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).

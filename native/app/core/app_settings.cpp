@@ -12,6 +12,7 @@
 #include "arrange/frame_bars.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
+#include "core/sound_page.h"
 #include "core/ui/anim.h"
 #include "files/files.h"
 #include "json.h"
@@ -76,13 +77,17 @@ std::string AppCore::backupFolder(const std::string& path) const {
 void AppCore::sendListen() {
   auto& p = fFrame->prefs;
   auto b = [](bool v) { return v ? "true" : "false"; };
+  char ex[64];
+  std::snprintf(ex, sizeof ex, ",\"bal\":%d,\"dc\":%s", (int)std::lround(p.number("audio.balance")), b(p.flag("audio.dcBlock")));
   std::string l = "{\"cmd\":\"listen\",\"mode\":\"" + fListenMode + "\",\"mono\":" + b(p.flag("audio.monoCheck")) + ",\"swap\":" + b(p.flag("audio.swapLR"));
-  if (p.flag("audio.limiter")) l += ",\"ceil\":-0.3";
+  l += ex;
+  if (p.flag("audio.limiter")) l += ",\"ceil\":" + p.text("audio.ceiling");
   fArr->engine().send(l + "}", nullptr);
 }
 
 void AppCore::openAudioDevice(bool say) {
   auto& p = fFrame->prefs;
+  if (fSound) fSound->opening();  // a new or returning device comes in softly
   fArr->engine().setOutput(p.text("audio.output"), std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
                            [this, say](bool ok, std::string) {
     if (!ok) fUi.notify("The chosen output is not connected or did not open: Fortuan plays on the system's default output", 2);
@@ -184,23 +189,7 @@ void AppCore::wireSettings() {
   wheel();
 
   // ---- the outputs and inputs of this computer, as drop-downs
-  frame::settingChoices()["audio.output"] = {"|System default"};
-  frame::settingChoices()["audio.input"] = {"|System default"};
-  fArr->engine().send("{\"cmd\":\"devices\"}", [](const std::string& a) {
-    bool ok = false;
-    frame::Json j = frame::Json::parse(a, &ok);
-    const frame::Json* d = ok ? j.find("devices") : nullptr;
-    if (!d) return;
-    std::vector<std::string> out = {"|System default"}, in = out;
-    for (auto& x : d->a) {
-      const std::string uid = x.get("uid"), name = x.get("name", uid);
-      if (uid.empty() || uid.find('|') != std::string::npos) continue;
-      if (x.getNum("outChannels") > 0) out.push_back(uid + "|" + name);
-      if (x.getNum("inChannels") > 0) in.push_back(uid + "|" + name);
-    }
-    frame::settingChoices()["audio.output"] = out;
-    frame::settingChoices()["audio.input"] = in;
-  });
+  fSound = std::make_unique<SoundPage>(*fArr, *fFrame, fUi, [this](bool say) { openAudioDevice(say); });
   openAudioDevice(false);
   sendListen();
   applyRates();
@@ -208,8 +197,10 @@ void AppCore::wireSettings() {
   fFrame->timeMachine.setKeep((int)p.number("project.timeMachineKeep"));
   p.observe([this, wheel](const std::string& id) {
     auto& p = fFrame->prefs;
-    if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(true);
-    else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter") sendListen();
+    fSound->changed(id);
+    if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(!fSound->switching());
+    else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter" ||
+             id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
     else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion") { applyRates(); fUi.invalidateAll(); }
     else if (id.rfind("arrange.", 0) == 0) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
@@ -222,22 +213,9 @@ void AppCore::wireSettings() {
     d.id = id; d.title = title; d.group = group; d.keywords = kw; d.run = std::move(run);
     fFrame->cmds.add(std::move(d));
   };
-  C("transport.panic", "Stop all sound (panic)", "Transport", "silence hush notes hang", [this] {
-    if (fArr->playing()) fArr->stop();
-    fArr->engine().previewStop();
-    fArr->engine().hush();
-  });
-  C("audio.restart", "Restart audio engine", "Transport", "sound card reopen", [this] {
-    const bool was = fArr->playing();
-    const double at = was ? fArr->engine().beat(fUi.now()) : fArr->cursor();
-    if (was) fArr->stop();
-    fArr->engine().hush();
-    fArr->locate(at);
-    openAudioDevice(false);
-    fArr->soundChanged(true);
-    if (was) fArr->togglePlay();
-    fUi.notify("Audio engine restarted", 1);
-  });
+  // the Fortuan button's menu and Settings > Audio do the same (core/sound_page.cpp)
+  C("transport.panic", "Stop all sound (panic)", "Transport", "silence hush notes hang", [this] { fFrame->cmds.run("audio.panic"); });
+  C("audio.restart", "Restart audio engine", "Transport", "sound card reopen", [this] { fFrame->cmds.run("audio.restartEngine"); });
   auto page = [this](const char* tab) {
     frame::openSettings(fUi, fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, tab);
   };

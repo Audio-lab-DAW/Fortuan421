@@ -1,4 +1,5 @@
 #include "frame/settings.h"
+#include "frame/settings_backup.h"
 #include "frame/settings_look.h"
 #include "frame/splash.h"
 
@@ -21,6 +22,9 @@ std::map<std::string, std::function<std::string()>>& settingNotes() {
   static std::map<std::string, std::function<std::string()>> n;
   return n;
 }
+std::map<std::string, SettingLive>& settingLive() { static std::map<std::string, SettingLive> m; return m; }
+std::function<void()>& settingsClosed() { static std::function<void()> f; return f; }
+
 static const std::vector<std::string>& optionsOf(const SettingRow& r) {
   auto it = settingChoices().find(r.id);
   return it == settingChoices().end() ? r.options : it->second;
@@ -57,16 +61,31 @@ static std::string valueText(const SettingRow& r, const Json& v) {
   }
 }
 
+std::string settingName(const std::string& id) {
+  if (id == "workshop.commands") return "Workshop › Your shortcuts, macros and toolbar";
+  if (id.rfind("ui.hide.", 0) == 0) return "Hidden control: " + id.substr(8);
+  if (id.rfind("ui.name.", 0) == 0) return "Renamed control: " + id.substr(8);
+  for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) return t.title + " › " + row.label;
+  return id;
+}
+std::string settingText(const std::string& id, const Json& v) {
+  if (id == "workshop.commands") return "your own";
+  if (id.rfind("ui.hide.", 0) == 0) return v.str() == "1" ? "hidden" : "shown";
+  if (id.rfind("ui.name.", 0) == 0) return v.str().empty() ? "its own name" : "“" + v.str() + "”";
+  const SettingRow* r = findSetting(id);
+  std::string s = r ? valueText(*r, v) : v.type == Json::Bool ? (v.b ? "on" : "off") : v.type == Json::Str ? v.s : v.dump();
+  if (s.empty()) return "empty";
+  return s;
+}
+
 std::vector<std::string> describeChanges(const Prefs& p) {
   std::vector<std::string> out;
   for (auto& id : p.changedIds()) {
     const SettingRow* r = findSetting(id);
-    if (!r && id.rfind("pianoroll.", 0) == 0) continue;  // the piano roll's own state (stage 10b), not a Settings row
+    if (!r && ownData(p, id)) continue;
     if (id.rfind("ui.hide.", 0) == 0) { out.push_back("Hidden control: " + id.substr(8)); continue; }
     if (id.rfind("ui.name.", 0) == 0) { out.push_back("Renamed control: " + id.substr(8) + ", now " + p.text(id)); continue; }
-    std::string tab;
-    for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) tab = t.title;
-    out.push_back(r ? tab + " › " + r->label + ": " + valueText(*r, p.get(id)) : id + ": " + p.get(id).dump());
+    out.push_back(settingName(id) + ": " + settingText(id, p.get(id)));
   }
   return out;
 }
@@ -96,12 +115,11 @@ class RowView : public View {
     left->grow().shrink(1).gap(1);
     auto* l = left->add<Label>(r.label, 3, Label::Ink);
     l->lines(2);
-    std::string h = r.hint;
-    if (!tabTitle.empty()) h = tabTitle + (h.empty() ? "" : " · " + h);
-    if (r.restart) h += (h.empty() ? "" : " · ") + std::string("from the next start");
-    auto note = settingNotes().find(r.id);
-    if (note != settingNotes().end()) { fNote = note->second; h = fNote(); }
-    if (!h.empty()) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(2); }
+    fTabTitle = tabTitle;
+    if (auto it = settingLive().find(r.id); it != settingLive().end()) fLive = &it->second;
+    std::string h = hintText();
+    if (auto note = settingNotes().find(r.id); note != settingNotes().end()) { fNote = note->second; h = fNote(); }
+    if (!h.empty() || (fLive && fLive->hint)) { fHint = left->add<Label>(h, 1, Label::Mut); fHint->lines(fLive && fLive->hint ? 3 : 2); }
     fReset = add<Button>("↺", [this] { fPrefs.reset(fRow.id); });
     fReset->tip = "Put back to the default";
     View* ctl = add<View>();
@@ -149,7 +167,12 @@ class RowView : public View {
         fText->onChange = [this](const std::string& s) { fPrefs.set(fRow.id, Json(s)); };
         break;
       case SettingRow::Action:
-        fAction = ctl->add<Button>(r.options.empty() ? "Open…" : r.options[0], [run, id = r.id] { if (run) run(id); });
+        fAction = ctl->add<Button>(fLive && fLive->button ? fLive->button() : r.options.empty() ? std::string("Open…") : r.options[0], [run, id = r.id] { if (run) run(id); });
+        break;
+      case SettingRow::Info:
+        ctl->shrink(1);
+        fValue = ctl->add<Label>(fLive && fLive->value ? fLive->value() : "", 2, Label::Lab);
+        fValue->lines(2);
         break;
       default: break;
     }
@@ -170,7 +193,16 @@ class RowView : public View {
     }
     if (fNumber && !fNumber->editing() && fNumber->value() != v.num()) fNumber->setValue(v.num());
     if (fText && fText->value() != v.str() && window() && window()->focused() != fText) fText->setValue(v.str());
-    fReset->setHidden(fRow.kind == SettingRow::Action || fPrefs.isDefault(fRow.id));
+    syncLive();
+    fReset->setHidden(!hasValue(fRow) || fPrefs.isDefault(fRow.id));
+  }
+  bool live() const { return fLive != nullptr; }
+  void syncLive() {
+    if (!fLive) return;
+    auto put = [](Label* l, const std::string& s) { if (l && l->text() != s) l->setText(s); };
+    if (fRow.kind == SettingRow::Info && fLive->value) put(fValue, fLive->value());
+    if (fLive->hint) put(fHint, hintText());
+    if (fAction && fLive->button) { std::string t = fLive->button(); if (t != fButton) fAction->setText(fButton = t); }
   }
   const SettingRow& setting() const { return fRow; }
   std::string describe() const override { return fRow.label; }
@@ -183,6 +215,12 @@ class RowView : public View {
   bool last = false;  // the last row of its card has no line under it
 
  private:
+  std::string hintText() const {
+    std::string h = fLive && fLive->hint ? fLive->hint() : fRow.hint;
+    if (!fTabTitle.empty()) h = fTabTitle + (h.empty() ? "" : " · " + h);
+    if (fRow.restart) h += (h.empty() ? "" : " · ") + std::string("from the next start");
+    return h;
+  }
   static bool inlineChoices(const SettingRow& r) {
     if (r.id == "look.theme" || settingChoices().count(r.id)) return false;
     auto o = choices(r);
@@ -217,6 +255,8 @@ class RowView : public View {
   NumberField* fNumber = nullptr;
   TextField* fText = nullptr;
   Label *fValue = nullptr, *fHint = nullptr;
+  const SettingLive* fLive = nullptr;
+  std::string fTabTitle, fButton;
   std::function<std::string()> fNote;
 };
 
@@ -227,9 +267,20 @@ class TabItem : public View {
     YGNodeStyleSetPadding(node(), YGEdgeLeft, 34);
     cursor = Cursor::Point;
     fL = add<Label>(std::move(title), 3, Label::Lab);
+    row().alignItems(1);
+    fL->grow().shrink(1);
+    fN = add<Label>("", 1, Label::Accent);
+    fN->setHidden(true);
     clips = false;
   }
-  void setOn(bool on) { if (on != fOn) { fOn = on; fL->setRole(on ? Label::OnAccent : Label::Lab); invalidate(); } }
+  void setCount(int n) {  // changed settings on this page
+    const std::string t = n ? std::to_string(n) : "";
+    if (fN->text() == t) return;
+    fN->setText(t);
+    fN->setHidden(!n);
+    tip = n ? t + (n == 1 ? " setting on this page differs" : " settings on this page differ") + " from the default" : "";
+  }
+  void setOn(bool on) { if (on != fOn) { fOn = on; fL->setRole(on ? Label::OnAccent : Label::Lab); fN->setRole(on ? Label::OnAccent : Label::Accent); invalidate(); } }
   void paint(SkCanvas* c, const Ctx& x) override {
     if (fOn || hovered()) {
       SkPaint p;
@@ -248,7 +299,7 @@ class TabItem : public View {
  private:
   std::function<void()> fClick;
   std::string fId;
-  Label* fL;
+  Label *fL, *fN;
   bool fOn = false;
 };
 
@@ -289,10 +340,20 @@ class SettingsView : public Box {
     fArt->onClick = [this] { if (fRun) fRun("app.about"); };
     fScroll = body->add<ScrollView>();
     fScroll->grow();
-    fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
+    fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); marks(); });
     fill();
   }
-  ~SettingsView() override { fPrefs.unobserve(fObs); }
+  ~SettingsView() override {
+    fPrefs.unobserve(fObs);
+    if (settingsClosed()) settingsClosed()();
+  }
+  void wake(double now) override {
+    if (!fUndo.empty()) {
+      if (now >= fUndoUntil) { fUndo.clear(); marks(); }
+      else wakeAt(fUndoUntil);
+    }
+    liveRows();
+  }
   void select(int i) {
     fTab = i;
     fSearch->setValue("");
@@ -319,6 +380,11 @@ class SettingsView : public Box {
   TextField* search() const { return fSearch; }
 
  private:
+  void liveRows() {  // the rows that say what is going on now; no wake while none is on the page
+    bool any = false;
+    for (RowView* r : fRows) if (r->live()) { r->syncLive(); any = true; }
+    if (any && window()) wakeAt(window()->now() + 0.5);
+  }
   void fill() {
     View* c = fScroll->content();
     c->clearChildren();
@@ -326,13 +392,18 @@ class SettingsView : public Box {
     YGNodeStyleSetPadding(c->node(), YGEdgeRight, 14);  // clear of the scroll bar
     fRows.clear();
     fCard = nullptr;
+    fPage = nullptr;
     std::string q = fSearch->value();
     if (q.empty()) {
       const SettingTab& t = settingsSchema()[fTab];
       for (size_t i = 0; i < fTabs.size(); ++i) fTabs[i]->setOn((int)i == fTab);
       View* head = c->add<View>();
       head->padding(2, 4).gap(1);
-      head->add<Label>(t.title, 4, Label::Ink, 600);
+      View* line = head->add<View>();
+      line->row().alignItems(1).gap(8);
+      line->add<Label>(t.title, 4, Label::Ink, 600)->grow();
+      fPage = line->add<Button>("Reset this page", [this] { resetPage(); });
+      fPage->tip = "Puts the settings on this page back to the default. Other pages are untouched; you can undo it for 10 seconds";
       if (std::string a = tabAbout(t.id); !a.empty()) head->add<Label>(a, 1, Label::Mut)->lines(2);
       addPreview(c, t.id, fPrefs);
       for (auto& r : t.rows) addRow(c, r, "");
@@ -346,6 +417,42 @@ class SettingsView : public Box {
     YGNodeStyleSetPadding(c->node(), YGEdgeBottom, 14);
     fScroll->scrollTo(0);
     c->relayout();
+    marks();
+    liveRows();
+  }
+  // the changed settings of each page: a number beside its name, and the page's reset button
+  void marks() {
+    const auto& sch = settingsSchema();
+    int here = 0;
+    for (size_t i = 0; i < sch.size() && i < fTabs.size(); ++i) {
+      int n = 0;
+      for (auto& r : sch[i].rows) n += hasValue(r) && !fPrefs.isDefault(r.id);
+      fTabs[i]->setCount(n);
+      if ((int)i == fTab) here = n;
+    }
+    if (!fPage) return;
+    const bool undo = fUndoTab == fTab && !fUndo.empty();
+    const std::string t = undo ? "Undo the reset" : here ? "Reset this page (" + std::to_string(here) + ")" : "Reset this page";
+    if (fPage->label()->text() != t) fPage->setText(t);
+    fPage->setHidden(!here && !undo);
+  }
+  void resetPage() {
+    if (fUndoTab == fTab && !fUndo.empty()) {
+      const auto was = std::move(fUndo);
+      fUndo.clear();
+      for (auto& kv : was) fPrefs.set(kv.first, kv.second);
+      marks();
+      return;
+    }
+    fUndo.clear();
+    fUndoTab = fTab;
+    for (auto& r : settingsSchema()[fTab].rows)
+      if (hasValue(r) && !fPrefs.isDefault(r.id)) fUndo.emplace_back(r.id, fPrefs.get(r.id));
+    const auto list = fUndo;
+    for (auto& kv : list) fPrefs.reset(kv.first);
+    fUndoUntil = window()->now() + 10;
+    wakeAt(fUndoUntil);
+    marks();
   }
   void endCard() {
     if (fCard && !fRows.empty()) fRows.back()->last = true;
@@ -373,17 +480,20 @@ class SettingsView : public Box {
   float fW = 820, fH = 700;
   std::vector<TabItem*> fTabs;
   std::vector<RowView*> fRows;
-  int fTab = 0, fObs = 0;
+  int fTab = 0, fObs = 0, fUndoTab = -1;
+  Button* fPage = nullptr;
+  std::vector<std::pair<std::string, Json>> fUndo;  // what the page's reset took away, for 10 seconds
+  double fUndoUntil = 0;
   std::shared_ptr<int> fAlive = std::make_shared<int>(0);
 };
 
 // stage 16: a few rows of the schema in another window (the Export window), kept in step with the stored values
 class SettingsList : public View {
  public:
-  SettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run) : fPrefs(p) {
+  SettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run, bool withIds) : fPrefs(p) {
     gap(0);
     for (auto& id : ids)
-      if (const SettingRow* r = findSetting(id)) fRows.push_back(add<RowView>(*r, fPrefs, run, ""));
+      if (const SettingRow* r = findSetting(id)) fRows.push_back(add<RowView>(*r, fPrefs, run, withIds ? id + " · default " + settingText(id, r->def) : ""));
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
   }
   ~SettingsList() override { fPrefs.unobserve(fObs); }
@@ -396,8 +506,8 @@ class SettingsList : public View {
 
 }  // namespace
 
-std::unique_ptr<View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run) {
-  return std::make_unique<SettingsList>(p, ids, std::move(run));
+std::unique_ptr<View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run, bool withIds) {
+  return std::make_unique<SettingsList>(p, ids, std::move(run), withIds);
 }
 
 View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> run, const std::string& tab,
@@ -410,6 +520,7 @@ View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> 
   sv->winId = "settings";
   sv->floats = true;  // moved aside, it leaves the song usable next to it
   View* l = w.openLayer(std::move(v), {0, 0}, true);
+  l->wakeAt(w.now());  // the live rows start
   return l;
 }
 

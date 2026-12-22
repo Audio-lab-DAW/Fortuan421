@@ -302,6 +302,7 @@ void Window::forget(View* v) {
   fAnim.erase(std::remove(fAnim.begin(), fAnim.end(), v), fAnim.end());
   fWakes.erase(std::remove_if(fWakes.begin(), fWakes.end(), [v](const Wake& w) { return w.v == v; }), fWakes.end());
   fToasts.erase(std::remove(fToasts.begin(), fToasts.end(), v), fToasts.end());
+  fNotes.erase(std::remove_if(fNotes.begin(), fNotes.end(), [v](auto& n) { return n.second == v; }), fNotes.end());
   if (fMat) fMat->forget(v);
 }
 
@@ -966,7 +967,21 @@ void Window::notify(const std::string& text, int kind) {
   View* t = openLayer(makeToast(text, kind), {0, 0}, false, false);
   fToasts.push_back(t);
   t->animate();
-  if (fToasts.size() > 4) closeLayer(fToasts.front());
+  if (fToasts.size() <= 4) return;
+  for (View* o : fToasts)  // the oldest without buttons makes room
+    if (std::none_of(fNotes.begin(), fNotes.end(), [o](auto& n) { return n.second == o; })) { closeLayer(o); return; }
+}
+
+void Window::dropNote(const std::string& key) {
+  for (auto& n : fNotes) if (n.first == key) { closeLayer(n.second); return; }
+}
+
+void Window::notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons) {
+  dropNote(key);
+  View* t = openLayer(makeToast(text, kind, std::move(buttons)), {0, 0}, false, false);
+  fToasts.push_back(t);
+  fNotes.emplace_back(key, t);
+  t->animate();
 }
 
 }  // namespace fn::ui

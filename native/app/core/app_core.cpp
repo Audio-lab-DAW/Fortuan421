@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "core/app_core.h"
 #include "core/templates.h"
+#include "core/sound_page.h"
 #include "mixer/mixer.h"
 #include "spectral/view.h"
 
@@ -82,6 +83,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   fArr = root->add<ui::ArrangeScreen>(song::makeEngine());
   fArr->setHidden(true);
+  fArr->engine().whenReady([this] { fHost.wakeFromThread(); });
   // stage 9: the devices dock under the arrangement: the selected track's instrument and effects, the browser drawer
   fDevices = root->add<dev::DevicesDock>();
   fDevices->setHidden(true);
@@ -509,6 +511,7 @@ void AppCore::feedDock() {
 
 AppCore::~AppCore() {
   frame::settingNotes().erase("project.save");
+  fArr->engine().whenReady({});
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
   rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
@@ -651,6 +654,10 @@ std::vector<Menu> AppCore::menus() {
         {""},
         {"Full Screen", Command::FullScreen, Key::F, true}}},
   };
+}
+
+void AppCore::engineReady() {
+  if (auto* a = arrangement()) a->engine().poll();
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }

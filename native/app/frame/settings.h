@@ -14,7 +14,7 @@
 namespace fn::frame {
 
 struct SettingRow {
-  enum Kind { Toggle, Choice, Slider, Number, Text, Action, Header };
+  enum Kind { Toggle, Choice, Slider, Number, Text, Action, Header, Info };  // Info: a read-out (settingLive)
   Kind kind = Toggle;
   std::string id;      // "look.zoom" (tab.key); an Action's id is the command it runs
   std::string label;
@@ -45,9 +45,17 @@ ui::View* openSettings(ui::Window& w, Prefs& p, std::function<void(const std::st
                        const std::string& tab = "", const std::string& search = "");
 // choices only the running app knows (the sound card names): "value|Shown name" by row id
 std::map<std::string, std::vector<std::string>>& settingChoices();
+// Rows that say what is going on now, by id: the read-out of an Info row, the button of an Action row (else "Open…"), the
+// line under the label (else the row's hint). Read when the page opens and twice a second while such a row is on screen.
+struct SettingLive { std::function<std::string()> value, button, hint; };
+std::map<std::string, SettingLive>& settingLive();
+std::function<void()>& settingsClosed();  // the window went away (a test tone ends with it)
+inline bool hasValue(const SettingRow& r) { return r.kind != SettingRow::Header && r.kind != SettingRow::Action && r.kind != SettingRow::Info; }
 // Some rows of the schema by id, as a list view of their own (the Export window shows the Export rows this way)
 std::unique_ptr<ui::View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids,
-                                           std::function<void(const std::string&)> run = {});
+                                           std::function<void(const std::string&)> run = {}, bool withIds = false);
+std::string settingName(const std::string& id);                 // "Look › Interface size" (the id itself without a row)
+std::string settingText(const std::string& id, const Json& v);  // a value as the window shows it
 // a line under a row that is worked out when it is shown ("project.save": the song's name and file), by row id
 std::map<std::string, std::function<std::string()>>& settingNotes();
 // "What is changed": every setting that differs from its default (text lines, "Tab › Label: value")

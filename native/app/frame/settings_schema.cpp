@@ -27,8 +27,13 @@ R X(std::string id, std::string label, std::string def, std::string hint = "") {
   R r; r.kind = R::Text; r.id = std::move(id); r.label = std::move(label); r.hint = std::move(hint); r.def = def;
   return r;
 }
-R A(std::string cmd, std::string label, std::string hint = "", std::string button = "") {
-  R r; r.kind = R::Action; if (!button.empty()) r.options = {std::move(button)}; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint);
+// button: what its button says (none = "Open…")
+R A(std::string cmd, std::string label, std::string hint = "", std::string button = "", std::string kw = "") {
+  R r; r.kind = R::Action; if (!button.empty()) r.options = {std::move(button)}; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint); r.keywords = std::move(kw);
+  return r;
+}
+R I(std::string id, std::string label, std::string kw = "") {
+  R r; r.kind = R::Info; r.id = std::move(id); r.label = std::move(label); r.keywords = std::move(kw);
   return r;
 }
 R H(std::string label) { R r; r.kind = R::Header; r.label = std::move(label); return r; }
@@ -42,6 +47,11 @@ std::vector<SettingTab> build() {
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
     T("general.restoreSession", "Reopen the last song at start", true, "As you left it, unsaved work too", "session reopen last"),
     C("general.notifications", "Notifications", "all", {"all|All", "important|Only warnings and errors", "off|Off"}, "What the corner cards show"),
+    H("Settings backup and restore"),
+    A("settings.backupNow", "Back up every setting now", "The last 3 backups are kept on this computer. A reset makes one first", "Back up", "backup back up save settings"),
+    A("settings.backups", "Settings backups…", "Restore one, see what differs from now, or save it as a file"),
+    A("customise.save", "Save my customisations as one file…", "To keep, or for another computer. The sound cards are never in it", "Save…", "export settings"),
+    A("customise.open", "Open a customisations file…", "You see what it changes before anything happens"),
   }});
   t.push_back({"look", "Look", {
     C("look.theme", "Theme", "orbit", {}, "Colours of the whole app"),
@@ -54,10 +64,41 @@ std::vector<SettingTab> build() {
     C("audio.input", "Input device", "", {"|System default"}, "For recording", "microphone"),
     C("audio.sampleRate", "Sample rate", "auto", {"auto|Follow the device", "44100|44.1 kHz", "48000|48 kHz", "96000|96 kHz"}),
     C("audio.buffer", "Buffer", "auto", {"auto|Automatic", "64|64", "128|128", "256|256", "512|512", "1024|1024"}, "Samples; smaller = lower latency"),
+    C("audio.outPair", "Output channels", "0", {"0|1 + 2"}, "Which two outputs of the sound card play", "pair headphones 3 4"),
+    A("audio.refresh", "Look for devices again", "New sound cards show up by themselves; this asks the computer once more", "", "refresh find"),
+    T("audio.checkDevice", "Check the output device", true, "Says so when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output"),
+    H("Listening and Recording"),
+    C("audio.setup", "Setup in use", "listen", {"listen|Listening", "rec|Recording"}, "Each keeps its own output and input: choose them above while the setup is in use", "interface switch role"),
+    I("audio.setupUses", "The other setup", "listening recording devices"),
+    A("audio.setupAuto", "Fill the Recording setup by itself again", "It takes a connected audio interface, and plays through it too"),
+    H("Safe volume"),
+    T("audio.fadeIn", "Fade in over 1.5 s for a new or returning device", true, "Instead of at once"),
+    S("audio.newDeviceLevel", "A new device starts at", 20, 0, 100, 5, " %", "Of Fortuan's own level, until you press Normal level; 100 % is off"),
+    A("audio.normalLevel", "Normal level", "Brings a device that started quietly up to the full level"),
+    C("audio.unplug", "When the listening device is unplugged", "ask", {"ask|Stop and ask (recommended)", "keep|Keep playing on the default output", "wait|Stop and wait for it"}),
+    H("Running now"),
+    I("audio.nowDevice", "Plays through", "output device"),
+    I("audio.nowRate", "Rate and buffer", "sample rate khz samples"),
+    I("audio.nowDelay", "Delay to your ears", "latency ms"),
+    I("audio.nowDrops", "Dropouts", "clicks gaps overload"),
+    A("audio.restartEngine", "Restart the audio engine", "When the sound stopped or crackles: the song stays open", "", "reset fix"),
+    A("audio.panic", "Stop all sound", "Ends every note, tail and test tone at once", "", "panic hanging note silence"),
     H("Listening"),
     T("audio.swapLR", "Swap left and right channels", false),
     T("audio.monoCheck", "Mono check: hear the mix in mono", false),
     T("audio.limiter", "Safety limiter on the master", true, "Catches sudden loud peaks"),
+    C("audio.ceiling", "The limiter holds peaks at", "-0.3", {"-0.3|−0.3 dBFS", "-1|−1 dBFS", "-3|−3 dBFS", "-6|−6 dBFS", "-10|−10 dBFS"}, "Lower protects ears and speakers more; exports are not changed", "safety ceiling volume loud"),
+    S("audio.balance", "Balance", 0, -100, 100, 1, "", "Below 0 is left, above 0 is right; exports are not changed"),
+    T("audio.dcBlock", "Remove DC offset", false, "Filters what is below hearing (4 Hz) before the sound card", "dc blocker rumble"),
+    H("Test tone"),
+    A("audio.tone", "Test tone", "Checks the speakers, their sides and the level. It ends when this window closes", "", "speaker check sine noise"),
+    C("audio.toneKind", "Kind", "sine", {"sine|Sine", "sweep|Sweep 20 Hz to 20 kHz", "pink|Pink noise", "white|White noise", "lr|Left, right, left…"}, "", "test tone"),
+    N("audio.toneHz", "Pitch", 447, 20, 20000, 1, " Hz", "For the sine and left, right"),
+    S("audio.toneDb", "Level", -24, -60, 0, 1, " dB", "Test tone"),
+    H("Recording delay"),
+    A("audio.measure", "Measure the delay", "", "", "round trip latency loopback offset"),
+    A("audio.useMeasured", "Use what was measured", "Sets the recording delay below", "", "offset latency"),
+    N("audio.recOffset", "Recording delay", 0, -500, 500, 0.1, " ms", "Moves recorded audio earlier by this much; what the sound card itself reports is already made up for"),
     H("Plug-ins"),
     A("plugins.list", "VST3 plug-ins…", "What was found, what did not load, the song's plug-ins"),
     T("audio.araClips", "Play audio clips through ARA plug-ins (experimental)", false, "Melodyne and other ARA plug-ins first on an audio track play its clips", "melodyne ara"),
@@ -166,7 +207,8 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"developer", "Developer", {
     A("view.commandsTab", "Workshop: commands, macros and my toolbar…"),
-    A("view.whatIsChanged", "What is changed", "Every customisation, with reset"),
+    A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
+    A("view.whatIsChanged", "What is changed", "Every customisation, each with its own way back"),
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show the settings folder"),
     A("help.resetAll", "Reset every setting…"),
@@ -185,7 +227,7 @@ const std::vector<SettingTab>& settingsSchema() {
 void defineSettings(Prefs& p) {
   for (auto& t : settingsSchema())
     for (auto& r : t.rows)
-      if (r.kind != R::Action && r.kind != R::Header) p.define(r.id, r.def);
+      if (hasValue(r)) p.define(r.id, r.def);
 }
 
 const SettingRow* findSetting(const std::string& id) {

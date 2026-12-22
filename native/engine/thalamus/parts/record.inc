@@ -61,6 +61,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
     const int64_t nowNs = steadyNs();
     if (E.inHoldNs.load(std::memory_order_relaxed) > nowNs) return;   // alengine 0.16: a test holds the input back (a stall)
     const int64_t lastNs = E.inLastNs.exchange(nowNs);
+    NPX.in(in, ch, frames, nowNs);   // the delay measurement listens
     float pk = E.inPeak.load(std::memory_order_relaxed);
     for (int c = 0; c < ch && c < 8; c++) for (int i = 0; i < frames; i++) { const float a = std::fabs(in[c][i]); if (a > pk) pk = a; }
     E.inPeak.store(pk, std::memory_order_relaxed);
@@ -83,7 +84,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
         // the graph frame the device takes now, less the way out (output latency) and the way in (input latency, this
         // buffer included): the frame that was heard when this buffer's first sample came in; less the lead: the beat
         const double nowFrame = (double)pub + (double)(steadyNs() - E.outPubNs.load()) * 1e-9 * E.rate.load();
-        const double f0 = nowFrame - E.outLat.load() - (double)E.input.latencyFrames * (E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0) - E.graphLead.load();
+        const double f0 = nowFrame - E.outLat.load() - (double)E.input.latencyFrames * (E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0) - gRecOffMs.load() * 1e-3 * E.rate.load() - E.graphLead.load();
         recPushEv(1, E.inW.load(std::memory_order_relaxed), f0 / E.outFpb.load());
         E.recOn = true;
     }
@@ -235,6 +236,42 @@ static std::string inputCmd(const Msg& m) {
     if (comp) { d.name = "Computer audio"; d.uid = "computer"; }
     const std::string warn = "";
     return "\"ok\":true,\"on\":true,\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"channels\":" + std::to_string(E.input.channels) + ",\"rate\":" + jnum(E.input.rate) + ",\"latencyFrames\":" + std::to_string(E.input.latencyFrames) + ",\"warning\":" + jstr(warn);
+}
+// {"cmd":"roundtrip"[,"uid":input][,"ch":0..]}: the way from the output back into the input, measured with six clicks (3 s).
+// {"ev":"roundtrip","ok":b,"ms":total,"deviceMs":what the two devices report,"extraMs":the rest: what a take would land late by}
+static std::string tripCmd(const Msg& m) {
+    if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"a take is recording\"";
+    if (E.bouncing.load()) return "\"ok\":false,\"error\":\"an export is running\"";
+    if (!E.isOpen.load()) return "\"ok\":false,\"error\":\"no output is open\"";
+    if (NPX.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
+    if (gTripThread.joinable()) gTripThread.join();
+    if (E.playing.load()) E.stopReq = true;
+    const bool opened = !E.inOn.load();
+    if (opened) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    const DeviceInfo d = deviceInfo(E.dev); const double outR = E.rate.load(), inR = E.input.rate;
+    const double dev = (d.latency + d.safetyOffset + d.streamLatency + d.buffer) / outR * 1000 + E.input.latencyFrames / inR * 1000;
+    const int ch = m.has("ch") ? (int)m.num("ch", -1) : -1;
+    NPX.cancel = false; NPX.working = true;
+    gTripThread = std::thread([opened, dev, outR, inR, ch] {
+        auto rest = [](int ms) { for (int k = 0; k < ms / 10 && !NPX.cancel.load(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
+        rest(150);   // the song has faded out
+        NPX.arm(outR, inR, ch);
+        for (int k = 0; k < 500 && !NPX.done() && !NPX.cancel.load(); k++) rest(10);
+        NPX.disarm();
+        if (!NPX.cancel.load()) {
+            const al::np::RoundTrip::Result r = NPX.measure();
+            say(std::string("{\"ev\":\"roundtrip\",\"ok\":") + tf(r.ok) + ",\"ms\":" + jnum(std::round(r.ms * 100) / 100) + ",\"deviceMs\":" + jnum(std::round(dev * 100) / 100) + ",\"extraMs\":" + jnum(std::round((r.ms - dev) * 100) / 100)
+                + ",\"spreadMs\":" + jnum(std::round(r.spread * 100) / 100) + ",\"found\":" + std::to_string(r.found) + ",\"level\":" + jnum(r.level) + ",\"error\":" + jstr(r.why) + "}");
+        }
+        while (opened && !NPX.cancel.load()) {   // the input it opened closes again, unless a track listens to it by now
+            std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
+            if (!l.owns_lock()) { rest(10); continue; }
+            if (E.inOn.load() && !E.monWant.load() && !E.recArmed.load() && !E.recRun.load()) { E.monCh = 0; E.input.stop(); E.inOn = false; }
+            break;
+        }
+        NPX.working = false;
+    });
+    return "\"ok\":true,\"seconds\":" + jnum(al::np::RoundTrip::SECONDS);
 }
 // alengine 0.17 (task NB, input monitoring): {"cmd":"monitor","tracks":"[{\"id\":\"t3\",\"ch\":[0,1],\"mode\":\"in\"|\"auto\",
 // \"armed\":true}]","uid":"..."} the tracks that listen to the input (opened if needed, like record's); an empty list
