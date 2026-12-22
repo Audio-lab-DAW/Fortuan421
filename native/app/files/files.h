@@ -136,6 +136,9 @@ class FileServices {
   void setTrackInput(int track, const std::string& in);
   std::string monitoring(int track) const;
   void setMonitoring(int track, const std::string& mode);
+  int monitorButton(int track) const;                      // the header's button: -1 none, 0 off, 1 auto, 2 in
+  void pickMonitor(int track, const std::string& mode);    // from that button and its menu
+  void monitorMenu(int track, SkPoint at);
   void armMenu(int track, SkPoint at);
   bool punching() const;                  // Record keeps only what lies between the locators (rec.punch)
   void syncMonitor(bool force = false);   // tells the engine which tracks hear the input (sent only when it changed)

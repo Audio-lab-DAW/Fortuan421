@@ -271,6 +271,17 @@ void installA(AppCore& app, Reg& C) {
   A->onClockFormat = [pp](const std::string& f) { pp->set("arrange.clock", Json(f)); };
   pp->observe([A, pp](const std::string& id) { if (id == "arrange.clock") A->setClockFormat(pp->text(id)); });
   A->setClockFormat(P.text("arrange.clock"));
+  // task RST-A: what the Master lane shows, its lines and its height
+  P.define("arrange.master", Json(std::string("loud")));
+  P.define("arrange.masterBeats", Json(true));
+  P.define("arrange.masterScale", Json(1.0));
+  A->setMasterView(ui::MasterMap::fromKey(P.text("arrange.master")), P.flag("arrange.masterBeats"));
+  A->setMasterScale((float)P.number("arrange.masterScale"));
+  A->onMasterLook = [A, pp] {
+    pp->set("arrange.master", Json(std::string(ui::MasterMap::key(A->master.view))));
+    pp->set("arrange.masterBeats", Json(A->master.beats));
+    pp->set("arrange.masterScale", Json((double)A->masterScale()));
+  };
   C("arrange.addTempo", "Add a tempo change at the playhead", "Edit", "tempo bpm change", [ap] {
       if (!songOf(*ap)) return needSong(*ap);
       ap->arrangement()->addTempoChange(ap->arrangement()->snapBeat(ap->arrangement()->beatNow(), false));
@@ -294,10 +305,20 @@ void installA(AppCore& app, Reg& C) {
       [A](bool on) { A->setHdr(ui::ArrangeScreen::HdrPan, on); });
   tog("hdr.buttons", "Show header button row", "View", "controls track header automation lanes read", "arrange.hdr.buttons", true,
       "The track buttons are shown", "The track buttons are hidden (shorter tracks)", [A](bool on) { A->setHdr(ui::ArrangeScreen::HdrButtons, on); });
+  // task RST-A: the Track controls window's layouts; the four switches above follow the normal one
+  P.define("arrange.hdr.layout", Json());
   {
-    const char* const keys[] = {"arrange.hdr.picture", "arrange.hdr.volume", "arrange.hdr.pan", "arrange.hdr.buttons"};
-    for (int i = 0; i < ui::ArrangeScreen::HdrCount; ++i) A->setHdr(i, P.flag(keys[i]));
+    static const char* const keys[] = {"arrange.hdr.picture", "arrange.hdr.volume", "arrange.hdr.pan", "arrange.hdr.buttons"};
+    if (const Json j = P.get("arrange.hdr.layout"); !j.isNull()) A->loadHdr(j);
+    else for (int i = 0; i < ui::ArrangeScreen::HdrCount; ++i) A->setHdr(i, P.flag(keys[i]));
+    auto follow = [A, pp] { for (int i = 0; i < ui::ArrangeScreen::HdrCount; ++i) if (pp->flag(keys[i]) != A->hdrShow[i]) pp->set(keys[i], Json(A->hdrShow[i])); };
+    follow();
+    A->onHdrLayout = [A, pp, follow] {
+      pp->set("arrange.hdr.layout", A->hdr.json());
+      follow();
+    };
   }
+  C("hdr.window", "Track controls: arrange the parts of every track", "View", "customise header layout compact per track buttons drag", [A] { A->toggleHdrWindow(); });
 
   // ---- CPU per track and device (the engine's status costs, measured when the window opens and on Measure)
   C("view.cpuPer", "CPU per track and device", "View", "cpu cost track device performance", [ap] { openCpuPer(*ap); });

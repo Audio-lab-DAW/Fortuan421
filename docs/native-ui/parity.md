@@ -318,7 +318,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Ruler loop drawing: drag threshold, minimum length = snap, right-click cycles off/remove _(loop-draw-lpd.md)_ `behaviour:loop-draw-lpd-md-ruler-loop-drawing-drag-threshold-mini`
 - [ ] Scissors: FL-style hold-and-drag cut line; slide to glue _(scissors-cut-line-glue-tcl.md)_ `behaviour:scissors-cut-line-glue-tcl-md-scissors-fl-style-hold-and-drag-cut-lin`
 - [x] Selection = light name strip, dark text, body slightly brighter, no frame _(clip-handles-selection.md)_ `behaviour:clip-handles-selection-md-selection-light-name-strip-dark-text`
-- [ ] Track right-click menu: Mute/Solo toggles, inline rename, Customise only on tracks _(track-menu.md)_ `behaviour:track-menu-md-track-right-click-menu-mute-solo-toggle`
+- [x] Track right-click menu: Mute/Solo toggles, inline rename, Customise only on tracks _(track-menu.md)_ `behaviour:track-menu-md-track-right-click-menu-mute-solo-toggle`
 - [x] Very long clips fold in the clip dock (8 bars) / loop dock (16 bars) _(dock-long-clips.md)_ `behaviour:dock-long-clips-md-very-long-clips-fold-in-the-clip-dock-8`
 ### Commands: edit
 
@@ -399,7 +399,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from ftTMenu(): Throw level · While the song plays · Write the throw as automation _(task FT-F21)_ `menu:ftTMenu`
 - [ ] Menu from ivPt(): Delete module _(task SND)_ `menu:ivPt`
 - [ ] Menu from lgfDragMenu(): When a dropped clip lands on another _(task LGF)_ `menu:lgfDragMenu`
-- [ ] Menu from ltMonSet(): Input monitoring of · Auto · In · Off _(task NB)_ `menu:ltMonSet`
+- [x] Menu from ltMonSet(): Input monitoring of · Auto · In · Off _(task NB)_ `menu:ltMonSet`
 - [ ] Menu from ltTkB(): Take · Use this whole take · Hide take lanes · Flatten: keep the comp, remove the lanes · Take lanes ( _(task NB)_ `menu:ltTkB`
 - [ ] Menu from run(): Range · Cut · Copy · Delete · Mute what is inside · Split clips at its edges · Loop this range · Skip this range when playing _(task RCT)_ `menu:run`
 - [ ] Menu from rv(): Put the bounce on… · A new audio track below _(task AED)_ `menu:rv`
@@ -464,8 +464,8 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Menu from ftX11bRemove(): Send from · After the fader · Before the fader · Remove send _(task FT)_ `menu:ftX11bRemove`
 - [x] Menu from ftX11Ctx(): Send from · After the fader · Before the fader _(task FT-X11)_ `menu:ftX11Ctx`
 - [ ] Menu from fxMenu(): Copy device · Paste after this · Duplicate · Delete · Devices · · Paste device · Add effect · Add effect… _(task MMF)_ `menu:fxMenu`
-- [ ] Menu from hczOutMenu(): Output of · Master · Put in a new group · Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczOutMenu`
-- [ ] Menu from hczSendMenu(): Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczSendMenu`
+- [x] Menu from hczOutMenu(): Output of · Master · Put in a new group · Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczOutMenu`
+- [x] Menu from hczSendMenu(): Sends from · New reverb return, send this track · New delay return, send this track · Colour of · Customise track controls… _(task DS)_ `menu:hczSendMenu`
 - [ ] Menu from mxBmMenu(): Bass mono below · Off _(task MX-4)_ `menu:mxBmMenu`
 - [ ] Menu from mxScPick(): What should · Its own sound · After its effects · After its fader · Before its effects · After · No other track to listen to _(task SND)_ `menu:mxScPick`
 - [ ] Menu from mxsPop(): Loudness target _(task QA)_ `menu:mxsPop`
@@ -582,7 +582,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Preset wheel (#dsmenu) _(preset-wheel-pwb.md)_ `behaviour:preset-wheel-pwb-md-preset-wheel-dsmenu`
 - [ ] Pro EQ compact menu panel (band tiles + analyser switches) _(pro-eq-menu.md)_ `behaviour:pro-eq-menu-md-pro-eq-compact-menu-panel-band-tiles`
 - [ ] Split devices with tabs (Proxima Centauri), physical devices layout + Preview _(split-devices.md)_ `behaviour:split-devices-md-split-devices-with-tabs-proxima-centaur`
-- [ ] Track controls window (presets, Normal/Compact, Per track, tray) _(track-controls-editor.md)_ `behaviour:track-controls-editor-md-track-controls-window-presets-normal-c`
+- [x] Track controls window (presets, Normal/Compact, Per track, tray) _(track-controls-editor.md)_ `behaviour:track-controls-editor-md-track-controls-window-presets-normal-c`
 - [x] Device Arpeggiator ('arp', MIDI): panel, picture, 4 parameters, presets _(FXDEF)_ `device:arp`
 - [x] Device Auto Filter ('afilt', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:afilt`
 - [x] Device Bitcrusher ('crush', Tone & colour): panel, picture, 9 parameters, presets _(FXDEF)_ `device:crush`
@@ -748,7 +748,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Message dialog (#dlg) opens, looks and works the same _(task AO)_ `window:dlg`
 - [ ] Samples drawer (#sbd) opens, looks and works the same _(task SBD)_ `window:sbd`
 - [ ] Science orb (#scOrb) opens, looks and works the same _(task SC-A)_ `window:scOrb`
-- [ ] Track controls (#hczEd) opens, looks and works the same _(task DS)_ `window:hczEd`
+- [x] Track controls (#hczEd) opens, looks and works the same _(task DS)_ `window:hczEd`
 - [ ] Wavetable editor (#wtuWin) opens, looks and works the same _(task SND)_ `window:wtuWin`
 
 ## Stage 10: Piano roll and MIDI editing

@@ -143,6 +143,8 @@ std::vector<int> selTracks(ui::ArrangeScreen* A) {
   std::set<int> s;
   song::Song* S = A->song();
   if (!S) return {};
+  for (size_t i = 0; i < S->tracks.size(); ++i) if (A->trackSel.count(S->tracks[i].id)) s.insert((int)i);
+  if (s.size() > 1) return {s.begin(), s.end()};  // task RST-A: several selected headers are the answer
   if (A->selTrack >= 0 && A->selTrack < (int)S->tracks.size()) s.insert(A->selTrack);
   for (auto& id : A->selected()) { int t, c; if (S->findClip(id, t, c)) s.insert(t); }
   return {s.begin(), s.end()};
@@ -164,7 +166,7 @@ Value trackShell(const std::string& kind, const std::string& name, const std::st
 }
 
 // a new track value after track `after` (-1 = at the end) as one undo step; returns its index
-int insertTrack(AppCore& app, Value track, int after, const char* label) {
+int insertTrack(AppCore& app, Value track, int after, const char* label, bool join = true) {
   ui::ArrangeScreen* A = app.arrangement();
   song::Song* S = songOf(app);
   if (!S) return -1;
@@ -178,7 +180,7 @@ int insertTrack(AppCore& app, Value track, int after, const char* label) {
     while (at < (int)T.size() && T.at(at).get("grp").isStr() && std::string(T.at(at).get("grp").str()) == gid) ++at;
   }
   // the new track joins the group the track before it is in
-  if (at > 0 && at <= (int)T.size()) {
+  if (join && at > 0 && at <= (int)T.size()) {
     Value prev = T.at(at - 1);
     std::string g = prev.get("grp").isStr() ? std::string(prev.get("grp").str()) : "";
     if (prev.get("kind").isStr() && std::string(prev.get("kind").str()) == "group" && at - 1 == after) g = std::string(prev.get("id").str());
@@ -196,6 +198,20 @@ int insertTrack(AppCore& app, Value track, int after, const char* label) {
 void needSong(AppCore& app) { app.ui().notify("Open a song first", 0); }
 
 }  // namespace
+
+int addAudioTrackAtEnd(AppCore& app) {
+  song::Song* S = songOf(app);
+  if (!S) return -1;
+  int n = 1;
+  for (auto& t : S->tracks) n += t.kind == "audio";
+  return insertTrack(app, trackShell("audio", "Audio " + std::to_string(n), "#4cc9f0"), -1, "Add an audio track", false);
+}
+
+int addInstrumentTrackAtEnd(AppCore& app, const std::string& type) {
+  const dev::DeviceDef* d = dev::Catalog::get().inst(type);
+  if (!d || !songOf(app)) return -1;
+  return insertTrack(app, fm::objWith(trackShell("inst", d->name, "#7a8bff"), fm::key("inst"), dev::newInst(*d)), -1, "Add an instrument track", false);
+}
 
 int addInstrumentTrack(AppCore& app, const std::string& type) {
   const dev::DeviceDef* d = dev::Catalog::get().inst(type);
@@ -515,24 +531,13 @@ void installMoreCommands(AppCore& app) {
   C("track.group", "Group the selected tracks", "Edit", "group folder bus", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<int> ts = selTracks(a);
       if (ts.empty()) return;
-      const std::string parent = s->tracks[ts[0]].grp;
-      Value g = trackShell("group", "Group", "#9aa3b5");
-      const std::string gid(g.get("id").str());
-      if (!parent.empty()) g = fm::objWith(g, fm::key("grp"), Value::str(parent));
-      fm::Tx tx = s->store().begin("Group tracks");
-      Value T = tx.root().get("tracks");
-      std::vector<Value> out, members;
-      for (size_t i = 0; i < T.size(); ++i) {
-        if (std::count(ts.begin(), ts.end(), (int)i)) {
-          if (members.empty()) out.push_back(g);
-          members.push_back(fm::objWith(T.at(i), fm::key("grp"), Value::str(gid)));
-          if (members.size() == ts.size()) for (auto& m : members) out.push_back(m);
-          continue;
-        }
-        out.push_back(T.at(i));
-      }
-      tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
-      if (tx.commit()) { a->edited(true); ap->ui().notify("Grouped " + std::to_string(ts.size()) + " track" + (ts.size() == 1 ? "" : "s"), 1); }
+      std::string gid;
+      if (!s->groupTracks(ts, &gid)) return;
+      a->setTrackSel({});
+      a->edited(true);
+      const int gi = s->trackIndex(gid);
+      a->selectTrack(gi);
+      ap->ui().notify(std::to_string(ts.size()) + " track" + (ts.size() == 1 ? "" : "s") + " grouped into " + (gi >= 0 ? s->tracks[gi].name : "a group"), 1);
     }));
   C("track.ungroup", "Ungroup", "Edit", "ungroup folder", S([](ui::ArrangeScreen* a, song::Song* s) {
       int t = a->selTrack;
@@ -644,7 +649,7 @@ void installMoreCommands(AppCore& app) {
       a->window()->notify("\"" + label + "\" does not apply here", 0);
     });
   };
-  C("clip.newSteps", "New step sequencer clip", "Insert", "steps sequencer drum pattern", prItem(true, "Add step sequencer clip at the playhead"));
+  C("clip.newSteps", "New step sequencer clip", "Insert", "steps sequencer drum pattern", prItem(true, "Add step sequencer clip here"));
   C("clip.toSteps", "Make step sequencer clip", "Edit", "steps sequencer", prItem(false, "Make step sequencer clip"));
   C("clip.toNotes", "Make normal MIDI clip", "Edit", "steps normal notes", prItem(false, "Make a normal clip (keep the notes)"));
   C("clip.editSteps", "Edit steps of the selected clip", "Edit", "steps edit", S([](ui::ArrangeScreen* a, song::Song*) {

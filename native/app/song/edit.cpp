@@ -964,7 +964,7 @@ bool Song::toggleLanes(int track) {
   const Value T = value().get("tracks");
   for (const Value& l : items(T.at(track).get("lanesPrev"))) {
     const std::string k = text(l);
-    if (k == "vol" || k == "pan" || k == "cut" || k == "res" || (k.rfind("p:", 0) == 0 && findKnob(T, k.substr(2)))) keys.push_back(k);
+    if (k == "vol" || k == "pan" || k == "cut" || k == "res" || k.rfind("tk:", 0) == 0 || (k.rfind("p:", 0) == 0 && findKnob(T, k.substr(2)))) keys.push_back(k);
   }
   if (keys.empty()) keys = drawnLanes(track);
   if (keys.empty()) keys.push_back("p:t:" + tracks[track].id + ":vol");
@@ -1308,7 +1308,7 @@ Value audioClip(const std::string& id, const std::string& name, double beat, dou
 std::string Song::addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut) {
   auto a = audio.find(buf);
   if (a == audio.end() || a->second.sr <= 0) return "";
-  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, secs * bpm / 60.0);
+  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, beatsFor(std::max(0.0, beat), secs));
   fm::Tx t = tx(track < 0 ? "Add an audio track" : "Add audio", false);
   std::vector<Value> T = items(t.root().get("tracks"));
   int ti = track;

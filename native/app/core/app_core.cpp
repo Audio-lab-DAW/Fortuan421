@@ -17,6 +17,7 @@
 #include "devices/catalog.h"
 #include "clips/clips.h"
 #include "cmds/more_commands.h"
+#include "cmds/track_menu.h"
 #include "rest/rest.h"
 #include "lessons/lessons.h"
 #include "workshop/workshop.h"
@@ -403,6 +404,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
+  cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
@@ -783,14 +785,28 @@ void AppCore::text(const TextEvent& e) { fUi.text(e); }
 
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;
+  auto sound = [](const std::string& p) {  // never a song: no "damaged song" message for it
+    std::string x = std::filesystem::path(p).extension().string();
+    for (char& c : x) c = (char)std::tolower((unsigned char)c);
+    for (const char* k : {".wav", ".wave", ".flac", ".aif", ".aiff", ".mp3", ".m4a", ".ogg"}) if (x == k) return true;
+    return false;
+  };
   for (const std::string& p : paths)
-    if (openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }
+    if (!sound(p) && openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }
+  if (!paths.empty() && !fArr->hidden() && fArr->takesReference(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // the Master row, the Map, the Mixer
+    fArr->onReference(paths);
+    return;
+  }
   if (!fArr->hidden() && fArr->song()) {  // stage 16: audio files dropped on the arrangement go in at the playhead
     int n = 0;
     std::string err;
     // task NGP2: on the track row and the snapped beat under the pointer (the Capture drop's spot), else at the playhead
     midiwin::Hub::DropSpot d;
     if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()));  // window points, as pointer events
+    if (ui::ArrTimeline* tl = fArr->timeline(); !d.ok && tl && !tl->hidden() && tl->winRect().contains(x / fUi.zoom(), y / fUi.zoom())) {
+      d.ok = true;  // under the last track: a new track, at the beat under the pointer, as in the old app
+      d.beat = std::max(0.0, fArr->snapBeat(fArr->view().x0 + (x / fUi.zoom() - tl->winRect().left()) / fArr->view().ppb, false));
+    }
     const bool page = d.ok && d.page >= 0;
     double at = page ? d.page : d.ok ? d.beat : fArr->cursor();
     for (const std::string& p : paths) {

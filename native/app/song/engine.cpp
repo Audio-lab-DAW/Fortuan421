@@ -89,7 +89,7 @@ class SimEngine : public Engine {
     return fLast = b;
   }
   double heardBeat(double age, int* pass) override {
-    double b = fLast - age * fBpm / 60.0;
+    double b = fMap.on() ? fMap.beatOf(fMap.secOf(fLast) - age) : fLast - age * fBpm / 60.0;
     int k = fPass;
     if (fLoop && k > 0 && b < fA) { b += fB - fA; --k; }
     if (pass) *pass = k;

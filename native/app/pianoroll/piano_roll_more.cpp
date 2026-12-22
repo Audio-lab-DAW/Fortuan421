@@ -477,17 +477,17 @@ bool ArrChordRow::pointer(const PointerEvent& e, SkPoint p) {
 
 // =====================================================================================================================
 // the arrangement's menus
-void PianoRoll::trackMenuMore(int ti, std::vector<MenuItem>& out) {
+void PianoRoll::trackMenuMore(int ti, std::vector<MenuItem>& out, double beat) {
   song::Song* S = fS->song();
   if (!S || ti < 0 || ti >= (int)S->tracks.size()) return;
   const song::Track& t = S->tracks[ti];
   Value tv = S->trackValue(ti);
   const bool inst = !t.group && !t.bus && t.kind != "audio";
   if (inst) {
-    MenuItem st; st.label = "Add step sequencer clip at the playhead";
-    st.run = [this, ti] {
+    MenuItem st; st.label = "Add step sequencer clip here";
+    st.run = [this, ti, beat] {
       song::Song* S = fS->song();
-      double at = std::floor(std::max(0.0, fS->cursor()) / 4) * 4;
+      const double at = S->sigs.pos(beat < 0 ? std::max(0.0, fS->cursor()) : beat).start;
       std::string id = S->addMidiClip(ti, at, 4);
       if (id.empty()) return;
       unsigned mask = scale > 0 ? pr::scales()[scale].mask : 0;

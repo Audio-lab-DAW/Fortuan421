@@ -241,3 +241,54 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - Clock: setting `arrange.clock` (hms, ms, tc), or right-click the clock.
 - Known gap: a clip with clip devices is rendered at the song's first tempo; MIDI clock out runs at the first tempo.
 - Test: `fortuan_native_tempo_test`; with the engine it renders and plays two clicks across a tempo change.
+
+## Track menus, freeze and bounce, spectrum overlay (task RST-A, 22 Dec 2026)
+
+- `cmds/track_menu.cpp` fills the menus: `ArrangeScreen::trackMenu(track, at, beat, single)` for the header, an empty part of
+  the row, a group and a return, `emptyMenu` under the tracks. Entries and order are the web app's (commit 8264f85b); the
+  native entries Automation lanes, Takes and Show the chord lane are added near the end. The Mixer can call `trackMenu` too.
+- Cmd/Ctrl-click on a header adds a track to `trackSel`, Shift-click selects up to there; the menu, Mute and Solo then work on all.
+- `song/track_ops.cpp` holds the edits (duplicate with own ids and automation, groups, returns, freeze, bounce).
+- Freeze records the track through 421Thalamus' `bounce`. The recording replaces the clips; the live track is kept in `frz`
+  (as in web projects) and comes back with Unfreeze. "Without effects" records before the effects, which stay live.
+- `rest/spectrum_overlay.cpp`: the engine's `eqspec` list also takes `trk:<track id>` and `trk:@master`; it works only while a
+  window shows. It feeds from the meter hook and has no timer.
+- `ArrangeScreen::play` keeps ticking up to 3 s until the engine plays: before, a quick Stop and Play could leave the playhead still.
+- Test: `fortuan_native_trackmenu_test --out DIR [--song FILE]`.
+
+## The Master lane (task RST-A, 22 Dec 2026)
+
+- `arrange/master_map.{h,cpp}` (`MasterMap`, in `ArrangeScreen::master`): loudness map, waveform, colour waveform, outline, as in
+  the web app. One cell per quarter beat. A cell shows an estimate from the clips at once (dim), what was heard while playing,
+  or an offline measurement (`drawMapNow`, "Re-analyse now", worked out on a thread of its own and taken by `tick`).
+- An edit scales a measured cell by how much its estimate moved, so faders and mutes show at once.
+- `masterMenu` is the header's Map button. Both edges of the lane drag its height (`masterEdge`, `masterDrag`), also on the header.
+- Settings: `arrange.master`, `arrange.masterBeats`, `arrange.masterScale`.
+- Other than in the web app, the song is not measured by itself while stopped: the engine cannot play while it renders.
+
+## Track controls (task RST-A)
+
+The window behind the Controls button over the track headers (`arrange/hdr_window.*`), as in the web app's `#hczEd`. The model is
+`arrange/hdr_layout.*` and draws nothing per frame.
+
+- Every part of a header sits on a grid of 10 x 5 squares; the colour strip snaps to a side. A part dropped on others moves them out
+  of the way (`HdrLayout::place`), or the drop is refused. Icon, name, level meter, volume, Mute and Solo can be resized.
+- `HdrLayouts::of(track, height)` gives a track's layout, or null for the starting look. Null means that `ArrHeaders` draws the row with
+  its own code, so nothing moves until somebody moves it. With a layout, `ArrHeaders::gridRect` places the parts, and
+  `buttonRect`, `volRect`, `panRect`, `iconRect`, `meterRect` and `foldRect` follow it, so clicks and drags use the same code.
+- A track shows the rows that fit. Under 69 points it uses the small set, and the Compact layout if there is one.
+- Shared layouts are the setting `arrange.hdr.layout`. The four switches `arrange.hdr.*` follow the normal one. A right-click on Controls
+  opens these switches.
+- Per track keeps only the difference from the shared layout in the song, `track.hczd = {norm, cmp}`, one undo step per change.
+- A new header button needs an entry in `HdrPart` and `kInfo`, a picture in `drawHdrPart`, a state in `ArrangeScreen::hdrState` and an
+  action in `cmds/track_menu.cpp` (`headerPart`).
+- Tests: `tests/headers_test.cpp` (ctest `headers`).
+
+## The input monitor button and reference songs by drop (task RST-A)
+
+- Every audio track has the headphones button under its record button (`HpMon` in `hdr_layout.h`, `buttonRect(t, 7)`): a click goes
+  Off, Auto, In; a right-click opens the menu. The state is the track's `mon` and the work is done in `files/record.cpp`
+  (`monitorButton`, `pickMonitor`, `monitorMenu`); the arrangement only draws it and asks `monitorOf`.
+- `AppCore::filesDropped`: sound files over the Master row, the Map or the open Mixer (`ArrangeScreen::takesReference`) become
+  reference songs (`addRefFiles` in `rest/listen.cpp`, read beside the frames); under the last track they make a new audio track at the beat
+  under the pointer; on an audio track they become clips. Tests: `tests/headers_test.cpp`.

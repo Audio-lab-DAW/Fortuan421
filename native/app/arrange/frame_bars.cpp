@@ -362,7 +362,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   if (style == Lcd) {
     drawLcd(c, b, 6);
   } else if (style == Plain) {
-    flatFace(c, x.th, b, {false, hot, down, false, 0, rad});
+    flatFace(c, x.th, b, {false, hot, down, false, false, 0, rad});
   } else if (!first) {
     c->drawRect(SkRect::MakeXYWH(0, 1, 1, b.height() - 2), fillP(SkColorSetARGB(13, 255, 255, 255)));  // the page's inset hairline
   }

@@ -27,6 +27,8 @@
 #include "include/core/SkPicture.h"
 #include "song/engine.h"
 #include "song/knobs.h"
+#include "arrange/hdr_layout.h"
+#include "arrange/master_map.h"
 #include "song/song.h"
 
 namespace fn::ui {
@@ -50,6 +52,7 @@ struct ArrHit {
 };
 
 class ArrangeScreen;
+class ArrCorner;
 class ArrTempoRow;
 class ArrTempoHead;
 class WarpBar;
@@ -204,7 +207,18 @@ class ArrangeScreen : public View, public ClipsHost {
   void paste();
   void selectAll();
   void archiveMenu(SkPoint at);
-  void trackMenu(int track, SkPoint at);
+  // a track's menu, as in the web app (cmds/track_menu.cpp fills it); `beat` = where in the song it was asked for (-1 = the
+  // play position), `single` = this track alone although several are selected. emptyMenu: under the last track
+  void trackMenu(int track, SkPoint at, double beat = -1, bool single = false);
+  void emptyMenu(SkPoint at);
+  void controlsMenu(SkPoint at);                       // which parts every track header shows
+  struct TrackMenu { std::vector<MenuItem> top, end; bool several = false; };
+  std::function<TrackMenu(int track, double beat, bool single, SkPoint at)> trackMenuFill;
+  std::function<std::vector<MenuItem>()> emptyMenuFill;
+  // several selected tracks (Cmd / Ctrl-click a header adds or takes one out, Shift-click selects up to there), by id
+  std::set<std::string> trackSel;
+  std::vector<int> severalTracks(int track) const;     // the selected ones when `track` is one of two or more, else empty
+  void setTrackSel(std::set<std::string> ids);
   void clipMenu(const std::string& id, SkPoint at);
   void laneMenu(int track, int lane, SkPoint at);
   // task RECB: take lanes (arrange/take_lanes.cpp; the song edits are in arrange/takes.h)
@@ -304,7 +318,6 @@ class ArrangeScreen : public View, public ClipsHost {
   float trackScale() const { return fTrackScale; }
   void setLaneHeight(float h);  // every automation lane (hands.cpp)
   void showInMixer(int track);  // the Mixer, scrolled to this track's channel (-1 = Master)
-  void emptyMenu(SkPoint at);   // under the tracks
   std::function<void(int track, double beat)> importAudioAt;  // set by the file services: asks for files, places them there
   void viewChanged();          // x0/ppb/y0 moved: redraw the areas that depend on them
   float rowTop(int track) const { return fRowY[track]; }
@@ -316,10 +329,19 @@ class ArrangeScreen : public View, public ClipsHost {
   void allLanes(bool hide);
   bool allLanesOn() const { return fLanesFor == fSong.get() && !fLanesPrev.empty(); }
   float masterTop() const { return fRowY.empty() ? 0 : fRowY.back(); }  // task WLP2: where the Master row starts
-  // task WLP2: the Master lane's loudness map, one cell per beat (0..255 = the master's peak, 255 = 0 dBFS and over), filled while the
-  // song plays (the web's "play the song to draw its map"); masterLv = the master meter now
-  std::vector<uint8_t> masterMap;
-  void drawMapNow();          // task WLP: renders the song once (421Thalamus, offline) and fills the whole Master map
+  // the Master lane (task WLP2; its four pictures: task RST-A); masterLv = the master meter now
+  MasterMap master;
+  void setMasterView(int view, bool beats);
+  void setMasterScale(float s);             // the lane's height, 1 = half a track's height (at least 64 points)
+  float masterScale() const { return fMasterScale; }
+  std::function<void()> onMasterLook;       // the view, the lines or the height were changed by hand
+  void masterMenu(SkPoint at);
+  std::function<void(const std::vector<std::string>& paths)> onReference;  // audio files dropped there become reference songs
+  bool takesReference(SkPoint win) const;   // over the Master row, the Map or the open Mixer
+  std::function<bool()> refIsOn;            // a reference song plays instead of the mix (rest/listen.cpp)
+  int masterEdge(float y) const;            // 1 the lane's upper edge, 2 its lower edge, 0 neither (y in the timeline)
+  void masterDrag(int phase, int edge, float y);  // 0 press, 1 move, 2 release: the lane's height
+  void drawMapNow();          // task WLP: renders the song once (421Thalamus, offline) and measures the whole Master lane
   bool mapRendering = false;
   float masterLv = 0;
   float timelineWidth() const;
@@ -355,6 +377,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void arm(const std::string& id, bool on);
   void disarmAll();
   std::function<void()> onArmed;                            // the list changed (input monitoring follows)
+  // task RST-A: the headers' input monitor button. monitorOf: -1 = the track has none, 0 off, 1 auto, 2 in.
+  std::function<int(int track)> monitorOf;
+  std::function<void(int track)> onMonitor;                 // a click: Off, Auto, In
+  std::function<void(int track, SkPoint at)> onMonitorMenu;
   std::function<void(int track, SkPoint at)> onArmMenu;     // right-click on a record button
   std::function<void(SkCanvas*, const SkRect& area)> recordOver;  // the running take, over the timeline
   // a note was played (MIDI keyboard, Push, keyboard piano), `age` seconds ago: Capture and Record hear it
@@ -370,6 +396,20 @@ class ArrangeScreen : public View, public ClipsHost {
   enum Hdr { HdrPicture, HdrVolume, HdrPan, HdrButtons, HdrCount };
   bool hdrShow[HdrCount] = {true, true, true, true};
   void setHdr(int part, bool on);
+  // task RST-A: the Track controls window (arrange/hdr_window.*) puts every part of a header on a grid (arrange/hdr_layout.h)
+  HdrLayouts hdr;
+  const HdrLayout* hdrGrid(int track) const;        // null = the starting look, drawn by the headers' own code
+  bool hdrPerTrack = false;                         // the window changes the selected track only
+  HdrLayout hdrEdited(bool compact) const;          // what the window shows
+  void hdrChange(const HdrLayout& L, bool compact); // ... and changes: every track, or the selected one's own moves
+  void hdrCopyToCompact();
+  void hdrOwnClear();                               // the selected track is like all others again
+  void loadHdr(const frame::Json& j);               // the saved setting
+  std::function<void()> onHdrLayout;                // the shared layouts changed: save them
+  HdrState hdrState(int track, int part) const;
+  std::function<void(int track, int part, SkPoint at)> onHdrPart;  // freeze, effects off, output, sends, colour, phase, mono
+  void toggleHdrWindow();
+  View* hdrWindow() const { return View::alive(fHdrWin) ? fHdrWin : nullptr; }
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
   // task SPB: tells the engine which tracks must answer at once: the selected one, the armed one, the open piano roll's
   // (the controllers play these same tracks). Runs with the meters and when playback starts.
@@ -426,6 +466,7 @@ class ArrangeScreen : public View, public ClipsHost {
   PianoRoll* pianoRoll() const { return fPiano; }
   ArrTimeline* timeline() const { return fTimeline; }
   ArrHeaders* headers() const { return fHeaders; }
+  ArrCorner* corner() const { return fCorner; }
   ArrRuler* ruler() const { return fRuler; }
   ArrOverview* overview() const { return fOverview; }
   Button* playButton() const { return fPlayBtn; }
@@ -513,6 +554,13 @@ class ArrangeScreen : public View, public ClipsHost {
   float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed
   bool fFollowHeld = false;    // you scrolled while playing and follow waits for the next Play
   bool fPhHeld = false, fPhWas = false;  // the playhead is held by the mouse; the song played when it was grabbed
+  float fMasterScale = 1;
+  ArrCorner* fCorner = nullptr;             // the buttons over the headers
+  View* fHdrWin = nullptr;                  // the Track controls window (hdrWindow() asks if it is still there)
+  struct { int edge = 0; float y0 = 0, h0 = 0, v0 = 0; } fMasterSize;
+  struct MapJob { std::atomic<bool> done{false}; std::vector<MasterMap::Cell> cells; std::string error; };
+  std::shared_ptr<MapJob> fMapJob;          // the lane's measurement, worked out on a thread of its own
+  std::chrono::steady_clock::time_point fPlayAsked{};  // play() was called and the engine does not play yet
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false;
   std::string fWorkDir;
   ArrTimeline* fTimeline = nullptr;
@@ -679,6 +727,7 @@ class ArrTimeline : public View {
   std::unordered_map<std::string, sk_sp<SkPicture>> fPics;
   LinePos fPlay;
   bool fDrag = false;
+  int fMasterEdge = 0;
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
@@ -740,6 +789,7 @@ class ArrHeaders : public View {
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
   SkRect iconRect(int track) const;                // the instrument picture box
+  SkRect gridRect(int track, int part) const;      // a part's square in the grid layout; empty = not shown
   SkRect masterRect(int which) const;              // task WLP2: the Master row: 0 row, 1 gain box, 2 FX, 3 Mixer, 4 Map,
                                                    // 5 the add-track rows, 6 + Audio, 7 + Instrument, 8 Write, 9 Lanes
   void placeMeters();  // one MeterView per track (the window's one meter pass draws them), kept beside its row
@@ -750,6 +800,10 @@ class ArrHeaders : public View {
   void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + 18, bounds().width() - 48, laneTopV(track, lane) + 34)); }
   int dropIndex = -1;  // where a dragged track would land (drawn as a line), -1 = none
   std::string dropGroup;
+
+  void paintGridRow(SkCanvas* c, const Ctx& x, int track, const HdrLayout& L, class Lit& lit);
+  // the small parts can be used: always on the grid, from 40 points on in the starting look
+  bool partsOn(int track) const { return fS->hdrGrid(track) || fS->rowHeight(track) >= 40; }
 
  private:
   float laneTopV(int track, int lane) const;
@@ -762,6 +816,7 @@ class ArrHeaders : public View {
   void sizeDrag(SkPoint p);
   int fSizeSide = 0, fSizeTrack = -1, fSizeLane = -1, fEdgeHover = 0;
   float fSizeH0 = 0, fSizeMid = 0, fEdgeY = 0;
+  int fMasterEdge = 0;
   bool fMasterDrag = false;
   double fMasterDb0 = 0;
   double fPanV0 = 0.5, fVolV0 = 0.8;

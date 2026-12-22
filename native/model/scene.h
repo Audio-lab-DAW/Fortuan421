@@ -137,6 +137,7 @@ public:
             bool bus = kind == "group" || kind == "return";
             bool aud = audible(t, solo);
             Value inst = t.get("inst");
+            if (truthy(t.get("frz"))) inst = Value();   // task RST-A: a frozen track plays its recording, an audio clip
             ObjBuilder n;
             n.set(key("id"), Value::str(id));
             n.set(key("kind"), Value::str(bus ? kind : (truthy(inst) ? "midi" : "audio")));

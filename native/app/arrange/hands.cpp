@@ -90,16 +90,6 @@ void ArrTimeline::emptyDouble(SkPoint p) {
   fS->openPianoRoll(id);
 }
 
-void ArrangeScreen::emptyMenu(SkPoint at) {
-  if (!window() || !onCommand) return;
-  MenuItem audio, inst;
-  audio.label = "Add audio track";
-  audio.run = [this] { onCommand("track.newAudio"); };
-  inst.label = "Add instrument track…";
-  inst.run = [this] { onCommand("track.newInstrument"); };
-  openMenu(*window(), {audio, inst}, at);
-}
-
 // ---- a clip dropped where it has no track: a new one appears for it
 int ArrTimeline::ghostRow(SkPoint p) const {
   const song::Song* S = fS->fSong.get();

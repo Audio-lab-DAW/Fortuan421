@@ -127,6 +127,8 @@ static std::string loadProject(const std::string& path) {
     Eng::AutoSet* AS = E.pgOn ? resolveGraph(E.pgText, g.get(), NT.get(), amiss, aerr) : resolveAuto(E.autoText, g.get(), amiss, aerr);
     const int was = E.source.load();
     // task SM: everything that needs only the new graph is done before the device's thread is taken off (the swap is short)
+    for (auto& n : g->nodes) n.specR = al::eqs::attach("trk:" + n.id);   // task RST-A: the tracks' live spectra (written only while shown)
+    std::shared_ptr<al::eqs::Ring> mrs = E.mrSpec ? nullptr : al::eqs::attach("trk:@master");
     g->costsInit();   // task NB costs: the live graph times its nodes and devices
     std::string mIds = "["; std::vector<std::vector<std::string>> mDi; std::vector<std::string> mDii;   // task NB, meters: which node is which slot
     for (size_t i = 0; i < g->nodes.size() && i < (size_t)Eng::MTN; i++) { mIds += (i ? "," : "") + jstr(g->nodes[i].id); mDi.push_back(g->nodes[i].slotIds); mDii.push_back(g->nodes[i].inst ? g->nodes[i].id : std::string()); }   // task PW 3, NB 0.79
@@ -135,6 +137,7 @@ static std::string loadProject(const std::string& path) {
     E.stSwap = true; struct SW { ~SW() { E.stSwap = false; } } swGuard;   // task SM: a callback in the swap waits for it
     quiesce();
     const auto tq = std::chrono::steady_clock::now();
+    if (mrs) E.mrSpec = mrs;   // task RST-A: the device's thread is off here
     BusGraph* old = E.graph;
     std::shared_ptr<BusGraph> ghost(old);   // task SM: kept (emptied) while a chain it made plays on; else let go below
     const long long pf = E.playFrame.load();

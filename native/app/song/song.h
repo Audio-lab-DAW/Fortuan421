@@ -105,6 +105,8 @@ struct Track {
   int depth = 0;  // how many groups it sits in
   bool mute = false, solo = false, bus = false, group = false, fold = false;
   bool hidden = false;  // inside a folded group
+  bool frozen = false;  // task RST-A: plays its recording (t.frz keeps the clips and effects it was made from)
+  fm::Value hczd;       // task RST-A: this track's own moves in the header layout (arrange/hdr_layout.h), null = none
   std::vector<Lane> lanes;
   bool read = true;                                     // off: the track's lanes and envelopes are kept, not played
   bool clipWrite = false;                               // volume and pan moves go into the playing clip's envelopes
@@ -413,6 +415,27 @@ class Song {
   void setTop(const char* key, fm::Value v, const char* label);  // a key of the song itself; null = taken out. One undo step
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f);
   fm::Value clipValue(const std::string& clipId) const;
+  // ---- task RST-A: whole tracks (song/track_ops.cpp), the web app's track menu. One undo step each; tracks by index
+  std::vector<int> trackBlock(int track) const;                       // the track and, for a group, everything in it
+  bool editTracks(const std::vector<int>& ts, const char* label, const std::function<void(fm::Value&)>& f);
+  std::vector<std::string> duplicateTracks(const std::vector<int>& ts);  // each copy right after its track; the new ids
+  bool groupTracks(const std::vector<int>& ts, std::string* id = nullptr);
+  bool ungroup(int track);                                           // the group goes, its tracks stay
+  bool leaveGroup(int track);
+  std::string addReturn(const fm::Value& fx, int from);              // a return with this effect (null = none); from >= 0 sends to it
+  bool hasContent(int track) const;                                  // clips, effects or automation
+  // freeze: the track (its instrument or clips, and with `post` its effects up to the first one that listens to another
+  // track) is played from a recording. trackRenderScene = the scene that records it alone, before its fader; `mixer` keeps
+  // the track's own gain, width and phase in it (Bounce). A group is recorded with its members.
+  enum class Render { Post, Pre };
+  std::string trackRenderScene(int track, Render mode, bool mixer, double sampleRate) const;
+  double trackEnd(int track) const;                                  // the last sounding clip's end (0 = nothing)
+  double trackTail(int track, Render mode) const;                    // seconds to let it ring out
+  int liveFxFrom(int track, Render mode) const;                      // Post: the first effect that stays live
+  bool freezeTrack(int track, Render mode, const std::string& buf, double gainDb);
+  bool unfreezeTrack(int track);
+  bool placeBounce(int track, const std::string& buf, double gainDb, std::string* id = nullptr);  // the original is muted
+  double beatsFor(double beat, double seconds) const;                // how many beats `seconds` from `beat` on take
   // task NGP7: linked copies: each pair (a[i], b[i]) shares one link id (a's, or a new one); notes edits reach every copy.
   // unlinkClips: the clips are unique again. One undo step each; false = nothing changed.
   bool linkClips(const std::vector<std::string>& a, const std::vector<std::string>& b);
@@ -464,9 +487,10 @@ class Song {
 
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC
   // part), and as a WAV into the audio folder now so the engine plays it. Returns the buffer id ("" = failed).
-  std::string addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err);
+  std::string addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac = {});
+  // (flac: the same audio already encoded, 24 bit, when the caller did it off the UI thread)
   // the same with the caller's buffer id (Bounce / Commit name theirs); "" when the id is taken or not [A-Za-z0-9_-]
-  std::string addAudioAs(const std::string& id, const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err);
+  std::string addAudioAs(const std::string& id, const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac = {});
   // one undo step: an audio clip of buffer `buf` (len in beats from its frames) on `track` at `beat`; track < 0 = a new
   // audio track named `name` at the end. Returns the clip id ("" = failed); *trackOut = the track it went on.
   std::string addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut = nullptr);

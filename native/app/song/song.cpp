@@ -450,6 +450,8 @@ void Song::rebuild() {
     k.bus = k.kind == "group" || k.kind == "return";
     k.group = k.kind == "group";
     k.fold = truthy(t.get("fold"));
+    k.frozen = t.get("frz").isObj();
+    k.hczd = t.get("hczd");
     Value La = t.get("lanes");
     for (size_t q = 0; q < La.size(); ++q) {
       std::string key = text(La.at(q));
@@ -796,11 +798,11 @@ std::string Song::sceneJsonOnly(double sr, const std::string& audioDir, const st
   return fm::json::toText(sceneFrom(fm::objWith(S, fm::key("tracks"), fm::makeArr(std::move(out))), sr, audioDir));
 }
 
-std::string Song::addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err) {
-  return addAudioAs("a" + fm::pf::uuid().substr(0, 8) + fm::pf::uuid().substr(9, 4), L, R, sr, err);
+std::string Song::addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac) {
+  return addAudioAs("a" + fm::pf::uuid().substr(0, 8) + fm::pf::uuid().substr(9, 4), L, R, sr, err, std::move(flac));
 }
 
-std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err) {
+std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac) {
   if (L.empty()) { err = "the audio is empty"; return ""; }
   if (fAudioDir.empty()) { err = "no audio folder yet"; return ""; }
   if (id.empty() || audio.count(id)) { err = "the buffer id is taken"; return ""; }
@@ -821,7 +823,7 @@ std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L,
   audio[id] = a;
   fm::pf::SaveInfo::Part p;
   p.name = a.part;
-  p.bytes = flacBytes(L, R, sr);
+  p.bytes = flac.empty() ? flacBytes(L, R, sr) : std::move(flac);
   fm::ObjBuilder o;
   o.set(fm::key("id"), Value::str(id));
   o.set(fm::key("part"), Value::str(a.part));

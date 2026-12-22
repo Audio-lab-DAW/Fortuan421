@@ -100,31 +100,51 @@ bool playRef(AppCore& app, int i) {
 void fillRefs(AppCore& app, Sheet* sh);
 void refreshRefs(AppCore& app) { if (Sheet* s = findSheet("refs")) fillRefs(app, s); }
 
+// read and measured beside the frames: a long file takes a moment
+void addRefFiles(AppCore& app, const std::vector<std::string>& paths) {
+  AppCore* ap = &app;
+  if (!songOf(app) || paths.empty()) return;
+  struct In { std::string path; files::Pcm pcm; double lufs = 0; };
+  background(app, [ap, paths]() -> std::function<void()> {
+    auto got = std::make_shared<std::vector<In>>();
+    for (const std::string& p : paths) {
+      In f;
+      f.path = p;
+      std::string err;
+      if (files::readAudio(p, f.pcm, err) && !f.pcm.L.empty()) f.lufs = files::measure(f.pcm).integrated;
+      else f.pcm = files::Pcm();
+      got->push_back(std::move(f));
+    }
+    return [ap, got] {
+      song::Song* S = songOf(*ap);
+      if (!S) return;
+      auto refs = refList(*S);
+      std::string first;
+      int added = 0;
+      for (In& f : *got) {
+        const std::string name = fs::path(f.path).stem().string();
+        if (f.pcm.L.empty()) { ap->ui().notify("Can't read " + fs::path(f.path).filename().string() + " (WAV or FLAC)", 3); continue; }
+        refRun().cache[f.path] = std::move(f.pcm);
+        fm::ObjBuilder o;
+        o.set(fm::key("path"), Value::str(f.path));
+        o.set(fm::key("name"), Value::str(name));
+        o.set(fm::key("gain"), Value::num(0));
+        o.set(fm::key("cue"), Value::num(0));
+        o.set(fm::key("lufs"), Value::num(std::round(f.lufs * 10) / 10));
+        refs.push_back(o.build());
+        if (!added++) first = name;
+      }
+      if (!added) return;
+      setRefs(*S, std::move(refs));
+      ap->arrangement()->edited(false);
+      refreshRefs(*ap);
+      ap->ui().notify(added == 1 ? "Reference song: " + first + ". Switch to it with Reference on in the Map menu." : std::to_string(added) + " reference songs added", 1);
+    };
+  });
+}
 void addRefs(AppCore& app) {
   AppCore* ap = &app;
-  app.host().openFileDialog([ap](std::vector<std::string> paths) {
-    song::Song* S = songOf(*ap);
-    if (!S || paths.empty()) return;
-    auto refs = refList(*S);
-    int added = 0;
-    for (auto& p : paths) {
-      const files::Pcm* pcm = refPcm(p);
-      if (!pcm) { ap->ui().notify("Can't read " + fs::path(p).filename().string() + " (WAV or FLAC)", 3); continue; }
-      const double lufs = files::measure(*pcm).integrated;
-      fm::ObjBuilder o;
-      o.set(fm::key("path"), Value::str(p));
-      o.set(fm::key("name"), Value::str(fs::path(p).stem().string()));
-      o.set(fm::key("gain"), Value::num(0));
-      o.set(fm::key("cue"), Value::num(0));
-      o.set(fm::key("lufs"), Value::num(std::round(lufs * 10) / 10));
-      refs.push_back(o.build());
-      ++added;
-    }
-    if (!added) return;
-    setRefs(*S, std::move(refs));
-    ap->arrangement()->edited(false);
-    refreshRefs(*ap);
-  });
+  app.host().openFileDialog([ap](std::vector<std::string> paths) { addRefFiles(*ap, paths); });
 }
 
 // the mix rendered over the analysis range at 24 kHz; done(audio, from beat) on the UI thread
@@ -503,6 +523,23 @@ void installB(AppCore& app, Reg& C) {
     if (!songOf(*ap)) return needSong(*ap);
     fillRefs(*ap, openSheet(*ap, "refs", std::make_unique<Sheet>("Reference tracks", 500)));
   });
+  C("ref.add", "Load a reference song…", "View", "reference add load wav flac", [ap] { if (!songOf(*ap)) return needSong(*ap); addRefs(*ap); });
+  C("ref.remove", "Remove the reference", "View", "reference remove delete", [ap] {
+    song::Song* S = songOf(*ap);
+    if (!S) return needSong(*ap);
+    auto v = refList(*S);
+    if (v.empty()) { ap->ui().notify("No reference is loaded", 0); return; }
+    stopRef(*ap);
+    v.erase(v.begin() + std::clamp(refRun().active, 0, (int)v.size() - 1));
+    refRun().active = 0;
+    setRefs(*S, std::move(v));
+    ap->arrangement()->edited(false);
+    refreshRefs(*ap);
+  });
+  if (ui::ArrangeScreen* A = app.arrangement()) {
+    A->refIsOn = [] { return refRun().onRef; };
+    A->onReference = [ap](const std::vector<std::string>& paths) { addRefFiles(*ap, paths); };
+  }
   C("ref.flip", "Flip between mix and reference", "Transport", "reference flip a/b compare", [ap] {
     song::Song* S = songOf(*ap);
     if (!S) return needSong(*ap);

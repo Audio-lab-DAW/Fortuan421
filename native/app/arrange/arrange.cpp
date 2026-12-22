@@ -38,7 +38,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   View* left = body->add<View>();
   fLeftV = left;
   left->width(214);
-  left->add<ArrCorner>(this);  // task WLP2: auto zoom + collapse
+  fCorner = left->add<ArrCorner>(this);  // task WLP2: auto zoom + collapse
   fTempoHead = left->add<ArrTempoHead>(this);  // task RST-A: beside the tempo lane
   fTempoHead->setHidden(true);
   fChordSpacer = left->add<Box>(Box::Panel2);  // beside the chord lane row (stage 10b)
@@ -97,7 +97,7 @@ float ArrangeScreen::rowHeight(int t) const {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return fV.rowH;
   if (fSong->tracks[t].hidden) return 0;
   float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
-  if (!hdrShow[HdrButtons] && h > 60) h -= 19;  // task WLP: no button row under the volume: shorter tracks
+  if (!hdrShow[HdrButtons] && h > 60 && hdr.norm.classic()) h -= 19;  // task WLP: no button row under the volume: shorter tracks
   if (!collapsed) h = std::round(h * fTrackScale);
   if (fWarpBar && t == fWarpBar->track()) return std::max(h, wzH > 0 ? wzH : 180.f);
   if (t == pianoRow) return std::max(h, picH > 0 ? picH : 260.f);  // task WLP5b: the note editor inside this track's clip  // task WLP: the warp view's clip grows tall (the page's wzTall)
@@ -112,9 +112,12 @@ void ArrangeScreen::setCollapsed(bool on) {
 }
 void ArrangeScreen::setHdr(int part, bool on) {
   if (part < 0 || part >= HdrCount || hdrShow[part] == on) return;
-  hdrShow[part] = on;
-  updateRows();
-  viewChanged();
+  HdrLayout L = hdr.norm;
+  if (part == HdrButtons) for (int k : {HpEdit, HpRead, HpWrite, HpLanes, HpMon}) L.show(k, on);
+  else L.show(part == HdrPicture ? HpIcon : part == HdrVolume ? HpVol : HpPan, on);
+  const bool own = std::exchange(hdrPerTrack, false);  // these switches are for every track
+  hdrChange(L, false);
+  hdrPerTrack = own;
 }
 void ArrangeScreen::setAutoZoom(bool on) {
   if (autoZoom == on) return;
@@ -138,6 +141,7 @@ int ArrangeScreen::trackAtY(float y, int* lane) const {
 float ArrangeScreen::timelineWidth() const { return std::max(1.f, fTimeline->frame().width()); }
 
 void ArrangeScreen::updateRows() {
+  fV.masterH = kAddH + std::clamp(std::round(fV.rowH * fTrackScale * 0.5f * fMasterScale), 64.f, 260.f);
   fRowY.clear();
   fTrackIndex.clear();
   float y = 0;
@@ -168,6 +172,7 @@ void ArrangeScreen::selectTrack(int t) {
   if (t == selTrack) return;
   selTrack = t;
   if (autoZoom) updateRows();
+  if (View* w = hdrWindow()) w->invalidate();
   syncLiveTracks();
   if (onSelTrack) onSelTrack(t);
 }
@@ -188,6 +193,7 @@ void ArrangeScreen::arm(const std::string& id, bool on) {
   if (fMode == Mode::Clips) fClipsV->canvas()->invalidate();  // red dots in its empty slots
   syncLiveTracks();
   if (onArmed) onArmed();
+  if (onState) onState();
 }
 void ArrangeScreen::disarmAll() {
   if (fArmed.empty()) return;
@@ -195,6 +201,7 @@ void ArrangeScreen::disarmAll() {
   if (fHeaders) fHeaders->invalidate();
   syncLiveTracks();
   if (onArmed) onArmed();
+  if (onState) onState();
 }
 void ArrangeScreen::played(const std::string& track, int p, float v, bool on, double age) {
   if (onPlayed) onPlayed(track, p, v, on, age);
@@ -312,6 +319,9 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   fInLive = false;
   syncLive();
   selTrack = 0;
+  master.reset();
+  fMapJob.reset();
+  mapRendering = false;
   fTimeline->dropPictures();
   fName->setText(fSong->name);
   fTempo->setValue(fSong->bpm);
@@ -340,6 +350,7 @@ void ArrangeScreen::songChanged(bool reload) {
   else pushAuto();
   viewChanged();
   fHeaders->invalidate();
+  if (View* w = hdrWindow()) w->invalidate();
   if (onSongChanged) onSongChanged();
   if (onClipsChanged) onClipsChanged();  // task NGP clipfx
 }
@@ -452,6 +463,7 @@ void ArrangeScreen::play(double beat) {
   fPlayBtn->setOn(true);
   fPlayBtn->setText("❚❚ Stop");
   frameStateChanged();
+  fPlayAsked = std::chrono::steady_clock::now();
   wake();
 }
 void ArrangeScreen::clipOnly() {
@@ -483,6 +495,7 @@ void ArrangeScreen::pressPlay() {
   if (song) play(fCursor);
 }
 void ArrangeScreen::stop() {
+  fPlayAsked = {};
   fEngine->stop();
   fSlotRec.stopped();
   if (fLaunch.transport) {
@@ -695,15 +708,14 @@ bool ArrangeScreen::tick(double now) {
         if (id == "@master") {  // task WLP2: the Master row's level and its loudness map
           if (fMap) fMap->master(v);  // task WLP: the Map's pictures and levels
           masterLv = std::max(v.l, v.r);
-          if (pl && fBeat >= 0 && fBeat < 1e6) {
-            size_t cell = (size_t)fBeat;
-            if (masterMap.size() <= cell) masterMap.resize(cell + 1, 0);
-            uint8_t q = (uint8_t)std::clamp(masterLv * 255.f, 0.f, 255.f);
-            if (q > masterMap[cell]) {
-              masterMap[cell] = q;
-              float my = masterTop() - fV.y0 + kAddH, mx = float((cell - fV.x0) * fV.ppb);
-              fTimeline->invalidate(SkRect::MakeXYWH(mx - 1, my, float(fV.ppb) + 2, fV.masterH - kAddH));
+          if (pl) {
+            const auto [a, b] = master.heard(fBeat, v, masterGainOf(*fSong));
+            if (b >= a) {
+              const float k = float(fV.ppb / MasterMap::kPerBeat), my = masterTop() - fV.y0 + kAddH;
+              fTimeline->invalidate(SkRect::MakeLTRB(float(a * k - fV.x0 * fV.ppb) - 2, my, float((b + 1) * k - fV.x0 * fV.ppb) + 2, my + fV.masterH - kAddH));
             }
+          } else {
+            master.stopped();
           }
         }
       if (!fMixer->hidden()) fMixer->metersIn(m);
@@ -728,7 +740,17 @@ bool ArrangeScreen::tick(double now) {
   const bool hearing = dock()->tick(now);  // a parked clip being listened to
   bool meterTail = false;
   for (auto& e : fMeters) if (e.l > 0 || e.r > 0) meterTail = true;
+  // the engine starts a moment after it was asked: go on ticking until it plays, or the playhead and the meters stand still
+  if (pl) fPlayAsked = {};
+  else if (fPlayAsked.time_since_epoch().count() && std::chrono::steady_clock::now() - fPlayAsked < std::chrono::seconds(3)) return true;
   if (pl || turning || hearing || fEngine->loading() || meterTail || fReloadAgain || *fWarpPending > 0 || fMixerTail) return true;
+  if (fMapJob && fMapJob->done) {
+    if (!fMapJob->cells.empty() && fSong) { master.update(*fSong); master.measured(std::move(fMapJob->cells)); }
+    else if (window()) window()->notify("The song could not be measured: " + (fMapJob->error.empty() ? std::string("the recording could not be read") : fMapJob->error), 2);
+    fMapJob.reset();
+    mapRendering = false;
+    fTimeline->invalidate();
+  }
   if (mapRendering) return true;  // task WLP: the map's offline render answers through poll()
   wakeAt(now + 0.25);  // a finished load that came between frames
   return false;
@@ -916,22 +938,15 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     }
   }
   if (S->liveOn) paintLiveEnd(c, x); else dock.paint(c, x);
-  // task WLP2: the Master lane: the loudness map (one bar per beat from the master's peaks while the song played)
+  // the Master lane, under the add-track row
   {
-    float my = fS->masterTop() - v.y0 + ArrangeScreen::kAddH, mh = v.masterH - ArrangeScreen::kAddH;  // under the add-track row
+    const float my = fS->masterTop() - v.y0 + ArrangeScreen::kAddH, mh = v.masterH - ArrangeScreen::kAddH;
     if (my < clip.bottom() && my + mh > clip.top()) {
-      c->drawRect(SkRect::MakeLTRB(clip.left(), my, clip.right(), my + mh), fillP(0xff141618));
-      const auto& mm = fS->masterMap;
-      bool any = false;
-      for (size_t q = (size_t)std::max(0.0, std::floor(b0)); q < mm.size() && q <= (size_t)std::max(0.0, b1); ++q) {
-        if (!mm[q]) continue;
-        any = true;
-        float lv = mm[q] / 255.f, hh = (mh - 8) * std::min(1.f, lv);
-        SkColor col = lv >= 0.99f ? 0xffff1d6e : HistoryView::heatColor((20 * std::log10(lv) + 48) / 48);  // the old app's heat map
-        c->drawRect(SkRect::MakeLTRB(xOf((double)q) + 0.5f, my + mh / 2 - hh / 2, xOf((double)q + 1) - 0.5f, my + mh / 2 + hh / 2), fillP(col));
-      }
-      if (!any && mm.empty()) textAt(c, x, "Play the song to draw its map", std::max(clip.left(), 0.f) + 12, my + mh / 2 + 4, 11, withAlpha(th.mut, 0.6f));
-      c->drawLine(clip.left(), std::floor(my) + 0.5f, clip.right(), std::floor(my) + 0.5f, lineP(0xff0f1012));
+      fS->master.update(*S);
+      c->save();
+      c->clipRect(SkRect::MakeLTRB(clip.left(), my, clip.right(), my + mh));
+      fS->master.paint(c, x, SkRect::MakeLTRB(0, my, bounds().width(), my + mh), clip, *S, v.x0, v.ppb, masterGainOf(*S), fS->mapRendering);
+      c->restore();
     }
   }
   // row lines
@@ -1012,15 +1027,27 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
 float ArrHeaders::contentX(int t) const { return fS->fSong->tracks[t].depth * 14.f + 22; }
 // a part the Controls menu hides sits far outside the headers: it is neither seen nor hit
 static constexpr float kHdrAway = -4000;
+SkRect ArrHeaders::gridRect(int t, int part) const {
+  const HdrLayout* L = fS->hdrGrid(t);
+  if (!L) return SkRect::MakeEmpty();
+  const SkRect r = SkRect::MakeXYWH(0, fS->fRowY[t] - fS->fV.y0, bounds().width(), fS->rowHeight(t));
+  return HdrGrid::of(*L, r, fS->fSong->tracks[t].depth * 14.f).rect(*L, part);
+}
+static SkRect orAway(SkRect r) { return r.isEmpty() ? SkRect::MakeXYWH(kHdrAway, 0, 14, 15) : r; }
 SkRect ArrHeaders::buttonRect(int t, int which) const {
+  static constexpr int kParts[] = {HpMute, HpSolo, HpArm, HpEdit, HpRead, HpWrite, HpLanes, HpMon};
+  if (which == 7 && !(fS->monitorOf && fS->monitorOf(t) >= 0)) return SkRect::MakeXYWH(kHdrAway, 0, 14, 15);  // audio tracks have it
+  if (fS->hdrGrid(t)) return orAway(gridRect(t, kParts[which]));
   float y = fS->fRowY[t] - fS->fV.y0;
   float w = bounds().width(), cx = contentX(t);
   if (which <= 2) return SkRect::MakeXYWH(w - 70 + which * 17, y + 5, 14, 15);
+  if (which == 7) return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrButtons] ? w - 36 : kHdrAway, y + 47, 14, 15);  // under the record button
   static const float bx[4] = {1, 17, 35, 53}, bw[4] = {13, 14, 14, 32};
   if (!fS->hdrShow[ArrangeScreen::HdrButtons] || fS->rowHeight(t) < 62) cx = kHdrAway;  // no room under the volume
   return SkRect::MakeXYWH(cx + bx[which - 3], y + 47, bw[which - 3], 15);
 }
 SkRect ArrHeaders::volRect(int t) const {
+  if (fS->hdrGrid(t)) return orAway(gridRect(t, HpVol));
   float y = fS->fRowY[t] - fS->fV.y0;
   if (!fS->hdrShow[ArrangeScreen::HdrVolume]) return SkRect::MakeXYWH(kHdrAway, y + 28, 80, 15);
   return SkRect::MakeLTRB(contentX(t) + (fS->hdrShow[ArrangeScreen::HdrPicture] ? 38 : 2), y + 28,
@@ -1038,6 +1065,7 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
   out.push_back({"ms", masterRect(1)});
 }
 SkRect ArrHeaders::iconRect(int t) const {
+  if (fS->hdrGrid(t)) return orAway(gridRect(t, HpIcon));
   float y = fS->fRowY[t] - fS->fV.y0;
   return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrPicture] ? contentX(t) : kHdrAway, y + 5, 34, 38);
 }
@@ -1055,6 +1083,10 @@ SkRect ArrHeaders::masterRect(int which) const {
   }
 }
 SkRect ArrHeaders::meterRect(int t) const {
+  if (fS->hdrGrid(t)) {
+    const SkRect r = gridRect(t, HpLevel);
+    return orAway(r.isEmpty() ? r : r.makeInset(std::max(1.5f, (r.width() - 14) / 2), 1.5f));
+  }
   float y = fS->fRowY[t] - fS->fV.y0, h = fS->rowHeight(t);
   return SkRect::MakeXYWH(bounds().width() - 17, y + 5, 12, std::max(0.f, h - 12));
 }
@@ -1088,7 +1120,7 @@ void ArrHeaders::placeMeters() {
     SkRect r = meterRect((int)i);
     YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeLeft, r.left());
     YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeTop, r.top());
-    fMeters[i]->height(r.height());
+    fMeters[i]->width(r.width()).height(r.height());
   }
   relayout();
 }

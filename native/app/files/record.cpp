@@ -177,12 +177,47 @@ void FileServices::armMenu(int ti, SkPoint at) {
   ui::openMenu(fWin, items, at);
 }
 
+// ------------------------------------------------------------------------------------------------ the monitor button
+// (task RST-A, the web app's: a click goes Off, Auto, In; a right-click picks)
+
+int FileServices::monitorButton(int ti) const {
+  if (!onAudioTrack(ti)) return -1;
+  const std::string m = monitoring(ti);
+  return m == "in" ? 2 : m == "auto" ? 1 : 0;
+}
+void FileServices::pickMonitor(int ti, const std::string& m) {
+  song::Song* s = fArr ? fArr->song() : nullptr;
+  if (!s || !onAudioTrack(ti)) return;
+  setMonitoring(ti, m);
+  const song::Track& t = s->tracks[(size_t)ti];
+  if (m == "auto" && !fArr->armed(t.id)) fWin.notify(t.name + ": Auto monitoring. Arm the track to hear its input.", 0);
+}
+void FileServices::monitorMenu(int ti, SkPoint at) {
+  const int now = monitorButton(ti);
+  if (now < 0) return;
+  std::vector<MenuItem> v;
+  { MenuItem h; h.label = "Input monitoring of " + fArr->song()->tracks[(size_t)ti].name; h.head = true; v.push_back(h); }
+  auto add = [&](const char* label, const char* sub, int k, const char* mode) {
+    MenuItem m;
+    m.label = label; m.sub = sub; m.check = true; m.checked = now == k;
+    m.run = [this, ti, mode] { pickMonitor(ti, mode); };
+    v.push_back(m);
+  };
+  add("Auto", "Heard when armed and stopped or recording, the take on playback", 1, "auto");
+  add("In", "Always heard through the track", 2, "in");
+  add("Off", "Not heard (use direct monitoring)", 0, "");
+  ui::openMenu(fWin, v, at);
+}
+
 // ------------------------------------------------------------------------------------------------ install
 
 void FileServices::installRecord() {
   fTick = std::make_unique<RecTick>(*this);
   if (!fArr) return;
   fArr->onArmed = [this] { syncMonitor(); };
+  fArr->monitorOf = [this](int t) { return monitorButton(t); };
+  fArr->onMonitor = [this](int t) { const int m = monitorButton(t); if (m >= 0) pickMonitor(t, m == 0 ? "auto" : m == 1 ? "in" : ""); };
+  fArr->onMonitorMenu = [this](int t, SkPoint at) { monitorMenu(t, at); };
   fArr->onArmMenu = [this](int t, SkPoint at) { armMenu(t, at); };
   fArr->recordOver = [this](SkCanvas* c, const SkRect& r) { drawTake(c, r); };
   fArr->takeMenuExtra = [this](std::vector<MenuItem>& out) {

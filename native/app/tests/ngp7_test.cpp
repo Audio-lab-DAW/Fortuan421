@@ -402,8 +402,7 @@ int main(int argc, char** argv) {
     check(rs != nullptr, "Reference tracks opens");
     host.nextOpen = {out + "/ref.wav"};
     if (ui::Button* b = findBtn(rs, "Add…")) b->onClick();
-    settle(0.1);
-    check(S->value().get("refs").size() == 1 && S->value().get("refs").at(0).get("lufs").num() < -5, "a reference is added with its loudness");
+    check(waitFor([&] { return S->value().get("refs").size() == 1; }) && S->value().get("refs").at(0).get("lufs").num() < -5, "a reference is added with its loudness");
     const int pv0 = A->engine().previewsPlayed, ps0 = A->engine().previewStops;
     R.run("ref.flip");
     check(A->engine().previewsPlayed == pv0 + 1, "Flip plays the reference");
