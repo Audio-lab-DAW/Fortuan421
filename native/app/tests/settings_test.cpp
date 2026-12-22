@@ -300,6 +300,65 @@ void testApplied(const std::string& out) {
   check(!fs::exists(dir + "/running.lock"), "Ended from outside: not marked as a crash");
 }
 
+// Settings > Layout by hand: the blocks of the small window move the real rows (the old app's Layout page)
+void testLayout(const std::string& out, const std::string& song) {
+  const std::string dir = out + "/state/layout";
+  fs::remove_all(dir);
+  {
+    Rig r(dir, out);
+    if (song.empty()) r.app->newSong(""); else r.app->openSong(song);
+    r.settle();
+    ui::ArrangeScreen* A = r.app->arrangement();
+    auto top = [&](View* v) { return v->winRect().top(); };
+    View *map = A->mapPanel(), *tr = A->transportRow(), *body = A->timeline(), *heads = A->headers();
+    auto dock = [&]() -> View* { return r.app->devicesDock(); };
+    if (dock()->hidden()) { r.app->showDevices(true); r.settle(); }
+    check(top(body) < top(dock()) && top(dock()) < top(tr) && top(tr) < top(map), "Layout: tracks, devices, transport, Map from top to bottom");
+    auto open = [&] { openSettings(r.win(), r.fr().prefs, nullptr, "layout"); r.settle(); return r.findAny("Miniature layout"); };
+    auto drag = [&](SkPoint a, SkPoint b) {
+      r.app->pointer({PointerEvent::Down, a.x(), a.y(), 0, 1, 0});
+      for (int i = 1; i <= 8; ++i) { r.app->pointer({PointerEvent::Move, a.x() + (b.x() - a.x()) * i / 8, a.y() + (b.y() - a.y()) * i / 8, 0, 0, 0}); r.frame(); }
+      r.app->pointer({PointerEvent::Up, b.x(), b.y(), 0, 1, 0});
+      r.settle();
+    };
+    View* mini = open();
+    check(mini != nullptr, "Layout: the small window is on the page");
+    if (!mini) return;
+    SkRect m = mini->winRect();
+    drag({m.centerX(), m.bottom() - 20}, {m.centerX(), m.top() + 6});
+    check(r.fr().prefs.text("layout.order") == "map,arr,fx,tr" && top(map) < top(body) && map->winRect().bottom() <= top(body), "Layout: the Map dragged above the tracks");
+    m = mini->winRect();
+    drag({m.left() + 20, m.top() + 70}, {m.right() - 20, m.top() + 70});
+    check(A->headersRight() && heads->winRect().left() >= body->winRect().right(), "Layout: the track headers dragged to the right");
+    r.shot("layout_settings");
+    r.closeAll();
+    r.shot("layout_map_top_headers_right");
+    const SkRect mr = map->winRect();
+    drag({mr.centerX(), mr.bottom() - 1.5f}, {mr.centerX(), mr.bottom() + 38.5f});
+    check(std::fabs(map->winRect().height() - mr.height() - 40) < 1.5f && map->winRect().top() == mr.top(), "Layout: the Map above the tracks grows from its lower edge");
+    r.fr().prefs.set("layout.order", Json(std::string("tr,fx,arr,map")));
+    r.settle();
+    check(top(tr) < top(dock()) && top(dock()) < top(body) && top(body) < top(map), "Layout: transport and devices above the tracks");
+    r.shot("layout_devices_top");
+    A->toggleMap();
+    r.settle();
+    check(map->hidden() && !r.fr().prefs.flag("layout.map"), "Layout: hiding the Map is remembered");
+    r.fr().prefs.save();
+  }
+  Rig r(dir, out);
+  if (song.empty()) r.app->newSong(""); else r.app->openSong(song);
+  r.settle();
+  ui::ArrangeScreen* A = r.app->arrangement();
+  check(A->mapPanel()->hidden() && A->headersRight() && A->transportRow()->winRect().top() < A->timeline()->winRect().top() &&
+            std::fabs(A->mapPanel()->panelHeight - 150) < 1.5f, "Layout: the next start has the same layout");
+  openSettings(r.win(), r.fr().prefs, nullptr, "layout");
+  r.settle();
+  View* b = r.findAny("Classic");
+  if (b) { const SkRect w = b->winRect(); r.app->pointer({PointerEvent::Down, w.centerX(), w.centerY(), 0, 1, 0}); r.app->pointer({PointerEvent::Up, w.centerX(), w.centerY(), 0, 1, 0}); r.settle(); }
+  check(b && !A->headersRight() && A->transportRow()->winRect().top() > A->timeline()->winRect().top(), "Layout: Classic brings the usual order back");
+  r.closeAll();
+}
+
 void testNotesAndKeys() {
   auto notes = parseUpdateNotes(embeddedUpdateNotes());
   check(notes.size() >= 10, "What is new: update-notes.txt compiled in (" + std::to_string(notes.size()) + " lines)");
@@ -442,13 +501,14 @@ void testWindows(const std::string& out) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string out = "settings-out";
-  for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--out") out = argv[i + 1];
+  std::string out = "settings-out", song;
+  for (int i = 1; i + 1 < argc; i += 2) (std::string(argv[i]) == "--song" ? song : out) = argv[i + 1];
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out);
   out = fs::absolute(out).string();
   testSchema(out);
   testWired();
+  testLayout(out, song);
   testApplied(out);
   testNotesAndKeys();
   testWindows(out);

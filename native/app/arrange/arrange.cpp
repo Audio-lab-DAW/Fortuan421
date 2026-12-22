@@ -26,6 +26,7 @@ namespace fn::ui {
 ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std::move(engine)) {
   grow();
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)
+  buildTopSlot();
   // ---- body: headers | ruler + timeline
   View* body = add<View>();
   body->row().grow();

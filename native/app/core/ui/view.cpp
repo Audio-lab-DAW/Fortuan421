@@ -79,6 +79,20 @@ void View::removeChild(View* v) {
     }
 }
 
+std::unique_ptr<View> View::takeChild(View* v) {
+  for (size_t i = 0; i < fKids.size(); ++i)
+    if (fKids[i].get() == v) {
+      invalidate();
+      YGNodeRemoveChild(fNode, v->fNode);
+      std::unique_ptr<View> own = std::move(fKids[i]);
+      fKids.erase(fKids.begin() + i);
+      own->fParent = nullptr;
+      relayout();
+      return own;
+    }
+  return nullptr;
+}
+
 void View::clearChildren() {
   invalidate();
   for (auto& k : fKids) YGNodeRemoveChild(fNode, k->fNode);

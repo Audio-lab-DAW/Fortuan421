@@ -97,8 +97,33 @@ void AppCore::applyRates() {
   ui::Tween::instant = light || p.flag("look.reduceMotion");
 }
 
+void AppCore::applyLayout() {
+  auto& p = fFrame->prefs;
+  if (!fArrBottom) return;
+  fArr->setHeadersRight(p.flag("layout.headersRight"));
+  fArr->showMap(p.flag("layout.map"));
+  fArr->mapPanel()->setPanelHeight((float)p.number("layout.mapHeight"));
+  const std::vector<std::string> order = frame::layoutOrder(p.text("layout.order"));
+  if (order == fLayout) return;
+  fLayout = order;
+  bool above = true;
+  for (auto& k : order) {
+    if (k == "arr") { above = false; continue; }
+    ui::View* v = k == "fx" ? (ui::View*)fDevices : k == "tr" ? fArr->transportRow() : (ui::View*)fArr->mapPanel();
+    ui::View* to = above ? fArr->topSlot() : fArrBottom;
+    if (std::unique_ptr<ui::View> own = v->parent()->takeChild(v)) to->addChild(std::move(own));
+    if (k == "map") fArr->mapPanel()->setAtTop(above);
+  }
+  fUi.invalidateAll();
+}
+
 void AppCore::wireSettings() {
   auto& p = fFrame->prefs;
+  p.define("layout.mapHeight", frame::Json(110.0));  // set by dragging the Map's edge
+  applyLayout();
+  fArr->onMapShown = [this](bool on) { fFrame->prefs.set("layout.map", frame::Json(on)); };
+  fArr->mapPanel()->onHeight = [this](float h) { fFrame->prefs.set("layout.mapHeight", frame::Json((double)h)); };
+  p.observe([this](const std::string& id) { if (id.rfind("layout.", 0) == 0) applyLayout(); });
   ui::MixerPanel* mx = fArr->mixer();
 
   // ---- Mixer: the rows and the Mixer's own ⚙ menu are two views of the same options

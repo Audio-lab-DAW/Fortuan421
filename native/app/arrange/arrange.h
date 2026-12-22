@@ -106,6 +106,14 @@ class ArrangeScreen : public View, public ClipsHost {
   View* bottom() const { return fBottom; }
   ArrMapPanel* mapPanel() const { return fMap; }
   void toggleMap();
+  void showMap(bool on);
+  std::function<void(bool)> onMapShown;  // shown or hidden by hand (AppCore remembers it)
+  // Settings > Layout: the rows of the window. topSlot() lies between the tab bar and the tracks; AppCore puts the
+  // devices dock, the transport bar and the Map there or into bottom(), in the chosen order
+  View* topSlot() const { return fTopSlot; }
+  View* transportRow() const { return fTransportRow; }
+  void setHeadersRight(bool on);
+  bool headersRight() const { return fHdrRight; }
   CpuMeter* cpuMeter() const { return fCpu; }
   void frameStateChanged();  // on/off looks of the bars follow (commands' checked states, loop, tool, follow)
   std::function<void(const std::string&)> runCmd;        // set by AppCore: runs a command of the app's registry
@@ -389,6 +397,9 @@ class ArrangeScreen : public View, public ClipsHost {
   // task WLP: the frame bars (frame_bars.cpp)
   void buildTopBar();
   void buildBottom();
+  void buildTopSlot();
+  bool fHdrRight = false;
+  View *fTopSlot = nullptr, *fTransportRow = nullptr;
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
   ArrMapPanel* fMap = nullptr;

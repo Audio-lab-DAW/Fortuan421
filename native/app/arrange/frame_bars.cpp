@@ -740,6 +740,7 @@ void ArrangeScreen::buildBottom() {
   h->padding(0, 0);
   // the transport bar
   View* outer = h->add<View>();
+  fTransportRow = outer;
   outer->height(47);
   outer->padding(4, 10);
   View* bar = outer->add<BottomBar>();
@@ -926,11 +927,28 @@ void ArrangeScreen::buildBottom() {
   fBottomOwn = std::move(holder);
 }
 
+void ArrangeScreen::buildTopSlot() { fTopSlot = add<BottomHolder>(); }
+
 void ArrangeScreen::toggleMap() {
   if (!fMap) return;
-  fMap->setHidden(!fMap->hidden());
-  if (fBottom) fBottom->relayout();
+  showMap(fMap->hidden());
+  if (onMapShown) onMapShown(!fMap->hidden());
+}
+
+void ArrangeScreen::showMap(bool on) {
+  if (!fMap || on == !fMap->hidden()) return;
+  fMap->setHidden(!on);
+  if (View* p = fMap->parent()) p->relayout();
   frameStateChanged();
+}
+
+void ArrangeScreen::setHeadersRight(bool on) {
+  if (on == fHdrRight) return;
+  fHdrRight = on;
+  View* body = fLeftV->parent();
+  YGNodeStyleSetFlexDirection(body->node(), on ? YGFlexDirectionRowReverse : YGFlexDirectionRow);
+  body->relayout();
+  body->invalidate();
 }
 
 void ArrangeScreen::frameStateChanged() {
@@ -1188,9 +1206,25 @@ void ArrMapPanel::paint(SkCanvas* c, const Ctx& x) {
 
 void ArrMapPanel::paintOver(SkCanvas* c, const Ctx& x) {}
 
+void ArrMapPanel::setAtTop(bool on) {
+  if (on == fAtTop) return;
+  fAtTop = on;
+  YGNodeStyleSetPadding(node(), YGEdgeTop, on ? 0 : 3);
+  YGNodeStyleSetPadding(node(), YGEdgeBottom, on ? 3 : 0);
+  relayout();
+}
+
+void ArrMapPanel::setPanelHeight(float h) {
+  h = std::clamp(h, 60.f, 320.f);
+  if (h == panelHeight) return;
+  panelHeight = h;
+  height(h);
+}
+
 bool ArrMapPanel::pointer(const PointerEvent& e, SkPoint p) {
-  if (e.kind == PointerEvent::Down && e.clicks == 2 && p.y() < 4) { panelHeight = 110; height(panelHeight); relayout(); return true; }
-  if (e.kind == PointerEvent::Down && p.y() < 4) {
+  const bool grip = fAtTop ? p.y() > bounds().height() - 4 : p.y() < 4;  // the edge towards the tracks
+  if (e.kind == PointerEvent::Down && e.clicks == 2 && grip) { setPanelHeight(110); if (onHeight) onHeight(panelHeight); return true; }
+  if (e.kind == PointerEvent::Down && grip) {
     fResize = true;
     fY0 = winRect().top() + p.y();
     fH0 = panelHeight;
@@ -1198,12 +1232,10 @@ bool ArrMapPanel::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Move && fResize) {
     const float wy = winRect().top() + p.y();
-    panelHeight = std::clamp(fH0 - (wy - fY0), 70.f, 320.f);
-    height(panelHeight);
-    relayout();
+    setPanelHeight(fH0 - (fAtTop ? fY0 - wy : wy - fY0));
     return true;
   }
-  if (e.kind == PointerEvent::Up && fResize) { fResize = false; return true; }
+  if (e.kind == PointerEvent::Up && fResize) { fResize = false; if (onHeight) onHeight(panelHeight); return true; }
   return false;
 }
 

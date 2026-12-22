@@ -52,6 +52,7 @@ class View {
   }
   View* addChild(std::unique_ptr<View> v);
   void removeChild(View* v);
+  std::unique_ptr<View> takeChild(View* v);  // out of this view but alive, to be added somewhere else
   void clearChildren();
   View* parent() const { return fParent; }
   const std::vector<std::unique_ptr<View>>& children() const { return fKids; }
