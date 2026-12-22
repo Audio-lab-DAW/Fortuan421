@@ -103,6 +103,7 @@ void load(DeviceState& s) {
   const Value p = at(s, selected(s));
   for (size_t i = 0; i < std::size(kNums); ++i) s.v[std::string("pad:") + kNums[i]] = p.get(kNums[i]).isNum() ? p.get(kNums[i]).num() : kDefs[i];
   s.s["pad:type"] = std::string(p.get("type").str());
+  s.s["pad:chk"] = p.get("chk").isStr() ? std::string(p.get("chk").str()) : "auto";
   s.s["pad:kp"] = p.get("kp").isStr() ? std::string(p.get("kp").str()) : "house";
 }
 
@@ -114,6 +115,8 @@ void store(DeviceState& s) {
     if (auto it = s.v.find(std::string("pad:") + k); it != s.v.end() && !(p.get(k).isNum() && p.get(k).num() == it->second)) p = set(p, k, Value::num(it->second));
   if (auto it = s.s.find("pad:type"); it != s.s.end() && p.get("type").str() != it->second) p = set(p, "type", Value::str(it->second));
   if (auto it = s.s.find("pad:kp"); it != s.s.end() && p.get("type").str() == "kick" && p.get("kp").str() != it->second) p = set(p, "kp", Value::str(it->second));
+  if (auto it = s.s.find("pad:chk"); it != s.s.end() && (p.get("chk").isStr() ? p.get("chk").str() : "auto") != it->second)
+    p = it->second == "auto" ? fm::objWithout(p, fm::key("chk")) : set(p, "chk", Value::str(it->second));
   if (!p.sameNode(was)) put(s, pad, p);
 }
 

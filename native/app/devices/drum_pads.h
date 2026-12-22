@@ -1,6 +1,7 @@
 // Fortuan Native: the Drum kit's 16 pads (the old app's kitDev): what the song keeps per pad, the picture with the pads to click,
 // and the pad whose sound the dials show. The song: inst.pads[16] {type, name, tune, dec, tone, lvl, pan, mute, kp (the kick's
-// preset), k (a Kick designer's settings), buf / s / e (a slice of a recording)}, inst.psel = the pad selected last.
+// preset), k (a Kick designer's settings), buf / s / e (a slice of a recording), chk (choke: none = only hats stop the open hat,
+// "off", "1".."4" = a group whose pads stop each other)}, inst.psel = the pad selected last.
 // In DeviceState the selected pad's settings are the values "pad:tune"... and the texts "pad:type", "pad:kp".
 #pragma once
 #include <string>

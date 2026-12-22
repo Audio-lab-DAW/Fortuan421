@@ -228,6 +228,7 @@ class MixerPanel : public View {
   MixerOpts opts;
   std::function<void(const MixerOpts&)> onOpts;  // AppCore keeps them in the settings
   std::function<void(const std::string&)> runCmd;  // AppCore: runs a registry command (the Master's Fit to headroom)
+  std::function<std::vector<ui::MenuItem>(int track, const std::string& fxId)> modeItems;  // AppCore: a merged device's modes
   std::function<void(int track, const std::string& fxId)> goDevice;  // AppCore: shows a track's devices, at one of them
   // the Master's checks (AppCore: they change what is heard, never the song or the export)
   std::function<bool(MixerStrip::Part)> checkOn;
@@ -273,6 +274,7 @@ class MixerPanel : public View {
   void cableMove(int fromTrack, SkPoint win);
   void cableEnd(int fromTrack, SkPoint win, bool send);
   MixerStrip* stripAt(SkPoint win) const;
+  int trackUnder(SkPoint win) const;  // the same as a track: -1 = the Master, -2 = no strip there
   // an effect dragged by its row: a line shows where it lands; Alt or Shift = a copy
   void fxDragMove(int fromTrack, int slot, SkPoint win, bool copy);
   void fxDragEnd(int fromTrack, int slot, SkPoint win, bool copy);

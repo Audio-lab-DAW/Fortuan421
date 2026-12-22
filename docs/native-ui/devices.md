@@ -73,6 +73,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   state keys `pad:tune` ..., written into `inst.pads[psel]`, sent live as `p3.tune`. They have no lanes or modulators.
 - A pad of type `kd` has its own Kick designer: the dock shows it beside the kit as device id `kd` (`DeviceState::pad`), kept in
   `pads[i].k`, sent live as `p3.k.start`. Its bin turns the pad back into a plain kick, its power button is the pad's mute.
+- Choke per pad (`pads[i].chk`, `DrumKit::chokeGroup`): none = only hats stop the open hat, as always; "off" = never; "1".."4" = a
+  group whose pads stop each other in 6 ms. A new choice reloads the scene, like Sound does. Kicks still replace each other.
 - A `smp` pad (Slice to drum pads) plays the song's own audio: `Song::sceneFrom` adds the file (`pads[i].file`; samplers: `sfile`).
 
 ## The microphone for instruments (`devices/voice.h`, `files/voice_in.*`)
@@ -93,6 +95,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 ## Browser drawer (`browser.h`)
 - Instruments | Effects (Samples and Chord sets are their own drawers, task BTS). Search, groups in colour, cards = the device's
   own picture as thumbnail; click selects, double-click / Add / Enter in search = live add (`onAdd`); Cards = full window (`onCards`).
+- Favourites (the star at a device's right end, or a right-click) and Recent (the last 12 added of each kind) are two buttons beside
+  the search that narrow the same overview. Kept in the prefs `devices.favourites` and `devices.recent` (`fx:duck inst:saw`).
 
 ## Devices dock (`dock.h`, `song_link.h`)
 - One track's chain read from the song value: `t.inst` (`preset` = type, flat params) and `t.fx` (`{id,type,on,p}`, Pro EQ
@@ -100,6 +104,29 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - A dial: live `params` entry to the engine (`{"n":track,"k":"fx","i":scene index,"p":{..}}`, the scene index skips switched-off
   slots; instruments `"k":"inst"`) and a song write without a new scene. Power, presets, choices, add, remove: song write + new scene.
 - Structural changes rebuild the chain on the next frame (`later()`), never inside the click that asked.
+
+## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
+Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,
+Saturate), Echo (Clean, Tape), Reverb (Room, Hall, Plate), Step FX (Steps, Tape Stop), Meter (all, Spectrum, Loudness), Analog
+(its nine sounds) and Drum designer (Kick, Snare, Clap, Hat, Tom) have a mode switch in the lower right corner of their card.
+- The song keeps the type every mode always had, so an old song has the same devices, names and sound. The browser keeps every old
+  name in its place; the search finds them by the family's name too. No type is ever changed without a click on the switch.
+- `inMode()` makes the device's value in another mode: id, place, on / off, level and side input stay, knobs both modes have keep
+  their real value (`knobMoves()`: the same key, or a pair of `kSame`). Coming back to a mode brings its other settings back.
+  Instruments start as the new sound does.
+- `Song::swapDevice()` is the one undo step: lanes, clip envelopes, modulator and macro links of a knob with a counterpart move to
+  it, their values converted when the ranges differ. A lane without a counterpart stays in the song and works again after switching back.
+- The modes are also in the right-click menu of a device and of a Mixer slot (Mode).
+- Not carried: a MIDI-learned control of a knob that has another key in the new mode (it works again after switching back).
+- Drive and Saturate sound different at the same drive (Saturate always splits into three bands), so neither replaces the other.
+- A new mode: add it to `families()`; `fortuan_native_family_test` checks every way between the modes and that the switch covers nothing.
+
+## Dragging a device (`drag.h`, 22 Dec 2026)
+An effect is dragged by its rail (the sideways name): along the chain (a line shows where it lands), onto another track's header or
+row, the Master row, or a Mixer strip (it lights up; the device goes to the end there). Alt or Shift makes a copy, as in the Mixer.
+`DevicesDock::dragDevice()` finds the place, `Song::moveFxTo()` does it in one undo step. Instruments are not dragged; plug-in cards and
+pinned devices keep their place in the count but have no handle of their own. As with a drag in the Mixer, lanes stay behind when a
+device goes to another track.
 
 ## Modulators tab (`mods.h`)
 - The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab

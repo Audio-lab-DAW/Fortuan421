@@ -1,3 +1,7 @@
+v1.819 Every pad of the Drum kit has a Choke setting: pads in the same group stop each other, like a closed and an open hat.
+v1.819 Favourites and Recent in the device browser: click the star at a device's right end, then the button beside the search. The knobs of Venom that had the same name are told apart now.
+v1.819 Drag an effect by its name at the left edge to move it along the chain, or onto another track or a Mixer strip. Hold Alt or Shift to make a copy.
+v1.819 Devices that do nearly the same job are one device with a switch in the lower right corner: Duck, Shaper, Filter, Saturate, Echo, Reverb, Step FX, Meter, Analog and Drum designer. The settings, automation and modulators both have go along. Every old name is still in the browser and old songs sound the same.
 v1.818 An empty song, clip launcher, note editor or device chain tells you in one line what to do first.
 v1.818 A new button left of Grid lights up when automation is off somewhere, for example after you moved a knob by hand. One press brings it all back.
 v1.818 Settings, Look has Night (darker and warmer, always or between two hours), OLED care (dims what never moves, and the whole picture after ten idle minutes, never while the song plays or records) and Focus (only the arrangement, the transport and the Map). All are off until you turn them on.
