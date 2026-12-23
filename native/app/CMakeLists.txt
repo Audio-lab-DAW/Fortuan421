@@ -100,11 +100,11 @@ endif()
 
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/song_keep.cpp core/plug_keep.cpp core/ara_keep.cpp core/song_tabs.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
+  core/app_core.cpp core/menu_bar.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/song_keep.cpp core/plug_keep.cpp core/ara_keep.cpp core/song_tabs.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/sound_page.cpp
   core/preset_sounds.cpp
   core/device_profiles.cpp
-  core/ui/view.cpp core/ui/widgets.cpp core/ui/menu_icons.cpp core/ui/theme.cpp
+  core/ui/view.cpp core/ui/widgets.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/theme.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/settings_backup.cpp frame/settings_tools.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/axolotl.cpp frame/about.cpp frame/relaunch.cpp
@@ -126,9 +126,10 @@ add_library(fn_core STATIC
   arrange/bar_buttons.cpp arrange/bar_extras.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
-  devices/catalog.cpp devices/pictures.cpp devices/panel.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp
+  devices/catalog.cpp devices/pictures.cpp devices/emblems.cpp devices/panel.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp
   song/devices_edit.cpp song/double_clip.cpp song/knobs.cpp song/plugs.cpp devices/song_link.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp  # task W2-A
+  devices/design.cpp devices/fx_pics.cpp devices/choice_strip.cpp  # the redesigned devices
   devices/inst_pics.cpp devices/inst_pics2.cpp devices/drum_pads.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/inst_sound_wt.cpp devices/inst_sound_ball.cpp
   devices/inst_pics3.cpp devices/inst_pics4.cpp devices/inst_pics5.cpp devices/inst_pics6.cpp devices/mouth_kit.cpp devices/inst_sound_emit.cpp devices/inst_sound_grain.cpp devices/inst_sound_field.cpp devices/inst_sound_topo.cpp
   devices/grid_patch.cpp devices/grid_view.cpp
@@ -322,6 +323,8 @@ target_sources(fn_core PRIVATE workshop/workshop.cpp)  # task NGP5: Workshop
 if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
   target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
+  add_executable(fortuan_native_wintab_test tests/wintab_test.cpp)  # task WCN: the window tab on every window
+  target_link_libraries(fortuan_native_wintab_test PRIVATE fn_core)
   # task IAU: an update from the zip to the swapped files, with real processes (it links little: no Skia needed at run time)
   add_executable(fortuan_native_update_test tests/update_test.cpp)
   target_link_libraries(fortuan_native_update_test PRIVATE fn_core)
@@ -541,6 +544,7 @@ endforeach()
 enable_testing()
 if(NOT EMSCRIPTEN)
   add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
+  add_test(NAME wintab COMMAND fortuan_native_wintab_test --out ${CMAKE_BINARY_DIR}/wintab-out)
   add_test(NAME layout COMMAND fortuan_native_layout_test --out ${CMAKE_BINARY_DIR}/layout-out)
   add_test(NAME arrange COMMAND fortuan_native_arrange_test --out ${CMAKE_BINARY_DIR}/arrange-out)
   add_test(NAME clips COMMAND fortuan_native_clips_test --out ${CMAKE_BINARY_DIR}/clips-out)

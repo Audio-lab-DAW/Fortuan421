@@ -1,4 +1,5 @@
 // Fortuan Native (task WLP stream 5): the warp view's round bar under the clip (see warp_bar.h).
+#include "core/ui/win_tab.h"
 #include "arrange/warp_bar.h"
 
 #include <algorithm>
@@ -128,7 +129,7 @@ void WarpBar::sync() {
   }
   if (set) fS->warpPicks.clear();
   if (set || id.empty()) fS->wzFollow(id);  // task WLP5c: the clip in view, its loop, and the view back on leave (the page's wzEnter/wzLeave)
-  if (id.empty()) { if (!hidden()) setHidden(true); return; }
+  if (id.empty()) { if (!hidden()) setHidden(true); if (fPill && !fPill->hidden()) fPill->setHidden(true); return; }
   S->findClip(id, a, b);
   const song::Clip& c = S->tracks[a].clips[b];
   fMode->setEnabled(c.warpOn);
@@ -141,6 +142,7 @@ void WarpBar::sync() {
   }
   fit();
   if (hidden()) setHidden(false);
+  if (fPill && fPill->hidden()) fPill->setHidden(false);
   fS->timeline()->invalidate();
   place();
   if (fS->onInClip) fS->onInClip();
@@ -263,6 +265,22 @@ void WarpBar::place() {
   YGNodeStyleSetPosition(node(), YGEdgeTop, T - ar.top());
   width(W);
   relayout();
+  if (fPill) {  // over the clip's top right corner; inside it when there is no room above
+    const float w = fPill->fullWidth(), R = std::clamp(x1, tl.left() + w + 6, tl.right()) - 2;
+    float pt = y0 - WinTab::kH - 2;
+    if (pt < tl.top() + 2) pt = y0 + 2;
+    YGNodeStyleSetPosition(fPill->node(), YGEdgeLeft, R - w - ar.left());
+    YGNodeStyleSetPosition(fPill->node(), YGEdgeTop, pt - ar.top());
+    fPill->width(w);
+    fPill->relayout();
+  }
+}
+
+void WarpBar::setPill(WinTab* p) {
+  fPill = p;
+  p->plain();
+  p->shut->tip = "Leave the warp view (W)";
+  p->setHidden(true);
 }
 
 // ---- commands

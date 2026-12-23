@@ -13,6 +13,7 @@
 
 #include "core/app_core.h"
 #include "mixer/cables.h"
+#include "core/ui/win_tab.h"
 #include "mixer/mixer.h"
 #include "mixer/mixer_look.h"
 #include "include/core/SkBitmap.h"
@@ -50,6 +51,7 @@ struct TestHost : Host {
 
 int main(int argc, char** argv) {
   std::string out = "arrange-out", songPath = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
+  ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
@@ -135,7 +137,7 @@ int main(int argc, char** argv) {
   shot("mixer-open");
   {  // task MFL: the Mixer floats: its tab moves it, its right edge sizes it, clicks beside it reach the arrangement
     SkRect w0 = M->winRect(), tab = M->tabRect().makeOffset(w0.left(), w0.top());
-    check(!tab.isEmpty() && tab.right() <= w0.right() + 0.5f && tab.top() <= w0.top() + 0.5f, "the Mixer has its tab at the top right");
+    check(!tab.isEmpty() && tab.right() <= w0.right() + 0.5f && tab.top() <= w0.top() + 0.5f, "the Mixer has its pills above its upper edge");
     drag(tab.left() + 6, tab.centerY(), tab.left() + 6 + 40, tab.centerY() + 60, 8);
     SkRect w1 = M->winRect();
     check(std::fabs(w1.left() - w0.left() - 40) < 1.5f && std::fabs(w1.top() - w0.top() - 60) < 1.5f,
@@ -151,7 +153,7 @@ int main(int argc, char** argv) {
     }
     // the tab stands on the window, so it covers no group name; beside it the arrangement gets the mouse
     check(M->stripsArea()->winRect().top() >= M->winRect().top() + M->tabRect().bottom() - 0.5f, "the tab covers nothing of the channels");
-    check(!M->hitSelf({M->tabRect().left() - 20, 5}) && M->hitSelf({M->tabRect().left() + 4, 5}) && M->hitSelf({20, 60}), "beside the tab the clicks go to the arrangement");
+    check(!M->hitSelf({M->bounds().centerX(), 5}) && M->hitSelf({20, 60}), "between its pills the clicks go to the arrangement");
     check(M->winRect().width() < W - 100, "the arrangement shows beside the floating Mixer");
     SkRect t1 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
     drag(t1.left() + 6, t1.centerY(), -2000, -2000, 6);
@@ -159,7 +161,8 @@ int main(int argc, char** argv) {
     shot("mixer-floating");
     // back where it was, full width (the rest of the test measures the open Mixer)
     SkRect t2 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
-    drag(t2.left() + 6, t2.centerY(), t2.left() + 6 + (w0.left() - M->winRect().left()), t2.centerY() + (w0.top() - M->winRect().top()), 6);
+    // by the right end of its buttons pill: the name pill at the left end may be off the screen now
+    drag(t2.right() - 3, t2.top() + 9, t2.right() - 3 + (w0.left() - M->winRect().left()), t2.top() + 9 + (w0.top() - M->winRect().top()), 6);
     M->setPanelWidth(w0.width());
     settle(0.2);
     check(std::fabs(M->winRect().left() - w0.left()) < 1.5f && std::fabs(M->winRect().width() - w0.width()) < 1.5f, "dragged back");

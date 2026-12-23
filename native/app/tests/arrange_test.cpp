@@ -11,6 +11,7 @@
 #include <fstream>
 #include <string>
 
+#include "core/ui/win_tab.h"
 #include "core/app_core.h"
 #include "json.h"
 #include "arrange/shapes_window.h"
@@ -452,8 +453,60 @@ int main(int argc, char** argv) {
     app.pinch({w.x, w.y, 1.3f});
     settle(0.4);
     check(A->view().ppb > 14 && std::fabs(A->trackScale() - A->view().ppb / 12) < 0.01, "a pinch zooms the same way");
+    // the keys: only wider, only taller, and with Shift or Alt in a pinch
+    auto held = [&](uint32_t mods, float dy, float dx = 0) { w.mods = mods; w.dy = dy; w.dx = dx; app.scroll(w); settle(0.4); w.mods = kCtrl; w.dx = 0; };
+    struct Look { double p; float s, l; };
+    auto look = [&] { return Look{A->view().ppb, A->trackScale(), A->view().laneH}; };
+    auto near3 = [](double a, double b) { return std::fabs(a / b - 1) < 0.002; };
+    auto onlyWider = [&](Look a, Look b) { return b.p > a.p * 1.2 && b.s == a.s && b.l == a.l; };
+    auto onlyTaller = [&](Look a, Look b) { return b.p == a.p && b.s > a.s * 1.2 && near3(b.s / a.s, b.l / a.l); };
+    Look a = look();
+    const double b2 = beat();
+    held(kCtrl | kShift, 48);
+    check(onlyWider(a, look()) && std::fabs(beat() - b2) < 0.01, "Ctrl + Shift + wheel: only wider, around the pointer");
+    shot("zoom-key-wider");
+    held(kCtrl | kShift, 0, -48);
+    check(near3(look().p, a.p) && look().s == a.s, "and thinner again, also when the Mac turns the wheel sideways");
+    held(kCmd | kShift, 48); held(kCmd | kShift, -48);
+    check(near3(look().p, a.p) && look().s == a.s, "Cmd + Shift does the same");
+    a = look();
+    const float r2 = place();
+    held(kAlt, 48);
+    check(onlyTaller(a, look()) && std::fabs(place() - r2) < 0.02, "Alt + wheel: only taller, the lanes too, around the pointer");
+    shot("zoom-key-taller");
+    held(kAlt, -48);
+    check(near3(look().s, a.s) && near3(look().l, a.l), "and lower again");
+    for (int i = 0; i < 8; ++i) held(kAlt, -60);
+    check(std::fabs(A->trackScale() - A->minTrackScale()) < 1e-4 && A->view().ppb == a.p, "Alt stops at the lowest tracks");
+    held(kAlt, 48);
+    check(A->trackScale() > A->minTrackScale() * 1.3, "and turning back works at once");
+    A->setTrackScale(a.s); A->view().laneH = a.l; A->rowsChanged();
+    a = look();
+    app.pinch({w.x, w.y, 1.3f, Phase::None, kShift}); settle(0.4);
+    check(onlyWider(a, look()), "Shift + pinch: only wider");
+    a = look();
+    app.pinch({w.x, w.y, 1.3f, Phase::None, kAlt}); settle(0.4);
+    check(onlyTaller(a, look()), "Alt + pinch: only taller");
+    a = look();
+    held(kCtrl | kAlt, 30);
+    check(onlyTaller(a, look()), "Ctrl + Alt too (a pinch on a Windows touchpad)");
+    {  // over the ruler and the Map the same keys
+      const float wx = w.x, wy = w.y;
+      const SkRect ru = A->ruler()->winRect(), mp = A->overview()->winRect();
+      for (auto [q, name] : {std::pair{SkPoint{ru.left() + 300, ru.centerY()}, "ruler"}, {SkPoint{mp.centerX(), mp.centerY()}, "Map"}}) {
+        w.x = q.x(); w.y = q.y();
+        a = look(); held(kCtrl | kShift, 30);
+        check(onlyWider(a, look()), std::string("only wider over the ") + name);
+        a = look(); held(kAlt, 30);
+        check(onlyTaller(a, look()), std::string("only taller over the ") + name);
+      }
+      w.x = wx; w.y = wy;
+    }
     // the other choice: wider only
     P.set("arrange.zoomStyle", frame::Json("wide"));
+    a = look();
+    held(kCtrl | kShift, -48);
+    check(look().p < a.p * 0.8 && near3(look().p / a.p, look().s / a.s) && near3(look().p / a.p, look().l / a.l), "Zoom style, Wider only: the same keys zoom like a picture");
     const float s1 = A->trackScale(), l1 = A->view().laneH, y1 = A->view().y0;
     const double p1 = A->view().ppb;
     turn(48);
@@ -2549,6 +2602,70 @@ int main(int argc, char** argv) {
     settle(0.3);
     shot("map-wave-menu");
     app.ui().closeLayersAbove(nullptr);
+    {  // the rows of switches are away until the pointer is near them
+      settle(0.5);
+      auto to = [&](PointerEvent::Kind k, SkPoint p) { const float z = app.ui().zoom(); app.pointer({k, p.x() * z, p.y() * z, 0, 1, 0}); };
+      auto& rows = map->chipRows();
+      auto seen = [&](bool a, bool b, bool c) { return rows.size() == 3 && rows[0]->alpha == (float)a && rows[1]->alpha == (float)b && rows[2]->alpha == (float)c; };
+      const SkRect mr = map->winRect();
+      const SkPoint away{r.centerX(), r.bottom() - 8}, tracks{r.centerX(), mr.top() - 200};
+      to(PointerEvent::Move, tracks);
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: away while the pointer is elsewhere");
+      shot("map-switches-away");
+      settle(6);  // the spectrum has fallen to its bottom edge
+      int n = 0;
+      for (int i = 0; i < 30; ++i) n += frame();
+      check(n == 0, "Map switches: away, nothing is drawn (" + std::to_string(n) + ")");
+      to(PointerEvent::Move, away);
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: the lower part of the Map does not bring them up");
+      const SkRect heat = rows[2]->children()[0]->winRect();
+      to(PointerEvent::Move, {heat.centerX() + 20, heat.bottom() + 15});
+      settle(0.5);
+      check(seen(0, 0, 1), "Map switches: near the wave's row, that row comes up");
+      shot("map-switches-near");
+      const bool h0 = w->heat;
+      to(PointerEvent::Move, heat.center());
+      to(PointerEvent::Down, heat.center());
+      to(PointerEvent::Up, heat.center());
+      settle(0.3);
+      check(w->heat != h0, "Map switches: a click works as before");
+      to(PointerEvent::Move, away);
+      settle(0.5);
+      check(seen(0, 0, 0) && w->heat != h0, "Map switches: they go again and keep what is set");
+      w->heat = h0;
+      const SkRect g = rows[0]->winRect(), sg = rows[1]->winRect();
+      to(PointerEvent::Move, {g.left() + 4, g.centerY()});
+      settle(0.5);
+      check(seen(1, 0, 0), "Map switches: the stereo picture's own row");
+      to(PointerEvent::Move, sg.center());
+      settle(0.5);
+      check(seen(0, 1, 0), "Map switches: the spectrum's own row");
+      const SkRect dd = rows[2]->children().back()->winRect();  // the waveform style
+      to(PointerEvent::Move, dd.center());
+      to(PointerEvent::Down, dd.center());
+      to(PointerEvent::Up, dd.center());
+      settle(0.4);
+      to(PointerEvent::Move, tracks);
+      settle(0.5);
+      check(seen(0, 0, 1), "Map switches: an open drop-down keeps its row");
+      app.ui().closeLayersAbove(nullptr);
+      to(PointerEvent::Move, {tracks.x() + 1, tracks.y()});
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: with the drop-down closed they go");
+      to(PointerEvent::Move, away);
+      to(PointerEvent::Down, away);  // drags the wave; the song stays as it is
+      to(PointerEvent::Move, heat.center());
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: dragging something past them does not bring them up");
+      to(PointerEvent::Up, heat.center());
+      to(PointerEvent::Leave, heat.center());
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: the pointer leaves the window, they go");
+      A->locate(4);  // the wave comes back after the drag
+      settle(1);
+    }
     // every place and style draws; the choices are kept
     for (int pl = 0; pl < 4; ++pl) {
       w->place = (ui::MapWave::Place)pl;
@@ -2819,10 +2936,13 @@ int main(int argc, char** argv) {
   }
   {  // beside its tab the Mixer starts lower: the playhead goes on down to the window itself, also at its round corners
     auto* M = A->mixer();
+    const bool out = ui::WinTab::alwaysOut;
+    ui::WinTab::alwaysOut = true;  // its pills are out: the line stops at them
     if (M->hidden()) A->toggleMixer();
     settle(0.6);
     M->moveTo(A->timeline()->winRect().left() + 60, 100);
-    settle(0.3);
+    app.pointer({PointerEvent::Move, 5, 5});  // any move brings the pills out
+    settle(0.5);
     const SkRect m = M->winRect();
     const float t0 = A->timeline()->winRect().left(), body = m.top() + 24, tab = m.left() + M->tabRect().left();
     auto lineAt = [&](float want, float edge, bool corner, const char* what) {
@@ -2841,7 +2961,8 @@ int main(int argc, char** argv) {
     lineAt((m.left() + tab) / 2, body, false, "beside its tab");
     shot("mixer-playhead");
     lineAt(m.left() + 2, body, true, "at its round corner");
-    lineAt(tab + 3, m.top(), true, "at its tab");
+    lineAt(tab + 6, m.top(), true, "at its pill");  // left of its name
+    ui::WinTab::alwaysOut = out;
     A->toggleMixer();
     settle(0.2);
   }

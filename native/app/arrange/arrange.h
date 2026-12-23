@@ -470,10 +470,16 @@ class ArrangeScreen : public View, public ClipsHost {
   void scrollBy(double beats, float dy);
   void zoomAt(double factor, float xInTimeline);  // time alone
   // Settings > Arrange > Zoom style: like a picture (time, tracks and lanes together) or wider only, around that point
-  void zoomView(double factor, float xInTimeline, float yInTimeline);
+  void zoomView(double factor, float xInTimeline, float yInTimeline) { zoomView(factor, xInTimeline, yInTimeline, wheel.picture); }
+  void zoomView(double factor, float xInTimeline, float yInTimeline, bool tall);
+  void tallerAt(double factor, float yContent);  // tracks and lanes alone, the time stays; that place stays where it is
   // Settings > Arrange > Zoom and scroll. The keys are modifier sets (kCtrl also means Cmd); 0 = no key does it
-  struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift; double speed = 1; bool invert = false, pinch = true, atPlayhead = false, picture = true; };
+  struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift, other = kCtrl | kShift; double speed = 1; bool invert = false, pinch = true, atPlayhead = false, picture = true; };
   WheelKeys wheel;
+  // what the held keys make of a wheel turn or a pinch: the chosen style, the other style, the height alone, or no zoom
+  enum class ZoomBy : uint8_t { None, Style, Other, Height };
+  ZoomBy zoomBy(const ScrollEvent& e) const;
+  bool zoomTall(ZoomBy z) const { return wheel.picture != (z == ZoomBy::Other); }  // do the tracks grow with the time?
   bool crosses = false;                 // the ` key is held: bar and track numbers at every crossing
   double wheelZoom(float dy) const;     // the zoom factor of one wheel step
   void setTrackScale(float k);          // all tracks taller or lower (1 = the usual height)
@@ -851,6 +857,8 @@ class ArrangeScreen : public View, public ClipsHost {
   ViewState fFitBack;
   struct Tall { float shown = 0; double raw = 0; } fTallRow, fTallLane;  // picture zoom: the heights without their limits
   double fTallPpb = 0;
+  void tallFrom(double ppb);             // a height that was changed another way since starts from what is on the screen
+  void growRows(double factor, float yContent, float yInView);
   std::vector<song::Meter> fMeters;
   song::Meter fMasterNow;
   bool fSelMaster = false;
@@ -1118,7 +1126,8 @@ class ArrTimeline : public View {
   void stopGlide() { fVel = {0, 0}; fWheel = {}; }
   // the wheel eases out (40 ms) instead of jumping a notch at a time; points, or the log of a zoom factor
   void wheelPan(float dx, float dy, bool precise);
-  void wheelZoomBy(double f, float x, float y);
+  void wheelZoomBy(double f, float x, float y) { wheelZoomBy(f, x, y, fS->wheel.picture); }
+  void wheelZoomBy(double f, float x, float y, bool tall);
   bool wheelZooms() const { return fWheel.zoom != 0 || fWheel.tall != 0; }
   void wheelHeightBy(double f, float y);
   bool holding() const { return fG == G::Hand || fG == G::Pan || fVel.x() != 0 || fVel.y() != 0; }
@@ -1223,9 +1232,9 @@ class ArrTimeline : public View {
   struct Wheel { double x = 0, y = 0, zoom = 0, tall = 0; bool on() const { return x != 0 || y != 0 || zoom != 0 || tall != 0; } } fWheel;
   double fWheelT = 0;
   float fWheelX = 0, fWheelY = 0, fWheelZy = 0;
+  bool fWheelTall = true;  // the tracks grow with the time in the zoom that glides
   bool wheelStep(double now);
   void wheelStart();
-  void tallerAt(double f, float y);
   int fGhost = -1;  // a clip held where it has no track: the row a new track goes to when it is let go
   int ghostRow(SkPoint p) const;
   void drawGhost(SkCanvas* c, const Ctx& x);
@@ -1452,6 +1461,7 @@ class ArrOverview : public View {
   SkPoint fP0{0, 0};
   float fMapY0 = 0, fBotY = 0;
   double fZoomLeft = 0, fZoomBeat = 0, fZoomT = 0;
+  bool fZoomTall = true;
  public:
   bool gliding() const { return fZoomLeft != 0; }
  private:

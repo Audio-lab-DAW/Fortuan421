@@ -32,6 +32,8 @@ namespace fn::ui {
 
 class Window;
 class Label;
+class WinTab;
+constexpr float kWindowCorner = 13;  // every window's corner radius: the pill's curve seen from its inset (win_tab.h)
 struct Materials;
 
 struct Ctx {
@@ -116,6 +118,9 @@ class View {
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
   std::string cmd;           // the command this control runs: its tooltip and hint show that command's current key
+  bool question = false;     // a question or a notice with its own answer buttons: it has no pill
+  View* ear = nullptr;       // a child that stands outside the frame and still takes the pointer (a window's pill)
+  float headRoom = 0;        // a window keeps this much of the screen free above itself (its pill)
   float hitPad = 0;          // a small control also takes presses this far outside its frame, where no other control is (points)
   Cursor cursor = Cursor::None;  // the pointer's shape over it
   // Tutorial mode: what is under a point of this view, and the part it is about (the whole view unless changed)
@@ -184,6 +189,7 @@ class View {
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
   virtual bool dragsLayer(SkPoint local) const { return true; }  // false = a press here never moves the window (scroll bars)
+  virtual void pointerAt(SkPoint win) {}         // Window::watchPointer: every move of the pointer, wherever it is
   virtual void behind() {}                       // something changed in a view this one stands for (see stand)
   virtual void hoverChanged() { invalidate(); }
   virtual void keysChanged(SkPoint local, uint32_t mods) {}  // Shift, Cmd or Alt went down or up while the pointer rests on it
@@ -199,6 +205,9 @@ class View {
   virtual void knobSpots(std::vector<KnobSpot>& out) const {}
   virtual std::string describe() const { return {}; }  // for tests and accessibility later
   virtual const class FloatHolder* asFloatHolder() const { return nullptr; }
+  virtual WinTab* asWinTab() { return nullptr; }           // the window tab (core/ui/win_tab.h)
+  virtual float cornerRadius() const { return 8; }
+  virtual void setCornerRadius(float) {}                   // a window's box: every window has the corners of the pill         // of a window's own corners: its tab follows them
   virtual const Label* asLabel() const { return nullptr; }  // the layout check looks at every text (no RTTI in this build)
 
  private:
@@ -312,6 +321,9 @@ class Window {
   void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
   bool hasLayer(const View* v) const;
   View* topLayer() const;
+  void watchPointer(View* v);        // v->pointerAt() on every pointer move until it leaves the window's tree
+  bool menuOpen(const View* over) const;  // a menu or pop-up is open above the layer that holds this view
+  SkPoint pointerPos() const { return fPtr; }
   // Menus belong to the window they were opened from: it stays open under them, and when it closes they close too (their
   // entries point into it). menuOwner() = that window for a menu opened now: the one last pressed, null for the main view.
   View* menuOwner() const;
@@ -333,6 +345,8 @@ class Window {
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
+  void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
+  bool layerMoved(const View* v) const;
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;
@@ -383,12 +397,17 @@ class Window {
     std::unique_ptr<View> v;
     SkPoint at;
     bool modal, closeOutside;
+    SkPoint home{0, 0};  // where it was asked to open
+    bool centred = false;  // a dialog: opens in the middle
     bool menu = false;     // a menu, opened from the layer `from` (null = the main view)
     View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr) const;
-  View* hitIn(View* v, SkPoint p) const;  // p in v's parent content space
+  View* hitIn(View* v, SkPoint p) const;
+  View* hitLayer(View* v, SkPoint p) const;  // hitIn and the layer's ear
+  View* ringLayer(SkPoint p) const;          // the window whose edge is this close: a press there moves it
+  std::vector<View*> fWatch;  // p in v's parent content space
   void layoutAll();
   void layoutLayer(Layer& l);
   Layer* layerOf(const View* v);

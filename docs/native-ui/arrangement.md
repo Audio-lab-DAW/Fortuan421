@@ -454,7 +454,10 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 
 - Ctrl/Cmd + wheel, a trackpad pinch, the wheel over the ruler, dragging the ruler up or down and the wheel over the Map zoom time, tracks and
   automation lanes together around the pointer. Setting `arrange.zoomStyle` (Settings › Arrange › Zoom and scroll › Zoom style): `picture`
-  (default) or `wide` = time alone, the tracks keep their height. Alt + wheel still changes the track height alone.
+  (default) or `wide` = time alone, the tracks keep their height.
+- Keys (`ArrangeScreen::zoomBy` reads them for every place that zooms): Ctrl/Cmd + Shift + wheel is the other style (only wider in `picture`,
+  like a picture in `wide`; setting `arrange.zoomOtherKey`), Alt + wheel is the height of tracks and lanes alone (`arrange.heightKey`,
+  `tallerAt`). In a pinch the key besides Ctrl/Cmd is enough: Shift or Alt. In the note editor in a clip Alt is still its rows alone.
 - One way in: `ArrangeScreen::zoomTo` (`zoomView` for a point in the timeline, `zoomAt` = time alone). When the tracks are at their lowest or
   tallest the time goes on alone, and `fTallRow` / `fTallLane` remember the heights without the limit, so coming back gives the old proportions.
   Zooming out ends where the song overview begins (below).
@@ -469,3 +472,10 @@ everything there; nothing else moves. It goes 120 ms after the pointer has left 
 and puts it back in its place. After Hide the pointer has to leave the edge once. Settings > Layout > "Hidden Map comes up at
 its edge" (`layout.mapHover`) switches this off. Code: `arrange/map_peek.cpp`; `layout.map` stays off while it is only up.
 Every pointer event costs one comparison, and nothing runs while the pointer is elsewhere.
+
+## The Map's switches come up near the pointer (Ilja, 23 Dec 2026)
+
+H G N, Grid Avg Track, and Heat Beat Bars Clip Follow with the two drop-downs are not to be seen until the pointer is within
+24 points of their row; each of the three rows (`MapChips`, frame_bars) comes and goes alone, fading in 120 ms and out in
+250 ms. Hiding changes no setting. An open drop-down keeps its row, dragging past does not bring one up, and a window that
+lies over the Map keeps them away. `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.

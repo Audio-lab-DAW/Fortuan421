@@ -15,6 +15,7 @@
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
+#include "core/ui/win_tab.h"
 #include "song/song.h"
 
 namespace fn::lessons {
@@ -584,7 +585,7 @@ class ListBox : public ui::Box {
   ListBox() : ui::Box(ui::Box::Panel2, 10, true) {
     width(420).padding(14).gap(8);
     outset = 14;
-    add<ui::Label>("Lessons", 3, ui::Label::Ink, 600);
+    ui::addFloatPill(this, "Lessons");
     add<ui::Label>("Short lessons on the open song. Each step checks what you do while it plays.", 2, ui::Label::Mut);
     for (auto& l : all()) {
       auto* r = add<ui::View>();

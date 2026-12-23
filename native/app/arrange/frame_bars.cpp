@@ -466,39 +466,54 @@ const song::Section* LocatorLcd::part() const {
   return nullptr;
 }
 
+int LocatorLcd::look = LocatorLcd::Dot;
+
+// A quiet read-out (Ilja, 23 Dec): the box stays the dark screen of the other read-outs. The part of the song shows as its
+// name in grey with one small mark in its colour; nothing else takes the colour.
 void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   drawLcd(c, b);
   song::Song* S = fS->song();
   const song::Section* sec = part();
-  if (sec) {  // its colour on the face and along the outer edge, its name over the position
-    c->save();
-    c->clipRRect(SkRRect::MakeRectXY(b, 9, 9), true);
-    c->drawRect(b, fillP(withAlpha(sec->color, 0.13f)));
-    c->drawRect(fEnd ? SkRect::MakeLTRB(b.right() - 3, 0, b.right(), b.bottom()) : SkRect::MakeLTRB(0, 0, 3, b.bottom()), fillP(sec->color));
-    c->restore();
+  const bool live = S && S->loopOn;
+  const SkColor grey = pageC(0xff7c8190);
+  float left = 7, right = b.right() - 8;
+  if (sec && look == Line) {  // a short line in its colour at the outer end
+    const float lx = fEnd ? b.right() - 7 : 5;
+    SkPaint lp = fillP(sec->color);
+    lp.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(lx, b.centerY() - 7, 2, 14), 1, 1), lp);
+    if (fEnd) right -= 5; else left += 5;
   }
-  drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), sec ? sec->color : pageC(kInkLcd));
+  drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(left, b.centerY() - 6, 12, 12), sec && look == Flag ? sec->color : withAlpha(grey, live ? 1.f : 0.7f));
+  const float textX = left + 18;
   std::string t = barsText(beat(), S ? &S->sigs : nullptr);
   SkFont f = x.text.mono();
   const float size = sec ? 10.5f : 11.5f;
   f.setSize(size);
   f.setEmbolden(true);
   float w = utf8::width(f, t);
-  if (const float room = b.width() - 8 - 23; w > room) {  // the small form in a narrow window
+  if (const float room = right - textX; w > room) {  // the small form in a narrow window
     f.setSize(size * room / w);
     w = room;
   }
-  utf8::draw(c, t, b.right() - 8 - w, sec ? b.bottom() - 4.5f : b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), S && S->loopOn ? 1.f : 0.8f)));
+  utf8::draw(c, t, right - w, sec ? b.bottom() - 4.5f : b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), live ? 1.f : 0.8f)));
   if (!sec) return;
+  float nx = textX;
+  if (look == Dot) {  // one small dot in its colour before the name
+    SkPaint dp = fillP(sec->color);
+    dp.setAntiAlias(true);
+    c->drawCircle(nx + 2.5f, b.top() + 7.5f, 2.5f, dp);
+    nx += 9;
+  }
   std::string n = sec->name;
-  const SkFont nf = x.text.inter(700, 9.5f);
-  const float room = b.width() - 26 - 8;
+  const SkFont nf = x.text.inter(600, 9.5f);
+  const float room = right - nx;
   if (utf8::width(nf, n) > room) {
     while (!n.empty() && utf8::width(nf, n + "\u2026") > room) utf8::pop(n);
     n += "\u2026";
   }
-  utf8::draw(c, n, 26, b.top() + 11, nf, fillP(mix(sec->color, pageC(SK_ColorWHITE), 0.75f)));
+  utf8::draw(c, n, nx, b.top() + 11, nf, fillP(pageC(0xffa3aab8)));
 }
 
 bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
@@ -543,7 +558,22 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   f.setSize(11);
   f.setEmbolden(true);
   float w = utf8::width(f, t);
-  utf8::draw(c, t, b.centerX() - w / 2, b.centerY() + 4, f, fillP(kInkLcd));
+  utf8::draw(c, t, b.centerX() - w / 2, b.centerY() + 2, f, fillP(kInkLcd));
+  // the ruler under the number (Ilja's pick T3, 22 Dec 2026): one tick a BPM, a taller one every five; it scrolls as
+  // the tempo changes and the mark in the middle is the tempo. It stands still while the tempo does: no frames.
+  {
+    const float l = b.left() + kStepW + 3, r = b.right() - kStepW - 3, cx = b.centerX(), by = b.bottom() - 3.5f;
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(l, by - 5, r, by + 0.5f));
+    const int k0 = (int)std::floor(v - (cx - l) / 5) - 1, k1 = (int)std::ceil(v + (r - cx) / 5) + 1;
+    for (int k = std::max(k0, 20); k <= std::min(k1, 999); ++k) {
+      const float px = cx + float(k - v) * 5, edge = std::clamp(std::min(px - l, r - px) / 8, 0.f, 1.f);
+      const bool tall = k % 5 == 0;
+      c->drawRect(SkRect::MakeLTRB(px - 0.5f, by - (tall ? 4.5f : 2.5f), px + 0.5f, by), fillP(withAlpha(pageC(0xff8fa3bd), (tall ? 1.f : 0.7f) * edge)));
+    }
+    c->restore();
+    c->drawRect(SkRect::MakeLTRB(cx - 0.75f, by - 5, cx + 0.75f, by + 0.5f), fillP(x.th.accent));
+  }
   // − and +
   for (int k = -1; k <= 1; k += 2) {
     const float cx = k < 0 ? b.left() + kStepW / 2 + 1 : b.right() - kStepW / 2 - 1, cy = b.centerY();
@@ -1075,7 +1105,7 @@ void ArrangeScreen::buildBottom() {
   outer->padding(4, 10);  // 47 high with the bar, less when the bar is drawn smaller
   auto* bar = outer->add<BottomBar>();
   fTransport = bar;
-  h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff212328), 0.72f}); });
+  h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff212328), 0.62f, true}); });
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
     g->width(w);
@@ -1098,7 +1128,7 @@ void ArrangeScreen::buildBottom() {
   logo->onRightClick = [this, logo] { logoMenu(logo); };
   auto* ai = plain("", nullptr, 34, [this] { if (runCmd) runCmd("help.assistant"); });
   // twice the size of the other icons, so it fills the button (Ilja, 22 Dec); its drawing sits a little low in its box
-  ai->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawIcon(c, kAxolotl, SkRect::MakeXYWH(b.centerX() - 16, b.centerY() - 17, 32, 32), calmC(pageC(0xff7c8190))); };
+  ai->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawIcon(c, kAxolotl, SkRect::MakeXYWH(b.centerX() - 13, b.centerY() - 13.5f, 26, 26), calmC(pageC(0xff7c8190))); };
   ai->tip = "Axolotl, the assistant";
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);
@@ -1521,7 +1551,7 @@ class MapChoice : public View {
     c->drawPath(p, fillP(col));
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
-    if (e.kind == PointerEvent::Down) { SkRect r = winRect(); openMenu(*window(), fItems(), {r.left(), r.bottom() + 4}); }
+    if (e.kind == PointerEvent::Down) { SkRect r = winRect(); openMenu(*window(), fItems(), {r.left(), r.bottom() + 4}); static_cast<MapChips*>(parent())->heldBy(window()->topLayer()); }
     return true;
   }
   std::string describe() const override { return fText(); }
@@ -1553,6 +1583,34 @@ float levelY(float db, float top, float bot) { return bot - (std::clamp(db, -60.
 float meterPos(float lin) { return std::clamp((dbOf(lin) + 60) / 63, 0.f, 1.f); }
 }  // namespace
 
+void MapChips::show(bool on) {
+  if (on == fOn) return;
+  fOn = on;
+  fAt = -1;
+  animate();
+}
+
+bool MapChips::tick(double now) {
+  const float d = fAt < 0 ? 0 : (float)(now - fAt);
+  fAt = now;
+  alpha = std::clamp(alpha + (fOn ? d / 0.12f : -d / 0.25f), 0.f, 1.f);
+  invalidate();
+  return alpha != (fOn ? 1.f : 0.f);
+}
+
+void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
+  constexpr float kNear = 24;  // points around the row
+  for (MapChips* r : fChips) {
+    bool on = inside && r->winRect().makeOutset(kNear, kNear).contains(p.x(), p.y());
+    if (on) {  // not through a window, a menu or the Mixer that lies over the Map
+      const View* v = window()->viewAt(p);
+      while (v && v != this) v = v->parent();
+      on = v != nullptr;
+    }
+    r->show(on || r->held());
+  }
+}
+
 ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   row();
   fit(1);
@@ -1561,8 +1619,10 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   clips = true;
   outset = 0;
   tip = "";
-  auto chips = [](View* pane) {
-    View* r = pane->add<View>();
+  auto chips = [this](View* pane) {
+    auto* r = pane->add<MapChips>();
+    r->alpha = 0;
+    fChips.push_back(r);
     r->row().gap(3);
     r->height(14);
     YGNodeStyleSetMargin(r->node(), YGEdgeLeft, 3);

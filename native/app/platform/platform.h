@@ -47,6 +47,7 @@ struct PinchEvent {
   float x = 0, y = 0;
   float scale = 1;  // relative to the previous event (1.02 = 2 % bigger)
   Phase phase = Phase::None;
+  uint32_t mods = 0;  // the keys held meanwhile
 };
 
 // Keys the core cares about by name; everything else arrives as text (TextEvent) or code 0.
@@ -99,8 +100,13 @@ enum class Command : uint16_t {
 struct MenuItem {
   std::string title;  // empty = separator
   Command cmd = Command::None;
-  Key key = Key::Unknown;  // shortcut key, with kPrimary (+ shift when shiftShortcut)
+  Key key = Key::Unknown;  // shortcut key, with kPrimary (+ shift when shiftShortcut, + alt when altShortcut)
   bool shiftShortcut = false;
+  bool altShortcut = false;
+  std::vector<MenuItem> sub;  // not empty = a submenu that opens beside the item; cmd is None then
+  // every key of the command as words ("Shift+M / X"), also keys without Cmd/Ctrl. For menu bars that only show the
+  // key and leave the pressing to the app (Windows); "" = show `key`.
+  std::string keyText;
 };
 struct Menu {
   std::string title;

@@ -16,6 +16,7 @@
 
 #include "ai/net.h"
 #include "yoga/Yoga.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::spectral {
@@ -412,7 +413,8 @@ class EditorBox : public Box {
   std::string fTool = "box";
   double fDepth = 40, fLastMs = 0;
   SpecCanvas* fCanvas = nullptr;
-  Label *fTitle = nullptr, *fSelLabel = nullptr, *fStatus = nullptr;
+  WinTab* fTab = nullptr;
+  Label *fSelLabel = nullptr, *fStatus = nullptr;
   std::vector<std::pair<std::string, Button*>> fToolBtns;
   std::vector<Button*> fSelBtns;
   Button *fWaveBtn = nullptr, *fSpecBtn = nullptr, *fBefore = nullptr, *fAfter = nullptr, *fDetail = nullptr;
@@ -763,15 +765,13 @@ bool SpecCanvas::scroll(const ScrollEvent& e, SkPoint p) {
 void EditorBox::build() {
   View* top = add<View>();
   top->row().alignItems(1).gap(8);
-  fTitle = top->add<Label>("Spectrum", 3, Label::Ink, 600);
-  top->add<View>()->grow();
   fStatus = top->add<Label>("", 1, Label::Mut);
   fPlay = top->add<Button>("Play", [this] { if (playing()) stop(); else play(); });
   fPlay->tip = "Play the clip from the window's play head (Space). A click above the picture moves the play head";
   top->add<Button>("−", [this] { double s = fCanvas->fB1 - fCanvas->fB0, m = (fCanvas->fB0 + fCanvas->fB1) / 2; fCanvas->setView(m - s, m + s); });
   top->add<Button>("+", [this] { double s = fCanvas->fB1 - fCanvas->fB0, m = (fCanvas->fB0 + fCanvas->fB1) / 2; fCanvas->setView(m - s / 4, m + s / 4); });
   top->add<Button>("Fit", [this] { fCanvas->setView(fCanvas->fLo, fCanvas->fHi); });
-  top->add<Button>("Close", [this] { closeMe(); });
+  fTab = addWinTab(this, top, "Spectrum", [this] { closeMe(); });
 
   View* tools = add<View>();
   tools->row().alignItems(1).gap(6);
@@ -869,7 +869,7 @@ void EditorBox::load() {
   fAudio = std::make_shared<const Chans>(std::move(a));
   fSp = fM.sp(fId);
   if (fSp.type != Json::Obj) fSp = Json::object();
-  fTitle->setText("Spectrum · " + fM.clipName(fId));
+  fTab->setName("Spectrum · " + fM.clipName(fId));
   fCanvas->fNy = fSr / 2;
   // the clip's part of its recording
   const double all = std::max(1e-3, (*fAudio)[0].size() / fSpb);

@@ -38,8 +38,12 @@ bool ArrangeScreen::atMapEdge(SkPoint p) const {
 void ArrangeScreen::mapPointer(const PointerEvent& e) {
   if (e.kind == PointerEvent::Down) fPeek.down = true;
   if (e.kind == PointerEvent::Up) fPeek.down = false;
-  if (!fMap || !window() || hidden() || (!fMap->hidden() && !fPeek.home)) return;
-  const SkPoint p{e.x, e.y};
+  if (!fMap || !window()) return;
+  const float z = window()->zoom();
+  const SkPoint p{e.x / z, e.y / z};  // window points, as winRect()
+  if (e.kind != PointerEvent::Move || !fPeek.down)  // while something is dragged the Map's switches stay as they are
+    fMap->pointerAt(p, e.kind != PointerEvent::Leave && !hidden() && !fMap->hidden());
+  if (hidden() || (!fMap->hidden() && !fPeek.home)) return;
   const bool edge = e.kind != PointerEvent::Leave && atMapEdge(p);
   bool want;
   if (fPeek.home) {

@@ -52,6 +52,26 @@ cut one byte at a time). So text goes to an SkFont through `utf8::draw()` and `u
 `utf8::cut()` or `utf8::pop()`, never with `substr()` or `pop_back()`. `fortuan_native_names_test` opens every window with
 names full of special characters and fails when half a character is drawn.
 
+## The window pill (task WCN)
+One design language for every window (Ilja, 22 Dec 2026). `core/ui/win_tab.h`.
+- A pill 18 points high holds the window's name, the gear and the X. A window's own buttons (the Mixer's Level meters,
+  Cables) are a pill of their own beside it: `WinTab::addTool`.
+- Inside where there is room: `addWinTab(window, firstRow, name, close, ownMenuItems)` puts the pill in the upper right
+  corner, 4 points from the edges, and keeps its room free at the end of the window's first row.
+- Floating where there is none: `addFloatPill(window, name, close, ownMenuItems)` puts two pills above the upper edge,
+  the name at the left end and the buttons at the right end. They slide behind the window while the pointer is away and
+  come out when it is near the upper edge (a new window shows them for a moment first). The window keeps no room for them.
+- Every window has the pill's curve on all four corners: `kWindowCorner` (13 = half the pill + its inset). `addWinTab`
+  and `addFloatPill` set it; a window drawn by hand uses the constant.
+- The gear, and a right-click on a pill, open the window's menu: its own entries, then "Back to its first place",
+  "Close the other windows", "Close". A window with a settings pop-up of its own sets `WinTab::onGear`.
+- Moving: a press no control uses moves the window (every empty place), a pill does, and so do the 6 points around the
+  window (`Window::ringLayer`). The Mixer is not a layer and does the same itself (`MixerPanel::pointer`, `hitPad`).
+- Questions and notices with their own answer buttons have no pill (`View::question`).
+- A new window needs one of the two calls and its command in the list of `tests/wintab_test.cpp`
+  (`fortuan_native_wintab_test --scan 1` finds windows without a pill).
+- CPU: the pill animates only while it slides (`animate()`), wakes once to hide, and has no timer of its own.
+
 ## Menus with pictures (task VMN, 22 Dec 2026)
 
 Ilja: every menu more visual, easier to find your way in, a little movement where it helps. All menus are `ui::openMenu`, so

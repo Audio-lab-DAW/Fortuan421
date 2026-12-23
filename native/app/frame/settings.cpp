@@ -1,4 +1,5 @@
 #include "frame/settings.h"
+#include "core/ui/win_tab.h"
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
 #include "plugins/settings_page.h"
@@ -337,7 +338,7 @@ class TabItem : public View {
 
 class SettingsView : public Box {
  public:
-  SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, 8, true), fPrefs(p) {
+  SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, kWindowCorner, true), fPrefs(p) {
     // after a command (Save) the rows show what is true now
     fRun = [this, run = std::move(run), alive = std::weak_ptr<int>(fAlive)](const std::string& id) {
       if (run) run(id);
@@ -347,11 +348,9 @@ class SettingsView : public Box {
     outset = 14;
     View* top = add<View>();
     top->row().alignItems(1).gap(10);
-    top->add<Label>("Settings", 4, Label::Ink, 600);
-    top->add<View>()->grow();
     fSearch = top->add<TextField>("", "Search settings", 240.f);
     fSearch->onChange = [this](const std::string&) { fill(); };
-    top->add<Button>("Done", [this] { window()->closeLayer(this); })->setOn(true);
+    addWinTab(this, top, "Settings");  // task WCN: its name, gear and X are the pill every window has
     View* body = add<View>();
     body->row().gap(14).grow();
     View* side = fSide = body->add<View>();
@@ -371,6 +370,10 @@ class SettingsView : public Box {
     fArt->onClick = [this] { if (fRun) fRun("app.about"); };
     fScroll = body->add<ScrollView>();
     fScroll->grow();
+    View* foot = add<View>();
+    foot->row().alignItems(1).gap(10);
+    foot->add<View>()->grow();
+    foot->add<Button>("Done", [this] { window()->closeLayer(this); })->setOn(true);
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); marks(); });
     fill();
   }

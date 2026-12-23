@@ -11,6 +11,7 @@
 #include "arrange/lane_hand.h"
 #include "arrange/shapes_window.h"
 #include "include/core/SkPath.h"
+#include "core/ui/win_tab.h"
 #include "song/shape.h"
 
 namespace fn::ui {
@@ -328,7 +329,6 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
 
   View* head = add<View>();
   head->row().alignItems(1).gap(8);
-  head->add<Label>("Automation", 3, Label::Ink, 600)->oneLine();
   fWhat = head->add<Label>("", 2, Label::Lab);
   fWhat->oneLine();
   fWhat->grow();
@@ -338,6 +338,7 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   fUndo->tip = "One step back in this window";
   fRedo = head->add<Button>("Redo", [this] { fS->redo(); });
   fRedo->tip = "One step forward again";
+  addWinTab(this, head, "Automation");  // its name, the window menu and X, in the corner
 
   // the range
   View* rg = add<View>();

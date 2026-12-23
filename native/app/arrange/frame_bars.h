@@ -103,6 +103,9 @@ class LocatorLcd : public View {
   double beat() const;
   const song::Section* part() const;  // the part of the song (section) it lies in, null = none
   std::function<void(SkPoint)> onMenu;  // right-click
+  // where the part's colour shows: a dot before its name, a short line at the outer end, or the flag alone
+  enum Look { Dot, Line, Flag };
+  static int look;
 
  private:
   ArrangeScreen* fS;
@@ -172,6 +175,23 @@ class CpuMeter : public Button {
   double fAt = -1;
 };
 
+// One row of the Map's switches (Ilja, 23 Dec 2026): not to be seen until the pointer is on it or near it. It keeps its room
+// and the switches keep their state; only the look fades.
+class MapChips : public View {
+ public:
+  void show(bool on);
+  bool shown() const { return fOn; }
+  void heldBy(View* menu) { fMenu = menu; }  // a drop-down of the row is open: the row stays until it closes
+  bool held() const { return fMenu && window() && window()->hasLayer(fMenu); }
+  bool tick(double now) override;
+  bool hitSelf(SkPoint) const override { return false; }
+
+ private:
+  bool fOn = false;
+  double fAt = -1;
+  const View* fMenu = nullptr;
+};
+
 // the bottom Map panel (the page's #mapw)
 class ArrMapPanel : public View {
  public:
@@ -190,6 +210,8 @@ class ArrMapPanel : public View {
   MapWave* wave() const { return fWaveV; }
   MapSpectrum* spectrum() const { return fSpecV; }
   void playheadMoved();
+  void pointerAt(SkPoint p, bool inside);  // window points: shows the rows of switches the pointer is near, hides the others
+  const std::vector<MapChips*>& chipRows() const { return fChips; }  // stereo, spectrum, wave
   // the Map's switches and choices as text, kept with the app's settings
   std::string state() const;
   void applyState(const std::string& s);
@@ -206,6 +228,7 @@ class ArrMapPanel : public View {
   HistoryView* fSpecH = nullptr;
   MapWave* fWaveV = nullptr;
   MapSpectrum* fSpecV = nullptr;
+  std::vector<MapChips*> fChips;
   View *fPlaceBtn = nullptr, *fStyleBtn = nullptr;
   void sync(bool keep);
   std::vector<MenuItem> placeItems(), styleItems();
