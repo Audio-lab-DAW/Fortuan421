@@ -342,7 +342,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
     if (c.presets()) continue;  // the instrument's preset list: the presets button at the card's top left is that list
     // Vector FM and Orbit: the catalog lists Carrier and Mod a second time under their tip text as the key, which
     // no engine reads ("cw" and "mw" are the real ones). A designed layout shows the working pair only.
-    if (c.k.find(' ') != std::string::npos) continue;
+    if (c.k.rfind("The wave of the ", 0) == 0) continue;
     if (!seen.count("c:" + c.k)) { picks.push_back({c.k, 0, true}); more.choices.push_back(c.k); if (bad) bad->push_back(d.type + ": 'c:" + c.k + "' has no place"); }
   }
   if (!dials.empty() || !picks.empty()) {
