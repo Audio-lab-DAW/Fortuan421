@@ -601,7 +601,7 @@ std::vector<Sample> Library::search(const Query& q) const {
   for (auto& s : fS) {
     if (q.favOnly && !s.fav) continue;
     if (!q.kind.empty() && s.a.kind != q.kind) continue;
-    if (q.color && s.color != q.color) continue;
+    if (q.color && !s.has(q.color)) continue;
     if (q.fitsOnly && !fits(s.a, q.song).ok) continue;
     if (!words.empty()) {
       std::string hay = s.name + " " + U8(P8(s.path).parent_path().filename()) + " " + s.a.kind + " " + keyName(s.a.keyRoot, s.a.keyMode);
@@ -620,26 +620,39 @@ std::vector<Sample> Library::search(const Query& q) const {
   return out;
 }
 
+bool Sample::has(uint32_t c) const { return c && (color == c || std::find(more.begin(), more.end(), c) != more.end()); }
+void Sample::put(uint32_t c, bool on) {
+  if (!c || has(c) == on) return;
+  if (on) { if (color) more.push_back(c); else color = c; return; }
+  if (color != c) { more.erase(std::find(more.begin(), more.end(), c)); return; }
+  color = more.empty() ? 0 : more[0];
+  if (!more.empty()) more.erase(more.begin());
+}
+
 void Library::setFav(const std::string& path, bool on) {
   { std::lock_guard<std::mutex> g(fM); for (auto& s : fS) if (s.path == path) s.fav = on; fDirtySave = true; }
   changed();
 }
 void Library::setColor(const std::string& path, uint32_t c) {
-  { std::lock_guard<std::mutex> g(fM); for (auto& s : fS) if (s.path == path) s.color = c; fDirtySave = true; }
+  { std::lock_guard<std::mutex> g(fM); for (auto& s : fS) if (s.path == path) { s.color = c; s.more.clear(); } fDirtySave = true; }
+  changed();
+}
+void Library::putColor(const std::string& path, uint32_t c, bool on) {
+  { std::lock_guard<std::mutex> g(fM); for (auto& s : fS) if (s.path == path) s.put(c, on); fDirtySave = true; }
   changed();
 }
 void Library::clearColor(uint32_t c) {
-  { std::lock_guard<std::mutex> g(fM); for (auto& s : fS) if (s.color == c) s.color = 0; fDirtySave = true; }
+  { std::lock_guard<std::mutex> g(fM); for (auto& s : fS) s.put(c, false); fDirtySave = true; }
   changed();
 }
 int Library::marked(bool fav, uint32_t c) const {
   std::lock_guard<std::mutex> g(fM);
-  return (int)std::count_if(fS.begin(), fS.end(), [&](const Sample& s) { return fav ? s.fav : s.color == c; });
+  return (int)std::count_if(fS.begin(), fS.end(), [&](const Sample& s) { return fav ? s.fav : c ? s.has(c) : !s.color; });
 }
 std::vector<Sample> Library::allMarked(bool fav, uint32_t c) const {
   std::lock_guard<std::mutex> g(fM);
   std::vector<Sample> v;
-  std::copy_if(fS.begin(), fS.end(), std::back_inserter(v), [&](const Sample& s) { return fav ? s.fav : s.color == c; });
+  std::copy_if(fS.begin(), fS.end(), std::back_inserter(v), [&](const Sample& s) { return fav ? s.fav : c ? s.has(c) : !s.color; });
   return v;
 }
 void Library::addTag(const std::string& path, const std::string& tag) {
@@ -805,6 +818,7 @@ frame::Json Library::toJson() const {
     o.set("path", s.path).set("name", s.name).set("folder", s.folder).set("size", s.size).set("mtime", s.mtime);
     if (s.fav) o.set("fav", true);
     if (s.color) o.set("color", (double)s.color);
+    if (!s.more.empty()) { frame::Json m = frame::Json::array(); for (uint32_t c : s.more) m.push((double)c); o.set("colors", m); }
     if (!s.tags.empty()) { frame::Json t = frame::Json::array(); for (auto& x : s.tags) t.push(x); o.set("tags", t); }
     if (s.a.v) {
       frame::Json a = frame::Json::object();
@@ -841,6 +855,7 @@ void Library::fromJson(const frame::Json& j) {
       s.mtime = o.getNum("mtime");
       if (auto* f = o.find("fav")) s.fav = f->boolean();
       s.color = (uint32_t)o.getNum("color");
+      if (auto* m = o.find("colors")) for (auto& x : m->a) s.put((uint32_t)x.num(), true);
       if (auto* t = o.find("tags")) for (auto& x : t->a) s.tags.push_back(x.str());
       if (auto* a = o.find("a")) {
         s.a.v = (int)a->getNum("v");

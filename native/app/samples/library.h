@@ -53,7 +53,10 @@ struct Sample {
   std::string path, name, folder;
   double size = 0, mtime = 0;
   std::vector<std::string> tags;
-  uint32_t color = 0;               // 0 = no colour (ARGB)
+  uint32_t color = 0;               // 0 = no colour (ARGB); the first one when it has several
+  std::vector<uint32_t> more;       // its other colours
+  bool has(uint32_t c) const;
+  void put(uint32_t c, bool on);
   bool fav = false;
   Info a;
 };
@@ -105,6 +108,7 @@ class Library {
   // the user's marks
   void setFav(const std::string& path, bool on);
   void setColor(const std::string& path, uint32_t c);
+  void putColor(const std::string& path, uint32_t c, bool on);  // one of several
   void clearColor(uint32_t c);                              // off every sample that has it
   int marked(bool fav, uint32_t c) const;                   // how many favourites, or with this colour
   std::vector<Sample> allMarked(bool fav, uint32_t c) const;

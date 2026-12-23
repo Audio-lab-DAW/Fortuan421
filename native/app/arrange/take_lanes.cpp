@@ -130,11 +130,30 @@ void ArrTimeline::drawTakeLane(SkCanvas* c, const Ctx& x, int ti, int li, float 
     for (const song::Clip& k2 : r.clips) {
       if (k2.midi) {
         const float rg = (float)std::max(6, r.hi - r.lo);
-        for (const song::Note& n : k2.notes) {
-          const double s = k2.start + n.s;
-          const float nx = xOf(s), nw = std::max(2.f, float(std::min<double>(n.l, k2.len - n.s) * fS->fV.ppb));
-          if (nx > clip.right() || nx + nw < clip.left()) continue;
-          c->drawRect(SkRect::MakeXYWH(nx, std::round(y + h - 5 - (n.p - r.lo) / rg * (h - 19)), nw, 2), plays(s) ? in : quiet);
+        const auto mesh = [&](const SkPaint& p) {
+          return noteMesh(k2, [&](int q) { return std::round(y + h - 5 - (q - r.lo) / rg * (h - 19)); }, 2, p.getColor(), fS->fV.ppb * std::max(0.1f, c->getTotalMatrix().getScaleX()));
+        };
+        const float x0 = xOf(k2.start);
+        if (x0 > clip.right() || xOf(k2.start + k2.len) < clip.left()) continue;
+        auto part = [&](const sk_sp<SkVertices>& m) {
+          c->save();
+          c->translate(x0, 0);
+          c->scale((float)fS->fV.ppb, 1);
+          drawNoteMesh(c, m);
+          c->restore();
+        };
+        c->save();
+        for (auto [a, b] : r.used) c->clipRect(SkRect::MakeLTRB(xOf(a), y, xOf(b), y + h), SkClipOp::kDifference);
+        part(mesh(quiet));
+        c->restore();
+        if (!r.used.empty()) {  // the parts the song plays
+          const sk_sp<SkVertices> lit = mesh(in);
+          for (auto [a, b] : r.used) {
+            c->save();
+            c->clipRect(SkRect::MakeLTRB(xOf(a), y, xOf(b), y + h));
+            part(lit);
+            c->restore();
+          }
         }
         continue;
       }

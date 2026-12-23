@@ -132,7 +132,8 @@ class Catalog {
   std::vector<Group> groups(bool inst) const;
   // the VST3 plug-ins found on this computer, after the app's own devices in groups() ("VST3 · EQ"), and by type through fx()
   // and inst(). UI thread. The descriptions of an older list stay valid: a card or a menu may still hold one.
-  static void setPlugins(std::vector<DeviceDef> list);
+  // others: not offered (the CLAP of a plug-in that is there as VST3), but found by type: a list by format can add them.
+  static void setPlugins(std::vector<DeviceDef> list, std::vector<DeviceDef> others = {});
   static size_t plugins(bool inst);
   static uint64_t pluginsVersion();  // grows with every setPlugins
   std::string pageVersion;

@@ -22,6 +22,7 @@ class FloatHolder : public View {
   using Panels = std::function<void(std::vector<Panel>& panels, std::vector<SkRect>& extras)>;  // extras: small things beside the panels
   FloatHolder() { coversMeters = true; }  // the levels behind the panels are drawn before them, and are in the glass
   void floats(View* part, Panels f);
+  void keeps(View* v) { fKeeps = v; }  // stands on the glass and is kept as a finished picture while only the glass changes
   float clear() const;      // how far from the top the parts float, in own points
   // after a layout: `main` goes on under the floating parts (null = nothing does); returns how far, in window points
   float place(View* main);
@@ -37,12 +38,15 @@ class FloatHolder : public View {
 
  private:
   bool floating(const View* v) const;
-  void take(SkCanvas* c);
+  SkIRect reads(const SkMatrix& m) const;  // what of the screen the glass reads, device pixels
+  void take(SkCanvas* c, sk_sp<SkImage> behind, const SkIRect& px, const SkMatrix& m);
+  std::vector<SkIRect> seen(const Panel& p, const SkMatrix& m) const;
   SkRect shades() const;  // the panels with a shadow, and their shadows
   std::vector<SkRect> collect();  // the panels as they stand; returns what of the window they hide or blur
   SkRect all() const;
   struct Part { const View* v; Panels f; };
   std::vector<Part> fParts;
+  View* fKeeps = nullptr;
   std::vector<Panel> fPanels;  // in own points, of the last layout
   std::vector<SkRect> fExtras;
   sk_sp<SkSurface> fSmall, fSoft;

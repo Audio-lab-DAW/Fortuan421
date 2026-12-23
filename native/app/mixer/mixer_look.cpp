@@ -365,7 +365,8 @@ void LookTile::paint(SkCanvas* c, const Ctx& x) {
     box(c, m.left(), m.top(), 14, m.height(), t.display, 2);
     const float v = (m.height() - 3) * fLevel;
     for (int i = 0; i < 2; ++i) box(c, m.left() + 1.5f + i * 5.7f, m.bottom() - 1.5f - v, 5, v, t.ok, 1);
-  } else drawMixerLook(c, x, fLook, pic, lit || !on || hovered());
+  } else if (draw) draw(c, x, pic, lit || !on || hovered());
+  else drawMixerLook(c, x, fLook, pic, lit || !on || hovered());
   if (named) lookText(c, x, name(), b.centerX(), b.bottom() - 6.5f, 10.5f, lit || !on ? t.ink : t.lab, b.width() - 6, true);
   if (lamp) {
     c->drawCircle(b.right() - 7, b.top() + 7, 2.6f, ink(lit ? t.accent : withAlpha(t.ink, 0.12f)));
@@ -552,6 +553,7 @@ View* lookHead(View* to, const std::string& title, std::function<std::string()> 
    public:
     Head(std::string t, std::function<std::string()> n) : fT(std::move(t)), fN(std::move(n)) { height(16); }
     bool hitSelf(SkPoint) const override { return false; }
+    std::string describe() const override { return fT; }
     void paint(SkCanvas* c, const Ctx& x) override {
       const SkRect b = bounds();
       SkFont f = x.text.ui();

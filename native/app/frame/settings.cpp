@@ -444,7 +444,8 @@ class SettingsView : public Box {
         plug::addPluginsPage(c, fPrefs, [this](View* to, const char* id) {
           if (const SettingRow* r = findSetting(id)) { fRows.push_back(to->add<RowView>(*r, fPrefs, fRun, "")); fRows.back()->last = true; }
         });
-      else for (auto& r : t.rows) addRow(c, r, "");
+      else  // task SVT: every other page as cards of picture tiles; what has no picture stays a row in its card
+        addVisualPage(c, t, fPrefs, [this](View* to, const SettingRow& r) { fRows.push_back(to->add<RowView>(r, fPrefs, fRun, "")); fRows.back()->last = true; }, fRun);
       if (auto ex = settingsExtra().find(t.id); ex != settingsExtra().end() && ex->second) { endCard(); ex->second(c); }
     } else {
       for (auto* tb : fTabs) tb->setOn(false);

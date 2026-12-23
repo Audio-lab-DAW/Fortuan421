@@ -371,7 +371,7 @@ void CortexTrainer::prepare() {
       if (alive.expired() || job != fJob) return;
       if (secs <= 0) { fail(err); return; }
       fStep = Ready;
-      if (fHold) say("Waits until the song stops.");
+      if (fHold) sayHeld();
       else launch();
     };
   });
@@ -449,7 +449,7 @@ void CortexTrainer::finish(const std::string& path, const std::string& perf, boo
       keep(m);
       idle();
       fMade.push_back({track, m});
-      say(fHold ? fName + " is ready. It goes onto the track when the song stops." : "");
+      say(!fHold ? "" : fName + (fLiveIn ? " is ready. It goes onto the track when you stop singing or playing." : " is ready. It goes onto the track when the song stops."));
       if (!fHold) deliver();
     };
   });
@@ -464,14 +464,27 @@ void CortexTrainer::deliver() {
   }
 }
 
-void CortexTrainer::hold(bool on) {
-  if (on == fHold) return;
+void CortexTrainer::sayHeld() {
+  if (fStep == Ready) say(fLiveIn ? "Waits until you stop singing or playing." : "Waits until the song stops.");
+  else say(fLiveIn ? "Paused while you sing or play. It goes on by itself." : "Paused while the song plays. It goes on by itself.");
+}
+
+void CortexTrainer::hold(bool on, bool live) {
+  if (on == fHold) {
+    if (on && live != fLiveIn) {
+      fLiveIn = live;
+      if (fStep == Ready || (fStep == Running && !fLive.ending)) sayHeld();
+    }
+    return;
+  }
   fHold = on;
+  fLiveIn = live;
   if (fStep == Running && !fLive.ending) {
     fChild->say(on ? "pause" : "resume");
-    say(on ? "Paused while the song plays. It goes on by itself." : fLeft >= 0 ? "Training: " + timeText(fLeft) + " left" : "Listening to the recordings\xE2\x80\xA6");
+    if (on) sayHeld();
+    else say(fLeft >= 0 ? "Training: " + timeText(fLeft) + " left" : "Listening to the recordings\xE2\x80\xA6");
   } else if (fStep == Ready) {
-    if (on) say("Waits until the song stops.");
+    if (on) sayHeld();
     else launch();
   }
   if (!on && !fMade.empty()) deliver();

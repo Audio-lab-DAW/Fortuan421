@@ -372,6 +372,17 @@ public:
         return true;
     }
 
+    bool scaleEditor(double scale, int& w, int& h) override {
+#ifdef __APPLE__
+        (void)scale; (void)w; (void)h; return false;   // the Mac scales the view itself
+#else
+        if (!open_ || !(scale > 0) || !gui_->set_scale(plug, scale)) return false;
+        uint32_t uw = 0, uh = 0;
+        if (gui_->get_size(plug, &uw, &uh) && uw && uh) { w = (int)uw; h = (int)uh; }
+        return true;
+#endif
+    }
+
     bool takeLatencyChanged() override { return latChanged_.exchange(false); }
     int editsFromEditor() const override { return edits_; }
     EditStats editStats() const override { EditStats s; s.performs = edits_; s.begins = begins_; s.ends = ends_; s.restarts = restarts_; s.valueRestarts = restarts_; return s; }

@@ -18,6 +18,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "arrange/note_art.h"
 #include "core/ui/materials.h"
 #include "arrange/bar_extras.h"
 #include "arrange/frame_bars.h"
@@ -220,6 +221,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // devices dock, the transport bar and the Map there or into bottom(), in the chosen order
   View* topSlot() const { return fTopSlot; }
   void showTopBar(bool on);  // Focus hides it
+  // room for the window's own buttons at the two ends of the tabs' row, and its least height (points)
+  void setWindowRoom(float left, float right, float minH);
   View* transportRow() const { return fTransportRow; }
   void setHeadersRight(bool on);
   bool headersRight() const { return fHdrRight; }
@@ -718,7 +721,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<bool(const KeyEvent&)> areaKey;  // task EASE: the registry's keys of the arrangement (ease/keys.cpp)
   bool canFocus() const override { return true; }
 
-  // ---- the piano roll (stage 10), docked under the tracks
+  // ---- the piano roll (stage 10): inside the clip or a floating window over the tracks
   bool openPianoRoll(const std::string& clipId);
   // stage 10b: the arrangement's chord lane row under the ruler (shown when the song has chords or when asked)
   // ---- task RST-A: tempo changes, time signatures, the skipped part (arrange/tempo_row.cpp)
@@ -791,7 +794,7 @@ class ArrangeScreen : public View, public ClipsHost {
   Button* archiveButton() const { return fArchBtn; }
   ClipBar* clipBar() const { return fClipBar; }
   WarpBar* warpBar() const { return fWarpBar; }
-  SkRect keysButton() const {  // the keyboard piano's button in window points; empty = not shown
+  SkRect keysButton() const {  // the half of the keyboard piano's button that shows its window, in window points; empty = not shown
     for (const View* v = fKeysB; v; v = v->parent()) if (v->hidden()) return SkRect::MakeEmpty();
     return fKeysB ? fKeysB->winRect() : SkRect::MakeEmpty();
   }
@@ -1055,6 +1058,8 @@ class ArrangeScreen : public View, public ClipsHost {
   HintLine* fStatus = nullptr;  // the engine's state, or what is under the pointer (task EASE)
   // task WLP: the frame bars (frame_bars.cpp)
   void buildTopBar();
+  void placeTopRow();
+  bool fTopRoom = false;
   void buildBottom();
   void barControl(const std::string& id, const std::string& name, View* v, float w, bool keep = false, Button* b = nullptr, bool grouped = false);
   void addCmd(std::vector<MenuItem>& items, const char* label, const char* id, const char* key = "");
@@ -1096,6 +1101,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::map<std::string, std::vector<double>> fOvers;
   int fSongsOpened = 0;
   CaptureButton* fCapture = nullptr;
+  View *fTopRow = nullptr, *fTopLeft = nullptr, *fTopRight = nullptr;  // around the top bar: the window's buttons
+  Label* fTopName = nullptr;  // the song's name while Focus hides the bar and the window's buttons stay
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
   FloatHolder* fFoot = nullptr;
@@ -1153,7 +1160,7 @@ class ArrTimeline : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
   SkRect overlayArea() const override;  // the strip around the playhead, unless loops play too
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
-  void dropPictures() { fPics.clear(); fNoteH.clear(); fWavePics.clear(); }
+  void dropPictures() { fPics.clear(); fNotePics.clear(); fWavePics.clear(); }
   // ---- hands.cpp
   bool tick(double now) override;                      // the glide after a drag of empty space, and the wheel's
   void stopGlide() { fVel = {0, 0}; fWheel = {}; }
@@ -1185,8 +1192,12 @@ class ArrTimeline : public View {
   int picturesBuilt = 0, clipsDrawn = 0;
   void paintPads(SkCanvas* c, const Ctx& x, const std::function<float(double beat)>& at);  // a Live page's pad slots
   LoopDock dock;                  // the space outside the song (loop_dock.h)
-  // a clip's notes or waveform in clip beats x 0..1, recorded once
-  sk_sp<SkPicture> clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute = false, float bodyH = 1, float noteH = 5);  // bodyH: MIDI pictures are in points down; noteH: the tallest note
+  // an audio clip's waveform in clip beats x 0..1, recorded once
+  sk_sp<SkPicture> clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute = false);
+  // a clip's notes (note_art.h) from (x, y) on, ppb points a beat, h points tall; noteH: the tallest note, for the height the mesh is
+  // made for. The mesh is kept and stretched until the zoom or the height is too far from the one it was made for. One a clip and place
+  void drawNotes(SkCanvas* c, const song::Clip& k, SkColor color, const Theme& th, bool mute, float x, float y, double ppb, float h,
+                 const std::function<float(float)>& noteH = {}, const char* place = "");
   void drawWaveIn(SkCanvas* c, const Theme& th, int track, int clip, const SkRect& r, float alpha);  // an audio clip's waveform over r (the note editor shows it behind the notes)
 
  private:
@@ -1235,7 +1246,8 @@ class ArrTimeline : public View {
   ArrangeScreen* fS;
   std::unique_ptr<LaneHand> fHand;
   std::unordered_map<std::string, sk_sp<SkPicture>> fPics;
-  std::unordered_map<std::string, float> fNoteH;  // by clip id: the height its note picture was made for
+  struct NotePic { std::string key; float h = 0; double px = 0; sk_sp<SkVertices> mesh; };
+  std::unordered_map<std::string, NotePic> fNotePics;  // by clip id and place
   struct WavePic { std::string key; sk_sp<SkPicture> pic; };
   std::unordered_map<std::string, WavePic> fWavePics;  // by clip id: one picture each, for the zoom and the stretch on screen
   LinePos fPlay;

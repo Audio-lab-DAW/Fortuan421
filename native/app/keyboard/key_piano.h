@@ -1,7 +1,8 @@
 // Fortuan Native (task NTE): the keyboard piano window of the old web app (its tasks KBR, KBS and KQP). The computer's
 // keys play the armed instrument tracks, or the selected one, at any time, with no clip open. The window shows which key
-// plays which note (Piano with 1 to 5 rows, QWERTY, Pads), can be played with the mouse, moved, scaled, made compact or
-// see-through, and hidden while the keys go on playing. Scale lock and chords as on Push.
+// plays which note (Piano with 1 to 5 rows, QWERTY, Pads), can be played with the mouse, moved, scaled, made compact, and
+// hidden while the keys go on playing. While the pointer is away only the keys show, a little see-through; near them the row
+// with the buttons comes out above the keys, which stay where they are (Ilja, 23 Dec 2026). Scale lock and chords as on Push.
 // AppCore gives it every key before the shortcuts; keys go by their place on the keyboard (KeyEvent::pos), so every
 // language layout plays the same shape. Played notes go to the engine and to Capture (midiwin::Hub::noteOn).
 #pragma once
@@ -45,21 +46,25 @@ int padOfPos(int pos);         // 0..15 (Z X C V at the bottom), -1
 class KeyPiano : public View {
  public:
   explicit KeyPiano(ArrangeScreen* a);
-  bool on = false, power = true, shown = true;
+  // two things on their own (Ilja, 23 Dec 2026): the computer's keys play notes, and the window shows. The transport's
+  // keyboard button has a half for each.
+  bool play = false, shown = false;
   int mode = 0;            // 0 piano, 1 QWERTY, 2 pads, 3 the small Push (only while a pad controller is on)
   int rows = 1, octave = 3;
-  bool compact = false, pin = false;
+  bool compact = false;
   kp::Cfg cfg;
   float unit[8] = {38, 720, 330, 24, 340, 256, 550, 340};  // the size per mode, per mode while compact, then both of the small Push
   float px = -1, py = -1;  // place in the window; -1 = not placed yet
 
-  void toggle();           // the transport's keyboard button: on / off, or show it again when hidden
-  void setOn(bool v);      // the same without the animation and the message: it goes and comes back with the song
-  void setPower(bool on);
-  void capsLock(bool on);  // Caps Lock switches the keyboard on too, for as long as it is lit
-  bool active() const { return on || fCaps; }
+  void togglePlay();       // the left half of the transport's button: the keys play notes / are shortcuts
+  void setPlay(bool v);
+  void toggleWindow();     // the right half: shows or hides the window, with its animation
+  void setAway(bool v);    // no song is open: neither, until the next song
+  void capsLock(bool on);  // Caps Lock switches both on too, for as long as it is lit
+  bool active() const { return !fAway && (play || fCapsPlay); }      // the keys play
+  bool visible() const { return !fAway && (shown || fCapsWin); }     // the window shows
   void hide();
-  std::function<SkRect()> buttonRect;  // the transport's keyboard button in window points; empty = it is not shown
+  std::function<SkRect()> buttonRect;  // the half of the transport's keyboard button for the window, in window points; empty = it is not shown
   Genie* genie() const { return fGenie; }
   bool keyEvent(const KeyEvent& e);  // true = a note, the octave or a release was played
   void releaseAll();
@@ -86,7 +91,15 @@ class KeyPiano : public View {
   std::string noteLabel(int pitch) const;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint p) const override;
-  bool bare() const { return compact || pin; }  // no frame: only the tab with the handle at the top right
+  void covers(std::vector<SkRRect>& out) const override;
+  void pointerAt(SkPoint win) override;
+  void wake(double now) override;
+  bool tick(double now) override;
+  void stilled() override;
+  // the row with the buttons: 1 = out, 0 = only the keys
+  float shown01() const { return fShow; }
+  float eased() const { return fShow * fShow * (3 - 2 * fShow); }
+  SkRect panel() const;                 // what there is of the window now, local points
   View* head() const { return fHead; }
   View* body() const { return fBody; }
   void save() { if (onSettings) onSettings(); }
@@ -96,18 +109,25 @@ class KeyPiano : public View {
   struct Held { int id; std::vector<std::pair<std::string, int>> notes; std::vector<int> pitches; };
   std::vector<std::string> targets() const;
   void changed();
+  bool nearIt(SkPoint win) const;    // the pointer is on the window or close to it
+  bool inUse() const;                // something in it is being dragged or held
+  void open(bool out);               // brings the row out or puts it away
+  void setShow(float s);
   void flow(const std::function<void()>& change);  // shows or hides it through its button
   std::vector<MenuItem> scaleMenu(), chordMenu();
   ArrangeScreen* fA;
   Genie* fGenie = nullptr;
   std::vector<Held> fHeld;
-  bool fCaps = false;
+  bool fCaps = false, fCapsPlay = false, fCapsWin = false, fAway = false;  // what Caps Lock holds on, until it goes out or is overruled
   std::string fNames[kp::kKeys + 1];
   View *fHead, *fBody, *fGrip, *fEdge;
   Toggle* fPower;
   Label *fInfo, *fOct;
-  Button *fScale, *fScaleMore, *fChord, *fChordMore, *fDown, *fUp, *fMode[4], *fRows, *fCompact, *fPin, *fHide;
+  Button *fScale, *fScaleMore, *fChord, *fChordMore, *fDown, *fUp, *fMode[4], *fRows, *fCompact, *fHide;
   bool fIconsOnly = false;
+  float fShow = 0, fWant = 0;
+  double fLast = 0, fAwayAt = -1;    // the last step of the slide; when the row goes, -1 = it stays
+  SkRect fRest = SkRect::MakeEmpty();  // the window while the pointer is away
   void padsChanged(bool start);      // a pad controller came or went
   ctl::Hub* fHub = nullptr;
   MiniPush* fPads = nullptr;

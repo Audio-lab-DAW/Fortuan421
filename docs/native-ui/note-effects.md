@@ -30,9 +30,16 @@ plug-ins, Cubase's MIDI inserts.
 - Own ideas, added 23 Dec: Mono (a bass line or a top line out of chords), Accent (a pulse of harder and softer notes by the place in the bar).
 - Left out because Fortuan has it under another name: Echo and Humanize (MIDI Toolkit), Multi-note (Chord), Dribble and Ricochet (Bouncy Notes), Key Filter and Transpose (MIDI Toolkit).
 
+## Part 2, 23 Dec (native/engine/core/dev_notefx3.h)
+- Harmonize (nharm): every note moves to the nearest note of the chord the chord lane holds at that place (or the next one up or down), can add up to three chord notes above, and held notes move on when the chord changes. The scene builder writes the lane into the device's `hcl` ("beat,length,mask;...", fm::scene chordLane()). With the song stopped it takes the chord at the playhead. Without a chord at that place the note passes unchanged.
+- Step Sequencer (nseq): a held key plays a row of up to 16 steps on the song's grid; each step has a pitch counted from the key and a level, level 0 is a rest; forward, backward, to and fro or by chance; swing; can stay in a scale or the song's key.
+- Bend (nbend): every note starts bent and slides to its pitch, or glides in from the note before it (a glide for any instrument), on every note or only on tied notes.
+- Note LFO (nlfo): a wave that starts with the note (or runs with the song) and moves the pitch (up to two semitones each way), the mod wheel or the pressure, with a delay and a fade in.
+- Controllers from note devices: Bend and Note LFO send `NoteEvt::ctl` events (dev_midifx.h) that pass through the devices after them and reach the instrument in BusNode::noteFxRun. A value holds for one block; a device says it again each block, and the engine sets pitch, wheel or pressure back to 0 once no device does, so a device that is switched off or removed leaves nothing bent. The instrument has one pitch bend, one wheel and one pressure for all its notes: these two suit a single line, and of two devices on the same controller the later one in the chain wins. A pitch slide drawn in a clip's notes uses the same bend, so the two do not add up.
+
 ## Open (not built)
-- Harmonize: notes follow the chord lane or another track's notes.
-- Step sequencer as a device (Stepwise).
-- Bend and Micro-pitch: need pitch per note in every instrument.
-- Controller devices (an LFO or a curve on mod wheel, pressure, pitch bend).
+- Harmonize from another track's notes (today: the chord lane only).
+- Micro-pitch (a tuning per note of the scale): needs pitch per note in every instrument.
+- A curve from velocity or key to a controller (the Note LFO covers the moving part).
 - Layers: several note effects side by side, or a switch between them.
+- The Step Sequencer's steps are dials on tabs; a row to draw in is a job for the device redesign.

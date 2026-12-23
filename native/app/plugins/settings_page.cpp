@@ -12,6 +12,7 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkRRect.h"
 #include "mixer/mixer_look.h"
+#include "plugins/pic_keeper.h"
 #include "plugins/plugins.h"
 #include "yoga/Yoga.h"
 
@@ -165,6 +166,7 @@ class Page : public View {
     for (auto& f : formatsHere())
       tiles->add<FormatTile>(fP, f, (int)std::count_if(L.plugins.begin(), L.plugins.end(), [&](const Found& p) { return formatOf(p.path) == f; }));
 
+    addPicturesCard(fFound);
     if (!L.bad.empty()) failed(L);
     folders(L);
     sync();

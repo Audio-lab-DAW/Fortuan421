@@ -308,7 +308,9 @@ int main(int argc, char** argv) {
     settle(0.1);
     surf->readPixels(info, b.data(), W * 4, 0, 0);
     size_t off = 0;
-    for (size_t i = 0; i < a.size(); ++i) off += a[i] != b[i];
+    // (the glass panels are kept as finished pictures: blending one again may round a colour one step differently)
+    auto apart = [](uint32_t p, uint32_t q) { for (int k = 0; k < 32; k += 8) if (std::abs((int)(p >> k & 255) - (int)(q >> k & 255)) > 2) return true; return false; };
+    for (size_t i = 0; i < a.size(); ++i) off += apart(a[i], b[i]);
     check(B->winRect() != wr && off < 200, "the moved window leaves nothing behind (" + std::to_string(off) + " points)");
     // another track in the dock: the window goes on with its own
     app->arrangement()->selectTrack(1);

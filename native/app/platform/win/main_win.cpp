@@ -46,6 +46,7 @@
 #include "platform/fontmgr.h"
 #include "frame/update_install.h"
 #include "platform/gpu_selftest.h"
+#include "platform/window_place.h"
 
 #pragma comment(lib, "imm32.lib")
 
@@ -55,6 +56,7 @@ constexpr int kBuffers = 3;
 constexpr UINT kSwapFlags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
 constexpr UINT kCmdBase = 1000;
 constexpr UINT kEngineReady = WM_APP + 42;  // posted by the engine's threads (wakeFromThread)
+constexpr UINT kPopMenu = WM_APP + 43;      // the menu button was clicked (popMenuBar)
 
 double nowSec() {
   using namespace std::chrono;
@@ -399,7 +401,6 @@ class WinWindow : public fn::Host {
     if (!core || !buildMenu) return;
     HMENU old = menuBar;
     menuBar = buildMenu(core->menusNow());
-    if (!fullScreen) SetMenu(hwnd, menuBar);
     DestroyMenu(old);
   }
   void toggleFullScreen() override {
@@ -409,17 +410,94 @@ class WinWindow : public fn::Host {
       MONITORINFO mi = {sizeof(mi)};
       GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
       SetWindowLongPtrW(hwnd, GWL_STYLE, savedStyle & ~WS_OVERLAPPEDWINDOW);
-      SetMenu(hwnd, nullptr);
+      fullScreen = true;  // before the window changes: WM_NCCALCSIZE and windowTop() ask
       SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
                    mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     } else {
       SetWindowLongPtrW(hwnd, GWL_STYLE, savedStyle);
-      SetMenu(hwnd, menuBar);
+      fullScreen = false;
       SetWindowPlacement(hwnd, &placement);
       SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     }
-    fullScreen = !fullScreen;
+    core->windowButton(fn::WindowPart::None, false);
+    core->windowTopChanged();
+    keepPlace();
+  }
+
+  // ---- no title bar and no menu bar row: the window's buttons and the menu button stand in the song tabs' row
+  fn::WindowTop windowTop() override {
+    fn::WindowTop t;
+    t.left = 34;
+    t.menu = true;  // in full screen too: there is no other way to the menu there
+    t.buttons = !fullScreen;
+    t.right = 0;
+    t.maximized = hwnd && IsZoomed(hwnd);
+    return t;
+  }
+  float topH = 27;
+  void windowTopHeight(float h) override { topH = h; }
+  POINT menuAt = {0, 0};
+  void popMenuBar(float x, float y) override {
+    menuAt = {(LONG)std::lround(x * scale()), (LONG)std::lround(y * scale())};
+    PostMessageW(hwnd, kPopMenu, 0, 0);  // after the click that asked for it
+  }
+  void popMenuNow() {
+    POINT p = menuAt;
+    ClientToScreen(hwnd, &p);
+    const bool was = inSizeMove;
+    inSizeMove = true;  // Windows runs its own loop while the menu is open: the timer goes on drawing
+    SetTimer(hwnd, 1, 15, nullptr);
+    TrackPopupMenu(menuBar, TPM_LEFTALIGN | TPM_TOPALIGN, p.x, p.y, 0, hwnd, nullptr);
+    inSizeMove = was;
+    if (!was) KillTimer(hwnd, 1);
+  }
+  int frameY() const {  // the height of the resize edge, which a maximized window has outside its screen
+    const UINT dpi = GetDpiForWindow(hwnd);
+    return GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+  }
+  fn::WindowPart partAt(LPARAM screen) const {  // at a point of the screen, as the messages of the frame give it
+    POINT p = {GET_X_LPARAM(screen), GET_Y_LPARAM(screen)};
+    ScreenToClient(hwnd, &p);
+    return core->windowPart(p.x / scale(), p.y / scale());
+  }
+  LPARAM toClient(LPARAM screen) const {
+    POINT p = {GET_X_LPARAM(screen), GET_Y_LPARAM(screen)};
+    ScreenToClient(hwnd, &p);
+    return MAKELPARAM(p.x, p.y);
+  }
+  WPARAM ncDown = 0;       // the window button being pressed (HTMINBUTTON...)
+  bool altUsed = false;    // Alt was held for something else: letting go does not open the menu
+
+  // ---- the window opens where it was left
+  bool keepsPlace = false;
+  fn::WindowPlace place;
+  static std::vector<fn::Display> displays() {
+    std::vector<fn::Display> out;
+    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM to) -> BOOL {
+      MONITORINFOEXW mi = {};
+      mi.cbSize = sizeof(mi);
+      if (!GetMonitorInfoW(m, &mi)) return TRUE;
+      auto box = [](const RECT& r) { return fn::Box{(double)r.left, (double)r.top, (double)(r.right - r.left), (double)(r.bottom - r.top)}; };
+      auto& v = *reinterpret_cast<std::vector<fn::Display>*>(to);
+      fn::Display d{toUtf8(mi.szDevice), box(mi.rcMonitor), box(mi.rcWork)};
+      if (mi.dwFlags & MONITORINFOF_PRIMARY) v.insert(v.begin(), std::move(d));
+      else v.push_back(std::move(d));
+      return TRUE;
+    }, reinterpret_cast<LPARAM>(&out));
+    return out;
+  }
+  void keepPlace() {
+    if (!keepsPlace || !hwnd || IsIconic(hwnd)) return;
+    const std::vector<fn::Display> d = displays();
+    if (d.empty()) return;
+    if (!fullScreen) {
+      place.max = IsZoomed(hwnd);
+      RECT r;
+      if (!place.max && GetWindowRect(hwnd, &r)) place.box = {(double)r.left, (double)r.top, (double)(r.right - r.left), (double)(r.bottom - r.top)};
+    }
+    place.full = fullScreen;
+    fn::writePlace(settingsDir(), fn::placeText(place, d));
   }
   void minimize() override { ShowWindow(hwnd, SW_MINIMIZE); }
   void quit() override { PostMessageW(hwnd, WM_CLOSE, 0, 0); }
@@ -672,7 +750,7 @@ static void fillMenu(HMENU into, const std::vector<fn::MenuItem>& items) {
 }
 
 static HMENU buildMenuBar(const std::vector<fn::Menu>& menus) {
-  HMENU bar = CreateMenu();
+  HMENU bar = CreatePopupMenu();  // opened by the button in the tabs' row, Alt or F10
   for (const fn::Menu& m : menus) {
     HMENU sub = CreatePopupMenu();
     if (m.title == "Window") {
@@ -699,14 +777,17 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
     case WM_CLOSE: if (w->core->closeAsked()) DestroyWindow(h); return 0;
     // log off / shut down: Windows sends no WM_CLOSE, so the song is kept here
-    case WM_ENDSESSION: if (wp) w->core->endNow(); return 0;
+    case WM_ENDSESSION: if (wp) { w->keepPlace(); w->core->endNow(); } return 0;
+    case kPopMenu: w->popMenuNow(); return 0;
     case kEngineReady: if (w->core) w->core->engineReady(); return 0;
-    case WM_DESTROY: w->core->frame().shutdown(); PostQuitMessage(0); return 0;
+    case WM_DESTROY: w->keepPlace(); w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
       w->core->appShown(wp != SIZE_MINIMIZED);
       if (wp != SIZE_MINIMIZED) {
         w->core->windowMoved();
+        w->core->windowTopChanged();  // maximized or not
         w->resize();
+        if (!w->inSizeMove) w->keepPlace();
         w->render();  // draw at once while the edge is dragged
       }
       return 0;
@@ -719,6 +800,68 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     case WM_ERASEBKGND: return 1;
+    // The window has a frame at its sides and foot (Windows' own edges, shadow and round corners) and none at its top.
+    case WM_NCCALCSIZE: {
+      if (!wp || w->fullScreen) break;
+      RECT& r = reinterpret_cast<NCCALCSIZE_PARAMS*>(lp)->rgrc[0];
+      const LONG top = r.top;
+      DefWindowProcW(h, msg, wp, lp);
+      r.top = top + (IsZoomed(h) ? w->frameY() : 0);
+      return 0;
+    }
+    case WM_NCACTIVATE: return DefWindowProcW(h, msg, wp, -1);  // -1: no old title bar is painted
+    case WM_NCHITTEST: {
+      const LRESULT edge = DefWindowProcW(h, msg, wp, lp);
+      if (edge != HTCLIENT || w->fullScreen) return edge;
+      RECT c;
+      GetClientRect(h, &c);
+      POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+      ScreenToClient(h, &p);
+      const LONG grip = (LONG)std::lround(4 * w->scale());
+      if (!IsZoomed(h) && p.y < grip) return p.x < 2 * grip ? HTTOPLEFT : p.x >= c.right - 2 * grip ? HTTOPRIGHT : HTTOP;
+      switch (w->partAt(lp)) {
+        case fn::WindowPart::Drag: return HTCAPTION;
+        case fn::WindowPart::Minimize: return HTMINBUTTON;
+        case fn::WindowPart::Maximize: return HTMAXBUTTON;  // Windows 11 shows its snap layouts over it
+        case fn::WindowPart::Close: return HTCLOSE;
+        default: return HTCLIENT;
+      }
+    }
+    case WM_NCMOUSEMOVE: {
+      TRACKMOUSEEVENT t = {sizeof(t), TME_LEAVE | TME_NONCLIENT, h, 0};
+      TrackMouseEvent(&t);
+      const bool button = wp == HTMINBUTTON || wp == HTMAXBUTTON || wp == HTCLOSE;
+      const fn::WindowPart part = button ? w->partAt(lp) : fn::WindowPart::None;
+      w->core->windowButton(w->ncDown && w->ncDown != wp ? fn::WindowPart::None : part, w->ncDown != 0);
+      if (button) return 0;
+      break;
+    }
+    case WM_NCMOUSELEAVE: w->ncDown = 0; w->core->windowButton(fn::WindowPart::None, false); break;
+    case WM_NCLBUTTONDOWN: case WM_NCLBUTTONDBLCLK:
+      if (wp == HTMINBUTTON || wp == HTMAXBUTTON || wp == HTCLOSE) {
+        w->ncDown = wp;
+        w->core->windowButton(w->partAt(lp), true);
+        return 0;
+      }
+      if (wp == HTCAPTION && msg == WM_NCLBUTTONDOWN) {  // the press closes an open menu or ends typing; the rest is Windows'
+        w->core->pointer(w->ptr(fn::PointerEvent::Down, w->toClient(lp), 0));
+        w->core->pointer(w->ptr(fn::PointerEvent::Up, w->toClient(lp), 0));
+      }
+      break;
+    case WM_NCLBUTTONUP: {
+      const WPARAM was = w->ncDown;
+      w->ncDown = 0;
+      if (!was) break;
+      w->core->windowButton(w->partAt(lp), false);
+      if (was == wp) PostMessageW(h, WM_SYSCOMMAND, wp == HTCLOSE ? SC_CLOSE : wp == HTMINBUTTON ? SC_MINIMIZE : IsZoomed(h) ? SC_RESTORE : SC_MAXIMIZE, 0);
+      return 0;
+    }
+    case WM_SYSCOMMAND:
+      if ((wp & 0xfff0) == SC_KEYMENU && lp == 0) {  // Alt or F10 alone
+        if (!w->altUsed) w->popMenuBar(0, w->topH);
+        return 0;
+      }
+      break;
     case WM_MOVE: w->core->windowMoved(); return 0;  // task NUI13: plug-in panels follow the window
     case WM_SETTINGCHANGE:  // Windows went light or dark
       if (lp && w->core && !lstrcmpiW(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet")) w->core->systemLookChanged();
@@ -729,7 +872,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (wp) w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
       return 0;
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
-    case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); return 0;
+    case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); w->keepPlace(); return 0;
     case WM_TIMER:
       if (wp > 100) { KillTimer(h, wp); if (w->core) w->core->timeUp(); return 0; }
       if (w->inSizeMove && w->core->needsFrame(nowSec())) w->render();
@@ -759,6 +902,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN:
     case WM_LBUTTONDBLCLK: case WM_RBUTTONDBLCLK: case WM_MBUTTONDBLCLK: {
       SetCapture(h);
+      if (GetKeyState(VK_MENU) < 0) w->altUsed = true;
       int b = (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK) ? 0 : (msg == WM_RBUTTONDOWN || msg == WM_RBUTTONDBLCLK) ? 1 : 2;
       bool dbl = msg == WM_LBUTTONDBLCLK || msg == WM_RBUTTONDBLCLK || msg == WM_MBUTTONDBLCLK;
       w->core->pointer(w->ptr(fn::PointerEvent::Down, lp, b, dbl ? 2 : 1));
@@ -770,7 +914,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       w->core->pointer(w->ptr(fn::PointerEvent::Up, lp, b));
       return 0;
     }
-    case WM_MOUSEWHEEL: w->wheel(wp, lp, false); return 0;
+    case WM_MOUSEWHEEL: if (GetKeyState(VK_MENU) < 0) w->altUsed = true; w->wheel(wp, lp, false); return 0;
     case WM_MOUSEHWHEEL: w->wheel(wp, lp, true); return 0;
     case WM_GESTURE: {  // touch-screen pinch
       GESTUREINFO gi = {sizeof(gi)};
@@ -793,10 +937,11 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_KEYDOWN: case WM_SYSKEYDOWN: {
       fn::Key k = keyOf(wp);
+      if (!(lp & (1 << 30))) w->altUsed = wp != VK_MENU && wp != VK_F10 && GetKeyState(VK_MENU) < 0;
       w->core->modifiers(mods());
       w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
       w->core->key({true, (lp & (1 << 30)) != 0, k, mods(), posOf(lp)});
-      if (msg == WM_SYSKEYDOWN && wp != VK_F4) break;  // Alt opens the menu bar
+      if (msg == WM_SYSKEYDOWN && wp != VK_F4) break;  // Alt opens the menu
       return 0;
     }
     case WM_KEYUP: case WM_SYSKEYUP:
@@ -928,11 +1073,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   ww.buildMenu = buildMenuBar;
   const float s = GetDpiForSystem() / 96.f;
   RECT r = {0, 0, (LONG)(1280 * s), (LONG)(800 * s)};
-  AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, TRUE, 0, GetDpiForSystem());
+  AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW & ~WS_CAPTION, FALSE, 0, GetDpiForSystem());
   const wchar_t* title = sizeof(FN_BUILD_NUMBER) > 1 ? L"Fortuan Native " L"" FN_DAW_VERSION L" (build " L"" FN_BUILD_NUMBER L")"
                                                      : L"Fortuan Native " L"" FN_DAW_VERSION;
   ww.hwnd = CreateWindowExW(0, wc.lpszClassName, title, WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
-                            r.right - r.left, r.bottom - r.top, nullptr, ww.menuBar, inst, nullptr);
+                            r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, nullptr);
   if (!ww.hwnd || !ww.makeSwapChain()) {
     if (!selftestWindow.empty()) {  // CI: never block on a dialog
       std::ofstream(selftestWindow + "/window.json") << "{\"error\":\"" << (ww.hwnd ? "swap chain" : "window") << "\"}\n";
@@ -946,6 +1091,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (ww.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
   #endif
   ww.installed = selftestWindow.empty() && bench.empty();
+  if (const auto d = WinWindow::displays(); ww.installed && !d.empty()) {  // the self-tests and benchmarks measure a window of a known size
+    ww.keepsPlace = true;
+    ww.place = fn::placeFrom(fn::readPlace(ww.settingsDir()), d, 640 * s, 400 * s);
+    const fn::Box& b = ww.place.box;
+    SetWindowPos(ww.hwnd, nullptr, (int)b.x, (int)b.y, (int)b.w, (int)b.h, SWP_NOZORDER | SWP_NOACTIVATE);
+    ww.resize();
+  }
   gGpu.openShaders(ww.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
   ww.core->frame().relaunch = fn::frame::relaunchApp;
@@ -955,9 +1107,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   DragAcceptFiles(ww.hwnd, TRUE);
   BOOL dark = TRUE;
   DwmSetWindowAttribute(ww.hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));
-  ShowWindow(ww.hwnd, show);
-  // Ilja, 22 Dec 2026: always starts in full screen (F11 leaves it). Not in the self-tests and benchmarks, nor when opened minimized
-  if (ww.installed && !IsIconic(ww.hwnd) && ww.core->frame().prefs.flag("general.fullScreen")) ww.toggleFullScreen();
+  // the frame without its top, now that the window has its core
+  SetWindowPos(ww.hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+  const bool wantFull = ww.installed && (ww.place.full || ww.core->frame().prefs.flag("general.fullScreen"));  // before showing: that writes the place
+  ShowWindow(ww.hwnd, ww.place.max && (show == SW_SHOWNORMAL || show == SW_SHOWDEFAULT) ? SW_SHOWMAXIMIZED : show);
+  // Ilja, 23 Dec 2026: full screen (F11 leaves it) only when the app was left in it, or always with the setting; not when opened minimized
+  if (wantFull && !IsIconic(ww.hwnd)) ww.toggleFullScreen();
   UpdateWindow(ww.hwnd);
 
   // The frame clock: wait for the swap chain to accept a frame (display rate) only while the core has something to

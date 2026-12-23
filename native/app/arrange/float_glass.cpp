@@ -50,14 +50,12 @@ uniform float rad;
 uniform half4 tint;    // rgb, a = how much of it
 uniform float px;      // one device pixel in points
 uniform float bevel;
-float sd(float2 p) {
-  float2 q = abs(p - (box.xy + box.zw) * 0.5) - (box.zw - box.xy) * 0.5 + rad;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
-}
 half4 main(float2 p) {
-  float d = sd(p);
-  float2 n = float2(sd(p + float2(0.5, 0)) - sd(p - float2(0.5, 0)), sd(p + float2(0, 0.5)) - sd(p - float2(0, 0.5)));
-  n = n / max(length(n), 1e-4);
+  float2 s = p - (box.xy + box.zw) * 0.5;
+  float2 q = abs(s) - (box.zw - box.xy) * 0.5 + rad;
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;  // how far outside the pane (below 0: inside)
+  float2 n = q.x > 0.0 && q.y > 0.0 ? normalize(q) : (q.x > q.y ? float2(1, 0) : float2(0, 1));  // the rim's normal
+  n *= sign(s);
   float edge = smoothstep(-bevel, 0.0, d);
   edge *= edge;
   half4 gr = grain.eval(p / px);                             // one texel a device pixel: as fine as the screen shows
@@ -255,14 +253,25 @@ float FloatHolder::place(View* main) {
     // this frame is painted, so the panels go into this very frame when their time has come.
     const double hz = std::clamp(window()->host().displayHz(), 30.0, 480.0);
     const double due = fTaken + (area < whole * 0.02f ? 0.05 : 0.014);
-    if (area >= whole * 0.02f && now() + 1 / hz >= due) invalidate(all()); else wakeAt(std::max(now(), due));
+    if (area >= whole * 0.02f && now() + 1 / hz >= due) window()->renewGlass(); else wakeAt(std::max(now(), due));
+  };
+  w->floating.glass = this;
+  w->floating.kept = fKeeps;
+  w->floating.reads = [this](const SkMatrix& m) { return reads(m); };
+  w->floating.take = [this](SkCanvas* c, sk_sp<SkImage> behind, const SkIRect& px, const SkMatrix& m) { take(c, std::move(behind), px, m); };
+  w->floating.panes = [this] {
+    const SkRect at = winRect();
+    const float k = winScale();
+    std::vector<SkRect> out;
+    for (const Panel& p : fPanels) if (p.tint < 1) out.push_back(SkRect::MakeXYWH(at.left() + p.r.left() * k, at.top() + p.r.top() * k, p.r.width() * k, p.r.height() * k));
+    return out;
   };
   if (all().isEmpty()) { fSmall.reset(); fSoft.reset(); fPic.reset(); fHalf.clear(); }
   fStale = true;
   return main ? end * s : 0;
 }
 
-void FloatHolder::wake(double) { if (const SkRect r = all(); fStale && !r.isEmpty()) invalidate(r); }
+void FloatHolder::wake(double) { if (const SkRect r = all(); fStale && !r.isEmpty()) window()->renewGlass(); }
 
 void FloatHolder::covers(std::vector<SkRRect>& out) const {
   const SkRect at = winRect();
@@ -274,14 +283,13 @@ void FloatHolder::covers(std::vector<SkRRect>& out) const {
 }
 
 // what this frame has painted so far under the panels, small and soft
-void FloatHolder::take(SkCanvas* c) {
-  SkSurface* from = c->getSurface();
-  if (!from) { fPic.reset(); return; }
-  const SkMatrix m = c->getLocalToDeviceAs3x3();
-  SkIRect px;
-  if (!px.intersect(m.mapRect(all()).roundOut(), SkIRect::MakeWH(from->width(), from->height()))) return;
-  sk_sp<SkImage> now0 = from->makeImageSnapshot(px);
-  if (!now0) return;
+SkIRect FloatHolder::reads(const SkMatrix& m) const {
+  const SkRect r = all();
+  return r.isEmpty() ? SkIRect::MakeEmpty() : m.mapRect(r).roundOut();
+}
+
+void FloatHolder::take(SkCanvas* c, sk_sp<SkImage> now0, const SkIRect& px, const SkMatrix& m) {
+  if (!now0) { fPic.reset(); return; }
   const float k = std::max(0.1f, m.getScaleX());
   const SkISize sz{std::max(1, (int)std::ceil(px.width() / k / kDown)), std::max(1, (int)std::ceil(px.height() / k / kDown))};
   if (!fSmall || fSmall->width() != sz.width() || fSmall->height() != sz.height()) {
@@ -322,6 +330,37 @@ void FloatHolder::take(SkCanvas* c) {
   ++pictures;
 }
 
+// The parts of a pane one can see, device pixels: solid button groups and read-outs (View::card) stand in one row on the
+// bar and cover more than half of it, so the glass is worked out above, below and between them only.
+std::vector<SkIRect> FloatHolder::seen(const Panel& p, const SkMatrix& m) const {
+  const SkIRect all = m.mapRect(p.r).roundOut();
+  const Window* w = window();
+  if (!fKeeps || !w || !Window::glassApart) return {all};
+  std::vector<SkIRect> solid;
+  for (auto& k : fKeeps->children()) {
+    if (k->hidden() || k->card <= 0 || k->alpha < 1) continue;
+    const SkRect r = k->winRect();
+    const SkPoint a = toLocal({r.left(), r.top()}), b = toLocal({r.right(), r.bottom()});
+    const SkRect q = SkRect::MakeLTRB(a.x(), a.y(), b.x(), b.y());
+    const float in = k->card * 0.3f + 0.5f;  // inside its round corners
+    const SkIRect d = m.mapRect(q.makeInset(in, in)).roundIn();
+    if (!d.isEmpty() && all.contains(d)) solid.push_back(d);
+  }
+  if (solid.empty()) return {all};
+  int top = all.top(), bottom = all.bottom();
+  for (const SkIRect& s : solid) { top = std::max(top, s.top()); bottom = std::min(bottom, s.bottom()); }
+  if (bottom <= top) return {all};
+  std::sort(solid.begin(), solid.end(), [](const SkIRect& a, const SkIRect& b) { return a.left() < b.left(); });
+  std::vector<SkIRect> out{SkIRect::MakeLTRB(all.left(), all.top(), all.right(), top), SkIRect::MakeLTRB(all.left(), bottom, all.right(), all.bottom())};
+  int x = all.left();
+  for (const SkIRect& s : solid) {
+    if (s.left() > x) out.push_back(SkIRect::MakeLTRB(x, top, s.left(), bottom));
+    x = std::max(x, s.right());
+  }
+  if (x < all.right()) out.push_back(SkIRect::MakeLTRB(x, top, all.right(), bottom));
+  return out;
+}
+
 void FloatHolder::paint(SkCanvas* c, const Ctx& x) {
   const float end = clear();
   const SkRect b = bounds();
@@ -329,7 +368,13 @@ void FloatHolder::paint(SkCanvas* c, const Ctx& x) {
   if (fPanels.empty()) return;
   if (const SkRect g = all(); !texturesOn || g.isEmpty()) fPic.reset();
   // only a frame that has painted everything under the panels can be their picture
-  else if ((fStale || !fPic || window()->drawingAll()) && c->getLocalClipBounds().makeOutset(0.5f, 0.5f).contains(g)) take(c);
+  else if ((fStale || !fPic || window()->drawingAll()) && c->getLocalClipBounds().makeOutset(0.5f, 0.5f).contains(g)) {
+    SkSurface* from = c->getSurface();
+    const SkMatrix m = c->getLocalToDeviceAs3x3();
+    SkIRect px = reads(m);
+    if (!from) fPic.reset();
+    else if (px.intersect(SkIRect::MakeWH(from->width(), from->height()))) take(c, from->makeImageSnapshot(px), px, m);
+  }
   for (const Panel& p : fPanels) if (p.shade && !c->quickReject(p.r.makeOutset(kShade, kShade))) drawShade(c, p.r, b.width(), x.th.light);
   for (const Panel& p : fPanels) {
     if (!p.color) continue;
@@ -349,7 +394,15 @@ void FloatHolder::paint(SkCanvas* c, const Ctx& x) {
       SkPaint glass;
       glass.setAntiAlias(true);
       glass.setShader(sb.makeShader());
-      c->drawRRect(rr, glass);
+      for (const SkIRect& r : seen(p, c->getLocalToDeviceAs3x3())) {
+        c->save();
+        const SkM44 m0 = c->getLocalToDevice();
+        c->resetMatrix();
+        c->clipIRect(r);
+        c->setMatrix(m0);
+        if (!c->isClipEmpty()) c->drawRRect(rr, glass);
+        c->restore();
+      }
       continue;
     }
     c->save();
