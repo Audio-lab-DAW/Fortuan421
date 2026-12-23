@@ -161,3 +161,14 @@ Code: `mixer/levels.cpp` (layout, numbers, drawing) and the widths in `mixer.cpp
 - Average = the RMS 421Thalamus measures (`Meter::rms`), smoothed over 0.8 s; it stays after a stop, as the peaks and the song's LUFS do.
 - Cost: bars go through the one meter pass; the numbers change at most four times a second and redraw their own boxes only.
 - Sends, effects, faders, pan and a return's Throw button are in the normal view.
+
+## Where the ⚙ menu stands (23 Dec 2026)
+
+Ilja: the settings stand next to the Mixer when there is room, so everything one changes is seen on it.
+- `MixerMenu::settle` tries three shapes of the same sections on each side of the Mixer and takes the first that covers none of it:
+  `Wide` (776 x 527) and `Tall` (524 x 756) right or left, then `Wide` and `Low` (1292 x 357) under or over it. It may cover the
+  devices and the transport bar. With no room anywhere it stands where it covers the least of the Mixer.
+- A choice that makes the Mixer bigger moves the menu out of its way (`stepAside`): to another side, or in another shape on the next
+  frame. Otherwise it stays where it is, under the pointer.
+- `MixerPanel::floatRect()` is the Mixer's place right after a change, before the next layout.
+- A new section goes into `build()` for all three shapes.

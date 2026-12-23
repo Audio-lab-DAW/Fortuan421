@@ -2080,6 +2080,12 @@ float MixerPanel::panelWidth() const {
   return fW > 0 ? std::min(fW, maxW) : maxW;
 }
 
+SkRect MixerPanel::floatRect() const {
+  const SkRect a = fS->winRect();
+  const float k = fS->winScale();
+  return SkRect::MakeXYWH(a.left() + fX * k, a.top() + fY * k, panelWidth() * k, (fHeight + tabH()) * k);
+}
+
 void MixerPanel::fitWidth() {
   if (window()) window()->invalidateWin(winRect().makeOutset(outset, outset));  // where it was
   width(panelWidth());
