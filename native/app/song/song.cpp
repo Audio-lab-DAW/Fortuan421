@@ -1457,6 +1457,8 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             else if (ww != warpWav.end()) A.set(fm::key("file"), Value::str(ww->second));
             else A.set(fm::key("file"), Value::str(absPath(w->second) ? w->second : audioDir + "/" + w->second));
             A.set(fm::key("id"), Value::str(c.id));  // task ARA: an ARA plug-in's selection and notes name the clip
+            // task ARA: what the sound is called in the song, whatever folder its file lies in this time: an ARA plug-in's saved edits are found by it
+            A.set(fm::key("src"), Value::str(pa != playAs.end() || ww != warpWav.end() ? c.buf + "~" + cid : c.buf));
             A.set(fm::key("at"), Value::num(c.start));
             A.set(fm::key("off"), Value::num(pa != playAs.end() ? c.cut * spb : ww != warpWav.end() ? tempo.span(c.start - c.off, c.start) : c.off * spb));
             A.set(fm::key("dur"), Value::num(c.len * spb));
