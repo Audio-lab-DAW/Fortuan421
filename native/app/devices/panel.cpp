@@ -29,6 +29,7 @@
 #include "core/text.h"
 #include "devices/track_pick.h"
 #include "include/core/SkCanvas.h"
+#include "include/effects/SkDashPathEffect.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
@@ -2346,7 +2347,7 @@ class PluginCard : public View {
 
 ChainPlus::ChainPlus(DeviceHost* host, bool note, std::string before) : fHost(host) {
   width(ChainGap::kGap).height(kPanelH).shrink(0);
-  setUnder(0, 5, 5);  // the pointer finds it a little beyond the gap, beside the "+" (hitSelf); a control there comes first
+  setUnder(0, 5, 3);  // the pointer finds it a little beyond the gap: the devices' own edges, nothing stands there
   fMove.jump(0);
   set(note, std::move(before));
 }
@@ -2356,62 +2357,98 @@ void ChainPlus::set(bool note, std::string before, bool on) {
   fBefore = std::move(before);
   fOn = on;
   tip = !on ? "" : note ? "Add a note effect here, before the instrument: repeats, strum, latch, quantize and more" : "Add an effect at this place in the chain";
-  if (!on && fOpen) slide(false);
+  if (!on && fOpen) { fOpen = false; fGo = true; wakeAt(now()); }
   invalidate();
 }
 
-bool ChainPlus::hitSelf(SkPoint p) const {
-  const SkRect b = bounds();
-  return fOn && (b.contains(p.x(), p.y()) || std::fabs(p.y() - b.centerY()) < 13);
-}
+bool ChainPlus::hitSelf(SkPoint p) const { return fOn && area().contains(p.x(), p.y()); }
 
 void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
-  if (!fOn) return;
+  if (fExtra < 0.5f) return;
   const SkRect b = bounds();
-  const float open = fMove.at(now()), cx = b.centerX(), cy = b.centerY(), r = 9 + open, k = 4 + 0.5f * open;
-  const SkColor tint = fNote ? pageC(0xffb583ff) : x.th.ink;  // the note effects' colour
-  c->save();
-  c->clipRect(b);  // what lies behind the devices
+  const float w = b.width() - 6, e = std::min(1.f, fExtra / (kOpen - ChainGap::kGap));  // 3 points of air to the devices
+  const float h = b.height() * (0.62f + 0.38f * e), r = std::min(10.f, w / 2);         // it grows out of the seam
+  const SkRRect card = SkRRect::MakeRectXY(SkRect::MakeXYWH(b.centerX() - w / 2, b.centerY() - h / 2, w, h), r, r);
+  const SkColor tint = fCol ? fCol : fNote ? pageC(0xffb583ff) : x.th.ink;  // the note effects' colour
   SkPaint f;
   f.setAntiAlias(true);
-  f.setColor(fDown ? pageC(0xff3a3d47) : fOpen ? pageC(0xff33363f) : pageC(0xff272930));
-  c->drawCircle(cx, cy, r, f);
-  c->drawCircle(cx, cy, r, line(withAlpha(tint, 0.45f + 0.45f * open), 1));
-  const SkPaint p = line(withAlpha(tint, 0.8f + 0.2f * open), 1.5f);
+  f.setColor(withAlpha(mix(tint, pageC(0xff1a1c22), fCol ? 0.16f : fDown ? 0.24f : 0.1f), 0.94f * e));
+  c->drawRRect(card, f);
+  SkPaint edge = line(withAlpha(tint, (fCol ? 0.9f : 0.38f) * e), fCol ? 1.5f : 1);
+  if (fCol) {
+    const SkScalar dash[2] = {5, 4};
+    edge.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(dash, 2), 0));
+  }
+  SkRRect in = card;
+  in.inset(0.75f, 0.75f);
+  c->drawRRect(in, edge);
+  const float k = 5.5f * std::clamp((e - 0.3f) / 0.7f, 0.f, 1.f), cx = b.centerX(), cy = b.centerY();
+  if (k < 0.5f) return;
+  SkPaint p = line(withAlpha(tint, e), 1.75f);
+  p.setStrokeCap(SkPaint::kRound_Cap);
   c->drawLine(cx - k, cy, cx + k, cy, p);
   c->drawLine(cx, cy - k, cx, cy + k, p);
-  c->restore();
 }
 
+// now() is old after a rest: every wait is counted from the next frame
 void ChainPlus::hoverChanged() {
   if (!fOn && !fOpen) return;
-  fDue = now() + (hovered() ? 0.09 : 0.15);
-  wakeAt(fDue);
+  fAsked = true;
+  fDue = -1;
+  wakeAt(now());
+}
+
+void ChainPlus::slot(bool on, SkColor col) {
+  if (on) fCol = col;
+  if (on == fSlot) return;
+  fSlot = on;
+  if (on) fOpen = false;
+  fGo = true;
+  wakeAt(now());
 }
 
 void ChainPlus::wake(double t) {
-  if (t + 1e-4 < fDue || fDown) return;
-  if ((hovered() && fOn) != fOpen) slide(!fOpen);
+  if (std::exchange(fGo, false)) slide(t);
+  if (!fAsked) return;
+  if (fDue < 0) fDue = t + (hovered() ? 0.09 : 0.18);
+  if (t + 1e-4 < fDue) { wakeAt(fDue); return; }
+  if (fDown) return;  // asked again when it is let go
+  fAsked = false;
+  if ((hovered() && fOn) == fOpen || fSlot) return;
+  fOpen = !fOpen;
+  slide(t);
 }
 
-void ChainPlus::slide(bool open) {
-  fOpen = open;
-  fMove.start(fMove.at(now()), open ? 1 : 0, now(), 0.16);
+void ChainPlus::slide(double t) {
+  if (fOpen && !fSlot && fExtra < 0.5f) fCol = 0;
+  fMove.start(fExtra, (fSlot ? kSlot : fOpen ? kOpen : ChainGap::kGap) - ChainGap::kGap, t, 0.2);
   animate();
 }
 
-bool ChainPlus::tick(double t) {
-  width(ChainGap::kGap + (kOpen - ChainGap::kGap) * fMove.at(t));
+void ChainPlus::put(float extra) {
+  if (extra == fExtra) return;
+  fExtra = extra;
+  width(ChainGap::kGap + extra);
+  if (onSlide) onSlide();
   relayout();
   invalidate();
-  return fMove.running(t);
 }
 
-void ChainPlus::stilled() {  // hidden half open: closed when it shows again
-  fOpen = fDown = false;
-  fMove.jump(0);
-  width(ChainGap::kGap);
+bool ChainPlus::tick(double t) {
+  put(fMove.at(t));
+  if (fMove.running(t)) return true;
+  if (fExtra < 0.5f) fCol = 0;
+  return false;
 }
+
+void ChainPlus::close() {
+  fOpen = fDown = fSlot = fGo = fAsked = false;
+  fCol = 0;
+  fMove.jump(0);
+  put(0);
+}
+
+void ChainPlus::stilled() { close(); }  // hidden half open: closed when it shows again
 
 bool ChainPlus::pointer(const PointerEvent& e, SkPoint p) {
   if (e.button != 0 || !fOn) return false;
@@ -2573,6 +2610,58 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   fRow->row().alignItems(0);
 }
 
+void DeviceChain::setFirst(ChainPlus* p) {
+  fFirst = p;
+  p->onSlide = [this] { slid(); };
+  fGaps = {p};
+}
+
+// a gap opens to both sides, so that the seam stays under the pointer: the whole row goes a little to the left
+void DeviceChain::slid() {
+  float l = 0;
+  for (const ChainPlus* g : fGaps) if (g) l += g->left();
+  YGNodeStyleSetMargin(fRow->parent()->node(), YGEdgeLeft, -l);
+}
+
+int DeviceChain::gapAt(float x) const {
+  int i = 0;
+  for (auto& s : fSpots) i += x > s.v->winRect().centerX();  // from left to right
+  return i;
+}
+
+bool DeviceChain::takes(int g, bool note) const {
+  const ChainPlus* p = gap(g);
+  if (!p) return false;
+  int notes = 0;
+  for (auto& s : fSpots) {
+    if (s.inst) return p->note() == note;
+    notes += s.note;
+  }
+  return note ? g <= notes : g >= notes;  // no instrument: the note effects come first
+}
+
+void DeviceChain::slot(int g, SkColor col) {
+  for (size_t i = 0; i < fGaps.size(); ++i) if (fGaps[i]) fGaps[i]->slot((int)i == g, col);
+}
+
+void DeviceChain::edge(int dir) {
+  if (dir == fEdge) return;
+  fEdge = dir;
+  fEdgeT = -1;
+  if (dir) animate();
+}
+
+bool DeviceChain::tick(double t) {
+  if (!fEdge) return false;
+  const float x = fScroll->scrollOff.x();
+  if (fEdgeT >= 0) scrollTo(x - fEdge * 700 * (float)std::min(0.05, t - fEdgeT));
+  const bool moved = fEdgeT < 0 || x != fScroll->scrollOff.x();
+  fEdgeT = t;
+  if (moved && onEdge) onEdge();
+  if (!moved) fEdge = 0;  // the row's end
+  return fEdge != 0;
+}
+
 void DeviceChain::showPanel(const std::string& id) {
   if (id == fToShow) return;
   fToShow = id;
@@ -2650,19 +2739,23 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   fRow->clearChildren();
   fPanels.clear();
   fSpots.clear();
+  fGaps.clear();
+  if (fFirst) fFirst->close();
   for (auto& s : list) {
+    ChainPlus* g = fRow->children().empty() ? fFirst : nullptr;
+    const DeviceDef* own = defOf(s);
+    auto spotOf = [&](const View* v) { fGaps.push_back(g); fSpots.push_back({s.id, s.inst, v, !s.inst && own && own->midi}); };
     if (!fRow->children().empty()) {  // between two devices: a place to add one (a drum kit's own kick stays with its kit)
-      const DeviceDef* d = defOf(s);
-      const bool pad = s.inst && s.pad >= 0, note = s.inst || (d && d->midi);
+      const bool pad = s.inst && s.pad >= 0, note = s.inst || (own && own->midi);
       if (pad) fRow->add<ChainGap>(kPanelH);
-      else fRow->add<ChainPlus>(fHost, note, s.inst ? "" : s.id);
+      else (g = fRow->add<ChainPlus>(fHost, note, s.inst ? "" : s.id))->onSlide = [this] { slid(); };
     }
     const std::string plug = s.type == "vst3" && s.s.count("key") ? s.s.at("key") : "";
     if (!plug.empty() && !plugFace(plug) && plugWanted) plugWanted(plug);
     if (s.type == "vst3" && !defOf(s)) {  // a plug-in that is not read (yet): a slim card
       View* card = fRow->add<PluginCard>(fHost, s.id);
       card->width(150).height(214).padding(8).gap(6);
-      fSpots.push_back({s.id, s.inst, card});
+      spotOf(card);
       auto nm = s.s.count("name") ? s.s.at("name") : std::string("Plug-in");
       card->add<Label>(nm, 2, Label::Ink, 600);
       const PlugFace* f = plugFace(plug);
@@ -2677,11 +2770,18 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
     }
     const DeviceDef* d = defOf(s);
     if (!d) continue;
-    if (fHost && fHost->floating && fHost->floating(s.id)) { fSpots.push_back({s.id, s.inst, fRow->add<PinnedCard>(*d, s, fHost)}); continue; }
+    if (fHost && fHost->floating && fHost->floating(s.id)) { spotOf(fRow->add<PinnedCard>(*d, s, fHost)); continue; }
     fPanels.push_back(fRow->add<DevicePanel>(*d, s, fHost));
-    fSpots.push_back({s.id, s.inst, fPanels.back()});
+    spotOf(fPanels.back());
   }
-  if (!fRow->children().empty()) fRow->add<ChainGap>(kPanelH);
+  if (fRow->children().empty()) fGaps = {fFirst};
+  else {  // only a gap beside "+ Add effect", but a device in the hand can land there
+    auto* end = fRow->add<ChainPlus>(fHost, false, "");
+    end->set(false, "", false);
+    end->onSlide = [this] { slid(); };
+    fGaps.push_back(end);
+  }
+  slid();
   uint32_t h = 2166136261u;  // the track's own drawing: the same one every time this track is shown
   for (unsigned char ch : track) h = (h ^ ch) * 16777619u;
   fRow->add<AddSlot>([this] { if (fHost && fHost->browse) fHost->browse(false); })->setSketch((int)(h % kAddSketches));

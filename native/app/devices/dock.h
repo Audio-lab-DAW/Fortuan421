@@ -272,6 +272,12 @@ class DevicesDock : public ui::View {
   void pickDevice(const DeviceDef& d, const std::string& preset);  // a double-click, Enter or Add in the browser
   void showPreset(const std::string& id, const std::string& preset);  // the device just put into the song has it
   void dragDevice(const std::string& id, int phase, SkPoint win, bool copy);
+  void dragNew(const DeviceDef& d, const std::string& preset, int phase, SkPoint win);  // out of the browser: 1 it moves, 2 let go, 3 given up
+  bool overRow(SkPoint win) const;
+  int landing(SkPoint win, bool note);  // the gap of the row it would land in, -1 = none here
+  void dragMark(SkPoint win, SkRect mark, bool line, SkColor col, const std::string& text);
+  void dragEnd();
+  std::function<void()> fDragOn;  // the last step again: the row scrolled under the hand
   DragMark* fDrag = nullptr;
   std::map<std::string, fm::Value> fModeWas;  // "track/device/type": how a mode was left
   void pickTrack();

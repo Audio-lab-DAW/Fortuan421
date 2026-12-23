@@ -3,6 +3,8 @@
 // columns as fit. A row: a small picture of its device (a sample: its wave), the name, where it comes from, a colour dot
 // (its tag) and a star (a favourite).
 #pragma once
+#include <utility>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <string>
@@ -28,7 +30,23 @@ struct BrowseItem {
   int tag = 0;
 };
 
+// something that is clicked but can also be dragged away: 1 it moves (after 6 points), 2 let go, 0 neither
+struct Grab {
+  bool held = false, moving = false;
+  SkPoint at{0, 0};
+  void down(const PointerEvent& e) { held = true; moving = false; at = {e.x, e.y}; }
+  int step(const PointerEvent& e) {
+    if (e.kind == PointerEvent::Down) held = moving = false;
+    if (!held) return 0;
+    if (e.kind == PointerEvent::Up) { held = false; return std::exchange(moving, false) ? 2 : 0; }
+    if (e.kind == PointerEvent::Move) moving = moving || std::hypot(e.x - at.x(), e.y - at.y()) > 6;
+    return moving ? 1 : 0;
+  }
+};
+
 class BrowseList : public ui::View {
+  Grab fGrab;
+  BrowseItem fHeld;
  public:
   struct Section { std::string name; SkColor color = 0xff8a93a6; std::vector<BrowseItem> items; };
   void set(std::vector<Section> s);
@@ -43,6 +61,7 @@ class BrowseList : public ui::View {
   SkRect star(int i) const;
   SkRect dot(int i) const;
   std::function<void(int i, int clicks)> onClick;
+  std::function<void(const BrowseItem&, int phase, SkPoint win)> onDrag;  // held and moved: 1 it moves, 2 let go
   std::function<void(int i)> onStar;
   std::function<void(int i, SkPoint at)> onDot, onMenu;  // window points
   void paint(SkCanvas* c, const ui::Ctx& x) override;

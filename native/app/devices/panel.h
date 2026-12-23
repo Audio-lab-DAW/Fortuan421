@@ -494,15 +494,20 @@ class ChainGap : public ui::View {
   explicit ChainGap(float h) { width(kGap).height(h).shrink(0); }
   bool hitSelf(SkPoint) const override { return false; }
 };
-// The gap as a place to add a device (Ilja, 23 Dec 2026, as in Bitwig): its "+" is always there, half hidden behind the devices
-// on both sides. While the pointer rests on the gap the devices go apart and show all of it; a click opens the browser for this place.
+// The gap as a place to add a device (Ilja, 23 Dec 2026): nothing shows in it at rest. When the pointer rests near the seam
+// the devices glide apart, to both sides, and a slim card with a "+" grows out of it; a click opens the browser for this
+// place. A device in the hand opens it further: the slot it lands in.
 class ChainPlus : public ui::View {
  public:
-  static constexpr float kOpen = 26;
+  static constexpr float kOpen = 30, kSlot = 64, kLeft = 11;  // how wide it opens; how much of that goes to the left, at most
   ChainPlus(DeviceHost* host, bool note, std::string before);
-  void set(bool note, std::string before, bool on = true);  // on = false: only a gap (an empty chain has "+ Add effect" right there)
+  void set(bool note, std::string before, bool on = true);  // on = false: no "+" (beside "+ Add effect"), but a device can land here
+  void slot(bool on, SkColor col = 0);  // a device in the hand lands here if it is let go now
+  void close();  // at once
   bool note() const { return fNote; }
   const std::string& before() const { return fBefore; }
+  float left() const { return std::min(kLeft, fExtra / 2); }  // the row goes this far to the left while it is open
+  std::function<void()> onSlide;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool hitSelf(SkPoint p) const override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -513,11 +518,14 @@ class ChainPlus : public ui::View {
   std::string describe() const override { return !fOn ? "gap" : fNote ? "add note effect" : "add effect here"; }
 
  private:
-  void slide(bool open);
+  void slide(double t);
+  void put(float extra);
   DeviceHost* fHost;
-  bool fNote = false, fOn = true, fDown = false, fOpen = false;
-  double fDue = 0;  // when it opens or closes: a pointer that only passes moves nothing
-  ui::Tween fMove;
+  bool fNote = false, fOn = true, fDown = false, fOpen = false, fSlot = false, fGo = false, fAsked = false;
+  double fDue = -1;    // when it opens or closes: a pointer that only passes moves nothing
+  float fExtra = 0;    // points more than the gap
+  ui::Tween fMove;     // the same, on its way
+  SkColor fCol = 0;    // of the device in the hand; 0 = the "+"
   std::string fBefore;
 };
 inline bool sketches = true;  // Settings > Look > Sketch drawings
@@ -584,9 +592,18 @@ class DeviceChain : public ui::View {
   void showPanel(const std::string& id);  // scrolls until this device is in view, once per device
   void wake(double now) override;
   bool showTrackTabs = false;
-  struct Spot { std::string id; bool inst; const View* v; };
+  struct Spot { std::string id; bool inst; const View* v; bool note = false; };
   const std::vector<Spot>& spots() const { return fSpots; }  // every device in the chain, in order (plug-ins and pinned ones too)
   View* lead() const { return fLead; }    // the start of the row: the track's strip, scrolls along
+  // a device in the hand: the gap it is over (-1 = none), whether this kind may land there, the gap that opens for it
+  void setFirst(ChainPlus* p);  // the gap before the first device (it stands in lead())
+  int gapAt(float winX) const;
+  ChainPlus* gap(int i) const { return i >= 0 && i < (int)fGaps.size() ? fGaps[(size_t)i] : nullptr; }
+  bool takes(int gap, bool note) const;
+  void slot(int gap, SkColor col = 0);
+  void edge(int dir);  // held at the window's edge: the row scrolls on; onEdge after each step
+  std::function<void()> onEdge;
+  bool tick(double now) override;
   View* front() const { return fFront; }  // before the first device, scrolls along (hidden while empty)
 
  private:
@@ -601,6 +618,11 @@ class DeviceChain : public ui::View {
   bool fRevealOn = false, fShowOn = false;
   std::vector<DevicePanel*> fPanels;
   std::vector<Spot> fSpots;
+  std::vector<ChainPlus*> fGaps;  // the one before each spot (null = nothing goes there), then the one after the last
+  ChainPlus* fFirst = nullptr;
+  void slid();
+  int fEdge = 0;
+  double fEdgeT = -1;
   std::string fToShow;
 };
 

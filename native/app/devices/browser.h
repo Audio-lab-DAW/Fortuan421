@@ -27,6 +27,7 @@ class DeviceCard : public ui::View {
   bool fav = false;
   int tag = 0;       // its colour (tags.h)
   std::function<void(DeviceCard*, int clicks)> onClick;
+  std::function<void(DeviceCard*, int phase, SkPoint win)> onDrag;  // held and moved: 1 it moves, 2 let go
   std::function<void(DeviceCard*)> onStar;  // the star at its right end: a favourite or not
   std::function<void(DeviceCard*, SkPoint at)> onDot, onMenu;  // the dot beside it: its tag; a right-click (window points)
   SkRect star() const;
@@ -39,6 +40,7 @@ class DeviceCard : public ui::View {
   const DeviceDef& fD;
   DeviceState fS;
   bool fRow;
+  Grab fGrab;
 };
 
 // the user's samples as the Browser's favourites and tag tabs need them (given by the app, samples/library.h)
@@ -125,6 +127,8 @@ class BrowserDrawer : public ui::View {
   void setChanging(const std::string& was);
   bool changing() const { return !fWas.empty(); }
   std::function<void(const DeviceDef&)> onPick;
+  // a device or preset is dragged out of the browser: 1 it moves, 2 let go (window points)
+  std::function<void(const DeviceDef&, const std::string& preset, int phase, SkPoint win)> onDrag;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool key(const KeyEvent& e) override;
   void wake(double now) override;
@@ -133,6 +137,8 @@ class BrowserDrawer : public ui::View {
 
  private:
   void rebuild();
+  void drag(const DeviceDef& d, const std::string& preset, int phase, SkPoint win);
+  bool fHeld = false;  // while something is dragged out of it the cards stay
   void later() { fRebuild = true; wakeAt(now()); }  // after this click: what was clicked is about to go
   void rebuildList();
   void makePresets();

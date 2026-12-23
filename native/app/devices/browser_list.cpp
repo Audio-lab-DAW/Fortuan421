@@ -207,6 +207,7 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
 }
 
 bool BrowseList::pointer(const PointerEvent& e, SkPoint p) {
+  if (const int phase = fGrab.step(e)) { if (onDrag) onDrag(fHeld, phase, {e.x, e.y}); return true; }
   const int i = hit(p);
   if (e.kind == PointerEvent::Move) {
     if (i != fHot) {
@@ -228,6 +229,7 @@ bool BrowseList::pointer(const PointerEvent& e, SkPoint p) {
   if (e.button != 0) return false;
   if (star(i).contains(p.x(), p.y())) { if (onStar) onStar(i); return true; }
   if (dot(i).contains(p.x(), p.y())) { if (onDot) onDot(i, win(dot(i))); return true; }
+  if (e.clicks == 1) { fGrab.down(e); fHeld = *at(i); }
   if (onClick) onClick(i, e.clicks);
   return true;
 }
