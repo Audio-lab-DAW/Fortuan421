@@ -556,7 +556,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void showRow(int track);                // scrolls until the track is in view
   float rowHeight(int track) const;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
-  static constexpr float kBand = 32;  // above the first track, for what stands on it and scrolls with it: Controls, the archive, Grid, the tools
+  static constexpr float kBand = 32;  // above the first track, for Controls and the archive, which scroll with it, and Grid and the tools, which stay
   static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
   static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
