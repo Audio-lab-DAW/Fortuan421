@@ -34,7 +34,11 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
+#undef small  // rpcndr.h makes it a macro; PlugPic has a member of that name
 #endif
 
 namespace fn::plug {
