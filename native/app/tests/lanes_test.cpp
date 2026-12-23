@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <tuple>
 
 #include "arrange/lane_hand.h"
 #include "arrange/lane_list.h"
@@ -147,6 +148,62 @@ int main(int argc, char** argv) {
   };
   auto shut = [&] { for (ui::View* l : app.ui().layers()) app.ui().closeLayer(l); frame(); };
 
+  // ================================================================ one colour for each automation, open or folded, and lines one pixel thin
+  {
+    const std::vector<std::string> open0 = {key, "vol"};
+    const std::string panKey = "p:t:" + tid + ":pan";
+    const double o = S->tracks[pad].clips[0].start, x0 = A->view().x0;
+    A->view().x0 = std::max(0.0, o - 4);
+    auto put = [&](const std::string& k, std::vector<std::pair<double, double>> v) {
+      std::vector<Pt> p;
+      for (auto& q : v) { Pt d; d.b = o + q.first; d.v = q.second; p.push_back(d); }
+      S->setPoints(pad, k, "", p, false, "test");
+    };
+    put(key, {{0, 0.9}, {6, 0.9}, {6, 0.2}, {9, 0.3}, {9, 0.9}, {60, 0.9}});  // steps: two dots on one beat
+    put(panKey, {{0, 0.45}, {8, 0.45}, {16, 0.7}, {60, 0.7}});
+    auto surf2 = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    SkPixmap pm;
+    auto shot2 = [&](const std::string& name) {
+      A->autoChanged();
+      settle(0.4);
+      app.draw(surf2->getCanvas(), W * 2, H * 2, 2, now, true);
+      surf2->peekPixels(&pm);
+      SkFILEWStream f((out + "/" + name + ".png").c_str());
+      SkPngEncoder::Encode(&f, pm, {});
+    };
+    auto rows = [&](double b, float y0, float y1, SkColor c) {  // the pixel rows of that colour at a beat
+      std::vector<int> r;
+      for (int y = int(y0 * 2); y < int(y1 * 2); ++y) if (pm.getColor(int(X(o + b) * 2), y) == c) r.push_back(y);
+      return r;
+    };
+    S->setLanes(pad, {key, panKey});
+    A->edited(false);
+    shot2("own-colours-open");
+    const SkColor cv = hand.colour(tid, key), cp = hand.colour(tid, panKey);
+    check(cv != cp, "two automations, two colours");
+    for (auto& [k, c, v] : std::vector<std::tuple<std::string, SkColor, double>>{{key, cv, 0.9}, {panKey, cp, 0.45}}) {
+      const float top = tw.top() + A->laneTop(pad, lane(k)) - A->view().y0;
+      const auto r = rows(3, top, top + 60, c);
+      check(r.size() == 1 && std::fabs(r[0] / 2.f - Yk(v, k)) <= 1, "an open lane's line has the automation's colour, one pixel thin (" + std::to_string(r.size()) + " rows)");
+      if (r.empty()) continue;
+      const int x = int(X(o + 3) * 2);
+      check(pm.getColor(x, r[0] - 1) == pm.getColor(x, r[0] - 3) && pm.getColor(x, r[0] + 1) == pm.getColor(x, r[0] + 3), "nothing soft beside it");
+    }
+    S->setLanes(pad, {});
+    A->edited(false);
+    shot2("own-colours-folded");
+    const float t0 = tw.top() + A->rowTop(pad) - A->view().y0, t1 = t0 + A->rowHeight(pad);
+    const auto a = rows(3, t0, t1, cv), low = rows(7.5, t0, t1, cv), up = rows(14, t0, t1, cv), p = rows(3, t0, t1, cp);
+    check(a.size() == 1 && p.size() == 1, "folded: the same colours, one pixel thin (" + std::to_string(a.size()) + ", " + std::to_string(p.size()) + ")");
+    check(!a.empty() && up == a, "folded: after a step the line is where it plays, not on a slope");
+    check(!a.empty() && (low.empty() || low[0] > a[0] + 10), "folded: and low between the steps");
+    A->undo(); A->undo(); A->undo(); A->undo();
+    S->setLanes(pad, open0);
+    A->view().x0 = x0;
+    A->edited(false);
+    settle(0.4);
+    check(pts().empty() && lane(key) >= 0 && lane("vol") >= 0, "back to where it was");
+  }
   // ================================================================ the pencil
   {
     size_t s0 = steps();
