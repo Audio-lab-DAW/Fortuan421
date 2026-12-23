@@ -2540,6 +2540,70 @@ int main(int argc, char** argv) {
     settle(0.3);
     shot("map-wave-menu");
     app.ui().closeLayersAbove(nullptr);
+    {  // the rows of switches are away until the pointer is near them
+      settle(0.5);
+      auto to = [&](PointerEvent::Kind k, SkPoint p) { const float z = app.ui().zoom(); app.pointer({k, p.x() * z, p.y() * z, 0, 1, 0}); };
+      auto& rows = map->chipRows();
+      auto seen = [&](bool a, bool b, bool c) { return rows.size() == 3 && rows[0]->alpha == (float)a && rows[1]->alpha == (float)b && rows[2]->alpha == (float)c; };
+      const SkRect mr = map->winRect();
+      const SkPoint away{r.centerX(), r.bottom() - 8}, tracks{r.centerX(), mr.top() - 200};
+      to(PointerEvent::Move, tracks);
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: away while the pointer is elsewhere");
+      shot("map-switches-away");
+      settle(6);  // the spectrum has fallen to its bottom edge
+      int n = 0;
+      for (int i = 0; i < 30; ++i) n += frame();
+      check(n == 0, "Map switches: away, nothing is drawn (" + std::to_string(n) + ")");
+      to(PointerEvent::Move, away);
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: the lower part of the Map does not bring them up");
+      const SkRect heat = rows[2]->children()[0]->winRect();
+      to(PointerEvent::Move, {heat.centerX() + 20, heat.bottom() + 15});
+      settle(0.5);
+      check(seen(0, 0, 1), "Map switches: near the wave's row, that row comes up");
+      shot("map-switches-near");
+      const bool h0 = w->heat;
+      to(PointerEvent::Move, heat.center());
+      to(PointerEvent::Down, heat.center());
+      to(PointerEvent::Up, heat.center());
+      settle(0.3);
+      check(w->heat != h0, "Map switches: a click works as before");
+      to(PointerEvent::Move, away);
+      settle(0.5);
+      check(seen(0, 0, 0) && w->heat != h0, "Map switches: they go again and keep what is set");
+      w->heat = h0;
+      const SkRect g = rows[0]->winRect(), sg = rows[1]->winRect();
+      to(PointerEvent::Move, {g.left() + 4, g.centerY()});
+      settle(0.5);
+      check(seen(1, 0, 0), "Map switches: the stereo picture's own row");
+      to(PointerEvent::Move, sg.center());
+      settle(0.5);
+      check(seen(0, 1, 0), "Map switches: the spectrum's own row");
+      const SkRect dd = rows[2]->children().back()->winRect();  // the waveform style
+      to(PointerEvent::Move, dd.center());
+      to(PointerEvent::Down, dd.center());
+      to(PointerEvent::Up, dd.center());
+      settle(0.4);
+      to(PointerEvent::Move, tracks);
+      settle(0.5);
+      check(seen(0, 0, 1), "Map switches: an open drop-down keeps its row");
+      app.ui().closeLayersAbove(nullptr);
+      to(PointerEvent::Move, {tracks.x() + 1, tracks.y()});
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: with the drop-down closed they go");
+      to(PointerEvent::Move, away);
+      to(PointerEvent::Down, away);  // drags the wave; the song stays as it is
+      to(PointerEvent::Move, heat.center());
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: dragging something past them does not bring them up");
+      to(PointerEvent::Up, heat.center());
+      to(PointerEvent::Leave, heat.center());
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: the pointer leaves the window, they go");
+      A->locate(4);  // the wave comes back after the drag
+      settle(1);
+    }
     // every place and style draws; the choices are kept
     for (int pl = 0; pl < 4; ++pl) {
       w->place = (ui::MapWave::Place)pl;

@@ -1484,7 +1484,7 @@ class MapChoice : public View {
     c->drawPath(p, fillP(col));
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
-    if (e.kind == PointerEvent::Down) { SkRect r = winRect(); openMenu(*window(), fItems(), {r.left(), r.bottom() + 4}); }
+    if (e.kind == PointerEvent::Down) { SkRect r = winRect(); openMenu(*window(), fItems(), {r.left(), r.bottom() + 4}); static_cast<MapChips*>(parent())->heldBy(window()->topLayer()); }
     return true;
   }
   std::string describe() const override { return fText(); }
@@ -1516,6 +1516,34 @@ float levelY(float db, float top, float bot) { return bot - (std::clamp(db, -60.
 float meterPos(float lin) { return std::clamp((dbOf(lin) + 60) / 63, 0.f, 1.f); }
 }  // namespace
 
+void MapChips::show(bool on) {
+  if (on == fOn) return;
+  fOn = on;
+  fAt = -1;
+  animate();
+}
+
+bool MapChips::tick(double now) {
+  const float d = fAt < 0 ? 0 : (float)(now - fAt);
+  fAt = now;
+  alpha = std::clamp(alpha + (fOn ? d / 0.12f : -d / 0.25f), 0.f, 1.f);
+  invalidate();
+  return alpha != (fOn ? 1.f : 0.f);
+}
+
+void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
+  constexpr float kNear = 24;  // points around the row
+  for (MapChips* r : fChips) {
+    bool on = inside && r->winRect().makeOutset(kNear, kNear).contains(p.x(), p.y());
+    if (on) {  // not through a window, a menu or the Mixer that lies over the Map
+      const View* v = window()->viewAt(p);
+      while (v && v != this) v = v->parent();
+      on = v != nullptr;
+    }
+    r->show(on || r->held());
+  }
+}
+
 ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   row();
   fit(1);
@@ -1524,8 +1552,10 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   clips = true;
   outset = 0;
   tip = "";
-  auto chips = [](View* pane) {
-    View* r = pane->add<View>();
+  auto chips = [this](View* pane) {
+    auto* r = pane->add<MapChips>();
+    r->alpha = 0;
+    fChips.push_back(r);
     r->row().gap(3);
     r->height(14);
     YGNodeStyleSetMargin(r->node(), YGEdgeLeft, 3);
