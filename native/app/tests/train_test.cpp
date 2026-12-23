@@ -24,6 +24,8 @@
 #include "devices/song_link.h"
 #include "devices/train_box.h"
 #include "files/audio.h"
+#include "files/files.h"
+#include "files/voice_in.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -395,6 +397,34 @@ int main(int argc, char** argv) {
   png("train-paused");
   app->arrangement()->stop();
   check(until([&] { return steps() > at + 5; }), "it goes on by itself");
+
+  // ---- it pauses while someone sings through Cortex, also with the song stopped; the room's own noise does not count
+  auto* mic = app->fileServices().voice();
+  check(mic && mic->listens(song()->tracks[0].id), "Cortex's microphone is on");
+  if (mic) {
+    files::RoomNoise fan, starts, held;
+    int voices = 0;
+    for (int i = 0; i < 300; ++i) voices += fan.voice(-40 + i % 5, 1);
+    check(voices == 0, "a noisy room is not singing");
+    starts.voice(-70, 1);
+    for (int i = 0; i < 300; ++i) voices += starts.voice(-42, 1);
+    check(voices > 0 && voices < 120 && !starts.voice(-42, 1) && starts.voice(-20, 1), "a fan that starts later counts for a while only (" + std::to_string(voices) + " s), singing over it still does");
+    held.voice(-60, 1);
+    voices = 0;
+    for (int i = 0; i < 300; ++i) voices += held.voice(-15, 1);
+    check(voices == 300, "a long loud sound counts all the time");
+    mic->heard(-18);
+    check(until([&] { return has(T.live().line, "Paused while you sing"); }), "it pauses while you sing: " + T.live().line);
+    settle(0.3);
+    const int sung = steps();
+    settle(0.8);
+    check(steps() == sung, "and does nothing at all then");
+    app->arrangement()->play(0);
+    check(until([&] { return has(T.live().line, "Paused while the song"); }), "the song takes over: " + T.live().line);
+    app->arrangement()->stop();
+    check(until([&] { return steps() > sung + 5; }), "some seconds after the last note it goes on by itself");
+    mic->listen(song()->tracks[0].id, false);  // the null device's input is its own output: Cortex would hear itself below
+  }
 
   // ---- Listen now, Stop
   const std::string first = ma();
