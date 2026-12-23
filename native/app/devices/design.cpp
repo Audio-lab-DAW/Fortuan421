@@ -241,6 +241,17 @@ const Line kLines[] = {
      "Grains > Sample: c:buf / c:kf c:pn / c:rev | Cloud: num* / sc spd | Grain: gst gsz / gfd gfc | Each grain: gpan ggn gpit | Envelope: att dec / sus rel | ~Output: gain*"
      " || Field > Motion: c:mot / c:sync / c:div | Forces: grav mag / cen drag | Flow: flow det dri | Particles: mass rm / kick seed"
      " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am"},
+    {"vfm", true,
+     "FM > Operators: c:ops / c:alg / rat* idx | Waves: c:cw / c:mw / c:rn c:x10 | Tone: ei fb / cpit cfin | Envelope: att dec / sus rel | ~Output: gain* / num"
+     " || Field > Motion: c:mot / grav mag cen drag | Flow: flow det dri | Particles: mass rm / kick seed | Field: sc* spd"
+     " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am"
+     " || Output > Filter: c:ft / cut* q | Pitch: c:snap / c:kf c:pn | Each one: gpan ggn"},
+    {"orb", true,
+     "FM > Operators: c:ops / c:alg / rat* idx | Waves: c:cw / c:mw / c:rn c:x10 | Tone: ei fb / cpit cfin | Envelope: att dec / sus rel | ~Output: gain* / num"
+     " || Orbits > Star: cen* grav / kick pre | Balls: mass rm / mag drag | Direction: c:rvs / seed | Field: sc* spd"
+     " || Texture > Dust: dust* dsz / trn | Hits: clk png std"
+     " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am"
+     " || Output > Filter: c:ft / cut* q | Pitch: c:snap / c:kf c:pn | Each one: gpan ggn"},
     // ---- the analog synths: one layout for all nine
     {"saw", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
     {"square", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
@@ -329,6 +340,9 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
     if (!seen.count(p.k)) { dials.push_back({p.k, 2, false}); more.params.push_back(p.k); if (bad) bad->push_back(d.type + ": '" + p.k + "' has no place"); }
   for (auto& c : d.choices) {
     if (c.presets()) continue;  // the instrument's preset list: the presets button at the card's top left is that list
+    // Vector FM and Orbit: the catalog lists Carrier and Mod a second time under their tip text as the key, which
+    // no engine reads ("cw" and "mw" are the real ones). A designed layout shows the working pair only.
+    if (c.k.find(' ') != std::string::npos) continue;
     if (!seen.count("c:" + c.k)) { picks.push_back({c.k, 0, true}); more.choices.push_back(c.k); if (bad) bad->push_back(d.type + ": 'c:" + c.k + "' has no place"); }
   }
   if (!dials.empty() || !picks.empty()) {
