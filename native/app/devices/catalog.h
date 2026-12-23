@@ -50,6 +50,7 @@ struct Section {                  // a named group of parameters (and choices) s
   std::vector<std::string> params, choices;
   // a designed group: columns side by side, each a stack of rows. Empty = the old rule (dials six to a row, choices after)
   std::vector<std::vector<std::vector<Cell>>> cols;
+  bool floats = false;            // its dials stand free on the card, not in a sunk-in screen
 };
 
 struct Tab {

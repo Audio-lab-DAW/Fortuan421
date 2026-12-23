@@ -17,39 +17,67 @@ struct Line {
 const Line kLines[] = {
     // ---- dynamics
     {"comp", false,
-     "Level: threshold! + ratio / knee- | Reaction: attack release / rms- hpf- | Output: makeup! + mix-"},
+     "Level: threshold! + ratio* / knee | Reaction: attack release / rms hpf | ~Output: makeup* / mix"},
+    {"limit", false,
+     "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel look | ~Output: out"},
+    {"gate", false,
+     "Gate: c:mode / thr! + floor ratio hyst | Timing: att hold / rel look | Key filter: c:listen / hpf lpf"},
+    {"glue", false,
+     "Squeeze: thr! + range | Character: c:ratio / c:att / c:rel | Detector: c:clip / hpf | ~Output: makeup* / mix"},
+    {"ott", false,
+     "Amount: depth! + time | Direction: up* down* | Bands: lo mid hi | ~Output: out"},
+    {"mband", false,
+     "Bands: c:mode / c:solo / x1 x2 | Low: t1* r1 g1 / a1 l1 | Mid: t2* r2 g2 / a2 l2 | High: t3* r3 g3 / a3 l3 | ~Output: out"},
+    {"trans", false,
+     "Shape: attack! + sustain! | Detection: c:focus / speed sens look | Times: atime rtime | Bands: c:bands / x1 x2 | ~Output: c:clip / mix* out"},
+    {"deess", false,
+     "Sibilance: c:mode / freq! + q | Reduce: thr* ratio range | Timing: att rel | ~Output: c:listen / out"},
+    {"dbus", false,
+     "Drive: c:shape / drive! + crunch | Shape: c:comp / trans damp | Boom: boom* freq decay | ~Output: mix* / out"},
+    {"duck", false,
+     "Duck: amt! + cv | Trigger: c:fo / th gain ff | Timing: at hd / rl la | Listen: c:ls / c:bd"},
+    {"side", false,
+     "Pump: depth! + shape* | Feel: punch sustain"},
+    {"reson", false,
+     "Suppress: c:mode / depth! + max | Detail: sel sharp | Range: lo hi | Timing: att rel"},
     // ---- echoes
-    {"delay", false, "Echo: time! + feedback / diff- | Tone: lowcut highcut | Output: mix! + duck-"},
+    {"delay", false,
+     "Echo: time! + feedback* / diff | Tone: lowcut highcut | ~Output: mix* / duck"},
     {"tdelay", false,
-     "Echo: time! + feedback / diff- | Tape: drive wow / rate- tape- | Tone: lowcut highcut | Output: mix! + duck- / width-"},
+     "Echo: time! + feedback* / diff | Tape: drive wow / rate tape | Tone: lowcut highcut | ~Output: mix* / duck width"},
     // ---- rooms
-    {"reverb", false, "Space: decay! + predelay | Tone: lowcut damp | Output: mix! + duck-"},
+    {"reverb", false,
+     "Space: decay! + predelay | Tone: lowcut damp | ~Output: mix* / duck"},
     {"hall", false,
-     "Type: c:mode / c:freeze | Space: decay! + size pdl / diff- | Tone: lowcut damp | Motion: mod shim / rate- | "
-     "Output: mix! + width / duck- out-"},
-    {"conv", false, "Space: c:type / c:ts | Time: decay! + size pdel | Tone: lowcut damp | Output: mix! + width / out-"},
+     "Type: c:mode / c:freeze | Space: decay! + size pdl diff | Tone: lowcut damp | Motion: mod rate shim | ~Output: mix* + width / duck out"},
+    {"conv", false,
+     "Space: c:type / c:ts | Time: decay! + size pdel | Tone: lowcut damp | ~Output: mix* + width / out"},
     // ---- filters
-    {"filter", false, "Filter: freq! + q"},
+    {"filter", false,
+     "Filter: freq! + q*"},
     {"afilt", false,
-     "Filter: c:type / c:q | Cutoff: freq! + res / drive- vowel- | LFO: c:lshape / lamt lrate / c:lsync | "
-     "Follow the level: env erel | Output: mix!"},
-    {"filter2", false, "Model: c:model / c:mode / c:os | Cutoff: freq! + res / drive- vowel- | Output: mix! + out-"},
+     "Filter: c:type / c:q | Cutoff: freq! + res* / drive vowel | LFO: c:lshape / c:lsync / lamt lrate | Follow the level: env erel | ~Output: mix*"},
+    {"filter2", false,
+     "Model: c:model / c:mode / c:os | Cutoff: freq! + res* / drive vowel | ~Output: mix* / out"},
     // ---- dirt
-    {"drive", false, "Drive: drive! + bias- | Tone: tone | Output: mix!"},
+    {"drive", false,
+     "Drive: drive! + bias | Tone: tone | ~Output: mix*"},
     {"sat", false,
-     "Low: c:m1 / d1 l1 | Mid: c:m2 / d2 l2 | High: c:m3 / d3 l3 | Splits: x1 / x2 | Colour: bias / tone | Output: mix! + out-"},
-    {"crush", false, "Crush: bits! + rate / c:shape | Dirt: jit dith / drive- | Filters: aa post | Output: mix! + out-"},
-    {"clip", false, "Clip: gain! + ceil knee | Quality: c:os / c:ph / c:tp | Listen: c:match / c:delta | Output: mix! + out-"},
+     "Low: c:m1 / d1* l1 | Mid: c:m2 / d2* l2 | High: c:m3 / d3* l3 | Splits: x1 x2 | Colour: bias tone | ~Output: mix* / out"},
+    {"crush", false,
+     "Crush: c:shape / bits! + rate* | Dirt: jit dith drive | Filters: aa post | ~Output: mix* / out"},
+    {"clip", false,
+     "Clip: gain! + ceil* / knee | Quality: c:os / c:ph / c:tp | Listen: c:match / c:delta | ~Output: mix* / out"},
     // ---- the analog synths: one layout for all nine
-    {"saw", true, "Wave: c:wave / det | Filter: cutoff! + res | Envelope: a d / s r | Output: gain!"},
-    {"square", true, "Wave: c:wave / det | Filter: cutoff! + res | Envelope: a d / s r | Output: gain!"},
-    {"sub", true, "Wave: c:wave / det | Filter: cutoff! + res | Envelope: a d / s r | Output: gain!"},
-    {"bass", true, "Wave: c:wave / det | Filter: cutoff! + res | Envelope: a d / s r | Output: gain!"},
-    {"reese", true, "Wave: c:wave / det | Filter: cutoff! + res | Envelope: a d / s r | Output: gain!"},
-    {"pad", true, "Wave: c:wave / det | Filter: cutoff! + res | Envelope: a d / s r | Output: gain!"},
-    {"strings", true, "Wave: c:wave / det | Filter: cutoff! + res | Envelope: a d / s r | Output: gain!"},
-    {"pluck", true, "Wave: c:wave / det | Filter: cutoff! + res | Envelope: a d / s r | Output: gain!"},
-    {"keys", true, "Wave: c:wave / det | Filter: cutoff! + res | Envelope: a d / s r | Output: gain!"},
+    {"saw", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
+    {"square", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
+    {"sub", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
+    {"bass", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
+    {"reese", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
+    {"pad", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
+    {"strings", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
+    {"pluck", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
+    {"keys", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
 };
 
 std::vector<std::string> split(const std::string& s, const std::string& by) {
@@ -89,6 +117,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
       std::string cols = groupText;
       if (const size_t c = cols.find(": "); c != std::string::npos) {
         sec.name = trim(cols.substr(0, c));
+        if (!sec.name.empty() && sec.name[0] == '~') { sec.floats = true; sec.name = sec.name.substr(1); }
         cols = cols.substr(c + 2);
       }
       for (auto& colText : split(cols, " + ")) {
@@ -98,8 +127,10 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
           for (std::string w : words(rowText)) {
             Cell cell;
             if (w.rfind("c:", 0) == 0) { cell.choice = true; w = w.substr(2); }
+            cell.job = 2;  // small unless marked (Ilja, 23 Dec 2026: more of the small dials)
             if (!w.empty() && w.back() == '!') { cell.job = 1; w.pop_back(); }
-            else if (!w.empty() && w.back() == '-') { cell.job = 2; w.pop_back(); }
+            else if (!w.empty() && w.back() == '*') { cell.job = 0; w.pop_back(); }
+            else if (!w.empty() && w.back() == '-') w.pop_back();
             cell.k = w;
             const bool there = cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;

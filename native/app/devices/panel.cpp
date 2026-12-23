@@ -983,7 +983,7 @@ void DevicePanel::addChoice(View* cr, const ChoiceDef* ch) {
 
 // A designed group (design.h): its title, then columns of rows in sunk-in screens. The group's main dial is larger, fine
 // settings are small, and a choice of a few things stands side by side instead of behind a list.
-void DevicePanel::buildGroup(View* page, const Section& s, bool title) {
+View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
   View* sec = page->add<View>();
   sec->gap(3).shrink(0);
   if (title && !s.name.empty()) sec->add<GroupTitle>(s.name, fD.color);
@@ -991,6 +991,7 @@ void DevicePanel::buildGroup(View* page, const Section& s, bool title) {
   View* body = sec->add<View>();
   body->gap(4).alignItems(0);
   DialRow* well = nullptr;
+  View* free = nullptr;  // a floating group's dials
   View* picks = nullptr;
   auto choice = [&](const Cell& cell) {
     const ChoiceDef* ch = fD.choice(cell.k);
@@ -1031,6 +1032,22 @@ void DevicePanel::buildGroup(View* page, const Section& s, bool title) {
           if (cell.choice || n++ != j) continue;
           const ParamDef* q = fD.param(cell.k);
           if (!q) continue;
+          const float size = cell.job == 1 ? 46 : cell.job == 2 ? 24 : 32;
+          if (s.floats) {
+            if (!free) {
+              free = body->add<View>();
+              free->row().padding(0, 3).gap(4).alignItems(1);
+              picks = nullptr;
+            }
+            if (!stack) {
+              stack = free->add<View>();
+              stack->gap(1).alignItems(1);
+            }
+            Dial* dl = stack->add<Dial>(q->label, size >= 28 ? size + 8 : size);
+            dl->color = fD.color;
+            wireDial(dl, q);
+            continue;
+          }
           if (!well) {
             well = body->add<DialRow>();
             well->row().padding(4, 5).gap(4).alignItems(1);
@@ -1040,10 +1057,99 @@ void DevicePanel::buildGroup(View* page, const Section& s, bool title) {
             stack = well->add<View>();
             stack->gap(1).alignItems(1);
           }
-          wireDial(well->addDialIn(stack, q->label, fD.color, cell.job == 1 ? 46 : cell.job == 2 ? 24 : 32), q);
+          wireDial(well->addDialIn(stack, q->label, fD.color, size), q);
         }
       }
     }
+  }
+  return sec;
+}
+
+// The groups of a designed page stand in columns that use the card's whole height. The first column begins under the
+// presets; the next ones begin at the card's top, beside them (Ilja, 23 Dec 2026). The order stays the order of the sound:
+// down a column, then the next column.
+void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
+  const float room = kPanelH - 2 * kPad - 12, gap = 4;
+  // how much room a group will take, from what it holds (nothing is laid out yet while the panel is built). Rather a
+  // little too much than too little: a group that is thought smaller than it is would fall out of the card.
+  auto size = [this](const Section& s) {
+    float w = s.name.empty() ? 0 : 6.6f * s.name.size() + 12, h = s.name.empty() ? 0 : 14, picksH = 0, dialsW = 0, dialsH = 0;
+    for (auto& col : s.cols) {
+      std::vector<SkSize> stack;
+      for (auto& cells : col) {
+        size_t n = 0;
+        float rowW = 0, rowH = 0;
+        for (auto& cell : cells) {
+          if (cell.choice) {
+            const ChoiceDef* ch = fD.choice(cell.k);
+            if (!ch) continue;
+            const bool strip = !ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts);
+            float cw = 18;
+            if (strip) { for (auto& o : ch->opts) cw += 6.4f * o.second.size() + 14; }
+            else {
+              size_t longest = 0;
+              for (auto& o : ch->opts) longest = std::max(longest, o.second.size());
+              cw += 6.8f * (ch->label.size() + (ch->opts.empty() ? 0 : 2 + longest));
+            }
+            rowW += cw + (rowW > 0 ? 4 : 0);
+            rowH = std::max(rowH, strip ? 38.f : 26.f);
+            continue;
+          }
+          const ParamDef* q = fD.param(cell.k);
+          if (!q) continue;
+          if (stack.size() <= n) stack.resize(n + 1, SkSize::Make(0, 0));
+          const float lw = 5.9f * q->label.size() + 6;
+          stack[n].fWidth = std::max(stack[n].fWidth, std::max(lw, cell.job == 1 ? 62.f : cell.job == 2 ? 44.f : 48.f));
+          stack[n].fHeight += (cell.job == 1 ? 71 : 57) + (stack[n].fHeight > 0 ? 1 : 0);
+          ++n;
+        }
+        if (rowH > 0) { picksH += rowH + 4; w = std::max(w, rowW); }
+      }
+      for (auto& z : stack) { dialsW += z.width() + 4; dialsH = std::max(dialsH, z.height()); }
+    }
+    if (dialsH > 0) { w = std::max(w, dialsW + (s.floats ? 2 : 6)); h += dialsH + (s.floats ? 0 : 8); }
+    return SkSize::Make(w, h + picksH);
+  };
+  // Every way to cut the row of groups into columns and shelves (a shelf = groups side by side) keeps the order of the
+  // sound; the narrowest one that fits the card's height wins. At most nine groups: a few thousand ways, once per build.
+  const size_t n = t.sections.size();
+  std::vector<SkSize> z;
+  for (auto& s : t.sections) z.push_back(size(s));
+  const float headW = 250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0), headH = header ? 32 : 0;
+  std::vector<int> cut(n, 0), best;  // before group i: 0 beside, 1 a new shelf, 2 a new column
+  float bestW = 1e9f;
+  std::function<void(size_t)> walk = [&](size_t i) {
+    if (i == n) {
+      float total = 0, colW = header ? headW : 0, colH = headH, shW = 0, shH = 0;
+      bool ok = true;
+      int cols = 1;
+      for (size_t k = 0; k < n && ok; ++k) {
+        if (k && cut[k] == 0) { shW += 6 + z[k].width(); const float h2 = std::max(shH, z[k].height()); colH += h2 - shH; shH = h2; }
+        else {
+          if (cut[k] == 2) { total += colW + 6; colW = 0; colH = 0; ++cols; }
+          else if (colH > 0) colH += gap;
+          shW = z[k].width(); shH = z[k].height(); colH += shH;
+        }
+        colW = std::max(colW, shW);
+        if (colH > room + 0.5f) ok = false;
+      }
+      total += colW + cols * 0.01f;  // of two equally wide ways the one with fewer columns
+      if (ok && total < bestW) { bestW = total; best = cut; }
+      return;
+    }
+    // the first group stands under the presets, or, when it is too high for that, starts the next column
+    for (int c = (i ? 0 : 1); c < (i || header ? 3 : 2); ++c) { cut[i] = c; walk(i + 1); }
+  };
+  if (n <= 10) walk(0);
+  if (best.empty()) { best.assign(n, 2); if (n) best[0] = 1; }  // nothing fits (or too many groups): one group per column
+  page->row().gap(6).alignItems(0);
+  View *col = page->add<View>(), *shelf = nullptr;
+  col->gap(gap).alignItems(0);
+  if (header) col->addChild(header->parent()->takeChild(header));
+  for (size_t k = 0; k < n; ++k) {
+    if (best[k] == 2) { col = page->add<View>(); col->gap(gap).alignItems(0); shelf = nullptr; }
+    if (!shelf || best[k] != 0) { shelf = col->add<View>(); shelf->row().gap(6).alignItems(0); }
+    buildGroup(shelf, t.sections[k], true);
   }
 }
 
@@ -1225,6 +1331,7 @@ void DevicePanel::build() {
     buildEq(pagesIn);
   }
   // pages
+  bool t0Packed = false;
   for (auto& t : fD.tabs) {
     View* page = pagesIn->add<View>();
     page->row().wrap().gap(6).alignItems(0);
@@ -1236,7 +1343,12 @@ void DevicePanel::build() {
       h.song = fHost->samples;
       fTrain = page->add<TrainBox>(std::move(h));
     }
+    if (fD.designed && fD.tabs.size() == 1 && pagesIn == side && page->children().empty()) {
+      packGroups(page, t, topRow);
+      t0Packed = true;
+    }
     for (auto& s : t.sections) {
+      if (t0Packed) break;
       if (!s.cols.empty()) { buildGroup(page, s, t.sections.size() > 1 || fD.designed); continue; }
       View* sec = page->add<View>();
       sec->gap(3);
@@ -1701,10 +1813,10 @@ void DevicePanel::show(bool vis, bool par) {
 float DevicePanel::twinX() const {
   // both shown: the split sits exactly on the border. One shown: the whole button moves inside that part.
   const float picW = fRcOpen ? kRemotesW : picWidth(), full = 2 * TwinButton::kHalf;
-  return !fShowVis ? kPad + 6 : !fShowPar ? kPad + picW - full - 6 : kPad + picW + kPad / 2 - TwinButton::kHalf;
+  return !fShowVis ? kPad + 6 : !fShowPar ? kPad + picW - full - 6 : kPad + picW + kPad + 1 - TwinButton::kHalf;  // its dividing line stands on the card's left edge (Ilja, 23 Dec 2026)
 }
 
-float DevicePanel::topPad() const { return fShowVis ? TwinButton::kHalf - 4 : 2 * TwinButton::kHalf + 4; }  // the presets start right of the button
+float DevicePanel::topPad() const { return fShowVis ? TwinButton::kHalf - 1 : 2 * TwinButton::kHalf + 4; }  // the presets start right of the button
 
 bool DevicePanel::tick(double now) {
   if (fMotion == Still) return false;
