@@ -100,7 +100,7 @@ endif()
 
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/menu_bar.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/song_keep.cpp core/plug_keep.cpp core/ara_keep.cpp core/song_tabs.cpp core/no_song.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
+  core/app_core.cpp core/menu_bar.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/song_keep.cpp core/plug_keep.cpp core/ara_keep.cpp core/song_tabs.cpp core/no_song.cpp core/window_top.cpp platform/window_place.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/sound_page.cpp
   core/preset_sounds.cpp
   core/device_profiles.cpp
@@ -327,6 +327,8 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
   add_executable(fortuan_native_wintab_test tests/wintab_test.cpp)  # task WCN: the window tab on every window
   target_link_libraries(fortuan_native_wintab_test PRIVATE fn_core)
+  add_executable(fortuan_native_windowtop_test tests/windowtop_test.cpp)  # the window's own buttons in the tabs' row, where it opens
+  target_link_libraries(fortuan_native_windowtop_test PRIVATE fn_core)
   # task IAU: an update from the zip to the swapped files, with real processes (it links little: no Skia needed at run time)
   add_executable(fortuan_native_update_test tests/update_test.cpp)
   target_link_libraries(fortuan_native_update_test PRIVATE fn_core)
@@ -555,6 +557,7 @@ endforeach()
 enable_testing()
 if(NOT EMSCRIPTEN)
   add_test(NAME frame COMMAND fortuan_native_frame_test --out ${CMAKE_BINARY_DIR}/frame-out)
+  add_test(NAME windowtop COMMAND fortuan_native_windowtop_test --out ${CMAKE_BINARY_DIR}/windowtop-out)
   add_test(NAME wintab COMMAND fortuan_native_wintab_test --out ${CMAKE_BINARY_DIR}/wintab-out)
   add_test(NAME layout COMMAND fortuan_native_layout_test --out ${CMAKE_BINARY_DIR}/layout-out)
   add_test(NAME arrange COMMAND fortuan_native_arrange_test --out ${CMAKE_BINARY_DIR}/arrange-out)
@@ -632,7 +635,7 @@ elseif(APPLE)
     MACOSX_BUNDLE_BUNDLE_VERSION ${_bundlev}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${_dawv})
   target_link_libraries(fortuan_native PRIVATE fn_core "-framework Cocoa" "-framework QuartzCore" "-framework Metal"
-    "-framework CoreVideo" "-framework UniformTypeIdentifiers" "-framework MediaAccessibility")
+    "-framework CoreVideo" "-framework UniformTypeIdentifiers" "-framework MediaAccessibility" "-framework ColorSync")
   if(_fontdir)  # the fonts' licence texts ship with the app that embeds them
     add_custom_command(TARGET fortuan_native POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:fortuan_native>/Resources/licences"

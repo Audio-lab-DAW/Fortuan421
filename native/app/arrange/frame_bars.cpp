@@ -785,8 +785,20 @@ void CpuMeter::sample(bool playing) {
 namespace {
 class TopBar : public View {
  public:
-  TopBar() { row(); fit(1); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
+  TopBar() { movesWindow = true; row(); fit(1); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override {
+    SkPaint p;
+    p.setColor(shaded(pageC(0xff232529)));
+    c->drawRect(bounds(), p);
+  }
+};
+
+// The row the top bar stands in. The window has no title bar, so its own buttons have their room here (setWindowRoom),
+// outside the bar: a bar drawn smaller in a narrow window does not go under them.
+class TopRow : public View {
+ public:
+  TopRow() { movesWindow = true; row(); alignItems(2); outset = 0; }
+  void paint(SkCanvas* c, const Ctx&) override {
     SkPaint p;
     p.setColor(shaded(pageC(0xff232529)));
     c->drawRect(bounds(), p);
@@ -852,10 +864,25 @@ void ArrangeScreen::shrinkBar(bool on) {
 
 void ArrangeScreen::setTabs(const std::vector<TabInfo>& tabs, int shown) {
   fName = static_cast<TabStrip*>(fTabStrip)->set(tabs, shown);
+  if (shown >= 0 && shown < (int)tabs.size()) fTopName->setText((tabs[(size_t)shown].dirty ? "• " : "") + tabs[(size_t)shown].name);
 }
 
 void ArrangeScreen::buildTopBar() {
-  View* bar = add<TopBar>();
+  fTopRow = add<TopRow>();
+  auto end = [this] { View* v = fTopRow->add<View>(); v->movesWindow = true; v->width(0); v->shrink(0); v->height(1); return v; };
+  fTopLeft = end();
+  View* bar = fTopRow->add<TopBar>();
+  bar->grow();
+  bar->shrink(1);
+  fTopName = fTopRow->add<Label>("", 1, Label::Custom, 500);
+  fTopName->colorFn = [](const Theme&) { return pageC(0xffaeb1ba); };
+  fTopName->center().oneLine();
+  fTopName->grow();
+  fTopName->shrink(1);
+  fTopName->alignSelf(1);
+  fTopName->scrolls = 4;  // a song's name may be shortened
+  fTopName->setHidden(true);
+  fTopRight = end();
   fTopBar = bar;
   auto* tabs = bar->add<TabStrip>(this);
   marginTop(tabs, 3);
@@ -906,6 +933,7 @@ void ArrangeScreen::buildTopBar() {
   userBar->setHidden(true);
   View* sp = bar->add<View>();
   sp->width(10);
+  sp->movesWindow = true;
   fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
   // undo / redo
@@ -1526,6 +1554,21 @@ void ArrangeScreen::toggleSpectrum() {
 void ArrangeScreen::showTopBar(bool on) {
   if (!fTopBar || fTopBar->hidden() == !on) return;
   fTopBar->setHidden(!on);
+  placeTopRow();
+}
+
+void ArrangeScreen::setWindowRoom(float left, float right, float minH) {
+  fTopLeft->width(left);
+  fTopRight->width(right);
+  fTopRow->height(std::max(27.f, minH));
+  fTopRoom = left > 0 || right > 0;
+  placeTopRow();
+}
+
+void ArrangeScreen::placeTopRow() {
+  const bool bar = !fTopBar->hidden();
+  fTopRow->setHidden(!bar && !fTopRoom);  // Focus: only the window's buttons and the song's name are left
+  fTopName->setHidden(bar);
   relayout();
 }
 

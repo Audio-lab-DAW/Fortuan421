@@ -50,7 +50,7 @@ std::vector<SettingTab> build() {
   t.push_back({"general", "General", {
     H("When Fortuan starts"),
     T("general.splash", "Show the Fortuan splash screen at start", true),
-    T("general.fullScreen", "Start in full screen", true, "Fortuan fills the whole screen when it opens", "fullscreen maximize window start-up"),
+    T("general.fullScreen", "Always start in full screen", false, "Off: Fortuan opens as you left it, with the same size and place", "fullscreen maximize window start-up"),
     T("general.startScreen", "Show the start screen at start-up", false, "Recent projects, templates, open a file"),
     T("general.restoreSession", "Reopen the last song at start", true, "As you left it, unsaved work too", "session reopen last"),
     H("Help on screen"),

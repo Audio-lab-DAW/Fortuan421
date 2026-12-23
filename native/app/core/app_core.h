@@ -81,6 +81,10 @@ class AppCore {
   void resized() { fUi.invalidateAll(); }
   // task NUI13: the window moved / the app went to the back: the plug-in panels follow / hide
   void windowMoved();
+  // core/window_top.cpp: the window's own buttons in the song tabs' row
+  void windowTopChanged();                   // Host::windowTop() says something else (full screen, maximized)
+  WindowPart windowPart(float x, float y) const;
+  void windowButton(WindowPart hot, bool down);  // the pointer is over / pressing one of the buttons drawn here
   void appShown(bool shown);
   void timeUp();  // Host::callLater
   void systemLookChanged();  // the computer went light or dark: the themes with two halves follow
@@ -268,6 +272,11 @@ class AppCore {
   clipfx::ClipDock* fClipDock = nullptr;
   int fClipTrack = -1;
   std::string fClipShown;
+  void wireWindowTop(ui::View* root);
+  void placeWindowTop();                     // for the interface size of now
+  WindowTop fTop;
+  float fTopH = 0, fTopZoom = 0;
+  ui::View *fTopMenu = nullptr, *fTopButtons = nullptr;
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
   int fDevTrack = -1;
   void feedNotes();

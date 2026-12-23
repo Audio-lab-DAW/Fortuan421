@@ -14,6 +14,13 @@ What exists after stage 3 (task NUI3) and how the later stages plug into it. Pla
 | Headless | `platform/headless/main_headless.cpp` | CPU raster into one surface, scripted input, PNGs + `summary.json` + `checks.txt`; exit code = checks. |
 | GPU check | `platform/gpu_selftest.*` | `"Fortuan Native" --selftest <dir>`: 240 frames into one offscreen GPU surface, UI ms and GPU ms, PNG. `--selftest-window <dir>`: real window for 4 s, writes fps. |
 
+### The window has no title bar (Ilja, 23 Dec 2026)
+
+- The song tabs' row is the top of the window. Mac: the system's own close, minimize and zoom buttons stand left of the first tab; in full screen the tabs go to the left edge. Windows: its three buttons at the right, and the menu bar behind ≡, Alt or F10. `core/window_top.cpp` places them, the platform files say how much room they take (`Host::windowTop()`).
+- Empty places in the row move the window (`View::movesWindow`); a double-click there does what the system is set to. Tabs and buttons never move it.
+- The first start opens at 85 % of the screen's free area, later ones as the window was left: size, place, display, full screen (`platform/window_place.*`, `window-place.json` in the settings folder). Settings > General > Always start in full screen is off by default.
+- Test: `fortuan_native_windowtop_test --out DIR` (also draws the pictures).
+
 ## Rules the later stages keep
 
 - One GPU surface and one frame clock per window. Nothing else may draw, own a timer or own a canvas: the view tree of

@@ -220,6 +220,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // devices dock, the transport bar and the Map there or into bottom(), in the chosen order
   View* topSlot() const { return fTopSlot; }
   void showTopBar(bool on);  // Focus hides it
+  // room for the window's own buttons at the two ends of the tabs' row, and its least height (points)
+  void setWindowRoom(float left, float right, float minH);
   View* transportRow() const { return fTransportRow; }
   void setHeadersRight(bool on);
   bool headersRight() const { return fHdrRight; }
@@ -1052,6 +1054,8 @@ class ArrangeScreen : public View, public ClipsHost {
   HintLine* fStatus = nullptr;  // the engine's state, or what is under the pointer (task EASE)
   // task WLP: the frame bars (frame_bars.cpp)
   void buildTopBar();
+  void placeTopRow();
+  bool fTopRoom = false;
   void buildBottom();
   void barControl(const std::string& id, const std::string& name, View* v, float w, bool keep = false, Button* b = nullptr, bool grouped = false);
   void addCmd(std::vector<MenuItem>& items, const char* label, const char* id, const char* key = "");
@@ -1092,6 +1096,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::map<std::string, std::vector<double>> fOvers;
   int fSongsOpened = 0;
   CaptureButton* fCapture = nullptr;
+  View *fTopRow = nullptr, *fTopLeft = nullptr, *fTopRight = nullptr;  // around the top bar: the window's buttons
+  Label* fTopName = nullptr;  // the song's name while Focus hides the bar and the window's buttons stay
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
   std::unique_ptr<View> fBottomOwn;
   FloatHolder* fFoot = nullptr;

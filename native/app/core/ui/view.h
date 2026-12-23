@@ -149,6 +149,7 @@ class View {
   float outset = 3;          // how far the look may paint outside the bounds (focus ring, glow), points
   // task MWA: a layer (window, dialog) is moved by any part of it that does not use the press itself (its title row, the
   // empty space around the controls), see Window::pointer. Set on the layer's top view before openLayer():
+  bool movesWindow = false;  // pressing it moves the app's own window (empty places of the song tabs' row, see AppCore::windowPart)
   bool movable = true;       // false = stays put (menus, notifications, the splash)
   bool stays = false;     // a layer that Escape leaves open (a device in its own window: its owner closes it)
   SkRect nearTo = SkRect::MakeEmpty();  // a small question beside this thing (window points): next to it, never over it; empty = the middle
@@ -355,6 +356,7 @@ class Window {
   // MIDI learn: while set, a press goes here first; true = used up (with its release)
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
+  View* rootAt(SkPoint p) const { return fRoot ? hitIn(fRoot.get(), p) : nullptr; }  // as if no layer were open
   void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
