@@ -1,11 +1,11 @@
-// Fortuan Native: the Settings button at the left end of the transport bar is the logo (Ilja, 23 Dec 2026): the cartouche,
-// a solid pill with a wave cut out of it and the end line on its right. The wave doubles its pitch at each third and gets
-// quieter as it rises (4 : 2 : 1 twice over). arrange/fortuan_logo.h draws it; docs/brand/README.md has its other versions.
-// It moves only under the pointer and when pressed: the pointer draws the wave again from left to right, brightens the pill
-// and pushes the end line out in gold; a press squeezes the mark, the release draws the wave once more.
-// Cost: nothing while it stands still (no timer, no frame). The mark is an overlay (View::paintOverlay), so the short moves
-// paint nothing under it. With Fewer animations, the lightest look or the computer's Reduce motion the states change at
-// once and the wave is not drawn again; behind another app it does not move either.
+// Fortuan Native: the Settings button at the left end of the transport bar is the logo's pill (Ilja, 23 Dec 2026): the solid
+// pill with the wave cut out of it is the whole button, with no button face around it. arrange/fortuan_logo.h draws it;
+// docs/brand/README.md has the logo's other versions.
+// Under the pointer the pill goes a little to the left and the logo's end line comes out on its right, in gold. While
+// Settings is open it stays so, and goes back when Settings closes, however it was closed. A press makes it a little smaller.
+// Cost: nothing while it stands still (no timer, no frame). It is an overlay (View::paintOverlay), so the short moves paint
+// nothing under it, and it moves inside its own fixed room: its neighbours in the bar never move. With Fewer animations, the
+// lightest look or the computer's Reduce motion the states change at once; behind another app it does not move either.
 #pragma once
 #include <functional>
 
@@ -19,11 +19,12 @@ class SettingsMark : public WebButton {
   explicit SettingsMark(std::function<void()> onClick);
   void turn();                           // something that decides whether it may move changed
   bool moves() const;                    // it may move now
-  float lift() const { return fHover.to; }   // 1 under the pointer
+  float lift() const { return fHover.to; }   // 1 under the pointer and while Settings is open: the line is out
   float squeeze() const { return fPress.to; }  // 1 while pressed
-  bool drawing() const { return fRun >= 0; }   // the wave is being drawn again
+  bool moving() const { return fPend || fHover.running(fNow) || fPress.running(fNow); }
 
   std::function<bool()> front;           // the app is in front and nobody has left it alone for long
+  std::function<bool()> settingsOpen;    // the Settings window is open
 
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;
@@ -31,12 +32,14 @@ class SettingsMark : public WebButton {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool tick(double now) override;
   void stilled() override;
+  void laidOut() override;               // a window opened or closed: Settings may be one of them
 
-  static constexpr double kRun = 0.7;    // seconds the wave takes from left to right
+  static constexpr float kWidth = 58;    // its room in the bar: the pill, and the line beside it
 
  private:
-  void go(Tween& w, float to, double d, bool wave);
-  double fRun = -1;  // start of the wave's drawing, frame clock
+  void go(Tween& w, float to, double d);
+  void aim();        // out under the pointer or while Settings is open, else back
+  bool fOpen = false;
   double fStamp = 0; // the window's clock when something started before a frame came
   bool fPend = false;
   double fNow = 0;   // frame clock of the picture shown

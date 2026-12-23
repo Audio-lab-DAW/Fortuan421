@@ -696,6 +696,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fComfort = std::make_unique<Comfort>(*this);
   ui::SettingsMark* mark = fArr->settingsMark();
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
+  mark->settingsOpen = [this] {
+    for (ui::View* l : fUi.layers()) if (l->winId == "settings") return true;
+    return false;
+  };
   wireSettings();
   // the loudness target is the app's, as in the web app; the window opens from its button or the palette
   fFrame->prefs.define("loud.target", frame::Json(std::string("spot")));

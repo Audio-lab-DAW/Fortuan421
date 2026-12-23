@@ -564,37 +564,60 @@ void testSettingsMark(Rig& r) {
   int lit = 0;
   for (SkColor c : rest) lit += SkColorGetR(c) > 150 && SkColorGetB(c) > 150;
   check(lit > 40, "Settings button: the cartouche is drawn");
-  // the pointer draws the wave again and brightens it
+  // the pointer: the pill goes a little sideways and the gold line comes out
+  auto gold = [&](const std::vector<SkColor>& v) { int n = 0; for (SkColor c : v) n += SkColorGetR(c) > 200 && SkColorGetG(c) > 150 && SkColorGetB(c) < 130; return n; };
+  check(gold(rest) == 0, "Settings button: at rest only the pill, no line");
   onIt();
-  check(M.lift() == 1 && M.drawing(), "Settings button: the pointer brightens it and draws the wave again");
-  r.settle(0.1);
+  check(M.lift() == 1 && M.moving(), "Settings button: the pointer brings the line out");
+  r.settle(0.06);
   const uint64_t painted = W.stats().framesDrawn;
   const auto early = picture();
-  r.settle(0.3);
+  r.settle(0.1);
   check(picture() != early && W.stats().framesDrawn == painted, "Settings button: while it moves nothing under it is painted again");
   r.settle(1.5);
-  check(!M.drawing() && !r.app->needsFrame(r.now), "Settings button: still again once the wave is drawn, also under the pointer");
-  check(picture() != rest, "Settings button: it looks different under the pointer");
+  check(!M.moving() && !r.app->needsFrame(r.now), "Settings button: still again once the line is out, also under the pointer");
+  const auto out = picture();
+  check(gold(out) > 20, "Settings button: the gold line is there under the pointer");
+  auto leftEdge = [&](const std::vector<SkColor>& v) {
+    const int w = (int)at.width(), y = (int)at.height() / 2;
+    for (int x = 0; x < w; ++x) if (SkColorGetR(v[(size_t)(y * w + x)]) > 150 && SkColorGetB(v[(size_t)(y * w + x)]) > 150) return x;
+    return -1;
+  };
+  check(leftEdge(out) >= 0 && leftEdge(out) < leftEdge(rest), "Settings button: the pill went a little sideways");
   r.shot("settings-button-pointer");
-  // a press squeezes it, the release opens Settings and draws the wave once more
+  // a press makes it smaller, the release opens Settings
   r.app->pointer({PointerEvent::Down, at.centerX(), at.centerY(), 0, 1, 0});
   check(M.squeeze() == 1, "Settings button: a press squeezes it");
   r.shot("settings-button-pressed");
   r.app->pointer({PointerEvent::Up, at.centerX(), at.centerY(), 0, 1, 0});
-  bool open = false;
-  for (ui::View* l : W.layers()) open = open || l->winId == "settings";
-  check(M.squeeze() == 0 && M.drawing() && open, "Settings button: the release opens Settings and draws the wave once more");
-  r.settle(1.5);
-  for (ui::View* l : W.layers()) W.closeLayer(l);
+  auto isOpen = [&] { for (ui::View* l : W.layers()) if (l->winId == "settings") return true; return false; };
+  check(M.squeeze() == 0 && isOpen(), "Settings button: the release opens Settings");
+  // while Settings is open it stays out, also with the pointer away; it goes back when Settings closes
   away();
   r.settle(1.5);
-  check(M.lift() == 0 && !r.app->needsFrame(r.now), "Settings button: at rest again when the pointer leaves");
+  {
+    int warm = 0;  // Settings dims what is behind it: the line is a darker gold there
+    for (SkColor c : picture()) warm += SkColorGetR(c) > 80 && SkColorGetB(c) * 2 < SkColorGetR(c) && SkColorGetG(c) > SkColorGetB(c);
+    check(M.lift() == 1 && warm > 20 && !M.moving(), "Settings button: the line stays out while Settings is open");
+  }
+  r.shot("settings-button-open");
+  for (ui::View* l : W.layers()) if (l->winId == "settings") W.closeLayer(l);
+  r.settle(0.05);
+  check(M.lift() == 0, "Settings button: it goes back when Settings closes");
+  r.settle(1.5);
+  check(gold(picture()) == 0 && !M.moving() && !r.app->needsFrame(r.now), "Settings button: at rest again after Settings closed");
+  r.app->frame().cmds.run("view.settings");  // another way in: the command
+  r.settle(1);
+  check(isOpen() && M.lift() == 1, "Settings button: also out when Settings opens another way");
+  for (ui::View* l : W.layers()) if (l->winId == "settings") W.closeLayer(l);
+  r.settle(1.5);
+  check(M.lift() == 0, "Settings button: and back again");
   // where it does not move: the states change at once, the wave is not drawn again
   auto still = [&](const char* what) {
     away();
     r.settle(0.5);
     onIt();
-    const bool ran = M.drawing();
+    const bool ran = M.moving();
     r.settle(0.1);
     check(M.lift() == 1 && !ran, std::string("Settings button: no moving ") + what);
   };
@@ -602,7 +625,7 @@ void testSettingsMark(Rig& r) {
     away();
     r.settle(0.5);
     onIt();
-    check(M.drawing(), std::string("Settings button: moves again ") + what);
+    check(M.moving(), std::string("Settings button: moves again ") + what);
     r.settle(1.5);
   };
   P.set("performance.lightest", frame::Json(true));
