@@ -1,3 +1,8 @@
+v1.835 Plug-ins are full devices now: parameters, presets, Remote Controls, Modulators and automation right on the device.
+v1.835 CLAP plug-ins and, on the Mac, Audio Units work beside VST3. A plug-in you have in several formats shows once.
+v1.835 Fortuan finds your plug-ins by itself, right after the first start, and later only the new and updated ones.
+v1.835 New page in Settings: Plug-ins. See what was found, add your own folders, leave a format out, and see what did not load and why.
+v1.835 ARA plug-ins such as Melodyne edit audio clips: right-click a clip, "Edit with Melodyne". The edits are saved with the song.
 v1.835 Fortuan has its new logo, the cartouche: a pill with a wave cut out of it that doubles its pitch at each third. It is the app icon, with 4:2:1 above it, and the Settings button, which draws the wave again when you point at it.
 v1.835 Help > Check for Updates has "Revert to older version": a list of the versions before yours with what changed in each, and a button to go back to it. The list starts to fill with this version.
 v1.835 The update window is simpler: installed, newest and last checked in boxes, what is new in short points, and the size of the app and of the download.
