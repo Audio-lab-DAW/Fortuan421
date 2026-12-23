@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/pic_controls.h"
 #include "devices/panel.h"
+#include "devices/add_sketch.h"
 #include "devices/choice_strip.h"
 
 #include "devices/train_box.h"
@@ -2346,12 +2347,21 @@ void ChainArrow::paint(SkCanvas* c, const Ctx& x) {
   c->drawPath(a.detach(), p);
 }
 
-// task WLP: the empty slot at the end of the chain: a dark frame with the golden-spiral sketch and "+ Add effect"
+// task WLP: the empty slot at the end of the chain: a dark frame with a faint drawing and "+ Add effect".
+// The drawings are in add_sketch.cpp: one line weight, centred behind the button; each track keeps its own one.
 AddSlot::AddSlot(std::function<void()> click) {
   width(130).height(kPanelH).alignItems(1).justify(1);
   fBtn = add<Button>("\xEF\xBC\x8B Add effect", std::move(click));
   fBtn->height(30);
   fBtn->tip = "Add an effect after the last device";
+}
+
+void AddSlot::setSketch(int kind) {
+  kind = ((kind % kAddSketches) + kAddSketches) % kAddSketches;
+  if (kind == fKind) return;
+  fKind = kind;
+  fFor = SkRect::MakeEmpty();
+  invalidate();
 }
 
 void AddSlot::paint(SkCanvas* c, const Ctx& x) {
@@ -2363,30 +2373,11 @@ void AddSlot::paint(SkCanvas* c, const Ctx& x) {
   c->drawRRect(rr, f);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), 0.08f), 1));
   if (!sketches) return;
-  // the sketch: golden rectangles with their quarter arcs, very faint
-  c->save();
-  c->clipRRect(rr, true);
-  SkPaint q = line(withAlpha(x.th.ink, 0.13f), 1);
-  SkRect r = b.makeInset(6, 30);
-  c->drawRect(r, q);
-  float s = r.width();
-  SkRect sq = SkRect::MakeXYWH(r.left(), r.bottom() - s, s, s);
-  for (int i = 0; i < 5 && s > 4; ++i) {
-    c->drawRect(sq, q);
-    SkPathBuilder a;
-    a.addArc(SkRect::MakeXYWH(sq.left() + (i % 4 == 0 || i % 4 == 3 ? 0 : -s), sq.top() + (i % 4 < 2 ? 0 : -s), 2 * s, 2 * s),
-             180 + 90 * (i % 4), 90);
-    c->drawPath(a.detach(), q);
-    float n = s * 0.618f;
-    switch (i % 4) {
-      case 0: sq = SkRect::MakeXYWH(sq.right() - n, sq.top() - n, n, n); break;
-      case 1: sq = SkRect::MakeXYWH(sq.left() - n, sq.top(), n, n); break;
-      case 2: sq = SkRect::MakeXYWH(sq.left(), sq.bottom(), n, n); break;
-      default: sq = SkRect::MakeXYWH(sq.right(), sq.bottom() - n, n, n); break;
-    }
-    s = n;
-  }
-  c->restore();
+  if (fFor != b) fPath = addSketch(fKind, b), fFor = b;  // built once; a still slot only strokes the kept path
+  SkPaint q = line(withAlpha(x.th.ink, 0.11f), 1);
+  q.setStrokeJoin(SkPaint::kRound_Join);
+  q.setStrokeCap(SkPaint::kRound_Cap);
+  c->drawPath(fPath, q);
 }
 
 // ---- a device in its own window
@@ -2601,7 +2592,9 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
     fSpots.push_back({s.id, s.inst, fPanels.back()});
   }
   if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
-  fRow->add<AddSlot>([this] { if (fHost && fHost->browse) fHost->browse(false); });
+  uint32_t h = 2166136261u;  // the track's own drawing: the same one every time this track is shown
+  for (unsigned char ch : track) h = (h ^ ch) * 16777619u;
+  fRow->add<AddSlot>([this] { if (fHost && fHost->browse) fHost->browse(false); })->setSketch((int)(h % kAddSketches));
   relayout();
 }
 

@@ -17,6 +17,7 @@
 #include "core/text.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
+#include "devices/add_sketch.h"
 #include "devices/browser.h"
 #include "devices/design.h"
 #include "devices/emblems.h"
@@ -355,6 +356,28 @@ int main(int argc, char** argv) {
     for (auto& t : types)
       if (!cat.fx(t) && !cat.inst(t)) { ++missing; std::printf("     no device for id type %s\n", t.c_str()); }
     check(missing == 0, "every device id type in ids-devices.txt has a native device (" + std::to_string(types.size()) + ")");
+  }
+  {  // the drawings behind "+ Add effect" (Ilja, 23 Dec): centred in the box, room at the sides, every slot shows its own
+    Rig r(16 + kAddSketches * 146, 246);
+    r.root->row().gap(16).padding(16);
+    const SkRect box = SkRect::MakeXYWH(40, 20, 130, 214);
+    int off = 0, wide = 0, empty = 0;
+    for (int k = 0; k < kAddSketches; ++k) {
+      SkPath p = addSketch(k, box);
+      SkRect b = p.getBounds();
+      if (p.isEmpty()) ++empty;
+      if (std::fabs(b.centerX() - box.centerX()) > 1 || std::fabs(b.centerY() - box.centerY()) > 1) { ++off; std::printf("     %s is off centre\n", addSketchName(k)); }
+      if (!box.makeInset(13, 13).contains(b)) { ++wide; std::printf("     %s comes too near the edge\n", addSketchName(k)); }
+      r.root->add<AddSlot>([] {})->setSketch(k);
+    }
+    check(!empty && !off && !wide, "add effect drawings: all " + std::to_string(kAddSketches) + " are centred with room at the edge");
+    check(addSketch(kAddSketches + 2, box).getBounds() == addSketch(2, box).getBounds() && addSketch(-1, box).getBounds() == addSketch(kAddSketches - 1, box).getBounds(),
+          "add effect drawings: the number wraps around");
+    r.settle();
+    int f0 = r.host.frames;
+    r.settle();
+    check(r.host.frames == f0, "add effect drawings: a still slot asks for no frame");
+    r.png(out + "/add-effect-drawings.png");
   }
   // formats
   ParamDef q{"t", "Time", "s", 0.02, 2, 0.25};

@@ -11,6 +11,7 @@
 
 #include "core/ui/materials.h"
 #include "include/core/SkImage.h"
+#include "include/core/SkPath.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "devices/eq.h"
@@ -495,8 +496,13 @@ class AddSlot : public ui::View {
   explicit AddSlot(std::function<void()> click);
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   ui::Button* button() const { return fBtn; }
+  void setSketch(int kind);  // which drawing stands behind the button (devices/add_sketch.h)
+  int sketch() const { return fKind; }
  private:
   ui::Button* fBtn;
+  int fKind = 0;
+  SkPath fPath;   // the drawing for fFor, built once
+  SkRect fFor = SkRect::MakeEmpty();
 };
 
 // stands in the chain for a device that shows in its own window
