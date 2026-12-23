@@ -901,7 +901,10 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   SkRect body = clipBody(r);
   if (body.height() > 3 && r.width() > 2 && !fS->latencyActive()) {   // Latency: no waveform / note pictures
     if (k.midi) {  // the page's miniNotes area: 2 pt in from the sides, 3 pt from top and bottom
-      SkRect nb = SkRect::MakeLTRB(r.left() + 2, r.top() + 16 + 3, r.right() - 2, r.bottom() - 3);
+      // beside the open note editor the notes stand as in it: under its bar ruler, and as tall
+      const bool pic = fS->picRow(ti);
+      const float grown = !pic ? 0.f : fS->fPicMove.on ? fS->picShade() : 1.f;
+      SkRect nb = SkRect::MakeLTRB(r.left() + 2, r.top() + 19 + 13.5f * grown, r.right() - 2, r.bottom() - 3 + 4.5f * grown);
       if (nb.height() > 2) {
         // a height close to the one its picture was made for stretches that picture (while a zoom glides: up to a quarter),
         // so zooming like a picture does not draw every note again in every frame
@@ -909,12 +912,12 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
         float& made = fNoteH[k.id];
         const float ratio = made > 0 ? want / made : 0, room = fS->zooming() ? 1.25f : 1.04f;
         if (ratio < 1 / room || ratio > room) made = want;
-        sk_sp<SkPicture> pic = clipPicture(k, t.color, th, t.mute, made);
+        sk_sp<SkPicture> notes = clipPicture(k, t.color, th, t.mute, made, pic ? std::clamp(made * 0.05f, 5.f, PrCanvas::kNoteH) : 5.f);
         SkMatrix m = SkMatrix::Translate(xOf(k.start), nb.top());
         m.preScale((float)fS->fV.ppb, want / made);
         c->save();
         c->clipRect(nb);
-        c->drawPicture(pic, &m, nullptr);
+        c->drawPicture(notes, &m, nullptr);
         c->restore();
       }
     } else {
@@ -2269,6 +2272,14 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     fp.setAntiAlias(true);
     const float l = t.depth * 14.f + 0.75f;
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y0 + 0.75f, w - 1.5f, y1 - 0.75f), 8, 8), fp);
+  }
+  if (const float sh = fS->picShade(); sh > 0) {  // notes open in a clip: the other tracks a little darker, as beside the clip
+    SkPaint p = fillP(withAlpha(SK_ColorBLACK, (th.light ? 0.12f : 0.26f) * sh));
+    p.setAntiAlias(true);
+    const int open = fS->fPicMove.on ? fS->fPicMove.row : fS->pianoRow;
+    for (size_t i = 0; i < S->tracks.size(); ++i)
+      if (const SkRect r = card((int)i); !S->tracks[i].hidden && (int)i != open && SkRect::Intersects(r, clip)) c->drawRRect(SkRRect::MakeRectXY(r, kCardR, kCardR), p);
+    c->drawRRect(SkRRect::MakeRectXY(masterRect(0), kCardR, kCardR), p);
   }
   if (fEdgeHover) c->drawRect(SkRect::MakeXYWH(0, fEdgeY - 1, w, 2), fillP(th.accent));  // an edge to drag
   if (fS->heldRow >= 0 && fS->heldRow + fS->heldRows < (int)fS->fRowY.size()) {
