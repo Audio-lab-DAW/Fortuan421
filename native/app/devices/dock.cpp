@@ -1503,8 +1503,15 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   return h.get();
 }
 
+// the Pro EQ's large graph: 900 by 380 where the app window has the room, smaller in a small one
+void DevicesDock::fitBigEq() {
+  const SkSize V = window() ? window()->size() : SkSize{1440, 900};
+  DevicePanel::bigEq = {std::clamp(V.width() - 140, 520.f, 900.f), std::clamp(V.height() - 70 - 290, 200.f, 380.f)};
+}
+
 void DevicesDock::open(Float& f, const DeviceState& s, const DeviceDef& d) {
   f.type = s.type;
+  if (s.type == "eq") fitBigEq();
   auto w = std::make_unique<FloatWindow>(d, s, floatHost(f.tid), "dev:" + f.tid + "/" + f.fid);
   f.win = w.get();
   window()->openLayer(std::move(w), {f.x, f.y}, false, false);
@@ -1524,7 +1531,8 @@ void DevicesDock::floatDevice(const std::string& id) {
   // above the device, over the arrangement; down and right while it would cover more than a quarter of another one
   const SkRect r = p->winRect();
   const SkSize V = window()->size();
-  const float W = r.width() + 10, H = r.height() + 37;
+  float W = r.width() + 10, H = r.height() + 37;
+  if (p->def().type == "eq") { fitBigEq(); W = DevicePanel::bigEqWindow().width(); H = DevicePanel::bigEqWindow().height(); }
   const float top = winRect().top(), bottom = top - H > 70 ? top : V.height();
   float x = std::clamp(r.left(), 0.f, std::max(0.f, V.width() - W)), y = std::max(70.f, std::min(r.top() - H - 70, bottom - H));
   auto covers = [&](float px, float py) {

@@ -217,6 +217,8 @@ device goes to another track.
 ## Not done yet
 - The Tuner has no pitch from the engine yet (needle = balance).
 
+Pro EQ window: the EQ's "Window" button (and its pin) opens it as a pinned device window with a large graph (`DevicePanel::bigEq`, 900 by 380, made smaller by `DevicesDock::fitBigEq` in a small app window) and the controls in one line under it. It is the same `DevicePanel` in a `FloatWindow` (`fBig`), so nothing is drawn or computed twice.
+
 ## Ballistic (type `venom`, was Venom)
 
 - The id stays `venom` everywhere (song, presets, engine); only the shown name changed.

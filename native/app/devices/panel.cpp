@@ -879,8 +879,12 @@ void DevicePanel::ownRename(const std::string& name) {
   sync();
 }
 
+float DevicePanel::picHeight() const { return fBig ? bigEq.height() : kPicH; }
+
+SkSize DevicePanel::bigEqWindow() { return {bigEq.width() + 2 * kPad + 26 + 10, bigEq.height() + 230 + 37}; }
+
 float DevicePanel::picWidth() const {
-  if (fD.type == "eq") return 440;
+  if (fD.type == "eq") return fBig ? bigEq.width() : 440;
   if (fD.type == "grid" && fD.inst) return 640;
   const InstPic* ip = fD.inst ? instPic(fD.type) : nullptr;
   return ip ? ip->width : kPicW;
@@ -910,7 +914,9 @@ void DevicePanel::buildGrid() {
 }
 
 void DevicePanel::build() {
+  fBig = fD.type == "eq" && fHost && fHost->floating && fHost->floating(fS.id);
   height(kPanelH).padding(0).alignItems(3);
+  if (fBig) YGNodeStyleSetHeightAuto(node());
   clips = true;
   row();
   // ---- task WLP: the side rail (the web device's left column): power, the name sideways, remove
@@ -980,7 +986,8 @@ void DevicePanel::build() {
   // ---- body: picture | parameters
   fBody = add<View>();
   fBody->row().padding(kPad).gap(kPad).alignItems(3);
-  fPic = fBody->add<PictureView>(fD, fS, picWidth(), kPicH);
+  if (fBig) fBody->wrap().width(bigEq.width() + 2 * kPad);  // the graph takes the first line, the controls the second
+  fPic = fBody->add<PictureView>(fD, fS, picWidth(), picHeight());
   if (fD.type == "grid" && fD.inst) buildGrid();
   fPic->onTouch = [this](const std::string& k) {
     if (k.rfind("menu:", 0) == 0) {
@@ -1017,6 +1024,7 @@ void DevicePanel::build() {
   View* side = fBody->add<ParamCard>();
   fSide = side;
   side->alignItems(0).gap(5).padding(6, 8);
+  if (fBig) side->width(bigEq.width() - 30 - kPad);  // with the gain fader it fills the line under the graph
   // the preset row (top left) with the tabs next to it
   View* topRow = fTopRow = side->add<View>();
   topRow->row().alignItems(1).gap(6).alignSelf(3);
@@ -1085,7 +1093,9 @@ void DevicePanel::build() {
   if (fD.type == "eq") {  // the band editor, with the EQ's own dials beside it
     pagesIn = side->add<View>();
     pagesIn->row().gap(8).alignItems(0);
+    if (fBig) { pagesIn->alignSelf(3); pagesIn->add<View>()->grow(1); }  // the band's controls in the middle, the EQ's own dials at the right
     buildEq(pagesIn);
+    if (fBig) pagesIn->add<View>()->grow(1);
   }
   // pages
   for (auto& t : fD.tabs) {
@@ -1204,12 +1214,17 @@ void DevicePanel::build() {
   // the twin button lies over both halves, so it comes last
   fTwin = fBody->add<TwinButton>(false, vis, par);
   fTwin->onMenu = fRailTwin->onMenu = [this](SkPoint at) { openMenu(*window(), pictureMenu(), at); };
+  if (fBig) fTwin->setHidden(true);  // the window is the graph with its controls: nothing to fold
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeTop, 13);
   if (fD.type == "eq" && !fChoices.empty()) {  // beside the Analyser switch, as the web app's "..." was
     auto* b = fChoices.back().second->parent()->add<Button>("Display...", [this] { eqDisplayMenu(); });
     b->tip = "Analyser display: speed, resolution, tilt, range and the peak line";
     fEqDisplay = b;
+    if (!fBig && fHost && fHost->floatDevice && fS.pad < 0) {
+      auto* w = b->parent()->add<Button>("Window", [this] { fHost->floatDevice(fS.id); });
+      w->tip = "Open this EQ in its own large window. It stays while you work on other tracks";
+    }
   }
   selectTab(0);
   sync();

@@ -129,6 +129,7 @@ class DevicesDock : public ui::View {
   std::function<fm::Value(const char* key)> viewValue;               // what the song keeps without an undo step
   std::function<void(const char* key, fm::Value v)> setViewValue;
   // a device in its own window over the arrangement (the pin button). The windows stay when another track is picked
+  void fitBigEq();
   void floatDevice(const std::string& id);              // of the shown track
   bool floating(const std::string& id) const { return floatOf(trackId(), id) != nullptr; }
   void setPins(const fm::Value& pins);                  // the song's: [{tid, fid, x, y}]
