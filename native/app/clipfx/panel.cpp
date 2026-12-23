@@ -36,8 +36,10 @@ const SkColor kSlice[8] = {0xff4cc9f0, 0xfff72585, 0xff90be6d, 0xfff9c74f, 0xff9
 class RangeDial : public Dial {
  public:
   RangeDial(std::string name, double lo, double hi, double step, std::function<std::string(double)> show)
-      : Dial(std::move(name), 32), fLo(lo), fHi(hi), fStep(step) {
+      : Dial(std::move(name), 40), fLo(lo), fHi(hi), fStep(step) {
     format = [this, show](float t) { return show(val(t)); };
+    bipolar = lo < 0 && hi > 0;
+    if (step > 0 && (hi - lo) / step < 128) steps = (int)std::lround((hi - lo) / step) + 1;
     refresh();
   }
   double val(float t) const { double v = fLo + (fHi - fLo) * t; return fStep > 0 ? std::round(v / fStep) * fStep : v; }

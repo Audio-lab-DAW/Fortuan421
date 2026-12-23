@@ -49,13 +49,20 @@ struct ModReach {
   double lo = 0, hi = 0;
   bool live = false;   // now is known here: song-synced LFO, Random and Steps, a Vector Map the engine plays
   double now = 0;
+  // for the picture in a dial (Ilja, 22 Dec 2026: always show it moving): `shown` = now can be drawn, exactly (live) or
+  // as near as the app can tell (an LFO in Hz, one that notes restart). `wave` = w holds the sum of the LFOs, Randoms
+  // and Steps over one cycle of the slowest around now (w[kWave / 2] is now), in knob travel like `now`.
+  static constexpr int kWave = 25;
+  bool shown = false, wave = false;
+  float w[kWave] = {};
 };
 // one LFO, Random or Steps: its value (-1..1, one-sided 0..1, without its amount) after x cycles, as 421Thalamus runs it
 double modAt(const fm::Value& mod, double x);
 double modCycles(const fm::Value& mod, double beat);  // the cycles at a beat; -1 = only the engine knows (Hz, notes, sound)
 bool modOff(const fm::Value& mod);                    // switched off: it moves nothing
 // sec: the song's seconds at that beat (a Vector Map runs by them), -1 = not known
-ModReach modReach(const fm::Value& track, const std::string& pid, double beat, double sec = -1);
+// bps: beats a second there (an LFO in Hz is drawn by it), 0 = not known
+ModReach modReach(const fm::Value& track, const std::string& pid, double beat, double sec = -1, double bps = 0);
 // the engine's "mods" list for a knob ("" = nothing moves it). tracks: to check a Sidechain's source
 // secs: how long the song is (a Vector Map's movement is worked out so far ahead)
 std::string modsJson(const fm::Value& tracks, int track, const std::string& pid, double secs = 240);

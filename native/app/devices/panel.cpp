@@ -941,6 +941,8 @@ void DevicePanel::buildGrid() {
 void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   d->defaultValue = (float)q->toNorm(q->def);
   d->bipolar = q->lo < 0 && q->hi > 0;
+  if (q->count && q->hi - q->lo < 128) d->steps = (int)std::lround(q->hi - q->lo) + 1;  // it clicks in its states
+  d->dryWet = q->label == "Mix" || q->label == "Wet" || q->label == "Dry/Wet";
   d->format = [q](float t) { return q->format(q->fromNorm(t)); };
   if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
   d->tip = q->label;
@@ -1979,11 +1981,16 @@ void DevicePanel::setFolded(bool f) {
 }
 
 void DevicePanel::updateLooks(bool moving) {
+  fModsMove = false;
   if (!fHost || !fHost->look || (moving && fFolded)) return;
   if (fRcOpen && fShowVis) {
     const auto pages = remotes();
     for (int i = 0; i < 8; ++i)
-      if (Dial* d = fRcDials[i]; d && (!moving || d->look().lane || d->look().mod)) { ++looksAsked; d->setLook(fHost->look(fS.id, pages[fRcPage].s[i])); }
+      if (Dial* d = fRcDials[i]; d && (!moving || d->look().lane || d->look().mod)) {
+        ++looksAsked;
+        d->setLook(fHost->look(fS.id, pages[fRcPage].s[i]));
+        fModsMove = fModsMove || (d->look().mod && (d->look().live || d->look().shown));
+      }
   }
   int asked = 0;
   for (auto& [k, d] : fDials) {
@@ -1997,6 +2004,7 @@ void DevicePanel::updateLooks(bool moving) {
     ++looksAsked;
     ++asked;
     d->setLook(fHost->look(fS.id, k));
+    fModsMove = fModsMove || (d->look().mod && (d->look().live || d->look().shown));
   }
   if (asked) fCtl->changed();
 }

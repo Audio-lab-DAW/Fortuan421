@@ -250,10 +250,13 @@ double modCycles(const Value& m, double beat) {
   return per > 0 ? beat / per : -1;
 }
 
-ModReach modReach(const Value& track, const std::string& pid, double beat, double sec) {
+ModReach modReach(const Value& track, const std::string& pid, double beat, double sec, double bps) {
   ModReach o;
   Value M = track.get("mods");
-  bool known = true;
+  bool known = true, drawn = true;
+  double near = 0;                                   // the parts of `now` the app only knows roughly
+  struct Run { Value m; double d, x, perB; };        // an LFO, Random or Steps: its depth, cycles now, beats a cycle
+  std::vector<Run> runs;
   for (size_t i = 0; i < M.size(); ++i) {
     Value m = M.at(i), R = m.get("routes"), p = m.get("p");
     if (modOff(m)) continue;
@@ -274,15 +277,35 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
         const VmOut out = vmOut(m, r);
         auto t = sec >= 0 ? al::vmap::find(P) : nullptr;
         if (t) o.now += al::vmap::value(P, t->at(sec, out.pt), out.at) * d;
-        else known = false;
+        else known = drawn = false;
         continue;
       }
       const double per = periodOf(ty, p);
-      if (ty == "env" || ty == "side" || per <= 0 || (int)num(p, "rt", 0) != 0) { known = false; continue; }
-      o.now += modAt(m, beat / per) * d;
+      if (ty == "env" || ty == "side") { known = drawn = false; continue; }  // they follow the sound: only the engine knows
+      const bool exact = per > 0 && (int)num(p, "rt", 0) == 0;
+      const double hz = std::max(0.001, num(p, "hz", 1));
+      if (!exact) known = false;
+      if (per <= 0 && (bps <= 0 || sec < 0)) { drawn = false; continue; }
+      const double x = per > 0 ? beat / per : sec * hz, v = modAt(m, x) * d;
+      if (exact) o.now += v; else near += v;
+      runs.push_back({m, d, x, per > 0 ? per : bps / hz});
     }
   }
   o.live = o.any && known;
+  o.shown = o.any && drawn;
+  if (o.shown && !o.live) o.now += near;
+  if (o.shown && !runs.empty()) {
+    double span = 0;
+    for (auto& r : runs) span = std::max(span, r.perB);
+    span = std::clamp(span, 0.0625, 16.0);
+    o.wave = true;
+    for (int i = 0; i < ModReach::kWave; ++i) {
+      const double off = (double(i) / (ModReach::kWave - 1) - 0.5) * span;
+      double v = 0;
+      for (auto& r : runs) v += modAt(r.m, r.x + off / r.perB) * r.d;
+      o.w[i] = (float)v;
+    }
+  }
   return o;
 }
 
