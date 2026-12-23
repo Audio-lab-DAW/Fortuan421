@@ -90,7 +90,7 @@ std::string ArrangeScreen::orderKey(const View* v) const {
 }
 
 std::vector<ArrangeScreen::Bar> ArrangeScreen::bars() const {
-  return {{fTopBar, "ui.order.top", "Top bar"}, {fRulerTools, "ui.order.ruler", "On the time ruler"}, {fHeadTools, "ui.order.tracks", "Over the tracks"}, {fTools, "ui.order.tools", "Over the arrangement"},
+  return {{fTopBar, "ui.order.top", "Top bar"}, {fModeTools, "ui.order.ruler", "Under the time ruler"}, {fHeadTools, "ui.order.tracks", "Over the tracks"}, {fTools, "ui.order.tools", "Over the arrangement"},
           {fTransport, "ui.order.transport", "Transport bar"}};
 }
 
@@ -111,7 +111,6 @@ void ArrangeScreen::orderControls() {
         fRows.push_back(std::move(r));
       }
   const std::vector<Bar> all = bars();
-  fRuler->invalidate();  // it keeps room for the buttons on it
   for (auto& r : fRows) {
     std::vector<std::string> own, want;  // the movable ones as built, and as wished
     for (View* v : r.built) if (const std::string k = orderKey(v); !k.empty() && v->parent() == r.row) own.push_back(k);
@@ -125,7 +124,7 @@ void ArrangeScreen::orderControls() {
     std::vector<View*> now;
     size_t n = 0;
     for (View* v : r.built) {
-      if (v->parent() != r.row) continue;  // the view switch, while the Clips view has it
+      if (v->parent() != r.row) continue;
       // what is no control (the free space, the status line) keeps its place
       if (orderKey(v).empty()) { now.push_back(v); continue; }
       for (View* q : r.built) if (orderKey(q) == want[n]) now.push_back(q);

@@ -226,7 +226,7 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
   }
   c->restore();
   c->drawRect(SkRect::MakeLTRB(0, 0, kSceneW, kHeadH), fillP(th.chrome));
-  textAt(c, x, "Scenes", 12, 26, 12, th.mut, false, true);
+  textAt(c, x, "Scenes", 12, kHeadH - 6, 10.5f, th.mut, false, true);
   c->drawRect(SkRect::MakeXYWH(0, kHeadH - 1, bounds().width(), 1), fillP(th.line));
 }
 
@@ -564,6 +564,7 @@ const char* actionLabel(const std::string& a) { for (auto& k : kActions) if (a =
 
 ClipBox::ClipBox(ClipsHost* h, ClipsCanvas* g) : Box(Box::Chrome), fH(h), fG(g) {
   row().wrap().alignItems(1).padding(4, 10).gap(6);
+  YGNodeStyleSetPadding(node(), YGEdgeLeft, kModesX + kModesW + 12);  // the view switch
   fName = add<Label>("", 2, Label::Ink, 600);
   fLen = add<Label>("", 1, Label::Mut);
   add<Label>("Click", 1, Label::Mut);
@@ -656,22 +657,10 @@ void ClipBox::sync() {
   notes->setHidden(!k->midi);
 }
 
-// the bar's room for the view switch
-static View* modesPlace(View* bar) {
-  bar->add<View>()->width(kModesX + kModesW + 6 - 10 - 8);  // less the bar's padding and gap
-  View* v = bar->add<View>();
-  YGNodeStyleSetPositionType(v->node(), YGPositionTypeAbsolute);
-  YGNodeStyleSetPosition(v->node(), YGEdgeLeft, kModesX);
-  YGNodeStyleSetPosition(v->node(), YGEdgeTop, kModesY);
-  return v;
-}
-
 ClipsView::ClipsView(ClipsHost* h) : fH(h) {
   grow();
-  View* bar = add<Box>(Box::Chrome);
+  View* bar = fBar = add<Box>(Box::Chrome);
   bar->row().alignItems(1).padding(4, 10).gap(8);
-  bar->height(38);
-  fModes = modesPlace(bar);
   fQ = bar->add<Button>("Quantise: 1 bar", [this] {
     std::vector<MenuItem> items;
     for (double q : {0.0, -1.0, 1.0, 2.0, 4.0}) {
@@ -748,10 +737,11 @@ void ClipsView::refresh() {
 // ================================================================================================== Live view
 
 LiveView::LiveView(ClipsHost* h) : fH(h) {
-  View* bar = add<Box>(Box::Chrome);
-  bar->row().alignItems(1).padding(4, 10).gap(6);
-  bar->height(38);
-  fModes = modesPlace(bar);
+  View* bar = add<View>();
+  bar->row().alignItems(1).padding(2, 10).gap(6);
+  bar->height(kH);
+  fRoom = bar->add<View>();
+  makeRoom(false);
   bar->add<Label>("Page length (bars)", 1, Label::Mut);
   fHalf = bar->add<Button>("÷2", [this] { stepBars(false); });
   fHalf->tip = "Half as long (at the end of the pass while playing)";
@@ -782,6 +772,13 @@ LiveView::LiveView(ClipsHost* h) : fH(h) {
   fPadsBtn = bar->add<Button>("Pads", [this] { pads = !pads; refresh(); if (onLook) onLook(); });
   fPadsBtn->tip = "8 pads per track, like steps on the Push. Off: the plain timeline for fine placing";
 }
+
+void LiveView::makeRoom(bool on) {
+  fRoom->width(kModesX + kModesW);
+  fRoom->setHidden(!on);
+}
+
+void LiveView::paint(SkCanvas* c, const Ctx& x) { c->drawRect(area(), fillP(x.th.chrome)); }  // also behind the view switch
 
 int LiveView::now() const {
   const song::Song* S = fH->hSong();

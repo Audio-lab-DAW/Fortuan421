@@ -178,10 +178,6 @@ int main(int argc, char** argv) {
           float l = A->ruler()->area().left(), r = A->ruler()->area().right();
           shot(at < 0 ? "loop-lines-before-song" : "loop-lines-left");
           check(l < 0, "the ruler goes on over the track headers");
-          for (const SkRect& q : A->ruler()->rooms()) {  // up to the buttons that stand on it
-            if (q.left() <= l) l = q.right();
-            if (q.right() >= r) r = q.left();
-          }
           check(strip(l + 6, at < 0 ? A->timeline()->xOf(7.8) : r - 6) < 24, std::string("diagonal lines to the ends of the ruler, ") + (at < 0 ? "before bar 1" : "inside the song"));
         }
         A->showView(v0);

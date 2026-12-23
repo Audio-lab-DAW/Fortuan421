@@ -295,9 +295,8 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
 // ---------------------------------------------------------------------------------------------------- the screen's part
 
 float ArrangeScreen::rowsAbove() const {
-  float h = fTempoRow && !fTempoRow->hidden() ? ArrTempoRow::kH : 0;
-  for (View* r : {(View*)sectionRow, chordRow}) if (r && !r->hidden()) h += r->bounds().height();
-  if (arcRow && !arcRow->hidden()) h += 40;
+  float h = 0;  // as they are set, also before they are laid out and while the Clips view hides them
+  for (View* r : {(View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow}) if (r && !r->hidden()) h += YGNodeStyleGetHeight(r->node()).value;
   return h;
 }
 
@@ -316,6 +315,7 @@ void ArrangeScreen::syncSectionRow() {
   if (!sectionRow) return;
   sectionRow->sync();
   fSectionSpacer->height(ArrSectionRow::kSecH + (fSong && !fSong->markers.empty() ? ArrSectionRow::kMarkH : 0));
+  placeModes();
 }
 
 // something was added to a row that is off: it comes on (and stays, as if the button was pressed)

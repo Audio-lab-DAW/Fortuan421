@@ -562,18 +562,20 @@ void testFloating(const std::string& out) {
     auto at = [&](const char* id) { const auto* k = A->findControl(id); return k && k->view ? k->view->winRect() : SkRect::MakeEmpty(); };
     const SkRect follow = at("top.follow"), back = A->backButton()->winRect(), rec = A->recButton()->winRect(), arch = A->archiveButton()->winRect();
     const SkRect R = A->ruler()->winArea(), modes = at("view.arrange"), live = at("view.live");
-    auto onRuler = [&](const SkRect& r) { return r.top() >= R.top() && r.bottom() <= R.bottom(); };
-    check(onRuler(follow) && follow.right() > a.W - 16, "Follow stands on the ruler, at its right end");
-    check(onRuler(modes) && onRuler(live) && modes.left() < R.left() + 12, "Arrange, Clips and Live on the ruler, at the far left");
+    check(std::fabs(T.right() - follow.right() - 8) < 4 && follow.left() >= at("top.toolRight").right() && std::fabs(follow.centerY() - at("top.toolRight").centerY()) < 1, "Follow is the last button at the right end, after the tools");
+    check(in({3, R.top() + 8}, A->ruler()) && in({a.W - 3.f, R.top() + 8}, A->ruler()) && in({modes.centerX(), R.top() + 8}, A->ruler()), "the ruler goes from edge to edge, with nothing on it");
+    check(modes.top() >= R.bottom() && modes.bottom() < T.top() + ui::ArrangeScreen::kModesRow + 2 && modes.left() < 12, "Arrange, Clips and Live right under the ruler, at the far left");
     {
-      const auto rooms = A->ruler()->rooms();
-      const float x0 = A->ruler()->winRect().left();
-      auto held = [&](const SkRect& r) { for (const SkRect& q : rooms) if (q.makeOffset(x0, 0).left() <= r.left() && q.makeOffset(x0, 0).right() >= r.right()) return true; return false; };
-      check(rooms.size() == 2 && held(follow) && held(SkRect::MakeLTRB(modes.left(), 0, live.right(), 1)), "the ruler keeps their places free");
       a.click({live.centerX(), live.centerY()});
       a.settle(0.3);
       check(A->mode() == ui::ArrangeScreen::Mode::Live, "Live answers there");
       check(at("view.live") == live && at("view.arrange") == modes, "the three buttons stand in the same place in Live");
+      check(A->ruler()->winArea() == R, "and the ruler stays where it is");
+      A->scrollBy(0, 60);
+      a.settle(0.3);
+      check(at("view.live") == live, "in Live they do not scroll away");
+      A->scrollBy(0, -A->view().y0);
+      a.settle(0.3);
       a.png("float-live.png");
       const SkRect clips = at("view.clips");
       a.click({clips.centerX(), clips.centerY()});
@@ -586,20 +588,45 @@ void testFloating(const std::string& out) {
       a.click({follow.centerX(), follow.centerY()});
       check(A->mode() == ui::ArrangeScreen::Mode::Arrangement && A->follow != f0, "so do Arrange and Follow");
       a.click({follow.centerX(), follow.centerY()});
+      A->setSectionRow(true);
+      a.settle(0.3);
+      const SkRect low = at("view.arrange");
+      check(low.top() > modes.top() + 10, "a row under the ruler moves the three buttons down");
+      for (auto m : {ui::ArrangeScreen::Mode::Clips, ui::ArrangeScreen::Mode::Live}) {
+        A->setMode(m);
+        a.settle(0.3);
+        check(at("view.arrange") == low, "with it too they stand in the same place in every view");
+        a.png(m == ui::ArrangeScreen::Mode::Clips ? "float-clips-rows.png" : "float-live-rows.png");
+      }
+      A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+      A->setSectionRow(false);
+      a.settle(0.3);
+      A->togglePlay();
+      a.settle(0.5);
+      auto lit = [&] { return static_cast<ui::WebButton*>(A->findControl("top.follow")->view)->onFn(); };
+      const bool before = lit();
+      A->scrollBy(200, 0);
+      a.settle(0.3);
+      check(before && A->follow && !lit(), "moving the view while the song plays lets Follow rest");
+      a.click({follow.centerX(), follow.centerY()});
+      check(A->follow && lit() && A->view().x0 < 100, "one click brings the view back to the playhead and follows again");
+      A->stop();
+      A->scrollBy(-1e5f, 0);
+      a.settle(0.3);
     }
     check(in({back.centerX(), back.centerY()}, A->transportRow()) && std::fabs(back.right() - rec.left()) < 6 && std::fabs(back.centerY() - rec.centerY()) < 1, "Back to automation and Record automation stand together on the transport bar");
-    for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight"})
+    for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight", "top.follow"})
       {
         const SkRect r = at(id);
         check(r.top() >= T.top() && r.bottom() <= T.top() + ui::ArrangeScreen::kBand && r.left() >= T.left(), std::string(id) + " floats over the arrangement");
       }
-    check(std::fabs(T.right() - at("top.toolRight").right() - 8) < 4 && at("top.snap").left() > H.right() + 300, "and they stand together at its right end");
+    check(std::fabs(T.right() - at("top.follow").right() - 8) < 4 && at("top.snap").left() > H.right() + 300, "and they stand together at its right end");
     a.click({at("top.snap").centerX(), at("top.snap").centerY()});
     a.settle(0.3);
     check(!W.layers().empty(), "Grid opens its menu there");
     a.png("float-grid-menu.png");
     while (!W.layers().empty()) { const size_t n = W.layers().size(); a.app->key({true, false, Key::Escape, 0}); a.settle(0.3); if (W.layers().size() == n) break; }
-    check(arch.right() <= H.right() + 1 && arch.top() >= T.top() && arch.bottom() < T.top() + ui::ArrangeScreen::kBand, "the archive at the top right over the tracks");
+    check(arch.right() <= H.right() + 1 && arch.top() >= T.top() && arch.top() > modes.bottom() && arch.bottom() < T.top() + A->band(), "the archive at the top right over the tracks");
     const SkRect dev = D->foldButton()->winRect();
     check(dev.left() < panelOf(D).left() + 8 && dev.bottom() <= panelOf(D).top() + 1, "the Devices button at the left, over the track's strip");
     {  // the buttons on the first track go up with it, behind the ruler, and the tracks reach the ruler
@@ -607,6 +634,7 @@ void testFloating(const std::string& out) {
       A->scrollBy(0, 10);
       a.settle(0.3);
       check(std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "Controls and the archive scroll with the first track");
+      check(std::fabs(at("view.arrange").top() - modes.top() + 10) < 0.6f, "so do Arrange, Clips and Live");
       check(at("top.snap").top() == g0, "Grid and the tools stay where they are");
       {
         SkBitmap moved, fresh;
@@ -620,13 +648,20 @@ void testFloating(const std::string& out) {
         for (int y = (int)R.top(); y < (int)T.top() + 60; ++y) for (int x = 0; x < moved.width(); ++x) other += off(moved.getColor(x, y), fresh.getColor(x, y)) > 6;
         check(other == 0, "and leave nothing behind where they were, " + std::to_string(other) + " pixels");
       }
-      A->scrollBy(0, 60);
+      A->scrollBy(0, 80);
       a.settle(0.3);
       a.png("float-up.png");
       check(in({at("top.snap").centerX(), T.top() + 3}, A->timeline()) && in({H.left() + 60, T.top() + 3}, A->headers()), "scrolled up, clips and track headers go all the way to the ruler");
       check(in({A->archiveButton()->winRect().centerX(), R.top() + 8}, A->ruler()), "and the buttons on the left are gone behind it");
+      check(!in({modes.centerX(), T.top() + 3}, A->findControl("view.arrange")->view) && in({modes.centerX(), R.top() + 8}, A->ruler()), "Arrange, Clips and Live too");
+      a.app->frame().cmds.run("view.live");
+      a.settle(0.3);
+      const bool keyed = A->mode() == ui::ArrangeScreen::Mode::Live && at("view.arrange") == modes;
+      a.app->frame().cmds.run("view.live");
+      a.settle(0.3);
+      check(keyed && A->mode() == ui::ArrangeScreen::Mode::Arrangement, "a command still changes the view then");
       bool stay = true;
-      for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight"}) {
+      for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight", "top.follow"}) {
         const SkRect r = at(id);
         const auto* k = A->findControl(id);
         stay = stay && r.top() >= T.top() && r.bottom() < T.top() + ui::ArrangeScreen::kBand && in({r.centerX(), r.centerY()}, k->view);
