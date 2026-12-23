@@ -810,6 +810,7 @@ int main(int argc, char** argv) {
       for (auto* k : all) seen &= k->winRect().bottom() <= D->browser()->winRect().bottom() - 20;
       const float h0 = D->browser()->bounds().height(), w0 = all.empty() ? 0 : all[0]->bounds().height();
       check(seen && D->winRect().top() >= 56, "browser: all " + std::to_string(all.size()) + " effects in view at " + std::to_string(W) + "x" + std::to_string(H));
+      shot("browser-effects");
       D->browser()->setCards(true);
       settle(0.2);
       all = D->browser()->visibleCards();

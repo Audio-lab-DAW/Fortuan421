@@ -40,7 +40,7 @@ std::string joined(const std::vector<std::string>& v) {
 constexpr size_t kRecents = 12;
 const auto& drawStar = drawBrowserStar;
 constexpr float kCardW = 132, kCardH = 112;                 // Cards
-constexpr float kColW = 178, kRowMin = 26, kRowMax = 36;    // the overview: columns of small pictures with names
+constexpr float kColW = 178, kRowMin = 22, kRowMax = 36;    // the overview: columns of small pictures with names
 constexpr float kHeadH = 22, kGap = 10, kChrome = 104;      // a group's heading, the space under a group, tabs + search + info line
 
 class GroupHead : public View {  // a group's heading: colour dot, name, how many; click = only this group / every group
