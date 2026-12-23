@@ -32,6 +32,7 @@ class AuInstance;
 @property(nonatomic, strong) NSView* inner;
 @property(nonatomic) BOOL setting;
 - (void)hold:(NSView*)v;
+- (void)fit:(NSSize)s;
 - (void)drop;
 @end
 @implementation ALAuHolder
@@ -46,9 +47,18 @@ class AuInstance;
     (void)n;
     const NSSize s = self.inner.frame.size;
     if (self.setting || (s.width == self.frame.size.width && s.height == self.frame.size.height) || s.width < 1 || s.height < 1) return;
-    [self setFrameSize:s];
+    [self fit:s];
     if (self.resized) self.resized(s);
 }
+// The plug-in's view leads and this one follows. AppKit must not size the view after this one in turn: a view laid out by
+// constraints (Apple's own effects) then gave another size each time, and the two chased each other until the app crashed.
+- (void)fit:(NSSize)s {
+    const BOOL was = self.setting;
+    self.setting = YES;
+    [self setFrameSize:s];
+    self.setting = was;
+}
+- (void)resizeSubviewsWithOldSize:(NSSize)o { (void)o; }
 - (void)drop {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [self.inner removeFromSuperview];
@@ -328,7 +338,7 @@ public:
         [holder_.inner setFrameSize:NSMakeSize(w, h)];
         holder_.setting = NO;
         const NSSize s = holder_.inner.frame.size;   // what it took
-        [holder_ setFrameSize:s];
+        [holder_ fit:s];
         w = (int)std::lround(s.width); h = (int)std::lround(s.height);
         return w > 0 && h > 0;
     }
