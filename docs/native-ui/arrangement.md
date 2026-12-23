@@ -80,6 +80,9 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   arrow of the lanes button (`laneArrow`, `drawArrow`) points right when closed and down when open, in all three header looks.
   A move starts with the first frame that shows it (`Glide::t0` < 0), because `now()` is the time of the last frame drawn.
 - No lanes open: the automation is drawn as hairlines over the clips (`LaneHand::drawFolded`), not on the clip under the pointer.
+- Every automation has one colour (`LaneHand::colour`: S.acol, else a palette by id order): folded over the clips, in its open lane, as a stripe
+  in the lane's header, in the Automation editor and in the overview. Lines are drawn with `hairPath` (arrange/draw_util.h): one device pixel,
+  no halo, level parts and steps on whole pixels. Two dots on one beat are a step in 421Thalamus and in every drawing.
 - Clip envelopes sound: `Song::sceneFrom` writes them as `[[beat, value, bend], ...]` on instrument and audio clips, the
   form `engine/mix/clip_env.h` reads (before, no clip's envelope was heard). `knobs_test --engine` listens to them.
 

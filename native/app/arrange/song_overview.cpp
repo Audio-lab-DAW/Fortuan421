@@ -21,7 +21,6 @@
 
 namespace fn::ui {
 
-SkColor laneColour(const fm::Value& acol, const std::string& key, size_t n);  // lane_hand.cpp
 
 namespace {
 constexpr double kFade = 0.3;
@@ -445,27 +444,20 @@ void SongOverview::build() {
   fRows.clear();
   fRowOf.assign(S->tracks.size(), -1);
   const double end = std::max(16.0, S->endBeat), step = end / 6000;
-  const fm::Value off = S->value().get("pautoOff"), acol = S->value().get("acol");
-  std::unordered_map<std::string, std::vector<const std::string*>> of;  // the parameter lanes of each track
-  for (const auto& [id, pts] : S->pauto) {                              // "<kind>:<track>:<key>"
-    const size_t a = id.find(':'), b = a == std::string::npos ? a : id.find(':', a + 1);
-    if (pts.empty() || b == std::string::npos || off.get(id).isBool()) continue;
-    of[id.substr(a + 1, b - a - 1)].push_back(&id);
-  }
+  const fm::Value off = S->value().get("pautoOff");
+  LaneHand& hand = fS->timeline()->hand();  // the lanes' own colours
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     const song::Track& t = S->tracks[i];
     if (t.hidden) continue;
     fRowOf[i] = (int)fRows.size();
     Row r{(int)i, {}, 0, 0};
-    if (auto it = of.find(t.id); it != of.end()) {
-      std::sort(it->second.begin(), it->second.end(), [](const std::string* a, const std::string* b) { return *a < *b; });
-      for (const std::string* id : it->second) r.lines.push_back({linePath(S->pauto.at(*id), 0, end, 0, step), laneColour(acol, "p:" + *id, r.lines.size())});
-    }
+    for (const std::string& id : hand.idsOf(t.id))
+      if (!off.get(id).isBool()) r.lines.push_back({linePath(S->pauto.at(id), 0, end, 0, step), hand.colour(t.id, "p:" + id)});
     for (const song::Clip& c : t.clips) {
       std::vector<const std::string*> keys;
       for (const auto& [key, pts] : c.env) if (!pts.empty() && !c.envOff.count(key)) keys.push_back(&key);
       std::sort(keys.begin(), keys.end(), [](const std::string* a, const std::string* b) { return *a < *b; });
-      for (size_t k = 0; k < keys.size(); ++k) r.lines.push_back({linePath(c.env.at(*keys[k]), 0, c.len, c.start, step), laneColour(acol, *keys[k], k)});
+      for (size_t k = 0; k < keys.size(); ++k) r.lines.push_back({linePath(c.env.at(*keys[k]), 0, c.len, c.start, step), hand.colour(t.id, *keys[k])});
     }
     if (t.group || t.bus) {  // a group shows where its tracks have something
       r.a = 1e18;
@@ -563,9 +555,6 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
   thin.setAntiAlias(true);
   thin.setStyle(SkPaint::kStroke_Style);
   thin.setStrokeWidth(0);
-  SkPaint line = lineP(0, 1);
-  line.setAntiAlias(true);
-  line.setStrokeJoin(SkPaint::kRound_Join);
   SkFont name = x.text.inter(600, 8);
   for (size_t i = 0; i < fRows.size(); ++i) {
     const Row& r = fRows[i];
@@ -611,8 +600,7 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
         for (const Line& l : r.lines) {
           SkRect lb = m.mapRect(l.path.getBounds());
           if (lb.right() < std::max(pl, dirty.left()) || lb.left() > std::min(pr, dirty.right())) continue;
-          line.setColor(quiet ? withAlpha(l.color, 0.4f) : l.color);
-          c->drawPath(l.path.makeTransform(m), line);
+          hairPath(c, l.path.makeTransform(m), quiet ? withAlpha(l.color, 0.4f) : l.color);
         }
       }
       c->restore();

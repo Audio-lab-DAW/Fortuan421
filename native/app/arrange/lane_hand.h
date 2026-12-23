@@ -28,6 +28,8 @@ class LaneHand {
 
   // no lanes open: the track's automation as hairlines over its clips. foldTrack once per track, then each clip
   void foldTrack(int track);
+  SkColor colour(const std::string& track, const std::string& key);  // the automation's own colour (lane key: "p:<id>", "vol", ...)
+  const std::vector<std::string>& idsOf(const std::string& track);   // the track's parameter lanes with dots, in colour order
   void drawFolded(SkCanvas* c, int track, int clip, const SkRect& body);
   void draw(SkCanvas* c, const Ctx& x, int track, int lane, float y, float h, double b0, double b1);
   void drawOver(SkCanvas* c, const Ctx& x);   // the envelope in the hand, the selection box
@@ -109,6 +111,9 @@ class LaneHand {
   void paintTo(double b, double v);
   std::vector<std::pair<const std::vector<song::Pt>*, SkColor>> fFold;  // foldTrack: the track's lines over its clips
   bool fFoldOn = false;
+  std::map<std::string, std::vector<std::string>> fIds;  // track -> idsOf, for one state of the song
+  const song::Song* fColSong = nullptr;
+  uint64_t fColAt = ~0ull;
 
   void envDrag(const PointerEvent& e, SkPoint p);
   void envDrop(const PointerEvent& e);
