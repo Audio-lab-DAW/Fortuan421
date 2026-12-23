@@ -7,6 +7,8 @@
 #include <cstring>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -18,6 +20,7 @@
 #include "platform/fontmgr.h"
 #include "frame/settings.h"
 #include "plugins/plugins.h"
+#include "plugins/pic_keeper.h"
 #include "arrange/arrange.h"
 #include "devices/browser.h"
 #include "devices/song_link.h"
@@ -69,6 +72,14 @@ const char* kLater = R"J({"re":"plugins","ok":true,"hostArch":"arm64","folders":
  {"path":"/C/Bloom.clap","ok":true,"stamp":"8:8","error":"","plugins":[{"name":"Bloom","vendor":"Test","version":"1","uid":"C2","categories":"Fx|Reverb","instrument":false,"effect":true}]}]})J";
 const char* gScan = kScan;
 
+// a picture of a plug-in's window as the engine writes it (engine/plug/plug_snap.h)
+void writeSnap(const std::string& file) {
+  const uint32_t d[2] = {300, 200};
+  std::string s = "FNPX" + std::string((const char*)d, 8);
+  for (uint32_t i = 0; i < d[0] * d[1]; ++i) { const bool k = (i % 300 / 30 + i / 300 / 25) % 2; s += k ? "\xc0\x60\x40\xff" : "\x30\x38\x50\xff"; }
+  std::ofstream(file, std::ios::binary).write(s.data(), (std::streamsize)s.size());
+}
+
 std::string paramsAnswer() {
   std::string s = R"({"re":"plugparams","ok":true,"key":"t1","params":[)";
   const char* names[] = {"Osc 1: Pitch", "Osc 1: Level", "Osc 1: Shape", "Osc 2: Pitch", "Osc 2: Level", "Osc 2: Shape",
@@ -104,6 +115,9 @@ class FakeEngine : public song::Engine {
     for (auto& d : q) if (d.first) d.first(d.second);  // send() may be given no callback
   }
   bool pluginWindows() const override { return true; }
+  WindowPicture windowPicture() const override {
+    return [](const std::string& path, const std::string&, const std::string& file, int) { if (path.find("Melo") != std::string::npos) return false; writeSnap(file); return true; };
+  }
   void setPluginsOff(bool off) override { offCalls.push_back(off); }
   void send(const std::string& line, std::function<void(const std::string&)> done) override {
     gLines.push_back(line);
@@ -134,6 +148,7 @@ class FakeEngine : public song::Engine {
       else if (act == "zoom") a = "{\"re\":\"editor\",\"ok\":true,\"zoom\":" + std::to_string(z) + ",\"width\":" + std::to_string((int)(500 * z)) + ",\"height\":" + std::to_string((int)(300 * z)) + "}";
       else if (act == "size") a = "{\"re\":\"editor\",\"ok\":true,\"resizable\":true,\"width\":" + std::to_string(num(line, "\"w\":")) + ",\"height\":" + std::to_string(num(line, "\"h\":")) + "}";
       else if (act == "frame") a = R"({"re":"editor","ok":true,"inApp":true,"shown":true,"resizable":true,"zoom":1,"width":0,"height":0})";
+      else if (act == "snap") { writeSnap(str(line, "\"file\":\"")); a = R"({"re":"editor","ok":true,"ms":4})"; }
       else a = R"({"re":"editor","ok":true})";
     } else a = R"({"ok":false,"error":"unknown"})";
     fDue.push_back({std::move(done), a});
@@ -429,6 +444,42 @@ int main(int argc, char** argv) {
         r.settle(3);
         check(r.findAny("editor Zeta Synth") == nullptr, "editor: closing the plug-in's window closes the frame");
       }
+    }
+    {  // the plug-ins' pictures in the Browser: at rest nothing, a window that opens gives one, a button takes the others
+      bool plays = true;
+      int moved = 0;
+      auto* pk = r.win().root()->add<PicKeeper>(r.app->plugins(), dir + "/plug-pics", [] {});
+      pk->playing = [&] { return plays; };
+      pk->typeOf = [](const std::string&) { return dev::plugType("/V/Zeta Synth.vst3", "U1"); };
+      pk->onMoved = [&] { ++moved; };
+      pk->begin();
+      auto run = [&](int n) { for (int i = 0; i < n; ++i) { r.frame(); if (i % 20 == 0) { pk->work().wait(5); pk->pump(); } } };
+      run(150);
+      check(pk->with() == 0 && pk->without() == 3 && moved == 1, "pictures: looked for once after the start, none of these brings one (" + std::to_string(pk->with()) + ", " + std::to_string(pk->without()) + ", " + std::to_string(moved) + ")");
+      const int before = countLines("\"snap\"");
+      r.app->plugins().onWindow("t1");
+      run(300);
+      check(countLines("\"snap\"") == before, "pictures: no window is pictured while the song plays");
+      plays = false;
+      run(400);
+      check(countLines("\"snap\"") == before + 1 && pk->with() == 1 && pk->without() == 2, "pictures: a window that is open is pictured once");
+      check(dev::plugPic(dev::plugType("/V/Zeta Synth.vst3", "U1")) != nullptr, "pictures: and the Browser has it");
+      frame::openSettings(r.win(), r.app->frame().prefs, nullptr, "plugins");
+      r.settle();
+      View* go = r.findAny("Take the missing pictures");
+      check(go != nullptr, "pictures: the button in Settings");
+      r.shot("plugins-pictures");
+      if (go) r.click(go);
+      check(pk->taking() && pk->toTake() == 2, "pictures: the button takes the two that miss");
+      run(120);
+      check(!pk->taking() && pk->with() == 2, "pictures: one plug-in crashed, the other one has its picture");
+      for (View* l : r.win().layers()) r.win().closeLayer(l);
+      r.settle();
+      const int quiet = moved;
+      run(120);
+      check(moved == quiet, "pictures: then nothing runs");
+      r.win().root()->removeChild(pk);
+      check(!PicKeeper::current(), "pictures: gone with the app");
     }
     // ARA: the scene marks the first ARA plug-in on an audio track
     r.app->frame().prefs.set("audio.araClips", Json(true));

@@ -403,6 +403,10 @@ class ThalEngine : public Engine {
       thal::pumpWindows(2);
     }
   }
+  WindowPicture windowPicture() const override {
+    if (!pluginWindows()) return {};
+    return [](const std::string& path, const std::string& uid, const std::string& file, int s) { return thal::plugWindowPicture(path, uid, file, s); };
+  }
   bool pluginWindows() const override {
 #if defined(__APPLE__) || defined(_WIN32)
     return true;

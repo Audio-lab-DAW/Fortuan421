@@ -141,6 +141,7 @@ jobs:
       - name: Plug-ins (stage 13) - scan list, device panel, Remote Controls, editor frame; a real VST3 through the linked engine
         run: |
           build/fortuan_native_plugins_test --out nui-out/plugins | tee plugins.txt
+          build/fortuan_native_plug_pics_test --out nui-out/plug-pics
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
           build/fortuan_native_play_test --plugins build/CLAP | tee plugins-clap.txt
           build/fortuan_native_play_test --plugin-lanes build/CLAP | tee plugins-lanes.txt
@@ -345,6 +346,7 @@ jobs:
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins || bad="$bad plugins"
+          build/Release/fortuan_native_plug_pics_test.exe --out nui-out/plug-pics || bad="$bad plug_pics"
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai || bad="$bad ai"
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral || bad="$bad spectral"
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
