@@ -231,10 +231,6 @@ void PianoRoll::buildPicBar() {
   bar->add<PicSep>(); ++fPicSeps;
   fPicVel = pill(Ic::Bars, "", false, [this] { velLane = !velLane; refreshBar(); fCanvas->invalidate(); }, "Show the velocity lane under the notes. Right-click: how velocity is shown");
   fPicVel->onRightClick = [this, below] { viewMenu(below(fPicVel)); };
-  Button* q = pill(Ic::Quantize, "", false, [this] { quantize(); }, "Quantize the selected notes, or all. Right-click: Quantize settings");
-  q->cmd = "note.quantize";
-  q->onRightClick = [this] { openQuantize(); };
-  pill(Ic::Dots, "", false, [this] { openQuantize(); }, "Quantize settings: grid, strength, swing, keep the feel")->cmd = "note.quantizeWindow";
   bar->add<PicSep>(); ++fPicSeps;
   fPicLink = pill(Ic::Link, "", false, [this] { link = !link; refreshBar(); if (link) syncFromArrange(); }, "Line the notes up with the arrangement");
   fPicCap = pill(Ic::Mic, "", false, [this] { capture(); }, "Capture what you just played as a new clip. Right-click: settings");

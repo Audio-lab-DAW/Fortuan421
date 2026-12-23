@@ -67,13 +67,6 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fSnapBtn = bar->add<Button>("Snap 1/16");
   fSnapBtn->tip = "Grid for drawing, moving and quantizing";
   fSnapBtn->onClick = [this] { SkRect r = fSnapBtn->winRect(); openMenu(*window(), snapItems(), {r.left(), r.bottom() + 2}); };
-  fQBtn = bar->add<Button>("Quantize", [this] { quantize(); });
-  fQBtn->onRightClick = [this] { openQuantize(); };
-  fQBtn->tip = "Quantize the selected notes, or all. Right-click: Quantize settings";
-  fQBtn->cmd = "note.quantize";
-  Button* qs = bar->add<Button>("…", [this] { openQuantize(); });
-  qs->tip = "Quantize settings: grid, strength, swing, keep the feel";
-  qs->cmd = "note.quantizeWindow";
   bar->add<View>()->width(8);
   fKeyBtn = bar->add<Button>("Key: none", [this] { SkRect r = fKeyBtn->winRect(); keyMenu({r.left(), r.bottom() + 2}); });
   fKeyBtn->tip = "The song's key and scale: rows outside it are darker, notes outside it get a mark";
@@ -189,7 +182,7 @@ bool PianoRoll::openClip(const std::string& id) {
 
 void PianoRoll::close() {
   closeSing();  // a running take goes into the clip first
-  if (fQWin && window()) { window()->closeLayer(fQWin); fQWin = nullptr; }
+  if (fQWin && window()) { window()->closeLayer(fQWin); fQWin = nullptr; fQRefresh = nullptr; }
   for (int i = 0; i < kWins; ++i) if (fWin[i] && window()) { window()->closeLayer(fWin[i]); fWin[i] = nullptr; fWinRefresh[i] = nullptr; }
   for (auto& h : fHeld) for (int p : h.second) preview(p, 0, false);
   fHeld.clear();
@@ -270,6 +263,7 @@ void PianoRoll::write(const char* label, bool live) {
   for (size_t i : ord) { ns.push_back(notes[i]); ss.push_back(sel[i]); }
   notes = ns;
   sel = ss;
+  if (!fQuant.busy()) fQuant.stale();
   fCommitting = true;
   bool ok = S->setClipNotes(clipId, notes, live, label);
   if (ok) {
@@ -305,11 +299,15 @@ void PianoRoll::quantize(bool previewOnly) {
   std::vector<int> which = selected();
   prepareQuantize();
   settingsChanged();
-  std::vector<pr::Note> r = pr::quantize(notes, which, q, snapStep(), &quantizeStrums);
+  std::vector<pr::Note> r = notes;  // always from where they were played, so a second Q changes nothing
+  auto back = [](pr::Note& n) { n.s = std::max(0.0, n.s + n.qo); n.qo = 0; };
+  if (which.empty()) for (auto& n : r) back(n);
+  else for (int i : which) back(r[i]);
+  r = pr::quantize(r, which, q, snapStep(), &quantizeStrums);
   if (previewOnly) { ghost = r; fCanvas->invalidate(); return; }
   ghost.clear();
   notes = r;
-  commit("Quantize");
+  commitQuant("Quantize", which.empty() ? q.str : -1, true);
   if (window()) {
     std::string what = which.empty() ? "all " + std::to_string(notes.size()) + " notes" : std::to_string(which.size()) + " selected note" + (which.size() == 1 ? "" : "s");
     window()->notify("Quantized " + what + " to " + (q.src == 1 ? std::string("the ") + pr::grooves()[q.gv].name + " groove" : q.src == 2 ? std::string("another track's hits") : pr::gridName(q, snapStep())) + (q.str < 100 ? " at " + std::to_string(q.str) + "%" : "") + ".", 1);
@@ -324,7 +322,7 @@ void PianoRoll::backToPlayed() {
   if (!n) { if (window()) window()->notify("These notes are where they were played.", 0); return; }
   notes = pr::played(notes, which);
   ghost.clear();
-  commit("Back to played timing");
+  commitQuant("Back to played timing", which.empty() ? 0 : -1, true);
   if (window()) window()->notify(std::to_string(n) + " note" + (n == 1 ? "" : "s") + " back to the played timing.", 1);
 }
 
@@ -577,10 +575,33 @@ std::string PianoRoll::exportMidi(bool whole) {
 }
 
 void PianoRoll::openQuantize() {
-  if (fQWin && window() && window()->hasLayer(fQWin)) { window()->closeLayer(fQWin); quantizeWindowClosed(); return; }
-  SkRect r = fCanvas->winRect();  // over the right end of the notes, out of the way of the clip's start
-  fQWin = openQuantizeWindow(this, {r.right() - 446, r.top() + 4});
-  quantize(true);
+  if (!window()) return;
+  if (fQWin && window()->hasLayer(fQWin)) { window()->closeLayer(fQWin); quantizeWindowClosed(); return; }
+  const SkRect r = winRect();
+  const View* b = fFx[inClip].adv;
+  fQWin = openQuantizeWindow(this, b && !b->hidden() ? b->winRect() : r);
+  refreshBar();
+}
+
+void PianoRoll::quantizeWindowClosed() {
+  fQWin = nullptr;
+  fQRefresh = nullptr;
+  ghost.clear();
+  refreshBar();
+}
+
+void PianoRoll::notesChanged() {
+  for (auto& f : fWinRefresh) if (f) f();
+  if (fQuant.busy()) return;  // it tells them itself, once the notes are in
+  const QuantEdit::Found f = fQuant.rebase();
+  if (f == QuantEdit::Same) return;
+  refreshQuant();
+  if (fQWin && fQRefresh && window() && window()->hasLayer(fQWin)) fQRefresh(f);
+}
+
+void PianoRoll::quantShown() {
+  refreshQuant();
+  if (fQWin && fQRefresh && window() && window()->hasLayer(fQWin)) fQRefresh(QuantEdit::Same);
 }
 
 void PianoRoll::preview(int p, float v, bool on) {
@@ -1528,6 +1549,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         break;
       default: break;
     }
+    R->notesChanged();  // another selection: the open windows work on it
     return true;
   }
   return false;
