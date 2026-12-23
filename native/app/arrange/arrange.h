@@ -717,7 +717,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<bool(const KeyEvent&)> areaKey;  // task EASE: the registry's keys of the arrangement (ease/keys.cpp)
   bool canFocus() const override { return true; }
 
-  // ---- the piano roll (stage 10), docked under the tracks
+  // ---- the piano roll (stage 10): inside the clip or a floating window over the tracks
   bool openPianoRoll(const std::string& clipId);
   // stage 10b: the arrangement's chord lane row under the ruler (shown when the song has chords or when asked)
   // ---- task RST-A: tempo changes, time signatures, the skipped part (arrange/tempo_row.cpp)

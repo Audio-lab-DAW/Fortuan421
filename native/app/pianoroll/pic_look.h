@@ -78,8 +78,14 @@ class PicSep : public View {
 class PicBar : public View {
  public:
   PicBar() { row().alignItems(1).gap(4).padding(4, 6); }
+  bool flat = false;  // it stands in a window: a sunk-in strip of the window, no shadow of its own
   void paint(SkCanvas* c, const Ctx&) override {
     const SkRect b = bounds().makeInset(0.5f, 0.5f);
+    if (flat) {
+      c->drawRoundRect(b, 15, 15, fillP(pageC(0x38000000)));
+      c->drawRoundRect(b, 15, 15, picStroke(pageC(0x12ffffff), 1));
+      return;
+    }
     SkPaint sh = fillP(0x59000000);
     c->drawRoundRect(b.makeOffset(0, 3).makeOutset(1, 1), 17, 17, sh);
     c->drawRoundRect(b, 16, 16, fillP(pageC(kBarBg)));
