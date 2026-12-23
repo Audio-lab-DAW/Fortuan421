@@ -1297,32 +1297,30 @@ bool LaneHand::merge() {
 
 // ================================================================================================ drawing
 
-// every automation has its own colour (S.acol, saved with the song), the same one over the clips, in its lane, in the lane's
-// header, in the Automation editor and in the overview. Parameter lanes without a saved colour take the palette in the order
-// of their ids; a switched off lane keeps its place, so the others do not change colour with it.
+// every automation has its own colour (song/auto_colours.h, saved with the song), the same one over the clips, in its lane,
+// in the lane's header, in the Automation editor and in the overview
 SkColor LaneHand::colour(const std::string& track, const std::string& key) {
-  static const SkColor pal[] = {0xffffe08a, 0xff8fe3ff, 0xffb583ff, 0xffff9a8a, 0xff7fd0ff, 0xff8df0a6, 0xffff8fd0, 0xffffb454, 0xffa3b8ff, 0xffd6f06a};
   song::Song* S = fS->song();
   if (fColSong != S || fColAt != S->version) {
     fColSong = S;
     fColAt = S->version;
+    fCols = song::autoColours(S->value());
     fIds.clear();
-    for (const auto& [id, pts] : S->pauto) {  // "<kind>:<track>:<key>"
+    for (const auto& [id, c] : fCols) {  // "<kind>:<track>:<key>", in order
       const size_t a = id.find(':'), b = a == std::string::npos ? a : id.find(':', a + 1);
-      if (!pts.empty() && b != std::string::npos) fIds[id.substr(a + 1, b - a - 1)].push_back(id);
+      if (b != std::string::npos) fIds[id.substr(a + 1, b - a - 1)].push_back(id);
     }
-    for (auto& [t, v] : fIds) std::sort(v.begin(), v.end());
   }
-  SkColor other = key == "vol" ? pal[0] : key == "pan" ? pal[1] : key == "cut" ? pal[2] : key == "res" ? pal[3] : pal[4];
-  if (key.rfind("p:", 0) == 0)
-    if (auto it = fIds.find(track); it != fIds.end())
-      other = pal[(4 + size_t(std::lower_bound(it->second.begin(), it->second.end(), key.substr(2)) - it->second.begin())) % 10];
-  return song::parseColor(S->value().get("acol").get(key).str(), other);
+  if (key.rfind("p:", 0) == 0) {
+    const auto it = fCols.find(key.substr(2));
+    return it != fCols.end() ? it->second : song::parseColor(S->value().get("acol").get(key).str(), song::nextAutoColour(fCols, track));
+  }
+  return song::parseColor(S->value().get("acol").get(key).str(), key == "pan" ? 0xff8fe3ff : key == "cut" ? 0xffb583ff : key == "res" ? 0xffff9a8a : 0xffffe08a);
 }
 
 const std::vector<std::string>& LaneHand::idsOf(const std::string& track) {
   static const std::vector<std::string> none;
-  colour(track, "p:");  // up to date
+  colour(track, "vol");  // up to date
   auto it = fIds.find(track);
   return it == fIds.end() ? none : it->second;
 }

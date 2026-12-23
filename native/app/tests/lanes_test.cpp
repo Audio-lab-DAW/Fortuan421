@@ -197,6 +197,35 @@ int main(int argc, char** argv) {
     check(a.size() == 1 && p.size() == 1, "folded: the same colours, one pixel thin (" + std::to_string(a.size()) + ", " + std::to_string(p.size()) + ")");
     check(!a.empty() && up == a, "folded: after a step the line is where it plays, not on a slope");
     check(!a.empty() && (low.empty() || low[0] > a[0] + 10), "folded: and low between the steps");
+    // the colours stay when another automation comes, goes or is switched off, and after saving and opening
+    const std::string third = "p:s:" + tid + ":aaa";  // sorts before both
+    const fm::Value two = S->value();
+    put(third, {{0, 0.1}, {8, 0.2}});
+    const SkColor ct = hand.colour(tid, third);
+    check(hand.colour(tid, key) == cv && hand.colour(tid, panKey) == cp && ct != cv && ct != cp, "a third automation gets a colour of its own, the others keep theirs");
+    std::string err;
+    song::Song again;
+    check(S->saveCopy(out + "/colours.421", err) && again.open(out + "/colours.421", err), "saved and opened " + err);
+    auto cols = song::autoColours(again.value());
+    check(cols[key.substr(2)] == cv && cols[panKey.substr(2)] == cp && cols[third.substr(2)] == ct, "the same colours after opening it again");
+    fm::Value old = fm::objWithout(two, fm::key("acol"));
+    song::Song before;
+    before.openValue(old, "");
+    auto c0 = song::autoColours(before.value());
+    const int bt = before.trackIndex(tid);
+    std::vector<Pt> some(2);
+    some[1].b = 8; some[1].v = 0.5;
+    before.setPoints(bt, third, "", some, false, "test");
+    auto c1 = song::autoColours(before.value());
+    bool kept = c0.size() >= 2 && c1.size() == c0.size() + 1;
+    for (auto& [id, c] : c0) kept = kept && c1[id] == c;
+    check(kept, "a song without saved colours keeps the ones it showed when an automation is added");
+    const int at = before.trackIndex(tid);
+    auto made = before.duplicateTracks({at});
+    auto c2 = song::autoColours(before.value());
+    check(made.size() == 1 && c2["t:" + (made.empty() ? "" : made[0]) + ":vol"] == c1[pid] && c2[pid] == c1[pid], "a copied track has the same colours");
+    A->undo();
+    check(hand.colour(tid, key) == cv && hand.colour(tid, panKey) == cp && fm::equal(S->value(), two), "undo takes the third away, one step");
     A->undo(); A->undo(); A->undo(); A->undo();
     S->setLanes(pad, open0);
     A->view().x0 = x0;
