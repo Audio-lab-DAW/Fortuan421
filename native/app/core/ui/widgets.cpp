@@ -367,6 +367,8 @@ void Dial::setStyle(Style st) {
   invalidate();
 }
 
+const std::string& Dial::read() const { return fValue->text(); }
+
 void Dial::setName(const std::string& n) { fName->setText(n); }
 
 void Dial::refresh() {
@@ -740,32 +742,147 @@ bool Dial::scroll(const ScrollEvent& e, SkPoint) {  // rolling up turns it up, a
 
 Slider::Slider(float w) { width(w).height(18); cursor = Cursor::SizeH; }
 
+void Slider::setLook(Look l, std::string name) {
+  fLook = l;
+  fName = std::move(name);
+  height(l == Flat ? 24 : l == Sunk ? 26 : 18);
+  relayout();
+  invalidate();
+}
+
+void Slider::setMarks(const DialLook& l) {
+  const DialLook& o = fMarks;
+  if (l.lane == o.lane && l.on == o.on && l.mod == o.mod && l.live == o.live && l.shown == o.shown && l.color == o.color &&
+      std::fabs(l.lo - o.lo) < 0.002f && std::fabs(l.hi - o.hi) < 0.002f && std::fabs(l.now - o.now) < 0.004f) return;
+  fMarks = l;
+  invalidate();
+}
+
+namespace {
+void sliderMarks(SkCanvas* c, const Theme& t, const DialLook& k, const SkRect& r, float l, float e, float v) {
+  if (k.mod) {
+    const SkColor mc = k.color ? k.color : t.accent;
+    const float a = l + (e - l) * std::clamp(v + k.lo, 0.f, 1.f), b = l + (e - l) * std::clamp(v + k.hi, 0.f, 1.f);
+    c->drawRect(SkRect::MakeLTRB(a, r.bottom() - 1.5f, std::max(b, a + 2), r.bottom() - 0.3f), fill(mc));
+    if (k.live || k.shown) {
+      const SkPoint d{l + (e - l) * std::clamp(v + k.now, 0.f, 1.f), r.bottom() - 2.4f};
+      c->drawCircle(d, 3.1f, fill(withAlpha(SK_ColorBLACK, 0.6f)));
+      c->drawCircle(d, 2.2f, fill(mix(mc, SK_ColorWHITE, 0.45f)));
+    }
+  }
+  if (k.lane) {
+    const SkPoint q{r.right() - 3.5f, r.top() + 3.5f};
+    if (k.on) c->drawCircle(q, 2.2f, fill(0xffff6b5e));
+    else c->drawCircle(q, 1.9f, stroke(t.mut, 1.1f));
+  }
+}
+}  // namespace
+
+void Slider::setRead(std::string s) {
+  if (s == fRead) return;
+  fRead = std::move(s);
+  invalidate();
+}
+
+namespace {
+// a groove sunk into the surface: darker than what is around it, a shadow under its upper edge, light on the lower
+void groove(SkCanvas* c, const Theme& t, const SkRect& r, float rad) {
+  const SkRRect rr = SkRRect::MakeRectXY(r, rad, rad);
+  c->drawRRect(rr, fill(t.light ? shade(t.line, -0.06f) : mix(t.display, SK_ColorBLACK, 0.5f)));
+  c->save();
+  c->clipRRect(rr, true);
+  c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 1), fill(withAlpha(SK_ColorBLACK, t.light ? 0.18f : 0.55f)));
+  c->restore();
+  c->drawRRect(rr, stroke(withAlpha(t.light ? SK_ColorBLACK : SK_ColorWHITE, 0.07f), 1));
+}
+}  // namespace
+
+void drawFader(SkCanvas* c, const Theme& t, const SkRect& r, float v, float rest, FaderKind look, bool hot, bool on) {
+  const float y = r.bottom() - v * r.height(), y0 = r.bottom() - rest * r.height(), cx = r.centerX();
+  const SkColor acc = on ? t.accent : t.dis;
+  if (look == FaderKind::Narrow) {
+    groove(c, t, SkRect::MakeLTRB(cx - 5, r.top() - 3, cx + 5, r.bottom() + 3), 5);
+    if (std::fabs(y - y0) > 0.5f) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 3, std::min(y, y0), cx + 3, std::max(y, y0)), 2, 2), fill(acc));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 7, y - 1.5f, cx + 7, y + 1.5f), 1.5f, 1.5f), fill(hot ? 0xffffffff : mix(0xffffffff, t.lab, 0.72f)));
+  } else {
+    const SkRRect rr = SkRRect::MakeRectXY(r, 3, 3);
+    c->drawRRect(rr, fill(mix(t.line, t.panel, 0.6f)));
+    c->save();
+    c->clipRRect(rr, true);
+    if (std::fabs(y - y0) > 0.5f) c->drawRect(SkRect::MakeLTRB(r.left(), std::min(y, y0), r.right(), std::max(y, y0)), fill(mix(acc, t.panel, 0.5f)));
+    c->drawRect(SkRect::MakeLTRB(r.left(), y - 1, r.right(), y + 1), fill(hot ? 0xffffffff : t.ink));
+    c->restore();
+  }
+}
+
 void Slider::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
-  SkRect r = bounds();
-  float y = r.centerY(), l = r.left() + 7, rr = r.right() - 7, xv = l + (rr - l) * fV;
-  c->save();
-  if (number && fDragging) {  // a small number goes along beside the knob, on the side with more room; the rail makes way for it
-    char b[16];
-    std::snprintf(b, sizeof b, "%d %%", (int)std::lround(fV * 100));
-    const std::string s = format ? format(fV) : b;
-    SkFont f = x.text.ui();
-    f.setSize(9.5f);
-    const float w = f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8), at = xv < r.centerX() ? xv + 11 : xv - 11 - w;
-    c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, at, y + 3.4f, f, fill(t.lab));
-    c->clipRect(SkRect::MakeLTRB(at - 3, r.top(), at + w + 3, r.bottom()), SkClipOp::kDifference);
+  const SkRect r = bounds();
+  const bool hot = hovered() || fDragging, on = enabled();
+  const SkColor acc = on ? t.accent : t.dis;
+  if (fLook == Plain) {
+    const float y = r.centerY(), l = r.left() + 7, rr = r.right() - 7, xv = l + (rr - l) * fV;
+    c->save();
+    if (number && fDragging) {  // a small number goes along beside the line, on the side with more room; the groove makes way for it
+      char b[16];
+      std::snprintf(b, sizeof b, "%d %%", (int)std::lround(fV * 100));
+      const std::string s = format ? format(fV) : b;
+      SkFont f = x.text.ui();
+      f.setSize(9.5f);
+      const float w = f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8), at = xv < r.centerX() ? xv + 8 : xv - 8 - w;
+      c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, at, y + 3.4f, f, fill(t.lab));
+      c->clipRect(SkRect::MakeLTRB(at - 3, r.top(), at + w + 3, r.bottom()), SkClipOp::kDifference);
+    }
+    groove(c, t, SkRect::MakeLTRB(l - 5, y - 5, rr + 5, y + 5), 5);
+    const float a = bipolar ? std::min(xv, (l + rr) / 2) : l - 3, b = bipolar ? std::max(xv, (l + rr) / 2) : xv;
+    if (b - a > 0.5f) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(a, y - 3, b, y + 3), 3, 3), fill(acc));
+    c->restore();
+    // the line: where it stands (taller than the groove, so the hand finds it)
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(xv - 1.5f, y - 7, xv + 1.5f, y + 7), 1.5f, 1.5f), fill(hot ? 0xffffffff : mix(0xffffffff, t.lab, 0.72f)));
+    sliderMarks(c, t, fMarks, SkRect::MakeLTRB(r.left(), y - 7, r.right(), y + 7), l, rr, fV);
+    if (showRing(this)) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(xv - 4, y - 9, xv + 4, y + 9), 3, 3), stroke(t.focusIn, 2));
+    return;
   }
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y - 2, rr, y + 2), 2, 2), fill(t.line));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(bipolar ? std::min(xv, (l + rr) / 2) : l, y - 2, bipolar ? std::max(xv, (l + rr) / 2) : xv, y + 2), 2, 2), fill(enabled() ? t.accent : t.dis));
+  // the name and the number inside
+  const bool flat = fLook == Flat;
+  const float rad = flat ? 3 : 4, in = flat ? 0 : 2;
+  const SkRRect rr = SkRRect::MakeRectXY(r, rad, rad);
+  if (flat) c->drawRRect(rr, fill(hot ? shade(mix(t.line, t.panel, 0.6f), 0.05f) : mix(t.line, t.panel, 0.6f)));
+  else groove(c, t, r, rad);
+  const float l = r.left() + 2, e = r.right() - 2, xv = l + (e - l) * fV, mid = (l + e) / 2;
+  c->save();
+  c->clipRRect(SkRRect::MakeRectXY(r.makeInset(in, in), rad - in / 2, rad - in / 2), true);
+  const float a = bipolar ? std::min(xv, mid) : r.left(), b = bipolar ? std::max(xv, mid) : xv;
+  if (b - a > 0.5f) c->drawRect(SkRect::MakeLTRB(a, r.top(), b, r.bottom()), fill(mix(acc, t.panel, hot ? 0.58f : 0.5f)));
+  c->drawRect(SkRect::MakeLTRB(xv - 1, r.top(), xv + 1, r.bottom()), fill(hot ? 0xffffffff : t.ink));
   c->restore();
-  c->drawCircle(xv, y, 6.5f, fill(hovered() || fDragging ? 0xffffffff : mix(0xffffffff, t.lab, 0.6f)));
-  c->drawCircle(xv, y, 6.5f, stroke(t.btnEdge, 1));
-  if (showRing(this)) c->drawCircle(xv, y, 9, stroke(t.focusIn, 2));
+  char pc[16];
+  std::snprintf(pc, sizeof pc, "%d %%", (int)std::lround(fV * 100));
+  std::string read = !fRead.empty() ? fRead : format ? format(fV) : pc, unit;
+  if (const size_t sp = read.rfind(' '); sp != std::string::npos && sp + 1 < read.size() && !std::isdigit((unsigned char)read[sp + 1])) {
+    unit = read.substr(sp);
+    read.resize(sp);
+  }
+  const float fs = fLook == Text ? 10.5f : 11.5f, px = fLook == Text ? 6 : 8, base = r.centerY() + fs * 0.36f;
+  SkFont nf = x.text.mono(), uf = x.text.ui();
+  nf.setSize(fs);
+  uf.setSize(fs);
+  const float uw = unit.empty() ? 0 : utf8::width(uf, unit), nw = utf8::width(nf, read);
+  utf8::draw(c, read, r.right() - px - uw - nw, base, nf, fill(on ? t.ink : t.dis));
+  if (!unit.empty()) utf8::draw(c, unit, r.right() - px - uw, base, uf, fill(on ? t.unit : t.dis));
+  if (!fName.empty()) {  // the name gives way to the number: it is cut where the number begins
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(r.left(), r.top(), r.right() - px - uw - nw - 6, r.bottom()));
+    utf8::draw(c, fName, r.left() + px, base, uf, fill(on ? t.ink : t.dis));
+    c->restore();
+  }
+  sliderMarks(c, t, fMarks, r, l, e, fV);
+  if (showRing(this)) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(1, 1), rad, rad), stroke(t.focusIn, 2));
 }
 
 bool Slider::pointer(const PointerEvent& e, SkPoint p) {
   auto move = [&] {
-    setValue((p.x() - 7) / std::max(1.f, bounds().width() - 14), !onRelease);
+    setValue((p.x() - pad()) / std::max(1.f, bounds().width() - 2 * pad()), !onRelease);
     if (onRelease && onDrag) onDrag(fV);
   };
   if (e.kind == PointerEvent::Down && e.button == 0) {
