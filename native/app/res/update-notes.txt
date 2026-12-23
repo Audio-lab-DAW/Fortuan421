@@ -28,6 +28,8 @@ v1.836 Chords on the Push pads are back: on the Scales page, turn the last knob 
 v1.836 The arpeggiator on the Push has Strum again, and the pads show in green which note it is playing. Turning Hold off now stops the notes it was holding.
 v1.836 Scrolling, zooming, Mute and Solo are lighter: only what changes is drawn again, and convolution reverbs share their work.
 v1.836 The Settings pill now stands at the far left of the bottom bar, and the pill and the axolotl beside it are a little smaller.
+v1.836 Automation keeps its own colour when you open its lane, and its lines are hairline sharp.
+v1.836 Plug-in windows fit the plug-in at every Interface size.
 v1.835 Settings: an X at the top right closes the window, and Done sits at the bottom right.
 v1.835 Plug-ins are full devices now: parameters, presets, Remote Controls, Modulators and automation right on the device.
 v1.835 CLAP plug-ins and, on the Mac, Audio Units work beside VST3. A plug-in you have in several formats shows once.
