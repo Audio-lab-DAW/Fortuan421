@@ -16,7 +16,7 @@
 namespace fn::ui {
 namespace {
 constexpr float kDown = 8;    // the picture's size: one pixel for this many of the window's points
-constexpr float kBlur = 14;   // points
+constexpr float kBlur = 10;   // points: soft, but what is behind keeps its shapes
 SkPaint fillOf(SkColor col) {
   SkPaint p;
   p.setAntiAlias(true);
@@ -24,18 +24,18 @@ SkPaint fillOf(SkColor col) {
   return p;
 }
 
-// Frosted glass (Ilja, 23 Dec 2026: the transport bar must look like actual frosted glass, with diffraction).
-// Real frosted glass is a pane with one ground side: every grain of the rough side is a tiny lens that throws the light
-// from behind a little its own way. That is what makes it milky, and it is why the grain shows the colours behind it
-// instead of lying on top as a printed pattern. Glass also bends blue more than red, so each grain and the pane's
-// bevelled rim split what is behind them into faint colour fringes. The shader does just that with the kept soft picture:
+// Frosted glass (Ilja, 23 Dec 2026: the transport bar must look like actual frosted glass; no rainbow, and one must see
+// through it). Real frosted glass is a clear pane with one ground side: every grain of the rough side is a tiny lens that
+// throws the light from behind a little its own way. That scatter makes it milky and soft, and it is why the grain is
+// made of the colours behind it instead of lying on top as a printed pattern. The shader does just that with the kept
+// soft picture, in one read of it:
 // - a grain normal (two sizes of smooth noise, in points, so it stands still and is the same in a part and in a whole
-//   frame) moves the place where the picture is read, a few points; the picture is read three times, red a little
-//   nearer and blue a little further (dispersion);
-// - within `kBevel` points of the rim the pane curves: the picture is pulled in from inside along the rim's normal, with
-//   the same split, and the rim catches a hairline of light with a faint spectrum in it;
-// - then the pane's own body: the tint, a little milk, a grain of light per device pixel.
-// Cost: three reads of the small picture and two of the grain tile per pixel of the bar, no noise worked out per pixel,
+//   frame) moves the place where the picture is read by a few points: what is behind is bent, never coloured;
+// - within `kBevel` points of the rim the pane curves and pulls the picture in from inside along the rim's normal;
+// - then the pane's own body: a thin tint so that the bar's texts stay readable, the milk of the scattered light (which
+//   shows the pane on a dark, empty song too), a glint per grain, a white hairline on the upper rim.
+// No colour is split anywhere (the first version did, Ilja: "not what I meant with diffraction").
+// Cost: one read of the small picture and two of the grain tile per pixel of the bar, no noise worked out per pixel,
 // and only for the pixels a frame paints anyway.
 constexpr float kBevel = 9;
 const char* kFrostSkSL = R"(
@@ -58,16 +58,13 @@ half4 main(float2 p) {
   edge *= edge;
   half4 gr = grain.eval(p * 2.0);                            // two texels a point
   float2 g = (float2(gr.rg) - 0.5) * 1.8;                    // fine grain and a slower waviness
-  float2 o = g * 9.0 - n * edge * 12.0;
-  half3 c = half3(pic.eval(p + o * 0.70).r, pic.eval(p + o).g, pic.eval(p + o * 1.36).b);
+  half3 c = pic.eval(p + g * 7.0 - n * edge * 10.0).rgb;     // bent by the grain and by the curved rim
   c = mix(c, tint.rgb, tint.a);
-  c += half3(0.030, 0.032, 0.036);                           // milk
-  c += (grain.eval(floor(p / px) + 0.5).b - 0.5) * 0.030;         // sparkle of single grains
-  c += half(g.x) * 0.022;
-  float h = fract(p.x / 140.0 + p.y / 50.0 + g.y * 0.08);  // the rim splits the light: a faint spectrum along it
-  half3 spec = half3(clamp(abs(fract(h + float3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0));
-  float rim = smoothstep(-1.6, -0.2, d);
-  c += spec * half(0.040 * edge + 0.075 * rim) + half(0.10 * rim * max(0.0, -n.y) + 0.035 * edge * max(0.0, -n.y));
+  half spark = grain.eval(floor(p / px) + 0.5).b - 0.5;      // single grains catch the light
+  half milk = 0.075 + spark * 0.050 + half(g.x) * 0.030;
+  c += (half3(0.93, 0.96, 1.0) - c) * milk;                  // scattered light: a cool white veil, uneven as the grain
+  float up = max(0.0, -n.y);
+  c += half(0.16 * smoothstep(-1.4, -0.2, d) * (0.35 + 0.65 * up) + 0.045 * edge * up);  // the rim's hairline of light
   c -= half(0.05 * edge * max(0.0, n.y));
   return half4(clamp(c, 0.0, 1.0), 1.0);
 }

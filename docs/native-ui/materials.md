@@ -57,10 +57,12 @@ are capped by `HistoryView::fps` (60) and stop 0.6 s after the last column (idle
 256-point FFT of the line's frames in 24 log bands. Used in the Mixer pan screen (Settings > Picture in the pan screen).
 
 ## Frosted glass panel (the transport bar, 23 Dec 2026)
-`FloatHolder::Panel::frost` (arrange/float_glass.cpp) turns a floating panel into real frosted glass: one SkSL shader reads
-the kept soft picture through a grain tile made once (240 x 240, repeats every 120 points), each grain moving the place
-that is read by a few points, red a little nearer and blue a little further (dispersion). Within 9 points of the rim the
-pane curves: the picture is pulled in along the rim's normal with the same colour split, and the rim carries a hairline of
-light with a faint spectrum. Then tint, a little milk and a glint per device pixel. It draws only the pixels a frame
-paints anyway (three reads of the picture, two of the tile); nothing moves by itself. The lightest look keeps plain
-panels. `FloatHolder::frostOn = false` gives the plain soft glass (the float test prints both costs).
+`FloatHolder::Panel::frost` (arrange/float_glass.cpp) turns a floating panel into frosted glass: one SkSL shader reads the
+kept soft picture once, through a grain tile made once (240 x 240, repeats every 120 points), each grain moving the place
+that is read by a few points. Within 9 points of the rim the pane curves and pulls the picture in along the rim's normal.
+Then a thin tint (0.20), the milk of scattered light (uneven as the grain, so the pane shows on a dark empty song too), a
+glint per device pixel and a white hairline on the upper rim. No colour is split anywhere: Ilja rejected the first
+version's rainbow rim and found it too opaque. The bar's button groups (`WebGroup`) are darker plates of the same glass
+(0.42) so the glass is seen through the controls; the number screens stay solid. It draws only the pixels a frame paints
+anyway; nothing moves by itself. The lightest look keeps plain panels and solid groups. `FloatHolder::frostOn = false`
+gives the plain soft glass (the float test prints both costs).
