@@ -737,7 +737,7 @@ void DevicesDock::mapMod(const std::string& modId, SkRect from) {
     };
     auto panel = [&](DevicePanel& p) {
       const std::string id = p.state().id, own = id == "inst" ? "i:" + tid + ":" : "f:" + tid + ":" + id + ":";
-      p.eachDial([&](const std::string& key, const ui::Dial* d) { add(own + key, d, d->winRect()); });
+      p.eachDial([&](const std::string& key, const ui::View* d) { add(own + key, d, d->winRect()); });
       if (PicControls* c = p.picControls(); !c->hidden())
         for (auto& s : c->spots()) add(own + s.what, c, s.r.makeOffset(c->winRect().left(), c->winRect().top()));
     };
@@ -987,9 +987,9 @@ void DevicesDock::knobSpots(std::vector<KnobSpot>& out) const {
   add(t + "vol", fStrip, fStrip->rect(TrackStrip::Fader));
   add(t + "pan", fStrip, fStrip->rect(TrackStrip::Pan));
   for (DevicePanel* p : fChain->panels()) {
-    p->eachDial([&](const std::string& key, const ui::Dial* d) { add(pidOf(p->state().id, key), d, d->bounds()); });
+    p->eachDial([&](const std::string& key, const ui::View* d) { add(pidOf(p->state().id, key), d, d->bounds()); });
     if (PicControls* c = p->picControls(); !c->hidden())
-      for (auto& s : c->spots()) if (p->dial(s.what)) add(pidOf(p->state().id, s.what), c, s.r);
+      for (auto& s : c->spots()) if (p->dial(s.what) || p->slider(s.what)) add(pidOf(p->state().id, s.what), c, s.r);
   }
 }
 

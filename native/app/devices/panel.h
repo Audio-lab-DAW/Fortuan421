@@ -308,7 +308,8 @@ class DevicePanel : public ui::View {
   bool visualShown() const { return fShowVis; }
   bool paramsShown() const { return fShowPar; }
   ui::Dial* dial(const std::string& k) const;
-  void eachDial(const std::function<void(const std::string& key, const ui::Dial*)>& f) const;  // the ones that show
+  ui::Slider* slider(const std::string& k) const;  // the parameter's one-line slider, where the layout chose one
+  void eachDial(const std::function<void(const std::string& key, const ui::View*)>& f) const;  // the ones that show
   GainFader* gain() const { return fGain; }  // null: a MIDI device, it has no sound of its own
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
   void updateLooks(bool moving);
@@ -364,6 +365,12 @@ class DevicePanel : public ui::View {
   friend class PicControls;
   PicControls* fCtl = nullptr;
   void build();
+  void wireDial(ui::Dial* d, const ParamDef* q);
+  void wireSlider(ui::Slider* s, const ParamDef* q);  // a parameter as a one-line slider: all a dial does
+  void addChoice(View* to, const ChoiceDef* ch);
+  View* buildGroup(View* page, const Section& s, bool title);  // a designed group (design.h)
+  void packGroups(View* page, const Tab& t, View* header);     // the groups in columns as high as the card
+  std::vector<std::pair<std::string, class ChoiceStrip*>> fStrips;
   void buildGrid();
   void buildPen(View* row);  // Kick designer, Fractal: Pitch / Amp, Draw, Reset
   void buildPads(View* top);  // Drum kit: + Kick designer, Default kit; the selected pad's name
@@ -430,6 +437,7 @@ class DevicePanel : public ui::View {
   std::vector<View*> fPages;
   std::vector<ui::Button*> fTabBtns;
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
+  std::vector<std::pair<std::string, ui::Slider*>> fSliders;  // parameters a designed layout shows as one-line sliders
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
   ui::Button *fKeyBtn = nullptr, *fPenReset = nullptr, *fModeBtn = nullptr;
   SkPoint fGrab{0, 0};

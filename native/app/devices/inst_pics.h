@@ -81,6 +81,8 @@ int picTab(const std::string& deviceId);
 const char* ballisticSource(int i);  // the names in Ballistic's matrix
 const char* ballisticTarget(int i);
 const InstPic* instPic(const std::string& type);  // null: the device has its family's picture
+const InstPic* fxPic(const std::string& type);    // an effect with a picture of its own (fx_pics.cpp); null: its family's
+inline const InstPic* ownPic(const std::string& type, bool inst) { return inst ? instPic(type) : fxPic(type); }
 
 void paintHandles(SkCanvas* c, SkSize s, const PicArgs& a, const std::vector<PicHandle>& hs, const std::string& hot, bool drag);
 int handleAt(const std::vector<PicHandle>& hs, SkPoint p);  // the handle under the pointer, -1 = none
