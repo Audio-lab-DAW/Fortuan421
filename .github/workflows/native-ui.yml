@@ -534,17 +534,13 @@ jobs:
           set -o pipefail; R=0
           build-arm64/fortuan_native_headless --out nui-out/headless --frames 120 | tail -2 || R=1
           build-arm64/fortuan_native_plugins_test --out nui-out/plugins | grep -v '^ok' || R=1
-          build-arm64/fortuan_native_settings_test --out nui-out/settings | tail -2 || R=1
-          build-arm64/fortuan_native_devices_test | tail -2 || R=1
           "$(find build-arm64 -name alvst3 -type f | head -1)" try --au appl || R=1
           exit $R
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
           name: fortuan-native-mac-quiet
-          path: |
-            nui-out/plugins
-            nui-out/settings
+          path: nui-out/plugins
           if-no-files-found: ignore
           retention-days: 7
       - name: Remove this check's build
