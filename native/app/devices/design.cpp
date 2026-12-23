@@ -128,12 +128,12 @@ const Line kLines[] = {
      "Fit: c:snap / c:follow | More notes: c:add / vel!"},
     {"nseq", false,
      "Play > Steps: c:rate / steps! + gate swing | Order: c:dir | Key: c:scale / c:root"
-     " || Steps 1-8 > Pitch 1 to 8: n1= n2= n3= n4= n5= n6= n7= n8= | Level 1 to 8: v1= v2= v3= v4= v5= v6= v7= v8="
-     " || Steps 9-16 > Pitch 9 to 16: n9= n10= n11= n12= n13= n14= n15= n16= | Level 9 to 16: v9= v10= v11= v12= v13= v14= v15= v16="},
+     " || Steps 1-8 > Pitch 1 to 8: n1= / n2= / n3= / n4= + n5= / n6= / n7= / n8= | Level 1 to 8: v1= / v2= / v3= / v4= + v5= / v6= / v7= / v8="
+     " || Steps 9-16 > Pitch 9 to 16: n9= / n10= / n11= / n12= + n13= / n14= / n15= / n16= | Level 9 to 16: v9= / v10= / v11= / v12= + v13= / v14= / v15= / v16="},
     {"nbend", false,
      "Bend: c:mode / from! | Time: c:sync / ms* | Slide: c:curve / c:when"},
     {"nlfo", false,
-     "Wave: c:to / c:shape / depth! | Speed: c:sync / c:start / hz* | Comes in: delay fade"},
+     "Wave: c:shape / depth! | Moves: c:to | Speed: c:sync / hz* | Comes in: c:start / delay fade"},
     // ---- meters and tools
     {"measure", false,
      "Show: c:view / c:tgt / c:hold | Curve: slope smooth decay | Own target: tlufs ttp | Range: lo hi"},
