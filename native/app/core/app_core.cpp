@@ -1427,6 +1427,7 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 void AppCore::pointer(const PointerEvent& e) {
   fComfort->input();
   if (fArr) fArr->acted(fUi.now());
+  if (fArr && e.kind == PointerEvent::Down) fArr->picLand();  // the zoom into a clip gives way at once
   if (!hudPointer(e)) fUi.pointer(e);
   if (fArr) fArr->mapPointer(e);
   if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
@@ -1434,12 +1435,13 @@ void AppCore::pointer(const PointerEvent& e) {
 }
 void AppCore::scroll(const ScrollEvent& e) {
   fComfort->input();
-  if (fArr) fArr->acted(fUi.now());
+  if (fArr) { fArr->acted(fUi.now()); fArr->picLand(); }
   fUi.scroll(e);
 }
 
 void AppCore::pinch(const PinchEvent& e) {
   fComfort->input();
+  if (fArr) fArr->picLand();
   // trackpad pinch: the same path as Ctrl + wheel, to whatever is under the pointer (the shape test zooms)
   ScrollEvent s;
   s.x = e.x;
