@@ -85,6 +85,23 @@ const Line kLines[] = {
      " || Play > Exciter: c:exc / c:mode | Strike: strike hard / pick noise | Bow and width: bpres bspd / pwid"
      " || Ratios > Free ratios: free1 free2 free3 free4 / free5 free6 free7 free8"
      " || Keys > Voices: voices glide | Tune: tune fine"},
+    // ---- the physical instruments: what the thing is, how it is played, the keys
+    {"mlth", true,
+     "Exciter > Impact: imp! + ihard / idiff | Noise: c:ntype / nlev* ncol nrate | Envelope: natt ndec nsus / nrel ndel vsens"
+     " || Resonators > Modal: c:mtpl / mlev* mdec / mtilt mpick | Object: c:otype / olev* osize odec / olow ohigh odisp | Motion: ocoup ocoll / opos opmod"
+     " || Bands > Ratios: r1 r2 r3 r4 / r5 r6 r7 r8 | Levels: g1 g2 g3 g4 / g5 g6 g7 g8"
+     " || Voice > Mix: c:route / xlev* spread rdamp | Voices: c:vmode / voices glide | Tune: tune fine | ~Output: gain*"},
+    {"topo", true,
+     "Orbit > Path: c:oshape / c:ratio / size* cx cy | Shape: tilt sq / chaos drift | Envelope: eatt edec / esus erel | Envelope moves: esize* / emorph*"
+     " || Terrain > Landscape: c:ta / c:tb / morph* det | Water: rip ten damp | Touch: push press rain"
+     " || Tone > Filter: c:fmode / cut! + res ktrk / fenv drive | Amp: att dec sus / rel vsens"
+     " || Voice > Voices: c:vmode / c:hifi / voices glide spread | Tune: tune fine | ~Output: gain*"},
+    {"grid", true,
+     "Filter: cutoff! + res | Envelope: a d / s r | Voices: det | ~Output: gain*"},
+    {"latt", true,
+     "Surface > Grid: c:grid / c:gshape / c:edge | Material: tens* stiff / loss hiloss | Rattle: c:rtype / rattle gap"
+     " || Play > Exciter: c:exc / hard noise bpres bspd | Strike: sx sy | Pick-up: px py pwid"
+     " || Keys > Voices: c:hifi / voices | Tune: tune fine | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / gain"},
     // ---- curves that move a sound in time
     {"shaper", false,
      "Shape: c:tgt / depth! | Time: c:rsync / rate phase | Filter: c:smooth / fbase"},
