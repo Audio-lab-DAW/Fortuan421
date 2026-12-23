@@ -326,6 +326,7 @@ class DevicesDock : public ui::View {
   ui::Button *fClipB = nullptr, *fTrackB = nullptr;
   ui::Label* fClipName = nullptr;
   bool fHasClip = false, fClipOn = false;
+  void sideRoom();
   View *fBar = nullptr, *fDrawerBtns = nullptr, *fDrawerBox = nullptr;
   float fLastL = -1, fLastR = -1;
 };

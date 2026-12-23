@@ -2,6 +2,7 @@
 //   fortuan_native_extras_test --out DIR [--engine SECONDS]      (exit 0 = every check passed)
 // --engine (FN_ENGINE builds): with 421Thalamus, the Pro EQ's part plays that long and its live spectrum must show the note.
 // Real pointer events on the app with a song open; what is kept is read back from the song and from a second start.
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <cmath>
@@ -89,7 +90,8 @@ struct App {
   App(const std::string& o, const std::string& file, int width = 1500) : out(o), W(width) {
     host.dir = o + "/state";
     app = std::make_unique<AppCore>(host, 0, false);
-    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+    if (const char* e = std::getenv("FN_TEST_SCALE")) scale = std::max(1.f, (float)std::atof(e));  // pictures as a Retina screen shows them; the pixel checks count points
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(W * scale), (int)(H * scale), SkColorSpace::MakeSRGB()));
     settle(0.2);
     check(app->openSong(file), "the app opens the song");
     app->showArrangement(true);
@@ -100,9 +102,10 @@ struct App {
     now += 1 / 60.0;
     if (!app->needsFrame(now)) return;
     ++frames;
-    app->draw(surf->getCanvas(), W, H, 1, now);
+    app->draw(surf->getCanvas(), (int)(W * scale), (int)(H * scale), scale, now);
     app->frameDone({2.0, -1, 1000 / 60.0});
   }
+  float scale = 1;
   long frames = 0;
   void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
   void png(const std::string& n) {
@@ -553,24 +556,81 @@ void testFloating(const std::string& out) {
   D->closeBrowser();
   {  // what floats over the arrangement and what lets it through (Ilja, 23 Dec 2026)
     A->scrollBy(-1e5f, -1e5f);
+    A->scrollBy(0, -A->view().y0);  // from the free space over the tracks to the first one
     a.settle(0.3);
     const SkRect T = A->timeline()->winRect(), H = A->headers()->winRect();
     auto at = [&](const char* id) { const auto* k = A->findControl(id); return k && k->view ? k->view->winRect() : SkRect::MakeEmpty(); };
     const SkRect follow = at("top.follow"), back = A->backButton()->winRect(), rec = A->recButton()->winRect(), arch = A->archiveButton()->winRect();
-    check(follow.right() > a.W - 24 && follow.bottom() < T.top(), "Follow stands at the far right of the top bar");
+    const SkRect R = A->ruler()->winArea(), modes = at("view.arrange"), live = at("view.live");
+    auto onRuler = [&](const SkRect& r) { return r.top() >= R.top() && r.bottom() <= R.bottom(); };
+    check(onRuler(follow) && follow.right() > a.W - 16, "Follow stands on the ruler, at its right end");
+    check(onRuler(modes) && onRuler(live) && modes.left() < R.left() + 12, "Arrange, Clips and Live on the ruler, at the far left");
+    {
+      const auto rooms = A->ruler()->rooms();
+      const float x0 = A->ruler()->winRect().left();
+      auto held = [&](const SkRect& r) { for (const SkRect& q : rooms) if (q.makeOffset(x0, 0).left() <= r.left() && q.makeOffset(x0, 0).right() >= r.right()) return true; return false; };
+      check(rooms.size() == 2 && held(follow) && held(SkRect::MakeLTRB(modes.left(), 0, live.right(), 1)), "the ruler keeps their places free");
+      a.click({live.centerX(), live.centerY()});
+      a.settle(0.3);
+      check(A->mode() == ui::ArrangeScreen::Mode::Live, "Live answers there");
+      check(at("view.live") == live && at("view.arrange") == modes, "the three buttons stand in the same place in Live");
+      a.png("float-live.png");
+      const SkRect clips = at("view.clips");
+      a.click({clips.centerX(), clips.centerY()});
+      a.settle(0.3);
+      check(A->mode() == ui::ArrangeScreen::Mode::Clips && at("view.clips") == clips && at("view.live") == live && at("view.arrange") == modes, "and in Clips");
+      a.png("float-clips.png");
+      a.click({modes.centerX(), modes.centerY()});
+      a.settle(0.3);
+      const bool f0 = A->follow;
+      a.click({follow.centerX(), follow.centerY()});
+      check(A->mode() == ui::ArrangeScreen::Mode::Arrangement && A->follow != f0, "so do Arrange and Follow");
+      a.click({follow.centerX(), follow.centerY()});
+    }
     check(in({back.centerX(), back.centerY()}, A->transportRow()) && std::fabs(back.right() - rec.left()) < 6 && std::fabs(back.centerY() - rec.centerY()) < 1, "Back to automation and Record automation stand together on the transport bar");
     for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight"})
       {
         const SkRect r = at(id);
         check(r.top() >= T.top() && r.bottom() <= T.top() + ui::ArrangeScreen::kBand && r.left() >= T.left(), std::string(id) + " floats over the arrangement");
       }
+    check(std::fabs(T.right() - at("top.toolRight").right() - 8) < 4 && at("top.snap").left() > H.right() + 300, "and they stand together at its right end");
+    a.click({at("top.snap").centerX(), at("top.snap").centerY()});
+    a.settle(0.3);
+    check(!W.layers().empty(), "Grid opens its menu there");
+    a.png("float-grid-menu.png");
+    while (!W.layers().empty()) { const size_t n = W.layers().size(); a.app->key({true, false, Key::Escape, 0}); a.settle(0.3); if (W.layers().size() == n) break; }
     check(arch.right() <= H.right() + 1 && arch.top() >= T.top() && arch.bottom() < T.top() + ui::ArrangeScreen::kBand, "the archive at the top right over the tracks");
     const SkRect dev = D->foldButton()->winRect();
     check(dev.left() < panelOf(D).left() + 8 && dev.bottom() <= panelOf(D).top() + 1, "the Devices button at the left, over the track's strip");
+    {  // the buttons on the first track go up with it, behind the ruler, and the tracks reach the ruler
+      const float g0 = at("top.snap").top(), h0 = arch.top();
+      A->scrollBy(0, 10);
+      a.settle(0.3);
+      check(std::fabs(at("top.snap").top() - g0 + 10) < 0.6f && std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "the buttons over the first track scroll with the tracks");
+      {
+        SkBitmap moved, fresh;
+        moved.allocPixels(a.surf->imageInfo());
+        fresh.allocPixels(a.surf->imageInfo());
+        a.surf->readPixels(moved, 0, 0);
+        W.invalidateAll();
+        a.settle(0.2);
+        a.surf->readPixels(fresh, 0, 0);
+        int other = 0;
+        for (int y = (int)R.top(); y < (int)T.top() + 60; ++y) for (int x = 0; x < moved.width(); ++x) other += off(moved.getColor(x, y), fresh.getColor(x, y)) > 6;
+        check(other == 0, "and leave nothing behind where they were, " + std::to_string(other) + " pixels");
+      }
+      A->scrollBy(0, 60);
+      a.settle(0.3);
+      a.png("float-up.png");
+      check(in({at("top.snap").centerX(), T.top() + 3}, A->timeline()) && in({H.left() + 60, T.top() + 3}, A->headers()), "scrolled up, clips and track headers go all the way to the ruler");
+      check(in({at("top.snap").centerX(), R.top() + 8}, A->ruler()), "and the buttons are gone behind it");
+      A->scrollBy(0, -A->view().y0);
+      a.settle(0.3);
+    }
     A->scrollBy(300, 0);  // clips behind the headers
     a.settle(0.3);
     const float r0 = T.top() + A->rowTop(0) - A->view().y0;
-    check(in({H.right() - 3, T.top() + 45}, A->timeline()) && in({a.W / 2.f, T.top() + 20}, A->timeline()), "between the buttons over the tracks there is the arrangement");
+    check(in({H.right() - 3, T.top() + 3}, A->timeline()) && in({a.W / 2.f, T.top() + 20}, A->timeline()), "between the buttons over the tracks there is the arrangement");
     check(!in({H.left() + 100, r0 + 20}, A->timeline()), "a track's header takes its own clicks");
     check(off(px(H.left() + 2, r0 + 30), SK_ColorBLACK) > 60, "beside the headers the clips show");
     A->scrollBy(0, 1e5f);
@@ -784,6 +844,103 @@ void testChainPlus(const std::string& out) {
   (void)shown;
 }
 
+// the devices stand close together, a gap opens under the pointer, and the row scrolls as one from edge to edge (Ilja, 23 Dec 2026)
+void testCloseRow(const std::string& out) {
+  seed(R"({"bpm":120,"master":0,"tracks":[{"id":"a","name":"Kick","kind":"inst","color":"#ff8a6a","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],
+    "fx":[{"id":"c0","type":"filter","on":true,"p":{}},{"id":"c1","type":"comp","on":true,"p":{}},{"id":"c2","type":"clip","on":true,"p":{}}]},
+    {"id":"b","name":"Audio","kind":"audio","color":"#3ecf8e","vol":0.8,"pan":0,"sends":{},"lanes":[],"clips":[],"fx":[]}]})", out + "/close.421");
+  App a(out, out + "/close.421", 1500);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  auto* C = D->chain();
+  A->selectTrack(0);
+  a.settle();
+  C->panel("inst")->showParams(false);  // short enough for several gaps on the screen
+  C->panel("c0")->showParams(false);
+  a.settle(0.6);
+  std::vector<dev::ChainPlus*> plus;
+  auto find = [&] {
+    plus.clear();
+    std::function<void(ui::View*)> go = [&](ui::View* v) {
+      if (v->describe() == "add note effect" || v->describe() == "add effect here") plus.push_back(static_cast<dev::ChainPlus*>(v));
+      for (auto& k : v->children()) go(k.get());
+    };
+    go(C);
+  };
+  find();
+  auto cards = [&] {  // the whole row, also what is scrolled away
+    std::vector<SkRect> v{D->strip()->winRect()};
+    for (auto& s : C->spots()) v.push_back(s.v->winRect());
+    return v;
+  };
+  auto R = cards();
+  bool close = R.size() == 5;
+  for (size_t i = 1; i < R.size(); ++i) close &= std::fabs(R[i].left() - R[i - 1].right() - 8) < 0.6f;
+  check(close, "the strip and the devices stand 8 points apart");
+  check(plus.size() == 4, "a \"+\" in each gap: " + std::to_string(plus.size()));
+  a.png("close-rest.png");
+  auto move = [&](float x, float y) { a.app->pointer({PointerEvent::Move, x, y}); };
+  for (size_t i : {size_t(0), size_t(1), size_t(2)}) {
+    const SkRect g = plus[i]->winRect();
+    move(g.centerX(), g.centerY() - 60);
+    a.frame(); a.frame();
+    move(g.centerX(), g.top() - 60);
+    const long f0 = a.frames;
+    a.settle(0.4);
+    check(cards() == R, "a pointer that only passes over gap " + std::to_string(i) + " moves nothing");
+    (void)f0;
+    move(g.centerX(), g.centerY());
+    a.settle(0.5);
+    auto O = cards();
+    check(std::fabs(O[i + 1].left() - O[i].right() - 26) < 0.6f && std::fabs(O[i].left() - R[i].left()) < 0.6f, "resting on gap " + std::to_string(i) + " opens it, to the right");
+    check(plus[i]->hovered(), "the pointer is still on it");
+    a.png("close-open-" + std::to_string(i) + ".png");
+    const long still = a.frames;
+    a.settle(0.5);
+    check(a.frames - still <= 1, "open it takes no frames: " + std::to_string(a.frames - still));
+    move(g.centerX() + 200, g.top() - 60);
+    a.settle(0.6);
+    check(cards() == R, "it closes again when the pointer leaves");
+  }
+  {  // found a little beyond the gap beside the "+", but the device's own controls elsewhere stay
+    const SkRect g = plus[2]->winRect();
+    check(a.app->ui().viewAt({g.left() - 3, g.centerY()}) == plus[2], "the pointer finds the \"+\" on the edge of the device before it");
+    check(a.app->ui().viewAt({g.left() - 3, g.centerY() - 60}) != plus[2], "only beside the \"+\"");
+  }
+  C->panel("inst")->showParams(true);
+  C->panel("c0")->showParams(true);
+  a.settle(0.6);
+  R = cards();
+  const SkRect st = D->strip()->winRect();
+  auto wheel = [&](float x, float y, float dx) {
+    a.settle(0.4);
+    move(x, y);
+    ScrollEvent e{};
+    e.x = x; e.y = y; e.dx = dx; e.precise = true;
+    a.app->scroll(e);
+    a.settle(0.1);
+  };
+  const double vol = D->strip()->vol();
+  const SkRect fad = D->strip()->rect(dev::TrackStrip::Fader);
+  wheel(st.left() + fad.centerX(), st.top() + fad.centerY(), -90);
+  check(std::fabs(D->strip()->winRect().left() - st.left() + 90) < 1 && D->strip()->vol() == vol, "a sideways scroll on the strip moves the whole row, not the volume");
+  check(std::fabs(cards()[1].left() - R[1].left() + 90) < 1, "the devices go with it");
+  a.png("close-scrolled.png");
+  const SkRect c = C->winRect();
+  check(c.left() < 0.5f && c.right() > a.W - 0.5f, "the row goes from edge to edge of the window");
+  auto px = [&](float x, float y) { SkPixmap pm; a.surf->peekPixels(&pm); return pm.getColor((int)x, (int)y); };
+  check(a.app->ui().viewAt({1, c.centerY()}) && px(0, c.centerY()) != SK_ColorBLACK, "the strip is cut by the window's edge only");
+  wheel(c.centerX(), c.top() + 3, -5000);
+  a.png("close-end.png");
+  check(D->strip()->winRect().right() < 0, "scrolled on, the strip is gone at the left");
+  A->selectTrack(1);
+  a.settle();
+  check(D->strip()->winRect().left() >= 0, "another track starts at the beginning, with its strip");
+  find();
+  check(plus.empty(), "an empty chain has only + Add effect");
+  a.png("close-empty.png");
+}
+
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
   bool pictures = false, floating = false, chain = false;
@@ -815,7 +972,7 @@ int main(int argc, char** argv) {
   }
   if (floating || (gEngine <= 0 && !chain)) testFloating(out);
   if (chain || (gEngine <= 0 && !floating)) testChainScroll(out);
-  if (chain || (gEngine <= 0 && !floating)) testChainPlus(out);
+  if (chain || (gEngine <= 0 && !floating)) { testChainPlus(out); testCloseRow(out); }
   if (floating || chain) {
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;

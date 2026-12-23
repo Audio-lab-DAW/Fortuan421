@@ -394,6 +394,25 @@ int main(int argc, char** argv) {
         r.drag({b.right() - 4, b.bottom() - 4}, {b.right() + 40, b.bottom() + 30});
         check(lastLine("\"size\"").find("\"w\":") != std::string::npos && ed->hole().width() > 750, "editor: the corner grip resizes a resizable plug-in");
         r.shot("editor");
+        // at every Interface size the hole is as big on the screen as the plug-in's view, and at the place it was told
+        bool fits = true, there = true;
+        for (float z : {0.8f, 1.9f, 1.0f}) {
+          r.win().setZoom(z);
+          r.settle(4);
+          const SkRect w = ed->winRect(), o = ed->holeRect();
+          fits = fits && r.win().zoom() == z && std::fabs(o.width() * z - ed->hole().width()) < 0.1f && std::fabs(o.height() * z - ed->hole().height()) < 0.1f &&
+                 w.width() > o.width() - 0.1f && (o.width() < 220 || w.width() < o.width() + 0.1f) && std::fabs(w.height() - (26 + o.height() + 11)) < 1.1f;
+          there = there && std::fabs(ed->lastFrame().getNum("x") - ((w.left() + o.left()) * z + 100)) < 0.6 && std::fabs(ed->lastFrame().getNum("y") - ((w.top() + 26) * z + 200)) < 0.6;
+          if (z == 1.9f) {
+            r.shot("editor-190");
+            const SkSize was = ed->hole();
+            const SkRect g = ed->winRect();
+            r.drag({(g.right() - 4) * z, (g.bottom() - 4) * z}, {(g.right() - 4) * z - 60, (g.bottom() - 4) * z - 40});
+            check(std::fabs(was.width() - 60 - ed->hole().width()) < 3 && std::fabs(was.height() - 40 - ed->hole().height()) < 3, "editor: at 190 % the corner follows the mouse");
+          }
+        }
+        check(fits, "editor: the frame fits the plug-in at every Interface size");
+        check(there, "editor: and the plug-in lies in it at every Interface size");
         // a layer over the plug-in hides its panel (system windows would cover the menu)
         int beh = countLines("\"behind\"");
         SkRect er = ed->winRect();

@@ -6,7 +6,7 @@ v1.836 Zoom only wider with Control (Ctrl + Shift on Windows), only taller with 
 v1.836 Closing the last song tab leaves an empty gray window until you make or open a project.
 v1.836 Every instrument has its own emblem in the browser.
 v1.836 The loop start and end boxes are plain dark read-outs, with the part's name in grey and one small colour dot.
-v1.836 The transport bar is real frosted glass now: its grain bends what is behind it and the rim splits the light into faint colours.
+v1.836 The transport bar is frosted glass you can see the song through: clean and even, without colour fringes, and its buttons are solid.
 v1.836 The tracks, the devices and the buttons float over the arrangement: the gray areas are gone, and you can see and click the arrangement between them. Controls, Arrange / Clips / Live, Grid, Overlap and the mouse tools stand over the tracks, automation recording is on the transport bar, and Follow is at the far right.
 v1.836 New dials: a slim bar that fills as far as the dial is turned, with the number inside. A dial with a few settings clicks from one to the next, and automation and modulators show on the bar while they move it.
 v1.836 New sliders: a sunk groove with a line where it stands. In the Quantize, Feel and Generate windows the name and the number are inside the slider. The tempo has a ruler under its number that scrolls along.
@@ -17,6 +17,27 @@ v1.836 Note effects before the instrument: the + on the arrow in front of an ins
 v1.836 Add effect: eight new quiet drawings behind the button, one per track, with even lines and centred.
 v1.836 Browser: the Samples button is now Browser, with samples, all presets in one list, stars, and colour tags with a name and a tab of their own.
 v1.836 428 new instrument presets and 194 new effect presets, each one clearly different from the others, and the preset lists are sorted into tidy groups. All your old presets are still there and sound the same.
+v1.836 The faint diagonal lines beside the loop on the ruler are back while looping is on.
+v1.836 The buttons at the top are plain and flat, without light on them.
+v1.836 The stereoscopes in the Mixer fill their whole box, on narrow and wide channels.
+v1.836 Hovering over the Devices button while the devices are folded away turns its arrow up, to show that a click opens them.
+v1.836 The Mixer's settings open next to the Mixer and stay open while you work on it.
+v1.836 The repeat tabs at a clip's ends stick out half as far and lie on the next clip with a soft shadow.
+v1.836 On the Push, Octave Up and Down show the octave as a big number on the pads again, with a wave running over them. A new root, scale, chord or arpeggiator setting flashes too, and Scales, Repeat, Accent, Device and the Mixer each have their own wave.
+v1.836 Chords on the Push pads are back: on the Scales page, turn the last knob for triads, 7ths, 9ths and more. Hold Shift and turn it for the inversion; on Auto each chord moves to the closest notes.
+v1.836 The arpeggiator on the Push has Strum again, and the pads show in green which note it is playing. Turning Hold off now stops the notes it was holding.
+v1.836 Scrolling, zooming, Mute and Solo are lighter: only what changes is drawn again, and convolution reverbs share their work.
+v1.836 The Settings pill now stands at the far left of the bottom bar, and the pill and the axolotl beside it are a little smaller.
+v1.836 Automation keeps its own colour when you open its lane, and its lines are hairline sharp.
+v1.836 Plug-in windows fit the plug-in at every Interface size.
+v1.836 The Settings window no longer shows the word Settings and a gear at its top right, only the X.
+v1.836 Arrange, Clips and Live stand on the time ruler and stay in the same place in every view, Follow is at the ruler's right end. The tracks scroll all the way up to the ruler, and Controls, Grid, Overlap and the mouse tools move with them.
+v1.836 Zooming out glides into the song overview in one smooth movement, and back.
+v1.836 The words on the note editor's buttons stay inside their buttons.
+v1.836 The devices stand close together. The plus between them is always there and opens the gap when you rest on it, and the track's strip scrolls along with the devices, from edge to edge of the window.
+v1.836 Opening a clip's notes zooms smoothly into the clip until it fills the view, and back out when you close it. The editor has the clip's own colour, with every note where the closed clip shows it, and its tools float over it, so nothing is cut off.
+v1.836 The keyboard piano button and the X are gone from the note editor's tool row. The X on the NOTES pill always stays in view.
+v1.836 What you edit in Melodyne is still there when you open the song again, and closing a song while Melodyne analyses no longer ends the app. Resizing an Audio Unit's window no longer does either, and a plug-in's Open dialog comes up in front.
 v1.835 Settings: an X at the top right closes the window, and Done sits at the bottom right.
 v1.835 Plug-ins are full devices now: parameters, presets, Remote Controls, Modulators and automation right on the device.
 v1.835 CLAP plug-ins and, on the Mac, Audio Units work beside VST3. A plug-in you have in several formats shows once.

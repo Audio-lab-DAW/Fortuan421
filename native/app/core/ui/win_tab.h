@@ -47,6 +47,8 @@ class WinTab : public View {
   std::function<void(SkPoint at)> onGear;        // a window with its own settings pop-up in place of the menu
   bool stands = false;                           // floating in room the window keeps above itself (the Mixer)
   void stand();
+  void onlyX();                                  // a window that says what it is by itself (Settings): no name, no gear; the X stays,
+                                                 // and a right-click on it still opens the window's menu
   void plain();                                  // on something that is not a window (an editor inside a clip): name and X only,
                                                  // no gear, no menu, and it moves nothing
   View* rowRoom = nullptr;                       // the free place at the end of the window's first row
@@ -72,7 +74,7 @@ class WinTab : public View {
   std::string fName;
   std::function<void()> fClose;
   std::function<std::vector<MenuItem>()> fOwn;
-  bool fInside, fSeen = false, fPlain = false;
+  bool fInside, fSeen = false, fPlain = false, fOnlyX = false;
   float fShow = 1, fWant = 1;
   double fLast = 0, fHideAt = -1;
   View *fNameRoom = nullptr, *fTools = nullptr, *fNameSeg = nullptr, *fBtnSeg = nullptr;
@@ -82,8 +84,8 @@ class WinTab : public View {
 void drawPillFace(SkCanvas* c, const Theme& th, const SkRect& r);
 
 // A button in the pill's look: its name in the pill's small capitals, and where it opens and closes something a small
-// arrow at its right end. The arrow shows the state (down = open, right = closed) and turns towards what a click does
-// while the pointer is over it (the Devices button; Ilja, 23 Dec 2026).
+// arrow at its right end. The arrow shows the state (down = open, right = closed). While the pointer is over it, it shows
+// where a click takes it: closed, it turns up; open, it stays down (the Devices button; Ilja, 23 Dec 2026).
 class PillButton : public Button {
  public:
   PillButton(std::string name, std::function<void()> click, bool arrow);

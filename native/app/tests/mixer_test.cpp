@@ -270,7 +270,7 @@ int main(int argc, char** argv) {
   click(mp.x(), mp.y());
   settle(0.2);
   check(S->tracks[0].mute, "M on the strip mutes the track");
-  check((int)A->stats.loads == loads0 + 1, "mute sends a new scene");
+  check((int)A->stats.loads == loads0 && A->stats.levelsSent == 1, "mute sends the track's level, not a new scene");
   click(mp.x(), mp.y());
   check(!S->tracks[0].mute, "M again unmutes");
 
@@ -731,6 +731,26 @@ int main(int argc, char** argv) {
     look("Polar view");
     for (int i = 0; i < 60; ++i) frame();
     shot("mixer-stereo-polar");
+    // the picture uses its whole box at every channel width
+    M->opts.stTrail = M->opts.stPhase = false;
+    M->opts.picCol[0] = ui::PicScheme::Default;
+    const float stripW0 = M->opts.stripW;
+    for (bool polar : {true, false})
+      for (float sw : {64.f, 84.f, 120.f}) {
+        M->opts.stPolar = polar;
+        M->opts.stripW = sw;
+        M->optsChanged();
+        for (int i = 0; i < 60; ++i) frame();
+        const SkRect b = pv->bounds();
+        const auto g = pv->stereoBox(b.width(), b.height());
+        const float high = polar ? g.ry : 2 * g.ry;
+        check(2 * g.rx >= b.width() - 4.1f && high >= b.height() - 5.1f && g.cy - g.ry >= 0 && g.cy + (polar ? 0 : g.ry) <= b.height(),
+              std::string(polar ? "polar view" : "stereo dots") + " fill the box of a channel " + std::to_string((int)sw) + " wide (" + std::to_string((int)(2 * g.rx)) + " x " +
+                  std::to_string((int)high) + " of " + std::to_string((int)b.width()) + " x " + std::to_string((int)b.height()) + ")");
+        shot(std::string("mixer-stereo-") + (polar ? "polar-" : "dots-") + std::to_string((int)sw));
+      }
+    M->opts.stripW = stripW0;
+    M->optsChanged();
     app.key({true, false, Key::Space, 0});
     settle(3);
     check(!pv->moving() && pv->dots() == 0, "the stereo picture rests after the sound stops");
@@ -938,6 +958,124 @@ int main(int argc, char** argv) {
     while (ui::View* t = app.ui().topLayer()) app.ui().closeLayer(t);
     M->opts = was;
     M->optsChanged();
+    settle(0.2);
+  }
+  {  // the ⚙ menu stands beside the Mixer: it covers none of it wherever there is room, in the shape that fits
+    const ui::MixerOpts was = M->opts;
+    const SkPoint p0 = M->place();
+    const float w0 = M->savedWidth(), h0 = M->panelHeight();
+    const float aw = A->frame().width();
+    auto covered = [&] {
+      SkRect a = M->lastLayer->winRect();
+      return a.intersect(M->winRect()) ? a.width() * a.height() : 0.f;
+    };
+    auto whole = [&] { const SkRect a = M->lastLayer->winRect(); return a.left() >= 0 && a.top() >= 0 && a.right() <= W + 0.5f && a.bottom() <= H + 0.5f; };
+    auto stand = [&](const char* what, float x, float y, float w, float h, bool room) {
+      M->setPlace(x, y, w, h);
+      settle(0.2);
+      const SkRect g = M->winRect(), f = M->floatRect();
+      check(std::fabs(g.left() - f.left()) < 1 && std::fabs(g.top() - f.top()) < 1 && std::fabs(g.right() - f.right()) < 1 && std::fabs(g.bottom() - f.bottom()) < 1, std::string("Mixer menu, ") + what + ": it knows where the Mixer is");
+      M->openSettings({g.right() - 40, g.top() + 20});
+      settle(0.2);
+      const SkRect a = M->lastLayer->winRect();
+      check(whole() && (covered() < 1) == room, std::string("Mixer menu, ") + what + ": " + (room ? "beside the Mixer" : "in the window") + " (" + std::to_string((int)a.width()) + " x " + std::to_string((int)a.height()) + ", covers " + std::to_string((int)covered()) + ")");
+      shot((std::string("mixer-menu-") + what).c_str());
+    };
+    auto shut = [&] { app.ui().closeLayer(M->lastLayer); settle(0.1); };
+    stand("right", 10, 100, 500, 420, true);
+    check(M->lastLayer->winRect().left() > M->winRect().right(), "Mixer menu: right of a Mixer on the left");
+    shut();
+    {  // beside the Mixer it stays open while one works there; its X, Escape and the gear close it
+      stand("work", 10, 100, 500, 420, true);
+      ui::View* menu = M->lastLayer;
+      ui::MixerStrip* s1 = M->strips()[1];
+      const double v0 = S->tracks[1].vol;
+      const SkRect w1 = s1->winRect(), fr = s1->faderRect();
+      const float cx = w1.left() + fr.centerX(), cy = w1.top() + fr.bottom() - ui::faderPos(v0) * fr.height();
+      drag(cx, cy, cx, cy + 30);
+      check(S->tracks[1].vol < v0 - 0.05 && app.ui().hasLayer(menu), "Mixer menu: a fader moves at the first press, and the menu stays open");
+      shot("mixer-menu-fader");
+      S->undo();
+      settle(0.2);
+      M->opts.meters = true;  // as the pill's button does
+      M->optsChanged();
+      settle(0.2);
+      check(app.ui().hasLayer(menu) && M->settingsOpen(), "Mixer menu: open while the Mixer changes its view");
+      M->opts.meters = false;
+      M->optsChanged();
+      settle(0.2);
+      const SkRect a0 = menu->winRect(), t = M->tabRect(), mw = M->winRect();
+      drag(mw.left() + t.left() + 30, mw.top() + 9, mw.left() + t.left() + 330, mw.top() + 9);
+      settle(0.2);
+      check(M->winRect().left() > mw.left() + 200 && app.ui().hasLayer(menu) && menu->winRect() != a0 && covered() < 1 && whole(), "Mixer menu: the Mixer is moved under it, and it steps aside");
+      auto named = [&](ui::View* in, const std::string& n) { std::function<ui::View*(ui::View*)> f = [&](ui::View* v) -> ui::View* { for (auto& k : v->children()) { if (k->hidden()) continue; if (k->describe() == n) return k.get(); if (ui::View* r = f(k.get())) return r; } return nullptr; }; return f(in); };
+      auto hit = [&](ui::View* v) { if (v) { const SkRect r = v->winRect(); click(r.centerX(), r.centerY()); settle(0.1); } return v != nullptr; };
+      check(hit(named(menu, "Close")) && !M->settingsOpen() && !M->hidden(), "Mixer menu: its X closes it and not the Mixer");
+      ui::View* gear = M->children().back()->asWinTab() ? M->children().back()->asWinTab()->gear : nullptr;
+      check(hit(gear) && M->settingsOpen(), "Mixer menu: the gear opens it");
+      check(hit(gear) && !M->settingsOpen(), "Mixer menu: the gear closes it");
+      hit(gear);
+      app.key({true, false, Key::Escape, 0});
+      settle(0.1);
+      check(!M->settingsOpen() && !M->hidden(), "Mixer menu: Escape closes it");
+      hit(gear);
+      M->open(false);
+      settle(0.1);
+      check(!M->settingsOpen(), "Mixer menu: it goes with the Mixer");
+      M->open(true);
+      settle(0.2);
+    }
+    stand("left", aw - 520, 100, 500, 420, true);
+    check(M->lastLayer->winRect().right() < M->winRect().left(), "Mixer menu: left of a Mixer on the right");
+    shut();
+    stand("narrow", 10, 60, 850, 420, true);
+    check(M->lastLayer->winRect().width() < 560, "Mixer menu: the narrow shape beside a wide Mixer");
+    shut();
+    stand("low", 10, 20, aw - 20, 380, true);
+    check(M->lastLayer->winRect().width() > 1000, "Mixer menu: the low shape under a Mixer as wide as the window");
+    shut();
+    stand("tall-mixer", 10, 20, aw - 20, 700, true);  // it goes over the devices under the arrangement
+    shut();
+    {  // the Mixer grows under it: folded groups, then wide channels
+      std::vector<int> folded;
+      for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[i].kind == "group" && S->tracks[i].depth == 0 && S->setFold(i, true)) folded.push_back(i);
+      A->edited(false);
+      stand("grows", 10, 100, 0, 420, true);
+      std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& t) -> ui::View* {
+        for (auto& k : v->children()) { if (k->hidden()) continue; if (k->describe() == t) return k.get(); if (ui::View* r = in(k.get(), t)) return r; }
+        return nullptr;
+      };
+      auto tap = [&](const char* t) { if (ui::View* v = in(M->lastLayer, t)) { const SkRect r = v->winRect(); click(r.centerX(), r.centerY()); } settle(0.2); };
+      const float slim = M->winRect().width();
+      const SkRect a0 = M->lastLayer->winRect();
+      tap("Wide");
+      const SkRect a1 = M->lastLayer->winRect();
+      check(M->winRect().width() > slim && a1 != a0 && whole() && covered() < 1, "Mixer menu: it steps aside when the Mixer gets wider (" + std::to_string((int)slim) + " to " + std::to_string((int)M->winRect().width()) + ", covers " + std::to_string((int)covered()) + ")");
+      shot("mixer-menu-grown");
+      tap("Narrow");
+      check(M->lastLayer->winRect() == a1 && covered() < 1, "Mixer menu: and stays under the pointer when the Mixer gets smaller");
+      shut();
+      for (int i : folded) S->setFold(i, false);
+      A->edited(false);
+    }
+    {  // a small window without room on any side
+      M->setPlace(10, 20, 0, 700);
+      auto small = [&] { for (int i = 0; i < 10; ++i) { now += 1 / 60.0; app.draw(surf->getCanvas(), 1000, 640, 1, now, true); } };
+      small();
+      M->openSettings({900, 60});
+      small();
+      const SkRect a = M->lastLayer->winRect(), m = M->winRect();
+      check(a.left() >= 0 && a.top() >= 0 && a.right() <= 1000.5f && a.bottom() <= 640.5f && covered() < 0.6f * m.width() * m.height(),
+            "Mixer menu: in a small window it covers as little of the Mixer as it can (" + std::to_string((int)(100 * covered() / (m.width() * m.height()))) + " %)");
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      SkFILEWStream f((out + "/mixer-menu-small-window.png").c_str());
+      SkPngEncoder::Encode(&f, pm, {});
+      shut();
+    }
+    M->opts = was;
+    M->optsChanged();
+    M->setPlace(p0.x(), p0.y(), w0, h0);
     settle(0.2);
   }
   // sideways scroll of the strips

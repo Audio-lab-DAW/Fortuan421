@@ -1430,7 +1430,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     const Knob k = findKnob(T, id);
     if (!k || k.ti >= (int)tracks.size() || (k.kind == Knob::Fx && k.fx < 0)) continue;  // its device is gone or switched off
     const Track& t = tracks[k.ti];
-    if (k.kind == Knob::Vol && (t.mute || (solo && !t.solo && !t.bus) || (!kept(k.ti) && !t.bus))) continue;  // a lane must not open a muted track
+    if (k.kind == Knob::Vol && (!audible(k.ti, solo) || (!kept(k.ti) && !t.bus))) { if (a.silent) a.silent->push_back(id); continue; }  // a lane must not open a muted track
     const std::string mods = std::count(mod.begin(), mod.end(), id) ? modsJson(T, k.ti, id, tempo.secOf(endBeat)) : "";
     const bool held = a.held == id;
     auto pa = pauto.find(id);
@@ -1463,12 +1463,70 @@ std::string Song::autoListJson(const AutoArgs& a) const {
   return o + "]";
 }
 
+// Is this track heard? The same law as the scene's (native/model/scene.h, audible): muted itself or inside a muted group = no;
+// while any track is soloed: only the soloed tracks, tracks inside a soloed group, groups with a soloed track in them, and returns
+bool Song::audible(int track, bool solo) const {
+  if (track < 0 || track >= (int)tracks.size()) return false;
+  auto groups = [this](int ti, int* out) {  // the groups it sits in, the nearest first
+    int n = 0;
+    while (n < 12 && !tracks[ti].grp.empty()) {
+      const int g = trackIndex(tracks[ti].grp);
+      if (g < 0 || g == ti || tracks[g].kind != "group") break;
+      out[n++] = ti = g;
+    }
+    return n;
+  };
+  const Track& t = tracks[track];
+  int anc[12];
+  const int n = groups(track, anc);
+  if (t.mute) return false;
+  for (int i = 0; i < n; ++i) if (tracks[anc[i]].mute) return false;
+  if (!solo || t.kind == "return" || t.solo) return true;
+  for (int i = 0; i < n; ++i) if (tracks[anc[i]].solo) return true;
+  if (t.kind == "group")
+    for (size_t m = 0; m < tracks.size(); ++m) {
+      if (!tracks[m].solo || tracks[m].mute) continue;
+      int up[12];
+      const int k = groups((int)m, up);
+      if (std::find(up, up + k, track) != up + k) return true;
+    }
+  return false;
+}
+
 double Song::liveGain(int track) const {  // what a track's volume is multiplied with while it plays: its VCA, 0 while it is silent
   if (track < 0 || track >= (int)tracks.size()) return 0;
-  const Track& t = tracks[track];
   bool solo = false;
   for (const Track& x : tracks) solo = solo || x.solo;
-  return t.mute || (solo && !t.solo && !t.bus) ? 0 : vcaGain(t);
+  return audible(track, solo) ? vcaGain(tracks[track]) : 0;
+}
+
+std::vector<char> Song::heard() const {
+  bool solo = false;
+  for (const Track& x : tracks) solo = solo || x.solo;
+  std::vector<char> o(tracks.size());
+  for (size_t i = 0; i < tracks.size(); ++i) o[i] = audible((int)i, solo);
+  return o;
+}
+
+std::vector<double> Song::liveVols() const {
+  bool solo = false;
+  for (const Track& x : tracks) solo = solo || x.solo;
+  std::vector<double> o(tracks.size());
+  for (size_t i = 0; i < tracks.size(); ++i) o[i] = audible((int)i, solo) ? tracks[i].vol * vcaGain(tracks[i]) : 0;
+  return o;
+}
+
+std::string Song::levelParams(const std::vector<double>& was) const {
+  const std::vector<double> now = liveVols();
+  std::string l;
+  for (size_t i = 0; i < now.size(); ++i) {
+    if (i < was.size() && now[i] == was[i]) continue;
+    l += l.empty() ? "[" : ",";
+    l += "{\"n\":" + fm::json::toText(Value::str(tracks[i].id)) + ",\"k\":\"vol\",\"v\":";
+    fm::json::writeNumber(l, std::isfinite(now[i]) ? std::round(now[i] * 1e9) / 1e9 : 0);  // as knobParam writes a fader in the hand
+    l += "}";
+  }
+  return l.empty() ? l : l + "]";
 }
 
 std::vector<std::string> Song::sendLinks() const {

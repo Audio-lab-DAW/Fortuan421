@@ -487,28 +487,37 @@ class DevicePanel : public ui::View {
   bool fFolded = false, fSyncing = false, fModsMove = false;
 };
 
-// task WLP: the arrow between two devices, and the "+ Add effect" slot that ends the chain (web look)
-class ChainArrow : public ui::View {
+// Between two devices: a small gap that shows the arrangement (Ilja, 23 Dec 2026: the floating devices stand close together)
+class ChainGap : public ui::View {
  public:
-  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  static constexpr float kGap = 8;
+  explicit ChainGap(float h) { width(kGap).height(h).shrink(0); }
   bool hitSelf(SkPoint) const override { return false; }
 };
-// The arrow as a place to add a device (Ilja, 23 Dec 2026, as in Bitwig): a "+" shows on it while the pointer is there, or
-// always (`shown`: the place before the instrument, for note effects), and a click opens the browser for this place.
-class ChainPlus : public ChainArrow {
+// The gap as a place to add a device (Ilja, 23 Dec 2026, as in Bitwig): its "+" is always there, half hidden behind the devices
+// on both sides. While the pointer rests on the gap the devices go apart and show all of it; a click opens the browser for this place.
+class ChainPlus : public ui::View {
  public:
-  ChainPlus(DeviceHost* host, bool note, std::string before, bool shown);
-  void set(bool note, std::string before, bool shown);
+  static constexpr float kOpen = 26;
+  ChainPlus(DeviceHost* host, bool note, std::string before);
+  void set(bool note, std::string before, bool on = true);  // on = false: only a gap (an empty chain has "+ Add effect" right there)
   bool note() const { return fNote; }
   const std::string& before() const { return fBefore; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
-  bool hitSelf(SkPoint) const override { return true; }
+  bool hitSelf(SkPoint p) const override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  std::string describe() const override { return fNote ? "add note effect" : "add effect here"; }
+  void hoverChanged() override;
+  void wake(double now) override;
+  bool tick(double now) override;
+  void stilled() override;
+  std::string describe() const override { return !fOn ? "gap" : fNote ? "add note effect" : "add effect here"; }
 
  private:
+  void slide(bool open);
   DeviceHost* fHost;
-  bool fNote, fShown, fDown = false;
+  bool fNote = false, fOn = true, fDown = false, fOpen = false;
+  double fDue = 0;  // when it opens or closes: a pointer that only passes moves nothing
+  ui::Tween fMove;
   std::string fBefore;
 };
 inline bool sketches = true;  // Settings > Look > Sketch drawings
@@ -564,6 +573,7 @@ class FloatWindow : public ui::View {
 // Track tabs above the devices are off by default (Ilja).
 class DeviceChain : public ui::View {
  public:
+  static constexpr float kSide = 10;  // free before the first card and after the last; between them the row reaches the window's edges
   explicit DeviceChain(DeviceHost* host);
   bool hitSelf(SkPoint) const override { return false; }
   // track: another one opens at the start of its chain; on the same one a device that is new comes into view
@@ -576,11 +586,12 @@ class DeviceChain : public ui::View {
   bool showTrackTabs = false;
   struct Spot { std::string id; bool inst; const View* v; };
   const std::vector<Spot>& spots() const { return fSpots; }  // every device in the chain, in order (plug-ins and pinned ones too)
+  View* lead() const { return fLead; }    // the start of the row: the track's strip, scrolls along
   View* front() const { return fFront; }  // before the first device, scrolls along (hidden while empty)
 
  private:
   DeviceHost* fHost;
-  View *fScroll, *fRow, *fFront;
+  View *fScroll, *fLead, *fRow, *fFront;
   const ui::View* spot(const std::string& id) const;
   float into(const std::string& id, float x, bool middle) const;  // the scroll position that shows this device as a whole
   void keepInRange();  // in every layout: never scrolled past the end of the chain

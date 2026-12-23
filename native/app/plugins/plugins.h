@@ -248,7 +248,9 @@ class EditorFrame : public ui::View {
   EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool resizable);
   ~EditorFrame() override;
   const std::string& key() const { return fKey; }
-  SkSize hole() const { return {(float)fPW, (float)fPH}; }
+  SkSize hole() const { return {(float)fPW, (float)fPH}; }  // the plug-in's view in the screen's points
+  SkRect holeRect() const;                                  // the same in this view, at any Interface size
+  void fitTo(SkSize space) override;
   double zoom() const { return fZoom; }
   void setZoom(double z);
   void setHoleSize(int w, int h);    // the plug-in resized itself, or answered a size
@@ -272,6 +274,9 @@ class EditorFrame : public ui::View {
   bool fGrip = false, fMove = false;
   SkPoint fDown{0, 0};
   SkSize fGripStart{0, 0};
+  double fGripZoom = 1;
+  float fBarW = 0;  // what the row on top needs
+  SkSize fSized{0, 0};
   ui::Button* fZoomBtn = nullptr;
 };
 

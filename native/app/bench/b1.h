@@ -47,6 +47,11 @@ const std::vector<StepDef>& steps();
 struct FrameRec {
   double t, cpuMs, gpuMs, intervalMs;
   float dirty;
+  // where the UI thread's time went: animations and timers, layout, painting; waitMs = the wait for the display (-1 = not measured)
+  float tickMs = 0, layoutMs = 0, paintMs = 0, waitMs = -1;
+  int areas = 0;                      // areas redrawn
+  SkRect big = SkRect::MakeEmpty();   // the biggest of them (window points)
+  bool sentSong = false, laidOut = false;  // the song went to the engine again / the whole window was laid out, since the frame before
 };
 
 struct StepResult {
@@ -61,6 +66,14 @@ struct StepResult {
   double engLoad = -1, engWorst = -1;  // 421Thalamus render time / buffer time, average and the worst buffer (%)
   long long overloads = -1, late = -1;  // late: look-ahead blocks that were not ready in time (-1 = look-ahead off)
   double memStart = -1, memEnd = -1;  // MB
+  // the UI thread's time per frame by part (ms, average): ticks, layout, paint, and the rest (handing the picture to the GPU
+  // and the display), of which waiting for the display (-1 = not measured)
+  double uiTick = 0, uiLayout = 0, uiPaint = 0, uiPresent = 0, uiWait = -1;
+  int layouts = 0, songsSent = 0;     // whole-window layouts; times the whole song went to the engine
+  std::vector<FrameRec> worst;        // the frames that took longest (frame interval), longest first; t = seconds into the step
+  // what was redrawn most: frames grouped by their biggest area (to 8 points), the group that took the most UI time in all first
+  struct Area { SkRect r = SkRect::MakeEmpty(); int frames = 0; double paintMs = 0, uiMs = 0; };
+  std::vector<Area> areas;
 };
 
 struct SizeResult {
@@ -117,7 +130,8 @@ class B1Runner : public ui::View {
   long long fOv0 = 0, fLate0 = 0;
   uint64_t fSame0 = 0;
   bool fRunning = false, fTrace = false, fQuit = false;
-  uint64_t fLoads0 = 0, fBlit = 0;
+  uint64_t fLoads0 = 0, fBlit = 0, fSeenLoads = 0, fSeenLayouts = 0;
+  double fScrollAt = -1;
   std::string fStamp, fTracePath, fLastReport, fLastPath;
 };
 

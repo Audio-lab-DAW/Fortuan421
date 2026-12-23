@@ -121,12 +121,37 @@ inline float Vsvesq(const float* x, size_t n, size_t alignOffset = 0) {
 }
 }  // namespace vm
 
+// ---- the FFTs of one reverb ------------------------------------------------------------------------------------------
+// One FFTFrame per FFT size and two buffers, shared by every stage of a reverb. Chromium gives each stage two FFTFrames of its
+// own (its kernel's and its convolver's). The stages of one reverb run one after the other on one thread and an FFTFrame
+// keeps nothing from one transform to the next, so the numbers are the same; what a stage keeps is its kernel's spectrum
+// and the half blocks that carry over. Benchmark B1 Heavy held about 600 MB in its reverbs, most of it in those frames
+// and in buffers that were scratch (23 Dec 2026).
+struct FftWork {
+    FFTFrame& frame(unsigned n) {
+        for (auto& f : frames) if (f->size() == n) return *f;
+        frames.emplace_back(new FFTFrame(n));
+        if (pad.size() < n) { pad.assign(n, 0.f); out.assign(n, 0.f); }
+        return *frames.back();
+    }
+    std::vector<std::unique_ptr<FFTFrame>> frames;
+    std::vector<float> pad, out;   // a block with zeros after it; a transform's whole output
+};
+// fftMultiply (waveshaper.h) with a kept spectrum as the second factor
+inline void fftMultiply(FFTFrame& a, const std::vector<float>& r2, const std::vector<float>& i2) {
+    std::vector<float>& r1 = a.real(); std::vector<float>& i1 = a.imag();
+    const float real0 = r1[0], imag0 = i1[0];
+    vm::Zvmul(r1.data(), i1.data(), r2.data(), i2.data(), r1.data(), i1.data(), r1.size());
+    r1[0] = real0 * r2[0];
+    i1[0] = imag0 * i2[0];
+}
+
 // ---- FFTConvolver (fft_convolver.cc) ----------------------------------------------------------------------------
 class FFTConvolver {
 public:
-    explicit FFTConvolver(unsigned fftSize) : frame_(fftSize), in_(fftSize, 0.f), out_(fftSize, 0.f), overlap_(fftSize / 2, 0.f) {}
-    void process(FFTFrame& kernel, const float* src, float* dst, size_t n) {
-        const size_t half = frame_.size() / 2;
+    FFTConvolver(unsigned fftSize, FftWork* w) : w_(w), frame_(&w->frame(fftSize)), in_(fftSize / 2, 0.f), out_(fftSize / 2, 0.f), overlap_(fftSize / 2, 0.f) {}
+    void process(const std::vector<float>& kre, const std::vector<float>& kim, const float* src, float* dst, size_t n) {
+        const size_t half = frame_->size() / 2;
         while (n) {
             const size_t k = std::min(n, half - rw_);
             std::copy(src, src + k, in_.begin() + rw_);
@@ -134,11 +159,14 @@ public:
             src += k; dst += k; n -= k;
             rw_ += k;
             if (rw_ == half) {
-                frame_.doFFT(in_.data());
-                fftMultiply(frame_, kernel);
-                frame_.doInverseFFT(out_.data());
-                vm::Vadd(out_.data(), overlap_.data(), out_.data(), half);
-                std::copy(out_.begin() + half, out_.begin() + 2 * half, overlap_.begin());
+                float* pad = w_->pad.data(); float* out = w_->out.data();
+                std::copy(in_.begin(), in_.end(), pad);
+                std::fill(pad + half, pad + 2 * half, 0.f);   // Chromium's input buffer: its second half stays zero
+                frame_->doFFT(pad);
+                fftMultiply(*frame_, kre, kim);
+                frame_->doInverseFFT(out);
+                vm::Vadd(out, overlap_.data(), out_.data(), half);
+                std::copy(out + half, out + 2 * half, overlap_.begin());
                 rw_ = 0;
             }
         }
@@ -146,8 +174,9 @@ public:
     void reset() { std::fill(overlap_.begin(), overlap_.end(), 0.f); rw_ = 0; }
 
 private:
-    FFTFrame frame_;
-    std::vector<float> in_, out_, overlap_;   // in_'s second half stays zero
+    FftWork* w_;
+    FFTFrame* frame_;                          // the reverb's frame of this size
+    std::vector<float> in_, out_, overlap_;   // half an FFT each: the block coming in, the block going out, the tail to add
     size_t rw_ = 0;
 };
 
@@ -180,14 +209,15 @@ private:
 class ReverbConvolverStage {
 public:
     ReverbConvolverStage(const float* ir, size_t totalLatency, size_t offset, unsigned length, unsigned fftSize, size_t renderPhase,
-                         unsigned slice, ReverbAccumulationBuffer* acc, float scale, bool direct)
+                         unsigned slice, ReverbAccumulationBuffer* acc, float scale, bool direct, FftWork* work)
         : acc_(acc), direct_(direct), tmp_(slice, 0.f) {
         if (!direct_) {
-            kernel_.reset(new FFTFrame(fftSize));
-            fftPadded(*kernel_, ir + offset, length);
-            if (scale != 1) { vm::Vsmul(kernel_->real().data(), scale, kernel_->real().data(), kernel_->real().size());
-                              vm::Vsmul(kernel_->imag().data(), scale, kernel_->imag().data(), kernel_->imag().size()); }
-            fft_.reset(new FFTConvolver(fftSize));
+            FFTFrame& f = work->frame(fftSize);
+            fftPadded(f, ir + offset, length);
+            kre_ = f.real(); kim_ = f.imag();
+            if (scale != 1) { vm::Vsmul(kre_.data(), scale, kre_.data(), kre_.size());
+                              vm::Vsmul(kim_.data(), scale, kim_.data(), kim_.size()); }
+            fft_.reset(new FFTConvolver(fftSize, work));
         } else {
             std::vector<float> k(fftSize / 2, 0.f);
             std::copy(ir, ir + length, k.begin());
@@ -202,8 +232,11 @@ public:
         if (slice > 0) pre_ = (pre_ / slice) * slice;
         if (pre_ > totalDelay) pre_ = 0;
         post_ = totalDelay - pre_;
+        // Chromium: an FFT's length (or the pre-delay, or a slice if that is more). With a pre-delay only its first pre_
+        // frames and one slice past them are ever touched (process() takes at most a slice then), so that is what is kept
         size_t dbs = pre_ < fftSize ? fftSize : pre_;
         dbs = dbs < slice ? slice : dbs;
+        if (pre_ > 0) dbs = std::min(dbs, pre_ + (size_t)slice);
         preBuf_.assign(dbs, 0.f);
     }
     void process(const float* src, size_t n) {
@@ -225,7 +258,7 @@ public:
             acc_->updateReadIndex(ri_, n);
         } else {
             if (direct_) directConv_->process(preSrc, tmp);   // exactly one render quantum
-            else fft_->process(*kernel_, preSrc, tmp, n);
+            else fft_->process(kre_, kim_, preSrc, tmp, n);
             acc_->accumulate(tmp, n, ri_, post_);
         }
         if (pre_ > 0) {
@@ -239,7 +272,7 @@ public:
 private:
     ReverbAccumulationBuffer* acc_;
     bool direct_;
-    std::unique_ptr<FFTFrame> kernel_;
+    std::vector<float> kre_, kim_;   // the kernel's spectrum (Chromium: an FFTFrame of its own)
     std::unique_ptr<FFTConvolver> fft_;
     std::unique_ptr<DirectConvolver> directConv_;
     std::vector<float> preBuf_, tmp_;
@@ -251,7 +284,7 @@ private:
 class ReverbConvolver {
 public:
     static constexpr unsigned kMinFFTSize = 128;
-    ReverbConvolver(const float* ir, size_t len, unsigned slice, unsigned maxFft, size_t phase, float scale) : acc_(len + slice) {
+    ReverbConvolver(const float* ir, size_t len, unsigned slice, unsigned maxFft, size_t phase, float scale, FftWork* work) : acc_(len + slice) {
         size_t off = 0;
         int i = 0;
         unsigned fft = kMinFFTSize;
@@ -260,7 +293,7 @@ public:
             if (sz + off > len) sz = (unsigned)(len - off);
             const size_t rp = phase + (size_t)i * slice;
             const bool direct = !off;
-            stages_.emplace_back(new ReverbConvolverStage(ir, 0, off, sz, fft, rp, slice, &acc_, scale, direct));
+            stages_.emplace_back(new ReverbConvolverStage(ir, 0, off, sz, fft, rp, slice, &acc_, scale, direct, work));
             off += sz;
             ++i;
             if (!direct) fft *= 2;
@@ -310,7 +343,7 @@ public:
         size_t phase = 0;
         for (unsigned i = 0; i < nconv; ++i) {
             const std::vector<float>& c = ir[std::min(i, nresp_ - 1)];
-            conv_.emplace_back(new ReverbConvolver(c.data(), c.size(), slice, maxFft, phase, scale));
+            conv_.emplace_back(new ReverbConvolver(c.data(), c.size(), slice, maxFft, phase, scale, &work_));
             phase += slice;
         }
     }
@@ -335,6 +368,7 @@ public:
 private:
     unsigned nresp_, slice_;
     float scale_ = 1;
+    FftWork work_;   // before conv_: the stages hold pointers into it
     std::vector<std::unique_ptr<ReverbConvolver>> conv_;
 };
 

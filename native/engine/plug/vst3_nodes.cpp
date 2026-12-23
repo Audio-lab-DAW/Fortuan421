@@ -106,7 +106,9 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         std::shared_ptr<AraLink> link; std::string araWhy;
         // 0.9: made and started on the main thread (the plug-in's UI thread), as VST3 plug-ins expect
         plugUiSync([&] {
-            p = std::shared_ptr<PluginInstance>(F->create(info, err).release());
+            // whoever lets go of it last (a track of the graph before, on the engine's own thread), the plug-in itself always
+            // ends on the main thread: Melodyne crashed when it was ended elsewhere while it still analysed
+            if (auto made = F->create(info, err)) p = std::shared_ptr<PluginInstance>(made.release(), plugUiDelete<PluginInstance>);
             // task ARA stage 2: bound to its ARA document before it is switched on (ARA's rule); refused: a plain VST3 effect
             if (p && wantAra) { link = AraLink::make(p, plugLabel(spec), araWhy); }
             if (p) started = p->prepare(sr, kMaxBlockPlug, false, err);

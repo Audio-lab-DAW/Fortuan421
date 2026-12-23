@@ -22,7 +22,9 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
   uses stay as Settings.
 - Perf goals: display rate playing Heavy with the Mixer open on Apple Silicon, 60 fps on Ilja's 2017 Intel MacBook Pro; UI thread
   <= 4 ms per frame (Apple Silicon) / 8 ms (Intel); playhead, drags and scrolling never capped; meters/scopes 30/s in one instanced
-  pass. Every PR that adds a screen reports these numbers.
+  pass. Every PR that adds a screen reports these numbers. Anything drawn at a rate of its own (levels, waves, numbers,
+  pictures that follow the sound) asks `Window::beat(t)` besides its own interval, so on a display faster than 60 Hz it all
+  changes in the same frames (benchmark.md, "What the first Mac mini run found").
 - Platforms: Mac arm64, Mac x64, Windows x64, from `.github/workflows/native-app.yml`.
 - Every screen: a headless screenshot test (CPU raster) and, where it copies an Electron screen, a side-by-side picture.
 
@@ -90,6 +92,8 @@ shows the version, the commit and the commit's time.
   preview closes and opens again with it. A new joint branch must hold the last one's commits, or they go away from the preview. Closing the preview stops everything; nothing runs at login.
 - It waits while a release build (the GitHub runner) works on this Mac, builds slowly while a music app is at work, and does not restart while it
   plays or records. A build that fails, or a version that does not stay open, leaves the last working preview.
+- With less than 1.5 GB free on the disk it does not build (the Mac's memory swaps to the disk). When macOS has frozen the preview because
+  memory ran out, the script wakes it so that it can close for the new version.
 - Own checkout and build: `~/.cache/fortuan-native/preview` (log `preview.log`, last build `last-build.txt`). Not a work folder: the
   checkout is reset to the followed branch. The app runs its own copy of the script (`preview_mac.sh` there); only a branch whose script has
   a higher `REV` replaces it, so raise `REV` with every change.

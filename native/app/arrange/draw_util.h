@@ -10,6 +10,28 @@
 
 namespace fn::ui {
 inline SkPaint fillP(SkColor c) { SkPaint p; p.setColor(c); p.setAntiAlias(true); return p; }
+// an automation line: always one device pixel, no halo. Its level parts and its steps go on whole pixels, or they would be
+// smeared over two; slopes and bends stay as they are. The path holds straight pieces only.
+inline void hairPath(SkCanvas* c, const SkPath& p, SkColor col) {
+  static thread_local std::vector<SkPoint> was, to;
+  was.resize((size_t)p.countPoints());
+  if (was.size() < 2) return;
+  p.getPoints({was.data(), was.size()});
+  to = was;
+  const SkMatrix m = c->getLocalToDeviceAs3x3();
+  const float kx = m.getScaleX(), ky = m.getScaleY(), tx = m.getTranslateX(), ty = m.getTranslateY();
+  if (kx > 0 && ky > 0)
+    for (size_t i = 0; i + 1 < was.size(); ++i) {
+      if (std::fabs(was[i].fY - was[i + 1].fY) * ky < 0.01f) to[i].fY = to[i + 1].fY = (std::floor(was[i].fY * ky + ty) + 0.5f - ty) / ky;
+      if (std::fabs(was[i].fX - was[i + 1].fX) * kx < 0.01f) to[i].fX = to[i + 1].fX = (std::floor(was[i].fX * kx + tx) + 0.5f - tx) / kx;
+    }
+  SkPaint q;
+  q.setColor(col);
+  q.setStroke(true);
+  q.setStrokeWidth(0);
+  q.setAntiAlias(true);
+  c->drawPath(SkPath::Polygon({to.data(), to.size()}, false), q);
+}
 inline SkPaint lineP(SkColor c, float w = 1) { SkPaint p; p.setColor(c); p.setStroke(true); p.setStrokeWidth(w); p.setAntiAlias(false); return p; }
 
 inline void textAt(SkCanvas* c, const Ctx& x, const std::string& s, float px, float py, float size, SkColor col, bool mono = false, bool bold = false) {
