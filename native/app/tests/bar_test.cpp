@@ -138,14 +138,14 @@ int main(int argc, char** argv) {
       r.surf->peekPixels(&m);
       for (ui::LocatorLcd* v : {L, R}) {
         const SkRect w = v->winRect();
-        int n = 0, near = 0;
+        int n = 0, coloured = 0;
         for (int y = int(w.top() * kScale); y < int(w.bottom() * kScale); ++y)
           for (int x = int(w.left() * kScale); x < int(w.right() * kScale); ++x, ++n) {
             const SkColor q = m.getColor(x, y);
             const int mx = std::max({SkColorGetR(q), SkColorGetG(q), SkColorGetB(q)}), mn = std::min({SkColorGetR(q), SkColorGetG(q), SkColorGetB(q)});
-            if (mx - mn > 80) ++near;  // a pixel with colour in it
+            if (mx - mn > 80) ++coloured;  // a pixel with colour in it
           }
-        check(near * 100 < n * 3, std::string("loop box, look ") + names[k] + ": under 3 % of it is coloured (" + std::to_string(near * 1000 / n) + " in 1000)");
+        check(coloured * 100 < n * 3, std::string("loop box, look ") + names[k] + ": under 3 % of it is coloured (" + std::to_string(coloured * 1000 / n) + " in 1000)");
       }
     }
   }
