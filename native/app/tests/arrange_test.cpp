@@ -2598,7 +2598,7 @@ int main(int argc, char** argv) {
       SkPixmap pm;
       surf->peekPixels(&pm);
       std::vector<SkColor> px;
-      for (int y = (int)(r.top() * gScale) + 2; y < (int)(r.bottom() * gScale) - 2; y += 3)
+      for (int y = (int)((r.top() + ui::ArrangeScreen::kBand) * gScale) + 2; y < (int)(r.bottom() * gScale) - 2; y += 3)
         for (int x = (int)(r.left() * gScale) + 2; x < (int)(r.right() * gScale) - 40; ++x) px.push_back(pm.getColor(x, y));
       return px;
     };
@@ -2650,7 +2650,7 @@ int main(int argc, char** argv) {
     shot("look-grid-key");
     grave.down = false;
     app.key(grave);
-    { const double on = differ(held, close); const auto gone = pic(); const double off = differ(gone, close); for (size_t i = 0, w = (size_t)((T->winRect().width())); std::getenv("DIFF") && i < gone.size(); ++i) if (gone[i] != close[i]) std::printf("d %zu %zu %x %x\n", i % (w - 42), i / (w - 42) * 3, gone[i], close[i]); check(on > 0.1 && off == 0, "Hold ` for bar and track numbers, let go and they are gone " + std::to_string(on) + " " + std::to_string(off)); }
+    { const double on = differ(held, close); const double off = differ(pic(), close); check(on > 0.1 && off == 0, "Hold ` for bar and track numbers, let go and they are gone " + std::to_string(on) + " " + std::to_string(off)); }
     P.set("look.gridCross", frame::Json(false));
     A->timeline()->invalidate();
     settle(0.1);
@@ -2696,7 +2696,7 @@ int main(int argc, char** argv) {
           if (!A->song()->tracks[t].hidden && A->song()->tracks[t].clips[k].rg.empty() && A->song()->tracks[t].clips[k].len <= 16) { mt = (int)t; mc = (int)k; break; }
       const song::Clip w = A->song()->tracks[mt].clips[mc];
       A->select({}, false);
-      A->scrollBy(w.start - A->view().x0 - 1, A->rowTop(mt) - A->view().y0 - 60);
+      A->scrollBy(w.start - A->view().x0 - 1, A->rowTop(mt) - A->view().y0 - 90);
       A->zoomAt(24 / A->view().ppb, 24);
       settle(0.4);
       const SkRect r = T->winRect();

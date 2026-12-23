@@ -422,7 +422,7 @@ void testFloating(const std::string& out) {
   a.surf->readPixels(whole, 0, 0);
   int bad = 0;
   SkIRect where = SkIRect::MakeEmpty();
-  for (int y = 0; y < part.height(); ++y) for (int x = 0; x < part.width(); ++x) if (off(part.getColor(x, y), whole.getColor(x, y)) > 6) { if (std::getenv("DIFF")) std::printf("d %d %d %08x %08x\n", x, y, part.getColor(x, y), whole.getColor(x, y)); ++bad; where.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
+  for (int y = 0; y < part.height(); ++y) for (int x = 0; x < part.width(); ++x) if (off(part.getColor(x, y), whole.getColor(x, y)) > 6) { ++bad; where.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
   check(bad < 200, "drawn in parts it looks as drawn at once, " + std::to_string(bad) + " pixels differ, from " + std::to_string(where.left()) + ", " + std::to_string(where.top()) + " (" + std::to_string(where.width()) + " x " + std::to_string(where.height()) + ")");
   // the track headers' levels stay behind the panels: they are drawn in one pass of their own, which must not come last
   auto shot = [&](float level) {
@@ -532,6 +532,48 @@ void testFloating(const std::string& out) {
   a.settle(0.5);
   a.png("float-browser.png");
   D->closeBrowser();
+  {  // what floats over the arrangement and what lets it through (Ilja, 23 Dec 2026)
+    A->scrollBy(-1e5f, -1e5f);
+    a.settle(0.3);
+    const SkRect T = A->timeline()->winRect(), H = A->headers()->winRect();
+    auto at = [&](const char* id) { const auto* k = A->findControl(id); return k && k->view ? k->view->winRect() : SkRect::MakeEmpty(); };
+    const SkRect follow = at("top.follow"), back = A->backButton()->winRect(), rec = A->recButton()->winRect(), arch = A->archiveButton()->winRect();
+    check(follow.right() > a.W - 24 && follow.bottom() < T.top(), "Follow stands at the far right of the top bar");
+    check(in({back.centerX(), back.centerY()}, A->transportRow()) && std::fabs(back.right() - rec.left()) < 6 && std::fabs(back.centerY() - rec.centerY()) < 1, "Back to automation and Record automation stand together on the transport bar");
+    for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight"})
+      {
+        const SkRect r = at(id);
+        check(r.top() >= T.top() && r.bottom() <= T.top() + ui::ArrangeScreen::kBand && r.left() >= T.left(), std::string(id) + " floats over the arrangement");
+      }
+    check(arch.right() <= H.right() + 1 && arch.top() >= T.top() && arch.bottom() < T.top() + ui::ArrangeScreen::kBand, "the archive at the top right over the tracks");
+    const SkRect dev = D->foldButton()->winRect();
+    check(dev.left() < panelOf(D).left() + 8 && dev.bottom() <= panelOf(D).top() + 1, "the Devices button at the left, over the track's strip");
+    A->scrollBy(300, 0);  // clips behind the headers
+    a.settle(0.3);
+    const float r0 = T.top() + A->rowTop(0) - A->view().y0;
+    check(in({H.right() - 3, T.top() + 45}, A->timeline()) && in({a.W / 2.f, T.top() + 20}, A->timeline()), "between the buttons over the tracks there is the arrangement");
+    check(!in({H.left() + 100, r0 + 20}, A->timeline()), "a track's header takes its own clicks");
+    check(off(px(H.left() + 2, r0 + 30), SK_ColorBLACK) > 60, "beside the headers the clips show");
+    A->scrollBy(0, 1e5f);
+    a.settle(0.3);
+    const SkRect M = A->headers()->masterRect(0).makeOffset(H.left(), H.top());
+    check(in({H.centerX(), M.bottom() + 14}, A->timeline()), "nor is there anything behind the headers under the last one");
+    const SkRect add = A->headers()->masterRect(6).makeOffset(H.left(), H.top());
+    check(in({add.left() - 12, add.centerY()}, A->timeline()) && in({add.centerX(), add.centerY()}, A->headers()), "+ Audio takes clicks, the space beside it is the arrangement");
+    // a wheel turn over a device stays with the devices when a gap comes under the pointer
+    a.png("float-gaps.png");
+    A->scrollBy(-1e5f, -1e5f);
+    a.settle(0.3);
+    const double x0 = A->view().x0;
+    const float y0 = A->view().y0, wx = D->chain()->panels()[0]->winRect().right() - 20;
+    for (int i = 0; i < 12; ++i) {
+      ScrollEvent e;
+      e.x = wx; e.y = panelOf(D).centerY(); e.dx = -9; e.precise = true;
+      a.app->scroll(e);
+      a.frame();
+    }
+    check(A->view().x0 == x0 && A->view().y0 == y0, "a long scroll over the devices never moves the arrangement");
+  }
   a.app->frame().prefs.set("performance.lightest", frame::Json(true));
   a.settle(1);
   const int was = A->foot()->pictures;

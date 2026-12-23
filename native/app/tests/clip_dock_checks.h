@@ -22,6 +22,15 @@ void testDock(Rig& R) {
     return static_cast<clipfx::ClipDock*>(go(K));
   }();
   if (!row) { check(false, "the dock has a row for the clip's devices"); return; }
+  // where a scroll starts near x: on a device, because between the devices lies the arrangement
+  auto over = [&](ScrollEvent& e, float x) {
+    e.x = x; e.y = row->winRect().top() + 14;
+    for (float d : {0.f, 30.f, -30.f}) {
+      ui::View* h = R.app->ui().viewAt({x + d, e.y});
+      while (h && h != row) h = h->parent();
+      if (h) { e.x = x + d; return; }
+    }
+  };
   // brings a view of the row under the pointer first: a scroll sideways, as with a trackpad
   auto show = [&](ui::View* v) {
     for (int i = 0; i < 80; ++i) {
@@ -29,7 +38,7 @@ void testDock(Rig& R) {
       const float need = r.right() > a.right() - 4 ? a.right() - 4 - r.right() : r.left() < a.left() + 4 ? a.left() + 4 - r.left() : 0;
       if (std::fabs(need) < 1 || (r.width() > a.width() - 8 && r.left() <= a.left() + 5)) break;
       ScrollEvent e;
-      e.x = a.centerX(); e.y = a.top() + 4;
+      over(e, a.centerX());
       e.dx = std::clamp(need, -200.f, 200.f);
       const float was = row->scrollOff.x();
       R.app->scroll(e);
@@ -204,7 +213,7 @@ void testDock(Rig& R) {
         ui::View* v = Rig::find(look("clip device De-noise"), "Learn noise");
         for (int i = 0; i < 20 && v->winRect().left() < 1010; ++i) {
           ScrollEvent e;
-          e.x = 1200; e.y = row->winRect().top() + 4;
+          over(e, 1200);
           e.dx = std::min(200.f, 1010 - v->winRect().left());
           R.app->scroll(e);
           R.frame();
