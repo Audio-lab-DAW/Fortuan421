@@ -228,6 +228,8 @@ void ArrangeScreen::pushAuto(bool fresh) {
   std::vector<std::string> pids;
   song::Song::AutoArgs a;
   a.pids = &pids;
+  a.silent = &fAutoSilent;
+  fAutoSilent.clear();
   a.live = true;
   if (fRec.active) { a.held = fRec.id; a.heldV = fRec.last; }
   std::string l = fSong->autoListJson(a), rest;
@@ -1868,9 +1870,8 @@ void ArrHeaders::eachCard(const std::function<void(const SkRect& r, float radius
   const song::Song* S = fS->fSong.get();
   if (!S) return;
   const float h = area().height();
-  // scrolled up, the tracks go under the band with Controls and the view switch: there only the arrangement shows behind them
-  auto put = [&](SkRect r, float rad) {
-    r.fTop = std::max(r.fTop, ArrangeScreen::kBand);
+  auto put = [&](SkRect r, float rad) {  // cut off at the ruler
+    r.fTop = std::max(r.fTop, 0.f);
     if (r.height() > 0 && r.top() < h) f(r, rad);
   };
   for (size_t i = 0; i < S->tracks.size(); ++i) if (!S->tracks[i].hidden) put(card((int)i), kCardR);
@@ -1880,7 +1881,7 @@ void ArrHeaders::eachCard(const std::function<void(const SkRect& r, float radius
 
 bool ArrHeaders::hitSelf(SkPoint p) const {
   const song::Song* S = fS->fSong.get();
-  if (!S || p.y() < ArrangeScreen::kBand) return false;
+  if (!S) return false;
   const float y = p.y() + fS->fV.y0;
   if (fS->masterEdge(p.y()) || masterRect(0).contains(p.x(), p.y())) return true;
   for (int b = 6; b <= 9; ++b) if (masterRect(b).makeOutset(1, 1).contains(p.x(), p.y())) return true;
@@ -1909,7 +1910,7 @@ bool ArrHeaders::hides(const SkRect& win) const {
 
 void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   const SkRect all = area();
-  c->clipRect(SkRect::MakeLTRB(all.left(), ArrangeScreen::kBand, all.right(), all.bottom()));
+  c->clipRect(all);
   const Theme& th = x.th;
   song::Song* S = fS->fSong.get();
   if (!S) return;
@@ -2133,6 +2134,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       float ly = laneTopV((int)i, (int)l), lh = fS->fV.laneH;
       c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(pageC(0xff15171a)));
       c->drawRect(SkRect::MakeXYWH(ind, ly, 18, lh), fillP(withAlpha(t.color, 0.55f)));
+      if (L.take < 0) c->drawRect(SkRect::MakeXYWH(ind + 15, ly, 3, lh), fillP(L.off ? th.dis : fS->timeline()->hand().colour(t.id, L.key)));  // the colour of its line
       lit.halo(SkRect::MakeLTRB(ind + 18, ly, w, ly + lh));
       c->save();
       const bool two = lh >= 30 && L.take < 0;

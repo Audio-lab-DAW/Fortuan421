@@ -88,8 +88,8 @@ class AutoGraph : public View {
     while (step / (b() - a()) * r.width() < 24) step *= 2;
     for (double t = S->sigs.pos(a()).start; t < b(); t += step) if (t > a()) c->drawLine(xOf(t), r.top(), xOf(t), r.bottom(), lineP(withAlpha(th.line, 0.35f)));
     bool any = false;
-    SkPaint ln = lineP(th.accent, 2);
-    ln.setAntiAlias(true);
+    const int ti = fE->track(), li = fE->lane();
+    const SkColor ink = ti < 0 || li < 0 ? th.accent : fE->fS->timeline()->hand().colour(S->tracks[ti].id, S->tracks[ti].lanes[li].key);
     c->save();
     c->clipRect(r);
     for (const AutoEditor::Part& q : fE->parts()) {
@@ -106,12 +106,12 @@ class AutoGraph : public View {
         const double v = t <= p[0].b ? p[0].v : i >= p.size() ? p.back().v : p[i - 1].v + (p[i].v - p[i - 1].v) * song::segF((t - p[i - 1].b) / std::max(1e-9, p[i].b - p[i - 1].b), p[i - 1]);
         if (k) path.lineTo(xOf(t + q.at), yOf(v)); else path.moveTo(xOf(t + q.at), yOf(v));
       }
-      c->drawPath(path, ln);
+      hairPath(c, path, ink);
       for (size_t k = 0; k < p.size(); ++k) {
         const double t = q.at + p[k].b;
         if (t < A - 1e-6 || t > B + 1e-6) continue;
         const bool held = fPart == q.clip && fDot == (int)k && !fBend;
-        c->drawCircle(xOf(t), yOf(p[k].v), held ? 4.5f : 3.5f, fillP(held ? pageC(0xffffffff) : th.accent));
+        c->drawCircle(xOf(t), yOf(p[k].v), held ? 4.5f : 3.5f, fillP(held ? pageC(0xffffffff) : ink));
         SkPoint m;
         if (!diamond(q, p, k, m)) continue;
         const float s = fPart == q.clip && fDot == (int)k && fBend ? 5 : 3.5f;

@@ -15,8 +15,9 @@
 
 namespace fn::ui {
 namespace {
-constexpr float kDown = 8;    // the picture's size: one pixel for this many of the window's points
-constexpr float kBlur = 10;   // points: soft, but what is behind keeps its shapes
+constexpr float kDown = 4;    // the picture's size: one pixel for this many of the window's points (8 was too soft for Ilja)
+constexpr float kBlur = 8;    // points: soft, but what is behind keeps its shapes (Ilja, 23 Dec: "a little bit more sharper"; at 6 the levels behind the devices panel get too clear)
+constexpr float kReach = 24;  // how far outside a panel the picture is read
 SkPaint fillOf(SkColor col) {
   SkPaint p;
   p.setAntiAlias(true);
@@ -24,23 +25,23 @@ SkPaint fillOf(SkColor col) {
   return p;
 }
 
-// Frosted glass (Ilja, 23 Dec 2026: the transport bar must look like actual frosted glass; no rainbow, and one must see
-// through it). Real frosted glass is a clear pane with one ground side: every grain of the rough side is a tiny lens that
-// throws the light from behind a little its own way. That scatter makes it milky and soft, and it is why the grain is
-// made of the colours behind it instead of lying on top as a printed pattern. The shader does just that with the kept
-// soft picture, in one read of it:
-// - a grain normal (two sizes of smooth noise, in points, so it stands still and is the same in a part and in a whole
-//   frame) moves the place where the picture is read by a few points: what is behind is bent, never coloured;
+// Frosted glass (Ilja, 23 Dec 2026: the transport bar must look like actual frosted glass; no rainbow, one must see
+// through it, and it must not look like dirty glass). Etched glass is a clear pane with one matt side: every grain of that
+// side is a tiny lens that throws the light from behind a little its own way. The grains are far smaller than anything
+// one looks at and perfectly even, which is the whole look: a clean soft picture behind an even, very fine grain.
+// The shader does just that with the kept soft picture, in one read of it:
+// - a grain normal, one value a device pixel and even everywhere (grainTile), moves the place where the picture is read
+//   by a few points: what is behind is scattered, never coloured;
 // - within `kBevel` points of the rim the pane curves and pulls the picture in from inside along the rim's normal;
-// - then the pane's own body: a thin tint so that the bar's texts stay readable, the milk of the scattered light (which
-//   shows the pane on a dark, empty song too), a glint per grain, a white hairline on the upper rim.
-// No colour is split anywhere (the first version did, Ilja: "not what I meant with diffraction").
-// Cost: one read of the small picture and two of the grain tile per pixel of the bar, no noise worked out per pixel,
+// - then the pane's own body: a thin tint so that the bar's texts stay readable, an even veil of scattered light (which
+//   shows the pane on a dark, empty song too), the matt surface's own fine light, a white hairline on the upper rim.
+// No colour is split anywhere, and nothing in it is slower than a few pixels (no patches, no waviness).
+// Cost: one read of the small picture and one of the grain tile per pixel of the bar, no noise worked out per pixel,
 // and only for the pixels a frame paints anyway.
 constexpr float kBevel = 9;
 const char* kFrostSkSL = R"(
 uniform shader pic;
-uniform shader grain;  // the ground side, made once: r, g = which way a grain throws the light, b = a grain's own glint
+uniform shader grain;  // the etched side, made once: r, g = which way a grain throws the light, b = its own light
 uniform float4 box;    // the pane: left, top, right, bottom
 uniform float rad;
 uniform half4 tint;    // rgb, a = how much of it
@@ -56,51 +57,49 @@ half4 main(float2 p) {
   n = n / max(length(n), 1e-4);
   float edge = smoothstep(-bevel, 0.0, d);
   edge *= edge;
-  half4 gr = grain.eval(p * 2.0);                            // two texels a point
-  float2 g = (float2(gr.rg) - 0.5) * 1.8;                    // fine grain and a slower waviness
-  half3 c = pic.eval(p + g * 7.0 - n * edge * 10.0).rgb;     // bent by the grain and by the curved rim
+  half4 gr = grain.eval(p / px);                             // one texel a device pixel: as fine as the screen shows
+  float2 g = (float2(gr.rg) - 0.5) * 21.0;                   // points; even everywhere, no patches
+  half3 c = pic.eval(p + g - n * edge * 10.0).rgb;           // scattered by the grain, bent by the curved rim
   c = mix(c, tint.rgb, tint.a);
-  half spark = grain.eval(floor(p / px) + 0.5).b - 0.5;      // single grains catch the light
-  half milk = 0.075 + spark * 0.050 + half(g.x) * 0.030;
-  c += (half3(0.93, 0.96, 1.0) - c) * milk;                  // scattered light: a cool white veil, uneven as the grain
+  c += (half3(0.93, 0.96, 1.0) - c) * 0.085;                 // scattered light: an even, cool white veil
+  c += (gr.b - 0.5) * 0.050;                                 // the matt surface itself
   float up = max(0.0, -n.y);
   c += half(0.16 * smoothstep(-1.4, -0.2, d) * (0.35 + 0.65 * up) + 0.045 * edge * up);  // the rim's hairline of light
   c -= half(0.05 * edge * max(0.0, n.y));
   return half4(clamp(c, 0.0, 1.0), 1.0);
 }
 )";
-// the ground side as a tile that repeats every 120 points without a seam: smooth noise on a grid of 1.5 and of 5 points
+// The etched side as a tile of 256 device pixels that repeats without a seam. Ilja (23 Dec 2026) found the first grain
+// (smooth noise in two sizes, uneven milk) "dirty glass": anything slower than a few pixels reads as smudges. Etched
+// glass is perfectly even, so this is noise with everything slow taken out (white noise minus its own soft copy, "blue"
+// noise): no patch is lighter or throws further than the next, and the repeat cannot be seen.
 sk_sp<SkShader> grainTile() {
   static sk_sp<SkImage> img = [] {
-    constexpr int N = 240;
+    constexpr int N = 256;
     auto h = [](int x, int y, uint32_t k) {
       uint32_t v = (uint32_t)x * 0x9E3779B1u ^ (uint32_t)y * 0x85EBCA77u ^ k * 0xC2B2AE3Du;
       v ^= v >> 15; v *= 0x2C1B3C6Du; v ^= v >> 12; v *= 0x297A2D39u; v ^= v >> 15;
       return (float)(v & 0xffff) / 65535.f;
     };
-    auto vn = [&](int x, int y, int cell, uint32_t k) {
-      const int n = N / cell, ix = x / cell, iy = y / cell;
-      float fx = (float)(x % cell) / cell, fy = (float)(y % cell) / cell;
-      fx = fx * fx * (3 - 2 * fx);
-      fy = fy * fy * (3 - 2 * fy);
-      auto at = [&](int i, int j) { return h(i % n, j % n, k); };
-      const float a = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * fx, b = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * fx;
-      return a + (b - a) * fy - 0.5f;
+    static const float kW[5] = {0.06136f, 0.24477f, 0.38774f, 0.24477f, 0.06136f};  // a soft copy, sigma 1 pixel
+    auto fine = [&](int x, int y, uint32_t k) {
+      float lo = 0;
+      for (int j = -2; j <= 2; ++j) for (int i = -2; i <= 2; ++i) lo += kW[i + 2] * kW[j + 2] * h((x + i + N) % N, (y + j + N) % N, k);
+      return h(x, y, k) - lo;  // about -0.75 .. 0.75
     };
     SkBitmap bm;
     bm.allocPixels(SkImageInfo::Make(N, N, kRGBA_8888_SkColorType, kOpaque_SkAlphaType));
     for (int y = 0; y < N; ++y) {
       uint32_t* row = bm.getAddr32(0, y);
       for (int x = 0; x < N; ++x) {
-        auto to8 = [](float v) { return (uint32_t)std::clamp((int)std::lround((v / 1.8f + 0.5f) * 255), 0, 255); };
-        const uint32_t r = to8(vn(x, y, 3, 1) + vn(x, y, 10, 2) * 0.8f), g = to8(vn(x, y, 3, 3) + vn(x, y, 10, 4) * 0.8f);
-        row[x] = r | g << 8 | (uint32_t)(h(x, y, 5) * 255) << 16 | 0xff000000u;
+        auto to8 = [](float v) { return (uint32_t)std::clamp((int)std::lround((v * 0.6f + 0.5f) * 255), 0, 255); };
+        row[x] = to8(fine(x, y, 1)) | to8(fine(x, y, 2)) << 8 | to8(fine(x, y, 3)) << 16 | 0xff000000u;
       }
     }
     bm.setImmutable();
     return bm.asImage();
   }();
-  return img ? img->makeRawShader(SkTileMode::kRepeat, SkTileMode::kRepeat, SkSamplingOptions(SkFilterMode::kLinear)) : nullptr;
+  return img ? img->makeRawShader(SkTileMode::kRepeat, SkTileMode::kRepeat, SkSamplingOptions(SkFilterMode::kNearest)) : nullptr;
 }
 SkRuntimeEffect* frostEffect() {
   static sk_sp<SkRuntimeEffect> e = [] {
@@ -143,7 +142,7 @@ SkRect FloatHolder::all() const {
   SkRect r = SkRect::MakeEmpty();
   for (const Panel& p : fPanels) if (p.tint < 1) r.join(p.r);
   if (r.isEmpty()) return r;
-  r.outset(kBlur * 2, kBlur * 2);
+  r.outset(kReach, kReach);
   r.fBottom = std::min(r.fBottom, clear());
   const Window* w = window();
   const SkPoint a = toLocal({0, 0}), z = w ? toLocal({w->size().width(), w->size().height()}) : a;

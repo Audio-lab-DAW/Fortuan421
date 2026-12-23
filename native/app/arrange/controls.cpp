@@ -90,7 +90,7 @@ std::string ArrangeScreen::orderKey(const View* v) const {
 }
 
 std::vector<ArrangeScreen::Bar> ArrangeScreen::bars() const {
-  return {{fTopBar, "ui.order.top", "Top bar"}, {fHeadTools, "ui.order.tracks", "Over the tracks"}, {fTools, "ui.order.tools", "Over the arrangement"},
+  return {{fTopBar, "ui.order.top", "Top bar"}, {fRulerTools, "ui.order.ruler", "On the time ruler"}, {fHeadTools, "ui.order.tracks", "Over the tracks"}, {fTools, "ui.order.tools", "Over the arrangement"},
           {fTransport, "ui.order.transport", "Transport bar"}};
 }
 
@@ -111,6 +111,7 @@ void ArrangeScreen::orderControls() {
         fRows.push_back(std::move(r));
       }
   const std::vector<Bar> all = bars();
+  fRuler->invalidate();  // it keeps room for the buttons on it
   for (auto& r : fRows) {
     std::vector<std::string> own, want;  // the movable ones as built, and as wished
     for (View* v : r.built) if (const std::string k = orderKey(v); !k.empty() && v->parent() == r.row) own.push_back(k);

@@ -522,8 +522,8 @@ class ArrangeScreen : public View, public ClipsHost {
   SongOverview* songOverview() const { return fSongOv; }
   bool canOverview() const;             // no editor is open in a clip and the tracks are shown
   void toggleSongOverview();            // Shift+O
-  SkRect overviewRoom() const;          // the headers and the timeline with their rulers, window points
   void overviewOpened();
+  void overviewBack(const ArrView& v);  // the view as it was before it
   // the view it leaves to: this scale and row height, with the place in the song under that point of the window
   void overviewTo(double ppb, float rowPts, double beat, int track, float inRow, SkPoint win);
   void playheadShown();
@@ -556,7 +556,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void showRow(int track);                // scrolls until the track is in view
   float rowHeight(int track) const;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
-  static constexpr float kBand = 60;  // above the first track, for what floats there: Controls, Arrange / Clips / Live, Grid, the tools
+  static constexpr float kBand = 32;  // above the first track, for what stands on it and scrolls with it: Controls, the archive, Grid, the tools
   static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
   static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
@@ -687,6 +687,9 @@ class ArrangeScreen : public View, public ClipsHost {
   const std::map<std::string, std::vector<double>>& overs() const { return fOvers; }
   int songsOpened() const { return fSongsOpened; }  // counts up with every song that comes up
   void clearSolos();
+  void rowLookChanged(int track, bool clipsToo);  // a track's header (and its row of clips) shows something else: redraw only that
+  // after Mute / Solo: the tracks' levels go to the engine as live values (was, wasHeard = Song::liveVols and heard before)
+  void sendLevels(const std::vector<double>& was, const std::vector<char>& wasHeard);
   // task NGP7: drawn over the clips, under the playhead (phrase lines, the energy arc); x = (beat - x0) * ppb
   std::function<void(SkCanvas*, const SkRect& area, double x0, double ppb)> timelineOver;
   // task NGP8: a tool whose gestures live outside the arrangement (the Pitch tool): phase 0 press, 1 drag, 2 up, on an audio
@@ -705,7 +708,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // task NGP samples: every meter step (30 a second while the screen ticks): beat, playing, the engine's new meters (or null)
   std::function<void(double, bool, const std::vector<std::pair<std::string, song::Meter>>*)> onMeters;
   // stats for tests and the PR: frames ticked, playhead strips invalidated
-  struct Stats { uint64_t ticks = 0, playheadMoves = 0, meterUpdates = 0, follows = 0, loads = 0, skips = 0, loadsLater = 0; std::string lastLoad; bool loadOk = false; } stats;
+  struct Stats { uint64_t ticks = 0, playheadMoves = 0, meterUpdates = 0, follows = 0, loads = 0, skips = 0, loadsLater = 0, levelsSent = 0; std::string lastLoad; bool loadOk = false; } stats;
 
   bool tick(double now) override;
   bool key(const KeyEvent& e) override;
@@ -1005,6 +1008,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
   std::vector<std::string> fAutoPids;      // the knobs in the engine's list
+  std::vector<std::string> fAutoSilent;    // volume knobs with a lane or a modulator that are not in it because their track is not heard
   std::unordered_map<std::string, std::chrono::steady_clock::time_point> fMoved;  // when each knob last moved
   double fHeldSent = 0;                    // when laneHeld last told the engine
   std::string fAutoText, fLastKnob, fHeldKnob;
@@ -1079,7 +1083,7 @@ class ArrangeScreen : public View, public ClipsHost {
   double fKickBeat = -1;
   void buildTopSlot();
   void buildFloats();
-  View *fHeadTools = nullptr, *fTools = nullptr, *fModes = nullptr;
+  View *fHeadTools = nullptr, *fTools = nullptr, *fRulerTools = nullptr, *fModes = nullptr;  // buildFloats()
   bool fHdrRight = false;
   View *fTopSlot = nullptr, *fTransportRow = nullptr;
   std::map<std::string, std::vector<double>> fOvers;
@@ -1370,7 +1374,8 @@ class ArrHeaders : public View {
   float laneLine2() const;  // where a lane's buttons sit, from its top
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
-  ui::View* fMeterBox = nullptr;  // holds them, from the band down
+  ui::View* fMeterBox = nullptr;  // holds them
+  std::vector<SkRect> fMeterAt;  // where each was last placed (placeMeters touches only those that moved)
   struct Plan { int at = 0; std::string group; };
   struct Glide { float from; double t0; };  // t0 < 0: it starts with the next frame
   struct Turn { float from, to; double t0; };
@@ -1435,6 +1440,7 @@ class ArrRuler : public View {
   static constexpr SkColor kBarTop = 0xff2b2d32, kBarLow = 0xff24262a;  // its two halves, lighter than the tracks; the corner beside it is one piece with it
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
   bool drawingLoop() const { return fD == D::NewLoop; }
+  std::vector<SkRect> rooms() const;  // kept free for the buttons that stand on it, local points
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)

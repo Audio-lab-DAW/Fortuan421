@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 6): see song.h.
 #include "song/song.h"
+
+#include "song/auto_colours.h"
 #include "song/knobs.h"
 #include "song/env_layers.h"
 #include "song/shape.h"
@@ -160,8 +162,8 @@ bool decodePart(const std::string& bytes, const Audio& a, std::vector<float>& L,
 }  // namespace
 
 Song::Song() {
-  fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>&) { rebuild(); });
-  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); });
+  fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); keepAutoColours(tx, fStore.root()); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -482,6 +484,24 @@ Clip Song::clipFrom(const Value& c) {
   }
   x.cut = num(c.get("cutF"));
   return x;
+}
+
+// A change of nothing but tracks' Mute and Solo: the flags are set in the tracks as they are; the song's tracks, clips and
+// notes are not all read again (7 ms of every Mute click in a 64 track song, benchmark B1, 23 Dec 2026). Undo and redo too.
+bool Song::onlyFlags(const std::vector<fm::Op>& ops) {
+  static const fm::KeyId kTracks = fm::key("tracks"), kMute = fm::key("mute"), kSolo = fm::key("solo");
+  if (ops.empty()) return false;
+  for (const fm::Op& o : ops) {
+    if ((o.kind != fm::Op::Set && o.kind != fm::Op::Del) || o.p.size() != 3) return false;
+    if (o.p[0].isIndex || o.p[0].k != kTracks || !o.p[1].isIndex || o.p[1].i >= tracks.size()) return false;
+    if (o.p[2].isIndex || (o.p[2].k != kMute && o.p[2].k != kSolo)) return false;
+  }
+  for (const fm::Op& o : ops) {
+    Track& t = tracks[o.p[1].i];
+    (o.p[2].k == kMute ? t.mute : t.solo) = o.kind == fm::Op::Set && truthy(o.v);
+  }
+  ++version;  // as rebuild() ends: whoever watches the song sees a change
+  return true;
 }
 
 void Song::rebuild() {

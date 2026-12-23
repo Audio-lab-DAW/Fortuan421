@@ -12,8 +12,11 @@
 #include <thread>
 
 #include "core/app_core.h"
+#include "core/ui/materials.h"
+#include "devices/dock.h"
 #include "frame/json.h"
 #include "frame/store.h"
+#include "mixer/mixer.h"
 
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
@@ -401,7 +404,22 @@ void B1Runner::frame(const FrameTiming& t, double dirty) {
   // a frame that only showed the kept picture again (the window's dirty share then still holds the last real frame's)
   uint64_t blit = fApp.ui().stats().framesBlitOnly;
   if (blit != fBlit) { fBlit = blit; dirty = 0; }
-  if (fRunning && fStage == Step && fFrames.size() < 2000000) fFrames.push_back({fNow, t.cpuMs, t.gpuMs, t.intervalMs, (float)dirty});
+  const ui::DrawStats& d = fApp.ui().stats();
+  const uint64_t loads = fApp.arrangement()->stats.loads;
+  if (fRunning && fStage == Step && fFrames.size() < 2000000) {
+    FrameRec r{fApp.ui().now() - fT0, t.cpuMs, t.gpuMs, t.intervalMs, (float)dirty};
+    r.tickMs = (float)d.tickMs;
+    r.layoutMs = (float)d.layoutMs;
+    r.paintMs = dirty > 0 ? (float)d.paintMs : 0;
+    r.waitMs = (float)t.waitMs;
+    r.areas = dirty > 0 ? d.dirtyRects : 0;
+    if (dirty > 0) r.big = d.dirtyBig;
+    r.sentSong = loads != fSeenLoads;
+    r.laidOut = d.layouts != fSeenLayouts;
+    fFrames.push_back(r);
+  }
+  fSeenLoads = loads;
+  fSeenLayouts = d.layouts;
 }
 
 void B1Runner::nextSize() {
@@ -458,7 +476,7 @@ void B1Runner::beginStep(double now) {
   signpostStep(true, d.name);
   // no notification per step: its fade would be measured (the idle step must draw nothing)
   if (r.key == "play") { a->follow = true; a->play(0); }
-  else if (r.key == "scroll") { a->follow = false; if (!a->playing()) a->play(a->beatNow()); }
+  else if (r.key == "scroll") { a->follow = false; fScrollAt = -1; if (!a->playing()) a->play(a->beatNow()); }
   else if (r.key == "idle") { a->stop(); a->follow = true; }
   else if (r.key == "mutesolo") { if (!a->playing()) a->play(a->beatNow()); }
   if (it != fPorts.end() && it->second.start) it->second.start();
@@ -493,6 +511,41 @@ void B1Runner::endStep(double now) {
     if (f.dirty <= 0) ++r.copyOnly;
   }
   r.frames = (int)(fFrames.size() - fFrameFrom);
+  {  // where the UI time went, and the longest frames
+    double tick = 0, lay = 0, paint = 0, wait = 0;
+    int waits = 0;
+    std::vector<size_t> order;
+    for (size_t i = fFrameFrom; i < fFrames.size(); ++i) {
+      const FrameRec& f = fFrames[i];
+      tick += f.tickMs; lay += f.layoutMs; paint += f.paintMs;
+      if (f.waitMs >= 0) { wait += f.waitMs; ++waits; }
+      r.layouts += f.laidOut;
+      r.songsSent += f.sentSong;
+      if (i > fFrameFrom) order.push_back(i);  // the first frame's interval reaches back into the step before
+    }
+    if (r.frames) {
+      r.uiTick = tick / r.frames; r.uiLayout = lay / r.frames; r.uiPaint = paint / r.frames;
+      r.uiPresent = std::max(0.0, uiSum / r.frames - r.uiTick - r.uiLayout - r.uiPaint);
+      if (waits) r.uiWait = wait / waits;
+    }
+    const size_t keep = std::min<size_t>(order.size(), 8);
+    std::partial_sort(order.begin(), order.begin() + keep, order.end(), [this](size_t a, size_t b) { return fFrames[a].intervalMs > fFrames[b].intervalMs; });
+    for (size_t i = 0; i < keep; ++i) r.worst.push_back(fFrames[order[i]]);
+    for (size_t i = fFrameFrom; i < fFrames.size(); ++i) {
+      const FrameRec& f = fFrames[i];
+      if (f.dirty <= 0 || f.big.isEmpty()) continue;
+      auto q = [](float v) { return std::round(v / 8) * 8; };
+      const SkRect k = SkRect::MakeLTRB(q(f.big.left()), q(f.big.top()), q(f.big.right()), q(f.big.bottom()));
+      auto it = std::find_if(r.areas.begin(), r.areas.end(), [&](const StepResult::Area& a) { return a.r == k; });
+      if (it == r.areas.end()) { r.areas.push_back({k}); it = r.areas.end() - 1; }
+      ++it->frames; it->paintMs += f.paintMs; it->uiMs += f.cpuMs;
+    }
+    std::sort(r.areas.begin(), r.areas.end(), [](const StepResult::Area& a, const StepResult::Area& b) {
+      return a.uiMs > b.uiMs;
+    });
+    if (r.areas.size() > 6) r.areas.resize(6);
+    for (auto& a : r.areas) { a.paintMs /= a.frames; a.uiMs /= a.frames; }
+  }
   r.same = (int)(fApp.ui().stats().framesSkipped - fSame0);
   r.fps = r.wall > 0 ? (r.frames + r.same) / r.wall : 0;
   r.ivP50 = pct(iv, 0.5);
@@ -527,11 +580,29 @@ void B1Runner::endStep(double now) {
   fStage = Between;
 }
 
+namespace {
+// the version Fortuan shows (1.833), not the program's inner number
+std::string shownVersion(AppCore& app) {
+  const frame::FrameInfo& fi = app.frame().info;
+  return fi.product.empty() ? fi.version : fi.product;
+}
+// what was on the screen: it decides what a frame costs
+std::string screenLine(AppCore& app) {
+  ui::ArrangeScreen* a = app.arrangement();
+  std::string o = "look " + app.ui().theme().name;
+  o += std::string(" · Mixer ") + (a->mixer() && !a->mixer()->hidden() ? "open" : "closed");
+  o += std::string(" · devices panel ") + (app.devicesDock() && !app.devicesDock()->hidden() ? "open" : "closed");
+  char b[96];
+  std::snprintf(b, sizeof b, " · button light %.0f %% · textures %s · interface size %.0f %%", ui::LightEngine::power * 100, ui::texturesOn ? "on" : "off", app.ui().zoom() * 100);
+  return o + b;
+}
+}  // namespace
+
 void B1Runner::finishSize() {
   if (fCur.size.empty()) return;
   fDone.push_back(fCur);
   std::string dir = outDirOverride.empty() ? reportDir() : outDirOverride;
-  std::string base = dir + "/Fortuan native bench B1 " + fApp.frame().info.version + " " + fCur.size + " " + fStamp;
+  std::string base = dir + "/Fortuan native bench B1 " + shownVersion(fApp) + " " + fCur.size + " " + fStamp;
   fLastReport = report(fCur);
   fLastPath = base + ".txt";
   frame::writeFileAtomic(fLastPath, fLastReport);
@@ -577,13 +648,17 @@ bool B1Runner::advance(double now) {
       std::string k = d.key;
       if (k == "scroll") {
         // the web's pattern in spirit: wheel scrolling right and down, then back, with a zoom in and out every 2 s
+        // by the clock, not by the frame (23 Dec 2026): 0.6 beats and 6 points per 1/60 s, so a 240 Hz display does not
+        // scroll four times as far as a 60 Hz one
         double ph = std::fmod(t, 2.0);
-        a->scrollBy(ph < 1 ? 0.6 : -0.6, ph < 1 ? 6.f : -6.f);
+        const double k = fScrollAt < 0 ? 1 : std::clamp((now - fScrollAt) * 60, 0.0, 4.0);
+        fScrollAt = now;
+        a->scrollBy((ph < 1 ? 0.6 : -0.6) * k, (float)((ph < 1 ? 6 : -6) * k));
         int slot = (int)(t * 2);  // a zoom step every half second: in, in, out, out
         if (slot != fSlot) { fSlot = slot; a->zoomAt(slot % 4 < 2 ? 1.25 : 0.8, a->timelineWidth() * 0.5f); }
       } else if (k == "mutesolo" && a->song() && !a->song()->tracks.empty()) {
         int n = (int)a->song()->tracks.size();
-        int slot = (int)(t * 1.5);  // a click every 2/3 s (each one reloads the song in the engine until stage 7/8 send params)
+        int slot = (int)(t * 1.5);  // a click every 2/3 s (the engine gets the tracks' levels, ArrangeScreen::sendLevels)
         if (slot != fSlot) { fSlot = slot; a->toggleTrack(slot % n, slot % 3 == 2 ? "solo" : "mute"); }
       }
       auto it = fPorts.find(k);
@@ -637,11 +712,13 @@ std::string B1Runner::report(const SizeResult& r) const {
   static const std::unordered_map<std::string, std::string> sizeName = {
       {"light", "Light (8 tracks)"}, {"normal", "Normal (24 tracks, like a real song)"}, {"heavy", "Heavy (64 tracks, with stress tracks)"}};
   auto sn = sizeName.find(r.size);
-  o += "FORTUAN NATIVE BENCHMARK B1 · size " + (sn != sizeName.end() ? sn->second : r.size) + " · Fortuan Native " + fi.version +
-       (fi.build.empty() ? "" : " (" + fi.build + ")") + " · " + fi.platform + "\n";
+  const std::string label = h.buildLabel();
+  o += "FORTUAN NATIVE BENCHMARK B1 · size " + (sn != sizeName.end() ? sn->second : r.size) + " · Fortuan Native " + shownVersion(app) +
+       (fi.build.empty() ? "" : " (" + fi.build + ")") + (label.empty() ? "" : " · " + label) + " · " + fi.platform + "\n";
   std::snprintf(b, sizeof b, "machine: %s · display %.0f Hz · window %dx%d pt at %.2gx · backend %s\n", machineLine().c_str(), h.displayHz(),
                 (int)ws.width(), (int)ws.height(), app.lastScale(), h.backendName().c_str());
   o += b;
+  o += "screen: " + screenLine(app) + "\n";
   Eng e = engineNow(app.arrangement()->engine());
   o += "engine: " + app.arrangement()->engine().name();
   if (e.ok) { std::snprintf(b, sizeof b, " · device %s, %.0f Hz, buffer %.0f frames", e.device.c_str(), e.rate, e.buffer); o += b; }
@@ -678,6 +755,53 @@ std::string B1Runner::report(const SizeResult& r) const {
     for (size_t i = 0; i < skipped.size(); ++i) o += (i ? ", " : "") + skipped[i];
     o += "\n";
   }
+  // where the UI thread's time went
+  o += "\n== WHERE THE UI TIME WENT (ms per frame, average. ticks = animations, meters, timers; layout = placing the window's parts;\n"
+       "   paint = drawing the areas that changed; present = handing the picture to the GPU and the display; wait = the part of\n"
+       "   present spent waiting for the display to take the next picture, '-' = not measured here)\n";
+  o += "  " + pad("step", 40) + " ticks  layout   paint  present    wait   layouts  song sent to the engine\n";
+  for (auto& s : r.steps) {
+    if (!s.skipped.empty()) continue;
+    o += "  " + pad(s.name, 40) + pad(fmt("%.2f", s.uiTick), 6, true) + pad(fmt("%.2f", s.uiLayout), 8, true) + pad(fmt("%.2f", s.uiPaint), 8, true) +
+         pad(fmt("%.2f", s.uiPresent), 9, true) + pad(s.uiWait < 0 ? "-" : fmt("%.2f", s.uiWait), 8, true) + pad(std::to_string(s.layouts), 10, true) +
+         pad(std::to_string(s.songsSent), 9, true) + "\n";
+  }
+  o += "\n== LONGEST FRAMES (up to 8 per step, the longest first; 'frame' = time since the frame before, 'UI' = the UI thread's work\n"
+       "   in it and its parts as above. A long frame with little UI time was not held up by the app's own drawing.\n"
+       "   'biggest' = the largest area redrawn, as left,top width x height in window points)\n";
+  for (auto& s : r.steps) {
+    if (!s.skipped.empty()) continue;
+    o += "  " + s.name + ": " + std::to_string(s.long33) + " over 33 ms\n";
+    for (const FrameRec& f : s.worst) {
+      const double present = std::max(0.0, f.cpuMs - f.tickMs - f.layoutMs - f.paintMs);
+      std::string l = "    at " + pad(fmt("%.2f", f.t), 6, true) + " s  frame " + pad(fmt("%.1f", f.intervalMs), 6, true) + " ms  UI " + pad(fmt("%.2f", f.cpuMs), 6, true) +
+                      " = ticks " + fmt("%.2f", f.tickMs) + " + layout " + fmt("%.2f", f.layoutMs) + " + paint " + fmt("%.2f", f.paintMs) + " + present " + fmt("%.2f", present);
+      if (f.waitMs >= 0) l += " (wait " + fmt("%.2f", f.waitMs) + ")";
+      if (f.gpuMs >= 0) l += " · GPU " + fmt("%.2f", f.gpuMs);
+      if (f.dirty > 0) {
+        std::snprintf(b, sizeof b, " · redrawn %.0f %% in %d area%s, biggest %.0f,%.0f %.0fx%.0f", f.dirty * 100, f.areas, f.areas == 1 ? "" : "s", f.big.left(), f.big.top(), f.big.width(), f.big.height());
+        l += b;
+      } else {
+        l += " · nothing redrawn";
+      }
+      if (f.laidOut) l += " · window laid out";
+      if (f.sentSong) l += " · song sent to the engine";
+      o += l + "\n";
+    }
+  }
+  o += "\n== WHAT WAS REDRAWN MOST (frames of a step grouped by their biggest redrawn area, the group that took the most UI time first;\n"
+       "   area as left,top width x height in window points, 'of window' = its share; paint and UI = ms per such frame, average)\n";
+  for (auto& s : r.steps) {
+    if (s.skipped.empty() && s.areas.empty()) o += "  " + s.name + ": nothing redrawn\n";
+    if (!s.skipped.empty() || s.areas.empty()) continue;
+    o += "  " + s.name + "\n";
+    const double win = std::max(1.0, (double)ws.width() * ws.height());
+    for (const auto& a : s.areas) {
+      std::snprintf(b, sizeof b, "    %5d frames  %4.0f,%-4.0f %4.0fx%-4.0f  %3.0f %% of window  paint %6.2f  UI %6.2f\n", a.frames, a.r.left(), a.r.top(), a.r.width(), a.r.height(),
+                    a.r.width() * a.r.height() / win * 100, a.paintMs, a.uiMs);
+      o += b;
+    }
+  }
   // side by side
   WebSet w = webNumbers(outDirOverride.empty() ? reportDir() : outDirOverride, r.size);
   o += "\n== NATIVE vs WEB (" + w.source + ")\n";
@@ -700,7 +824,8 @@ std::string B1Runner::report(const SizeResult& r) const {
 std::string B1Runner::reportJson(const SizeResult& r) const {
   Json j = Json::object();
   const frame::FrameInfo& fi = fApp.frame().info;
-  j.set("test", "B1").set("app", "Fortuan Native").set("version", fi.version).set("platform", fi.platform);
+  j.set("test", "B1").set("app", "Fortuan Native").set("version", shownVersion(fApp)).set("build", fi.build).set("label", fApp.host().buildLabel());
+  j.set("platform", fi.platform).set("screen", screenLine(fApp));
   j.set("machine", machineLine()).set("displayHz", fApp.host().displayHz()).set("backend", fApp.host().backendName());
   j.set("size", r.size).set("song", r.file).set("tracks", r.tracks).set("loadSec", r.loadSec).set("error", r.error);
   Json st = Json::array();
@@ -714,6 +839,28 @@ std::string B1Runner::reportJson(const SizeResult& r) const {
     x.set("gpuAvg", s.gpuAvg).set("gpuP95", s.gpuP95).set("redrawn", s.dirty).set("cpuCores", s.cpuCores);
     x.set("engineLoad", s.engLoad).set("engineWorst", s.engWorst).set("overloads", (double)s.overloads).set("late", (double)s.late);
     x.set("memStartMB", s.memStart).set("memEndMB", s.memEnd);
+    x.set("uiTicks", s.uiTick).set("uiLayout", s.uiLayout).set("uiPaint", s.uiPaint).set("uiPresent", s.uiPresent).set("uiWait", s.uiWait);
+    x.set("layouts", s.layouts).set("songsSent", s.songsSent);
+    Json wf = Json::array();
+    for (const FrameRec& f : s.worst) {
+      Json y = Json::object();
+      y.set("at", f.t).set("frame", f.intervalMs).set("ui", f.cpuMs).set("gpu", f.gpuMs).set("ticks", f.tickMs).set("layout", f.layoutMs).set("paint", f.paintMs);
+      y.set("wait", f.waitMs).set("redrawn", f.dirty).set("areas", f.areas).set("laidOut", f.laidOut).set("songSent", f.sentSong);
+      Json bg = Json::array();
+      for (float v : {f.big.left(), f.big.top(), f.big.width(), f.big.height()}) bg.push(Json((double)v));
+      y.set("biggest", std::move(bg));
+      wf.push(std::move(y));
+    }
+    x.set("longest", std::move(wf));
+    Json ar = Json::array();
+    for (const auto& a : s.areas) {
+      Json y = Json::object();
+      Json bg = Json::array();
+      for (float v : {a.r.left(), a.r.top(), a.r.width(), a.r.height()}) bg.push(Json((double)v));
+      y.set("area", std::move(bg)).set("frames", a.frames).set("paint", a.paintMs).set("ui", a.uiMs);
+      ar.push(std::move(y));
+    }
+    x.set("redrawnMost", std::move(ar));
     st.push(std::move(x));
   }
   j.set("steps", std::move(st));

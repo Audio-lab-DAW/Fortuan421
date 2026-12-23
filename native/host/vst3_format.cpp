@@ -663,6 +663,9 @@ public:
         view->checkSizeConstraint(&r);
         if (r.getWidth() < 1 || r.getHeight() < 1) return false;
         if (view->onSize(&r) != kResultOk) return false;
+        // what it really took: some change the size once more while they lay themselves out
+        ViewRect t{};
+        if (view->getSize(&t) == kResultOk && t.getWidth() > 0 && t.getHeight() > 0) r = t;
         w = r.getWidth(); h = r.getHeight();
         return true;
     }

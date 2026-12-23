@@ -73,7 +73,7 @@ UINT dpiOf(HWND h) {
     UINT d = fn && h ? fn(h) : 96;
     return d ? d : 96;
 }
-int toDip(int px, HWND h) { return (int)((long long)px * 96 / dpiOf(h)); }
+int toDip(int px, HWND h) { const int d = (int)dpiOf(h); return (int)(((long long)px * 96 + d / 2) / d); }
 
 OpenWin* findWin(HWND h) {
     for (auto& kv : gOpen) if (kv.second.win == h) return &kv.second;
