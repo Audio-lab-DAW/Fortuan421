@@ -80,6 +80,7 @@ const KeyLine kKeys[] = {
     {"wz.tool", Key::W, 0, "arrange"},
     {"view.noteEditor", Key::P, 0, "arrange"},
     {"view.clips", Key::Tab, 0, "arrange"},
+    {"view.live", Key::Tab, kShift, "arrange"},
     // the note editor
     {"note.quantize", Key::Q, 0, "notes"},
     {"note.quantizeWindow", Key::Q, kShift, "notes"},
@@ -274,6 +275,10 @@ void installKeys(AppCore& app) {
       ap->showArrangement(true);
       A->setMode(A->mode() == M::Clips ? M::Arrangement : M::Clips);
     }, [A] { return A->mode() == M::Clips; });
+  C("view.live", "Live view on / off", "View", "page pads loop", [ap, A] {
+      ap->showArrangement(true);
+      A->setMode(A->mode() == M::Live ? M::Arrangement : M::Live);
+    }, [A] { return A->mode() == M::Live; });
   C("view.map", "Map on / off", "View", "bottom panel stereo spectrum wave levels overview", [A] { A->toggleMap(); },
     [A] { return A->mapPanel() && !A->mapPanel()->hidden(); });
   C("view.nextArea", "Next area: tracks, note editor, Mixer, devices, transport", "View", "jump focus keyboard", [ap] { ap->ui().nextArea(false); });

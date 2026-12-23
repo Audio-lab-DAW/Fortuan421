@@ -101,12 +101,13 @@ sk_sp<SkShader> grainTile() {
   }();
   return img ? img->makeRawShader(SkTileMode::kRepeat, SkTileMode::kRepeat, SkSamplingOptions(SkFilterMode::kNearest)) : nullptr;
 }
-// The shadow under a floating device (Ilja, 23 Dec 2026: "a faint black glow and a little bit of a shadow", so that the
-// devices stand out from what is behind them): an even dark glow close around the card and a wider, softer shadow that falls
-// a little downwards. Both are blurred once, into one small picture with nine parts; a card of any size only stretches its
-// middle, and what lies under the card itself is left out. So it costs one picture per card, and only when the place around
-// a card is painted anyway.
-constexpr float kShade = 26;  // how far it reaches
+// The shadow under a floating device (Ilja, 23 Dec 2026: the devices must stand out from what is behind them; the dark glow
+// faint, soft and wide; the shadow close, rather sharp, and at an angle, as if the light came from the top left). Three
+// layers: a fine dark line where the card nearly touches what is under it, the shadow itself, close, to the right and
+// downwards, and a wide, faint dimming all around. They are blurred once, into one small picture with nine parts; a card of
+// any size only stretches its middle, and what lies under the card itself is left out. So it costs one picture per card,
+// and only when the place around a card is painted anyway.
+constexpr float kShade = 32;  // how far it reaches
 constexpr int kShadeSide = 2 * ((int)kShade + 24) + 1;
 sk_sp<SkImage> shadeOf(bool light) {
   static sk_sp<SkImage> kept[2];
@@ -117,15 +118,15 @@ sk_sp<SkImage> shadeOf(bool light) {
   bm.eraseColor(SK_ColorTRANSPARENT);
   SkCanvas c(bm);
   const SkRRect card = SkRRect::MakeRectXY(SkRect::MakeWH(kShadeSide, kShadeSide).makeInset(kShade, kShade), 10, 10);
-  auto soft = [&](float sigma, float down, float alpha, float wider) {
+  auto soft = [&](float sigma, float off, float alpha) {
     SkPaint p = fillOf(SkColorSetARGB((int)std::lround(255 * alpha), 0, 0, 0));
     p.setMaskFilter(SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, sigma));
-    SkRRect r = card.makeOffset(0, down);
-    r.outset(wider, wider);
-    c.drawRRect(r, p);
+    c.drawRRect(card.makeOffset(off, off), p);
   };
-  soft(3.5f, 0, light ? 0.2f : 0.55f, 3);  // the glow
-  soft(7, 4, light ? 0.2f : 0.45f, 1);     // the shadow
+  const float k = light ? 0.45f : 1;
+  soft(10, 2, 0.15f * k);      // the dimming around it
+  soft(1.8f, 3.5f, 0.42f * k);  // the shadow
+  soft(0.7f, 0.7f, 0.3f * k);  // where it nearly touches
   bm.setImmutable();
   return img = bm.asImage();
 }

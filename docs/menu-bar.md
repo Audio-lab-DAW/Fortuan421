@@ -309,6 +309,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Arrangement (Ctrl+3) `view.arrangement`
 - Clips View (Tab) `view.clips`
+- Live View (Shift+Tab) `view.live`
 - Mixer (Shift+M / X) `view.mixer`
 - Devices (Shift+D) `view.devices`
 - Note Editor (P) `view.noteEditor`

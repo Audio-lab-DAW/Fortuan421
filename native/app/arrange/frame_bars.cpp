@@ -72,7 +72,7 @@ const Icon kRec{16, {{"M12.6 8a4.6 4.6 0 1 1-9.2 0a4.6 4.6 0 1 1 9.2 0z", 1.8f}}
 const Icon kKeys{20, {{"M3.3 4h13.4a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1-1.8 1.8H3.3a1.8 1.8 0 0 1-1.8-1.8V5.8A1.8 1.8 0 0 1 3.3 4z", 1.5f},
                       {"M4 6.6h1.8v1.6H4zM6.9 6.6h1.8v1.6H6.9zM9.8 6.6h1.8v1.6H9.8zM12.7 6.6h1.8v1.6h-1.8zM5.4 9.2h1.8v1.6H5.4zM8.3 9.2h1.8v1.6H8.3zM11.2 9.2h1.8v1.6h-1.8zM14.1 9.2h1.8v1.6h-1.8zM6.2 11.9h7.6v1.6H6.2z", 0}}};
 const Icon kMetro{16, {{"M6 2.5h4l2.6 11H3.4z", 1.5f}, {"M8 10.5 12 3.5", 1.5f}}};
-const Icon kFollow{16, {{"M2.5 8h9M8.5 4.5 12 8l-3.5 3.5M13.5 3v10", 1.6f}}};
+const Icon kFollow{16, {{"M2.4 2.6h5L4.9 5.8zM4.9 5.8v7.8M8.4 9h5.2M11.2 6.6l2.4 2.4-2.4 2.4", 1.6f}}};  // the playhead and where the view goes
 const Icon kSpectrum{20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.7f}}};
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
 const Icon kDock{16, {{"M2.5 3.5h11v9h-11zM6 3.5v9", 1.4f}}};
@@ -985,7 +985,7 @@ class FloatTools : public View {
   void covers(std::vector<SkRRect>& out) const override {
     const size_t n = out.size();
     for (auto& k : children()) if (!k->hidden()) k->covers(out);
-    const SkRect in = winRect();
+    const SkRect in = winArea();
     for (size_t i = n; i < out.size();) {  // only what is not behind the ruler
       SkRect q = out[i].rect();
       if (in.contains(q)) { ++i; continue; }
@@ -994,26 +994,19 @@ class FloatTools : public View {
     }
   }
 };
-class FloatSpace : public View {  // the free room between them
- public:
-  bool hitSelf(SkPoint) const override { return false; }
-  void covers(std::vector<SkRRect>&) const override {}
-};
 }  // namespace
 
-// Over the arrangement (Ilja, 23 Dec 2026). On top of the first track, scrolling with it and going behind the ruler: Controls and
-// the archive. Always in reach at the right end, under the ruler, while the tracks scroll beneath them: Grid, Overlap and the
-// two tools. On the ruler, which makes room for them (ArrRuler::rooms): Arrange / Clips / Live at the far left, Follow at the
-// right end.
+// Over the arrangement (Ilja, 23 Dec 2026). On top of the first track, scrolling with it and going behind the ruler: Arrange /
+// Clips / Live, under them Controls and the archive. Always in reach at the right end, under the ruler, while the tracks scroll
+// beneath them: Grid, Overlap, the two tools and Follow. The view switch is a layer of its own over all three views, so it stands
+// in the same place in each: Clips and Live leave that place free.
 void ArrangeScreen::buildFloats() {
   fHeadTools = fHeaders->parent()->add<FloatTools>();
   fHeadTools->gap(4).padding(4, 0);
   fTools = fTimeline->parent()->add<FloatTools>();
   fTools->justify(2).gap(5).padding(6, 8);
-  fRulerTools = fLeftV->parent()->add<FloatTools>();
-  fRulerTools->height(ArrRuler::kH - 1).padding(0, kModesX);
-  YGNodeStyleSetPosition(fRulerTools->node(), YGEdgeBottom, YGUndefined);
-  YGNodeStyleSetFlexWrap(fRulerTools->node(), YGWrapNoWrap);
+  fModeTools = fLeftV->parent()->parent()->add<FloatTools>();
+  fModeTools->padding(kModesY, kModesX);
   auto group = [](View* in, float w) {
     auto* g = in->add<WebGroup>(true);
     g->width(w);
@@ -1037,8 +1030,7 @@ void ArrangeScreen::buildFloats() {
     utf8::draw(c, n, b.right() - 7 - w / 2, b.top() + 8, f, fillP(pageC(SK_ColorWHITE)));
   };
   // which view fills the window: exactly one of the three is on, in solid blue. A second click on Clips or Live goes back
-  WebGroup* gv = group(fRulerTools, kModesW);
-  fModes = gv;
+  WebGroup* gv = group(fModeTools, kModesW);
   const char* mn[3] = {"Arrange", "Clips", "Live"};
   const float mw[3] = {60, 44, 42};
   for (int i = 0; i < 3; ++i) {
@@ -1056,18 +1048,6 @@ void ArrangeScreen::buildFloats() {
   fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across. Click again: back to the arrangement";
   fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars. Click again: back to the arrangement";
-  View* sp = fRulerTools->add<FloatSpace>();
-  sp->grow();
-  WebGroup* gf = group(fRulerTools, 32);
-  auto* fol = gf->add<WebButton>("", &kFollow, [this] { setFollow(!follow); });
-  fFollowBtn = fol;
-  fol->first = true;
-  fol->grow();
-  fol->ink = 0xffc9ccd4;
-  fol->onInk = 0xff6aa8ff;
-  fol->onFn = [this] { return follow; };
-  fol->tip = "Follow: the view follows the playhead. Right-click: how it follows";
-  fol->onRightClick = [this, fol] { SkRect r = fol->winRect(); followMenu({r.left(), r.bottom() + 2}); };
   // Grid (the one snap setting)
   WebGroup* gg = group(fTools, 81);
   fSnapBtn = gg->add<WebButton>("Grid", &kMagnet);
@@ -1117,6 +1097,17 @@ void ArrangeScreen::buildFloats() {
   fToolBtn->tip = "Left-click tool: Pointer. Scissors is also on C";
   fToolR = pick(true);
   fToolR->tip = "Right-click tool: Menu";
+  // Follow, last: the view goes with the playhead. While it waits, because you moved the view, a click brings the view back
+  WebGroup* gf = group(fTools, 32);
+  auto* fol = gf->add<WebButton>("", &kFollow, [this] { if (followRests()) jumpToPlayhead(); else setFollow(!follow); });
+  fFollowBtn = fol;
+  fol->first = true;
+  fol->grow();
+  fol->ink = 0xffc9ccd4;
+  fol->onInk = 0xff6aa8ff;
+  fol->onFn = [this] { return follow && !followRests(); };
+  fol->tip = "Follow: the view goes with the playhead. Move the view while the song plays and it waits; a click brings it back. Right-click: how it follows";
+  fol->onRightClick = [this, fol] { SkRect r = fol->winRect(); followMenu({r.left(), r.bottom() + 2}); };
   barControl("top.archive", "Archive button", arch, 40, false, arch, true);
   barControl("view.arrange", "Arrange button", fModeBtn[0], 60, false, fModeBtn[0], true);
   barControl("view.clips", "Clips button", fModeBtn[1], 44, false, fModeBtn[1], true);
@@ -1164,7 +1155,7 @@ void ArrangeScreen::buildBottom() {
   logo->onRightClick = [this, logo] { logoMenu(logo); };
   auto* ai = plain("", nullptr, 34, [this] { if (runCmd) runCmd("help.assistant"); });
   // twice the size of the other icons, so it fills the button (Ilja, 22 Dec); its drawing sits a little low in its box
-  ai->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawIcon(c, kAxolotl, SkRect::MakeXYWH(b.centerX() - 13, b.centerY() - 13.5f, 26, 26), calmC(pageC(0xff7c8190))); };
+  ai->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawIcon(c, kAxolotl, SkRect::MakeXYWH(b.centerX() - 9.5f, b.centerY() - 10, 19, 19), calmC(pageC(0xff7c8190))); };
   ai->tip = "Axolotl, the assistant";
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);
@@ -1520,11 +1511,11 @@ void ArrangeScreen::placeFloats() {
 }
 
 void ArrangeScreen::setFoot(float h) {
-  for (View* v : {(View*)this, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, (View*)fHeaders, (View*)fHeaders->parent(), (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv}) v->setUnder(h);
+  for (View* v : {(View*)this, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, (View*)fHeaders, (View*)fHeaders->parent(), (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fHeadTools, fTools, fModeTools}) v->setUnder(h);
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, fTimeline->parent()}) v->setUnder(h, l, r);
-  for (View* v : {(View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow}) v->setUnder(0, l, r);
+  for (View* v : {(View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
 }
 
 void ArrangeScreen::toggleMap() {
@@ -1547,8 +1538,16 @@ void ArrangeScreen::setHeadersRight(bool on) {
   YGNodeStyleSetFlexDirection(body->node(), on ? YGFlexDirectionRow : YGFlexDirectionRowReverse);
   YGNodeStyleSetPadding(fLeftV->node(), YGEdgeLeft, on ? 0 : kHeadEdge);
   YGNodeStyleSetPadding(fLeftV->node(), YGEdgeRight, on ? kHeadEdge : 0);
+  fLive->makeRoom(on);
   body->relayout();
   body->invalidate();
+}
+
+void ArrangeScreen::placeModes() {
+  const float top = ArrRuler::kH + rowsAbove();
+  YGNodeStyleSetPosition(fModeTools->node(), YGEdgeTop, top);
+  fClipsV->barHeight(top);
+  YGNodeStyleSetPadding(fHeadTools->node(), YGEdgeTop, 4 + band() - kBand);
 }
 
 void ArrangeScreen::frameStateChanged() {

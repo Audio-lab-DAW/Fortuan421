@@ -386,6 +386,7 @@ const BarLine kBar[] = {
     menu("View"),
     fixed("Arrangement", Command::ShowArrangement, Key::Num3),
     item("Clips View", "view.clips"),
+    item("Live View", "view.live"),
     item("Mixer", "view.mixer"),
     item("Devices", "view.devices"),
     item("Note Editor", "view.noteEditor"),
