@@ -340,7 +340,6 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // task WLP: the web app's transport bar and Map go under the devices dock (the screen made them)
   if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); fArrBottom->fit(2); }
   // the devices and the transport bar float over the arrangement, which goes on behind them
-  YGNodeStyleSetMargin(fDevices->node(), YGEdgeHorizontal, 10);
   fArr->foot()->floats(fDevices, [this](auto& panels, auto& extras) { fDevices->floatPanels(panels, extras); });
   fUi.onLaidOut = [this] { fArr->placeFloats(); };
   fArr->onSamples = [this] {

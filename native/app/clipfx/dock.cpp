@@ -303,7 +303,7 @@ class Builder {
   }
 
  private:
-  void arrow() { D.fRow->add<dev::ChainArrow>()->width(18).height(kCardH).shrink(0); }
+  void arrow() { D.fRow->add<dev::ChainGap>(kCardH); }
   Card* card(const std::string& title, Label** state = nullptr, View** head = nullptr) {
     Card* c = D.fRow->add<Card>(title);
     View* h = c->add<View>();
@@ -1298,7 +1298,7 @@ class Builder {
 ClipDock::ClipDock(std::shared_ptr<ClipFx> fx, ClipDockHooks h) : fFx(std::move(fx)), fH(std::move(h)) {
   clips = true;
   fRow = add<Box>();
-  fRow->row().alignItems(0).padding(6, 0).shrink(0).alignSelf(0);
+  fRow->row().alignItems(0).padding(6, dev::DeviceChain::kSide).shrink(0).alignSelf(0);
   fFx->onChanged = [this] { changed(); };
   fFxHost.remove = [this](const std::string& id) {
     auto c = fJob.fx;

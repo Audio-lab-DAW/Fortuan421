@@ -2339,48 +2339,83 @@ class PluginCard : public View {
 };
 }  // namespace
 
-// task WLP: the grey arrow between the devices (the signal goes left to right)
-void ChainArrow::paint(SkCanvas* c, const Ctx& x) {
-  SkRect b = bounds();
-  float cy = b.centerY(), l = b.left() + 2, r = b.right() - 2;
-  SkPaint p = line(withAlpha(x.th.ink, 0.38f), 1.5f);
-  c->drawLine(l, cy, r, cy, p);
-  SkPathBuilder a;
-  a.moveTo(r - 4, cy - 3.5f).lineTo(r, cy).lineTo(r - 4, cy + 3.5f);
-  c->drawPath(a.detach(), p);
+ChainPlus::ChainPlus(DeviceHost* host, bool note, std::string before) : fHost(host) {
+  width(ChainGap::kGap).height(kPanelH).shrink(0);
+  setUnder(0, 5, 5);  // the pointer finds it a little beyond the gap, beside the "+" (hitSelf); a control there comes first
+  fMove.jump(0);
+  set(note, std::move(before));
 }
 
-ChainPlus::ChainPlus(DeviceHost* host, bool note, std::string before, bool shown) : fHost(host) { set(note, std::move(before), shown); }
-void ChainPlus::set(bool note, std::string before, bool shown) {
+void ChainPlus::set(bool note, std::string before, bool on) {
   fNote = note;
   fBefore = std::move(before);
-  fShown = shown;
-  tip = note ? "Add a note effect here, before the instrument: repeats, strum, latch, quantize and more" : "Add an effect at this place in the chain";
+  fOn = on;
+  tip = !on ? "" : note ? "Add a note effect here, before the instrument: repeats, strum, latch, quantize and more" : "Add an effect at this place in the chain";
+  if (!on && fOpen) slide(false);
   invalidate();
 }
-void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
-  ChainArrow::paint(c, x);
-  if (!fShown && !hovered() && !fDown) return;
+
+bool ChainPlus::hitSelf(SkPoint p) const {
   const SkRect b = bounds();
-  const float cx = b.centerX(), cy = b.centerY(), r = std::min(fShown ? 10.f : 8.f, b.width() / 2 - 0.5f), k = fShown ? 4.5f : 3.5f;
-  const bool hot = hovered() || fDown;
+  return fOn && (b.contains(p.x(), p.y()) || std::fabs(p.y() - b.centerY()) < 13);
+}
+
+void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
+  if (!fOn) return;
+  const SkRect b = bounds();
+  const float open = fMove.at(now()), cx = b.centerX(), cy = b.centerY(), r = 9 + open, k = 4 + 0.5f * open;
   const SkColor tint = fNote ? pageC(0xffb583ff) : x.th.ink;  // the note effects' colour
+  c->save();
+  c->clipRect(b);  // what lies behind the devices
   SkPaint f;
   f.setAntiAlias(true);
-  f.setColor(fDown ? pageC(0xff3a3d47) : hot ? pageC(0xff33363f) : pageC(0xff272930));
+  f.setColor(fDown ? pageC(0xff3a3d47) : fOpen ? pageC(0xff33363f) : pageC(0xff272930));
   c->drawCircle(cx, cy, r, f);
-  c->drawCircle(cx, cy, r, line(withAlpha(tint, hot ? 0.9f : 0.45f), 1));
-  SkPaint p = line(hot ? tint : withAlpha(tint, 0.8f), 1.5f);
+  c->drawCircle(cx, cy, r, line(withAlpha(tint, 0.45f + 0.45f * open), 1));
+  const SkPaint p = line(withAlpha(tint, 0.8f + 0.2f * open), 1.5f);
   c->drawLine(cx - k, cy, cx + k, cy, p);
   c->drawLine(cx, cy - k, cx, cy + k, p);
+  c->restore();
 }
+
+void ChainPlus::hoverChanged() {
+  if (!fOn && !fOpen) return;
+  fDue = now() + (hovered() ? 0.09 : 0.15);
+  wakeAt(fDue);
+}
+
+void ChainPlus::wake(double t) {
+  if (t + 1e-4 < fDue || fDown) return;
+  if ((hovered() && fOn) != fOpen) slide(!fOpen);
+}
+
+void ChainPlus::slide(bool open) {
+  fOpen = open;
+  fMove.start(fMove.at(now()), open ? 1 : 0, now(), 0.16);
+  animate();
+}
+
+bool ChainPlus::tick(double t) {
+  width(ChainGap::kGap + (kOpen - ChainGap::kGap) * fMove.at(t));
+  relayout();
+  invalidate();
+  return fMove.running(t);
+}
+
+void ChainPlus::stilled() {  // hidden half open: closed when it shows again
+  fOpen = fDown = false;
+  fMove.jump(0);
+  width(ChainGap::kGap);
+}
+
 bool ChainPlus::pointer(const PointerEvent& e, SkPoint p) {
-  if (e.button != 0) return false;
+  if (e.button != 0 || !fOn) return false;
   if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
   if (e.kind == PointerEvent::Up && fDown) {
     fDown = false;
     invalidate();
-    if (bounds().contains(p.x(), p.y()) && fHost && fHost->insertAt) fHost->insertAt(fNote, fBefore);
+    if (hovered() != fOpen) hoverChanged();
+    if (area().contains(p.x(), p.y()) && fHost && fHost->insertAt) fHost->insertAt(fNote, fBefore);
     return true;
   }
   return fDown;
@@ -2522,12 +2557,15 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   s->onPlaced = [this] { keepInRange(); };
   fScroll = s;
   View* all = s->add<Box>();
-  all->row().alignItems(0).gap(4).padding(0, 0);
+  all->row().alignItems(0).padding(0, kSide);
   YGNodeStyleSetPositionType(all->node(), YGPositionTypeAbsolute);
+  fLead = all->add<Box>();
+  fLead->row().alignItems(0);
   fFront = all->add<Box>();
+  YGNodeStyleSetMargin(fFront->node(), YGEdgeRight, ChainGap::kGap);
   fFront->setHidden(true);
   fRow = all->add<Box>();
-  fRow->row().alignItems(0).gap(4);
+  fRow->row().alignItems(0);
 }
 
 void DeviceChain::showPanel(const std::string& id) {
@@ -2611,8 +2649,8 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
     if (!fRow->children().empty()) {  // between two devices: a place to add one (a drum kit's own kick stays with its kit)
       const DeviceDef* d = defOf(s);
       const bool pad = s.inst && s.pad >= 0, note = s.inst || (d && d->midi);
-      if (pad) fRow->add<ChainArrow>()->width(14).height(kPanelH);
-      else fRow->add<ChainPlus>(fHost, note, s.inst ? "" : s.id, false)->width(18).height(kPanelH);
+      if (pad) fRow->add<ChainGap>(kPanelH);
+      else fRow->add<ChainPlus>(fHost, note, s.inst ? "" : s.id);
     }
     const std::string plug = s.type == "vst3" && s.s.count("key") ? s.s.at("key") : "";
     if (!plug.empty() && !plugFace(plug) && plugWanted) plugWanted(plug);
@@ -2638,7 +2676,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
     fPanels.push_back(fRow->add<DevicePanel>(*d, s, fHost));
     fSpots.push_back({s.id, s.inst, fPanels.back()});
   }
-  if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
+  if (!fRow->children().empty()) fRow->add<ChainGap>(kPanelH);
   uint32_t h = 2166136261u;  // the track's own drawing: the same one every time this track is shown
   for (unsigned char ch : track) h = (h ^ ch) * 16777619u;
   fRow->add<AddSlot>([this] { if (fHost && fHost->browse) fHost->browse(false); })->setSketch((int)(h % kAddSketches));
