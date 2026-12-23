@@ -2940,7 +2940,7 @@ int main(int argc, char** argv) {
     ui::WinTab::alwaysOut = true;  // its pills are out: the line stops at them
     if (M->hidden()) A->toggleMixer();
     settle(0.6);
-    M->moveTo(A->timeline()->winRect().left() + 60, 100);
+    M->moveTo(A->timeline()->winRect().left() + 330, 100);  // right of the buttons that float there
     app.pointer({PointerEvent::Move, 5, 5});  // any move brings the pills out
     settle(0.5);
     const SkRect m = M->winRect();
