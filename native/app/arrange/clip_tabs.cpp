@@ -94,12 +94,12 @@ bool ArrTimeline::tabAt(int ti, SkPoint p, ArrHit* h) const {
       const SkRect& r = right ? e.r : e.l;
       const float d = right ? p.x() - r.right() : r.left() - p.x();  // how far outside the clip
       if (d < -std::min(kInside, r.width() / 4) || d > e.out + kReach || p.y() < r.top() - 3 || p.y() > r.top() + tabHeight(r) + 2) continue;
-      float far = std::fabs(d - e.out / 2);
+      float dist = std::fabs(d - e.out / 2);
       // the tab that has the pointer keeps it a little longer, so two clips that touch do not flip back and forth
-      if (k.id == fHover.clipId && fHover.zone == (right ? ArrHit::Repeat : ArrHit::RepeatL)) far -= 2.5f;
-      if (seld < bestSel || (seld == bestSel && far >= best)) continue;
+      if (k.id == fHover.clipId && fHover.zone == (right ? ArrHit::Repeat : ArrHit::RepeatL)) dist -= 2.5f;
+      if (seld < bestSel || (seld == bestSel && dist >= best)) continue;
       bestSel = seld;
-      best = far;
+      best = dist;
       h->clip = (int)j;
       h->clipId = k.id;
       h->zone = right ? ArrHit::Repeat : ArrHit::RepeatL;

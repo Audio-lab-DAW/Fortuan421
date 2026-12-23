@@ -2068,7 +2068,7 @@ int main(int argc, char** argv) {
       auto lane = [&](std::vector<song::Pt> p) { S->setPoints(pad, "p:" + pv, "", std::move(p), false, "test"); A->autoChanged(); frame(); };
       auto pt = [](double b, double v) { song::Pt p; p.b = b; p.v = v; return p; };
       auto at = [&](double b) { return song::ptsAt(S->pauto.at(pv), b, 0); };
-      auto near = [](double a, double b, double t = 0.015) { return std::fabs(a - b) < t; };
+      auto close = [](double a, double b, double t = 0.015) { return std::fabs(a - b) < t; };
       auto num = [](double v) { char t[24]; std::snprintf(t, sizeof t, "%.3f", v); return std::string(t); };
       auto steps = [&] { return S->history().undoSteps().size(); };
       auto open = [&] { A->openAutoEditor(pad, li, ""); frame(); return A->autoEd; };
@@ -2079,64 +2079,64 @@ int main(int argc, char** argv) {
       A->locate(8);
       const size_t s0 = steps();
       ui::AutoEditor* E = open();
-      check(E && E->range() == R::Lane && near(E->r0, 0) && near(E->r1, 64), "nothing selected: it starts with the whole lane");
+      check(E && E->range() == R::Lane && close(E->r0, 0) && close(E->r1, 64), "nothing selected: it starts with the whole lane");
       const bool bars = E->setRange(R::Bars);
-      check(bars && near(E->r0, 8) && near(E->r1, 24), "From playhead: four bars from the playhead (" + num(E->r0) + " to " + num(E->r1) + ")");
+      check(bars && close(E->r0, 8) && close(E->r1, 24), "From playhead: four bars from the playhead (" + num(E->r0) + " to " + num(E->r1) + ")");
       E->setBars(2);
-      check(near(E->r1, 16), "two bars");
+      check(close(E->r1, 16), "two bars");
       A->locate(12);
-      check(near(E->r0, 12) && near(E->r1, 20), "it goes along with the playhead");
+      check(close(E->r0, 12) && close(E->r1, 20), "it goes along with the playhead");
       check(steps() == s0, "choosing a range writes nothing");
       E->setRange(R::Loop);
       E->offset = 0.3;
       E->apply();
-      check(near(at(24), 0.8) && near(at(8), 0.4) && near(at(15.9), 0.4) && near(at(33), 0.6) && near(at(60), 0.6), "Offset moves the loop only (" + num(at(24)) + ", " + num(at(15.9)) + ", " + num(at(33)) + ")");
+      check(close(at(24), 0.8) && close(at(8), 0.4) && close(at(15.9), 0.4) && close(at(33), 0.6) && close(at(60), 0.6), "Offset moves the loop only (" + num(at(24)) + ", " + num(at(15.9)) + ", " + num(at(33)) + ")");
       E->setRange(R::Lane);
       E->apply();
-      check(near(at(8), 0.7) && near(at(48), 0.9), "the same controls on the whole lane");
+      check(close(at(8), 0.7) && close(at(48), 0.9), "the same controls on the whole lane");
       E->setRange(R::Loop);
       E->apply();
-      check(near(at(8), 0.4) && near(at(24), 0.8) && near(at(48), 0.6), "back to the loop: outside it the lane is as it was");
-      check(A->undo() && near(at(8), 0.7) && near(E->offset, 0.3) && E->range() == R::Lane, "undo steps back inside the editor, controls too");
+      check(close(at(8), 0.4) && close(at(24), 0.8) && close(at(48), 0.6), "back to the loop: outside it the lane is as it was");
+      check(A->undo() && close(at(8), 0.7) && close(E->offset, 0.3) && E->range() == R::Lane, "undo steps back inside the editor, controls too");
       E->reset();
       frame();
-      check(E->idle() && near(at(24), 0.5) && S->pauto.at(pv).size() == 4, "Reset: the lane as it was, controls at rest");
+      check(E->idle() && close(at(24), 0.5) && S->pauto.at(pv).size() == 4, "Reset: the lane as it was, controls at rest");
       E->setRange(R::Lane);
       E->ramp = 0.3;
       E->apply();
-      check(near(at(0), 0.1) && near(at(64), 0.9), "Ramp tilts it (" + num(at(0)) + ", " + num(at(64)) + ")");
+      check(close(at(0), 0.1) && close(at(64), 0.9), "Ramp tilts it (" + num(at(0)) + ", " + num(at(64)) + ")");
       E->reset();
       E->bend = 0.5;
       E->apply();
-      check(near(at(32), 0.8, 0.02) && near(at(0), 0.4) && near(at(64), 0.6), "Bend: half way up in the middle, the ends stay (" + num(at(32)) + ")");
+      check(close(at(32), 0.8, 0.02) && close(at(0), 0.4) && close(at(64), 0.6), "Bend: half way up in the middle, the ends stay (" + num(at(32)) + ")");
       shot("auto-editor-bend");
       E->narrow = 0.8;
       E->apply();
-      check(near(at(32), 0.8, 0.03) && near(at(12), 0.4) && near(at(52), 0.6), "Focus makes it narrow (" + num(at(32)) + ", " + num(at(12)) + ")");
+      check(close(at(32), 0.8, 0.03) && close(at(12), 0.4) && close(at(52), 0.6), "Focus makes it narrow (" + num(at(32)) + ", " + num(at(12)) + ")");
       E->bendAt = -1;
       E->apply();
-      check(at(6.4) > 0.6 && near(at(32), 0.6), "left in the box: the bend sits on the left (" + num(at(6.4)) + ")");
+      check(at(6.4) > 0.6 && close(at(32), 0.6), "left in the box: the bend sits on the left (" + num(at(6.4)) + ")");
       E->finish(false);
       frame();
-      check(S->pauto.at(pv).size() == 4 && near(at(6.4), 0.4) && steps() == s0, "Cancel leaves no undo step");
+      check(S->pauto.at(pv).size() == 4 && close(at(6.4), 0.4) && steps() == s0, "Cancel leaves no undo step");
       // phase and dot shift on a triangle
       lane({pt(0, 0), pt(8, 1), pt(16, 0)});
       E = open();
       E->phase = 180;  // half a bar = 2 beats later
       E->apply();
-      check(near(at(10), 1) && near(at(2), 0) && near(at(0), 0.25), "Phase slides the dots along and wraps round (" + num(at(10)) + ", " + num(at(0)) + ")");
+      check(close(at(10), 1) && close(at(2), 0) && close(at(0), 0.25), "Phase slides the dots along and wraps round (" + num(at(10)) + ", " + num(at(0)) + ")");
       E->reset();
       E->shift = 0.7;
       E->apply();
-      check(S->pauto.at(pv).size() == 3 && near(S->pauto.at(pv)[1].b, 16 * std::sqrt(0.5), 0.01) && near(S->pauto.at(pv)[0].b, 0) && near(S->pauto.at(pv)[2].b, 16), "Shift dots: to the right, the ends stay (" + num(S->pauto.at(pv)[1].b) + ")");
+      check(S->pauto.at(pv).size() == 3 && close(S->pauto.at(pv)[1].b, 16 * std::sqrt(0.5), 0.01) && close(S->pauto.at(pv)[0].b, 0) && close(S->pauto.at(pv)[2].b, 16), "Shift dots: to the right, the ends stay (" + num(S->pauto.at(pv)[1].b) + ")");
       E->shift = -0.7;
       E->apply();
-      check(near(S->pauto.at(pv)[1].b, 4, 0.01), "and to the left (" + num(S->pauto.at(pv)[1].b) + ")");
+      check(close(S->pauto.at(pv)[1].b, 4, 0.01), "and to the left (" + num(S->pauto.at(pv)[1].b) + ")");
       E->finish(true);
       frame();
-      check(near(S->pauto.at(pv)[1].b, 4, 0.01) && S->undoLabel() == "Automation editor", "Apply keeps it");
+      check(close(S->pauto.at(pv)[1].b, 4, 0.01) && S->undoLabel() == "Automation editor", "Apply keeps it");
       A->undo();
-      check(near(S->pauto.at(pv)[1].b, 8, 0.01), "all of it is one undo step");
+      check(close(S->pauto.at(pv)[1].b, 8, 0.01), "all of it is one undo step");
       {  // every shape stays in the range and between Low and High; Length, Cycles per bar and Hz, Speed ramp; saved shapes
         const std::vector<song::Pt> was = S->pauto.at(pv);
         E = open();
@@ -2147,7 +2147,7 @@ int main(int argc, char** argv) {
             ui::AutoControls c;
             c.gen = sh.id; c.lo = 0.2; c.hi = 0.7; c.speed = sp; c.curve = cv;
             const std::vector<song::Pt> p = ui::autoGenerate(c, 4, 20, n);
-            ok = ok && p.size() >= 2 && near(p.front().b, 4) && near(p.back().b, 20);
+            ok = ok && p.size() >= 2 && close(p.front().b, 4) && close(p.back().b, 20);
             for (size_t i = 0; i < p.size(); ++i) ok = ok && p[i].v > 0.199 && p[i].v < 0.701 && (!i || p[i].b >= p[i - 1].b - 1e-9);
             for (int i = 0; i <= 200; ++i) { const double v = song::ptsAt(p, 4 + 16 * i / 200.0, -1); ok = ok && v > 0.19 && v < 0.71; }
           }
@@ -2155,17 +2155,17 @@ int main(int argc, char** argv) {
         }
         E->cycles = 4;
         E->pickShape("pump");
-        check(near(at(0), 0.05) && near(at(1.8), 0.95) && near(at(4.01), 0.05, 0.03), "Pump: down on each beat of the cycle, then up (" + num(at(0)) + ", " + num(at(1.8)) + ")");
+        check(close(at(0), 0.05) && close(at(1.8), 0.95) && close(at(4.01), 0.05, 0.03), "Pump: down on each beat of the cycle, then up (" + num(at(0)) + ", " + num(at(1.8)) + ")");
         E->pickShape("square");
         E->setUnit(ui::AutoControls::PerBar);
-        check(near(E->cycles, 1) && near(at(1), 1) && near(at(3), 0) && near(at(5), 1), "Per bar: the same shape, said another way (" + num(E->cycles) + ")");
+        check(close(E->cycles, 1) && close(at(1), 1) && close(at(3), 0) && close(at(5), 1), "Per bar: the same shape, said another way (" + num(E->cycles) + ")");
         E->cycles = 2;
         E->apply();
-        check(near(at(0.5), 1) && near(at(1.5), 0) && near(at(2.5), 1), "2 per bar");
+        check(close(at(0.5), 1) && close(at(1.5), 0) && close(at(2.5), 1), "2 per bar");
         E->setUnit(ui::AutoControls::Hz);
-        check(near(E->cycles, 8 / S->tempo.span(0, 16), 0.02), "Hz follows the tempo (" + num(E->cycles) + ")");
+        check(close(E->cycles, 8 / S->tempo.span(0, 16), 0.02), "Hz follows the tempo (" + num(E->cycles) + ")");
         E->setUnit(ui::AutoControls::InRange);
-        check(near(E->cycles, 8), "and back to 8 in the range");
+        check(close(E->cycles, 8), "and back to 8 in the range");
         E->speed = 0.8;
         E->pickShape("sine");
         {
@@ -2180,7 +2180,7 @@ int main(int argc, char** argv) {
         const double r1 = at(0.1), r2 = at(2.1);
         ++E->seed;
         E->apply();
-        check(!near(r1, at(0.1), 1e-6) || !near(r2, at(2.1), 1e-6), "New random: another pattern");
+        check(!close(r1, at(0.1), 1e-6) || !close(r2, at(2.1), 1e-6), "New random: another pattern");
         // save the range, take it away, load it into another range
         std::string kept;
         const auto p0 = A->pref;
@@ -2204,7 +2204,7 @@ int main(int argc, char** argv) {
         check(sw && sw->shown() == 1 + ui::autoShapes().size() - 1, "Load shows the saved, the standard and the extra ones");
         shot("auto-editor-shapes");
         if (rd.size() == 1) E->pickShape("mine", rd[0].pts);
-        check(near(at(2), mid) && near(at(1), mid / 2), "a saved shape fills the new range (" + num(at(2)) + " = " + num(mid) + ")");
+        check(close(at(2), mid) && close(at(1), mid / 2), "a saved shape fills the new range (" + num(at(2)) + " = " + num(mid) + ")");
         if (sw) { sw->field->setValue("pluck"); sw->field->onChange("pluck"); check(sw->shown() == 1, "search finds one"); }
         for (int i = 0; i < 13 && sw; ++i) sw->save();
         check(ui::readShapes(kept).size() == 12, "twelve are kept");
@@ -2215,7 +2215,7 @@ int main(int argc, char** argv) {
         E->finish(false);
         frame();
         bool back = S->pauto.at(pv).size() == was.size();
-        for (size_t i = 0; back && i < was.size(); ++i) back = near(S->pauto.at(pv)[i].v, was[i].v, 1e-9);
+        for (size_t i = 0; back && i < was.size(); ++i) back = close(S->pauto.at(pv)[i].v, was[i].v, 1e-9);
         check(back && !A->autoEd, "Cancel closes both windows, the lane is as it was");
       }
       // the bend box and a slider by hand, the window floating over a usable arrangement
@@ -2261,30 +2261,30 @@ int main(int argc, char** argv) {
         A->openAutoEditor(pad, vl, ids[0]);
         frame();
         E = A->autoEd;
-        check(E && E->range() == R::Clip && near(E->r0, clip(0).start) && near(E->r1, clip(0).start + clip(0).len), "a clip's envelope: the range is the clip");
+        check(E && E->range() == R::Clip && close(E->r0, clip(0).start) && close(E->r1, clip(0).start + clip(0).len), "a clip's envelope: the range is the clip");
         E->offset = 0.2;
         E->apply();
-        check(near(ev(0, 2), 0.7) && near(ev(1, 2), 0.5), "it changes this clip only");
+        check(close(ev(0, 2), 0.7) && close(ev(1, 2), 0.5), "it changes this clip only");
         A->select({ids[1]}, false);
         frame();
-        check(A->autoEd == E && E->clipId() == ids[1] && near(E->r0, clip(1).start) && E->idle() && near(ev(0, 2), 0.5), "another clip is clicked: the window follows, the first one is as it was");
+        check(A->autoEd == E && E->clipId() == ids[1] && close(E->r0, clip(1).start) && E->idle() && close(ev(0, 2), 0.5), "another clip is clicked: the window follows, the first one is as it was");
         check(E->canGoBack(), "its changes are kept aside");
         shot("auto-editor-follow");
         E->goBack();
         frame();
-        check(E->clipId() == ids[0] && near(E->offset, 0.2) && near(ev(0, 2), 0.7), "Back to the clip brings them back");
+        check(E->clipId() == ids[0] && close(E->offset, 0.2) && close(ev(0, 2), 0.7), "Back to the clip brings them back");
         check(E->setRange(R::Lane), "Whole lane");
         E->apply();
         frame();
-        check(near(ev(0, 2), 0.7) && near(ev(1, 2), 0.7), "Whole lane: every clip (" + num(ev(1, 2)) + ")");
+        check(close(ev(0, 2), 0.7) && close(ev(1, 2), 0.7), "Whole lane: every clip (" + num(ev(1, 2)) + ")");
         E->setRange(R::Clip);
         E->apply();
-        check(near(ev(0, 2), 0.7) && near(ev(1, 2), 0.5), "back to the clip: the other one is as it was");
+        check(close(ev(0, 2), 0.7) && close(ev(1, 2), 0.5), "back to the clip: the other one is as it was");
         E->finish(true);
         frame();
         check(steps() == s2 + 1, "one undo step (" + std::to_string(steps() - s2) + ")");
         A->undo();
-        check(near(ev(0, 2), 0.5), "and it goes back");
+        check(close(ev(0, 2), 0.5), "and it goes back");
         // the song changes under the open window
         A->openAutoEditor(pad, vl, ids[0]);
         frame();
@@ -2305,7 +2305,7 @@ int main(int argc, char** argv) {
         E->playheadTo(was + 4, true);
         A->locate(was + 8);
         frame();
-        check(near(E->r0, was + 8) && steps() == s3, "the range follows, the song is not touched");
+        check(close(E->r0, was + 8) && steps() == s3, "the range follows, the song is not touched");
         E->finish(false);
       }
       A->select({}, false);
