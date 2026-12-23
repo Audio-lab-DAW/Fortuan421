@@ -51,6 +51,7 @@ std::vector<std::pair<std::string, std::string>> PianoRoll::hitTracks() const {
 void PianoRoll::prepareQuantize() {
   q.base = songOff();
   q.hits.clear();
+  q.bpm = fS->song() ? std::max(1.0, fS->song()->tempo.bpmAt(clipStart)) : 120;
   song::Song* S = fS->song();
   if (q.src != 2 || !S) return;
   int ti = S->trackIndex(q.tk);
@@ -135,8 +136,8 @@ void PianoRoll::setHost(bool clip) {
   else if (!behind.empty()) { behind.clear(); fS->timeline()->invalidate(); }
   waveTouch();
   YGNodeStyleSetPositionType(node(), inClip ? YGPositionTypeAbsolute : YGPositionTypeRelative);
-  if (fFxBar) fFxBar->setHidden(inClip);
-  if (fPicBar2) fPicBar2->setHidden(!inClip);
+  if (fFx[0].bar) fFx[0].bar->setHidden(inClip);
+  if (fFx[1].bar) fFx[1].bar->setHidden(!inClip);
   if (fDockEdge) fDockEdge->setHidden(inClip);
   if (fBar) fBar->setHidden(inClip);  // in clip the round bar under the clip takes the top bar's place
   if (fPicBar) fPicBar->setHidden(!inClip);
@@ -162,6 +163,12 @@ void PianoRoll::setHost(bool clip) {
 void PianoRoll::rowFollow() {
   const bool on = inClip && !clipId.empty() && !hidden();
   fS->picFollow(on ? track : -1, on ? clipId : std::string());
+}
+
+void PianoRoll::roomChanged(float w) {
+  if (!inClip || w == fRoomW || fS->picMoving()) return;  // the end of the opening zoom places it
+  fRoomW = w;
+  place();
 }
 
 void PianoRoll::place() {
@@ -194,6 +201,7 @@ void PianoRoll::place() {
   // the round bar, centred under the clip, kept inside the arrangement
   const float barW = fPicBarW = picBarWidth();
   auto barX = [&](float w) { return std::clamp((cL + KW + cR) / 2 - w / 2, std::min(tlL - KW, cL), std::max(tlL - KW, std::max(cR, tlR) - w)); };
+  foldFx(fFx[1], std::max(cR, tlR) - std::min(tlL - KW, cL));
   const float bx = barX(barW), barW2 = fxBarWidth(), bx2 = barX(barW2);
   // the overlay spans the canvas, the pill's row and the bar; it is transparent to the pointer elsewhere (hitSelf)
   const float L = std::min({cL, bx, bx2}), R = std::max({cR, bx + barW, bx2 + barW2}), T = std::max(0.f, cT - kPicTop), top = cT - T;
@@ -220,7 +228,7 @@ void PianoRoll::place() {
   setAbs(fSteps, cL - L, top, cW, H);
   { const float w = fClipPill->fullWidth(); setAbs(fClipPill, cR - L - w - 2, std::max(2.f, tlT - T + 1), w, WinTab::kH); }  // always in view: no room above the clip = on its name strip
   setAbs(fPicBar, bx - L, barT - T, -1, kPicBarH);
-  setAbs(fPicBar2, bx2 - L, barT - T + kPicBarH + 4, -1, kPicBarH);
+  setAbs(fFx[1].bar, bx2 - L, barT - T + kPicBarH + 4, -1, kPicBarH);
   relayout();
   // the notes line up with the arrangement: same points per beat, a song beat at the same x
   const ArrView& v = fS->view();
@@ -854,22 +862,10 @@ std::string PianoRoll::settingsJson() const {
   j.set("chordRow", fS->chordRowOn);
   j.set("chordRowOff", fS->chordRowOff);
   j.set("height", fCanvas ? (double)fCanvas->rowH : 12.0);
-  frame::Json qj = frame::Json::object();
-  qj.set("g", q.g);
-  qj.set("mod", std::string(1, q.mod));
-  qj.set("str", q.str);
-  qj.set("sw", q.sw);
-  qj.set("st", q.st);
-  qj.set("en", q.en);
-  qj.set("ln", q.ln);
-  qj.set("rg", q.rg);
-  qj.set("ob", q.ob);
-  qj.set("kf", q.kf);
-  qj.set("ch", q.ch);
-  qj.set("src", q.src);
-  qj.set("gv", q.gv);
-  qj.set("tk", q.tk);
-  j.set("q", qj);
+  j.set("q", frame::Json::parse(quantJson(q, {})));
+  frame::Json qs = frame::Json::object();
+  for (int i = 0; i < 4; ++i) if (!qSlots[i].empty()) qs.set(std::string(1, char('A' + i)), qSlots[i]);
+  j.set("quantSlots", qs);
   const pr::SingOpts& so = singOpts;
   frame::Json sj = frame::Json::object();
   sj.set("key", so.key);
@@ -897,6 +893,42 @@ std::string PianoRoll::settingsJson() const {
   }
   j.set("sing", sj);
   return j.dump();
+}
+
+// the Quantize panel's settings as text: the piano roll's own (without the lengths) and the slots A to D
+std::string PianoRoll::quantJson(const pr::QOpts& o, const pr::QLen& l) {
+  frame::Json j = frame::Json::object();
+  j.set("g", o.g); j.set("mod", std::string(1, o.mod)); j.set("str", o.str); j.set("sw", o.sw);
+  j.set("rg", o.rg); j.set("ob", o.ob); j.set("kf", o.kf); j.set("ch", o.ch);
+  j.set("src", o.src); j.set("gv", o.gv); j.set("tk", o.tk); j.set("push", o.push); j.set("hum", o.hum); j.set("seed", o.seed);
+  if (l.changes()) {
+    frame::Json n = frame::Json::object();
+    n.set("mode", l.mode); n.set("pull", l.pull); n.set("scale", l.scale); n.set("gap", l.gap); n.set("glue", l.glue); n.set("chop", l.chop);
+    n.set("trim", l.trim); n.set("loud", l.loud); n.set("accents", l.accents);
+    j.set("len", n);
+  }
+  return j.dump();
+}
+
+void PianoRoll::quantFrom(const std::string& text, pr::QOpts& o, pr::QLen& l) {
+  bool ok = false;
+  const frame::Json j = frame::Json::parse(text, &ok);
+  if (!ok || j.type != frame::Json::Obj) return;
+  auto num = [](const frame::Json& f, const char* k, int& v, int lo, int hi) { v = std::clamp((int)f.getNum(k, v), lo, hi); };
+  auto flag = [](const frame::Json& f, const char* k, bool& v) { const frame::Json* x = f.find(k); if (x && x->type == frame::Json::Bool) v = x->b; };
+  const std::string m = j.get("mod", std::string(1, o.mod));
+  if (!m.empty() && std::string("std57a").find(m[0]) != std::string::npos) o.mod = m[0];
+  num(j, "g", o.g, 0, 64); num(j, "str", o.str, 0, 100); num(j, "sw", o.sw, 50, 75); num(j, "rg", o.rg, 0, 90); num(j, "ob", o.ob, 0, 100);
+  num(j, "kf", o.kf, 0, 100); num(j, "src", o.src, 0, 2); num(j, "gv", o.gv, 0, (int)pr::grooves().size() - 1);
+  num(j, "push", o.push, -50, 50); num(j, "hum", o.hum, 0, 40); num(j, "seed", o.seed, 1, 1000000);
+  flag(j, "ch", o.ch);
+  o.tk = j.get("tk", o.tk);
+  l = {};
+  if (const frame::Json* n = j.find("len"); n && n->type == frame::Json::Obj) {
+    num(*n, "mode", l.mode, 0, 4); num(*n, "pull", l.pull, 0, 100); num(*n, "scale", l.scale, 10, 200); num(*n, "gap", l.gap, -50, 100);
+    num(*n, "loud", l.loud, 0, 50); num(*n, "accents", l.accents, 0, 100);
+    flag(*n, "glue", l.glue); flag(*n, "chop", l.chop); flag(*n, "trim", l.trim);
+  }
 }
 
 void PianoRoll::applySettings(const std::string& text) {
@@ -955,24 +987,9 @@ void PianoRoll::applySettings(const std::string& text) {
     for (int k = 0; k < 3; ++k)
       if (const frame::Json* d = sj->find(pr::singDrumName(k)); d && d->type == frame::Json::Obj) { so.taught[k] = true; so.drum[k] = {d->getNum("zc", 0), d->getNum("hf", 0), d->getNum("lf", 0)}; }
   }
-  if (const frame::Json* qj = j.find("q"); qj && qj->type == frame::Json::Obj) {
-    auto qb = [&](const char* k, bool d) { const frame::Json* v = qj->find(k); return v && v->type == frame::Json::Bool ? v->b : d; };
-    q.g = (int)qj->getNum("g", q.g);
-    std::string m = qj->get("mod", std::string(1, q.mod));
-    if (!m.empty()) q.mod = m[0];
-    q.str = (int)qj->getNum("str", q.str);
-    q.sw = (int)qj->getNum("sw", q.sw);
-    q.st = qb("st", q.st);
-    q.en = qb("en", q.en);
-    q.ln = qb("ln", q.ln);
-    q.rg = (int)qj->getNum("rg", q.rg);
-    q.ob = (int)qj->getNum("ob", q.ob);
-    q.kf = (int)qj->getNum("kf", q.kf);
-    q.ch = qb("ch", q.ch);
-    q.src = std::clamp((int)qj->getNum("src", q.src), 0, 2);
-    q.gv = std::clamp((int)qj->getNum("gv", q.gv), 0, (int)pr::grooves().size() - 1);
-    q.tk = qj->get("tk", q.tk);
-  }
+  if (const frame::Json* qj = j.find("q"); qj && qj->type == frame::Json::Obj) { pr::QLen none; quantFrom(qj->dump(), q, none); }
+  if (const frame::Json* qs = j.find("quantSlots"); qs && qs->type == frame::Json::Obj)
+    for (int i = 0; i < 4; ++i) qSlots[i] = qs->get(std::string(1, char('A' + i)));
   fold = b("fold", fold);
   const frame::Json* hj = j.find("host");
   const bool clip = hj && hj->type == frame::Json::Str ? hj->s != "window" : inClip;
