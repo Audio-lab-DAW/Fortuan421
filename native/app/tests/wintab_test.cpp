@@ -279,7 +279,7 @@ int main(int argc, char** argv) {
     const bool out = !t->inside();
     const SkRect L = l->winRect();
     const SkSize scr = r.win().size();
-    const auto near = [&] { r.ptr(PointerEvent::Move, {l->winRect().centerX(), l->winRect().top() + 4}); r.settle(0.5); };
+    const auto comeNear = [&] { r.ptr(PointerEvent::Move, {l->winRect().centerX(), l->winRect().top() + 4}); r.settle(0.5); };
     const auto away = [&] {
       const SkRect q = l->winRect();
       r.ptr(PointerEvent::Move, {q.centerX() < scr.width() / 2 ? scr.width() - 2 : 2.f, scr.height() - 2});
@@ -295,7 +295,7 @@ int main(int argc, char** argv) {
       if (again()) away();
       t = again();
       if (t && t->shown01() > 0) bad += " it does not hide;";
-      if (t) near();
+      if (t) comeNear();
       t = again();
       if (t && t->shown01() < 1) bad += " it does not come back;";
     }
@@ -319,7 +319,7 @@ int main(int argc, char** argv) {
     };
     const auto grip = [&] { const SkRect q = tab()->winRect(); return SkPoint{q.left() + 14, q.top() + ui::WinTab::kH / 2}; };
     for (int k = 0; k < 2 && tab(); ++k) {
-      if (out) near();
+      if (out) comeNear();
       if (!tab()) break;
       const std::vector<View*> was = r.win().layers();  // by name, not by number: a notice may go away meanwhile
       if (k) r.click(grip(), 1); else r.click(mid(tab()->gear));
@@ -332,7 +332,7 @@ int main(int argc, char** argv) {
       if (!r.win().hasLayer(l)) { bad += " its menu closed it;"; break; }
     }
     if (tab()) {  // dragged by its name
-      if (out) near();
+      if (out) comeNear();
       const SkRect a = l->winRect();
       const float dx = a.left() > 60 ? -30.f : 30.f;
       const SkPoint p = grip();
@@ -361,7 +361,7 @@ int main(int argc, char** argv) {
       }
     }
     if (tab()) {
-      if (out) near();
+      if (out) comeNear();
       const bool free = tab() && r.win().viewUnder(mid(tab()->shut), nullptr) == tab()->shut;  // no notice lies over it
       if (tab()) r.click(mid(tab()->shut));
       r.settle(0.1);
