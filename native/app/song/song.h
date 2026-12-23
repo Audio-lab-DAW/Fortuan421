@@ -291,7 +291,8 @@ class Song {
   void setViewValue(const char* key, fm::Value v);
   // ---- the settings of the song's VST3 plug-ins (song/plugs.cpp), by the plug-in's key; they are no undo steps
   std::string plugState(const std::string& key) const;                  // base64, "" = as the plug-in starts
-  bool setPlugState(const std::string& key, const std::string& state);  // false = it is that already
+  bool setPlugState(const std::string& key, const std::string& state, bool byItself = false);  // false = it is that already
+  // (byItself: the plug-in changed it while it loaded; the song takes it and stays saved if it was)
   fm::Value plugBases(const std::string& key) const { return fFile.view.get("plugs").get(key).get("b"); }  // {"p7": 0.5}: where the knobs stand that a modulator moves
   void setPlugBases(const std::string& key, const std::map<std::string, double>& b);
   double plugZoom(const std::string& key) const;           // the size of its window, 0 = never changed

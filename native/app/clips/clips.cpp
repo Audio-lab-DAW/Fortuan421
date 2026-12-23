@@ -226,7 +226,7 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
   }
   c->restore();
   c->drawRect(SkRect::MakeLTRB(0, 0, kSceneW, kHeadH), fillP(th.chrome));
-  textAt(c, x, "Scenes", 12, kHeadH - 6, 10.5f, th.mut, false, true);
+  textAt(c, x, "Scenes", 12, 26, 12, th.mut, false, true);
   c->drawRect(SkRect::MakeXYWH(0, kHeadH - 1, bounds().width(), 1), fillP(th.line));
 }
 
@@ -564,7 +564,6 @@ const char* actionLabel(const std::string& a) { for (auto& k : kActions) if (a =
 
 ClipBox::ClipBox(ClipsHost* h, ClipsCanvas* g) : Box(Box::Chrome), fH(h), fG(g) {
   row().wrap().alignItems(1).padding(4, 10).gap(6);
-  YGNodeStyleSetPadding(node(), YGEdgeLeft, kModesX + kModesW + 12);  // the view switch
   fName = add<Label>("", 2, Label::Ink, 600);
   fLen = add<Label>("", 1, Label::Mut);
   add<Label>("Click", 1, Label::Mut);
@@ -659,9 +658,11 @@ void ClipBox::sync() {
 
 ClipsView::ClipsView(ClipsHost* h) : fH(h) {
   grow();
-  fBar = add<Box>(Box::Chrome);  // keeps its height when a narrow window draws the bar in it smaller
-  fBar->justify(1);
-  View* bar = fBar->add<View>();
+  View* hold = add<Box>(Box::Chrome);  // keeps its height when a narrow window draws the bar in it smaller
+  hold->height(2 * kModesY + 20).justify(1);
+  fBar = hold;
+  modesRight(false);
+  View* bar = hold->add<View>();
   bar->row().alignItems(1).padding(4, 10).gap(8);
   fQ = bar->add<Button>("Quantise: 1 bar", [this] {
     std::vector<MenuItem> items;
@@ -726,6 +727,11 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
   addChild(std::move(canvas));
   fCanvas->onSelect = [this] { fBox->sync(); };
 }
+void ClipsView::modesRight(bool on) {
+  YGNodeStyleSetPadding(fBar->node(), YGEdgeLeft, on ? 0 : kModesX + kModesW);
+  YGNodeStyleSetPadding(fBar->node(), YGEdgeRight, on ? kModesX + kModesW : 0);
+}
+
 void ClipsView::refresh() {
   if (fH->hSong()) fQ->setText(std::string("Quantise: ") + quantLabel(fH->hSong()->ses.q));
   fRec->setOn(fH->hCommandOn("ses.record"));
@@ -773,10 +779,6 @@ LiveView::LiveView(ClipsHost* h) : fH(h) {
   fPadsBtn = bar->add<Button>("Pads", [this] { pads = !pads; refresh(); if (onLook) onLook(); });
   fPadsBtn->tip = "8 pads per track, like steps on the Push. Off: the plain timeline for fine placing";
   bar->fit(1);
-}
-
-void LiveView::makeRoom(bool on) {
-  YGNodeStyleSetPadding(node(), YGEdgeLeft, on ? kModesX + kModesW : 0);
 }
 
 void LiveView::paint(SkCanvas* c, const Ctx& x) { c->drawRect(area(), fillP(x.th.chrome)); }  // also behind the view switch

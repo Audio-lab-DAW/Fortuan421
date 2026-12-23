@@ -114,16 +114,22 @@ void PicKeeper::pump() {
   if (onProgress) onProgress();
 }
 
+// Apple's AUNetSend and AUNetReceive look for other computers as soon as they are opened: macOS then asks whether Fortuan may
+// use the local network (Ilja's Mac, 23 Dec 2026). They get a picture only when the user opens their window.
+bool PicKeeper::leftOut(const std::string& path) {
+  return path.compare(0, 3, "au:") == 0 && (path.find("6e736e646170706c") != std::string::npos || path.find("6e7263766170706c") != std::string::npos);
+}
+
 int PicKeeper::with() const { int n = 0; for (auto& [t, w] : fWant) { auto h = fHas.find(t); n += h != fHas.end() && h->second.pic; } return n; }
 int PicKeeper::without() const {
   int n = 0;
-  for (auto& [t, w] : fWant) { auto h = fHas.find(t); n += h != fHas.end() && h->second.wantsShot && !h->second.shots; }
+  for (auto& [t, w] : fWant) { auto h = fHas.find(t); n += h != fHas.end() && h->second.wantsShot && !h->second.shots && !leftOut(w.path); }
   return n;
 }
 
 void PicKeeper::takeAll() {
   if (taking() || !fTaker || fH.safeMode()) return;
-  for (auto& [t, w] : fWant) if (auto h = fHas.find(t); h != fHas.end() && h->second.wantsShot && !h->second.shots) fQueue.push_back(t);
+  for (auto& [t, w] : fWant) if (auto h = fHas.find(t); h != fHas.end() && h->second.wantsShot && !h->second.shots && !leftOut(w.path)) fQueue.push_back(t);
   std::sort(fQueue.begin(), fQueue.end(), [this](auto& a, auto& b) { return fWant[a].name < fWant[b].name; });
   fAll = (int)fQueue.size();
   fDone = 0;

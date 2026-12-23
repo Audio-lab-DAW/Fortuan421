@@ -1861,9 +1861,9 @@ SkRect ArrHeaders::card(int t) const {
 void ArrHeaders::eachCard(const std::function<void(const SkRect& r, float radius)>& f) const {
   const song::Song* S = fS->fSong.get();
   if (!S) return;
-  const float h = area().height();
-  auto put = [&](SkRect r, float rad) {  // cut off at the ruler
-    r.fTop = std::max(r.fTop, 0.f);
+  const float h = area().bottom(), top = area().top();
+  auto put = [&](SkRect r, float rad) {  // cut off at the top bar
+    r.fTop = std::max(r.fTop, top);
     if (r.height() > 0 && r.top() < h) f(r, rad);
   };
   for (size_t i = 0; i < S->tracks.size(); ++i) if (!S->tracks[i].hidden) put(card((int)i), kCardR);
@@ -1912,7 +1912,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   Lit lit(this, c, x);
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     const song::Track& t = S->tracks[i];
-    if (t.hidden || fS->fRowY[i] - fS->fV.y0 > View::area().height() || fS->fRowY[i + 1] - fS->fV.y0 < 0) continue;
+    if (t.hidden || fS->fRowY[i] - fS->fV.y0 > View::area().bottom() || fS->fRowY[i + 1] - fS->fV.y0 < View::area().top()) continue;
     const int k = (int)i;
     if (t.mute) lit.lamp(buttonRect(k, 0), kMuteLit);
     if (t.solo) lit.lamp(buttonRect(k, 1), kSoloLit);
