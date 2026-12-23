@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
+#include "core/ui/win_tab.h"
 #include "devices/pic_controls.h"
 #include "devices/dock.h"
 
@@ -222,10 +223,9 @@ DevicesDock::DevicesDock() {
   fDrawerBtns = bar->add<View>();  // stage 9b: the own drawers' buttons live in the Devices menu (kept for their state)
   fDrawerBtns->row().alignItems(1).gap(6);
   fDrawerBtns->setHidden(true);
-  fTrackBtn = bar->add<Button>("Devices  \xE2\x96\xBE", [this] { setFolded(!fFolded); });
+  fTrackBtn = bar->add<ui::PillButton>("Devices", [this] { setFolded(!fFolded); }, true);  // the window pill's look
   fTrackBtn->onRightClick = [this] { devicesMenu(); };
   fTrackBtn->tip = "Fold the devices away, or bring them back. Right-click: the Browser, Chord sets and which track shows here";
-  fTrackBtn->height(22);
 
   fBrowser = add<BrowserDrawer>();
   fBrowser->height(270);
@@ -365,7 +365,7 @@ void DevicesDock::setFolded(bool on) {
   }
   fFolded = on;
   fMain->setHidden(on);
-  fTrackBtn->setText(on ? "Devices  \xE2\x96\xB4" : "Devices  \xE2\x96\xBE");
+  static_cast<ui::PillButton*>(fTrackBtn)->setOpen(!on);  // its arrow: down = open, right = folded away
   relayout();
   if (window()) window()->invalidateAll();  // the arrangement takes the room, or gives it back
 }

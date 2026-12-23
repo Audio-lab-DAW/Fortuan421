@@ -15,6 +15,7 @@
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
+#include "core/ui/win_tab.h"
 #include "song/song.h"
 
 namespace fn::workshop {
@@ -236,9 +237,8 @@ class WorkshopView : public ui::Box {
     outset = 16;
     auto* head = add<ui::View>();
     head->row().alignItems(1).gap(10);
-    head->add<ui::Label>("Workshop · Commands", 3, ui::Label::Ink, 600)->grow();
-    head->add<ui::Button>("Close", [this] { later([this] { window()->closeLayer(this); }); });
-    add<ui::Label>("Every command by its id. Keys you give here work like the shortcut list; macros chain commands and run as one undo step; My toolbar puts buttons in the top bar.", 2, ui::Label::Mut);
+    head->add<ui::Label>("Every command by its id. Keys you give here work like the shortcut list; macros chain commands and run as one undo step; My toolbar puts buttons in the top bar.", 2, ui::Label::Mut)->grow().shrink(1);
+    ui::addWinTab(this, head, "Workshop · Commands", [this] { later([this] { window()->closeLayer(this); }); });
     auto* body = add<ui::View>();
     body->row().gap(14).grow();
     auto* left = body->add<ui::View>();

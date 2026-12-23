@@ -1267,46 +1267,6 @@ bool AppCore::newDefault() {
   return true;
 }
 
-static std::vector<Menu> fixedMenus() {
-  return {
-      {"File",
-       {{"Start Screen…", Command::StartScreen, Key::N},
-        {"Open…", Command::OpenFile, Key::O},
-        {"Save", Command::Save, Key::S},
-        {"Save As…", Command::SaveAs, Key::S, true},
-        {"Export…", Command::Export, Key::E},
-        {"Place Audio File…", Command::ImportAudio},
-        {"Time Machine…", Command::TimeMachine, Key::H, true},
-        {"Bring Back an Unsaved Song…", Command::BringBack},
-        {"Save as Template…", Command::SaveTemplate},
-        {""},
-        {"Settings…", Command::Settings, Key::Comma}}},
-      {"Edit",
-       {{"Undo", Command::Undo, Key::Z}, {"Redo", Command::Redo, Key::Z, true}, {""},
-        {"Cut", Command::Cut, Key::X}, {"Copy", Command::Copy, Key::C}, {"Paste", Command::Paste, Key::V},
-        {"Duplicate", Command::Duplicate, Key::D}, {"Delete", Command::Delete},
-        {"Split at Playhead", Command::SplitAtPlayhead}, {"Glue", Command::Glue, Key::J}, {""},
-        {"Select All", Command::SelectAll, Key::A}}},
-      {"View",
-       {{"Show Frame Rate", Command::ToggleHud},
-        {""},
-        {"Arrangement", Command::ShowArrangement, Key::Num3},
-        {"Next Theme", Command::NextTheme, Key::T, true},
-        {"Command Palette…", Command::Palette, Key::K},
-        {"Performance…", Command::Performance},
-        {"Run Benchmark (B1)", Command::Benchmark},
-        {"Run Benchmark with Instruments Trace", Command::BenchmarkTrace},
-        {""},
-        {"Bigger Interface", Command::ZoomIn, Key::Plus},
-        {"Smaller Interface", Command::ZoomOut, Key::Minus},
-        {"Actual Size", Command::ZoomReset, Key::Num0},
-        {""},
-        {"Full Screen", Command::FullScreen, Key::F, true}}},
-      {"Help",
-       {{"Check for Updates…", Command::CheckUpdates}}},
-  };
-}
-
 void AppCore::showBrowserTab(int tab) {
   const auto t = (dev::BrowserDrawer::Tab)tab;
   dev::BrowserDrawer* B = fDevices->browser();
@@ -1361,41 +1321,6 @@ void AppCore::browserSounds() {
   B->sounds.shown = [P] { P->refresh(); };
   B->setSamplesView(std::move(page));
   B->marksChanged();
-}
-
-// one line per added menu item: the registry command and the item's words. They stand below the fixed ones of their menu.
-static const std::pair<const char*, const char*> kViewItems[] = {
-    {"view.mixer", "Mixer"}, {"view.devices", "Devices"}, {"view.map", "Map"}, {"view.noteEditor", "Note Editor"},
-    {"view.clips", "Clip Launcher"}, {"view.browser", "Browser"}, {"view.samples", "Samples"}, {"view.keyboard", "Keyboard Piano"}, {"view.follow", "Follow the Playhead"},
-    {"view.focus", "Focus"}, {"view.night", "Night"}};
-static const std::pair<const char*, const char*> kHelpItems[] = {
-    {"help.lessons", "Lessons…"}, {"help.shortcuts", "Keyboard Shortcuts…"}, {"help.whatsNew", "What Is New"}, {"help.showFolder", "Show the Settings Folder"}};
-
-const std::vector<std::string>& AppCore::menuIds() {
-  static const std::vector<std::string> ids = [] {
-    std::vector<std::string> v;
-    for (auto& [id, t] : kViewItems) v.push_back(id);
-    for (auto& [id, t] : kHelpItems) v.push_back(id);
-    return v;
-  }();
-  return ids;
-}
-
-bool AppCore::menuChecked(Command c) const {
-  const int i = (int)c - (int)Command::FirstById;
-  if (i < 0 || i >= (int)menuIds().size()) return false;
-  const frame::CommandDef* d = fFrame->cmds.find(menuIds()[i]);
-  return d && d->checked && d->checked();
-}
-
-std::vector<Menu> AppCore::menus() {
-  std::vector<Menu> m = fixedMenus();
-  int n = (int)Command::FirstById;
-  Menu &view = m[m.size() - 2], &help = m.back();
-  view.items.push_back({""});
-  for (auto& [id, t] : kViewItems) view.items.push_back({t, Command(n++)});
-  for (auto& [id, t] : kHelpItems) help.items.push_back({t, Command(n++)});
-  return m;
 }
 
 void AppCore::engineReady() {
@@ -1518,7 +1443,7 @@ void AppCore::pinch(const PinchEvent& e) {
   s.x = e.x;
   s.y = e.y;
   s.dy = -std::log(std::max(0.01f, e.scale)) / 0.01f;
-  s.mods = kCtrl;
+  s.mods = kCtrl | (e.mods & (kShift | kAlt));
   s.pinch = true;
   s.precise = true;
   fUi.scroll(s);
@@ -1620,56 +1545,13 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   fUi.notify(s, 1);
 }
 
-const char* AppCore::menuCommand(Command c) {
-  if (c >= Command::FirstById) {
-    const size_t i = (size_t)c - (size_t)Command::FirstById;
-    return i < menuIds().size() ? menuIds()[i].c_str() : nullptr;
-  }
-  switch (c) {
-    case Command::OpenFile: return "file.open";
-    case Command::Settings: return "app.settings";
-    case Command::Palette: return "app.palette";
-    case Command::StartScreen: return "file.start";
-    case Command::TimeMachine: return "project.timeMachine";
-    case Command::Save: return "project.save";
-    case Command::SaveAs: return "file.saveAs";
-    case Command::Export: return "file.export";
-    case Command::ImportAudio: return "arr.placeAudio";
-    case Command::Undo: return "edit.undo";
-    case Command::Redo: return "edit.redo";
-    case Command::Duplicate: return "clip.duplicate";
-    case Command::SplitAtPlayhead: return "clip.split";
-    case Command::Glue: return "clip.glue";
-    case Command::ToggleHud: return "view.hud";
-    case Command::ShowArrangement: return "view.arrangement";
-    case Command::NextTheme: return "view.themeNext";
-    case Command::ZoomIn: return "view.zoomIn";
-    case Command::ZoomOut: return "view.zoomOut";
-    case Command::ZoomReset: return "view.zoomReset";
-    case Command::FullScreen: return "view.fullScreen";
-    default: return nullptr;  // cut, copy, paste, select all: fixed keys
-  }
-}
-
-std::vector<Menu> AppCore::menusNow() const {
-  std::vector<Menu> m = menus();
-  for (Menu& x : m)
-    for (MenuItem& it : x.items) {
-      const char* id = menuCommand(it.cmd);
-      const frame::CommandDef* d = id ? fFrame->cmds.find(id) : nullptr;
-      if (!d) continue;
-      const bool fits = d->mods == kPrimary || d->mods == (kPrimary | kShift);  // the menu bar shows Cmd/Ctrl keys only
-      it.key = fits ? d->key : Key::Unknown;
-      it.shiftShortcut = fits && (d->mods & kShift);
-    }
-  return m;
-}
-
 void AppCore::command(Command c) {
   if (fUi.keyCapture)  // the shortcuts window waits for a key: the menu bar's key goes there, it runs nothing
-    for (const Menu& m : menusNow())
-      for (const MenuItem& it : m.items)
-        if (it.cmd == c && it.key != Key::Unknown) { fUi.key({true, false, it.key, kPrimary | (it.shiftShortcut ? kShift : 0u)}); return; }
+    for (const MenuItem& it : menuItems(menusNow()))
+      if (it.cmd == c && it.key != Key::Unknown) {
+        fUi.key({true, false, it.key, kPrimary | (it.shiftShortcut ? kShift : 0u) | (it.altShortcut ? kAlt : 0u)});
+        return;
+      }
   // the focused field does the edit; with nothing focused, the arrangement
   auto edit = [this](Key k) {
     const KeyEvent e{true, false, k, kPrimary};

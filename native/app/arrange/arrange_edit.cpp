@@ -2585,7 +2585,9 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (fD == D::Zoom) {  // up = out, down = in, around the spot pressed
       const bool before = v.x0 < 0;
-      fS->zoomView(fPpb0 * std::exp(dy * 0.012) / v.ppb, fX0 + dx, 0);
+      ScrollEvent keys;
+      keys.mods = e.mods;
+      fS->zoomView(fPpb0 * std::exp(dy * 0.012) / v.ppb, fX0 + dx, 0, fS->zoomTall(fS->zoomBy(keys)));
       if (before) fS->roam();
       v.x0 = fBeat0 - fX0 / v.ppb - dx / v.ppb;
       fS->viewChanged();
@@ -2799,7 +2801,7 @@ void ArrangeScreen::prepareWarps() {
 namespace fn::ui {
 
 void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
-  c->drawRect(bounds(), fillP(pageC(0xff16181b)));
+  c->drawRect(bounds(), fillP(shaded(pageC(ArrRuler::kBarTop))));
   c->drawLine(0, bounds().height() - 0.5f, bounds().width(), bounds().height() - 0.5f, lineP(pageC(0xff0f1012)));
   Lit lit(this, c, x);
   if (fS->autoZoom) lit.lamp(button(0), 0xff3b6fd8);

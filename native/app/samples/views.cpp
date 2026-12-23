@@ -10,6 +10,7 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "core/ui/win_tab.h"
 #include "modules/skparagraph/include/Paragraph.h"
 
 namespace fn::smp {
@@ -481,11 +482,7 @@ View* openSampleBrowser(Window& w, Library& lib, SampleHost& host, SampleBrowser
   auto box = std::make_unique<PanelBox>(900);
   PanelBox* b = box.get();
   b->height(560);
-  View* top = b->add<View>();
-  top->row().alignItems(1);
-  top->add<Label>("Sample browser", 3, Label::Ink, 600)->grow(1);
-  Window* win = &w;
-  top->add<Button>("\xE2\x9C\x95", [win, b] { win->closeLayer(b); })->tip = "Close";
+  addFloatPill(b, "Sample browser");
   auto* sb = b->add<SampleBrowser>(lib, host, false);
   sb->grow(1);
   if (out) *out = sb;
@@ -720,11 +717,11 @@ class ClipListRow : public View {
 
 class ClipLogPane : public View {
  public:
-  ClipLogPane(ClipLog& log, ClipLogHost& host, std::function<void()> close) : fLog(log), fHost(host) {
+  ClipLogPane(View* into, ClipLog& log, ClipLogHost& host, std::function<void()> close) : fLog(log), fHost(host) {
     gap(8).alignItems(3);
     View* top = add<View>();
     top->row().alignItems(1).gap(6);
-    top->add<Label>("Where it clipped", 3, Label::Ink, 600)->grow(1);
+    if (!close) top->add<Label>("Where it clipped", 3, Label::Ink, 600)->grow(1);
     fSum = top->add<Label>("", 1, Label::Mut);
     fWhy = top->add<Button>("Why?", [this] {
       const ClipPlace* p = fLog.chosen();
@@ -734,12 +731,14 @@ class ClipLogPane : public View {
     fWhy->tip = "What adds up at the place you clicked, or else at the newest one";
     fClear = top->add<Button>("Clear", [this] { fLog.clear(); rebuild(); });
     fClear->tip = "Forget every place that clipped";
-    if (close) top->add<Button>("\xE2\x9C\x95", close)->tip = "Close";
+    fTop = top;
     fMap = add<ClipMapView>(log, host);
     fMap->onPick = [this] { picked(); };
     fScroll = add<ScrollView>();
     rebuild();
   }
+  View* top() const { return fTop; }
+  void forget() { fLog.clear(); rebuild(); }
   void rebuild() {
     fSeen = fLog.version();
     fMap->reload();
@@ -787,6 +786,7 @@ class ClipLogPane : public View {
   ClipMapView* fMap;
   ScrollView* fScroll;
   Label* fSum;
+  View* fTop = nullptr;
   Button *fWhy, *fClear;
   uint64_t fSeen = 0;
   bool fWake = false, fPicked = false;
@@ -794,7 +794,11 @@ class ClipLogPane : public View {
 }  // namespace
 
 View* buildClipLog(View* into, ClipLog& log, ClipLogHost& host, std::function<void()> close) {
-  auto* p = into->add<ClipLogPane>(log, host, std::move(close));
+  const bool tab = (bool)close;
+  auto* p = into->add<ClipLogPane>(into, log, host, close);
+  if (tab) addWinTab(into, p->top(), "Where it clipped", close, [p] {  // after the pane: the pill lies over it
+    return std::vector<ui::MenuItem>{{"Forget every clip", [p] { p->forget(); }}};
+  });
   return p;
 }
 

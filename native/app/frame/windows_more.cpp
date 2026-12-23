@@ -9,6 +9,7 @@
 #include <memory>
 #include <sstream>
 
+#include "core/ui/win_tab.h"
 #include "core/ui/resources.h"
 
 namespace fn::frame {
@@ -36,10 +37,9 @@ class KeysView : public PopBox {
     height(540);
     View* top = add<View>();
     top->row().alignItems(1).gap(10);
-    top->add<Label>("Keyboard shortcuts", 4, Label::Ink, 600);
-    top->add<View>()->grow();
     fCount = top->add<Label>("", 1, Label::Mut);
     fCount->mono();
+    addWinTab(this, top, "Keyboard shortcuts");
     fSearch = add<TextField>("", "Find a shortcut or a key", 612.f);
     fSearch->onChange = [this](const std::string&) { fill(); };
     fScroll = add<ScrollView>();
@@ -137,7 +137,7 @@ class CpuView : public PopBox {
   CpuView(PerfRecorder& r, double hz, std::function<double()> load, std::function<std::vector<std::string>()> eng, std::function<std::string()> lat,
           std::function<void()> report)
       : PopBox(300), fRec(r), fHz(hz), fLoad(std::move(load)), fEng(std::move(eng)), fLat(std::move(lat)) {
-    add<Label>("CPU and frames", 3, Label::Ink, 600);
+    addFloatPill(this, "CPU and frames");
     fBig = add<Label>("", 4, Label::Ink, 600);
     fBig->mono();
     fBar = add<Box>(Box::Display, 3);
@@ -287,8 +287,10 @@ View* openWhatsNew(Window& w, const std::vector<NoteLine>& notes, const std::str
   auto box = std::make_unique<PopBox>(620);
   PopBox* b = box.get();
   b->height(520);
-  b->add<Label>("What is new", 4, Label::Ink, 600);
-  b->add<Label>("Fortuan " + appVersion + (notes.empty() ? "" : " · newest change " + notes[0].version), 2, Label::Lab);
+  View* top = b->add<View>();
+  top->row().alignItems(1).gap(10);
+  top->add<Label>("Fortuan " + appVersion + (notes.empty() ? "" : " · newest change " + notes[0].version), 2, Label::Lab);
+  addWinTab(b, top, "What is new");
   ScrollView* sv = b->add<ScrollView>();
   sv->grow();
   View* c = sv->content();

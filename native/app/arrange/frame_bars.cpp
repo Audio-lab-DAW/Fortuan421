@@ -183,7 +183,7 @@ class SongTab : public View {
     SkRRect rr;
     SkVector rad[4] = {{7, 7}, {7, 7}, {0, 0}, {0, 0}};
     rr.setRectRadii(b, rad);
-    c->drawRRect(rr, fillP(on ? pageC(0xff1f2226) : lit ? pageC(0xff1d1f24) : pageC(0xff191b1f)));
+    c->drawRRect(rr, fillP(on ? shaded(pageC(ArrRuler::kBarTop)) : lit ? pageC(0xff202226) : pageC(0xff1b1d21)));
     if (on) {
       c->save();
       c->clipRRect(rr, true);
@@ -431,10 +431,15 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
-  const float r = fTop ? 6 : 4;
-  p.setColor(fTop ? pageC(0xff212229) : pageC(0xff30313a));
+  if (fTop) {  // flat on the grey bar, as Logic Pro's own buttons over its ruler (Ilja, 23 Dec 2026)
+    p.setColor(pageC(0xff363940));
+    c->drawRRect(SkRRect::MakeRectXY(b, 5, 5), p);
+    return;
+  }
+  const float r = 4;
+  p.setColor(pageC(0xff30313a));
   c->drawRRect(SkRRect::MakeRectXY(b, r, r), p);
-  SkPaint hi = lineP(pageC(SkColorSetARGB(fTop ? 10 : 18, 255, 255, 255)), 1);
+  SkPaint hi = lineP(pageC(SkColorSetARGB(18, 255, 255, 255)), 1);
   hi.setAntiAlias(true);
   c->drawLine(b.left() + r, b.top() + 0.5f, b.right() - r, b.top() + 0.5f, hi);
   SkPaint e = lineP(SkColorSetARGB(120, 0, 0, 0), 1);
@@ -462,39 +467,54 @@ const song::Section* LocatorLcd::part() const {
   return nullptr;
 }
 
+int LocatorLcd::look = LocatorLcd::Dot;
+
+// A quiet read-out (Ilja, 23 Dec): the box stays the dark screen of the other read-outs. The part of the song shows as its
+// name in grey with one small mark in its colour; nothing else takes the colour.
 void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   drawLcd(c, b);
   song::Song* S = fS->song();
   const song::Section* sec = part();
-  if (sec) {  // its colour on the face and along the outer edge, its name over the position
-    c->save();
-    c->clipRRect(SkRRect::MakeRectXY(b, 9, 9), true);
-    c->drawRect(b, fillP(withAlpha(sec->color, 0.13f)));
-    c->drawRect(fEnd ? SkRect::MakeLTRB(b.right() - 3, 0, b.right(), b.bottom()) : SkRect::MakeLTRB(0, 0, 3, b.bottom()), fillP(sec->color));
-    c->restore();
+  const bool live = S && S->loopOn;
+  const SkColor grey = pageC(0xff7c8190);
+  float left = 7, right = b.right() - 8;
+  if (sec && look == Line) {  // a short line in its colour at the outer end
+    const float lx = fEnd ? b.right() - 7 : 5;
+    SkPaint lp = fillP(sec->color);
+    lp.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(lx, b.centerY() - 7, 2, 14), 1, 1), lp);
+    if (fEnd) right -= 5; else left += 5;
   }
-  drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), sec ? sec->color : pageC(kInkLcd));
+  drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(left, b.centerY() - 6, 12, 12), sec && look == Flag ? sec->color : withAlpha(grey, live ? 1.f : 0.7f));
+  const float textX = left + 18;
   std::string t = barsText(beat(), S ? &S->sigs : nullptr);
   SkFont f = x.text.mono();
   const float size = sec ? 10.5f : 11.5f;
   f.setSize(size);
   f.setEmbolden(true);
   float w = utf8::width(f, t);
-  if (const float room = b.width() - 8 - 23; w > room) {  // the small form in a narrow window
+  if (const float room = right - textX; w > room) {  // the small form in a narrow window
     f.setSize(size * room / w);
     w = room;
   }
-  utf8::draw(c, t, b.right() - 8 - w, sec ? b.bottom() - 4.5f : b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), S && S->loopOn ? 1.f : 0.8f)));
+  utf8::draw(c, t, right - w, sec ? b.bottom() - 4.5f : b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), live ? 1.f : 0.8f)));
   if (!sec) return;
+  float nx = textX;
+  if (look == Dot) {  // one small dot in its colour before the name
+    SkPaint dp = fillP(sec->color);
+    dp.setAntiAlias(true);
+    c->drawCircle(nx + 2.5f, b.top() + 7.5f, 2.5f, dp);
+    nx += 9;
+  }
   std::string n = sec->name;
-  const SkFont nf = x.text.inter(700, 9.5f);
-  const float room = b.width() - 26 - 8;
+  const SkFont nf = x.text.inter(600, 9.5f);
+  const float room = right - nx;
   if (utf8::width(nf, n) > room) {
     while (!n.empty() && utf8::width(nf, n + "\u2026") > room) utf8::pop(n);
     n += "\u2026";
   }
-  utf8::draw(c, n, 26, b.top() + 11, nf, fillP(mix(sec->color, pageC(SK_ColorWHITE), 0.75f)));
+  utf8::draw(c, n, nx, b.top() + 11, nf, fillP(pageC(0xffa3aab8)));
 }
 
 bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
@@ -742,7 +762,7 @@ class TopBar : public View {
   TopBar() { row(); fit(1); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
-    p.setColor(pageC(0xff14161a));
+    p.setColor(shaded(pageC(0xff232529)));
     c->drawRect(bounds(), p);
   }
 };
@@ -862,7 +882,6 @@ void ArrangeScreen::buildTopBar() {
   sp->width(10);
   fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
-  fPhTime = bar->add<PlayheadTime>(this);
   // Back to automation: takes its place from the hint line, no other button moves
   WebGroup* gbk = group(32);
   auto* back = gbk->add<WebButton>("", &kBackAuto, [this] { backToAutomation(); });
@@ -1092,7 +1111,7 @@ void ArrangeScreen::buildBottom() {
   home->cmd = "transport.home";
   auto* loop = tbtn(&kCycle, 0xffc9ccd4, [this] { toggleLoop(); });
   fLoopBtn = loop;
-  loop->onInk = 0xff6aa8ff;
+  loop->onInk = ArrRuler::kLoopHi;  // as the loop on the ruler
   loop->tip = "Cycle: loop the loop range";
   loop->cmd = "transport.loop";
   auto* stopB = tbtn(&kStop, 0xffc9ccd4, [this] { stopPress(); });

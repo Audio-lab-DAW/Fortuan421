@@ -19,6 +19,7 @@
 #include "scene.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPath.h"
+#include "core/ui/win_tab.h"
 #include "include/core/SkRRect.h"
 
 namespace fn::clipfx {
@@ -85,9 +86,8 @@ class Win : public Box {
   View* header(const std::string& title, Label** status = nullptr) {
     View* h = add<View>();
     h->row().alignItems(1).gap(8);
-    h->add<Label>(title, 3, Label::Ink, 600)->grow();
     if (status) *status = h->add<Label>("", 1, Label::Mut);
-    h->add<Button>("✕", [this] { if (window()) window()->closeLayer(this); });
+    addWinTab(this, h, title);
     return h;
   }
 };

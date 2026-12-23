@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "arrange/arrange.h"
+#include "core/ui/win_tab.h"
 #include "pianoroll/piano_roll.h"
 
 namespace fn::ui {
@@ -19,9 +20,7 @@ class QuantizeWindow : public Box {
     padding(10).gap(6);
     View* top = add<View>();
     top->row().alignItems(1).gap(6);
-    top->add<Label>("Quantize", 3, Label::Ink, 700);
-    top->add<View>()->grow();
-    top->add<Button>("×", [this] { closeMe(); })->tip = "Close (the preview is undone)";
+    addWinTab(this, top, "Quantize", [this] { closeMe(); })->shut->tip = "Close (the preview is undone)";
     // stage 10b: what the starts go to (the page's "Quantize to": Grid, Groove, Track)
     View* to = add<View>();
     to->row().gap(3).alignItems(1);

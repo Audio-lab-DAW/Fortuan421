@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 
+#include "core/ui/win_tab.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "edits.h"
@@ -139,7 +140,7 @@ void PianoRoll::setHost(bool clip) {
   if (fDockEdge) fDockEdge->setHidden(inClip);
   if (fBar) fBar->setHidden(inClip);  // in clip the round bar under the clip takes the top bar's place
   if (fPicBar) fPicBar->setHidden(!inClip);
-  if (fWinPill) fWinPill->setHidden(!inClip);
+  if (fClipPill) fClipPill->setHidden(!inClip);
   if (!inClip) {
     YGNodeStyleSetPosition(node(), YGEdgeLeft, YGUndefined);
     YGNodeStyleSetPosition(node(), YGEdgeTop, YGUndefined);
@@ -211,7 +212,7 @@ void PianoRoll::place() {
   fPicZoom = k;
   setAbs(fCanvas, cL - L, kPicTop, cW, H);
   setAbs(fSteps, cL - L, kPicTop, cW, H);
-  setAbs(fWinPill, cR - L - 82, 0, 80, 22);
+  { const float w = fClipPill->fullWidth(); setAbs(fClipPill, cR - L - w - 2, 2, w, WinTab::kH); }
   setAbs(fPicBar, bx - L, kPicTop + H + kPicGap, -1, kPicBarH);
   setAbs(fPicBar2, bx2 - L, kPicTop + H + kPicGap + kPicBarH + 4, -1, kPicBarH);
   relayout();

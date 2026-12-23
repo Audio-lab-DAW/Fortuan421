@@ -128,6 +128,16 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (`BrowserSounds` is the bridge). A renamed or removed own preset must go through `BrowserDrawer::presetRenamed`.
 - Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument.
 
+### Instrument emblems (`emblems.h`, 23 Dec 2026)
+In the browser an instrument does not show a small copy of its device picture (they looked alike) but an emblem: a
+logo-like mark of its own on a tile in its own colour. `drawPicture` draws it whenever `PicArgs::thumb` is set and the
+device is an instrument with a mark, so cards, rows and the lists' tiny pictures (34 x 20) all get it; effects and
+devices without a mark keep the small picture. The marks live in `tools/native-app/make_emblems.py` (a 68 x 40 field,
+a few SVG paths each, light ink + one accent colour + cut-outs); it writes `devices/emblems.inc` and, with
+`--sheet F`, a page of all marks to look at. A new instrument needs a mark there (devices_test checks). Rules for a
+mark: one idea, readable at 34 x 20, lines about 3 wide, no text. The paths are parsed once; drawing is a gradient
+and a few paths, no timers.
+
 ## Devices dock (`dock.h`, `song_link.h`)
 - One track's chain read from the song value: `t.inst` (`preset` = type, flat params) and `t.fx` (`{id,type,on,p}`, Pro EQ
   `p.bands`). Track picker; the browser drawer opens above the devices.
