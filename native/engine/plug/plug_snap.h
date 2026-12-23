@@ -4,12 +4,20 @@
 //    One that crashes, hangs or asks something takes only that process with it. The user starts this (Settings > Plug-ins).
 // The picture is a plain file: "FNPX", width and height (uint32, this machine's order), then RGBA rows; at most 640 wide.
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
 namespace al {
 inline constexpr const char* kPlugCovered = "something lies over this plug-in's window";   // plugUiSnap: worth another try later
 bool plugUiSnap(const std::string& key, const std::string& file, std::string& err);   // main thread; the window must be open and whole
+// The Mac can also ask the window server for one of the app's own windows, as it is on the screen: this sees what OpenGL and
+// Metal drew, which a view that draws itself once more leaves out. window 0 = not here (Windows, macOS before 14.4).
+struct PlugSnapSpot { unsigned long window = 0; double x = 0, y = 0, w = 0, h = 0; };   // the plug-in's part of its window: points, y down
+bool plugUiSnapSpot(const std::string& key, PlugSnapSpot& s, std::string& err);         // main thread
+bool plugSnapWindow(const PlugSnapSpot& s, const std::string& file, std::string& err);  // waits up to a second, so not the app's main thread
+// both ways, the second when the first gives nothing; onMain runs what it is given on the main thread and waits for it
+bool plugSnapOpen(const std::string& key, const std::string& file, std::string& err, const std::function<void(const std::function<void()>&)>& onMain);
 bool plugSnapWrite(const std::string& file, int w, int h, const std::vector<unsigned char>& rgba);
 
 // first thing in main(): "--al-shot-one <path> <uid> <file> <seconds>"

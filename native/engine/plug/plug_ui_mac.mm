@@ -546,6 +546,19 @@ double plugUiZoomOf(const std::string& key) {
     return it != gOpen.end() && it->second.zoom > 0 ? it->second.zoom : 1;
 }
 
+bool plugUiSnapSpot(const std::string& key, PlugSnapSpot& s, std::string& err) {
+    auto it = gOpen.find(key);
+    if (it == gOpen.end() || !it->second.win || !it->second.host || !it->second.win.visible) { err = "this plug-in's window is not in view"; return false; }
+    if (!it->second.cuts.empty()) { err = kPlugCovered; return false; }
+    if (@available(macOS 14.4, *)) {
+        NSView* h = it->second.host;
+        const NSRect r = [h convertRect:h.bounds toView:nil];
+        s.window = (unsigned long)it->second.win.windowNumber;
+        s.x = r.origin.x; s.y = it->second.win.frame.size.height - NSMaxY(r); s.w = r.size.width; s.h = r.size.height;
+    }
+    return true;
+}
+
 bool plugUiSnap(const std::string& key, const std::string& file, std::string& err) {
     auto it = gOpen.find(key);
     if (it == gOpen.end() || !it->second.win || !it->second.host || !it->second.win.visible) { err = "this plug-in's window is not in view"; return false; }

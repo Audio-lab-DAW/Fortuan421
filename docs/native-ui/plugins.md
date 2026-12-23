@@ -108,11 +108,13 @@ plug-in's initials, and a drawn tile (maker's colour, initials). An icon that se
 - `PicWork` does all of it on one low-priority thread, once per plug-in and version; the results are small PNGs in
   `<settings>/plug-pics/`. `drawPlugPic` only draws an image that is ready; `plugPicVersion()` tells a list kept as a
   picture that it is out of date. The large image is read when a large picture first shows.
-- The window: `editor` action `snap`, two seconds after a window opened and never while the song plays. The Mac's view draws
-  itself into a bitmap (`cacheDisplayInRect`, no screen-recording permission); one that Metal or OpenGL draws may come out
-  empty and is dropped. Windows: `PrintWindow`.
+- The window: `editor` action `snap`, two seconds after a window opened and never while the song plays. The Mac's window
+  server gives a window of Fortuan's own process without the screen-recording permission (`plugSnapWindow`, macOS 14.4), with
+  what Metal and OpenGL drew. Before that, or when it gives nothing, the view draws itself into a bitmap
+  (`cacheDisplayInRect`), and an empty one is dropped. Windows: `PrintWindow`.
 - Settings > Plug-ins > Take the missing pictures: one plug-in after the other in a process of its own (`--al-shot-one`), off
   the screen, 25 seconds at most. One that crashes or hangs ends only that process.
+  `index.json` there says under `why` what kept a plug-in from having its picture.
   Apple's AUNetSend and AUNetReceive are left out: they use the network when opened, and macOS asks for it.
 
 ## Checks
