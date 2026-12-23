@@ -3,6 +3,7 @@
 //   fortuan_native_frame_test --out DIR      (exit code 0 = every check passed; PNGs of each window go to DIR)
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -17,6 +18,7 @@
 #include "frame/frame.h"
 #include "frame/splash.h"
 #include "pf421.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -863,11 +865,25 @@ void testStartup(const std::string& out) {
   {
     Rig r(d, out, true);
     r.settle(0.3);
-    // task SPN: the splash shows first (the start-up work runs under it), the start screen follows it
+    // the splash shows first (the start-up work runs under it): Ilja's two-band card with the turning axolotl (23 Dec 2026)
     check(r.findAny("Splash") != nullptr && r.findAny("New project") == nullptr, "Start-up: the splash shows first");
-    r.shot("splash");
+    {
+      r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+      SkPixmap a;
+      r.surf->peekPixels(&a);
+      SkBitmap first;
+      first.allocPixels(a.info());
+      a.readPixels(first.pixmap());
+      int white = 0, gold = 0;
+      for (int y = 100; y < 500; y += 2) for (int x = 380; x < 900; x += 2) { const SkColor c = first.getColor(x, y); white += SkColorGetR(c) > 200 && SkColorGetB(c) > 220; gold += SkColorGetR(c) > 200 && SkColorGetB(c) < 170; }
+      check(white > 300 && gold > 20, "Splash: the white and gold wireframe axolotl is drawn (" + std::to_string(white) + ", " + std::to_string(gold) + ")");
+      r.shot("splash");
+      SkPixmap b;
+      r.surf->peekPixels(&b);
+      check(r.findAny("Splash") != nullptr && std::memcmp(first.getPixels(), b.addr(), b.computeByteSize()) != 0, "Splash: the axolotl turns while the card stays");
+    }
     check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) == nullptr, "Start-up: the splash is one view (no labels)");
-    r.settle(2.6);
+    r.settle(1.6);
     // Ilja 21 Dec: no start screen by default, the app goes straight into the arrangement
     check(r.findAny("Splash") == nullptr && r.findAny("New project") == nullptr, "Start-up: no start screen after the splash (off by default)");
     r.closeAll();
@@ -878,9 +894,9 @@ void testStartup(const std::string& out) {
     r.closeAll();
     r.fr().cmds.run("app.settings");
     r.settle(0.2);
-    check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the splash picture and title");
+    check(r.findAny("Fortuan " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the turning axolotl, the name and the version");
     r.shot("settings-card");
-    r.click(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()));
+    r.click(r.findAny("Fortuan " + fn::frame::artVersionLine()));
     r.settle(0.2);
     check(r.findAny("Check for updates") != nullptr && r.findAny("Chord Match") != nullptr, "Settings: a click on the card opens the About page");
     r.closeAll();

@@ -20,6 +20,7 @@
 #include "core/sound_page.h"
 #include "core/ui/resources.h"
 #include "core/ui/anim.h"
+#include "frame/axolotl.h"
 #include "files/files.h"
 #include "json.h"
 #include "devices/mods.h"
@@ -124,6 +125,7 @@ void AppCore::applyRates() {
   ui::Tween::instant = light || p.flag("look.reduceMotion") || (follow && fHost.reduceMotion() == 1);
   dev::Heard::calm = ui::calmFlash = follow && fHost.dimFlashing() == 1;
   fArr->settingsMark()->turn();  // it stands or goes on
+  frame::axolotlTurn();
 }
 
 void AppCore::applyLayout() {

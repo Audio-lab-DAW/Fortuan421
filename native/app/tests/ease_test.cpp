@@ -9,12 +9,16 @@
 #include <map>
 #include <string>
 
+#include <chrono>
+
 #include "arrange/fortuan_logo.h"
 #include "arrange/settings_mark.h"
 #include "ai/ai.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "ease/ease.h"
+#include "frame/axolotl.h"
+#include "frame/splash.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkPixmap.h"
@@ -616,6 +620,108 @@ void testSettingsMark(Rig& r) {
 }
 
 // the computer's Reduce motion, Night, OLED care, Focus
+// The wireframe axolotl from eight sides, in both looks: a picture to look at, and what one picture of it costs.
+void testAxolotlPictures(const std::string& out) {
+  const int n = 8, S = 420;
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(n / 2 * S, 4 * S * 3 / 4, SkColorSpace::MakeSRGB()));
+  SkCanvas* c = surf->getCanvas();
+  c->clear(SkColorSetRGB(9, 11, 38));
+  bool ok = true;
+  for (int look = 0; look < 2; ++look)
+    for (int i = 0; i < n; ++i) {
+      frame::AxoLook k = look ? frame::axoWhiteGold() : frame::axoGold();
+      const SkRect cell = SkRect::MakeXYWH((i % 4) * S, (look * 2 + i / 4) * S * 3 / 4, S, S * 3 / 4);
+      if (look) { SkPaint p; p.setColor(SkColorSetRGB(0x1c, 0x21, 0x60)); c->drawRect(cell, p); }
+      c->save();
+      c->clipRect(cell);
+      ok = frame::drawAxolotl(c, {cell.centerX(), cell.top() + S * 0.24f}, S * 0.3f, i * 360.f / n, k, 10, 8) && ok;
+      c->restore();
+    }
+  check(ok, "Axolotl: the model is compiled in and drawn");
+  SkPixmap pm;
+  surf->peekPixels(&pm);
+  SkFILEWStream f((out + "/axolotl-angles.png").c_str());
+  SkPngEncoder::Encode(&f, pm, {});
+  const auto t0 = std::chrono::steady_clock::now();
+  for (int i = 0; i < 60; ++i) frame::drawAxolotl(c, {100, 80}, 75, i * 6.f, frame::axoGold());
+  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 60;
+  std::printf("     one picture of the axolotl at the Settings card's size: %.2f ms (CPU raster)\n", ms);
+  check(ms < 8, "Axolotl: one picture is cheap");
+}
+
+// The Fortuan card in Settings (Ilja, 23 Dec 2026): the wireframe axolotl turns there, 20 pictures a second from the
+// platform's timer, as an overlay: nothing under it is painted again and the frame clock stays asleep.
+void testAxolotlCard(Rig& r) {
+  ui::Window& W = r.app->ui();
+  auto& P = r.app->frame().prefs;
+  double clock = 500;
+  frame::axolotlHost().clock = [&] { return clock; };
+  r.app->pointer({PointerEvent::Move, 700, 300, 0, 0, 0});
+  r.host.later = -1;
+  r.app->frame().cmds.run("app.settings");
+  r.settle(0.6);
+  auto* card = static_cast<frame::AxolotlCard*>(r.inLayers("Fortuan " + frame::artVersionLine()));
+  check(card != nullptr, "Settings card: the turning axolotl is there, with the name and the version");
+  if (!card) return;
+  const SkRect at = card->winRect();
+  auto picture = [&] {
+    SkBitmap b;
+    b.allocN32Pixels((int)at.width(), (int)at.height());
+    r.surf->readPixels(b, (int)at.left(), (int)at.top());
+    std::vector<SkColor> v;
+    for (int y = 0; y < b.height(); ++y) for (int x = 0; x < b.width(); ++x) v.push_back(b.getColor(x, y));
+    return v;
+  };
+  check(card->moves() && card->waiting() && std::fabs(r.host.later - 0.05) < 1e-6, "Settings card: it asks the platform for the next picture, 20 a second");
+  const auto first = picture();
+  int gold = 0, white = 0;
+  for (SkColor c : first) { gold += SkColorGetR(c) > 170 && SkColorGetB(c) < 150; white += SkColorGetR(c) > 220 && SkColorGetB(c) > 220; }
+  check(gold > 150 && white > 60, "Settings card: the gold axolotl and the white name are drawn (" + std::to_string(gold) + ", " + std::to_string(white) + ")");
+  const float a0 = card->turn();
+  const uint64_t drawn = W.stats().framesDrawn;
+  for (int i = 0; i < 20; ++i) { clock += 0.05; r.host.later = -1; r.app->timeUp(); r.settle(0.02); }
+  check(std::fabs(card->turn() - a0 - 60) < 0.5 && r.host.later > 0, "Settings card: a sixth of a turn in a second");
+  check(picture() != first && W.stats().framesDrawn == drawn, "Settings card: while it turns nothing under it is painted again");
+  check(!r.app->needsFrame(r.now + 5), "Settings card: the frame clock sleeps while it turns");
+  r.shot("settings-axolotl");
+  // another timer's call in between changes nothing
+  const float a1 = card->turn();
+  clock += 0.01;
+  r.app->timeUp();
+  check(card->turn() == a1 && card->waiting(), "Settings card: an early call of another timer does not move it");
+  // where it stands still
+  auto still = [&](const char* what) {
+    clock += 0.05;
+    r.app->timeUp();
+    r.host.later = -1;
+    const float a = card->turn();
+    for (int i = 0; i < 4; ++i) { clock += 0.05; r.app->timeUp(); }
+    r.settle(0.1);
+    check(card->turn() == a && !card->moves() && !card->waiting() && r.host.later < 0, std::string("Settings card: it stands still ") + what);
+  };
+  auto again = [&](const char* what) {
+    r.settle(0.1);
+    const float a = card->turn();
+    for (int i = 0; i < 4; ++i) { clock += 0.05; r.app->timeUp(); }
+    check(card->moves() && card->turn() > a && card->turn() < a + 13, std::string("Settings card: it turns on from where it stood ") + what);
+  };
+  P.set("look.reduceMotion", frame::Json(true));
+  still("with Fewer animations");
+  P.set("look.reduceMotion", frame::Json(false));
+  again("after Fewer animations");
+  r.app->appShown(false);
+  still("behind another app");
+  r.app->appShown(true);
+  again("when the app is in front again");
+  // closed: no timer is asked for any more
+  for (ui::View* l : W.layers()) W.closeLayer(l);
+  r.settle(0.5);
+  r.host.later = -1;
+  for (int i = 0; i < 4; ++i) { clock += 0.05; r.app->timeUp(); }
+  check(r.host.later < 0, "Settings card: closed, it asks for nothing");
+  frame::axolotlHost().clock = nullptr;
+}
+
 void testComfort(Rig& r) {
   ui::ArrangeScreen* A = r.app->arrangement();
   ui::Window& W = r.app->ui();
@@ -856,9 +962,11 @@ int main(int argc, char** argv) {
     testHints(r);
     testLogoDots();
     testSettingsMark(r);
+    testAxolotlCard(r);
     testComfort(r);
     testPalette(r);
   }
+  testAxolotlPictures(out);
   testBack(out, out + "/state");
   testEmpty(out, out + "/state");
   {

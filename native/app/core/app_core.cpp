@@ -39,6 +39,7 @@
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
 #include "frame/windows_more.h"  // task NGP settings
+#include "frame/axolotl.h"
 #include "frame/settings.h"
 #include <map>
 #include "midiwin/midiwin.h"
@@ -697,6 +698,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fComfort = std::make_unique<Comfort>(*this);
   ui::SettingsMark* mark = fArr->settingsMark();
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
+  frame::axolotlHost().later = [this](double s) { fHost.callLater(s); };  // the turning axolotl of the Settings card
+  frame::axolotlHost().front = mark->front;
   wireSettings();
   // the loudness target is the app's, as in the web app; the window opens from its button or the palette
   fFrame->prefs.define("loud.target", frame::Json(std::string("spot")));
@@ -1035,6 +1038,8 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  frame::axolotlHost().later = nullptr;
+  frame::axolotlHost().front = nullptr;
   if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers
   frame::settingNotes().erase("project.save");
   fArr->engine().whenReady({});
@@ -1072,6 +1077,7 @@ void AppCore::systemLookChanged() {
 
 void AppCore::timeUp() {
   if (fArr) fArr->settingsMark()->turn();
+  frame::axolotlTimeUp();
   if (fComfort) fComfort->later();
 }
 
