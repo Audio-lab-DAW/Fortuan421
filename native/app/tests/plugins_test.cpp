@@ -637,6 +637,31 @@ int main(int argc, char** argv) {
     const int asked = countLines("plugstate");
     r.settle(200);
     check(countLines("plugstate") == asked, "settings: nothing asks while nothing changes");
+    {  // what a plug-in reports by itself while it loads is taken over, but it is no edit of the song
+      const std::string end = "{\"ev\":\"plug\",\"key\":\"" + k1 + "\",\"k\":\"end\",\"id\":106";
+      check(S().save(out + "/plug-song.421", err) && !S().dirty(), "loading: a saved song");
+      const auto mark = S().keepMark();
+      gState = "S5";
+      gEngine->onEvent(end + ",\"new\":1}");
+      r.settle(200);
+      check(S().plugState(k1) == "S5" && !S().dirty() && S().keepMark() == mark, "loading: its own change is taken over and the song stays saved");
+      gState = "S6";
+      gEngine->onEvent("{\"ev\":\"plugstate\",\"key\":\"" + k1 + "\",\"state\":\"S6\"}");
+      check(S().plugState(k1) == "S6" && S().dirty(), "loading: a touched plug-in the engine lets go is still an edit");
+      S().save(out + "/plug-song.421", err);
+      gState = "S7";
+      gEngine->onEvent(end + ",\"new\":1}");
+      r.app->plugins().set(k1, 106, 0.6, {});
+      r.settle(200);
+      check(S().plugState(k1) == "S7" && S().dirty(), "loading: a knob turned meanwhile is an edit");
+      S().save(out + "/plug-song.421", err);
+      gState = "S8";
+      gEngine->onEvent(end + "}");
+      r.settle(200);
+      check(S().plugState(k1) == "S8" && S().dirty(), "later: a change in the plug-in is an edit");
+      gState = "S4";
+      gEngine->onEvent("{\"ev\":\"plugstate\",\"key\":\"" + k1 + "\",\"state\":\"S4\"}");
+    }
 
     // the plug-ins window's Add
     r.app->frame().cmds.run("plugins.scan");

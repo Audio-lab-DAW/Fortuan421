@@ -157,7 +157,7 @@ void AppCore::wirePlugs(bool atStart) {
   }
   auto* clock = fUi.root()->add<PlugClock>(*this);
   fPlug->onTouched = [clock] { clock->touch(); };
-  fPlug->onState = [this](const std::string& key, const std::string& state) {
+  fPlug->onState = [this](const std::string& key, const std::string& state, bool byItself) {
     song::Song* to = fArr->song();
     if (!to || !to->knowsPlug(key)) {  // a song that was on screen a moment ago
       to = nullptr;
@@ -165,7 +165,7 @@ void AppCore::wirePlugs(bool atStart) {
     }
     if (!to) return;
     const bool was = to->dirty();
-    if (to->setPlugState(key, state) && !was) showTabs();
+    if (to->setPlugState(key, state, byItself) && !was) showTabs();
   };
   fPlug->zoomOf = [this](const std::string& key) { return fArr->song() ? fArr->song()->plugZoom(key) : 0; };
   fPlug->keepZoom = [this](const std::string& key, double z) {

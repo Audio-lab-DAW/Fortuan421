@@ -83,8 +83,9 @@ std::function<void(const std::string&)> Song::plugCopied;
 
 std::string Song::plugState(const std::string& key) const { return text(fFile.view.get("plugs").get(key).get("st")); }
 
-bool Song::setPlugState(const std::string& key, const std::string& st) {
+bool Song::setPlugState(const std::string& key, const std::string& st, bool byItself) {
   if (key.empty() || st.empty()) return false;
+  const bool stays = byItself && !dirty();
   fPlugFrom.erase(key);
   std::vector<std::string> to{key};
   for (auto it = fPlugFrom.begin(); it != fPlugFrom.end();) {  // copies made a moment ago
@@ -103,7 +104,8 @@ bool Song::setPlugState(const std::string& key, const std::string& st) {
   }
   if (!any) return false;
   setViewValue("plugs", P);
-  ++plugEdits;
+  if (stays) fViewDirty = false;
+  else ++plugEdits;
   return true;
 }
 

@@ -119,7 +119,7 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
                                    : "\"kind\":\"audio\",\"aclips\":[],\"fx\":[{\"id\":\"f1\",\"type\":\"vst3\",\"on\":true,\"p\":" + spec + "}]";
     fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"vol\":0.8,\"pan\":0," + dev + "}]}", v, er);
     s.openValue(v, "Plug");
-    h.onState = [&](const std::string& k, const std::string& st) { s.setPlugState(k, st); };
+    h.onState = [&](const std::string& k, const std::string& st, bool) { s.setPlugState(k, st); };
     std::string last;  // what the engine said to the last song
     auto play = [&](const fn::song::Song& x) {
       done = false;
@@ -155,7 +155,7 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
     need(t.open(file, er), "settings: the file opens " + er);
     play(t);
     need(std::fabs(value("k1") - a2) < 0.01, "settings: opened again, the plug-in stands as it was saved (" + std::to_string(value("k1")) + ")");
-    h.onState = [&](const std::string& k, const std::string& st) { t.setPlugState(k, st); };
+    h.onState = [&](const std::string& k, const std::string& st, bool) { t.setPlugState(k, st); };
     turn(0.9);
     t.duplicateTracks({0});
     std::string k2;

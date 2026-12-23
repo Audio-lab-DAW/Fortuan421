@@ -137,7 +137,8 @@ class PluginHost {
 
   // ---- a plug-in's own settings (one text only it can read; the song keeps it, song/plugs.cpp). A plug-in that was touched
   // (a parameter, a preset, its window) is asked for them once it rests; nothing asks while nothing changes.
-  std::function<void(const std::string& key, const std::string& state)> onState;
+  // byItself: it reported a change while it was still loading, without a window and without the user: no edit of the song
+  std::function<void(const std::string& key, const std::string& state, bool byItself)> onState;
   std::function<void(const std::string& key)> onWindow;  // a plug-in's window opened
   std::function<void()> onTouched;       // something is waiting to be asked: call readTouched() in a moment
   std::function<void(const Json& event)> onAra;  // task ARA: an ARA plug-in reports ({"ev":"ara",...}; plugins/ara_host.h)
@@ -172,6 +173,8 @@ class PluginHost {
   int fSent = 0;
   std::string fLast;
   std::set<std::string> fTouched, fWindows;  // changed since the last read; windows open now
+  std::set<std::string> fItself;             // of fTouched: only by the plug-in itself, while it was loading
+  bool byItself(const std::string& key) const { return !fWindows.count(key) && (!fTouched.count(key) || fItself.count(key)); }
   int fReading = 0;
   void readState(const std::string& key);
   struct L { std::string key; void* owner; Listener l; };

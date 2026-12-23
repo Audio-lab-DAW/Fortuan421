@@ -63,6 +63,9 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
   `{key: {st: base64}}`) and are never an undo step.
 - One key = one instance in the engine. `Song::settlePlugs` (before every commit) gives a duplicate a key of its own; the
   scene names its original as `from`, so the engine copies the live settings.
+- What a plug-in reports by itself in the first 30 s after it was loaded (`"new":1` in the engine's event), without a window and
+  without a knob in the app, is taken into the song but does not mark it changed (`Song::setPlugState(..., byItself)`). Big
+  samplers do that at every opening. After that, or with a hand on it, it is an edit.
 - The scene carries `open`, the number of the opened song: the engine applies the saved settings once per opened song. After
   that the plug-in itself knows best, and no edit or undo sets it back.
 - Touched plug-ins (a parameter, a preset, their window) are read two seconds after the last touch, never while the song

@@ -419,6 +419,7 @@ void PluginHost::editor(const std::string& key, const std::string& action, Json 
 }
 
 void PluginHost::touched(const std::string& key) {
+  fItself.erase(key);
   if (key.empty() || !fTouched.insert(key).second) return;
   if (onTouched) onTouched();
 }
@@ -427,11 +428,12 @@ void PluginHost::readState(const std::string& key) {
   Json c = Json::object();
   c.set("cmd", Json("plugstate")).set("key", Json(key));
   ++fReading;
-  send(c, [this, key](const Json& a) {
+  // (still true when the answer comes: a hand on it meanwhile makes it an edit)
+  send(c, [this, key, own = fItself.erase(key) > 0 && !fWindows.count(key)](const Json& a) {
     --fReading;
     const Json* s = a.find("states");
     const Json* x = s ? s->find(key) : nullptr;
-    if (x && onState && !x->get("state").empty()) onState(key, x->get("state"));
+    if (x && onState && !x->get("state").empty()) onState(key, x->get("state"), own && byItself(key));
   });
 }
 
@@ -466,11 +468,17 @@ void PluginHost::event(const std::string& line) {
     return;
   }
   if (ev == "plugstate") {  // the engine let a plug-in go: how it was left
+    const bool own = fItself.count(key) && byItself(key);
     fTouched.erase(key);
-    if (onState && !e.get("state").empty()) onState(key, e.get("state"));
+    fItself.erase(key);
+    if (onState && !e.get("state").empty()) onState(key, e.get("state"), own);
     return;
   }
-  if (ev == "plug" && (e.get("k") == "end" || e.get("k") == "preset")) touched(key);
+  if (ev == "plug" && (e.get("k") == "end" || e.get("k") == "preset")) {
+    const bool own = e.getNum("new", 0) != 0 && byItself(key);
+    touched(key);
+    if (own) fItself.insert(key);
+  }
   if (ev == "editor" && e.find("open") && !e.find("open")->boolean() && fWindows.erase(key)) touched(key);
   auto copy = fListen;  // a listener may unlisten
   for (auto& x : copy) {
