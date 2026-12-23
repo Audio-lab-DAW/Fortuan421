@@ -321,6 +321,21 @@ bool WinTab::hitSelf(SkPoint p) const {  // the pills take the pointer, not what
   return false;
 }
 
+void WinTab::covers(std::vector<SkRRect>& out) const {
+  if (fShow <= 0 || hidden()) return;
+  const SkRect w = winRect();
+  const float k = winScale(), q = kH / 2 * 0.85f * k;
+  const View* last = nullptr;
+  for (const View* s : {fTools, fNameSeg, fBtnSeg}) {
+    if (!s || s == last || s->hidden()) continue;
+    last = s;
+    SkRect r = s->frame().makeOffset(0, fInside ? 0 : scrollOff.y());
+    r = SkRect::MakeLTRB(w.left() + r.left() * k, w.top() + r.top() * k, w.left() + r.right() * k, w.top() + r.bottom() * k);
+    if (!fInside && !r.intersect(w)) continue;  // the part that is behind the window is not there
+    if (r.height() > 2) out.push_back(SkRRect::MakeRectXY(r, q, q));
+  }
+}
+
 void WinTab::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   if (!fInside && window()) {
@@ -416,6 +431,80 @@ WinTab* addWinTab(View* win, View* row, const std::string& name, std::function<v
 
 WinTab* addFloatPill(View* win, const std::string& name, std::function<void()> close, std::function<std::vector<MenuItem>()> own) {
   return put(win, nullptr, false, name, std::move(close), std::move(own));
+}
+
+void drawPillFace(SkCanvas* c, const Theme& th, const SkRect& r) {
+  const float q = r.height() / 2;
+  c->drawRRect(SkRRect::MakeRectXY(r, q, q), solid(th.light ? mix(th.panel2, SK_ColorBLACK, .94f) : mix(th.panel2, SK_ColorWHITE, .9f)));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), q, q), line(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, .14f), 1));
+}
+
+PillButton::PillButton(std::string name, std::function<void()> click, bool arrow) : Button("", std::move(click)), fName(std::move(name)), fArrow(arrow) {
+  fLabel->setHidden(true);
+  glows = false;
+  outset = 0;
+  padding(0);
+  YGNodeStyleSetMinHeight(node(), 0);
+  width(wide(nullptr)).height(WinTab::kH);
+}
+
+float PillButton::wide(const TextKit* text) const {
+  std::string s;
+  for (char ch : fName) s += ch >= 'a' && ch <= 'z' ? char(ch - 32) : ch;
+  const float w = text ? spaced(nullptr, text->inter(600, kFont), s, 0, 0, {}) : .75f * kFont * (float)s.size();
+  return std::ceil(kPad + kNameL + w + (fArrow ? 15 : kNameL) + kPad);
+}
+
+void PillButton::setOpen(bool o) {
+  if (o == fOpen) return;
+  fOpen = o;
+  fTurn = 0;  // the click is done: the arrow shows the new state
+  invalidate();
+}
+
+void PillButton::hoverChanged() {
+  invalidate();
+  if (!fArrow || !window()) return;
+  fLast = now();
+  animate();  // only while the arrow turns
+}
+
+bool PillButton::tick(double t) {
+  const float want = hovered() ? 1.f : 0.f, step = (float)std::clamp(t - fLast, 0., .05) / .12f;
+  fLast = t;
+  const float was = fTurn;
+  fTurn = want > fTurn ? std::min(want, fTurn + step) : std::max(want, fTurn - step);
+  if (fTurn != was) invalidate();
+  return fTurn != want;
+}
+
+void PillButton::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  if (!fSized) {  // its width from the real font, once
+    fSized = true;
+    if (const float w = wide(&x.text); std::fabs(w - bounds().width()) > .5f) { width(w); relayout(); }
+  }
+  const SkRect b = bounds();
+  drawPillFace(c, th, b);
+  const SkColor bright = th.light ? th.ink : SK_ColorWHITE;
+  if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), b.height() / 2, b.height() / 2), solid(withAlpha(bright, fPressed ? .16f : .08f)));
+  if (focused() && window() && window()->keyFocus) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), b.height() / 2, b.height() / 2), line(th.focusIn, 1.5f));
+  const SkColor ink = hovered() ? bright : th.lab;
+  std::string s;
+  for (char ch : fName) s += ch >= 'a' && ch <= 'z' ? char(ch - 32) : ch;
+  spaced(c, x.text.inter(600, kFont), s, b.left() + kPad + kNameL, b.centerY() + kFont * .363f, solid(ink));
+  if (!fArrow) return;
+  // down = open, right = closed; over it the arrow turns a quarter towards the other
+  const float rest = fOpen ? 90.f : 0.f, other = fOpen ? 0.f : 90.f, e = fTurn * fTurn * (3 - 2 * fTurn);
+  c->save();
+  c->translate(b.right() - kPad - 4.5f, b.centerY());
+  c->rotate(rest + (other - rest) * e * .5f);  // half way: it still says what is, and shows which way it goes
+  SkPathBuilder p;
+  p.moveTo(-1.6f, -3.2f).lineTo(1.8f, 0).lineTo(-1.6f, 3.2f);
+  SkPaint st = line(ink, 1.5f);
+  st.setStrokeJoin(SkPaint::kRound_Join);
+  c->drawPath(p.detach(), st);
+  c->restore();
 }
 
 WinTab* winTabOf(View* win) {

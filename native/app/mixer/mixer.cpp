@@ -2261,6 +2261,7 @@ void MixerPanel::covers(std::vector<SkRRect>& out) const {
   const SkRect w = winRect();
   const float s = winScale(), r = kRadius() * 0.85f * s;
   out.push_back(SkRRect::MakeRectXY(SkRect::MakeLTRB(w.left(), w.top() + tabH() * s, w.right(), w.bottom()), r, r));
+  if (fHeader) fHeader->covers(out);  // and its pills while they are out
 }
 
 bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= tabH(); }

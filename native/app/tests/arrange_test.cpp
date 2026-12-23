@@ -11,6 +11,7 @@
 #include <fstream>
 #include <string>
 
+#include "core/ui/win_tab.h"
 #include "core/app_core.h"
 #include "json.h"
 #include "arrange/auto_editor.h"
@@ -2481,10 +2482,13 @@ int main(int argc, char** argv) {
   }
   {  // beside its tab the Mixer starts lower: the playhead goes on down to the window itself, also at its round corners
     auto* M = A->mixer();
+    const bool out = ui::WinTab::alwaysOut;
+    ui::WinTab::alwaysOut = true;  // its pills are out: the line stops at them
     if (M->hidden()) A->toggleMixer();
     settle(0.6);
     M->moveTo(A->timeline()->winRect().left() + 60, 100);
-    settle(0.3);
+    app.pointer({PointerEvent::Move, 5, 5});  // any move brings the pills out
+    settle(0.5);
     const SkRect m = M->winRect();
     const float t0 = A->timeline()->winRect().left(), body = m.top() + 24, tab = m.left() + M->tabRect().left();
     auto lineAt = [&](float want, float edge, bool corner, const char* what) {
@@ -2503,7 +2507,8 @@ int main(int argc, char** argv) {
     lineAt((m.left() + tab) / 2, body, false, "beside its tab");
     shot("mixer-playhead");
     lineAt(m.left() + 2, body, true, "at its round corner");
-    lineAt(tab + 3, m.top(), true, "at its tab");
+    lineAt(tab + 6, m.top(), true, "at its pill");  // left of its name
+    ui::WinTab::alwaysOut = out;
     A->toggleMixer();
     settle(0.2);
   }

@@ -59,6 +59,7 @@ class WinTab : public View {
   void wake(double now) override;
   std::string describe() const override { return fName; }
   WinTab* asWinTab() override { return this; }
+  void covers(std::vector<SkRRect>& out) const override;  // its pills as far as they are out: a playhead stops at them
 
  private:
   std::string shown(float* width) const;         // the name in capitals, shortened when it is very long
@@ -73,6 +74,31 @@ class WinTab : public View {
   float fShow = 1, fWant = 1;
   double fLast = 0, fHideAt = -1;
   View *fNameRoom = nullptr, *fTools = nullptr, *fNameSeg = nullptr, *fBtnSeg = nullptr;
+};
+
+// The pill's look for other things than a window's name: a face with a rim, round at both ends.
+void drawPillFace(SkCanvas* c, const Theme& th, const SkRect& r);
+
+// A button in the pill's look: its name in the pill's small capitals, and where it opens and closes something a small
+// arrow at its right end. The arrow shows the state (down = open, right = closed) and turns towards what a click does
+// while the pointer is over it (the Devices button; Ilja, 23 Dec 2026).
+class PillButton : public Button {
+ public:
+  PillButton(std::string name, std::function<void()> click, bool arrow);
+  void setOpen(bool open);
+  bool open() const { return fOpen; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  void paintOver(SkCanvas*, const Ctx&) override {}
+  void hoverChanged() override;
+  bool tick(double now) override;
+  std::string describe() const override { return fName; }
+
+ private:
+  float wide(const TextKit* text) const;
+  std::string fName;
+  bool fArrow, fOpen = true, fSized = false;
+  float fTurn = 0;  // 0 = as its state says, 1 = turned to what a click does
+  double fLast = 0;
 };
 
 static_assert(WinTab::kH / 2 + WinTab::kInset == kWindowCorner, "a window's corner follows the pill");
