@@ -2,7 +2,8 @@ v1.836 The arrangement scrolls to the left past bar 1 into empty space, at every
 v1.836 The top looks more like Logic Pro: the loop you draw is yellow again, the tabs and the ruler are one flat grey bar, the bar and seconds scale sits faintly in the arrangement's lower right corner, and the time no longer moves along the top bar, so the hints have more room.
 v1.836 Every window has one small pill with its name, gear and X that hides behind the window until the mouse is near. Every window can be moved by its edge and its empty places, and the Devices button, the note editor and the warp view inside a clip use the same pill.
 v1.836 The menu bar has the menus you know from other DAWs: File, Edit, Track, Clip, Transport, Mix, View, Window and Help, with about 300 commands. Help > Run the Performance Test is there right away.
-v1.836 Zoom only wider with Cmd + Shift, only taller with Option, also while pinching.
+v1.836 Zoom only wider with Control (Ctrl + Shift on Windows), only taller with Option (Alt), also while pinching.
+v1.836 Closing the last song tab leaves an empty gray window until you make or open a project.
 v1.836 Every instrument has its own emblem in the browser.
 v1.836 The loop start and end boxes are plain dark read-outs, with the part's name in grey and one small colour dot.
 v1.836 The transport bar is real frosted glass now: its grain bends what is behind it and the rim splits the light into faint colours.
