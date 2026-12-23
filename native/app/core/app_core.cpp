@@ -28,6 +28,7 @@
 #include "yoga/Yoga.h"
 #include "clipfx/install.h"
 #include "devices/catalog.h"
+#include "devices/preset_wheel.h"
 #include "files/audio.h"
 #include "clips/clips.h"
 #include "cmds/arrange_commands.h"
@@ -418,6 +419,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
                                  fArr->phWidth = float(std::clamp(w > 0 ? w : 1.0, 1.0, 6.0));
                                  fArr->playheadLookChanged();
                                }});
+  dev::pickerSettings = [this] { frame::openSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, "", "preset picker"); };
   fArr->onPlayheadLook = [this] { frame::openSettings(fFrame->window(), fFrame->prefs, [this](const std::string& id) { fFrame->cmds.run(id); }, "", "Playhead"); };
   // the playhead's menu and the Follow button write the settings, so the choice stays after a restart
   fArr->onFollowChanged = [this] {
@@ -1072,6 +1074,7 @@ void AppCore::feedNotes() {
 AppCore::~AppCore() {
   fReading.reset();  // a file still being read for the start: wait for it
   frame::axolotlHost().later = nullptr;
+  dev::pickerSettings = nullptr;
   frame::axolotlHost().front = nullptr;
   if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers
   frame::settingNotes().erase("project.save");
