@@ -448,9 +448,9 @@ void BrowserDrawer::order(std::vector<BrowseItem>& v) const {
 
 // ------------------------------------------------------------------------------------------------- the dock's drawer, or a window
 void BrowserDrawer::placeTags() {
-  auto wide = [](const std::string& s, int n) { return 38 + 7.2f * std::min<size_t>(s.size(), 18) + (n ? 5 + 7.5f * std::to_string(n).size() : 0); };
+  auto wide = [](const std::string& s, int n) { return 38 + 6.9f * std::min<size_t>(s.size(), 18) + (n ? 5 + 7.5f * std::to_string(n).size() : 0); };
   const int stars = (int)(fFav.size() + fTags.favs().size()) + (sounds.count ? sounds.count(true, 0) : 0);
-  float need = fAskOn ? 200 + 30 + 150 + 330 : 450 + 30 + 8 * 5 + 24 + 220;
+  float need = fAskOn ? 200 + 30 + 150 + 330 : 478 + 8 * 5 + 218;  // measured: the tabs before them, the gaps, Add and the pill
   need += wide("Favourites", stars);
   for (int i = 1; i <= kTags && !fAskOn; ++i) need += wide(fTags.name(i), fTags.count(i) + (sounds.count ? sounds.count(false, i) : 0));
   const bool two = need > space().width();
