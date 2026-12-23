@@ -3,6 +3,7 @@
 // screen-recording permission. A view drawn by Metal or OpenGL may come out empty; the app drops an empty picture.
 #import <Cocoa/Cocoa.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
+#import <objc/runtime.h>
 #include "plug_snap.h"
 #include <algorithm>
 #include <cmath>
@@ -42,6 +43,11 @@ struct Grab {
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     ~Grab() { if (image) CGImageRelease(image); }
 };
+
+// the class answers this message with `block` from now on (one it doesn't know stays unknown)
+void answer(Class c, SEL s, id block) {
+    if (Method m = class_getInstanceMethod(c, s)) class_replaceMethod(c, s, imp_implementationWithBlock(block), method_getTypeEncoding(m));
+}
 }  // namespace
 
 bool plugSnapWindow(const PlugSnapSpot& s, const std::string& file, std::string& err) {
@@ -87,8 +93,17 @@ bool plugSnapView(void* view, int, int, const std::string& file, std::string& er
 }
 
 void plugShotStart() {
+    // The helper runs from the app's own bundle, so macOS would start it as a second Fortuan: with a Dock icon and in front
+    // of the one the user works in. It must be a background program before it first speaks to the window server.
+    NSDictionary* plist = NSBundle.mainBundle.infoDictionary;
+    if ([plist isKindOfClass:NSMutableDictionary.class]) ((NSMutableDictionary*)plist)[@"LSBackgroundOnly"] = @"1";
     [NSApplication sharedApplication];
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+    // ... and stays one, also when the plug-in asks to come to the front as it opens
+    answer(NSApplication.class, @selector(setActivationPolicy:), ^BOOL(id, NSInteger) { return NO; });
+    answer(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id, BOOL) {});
+    answer(NSApplication.class, NSSelectorFromString(@"activate"), ^(id) {});
+    answer(NSRunningApplication.class, @selector(activateWithOptions:), ^BOOL(id, NSUInteger) { return NO; });
     [NSApp finishLaunching];
 }
 
