@@ -65,12 +65,12 @@ bool Genie::tick(double now) {
 // The two sides bend toward the button first, then everything slides down the funnel and ends in the button's middle.
 SkPoint Genie::at(const SkRect& f, const SkRect& b, float u, float v, float t) {
   const bool down = b.centerY() > f.centerY();
-  const float dir = down ? 1.f : -1.f, far = down ? f.top() : -f.bottom(), end = dir * b.centerY();
-  const float D = std::max(1.f, end - far);
+  const float dir = down ? 1.f : -1.f, reach = down ? f.top() : -f.bottom(), end = dir * b.centerY();
+  const float D = std::max(1.f, end - reach);
   const float y0 = dir * (f.top() + v * f.height());
   const float bend = easeInOut(std::min(1.f, t / 0.5f)), k = std::clamp((t - 0.12f) / 0.88f, 0.f, 1.f), slide = std::pow(k, 1.9f);
   const float y = y0 <= end ? std::min(y0 + slide * D, end) : y0 + (end - y0) * std::min(1.f, slide * 1.5f);
-  const float in = bend * smooth(0, 1, (y - far) / D), half = b.width() * 0.32f * (1 - slide);
+  const float in = bend * smooth(0, 1, (y - reach) / D), half = b.width() * 0.32f * (1 - slide);
   const float l = f.left() + (b.centerX() - half - f.left()) * in, r = f.right() + (b.centerX() + half - f.right()) * in;
   return {l + (r - l) * u, dir * y};
 }

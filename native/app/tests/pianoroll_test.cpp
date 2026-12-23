@@ -542,10 +542,10 @@ int main(int argc, char** argv) {
         shot2("pic-1d-picked-clip");
         pick(M2);
         check(!R->isBehind(m2) && R->isBehind(m1), "Shift-click again takes that one away");
-        const auto far = find(true, false, 0);
-        if (far.first >= 0) {
+        const auto away = find(true, false, 0);
+        if (away.first >= 0) {
           const size_t n = R->behind.size();
-          pick(far);
+          pick(away);
           check(R->behind.size() == n, "a clip that plays at another time is not taken (a line says why)");
         }
         A->view() = keepV; A->viewChanged(); settle(0.1);

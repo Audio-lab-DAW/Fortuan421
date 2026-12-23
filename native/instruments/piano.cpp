@@ -364,7 +364,7 @@ private:
         const double lev = db2g(ext) * std::sqrt(e0 / std::max(1e-20, e1)) * (1 - .25 * felt_);
         v.level = std::sqrt(std::max(1e-14, e0)) * db2g(ext);
         const double scale = v.f0 / N.f1, B = N.B, nyq = .45 * sr;
-        const double u = unison_ * (1 + age_ * 2.5 * r1) * (.75 + .5 * r2), wide = std::max(0.0, u - 1.3), near = std::min(1.0, unison_);
+        const double u = unison_ * (1 + age_ * 2.5 * r1) * (.75 + .5 * r2), wide = std::max(0.0, u - 1.3), tight = std::min(1.0, unison_);
         const double side = view_ == 2 ? 0 : view_ == 0 ? width_ / .8 : -width_ / .8;
         const double slow = db2g((.5 - prompt_) * 14), fast = std::pow(2, (prompt_ - .5) * 1.6), hi = (.65 - hidec_) * 3.4 + 1.2 * felt_ + .8 * age_;
         int n = 0;
@@ -386,7 +386,7 @@ private:
                 const bool prompt = o.d > dMin * 1.6;
                 const double d = std::max(.12, o.d / sus_ * (prompt ? fast : 1) * hiK), gg = g * (prompt || q.nModes == 1 ? 1 : slow);
                 const double mL = .5 * (o.lr + o.rr), mI = .5 * (o.li + o.ri), sR = .5 * side * (o.lr - o.rr), sI = .5 * side * (o.li - o.ri);
-                double df = o.df * near; int copies = 1; double part = 1;
+                double df = o.df * tight; int copies = 1; double part = 1;
                 if (wide > 0 && str) { if (j == big) { copies = 2; part = .62; } }   // out of tune: the strings of the key stand apart
                 for (int c = 0; c < copies; c++) {
                     const double cents = wide > 0 && str ? (j == big ? (c ? -.55 : .5) * wide : (j & 1 ? .2 : -.15) * wide) : 0;
