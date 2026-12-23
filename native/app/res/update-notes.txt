@@ -1,4 +1,8 @@
 v1.836 The arrangement scrolls to the left past bar 1 into empty space, at every zoom. The loop dock still opens only with its own button.
+v1.836 The transport bar is real frosted glass now: its grain bends what is behind it and the rim splits the light into faint colours.
+v1.836 New dials: a slim bar that fills as far as the dial is turned, with the number inside. A dial with a few settings clicks from one to the next, and automation and modulators show on the bar while they move it.
+v1.836 New sliders: a sunk groove with a line where it stands. In the Quantize, Feel and Generate windows the name and the number are inside the slider. The tempo has a ruler under its number that scrolls along.
+v1.836 71 new presets for the nine analog synths, each one clearly different from the others. All your old presets are still there and sound the same.
 v1.835 Settings: an X at the top right closes the window, and Done sits at the bottom right.
 v1.835 Plug-ins are full devices now: parameters, presets, Remote Controls, Modulators and automation right on the device.
 v1.835 CLAP plug-ins and, on the Mac, Audio Units work beside VST3. A plug-in you have in several formats shows once.
