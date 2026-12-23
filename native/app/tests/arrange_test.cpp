@@ -131,11 +131,28 @@ int main(int argc, char** argv) {
     const double a0 = S->loopA, b0 = S->loopB;
     S->setLoop(true, 8, 24);
     A->timeline()->invalidate();
+    A->ruler()->invalidate();
     settle(0.2);
     const SkRect tr = A->timeline()->winRect();
     const float y = tr.top() + 110;  // inside the first tracks, before their first clip
     const float in = tr.left() + A->timeline()->xOf(15.3), away = tr.left() + A->timeline()->xOf(27.3);
     check(lum(px(in, y)) > lum(px(away, y)) + 6, "the loop's bars are lighter than the rest (" + std::to_string(lum(px(in, y))) + " / " + std::to_string(lum(px(away, y))) + ")");
+    {  // Ilja, 23 Dec: the loop on the ruler is Logic's yellow, grey while it is off; the scale is in the arrangement's corner
+      const SkRect rw = A->ruler()->winRect();
+      const float lx = rw.left() + A->timeline()->xOf(15.3), ly = rw.top() + 4;
+      SkColor k = px(lx, ly);
+      check(SkColorGetR(k) > 190 && SkColorGetG(k) > 140 && SkColorGetB(k) < 110, "the loop on the ruler is yellow");
+      k = px(rw.left() + A->timeline()->xOf(27.3), ly);
+      check(std::abs((int)SkColorGetR(k) - (int)SkColorGetB(k)) < 20, "beside the loop the ruler is grey");
+      S->setLoop(false, 8, 24);
+      A->ruler()->invalidate();
+      settle(0.1);
+      k = px(lx, ly);
+      check(std::abs((int)SkColorGetR(k) - (int)SkColorGetB(k)) < 24, "the loop is grey while looping is off");
+      S->setLoop(true, 8, 24);
+      A->ruler()->invalidate();
+      settle(0.1);
+    }
     shot("loop-band");
     S->setLoop(on0, a0, b0);
     A->toggleTrack(2, "solo");
@@ -1066,14 +1083,6 @@ int main(int argc, char** argv) {
       A->hideControl("top.help", false);
       settle(0.1);
       check(off && !hp->hidden() && P.flag("general.tourButton"), "the Tutorial button's switch, and it follows the button's own menu");
-      A->locate(S->endBeat / 6);
-      settle(0.1);
-      check(A->playheadTime()->shown() && A->playheadTime()->text().find(':') != std::string::npos, "the time stands above the playhead (" + A->playheadTime()->text() + ")");
-      shot("playhead-time");
-      P.set("arrange.phTime", frame::Json(false));
-      settle(0.1);
-      check(!A->playheadTime()->shown(), "and goes with its switch");
-      P.reset("arrange.phTime");
       A->locate(0);
       // a quiet wave grows under the mouse and goes back
       for (size_t ti = 0, done = 0; ti < S->tracks.size() && !done; ++ti)
@@ -2707,9 +2716,12 @@ int main(int argc, char** argv) {
     app.key(grave);
     check(differ(held, close) > 0.1 && differ(pic(), close) == 0, "Hold ` for bar and track numbers, let go and they are gone");
     P.set("look.gridCross", frame::Json(false));
+    A->timeline()->invalidate();
+    settle(0.1);
+    const auto plain = pic();  // the scale in the corner is gone too
     grave.down = true;
     app.key(grave);
-    check(differ(pic(), close) == 0, "Grid coordinates off: the key does nothing");
+    check(differ(pic(), plain) == 0, "Grid coordinates off: the key does nothing");
     grave.down = false;
     app.key(grave);
     P.reset("look.gridCross");

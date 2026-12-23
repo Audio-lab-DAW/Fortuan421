@@ -2799,7 +2799,7 @@ void ArrangeScreen::prepareWarps() {
 namespace fn::ui {
 
 void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
-  c->drawRect(bounds(), fillP(pageC(0xff16181b)));
+  c->drawRect(bounds(), fillP(shaded(pageC(ArrRuler::kBarTop))));
   c->drawLine(0, bounds().height() - 0.5f, bounds().width(), bounds().height() - 0.5f, lineP(pageC(0xff0f1012)));
   Lit lit(this, c, x);
   if (fS->autoZoom) lit.lamp(button(0), 0xff3b6fd8);
