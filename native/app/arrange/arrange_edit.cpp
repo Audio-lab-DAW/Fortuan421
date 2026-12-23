@@ -228,6 +228,8 @@ void ArrangeScreen::pushAuto(bool fresh) {
   std::vector<std::string> pids;
   song::Song::AutoArgs a;
   a.pids = &pids;
+  a.silent = &fAutoSilent;
+  fAutoSilent.clear();
   a.live = true;
   if (fRec.active) { a.held = fRec.id; a.heldV = fRec.last; }
   std::string l = fSong->autoListJson(a), rest;

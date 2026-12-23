@@ -149,6 +149,103 @@ int main(int argc, char** argv) {
     S->redo();
     A->edited(true);
     settle(0.3);
+    {  // benchmark B1 (23 Dec 2026): Mute / Solo and scrolling were the costly frames of a 64 track song
+      auto grab = [&] { SkPixmap pm; surf->peekPixels(&pm); return std::vector<uint8_t>((const uint8_t*)pm.addr(), (const uint8_t*)pm.addr() + pm.computeByteSize()); };
+      std::string where;  // the box of the pixels that differ by more than one step
+      int many = 0;       // how many colour values differ by more than one step
+      auto worst = [&](const std::vector<uint8_t>& a, const std::vector<uint8_t>& b) {
+        int w = 0, x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1;
+        many = 0;
+        const int pw = int(W * gScale);
+        for (size_t i = 0; i < a.size(); ++i) {
+          const int d = std::abs((int)a[i] - (int)b[i]);
+          w = std::max(w, d);
+          if (d > 1) { ++many; const int x = int(i / 4) % pw, y = int(i / 4) / pw; x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); }
+        }
+        where = x1 < 0 ? "" : " at " + std::to_string(x0) + "," + std::to_string(y0) + " to " + std::to_string(x1) + "," + std::to_string(y1);
+        return w;
+      };
+      settle(0.4);
+      {
+        const std::vector<uint8_t> part = grab();
+        app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
+        const int d = worst(part, grab());
+        check(d <= 1, "before: the picture is the same as when all of it is drawn again (differs by " + std::to_string(d) + where + ")");
+      }
+      int plain = 0;  // a track with clips that is in no group
+      while (S->tracks[plain].bus || S->tracks[plain].clips.empty() || !S->tracks[plain].grp.empty()) ++plain;
+      const int group = 3, inside = 5;
+      check(S->tracks[group].group && S->tracks[inside].grp == S->tracks[group].id, "track 4 is a group, track 6 is in it");
+      struct Click { int t; const char* key; int heard; };  // heard: a track that turns silent or comes back with it
+      for (const Click& q : {Click{group, "mute", inside}, Click{group, "solo", plain}, Click{group, "solo", plain}, Click{group, "mute", inside},
+                             Click{plain, "mute", plain}, Click{plain, "mute", plain}, Click{inside, "solo", plain}, Click{inside, "solo", plain}}) {
+        const char* key = q.key;
+        const auto loads = A->stats.loads, sent = A->stats.levelsSent;
+        const double vol0 = S->liveVols()[q.heard];
+        A->toggleTrack(q.t, key);
+        frame();
+        const double share = app.ui().stats().dirtyShare;
+        settle(0.8);  // the light around a lamp that came or went follows by itself; so does the glass of a panel the row lies under
+        const std::vector<uint8_t> part = grab();
+        app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
+        const int d = worst(part, grab());
+        const std::string k = std::string(key) + " of track " + std::to_string(q.t + 1);
+        if (d > 16 || many > 96) {  // both pictures, to look at
+          static int nth = 0;
+          const SkImageInfo ii = SkImageInfo::MakeN32Premul(int(W * gScale), int(H * gScale), SkColorSpace::MakeSRGB());
+          SkFILEWStream fa((out + "/row-part-" + std::to_string(nth) + ".png").c_str()), fb((out + "/row-full-" + std::to_string(nth++) + ".png").c_str());
+          SkPngEncoder::Encode(&fa, SkPixmap(ii, part.data(), ii.minRowBytes()), {});
+          SkPixmap pm; surf->peekPixels(&pm);
+          SkPngEncoder::Encode(&fb, pm, {});
+        }
+        check(A->stats.loads == loads && A->stats.levelsSent == sent + 1 && A->engine().lastParams.find("\"k\":\"vol\"") != std::string::npos,
+              k + ": the engine gets the tracks' levels live, not the song again (" + A->engine().lastParams.substr(0, 60) + ")");
+        check((S->liveVols()[q.heard] == 0) != (vol0 == 0), k + ": a track turns silent or comes back");
+        check(share < 0.35, k + ": only the track's row is redrawn, not the arrangement (" + std::to_string(share) + " of the window)");
+        // an area that ends inside a shape (here a small arrow of a button that floats over the rows) draws a few of its
+        // edge pixels a shade differently, as every partly redrawn frame does; a row left stale would be thousands of pixels
+        check(d <= 16 && many <= 96, k + ": the picture is the same as when all of it is drawn again (" + std::to_string(many) + " values differ, by " + std::to_string(d) + " at most" + where + ")");
+      }
+      {  // the flags set in the tracks as they are = the tracks read again from the song; undo and redo as well
+        auto flags = [&] { std::string f; for (const song::Track& t : S->tracks) f += t.mute ? (t.solo ? 'B' : 'M') : (t.solo ? 'S' : '.'); return f; };
+        auto fromSong = [&] { std::string f; const fm::Value T = S->value().get("tracks"); for (size_t i = 0; i < T.size(); ++i) { const fm::Value vm = T.at(i).get("mute"), vs = T.at(i).get("solo"); const bool m = vm.isBool() && vm.boolean(), so = vs.isBool() && vs.boolean(); f += m ? (so ? 'B' : 'M') : (so ? 'S' : '.'); } return f; };
+        const std::string f0 = flags();
+        const size_t clips0 = S->tracks[plain].clips.size();
+        A->toggleTrack(plain, "mute");
+        A->toggleTrack(inside, "solo");
+        const std::string f1 = flags();
+        check(f1 != f0 && f1 == fromSong() && S->tracks[plain].clips.size() == clips0, "Mute and Solo are set in the tracks as the song has them (" + f1.substr(0, 30) + ")");
+        S->undo();
+        S->undo();
+        check(flags() == f0 && flags() == fromSong(), "undo takes them back");
+        S->redo();
+        check(flags() == fromSong() && flags() != f0, "redo sets them again");
+        S->undo();
+        A->edited(true);
+        settle(0.3);
+        check(flags() == f0 && flags() == fromSong(), "and back as it was");
+      }
+      const fm::Value sc = S->sceneLive(48000, out + "/state/audio").get("nodes");
+      const std::vector<double> lv = S->liveVols();
+      bool same = sc.size() == lv.size();
+      for (size_t i = 0; same && i < lv.size(); ++i) same = std::fabs(sc.at(i).get("vol").num() - lv[i]) < 1e-12;
+      check(same, "the live levels are the scene's levels");
+      // scrolling and zooming lay out nothing; the track levels sit where a layout would put them
+      const ui::ArrView v0 = A->view();
+      const auto lay = app.ui().stats().layouts;
+      for (int i = 0; i < 24; ++i) { A->timeline()->wheelPan(i % 3 ? 9.3f : -4.1f, i < 16 ? -7.3f : 5.9f, true); frame(); }
+      check(app.ui().stats().layouts == lay, "scrolling lays out nothing (" + std::to_string(app.ui().stats().layouts - lay) + " layouts in 24 frames)");
+      std::vector<SkRect> at0;
+      for (auto* m : A->headers()->meterViews()) at0.push_back(m->frame());
+      A->headers()->relayout();
+      frame();
+      bool put = app.ui().stats().layouts == lay + 1;
+      for (size_t i = 0; i < at0.size(); ++i) put = put && A->headers()->meterViews()[i]->frame() == at0[i];
+      check(put && !at0.empty(), "the track levels sit where a layout puts them");
+      A->view() = v0;
+      A->viewChanged();
+      settle(0.2);
+    }
     int ti = 0;
     while (S->tracks[ti].clips.empty()) ++ti;
     const double at = S->tracks[ti].clips[0].start + 2;
@@ -554,6 +651,7 @@ int main(int argc, char** argv) {
   A->viewChanged();
   settle(0.2);
   int loads0 = (int)A->stats.loads;
+  const auto levels0 = A->stats.levelsSent;
   SkRect mb = A->headers()->buttonRect(2, 0);
   SkRect hw = A->headers()->winRect();
   float mx = hw.left() + mb.centerX(), my = hw.top() + mb.centerY();
@@ -562,7 +660,7 @@ int main(int argc, char** argv) {
   app.pointer({PointerEvent::Up, mx, my, 0, 1, 0});
   settle(0.3);
   check(S->tracks[2].mute, "clicking M mutes the Bass");
-  check((int)A->stats.loads == loads0 + 1, "the engine gets the new scene");
+  check((int)A->stats.loads == loads0 && A->stats.levelsSent == levels0 + 1, "the engine gets the track's level, not the song again");
   check(S->sceneJson(48000, "").find("\"id\":\"93nsuock\",\"kind\":\"midi\",\"vol\":0") != std::string::npos, "the muted track goes to the engine at volume 0");
   {  // task WLP2: the web header's buttons and boxes
     auto clickAt = [&](SkRect r) {

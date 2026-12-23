@@ -267,7 +267,7 @@ int main(int argc, char** argv) {
   click(mp.x(), mp.y());
   settle(0.2);
   check(S->tracks[0].mute, "M on the strip mutes the track");
-  check((int)A->stats.loads == loads0 + 1, "mute sends a new scene");
+  check((int)A->stats.loads == loads0 && A->stats.levelsSent == 1, "mute sends the track's level, not a new scene");
   click(mp.x(), mp.y());
   check(!S->tracks[0].mute, "M again unmutes");
 
