@@ -40,6 +40,7 @@ void ArrangeScreen::syncLive() {
     locate(0);
   } else {
     fV.x0 = fSongView.x0;
+    roam();
     fV.ppb = fSongView.ppb;
     locate(fSongView.cursor);
   }

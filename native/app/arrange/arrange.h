@@ -454,6 +454,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float minTrackScale() const { return 24 / fV.rowH; }
   float maxTrackScale() const;          // one track fills the view
   static constexpr double kPpbMin = 0.5, kPpbMax = 400;
+  void roam() { fRoam = true; }   // before viewChanged: moved by hand, the view may go into the empty space before the song
   static constexpr double kPastEnd = 40000;  // beats the view scrolls past the song's end (10,000 bars)
   // map_box.cpp: a place in the track list that stays put while the rows change height (under the tracks: points)
   struct RowPos { int track = 0; float in = 0; };
@@ -628,7 +629,7 @@ class ArrangeScreen : public View, public ClipsHost {
   InClipEdit* inClip = nullptr;   // an editor that lives inside an audio clip (the Pitch tool, rest/pitch_bar.cpp)
   bool editingIn(const std::string& clipId) const { return inClip && !clipId.empty() && inClip->clipId() == clipId; }
   void rowsChanged() { updateRows(); viewChanged(); }
-  void showView(const ArrView& v) { fV = v; rowsChanged(); }
+  void showView(const ArrView& v) { fV = v; roam(); rowsChanged(); }
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }
@@ -863,6 +864,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void openDock(bool on);
   Mode fMode = Mode::Arrangement;
   bool fDockOn = false, fDockOpen = false;
+  bool fRoam = false;      // the next viewChanged may go further left than the view was
+  double fRoamX0 = 0;      // how far left it is by hand (0 = in the song)
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr, *fSectionSpacer = nullptr;
   void syncSectionRow();
   std::unique_ptr<song::RangeData> fRangeClip;  // the copied range; null = clips were copied last
