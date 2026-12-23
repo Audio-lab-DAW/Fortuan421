@@ -885,9 +885,15 @@ bool Slider::pointer(const PointerEvent& e, SkPoint p) {
     setValue((p.x() - pad()) / std::max(1.f, bounds().width() - 2 * pad()), !onRelease);
     if (onRelease && onDrag) onDrag(fV);
   };
+  if (e.kind == PointerEvent::Down && e.button == 1 && onMenu) {
+    const SkRect w = winRect();
+    onMenu({w.left() + p.x(), w.top() + p.y()});
+    return true;
+  }
   if (e.kind == PointerEvent::Down && e.button == 0) {
     if (e.clicks >= 2) { setValue(defaultValue, true); if (onDone) onDone(); return true; }
     fDragging = true;
+    if (onPress) onPress();
     move();
     return true;
   }
@@ -896,6 +902,7 @@ bool Slider::pointer(const PointerEvent& e, SkPoint p) {
     fDragging = false;
     invalidate();
     if (onRelease && onChange) onChange(fV);
+    if (onLetGo) onLetGo();
     if (onDone) onDone();
     return true;
   }
