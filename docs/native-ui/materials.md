@@ -55,3 +55,12 @@ ring surface (the view's own, made on first paint); every frame draws that image
 amount that follows the measured column rate, 1.5 columns behind the newest (jitter never shows a hole). Scroll redraws
 are capped by `HistoryView::fps` (60) and stop 0.6 s after the last column (idle = no frames). The spectrogram is a
 256-point FFT of the line's frames in 24 log bands. Used in the Mixer pan screen (Settings > Picture in the pan screen).
+
+## Frosted glass panel (the transport bar, 23 Dec 2026)
+`FloatHolder::Panel::frost` (arrange/float_glass.cpp) turns a floating panel into real frosted glass: one SkSL shader reads
+the kept soft picture through a grain tile made once (240 x 240, repeats every 120 points), each grain moving the place
+that is read by a few points, red a little nearer and blue a little further (dispersion). Within 9 points of the rim the
+pane curves: the picture is pulled in along the rim's normal with the same colour split, and the rim carries a hairline of
+light with a faint spectrum. Then tint, a little milk and a glint per device pixel. It draws only the pixels a frame
+paints anyway (three reads of the picture, two of the tile); nothing moves by itself. The lightest look keeps plain
+panels. `FloatHolder::frostOn = false` gives the plain soft glass (the float test prints both costs).

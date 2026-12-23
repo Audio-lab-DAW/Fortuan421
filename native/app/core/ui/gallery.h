@@ -38,6 +38,8 @@ struct Gallery {
   Button* themeBtn = nullptr;
   Slider* size = nullptr;
   Dial* dial = nullptr;
+  Dial* pan = nullptr;     // right of `dial`: it catches that dial's light
+  Dial* voices = nullptr;  // a dial of 8 states
   Toggle* toggle = nullptr;
   NumberField* tempo = nullptr;
   Button* menuBtn = nullptr;

@@ -343,7 +343,7 @@ int main(int argc, char** argv) {
       check(p->tabCount() == 4, "device panel: groups as tabs (Main, Osc 1, Osc 2, Filter) [" + std::to_string(p->tabCount()) + "]");
       check(p->dial("p100") && p->dial("p106") && !p->dial("p110"), "device panel: dials for values, a switch for on/off parameters");
       ui::Dial* d = p->dial("p106");
-      check(d && r.find(d, "T6 Hz"), "device panel: the plug-in's own text and unit on the dial");
+      check(d && d->read() == "T6 Hz", "device panel: the plug-in's own text and unit on the dial");
       int before = countLines("\"plugset\"");
       p->selectTab(0);
       r.settle(2);

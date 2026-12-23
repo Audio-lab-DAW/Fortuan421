@@ -230,16 +230,18 @@ class GenerateWindow : public ui::Box {
     return r;
   }
   View* slider(View* g, const char* name, const char* tip, std::function<double()> get, std::function<void(double)> set, std::function<std::string()> text) {
-    View* r = cell(g, name);
+    // the roomy slider of the universal controls: the name and the number stand inside the bar
+    View* r = g->add<View>();
+    r->row().alignItems(1);
+    r->width(kCell).height(24);
     auto* s = r->add<ui::Slider>(140);
+    s->setLook(ui::Slider::Flat, name);
     s->grow();
     s->tip = tip;
-    auto* o = r->add<Label>("", 1, Label::Ink);
-    o->oneLine().width(62);
     s->onChange = [this, set](float f) { set(f); changed(); };
-    fSync.push_back([s, o, get, text] {
+    fSync.push_back([s, get, text] {
       if (!s->dragging()) s->setValue((float)std::clamp(get(), 0.0, 1.0));
-      o->setText(text());
+      s->setRead(text());
     });
     return r;
   }
