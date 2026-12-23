@@ -409,6 +409,26 @@ void AxolotlCard::paint(SkCanvas* c, const Ctx& x) {
   bg.setStrokeWidth(1);
   bg.setColor(SkColorSetARGB(70, 0x4a, 0x56, 0xc8));
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5.5f, 5.5f), bg);
+  // the axolotl, and over it the logo, the name and the version, are the overlay's: its tail may pass behind them
+  useOverlay();
+  arm();
+}
+
+void AxolotlCard::paintOverlay(SkCanvas* c, const Ctx& x) {
+  const SkRect b = bounds();
+  const float h = b.height() - kText;
+  if (h < 20) return;
+  // white with gold gills and eyes; every line a hairline, the outline too (Ilja, 23 Dec 2026)
+  AxoLook k = axoWhiteGold();
+  k.fill = SkColorSetRGB(16, 19, 60);
+  k.lw = 0.4f; k.gw = 0.4f; k.sil = 0.4f; k.fine = 9; k.inner = 0.6f;
+  // it sits low in the card (Ilja, 23 Dec 2026: lower, the tail may go behind the logo): 20 points of air over the
+  // gills, and at some angles the tail reaches down behind the name
+  const float unit = std::min((b.width() - 12) / (2 * kAxoSide), (h + 8) / (kAxoUp + kAxoDown));
+  c->save();
+  c->clipRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), 5, 5), true);
+  drawAxolotl(c, {b.centerX(), b.top() + 20 + kAxoUp * unit}, unit, fTurn, k, 10, 8);
+  c->restore();
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(SK_ColorWHITE);
@@ -429,25 +449,6 @@ void AxolotlCard::paint(SkCanvas* c, const Ctx& x) {
   p.setColor(SkColorSetARGB(205, 0xcd, 0xd4, 0xfa));
   const std::string& v = artVersionLine();
   utf8::draw(c, v, b.centerX() - utf8::width(ver, v) / 2, b.bottom() - 10, ver, p);
-  useOverlay();
-  arm();
-}
-
-void AxolotlCard::paintOverlay(SkCanvas* c, const Ctx&) {
-  const SkRect b = bounds();
-  const float h = b.height() - kText;
-  if (h < 20) return;
-  // white with gold gills and eyes, fine lines and no heavy outline (Ilja, 23 Dec 2026)
-  AxoLook k = axoWhiteGold();
-  k.fill = SkColorSetRGB(16, 19, 60);
-  k.lw = 0.5f; k.gw = 0.6f; k.sil = 0.7f; k.fine = 9; k.inner = 0.6f;
-  // it stays whole over a whole turn, with a little air around it, in the middle of the room above the text
-  const float unit = std::min((b.width() - 12) / (2 * kAxoSide), (h - 10) / (kAxoUp + kAxoDown));
-  const float top = b.top() + (h - (kAxoUp + kAxoDown) * unit) / 2 + 2;
-  c->save();
-  c->clipRect(SkRect::MakeXYWH(b.left() + 1, b.top() + 1, b.width() - 2, h + 2));
-  drawAxolotl(c, {b.centerX(), top + kAxoUp * unit}, unit, fTurn, k, 10, 8);
-  c->restore();
 }
 
 }  // namespace fn::frame
