@@ -1,4 +1,4 @@
-// Fortuan Native: the Sampler's Zones window and the wavetable editor of Wavetable and Venom in the whole app, with real
+// Fortuan Native: the Sampler's Zones window and the wavetable editor of Wavetable and Ballistic in the whole app, with real
 // clicks, heard through 421Thalamus.
 //   fortuan_native_inst_windows_test --out DIR     (exit 0 = every check passed)
 #include <chrono>
@@ -355,7 +355,7 @@ int main(int argc, char** argv) {
   if (!find("Tables\xE2\x80\xA6")) for (const char* t : {"More", "Shape", "Detail", "Extra", "Fine", "Deep", "Last"}) if (find(t)) { clickOn(t); if (find("Tables\xE2\x80\xA6")) break; }
   png("venom-button.png");
   clickOn("Tables\xE2\x80\xA6");
-  check(find("Use on A") && find("Use on B"), "Venom's editor offers both oscillators");
+  check(find("Use on A") && find("Use on B"), "Ballistic's editor offers both oscillators");
   clickOn("Use on B");
   check(inst(2).get("bw").num() == 16 + num(0) && inst(2).get("aw").num() != 16 + num(0), "oscillator B plays it");
   clickOn("Use on A");
@@ -364,7 +364,7 @@ int main(int argc, char** argv) {
   png("venom.png");
   quiet();
   E.note("t3", true, 48, .8f);
-  check(level("t3") > .003f, "Venom sounds with it");
+  check(level("t3") > .003f, "Ballistic sounds with it");
   E.note("t3", false, 48, 0);
   clickOn("Copy current table");
   check(wtu().size() == 3 && wtu().at(2).get("name").str() == "Mine copy", "a copy of an own table");

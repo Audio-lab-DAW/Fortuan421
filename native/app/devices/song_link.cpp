@@ -56,7 +56,7 @@ Value writeFlat(Value o, const DeviceState& s) {
     const ChoiceDef* c = d ? d->choice(k) : nullptr;
     // the Sampler's Loop stays unset while it is what the mode does by itself
     if (s.type == "sampler" && k == "loop" && !o.get("loop").isBool() && (x == "1") == (s.s.count("mode") && s.s.at("mode") == "classic")) continue;
-    o = fm::objWith(o, fm::key(k), c && c->check ? Value::boolean(x == "1" || x == "true") : s.nums.count(k) && isNumber(x) ? Value::num(std::atof(x.c_str())) : Value::str(x));
+    o = fm::objWith(o, fm::key(k), c && c->check ? Value::boolean(x == "1" || x == "true") : (s.nums.count(k) || s.type == "venom") && k != "ipk" && isNumber(x) ? Value::num(std::atof(x.c_str())) : Value::str(x));
   }
   return o;
 }
@@ -268,6 +268,15 @@ Value instValue(const Value& old, const DeviceState& st) {
   const DeviceState& s = kit.type.empty() ? st : kit;
   Value o = withRemotes(writeFlat(old, s), s);
   for (auto& [k, x] : s.nest) o = fm::objWith(o, fm::key(k), x);
+  if (s.inst && s.type == "venom")  // Ballistic's matrix also as the three lists older versions read
+    for (const char* q : {"ms", "mt", "ma"}) {
+      std::vector<Value> xs;
+      for (int n = 0; n < 16; ++n) {
+        auto it = s.v.find(q + std::to_string(n));
+        xs.push_back(Value::num(it == s.v.end() ? 0 : it->second));
+      }
+      o = fm::objWith(o, fm::key(q), fm::makeArr(std::move(xs)));
+    }
   if (s.type == "kick")
     for (const char* k : {"pc", "ac"}) {
       auto it = s.curves.find(k);

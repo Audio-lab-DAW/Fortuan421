@@ -370,6 +370,7 @@ class DevicePanel : public ui::View {
   void choiceMenu(const ChoiceDef* ch, SkPoint at);
   bool modelChoice(const std::string& k) const { return fD.inst && fD.type == "cortex" && k.size() == 2 && k[0] == 'm' && k[1] >= 'a' && k[1] <= 'd'; }
   TrainBox* fTrain = nullptr;
+  void linkMenu(const std::string& key, SkPoint at);
   bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
   void act(const ChoiceDef& ch);

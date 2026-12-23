@@ -176,6 +176,7 @@ static void makeTabs(DeviceDef& d, const Json* tabs, const Json* sec) {
       x.name = s.get("name");
       if (auto* p = s.find("p")) for (auto& k : p->a) if (d.param(k.s)) x.params.push_back(k.s);
       if (auto* p = s.find("sel")) for (auto& k : p->a) if (d.choice(k.s)) x.choices.push_back(k.s);
+      if (auto* r = s.find("row"); r && r->type == Json::Num) x.perRow = std::clamp((int)r->n, 2, 8);
       if (x.params.empty() && x.choices.empty()) continue;
       order.push_back(x.name);
       byName[x.name] = x;
@@ -190,6 +191,7 @@ static void makeTabs(DeviceDef& d, const Json* tabs, const Json* sec) {
       Tab tab;
       tab.name = t.get("name");
       tab.tip = t.get("tip");
+      if (auto* w = t.find("w"); w && w->type == Json::Num) tab.width = (float)w->n;
       if (auto* g = t.find("groups"))
         for (auto& col : g->a)
           for (auto& n : col.a)
@@ -524,6 +526,19 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
     else if (x.isStr()) s[k] = std::string(x.str());
     else if (inst && !(type == "kick" && (k == "pc" || k == "ac"))) nest[k] = x;  // the kick's curves: song_link
   }
+  if (inst && type == "venom") {  // Ballistic's matrix: the song's three lists become one number a link, so each can be moved and sent on its own
+    static const char* const kLists[3] = {"ms", "mt", "ma"};
+    for (const char* q : kLists) {
+      const fm::Value list = o.get(q);
+      for (int n = 0; n < 16; ++n) {
+        const std::string k = q + std::to_string(n);
+        if (o.find(k)) continue;  // the number itself is there: it is the newer
+        if (list.isArr()) v[k] = n < (int)list.size() ? list.at((size_t)n).num() : 0;
+        else if (!v.count(k)) v[k] = 0;
+      }
+      nest.erase(q);
+    }
+  }
   if (type == "drums") pads::load(*this);
   if (inst && type == "vxkit") mouth::load(*this);
   if (type == "sampler" && !o.get("loop").isBool()) s["loop"] = s["mode"] == "classic" ? "1" : "0";  // unset: Classic loops
@@ -540,6 +555,13 @@ void DeviceState::apply(const DeviceDef& d, const Preset& p) {
   if (p.full.isObj()) {
     curves.clear();
     if (type == "crk") { s["fd"].clear(); v["cd"] = 0; }
+    if (inst && type == "venom") {  // a preset from before the echo, the reverb and the flight plan has them off, not as they were left
+      const DeviceState f = fresh(d, id);
+      for (auto& [k, x] : f.v) v[k] = x;
+      for (auto& [k, x] : f.s) if (k != "ipk") s[k] = x;
+      for (const char* q : {"ms", "mt", "ma"}) for (int n = 0; n < 16; ++n) v[q + std::to_string(n)] = 0;
+      nest.erase("mg");
+    }
     read(d, p.full, "preset");
     s[type == "kick" ? "kp" : "ipk"] = p.id;
     preset = p.id;

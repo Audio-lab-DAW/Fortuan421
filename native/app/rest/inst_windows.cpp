@@ -1,5 +1,5 @@
 // Fortuan Native: two windows of the instruments, as in the old web app. Zones of the Sampler: samples on their own keys and
-// velocities, taking turns where they share a range. The wavetable editor of Wavetable and Venom: the song's own tables,
+// velocities, taking turns where they share a range. The wavetable editor of Wavetable and Ballistic: the song's own tables,
 // imported from audio or copied, drawn by hand. Both stay on their track, follow undo, and draw only when something changed.
 #include <algorithm>
 #include <cmath>

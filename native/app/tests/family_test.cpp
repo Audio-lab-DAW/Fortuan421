@@ -450,7 +450,7 @@ void marks(const std::string& out) {
   std::set<std::string> l;
   const dev::DeviceDef* v = dev::Catalog::get().inst("venom");
   for (auto& p : v->params) l.insert(p.label);
-  check(l.size() == v->params.size(), "every knob of Venom has a name of its own");
+  check(l.size() == v->params.size(), "every knob of Ballistic has a name of its own");
 }
 }  // namespace
 
