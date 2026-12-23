@@ -34,6 +34,7 @@ v1.836 The Settings window no longer shows the word Settings and a gear at its t
 v1.836 Arrange, Clips and Live stand on the time ruler and stay in the same place in every view, Follow is at the ruler's right end. The tracks scroll all the way up to the ruler, and Controls, Grid, Overlap and the mouse tools move with them.
 v1.836 Zooming out glides into the song overview in one smooth movement, and back.
 v1.836 The words on the note editor's buttons stay inside their buttons.
+v1.836 The devices stand close together. The plus between them is always there and opens the gap when you rest on it, and the track's strip scrolls along with the devices, from edge to edge of the window.
 v1.835 Settings: an X at the top right closes the window, and Done sits at the bottom right.
 v1.835 Plug-ins are full devices now: parameters, presets, Remote Controls, Modulators and automation right on the device.
 v1.835 CLAP plug-ins and, on the Mac, Audio Units work beside VST3. A plug-in you have in several formats shows once.
