@@ -216,6 +216,31 @@ const Line kLines[] = {
      "Oscillators: c:w1 / c:w2 | Blend: morph! + uni det | Filter: fenv* res | Layers: sub noise / fm ratio | Space: space width | ~Output: gain*"},
     {"fm6", true,
      "Operators: l1* l2* l3* l4* l5* l6*"},
+    // ---- instruments that had the automatic tabs Main, More ...
+    {"wtab", true,
+     "Wave > Table: c:wt / c:tables / pos* | Scan: lamt lfoRate / penv pd | Unison: uni det width | ~Output: gain*"
+     " || Shape > Filter: c:ftype / cut* res fenv | Layers: sub noise | Envelope: a d / s r"},
+    {"growl", true,
+     "Tone > Oscillator: fm* ratio / shape det sub | Vowel: va vb / q mouth | ~Output: gain* / wide tone"
+     " || Move > Move: depth* mfm | Scrape: scr / scrR | Squeal: sq / sq1 sq2 | Bend: gl / gt"
+     " || Dirt > Dirt: drive* fold / crush squash | Envelope: a r"},
+    {"sbass", true,
+     "Tone: shp! + h2 h3 / ss | Envelope: att dec / sus rel | Dirt: drv asy | Top: oct tp / cut lc | ~Output: wid"},
+    {"sampler", true,
+     "Source > Sample: c:buf / c:mode / c:zones | Range: c:rev c:loop / start end | Filter: c:ftype / cut* res fenv | LFO: lfor lfoa | ~Output: gain* / tune"
+     " || Grains > Grains: pos* size / dens spray | Motion: scan prand"},
+    {"bball", true,
+     "Ball > Ball: c:bmode / c:hold / grav* fric | Motion: speed life / mass rdir | Rhythm: c:sync / c:ivl / c:auto | Height: vh"
+     " || Sound > Material: c:mat / hard* bfol | Ring: dec dmp / clk dyn | Pitch: tune fine / spr | Voices: voices / seed"},
+    {"emit", true,
+     "Emitter 1 > Emitter: c:on1 / c:bip1 c:ym1 / ang1* wid1 | Force: frc1 fri1 | Flow: rate1 bur1 / spr1 grn1 | Grain: life1 pit1 / gl1 blur1 | Filter: fw1 fq1 | Level: lv1"
+     " || Emitter 2 > Emitter: c:on2 / c:bip2 c:ym2 / ang2* wid2 | Force: frc2 fri2 | Flow: rate2 bur2 / spr2 grn2 | Grain: life2 pit2 / gl2 blur2 | Filter: fw2 fq2 | Level: lv2"
+     " || Movement > Movement 1: c:ms1 / c:mt1 / c:me1 | Amount 1: mr1 ma1 | Movement 2: c:ms2 / c:mt2 / c:me2 | Amount 2: mr2 ma2"
+     " || Field > Sample: c:buf / c:kf | Edges: c:edx / c:edy | ~Output: gain* / seed"},
+    {"vgrain", true,
+     "Grains > Sample: c:buf / c:kf c:pn / c:rev | Cloud: num* / sc spd | Grain: gst gsz / gfd gfc | Each grain: gpan ggn gpit | Envelope: att dec / sus rel | ~Output: gain*"
+     " || Field > Motion: c:mot / c:sync / c:div | Forces: grav mag / cen drag | Flow: flow det dri | Particles: mass rm / kick seed"
+     " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am"},
     // ---- the analog synths: one layout for all nine
     {"saw", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
     {"square", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
