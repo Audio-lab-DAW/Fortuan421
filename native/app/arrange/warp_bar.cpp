@@ -317,7 +317,7 @@ void WarpBar::hitsPress() {
 }
 
 namespace {
-const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (top bar snap)"}, {"1", "1/4"}, {"0.5", "1/8"}, {"0.25", "1/16"},
+const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (the Grid button)"}, {"1", "1/4"}, {"0.5", "1/8"}, {"0.25", "1/16"},
                                                        {"0.125", "1/32"}, {"t4", "1/4 triplets"}, {"t8", "1/8 triplets"}, {"t16", "1/16 triplets"}, {"hits", "Only hits on other tracks"},
                                                        {"free", "Free (no snap)"}};
 }
@@ -325,7 +325,7 @@ const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (top b
 void WarpBar::syncSnap() {
   std::string l = "Song grid";
   for (auto [v, n] : kSnaps)
-    if (fS->wzSnap == v) { l = n; if (l == "Song grid (top bar snap)") l = "Song grid"; }
+    if (fS->wzSnap == v) { l = n; if (l == "Song grid (the Grid button)") l = "Song grid"; }
   if (const size_t t = l.find(" triplets"); fTight && t != std::string::npos) l = l.substr(0, t) + " T";
   fSnap->setText((fTight ? "Snap " : "Snap: ") + (fTight && l == "Song grid" ? "song" : fTight && l.rfind("Only", 0) == 0 ? "hits" : fTight && l.rfind("Free", 0) == 0 ? "off" : l));
   fSnap->setOn(true);
