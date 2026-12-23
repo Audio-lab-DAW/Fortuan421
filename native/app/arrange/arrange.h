@@ -1299,6 +1299,7 @@ class ArrTimeline : public View {
   void dropped();
   std::vector<std::string> fSlide;    // Glue: the clips the pointer has passed
   std::vector<song::WarpPt> fWarp0;
+  double fWarpNew = 0;                    // a press away from every marker: the clip's beat where a drag sets a new one
   SkRect fBox = SkRect::MakeEmpty();
   // a quiet audio clip's wave is drawn taller while the pointer is on it (task LGF F of the old app): 120 ms, then nothing moves
   struct WaveZoom { std::string id; float z = 1, from = 1, to = 1; double t0 = 0; };

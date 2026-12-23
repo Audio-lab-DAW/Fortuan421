@@ -1597,7 +1597,7 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
       if (fLayers[i].moved && !n.empty() && layerName(fLayers[i].v.get()) == n) { closeLayer(fLayers[i].v.get()); break; }
   }
   v->attach(this);
-  fLayers.push_back({std::move(v), at, modal, closeOutside, home, centred, false, nullptr, moved});
+  fLayers.push_back({std::move(v), at, modal, closeOutside, home, centred, false, nullptr, moved, View::alive(fFocus) ? fFocus : nullptr});
   if (modal) invalidateAll();  // the dim covers the whole window
   layoutDirty();
   return p;
@@ -1607,6 +1607,9 @@ void Window::closeLayer(View* v) {
   for (size_t i = 0; i < fLayers.size(); ++i)
     if (fLayers[i].v.get() == v) {
       if (fMove == v) fMove = nullptr;
+      View* back = nullptr;  // it had the keys: they go back to what had them before, so the arrangement's keys work at once
+      if (View::alive(fFocus))
+        for (View* p = fFocus; p; p = p->fParent) if (p == v) { back = fLayers[i].back; break; }
       invalidateWin(v->fFrame.makeOutset(12, 12));
       if (fLayers[i].modal) invalidateAll();
       v->attach(nullptr);  // forgets hover, capture, focus, ticks and wakes of the whole layer
@@ -1618,6 +1621,7 @@ void Window::closeLayer(View* v) {
         for (auto& l : fLayers)
           if (l.menu && l.from == v) { closeLayer(l.v.get()); more = true; break; }
       }
+      if (back && !fFocus && View::alive(back) && back->window() == this && !back->typing()) focus(back);
       return;
     }
 }

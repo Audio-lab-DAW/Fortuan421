@@ -15,14 +15,15 @@ namespace fn { class AppCore; }
 namespace fn::rest {
 
 struct SliceCuts {
-  static constexpr size_t kMost = 64;
+  static constexpr size_t kMost = 1024;  // cuts in a clip
+  static constexpr size_t kKeys = 128;   // slices on a Sampler, one per key
   bool take(AppCore& app, const std::string& clipId, std::shared_ptr<const clipfx::Buf> b);  // the clip as it is now; the cuts stay for find()
   bool needsHits() const { return mode == "hits" && !heard; }
   static std::vector<double> listen(const clipfx::Buf& b);  // the hits, in seconds of the recording (slow: a worker's job)
   void find();                                             // the cuts from the mode (your edits are replaced)
   double sec(double beat) const;                           // a beat of the clip's own time in seconds of the recording
   double beat(double sec) const;                           // and back, from the clip's start
-  std::vector<std::pair<double, double>> slices() const;   // start and end, seconds of the recording
+  std::vector<std::pair<double, double>> slices(size_t most = kMost) const;  // start and end, seconds of the recording; more than most: the shortest are joined
   bool add(double s);
   void hear(AppCore& app, int slice) const;
   std::string make(AppCore& app, bool pads, bool clipToo);  // a new track; says what was made
