@@ -789,7 +789,7 @@ class ArrangeScreen : public View, public ClipsHost {
   Button* archiveButton() const { return fArchBtn; }
   ClipBar* clipBar() const { return fClipBar; }
   WarpBar* warpBar() const { return fWarpBar; }
-  SkRect keysButton() const {  // the keyboard piano's button in window points; empty = not shown
+  SkRect keysButton() const {  // the half of the keyboard piano's button that shows its window, in window points; empty = not shown
     for (const View* v = fKeysB; v; v = v->parent()) if (v->hidden()) return SkRect::MakeEmpty();
     return fKeysB ? fKeysB->winRect() : SkRect::MakeEmpty();
   }

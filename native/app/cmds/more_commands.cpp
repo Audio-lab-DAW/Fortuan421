@@ -271,7 +271,7 @@ const std::vector<std::string>& moreCommandIds() {
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "inst.acen.preview",
-    "view.devices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "view.chordLane",
+    "view.devices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
     "project.open", "project.saveAs", "project.export", "project.new", "project.exportMidi", "file.importMidi",
     "customise.save", "customise.open", "theme.saveFile", "theme.openFile", "view.settings", "help.palette",
@@ -717,7 +717,8 @@ void installMoreCommands(AppCore& app) {
       for (auto& id : a->selected()) if (a->openPianoRoll(id)) return;
       a->window()->notify("Select a MIDI clip", 0);
     }));
-  C("view.keyboard", "Keyboard piano on / off", "View", "keyboard piano qwerty keys pads play", [ap] { ap->keyPiano()->toggle(); }, [ap] { return ap->keyPiano()->active(); });
+  C("view.keyboard", "Keyboard piano window (show / hide)", "View", "keyboard piano window qwerty keys pads", [ap] { ap->keyPiano()->toggleWindow(); }, [ap] { return ap->keyPiano()->visible(); });
+  C("keyboard.play", "Play notes with the computer keyboard (on / off)", "View", "keyboard piano qwerty keys play musical typing", [ap] { ap->keyPiano()->togglePlay(); }, [ap] { return ap->keyPiano()->active(); });
   C("view.chordLane", "Chord lane on the timeline (show / hide)", "View", "chord lane", [A] { A->pianoRoll()->showChordRow(A->chordRow->hidden()); }, [A] { return !A->chordRow->hidden(); });
   C("chord.track", "Chord track and progressions…", "View", "chord track progression", [A] { A->pianoRoll()->openChords(); });
 

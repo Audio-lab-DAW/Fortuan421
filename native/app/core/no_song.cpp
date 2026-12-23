@@ -70,9 +70,8 @@ bool AppCore::showNoSong() {
   if (!none->openValue(fm::objWith(fm::objWith(fm::emptyObj(), fm::key("bpm"), fm::Value::num(120)), fm::key("tracks"), fm::emptyArr()), "Untitled")) return false;
   for (ui::View* l : fUi.layers()) if (!fUi.isNotice(l)) fUi.closeLayer(l);  // windows about the song that goes
   if (fKeys) {
-    if (!fNoSong) fKeysWere = fKeys->on;
     fKeys->capsLock(false);
-    fKeys->setOn(false);
+    fKeys->setAway(true);
   }
   fTabBusy = true;
   const bool ok = fArr->openSong(std::move(none));
@@ -96,7 +95,7 @@ void AppCore::leaveNoSong() {
   fNoSong = false;
   fEmpty->setHidden(true);
   showArrangement(true);
-  if (fKeys && fKeysWere) fKeys->setOn(true);
+  if (fKeys) fKeys->setAway(false);
 }
 
 bool AppCore::menuEnabled(Command c) const {

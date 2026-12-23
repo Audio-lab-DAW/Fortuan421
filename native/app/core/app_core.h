@@ -191,7 +191,7 @@ class AppCore {
   int fTab = 0;
   bool fTabBusy = false;
   // core/no_song.cpp. The arrangement keeps a song without tracks meanwhile, so every part of the app still has one
-  bool fNoSong = false, fKeysWere = false;  // fKeysWere: the keyboard piano was on, it comes back with the next song
+  bool fNoSong = false;
   ui::View* fEmpty = nullptr;
   void wireNoSong();
   bool showNoSong();   // false = it could not (the song stays)
