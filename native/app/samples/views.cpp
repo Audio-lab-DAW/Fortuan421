@@ -125,7 +125,10 @@ class SampleRow : public View {
       p.setColor(selected ? withAlpha(x.th.accentFill, 0.8f) : withAlpha(x.th.ink, 0.06f));
       c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), p);
     }
-    if (fS.color) { p.setColor(fS.color); c->drawRect(SkRect::MakeXYWH(0, 3, 3, b.height() - 6), p); }
+    if (fS.color) {  // its colours one under the other
+      const float h = (b.height() - 6) / (float)(1 + fS.more.size());
+      for (size_t i = 0; i <= fS.more.size(); ++i) { p.setColor(i ? fS.more[i - 1] : fS.color); c->drawRect(SkRect::MakeXYWH(0, 3 + i * h, 3, h), p); }
+    }
     const float cy = b.centerY(), W = b.width();
     drawText(c, x, fS.fav ? "\xE2\x98\x85" : "\xE2\x98\x86", 8, cy, 16, x.th.fs2, fS.fav ? x.th.unit : x.th.dis);
     // columns from the right: wave, key, tempo, kind; the name takes the rest
@@ -377,7 +380,7 @@ void SampleBrowser::showDetail() {
     View* cs = fDetail->add<View>();
     cs->row().gap(4).wrap();
     for (int i = 0; i < 8; ++i) {
-      auto* b = cs->add<Swatch>(kColors[i], s.color == kColors[i], [this, i, on = s.color == kColors[i]] { fLib.setColor(fSel, on ? 0 : kColors[i]); marked(); });
+      auto* b = cs->add<Swatch>(kColors[i], s.has(kColors[i]), [this, i, on = s.has(kColors[i])] { fLib.putColor(fSel, kColors[i], !on); marked(); });
       b->tip = kColorNames[i];
     }
     fTag = fDetail->add<TextField>("", "Add a tag + Enter", 210);
@@ -428,16 +431,16 @@ void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
   if (!fLib.get(path, &s)) return;
   std::vector<ui::MenuItem> colours;
   for (int i = 0; i < 8; ++i) {
-    ui::MenuItem m{kColorNames[i], [this, path, i] { fLib.setColor(path, kColors[i]); marked(); }};
+    ui::MenuItem m{kColorNames[i], [this, path, i, on = s.has(kColors[i])] { fLib.putColor(path, kColors[i], !on); marked(); }};
     m.check = true;
-    m.checked = s.color == kColors[i];
+    m.checked = s.has(kColors[i]);
     colours.push_back(m);
   }
   ui::MenuItem col{"Colour", nullptr};
   col.kids = colours;
   if (tagMenu) {
-    col.label = "Colour tag";
-    col.kids = tagMenu(s.color, [this, path](uint32_t c) { fLib.setColor(path, c); marked(); });
+    col.label = "Colour tags";
+    col.kids = tagMenu(s);
   }
   ui::MenuItem fav{s.fav ? "Remove from favourites" : "Add to favourites", [this, path, f = s.fav] { fLib.setFav(path, !f); marked(); }};
   std::vector<ui::MenuItem> items = {

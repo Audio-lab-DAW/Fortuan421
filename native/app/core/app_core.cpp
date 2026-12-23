@@ -369,6 +369,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("browser.tags", frame::Json(std::string()));  // devices/tags.h
   fFrame->prefs.define("browser.tab", frame::Json(std::string()));
   fFrame->prefs.define("browser.listen", frame::Json(true));
+  fFrame->prefs.define("browser.look", frame::Json(std::string()));   // view, sorting, groups
+  fFrame->prefs.define("browser.float", frame::Json(std::string()));  // a window of its own, and its size
   dev::BrowserDrawer* br = fDevices->browser();
   br->setTags(fFrame->prefs.text("browser.tags"));
   br->saveTags = [this](const std::string& t) { fFrame->prefs.set("browser.tags", frame::Json(t)); };
@@ -376,6 +378,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   br->saveTab = [this](const std::string& t) { fFrame->prefs.set("browser.tab", frame::Json(t)); };
   br->setListen(fFrame->prefs.flag("browser.listen"));
   br->saveListen = [this](bool on) { fFrame->prefs.set("browser.listen", frame::Json(on)); };
+  br->setLook(fFrame->prefs.text("browser.look"));
+  br->saveLook = [this](const std::string& t) { fFrame->prefs.set("browser.look", frame::Json(t)); };
+  fDevices->setBrowserFloat(fFrame->prefs.text("browser.float"));
+  fDevices->saveBrowserFloat = [this](const std::string& t) { fFrame->prefs.set("browser.float", frame::Json(t)); };
   br->onHear = [this](const dev::DeviceDef& d, const std::string& preset) { rest::hearPreset(*this, d, fDevices->freshDevice(d, preset, false)); };
   br->onHush = [this] { rest::hushPreset(*this); };
   fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
@@ -1073,6 +1079,7 @@ AppCore::~AppCore() {
   fClipDock = nullptr;
   fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
+  fDevices->browserHome();  // out of its own window: the windows go below
   fDevices->browser()->dropSamplesView();
   dev::setPicSample({});
   dev::setPicAudio({});
@@ -1285,10 +1292,16 @@ void AppCore::browserSounds() {
   auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true);
   smp::SampleBrowser* P = page.get();
   P->onMarks = [B] { B->marksChanged(); };
-  P->tagMenu = [B](uint32_t now, std::function<void(uint32_t)> put) {
-    return B->tagItems(dev::tagOfColor(now), [put](int t) { put(t ? dev::kTagColors[t - 1] : 0); });
-  };
   auto color = [](int tag) { return tag ? dev::kTagColors[tag - 1] : 0u; };
+  auto bits = [color](const smp::Sample& s) {
+    unsigned b = 0;
+    for (int t = 1; t <= dev::kTags; ++t) if (s.has(color(t))) b |= dev::tagBit(t);
+    return b;
+  };
+  auto setTags = [F, color](const std::string& p, unsigned b) { for (int t = 1; t <= dev::kTags; ++t) F->lib.putColor(p, color(t), b & dev::tagBit(t)); };
+  P->tagMenu = [B, P, bits, setTags](const smp::Sample& s) {
+    return B->tagItems(bits(s), [P, setTags, p = s.path](unsigned b) { setTags(p, b); P->marked(); });
+  };
   auto hear = [this, F](const std::string& path, bool add) {
     smp::Sample s;
     std::string why;
@@ -1296,9 +1309,9 @@ void AppCore::browserSounds() {
     if (add ? !F->sampleHost.insert(s, &why) : !F->sampleHost.preview(s, 1, &why)) fUi.notify(why.empty() ? "That did not work" : why, 2);
     else if (add) fUi.notify(why, 1);
   };
-  B->sounds.list = [F, color](bool fav, int tag) {
+  B->sounds.list = [F, color, bits](bool fav, int tag) {
     std::vector<dev::BrowseItem> v;
-    for (auto& s : F->lib.allMarked(fav, color(tag))) {
+    for (auto& s : fav || tag ? F->lib.allMarked(fav, color(tag)) : F->lib.all()) {
       dev::BrowseItem it;
       it.kind = dev::BrowseItem::Sound;
       it.path = it.key = s.path;
@@ -1309,14 +1322,14 @@ void AppCore::browserSounds() {
       for (auto& ch : it.find) ch = (char)std::tolower((unsigned char)ch);
       it.peaks = s.a.peaks;
       it.fav = s.fav;
-      it.tag = dev::tagOfColor(s.color);
+      it.tags = bits(s);
       v.push_back(std::move(it));
     }
     return v;
   };
   B->sounds.count = [F, color](bool fav, int tag) { return F->lib.marked(fav, color(tag)); };
   B->sounds.setFav = [F](const std::string& p, bool on) { F->lib.setFav(p, on); };
-  B->sounds.setTag = [F, color](const std::string& p, int tag) { F->lib.setColor(p, color(tag)); };
+  B->sounds.setTags = setTags;
   B->sounds.clearTag = [F, color](int tag) { F->lib.clearColor(color(tag)); };
   B->sounds.hear = [hear](const std::string& p) { hear(p, false); };
   B->sounds.add = [hear](const std::string& p) { hear(p, true); };

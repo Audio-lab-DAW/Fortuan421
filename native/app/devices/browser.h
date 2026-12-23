@@ -1,16 +1,19 @@
 // Fortuan Native (task NUI stage 9): the Browser, a drawer that slides up from behind the devices.
 // Its plain tabs are Instruments, Effects, Presets (every preset of every device in one list) and Samples (Ilja, 23 Dec
 // 2026; before that samples had a drawer of their own). Beside them, as round pills in their own colours, the tabs of what the
-// user marked: Favourites, and one for each colour tag in use (tags.h). Those hold devices, presets and samples together.
+// user marked: Favourites, and one for each of the eight colour tags (tags.h). Those hold devices, presets and samples together,
+// as does the first tab, All.
 // Instruments and Effects: a search field and an overview of every device: columns of groups, each device a small picture
 // with its name (Ilja 22 Dec: everything in view, smaller pictures). Click selects and shows what it is; double-click or
-// Add puts it on the selected track at once, also while playing (live add). "Cards" = big pictures over the whole window.
+// Add puts it on the selected track at once, also while playing (live add). Every tab can show rows, small or large pictures,
+// in the order the user picks, with or without groups. The window pill at the top right closes it or makes it a window of its own.
 // setAsk(true) = "+ Instrument" asks for the new track's instrument first.
 #pragma once
 #include <functional>
 #include <string>
 #include <vector>
 
+#include "core/ui/win_tab.h"
 #include "core/ui/widgets.h"
 #include "devices/browser_list.h"
 #include "devices/catalog.h"
@@ -26,10 +29,10 @@ class DeviceCard : public ui::View {
   bool selected = false;
   bool was = false;  // Change: the device that was there before
   bool fav = false;
-  int tag = 0;       // its colour (tags.h)
+  unsigned tags = 0;  // its colours (tags.h)
   std::function<void(DeviceCard*, int clicks)> onClick;
   std::function<void(DeviceCard*)> onStar;  // the star at its right end: a favourite or not
-  std::function<void(DeviceCard*, SkPoint at)> onDot, onMenu;  // the dot beside it: its tag; a right-click (window points)
+  std::function<void(DeviceCard*, SkPoint at)> onDot, onMenu;  // the dots beside it: its tags; a right-click (window points)
   SkRect star() const;
   SkRect dot() const;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -44,10 +47,10 @@ class DeviceCard : public ui::View {
 
 // the user's samples as the Browser's favourites and tag tabs need them (given by the app, samples/library.h)
 struct BrowserSounds {
-  std::function<std::vector<BrowseItem>(bool fav, int tag)> list;  // the favourites, or those with this tag
+  std::function<std::vector<BrowseItem>(bool fav, int tag)> list;  // the favourites, or those with this tag; neither = all of them
   std::function<int(bool fav, int tag)> count;
   std::function<void(const std::string& path, bool on)> setFav;
-  std::function<void(const std::string& path, int tag)> setTag;
+  std::function<void(const std::string& path, unsigned tags)> setTags;  // tagBit()s
   std::function<void(int tag)> clearTag;                           // off every sample
   std::function<void()> shown;                                     // the Samples tab comes up: marks may have changed
   std::function<void(const std::string& path)> hear, add;          // add: onto the selected track, at the playhead
@@ -57,7 +60,7 @@ class BrowserDrawer : public ui::View {
  public:
   BrowserDrawer();
   // the tabs: the four plain ones, then the user's own
-  enum Tab { Instruments, Effects, Presets, Samples, Favourites, Tagged };
+  enum Tab { Instruments, Effects, Presets, Samples, Favourites, Tagged, Everything };  // (kept by number)
   void showTab(Tab t, int tag = 0);  // tag: which one of Tagged, 1..8
   Tab tab() const { return fTab; }
   int tagShown() const { return fTab == Tagged ? fTag : 0; }
@@ -81,10 +84,10 @@ class BrowserDrawer : public ui::View {
   void marksChanged();                     // samples were marked elsewhere: the tabs' numbers, an open tab
   void ownPresetsChanged() { fAll.clear(); if (!deviceMode()) later(); }
   void presetRenamed(const DeviceDef& d, const std::string& from, const std::string& to);  // one of the user's own; to "" = removed
-  // the tags as menu entries, with "New tag" and "No tag"; put(0..8) runs with the choice
-  std::vector<ui::MenuItem> tagItems(int now, std::function<void(int)> put);
+  // the tags as menu entries that switch on and off while the menu stays open; put(bits) runs after each change
+  std::vector<ui::MenuItem> tagItems(unsigned now, std::function<void(unsigned)> put);
+  MarkTab* tagTab(int tag) const { return fTagTabs[tag - 1]; }
   std::function<std::vector<std::string>(const DeviceDef&)> ownNames;  // the user's own presets of a device
-  std::function<void(const std::string& title, const std::string& first, std::function<void(const std::string&)> done)> askName;
   std::function<void(const DeviceDef&, const std::string& preset)> onAddPreset, onPickPreset;  // as onAdd and onPick
   std::function<void(const DeviceDef&, const std::string& preset)> onHear;  // one click on an instrument's preset
   std::function<void()> onHush;
@@ -98,8 +101,25 @@ class BrowserDrawer : public ui::View {
   void setQuery(const std::string& q);
   void clearSearch();                    // a freshly opened browser shows everything (setMode draws it)
   void setGroup(const std::string& g);  // "" = all
-  void setCards(bool full);              // Cards: the whole window
-  bool cards() const { return fCards; }
+  // ---- how it looks: rows, small or large pictures (large ones take the devices' place too); the order; with or without groups
+  enum Sort { Usual, Name, Recently, Starred, Colour, Kind, Maker };
+  void setView(BrowseView v);
+  BrowseView view() const { return fView; }
+  void setCards(bool full) { setView(full ? BrowseView::Large : BrowseView::List); }
+  bool cards() const { return fView == BrowseView::Large; }
+  void setSort(Sort s, bool back = false);
+  Sort sort() const { return fSort; }
+  void setGroups(bool on);
+  bool groups() const { return fGroups; }
+  void setLook(const std::string& s);    // as saveLook gave it
+  std::function<void(const std::string&)> saveLook;
+  void setPicsVersion(std::function<uint64_t()> f) { fList->picsVersion = std::move(f); }  // see BrowseList
+  // ---- in the dock, or a window of its own (devices/dock.h)
+  void setFloating(bool on);
+  bool floating() const { return fFloating; }
+  std::function<void(bool on)> onFloat;            // the pill's button, its menu
+  std::function<void(SkPoint win, SkPoint grab, bool done)> onPull;  // dragged out of the dock: the pointer, where it holds the window
+  std::function<SkSize()> onSize;                  // the width and height it can fill
   void setAsk(bool newTrack);            // choosing the instrument of a new track: only instruments, Add track, Cancel
   bool asking() const { return fAskOn; }
   // favourites and the devices added last: "fx:duck inst:saw ..." (recents newest first), kept by the app
@@ -114,8 +134,7 @@ class BrowserDrawer : public ui::View {
   const DeviceDef* selection() const { return fSel; }
   std::vector<DeviceCard*> visibleCards() const;  // none in the tabs that are lists
   std::function<void(const DeviceDef&)> onAdd;   // live add onto the selected track
-  std::function<void(bool full)> onCards;          // the screen grows / shrinks the drawer
-  std::function<void(float h)> onHeight;           // the height the overview wants (0 = Cards)
+  std::function<void(float h)> onHeight;           // the height the overview wants (0 = all there is: large pictures)
   std::function<float()> onRoom;                   // the most the overview can get
   std::function<float(bool take)> onMapRoom;       // what the Map's place would add; take = the Map steps aside until the browser closes
   std::function<void()> onClose;
@@ -129,6 +148,7 @@ class BrowserDrawer : public ui::View {
   std::function<void(const DeviceDef&)> onPick;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool key(const KeyEvent& e) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
   void wake(double now) override;
   bool canFocus() const override { return true; }
   std::string describe() const override { return "browser"; }
@@ -141,11 +161,11 @@ class BrowserDrawer : public ui::View {
   void lightTabs();
   void kinds();
   void tagMenu(int tag, ui::View* near_);
-  void newTag();
   void itemMenu(BrowseItem it, SkPoint at);
   void tagAt(const BrowseItem& it, SkPoint at);
   void favItem(const BrowseItem& it, bool on);
-  void tagItem(const BrowseItem& it, int tag);
+  void tagItem(const BrowseItem& it, unsigned tags);
+  unsigned tagsOf(const BrowseItem& it) const;
   void useItem(const BrowseItem& it, bool sure);  // sure: a double-click, Enter or Add; else one click or an arrow key
   void pickItem(int i);
   bool kindFits(bool inst) const { return !(fAskOn || changing()) || inst == fInst; }
@@ -163,10 +183,9 @@ class BrowserDrawer : public ui::View {
   BrowseList* fList = nullptr;
   FacetList *fByDev = nullptr, *fByGroup = nullptr;
   MarkTab *fFavTab = nullptr, *fTagTabs[kTags] = {};
-  ui::Button *fBPresets = nullptr, *fBKind[3] = {}, *fBListen = nullptr, *fBNew = nullptr;
+  ui::Button *fBPresets = nullptr, *fBKind[3] = {}, *fBListen = nullptr;
   ui::Label* fEmpty = nullptr;
   std::string fListOf;                   // what the list shows (tab, search, filters): the same again keeps its place
-  int fNext = -1, fNextTag = 0;          // after this click: the tab to go to
   void select(DeviceCard* c);
   void addSelected();
   void lightOnly();
@@ -176,7 +195,7 @@ class BrowserDrawer : public ui::View {
   ui::Button *fBRecent = nullptr, *fBPlug = nullptr;
   uint64_t fPlugV = 0;                  // the plug-in list the cards were made from
   bool fGoOther = false;
-  bool fInst = false, fCards = false, fAskOn = false, fRebuild = false;
+  bool fInst = false, fAskOn = false, fRebuild = false;
   std::string fQuery, fGroup, fGroupNext;
   SkSize fFit{0, 0};                    // the window size the columns were made for
   float fRowH = 30, fListH = 270;
@@ -185,7 +204,8 @@ class BrowserDrawer : public ui::View {
   std::string fWas;
   void info();
   const DeviceDef* fSel = nullptr;
-  ui::Button *fBInst, *fBFx, *fBCards, *fBSamples = nullptr, *fBAdd, *fBClose;
+  ui::Button *fBInst, *fBFx, *fBAll = nullptr, *fBSamples = nullptr, *fBAdd, *fBClose;
+  ui::Button *fBSort = nullptr, *fBGroups = nullptr, *fBView[3] = {}, *fBFloat = nullptr;
   ui::Label* fAsk;
   View *fBar = nullptr, *fBody = nullptr, *fSamples = nullptr;
   ui::TextField* fSearch;
@@ -193,6 +213,21 @@ class BrowserDrawer : public ui::View {
   ui::ScrollView* fScroll;
   ui::Label* fInfo;
   std::vector<DeviceCard*> fCardsV;
+  BrowseView fView = BrowseView::List;
+  Sort fSort = Usual;
+  bool fBack = false, fGroups = true, fFloating = false;
+  ui::WinTab* fPill = nullptr;
+  SkPoint fGrab{0, 0};
+  int fPull = 0;                         // 1 = pressed on an empty place, 2 = on its way out of the dock
+  void lookChanged();
+  void lightLook();
+  void sortMenu();
+  bool ordered() const { return fSort != Usual || !fGroups; }
+  void order(std::vector<BrowseItem>& v) const;
+  SkSize space() const;
+  bool fTwoRows = false;                 // the tags in a row of their own: with their names they don't fit beside the other tabs
+  void placeTags();
+  float chrome() const { return OverviewPlan::kChrome + (fTwoRows ? 32 : 0); }
 };
 
 }  // namespace fn::dev

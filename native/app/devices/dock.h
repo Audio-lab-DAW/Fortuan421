@@ -24,6 +24,7 @@
 
 namespace fn::dev {
 
+class BrowserWindow;
 class DevicesDock : public ui::View {
  public:
   DevicesDock();
@@ -59,6 +60,11 @@ class DevicesDock : public ui::View {
   bool modulatorsOpen() const { return !fMods->hidden(); }
   ModulatorsView* modulatorsView() const { return fMods; }
   bool browserOpen() const { return !fBrowser->hidden(); }
+  bool browserFloats() const { return fBrowserWin != nullptr; }
+  void setBrowserFloat(const std::string& s);  // as saveBrowserFloat gave it: "1 900 520"
+  std::function<void(const std::string&)> saveBrowserFloat;
+  void browserHome();  // the app's shutdown: back into the dock before the windows go
+  ui::View* browserWindow() const;
   // a long list in the browser needs the Map's place: the Map steps aside until the browser closes
   std::function<float()> mapRoom;      // the height the Map would give (0 = it is hidden, or not under the devices)
   std::function<void()> onMapAside;    // mapIsAside() has changed
@@ -286,6 +292,16 @@ class DevicesDock : public ui::View {
   bool fMapAside = false;
   float fAsideH = 0;  // the height it gave
   float browserRoom(bool withDevices) const;
+  // the browser in a window of its own: the same view, moved over; closed, it is back in the dock (hidden)
+  BrowserWindow* fBrowserWin = nullptr;
+  bool fFloat = false;             // where it opens
+  SkSize fFloatSize{0, 0};         // 0 = made to fit
+  void showBrowser(bool on);
+  void floatBrowser(bool on);
+  void placeBrowser(bool own);     // into its window, or back into the dock
+  void floatSaved();
+  void pullBrowser(SkPoint at, SkPoint grab, bool done);
+  SkSize browserSpace() const;
   std::function<void(const DeviceDef&, const fm::Value&)> fChosen;
   // a "+" in the chain was pressed: where the next device from the browser goes (until the browser closes)
   struct Insert { bool on = false, note = false; std::string before; bool used = false; } fInsert;

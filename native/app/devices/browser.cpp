@@ -5,8 +5,10 @@
 #include <cmath>
 #include <cctype>
 #include <map>
+#include <memory>
 #include <sstream>
 
+#include "core/ui/menu_icons.h"
 #include "devices/family.h"
 #include "devices/own_presets.h"
 #include "devices/panel.h"
@@ -39,8 +41,33 @@ std::string joined(const std::vector<std::string>& v) {
 }
 constexpr size_t kRecents = 12;
 const auto& drawStar = drawBrowserStar;
-constexpr float kCardW = 132, kCardH = 112;                 // Cards
+constexpr SkColor kInstCol = 0xff7a8bff, kFxCol = 0xff4cc9f0, kPresetCol = 0xfff29bd4, kSoundCol = 0xff46a758;
 constexpr float kHeadH = OverviewPlan::kHeadH, kGap = OverviewPlan::kGap;  // a group's heading, the space under a group
+
+class PicButton : public Button {  // a small picture in front of its word, or alone
+ public:
+  PicButton(const char* pic, const std::string& text, SkColor col, std::function<void()> click, const std::string& name = "")
+      : Button(text, std::move(click)), fG(glyphNamed(pic)), fCol(col), fName(name.empty() ? text : name), fBare(text.empty()) {
+    if (fBare) { fLabel->setHidden(true); padding(0); width(28); }
+    else YGNodeStyleSetPadding(node(), YGEdgeLeft, 27);
+    shrink(0);
+  }
+  std::string describe() const override { return fName; }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    Button::paint(c, x);
+    const SkColor ink = !enabled() ? x.th.dis : fOn ? SK_ColorWHITE : fCol ? mix(fCol, x.th.btnInk, 0.8f) : x.th.btnInk;
+    drawGlyph(c, fG, {fBare ? bounds().centerX() : 16.f, bounds().centerY()}, ink, 14);
+  }
+
+ private:
+  Glyph fG;
+  SkColor fCol;
+  std::string fName;
+  bool fBare;
+};
+
+void floatIcon(SkCanvas* c, SkRect r, SkColor ink) { drawGlyph(c, glyphNamed("window"), r.center(), ink, 12); }
+const char* const kSortNames[] = {"Usual", "Name", "Last used", "Favourites", "Colour", "Kind", "Maker"};
 
 class GroupHead : public View {  // a group's heading: colour dot, name, how many; click = only this group / every group
  public:
@@ -48,7 +75,8 @@ class GroupHead : public View {  // a group's heading: colour dot, name, how man
       : fName(std::move(name)), fCol(col), fN(n), fClick(std::move(click)) {
     cursor = Cursor::Point;
     height(kHeadH);
-    tip = only ? "Show every group" : "Show only " + fName;
+    if (!fClick) cursor = Cursor::None;
+    else tip = only ? "Show every group" : "Show only " + fName;
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkRect b = bounds();
@@ -56,7 +84,7 @@ class GroupHead : public View {  // a group's heading: colour dot, name, how man
     p.setAntiAlias(true);
     p.setColor(fCol);
     c->drawCircle(8, b.centerY(), 3.5f, p);
-    auto t = x.text.paragraph(fName, x.th.fs1, hovered() ? x.th.ink : x.th.lab, b.width() - 46, true);
+    auto t = x.text.paragraph(fName, x.th.fs1, hovered() && fClick ? x.th.ink : x.th.lab, b.width() - 46, true);
     t->paint(c, 17, b.centerY() - t->getHeight() / 2);
     auto n = x.text.paragraph(std::to_string(fN), x.th.fs1, x.th.mut, 30);
     n->paint(c, 17 + t->getLongestLine() + 7, b.centerY() - n->getHeight() / 2);
@@ -89,14 +117,26 @@ SkRect DeviceCard::star() const {
   return fRow ? SkRect::MakeXYWH(b.right() - 22, b.centerY() - 10, 20, 20) : SkRect::MakeXYWH(b.right() - 25, 6, 20, 20);
 }
 
-SkRect DeviceCard::dot() const { return star().makeOffset(-19, 0); }
+SkRect DeviceCard::dot() const {
+  SkRect r = star().makeOffset(-19, 0);
+  r.fLeft -= tagDotsWidth(tags);
+  return r;
+}
 
 void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   const bool starred = fav || hovered();
   auto star1 = [&] {
-    if (tag) drawTagDot(c, dot().center(), 4.5f, kTagColors[tag - 1], true);
-    else if (hovered()) drawTagDot(c, dot().center(), 4.5f, withAlpha(x.th.ink, 0.5f), false);
+    const SkPoint o{dot().right() - 10, dot().centerY()};
+    if (!fRow && (starred || tags)) {  // on the picture: a dark plate, so the marks show on any
+      SkPaint q;
+      q.setAntiAlias(true);
+      q.setColor(withAlpha(SK_ColorBLACK, x.th.light ? 0.4f : 0.55f));
+      const float left = tags || hovered() ? dot().left() + 2 : star().left() + 2;
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(left, star().top() + 2, star().right() - 1, star().bottom() - 2), 8, 8), q);
+    }
+    if (tags) drawTagDots(c, o, 4.5f, tags);
+    else if (hovered()) drawTagDot(c, o, 4.5f, withAlpha(x.th.ink, 0.5f), false);
     if (starred) drawStar(c, star().center(), 5.5f, fav ? 0xffffd166 : withAlpha(x.th.ink, 0.6f), fav);
   };
   SkRRect rr = SkRRect::MakeRectXY(b, 6, 6);
@@ -115,7 +155,7 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
     c->scale(0.5f, 0.5f);
     drawPicture(c, SkRect::MakeWH(pw * 2, ph * 2), PicArgs{fD, fS, fD.color, x.th, true});
     c->restore();
-    const float tw = b.width() - pw - 14 - (tag || hovered() ? 40 : starred ? 20 : 0);
+    const float tw = b.width() - pw - 14 - (tags || hovered() ? 40 + tagDotsWidth(tags) : starred ? 20 : 0);
     auto t = x.text.paragraph(fD.name, x.th.fs2, x.th.ink, tw, selected);
     if (t->getMaxIntrinsicWidth() > tw) t = x.text.paragraph(fD.name, x.th.fs1, x.th.ink, tw, selected);  // a long name a size smaller
     t->paint(c, pw + 11, b.centerY() - t->getHeight() / 2);
@@ -125,7 +165,12 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
   p.setColor(mix(x.th.panel, x.th.bg, hovered() ? 0.6f : 0.85f));
   c->drawRRect(rr, p);
   drawPicture(c, SkRect::MakeXYWH(5, 5, b.width() - 10, b.height() - 30), PicArgs{fD, fS, fD.color, x.th, true});
-  auto t = x.text.paragraph(fD.name, x.th.fs1, x.th.ink, b.width() - 10, true);
+  TextStyle one;  // one line, up to the colour mark
+  one.size = x.th.fs1;
+  one.color = x.th.ink;
+  one.weight = 600;
+  one.maxLines = 1;
+  auto t = x.text.layout(fD.name, one, b.width() - 23);
   t->paint(c, 6, b.height() - 21);
   p.setStyle(SkPaint::kStroke_Style);
   p.setStrokeWidth(selected ? 2 : 1);
@@ -160,16 +205,23 @@ BrowserDrawer::BrowserDrawer() {
   View* bar = add<View>();
   fBar = bar;
   bar->row().alignItems(1).gap(6).height(26);
-  fBInst = bar->add<Button>("Instruments", [this] { showTab(Instruments); });
-  fBFx = bar->add<Button>("Effects", [this] { showTab(Effects); });
-  fBPresets = bar->add<Button>("Presets", [this] { showTab(Presets); });
+  auto gap = [bar] {  // what stands together, set apart by a line
+    View* l = bar->add<ui::Box>(ui::Box::Line);
+    l->width(1).height(18).shrink(0);
+    YGNodeStyleSetMargin(l->node(), YGEdgeHorizontal, 5);
+    return l;
+  };
+  fBAll = bar->add<PicButton>("all", "All", 0, [this] { showTab(Everything); });
+  fBAll->tip = "Instruments, effects, presets and samples together";
+  fBInst = bar->add<PicButton>("keys", "Instruments", kInstCol, [this] { showTab(Instruments); });
+  fBFx = bar->add<PicButton>("knob", "Effects", kFxCol, [this] { showTab(Effects); });
+  gap();
+  fBPresets = bar->add<PicButton>("presets", "Presets", kPresetCol, [this] { showTab(Presets); });
   fBPresets->tip = "Every preset of every device in one list";
-  fBSamples = bar->add<Button>("Samples", [this] { showTab(Samples); });  // shown once the app gives its page
+  fBSamples = bar->add<PicButton>("wave", "Samples", kSoundCol, [this] { showTab(Samples); });  // shown once the app gives its page
   fBSamples->tip = "Your own samples and loops";
   fBSamples->setHidden(true);
-  fLine = bar->add<ui::Box>(ui::Box::Line);
-  fLine->width(1).height(18);
-  YGNodeStyleSetMargin(fLine->node(), YGEdgeHorizontal, 6);
+  fLine = gap();
   fMarkRow = bar->add<View>();
   fMarkRow->row().alignItems(1).gap(5).shrink(1);
   fFavTab = fMarkRow->add<MarkTab>("Favourites", 0xffffd166, true, [this] { showTab(Favourites); });
@@ -177,12 +229,12 @@ BrowserDrawer::BrowserDrawer() {
   for (int i = 0; i < kTags; ++i) {
     fTagTabs[i] = fMarkRow->add<MarkTab>(kTagColorNames[i], kTagColors[i], false, [this, i] { showTab(Tagged, i + 1); });
     fTagTabs[i]->onRight = [this, i] { tagMenu(i + 1, fTagTabs[i]); };
-    fTagTabs[i]->tip = "Everything with this tag. Double-click or right-click: name it, or take the tag away";
-    fTagTabs[i]->setHidden(true);
+    fTagTabs[i]->onName = [this, i](const std::string& n) {
+      fTags.rename(i + 1, n);
+      if (saveTags) saveTags(fTags.toText());
+      marksChanged();
+    };
   }
-  fBNew = fMarkRow->add<Button>("\xEF\xBC\x8B Tag", [this] { newTag(); });
-  fBNew->tip = "Make a new tag: pick a colour and give it a name";
-  fBNew->shrink(0);
   fAsk = bar->add<Label>("Choose an instrument", 2, Label::Ink, 600);
   fAsk->oneLine();
   fAsk->shrink(1);
@@ -190,8 +242,33 @@ BrowserDrawer::BrowserDrawer() {
   View* spacer = bar->add<View>();
   spacer->grow(1);
   fBAdd = bar->add<Button>("Add", [this] { addSelected(); });
-  fBClose = bar->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); });
-  fBClose->tip = "Close the browser";
+  fBClose = bar->add<Button>("Cancel", [this] { if (onClose) onClose(); });
+  fBClose->tip = "Close without adding a track";
+  fBClose->setHidden(true);
+  fPill = addWinTab(this, bar, "Browser", [this] { if (onClose) onClose(); }, [this] {
+    std::vector<ui::MenuItem> m;
+    if (onFloat) {
+      ui::MenuItem w{"A window of its own", [this] { onFloat(!fFloating); }};
+      w.check = true;
+      w.checked = fFloating;
+      m.push_back(std::move(w));
+      m.push_back({"-"});
+    }
+    const char* views[3] = {"List", "Small pictures", "Large pictures"};
+    for (int v = 0; v < 3; ++v) {
+      ui::MenuItem i{views[v], [this, v] { setView((BrowseView)v); }};
+      i.check = true;
+      i.checked = (int)fView == v;
+      m.push_back(std::move(i));
+    }
+    return m;
+  });
+  TabTool fl;
+  fl.name = "Own window";
+  fl.icon = floatIcon;
+  fl.run = [this] { if (onFloat) onFloat(!fFloating); };
+  fl.tip = "Make the Browser a window of its own (or drag it up by its pill)";
+  fBFloat = fPill->addTool(std::move(fl));
   // ---- the search and what belongs to the tab
   View* tools = add<View>();
   fTools = tools;
@@ -210,16 +287,28 @@ BrowserDrawer::BrowserDrawer() {
     if (fSel) addSelected();
     else if (!v.empty() && onAdd) { const DeviceDef& d = v[0]->def(); used(d); onAdd(d); }
   };
-  fBRecent = tools->add<Button>("Recent", [this] { setOnly(Recents); });
+  fBRecent = tools->add<PicButton>("clock", "Recent", 0, [this] { setOnly(Recents); });
   fBRecent->tip = "Show only the devices you added last, the newest first";
-  fBPlug = tools->add<Button>("Plug-ins", [this] { setOnly(Plugins); });
+  fBPlug = tools->add<PicButton>("plug", "Plug-ins", 0, [this] { setOnly(Plugins); });
   fBPlug->tip = "Show only the plug-ins of this computer (VST3, CLAP, AU)";
   const char* kinds[3] = {"All devices", "Of instruments", "Of effects"};
-  for (int k = 0; k < 3; ++k) fBKind[k] = tools->add<Button>(kinds[k], [this, k] { setKind(k); });
+  const char* kindPics[3] = {"all", "keys", "knob"};
+  for (int k = 0; k < 3; ++k) fBKind[k] = tools->add<PicButton>(kindPics[k], kinds[k], k == 1 ? kInstCol : k == 2 ? kFxCol : 0, [this, k] { setKind(k); });
   tools->add<View>()->grow(1);
-  fBListen = tools->add<Button>("Listen on click", [this] { setListen(!fListen); });
+  fBListen = tools->add<PicButton>("speaker", "Listen on click", 0, [this] { setListen(!fListen); });
   fBListen->tip = "One click plays an instrument's preset or a sample, while the song stands still. Your song stays as it is";
-  fBCards = tools->add<Button>("Cards", [this] { setCards(!fCards); });
+  fBSort = tools->add<PicButton>("sort", "Sort", 0, [this] { sortMenu(); }, "Sort");
+  fBSort->tip = "The order: by name, last used, favourites, colour, kind or maker";
+  fBGroups = tools->add<PicButton>("fill", "No groups", 0, [this] { setGroups(!fGroups); });
+  fBGroups->tip = "Everything in one single list";
+  View* seg = tools->add<View>();
+  seg->row().gap(2).shrink(0);
+  const char* pics[3] = {"rows", "tiles", "cards"};
+  const char* names[3] = {"List", "Small pictures", "Large pictures"};
+  for (int v = 0; v < 3; ++v) {
+    fBView[v] = seg->add<PicButton>(pics[v], "", 0, [this, v] { setView((BrowseView)v); }, names[v]);
+    fBView[v]->tip = names[v];
+  }
   // ---- the pages
   View* body = add<View>();
   body->row().grow(1).gap(8).alignItems(3);
@@ -260,23 +349,178 @@ BrowserDrawer::BrowserDrawer() {
   fList->onMenu = [this](int i, SkPoint at) { fList->select(i); info(); itemMenu(*fList->at(i), at); };
   fInfo = add<Label>("", 1, Label::Lab);
   fInfo->lines(1);
+  lightLook();
   setMode(false);
 }
 
+// ------------------------------------------------------------------------------------------------- view, order, groups
+void BrowserDrawer::setView(BrowseView v) {
+  if (v == fView) return;
+  fView = v;
+  fList->setView(v);
+  lookChanged();
+}
+void BrowserDrawer::setSort(Sort s, bool back) { if (s != fSort || back != fBack) { fSort = s; fBack = back; lookChanged(); } }
+void BrowserDrawer::setGroups(bool on) { if (on != fGroups) { fGroups = on; fGroup.clear(); lookChanged(); } }
+
+void BrowserDrawer::lookChanged() {
+  lightLook();
+  if (saveLook) saveLook(std::to_string((int)fView) + " " + std::to_string((int)fSort) + " " + std::to_string((int)fBack) + " " + std::to_string((int)fGroups));
+  fListOf.clear();  // from the top again
+  later();          // (a heading or a menu may have asked for it)
+}
+
+void BrowserDrawer::setLook(const std::string& s) {
+  int v = 0, o = 0, back = 0, g = 1;
+  std::istringstream(s) >> v >> o >> back >> g;
+  if (v < 0 || v > 2 || o < Usual || o > Maker) return;
+  fView = (BrowseView)v;
+  fList->setView(fView);
+  fSort = (Sort)o;
+  fBack = back != 0;
+  fGroups = g != 0;
+  lightLook();
+  later();
+}
+
+void BrowserDrawer::lightLook() {
+  for (int v = 0; v < 3; ++v) fBView[v]->setOn((int)fView == v);
+  fBGroups->setOn(!fGroups);
+  fBSort->setText(fSort == Usual ? "Sort" : std::string(kSortNames[fSort]) + (fBack ? " \xE2\x86\x91" : ""));
+  fBSort->setOn(fSort != Usual);
+  relayout();
+}
+
+void BrowserDrawer::sortMenu() {
+  if (!window()) return;
+  const char* long_[] = {"Usual order", "Name", "Last used first", "Favourites first", "Colour tag", "Kind", "Maker or device"};
+  std::vector<ui::MenuItem> items;
+  for (int k = Usual; k <= Maker; ++k) {
+    ui::MenuItem m{long_[k], [this, k] { setSort((Sort)k, k == Usual ? false : fBack); }};
+    m.check = true;
+    m.checked = fSort == k;
+    items.push_back(std::move(m));
+  }
+  items.push_back({"-"});
+  ui::MenuItem b{"The other way round", [this] { setSort(fSort == Usual ? Name : fSort, !fBack); }};
+  b.check = true;
+  b.checked = fBack;
+  items.push_back(std::move(b));
+  const SkRect r = fBSort->winRect();
+  openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
+}
+
+// in the order the user picked, equal ones by name. Without groups the usual order would jump between kinds: by name then
+void BrowserDrawer::order(std::vector<BrowseItem>& v) const {
+  if (!ordered()) return;
+  struct Key { int n; std::string a, name; size_t i; };
+  std::map<const DeviceDef*, int> used;
+  if (fSort == Recently)
+    for (auto& it : v) if (it.def && !used.count(it.def)) used[it.def] = (int)(std::find(fRecent.begin(), fRecent.end(), markOf(*it.def)) - fRecent.begin());
+  std::vector<Key> k;
+  k.reserve(v.size());
+  for (size_t i = 0; i < v.size(); ++i) {
+    const BrowseItem& it = v[i];
+    Key q{0, "", lower(it.name), i};
+    if (fSort == Recently) q.n = it.def ? used[it.def] : 1 << 20;
+    else if (fSort == Starred) q.n = !it.fav;
+    else if (fSort == Colour) q.n = it.tags ? firstTag(it.tags) : kTags + 1;
+    else if (fSort == Kind) q.a = lower(it.kind == BrowseItem::Preset ? it.group : it.sub);
+    else if (fSort == Maker) {
+      if (it.kind == BrowseItem::Preset) q.a = lower(it.sub);
+      else if (it.def && it.def->plug()) q.a = lower(it.def->desc.substr(0, it.def->desc.find(" \xC2\xB7 ")));
+      else q.a = "fortuan";
+    }
+    k.push_back(std::move(q));
+  }
+  std::sort(k.begin(), k.end(), [this](const Key& x, const Key& y) {
+    if (x.n != y.n) return (x.n < y.n) != fBack;
+    if (x.a != y.a) return (x.a < y.a) != fBack;
+    if (x.name != y.name) return (x.name < y.name) != (fBack && fSort <= Name);
+    return x.i < y.i;
+  });
+  std::vector<BrowseItem> o;
+  o.reserve(v.size());
+  for (auto& q : k) o.push_back(std::move(v[q.i]));
+  v = std::move(o);
+}
+
+// ------------------------------------------------------------------------------------------------- the dock's drawer, or a window
+void BrowserDrawer::placeTags() {
+  auto wide = [](const std::string& s, int n) { return 38 + 7.2f * std::min<size_t>(s.size(), 18) + (n ? 5 + 7.5f * std::to_string(n).size() : 0); };
+  const int stars = (int)(fFav.size() + fTags.favs().size()) + (sounds.count ? sounds.count(true, 0) : 0);
+  float need = fAskOn ? 200 + 30 + 150 + 330 : 450 + 30 + 8 * 5 + 24 + 220;
+  need += wide("Favourites", stars);
+  for (int i = 1; i <= kTags && !fAskOn; ++i) need += wide(fTags.name(i), fTags.count(i) + (sounds.count ? sounds.count(false, i) : 0));
+  const bool two = need > space().width();
+  if (fAskOn) {  // a narrow window asks in the search field, and the pill's X is the way out
+    fAsk->setHidden(two);
+    fBClose->setHidden(two);
+    if (two && fTab == Instruments) fSearch->setPlaceholder("Choose an instrument");
+  }
+  if (two == fTwoRows) return;
+  fTwoRows = two;
+  View* from = fMarkRow->parent();
+  std::unique_ptr<View> v = from->takeChild(fMarkRow);
+  View* to = two ? (View*)this : fBar;
+  to->addChild(std::move(v));
+  std::vector<View*> o;
+  for (auto& k : to->children()) {
+    if (k.get() == fMarkRow) continue;
+    if (two && k.get() == fTools) o.push_back(fMarkRow);
+    o.push_back(k.get());
+    if (!two && k.get() == fLine) o.push_back(fMarkRow);
+  }
+  to->orderChildren(o);
+  fLine->setHidden(two);
+  fMarkRow->shrink(two ? 0 : 1);
+}
+
+SkSize BrowserDrawer::space() const { return onSize ? onSize() : window() ? window()->size() : SkSize{1280, 800}; }
+
+void BrowserDrawer::setFloating(bool on) {
+  if (on == fFloating) return;
+  fFloating = on;
+  fPull = 0;
+  fBFloat->tip = on ? "Put the Browser back above the devices" : "Make the Browser a window of its own (or drag it up by its pill)";
+  fBFloat->setOn(on);
+  later();
+}
+
+// in the dock an empty place or the pill, dragged, pulls it out; a window of its own is moved by Window
+bool BrowserDrawer::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && !fFloating && onPull) { fPull = 1; fGrab = p; return true; }
+  if (!fPull) return false;
+  const SkRect w = winRect();
+  const float k = winScale();
+  if (e.kind == PointerEvent::Move) {
+    if (fPull == 1 && std::hypot(p.x() - fGrab.x(), p.y() - fGrab.y()) < 10) return true;
+    const bool first = fPull == 1;
+    onPull({w.left() + p.x() * k, w.top() + p.y() * k}, fGrab, false);
+    if (first) fPull = 2;
+    return true;
+  }
+  if (e.kind == PointerEvent::Up) {
+    if (fPull == 2) onPull({w.left() + p.x() * k, w.top() + p.y() * k}, fGrab, true);
+    fPull = 0;
+  }
+  return true;
+}
+
 void BrowserDrawer::paint(SkCanvas* c, const Ctx& x) {
-  if (window() && (window()->size() != fFit || fPlugV != Catalog::pluginsVersion()) && !fRebuild) { fFit = window()->size(); later(); }  // another window size: other columns; or a scan found plug-ins
+  if (window() && (space() != fFit || fPlugV != Catalog::pluginsVersion()) && !fRebuild) { fFit = window()->size(); later(); }  // another window size: other columns; or a scan found plug-ins
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(mix(x.th.chrome, x.th.bg, 0.5f));
-  c->drawRRect(SkRRect::MakeRectXY(b, 8, 8), p);
+  c->drawRRect(SkRRect::MakeRectXY(b, kWindowCorner, kWindowCorner), p);
   p.setColor(withAlpha(SK_ColorWHITE, x.th.light ? 0.5f : 0.06f));
-  c->drawRect(SkRect::MakeXYWH(8, 0.5f, b.width() - 16, 1), p);
+  c->drawRect(SkRect::MakeXYWH(kWindowCorner, 0.5f, b.width() - 2 * kWindowCorner, 1), p);
   if (fTab == Favourites || fTab == Tagged) {  // the user's own tabs stand on their colour, so it is plain that this is not the whole browser
     const SkColor col = fTab == Favourites ? 0xffffd166 : kTagColors[fTag - 1];
-    const float y = fBar->frame().bottom() + 2;
+    const float y = (fTwoRows ? fMarkRow : fBar)->frame().bottom() + 2;
     c->save();
-    c->clipRRect(SkRRect::MakeRectXY(b, 8, 8), true);
+    c->clipRRect(SkRRect::MakeRectXY(b, kWindowCorner, kWindowCorner), true);
     p.setColor(withAlpha(col, 0.07f));
     c->drawRect(SkRect::MakeLTRB(0, y, b.width(), b.height()), p);
     p.setColor(withAlpha(col, 0.9f));
@@ -325,11 +569,9 @@ void BrowserDrawer::showTab(Tab t, int tag) {
   fBAdd->setHidden(t == Samples);
   fBRecent->setHidden(!dev);
   fBPlug->setHidden(!dev);
-  fBCards->setHidden(!dev);
   fBListen->setHidden(dev);
   kinds();
-  fSearch->setPlaceholder(dev ? "Search devices" : t == Presets ? "Search presets" : "Search in here");
-  if (!dev && fCards) { fCards = false; fBCards->setOn(false); if (onCards) onCards(false); }
+  fSearch->setPlaceholder(dev ? "Search devices" : t == Presets ? "Search presets" : t == Everything ? "Search everything" : "Search in here");
   fGroup.clear();
   fSel = nullptr;
   if (t == Samples) { if (sounds.shown) sounds.shown(); fSamples->focus(); }
@@ -343,7 +585,7 @@ void BrowserDrawer::showTab(Tab t, int tag) {
 void BrowserDrawer::setLastTab(const std::string& s) {
   int t = 0, tag = 0;
   std::istringstream(s) >> t >> tag;
-  if (t < Instruments || t > Tagged || (t == Tagged && (tag < 1 || tag > kTags))) return;
+  if (t < Instruments || t > Everything || (t == Tagged && (tag < 1 || tag > kTags))) return;
   fLast = {(Tab)t, t == Tagged ? tag : 0};
 }
 
@@ -365,6 +607,7 @@ void BrowserDrawer::setChanging(const std::string& was) {
   fBInst->setHidden(!was.empty() && !fInst);  // it is this kind of device that is being changed
   fBFx->setHidden(!was.empty() && fInst);
   fBSamples->setHidden(!fSamples || !was.empty());
+  fBAll->setHidden(!was.empty());
   for (auto* c : fCardsV) {
     c->was = !was.empty() && c->def().type == was;
     c->invalidate();
@@ -468,26 +711,19 @@ void BrowserDrawer::setGroup(const std::string& g) {
   rebuild();
 }
 
-void BrowserDrawer::setCards(bool full) {
-  fCards = full;
-  fBCards->setOn(full);
-  if (onCards) onCards(full);
-  rebuild();
-}
-
 void BrowserDrawer::setAsk(bool newTrack) {
   if (fAskOn == newTrack) return;
   fAskOn = newTrack;
   fAsk->setHidden(!newTrack);
   fBFx->setHidden(newTrack);
   fBSamples->setHidden(!fSamples || newTrack);
-  fBNew->setHidden(newTrack);  // (the question needs its room in a small window)
+  fBAll->setHidden(newTrack);
+  for (auto* t : fTagTabs) t->setHidden(newTrack);  // (the question needs its room in a small window)
   if (!newTrack) fKind = 0;
   kinds();
   lightTabs();
   fBAdd->setText(newTrack ? "Add track" : "Add");
-  fBClose->setText(newTrack ? "Cancel" : "\xE2\x9C\x95");
-  fBClose->tip = newTrack ? "Close without adding a track" : "Close the browser";
+  fBClose->setHidden(!newTrack);
   rebuild();
 }
 
@@ -575,8 +811,9 @@ void BrowserDrawer::otherKind(bool found) {
 // column needs, up to about half the window; when that is too little for a long list, one more column and then the Map's
 // place are used before anything has to scroll.
 void BrowserDrawer::rebuild() {
+  placeTags();
   if (!deviceMode()) { fRebuild = false; fPlugV = Catalog::pluginsVersion(); if (fTab != Samples) rebuildList(); return; }
-  const SkSize win = window() ? window()->size() : SkSize{1280, 800};
+  const SkSize win = space();
   fFit = win;
   fRebuild = false;
   fPlugV = Catalog::pluginsVersion();
@@ -602,6 +839,21 @@ void BrowserDrawer::rebuild() {
     std::sort(o.items.begin(), o.items.end(), [&](const DeviceDef* a, const DeviceDef* b) { return at(a) < at(b); });
     gs.assign(1, std::move(o));
   }
+  if (ordered() && fOnly != Recents) {  // the user's order, in each group or in one list of all
+    if (!fGroups && fGroup.empty() && !gs.empty()) {
+      G o{fOnly == Plugins ? "All plug-ins" : fInst ? "All instruments" : "All effects", fInst ? kInstCol : kFxCol, {}};
+      for (auto* set : {&gs, &plugs}) for (auto& g : *set) o.items.insert(o.items.end(), g.items.begin(), g.items.end());
+      gs.assign(1, std::move(o));
+      plugs.clear();
+    }
+    for (auto* set : {&gs, &plugs})
+      for (auto& g : *set) {
+        std::vector<BrowseItem> v;
+        for (auto* d : g.items) v.push_back(itemOf(*d));
+        order(v);
+        for (size_t i = 0; i < v.size(); ++i) g.items[i] = v[i].def;
+      }
+  }
   fGrid->clearChildren();
   fCardsV.clear();
   if (gs.empty() && fOnly == Plugins) {
@@ -614,7 +866,7 @@ void BrowserDrawer::rebuild() {
     fGrid->add<Label>(!fQuery.empty() ? "Nothing with that name was added lately" : "Nothing added yet", 1, Label::Lab);
   otherKind(!gs.empty());
   auto head = [this](View* to, const G& g) {
-    to->add<GroupHead>(g.name, g.col, (int)g.items.size(), g.name == fGroup, [this, n = g.name] {
+    to->add<GroupHead>(g.name, g.col, (int)g.items.size(), g.name == fGroup, !fGroups && fGroup.empty() ? std::function<void()>() : [this, n = g.name] {
       fGroupNext = n;  // after this click: the heading itself is about to go
       fRebuild = true;
       wakeAt(now());
@@ -630,7 +882,7 @@ void BrowserDrawer::rebuild() {
         else if (changing() && onPick) { focus(); onPick(d); }
       };
       card->fav = favourite(card->def());
-      card->tag = fTags.of(markOf(card->def()));
+      card->tags = fTags.of(markOf(card->def()));
       card->onStar = [this](DeviceCard* c) { setFavourite(c->def(), !favourite(c->def())); };
       card->onDot = [this](DeviceCard* c, SkPoint at) { tagAt(itemOf(c->def()), at); };
       card->onMenu = [this](DeviceCard* c, SkPoint at) { select(c); itemMenu(itemOf(c->def()), at); };
@@ -639,29 +891,39 @@ void BrowserDrawer::rebuild() {
     }
   };
   std::vector<G>& own = gs;
-  if (fCards) {  // the big pictures, group under group
+  if (fView != BrowseView::List) {  // pictures, group under group
     View* list = fGrid->add<View>();
     list->gap(6).padding(2);
+    const bool all = fQuery.empty() && fGroup.empty() && fOnly == All;
+    const SkSize card = BrowseList::card(fView);
+    const int per = std::max(1, (int)((win.width() - 52 + 8) / (card.width() + 8)));
     gs.insert(gs.end(), plugs.begin(), plugs.end());
     for (auto& g : gs) {
       head(list, g);
       View* wrap = list->add<View>();
       wrap->row().wrap().gap(8);
-      cards(wrap, g, 0, g.items.size(), kCardW, kCardH, false);
+      cards(wrap, g, 0, g.items.size(), card.width(), card.height(), false);
+    }
+    if (all) {  // small ones: as high as they need, the devices stay in view
+      float h = chrome();
+      for (auto& g : gs) h += kHeadH + 12 + std::ceil(g.items.size() / (float)per) * (card.height() + 8);
+      const float half = std::floor(win.height() * 0.55f), room = std::min(onRoom ? onRoom() : win.height(), half);
+      fListH = std::max(270.f, std::min(h, room - 74));
     }
   } else for (int block = 0; block < (plugs.empty() ? 1 : 2); ++block) {
     std::vector<G>& gs = block ? plugs : own;
     const bool whole = !block && fQuery.empty() && fGroup.empty() && fOnly == All;
+    const bool mixed = !fGroups && Catalog::plugins(fInst);  // the plug-ins are in the same list: it scrolls anyway
     std::vector<int> sizes;
     for (auto& g : gs) sizes.push_back((int)g.items.size());
-    const float half = std::floor(win.height() * 0.55f), room = std::min(onRoom ? onRoom() : win.height(), half);
-    const OverviewPlan plan = planOverview(sizes, win.width(), room, whole && onMapRoom ? onMapRoom(false) : 0, whole ? 0 : fCols, block > 0);
+    const float half = std::floor(win.height() * 0.55f), extraRow = chrome() - OverviewPlan::kChrome, room = std::min(onRoom ? onRoom() : win.height(), half) - extraRow;
+    const OverviewPlan plan = planOverview(sizes, win.width(), room, whole && onMapRoom && !mixed ? onMapRoom(false) : 0, whole ? 0 : fCols, block > 0);
     for (size_t i = 0; i < gs.size(); ++i) gs[i].parts = plan.parts[i];
     // the drawer keeps the height and the columns of the whole list while a search or a group narrows it: nothing jumps under the pointer
     if (whole) {
       fCols = plan.cols;
       fRowH = plan.row;
-      fListH = plan.height;
+      fListH = plan.height + extraRow;
       if (plan.more) onMapRoom(true);
     }
     const int n = plan.cols;
@@ -683,7 +945,7 @@ void BrowserDrawer::rebuild() {
       }
     }
   }
-  if (onHeight) onHeight(fCards ? 0 : fListH);
+  if (onHeight) onHeight(fView == BrowseView::Large ? 0 : fListH);
   select(nullptr);
   fScroll->scrollTo(0);
   relayout();
@@ -691,11 +953,7 @@ void BrowserDrawer::rebuild() {
 
 void BrowserDrawer::wake(double) {
   if (!fRebuild) return;
-  if (fNext >= 0) {
-    const Tab t = (Tab)fNext;
-    fNext = -1;
-    showTab(t, fNextTag);
-  } else if (fGoOther) {
+  if (fGoOther) {
     fGoOther = false;
     fOnly = All;
     lightOnly();
@@ -722,6 +980,7 @@ bool BrowserDrawer::key(const KeyEvent& e) {
 
 // ------------------------------------------------------------------------------------------------- the lists: presets, favourites, tags
 void BrowserDrawer::lightTabs() {
+  fBAll->setOn(fTab == Everything);
   fBInst->setOn(fTab == Instruments);
   fBFx->setOn(fTab == Effects);
   fBPresets->setOn(fTab == Presets);
@@ -733,7 +992,7 @@ void BrowserDrawer::lightTabs() {
     const bool on = fTab == Tagged && fTag == i + 1;
     fTagTabs[i]->set(fTags.name(i + 1), n);
     fTagTabs[i]->setOn(on);
-    fTagTabs[i]->setHidden(!n && !fTags.named(i + 1) && !on);
+    fTagTabs[i]->tip = fTags.name(i + 1) + ": everything with this tag. Double-click to rename it";
   }
   fBListen->setOn(fListen);
   for (int k = 0; k < 3; ++k) fBKind[k]->setOn(fKind == k);
@@ -783,7 +1042,7 @@ BrowseItem BrowserDrawer::itemOf(const DeviceDef& d) const {
   it.sub = d.group;
   it.find = lower(d.name + " " + d.group + " " + d.desc);
   it.fav = favourite(d);
-  it.tag = fTags.of(it.key);
+  it.tags = fTags.of(it.key);
   return it;
 }
 
@@ -828,7 +1087,7 @@ void BrowserDrawer::rebuildList() {
     for (auto& w : q) if (it.find.find(w) == std::string::npos) return false;
     return true;
   };
-  auto marked = [&](BrowseItem it) { it.fav = fTags.fav(it.key); it.tag = fTags.of(it.key); return it; };
+  auto marked = [&](BrowseItem it) { it.fav = fTags.fav(it.key); it.tags = fTags.of(it.key); return it; };
   makePresets();
   std::vector<BrowseList::Section> S;
   std::string none;
@@ -879,25 +1138,32 @@ void BrowserDrawer::rebuildList() {
     fByGroup->set(std::move(groups), fGroupOn);
     none = "No preset fits. Try another word, or All on the left";
   } else {
-    const bool favs = fTab == Favourites;
+    const bool favs = fTab == Favourites, every = fTab == Everything;
     BrowseList::Section inst{"Instruments", 0xff7a8bff, {}}, fx{"Effects", 0xff4cc9f0, {}}, ip{"Instrument presets", 0xff7a8bff, {}}, fp{"Effect presets", 0xff4cc9f0, {}},
         snd{"Samples", 0xff46a758, {}};
     for (bool in : {true, false}) {
       if (!kindFits(in)) continue;
       for (auto& g : Catalog::get().groups(in))
         for (const DeviceDef* d : g.items)
-          if (favs ? favourite(*d) : fTags.of(markOf(*d)) == fTag)
+          if (every || (favs ? favourite(*d) : fTags.has(markOf(*d), fTag)))
             if (BrowseItem it = itemOf(*d); found(it)) (in ? inst : fx).items.push_back(std::move(it));
     }
     for (auto& p : fAll)
-      if (kindFits(p.def->inst) && (favs ? fTags.fav(p.key) : fTags.of(p.key) == fTag) && found(p)) (p.def->inst ? ip : fp).items.push_back(marked(p));
+      if (kindFits(p.def->inst) && (every || (favs ? fTags.fav(p.key) : fTags.has(p.key, fTag))) && found(p)) (p.def->inst ? ip : fp).items.push_back(marked(p));
     if (sounds.list && !fAskOn && !changing())
       for (auto& it : sounds.list(favs, fTag)) if (found(it)) snd.items.push_back(std::move(it));
-    for (auto* s : {&inst, &ip, &fx, &fp, &snd}) if (!s->items.empty()) S.push_back(std::move(*s));
+    for (auto* s : every ? std::vector<BrowseList::Section*>{&inst, &fx, &ip, &fp, &snd} : std::vector<BrowseList::Section*>{&inst, &ip, &fx, &fp, &snd}) if (!s->items.empty()) S.push_back(std::move(*s));
     none = !fQuery.empty() ? "Nothing in here with that name"
            : favs ? "No favourites yet. Click the star at the right end of a device, a preset or a sample"
                   : "Nothing has the tag " + fTags.name(fTag) + " yet. Click the dot beside a star, or right-click a device, a preset or a sample";
   }
+  if (!fGroups && !S.empty()) {
+    BrowseList::Section one{fTab == Presets ? "All presets" : fTab == Everything ? "Everything" : fTab == Favourites ? "All favourites" : fTags.name(fTag),
+                            fTab == Tagged ? (SkColor)kTagColors[fTag - 1] : fTab == Favourites ? (SkColor)0xffffd166 : (SkColor)0xff8a93a6, {}};
+    for (auto& g : S) for (auto& it : g.items) one.items.push_back(std::move(it));
+    S.assign(1, std::move(one));
+  }
+  for (auto& g : S) order(g.items);
   fEmpty->setText(S.empty() ? none : "");
   fEmpty->setHidden(!S.empty());
   fList->setHidden(S.empty());
@@ -918,7 +1184,7 @@ void BrowserDrawer::rebuildList() {
   }
   lightTabs();
   info();
-  if (onHeight) onHeight(std::max(fListH, 340.f));
+  if (onHeight) onHeight(cards() ? 0 : std::max(fListH, 340.f));
   relayout();
 }
 
@@ -928,7 +1194,7 @@ void BrowserDrawer::pickItem(int i) {
   fList->select(i);
   const SkRect r = fList->row(i);
   const float y = r.top() + fList->frame().top(), h = fListScroll->bounds().height();
-  if (y < fListScroll->offset() || y + r.height() > fListScroll->offset() + h) fListScroll->scrollTo(y < fListScroll->offset() ? y - BrowseList::kHead : y + r.height() + 8 - h);
+  if (y < fListScroll->offset() || y + r.height() > fListScroll->offset() + h) fListScroll->scrollTo(y < fListScroll->offset() ? std::max(0.f, y - BrowseList::kHead) : y + r.height() + 8 - h);
   info();
   const BrowseItem k = *it;
   useItem(k, false);
@@ -959,50 +1225,46 @@ void BrowserDrawer::favItem(const BrowseItem& it, bool on) {
     fTags.setFav(it.key, on);
     if (saveTags) saveTags(fTags.toText());
   }
-  fList->mark(it.key, on, it.tag);
+  fList->mark(it.key, on, it.tags);
   lightTabs();
   if (fTab == Favourites) later();
 }
 
-void BrowserDrawer::tagItem(const BrowseItem& it, int tag) {
-  if (it.kind == BrowseItem::Sound) { if (sounds.setTag) sounds.setTag(it.path, tag); }
+unsigned BrowserDrawer::tagsOf(const BrowseItem& it) const {
+  if (it.kind != BrowseItem::Sound) return fTags.of(it.key);
+  return it.tags;
+}
+
+void BrowserDrawer::tagItem(const BrowseItem& it, unsigned tags) {
+  if (it.kind == BrowseItem::Sound) { if (sounds.setTags) sounds.setTags(it.path, tags); }
   else {
-    fTags.set(it.key, tag);
+    fTags.set(it.key, tags);
     if (saveTags) saveTags(fTags.toText());
-    if (it.kind == BrowseItem::Device) for (auto* c : fCardsV) if (&c->def() == it.def) { c->tag = tag; c->invalidate(); }
+    if (it.kind == BrowseItem::Device) for (auto* c : fCardsV) if (&c->def() == it.def) { c->tags = tags; c->invalidate(); }
   }
   const BrowseItem* now = nullptr;
   for (int i = 0; i < (int)fList->count() && !now; ++i) if (fList->at(i)->key == it.key) now = fList->at(i);
-  fList->mark(it.key, now ? now->fav : it.fav, tag);
+  fList->mark(it.key, now ? now->fav : it.fav, tags);
   lightTabs();
   if (fTab == Tagged) later();
 }
 
-std::vector<ui::MenuItem> BrowserDrawer::tagItems(int now, std::function<void(int)> put) {
+std::vector<ui::MenuItem> BrowserDrawer::tagItems(unsigned now, std::function<void(unsigned)> put) {
   std::vector<ui::MenuItem> items;
+  auto bits = std::make_shared<unsigned>(now);  // the menu stays open: several can be switched in one go
   for (int i = 1; i <= kTags; ++i) {
-    // a colour used for the first time is asked for its name; closing that question leaves the colour's own name
-    const bool fresh = !fTags.named(i) && !fTags.count(i) && !(sounds.count && sounds.count(false, i));
-    ui::MenuItem m{fTags.name(i), [this, i, put, fresh, now] {
-      put(now == i ? 0 : i);
-      if (fresh && now != i && askName)
-        askName("Name of the " + std::string(kTagColorNames[i - 1]) + " tag", kTagColorNames[i - 1], [this, i](const std::string& n) {
-          fTags.rename(i, n);
-          if (saveTags) saveTags(fTags.toText());
-          marksChanged();
-        });
-    }};
-    m.check = true;
-    m.checked = i == now;
+    ui::MenuItem m{fTags.name(i), [bits, i, put] { *bits ^= tagBit(i); put(*bits); }};
+    m.check = m.keep = true;
+    m.checked = now & tagBit(i);
     m.icon = [i](SkCanvas* c, SkPoint o, SkColor) { drawTagDot(c, o, 5, kTagColors[i - 1], true); };
     items.push_back(std::move(m));
   }
-  if (now) { items.push_back({"-"}); items.push_back({"No tag", [put] { put(0); }}); }
+  if (now) { items.push_back({"-"}); items.push_back({"No tags", [put] { put(0); }}); }
   return items;
 }
 
 void BrowserDrawer::tagAt(const BrowseItem& it, SkPoint at) {
-  if (window()) openMenu(*window(), tagItems(it.tag, [this, it](int t) { tagItem(it, t); }), at);
+  if (window()) openMenu(*window(), tagItems(tagsOf(it), [this, it](unsigned t) { tagItem(it, t); }), at);
 }
 
 void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
@@ -1015,10 +1277,10 @@ void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
   ui::MenuItem f{it.fav ? "Take out of Favourites" : "Add to Favourites", [this, it] { favItem(it, !it.fav); }};
   f.icon = [on = it.fav](SkCanvas* c, SkPoint o, SkColor) { drawBrowserStar(c, o, 6, 0xffffd166, on); };
   items.push_back(std::move(f));
-  ui::MenuItem head{"Colour tag"};
+  ui::MenuItem head{"Colour tags"};
   head.head = true;
   items.push_back(head);
-  for (auto& m : tagItems(it.tag, [this, it](int t) { tagItem(it, t); })) items.push_back(std::move(m));
+  for (auto& m : tagItems(tagsOf(it), [this, it](unsigned t) { tagItem(it, t); })) items.push_back(std::move(m));
   if (it.kind == BrowseItem::Preset && fTab != Presets) {
     items.push_back({"-"});
     items.push_back({"Show all presets of " + it.def->name, [this, d = it.def] {
@@ -1041,61 +1303,30 @@ void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
   openMenu(*window(), std::move(items), at);
 }
 
-// a tag's own tab: its name, or away with it
+// a tag's own tab: its name, or off everything
 void BrowserDrawer::tagMenu(int tag, View* near_) {
   if (!window()) return;
   std::vector<ui::MenuItem> items;
-  items.push_back({"Rename\xE2\x80\xA6", [this, tag] {
-    if (askName) askName("Name of the " + std::string(kTagColorNames[tag - 1]) + " tag", fTags.name(tag), [this, tag](const std::string& n) {
-      fTags.rename(tag, n);
-      if (saveTags) saveTags(fTags.toText());
-      marksChanged();
-    });
-  }});
-  const int n = fTags.count(tag) + (sounds.count ? sounds.count(false, tag) : 0);
-  auto away = [this, tag] {
-    if (sounds.clearTag) sounds.clearTag(tag);
-    fTags.clear(tag);
-    if (saveTags) saveTags(fTags.toText());
-    for (auto* c : fCardsV) if (c->tag == tag) { c->tag = 0; c->invalidate(); }
-    fListOf.clear();
-    if (fTab == Tagged && fTag == tag) { fNext = Favourites; later(); }
-    else marksChanged();
-    if (fTab == Presets) later();
-  };
-  ui::MenuItem del{n ? "Take this tag off " + std::to_string(n) + (n == 1 ? " thing\xE2\x80\xA6" : " things\xE2\x80\xA6") : "Remove this tag", [this, tag, n, away, r = near_->winRect()] {
-    if (!n) { away(); return; }
-    openAsk(*window(), r, "Remove the tag " + fTags.name(tag) + "?", "What has it stays in the Browser, only its colour goes.", {"Cancel", "Remove"}, [away](int b) { if (b == 1) away(); });
-  }};
-  del.danger = true;
-  items.push_back(std::move(del));
-  const SkRect r = near_->winRect();
-  openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
-}
-
-void BrowserDrawer::newTag() {
-  if (!window()) return;
-  std::vector<ui::MenuItem> items;
-  for (int i = 1; i <= kTags; ++i) {
-    if (fTags.named(i) || fTags.count(i) || (sounds.count && sounds.count(false, i))) continue;
-    ui::MenuItem m{kTagColorNames[i - 1], [this, i] {
-      if (askName) askName("Name of the " + std::string(kTagColorNames[i - 1]) + " tag", "", [this, i](const std::string& n) {
-        if (OwnPresets::clean(n).empty()) return;
-        fTags.rename(i, n);
+  items.push_back({"Rename", [this, tag] { fTagTabs[tag - 1]->rename(); }});
+  if (fTags.named(tag)) items.push_back({"Call it " + std::string(kTagColorNames[tag - 1]) + " again", [this, tag] { fTagTabs[tag - 1]->onName(""); }});
+  if (const int n = fTags.count(tag) + (sounds.count ? sounds.count(false, tag) : 0)) {
+    ui::MenuItem del{"Take this tag off " + std::to_string(n) + (n == 1 ? " thing\xE2\x80\xA6" : " things\xE2\x80\xA6"), [this, tag, r = near_->winRect()] {
+      openAsk(*window(), r, "Take " + fTags.name(tag) + " off everything?", "What has it stays in the Browser, only this colour goes.", {"Cancel", "Take off"}, [this, tag](int b) {
+        if (b != 1) return;
+        if (sounds.clearTag) sounds.clearTag(tag);
+        fTags.clear(tag);
         if (saveTags) saveTags(fTags.toText());
-        fNext = Tagged;
-        fNextTag = i;
-        later();
+        for (auto* c : fCardsV) if (c->tags & tagBit(tag)) { c->tags &= ~tagBit(tag); c->invalidate(); }
+        fListOf.clear();
+        lightTabs();
+        if (!deviceMode()) later();
       });
     }};
-    m.icon = [i](SkCanvas* c, SkPoint o, SkColor) { drawTagDot(c, o, 5, kTagColors[i - 1], true); };
-    items.push_back(std::move(m));
+    del.danger = true;
+    items.push_back({"-"});
+    items.push_back(std::move(del));
   }
-  if (items.empty()) { window()->notify("All eight colours are in use. Right-click a tag to rename or remove it", 0); return; }
-  ui::MenuItem head{"Colour of the new tag"};
-  head.head = true;
-  items.insert(items.begin(), head);
-  const SkRect r = fBNew->winRect();
+  const SkRect r = near_->winRect();
   openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
 }
 

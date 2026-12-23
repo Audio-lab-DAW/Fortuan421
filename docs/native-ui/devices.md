@@ -113,9 +113,16 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
 - The Browser button at the top left (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at
   (pref `browser.tab`). Plain tabs: Instruments | Effects | Presets | Samples. After a line, as round pills in their own colours,
-  the user's own tabs: Favourites, one per colour tag in use, and "+ Tag" (Ilja, 23 Dec 2026).
+  the user's own tabs: Favourites and all eight colour tags, renamed in their place by a double-click (Ilja, 23 Dec 2026). Where
+  the tags don't fit beside the other tabs with their names, they get a row of their own (`placeTags`). All = everything together.
+- Look (pref `browser.look`): `BrowseView` List, Small, Large (cards with pictures; Large takes the devices' place), `Sort`, and
+  No groups = one single list. The same three for every tab except Samples. An effect's preset card shows its own curve.
+- The window pill (`addWinTab`): X, gear, and "Own window": `DevicesDock::placeBrowser` moves the same view into a `BrowserWindow`
+  layer and back (pref `browser.float`); dragging the pill or an empty place pulls it out. Closed, the view is always in the dock.
+- Pictures of plug-ins: every view draws through `drawPicture` with `thumb`; `BrowserDrawer::setPicsVersion` gets a number that
+  grows when a picture changed, then the list draws its kept ones again.
 - Instruments, Effects: search, groups in colour, cards = the device's own picture as thumbnail; click selects, double-click / Add /
-  Enter in search = live add (`onAdd`); Cards = full window (`onCards`). Recent (the last 12 added of each kind) and Plug-ins narrow
+  Enter in search = live add (`onAdd`); Recent (the last 12 added of each kind) and Plug-ins narrow
   the overview.
 - Presets: every preset of every offered device (`makePresets`, about 2,200) and the user's own, in one `BrowseList`
   (`browser_list.h`: one view, only visible rows are drawn). Two `FacetList`s narrow it: by device and by sound group
@@ -123,7 +130,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - One click plays an instrument's preset (`rest/preset_listen.h`: a phrase rendered in the background, only while the song stands; pref
   `browser.listen`), a double-click uses it. In Change (a device's rail) one click swaps it in. A preset travels as its id, one of the
   user's own as `my:` + name (`kOwnPreset`); `DevicesDock::freshDevice` makes the device's song value.
-- Marks (`tags.h`): a star = favourite, a dot = one of eight colours, each colour a tag with a name. Devices: `devices.favourites` as
+- Marks (`tags.h`): a star = favourite, dots = any of eight colours, each colour a tag with a name; tags are bits (`tagBit`). Devices: `devices.favourites` as
   before; colours of devices, and stars and colours of presets: `browser.tags` (JSON). Samples keep star and colour in samples.json
   (`BrowserSounds` is the bridge). A renamed or removed own preset must go through `BrowserDrawer::presetRenamed`.
 - How the overview fits (`overview_plan.h`, numbers only): rows of 26 to 36 points in columns of at least 178; a longer list first gets
