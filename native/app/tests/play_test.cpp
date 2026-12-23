@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <thread>
 
+#include "devices/song_link.h"
 #include "devices/track_pick.h"
 #include "mixer/mixer.h"
 #include "song/engine.h"
@@ -86,6 +87,58 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
   h.editor("k1", "open", a, [&](const fn::frame::Json& j) { ans = j; done = true; });
   wait(done, 10);
   need(done, "editor: answered (" + ans.dump().substr(0, 120) + ")");
+  // its settings: changed, saved with the song, opened again in a fresh song and in a duplicate
+  const Param* turned = nullptr;  // (a switch would only hold its two ends)
+  for (auto& q : ps) if (!turned && q.steps == 0 && !q.ro) turned = &q;
+  if (turned) {
+    fn::song::Song s;
+    std::string er;
+    fm::Value v;
+    const std::string dev = f.inst ? "\"kind\":\"midi\",\"fx\":[],\"clips\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":" + spec + "}"
+                                   : "\"kind\":\"audio\",\"aclips\":[],\"fx\":[{\"id\":\"f1\",\"type\":\"vst3\",\"on\":true,\"p\":" + spec + "}]";
+    fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"vol\":0.8,\"pan\":0," + dev + "}]}", v, er);
+    s.openValue(v, "Plug");
+    h.onState = [&](const std::string& k, const std::string& st) { s.setPlugState(k, st); };
+    auto play = [&](const fn::song::Song& x) {
+      done = false;
+      e->load(x.sceneJson(48000, dir), dir, [&](bool, std::string) { done = true; });
+      wait(done, 60);
+    };
+    auto value = [&](const std::string& k) {
+      double got = -1;
+      done = false;
+      h.params(k, [&](std::vector<Param> p, std::vector<PresetRef>, std::string) { for (auto& q : p) if (q.id == turned->id) got = q.v; done = true; });
+      wait(done, 10);
+      return got;
+    };
+    auto turn = [&](double to) { done = false; h.set("k1", turned->id, to, [&](std::vector<Value>) { done = true; }); wait(done, 10); return value("k1"); };
+    play(s);
+    const double a1 = turn(0.9), a2 = turn(0.2);
+    need(std::fabs(a1 - a2) > 0.05, "settings: the parameter moves");
+    const bool read = h.settle();
+    need(read && !s.plugState("k1").empty(), "settings: the plug-in's text comes into the song (" + std::to_string(s.plugState("k1").size()) + " bytes)");
+    const std::string file = dir + "/plug.421";
+    need(s.save(file, er), "settings: saved " + er);
+    play(s);
+    turn(0.9);  // changed after the save
+    play(s);    // an edit of the same song: the plug-in keeps what it is set to
+    need(std::fabs(value("k1") - a1) < 0.01, "settings: another edit of the song does not set the plug-in back");
+    fn::song::Song t;
+    need(t.open(file, er), "settings: the file opens " + er);
+    play(t);
+    need(std::fabs(value("k1") - a2) < 0.01, "settings: opened again, the plug-in stands as it was saved (" + std::to_string(value("k1")) + ")");
+    h.onState = [&](const std::string& k, const std::string& st) { t.setPlugState(k, st); };
+    turn(0.9);
+    t.duplicateTracks({0});
+    std::string k2;
+    if (t.value().get("tracks").size() == 2) {
+      const fm::Value T2 = t.value().get("tracks").at(1), p2 = fn::dev::songPlug(f.inst ? T2.get("inst") : T2.get("fx").at(0));
+      if (p2.isObj()) k2 = std::string(p2.get("key").str());
+    }
+    play(t);
+    need(!k2.empty() && k2 != "k1" && std::fabs(value(k2) - a1) < 0.01, "settings: a duplicated track's plug-in starts as the first one stands (" + std::to_string(value(k2)) + ")");
+  }
+  h.onState = nullptr;
   e.reset();
   std::printf("{\"ok\":%s,\"why\":\"%s\"}\n", why.empty() ? "true" : "false", why.c_str());
   return why.empty() ? 0 : 1;
@@ -363,10 +416,13 @@ int main(int argc, char** argv) {
   // stage 7b: a warped audio clip is rendered by the engine's warp job (Beats), then plays from that render
   int warped = 0;
   double warpMs = 0;
-  for (auto& tr : s.tracks) {
-    for (auto& c : tr.clips) {
-      if (c.midi || warped) continue;
-      std::string id = c.id;
+  std::vector<std::string> waves;  // the ids first: every edit makes the tracks and clips new
+  for (auto& tr : s.tracks)
+    for (auto& c : tr.clips)
+      if (!c.midi) waves.push_back(c.id);
+  {
+    for (const std::string& id : waves) {
+      if (warped) break;
       if (!s.setWarp(id, true, nullptr, false) || !s.setWarpMode(id, "beats")) continue;
       int a, b;
       s.findClip(id, a, b);

@@ -326,6 +326,8 @@ int main(int argc, char** argv) {
       check(ok && png.size() > 1000 && png.compare(1, 3, "PNG") == 0, std::string("the .421 carries ") + n + " (" + std::to_string(png.size()) + " bytes)");
       if (ok) { std::ofstream p(out + "/" + fs::path(n).filename().string(), std::ios::binary); p << png; }
     }
+    sk_sp<SkImage> pic = files::songPicture(out + "/Saved As.421", 612);
+    check(pic && pic->width() == 612 && pic->height() == 344, "the start screen reads the wide picture out of the song's file");
     // the Finder / Explorer extensions read only the front of the file: mimetype, then the pictures
     size_t at = bytes.find("preview/icon.png");
     check(at != std::string::npos && at < 200, "the pictures come right after mimetype (" + std::to_string(at) + ")");

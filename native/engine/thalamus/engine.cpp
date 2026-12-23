@@ -677,6 +677,13 @@ void attachWindows() {
     plugUiAttach();
 #endif
 }
+void pumpWindows(int ms) {
+#ifdef AL_WITH_VST3
+    plugUiPump(ms);
+#else
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+#endif
+}
 void pluginsOff(bool off) {
 #ifdef AL_WITH_VST3
     vst3Off = off;

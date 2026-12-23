@@ -24,7 +24,7 @@ for training labels; training audio only from our own devices rendered by 421Tha
 | `sets.py` | **v2**: real-instrument sets (NSynth, CC BY 4.0) and Ilja's own recordings (`folder`) |
 | `lownotes_eval.py` | **v2**: measures Live's Low notes switch on low material |
 | `export2.py`, `listen2.py` | **v2**: models/v2, refs/v2, and docs/cortex-listen.html |
-| `cortex_train.py` | **CX-L3**: the Train page's helper (frozen by .github/workflows/cortex-train.yml, started by desktop/cortex-train.js) |
+| `cortex_train.py` | **CX-L3**: the Train page's helper (frozen by .github/workflows/cortex-train.yml, started by native/app/ai/train.cpp) |
 | `data/presets_used.json` | the exact preset settings the training audio was rendered with (from the page, 15 Dec) |
 | `models/` | `base`, `proxima-beam`, `psy-bass` (GRU 128) and their `-light` (GRU 64) versions |
 | `refs/` | reference bundles for the engine checks, `export_report.json`, `listen_report.json`, `tracker_report.json` |

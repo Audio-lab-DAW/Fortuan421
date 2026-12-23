@@ -8,7 +8,7 @@
 //
 // Ilja's rules kept: the Master shrinks to a fader with the levels inside it when the Mixer is short; the bottom border
 // resizes smoothly (the layout follows every pointer move); each strip has its own width (grip on its right edge,
-// double-click = back to the Mixer's width, saved as t.mxw); Level meters view; settings pop-up; add-effect grid.
+// double-click = back to the Mixer's width, saved as t.mxw); Level meters view (mixer/levels.cpp); settings pop-up; add-effect grid.
 // Values move live through the engine's 'params' command while dragging and go into the song on release.
 #pragma once
 #include <map>
@@ -32,7 +32,7 @@ class MixerPanel;
 
 struct MixerOpts {
   bool fx = true, sends = false, out = true;  // sections shown in the strips (task WLP4: sends off by default, Settings > Sends)
-  bool meters = false;                       // Level meters view: big meters, no faders
+  bool meters = false;                       // Level meters view: big meters and their numbers, every channel in view (mixer/levels.cpp)
   bool compact = false;                      // narrow strips, per-strip widths ignored
   float stripW = 84;                         // the Mixer's strip width (Narrow 64, Normal 84, Wide 120)
   // task NPF: the picture in each strip's pan screen: 0 stereo dots (now), 1 scrolling wave, 2 scrolling stereo field,
@@ -139,6 +139,12 @@ class MixerStrip : public View {
   SkRect gripRect() const;
   SkRect picRect() const { return fPic; }
   SkRect peakRect() const { return fPeak; }
+  // Level meters view: the average, the volume (drag it) and, on the Master, the loudness read-outs
+  SkRect averageRect() const { return fAvg; }
+  SkRect volumeRect() const { return fNum; }
+  SkRect readsRect() const { return fReads; }
+  float average() const { return fAvgShown; }  // linear
+  int readsDrawn = 0;  // tests: how often a number of the levels view was asked to change
   SkRect truePeakRect() const { return fTruePk; }
   SkRect targetRect() const { return fTarget; }
   MeterView* panScope() const { return fPanScope; }
@@ -157,6 +163,17 @@ class MixerStrip : public View {
   void fxMenu(int slot, SkPoint at);
   void outMenu();
   void faderMenu(SkPoint at);  // the fader and meter designs
+  // the Level meters view (mixer/levels.cpp)
+  void placeLevels();
+  void paintLevels(SkCanvas* c, const Ctx& x, class Lit& lit);
+  void paintLevelsOver(SkCanvas* c, const Ctx& x);
+  void levelNumbers(const song::Meter& m);  // the numbers follow four times a second, so they can be read
+  void paintName(SkCanvas* c, const Ctx& x, const std::string& name, float nx, float room, SkColor ink);
+  SkRect readRow(int i) const;              // a row of the Master's read-outs, empty = no room for it
+  enum Read { ReadSong, ReadRange, ReadTrue, ReadTarget, ReadStereo, kReads };
+  SkRect fAvg{0, 0, 0, 0}, fReads{0, 0, 0, 0};
+  double fAvgPow = 0, fAvgT = -1, fNumT = -9;
+  float fAvgShown = 0, fLufsI = -70, fLra = 0;
   const struct FaderLook* look() const;  // null = Flat bars, drawn by the strip itself
   MixerPanel* fP;
   int fTrack;
@@ -164,7 +181,7 @@ class MixerStrip : public View {
   bool fShortMaster = false;
   // parts
   SkRect fThrowR{0, 0, 0, 0};
-  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fValue, fLoud, fPic, fPeak, fNum, fTruePk, fTarget, fStereo;
+  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fLoud, fPic, fPeak, fNum, fTruePk, fTarget, fStereo;
   float fTpMax = 0;
   double fFlashT = 0;       // since when it flashes red (it clipped), 0 = not
   float fPanPk = 0;         // the pan box's stereoscope: the recent peak it is scaled to
@@ -265,10 +282,12 @@ class MixerPanel : public View {
   void live(const std::string& node, const char* k, double v, const std::string& from = {});
   void commit(bool reload);   // a change went into the song: headers redraw, the engine reloads when needed
   float stripWidth(int track) const;
+  int levelsNameRows() const;  // Level meters view: rows for the names under the numbers, when the channels are thin
   void showStrips(int first, int last);  // scrolls until these tracks' strips are in view (the first one wins)
 
   // the add-effect grid for a track (-1 = the Master); at = where it opens
   void openAddEffect(int track, SkPoint at);
+  std::function<void(int track)> browsePlugins;  // the grid's VST3 tile: the browser with the plug-ins, for that track
   // A/B on the Master: two mixes (volume, pan, mute, solo) to flip between; the one you leave keeps its settings
   int mixAB() const { return fMixCur; }
   void switchMix(int to);  // 0 = A, 1 = B
@@ -306,6 +325,7 @@ class MixerPanel : public View {
   MixerStrip* master() const { return fMaster; }
   View* stripsArea() const { return fArea; }
   void focusStrip(int track);  // scrolls to the track's channel and lights it up for a moment (-1 = Master)
+  SkRect stripRect(int track) const;  // where this channel is, window points (-1 = Master; empty = none)
   bool focused(int track) const { return fFocusOn && track == fFocus; }
   void wake(double now) override;
   SkRect resizeGrip() const;
@@ -371,6 +391,10 @@ class MixerPanel : public View {
   bool fResizing = false, fResizingW = false, fMoving = false;
   void clampPlace();
   float rowWidth() const;     // the channels with their gaps
+  template <class W> float rowOf(W width) const;
+  float handWidth(int track) const;    // a channel's width in the normal view
+  float levelWidth(int track) const;   // and in the Level meters view: the channels share the window
+  float levelsMaster() const;
   float rowRoom() const;      // what the window shows of that row
   float tabNeed() const;      // the least width that holds the tab
   float masterWidth() const;

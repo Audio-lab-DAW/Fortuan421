@@ -387,6 +387,14 @@ bool LaneHand::handleAt(int ti, int li, SkPoint* at) const {
   return !r.isEmpty();
 }
 
+bool LaneHand::onDot(SkPoint p, const ArrHit& h) const {
+  if (h.zone != ArrHit::Lane) return false;
+  const Place P = place(h.track, h.lane);
+  if (!P.L) return false;
+  const Line l = lineAt(P, beatAt(p.x()), false);
+  return l.ok() && dotAt(l, P, p, 9) >= 0;
+}
+
 void LaneHand::hover(SkPoint p, const ArrHit& h) {
   Line l;
   if (h.zone == ArrHit::Lane) l = lineAt(place(h.track, h.lane), beatAt(p.x()), false);
@@ -1008,7 +1016,14 @@ void LaneHand::rightClick(const PointerEvent& e, SkPoint p) {
       const auto in = std::find(d.begin(), d.end(), dot);
       if (!(e.mods & (kShift | kPrimary))) {
         if (d.size() > 1 && in != d.end()) { shapeMenu(l, P, d[0], at); return; }  // one of several: the shape of all their lines
-        d = {dot};
+        // a plain right-click takes the dot away at once, one undo step (Ilja, 13 Dec 2026)
+        Line x = l;
+        std::vector<Pt> q = *points(l);
+        q.erase(q.begin() + dot);
+        clearSelection();
+        put(x, std::move(q));
+        commit(x, "Delete dot");
+        return;
       } else if (in != d.end()) d.erase(in);
       else d.push_back(dot);
       for (const EnvSel& s : fEnv) touch(s.track, s.key);
@@ -1283,7 +1298,7 @@ bool LaneHand::merge() {
 // ================================================================================================ drawing
 
 // every automation has its own colour (S.acol, saved with the song), as in the old app
-static SkColor foldColour(const fm::Value& acol, const std::string& key, size_t n) {
+SkColor laneColour(const fm::Value& acol, const std::string& key, size_t n) {
   static const SkColor pal[] = {0xffffe08a, 0xff8fe3ff, 0xffb583ff, 0xffff9a8a, 0xff7fd0ff, 0xff8df0a6, 0xffff8fd0, 0xffffb454, 0xffa3b8ff, 0xffd6f06a};
   const SkColor other = key == "vol" ? 0xffffe08a : key == "pan" ? 0xff8fe3ff : key == "cut" ? 0xffb583ff : key == "res" ? 0xffff9a8a : pal[(4 + n) % 10];
   return song::parseColor(acol.get(key).str(), other);
@@ -1303,7 +1318,7 @@ void LaneHand::foldTrack(int ti) {
     if (!off.get(id).isBool()) ids.push_back(&id);
   }
   std::sort(ids.begin(), ids.end(), [](const std::string* a, const std::string* b) { return *a < *b; });
-  for (const std::string* id : ids) fFold.push_back({&S->pauto.at(*id), foldColour(acol, "p:" + *id, fFold.size())});
+  for (const std::string* id : ids) fFold.push_back({&S->pauto.at(*id), laneColour(acol, "p:" + *id, fFold.size())});
 }
 
 void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {
@@ -1340,7 +1355,7 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {
     const fm::Value acol = S->value().get("acol");
     for (const char* key : {"vol", "pan", "cut", "res"}) {
       auto e = k.env.find(key);
-      if (e != k.env.end() && !e->second.empty() && !k.envOff.count(key)) add(e->second, k.start, foldColour(acol, key, 0));
+      if (e != k.env.end() && !e->second.empty() && !k.envOff.count(key)) add(e->second, k.start, laneColour(acol, key, 0));
     }
   }
   for (const auto& [p, col] : fFold) add(*p, 0, col);

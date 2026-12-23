@@ -70,6 +70,7 @@ class SongModel : public ClipModel {
     for (auto& [k, x] : keys) v = x.isNull() ? fm::objWithout(v, fm::key(k)) : fm::objWith(v, fm::key(k), x);
     v = song::Song::warpSwitched(v0, v, s->tempo);
     tx.set(clipP(t, c), v);
+    s->shareWarp(tx);  // clips warped together and repeats follow
     bool ok = tx.commit();
     fLive = live;
     if (fH.edited) fH.edited(!live);

@@ -1,3 +1,51 @@
+v1.834 The Piano is rebuilt from measurements of three real pianos: a concert grand, a studio grand and an upright. The hammer, key, damper and pedal noises are real recordings now and clearly heard on their sliders.
+v1.834 Your VST3 plug-ins are in the browser now, beside Fortuan's own instruments and effects, sorted into groups. Search finds them by name and by maker, and the VST3 button shows only them. If the list is still empty, press "Look for plug-ins" there once.
+v1.834 What you change in a VST3 plug-in is saved with the song and is there again when you open it. A duplicated track or effect gets a plug-in of its own with the same settings.
+v1.834 You can also add VST3 plug-ins from the Mixer's add-effect menu, from the command list (Cmd+K, "Add a VST3 plug-in"), and from the plug-ins window.
+v1.834 The song overview is back. Zoom out past the far end, or press Shift+O, and the whole song shows: every track, faint notes and waves in the clips, all automation as clear hairlines, and the master's loudness at the very bottom.
+v1.834 In the overview, click a clip to select it (Shift-click adds more), double-click a spot to zoom far in there, and press Esc to go back to where you were. Settings, Arrange can switch off that zooming out opens it.
+v1.834 The hidden Map comes up again when you rest the pointer at the bottom of the window.
+v1.834 The Automation editor is complete again: choose the range it works on (selection, selected dots, clip, loop, whole lane or 1 to 32 bars), with Phase, Shift dots, Ramp, a Bend box and Reset. The window floats and follows the clip you click, and undo works while it is open.
+v1.834 The Automation editor saves up to 12 shapes of your own, and has more shapes (Swell, Smooth random, Pump, Pluck, Bounce and others), Length, cycles per bar or in Hz, Speed ramp and Curve.
+v1.834 A right-click on an automation dot removes it at once. Shift or Cmd with a right-click selects it.
+v1.834 Every channel in the Mixer shows its track's picture before the number, the same one as in the track list.
+v1.834 Recent songs on the start screen are large pictures of their arrangement. The picture is saved in every song file: the arrangement goes from edge to edge, with the name, number of tracks, tempo and length much bigger, and the 4:2:1 planets softly behind them. A song saved with an earlier version gets the new picture when you save it again.
+v1.834 Deleting a track asks in a small window right beside the track, and the rest of the screen stays bright. Keep, Archive and Delete are next to each other. Delete track in the track's right-click menu asks the same way. The window never leaves the screen, and you can move it by grabbing it. A click beside it keeps the track.
+v1.834 The large note window has the Fold button too, over the piano keys. The rows that hold notes fill the window from top to bottom, also when you make it taller or lower.
+v1.834 Where it clipped (right-click the Mixer button) shows your song with red dots on its wave. Click a dot to go there, with the Mixer open on the channel that clipped.
+v1.834 The keyboard piano has icons on Piano, QWERTY, Pads and its other buttons. Hide it and it is sucked into its button in the transport bar, which lights up for a moment.
+v1.834 Pinned or compact, the keyboard piano is only the keys, with a small tab at the top right for moving it, going back to full size and the pin. Compact keeps your rows.
+v1.834 The map button on modulators has the word MAP under it.
+v1.834 Fractal has its own title again: thin slices in a darker blue.
+v1.834 Click a preset name and the preset wheel opens. Up and Down play the presets live while the song runs, Left and Right change the group, Esc puts the old sound back. The preset box now keeps the same size for every preset.
+v1.834 Warp view: Sensitivity and Amount work live. The hit markers and the wave move while you slide, and the button counts the hits. Press Hit markers again to take them away; markers you moved yourself stay.
+v1.834 Warp view: Quantize can be switched on and off and has triplets. Off puts the markers back where they were. Thin lines behind the wave show the grid of Quantize or Snap.
+v1.834 Warp view: up to five audio clips right above each other warp together. Pick them and choose Warp in the right-click menu, or Cmd-click a clip above or below in the warp view. "Linked" on the bar unlinks them.
+v1.834 Warp view: hold Shift over the piece between two markers and drag to slide it left or right.
+v1.834 While you edit notes inside a clip, Shift-click other clips to see them behind the notes: note clips show their notes, audio clips their wave. Pick as many as you like; Shift-click again takes one away.
+v1.834 The Ghost and wave buttons are now only in the large note window.
+v1.834 Inside the clip, the velocity control now sits to the right of the keys, so it no longer covers the lowest ones.
+v1.834 Pro EQ has a much larger graph. Every band is a filled shape in its own colour, the yellow line shows the sum, and the grid shows every frequency line.
+v1.834 Pro EQ: drag the yellow line up or down to make a band in one move. With the mouse over the graph, the loudest peaks of the sound get a mark, and a drag from a mark makes a narrow band right there.
+v1.834 Pro EQ: the band's shape is picked from eight small pictures instead of a menu. On, Solo, Dynamic, Stereo / Mid / Side and remove stand in one row, and a band only shows the dials its shape uses.
+v1.834 Pro EQ: Ctrl (Cmd) + drag a dot changes its width, cuts can be 72 and 96 dB steep, and Display has a gain range for the graph (6, 12, 24 or 30 dB).
+v1.834 Mixer: the Level meters button is now a small icon, and its view fills the window. Every channel shows its name, highest peak, average level and volume, and the Master shows the loudness of the mix.
+v1.834 With a Push connected, the keyboard piano shows a small Push: your pads, the notes you play, and in Session mode your clips by name. Drag a clip from it into the arrangement. It works with Launchpad and APC too.
+v1.834 The Generate window is complete again: Play lets you hear the notes in your song before you keep them, Match listens to a vocal or another clip and makes chords, bass or a melody that follow it, Euclid has all its settings, you can save your own presets, and there are 20 genres.
+v1.834 Clips have a tab at both top corners to repeat them, there as soon as you point at a clip. The edge below the tab changes the length of a repeated clip, for all its repeats together.
+v1.834 A selected clip has a light name strip with dark letters instead of a frame. The waveform of an audio clip shows its loudness, with the peaks faint behind it.
+v1.834 The bar at the bottom is calmer: no light on it, no solo lamp, and the view you are in is solid blue.
+v1.834 Loudness is a small grey number beside the Mixer. Its dot is level with the mark on target, above it when louder, below it when quieter.
+v1.834 The Mixer button shows the left and right level live under its name. Other looks are in Settings, Look. Scroll on it to change the master volume.
+v1.834 Loop start and loop end show the colour and name of the song part they are in. Right-click one to loop another part.
+v1.834 Capture shows only the notes you played, and CPU is plain text.
+v1.834 Every menu now has small pictures in front of its entries, in quiet colours by kind (red removes, green adds), so you find things by eye.
+v1.834 Menus fade in softly and the highlight glides from row to row. Typing letters jumps to the entry.
+v1.834 Settings: every page has its own colour and picture, and the theme list shows each theme's colours.
+v1.834 New in Settings: Chord sets. See every chord set, click one to load it, star your favourites.
+v1.834 Cortex has its Train page back: add recordings of one instrument or voice, give the new model a name and press Train. It learns in the background, pauses by itself while the song plays, and lets you listen to the newest version while it goes on. The finished model plays on that Cortex, is saved inside the song, and stands under Mine in Model A to D. The first time, a helper of about 250 MB is downloaded.
+v1.834 The real instruments of Cortex (Strings, Brass, Flute, Reed, Voice) play again: a model that is not on your computer yet is downloaded once when a song uses it.
+v1.834 Searching for an effect in the instrument browser tells you that it is an effect and shows it with one click, and the other way round. Synapse is an effect: you find it under Effects, Pitch & voice.
 v1.833 A controller that sends back what Fortuan tells it no longer moves a knob or fader when the screen is busy for a moment.
 v1.833 The Settings button at the left of the transport bar moves again: the moons go round, tilt under the pointer, and the sun shines while Settings is open. The axolotl button beside it is about twice as big.
 v1.833 The blue outline that shows where you are working follows the round corners everywhere: the devices, the transport bar, the Mixer with its tab, and buttons.

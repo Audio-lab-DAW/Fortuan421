@@ -71,6 +71,7 @@ EqDisplay EqDisplay::of(const DeviceState& s) {
   if (auto it = s.eqs.find("pk"); it != s.eqs.end() && (it->second == "hold" || it->second == "freeze")) d.peak = it->second;
   if (auto it = s.eqs.find("tilt"); it != s.eqs.end()) d.tilt = std::clamp(std::atof(it->second.c_str()), 0.0, 6.0);
   if (auto it = s.eqs.find("rng"); it != s.eqs.end() && (it->second == "60" || it->second == "120")) d.range = std::atoi(it->second.c_str());
+  if (auto it = s.eqs.find("gr"); it != s.eqs.end() && (it->second == "6" || it->second == "12" || it->second == "30")) d.gain = std::atoi(it->second.c_str());
   return d;
 }
 
@@ -217,7 +218,7 @@ float EqGraph::peakAt(double hz) const { return fInit ? fPeak[pointOf(hz)] : kFl
 // ---------------------------------------------------------------------------------------------- the picture
 SkPoint EqGraph::dot(const SkRect& in, const DeviceState& s, int i) const {
   const Band& b = s.bands[i];
-  return {eqmap::x(in, b.f), eqmap::y(in, eqHasGain(b) ? b.g * eqScale(s) + (b.dyn ? moveOf(i) : 0) : 0)};
+  return {eqmap::x(in, b.f), eqmap::y(in, eqHasGain(b) ? b.g * eqScale(s) + (b.dyn ? moveOf(i) : 0) : 0, half(s))};
 }
 
 int EqGraph::hit(const SkRect& in, const DeviceState& s, SkPoint p) const {
@@ -232,12 +233,15 @@ int EqGraph::hit(const SkRect& in, const DeviceState& s, SkPoint p) const {
 
 void EqGraph::curves(const SkRect& in, const DeviceState& s) {
   std::string key = std::to_string((int)in.width()) + "|" + num(eqScale(s), 3);
-  for (auto& b : s.bands) key += "|" + b.t + num(b.f, 2) + "," + num(b.g, 3) + "," + num(b.q, 3) + "," + std::to_string(b.sl) + b.pl + (b.on ? "1" : "0") + (b.solo ? "S" : "");
+  for (auto& b : s.bands)
+    key += "|" + b.t + num(b.f, 2) + "," + num(b.g, 3) + "," + num(b.q, 3) + "," + std::to_string(b.sl) + b.pl + (b.on ? "1" : "0") + (b.solo ? "S" : "") +
+           (b.dyn ? "D" + num(b.dr, 2) : "");
   if (key == fKey) return;
   fKey = key;
   const int n = std::max(2, (int)std::ceil(in.width() / 2)), solo = soloOf(s);
   fSum.assign((size_t)n, 0);
   fBand.assign(s.bands.size(), {});
+  fDyn.assign(s.bands.size(), {});
   for (int i = 0; i < (int)s.bands.size(); ++i) {
     if (!s.bands[i].on || (solo >= 0 && solo != i)) continue;
     auto& v = fBand[i];
@@ -246,16 +250,102 @@ void EqGraph::curves(const SkRect& in, const DeviceState& s) {
       v[k] = (float)bandDb(s, i, solo, eqmap::hz(in, in.left() + in.width() * k / (n - 1)));
       if (s.bands[i].pl != "s") fSum[k] += v[k];  // the sum is what the middle gets, as in the web app
     }
+    if (s.bands[i].dyn && eqHasGain(s.bands[i]) && solo < 0) {  // where it stands when it has moved all the way
+      Band away = s.bands[i];
+      away.g = away.g * eqScale(s) + away.dr;
+      auto& w = fDyn[i];
+      w.resize((size_t)n);
+      for (int k = 0; k < n; ++k) w[k] = (float)away.db(eqmap::hz(in, in.left() + in.width() * k / (n - 1)));
+    }
   }
+}
+
+float EqGraph::sumY(const SkRect& in, const DeviceState& s, float x) {
+  curves(in, s);
+  const int n = (int)fSum.size();
+  const int k = std::clamp((int)std::lround((x - in.left()) / in.width() * (n - 1)), 0, n - 1);
+  const auto it = s.v.find("out");
+  return eqmap::yFree(in, fSum[k] + (it == s.v.end() ? 0 : it->second), half(s));
+}
+
+const EqGraph::Peak* EqGraph::peakAt(SkPoint p) const {
+  const Peak* best = nullptr;
+  float bd = 11;
+  for (auto& k : fPeaks) {
+    const float d = SkPoint::Distance({k.x, k.y}, p);
+    if (d < bd) { bd = d; best = &k; }
+  }
+  return best;
+}
+
+// the strongest humps of the spectrum as it is drawn (tilt included), at most four, two thirds of an octave apart
+void EqGraph::findPeaks(const SkRect& in, const EqDisplay& d) {
+  fPeaks.clear();
+  std::array<float, P> v;
+  float top = kFloor;
+  for (int i = 0; i < P; ++i) { v[i] = fPost.now[i] + (float)(d.tilt * std::log2(pointHz(i) / 1000)); top = std::max(top, v[i]); }
+  std::vector<int> at;
+  for (int i = 4; i < P - 4; ++i) {
+    const double hz = pointHz(i);
+    if (hz < 25 || hz > 18000 || v[i] < top - 30 || v[i] < -d.range + 8) continue;
+    bool peak = true;
+    for (int k = -4; k <= 4 && peak; ++k) peak = v[i + k] <= v[i];
+    if (peak && (v[i] - std::min(v[i - 4], v[i + 4])) > 1.5f) at.push_back(i);
+  }
+  std::sort(at.begin(), at.end(), [&](int a, int b) { return v[a] > v[b]; });
+  std::vector<int> kept;
+  for (int i : at) {
+    bool away = true;
+    for (int k : kept) away &= std::abs(k - i) >= 12;
+    if (away) kept.push_back(i);
+    if (kept.size() >= 4) break;
+  }
+  const double perOctave = kPerE * std::log(2.0);
+  for (int i : kept) {
+    int a = i, b = i;
+    while (a > 0 && v[a] > v[i] - 3) --a;
+    while (b < P - 1 && v[b] > v[i] - 3) ++b;
+    const double oct = std::max(.1, (b - a) / perOctave), w = std::pow(2.0, oct);
+    Peak k;
+    k.hz = pointHz(i);
+    k.q = std::clamp(std::sqrt(w) / (w - 1), 1.0, 10.0);
+    k.x = eqmap::x(in, k.hz);
+    k.y = std::clamp(in.bottom() - (v[i] + d.range) * in.height() / (d.range - 6), in.top(), in.bottom());
+    fPeaks.push_back(k);
+  }
+}
+
+void eqShapeIcon(SkCanvas* c, const SkRect& r, const std::string& type, SkColor col, float w) {
+  Band b{type, 1000, 0.9, 12, true};
+  b.sl = 24;
+  if (type == "lowshelf" || type == "highpass") b.f = 260, b.q = .7;
+  else if (type == "highshelf" || type == "lowpass") b.f = 3800, b.q = .7;
+  else if (type == "notch") b.q = 1.2;
+  else if (type == "bandpass") b.q = .8;
+  else if (type == "tilt") b.g = 9;
+  const bool up = type == "peaking" || type == "lowshelf" || type == "highshelf";  // these stand on the lower line
+  SkPathBuilder pb;
+  const int n = 18;
+  for (int k = 0; k <= n; ++k) {
+    const double hz = 20 * std::pow(1000.0, k / (double)n), db = std::clamp(b.db(hz), -30.0, 14.0);
+    const float x = r.left() + r.width() * k / n;
+    const float y = up ? r.bottom() - 1 - (float)(db / 12) * (r.height() - 2)
+                       : type == "tilt" ? r.centerY() - (float)(db / 9) * (r.height() / 2 - 1)
+                                        : r.top() + 1 - (float)(std::max(db, -24.0) / 24) * (r.height() - 2);
+    k ? pb.lineTo(x, y) : pb.moveTo(x, y);
+  }
+  SkPaint p = stroke(col, w);
+  p.setStrokeCap(SkPaint::kRound_Cap);
+  c->drawPath(pb.detach(), p);
 }
 
 void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
   const DeviceState& s = a.s;
   const EqDisplay d = EqDisplay::of(s);
+  const double H = d.gain;
   curves(in, s);
   c->save();
   c->clipRect(in);
-  // the grid: frequencies and decibels, the numbers on the left in the gain's colour
   SkFont f = a.text ? a.text->inter(400, 8.5f) : SkFont();
   auto word = [&](const std::string& t, float x, float y, SkColor col, bool bold = false) {
     if (!a.text) return 0.f;
@@ -263,23 +353,34 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
     utf8::draw(c, t, x, y, g, fill(col));
     return utf8::width(g, t);
   };
-  auto wide = [&](const std::string& t) { return a.text ? utf8::width(a.text->inter(600, 9), t) : 0.f; };
-  for (int hz : {50, 100, 200, 500, 1000, 2000, 5000, 10000}) {
-    const float x = eqmap::x(in, hz);
-    const bool major = hz == 100 || hz == 1000 || hz == 10000;
-    c->drawLine(x, in.top(), x, in.bottom(), stroke(withAlpha(a.th.ink, major ? .13f : .06f), 1));
-    word(hz >= 1000 ? std::to_string(hz / 1000) + "k" : std::to_string(hz), x + 3, in.bottom() - 3, withAlpha(a.th.ink, .35f));
-  }
-  for (int db : {-18, -12, -6, 0, 6, 12, 18}) {
-    const float y = eqmap::y(in, db);
-    c->drawLine(in.left(), y, in.right(), y, stroke(withAlpha(a.th.ink, db ? .06f : .16f), 1));
-    if (db % 12 == 0) word((db > 0 ? "+" : "") + std::to_string(db), in.left() + 2, y - 2, withAlpha(a.th.ink, .35f));
+  auto wide = [&](const std::string& t, bool bold = true) { return a.text ? utf8::width(bold ? a.text->inter(600, 9) : f, t) : 0.f; };
+  const float zero = eqmap::y(in, 0, H);
+
+  // the grid: every line of the logarithmic frequency scale, the decades stronger; decibels by the display range
+  for (double dec : {10.0, 100.0, 1000.0, 10000.0})
+    for (int m = 1; m <= 9; ++m) {
+      const double hz = dec * m;
+      if (hz <= 20 || hz >= 20000 || (lean && m != 1)) continue;
+      const float x = std::round(eqmap::x(in, hz)) + .5f;
+      c->drawLine(x, in.top(), x, in.bottom(), stroke(withAlpha(a.th.ink, m == 1 ? .13f : .04f), 1));
+    }
+  for (int hz : {50, 100, 200, 500, 1000, 2000, 5000, 10000})
+    word(hz >= 1000 ? std::to_string(hz / 1000) + "k" : std::to_string(hz), eqmap::x(in, hz) + 3, in.bottom() - 3, withAlpha(a.th.ink, .38f));
+  const double stepDb = H <= 6 ? 2 : H <= 12 ? 3 : H <= 24 ? 6 : 10, labelDb = stepDb * 2;
+  for (double db = -std::floor((H - .01) / stepDb) * stepDb; db < H; db += stepDb) {
+    const float y = std::round(eqmap::y(in, db, H)) + .5f;
+    const bool named = std::fabs(std::fmod(db, labelDb)) < .01;
+    c->drawLine(in.left(), y, in.right(), y, stroke(withAlpha(a.th.ink, std::fabs(db) < .01 ? .2f : named ? .08f : .04f), 1));
+    if (named && std::fabs(db) > .01) word((db > 0 ? "+" : "") + std::to_string((int)db), in.left() + 2, y - 2, withAlpha(0xffffd27a, .55f));
   }
 
   // the spectrum: before the EQ as a grey shape, after it as a line over a light fill, then the peak line
   auto an = s.s.find("an");
   const std::string mode = an == s.s.end() ? "post" : an->second;
   fShows = false;
+  auto specY = [&](float v, double hz) {
+    return std::clamp(in.bottom() - (float)(v + d.tilt * std::log2(hz / 1000) + d.range) * in.height() / (d.range - 6), in.top(), in.bottom());
+  };
   if (mode != "off" && fLast >= 0) {
     auto path = [&](const Curve& v, bool close) {
       SkPathBuilder pb;
@@ -289,7 +390,7 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
         const double hz = pointHz(i);
         if (hz < 19 || hz > 20600) continue;
         const float x = in.left() + in.width() * (float)(std::log(hz / 20) / std::log(1000.0));
-        const float y = std::clamp(in.bottom() - (float)(v[i] + d.tilt * std::log2(hz / 1000) + d.range) * in.height() / (d.range - 6), in.top(), in.bottom());
+        const float y = specY(v[i], hz);
         if (y < in.bottom() - .5f) over = true;
         if (first) { if (close) { pb.moveTo(x, in.bottom()); pb.lineTo(x, y); } else pb.moveTo(x, y); first = false; }
         else pb.lineTo(x, y);
@@ -307,12 +408,12 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
     if (over) {
       fShows = true;
       const SkPoint at[2] = {{0, in.top()}, {0, in.bottom()}};
-      const SkColor cs[2] = {SkColorSetARGB(both ? 71 : 140, 76, 201, 240), SkColorSetARGB(20, 76, 141, 255)};
+      const SkColor cs[2] = {SkColorSetARGB(both ? 71 : 120, 76, 201, 240), SkColorSetARGB(14, 76, 141, 255)};
       SkPaint g;
       g.setAntiAlias(true);
       g.setShader(SkGradientShader::MakeLinear(at, cs, nullptr, 2, SkTileMode::kClamp));
       c->drawPath(p, g);
-      c->drawPath(p, stroke(0xe696d7ff, 1.2f));
+      c->drawPath(p, stroke(0xd296d7ff, 1.1f));
     }
     if (fPeakOn) {
       auto [k, up] = path(fPeak, false);
@@ -320,30 +421,53 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
     }
   }
 
-  // every band's own curve, the ones in hand stronger and filled
+  // every band as a shape in its own colour between its curve and the middle line; the ones in hand stronger
   const int n = (int)fSum.size();
   auto xOf = [&](int k) { return in.left() + in.width() * k / (n - 1); };
-  for (int i = 0; i < (int)fBand.size(); ++i) {
-    if (fBand[i].empty()) continue;
-    const bool hot = sel.count(i) || hover == i;
-    const SkColor col = eqmap::bandColor(i);
+  auto line = [&](const std::vector<float>& v, float add) {
     SkPathBuilder pb;
-    for (int k = 0; k < n; ++k) k ? pb.lineTo(xOf(k), eqmap::yFree(in, fBand[i][k])) : pb.moveTo(xOf(k), eqmap::yFree(in, fBand[i][k]));
-    c->drawPath(pb.snapshot(), stroke(withAlpha(col, hot ? .93f : .4f), hot ? 1.4f : 1));
-    if (hot) {
-      pb.lineTo(in.right(), eqmap::y(in, 0));
-      pb.lineTo(in.left(), eqmap::y(in, 0));
-      pb.close();
-      c->drawPath(pb.detach(), fill(withAlpha(col, .17f)));
+    for (int k = 0; k < n; ++k) k ? pb.lineTo(xOf(k), eqmap::yFree(in, v[k] + add, H)) : pb.moveTo(xOf(k), eqmap::yFree(in, v[k] + add, H));
+    return pb;
+  };
+  auto area = [&](SkPathBuilder pb) {
+    pb.lineTo(in.right(), zero);
+    pb.lineTo(in.left(), zero);
+    pb.close();
+    return pb.detach();
+  };
+  for (int pass = 0; pass < 2; ++pass)  // the ones in hand over the others
+    for (int i = 0; i < (int)fBand.size(); ++i) {
+      const bool hot = sel.count(i) || hover == i;
+      if (fBand[i].empty() || hot != (pass == 1)) continue;
+      const SkColor col = eqmap::bandColor(i);
+      SkPathBuilder pb = line(fBand[i], 0);
+      const SkPath curve = pb.snapshot();
+      if (hot || !lean) c->drawPath(area(pb), fill(withAlpha(col, hot ? .26f : .1f)));
+      c->drawPath(curve, stroke(withAlpha(col, hot ? .95f : .45f), hot ? 1.5f : 1));
+      if (!fDyn[i].empty()) {  // a reacting band: where it goes, dashed
+        SkPaint away = stroke(withAlpha(col, hot ? .8f : .45f), 1);
+        const float dash[2] = {3, 3};
+        away.setPathEffect(SkDashPathEffect::Make(dash, 0));
+        c->drawPath(line(fDyn[i], 0).detach(), away);
+      }
     }
-  }
-  // the sum with the output gain
+  // the sum with the output gain: what the sound gets
   const float out = (float)(s.get(a.d, "out"));
-  SkPathBuilder pb;
-  for (int k = 0; k < n; ++k) k ? pb.lineTo(xOf(k), eqmap::yFree(in, fSum[k] + out)) : pb.moveTo(xOf(k), eqmap::yFree(in, fSum[k] + out));
-  const SkPath sum = pb.detach();
-  c->drawPath(sum, stroke(withAlpha(0xffffd27a, .22f), 5));
-  c->drawPath(sum, stroke(0xffffd27a, 2));
+  {
+    SkPathBuilder pb = line(fSum, out);
+    const SkPath sum = pb.snapshot();
+    const SkPoint at[2] = {{0, in.top()}, {0, in.bottom()}};
+    const SkColor cs[3] = {withAlpha(0xffffd27a, .14f), withAlpha(0xffffd27a, .01f), withAlpha(0xffffd27a, .14f)};
+    const float where[3] = {0, (zero - in.top()) / in.height(), 1};
+    SkPaint g;
+    g.setAntiAlias(true);
+    g.setShader(SkGradientShader::MakeLinear(at, cs, where, 3, SkTileMode::kClamp));
+    if (!lean) {
+      c->drawPath(area(pb), g);
+      c->drawPath(sum, stroke(withAlpha(0xffffd27a, .2f), 5));
+    }
+    c->drawPath(sum, stroke(0xffffd27a, 2));
+  }
 
   // the dots: the range of a reacting band, off = hollow, M / S and the solo mark beside them
   const int solo = soloOf(s);
@@ -351,54 +475,77 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
     const Band& b = s.bands[i];
     const SkColor col = eqmap::bandColor(i);
     const SkPoint p = dot(in, s, i);
+    const bool picked = sel.count(i) > 0, hot = picked || hover == i;
+    const float rad = hot ? 7.5f : 6.5f;
     if (b.dyn && eqHasGain(b)) {
-      const float y0 = eqmap::y(in, b.g * eqScale(s)), y1 = eqmap::y(in, b.g * eqScale(s) + b.dr);
+      const float y0 = eqmap::y(in, b.g * eqScale(s), H), y1 = eqmap::y(in, b.g * eqScale(s) + b.dr, H);
       c->drawRect(SkRect::MakeLTRB(p.x() - 2, std::min(y0, y1), p.x() + 2, std::max(y0, y1)), fill(withAlpha(col, .4f)));
       c->drawCircle(p.x(), y0, 6.5f, stroke(col, 1));
       c->drawLine(p.x() - 5, y1, p.x() + 5, y1, stroke(col, 1.5f));
     }
-    c->drawCircle(p, 6.5f, fill(b.on ? (solo >= 0 && solo != i ? withAlpha(col, .33f) : col) : SkColorSetARGB(216, 10, 10, 14)));
+    if (hot && b.on) c->drawCircle(p, rad + 5, fill(withAlpha(col, .22f)));
+    c->drawCircle(p, rad, fill(b.on ? (solo >= 0 && solo != i ? withAlpha(col, .33f) : col) : SkColorSetARGB(216, 10, 10, 14)));
     SkPaint edge = stroke(b.on ? withAlpha(SK_ColorBLACK, .6f) : col, 1.3f);
     if (!b.on) { const float dash[2] = {2, 2}; edge.setPathEffect(SkDashPathEffect::Make(dash, 0)); }
-    c->drawCircle(p, 6.5f, edge);
-    if (sel.count(i)) c->drawCircle(p, 8.2f, stroke(SK_ColorWHITE, 1.2f));
+    c->drawCircle(p, rad, edge);
+    if (picked) c->drawCircle(p, rad + 1.7f, stroke(SK_ColorWHITE, 1.2f));
     const std::string t = std::to_string(i + 1);
     word(t, p.x() - wide(t) / 2, p.y() + 3.2f, b.on ? 0xff0b0b0f : col, true);
-    if (b.pl != "st") word(b.pl == "m" ? "M" : "S", p.x() + 9, p.y() - 6, SK_ColorWHITE, true);
-    if (b.solo) word("solo", p.x() - 26, p.y() - 6, 0xfff5c84c, true);
+    if (b.pl != "st") word(b.pl == "m" ? "M" : "S", p.x() + 10, p.y() - 6, SK_ColorWHITE, true);
+    if (b.solo) word("solo", p.x() - 28, p.y() - 6, 0xfff5c84c, true);
   }
   if (box) {
     c->drawRect(*box, fill(SkColorSetARGB(31, 120, 170, 255)));
     c->drawRect(*box, stroke(SkColorSetARGB(230, 150, 190, 255), 1));
   }
 
-  // the read-out: the band in hand, or what the spectrum holds under the pointer
   auto label = [&](const std::string& t, float x, float y, SkColor edge) {
     const float w = wide(t) + 12;
     const SkRRect r = SkRRect::MakeRectXY(SkRect::MakeXYWH(std::clamp(x, in.left() + 2, std::max(in.left() + 2, in.right() - w - 2)), y, w, 15), 4, 4);
-    c->drawRRect(r, fill(SkColorSetARGB(216, 8, 9, 12)));
+    c->drawRRect(r, fill(SkColorSetARGB(224, 8, 9, 12)));
     if (edge) c->drawRRect(r, stroke(edge, 1));
     word(t, r.rect().left() + 6, y + 10.8f, 0xffeef0f4, true);
   };
-  const int show = hover >= 0 ? hover : sel.size() == 1 ? *sel.begin() : -1;
-  if (show >= 0 && show < (int)s.bands.size()) label(eqBandText(s.bands[show]), in.right(), in.top() + 2, eqmap::bandColor(show));
-  if (hoverX >= 0 && hover < 0 && !box) {
-    const double hz = eqmap::hz(in, hoverX);
-    int k = -1;
-    float best = -1e9f;
-    if (fShows)
-      for (int i = std::max(1, pointOf(hz) - 5); i <= std::min(P - 2, pointOf(hz) + 5); ++i) {
-        const float v = fPost.now[i] + (float)(d.tilt * std::log2(pointHz(i) / 1000));
-        if (v > best) { best = v; k = i; }
-      }
-    if (k >= 0 && fPost.now[k] > -d.range - 12) {
-      const float x = eqmap::x(in, pointHz(k)), y = std::clamp(in.bottom() - (best + d.range) * in.height() / (d.range - 6), in.top(), in.bottom());
-      c->drawCircle(x, y, 2.5f, fill(0xffffd27a));
-      const std::string t = eqHzText(pointHz(k)) + " · " + eqNoteName(pointHz(k)) + " · " + num(fPost.now[k] + kSineCal, 1) + " dBFS";
-      label(t, x - wide(t) / 2 - 6, std::max(in.top() + 19, y - 22), 0);
-    } else {
-      word(eqHzText(hz) + " · " + eqNoteName(hz), std::min(hoverX + 8, in.right() - 90), in.bottom() - 14, withAlpha(a.th.ink, .6f));
+  const bool free = hoverX >= 0 && hover < 0 && !box && !held;
+
+  // the spectrum's humps under the pointer: a mark and its frequency; a drag from a mark makes a band there
+  if (free && fShows && grab) {
+    if (fLast - fPeaksAt > .5 || fLast < fPeaksAt) { findPeaks(in, d); fPeaksAt = fLast; }
+    // every hump gets a mark; the one nearest to the pointer says its frequency
+    const Peak* closest = nullptr;
+    for (auto& k : fPeaks) if (std::fabs(k.x - hoverX) < 70 && (!closest || std::fabs(k.x - hoverX) < std::fabs(closest->x - hoverX))) closest = &k;
+    for (auto& k : fPeaks) {
+      const bool at = ghost && std::fabs(ghost->x() - k.x) < .5f && std::fabs(ghost->y() - k.y) < .5f;
+      c->drawCircle(k.x, k.y, at ? 5 : 3.5f, fill(SkColorSetARGB(230, 8, 9, 12)));
+      c->drawCircle(k.x, k.y, at ? 5 : 3.5f, stroke(SK_ColorWHITE, 1.2f));
+      if (&k != closest) continue;
+      const std::string t = eqHzText(k.hz) + " " + eqNoteName(k.hz) + (at ? " \xC2\xB7 drag to make a band" : "");
+      label(t, k.x - wide(t) / 2 - 6, k.y < in.top() + 24 ? k.y + 8 : k.y - 22, at ? SK_ColorWHITE : 0);
     }
+  } else if (!free) {
+    fPeaks.clear();
+    fPeaksAt = -1e9;
+  }
+  // on the curve: a new band waits under the pointer
+  if (free && ghost && !peakAt(*ghost)) {
+    c->drawCircle(*ghost, 6.5f, fill(SkColorSetARGB(200, 8, 9, 12)));
+    c->drawCircle(*ghost, 6.5f, stroke(0xffffd27a, 1.3f));
+    c->drawLine(ghost->x() - 3, ghost->y(), ghost->x() + 3, ghost->y(), stroke(0xffffd27a, 1.3f));
+    c->drawLine(ghost->x(), ghost->y() - 3, ghost->x(), ghost->y() + 3, stroke(0xffffd27a, 1.3f));
+  }
+
+  // the read-out: the band under the pointer or in the hand, beside its dot
+  const int show = hover >= 0 ? hover : held && sel.size() == 1 ? *sel.begin() : -1;
+  if (readout && show >= 0 && show < (int)s.bands.size()) {
+    const SkPoint p = dot(in, s, show);
+    const std::string t = eqBandText(s.bands[show]);
+    label(t, p.x() - wide(t) / 2 - 6, p.y() < in.top() + 30 ? p.y() + 13 : p.y() - 28, eqmap::bandColor(show));
+  }
+  if (free) {
+    const double hz = eqmap::hz(in, hoverX);
+    const std::string t = eqHzText(hz) + " \xC2\xB7 " + eqNoteName(hz);
+    c->drawLine(hoverX, in.top(), hoverX, in.bottom(), stroke(withAlpha(a.th.ink, .1f), 1));
+    word(t, hoverX + 8 + wide(t, false) > in.right() ? hoverX - 8 - wide(t, false) : hoverX + 8, in.top() + 10, withAlpha(a.th.ink, .65f));
   }
   if (isOn(s, "auto")) {
     const double g = eqAutoGain(s);

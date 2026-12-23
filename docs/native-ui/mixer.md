@@ -142,3 +142,22 @@ tiles for the level speed, the pictures and the fader designs. They read and wri
   device's own volume (`SoundPage::setVolume`, the same as Settings > Audio). A device with a fixed level gets Fortuan's own level instead
   (the engine's `outlevel`), and the panel says so. The song and exports never change. Fortuan's level goes back to normal with "Normal
   level" in Settings, when another device is chosen, and at the next start.
+- **Track pictures:** every channel's head has its track's picture before the number, the same one as in the track list
+  (`drawTrackIcon`, arrange/arrange_edit.cpp). A group has its folder on the tab and the bridge instead. A channel whose name
+  has less than 56 points (`kIconMinName`) leaves the picture out.
+
+
+## The Level meters view (22 Dec 2026)
+
+Ilja: the button becomes a small drawn icon, and the view fills the window, with each channel's name and the numbers one needs.
+Code: `mixer/levels.cpp` (layout, numbers, drawing) and the widths in `mixer.cpp`; the helpers shared with it are in `mixer/strip_draw.h`.
+- The window keeps its size and the channels share it (`MixerPanel::levelWidth`), so all of them are in view down to 36 points each;
+  more than that scroll. Widths set by hand and Compact count in the normal view only. Here the window may be made wider than its
+  channels: they grow with it, so no space stays empty.
+- A channel: number and name (thin channels get two rows of name under the number), the highest peak (amber near 0 dB, red over it;
+  click = again, Shift = all), the bars with a dB scale, gain reduction, the average level, the volume (drag it), M, S and record.
+  Channels that are not heard (muted, or another one is soloed) are dimmed. All bars have the same top and bottom, the Master's too.
+- The Master: LUFS now, of the whole song, range, true peak, distance to the loudness target (click = another target), left/right match.
+- Average = the RMS 421Thalamus measures (`Meter::rms`), smoothed over 0.8 s; it stays after a stop, as the peaks and the song's LUFS do.
+- Cost: bars go through the one meter pass; the numbers change at most four times a second and redraw their own boxes only.
+- Sends, effects, faders, pan and a return's Throw button are in the normal view.
