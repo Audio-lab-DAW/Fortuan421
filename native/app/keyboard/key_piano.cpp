@@ -692,7 +692,9 @@ void KeyPiano::refresh() {
   // small keys: the words of the buttons go, their icons stay
   auto textW = [](Button* t) { return t->label()->measure(1e4f, false, 0, false).width(); };
   const float names = mode >= 2 ? 0 : textW(fScale) + textW(fChord), push = fPadsName.empty() ? 0 : 33;
-  const float words = (mode >= 2 ? 460 : 665) + names + (push > 0 ? push + 24 + textW(fMode[3]) : 0), icons = (mode >= 2 ? 320 : 458) + names + (push > 0 ? push + 10 : 0);
+  // the arrows come from another font on every system: how much wider they are than 7, 11 and 11 points
+  const float arrows = std::max(0.f, textW(fRows) - 7) + (mode >= 2 ? 0 : textW(fScaleMore) + textW(fChordMore) - 14 + textW(fDown) + textW(fUp) - 22);
+  const float words = (mode >= 2 ? 460 : 665) + arrows + names + (push > 0 ? push + 34 + textW(fMode[3]) : 0), icons = (mode >= 2 ? 320 : 464) + arrows + names + (push > 0 ? push + 10 : 0);
   fIconsOnly = !bare && b.width() + 2 * pad < words;
   for (Button* w : fMode) static_cast<IconText*>(w)->bare(fIconsOnly);
   fCompact->setText(compact ? "Full size" : "Compact");
