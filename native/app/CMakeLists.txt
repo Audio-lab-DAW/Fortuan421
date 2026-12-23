@@ -105,7 +105,7 @@ add_library(fn_core STATIC
   core/preset_sounds.cpp
   core/device_profiles.cpp
   core/ui/view.cpp core/ui/widgets.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/theme.cpp
-  frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
+  frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_pics.cpp frame/settings_visual.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/settings_backup.cpp frame/settings_tools.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/axolotl.cpp frame/about.cpp frame/relaunch.cpp
   frame/update_install.cpp core/app_update.cpp

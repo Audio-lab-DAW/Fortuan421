@@ -28,6 +28,14 @@ class Card : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
 };
 
+// settings_pics.cpp: the small picture and the short name of a switch ("general.splash"), of one option of a choice
+// ("look.density=roomy") or of a button ("project.saveCopy"); a key without a picture has none of the three
+bool hasSettingPic(const std::string& key);
+std::string settingPicName(const std::string& key);
+void drawSettingPic(SkCanvas* c, const ui::Ctx& x, const std::string& key, const SkRect& r, bool lit);
+void drawThemePic(SkCanvas* c, const ui::Theme& th, const SkRect& r);  // a theme: a few tracks in its colours
+std::string layoutPresetName(const Prefs& p);  // "Classic", or "Your own"
+
 // the preview at the top of a page, if it has one: "look" a small arrangement in the theme's colours
 void addLayoutPreview(ui::View* page, Prefs& p);  // settings_layout.cpp: the small window whose blocks can be dragged, and the presets
 void addPreview(ui::View* page, const std::string& tab, Prefs& p);

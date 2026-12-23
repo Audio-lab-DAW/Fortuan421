@@ -39,6 +39,8 @@ class LookTile : public View {
   bool lamp = false;                              // a switch: a small lamp says on or off (else: one of several)
   bool named = true;                              // false = the picture only (its name is the tooltip)
   float fallsBy = -1;                             // a level speed: the share of the meter it falls a second, 0 = at once
+  std::function<void(SkCanvas*, const Ctx&, const SkRect&, bool lit)> draw;  // its own picture instead of drawMixerLook's
+  std::string said;                               // what describe() says instead of the name (a Settings row's whole label)
   std::string name() const { return liveName ? liveName() : fName; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -46,7 +48,7 @@ class LookTile : public View {
   bool canFocus() const override { return true; }
   void hoverChanged() override;
   bool tick(double now) override;
-  std::string describe() const override { return name(); }
+  std::string describe() const override { return said.empty() ? name() : said; }
 
  private:
   std::string fLook, fName;
