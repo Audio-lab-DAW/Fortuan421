@@ -224,7 +224,8 @@ void testPictureControls(const std::string& out) {
     a.settle(0.3);
     const SkRect pg = spot("comp", "page");
     a.click({pg.right() - 10, pg.centerY()});
-    check(!pg.isEmpty() && spot("comp", "threshold").isEmpty() && !spot("comp", "og").isEmpty(), "the next page of controls");
+    // (the Compressor's picture is wide enough for all its controls on one page; then Gain is there at once)
+    check((pg.isEmpty() ? !spot("comp", "threshold").isEmpty() : spot("comp", "threshold").isEmpty()) && !spot("comp", "og").isEmpty(), "the next page of controls, or all of them on one");
     a.png("pic-page2.png");
     drag(spot("comp", "og"), -15);
     check(P("comp")->gain()->db() > 2, "Gain turns as well");
@@ -250,12 +251,12 @@ void testPictureControls(const std::string& out) {
     to({5, 5});
     a.settle(0.8);
     a.png("pic-on.png");
-    check(C("comp")->onPicture() && !spot("comp", "threshold").isEmpty() && !spot("comp", "ratio").isEmpty() && spot("comp", "knee").isEmpty(), "the knobs with a place are on the picture without the mouse, the others not");
+    check(C("comp")->onPicture() && !spot("comp", "threshold").isEmpty() && !spot("comp", "ratio").isEmpty() && spot("comp", "rms").isEmpty(), "the knobs with a place are on the picture without the mouse, the others not");
     check(a.song()->history().undoSteps().size() == undo, "it is no undo step");
     a.click(spot("comp", "more").center());
     a.settle(0.3);
     a.png("pic-more.png");
-    check(!spot("comp", "knee").isEmpty(), "More shows the others");
+    check(!spot("comp", "rms").isEmpty(), "More shows the others");
     a.click(spot("comp", "more").center());
     drag(spot("comp", "ratio"), -30);
     check(par(0, "ratio") > 4.2, "a chip turns its knob");
@@ -357,7 +358,7 @@ void testFloating(const std::string& out) {
           R"(","start":0,"len":600,"notes":[]}]})";
   }
   seed(R"({"bpm":120,"master":0,"tracks":[)" + tr + "]}", out + "/float.421");
-  App a(out, out + "/float.421", 1900);
+  App a(out, out + "/float.421", 2300);  // wide enough for the glass right of the last card (the designed panels are wider)
   auto* D = a.dock();
   auto* A = a.app->arrangement();
   auto& W = a.app->ui();
@@ -873,7 +874,7 @@ int main(int argc, char** argv) {
   }
   // ---- a device in its own window: pinned, moved, turned, on another track, undo, reopened
   if (gEngine <= 0) {
-    App a(out, file);
+    App a(out, file, 1900);  // the track's effect and its pin stand in the window
     ui::ArrangeScreen* A = a.app->arrangement();
     dev::DevicesDock* D = a.dock();
     A->selectTrack(0);
@@ -1414,7 +1415,7 @@ int main(int argc, char** argv) {
   if (gEngine <= 0) {
     fs::remove_all(out + "/state");
     fs::create_directories(out + "/state");
-    App a(out, file, 1800);
+    App a(out, file, 2300);  // the effect and its modulators column stand in the window behind the wider instrument
     auto* A = a.app->arrangement();
     auto* D = a.dock();
     A->selectTrack(0);

@@ -25,17 +25,17 @@ const Line kLines[] = {
     {"glue", false,
      "Squeeze: thr! + range | Character: c:ratio / c:att / c:rel | Detector: c:clip / hpf | ~Output: makeup* / mix"},
     {"ott", false,
-     "Amount: depth! + time | Direction: up* down* | Bands: lo mid hi | ~Output: out"},
+     "Amount: depth! + time | Direction: up* down* | Bands: lo= mid= hi= | ~Output: out"},
     {"mband", false,
      "Bands: c:mode / c:solo / x1 x2 | Low: t1* r1 g1 / a1 l1 | Mid: t2* r2 g2 / a2 l2 | High: t3* r3 g3 / a3 l3 | ~Output: out"},
     {"trans", false,
-     "Shape: attack! + sustain! | Detection: c:focus / speed sens look | Times: atime rtime | Bands: c:bands / x1 x2 | ~Output: c:clip / mix* out"},
+     "Shape: attack! + sustain! | Detection: c:focus / speed= sens= look= | Times: atime= rtime= | Bands: c:bands / x1 x2 | ~Output: c:clip / mix* out"},
     {"deess", false,
-     "Sibilance: c:mode / freq! + q | Reduce: thr* ratio range | Timing: att rel | ~Output: c:listen / out"},
+     "Sibilance: c:mode / freq! + q | Reduce: thr* ratio range | Timing: att= rel= | ~Output: c:listen / out"},
     {"dbus", false,
      "Drive: c:shape / drive! + crunch | Shape: c:comp / trans damp | Boom: boom* freq decay | ~Output: mix* / out"},
     {"duck", false,
-     "Duck: amt! + cv | Trigger: c:fo / th gain ff | Timing: at hd / rl la | Listen: c:ls / c:bd"},
+     "Duck: amt! + cv | Trigger: c:fo / th gain ff | Timing: at= hd= / rl= la= | Listen: c:ls / c:bd"},
     {"side", false,
      "Pump: depth! + shape* | Feel: punch sustain"},
     {"reson", false,
@@ -49,9 +49,9 @@ const Line kLines[] = {
     {"reverb", false,
      "Space: decay! + predelay | Tone: lowcut damp | ~Output: mix* / duck"},
     {"hall", false,
-     "Type: c:mode / c:freeze | Space: decay! + size pdl diff | Tone: lowcut damp | Motion: mod rate shim | ~Output: mix* + width / duck out"},
+     "Type: c:mode / c:freeze | Space: decay! + size pdl diff | Tone: lowcut= damp= | Motion: mod= rate= shim= | ~Output: mix* + width / duck out"},
     {"conv", false,
-     "Space: c:type / c:ts | Time: decay! + size pdel | Tone: lowcut damp | ~Output: mix* + width / out"},
+     "Space: c:type / c:ts | Time: decay! + size pdel | Tone: lowcut= damp= | ~Output: mix* + width / out"},
     // ---- filters
     {"filter", false,
      "Filter: freq! + q*"},
@@ -82,12 +82,12 @@ const Line kLines[] = {
     {"vocoder", false,
      "Carrier: c:carrier / c:chordName / pitch* detune oct noise | Bands: bands! + bw formant / sib | Envelope: att rel | ~Output: mix* / out"},
     {"prism", false,
-     "Sweep: c:dir / c:sync / c:band | Prism: amt! + pitch* spread* / fb tone | Detail: sdepth trans / xlo xhi | ~Output: mix*"},
+     "Sweep: c:dir / c:sync / c:band | Prism: amt! + pitch* spread* / fb tone | Detail: sdepth= trans= / xlo= xhi= | ~Output: mix*"},
     {"tstop", false,
      "Effect: c:fx / c:rate / c:slen | Stop: stop!"},
     // ---- stereo and tools
     {"imager", false,
-     "Width: w1* w2* w3* w4* | Splits: x1 x2 x3 | Mid and side: mg sg | Listen: c:bmono / c:solo | ~Output: out"},
+     "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Output: out"},
     {"util", false,
      "Level: gain! + pan* width* | Phase: c:mono / c:phl / c:phr"},
     {"ftrot", false,
@@ -98,7 +98,7 @@ const Line kLines[] = {
     {"blur", false,
      "Blur: blur! + size* / hold | Tone: tone | ~Output: mix*"},
     {"clouds", false,
-     "Grains: c:freeze / pos! + size* dens* | Pitch: pitch pj | Scatter: scat chaos / rev smooth | Space: spread fb | ~Output: mix* / out"},
+     "Grains: c:freeze / pos! + size* dens* | Pitch: pitch pj | Scatter: scat= chaos= / rev= smooth= | Space: spread fb | ~Output: mix* / out"},
     {"comb", false,
      "Type: c:mode / c:chord / c:psrc / c:ptrk | Pitch: freq! + fb* / damp | Motion: mod rate | Colour: spread drive | ~Output: mix* / out"},
     {"bdelay", false,
@@ -188,6 +188,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             cell.job = 2;  // small unless marked (Ilja, 23 Dec 2026: more of the small dials)
             if (!w.empty() && w.back() == '!') { cell.job = 1; w.pop_back(); }
             else if (!w.empty() && w.back() == '*') { cell.job = 0; w.pop_back(); }
+            else if (!w.empty() && w.back() == '=') { cell.job = 3; w.pop_back(); }  // a one-line slider
             else if (!w.empty() && w.back() == '-') w.pop_back();
             cell.k = w;
             const bool there = cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;

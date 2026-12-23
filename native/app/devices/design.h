@@ -8,6 +8,9 @@
 //   columns   "a b + c d"                    side by side inside a group
 //   rows      "a b / c d"                    stacked inside a column
 //   a control its key: a small dial; "key*" = a medium dial, "key!" = the device's main dial (larger), "c:key" = a choice
+//   "key=" = a one-line slider (name, bar and number in 18 pt): a column's sliders stand under each other in one stack.
+//   For secondary settings where a stack fills a column that dials would leave half empty (Ilja, 23 Dec 2026: dials may
+//   become sliders where that fits better). It does all a dial does (DevicePanel::wireSlider).
 //   or switch. A group named "~Name" floats: its dials stand free on the card, not in a sunk-in screen.
 //   The groups are packed into columns that use the card's whole height; the first column starts under the presets, the
 //   others beside them (Ilja, 23 Dec 2026: compact, no empty room, around the preset button).
