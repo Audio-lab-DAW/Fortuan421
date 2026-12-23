@@ -307,9 +307,9 @@ void Song::addCover(std::vector<fm::pf::SaveInfo::Part>& parts) const {
   if (!b.empty()) parts.push_back({b.compare(0, 4, "\x89PNG") == 0 ? "cover/cover.png" : "cover/cover.jpg", b, Value()});
 }
 
-void Song::setViewValue(const char* key, Value v) {
+void Song::setViewValue(const char* key, Value v, bool unsaved) {
   fFile.view = fm::objWith(fFile.view.isObj() ? fFile.view : fm::emptyObj(), fm::key(key), std::move(v));
-  fViewDirty = true;
+  if (unsaved) fViewDirty = true;
 }
 
 bool Song::saveCopy(const std::string& p, std::string& err, bool history) const { return saveCopyOf(value(), p, err, history); }

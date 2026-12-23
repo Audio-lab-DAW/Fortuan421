@@ -867,6 +867,8 @@ void ArrangeScreen::setTabs(const std::vector<TabInfo>& tabs, int shown) {
   if (shown >= 0 && shown < (int)tabs.size()) fTopName->setText((tabs[(size_t)shown].dirty ? "• " : "") + tabs[(size_t)shown].name);
 }
 
+std::string ArrangeScreen::tabText() const { return fName ? fName->text() : ""; }
+
 void ArrangeScreen::buildTopBar() {
   fTopRow = add<TopRow>();
   auto end = [this] { View* v = fTopRow->add<View>(); v->movesWindow = true; v->width(0); v->shrink(0); v->height(1); return v; };

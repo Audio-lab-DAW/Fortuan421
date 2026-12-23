@@ -611,6 +611,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserSounds();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
+  fFiles2->onSavedAs = [this] { noteTab(); showTabs(); };
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
   if (files::VoiceIn* v = fFiles2->voice()) {
     v->onChange = [this](const std::string& track) { fDevices->voiceChanged(track); };

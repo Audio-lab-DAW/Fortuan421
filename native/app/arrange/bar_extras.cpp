@@ -242,7 +242,7 @@ void ArrangeScreen::stepExtras(double now) {
     extraState.open += d;
     extraState.worked += w;
     if ((long)(extraState.open / 60) != before)
-      fSong->setViewValue("work", fm::objWith(fm::objWith(fm::emptyObj(), fm::key("a"), fm::Value::num(std::floor(extraState.worked))), fm::key("o"), fm::Value::num(std::floor(extraState.open))));
+      fSong->setViewValue("work", fm::objWith(fm::objWith(fm::emptyObj(), fm::key("a"), fm::Value::num(std::floor(extraState.worked))), fm::key("o"), fm::Value::num(std::floor(extraState.open))), false);  // the clock alone never makes a saved song "unsaved"
   }
   for (BarExtra* e : fExtras) if (!e->hidden()) e->step(now);
 }

@@ -91,6 +91,13 @@ int main(int argc, char** argv) {
   fm::Value V;
   std::string perr;
   check(fm::json::read(kSong, V, perr), "the test song reads " + perr);
+  {  // songs of the old app say 1 where this one says true (Fractals v9's Bass)
+    fm::Value O;
+    std::string text = kSong;
+    text.insert(text.rfind('}'), R"(,"pautoOff":{"t:t2:vol":1})");
+    song::Song s;
+    check(fm::json::read(text.c_str(), O, perr) && s.openValue(O, "old") && s.laneOff("t:t2:vol") && s.tracks[1].lanes[0].off && !s.laneOff("t:t1:vol"), "a lane switched off in the old app is off here");
+  }
   auto lane = [](const song::Song& s, double b) { return song::ptsAt(s.pauto.at("t:t2:vol"), b, -1); };
   // ---- the song's side
   {
