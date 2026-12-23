@@ -474,7 +474,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void zoomView(double factor, float xInTimeline, float yInTimeline, bool tall);
   void tallerAt(double factor, float yContent);  // tracks and lanes alone, the time stays; that place stays where it is
   // Settings > Arrange > Zoom and scroll. The keys are modifier sets (kCtrl also means Cmd); 0 = no key does it
-  struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift, other = kCtrl | kShift; double speed = 1; bool invert = false, pinch = true, atPlayhead = false, picture = true; };
+  struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift, other = kCtrl | kShift; double speed = 1; bool otherControl = false;  // other = the Mac's Control key alone, which then no longer stands for Cmd
+    bool invert = false, pinch = true, atPlayhead = false, picture = true; };
   WheelKeys wheel;
   // what the held keys make of a wheel turn or a pinch: the chosen style, the other style, the height alone, or no zoom
   enum class ZoomBy : uint8_t { None, Style, Other, Height };
