@@ -1468,6 +1468,34 @@ void testTools(const std::string& out) {
 }
 }  // namespace
 
+// The page last looked at belongs to one set of settings. Within a run Settings opens there again; a new set of settings
+// opens on its first page, whatever page an earlier set was left on (it was once kept under the settings' address, which
+// the next set of settings can get: the Windows checks then opened Settings on another page)
+void testLastPage(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "lastpage").string();
+  const std::string general = "Show tooltips with short explanations when hovering";  // a row of the first page
+  bool fresh = true, back = true;
+  for (int round = 0; round < 3; ++round) {
+    fs::remove_all(dir);
+    Rig r(dir, out);
+    r.fr().prefs.set("general.splash", Json(false));
+    r.fr().cmds.run("app.settings");
+    r.settle(0.3);
+    fresh &= r.findAny(general) != nullptr;
+    r.closeAll();
+    openSettings(r.win(), r.fr().prefs, nullptr, "audio");
+    r.settle(0.3);
+    r.closeAll();
+    r.fr().cmds.run("app.settings");
+    r.settle(0.3);
+    back &= r.findAny("Done") && !r.findAny(general);
+    r.closeAll();
+    r.fr().shutdown();
+  }
+  check(fresh, "New settings open on the first page, whatever page earlier settings were left on");
+  check(back, "Settings opens again on the page last looked at");
+}
+
 // Every Settings page in pictures. Each row of each tab has its place on one of the tab's pages (a row says its whole
 // label, a choice that stands side by side "label: option"), nothing overlaps the page's width, and the pages are pictured
 // at 2x: page-<tab>-<n>.png, the pages inside a tab one after the other
@@ -1768,6 +1796,7 @@ int main(int argc, char** argv) {
   testNotesAndKeys();
   testWindows(out);
   testTools(out);
+  testLastPage(out);
   testPages(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;

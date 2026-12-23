@@ -121,7 +121,7 @@ segmented control, Logic's and Live's settings, and the options screen of Gears 
 - **Pages inside a tab** ("tabs inside tabs"): the table `subDefs()` in settings_visual.cpp names them by the section
   titles they hold (Look, Audio and Export have them now). A section nobody lists goes onto the last page of its tab.
   The page's name stands in the window's fixed head, beside the tab's title and "Reset this page" (which resets the
-  whole tab). Settings opens on the page last looked at (`lastPage`, for as long as the app runs).
+  whole tab). Settings opens on the page last looked at, for as long as the app runs (kept in `Prefs::run`, which is never saved).
 - A changed row draws a small ↺ between its picture and its name: a click there, or a right-click anywhere on the
   row, puts the default back. No button appears or goes, so nothing jumps while a value is dragged.
 - The pictures are one table in frame/settings_pics.cpp, keyed by the setting's id (`general.splash`), by an option
