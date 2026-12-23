@@ -38,9 +38,18 @@ struct ChoiceDef {
   bool presets() const { return k == "ipre" || k == "kpre"; }  // the instrument's preset list, not a setting
 };
 
+// One control in a designed group (design.h). Job: how big its dial is. 0 = a dial like any other, 1 = the main one of
+// its group (larger), 2 = a small one for fine settings.
+struct Cell {
+  std::string k;
+  int job = 0;
+  bool choice = false;
+};
 struct Section {                  // a named group of parameters (and choices) shown together
   std::string name;
   std::vector<std::string> params, choices;
+  // a designed group: columns side by side, each a stack of rows. Empty = the old rule (dials six to a row, choices after)
+  std::vector<std::vector<std::vector<Cell>>> cols;
 };
 
 struct Tab {
@@ -93,6 +102,7 @@ struct DeviceDef {
   std::vector<ParamDef> params;
   std::vector<ChoiceDef> choices;
   std::vector<Tab> tabs;          // always >= 1 (made by the layout rule when the page has none)
+  bool designed = false;          // its groups were laid out by hand (design.h), in the order the sound goes through them
   std::vector<Preset> presets;
   // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
   bool automates() const { return type != "sdly" && type != "vst3"; }

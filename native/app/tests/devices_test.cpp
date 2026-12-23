@@ -18,6 +18,7 @@
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
 #include "devices/browser.h"
+#include "devices/design.h"
 #include "devices/dock.h"
 #include "devices/song_link.h"
 #include "json.h"
@@ -407,7 +408,7 @@ int main(int argc, char** argv) {
       SkRect box = p->winRect();
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
-      const InstPic* ip = inst ? instPic(d.type) : nullptr;
+      const InstPic* ip = ownPic(d.type, inst);
       check(std::fabs(pic.width() - (d.type == "eq" ? 440 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
@@ -503,8 +504,17 @@ int main(int argc, char** argv) {
     double r0 = p->state().get(*d, "ratio");
     double t0v = p->state().get(*d, "threshold");
     SkRect pr = p->picture()->winRect();
-    r.drag({pr.centerX(), pr.centerY()}, {pr.centerX() - 50, pr.centerY() - 40});
+    // the Compressor's picture has grab points: the threshold on the bend of its curve, the ratio at the curve's end
+    for (const char* id : {"thr", "ratio"})
+      for (auto& h : p->picture()->handles())  // asked again: the curve's end moved with the threshold
+        if (h.id == id) {
+          const SkPoint at{pr.left() + h.x, pr.top() + h.y};
+          r.drag(at, std::string(id) == "thr" ? SkPoint{at.x() - 30, at.y()} : SkPoint{at.x(), at.y() + 12});
+        }
+    std::printf("     comp picture: threshold %.1f -> %.1f, ratio %.2f -> %.2f\n", t0v, p->state().get(*d, "threshold"), r0, p->state().get(*d, "ratio"));
     check(p->state().get(*d, "threshold") < t0v && p->state().get(*d, "ratio") > r0, "comp: touching the picture moves threshold and ratio");
+    check(designProblems(Catalog::get().effects(), Catalog::get().instruments()).empty(), "designed devices: every control has one place");
+    for (auto& bad : designProblems(Catalog::get().effects(), Catalog::get().instruments())) std::printf("     %s\n", bad.c_str());
     r.png(out + "/comp-touched.png", SkIRect::MakeWH(1200, 260));
     // header buttons: power, Map, fold, remove
     // task WLP: the side rail (power, show/hide visual, show/hide parameters, remove) and Map at the card's top right
