@@ -50,7 +50,8 @@ class AppCore {
   bool menuChecked(Command c) const;  // a tick in the native menu bar
   std::vector<Menu> menusNow() const;    // menus() with the keys as they are now (own keys)
   static const char* menuCommand(Command c);  // the registry's command behind a menu item (nullptr = none)
-  static std::vector<Menu> menus();  // the native menu bar, same on every platform
+  static std::vector<Menu> menus();  // the native menu bar, same on every platform (core/menu_bar.cpp holds the list)
+  static std::vector<MenuItem> menuItems(const std::vector<Menu>& m);  // every item that runs something, submenus opened up
 
   // Frame contract: draw only when needsFrame(now) is true. Everything is in points; scale = pixels per point.
   bool needsFrame(double now) const;

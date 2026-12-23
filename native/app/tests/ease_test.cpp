@@ -157,10 +157,10 @@ void testKeys(Rig& r) {
   check(A->song()->tracks[0].clips.size() == 3, "Keys: Shift+S splits the clip");
   r.key(Key::Z, kPrimary);
   bool menuKeys = true;
-  for (const Menu& m : r.app->menus())
-    for (const MenuItem& it : m.items) {
+  for (const std::vector<Menu>& bar : {AppCore::menus(), r.app->menusNow()})
+    for (const MenuItem& it : AppCore::menuItems(bar)) {
       if (it.key == Key::Unknown) continue;
-      const uint32_t mods = kPrimary | (it.shiftShortcut ? kShift : 0);
+      const uint32_t mods = kPrimary | (it.shiftShortcut ? kShift : 0) | (it.altShortcut ? kAlt : 0);
       if (std::none_of(R.all().begin(), R.all().end(), [&](const frame::CommandDef& c) { return c.key == it.key && c.mods == mods; })) {
         menuKeys = false;
         std::printf("     no command has the key of the menu item %s\n", it.title.c_str());
@@ -941,23 +941,62 @@ void testKeyWindow(Rig& r) {
   r.settle();
   check(R.keyText("loop.sel") == "Ctrl+E" && R.find("file.export")->key == Key::Unknown, "Shortcuts: a key of the menu bar can be given too, its command loses it");
   bool gone = false;
-  for (auto& m : r.app->menusNow()) for (auto& it : m.items) if (it.cmd == Command::Export) gone = it.key == Key::Unknown;
+  for (auto& it : AppCore::menuItems(r.app->menusNow())) if (it.cmd == Command::Export) gone = it.key == Key::Unknown;
   check(gone, "Shortcuts: the menu bar follows");
-  int byId = 0, dead = 0, dead2 = 0;
-  for (auto& m : AppCore::menus())
-    for (auto& it : m.items) {
-      if (it.cmd < Command::FirstById) continue;
-      ++byId;
+  // the menu bar: File, Edit, Track, Clip, Transport, Mix, View, Window, Help, the same list on the Mac and on Windows
+  int byId = 0, dead = 0, dead2 = 0, twice = 0, taken = 0;
+  Command mixerItem = Command::None;
+  const std::vector<Menu> bar = AppCore::menus(), now = r.app->menusNow();
+  for (auto& m : bar) {
+    std::vector<std::string> seen;  // an id stands once in a menu (Mixer is in Mix and in View: two menus)
+    for (auto& it : AppCore::menuItems({m})) {
       const char* id = AppCore::menuCommand(it.cmd);
-      if (!id || !R.find(id)) { ++dead; std::printf("     no command behind %s\n", it.title.c_str()); }
+      if (it.cmd >= Command::FirstById) {
+        ++byId;
+        if (!id || !R.find(id)) { ++dead; std::printf("     no command behind %s > %s\n", m.title.c_str(), it.title.c_str()); }
+        if (id && std::string(id) == "view.mixer") mixerItem = it.cmd;
+      }
+      if (id && std::count(seen.begin(), seen.end(), id)) { ++twice; std::printf("     twice in %s: %s\n", m.title.c_str(), id); }
+      if (id) seen.push_back(id);
     }
+  }
+  // a key the Mac's menu bar would take away from an area that uses it for something else
+  for (auto& it : AppCore::menuItems(now)) {
+    if (it.cmd < Command::FirstById || it.key == Key::Unknown) continue;
+    const uint32_t mods = kPrimary | (it.shiftShortcut ? kShift : 0) | (it.altShortcut ? kAlt : 0);
+    const std::string id = AppCore::menuCommand(it.cmd);
+    for (auto& c : R.all())
+      if (c.id != id && c.key == it.key && c.mods == mods) { ++taken; std::printf("     %s shows the key of %s\n", it.title.c_str(), c.id.c_str()); }
+  }
+  std::vector<std::string> titles;
+  for (auto& m : bar) titles.push_back(m.title);
+  check(titles == std::vector<std::string>{"File", "Edit", "Track", "Clip", "Transport", "Mix", "View", "Window", "Help"},
+        "Menu bar: File, Edit, Track, Clip, Transport, Mix, View, Window, Help");
   const bool mixer = R.find("view.mixer")->checked && R.find("view.mixer")->checked();
-  r.app->command(Command::FirstById);  // View > Mixer
+  r.app->command(mixerItem);  // Mix > Mixer
   r.settle();
-  if (r.app->menuChecked(Command::FirstById) == mixer) ++dead2;
-  r.app->command(Command::FirstById);
+  if (r.app->menuChecked(mixerItem) == mixer) ++dead2;
+  r.app->command(mixerItem);
   r.settle();
-  check(byId == (int)AppCore::menuIds().size() && !dead && !dead2, "Menu bar: the added View and Help items run their command and show a tick");
+  check(byId == (int)AppCore::menuIds().size() && byId > 250 && !dead && !dead2 && mixerItem != Command::None,
+        "Menu bar: every item has its command, it runs and shows a tick");
+  check(!twice && !taken, "Menu bar: no command twice in one menu, no key taken from another command");
+  // what the menus held before this list stays reachable from the menu bar
+  int lost = 0;
+  for (const char* id : {"file.start", "file.open", "project.save", "file.saveAs", "file.export", "arr.placeAudio", "project.timeMachine",
+                         "project.openAutosave", "project.saveTemplate", "app.settings", "edit.undo", "edit.redo", "clip.duplicate", "clip.split",
+                         "clip.glue", "view.hud", "view.arrangement", "view.themeNext", "app.palette", "view.performance", "help.benchmark",
+                         "help.benchmarkTrace", "view.zoomIn", "view.zoomOut", "view.zoomReset", "view.fullScreen", "help.checkUpdates",
+                         "view.mixer", "view.devices", "view.map", "view.noteEditor", "view.clips", "view.samples", "view.keyboard", "view.follow",
+                         "view.focus", "view.night", "help.lessons", "help.shortcuts", "help.whatsNew", "help.showFolder"}) {
+    bool there = false;
+    for (auto& it : AppCore::menuItems(bar)) { const char* x = AppCore::menuCommand(it.cmd); there |= x && std::string(x) == id; }
+    if (!there) { ++lost; std::printf("     no longer in the menu bar: %s\n", id); }
+  }
+  check(!lost, "Menu bar: everything the old menus held is still there");
+  bool bench = false;  // the performance test is a first-level item of Help, not inside a submenu
+  for (auto& m : bar) if (m.title == "Help") for (auto& it : m.items) bench |= it.cmd == Command::Benchmark;
+  check(bench, "Menu bar: Help > Run the Performance Test");
   View* back = r.inLayers("↺");
   check(back != nullptr, "Shortcuts: a changed key can go back");
   if (back) click(back);
@@ -978,11 +1017,12 @@ void testKeyWindow(Rig& r) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string out = "ease-out", md;
+  std::string out = "ease-out", md, menusMd;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     if (a == "--out" && i + 1 < argc) out = argv[++i];
     else if (a == "--commands" && i + 1 < argc) md = argv[++i];
+    else if (a == "--menus" && i + 1 < argc) menusMd = argv[++i];
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::remove_all(out);
@@ -995,6 +1035,25 @@ int main(int argc, char** argv) {
     std::ofstream(out + "/commands.md") << text;
     if (!md.empty()) std::ofstream(md) << text;
     check(text.find("`transport.play`") != std::string::npos, "commands.md is made from the registry");
+    {  // docs/menu-bar.md: the menu bar as it is, written from the list in core/menu_bar.cpp
+      std::string t = "# The menu bar\n\nMade from the list in native/app/core/menu_bar.cpp, do not edit by hand: "
+                      "`fortuan_native_ease_test --out DIR --menus docs/menu-bar.md` writes it. The Mac and Windows show the same menus; "
+                      "the Mac has Settings… in the app's own menu, and its menu bar shows Cmd keys only.\n";
+      std::function<void(const std::vector<MenuItem>&, int)> lines = [&](const std::vector<MenuItem>& items, int depth) {
+        for (const MenuItem& it : items) {
+          if (it.title.empty()) { if (!depth) t += "\n"; continue; }
+          const char* id = AppCore::menuCommand(it.cmd);
+          t += std::string(depth * 2, ' ') + "- " + it.title;
+          if (!it.keyText.empty()) t += " (" + it.keyText + ")";
+          if (id) t += " `" + std::string(id) + "`";
+          t += "\n";
+          lines(it.sub, depth + 1);
+        }
+      };
+      for (const Menu& m : r.app->menusNow()) { t += "\n## " + m.title + "\n\n"; lines(m.items, 0); }
+      std::ofstream(out + "/menu-bar.md") << t;
+      if (!menusMd.empty()) std::ofstream(menusMd) << t;
+    }
     testKeys(r);
     testOldKeys(r);
     testKeyWindow(r);
