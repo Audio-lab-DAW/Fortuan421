@@ -31,7 +31,7 @@ Task NUI stage 6 (21 Dec 2026). First usable milestone: open a song, see it, pla
 
 ## Not done (later stages)
 Warp and tempo maps in audio clips (the engine plays audio unwarped), the stereoscope in headers (stage 5 scope view
-exists), the light engine on the top bar buttons.
+exists).
 
 # Stage 7: arrangement editing
 
@@ -154,7 +154,7 @@ Push touch starting a write; strip silence / consolidate / bounce in place; Pitc
 
 ## Not done (later stages)
 Warp and tempo maps in audio clips (the engine plays audio unwarped), the stereoscope in headers (stage 5 scope view
-exists), the light engine on the top bar buttons.
+exists).
 
 # Stage 7: arrangement editing
 
@@ -244,7 +244,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   Off with Settings > Grid coordinates on a key (`look.gridCross`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. Redone 22 Dec 2026 (Ilja): no light engine on this
-  bar (`lit = false` on every button), a button that is on has a flat face. No solo lamp: `track.clearSolos` (Clear every solo) does its job.
+  bar, nor on the top bar and the tools over the tracks (23 Dec): `WebButton::lit` is off unless a window sets it; a button that is on has a flat face. No solo lamp: `track.clearSolos` (Clear every solo) does its job.
   - **Views**: Arrange / Clips / Live is a switch of three, one is always on and solid blue; a second click on Clips or Live goes back to
     the arrangement. The loop dock and the Map are switches beside it. The dock opens only by its own switch
     (`ArrangeScreen::setDock`, kept in the song's view as `dock`); scrolling never opens it.
