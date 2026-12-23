@@ -151,6 +151,7 @@ PluginHost::PluginHost(song::Engine& e, std::string dir) : fE(e), fDir(std::move
       bool ok = false;
       Json j = Json::parse(ss.str(), &ok);
       if (ok) fList = scanFromJson(j);
+      dev::Catalog::setPlugins(browserDefs(fList));
     }
   }
 }
@@ -197,6 +198,7 @@ void PluginHost::scan(std::function<void(const std::string&)> done, const std::v
     fScanning = false;
     if (!okOf(a)) { if (done) done(errOf(a)); return; }
     fList = parseScan(a);
+    dev::Catalog::setPlugins(browserDefs(fList));
     save();
     if (done) done("");
   });
@@ -204,6 +206,7 @@ void PluginHost::scan(std::function<void(const std::string&)> done, const std::v
 
 void PluginHost::setList(ScanList l) {
   fList = std::move(l);
+  dev::Catalog::setPlugins(browserDefs(fList));
   save();
 }
 
@@ -269,7 +272,10 @@ void PluginHost::params(const std::string& key, std::function<void(std::vector<P
 void PluginHost::set(const std::string& key, uint32_t id, double v, std::function<void(std::vector<Value>)> done) {
   Json c = Json::object();
   c.set("cmd", Json("plugset")).set("key", Json(key)).set("id", Json((double)id)).set("v", Json(std::clamp(v, 0.0, 1.0)));
-  send(c, [done](const Json& a) { if (done) done(valsOf(a.find("vals"))); });
+  send(c, [this, key, done](const Json& a) {
+    if (okOf(a)) touched(key);
+    if (done) done(valsOf(a.find("vals")));
+  });
 }
 
 void PluginHost::values(const std::string& key, std::function<void(std::vector<Value>, bool)> done) {
@@ -284,7 +290,10 @@ void PluginHost::values(const std::string& key, std::function<void(std::vector<V
 void PluginHost::preset(const std::string& key, int i, std::function<void(std::vector<Value>, std::string)> done) {
   Json c = Json::object();
   c.set("cmd", Json("plugpreset")).set("key", Json(key)).set("i", Json(i));
-  send(c, [done](const Json& a) { done(valsOf(a.find("vals")), okOf(a) ? "" : errOf(a)); });
+  send(c, [this, key, done](const Json& a) {
+    if (okOf(a)) touched(key);
+    done(valsOf(a.find("vals")), okOf(a) ? "" : errOf(a));
+  });
 }
 
 void PluginHost::editor(const std::string& key, const std::string& action, Json args, std::function<void(const Json&)> done) {
@@ -295,7 +304,44 @@ void PluginHost::editor(const std::string& key, const std::string& action, Json 
   Json c = Json::object();
   c.set("cmd", Json("editor")).set("key", Json(key)).set("action", Json(action));
   if (args.type == Json::Obj) for (auto& kv : args.o) c.set(kv.first, kv.second);
+  if (action == "open")
+    done = [this, key, done = std::move(done)](const Json& a) {
+      if (okOf(a)) fWindows.insert(key);
+      if (done) done(a);
+    };
+  else if (action == "close" && fWindows.erase(key)) touched(key);  // (not every plug-in says what was changed in its window)
   send(c, std::move(done));
+}
+
+void PluginHost::touched(const std::string& key) {
+  if (key.empty() || !fTouched.insert(key).second) return;
+  if (onTouched) onTouched();
+}
+
+void PluginHost::readState(const std::string& key) {
+  Json c = Json::object();
+  c.set("cmd", Json("plugstate")).set("key", Json(key));
+  ++fReading;
+  send(c, [this, key](const Json& a) {
+    --fReading;
+    const Json* s = a.find("states");
+    const Json* x = s ? s->find(key) : nullptr;
+    if (x && onState && !x->get("state").empty()) onState(key, x->get("state"));
+  });
+}
+
+void PluginHost::readTouched() {
+  const auto keys = std::move(fTouched);
+  fTouched.clear();
+  for (auto& k : keys) readState(k);
+}
+
+bool PluginHost::settle(double seconds) {
+  if (fSafe) return true;
+  fTouched.insert(fWindows.begin(), fWindows.end());
+  if (fTouched.empty() && !fReading) return true;
+  readTouched();
+  return fE.waitFor([this] { return fReading == 0; }, seconds);
 }
 
 void PluginHost::listen(const std::string& key, void* owner, Listener l) { fListen.push_back({key, owner, std::move(l)}); }
@@ -308,6 +354,13 @@ void PluginHost::event(const std::string& line) {
   Json e = Json::parse(line, &ok);
   if (!ok) return;
   const std::string ev = e.get("ev"), key = e.get("key");
+  if (ev == "plugstate") {  // the engine let a plug-in go: how it was left
+    fTouched.erase(key);
+    if (onState && !e.get("state").empty()) onState(key, e.get("state"));
+    return;
+  }
+  if (ev == "plug" && (e.get("k") == "end" || e.get("k") == "preset")) touched(key);
+  if (ev == "editor" && e.find("open") && !e.find("open")->boolean() && fWindows.erase(key)) touched(key);
   auto copy = fListen;  // a listener may unlisten
   for (auto& x : copy) {
     if (x.key != key) continue;
@@ -351,6 +404,20 @@ std::string groupOf(const std::string& n, const std::vector<std::string>& names)
     for (auto& m : names) if (m.compare(0, w.size() + 1, w + " ") == 0 && ++same >= 3) return w;
   }
   return "";
+}
+
+std::vector<dev::DeviceDef> browserDefs(const ScanList& l) {
+  std::vector<dev::DeviceDef> out;
+  for (auto& p : l.plugins) {
+    dev::DeviceDef d = pluginDef(p.name, p.vendor, p.inst, {}, {});
+    d.type = dev::plugType(p.path, p.uid);
+    d.path = p.path;
+    d.uid = p.uid;
+    d.group = dev::plugGroup(p.cats);
+    d.desc = p.vendor + (p.version.empty() ? "" : " \xC2\xB7 version " + p.version) + (p.ara ? " \xC2\xB7 ARA" : "");
+    out.push_back(std::move(d));
+  }
+  return out;
 }
 
 dev::DeviceDef pluginDef(const std::string& name, const std::string& vendor, bool inst, const std::vector<Param>& ps,
@@ -695,16 +762,18 @@ void PluginDevice::setRcPage(int p) {
 }
 
 void PluginDevice::openEditor() {
-  if (!window()) return;
-  Window& w = *window();
+  if (window()) openPluginEditor(*window(), fH, fWho);
+}
+
+void openPluginEditor(Window& w, PluginHost& h, const Loaded& who) {
   Json a = Json::object();
   a.set("inapp", Json(true));
-  fH.editor(fWho.key, "open", a, [this, &w](const Json& r) {
-    if (!r.find("ok") || !r.find("ok")->boolean()) { w.notify(fWho.name + ": " + r.get("error", "the window did not open"), 2); return; }
+  h.editor(who.key, "open", a, [&w, &h, who](const Json& r) {
+    if (!r.find("ok") || !r.find("ok")->boolean()) { w.notify(who.name + ": " + r.get("error", "the window did not open"), 2); return; }
     for (View* l : w.layers())
-      if (l->describe() == "editor " + fWho.name) { w.closeLayer(l); break; }
+      if (l->describe() == "editor " + who.name && static_cast<EditorFrame*>(l)->key() == who.key) { w.closeLayer(l); break; }
     auto* rz = r.find("resizable");
-    auto f = std::make_unique<EditorFrame>(fH, fWho.key, fWho.name, (int)r.getNum("width", 400), (int)r.getNum("height", 300), rz && rz->boolean());
+    auto f = std::make_unique<EditorFrame>(h, who.key, who.name, (int)r.getNum("width", 400), (int)r.getNum("height", 300), rz && rz->boolean());
     w.openLayer(std::move(f), {60, 60}, false, false);
   });
 }
@@ -864,7 +933,7 @@ namespace {
 class Row : public View {  // one line of the list: name, small text on the right, optional button
  public:
   Row(const std::string& name, const std::string& right, SkColor dot) : fDot(dot) {
-    row().alignItems(1).height(24).padding(0, 8).gap(8);
+    row().alignItems(1).height(30).padding(0, 8).gap(8);
     auto* n = add<Label>(name, 2, Label::Ink);
     n->grow(1).shrink(1);
     if (!right.empty()) add<Label>(right, 1, Label::Mut);
@@ -946,6 +1015,8 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
     if (p.ara) kind += " \xC2\xB7 ARA";
     auto* r = c->add<Row>(p.name, p.vendor + "  \xC2\xB7  " + kind, p.inst ? 0xff5f8fd8 : 0xff9a7bd0);
     r->tip = p.path;
+    if (onAdd && !fH.safeMode())
+      r->add<Button>("Add", [this, p] { if (onAdd) onAdd(p); })->tip = p.inst ? "A new track with " + p.name : p.name + " on the selected track";
   }
   if (!L.bad.empty()) {
     c->add<Label>("Did not load", 1, Label::Lab, 600);
@@ -960,10 +1031,11 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
   relayout();
 }
 
-View* openPluginsWindow(Window& w, PluginHost& h) {
+View* openPluginsWindow(Window& w, PluginHost& h, std::function<void(const Found&)> add) {
   for (View* l : w.layers()) if (l->describe() == "plug-ins window") { static_cast<PluginsWindow*>(l)->refresh(); return l; }
   auto p = std::make_unique<PluginsWindow>(h);
   PluginsWindow* pw = p.get();
+  pw->onAdd = std::move(add);
   pw->onClose = [&w, pw] { w.closeLayer(pw); };
   pw->onOpen = [&w, &h](const Loaded& x) { openPluginDevice(w, h, x); };
   SkSize s = w.size();

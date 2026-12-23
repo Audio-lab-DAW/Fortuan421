@@ -208,6 +208,7 @@ int main(int argc, char** argv) {
   { std::vector<double> sh = playShare; shareMed = med(sh); }
   check(shareMed < 0.2, "a playing frame redraws a small share of the window (median " + std::to_string(shareMed) + ")");
   double msPlayMed = med(playMs), msPlay95 = p95(playMs);
+  { double sum = 0; for (double v : playMs) sum += v; std::printf("channels with faders and pictures: %.2f ms a second of playing\n", sum / 3); }
   uint64_t meterQuads = app.ui().materials().meters.totalQuads - quads0;
   check(meterQuads > 1000, "meters and stereo pictures go through the one meter pass (" + std::to_string(meterQuads) + " quads in 3 s)");
   // partial frames equal a full redraw
@@ -745,6 +746,7 @@ int main(int argc, char** argv) {
     std::function<void(ui::View*)> find = [&](ui::View* v) { for (auto& k : v->children()) { if (k->tip.rfind("Level meters view", 0) == 0) lm = k.get(); find(k.get()); } };
     find(M);
     check(lm != nullptr, "the Mixer has its Level meters button");
+    check(lm && lm->frame().width() <= 28, "the Level meters button is a small icon");
     if (lm) click(lm->winRect().centerX(), lm->winRect().centerY());
     check(M->opts.meters && app.ui().focused() == lm, "a click shows the level meters");
   }
@@ -757,6 +759,88 @@ int main(int argc, char** argv) {
   app.key({true, false, Key::Enter, 0});
   check(!M->opts.meters, "Enter presses the clicked button");
   settle(0.5);
+  M->opts.meters = true;
+  M->optsChanged();
+  app.key({true, false, Key::Space, 0});
+  for (int i = 0; i < 40; ++i) frame();
+  shot("mixer-level-meters");
+  {  // every channel in view, sharing the window; the numbers; the window may be wider than its channels
+    auto left = [&](ui::View* v) { return v->winRect().left(); };
+    auto inView = [&] {
+      const SkRect area = M->stripsArea()->winRect();
+      float lo = 1e9f, hi = 0, bars = -1;
+      bool in = true, same = true;
+      for (ui::MixerStrip* q : M->strips()) {
+        if (q->hidden()) continue;
+        in = in && left(q) >= area.left() - 0.5f && q->winRect().right() <= area.right() + 0.5f;
+        lo = std::min(lo, q->stripW());
+        hi = std::max(hi, q->stripW());
+        const SkRect m = q->meterView()->winRect();
+        if (bars >= 0 && std::fabs(m.top() - bars) > 0.5f) same = false;
+        bars = m.top();
+      }
+      same = same && std::fabs(M->master()->meterView()->winRect().top() - bars) < 0.5f;
+      return std::make_tuple(in, lo, hi, same);
+    };
+    auto [in, lo, hi, same] = inView();
+    check((in || lo == 36) && hi - lo < 1.5f, "Level meters: every channel is in view and as wide as the others (" + std::to_string(lo) + ")");
+    check(same, "Level meters: all bars start at the same height, the Master's too");
+    ui::MixerStrip* q = M->strips()[0];
+    check(q->meterView()->frame().height() > q->frame().height() * 0.5f, "Level meters: the bars take more than half of the channel's height");
+    check(q->average() > 0.05f && q->average() < M->peakOf(S->tracks[0].id), "Level meters: the average is measured and below the peak");
+    const int d0 = q->readsDrawn;
+    playMs.clear();
+    playShare.clear();
+    recording = true;
+    for (int i = 0; i < 60; ++i) frame();
+    recording = false;
+    double sum = 0;
+    for (double v : playMs) sum += v;
+    std::printf("level meters: %.2f ms a second of playing\n", sum);
+    check(q->readsDrawn - d0 <= 5, "Level meters: the numbers change at most four times a second");
+    const float before = M->peakOf(S->tracks[0].id);
+    const SkRect wr = q->winRect(), pk = q->peakRect(), vr = q->volumeRect();
+    check(!pk.isEmpty() && !vr.isEmpty() && !q->averageRect().isEmpty(), "Level meters: peak, average and volume are shown");
+    app.key({true, false, Key::Space, 0});
+    settle(1);
+    click(wr.left() + pk.centerX(), wr.top() + pk.centerY());
+    check(before > 0 && M->peakOf(S->tracks[0].id) == 0, "Level meters: a click on the peak starts it again");
+    const double vol = S->tracks[0].vol;
+    const float vx = wr.left() + vr.centerX(), vy = wr.top() + vr.centerY();
+    app.pointer({PointerEvent::Down, vx, vy, 0, 1, 0});
+    check(S->tracks[0].vol == vol, "Level meters: a press on the volume changes nothing");
+    app.pointer({PointerEvent::Move, vx, vy + 25, 0, 1, 0});
+    app.pointer({PointerEvent::Up, vx, vy + 25, 0, 1, 0});
+    check(S->tracks[0].vol < vol, "Level meters: dragging the volume number down turns the channel down");
+    S->undo();
+    settle(0.3);
+    const float w0 = M->panelWidth();
+    std::vector<int> folded;
+    for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[i].kind == "group" && S->tracks[i].depth == 0 && S->setFold(i, true)) folded.push_back(i);
+    A->edited(false);
+    M->setPanelWidth(700);
+    settle(0.2);
+    auto [inA, loA, hiA, sameA] = inView();
+    M->setPanelWidth(1100);
+    app.key({true, false, Key::Space, 0});
+    for (int i = 0; i < 40; ++i) frame();
+    auto [inB, loB, hiB, sameB] = inView();
+    check(inA && inB && sameA && sameB && hiA - loA < 1.5f && hiB - loB < 1.5f && loB > loA + 10, "Level meters: a wider window makes the channels wider (" + std::to_string(loA) + ", " + std::to_string(loB) + ")");
+    shot("mixer-level-meters-wide");
+    app.key({true, false, Key::Space, 0});
+    for (int i : folded) S->setFold(i, false);
+    A->edited(false);
+    M->setPanelWidth(420);
+    settle(0.2);
+    { auto [in3, lo3, hi3, s3] = inView(); check(lo3 >= 36 && s3 && hi3 - lo3 < 1.5f, "Level meters: a narrow window keeps every channel readable"); }
+    app.key({true, false, Key::Space, 0});
+    for (int i = 0; i < 30; ++i) frame();
+    shot("mixer-level-meters-narrow");
+    app.key({true, false, Key::Space, 0});
+    M->setPanelWidth(w0);
+    settle(0.2);
+    s0 = M->strips()[0];  // folding made the strips again
+  }
   M->opts.meters = false;
   M->opts.compact = true;
   M->optsChanged();

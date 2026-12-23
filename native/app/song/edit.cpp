@@ -197,6 +197,7 @@ fm::Tx Song::tx(const char* label, bool live) {
   return fStore.begin(label);
 }
 bool Song::done(fm::Tx& t, bool live) {
+  shareWarp(t);    // clips warped together, repeats (song/warp_group.cpp)
   shareLinked(t);  // linked clips follow (song/links.cpp)
   bool ok = t.commit();
   if (live) fLive = true;
@@ -435,7 +436,7 @@ bool Song::openRepeats(const std::string& id, Repeats& r) const {
   return true;
 }
 
-bool Song::layRepeats(Repeats& r, double a, double b, bool live) {
+bool Song::layRepeats(Repeats& r, double a, double b, bool live, const char* name) {
   if (r.track < 0 || r.track >= (int)tracks.size()) return false;
   a = std::max(0.0, a);
   b = std::max(b, a + .25);
@@ -448,7 +449,7 @@ bool Song::layRepeats(Repeats& r, double a, double b, bool live) {
   }
   if (segs.empty()) return false;
   if (r.link.empty()) r.link = "lk" + rid();
-  fm::Tx t = tx("Repeat clip", live);
+  fm::Tx t = tx(name, live);
   std::vector<Value> cl;
   for (const Value& c : items(t.root().get("tracks").at(r.track).get("clips")))
     if (std::find(r.ids.begin(), r.ids.end(), text(c.get("id"))) == r.ids.end()) cl.push_back(c);
@@ -472,6 +473,27 @@ bool Song::layRepeats(Repeats& r, double a, double b, bool live) {
   r.n = (int)segs.size();
   t.set(clipsP(r.track), fm::makeArr(std::move(cl)));
   return done(t, live);
+}
+
+bool Song::resizeRepeats(const Repeats& from, Repeats& r, double len, bool left, bool live) {
+  const double n = (from.b - from.a) / from.l;
+  if (!(n > 0)) return false;
+  len = std::max(1 / 16.0, len);
+  if (left) len = std::min(len, from.b / n);  // not past the song start
+  double o = from.o + (left ? from.l - len : 0);
+  if (!isMidi(from.tmpl)) {  // audio neither starts before its recording nor ends after it
+    if (o < 0) { len = from.l + from.o; o = 0; }
+    const double full = num(from.tmpl.get("dur")) * bpm / 60;
+    if (full > 0) len = std::min(len, (runsFree(from.tmpl) && tempo.on() ? tempo.unline(tempo.line(from.a) + full - o) - from.a : full - o));
+    if (len < 1 / 16.0) return false;
+  }
+  const double cut = (from.a - from.p) * len / from.l;  // a cut first repeat keeps its share
+  const double a = left ? from.b - n * len : from.a, b = left ? from.b : from.a + n * len, d = o - from.o;
+  r.l = len;
+  r.o = o;
+  r.p = a - cut;
+  r.tmpl = std::fabs(d) > 1e-9 ? mapEnv(from.tmpl, [d](double x) { return x - d; }) : from.tmpl;
+  return layRepeats(r, a, b, live, "Resize clip");
 }
 
 bool Song::repeatClip(const std::string& id, double end, bool live) {
@@ -1357,10 +1379,7 @@ bool Song::setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>
     p = plainWarp(tracks[(size_t)ti].clips[(size_t)ci]);
   }
   if (pts || !W.get("pts").isArr() || !W.get("pts").size()) {
-    std::sort(p.begin(), p.end(), [](const WarpPt& a, const WarpPt& b) { return a.s < b.s; });
-    std::vector<Value> a;
-    for (const WarpPt& q : p) { fm::ObjBuilder x; x.set(K("s"), N(q.s)); x.set(K("b"), N(q.b)); a.push_back(x.build()); }
-    W = with(W, "pts", fm::makeArr(std::move(a)));
+    W = with(W, "pts", warpPtsValue(std::move(p)));
   }
   c = warpSwitched(c, with(c, "warp", W), tempo);
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
@@ -1385,7 +1404,7 @@ bool Song::setWarpMode(const std::string& clipId, const std::string& mode) {
   W = with(W, "mp", Str(mode.c_str()));  // picked by hand: an automatic pick never overrides it
   c = with(c, "warp", W);
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips")), Seg::idx((uint32_t)ci)}, c);
-  if (!t.commit()) return false;
+  if (!done(t, false)) return false;
   if (!tracks[ti].clips[ci].warpOn) return setWarp(clipId, true, nullptr, false);
   return true;
 }

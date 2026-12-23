@@ -109,6 +109,7 @@ void Grid::light(int key, std::vector<uint8_t> b) {
   if (it != fOut.end() && it->second == b) return;
   fSend(b.data(), b.size());
   fOut[key] = std::move(b);
+  fChanged = true;
 }
 void Grid::pad(int n, int c, bool pulse, bool cc) {
   pulse = pulse && c;
@@ -120,6 +121,24 @@ void Grid::pad(int n, int c, bool pulse, bool cc) {
   light(key, {0x90, (uint8_t)n, (uint8_t)(v && pulse ? v + 1 : v)});
 }
 void Grid::button(int n, int v, int ch) { light(0x200 | ch << 12 | n, {(uint8_t)(0x90 | ch), (uint8_t)n, (uint8_t)v}); }
+
+bool Grid::launchpad() const { return fG->launchpad; }
+const char* Grid::name() const { return fG->name; }
+int Grid::rows() const { return fG->rows; }
+uint8_t Grid::lightAt(int x, int r) const {
+  const auto it = fOut.find(x == 8 ? 0x100 | (89 - r * 10) : noteOf(x, r));
+  return it == fOut.end() ? 0 : it->second[2];
+}
+std::set<int> Grid::heldNotes() const {
+  std::set<int> s;
+  for (auto& [n, h] : fHeld) s.insert(h.second);
+  return s;
+}
+void Grid::click(int x, int r, bool down) {
+  const uint8_t b[3] = {(uint8_t)(x == 8 ? 0xB0 : 0x90), (uint8_t)(x == 8 ? 89 - r * 10 : noteOf(x, r)), (uint8_t)(down ? 100 : 0)};
+  message(b, 3);
+  fHub.rewake();
+}
 
 void Grid::soon() {
   if (!fOn) return;
@@ -135,6 +154,7 @@ void Grid::paint() {
   fPaintAt = fM.playing() ? fPainted + 0.25 : -1;
   if (fMode == Mode::Session) paintSession(); else paintNotes();
   paintSide();
+  if (fChanged) { fChanged = false; fHub.paintPush(); }
 }
 
 void Grid::paintSession() {

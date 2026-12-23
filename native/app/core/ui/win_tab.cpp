@@ -218,6 +218,13 @@ WinTab::WinTab(std::string name, std::function<void()> close, std::function<std:
   shut = fBtnSeg->add<Piece>(Piece::Shut, std::move(s));
 }
 
+void WinTab::plain() {
+  fPlain = true;
+  gear->setHidden(true);
+  cursor = Cursor::Arrow;
+  tip.clear();
+}
+
 void WinTab::stand() {
   stands = true;
   YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
@@ -252,7 +259,7 @@ float WinTab::nameWidth() const {
 }
 
 float WinTab::fullWidth() const {
-  float w = 2 * kPad + nameWidth() + 2 * kGlyph;
+  float w = 2 * kPad + nameWidth() + (fPlain ? 1 : 2) * kGlyph;
   if (!fInside) w += 2 * kPad + kSplit;
   if (!fTools->hidden()) {
     w += 2 * kPad + kSplit;
@@ -373,6 +380,7 @@ void WinTab::settings(SkPoint at) {
 }
 
 bool WinTab::pointer(const PointerEvent& e, SkPoint) {
+  if (fPlain) return false;
   if (e.button != 1 || (e.kind != PointerEvent::Down && e.kind != PointerEvent::Up)) return false;
   if (e.kind == PointerEvent::Up) settings({e.x, e.y});
   return true;

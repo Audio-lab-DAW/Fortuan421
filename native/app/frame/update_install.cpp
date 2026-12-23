@@ -1,5 +1,7 @@
 #include "frame/update_install.h"
 
+#include "fn_version.h"
+
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>

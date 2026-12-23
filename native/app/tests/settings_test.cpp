@@ -1221,13 +1221,27 @@ void testWindows(const std::string& out) {
   }
   r.fr().cmds.run("app.settings");
   r.settle(0.3);
-  for (const char* t : {"Mixer", "Export", "Performance", "Record and MIDI", "Arrange"}) {
+  for (const char* t : {"Mixer", "Export", "Performance", "Record and MIDI", "Chord sets", "Arrange"}) {
     if (View* v = r.findAny(t)) {
       SkRect b = v->winRect();
       r.app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
       r.app->pointer({PointerEvent::Down, b.centerX(), b.centerY(), 0, 1, 0});
       r.app->pointer({PointerEvent::Up, b.centerX(), b.centerY(), 0, 1, 0});
-      r.frame();
+      r.settle(0.2);  // task VMN: the page's short fade is over
+    }
+    if (std::string(t) == "Chord sets") {  // task VMN: the sets are on the page, a click loads one, the star keeps it
+      View* tile = r.findAny("Chord set Pop four");
+      check(tile != nullptr, "Settings > Chord sets: the sets are listed");
+      check(r.findAny("Hold Note on the Push shows") != nullptr, "Settings > Chord sets: its rows are there");
+      if (tile) {
+        const SkRect b = tile->winRect();
+        r.app->pointer({PointerEvent::Move, b.right() - 12, b.centerY()});
+        r.app->pointer({PointerEvent::Down, b.right() - 12, b.centerY(), 0, 1, 0});
+        r.app->pointer({PointerEvent::Up, b.right() - 12, b.centerY(), 0, 1, 0});
+        r.settle(0.1);
+        check(r.fr().prefs.get("cmb.pins").dump().find("Pop four") != std::string::npos, "Settings > Chord sets: the star keeps a set in Favourites");
+        check(r.findAny("Chord set Pop four") != nullptr, "Settings > Chord sets: the page is rebuilt after a click");
+      }
     }
     std::string name = std::string("settings-") + t;
     for (char& c : name) if (c == ' ') c = '-';

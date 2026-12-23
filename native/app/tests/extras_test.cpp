@@ -380,7 +380,7 @@ void testFloating(const std::string& out) {
   }
   auto px = [&](float x, float y) { SkPixmap pm; a.surf->peekPixels(&pm); return pm.getColor((int)x, (int)y); };
   auto off = [](SkColor p, SkColor q) { return std::abs((int)SkColorGetR(p) - (int)SkColorGetR(q)) + std::abs((int)SkColorGetG(p) - (int)SkColorGetG(q)) + std::abs((int)SkColorGetB(p) - (int)SkColorGetB(q)); };
-  const float fx = panel.right() - 90, fy = panel.centerY();
+  const float fx = panel.right() - 40, fy = panel.centerY();  // right of the last card
   const SkColor before = px(fx, fy);
   a.png("float.png");
   A->scrollBy(0, 74);  // a red row stands where a green one was
@@ -460,6 +460,64 @@ void testFloating(const std::string& out) {
   check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 1, "without the Map the tracks reach the window's foot behind the transport bar");
   a.png("float-bar.png");
   levels("float-bar-levels.png");
+  {  // the hidden Map comes up while the pointer rests at the window's foot, and moves nothing
+    auto move = [&](float x, float y) { a.app->pointer({PointerEvent::Move, x, y}); };
+    auto up = [&] { return A->mapUp() && !A->mapPanel()->hidden(); };
+    a.app->frame().prefs.set("layout.map", frame::Json(false));
+    a.settle();
+    const SkRect bar = A->transportRow()->winRect(), tl = A->timeline()->winRect();
+    move(700, 300);
+    a.settle(0.4);
+    move(700, a.H - 2);
+    a.settle(0.1);
+    move(700, 300);
+    a.settle(0.5);
+    check(!up(), "Map hidden: passing over the edge does not bring it up");
+    move(700, a.H - 2);
+    a.settle(0.5);
+    const SkRect m = A->mapPanel()->winRect();
+    check(up() && std::fabs(m.bottom() - a.H) < 1 && m.height() > 50 && m.width() > a.W - 2, "resting at the foot of the window brings it up");
+    check(A->transportRow()->winRect() == bar && A->timeline()->winRect() == tl && !a.app->frame().prefs.flag("layout.map"), "it lies over the bar and moves nothing");
+    a.png("map-up.png");
+    move(700, m.top() + 20);
+    a.settle(0.6);
+    check(up(), "it stays while the pointer is on it");
+    move(700, 300);
+    a.settle(0.4);
+    check(!up() && A->mapPanel()->hidden() && A->transportRow()->winRect() == bar, "and goes when the pointer leaves");
+    move(700, a.H - 2);
+    a.settle(0.5);
+    auto press = [&] {  // Hide / Keep, at the right of the song picture
+      const SkRect o = A->overview()->winRect();
+      const float x = o.right() - 26, y = o.top() + 11;
+      move(x, y);
+      a.app->pointer({PointerEvent::Down, x, y, 0, 1, 0});
+      a.app->pointer({PointerEvent::Up, x, y, 0, 1, 0});
+      a.settle(0.5);
+    };
+    press();
+    check(A->mapShown() && a.app->frame().prefs.flag("layout.map") && A->mapPanel()->winRect().top() >= A->transportRow()->winRect().bottom() - 1, "Keep puts it back in its place, under the bar");
+    a.png("map-back.png");
+    press();
+    check(!A->mapShown() && !up() && !a.app->frame().prefs.flag("layout.map"), "Hide takes it away, and it stays away at first");
+    move(700, 300);
+    a.settle(0.2);
+    move(700, a.H - 2);
+    a.settle(0.5);
+    check(up(), "and comes up again the next time");
+    a.app->frame().prefs.set("layout.mapHover", frame::Json(false));
+    a.settle(0.2);
+    move(700, 300);
+    a.settle(0.3);
+    move(700, a.H - 2);
+    a.settle(0.5);
+    check(!up(), "switched off in Settings it stays hidden");
+    a.app->frame().prefs.set("layout.mapHover", frame::Json(true));
+    a.app->frame().prefs.set("layout.map", frame::Json(true));  // as the next parts of this test expect it
+    A->showMap(false);
+    move(700, 300);
+    a.settle(0.2);
+  }
   a.app->showDevices(true);
   D->openBrowser(false);
   a.settle(0.5);
@@ -1113,7 +1171,7 @@ int main(int argc, char** argv) {
     auto button = [&](const char* l) { ui::View* v = nullptr; std::function<void(ui::View*)> go = [&](ui::View* x) { if (x->hidden() || v) return; if (x->describe() == l) { v = x; return; } for (auto& k : x->children()) go(k.get()); }; go(P()); return v; };
     auto push = [&](const char* l) { ui::View* v = button(l); if (!v) { std::printf("     no button \"%s\"\n", l); return; } SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); a.settle(0.4); };
 
-    check(P()->dial("band.f") && button("48 dB/oct"), "the first band shows its slope");
+    check(P()->dial("band.f") && button("48"), "the first band shows its slope");
     a.click(dot(1));
     check(P()->dial("band.dr") && P()->dial("band.th") && std::fabs(P()->state().bands[1].dr + 10) < .01, "a click on a dot selects it; a reacting band has Range and Thresh");
     check(!a.song()->canUndo(), "selecting a band changes nothing in the song");

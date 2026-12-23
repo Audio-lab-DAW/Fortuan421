@@ -70,7 +70,6 @@ class LoudButton : public WebButton {
  public:
   LoudButton(LoudModel& m, std::function<void()> onClick);
   ~LoudButton() override;
-  bool compact = false;  // a narrow window: the meter and the number only
   void paint(SkCanvas* c, const Ctx& x) override;
   std::string describe() const override { return "Master loudness"; }
 

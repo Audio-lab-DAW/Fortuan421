@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cctype>
+#include <memory>
 #include <set>
 
 #include "core/ui/resources.h"
@@ -196,7 +197,8 @@ static void makeTabs(DeviceDef& d, const Json* tabs, const Json* sec) {
               tab.sections.push_back(take(byName[n.s]));
               placed.insert(n.s);
             }
-      if (!tab.sections.empty()) d.tabs.push_back(tab);
+      const bool train = d.inst && d.type == "cortex" && tab.name == "Train";  // a page of its own (train_box.h)
+      if (!tab.sections.empty() || train) d.tabs.push_back(tab);
     }
   } else if (!byName.empty()) {
     int count = 0;
@@ -390,19 +392,69 @@ bool Catalog::loadInstPresets(std::string_view text) {
   return true;
 }
 
+namespace {
+struct Plugs {
+  std::vector<std::unique_ptr<DeviceDef>> all;  // every list there was: a pointer to a description never goes stale
+  std::vector<const DeviceDef*> now;            // by name
+  uint64_t version = 0;
+};
+Plugs& plugs() { static Plugs p; return p; }
+const DeviceDef* plugOf(const std::string& t, bool inst) {
+  if (t.compare(0, 5, "vst3~") != 0) return nullptr;
+  for (auto* d : plugs().now) if (d->inst == inst && d->type == t) return d;
+  return nullptr;
+}
+}  // namespace
+
+std::string plugType(const std::string& path, const std::string& uid) {
+  uint64_t h = 1469598103934665603ull;  // FNV-1a
+  for (char c : uid.empty() ? path : uid) h = (h ^ (unsigned char)c) * 1099511628211ull;
+  char b[24];
+  std::snprintf(b, sizeof b, "vst3~%012llx", (unsigned long long)(h & 0xffffffffffffull));
+  return b;
+}
+
+std::string plugGroup(const std::string& cats) {
+  std::string word;
+  for (size_t i = 0; i <= cats.size(); ++i) {
+    if (i < cats.size() && cats[i] != '|') { word += cats[i]; continue; }
+    if (!word.empty() && word != "Fx" && word != "Instrument" && word != "Stereo" && word != "Mono" && word != "OnlyRT" && word != "NoOfflineProcess") break;
+    word.clear();
+  }
+  return "VST3 \xC2\xB7 " + (word.empty() ? std::string("More") : word);
+}
+
+void Catalog::setPlugins(std::vector<DeviceDef> list) {
+  Plugs& P = plugs();
+  P.now.clear();
+  ++P.version;
+  std::map<std::string, int> count;
+  for (auto& d : list) ++count[(d.inst ? "i" : "f") + d.group];
+  for (auto& d : list) {
+    if (plugOf(d.type, d.inst)) continue;  // the same class in a second folder
+    if (count[(d.inst ? "i" : "f") + d.group] < 3) d.group = plugGroup("");  // a heading for one or two is no help
+    P.all.push_back(std::make_unique<DeviceDef>(std::move(d)));
+    P.now.push_back(P.all.back().get());
+  }
+}
+size_t Catalog::plugins(bool inst) {
+  return (size_t)std::count_if(plugs().now.begin(), plugs().now.end(), [inst](const DeviceDef* d) { return d->inst == inst; });
+}
+uint64_t Catalog::pluginsVersion() { return plugs().version; }
+
 const DeviceDef* Catalog::fx(const std::string& t) const {
   for (auto& d : fFx) if (d.type == t) return &d;
-  return nullptr;
+  return plugOf(t, false);
 }
 const DeviceDef* Catalog::inst(const std::string& t) const {
   for (auto& d : fInst) if (d.type == t) return &d;
-  return nullptr;
+  return plugOf(t, true);
 }
 
 std::vector<Catalog::Group> Catalog::groups(bool inst) const {
   std::vector<Group> g;
   for (auto& d : inst ? fInst : fFx) {
-    if (!d.offered) continue;
+    if (!d.offered || d.type == "vst3") continue;  // (the plug-ins themselves come below)
     auto it = std::find_if(g.begin(), g.end(), [&](const Group& x) { return x.name == d.group; });
     if (it == g.end()) {
       g.push_back({d.group, d.color, {}});
@@ -410,6 +462,16 @@ std::vector<Catalog::Group> Catalog::groups(bool inst) const {
     }
     it->items.push_back(&d);
   }
+  std::map<std::string, Group> p;
+  for (auto* d : plugs().now)
+    if (d->inst == inst) {
+      Group& x = p[d->group];
+      x.name = d->group;
+      x.color = d->color;
+      x.items.push_back(d);
+    }
+  for (auto& [n, x] : p) if (n != plugGroup("")) g.push_back(std::move(x));
+  if (auto it = p.find(plugGroup("")); it != p.end()) g.push_back(std::move(it->second));
   return g;
 }
 

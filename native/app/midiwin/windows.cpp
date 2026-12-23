@@ -1293,7 +1293,7 @@ std::vector<ui::MenuItem> captureItems(Window& w, Hub& h) {
   fg.label = "Forget the notes played so far";
   fg.danger = true;
   fg.disabled = h.ring.notes().empty();
-  fg.run = [hp, win] { hp->ring.forget(); ++hp->version; win->notify("Captured notes cleared.", 0); };
+  fg.run = [hp, win] { hp->ring.forget(); hp->changed(); win->notify("Captured notes cleared.", 0); };
   m.push_back(fg);
   return m;
 }

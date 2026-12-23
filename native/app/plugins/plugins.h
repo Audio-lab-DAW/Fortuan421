@@ -14,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -107,6 +108,15 @@ class PluginHost {
   void listen(const std::string& key, void* owner, Listener l);
   void unlisten(void* owner);
 
+  // ---- a plug-in's own settings (one text only it can read; the song keeps it, song/plugs.cpp). A plug-in that was touched
+  // (a parameter, a preset, its window) is asked for them once it rests; nothing asks while nothing changes.
+  std::function<void(const std::string& key, const std::string& state)> onState;
+  std::function<void()> onTouched;       // something is waiting to be asked: call readTouched() in a moment
+  void touched(const std::string& key);
+  bool anyTouched() const { return !fTouched.empty(); }
+  void readTouched();                    // asks now, the answers come to onState
+  bool settle(double seconds = 3);       // asks also the plug-ins with an open window and waits for the answers (before a save)
+
   // what stands between the plug-in panels and the user: a covering layer (a menu, Settings...) or the app in the back
   void setCovered(bool covered);
   void setAppShown(bool shown);
@@ -123,12 +133,16 @@ class PluginHost {
   bool fSafe = false, fScanning = false, fAra = false, fCovered = false, fShown = true;
   int fSent = 0;
   std::string fLast;
+  std::set<std::string> fTouched, fWindows;  // changed since the last read; windows open now
+  int fReading = 0;
+  void readState(const std::string& key);
   struct L { std::string key; void* owner; Listener l; };
   std::vector<L> fListen;
 };
 
 // a plug-in's parameters as a device description (type "vst3", family Plugin): groups by name prefix become tabs,
 // on/off parameters a switch, the rest dials (0..1, the plug-in's own texts are put on the dials by PluginDevice)
+std::vector<dev::DeviceDef> browserDefs(const ScanList& l);  // the found plug-ins as the browser and the menus offer them
 dev::DeviceDef pluginDef(const std::string& name, const std::string& vendor, bool inst, const std::vector<Param>& ps,
                          const std::vector<PresetRef>& presets);
 std::string groupOf(const std::string& paramName, const std::vector<std::string>& names);
@@ -230,6 +244,7 @@ class PluginsWindow : public ui::View {
  public:
   explicit PluginsWindow(PluginHost& host);
   void refresh();  // rebuild from the host's list (and ask the engine what is loaded)
+  std::function<void(const Found&)> onAdd;    // a found one goes onto the selected track, an instrument onto a new track
   std::function<void(const Loaded&)> onOpen;  // a plug-in of the song: show its device panel
   std::function<void()> onClose;
   std::string describe() const override { return "plug-ins window"; }
@@ -246,7 +261,8 @@ class PluginsWindow : public ui::View {
 };
 
 // opens the windows above as layers of the app window
-ui::View* openPluginsWindow(ui::Window& w, PluginHost& h);
+ui::View* openPluginsWindow(ui::Window& w, PluginHost& h, std::function<void(const Found&)> add = {});
+void openPluginEditor(ui::Window& w, PluginHost& h, const Loaded& who);  // the plug-in's own window in the app
 ui::View* openPluginDevice(ui::Window& w, PluginHost& h, const Loaded& who);
 
 }  // namespace fn::plug

@@ -8,8 +8,10 @@
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
+#include "core/safe_text.h"
 #include "frame/splash.h"
 #include "core/ui/win_tab.h"
+#include "include/core/SkImage.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -50,6 +52,81 @@ class ListRow : public View {
   std::function<void(int)> fClick;
   Label *fA, *fB, *fC;
   bool fCur = false;
+};
+
+// a recent song: the large picture its file carries, its name and folder under it. The pictures are read one per frame after
+// the start screen opened, so it opens at once.
+class SongCard : public View {
+ public:
+  static constexpr float W = 306, PH = 172;  // 16:9
+  SongCard(const std::string& path, const StartActions& a, std::function<void()> open) : fPath(path), fPicture(a.picture), fOpen(std::move(open)) {
+    cursor = Cursor::Point;
+    width(W);
+    padding(0).gap(1);
+    View* room = add<View>();
+    room->height(PH + 5);
+    const std::filesystem::path p(std::u8string(path.begin(), path.end()));
+    auto u8 = [](const std::filesystem::path& q) { const auto s = q.u8string(); return std::string(s.begin(), s.end()); };
+    std::error_code ec;
+    fThere = std::filesystem::exists(p, ec);
+    fName = add<Label>(u8(p.stem()), 2, fThere ? Label::Ink : Label::Dis, 600);
+    fName->lines(1);
+    fPlace = add<Label>(fThere ? u8(p.parent_path().filename()) : "The file is not there any more", 1, Label::Mut);
+    fPlace->lines(1);
+    tip = path;
+  }
+  bool pending() const { return fThere && fPicture && !fRead; }
+  void read() {
+    fRead = true;
+    fImage = fPicture(fPath, (int)std::lround(W * 2));
+    invalidate();
+  }
+  bool hasPicture() const { return fImage != nullptr; }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkRect r = SkRect::MakeWH(bounds().width(), PH);
+    const SkRRect rr = SkRRect::MakeRectXY(r, 6, 6);
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(x.th.display);
+    c->drawRRect(rr, p);
+    if (fImage) {
+      c->save();
+      c->clipRRect(rr, true);
+      c->drawImageRect(fImage, r, SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
+      c->restore();
+    } else if (!pending()) {
+      const std::string t = fThere ? "Save this song to give it a picture" : "";
+      SkFont f = x.text.ui();
+      p.setColor(x.th.mut);
+      utf8::draw(c, t, (r.width() - utf8::width(f, t)) / 2, r.centerY() + 4, f, p);
+    }
+    p.setStroke(true);
+    p.setStrokeWidth(hovered() ? 2.f : 1.f);
+    p.setColor(hovered() ? x.th.accent : x.th.line);
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 6, 6), p);
+  }
+  bool pointer(const PointerEvent& e, SkPoint at) override {
+    if (e.kind == PointerEvent::Up && e.button == 0 && bounds().contains(at.x(), at.y())) { auto open = fOpen; open(); return true; }
+    return e.kind == PointerEvent::Down && e.button == 0;
+  }
+  std::string describe() const override { return fName->text() + " " + fPlace->text(); }
+
+ private:
+  std::string fPath;
+  std::function<sk_sp<SkImage>(const std::string&, int)> fPicture;
+  std::function<void()> fOpen;
+  sk_sp<SkImage> fImage;
+  Label *fName, *fPlace;
+  bool fThere = true, fRead = false;
+};
+class SongCards : public View {  // two beside each other
+ public:
+  bool tick(double) override {
+    for (SongCard* k : cards) if (k->pending()) { k->read(); break; }
+    for (SongCard* k : cards) if (k->pending()) return true;
+    return false;
+  }
+  std::vector<SongCard*> cards;
 };
 
 class PanelBox : public Box {
@@ -121,7 +198,7 @@ const std::vector<Template>& builtinTemplates() {
 }
 
 View* openStart(Window& w, const std::vector<std::string>& recent, StartActions a, bool showAtStart) {
-  auto box = std::make_unique<PanelBox>(760);
+  auto box = std::make_unique<PanelBox>(1006);
   PanelBox* b = box.get();
   Window* win = &w;
   View* top = b->add<View>();
@@ -131,7 +208,7 @@ View* openStart(Window& w, const std::vector<std::string>& recent, StartActions 
   View* body = b->add<View>();
   body->row().gap(18);
   View* left = body->add<View>();
-  left->width(360).gap(6);
+  left->width(324).gap(6);
   left->add<Label>("New project", 1, Label::Mut, 600);
   auto rows = std::make_shared<std::vector<std::pair<ListRow*, Template>>>();
   auto cur = std::make_shared<std::string>(a.forNew);
@@ -164,14 +241,23 @@ View* openStart(Window& w, const std::vector<std::string>& recent, StartActions 
   }
   for (auto& t : a.mine) row(own, t);
   notes();
+  SongCards* cards = nullptr;
   View* right = body->add<View>();
-  right->grow().gap(6);
-  right->add<Label>("Recent", 1, Label::Mut, 600);
-  if (recent.empty()) right->add<Label>("Projects you open or save show up here.", 2, Label::Mut);
-  for (size_t i = 0; i < recent.size() && i < 8; ++i) {
-    std::string p = recent[i];
-    std::string name = std::filesystem::path(p).stem().string();
-    right->add<ListRow>(name, std::filesystem::path(p).parent_path().filename().string(), "", [a, win, b, p](int) { win->closeLayer(b); if (a.openRecent) a.openRecent(p); });
+  right->width(SongCard::W * 2 + 24).gap(6);
+  right->add<Label>("Recent songs", 1, Label::Mut, 600);
+  if (recent.empty()) right->add<Label>("Songs you open or save show up here.", 2, Label::Mut);
+  else {
+    auto* sv = right->add<ScrollView>();
+    sv->height(recent.size() > 2 ? 440.f : 214.f);
+    SongCards* grid = sv->content()->add<SongCards>();
+    grid->gap(12);
+    View* two = nullptr;
+    for (size_t i = 0; i < recent.size(); ++i) {
+      if (i % 2 == 0) { two = grid->add<View>(); two->row().gap(12); }
+      const std::string p = recent[i];
+      grid->cards.push_back(two->add<SongCard>(p, a, [a, win, b, p] { win->closeLayer(b); if (a.openRecent) a.openRecent(p); }));
+    }
+    cards = grid;
   }
   View* foot = b->add<View>();
   foot->row().alignItems(1).gap(8);
@@ -179,7 +265,9 @@ View* openStart(Window& w, const std::vector<std::string>& recent, StartActions 
   foot->add<Label>("Show this at start-up", 2, Label::Lab);
   foot->add<View>()->grow();
   foot->add<Button>("Close", [win, b] { win->closeLayer(b); })->setOn(true);
-  return w.openLayer(std::move(box), {0, 0}, true);
+  View* v = w.openLayer(std::move(box), {0, 0}, true);
+  if (cards) cards->animate();
+  return v;
 }
 
 }  // namespace fn::frame

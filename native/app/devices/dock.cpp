@@ -2,6 +2,8 @@
 #include "core/ui/win_tab.h"
 #include "devices/pic_controls.h"
 #include "devices/dock.h"
+
+#include "devices/train_box.h"
 #include "devices/drum_pads.h"
 
 #include "devices/track_pick.h"
@@ -52,6 +54,7 @@ DevicesDock::DevicesDock() {
   lightRoom = true;
   fHost.changed = [this](const DeviceState& s, const std::string& k) { changed(s, k); };
   fHost.remove = [this](const std::string& id) { remove(id); };
+  fHost.openPluginWindow = [this](const DeviceState& s) { if (openPluginWindow) openPluginWindow(s); };
   fHost.openPlugin = [this](const DeviceState& s) { if (openPlugin) openPlugin(s); };
   fHost.sidechainName = [this](const DeviceState& s) {
     std::string n = trackName(fTracks, s.keySrc);
@@ -95,6 +98,16 @@ DevicesDock::DevicesDock() {
   fHost.voiceAsk = [this](const DeviceState&, VoiceAsk what, SkPoint at) {
     flush();  // a dial that was just turned goes into the song first
     if (voiceAsk && fTrack >= 0) voiceAsk(trackId(), what, at);
+  };
+  fHost.train = [this] { return train ? train() : nullptr; };
+  fHost.trainAsk = [this](const DeviceState&, TrainAsk what, const std::string& text) {
+    flush();
+    if (trainAsk && cur() >= 0) trainAsk(std::string(trackValue().get("id").str()), what, text);
+  };
+  fHost.models = [this] { return models ? models() : std::vector<std::pair<std::string, std::string>>(); };
+  fHost.useModel = [this](const DeviceState&, const std::string& key, const std::string& id) {
+    flush();
+    if (useModel && cur() >= 0) useModel(std::string(trackValue().get("id").str()), key, id);
   };
   fHost.samples = [this] { return samples ? samples() : std::vector<std::pair<std::string, std::string>>(); };
   fHost.loadSample = [this](std::function<void(const std::string&)> done) {
@@ -157,6 +170,13 @@ DevicesDock::DevicesDock() {
   fHost.mapMod = [this](const std::string& id, SkRect from) { mapMod(id, from); };
   fHost.addMacros = [this] { addMacros(); };
   fHost.panelOf = [this](const std::string& id) { return panelOf(id); };
+  fHost.trackId = [this] { return trackId(); };
+  fHost.deviceValue = [this](const std::string& id) { return deviceValue(id); };
+  fHost.putDevice = [this](const std::string& id, const fm::Value& v, const std::string& preset) { putDevice(id, v, preset); };
+  fHost.presetStep = [this](int phase) {
+    if (phase < 2) flush();  // a dial that still moves is a step of its own
+    return presetStep && presetStep(phase);
+  };
   fHost.floatDevice = [this](const std::string& id) { floatDevice(id); };
   fHost.openDuck = [this](const std::string& id) { openDuck(trackId(), id); };
   fHost.trackLook = [this](const std::string& tid) { return trackLook(tid.empty() ? trackId() : tid); };
@@ -453,7 +473,7 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
     flush();
     const fm::Value v = deviceValue(id);
     if (!v.isObj()) return;
-    deviceClip() = v;
+    deviceClip() = cloneFx(v);  // (a plug-in: with its settings)
     if (window()) window()->notify(fxTitle(v) + " copied. Right-click another track's devices or Mixer slots to paste.");
   }};
   copy.sub = "With all its settings";
@@ -569,8 +589,13 @@ void DevicesDock::ownApply(const std::string& id, const std::string& name) {
   flush();
   if (const std::string f = fOwn.sounds(p->state().type, inst, name); !f.empty() && !(bringSounds && bringSounds(f))) return;
   const fm::Value v = fOwn.apply(p->state().type, inst, name, deviceValue(id));
-  if (!v.isObj()) return;
-  if (inst) put("inst", v, true);
+  if (v.isObj()) putDevice(id, v, kOwnPreset + name);
+}
+
+void DevicesDock::putDevice(const std::string& id, const fm::Value& v, const std::string& preset) {
+  DevicePanel* p = panelOf(id);
+  if (!p) return;
+  if (p->state().inst) put("inst", v, true);
   else {
     fm::Value F = trackValue().get("fx");
     std::vector<fm::Value> xs;
@@ -578,7 +603,7 @@ void DevicesDock::ownApply(const std::string& id, const std::string& name) {
     put("fx", fm::makeArr(std::move(xs)), true);
   }
   for (auto& s : devicesOfTrack(trackValue()))
-    if (s.id == id) { s.preset = kOwnPreset + name; p->setState(s); }
+    if (s.id == id) { s.preset = preset; p->setState(s); }
 }
 
 std::string DevicesDock::trackId() const {
@@ -616,7 +641,15 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   auto list = shownDevices(trackValue());
   for (auto& s : list)
     if (DevicePanel* p = fChain->panel(s.id))
-      if (!p->state().same(s) || !(p->state().rc == s.rc) || p->state().on != s.on) p->setState(s);
+      if (!p->state().same(s) || !(p->state().rc == s.rc) || p->state().on != s.on) {
+        if (!s.inst && s.preset.empty())  // the song keeps no preset name for an effect: undo back to a preset shows it again
+          for (auto& q : p->def().presets) {
+            DeviceState t = s;
+            t.apply(p->def(), q);
+            if (t.same(s)) { s.preset = q.id; break; }
+          }
+        p->setState(s);
+      }
   if (!fMods->hidden() && fTrack >= 0 && !trackValue().get("mods").sameNode(fMods->mods())) {  // changed elsewhere (undo)
     DevicePanel* p = panelOf(fModsFor);
     fMods->set(trackValue().get("mods"), trackId(), p ? &p->def() : nullptr, fModsFor);
@@ -791,6 +824,30 @@ std::string DevicesDock::pidOf(const std::string& id, const std::string& key) co
 void DevicesDock::voiceChanged(const std::string& id) {
   if (id != trackId()) return;
   if (DevicePanel* p = fChain->panel("inst")) p->voiceChanged(!hidden());
+}
+
+void DevicesDock::modelsChanged() {
+  auto look = [](DevicePanel& p) { if (p.def().inst && p.def().type == "cortex") p.setState(DeviceState(p.state())); };
+  for (DevicePanel* p : fChain->panels()) look(*p);
+  eachFloat([&](int, DevicePanel& p) { look(p); });
+}
+
+void DevicesDock::trainChanged() {
+  for (DevicePanel* p : fChain->panels()) if (p->trainBox()) p->trainBox()->sync();
+  eachFloat([](int, DevicePanel& p) { if (p.trainBox()) p.trainBox()->sync(); });
+}
+
+bool DevicesDock::trainAt(SkPoint win) const {
+  bool on = false;
+  auto look = [&](DevicePanel& p) {
+    const TrainBox* b = p.trainBox();
+    if (!b) return;
+    for (const View* v = b; v; v = v->parent()) if (v->hidden()) return;
+    on = on || p.winRect().contains(win.x(), win.y());
+  };
+  if (shows()) for (DevicePanel* p : fChain->panels()) look(*p);
+  eachFloat([&](int, DevicePanel& p) { look(p); });
+  return on;
 }
 
 void DevicesDock::looks() {
@@ -983,7 +1040,7 @@ void DevicesDock::beginChange(const std::string& id) {
     const fm::Value F = t.get("fx");
     for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == id) c.was = F.at(i);
   }
-  c.type = c.now = std::string(c.was.get(c.inst ? "preset" : "type").str());
+  c.type = c.now = deviceType(c.was);
   if (c.type.empty()) return;
   flush();  // a dial that still moves belongs before this visit
   openBrowser(c.inst);
@@ -1049,6 +1106,10 @@ void DevicesDock::openBrowser(bool inst) {
   fBrowser->clearSearch();
   fBrowser->setMode(inst);
   relayout();
+}
+void DevicesDock::openPluginBrowser(bool inst) {
+  openBrowser(inst);
+  fBrowser->setOnly(BrowserDrawer::Plugins);
 }
 void DevicesDock::openModulators(const std::string& deviceId) {
   if (cur() < 0) return;
@@ -1215,7 +1276,7 @@ std::string DevicesDock::shape() const {
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) return sig;
   const fm::Value t = fTracks.at((size_t)fTrack);
   const std::string tid(t.get("id").str());
-  for (auto& s : shownDevices(t)) sig += s.id + "/" + s.type + (s.pad >= 0 ? std::to_string(s.pad) : "") + (floatOf(tid, s.id) ? "*;" : ";");
+  for (auto& s : shownDevices(t)) sig += s.id + "/" + s.type + (s.type == "vst3" && s.s.count("key") ? s.s.at("key") : "") + (s.pad >= 0 ? std::to_string(s.pad) : "") + (floatOf(tid, s.id) ? "*;" : ";");
   return sig;
 }
 
@@ -1403,6 +1464,8 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->remove = within(tid, fHost.remove);
   h->sidechainMenu = within(tid, fHost.sidechainMenu);
   h->touch = within(tid, fHost.touch);
+  h->trainAsk = within(tid, fHost.trainAsk);
+  h->useModel = within(tid, fHost.useModel);
   h->knobMenu = within(tid, fHost.knobMenu);
   h->look = within(tid, fHost.look);
   h->ownApply = within(tid, fHost.ownApply);
@@ -1411,6 +1474,10 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->drag = within(tid, fHost.drag);
   h->modeItems = within(tid, fHost.modeItems);
   h->panelOf = within(tid, fHost.panelOf);
+  h->trackId = within(tid, fHost.trackId);
+  h->deviceValue = within(tid, fHost.deviceValue);
+  h->putDevice = within(tid, fHost.putDevice);
+  h->presetStep = within(tid, fHost.presetStep);
   h->remotesView = within(tid, fHost.remotesView);
   h->setRemotesView = within(tid, fHost.setRemotesView);
   h->modsView = within(tid, fHost.modsView);

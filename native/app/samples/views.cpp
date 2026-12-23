@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <cstdio>
 
 #include "include/core/SkCanvas.h"
@@ -473,141 +474,229 @@ View* openSampleBrowser(Window& w, Library& lib, SampleHost& host, SampleBrowser
 }
 
 // ------------------------------------------------------------------------------------------------- Where it clipped
+// A small picture of the song: the tracks' clips, the master's wave under them, and a red dot on the wave for every place
+// that clipped, with a line up to the clip it came from. It is drawn when the log, the wave or the place under the pointer
+// changes, never per frame.
 class ClipMapView : public View {
  public:
-  ClipMapView(ClipLog& log, ClipLogHost& host) : fLog(log), fHost(host) { fTracks = host.tracks(); relayoutSize(); }
-  static constexpr float kName = 96, kRow = 20, kMaster = 44;
-  void reload() { fTracks = fHost.tracks(); relayoutSize(); invalidate(); }
-  void relayoutSize() { height(8 + kRow * (float)fTracks.size() + kMaster + 8); }
-  double span() const {
-    double s = std::max(16.0, fHost.songBeats());
-    for (auto& p : fLog.places()) s = std::max(s, fLog.bars.barStart(p.bar));
-    s = std::max(s, (double)fLog.masterWave().size());
-    return s;
+  ClipMapView(ClipLog& log, ClipLogHost& host) : fLog(log), fHost(host) { cursor = Cursor::Point; reload(); }
+  static constexpr float kName = 96, kTop = 18, kRows = 200, kWave = 60, kFull = 11;
+  void reload() {
+    fTracks = fHost.tracks();
+    fWave = fHost.wave();
+    if (fHot >= (int)fLog.places().size()) fHot = -1;
+    // a row for each track with clips or a place that clipped
+    fRows.clear();
+    for (auto& t : fTracks) if (!t.clips.empty() || fLog.hits(t.id)) fRows.push_back(&t);
+    fRowH = fRows.empty() ? 0 : std::clamp(std::floor(kRows / (float)fRows.size()), 3.f, 20.f);
+    height(waveY() + kWave + 4);
+    double end = std::max(16.0, fHost.songBeats());
+    for (auto& p : fLog.places()) end = std::max(end, fLog.bars.barStart(p.bar));
+    fSpan = std::max(end, fLog.bars.barStart(fLog.bars.pos(end - 1e-6).bar + 1));  // whole bars
+    invalidate();
   }
-  float xOf(double beat) const { return kName + (float)(beat / span()) * (bounds().width() - kName - 6); }
-  float rowY(const std::string& id) const {
-    if (id == "@master") return 8 + kRow * (float)fTracks.size() + kMaster / 2;
-    for (size_t i = 0; i < fTracks.size(); ++i) if (fTracks[i].id == id) return 8 + kRow * (float)i + kRow / 2;
+  void look() {  // the song played on or was edited: drawn again only when its wave changed
+    const auto w = fHost.wave();
+    if (w.size() == fWave.size() && std::equal(w.begin(), w.end(), fWave.begin(), [](auto& a, auto& b) { return a.peak == b.peak && a.heard == b.heard; })) return;
+    reload();
+  }
+  float waveY() const { return kTop + fRowH * (float)fRows.size() + 8; }
+  float xOf(double beat) const { return kName + (float)(beat / fSpan) * (bounds().width() - kName - 6); }
+  int rowOf(const std::string& id) const {
+    for (size_t i = 0; i < fRows.size(); ++i) if (fRows[i]->id == id) return (int)i;
     return -1;
   }
+  SkPoint dotAt(const ClipPlace& p) const { return {xOf(p.beat), waveY() + 8}; }  // on the wave's top edge (tests click it)
+  const std::vector<ClipTrackInfo>& tracks() const { return fTracks; }
+  std::string nameOf(const std::string& id) const {
+    for (auto& t : fTracks) if (t.id == id) return t.name;
+    return id == "@master" ? "Master" : "Removed track";
+  }
+  uint32_t colorOf(const std::string& id) const {
+    for (auto& t : fTracks) if (t.id == id) return t.color;
+    return 0xffcfd3db;
+  }
+
   void paint(SkCanvas* c, const Ctx& x) override {
-    SkRect b = bounds();
-    SkPaint p;
-    p.setAntiAlias(true);
-    p.setColor(withAlpha(x.th.ink, 0.04f));
-    c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
+    const SkRect b = bounds();
+    const auto& P = fLog.places();
     const song::SigMap& G = fLog.bars;
-    // bar lines every 4 bars
-    p.setColor(withAlpha(x.th.ink, 0.06f));
-    for (int k = 0; G.barStart(k) < span(); k += 4) c->drawRect(SkRect::MakeXYWH(xOf(G.barStart(k)), 4, 1, b.height() - 8), p);
-    for (size_t i = 0; i < fTracks.size(); ++i) {
-      const auto& t = fTracks[i];
-      float y = 8 + kRow * (float)i;
-      drawText(c, x, t.name, 8, y + kRow / 2, kName - 12, x.th.fs1, x.th.lab);
+    const float wy = waveY(), right = b.width() - 6;
+    SkPaint p;
+    auto box = [&](const SkRect& r, SkColor col) { p.setColor(col); c->drawRect(r, p); };
+    p.setAntiAlias(true);
+    p.setColor(x.th.display);
+    c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
+    // bar lines with their numbers, as many as fit
+    const float barW = xOf(G.barStart(1)) - xOf(0);
+    int step = 1;
+    while (barW * (float)step < 34) step *= 2;
+    for (int k = 0; G.barStart(k) < fSpan - 1e-6; k += step) {
+      const float X = std::round(xOf(G.barStart(k)));
+      box(SkRect::MakeXYWH(X, kTop, 1, wy - kTop), withAlpha(x.th.ink, 0.07f));
+      drawText(c, x, std::to_string(k + 1), X + 2, 9, 40, 9, x.th.mut);
+    }
+    // the tracks; when the rows are too low for their names, those that clipped still get one
+    float nameY = 0;
+    for (size_t i = 0; i < fRows.size(); ++i) {
+      const auto& t = *fRows[i];
+      const float y = kTop + fRowH * (float)i, h = std::max(1.f, fRowH - 1);
+      const bool over = fLog.hits(t.id) > 0;
+      box(SkRect::MakeLTRB(kName, y, right, y + h), withAlpha(x.th.ink, i % 2 ? 0.02f : 0.04f));
+      if (fRowH >= kFull || over) {
+        const float cy = std::max(y + fRowH / 2, nameY);
+        if (fRowH >= kFull || cy < y + fRowH / 2 + 24) { drawText(c, x, t.name, 8, cy, kName - 14, 10, over ? x.th.ink : x.th.lab); nameY = cy + 12; }
+      }
       for (auto& [s, l] : t.clips) {
-        SkRect r = SkRect::MakeLTRB(xOf(s), y + 3, std::max(xOf(s) + 2, xOf(s + l)), y + kRow - 3);
-        bool hot = false;
-        for (auto& pl : fLog.places())
-          if (pl.track == t.id) {
-            const double a = G.barStart(pl.bar - 1), e = G.barStart(pl.bar);
-            if (a < s + l && e > s) hot = true;
-          }
-        p.setStyle(SkPaint::kFill_Style);
-        p.setColor(withAlpha(t.color, 0.45f));
-        c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), p);
-        if (hot) {  // the clip that clipped: red outline
-          p.setStyle(SkPaint::kStroke_Style);
-          p.setStrokeWidth(1.5f);
+        const SkRect r = SkRect::MakeLTRB(xOf(s), y, std::max(xOf(s) + 1.5f, xOf(s + l) - 0.5f), y + h);
+        box(r, withAlpha(t.color, 0.6f));
+        if (over && std::any_of(P.begin(), P.end(), [&, s = s, l = l](const ClipPlace& q) { return q.track == t.id && q.beat >= s && q.beat < s + l; })) {
+          p.setStyle(SkPaint::kStroke_Style);  // the clip that clipped
           p.setColor(x.th.rec);
-          c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), p);
+          c->drawRect(r.makeInset(0.5f, 0.5f), p);
+          p.setStyle(SkPaint::kFill_Style);
         }
       }
-      p.setStyle(SkPaint::kFill_Style);
     }
-    // master: waveform, 1 byte per beat
-    float my = 8 + kRow * (float)fTracks.size(), mh = kMaster - 6;
-    drawText(c, x, "Master", 8, my + kMaster / 2, kName - 12, x.th.fs1, x.th.ink, true);
-    const auto& wv = fLog.masterWave();
-    if (!wv.empty()) {
-      SkPath path;
-      float mid = my + kMaster / 2;
-      for (size_t i = 0; i < wv.size(); ++i) {
-        float h = std::min(1.f, wv[i] / 200.f) * mh / 2;
-        float x0 = xOf((double)i), x1 = xOf((double)i + 1);
-        SkRect r = SkRect::MakeLTRB(x0, mid - h, std::max(x0 + 0.8f, x1 - 0.3f), mid + h);
-        p.setColor(wv[i] > 200 ? withAlpha(x.th.rec, 0.9f) : withAlpha(x.th.accent, 0.6f));
-        c->drawRect(r, p);
+    // the master's wave: bright where it was heard, faint where it is worked out from the clips, red where it clipped
+    drawText(c, x, "Master", 8, wy + kWave / 2, kName - 14, 10, x.th.ink, true);
+    box(SkRect::MakeLTRB(kName, wy, right, wy + kWave), withAlpha(SK_ColorBLACK, 0.3f));
+    const float mid = wy + kWave / 2 + 5, amp = kWave / 2 - 9;
+    const int cols = std::max(1, (int)(right - kName));
+    std::vector<uint8_t> red((size_t)cols, 0);
+    for (auto& q : P) for (int k = -1; k <= 1; ++k) if (const int at = (int)(xOf(q.beat) - kName) + k; at >= 0 && at < cols) red[(size_t)at] = 1;
+    p.setAntiAlias(false);
+    for (int k = 0; k < cols; ++k) {
+      const double q0 = k * fSpan / cols * 4, q1 = (k + 1) * fSpan / cols * 4;
+      float heard = 0, est = 0;
+      for (size_t q = (size_t)q0; q < fWave.size() && (double)q < std::max(q1, std::floor(q0) + 1); ++q) (fWave[q].heard ? heard : est) = std::max(fWave[q].heard ? heard : est, fWave[q].peak);
+      const float v = std::max(heard, est);
+      if (v <= 0.001f) continue;
+      const float h = std::max(0.5f, std::clamp((20 * std::log10(v) + 48) / 54, 0.f, 1.f) * amp);
+      box(SkRect::MakeXYWH(kName + (float)k, mid - h, 1, 2 * h), red[(size_t)k] ? x.th.rec : heard > 0 ? withAlpha(x.th.accent, 0.9f) : withAlpha(x.th.ink, 0.2f));
+    }
+    p.setAntiAlias(true);
+    // the dots, the picked one and the one under the pointer last
+    const ClipPlace* sel = fLog.chosen();
+    for (int pass = 0; pass < 2; ++pass)
+      for (size_t i = 0; i < P.size(); ++i) {
+        const ClipPlace& q = P[i];
+        const bool on = (int)i == fHot || &q == sel;
+        if (on != (pass == 1)) continue;
+        const SkPoint d = dotAt(q);
+        const int r = rowOf(q.track);
+        const float top = r < 0 ? wy : kTop + fRowH * (float)r, R = std::min(5.5f, 2.8f + 0.7f * std::log2(1.f + (float)q.hits)) + (on ? 1.5f : 0);
+        box(SkRect::MakeLTRB(d.x() - 0.5f, top, d.x() + 0.5f, d.y()), withAlpha(x.th.rec, on ? 0.9f : 0.3f));
+        if (r >= 0) box(SkRect::MakeXYWH(d.x() - 1, top, 2, std::max(2.f, fRowH - 1)), x.th.rec);
+        p.setColor(x.th.rec);
+        c->drawCircle(d, R, p);
+        if (on) { p.setStyle(SkPaint::kStroke_Style); p.setColor(x.th.ink); c->drawCircle(d, R, p); p.setStyle(SkPaint::kFill_Style); }
       }
-    } else {
-      drawText(c, x, "the master's level shows here while the song plays", kName, my + kMaster / 2, b.width() - kName - 10, x.th.fs1, x.th.dis);
-    }
-    // red dots: one per place, bigger with more hits
-    for (auto& pl : fLog.places()) {
-      float y = rowY(pl.track);
-      if (y < 0) continue;
-      float cx = xOf((G.barStart(pl.bar - 1) + G.barStart(pl.bar)) / 2), r = std::min(7.f, 2.5f + std::log2(1.f + pl.hits));
-      p.setColor(x.th.rec);
-      c->drawCircle(cx, y, r, p);
-      p.setColor(withAlpha(SK_ColorWHITE, 0.5f));
-      c->drawCircle(cx - r * 0.3f, y - r * 0.3f, r * 0.3f, p);
+    if (P.empty()) drawText(c, x, "Nothing clipped yet. Places that go over 0 dB show here while the song plays.", kName + 8, wy + kWave - 8, right - kName - 12, 10, x.th.mut);
+    if (fHot >= 0 && fHot < (int)P.size()) {  // what the place under the pointer is
+      const ClipPlace& q = P[(size_t)fHot];
+      const SkRect r = SkRect::MakeXYWH(std::clamp(dotAt(q).x() - 95, 4.f, std::max(4.f, b.width() - 194)), wy - 42, 190, 38);
+      p.setColor(x.th.panel2);
+      c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), p);
+      p.setStyle(SkPaint::kStroke_Style);
+      p.setColor(withAlpha(x.th.rec, 0.6f));
+      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 5, 5), p);
+      p.setStyle(SkPaint::kFill_Style);
+      char s[64];
+      std::snprintf(s, sizeof s, "%+.1f dB, %d time%s", 20 * std::log10(std::max(1e-6f, q.peak)), q.hits, q.hits == 1 ? "" : "s");
+      drawText(c, x, nameOf(q.track), r.left() + 8, r.top() + 11, 84, 11, x.th.ink, true);
+      drawText(c, x, s, r.left() + 96, r.top() + 11, 90, 10, x.th.lab);
+      drawText(c, x, "Bar " + G.barBeat(q.beat) + " · " + fHost.clock(q.beat) + " · click to go there", r.left() + 8, r.top() + 27, 176, 10, x.th.mut);
     }
   }
   bool pointer(const PointerEvent& e, SkPoint at) override {
-    if (e.kind != PointerEvent::Down || e.button != 0) return false;
-    const ClipPlace* best = nullptr;
-    float bd = 14;
-    for (auto& pl : fLog.places()) {
-      float y = rowY(pl.track);
-      if (y < 0) continue;
-      float d = std::hypot(at.x() - xOf((fLog.bars.barStart(pl.bar - 1) + fLog.bars.barStart(pl.bar)) / 2), at.y() - y);
-      if (d < bd) { bd = d; best = &pl; }
+    if (e.kind == PointerEvent::Move) {
+      if (const int i = pick(at); i != fHot) { fHot = i; invalidate(); }
+      return false;
     }
-    if (best) { fHost.locate(best->track, fLog.bars.barStart(best->bar - 1)); return true; }
-    if (at.x() > kName) {  // a click elsewhere locates there
-      double beat = (at.x() - kName) / std::max(1.f, bounds().width() - kName - 6) * span();
-      fHost.locate("", fLog.bars.barAt(beat));
+    if (e.kind != PointerEvent::Down || e.button != 0) return false;
+    if (const int i = pick(at); i >= 0) {
+      const ClipPlace p = fLog.places()[(size_t)i];
+      fLog.choose(p.track, p.bar);
+      if (onPick) onPick();
+      fHost.go(p);
       return true;
     }
-    return false;
+    if (at.x() < kName) return false;
+    fHost.locate(fLog.bars.barAt((at.x() - kName) / std::max(1.f, bounds().width() - kName - 6) * fSpan));  // elsewhere: that bar
+    return true;
   }
+  void hoverChanged() override { if (!hovered() && fHot >= 0) { fHot = -1; invalidate(); } }
   std::string describe() const override { return "clip map"; }
-  const std::vector<ClipTrackInfo>& tracks() const { return fTracks; }
+  std::function<void()> onPick;
 
  private:
+  int pick(SkPoint at) const {  // the nearest place in this row, or in any row when on the wave or the bar numbers
+    int best = -1;
+    float bd = 8;
+    const bool any = at.y() >= waveY() - 2 || at.y() < kTop;
+    const int row = any || fRowH <= 0 ? -1 : (int)((at.y() - kTop) / fRowH);
+    for (size_t i = 0; i < fLog.places().size(); ++i) {
+      const ClipPlace& p = fLog.places()[i];
+      if (!any && rowOf(p.track) != row) continue;
+      if (const float d = std::fabs(at.x() - xOf(p.beat)); d < bd) { bd = d; best = (int)i; }
+    }
+    return best;
+  }
   ClipLog& fLog;
   ClipLogHost& fHost;
   std::vector<ClipTrackInfo> fTracks;
+  std::vector<const ClipTrackInfo*> fRows;
+  std::vector<ClipWaveCell> fWave;
+  double fSpan = 16;
+  float fRowH = 0;
+  int fHot = -1;  // the place under the pointer (index in the log)
 };
 
 namespace {
 class ClipListRow : public View {
  public:
-  ClipListRow(ClipPlace p, std::string name, ClipLogHost& h, double at) : fP(std::move(p)), fName(std::move(name)), fH(h), fAt(at) { cursor = Cursor::Point; height(22); }
+  ClipListRow(ClipPlace p, std::string name, uint32_t col, ClipLog& log, ClipLogHost& h, std::function<void()> picked)
+      : fP(std::move(p)), fName(std::move(name)), fClock(h.clock(fP.beat)), fCol(col), fLog(log), fH(h), fPicked(std::move(picked)) {
+    cursor = Cursor::Point;
+    height(22);
+    tip = "Go there: the arrangement shows the bar, the Mixer opens on this channel";
+  }
   void paint(SkCanvas* c, const Ctx& x) override {
-    SkRect b = bounds();
+    const SkRect b = bounds();
     SkPaint p;
     p.setAntiAlias(true);
-    if (hovered()) { p.setColor(withAlpha(x.th.ink, 0.06f)); c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), p); }
+    const ClipPlace* sel = fLog.chosen();
+    const bool on = sel && sel->track == fP.track && sel->bar == fP.bar;
+    if (on || hovered()) { p.setColor(on ? withAlpha(x.th.rec, 0.18f) : withAlpha(x.th.ink, 0.06f)); c->drawRRect(SkRRect::MakeRectXY(b, 4, 4), p); }
     p.setColor(x.th.rec);
     c->drawCircle(10, b.centerY(), 3.5f, p);
-    drawText(c, x, fName, 20, b.centerY(), 170, x.th.fs2, x.th.ink);
-    drawText(c, x, "bar " + std::to_string(fP.bar), 200, b.centerY(), 70, x.th.fs2, x.th.lab);
+    drawText(c, x, "Bar " + std::to_string(fP.bar), 22, b.centerY(), 66, x.th.fs2, x.th.ink, true);
+    drawText(c, x, fClock, 90, b.centerY(), 60, x.th.fs2, x.th.lab);
+    p.setColor(fCol);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(156, b.centerY() - 4, 8, 8), 2, 2), p);
+    drawText(c, x, fName, 170, b.centerY(), b.width() - 350, x.th.fs2, x.th.ink);
     char s[64];
-    std::snprintf(s, sizeof s, "%d hit%s \xC2\xB7 peak %+.1f dB", fP.hits, fP.hits == 1 ? "" : "s", 20 * std::log10(std::max(1e-6f, fP.peak)));
-    drawText(c, x, s, 280, b.centerY(), b.width() - 290, x.th.fs1, x.th.mut);
+    std::snprintf(s, sizeof s, "peak %+.1f dB", 20 * std::log10(std::max(1e-6f, fP.peak)));
+    drawText(c, x, s, b.width() - 170, b.centerY(), 100, x.th.fs1, x.th.lab);
+    drawText(c, x, std::to_string(fP.hits) + (fP.hits == 1 ? " time" : " times"), b.width() - 66, b.centerY(), 62, x.th.fs1, x.th.mut);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
-    if (e.kind == PointerEvent::Down && e.button == 0) { fH.locate(fP.track, fAt); return true; }
-    return false;
+    if (e.kind != PointerEvent::Down || e.button != 0) return false;
+    fLog.choose(fP.track, fP.bar);
+    fPicked();
+    fH.go(fP);
+    return true;
   }
   std::string describe() const override { return "clip " + fName + " bar " + std::to_string(fP.bar); }
 
  private:
   ClipPlace fP;
-  std::string fName;
+  std::string fName, fClock;
+  uint32_t fCol;
+  ClipLog& fLog;
   ClipLogHost& fH;
-  double fAt;  // the bar's first beat
+  std::function<void()> fPicked;
 };
 
 class ClipLogPane : public View {
@@ -618,11 +707,18 @@ class ClipLogPane : public View {
     top->row().alignItems(1).gap(6);
     if (!close) top->add<Label>("Where it clipped", 3, Label::Ink, 600)->grow(1);
     fSum = top->add<Label>("", 1, Label::Mut);
-    top->add<Button>("Clear", [this] { fLog.clear(); rebuild(); })->tip = "Forget every clip";
+    fWhy = top->add<Button>("Why?", [this] {
+      const ClipPlace* p = fLog.chosen();
+      if (p) fHost.why(*p);
+      else if (auto L = fLog.newestFirst(); !L.empty()) fHost.why(L[0]);
+    });
+    fWhy->tip = "What adds up at the place you clicked, or else at the newest one";
+    fClear = top->add<Button>("Clear", [this] { fLog.clear(); rebuild(); });
+    fClear->tip = "Forget every place that clipped";
     fTop = top;
     fMap = add<ClipMapView>(log, host);
+    fMap->onPick = [this] { picked(); };
     fScroll = add<ScrollView>();
-    fScroll->height(150);
     rebuild();
   }
   View* top() const { return fTop; }
@@ -633,26 +729,40 @@ class ClipLogPane : public View {
     View* c = fScroll->content();
     c->clearChildren();
     c->gap(1);
-    auto tr = fMap->tracks();
-    for (auto& pl : fLog.newestFirst()) {
-      std::string n = pl.track == "@master" ? "Master" : pl.track;
-      for (auto& t : tr) if (t.id == pl.track) n = t.name;
-      c->add<ClipListRow>(pl, n, fHost, fLog.bars.barStart(pl.bar - 1));
-    }
-    if (fLog.places().empty()) c->add<Label>("Nothing clipped. Overs show here while the song plays.", 2, Label::Mut);
-    fSum->setText(std::to_string(fLog.total()) + " hits in " + std::to_string(fLog.places().size()) + " places");
+    for (auto& pl : fLog.newestFirst()) c->add<ClipListRow>(pl, fMap->nameOf(pl.track), fMap->colorOf(pl.track), fLog, fHost, [this] { picked(); });
+    const int n = (int)fLog.places().size(), hits = fLog.total();
+    fScroll->setHidden(!n);
+    fScroll->height(std::min(150.f, 23.f * (float)n));
+    fWhy->setEnabled(n > 0);
+    fClear->setEnabled(n > 0);
+    fSum->setText(n ? std::to_string(n) + (n == 1 ? " place, " : " places, ") + std::to_string(hits) + (hits == 1 ? " time" : " times") : "");
     relayout();
     invalidate();
   }
-  // the log grows while playing: the window looks again on display frames it is given (twice a second at most)
+  // the log grows while playing: the window looks again twice a second, and draws only what changed
   void paint(SkCanvas*, const Ctx& x) override {
     if (!fWake) { fWake = true; wakeAt(x.now + 0.5); }
   }
+  void picked() {
+    invalidate();
+    fPicked = true;
+    wakeAt(now() + 0.1);  // once the Mixer that go() opens is laid out
+  }
+  void stepAside() {  // the window goes to the other side when it lies over the channel it just opened
+    const ClipPlace* p = fLog.chosen();
+    View* top = this;
+    while (top->parent()) top = top->parent();
+    if (!p || !window()->hasLayer(top)) return;
+    const SkRect s = fHost.shown(*p), w = top->winRect();
+    if (s.isEmpty() || !SkRect::Intersects(s, w)) return;
+    window()->placeLayer(top, {s.centerX() < window()->size().width() / 2 ? window()->size().width() - w.width() - 12 : 12, w.top()});
+  }
   void wake(double t) override {
     if (fLog.version() != fSeen) rebuild();
+    else fMap->look();
+    if (std::exchange(fPicked, false)) stepAside();
     wakeAt(t + 0.5);
   }
-  ClipMapView* map() const { return fMap; }
 
  private:
   ClipLog& fLog;
@@ -661,8 +771,9 @@ class ClipLogPane : public View {
   ScrollView* fScroll;
   Label* fSum;
   View* fTop = nullptr;
+  Button *fWhy, *fClear;
   uint64_t fSeen = 0;
-  bool fWake = false;
+  bool fWake = false, fPicked = false;
 };
 }  // namespace
 
@@ -676,9 +787,10 @@ View* buildClipLog(View* into, ClipLog& log, ClipLogHost& host, std::function<vo
 }
 
 View* openClipLog(Window& w, ClipLog& log, ClipLogHost& host) {
-  auto box = std::make_unique<PanelBox>(720);
+  auto box = std::make_unique<PanelBox>(640);
   PanelBox* b = box.get();
   Window* win = &w;
+  b->winId = "Where it clipped";
   buildClipLog(b, log, host, [win, b] { win->closeLayer(b); });
   return w.openLayer(std::move(box), {80, 70}, false, false);
 }

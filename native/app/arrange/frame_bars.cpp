@@ -11,6 +11,7 @@
 #include <unordered_map>
 
 #include "arrange/arrange.h"
+#include "arrange/bar_buttons.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
@@ -19,6 +20,7 @@
 #include "core/ui/materials.h"
 #include "arrange/loudness.h"
 #include "arrange/settings_mark.h"
+#include "arrange/song_overview.h"
 #include "mixer/mixer.h"
 #include "yoga/Yoga.h"
 #include "core/safe_text.h"
@@ -66,14 +68,12 @@ const Icon kCycle{16, {{"M2.5 12.5h9.2a2.3 2.3 0 0 0 2.3-2.3V7.6a2.3 2.3 0 0 0-2
 const Icon kStop{16, {{"M5 4h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", 1.8f}}};
 const Icon kPlay{16, {{"M5 3.4v9.2l7.6-4.6z", 1.6f}}};
 const Icon kRec{16, {{"M12.6 8a4.6 4.6 0 1 1-9.2 0a4.6 4.6 0 1 1 9.2 0z", 1.8f}}};
-const Icon kCapture{20, {{"M4.2 7.2A6.8 6.8 0 1 1 3.3 11", 1.8f}, {"M2.6 4.4l1.6 2.9 3-1.2", 1.8f}, {"M13.1 10.6a2.9 2.9 0 1 1-5.8 0a2.9 2.9 0 1 1 5.8 0z", 0}}};
 const Icon kKeys{20, {{"M3.3 4h13.4a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1-1.8 1.8H3.3a1.8 1.8 0 0 1-1.8-1.8V5.8A1.8 1.8 0 0 1 3.3 4z", 1.5f},
                       {"M4 6.6h1.8v1.6H4zM6.9 6.6h1.8v1.6H6.9zM9.8 6.6h1.8v1.6H9.8zM12.7 6.6h1.8v1.6h-1.8zM5.4 9.2h1.8v1.6H5.4zM8.3 9.2h1.8v1.6H8.3zM11.2 9.2h1.8v1.6h-1.8zM14.1 9.2h1.8v1.6h-1.8zM6.2 11.9h7.6v1.6H6.2z", 0}}};
 const Icon kMetro{16, {{"M6 2.5h4l2.6 11H3.4z", 1.5f}, {"M8 10.5 12 3.5", 1.5f}}};
 const Icon kFollow{16, {{"M2.5 8h9M8.5 4.5 12 8l-3.5 3.5M13.5 3v10", 1.6f}}};
 const Icon kSpectrum{20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.7f}}};
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
-const Icon kMixer{24, {{"M6 4v16M12 4v16M18 4v16", 2}, {"M4.5 13h3a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1zM10.5 7h3a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM16.5 11h3a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1z", 0}}};
 const Icon kDock{16, {{"M2.5 3.5h11v9h-11zM6 3.5v9", 1.4f}}};
 
 const SkPath& parsed(const char* d) {
@@ -426,6 +426,7 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
 }
 
 void WebGroup::paint(SkCanvas* c, const Ctx& x) {
+  if (bare) return;
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
@@ -442,33 +443,66 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
 
 // ============================================================================================ read-outs
 
+double LocatorLcd::beat() const {
+  song::Song* S = fS->song();
+  if (!S) return 0;
+  bool lOn = false; double lA = S->loopA, lB = S->loopB;
+  fS->loopNow(lOn, lA, lB);  // task WLP5c: the in-clip note editor's clip loop shows here too
+  const bool range = lB > lA;
+  return fEnd ? (range ? lB : S->endBeat) : (range ? lA : 0);
+}
+
+// the part of the song the loop starts or ends in (an end on a border belongs to the part before it)
+const song::Section* LocatorLcd::part() const {
+  song::Song* S = fS->song();
+  if (!S) return nullptr;
+  const double b = beat() + (fEnd ? -1e-3 : 1e-3);
+  for (auto& x : S->sections) if (b >= x.start && b < x.start + x.len) return &x;
+  return nullptr;
+}
+
 void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   drawLcd(c, b);
-  drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), pageC(kInkLcd));
   song::Song* S = fS->song();
-  double beat = 0;
-  if (S) {
-    bool lOn = false; double lA = S->loopA, lB = S->loopB;
-    fS->loopNow(lOn, lA, lB);  // task WLP5c: the in-clip note editor's clip loop shows here too
-    const bool range = lB > lA;
-    beat = fEnd ? (range ? lB : S->endBeat) : (range ? lA : 0);
+  const song::Section* sec = part();
+  if (sec) {  // its colour on the face and along the outer edge, its name over the position
+    c->save();
+    c->clipRRect(SkRRect::MakeRectXY(b, 9, 9), true);
+    c->drawRect(b, fillP(withAlpha(sec->color, 0.13f)));
+    c->drawRect(fEnd ? SkRect::MakeLTRB(b.right() - 3, 0, b.right(), b.bottom()) : SkRect::MakeLTRB(0, 0, 3, b.bottom()), fillP(sec->color));
+    c->restore();
   }
-  std::string t = barsText(beat, S ? &S->sigs : nullptr);
+  drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), sec ? sec->color : pageC(kInkLcd));
+  std::string t = barsText(beat(), S ? &S->sigs : nullptr);
   SkFont f = x.text.mono();
-  f.setSize(11.5f);
+  const float size = sec ? 10.5f : 11.5f;
+  f.setSize(size);
   f.setEmbolden(true);
   float w = utf8::width(f, t);
   if (const float room = b.width() - 8 - 23; w > room) {  // the small form in a narrow window
-    f.setSize(11.5f * room / w);
+    f.setSize(size * room / w);
     w = room;
   }
-  utf8::draw(c, t, b.right() - 8 - w, b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), S && S->loopOn ? 1.f : 0.8f)));
+  utf8::draw(c, t, b.right() - 8 - w, sec ? b.bottom() - 4.5f : b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), S && S->loopOn ? 1.f : 0.8f)));
+  if (!sec) return;
+  std::string n = sec->name;
+  const SkFont nf = x.text.inter(700, 9.5f);
+  const float room = b.width() - 26 - 8;
+  if (utf8::width(nf, n) > room) {
+    while (!n.empty() && utf8::width(nf, n + "\u2026") > room) utf8::pop(n);
+    n += "\u2026";
+  }
+  utf8::draw(c, n, 26, b.top() + 11, nf, fillP(mix(sec->color, pageC(SK_ColorWHITE), 0.75f)));
 }
 
 bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
   song::Song* S = fS->song();
   if (!S) return false;
+  if (e.button == 1) {
+    if (e.kind == PointerEvent::Up && onMenu && bounds().contains(p.x(), p.y())) onMenu({winRect().left() + p.x(), winRect().top() + p.y()});
+    return true;
+  }
   if (e.kind == PointerEvent::Down) {
     fY0 = p.y();
     const bool range = S->loopB > S->loopA;
@@ -533,16 +567,6 @@ class BarBox : public View {
   ArrClock* fC;
 };
 
-// the Mixer button also turns the master up and down with the wheel
-class MixerButton : public WebButton {
- public:
-  MixerButton(ArrangeScreen* s, const Icon* icon, std::function<void()> click) : WebButton("Mixer", icon, std::move(click)), fS(s) {}
-  bool scroll(const ScrollEvent& e, SkPoint) override { fS->nudgeMaster(e.dy); return true; }
-  void wake(double) override { fS->settleMaster(); }
-
- private:
-  ArrangeScreen* fS;
-};
 }  // namespace
 
 ArrClock::ArrClock() { width(236); height(28); outset = 0; add<BarBox>(this); }
@@ -673,23 +697,17 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   }
 }
 
+// no box: the word and the number stand on the bar itself
 void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
-  SkRect b = bounds();
-  drawLcd(c, b, 6);
-  if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), fillP(pageC(SkColorSetARGB(12, 255, 255, 255))));
-  SkFont lab = x.text.inter(600, 9);
-  float lx = 11;
-  if (!small) for (char ch : std::string("CPU")) { utf8::draw(c, {&ch, 1}, lx, b.centerY() + 3.5f, lab, fillP(pageC(0xff8a8f9c))); lx += utf8::width(lab, {&ch, 1}) + 1.4f; }
-  const SkColor col = fV < 0 ? pageC(0xff8a8f9c) : fV >= 85 ? pageC(0xffff6b6b) : fV >= 60 ? pageC(0xfff5c84c) : pageC(0xff3ecf8e);
-  std::string v = fV < 0 ? "-" : std::to_string(fV);  // - = no sound engine to measure
-  SkFont f = x.text.mono();
-  f.setSize(12);
-  f.setEmbolden(true);
-  SkFont u = x.text.inter(600, 8);
-  float vw = utf8::width(f, v), uw = u.measureText("%", 1, SkTextEncoding::kUTF8);
-  float vx = b.right() - 9 - uw - 1 - vw;
-  utf8::draw(c, v, vx, b.centerY() + 4.3f, f, fillP(col));
-  c->drawSimpleText("%", 1, SkTextEncoding::kUTF8, vx + vw + 1, b.centerY() + 4.3f, u, fillP(withAlpha(col, 0.8f)));
+  const SkRect b = bounds();
+  const float y = b.centerY() + 4;
+  const bool hot = hovered();
+  const SkColor quiet = pageC(hot ? 0xffc9ccd4 : 0xff8a8f9c);
+  const SkColor col = fV < 0 ? quiet : fV >= 85 ? pageC(0xffff6b6b) : fV >= 60 ? pageC(0xfff5c84c) : pageC(hot ? 0xffffffff : 0xffdcdee6);
+  const std::string v = fV < 0 ? "\u2013" : std::to_string(fV) + "%";  // – = no sound engine to measure
+  const SkFont lab = x.text.inter(500, 11), num = x.text.inter(600, 11);
+  if (!small) utf8::draw(c, "CPU", 6, y, lab, fillP(quiet));
+  utf8::draw(c, v, small ? b.centerX() - utf8::width(num, v) / 2 : 6 + utf8::width(lab, "CPU") + 5, y, num, fillP(col));
 }
 
 void CpuMeter::sample(bool playing) {
@@ -1036,9 +1054,10 @@ void ArrangeScreen::buildBottom() {
   ai->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawIcon(c, kAxolotl, SkRect::MakeXYWH(b.centerX() - 16, b.centerY() - 17, 32, 32), calmC(pageC(0xff7c8190))); };
   ai->tip = "Axolotl, the assistant";
   fLocL = bar->add<LocatorLcd>(this, false);
-  fLocL->tip = "Loop start (left locator). Drag up or down: whole bars";
   fLocR = bar->add<LocatorLcd>(this, true);
-  fLocR->tip = "Loop end (right locator). Drag up or down: whole bars";
+  fLocL->tip = "Loop start, and the part of the song it is in. Drag up or down: whole bars. Right-click: loop a part of the song";
+  fLocR->tip = "Loop end, and the part of the song it is in. Drag up or down: whole bars. Right-click: loop a part of the song";
+  for (LocatorLcd* l : {fLocL, fLocR}) l->onMenu = [this, l](SkPoint at) { partsMenu(l, at); };
   // transport
   WebGroup* gt = group(162);
   auto tbtn = [&](const Icon* ic, SkColor ink, std::function<void()> f) {
@@ -1085,19 +1104,12 @@ void ArrangeScreen::buildBottom() {
   fRecordB = recB;
   // capture and the keyboard piano
   WebGroup* gc = group(76);
-  auto* cap = gc->add<WebButton>("", nullptr, [this] { if (runCmd) runCmd("capture.window"); });
+  auto* cap = gc->add<CaptureButton>([this] { if (runCmd) runCmd("capture.window"); });
+  fCapture = cap;
   cap->first = true;
   cap->grow();
-  cap->ink = 0xff4cc9f0;
-  cap->tip = "Capture what you just played. Right-click: history";
+  cap->tip = "Capture: the notes you just played, ready to become a clip. Right-click: history";
   cap->onRightClick = [this] { if (runCmd) runCmd("capture.history"); };
-  cap->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) {
-    drawIcon(c, kCapture, SkRect::MakeXYWH(b.left() + 7, b.centerY() - 8, 16, 16), pageC(0xff4cc9f0));
-    SkRect box = SkRect::MakeLTRB(b.left() + 30, b.top() + 3, b.right() - 4, b.bottom() - 3);
-    drawLcd(c, box, 5);
-    for (int i = 1; i < 4; ++i) c->drawLine(box.left() + box.width() * i / 4, box.top() + 3, box.left() + box.width() * i / 4, box.bottom() - 3, lineP(pageC(SkColorSetARGB(25, 255, 255, 255))));
-    c->drawCircle(box.right() - 4, box.top() + 4, 1.8f, fillP(pageC(0xffff5a5a)));
-  };
   WebGroup* gk = group(34);
   auto* kb = gk->add<WebButton>("", &kKeys, [this] { if (runCmd) runCmd("view.keyboard"); frameStateChanged(); });
   kb->first = true;
@@ -1106,6 +1118,7 @@ void ArrangeScreen::buildBottom() {
   kb->onFn = [this] { return cmdOn && cmdOn("view.keyboard"); };
   kb->tip = "Computer keyboard piano";
   kb->cmd = "view.keyboard";
+  fKeysB = kb;
   // tempo, metronome, position, time
   fTempo = bar->add<TempoLcd>();
   fTempo->step = 0.5;
@@ -1166,58 +1179,51 @@ void ArrangeScreen::buildBottom() {
     openMenu(*window(), std::move(m), at);
   };
   fClock->onBar = [this] { askBar(); };
-  // one solo lamp for the whole song: lit while any track is soloed, a click clears every solo (in the free room
-  // after the clock, so no other button moves)
-  auto* so = group(26)->add<WebButton>("S", nullptr, [this] { clearSolos(); });
-  fSoloBtn = so;
-  so->first = true;
-  so->grow();
-  so->ink = 0xff8a8e99;
-  so->onInk = 0xffffffff;
-  so->litTop = 0xff3b78e0;
-  so->onFn = [this] { return fSong && fSong->anySolo(); };
-  so->tip = "Solo lamp: lit while a track is soloed. Click to clear every solo";
   bar->spacer = bar->add<View>();
   bar->spacer->grow();
-  // the Arrangement / Clips / Live switch and the loop dock (native, Ilja kept them)
-  WebGroup* gv = group(168);
+  // which view fills the window: exactly one of the three is on, in solid blue. A second click on Clips or Live goes back
+  WebGroup* gv = group(148);
   const char* mn[3] = {"Arrange", "Clips", "Live"};
-  const float mw[3] = {60, 42, 36};
+  const float mw[3] = {60, 44, 42};
   for (int i = 0; i < 3; ++i) {
     auto* b = gv->add<WebButton>(mn[i], nullptr, [this, i] { setMode(fMode == Mode(i) ? Mode::Arrangement : Mode(i)); });
     fModeBtn[i] = b;
-    b->first = i == 0;
+    b->first = true;
     b->width(mw[i]);
     b->ink = 0xffaeb3bf;
+    b->litTop = 0xff3d6cc8;
     b->onInk = SK_ColorWHITE;
     b->textSize = 11;
     b->setOn(i == 0);
   }
   fModeBtn[0]->tip = "The arrangement";
-  fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across";
+  fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across. Click again: back to the arrangement";
   fModeBtn[1]->cmd = "view.clips";
-  fModeBtn[2]->tip = "Live: one playhead loops a page of bars";
-  auto* dk = gv->add<WebButton>("", &kDock, [this] { setDock(!fDockOpen); });
+  fModeBtn[2]->tip = "Live: one playhead loops a page of bars. Click again: back to the arrangement";
+  // what is shown beside it: switches, each on or off by itself
+  WebGroup* gp = group(68);
+  auto* dk = gp->add<WebButton>("", &kDock, [this] { setDock(!fDockOpen); });
   fDockBtn = dk;
-  dk->grow();
+  dk->first = true;
+  dk->width(33);
   dk->ink = 0xffaeb3bf;
-  dk->onInk = SK_ColorWHITE;
-  dk->tip = "The loop dock left of the song start: loops that play on their own";
-  auto* mapB = group(34)->add<WebButton>("", &kScope, [this] { toggleMap(); });
-  mapB->first = true;
-  mapB->grow();
-  mapB->ink = 0xffdcdee6;
-  mapB->onFn = [this] { return fMap && !fMap->hidden(); };
+  dk->onInk = 0xff8fb8ff;
+  dk->tip = "The loop dock left of the song start: loops that play on their own. It stays off until you switch it on";
+  auto* mapB = gp->add<WebButton>("", &kScope, [this] { toggleMap(); });
+  mapB->width(33);
+  mapB->ink = 0xffaeb3bf;
+  mapB->onInk = 0xff8fb8ff;
+  mapB->onFn = [this] { return mapShown(); };
   mapB->tip = "The Map: stereo picture, spectrum, the song's wave, levels and the song overview";
   mapB->cmd = "view.map";
-  auto* lat = plain("Latency", nullptr, 66, nullptr);
+  WebGroup* gLat = group(76);
+  auto* lat = gLat->add<WebButton>("Latency", nullptr, nullptr);
+  lat->first = true;
+  lat->grow();
   fLatBtn = lat;
-  lat->caps = true;
-  lat->textSize = 9;
-  lat->textWeight = 700;
-  lat->ink = 0xff6f7482;
-  lat->onInk = 0xffe6f1ff;
-  lat->litTop = SkColorSetARGB(90, 59, 120, 224);
+  lat->textSize = 10;  // "Latency auto" fits
+  lat->ink = 0xff8a8e99;
+  lat->onInk = 0xff8fb8ff;
   lat->tip = "Latency, for playing live: draws the arrangement simply; meters are never slowed. Right-click: Off, Auto or On";
   lat->onClick = [this] { setLatency(latency == 0 ? 2 : 0); };
   lat->onRightClick = [this, lat] {
@@ -1237,44 +1243,49 @@ void ArrangeScreen::buildBottom() {
   analysers.button = sp;
   sp->first = true;
   sp->grow();
-  sp->ink = 0xffdcdee6;
-  sp->onInk = 0xfff3ecff;
-  sp->litTop = SkColorSetARGB(102, 180, 140, 255);
-  sp->litBot = SkColorSetARGB(41, 180, 140, 255);
+  sp->ink = 0xffaeb3bf;
+  sp->onInk = 0xff8fb8ff;
   sp->onFn = [this] { return analysers.isOpen(); };
   sp->tip = "Spectrum: a see-through spectrum of the master (and the selected track) that floats over everything. Click again to close it.";
-  // the native Mixer button (Ilja kept it)
-  WebGroup* gx = group(192);
-  auto* mx = gx->add<MixerButton>(this, &kMixer, [this] { toggleMixer(); });
+  WebGroup* gx = group(78);
+  auto* mx = gx->add<MixerButton>(this, [this] { toggleMixer(); });
   mx->onRightClick = [this] { toggleMasterPop(); };
   fMixerBtn = mx;
   mx->first = true;
-  mx->width(68);
-  mx->ink = 0xffdcdee6;
+  mx->grow();
   mx->textInk = 0xffdcdee6;
-  mx->onInk = SK_ColorWHITE;
+  mx->onInk = 0xff8fb8ff;
   mx->cmd = "view.mixer";
   mx->tip = "Show / hide the Mixer. Right-click: the master volume. Scroll: turn it up or down";
-  // the master's loudness, in the Mixer button's group as in the web app
-  auto* lb = gx->add<LoudButton>(loud, [this] { toggleLoudness(); });
+  // the master's loudness: a button of its own
+  WebGroup* gl = group(50);
+  gl->bare = true;  // quiet: a small number on the bar, like the CPU
+  auto* lb = gl->add<LoudButton>(loud, [this] { toggleLoudness(); });
   fLoudBtn = lb;
+  lb->first = true;
   lb->grow();
   fCpu = bar->add<CpuMeter>();
   fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box, right-click for the Performance settings";
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
+  lb->menuMark = fCpu->menuMark = false;  // plain text on the bar: no corner marks beside it, the tips name the right-click
   fCpu->onRightClick = [this] { if (runCmd) runCmd("settings.performance"); };
-  auto pair = [lb, mx, gx] { gx->setHidden(false); gx->width((mx->hidden() ? 2.f : mx->showText ? 70.f : 36.f) + (lb->compact ? 58.f : 122.f)); };
-  fMixerPair = pair;
-  bar->folds.push_back({64, [lb, pair](bool on) { lb->compact = on; pair(); }});
-  bar->folds.push_back({28, [this](bool on) { fCpu->small = on; fCpu->width(on ? 46 : 74); }});
-  bar->folds.push_back({34, [mx, pair](bool on) { mx->showText = !on; mx->width(on ? 34 : 68); pair(); }});
+  const size_t mixFold = bar->folds.size() + 1;
+  auto fit = [bar, mx, gx, mixFold] {
+    gx->width(mx->room() + 2);
+    if (mixFold < bar->folds.size()) bar->folds[mixFold].saves = mx->room(false) - mx->room(true);  // each look has its own width
+  };
+  fMixerPair = fit;
+  bar->folds.push_back({26, [this](bool on) { fCpu->small = on; fCpu->width(on ? 38 : 64); }});
+  bar->folds.push_back({38, [mx, fit](bool on) { mx->small = on; fit(); }});
+  fit();
   bar->folds.push_back({96, [this](bool on) { fClock->width(on ? 140 : 236); }});
   constexpr float locW = 124;
   bar->folds.push_back({24, [this](bool on) { for (auto* l : {fLocL, fLocR}) l->width(on ? locW - 12 : locW); }});
-  bar->folds.push_back({68, [this, lat](bool on) {  // a 1280 wide window
+  bar->folds.push_back({76, [this, gLat](bool on) {  // a 1280 wide window
     for (auto* l : {fLocL, fLocR}) l->width(on ? locW - 28 : locW - 12);
-    lat->label()->setText(on ? "Lat" : "Latency");
-    lat->width(on ? 30 : 66);
+    fLatSmall = on;
+    latencyText();
+    gLat->width(on ? 32 : 76);
   }});
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
   barControl("transport.logo", "Fortuan menu button", logo, 36, true, logo);
@@ -1290,18 +1301,20 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.keyboard", "Keyboard piano button", kb, 32, false, kb, true);
   barControl("transport.tempo", "tempo box", fTempo, 48);
   barControl("transport.metronome", "Metronome button", click, 24, false, click, true);
-  barControl("transport.mixer", "Mixer button", mx, 68, false, mx, true);
-  barControl("transport.performance", "performance meter", fCpu, 74, true, fCpu);
+  barControl("transport.mixer", "Mixer button", mx, 76, false, mx, true);
+  barControl("transport.performance", "performance meter", fCpu, 64, true, fCpu);
   barControl("transport.clock", "position and clock", fClock, 236);
-  barControl("transport.soloLamp", "Solo lamp", so, 26, false, so, true);
   barControl("view.arrange", "Arrange button", fModeBtn[0], 60, false, fModeBtn[0], true);
-  barControl("view.clips", "Clips button", fModeBtn[1], 42, false, fModeBtn[1], true);
-  barControl("view.live", "Live button", fModeBtn[2], 36, false, fModeBtn[2], true);
-  barControl("view.dock", "Loop dock button", fDockBtn, 28, false, fDockBtn, true);
-  barControl("transport.map", "Map button", mapB, 32, false, mapB, true);
-  barControl("transport.latency", "Latency button", lat, 66, false, lat);
-  barControl("transport.loudness", "loudness box", lb, 122, true, nullptr, true);
+  barControl("view.clips", "Clips button", fModeBtn[1], 44, false, fModeBtn[1], true);
+  barControl("view.live", "Live button", fModeBtn[2], 42, false, fModeBtn[2], true);
+  barControl("view.dock", "Loop dock button", fDockBtn, 33, false, fDockBtn, true);
+  barControl("transport.map", "Map button", mapB, 33, false, mapB, true);
+  barControl("transport.latency", "Latency button", lat, 74, false, lat, true);
+  barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
   for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "transport.stop" || k.id == "track.recordAutomation" || k.id == "transport.latency") k.rename = false;  // their text is a state
+  // no light on this bar (Ilja, 22 Dec): a button that is on has a flat face
+  for (WebButton* b : std::initializer_list<WebButton*>{logo, ai, cap, kb, click, dk, mapB, lat, sp, mx, lb}) b->lit = false;
+  for (Button* b : fModeBtn) static_cast<WebButton*>(b)->lit = false;
   // the Map
   fMap = h->add<ArrMapPanel>(this);
   fBottom = h;
@@ -1315,7 +1328,7 @@ void ArrangeScreen::buildBottom() {
     m.label = "Map";
     m.sub = "the small picture of the whole song";
     m.check = true;
-    m.checked = fMap && !fMap->hidden();
+    m.checked = mapShown();
     m.run = [this] { toggleMap(); };
     return m;
   };
@@ -1327,6 +1340,50 @@ void ArrangeScreen::buildBottom() {
   analysers.trackName = [track](const std::string& id) { auto* t = track(id); return t ? t->name : std::string(); };
   analysers.trackColor = [track](const std::string& id) { auto* t = track(id); return t ? t->color : SkColor(0xff4cc9f0); };
   fBottomOwn = std::move(holder);
+}
+
+void ArrangeScreen::mixerLook(const std::string& id) {
+  auto* b = static_cast<MixerButton*>(fMixerBtn);
+  b->look = MixerButton::lookOf(id);
+  fMixerPair();
+  b->invalidate();
+  if (fTransport) fTransport->relayout();
+}
+
+void ArrangeScreen::captureChanged() { fCapture->refresh(); }
+
+// right-click on the loop's start or end: every part of the song, the looped one ticked
+void ArrangeScreen::partsMenu(LocatorLcd* l, SkPoint at) {
+  std::vector<MenuItem> m;
+  if (fSong && !fSong->sections.empty()) {
+    MenuItem h;
+    h.label = "Loop a part of the song";
+    h.head = true;
+    m.push_back(h);
+    std::vector<int> order(fSong->sections.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = (int)i;
+    std::sort(order.begin(), order.end(), [&](int a, int b) { return fSong->sections[a].start < fSong->sections[b].start; });
+    for (int i : order) {
+      const song::Section& s = fSong->sections[i];
+      MenuItem k;
+      k.label = s.name;
+      k.shortcut = "bar " + std::to_string(fSong->sigs.pos(s.start + 1e-6).bar + 1);
+      k.check = true;
+      k.checked = sectionLooped(i);
+      k.icon = [col = s.color](SkCanvas* c, SkPoint p, SkColor) { c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(p.x() - 5, p.y() - 5, 10, 10), 3, 3), fillP(col)); };
+      k.run = [this, i] { loopSection(i); };
+      m.push_back(std::move(k));
+    }
+  }
+  MenuItem row;
+  row.label = "Song parts over the tracks";
+  row.sub = "name and colour the intro, the drop, the break";
+  row.check = true;
+  row.checked = cmdOn && cmdOn("view.sections");
+  row.run = [this] { if (runCmd) runCmd("view.sections"); };
+  m.push_back(std::move(row));
+  addControlItems(m, controlAt(l));
+  openMenu(*window(), std::move(m), at);
 }
 
 void ArrangeScreen::toggleLoudness() {
@@ -1347,24 +1404,25 @@ void ArrangeScreen::showTopBar(bool on) {
 void ArrangeScreen::buildTopSlot() { fTopSlot = add<FloatHolder>(); }
 
 void ArrangeScreen::placeFloats() {
+  fSongOv->place();
   if (!fFoot) return;
   setFoot(fFoot->place(hidden() ? nullptr : this));
 }
 
 void ArrangeScreen::setFoot(float h) {
-  for (View* v : {(View*)this, fLeftV->parent(), fLeftV, fRightV, (View*)fHeaders, (View*)fTimeline, (View*)fClipsV, (View*)fClipsV->canvas()}) v->setUnder(h);
+  for (View* v : {(View*)this, fLeftV->parent(), fLeftV, fRightV, (View*)fHeaders, (View*)fTimeline, (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv}) v->setUnder(h);
 }
 
 void ArrangeScreen::toggleMap() {
   if (!fMap) return;
-  showMap(fMap->hidden());
-  if (onMapShown) onMapShown(!fMap->hidden());
+  showMap(!mapShown());
+  if (onMapShown) onMapShown(mapShown());
 }
 
 void ArrangeScreen::showMap(bool on) {
-  if (!fMap || on == !fMap->hidden()) return;
-  fMap->setHidden(!on);
-  if (View* p = fMap->parent()) p->relayout();
+  if (!fMap || (on == mapShown() && !fPeek.home)) return;
+  if (!on) fPeek.armed = false;
+  dockMap(on);
   frameStateChanged();
 }
 

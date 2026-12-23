@@ -23,6 +23,7 @@
 #include "rest/mixcalc.h"
 #include "rest/mixcheck.h"
 #include "rest/mixfind.h"
+#include "mixer/mixer.h"
 #include "rest/mixstore.h"
 #include "rest/rest_util.h"
 #include "samples/install.h"
@@ -410,6 +411,40 @@ int main(int argc, char** argv) {
   }
   app->samples()->clipLog.feedMaster(1.2f, 33);
   app->samples()->clipLog.feed(own[2], 1.1f, 40);
+  {  // Where it clipped: a click on a place shows it in the arrangement and in the Mixer
+    const size_t had = app->ui().layers().size();
+    R.run("mix.whereClipped");
+    R.run("mix.whereClipped");
+    run(0.3);
+    check(app->ui().layers().size() == had + 1, "Where it clipped is one window, also when asked for twice");
+    ui::View* w = app->ui().layers().back();
+    std::function<ui::View*(ui::View*, const std::string&)> desc = [&](ui::View* v, const std::string& d) -> ui::View* {
+      if (v->describe().rfind(d, 0) == 0) return v;
+      for (auto& k : v->children()) if (ui::View* f = desc(k.get(), d)) return f;
+      return nullptr;
+    };
+    auto press = [&](ui::View* v) {
+      const SkRect r = v->winRect();
+      app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 1});
+      app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, 1});
+      run(0.4);
+    };
+    if (A->mixer()->hidden() == false) A->toggleMixer();
+    ui::View* row = desc(w, "clip " + S->tracks[S->trackIndex(own[2])].name);
+    check(row != nullptr, "the track that clipped is in its list by name");
+    if (row) press(row);
+    check(A->selTrack == S->trackIndex(own[2]) && !A->mixer()->hidden() && A->beatNow() == 40, "a click goes to its bar, selects the track and opens the Mixer");
+    const SkRect strip = A->mixer()->stripRect(A->selTrack);
+    check(!strip.isEmpty() && !SkRect::Intersects(strip, w->winRect()), "the window steps aside from that channel");
+    shot("where-clipped");
+    row = desc(w, "clip Master");
+    if (row) press(row);
+    check(row && A->beatNow() == 32 && !SkRect::Intersects(A->mixer()->stripRect(-1), w->winRect()), "the Master too");
+    app->ui().closeLayer(w);
+    A->toggleMixer();
+    app->samples()->clipLog.choose("", 0);
+    run(0.2);
+  }
   if (rest::Sheet* w = win("ni.clipExplain", "niClip", "old-clip")) {
     waitFor([&] { return says(w, "Share") || says(w, "Inter-sample"); }, 5);
     shot("old-clip");

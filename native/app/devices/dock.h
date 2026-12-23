@@ -34,11 +34,13 @@ class DevicesDock : public ui::View {
   std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
   std::string trackId() const;
   void openBrowser(bool inst);
+  void openPluginBrowser(bool inst);  // with only the VST3 plug-ins
   // Change (a device's rail): the browser swaps that device on the track at once; keep = false brings the old one back.
   // The whole visit is one undo step.
   void beginChange(const std::string& id);
   void endChange(bool keep);
   bool changing() const { return fChg.on; }
+  std::function<bool(int phase)> presetStep;  // the preset wheel, see DeviceHost
   std::function<void(int phase)> changeStep;  // 0 it begins, 1 kept (join the steps), 2 back (take them away again)
   void closeBrowser();
   // "+ Instrument": the browser opens to choose one; `made` runs with the choice, closing it without one adds nothing.
@@ -99,6 +101,7 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const std::string& fx)> freezeUpTo;  // the effect menu's "Freeze up to here"; not set = no such row
   std::function<void(int track, const std::string& fx)> fair;  // Alt + click on an effect's on/off
   std::function<void(const DeviceState& plugin)> openPlugin;  // a VST3 slot's Open button
+  std::function<void(const DeviceState& plugin)> openPluginWindow;  // and its Window button
   // task WLP: the track strip at the left: vol / pan live while dragging (commit = one undo step), other track keys
   // (trim, width, phase) as one step with a new scene, mute / solo, the record button
   std::function<void(int track, const char* key, double v, bool commit)> trackNum;
@@ -160,6 +163,14 @@ class DevicesDock : public ui::View {
   std::function<const VoiceLive*(const std::string& trackId)> voice;  // Sing Synth, Mouth Kit, Cortex: what the microphone does
   std::function<void(const std::string& trackId, VoiceAsk, SkPoint at)> voiceAsk;
   void voiceChanged(const std::string& trackId);
+  // Cortex: the Train page, which is the same for every Cortex; the models made there; one of them for a track's Cortex
+  std::function<const TrainLive*()> train;
+  std::function<void(const std::string& trackId, TrainAsk, const std::string& text)> trainAsk;
+  std::function<std::vector<std::pair<std::string, std::string>>()> models;
+  std::function<void(const std::string& trackId, const std::string& key, const std::string& id)> useModel;
+  void trainChanged();
+  void modelsChanged();  // one of the models made there has another name: the Cortex on show says so
+  bool trainAt(SkPoint win) const;  // a Train page shows there: sound files dropped on it are recordings to learn from
   TrackStrip* strip() const { return fStrip; }
   void devicesMenu();  // the "Devices" button's right-click menu: browsers, drawers, which track
   // folded: only the "Devices" button stays (a click on it, Shift+D). Anything that opens a part of the panel unfolds it
@@ -265,6 +276,7 @@ class DevicesDock : public ui::View {
   fm::Value deviceValue(const std::string& id) const;  // the device as the song holds it
   void ownSave(const DeviceState& s, const std::string& name);
   void ownApply(const std::string& id, const std::string& name);
+  void putDevice(const std::string& id, const fm::Value& v, const std::string& preset);
   TrackStrip* fStrip = nullptr;
   View* fMain = nullptr;
   void put(const char* key, const fm::Value& v, bool reload);

@@ -66,8 +66,8 @@ public:
     }
     tresult PLUGIN_API setupProcessing(ProcessSetup& s) override { sr = s.sampleRate; return AudioEffect::setupProcessing(s); }
     // task NB 0.9: the state may carry a latency after the 42 (a test of "the plug-in's latency changed")
-    tresult PLUGIN_API getState(IBStream* st) override { IBStreamer s(st, kLittleEndian); s.writeInt32(42); s.writeInt32(lat); return kResultOk; }
-    tresult PLUGIN_API setState(IBStream* st) override { IBStreamer s(st, kLittleEndian); int32 v; if (!s.readInt32(v)) return kResultFalse; int32 l = 0; if (s.readInt32(l) && l >= 0 && l < 1 << 20) lat = l; return kResultOk; }
+    tresult PLUGIN_API getState(IBStream* st) override { IBStreamer s(st, kLittleEndian); s.writeInt32(42); s.writeInt32(lat); s.writeFloat(level); return kResultOk; }
+    tresult PLUGIN_API setState(IBStream* st) override { IBStreamer s(st, kLittleEndian); int32 v; if (!s.readInt32(v)) return kResultFalse; int32 l = 0; if (s.readInt32(l) && l >= 0 && l < 1 << 20) lat = l; float f = 1; if (s.readFloat(f) && f >= 0 && f <= 2) level = f; return kResultOk; }
     uint32 PLUGIN_API getLatencySamples() override { return (uint32)lat.load(); }
     std::atomic<int32> lat{0};
     tresult PLUGIN_API process(ProcessData& d) override {
@@ -158,7 +158,7 @@ public:
     }
     tresult PLUGIN_API setComponentState(IBStream* st) override {
         // task NB 0.9: a new latency in the state is told to the host, as a plug-in does after a mode switch
-        if (st) { IBStreamer s(st, kLittleEndian); int32 v = 0, l = 0; if (s.readInt32(v) && s.readInt32(l) && l != lastLat) { lastLat = l; if (componentHandler) componentHandler->restartComponent(kLatencyChanged); } }
+        if (st) { IBStreamer s(st, kLittleEndian); int32 v = 0, l = 0; const bool two = s.readInt32(v) && s.readInt32(l); float f = 1; if (two && s.readFloat(f)) setParamNormalized(kLevel, f / 2); if (two && l != lastLat) { lastLat = l; if (componentHandler) componentHandler->restartComponent(kLatencyChanged); } }
         // prepare the patch on a loader thread, then send it to the processor from that thread
         if (loader.joinable()) loader.join();
         loader = std::thread([this] {
