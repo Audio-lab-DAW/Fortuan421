@@ -312,6 +312,7 @@ class Window {
   void closeLayersAbove(View* keep);  // keep = nullptr closes all non-modal menus
   void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
   bool hasLayer(const View* v) const;
+  bool isNotice(const View* v) const;  // one of the messages in the corner
   View* topLayer() const;
   void watchPointer(View* v);        // v->pointerAt() on every pointer move until it leaves the window's tree
   bool menuOpen(const View* over) const;  // a menu or pop-up is open above the layer that holds this view
