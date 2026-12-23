@@ -128,7 +128,7 @@ void drawArtTitle(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, 
 
 namespace {
 
-// the start-up splash: the whole window, the splash card in the middle (600 x 640 at most, like the page's splash window)
+// the start-up splash: the whole window, the splash card in the middle (480 x 512 at most; Ilja, 23 Dec 2026: smaller)
 class SplashView : public View {
  public:
   SplashView(std::function<bool()> step, std::function<void()> done) : fStep(std::move(step)), fDone(std::move(done)) { movable = false; }
@@ -147,7 +147,7 @@ class SplashView : public View {
     SkPaint bg;
     bg.setColor(SkColorSetARGB((U8CPU)std::lround(255 * (1 - k)), 3, 5, 7));
     c->drawRect(b, bg);
-    const float cw = std::max(40.f, std::min({600.f, b.width() * 0.8f, b.height() * 0.82f * 1200.f / 1279.f}));
+    const float cw = std::max(40.f, std::min({480.f, b.width() * 0.8f, b.height() * 0.82f * 1200.f / 1279.f}));
     const float ch = cw * 1279.f / 1200.f;
     const SkRect card = SkRect::MakeXYWH(std::round(b.centerX() - cw / 2), std::round(b.centerY() - ch / 2), cw, ch);
     c->save();
@@ -230,9 +230,9 @@ class SplashView : public View {
       k.lw = 1.2f * u; k.gw = 1.7f * u; k.sil = 2.2f * u;
       c->save();
       c->clipRect(sky);
-      // over a whole turn it reaches 1.28 units to the sides, 0.65 up and 1.31 down from its centre: it never leaves the
-      // sky, and its body sits in the middle of it (Ilja, 23 Dec 2026: it was too high)
-      drawAxolotl(c, {L + 600 * u, T + 394 * u}, 352 * u, kAngle + fTurn, k, 10, 8);
+      // its body sits a little under the middle of the sky (Ilja, 23 Dec 2026: lower, the tail may be cut off): over a
+      // whole turn it reaches 1.31 units down from its centre, so the tail dips behind the gold line at some angles
+      drawAxolotl(c, {L + 600 * u, T + 455 * u}, 365 * u, kAngle + fTurn, k, 10, 8);
       c->restore();
       p.setColor(SkColorSetRGB(0xe6, 0xa7, 0x30));
       c->drawRect(SkRect::MakeXYWH(L, T + top, card.width(), std::max(1.f, 4 * u)), p);
