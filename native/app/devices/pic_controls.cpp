@@ -116,7 +116,7 @@ bool PicControls::ready(const DevicePanel& p) {
   std::vector<SkPoint> clear;
   if (p.picture()) handlesOf(*p.picture(), a, clear);
   if (a.empty()) a = anchorsOf(p.def(), p.state(), {196, 202});
-  for (auto& k : a) if (p.dial(k.key)) return true;
+  for (auto& k : a) if (p.dial(k.key) || p.slider(k.key)) return true;
   return false;
 }
 
@@ -134,7 +134,7 @@ void PicControls::setMode(bool onPicture) {
 std::vector<std::string> PicControls::onPictureKeys() const {
   std::vector<std::string> out;
   if (!fOnPic) return out;
-  auto add = [&](const std::string& k) { if (fP->dial(k) && std::find(out.begin(), out.end(), k) == out.end()) out.push_back(k); };
+  auto add = [&](const std::string& k) { if ((fP->dial(k) || fP->slider(k)) && std::find(out.begin(), out.end(), k) == out.end()) out.push_back(k); };
   if (fP->def().type == "eq") {
     for (auto* k : {"band.f", "band.g", "band.q"}) add(k);
     return out;
@@ -152,6 +152,7 @@ void PicControls::build() {
   std::string made = fOnPic ? "p" : "h";
   for (auto& k : pic) made += "," + k;
   for (auto& [k, d] : fP->fDials) made += ";" + k;
+  for (auto& [k, sl] : fP->fSliders) made += ";" + k;
   if (fBuilt && made == fMade) return;
   fMade = made;
   fBuilt = true;
@@ -174,7 +175,11 @@ void PicControls::build() {
   if (fOnPic) add("more", "More", false);
   for (auto& [k, d] : fP->fDials)
     if (std::find(pic.begin(), pic.end(), k) == pic.end()) add(k, name(k), true);
+  // a parameter the layout shows as a one-line slider, and a choice it shows side by side, are controls like the others
+  for (auto& [k, sl] : fP->fSliders)
+    if (std::find(pic.begin(), pic.end(), k) == pic.end()) add(k, name(k), true);
   for (auto& [k, b] : fP->fChoices) add("c:" + k, fP->def().choice(k)->label, true);
+  for (auto& [k, st] : fP->fStrips) add("c:" + k, fP->def().choice(k)->label, true);
   if (fP->fKeyBtn) add("key", "Sidechain", true);
   if (fP->fGain) add("og", "Gain", true);
   add("page", "", true);
@@ -191,6 +196,10 @@ void PicControls::read(Chip& c) {
     c.at = d->shown();
     c.value = d->format ? d->format(c.at) : "";
     c.lit = d->held();
+  } else if (const ui::Slider* sl = fP->slider(c.what)) {
+    c.at = sl->value();
+    c.value = sl->format ? sl->format(c.at) : "";
+    c.lit = fHeld >= 0 && fChips[(size_t)fHeld].what == c.what;
   } else if (c.what == "og") {
     c.at = fP->fGain->value();
     c.value = fP->fGain->format ? fP->fGain->format(c.at) : "";
@@ -491,13 +500,20 @@ bool PicControls::pointer(const PointerEvent& e, SkPoint p) {
     const int i = hit(p);
     if (i < 0) return hitSelf(p) && e.button == 0;  // between the controls: nothing under it moves
     ui::Dial* d = fP->dial(fChips[i].what);
+    ui::Slider* sl = d ? nullptr : fP->slider(fChips[i].what);
     if (e.button == 1) {
       if (d && d->onMenu) { d->onMenu({e.x, e.y}); return true; }
+      if (sl && sl->onMenu) { sl->onMenu({e.x, e.y}); return true; }
       return false;
     }
     fHeld = i;
     if (d) d->pointer(e, p);
-    else if (fChips[i].what == "og") {
+    else if (sl) {  // a slider's chip is turned like a dial's: up and down
+      if (sl->onPress) sl->onPress();
+      if (e.clicks >= 2) sl->setValue(sl->defaultValue, true);
+      fHeldFrom = p.y();
+      fHeldV = sl->value();
+    } else if (fChips[i].what == "og") {
       if (e.clicks >= 2) fP->fGain->setValue(fP->fGain->defaultValue, true);
       fHeldFrom = p.y();
       fHeldV = fP->fGain->value();
@@ -508,8 +524,10 @@ bool PicControls::pointer(const PointerEvent& e, SkPoint p) {
   if (fHeld < 0) return false;
   const std::string what = fChips[fHeld].what;
   ui::Dial* d = fP->dial(what);
+  ui::Slider* sl = d ? nullptr : fP->slider(what);
   if (e.kind == PointerEvent::Move) {
     if (d) d->pointer(e, p);
+    else if (sl) sl->setValue(std::clamp(fHeldV + (fHeldFrom - p.y()) / 150 * ((e.mods & kShift) ? 0.1f : 1.f), 0.f, 1.f), true);
     else if (what == "og") {
       const float want = fHeldV + (fHeldFrom - p.y()) / 150 * ((e.mods & kShift) ? 0.1f : 1.f);
       fP->fGain->setValue(std::fabs(want - 0.5f) < 0.006f ? 0.5f : want, true);
@@ -521,6 +539,7 @@ bool PicControls::pointer(const PointerEvent& e, SkPoint p) {
   const int i = fHeld;
   fHeld = -1;
   if (d) d->pointer(e, p);
+  else if (sl) { if (sl->onLetGo) sl->onLetGo(); if (sl->onDone) sl->onDone(); }
   else if (what != "og" && fChips[i].r.contains(p.x(), p.y())) {
     if (what == "page") {
       fPage = (fPage + (p.x() < fChips[i].r.centerX() ? fPages - 1 : 1)) % fPages;
@@ -540,6 +559,7 @@ bool PicControls::scroll(const ScrollEvent& e, SkPoint p) {
   if (i < 0) return hitSelf(p);
   const std::string what = fChips[i].what;
   if (ui::Dial* d = fP->dial(what)) d->scroll(e, p);
+  else if (ui::Slider* sl = fP->slider(what)) sl->setValue(std::clamp(sl->value() + (e.precise ? e.dy * 0.002f : (e.dy > 0 ? 0.02f : -0.02f)), 0.f, 1.f), true);  // as a dial
   else if (what == "og") return fP->fGain->scroll(e, p);
   else if (what == "page" || what == "preset") {
     fAcc += e.dy;
@@ -591,7 +611,8 @@ void PicControls::paintChip(SkCanvas* c, const Ctx& x, Chip& k, bool hot) {
     const float R = 7.5f;
     const SkRect o = SkRect::MakeLTRB(m.x() - R, m.y() - R, m.x() + R, m.y() + R);
     c->drawArc(o, 135, 270, false, lineOf(withAlpha(ink, 0.18f), 2));
-    const bool two = k.what == "og" || (d && d->bipolar);
+    const ui::Slider* sl = d ? nullptr : fP->slider(k.what);
+    const bool two = k.what == "og" || (d && d->bipolar) || (sl && sl->bipolar);
     const float a0 = two ? 270 : 135, a1 = 135 + 270 * k.at, an = a1 * 3.14159265f / 180;
     if (std::fabs(a1 - a0) > 1) c->drawArc(o, std::min(a0, a1), std::fabs(a1 - a0), false, lineOf(fP->def().color, 2));
     c->drawLine(m.x() + std::cos(an) * 1.5f, m.y() + std::sin(an) * 1.5f, m.x() + std::cos(an) * 4.5f, m.y() + std::sin(an) * 4.5f, lineOf(ink, 1.4f));

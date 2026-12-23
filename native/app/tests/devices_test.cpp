@@ -462,6 +462,38 @@ int main(int argc, char** argv) {
     host.changed = [&](const DeviceState&, const std::string& k) { last = k; };
     host.remove = [&](const std::string&) { removed = true; };
     host.modulators = [&](const std::string&) { mods = true; };
+    {  // a parameter as a one-line slider (the Hall's low cut) does what a dial does
+      const DeviceDef* hd = cat.fx("hall");
+      int touched = 0, let = 0, menus = 0;
+      auto oldTouch = host.touch;
+      auto oldMenu = host.knobMenu;
+      host.touch = [&](const DeviceState&, const std::string& k, int what) { if (k == "lowcut") { touched += what == 0; let += what == 2; } };
+      host.knobMenu = [&](const DeviceState&, const std::string& k, SkPoint) { menus += k == "lowcut"; };
+      auto* hp = r.root->add<DevicePanel>(*hd, DeviceState::fresh(*hd, "h1"), &host);
+      r.settle();
+      ui::Slider* lc = hp->slider("lowcut");
+      check(lc != nullptr && hp->dial("lowcut") == nullptr, "hall: the low cut is a one-line slider");
+      if (lc) {
+        check(lc->bounds().height() <= 19 && lc->name() == hd->param("lowcut")->label, "slider: one line with the parameter's name");
+        const double was = hp->state().get(*hd, "lowcut");
+        check(std::fabs(lc->value() - (float)hd->param("lowcut")->toNorm(was)) < 1e-4, "slider: stands at the parameter's value");
+        last.clear();
+        const SkRect w = lc->winRect();
+        r.drag({w.left() + 20, w.centerY()}, {w.right() - 10, w.centerY()});
+        check(hp->state().get(*hd, "lowcut") > was && last == "lowcut", "slider: dragging it changes the value");
+        check(touched == 1 && let == 1, "slider: the hand taking it and letting go is told (automation Touch)");
+        r.win.pointer({PointerEvent::Down, w.centerX(), w.centerY(), 1, 1, 0});
+        r.win.pointer({PointerEvent::Up, w.centerX(), w.centerY(), 1, 1, 0});
+        check(menus == 1, "slider: right-click opens the parameter's menu");
+        int seen = 0;
+        hp->eachDial([&](const std::string& k, const ui::View* v) { seen += k == "lowcut" && v == lc; });
+        check(seen == 1, "slider: a modulator finds it like a dial");
+      }
+      host.touch = oldTouch;
+      host.knobMenu = oldMenu;
+      r.root->removeChild(hp);
+      r.settle();
+    }
     const DeviceDef* d = cat.fx("comp");
     auto* p = r.root->add<DevicePanel>(*d, DeviceState::fresh(*d, "c1"), &host);
     r.settle();

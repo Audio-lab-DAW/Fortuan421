@@ -433,13 +433,13 @@ void satHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
     o.push_back(h);
   }
   const double a1 = lo(d, "x1", 40), b1 = hi(d, "x1", 800), a2 = lo(d, "x2", 800), b2 = hi(d, "x2", 12000);
-  PicHandle s1 = handle("x1", S.x(S.x1), S.T, SK_ColorWHITE, "Low split " + hzText(S.x1), {"x1"},
+  PicHandle s1 = handle("x1", S.x(S.x1), S.B, SK_ColorWHITE, "Low split " + hzText(S.x1), {"x1"},
                         [S, a1, b1](DeviceState& s, SkPoint p, SkPoint) { s.v["x1"] = clampd(S.hz(p.x()), a1, b1); });
-  s1.look = PicHandle::Line; s1.y1 = S.B;
+  s1.look = PicHandle::Line; s1.y1 = S.T;  // named at its foot: the chips of the splits stand under the bands, off the presets
   o.push_back(s1);
-  PicHandle s2 = handle("x2", S.x(S.x2), S.T, SK_ColorWHITE, "High split " + hzText(S.x2), {"x2"},
+  PicHandle s2 = handle("x2", S.x(S.x2), S.B, SK_ColorWHITE, "High split " + hzText(S.x2), {"x2"},
                         [S, a2, b2](DeviceState& s, SkPoint p, SkPoint) { s.v["x2"] = clampd(S.hz(p.x()), a2, b2); });
-  s2.look = PicHandle::Line; s2.y1 = S.B;
+  s2.look = PicHandle::Line; s2.y1 = S.T;  // named at its foot: the chips of the splits stand under the bands, off the presets
   o.push_back(s2);
 }
 

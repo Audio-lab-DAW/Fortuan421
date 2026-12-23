@@ -954,6 +954,29 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   fDials.push_back({q->k, d});
 }
 
+// A parameter as a one-line slider (name, bar, number: ui::Slider's Text look). It does all a dial does: the value, the
+// hand taking and letting go (automation Touch), the right-click menu, the lane dot and the modulators' range.
+void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
+  s->setLook(Slider::Text, q->label);
+  s->defaultValue = (float)q->toNorm(q->def);
+  s->bipolar = q->lo < 0 && q->hi > 0;
+  s->format = [q](float t) { return q->format(q->fromNorm(t)); };
+  s->tip = q->label;
+  s->onChange = [this, q](float t) {
+    if (fSyncing) return;
+    double v = q->fromNorm(t);
+    if (q->count) v = std::round(v);  // a slider has no clicks of its own: whole states only
+    fS.v[q->k] = v;
+    fS.preset.clear();
+    fPic->invalidate();
+    emit(q->k);
+  };
+  s->onPress = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 0); };
+  s->onLetGo = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 2); };
+  s->onMenu = [this, q](SkPoint at) { if (fHost && fHost->knobMenu) fHost->knobMenu(fS, q->k, at); };
+  fSliders.push_back({q->k, s});
+}
+
 // a choice as a button: a switch, a list, or something it does
 void DevicePanel::addChoice(View* cr, const ChoiceDef* ch) {
   const std::string k = ch->k;
@@ -977,6 +1000,14 @@ void DevicePanel::addChoice(View* cr, const ChoiceDef* ch) {
 
 // A designed group (design.h): its title, then columns of rows in sunk-in screens. The group's main dial is larger, fine
 // settings are small, and a choice of a few things stands side by side instead of behind a list.
+namespace {
+// room for a one-line slider: its name, a bar worth grabbing and the longest number it can show
+float sliderWidth(const ParamDef& q) {
+  const size_t num = std::max(q.format(q.lo).size(), q.format(q.hi).size());
+  return std::max(104.f, 5.9f * (float)q.label.size() + 5.6f * (float)num + 44);
+}
+}  // namespace
+
 View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
   View* sec = page->add<View>();
   sec->gap(3).shrink(0);
@@ -1018,12 +1049,18 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
       for (auto& cell : cells) { if (cell.choice) choice(cell); else ++n; }
       wide = std::max(wide, n);
     }
+    // the column's one-line sliders stand under each other in one stack, after its dials
+    std::vector<const ParamDef*> lines;
+    for (auto& cells : col)
+      for (auto& cell : cells)
+        if (!cell.choice && cell.job == 3) if (const ParamDef* q = fD.param(cell.k)) lines.push_back(q);
     for (size_t j = 0; j < wide; ++j) {
       View* stack = nullptr;
       for (auto& cells : col) {
         size_t n = 0;
         for (auto& cell : cells) {
-          if (cell.choice || n++ != j) continue;
+          if (cell.choice || cell.job == 3) continue;
+          if (n++ != j) continue;
           const ParamDef* q = fD.param(cell.k);
           if (!q) continue;
           const float size = cell.job == 1 ? 46 : cell.job == 2 ? 24 : 32;
@@ -1055,6 +1092,24 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
         }
       }
     }
+    if (!lines.empty()) {
+      View* host = nullptr;
+      if (s.floats) {
+        if (!free) { free = body->add<View>(); free->row().padding(0, 3).gap(4).alignItems(1); picks = nullptr; }
+        host = free;
+      } else {
+        if (!well) { well = body->add<DialRow>(); well->row().padding(4, 5).gap(4).alignItems(1); picks = nullptr; }
+        host = well;
+      }
+      View* stack = host->add<View>();
+      stack->gap(3).alignItems(0);
+      float w = 0;
+      for (const ParamDef* q : lines) w = std::max(w, sliderWidth(*q));
+      for (const ParamDef* q : lines) {
+        Slider* sl = stack->add<Slider>(w);
+        wireSlider(sl, q);
+      }
+    }
   }
   return sec;
 }
@@ -1070,6 +1125,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
     float w = s.name.empty() ? 0 : 6.6f * s.name.size() + 12, h = s.name.empty() ? 0 : 14, picksH = 0, dialsW = 0, dialsH = 0;
     for (auto& col : s.cols) {
       std::vector<SkSize> stack;
+      float linesW = 0, linesH = 0;  // the column's one-line sliders
       for (auto& cells : col) {
         size_t n = 0;
         float rowW = 0, rowH = 0;
@@ -1091,6 +1147,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
           }
           const ParamDef* q = fD.param(cell.k);
           if (!q) continue;
+          if (cell.job == 3) { linesW = std::max(linesW, sliderWidth(*q)); linesH += 18 + (linesH > 0 ? 3 : 0); continue; }
           if (stack.size() <= n) stack.resize(n + 1, SkSize::Make(0, 0));
           const float lw = 5.9f * q->label.size() + 6;
           stack[n].fWidth = std::max(stack[n].fWidth, std::max(lw, cell.job == 1 ? 62.f : cell.job == 2 ? 44.f : 48.f));
@@ -1100,6 +1157,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
         if (rowH > 0) { picksH += rowH + 4; w = std::max(w, rowW); }
       }
       for (auto& z : stack) { dialsW += z.width() + 4; dialsH = std::max(dialsH, z.height()); }
+      if (linesH > 0) { dialsW += linesW + 4; dialsH = std::max(dialsH, linesH); }
     }
     if (dialsH > 0) { w = std::max(w, dialsW + (s.floats ? 2 : 6)); h += dialsH + (s.floats ? 0 : 8); }
     return SkSize::Make(w, h + picksH);
@@ -1110,6 +1168,12 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   std::vector<SkSize> z;
   for (auto& s : t.sections) z.push_back(size(s));
   const float headW = 250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0), headH = header ? 32 : 0;
+  float switchW = 0;
+  if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // as wide as its longest text
+    size_t longest = 0;
+    for (auto& m : fam->modes) longest = std::max(longest, m.label.size());
+    switchW = 6.8f * (float)(fam->name.size() + 2 + longest) + 34;
+  }
   std::vector<int> cut(n, 0), best;  // before group i: 0 beside, 1 a new shelf, 2 a new column
   float bestW = 1e9f;
   std::function<void(size_t)> walk = [&](size_t i) {
@@ -1117,15 +1181,22 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
       float total = 0, colW = header ? headW : 0, colH = headH, shW = 0, shH = 0;
       bool ok = true;
       int cols = 1;
+      std::vector<SkSize> done;  // the columns before the last one
       for (size_t k = 0; k < n && ok; ++k) {
         if (k && cut[k] == 0) { shW += 6 + z[k].width(); const float h2 = std::max(shH, z[k].height()); colH += h2 - shH; shH = h2; }
         else {
-          if (cut[k] == 2) { total += colW + 6; colW = 0; colH = 0; ++cols; }
+          if (cut[k] == 2) { done.push_back(SkSize::Make(colW, colH)); total += colW + 6; colW = 0; colH = 0; ++cols; }
           else if (colH > 0) colH += gap;
           shW = z[k].width(); shH = z[k].height(); colH += shH;
         }
         colW = std::max(colW, shW);
         if (colH > room + 0.5f) ok = false;
+      }
+      if (ok && switchW > 0) {  // a merged device's mode switch stands in the card's lower right corner: nothing under it
+        done.push_back(SkSize::Make(colW, colH));
+        float fromRight = 0;
+        for (size_t c = done.size(); c-- > 0 && fromRight < switchW; fromRight += done[c].width() + 6)
+          if (done[c].height() > room - 30 + 0.5f) ok = false;
       }
       total += colW + cols * 0.01f;  // of two equally wide ways the one with fewer columns
       if (ok && total < bestW) { bestW = total; best = cut; }
@@ -1139,7 +1210,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   page->row().gap(6).alignItems(0);
   View *col = page->add<View>(), *shelf = nullptr;
   col->gap(gap).alignItems(0);
-  if (header) col->addChild(header->parent()->takeChild(header));
+  if (header) { col->addChild(header->parent()->takeChild(header)); fHeadPacked = true; }
   for (size_t k = 0; k < n; ++k) {
     if (best[k] == 2) { col = page->add<View>(); col->gap(gap).alignItems(0); shelf = nullptr; }
     if (!shelf || best[k] != 0) { shelf = col->add<View>(); shelf->row().gap(6).alignItems(0); }
@@ -1271,6 +1342,7 @@ void DevicePanel::build() {
   pb->label()->shrink(1);
   pb->label()->scrolls = 4;  // a name: the layout check lets it end in dots
   fPresetLabel = pb->label();
+  fPresetBtn = pb;
   pb->onClick = [this, pb] {
     pb->focus();  // after the wheel closes the arrow keys open it again
     openPresets(pb->winRect());
@@ -1843,6 +1915,7 @@ void DevicePanel::slideTo(double now) {
   if (fGain) YGNodeStyleSetPosition(fGain->node(), YGEdgeLeft, off);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, fTwin0 + (twinX() - fTwin0) * k);
   YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, fPad0 + (topPad() - fPad0) * k);
+  if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - (fPad0 + (topPad() - fPad0) * k));
   if (fComeVis) fPic->alpha = k;
   if (fComePar) { fSide->alpha = k; if (fGain) fGain->alpha = k; }
   relayout();
@@ -1906,6 +1979,7 @@ void DevicePanel::applyShown() {
   fRailTwin->setHidden(!fFolded);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, twinX());
   YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, topPad());
+  if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - topPad());  // the row keeps one width with and without the picture: the presets button gives the twin button its room
   if (!fS.id.empty()) shownMemo()[fS.id] = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0);
   invalidate();
   relayout();
@@ -1926,6 +2000,8 @@ void DevicePanel::sync() {
     d->setValue((float)q->toNorm(fS.get(fD, k)));
     d->refresh();
   }
+  for (auto& [k, s] : fSliders)
+    if (!s->dragging()) s->setValue((float)fD.param(k)->toNorm(fS.get(fD, k)));
   for (auto& [k, b] : fChoices) {
     const ChoiceDef* ch = fD.choice(k);
     std::string v = ch->presets() ? fS.preset : fS.s.count(k) ? fS.s.at(k) : "";
@@ -2113,6 +2189,17 @@ void DevicePanel::updateLooks(bool moving) {
     d->setLook(fHost->look(fS.id, k));
     fModsMove = fModsMove || (d->look().mod && (d->look().live || d->look().shown));
   }
+  for (auto& [k, s] : fSliders) {  // a slider shows the same lane dot and modulator range
+    if (moving) {
+      if (!s->marks().lane && !s->marks().mod) continue;
+      bool shown = true;
+      for (const View* v = s; v && v != this; v = v->parent()) shown = shown && !v->hidden();
+      if (!shown) continue;
+    }
+    ++looksAsked;
+    s->setMarks(fHost->look(fS.id, k));
+    fModsMove = fModsMove || (s->marks().mod && (s->marks().live || s->marks().shown));
+  }
   if (asked) fCtl->changed();
 }
 
@@ -2140,11 +2227,21 @@ Dial* DevicePanel::dial(const std::string& k) const {
   return nullptr;
 }
 
-void DevicePanel::eachDial(const std::function<void(const std::string&, const Dial*)>& f) const {
+Slider* DevicePanel::slider(const std::string& k) const {
+  for (auto& [kk, s] : fSliders) if (kk == k) return s;
+  return nullptr;
+}
+
+void DevicePanel::eachDial(const std::function<void(const std::string&, const View*)>& f) const {
   for (auto& [k, d] : fDials) {
     bool shown = true;
     for (const View* v = d; v && v != this; v = v->parent()) shown = shown && !v->hidden();
     if (shown) f(k, d);
+  }
+  for (auto& [k, s] : fSliders) {  // a modulator can be dropped on a one-line slider as on a dial
+    bool shown = true;
+    for (const View* v = s; v && v != this; v = v->parent()) shown = shown && !v->hidden();
+    if (shown) f(k, s);
   }
   if (!fRcOpen || !fShowVis) return;
   const auto pages = remotes();
