@@ -33,6 +33,7 @@ void ArrTimeline::handDrag(SkPoint p) {
   handTrail(p);
   if (!(fS->playing() && fS->follow)) fS->fV.x0 = fView0.x0 - (p.x() - fP0.x()) / fS->fV.ppb;  // Follow holds the view in time
   fS->fV.y0 = fView0.y0 - (p.y() - fP0.y());
+  fS->roam();
   fS->viewChanged();
 }
 void ArrTimeline::handUp() {
@@ -109,6 +110,7 @@ bool ArrTimeline::tick(double t) {
   const float y = v.y0, dx = fVel.x() * (float)way, dy = fVel.y() * (float)way;
   v.x0 += dx / v.ppb;
   v.y0 += dy;
+  fS->roam();
   fS->viewChanged();
   // at the start or the end of the song that direction stops
   fVel.fX = std::fabs(dx) > 0.01f && std::fabs(v.x0 - x) * v.ppb <= 0.01 ? 0 : fVel.x() * (float)k;

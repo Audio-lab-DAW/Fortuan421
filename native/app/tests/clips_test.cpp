@@ -702,7 +702,50 @@ int main(int argc, char** argv) {
   check(A->view().x0 >= 0, "zooming out never slides into the dock");
   // Ilja, 22 Dec: "it turns itself on all the time": only the button, or something parked there, opens the dock again
   A->scrollBy(-200, 0);
-  check(A->view().x0 == 0 && !A->dockShown() && !A->dockOpen(), "scrolling left does not switch the dock on again");
+  check(A->view().x0 < 0 && !A->dockShown() && !A->dockOpen(), "scrolling left does not switch the dock on again");
+  {  // Ilja, 23 Dec: empty space before bar 1, at every zoom, with nothing of the dock in it
+    auto* D = A->dock();
+    const double w = A->timelineWidth();
+    check(std::fabs(-A->view().x0 * A->view().ppb - w * 0.9) < 1, "it goes on until bar 1 is near the right edge");
+    check(D->loops().empty() && D->pageClips().empty(), "the space is empty");
+    A->setMode(ui::ArrangeScreen::Mode::Live); A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+    A->view().x0 = 0; A->viewChanged();
+    A->scrollBy(-300 / A->view().ppb, 0); settle(0.1);
+    const double at = A->view().x0;
+    check(at < 0 && std::fabs(at * A->view().ppb + 300) < 1, "300 points of it");
+    shot("before-the-start");
+    A->viewChanged();
+    check(A->view().x0 == at, "a redraw leaves it there");
+    const SkRect tl = A->timeline()->winRect(), ru = A->ruler()->winRect();
+    const auto undo = S->history().undoSteps().size();
+    const double cur = A->cursor();
+    click({tl.left() + 100, tl.top() + A->rowTop(1) + 20}); settle(0.1);
+    click({ru.left() + 100, ru.top() + 20}); settle(0.1);
+    check(S->history().undoSteps().size() == undo && A->cursor() == cur && !A->dockOpen(), "a click there changes nothing");
+    drag({tl.left() + 100, tl.top() + A->rowTop(1) + 20}, {tl.left() + 160, tl.top() + A->rowTop(1) + 20});
+    check(std::fabs((at - A->view().x0) * A->view().ppb - 60) < 1.5, "dragging the empty space moves the view");
+    A->zoomAt(1.5, 500);
+    check(A->view().x0 < 0, "zooming keeps the place under the pointer");
+    A->viewChanged();
+    int a = -1, b = -1;
+    for (size_t t = 0; t < S->tracks.size() && a < 0; ++t)
+      if (!S->tracks[t].bus && !S->tracks[t].hidden && !S->tracks[t].clips.empty()) { a = (int)t; b = 0; }
+    const std::string id = S->tracks[a].clips[b].id;
+    check(S->tracks[a].clips[b].start >= 0, "a clip to try");
+    A->view().x0 = 0; A->view().ppb = 600 / std::max(20.0, S->tracks[a].clips[b].start); A->viewChanged();
+    A->scrollBy(-200 / A->view().ppb, 0); settle(0.1);
+    const SkRect r = A->timeline()->clipRect(a, b);
+    check(r.left() > 60 && r.left() + 20 < tl.width(), "it is in view");
+    {
+      drag({tl.left() + r.left() + std::min(20.f, r.width() / 2), tl.top() + r.top() + 6}, {tl.left() + 30, tl.top() + r.top() + 6});
+      int t2, c2;
+      check(S->findClip(id, t2, c2) && S->tracks[t2].clips[c2].start == 0 && !A->dockOpen(), "a clip dragged there stops at bar 1");
+      while (S->history().undoSteps().size() > undo) S->undo();
+      A->edited(true);
+    }
+    A->home();
+    check(A->view().x0 == 0, "Home comes back to bar 1");
+  }
   A->setMode(ui::ArrangeScreen::Mode::Live); settle(0.2);
   A->setMode(ui::ArrangeScreen::Mode::Arrangement); settle(0.2);
   check(A->view().x0 == 0 && !A->dockOpen() && S->viewValue("dock").num() < 0, "nor does a visit to Live, and the song remembers it");

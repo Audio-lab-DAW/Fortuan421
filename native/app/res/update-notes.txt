@@ -1,3 +1,5 @@
+v1.836 The arrangement scrolls to the left past bar 1 into empty space, at every zoom. The loop dock still opens only with its own button.
+v1.835 Settings: an X at the top right closes the window, and Done sits at the bottom right.
 v1.835 Plug-ins are full devices now: parameters, presets, Remote Controls, Modulators and automation right on the device.
 v1.835 CLAP plug-ins and, on the Mac, Audio Units work beside VST3. A plug-in you have in several formats shows once.
 v1.835 Fortuan finds your plug-ins by itself, right after the first start, and later only the new and updated ones.

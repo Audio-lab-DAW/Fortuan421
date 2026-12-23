@@ -24,14 +24,14 @@ void LoopDock::showPage(bool on) {
 }
 
 double LoopDock::pageBeatAt(float x) const {
-  if (!page || !fS->song() || fS->song()->liveOn || x < pageX(0) || x >= pageX(pageBeats())) return -1;
+  if (!open() || !page || !fS->song() || fS->song()->liveOn || x < pageX(0) || x >= pageX(pageBeats())) return -1;
   return std::clamp(fS->snapBeat((x - pageX(0)) / pageZoom(), false), 0.0, std::max(0.0, pageBeats() - 0.25));
 }
 
 std::vector<LoopDock::PageClip> LoopDock::pageClips() const {
   std::vector<PageClip> r;
   const song::Song* S = fS->song();
-  if (!S || !page || S->liveOn) return r;
+  if (!S || !open() || !page || S->liveOn) return r;
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     auto it = S->tracks[i].hidden ? S->livePageClips.end() : S->livePageClips.find(S->tracks[i].id);
     if (it == S->livePageClips.end()) continue;
