@@ -1173,7 +1173,7 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
       fG = G::Hook;
       return true;
     }
-    // task NGP7: the warp tool: a press on an audio clip turns its warp on (markers on its hits) and drags the nearest marker
+    // task NGP7: the warp tool: a press on an audio clip turns its warp on (markers on its hits) and drags the marker under it, or a new one
     if (fS->tool == ArrangeScreen::Tool::Warp && !c.midi && !c.buf.empty() && e.clicks >= 2 && c.warpOn) {
       // task WLP5b: in the warp view a double-click puts a new marker there (what a double-click on a warped clip did)
       // on a marker: that one goes
@@ -1214,12 +1214,27 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         return true;
       }
       const double cb = beatAt(p.x()) - w.start + w.off;
-      int best = 0;
-      for (int i = 1; i < (int)w.warp.size(); ++i) if (std::fabs(w.warp[i].b - cb) < std::fabs(w.warp[best].b - cb)) best = i;
+      // the marker under the pointer, within 8 pt (an inner one before the clip's ends)
+      const int n = (int)w.warp.size();
+      auto inner = [n](int i) { return i > 0 && i < n - 1; };
+      int best = -1;
+      double bd = 8;
+      for (int i = 0; i < n; ++i) {
+        const double d = std::fabs(w.warp[(size_t)i].b - cb) * fS->fV.ppb;
+        if (d < 8 && (best < 0 || (inner(i) && !inner(best)) || (inner(i) == inner(best) && d < bd))) { best = i; bd = d; }
+      }
       fWarp0 = w.warp;
       fDotIdx = best;
+      fWarpNew = cb;
+      if (best < 0) {  // no marker here: a drag sets one under the pointer and moves that, a click only lets the picked ones go
+        fPickClick = -1;
+        fS->warpPicks.clear();
+        invalidate();
+        fG = cb > w.warp.front().b && cb < w.warp.back().b ? G::Warp : G::None;
+        return true;
+      }
       const double at = w.warp[(size_t)best].s;
-      const bool on = warpMarkerAt(w, h, p.x()) >= 0;  // right on it
+      const bool on = inner(best);
       fPickClick = on && (e.mods & (kShift | kPrimary)) ? at : -1;
       if (fPickClick < 0 && !(on && fS->warpPicked(w, at))) fS->pickWarp(w, at, false);  // taken: Delete removes it (the clip's ends stay)
       invalidate();
@@ -1441,8 +1456,17 @@ bool ArrTimeline::pointer(const PointerEvent& e, SkPoint p) {
         int a, bb;
         if (!S->findClip(fClipId, a, bb)) return true;
         const song::Clip& c = S->tracks[a].clips[bb];
+        if (fDotIdx < 0) {  // pressed between markers: the new one, where the recording was under the pointer
+          size_t i = 1;
+          while (i + 1 < fWarp0.size() && fWarp0[i].b < fWarpNew) ++i;
+          if (i >= fWarp0.size()) return true;
+          const song::WarpPt l = fWarp0[i - 1], r = fWarp0[i];
+          fWarp0.insert(fWarp0.begin() + (long)i, song::WarpPt{l.s + (r.s - l.s) * (fWarpNew - l.b) / std::max(1e-9, r.b - l.b), fWarpNew});
+          fDotIdx = (int)i;
+          fS->warpPicks = {fWarp0[i].s - c.wgO};
+        }
         std::vector<song::WarpPt> w = fWarp0;
-        if (fDotIdx < 0 || fDotIdx >= (int)w.size()) return true;
+        if (fDotIdx >= (int)w.size()) return true;
         // task WLP5e: the warp bar's Snap; Cmd or Alt (or Shift, as before) while dragging = no snap
         double nb = fS->wzSnapBeat(b, free || (e.mods & (kPrimary | kAlt)), fClipId) - c.start + c.off;
         double lo = fDotIdx > 0 ? w[fDotIdx - 1].b + 1 / 64.0 : -1e9, hi = fDotIdx + 1 < (int)w.size() ? w[fDotIdx + 1].b - 1 / 64.0 : 1e9;

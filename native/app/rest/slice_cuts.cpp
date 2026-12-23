@@ -25,6 +25,17 @@ Value asRecorded(Value inst) {
 }
 
 clipfx::Buf partOf(const clipfx::Buf& b, std::pair<double, double> s) { return b.slice((size_t)(s.first * b.sr), (size_t)std::max(1.0, (s.second - s.first) * b.sr)); }
+
+// too many cuts: those between the shortest neighbours go, so the slices still cover the whole clip
+void thin(std::vector<double>& p, double end, size_t most) {
+  while (p.size() > std::max<size_t>(1, most)) {
+    size_t k = 1;
+    double least = 1e18;
+    for (size_t i = 1; i < p.size(); ++i)
+      if (const double d = (i + 1 < p.size() ? p[i + 1] : end) - p[i - 1]; d < least) { least = d; k = i; }
+    p.erase(p.begin() + (long)k);
+  }
+}
 }  // namespace
 
 Value notesOf(const std::vector<HeardNote>& ns) {
@@ -75,12 +86,13 @@ void SliceCuts::find() {
   } else if (mode == "grid") {
     for (double b = std::ceil(clip.off / grid - 1e-9) * grid; b < clip.off + clip.len - 1e-6; b += grid) { const double s = sec(b); if (s > f0 + .005 && s < f1 - .005) cuts.push_back(s); }
   } else for (int i = 1; i < parts; ++i) cuts.push_back(f0 + (f1 - f0) * i / parts);
-  if (cuts.size() > kMost) cuts.resize(kMost);
+  thin(cuts, f1, kMost);
 }
 
-std::vector<std::pair<double, double>> SliceCuts::slices() const {
+std::vector<std::pair<double, double>> SliceCuts::slices(size_t most) const {
   std::vector<double> p = cuts;
   std::sort(p.begin(), p.end());
+  thin(p, f1, most);
   std::vector<std::pair<double, double>> o;
   for (size_t i = 0; i < p.size(); ++i) { const double e = i + 1 < p.size() ? p[i + 1] : f1; if (e - p[i] > .004) o.push_back({p[i], e}); }
   return o;
@@ -104,10 +116,11 @@ void SliceCuts::hear(AppCore& app, int i) const {
 
 std::string SliceCuts::make(AppCore& app, bool pads, bool clipToo) {
   song::Song* S = songOf(app);
-  auto L = slices();
-  const size_t all = L.size();
+  const size_t all = slices().size();
+  auto L = pads || all <= kKeys ? slices() : slices(kKeys);
   if (pads && L.size() > 16) L.resize(16);
   if (!S || L.empty()) return "";
+  const int key0 = std::min(36, 128 - (int)L.size());  // from C1 up; lower when they need more keys
   const size_t steps = S->history().undoSteps().size();
   std::vector<Value> list;
   std::string err;
@@ -127,7 +140,7 @@ std::string SliceCuts::make(AppCore& app, bool pads, bool clipToo) {
       const std::string b = S->addAudio(a.ch[0], a.ch.size() > 1 ? a.ch[1] : std::vector<float>(), a.sr, err);
       if (b.empty()) return "Could not add the slices: " + err;
       o.set(fm::key("f"), Value::str(b));
-      for (const char* k : {"lo", "hi", "root"}) o.set(fm::key(k), num(36 + (double)i));
+      for (const char* k : {"lo", "hi", "root"}) o.set(fm::key(k), num(key0 + (double)i));
       o.set(fm::key("vlo"), num(0));
       o.set(fm::key("vhi"), num(127));
       o.set(fm::key("name"), Value::str(name));
@@ -138,7 +151,7 @@ std::string SliceCuts::make(AppCore& app, bool pads, bool clipToo) {
   for (size_t i = 0; i < L.size(); ++i) {
     const double a = beat(L[i].first), z = std::min(beat(L[i].second), clip.len);
     if (a < -1e-6 || a >= clip.len - 1e-6) continue;
-    N.push_back({std::max(0.0, a), std::max(.03, z - std::max(0.0, a)), .85, 36 + (int)i});
+    N.push_back({std::max(0.0, a), std::max(.03, z - std::max(0.0, a)), .85, key0 + (int)i});
   }
   app.arrangement()->selTrack = S->trackIndex(track);
   const int t = cmds::addInstrumentTrack(app, pads ? "drums" : "sampler");
@@ -168,7 +181,8 @@ std::string SliceCuts::make(AppCore& app, bool pads, bool clipToo) {
   app.arrangement()->edited(true);
   app.arrangement()->selectTrack(t);
   return std::string(pads ? "Drum kit" : "Sampler") + " made with " + std::to_string(L.size()) + " slices" +
-                (pads && all > 16 ? "; the first 16 went to the pads, use the Sampler for more" : "") + ". Undo takes it back.";
+                (pads && all > 16 ? "; the first 16 went to the pads, use the Sampler for more" : "") +
+                (!pads && all > L.size() ? " (one per key; the shortest of the " + std::to_string(all) + " were joined)" : "") + ". Undo takes it back.";
 }
 
 bool sampleToSampler(AppCore& app, const std::string& name, const std::string& buf) {

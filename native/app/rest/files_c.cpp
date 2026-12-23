@@ -633,7 +633,7 @@ void installC(AppCore& app, Reg& C) {
     ui::ArrangeScreen* A = ap->arrangement();
     const bool on = A->tool != ui::ArrangeScreen::Tool::Warp;
     A->setTool(on ? ui::ArrangeScreen::Tool::Warp : ui::ArrangeScreen::Tool::Pointer);
-    ap->ui().notify(on ? "Warp tool (W): press an audio clip to warp it, drag to move the nearest hit" : "Pointer tool", 0);
+    ap->ui().notify(on ? "Warp tool (W): press an audio clip to warp it, drag to move a marker or set a new one" : "Pointer tool", 0);
   }, [ap] { return ap->arrangement()->tool == ui::ArrangeScreen::Tool::Warp; });
 }
 
