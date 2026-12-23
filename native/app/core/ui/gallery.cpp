@@ -226,6 +226,26 @@ Gallery buildGallery(Window& w, int shapes) {
   Label* slv = r->add<Label>("40 %", 2, Label::Ink);
   slv->mono();
   sl->onChange = [slv](float v) { slv->setText(std::to_string((int)std::lround(v * 100)) + " %"); };
+  // the three looks with the name and the number inside: little room, more room flat, more room sunk in
+  r = line(s);
+  Slider* s2 = r->add<Slider>(150.f);
+  s2->setLook(Slider::Text, "Send B");
+  s2->setValue(0.55f);
+  {
+    DialLook k;  // automated and moved by a modulator, as on a dial
+    k.lane = k.on = k.mod = k.live = k.shown = true;
+    k.lo = -0.15f; k.hi = 0.15f; k.now = 0.1f;
+    s2->setMarks(k);
+  }
+  Slider* s3 = r->add<Slider>(150.f);
+  s3->setLook(Slider::Flat, "Width");
+  s3->setValue(0.7f);
+  r = line(s);
+  Slider* s4 = r->add<Slider>(150.f);
+  s4->setLook(Slider::Sunk, "Pan");
+  s4->bipolar = true;
+  s4->format = [](float v) { const int p = (int)std::lround((v - 0.5f) * 200); return p == 0 ? std::string("C") : std::to_string(std::abs(p)) + (p < 0 ? " L" : " R"); };
+  s4->setValue(0.32f);
   r = line(s);
   r->add<Label>("Tempo", 2, Label::Lab)->width(64);
   g.tempo = r->add<NumberField>(120.0, 20, 999, "BPM", 2);
