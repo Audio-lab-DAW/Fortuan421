@@ -5,6 +5,8 @@ v1.839 The picture of a plug-in on its device opens and closes its window. The p
 v1.839 The record button beside the devices and six extra track buttons (freeze, FX off, output, sends, phase, mono) glow when they are on, like Mute and Solo.
 v1.839 The Mixer's levels and pictures move with every frame of your screen. Settings > Performance > Drawing has one list to slow them down.
 v1.839 Plug-ins that draw with the graphics card can now show their picture on the device too (Mac).
+v1.839 Changing the Mac's volume while a song plays no longer makes the sound stutter.
+v1.839 Melodyne no longer opens black the very first time (Mac).
 v1.839 Report a problem, in the Help button's right-click menu, copies the address of the page where you can tell us.
 v1.839 On Windows, the program's details show its real name and version.
 v1.838 The tracks, Controls and Arrange / Clips / Live go over the time ruler when you scroll up, instead of behind it. Arrange / Clips / Live stand over the ruler's left end, so the first track starts higher and there is more room.
