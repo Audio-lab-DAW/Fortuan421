@@ -91,7 +91,7 @@ std::vector<SettingTab> build() {
     T("look.sunrise", "Sunrise on long jobs", true, "While a song is exported, a sun rises over the horizon, with a tick every 10 percent", "progress render arc"),
     T("look.gridCross", "Grid coordinates on a key", true, "Hold the ` key: every crossing shows its bar and track number. The ruler also shows how long a bar is, in seconds", "cross ruler scale bar"),
     T("look.waveHover", "Quiet waves grow under the mouse", true, "A quiet recording is drawn taller while the pointer is on its clip. The sound stays as it is", "waveform zoom hover taller"),
-    T("look.sketches", "Sketch drawings", true, "The faint drawing in the empty place after the last device", "science drawings spiral"),
+    T("look.sketches", "Sketch drawings", true, "The faint drawings behind \xEF\xBC\x8B Add effect after the last device. Every track has its own one", "science drawings spiral overtones crystal rings"),
     C("look.mixerButton", "Mixer button", "line", {"line|Name over the left and right level", "faders|Faders that follow the tracks", "bars|Level bars", "volume|Name and master volume"}, "How the Mixer button in the transport bar looks", "transport bar meter"),
     T("look.barShrink", "Shrink the transport bar on small screens", true, "Its parts take a smaller form when the window is narrow. Off: they keep their size and the bar can be cut off", "transport bar compact"),
     T("look.waveTone", "Low, mid and high in waveforms", true, "A wave is a deeper shade of the track's colour where the sound is low, and a lighter one where it is high", "spectrum frequency colour color bass treble tint"),
