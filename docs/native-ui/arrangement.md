@@ -275,15 +275,16 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     `card()`); between them `hitSelf` is false. The timeline, the ruler and the rows over the tracks go on behind the headers:
     `area()` reaches sideways too (`View::setUnder(h, left, right)`), x < 0 lies behind them. A clip rectangle wholly under a header
     is not painted (`ArrHeaders::hides`), so levels and buttons cost what they did.
-  - `ArrangeScreen::band()` lies over the first track, inside the scrolled content: `buildFloats()` puts Arrange / Clips / Live there
-    on the left (`fModeTools`), under them Controls, the header buttons and the archive (`fHeadTools`), and at the right end Grid,
-    Overlap, the two mouse tools and Follow (`fTools`). Those on the left scroll with the tracks (`scrollOff`, set in `viewChanged`)
-    and go behind the ruler; those at the right end stay under the ruler, always in reach, and the tracks scroll beneath them. Use
-    `rowTop()`, never 0, for the first row.
-  - The ruler goes from edge to edge, nothing stands on it.
-  - Arrange / Clips / Live stand in the same place in the window in all three views: `fModeTools` is a layer over all of them, under
-    the ruler and the rows below it (`placeModes()`). The Clips bar is as high as the ruler and its rows; the Live bar lies between
-    the ruler and the tracks, its left end is theirs. Commands `view.clips` (Tab) and `view.live` (Shift + Tab).
+  - `ArrangeScreen::kBand` lies over the first track, inside the scrolled content: `buildFloats()` puts Controls, the header buttons
+    and the archive there on the left (`fHeadTools`), and at the right end Grid, Overlap, the two mouse tools and Follow (`fTools`).
+    Those at the right end stay under the ruler, always in reach, and the tracks scroll beneath them. Use `rowTop()`, never 0, for
+    the first row.
+  - The time ruler lies behind the left column (Ilja, 23 Dec 2026, evening): scrolled up, the track headers and Controls go over the
+    ruler and the rows under it, up to the top bar (the `over` of `View::setUnder`, set in `setFoot`; in Live they end under its bar).
+    So y < 0 in `ArrHeaders` is in view: use `area().top()`, never 0. Over the clips the ruler stays.
+  - Arrange / Clips / Live float over the ruler's left end, in the same place in the window in all three views (`fModeTools`, a layer
+    over all of them; the Clips bar leaves the place free). They go up with the tracks (`modesScroll()`). Commands `view.clips` (Tab)
+    and `view.live` (Shift + Tab).
   - Follow rests while you move the view during playing (`followRests()`): its button goes dim, a click brings the view back.
   - Back to automation and Record automation are one group on the transport bar.
   - Devices: `View::card` > 0 (the radius) marks an opaque floating card: every device, the track's strip, Macros, Add effect, the

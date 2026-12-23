@@ -561,8 +561,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void showRow(int track);                // scrolls until the track is in view
   float rowHeight(int track) const;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
-  static constexpr float kBand = 32, kModesRow = 24;  // a row of floating buttons over the first track; Arrange / Clips / Live have one more
-  float band() const { return fMode == Mode::Live ? kBand : kBand + kModesRow; }  // the room over the first track (in Live those three stand in its bar)
+  static constexpr float kBand = 32;  // a row of floating buttons over the first track
   static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
   static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
@@ -1095,8 +1094,8 @@ class ArrangeScreen : public View, public ClipsHost {
   double fKickBeat = -1;
   void buildTopSlot();
   void buildFloats();
+  void modesScroll();                    // Arrange / Clips / Live go up with the tracks; in Clips and Live they stay
   View *fHeadTools = nullptr, *fTools = nullptr, *fModeTools = nullptr, *fLiveSpacer = nullptr;  // buildFloats()
-  void placeModes();                     // what stands under the ruler and its rows takes its place
   bool fHdrRight = false;
   View *fTopSlot = nullptr, *fTransportRow = nullptr;
   std::map<std::string, std::vector<double>> fOvers;

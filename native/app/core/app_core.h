@@ -283,6 +283,8 @@ class AppCore {
   std::string fNotesOf;     // the track whose notes the engine writes down for its picture
   bool fNotesPlay = false;
   bench::B1Runner* fB1 = nullptr;
+  void noteAwake();  // tells the host when playing or recording starts and ends
+  bool fAwake = false;
   float fScale = 1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
   std::unique_ptr<Comfort> fComfort;

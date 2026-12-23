@@ -45,6 +45,8 @@ struct TestHost : Host {
   std::string dir;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
   void requestFrame() override {}
+  bool awake = false;
+  void keepAwake(bool on) override { awake = on; }
   void setClipboardText(const std::string&) override {}
   std::string clipboardText() override { return {}; }
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
@@ -1162,10 +1164,14 @@ int main(int argc, char** argv) {
     menuOf("transport.play");
     check(row("Every beat") && row("Kick drum only") && row("No flash"), "Play's menu picks what the button flashes on");
     choose("Every beat");
+    check(!host.awake, "at rest the computer may go to sleep");
     A->togglePlay();
     float most = 0, least = 1;
     for (int i = 0; i < 90; ++i) { frame(); most = std::max(most, A->playFlash()); least = std::min(least, A->playFlash()); }
+    const bool kept = host.awake;
     A->stop();
+    frame();
+    check(kept && !host.awake, "while the song plays the display and the computer stay awake, until it stops");
     check(most > 0.4f && least < 0.1f, "the Play button flashes on the beat");
     menuOf("transport.play");
     choose("No flash");
