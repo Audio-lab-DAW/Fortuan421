@@ -2,6 +2,7 @@
 //   fortuan_native_extras_test --out DIR [--engine SECONDS]      (exit 0 = every check passed)
 // --engine (FN_ENGINE builds): with 421Thalamus, the Pro EQ's part plays that long and its live spectrum must show the note.
 // Real pointer events on the app with a song open; what is kept is read back from the song and from a second start.
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <cmath>
@@ -89,7 +90,8 @@ struct App {
   App(const std::string& o, const std::string& file, int width = 1500) : out(o), W(width) {
     host.dir = o + "/state";
     app = std::make_unique<AppCore>(host, 0, false);
-    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
+    if (const char* e = std::getenv("FN_TEST_SCALE")) scale = std::max(1.f, (float)std::atof(e));  // pictures as a Retina screen shows them; the pixel checks count points
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(W * scale), (int)(H * scale), SkColorSpace::MakeSRGB()));
     settle(0.2);
     check(app->openSong(file), "the app opens the song");
     app->showArrangement(true);
@@ -100,9 +102,10 @@ struct App {
     now += 1 / 60.0;
     if (!app->needsFrame(now)) return;
     ++frames;
-    app->draw(surf->getCanvas(), W, H, 1, now);
+    app->draw(surf->getCanvas(), (int)(W * scale), (int)(H * scale), scale, now);
     app->frameDone({2.0, -1, 1000 / 60.0});
   }
+  float scale = 1;
   long frames = 0;
   void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
   void png(const std::string& n) {
