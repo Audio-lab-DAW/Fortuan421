@@ -53,6 +53,7 @@ class PlayStop : public WebButton {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool tick(double now) override;
   void stilled() override { fAt.end(); }
+  void settle();  // the shape of the state right now, without the morph (the benchmark, before it measures a still screen)
   std::string describe() const override { return fOn ? "Stop" : "Play"; }
 
  private:
