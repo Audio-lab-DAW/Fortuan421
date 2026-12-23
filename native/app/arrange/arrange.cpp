@@ -2185,13 +2185,14 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   const bool hasLoop = S && fS->loopNow(lOn, lA, lB) && lB > lA;  // the clip's own loop while its notes or warp are open
   if (hasLoop) { lx1 = xOf(lA); lx2 = xOf(lB); }
   const bool on = hasLoop && lOn;
-  auto hatch = [&](float xa, float xb) {  // faint diagonal lines beside the loop, one per ruler tick (Ilja, 23 Dec)
+  auto hatch = [&](float xa, float xb) {  // faint diagonal lines beside the loop, light and dark equally wide (Ilja, 23 Dec)
     if (fS->dockOpen()) xa = std::max(xa, songX);  // the dock's own buttons and numbers stand there
     if (xb <= xa) return;
     double st = 1;
     while (st * v.ppb > 20 && st > 1 / 16.0) st /= 2;
     while (st * v.ppb < 10) st *= 2;
-    const float hw = float(st * v.ppb) * 0.19f, bh = kRowA - 1;
+    st *= 1.24;  // each stripe 0.62 of the step
+    const float hw = float(st * v.ppb) / 4, bh = kRowA - 1;
     c->save();
     c->clipRect(SkRect::MakeLTRB(xa, 0, xb, bh));
     SkPath path;
@@ -2205,7 +2206,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       path.lineTo(gx - hw - bh, bh);
       path.close();
     }
-    SkPaint p = fillP(pageC(SkColorSetARGB(18, 255, 255, 255)));
+    SkPaint p = fillP(pageC(SkColorSetARGB(12, 255, 255, 255)));
     p.setAntiAlias(true);
     c->drawPath(path, p);
     c->restore();
