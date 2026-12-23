@@ -32,7 +32,7 @@ song::Song::ENote note(double s, double l, int p, double v = 0.8) {
 Phrase phraseFor(const dev::DeviceDef& d) {
   const std::string& t = d.type;
   auto is = [&](std::initializer_list<const char*> l) { return std::any_of(l.begin(), l.end(), [&](const char* k) { return t == k; }); };
-  if (is({"drums"})) {
+  if (is({"drums", "vxkit"})) {
     Phrase f{{}, 4, 0.8};
     for (int b = 0; b < 4; ++b) {
       f.notes.push_back(note(b, 0.25, 36, 0.95));

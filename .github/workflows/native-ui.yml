@@ -273,6 +273,7 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_browser_test --out nui-out/browser | tee browser.txt
+          build/fortuan_native_browser_test --out nui-out/browser-engine --engine | tee -a browser.txt
           { echo "### Linux Browser"; echo; echo '```'; grep -v '^ok' browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Merged devices (mode switch, lanes and links go along)
         run: |
