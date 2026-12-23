@@ -50,20 +50,20 @@ class NoteWindow : public Box {
   Row slider(View* to, const char* name, double lo, double hi, double step, const char* unit, const char* tip, std::function<void(double)> set, std::function<void()> done, float labelW = 90) {
     View* r = to->add<View>();
     r->row().alignItems(1).gap(6);
-    r->add<Label>(name, 1, Label::Lab)->width(labelW);
+    (void)labelW;
+    // little room: the slider of the universal controls with its name and number inside
     Slider* s = r->add<Slider>(150);
+    s->setLook(Slider::Text, name);
     s->grow();
     s->tip = tip;
-    Label* o = r->add<Label>("", 1, Label::Ink);
-    o->width(44);
-    Row w{s, o, lo, hi, step, unit};
+    Row w{s, nullptr, lo, hi, step, unit};
     s->onChange = [w, set](float f) { const double v = std::round((w.lo + f * (w.hi - w.lo)) / w.step) * w.step; show(w, v, false); set(v); };
     s->onDone = std::move(done);
     return w;
   }
   static void show(const Row& w, double v, bool move = true) {
     if (move) w.s->setValue(float((v - w.lo) / (w.hi - w.lo)));
-    w.out->setText(std::to_string((int)std::lround(v)) + w.unit);
+    w.s->setRead(std::to_string((int)std::lround(v)) + w.unit);
   }
   std::string countText(const char* none) const {
     const int n = fR->selCount();
