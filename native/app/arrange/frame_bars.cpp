@@ -11,6 +11,7 @@
 #include <unordered_map>
 
 #include "arrange/arrange.h"
+#include "pianoroll/piano_roll.h"
 #include "arrange/bar_buttons.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
@@ -1513,6 +1514,7 @@ void ArrangeScreen::buildTopSlot() { fTopSlot = add<FloatHolder>(); }
 
 void ArrangeScreen::placeFloats() {
   fSongOv->place();
+  if (fPiano) fPiano->roomChanged(fTimeline->winRect().width());
   if (!fFoot) return;
   setFoot(fFoot->place(hidden() ? nullptr : this));
 }

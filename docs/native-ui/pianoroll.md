@@ -4,7 +4,7 @@ Code: `native/app/pianoroll/` (one owner for MIDI editing), note writes in `nati
 Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`, CI Linux/Windows/Mac; stage 10b checks at the end).
 
 ## How it fits
-- `PianoRoll` is docked under the tracks of `ArrangeScreen` (the page's window host). It opens from a double-click on a
+- `PianoRoll` is a child of `ArrangeScreen`: inside the clip, or in a floating window (see "The floating window" below). It opens from a double-click on a
   MIDI clip, the clip menu's "Open in piano roll", or P with a MIDI clip selected; the track menu's "Add MIDI clip at the
   playhead" makes an empty clip and opens it. Esc clears the selection, then closes; × closes.
 - Notes keep the page's shape: `c.notes[{s,l,p,v, m, qo, ql, nex, ch, rt, cd}]`, `s` in clip beats before the offset.
@@ -27,9 +27,8 @@ Test: `fortuan_native_pianoroll_test --out DIR [--song FILE]` (ctest `pianoroll`
 - Velocity lane (click/drag stems), notes menu on right-click (Quantize, settings, Back to played, Velocity: louder,
   softer, set, even, fade in/out, random; Length: grid, half, double, legato; Transpose; Mute; Duplicate; Copy/Cut/Paste;
   Delete). Keys: Delete, arrows (transpose / nudge, Shift octave, Alt fine), Cmd+A/C/X/V/D, Q, Shift+Q, M.
-- Quantize window (Shift+Q or "…"): Snap or 1/4..1/64, straight/triplet/dotted/5/7, Strength, Swing, Starts/Ends/
-  Lengths, Non-quantize, Looser off-beats, Keep feel, strums together, live read-out, dashed preview boxes (orange =
-  earlier, blue = later), Back to played / Undo preview / Quantize. qo/ql remember the played timing.
+- Quantize controls (always in the second row) and the Quantize panel (Shift+Q or Advanced): see "The Quantize panel" below. qo/ql
+  remember the played timing; Q always starts from it, so a second Q changes nothing.
 - Keyboard piano ("Keys"): A W S E D F T G Y H U J K O L P, Z/X octave, scale lock and chords (key menu).
 - Slide and pressure (n.nex ps/pp) drawn on the notes; Shift-drag with the Velocity tool draws a slide, notes menu
   "Slide and pressure" sets / clears it. Ghosts button (the window's): other tracks' notes faintly behind (fit includes them).
@@ -86,8 +85,8 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
   chord lane's names in amber, a frame in the clip colour, Fold (rows with notes only, stretched from top to bottom: `PrCanvas::stretch`, also in the large window, command `note.fold`, `PianoRoll::fold`, saved in
   "pianoroll.state") over the keys and the Velocity toggle right of them (`velBtn`: over the notes, or in the open lane). Window and the X stand at the right end of the first round bar;
   the round tool bar (icon tools, snap, root, scale, lock, chords, velocity lane, quantize, link, capture, keyboard
-  piano, close) floats under the clip. The overlay is transparent to the pointer outside its parts (`hitSelf`). The docked
-  window host keeps its old top bar.
+  piano, close) floats under the clip. The overlay is transparent to the pointer outside its parts (`hitSelf`). The floating
+  window has the same two round bars at its top.
 - Other clips behind the notes (Ilja, 16 Dec): while the editor is open in a clip, Shift-click on any other clip of the
   arrangement puts it behind the notes, again takes it away; several at once. MIDI clips show their notes, audio clips their
   wave (`ArrTimeline::drawWaveIn`, the arrangement's own wave pictures), where they play. Picked clips get a dashed outline.
@@ -119,7 +118,7 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
   drag up or down scrolls them (`G::KeyZoom`, after 4 points; before that a press plays the key). The arrangement stays as it is.
 - The first round bar ends with Window and the X (Ilja, 23 Dec 2026); it has no keyboard piano button. The transport bar's keyboard piano plays through the editor's Scale
   lock and Chords (`PianoRoll::shaped`); Chord Match (Chord button) turns its own keys on and off.
-- Test: `fortuan_native_pianoroll_test` (in-clip bar, Window pill, Fold, warp bar commands; the warp checks need a song with
+- Test: `fortuan_native_pianoroll_test` (in-clip bars, Window and the X, Fold, warp bar commands; the warp checks need a song with
   an audio clip that has peaks, e.g. CI's Fractals.421). Shots: pianoroll-in-clip, pianoroll-in-clip-fold, warp-in-clip.
 
 ## The old app's tools (restore part G1, 22 Dec 2026)
@@ -129,9 +128,9 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - Wheel up zooms in (it was the other way round), pinch as before.
 
 ## The second bar row (restore part G2, 22 Dec 2026)
-- `pianoroll/feel.*` (pure maths: groove pool, humanize, chords of a key, chance / ratchet / condition, slide and pressure shapes, controller names and drawing) and `pianoroll/feel_windows.cpp` (the windows and the buttons, docked and inside a clip).
-- Timing, Length and Shape menus, Chord stamp, Scale lock, Live quantize (clip `lq`, its amount is also the Quantize window's strength), Feel (Quantize, Groove pool, Humanize, Chords; heard at once, Revert), Chance (`ch`, `rt`, `cd`), Slide (`nex`), Generate, Sing.
-- Controller lanes (clip `cc`): the name at the right of the lane opens the list; drag draws, right-drag erases. The lane's top edge and the window's top edge change the height; a double-click on the window's edge gives it the devices panel's height.
+- `pianoroll/feel.*` (pure maths: groove pool, humanize, chords of a key, chance / ratchet / condition, slide and pressure shapes, controller names and drawing) and `pianoroll/feel_windows.cpp` (the windows and the buttons, one row for both hosts).
+- Quantize (the panel; the button shows the clip's strength), Shape menu, Chord stamp, Scale lock, Feel (Quantize, Groove pool, Humanize, Chords; heard at once, Revert), Chance (`ch`, `rt`, `cd`), Slide (`nex`), Generate, Sing.
+- Controller lanes (clip `cc`): the name at the right of the lane opens the list; drag draws, right-drag erases. The lane's top edge changes its height.
 - Live edits: `PianoRoll::commitLive` writes at most every 0.15 s while a slider moves and is one undo step. `ValueView::onDone` tells when a slider is let go.
 
 ## Keyboard piano window (restore part G3, 22 Dec 2026)
@@ -172,3 +171,44 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - The notes menu uses the shared menu parts: headings and rows of small choices (grid, velocity set, fine step).
 - The notes menu has the clip menu's icon row (`rest::menuIcon`) for Duplicate, Mute and Delete.
 - Caps Lock: the platform calls `AppCore::capsLock(lit)` with every key and when the app comes to the front; `KeyPiano::active()` = the button or Caps Lock. It is not one of the modifier bits, because shortcuts match those exactly. The web preview does not report it.
+
+## The Quantize panel (23 Dec 2026)
+Ilja: Timing, Length and the Live slider are one quantizing thing, with more options and a picture; Shape is not part of it.
+- Simple first, always there (Ilja: "it shouldn't open, it should already be open and part of the note editor"): the second row of
+  tools starts with Quantize (= Q), the grid, Strength, Swing and Advanced, which opens and closes the panel. Both hosts build the
+  row with `PianoRoll::buildFxRow`; `foldFx` folds it when it gets narrow (1: the smaller windows go into More, 2: Shape and Chord
+  too, 3: Swing only in the panel).
+- `pianoroll/quant_edit.h`: `QuantEdit`, the one edit behind the row and the panel (`PianoRoll::quant()`), so both show the same.
+- `pianoroll/quantize_window.cpp` (the panel and its picture), `pr::quantizePanel`, `pr::gridPoints`, `pr::QLen` in `note_ops` (pure).
+- Live: every control is heard at once through `PianoRoll::commitQuant`, one undo step per move. The result is worked out from
+  the notes as they were when the panel first touched them, starts from the played ones. Another selection or an edit elsewhere:
+  it starts again from there, and no note moves until a control is used.
+- Strength (the former Live slider, clip `lq`): 0 % = played, 100 % = grid. On all notes it is kept in the clip. A timing
+  control used at 0 % takes the strength used last. `q.str` is what Q uses.
+- `QOpts`: `push` (ms), `hum` (random ms), `seed`, `mod` 'a' (Auto: straight or triplet for each beat). They grow with the strength.
+- `QLen` (ends to the grid, legato with a gap, whole steps, one step, length %, chop, glue, no overlap, random loudness, groove
+  accents) starts neutral for every new selection; only the slots A to D keep it (`quantSlots` in `pianoroll.state`).
+- The picture: outline = played, filled = now, arrow = the way (orange earlier, blue later), a short line = where 100 % is, green =
+  the zone of Leave close notes. The triangles drag the swing; drag = move along, wheel = zoom. No timer: it draws on a change.
+
+## The floating window (23 Dec 2026)
+Ilja, 23 Dec 2026: the window version was a strip docked under the tracks with a row of text buttons ("jank"); it should be
+like the web app's window and float. Code: `pianoroll/window_host.cpp`.
+- One editor, two hosts, the same controls: the round bar of icon tools (`buildPicBar`) and the quantize row (`buildFxRow`)
+  are built once. `place()` puts them under the clip, `placeWindow()` at the top of the window (side by side when both fit
+  left of the pill, else two rows; the quantize row folds into More as before). `PicBar::flat` = the look inside a window.
+  The old text bar, its second row and the dock edge are gone; `toolButton()` returns the round bar's buttons.
+- The window: a solid rounded body (`kWindowCorner`), the window pill inside its upper right corner (`WinTab`, the clip's
+  name, "In clip", the gear's menu, X). Ghosts has a button here only (in a clip a Shift-click on a clip does that).
+- Moving and sizing (`PianoRoll::pointer`): every empty place of the top and the rim moves it, the right edge, the bottom edge
+  and the corner between them resize it, a double-click on the top fills the arrangement and again goes back
+  (`fillWindow`). `winFit` keeps it inside `ArrangeScreen::bounds()` (the part in the clear: never under the devices or
+  the transport bar) and at least as wide as the tool bar plus the pill. `win` is kept in "pianoroll.state" (winX .. winH);
+  empty = where a new one opens (over the timeline, as tall as the room allows).
+- It is a child of `ArrangeScreen` like the Mixer, added after the round bars so it stands over them and under the Mixer.
+  It sets `coversMeters` and `lightRoom` while it is a window. Going to the window turns Link off and the velocity lane on.
+- Grid in the window (`PrCanvas::paint`): a kind of line that would come closer than 9 points is left out; bars thin out to
+  every 2nd, 4th...; only the bars the ruler numbers are strong.
+- No timer: a move or a resize lays out and paints on pointer moves only; the place it leaves is invalidated.
+- Test: pianoroll_test "the floating window" (pill, move, both edges, corner, kept in settings, stays inside, fill, back).
+

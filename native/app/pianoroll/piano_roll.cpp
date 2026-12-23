@@ -7,6 +7,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "pianoroll/midi_file.h"
+#include "yoga/Yoga.h"
 #include <filesystem>
 #include <fstream>
 #include "include/core/SkPath.h"
@@ -16,7 +17,9 @@
 namespace fn::ui {
 
 namespace {
-const char* kToolTip[] = {
+}  // namespace
+const char* PianoRoll::toolTip(Tool t) {
+  static const char* kToolTip[] = {
     "Select: click, drag to move, edges resize, drag empty space for a box",
     "Draw: click to add a note, keep dragging to place it; drag its edge for the length",
     "Paint: drag to paint notes one step each",
@@ -27,6 +30,9 @@ const char* kToolTip[] = {
     "Hand: drag to move the view",
     "Zoom: click to zoom in (Alt = out), drag a box to zoom to it",
     "Listen: drag over the notes to hear them"};
+  return kToolTip[(int)t];
+}
+namespace {
 bool isBlack(int p) { int k = ((p % 12) + 12) % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
 // QWERTY piano: the page's keyboard layout (A = C, W = C#, ... K = C an octave up)
 int qwertyOffset(Key k) {
@@ -46,64 +52,18 @@ const char* PianoRoll::toolName(Tool t) {
 }
 
 PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
-  height(dockH);
+  // One editor, two places: inside the clip (place()) or a floating window over the arrangement (placeWindow()). Both use
+  // the same round bars of icon buttons; nothing is laid out by Yoga here, the host puts every part where it belongs.
+  YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
   setHidden(true);
-  View* bar = add<Box>(Box::Chrome);
-  fBar = bar;
-  bar->row().alignItems(1).padding(4, 8).gap(4);
-  bar->height(36);
-  fName = bar->add<Label>("Piano roll", 2, Label::Ink, 600);
-  fName->width(150);
-  fName->lines(1);
-  for (int i = 0; i < kTools; ++i) {
-    Tool t = (Tool)i;
-    Button* b = bar->add<Button>(toolName(t), [this, t] { setTool(t); });
-    b->tip = std::string(kToolTip[i]) + ". Right-click: its settings";
-    b->cmd = "note.tool" + std::to_string(i + 1);
-    b->onRightClick = [this, t, b] { SkRect r = b->winRect(); toolMenu(t, {r.left(), r.bottom() + 2}); };
-    fToolBtn[i] = b;
-  }
-  bar->add<View>()->width(8);
-  fSnapBtn = bar->add<Button>("Snap 1/16");
-  fSnapBtn->tip = "Grid for drawing, moving and quantizing";
-  fSnapBtn->onClick = [this] { SkRect r = fSnapBtn->winRect(); openMenu(*window(), snapItems(), {r.left(), r.bottom() + 2}); };
-  fQBtn = bar->add<Button>("Quantize", [this] { quantize(); });
-  fQBtn->onRightClick = [this] { openQuantize(); };
-  fQBtn->tip = "Quantize the selected notes, or all. Right-click: Quantize settings";
-  fQBtn->cmd = "note.quantize";
-  Button* qs = bar->add<Button>("…", [this] { openQuantize(); });
-  qs->tip = "Quantize settings: grid, strength, swing, keep the feel";
-  qs->cmd = "note.quantizeWindow";
-  bar->add<View>()->width(8);
-  fKeyBtn = bar->add<Button>("Key: none", [this] { SkRect r = fKeyBtn->winRect(); keyMenu({r.left(), r.bottom() + 2}); });
-  fKeyBtn->tip = "The song's key and scale: rows outside it are darker, notes outside it get a mark";
-  fVelBtn = bar->add<Button>("Velocity", [this] { velLane = !velLane; refreshBar(); fCanvas->invalidate(); });
-  fVelBtn->tip = "Show the velocity lane under the notes. Right-click: how velocity is shown";
-  fVelBtn->onRightClick = [this] { SkRect r = fVelBtn->winRect(); viewMenu({r.left(), r.bottom() + 2}); };
-  fSndBtn = bar->add<Button>("Sound", [this] { noteSound = !noteSound; refreshBar(); });
-  fSndBtn->tip = "Hear notes while you draw and move them (the keys at the left always sound)";
-  fLinkBtn = bar->add<Button>("Link", [this] { link = !link; refreshBar(); if (link) syncFromArrange(); });
-  fLinkBtn->tip = "Line the notes up with the arrangement above: zoom and scroll move both";
-  fCapBtn = bar->add<Button>("Capture", [this] { capture(); });
-  fCapBtn->onRightClick = [this] { SkRect r = fCapBtn->winRect(); captureMenu({r.left(), r.bottom() + 2}); };
-  fCapBtn->tip = "Capture what you just played (keyboard piano) as a new clip. Right-click: settings";
-  fGhostBtn = bar->add<Button>("Ghosts", [this] { SkRect r = fGhostBtn->winRect(); ghostMenu({r.left(), r.bottom() + 2}); });
-  fGhostBtn->tip = "Show other tracks' notes faintly behind these (to compare)";
-  fKeysBtn = bar->add<Button>("Keys", [this] { keysOn = !keysOn; refreshBar(); if (keysOn) focus(); });
-  fKeysBtn->onRightClick = [this] { SkRect r = fKeysBtn->winRect(); keyMenu({r.left(), r.bottom() + 2}); };
-  fKeysBtn->tip = "Keyboard piano: A W S E D F T G Y H U J K play notes, Z / X change the octave. Right-click: scale lock and chords";
-  bar->add<View>()->grow();
-  fHostBtn = bar->add<Button>("In clip", [this] { setHost(!inClip); });
-  fHostBtn->tip = "Edit the notes inside the clip in the arrangement (lined up with the other clips), or in the window under the tracks";
-  bar->add<Button>("×", [this] { close(); })->tip = "Close the piano roll (Esc)";
   buildFxBar();
   fCanvas = add<PrCanvas>(this);
   fSteps = add<StepGrid>(this);
   fSteps->setHidden(true);
   buildPicBar();
-  addChild(takeChild(fPicBar2));  // both round bars float over the notes
-  fDockEdge = addDockEdge(this);  // last child: over the bar's top edge
-  setHost(true);  // task WLP5b: the note editor opens inside the clip (the web app's default); Window docks it under the tracks
+  addChild(takeChild(fFx[1].bar));  // both round bars over the notes
+  buildWindow();                    // the window's pill, last: over everything in it
+  setHost(true);  // task WLP5b: the note editor opens inside the clip (the web app's default); Window makes it a floating window
   refreshBar();
 }
 
@@ -126,21 +86,6 @@ void PianoRoll::setKey(int r, const std::string& name) {
 }
 
 void PianoRoll::refreshBar() {
-  for (int i = 0; i < kTools; ++i) fToolBtn[i]->setOn((int)tool == i);
-  std::string sn = "Off";
-  for (auto [l, v] : std::vector<std::pair<const char*, double>>{{"1 bar", 4}, {"1/4", 1}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}, {"1/64", 1 / 16.0}, {"1/8 T", 1 / 3.0}, {"1/16 T", 1 / 6.0}})
-    if (std::fabs(snap - v) < 1e-9) sn = l;
-  fSnapBtn->setText("Snap " + sn);
-  const auto& S = pr::scales();
-  fKeyBtn->setText(scale <= 0 ? "Key: none" : "Key: " + pr::noteName(root).substr(0, pr::noteName(root).size() - 1) + " " + S[scale].name);
-  fVelBtn->setOn(velLane);
-  fSndBtn->setOn(noteSound);
-  fKeysBtn->setOn(keysOn);
-  fGhostBtn->setOn(!ghostTracks.empty());
-  fLinkBtn->setOn(link);
-  fCapBtn->setText(played.empty() ? "Capture" : "Capture (" + std::to_string(played.size()) + ")");
-  fKeysBtn->setText(keysOn ? "Keys C" + std::to_string(octave) + (chordMatch ? " Chord Match" : chords ? " chords" : "") : "Keys");
-  if (fHostBtn) fHostBtn->setText(inClip ? "Window" : "In clip");
   refreshPicBar();
   refreshFxBar();
   settingsChanged();
@@ -173,7 +118,7 @@ bool PianoRoll::openClip(const std::string& id) {
   slotClip = S->findSlot(id, slotTrack, slotScene);
   if (slotClip && inClip) { setHost(false); fInClipAfter = true; }  // a slot has no clip in the timeline to sit in: the panel below
   else if (!slotClip && fInClipAfter) { fInClipAfter = false; setHost(true); }
-  if (fHostBtn) fHostBtn->setHidden(slotClip);
+  if (fInClipBtn) fInClipBtn->setHidden(slotClip);
   const bool same = id == clipId;
   clipId = id;
   if (!same) { sel.clear(); ghost.clear(); }
@@ -181,7 +126,7 @@ bool PianoRoll::openClip(const std::string& id) {
   setHidden(false);
   relayout();
   rowFollow();  // task WLP5c: in the clip, zoom to the clip and grow its track first, so the notes are fitted into that box
-  if (inClip) place();
+  place();
   if (!same) { fCanvas->fit(); fCanvas->needFit = true; }
   fCanvas->invalidate();
   fCanvas->focus();
@@ -190,7 +135,7 @@ bool PianoRoll::openClip(const std::string& id) {
 
 void PianoRoll::close() {
   closeSing();  // a running take goes into the clip first
-  if (fQWin && window()) { window()->closeLayer(fQWin); fQWin = nullptr; }
+  if (fQWin && window()) { window()->closeLayer(fQWin); fQWin = nullptr; fQRefresh = nullptr; }
   for (int i = 0; i < kWins; ++i) if (fWin[i] && window()) { window()->closeLayer(fWin[i]); fWin[i] = nullptr; fWinRefresh[i] = nullptr; }
   for (auto& h : fHeld) for (int p : h.second) preview(p, 0, false);
   fHeld.clear();
@@ -219,7 +164,8 @@ void PianoRoll::loadNotes() {
   notes = S->clipNotes(clipId);
   lane = S->chords();
   if (sel.size() != notes.size() || n0 != notes.size()) sel.assign(notes.size(), 0);
-  fName->setText(c.name.empty() ? S->tracks[ti].name : c.name);
+  fClipName = c.name.empty() ? S->tracks[ti].name : c.name;
+  nameWindow(S->tracks[ti].name);
   // stage 10b: a step sequencer clip shows its step grid instead of the notes
   fm::Value sv = S->clipValue(clipId).get("steps");
   stepClip = sv.isObj();
@@ -271,6 +217,7 @@ void PianoRoll::write(const char* label, bool live) {
   for (size_t i : ord) { ns.push_back(notes[i]); ss.push_back(sel[i]); }
   notes = ns;
   sel = ss;
+  if (!fQuant.busy()) fQuant.stale();
   fCommitting = true;
   bool ok = S->setClipNotes(clipId, notes, live, label);
   if (ok) {
@@ -306,11 +253,15 @@ void PianoRoll::quantize(bool previewOnly) {
   std::vector<int> which = selected();
   prepareQuantize();
   settingsChanged();
-  std::vector<pr::Note> r = pr::quantize(notes, which, q, snapStep(), &quantizeStrums);
+  std::vector<pr::Note> r = notes;  // always from where they were played, so a second Q changes nothing
+  auto back = [](pr::Note& n) { n.s = std::max(0.0, n.s + n.qo); n.qo = 0; };
+  if (which.empty()) for (auto& n : r) back(n);
+  else for (int i : which) back(r[i]);
+  r = pr::quantize(r, which, q, snapStep(), &quantizeStrums);
   if (previewOnly) { ghost = r; fCanvas->invalidate(); return; }
   ghost.clear();
   notes = r;
-  commit("Quantize");
+  commitQuant("Quantize", which.empty() ? q.str : -1, true);
   if (window()) {
     std::string what = which.empty() ? "all " + std::to_string(notes.size()) + " notes" : std::to_string(which.size()) + " selected note" + (which.size() == 1 ? "" : "s");
     window()->notify("Quantized " + what + " to " + (q.src == 1 ? std::string("the ") + pr::grooves()[q.gv].name + " groove" : q.src == 2 ? std::string("another track's hits") : pr::gridName(q, snapStep())) + (q.str < 100 ? " at " + std::to_string(q.str) + "%" : "") + ".", 1);
@@ -325,7 +276,7 @@ void PianoRoll::backToPlayed() {
   if (!n) { if (window()) window()->notify("These notes are where they were played.", 0); return; }
   notes = pr::played(notes, which);
   ghost.clear();
-  commit("Back to played timing");
+  commitQuant("Back to played timing", which.empty() ? 0 : -1, true);
   if (window()) window()->notify(std::to_string(n) + " note" + (n == 1 ? "" : "s") + " back to the played timing.", 1);
 }
 
@@ -567,7 +518,7 @@ std::string PianoRoll::exportMidi(bool whole) {
   if (bytes.empty()) { if (window()) window()->notify("There are no notes to export.", 2); return ""; }
   namespace fs = std::filesystem;
   fs::path dir = S->path.empty() ? fs::temp_directory_path() : fs::path(S->path).parent_path();
-  std::string base = (S->name.empty() ? "Song" : S->name) + (whole ? "" : " - " + fName->text());
+  std::string base = (S->name.empty() ? "Song" : S->name) + (whole ? "" : " - " + fClipName);
   for (char& ch : base) if (ch == '/' || ch == '\\' || ch == ':') ch = '-';
   fs::path f = dir / (base + ".mid");
   std::ofstream o(f, std::ios::binary);
@@ -578,10 +529,33 @@ std::string PianoRoll::exportMidi(bool whole) {
 }
 
 void PianoRoll::openQuantize() {
-  if (fQWin && window() && window()->hasLayer(fQWin)) { window()->closeLayer(fQWin); quantizeWindowClosed(); return; }
-  SkRect r = fCanvas->winRect();  // over the right end of the notes, out of the way of the clip's start
-  fQWin = openQuantizeWindow(this, {r.right() - 446, r.top() + 4});
-  quantize(true);
+  if (!window()) return;
+  if (fQWin && window()->hasLayer(fQWin)) { window()->closeLayer(fQWin); quantizeWindowClosed(); return; }
+  const SkRect r = winRect();
+  const View* b = fFx[1].adv;
+  fQWin = openQuantizeWindow(this, b && !b->hidden() ? b->winRect() : r);
+  refreshBar();
+}
+
+void PianoRoll::quantizeWindowClosed() {
+  fQWin = nullptr;
+  fQRefresh = nullptr;
+  ghost.clear();
+  refreshBar();
+}
+
+void PianoRoll::notesChanged() {
+  for (auto& f : fWinRefresh) if (f) f();
+  if (fQuant.busy()) return;  // it tells them itself, once the notes are in
+  const QuantEdit::Found f = fQuant.rebase();
+  if (f == QuantEdit::Same) return;
+  refreshQuant();
+  if (fQWin && fQRefresh && window() && window()->hasLayer(fQWin)) fQRefresh(f);
+}
+
+void PianoRoll::quantShown() {
+  refreshQuant();
+  if (fQWin && fQRefresh && window() && window()->hasLayer(fQWin)) fQRefresh(QuantEdit::Same);
 }
 
 void PianoRoll::preview(int p, float v, bool on) {
@@ -879,21 +853,31 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   float cx0 = xOf(fR->clipOff), cx1 = xOf(fR->clipOff + fR->clipLen);
   if (cx0 > KEYW) c->drawRect(SkRect::MakeLTRB(KEYW, RUL, cx0, gb), fillP(withAlpha(0xff000000, 0.35f)));
   if (cx1 < W) c->drawRect(SkRect::MakeLTRB(std::max(KEYW, cx1), RUL, W, gb), fillP(withAlpha(0xff000000, 0.35f)));
-  // grid: snap steps faint, beats, bars strong (bars counted in song beats)
+  // grid: snap steps faint, beats, bars strong (bars counted in song beats). In the window it stays calm when zoomed out:
+  // a kind of line that would come closer than 9 points is left out, and bars thin out to every 2nd, 4th... (the old one
+  // drew every beat at full strength: a wall of lines; Ilja, 23 Dec 2026)
   const double b0 = beatAt(KEYW), b1 = beatAt(W);
   double minor = fR->snapStep();
-  while (minor * ppb < 6) minor *= 2;
+  while (minor * ppb < (pic ? 6 : 9)) minor *= 2;
   const double songOff = fR->clipStart - fR->clipOff;  // song beat = clip beat + songOff
-  SkPaint pm = lineP(withAlpha(th.line, 0.35f)), pb = lineP(withAlpha(th.line, 0.8f)), pB = lineP(mix(th.line, th.ink, 0.75f));
+  SkPaint pm = lineP(withAlpha(th.line, 0.30f)), pb = lineP(withAlpha(th.line, 0.62f)), pB = lineP(mix(th.line, th.ink, 0.5f));
   if (pic) { const SkColor k = bright ? SK_ColorBLACK : SK_ColorWHITE; pm = lineP(withAlpha(k, 0.05f)); pb = lineP(withAlpha(k, 0.10f)); pB = lineP(withAlpha(k, 0.24f)); }
   const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
+  const double barPx = sigs.at(b0 + songOff).barLen() * ppb;
+  int barStep = 1, barStrong = 1;  // which bars get a line at all, and which of those the strong one
+  if (!pic) {
+    while (barStep * barPx < 12) barStep *= 2;
+    while (barStrong * barPx < 44) barStrong *= 2;  // the bars the ruler numbers
+  }
+  const bool beats = pic || barPx / std::max(1, sigs.at(b0 + songOff).n) >= 9;
   for (double g = std::floor(b0 / minor) * minor; g <= b1; g += minor) {
     float gx = std::floor(xOf(g)) + 0.5f;
     double sb = g + songOff;
     const song::SigMap::Pos at = sigs.pos(sb + 1e-6);
     const double part = at.in * at.sig->d / 4.0;  // the signature's own beats: eighths in 7/8
     const bool bar = std::fabs(at.in) < 3e-6, beat = std::fabs(part - std::round(part)) < 6e-6;
-    c->drawLine(gx, RUL, gx, gb, bar ? pB : beat ? pb : pm);
+    if (bar ? at.bar % barStep != 0 : !beats) continue;
+    c->drawLine(gx, RUL, gx, gb, bar ? (at.bar % barStrong == 0 ? pB : barPx < 24 ? pm : pb) : beat ? pb : pm);
   }
   drawWaveBehind(c, gb);
   drawPickedWaves(c, x, gb);
@@ -1570,6 +1554,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         break;
       default: break;
     }
+    R->notesChanged();  // another selection: the open windows work on it
     return true;
   }
   return false;

@@ -15,7 +15,7 @@ using Note = song::Song::ENote;
 // ---- quantize (the Quantize window's settings; kept in Prefs by the piano roll)
 struct QOpts {
   int g = 0;          // grid as a note value: 4 = 1/4 ... 64 = 1/64; 0 = follow the piano roll's Snap
-  char mod = 's';     // s straight, t triplet, d dotted, '5' quintuplet, '7' septuplet
+  char mod = 's';     // s straight, t triplet, d dotted, '5' quintuplet, '7' septuplet, 'a' straight or triplet, beat by beat
   int str = 100;      // strength %
   int sw = 50;        // swing % (50 straight, 67 triplet shuffle, 75 max)
   bool st = true, en = false, ln = false;  // move starts, ends, round lengths
@@ -29,11 +29,37 @@ struct QOpts {
   std::string tk;       // the track whose hits (src 2)
   double base = 0;      // song beat of clip beat 0 (grooves line up with the song's bars); set by the piano roll
   std::vector<double> hits;  // src 2: the hits in clip beats, sorted; set by the piano roll
+  // the Quantize panel's: both grow with the strength, so 0 % is always the played timing
+  int push = 0;         // every start this many ms earlier (-) or later (+) than its grid point
+  int hum = 0;          // random timing, up to this many ms either way
+  int seed = 1;         // which random
+  double bpm = 120;     // set by the piano roll (ms to beats)
 };
 double gridStep(const QOpts& o, double snapStep);   // beats
 std::string gridName(const QOpts& o, double snapStep);
+int nearestGrid(double snapStep);  // the note value (4..64) next to a step in beats
 // The quantized copy of `ns` (only indexes in `which`, all when empty). strums = how many strums were kept together.
 std::vector<Note> quantize(const std::vector<Note>& ns, const std::vector<int>& which, const QOpts& o, double snapStep, int* strums = nullptr);
+// the grid points quantize() would use between two clip beats (the picture of the Quantize panel): for a groove its shifted
+// 16ths, for a track its hits, for 'a' the grid each beat of `ns` takes
+std::vector<double> gridPoints(const std::vector<Note>& ns, const std::vector<int>& which, const QOpts& o, double snapStep, double from, double to);
+// ---- the Quantize panel: timing from where the notes were played, and what happens to their lengths, in one go
+struct QLen {
+  enum Mode { Keep, Ends, Steps, Legato, One };  // as they are; ends on the grid; whole grid steps; up to the next note; one step
+  int mode = Keep;
+  int pull = 100;        // how far the length goes there, %
+  int scale = 100;       // then this much of it, %
+  int gap = 0;           // Legato: ms left free before the next note; below 0 = they overlap
+  bool glue = false;     // first: touching notes of one pitch become one
+  bool chop = false;     // last: cut into grid steps
+  bool trim = false;     // a note ends where the next one of its pitch begins
+  int loud = 0;          // random loudness %
+  int accents = 0;       // the groove's accents % (src 1)
+  bool changes() const { return mode != Keep || scale != 100 || glue || chop || trim || loud || accents; }
+};
+// `timing` = the starts are worked out again from the played ones with o (false: they stay as they are). `sel` marks the
+// chosen notes (none = all) and is kept beside the result, which may hold more notes (chop) or fewer (glue).
+std::vector<Note> quantizePanel(const std::vector<Note>& base, std::vector<char>& sel, const QOpts& o, const QLen& l, bool timing, double snapStep, int* strums = nullptr);
 std::vector<Note> played(const std::vector<Note>& ns, const std::vector<int>& which);  // Back to played timing
 struct QStat { int off = 0, remembered = 0; double furthestMs = 0, avgMs = 0, scatterMs = 0; };
 QStat quantizeStat(const std::vector<Note>& ns, const std::vector<int>& which, const QOpts& o, double snapStep, double bpm);

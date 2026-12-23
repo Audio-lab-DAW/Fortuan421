@@ -24,6 +24,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "pianoroll/midi_file.h"
+#include "core/ui/win_tab.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "yoga/Yoga.h"
@@ -82,6 +83,47 @@ void opsChecks() {
   q = pr::quantize({mk(0.3, 0.2, 60)}, {}, t8, 0.25);
   check(approx(q[0].s, 1 / 3.0), "1/8 triplets: 0.3 goes to 1/3");
   check(pr::gridName(t8, 0.25) == "1/8T" && pr::gridName(pr::QOpts{}, 0.25) == "1/16", "grid names");
+  // Auto: straight or triplet, beat by beat
+  pr::QOpts au; au.g = 8; au.mod = 'a';
+  q = pr::quantize({mk(0.02, 0.2, 60), mk(0.52, 0.2, 60), mk(1.01, 0.2, 60), mk(1.35, 0.2, 60), mk(1.64, 0.2, 60)}, {}, au, 0.25);
+  check(approx(q[1].s, 0.5) && approx(q[3].s, 1 + 1 / 3.0) && approx(q[4].s, 1 + 2 / 3.0), "Auto: the first beat is straight eighths, the second triplets");
+  {
+    auto g = pr::gridPoints({}, {}, s8, 0.25, 0, 2);
+    check(g.size() == 5 && approx(g[1], 0.75) && approx(g[3], 1.75), "the picture's grid lies where the notes go (swing 75 %)");
+    // the panel: timing from the played starts, lengths, loudness, more or fewer notes
+    std::vector<char> sl;
+    pr::QLen none;
+    pr::QOpts half = o; half.str = 50;
+    auto a = pr::quantizePanel(ns, sl, half, none, true, 0.25);
+    std::vector<char> s2;
+    auto b = pr::quantizePanel(a, s2, o, none, true, 0.25);
+    check(approx(a[0].s, 0.26) && approx(b[0].s, 0.25) && approx(b[0].qo, 0.02), "the panel always starts from the played timing: 50 %, then 100 %");
+    pr::QOpts zero = o; zero.str = 0; zero.hum = 30; zero.push = 20;
+    s2.clear();
+    b = pr::quantizePanel(b, s2, zero, none, true, 0.25);
+    check(approx(b[0].s, 0.27) && approx(b[1].s, 1.12) && approx(b[0].qo, 0), "strength 0 %: as played, whatever else is set");
+    pr::QOpts late = o; late.push = 10; late.bpm = 120;
+    s2.clear();
+    check(approx(pr::quantizePanel(ns, s2, late, none, true, 0.25)[0].s, 0.27), "Later 10 ms at 120 BPM = 0.02 beats behind the grid");
+    pr::QLen L2; L2.mode = pr::QLen::Legato; L2.gap = 10;
+    s2.clear();
+    auto lg = pr::quantizePanel({mk(0, 0.2, 60), mk(1, 0.2, 62), mk(1.02, 0.2, 65), mk(2, 0.5, 64)}, s2, late, L2, false, 0.25);
+    check(approx(lg[0].l, 0.98) && approx(lg[1].l, 0.98) && approx(lg[3].l, 0.5) && approx(lg[0].l + lg[0].ql, 0.2), "Legato with a gap; a chord counts as one start; the played length is remembered");
+    L2 = {}; L2.mode = pr::QLen::Steps; L2.scale = 50;
+    s2.clear();
+    check(approx(pr::quantizePanel({mk(0.1, 0.6, 60)}, s2, o, L2, false, 0.25)[0].l, 0.25), "whole steps, then 50 % of it; the start stays");
+    L2 = {}; L2.chop = true;
+    s2 = {1, 0};
+    lg = pr::quantizePanel({mk(0, 1, 60), mk(0, 1, 64)}, s2, o, L2, false, 0.25);
+    check(lg.size() == 5 && s2.size() == 5 && std::count(s2.begin(), s2.end(), 1) == 4, "Chop cuts only the chosen note, its pieces stay chosen");
+    L2 = {}; L2.glue = true;
+    s2.clear();
+    check(pr::quantizePanel({mk(0, 1, 60), mk(1, 1, 60), mk(1, 1, 62)}, s2, o, L2, false, 0.25).size() == 2, "Glue joins touching notes of one pitch");
+    pr::QOpts back; pr::QLen bl;
+    L2 = {}; L2.mode = pr::QLen::Legato; L2.gap = -12; au.sw = 61;
+    ui::PianoRoll::quantFrom(ui::PianoRoll::quantJson(au, L2), back, bl);
+    check(back.mod == 'a' && back.g == 8 && back.sw == 61 && bl.mode == pr::QLen::Legato && bl.gap == -12, "settings A to D keep everything");
+  }
   // strums stay together
   int strums = 0;
   q = pr::quantize({mk(1.06, 1, 60), mk(1.08, 1, 64), mk(1.1, 1, 67)}, {}, o, 0.25, &strums);
@@ -452,7 +494,8 @@ int main(int argc, char** argv) {
         A->loopNow(lo, la, lb);
         check(lo && la == k.start && lb == k.start + k.len, "the loop follows the clip while it is open (picLoop)");
       }
-      const SkRect cb = R->clipBox(), cv = R->canvas()->winRect(), aw = A->winRect();
+      const SkRect cb = R->clipBox(), aw = A->winRect();
+      SkRect cv = R->canvas()->winRect();
       check(cv.bottom() - aw.top() <= cb.bottom() + 1, "the editor stays inside the clip's track (no overlap of the next track)");
       bool vis = true;
       for (const auto& n : R->notes) {
@@ -696,12 +739,20 @@ int main(int argc, char** argv) {
           settle(0.1);
           return pid;
         };
-        m1 = pick(find(true, true, 0));
+        // the first two with a free point: the bars may cover the rows next to the editor
+        std::vector<std::pair<int, int>> open;
+        for (int i = 0; open.size() < 2; ++i) {
+          const auto tc = find(true, true, i);
+          if (tc.first < 0) break;
+          if (spot(tc.first, tc.second).x() >= 0) open.push_back(tc);
+        }
+        open.resize(2, {-1, -1});
+        m1 = pick(open[0]);
         check(!m1.empty() && R->isBehind(m1) && C->ghostsDrawn > 0, "Shift-click on a MIDI clip: its notes are behind these (" + std::to_string(C->ghostsDrawn) + ")");
         check(R->isOpen() && R->clipId == id, "the editor stays on its clip");
         check(A->sel == sel0 && A->selTrack == selT && (int)S->history().undoSteps().size() == steps0, "the selection, the track and the undo list stay as they were");
         const int g1 = C->ghostsDrawn;
-        const auto M2 = find(true, true, 1);
+        const auto M2 = open[1];
         m2 = pick(M2);
         check(!m2.empty() && R->isBehind(m1) && R->isBehind(m2) && C->ghostsDrawn > g1, "a second one comes along (" + std::to_string(C->ghostsDrawn) + ")");
         a1 = pick(find(false, true, 0));
@@ -761,19 +812,29 @@ int main(int argc, char** argv) {
       }
       // a click on another MIDI clip edits that one (another short MIDI clip in view)
       std::string other;
-      for (int t = 0; t < (int)S->tracks.size() && other.empty(); ++t) {
-        for (int c = 0; c < (int)S->tracks[t].clips.size(); ++c) {
-          const song::Clip& o = S->tracks[t].clips[c];
-          if (o.id == id) continue;
-          SkRect orr = A->timeline()->clipRect(t, c);
-          if (!o.midi || o.notes.empty() || orr.right() < 80 || orr.left() > tw - 60 || orr.top() < 10 ||
-              orr.bottom() > A->timeline()->frame().height() - 10)
-            continue;
-          float ox = w.left() + std::max(10.f, orr.left()) + 50, oy = w.top() + orr.bottom() - 20;
-          if (cv.contains(ox, oy) || R->picBar()->winRect().contains(ox, oy) || R->picBar2()->winRect().contains(ox, oy)) continue;
-          click(ox, oy);
-          other = o.id;
-          break;
+      const float yv = A->view().y0;
+      for (float d : {0.f, 150.f, -150.f, 300.f, 450.f}) {  // the bars may cover the rows next to the editor
+        if (!other.empty()) break;
+        A->view().y0 = std::max(0.f, yv + d);
+        A->viewChanged();
+        settle(0.1);
+        cv = R->canvas()->winRect();
+        for (int t = 0; t < (int)S->tracks.size() && other.empty(); ++t) {
+          for (int c = 0; c < (int)S->tracks[t].clips.size(); ++c) {
+            const song::Clip& o = S->tracks[t].clips[c];
+            if (o.id == id) continue;
+            SkRect orr = A->timeline()->clipRect(t, c);
+            if (!o.midi || o.notes.empty() || orr.right() < 80 || orr.left() > tw - 60 || orr.top() < 10 ||
+                orr.bottom() > A->timeline()->frame().height() - 10)
+              continue;
+            float ox = w.left() + std::max(10.f, orr.left()) + 50, oy = w.top() + orr.bottom() - 20;
+            auto taken = [&] { return cv.contains(ox, oy) || R->picBar()->winRect().contains(ox, oy) || R->picBar2()->winRect().contains(ox, oy); };
+            for (; taken() && ox < w.left() + std::min(orr.right(), tw) - 34; ox += 20) {}
+            if (taken()) continue;
+            click(ox, oy);
+            other = o.id;
+            break;
+          }
         }
       }
       settle(0.3);
@@ -1037,7 +1098,7 @@ int main(int argc, char** argv) {
   settle(0.3);
   check(R->isOpen() && R->clipId == cid, "double-clicking a MIDI clip opens it in the piano roll");
   // task WLP5b: it opens INSIDE the clip by default (the web app's way), also with an older settings folder that saved
-  // "inClip": false; Window docks it under the tracks and is remembered
+  // "inClip": false; Window makes it a floating window and is remembered
   {
     const SkRect cb = R->clipBox(), cwin = R->canvas()->winRect(), aw = A->winRect();
     check(R->inClip && !R->picBar()->hidden() && std::fabs(cwin.top() - aw.top() - cb.top()) < 1, "the note editor opens inside the clip by default");
@@ -1486,18 +1547,50 @@ int main(int argc, char** argv) {
       drag(w.centerX(), w.top() + C->gridBottom(), w.centerX(), w.top() + C->gridBottom() - 40);
       check(approx(C->velH, h0 + 40, 1.5), "dragging the lane's top edge makes it taller (" + std::to_string(C->velH) + ")");
       C->velH = h0;
-      const float d0 = R->dockH, ry = R->winRect().top() + 2;
-      const float hs = R->winRect().height();
-      drag(700, ry, 700, ry + 60);
-      check(approx(R->winRect().height(), hs - 60, 2), "dragging the window's top edge down makes it lower (" + std::to_string(hs) + " to " + std::to_string(R->winRect().height()) + ")");
-      drag(700, R->winRect().top() + 2, 700, R->winRect().top() - 38);
-      check(approx(R->winRect().height(), hs - 20, 2), "and up makes it taller");
-      const float ry2 = R->winRect().top() + 2;
-      click(700, ry2);
-      click(700, ry2, 0, 0, 2);
-      check(approx(R->dockH, A->devicesHeight(), 2), "a double-click gives it the devices panel's height (" + std::to_string(R->dockH) + ")");
-      shot("dock-height");
-      R->setDockHeight(d0, true);
+      {  // the floating window: its top moves it, its right and bottom edge resize it, a double-click on the top fills the arrangement
+        const SkRect w0 = R->winRect(), aw = A->winRect();
+        const SkRect pb = R->picBar()->winRect(), pill = R->winTab()->winRect();
+        check(!R->winTab()->hidden() && pill.right() <= w0.right() && pill.top() >= w0.top() && pb.top() >= w0.top() && pb.bottom() <= C->winRect().top() + 0.5f,
+              "the window has its pill in the upper right corner and the round tool bar over the notes");
+        check(w0.left() >= aw.left() && w0.right() <= aw.right() && w0.top() >= aw.top() && w0.bottom() <= aw.bottom() && w0.width() < aw.width() - 40,
+              "it floats inside the arrangement (" + std::to_string(w0.width()) + " x " + std::to_string(w0.height()) + ")");
+        const float gx = (pb.right() + pill.left()) / 2, gy = w0.top() + 12;  // an empty place of its top
+        drag(gx, gy, gx - 50, gy - 30);
+        const SkRect w1 = R->winRect();
+        check(approx(w1.left(), w0.left() - 50, 2) && approx(w1.top(), w0.top() - 30, 2) && approx(w1.width(), w0.width(), 1), "dragging its top moves the window (" + std::to_string(w1.left() - w0.left()) + ", " + std::to_string(w1.top() - w0.top()) + ")");
+        drag(w1.right() - 2, w1.centerY(), w1.right() - 62, w1.centerY());
+        check(approx(R->winRect().width(), w1.width() - 60, 2) && approx(R->winRect().left(), w1.left(), 1), "dragging its right edge makes it narrower");
+        drag(w1.centerX(), w1.bottom() - 3, w1.centerX(), w1.bottom() - 43);
+        check(approx(R->winRect().height(), w1.height() - 40, 2), "dragging its bottom edge makes it lower");
+        const SkRect w2 = R->winRect();
+        drag(w2.right() - 4, w2.bottom() - 4, w2.right() + 26, w2.bottom() + 16);
+        check(approx(R->winRect().width(), w2.width() + 30, 2) && approx(R->winRect().height(), w2.height() + 20, 2), "the corner resizes both ways");
+        check(R->settingsJson().find("\"winW\"") != std::string::npos, "its place is kept in the settings");
+        drag(gx - 50, R->winRect().top() + 12, gx - 50, R->winRect().top() - 900);
+        check(R->winRect().top() >= aw.top(), "it cannot be pushed out of the arrangement");
+        shot("window-moved");
+        {  // far out: bars thin out and beats go, never a wall of lines
+          const double ppb0 = C->ppb, x00 = C->x0;
+          C->ppb = 4.5; C->x0 = -2; C->invalidate(); settle(0.1);
+          shot("window-zoomed-out");
+          C->ppb = ppb0; C->x0 = x00; C->invalidate(); settle(0.1);
+        }
+        const SkRect w3 = R->winRect();
+        const float fx = (R->picBar()->winRect().right() + R->winTab()->winRect().left()) / 2, fy = w3.top() + 12;
+        click(fx, fy);
+        click(fx, fy, 0, 0, 2);
+        settle(0.1);
+        check(R->winFilled() && R->winRect().width() > aw.width() - 20 && R->winRect().height() > aw.height() - 20, "a double-click on its top fills the arrangement");
+        shot("window-filled");
+        const float fx2 = (R->picBar2()->winRect().right() + R->winTab()->winRect().left()) / 2, fy2 = R->winRect().top() + 12;
+        click(fx2, fy2);
+        click(fx2, fy2, 0, 0, 2);
+        settle(0.1);
+        check(!R->winFilled() && approx(R->winRect().width(), w3.width(), 1) && approx(R->winRect().top(), w3.top(), 1), "again brings its size and place back");
+        R->setWin(SkRect::MakeEmpty(), true);
+        settle(0.1);
+        check(approx(R->winRect().left(), w0.left(), 1) && approx(R->winRect().width(), w0.width(), 1), "Back to its first place");
+      }
       frame();
       // velocity lane: double-click = the default velocity
       put({mk(z + 1, 1, P)});
@@ -1544,14 +1637,177 @@ int main(int argc, char** argv) {
     key(Key::Q);
     auto qn = findP(P + 5);
     check(qn.size() == 2 && approx(qn[0].s, R->clipOff + 0.25) && approx(qn[1].s, R->clipOff + 1.5), "Q quantizes the selected notes to 1/16" + (qn.size() == 2 ? " (" + std::to_string(qn[0].s - R->clipOff) + ", " + std::to_string(qn[1].s - R->clipOff) + ")" : " n=" + std::to_string(qn.size())));
-    // Shift+Q: the Quantize window with its preview
+    {  // the quantize controls in the second row: always there, live, the same thing as the panel
+      auto bit = [&](ui::View* bar, const std::string& name) -> ui::View* {
+        for (auto& v : bar->children()) if (!v->hidden() && (v->describe() == name || (v->describe() == "Slider" && static_cast<ui::Slider*>(v.get())->name() == name))) return v.get();
+        return nullptr;
+      };
+      ui::View* row = R->fxRow(true);
+      for (const char* n : {"Quantize", "1/16", "Strength", "Swing", "Advanced", "Shape"}) check(bit(row, n), std::string("the second row has ") + n);
+      auto* st = static_cast<ui::Slider*>(bit(row, "Strength"));
+      auto* sw = static_cast<ui::Slider*>(bit(row, "Swing"));
+      if (st && sw) {
+        check(approx(st->value(), 1), "Q shows as Strength 100 %");
+        const size_t u = S->history().undoSteps().size();
+        const SkRect r = st->winRect();
+        drag(r.right() - 4, r.centerY(), r.centerX(), r.centerY());
+        qn = findP(P + 5);
+        check(approx(qn[0].s, R->clipOff + 0.26) && approx(qn[1].s, R->clipOff + 1.515), "the Strength slider in the row: halfway from the played place");
+        check(S->history().undoSteps().size() == u + 1, "one drag is one undo step");
+        const auto sw0 = R->q.sw;
+        sw->setValue(10 / 25.f, true);
+        sw->onDone();
+        st->setValue(1, true);
+        st->onDone();
+        check(R->q.sw == 60 && approx(findP(P + 5)[0].s, R->clipOff + 0.3), "Swing 60 % (" + std::to_string(findP(P + 5)[0].s - R->clipOff) + ")");
+        sw->setValue((sw0 - 50) / 25.f, true);
+        sw->onDone();
+        // an edit in between stays: muted notes are not brought back by the next move of a control
+        for (auto& n : R->notes) if (n.p == P + 5) n.m = true;
+        R->commit("Mute");
+        st->setValue(0.5f, true);
+        st->onDone();
+        check(findP(P + 5)[0].m && approx(findP(P + 5)[0].s, R->clipOff + 0.26), "an edit made in between is kept");
+        for (auto& n : R->notes) if (n.p == P + 5) n.m = false;
+        R->commit("Mute");
+        // Advanced opens the panel with what is set here, and both follow each other
+        const SkRect a = bit(row, "Advanced")->winRect();
+        click(a.centerX(), a.centerY());
+        frame();
+        check(R->quantizeWindow(), "Advanced opens the panel");
+        R->quant().setStrength(100, true);
+        check(approx(st->value(), 1), "the row follows the panel");
+        const SkRect a2 = bit(row, "Advanced")->winRect();
+        click(a2.centerX(), a2.centerY());
+        frame();
+        check(!R->quantizeWindow(), "Advanced again closes it");
+        qn = findP(P + 5);
+        check(approx(qn[0].s, R->clipOff + 0.25) && approx(qn[1].s, R->clipOff + 1.5), "and the notes are on the grid");
+      }
+      shot2("quantize-row-docked");
+      // narrow: the smaller windows go into More, the quantize controls stay
+      ui::View* pic = R->fxRow(true);
+      R->setHost(true);
+      settle(0.5);
+      const int full = R->fxFold();
+      shot2("quantize-row-in-clip");
+      check(full == 0 && bit(pic, "Feel") && !bit(pic, "More"), "everything fits at 1440");
+      for (int w : {1000, 800, 640}) {
+        auto small = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, H, SkColorSpace::MakeSRGB()));
+        for (int i = 0; i < 24; ++i) app.draw(small->getCanvas(), w, H, 1, now += 1 / 60.0, true);
+        const SkRect b = pic->winRect();
+        bool in = true;
+        for (auto& v : pic->children()) if (!v->hidden()) in &= v->winRect().left() >= b.left() && v->winRect().right() <= b.right() + 0.5f;
+        check(b.left() >= -0.5f && b.right() <= w + 0.5f && in, std::to_string(w) + " wide: the bar fits (" + std::to_string(b.left()) + " to " + std::to_string(b.right()) + ", fold " + std::to_string(R->fxFold()) + ")");
+        check(bit(pic, "Quantize") && bit(pic, "Strength") && bit(pic, "Advanced") && bit(pic, "More"), "the quantize controls stay, the rest is in More");
+        if (w == 1000) {
+          SkPixmap pm;
+          small->peekPixels(&pm);
+          SkFILEWStream f((out + "/quantize-row-narrow.png").c_str());
+          SkPngEncoder::Encode(&f, pm, {});
+        }
+      }
+      for (int i = 0; i < 24; ++i) app.draw(surf->getCanvas(), W, H, 1, now += 1 / 60.0, true);
+      check(R->fxFold() == 0, "wide again: all back");
+      R->setHost(false);
+      settle(0.3);
+      R->link = false;
+      R->canvas()->fit();
+      R->selectIdx(ix, false);
+      C->focus();
+    }
+    // Shift+Q: the Quantize panel, live
     size_t layers = app.ui().layers().size();
     key(Key::Q, kShift);
-    check(R->quantizeWindow() && app.ui().layers().size() == layers + 1, "Shift+Q opens the Quantize window");
+    check(R->quantizeWindow() && app.ui().layers().size() == layers + 1, "Shift+Q opens the Quantize panel");
     shot("pianoroll-quantize-window");
-    R->q.g = 4;
-    R->quantize(true);
-    check(R->ghost.size() == R->notes.size(), "the window previews where the notes land");
+    auto find = [&](const std::string& name) -> ui::View* {
+      ui::View* hit = nullptr;
+      std::function<void(ui::View*)> walk = [&](ui::View* v) {
+        if (hit || v->hidden()) return;
+        if (v->canFocus() && (v->describe() == name || (v->describe() == "Slider" && static_cast<ui::Slider*>(v)->name() == name))) { hit = v; return; }
+        for (auto& k : v->children()) walk(k.get());
+      };
+      if (R->quantizeWindow()) walk(R->quantizeWindow());
+      return hit;
+    };
+    auto slide = [&](const char* name, float v, bool done = true) {
+      auto* sl = static_cast<ui::Slider*>(find(name));
+      if (!sl) { check(false, std::string("slider ") + name); return; }
+      sl->setValue(v, true);
+      if (done && sl->onDone) sl->onDone();
+      frame();
+    };
+    auto tap = [&](const char* name) { ui::View* v = find(name); if (!v) { check(false, std::string("button ") + name); return; } const SkRect r = v->winRect(); click(r.centerX(), r.centerY()); frame(); };
+    auto starts = [&] { auto v = findP(P + 5); return v.size() == 2 ? std::pair(v[0].s - R->clipOff, v[1].s - R->clipOff) : std::pair(-1.0, -1.0); };
+    const size_t u0 = S->history().undoSteps().size();
+    slide("Strength", 0.2f, false);
+    slide("Strength", 0.5f);
+    check(approx(starts().first, 0.26) && approx(starts().second, 1.515), "Strength 50 %: halfway from the played place, heard at once");
+    check(S->history().undoSteps().size() == u0 + 1, "one move of a slider is one undo step");
+    slide("Strength", 0);
+    check(approx(starts().first, 0.27) && approx(starts().second, 1.53), "Strength 0 %: as played");
+    tap("1/4");
+    check(approx(starts().first, 0.135) || approx(starts().first, 0), "a grid button turns the strength on (" + std::to_string(starts().first) + ")");
+    slide("Strength", 1);
+    check(approx(starts().first, 0) && approx(starts().second, 2), "1/4 at 100 %");
+    slide("Length", (50 - 10) / 190.f);
+    check(approx(findP(P + 5)[0].l, 0.1, 1e-3), "Length 50 % halves the notes");
+    shot("quantize-panel-used");
+    tap("Revert");
+    check(approx(starts().first, 0.25) && approx(starts().second, 1.5) && approx(findP(P + 5)[0].l, 0.2, 1e-3), "Revert: as it was when the panel opened");
+    {
+      std::vector<int> k;
+      for (size_t i = 0; i < R->notes.size(); ++i) if (R->notes[i].p == P + 5) k.push_back((int)i);
+      const auto keep = R->notes;
+      R->selectIdx({k[0]}, false);
+      frame();
+      check(ui::View::alive(R->quantizeWindow()) && keep.size() == R->notes.size() && approx(starts().second, 1.5), "another selection changes no note by itself");
+      tap("A");
+      check(!R->qSlots[0].empty() && R->settingsJson().find("quantSlots") != std::string::npos, "A keeps the settings");
+      R->qSlots[0].clear();
+      R->selectIdx(k, false);
+    }
+    {  // the pictures: a played bass line, 60 % of the way to a swung grid; in the clip and docked
+      const auto song0 = S->clipNotes(cid);
+      std::vector<pr::Note> ns;
+      const int ps[] = {48, 48, 55, 51, 48, 58, 55, 51, 48, 48, 60, 55, 53, 51, 48, 46};
+      const double off[] = {.03, -.05, .07, .02, -.06, .05, .08, -.03, .02, .06, -.07, .04, .05, -.04, .06, .03};
+      for (int i = 0; i < 16; ++i) ns.push_back(mk(R->clipOff + std::max(0.0, i * 0.25 + off[i]), 0.13 + 0.05 * (i % 3), ps[i], 0.5 + 0.06 * ((i * 5) % 8)));
+      S->setClipNotes(cid, ns, false, "test notes");
+      A->edited();
+      R->songChanged();
+      R->selectAll(false);
+      const auto q0 = R->q;
+      tap("1/16");
+      slide("Swing", 10 / 25.f);
+      slide("Strength", 0.6f);
+      slide("Leave close notes", 20 / 90.f);
+      settle(0.3);
+      shot("quantize-panel-docked");
+      const size_t closed = app.ui().layers().size();
+      R->openQuantize();
+      check(app.ui().layers().size() == closed - 1, "its button closes it again");
+      R->setHost(true);
+      settle(0.5);
+      R->openQuantize();
+      settle(0.3);
+      shot2("quantize-panel-in-clip");
+      R->openQuantize();
+      R->setHost(false);
+      settle(0.3);
+      R->link = false;
+      R->q = q0;
+      S->setClipNotes(cid, song0, false, "test notes");
+      A->edited();
+      R->songChanged();
+      R->canvas()->fit();
+      std::vector<int> k;
+      for (size_t i = 0; i < R->notes.size(); ++i) if (R->notes[i].p == P + 5) k.push_back((int)i);
+      R->selectIdx(k, false);
+      R->openQuantize();
+      frame();
+    }
     R->q.g = 0;
     R->backToPlayed();
     qn = findP(P + 5);
@@ -1835,10 +2091,10 @@ int main(int argc, char** argv) {
       R->velLane = !R->velLane; C->invalidate(); settle(0.1);
       check(fills(), "Note window: with the velocity lane opened or closed the folded rows still fill it");
       R->velLane = !R->velLane;
-      const float h = R->dockH;
-      R->dockH = h + 70; R->height(R->dockH); R->relayout(); settle(0.1);
+      const SkRect wr = R->frame();
+      R->setWin(SkRect::MakeXYWH(wr.left(), wr.top() - 70, wr.width(), wr.height() + 70), false); settle(0.1);
       check(fills(), "Note window: resized, the folded rows stretch with it");
-      R->dockH = h; R->height(h); R->relayout(); settle(0.1);
+      R->setWin(wr, false); settle(0.1);
       click(w.left() + 20, w.top() + 9);
       settle(0.1);
       check(!R->fold && C->rows() == 128, "Note window: a second click shows every row again");
@@ -1930,7 +2186,7 @@ int main(int argc, char** argv) {
     }
     R->setHost(false);
     settle(0.2);
-    check(!R->inClip && R->frame().width() > 1000, "Window: back under the tracks");
+    check(!R->inClip && !R->winTab()->hidden() && R->frame().width() > 700, "Window: back in its floating window");
     // ---- warping inside an audio clip with the web look (task WLP): the warp view's band, markers and round bar
     {
       std::string vid;
