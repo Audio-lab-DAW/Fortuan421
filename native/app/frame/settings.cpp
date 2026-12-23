@@ -350,7 +350,8 @@ class SettingsView : public Box {
     top->row().alignItems(1).gap(10);
     fSearch = top->add<TextField>("", "Search settings", 240.f);
     fSearch->onChange = [this](const std::string&) { fill(); };
-    addWinTab(this, top, "Settings");  // task WCN: its name, gear and X are the pill every window has
+    // the pill every window has, here only its X: the window says what it is by itself (Ilja, 23 Dec 2026)
+    addWinTab(this, top, "Settings")->onlyX();
     View* body = add<View>();
     body->row().gap(14).grow();
     View* side = fSide = body->add<View>();

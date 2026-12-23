@@ -317,10 +317,12 @@ int main(int argc, char** argv) {
         for (View* v : r.win().layers()) if (v->movable && nameOf(v) == n) l = v;
       return r.win().hasLayer(l) ? ui::winTabOf(l) : nullptr;
     };
-    const auto grip = [&] { const SkRect q = tab()->winRect(); return SkPoint{q.left() + 14, q.top() + ui::WinTab::kH / 2}; };
+    // a pill with only its X (Settings) is taken left of the X
+    const auto grip = [&] { const SkRect q = tab()->winRect(); return SkPoint{q.left() + (tab()->gear->hidden() ? 3.5f : 14.f), q.top() + ui::WinTab::kH / 2}; };
     for (int k = 0; k < 2 && tab(); ++k) {
       if (out) comeNear();
       if (!tab()) break;
+      if (!k && tab()->gear->hidden()) continue;  // no gear: its menu opens on the right-click
       const std::vector<View*> was = r.win().layers();  // by name, not by number: a notice may go away meanwhile
       if (k) r.click(grip(), 1); else r.click(mid(tab()->gear));
       View* m = nullptr;
