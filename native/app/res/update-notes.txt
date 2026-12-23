@@ -13,6 +13,8 @@ v1.837 The window has no title bar any more: the window buttons stand beside the
 v1.837 Add a device between two others: rest on the small + in a gap and the devices glide apart for the New effect card. You can also drag devices into a gap, from the Browser or within the row.
 v1.837 Evenly spaced notes look even at every zoom, and nothing shimmers while you zoom.
 v1.837 Scrolling sideways is lighter with the see-through transport bar.
+v1.837 The note editor inside a clip scrolls away with its clip, the playhead runs through it, over the keys only the note rows zoom, and Window and the X stand at the right end of its first tool row.
+v1.837 The note editor's Window is a real floating window again: move it by its top, resize it by its edges, double-click its top to fill the arrangement. It has the same round icon buttons as the editor inside a clip.
 v1.836 The arrangement scrolls to the left past bar 1 into empty space, at every zoom. The loop dock still opens only with its own button.
 v1.836 The top looks more like Logic Pro: the loop you draw is yellow again, the tabs and the ruler are one flat grey bar, the bar and seconds scale sits faintly in the arrangement's lower right corner, and the time no longer moves along the top bar, so the hints have more room.
 v1.836 Every window has one small pill with its name, gear and X that hides behind the window until the mouse is near. Every window can be moved by its edge and its empty places, and the Devices button, the note editor and the warp view inside a clip use the same pill.

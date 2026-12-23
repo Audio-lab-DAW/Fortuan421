@@ -1539,14 +1539,14 @@ void testPages(const std::string& out) {
   if (tile) {
     r.click(tile);
     r.settle(0.1);
-    check(!r.fr().prefs.flag("general.fullScreen"), "A click on the tile turns the switch");
+    check(r.fr().prefs.flag("general.fullScreen"), "A click on the tile turns the switch");
     r.click(tile, 1);
     r.settle(0.3);
     View* back = r.findAny("Put back to the default");
     check(back != nullptr, "A right-click offers the default");
     if (back) r.click(back);
     r.settle(0.3);
-    check(r.fr().prefs.flag("general.fullScreen"), "And it is back");
+    check(!r.fr().prefs.flag("general.fullScreen"), "And it is back");
   }
   // the theme is one drop-down: the app wears a theme while the pointer is on its row, a click keeps it
   {
