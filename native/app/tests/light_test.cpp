@@ -148,7 +148,7 @@ int main(int argc, char** argv) {
   SkRect lamp = onTrack(1, 0);
   int glow = change(off, on, SkRect::MakeXYWH(lamp.left() + 3, lamp.top() - 3, lamp.width() - 6, 2.5f));
   // the glow is 80% weaker than before 22 Dec (Ilja): faint, and still there
-  check(glow >= 8 && glow <= 40, "it glows faintly on the header around it (" + std::to_string(glow) + ")");
+  check(glow >= 8 && glow <= 54, "it glows faintly on the header around it (" + std::to_string(glow) + ")");
   {  // light that lands on a button stays inside it: nothing changes on the header just outside the Solo button's far side
     SkRect nb = onTrack(1, 1);
     const int spill = change(off, on, SkRect::MakeXYWH(nb.left() + 3, nb.bottom() + 0.5f, nb.width() - 6, 2));

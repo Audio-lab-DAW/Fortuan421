@@ -332,7 +332,7 @@ bool DevicesDock::hitSelf(SkPoint p) const {
 }
 
 void DevicesDock::floatPanels(std::vector<FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const {
-  eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own ? SkColor(0) : pageC(0xff111217), 1.f}); });
+  eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own ? SkColor(0) : pageC(0xff111217), 1.f, false, true}); });
   for (auto& k : fBar->children())
     if (!k->hidden() && k->frame().width() > 1) extras.push_back(k->frame().makeOffset(fBar->frame().left(), fBar->frame().top()));
 }

@@ -352,7 +352,7 @@ void LightEngine::draw(SkCanvas* c, View* v, const SkRRect& rr, int mode, float 
 
 // ---- the lamps of flat buttons
 
-float LightEngine::power = 0.8f;  // about 20% dimmer than the web app's (Ilja 22 Dec)
+float LightEngine::power = LightEngine::kPower;
 
 void LightEngine::forget(View* v) {
   fRecv.erase(v);
@@ -1309,7 +1309,7 @@ void DialRow::paint(SkCanvas* c, const Ctx& x) {
     SkRect f = d->frame();
     for (const View* v = d->parent(); v && v != this; v = v->parent()) f.offset(v->frame().left(), v->frame().top());  // a dial in a column of the screen
     float cx = f.centerX(), cy = f.top() + 2 + d->size() / 2, R = d->size() * 1.05f + 6;
-    float a = 0.03f + 0.17f * d->value();
+    float a = 0.04f + 0.23f * d->value();  // 35% more, like the buttons' light (Ilja, 23 Dec 2026)
     SkColor cc = col ? col : x.th.accent;
     SkColor cs[3] = {withAlpha(cc, a * 0.35f), withAlpha(cc, a), withAlpha(cc, 0)};
     float pos[3] = {0, 0.55f, 1};

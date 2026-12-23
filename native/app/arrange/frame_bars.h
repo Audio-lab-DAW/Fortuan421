@@ -120,12 +120,20 @@ class LocatorLcd : public View {
 class TempoLcd : public NumberField {
  public:
   // the web app's tempo box with − and + beside the number (one BPM a click; the middle drags or types as before)
-  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(74); height(28); }
+  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(84); height(28); }
   void paint(SkCanvas* c, const Ctx& x) override;
+  bool tick(double now) override;
+  void stilled() override { fShown = -1; fTickAt = -1; fDrawn = -1; }
+  double shown() const { return fShown < 0 ? value() : fShown; }  // where the ruler stands now (it glides to the tempo)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::function<void(SkPoint)> onMenu;  // task RST-A: right-click
   static constexpr float kStepW = 15;
   int hot = 0;  // -1 / 1: the pointer is over − / +
+
+ private:
+  double fShown = -1;   // the tempo the ruler shows; -1 = the tempo itself
+  double fTickAt = -1;  // the last step's time
+  double fDrawn = -1;   // where the ruler stood in the last picture
 };
 
 // a time in seconds as the clock shows it: hms 00:01:02.345, ms 1:02.345, tc 00:01:02:10 (30 frames a second)

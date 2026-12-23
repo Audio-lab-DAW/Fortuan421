@@ -510,6 +510,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float maxTrackScale() const;          // one track fills the view
   static constexpr double kPpbMin = 0.5, kPpbMax = 400;
   void roam() { fRoam = true; }   // before viewChanged: moved by hand, the view may go into the empty space before the song
+  void roamAll() { fRoam = fRoamY = true; }  // ... or above and under the tracks: a zoom has put it there
   static constexpr double kPastEnd = 40000;  // beats the view scrolls past the song's end (10,000 bars)
   // map_box.cpp: a place in the track list that stays put while the rows change height (under the tracks: points)
   struct RowPos { int track = 0; float in = 0; };
@@ -556,7 +557,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void showRow(int track);                // scrolls until the track is in view
   float rowHeight(int track) const;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
-  static constexpr float kBand = 32;  // above the first track, for what stands on it and scrolls with it: Controls, the archive, Grid, the tools
+  static constexpr float kBand = 32;  // above the first track, for Controls and the archive, which scroll with it, and Grid and the tools, which stay
   static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
   static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
@@ -948,6 +949,8 @@ class ArrangeScreen : public View, public ClipsHost {
   bool fDockOn = false, fDockOpen = false;
   bool fRoam = false;      // the next viewChanged may go further left than the view was
   double fRoamX0 = 0;      // how far left it is by hand (0 = in the song)
+  bool fRoamY = false;                  // the next viewChanged() leaves the tracks where a zoom has put them
+  float fRoamLo = 0, fRoamHi = 0;       // ... and how far that was
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr, *fSectionSpacer = nullptr;
   void syncSectionRow();
   std::unique_ptr<song::RangeData> fRangeClip;  // the copied range; null = clips were copied last
