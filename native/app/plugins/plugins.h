@@ -119,6 +119,9 @@ class PluginHost {
   void preset(const std::string& key, int i, std::function<void(std::vector<Value>, std::string err)> done);
   std::function<double(const std::string& key)> zoomOf;             // the size its window had last (the song keeps it), 0 = its own
   std::function<void(const std::string& key, double z)> keepZoom;
+  // how the user wants a plug-in's window, by its name, in every song: {z: zoom, drag: "zoom"}
+  std::function<Json(const std::string& name)> lookOf;
+  std::function<void(const std::string& name, const Json& look)> keepLook;
   void state(const std::string& key, std::function<void(std::string)> done);  // "" = could not be read
   void load(const std::string& key, const std::string& state, std::function<void(std::string err)> done);  // all its settings at once
   // editor: action open|close|frame|size|zoom|behind|front|app (the engine's "editor" command); args add x,y,w,h,show,zoom,...
@@ -144,7 +147,6 @@ class PluginHost {
   bool settle(double seconds = 3);       // asks also the plug-ins with an open window and waits for the answers (before a save)
 
   // what stands between the plug-in panels and the user: a covering layer (a menu, Settings...) or the app in the back
-  void setCovered(bool covered);
   void setAppShown(bool shown);
   int linesSent() const { return fSent; }  // tests
   std::string lastLine() const { return fLast; }
@@ -166,7 +168,7 @@ class PluginHost {
   song::Engine& fE;
   std::string fDir;
   ScanList fList;
-  bool fSafe = false, fScanning = false, fAra = false, fCovered = false, fShown = true;
+  bool fSafe = false, fScanning = false, fAra = false, fShown = true;
   int fSent = 0;
   std::string fLast;
   std::set<std::string> fTouched, fWindows;  // changed since the last read; windows open now
@@ -246,16 +248,20 @@ class PluginDevice : public ui::View {
 // the plug-in's own editor inside the app: a tab (name, zoom %, close) over a hole the engine fills with the plug-in's view
 class EditorFrame : public ui::View {
  public:
-  EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool resizable);
+  EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool room);
   ~EditorFrame() override;
   const std::string& key() const { return fKey; }
   SkSize hole() const { return {(float)fPW, (float)fPH}; }  // the plug-in's view in the screen's points
   SkRect holeRect() const;                                  // the same in this view, at any Interface size
   void fitTo(SkSize space) override;
   double zoom() const { return fZoom; }
-  void setZoom(double z);
+  void setZoom(double z, bool keep = true);  // keep = false: in the middle of a drag
+  bool dragZooms() const { return !fRoom || fDragZooms; }  // the corner: the whole picture, or more room in the plug-in
+  void setDragZooms(bool on);
+  std::vector<ui::MenuItem> sizes();          // what the gear shows
   void setHoleSize(int w, int h);    // the plug-in resized itself, or answered a size
   void place();                       // tell the engine where the hole is now (after a move / layout)
+  void setOver(std::vector<SkRect> over);  // what lies over it (menus, windows): there the plug-in's own window lets the app show
   void close();
   std::function<void()> onClosed;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -269,16 +275,24 @@ class EditorFrame : public ui::View {
   PluginHost& fH;
   std::string fKey, fName;
   int fPW, fPH;
-  bool fResizable;
+  bool fRoom, fDragZooms = false;
+  void keepLook();
+  void ask(const std::string& action, Json a, bool keep);  // one at a time; the newest waits for the answer
+  bool fAsked = false, fWaits = false, fNextKeep = false;
+  std::string fNext;
+  Json fNextArgs;
+  std::shared_ptr<bool> fAlive = std::make_shared<bool>(true);
   double fZoom = 1;
   Json fSentFrame;
   bool fGrip = false, fMove = false;
   SkPoint fDown{0, 0};
   SkSize fGripStart{0, 0};
-  double fGripZoom = 1;
+  double fGripZoom = 1, fGripAt = 1;
   float fBarW = 0;  // what the row on top needs
+  ui::WinTab* fPill = nullptr;
+  float fPillAt = 0;  // where the window stood when its pill was placed
+  std::vector<SkRect> fOver;
   SkSize fSized{0, 0};
-  ui::Button* fZoomBtn = nullptr;
 };
 
 // the plug-ins window: the open song's plug-ins, everything the scan found, what failed and why, Scan again

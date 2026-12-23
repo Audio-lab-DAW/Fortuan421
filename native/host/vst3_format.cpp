@@ -5,6 +5,7 @@
 #include "ctl_params.h"   // task NB P1F: bend and mod wheel by title when IMidiMapping gives none
 
 #include "pluginterfaces/gui/iplugview.h"
+#include "pluginterfaces/gui/iplugviewcontentscalesupport.h"
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "pluginterfaces/vst/ivstcomponent.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
@@ -668,6 +669,18 @@ public:
         if (view->getSize(&t) == kResultOk && t.getWidth() > 0 && t.getHeight() > 0) r = t;
         w = r.getWidth(); h = r.getHeight();
         return true;
+    }
+    bool scaleEditor(double scale, int& w, int& h) override {
+#if defined(__APPLE__)
+        (void)scale; (void)w; (void)h; return false;   // the Mac scales the view itself
+#else
+        if (!view || !(scale > 0)) return false;
+        FUnknownPtr<IPlugViewContentScaleSupport> s(view);
+        if (!s || s->setContentScaleFactor((IPlugViewContentScaleSupport::ScaleFactor)scale) != kResultOk) return false;
+        ViewRect r{};
+        if (view->getSize(&r) == kResultOk && r.getWidth() > 0 && r.getHeight() > 0) { w = r.getWidth(); h = r.getHeight(); }
+        return true;
+#endif
     }
     bool takeLatencyChanged() override {
         if (!handler.latencyChanged.exchange(false)) return false;

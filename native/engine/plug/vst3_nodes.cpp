@@ -582,15 +582,15 @@ std::string vst3EditorJson(const std::string& key, const std::string& action, st
         std::string err; bool ok = false; const auto t0 = std::chrono::steady_clock::now();
         plugUiSync([&] { ok = plugUiSnap(key, ex.file, err); });
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        return std::string("\"ok\":") + (ok ? "true" : "false") + ",\"key\":" + jstr(key) + ",\"ms\":" + jnum(ms) + (ok ? "" : ",\"error\":" + jstr(err));
+        return std::string("\"ok\":") + (ok ? "true" : "false") + ",\"key\":" + jstr(key) + ",\"ms\":" + jnum(ms) + (ok ? "" : ",\"error\":" + jstr(err)) + (err == kPlugCovered ? ",\"covered\":true" : "");
     }
     if (action != "open") return "\"ok\":false,\"error\":\"action is open, close, list, behind, front, frame, size, zoom, snap or app\"";
     if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr("this plug-in is not loaded in the engine: turn on the native engine first");
     int w = 0, h = 0; std::string err; bool ok = false;
     BusyMark bm; plugUiSync([&] { ok = plugUiOpen(key, name.empty() ? std::string("Plug-in") : name, p, [key, onClosed] { if (onClosed) onClosed(key); }, w, h, err, ex.inApp); });
     if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err);
-    bool rz = false; if (ex.inApp) plugUiSync([&] { rz = plugUiCanResize(key); });   // task VF
-    return "\"ok\":true,\"key\":" + jstr(key) + ",\"open\":true," + (ex.inApp ? std::string("\"inApp\":true,\"resizable\":") + (rz ? "true," : "false,") : std::string()) + "\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
+    bool rz = false, room = false; if (ex.inApp) plugUiSync([&] { rz = plugUiCanResize(key); room = plugUiHasRoom(key); });   // task VF
+    return "\"ok\":true,\"key\":" + jstr(key) + ",\"open\":true," + (ex.inApp ? std::string("\"inApp\":true,\"resizable\":") + (rz ? "true," : "false,") + "\"room\":" + (room ? "true," : "false,") : std::string()) + "\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
 }
 
 void vst3CloseAllWindows() { plugUiSync([] { plugUiCloseAll(); }); }

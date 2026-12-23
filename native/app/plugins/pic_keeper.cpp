@@ -57,8 +57,14 @@ void PicKeeper::wake(double t) {
     const std::string file = fDir + "/window-" + type.substr(type.find('~') + 1) + ".raw";
     frame::Json a = frame::Json::object();
     a.set("file", frame::Json(file));
-    fH.editor(key, "snap", a, [this, type, file](const frame::Json& r) {
+    fH.editor(key, "snap", a, [this, key, type, file](const frame::Json& r) {
       if (gKeeper != this) return;
+      if (auto* c = r.find("covered"); c && c->boolean()) {  // a menu or another window lies over it: later, and it does not count
+        --fTries[type];
+        fOpen[key] = now() + 5;
+        wakeAt(fOpen[key]);
+        return;
+      }
       if (r.getNum("ms") > 120) fTries[type] = 3;  // slow to draw: not once more
       if (auto* ok = r.find("ok"); ok && ok->boolean()) fWork.shot(type, file);
     });

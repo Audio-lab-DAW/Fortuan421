@@ -8,6 +8,7 @@
 #include <vector>
 
 namespace al {
+inline constexpr const char* kPlugCovered = "something lies over this plug-in's window";   // plugUiSnap: worth another try later
 bool plugUiSnap(const std::string& key, const std::string& file, std::string& err);   // main thread; the window must be open and whole
 bool plugSnapWrite(const std::string& file, int w, int h, const std::vector<unsigned char>& rgba);
 

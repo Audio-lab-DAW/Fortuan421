@@ -1124,19 +1124,17 @@ void AppCore::appShown(bool shown) {
   else if (!fStartup) fFrame->checkUpdatesQuietly();  // (before the first frame the start itself looks, once the splash is gone)
 }
 
-// a layer over an open plug-in window (a menu, Settings, the palette) hides the plug-in panels: they are system windows
-// above the app and would cover it
+// The plug-ins' own windows are system windows above the app. Where a menu, Settings or another window lies over one, it
+// lets the app show through (Ilja, 23 Dec 2026: no black boxes; before, the plug-ins went away for as long as a menu was open).
 void AppCore::plugCovered() {
-  std::vector<ui::View*> L = fUi.layers();
-  bool covered = false, seen = false;
-  std::vector<SkRect> eds;
-  for (ui::View* l : L) {
-    bool ed = l->describe().rfind("editor ", 0) == 0;
-    if (ed) { eds.push_back(l->winRect()); seen = true; continue; }
-    if (!seen || l == fUi.tooltip()) continue;
-    for (auto& r : eds) if (SkRect::Intersects(r, l->winRect())) covered = true;
+  const std::vector<ui::View*> L = fUi.layers();
+  for (size_t i = 0; i < L.size(); ++i) {
+    if (L[i]->describe().compare(0, 7, "editor ") != 0) continue;
+    std::vector<SkRect> over;
+    for (size_t k = i + 1; k < L.size(); ++k)
+      if (L[k] != fUi.tooltip() && SkRect::Intersects(L[i]->winRect(), L[k]->winRect())) over.push_back(L[k]->winRect());
+    static_cast<plug::EditorFrame*>(L[i])->setOver(std::move(over));
   }
-  fPlug->setCovered(covered);
 }
 
 // the devices of the selected audio clip in the dock (clipfx/dock.h)

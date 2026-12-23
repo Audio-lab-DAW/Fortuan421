@@ -127,6 +127,8 @@ void Faces::take(const std::string& key, const std::vector<Value>& vals, bool ha
       }
       f->v[k] = x.v;
     }
+    // "50% [-9.0 dB]" (Serum 2): under a dial there is room for the first of the two
+    if (const size_t at = x.text.find(" ["); at != std::string::npos && at > 0 && x.text.back() == ']') { f->text[k] = x.text.substr(0, at); continue; }
     f->text[k] = x.text.empty() || p->second.unit.empty() ? x.text : x.text + " " + p->second.unit;
   }
   if (onMoved) onMoved(key, false);
