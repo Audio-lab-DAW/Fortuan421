@@ -58,7 +58,6 @@ struct TestHost : Host {
 // windows without the tab, on purpose
 bool without(const std::string& name) {
   static const std::set<std::string> k = {
-      "settings",  // gets it once its new pages are in
       "about", "splash",
       "notifications", "spectrum overlay", "palette", "",  // lists and pickers that close by themselves
   };
@@ -173,7 +172,7 @@ int main(int argc, char** argv) {
            "mix.mfit,mix.routing,mix.snaps,mix.vca,mix.whereClipped,ni.clashes,ni.clipExplain,ni.drawArc,ni.freqMap,ni.gainStaging,"
            "ni.hpHints,ni.kickBass,ni.levelJourney,ni.mixCheck,ni.monoLoss,note.chance,note.expr,note.generate,note.quantizeWindow,"
            "osc.panel,plugins.list,project.new,project.songInfo,project.timeMachine,ref.panel,smp.panel,view.chordMemory,"
-           "view.commandsTab,view.cpu,view.cpuPer,view.loudness,view.performance,view.push,view.workshop,view.spectrum";
+           "view.commandsTab,view.cpu,view.cpuPer,view.loudness,view.performance,view.push,view.workshop,view.spectrum,app.settings";
   }
   if (all && scan) {
     Rig s(out + "/scan");

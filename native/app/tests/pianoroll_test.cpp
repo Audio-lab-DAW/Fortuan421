@@ -1718,7 +1718,7 @@ int main(int argc, char** argv) {
       check(S->clipNotes(own)[0].p == 62, "another chord: fitted again from the note as written (" + std::to_string(S->clipNotes(own)[0].p) + ")");
       hit(R->followWindow(), "Off");
       check(S->clipNotes(own)[0].p == 61 && !S->clipValue(own).get("clnS").isArr(), "Off brings the written note back");
-      hit(R->followWindow(), "×");
+      hit(R->followWindow(), "Close");  // the X of its pill
       check(R->followWindow() == nullptr, "the Follow window closes");
       R->showChordRow(false);
       frame();
