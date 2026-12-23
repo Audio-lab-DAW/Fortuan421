@@ -6,7 +6,7 @@ v1.836 Zoom only wider with Control (Ctrl + Shift on Windows), only taller with 
 v1.836 Closing the last song tab leaves an empty gray window until you make or open a project.
 v1.836 Every instrument has its own emblem in the browser.
 v1.836 The loop start and end boxes are plain dark read-outs, with the part's name in grey and one small colour dot.
-v1.836 The transport bar is real frosted glass now: its grain bends what is behind it and the rim splits the light into faint colours.
+v1.836 The transport bar is frosted glass you can see the song through: soft, milky and grainy, without colour fringes.
 v1.836 The tracks, the devices and the buttons float over the arrangement: the gray areas are gone, and you can see and click the arrangement between them. Controls, Arrange / Clips / Live, Grid, Overlap and the mouse tools stand over the tracks, automation recording is on the transport bar, and Follow is at the far right.
 v1.836 New dials: a slim bar that fills as far as the dial is turned, with the number inside. A dial with a few settings clicks from one to the next, and automation and modulators show on the bar while they move it.
 v1.836 New sliders: a sunk groove with a line where it stands. In the Quantize, Feel and Generate windows the name and the number are inside the slider. The tempo has a ruler under its number that scrolls along.
@@ -17,6 +17,10 @@ v1.836 Note effects before the instrument: the + on the arrow in front of an ins
 v1.836 Add effect: eight new quiet drawings behind the button, one per track, with even lines and centred.
 v1.836 Browser: the Samples button is now Browser, with samples, all presets in one list, stars, and colour tags with a name and a tab of their own.
 v1.836 428 new instrument presets and 194 new effect presets, each one clearly different from the others, and the preset lists are sorted into tidy groups. All your old presets are still there and sound the same.
+v1.836 The faint diagonal lines beside the loop on the ruler are back while looping is on.
+v1.836 The buttons at the top are plain and flat, without light on them.
+v1.836 The stereoscopes in the Mixer fill their whole box, on narrow and wide channels.
+v1.836 Hovering over the Devices button while the devices are folded away turns its arrow up, to show that a click opens them.
 v1.835 Settings: an X at the top right closes the window, and Done sits at the bottom right.
 v1.835 Plug-ins are full devices now: parameters, presets, Remote Controls, Modulators and automation right on the device.
 v1.835 CLAP plug-ins and, on the Mac, Audio Units work beside VST3. A plug-in you have in several formats shows once.
