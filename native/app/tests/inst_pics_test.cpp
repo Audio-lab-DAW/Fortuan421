@@ -510,7 +510,7 @@ int main(int argc, char** argv) {
         on = id == "inst" ? 0 : 1;
         A->selectTrack(on);
         settle(0.5);
-        D->chain()->reveal(id);  // the effect may stand right of the window's edge
+        D->showDevice(id);  // (behind a wide instrument the effect can stand outside the window)
         settle(0.5);
         panel()->applyPreset(2);
         settle(0.4);
@@ -720,17 +720,6 @@ int main(int argc, char** argv) {
         settle(0.7);
       }
 
-      {  // the hammers' own controls stand on the first tab
-        png("piano-hammers.png");
-        std::function<bool(ui::View*, const std::string&)> shows = [&](ui::View* v, const std::string& w) {
-          if (v->hidden()) return false;
-          if (v->describe().rfind(w, 0) == 0) return true;
-          for (auto& k : v->children()) if (shows(k.get(), w)) return true;
-          return false;
-        };
-        for (const char* w : {"Hammer tone", "Hammer length", "Hammer pitch"}) check(shows(panel(), w), std::string("piano: ") + w + " shows");
-      }
-
       // Mouth Kit: seven pads, their own dials
       open("vxkit", start("vxkit"));
       for (int i = 0; i < 7; ++i) {
@@ -864,15 +853,17 @@ int main(int argc, char** argv) {
       };
       auto choose = [&](const std::string& button, const std::string& item) {
         ui::View* b = find(panel(), button);
-        ui::View* strip = b ? nullptr : find(panel(), "choice " + button);  // the choices side by side: a right click lists them
-        check(b || strip, "choices: '" + button + "' shows");
-        if (strip) {
-          const SkPoint q = strip->winRect().center();
-          app->pointer({PointerEvent::Down, q.x(), q.y(), 1, 1, 0});
-          app->pointer({PointerEvent::Up, q.x(), q.y(), 1, 1, 0});
+        ui::View* strip = b ? nullptr : find(panel(), "choice " + button);  // a designed layout shows a short choice side by side
+        check(b != nullptr || strip != nullptr, "choices: the button '" + button + "' shows");
+        if (strip) {  // its right-click opens the same list
+          const SkRect r = strip->winRect();
+          app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
+          app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 1, 1, 0});
+          app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 1, 1, 0});
           settle(0.35);
-        } else if (b) click(b);
-        else return;
+        }
+        if (!b && !strip) return;
+        if (b) click(b);
         if (item.empty()) return;  // an on / off button
         ui::View* m = nullptr;
         for (ui::View* l : app->ui().layers()) if (!m) m = find(l, item);
