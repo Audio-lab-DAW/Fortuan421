@@ -437,7 +437,8 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
     return;
   }
   const float r = 4;
-  p.setColor(pageC(0xff30313a));
+  // on the frosted glass bar a group is a darker plate of the same glass, so the glass is seen through the controls too
+  p.setColor(FloatHolder::behind(this) && texturesOn ? withAlpha(pageC(0xff1c1d24), 0.42f) : pageC(0xff30313a));
   c->drawRRect(SkRRect::MakeRectXY(b, r, r), p);
   SkPaint hi = lineP(pageC(SkColorSetARGB(18, 255, 255, 255)), 1);
   hi.setAntiAlias(true);
@@ -1106,7 +1107,7 @@ void ArrangeScreen::buildBottom() {
   outer->padding(4, 10);  // 47 high with the bar, less when the bar is drawn smaller
   auto* bar = outer->add<BottomBar>();
   fTransport = bar;
-  h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff212328), 0.62f, true}); });
+  h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff212328), 0.20f, true}); });
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
     g->width(w);

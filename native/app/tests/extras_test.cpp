@@ -606,6 +606,21 @@ void testFloating(const std::string& out) {
   if (D->winRect().top() < A->timeline()->winRect().top()) check(W.floating.rects.size() == 1, "devices above the tracks do not float");
   a.png("float-top.png");
   a.app->frame().prefs.reset("layout.order");
+  {  // a dark, nearly empty song: the frosted bar is still seen as a pane of its own, lighter than what is behind it
+    seed(R"({"bpm":120,"master":0,"tracks":[{"id":"t0","name":"T0","kind":"inst","color":"#3ecf8e","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"fx":[],"clips":[]}]})", out + "/float-empty.421");
+    App e(out, out + "/float-empty.421", 1900);
+    e.app->showDevices(false);
+    e.app->arrangement()->showMap(false);
+    e.settle(0.5);
+    const SkRect bar = e.app->arrangement()->transportRow()->children()[0]->winRect();
+    SkPixmap pm;
+    e.surf->peekPixels(&pm);
+    auto lum = [&](float x, float y) { const SkColor c = pm.getColor((int)x, (int)y); return (int)SkColorGetR(c) + (int)SkColorGetG(c) + (int)SkColorGetB(c); };
+    int pane = 0, behind = 0;
+    for (float x = bar.left() + 30; x < bar.right() - 30; x += 7) { pane += lum(x, bar.top() + 2); behind += lum(x, bar.top() - 14); }
+    check(pane > behind * 1.3, "on an empty song the frosted bar stands out as a milky pane");
+    e.png("float-bar-empty.png");
+  }
 }
 
 // the row of devices never opens scrolled into the middle of a device
