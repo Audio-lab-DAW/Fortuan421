@@ -27,7 +27,7 @@ Tips:
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **14 instrument presets** (**Init > Default** + **13 more in groups by kind of sound** listed below), or **2 effect presets** (**Default** + **Drum Loop to Bell**).
+- **Preset**: **48 instrument presets** (**Init > Default** + **47 more in groups by kind of sound** listed below), or **2 effect presets** (**Default** + **Drum Loop to Bell**).
 - **Preview** (`▶` button on the instrument preset bar): press and hold to play middle C (`C3`) in 421Thalamus for at least `0.35 s`; release to let the object ring out naturally.
 
 ### `Sound` tab — `Body`
@@ -89,7 +89,7 @@ Tips:
 - **Pitch from** (`Fixed`, `Song key`; default **`Fixed`**): chooses what tunes the body in Effect mode. *(In the current 421Thalamus engine, `Song key` falls back to **Note**; playing MIDI notes directly on the track retunes the ringing voice live.)*
 - **Note** (`C-1` to `G8`, default **`C3`**): sets the fixed tuning note when **Pitch from** is **`Fixed`**.
 
-### Built-in presets (14 instrument + 2 effect)
+### Built-in presets (48 instrument + 2 effect)
 - **Instrument — Init (1):**
   - **Default** — `Bar`, `32 modes`, `Material 50%`, `Decay 1.50 s`, `Mallet` (`Hardness 50%`, `Strike 36%`). Clean, bright steel-like bar.
 - **Instrument — the other 13, in the groups Mallets, Pad, Bell, Percussion, Psytrance, Pluck:**
@@ -106,6 +106,7 @@ Tips:
   - **Tuned Tom** — `Membrane`, `12 modes`, `Material 20%`, `Decay 800 ms`, `Mallet` (`Hardness 80%`, `Strike 30%`). Resonant pitched drum skin struck off-centre.
   - **Psy Metal Tick** — `Plate`, `16 modes`, `Size 3.50 x`, `Material 80%`, `Decay 200 ms`, `Inharmonic 40%`, `Brightness 75%`, `Mallet` (`Hardness 100%`). Razor-sharp metallic tick for psytrance and techno percussion.
   - **Crystal Pluck** — `Glass bowl`, `12 modes`, `Material 100%`, `Decay 3.0 s`, `Brightness 70%`, `Pluck` (`Hardness 80%`). Sparkling plucked glass chimes.
+- **34 more, added 23 December 2026:** **Mallets**: Xylophone, Glockenspiel, Soft felt vibes, Handpan, Log drum, Buzzing balafon; **Bell**: Tubular bells, Small bell tree, Singing bowl, struck; **Keys**: Celesta, Electric tine piano, Plucked metal keys; **Pluck**: Harp, Koto bar, Palm muted pluck; **Bass**: Plucked tube bass, Skin thump bass; **Pad**: Bowed bar, Bowed plate drone, Bowed bell choir; **Organ**: Bowed pipe organ; **Strings**: Bowed string; **Lead**: Blown bottle, Bowed glass lead, gliding; **Percussion**: Timpani, Bongo, Trash can lid, Thin metal sheet crash, Anvil, Cowbell, Rim click; **FX**: Alien metal; **Texture**: Wind through a bell, Scraped plate.
 - **Effect — Basics & Starting points (2):**
   - **Default** — `Bar`, `32 modes`, `Exciter: Audio`, `Mode: Effect`, `Mix 100%`. Rings incoming audio through a plain steel bar.
   - **Drum Loop to Bell** — `Bell`, `24 modes`, `Material 55%`, `Decay 5.0 s`, `Brightness 55%`, `Exciter: Audio`, `Mode: Effect`, `Pitch from: Song key`, `Note: C3`, `Mix 50%`. Turns percussive transients into a pitched bell tail.

@@ -36,7 +36,7 @@ Tips:
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **13 instrument presets** (**Init > Default** + **12 more in groups by kind of sound** listed below), or **4 effect presets** (**Basics > Default** + **3 Starting points**).
+- **Preset**: **35 instrument presets** (**Init > Default** + **34 more in groups by kind of sound** listed below), or **4 effect presets** (**Basics > Default** + **3 Starting points**).
 - **Preview** (`▶` button on the instrument preset bar): press and hold to play middle C (`C4`) for at least `0.35 s`; release to let the surface ring out naturally.
 
 ### `Surface` box (`Surface` tab / Effect column)
@@ -107,7 +107,7 @@ Tips:
 - **Notes from** (`Pick a track` + instrument tracks; active when **Pitch from** is **`MIDI track`**): selects which instrument track sets the surface's pitch.
 - **Note** (`C-1` to `G8`, default **`C3`**; dimmed when **Pitch from** is **`Song key`** or **`MIDI track`**): sets the fixed tuning note in **`Fixed`** mode (and provides the starting octave in **`Song key`** mode).
 
-### Built-in presets (13 instrument + 4 effect)
+### Built-in presets (35 instrument + 4 effect)
 - **Instrument — Init (1):**
   - **Default** — `Square`, `12 x 12`, `Fixed`, `Tension 50%`, `Stiffness 20%`, `Decay 800 ms`, `High damping 40%`, `Mallet` (`Hardness 50%`). Clean, short mallet-struck square skin.
 - **Instrument — the other 12, in the groups Drums, Percussion, Pluck, Bass, Texture, Psytrance:**
@@ -123,6 +123,7 @@ Tips:
   - **Clang Plate** — `Rectangle 2:1`, `12 x 12`, `Free`, `Tension 60%`, `Stiffness 100%`, `Decay 1.5 s`, `Hardness 100%`, `Rattle 8%` (`Loose plate`, `Gap 50%`). Bright industrial steel clang.
   - **Bowed Sheet** — `Square`, `12 x 12`, `Clamped one side`, `Tension 50%`, `Stiffness 60%`, `Decay 3.0 s`, `Bow` (`Pressure 65%`, `Bow speed 45%`, `Strike x 90%`, `Strike y 20%`), `Voices 1`. Metal sheet bowed near the free corner — hold a key for an eerie evolving drone.
   - **Psy Snare** — `Circle`, `8 x 8`, `Fixed`, `Tension 70%`, `Stiffness 20%`, `Decay 200 ms`, `Rattle 60%` (`Snare wires`, `Gap 12%`), `Hardness 95%`. Short, bright, ultra-tight snare with a sharp attack for fast psytrance and techno patterns.
+- **22 more, added 23 December 2026:** **Drums**: Skin kick, Floor tom, High roto tom, Rim shot snare, Loose trashy snare, Timbale, Conga, Cajon; **Percussion**: Sheet cymbal, Bell plate, Tambourine; **Pluck**: Plucked wire, Plucked plate harp; **Keys**: Stiff piano wire; **Bass**: Wire bass, Slapped skin bass; **Strings**: Bowed wire; **Texture**: Bowed drum skin, Bowed cymbal, Brushed skin, held; **FX**: Bowed chain, Buzzing plucked plate.
 - **Effect — Basics (1):**
   - **Default** — `Square`, `12 x 12`, `Fixed`, `Note C3`, `Decay 800 ms`, `Mix 100%`. Rings the track's audio through a plain square skin.
 - **Effect — Starting points (3):**

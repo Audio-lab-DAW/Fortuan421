@@ -34,7 +34,7 @@ Tips:
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **Init > Default** plus **17 more in groups by kind of sound** (listed below).
+- **Preset**: **Init > Default** plus **46 more in groups by kind of sound** (listed below).
 - **Preview** (`▶` button on the preset bar): press and hold to play middle C (`C4`); release to let the note ring through its **Release** tail.
 
 ### `Orbit` tab
@@ -130,7 +130,7 @@ A dedicated per-voice ADSR envelope that animates **Filter > Env amount**, **Env
 - **Quality** (`Standard`, `Hi-Fi`; default **`Standard`**): **`Hi-Fi`** runs the entire voice engine at **twice the sample rate** (`2×`) and downsamples through a 47-tap Kaiser-8 half-band filter (`−84 dB` stopband). Keeps highs silky-clean on bright terrains (`Fractal`, `Noise`, `Ridges`, `Plateaus`) and wide orbits at roughly **`2×` CPU**.
 - **Render** button (also Command Palette: **`Topograph: render middle C to a new audio track`**): asks **421Thalamus** to render middle C (`C4`), trims trailing silence, and places the audio clip on a new audio track directly underneath. *(Requires **View > Play Through 421Thalamus** in the desktop app.)*
 
-### Built-in presets (18 menu entries: Default + 17 more in groups)
+### Built-in presets (47 menu entries: Default + 46 more in groups)
 - **Init (1):**
   - **Default** — `Hills`, `Ellipse`, `Detail 40%`, `Size 55%`, `Centre X 25%`, `Centre Y −15%`, `Ripple 25%`, `Push 50%`, `Cutoff 9000 Hz`. Warm, round circling orbit with gentle ground ripples.
 - **The other 17, in the groups Keys, Lead, Pad, Bell, Bass, FX:**
@@ -151,6 +151,7 @@ A dedicated per-voice ADSR envelope that animates **Filter > Env amount**, **Env
   - **Crystal Hi-Fi** — `Hi-Fi`, `Fractal`, `Detail 90%`, `Size 85%`, `Epicycle` (`5:4`), `Cutoff 20000 Hz`, `Decay 1.8 s`, `Sustain 0%`. Bright, sparkling, alias-free crystalline pluck.
   - **Plateau Square** — `Plateaus`, `Detail 100%`, `Size 70%`, `Cutoff 4000 Hz`, `Resonance 25%`, `Ripple 0%`. Clean, static retro square-like poly synth from terraced hills.
   - **Ridge Sweep** — `Ridges`, `Size 20%`, `Env > Size +80%` (`Attack 2.5 s`, `Sustain 100%`), `Cutoff 7000 Hz`, `Spread 70%`. Orbit expands slowly across sharp ridges as you hold a chord for a brightening swell.
+- **29 more, added 23 December 2026:** **Sub bass**: Smooth hill sub; **Bass**: Drifting reese, Terrain acid, Size envelope growl, Crater donk, Rose metal bass; **Lead**: Ridge lead, wide, Size sweep lead, Sine whistle, Attractor scream, Thin high-pass lead; **Pluck**: Dune pluck, Rippling pluck, Band-pass pluck; **Stab**: Plateau stab; **Keys**: Soft terrain piano; **Organ**: Drawbar terrain; **Pad**: Warm saddle pad, Glass fractal pad, Slow morph, hills to noise, Epicycle motion pad; **Strings**: Ridge strings; **Bell**: Rose bell, Lissajous tine; **FX**: Size riser, Falling attractor, Rain on water; **Texture**: Tilted noise wind, Slow chaos bed.
 
 ## Four quick recipes (starting points)
 
