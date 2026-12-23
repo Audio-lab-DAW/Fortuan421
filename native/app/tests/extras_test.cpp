@@ -593,6 +593,12 @@ void testFloating(const std::string& out) {
     const SkRect R = A->ruler()->winArea(), modes = at("view.arrange"), live = at("view.live");
     check(std::fabs(T.right() - follow.right() - 8) < 4 && follow.left() >= at("top.toolRight").right() && std::fabs(follow.centerY() - at("top.toolRight").centerY()) < 1, "Follow is the last button at the right end, after the tools");
     check(in({3, R.top() + 8}, A->ruler()) && in({a.W - 3.f, R.top() + 8}, A->ruler()) && in({modes.centerX(), R.top() + 8}, A->ruler()), "the ruler goes from edge to edge, with nothing on it");
+    {  // the playhead's head on the ruler: plain white, also while the view follows
+      const float hx = T.left() + float((A->beatNow() - A->view().x0) * A->view().ppb), hy = R.top() + ui::ArrRuler::kRowA;
+      int white = 0, all = 0;
+      for (float dx : {-3.f, -2.f, -1.f, 1.f, 2.f, 3.f}) for (float dy = 2; dy <= 7; ++dy) { ++all; white += off(px(hx + dx, hy + dy), SK_ColorWHITE) < 12; }
+      check(A->follow && white == all, "the playhead's head is plain white (" + std::to_string(white) + " of " + std::to_string(all) + " points)");
+    }
     check(modes.top() >= R.bottom() && modes.bottom() < T.top() + ui::ArrangeScreen::kModesRow + 2 && modes.left() < 12, "Arrange, Clips and Live right under the ruler, at the far left");
     {
       a.click({live.centerX(), live.centerY()});

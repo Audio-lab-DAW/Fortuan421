@@ -32,6 +32,7 @@ v1.836 Automation keeps its own colour when you open its lane, and its lines are
 v1.836 Plug-in windows fit the plug-in at every Interface size.
 v1.836 The Settings window no longer shows the word Settings and a gear at its top right, only the X.
 v1.836 The time ruler goes from edge to edge. Arrange, Clips and Live float under it, in the same place in every view, and scroll up behind it with the tracks and Controls. Grid, Overlap, the mouse tools and Follow always stay in reach at the top right. When you move the view while the song plays, Follow waits: one click brings the view back to the playhead. Shift + Tab opens Live.
+v1.836 The top of the playhead is plain white.
 v1.836 Zooming out glides into the song overview in one smooth movement. Everything stays where it is, and zooming in brings you back to the same place.
 v1.836 The words on the note editor's buttons stay inside their buttons.
 v1.836 The devices stand close together. The plus between them is always there and opens the gap when you rest on it, and the track's strip scrolls along with the devices, from edge to edge of the window.
