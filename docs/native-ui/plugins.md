@@ -127,8 +127,11 @@ plug-in's initials, and a drawn tile (maker's colour, initials). An icon that se
   server gives a window of Fortuan's own process without the screen-recording permission (`plugSnapWindow`, macOS 14.4), with
   what Metal and OpenGL drew. Before that, or when it gives nothing, the view draws itself into a bitmap
   (`cacheDisplayInRect`), and an empty one is dropped. Windows: `PrintWindow`.
-- Settings > Plug-ins > Take the missing pictures: one plug-in after the other in a process of its own (`--al-shot-one`), off
-  the screen, 25 seconds at most. One that crashes or hangs ends only that process.
+- Settings > Plug-ins > Take the missing pictures: one plug-in after the other in a process of its own (`--al-shot-one`), out of
+  sight, 25 seconds at most; Stop ends the one that is open too. One that crashes or hangs ends only that process.
+  On the Mac that process is a background program (`plugShotStart`): no Dock icon, it never takes
+  the keyboard from Fortuan, and all windows in it lie under the desktop picture (beside the screen many plug-ins don't draw).
+  Questions that would wait for an answer are taken back at once.
   `index.json` there says under `why` what kept a plug-in from having its picture.
   Apple's AUNetSend and AUNetReceive are left out: they use the network when opened, and macOS asks for it.
 
