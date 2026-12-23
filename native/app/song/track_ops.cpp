@@ -11,6 +11,7 @@
 #include "edits.h"
 #include "json.h"
 #include "scene.h"
+#include "song/auto_colours.h"
 #include "song/song.h"
 
 namespace fn::song {
@@ -142,7 +143,8 @@ std::vector<std::string> Song::duplicateTracks(const std::vector<int>& ts) {
   fm::Tx t = fStore.begin(tops.size() == 1 ? "Duplicate track" : "Duplicate tracks");
   const Value R = t.root(), T = R.get("tracks");
   std::map<int, std::vector<Value>> after;
-  Value PA = R.get("pauto"), PL = R.get("pautoL"), PO = R.get("pautoOff");
+  Value PA = R.get("pauto"), PL = R.get("pautoL"), PO = R.get("pautoOff"), AC = R.get("acol");
+  const AutoColours cols = autoColours(R);
   for (int top : tops) {
     const std::vector<int> B = trackBlock(top);
     IdMap m;
@@ -171,6 +173,12 @@ std::vector<std::string> Song::duplicateTracks(const std::vector<int>& ts) {
     }
     made.push_back(text(copies[0].get("id")));
     after[B.back()] = std::move(copies);
+    for (const auto& [id, c] : cols)  // the copy's automation has the colours of the first one's
+      if (const std::string to = mapParam(id, m); to != id) {
+        char h[8];
+        std::snprintf(h, sizeof h, "#%06x", c & 0xffffffu);
+        AC = fm::objWith(AC.isObj() ? AC : fm::emptyObj(), fm::key("p:" + to), Str(h));
+      }
     for (Value* P : {&PA, &PL, &PO}) {
       if (!P->isObj()) continue;
       const Value src = *P;
@@ -193,6 +201,7 @@ std::vector<std::string> Song::duplicateTracks(const std::vector<int>& ts) {
   if (PA.isObj()) t.set({Seg::key(K("pauto"))}, PA);
   if (PL.isObj()) t.set({Seg::key(K("pautoL"))}, PL);
   if (PO.isObj()) t.set({Seg::key(K("pautoOff"))}, PO);
+  if (AC.isObj()) t.set({Seg::key(K("acol"))}, AC);
   if (!t.commit()) made.clear();
   return made;
 }

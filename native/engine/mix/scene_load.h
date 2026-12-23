@@ -137,7 +137,7 @@ inline bool sceneAudioClips(const JValue& ac, double sr, double fpb, const std::
         if (!loadAudioFile(p, sr, opt, bf, err)) { if (!opt.lenient) return false; if (opt.skipped) opt.skipped->push_back("audio " + fe + ": " + err); err.clear(); continue; }
         AClip a; a.at = std::lround(c["at"].num(0) * fpb); a.off = std::lround(c["off"].num(0) * sr);
         a.len = c["dur"].t == JValue::Number ? std::lround(c["dur"].n * sr) : (long)bf.L->size() - a.off;
-        a.gain = (float)c["gain"].num(1); a.L = bf.L; a.R = bf.R; a.src = fe; a.id = c["id"].str();
+        a.gain = (float)c["gain"].num(1); a.L = bf.L; a.R = bf.R; a.src = c["src"].str().empty() ? fe : c["src"].str(); a.id = c["id"].str();
         // task NB, clip fades: "fi"/"fo" in seconds, "ki"/"ko" the curve exponents (1 = straight)
         a.fi = std::max(0L, std::min(a.len, std::lround(c["fi"].num(0) * sr))); a.fo = std::max(0L, std::min(a.len, std::lround(c["fo"].num(0) * sr)));
         a.ki = (float)std::max(0.05, std::min(20.0, c["ki"].num(1))); a.ko = (float)std::max(0.05, std::min(20.0, c["ko"].num(1)));

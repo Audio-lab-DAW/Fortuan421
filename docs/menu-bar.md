@@ -313,6 +313,9 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Devices (Shift+D) `view.devices`
 - Note Editor (P) `view.noteEditor`
 - Map `view.map`
+- Browser `view.browser`
+- Presets `view.presets`
+- Favourites `view.favourites`
 - Samples `view.samples`
 - Instrument Browser `view.instrumentBrowser`
 - Keyboard Piano `view.keyboard`

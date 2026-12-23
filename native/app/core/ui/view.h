@@ -161,6 +161,10 @@ class View {
   void invalidate();                    // redraw my area at the next frame
   void invalidate(const SkRect& local); // part of it
   void relayout();                      // my size may change: lay out again, then redraw what moved
+  // a child its parent places by hand (position: absolute) and that has no children: its frame is set at once, without a
+  // layout of the whole window, and Yoga gets the same numbers so that the next layout agrees. For things that follow a
+  // scroll (the track levels): a layout per scrolled frame was the biggest cost of scrolling (benchmark B1, 23 Dec 2026)
+  void placeNow(SkRect r);
   void animate();                       // tick(now) on every display frame until it returns false
   void wakeAt(double t);                // one frame at time t (seconds of the frame clock)
   void focus();
@@ -254,6 +258,10 @@ struct DrawStats {
   int viewsPainted = 0;     // views whose paint() ran
   uint64_t framesDrawn = 0, framesFull = 0, framesBlitOnly = 0;
   uint64_t framesSkipped = 0;  // task SPB: display frames where nothing was drawn, copied or presented
+  // where the UI thread's time of the last frame went (ms): wakes and animation ticks, layout, painting the dirty areas
+  double tickMs = 0, layoutMs = 0, paintMs = 0;
+  uint64_t layouts = 0;        // whole-window layouts so far
+  SkRect dirtyBig = SkRect::MakeEmpty();  // the biggest area redrawn in the last drawn frame (window points): says which part of the screen it was
 };
 
 class Window {
@@ -350,6 +358,7 @@ class Window {
   void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
+  void standLayer(View* v, SkPoint at, bool closeOutside);  // its own place, also for "Back to its first place"; and whether a press outside closes it
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;
@@ -384,8 +393,16 @@ class Window {
   void invalidateFrom(const View* v, const SkRect& r);
   void invalidateWin(const SkRect& r);
   void invalidateAll();
+  // The beat (benchmark B1, 23 Dec 2026): what is drawn at most 60 times a second (levels, waves, numbers, pictures that
+  // follow the sound) changes in the same frames, so a display faster than that is given one picture per beat for all of
+  // it and not one per view: a 240 Hz display got about 140 pictures a second while playing where 60 carry the same.
+  // A view asks beat(t) with the frame's time besides its own interval; nextBeat() is when to wake for the next one.
+  // On a 60 Hz display every frame is a beat, so nothing changes there.
+  bool beat(double t);
+  double nextBeat() const { return fBeatAt + kBeatGap; }
   void layoutDirty() { fLayoutDirty = true; fHost.requestFrame(); }
   void layoutNow() { if (fLayoutDirty) layoutAll(); }  // a new layer has its size before the next frame
+  bool layoutPending() const { return fLayoutDirty; }
   void animate(View* v);
   void wakeAt(View* v, double t);
   void useOverlay(View* v);
@@ -417,7 +434,8 @@ class Window {
   static std::string layerName(const View* v);
   void moveLayer(const PointerEvent& e);
   void raiseLayer(View* v);
-  void collectMoved(View* v, float ox, float oy, float scale);
+  SkRect pixelFrame(const View* v, double ax, double ay) const;  // its place in its parent, on whole device pixels
+  void collectMoved(View* v, float ox, float oy, float scale, double ax, double ay);
   void fitTree(View* v, bool reset, bool& again);
   void setFitScale(View* v, float s, float room);
   void paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip);
@@ -461,6 +479,9 @@ class Window {
   bool fDrawAll = false;
   std::vector<SkRect> fDirty;
   bool fAllDirty = true, fLayoutDirty = true;
+  static constexpr double kBeatGap = 1.0 / 60 - 0.002;
+  double fBeatAt = -1e9, fBeatSeen = -1e9;
+  bool fBeat = true;
   SkSize fSize{0, 0};
   float fZoomAsked = 1, fPtsW = 0, fPtsH = 0;  // the size asked for, and the window in points before zoom
   void fitZoom();

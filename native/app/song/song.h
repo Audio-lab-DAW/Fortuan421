@@ -322,10 +322,17 @@ class Song {
   // the engine's automation list as JSON text: the lanes and the modulators of every knob (song/knobs.h). only: a stem export's
   // tracks (sceneJsonOnly); held, heldV: the knob in the hand while its lane is written; pids: which knobs are in the list;
   // live: with the fair matches, for what plays
-  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; bool live = false; };
+  // silent: the volume knobs left out because their track is not heard (a lane must not open a muted track)
+  struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::vector<std::string>* pids = nullptr; bool live = false; std::vector<std::string>* silent = nullptr; };
   std::string autoListJson() const { return autoListJson(AutoArgs()); }
   std::string autoListJson(const AutoArgs& a) const;
   double liveGain(int track) const;
+  bool audible(int track, bool anySolo) const;  // heard with these Mute / Solo buttons (the scene's law; anySolo: a track is soloed)
+  std::vector<char> heard() const;              // audible() of every track
+  // every track's level as the engine plays it (the scene's "vol": its fader times its VCA and fair match, 0 while it is silent)
+  std::vector<double> liveVols() const;
+  // Mute / Solo changed: the levels that differ from `was` (liveVols before), as a list for Engine::params; "" = none
+  std::string levelParams(const std::vector<double>& was) const;
   // sends at 0 that a lane or a modulator opens: they need their connection in the engine's scene
   std::vector<std::string> sendLinks() const;
   // ---- arrangement edits (stage 7). Each is one undo step; live = part of a drag (one step from press to release,
@@ -757,6 +764,7 @@ class Song {
 
  private:
   void rebuild();
+  bool onlyFlags(const std::vector<fm::Op>& ops);  // a change of Mute / Solo flags alone: taken over without rebuild()
   void readTempo();
   void readLive();
   void restate(const fm::Value& root);

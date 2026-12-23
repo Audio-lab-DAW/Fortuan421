@@ -57,10 +57,19 @@ bool anyPanelKey() {
     for (auto& kv : gOpen) if (kv.second.panel && kv.second.win && [kv.second.win isKeyWindow]) return true;
     return false;
 }
+// A file dialog hangs on the app's window as a sheet, below the level of our panels: it opened behind the plug-in, unseen
+// (Mac mini, 23 Dec 2026). While one is up the panels stand between the app's window and the dialog.
+NSWindow* __weak gSheetOn = nil;
+void panelFront(NSWindow* w) {
+    NSWindow* on = gSheetOn;
+    if (!on) { if (w.level != NSFloatingWindowLevel) w.level = NSFloatingWindowLevel; [w orderFrontRegardless]; return; }
+    w.level = on.level;
+    [w orderWindow:NSWindowAbove relativeTo:on.windowNumber];
+}
 // an in-app panel shows when the page's frame shows, the app is in front and Settings is not open
 void panelShow(OpenWin& o) {
     if (!o.panel || !o.win) return;
-    if (o.wantShow && o.placed && gAppShown && !gBehind) [o.win orderFrontRegardless];
+    if (o.wantShow && o.placed && gAppShown && !gBehind) panelFront(o.win);
     else if (o.win.visible) [o.win orderOut:nil];
 }
 
@@ -312,6 +321,18 @@ void plugUiAttach() {
     const char* no = getenv("AL_ENGINE_NO_UI");
     if (no && *no && *no != '0') return;
     gLoop = true;
+    NSNotificationCenter* nc = NSNotificationCenter.defaultCenter;
+    [nc addObserverForName:NSWindowWillBeginSheetNotification object:nil queue:nil usingBlock:^(NSNotification* n) {
+        NSWindow* w = n.object;
+        for (auto& kv : gOpen) if (kv.second.win == w) return;   // a plug-in's own dialog
+        gSheetOn = w;
+        for (auto& kv : gOpen) if (kv.second.panel && kv.second.win.visible) panelFront(kv.second.win);
+    }];
+    [nc addObserverForName:NSWindowDidEndSheetNotification object:nil queue:nil usingBlock:^(NSNotification* n) {
+        if (n.object != gSheetOn) return;
+        gSheetOn = nil;
+        for (auto& kv : gOpen) panelShow(kv.second);
+    }];
 }
 
 bool plugUiOpen(const std::string& key, const std::string& title, std::shared_ptr<PluginInstance> p, std::function<void()> onClosed,
