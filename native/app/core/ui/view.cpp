@@ -1389,6 +1389,15 @@ bool Window::layerMoved(const View* v) const {
   return false;
 }
 
+void Window::standLayer(View* v, SkPoint at, bool closeOutside) {
+  Layer* l = layerOf(v);
+  if (!l) return;
+  l->at = l->home = at;
+  l->moved = false;
+  l->closeOutside = closeOutside;
+  layoutDirty();
+}
+
 void Window::placeLayer(View* v, SkPoint at) {
   for (auto& l : fLayers)
     if (l.v.get() == v) l.at = at;
