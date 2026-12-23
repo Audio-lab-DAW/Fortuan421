@@ -129,14 +129,17 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument.
 
 ### Instrument emblems (`emblems.h`, 23 Dec 2026)
-In the browser an instrument does not show a small copy of its device picture (they looked alike) but an emblem: a
-logo-like mark of its own on a tile in its own colour. `drawPicture` draws it whenever `PicArgs::thumb` is set and the
-device is an instrument with a mark, so cards, rows and the lists' tiny pictures (34 x 20) all get it; effects and
-devices without a mark keep the small picture. The marks live in `tools/native-app/make_emblems.py` (a 68 x 40 field,
-a few SVG paths each, light ink + one accent colour + cut-outs); it writes `devices/emblems.inc` and, with
-`--sheet F`, a page of all marks to look at. A new instrument needs a mark there (devices_test checks). Rules for a
-mark: one idea, readable at 34 x 20, lines about 3 wide, no text. The paths are parsed once; drawing is a gradient
-and a few paths, no timers.
+In the browser an instrument does not show a small copy of its device picture (they looked alike) but an emblem: its
+own logo. Ilja's brief over three rounds (23 Dec): like real VSTs; think of each device as a company with a real
+logo; little glow; Grid must look like a grid. So every instrument is a brand: a bold constructed mark (one idea,
+cut-outs instead of thin lines) on its own plate: most nearly black in the brand's colour, some in the solid colour
+with a white mark, some warm white with a dark mark. Only Quasar and Proxima Centauri, whose subject is light, glow.
+`drawPicture` draws the emblem whenever `PicArgs::thumb` is set and the device is an instrument with a mark, so
+cards, rows and the lists' tiny pictures (34 x 20) all get it; effects and devices without a mark keep the small
+picture. The marks live in `tools/native-app/make_emblems.py` (a 68 x 40 field, a few SVG paths each: ink, one accent
+colour, cut-outs, the plate); it writes `devices/emblems.inc` and, with `--sheet F`, a page of all marks to look at.
+A new instrument needs a mark there (devices_test checks). Rules for a mark: one idea, readable at 34 x 20, no text.
+The paths are parsed once; drawing is a few gradients and paths, no blur, no timers.
 
 ## Devices dock (`dock.h`, `song_link.h`)
 - One track's chain read from the song value: `t.inst` (`preset` = type, flat params) and `t.fx` (`{id,type,on,p}`, Pro EQ
@@ -218,6 +221,13 @@ device goes to another track.
 - MIDI Toolkit's "Project key" follows the song's `prKey {root, scale}`, picked in the note editor.
 - Sample Delay (`sdly`, `p.ms` -200..200, `p.u` "ms" | "smp") has no processor: `fm::scene::timingMs` adds up a track's Sample Delays (and an old song's `ltNg`) and `Builder::nudgeUs` sends the time as the node's `nudgeUs`; an early track makes the others wait (`nudgeLeadUs`). A group passes its time to what plays into it, a return only goes later. `al::timingDevice` keeps its slot out of the chain. It sends a new scene once the hand rests, so it has no lane, no modulators (`DeviceDef::automates`) and no place in a rack; the Master does not offer it. The commands `lt.nudgeEarly / Late / Reset` move a track's first one.
 - Filament as an effect (`native/engine/core/dev_fila.h`) wraps the instrument `native/instruments/fila.cpp` in Mode Effect; `tools/native-lab/fila_fx_check.py` compares it with samples of the old web engine. Pitch from "Song key" and "MIDI track" ring at Note, as they did there. Resonant Matter and Cortex never had an effect processor (`silentEffect`).
+
+## The "+" places and the note effects before the instrument (23 Dec 2026)
+- The devices that change notes (`DeviceDef::midi`) are shown before the instrument (`DevicesDock::shownDevices`), in the order they have in the track's `fx` list. The list itself is as before: the engine runs the note devices in their order, wherever they stand among the effects.
+- Every arrow of the chain is a `ChainPlus` (panel.h): a "+" on hover, a click calls `DeviceHost::insertAt(note, before)`. The one between the track strip and the first device (`DevicesDock::fArrow`) always shows its "+" on a track with an instrument. Before the instrument a "+" opens the browser with the group MIDI only, after it with every effect. `DevicesDock::fInsert` holds the place until the browser closes; `addDevice` puts a note effect after the last note effect when no place is given.
+- Eleven note effects more, in `native/engine/core/dev_notefx2.h` (each a small `NoteFx`): Note Repeats `nrep`, Strum `nstrum`, Latch `nlatch`, Note Length `nlen`, Quantize `nquant`, Velocity `nvel`, Note Filter `nfilt`, Mono `nmono`, Randomize `nrand`, Accent `nacc`, Note Delay `ndelay`. Their catalog entries and presets are written by `tools/native-ui/note_fx_catalog.py`; their pictures are `notePicture` in pictures.cpp (grey = as played, colour = as heard).
+- A new note device needs: its class and a line in `midi::isNoteDevice` (dev_midifx.h), `fm::scene::noteFxType` (model/scene.h), the registry (devices.cpp), the catalog, a row in mixer/fx_table.inc. Checks: `alnotefxcheck` (engine), `fortuan_native_extras_test --chain` (the "+" places with real clicks).
+- What other programs have and what is still open: docs/native-ui/note-effects.md.
 
 ## Own presets, effects on / off, right-click menus
 - Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset wheel and the list (right-click) have them as the group "My presets"; Save as is at the foot of the wheel, with "..." for Save changes, Rename and Delete; the list has all four at its end. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.

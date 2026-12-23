@@ -659,6 +659,7 @@ void MacWindow::render(double now) {
     item.state = _main->core->menuChecked((fn::Command)item.tag) ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleHud) item.state = _main->core->hudVisible() ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleAnimation) item.state = _main->core->animating() ? NSControlStateValueOff : NSControlStateValueOn;
+    return _main->core->menuEnabled((fn::Command)item.tag);
   }
   return YES;
 }

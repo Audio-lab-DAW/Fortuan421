@@ -103,6 +103,50 @@ int main() {
     { const std::string f = fx("bnotes", "\"rdir\":80,\"rlen\":50,\"harm\":\"triad\",\"scale\":\"dorian\",\"auto\":true,\"ivl\":\"1/2\",\"voices\":16,\"quant\":\"1/16\",\"pg0\":\"1\",\"pg1\":\"4\""); auto a = run(f, chords, 30), b = run(f, chords, 30, 3.3), c = run(f, chords, 30, 0, 512);
       ok(balanced(a) && ons(a).size() > 40, "bouncy everything on: every note ends"); ok(same(ons(a, 3.4), ons(b, 3.4), 1), "bouncy: a start at beat 3.3 plays the same bounces"); ok(same(ons(a), ons(c), 1), "bouncy: the same in blocks of 512"); }
 
+
+    // ---- the note effects of 23 Dec 2026 (dev_notefx2.h)
+    const std::string one = N(60, 0, 1), up3 = N(67, 0, 1) + "," + N(60, 0, 1) + "," + N(64, 0, 1);
+    expect("note delay by a note value", ons(run(fx("ndelay", "\"sync\":\"1/8\""), one + "," + N(62, 1, 1), 4)), "60@0.500 62@1.500");
+    { auto v = run(fx("ndelay", "\"ms\":250"), one, 4); expect("note delay in ms", ons(v), "60@0.500"); ok(balanced(v) && v.size() == 2 && std::labs(v[1].f - v[0].f - 24000) <= 2, "note delay keeps the length"); }
+    { auto v = run(fx("nlen", "\"sync\":\"1/16\""), N(60, 0, 2), 4); ok(v.size() == 2 && std::labs(v[1].f - v[0].f - 6000) <= 1, "note length: a long note becomes a 1/16"); }
+    { auto v = run(fx("nlen", "\"ms\":100,\"trig\":\"release\",\"vel\":127"), one, 4); expect("note length from the release", ons(v), "60@1.000"); ok(balanced(v) && ons(v)[0].v == 1, "note length: fixed velocity, and it ends"); }
+    { auto v = run(fx("nlatch", ""), N(60, 0, .5) + "," + N(64, 0, .5) + "," + N(62, 2, .5), 4); std::string s; for (auto& x : v) { char b[40]; snprintf(b, sizeof b, "%s%d@%.3f ", x.on ? "+" : "-", x.p, x.f / FPB); s += b; }
+      ok(s == "+60@0.000 +64@0.000 +62@2.000 -60@2.000 -64@2.000 " || s == "+60@0.000 +64@0.000 -60@2.000 -64@2.000 +62@2.000 ", "latch hold: the chord rings until the next note: " + s); }
+    { auto v = run(fx("nlatch", "\"mode\":\"toggle\""), N(60, 0, .25) + "," + N(60, 2, .25), 4); ok(v.size() == 2 && v[0].on && !v[1].on && std::labs(v[1].f - 48000) <= 1, "latch toggle: the same key again ends it"); }
+    expect("strum up", ons(run(fx("nstrum", "\"ms\":125"), up3, 3)), "60@0.000 64@0.250 67@0.500");
+    expect("strum down by a note value", ons(run(fx("nstrum", "\"sync\":\"1/16\",\"dir\":\"down\""), up3, 3)), "67@0.000 64@0.250 60@0.500");
+    expect("strum to and fro", ons(run(fx("nstrum", "\"ms\":125,\"dir\":\"alt\""), up3 + "," + N(60, 2, 1) + "," + N(64, 2, 1), 4)), "60@0.000 64@0.250 67@0.500 64@2.000 60@2.250");
+    { auto v = run(fx("nstrum", "\"ms\":125,\"tilt\":100"), up3, 3); auto o = ons(v); ok(balanced(v) && o.size() == 3 && o[0].v < o[1].v && o[1].v < o[2].v, "strum tilt: later notes harder, every note ends"); }
+    expect("quantize to the next 1/8", ons(run(fx("nquant", "\"grid\":\"1/8\",\"forg\":0"), N(60, .1, .3) + "," + N(62, 1, .3) + "," + N(64, 1.3, .3), 4)), "60@0.500 62@1.000 64@1.500");
+    expect("quantize half way, a hair late is left", ons(run(fx("nquant", "\"grid\":\"1/4\",\"amt\":50,\"forg\":10"), N(60, .5, .25) + "," + N(62, 1.05, .25), 4)), "60@0.750 62@1.050");
+    expect("quantize with swing", ons(run(fx("nquant", "\"grid\":\"1/8\",\"swing\":50,\"forg\":0"), N(60, .3, .2) + "," + N(62, .9, .2), 4)), "60@0.625 62@1.000");
+    { auto o = ons(run(fx("nvel", "\"olo\":64,\"ohi\":127"), N(60, 0, .5, 1.0 / 127) + "," + N(62, 1, .5, 1), 3)); ok(o.size() == 2 && std::fabs(o[0].v - 64.0 / 127) < 1e-6 && o[1].v == 1, "velocity: the range out"); }
+    { auto o = ons(run(fx("nvel", "\"drive\":100"), N(60, 0, .5, .5), 3)), q = ons(run(fx("nvel", "\"drive\":-100"), N(60, 0, .5, .5), 3)); ok(o.size() == 1 && q.size() == 1 && o[0].v > .8 && q[0].v < .1, "velocity: the curve bends up and down"); }
+    expect("velocity gate: only hard notes", ons(run(fx("nvel", "\"lo\":100,\"mode\":\"gate\""), N(60, 0, .5, .5) + "," + N(62, 1, .5, .9), 3)), "62@1.000");
+    expect("note filter keeps a key range", ons(run(fx("nfilt", "\"lo\":60,\"hi\":64"), N(48, 0, .5) + "," + N(62, 1, .5) + "," + N(72, 2, .5), 4)), "62@1.000");
+    expect("note filter removes soft notes' range", ons(run(fx("nfilt", "\"vhi\":60,\"mode\":\"remove\""), N(60, 0, .5, .3) + "," + N(62, 1, .5, .9), 3)), "62@1.000");
+    { auto v = run(fx("nmono", ""), N(60, 0, 2) + "," + N(64, .5, .5), 4); std::string s; for (auto& x : v) { char b[40]; snprintf(b, sizeof b, "%s%d@%.3f ", x.on ? "+" : "-", x.p, x.f / FPB); s += b; }
+      ok(balanced(v) && (s == "+60@0.000 +64@0.500 -60@0.500 +60@1.000 -64@1.000 -60@2.000 " || s == "+60@0.000 +64@0.500 -60@0.500 -64@1.000 +60@1.000 -60@2.000 "), "mono last: the new key takes over, the old one comes back: " + s); }
+    expect("mono lowest", ons(run(fx("nmono", "\"prio\":\"low\",\"back\":false"), N(60, 0, 2) + "," + N(64, .5, .5) + "," + N(55, 1, .5), 4)), "60@0.000 55@1.000");
+    { std::string many; for (int i = 0; i < 100; i++) many += (i ? "," : "") + N(60, i * .1, .05); auto a = run(fx("nrand", "\"chance\":50,\"range\":7,\"scale\":\"minor\",\"root\":0"), many, 11), b = run(fx("nrand", "\"chance\":50,\"range\":7,\"scale\":\"minor\",\"root\":0"), many, 11, 2.05);
+      int moved = 0; bool in = true; for (auto& x : ons(a)) { moved += x.p != 60; in &= midi::inScale(x.p, 0x5AD, 0) && std::abs(x.p - 60) <= 8; }
+      ok(balanced(a) && in && moved > 25 && moved < 75, "randomize: " + std::to_string(moved) + " of 100 moved, all in the scale"); ok(same(ons(a, 2.1), ons(b, 2.1), 0), "randomize: a start in the middle makes the same choices"); }
+    expect("randomize only up", ons(run(fx("nrand", "\"chance\":100,\"range\":1,\"dir\":\"up\""), one, 2)), "61@0.000");
+    expect("note repeats while the key is down", ons(run(fx("nrep", "\"rate\":\"1/8\""), N(60, 0, 2), 4)), "60@0.000 60@0.500 60@1.000 60@1.500");
+    { auto v = run(fx("nrep", "\"rate\":\"1/16\",\"count\":3,\"decay\":50"), N(60, 0, 2), 4); auto o = ons(v); expect("note repeats: a burst of three", o, "60@0.000 60@0.250 60@0.500"); ok(balanced(v) && std::fabs(o[1].v - .4) < 1e-9 && std::fabs(o[2].v - .2) < 1e-9, "note repeats: each softer, every note ends"); }
+    expect("note repeats: Euclid 3 of 8", ons(run(fx("nrep", "\"rate\":\"1/16\",\"pat\":\"euclid\",\"steps\":8,\"fills\":3"), N(60, 0, 2), 4)), "60@0.000 60@0.750 60@1.500");
+    expect("accent on the beat", ons(run(fx("nacc", "\"cycle\":\"1/4\",\"depth\":100"), N(60, 0, .2) + "," + N(62, .5, .2), 2)), "60@0.000 62@0.500");
+    { auto o = ons(run(fx("nacc", "\"cycle\":\"1/4\",\"depth\":50"), N(60, 0, .2) + "," + N(62, .5, .2) + "," + N(64, 1, .2), 2)); ok(o.size() == 3 && std::fabs(o[0].v - .8) < 1e-9 && std::fabs(o[1].v - .4) < 1e-9 && std::fabs(o[2].v - .8) < 1e-9, "accent: the off-beat is softer"); }
+    for (const char* ty : {"ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc"}) {
+        const std::string f = fx(ty, ty == std::string("nlatch") ? "\"mode\":\"toggle\"" : ""), song = chords + "," + N(60, 4, .5) + "," + N(64, 4, .5) + "," + N(67, 4.5, .5) + "," + N(57, 5, 1) + "," + N(60, 5, 1);
+        auto a = run(f, song, 8), c2 = run(f, song, 8, 0, 512);
+        ok(balanced(a) && !ons(a).empty(), std::string(ty) + ": every note ends"); ok(same(ons(a), ons(c2), 1), std::string(ty) + ": the same in blocks of 512");
+        auto g = load(f, ""); g->liveOnly = true; LOG.clear(); BusNode& n = g->nodes[0]; n.nOn(0, 60, .8, -1, 128, 48000); n.nOn(0, 64, .8, -1, 128, 48000); play(*g, 0, 12800); n.nOff(0, 60, 128); n.nOff(0, 64, 128); play(*g, 12800, 25600);
+        n.nOn(0, 60, .8, -1, 128, 48000); n.nOn(0, 64, .8, -1, 128, 48000); play(*g, 25600, 38400); n.nOff(0, 60, 128); n.nOff(0, 64, 128); play(*g, 38400, 96000);
+        ok(!ons(LOG).empty() && balanced(LOG) && !n.noteFxBusy(), std::string(ty) + ": live keys play and end");
+    }
+    expect("a strummed chord, then repeated", ons(run(fx("chord", "\"notes\":[0,7]") + "," + fx("nstrum", "\"ms\":250") + "," + fx("nlen", "\"sync\":\"1/16\""), N(60, 0, 2), 3)), "60@0.000 67@0.500");
+
     // ---- the chain's order
     const std::string ch = fx("chord", "\"notes\":[0,4,7]"), ar = fx("arp", "\"style\":\"up\"");
     expect("chord before arp: the chord is arpeggiated", ons(run(ch + "," + ar, N(60, 0, 1), 2)), "60@0.000 64@0.250 67@0.500 60@0.750");

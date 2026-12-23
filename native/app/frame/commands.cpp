@@ -71,7 +71,7 @@ const CommandDef* Registry::find(const std::string& id) const {
 
 bool Registry::run(const std::string& id) {
   const CommandDef* c = find(id);
-  if (!c || !c->run || (c->enabled && !c->enabled())) return false;
+  if (!c || !c->run || (allowed && !allowed(*c)) || (c->enabled && !c->enabled())) return false;
   auto f = c->run;  // the command may re-register commands
   f();
   return true;
@@ -86,7 +86,7 @@ void Registry::used(const std::string& id) {
 std::vector<Match> Registry::search(const std::string& q, size_t limit) const {
   std::vector<Match> r;
   for (auto& c : fCmds) {
-    if (!c.palette) continue;
+    if (!c.palette || (allowed && !allowed(c))) continue;
     if (q.empty()) {
       auto it = std::find(fRecent.begin(), fRecent.end(), c.id);
       r.push_back({&c, it == fRecent.end() ? 0 : 1000 - (int)(it - fRecent.begin())});

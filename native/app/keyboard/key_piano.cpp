@@ -576,6 +576,15 @@ void KeyPiano::toggle() {
   }
 }
 
+void KeyPiano::setOn(bool v) {
+  if (v == on) return;
+  releaseAll();
+  if (fGenie) fGenie->stop();
+  on = v;
+  changed();
+  if (onState) onState();
+}
+
 void KeyPiano::setPower(bool v) {
   power = v;
   if (!v) releaseAll();

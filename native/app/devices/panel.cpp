@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/pic_controls.h"
 #include "devices/panel.h"
+#include "devices/add_sketch.h"
 #include "devices/choice_strip.h"
 
 #include "devices/train_box.h"
@@ -1175,6 +1176,12 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   std::vector<SkSize> z;
   for (auto& s : t.sections) z.push_back(size(s));
   const float headW = 250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0), headH = header ? 32 : 0;
+  float switchW = 0;
+  if (const DeviceFamily* fam = familyOfType(fD.type, fD.inst)) {  // as wide as its longest text
+    size_t longest = 0;
+    for (auto& m : fam->modes) longest = std::max(longest, m.label.size());
+    switchW = 6.8f * (float)(fam->name.size() + 2 + longest) + 34;
+  }
   std::vector<int> cut(n, 0), best;  // before group i: 0 beside, 1 a new shelf, 2 a new column
   float bestW = 1e9f;
   std::function<void(size_t)> walk = [&](size_t i) {
@@ -1182,15 +1189,22 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
       float total = 0, colW = header ? headW : 0, colH = headH, shW = 0, shH = 0;
       bool ok = true;
       int cols = 1;
+      std::vector<SkSize> done;  // the columns before the last one
       for (size_t k = 0; k < n && ok; ++k) {
         if (k && cut[k] == 0) { shW += 6 + z[k].width(); const float h2 = std::max(shH, z[k].height()); colH += h2 - shH; shH = h2; }
         else {
-          if (cut[k] == 2) { total += colW + 6; colW = 0; colH = 0; ++cols; }
+          if (cut[k] == 2) { done.push_back(SkSize::Make(colW, colH)); total += colW + 6; colW = 0; colH = 0; ++cols; }
           else if (colH > 0) colH += gap;
           shW = z[k].width(); shH = z[k].height(); colH += shH;
         }
         colW = std::max(colW, shW);
         if (colH > room + 0.5f) ok = false;
+      }
+      if (ok && switchW > 0) {  // a merged device's mode switch stands in the card's lower right corner: nothing under it
+        done.push_back(SkSize::Make(colW, colH));
+        float fromRight = 0;
+        for (size_t c = done.size(); c-- > 0 && fromRight < switchW; fromRight += done[c].width() + 6)
+          if (done[c].height() > room - 30 + 0.5f) ok = false;
       }
       total += colW + cols * 0.01f;  // of two equally wide ways the one with fewer columns
       if (ok && total < bestW) { bestW = total; best = cut; }
@@ -1204,7 +1218,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   page->row().gap(6).alignItems(0);
   View *col = page->add<View>(), *shelf = nullptr;
   col->gap(gap).alignItems(0);
-  if (header) col->addChild(header->parent()->takeChild(header));
+  if (header) { col->addChild(header->parent()->takeChild(header)); fHeadPacked = true; }
   for (size_t k = 0; k < n; ++k) {
     if (best[k] == 2) { col = page->add<View>(); col->gap(gap).alignItems(0); shelf = nullptr; }
     if (!shelf || best[k] != 0) { shelf = col->add<View>(); shelf->row().gap(6).alignItems(0); }
@@ -1346,6 +1360,7 @@ void DevicePanel::build() {
   pb->label()->shrink(1);
   pb->label()->scrolls = 4;  // a name: the layout check lets it end in dots
   fPresetLabel = pb->label();
+  fPresetBtn = pb;
   pb->onClick = [this, pb] {
     pb->focus();  // after the wheel closes the arrow keys open it again
     openPresets(pb->winRect());
@@ -1951,6 +1966,7 @@ void DevicePanel::slideTo(double now) {
   if (fGain) YGNodeStyleSetPosition(fGain->node(), YGEdgeLeft, off);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, fTwin0 + (twinX() - fTwin0) * k);
   YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, fPad0 + (topPad() - fPad0) * k);
+  if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - (fPad0 + (topPad() - fPad0) * k));
   if (fComeVis) fPic->alpha = k;
   if (fComePar) { fSide->alpha = k; if (fGain) fGain->alpha = k; }
   relayout();
@@ -2014,6 +2030,7 @@ void DevicePanel::applyShown() {
   fRailTwin->setHidden(!fFolded);
   YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, twinX());
   YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, topPad());
+  if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - topPad());  // the row keeps one width with and without the picture: the presets button gives the twin button its room
   if (!fS.id.empty()) shownMemo()[fS.id] = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0);
   invalidate();
   relayout();
@@ -2330,12 +2347,57 @@ void ChainArrow::paint(SkCanvas* c, const Ctx& x) {
   c->drawPath(a.detach(), p);
 }
 
-// task WLP: the empty slot at the end of the chain: a dark frame with the golden-spiral sketch and "+ Add effect"
+ChainPlus::ChainPlus(DeviceHost* host, bool note, std::string before, bool shown) : fHost(host) { set(note, std::move(before), shown); }
+void ChainPlus::set(bool note, std::string before, bool shown) {
+  fNote = note;
+  fBefore = std::move(before);
+  fShown = shown;
+  tip = note ? "Add a note effect here, before the instrument: repeats, strum, latch, quantize and more" : "Add an effect at this place in the chain";
+  invalidate();
+}
+void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
+  ChainArrow::paint(c, x);
+  if (!fShown && !hovered() && !fDown) return;
+  const SkRect b = bounds();
+  const float cx = b.centerX(), cy = b.centerY(), r = std::min(fShown ? 10.f : 8.f, b.width() / 2 - 0.5f), k = fShown ? 4.5f : 3.5f;
+  const bool hot = hovered() || fDown;
+  const SkColor tint = fNote ? pageC(0xffb583ff) : x.th.ink;  // the note effects' colour
+  SkPaint f;
+  f.setAntiAlias(true);
+  f.setColor(fDown ? pageC(0xff3a3d47) : hot ? pageC(0xff33363f) : pageC(0xff272930));
+  c->drawCircle(cx, cy, r, f);
+  c->drawCircle(cx, cy, r, line(withAlpha(tint, hot ? 0.9f : 0.45f), 1));
+  SkPaint p = line(hot ? tint : withAlpha(tint, 0.8f), 1.5f);
+  c->drawLine(cx - k, cy, cx + k, cy, p);
+  c->drawLine(cx, cy - k, cx, cy + k, p);
+}
+bool ChainPlus::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.button != 0) return false;
+  if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
+  if (e.kind == PointerEvent::Up && fDown) {
+    fDown = false;
+    invalidate();
+    if (bounds().contains(p.x(), p.y()) && fHost && fHost->insertAt) fHost->insertAt(fNote, fBefore);
+    return true;
+  }
+  return fDown;
+}
+
+// task WLP: the empty slot at the end of the chain: a dark frame with a faint drawing and "+ Add effect".
+// The drawings are in add_sketch.cpp: one line weight, centred behind the button; each track keeps its own one.
 AddSlot::AddSlot(std::function<void()> click) {
   width(130).height(kPanelH).alignItems(1).justify(1);
   fBtn = add<Button>("\xEF\xBC\x8B Add effect", std::move(click));
   fBtn->height(30);
   fBtn->tip = "Add an effect after the last device";
+}
+
+void AddSlot::setSketch(int kind) {
+  kind = ((kind % kAddSketches) + kAddSketches) % kAddSketches;
+  if (kind == fKind) return;
+  fKind = kind;
+  fFor = SkRect::MakeEmpty();
+  invalidate();
 }
 
 void AddSlot::paint(SkCanvas* c, const Ctx& x) {
@@ -2347,30 +2409,11 @@ void AddSlot::paint(SkCanvas* c, const Ctx& x) {
   c->drawRRect(rr, f);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 10, 10), line(withAlpha(pageC(SK_ColorWHITE), 0.08f), 1));
   if (!sketches) return;
-  // the sketch: golden rectangles with their quarter arcs, very faint
-  c->save();
-  c->clipRRect(rr, true);
-  SkPaint q = line(withAlpha(x.th.ink, 0.13f), 1);
-  SkRect r = b.makeInset(6, 30);
-  c->drawRect(r, q);
-  float s = r.width();
-  SkRect sq = SkRect::MakeXYWH(r.left(), r.bottom() - s, s, s);
-  for (int i = 0; i < 5 && s > 4; ++i) {
-    c->drawRect(sq, q);
-    SkPathBuilder a;
-    a.addArc(SkRect::MakeXYWH(sq.left() + (i % 4 == 0 || i % 4 == 3 ? 0 : -s), sq.top() + (i % 4 < 2 ? 0 : -s), 2 * s, 2 * s),
-             180 + 90 * (i % 4), 90);
-    c->drawPath(a.detach(), q);
-    float n = s * 0.618f;
-    switch (i % 4) {
-      case 0: sq = SkRect::MakeXYWH(sq.right() - n, sq.top() - n, n, n); break;
-      case 1: sq = SkRect::MakeXYWH(sq.left() - n, sq.top(), n, n); break;
-      case 2: sq = SkRect::MakeXYWH(sq.left(), sq.bottom(), n, n); break;
-      default: sq = SkRect::MakeXYWH(sq.right(), sq.bottom() - n, n, n); break;
-    }
-    s = n;
-  }
-  c->restore();
+  if (fFor != b) fPath = addSketch(fKind, b), fFor = b;  // built once; a still slot only strokes the kept path
+  SkPaint q = line(withAlpha(x.th.ink, 0.11f), 1);
+  q.setStrokeJoin(SkPaint::kRound_Join);
+  q.setStrokeCap(SkPaint::kRound_Cap);
+  c->drawPath(fPath, q);
 }
 
 // ---- a device in its own window
@@ -2559,7 +2602,12 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   fPanels.clear();
   fSpots.clear();
   for (auto& s : list) {
-    if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
+    if (!fRow->children().empty()) {  // between two devices: a place to add one (a drum kit's own kick stays with its kit)
+      const DeviceDef* d = defOf(s);
+      const bool pad = s.inst && s.pad >= 0, note = s.inst || (d && d->midi);
+      if (pad) fRow->add<ChainArrow>()->width(14).height(kPanelH);
+      else fRow->add<ChainPlus>(fHost, note, s.inst ? "" : s.id, false)->width(18).height(kPanelH);
+    }
     const std::string plug = s.type == "vst3" && s.s.count("key") ? s.s.at("key") : "";
     if (!plug.empty() && !plugFace(plug) && plugWanted) plugWanted(plug);
     if (s.type == "vst3" && !defOf(s)) {  // a plug-in that is not read (yet): a slim card
@@ -2585,7 +2633,9 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
     fSpots.push_back({s.id, s.inst, fPanels.back()});
   }
   if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
-  fRow->add<AddSlot>([this] { if (fHost && fHost->browse) fHost->browse(false); });
+  uint32_t h = 2166136261u;  // the track's own drawing: the same one every time this track is shown
+  for (unsigned char ch : track) h = (h ^ ch) * 16777619u;
+  fRow->add<AddSlot>([this] { if (fHost && fHost->browse) fHost->browse(false); })->setSketch((int)(h % kAddSketches));
   relayout();
 }
 

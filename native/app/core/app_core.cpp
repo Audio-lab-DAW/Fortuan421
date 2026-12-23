@@ -94,7 +94,7 @@ bool usesProjectKey(const song::Song& s) {
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k)
-      if (F.at(k).get("type").str() == "mutil" && F.at(k).get("p").get("scale").str() == "project") return true;
+      if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand") && F.at(k).get("p").get("scale").str() == "project") return true;
   }
   return false;
 }
@@ -1208,10 +1208,11 @@ void AppCore::showDevices(bool on) {
 }
 
 void AppCore::showArrangement(bool on) {
+  if (fNoSong) on = false;
   fArr->setHidden(!on);
   if (fArrBottom) fArrBottom->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
-  if (fGalleryRoot) fGalleryRoot->setHidden(on);
+  if (fGalleryRoot) fGalleryRoot->setHidden(on || fNoSong);
   fUi.invalidateAll();
 }
 
@@ -1443,13 +1444,13 @@ void AppCore::pinch(const PinchEvent& e) {
   s.x = e.x;
   s.y = e.y;
   s.dy = -std::log(std::max(0.01f, e.scale)) / 0.01f;
-  s.mods = kCtrl | (e.mods & (kShift | kAlt));
+  s.mods = kCtrl | (e.mods & (kShift | kAlt)) | (e.mods & kCtrl ? kCmd : 0);  // kCmd here = Control is held (ArrangeScreen::zoomBy)
   s.pinch = true;
   s.precise = true;
   fUi.scroll(s);
 }
 
-void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit); }
+void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); }
 
 void AppCore::key(const KeyEvent& e) {
   fComfort->input();
@@ -1479,6 +1480,7 @@ void AppCore::text(const TextEvent& e) { fUi.text(e); }
 
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;
+  const bool none = fNoSong;
   if (fDevices && fAi && fDevices->trainAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // Cortex's Train page: recordings
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;
@@ -1538,6 +1540,10 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     }
     if (!audio.empty()) { rest::addAudioFiles(*this, std::move(audio), track, beat); return; }
   }
+  if (none) {
+    if (!paths.empty() && sound(paths[0])) fUi.notify("Make or open a project first, then drop the sound in it", 0);
+    return;
+  }
   if (!paths.empty()) fFrame->session.addRecent(paths[0]);
   std::string s = "Dropped " + std::to_string(paths.size()) + " file(s): ";
   for (size_t i = 0; i < paths.size() && i < 3; ++i) s += (i ? ", " : "") + paths[i];
@@ -1546,6 +1552,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
 }
 
 void AppCore::command(Command c) {
+  if (!menuEnabled(c)) return;
   if (fUi.keyCapture)  // the shortcuts window waits for a key: the menu bar's key goes there, it runs nothing
     for (const MenuItem& it : menuItems(menusNow()))
       if (it.cmd == c && it.key != Key::Unknown) {

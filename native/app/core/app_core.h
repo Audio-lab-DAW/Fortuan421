@@ -47,6 +47,7 @@ class AppCore {
   ~AppCore();
 
   static const std::vector<std::string>& menuIds();  // registry commands in the menu bar (Command::FirstById + index)
+  bool menuEnabled(Command c) const;  // false = grey in the native menu bar: it needs an open song
   bool menuChecked(Command c) const;  // a tick in the native menu bar
   std::vector<Menu> menusNow() const;    // menus() with the keys as they are now (own keys)
   static const char* menuCommand(Command c);  // the registry's command behind a menu item (nullptr = none)
@@ -123,6 +124,7 @@ class AppCore {
   // song tabs: the shown one is tab(); closing never asks (unsaved work is kept)
   int tab() const { return fTab; }
   int tabCount() const { return (int)fTabs.size(); }
+  bool noSong() const { return fNoSong; }  // the last tab was closed: a plain grey window until a song is made or opened
   bool openInNewTab(std::unique_ptr<song::Song> s);
   bool switchTab(int i);
   bool closeTab(int i);
@@ -188,6 +190,12 @@ class AppCore {
   std::vector<SongTab> fTabs;
   int fTab = 0;
   bool fTabBusy = false;
+  // core/no_song.cpp. The arrangement keeps a song without tracks meanwhile, so every part of the app still has one
+  bool fNoSong = false, fKeysWere = false;  // fKeysWere: the keyboard piano was on, it comes back with the next song
+  ui::View* fEmpty = nullptr;
+  void wireNoSong();
+  bool showNoSong();   // false = it could not (the song stays)
+  void leaveNoSong();
   void wireTabs();
   void noteTab();
   void showTabs();

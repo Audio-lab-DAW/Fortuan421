@@ -371,7 +371,7 @@ int main(int argc, char** argv) {
   SkRect tr = A->timeline()->winRect();
   double ppb0 = A->view().ppb;
   ScrollEvent z;
-  z.x = tr.centerX(); z.y = tr.centerY(); z.dy = 60; z.mods = kCtrl;
+  z.x = tr.centerX(); z.y = tr.centerY(); z.dy = 60; z.mods = kPrimary;
   app.scroll(z);
   frame();
   const double ppbFirst = A->view().ppb;
@@ -397,7 +397,7 @@ int main(int argc, char** argv) {
   auto t0 = clk::now();
   for (int i = 0; i < 30; ++i) {
     ScrollEvent s;
-    s.x = tr.centerX(); s.y = tr.centerY(); s.dy = (i % 2 ? 3.f : -3.f); s.mods = kCtrl; s.precise = true;
+    s.x = tr.centerX(); s.y = tr.centerY(); s.dy = (i % 2 ? 3.f : -3.f); s.mods = kPrimary; s.precise = true;
     app.scroll(s);
     frame();
   }
@@ -427,7 +427,7 @@ int main(int argc, char** argv) {
     A->viewChanged();
     settle(0.2);
     ScrollEvent w;
-    w.x = tr.left() + 300; w.y = tr.top() + 210; w.mods = kCtrl;
+    w.x = tr.left() + 300; w.y = tr.top() + 210; w.mods = kPrimary;
     auto turn = [&](float dy, int n = 1) { for (int i = 0; i < n; ++i) { w.dy = dy; app.scroll(w); settle(0.4); } };
     auto beat = [&] { return A->view().x0 + 300 / A->view().ppb; };
     auto place = [&] { const auto r = A->rowAt(A->view().y0 + 210); return r.track + r.in; };
@@ -454,13 +454,33 @@ int main(int argc, char** argv) {
     settle(0.4);
     check(A->view().ppb > 14 && std::fabs(A->trackScale() - A->view().ppb / 12) < 0.01, "a pinch zooms the same way");
     // the keys: only wider, only taller, and with Shift or Alt in a pinch
-    auto held = [&](uint32_t mods, float dy, float dx = 0) { w.mods = mods; w.dy = dy; w.dx = dx; app.scroll(w); settle(0.4); w.mods = kCtrl; w.dx = 0; };
+    auto held = [&](uint32_t mods, float dy, float dx = 0) { w.mods = mods; w.dy = dy; w.dx = dx; app.scroll(w); settle(0.4); w.mods = kPrimary; w.dx = 0; };
     struct Look { double p; float s, l; };
     auto look = [&] { return Look{A->view().ppb, A->trackScale(), A->view().laneH}; };
     auto near3 = [](double a, double b) { return std::fabs(a / b - 1) < 0.002; };
     auto onlyWider = [&](Look a, Look b) { return b.p > a.p * 1.2 && b.s == a.s && b.l == a.l; };
     auto onlyTaller = [&](Look a, Look b) { return b.p == a.p && b.s > a.s * 1.2 && near3(b.s / a.s, b.l / a.l); };
     Look a = look();
+    // the Mac's single key: Control alone (Cmd stays the zoom key)
+    P.set("arrange.zoomOtherKey", frame::Json("control"));
+    held(kCtrl, 48);
+    check(onlyWider(a, look()), "Control alone: only wider");
+    held(kCtrl, -48);
+    check(near3(look().p, a.p) && look().s == a.s, "and thinner again");
+    held(kCmd, 30);
+    check(look().p > a.p * 1.2 && near3(look().p / a.p, look().s / a.s), "Cmd still zooms like a picture");
+    held(kCmd, -30);
+    a = look();
+    for (uint32_t k : {(uint32_t)kCtrl, (uint32_t)kShift}) {
+      app.pinch({w.x, w.y, 1.3f, Phase::None, k}); settle(0.4);
+      check(onlyWider(a, look()), "Control or Shift + pinch: only wider");
+      app.pinch({w.x, w.y, 1 / 1.3f, Phase::None, k}); settle(0.4);
+    }
+    app.pinch({w.x, w.y, 1.3f}); settle(0.4);
+    check(look().p > a.p * 1.2 && near3(look().p / a.p, look().s / a.s), "a plain pinch still zooms like a picture");
+    app.pinch({w.x, w.y, 1 / 1.3f}); settle(0.4);
+    P.set("arrange.zoomOtherKey", frame::Json("ctrl+shift"));  // two keys, as on Windows
+    a = look();
     const double b2 = beat();
     held(kCtrl | kShift, 48);
     check(onlyWider(a, look()) && std::fabs(beat() - b2) < 0.01, "Ctrl + Shift + wheel: only wider, around the pointer");
@@ -513,6 +533,7 @@ int main(int argc, char** argv) {
     check(A->view().ppb > p1 * 1.4 && A->trackScale() == s1 && A->view().laneH == l1 && A->view().y0 == y1, "Zoom style, Wider only: the tracks keep their height");
     shot("zoom-wide");
     P.reset("arrange.zoomStyle");
+    P.reset("arrange.zoomOtherKey");
     check(A->wheel.picture, "like a picture is the usual one");
     A->view() = keep;
     A->rowsChanged();
@@ -2855,7 +2876,7 @@ int main(int argc, char** argv) {
     settle(0.2);
     auto playX = [&] { return (A->beatNow() - A->view().x0) * A->view().ppb; };
     ScrollEvent zoom;
-    zoom.x = r.right() - 60; zoom.y = r.centerY(); zoom.dy = 20; zoom.mods = kCtrl;
+    zoom.x = r.right() - 60; zoom.y = r.centerY(); zoom.dy = 20; zoom.mods = kPrimary;
     const double x0 = playX();
     P.set("arrange.zoomAround", frame::Json("playhead"));
     app.scroll(zoom);

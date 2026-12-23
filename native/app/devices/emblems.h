@@ -1,5 +1,6 @@
-// Fortuan Native: the instrument emblems. In the browser every instrument shows a logo-like mark of its own on a tile
-// in its own colour, instead of a small copy of its device picture (Ilja, 23 Dec 2026: the small pictures looked alike).
+// Fortuan Native: the instrument emblems. In the browser every instrument shows a logo of its own, instead of a small
+// copy of its device picture (Ilja, 23 Dec 2026: the small pictures looked alike; "like real VSTs", as Quasar looks):
+// a nearly black tile with a glow in the instrument's colour, and on it a fine mark in light of that colour.
 // The marks are made by tools/native-app/make_emblems.py (emblems.inc); a mark is a few paths, parsed once and then
 // only drawn, so a browser full of them costs next to nothing. Devices without a mark keep their small picture.
 #pragma once

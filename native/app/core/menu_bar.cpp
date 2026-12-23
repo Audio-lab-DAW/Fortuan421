@@ -4,6 +4,7 @@
 // set here (ease/keys.cpp), and the item shows the key its command has now.
 //
 // Adding a command to the menu bar = ONE line in kBar, in the menu where a musician would look for it.
+// With no song open an item is grey, unless worksWithout() in core/no_song.cpp lists its command.
 // tests/ease_test.cpp checks that every id exists, and docs/menu-bar.md is written from this list (--menus).
 #include <algorithm>
 

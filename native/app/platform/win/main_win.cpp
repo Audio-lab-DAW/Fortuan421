@@ -843,11 +843,12 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       w->core->filesDropped(paths, pt.x / s, pt.y / s);
       return 0;
     }
-    case WM_INITMENUPOPUP: {  // the ticks, just before a menu opens
+    case WM_INITMENUPOPUP: {  // the ticks and what is grey, just before a menu opens
       const HMENU sub = (HMENU)wp;
       for (int i = 0, n = GetMenuItemCount(sub); i < n; ++i) {
         const UINT id = GetMenuItemID(sub, i);
         if (id == (UINT)-1 || id < kCmdBase) continue;  // a submenu or a separator
+        EnableMenuItem(sub, i, MF_BYPOSITION | (w->core->menuEnabled((fn::Command)(id - kCmdBase)) ? MF_ENABLED : MF_GRAYED));
         CheckMenuItem(sub, i, MF_BYPOSITION | (w->core->menuChecked((fn::Command)(id - kCmdBase)) ? MF_CHECKED : MF_UNCHECKED));
       }
       break;

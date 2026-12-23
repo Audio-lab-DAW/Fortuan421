@@ -63,6 +63,7 @@ class AppFrame {
   // hooks the song layer (stage 2/6) and the platform fill in
   std::function<void(const std::string& path)> openProject;     // load a project file
   std::function<void(const Template&)> newProject;
+  std::function<bool()> noSong;                                 // the last song tab was closed: nothing is behind the start screen
   std::function<void()> freshSong;                              // the app opens with nothing to bring back
   std::function<sk_sp<SkImage>(const std::string& path, int width)> songPicture;  // a song file's own picture (files/song_picture.cpp)
   std::function<std::vector<Template>()> myTemplates;           // your own templates, for the start screen
@@ -90,6 +91,7 @@ class AppFrame {
 
  private:
   void registerCommands();
+  void runFromSettings(const std::string& id);
   Host& fHost;
   ui::Window& fWin;
   Benchmark fBench;
