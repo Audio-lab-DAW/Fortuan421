@@ -187,10 +187,6 @@ int main(int argc, char** argv) {
             const auto light = std::count_if(g.begin(), g.end(), [&](int x) { return x > half; });
             check(light > 109 && light < 139, "light and dark diagonal lines are equally wide (" + std::to_string(light) + " of 248 light)");
           }
-          for (const SkRect& q : A->ruler()->rooms()) {  // up to the buttons that stand on it
-            if (q.left() <= l) l = q.right();
-            if (q.right() >= r) r = q.left();
-          }
           check(strip(l + 6, at < 0 ? A->timeline()->xOf(7.8) : r - 6) < 24, std::string("diagonal lines to the ends of the ruler, ") + (at < 0 ? "before bar 1" : "inside the song"));
         }
         A->showView(v0);

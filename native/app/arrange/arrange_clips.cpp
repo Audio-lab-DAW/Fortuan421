@@ -16,13 +16,12 @@ void ArrangeScreen::layoutMode() {
   fLineV->setHidden(grid);
   fRightV->setHidden(grid);
   fClipsV->setHidden(!grid);
-  fRulerTools->setHidden(grid);
-  if (View* to = grid ? fClipsV->modes() : fMode == Mode::Live ? fLive->modes() : fRulerTools; fModes->parent() != to) {  // the view switch goes along
-    to->addChild(fModes->parent()->takeChild(fModes));
-    if (to == fRulerTools) orderControls();
-    fRuler->invalidate();
-  }
   fLive->setHidden(fMode != Mode::Live);
+  fLiveSpacer->setHidden(fMode != Mode::Live);
+  fModeTools->scrollOff.fY = fMode == Mode::Arrangement ? -fV.y0 : 0;
+  fModeTools->invalidate();
+  placeModes();
+  updateRows();  // band()
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
   fDockBtn->setOn(fDockOpen);
   fLatBtn->setOn(latencyActive());
