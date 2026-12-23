@@ -437,14 +437,20 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - `arrange/song_overview.*`: `SongOverview`, one view over the headers, the rulers and the timeline (not over docked analysers). Every shown
   track is one row; clips with their notes and waves faint, every automation (parameter lanes and clip envelopes) as a hairline in its own
   colour over the whole row, the sections and bars on top, the master's loudness (`MasterMap::paintSimple`) in a row at the very bottom.
-- Opens with Shift+O (`view.overview`, the whole song fitted) or by zooming out: `zoomTo` ends at `farEnd()` (the song fills 55 % of the
-  width), what is pushed past it goes to `pushed()`. It opens after a push of 0.4 (log) over at least 0.12 s; a pause of 0.6 s starts over;
-  not within 0.45 s after leaving. Zooming in leaves it 0.18 (log) past the scale it opened at, not in the first 0.35 s. So it never flickers.
-  Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an editor is open in a clip, nor on Live and Clips.
+- Opens with Shift+O (`view.overview`, the whole song fitted) or by zooming out: `zoomTo` ends at `farEnd()` (the song fills 66 % of the
+  width) and gives the rest of the zoom to `pushed()`. Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an
+  editor is open in a clip, nor on Live and Clips.
+- The way in is one movement (Ilja, 23 Dec 2026: gradual, no snapping). By zoom it lies on a stretch of the scale, from `fLeaveAt` (all
+  arrangement) down to `bandEnd()` (0.36 in the log of the scale further, all overview), and goes exactly as far as the zoom has gone, in both
+  directions, so there is no border to flicker at. Left halfway for 0.14 s it settles to the nearer side in 0.3 s. Shift+O, Esc and a
+  double-click play it by time, 0.26 s with the quartic ease-out of the zoom into a clip; a press or a zoom ends that at once (`land()`).
+- `geo()` says where everything is on the way, `rowAt()` where a track is. The first frame of it draws the arrangement once more and `keep()`
+  takes that as a picture; `drawKept()` puts its rows, headers, tools, rulers and Master row on their way to their place in the overview while
+  they fade. So no other frame of the movement draws the arrangement, and a step costs about half of a zoom step of the arrangement.
 - `ArrangeScreen::fV` stays untouched while it is open, so Esc goes back to the same place. Wheel, pinch and the Map's zoom come through
   `zoomView` / `zoomTo` / `scrollBy`, which hand over to it. Click selects a clip, Shift or Cmd adds, empty space or the ruler moves the
   playhead, a drag pans, a double-click goes to the arrangement at least six times closer and at most 16 bars wide.
-- Cost: once the fade is over the arrangement under it has alpha 0 and is not drawn; `View::stand` tells the overview when something in
+- Cost: while it is open the arrangement under it has alpha 0 and is not drawn; `View::stand` tells the overview when something in
   there asks to be redrawn (`behind()`), and it redraws only when its signature changed. Playing moves the playhead overlay and redraws the
   loudness columns that were heard. Notes, waves and automation lines are paths, made once per change of the song.
 - The small song picture in the Map is a different thing: `view.mapOverview` hides or shows it.

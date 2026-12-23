@@ -502,8 +502,8 @@ class ArrangeScreen : public View, public ClipsHost {
   SongOverview* songOverview() const { return fSongOv; }
   bool canOverview() const;             // no editor is open in a clip and the tracks are shown
   void toggleSongOverview();            // Shift+O
-  SkRect overviewRoom() const;          // the headers and the timeline with their rulers, window points
   void overviewOpened();
+  void overviewBack(const ArrView& v);  // the view as it was before it
   // the view it leaves to: this scale and row height, with the place in the song under that point of the window
   void overviewTo(double ppb, float rowPts, double beat, int track, float inRow, SkPoint win);
   void playheadShown();

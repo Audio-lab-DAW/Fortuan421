@@ -16,6 +16,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkRRect.h"
+#include "include/core/SkSurface.h"
 #include "song/shape.h"
 #include "yoga/Yoga.h"
 
@@ -24,11 +25,11 @@ namespace fn::ui {
 SkColor laneColour(const fm::Value& acol, const std::string& key, size_t n);  // lane_hand.cpp
 
 namespace {
-constexpr double kFade = 0.3;
-constexpr float kEdge = 6;                                           // room before the song's start
-constexpr double kPushOut = 0.4, kPushTime = 0.12, kPushGap = 0.6;   // how hard and how long to push past the far end
-constexpr double kRest = 0.45;                                       // after leaving, before it can open by zoom again
-constexpr double kHold = 0.35, kPushIn = 0.18;                       // after opening, before zooming in leaves it
+constexpr float kEdge = 6;           // room before the song's start
+constexpr double kTime = 0.26;       // the movement by time, as the zoom into a clip has it: quartic, a soft landing
+constexpr double kBand = 0.36;       // the way by zoom, as the log of a factor
+constexpr double kStill = 0.14, kSettle = 0.3;  // left halfway: after this long it goes to the nearer side
+float soft(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
 float lerp(float a, float b, float k) { return a + (b - a) * k; }
 void mixIn(uint64_t& h, uint64_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); }
 
@@ -125,7 +126,7 @@ float SongOverview::fitRow() const {
 }
 double SongOverview::farEnd() const {
   if (!byZoom || !fS->song()) return ArrangeScreen::kPpbMin;
-  return std::max(ArrangeScreen::kPpbMin, fS->timelineWidth() * 0.55 / std::max(16.0, fS->song()->endBeat));
+  return std::max(ArrangeScreen::kPpbMin, fS->timelineWidth() * 0.66 / std::max(16.0, fS->song()->endBeat));
 }
 
 void SongOverview::clampView() {
@@ -137,65 +138,151 @@ void SongOverview::clampView() {
 
 // ---------------------------------------------------------------------------------------------- opening and leaving
 
-void SongOverview::pushed(double past) {
-  const double t = now();
-  if (!byZoom || past >= 0 || t - fClosedAt < kRest) return;
-  if (t - fPushT > kPushGap) { fPush = 0; fPush0 = t; }
-  fPushT = t;
-  fPush -= past;
-  if (fPush >= kPushOut && t - fPush0 >= kPushTime) { fPush = 0; open(true); }
+double SongOverview::bandEnd() const { return fLeaveAt * std::exp(-kBand); }
+
+SongOverview::Geo SongOverview::geo() const {
+  const ArrView& v = fS->view();
+  const SkRect me = winRect(), tl = fS->timeline()->winRect();
+  const float ax = tl.left() - me.left(), ay = tl.top() - me.top(), W = bounds().width();
+  const bool right = fS->headersRight();
+  Geo g;
+  g.k = fTimed ? fK : fBand ? soft(float(std::log(fLeaveAt / fPpb) / kBand)) : 1;
+  g.q = fBand ? float(fPpb / fLeaveAt) : 1;  // the arrangement's picture shrinks with the zoom
+  g.qy = fTall ? g.q : 1;
+  const double a = v.ppb * g.q;
+  g.ppb = g.k <= 0 ? a : g.k >= 1 ? fPpb : std::exp(std::log(a) + (std::log(fPpb) - std::log(a)) * g.k);
+  // one zoom from the one to the other: how far things have moved goes with the scale
+  g.w = std::fabs(std::log(a / fPpb)) < 1e-3 ? g.k : float((a - g.ppb) / (a - fPpb));
+  g.x0 = lerp(fAt.x() + g.q * (ax - float(v.x0 * v.ppb) - fAt.x()), plotL() - float(fX0 * fPpb), g.w);
+  g.col = lerp(right ? W - ax - tl.width() : ax, kCol, g.w);
+  g.pl = right ? 0 : g.col;
+  g.pr = right ? W - g.col : W;
+  g.top = lerp(ay, kTop, g.w);
+  const float H = bounds().height(), m = fAt.y() + g.qy * (ay + fS->masterTop() - v.y0 - fAt.y());
+  g.bot = lerp(std::clamp(m, ay, H), tracksB(), g.w);
+  g.low = lerp(std::clamp(m + g.qy * (v.masterH - ArrangeScreen::kAddH), ay, H), H, g.w);
+  return g;
+}
+
+void SongOverview::rowAt(const Geo& g, int i, float& y, float& h) const {
+  y = kTop + i * fRh - fSy;
+  h = fRh;
+  if (g.w >= 1) return;
+  const int t = fRows[(size_t)i].track;
+  const float ay = fS->timeline()->winRect().top() - winRect().top();
+  y = lerp(fAt.y() + g.qy * (ay + fS->rowTop(t) - fS->view().y0 - fAt.y()), y, g.w);
+  h = lerp(fS->rowHeight(t) * g.qy, h, g.w);
+}
+
+// zoomed out past the far end: from here the zoom itself carries the picture over
+void SongOverview::pushed(double f, float x, float y, bool tall) {
+  if (!byZoom || !(f < 1) || fOn || !fS->song()) return;
+  land();
+  begin();
+  const ArrView& v = fS->view();
+  const SkRect me = winRect(), tl = fS->timeline()->winRect();
+  fPpb = fLeaveAt = v.ppb;
+  fInRow = v.rowH * v.scale;
+  // it lands with the whole song in sight: from its start, all tracks above the loudness row
+  const float fit = (tracksB() - kTop) / std::max<size_t>(1, fRows.size());
+  fRh = std::clamp(std::min(fInRow, fit * (float)std::exp(kBand)), 4.f, 120.f);
+  fRowPer = fRh / fPpb;
+  fX0 = -kEdge / fPpb;
+  fSy = 0;
+  fMinPpb = bandEnd() * 0.6;
+  fAt = {x + tl.left() - me.left(), y + tl.top() - me.top()};
+  fTall = tall;
+  if (Tween::instant) {
+    scaleTo(bandEnd(), fAt.x(), fAt.y());
+    show(false);
+  } else {
+    fBand = true;
+    fGo = -1;
+    grab();
+    zoomBy(f, x, y);
+  }
+  fS->frameStateChanged();
 }
 
 bool SongOverview::toggle() {
   if (fOn) { leave(); return true; }
   if (!fS->song() || !fS->canOverview()) return false;
-  open(false);
+  if (fTimed) {  // on its way out: back again
+    fOn = true;
+    run(1);
+    fS->frameStateChanged();
+    return true;
+  }
+  begin();
+  fPpb = fitPpb();
+  fRh = fitRow();
+  fX0 = -kEdge / fPpb;
+  fSy = 0;
+  fMinPpb = fPpb * 0.6;
+  fRowPer = fRh / fPpb;
+  fLeaveAt = std::max(fPpb * 2.2, farEnd());
+  fInRow = float(fLeaveAt * fRowPer);
+  fTall = true;
+  if (Tween::instant) show(false);
+  else {
+    fK = 0;
+    grab();
+    run(1);
+  }
+  fS->frameStateChanged();
   return true;
 }
 
-void SongOverview::open(bool zoomed) {
-  if (hidden()) alpha = 0;
+void SongOverview::begin() {
   setHidden(false);
-  // its place is known before the first layout: what the headers and the timeline cover now
-  if (bounds().isEmpty()) place();
+  alpha = 1;
+  place();
+  if (window()) window()->layoutNow();  // its place is needed before the next frame
   fOn = true;
+  fHome = fS->view();
   build();
-  const ArrView& v = fS->view();
-  const SkRect me = fS->overviewRoom();  // window points
-  const float w = me.width(), h = me.height();
-  const float loud = std::clamp(h * 0.13f, 34.f, 76.f), room = std::max(20.f, h - loud - kTop);
-  const float n = (float)std::max<size_t>(1, fRows.size());
-  const double fit = std::max(20.f, w - kCol) * 0.94 / std::max(16.0, fS->song()->endBeat);
-  if (zoomed) {  // the picture stays as it was: same scale, same height, same place
-    fPpb = v.ppb;
-    fRh = std::clamp(v.rowH * v.scale, 12.f, 120.f);
-    fX0 = v.x0 - (fS->headersRight() ? 0 : fS->timeline()->winRect().left() - me.left() - kCol) / fPpb;
-    int first = 0;
-    for (const Row& r : fRows) { if (fS->rowTop(r.track) + fS->rowHeight(r.track) > v.y0 + 1) break; ++first; }
-    first = std::min(first, (int)n - 1);
-    const float top = fRows.empty() ? 0 : fS->timeline()->winRect().top() - me.top() + fS->rowTop(fRows[(size_t)first].track) - v.y0;
-    fSy = first * fRh - (top - kTop);
-    // the song's start and the first track stay at the edge where they were
-    if (v.x0 >= 0) fX0 = std::max(fX0, -kEdge / fPpb);
-    if (v.x0 >= fS->song()->endBeat) fX0 = -kEdge / fPpb;  // the view was past the song's end: show the song
-    if (v.y0 >= 0) fSy = std::max(fSy, 0.f);
-    fMinPpb = std::min({fPpb * 0.75, fit * 0.9, fPpb * 0.95 * room / (n * fRh)});  // out until the whole song fits, no further
-    fLeaveAt = fPpb;
-  } else {
-    fPpb = fit;
-    fRh = std::clamp(room / n, 3.f, 64.f);
-    fX0 = -kEdge / fPpb;
-    fSy = 0;
-    fMinPpb = fPpb * 0.6;
-    fLeaveAt = fPpb * 2.2;
-  }
-  fRowPer = fRh / fPpb;
-  fOpenedAt = 1e18;  // from the first frame on: the clock stands still while nothing moves
-  fadeTo(1);
   if (window()) fS->overviewOpened();
-  if (Tween::instant) { alpha = 1; fStart = false; fOpenedAt = now(); show(false); }
-  relayout();
   invalidate();
+}
+
+void SongOverview::grab() {
+  fGrab = true;
+  fGrabbed = false;
+  fPic.reset();
+  show(true);
+  invalidate();
+  animate();
+}
+
+void SongOverview::run(float to) {
+  fTimed = true;
+  fBand = false;
+  fK0 = fK;
+  fK1 = to;
+  fT0 = -1;  // from the next frame on: the clock stands still while nothing moves
+  animate();
+}
+
+void SongOverview::land() {
+  if (!fTimed) return;
+  fTimed = false;
+  fK = fK1;
+  if (fK1 <= 0) { end(); return; }
+  fPic.reset();
+  fGrab = false;
+  show(false);
+  invalidate();
+}
+
+void SongOverview::end() {
+  fOn = fBand = fTimed = fGrab = fGrabbed = false;
+  fG = G::None;
+  fPic.reset();
+  show(true);
+  invalidate();
+  setHidden(true);
+  fS->viewChanged();
+  fS->playheadShown();
   fS->frameStateChanged();
 }
 
@@ -209,42 +296,39 @@ void SongOverview::show(bool under) {
 
 void SongOverview::close() {
   if (!fOn) return;
-  fOn = false;
   fG = G::None;
-  fPush = 0;
-  fClosedAt = now();
-  show(true);
-  fS->viewChanged();  // everything under it is drawn again from here on
+  if (Tween::instant) { end(); return; }
+  fOn = false;
+  fAt = {0, 0};
+  fK = 1;
+  fS->viewChanged();  // the arrangement's picture is taken where it will be
+  grab();
+  run(0);
   fS->playheadShown();
-  if (Tween::instant) { alpha = 0; fStart = false; setHidden(true); }
-  else {
-    fadeTo(0);
-  }
-  invalidate();
   fS->frameStateChanged();
 }
 
-void SongOverview::leave() { close(); }
+void SongOverview::leave() {
+  if (!fOn) return;
+  if (fBand) { fGo = 0; fGoT = -1; animate(); return; }
+  if (fTimed) { fOn = false; run(0); fS->frameStateChanged(); return; }
+  fS->overviewBack(fHome);
+  close();
+}
 
 void SongOverview::drop() {
   if (hidden() && !fOn) return;
-  fOn = false;
-  fG = G::None;
-  fPush = 0;
-  fClosedAt = now();
-  show(true);
-  alpha = 0;
-  fFade.jump(0);
-  fStart = false;
-  setHidden(true);
+  end();
   fArt.clear();
   fRows.clear();
   fRowOf.clear();
   fBuilt = ~0ull;
-  fS->frameStateChanged();
 }
 
 void SongOverview::leaveAt(SkPoint p) {
+  if (fBand) return;
+  land();
+  if (!fOn) return;
   const double beat = std::max(0.0, beatAt(p.x()));
   int t = trackAt(p.y());
   if (t < 0 && !fRows.empty()) t = p.y() < kTop || fSy < 0 ? fRows.front().track : fRows.back().track;
@@ -258,27 +342,34 @@ void SongOverview::leaveAt(SkPoint p) {
   close();
 }
 
-void SongOverview::fadeTo(float a) {
-  fFade.jump(a);
-  fStart = true;
-  animate();
-}
-
 bool SongOverview::tick(double t) {
-  if (fStart) {
-    fStart = false;
-    fFade.start(alpha, fOn ? 1 : 0, t, kFade);
-    if (fOn) fOpenedAt = t; else fClosedAt = t;
+  if (fGrabbed) {  // its picture is kept: the arrangement itself is not drawn again before the end
+    fGrabbed = false;
+    show(false);
   }
-  const bool run = fFade.running(t);
-  alpha = fFade.at(t);
-  if (!run) {
-    alpha = fOn ? 1 : 0;
-    if (fOn) show(false);
-    else { invalidate(); setHidden(true); return false; }
+  if (fTimed) {
+    if (fT0 < 0) fT0 = t;
+    const double u = std::clamp((t - fT0) / kTime, 0.0, 1.0);
+    fK = fK0 + (fK1 - fK0) * float(1 - std::pow(1 - u, 4));
+    if (u >= 1) { land(); return false; }
+    invalidate();
+    return true;
   }
-  invalidate();
-  return run;
+  if (!fBand) return false;
+  if (fIdle < 0) fIdle = t;
+  if (fGo < 0) {
+    if (t - fIdle < kStill) return true;
+    fGo = std::log(fLeaveAt / fPpb) >= kBand / 2 ? 1 : 0;
+    fGoT = -1;
+  }
+  if (fGoT < 0) { fGoT = t; fGo0 = fPpb; }
+  const double u = std::clamp((t - fGoT) / kSettle, 0.0, 1.0), to = fGo ? bandEnd() : fLeaveAt;
+  if (u >= 1 && !fGo) { end(); return false; }
+  scaleTo(u >= 1 ? to : fGo0 * std::exp(std::log(to / fGo0) * soft((float)u)), fAt.x(), fAt.y());
+  if (u < 1) return true;
+  fBand = false;
+  fPic.reset();
+  return false;
 }
 void SongOverview::stilled() { fG = G::None; }
 
@@ -289,24 +380,9 @@ void SongOverview::zoomAround(double f, double beat) {
   zoomBy(f, x - dx, (kTop + tracksB()) / 2 - (fS->timeline()->winRect().top() - winRect().top()));
 }
 
-void SongOverview::zoomBy(double f, float x, float y) {
-  if (!(f > 0) || f == 1) return;
-  const SkRect tl = fS->timeline()->winRect(), me = winRect();
-  x = std::clamp(x + tl.left() - me.left(), plotL(), plotR());
-  y = std::clamp(y + tl.top() - me.top(), kTop, tracksB());
-  const double beat = beatAt(x), row = (y - kTop + fSy) / fRh;
-  const bool held = now() - fOpenedAt < kHold;
-  double p = std::max(fMinPpb, fPpb * f);
-  if (p > fLeaveAt * std::exp(kPushIn)) {
-    if (!held) {  // further in than it opened: the arrangement takes over at this scale, so it is one zoom
-      const int r = fRows.empty() ? -1 : std::clamp((int)std::floor(row), 0, (int)fRows.size() - 1);
-      fS->overviewTo(p, float(p * fRowPer), beat, r < 0 ? -1 : fRows[(size_t)r].track, float(std::clamp(row - r, 0.0, 1.0)), inWin({x, y}));
-      close();
-      return;
-    }
-    p = std::max(fPpb, fLeaveAt * std::exp(kPushIn));
-  }
+void SongOverview::scaleTo(double p, float x, float y) {
   if (p == fPpb) return;
+  const double beat = beatAt(x), row = (y - kTop + fSy) / fRh;
   const bool start = fX0 >= -(kEdge + 0.5) / fPpb, first = fSy >= -0.5f;
   fPpb = p;
   fRh = std::clamp(float(p * fRowPer), 3.f, 200.f);
@@ -319,7 +395,48 @@ void SongOverview::zoomBy(double f, float x, float y) {
   fPlay = {};
 }
 
+void SongOverview::zoomBy(double f, float x, float y) {
+  if (!(f > 0) || f == 1 || !fOn) return;
+  land();
+  const SkRect tl = fS->timeline()->winRect(), me = winRect();
+  const float lx = std::clamp(x + tl.left() - me.left(), plotL(), plotR()), ly = std::clamp(y + tl.top() - me.top(), kTop, tracksB());
+  const double p = std::max(fMinPpb, fPpb * f), out = bandEnd();
+  if (!fBand && p <= (Tween::instant ? fLeaveAt : out) * (1 + 1e-9)) { scaleTo(p, lx, ly); return; }  // all overview
+  if (!fBand) {  // on the way in: the arrangement takes over at the end of it, with this point under the pointer
+    const double row = (ly - kTop + fSy) / fRh;
+    const int r = fRows.empty() ? -1 : std::clamp((int)std::floor(row), 0, (int)fRows.size() - 1);
+    const double beat = beatAt(lx);
+    if (fPpb < out) scaleTo(out, lx, ly);
+    fS->overviewTo(fLeaveAt, fInRow, beat, r < 0 ? -1 : fRows[(size_t)r].track, float(std::clamp(row - r, 0.0, 1.0)), inWin({lx, ly}));
+    if (fLeaveAt * fS->song()->endBeat <= fS->timelineWidth()) fS->fV.x0 = 0;  // the whole song fits there too: it stays in sight, the way back is the way in
+    fAt = {lx, ly};
+    fTall = true;
+    if (Tween::instant) { end(); return; }
+    fBand = true;
+    fS->viewChanged();
+    grab();
+  }
+  fGo = -1;
+  fIdle = -1;
+  if (p >= fLeaveAt) {  // the arrangement goes on with the same zoom
+    const double rest = p / fLeaveAt;
+    end();
+    if (rest > 1 + 1e-6) fS->zoomView(rest, x, y, fTall);
+    return;
+  }
+  scaleTo(std::max(p, out), fAt.x(), fAt.y());
+  if (p <= out) {
+    fBand = false;
+    fPic.reset();
+    fGrab = false;
+    show(false);
+    if (p < out) scaleTo(p, lx, ly);
+  }
+  animate();
+}
+
 void SongOverview::panBy(float dx, float dy) {
+  if (moving()) return;
   fX0 += dx / fPpb;
   fSy += dy;
   clampView();
@@ -327,7 +444,7 @@ void SongOverview::panBy(float dx, float dy) {
 }
 
 bool SongOverview::scroll(const ScrollEvent& e, SkPoint p) {
-  if (!fOn) return true;
+  if (!fOn) { land(); return true; }
   // the timeline's own wheel: the same keys, the same glide; it comes back through zoomBy and panBy
   const SkRect tl = fS->timeline()->winRect(), me = winRect();
   const SkPoint q{p.x() + me.left() - tl.left(), p.y() + me.top() - tl.top()};
@@ -348,7 +465,11 @@ bool SongOverview::scroll(const ScrollEvent& e, SkPoint p) {
 }
 
 bool SongOverview::pointer(const PointerEvent& e, SkPoint p) {
-  if (!fOn) return true;  // fading out: the press is not for what lies under it yet
+  if (!fOn || fBand) {  // on the way: the press is not for what lies here yet
+    if (e.kind == PointerEvent::Down) land();
+    return true;
+  }
+  if (e.kind == PointerEvent::Down) land();
   const bool more = e.mods & (kShift | kCmd | kCtrl);
   if (e.kind == PointerEvent::Down) {
     fS->timeline()->stopGlide();
@@ -516,7 +637,9 @@ const SongOverview::Art& SongOverview::art(const song::Clip& c) {
 void SongOverview::paint(SkCanvas* c, const Ctx& x) {
   useOverlay();
   c->clipRect(area());
-  c->drawRect(area(), fillP(pageC(0xff0b0d0f)));
+  if (fGrab) keep(c);
+  const Geo g = geo();
+  c->drawRect(area(), fillP(mix(pageC(0xff0b0d0f), x.th.lk ? x.th.lkPage : x.th.bg, g.w)));
   song::Song* S = fS->song();
   if (!S) return;
   ++paints;
@@ -525,22 +648,11 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
   const SkRect dirty = c->getLocalClipBounds();
   const SkColor white = pageC(0xffffffff);
 
-  // While it fades, everything is on its way from where the arrangement has it to its place here (or back).
-  const ArrView& v = fS->view();
-  const float k = std::clamp(alpha, 0.f, 1.f);
-  const SkRect me = winRect(), tl = fS->timeline()->winRect();
-  const float ax = tl.left() - me.left(), ay = tl.top() - me.top();
   const bool right = fS->headersRight();
-  const float col = lerp(right ? bounds().width() - ax - tl.width() : ax, kCol, k), W = bounds().width();
-  const float pl = right ? 0 : col, pr = right ? W - col : W, top = kTop, bot = tracksB();
-  const double ppb = v.ppb + (fPpb - v.ppb) * k;
-  const float x0 = lerp(ax - float(v.x0 * v.ppb), plotL() - float(fX0 * fPpb), k);  // where beat 0 is
+  const float col = g.col, W = bounds().width(), pl = g.pl, pr = g.pr, top = g.top, bot = g.bot, x0 = g.x0, up = top - kTop;
+  const double ppb = g.ppb;
   auto X = [&](double b) { return x0 + float(b * ppb); };
-  auto rowY = [&](const Row& r, int i, float& y, float& h) {
-    y = kTop + i * fRh - fSy;
-    h = fRh;
-    if (k < 1) { y = lerp(ay + fS->rowTop(r.track) - v.y0, y, k); h = lerp(fS->rowHeight(r.track), h, k); }
-  };
+  const float text = std::clamp((g.k - 0.45f) / 0.5f, 0.f, 1.f);  // its own words come once the arrangement's are nearly gone
 
   // ---- the bars behind the tracks
   int every = 1;
@@ -570,7 +682,7 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
   for (size_t i = 0; i < fRows.size(); ++i) {
     const Row& r = fRows[i];
     float y, h;
-    rowY(r, (int)i, y, h);
+    rowAt(g, (int)i, y, h);
     if (y > dirty.bottom() || y + h < dirty.top() || y > bot || y + h < top) continue;
     const song::Track& t = S->tracks[(size_t)r.track];
     const bool quiet = t.mute, picked = r.track == fS->selTrack && !fS->masterSelected();
@@ -598,10 +710,10 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
           }
         }
         if (on) c->drawRect(b.makeInset(0.75f, 0.75f), lineP(white, 1.5f));
-        if (b.height() >= 11 && b.width() >= 18) {
+        if (b.height() >= 11 && b.width() >= 18 && text > 0) {
           c->save();
           c->clipRect(b.makeInset(2, 0));
-          utf8::draw(c, q.name, b.left() + 3, b.top() + 8.5f, name, fillP(withAlpha(white, dim ? 0.35f : 0.8f)));
+          utf8::draw(c, q.name, b.left() + 3, b.top() + 8.5f, name, fillP(withAlpha(white, (dim ? 0.35f : 0.8f) * text)));
           c->restore();
         }
       }
@@ -622,12 +734,12 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
     if (dirty.left() < nx + col && dirty.right() > nx) {
       if (picked) c->drawRect(SkRect::MakeXYWH(nx, y, col, body), fillP(withAlpha(white, 0.08f)));
       c->drawRect(SkRect::MakeXYWH(nx, y, 3, body), fillP(quiet ? withAlpha(t.color, 0.35f) : t.color));
-      if (h >= 7) {
+      if (h >= 7 && text > 0) {
         const float size = std::clamp(h * 0.8f, 6.f, 9.f);
         c->save();
         c->clipRect(SkRect::MakeXYWH(nx, y, col - 5, h));
         SkFont f = x.text.inter(t.group || t.bus ? 700 : 500, size);
-        utf8::draw(c, t.name, nx + 9 + std::min(4, t.depth) * 6.f, y + std::min(body / 2 + size * 0.36f, 12.f), f, fillP(withAlpha(white, quiet ? 0.35f : picked ? 1.f : 0.75f)));
+        utf8::draw(c, t.name, nx + 9 + std::min(4, t.depth) * 6.f, y + std::min(body / 2 + size * 0.36f, 12.f), f, fillP(withAlpha(white, (quiet ? 0.35f : picked ? 1.f : 0.75f) * text)));
         c->restore();
       }
     }
@@ -638,7 +750,8 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
   if (dirty.top() < top) {
     c->drawRect(SkRect::MakeLTRB(0, 0, W, top), fillP(pageC(0xff17191c)));
     c->save();
-    c->clipRect(SkRect::MakeLTRB(pl, 0, pr, top));
+    c->translate(0, up);  // it lies on the tracks also while there are more rulers
+    c->clipRect(SkRect::MakeLTRB(pl, -up, pr, kTop));
     SkFont f = x.text.inter(600, 9);
     for (const song::Section& s : S->sections) {
       const SkRect b = SkRect::MakeLTRB(X(s.start) + 0.5f, 1, X(s.start + s.len) - 0.5f, 14);
@@ -655,7 +768,7 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
     SkFont nf = x.text.mono();
     nf.setSize(9);
     for (const Bar& b : bars) {
-      c->drawRect(SkRect::MakeXYWH(b.x, 17, 1, top - 17), fillP(withAlpha(white, 0.22f)));
+      c->drawRect(SkRect::MakeXYWH(b.x, 17, 1, kTop - 17), fillP(withAlpha(white, 0.22f)));
       utf8::draw(c, std::to_string(b.n + 1), b.x + 4, 28, nf, fillP(withAlpha(white, 0.6f)));
     }
     c->restore();
@@ -671,20 +784,105 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
     fS->master.update(*S);
     c->drawRect(SkRect::MakeLTRB(0, bot, W, area().bottom()), fillP(pageC(0xff101214)));
     c->drawRect(SkRect::MakeLTRB(0, bot, W, bot + 1), fillP(withAlpha(white, 0.16f)));
-    fS->master.paintSimple(c, SkRect::MakeLTRB(pl, bot + 1, pr, bounds().height()), dirty, x0, ppb, masterGainOf(*S));
+    fS->master.paintSimple(c, SkRect::MakeLTRB(pl, bot + 1, pr, std::max(bot + 2, g.low)), dirty, x0, ppb, masterGainOf(*S));
     const float nx = right ? pr : 0;
     SkFont f = x.text.inter(700, 9);
-    utf8::draw(c, "MASTER", nx + 9, bot + 14, f, fillP(withAlpha(white, 0.75f)));
-    SkFont g = x.text.inter(500, 8.5f);
-    utf8::draw(c, "Loudness", nx + 9, bot + 26, g, fillP(withAlpha(white, 0.45f)));
+    utf8::draw(c, "MASTER", nx + 9, bot + 14, f, fillP(withAlpha(white, 0.75f * text)));
+    SkFont sm = x.text.inter(500, 8.5f);
+    utf8::draw(c, "Loudness", nx + 9, bot + 26, sm, fillP(withAlpha(white, 0.45f * text)));
   }
+  if (fPic && g.k < 1) drawKept(c, g);
+}
+
+// what this frame has drawn under the overview so far: the arrangement
+void SongOverview::keep(SkCanvas* c) {
+  fGrab = false;
+  fGrabbed = true;
+  SkSurface* from = c->getSurface();
+  const SkMatrix m = c->getLocalToDeviceAs3x3();
+  SkIRect px;
+  SkMatrix back;
+  if (!from || !m.invert(&back) || !px.intersect(m.mapRect(area()).roundOut(), SkIRect::MakeWH(from->width(), from->height()))) return;
+  fPic = from->makeImageSnapshot(px);
+  fPicAt = back.mapRect(SkRect::Make(px));
+}
+
+// the kept picture in its pieces: every row to its row, the headers to the names, the rulers to the ruler, the Master to the loudness
+void SongOverview::drawKept(SkCanvas* c, const Geo& g) {
+  const ArrView& v = fS->view();
+  const SkRect me = winRect(), tl = fS->timeline()->winRect();
+  const float ax = tl.left() - me.left(), ay = tl.top() - me.top(), aw = tl.width(), W = bounds().width(), H = area().bottom();
+  const bool right = fS->headersRight();
+  const float kx = float(fPic->width() / fPicAt.width()), ky = float(fPic->height() / fPicAt.height());
+  SkPaint p;
+  const float words = std::clamp(1 - g.k / 0.6f, 0.f, 1.f);  // the headers go first: names do not stand over names
+  const bool still = g.k <= 0 && g.q == 1;
+  auto piece = [&](SkRect from, SkRect to, float a) {
+    p.setAlphaf(a);
+    const SkRect all = from;
+    if (from.isEmpty() || to.isEmpty() || !from.intersect(fPicAt)) return;
+    const float sx = to.width() / all.width(), sy = to.height() / all.height();
+    to = SkRect::MakeLTRB(to.left() + (from.left() - all.left()) * sx, to.top() + (from.top() - all.top()) * sy, to.right() - (all.right() - from.right()) * sx,
+                          to.bottom() - (all.bottom() - from.bottom()) * sy);
+    const SkRect src = SkRect::MakeLTRB((from.left() - fPicAt.left()) * kx, (from.top() - fPicAt.top()) * ky, (from.right() - fPicAt.left()) * kx, (from.bottom() - fPicAt.top()) * ky);
+    c->drawImageRect(fPic, src, to, SkSamplingOptions(still ? SkFilterMode::kNearest : SkFilterMode::kLinear), &p, SkCanvas::kStrict_SrcRectConstraint);
+  };
+  // the timeline shrinks across, the headers stay as wide as they are and the names' column closes over them
+  const float bx = g.x0 + float(v.x0 * g.ppb), sx = float(g.ppb / v.ppb), hw = right ? W - ax - aw : ax;
+  auto band = [&](float y0, float y1, float t0, float t1) {
+    if (y1 <= y0 || t1 <= t0) return;
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(g.pl, t0, g.pr, t1));
+    piece(SkRect::MakeLTRB(ax, y0, ax + aw, y1), SkRect::MakeLTRB(bx, t0, bx + aw * sx, t1), 1 - g.k);
+    c->restore();
+    if (words <= 0) return;
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(right ? g.pr : 0, t0, right ? W : g.pl, t1));
+    piece(SkRect::MakeXYWH(right ? ax + aw : 0, y0, hw, y1 - y0), SkRect::MakeXYWH(right ? g.pr : 0, t0, hw, t1 - t0), words);
+    c->restore();
+  };
+  if (still) { p.setAlphaf(1); c->drawImageRect(fPic, fPicAt, SkSamplingOptions(SkFilterMode::kNearest), &p); return; }
+  band(0, ay, 0, g.top);
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(0, g.top, W, H));
+  auto A = [&](float y) { return fAt.y() + g.qy * (y - fAt.y()); };
+  float under = g.top;
+  if (!fRows.empty() && v.y0 < fS->rowTop(fRows[0].track)) {  // the tools over the first track stay as big as they are while the room for them closes
+    float y, h;
+    rowAt(g, 0, y, h);
+    const float room = fS->rowTop(fRows[0].track) - v.y0;
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(0, g.top, W, std::min(y, g.top + room)));
+    piece(SkRect::MakeLTRB(0, ay, W, ay + room), SkRect::MakeXYWH(0, g.top, W, room), words);
+    c->restore();
+  }
+  for (size_t i = 0; i < fRows.size(); ++i) {
+    float y, h;
+    rowAt(g, (int)i, y, h);
+    under = std::max(under, y + h);
+    const float a = ay + fS->rowTop(fRows[i].track) - v.y0, ah = fS->rowHeight(fRows[i].track);
+    if (y > H || y + h < g.top || a > H || a + ah < ay) continue;
+    band(a, a + ah, y, y + h);
+  }
+  // under the tracks: the add rows and the Master, then the empty page
+  const float m0 = ay + fS->masterTop() - v.y0, m1 = m0 + v.masterH - ArrangeScreen::kAddH;
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(0, under, W, std::max(under, g.bot)));
+  band(m0 - ArrangeScreen::kAddH, m0, g.bot - ArrangeScreen::kAddH * g.qy, g.bot);
+  c->restore();
+  if (m0 < H) {
+    band(m0, m1, g.bot, std::max(g.bot, g.low));
+    if (m1 < H) band(m1, H, std::max(g.bot, g.low), std::max({g.bot, g.low, A(H)}));
+  }
+  c->restore();
 }
 
 void SongOverview::paintOverlay(SkCanvas* c, const Ctx& x) {
-  if (!fOn || alpha < 1 || !fS->song()) return;
-  const float px = LinePos::snap(this, xOf(fS->beatNow()));
-  if (px < plotL() - 1 || px > plotR() + 1) return;
-  drawPlayheadLine(c, this, fS, x.th, px, 16, bounds().height());
+  if (!fS->song()) return;
+  const Geo g = geo();
+  const float px = LinePos::snap(this, g.x0 + float(fS->beatNow() * g.ppb));
+  if (px < g.pl - 1 || px > g.pr + 1) return;
+  drawPlayheadLine(c, this, fS, x.th, px, g.top - kTop + 16, bounds().height());
 }
 
 void SongOverview::playheadTo(double beat) {
@@ -710,12 +908,6 @@ void ArrangeScreen::toggleSongOverview() {
   if (!fSongOv->toggle() && fSong) hNotify(fSong->liveOn ? "The song overview shows the arrangement. Leave the Live page first" : "Close the editor in the clip first", 0);
 }
 
-SkRect ArrangeScreen::overviewRoom() const {
-  SkRect r = fLeftV->winRect();
-  r.join(fRightV->winRect());
-  return r;
-}
-
 void ArrangeScreen::overviewOpened() { endNameEdit(); wake(); }
 
 void ArrangeScreen::playheadShown() {
@@ -723,6 +915,11 @@ void ArrangeScreen::playheadShown() {
   fRuler->playheadTo(fBeat);
   fTimeline->overlayMoved();
   fRuler->overlayMoved();
+}
+
+void ArrangeScreen::overviewBack(const ArrView& v) {
+  fV = v;
+  updateRows();
 }
 
 void ArrangeScreen::overviewTo(double ppb, float rowPts, double beat, int track, float in, SkPoint win) {

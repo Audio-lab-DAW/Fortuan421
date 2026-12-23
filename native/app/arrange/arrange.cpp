@@ -757,6 +757,7 @@ void ArrangeScreen::updateChordRow() {
 
 void ArrangeScreen::scrollBy(double beats, float dy) {
   if (fSongOv->isOpen()) { fSongOv->panBy(float(beats * fV.ppb), dy); return; }
+  fSongOv->land();
   if (beats != 0 && playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (dy != 0) endNameEdit();
   fV.x0 += beats;
@@ -794,22 +795,21 @@ bool ArrangeScreen::zooming() const { return fTimeline->wheelZooms() || fOvervie
 void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   if (!(f > 0)) return;
   if (fSongOv->isOpen()) { fSongOv->zoomAround(f, beat); return; }
+  fSongOv->land();
   if (playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (editingAudio()) f = fAudioBar->zoom(f);
   const double p0 = fV.ppb;
   const bool over = canOverview();  // zooming out ends where the song overview begins
   double p = std::clamp(p0 * f, std::min(over ? fSongOv->farEnd() : kPpbMin, p0), std::max(kPpbMax, p0));
-  if (over && f < 1 && p > p0 * f) {
-    fSongOv->pushed(std::log(p0 * f / p));
-    if (fSongOv->isOpen()) return;
-  }
+  const double past = over && f < 1 && p > p0 * f ? p0 * f / p : 1;  // the rest of this zoom goes into the overview
   if (picOn() && picFp > 0) {  // task WLP5c: the page's picZoomF: 0.45x..8x of the fit while the note editor is in the clip
     const double lo = picFp * 0.45, hi = picFp * 8;
     if (f < 1 && p < lo) p = std::min(p0, lo);
     if (f > 1 && p > hi) p = std::max(p0, hi);
   }
   const double r = p / p0;
-  if (std::fabs(std::log(r)) < 1e-9) return;
+  const float inX = float((beat - fV.x0) * p0), inY = y - fV.y0;
+  if (std::fabs(std::log(r)) < 1e-9) { if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed); return; }
   const float w = timelineWidth(), h = std::max(1.f, fTimeline->frame().height());
   const double fx = std::clamp((beat - fV.x0) * p0 / w, 0.0, 1.0);
   const float fy = std::clamp((y - fV.y0) / h, 0.f, 1.f);
@@ -824,6 +824,7 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
     growRows(r, y, fy * h);
   }
   viewChanged();
+  if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed);
 }
 
 void ArrangeScreen::tallFrom(double ppb) {
@@ -1163,7 +1164,7 @@ bool ArrangeScreen::tick(double now) {
     // follow (the web app's five ways). "page" is one full redraw per page; the others scroll every frame while playing
     float x = float((b - fV.x0) * fV.ppb), w = timelineWidth();
     if (pl && !fWasPlaying) { fStayX = std::clamp(x, w * 0.1f, w * 0.9f); fFollowHeld = false; }
-    const bool waiting = fFollowHeld || fSongOv->isOpen() || fOverview->holding() || fTimeline->holding() || (now - fUserScrollT < 3.0) || fPhHeld;
+    const bool waiting = fFollowHeld || !fSongOv->hidden() || fOverview->holding() || fTimeline->holding() || (now - fUserScrollT < 3.0) || fPhHeld;
     if (pl && follow && !only && !fSong->liveOn && !waiting && w > 0) {
       double want = fV.x0;
       if (followMode == "center") want = b - w * 0.5 / fV.ppb;
