@@ -2,7 +2,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <windows.h>
+#include <windows.h>   // (it makes "small" a macro)
 #include "plug_snap.h"
 #include <algorithm>
 
@@ -19,10 +19,10 @@ bool plugSnapView(void* view, int, int, const std::string& file, std::string& er
     bi.bmiHeader.biSize = sizeof(bi.bmiHeader); bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = -H;
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
     void* bits = nullptr;
-    HBITMAP small = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    HBITMAP shrunk = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
     bool ok = false;
-    if (a && b && full && small && bits) {
-        HGDIOBJ oa = SelectObject(a, full), ob = SelectObject(b, small);
+    if (a && b && full && shrunk && bits) {
+        HGDIOBJ oa = SelectObject(a, full), ob = SelectObject(b, shrunk);
         if (PrintWindow(h, a, PW_CLIENTONLY | 2 /* PW_RENDERFULLCONTENT */)) {
             SetStretchBltMode(b, HALFTONE);
             SetBrushOrgEx(b, 0, 0, nullptr);
@@ -37,7 +37,7 @@ bool plugSnapView(void* view, int, int, const std::string& file, std::string& er
         }
         SelectObject(a, oa); SelectObject(b, ob);
     }
-    if (small) DeleteObject(small);
+    if (shrunk) DeleteObject(shrunk);
     if (full) DeleteObject(full);
     if (a) DeleteDC(a);
     if (b) DeleteDC(b);
