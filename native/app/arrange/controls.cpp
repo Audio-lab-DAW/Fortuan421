@@ -90,7 +90,7 @@ std::string ArrangeScreen::orderKey(const View* v) const {
 }
 
 std::vector<ArrangeScreen::Bar> ArrangeScreen::bars() const {
-  return {{fTopBar, "ui.order.top", "Top bar"}, {fModeTools, "ui.order.ruler", "Under the time ruler"}, {fHeadTools, "ui.order.tracks", "Over the tracks"}, {fTools, "ui.order.tools", "Over the arrangement"},
+  return {{fTopBar, "ui.order.top", "Top bar"}, {fModeTools, "ui.order.ruler", "Over the time ruler"}, {fHeadTools, "ui.order.tracks", "Over the tracks"}, {fTools, "ui.order.tools", "Over the arrangement"},
           {fTransport, "ui.order.transport", "Transport bar"}};
 }
 

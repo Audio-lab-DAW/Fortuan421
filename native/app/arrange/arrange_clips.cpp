@@ -18,10 +18,8 @@ void ArrangeScreen::layoutMode() {
   fClipsV->setHidden(!grid);
   fLive->setHidden(fMode != Mode::Live);
   fLiveSpacer->setHidden(fMode != Mode::Live);
-  fModeTools->scrollOff.fY = fMode == Mode::Arrangement ? -fV.y0 : 0;
+  modesScroll();
   fModeTools->invalidate();
-  placeModes();
-  updateRows();  // band()
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
   fDockBtn->setOn(fDockOpen);
   fLatBtn->setOn(latencyActive());
