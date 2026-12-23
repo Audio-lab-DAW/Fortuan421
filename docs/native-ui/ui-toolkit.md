@@ -96,3 +96,30 @@ Settings (frame/settings_look.*): every page has a colour (`tabColor`) and pictu
 the page title (`addPageHead`) and section marks (`addSectionHead`). A page fades in when it is chosen. A part of the app
 can draw its own things under the rows of a tab with `settingsExtra()[tabId]` (Settings > Chord sets: midiwin/chord_sets_page.cpp).
 A new tab needs its lines in `iconOf`, `tabColor` and `tabAbout`.
+
+## Settings pages in pictures (task SVT, 23 Dec 2026)
+
+Ilja liked the Mixer page of Settings and asked for every other tab in the same look, and for a Layout picture that says
+what can be moved.
+
+- Every tab but Mixer and Plug-ins is drawn from the schema by `addVisualPage` (frame/settings_visual.cpp). A `Header`
+  row starts a card. In a card the switches come first as one row of tiles, then the rest in schema order: a choice of
+  2 to 8 fixed options is a row of tiles, an action is a tool tile, anything else (sliders, numbers, text, long or live
+  lists, live rows) stays a plain row inside the card. Search results stay plain rows.
+- The pictures are one table in frame/settings_pics.cpp, keyed by the setting's id (`general.splash`), by an option
+  (`look.density=roomy`) or by an action's id. **A new setting gets one line there** (short name + a few strokes with
+  the `P` helper); without a line a switch or action falls back to a plain row, and a choice falls back as soon as one
+  option has no picture. Keep the tile name short (about 16 letters); the full label is the tooltip and what tests find
+  (`describe()` gives the label, for an option "label: option").
+- The theme is one drop-down (`ThemeDrop`, Ilja 23 Dec: tiles for 17 themes took too much room): the closed menu shows
+  the theme in use as a picture of itself, the list has a picture beside every name, and the app wears a theme while
+  the pointer or the arrow keys are on its row; leaving without a click brings the old theme back.
+- A right-click on a tile offers "Put back to the default"; the dot in the corner says the value is not the default.
+- Layout (frame/settings_layout.cpp): the picture of the window has a handle in each block's own colour (drag), an up
+  and a down arrow per block, a lock on the top bar (it stays), a two-way handle on the track headers and an eye on the
+  Map. Blocks glide to their place; `Tween::instant` ends that. The line under it explains the signs, the presets are
+  small pictures in the same colours.
+- Cost: tiles draw only when their value or the pointer changes; nothing on these pages has a clock except the glide
+  of the Layout picture while a block moves. `fortuan_native_settings_test` checks that every page comes to rest.
+- Test: `fortuan_native_settings_test --pages 1 --out DIR` runs only the page checks and writes `page-<tab>-N.png`
+  at 2x: every schema row must have a place on its page, nothing may be wider than the page.

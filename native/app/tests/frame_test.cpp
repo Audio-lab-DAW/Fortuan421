@@ -244,18 +244,16 @@ void testSettings(const std::string& out) {
     r.shot("settings-general");
     View* tg = r.findAny("Show tooltips with short explanations when hovering");
     check(tg != nullptr, "Settings: General rows are drawn from the schema");
-    // click the toggle of that row: it is the Toggle in the row
-    View* row = tg;
-    // find by position: the toggle sits at the right end of the row
-    SkRect rr = row->winRect();
-    r.app->pointer({PointerEvent::Move, rr.right() - 30, rr.centerY()});
-    r.app->pointer({PointerEvent::Down, rr.right() - 30, rr.centerY(), 0, 1, 0});
-    r.app->pointer({PointerEvent::Up, rr.right() - 30, rr.centerY(), 0, 1, 0});
-    r.frame();
+    // the switch is a picture tile: a click turns it, a right-click offers the way back
+    if (tg) r.click(tg);
     check(!r.fr().prefs.flag("general.tooltips"), "Settings: clicking a switch writes the setting");
-    check(r.findAny("↺") != nullptr, "Settings: a changed row shows ↺");
-    r.click(r.findAny("↺"));
-    check(r.fr().prefs.flag("general.tooltips"), "Settings: ↺ puts it back to the default");
+    if (tg) r.click(tg, 1, 1);
+    for (int i = 0; i < 20; ++i) r.frame();
+    View* back = r.findAny("Put back to the default");
+    check(back != nullptr, "Settings: a right-click on a changed switch offers its default");
+    if (back) r.click(back);
+    for (int i = 0; i < 20; ++i) r.frame();
+    check(r.fr().prefs.flag("general.tooltips"), "Settings: that puts it back to the default");
     r.click(r.findAny("Look"));
     r.shot("settings-look");
     check(r.findAny("Interface size") != nullptr && r.findAny("Theme") != nullptr, "Settings: tabs switch the page");

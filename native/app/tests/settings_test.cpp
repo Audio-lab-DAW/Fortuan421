@@ -957,7 +957,9 @@ void testLayout(const std::string& out, const std::string& song) {
     drag({m.centerX(), m.bottom() - 20}, {m.centerX(), m.top() + 6});
     check(r.fr().prefs.text("layout.order") == "map,arr,fx,tr" && top(map) < top(body) && map->winRect().bottom() <= top(body), "Layout: the Map dragged above the tracks");
     m = mini->winRect();
-    drag({m.left() + 20, m.top() + 70}, {m.right() - 20, m.top() + 70});
+    // the track headers' handle is the left part of the tracks block, wherever that block now sits
+    for (float y = m.top() + 40; y < m.bottom() - 10 && !A->headersRight(); y += 14) drag({m.left() + 70, y}, {m.right() - 70, y});
+    check(r.fr().prefs.text("layout.order") == "map,arr,fx,tr", "Layout: dragging sideways moves no block");
     check(A->headersRight() && heads->winRect().left() >= body->winRect().right(), "Layout: the track headers dragged to the right");
     r.shot("layout_settings");
     r.closeAll();
@@ -1451,12 +1453,172 @@ void testTools(const std::string& out) {
 }
 }  // namespace
 
+// task SVT: every Settings page in pictures. Each row of each tab still has its place on its page (a tile says the row's
+// whole label, a tiled choice "label: option"), nothing overlaps the page's width, and the pages are pictured at 2x
+void testPages(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "pages").string();
+  fs::remove_all(dir);
+  Rig r(dir, out);
+  r.W = 1100; r.H = 920;
+  const float k = 2;
+  r.fr().prefs.set("general.splash", Json(false));
+  r.app->newSong("");
+  r.settle(0.3);
+  auto big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(r.W * k), (int)(r.H * k), SkColorSpace::MakeSRGB()));
+  int missing = 0, wide = 0, tiles = 0, moving = 0;
+  double slowest = 0;
+  for (auto& t : settingsSchema()) {
+    View* set = openSettings(r.win(), r.fr().prefs, nullptr, t.id);
+    r.settle(0.4);
+    {  // an open page costs nothing while nothing moves: no frame is asked for, also with the pointer on it
+      r.settle(1.0);
+      r.app->pointer({PointerEvent::Move, r.W * 0.6f, r.H * 0.4f});
+      r.settle(1.0);
+      bool live = false;  // rows that say what is going on now are read twice a second (liveRows): that is their wake, not a moving picture
+      for (auto& row : t.rows) live |= settingLive().count(row.id) > 0;
+      if (!live && (r.app->needsFrame(r.now) || r.app->needsFrame(r.now + 5))) { ++moving; std::printf("     never comes to rest: %s\n", t.id.c_str()); }
+      r.win().root()->invalidate();
+      const auto t0 = std::chrono::steady_clock::now();
+      r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now);
+      const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+      slowest = std::max(slowest, ms);
+      std::printf("     %s: %.1f ms for the whole window drawn anew (on the processor alone)\n", t.id.c_str(), ms);
+    }
+    std::vector<std::string> said;
+    View* page = nullptr;
+    std::function<void(View*)> walk = [&](View* v) {
+      if (v->hidden()) return;
+      const std::string d = v->describe();
+      if (!d.empty()) said.push_back(d);
+      if (d == "Settings page in pictures") page = v;
+      for (auto& c : v->children()) walk(c.get());
+    };
+    walk(set);
+    if (t.id != "mixer" && t.id != "plugins")
+      for (auto& row : t.rows) {
+        if (row.kind == SettingRow::Header || row.id == "layout.order" || row.id == "layout.headersRight") continue;
+        bool has = false;
+        for (auto& d : said) has |= d == row.label || d.rfind(row.label + ": ", 0) == 0 || (row.id == "look.theme" && d.rfind("Theme: ", 0) == 0);
+        if (!has) { ++missing; std::printf("     no place on its page: %s\n", row.id.c_str()); }
+      }
+    if (page) {
+      const SkRect pr = page->winRect();
+      std::function<void(View*)> fit = [&](View* v) {
+        if (v->hidden()) return;
+        const SkRect w = v->winRect();
+        if (w.right() > pr.right() + 0.5f || w.left() < pr.left() - 0.5f) { ++wide; std::printf("     wider than its page: %s\n", v->describe().c_str()); }
+        tiles += v->canFocus();
+        for (auto& c : v->children()) fit(c.get());
+      };
+      fit(page);
+    }
+    std::vector<uint32_t> last;
+    for (int n = 0; n < 9; ++n) {
+      r.settle(0.3);
+      r.app->draw(big->getCanvas(), (int)(r.W * k), (int)(r.H * k), k, r.now, true);
+      SkPixmap pm;
+      big->peekPixels(&pm);
+      std::vector<uint32_t> now((const uint32_t*)pm.addr(), (const uint32_t*)pm.addr() + pm.width() * pm.height());
+      if (now == last) break;
+      SkFILEWStream f((out + "/page-" + t.id + "-" + std::to_string(n + 1) + ".png").c_str());
+      SkPngEncoder::Encode(&f, pm, {});
+      last = std::move(now);
+      ScrollEvent e; e.x = r.W * 0.6f; e.y = r.H * 0.5f; e.dy = -640; e.precise = true;
+      r.app->scroll(e);
+    }
+    r.closeAll();
+  }
+  check(missing == 0, "Pages in pictures: every row of every tab has its place on its page");
+  check(wide == 0 && tiles > 150, "Pages in pictures: nothing is wider than its page (" + std::to_string(tiles) + " controls)");
+  check(moving == 0, "Pages in pictures: every page comes to rest, no frame is asked for while nothing moves");
+  // a switch tile: a click turns it, a right-click offers the way back
+  openSettings(r.win(), r.fr().prefs, nullptr, "general");
+  r.settle(0.4);
+  View* tile = r.findAny("Start in full screen");
+  check(tile && tile->winRect().width() < 120, "Pages in pictures: a switch is a tile");
+  if (tile) {
+    r.click(tile);
+    r.settle(0.1);
+    check(!r.fr().prefs.flag("general.fullScreen"), "A click on the tile turns the switch");
+    r.click(tile, 1);
+    r.settle(0.3);
+    View* back = r.findAny("Put back to the default");
+    check(back != nullptr, "A right-click offers the default");
+    if (back) r.click(back);
+    r.settle(0.3);
+    check(r.fr().prefs.flag("general.fullScreen"), "And it is back");
+  }
+  // the theme is one drop-down: the app wears a theme while the pointer is on its row, a click keeps it
+  {
+    openSettings(r.win(), r.fr().prefs, nullptr, "look");
+    r.settle(0.4);
+    const std::string was = r.fr().prefs.text("look.theme");
+    std::string wasName;  // the drop-down says "Theme: <name>"
+    {
+      std::function<void(View*)> walk = [&](View* v) {
+        if (v->describe().rfind("Theme: ", 0) == 0) wasName = v->describe();
+        for (auto& c : v->children()) walk(c.get());
+      };
+      for (View* l : r.win().layers()) walk(l);
+    }
+    View* drop = wasName.empty() ? nullptr : r.findAny(wasName);
+    check(drop != nullptr && drop->winRect().height() <= 44, "The theme is one drop-down, not a field of tiles");
+    if (drop) {
+      r.click(drop);
+      r.settle(0.3);
+      View* row = r.findAny("Chalkboard");
+      View* other = r.findAny("Orbit night");
+      check(row != nullptr && other != nullptr, "The open list names the themes");
+      if (row && other) {
+        const SkRect a = row->winRect(), b = other->winRect();
+        r.app->pointer({PointerEvent::Move, a.centerX(), a.centerY()});
+        r.settle(0.2);
+        const std::string on = r.fr().prefs.text("look.theme");
+        r.app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
+        r.settle(0.2);
+        check(on == "chalk" && r.fr().prefs.text("look.theme") == "orbit", "The app wears the theme under the pointer");
+        {  // the open list, for the eye
+          r.app->draw(big->getCanvas(), (int)(r.W * k), (int)(r.H * k), k, r.now, true);
+          SkPixmap pm;
+          big->peekPixels(&pm);
+          SkFILEWStream f((out + "/theme-list.png").c_str());
+          SkPngEncoder::Encode(&f, pm, {});
+        }
+        { KeyEvent e; e.key = Key::Escape; r.app->key(e); }
+        r.settle(0.3);
+        check(r.fr().prefs.text("look.theme") == was, "Closing the list without a choice brings the old theme back");
+        r.click(r.findAny(wasName));
+        r.settle(0.3);
+        if (View* pick = r.findAny("Chalkboard")) r.click(pick);
+        r.settle(0.3);
+        check(r.fr().prefs.text("look.theme") == "chalk" && r.findAny("Theme: Chalkboard") != nullptr, "A click keeps the theme");
+        r.fr().prefs.set("look.theme", Json(was));
+        r.settle(0.3);
+      }
+    }
+    r.closeAll();
+  }
+  r.closeAll();
+  // a choice in tiles
+  openSettings(r.win(), r.fr().prefs, nullptr, "look");
+  r.settle(0.4);
+  View* roomy = r.findAny("Density: Roomy");
+  check(roomy != nullptr, "A short choice is a row of tiles");
+  if (roomy) { r.click(roomy); r.settle(0.1); check(r.fr().prefs.text("look.density") == "roomy", "A click on one chooses it"); r.fr().prefs.reset("look.density"); }
+  r.closeAll();
+}
+
 int main(int argc, char** argv) {
   std::string out = "settings-out", song;
-  for (int i = 1; i + 1 < argc; i += 2) (std::string(argv[i]) == "--song" ? song : out) = argv[i + 1];
+  bool pagesOnly = false;
+  for (int i = 1; i + 1 < argc; i += 2) {
+    if (std::string(argv[i]) == "--pages") pagesOnly = true;  // only the Settings pages, pictured (--pages 1)
+    else (std::string(argv[i]) == "--song" ? song : out) = argv[i + 1];
+  }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out);
   out = fs::absolute(out).string();
+  if (pagesOnly) { testPages(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
   testSchema(out);
   testWired();
   testLayout(out, song);
@@ -1468,6 +1630,7 @@ int main(int argc, char** argv) {
   testNotesAndKeys();
   testWindows(out);
   testTools(out);
+  testPages(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }
