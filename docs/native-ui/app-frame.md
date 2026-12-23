@@ -30,7 +30,7 @@ wakes from the window's frame clock (settings are saved 0.5 s after the last cha
   process is gone, copies the new files beside the old ones, renames them into place, and opens the app. Any failure puts the old files back and
   opens the old app. The next start tells the result once. On Windows only the package's own entries are replaced.
 - **The window** (Ilja, 11 Dec 2026): boxes Installed, Newest and, apart, Last checked (`updates.checked`); short points of what is new; the size of the app
-  (measured once on a worker when the window opens) and of the download in small print; the logo is `ui::drawLogo` (arrange/frame_bars.cpp), the one the whole app uses.
+  (measured once on a worker when the window opens) and of the download in small print; the logo is `ui::drawFortuanLogo` (arrange/fortuan_logo.h), the one the whole app uses.
 - **Going back:** Help > Check for Updates > Revert to older version lists the builds before this one with their changes. Each goes through the same
   download, checks and swap. The version left behind is not offered by itself again (`updates.skip`; versions from before this list only wait a day), by hand it is.
   When a new build is published, `tools/native-app/keep_older.py` moves the replaced one into the single pre-release "Older versions" (tag

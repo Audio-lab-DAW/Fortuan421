@@ -8,6 +8,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "arrange/fortuan_logo.h"
 #include "core/ui/materials.h"
 #include "frame/store.h"
 #include "include/core/SkCanvas.h"
@@ -391,15 +392,9 @@ std::string checkedText(double t) {
 
 class LogoView : public View {
  public:
-  LogoView() { width(40).height(40); shrink(0); }
+  LogoView() { width(52).height(52); shrink(0); }
   bool hitSelf(SkPoint) const override { return false; }
-  void paint(SkCanvas* c, const Ctx&) override {
-    c->save();
-    c->translate(20, 20);
-    c->scale(1.45f, 1.45f);
-    // the shared drawing of the new logo comes here (its thread is making it)
-    c->restore();
-  }
+  void paint(SkCanvas* c, const Ctx& x) override { drawFortuanLogo(c, bounds(), logoLook(x.th.panel2, true)); }
 };
 
 // a sunk-in box with a name and a value; its walls catch the light of the lit button near it
