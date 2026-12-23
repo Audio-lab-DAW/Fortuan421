@@ -70,51 +70,74 @@ class VisualPage : public View {
       addLayoutPreview(fCard, p);
       fCard = nullptr;
     }
+    // card by card: its switches first, side by side, then the rest in the schema's order
+    std::vector<const SettingRow*> sect;
+    auto flush = [&] {
+      for (const SettingRow* r : sect)
+        if (r->kind == SettingRow::Toggle && hasSettingPic(r->id)) {
+          if (!fCard) newCard("");
+          head();
+          dress(addSwitch(tiles(), fB, r->id, "", settingPicName(r->id), tipOf(*r, ""), 90), r->id, r->label);
+        }
+      fTiles = nullptr;
+      for (const SettingRow* r : sect) {
+        if (r->kind == SettingRow::Toggle && hasSettingPic(r->id)) continue;
+        if (!fCard) newCard("");
+        place(*r, addRow);
+      }
+      sect.clear();
+    };
     for (auto& r : t.rows) {
       if (t.id == "layout" && (r.id == "layout.order" || r.id == "layout.headersRight")) continue;  // the picture and the presets are these two
-      if (r.kind == SettingRow::Header) { newCard(r.label); continue; }
-      if (!fCard) newCard("");
-      if (r.id == "look.theme") { themes(r); continue; }
-      if (r.kind == SettingRow::Toggle && hasSettingPic(r.id)) {
-        head();
-        LookTile* q = addSwitch(tiles(), fB, r.id, "", settingPicName(r.id), tipOf(r, ""), 90);
-        dress(q, r.id, r.label);
-      } else if (toolTile(r)) {
-        head();
-        LookTile* q = tiles()->add<LookTile>("", settingPicName(r.id), 90);
-        q->click = [this, id = r.id] { if (fRun) fRun(id); };
-        q->tip = tipOf(r, "");
-        dress(q, r.id, r.label);
-      } else if (tiled(r)) {
-        const auto opts = optionsOf(r);
-        auto now = [&p, id = r.id, opts] {
-          const std::string v = p.text(id);
-          for (auto& o : opts) if (o.first == v) return settingPicName(id + "=" + o.first);
-          return std::string();
-        };
-        if (!fHead && (fTitle.empty() || fTitle == r.label)) { fTitle = r.label; head(now); }  // the card is this choice
-        else { head(); lookHead(fCard, r.label, now); }
-        fTiles = nullptr;
-        const float w = opts.size() <= 6 ? 90 : opts.size() == 7 ? 76 : 66;
-        for (auto& o : opts) {
-          const std::string key = r.id + "=" + o.first;
-          LookTile* q = addChoice(tiles(), fB, r.id, o.first, "", settingPicName(key), tipOf(r, o.second), w);
-          dress(q, key, r.label + ": " + o.second);
-        }
-        fTiles = nullptr;
-      } else {
-        head();
-        fTiles = nullptr;
-        addRow(fCard, r);
-      }
+      if (r.kind == SettingRow::Header) { flush(); newCard(r.label); continue; }
+      sect.push_back(&r);
     }
+    flush();
+    if (fCard && fCard->children().empty()) fCard->setHidden(true);
     fObs = p.observe([this](const std::string&) { invalidate(); });
   }
   ~VisualPage() override { fP.unobserve(fObs); }
   std::string describe() const override { return "Settings page in pictures"; }
 
  private:
+  void place(const SettingRow& r, const std::function<void(View*, const SettingRow&)>& addRow) {
+    Prefs& p = fP;
+    if (r.id == "look.theme") { themes(r); return; }
+    if (toolTile(r)) {
+      head();
+      LookTile* q = tiles()->add<LookTile>("", settingPicName(r.id), 90);
+      q->click = [this, id = r.id] { if (fRun) fRun(id); };
+      q->tip = tipOf(r, "");
+      dress(q, r.id, r.label);
+    } else if (tiled(r)) {
+      const auto opts = optionsOf(r);
+      auto now = [&p, id = r.id, opts] {
+        const std::string v = p.text(id);
+        for (auto& o : opts) if (o.first == v) { const std::string n = settingPicName(id + "=" + o.first); return n.empty() ? o.second : n; }
+        return std::string();
+      };
+      if (!fHead && (fTitle.empty() || fTitle == r.label)) { fTitle = r.label; head(now); }  // the card is this choice
+      else { head(); lookHead(fCard, r.label, now); }
+      fTiles = nullptr;
+      const float w = opts.size() <= 6 ? 90 : opts.size() == 7 ? 76 : 66;
+      bool names = false;  // a row of numbers needs no names under them
+      for (auto& o : opts) names |= !settingPicName(r.id + "=" + o.first).empty();
+      for (auto& o : opts) {
+        const std::string key = r.id + "=" + o.first, name = settingPicName(key);
+        LookTile* q = addChoice(tiles(), fB, r.id, o.first, "", name, tipOf(r, o.second), w);
+        dress(q, key, r.label + ": " + o.second);
+        if (name.empty()) q->named = false;
+        if (!names) q->height(42);
+      }
+      fTiles = nullptr;
+    } else {
+      head();
+      fTiles = nullptr;
+      addRow(fCard, r);
+    }
+  }
   void newCard(const std::string& title) {
+    if (fCard && fCard->children().empty()) fCard->setHidden(true);  // a header with nothing under it
     fCard = add<Card>();
     fCard->padding(9, 10).gap(7);
     fTitle = title;
@@ -149,8 +172,11 @@ class VisualPage : public View {
     if (!fHead && fTitle.empty()) { fTitle = r.label; head(now); }
     else { head(); lookHead(fCard, r.label, now); }
     fTiles = nullptr;
+    std::map<std::string, int> named;  // Blueprint and Patent drawing come light and dark under one name
+    for (auto& id : Theme::ids()) ++named[themeOf(id).name];
     for (auto& id : Theme::ids()) {
-      LookTile* q = addChoice(tiles(), fB, r.id, id, "", themeOf(id).name, themeOf(id).name, 76);
+      const std::string name = themeOf(id).name + (named[themeOf(id).name] > 1 ? (themeOf(id).light ? " light" : " dark") : "");
+      LookTile* q = addChoice(tiles(), fB, r.id, id, "", name, name, 76);
       q->height(58);
       q->said = "Theme: " + themeOf(id).name;
       q->draw = [id](SkCanvas* c, const Ctx&, const SkRect& rr, bool) { drawThemePic(c, themeOf(id), rr); };

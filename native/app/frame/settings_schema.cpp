@@ -291,6 +291,7 @@ std::vector<SettingTab> build() {
     T("export.truePeak", "Safety limiter on the export", true, "True peak: catches peaks above the ceiling"),
     C("export.ceiling", "True-peak ceiling", "-1", {"-1|-1.0 dBTP", "-1.5|-1.5 dBTP", "-2|-2.0 dBTP", "-0.5|-0.5 dBTP"}),
     C("export.dither", "Dither", "tpdf", {"tpdf|TPDF (recommended)", "shaped|TPDF + noise shaping", "off|Off"}, "When the bit depth goes down"),
+    H("The same file every time"),
     T("export.seedOn", "Fixed seed", true, "Reverbs and dither use random numbers. On: the same song gives the same file every time. Off: they differ a little each time", "random same sound render bounce"),
     A("export.seed", "Seed", "", "New seed", "random reverb dither"),
     H("Extra files and name"),

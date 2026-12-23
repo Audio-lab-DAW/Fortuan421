@@ -57,6 +57,7 @@ void append(std::vector<SettingTab>& t, const std::string& tabId, std::vector<R>
   if (!x) return;
   // before the tab's first Action row (actions stay at the bottom)
   auto at = std::find_if(x->rows.begin(), x->rows.end(), [](const R& r) { return r.kind == R::Action; });
+  if (at != x->rows.begin() && (at - 1)->kind == R::Header) --at;  // with their header: the new rows are no part of that section
   x->rows.insert(at, rows.begin(), rows.end());
 }
 #if defined(__APPLE__)
