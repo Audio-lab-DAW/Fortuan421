@@ -997,7 +997,7 @@ void DevicePanel::buildGroup(View* page, const Section& s, bool title) {
     if (!ch) return;
     if (!picks) {
       picks = body->add<View>();
-      picks->row().wrap().gap(4).alignItems(3);
+      picks->row().gap(4).alignItems(3);
     }
     if (!ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
       auto* st = picks->add<ChoiceStrip>(shortChoiceName(ch->label), ch->opts, fD.color);
@@ -1019,6 +1019,7 @@ void DevicePanel::buildGroup(View* page, const Section& s, bool title) {
     size_t wide = 0;
     for (auto& cells : col) {
       size_t n = 0;
+      picks = nullptr;  // the choices of one row stand side by side, the next row's under them
       for (auto& cell : cells) { if (cell.choice) choice(cell); else ++n; }
       wide = std::max(wide, n);
     }

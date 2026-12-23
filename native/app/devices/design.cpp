@@ -22,6 +22,24 @@ const Line kLines[] = {
     {"delay", false, "Echo: time! + feedback / diff- | Tone: lowcut highcut | Output: mix! + duck-"},
     {"tdelay", false,
      "Echo: time! + feedback / diff- | Tape: drive wow / rate- tape- | Tone: lowcut highcut | Output: mix! + duck- / width-"},
+    // ---- rooms
+    {"reverb", false, "Space: decay! + predelay | Tone: lowcut damp | Output: mix! + duck-"},
+    {"hall", false,
+     "Type: c:mode / c:freeze | Space: decay! + size pdl / diff- | Tone: lowcut damp | Motion: mod shim / rate- | "
+     "Output: mix! + width / duck- out-"},
+    {"conv", false, "Space: c:type / c:ts | Time: decay! + size pdel | Tone: lowcut damp | Output: mix! + width / out-"},
+    // ---- filters
+    {"filter", false, "Filter: freq! + q"},
+    {"afilt", false,
+     "Filter: c:type / c:q | Cutoff: freq! + res / drive- vowel- | LFO: c:lshape / lamt lrate / c:lsync | "
+     "Follow the level: env erel | Output: mix!"},
+    {"filter2", false, "Model: c:model / c:mode / c:os | Cutoff: freq! + res / drive- vowel- | Output: mix! + out-"},
+    // ---- dirt
+    {"drive", false, "Drive: drive! + bias- | Tone: tone | Output: mix!"},
+    {"sat", false,
+     "Low: c:m1 / d1 l1 | Mid: c:m2 / d2 l2 | High: c:m3 / d3 l3 | Splits: x1 / x2 | Colour: bias / tone | Output: mix! + out-"},
+    {"crush", false, "Crush: bits! + rate / c:shape | Dirt: jit dith / drive- | Filters: aa post | Output: mix! + out-"},
+    {"clip", false, "Clip: gain! + ceil knee | Quality: c:os / c:ph / c:tp | Listen: c:match / c:delta | Output: mix! + out-"},
     // ---- the analog synths: one layout for all nine
     {"saw", true, "Wave: c:wave / det | Filter: cutoff! + res | Envelope: a d / s r | Output: gain!"},
     {"square", true, "Wave: c:wave / det | Filter: cutoff! + res | Envelope: a d / s r | Output: gain!"},
