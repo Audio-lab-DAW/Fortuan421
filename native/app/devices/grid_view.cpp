@@ -751,6 +751,7 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
 }
 
 bool GridView::tick(double t) {
+  if (fMove.on && window() && !window()->beat(t)) return true;
   if (!fMove.due(t, .8)) return fMove.on;
   if (!fMove.on) fStill.drop();
   View::invalidate();
