@@ -321,6 +321,7 @@ void Window::fitZoom() {
 
 void Window::invalidateFrom(const View* v, const SkRect& r) {
   bool hit = false;
+  keptStale(v, r);
   if (floating.main) for (const SkRect& f : floating.rects) hit |= SkRect::Intersects(f, r);
   if (hit) {
     const View* p = v;
@@ -401,6 +402,7 @@ bool Window::beat(double t) {
 
 void Window::invalidateAll() {
   fAllDirty = true;
+  fKept.all = true;
   fDirty.clear();
   fHost.requestFrame();
 }
@@ -431,12 +433,13 @@ void Window::forget(View* v) {
   fToasts.erase(std::remove(fToasts.begin(), fToasts.end(), v), fToasts.end());
   fNotes.erase(std::remove_if(fNotes.begin(), fNotes.end(), [v](auto& n) { return n.second == v; }), fNotes.end());
   if (fMat) fMat->forget(v);
+  if (fKept.v == v) fKept = {};
 }
 
 bool Window::needsFrame(double now) const {
   // pending wakes keep the clock running until they come due (the platform has no timers to give us; the cost is a
   // cheap frame that only copies the backing surface, see DrawStats::framesBlitOnly)
-  return fPresent || fAllDirty || !fDirty.empty() || fLayoutDirty || !fAnim.empty() || !fWakes.empty() || fTipDue >= 0;
+  return fPresent || fAllDirty || fGlassDue || !fDirty.empty() || fLayoutDirty || !fAnim.empty() || !fWakes.empty() || fTipDue >= 0;
 }
 
 // ---- layout
@@ -617,7 +620,28 @@ void View::drawMark(SkCanvas* c, const SkRect& b, uint8_t mark) {
 
 void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fHidden) return;
+  if (fPart != Part::All && v == floating.glass) {
+    if (fPart == Part::Before) {
+      if (fMat && v->coversMeters) fMat->meters.flush(c, fTheme);
+      fPastGlass = true;
+      return;
+    }
+    fPart = Part::All;
+  }
+  if (fPastGlass) return;
+  if (fPart == Part::From) {  // only what holds the glass leads to it
+    const View* p = floating.glass;
+    while (p && p != v) p = p->fParent;
+    if (!p) return;
+  }
   const SkRect r = v->fFrame;
+  if (fKept.use && v == fKept.v) {  // its finished picture, pixel on pixel
+    c->save();
+    c->resetMatrix();
+    c->drawImage(fKept.pic, (float)fKept.at.left(), (float)fKept.at.top());
+    c->restore();
+    return;
+  }
   if (!SkRect::Intersects(v->widened(r, v->fScale).makeOutset(v->outset, v->outset), clip)) return;
   // task NPF: meters under an opaque view are drawn now, so the view covers them instead of the pass drawing them on top
   if (fMat && v->coversMeters && fMat->meters.pending()) fMat->meters.flush(c, fTheme);
@@ -631,8 +655,10 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   }
   const size_t metersBefore = fMat ? fMat->meters.pending() : 0;
   if (onPaint) onPaint(v);
-  v->paint(c, x);
-  ++fStats.viewsPainted;
+  if (fPart != Part::From) {
+    v->paint(c, x);
+    ++fStats.viewsPainted;
+  }
   if (!v->fKids.empty()) {
     c->save();
     SkRect cl = clip.makeOffset(-r.x(), -r.y());
@@ -658,6 +684,7 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   }
   // a fader cap or pan line over its own meters: draw those meters first (one small draw for this view)
   if (fMat && v->paintsOverMeters && fMat->meters.pending() > metersBefore) fMat->meters.flush(c, fTheme);
+  if (fPastGlass || fPart == Part::From) { if (v->alpha < 1) c->restore(); c->restore(); return; }  // its look comes after the glass, or was before it
   if (onPaint) onPaint(v);
   v->paintOver(c, x);
   if (v->fMark) View::drawMark(c, v->bounds(), v->fMark);
@@ -774,6 +801,171 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
   }
 }
 
+// ---- the glass renewed by itself (Floating::glass)
+
+bool Window::glassApart = true;
+
+void Window::renewGlass() {
+  if (fAllDirty) return;
+  fGlassDue = true;
+  fHost.requestFrame();
+}
+
+SkMatrix Window::matrixOf(const View* v) const {
+  const float k = pixelScale();
+  const SkRect at = v->winRect();
+  SkMatrix m = SkMatrix::Scale(k, k);
+  m.preTranslate(at.left(), at.top());
+  m.preScale(v->winScale(), v->winScale());
+  return m;
+}
+
+bool Window::glassAlone() const {
+  const View* g = floating.glass;
+  if (!glassApart || !floating.main || !g || !shown(g) || !floating.reads || !floating.take || !floating.panes) return false;
+  for (const View* p = g; p; p = p->fParent) if (p->alpha < 1) return false;
+  if (fMat && !fMat->backdrops.empty()) {  // a window that blurs what is under it needs all of that painted
+    const float k = pixelScale();
+    const SkRect in = SkRect::Make(floating.reads(matrixOf(g)));
+    for (auto& b : fMat->backdrops)
+      if (!b.v->hidden() && SkRect::Intersects(b.v->winRect().makeOutset(b.reach, b.reach), SkRect::MakeLTRB(in.left() / k, in.top() / k, in.right() / k, in.bottom() / k))) return false;
+  }
+  return true;
+}
+
+// what `v` changes in the finished picture of floating.kept: nothing if it is of the arrangement behind it
+void Window::keptStale(const View* v, const SkRect& r) {
+  if (fKept.all || !fKept.v) return;
+  for (const View* p = v; p; p = p->fParent) {
+    if (p == floating.main) return;
+    if (p == fKept.v || !p->fParent) break;
+  }
+  const float k = pixelScale();
+  if (!SkRect::Intersects(SkRect::MakeXYWH(fKept.at.left() / k, fKept.at.top() / k, fKept.at.width() / k, fKept.at.height() / k), r)) return;
+  for (SkRect& s : fKept.stale) if (SkRect::Intersects(s, r)) { s.join(r); return; }
+  fKept.stale.push_back(r);
+  if (fKept.stale.size() > 12) {
+    SkRect b = r;
+    for (const SkRect& s : fKept.stale) b.join(s);
+    fKept.stale = {b};
+  }
+}
+
+bool Window::keepUp(SkCanvas* c, const Ctx& x) {
+  const View* v = floating.kept;
+  if (!v || !View::alive(v) || !shown(v) || v->winRect().isEmpty()) { fKept = {}; return false; }
+  for (const View* p = v; p; p = p->fParent) if (p->alpha < 1) return false;
+  const float k = pixelScale();
+  const SkRect w = v->winRect().makeOutset(v->outset, v->outset);
+  const SkIRect at = SkRect::MakeLTRB(w.left() * k, w.top() * k, w.right() * k, w.bottom() * k).roundOut();
+  if (fKept.v != v || fKept.at != at || !fKept.s) {
+    if (!fKept.s || fKept.at.size() != at.size()) fKept.s = c->makeSurface(SkImageInfo::MakeN32Premul(at.size(), c->imageInfo().refColorSpace()));
+    if (!fKept.s) { fKept = {}; return false; }
+    fKept.v = v;
+    fKept.at = at;
+    fKept.all = true;
+  }
+  if (fKept.all) fKept.stale = {w};
+  if (!fKept.stale.empty()) {
+    fKept.pic.reset();  // or the surface keeps the old picture and copies itself
+    const View* up = v->fParent;
+    const SkMatrix m = up ? matrixOf(up) : SkMatrix::Scale(k, k);
+    const SkPoint off = up ? up->scrollOff : SkPoint{0, 0};
+    SkMatrix back;
+    if (!m.invert(&back)) return false;
+    SkCanvas* q = fKept.s->getCanvas();
+    for (const SkRect& s : fKept.stale) {
+      SkIRect px = SkRect::MakeLTRB(s.left() * k, s.top() * k, s.right() * k, s.bottom() * k).roundOut();
+      if (!px.intersect(at)) continue;
+      q->save();
+      q->clipIRect(px.makeOffset(-at.left(), -at.top()));
+      q->clear(SK_ColorTRANSPARENT);
+      q->translate(-(float)at.left(), -(float)at.top());
+      q->concat(m);
+      q->translate(off.x(), off.y());
+      if (fMat) fMat->meters.beginRect();
+      paintTree(const_cast<View*>(v), q, x, back.mapRect(SkRect::Make(px)).makeOffset(-off.x(), -off.y()));
+      if (fMat) fMat->meters.flush(q, fTheme);
+      q->restore();
+    }
+    fKept.stale.clear();
+    fKept.all = false;
+  }
+  if (!fKept.pic) fKept.pic = fKept.s->makeImageSnapshot();
+  return fKept.pic != nullptr;
+}
+
+// what the glass reads, as it is before the glass is painted, beside the screen: the devices over it stay as they are
+void Window::paintBehind(SkCanvas* c, const Ctx& x) {
+  const float k = pixelScale();
+  const SkMatrix m = matrixOf(floating.glass);
+  SkIRect px = floating.reads(m);
+  if (!px.intersect(SkIRect::MakeWH(fBacking->width(), fBacking->height()))) return;
+  fBehindPic.reset();
+  if (!fBehind || fBehindAt.size() != px.size()) fBehind = c->makeSurface(SkImageInfo::MakeN32Premul(px.size(), c->imageInfo().refColorSpace()));
+  if (!fBehind) return;
+  fBehindAt = px;
+  SkCanvas* q = fBehind->getCanvas();
+  q->save();
+  q->translate(-(float)px.left(), -(float)px.top());
+  q->scale(k, k);
+  const SkRect r = SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k);
+  q->drawColor(fTheme.bg, SkBlendMode::kSrc);
+  if (fMat) fMat->meters.beginRect();
+  fPart = Part::Before;
+  fPastGlass = false;
+  if (fRoot) paintTree(fRoot.get(), q, x, r);
+  fPart = Part::All;
+  fPastGlass = false;
+  if (fMat) fMat->meters.flush(q, fTheme);
+  q->restore();
+  fBehindPic = fBehind->makeImageSnapshot();
+  floating.take(c, fBehindPic, px, m);
+}
+
+void Window::layBehind(SkCanvas* c) {
+  SkPaint copy;
+  copy.setBlendMode(SkBlendMode::kSrc);
+  c->save();
+  c->resetMatrix();
+  c->drawImage(fBehindPic, (float)fBehindAt.left(), (float)fBehindAt.top(), SkSamplingOptions(), &copy);
+  c->restore();
+}
+
+void Window::paintPanes(SkCanvas* c, const Ctx& x) {
+  if (!fBehindPic) return;
+  const float k = pixelScale();
+  for (const SkRect& p : floating.panes()) {
+    SkIRect px = SkRect::MakeLTRB(p.left() * k, p.top() * k, p.right() * k, p.bottom() * k).roundOut();
+    if (!px.intersect(fBehindAt)) continue;
+    c->save();
+    c->clipIRect(px);
+    layBehind(c);
+    c->scale(k, k);
+    fPart = Part::From;
+    paintArea(c, x, SkRect::MakeLTRB(px.left() / k, px.top() / k, px.right() / k, px.bottom() / k));
+    c->restore();
+  }
+  fBehindPic.reset();
+}
+
+// the tree and the layers over it, in an area that is set as the clip
+void Window::paintArea(SkCanvas* c, const Ctx& x, const SkRect& r) {
+  if (fMat) fMat->meters.beginRect();
+  if (fRoot) paintTree(fRoot.get(), c, x, r);
+  fPart = Part::All;
+  if (fMat) fMat->meters.flush(c, fTheme);  // every meter of this area in one draw, over the tree, under the layers
+  for (auto& l : fLayers) {
+    if (l.modal && l.v->dimsUnder) {  // dim what is under a dialog
+      c->save();
+      c->drawColor(SkColorSetARGB(110, 0, 0, 0));
+      c->restore();
+    }
+    paintTree(l.v.get(), c, x, r);
+    if (fMat) fMat->meters.flush(c, fTheme);  // meters of a floating window or dialog: inside it, under the next layer
+  }
+}
+
 bool Window::prepare(int widthPx, int heightPx, float scale, double now) {
   fPrepared = step(widthPx, heightPx, scale, now);
   if (!fPrepared) ++fStats.framesSkipped;
@@ -817,7 +1009,7 @@ bool Window::step(int widthPx, int heightPx, float scale, double now) {
   fStats.layoutMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
   if (!fHint.empty() && (!fHover || !shown(fHover))) updateHint();  // what it spoke of went away without a move of the mouse
   if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) fAllDirty = true;
-  return fPresent || fAllDirty || !fDirty.empty();
+  return fPresent || fAllDirty || fGlassDue || !fDirty.empty();
 }
 
 void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full) {
@@ -848,6 +1040,14 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
   }
   if (full) fAllDirty = true;
 
+  if (fGlassDue && !fAllDirty && !glassAlone()) {  // everything around it is painted with it
+    fGlassDue = false;
+    if (floating.glass && floating.reads) {
+      const SkRect in = SkRect::Make(floating.reads(matrixOf(floating.glass)));
+      invalidateWin(SkRect::MakeLTRB(in.left() / k, in.top() / k, in.right() / k, in.bottom() / k));
+    }
+  }
+  if (fAllDirty) fKept.all = true;
   fStats.viewsPainted = 0;
   const SkRect win = SkRect::MakeWH(fSize.width(), fSize.height());
   std::vector<SkRect> rects;
@@ -864,35 +1064,45 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
   fDirty.clear();
   const bool wasAll = fDrawAll = fAllDirty;
   fAllDirty = false;
+  const bool glass = fGlassDue && !wasAll;
+  fGlassDue = false;
 
   fStats.paintMs = 0;
-  if (!rects.empty()) {
+  if (!rects.empty() || glass) {
     const auto p0 = std::chrono::steady_clock::now();
     SkCanvas* c = fBacking->getCanvas();
     Ctx x{fTheme, fText, now};
     double area = 0;
     fStats.dirtyBig = SkRect::MakeEmpty();
+    // a frame that paints all of what the glass reads takes the picture on its way (FloatHolder::paint)
+    bool alone = glass, whole = false;
+    if (floating.glass && !wasAll) {
+      const SkRect in = SkRect::Make(floating.reads(matrixOf(floating.glass)));
+      for (const SkRect& r : rects) whole |= SkRect::MakeLTRB(r.left() * k, r.top() * k, r.right() * k, r.bottom() * k).makeOutset(0.5f, 0.5f).contains(in);
+      alone &= !whole;
+    }
+    if (alone) paintBehind(c, x);
+    fKept.use = glassApart && !wasAll && (alone || whole) && keepUp(c, x);
     for (const SkRect& r : rects) {
       area += r.width() * r.height();
       if (r.width() * r.height() > fStats.dirtyBig.width() * fStats.dirtyBig.height()) fStats.dirtyBig = r;
       c->save();
       c->scale(k, k);
       c->clipRect(r);
-      c->drawColor(fTheme.bg, SkBlendMode::kSrc);
-      if (fMat) fMat->meters.beginRect();
-      if (fRoot) paintTree(fRoot.get(), c, x, r);
-      if (fMat) fMat->meters.flush(c, fTheme);  // every meter of this area in one draw, over the tree, under the layers
-      for (auto& l : fLayers) {
-        if (l.modal && l.v->dimsUnder) {  // dim what is under a dialog
-          c->save();
-          c->drawColor(SkColorSetARGB(110, 0, 0, 0));
-          c->restore();
-        }
-        paintTree(l.v.get(), c, x, r);
-        if (fMat) fMat->meters.flush(c, fTheme);  // meters of a floating window or dialog: inside it, under the next layer
-      }
+      // beside a renewed glass what lies behind it is painted already: that picture, and the rest over it
+      const SkIRect px = SkRect::MakeLTRB(r.left() * k, r.top() * k, r.right() * k, r.bottom() * k).round();
+      if (alone && fBehindPic && fBehindAt.contains(px)) {
+        layBehind(c);
+        fPart = Part::From;
+      } else c->drawColor(fTheme.bg, SkBlendMode::kSrc);
+      paintArea(c, x, r);
       c->restore();
     }
+    if (alone) {
+      paintPanes(c, x);
+      for (const SkRect& p : floating.panes()) area += p.width() * p.height();
+    }
+    fKept.use = false;
     fStats.paintMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p0).count();
     ++fStats.framesDrawn;
     if (wasAll) ++fStats.framesFull;
