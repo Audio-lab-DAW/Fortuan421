@@ -1,7 +1,7 @@
 // Fortuan Native: the lists of the Browser that can hold thousands of things (presets, favourites, tagged things).
 // One view draws only the rows that show; there are no views per row. Headings group the rows; the rows run over as many
-// columns as fit. A row: a small picture of its device (a sample: its wave), the name, where it comes from, a colour dot
-// (its tag) and a star (a favourite).
+// columns as fit, or they are cards with small or large pictures. A row: a small picture of its device (a sample: its wave), the name, where it comes from, its colour dots
+// (tags) and a star (a favourite).
 #pragma once
 #include <functional>
 #include <map>
@@ -25,20 +25,25 @@ struct BrowseItem {
   std::string find;                // lower case, what a search looks through
   std::string peaks;               // Sound: its small wave
   bool fav = false;
-  int tag = 0;
+  unsigned tags = 0;               // tagBit()s
 };
+
+enum class BrowseView { List, Small, Large };  // rows, cards with small pictures, cards with large ones
 
 class BrowseList : public ui::View {
  public:
   struct Section { std::string name; SkColor color = 0xff8a93a6; std::vector<BrowseItem> items; };
   void set(std::vector<Section> s);
+  void setView(BrowseView v);
+  BrowseView view() const { return fView; }
+  std::function<uint64_t()> picsVersion;  // grows when a device got another picture (a plug-in's): the kept ones are drawn again
   size_t count() const { return fFlat.size(); }
   const std::vector<Section>& sections() const { return fS; }
   const BrowseItem* at(int i) const { return i >= 0 && i < (int)fFlat.size() ? &fS[(size_t)fFlat[(size_t)i].s].items[(size_t)fFlat[(size_t)i].i] : nullptr; }
   int selected() const { return fSel; }
   void select(int i);
   int next(int dx, int dy) const;  // the row that way from the selected one, -1 = none
-  void mark(const std::string& key, bool fav, int tag);  // a row's star and dot changed
+  void mark(const std::string& key, bool fav, unsigned tags);  // a row's star and dots changed
   SkRect row(int i) const;         // local points
   SkRect star(int i) const;
   SkRect dot(int i) const;
@@ -53,11 +58,17 @@ class BrowseList : public ui::View {
   std::string helpAt(SkPoint p, SkRect* area) const override;
   std::string describe() const override { return "browser list"; }
   static constexpr float kRow = 26, kHead = 26, kCol = 270, kGap = 10;
+  static SkSize card(BrowseView v) { return v == BrowseView::Large ? SkSize{140, 118} : SkSize{108, 86}; }
+  float line() const { return fView == BrowseView::List ? kRow : card(fView).height() + 6; }  // from one row to the next
 
  private:
   struct Place { int s, i, line, col; };  // line: rows from the section's first
   int hit(SkPoint p) const;
   void place();
+  float colGap() const { return fView == BrowseView::List ? kGap : 6; }
+  void picture(SkCanvas* c, const ui::Ctx& x, const BrowseItem& it, const SkRect& r);
+  BrowseView fView = BrowseView::List;
+  uint64_t fPicsV = 0;
   bool fPlace = false;
   std::vector<Section> fS;
   std::vector<Place> fFlat;
@@ -65,7 +76,7 @@ class BrowseList : public ui::View {
   std::vector<int> fFirst;                 // their first rows in fFlat
   int fCols = 1, fSel = -1, fHot = -1;
   float fW = 0;
-  std::map<const DeviceDef*, sk_sp<SkPicture>> fPics;  // drawn once per device and theme
+  std::map<std::string, sk_sp<SkPicture>> fPics;  // drawn once per device (a card: per preset) and theme
   std::string fPicsOf;
 };
 
@@ -97,8 +108,12 @@ class MarkTab : public ui::View {
   void set(const std::string& name, int n);
   void setOn(bool on);
   bool on() const { return fOn; }
+  void rename();                       // the name becomes a text field in its place; Enter or a click elsewhere keeps it
+  bool renaming() const { return fEdit && !fEdit->hidden(); }
+  std::function<void(const std::string&)> onName;  // set = it can be renamed
   std::function<void()> onRight;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void wake(double now) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
@@ -106,13 +121,18 @@ class MarkTab : public ui::View {
 
  private:
   SkColor ink(const ui::Theme& t) const;
+  void named(bool keep);
   ui::Label *fName, *fN;
+  ui::TextField* fEdit = nullptr;
+  bool fEndEdit = false;
   SkColor fCol;
   bool fStar, fOn = false;
   std::function<void()> fClick;
 };
 
 void drawBrowserStar(SkCanvas* c, SkPoint o, float r, SkColor col, bool full);
+void drawTagDots(SkCanvas* c, SkPoint last, float r, unsigned tags);  // overlapping, the last one at `last`
+float tagDotsWidth(unsigned tags);                                    // what they take left of a single one
 void drawTagDot(SkCanvas* c, SkPoint o, float r, SkColor col, bool full);
 
 }  // namespace fn::dev

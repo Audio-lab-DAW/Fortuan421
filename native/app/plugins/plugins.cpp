@@ -409,7 +409,7 @@ void PluginHost::editor(const std::string& key, const std::string& action, Json 
   if (args.type == Json::Obj) for (auto& kv : args.o) c.set(kv.first, kv.second);
   if (action == "open")
     done = [this, key, done = std::move(done)](const Json& a) {
-      if (okOf(a)) fWindows.insert(key);
+      if (okOf(a)) { fWindows.insert(key); if (onWindow) onWindow(key); }
       if (done) done(a);
     };
   else if (action == "close" && fWindows.erase(key)) touched(key);  // (not every plug-in says what was changed in its window)

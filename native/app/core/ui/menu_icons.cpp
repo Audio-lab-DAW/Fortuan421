@@ -70,6 +70,14 @@ const Pic kPics[] = {
     {"window", Family::View, "M2.5 3H13.5V13H2.5ZM2.5 5.8H13.5"},
     {"pin", Family::Plain, "M6 2.5H10L9.4 7L11.5 9.5H4.5L6.6 7ZM8 9.5V13.5"},
     {"wave", Family::Sound, "M2 8H3.5M5 5V11M7 3V13M9 6V10M11 4.5V11.5M12.5 8H14"},
+    {"knob", Family::Plain, "M4.2 12.4a5.6 5.6 0 1 1 7.6 0M8 8.2L10.9 5.1"},
+    {"presets", Family::Plain, "M5.5 2.5H13V12L9.25 9.4L5.5 12ZM3 4.8V13.8"},
+    {"plug", Family::Plain, "M5.8 2.2V5.2M10.2 2.2V5.2M3.8 5.2H12.2V7.6a4.2 4.2 0 0 1 -8.4 0ZM8 11.8V14"},
+    {"all", Family::Plain, "M2.8 2.8H6.8V6.8H2.8ZM9.2 2.8H13.2V6.8H9.2ZM2.8 9.2H6.8V13.2H2.8ZM9.2 11.2a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"},
+    {"rows", Family::View, "M3 4h.01M5.8 4H13.2M3 8h.01M5.8 8H13.2M3 12h.01M5.8 12H13.2"},
+    {"tiles", Family::View, "M2.6 3H5.6V6H2.6ZM6.6 3H9.6V6H6.6ZM10.6 3H13.6V6H10.6ZM2.6 9.5H5.6V12.5H2.6ZM6.6 9.5H9.6V12.5H6.6ZM10.6 9.5H13.6V12.5H10.6Z"},
+    {"cards", Family::View, "M2.5 3.5H7.2V12.5H2.5ZM8.8 3.5H13.5V12.5H8.8Z"},
+    {"sort", Family::Plain, "M4.8 3V13M2.6 10.8L4.8 13L7 10.8M9 4H13.6M9 8H12.4M9 12H11.2"},
     {"wand", Family::Add, "M3 13L10 6M11.5 2.5V4.5M10.5 3.5H12.5M13 7V8.6M12.2 7.8H13.8M7 2.8V4M6.4 3.4H7.6"},
 };
 

@@ -3,6 +3,7 @@
 
 #include "devices/duck.h"
 #include "devices/emblems.h"
+#include "devices/plug_pics.h"
 #include "devices/eq.h"
 
 #include "core/text.h"
@@ -1119,6 +1120,7 @@ void drawPicture(SkCanvas* c, const SkRect& r, const PicArgs& args) {
   a.r = r;
   // in the browser an instrument shows its emblem, not a small copy of its picture
   if (a.thumb && a.d.inst && drawEmblem(c, r, a.d.type)) return;
+  if (a.thumb && a.d.plug()) { drawPlugPic(c, r, a.d); return; }  // a plug-in: its logo or window
   // the screen: dark sunk-in glass, the device colour as a faint glow from below
   SkRRect rr = SkRRect::MakeRectXY(r, 6, 6);
   c->save();

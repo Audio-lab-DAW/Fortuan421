@@ -84,7 +84,23 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - The user's own presets hold all settings (`plugstate` / `plugload`), kept per plug-in class under its browser type, up to 4 MB.
 - The size of its window is `zm` beside `st` in the view value `plugs`.
 
+## Pictures in the Browser (plugins/pics.*, plugins/pic_keeper.*, devices/plug_pics.*, engine/plug/plug_snap*)
+
+Best first: a picture the plug-in brings along (VST3 `Resources/Snapshots`), an icon that is its own (the bundle's, the
+Audio Unit's, or that of its maker's app with the same name), a picture of its own window, the maker's logo with the
+plug-in's initials, and a drawn tile (maker's colour, initials). An icon that several makers share says nothing and is dropped.
+
+- `PicWork` does all of it on one low-priority thread, once per plug-in and version; the results are small PNGs in
+  `<settings>/plug-pics/`. `drawPlugPic` only draws an image that is ready; `plugPicVersion()` tells a list kept as a
+  picture that it is out of date. The large image is read when a large picture first shows.
+- The window: `editor` action `snap`, two seconds after a window opened and never while the song plays. The Mac's view draws
+  itself into a bitmap (`cacheDisplayInRect`, no screen-recording permission); one that Metal or OpenGL draws may come out
+  empty and is dropped. Windows: `PrintWindow`.
+- Settings > Plug-ins > Take the missing pictures: one plug-in after the other in a process of its own (`--al-shot-one`), off
+  the screen, 25 seconds at most. One that crashes or hangs ends only that process.
+
 ## Checks
+- `build/fortuan_native_plug_pics_test --out DIR`: pretend plug-ins with every kind of picture, drawn to `plug-pics.png`.
 - `build/fortuan_native_plugins_test --out DIR` (fake engine answering like 421Thalamus; PNGs
   plugins-window, plugin-device, editor).
 - `build/fortuan_native_play_test --plugins build/VST3/Release` (Linux CI, configure with `-DVST3_SDK_ROOT=...

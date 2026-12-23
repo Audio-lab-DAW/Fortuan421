@@ -126,7 +126,7 @@ add_library(fn_core STATIC
   arrange/bar_buttons.cpp arrange/bar_extras.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
-  devices/catalog.cpp devices/pictures.cpp devices/emblems.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/tags.cpp
+  devices/catalog.cpp devices/pictures.cpp devices/emblems.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/overview_plan.cpp devices/tags.cpp
   song/devices_edit.cpp song/double_clip.cpp song/knobs.cpp song/plugs.cpp devices/song_link.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp  # task W2-A
   devices/design.cpp devices/fx_pics.cpp devices/choice_strip.cpp  # the redesigned devices
@@ -145,6 +145,7 @@ add_library(fn_core STATIC
   plugins/plugins.cpp
   plugins/settings_page.cpp
   plugins/faces.cpp
+  plugins/pics.cpp plugins/pic_keeper.cpp devices/plug_pics.cpp
   devices/plug_face.cpp
   plugins/ara_host.cpp
   bench/b1.cpp
@@ -159,8 +160,9 @@ add_library(fn_core STATIC
 # stage 15 (ai/): the platform's network + key store, ONNX Runtime's C API header (the library itself is downloaded on first
 # use), the engine's listening maths (native/engine/jobs/aj_listen.h over al::js maths)
 if(APPLE AND NOT EMSCRIPTEN)
-  target_sources(fn_core PRIVATE ai/net_mac.mm)
-  set_source_files_properties(ai/net_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  target_sources(fn_core PRIVATE ai/net_mac.mm plugins/icon_mac.mm)
+  set_source_files_properties(ai/net_mac.mm plugins/icon_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  target_link_libraries(fn_core PUBLIC "-framework AppKit" "-framework AudioToolbox")
   target_link_libraries(fn_core PUBLIC "-framework Foundation" "-framework Security")
 elseif(WIN32)
   target_sources(fn_core PRIVATE ai/net_win.cpp)
@@ -348,6 +350,8 @@ if(NOT EMSCRIPTEN)
   # stage 13: plug-ins (scan list, device panel, Remote Controls, editor frame) on a fake engine
   add_executable(fortuan_native_plugins_test tests/plugins_test.cpp)
   target_link_libraries(fortuan_native_plugins_test PRIVATE fn_core)
+  add_executable(fortuan_native_plug_pics_test tests/plug_pics_test.cpp)
+  target_link_libraries(fortuan_native_plug_pics_test PRIVATE fn_core)
   # stage 8: the Mixer with the test clock and made-up meters
   add_executable(fortuan_native_mixer_test tests/mixer_test.cpp)
   target_link_libraries(fortuan_native_mixer_test PRIVATE fn_core)
@@ -559,6 +563,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME ctl COMMAND fortuan_native_ctl_test --out ${CMAKE_BINARY_DIR}/ctl-out)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)
   add_test(NAME plugins COMMAND fortuan_native_plugins_test --out ${CMAKE_BINARY_DIR}/plugins-out)
+  add_test(NAME plug_pics COMMAND fortuan_native_plug_pics_test --out ${CMAKE_BINARY_DIR}/plug-pics-out)
   add_test(NAME mixer COMMAND fortuan_native_mixer_test --out ${CMAKE_BINARY_DIR}/mixer-out)
   add_test(NAME light COMMAND fortuan_native_light_test --out ${CMAKE_BINARY_DIR}/light-out)
   add_test(NAME spectral COMMAND fortuan_native_spectral_test --out ${CMAKE_BINARY_DIR}/spectral-out)

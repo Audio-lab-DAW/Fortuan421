@@ -165,6 +165,116 @@ std::string songFile(const std::string& out) {
   return p;
 }
 
+// views, order, no groups, the All tab, the pill, a window of its own
+void looks(App& a) {
+  auto* B = a.B();
+  auto names = [&] { std::vector<std::string> v; for (auto* c : B->visibleCards()) v.push_back(c->def().name); return v; };
+  auto low = [](std::string s) { for (auto& c : s) c = (char)std::tolower((unsigned char)c); return s; };
+  auto sorted = [&](const std::vector<std::string>& v) { for (size_t i = 1; i < v.size(); ++i) if (low(v[i]) < low(v[i - 1])) return false; return !v.empty(); };
+  a.press("Effects");
+  const auto usual = names();
+  a.press("No groups");
+  a.settle();
+  auto flat = names();
+  check(flat.size() == usual.size() && sorted(flat) && flat != usual, "No groups: all " + std::to_string(flat.size()) + " effects in one list by name");
+  check(!a.in(B, "group MIDI") && a.in(B, "group All effects"), "with one heading");
+  a.png("20-effects-no-groups.png");
+  a.press("Small pictures");
+  a.settle();
+  check(B->visibleCards()[0]->bounds().height() > 60 && !a.dock()->chain()->parent()->hidden(), "small pictures, the devices stay in view");
+  a.png("21-effects-small.png");
+  a.press("No groups");
+  a.press("Large pictures");
+  a.settle();
+  check(B->visibleCards()[0]->bounds().height() > 100 && a.dock()->chain()->parent()->hidden(), "large pictures take the devices' place");
+  a.png("22-effects-large.png");
+  a.press("Presets");
+  a.settle();
+  check(B->list()->view() == dev::BrowseView::Large && B->list()->row(0).height() > 100, "presets as large pictures too");
+  a.png("23-presets-large.png");
+  const SkRect one = B->list()->row(1);
+  a.click(a.at(one));
+  check(B->list()->selected() == 1, "a click finds the card under it");
+  a.press("Small pictures");
+  a.settle();
+  a.png("24-presets-small.png");
+  a.press("List");
+  a.press("All");
+  a.settle();
+  std::set<int> kinds;
+  for (auto& g : B->list()->sections()) for (auto& i : g.items) kinds.insert((int)i.kind);
+  check(kinds.size() == 3 && B->list()->count() > 2400, "All: devices, presets and samples together, " + std::to_string(B->list()->count()));
+  a.png("25-all.png");
+  a.press("No groups");
+  a.settle();
+  check(B->list()->sections().size() == 1, "All without groups is one single list");
+  a.press("Sort");
+  a.png("26-sort-menu.png");
+  a.pick("Favourites first");
+  a.settle();
+  check(B->sort() == BrowserDrawer::Starred && B->list()->at(0)->fav && B->list()->at(2)->fav && !B->list()->at(3)->fav, "sorted by favourites: the three stars are on top");
+  a.png("27-all-one-list.png");
+  B->setSort(BrowserDrawer::Colour);
+  a.settle();
+  check(B->list()->at(0)->tags && B->list()->at(2)->tags && !B->list()->at(3)->tags, "sorted by colour: what has a tag is on top");
+  B->setSort(BrowserDrawer::Name, true);
+  a.settle();
+  check(low(B->list()->at(0)->name) > low(B->list()->at(500)->name), "by name the other way round");
+  B->setSort(BrowserDrawer::Usual);
+  B->setGroups(true);
+  a.press("Instruments");
+  a.settle();
+  // ---- the window pill
+  ui::WinTab* pill = ui::winTabOf(B);
+  check(pill && pill->shut && pill->gear, "the Browser has the pill of every window");
+  if (!pill) return;
+  a.click({pill->gear->winRect().centerX(), pill->gear->winRect().centerY()});
+  check(a.find("A window of its own") != nullptr, "its gear: a window of its own, the views");
+  a.png("28-pill-menu.png");
+  a.pick("A window of its own");
+  a.settle();
+  ui::View* w = a.dock()->browserWindow();
+  check(w && a.dock()->browserOpen() && a.dock()->browserFloats() && a.app->ui().hasLayer(w) && !a.dock()->chain()->parent()->hidden(), "now it is a window over the app, the devices stay");
+  a.png("29-own-window.png");
+  const SkRect r0 = w->winRect();
+  check(std::fabs(B->winRect().width() - r0.width()) < 1 && std::fabs(B->winRect().height() - r0.height()) < 1, "the Browser fills it");
+  auto drag = [&](SkPoint from, SkPoint by) {
+    a.app->pointer({PointerEvent::Move, from.x(), from.y()});
+    a.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+    for (int i = 1; i <= 5; ++i) { a.app->pointer({PointerEvent::Move, from.x() + by.x() * i / 5, from.y() + by.y() * i / 5, 0, 1, 0}); a.settle(.03); }
+    a.app->pointer({PointerEvent::Up, from.x() + by.x(), from.y() + by.y(), 0, 1, 0});
+    a.settle(.3);
+  };
+  auto grip = [&] { const SkRect g = pill->gear->winRect(); return SkPoint{g.left() - 12, g.centerY()}; };
+  drag(grip(), {-60, 40});
+  const SkRect r1 = w->winRect();
+  check(std::fabs(r1.left() - r0.left() + 60) < 2 && std::fabs(r1.top() - r0.top() - 40) < 2, "its pill moves it");
+  drag({r1.right() - 6, r1.bottom() - 6}, {-120, 60});
+  check(std::fabs(w->winRect().width() - r1.width() + 120) < 2 && std::fabs(w->winRect().height() - r1.height() - 60) < 2, "its corner gives it another size");
+  a.press("Presets");
+  a.png("30-own-window-presets.png");
+  a.click({pill->shut->winRect().centerX(), pill->shut->winRect().centerY()});
+  check(!a.dock()->browserOpen() && !a.dock()->browserFloats() && !a.app->ui().hasLayer(w), "the X closes it");
+  a.dock()->toggleBrowser();
+  a.settle();
+  check(a.dock()->browserFloats() && a.dock()->browserWindow()->winRect().width() < r0.width() - 100, "it opens as a window again, at its size");
+  B->focus();
+  { KeyEvent k; k.key = Key::Escape; k.down = true; a.app->key(k); }
+  a.settle();
+  check(!a.dock()->browserOpen(), "Escape closes it");
+  a.dock()->toggleBrowser();
+  a.settle();
+  a.press("Own window");
+  a.settle();
+  check(a.dock()->browserOpen() && !a.dock()->browserFloats() && B->parent() == a.dock(), "its button puts it back above the devices");
+  const float top = B->winRect().top();
+  drag(grip(), {-200, -200});
+  check(a.dock()->browserFloats() && a.dock()->browserWindow()->winRect().top() < top - 100, "dragged by its pill it comes out of the dock");
+  a.png("31-pulled-out.png");
+  a.press("Own window");
+  a.settle();
+}
+
 void whole(const std::string& out) {
   const std::string file = songFile(out);
   std::string favName, blueName;
@@ -233,9 +343,21 @@ void whole(const std::string& out) {
     check(a.find("Blue") != nullptr, "the dot opens the colours");
     a.png("5-tag-menu.png");
     a.pick("Blue");
-    check(a.B()->list()->at(0)->tag == 6, "blue it is");
+    a.pick("Green");
+    check(a.B()->list()->at(0)->tags == (dev::tagBit(6) | dev::tagBit(4)) && a.find("Blue"), "blue and green in one go, the menu stays open");
+    a.png("6-two-tags.png");
+    a.pick("Green");
+    check(a.B()->list()->at(0)->tags == dev::tagBit(6), "a second click takes one off again");
+    { KeyEvent k; k.key = Key::Escape; k.down = true; a.app->key(k); }
+    a.settle();
+    // all eight are there from the start, renamed in their place
+    bool eight = true;
+    for (int t = 1; t <= dev::kTags; ++t) eight &= a.in(a.B(), dev::kTagColorNames[t - 1]) != nullptr;
+    check(eight, "all eight tags stand on top without making them");
+    { const SkRect r = a.B()->tagTab(6)->winRect(); a.click({r.centerX(), r.centerY()}, 0, 2); }
+    check(a.B()->tagTab(6)->renaming(), "a double-click on a tag renames it in its place");
     a.type("My rooms");
-    a.png("6-name-the-tag.png");
+    a.png("6b-name-the-tag.png");
     { KeyEvent k; k.key = Key::Enter; k.down = true; a.app->key(k); }
     a.settle();
     check(a.B()->tags().name(6) == "My rooms", "the colour got its name: " + a.B()->tags().name(6));
@@ -248,7 +370,9 @@ void whole(const std::string& out) {
     auto on = [&](const SkRect& r) { const SkRect w = c->winRect(); const float k = w.width() / c->bounds().width(); return SkPoint{w.left() + r.centerX() * k, w.top() + r.centerY() * k}; };
     a.click(on(c->dot()));
     a.pick("My rooms");
-    check(c->tag == 6, "an instrument gets the same tag from its card");
+    check(c->tags == dev::tagBit(6), "an instrument gets the same tag from its card");
+    { KeyEvent k; k.key = Key::Escape; k.down = true; a.app->key(k); }
+    a.settle();
     a.click(on(SkRect::MakeXYWH(20, 8, 4, 4)), 1);
     a.png("7-card-menu.png");
     check(a.pick("Add to Favourites") && c->fav, "and a star from its right-click menu");
@@ -286,25 +410,25 @@ void whole(const std::string& out) {
     int clips = 0;
     for (auto& t : a.song()->tracks) clips += (int)t.clips.size();
     check(clips == before + 1, "a double-click puts the sample into the song");
-    // another tag, made with the button
-    a.press("\xEF\xBC\x8B Tag");
-    check(a.find("Green") && !a.find("Blue"), "New tag offers the colours that are free");
-    a.pick("Green");
+    a.press("Green");
+    check(a.B()->tagShown() == 4 && a.B()->list()->count() == 0, "an unused tag opens its empty tab");
+    a.B()->tagTab(4)->rename();
     a.type("Live set");
-    { KeyEvent k; k.key = Key::Enter; k.down = true; a.app->key(k); }
+    a.press("My rooms");
     a.settle();
-    check(a.B()->tagShown() == 4 && a.in(a.B(), "Live set"), "and opens its empty tab");
+    check(a.B()->tags().name(4) == "Live set" && a.B()->tagShown() == 6, "a click elsewhere keeps the new name");
     a.png("11-new-tag.png");
     a.press("My rooms", 1);
-    check(a.find("Rename\xE2\x80\xA6") != nullptr, "a right-click on a tag: rename, remove");
+    check(a.find("Rename") != nullptr, "a right-click on a tag: rename, take it off");
     a.png("12-tag-tab-menu.png");
-    a.pick("Rename\xE2\x80\xA6");
+    a.pick("Rename");
     a.app->ui().topLayer();
     { KeyEvent k; k.key = Key::A; k.down = true; k.mods = kPrimary; a.app->key(k); }
     a.type("Rooms");
     { KeyEvent k; k.key = Key::Enter; k.down = true; a.app->key(k); }
     a.settle();
     check(a.B()->tags().name(6).find("Rooms") != std::string::npos, "renamed: " + a.B()->tags().name(6));
+    looks(a);
     a.B()->showTab(BrowserDrawer::Presets);
     a.settle(.3);
     // ---- quiet: nothing is drawn while nothing happens
@@ -356,9 +480,10 @@ void whole(const std::string& out) {
   b.press(b.B()->tags().name(6), 1);
   b.pick("Take this tag off 3 things\xE2\x80\xA6");
   b.png("15-remove-tag.png");
-  b.pick("Remove");
+  b.pick("Take off");
   b.settle(.3);
-  check(b.B()->tags().count(6) == 0 && b.app->samples()->lib.marked(false, dev::kTagColors[5]) == 0 && b.B()->tab() == BrowserDrawer::Favourites, "a removed tag is gone from everything, the Browser goes on to Favourites");
+  check(b.B()->tags().count(6) == 0 && b.app->samples()->lib.marked(false, dev::kTagColors[5]) == 0 && b.B()->list()->count() == 0 && b.B()->tags().name(6).find("Rooms") != std::string::npos, "the tag is off everything and keeps its name");
+  b.press("Favourites");
   check(b.B()->list()->count() == 3, "the favourites stay");
   b.app->arrangement()->onSamples();
   b.settle(.2);
@@ -367,17 +492,25 @@ void whole(const std::string& out) {
 
 void pure() {
   dev::Tags t;
-  t.set("inst:saw", 6);
-  t.set("fx:comp/a", 1);
+  t.set("inst:saw", dev::tagBit(6) | dev::tagBit(2));
+  t.set("fx:comp/a", dev::tagBit(1));
   t.setFav("fx:comp/a", true);
   t.rename(6, "  Blue ones ");
   dev::Tags u;
   u.fromText(t.toText());
-  check(u.of("inst:saw") == 6 && u.of("fx:comp/a") == 1 && u.fav("fx:comp/a") && u.name(6) == "Blue ones" && u.name(1) == "Red", "tags are written and read back");
+  check(u.has("inst:saw", 6) && u.has("inst:saw", 2) && !u.has("inst:saw", 1) && u.of("fx:comp/a") == dev::tagBit(1) && u.fav("fx:comp/a") && u.name(6) == "Blue ones" && u.name(1) == "Red", "tags are written and read back");
   u.moved("fx:comp/a", "fx:comp/b");
-  check(u.fav("fx:comp/b") && u.of("fx:comp/b") == 1 && !u.of("fx:comp/a"), "a renamed preset keeps its marks");
+  check(u.fav("fx:comp/b") && u.of("fx:comp/b") == dev::tagBit(1) && !u.of("fx:comp/a"), "a renamed preset keeps its marks");
   u.clear(6);
-  check(!u.of("inst:saw") && !u.named(6), "a cleared tag is gone with its name");
+  check(u.of("inst:saw") == dev::tagBit(2) && u.named(6), "a cleared tag leaves the others, and keeps its name");
+  u.fromText(R"({"names":["","","","","","My rooms","",""],"favs":[],"items":[["inst:saw",6],["fx:comp",1]]})");
+  check(u.of("inst:saw") == dev::tagBit(6) && u.of("fx:comp") == dev::tagBit(1) && u.name(6) == "My rooms", "tags given in 1.836 are still there");
+  smp::Sample s;
+  s.color = dev::kTagColors[5];
+  s.put(dev::kTagColors[0], true);
+  check(s.has(dev::kTagColors[5]) && s.has(dev::kTagColors[0]), "a sample keeps its colour and takes another");
+  s.put(dev::kTagColors[5], false);
+  check(s.color == dev::kTagColors[0] && s.more.empty(), "and the first can go");
   u.fromText("{broken");
   check(u.favs().empty() && !u.count(1), "a damaged text means nothing is marked");
 }
