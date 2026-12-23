@@ -533,6 +533,11 @@ void LoopDock::paintOverlay(SkCanvas* c) const {
   });
   c->restore();
 }
+bool LoopDock::linesMove() const {
+  bool any = false;
+  moving([&](const SkRect&, float, bool) { any = true; });
+  return any;
+}
 void LoopDock::present() {
   std::vector<int> px;
   moving([&](const SkRect&, float x, bool) { px.push_back((int)std::lround(x * fT->pixelScale())); });

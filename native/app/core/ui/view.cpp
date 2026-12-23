@@ -666,6 +666,11 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
   for (View* v : fOverlays) {
     if (!shown(v)) continue;
     SkRect vis = v->winArea();
+    {
+      const SkRect w = v->winRect(), o = v->overlayArea();
+      const float s = v->winScale();
+      if (!vis.intersect(SkRect::MakeXYWH(w.left() + o.left() * s, w.top() + o.top() * s, o.width() * s, o.height() * s))) continue;
+    }
     float alpha = v->alpha;
     std::vector<SkRRect> over;  // what was painted after this view
     const View* top = v;

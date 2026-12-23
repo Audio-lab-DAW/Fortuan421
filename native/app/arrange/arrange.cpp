@@ -1729,6 +1729,13 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
   if (fS->recordOver) fS->recordOver(c, area());
 }
 
+SkRect ArrTimeline::overlayArea() const {
+  const SkRect a = area();
+  if (!fS->fSong || fS->fSong->liveOn || dock.linesMove()) return a;
+  const float px = xOf(fS->fBeat), w = 10 + fS->phWidth;
+  SkRect r = SkRect::MakeLTRB(px - w, a.top(), px + w, a.bottom());
+  return r.intersect(a) ? r : SkRect::MakeEmpty();
+}
 void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
   if (fS->fSong->liveOn) paintLivePlaying(c, x); else dock.paintOverlay(c);

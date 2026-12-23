@@ -178,6 +178,7 @@ class View {
   // over the finished picture on every presented frame, local points; clipped to what is visible of this view: later
   // siblings that cover it (the Mixer, a bar), menus and dialogs stay on top. Keep it to a few thin shapes.
   virtual void paintOverlay(SkCanvas* c, const Ctx& x) {}
+  virtual SkRect overlayArea() const { return area(); }  // where it draws: only what covers this has to be cut out of it
   virtual bool pointer(const PointerEvent& e, SkPoint local) { return false; }  // true = handled (Down: captures)
   virtual bool scroll(const ScrollEvent& e, SkPoint local) { return false; }
   virtual bool key(const KeyEvent& e) { return false; }

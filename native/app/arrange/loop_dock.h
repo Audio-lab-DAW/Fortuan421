@@ -74,6 +74,7 @@ class LoopDock {
   bool pointer(const PointerEvent& e, SkPoint p);          // true = taken
   bool rulerPointer(const PointerEvent& e, SkPoint p);
   void present();                                          // a line moved on by a pixel: presents the overlay only
+  bool linesMove() const;                                  // loops play in the dock: lines of their own move
   bool tick(double now);                                   // the parked clip being listened to; true while it sounds
   bool busy() const { return fG != G::None; }
 
