@@ -3,6 +3,7 @@
 // (the Pro EQ keeps p.bands = [{t,f,g,q,on,sl,pl}]). These functions turn those into DeviceStates and back, and make the
 // engine's live 'params' entries ({"n":track id,"k":"fx"|"inst","i":scene fx index,"p":{key:value}}).
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -26,8 +27,13 @@ fm::Value fxValue(const fm::Value& old, const DeviceState& s);
 // a fresh effect / instrument value for the browser's live add (new id from the clock)
 fm::Value newFx(const DeviceDef& d, const std::string& id);
 fm::Value newInst(const DeviceDef& d);
+// what a VST3 device of the song names: {path, uid, name, key} (an effect's p, an instrument's "vst3"); null = no plug-in.
+// key = this one instance in the engine; the song keeps its settings beside the tracks under it (Song::plugState)
+fm::Value songPlug(const fm::Value& device);
+std::string deviceType(const fm::Value& device);  // its type in the catalog: a plug-in's own one (plugType), else what the song says
 // Copy device / Paste: one clipboard for the devices dock and the Mixer's slots (null = nothing copied)
 fm::Value& deviceClip();
+extern std::function<fm::Value(const fm::Value& device)> plugLeaves;  // a plug-in device with its settings inside (Song::withPlugStates)
 fm::Value cloneFx(const fm::Value& fx);         // the same device with all its settings and a new id
 std::string fxTitle(const fm::Value& fx);       // its name: "Pro EQ", a plug-in's own name
 // the scene's index of effect slot `slot` (the scene skips switched-off and empty slots), -1 = not in the scene

@@ -1,0 +1,322 @@
+// Fortuan Native: the song overview. Real wheel, key and pointer events: zooming out past the far end opens it (a short
+// nudge does not), it closes without flicker, Esc goes back to the same place, clips are selected in it, a double-click
+// zooms far in, and while the song plays only the playhead and the loudness row change.
+//   fortuan_native_overview_test --out DIR [--song FILE]      (exit 0 = every check passed)
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "arrange/arrange.h"
+#include "arrange/song_overview.h"
+#include "core/app_core.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "platform/fontmgr.h"
+#include "song/engine.h"
+#include "song/song.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+
+namespace {
+int gFails = 0, gChecks = 0;
+void check(bool ok, const std::string& what) {
+  ++gChecks;
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void saveFileDialog(const std::string& s, std::function<void(std::string)> done) override { done(dir + "/" + fs::path(s).filename().string()); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+// a big song: 60 tracks in groups, 1200 clips, 180 automation lanes with 128 dots each
+std::string bigSong() {
+  std::string tracks, autos;
+  const char* cols[] = {"#ff7a7a", "#7a8bff", "#3ecf8e", "#ffb454", "#b583ff", "#4cc9f0"};
+  for (int t = 0; t < 60; ++t) {
+    const std::string id = "t" + std::to_string(t);
+    std::string clips;
+    for (int c = 0; c < 20; ++c) {
+      if ((t + c) % 5 == 0) continue;
+      std::string notes;
+      for (int n = 0; n < 32; ++n) notes += (n ? "," : "") + ("{\"s\":" + std::to_string(n) + ",\"l\":0.8,\"p\":" + std::to_string(48 + (n * 7 + t) % 24) + ",\"v\":0.8}");
+      clips += (clips.empty() ? "" : ",") + ("{\"id\":\"c" + std::to_string(t) + "_" + std::to_string(c) + "\",\"name\":\"Part " + std::to_string(c + 1) + "\",\"start\":" + std::to_string(c * 32) + ",\"len\":32,\"off\":0,\"notes\":[" + notes + "]}");
+    }
+    tracks += (t ? "," : "") + ("{\"id\":\"" + id + "\",\"name\":\"Track " + std::to_string(t + 1) + "\",\"kind\":\"inst\",\"color\":\"" + cols[t % 6] +
+              "\",\"vol\":0.8,\"pan\":0,\"inst\":{\"preset\":\"saw\"},\"fx\":[],\"sends\":{},\"lanes\":[],\"clips\":[" + clips + "]}");
+    for (const char* k : {"vol", "pan", "cut"}) {
+      std::string pts;
+      for (int p = 0; p < 128; ++p) {
+        char b[64];
+        std::snprintf(b, sizeof b, "%s{\"b\":%d,\"v\":%.3f}", p ? "," : "", p * 5, 0.5 + 0.45 * std::sin(p * 0.21 + t + k[0]));
+        pts += b;
+      }
+      autos += (autos.empty() ? "" : ",") + ("\"t:" + id + ":" + k + "\":[" + pts + "]");
+    }
+  }
+  return "{\"bpm\":140,\"master\":-3,\"tracks\":[" + tracks + "],\"pauto\":{" + autos + "}}";
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "overview-out", song = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab", err;
+  float K = 1;
+  for (int i = 1; i + 1 < argc; ++i) {
+    if (std::string(argv[i]) == "--out") out = argv[i + 1];
+    if (std::string(argv[i]) == "--song") song = argv[i + 1];
+    if (std::string(argv[i]) == "--scale") K = (float)std::atof(argv[i + 1]);
+  }
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  TestHost host;
+  host.dir = out + "/state";
+  const int W = 1500, H = 950;
+  AppCore app(host, 0, false);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(int(W * K), int(H * K), SkColorSpace::MakeSRGB()));
+  using clk = std::chrono::steady_clock;
+  double now = 0;
+  std::vector<double> ms, share;
+  auto frame = [&](double dt = 1 / 60.0) {
+    now += dt;
+    if (!app.needsFrame(now)) return;
+    const auto t0 = clk::now();
+    app.draw(surf->getCanvas(), int(W * K), int(H * K), K, now);
+    ms.push_back(std::chrono::duration<double, std::milli>(clk::now() - t0).count());
+    share.push_back(app.ui().stats().dirtyShare);
+    app.frameDone({2.0, -1, dt * 1000});
+  };
+  auto settle = [&](double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); };
+  auto mid = [](std::vector<double> v) { if (v.empty()) return 0.0; std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
+  auto shot = [&](const std::string& n) {
+    SkPixmap pm;
+    SkFILEWStream f((out + "/" + n + ".png").c_str());
+    if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+  };
+  settle(0.2);
+  check(app.openSong(song), "the song opens");
+  settle(0.6);
+  ui::ArrangeScreen* A = app.arrangement();
+  ui::SongOverview* O = A->songOverview();
+  auto S = [&] { return A->song(); };
+  auto at = [&](ui::View* v, SkPoint p) { const SkRect r = v->winRect(); return SkPoint{r.left() + p.x(), r.top() + p.y()}; };
+  auto wheel = [&](SkPoint p, float dy, uint32_t mods = kCtrl) {
+    ScrollEvent e;
+    e.x = p.x(); e.y = p.y(); e.dy = dy; e.mods = mods;
+    app.scroll(e);
+  };
+  auto click = [&](SkPoint p, int clicks = 1, uint32_t mods = 0, int button = 0) {
+    app.pointer({PointerEvent::Move, p.x(), p.y()});
+    app.pointer({PointerEvent::Down, p.x(), p.y(), button, clicks, mods});
+    app.pointer({PointerEvent::Up, p.x(), p.y(), button, clicks, mods});
+  };
+  auto esc = [&] { app.key({true, false, Key::Escape, 0}); };
+
+  // ---- zooming out: it ends where the overview begins, and only a real push opens it
+  const SkPoint m = at(A->timeline(), {500, 200});
+  A->follow = false;
+  A->play(0);
+  settle(0.6);
+  share.clear();
+  settle(1);
+  const double plain = mid(share);
+  A->stop();
+  settle(0.6);
+  for (int i = 0; i < 80 && A->view().ppb > O->farEnd() * 1.0001; ++i) { wheel(m, -30); settle(0.1); if (O->isOpen()) break; }
+  check(!O->isOpen() && std::fabs(A->view().ppb - O->farEnd()) < 1e-3, "zooming out stops at the far end first (" + std::to_string(A->view().ppb) + " points a beat)");
+  settle(0.8);
+  shot("1-far-end");
+  wheel(m, -10);
+  settle(0.8);
+  wheel(m, -10);
+  settle(0.8);
+  check(!O->isOpen(), "a small nudge now and then does not open it");
+  const ui::ArrangeScreen::ViewState was = A->viewState();
+  for (int i = 0; i < 12 && !O->isOpen(); ++i) { wheel(m, -30); settle(0.05); }
+  check(O->isOpen(), "pushing on opens the overview");
+  settle(0.1);
+  shot("2-fading");
+  settle(0.6);
+  check(O->alpha == 1 && O->ppb() <= was.ppb + 1e-6 && O->ppb() > was.ppb * 0.3, "it takes over the scale: one zoom");
+  shot("3-open");
+  wheel(m, 5);
+  settle(0.3);
+  check(O->isOpen(), "a small turn back does not close it");
+  for (int i = 0; i < 8; ++i) { wheel(m, -40); settle(0.1); }
+  settle(0.4);
+  bool all = true;
+  int shown = 0;
+  float low = 0;
+  for (size_t t = 0; t < S()->tracks.size(); ++t) if (const SkRect r = O->rowRect((int)t); !r.isEmpty()) { ++shown; low = std::max(low, r.height()); }
+  all = shown * low <= O->loudRect().top() - 34;
+  check(all && O->isOpen(), "further out: all " + std::to_string(shown) + " tracks fit above the loudness row");
+  shot("4-all-the-way-out");
+  esc();
+  settle(0.6);
+  check(!O->isOpen() && O->hidden() && A->view().ppb == was.ppb && A->view().x0 == was.x0 && A->view().y0 == was.y0, "Esc: back to the same place");
+  shot("5-back");
+
+  // ---- Shift+O: the whole song
+  app.key({true, false, Key::O, kShift});
+  settle(0.6);
+  check(O->isOpen() && O->xOf(0) >= 0 && O->xOf(S()->endBeat) <= O->bounds().width(), "Shift+O: the whole song from its start to its end");
+  check(O->winRect().bottom() <= H && O->loudRect().height() > 30, "the loudness row lies at the bottom, in the clear");
+  shot("6-shift-o");
+
+  // ---- selecting clips
+  std::vector<std::pair<int, int>> two;
+  for (size_t t = 0; t < S()->tracks.size() && two.size() < 2; ++t)
+    for (size_t c = 0; c < S()->tracks[t].clips.size() && two.size() < 2; ++c)
+      if (const SkRect r = O->clipRect((int)t, (int)c); S()->tracks[t].clips[c].chain < 0 && r.width() > 4 && r.top() > 34 && (two.empty() || two[0].first != (int)t)) two.push_back({(int)t, (int)c});
+  check(two.size() == 2, "two clips to click");
+  auto mClip = [&](int i) { const SkRect r = O->clipRect(two[(size_t)i].first, two[(size_t)i].second); return at(O, {r.centerX(), r.centerY()}); };
+  auto idOf = [&](int i) { return S()->tracks[(size_t)two[(size_t)i].first].clips[(size_t)two[(size_t)i].second].id; };
+  const double cur = A->cursor();
+  click(mClip(0));
+  settle(0.2);
+  check(A->sel == std::set<std::string>{idOf(0)} && A->selTrack == two[0].first && A->cursor() == cur, "a click selects the clip and its track");
+  click(mClip(1), 1, kShift);
+  settle(0.2);
+  check(A->sel.size() == 2 && A->sel.count(idOf(1)), "Shift-click adds one");
+  shot("7-selected");
+  click(mClip(1), 1, kShift);
+  settle(0.2);
+  check(A->sel == std::set<std::string>{idOf(0)}, "and takes it out again");
+  const uint64_t before = O->paints;
+  settle(0.5);
+  check(O->paints == before, "nothing is drawn while nothing changes");
+  A->toggleTrack(two[0].first, "mute");
+  settle(0.2);
+  check(O->paints > before, "a change of the song shows at once");
+  S()->undo();
+  A->edited(true);
+  settle(0.3);
+
+  // ---- the ruler, dragging, the menu
+  click(at(O, {O->xOf(32) + 1, 26}));
+  settle(0.2);
+  check(std::fabs(A->cursor() - 32) < 5, "a click on the ruler moves the playhead (" + std::to_string(A->cursor()) + ")");
+  {
+    const double b0 = O->beatAt(400);
+    const SkPoint p = at(O, {400, 300});
+    app.pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+    app.pointer({PointerEvent::Move, p.x() - 60, p.y()});
+    app.pointer({PointerEvent::Up, p.x() - 60, p.y(), 0, 1, 0});
+    settle(0.1);
+    check(std::fabs(O->beatAt(340) - b0) < 0.5, "dragging moves the picture with the mouse");
+  }
+
+  // ---- playing: the playhead moves on its own, only the loudness row is drawn
+  A->play(0);
+  settle(0.6);
+  const double x0 = A->view().x0;
+  ms.clear();
+  share.clear();
+  settle(1.5);
+  check(A->playing() && O->isOpen() && A->view().x0 == x0, "the song plays, the overview stays put");
+  check(mid(share) < plain + 0.005, "a playing frame redraws no more than in the arrangement (median " + std::to_string(mid(share)) + ", there " + std::to_string(plain) + ", " + std::to_string(mid(ms)) + " ms)");
+  shot("8-playing");
+  A->stop();
+  settle(0.5);
+
+  // ---- a double-click zooms far in
+  const double whole = O->ppb();
+  const SkPoint dbl = mClip(1);
+  const double beat = O->beatAt(dbl.x() - O->winRect().left());
+  click(dbl);
+  click(dbl, 2);
+  settle(0.6);
+  const double there = A->view().x0 + (dbl.x() - A->timeline()->winRect().left()) / A->view().ppb;
+  check(!O->isOpen() && A->view().ppb >= whole * 6 - 1e-6 && A->timelineWidth() / A->view().ppb <= 64.5, "a double-click: far in (" + std::to_string(A->view().ppb / whole) + " times)");
+  const double seen = (beat - A->view().x0) * A->view().ppb;
+  check(std::fabs(there - beat) < 2 || (seen > 0 && seen < A->timelineWidth() * 0.1), "at the spot that was clicked (" + std::to_string(there) + " / " + std::to_string(beat) + ")");
+  shot("9-double-click");
+
+  // ---- zooming in leaves it in one go, and it does not come back by itself
+  app.key({true, false, Key::O, kShift});
+  settle(0.6);
+  int flips = 0;
+  bool last = true;
+  for (int i = 0; i < 20; ++i) { wheel(m, 24); settle(0.05); if (O->isOpen() != last) { last = O->isOpen(); ++flips; } }
+  check(!O->isOpen() && flips == 1, "zooming in leaves the overview once, without flicker");
+  settle(0.5);
+
+  // ---- the setting, an editor in a clip, another page
+  app.frame().prefs.set("arrange.overview", frame::Json(false));
+  for (int i = 0; i < 40; ++i) { wheel(m, -60); settle(0.05); }
+  check(!O->isOpen() && A->view().ppb < O->farEnd() + 1e-3, "switched off in Settings: zooming out never opens it (" + std::to_string(A->view().ppb) + ")");
+  app.key({true, false, Key::O, kShift});
+  settle(0.5);
+  check(O->isOpen(), "Shift+O still does");
+  A->setMode(ui::ArrangeScreen::Mode::Clips);
+  settle(0.2);
+  check(!O->isOpen() && O->hidden(), "the Clips page closes it");
+  A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+  app.frame().prefs.reset("arrange.overview");
+  settle(0.2);
+  A->setHeadersRight(true);
+  settle(0.2);
+  app.key({true, false, Key::O, kShift});
+  settle(0.6);
+  shot("10-headers-right");
+  check(O->isOpen() && O->xOf(S()->endBeat) < O->bounds().width() - 120, "with the track headers on the right the names are on the right too");
+  esc();
+  settle(0.5);
+  A->setHeadersRight(false);
+
+  // ---- a big song
+  {
+    song::Song big;
+    fm::Value v;
+    fm::json::read(bigSong(), v, err);
+    big.openValue(v, "Big");
+    const std::string f = out + "/big.421";
+    check(big.save(f, err) && app.openSong(f), "a song with 60 tracks, 960 clips and 180 automations opens " + err);
+  }
+  settle(0.6);
+  ms.clear();
+  for (int i = 0; i < 20; ++i) { wheel(m, i < 10 ? 3 : -3); frame(); }
+  std::printf("     zooming the arrangement: %.1f ms a frame\n", mid(ms));
+  settle(0.4);
+  app.key({true, false, Key::O, kShift});
+  ms.clear();
+  settle(0.35);
+  std::printf("     fading in: %.1f ms a frame (%d frames, longest %.1f)\n", mid(ms), (int)ms.size(), ms.empty() ? 0 : *std::max_element(ms.begin(), ms.end()));
+  check(O->isOpen(), "the overview of it opens");
+  settle(0.3);
+  shot("11-big");
+  ms.clear();
+  for (int i = 0; i < 30; ++i) { wheel(m, i < 15 ? 3 : -3); frame(); }
+  std::printf("     zooming the whole picture: %.1f ms a frame\n", mid(ms));
+  settle(0.4);
+  A->play(0);
+  settle(0.5);
+  ms.clear();
+  share.clear();
+  settle(1);
+  check(mid(share) < plain + 0.005, "playing it redraws a small share (median " + std::to_string(mid(share)) + ", " + std::to_string(mid(ms)) + " ms)");
+  A->stop();
+  std::printf("%d checks, %d failed\n", gChecks, gFails);
+  return gFails ? 1 : 0;
+}

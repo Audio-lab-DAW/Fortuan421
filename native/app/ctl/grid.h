@@ -3,8 +3,10 @@
 // also play notes in key (Keys) and a 4x4 drum kit (Drums). APCs: faders on the 8 levels (Shift + track buttons: pan, the selected
 // device), track buttons; the APC40 also has arm / solo / mute, knobs with rings, transport and tempo. Event driven.
 #pragma once
+#include <algorithm>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -27,6 +29,16 @@ class Grid : public Surface {
   void refresh() override { soon(); }
   enum class Mode : uint8_t { Session, Keys, Drums };
   Mode mode() const { return fMode; }
+
+  // what it shows now, for the app's picture of it (keyboard/mini_push.h); x 8 = the scene buttons, r 0 = the top row
+  bool launchpad() const;
+  const char* name() const;
+  int rows() const;
+  int firstTrack() const { return std::max(0, track(0)); }
+  int firstScene() const { return fScene; }
+  uint8_t lightAt(int x, int r) const;
+  std::set<int> heldNotes() const;
+  void click(int x, int r, bool down);  // the same path as the hardware
 
   static std::string byName(const std::string& device);  // the kind of a device name, "" = no grid
   static std::vector<std::pair<std::string, std::string>> kinds();  // id, shown name
@@ -65,6 +77,7 @@ class Grid : public Surface {
   std::map<int, std::pair<int, int>> fHeld;  // pad note -> (track, pitch)
   std::map<int, std::pair<std::string, Caught>> fCaught;
   double fPaintAt = -1, fPainted = -1;
+  bool fChanged = false;  // a light changed since the last paint()
 };
 
 }  // namespace fn::ctl

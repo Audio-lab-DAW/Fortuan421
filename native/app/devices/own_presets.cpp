@@ -14,6 +14,7 @@ fm::KeyId slotKey(const std::string& type, bool inst) { return fm::key((inst ? "
 
 // the keys that stay with the song: a sampler's audio, the track a device listens to
 std::vector<std::string> songKeys(const std::string& type, bool inst, bool sounds) {
+  if (inst && type == "cortex") return {"src"};  // its microphone on or off
   if (inst) return sounds ? std::vector<std::string>{} : std::vector<std::string>{"buf", "sname"};
   if (hasSidechain(type)) return {"sc", "src"};
   return {};

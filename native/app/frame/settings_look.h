@@ -12,6 +12,12 @@ namespace fn::frame {
 
 // a 16-point line icon of a Settings tab ("general", "look", ...); an unknown id draws nothing
 void drawTabIcon(SkCanvas* c, const std::string& tab, const SkRect& r, SkColor col);
+// task VMN: every page has a colour of its own, in the tab list, the page's title and its section marks
+SkColor tabColor(const std::string& tab, const ui::Theme& t);
+// the page's title: its picture on a tile of its colour, the name, one line about it; `right` = a control at the right end
+ui::View* addPageHead(ui::View* page, const std::string& tab, const std::string& title, const std::string& about);
+// a section title inside a page, with a mark in the page's colour
+void addSectionHead(ui::View* page, const std::string& tab, const std::string& title);
 // one line under the page's title
 std::string tabAbout(const std::string& tab);
 

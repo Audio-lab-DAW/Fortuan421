@@ -58,6 +58,9 @@ struct Entry {
     // task ARA stage 2: the page asked for ARA ("ara":true in the spec); link: the plug-in's ARA document when it bound (it
     // keeps the plug-in alive, so it is let go first, on the main thread)
     bool araWanted = false; std::shared_ptr<AraLink> link; std::string araWhy;
+    // Fortuan Native ("open" in the spec, the number of the opened song): the song's state goes into the plug-in once per opened
+    // song; after that the plug-in itself knows best, a scene never sets it back. touched: something changed since the last read
+    double open = 0; std::shared_ptr<std::atomic<bool>> touched = std::make_shared<std::atomic<bool>>(false);
     int vrcRestarts = -1;   // task VRC: restarts seen by the last plugvals (a restart = every value again)
 };
 int gSerial = 0;
@@ -82,9 +85,15 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     const bool wantAra = !instrument && spec["ara"].t == JValue::Bool && spec["ara"].b;   // task ARA stage 2
     std::lock_guard<std::mutex> g(gM);
     auto it = gCache.find(key);
-    if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra)) {
-        std::shared_ptr<PluginInstance> old = it->second.p; std::shared_ptr<AraLink> oldL = it->second.link; gCache.erase(it); it = gCache.end();
+    const double open = spec["open"].num(0);
+    std::vector<uint8_t> carry;   // the settings of an instance that has to be made again (another sample rate), or of the one this is a copy of
+    if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra ||
+                              (open > 0 && it->second.open > 0 && it->second.open != open && st.empty()))) {   // (another song, where it was never touched)
+        std::shared_ptr<PluginInstance> old = it->second.p; std::shared_ptr<AraLink> oldL = it->second.link;
+        const bool same = open > 0 && it->second.open == open && it->second.path == path && it->second.uid == uid;
+        gCache.erase(it); it = gCache.end();
         bool was = false;
+        if (same) { BusyMark bm; plugUiSync([&] { if (!old->getState(carry)) carry.clear(); }); }
         plugUiSync([&] { was = plugUiClose(key); oldL.reset(); old.reset(); });   // its window closes, and it is let go on the main thread
         if (was) vpwSayClosed(key);   // task VPW
     }
@@ -101,15 +110,23 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
             if (p && !started) { link.reset(); p.reset(); }
         });
         if (!p) { if (err.empty()) err = (started ? "could not start " : "could not load ") + plugLabel(spec); return nullptr; }
+        if (const std::string from = spec["from"].str(); carry.empty() && !from.empty() && from != key) {   // a duplicated device: as the first one is now
+            auto o = gCache.find(from);
+            if (o != gCache.end() && o->second.path == path && o->second.uid == uid) {
+                BusyMark bm; std::shared_ptr<PluginInstance> op = o->second.p;
+                plugUiSync([&] { if (!op->getState(carry)) carry.clear(); });
+            }
+        }
         Entry e; e.p = p; e.path = path; e.uid = uid; e.sr = sr; e.instrument = instrument; e.serial = ++gSerial;
         e.araWanted = wantAra; e.link = link; e.araWhy = link ? std::string() : araWhy;
         if (wantAra) gLog.push_back(plugLabel(spec) + (link ? ": ARA on (" + link->factoryName + ")" : ": ARA not used: " + araWhy));
         it = gCache.emplace(key, e).first;
         {   // task VRC (alengine 1.55): gestures, restarts and preset loads from the plug-in tell the page to read its values again
             const std::string k = key;
-            e.p->setEventSink([k](uint32_t kind, uint32_t arg) {
+            e.p->setEventSink([k, touched = it->second.touched](uint32_t kind, uint32_t arg) {
                 const char* w = kind == evGestureBegin ? "begin" : kind == evGestureEnd ? "end" : kind == evRestart ? "restart" : kind == evPresetLoaded ? "preset" : kind == evStateSet ? "state" : nullptr;
                 if (!w) return;
+                if (kind == evGestureBegin || kind == evGestureEnd || kind == evPresetLoaded) *touched = true;
                 std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
                 if (out) out("{\"ev\":\"plug\",\"key\":" + jstr(k) + ",\"k\":\"" + w + "\",\"id\":" + std::to_string(arg) + "}");
             });
@@ -118,13 +135,17 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         for (const std::string& l : e.p->diag().setup) if (l.rfind("live controllers:", 0) == 0) gLog.push_back(plugLabel(spec) + ": " + l);   // task NB P1F
     }
     Entry& e = it->second;
-    if (!st.empty() && st != e.stateApplied) {
+    if (!carry.empty()) {
+        BusyMark bm; plugUiSync([&] { e.p->setState(carry); });
+        e.open = open; *e.touched = true;
+    } else if (!st.empty() && (open > 0 ? e.open != open : st != e.stateApplied)) {
         std::vector<uint8_t> bytes;
         bool took = false;
         if (b64dec(st, bytes) && !bytes.empty()) { BusyMark bm; plugUiSync([&] { took = e.p->setState(bytes); }); }
-        if (took) e.stateApplied = st;
+        if (took) { e.stateApplied = st; *e.touched = false; }
         else gLog.push_back("state not taken by " + plugLabel(spec));
     }
+    if (open > 0) e.open = open;
     e.used = true;
     if (linkOut) *linkOut = e.link;
     return e.p;
@@ -238,12 +259,21 @@ void vst3BeginLoad() { std::lock_guard<std::mutex> g(gM); for (auto& kv : gCache
 // (0.9: their windows are closed and they are let go on the main thread)
 int vst3Sweep() {
     std::vector<std::pair<std::string, std::shared_ptr<PluginInstance>>> gone;
+    std::vector<std::pair<std::string, std::shared_ptr<PluginInstance>>> keep;   // Fortuan Native: changed since the last read
     std::vector<std::shared_ptr<AraLink>> goneL;   // task ARA stage 2: documents go before their plug-ins
     {
         std::lock_guard<std::mutex> g(gM);
-        for (auto it = gCache.begin(); it != gCache.end();) { if (!it->second.used) { gone.emplace_back(it->first, it->second.p); if (it->second.link) goneL.push_back(it->second.link); it = gCache.erase(it); } else ++it; }
+        for (auto it = gCache.begin(); it != gCache.end();) { if (!it->second.used) { if (it->second.open > 0 && *it->second.touched) keep.emplace_back(it->first, it->second.p); gone.emplace_back(it->first, it->second.p); if (it->second.link) goneL.push_back(it->second.link); it = gCache.erase(it); } else ++it; }
     }
     const int n = (int)gone.size();
+    // what the user set in it goes to the app first: undo brings the device back as it was
+    for (auto& kv : keep) {
+        std::vector<uint8_t> b; bool got = false;
+        { BusyMark bm; plugUiSync([&] { got = kv.second->getState(b); }); }
+        std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
+        if (got && out) out("{\"ev\":\"plugstate\",\"key\":" + jstr(kv.first) + ",\"state\":" + jstr(b64enc(b)) + "}");
+        plugUiSync([&] { kv.second.reset(); });
+    }
     std::vector<std::string> shut;   // task VPW: the windows that were open, so the page drops their frames
     if (n) plugUiSync([&] { for (auto& kv : gone) if (plugUiClose(kv.first)) shut.push_back(kv.first); goneL.clear(); gone.clear(); });
     for (const std::string& k : shut) vpwSayClosed(k);
@@ -267,6 +297,7 @@ std::string vst3StateJson(const std::string& key, bool all) {
         std::vector<uint8_t> b; bool got = false; PluginInstance* pi = kv.second.p.get();
         { BusyMark bm; plugUiSync([&] { got = pi->getState(b); }); }
         if (!got) continue;
+        if (!win) *kv.second.touched = false;
         std::string enc = b64enc(b); kv.second.stateApplied = enc;   // the page will send this back: no need to set it again
         s += (first ? "" : ",") + jstr(kv.first) + ":{\"state\":" + jstr(enc) + ",\"latency\":" + std::to_string(kv.second.p->latencySamples()) + "}"; first = false;
     }
@@ -351,7 +382,7 @@ std::string vst3EditorJson(const std::string& key, const std::string& action, st
     {
         std::lock_guard<std::mutex> g(gM);
         auto it = gCache.find(key);
-        if (it != gCache.end()) { p = it->second.p; name = p->info().name; }
+        if (it != gCache.end()) { p = it->second.p; name = p->info().name; if (action == "open") *it->second.touched = true; }
     }
     if (action == "close") {
         bool was = false; plugUiSync([&] { was = plugUiClose(key); });
@@ -469,7 +500,7 @@ std::string vst3SetJson(const std::string& key, bool hasId, double id, double v,
     if (!list.empty()) { JValue a; std::string err; if (parseJson(list, a, err) && a.t == JValue::Array) for (auto& x : a.a) if (x.t == JValue::Array && x.a.size() >= 2) L.push_back({(uint32_t)x.a[0].num(0), std::max(0.0, std::min(1.0, x.a[1].num(0)))}); }
     std::string s = "\"ok\":true,\"key\":" + jstr(key) + ",\"vals\":[";
     plugUiSync([&] { bool first = true; for (auto& kv : L) { p->setParam(kv.first, kv.second); s += (first ? "" : ",") + vrcVal(p.get(), kv.first); first = false; } });
-    e->stamp = -1;   // the state is read back at the next save
+    e->stamp = -1; *e->touched = true;   // the state is read back at the next save
     return s + "]";
 }
 std::string vst3ValsJson(const std::string& key) {
@@ -499,7 +530,7 @@ std::string vst3PresetJson(const std::string& key, int index) {
         if (ok) s = vrcAllVals(p.get());
     }); }
     if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err.empty() ? std::string("not loaded") : err);
-    e->stamp = -1; e->vrcRestarts = p->editStats().restarts; p->takeTouchedParams();
+    e->stamp = -1; *e->touched = true; e->vrcRestarts = p->editStats().restarts; p->takeTouchedParams();
     return "\"ok\":true,\"key\":" + jstr(key) + ",\"i\":" + std::to_string(index) + ",\"vals\":" + s;
 }
 }  // namespace al

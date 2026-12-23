@@ -8,6 +8,7 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/utils/SkParsePath.h"
+#include "yoga/Yoga.h"
 
 namespace fn::frame {
 using namespace ui;
@@ -38,6 +39,8 @@ const SkPath* iconOf(const std::string& tab) {  // 16 x 16
     add("project", "M2.5 12.5V4H6.5L8 5.8H13.5V12.5Z");
     add("export", "M8 9.5V2.5M5 5.2L8 2.3L11 5.2M3 9V13.5H13V9");
     add("performance", "M2.5 12a6 6 0 1 1 11 0M8 10.5L11 6.2M7 11.2a1 1 0 1 0 2 0a1 1 0 1 0 -2 0");
+    add("plugins", "M6 2.5V5.5M10 2.5V5.5M4 5.5H12V8.5a4 4 0 0 1 -8 0ZM8 12.5V14");
+    add("chords", "M2.5 4H13.5V12H2.5ZM5.2 4V8.5M8 4V8.5M10.8 4V8.5M4 12V8.5H6.4V12M9.6 12V8.5H12V12");
     add("developer", "M5.5 4.5L2 8L5.5 11.5M10.5 4.5L14 8L10.5 11.5M9 3L7 13");
     return r;
   }();
@@ -105,6 +108,67 @@ void drawTabIcon(SkCanvas* c, const std::string& tab, const SkRect& r, SkColor c
   c->restore();
 }
 
+SkColor tabColor(const std::string& tab, const Theme& t) {
+  static const std::map<std::string, SkColor> m = {
+      {"general", 0xff8fa3c8}, {"look", 0xffb79bff}, {"layout", 0xff4fd1c5}, {"audio", 0xff5b9dff}, {"midi", 0xff4ecb83},
+      {"mixer", 0xfff2b84b}, {"arrange", 0xffff9d5c}, {"project", 0xffe8d25a}, {"export", 0xff5fd0ee},
+      {"performance", 0xffff7a9c}, {"developer", 0xffa0a6b4}, {"plugins", 0xff7ad6a0}, {"chords", 0xffc98bff},
+  };
+  auto it = m.find(tab);
+  const SkColor c = it == m.end() ? t.lab : it->second;
+  return t.light ? mix(c, SK_ColorBLACK, 0.62f) : c;  // on a light page the same hue, darker
+}
+
+namespace {
+class PageHead : public View {
+ public:
+  PageHead(std::string tab, const std::string& title, const std::string& about) : fTab(std::move(tab)) {
+    row().alignItems(1).gap(8).padding(2, 4);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 50);
+    View* words = add<View>();
+    words->grow().shrink(1).gap(1);
+    words->add<Label>(title, 4, Label::Ink, 600)->lines(1);
+    if (!about.empty()) words->add<Label>(about, 1, Label::Mut)->lines(2);
+    YGNodeStyleSetMinHeight(node(), 40);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkColor col = tabColor(fTab, x.th);
+    const SkRect tile = SkRect::MakeXYWH(4, bounds().centerY() - 18, 36, 36);
+    c->drawRRect(SkRRect::MakeRectXY(tile, 9, 9), fillOf(withAlpha(col, x.th.light ? 0.16f : 0.14f)));
+    SkPaint s = fillOf(withAlpha(col, 0.35f));
+    s.setStyle(SkPaint::kStroke_Style);
+    c->drawRRect(SkRRect::MakeRectXY(tile.makeInset(0.5f, 0.5f), 9, 9), s);
+    drawTabIcon(c, fTab, tile.makeInset(8, 8), col);
+  }
+  std::string describe() const override { return "Page title"; }
+
+ private:
+  std::string fTab;
+};
+
+class SectionHead : public View {
+ public:
+  SectionHead(std::string tab, const std::string& title) : fTab(std::move(tab)) {
+    padding(0, 4);
+    YGNodeStyleSetPadding(node(), YGEdgeTop, 8);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 14);
+    add<Label>(title, 2, Label::Lab, 600);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const float y = bounds().bottom() - 14;
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, y, 3, 12), 1.5f, 1.5f), fillOf(tabColor(fTab, x.th)));
+  }
+
+ private:
+  std::string fTab;
+};
+}  // namespace
+
+View* addPageHead(View* page, const std::string& tab, const std::string& title, const std::string& about) {
+  return page->add<PageHead>(tab, title, about);
+}
+void addSectionHead(View* page, const std::string& tab, const std::string& title) { page->add<SectionHead>(tab, title); }
+
 std::string tabAbout(const std::string& tab) {
   static const std::map<std::string, std::string> m = {
       {"general", "What happens when Fortuan starts, closes and tells you something"},
@@ -118,6 +182,8 @@ std::string tabAbout(const std::string& tab) {
       {"export", "The file you get when you export a song"},
       {"performance", "How much the drawing may cost"},
       {"developer", "Advanced tools and resets"},
+      {"chords", "The chord sets for the Push pads and the keyboard: click one to load it, the star keeps it in Favourites"},
+      {"plugins", "Where Fortuan looks for plug-ins, and what it found"},
   };
   auto it = m.find(tab);
   return it == m.end() ? "" : it->second;

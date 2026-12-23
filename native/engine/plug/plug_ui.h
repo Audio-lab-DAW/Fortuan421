@@ -22,6 +22,9 @@ bool plugUiWindows();                               // true when windows can ope
 // engine in-process). Call once ON that main thread instead of plugUiMain: plug-in windows then open on it and plugUiSync
 // hands calls to it. Nothing where there are no windows.
 void plugUiAttach();
+// the main thread waits for the engine (a song is being saved and needs its plug-ins' settings): runs the calls that wait in
+// plugUiSync, for at most ms. Nothing else of the window loop runs meanwhile.
+void plugUiPump(int ms);
 
 // These run on the main thread (call them through plugUiSync).
 // Opens the instance's window, or brings it to the front when open. onClosed: the user closed it (main thread).

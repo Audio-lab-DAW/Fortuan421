@@ -12,31 +12,109 @@
 
 namespace fn::ui {
 
+// the lines of a grid over a clip: 0 = a step, 1 = a beat, 2 = a bar. Too close together: beats only, then bars only
+void ArrTimeline::warpLines(const song::Clip& k, const SkRect& r, double st, const std::function<void(float, int)>& f) const {
+  const song::SigMap& sg = fS->song()->sigs;
+  const double b0 = std::max(k.start, beatAt(std::max(r.left(), 0.f))), b1 = std::min(k.start + k.len, beatAt(std::min(r.right(), bounds().width())));
+  if (st * fS->fV.ppb < 6) st = std::max(st, 1.0);
+  const bool bars = st * fS->fV.ppb < 6;
+  int n = 0;
+  for (double b = std::max(0.0, b0); b <= b1 && n < 4000;) {
+    const song::SigMap::Pos p = sg.pos(b);
+    if (p.len <= 0) return;
+    for (int i = bars ? 0 : std::max(0, (int)std::floor((b - p.start) / st) - 1); i * st < p.len - 1e-6 && n < 4000; ++i) {
+      const double at = p.start + i * st;
+      if (at > b1 + 1e-6) return;
+      if (at >= b0 - 1e-6) { f(xOf(at), i == 0 ? 2 : std::fabs(i * st - std::round(i * st)) < 1e-6 ? 1 : 0); ++n; }
+      if (bars) break;
+    }
+    b = p.start + p.len + 1e-7;
+  }
+}
+
+ArrTimeline::WarpPiece ArrTimeline::warpPieceAt(SkPoint p, uint32_t mods) const {
+  if (!(mods & kShift) || !fS->song() || fS->tool != ArrangeScreen::Tool::Warp || !fS->warpBar()) return {};
+  const ArrHit h = hitAt(p);
+  if (h.track < 0 || h.clip < 0 || h.zone == ArrHit::Lane) return {};
+  const song::Clip& c = fS->song()->tracks[(size_t)h.track].clips[(size_t)h.clip];
+  if (!fS->warpBar()->has(c.id) || !c.warpOn || c.warp.size() < 2 || warpMarkerAt(c, h, p.x()) >= 0) return {};
+  const double b = beatAt(p.x()) - c.start + c.off;
+  for (size_t i = 0; i + 1 < c.warp.size(); ++i) if (b >= c.warp[i].b && b < c.warp[i + 1].b) return {c.id, (int)i};
+  return {};
+}
+
+void ArrTimeline::hoverPiece(SkPoint p, uint32_t mods) {
+  const WarpPiece q = warpPieceAt(p, mods);
+  if (q == fPiece) return;
+  for (const std::string& id : {fPiece.clipId, q.clipId})
+    if (int a, b; !id.empty() && fS->song()->findClip(id, a, b)) invalidate(clipRect(a, b));
+  fPiece = q;
+}
+
+// the piece under Shift: lit, with an arrow each way; while it slides, where its markers were and how far it went
+void ArrTimeline::drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, float top, float bottom) {
+  if (fPiece.k < 0 || fPiece.clipId != k.id || fPiece.k + 1 >= (int)k.warp.size()) return;
+  const bool slides = fG == G::WarpPiece;
+  const double og = k.start - k.off;
+  const float x0 = xOf(og + k.warp[(size_t)fPiece.k].b), x1 = xOf(og + k.warp[(size_t)fPiece.k + 1].b), w = x1 - x0;
+  if (w < 6) return;
+  c->drawRect(SkRect::MakeLTRB(x0, top, x1, bottom), fillP(pageC(slides ? 0x3dffd65a : 0x24ffd65a)));
+  const float cx = (x0 + x1) / 2, cy = (top + bottom) / 2, a = std::min(9.f, w / 5);
+  for (const float d : {-1.f, 1.f}) {
+    SkPath t;
+    t.moveTo(cx + d * (a + 3), cy); t.lineTo(cx + d * 3, cy - a * .7f); t.lineTo(cx + d * 3, cy + a * .7f); t.close();
+    SkPaint p = fillP(pageC(0xebffffff));
+    p.setAntiAlias(true);
+    c->drawPath(t, p);
+  }
+  if (!slides || fWarp0.size() != k.warp.size()) return;
+  double moved = 0;
+  for (int i : {fPiece.k, fPiece.k + 1}) {
+    if (i < 1 || i + 1 >= (int)k.warp.size()) continue;
+    moved = k.warp[(size_t)i].b - fWarp0[(size_t)i].b;
+    c->drawRect(SkRect::MakeXYWH(xOf(og + fWarp0[(size_t)i].b), top, 1, bottom - top), fillP(pageC(0x66ffffff)));
+  }
+  if (std::fabs(moved) < 1e-6) return;
+  const double ms = (moved > 0 ? 1 : -1) * std::fabs(fS->song()->tempo.span(og + k.warp[(size_t)std::max(1, fPiece.k)].b - moved, og + k.warp[(size_t)std::max(1, fPiece.k)].b)) * 1000;
+  char t[64];
+  std::snprintf(t, sizeof t, "%+.2f beats  ·  %+.0f ms", moved, ms);
+  const float tw = textW(x, t, 11) + 16;
+  c->drawRoundRect(SkRect::MakeXYWH(cx - tw / 2, top + 8, tw, 20), 10, 10, fillP(pageC(0xe0080a12)));
+  textAt(c, x, t, cx - tw / 2 + 8, top + 22, 11, pageC(0xffffe39a), false, true);
+}
+
+// the grid the markers go to, as hairlines behind the wave of every clip in the warp view
+void ArrTimeline::drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r) {
+  if (fS->tool != ArrangeScreen::Tool::Warp || !fS->warpBar() || !fS->warpBar()->has(k.id) || r.height() < 24) return;
+  const double st = fS->warpBar()->grid();
+  if (st <= 0) return;
+  std::vector<SkPoint> p[3];
+  warpLines(k, r, st, [&](float x, int kind) { x = std::round(x) + .5f; p[kind].push_back({x, r.top() + 16}); p[kind].push_back({x, r.bottom() - 1}); });
+  const SkColor ink[3] = {pageC(0x3a9fd0ff), pageC(0x669fd0ff), pageC(0x8cc4e2ff)};
+  for (int i = 0; i < 3; ++i) if (!p[i].empty()) c->drawPoints(SkCanvas::kLines_PointMode, {p[i].data(), p[i].size()}, lineP(ink[i], 1));
+}
+
 void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top) {
   if (!k.warpOn || k.warp.empty()) {
-    if (!(fS->tool == ArrangeScreen::Tool::Warp && fS->warpBar() && fS->warpBar()->clipId() == k.id)) return;
+    if (!(fS->tool == ArrangeScreen::Tool::Warp && fS->warpBar() && fS->warpBar()->has(k.id))) return;
   }
-  const bool view = fS->tool == ArrangeScreen::Tool::Warp && fS->warpBar() && fS->warpBar()->clipId() == k.id;
+  const bool view = fS->tool == ArrangeScreen::Tool::Warp && fS->warpBar() && fS->warpBar()->has(k.id);
   const double og = k.start - k.off;  // song beat of the recording's start
-  std::vector<song::WarpPt> P = k.warp;
-  std::sort(P.begin(), P.end(), [](const song::WarpPt& a, const song::WarpPt& b) { return a.s < b.s; });
+  const std::vector<song::WarpPt>& P = k.warp;  // in order
   float ty = top.bottom();
   if (view && r.height() > 30) {
     // the band under the name strip with the grid: beats as bigger dots, the snap steps as small ones
     const SkRect band = SkRect::MakeLTRB(r.left(), ty, r.right(), ty + 12);
     c->drawRect(band, fillP(pageC(0x8c080a12)));
-    double st = std::max(0.0625, fS->snapStep());
-    while (st * fS->fV.ppb < 7) st *= 2;
-    const double b0 = std::max(k.start, beatAt(std::max(r.left(), 0.f))), b1 = std::min(k.start + k.len, beatAt(r.right()));
-    int n = 0;
-    for (double b = std::ceil((b0 - 1e-6) / st) * st; b <= b1 + 1e-6 && n < 4000; b += st, ++n) {
-      const bool beat = std::fabs(b - std::round(b)) < 1e-6;
-      const float px = xOf(b), rr = beat ? 2.f : 1.2f;
-      c->drawRect(SkRect::MakeXYWH(px - rr, ty + 6 - rr, rr * 2, rr * 2), fillP(beat ? pageC(0xbfffffff) : pageC(0x59ffffff)));
-    }
+    const double st = fS->warpBar()->grid();
+    warpLines(k, r, st > 0 ? st : 1, [&](float px, int kind) {
+      const float rr = kind ? 2.f : 1.2f;
+      c->drawRect(SkRect::MakeXYWH(px - rr, ty + 6 - rr, rr * 2, rr * 2), fillP(kind ? pageC(0xbfffffff) : pageC(0x59ffffff)));
+    });
     ty += 12;
   }
   if (!k.warpOn) return;
+  if (view) drawWarpPiece(c, x, k, ty, r.bottom());
   const bool dragging = fG == G::Warp && fClipId == k.id;
   for (size_t i = 1; i + 1 < P.size(); ++i) {  // the first and last marker are the clip's ends: no handle
     const float wx = xOf(og + P[i].b);

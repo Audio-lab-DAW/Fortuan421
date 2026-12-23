@@ -17,7 +17,11 @@
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
 #include "plugins/plugins.h"
+#include "arrange/arrange.h"
+#include "devices/browser.h"
+#include "devices/song_link.h"
 #include "song/engine.h"
+#include "song/song.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -36,6 +40,8 @@ void check(bool ok, const std::string& what) {
 std::vector<std::string> gLines;   // every protocol line the app sent
 std::vector<std::pair<std::string, std::string>> gQueue;  // answers to give at the next poll
 song::Engine* gEngine = nullptr;
+std::string gState = "QUJD";       // what the plug-ins' settings are right now
+std::string gScene;                // the last scene the app sent
 
 const char* kScan = R"J({"re":"plugins","ok":true,"hostArch":"arm64","folders":["/Library/Audio/Plug-Ins/VST3"],"bundles":[
  {"path":"/V/Zeta Synth.vst3","archs":"arm64","ok":true,"crashed":false,"timedOut":false,"wrongArch":false,"error":"","seconds":0.4,
@@ -68,7 +74,7 @@ class FakeEngine : public song::Engine {
   ~FakeEngine() override { gEngine = nullptr; }
   std::string name() const override { return "fake"; }
   bool hasSound() const override { return false; }
-  void load(const std::string&, const std::string&, std::function<void(bool, std::string)> done) override { done(true, ""); }
+  void load(const std::string& scene, const std::string&, std::function<void(bool, std::string)> done) override { gScene = scene; done(true, ""); }
   bool loading() const override { return false; }
   void play(double) override {}
   void stop() override {}
@@ -90,6 +96,7 @@ class FakeEngine : public song::Engine {
     if (c == "plugins") a = kScan;
     else if (c == "pluglist") a = R"({"re":"pluglist","ok":true,"loaded":[{"key":"t1","name":"Zeta Synth","vendor":"Test","instrument":true,"active":true}]})";
     else if (c == "plugparams") a = paramsAnswer();
+    else if (c == "plugstate") a = R"({"re":"plugstate","ok":true,"states":{")" + str(line, "\"key\":\"") + R"(":{"state":")" + gState + "\",\"latency\":0}}}";
     else if (c == "plugset") {
       int id = num(line, "\"id\":");
       a = R"({"re":"plugset","ok":true,"key":"t1","vals":[[)" + std::to_string(id) + ",0.7,\"seven\"]]}";
@@ -358,6 +365,104 @@ int main(int argc, char** argv) {
     check(r.app->plugins().araClips(), "ARA: the Settings switch turns ARA clips on");
     r.app->frame().prefs.set("audio.araClips", Json(false));
     check(!r.app->plugins().araClips(), "ARA: and off");
+  }
+
+  // ---- plug-ins of a song: found in the browser, added, their settings saved ---------------------------------------------------
+  {
+    Rig r(dir, out);
+    r.settle();
+    auto song = std::make_unique<song::Song>();
+    fm::Value v;
+    std::string err;
+    fm::json::read(R"J({"bpm":120,"tracks":[{"id":"t1","name":"Voice","kind":"audio","vol":0.8,"pan":0,"fx":[],"aclips":[]}]})J", v, err);
+    song->openValue(v, "Plug-ins");
+    r.app->arrangement()->openSong(std::move(song));
+    r.settle();
+    auto S = [&]() -> song::Song& { return *r.app->arrangement()->song(); };
+    auto fx = [&](int t, int i) { return S().value().get("tracks").at(t).get("fx").at(i); };
+    auto key = [&](const fm::Value& d) { const fm::Value p = dev::songPlug(d); return p.isObj() ? std::string(p.get("key").str()) : std::string(); };
+
+    r.app->showArrangement(true);
+    r.app->arrangement()->selectTrack(0);
+    r.app->frame().cmds.run("plugins.add");
+    r.settle();
+    auto* b = static_cast<dev::BrowserDrawer*>(r.findAny("browser"));
+    check(b && b->only() == dev::BrowserDrawer::Plugins && b->visibleCards().size() == 2, "browser: Cmd+K opens it on the VST3 effects" + (b ? " (only " + std::to_string((int)b->only()) + ", " + std::to_string(b->visibleCards().size()) + " cards)" : std::string(" (not open)")));
+    if (!b) return 1;
+    r.shot("browser-plugins");
+    b->setOnly(dev::BrowserDrawer::All);
+    r.settle();
+    r.shot("browser-all");
+    b->setQuery("alpha");
+    r.settle();
+    auto cards = b->visibleCards();
+    check(cards.size() == 1 && cards[0]->def().name == "Alpha EQ" && cards[0]->def().plug(), "browser: the search finds a plug-in");
+    b->setQuery("cele");
+    r.settle();
+    check(b->visibleCards().size() == 1 && b->visibleCards()[0]->def().name == "Melo", "browser: and by its maker");
+    b->setQuery("alpha");
+    r.settle();
+    if (cards = b->visibleCards(); !cards.empty()) cards[0]->onClick(cards[0], 2);
+    r.settle();
+    const std::string k1 = S().value().get("tracks").at(0).get("fx").size() == 1 ? key(fx(0, 0)) : "";
+    check(!k1.empty() && dev::songPlug(fx(0, 0)).get("path").str() == "/V/Alpha EQ.vst3" && dev::songPlug(fx(0, 0)).get("uid").str() == "U2",
+          "browser: a double-click puts the plug-in on the track with its file and class");
+    check(gScene.find("Alpha EQ.vst3") != std::string::npos && gScene.find("\"open\":") != std::string::npos, "browser: the engine gets it");
+    b->setMode(true);
+    b->setQuery("zeta");
+    r.settle();
+    check(b->visibleCards().size() == 1, "browser: plug-in instruments");
+    r.app->showDevices(true);
+    r.settle();
+    r.shot("plugin-card");
+
+    // settings
+    gState = "S1";
+    r.app->plugins().set(k1, 106, 0.7, {});
+    r.settle(3);
+    const size_t undo = S().store().undoSteps().size();
+    r.settle(150);
+    check(S().plugState(k1) == "S1", "settings: read into the song two seconds after the last touch");
+    check(S().dirty() && S().store().undoSteps().size() == undo, "settings: the song has something to save, undo knows nothing of it");
+    gState = "S2";
+    r.app->plugins().set(k1, 106, 0.8, {});
+    r.frame();
+    const std::string file = out + "/plug-song.421";
+    check(S().save(file, err) && S().plugState(k1) == "S2", "settings: a save reads what was changed a moment ago" + (err.empty() ? "" : ": " + err));
+    {
+      song::Song t;
+      const bool ok = t.open(file, err);
+      check(ok && t.plugState(k1) == "S2" && t.sceneJson(48000, out).find("\"state\":\"S2\"") != std::string::npos, "settings: opened again, the engine gets them");
+    }
+    gState = "S3";
+    r.app->plugins().set(k1, 106, 0.9, {});
+    r.frame();
+    S().duplicateTracks({0});
+    r.settle();
+    const std::string k2 = S().value().get("tracks").size() == 2 ? key(fx(1, 0)) : "";
+    check(!k2.empty() && k2 != k1 && key(fx(0, 0)) == k1, "duplicate: the copy's plug-in is one of its own");
+    check(S().plugState(k1) == "S3" && S().plugState(k2) == "S3", "duplicate: with the settings of the first one");
+    S().undo();
+    r.settle();
+    check(S().value().get("tracks").size() == 1 && S().plugState(k1) == "S3", "undo: takes the copy away, the settings stay");
+    gState = "S4";
+    gEngine->onEvent("{\"ev\":\"plugstate\",\"key\":\"" + k1 + "\",\"state\":\"S4\"}");
+    r.settle(2);
+    check(S().plugState(k1) == "S4", "settings: a plug-in the engine lets go leaves its settings");
+    const int asked = countLines("plugstate");
+    r.settle(200);
+    check(countLines("plugstate") == asked, "settings: nothing asks while nothing changes");
+
+    // the plug-ins window's Add
+    r.app->frame().cmds.run("plugins.scan");
+    r.settle();
+    r.app->frame().cmds.run("plugins.list");
+    r.settle();
+    View* pw = r.findAny("plug-ins window");
+    if (View* add = pw ? r.find(pw, "Add") : nullptr) r.click(add);  // the first of the list: Alpha EQ
+    r.settle();
+    r.shot("added");
+    check(S().value().get("tracks").at(0).get("fx").size() == 2 && key(fx(0, 1)) != k1 && !key(fx(0, 1)).empty(), "plug-ins window: Add puts one on the selected track");
   }
   song::setEngineFactory(nullptr);
 

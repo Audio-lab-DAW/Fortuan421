@@ -36,7 +36,7 @@ Value with(const Value& o, const char* k, Value v) { return fm::objWith(o.isObj(
 }  // namespace
 
 bool rackDeviceOk(const std::string& type) {
-  if (type.empty() || type == "ftrack" || type == "vst3" || type == "duck" || type == "sdly") return false;
+  if (type.empty() || type == "ftrack" || type.compare(0, 4, "vst3") == 0 || type == "duck" || type == "sdly") return false;
   const dev::DeviceDef* d = dev::Catalog::get().fx(type);
   return d && !d->midi && d->offered;
 }

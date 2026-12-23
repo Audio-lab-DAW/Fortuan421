@@ -2,6 +2,7 @@
 // the Latency switch. The views themselves are in clips/clips.cpp; this file only wires them to the screen.
 #include "arrange/arrange.h"
 #include "arrange/audio_bar.h"
+#include "arrange/song_overview.h"
 
 #include <algorithm>
 
@@ -17,13 +18,14 @@ void ArrangeScreen::layoutMode() {
   fClipsV->setHidden(!grid);
   fLive->setHidden(fMode != Mode::Live);
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
-  fDockBtn->setOn(fDockOn);
+  fDockBtn->setOn(fDockOpen);
   fLatBtn->setOn(latencyActive());
   frameStateChanged();
 }
 
 void ArrangeScreen::setMode(Mode m) {
   if (m == fMode) return;
+  fSongOv->drop();
   const bool live = m == Mode::Live || fMode == Mode::Live;
   if (fAudioBar) fAudioBar->close();
   if (inClip) inClip->close();
@@ -37,9 +39,16 @@ void ArrangeScreen::setMode(Mode m) {
 
 void ArrangeScreen::setDock(bool on) {
   if (!fSong) return;
+  openDock(on);
+  if (fSong->viewValue("dock").num() != (on ? 1 : -1)) fSong->setViewValue("dock", fm::Value::num(on ? 1 : -1));
+}
+
+void ArrangeScreen::openDock(bool on) {
   if (on && fMode != Mode::Arrangement) setMode(Mode::Arrangement);
+  fDockOpen = on;
+  fDockBtn->setOn(on);
   fV.x0 = on ? dock()->openBeat() : std::max(0.0, fV.x0);
-  if (!on) fV.y0 = std::max(0.f, fV.y0);
+  if (!on) { fV.y0 = std::max(0.f, fV.y0); fSongView.x0 = std::max(0.0, fSongView.x0); }
   viewChanged();
 }
 
@@ -55,9 +64,14 @@ void ArrangeScreen::setGridStyle(bool left, const std::string& id) {
   if (onPref) onPref(left ? "arrange.gridDock" : "arrange.gridAfter", id);
 }
 
+// a narrow bar has room for "Lat" alone; whether it acts is its lit face
+void ArrangeScreen::latencyText() {
+  if (fLatBtn) fLatBtn->setText(fLatSmall ? "Lat" : latency == 1 ? "Latency auto" : "Latency");
+}
+
 void ArrangeScreen::setLatency(int m) {
   latency = std::clamp(m, 0, 2);
-  fLatBtn->setText(latency == 1 ? "Latency auto" : "Latency");  // task WLP: drawn in capitals, lit while it acts
+  latencyText();
   layoutMode();
   fTimeline->dropPictures();
   fTimeline->invalidate();
