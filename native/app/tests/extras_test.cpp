@@ -640,14 +640,14 @@ void testFloating(const std::string& out) {
     const SkRect follow = at("top.follow"), back = A->backButton()->winRect(), rec = A->recButton()->winRect(), arch = A->archiveButton()->winRect();
     const SkRect R = A->ruler()->winArea(), modes = at("view.arrange"), live = at("view.live");
     check(std::fabs(T.right() - follow.right() - 8) < 4 && follow.left() >= at("top.toolRight").right() && std::fabs(follow.centerY() - at("top.toolRight").centerY()) < 1, "Follow is the last button at the right end, after the tools");
-    check(in({3, R.top() + 8}, A->ruler()) && in({a.W - 3.f, R.top() + 8}, A->ruler()) && in({modes.centerX(), R.top() + 8}, A->ruler()), "the ruler goes from edge to edge, with nothing on it");
+    check(in({3, R.top() + 8}, A->ruler()) && in({a.W - 3.f, R.top() + 8}, A->ruler()) && in({live.right() + 12, R.top() + 8}, A->ruler()), "the ruler goes from edge to edge, behind what floats over it");
     {  // the playhead's head on the ruler: plain white, also while the view follows
       const float hx = T.left() + float((A->beatNow() - A->view().x0) * A->view().ppb), hy = R.top() + ui::ArrRuler::kRowA;
       int white = 0, all = 0;
       for (float dx : {-3.f, -2.f, -1.f, 1.f, 2.f, 3.f}) for (float dy = 2; dy <= 7; ++dy) { ++all; white += off(px(hx + dx, hy + dy), SK_ColorWHITE) < 12; }
       check(A->follow && white == all, "the playhead's head is plain white (" + std::to_string(white) + " of " + std::to_string(all) + " points)");
     }
-    check(modes.top() >= R.bottom() && modes.bottom() < T.top() + ui::ArrangeScreen::kModesRow + 2 && modes.left() < 12, "Arrange, Clips and Live right under the ruler, at the far left");
+    check(modes.top() > R.top() && modes.bottom() < R.bottom() && modes.left() < 12 && in({modes.centerX(), modes.centerY()}, A->findControl("view.arrange")->view), "Arrange, Clips and Live float over the ruler, at the far left");
     {
       a.click({live.centerX(), live.centerY()});
       a.settle(0.3);
@@ -675,15 +675,22 @@ void testFloating(const std::string& out) {
       a.click({follow.centerX(), follow.centerY()});
       A->setSectionRow(true);
       a.settle(0.3);
-      const SkRect low = at("view.arrange");
-      check(low.top() > modes.top() + 10, "a row under the ruler moves the three buttons down");
       for (auto m : {ui::ArrangeScreen::Mode::Clips, ui::ArrangeScreen::Mode::Live}) {
         A->setMode(m);
         a.settle(0.3);
-        check(at("view.arrange") == low, "with it too they stand in the same place in every view");
+        check(at("view.arrange") == modes, "with a row under the ruler too they stand in the same place in every view");
         a.png(m == ui::ArrangeScreen::Mode::Clips ? "float-clips-rows.png" : "float-live-rows.png");
       }
       A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+      A->setHeadersRight(true);
+      a.settle(0.3);
+      const SkRect far = at("view.arrange");
+      check(at("view.live").right() > a.W - 12, "with the track headers on the right they stand at the right");
+      A->setMode(ui::ArrangeScreen::Mode::Clips);
+      a.settle(0.3);
+      check(at("view.arrange") == far, "in Clips too");
+      A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+      A->setHeadersRight(false);
       A->setSectionRow(false);
       a.settle(0.3);
       A->togglePlay();
@@ -711,10 +718,10 @@ void testFloating(const std::string& out) {
     check(!W.layers().empty(), "Grid opens its menu there");
     a.png("float-grid-menu.png");
     while (!W.layers().empty()) { const size_t n = W.layers().size(); a.app->key({true, false, Key::Escape, 0}); a.settle(0.3); if (W.layers().size() == n) break; }
-    check(arch.right() <= H.right() + 1 && arch.top() >= T.top() && arch.top() > modes.bottom() && arch.bottom() < T.top() + A->band(), "the archive at the top right over the tracks");
+    check(arch.right() <= H.right() + 1 && arch.top() >= T.top() && arch.top() > modes.bottom() && arch.bottom() < T.top() + ui::ArrangeScreen::kBand, "the archive at the top right over the tracks");
     const SkRect dev = D->foldButton()->winRect();
     check(dev.left() < panelOf(D).left() + 8 && dev.bottom() <= panelOf(D).top() + 1, "the Devices button at the left, over the track's strip");
-    {  // the buttons on the first track go up with it, behind the ruler, and the tracks reach the ruler
+    {  // the buttons on the first track go up with it, over the ruler, and so do the track headers
       const float g0 = at("top.snap").top(), h0 = arch.top();
       A->scrollBy(0, 10);
       a.settle(0.3);
@@ -733,12 +740,23 @@ void testFloating(const std::string& out) {
         for (int y = (int)R.top(); y < (int)T.top() + 60; ++y) for (int x = 0; x < moved.width(); ++x) other += off(moved.getColor(x, y), fresh.getColor(x, y)) > 6;
         check(other == 0, "and leave nothing behind where they were, " + std::to_string(other) + " pixels");
       }
-      A->scrollBy(0, 80);
+      A->scrollBy(0, 20);
+      a.settle(0.3);
+      a.png("float-over.png");
+      {  // on their way up they lie over the ruler and answer there
+        const SkRect ar = A->archiveButton()->winRect();
+        check(ar.top() < R.bottom() - 10 && in({ar.centerX(), ar.top() + 4}, A->archiveButton()), "Controls and the archive go over the ruler");
+      }
+      A->scrollBy(0, 60);
       a.settle(0.3);
       a.png("float-up.png");
       check(in({at("top.snap").centerX(), T.top() + 3}, A->timeline()) && in({H.left() + 60, T.top() + 3}, A->headers()), "scrolled up, clips and track headers go all the way to the ruler");
-      check(in({A->archiveButton()->winRect().centerX(), R.top() + 8}, A->ruler()), "and the buttons on the left are gone behind it");
-      check(!in({modes.centerX(), T.top() + 3}, A->findControl("view.arrange")->view) && in({modes.centerX(), R.top() + 8}, A->ruler()), "Arrange, Clips and Live too");
+      {
+        const float rowTop = T.top() + A->rowTop(0) - A->view().y0;
+        check(rowTop < R.top() && in({H.left() + 60, R.top() + 8}, A->headers()) && in({H.left() + 60, R.bottom() - 4}, A->headers()), "the track headers go on over the ruler");
+        check(in({H.right() + 60, R.top() + 8}, A->ruler()) && in({H.right() + 60, R.bottom() - 4}, A->ruler()), "over the clips the ruler stays");
+      }
+      check(A->archiveButton()->winRect().bottom() < R.top() && at("view.arrange").bottom() < R.top(), "Controls, the archive, Arrange, Clips and Live are gone behind the top bar");
       a.app->frame().cmds.run("view.live");
       a.settle(0.3);
       const bool keyed = A->mode() == ui::ArrangeScreen::Mode::Live && at("view.arrange") == modes;

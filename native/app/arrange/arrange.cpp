@@ -126,7 +126,6 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fHeaders->grow();
   analysers.left = docked->add<View>();
   buildFloats();  // what floats over the arrangement above the first track (frame_bars.cpp)
-  placeModes();
   fSongOv = body->add<SongOverview>(this);  // over the headers and the timeline while it is open
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   fAudioBar = add<AudioBar>(this);
@@ -246,7 +245,7 @@ void ArrangeScreen::updateRows() {
   for (size_t i = 0; i < fRowY.size(); ++i) was.push_back(i + 1 < fRowY.size() ? fRowY[i] + shiftOf((int)i) : masterTop());
   fRowY.clear();
   fTrackIndex.clear();
-  float y = band();
+  float y = kBand;
   if (fSong)
     for (size_t i = 0; i < fSong->tracks.size(); ++i) {
       fRowY.push_back(y);
@@ -392,7 +391,7 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
   fV.scale = fPicView.scale;  // every fit starts from the heights from before
   fV.laneH = fPicView.laneH;
   // Ilja, 23 Dec 2026 ("it should zoom in much more, so it fills the screen more"): the clip takes the timeline's width beside
-  // the keys, and the height between the buttons that float at the top (band()) and the editor's two round bars
+  // the keys, and the height between the buttons that float at the top (kBand) and the editor's two round bars
   const float KEYW = 54, EDGE = 10, BAR = 78;  // BAR: the gap, both round bars and a margin (kPicGap + kPicBars)
   const float W = timelineWidth() > 50 ? timelineWidth() : 1000;
   const float L = fTimeline->frame().height() > 50 ? fTimeline->frame().height() : 600;
@@ -416,9 +415,9 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
   picFp = fV.ppb;
   pianoRow = t;
   picClip = clipId;
-  picH = std::max(160.f, std::round(L - band() - BAR - 4));
+  picH = std::max(160.f, std::round(L - kBand - BAR - 4));
   updateRows();
-  fV.y0 = rowTop(t) - band();
+  fV.y0 = rowTop(t) - kBand;
   // picLoop: the loop follows the clip while it is open (the engine's loop only; the song's own loop comes back on close)
   picLoopOn = true; picLoopA = c.start; picLoopB = c.start + c.len;
   hEngineLoop(true, c.start, c.start + c.len);
@@ -841,7 +840,7 @@ void ArrangeScreen::viewChanged() {
   if (fSong && fSong->liveOn) clampLive();
   fHeaders->viewMoved();
   fHeadTools->scrollOff.fY = -fV.y0;
-  fModeTools->scrollOff.fY = fMode == Mode::Arrangement ? -fV.y0 : 0;  // in Clips and Live they stand in a bar
+  modesScroll();
   // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
   fDockOn = fDockOpen && fV.x0 < -1e-6;
@@ -865,7 +864,6 @@ void ArrangeScreen::showArcRow(bool on) {
   if (on == !arcRow->hidden()) { arcRow->invalidate(); return; }
   arcRow->setHidden(!on);
   arcHead->setHidden(!on);
-  placeModes();
   relayout();
 }
 
@@ -876,7 +874,6 @@ void ArrangeScreen::updateChordRow() {
   if (on == !chordRow->hidden()) { chordRow->invalidate(); return; }
   chordRow->setHidden(!on);
   fChordSpacer->setHidden(!on);
-  placeModes();
   relayout();
 }
 
@@ -2116,7 +2113,7 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
   if (!s) return;
   for (int t = 0; t < (int)s->tracks.size() && t < (int)fS->fRowY.size(); ++t) {
     const SkRect v = volRect(t), p = panRect(t);
-    if (v.bottom() < 0 || v.top() > area().height()) continue;
+    if (v.bottom() < area().top() || v.top() > area().bottom()) continue;
     out.push_back({"t:" + s->tracks[t].id + ":vol", v});
     out.push_back({"t:" + s->tracks[t].id + ":pan", p});
   }
