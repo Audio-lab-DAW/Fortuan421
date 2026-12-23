@@ -25,6 +25,14 @@ namespace fn::frame { class AppFrame; class Registry; }
 
 namespace fn::ai {
 
+// a split stem (or the audio it came from), held in memory while the user listens to it
+struct StemPart {
+  std::string name;
+  uint32_t color = 0;  // ARGB
+  std::shared_ptr<const std::vector<float>> L, R;
+  double rate = 44100;
+};
+
 struct SongBridge {
   std::function<song::Song*()> song;                                   // the open song (null = none)
   std::function<void(int track, const char* key)> toggle;              // "mute" | "solo"
@@ -40,6 +48,14 @@ struct SongBridge {
   std::function<std::string(const std::string& genre, const MusicKey& key, int bars, uint32_t seed)> startLoop;
   // new audio tracks from files (stems); returns what happened in words
   std::function<std::string(const std::vector<std::string>& wavs, const std::string& name)> addAudio;
+  // the chosen stems as tracks, one undo step, in place of the clip they were split from ("" = a file: from the song's
+  // start). said = what happened in words; false = nothing was added (said "" = no song is open)
+  std::function<bool(const std::string& clip, const std::vector<StemPart>&, const std::string& name, std::string& said)> addStems;
+  // listening outside the song: a stem from `at` seconds, the one before stops; returns its number. hearing(number) =
+  // nothing else was started or stopped since
+  std::function<int(const StemPart&, double at)> hear;
+  std::function<bool(int)> hearing;
+  std::function<void()> hush;
   // the production skills (studio.h)
   std::function<void()> edited;                                        // the song was changed: screen and engine follow
   std::function<std::vector<int>()> selectedTracks;                    // the tracks of the selection, in song order
@@ -91,7 +107,7 @@ struct AiServices {
 
   ui::View* openAssistant(const std::string& text = "");  // text: put in its field, not sent
   ui::View* openGenerate();
-  ui::View* openSplit(const std::string& wavPath = "");
+  ui::View* openSplit(const std::string& wavPath = "", const std::string& clip = "");  // clip: the one that plays that file
   ui::View* openVoices(const std::string& wavPath = "");
   ui::View* openSamples();
   ui::View* openCortex();

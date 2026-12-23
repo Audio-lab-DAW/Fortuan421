@@ -219,8 +219,7 @@ void cortexPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, "Noise", G.mx, yb + 11, kMut, 8);
     for (int i = 0; i < 16; ++i) c->drawRect(SkRect::MakeXYWH(G.mx + i * nb + 1, yb + 14 + nh * (1 - noise), nb - 2, std::max(1.f, nh * noise)), fill(withAlpha(kOr, .3f)));
   }
-  const std::string src = v.text("src", "MIDI");
-  text(c, a, src == "MIDI" ? "Input MIDI" : "Input " + src, G.mx, z.height() - 8, kMut, 8.5f);
+  text(c, a, a.voice && a.voice->on ? "Microphone and notes" : "Notes", G.mx, z.height() - 8, kMut, 8.5f);
 }
 void cortexMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // as loud as the voice is
   V v{a.d, a.s};
