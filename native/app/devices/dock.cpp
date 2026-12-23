@@ -743,7 +743,7 @@ void DevicesDock::mapMod(const std::string& modId, SkRect from) {
     };
     auto panel = [&](DevicePanel& p) {
       const std::string id = p.state().id, own = id == "inst" ? "i:" + tid + ":" : "f:" + tid + ":" + id + ":";
-      p.eachDial([&](const std::string& key, const ui::Dial* d) { add(own + key, d, d->winRect()); });
+      p.eachDial([&](const std::string& key, const ui::View* d) { add(own + key, d, d->winRect()); });
       if (PicControls* c = p.picControls(); !c->hidden())
         for (auto& s : c->spots()) add(own + s.what, c, s.r.makeOffset(c->winRect().left(), c->winRect().top()));
     };
@@ -900,15 +900,41 @@ void DevicesDock::looks() {
   if (!look) return;
   for (DevicePanel* p : fChain->panels()) p->updateLooks(false);
   eachFloat([](int, DevicePanel& p) { p.updateLooks(false); });
+  modsMoving();
+}
+
+// Modulated dials go on moving while the song stands (Ilja, 22 Dec 2026). While it plays, every frame brings a new
+// beat (updateLooks below); standing, the dock asks for frames itself, 30 times a second, and only while a shown dial
+// has such a modulator. Only those dials are drawn again.
+void DevicesDock::modsMoving() {
+  fModsMove = false;
+  if (!hidden()) for (DevicePanel* p : fChain->panels()) fModsMove = fModsMove || p->modsMove();
+  eachFloat([this](int, DevicePanel& p) { fModsMove = fModsMove || p.modsMove(); });
+  if (fModsMove) animate();
+}
+
+bool DevicesDock::tick(double t) {
+  if ((hidden() && !floats()) || !look || !fModsMove) return false;
+  if (t - fBeatT < 0.2 && t >= fBeatT) return true;                 // the song plays: its frames do it
+  // its own clock: sharing updateLooks' gate would starve the playing song's looks whenever this ran first in a frame
+  if (t - fIdleT < 1 / 30.0 && t >= fIdleT) return true;
+  fIdleT = t;
+  if (!hidden()) for (DevicePanel* p : fChain->panels()) p->updateLooks(true);
+  eachFloat([](int, DevicePanel& p) { p.updateLooks(true); });
+  modsMoving();
+  return fModsMove;
 }
 
 void DevicesDock::updateLooks(double beat) {
-  if ((hidden() && !floats()) || !look || beat == fLookBeat || (now() - fLookT < 1 / 30.0 && now() >= fLookT)) return;
+  if ((hidden() && !floats()) || !look || beat == fLookBeat) return;
+  if (fLookBeat >= 0) fBeatT = now();  // the beat moves: the song's frames feed the dials, tick() stands back
+  if (now() - fLookT < 1 / 30.0 && now() >= fLookT) return;
   fLookBeat = beat;
   fLookT = now();
   if (!hidden()) for (DevicePanel* p : fChain->panels()) { p->updateLooks(true); p->setBeat(beat); }
   eachFloat([beat](int, DevicePanel& p) { p.updateLooks(true); p.setBeat(beat); });
   if (!hidden() && !fMods->hidden()) fMods->setSec(fHost.seconds(beat));
+  modsMoving();
 }
 
 // the lane and the modulators of a dial
@@ -967,9 +993,9 @@ void DevicesDock::knobSpots(std::vector<KnobSpot>& out) const {
   add(t + "vol", fStrip, fStrip->rect(TrackStrip::Fader));
   add(t + "pan", fStrip, fStrip->rect(TrackStrip::Pan));
   for (DevicePanel* p : fChain->panels()) {
-    p->eachDial([&](const std::string& key, const ui::Dial* d) { add(pidOf(p->state().id, key), d, d->bounds()); });
+    p->eachDial([&](const std::string& key, const ui::View* d) { add(pidOf(p->state().id, key), d, d->bounds()); });
     if (PicControls* c = p->picControls(); !c->hidden())
-      for (auto& s : c->spots()) if (p->dial(s.what)) add(pidOf(p->state().id, s.what), c, s.r);
+      for (auto& s : c->spots()) if (p->dial(s.what) || p->slider(s.what)) add(pidOf(p->state().id, s.what), c, s.r);
   }
 }
 

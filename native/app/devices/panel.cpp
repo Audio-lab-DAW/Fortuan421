@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/pic_controls.h"
 #include "devices/panel.h"
+#include "devices/choice_strip.h"
 
 #include "devices/train_box.h"
 #include "devices/plug_face.h"
@@ -240,18 +241,12 @@ void GainFader::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const float cx = b.centerX(), top = 22, bot = b.height() - 24, y = bot - fV * (bot - top);
   x.text.paragraph("Gain", x.th.fs1, x.th.lab, 60)->paint(c, cx - 11, 3);
-  SkPaint p;
-  p.setAntiAlias(true);
-  p.setColor(0xff2b2e38);
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 2.5f, top, cx + 2.5f, bot), 2.5f, 2.5f), p);
-  p.setColor(withAlpha(x.th.accent, 0.8f));
+  // the narrow fader of the universal controls: a sunk groove, the bar from 0 dB, a thin light line where it stands
   const float mid = (top + bot) / 2;
-  if (std::abs(y - mid) > 0.5f) c->drawRect(SkRect::MakeLTRB(cx - 1.5f, std::min(y, mid), cx + 1.5f, std::max(y, mid)), p);
+  (void)y;
+  ui::drawFader(c, x.th, SkRect::MakeLTRB(cx - 7, top, cx + 7, bot), fV, 0.5f, ui::FaderKind::Narrow, fDragging || hovered());
   c->drawLine(cx - 13, mid, cx - 10, mid, line(x.th.lab, 1));  // 0 dB
   c->drawLine(cx + 10, mid, cx + 13, mid, line(x.th.lab, 1));
-  const SkRRect cap = SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 9, y - 4, 18, 8), 2.5f, 2.5f);
-  p.setColor(fDragging ? 0xffe6e8ee : hovered() ? 0xffc9ccd6 : 0xff9ea3b1);
-  c->drawRRect(cap, p);
   char t[16];
   const double d = db();
   if (std::abs(d) < 0.05) std::snprintf(t, sizeof t, "0.0");
@@ -290,7 +285,7 @@ PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) :
   width(w).height(h);
   if (d.type == "eq") fEq = std::make_unique<EqGraph>();
   if (d.type == "duck") fDuck = std::make_unique<DuckGraph>();
-  if (d.inst) fInst = instPic(d.type);
+  fInst = ownPic(d.type, d.inst);
   if (fInst) return;  // the grab points say what they do themselves
   tip = d.type == "arp" ? "Drag over the bars: how loud each step plays, down to silent. Drag a number under them: that step's transpose (double-click: 0)"
         : fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
@@ -711,6 +706,33 @@ constexpr float kRailW = 28;  // the side rail with the name
 constexpr float kPad = 6;  // around and between the picture and the parameter card
 
 // the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
+// the title over a designed group: small capitals with a short line in the device's colour, so the eye finds the groups first
+class GroupTitle : public View {
+ public:
+  GroupTitle(std::string name, SkColor col) : fName(std::move(name)), fCol(col) {
+    for (char& ch : fName) ch = (char)std::toupper((unsigned char)ch);
+    height(11).width(8 + 6.6f * (float)fName.size()).shrink(0);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(withAlpha(pageC(fCol), 0.9f));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(1, 2.5f, 3, 6), 1.5f, 1.5f), p);
+    const SkFont f = x.text.inter(700, 8.5f);
+    SkPaint t;
+    t.setAntiAlias(true);
+    t.setColor(x.th.lab);
+    float at = 8;
+    for (char ch : fName) { utf8::draw(c, {&ch, 1}, at, 9, f, t); at += utf8::width(f, {&ch, 1}) + 0.9f; }
+  }
+  bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return "group " + fName; }
+
+ private:
+  std::string fName;
+  SkColor fCol;
+};
+
 class ParamCard : public View {
  public:
   void paint(SkCanvas* c, const Ctx&) override {
@@ -887,7 +909,7 @@ SkSize DevicePanel::bigEqWindow() { return {bigEq.width() + 2 * kPad + 26 + 10, 
 float DevicePanel::picWidth() const {
   if (fD.type == "eq") return fBig ? bigEq.width() : 440;
   if (fD.type == "grid" && fD.inst) return 640;
-  const InstPic* ip = fD.inst ? instPic(fD.type) : nullptr;
+  const InstPic* ip = ownPic(fD.type, fD.inst);
   return ip ? ip->width : kPicW;
 }
 
@@ -912,6 +934,281 @@ void DevicePanel::buildGrid() {
   fGrid->frameOf = [this](SkRect& r) { return fHost && fHost->gridFrame && fHost->gridFrame(r); };
   fGrid->onLook = [this] { if (GridLook* k = fHost && fHost->gridLook && !fHost->gridOpen() ? fHost->gridLook() : nullptr) *k = fGrid->look(); };
   if (open) fGrid->bigChanged();
+}
+
+// a dial of the device: its scale, read-out, and what a turn, a press and a right click do
+void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
+  d->defaultValue = (float)q->toNorm(q->def);
+  d->bipolar = q->lo < 0 && q->hi > 0;
+  if (q->count && q->hi - q->lo < 128) d->steps = (int)std::lround(q->hi - q->lo) + 1;  // it clicks in its states
+  d->dryWet = q->label == "Mix" || q->label == "Wet" || q->label == "Dry/Wet";
+  d->format = [q](float t) { return q->format(q->fromNorm(t)); };
+  if (fD.type == "vst3") d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
+  if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
+  d->tip = q->label;
+  d->onChange = [this, q](float t) {
+    if (fSyncing) return;
+    fS.v[q->k] = q->unit == "sdlM" ? delaySnap(q->fromNorm(t)) : q->fromNorm(t);
+    fS.preset.clear();
+    if (fD.type == "sdly") sync();
+    fPic->invalidate();
+    emit(q->k);
+  };
+  d->onPress = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 0); };
+  d->onRelease = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 2); };
+  d->onMenu = [this, q](SkPoint at) { if (fHost && fHost->knobMenu) fHost->knobMenu(fS, q->k, at); };
+  fDials.push_back({q->k, d});
+}
+
+// A parameter as a one-line slider (name, bar, number: ui::Slider's Text look). It does all a dial does: the value, the
+// hand taking and letting go (automation Touch), the right-click menu, the lane dot and the modulators' range.
+void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
+  s->setLook(Slider::Text, q->label);
+  s->defaultValue = (float)q->toNorm(q->def);
+  s->bipolar = q->lo < 0 && q->hi > 0;
+  s->format = [q](float t) { return q->format(q->fromNorm(t)); };
+  s->tip = q->label;
+  s->onChange = [this, q](float t) {
+    if (fSyncing) return;
+    double v = q->fromNorm(t);
+    if (q->count) v = std::round(v);  // a slider has no clicks of its own: whole states only
+    fS.v[q->k] = v;
+    fS.preset.clear();
+    fPic->invalidate();
+    emit(q->k);
+  };
+  s->onPress = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 0); };
+  s->onLetGo = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 2); };
+  s->onMenu = [this, q](SkPoint at) { if (fHost && fHost->knobMenu) fHost->knobMenu(fS, q->k, at); };
+  fSliders.push_back({q->k, s});
+}
+
+// a choice as a button: a switch, a list, or something it does
+void DevicePanel::addChoice(View* cr, const ChoiceDef* ch) {
+  const std::string k = ch->k;
+  auto* b = cr->add<Button>(ch->label);
+  b->tip = ch->label;
+  if (ch->check) {
+    b->toggles();
+    b->onClick = [this, ch, b] {
+      fS.s[ch->k] = b->on() ? "1" : "0";
+      emit("c:" + ch->k);
+    };
+  } else {
+    b->onClick = [this, ch, b] {
+      if (ch->action()) { act(*ch); return; }
+      const SkRect r = b->winRect();
+      choiceMenu(ch, {r.left(), r.bottom() + 2});
+    };
+  }
+  fChoices.push_back({k, b});
+}
+
+// A designed group (design.h): its title, then columns of rows in sunk-in screens. The group's main dial is larger, fine
+// settings are small, and a choice of a few things stands side by side instead of behind a list.
+namespace {
+// room for a one-line slider: its name, a bar worth grabbing and the longest number it can show
+float sliderWidth(const ParamDef& q) {
+  const size_t num = std::max(q.format(q.lo).size(), q.format(q.hi).size());
+  return std::max(104.f, 5.9f * (float)q.label.size() + 5.6f * (float)num + 44);
+}
+}  // namespace
+
+View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
+  View* sec = page->add<View>();
+  sec->gap(3).shrink(0);
+  if (title && !s.name.empty()) sec->add<GroupTitle>(s.name, fD.color);
+  // one sunk-in screen for all the group's dials: columns side by side, each a stack; choices stand over or under it
+  View* body = sec->add<View>();
+  body->gap(4).alignItems(0);
+  DialRow* well = nullptr;
+  View* free = nullptr;  // a floating group's dials
+  View* picks = nullptr;
+  auto choice = [&](const Cell& cell) {
+    const ChoiceDef* ch = fD.choice(cell.k);
+    if (!ch) return;
+    if (!picks) {
+      picks = body->add<View>();
+      picks->row().gap(4).alignItems(3);
+    }
+    if (!ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
+      auto* st = picks->add<ChoiceStrip>(shortChoiceName(ch->label), ch->opts, fD.color);
+      st->onPick = [this, ch](const std::string& v) {
+        fS.s[ch->k] = v;
+        fS.preset.clear();
+        if (fPresetLabel) fPresetLabel->setText(presetText());
+        fPic->invalidate();
+        emit("c:" + ch->k);
+      };
+      st->onMenu = [this, ch](SkPoint at) { choiceMenu(ch, at); };
+      fStrips.push_back({ch->k, st});
+    } else {
+      addChoice(picks, ch);
+    }
+  };
+  for (auto& col : s.cols) {
+    // rows of a column stand under each other dial by dial: "a b / c d" = a over c, b over d
+    size_t wide = 0;
+    for (auto& cells : col) {
+      size_t n = 0;
+      picks = nullptr;  // the choices of one row stand side by side, the next row's under them
+      for (auto& cell : cells) { if (cell.choice) choice(cell); else ++n; }
+      wide = std::max(wide, n);
+    }
+    // the column's one-line sliders stand under each other in one stack, after its dials
+    std::vector<const ParamDef*> lines;
+    for (auto& cells : col)
+      for (auto& cell : cells)
+        if (!cell.choice && cell.job == 3) if (const ParamDef* q = fD.param(cell.k)) lines.push_back(q);
+    for (size_t j = 0; j < wide; ++j) {
+      View* stack = nullptr;
+      for (auto& cells : col) {
+        size_t n = 0;
+        for (auto& cell : cells) {
+          if (cell.choice || cell.job == 3) continue;
+          if (n++ != j) continue;
+          const ParamDef* q = fD.param(cell.k);
+          if (!q) continue;
+          const float size = cell.job == 1 ? 46 : cell.job == 2 ? 24 : 32;
+          if (s.floats) {
+            if (!free) {
+              free = body->add<View>();
+              free->row().padding(0, 3).gap(4).alignItems(1);
+              picks = nullptr;
+            }
+            if (!stack) {
+              stack = free->add<View>();
+              stack->gap(1).alignItems(1);
+            }
+            Dial* dl = stack->add<Dial>(q->label, size >= 28 ? size + 8 : size);
+            dl->color = fD.color;
+            wireDial(dl, q);
+            continue;
+          }
+          if (!well) {
+            well = body->add<DialRow>();
+            well->row().padding(4, 5).gap(4).alignItems(1);
+            picks = nullptr;  // choices named after the dials stand under them
+          }
+          if (!stack) {
+            stack = well->add<View>();
+            stack->gap(1).alignItems(1);
+          }
+          wireDial(well->addDialIn(stack, q->label, fD.color, size), q);
+        }
+      }
+    }
+    if (!lines.empty()) {
+      View* host = nullptr;
+      if (s.floats) {
+        if (!free) { free = body->add<View>(); free->row().padding(0, 3).gap(4).alignItems(1); picks = nullptr; }
+        host = free;
+      } else {
+        if (!well) { well = body->add<DialRow>(); well->row().padding(4, 5).gap(4).alignItems(1); picks = nullptr; }
+        host = well;
+      }
+      View* stack = host->add<View>();
+      stack->gap(3).alignItems(0);
+      float w = 0;
+      for (const ParamDef* q : lines) w = std::max(w, sliderWidth(*q));
+      for (const ParamDef* q : lines) {
+        Slider* sl = stack->add<Slider>(w);
+        wireSlider(sl, q);
+      }
+    }
+  }
+  return sec;
+}
+
+// The groups of a designed page stand in columns that use the card's whole height. The first column begins under the
+// presets; the next ones begin at the card's top, beside them (Ilja, 23 Dec 2026). The order stays the order of the sound:
+// down a column, then the next column.
+void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
+  const float room = kPanelH - 2 * kPad - 12, gap = 4;
+  // how much room a group will take, from what it holds (nothing is laid out yet while the panel is built). Rather a
+  // little too much than too little: a group that is thought smaller than it is would fall out of the card.
+  auto size = [this](const Section& s) {
+    float w = s.name.empty() ? 0 : 6.6f * s.name.size() + 12, h = s.name.empty() ? 0 : 14, picksH = 0, dialsW = 0, dialsH = 0;
+    for (auto& col : s.cols) {
+      std::vector<SkSize> stack;
+      float linesW = 0, linesH = 0;  // the column's one-line sliders
+      for (auto& cells : col) {
+        size_t n = 0;
+        float rowW = 0, rowH = 0;
+        for (auto& cell : cells) {
+          if (cell.choice) {
+            const ChoiceDef* ch = fD.choice(cell.k);
+            if (!ch) continue;
+            const bool strip = !ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts);
+            float cw = 18;
+            if (strip) { for (auto& o : ch->opts) cw += 6.4f * o.second.size() + 14; }
+            else {
+              size_t longest = 0;
+              for (auto& o : ch->opts) longest = std::max(longest, o.second.size());
+              cw += 6.8f * (ch->label.size() + (ch->opts.empty() ? 0 : 2 + longest));
+            }
+            rowW += cw + (rowW > 0 ? 4 : 0);
+            rowH = std::max(rowH, strip ? 38.f : 26.f);
+            continue;
+          }
+          const ParamDef* q = fD.param(cell.k);
+          if (!q) continue;
+          if (cell.job == 3) { linesW = std::max(linesW, sliderWidth(*q)); linesH += 18 + (linesH > 0 ? 3 : 0); continue; }
+          if (stack.size() <= n) stack.resize(n + 1, SkSize::Make(0, 0));
+          const float lw = 5.9f * q->label.size() + 6;
+          stack[n].fWidth = std::max(stack[n].fWidth, std::max(lw, cell.job == 1 ? 62.f : cell.job == 2 ? 44.f : 48.f));
+          stack[n].fHeight += (cell.job == 1 ? 71 : 57) + (stack[n].fHeight > 0 ? 1 : 0);
+          ++n;
+        }
+        if (rowH > 0) { picksH += rowH + 4; w = std::max(w, rowW); }
+      }
+      for (auto& z : stack) { dialsW += z.width() + 4; dialsH = std::max(dialsH, z.height()); }
+      if (linesH > 0) { dialsW += linesW + 4; dialsH = std::max(dialsH, linesH); }
+    }
+    if (dialsH > 0) { w = std::max(w, dialsW + (s.floats ? 2 : 6)); h += dialsH + (s.floats ? 0 : 8); }
+    return SkSize::Make(w, h + picksH);
+  };
+  // Every way to cut the row of groups into columns and shelves (a shelf = groups side by side) keeps the order of the
+  // sound; the narrowest one that fits the card's height wins. At most nine groups: a few thousand ways, once per build.
+  const size_t n = t.sections.size();
+  std::vector<SkSize> z;
+  for (auto& s : t.sections) z.push_back(size(s));
+  const float headW = 250 + (hasSidechain(fD.type) ? 80 : 0) + (fD.type == "duck" ? 70 : 0), headH = header ? 32 : 0;
+  std::vector<int> cut(n, 0), best;  // before group i: 0 beside, 1 a new shelf, 2 a new column
+  float bestW = 1e9f;
+  std::function<void(size_t)> walk = [&](size_t i) {
+    if (i == n) {
+      float total = 0, colW = header ? headW : 0, colH = headH, shW = 0, shH = 0;
+      bool ok = true;
+      int cols = 1;
+      for (size_t k = 0; k < n && ok; ++k) {
+        if (k && cut[k] == 0) { shW += 6 + z[k].width(); const float h2 = std::max(shH, z[k].height()); colH += h2 - shH; shH = h2; }
+        else {
+          if (cut[k] == 2) { total += colW + 6; colW = 0; colH = 0; ++cols; }
+          else if (colH > 0) colH += gap;
+          shW = z[k].width(); shH = z[k].height(); colH += shH;
+        }
+        colW = std::max(colW, shW);
+        if (colH > room + 0.5f) ok = false;
+      }
+      total += colW + cols * 0.01f;  // of two equally wide ways the one with fewer columns
+      if (ok && total < bestW) { bestW = total; best = cut; }
+      return;
+    }
+    // the first group stands under the presets, or, when it is too high for that, starts the next column
+    for (int c = (i ? 0 : 1); c < (i || header ? 3 : 2); ++c) { cut[i] = c; walk(i + 1); }
+  };
+  if (n <= 10) walk(0);
+  if (best.empty()) { best.assign(n, 2); if (n) best[0] = 1; }  // nothing fits (or too many groups): one group per column
+  page->row().gap(6).alignItems(0);
+  View *col = page->add<View>(), *shelf = nullptr;
+  col->gap(gap).alignItems(0);
+  if (header) col->addChild(header->parent()->takeChild(header));
+  for (size_t k = 0; k < n; ++k) {
+    if (best[k] == 2) { col = page->add<View>(); col->gap(gap).alignItems(0); shelf = nullptr; }
+    if (!shelf || best[k] != 0) { shelf = col->add<View>(); shelf->row().gap(6).alignItems(0); }
+    buildGroup(shelf, t.sections[k], true);
+  }
 }
 
 void DevicePanel::build() {
@@ -1104,6 +1401,7 @@ void DevicePanel::build() {
     if (fBig) pagesIn->add<View>()->grow(1);
   }
   // pages
+  bool t0Packed = false;
   for (auto& t : fD.tabs) {
     View* page = pagesIn->add<View>();
     page->row().wrap().gap(6).alignItems(0);
@@ -1116,7 +1414,13 @@ void DevicePanel::build() {
       h.song = fHost->samples;
       fTrain = page->add<TrainBox>(std::move(h));
     }
+    if (fD.designed && fD.tabs.size() == 1 && pagesIn == side && page->children().empty()) {
+      packGroups(page, t, topRow);
+      t0Packed = true;
+    }
     for (auto& s : t.sections) {
+      if (t0Packed) break;
+      if (!s.cols.empty()) { buildGroup(page, s, t.sections.size() > 1 || fD.designed); continue; }
       View* sec = page->add<View>();
       sec->gap(3);
       std::vector<const ParamDef*> ps;
@@ -1133,25 +1437,7 @@ void DevicePanel::build() {
         row->row().padding(4, 4).gap(2);
         for (size_t j = i; j < std::min(ps.size(), i + per); ++j) {
           const ParamDef* q = ps[j];
-          Dial* d = row->addDial(q->label, fD.color, ps.size() > per ? 28 : 32);
-          d->defaultValue = (float)q->toNorm(q->def);
-          d->bipolar = q->lo < 0 && q->hi > 0;
-          d->format = [q](float t) { return q->format(q->fromNorm(t)); };
-          if (fD.type == "vst3") d->format = [this, q](float t) { return plugText(fS.s.count("key") ? fS.s.at("key") : "", q->k, t); };
-          if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
-          d->tip = q->label;
-          d->onChange = [this, q](float t) {
-            if (fSyncing) return;
-            fS.v[q->k] = q->unit == "sdlM" ? delaySnap(q->fromNorm(t)) : q->fromNorm(t);
-            fS.preset.clear();
-            if (fD.type == "sdly") sync();
-            fPic->invalidate();
-            emit(q->k);
-          };
-          d->onPress = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 0); };
-          d->onRelease = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 2); };
-          d->onMenu = [this, q](SkPoint at) { if (fHost && fHost->knobMenu) fHost->knobMenu(fS, q->k, at); };
-          fDials.push_back({q->k, d});
+          wireDial(row->addDial(q->label, fD.color, ps.size() > per ? 28 : 32), q);
         }
       }
       if (!s.choices.empty()) {
@@ -1168,22 +1454,7 @@ void DevicePanel::build() {
         for (auto& k : s.choices) {
           const ChoiceDef* ch = fD.choice(k);
           if (!ch) continue;
-          auto* b = cr->add<Button>(ch->label);
-          b->tip = ch->label;
-          if (ch->check) {
-            b->toggles();
-            b->onClick = [this, ch, b] {
-              fS.s[ch->k] = b->on() ? "1" : "0";
-              emit("c:" + ch->k);
-            };
-          } else {
-            b->onClick = [this, ch, b] {
-              if (ch->action()) { act(*ch); return; }
-              const SkRect r = b->winRect();
-              choiceMenu(ch, {r.left(), r.bottom() + 2});
-            };
-          }
-          fChoices.push_back({k, b});
+          addChoice(cr, ch);
         }
       }
     }
@@ -1643,10 +1914,10 @@ void DevicePanel::show(bool vis, bool par) {
 float DevicePanel::twinX() const {
   // both shown: the split sits exactly on the border. One shown: the whole button moves inside that part.
   const float picW = fRcOpen ? kRemotesW : picWidth(), full = 2 * TwinButton::kHalf;
-  return !fShowVis ? kPad + 6 : !fShowPar ? kPad + picW - full - 6 : kPad + picW + kPad / 2 - TwinButton::kHalf;
+  return !fShowVis ? kPad + 6 : !fShowPar ? kPad + picW - full - 6 : kPad + picW + kPad + 1 - TwinButton::kHalf;  // its dividing line stands on the card's left edge (Ilja, 23 Dec 2026)
 }
 
-float DevicePanel::topPad() const { return fShowVis ? TwinButton::kHalf - 4 : 2 * TwinButton::kHalf + 4; }  // the presets start right of the button
+float DevicePanel::topPad() const { return fShowVis ? TwinButton::kHalf - 1 : 2 * TwinButton::kHalf + 4; }  // the presets start right of the button
 
 bool DevicePanel::tick(double now) {
   if (fMotion == Still) return false;
@@ -1762,6 +2033,8 @@ void DevicePanel::sync() {
     d->setValue((float)q->toNorm(fS.get(fD, k)));
     d->refresh();
   }
+  for (auto& [k, s] : fSliders)
+    if (!s->dragging()) s->setValue((float)fD.param(k)->toNorm(fS.get(fD, k)));
   for (auto& [k, b] : fChoices) {
     const ChoiceDef* ch = fD.choice(k);
     std::string v = ch->presets() ? fS.preset : fS.s.count(k) ? fS.s.at(k) : "";
@@ -1805,6 +2078,11 @@ void DevicePanel::sync() {
         for (auto& [n, name] : fHost->tables()) if (tableId(n) == v) shown = ch->label + ": " + kStar + name;
       b->setText(shown);
     }
+  }
+  for (auto& [k, st] : fStrips) {
+    const ChoiceDef* ch = fD.choice(k);
+    auto it = fS.s.find(k);
+    st->setValue(it != fS.s.end() && !it->second.empty() ? it->second : !ch->def.empty() ? ch->def : ch->opts[0].first);
   }
   if (fPadName) {
     const int i = pads::selected(fS);
@@ -1923,11 +2201,16 @@ void DevicePanel::setFolded(bool f) {
 }
 
 void DevicePanel::updateLooks(bool moving) {
+  fModsMove = false;
   if (!fHost || !fHost->look || (moving && fFolded)) return;
   if (fRcOpen && fShowVis) {
     const auto pages = remotes();
     for (int i = 0; i < 8; ++i)
-      if (Dial* d = fRcDials[i]; d && (!moving || d->look().lane || d->look().mod)) { ++looksAsked; d->setLook(fHost->look(fS.id, pages[fRcPage].s[i])); }
+      if (Dial* d = fRcDials[i]; d && (!moving || d->look().lane || d->look().mod)) {
+        ++looksAsked;
+        d->setLook(fHost->look(fS.id, pages[fRcPage].s[i]));
+        fModsMove = fModsMove || (d->look().mod && (d->look().live || d->look().shown));
+      }
   }
   int asked = 0;
   for (auto& [k, d] : fDials) {
@@ -1941,6 +2224,18 @@ void DevicePanel::updateLooks(bool moving) {
     ++looksAsked;
     ++asked;
     d->setLook(fHost->look(fS.id, k));
+    fModsMove = fModsMove || (d->look().mod && (d->look().live || d->look().shown));
+  }
+  for (auto& [k, s] : fSliders) {  // a slider shows the same lane dot and modulator range
+    if (moving) {
+      if (!s->marks().lane && !s->marks().mod) continue;
+      bool shown = true;
+      for (const View* v = s; v && v != this; v = v->parent()) shown = shown && !v->hidden();
+      if (!shown) continue;
+    }
+    ++looksAsked;
+    s->setMarks(fHost->look(fS.id, k));
+    fModsMove = fModsMove || (s->marks().mod && (s->marks().live || s->marks().shown));
   }
   if (asked) fCtl->changed();
 }
@@ -1969,11 +2264,21 @@ Dial* DevicePanel::dial(const std::string& k) const {
   return nullptr;
 }
 
-void DevicePanel::eachDial(const std::function<void(const std::string&, const Dial*)>& f) const {
+Slider* DevicePanel::slider(const std::string& k) const {
+  for (auto& [kk, s] : fSliders) if (kk == k) return s;
+  return nullptr;
+}
+
+void DevicePanel::eachDial(const std::function<void(const std::string&, const View*)>& f) const {
   for (auto& [k, d] : fDials) {
     bool shown = true;
     for (const View* v = d; v && v != this; v = v->parent()) shown = shown && !v->hidden();
     if (shown) f(k, d);
+  }
+  for (auto& [k, s] : fSliders) {  // a modulator can be dropped on a one-line slider as on a dial
+    bool shown = true;
+    for (const View* v = s; v && v != this; v = v->parent()) shown = shown && !v->hidden();
+    if (shown) f(k, s);
   }
   if (!fRcOpen || !fShowVis) return;
   const auto pages = remotes();

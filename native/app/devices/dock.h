@@ -261,7 +261,9 @@ class DevicesDock : public ui::View {
   void knobMenu(const DeviceState& s, const std::string& key, SkPoint at);
   void knobMenuMoving(std::vector<ui::MenuItem>& items, const DeviceState& s, const std::string& pid);
   std::vector<std::string> fHeldKnobs;
-  double fLookBeat = -1, fLookT = -1;
+  double fLookBeat = -1, fLookT = -1, fBeatT = -1, fIdleT = -1;
+  bool fModsMove = false;  // a shown dial has a modulator that moves: its picture goes on while the song stands
+  void modsMoving();
   void addDevice(const DeviceDef& d, const std::string& preset = "");
   struct Chg { bool on = false, inst = false; std::string track, id, type, now, preset; fm::Value was; int swaps = 0; } fChg;
   void swapDevice(const DeviceDef& d, const std::string& preset = "");
@@ -297,6 +299,7 @@ class DevicesDock : public ui::View {
   struct Pending { bool on = false; int track = -1; std::string key; fm::Value v; bool scene = false; } fPending;
   double fFlushAt = 0;
   void wake(double now) override;
+  bool tick(double now) override;
   std::string fShape;
   bool fDirty = false;
   bool onMaster() const { return cur() >= 0 && (size_t)cur() < fTracks.size() && isMaster(trackValue()); }  // the Master's effects show

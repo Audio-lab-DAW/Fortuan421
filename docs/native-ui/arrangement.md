@@ -447,3 +447,10 @@ everything there; nothing else moves. It goes 120 ms after the pointer has left 
 and puts it back in its place. After Hide the pointer has to leave the edge once. Settings > Layout > "Hidden Map comes up at
 its edge" (`layout.mapHover`) switches this off. Code: `arrange/map_peek.cpp`; `layout.map` stays off while it is only up.
 Every pointer event costs one comparison, and nothing runs while the pointer is elsewhere.
+
+## The Map's switches come up near the pointer (Ilja, 23 Dec 2026)
+
+H G N, Grid Avg Track, and Heat Beat Bars Clip Follow with the two drop-downs are not to be seen until the pointer is within
+24 points of their row; each of the three rows (`MapChips`, frame_bars) comes and goes alone, fading in 120 ms and out in
+250 ms. Hiding changes no setting. An open drop-down keeps its row, dragging past does not bring one up, and a window that
+lies over the Map keeps them away. `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.

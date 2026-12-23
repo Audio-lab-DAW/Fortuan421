@@ -34,7 +34,7 @@ class SettingsMark : public WebButton {
   void stilled() override;
   void laidOut() override;               // a window opened or closed: Settings may be one of them
 
-  static constexpr float kWidth = 58;    // its room in the bar: the pill, and the line beside it
+  static constexpr float kWidth = 50;    // its room in the bar: the pill, and the line beside it
 
  private:
   void go(Tween& w, float to, double d);
