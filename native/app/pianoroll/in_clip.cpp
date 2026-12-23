@@ -167,14 +167,6 @@ std::string barsText(double bars) {
 // the bar
 
 void PianoRoll::buildPicBar() {
-  // the Window pill: over the clip's top right corner (absolute; placed by place())
-  // over the clip's top right corner: the pill every window has (its name and X), with "Window" as its own button
-  fClipPill = add<WinTab>("Notes", [this] { close(); }, nullptr, true);
-  fClipPill->plain();
-  fClipPill->shut->tip = "Close the note editor (Esc)";
-  fWinPill = fClipPill->addTool({"Window", nullptr, [this] { setHost(false); }, "Edit these notes in a floating window of their own"});
-  fClipPill->setHidden(true);
-
   PicBar* bar = add<PicBar>();
   fPicBar = bar;
   YGNodeStyleSetPositionType(bar->node(), YGPositionTypeAbsolute);
@@ -236,10 +228,16 @@ void PianoRoll::buildPicBar() {
   fPicCap->onRightClick = [this, below] { captureMenu(below(fPicCap)); };
   // the window only: other tracks' notes faintly behind (in the clip a Shift-click on a clip does that)
   fPicGhost = pill(Ic::Ghost, "", false, [this, below] { ghostMenu(below(fPicGhost)); }, "Ghosts: show other tracks' notes faintly behind these, to compare");
-  // no keyboard piano button (the transport bar has it) and no X (the pill at the top right has it): Ilja, 23 Dec 2026
+  // at the right end: Window and the X. Nothing of the editor stands above its clip, where Grid, Overlap and the mouse
+  // tools are (in the window its own pill has them, hostLook), and no keyboard piano button, the transport bar has it (Ilja, 23 Dec 2026)
+  fPicEndSep = bar->add<PicSep>(); ++fPicSeps;
+  fWinPill = pill(Ic::Window, "Window", false, [this] { setHost(false); }, "Edit these notes in a floating window of their own");
+  PicPill* shut = pill(Ic::Close, "", false, [this] { close(); }, "Close the note editor (Esc)");
+  shut->danger = true;
+  fShutPill = shut;
 }
 
-float PianoRoll::picBarWidth() const { return fn::ui::picBarWidth(fPicPills, fPicSeps); }
+float PianoRoll::picBarWidth() const { return fn::ui::picBarWidth(fPicPills, fPicSeps - (inClip ? 0 : 1)); }
 
 void PianoRoll::refreshPicBar() {
   if (!fPicBar) return;

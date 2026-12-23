@@ -78,6 +78,8 @@ class SongOverview : public View {
   struct Geo { float k, w, q, qy; double ppb; float x0, col, pl, pr, top, bot, low; };
   Geo geo() const;
   void rowAt(const Geo& g, int row, float& y, float& h) const;
+  void layRows();                                       // how tall the rows are among each other
+  int rowUnder(float y, float& in) const;               // y in the view -> the row (the nearest one) and how far down in it
   void begin();                                         // shown, over the arrangement
   void close();                                         // the way back by time, to the arrangement's view
   void run(float to);                                   // the movement by time
@@ -86,6 +88,7 @@ class SongOverview : public View {
   void keep(SkCanvas* c);
   void drawKept(SkCanvas* c, const Geo& g);
   void scaleTo(double ppb, float x, float y);           // the overview's own zoom around a point of it
+  bool goesHome(double beat, int row) const;
   double bandEnd() const;                               // from this scale on it is all overview
   void show(bool under);                                // draw the arrangement under it, or not
   void build();                                         // rows and automation lines, once per change of the song
@@ -114,6 +117,9 @@ class SongOverview : public View {
   SkRect fPicAt = SkRect::MakeEmpty();
   float fInRow = 74;                                    // the arrangement's track height where it takes over
   ArrView fHome;                                        // where it was
+  bool fLike = false;                                   // opened by zoom: the rows as in the arrangement, to go back to there
+  bool fPanned = false;                                 // moved by hand since: the way in is around the pointer then
+  std::vector<float> fTops;                             // where each row begins, in row heights (one more = the end)
   double fX0 = 0, fPpb = 1;                             // beat at the plot's left edge, points per beat
   float fSy = 0, fRh = 20;                              // rows scrolled (points), row height
   double fMinPpb = 0.1, fRowPer = 1, fLeaveAt = 1;      // fRowPer = row height per ppb; fLeaveAt = the arrangement takes over

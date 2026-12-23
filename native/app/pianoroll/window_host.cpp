@@ -70,7 +70,7 @@ void PianoRoll::nameWindow(const std::string& track) {
 }
 
 void PianoRoll::hostLook() {
-  fClipPill->setHidden(!inClip);
+  for (View* v : {(View*)fWinPill, (View*)fShutPill, fPicEndSep}) v->setHidden(!inClip);  // the window's own pill has In clip and the X
   fWinTab->setHidden(inClip);
   fPicGhost->setHidden(inClip);
   fPicBar->setHidden(false);
@@ -111,12 +111,6 @@ void PianoRoll::fillWindow(bool on) {
   placeWindow();
   if (isOpen()) { fCanvas->needFit = true; fCanvas->invalidate(); }
   settingsChanged();
-}
-
-void PianoRoll::windowRoom() {
-  const SkRect a = fS->bounds();
-  if (a.width() == fRoom.width() && a.height() == fRoom.height()) return;
-  placeWindow();
 }
 
 void PianoRoll::placeWindow() {
@@ -174,8 +168,7 @@ void PianoRoll::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawLine(b.right() - 5 - i * 3.5f, b.bottom() - 3.5f, b.right() - 3.5f, b.bottom() - 5 - i * 3.5f, edgeP(sizing ? th.accent : th.mut, 1));
 }
 
-void PianoRoll::covers(std::vector<SkRRect>& out) const {
-  if (inClip) { View::covers(out); return; }
+void PianoRoll::windowCovers(std::vector<SkRRect>& out) const {
   const float r = kWindowCorner * 0.85f * winScale();
   out.push_back(SkRRect::MakeRectXY(winRect(), r, r));
 }

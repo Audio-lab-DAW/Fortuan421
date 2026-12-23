@@ -167,6 +167,7 @@ void PianoRoll::waveRun() {
 }
 
 bool PianoRoll::tick(double) {
+  if (std::exchange(fRoomNew, false)) place();
   if (!fWave.busy) return false;
   if (!fWave.done.valid()) { fS->engine().poll(); return fWave.busy; }
   if (fWave.done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return true;

@@ -486,6 +486,9 @@ int main(int argc, char** argv) {
     files::Pcm back;
     bool rd = files::readAudio(out + "/reopen-audio/a_" + buf + ".wav", back, err);
     check(n >= 1 && rd && back.frames() == a.frames() && maxDiff(a, back) < 1e-4, "and its audio decodes to what was placed");
+    // Melodyne's edits are found by the sound's name in the engine: the same in every run, whatever the work folder is called
+    const std::string s1 = S->sceneJson(48000, out + "/one"), s2 = again.sceneJson(48000, out + "/reopen-audio"), nm = "\"src\":\"" + buf + "\"";
+    check(s1.find(nm) != std::string::npos && s2.find(nm) != std::string::npos, "and keeps its name for ARA plug-ins after reopening");
   }
 
   // recording (test clock): R starts, R stops, the take lands on a new audio track at the start position

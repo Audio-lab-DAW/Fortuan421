@@ -151,6 +151,7 @@ class PianoRoll : public View {
   int waveRuns() const { return fWave.runs; }
   float wavePeak(double b0, double b1, bool linear) const;  // the loudest between two clip beats, 0..1
   bool tick(double now) override;
+  void laidOut() override;  // the arrangement got another size: the editor follows in the next frame
   void wake(double now) override;
   // ---- the old bar's second half: menus and windows for the notes (task NTE)
   std::vector<MenuItem> shapeItems();
@@ -298,7 +299,7 @@ class PianoRoll : public View {
   void setHost(bool clip);
   bool slotClip = false;               // the open clip is a launcher slot's loop (slotTrack, slotScene), not a song clip
   std::string slotTrack, slotScene;
-  // in clip the overlay is transparent where it paints nothing (the round bar's sides, the Window pill's row)
+  // in clip the overlay is transparent where it paints nothing (the round bars' sides)
   bool hitSelf(SkPoint) const override { return !inClip; }
   const std::string& clipName() const { return fClipName; }
   View* picBar() const { return fPicBar; }
@@ -306,6 +307,7 @@ class PianoRoll : public View {
   int fxFold() const { return fFx[1].fold; }
   View* picBar2() const { return fFx[1].bar; }
   Button* windowPill() const { return fWinPill; }
+  Button* shutPill() const { return fShutPill; }
   void rowFollow();         // in clip: the open clip's track row grows tall (ArrangeScreen::pianoRow)
   void place();             // in clip: follow the clip's box (the arrangement scrolled, zoomed or the clip moved)
   SkRect clipBox() const;   // the open clip's box in the arrangement screen's space (empty when not visible)
@@ -337,7 +339,6 @@ class PianoRoll : public View {
   Button* quantizeButton() const { return fFx[1].go; }
   View* quantizeWindow() const { return fQWin; }
   void quantizeWindowClosed();
-  void roomChanged(float w);                 // after a layout: the arrangement got wider or narrower
   void refreshBar();
   struct Stats { int commits = 0, loads = 0, previews = 0; } stats;
 
@@ -348,7 +349,7 @@ class PianoRoll : public View {
   std::string fClipName;
   void buildWindow();
   void placeWindow();
-  void windowRoom();                    // the arrangement changed its size: the window stays inside it
+  void windowCovers(std::vector<SkRRect>& out) const;
   void hostLook();                      // what differs between the two hosts: pills, the bars' look, shadow room
   void nameWindow(const std::string& track);
   WinTab* fWinTab = nullptr;
@@ -369,14 +370,14 @@ class PianoRoll : public View {
   float picBarWidth() const;
   float fxBarWidth() const;
   View* fPicBar = nullptr;
-  Button* fWinPill = nullptr;
-  WinTab* fClipPill = nullptr;
+  View* fPicEndSep = nullptr;
+  bool fRoomNew = false;
+  Button *fWinPill = nullptr, *fShutPill = nullptr;  // the first round bar's right end
   Button* fPicTool[kTools] = {};
   Button *fPicSnap = nullptr, *fPicRoot = nullptr, *fPicScale = nullptr, *fPicLock = nullptr, *fPicChord = nullptr, *fPicVel = nullptr,
          *fPicSnd = nullptr, *fPicLink = nullptr, *fPicCap = nullptr;
   mutable float fPicBarW = 0;
   float fPicCut = 0, fPicZoom = 0, fPicRow = 0, fPicRowRaw = 0;  // in clip: how much of the track is above the view, the zoom and key height last set
-  float fRoomW = 0;    // the timeline's width at the last place() (roomChanged)
   float fPlacedH = 0;  // the clip's height at the last place() (task WLP5c)
   bool fPicLane = false;
   std::vector<PicPill*> fPicPills;
@@ -501,7 +502,7 @@ class PrCanvas : public View {
   std::vector<int> fFoldP;
   std::array<int, 128> fFoldRow{};
   PianoRoll* fR;
-  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, Slice, Zoom, Listen, Mute } fG = G::None;
+  enum class G { None, LaneH, DockH, Cc, Press, Slide, Move, ResizeR, ResizeL, Box, Paint, Erase, Vel, VelLane, Pan, Key, KeyZoom, Slice, Zoom, Listen, Mute } fG = G::None;
   SkPoint fP0{0, 0};
   double fB0 = 0;
   int fPitch0 = 0, fIdx = -1, fLastPitch = -1;
@@ -518,7 +519,7 @@ class PrCanvas : public View {
   void listenAt(SkPoint p);
   void drawToolMarks(SkCanvas* c, const Ctx& x);  // the Slice line with its cuts, the Listen line
   float maxY() const { return std::max(0.f, float(rows()) * rowH - (gridBottom() - foot - RUL)); }
-  SkPoint fP1{0, 0};            // the Slice line's end
+  SkPoint fP1{0, 0};            // the Slice line's end; KeyZoom: the last point
   bool fFlip = false;           // Slice: Alt is held; Zoom: Alt = out
   bool fToggled = false, fWasSel = false, fPlaced = false;
   bool fBoxSel = false;         // the box was started by the Select tool (its options apply)

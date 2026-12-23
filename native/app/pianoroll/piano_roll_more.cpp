@@ -123,8 +123,8 @@ void setFlow(View* v) {
   YGNodeStyleSetWidthAuto(v->node());
   YGNodeStyleSetHeightAuto(v->node());
 }
-// in clip: the Window pill's row over the clip, the gap and the round bar under it (the page's pic.css)
-constexpr float kPicTop = 26, kPicGap = 5, kPicBarH = 30, kPicH = 120, kPicBars = kPicBarH * 2 + 4;  // kPicH: the least box height (the track grows to fit)
+// in clip: the gap and the two round bars under it (the page's pic.css)
+constexpr float kPicGap = 5, kPicBarH = 30, kPicH = 120, kPicBars = kPicBarH * 2 + 4;  // kPicH: the least box height (the track grows to fit)
 }  // namespace
 
 void PianoRoll::setHost(bool clip) {
@@ -136,6 +136,8 @@ void PianoRoll::setHost(bool clip) {
   else {
     if (was) { link = false; velLane = true; }  // the window has its own zoom, and room for the velocity lane
     if (!behind.empty()) { behind.clear(); fS->timeline()->invalidate(); }
+    clips = false;  // it was on its way out behind the tracks with its clip
+    setUnder(0);
   }
   waveTouch();
   if (window()) window()->invalidateWin(winArea().makeOutset(18, 18));  // where it was
@@ -156,11 +158,29 @@ void PianoRoll::rowFollow() {
   fS->picFollow(on ? track : -1, on ? clipId : std::string());
 }
 
-void PianoRoll::roomChanged(float w) {
-  if (!inClip) { windowRoom(); return; }
-  if (w == fRoomW || fS->picMoving()) return;  // the end of the opening zoom places it
-  fRoomW = w;
-  place();
+void PianoRoll::laidOut() {
+  if (!isOpen()) return;
+  const SkRect t = inClip ? fS->timeline()->frame() : fS->bounds();  // the window stays inside the arrangement
+  if (const SkSize s{t.width(), t.height()}; s != fRoom) { fRoom = s; fRoomNew = true; animate(); }
+}
+
+void PianoRoll::covers(std::vector<SkRRect>& out) const {
+  if (!inClip) { windowCovers(out); return; }
+  const SkRect all = winArea();
+  auto put = [&](SkRect r) { if (!clips || r.intersect(all)) out.push_back(SkRRect::MakeRect(r)); };
+  if (!fSteps->hidden()) put(fSteps->winRect());  // a step clip's columns are not the arrangement's time
+  if (!fCanvas->hidden()) {
+    const SkRect c = fCanvas->winRect();
+    const float s = fCanvas->winScale();
+    put(SkRect::MakeXYWH(c.left(), c.top(), PrCanvas::KEYW * s, c.height()));
+    for (const SkRect& b : {fCanvas->velBtn(), fCanvas->viewBtn()})
+      if (!b.isEmpty()) put(SkRect::MakeXYWH(c.left() + b.left() * s, c.top() + b.top() * s, b.width() * s, b.height() * s));
+  }
+  for (const View* b : {(const View*)fPicBar, (const View*)fFx[1].bar}) {
+    if (!b || b->hidden()) continue;
+    if (clips) put(b->winRect());
+    else out.push_back(SkRRect::MakeRectXY(b->winRect(), 16 * b->winScale(), 16 * b->winScale()));
+  }
 }
 
 void PianoRoll::place() {
@@ -184,6 +204,12 @@ void PianoRoll::place() {
   float cT = std::max(tlT, b.top() + cut);
   H = std::max(std::min(H, bottom - cT), std::min(H, 220.f));
   if (cT + H > bottom) cT = std::max(tlT, bottom - H);  // only its top is in view: the editor moves up
+  // The editor belongs to its clip (Ilja, 23 Dec 2026): while enough of the clip is in view its keys and bars stay in view
+  // with it; past that all of it goes on with the clip as one piece, out of the view and back.
+  const float least = std::min(240.f, tlR - tlL), leastH = std::min({full, 220.f, bottom - tlT});
+  const float outL = std::max(b.right(), b.left() + least) - least - tlL, outR = b.left() + least - tlR;
+  const float outT = b.top() + full - leastH - tlT, outB = b.top() + leastH - bottom;
+  const float dx = outL < 0 ? outL : std::max(0.f, outR), dy = outT < 0 ? outT : std::max(0.f, outB);
   // the round bars stand under the clip; without room there they float over its foot (Ilja, 23 Dec 2026), and over the
   // velocity lane's top edge rather than the lane
   const float under = cT + H + kPicGap, lane = velLane && !stepClip ? std::min(fCanvas->laneH(), H * 0.6f) : 0;
@@ -191,17 +217,27 @@ void PianoRoll::place() {
   barT -= lane * std::clamp((under - barT) / (kPicGap + kPicBars), 0.f, 1.f);
   const float foot = std::max(0.f, cT + H - lane - barT + 4);
   fCanvas->foot = foot > 4 ? foot : 0;
-  // the round bar, centred under the clip, kept inside the arrangement
+  // the round bars, centred under the clip, kept inside the arrangement; with too little room for one it reaches over the
+  // tracks, since Window and the X stand at its right end
   const float barW = fPicBarW = picBarWidth();
-  auto barX = [&](float w) { return std::clamp((cL + KW + cR) / 2 - w / 2, std::min(tlL - KW, cL), std::max(tlL - KW, std::max(cR, tlR) - w)); };
-  foldFx(fFx[1], std::max(cR, tlR) - std::min(tlL - KW, cL));
+  auto barX = [&](float w) { return std::max(std::min((cL + KW + cR) / 2 - w / 2, tlR - w), std::min(tlL - KW, tlR - w)); };
+  foldFx(fFx[1], tlR - tlL);
   const float bx = barX(barW), barW2 = fxBarWidth(), bx2 = barX(barW2);
-  // the overlay spans the canvas, the pill's row and the bar; it is transparent to the pointer elsewhere (hitSelf)
-  const float L = std::min({cL, bx, bx2}), R = std::max({cR, bx + barW, bx2 + barW2}), T = std::max(0.f, cT - kPicTop), top = cT - T;
-  YGNodeStyleSetPosition(node(), YGEdgeLeft, L);
-  YGNodeStyleSetPosition(node(), YGEdgeTop, T);
+  // the overlay spans the canvas and the bars; it is transparent to the pointer elsewhere (hitSelf)
+  const float L = std::min({cL, bx, bx2}), R = std::max({cR, bx + barW, bx2 + barW2}), T = std::max(0.f, cT), top = cT - T;
+  const float B = std::max(cT + H, barT + kPicBars);
+  YGNodeStyleSetPosition(node(), YGEdgeLeft, L + dx);
+  YGNodeStyleSetPosition(node(), YGEdgeTop, T + dy);
   width(R - L);
-  height(std::max(cT + H, barT + kPicBars) - T);
+  height(B - T);
+  // on its way out it goes behind the tracks, the ruler and the devices: the keys, which stand on the tracks' edge, first
+  clips = dx != 0 || dy != 0;
+  if (clips) {
+    const float w = R - L, h = B - T, foot2 = fS->timeline()->winArea().bottom() - ar.top();
+    const float l = std::clamp(tlL - KW + std::clamp(-dx, 0.f, KW) - L - dx, 0.f, w), r = std::clamp(R + dx - tlR, 0.f, w - l);
+    const float t = std::clamp(tlT - T - dy, 0.f, h), u = std::clamp(B + dy - foot2, 0.f, h - t);
+    setUnder(-u, -l, -r, -t);
+  } else setUnder(0);
   // task WLP5c: when the box changes height (the track grew; not where the view only cuts it off), the same pitch stays in the middle, so the
   // fitted notes never slide out of view (they did in build 288: fitted in the docked size, then the box shrank)
   const float k = fS->trackScale();
@@ -219,14 +255,13 @@ void PianoRoll::place() {
   fPicZoom = k;
   setAbs(fCanvas, cL - L, top, cW, H);
   setAbs(fSteps, cL - L, top, cW, H);
-  { const float w = fClipPill->fullWidth(); setAbs(fClipPill, cR - L - w - 2, std::max(2.f, tlT - T + 1), w, WinTab::kH); }  // always in view: no room above the clip = on its name strip
   setAbs(fPicBar, bx - L, barT - T, -1, kPicBarH);
   setAbs(fFx[1].bar, bx2 - L, barT - T + kPicBarH + 4, -1, kPicBarH);
   relayout();
   // the notes line up with the arrangement: same points per beat, a song beat at the same x
   const ArrView& v = fS->view();
   fCanvas->ppb = v.ppb;
-  fCanvas->x0 = v.x0 - songOff() - ((tl.left() - ar.left()) - cL - KW) / v.ppb;
+  fCanvas->x0 = v.x0 - songOff() - ((tl.left() - ar.left()) - cL - dx - KW) / v.ppb;
   fCanvas->invalidate();
   invalidate();
 }

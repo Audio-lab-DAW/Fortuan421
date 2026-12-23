@@ -539,6 +539,90 @@ int main(int argc, char** argv) {
         app.scroll(e);
         settle(0.4);
         check(std::fabs(A->view().ppb - ppb) < 0.01 && std::fabs(A->rowHeight(mt) - tall) < 1.5f && std::fabs(C->rowH - key) < 0.05f, "and back out");
+        {  // the arrangement's playhead runs through the open editor, stopped too: over the notes, under keys and buttons
+          const double was = A->beatNow();
+          const SkRect t = A->timeline()->winRect(), q = C->winRect(), b1 = R->picBar()->winRect(), b2 = R->picBar2()->winRect();
+          auto column = [&](double beat, float x) {  // the pixels around x from the timeline's top to the lower bar's foot
+            A->locate(beat); settle(0.1);
+            app.draw(surf->getCanvas(), W, H, 1, now, true);
+            SkPixmap pm; surf->peekPixels(&pm);
+            std::vector<SkColor> o;
+            for (int y = (int)t.top() + 1; y < (int)b2.bottom(); ++y) for (int d = -1; d <= 1; ++d) o.push_back(pm.getColor((int)x + d, y));
+            return o;
+          };
+          const float x = std::floor(b1.centerX()) + 7;
+          const double at = A->view().x0 + (x - t.left()) / A->view().ppb;
+          const int paints = C->paints;
+          const std::vector<SkColor> on = column(at, x), off = column(0, x);
+          int gaps = 0, over = 0, rows = 0;
+          for (size_t i = 0; i + 2 < on.size(); i += 3) {
+            const float y = t.top() + 1 + i / 3;
+            const bool line = on[i] != off[i] || on[i + 1] != off[i + 1] || on[i + 2] != off[i + 2];
+            const bool bar = (y > b1.top() + 1 && y < b1.bottom() - 1) || (y > b2.top() + 1 && y < b2.bottom() - 1);
+            if (bar) over += line; else if (y > q.top() && y < q.bottom() && y < b1.top() - 1) { ++rows; gaps += !line; }
+          }
+          check(rows > 100 && gaps == 0, "stopped, the playhead runs unbroken over the notes (" + std::to_string(gaps) + " gaps in " + std::to_string(rows) + ")");
+          check(over == 0, "and under the button rows (" + std::to_string(over) + ")");
+          A->locate(at); settle(0.1);
+          shot2("pic-1a-playhead");
+          A->locate(was); settle(0.1);
+          std::printf("  %d notes paintings for it\n", C->paints - paints);
+        }
+        {  // a small window: the X stays in view
+          const int w = 820;
+          auto s3 = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, H, SkColorSpace::MakeSRGB()));
+          for (int i = 0; i < 4; ++i) { now += 1 / 60.0; app.draw(s3->getCanvas(), w, H, 1, now, true); }
+          const SkRect xp = R->shutPill()->winRect();
+          check(R->isOpen() && xp.left() >= A->timeline()->winRect().left() && xp.right() <= w, "in a window " + std::to_string(w) + " points wide the X is in view (" + std::to_string(xp.right()) + ")");
+          SkPixmap pm; s3->peekPixels(&pm);
+          SkFILEWStream f((out + "/pic-1a-small-window.png").c_str());
+          SkPngEncoder::Encode(&f, pm, {});
+          for (int i = 0; i < 4; ++i) { now += 1 / 60.0; app.draw(surf->getCanvas(), W, H, 1, now, true); }
+        }
+        {  // scrolled away, the open editor goes with its clip as one piece, on every side, and comes back as it was
+          const ui::ArrView kv = A->view();
+          const float ky = C->y0;
+          const SkRect t = A->timeline()->winRect(), c0 = C->winRect();
+          struct Part { const char* name; ui::View* v; };
+          const std::vector<Part> parts{{"notes", C}, {"first bar", R->picBar()}, {"second bar", R->picBar2()}, {"Window button", R->windowPill()}, {"X", R->shutPill()}};
+          auto seen = [&](ui::View* v) { SkRect q = v->winRect(); return q.intersect(R->winArea()); };
+          auto lined = [&] { return std::fabs((C->winRect().left() + C->xOf(R->clipOff)) - (t.left() + A->timeline()->xOf(R->clipStart))) < 1.1f; };
+          const double wide = t.width() / kv.ppb;
+          struct Way { const char* name; double dx; float dy; };
+          for (const Way& way : {Way{"left", 1, 0}, Way{"right", -1, 0}, Way{"up", 0, 1}, Way{"down", 0, -1}}) {
+            if ((way.dx < 0 && kv.x0 < wide * 2.5) || (way.dy < 0 && kv.y0 < t.height() * 1.2f)) { std::printf("  no room to scroll it out %s\n", way.name); continue; }
+            std::vector<SkRect> was;
+            bool one = true, line = true, inside = true, moving = false;
+            for (int i = 1; i <= 50; ++i) {
+              A->view().x0 = kv.x0 + way.dx * wide * 2.5 * i / 50;
+              A->view().y0 = std::max(0.f, kv.y0 + way.dy * t.height() * 2 * i / 50);
+              A->viewChanged(); frame();
+              line = line && lined();
+              std::vector<SkRect> now;
+              for (auto& p : parts) now.push_back(p.v->winRect());
+              if (moving) for (size_t k = 1; k < now.size(); ++k)
+                one = one && std::fabs((now[k].left() - was[k].left()) - (now[0].left() - was[0].left())) < 1.1f && std::fabs((now[k].top() - was[k].top()) - (now[0].top() - was[0].top())) < 1.1f;
+              if (R->clips) {
+                moving = true;
+                const SkRect a = R->winArea();
+                inside = inside && (a.isEmpty() || (a.left() >= t.left() - ui::PrCanvas::KEYW - 1 && a.right() <= t.right() + 1 && a.top() >= t.top() - 1));
+              }
+              was = now;
+              if (moving && way.dy == 0 && R->winArea().width() > 60 && R->winArea().width() < 500 && i % 4 == 0) shot2(std::string("pic-1a-leaves-") + way.name);
+            }
+            check(moving && one, std::string("scrolled out ") + way.name + ": keys, notes, both bars, Window and the X move as one piece");
+            check(line, std::string("scrolled out ") + way.name + ": the notes stay on the clip");
+            check(inside, std::string("scrolled out ") + way.name + ": nothing over the tracks or the ruler");
+            for (auto& p : parts) check(!seen(p.v), std::string("scrolled out ") + way.name + ": " + p.name + " gone");
+            ui::View* hit = app.ui().viewAt({t.left() + 20, t.centerY()});
+            check(hit && hit != C && hit->parent() != R, "the arrangement takes the pointer there");
+            shot2(std::string("pic-1a-out-") + way.name);
+            A->view() = kv; A->viewChanged(); settle(0.1);
+            const SkRect c1 = C->winRect();
+            check(!R->clips && R->isOpen() && std::fabs(c1.left() - c0.left()) < 0.6f && std::fabs(c1.top() - c0.top()) < 0.6f && std::fabs(c1.width() - c0.width()) < 0.6f && std::fabs(c1.height() - c0.height()) < 0.6f && std::fabs(C->y0 - ky) < 0.6f,
+                  "scrolled back, the editor is as it was (" + std::to_string(C->y0 - ky) + ")");
+          }
+        }
         {  // zoomed in further: the editor fills its clip down to the devices, the round bars float over it, the X stays in view
           const ui::ArrView kv = A->view();
           const float ky = C->y0, kr = C->rowH;
@@ -546,10 +630,10 @@ int main(int argc, char** argv) {
           for (int i = 0; i < 6; ++i) {
             app.scroll(e); settle(0.1);
             const SkRect t = A->timeline()->winRect(), q = C->winRect(), cb = R->clipBox().makeOffset(A->winRect().left(), A->winRect().top());
-            const SkRect b1 = R->picBar()->winRect(), b2 = R->picBar2()->winRect(), wp = R->windowPill()->winRect();
+            const SkRect b1 = R->picBar()->winRect(), b2 = R->picBar2()->winRect(), wp = R->shutPill()->winRect();
             check(std::fabs(q.bottom() - std::min(t.bottom(), cb.bottom())) < 1.1f, "zoomed in, the editor reaches the clip's foot or the devices (" + std::to_string(q.bottom()) + ", " + std::to_string(t.bottom()) + ")");
             check(b1.bottom() < b2.top() && b2.bottom() <= t.bottom() + 0.5f && b1.top() > q.top() + 60, "the round bars are in view (" + std::to_string(b1.top()) + ".." + std::to_string(b2.bottom()) + ")");
-            check(wp.top() >= t.top() - 27 && wp.bottom() < t.bottom() && wp.left() >= t.left() && wp.right() <= t.right() + 1, "the NOTES pill with its X is in view (" + std::to_string(wp.left()) + ", " + std::to_string(wp.top()) + ")");
+            check(b1.contains(wp) && wp.left() >= t.left() && b1.right() <= t.right() + 1, "the X is in view at the right end of the first bar (" + std::to_string(wp.left()) + ", " + std::to_string(wp.top()) + ")");
             const SkRect lb = b2; ui::View* hit = app.ui().viewAt({lb.left() + 30, lb.centerY()});
             check(hit && hit != C && hit != A->timeline(), "the second bar lies over the notes");
             if (i == 2) shot2("pic-1b-zoomed-more");
@@ -672,11 +756,12 @@ int main(int argc, char** argv) {
         m2 = pick(M2);
         check(!m2.empty() && R->isBehind(m1) && R->isBehind(m2) && C->ghostsDrawn > g1, "a second one comes along (" + std::to_string(C->ghostsDrawn) + ")");
         a1 = pick(find(false, true, 0));
+        A->view() = keepV; A->viewChanged(); settle(0.1);  // the editor was scrolled out of view with its clip
         check(!a1.empty() && R->isBehind(a1) && C->wavesBehind == 1, "Shift-click on an audio clip: its wave is behind the notes");
         a2 = pick(find(false, true, 1), 2);
-        check(!a2.empty() && R->isBehind(a2) && C->wavesBehind == 2 && R->isOpen() && R->clipId == id, "a second audio clip too, also when the clicks come fast");
         shot2("pic-1c-scrolled");
-        A->view() = keepV; A->viewChanged(); settle(0.2);
+        A->view() = keepV; A->viewChanged(); settle(0.1);
+        check(!a2.empty() && R->isBehind(a2) && C->wavesBehind == 2 && R->isOpen() && R->clipId == id, "a second audio clip too, also when the clicks come fast");
         shot2("pic-1c-behind");
         const float gt = C->winRect().left() + C->xOf(R->clipOff), at = A->timeline()->winRect().left() + A->timeline()->xOf(R->clipStart);
         check(std::fabs(gt - at) < 1, "and everything stays lined up with the arrangement");
@@ -798,6 +883,21 @@ int main(int argc, char** argv) {
             int ti, ci;
             if (S->findClip(cid, ti, ci)) inPlace(S->tracks[ti].clips[ci]);
             shot2(seen == 0 ? "pic-4-narrow" : "pic-4-wide");
+            if (const ui::ArrView kv = A->view(); kv.y0 > A->timeline()->frame().height() * 1.3f) {  // the other way out: down, behind the devices
+              const SkRect t = A->timeline()->winRect(), c0 = R->canvas()->winRect();
+              bool one = true, moving = false;
+              SkPoint was{0, 0};
+              for (int i = 1; i <= 40; ++i) {
+                A->view().y0 = kv.y0 - t.height() * 1.3f * i / 40; A->viewChanged(); frame();
+                const SkPoint d{R->shutPill()->winRect().left() - R->canvas()->winRect().left(), R->shutPill()->winRect().top() - R->canvas()->winRect().top()};
+                if (moving) one = one && SkPoint::Distance(d, was) < 1.1f;
+                was = d;
+                moving = R->clips;
+              }
+              check(moving && one && R->canvas()->winRect().top() > t.bottom(), "scrolled out down: the editor and its X go as one piece");
+              A->view() = kv; A->viewChanged(); settle(0.1);
+              check(!R->clips && std::fabs(R->canvas()->winRect().top() - c0.top()) < 0.6f, "scrolled back up, the editor is where it was");
+            } else std::printf("  no room to scroll this one out down\n");
             R->close(); settle(0.4);
             shot2(seen == 0 ? "pic-4-narrow-closed" : "pic-4-wide-closed");
             ++seen;
@@ -2010,11 +2110,12 @@ int main(int argc, char** argv) {
     SkRect cb = R->clipBox();
     const SkRect cw = C->winRect(), aw = A->winRect();
     check(R->isOpen() && R->inClip && !cb.isEmpty() && std::fabs(cw.top() - aw.top() - cb.top()) < 1 && aligned(), "In clip: the piano roll sits on the clip, a beat at the same x as in the arrangement (" + std::to_string(cw.top() - aw.top()) + " " + std::to_string(cb.top()) + " " + std::to_string(aligned()) + ")");
-    // the web look (task WLP): the round bar floats under the clip, the Window pill over its top right corner
+    // the web look (task WLP): the round bar floats under the clip, Window and the X at its right end
     {
-      const SkRect pb = R->picBar()->winRect(), wp = R->windowPill()->winRect();
+      const SkRect pb = R->picBar()->winRect(), wp = R->windowPill()->winRect(), xp = R->shutPill()->winRect();
       check(!R->picBar()->hidden() && pb.top() >= cw.bottom() && pb.top() < cw.bottom() + 12 && pb.width() > 400, "In clip: the round tool bar floats right under the clip");
-      check(!R->windowPill()->hidden() && wp.bottom() <= cw.top() + 1 && wp.right() <= cw.right() + 1, "In clip: the Window pill sits over the clip's top right corner");
+      check(pb.contains(wp) && pb.contains(xp) && wp.right() < xp.left() && pb.right() - xp.right() < 10, "In clip: Window and the X stand at the right end of the round bar");
+      check(R->winRect().top() >= cw.top() - 1, "In clip: nothing of the editor stands above the clip");
       const int before = C->rows();
       R->setFold(true);
       settle(0.1);
@@ -2046,6 +2147,33 @@ int main(int argc, char** argv) {
       e.mods = kAlt; e.dy = 30; app.scroll(e); settle(0.4);
       check(approx(A->view().ppb, p0) && C->rowH > h0, "In clip: Alt + wheel makes only the rows taller");
       e.dy = -30; app.scroll(e); settle(0.4);
+    }
+    {  // over the keys only the rows zoom, around the key under the mouse; a drag there does it too
+      const SkRect w = C->winRect();
+      const float kx = w.left() + 20, ky = w.top() + 110;
+      const ui::ArrView v = A->view();
+      const float s0 = A->trackScale();
+      auto same = [&] { return A->view().ppb == v.ppb && A->view().x0 == v.x0 && A->view().y0 == v.y0 && A->trackScale() == s0; };
+      auto rowAt = [&] { return (ky - w.top() - ui::PrCanvas::RUL + C->y0) / C->rowH; };
+      C->rowH = 12; C->y0 = 60 * 12; C->invalidate(); frame();
+      ScrollEvent e;
+      e.x = kx; e.y = ky; e.dy = 30; e.mods = kCtrl;
+      const float at = rowAt();
+      app.scroll(e); settle(0.4);
+      check(C->rowH > 13 && same() && std::fabs(rowAt() - at) < 0.05f, "over the keys the wheel with the zoom key makes only the rows taller, the key under the mouse stays (" + std::to_string(C->rowH) + ")");
+      e.mods = 0; e.pinch = true; e.dy = 20; app.scroll(e); settle(0.4);
+      check(C->rowH < 13 && same() && std::fabs(rowAt() - at) < 0.05f, "a pinch too, and back (" + std::to_string(C->rowH) + ")");
+      const float r1 = C->rowH;
+      int prev = R->stats.previews;
+      click(kx, ky);
+      check(R->stats.previews == prev + 2 && C->rowH == r1, "a click plays the key and zooms nothing");
+      drag(kx, ky, kx + 60, ky);
+      check(C->rowH > r1 * 1.3f && same() && std::fabs(rowAt() - at) < 0.1f, "dragging the keys to the right zooms in on the rows (" + std::to_string(C->rowH) + ")");
+      const float r2 = C->rowH, y2 = C->y0;
+      drag(kx, ky, kx, ky - 40);
+      check(C->rowH == r2 && C->y0 > y2 + 25 && same(), "dragging them up scrolls the rows");
+      check(C->pressedKey < 0, "and no key stays down");
+      C->fit(); frame();
     }
     {
       R->setTool(ui::PianoRoll::Tool::Draw);

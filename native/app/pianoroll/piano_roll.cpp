@@ -812,6 +812,7 @@ void PrCanvas::playheadTo(double cb) {
 }
 
 void PrCanvas::paintOverlay(SkCanvas* c, const Ctx& x) {
+  if (fR->inClip) return;  // the arrangement's own line runs through (PianoRoll::covers)
   const float px = xOf(fPlayB);
   if (fPlayOn && px >= KEYW && px <= bounds().width()) c->drawRect(LinePos::line(this, px, 1.5f, 0, bounds().height()), fillP(x.th.ink));
 }
@@ -1134,6 +1135,11 @@ void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
 }
 
 bool PrCanvas::scroll(const ScrollEvent& e, SkPoint p) {
+  if (p.x() < KEYW && (e.pinch || (e.mods & (kPrimary | kCtrl)))) {  // over the keys only the rows zoom, also in a clip (Ilja, 23 Dec 2026)
+    const float d = e.dy == 0 && (e.mods & kShift) ? e.dx : e.dy;
+    zoomBy(e.pinch ? std::exp(-d * 0.01f) : (float)fR->screen()->wheelZoom(d), p, false, true);
+    return true;
+  }
   if (fR->inClip && (e.pinch || (e.mods & (kPrimary | kCtrl))) && !(e.mods & kAlt)) {  // in a clip the arrangement zooms, in its own style or (its key) the other
     ArrangeScreen* A = fR->screen();
     const SkRect a = winRect(), t = A->timeline()->winRect();
@@ -1333,11 +1339,19 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         fR->pushToArrange();
         break;
-      case G::Key: {
-        int k = pitchAt(p.y());
-        if (k != fLastPitch) { R->preview(fLastPitch, 0, false); R->preview(k, 0.8f, true); fLastPitch = k; pressedKey = k; invalidate(); }
+      case G::Key:  // held and moved: the key goes silent and the rows follow the mouse, sideways = zoom, up and down = scroll
+        if (std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 4) break;
+        R->preview(fLastPitch, 0, false);
+        pressedKey = -1;
+        fP1 = p;
+        fG = G::KeyZoom;
+        invalidate();
         break;
-      }
+      case G::KeyZoom:
+        y0 = std::clamp(y0 - (p.y() - fP1.y()), 0.f, maxY());
+        zoomBy(std::exp((p.x() - fP1.x()) * 0.01f), p, false, true);
+        fP1 = p;
+        break;
       case G::Move: {
         // steps of the grid from where the note was (a note off the grid keeps its offset); Alt (unless it copies), Cmd = free
         const bool offGrid = ((e.mods & kAlt) && !fCopy) || (e.mods & (kPrimary | kCtrl)) || R->snap <= 0;
@@ -1469,7 +1483,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     if (fLastPitch >= 0 && g == G::Key) R->preview(fLastPitch, 0, false);
     if (g != G::Key) R->hearOff();
     fLastPitch = -1;
-    if (g == G::Key) { pressedKey = -1; invalidate(); return true; }
+    if (g == G::Key || g == G::KeyZoom) { pressedKey = -1; invalidate(); return true; }
     if (fRight && !fMoved && g == G::Box) {  // a right-click: the note goes; in a selection of several, or beside the notes: the menu
       if (fIdx >= 0 && fIdx < (int)N.size() && !(S[fIdx] && R->selCount() > 1)) {
         pr::erase(N, {fIdx});

@@ -132,6 +132,7 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
     case G::ResizeL: case G::ResizeR: return Cursor::SizeH;
     case G::Vel: case G::VelLane: case G::Slide: return Cursor::SizeV;
     case G::Key: return Cursor::Point;
+    case G::KeyZoom: return Cursor::Grabbing;
     case G::Erase: return Cursor::No;
     case G::Box: case G::Paint: case G::Slice: case G::Zoom: return Cursor::Cross;
     default: break;
