@@ -43,6 +43,7 @@
 #include "frame/settings.h"
 #include <map>
 #include "midiwin/midiwin.h"
+#include "rest/preset_listen.h"
 #include "samples/install.h"
 #include "json.h"
 #include "pf421.h"
@@ -344,7 +345,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fUi.onLaidOut = [this] { fArr->placeFloats(); };
   fArr->onSamples = [this] {
     if (fDevices->hidden() && fArr->song()) { fDevicesOn = true; showArrangement(true); }
-    fDevices->openDrawer(fDevices->drawerOpen() == "Samples" ? "" : "Samples");
+    fDevices->toggleBrowser();
   };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
@@ -365,6 +366,18 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fFrame->prefs.set("devices.favourites", frame::Json(f));
     fFrame->prefs.set("devices.recent", frame::Json(r));
   };
+  fFrame->prefs.define("browser.tags", frame::Json(std::string()));  // devices/tags.h
+  fFrame->prefs.define("browser.tab", frame::Json(std::string()));
+  fFrame->prefs.define("browser.listen", frame::Json(true));
+  dev::BrowserDrawer* br = fDevices->browser();
+  br->setTags(fFrame->prefs.text("browser.tags"));
+  br->saveTags = [this](const std::string& t) { fFrame->prefs.set("browser.tags", frame::Json(t)); };
+  br->setLastTab(fFrame->prefs.text("browser.tab"));
+  br->saveTab = [this](const std::string& t) { fFrame->prefs.set("browser.tab", frame::Json(t)); };
+  br->setListen(fFrame->prefs.flag("browser.listen"));
+  br->saveListen = [this](bool on) { fFrame->prefs.set("browser.listen", frame::Json(on)); };
+  br->onHear = [this](const dev::DeviceDef& d, const std::string& preset) { rest::hearPreset(*this, d, fDevices->freshDevice(d, preset, false)); };
+  br->onHush = [this] { rest::hushPreset(*this); };
   fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
   fDevices->saveOwn = [this](const std::string& json) { fFrame->prefs.set("devices.ownPresets", frame::Json(json)); };
   const std::string soundDir = host.settingsDir() + "/preset-sounds";
@@ -584,9 +597,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (newSong(t.key, t.bpm)) { fSessionLive = true; noteSession(); }
   };
   smp::SamplesFeature* smpf = fSamples = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
-  // stage 9b: Samples = its own drawer in the devices dock (Ilja 17 Dec, task BTS), the compact Sample browser
-  fDevices->addDrawer("Samples", std::make_unique<smp::SampleBrowser>(smpf->lib, smpf->sampleHost, true),
-                      "Samples: your folders, Find similar, Fits this song");
+  browserSounds();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
@@ -1062,6 +1073,7 @@ AppCore::~AppCore() {
   fClipDock = nullptr;
   fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
+  fDevices->browser()->dropSamplesView();
   dev::setPicSample({});
   dev::setPicAudio({});
   dev::setPicModel({});
@@ -1253,6 +1265,62 @@ bool AppCore::newDefault() {
   fSessionLive = true;
   noteSession();
   return true;
+}
+
+void AppCore::showBrowserTab(int tab) {
+  const auto t = (dev::BrowserDrawer::Tab)tab;
+  dev::BrowserDrawer* B = fDevices->browser();
+  if (!fDevices->hidden() && fDevices->browserOpen() && B->tab() == t) { fDevices->closeBrowser(); return; }
+  if (fDevices->hidden() && fArr->song()) { fDevicesOn = true; showArrangement(true); }
+  fDevices->openBrowser(B->instMode());
+  B->showTab(t);
+}
+
+// the user's samples in the Browser: their own tab, and those with a star or a colour in the tabs of what is marked
+void AppCore::browserSounds() {
+  smp::SamplesFeature* F = fSamples;
+  dev::BrowserDrawer* B = fDevices->browser();
+  auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true);
+  smp::SampleBrowser* P = page.get();
+  P->onMarks = [B] { B->marksChanged(); };
+  P->tagMenu = [B](uint32_t now, std::function<void(uint32_t)> put) {
+    return B->tagItems(dev::tagOfColor(now), [put](int t) { put(t ? dev::kTagColors[t - 1] : 0); });
+  };
+  auto color = [](int tag) { return tag ? dev::kTagColors[tag - 1] : 0u; };
+  auto hear = [this, F](const std::string& path, bool add) {
+    smp::Sample s;
+    std::string why;
+    if (!F->lib.get(path, &s)) return;
+    if (add ? !F->sampleHost.insert(s, &why) : !F->sampleHost.preview(s, 1, &why)) fUi.notify(why.empty() ? "That did not work" : why, 2);
+    else if (add) fUi.notify(why, 1);
+  };
+  B->sounds.list = [F, color](bool fav, int tag) {
+    std::vector<dev::BrowseItem> v;
+    for (auto& s : F->lib.allMarked(fav, color(tag))) {
+      dev::BrowseItem it;
+      it.kind = dev::BrowseItem::Sound;
+      it.path = it.key = s.path;
+      it.name = s.name;
+      it.sub = s.a.kind;
+      it.find = s.name + " " + s.folder + " " + s.a.kind;
+      for (auto& t : s.tags) it.find += " " + t;
+      for (auto& ch : it.find) ch = (char)std::tolower((unsigned char)ch);
+      it.peaks = s.a.peaks;
+      it.fav = s.fav;
+      it.tag = dev::tagOfColor(s.color);
+      v.push_back(std::move(it));
+    }
+    return v;
+  };
+  B->sounds.count = [F, color](bool fav, int tag) { return F->lib.marked(fav, color(tag)); };
+  B->sounds.setFav = [F](const std::string& p, bool on) { F->lib.setFav(p, on); };
+  B->sounds.setTag = [F, color](const std::string& p, int tag) { F->lib.setColor(p, color(tag)); };
+  B->sounds.clearTag = [F, color](int tag) { F->lib.clearColor(color(tag)); };
+  B->sounds.hear = [hear](const std::string& p) { hear(p, false); };
+  B->sounds.add = [hear](const std::string& p) { hear(p, true); };
+  B->sounds.shown = [P] { P->refresh(); };
+  B->setSamplesView(std::move(page));
+  B->marksChanged();
 }
 
 void AppCore::engineReady() {

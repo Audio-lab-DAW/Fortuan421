@@ -411,6 +411,7 @@ void drags(const std::string& out) {
 // favourites and the devices added last, kept for the next start
 void marks(const std::string& out) {
   auto names = [](App& a) { std::string s; for (auto* c : a.dock()->browser()->visibleCards()) s += (s.empty() ? "" : ", ") + c->def().name; return s; };
+  auto starred = [](App& a) { std::string s; for (auto& g : a.dock()->browser()->list()->sections()) for (auto& i : g.items) s += (s.empty() ? "" : ", ") + i.name; return s; };
   auto button = [](App& a, const std::string& n) { ui::View* v = named(a.dock()->browser(), n); if (v) { const SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); } return v != nullptr; };
   auto card = [](App& a, const std::string& n) -> dev::DeviceCard* { for (auto* c : a.dock()->browser()->visibleCards()) if (c->def().name == n) return c; return nullptr; };
   {
@@ -430,9 +431,9 @@ void marks(const std::string& out) {
     check(T(a, 0).get("fx").size() == had, "the star adds nothing");
     a.png("marks-1-all.png");
     const bool only = button(a, "Favourites");
-    check(only && names(a).find("Ducker") != std::string::npos && a.dock()->browser()->visibleCards().size() == 2, "Favourites shows the two with a star: " + names(a));
+    check(only && starred(a).find("Ducker") != std::string::npos && a.dock()->browser()->list()->count() == 2, "Favourites shows the two with a star: " + starred(a));
     a.png("marks-2-favourites.png");
-    check(button(a, "Favourites") && a.dock()->browser()->visibleCards().size() == all, "again shows everything, in the same place");
+    check(button(a, "Effects") && a.dock()->browser()->visibleCards().size() == all, "Effects shows everything again");
     for (const char* n : {"Drive", "Hall", "Drive"}) {
       const SkRect r = card(a, n)->winRect();
       const SkPoint p{r.left() + 60, r.centerY()};
@@ -445,8 +446,9 @@ void marks(const std::string& out) {
   App b(out, out + "/merge.421");
   b.dock()->openBrowser(false);
   b.settle(.4);
-  b.dock()->browser()->setOnly(dev::BrowserDrawer::Favourites);
-  const std::string f = names(b);
+  b.dock()->browser()->showTab(dev::BrowserDrawer::Favourites);
+  const std::string f = starred(b);
+  b.dock()->browser()->setMode(false);
   b.dock()->browser()->setOnly(dev::BrowserDrawer::Recents);
   check(f.find("Ducker") != std::string::npos && f.find("Hall") != std::string::npos && names(b) == "Drive, Hall", "both are there after a new start");
   std::set<std::string> l;

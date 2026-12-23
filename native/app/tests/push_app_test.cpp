@@ -192,8 +192,11 @@ int pushAppChecks(const std::string& out) {
   S->newSlotClip(S->tracks[1].id, sc, 4);
   A->edited(true);
   frames(5);
+  // the waves of the key and of Scales pass over the pads for up to 0.35 s of real time: quicker machines get here before they end
+  std::this_thread::sleep_for(std::chrono::milliseconds(450));
+  frames(3);
   press(p1::Session);
-  check(p->pad(56 + 1) != 0 && p->pad(56) == 0, "Session: the clip lights its pad");
+  check(p->pad(56 + 1) != 0 && p->pad(56) == 0, "Session: the clip lights its pad (" + std::to_string(p->pad(56 + 1)) + ", " + std::to_string(p->pad(56)) + ")");
   pad(56 + 1, true); pad(56 + 1, false); frames(5);
   const song::LaunchState* st = A->launcher().state(S->tracks[1].id);
   check(st && (st->playing == sc || st->queued == sc) && A->playing(), "its pad launches it");

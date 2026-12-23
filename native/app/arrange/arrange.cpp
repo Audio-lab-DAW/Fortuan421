@@ -1966,7 +1966,7 @@ bool ArrHeaders::scroll(const ScrollEvent& e, SkPoint) { fS->fTimeline->wheelPan
 void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   useOverlay();
   // a ruler as in Logic Pro: the top half is the loop bar (bar lines and numbers; the loop is one solid yellow band with
-  // dark numbers on it, grey while looping is off); the lower half is the time (m:ss, ticks from its bottom edge, the
+  // dark numbers on it and faint diagonal lines beside it, grey while looping is off); the lower half is the time (m:ss, ticks from its bottom edge, the
   // playhead's marker sits here); under it each section as a line
   c->clipRect(area());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const ArrView& v = fS->fV;
@@ -1990,6 +1990,35 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   const bool hasLoop = S && fS->loopNow(lOn, lA, lB) && lB > lA;  // the clip's own loop while its notes or warp are open
   if (hasLoop) { lx1 = xOf(lA); lx2 = xOf(lB); }
   const bool on = hasLoop && lOn;
+  auto hatch = [&](float xa, float xb) {  // faint diagonal lines beside the loop, one per ruler tick (Ilja, 23 Dec)
+    xa = std::max(xa, songX);
+    if (xb <= xa) return;
+    double st = 1;
+    while (st * v.ppb > 20 && st > 1 / 16.0) st /= 2;
+    while (st * v.ppb < 10) st *= 2;
+    const float hw = float(st * v.ppb) * 0.19f, bh = kRowA - 1;
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(xa, 0, xb, bh));
+    SkPath path;
+    const double g1 = v.x0 + (xb + bh) / v.ppb;
+    int n = 0;
+    for (double g = std::floor((v.x0 + xa / v.ppb) / st) * st; g <= g1 && n < 4000; g += st, ++n) {
+      const float gx = xOf(g);
+      path.moveTo(gx - hw, 0);
+      path.lineTo(gx + hw, 0);
+      path.lineTo(gx + hw - bh, bh);
+      path.lineTo(gx - hw - bh, bh);
+      path.close();
+    }
+    SkPaint p = fillP(pageC(SkColorSetARGB(18, 255, 255, 255)));
+    p.setAntiAlias(true);
+    c->drawPath(path, p);
+    c->restore();
+  };
+  if (on) {  // only while looping is on
+    hatch(std::max(0.f, clip.left()), std::min(clip.right(), lx1));
+    hatch(std::max(clip.left(), lx2), std::min(b.width(), clip.right()));
+  }
   SkRect band = SkRect::MakeEmpty();
   if (hasLoop && lx2 > b.left() && lx1 < b.right()) {
     band = SkRect::MakeLTRB(lx1, 0.5f, std::max(lx1 + 2, lx2), kRowA - 1.5f);

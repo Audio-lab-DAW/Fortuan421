@@ -35,6 +35,11 @@ class DevicesDock : public ui::View {
   std::string trackId() const;
   void openBrowser(bool inst);
   void plugMoved(const std::string& key, bool other);  // a plug-in's values changed; other = its description, too
+  void toggleBrowser();      // the Browser button: closes it, or opens it at the tab it was left at
+  void openSamples();        // its Samples tab
+  // a new device for the song; preset "" = as it starts, a preset's id, or kOwnPreset + name. Null: its sample is missing.
+  // sounds = false: only to listen to it, nothing comes into the song
+  fm::Value freshDevice(const DeviceDef& d, const std::string& preset, bool sounds = true);
   void openPluginBrowser(bool inst);  // with only the VST3 plug-ins
   // Change (a device's rail): the browser swaps that device on the track at once; keep = false brings the old one back.
   // The whole visit is one undo step.
@@ -46,7 +51,7 @@ class DevicesDock : public ui::View {
   void closeBrowser();
   // "+ Instrument": the browser opens to choose one; `made` runs with the choice, closing it without one adds nothing.
   // `done` runs first in both cases (the app hides the dock again if it was hidden).
-  void chooseInstrument(std::function<void(const DeviceDef&)> made, std::function<void()> done = {});
+  void chooseInstrument(std::function<void(const DeviceDef&, const fm::Value& inst)> made, std::function<void()> done = {});
   bool choosing() const { return (bool)fChosen; }
   // the Modulators tab (a device's Map button): the track's modulators, mapping offered for that device's knobs
   void openModulators(const std::string& deviceId);
@@ -54,8 +59,8 @@ class DevicesDock : public ui::View {
   bool modulatorsOpen() const { return !fMods->hidden(); }
   ModulatorsView* modulatorsView() const { return fMods; }
   bool browserOpen() const { return !fBrowser->hidden(); }
-  // stage 9b: drawers of their own beside the device browser (Ilja 17 Dec, task BTS: Samples and Chord sets are not
-  // browser modes). The app gives each page; a button in the dock's bar opens it. One drawer shows at a time.
+  // stage 9b: drawers of their own beside the device browser (Ilja 17 Dec, task BTS: Chord sets is no
+  // browser tab; Samples is one again since 23 Dec 2026). The app gives each page; a button in the dock's bar opens it. One drawer shows at a time.
   void addDrawer(const std::string& name, std::unique_ptr<ui::View> page, const std::string& tip = "");
   void openDrawer(const std::string& name);  // "" or an unknown name closes them
   void closeDrawers() { openDrawer(""); }
@@ -261,9 +266,11 @@ class DevicesDock : public ui::View {
   double fLookBeat = -1, fLookT = -1, fBeatT = -1, fIdleT = -1;
   bool fModsMove = false;  // a shown dial has a modulator that moves: its picture goes on while the song stands
   void modsMoving();
-  void addDevice(const DeviceDef& d);
-  struct Chg { bool on = false, inst = false; std::string track, id, type, now; fm::Value was; int swaps = 0; } fChg;
-  void swapDevice(const DeviceDef& d);
+  void addDevice(const DeviceDef& d, const std::string& preset = "");
+  struct Chg { bool on = false, inst = false; std::string track, id, type, now, preset; fm::Value was; int swaps = 0; } fChg;
+  void swapDevice(const DeviceDef& d, const std::string& preset = "");
+  void pickDevice(const DeviceDef& d, const std::string& preset);  // a double-click, Enter or Add in the browser
+  void showPreset(const std::string& id, const std::string& preset);  // the device just put into the song has it
   void dragDevice(const std::string& id, int phase, SkPoint win, bool copy);
   DragMark* fDrag = nullptr;
   std::map<std::string, fm::Value> fModeWas;  // "track/device/type": how a mode was left
@@ -271,7 +278,7 @@ class DevicesDock : public ui::View {
   bool fFolded = false;
   void browserHeight(float h);
   float browserRoom(bool withDevices) const;
-  std::function<void(const DeviceDef&)> fChosen;
+  std::function<void(const DeviceDef&, const fm::Value&)> fChosen;
   // a "+" in the chain was pressed: where the next device from the browser goes (until the browser closes)
   struct Insert { bool on = false, note = false; std::string before; bool used = false; } fInsert;
   void insertAt(bool note, const std::string& before);

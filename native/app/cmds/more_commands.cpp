@@ -576,7 +576,7 @@ void installMoreCommands(AppCore& app) {
       if (D->choosing()) return;
       const bool shown = !D->hidden(), folded = D->folded();
       ap->showDevices(true);
-      D->chooseInstrument([ap](const dev::DeviceDef& d) { if (addInstrumentTrack(*ap, d.type) >= 0) ap->showDevices(true); },
+      D->chooseInstrument([ap](const dev::DeviceDef& d, const Value& inst) { if (addInstrumentTrack(*ap, d.type, inst) >= 0) ap->showDevices(true); },
                           [ap, D, shown, folded] { if (!shown) ap->showDevices(false); else D->setFolded(folded); });
     }));
   // task NGP6: fewer dots on the selected track's automation lines (one undo step); the shape stays within 0.4 %

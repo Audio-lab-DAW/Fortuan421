@@ -819,12 +819,16 @@ std::vector<ui::MenuItem> DevicePanel::presetMenu() {
     items.push_back(std::move(mine));
     if (n) items.push_back({"-"});
   }
-  std::string folder;
+  // "Group|Name": one submenu per group. A group that comes back further down the list (presets added later sit at
+  // the end) joins its first submenu, so no group name stands in the menu twice.
+  const size_t first = items.size();
   for (int i = 0; i < n; ++i) {
     auto& p = fD.presets[i];
-    if (p.folder.empty()) { folder.clear(); items.push_back(row(p.name, p.id, i)); continue; }
-    if (p.folder != folder) { folder = p.folder; items.push_back(ui::MenuItem{folder}); }  // "Group|Name": one submenu per group
-    items.back().kids.push_back(row(p.name, p.id, i));
+    if (p.folder.empty()) { items.push_back(row(p.name, p.id, i)); continue; }
+    size_t g = first;
+    while (g < items.size() && !(items[g].label == p.folder && !items[g].kids.empty())) ++g;
+    if (g == items.size()) items.push_back(ui::MenuItem{p.folder});
+    items[g].kids.push_back(row(p.name, p.id, i));
   }
   std::vector<ui::MenuItem> low = ownMenu();
   if (items.empty() && low.empty()) items.push_back(ui::MenuItem{"No presets yet", nullptr, "", false, false, false, true});
