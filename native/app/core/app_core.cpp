@@ -1351,7 +1351,9 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   fViewW = widthPx / scale;
   fViewH = heightPx / scale;
   if (fArr) fArr->stepExtras(now);
+  if (fUi.zoom() != fTopZoom) placeWindowTop();
   fUi.draw(c, widthPx, heightPx, scale, now, full);
+  if (fUi.zoom() != fTopZoom) placeWindowTop();  // a small window took a smaller interface: the next frame
   if (fKeys && fKeys->sizedFor() != fUi.size()) fKeys->refresh();  // a smaller window or a bigger interface: it stays inside
   plugCovered();
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
