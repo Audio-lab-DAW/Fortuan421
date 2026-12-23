@@ -72,7 +72,7 @@ void testDock(Rig& R) {
   pick("c2");
   check(K->clipShown() && row->clipId() == "c2" && !row->hidden(), "a click on an audio clip shows its own devices in the dock");
   check(look("Clip") && look("Track") && look("Tune on Tune"), "the bar has Clip | Track and says which clip");
-  check(K->strip()->hidden() && K->chain()->hidden(), "the track's devices wait behind the switch");
+  check(K->chain()->hidden(), "the track's devices wait behind the switch");
   for (const char* n : {"Audio Clip", "Pitch Editor", "Repair", "Clip FX", "Gain Line", "Slice & Rearrange"}) check(look(std::string("clip device ") + n), std::string("there is ") + n);
   check(ready(), "the clip's sound is read");
   R.shot("dock_0");

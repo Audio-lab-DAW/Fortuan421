@@ -17,7 +17,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   next) with the tabs next to them. Header: power, Map button (modulators), fold, remove; device colour line on top.
 - Dials sit on the stage 5 dial screens (`DialRow`, 6 per row); choices beside two rows of dials or under one row.
 - Values leave through `DeviceHost::changed(state, key)`; the song/engine wiring is the host's job (arrangement screen).
-- `DeviceChain`: instrument + effects + "+ Add effect" in one sideways-scrolling row; track tabs above devices off by default.
+- `DeviceChain`: instrument + effects + "+ Add effect" in one sideways-scrolling row, with the track's strip as its first card (`lead()`), from edge to edge of the window; track tabs above devices off by default.
 
 ## Pictures (`pictures.h`)
 - Pure functions of the values, one per family (dynamics curve, filter response, echo taps, reverb tail, grains, black hole,
@@ -224,7 +224,7 @@ device goes to another track.
 
 ## The "+" places and the note effects before the instrument (23 Dec 2026)
 - The devices that change notes (`DeviceDef::midi`) are shown before the instrument (`DevicesDock::shownDevices`), in the order they have in the track's `fx` list. The list itself is as before: the engine runs the note devices in their order, wherever they stand among the effects.
-- Every arrow of the chain is a `ChainPlus` (panel.h): a "+" on hover, a click calls `DeviceHost::insertAt(note, before)`. The one between the track strip and the first device (`DevicesDock::fArrow`) always shows its "+" on a track with an instrument. Before the instrument a "+" opens the browser with the group MIDI only, after it with every effect. `DevicesDock::fInsert` holds the place until the browser closes; `addDevice` puts a note effect after the last note effect when no place is given.
+- Every gap of the chain is a `ChainPlus` (panel.h), a click calls `DeviceHost::insertAt(note, before)`; the one before the first device is `DevicesDock::fArrow`. The devices stand 8 points apart (`ChainGap::kGap`), there are no arrows. The "+" is always there, half hidden behind the devices on both sides; when the pointer rests on the gap for 90 ms the gap opens to 26 points (everything right of it slides), and it closes when the pointer leaves. It lays out only while it opens or closes. Before the instrument a "+" opens the browser with the group MIDI only, after it with every effect. `DevicesDock::fInsert` holds the place until the browser closes; `addDevice` puts a note effect after the last note effect when no place is given.
 - Eleven note effects more, in `native/engine/core/dev_notefx2.h` (each a small `NoteFx`): Note Repeats `nrep`, Strum `nstrum`, Latch `nlatch`, Note Length `nlen`, Quantize `nquant`, Velocity `nvel`, Note Filter `nfilt`, Mono `nmono`, Randomize `nrand`, Accent `nacc`, Note Delay `ndelay`. Their catalog entries and presets are written by `tools/native-ui/note_fx_catalog.py`; their pictures are `notePicture` in pictures.cpp (grey = as played, colour = as heard).
 - A new note device needs: its class and a line in `midi::isNoteDevice` (dev_midifx.h), `fm::scene::noteFxType` (model/scene.h), the registry (devices.cpp), the catalog, a row in mixer/fx_table.inc. Checks: `alnotefxcheck` (engine), `fortuan_native_extras_test --chain` (the "+" places with real clicks).
 - What other programs have and what is still open: docs/native-ui/note-effects.md.

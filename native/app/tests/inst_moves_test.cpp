@@ -113,7 +113,10 @@ int main(int argc, char** argv) {
   };
   auto same = [](const SkBitmap& a, const SkBitmap& b) {
     long n = 0;
-    for (int y = 0; y < a.height(); ++y) for (int x = 0; x < a.width(); ++x) n += a.getColor(x, y) != b.getColor(x, y);
+    for (int y = 0; y < a.height(); ++y) for (int x = 0; x < a.width(); ++x) {  // 2 of 255 is rounding: parts of a picture are drawn at any place of the scrolled row
+      const SkColor p = a.getColor(x, y), q = b.getColor(x, y);
+      n += std::abs((int)SkColorGetR(p) - (int)SkColorGetR(q)) > 2 || std::abs((int)SkColorGetG(p) - (int)SkColorGetG(q)) > 2 || std::abs((int)SkColorGetB(p) - (int)SkColorGetB(q)) > 2;
+    }
     return a.width() == b.width() && a.height() == b.height() && n < 20;
   };
   settle(.2);
