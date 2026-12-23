@@ -9,6 +9,7 @@
 #include "core/ui/widgets.h"
 #include "frame/store.h"
 #include "frame/time_machine.h"
+#include "include/core/SkImage.h"
 
 namespace fn::frame {
 
@@ -43,6 +44,7 @@ struct StartActions {
   std::string forNew;                          // the key of the one new songs start with ("" = the empty song)
   std::function<void(const std::string& key)> useForNew;  // right-click on a template
   std::function<void(const std::string& key)> remove;     // right-click on one of your own
+  std::function<sk_sp<SkImage>(const std::string& path, int width)> picture;  // the picture in a song's file, null = none
 };
 ui::View* openStart(ui::Window& w, const std::vector<std::string>& recent, StartActions a, bool showAtStart);
 

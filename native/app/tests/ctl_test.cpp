@@ -204,6 +204,7 @@ struct TestHost : Host {
 int pushAppChecks(const std::string& out);  // push_app_test.cpp
 int learnAppChecks(const std::string& out);  // tests/learn_app_test.cpp
 int surfacesAppChecks(const std::string& out);  // tests/surfaces_app_test.cpp
+int miniPushAppChecks(const std::string& out);
 
 int main(int argc, char** argv) {
   std::string out = "ctl-out";
@@ -1012,6 +1013,7 @@ int main(int argc, char** argv) {
   gFails += pushAppChecks(out + "/app");
   gFails += learnAppChecks(out + "/app");
   gFails += surfacesAppChecks(out + "/app");
+  gFails += miniPushAppChecks(out + "/app");
   std::printf("%s: %d failed\n", gFails ? "FAILED" : "all passed", gFails);
   return gFails ? 1 : 0;
 }

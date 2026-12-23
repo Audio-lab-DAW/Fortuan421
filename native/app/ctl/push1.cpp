@@ -458,6 +458,12 @@ bool Push1::message(const uint8_t* b, size_t n) {
   return true;
 }
 
+std::set<int> Push1::heldNotes() const {
+  std::set<int> r;
+  for (auto& [n, h] : fPlayed) r.insert(h.notes.begin(), h.notes.end());
+  return r;
+}
+
 void Push1::mirrorPad(int i, bool down, int vel) {
   if (i < 0 || i > 63) return;
   padMsg(36 + i, vel, down);

@@ -26,6 +26,7 @@ struct Meter {
   struct Col { float l = 0, r = 0; std::vector<int8_t> scope; };
   std::vector<Col> cols;
   float corr = 0;      // left/right correlation -1..1 (stage 8: the Mixer's stereo screens)
+  float rms = 0;       // average level (linear) of the louder side since the last call; below 0 = not measured, only falling
   std::vector<int8_t> scope;
   float lufsI = -70, lra = 0, tpMax = 0;   // the master, since the last loudnessReset(): integrated (gated) LUFS, range LU, highest true peak (linear)
   // task MWV, the master only (and only while scopes are on): every sample since the last call, interleaved L R, 16 bit,
@@ -114,6 +115,13 @@ class Engine {
     if (done) done("{\"ok\":false,\"error\":\"this build has no plug-in host\"}");
   }
   std::function<void(const std::string& line)> onEvent;
+  // The UI thread waits for answers (a song is being saved and wants its plug-ins' settings): poll() until ready() says so, at
+  // most `seconds`. The plug-in calls that need this thread go on meanwhile, nothing else of the window does. False = too long.
+  virtual bool waitFor(const std::function<bool()>& ready, double seconds) {
+    for (int i = 0; i < 50 && !ready(); ++i) poll();
+    (void)seconds;
+    return ready();
+  }
   // the sound card: {"ev":"devices"} (one came or went), "default-output", "rate", "buffer", "roundtrip" (the measured delay)
   std::function<void(const std::string& line)> onDevice;
   // `ready` is called from an engine thread when something waits for poll() and nothing did before, so that the app can
@@ -219,11 +227,23 @@ class Engine {
     previewRate = rate;
     playPreview(L, R, rate, gain);
   }
+  // the same from `at` seconds, the samples shared with the caller and not copied (split stems, minutes long)
+  void previewFrom(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at, float gain = 0.8f) {
+    if (!L) return;
+    ++previewsPlayed;
+    if (onSound) onSound();
+    previewFrames += (int64_t)L->size();
+    previewRate = rate;
+    previewAt = at;
+    playPreviewFrom(std::move(L), std::move(R), rate, at, gain);
+  }
   void previewStop() { ++previewStops; stopPreviews(); }
+  virtual bool previewing() { return false; }  // one sounds; also lets go of the samples of finished ones
   int previewsPlayed = 0, previewStops = 0;
   int64_t previewFrames = 0;
-  double previewRate = 0;
+  double previewRate = 0, previewAt = 0;
   virtual void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) { (void)L; (void)R; (void)rate; (void)gain; }
+  virtual void playPreviewFrom(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at, float gain) { (void)L; (void)R; (void)rate; (void)at; (void)gain; }
   virtual void stopPreviews() {}
   // the reference track (rest/references.cpp): from `at` seconds, past the meters and before the listening modes; L null = stop.
   // referenceLevel: true = the reference is heard and the mix runs on unheard

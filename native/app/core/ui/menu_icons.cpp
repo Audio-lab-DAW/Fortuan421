@@ -1,0 +1,174 @@
+#include "core/ui/menu_icons.h"
+
+#include <cctype>
+#include <iterator>
+#include <vector>
+#include <unordered_map>
+
+#include "include/core/SkPaint.h"
+#include "include/utils/SkParsePath.h"
+
+namespace fn::ui {
+namespace {
+
+struct Pic { const char* name; Family family; const char* d; };
+
+// 16 x 16, round caps, 1.4 wide. "h.01" = a dot.
+const Pic kPics[] = {
+    {"scissors", Family::Plain, "M2.6 4.3a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0M2.6 11.7a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0M5.7 5.3L13.5 11.8M5.7 10.7L13.5 4.2"},
+    {"copy", Family::Plain, "M5.5 5.5H13V13H5.5ZM3 10.5V3H10.5"},
+    {"paste", Family::Add, "M4 3.5H12V13.5H4ZM6.2 3.5V2.3H9.8V3.5M6.2 7.2H9.8M6.2 10H9.8"},
+    {"bin", Family::Danger, "M3 4.5H13M6.2 4.5V3H9.8V4.5M4.2 4.5L4.8 13.5H11.2L11.8 4.5M6.8 7V11M9.2 7V11"},
+    {"minus", Family::Danger, "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M5.5 8H10.5"},
+    {"cross", Family::Danger, "M4.2 4.2L11.8 11.8M11.8 4.2L4.2 11.8"},
+    {"plus", Family::Add, "M8 3V13M3 8H13"},
+    {"twin", Family::Add, "M5.5 5.5H13V13H5.5ZM3 10.5V3H10.5M9.25 7.5V11M7.5 9.25H11"},
+    {"pencil", Family::Plain, "M3 13L3.6 10.4L10.8 3.2L12.8 5.2L5.6 12.4ZM9.6 4.4L11.6 6.4"},
+    {"drop", Family::View, "M8 2.5C8 2.5 4 6.8 4 9.6a4 4 0 0 0 8 0C12 6.8 8 2.5 8 2.5Z"},
+    {"back", Family::Plain, "M3.5 8a4.5 4.5 0 1 0 1.5 -3.4M3.2 2.6V5.2H5.8"},
+    {"eye", Family::View, "M1.8 8C3.4 5.2 5.5 4 8 4s4.6 1.2 6.2 4c-1.6 2.8 -3.7 4 -6.2 4s-4.6 -1.2 -6.2 -4ZM6.2 8a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0"},
+    {"eyeoff", Family::View, "M1.8 8C3.4 5.2 5.5 4 8 4s4.6 1.2 6.2 4c-1.6 2.8 -3.7 4 -6.2 4s-4.6 -1.2 -6.2 -4ZM3.2 13L12.8 3"},
+    {"move", Family::Plain, "M8 2.5V13.5M2.5 8H13.5M6.3 4.2L8 2.5L9.7 4.2M6.3 11.8L8 13.5L9.7 11.8M4.2 6.3L2.5 8L4.2 9.7M11.8 6.3L13.5 8L11.8 9.7"},
+    {"split", Family::Time, "M2.5 5H13.5V11H2.5ZM8 2.5V13.5"},
+    {"folder", Family::File, "M2.5 12.5V4H6.5L8 5.8H13.5V12.5Z"},
+    {"save", Family::File, "M8 2.5V9.5M5 6.8L8 9.7L11 6.8M3 9V13.5H13V9"},
+    {"export", Family::File, "M8 9.5V2.5M5 5.2L8 2.3L11 5.2M3 9V13.5H13V9"},
+    {"note", Family::Sound, "M6 12V4L12.5 2.8V10.8M6 12a1.7 1.4 0 1 1 -3.4 0a1.7 1.4 0 1 1 3.4 0M12.5 10.8a1.7 1.4 0 1 1 -3.4 0a1.7 1.4 0 1 1 3.4 0"},
+    {"keys", Family::Sound, "M2.5 3H13.5V13H2.5ZM6.2 3V9M9.8 3V9M5.2 3V8.5H7.2V3M8.8 3V8.5H10.8V3"},
+    {"warp", Family::Time, "M2 10.5C4 5 6 5 8 8.5s4 3.5 6 -2M5 2.5V5M11 2.5V5"},
+    {"stop", Family::Sound, "M4.5 4.5H11.5V11.5H4.5Z"},
+    {"play", Family::Sound, "M5 3.5L12.5 8L5 12.5Z"},
+    {"record", Family::Danger, "M4 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M7 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"},
+    {"swap", Family::Plain, "M3 6H13M5.5 3.5L3 6L5.5 8.5M13 10.5H3M10.5 8L13 10.5L10.5 13"},
+    {"grid", Family::Time, "M2.5 2.5H13.5V13.5H2.5ZM2.5 8H13.5M8 2.5V13.5"},
+    {"loop", Family::Time, "M3 7V6a2 2 0 0 1 2 -2H12M10 2L12 4L10 6M13 9V10a2 2 0 0 1 -2 2H4M6 14L4 12L6 10"},
+    {"curve", Family::Sound, "M2.5 12C6.5 12 6.5 4 13.5 4M2.5 12h.01M13.5 4h.01"},
+    {"bars", Family::Sound, "M3.5 13V9M6.5 13V5M9.5 13V7.5M12.5 13V3"},
+    {"select", Family::View, "M2.5 5V2.5H5M11 2.5H13.5V5M13.5 11V13.5H11M5 13.5H2.5V11"},
+    {"mute", Family::Sound, "M2.5 6V10H5L8.5 13V3L5 6ZM10.8 6.2L14 9.8M14 6.2L10.8 9.8"},
+    {"speaker", Family::Sound, "M2.5 6V10H5L8.5 13V3L5 6ZM11 5.8a3 3 0 0 1 0 4.4M12.8 4a5.6 5.6 0 0 1 0 8"},
+    {"phones", Family::Sound, "M3 10V8a5 5 0 0 1 10 0V10M3 9.5H5V12.5H3ZM11 9.5H13V12.5H11Z"},
+    {"level", Family::Sound, "M2.5 3H13.5M2.5 13H13.5M8 5V11M6 6.8L8 5L10 6.8M6 9.2L8 11L10 9.2"},
+    {"crop", Family::Time, "M4.5 2V11.5H14M2 4.5H11.5V14"},
+    {"frost", Family::Plain, "M8 2V14M2.8 5L13.2 11M13.2 5L2.8 11"},
+    {"box", Family::File, "M2.5 3.5H13.5V6H2.5ZM3.5 6V13H12.5V6M6.5 8.5H9.5"},
+    {"clock", Family::Time, "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M8 5V8L10 9.5"},
+    {"updown", Family::Sound, "M5 13V3M2.8 5.2L5 3L7.2 5.2M11 3V13M8.8 10.8L11 13L13.2 10.8"},
+    {"into", Family::Sound, "M2.5 8H10M7.5 5.5L10 8L7.5 10.5M13 3.5V12.5"},
+    {"sliders", Family::Plain, "M2.5 4.5H9M13 4.5H13.5M2.5 11.5H3M7 11.5H13.5M9 4.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M3 11.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"},
+    {"find", Family::View, "M3 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M10 10L13.5 13.5"},
+    {"power", Family::Plain, "M8 2.5V7.5M4.8 4.6a5 5 0 1 0 6.4 0"},
+    {"tracks", Family::Plain, "M2.5 3H8V5.6H2.5ZM6 6.8H13.5V9.4H6ZM3.5 10.6H10V13.2H3.5Z"},
+    {"target", Family::Sound, "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M6 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"},
+    {"lock", Family::Plain, "M4.5 7.5H11.5V13H4.5ZM6 7.5V5.5a2 2 0 0 1 4 0V7.5"},
+    {"cross2", Family::Time, "M2.5 12.5C7 12.5 9 3.5 13.5 3.5M2.5 3.5C7 3.5 9 12.5 13.5 12.5"},
+    {"down", Family::Plain, "M8 2.5V10M5.2 7.4L8 10.2L10.8 7.4M3 13H13"},
+    {"fit", Family::View, "M2.5 2.5V13.5M13.5 2.5V13.5M5 8H11M6.8 6.2L5 8L6.8 9.8M9.2 6.2L11 8L9.2 9.8"},
+    {"fill", Family::Add, "M2.5 4H13.5V12H2.5ZM5 6.5H11M5 9.5H9"},
+    {"star", Family::View, "M8 2.5L9.7 6.1L13.6 6.6L10.7 9.3L11.5 13.2L8 11.3L4.5 13.2L5.3 9.3L2.4 6.6L6.3 6.1Z"},
+    {"info", Family::Plain, "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M8 7.3V11M8 5h.01"},
+    {"window", Family::View, "M2.5 3H13.5V13H2.5ZM2.5 5.8H13.5"},
+    {"pin", Family::Plain, "M6 2.5H10L9.4 7L11.5 9.5H4.5L6.6 7ZM8 9.5V13.5"},
+    {"wave", Family::Sound, "M2 8H3.5M5 5V11M7 3V13M9 6V10M11 4.5V11.5M12.5 8H14"},
+    {"wand", Family::Add, "M3 13L10 6M11.5 2.5V4.5M10.5 3.5H12.5M13 7V8.6M12.2 7.8H13.8M7 2.8V4M6.4 3.4H7.6"},
+};
+
+// the first word of an entry (lower case) -> a picture. Two words where the first alone would be wrong.
+const std::pair<const char*, const char*> kWords[] = {
+    {"cut", "scissors"}, {"copy", "copy"}, {"paste", "paste"}, {"delete", "bin"}, {"remove", "minus"}, {"clear", "cross"},
+    {"throw", "bin"}, {"close", "cross"}, {"add", "plus"}, {"new", "plus"}, {"insert", "plus"}, {"create", "plus"},
+    {"duplicate", "twin"}, {"repeat", "twin"}, {"rename", "pencil"}, {"edit", "pencil"}, {"draw", "pencil"}, {"write", "pencil"},
+    {"colour", "drop"}, {"colours", "drop"}, {"paint", "drop"}, {"reset", "back"}, {"revert", "back"}, {"undo", "back"},
+    {"back", "back"}, {"restore", "back"}, {"show", "eye"}, {"see", "eye"}, {"look", "eye"}, {"hide", "eyeoff"},
+    {"move", "move"}, {"place", "down"}, {"put", "down"}, {"bring", "down"}, {"park", "down"}, {"split", "split"},
+    {"slice", "split"}, {"open", "folder"}, {"group", "folder"}, {"ungroup", "folder"}, {"save", "save"}, {"saved", "save"},
+    {"import", "save"}, {"export", "export"}, {"bounce", "export"}, {"send", "into"}, {"sends", "into"}, {"note", "note"},
+    {"notes", "note"}, {"chord", "keys"}, {"chords", "keys"}, {"keyboard", "keys"}, {"scale", "keys"}, {"root", "keys"},
+    {"voicing", "keys"}, {"warp", "warp"}, {"stretch", "warp"}, {"stop", "stop"}, {"play", "play"}, {"launch", "play"},
+    {"hear", "speaker"}, {"listen", "speaker"}, {"sound", "speaker"}, {"record", "record"}, {"arm", "record"},
+    {"disarm", "record"}, {"reverse", "swap"}, {"change", "swap"}, {"replace", "swap"}, {"groups", "folder"}, {"mono", "speaker"}, {"stereo", "speaker"}, {"flip", "swap"}, {"swap", "swap"}, {"quantize", "grid"}, {"snap", "grid"},
+    {"grid", "grid"}, {"loop", "loop"}, {"automation", "curve"}, {"curve", "curve"}, {"simplify", "curve"}, {"smooth", "curve"},
+    {"shape", "curve"}, {"velocity", "bars"}, {"select", "select"}, {"selected", "select"}, {"mute", "mute"}, {"solo", "phones"},
+    {"normalize", "level"}, {"gain", "level"}, {"crop", "crop"}, {"trim", "crop"}, {"freeze", "frost"}, {"unfreeze", "frost"},
+    {"archive", "box"}, {"consolidate", "box"}, {"tempo", "clock"}, {"time", "clock"}, {"tap", "clock"}, {"pitch", "updown"},
+    {"transpose", "updown"}, {"sidechain", "into"}, {"input", "into"}, {"customise", "sliders"}, {"settings", "sliders"},
+    {"find", "find"}, {"search", "find"}, {"bypass", "power"}, {"off", "power"}, {"track", "tracks"}, {"tracks", "tracks"},
+    {"capture", "target"}, {"keep", "lock"}, {"hold", "lock"}, {"lock", "lock"}, {"unlock", "lock"}, {"crossfade", "cross2"},
+    {"fade", "cross2"}, {"fades", "cross2"}, {"fit", "fit"}, {"zoom", "fit"}, {"fill", "fill"}, {"make", "wand"},
+    {"build", "wand"}, {"generate", "wand"}, {"convert", "wand"}, {"pin", "pin"}, {"unpin", "pin"}, {"follow", "target"},
+    {"waveform", "wave"}, {"spectrum", "wave"}, {"spectral", "wave"}, {"strip", "crop"}, {"about", "info"}, {"help", "info"},
+    {"what", "info"}, {"where", "find"}, {"window", "window"}, {"master", "bars"}, {"favourite", "star"}, {"star", "star"},
+    {"merge", "box"}, {"join", "box"}, {"glue", "box"}, {"audio", "wave"}, {"midi", "keys"}, {"presets", "star"},
+    {"preset", "star"}, {"take", "tracks"}, {"takes", "tracks"}, {"playhead", "play"}, {"start", "play"}, {"restart", "play"},
+};
+
+struct Table {
+  std::unordered_map<std::string, Glyph> byName, byWord;
+  std::vector<SkPath> paths;
+  Table() {
+    paths.reserve(std::size(kPics));
+    for (auto& p : kPics) {
+      paths.push_back(SkParsePath::FromSVGString(p.d).value_or(SkPath()));
+      byName[p.name] = Glyph{&paths.back(), p.family};
+    }
+    for (auto& w : kWords)
+      if (auto it = byName.find(w.second); it != byName.end()) byWord[w.first] = it->second;
+  }
+};
+const Table& table() { static const Table t; return t; }
+
+}  // namespace
+
+Glyph glyphNamed(const std::string& name) {
+  auto& t = table();
+  auto it = t.byName.find(name);
+  return it == t.byName.end() ? Glyph{} : it->second;
+}
+
+Glyph menuGlyph(const std::string& label) {
+  static std::unordered_map<std::string, Glyph> seen;  // the UI thread only
+  if (auto it = seen.find(label); it != seen.end()) return it->second;
+  std::string w;
+  for (unsigned char ch : label) {
+    if (std::isalpha(ch)) w += (char)std::tolower(ch);
+    else if (!w.empty()) break;
+    else if (ch >= 0x80 || std::isdigit(ch)) break;  // "1/16", "+ Add": no word in front, no picture
+  }
+  auto& t = table();
+  auto it = t.byWord.find(w);
+  Glyph g = it == t.byWord.end() ? Glyph{} : it->second;
+  if (seen.size() < 4000) seen[label] = g;
+  return g;
+}
+
+SkColor familyColor(const Theme& t, Family f) {
+  SkColor c;
+  switch (f) {
+    case Family::Danger: c = 0xffff6b6b; break;
+    case Family::Add: c = t.ok; break;
+    case Family::Time: c = t.warn; break;
+    case Family::Sound: c = t.accent; break;
+    case Family::View: c = t.light ? 0xff7a52d6 : 0xffb79bff; break;
+    case Family::File: c = t.unit; break;
+    default: return t.lab;
+  }
+  return mix(c, t.lab, 0.78f);  // quiet: the words stay the first thing read
+}
+
+void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float size) {
+  if (!g.path) return;
+  SkPaint s;
+  s.setAntiAlias(true);
+  s.setColor(col);
+  s.setStyle(SkPaint::kStroke_Style);
+  s.setStrokeWidth(1.4f * 16 / size);
+  s.setStrokeCap(SkPaint::kRound_Cap);
+  s.setStrokeJoin(SkPaint::kRound_Join);
+  c->save();
+  c->translate(centre.x() - size / 2, centre.y() - size / 2);
+  c->scale(size / 16, size / 16);
+  c->drawPath(*g.path, s);
+  c->restore();
+}
+
+}  // namespace fn::ui
