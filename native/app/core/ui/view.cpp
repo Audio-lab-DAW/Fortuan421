@@ -1464,9 +1464,9 @@ void Window::standLayer(View* v, SkPoint at, bool closeOutside) {
   layoutDirty();
 }
 
-void Window::placeLayer(View* v, SkPoint at) {
+void Window::placeLayer(View* v, SkPoint at, bool byHand) {
   for (auto& l : fLayers)
-    if (l.v.get() == v) l.at = at;
+    if (l.v.get() == v) { l.at = at; l.moved |= byHand; }
   layoutDirty();
 }
 

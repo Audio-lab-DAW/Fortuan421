@@ -21,6 +21,7 @@
 #include "plug_snap.h"
 #include "../../host/plugin_api.h"
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
@@ -41,6 +42,8 @@ struct OpenWin {
     std::function<void()> onClosed;
     bool panel = false, wantShow = false, placed = false;
     int cw = 0, ch = 0;   // the plug-in's view in pixels (the client area)
+    double zoom = 1;      // the user's, on top of the screen's scale
+    std::string cuts;     // what of the app lies over the panel (PlugFrame::cuts)
 };
 std::map<std::string, OpenWin> gOpen;   // main thread only
 std::atomic<bool> gLoop{false};
@@ -338,6 +341,7 @@ bool plugUiOpen(const std::string& key, const std::string& title, std::shared_pt
         setClient(i->second.win, nw, nh, true);   // the top-left corner stays (a panel's stays on the page's hole)
     }, err);
     if (!ok) { gOpen.erase(key); DestroyWindow(win); if (err.empty()) err = "the plug-in did not open its window"; return false; }
+    if (const double s = dpiOf(win) / 96.0; s > 1.001) p->scaleEditor(s, pw, ph);   // a sharp screen: as big as on any other
     if (pw > 0 && ph > 0) setClient(win, pw, ph, true);
     RECT cr; GetClientRect(win, &cr);
     gOpen[key].cw = cr.right; gOpen[key].ch = cr.bottom;
@@ -390,6 +394,23 @@ static void toPanel(OpenWin& o) {
     o.panel = true; o.placed = false; o.wantShow = false;
 }
 
+// the panel is left out where the app shows something over it (a menu, a window)
+static void cutPanel(OpenWin& o, const std::string& cuts) {
+    if (o.cuts == cuts) return;
+    o.cuts = cuts;
+    const std::vector<PlugCut> cs = plugCuts(cuts);
+    if (cs.empty()) { SetWindowRgn(o.win, nullptr, TRUE); return; }
+    const double k = dpiOf(o.win) / 96.0;
+    const int r = (int)std::lround(2 * kPlugCutRound * k);
+    HRGN all = CreateRectRgn(0, 0, 16384, 16384);   // (it may get bigger under an open menu)
+    for (const PlugCut& c : cs) {
+        HRGN one = CreateRoundRectRgn((int)std::floor(c.x * k), (int)std::floor(c.y * k), (int)std::ceil((c.x + c.w) * k) + 1, (int)std::ceil((c.y + c.h) * k) + 1, r, r);
+        CombineRgn(all, all, one, RGN_DIFF);
+        DeleteObject(one);
+    }
+    if (!SetWindowRgn(o.win, all, TRUE)) DeleteObject(all);   // (else the window owns it)
+}
+
 bool plugUiFrame(const std::string& key, const PlugFrame& f, int& w, int& h, std::string& err) {
     if (!plugFrameOk(f, err)) return false;
     auto it = gOpen.find(key);
@@ -398,6 +419,7 @@ bool plugUiFrame(const std::string& key, const PlugFrame& f, int& w, int& h, std
     if (!o.panel) toPanel(o);
     SetWindowPos(o.win, HWND_TOPMOST, (int)std::lround(f.x), (int)std::lround(f.y), 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
     o.placed = true; o.wantShow = f.show;
+    cutPanel(o, f.cuts);
     panelShow(o);
     w = toDip(o.cw, o.win); h = toDip(o.ch, o.win);
     return true;
@@ -424,13 +446,35 @@ bool plugUiCanResize(const std::string& key) {
     return it != gOpen.end() && it->second.p && it->second.p->editorCanResize();
 }
 
-// task VPW: the zoom menu is the Mac's for now (Windows plug-ins scale with the system's DPI)
-bool plugUiZoom(const std::string&, double, int&, int&, std::string& err) { err = "zoom is not available on Windows yet"; return false; }
-double plugUiZoomOf(const std::string&) { return 1; }
+bool plugUiHasRoom(const std::string& key) { return plugUiCanResize(key); }
+
+// The plug-in draws itself bigger (VST3 setContentScaleFactor, CLAP set_scale): the screen's scale times the zoom.
+bool plugUiZoom(const std::string& key, double zoom, int& w, int& h, std::string& err) {
+    auto it = gOpen.find(key);
+    if (it == gOpen.end() || !it->second.win || !it->second.p) { err = "this plug-in's window is not open"; return false; }
+    const double z = zoom < 0.5 ? 0.5 : zoom > 3 ? 3 : zoom;
+    HWND win = it->second.win;
+    int nw = it->second.cw, nh = it->second.ch;
+    if (!it->second.p->scaleEditor(z * dpiOf(win) / 96.0, nw, nh)) { err = "it draws at one size only"; return false; }
+    it = gOpen.find(key);   // (the plug-in ran its own code)
+    if (it == gOpen.end()) { err = "this plug-in's window is not open"; return false; }
+    OpenWin& o = it->second;
+    o.zoom = z;
+    if (nw > 0 && nh > 0) setClient(win, nw, nh, true);
+    RECT cr; GetClientRect(win, &cr);
+    o.cw = cr.right; o.ch = cr.bottom;
+    w = toDip(o.cw, win); h = toDip(o.ch, win);
+    return true;
+}
+double plugUiZoomOf(const std::string& key) {
+    auto it = gOpen.find(key);
+    return it != gOpen.end() ? it->second.zoom : 1;
+}
 
 bool plugUiSnap(const std::string& key, const std::string& file, std::string& err) {
     auto it = gOpen.find(key);
     if (it == gOpen.end() || !it->second.win || !IsWindowVisible(it->second.win)) { err = "this plug-in's window is not in view"; return false; }
+    if (!it->second.cuts.empty()) { err = kPlugCovered; return false; }
     return plugSnapView((void*)it->second.win, it->second.cw, it->second.ch, file, err);
 }
 

@@ -387,7 +387,7 @@ static bool commandLine(const std::string& line) {
         const std::string a = m.has("action") ? m.str("action") : std::string("open");
         PlugEditorArgs ex;   // task NB N1 part 2: the in-app panel
         ex.inApp = m.flag("inapp"); ex.shown = m.has("shown") ? m.flag("shown") : true; ex.zoom = m.num("zoom", 0); ex.file = m.str("file");
-        ex.fr.x = m.num("x", NAN); ex.fr.y = m.num("y", NAN); ex.fr.w = m.num("w", NAN); ex.fr.h = m.num("h", NAN); ex.fr.show = m.has("show") ? m.flag("show") : true;
+        ex.fr.x = m.num("x", NAN); ex.fr.y = m.num("y", NAN); ex.fr.w = m.num("w", NAN); ex.fr.h = m.num("h", NAN); ex.fr.show = m.has("show") ? m.flag("show") : true; ex.fr.cuts = m.str("cuts");
         say(re + vst3EditorJson(m.str("key"), a, [](const std::string& k) { say("{\"ev\":\"editor\",\"key\":" + jstr(k) + ",\"open\":false}"); }, ex) + "}");
     }
 #endif
