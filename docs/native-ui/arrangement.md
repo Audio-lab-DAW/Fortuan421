@@ -454,6 +454,12 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
   arrangement) down to `bandEnd()` (0.36 in the log of the scale further, all overview), and goes exactly as far as the zoom has gone, in both
   directions, so there is no border to flicker at. Left halfway for 0.14 s it settles to the nearer side in 0.3 s. Shift+O, Esc and a
   double-click play it by time, 0.26 s with the quartic ease-out of the zoom into a clip; a press or a zoom ends that at once (`land()`).
+- Nothing slides (Ilja, 23 Dec 2026): from a zoomed-in view all the way out, the bar and the track under the pointer stay under it. The
+  overview takes over the arrangement's scale, place and row heights as they are and does not go to bar 1 or the first track, also with empty
+  space around the song. Zooming in again goes back to exactly the view that was left (`goesHome()`), unless the overview was moved by hand
+  or the pointer is at something that is not in sight there. Only Shift+O fits the whole song. For the same reason a zoom of the arrangement
+  may leave empty space before bar 1 (`roam()`) and above or under the tracks (`fRoamY`); scrolling takes it back but adds none. Not while an
+  editor is open in a clip, and not before bar 1 while the loop dock is open.
 - `geo()` says where everything is on the way, `rowAt()` where a track is. The first frame of it draws the arrangement once more and `keep()`
   takes that as a picture; `drawKept()` puts its rows, headers, tools, rulers and Master row on their way to their place in the overview while
   they fade. So no other frame of the movement draws the arrangement, and a step costs about half of a zoom step of the arrangement.

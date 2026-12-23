@@ -233,6 +233,65 @@ int main(int argc, char** argv) {
   check(!O->isOpen() && O->hidden() && A->view().ppb == was.ppb && A->view().x0 == was.x0 && A->view().y0 == was.y0, "Esc: back to the same place");
   shot("5-back");
 
+  // ---- from the middle of the song: what is under the pointer stays there all the way out, and all the way back
+  for (const bool wide : {false, true}) {
+    const std::string how = wide ? " (only wider)" : "";
+    app.frame().prefs.set("arrange.zoomStyle", frame::Json(wide ? "wide" : "picture"));
+    A->view().ppb = 6; A->view().x0 = S()->endBeat * 0.5; A->setTrackScale(1); A->view().y0 = A->rowTop(9);
+    A->viewChanged();
+    settle(0.5);
+    const auto v0 = A->viewState();
+    const SkRect tl = A->timeline()->winRect();
+    const float px = m.x() - tl.left(), py = m.y() - tl.top();
+    const double beat = v0.x0 + px / v0.ppb;
+    int tr = 0;
+    while (A->rowTop(tr) + A->rowHeight(tr) < v0.y0 + py) ++tr;
+    const float in = (v0.y0 + py - A->rowTop(tr)) / A->rowHeight(tr);
+    float offX = 0, offY = 0, moved = 0;
+    auto look = [&] {
+      if (O->isOpen()) {
+        const SkRect r = O->rowRect(tr), o = O->winRect();
+        offX = std::max(offX, std::fabs(o.left() + O->xOf(beat) - m.x()));
+        offY = std::max(offY, std::fabs(o.top() + r.top() + in * r.height() - m.y()));
+      } else {
+        offX = std::max(offX, (float)std::fabs((beat - A->view().x0) * A->view().ppb - px));
+        offY = std::max(offY, std::fabs(A->rowTop(tr) + in * A->rowHeight(tr) - A->view().y0 - py));
+      }
+      moved = std::max({moved, offX, offY});
+    };
+    for (int i = 0; i < 400 && O->shown() < 1; ++i) { wheel(m, -2.5f); frame(); look(); }
+    settle(0.7);
+    look();
+    check(O->isOpen() && offX < 1, "out from the middle: the bar under the pointer stays there, " + std::to_string(offX) + " points off at most" + how);
+    check(offY < 1.5f, "and so does the track, " + std::to_string(offY) + " points" + how);
+    shot(wide ? "5-middle-wide" : "5-middle");
+    const double far = O->xOf(0);
+    for (int i = 0; i < 6; ++i) { wheel(m, -4); frame(); }
+    settle(0.4);
+    check(O->xOf(0) >= far - 1, "further out it does not slide to the left either" + how);
+    offX = offY = 0;
+    for (int i = 0; i < 400 && (O->isOpen() || A->view().ppb < v0.ppb * 0.999); ++i) { wheel(m, O->isOpen() || A->view().ppb < v0.ppb * 0.9 ? 2.5f : 0.2f); frame(); look(); }
+    settle(0.4);
+    look();
+    check(!O->isOpen() && offX < 1.5f && offY < 2, "and all the way back in (" + std::to_string(offX) + ", " + std::to_string(offY) + ")" + how);
+    check(std::fabs(A->view().x0 - v0.x0) * v0.ppb < 12 && std::fabs(A->view().y0 - v0.y0) < 12, "to where it was" + how);
+  }
+  app.frame().prefs.reset("arrange.zoomStyle");
+  {  // zoomed in again with the pointer somewhere else: the place that was left
+    A->view().x0 = 0; A->view().y0 = 0; A->setTrackScale(1);
+    A->viewChanged();
+    for (int i = 0; i < 80 && A->view().ppb > O->farEnd() * 1.0001; ++i) { wheel(m, A->view().ppb > O->farEnd() * 1.5 ? -30 : -2); settle(0.1); }
+    settle(0.8);
+    const auto left = A->viewState();
+    for (int i = 0; i < 60 && O->shown() < 1; ++i) { wheel(m, -2); frame(); }
+    settle(0.5);
+    const SkPoint m2 = at(A->timeline(), {620, 260});
+    float k = 1;
+    for (int i = 0; i < 60 && O->isOpen(); ++i) { wheel(m2, 2); k = O->shown(); frame(); if (O->shown() < 0.05f) break; }
+    settle(0.8);
+    check(!O->isOpen() && A->view().ppb == left.ppb && A->view().x0 == left.x0 && A->view().y0 == left.y0, "zooming in elsewhere goes back to exactly where it was left");
+  }
+
   // ---- Shift+O: the whole song
   app.key({true, false, Key::O, kShift});
   for (int i = 0; i < 16; ++i) { frame(); if (i % 2 == 0) shot("6-key-" + std::to_string(i / 2)); }

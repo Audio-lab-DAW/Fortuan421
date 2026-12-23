@@ -821,9 +821,19 @@ void ArrangeScreen::viewChanged() {
     lo = std::max(farLeft, fRoam ? farLeft : std::min(0.0, fRoamX0));
     if (fDockOpen) lo = std::min(lo, dock()->minBeat());
   }
-  fRoam = false;
+  // up and down a zoom leaves the tracks where they are, also with empty space around them (Ilja, 23 Dec 2026); scrolling
+  // takes that space back but adds none
+  const float viewH = fTimeline->frame().height(), top = fSong ? -dock()->topRoom() : 0.f;
+  float loY = std::min(top, fRoamLo), hiY = std::max(maxY, fRoamHi);
+  if (fRoamY && !(fSong && fSong->liveOn)) {
+    loY = std::min(top, -0.9f * viewH);
+    hiY = std::max(maxY, contentHeight() - 0.1f * viewH);
+  }
+  fRoam = fRoamY = false;
   fV.x0 = std::clamp(fV.x0, lo, (fSong ? fSong->endBeat : 64) + kPastEnd);
-  fV.y0 = std::clamp(fV.y0, fSong ? -dock()->topRoom() : 0.f, maxY);
+  fV.y0 = std::clamp(fV.y0, loY, hiY);
+  fRoamLo = std::min(top, fV.y0);
+  fRoamHi = std::max(maxY, fV.y0);
   if (fSong && fSong->liveOn) clampLive();
   fHeaders->viewMoved();
   fHeadTools->scrollOff.fY = -fV.y0;  // no layout: the timeline and the headers under them are drawn again below
@@ -915,16 +925,19 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
     if (f > 1 && p > hi) p = std::max(p0, hi);
   }
   const double r = p / p0;
+  const bool inSong = fV.x0 >= 0;
   const float inX = float((beat - fV.x0) * p0), inY = y - fV.y0;
   if (std::fabs(std::log(r)) < 1e-9) { if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed); return; }
   const float w = timelineWidth(), h = std::max(1.f, fTimeline->frame().height());
   const double fx = std::clamp((beat - fV.x0) * p0 / w, 0.0, 1.0);
   const float fy = std::clamp((y - fV.y0) / h, 0.f, 1.f);
-  const bool inSong = fV.x0 >= 0;
   fV.ppb = p;
   fLiveFit = false;
   fV.x0 = beat - fx * w / p;
-  if (inSong) fV.x0 = std::max(0.0, fV.x0);  // zooming out never slides out before the song
+  // the point under the pointer stays there, whatever is around it: nothing slides to the song's start or the first track
+  // (Ilja, 23 Dec 2026). Only the open loop dock, which lies before bar 1, stays out of the way,
+  // and an editor open in a clip keeps to the song
+  if ((fDockOpen || !over) && inSong) fV.x0 = std::max(0.0, fV.x0);
   else roam();
   if (tall && !collapsed) {
     tallFrom(p0);
@@ -948,7 +961,8 @@ void ArrangeScreen::growRows(double f, float y, float inView) {
   fTallPpb = fV.ppb;
   updateRows();
   fV.y0 = yAt(at) - inView;
-  if (inTracks) fV.y0 = std::max(0.f, fV.y0);  // nor up into the clip dock
+  if (canOverview()) fRoamY = true;
+  else if (inTracks) fV.y0 = std::max(0.f, fV.y0);  // an editor is open in a clip
 }
 void ArrangeScreen::tallerAt(double f, float y) {
   if (!(f > 0) || collapsed) return;
