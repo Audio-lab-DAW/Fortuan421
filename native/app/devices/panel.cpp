@@ -1291,7 +1291,7 @@ void DevicePanel::buildMic(View* page) {
   View* row = sec->add<View>();
   row->row().gap(4);
   addVoice(row, VoiceAsk::Test, "Test", "Opens the input for 8 seconds and shows its level");
-  addVoice(row, VoiceAsk::Listen, "Listen", "Cortex plays from this input. Press it again and the notes play it");
+  addVoice(row, VoiceAsk::Listen, "Microphone on", "What you sing, hum or play into the microphone plays Cortex. Notes play it too. Click to switch the microphone off or on");
   fMicLevel = sec->add<MicLevel>();
   fMicLevel->height(8).alignSelf(3);
   fMicLine = sec->add<Label>("", 0, Label::Mut);
@@ -1303,7 +1303,8 @@ void DevicePanel::voiceChanged(bool shows) {
   const VoiceLive* v = voiceNow();
   static const VoiceLive none;
   if (!v) v = &none;
-  if (shows) fPic->invalidate();
+  // Cortex's picture only says whether the microphone is on: a look at the input's level once a second does not paint it again
+  if (std::exchange(fPicHears, v->on) != v->on || (shows && fD.type != "cortex")) fPic->invalidate();
   if (shows && fMicLevel) fMicLevel->set(v->on || v->testing ? (float)v->level : -120);
   const bool kit = fD.type == "vxkit";
   const int pad = kit ? mouth::selected(fS) : 0;
@@ -1316,7 +1317,7 @@ void DevicePanel::voiceChanged(bool shows) {
   for (auto& [what, b] : fVoice) {
     switch (what) {
       case VoiceAsk::Listen:
-        b->setText(v->on ? "Listening" : "Listen");
+        b->setText(fD.type == "cortex" ? (v->on ? "Microphone on" : "Microphone off") : v->on ? "Listening" : "Listen");
         b->setOn(v->on);
         break;
       case VoiceAsk::Teach:
@@ -1838,6 +1839,8 @@ class ChainRow : public View {  // scrolls sideways with the wheel / trackpad
     return true;
   }
   bool hitSelf(SkPoint) const override { return true; }
+  void laidOut() override { if (onPlaced) onPlaced(); }
+  std::function<void()> onPlaced;
 };
 
 class PluginCard : public View {
@@ -2006,7 +2009,8 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   s->clips = true;
   s->scrolls = 1;
   s->grow(1);
-  fScroll = nullptr;
+  s->onPlaced = [this] { keepInRange(); };
+  fScroll = s;
   View* all = s->add<View>();
   all->row().alignItems(0).gap(4).padding(0, 0);
   YGNodeStyleSetPositionType(all->node(), YGPositionTypeAbsolute);
@@ -2023,30 +2027,47 @@ void DeviceChain::showPanel(const std::string& id) {
   wakeAt(now());
 }
 
+const View* DeviceChain::spot(const std::string& id) const {
+  for (auto& s : fSpots) if (s.id == id) return s.v;
+  return nullptr;
+}
+
+// Yoga's numbers, not frame(): this also runs inside a layout, before the devices have their frames
+float DeviceChain::into(const std::string& id, float x, bool middle) const {
+  const View* p = spot(id);
+  if (!p) return middle ? 0 : x;  // "" = the start of the chain
+  const float room = fScroll->bounds().width(), w = YGNodeLayoutGetWidth(p->node());
+  const float l = YGNodeLayoutGetLeft(fRow->node()) + YGNodeLayoutGetLeft(p->node());
+  if (middle && w + 16 <= room) return (room - w) / 2 - l;
+  if (l + w + 8 + x > room) x = room - l - w - 8;
+  if (l - 8 + x < 0 || (middle && w + 16 > room)) x = 8 - l;  // wider than the room: from its start
+  return x;
+}
+
+void DeviceChain::keepInRange() {
+  if (fScroll->bounds().width() <= 0) return;
+  float x = fScroll->scrollOff.x();
+  if (!fNew.empty()) x = into(std::exchange(fNew, ""), x, false);
+  x = std::clamp(x, -std::max(0.f, YGNodeLayoutGetWidth(fRow->parent()->node()) - fScroll->bounds().width()), 0.f);
+  if (x == fScroll->scrollOff.x()) return;
+  fScroll->scrollOff.fX = x;
+  fScroll->invalidate();
+}
+
+void DeviceChain::scrollTo(float x) {
+  x = std::clamp(x, -std::max(0.f, fRow->parent()->frame().width() - fScroll->bounds().width()), 0.f);
+  if (x == fScroll->scrollOff.x()) return;
+  fScroll->scrollOff.fX = x;
+  fScroll->invalidate();
+}
+
 void DeviceChain::wake(double t) {
-  if (std::exchange(fRevealOn, false)) {
-    View* all = fRow->parent();  // the front cards and the chain; its parent scrolls
-    View* view = all->parent();
-    const float w = view->bounds().width(), over = std::max(0.f, all->frame().width() - w);
-    float x = 0;
-    if (DevicePanel* p = panel(fReveal)) x = fRow->frame().left() + p->frame().centerX() - w / 2;
-    view->scrollOff.fX = -std::clamp(x, 0.f, over);
-    view->invalidate();
-  }
+  if (std::exchange(fRevealOn, false)) scrollTo(into(fReveal, 0, true));
   if (!std::exchange(fShowOn, false)) return;
   DevicePanel* p = panel(fToShow);
   if (!p) return;
   if (p->frame().width() <= 0) { fShowOn = true; wakeAt(t + 0.02); return; }  // just made: laid out in this frame
-  View* all = fRow->parent();
-  View* row = all->parent();
-  const float room = row->bounds().width(), over = std::max(0.f, all->frame().width() - room), x0 = fRow->frame().left();
-  float x = row->scrollOff.x();
-  if (x0 + p->frame().right() + 8 + x > room) x = room - x0 - p->frame().right() - 8;
-  if (x0 + p->frame().left() - 8 + x < 0) x = 8 - x0 - p->frame().left();
-  x = std::clamp(x, -over, 0.f);
-  if (x == row->scrollOff.x()) return;
-  row->scrollOff.fX = x;
-  row->invalidate();
+  scrollTo(into(fToShow, fScroll->scrollOff.x(), false));
 }
 
 DevicePanel* DeviceChain::panel(const std::string& id) const {
@@ -2060,7 +2081,18 @@ void DeviceChain::reveal(const std::string& id) {
   wakeAt(now() + 0.03);  // after the dock has opened and laid out
 }
 
-void DeviceChain::setDevices(const std::vector<DeviceState>& list) {
+void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::string& track) {
+  fNew.clear();
+  if (track != fTrack) {
+    fTrack = track;
+    fToShow.clear();
+    fScroll->scrollOff.fX = 0;
+  } else {
+    for (auto& s : list)
+      if (fNew.empty() && std::find(fKinds.begin(), fKinds.end(), s.id + "/" + s.type) == fKinds.end()) fNew = s.id;
+  }
+  fKinds.clear();
+  for (auto& s : list) fKinds.push_back(s.id + "/" + s.type);
   fRow->clearChildren();
   fPanels.clear();
   fSpots.clear();

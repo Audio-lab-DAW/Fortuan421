@@ -521,7 +521,10 @@ void testTabs(const std::string& out) {
     check(r.layers() >= 1, "Open a backup: a list");
     r.closeAll();
     r.fr().cmds.run("project.checkFile");
-    check(r.findAny("The file is fine") || r.findAny("OK"), "Check file reads it");
+    bool fine = false;
+    std::function<void(View*)> look = [&](View* v) { fine |= v->describe().rfind("The file is fine: all ", 0) == 0; for (auto& k : v->children()) look(k.get()); };
+    for (View* l : r.win().layers()) look(l);
+    check(fine && !r.findAny("OK"), "Check file reads it and says so in the corner, with nothing to click away");
     r.shot("check-file");
     r.closeAll();
     while (a.tabCount() > 1) a.closeTab(0);

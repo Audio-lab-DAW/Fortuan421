@@ -226,11 +226,23 @@ class Engine {
     previewRate = rate;
     playPreview(L, R, rate, gain);
   }
+  // the same from `at` seconds, the samples shared with the caller and not copied (split stems, minutes long)
+  void previewFrom(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at, float gain = 0.8f) {
+    if (!L) return;
+    ++previewsPlayed;
+    if (onSound) onSound();
+    previewFrames += (int64_t)L->size();
+    previewRate = rate;
+    previewAt = at;
+    playPreviewFrom(std::move(L), std::move(R), rate, at, gain);
+  }
   void previewStop() { ++previewStops; stopPreviews(); }
+  virtual bool previewing() { return false; }  // one sounds; also lets go of the samples of finished ones
   int previewsPlayed = 0, previewStops = 0;
   int64_t previewFrames = 0;
-  double previewRate = 0;
+  double previewRate = 0, previewAt = 0;
   virtual void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) { (void)L; (void)R; (void)rate; (void)gain; }
+  virtual void playPreviewFrom(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at, float gain) { (void)L; (void)R; (void)rate; (void)at; (void)gain; }
   virtual void stopPreviews() {}
   // the reference track (rest/references.cpp): from `at` seconds, past the meters and before the listening modes; L null = stop.
   // referenceLevel: true = the reference is heard and the mix runs on unheard

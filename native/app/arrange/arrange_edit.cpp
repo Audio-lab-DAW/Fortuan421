@@ -1587,7 +1587,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
     case HpMon: { const int m = monitorOf ? monitorOf(ti) : -1; s.gone = m < 0; s.on = m == 2; s.half = m == 1; break; }
     case HpRead: s.on = t.read; break;
     case HpWrite: s.on = t.autoArm; break;
-    case HpLanes: s.on = !t.lanes.empty(); break;
+    case HpLanes: s.on = !t.lanes.empty(); s.arrow = fHeaders->laneArrow(ti); break;
     case HpFreeze: s.na = bus; s.on = t.frozen; break;
     case HpByp: { const fm::Value v = raw().get("fxByp"); s.on = v.isBool() && v.boolean(); break; }
     case HpOut: s.na = ret; s.on = !t.grp.empty(); break;
@@ -1597,6 +1597,22 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
     default: break;
   }
   return s;
+}
+
+static std::string volText(double vol) {
+  const double db = vol > 1e-6 ? 20 * std::log10(vol) : -99;
+  char d[16];
+  std::snprintf(d, sizeof d, db <= -60 ? "-inf" : "%.1f", db);
+  return d;
+}
+static std::string panNumber(double pan) {
+  const int v = (int)std::lround(pan * 50);
+  return v == 0 ? "C" : (v < 0 ? "L" : "R") + std::to_string(std::abs(v));
+}
+std::string ArrHeaders::dragNumber(int t, bool volumeShown) const {
+  if (fVolTrack == t && !volumeShown) return volText(fS->hdrState(t, HpVol).vol);
+  if (fPanTrack == t) return panNumber(fS->hdrState(t, HpPan).pan);
+  return "";
 }
 
 void ArrHeaders::paintGridRow(SkCanvas* c, const Ctx& x, int i, const HdrLayout& L, Lit& lit) {
@@ -1609,6 +1625,8 @@ void ArrHeaders::paintGridRow(SkCanvas* c, const Ctx& x, int i, const HdrLayout&
     if (r.isEmpty() || !L.on[k]) continue;
     HdrState s = fS->hdrState(i, k);
     if (k == HpTitle && t.group && !sideStrip) s.indent = 14;
+    if (k == HpTitle)
+      if (std::string n = dragNumber(i, !g.small); !n.empty()) s.name = std::move(n);  // in the name's place while it is dragged
     drawHdrPart(c, x, k, r, s, L.pan, g.small, &lit);
     if (k != HpStrip || !sideStrip) continue;
     const SkColor ink = 0xff15161a;
@@ -1634,16 +1652,15 @@ void ArrHeaders::paintThin(SkCanvas* c, const Ctx& x, int i, Lit& lit) {
   const Thin T = thin(i);
   static constexpr int kBtn[8] = {HpMute, HpSolo, HpArm, HpEdit, -1, -1, HpLanes, HpMon};
   if (!T.icon.isEmpty()) drawHdrPart(c, x, HpIcon, T.icon, fS->hdrState(i, HpIcon), 0, true, &lit);
-  drawHdrPart(c, x, HpTitle, T.name, fS->hdrState(i, HpTitle), 0, true, &lit);
+  HdrState title = fS->hdrState(i, HpTitle);
+  if (std::string n = dragNumber(i, T.vol.width() >= 64); !n.empty()) title.name = std::move(n);  // no room for it elsewhere: in the name's place while it is dragged
+  drawHdrPart(c, x, HpTitle, T.name, title, 0, true, &lit);
   if (!T.vol.isEmpty()) {
     const HdrState s = fS->hdrState(i, HpVol);
     SkRect r = T.vol;
     if (r.width() >= 64) {  // the number in front of its slider
-      const double db = s.vol > 1e-6 ? 20 * std::log10(s.vol) : -99;
-      char d[16];
-      std::snprintf(d, sizeof d, db <= -60 ? "-inf" : "%.1f", db);
-      textAt(c, x, d, r.left() + 1, r.centerY() + 3.4f, 9.5f, pageC(0xffb9bdc6), true);
-      r.fLeft += 28;
+      textAt(c, x, volText(s.vol), r.left() + 1, r.centerY() + 3.4f, 9.5f, pageC(0xffb9bdc6), true);
+      r.fLeft += std::ceil(textW(x, "-00.0", 9.5f, true)) + 5;  // the same start on every row, clear of the longest number
     }
     drawHdrPart(c, x, HpVol, r, s, 0, true, &lit);
   }
@@ -1670,17 +1687,15 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (t.solo) lit.lamp(buttonRect(k, 1), kSoloLit);
     if (fS->monitorOf && fS->monitorOf(k) == 2) lit.lamp(buttonRect(k, 7), 0xfff0962f);
     if (!t.group && !t.bus && fS->armed(t.id)) lit.lamp(buttonRect(k, 2), kArmLit);
-    bool readOn = true;
     for (size_t l = 0; l < t.lanes.size(); ++l) {
       const song::Lane& L = t.lanes[l];
-      if (L.take >= 0) continue;
-      if (L.off) readOn = false;
-      else lit.lamp(laneButton(k, (int)l, 0), kReadLit);
+      if (L.take < 0 && !L.off) lit.lamp(laneButton(k, (int)l, 0), kReadLit);
     }
-    if (readOn) lit.lamp(buttonRect(k, 4), kReadLit);
+    if (t.read) lit.lamp(buttonRect(k, 4), kReadLit);  // the lamp follows the button's own state (it stayed lit with R off)
     if (t.autoArm) lit.lamp(buttonRect(k, 5), kArmLit);
     if (!t.lanes.empty()) lit.lamp(buttonRect(k, 6), kLaneLit);
   }
+  if (fS->masterSelected()) lit.lamp(masterRect(2), kLaneLit);
   if (fS->fMixer && !fS->fMixer->hidden()) lit.lamp(masterRect(3), kLaneLit);
   if (fS->autoRec != ArrangeScreen::AutoRec::Off) lit.lamp(masterRect(8), kArmLit);
   if (fS->allLanesOn()) lit.lamp(masterRect(9), kLaneLit);
@@ -1708,7 +1723,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       const SkRect held = SkRect::MakeLTRB(0, y, w, fS->fRowY[i + fS->heldRows] - fS->fV.y0);
       for (int k = 1; k <= 5; ++k) c->drawRect(held.makeOutset(0, k * 2.f).makeOffset(0, 2), fillP(0x22000000));
     }
-    float yEnd = fS->fRowY[i + 1] - fS->fV.y0;
+    float yEnd = fS->rowEndShown((int)i) - fS->fV.y0 - fS->shiftOf((int)i);
     if (y > clip.bottom() || yEnd < clip.top()) continue;
     SkRect row = SkRect::MakeXYWH(0, y, w, h);
     const float ind = t.depth * 14.f;
@@ -1731,7 +1746,6 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (grid) {  // moved by hand in Track controls
       paintGridRow(c, x, (int)i, *grid, lit);
       c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(pageC(0xff0f1012)));
-      if (h < 40) continue;
     } else {  // the look Fortuan starts with (not indented)
     // the colour column: number + kind for tracks; folder, fold arrow and count for groups
     SkRect col = SkRect::MakeXYWH(ind, y, 18, h);
@@ -1845,8 +1859,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       if (std::fabs(pan) > 0.01) c->drawRect(SkRect::MakeLTRB(std::min(mid, px), pr.top() + 5, std::max(mid, px), pr.bottom() - 5), fillP(withAlpha(th.accent, 0.55f)));
       c->drawRect(SkRect::MakeXYWH(px - 0.75f, pr.top() + 3, 1.5f, pr.height() - 6), fillP(pageC(0xfff4f5f7)));
       if (fPanTrack == (int)i) {  // its number, only while it is dragged, on the free side of the line
-        const int pv = (int)std::lround(pan * 50);
-        const std::string s = pv == 0 ? "C" : (pv < 0 ? "L" : "R") + std::to_string(std::abs(pv));
+        const std::string s = panNumber(pan);
         textAt(c, x, s, px < mid ? pr.right() - 4 - textW(x, s, 9, true) : pr.left() + 4, pr.centerY() + 3.2f, 9, pageC(0xffb9bdc6), true);
       }
     }
@@ -1875,9 +1888,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       int autos = 0;
       for (const song::Lane& L : t.lanes) autos += L.take < 0;
       if (autos) { std::string n = std::to_string(autos); textAt(c, x, n, lr.left() + 18, lr.centerY() + 4, 10.5f, pageC(0xffd9dce2), false, true); }
-      SkPath ch;
-      ch.moveTo(lr.right() - 7, lr.top() + 4.5f); ch.lineTo(lr.right() - 4.5f, lr.centerY()); ch.lineTo(lr.right() - 7, lr.bottom() - 4.5f);
-      c->drawPath(ch, lp);
+      drawArrow(c, {lr.right() - 5.75f, lr.centerY()}, 1, laneArrow((int)i), lp);
     }
     drawHdrPart(c, x, HpMon, buttonRect((int)i, 7), fS->hdrState((int)i, HpMon), 0, false, &lit);
     // the meter's well (the MeterView child draws the levels)
@@ -1888,8 +1899,11 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     }
     }
     // lanes: name, live value, on/off, ✕
-    for (size_t l = 0; l < t.lanes.size(); ++l) {
-      const song::Lane& L = t.lanes[l];
+    auto leaving = fS->lanesLeaving.find(t.id);  // just closed: they show until the rows below cover them
+    const std::vector<song::Lane>& lanes = leaving != fS->lanesLeaving.end() ? leaving->second : t.lanes;
+    if (fS->laneSlide && !lanes.empty()) c->clipRect(SkRect::MakeLTRB(0, y + h, w, std::max(y + h, yEnd)));
+    for (size_t l = 0; l < lanes.size(); ++l) {
+      const song::Lane& L = lanes[l];
       float ly = laneTopV((int)i, (int)l), lh = fS->fV.laneH;
       c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(pageC(0xff15171a)));
       if (ind > 0) c->drawRect(SkRect::MakeXYWH(0, ly, ind, lh), fillP(mix(grpCol[i] ? grpCol[i] : th.line, pageC(0xff111214), 0.12f)));
@@ -2015,7 +2029,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     while (e < S->tracks.size() && S->tracks[e].depth > t.depth) ++e;
     const bool held = fS->isHeld((int)i);
     float y0 = fS->fRowY[i] - fS->fV.y0 + fS->shiftOf((int)i);
-    float y1 = fS->fRowY[e] - fS->fV.y0 + (held ? fS->shiftOf((int)i) : fS->isHeld((int)e - 1) ? 0 : fS->shiftOf((int)e - 1));
+    float y1 = fS->laneSlide ? fS->rowEndShown((int)e - 1) - fS->fV.y0 : fS->fRowY[e] - fS->fV.y0 + (held ? fS->shiftOf((int)i) : fS->isHeld((int)e - 1) ? 0 : fS->shiftOf((int)e - 1));
     if (y0 > clip.bottom() || y1 < clip.top()) continue;
     SkPaint fp = lineP(withAlpha(t.color, 0.95f), 1.5f);
     fp.setAntiAlias(true);
@@ -2587,6 +2601,7 @@ void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
   if (fS->autoZoom) lit.lamp(button(0), 0xff3b6fd8);
   if (fS->collapsed) lit.lamp(button(1), 0xff3b6fd8);
   if (fS->sectionRowOn) lit.lamp(button(2), 0xff3b6fd8);
+  if (fS->hdrWindow()) lit.lamp(controls(), 0xff3b6fd8);
   lit.ready();
   lit.halo(bounds());
   for (int b = 0; b < 3; ++b) {

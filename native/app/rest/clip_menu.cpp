@@ -759,7 +759,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     m.sep();
     m.add("Split into stems…", [ap, id] {
       const song::Clip* c = clipOf(songOf(*ap), id);
-      if (c && ap->ai()) ap->ai()->openSplit(songOf(*ap)->wavPath(c->buf));
+      if (c && ap->ai()) ap->ai()->openSplit(songOf(*ap)->wavPath(c->buf), id);
     }, "Vocals, drums, bass and the rest on their own tracks");
     m.add("Convert to MIDI…", [ap, id] { openAudioToMidi(*ap, id); }, "Turns the melody, chords or drums into notes");
     if (ap->plugins().araClips()) {  // task ARA: Melodyne and other ARA plug-ins edit the clip itself

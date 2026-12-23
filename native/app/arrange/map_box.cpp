@@ -103,6 +103,7 @@ ArrOverview::Grab ArrOverview::grabAt(SkPoint p) const {
   const SkRect b = viewBox();
   const float t = 8;
   if (!b.makeOutset(t, t).contains(p.x(), p.y())) return Grab::Out;
+  if (xOf(fS->fV.x0) > bounds().width() - 8) return Grab::Move;  // the view is past the Map's end: the box waits at the edge
   const float l = std::fabs(p.x() - b.left()), r = std::fabs(p.x() - b.right()), u = std::fabs(p.y() - b.top()), d = std::fabs(p.y() - b.bottom());
   // a small box keeps a middle to move it by
   const float tx = std::min(t, b.width() / 4 + 1), ty = std::min(t, b.height() / 4 + 1);
@@ -207,7 +208,8 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
     const double w = fS->timelineWidth(), right = fStart.x0 + w / fStart.ppb;
     switch (fGrab) {
       case Grab::Move:
-        v.x0 = fStart.x0 + beatAt(p.x()) - beatAt(fP0.x());
+        v.x0 = fStart.x0;
+        if (std::fabs(p.x() - fP0.x()) >= 1) v.x0 = std::min(fStart.x0, beatAt(bounds().width() - 8)) + beatAt(p.x()) - beatAt(fP0.x());  // from the edge at once
         if (std::fabs(p.y() - fP0.y()) >= 1) v.y0 = contentY(std::max(kTop, fMapY0) + p.y() - fP0.y());
         else v.y0 = fStart.y0;
         break;

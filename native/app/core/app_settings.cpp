@@ -12,6 +12,7 @@
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
+#include "arrange/settings_mark.h"
 #include "arrange/song_grid.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
@@ -120,6 +121,7 @@ void AppCore::applyRates() {
   const bool follow = p.flag("look.systemMotion");  // the computer's own accessibility settings
   ui::Tween::instant = light || p.flag("look.reduceMotion") || (follow && fHost.reduceMotion() == 1);
   dev::Heard::calm = ui::calmFlash = follow && fHost.dimFlashing() == 1;
+  fArr->settingsMark()->turn();  // it stands or goes on
 }
 
 void AppCore::applyLayout() {
@@ -342,6 +344,13 @@ void AppCore::wireSettings() {
 
   // ---- the outputs and inputs of this computer, as drop-downs
   fSound = std::make_unique<SoundPage>(*fArr, *fFrame, fUi, [this](bool say) { openAudioDevice(say); });
+  {  // the speaker button on the Mixer's tab
+    ui::MixerPanel* m = fArr->mixer();
+    m->output = [this] { const SoundPage::Volume v = fSound->volume(); return ui::MixerPanel::OutputInfo{v.name, (float)v.v, v.own}; };
+    m->setOutput = [this](float v) { fSound->setVolume(v); };
+    m->askOutput = [this] { fSound->findDevices(false); };
+    fSound->onVolume = [m] { m->outputChanged(); };
+  }
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
   fArr->onSettle = [this] { fFreeze->look(); };
   openAudioDevice(false);

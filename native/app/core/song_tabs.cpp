@@ -76,7 +76,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
   const bool reuse = !cur || (fTabs[fTab].blank && !cur->dirty() && cur->path.empty());
   if (!reuse && fTabs.size() >= kMaxTabs) {
-    ui::openDialog(fUi, "Seven songs are open", "That is the most at once. Close a song tab first, then try again.", {"OK"}, [](int) {});
+    fUi.notify("Seven songs are open, the most at once. Close a song tab first", 2);
     return false;
   }
   if (!reuse) { versionLeave(); keepSong(*cur); noteTab(); }
@@ -269,7 +269,7 @@ void AppCore::openBackupMenu() {
       if (str(e.path().filename()).rfind(stem, 0) == 0) all.push_back({e.path(), e.last_write_time(ec)});
   }
   if (all.empty()) {
-    ui::openDialog(fUi, "No backups yet", "A backup of “" + s->name + "” is kept each time you save over it. There is none yet.", {"OK"}, [](int) {});
+    fUi.notify("No backups yet: one is kept each time you save over “" + s->name + "”", 0);
     return;
   }
   std::sort(all.begin(), all.end(), [](const B& a, const B& b) { return a.f.filename() > b.f.filename(); });  // the name holds the time
@@ -304,7 +304,7 @@ void AppCore::checkFile() {
   if (bad.empty()) {
     char mb[32];
     std::snprintf(mb, sizeof mb, "%.1f MB", (double)total / 1e6);
-    ui::openDialog(fUi, "The file is fine", "All " + std::to_string(parts) + " parts of “" + s->name + "” were read and their checksums match (" + mb + ").", {"OK"}, [](int) {});
+    fUi.notify("The file is fine: all " + std::to_string(parts) + " parts were read and match (" + mb + ")", 1);
     return;
   }
   std::string t;
