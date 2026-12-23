@@ -102,12 +102,11 @@ class QuantizeWindow : public Box {
   SliderRow* slider(const char* name, int lo, int hi, int* val, const char* tip) {
     View* row = add<View>();
     row->row().gap(6).alignItems(1);
-    row->add<Label>(name, 1, Label::Lab)->width(84);
-    Slider* s = row->add<Slider>(240);
+    // the slider of the universal controls with its name and number inside (as wide as the three parts were)
+    Slider* s = row->add<Slider>(240 + 84 + 40 + 12);
+    s->setLook(Slider::Text, name);
     s->tip = tip;
-    Label* v = row->add<Label>("", 1, Label::Ink);
-    v->width(40);
-    fSliders.push_back(std::make_unique<SliderRow>(SliderRow{s, v, lo, hi, val}));
+    fSliders.push_back(std::make_unique<SliderRow>(SliderRow{s, nullptr, lo, hi, val}));
     SliderRow* r = fSliders.back().get();
     s->onChange = [this, r](float f) { *r->val = (int)std::lround(r->lo + f * (r->hi - r->lo)); changed(); };
     return r;
@@ -133,7 +132,7 @@ class QuantizeWindow : public Box {
     for (auto& [k, b] : fMod) { b->setOn(fR->q.g && fR->q.mod == k); }
     for (auto& r : fSliders) {
       r->s->setValue(float(*r->val - r->lo) / float(r->hi - r->lo));
-      r->v->setText(std::to_string(*r->val) + "%");
+      r->s->setRead(std::to_string(*r->val) + " %");
     }
     for (auto& [b, v] : fToggles) b->setOn(*v);
     std::vector<int> which = fR->selected();

@@ -312,6 +312,7 @@ class DevicePanel : public ui::View {
   GainFader* gain() const { return fGain; }  // null: a MIDI device, it has no sound of its own
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
   void updateLooks(bool moving);
+  bool modsMove() const { return fModsMove; }  // after updateLooks: a shown dial has a modulator whose place can be drawn
   uint64_t looksAsked = 0;
   PictureView* picture() const { return fPic; }
   // Remote Controls (remotes.cpp): 8 dials in the picture's place, each turns a parameter of this device that you pick
@@ -469,7 +470,7 @@ class DevicePanel : public ui::View {
   bool fModsOpen = false;
   int fBand = 0;
   int fTab = 0;
-  bool fFolded = false, fSyncing = false;
+  bool fFolded = false, fSyncing = false, fModsMove = false;
 };
 
 // task WLP: the arrow between two devices, and the "+ Add effect" slot that ends the chain (web look)

@@ -538,7 +538,22 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   f.setSize(11);
   f.setEmbolden(true);
   float w = utf8::width(f, t);
-  utf8::draw(c, t, b.centerX() - w / 2, b.centerY() + 4, f, fillP(kInkLcd));
+  utf8::draw(c, t, b.centerX() - w / 2, b.centerY() + 2, f, fillP(kInkLcd));
+  // the ruler under the number (Ilja's pick T3, 22 Dec 2026): one tick a BPM, a taller one every five; it scrolls as
+  // the tempo changes and the mark in the middle is the tempo. It stands still while the tempo does: no frames.
+  {
+    const float l = b.left() + kStepW + 3, r = b.right() - kStepW - 3, cx = b.centerX(), by = b.bottom() - 3.5f;
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(l, by - 5, r, by + 0.5f));
+    const int k0 = (int)std::floor(v - (cx - l) / 5) - 1, k1 = (int)std::ceil(v + (r - cx) / 5) + 1;
+    for (int k = std::max(k0, 20); k <= std::min(k1, 999); ++k) {
+      const float px = cx + float(k - v) * 5, edge = std::clamp(std::min(px - l, r - px) / 8, 0.f, 1.f);
+      const bool tall = k % 5 == 0;
+      c->drawRect(SkRect::MakeLTRB(px - 0.5f, by - (tall ? 4.5f : 2.5f), px + 0.5f, by), fillP(withAlpha(pageC(0xff8fa3bd), (tall ? 1.f : 0.7f) * edge)));
+    }
+    c->restore();
+    c->drawRect(SkRect::MakeLTRB(cx - 0.75f, by - 5, cx + 0.75f, by + 0.5f), fillP(x.th.accent));
+  }
   // − and +
   for (int k = -1; k <= 1; k += 2) {
     const float cx = k < 0 ? b.left() + kStepW / 2 + 1 : b.right() - kStepW / 2 - 1, cy = b.centerY();

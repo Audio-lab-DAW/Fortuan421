@@ -336,14 +336,27 @@ Dial::Dial(std::string name, float size) : fSize(size) {
   cursor = Cursor::SizeV;
   alignItems(1).padding(0, 2);
   YGNodeStyleSetPadding(node(), YGEdgeTop, size + 4);
-  minWidth(size + 16);
+  minWidth(bar() ? size + 8 : size + 16);  // a bar dial of size + 8 stands in the room of an old dial
   fName = add<Label>(std::move(name), 1, Label::Lab, 500);
   fValue = add<Label>("", 1, Label::Ink);
   fValue->mono();
   fName->oneLine().center();
   fValue->oneLine().center();
+  fValue->setHidden(bar());  // a bar dial writes its number inside the ring
   refresh();
 }
+
+bool Dial::lamps = true;
+
+void Dial::setStyle(Style st) {
+  if (st == fStyle) return;
+  fStyle = st;
+  fValue->setHidden(bar());
+  relayout();
+  invalidate();
+}
+
+const std::string& Dial::read() const { return fValue->text(); }
 
 void Dial::setName(const std::string& n) { fName->setText(n); }
 
@@ -413,7 +426,8 @@ void Dial::valueChanged() {
     fTurnT = now();
   }
   fTurned = change(fFrom, fValue->text());
-  fTickLeft = std::clamp(fTickLeft + (fV - fTickV) * 240, -36.f, 36.f);
+  // the ticks go by 240 points over the whole travel; a dial with states moves one tick (4 points) for each state
+  fTickLeft = std::clamp(fTickLeft + (fV - fTickV) * (steps > 1 ? 4.f * (steps - 1) : 240.f), -36.f, 36.f);
   fTickV = fV;
   animate();
 }
@@ -464,7 +478,8 @@ void Dial::paintTurn(SkCanvas* c, const Ctx& x, float cx, float cy, float r) {
 
 void Dial::setLook(const DialLook& l) {
   const bool same = l.lane == fLook.lane && l.on == fLook.on && l.mod == fLook.mod && l.live == fLook.live && l.color == fLook.color &&
-                    std::fabs(l.lo - fLook.lo) < 0.002f && std::fabs(l.hi - fLook.hi) < 0.002f && std::fabs(l.now - fLook.now) < 0.004f;
+                    std::fabs(l.lo - fLook.lo) < 0.002f && std::fabs(l.hi - fLook.hi) < 0.002f && std::fabs(l.now - fLook.now) < 0.004f &&
+                    l.wave == fLook.wave && l.shown == fLook.shown;
   const bool moved = l.lane != fLook.lane || l.on != fLook.on || (l.lane && l.on && std::fabs(l.v - fLook.v) >= 0.003f);
   if (same && !moved) return;
   const float v = fLook.v;
@@ -476,10 +491,151 @@ void Dial::setLook(const DialLook& l) {
 
 bool Dial::key(const KeyEvent& e) {
   if (e.down) takeShown();
+  if (steps > 1 && e.down) {  // one state for each press
+    const int d = e.key == Key::Up || e.key == Key::Right ? 1 : e.key == Key::Down || e.key == Key::Left ? -1 : 0;
+    if (d) { setValue(snapped(fV + (float)d / (steps - 1)), true); return true; }
+  }
   return ValueView::key(e);
 }
 
 void Dial::paint(SkCanvas* c, const Ctx& x) {
+  if (bar()) paintBar(c, x);
+  else paintOld(c, x);
+}
+
+// The bar dial (Ilja's picks, 22 Dec 2026): a slim bar that fills as far as it is turned, a white line where it stands,
+// the number inside. What differs by the dial's job: both ways from the top (bipolar), pieces (steps), a full ring with
+// only the line (endless), the rest lit grey (dryWet). It shines into the light engine from the lit part of its bar.
+void Dial::paintBar(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  const float V = shown(), S = fSize;
+  const float cx = bounds().width() / 2, cy = 2 + S / 2, R = S / 2 - 1.5f;
+  const bool quiet = fStyle == Quiet, on = enabled();
+  const float bw = quiet ? 4.6f : 3.6f, rm = R - bw / 2;
+  const SkRect oval = SkRect::MakeLTRB(cx - rm, cy - rm, cx + rm, cy + rm);
+  const SkColor acc = on ? (color ? color : t.accent) : t.dis;
+  const SkColor lit = quiet ? ui::mix(acc, t.line, 0.5f) : acc;
+  SkColor track = dryWet ? ui::mix(t.mut, t.line, 0.5f) : quiet ? ui::mix(t.line, t.panel, 0.55f) : t.line;
+  if (hovered() || fDragging) track = shade(track, 0.07f);
+  const int seg = !endless && steps >= 2 && steps <= 16 ? (pick ? steps : steps - 1) : 0;
+  const float piece = seg ? 270.f / seg : 0;
+  const int state = steps > 1 ? (int)std::lround(V * (steps - 1)) : 0;
+  // where the lit part of the bar begins and ends, in degrees (135 = bottom left, clockwise)
+  float l0 = bipolar ? 270 : 135, l1 = 135 + 270 * V, at = l1;
+  if (seg && pick) { l0 = 135 + state * piece; l1 = l0 + piece; at = (l0 + l1) / 2; }
+  if (endless) { at = -90 + 360 * V; l0 = at - 12; l1 = at + 12; }
+  const float lo = std::min(l0, l1), hi = std::max(l0, l1);
+
+  // its light: six lamps along the travel, each as bright as its part of the bar is lit, so a dial at 10 % shines
+  // only from the bottom left and a full one all the way round. Four brightness steps: the light is redrawn 24 times
+  // over the whole travel, not on every frame of a turn.
+  {
+    Lit L(this, c, x);
+    if (lamps && on && !quiet) {
+      const float hs = bw / 2 + 1;
+      for (int k = 0; k < (endless ? 8 : 6); ++k) {
+        const float s0 = (endless ? -90.f : 135.f) + 45 * k, s1 = s0 + 45;
+        float f = (std::min(hi, s1) - std::max(lo, s0)) / 45;
+        if (endless && f <= 0) f = (std::min(hi, s1 + 360) - std::max(lo, s0 + 360)) / 45, f = std::max(f, (std::min(hi, s1 - 360) - std::max(lo, s0 - 360)) / 45);
+        if (f < 0.1f) continue;
+        const float q = std::ceil(std::min(f, 1.f) * 4) / 4, a = (s0 + s1) / 2 * 3.14159265f / 180;
+        const SkPoint p{cx + std::cos(a) * rm, cy + std::sin(a) * rm};
+        L.lamp(SkRect::MakeLTRB(p.x() - hs, p.y() - hs, p.x() + hs, p.y() + hs), ui::mix(lit, SK_ColorBLACK, q));
+      }
+    }
+    L.ready();
+    L.halo(bounds());
+  }
+
+  SkPaint tp = stroke(track, bw), vp = stroke(lit, bw);
+  auto arc = [&](float from, float sweep, const SkPaint& p) { if (sweep > 0.3f) c->drawArc(oval, from, sweep, false, p); };
+  if (endless) c->drawCircle(cx, cy, rm, tp);
+  else if (seg) for (int i = 0; i < seg; ++i) arc(135 + i * piece + 1.5f, piece - 3, tp);
+  else arc(135, 270, tp);
+  if (!endless) {
+    if (seg && pick) arc(l0 + 1.5f, piece - 3, vp);
+    else if (seg) for (int i = 0; i < state; ++i) arc(135 + i * piece + 1.5f, piece - 3, vp);
+    else arc(lo, hi - lo, vp);
+  }
+  auto pt = [&](float deg, float rad) { const float a = deg * 3.14159265f / 180; return SkPoint{cx + std::cos(a) * rad, cy + std::sin(a) * rad}; };
+  if (bipolar && !endless) {  // a small mark where the middle is
+    SkPaint mk = stroke(t.mut, 1.2f);
+    mk.setStrokeCap(SkPaint::kRound_Cap);
+    c->drawLine(pt(270, R + 1.1f), pt(270, R + 2.5f), mk);
+  }
+  if (endless && fTurn > 0) {  // the states show around the ring while it is turned
+    const int n = steps > 1 ? std::min(steps, 48) : 24;
+    for (int i = 0; i < n; ++i) c->drawLine(pt(-90 + 360.f * i / n, R + 0.9f), pt(-90 + 360.f * i / n, R + 2.3f), stroke(withAlpha(t.ink, 0.4f * fTurn), 1));
+  }
+  // the line: where it is turned to
+  SkPaint pl = stroke(on ? t.ink : t.mut, 1.8f);
+  pl.setStrokeCap(SkPaint::kRound_Cap);
+  c->drawLine(pt(at, R + 0.5f), pt(at, R - bw - 1.5f), pl);
+
+  // the number inside: the value, under it the unit, or how far it has been turned while the hand turns it
+  std::string num = fValue->text(), second;
+  if (const size_t sp = num.rfind(' '); sp != std::string::npos && sp + 1 < num.size() && !std::isdigit((unsigned char)num[sp + 1])) {
+    second = num.substr(sp + 1);
+    num.resize(sp);
+  }
+  const bool chg = fTurn > 0 && turnNumber && !fTurned.empty();
+  if (chg) second = fTurned;
+  SkFont nf = x.text.mono();
+  nf.setSize(std::clamp(S * 0.215f, 8.f, 13.f));
+  const float room = 2 * (R - bw - 2.2f) * (second.empty() ? 0.98f : 0.9f);
+  float nw = utf8::width(nf, num);
+  if (nw > room && nw > 0) { nf.setSize(std::max(6.f, nf.getSize() * room / nw)); nw = utf8::width(nf, num); }
+  const float ns = nf.getSize(), base = second.empty() ? cy + ns * 0.36f : cy + ns * 0.1f;
+  utf8::draw(c, num, cx - nw / 2, base, nf, fill(on ? t.ink : t.dis));
+  if (!second.empty()) {
+    SkFont sf = x.text.ui();
+    sf.setSize(std::max(6.5f, ns * 0.72f));
+    float sw = utf8::width(sf, second);
+    const float sroom = 2 * (R - bw - 2.2f) * 0.74f;
+    if (sw > sroom && sw > 0) { sf.setSize(std::max(5.5f, sf.getSize() * sroom / sw)); sw = utf8::width(sf, second); }
+    utf8::draw(c, second, cx - sw / 2, base + sf.getSize() + 1.2f, sf, fill(chg ? t.lab : on ? t.unit : t.dis));
+  }
+
+  // the opening at the bottom: ticks that scroll while the hand turns it, else the modulators' curve, running
+  const float gy = cy + R * 0.82f, hw = R * 0.6f;
+  const bool moves = fLook.mod && (fLook.live || fLook.shown);
+  const SkColor mc = fLook.color ? fLook.color : t.accent;
+  if (fTurn > 0 && !endless) {
+    for (float px = -hw + std::fmod(std::fmod(-fTickAt, 4.f) + 4.f, 4.f); px <= hw; px += 4) {
+      const bool tall = std::fabs(std::remainder(px + fTickAt, 16.f)) < 0.5f;
+      const float edge = std::clamp((hw - std::fabs(px)) / (hw * 0.45f), 0.f, 1.f);
+      c->drawRect(SkRect::MakeXYWH(cx + px - 0.6f, gy - (tall ? 1.2f : 0), 1.2f, tall ? 2.4f : 1.2f), fill(withAlpha(t.ink, (tall ? 0.5f : 0.28f) * edge * fTurn)));
+    }
+  } else if (moves && fLook.wave) {
+    const float span = std::max({0.02f, std::fabs(fLook.lo), std::fabs(fLook.hi)}), amp = std::min(2.6f, R * 0.13f);
+    SkPathBuilder pb;
+    for (int i = 0; i < DialLook::kWave; ++i) {
+      const float px = cx - hw + 2 * hw * i / (DialLook::kWave - 1), py = gy - std::clamp(fLook.w[i] / span, -1.f, 1.f) * amp;
+      if (i) pb.lineTo(px, py); else pb.moveTo(px, py);
+    }
+    SkPaint wp = stroke(withAlpha(mc, 0.85f), 1.1f);
+    wp.setStrokeJoin(SkPaint::kRound_Join);
+    c->drawPath(pb.detach(), wp);
+    c->drawCircle(cx, gy - std::clamp(fLook.now / span, -1.f, 1.f) * amp, 1.5f, fill(ui::mix(mc, SK_ColorWHITE, 0.3f)));
+  }
+
+  if (fLook.mod) {  // how far the modulators push it: a thin ring outside; where they hold it now: a dot that rides on the bar
+    const float a = std::clamp(V + fLook.lo, 0.f, 1.f), b = std::clamp(V + fLook.hi, 0.f, 1.f), rr = R + 1.9f;
+    c->drawArc(SkRect::MakeLTRB(cx - rr, cy - rr, cx + rr, cy + rr), 135 + 270 * a, std::max(2.f, 270 * (b - a)), false, stroke(mc, 1.2f));
+    if (moves) {
+      const SkPoint d = pt(135 + 270 * std::clamp(V + fLook.now, 0.f, 1.f), rm);
+      c->drawCircle(d, bw / 2 + 1.5f, fill(withAlpha(SK_ColorBLACK, 0.6f)));
+      c->drawCircle(d, bw / 2 + 0.6f, fill(ui::mix(mc, SK_ColorWHITE, 0.45f)));
+    }
+  }
+  if (fLook.lane) {  // automated: a red dot at the top right, hollow while the lane is off
+    const SkPoint q{cx + R * 0.86f + 2, cy - R * 0.86f - 1};
+    if (fLook.on) c->drawCircle(q, 2.6f, fill(0xffff6b5e));
+    else c->drawCircle(q, 2.2f, stroke(t.mut, 1.2f));
+  }
+}
+
+void Dial::paintOld(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   const float V = shown();
   const float cx = bounds().width() / 2, cy = 2 + fSize / 2, r = fSize / 2 - 2;
@@ -544,7 +700,7 @@ bool Dial::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Move && fDragging) {
     float k = (e.mods & kShift) ? fine : 1.f;
-    setValue(fV0 + (fDragStart - p.y()) / 150.f * k, true);  // 150 pt for the whole range
+    setValue(snapped(fV0 + (fDragStart - p.y()) / 150.f * k), true);  // 150 pt for the whole range; a dial with states clicks
     return true;
   }
   if (e.kind == PointerEvent::Up && fDragging) {
@@ -560,42 +716,169 @@ bool Dial::pointer(const PointerEvent& e, SkPoint p) {
 
 bool Dial::scroll(const ScrollEvent& e, SkPoint) {  // rolling up turns it up, as in the web app
   takeShown();
+  if (steps > 1) {  // a notch of the wheel is one state; a trackpad gathers travel until it is a state
+    const float one = 1.f / (steps - 1);
+    fScrollAcc += e.precise ? e.dy * 0.004f : (e.dy > 0 ? one : -one);
+    const int n = (int)(fScrollAcc / one);
+    if (n) { fScrollAcc -= n * one; setValue(snapped(fV + n * one), true); }
+    return true;
+  }
   setValue(fV + (e.precise ? e.dy * 0.002f : (e.dy > 0 ? 0.02f : -0.02f)), true);  // up = more, as in the old app
   return true;
 }
 
 Slider::Slider(float w) { width(w).height(18); cursor = Cursor::SizeH; }
 
+void Slider::setLook(Look l, std::string name) {
+  fLook = l;
+  fName = std::move(name);
+  height(l == Flat ? 24 : l == Sunk ? 26 : 18);
+  relayout();
+  invalidate();
+}
+
+void Slider::setMarks(const DialLook& l) {
+  const DialLook& o = fMarks;
+  if (l.lane == o.lane && l.on == o.on && l.mod == o.mod && l.live == o.live && l.shown == o.shown && l.color == o.color &&
+      std::fabs(l.lo - o.lo) < 0.002f && std::fabs(l.hi - o.hi) < 0.002f && std::fabs(l.now - o.now) < 0.004f) return;
+  fMarks = l;
+  invalidate();
+}
+
+namespace {
+void sliderMarks(SkCanvas* c, const Theme& t, const DialLook& k, const SkRect& r, float l, float e, float v) {
+  if (k.mod) {
+    const SkColor mc = k.color ? k.color : t.accent;
+    const float a = l + (e - l) * std::clamp(v + k.lo, 0.f, 1.f), b = l + (e - l) * std::clamp(v + k.hi, 0.f, 1.f);
+    c->drawRect(SkRect::MakeLTRB(a, r.bottom() - 1.5f, std::max(b, a + 2), r.bottom() - 0.3f), fill(mc));
+    if (k.live || k.shown) {
+      const SkPoint d{l + (e - l) * std::clamp(v + k.now, 0.f, 1.f), r.bottom() - 2.4f};
+      c->drawCircle(d, 3.1f, fill(withAlpha(SK_ColorBLACK, 0.6f)));
+      c->drawCircle(d, 2.2f, fill(mix(mc, SK_ColorWHITE, 0.45f)));
+    }
+  }
+  if (k.lane) {
+    const SkPoint q{r.right() - 3.5f, r.top() + 3.5f};
+    if (k.on) c->drawCircle(q, 2.2f, fill(0xffff6b5e));
+    else c->drawCircle(q, 1.9f, stroke(t.mut, 1.1f));
+  }
+}
+}  // namespace
+
+void Slider::setRead(std::string s) {
+  if (s == fRead) return;
+  fRead = std::move(s);
+  invalidate();
+}
+
+namespace {
+// a groove sunk into the surface: darker than what is around it, a shadow under its upper edge, light on the lower
+void groove(SkCanvas* c, const Theme& t, const SkRect& r, float rad) {
+  const SkRRect rr = SkRRect::MakeRectXY(r, rad, rad);
+  c->drawRRect(rr, fill(t.light ? shade(t.line, -0.06f) : mix(t.display, SK_ColorBLACK, 0.5f)));
+  c->save();
+  c->clipRRect(rr, true);
+  c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + 1), fill(withAlpha(SK_ColorBLACK, t.light ? 0.18f : 0.55f)));
+  c->restore();
+  c->drawRRect(rr, stroke(withAlpha(t.light ? SK_ColorBLACK : SK_ColorWHITE, 0.07f), 1));
+}
+}  // namespace
+
+void drawFader(SkCanvas* c, const Theme& t, const SkRect& r, float v, float rest, FaderKind look, bool hot, bool on) {
+  const float y = r.bottom() - v * r.height(), y0 = r.bottom() - rest * r.height(), cx = r.centerX();
+  const SkColor acc = on ? t.accent : t.dis;
+  if (look == FaderKind::Narrow) {
+    groove(c, t, SkRect::MakeLTRB(cx - 5, r.top() - 3, cx + 5, r.bottom() + 3), 5);
+    if (std::fabs(y - y0) > 0.5f) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 3, std::min(y, y0), cx + 3, std::max(y, y0)), 2, 2), fill(acc));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 7, y - 1.5f, cx + 7, y + 1.5f), 1.5f, 1.5f), fill(hot ? 0xffffffff : mix(0xffffffff, t.lab, 0.72f)));
+  } else {
+    const SkRRect rr = SkRRect::MakeRectXY(r, 3, 3);
+    c->drawRRect(rr, fill(mix(t.line, t.panel, 0.6f)));
+    c->save();
+    c->clipRRect(rr, true);
+    if (std::fabs(y - y0) > 0.5f) c->drawRect(SkRect::MakeLTRB(r.left(), std::min(y, y0), r.right(), std::max(y, y0)), fill(mix(acc, t.panel, 0.5f)));
+    c->drawRect(SkRect::MakeLTRB(r.left(), y - 1, r.right(), y + 1), fill(hot ? 0xffffffff : t.ink));
+    c->restore();
+  }
+}
+
 void Slider::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
-  SkRect r = bounds();
-  float y = r.centerY(), l = r.left() + 7, rr = r.right() - 7, xv = l + (rr - l) * fV;
-  c->save();
-  if (number && fDragging) {  // a small number goes along beside the knob, on the side with more room; the rail makes way for it
-    char b[16];
-    std::snprintf(b, sizeof b, "%d %%", (int)std::lround(fV * 100));
-    const std::string s = format ? format(fV) : b;
-    SkFont f = x.text.ui();
-    f.setSize(9.5f);
-    const float w = f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8), at = xv < r.centerX() ? xv + 11 : xv - 11 - w;
-    c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, at, y + 3.4f, f, fill(t.lab));
-    c->clipRect(SkRect::MakeLTRB(at - 3, r.top(), at + w + 3, r.bottom()), SkClipOp::kDifference);
+  const SkRect r = bounds();
+  const bool hot = hovered() || fDragging, on = enabled();
+  const SkColor acc = on ? t.accent : t.dis;
+  if (fLook == Plain) {
+    const float y = r.centerY(), l = r.left() + 7, rr = r.right() - 7, xv = l + (rr - l) * fV;
+    c->save();
+    if (number && fDragging) {  // a small number goes along beside the line, on the side with more room; the groove makes way for it
+      char b[16];
+      std::snprintf(b, sizeof b, "%d %%", (int)std::lround(fV * 100));
+      const std::string s = format ? format(fV) : b;
+      SkFont f = x.text.ui();
+      f.setSize(9.5f);
+      const float w = f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8), at = xv < r.centerX() ? xv + 8 : xv - 8 - w;
+      c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, at, y + 3.4f, f, fill(t.lab));
+      c->clipRect(SkRect::MakeLTRB(at - 3, r.top(), at + w + 3, r.bottom()), SkClipOp::kDifference);
+    }
+    groove(c, t, SkRect::MakeLTRB(l - 5, y - 5, rr + 5, y + 5), 5);
+    const float a = bipolar ? std::min(xv, (l + rr) / 2) : l - 3, b = bipolar ? std::max(xv, (l + rr) / 2) : xv;
+    if (b - a > 0.5f) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(a, y - 3, b, y + 3), 3, 3), fill(acc));
+    c->restore();
+    // the line: where it stands (taller than the groove, so the hand finds it)
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(xv - 1.5f, y - 7, xv + 1.5f, y + 7), 1.5f, 1.5f), fill(hot ? 0xffffffff : mix(0xffffffff, t.lab, 0.72f)));
+    sliderMarks(c, t, fMarks, SkRect::MakeLTRB(r.left(), y - 7, r.right(), y + 7), l, rr, fV);
+    return;
   }
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l, y - 2, rr, y + 2), 2, 2), fill(t.line));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(bipolar ? std::min(xv, (l + rr) / 2) : l, y - 2, bipolar ? std::max(xv, (l + rr) / 2) : xv, y + 2), 2, 2), fill(enabled() ? t.accent : t.dis));
+  // the name and the number inside
+  const bool flat = fLook == Flat;
+  const float rad = flat ? 3 : 4, in = flat ? 0 : 2;
+  const SkRRect rr = SkRRect::MakeRectXY(r, rad, rad);
+  if (flat) c->drawRRect(rr, fill(hot ? shade(mix(t.line, t.panel, 0.6f), 0.05f) : mix(t.line, t.panel, 0.6f)));
+  else groove(c, t, r, rad);
+  const float l = r.left() + 2, e = r.right() - 2, xv = l + (e - l) * fV, mid = (l + e) / 2;
+  c->save();
+  c->clipRRect(SkRRect::MakeRectXY(r.makeInset(in, in), rad - in / 2, rad - in / 2), true);
+  const float a = bipolar ? std::min(xv, mid) : r.left(), b = bipolar ? std::max(xv, mid) : xv;
+  if (b - a > 0.5f) c->drawRect(SkRect::MakeLTRB(a, r.top(), b, r.bottom()), fill(mix(acc, t.panel, hot ? 0.58f : 0.5f)));
+  c->drawRect(SkRect::MakeLTRB(xv - 1, r.top(), xv + 1, r.bottom()), fill(hot ? 0xffffffff : t.ink));
   c->restore();
-  c->drawCircle(xv, y, 6.5f, fill(hovered() || fDragging ? 0xffffffff : mix(0xffffffff, t.lab, 0.6f)));
-  c->drawCircle(xv, y, 6.5f, stroke(t.btnEdge, 1));
+  char pc[16];
+  std::snprintf(pc, sizeof pc, "%d %%", (int)std::lround(fV * 100));
+  std::string read = !fRead.empty() ? fRead : format ? format(fV) : pc, unit;
+  if (const size_t sp = read.rfind(' '); sp != std::string::npos && sp + 1 < read.size() && !std::isdigit((unsigned char)read[sp + 1])) {
+    unit = read.substr(sp);
+    read.resize(sp);
+  }
+  const float fs = fLook == Text ? 10.5f : 11.5f, px = fLook == Text ? 6 : 8, base = r.centerY() + fs * 0.36f;
+  SkFont nf = x.text.mono(), uf = x.text.ui();
+  nf.setSize(fs);
+  uf.setSize(fs);
+  const float uw = unit.empty() ? 0 : utf8::width(uf, unit), nw = utf8::width(nf, read);
+  utf8::draw(c, read, r.right() - px - uw - nw, base, nf, fill(on ? t.ink : t.dis));
+  if (!unit.empty()) utf8::draw(c, unit, r.right() - px - uw, base, uf, fill(on ? t.unit : t.dis));
+  if (!fName.empty()) {  // the name gives way to the number: it is cut where the number begins
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(r.left(), r.top(), r.right() - px - uw - nw - 6, r.bottom()));
+    utf8::draw(c, fName, r.left() + px, base, uf, fill(on ? t.ink : t.dis));
+    c->restore();
+  }
+  sliderMarks(c, t, fMarks, r, l, e, fV);
 }
 
 bool Slider::pointer(const PointerEvent& e, SkPoint p) {
   auto move = [&] {
-    setValue((p.x() - 7) / std::max(1.f, bounds().width() - 14), !onRelease);
+    setValue((p.x() - pad()) / std::max(1.f, bounds().width() - 2 * pad()), !onRelease);
     if (onRelease && onDrag) onDrag(fV);
   };
+  if (e.kind == PointerEvent::Down && e.button == 1 && onMenu) {
+    const SkRect w = winRect();
+    onMenu({w.left() + p.x(), w.top() + p.y()});
+    return true;
+  }
   if (e.kind == PointerEvent::Down && e.button == 0) {
     if (e.clicks >= 2) { setValue(defaultValue, true); if (onDone) onDone(); return true; }
     fDragging = true;
+    if (onPress) onPress();
     move();
     return true;
   }
@@ -604,6 +887,7 @@ bool Slider::pointer(const PointerEvent& e, SkPoint p) {
     fDragging = false;
     invalidate();
     if (onRelease && onChange) onChange(fV);
+    if (onLetGo) onLetGo();
     if (onDone) onDone();
     return true;
   }
