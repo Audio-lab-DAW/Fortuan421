@@ -359,7 +359,7 @@ void LookTile::paint(SkCanvas* c, const Ctx& x) {
   const SkRRect rr = SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 5, 5);
   c->drawRRect(rr, ink(lit ? mix(t.accentFill, t.panel2, 0.34f) : mix(t.ink, t.panel2, hovered() ? 0.12f : 0.05f)));
   c->drawRRect(rr, pen(lit ? t.accent : withAlpha(t.ink, hovered() ? 0.25f : 0.1f), lit ? 1.5f : 1));
-  if (window() && window()->keyFocus && focused()) c->drawRRect(SkRRect::MakeRectXY(b.makeOutset(1.5f, 1.5f), 6.5f, 6.5f), pen(t.focusOut, 1.5f));
+  if (window() && window()->keyFocus && focused()) c->drawRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), 4.5f, 4.5f), pen(t.focusIn, 2));
   const SkRect pic = SkRect::MakeLTRB(b.left() + 4, b.top() + 5, b.right() - 4, named ? b.bottom() - 19 : b.bottom() - 4);
   if (fLevel >= 0) {  // the speed's demo: a level that falls
     const SkRect m = SkRect::MakeXYWH(pic.centerX() - 7, pic.top(), 14, pic.height());

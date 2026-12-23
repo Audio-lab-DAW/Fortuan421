@@ -126,3 +126,19 @@ tiles for the level speed, the pictures and the fader designs. They read and wri
   follow the channels. One or two channels are narrower than the tab: the Master fills the rest (`masterWidth`).
 - `View::stilled()` runs when a view is hidden, because hiding drops its ticks and wakes. A view that remembers that it
   is ticking must forget it there, or it stands still after it is shown again (the scrolling waves after Level meters).
+
+## Groups: box, bridge and folder tab; output volume (22 Dec 2026)
+
+- **Look** (Ilja's picks of 16 Dec 2026, the old PRs 926 to 930): one box behind a group and its channels, a bridge over them with the
+  folder and the group's name in its line, a folder tab that grows out of the group's own strip. Nothing is tinted inside the
+  channels. All of it is drawn by `StripsArea::paint`, behind the strips; it costs nothing while playing. A group inside a group has its
+  own tab and a thinner line. The name stays in view while a long group scrolls by.
+- `MixerPanel::groupRuns()` is made with the strips: one entry per stretch of channels of a top-level group (a loose channel in between
+  splits it). `groupBox(i)` is its rectangle in the strips area.
+- **Width**: a channel in a group has no edge of its own (`gripRect()` is empty). The box's right edge resizes all its channels by the
+  same share, folded ones too, in one undo step; a double-click brings back the normal widths. The group's own channel is thinner (84 %)
+  unless it has a width of its own.
+- **Speaker button** on the tab: a small panel above the Mixer with the output's name, a slider and the percent. It moves the
+  device's own volume (`SoundPage::setVolume`, the same as Settings > Audio). A device with a fixed level gets Fortuan's own level instead
+  (the engine's `outlevel`), and the panel says so. The song and exports never change. Fortuan's level goes back to normal with "Normal
+  level" in Settings, when another device is chosen, and at the next start.

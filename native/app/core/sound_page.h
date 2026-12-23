@@ -4,7 +4,6 @@
 // are asked for while the page is open, everything else when a row changes or the engine says something.
 #pragma once
 #include <functional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -30,6 +29,11 @@ class SoundPage {
   void armed(bool any);        // a track that asks for the Recording setup is armed, or none is any more
   void testInput(bool on);
   std::function<bool()> inputInUse;  // a track plays or records the input: the test leaves it open
+  // the volume a player's own knob would have: the device's, or for a device with a fixed level Fortuan's level before it
+  struct Volume { std::string name; double v = 1; bool own = false; };
+  Volume volume() const;
+  void setVolume(double v);          // 0..1
+  std::function<void()> onVolume;    // it changed, here or on the device, or the output did
   bool switching() const { return fBusy; }
   bool quietStart() const { return fLow; }
   bool tone() const { return fTone; }
@@ -52,6 +56,7 @@ class SoundPage {
   std::string inputHint();     // of the input test; asks for the next level while it runs
   void cameBack();
   void checkOutput();
+  static std::string trouble(const Device& d, bool brief);  // why an output is not ideal for listening, "" = it is fine
   // the group "Interface and DAC": about the output in use
   const DeviceProfile* known() const;               // its profile, or null for a model that is not in the list
   bool interfaceMode() const;
@@ -88,11 +93,11 @@ class SoundPage {
   mutable bool fIsKnown = false;
   bool fShowing = false, fLoose = false;  // the slider is being set from the device; the chosen rate is not asked for (keepRate off)
   double fLookT = 0, fKeepT = -100;
-  std::set<std::string> fTold;       // outputs checkOutput() spoke about since the start
   std::string fDropWho;              // the heaviest track at the last dropout, and its share
   double fDropT = -100, fDropNoteT = -100;
   int fDrops = 0;
-  bool fBusy = false, fLow = false;  // a setup is being switched to; the output started quietly
+  bool fBusy = false, fLow = false;  // a setup is being switched to; Fortuan's own level is below normal
+  double fLevel = 1;                 // that level
   std::string fOn, fGone, fGoneName, fSetup = "listen";  // the uid the sound is on; the one that was unplugged
 };
 

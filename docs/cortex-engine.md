@@ -97,7 +97,7 @@ those flags do not touch. The CPU path can be forced to SSE2 with `AL_CRX_SSE=1`
 
 - `src` Audio (or Sidechain, which plays the track's own input until lane K gives instruments a key input): Cortex listens to
   the track. On an audio track that is Effect mode (alengine 1.33: its clips or its buffer, mono); on a monitored track the
-  live input. MIDI notes do nothing in this mode. `caps` says `"cortexIn":true`.
+  live input. MIDI notes play beside it. `caps` says `"cortexIn":true`.
 - `native/instruments/cortex_feat.h`: a 32-tap windowed-sinc resampler to 16 kHz (delay 17 input samples), then exactly
   docs/cortex-dsp.md section 2: high-pass, NSDF, key maxima, Live (octave guard, hold) and Studio (Viterbi, 10 frames of
   look-ahead), loudness (A-weighted, FFT 256) and centroid. Against `tools/cortex-lab/refs/tracker.cxref`: f0 1e-4 cents,
@@ -110,6 +110,11 @@ those flags do not touch. The CPU path can be forced to SSE2 with `AL_CRX_SSE=1`
   `snap` pulls toward the nearest semitone (the song's scale needs the page to send it: CX-U2), `glide` smooths the pitch,
   `dyn` scales the loudness around -10 dB, `fshift` shifts it, `oct` / `tune` move the pitch, `mix` blends with the dry
   input delayed by the same latency (Mix 0 = the input exactly, delayed). Level acts on Cortex's sound only.
+- **A live microphone** (`inputLive(true)`, 22 Dec 2026; `cortex_mic.h`): pitch down to 50 Hz whatever `low` says (with Low notes Off
+  a voice under 150 Hz came out 30 dB too quiet), the input brought to about -18 dBA first (-12 to +42 dB, so a quiet microphone
+  reaches the gate), the room's own noise followed and kept silent, and a loop guard: after 3 s without a pause the sound goes 8 dB
+  down for 0.7 s; an input that falls with it is the speakers coming back, and the input is turned down until it stops. Report [51]
+  listens, [52] gain dB, [53] loops stopped. Clips in Effect mode are untouched. Notes play beside audio in, late by `latency()`.
 - One second after the input stops (the track's clips end, monitoring ends) and the sound has died, the pipeline goes idle
   and costs nothing.
 - CPU, cloud x64: audio in, Live, GRU 128: 0.87 % of one core (Studio computes the NSDF over the whole range: more).

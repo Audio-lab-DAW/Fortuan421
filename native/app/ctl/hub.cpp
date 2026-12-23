@@ -345,9 +345,9 @@ static uint32_t shortKey(const uint8_t* b, size_t n) {
 
 void Hub::send(const std::string& outId, const uint8_t* b, size_t n) {
   if (outId.empty() || !fMidi) return;
+  const double t = now();  // before it goes out: an echo can be back before send() returns
   fMidi->send(outId, b, n);
   if (n < 1 || n > 3) return;
-  const double t = now();
   if (fEcho.size() > 4096) {
     for (auto it = fEcho.begin(); it != fEcho.end();) it = t - it->second > 1 ? fEcho.erase(it) : std::next(it);
     if (fEcho.size() > 4096) fEcho.clear();
@@ -356,7 +356,8 @@ void Hub::send(const std::string& outId, const uint8_t* b, size_t n) {
 }
 
 // A device whose output comes back into its input (a cable, a virtual port) would play its own lights: what we sent and
-// read back within 50 ms is dropped, and a device that keeps doing it, or floods us, is stopped with a line to the user.
+// read back within 50 ms is dropped (by when it came in: the UI thread may have been busy since), and a device that keeps
+// doing it, or floods us, is stopped with a line to the user.
 bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
   const double t = now();
   if (t - d.t0 > 1) { d.t0 = t; d.count = d.echoes = 0; }
@@ -368,7 +369,10 @@ bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
                               (c == 0xB0 && profile == "hui" && (b[1] < 8 || (b[1] >= 0x20 && b[1] < 0x28))));
   double ago = 10;
   if (!off && n >= 1 && n <= 3)
-    if (auto it = fEcho.find(shortKey(b, n)); it != fEcho.end()) ago = t - it->second;
+    if (auto it = fEcho.find(shortKey(b, n)); it != fEcho.end()) {
+      const double d1 = t - midiEventAge() - it->second;
+      if (d1 > -0.005) ago = std::max(0.0, d1);  // earlier than that: it came in before we sent it, so it is no echo
+    }
   // 127 and 0 are what a Push button sends, and also what a glowing light is stepped through: a finger, unless other
   // lights came back in this second too
   const bool finger = c == 0xB0 && n == 3 && (b[2] == 127 || b[2] == 0) && profile == "push1" && !d.echoes;
@@ -548,7 +552,7 @@ void VirtualMidi::close(const std::string& id) { fOpen.erase(std::remove(fOpen.b
 bool VirtualMidi::isOpen(const std::string& id) const { return std::find(fOpen.begin(), fOpen.end(), id) != fOpen.end(); }
 bool VirtualMidi::send(const std::string& outId, const uint8_t* b, size_t n) {
   if (!isOpen(outId)) return false;
-  sent.push_back({outId, std::vector<uint8_t>(b, b + n)});
+  sent.push_back({outId, std::vector<uint8_t>(b, b + n), midiNowNs()});
   return true;
 }
 void VirtualMidi::plug(MidiPort in, MidiPort out) {

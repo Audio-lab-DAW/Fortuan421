@@ -101,7 +101,7 @@ void finish(AppCore& app, const Ask& q) {
   app.ui().notify(say, q.err.empty() ? 1 : 2);
   if (!q.midiOf.empty()) openAudioToMidi(app, q.midiOf);
   int t, c;
-  if (!q.stemsOf.empty() && app.ai() && S && S->findClip(q.stemsOf, t, c)) app.ai()->openSplit(S->wavPath(S->tracks[t].clips[c].buf));
+  if (!q.stemsOf.empty() && app.ai() && S && S->findClip(q.stemsOf, t, c)) app.ai()->openSplit(S->wavPath(S->tracks[t].clips[c].buf), q.stemsOf);
 }
 
 class AddAudio : public Sheet {

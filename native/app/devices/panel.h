@@ -339,6 +339,7 @@ class DevicePanel : public ui::View {
   ui::Button *fPadName = nullptr, *fPadStack = nullptr;
   std::vector<std::pair<VoiceAsk, ui::Button*>> fVoice;
   std::string fVoiceShown;
+  bool fPicHears = false;  // the picture was told that the microphone is on
   class MicLevel;
   MicLevel* fMicLevel = nullptr;
   ui::Label* fMicLine = nullptr;
@@ -483,7 +484,8 @@ class FloatWindow : public ui::View {
 class DeviceChain : public ui::View {
  public:
   explicit DeviceChain(DeviceHost* host);
-  void setDevices(const std::vector<DeviceState>& list);
+  // track: another one opens at the start of its chain; on the same one a device that is new comes into view
+  void setDevices(const std::vector<DeviceState>& list, const std::string& track = "");
   std::vector<DevicePanel*> panels() const { return fPanels; }
   DevicePanel* panel(const std::string& id) const;
   void reveal(const std::string& id);  // scrolls until the device is in the middle; "" = the start of the chain
@@ -496,9 +498,13 @@ class DeviceChain : public ui::View {
 
  private:
   DeviceHost* fHost;
-  ui::ScrollView* fScroll;
-  View *fRow, *fFront;
-  std::string fReveal;  // waits for the layout
+  View *fScroll, *fRow, *fFront;
+  const ui::View* spot(const std::string& id) const;
+  float into(const std::string& id, float x, bool middle) const;  // the scroll position that shows this device as a whole
+  void keepInRange();  // in every layout: never scrolled past the end of the chain
+  void scrollTo(float x);
+  std::vector<std::string> fKinds;  // id/type of the devices on show
+  std::string fTrack, fNew, fReveal;  // fNew, fReveal wait for the layout
   bool fRevealOn = false, fShowOn = false;
   std::vector<DevicePanel*> fPanels;
   std::vector<Spot> fSpots;

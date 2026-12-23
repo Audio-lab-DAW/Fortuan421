@@ -17,7 +17,7 @@ void ArrangeScreen::layoutMode() {
   fClipsV->setHidden(!grid);
   fLive->setHidden(fMode != Mode::Live);
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
-  fDockBtn->setOn(fDockOn);
+  fDockBtn->setOn(fDockOpen);
   fLatBtn->setOn(latencyActive());
   frameStateChanged();
 }
@@ -37,9 +37,16 @@ void ArrangeScreen::setMode(Mode m) {
 
 void ArrangeScreen::setDock(bool on) {
   if (!fSong) return;
+  openDock(on);
+  if (fSong->viewValue("dock").num() != (on ? 1 : -1)) fSong->setViewValue("dock", fm::Value::num(on ? 1 : -1));
+}
+
+void ArrangeScreen::openDock(bool on) {
   if (on && fMode != Mode::Arrangement) setMode(Mode::Arrangement);
+  fDockOpen = on;
+  fDockBtn->setOn(on);
   fV.x0 = on ? dock()->openBeat() : std::max(0.0, fV.x0);
-  if (!on) fV.y0 = std::max(0.f, fV.y0);
+  if (!on) { fV.y0 = std::max(0.f, fV.y0); fSongView.x0 = std::max(0.0, fSongView.x0); }
   viewChanged();
 }
 
