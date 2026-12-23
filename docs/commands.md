@@ -115,7 +115,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Effects browser (selected track) |  | `view.effectsBrowser` |
 | Instrument browser |  | `view.instrumentBrowser` |
 | Open the selected clip in the piano roll |  | `view.pianoRoll` |
-| Keyboard piano on / off |  | `view.keyboard` |
+| Keyboard piano window (show / hide) |  | `view.keyboard` |
+| Play notes with the computer keyboard (on / off) |  | `keyboard.play` |
 | Chord lane on the timeline (show / hide) |  | `view.chordLane` |
 | Chord track and progressions… |  | `chord.track` |
 | Clip launcher (clip slots and scenes)… |  | `ses.panel` |
@@ -472,4 +473,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
 
-388 commands.
+389 commands.

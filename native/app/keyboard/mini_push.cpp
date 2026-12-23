@@ -52,10 +52,18 @@ std::string MiniPush::shortName(ctl::Hub& hub) {
   return !g ? "" : g->launchpad() ? "Launchpad" : "APC";
 }
 
-void MiniPush::setLook(bool bare, bool pinned) {
+void MiniPush::setLook(bool bare) {
   fBare = bare;
-  fPinned = pinned;
   sync();
+  invalidate();
+}
+
+void MiniPush::setOut(float buttons, float alpha) {
+  const bool was = fOut > 0;
+  fOut = buttons;
+  fSee = alpha;
+  for (Button* b : {fPanel, fStop, fBack}) b->alpha = buttons;
+  if (was != (fOut > 0)) sync();
   invalidate();
 }
 
@@ -75,9 +83,9 @@ void MiniPush::sync() {
   const bool lists = p && ((p->listKind() >= 0 && p->listKind() != 2) || p->setsOpen());  // the pads show a list for now
   const bool ses = p ? p->mode() == ctl::Push1::Mode::Session && !lists : g->mode() == ctl::Grid::Mode::Session;
   if (ses != fSession) { fSession = ses; fDown = {}; fClips.clear(); invalidate(); }
-  fPanel->setHidden(fBare || !p);
-  fStop->setHidden(fBare || !ses);
-  fBack->setHidden(fBare || !ses);
+  fPanel->setHidden(fBare || fOut <= 0 || !p);
+  fStop->setHidden(fBare || fOut <= 0 || !ses);
+  fBack->setHidden(fBare || fOut <= 0 || !ses);
 
   std::string line;
   if (ses) {
@@ -156,7 +164,7 @@ MiniPush::Cell MiniPush::cellAt(SkPoint p) const {
 }
 
 void MiniPush::paint(SkCanvas* c, const Ctx& x) {
-  if (fPinned) c->saveLayerAlphaf(nullptr, 0.72f);
+  if (fSee < 1) c->saveLayerAlphaf(nullptr, fSee);
   c->drawRoundRect(area(), 6, 6, fillP(0xff08090b));
   if (fSession) paintSession(c, x); else paintPads(c, x);
   if (!fBare) {
@@ -171,7 +179,7 @@ void MiniPush::paint(SkCanvas* c, const Ctx& x) {
     if (!b.empty()) textAt(c, x, b, 12 + textW(x, a, 11), y, 11, 0xffffd678, false, true);
     c->restore();
   }
-  if (fPinned) c->restore();
+  if (fSee < 1) c->restore();
 }
 
 void MiniPush::paintPads(SkCanvas* c, const Ctx& x) {

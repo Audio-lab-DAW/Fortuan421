@@ -528,11 +528,12 @@ void testTabs(const std::string& out) {
     r.shot("check-file");
     r.closeAll();
     while (a.tabCount() > 1) a.closeTab(0);
-    a.keyPiano()->setOn(true);
+    a.keyPiano()->setPlay(true);
+    a.keyPiano()->toggleWindow();
     a.closeTab(0);
     r.settle(0.1);
     a.capsLock(true);
-    check(!a.keyPiano()->active(), "The keyboard piano goes with the song, Caps Lock does not bring it");
+    check(!a.keyPiano()->active() && a.keyPiano()->hidden(), "The keyboard piano goes with the song, Caps Lock does not bring it");
     View* empty = r.find(r.win().root(), "No song");
     check(a.noSong() && a.tabCount() == 0 && empty && A->hidden() && a.devicesDock()->hidden() && a.bottomBar()->hidden() && r.findAny("Open a file…"),
           "✕ on the last tab: a grey window with the start screen, no song behind it");
@@ -571,8 +572,9 @@ void testTabs(const std::string& out) {
     r.closeAll();
     check(a.openSong(one) && !a.noSong() && a.tabCount() == 1 && !A->hidden() && A->song()->bpm == 103, "A song opens from there, in the only tab");
     r.settle(0.2);
-    check(!r.find(r.win().root(), "No song") && a.keyPiano()->on, "The grey is gone, the keyboard piano is back");
-    a.keyPiano()->setOn(false);
+    check(!r.find(r.win().root(), "No song") && a.keyPiano()->active() && !a.keyPiano()->hidden(), "The grey is gone, the keyboard piano is back");
+    a.keyPiano()->setPlay(false);
+    a.keyPiano()->toggleWindow();
     a.closeTab(0);
     r.closeAll();
     check(!a.openSong(std::string("/nowhere/x.421")) && a.noSong() && a.tabCount() == 0, "A file that cannot be read: still no song");

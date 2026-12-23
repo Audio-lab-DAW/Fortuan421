@@ -774,11 +774,98 @@ int main(int argc, char** argv) {
     A->selectTrack(pad);
     auto keyUp = [&](Key kk, uint8_t pos = 0) { app.key({false, false, kk, 0, pos}); frame(); };
     auto& eng = A->engine();
-    check(!K->on && K->hidden(), "the keyboard piano starts off");
+    check(!K->active() && K->hidden(), "the keyboard piano starts off");
+    app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0}); frame();
     app.frame().cmds.run("view.keyboard");
-    settle(0.2);
-    check(K->on && !K->hidden() && K->frame().width() > 600, "the transport's button opens it, with no clip open");
+    settle(0.7);
+    check(!K->active() && !K->hidden() && K->frame().width() > 600, "the button's right half opens the window, with no clip open, and nothing else");
+    {
+      const int off0 = eng.notesOn;
+      key(Key::Z); app.key({false, false, Key::Z, 0, 0}); frame();
+      check(eng.notesOn == off0, "playing is off: the keys are shortcuts");
+      const SkRect kr = K->body()->winRect();
+      click(kr.left() + 5, kr.bottom() - 6);
+      check(eng.notesOn == off0 + 1, "the mouse plays them all the same");
+      shot("keys-letters-off");
+      app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0}); settle(1);
+    }
+    // the button's halves, with real clicks
+    {
+      const SkRect win = A->keysButton();
+      const float px = win.left() - win.width() / 2, y = win.centerY();
+      click(px, y); settle(0.1);
+      check(K->active() && !K->hidden(), "the left half: the keys play");
+      click(win.centerX(), y); settle(1);
+      check(K->active() && K->hidden(), "the right half: the window goes, the keys go on playing");
+      shot2("button-play-only");
+      click(px, y); settle(0.1);
+      check(!K->active() && K->hidden(), "the left half again: off, no window comes");
+      shot2("button-off");
+      click(px, y); click(win.centerX(), y);
+      check(K->active() && !K->hidden() && K->genie()->running(), "both on, the window comes out of its half");
+      app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0});
+      settle(0.8);
+      shot2("button-both");
+    }
+    check(K->shown01() == 1, "just opened, its buttons show for a moment");
     shot("keys-piano");
+    // the row with the buttons comes when the pointer is near, and goes when it leaves; the keys stand still
+    {
+      auto to = [&](float x, float y) { app.pointer({PointerEvent::Move, x, y, 0, 1, 0}); frame(); };
+      auto under = [&](float x, float y) { const ui::View* v = app.ui().viewAt({x, y}); while (v && v != K) v = v->parent(); return v == K; };
+      settle(2.5);
+      const SkRect k0 = K->body()->winRect(), w = K->winRect();
+      check(K->shown01() == 0 && K->head()->hidden(), "the pointer elsewhere: only the keys");
+      shot("keys-rest");
+      check(!under(w.centerX(), w.top() + 8), "a press where the row was goes to what is behind");
+      to(k0.centerX(), k0.top() - 40);
+      check(K->shown01() == 0, "not near yet: it stays away");
+      to(k0.centerX(), k0.bottom() - 10);
+      settle(0.07);
+      const float mid = K->shown01();
+      check(mid > 0 && mid < 1 && K->body()->winRect() == k0, "it slides, and the keys do not move");
+      shot("keys-sliding");
+      settle(0.3);
+      check(K->shown01() == 1 && !K->head()->hidden() && K->body()->winRect() == k0, "on the keys: the buttons are out, the keys where they were");
+      check(under(w.centerX(), w.top() + 8), "and take the pointer");
+      check(K->head()->winRect().height() <= 20.5f, "the buttons are 20 points high");
+      for (auto& v : K->head()->children()) if (!v->hidden()) check(v->frame().height() <= 20.5f && v->frame().top() >= -.5f, "head: " + v->describe() + " fits its row");
+      settle(6);  // the message in the corner has gone
+      const uint64_t drawn = app.ui().stats().framesDrawn;
+      settle(1);
+      check(app.ui().stats().framesDrawn - drawn <= 1, "standing there it draws nothing");
+      // a menu keeps it out
+      for (auto& v : K->head()->children()) if (v->tip == "Scale settings") { const SkRect b = v->winRect(); click(b.centerX(), b.centerY()); }
+      settle(0.2);
+      check(app.ui().menuOpen(K), "the scale menu opens");
+      to(5, 5); settle(1.2);
+      check(K->shown01() == 1, "its menu is open: the buttons stay");
+      app.ui().closeLayersAbove(nullptr);
+      settle(1);
+      check(K->shown01() == 0, "the menu closed: they go");
+      // dragging the window
+      to(k0.centerX(), k0.bottom() - 10); settle(0.3);
+      SkRect g = SkRect::MakeEmpty();
+      for (auto& v : K->head()->children()) if (v->tip.rfind("Drag to move", 0) == 0) g = v->winRect();
+      press(g.centerX(), g.centerY());
+      to(g.centerX() + 3, 3); settle(1);
+      check(K->shown01() == 1, "while it is dragged they stay, wherever the pointer is");
+      release(g.centerX() + 3, 3);
+      K->moveTo(w.left(), w.top(), false);
+      to(5, 5); settle(1);
+      check(K->shown01() == 0 && K->body()->winRect() == k0, "and go after it");
+      const uint64_t idle = app.ui().stats().framesDrawn;
+      settle(1);
+      check(app.ui().stats().framesDrawn - idle <= 1, "away it draws nothing");
+      // the app's window left with the pointer on the keys
+      to(k0.centerX(), k0.bottom() - 10); settle(0.3);
+      app.pointer({PointerEvent::Leave, 0, 0, 0, 1, 0}); settle(1);
+      check(K->shown01() == 0, "the pointer left the app: they go");
+      ui::Tween::instant = true;
+      to(k0.centerX(), k0.bottom() - 10);
+      check(K->shown01() == 1, "Fewer animations: they are just there");
+      ui::Tween::instant = false;
+    }
     int n0 = eng.notesOn, f0 = eng.notesOff;
     key(Key::Z);
     check(eng.notesOn == n0 + 1 && K->lit() == std::vector<int>({36}), "Z plays C3 on the selected track");
@@ -803,20 +890,21 @@ int main(int argc, char** argv) {
     release(b.left() + 125, b.bottom() - 6);
     check(eng.notesOn == n0 + 5, "sliding over the keys plays each (" + std::to_string(eng.notesOn - n0) + ")");
     // Caps Lock switches it on too
-    app.frame().cmds.run("view.keyboard"); settle(0.1);
+    app.frame().cmds.run("view.keyboard"); app.frame().cmds.run("keyboard.play"); settle(0.1);
     n0 = eng.notesOn;
     key(Key::Z); keyUp(Key::Z);
     check(K->hidden() && eng.notesOn == n0, "off: the keys play nothing");
     app.capsLock(true); settle(0.1);
-    check(!K->hidden() && !K->on, "Caps Lock shows the keyboard piano");
+    check(!K->hidden() && K->active() && !K->play, "Caps Lock shows the keyboard piano");
     key(Key::Z);
     check(eng.notesOn == n0 + 1, "and the keys play");
     app.capsLock(false); settle(0.1);
     check(K->hidden() && K->lit().empty(), "Caps Lock off: away again, no note stays");
-    app.frame().cmds.run("view.keyboard"); settle(0.2);
+    app.frame().cmds.run("view.keyboard"); app.frame().cmds.run("keyboard.play"); settle(0.2);
     // move, scale, modes
+    { const SkRect b = K->body()->winRect(); app.pointer({PointerEvent::Move, b.centerX(), b.centerY(), 0, 1, 0}); settle(0.4); }
     const SkRect w0 = K->winRect();
-    float gx = 0, gy = w0.top() + 20;
+    float gx = 0, gy = w0.top() + 15;
     for (auto& v : K->children()[0]->children()) if (v->tip.rfind("Drag to move", 0) == 0) gx = v->winRect().centerX();
     drag(gx, gy, gx - 100, gy - 150);
     check(approx(K->winRect().left(), w0.left() - 100, 1) && approx(K->winRect().top(), w0.top() - 150, 1), "the dots move the window");
@@ -846,34 +934,27 @@ int main(int argc, char** argv) {
       check(in, "the buttons fit into the window at every size");
       K->cfg = was; K->mode = 0; K->setUnit(38); K->mode = 1; K->setUnit(720); K->mode = 2; K->setUnit(330); K->mode = 0;
     }
-    // compact and pinned: no frame, a tab at the top right with the handle, Full size, then the pin (Ilja, 7 Dec)
-    auto inHead = [&](const char* start) { for (auto& v : K->head()->children()) if (!v->hidden() && v->tip.rfind(start, 0) == 0) return v->winRect(); return SkRect::MakeEmpty(); };
-    const bool roomy = K->frame().width() > 0;
+    // compact: the keys alone, smaller; the same row of buttons when the pointer is near
+    auto near = [&] { const SkRect b = K->body()->winRect(); app.pointer({PointerEvent::Move, b.centerX(), b.centerY(), 0, 1, 0}); settle(0.4); };
+    auto away = [&] { app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0}); settle(0.9); };
     for (int m = 0; m < 3; ++m) {
       K->mode = m; K->rows = 3; K->compact = true; K->refresh(); settle(0.1);
-      const SkRect w = K->winRect(), h = K->head()->winRect(), g = inHead("Drag to move"), f = inHead("Full size"), p = inHead("Pin");
       const std::string name = m == 0 ? "piano" : m == 1 ? "qwerty" : "pads";
+      away();
       shot("keys-compact-" + name);
-      check(roomy && approx(K->body()->winRect().left(), w.left(), 1) && approx(K->body()->winRect().right(), w.right(), 1) && approx(K->body()->winRect().bottom(), w.bottom(), 1), "compact " + name + ": nothing around the keys");
-      check(approx(h.right(), w.right() - 10, 1) && h.left() > w.left() + 10 && h.bottom() <= K->body()->winRect().top() + 1, "compact " + name + ": the tab sticks out at the top right");
-      check(!g.isEmpty() && g.right() <= f.left() && f.right() <= p.left() && h.contains(p), "compact " + name + ": handle, Full size, pin");
-      check(inHead("Hide").isEmpty(), "compact " + name + ": no other buttons");
-      ui::View* beside = app.ui().viewAt({w.left() + 10, w.top() + 8});
-      while (beside && beside != K) beside = beside->parent();
-      check(!beside, "compact " + name + ": a press beside the tab goes to what is behind");
+      const SkRect k = K->body()->frame(), p = K->panel();
+      check(approx(p.left(), k.left(), 1) && approx(p.right(), k.right(), 1) && approx(p.top(), k.top(), 1) && approx(p.bottom(), k.bottom(), 1), "compact " + name + ": nothing around the keys");
+      near();
+      shot("keys-compact-" + name + "-near");
+      bool in = K->shown01() == 1;
+      int n = 0;
+      for (auto& v : K->head()->children()) if (!v->hidden()) { ++n; in &= v->winRect().right() <= K->winRect().right() - 4 && v->winRect().bottom() <= K->body()->winRect().top(); }
+      check(in && n >= 8, "compact " + name + ": near it all its buttons are there, above the keys");
     }
     K->mode = 0;
     { const float three = K->body()->winRect().height(); K->rows = 1; K->refresh(); settle(0.1); check(three > K->body()->winRect().height() * 2, "compact keeps the rows"); }
-    K->compact = false; K->pin = true; K->refresh(); settle(0.1); shot("keys-pinned");
-    {
-      const SkRect w = K->winRect(), g = inHead("Drag to move"), p = inHead("Pin");
-      check(!g.isEmpty() && g.left() > w.centerX() && p.left() >= g.right() && p.right() > w.right() - 30, "pinned: the handle and the pin sit at the top right");
-      check(inHead("Full size").isEmpty() && inHead("Compact").isEmpty(), "pinned: only those two");
-      drag(g.centerX(), g.centerY(), g.centerX() + 20, g.centerY() + 10);
-      check(approx(K->winRect().left(), w.left() + 20, 1), "pinned: the handle moves it");
-      click(inHead("Pin").centerX(), inHead("Pin").centerY());
-      check(!K->pin, "the pin sets it loose again");
-    }
+    K->compact = false; K->refresh(); near();
+    check(K->settings().find("\"pin\"") == std::string::npos, "there is no pin any more");
     settle(0.1);
     // hidden: it is sucked into its button, and comes out of it again
     {
@@ -893,19 +974,19 @@ int main(int argc, char** argv) {
       for (int i = 0; i < 5; ++i) { settle(0.09); shot("keys-genie-" + std::to_string(i)); }
       settle(0.6);
       check(!K->genie()->running(), "it ends");
-      K->toggle();
+      K->toggleWindow();
       check(!K->hidden() && K->genie()->running() && K->alpha == 0, "showing: it comes out of the button");
       settle(0.2); shot("keys-genie-out");
       settle(0.6);
       check(!K->genie()->running() && K->alpha == 1, "and stands there");
-      K->hide(); settle(0.1); K->toggle(); settle(0.1); K->hide(); settle(1);
+      K->hide(); settle(0.1); K->toggleWindow(); settle(0.1); K->hide(); settle(1);
       check(K->hidden() && !K->genie()->running() && K->alpha == 1, "quick changes of mind leave nothing behind");
-      K->toggle(); settle(0.8);
+      K->toggleWindow(); settle(0.8);
       ui::Tween::instant = true;
       K->hide();
       check(K->hidden() && !K->genie()->running(), "Fewer animations: it is just gone");
       ui::Tween::instant = false;
-      K->toggle(); settle(0.8);
+      K->toggleWindow(); settle(0.8);
     }
     // kept, hidden, off
     K->octave = 5;
@@ -919,13 +1000,16 @@ int main(int argc, char** argv) {
     key(Key::Z); keyUp(Key::Z);
     check(K->hidden() && eng.notesOn == n0 + 1, "hidden: the keys keep playing");
     app.frame().cmds.run("view.keyboard");
-    check(K->on && !K->hidden(), "the button shows it again");
-    K->setPower(false);
+    check(K->active() && !K->hidden(), "the button shows it again");
+    K->setPlay(false);
     key(Key::Z); keyUp(Key::Z);
     check(eng.notesOn == n0 + 1 && !K->hidden(), "switched off: keys are shortcuts again, the window stays");
     app.frame().cmds.run("view.keyboard");
-    check(!K->on && K->hidden(), "the button turns it off");
-    K->power = true;
+    check(!K->active() && K->hidden(), "the button hides it");
+    K->apply("{\"on\":true,\"power\":true,\"shown\":false,\"pin\":true}");
+    check(K->active() && K->hidden(), "settings from before the two halves: on and hidden = it plays, no window");
+    K->apply("{\"on\":false,\"power\":true,\"shown\":true}");
+    check(!K->active() && K->hidden(), "and off = neither");
     settle(0.2);
   }
   {
