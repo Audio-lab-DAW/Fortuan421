@@ -109,7 +109,7 @@ std::vector<SettingTab> build() {
     T("picker.soft", "Far presets out of focus", true, "What is far from the picked preset gets soft as well as faint. Off: it only fades", "preset picker wheel blur"),
     T("picker.ticks", "Marks beside the list", true, "A small mark for every preset, a longer one every fourth, and marks under the tabs", "preset picker wheel ladder ruler"),
     T("picker.bounce", "Steps click into place", true, "Every step lands with a small bounce. Off: it is there at once", "preset picker wheel animation spring"),
-    S("picker.dim", "Darken the app behind it", 46, 0, 80, 2, " %", "How dark the rest of the window goes while the picker is open", "preset picker wheel background dim"),
+    S("picker.dim", "Darkness behind it", 46, 0, 80, 2, " %", "How dark the rest of the window goes while the picker is open", "preset picker wheel background dim"),
     H("Night"),
     T("comfort.night", "Night", false, "The whole picture darker and warmer. The colours stay in step, so everything stays readable", "dark evening blue light warm brightness eyes"),
     S("comfort.brightness", "Brightness", 80, 50, 100, 5, " %", "While Night is on", "night dim"),
