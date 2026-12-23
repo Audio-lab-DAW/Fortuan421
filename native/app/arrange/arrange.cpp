@@ -679,8 +679,8 @@ void ArrangeScreen::viewChanged() {
   // start is near the right edge; what places the view by itself stops at bar 1, as before.
   double lo = 0;
   if (fSong && !fSong->liveOn) {
-    const double far = -0.9 * timelineWidth() / fV.ppb;
-    lo = std::max(far, fRoam ? far : std::min(0.0, fRoamX0));
+    const double farLeft = -0.9 * timelineWidth() / fV.ppb;
+    lo = std::max(farLeft, fRoam ? farLeft : std::min(0.0, fRoamX0));
     if (fDockOpen) lo = std::min(lo, dock()->minBeat());
   }
   fRoam = false;
