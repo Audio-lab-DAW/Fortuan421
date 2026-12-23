@@ -1177,7 +1177,7 @@ std::string Song::clipScene(int ti, int ci, double sr, const std::string& audioD
   if (clips.empty()) return "";
   for (size_t i = 0; i < t.get("fx").size(); ++i) {
     const std::string k = text(t.get("fx").at(i).get("type"));
-    if (k == "arp" || k == "mutil" || k == "bnotes" || k == "chord") fx.push_back(t.get("fx").at(i));
+    if (fm::scene::noteFxType(k)) fx.push_back(t.get("fx").at(i));
   }
   t = fm::objWith(t, fm::key("clips"), fm::makeArr(std::move(clips)));
   t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(fx)));
@@ -1218,7 +1218,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
       std::vector<Value> kept;
       Value F = t.get("fx");
       for (size_t k = 0; k < F.size(); ++k)
-        if ((P.fx && (int)k < P.upTo) || in({"chord", "arp", "mutil", "bnotes", "sing"}, text(F.at(k).get("type")))) kept.push_back(F.at(k));
+        if ((P.fx && (int)k < P.upTo) || text(F.at(k).get("type")) == "sing" || fm::scene::noteFxType(text(F.at(k).get("type")))) kept.push_back(F.at(k));
       t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(kept)));
     }
     if (!member && !(P.fx && P.level)) {

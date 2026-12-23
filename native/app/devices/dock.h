@@ -270,6 +270,9 @@ class DevicesDock : public ui::View {
   void browserHeight(float h);
   float browserRoom(bool withDevices) const;
   std::function<void(const DeviceDef&)> fChosen;
+  // a "+" in the chain was pressed: where the next device from the browser goes (until the browser closes)
+  struct Insert { bool on = false, note = false; std::string before; bool used = false; } fInsert;
+  void insertAt(bool note, const std::string& before);
   std::function<void()> fAskDone;
   void fxOnOff();
   void editFx(const std::function<void(std::vector<fm::Value>&)>& f);  // the effects list changed: one step, a new scene
@@ -309,7 +312,8 @@ class DevicesDock : public ui::View {
   struct Drawer { std::string name; ui::View* page; ui::Button* btn; };
   std::vector<Drawer> fDrawers;
   std::string fDrawerOn;
-  View *fArrow = nullptr, *fClipBtns = nullptr, *fClipRow = nullptr;
+  ChainPlus* fArrow = nullptr;
+  View *fClipBtns = nullptr, *fClipRow = nullptr;
   ui::Button *fClipB = nullptr, *fTrackB = nullptr;
   ui::Label* fClipName = nullptr;
   bool fHasClip = false, fClipOn = false;

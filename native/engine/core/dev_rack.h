@@ -20,6 +20,7 @@
 #include <vector>
 #include "graph.h"
 #include "delay_ring.h"
+#include "dev_midifx.h"
 #include "../../dsp/al_mix.h"
 
 namespace al {
@@ -27,7 +28,7 @@ namespace rack {
 
 inline bool deviceOk(const std::string& t) {
     if (t.empty() || t == "ftrack" || t == "vst3" || t == "duck") return false;
-    if (t == "chord" || t == "bnotes" || t == "arp" || t == "mutil" || t == "sing") return false;
+    if (t == "chord" || t == "sing" || midi::isNoteDevice(t)) return false;
     return deviceRegistry().count(t) != 0;
 }
 inline float dbGain(double v) { return !std::isfinite(v) || v <= -60 ? 0.f : (float)std::pow(10.0, v / 20.0); }
