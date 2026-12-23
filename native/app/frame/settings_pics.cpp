@@ -230,7 +230,10 @@ void playheadLook(const P& p, SkColor col, float w, int style = 1) {
   p.rows(-18, -4.5f, 36, 3, 4, 1.5f, false);
   if (style == 2) p.line(2, -12, 2, 12, withAlpha(col, 0.3f), w + 5);
   p.line(2, style == 0 ? -7 : -12, 2, 12, col, w);
-  if (style == 0) p.poly({{-2.5f, -12}, {6.5f, -12}, {6.5f, -8.5f}, {2, -5}, {-2.5f, -8.5f}}, col, 1, true);
+  if (style == 0) {  // the ruler's marker: see-through with a rim, as the app draws it
+    p.poly({{-2.5f, -12}, {6.5f, -12}, {6.5f, -8.5f}, {2, -5}, {-2.5f, -8.5f}}, withAlpha(col, 0.26f), 1, true);
+    p.poly({{-2.5f, -12}, {6.5f, -12}, {6.5f, -8.5f}, {2, -5}, {-2.5f, -8.5f}}, col, 1, false, true);
+  }
 }
 void click(const P& p, int with) {  // the metronome, with what it plays along to
   p.metro(-7, 0, p.face, p.hi);
