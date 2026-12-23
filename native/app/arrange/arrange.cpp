@@ -463,7 +463,7 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
   wzHo = 0;
   if (n > 1) {
     const float k = n == 2 ? 2 / 3.f : 1 / 3.f;
-    wzH = std::round(std::clamp((lane - 86) / (1 + (n - 1) * k), 96.f, 440.f));
+    wzH = std::round(std::clamp((lane - kBand - 86) / (1 + (n - 1) * k), 96.f, 440.f));
     wzHo = std::round(std::max(40.f, wzH * k));
   }
   updateRows();

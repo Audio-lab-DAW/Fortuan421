@@ -399,6 +399,8 @@ void drags(const std::string& out) {
   check(ids(0) == "reverb side drive chorus" && ids(1) == "delay chorus", "with Alt a copy goes to the other track's header: " + ids(1));
   drag("f3", header(1), 0, nullptr);
   check(ids(0) == "reverb side chorus" && ids(1) == "delay chorus drive", "without it the device moves there: " + ids(1));
+  a.app->arrangement()->scrollBy(0, 1e5f);  // the Master row in view
+  a.settle(.2);
   drag("f1", header(-1), kAlt, nullptr);
   check(ids(-1) == "spec side", "onto the Master row: " + ids(-1));
   a.app->arrangement()->undoRedo(false);

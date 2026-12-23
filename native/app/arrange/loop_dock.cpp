@@ -410,7 +410,7 @@ void LoopDock::paintLoops(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(m, 4, 4), fillP(withAlpha(kWhite, 0.1f)));
     textAt(c, x, s, m.centerX() - textW(x, s, 10) / 2, m.centerY() + 3.5f, 10, withAlpha(kWhite, 0.8f));
   }
-  paintStrips(c, x);
+  if (open()) paintStrips(c, x);
   // hand-back notches: one per track that has loops or plays a launched clip
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     const song::Track& t = S->tracks[i];
@@ -449,7 +449,7 @@ void LoopDock::paintShelf(SkCanvas* c, const Ctx& x) {
 
 void LoopDock::paint(SkCanvas* c, const Ctx& x) {
   if (!fS->song() || xOf(0) < -8) return;
-  if (page) paintPageClips(c, x);
+  if (open() && page) paintPageClips(c, x);
   paintLoops(c, x);  // the notches too
   if (open()) paintShelf(c, x);
 }

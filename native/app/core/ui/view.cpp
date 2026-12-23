@@ -384,6 +384,7 @@ void Window::wakeAt(View* v, double t) {
 void Window::forget(View* v) {
   if (fHover == v) fHover = nullptr;
   if (fCapture == v) fCapture = nullptr;
+  if (fScrollTo == v) fScrollTo = nullptr;
   if (fFocus == v) fFocus = nullptr;
   if (fTipFor == v) { fTipFor = nullptr; fTipDue = -1; }
   if (fTip == v) fTip = nullptr;
@@ -1120,9 +1121,21 @@ void Window::scroll(const ScrollEvent& in) {
   ScrollEvent e = in;
   e.x /= fTheme.zoom;
   e.y /= fTheme.zoom;
-  SkPoint p{e.x, e.y};
-  for (View* v = hitTest(p); v; v = v->fParent)
+  const SkPoint p{e.x, e.y};
+  View* hit = hitTest(p);
+  // while the pointer rests, one long scroll stays with the view it began in: between the floating devices, and under a
+  // dial that comes by, it does not jump to what is there
+  auto rootOf = [](View* v) { while (v && v->fParent) v = v->fParent; return v; };
+  if (fScrollTo && fNow - fScrollAt < 0.25 && fScrollMods == e.mods && SkPoint::Distance(p, fScrollPt) < 3 && hit && shown(fScrollTo) &&
+      rootOf(hit) == rootOf(fScrollTo) && fScrollTo->winArea().contains(p.x(), p.y()))
+    hit = fScrollTo;
+  fScrollTo = nullptr;
+  for (View* v = hit; v; v = v->fParent)
     if (v->scroll(e, v->toLocal(p))) {
+      fScrollTo = v;
+      fScrollPt = p;
+      fScrollAt = fNow;
+      fScrollMods = e.mods;
       setHover(hitTest(p));  // content moved under the pointer
       updateCursor();
       updateHint();

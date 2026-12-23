@@ -295,6 +295,10 @@ class Window {
   View* hovered() const { return fHover; }
   uint32_t mods() const { return fMods; }  // the keys held at the last pointer event (kShift...)
   View* captured() const { return fCapture; }
+  View* fScrollTo = nullptr;  // the view the last wheel turn went to, with where, when and the keys held
+  SkPoint fScrollPt{};
+  double fScrollAt = 0;
+  uint32_t fScrollMods = 0;
   void addShortcut(Shortcut s) { fShortcuts.push_back(std::move(s)); }
   // the shortcuts of one owner become `list`, at the place of the first old one (the end if there was none)
   void replaceShortcuts(const std::string& owner, std::vector<Shortcut> list);

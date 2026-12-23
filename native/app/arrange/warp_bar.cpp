@@ -12,7 +12,7 @@
 namespace fn::ui {
 
 namespace {
-constexpr float kBarH = 30, kGap = 5, kSlide = 52, kAmountW = 46, kSensW = 60, kHitsW = 158, kHitsTight = 92;
+constexpr float kBarH = 30, kGap = 5, kSlide = 46, kAmountW = 46, kSensW = 60, kHitsW = 158, kHitsTight = 84;
 constexpr std::pair<double, const char*> kGrids[] = {{0, "Off"}, {1, "1/4"}, {0.5, "1/8"}, {0.25, "1/16"}, {0.125, "1/32"},
                                                      {2 / 3.0, "1/4 triplets"}, {1 / 3.0, "1/8 triplets"}, {1 / 6.0, "1/16 triplets"}};
 }
