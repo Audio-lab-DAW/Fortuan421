@@ -503,7 +503,7 @@ void PillButton::paint(SkCanvas* c, const Ctx& x) {
   const float rest = fOpen ? 90.f : 0.f, other = fOpen ? 0.f : 90.f, e = fTurn * fTurn * (3 - 2 * fTurn);
   c->save();
   c->translate(b.right() - kPad - 4.5f, b.centerY());
-  c->rotate(rest + (other - rest) * e * .5f);  // half way: it still says what is, and shows which way it goes
+  c->rotate(rest + (other - rest) * e);  // over it: what a click makes of it
   SkPathBuilder p;
   p.moveTo(-1.6f, -3.2f).lineTo(1.8f, 0).lineTo(-1.6f, 3.2f);
   SkPaint st = line(ink, 1.5f);

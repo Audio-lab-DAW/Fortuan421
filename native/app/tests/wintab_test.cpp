@@ -215,7 +215,6 @@ int main(int argc, char** argv) {
     ui::WinTab* t = M && !M->hidden() ? ui::winTabOf(M) : nullptr;
     check(t != nullptr, "the Mixer has the window tab");
     if (t) {
-      if (design) t->addTool({"Volume", ui::tabIconSpeaker, [] {}, "Volume"});
       r.settle(0.3);
       r.ptr(PointerEvent::Move, {1, 1});
       r.shot("win-MIXER", M->winRect());
