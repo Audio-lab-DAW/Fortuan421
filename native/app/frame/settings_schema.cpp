@@ -89,7 +89,7 @@ std::vector<SettingTab> build() {
     T("look.lfoOrbit", "LFO orbit", true, "In the picture of an LFO: a small orbit, its real rate in Hz and, when it follows the song, its phase", "modulator phase degrees hz science"),
     T("look.loudSettle", "Plus-minus on the integrated loudness", true, "How far the number could still move. It turns green when it has settled within 0.1 LU", "loudness lufs settled accuracy"),
     T("look.sunrise", "Sunrise on long jobs", true, "While a song is exported, a sun rises over the horizon, with a tick every 10 percent", "progress render arc"),
-    T("look.gridCross", "Grid coordinates on a key", true, "Hold the ` key: every crossing shows its bar and track number. The ruler also shows how long a bar is, in seconds", "cross ruler scale bar"),
+    T("look.gridCross", "Grid coordinates on a key", true, "Hold the ` key: every crossing shows its bar and track number. The corner of the arrangement also shows how long a bar is, in seconds", "cross ruler scale bar"),
     T("look.waveHover", "Quiet waves grow under the mouse", true, "A quiet recording is drawn taller while the pointer is on its clip. The sound stays as it is", "waveform zoom hover taller"),
     T("look.sketches", "Sketch drawings", true, "The faint drawing in the empty place after the last device", "science drawings spiral"),
     C("look.mixerButton", "Mixer button", "line", {"line|Name over the left and right level", "faders|Faders that follow the tracks", "bars|Level bars", "volume|Name and master volume"}, "How the Mixer button in the transport bar looks", "transport bar meter"),
@@ -216,7 +216,6 @@ std::vector<SettingTab> build() {
     C("arrange.phStyle", "Playhead look", "logic", {"logic|Logic (marker in the ruler)", "hair|Hairline", "glow|Glow"}),
     C("arrange.phColor", "Playhead colour", "white", {"white|White", "green|Green", "blue|Blue", "yellow|Yellow", "red|Red"}),
     C("arrange.phWidth", "Playhead thickness", "1", {"1|Hairline", "2|2 points", "3|3 points", "4|4 points"}),
-    T("arrange.phTime", "Time above the playhead", true, "Minutes and seconds in the top bar, right above the playhead. A click opens the Time Machine", "flag position"),
     C("arrange.clock", "Time clock shows", "hms", {"hms|Hours, minutes, seconds.milliseconds", "ms|Minutes and seconds.milliseconds", "tc|Timecode, 30 frames a second"}, "Right-click the clock changes it too", "timecode smpte"),
   }});
   t.push_back({"project", "Project", {

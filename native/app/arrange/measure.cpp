@@ -65,9 +65,10 @@ void paintCaliper(SkCanvas* c, const Ctx& x, const song::Song& S, double a, doub
   textAt(c, x, text, tx, ty, 9, ink);
 }
 
-// how long a bar (or a beat, or 4 bars ...) is on the screen and in seconds, at the right end of the ruler
-void paintRulerScale(SkCanvas* c, const Ctx& x, const song::Song& S, double x0, double ppb, float width, float top, float bottom) {
-  if (!measureLook.grid || ppb <= 0 || width < 240) return;
+// how long a bar (or a beat, or 4 bars ...) is on the screen and in seconds: small and grey in the arrangement's lower right
+// corner, like the scale of a map (Ilja, 23 Dec 2026: barely visible, in the background)
+void paintGridScale(SkCanvas* c, const Ctx& x, const song::Song& S, double x0, double ppb, const SkRect& room) {
+  if (!measureLook.grid || ppb <= 0 || room.width() < 240 || room.height() < 60) return;
   const int i0 = S.sigs.pos(std::max(0.0, x0) + 1e-6).bar;
   const double s0 = S.sigs.barStart(i0);
   double len = 1;
@@ -81,11 +82,10 @@ void paintRulerScale(SkCanvas* c, const Ctx& x, const song::Song& S, double x0, 
   if (sec >= 10) std::snprintf(t, sizeof t, "%s = %.1f s", name.c_str(), sec);
   else if (sec >= 1) std::snprintf(t, sizeof t, "%s = %.2f s", name.c_str(), sec);
   else std::snprintf(t, sizeof t, "%s = %.0f ms", name.c_str(), sec * 1000);
-  const float w = float(len * ppb), tw = textW(x, t, 9, true), x1 = width - 10, xs = x1 - w, tx = xs - 6 - tw, y = std::floor((top + bottom) / 2) + 0.5f;
-  if (tx < 120) return;
-  c->drawRect(SkRect::MakeLTRB(tx - 5, top + 1, width, bottom - 1), fillP(shaded(0xff17191c)));
-  const SkColor col = withAlpha(x.th.unit, 0.85f);
-  textAt(c, x, t, tx, y + 3, 9, col, true);
+  const float w = float(len * ppb), tw = textW(x, t, 9), x1 = room.right() - 14, xs = x1 - w, tx = xs - 6 - tw, y = std::floor(room.bottom() - 13) + 0.5f;
+  if (tx < room.left() + 20) return;
+  const SkColor col = withAlpha(x.th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.24f);
+  textAt(c, x, t, tx, y + 3, 9, col);
   const SkPaint line = lineP(col);
   c->drawLine(xs, y, x1, y, line);
   for (float e : {xs, x1}) c->drawLine(std::floor(e) + 0.5f, y - 3, std::floor(e) + 0.5f, y + 3, line);
