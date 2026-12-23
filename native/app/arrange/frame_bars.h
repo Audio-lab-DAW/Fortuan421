@@ -104,6 +104,9 @@ class LocatorLcd : public View {
   double beat() const;
   const song::Section* part() const;  // the part of the song (section) it lies in, null = none
   std::function<void(SkPoint)> onMenu;  // right-click
+  // where the part's colour shows: a dot before its name, a short line at the outer end, or the flag alone
+  enum Look { Dot, Line, Flag };
+  static int look;
 
  private:
   ArrangeScreen* fS;
