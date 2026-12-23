@@ -16,6 +16,10 @@ void ArrangeScreen::layoutMode() {
   fLineV->setHidden(grid);
   fRightV->setHidden(grid);
   fClipsV->setHidden(!grid);
+  if (View* to = grid ? fClipsV->modes() : fHeadTools; fModes->parent() != to) {  // the view switch goes along
+    to->addChild(fModes->parent()->takeChild(fModes));
+    if (!grid) orderControls();
+  }
   fLive->setHidden(fMode != Mode::Live);
   for (int i = 0; i < 3; ++i) fModeBtn[i]->setOn((int)fMode == i);
   fDockBtn->setOn(fDockOpen);

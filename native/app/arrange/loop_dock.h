@@ -100,6 +100,7 @@ class LoopDock {
   double bar() const;                                      // the length of a bar at the song start
   bool open() const;                                       // its button is on; else the space before the song is empty
   float cardHeight() const;
+  float shelfEnd() const;                                  // the clip dock lies above this: the top of the song's space
   float firstTop() const;                                  // the first track's top edge
   void grid(SkCanvas* c, const std::string& style, float xa, float xb, float ya, float yb, double origin);
   std::vector<std::pair<float, float>> rows(float ya, float yb) const;  // visible track rows (top, height)

@@ -526,6 +526,7 @@ class FloatWindow : public ui::View {
 class DeviceChain : public ui::View {
  public:
   explicit DeviceChain(DeviceHost* host);
+  bool hitSelf(SkPoint) const override { return false; }
   // track: another one opens at the start of its chain; on the same one a device that is new comes into view
   void setDevices(const std::vector<DeviceState>& list, const std::string& track = "");
   std::vector<DevicePanel*> panels() const { return fPanels; }

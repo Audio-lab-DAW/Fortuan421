@@ -48,7 +48,7 @@ ArrHeaders::Plan ArrHeaders::plan(float top, float dx) const {
   auto up = [&](int i) { return T[i].grp.empty() ? -1 : S->trackIndex(T[i].grp); };
   const bool ret = T[fS->heldRow].kind == "return";  // a return stays outside the groups
   Plan best{(int)T.size(), ""};
-  float y = 0, bestD = 1e9f;
+  float y = fS->fRowY[0], bestD = 1e9f;
   for (size_t j = 0; j <= rest.size(); ++j) {
     const int b = j < rest.size() ? rest[j] : -1;
     if (b >= 0 && T[b].hidden) continue;

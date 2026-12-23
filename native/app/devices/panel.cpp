@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/pic_controls.h"
 #include "devices/panel.h"
+#include "arrange/float_glass.h"
 
 #include "devices/train_box.h"
 #include "devices/plug_face.h"
@@ -600,6 +601,7 @@ void TwinButton::paint(SkCanvas* c, const Ctx& x) {
 
 // ------------------------------------------------------------------------------------------------- DevicePanel
 DevicePanel::DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD(d), fS(std::move(s)), fHost(host) {
+  card = 10;
   if (fS.preset.rfind(kOwnPreset, 0) == 0) fOwnLast = fS.preset.substr(kOwnPreset.size());
   build();
 }
@@ -1990,17 +1992,18 @@ class ChainRow : public View {  // scrolls sideways with the wheel / trackpad
     float over = std::max(0.f, row->frame().width() - bounds().width());
     float d = std::fabs(e.dx) > std::fabs(e.dy) ? e.dx : e.dy;
     scrollOff.fX = std::clamp(scrollOff.x() + d, -over, 0.f);
+    FloatHolder::moved(this);
     invalidate();
     return true;
   }
-  bool hitSelf(SkPoint) const override { return true; }
+  bool hitSelf(SkPoint) const override { return false; }  // between the devices: the arrangement
   void laidOut() override { if (onPlaced) onPlaced(); }
   std::function<void()> onPlaced;
 };
 
 class PluginCard : public View {
  public:
-  PluginCard(DeviceHost* h, std::string id) : fHost(h), fId(std::move(id)) {}
+  PluginCard(DeviceHost* h, std::string id) : fHost(h), fId(std::move(id)) { card = 10; }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind != PointerEvent::Down || e.button != 1 || !fHost || !fHost->deviceMenu) return false;
     fHost->deviceMenu(fId, {e.x, e.y});
@@ -2027,6 +2030,7 @@ void ChainArrow::paint(SkCanvas* c, const Ctx& x) {
 // task WLP: the empty slot at the end of the chain: a dark frame with the golden-spiral sketch and "+ Add effect"
 AddSlot::AddSlot(std::function<void()> click) {
   width(130).height(kPanelH).alignItems(1).justify(1);
+  card = 10;
   fBtn = add<Button>("\xEF\xBC\x8B Add effect", std::move(click));
   fBtn->height(30);
   fBtn->tip = "Add an effect after the last device";
@@ -2071,6 +2075,7 @@ void AddSlot::paint(SkCanvas* c, const Ctx& x) {
 
 PinnedCard::PinnedCard(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD(d), fId(s.id), fHost(host) {
   row().alignItems(3).width(150).height(kPanelH);
+  card = 10;
   tip = "Bring its window to the front";
   auto* rail = add<DeviceRail>(d.name, d.color, nullptr);
   rail->width(28).alignItems(1).padding(5, 0).gap(4);
@@ -2166,12 +2171,12 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   s->grow(1);
   s->onPlaced = [this] { keepInRange(); };
   fScroll = s;
-  View* all = s->add<View>();
+  View* all = s->add<Box>();
   all->row().alignItems(0).gap(4).padding(0, 0);
   YGNodeStyleSetPositionType(all->node(), YGPositionTypeAbsolute);
-  fFront = all->add<View>();
+  fFront = all->add<Box>();
   fFront->setHidden(true);
-  fRow = all->add<View>();
+  fRow = all->add<Box>();
   fRow->row().alignItems(0).gap(4);
 }
 
@@ -2213,6 +2218,7 @@ void DeviceChain::scrollTo(float x) {
   x = std::clamp(x, -std::max(0.f, fRow->parent()->frame().width() - fScroll->bounds().width()), 0.f);
   if (x == fScroll->scrollOff.x()) return;
   fScroll->scrollOff.fX = x;
+  FloatHolder::moved(fScroll);
   fScroll->invalidate();
 }
 

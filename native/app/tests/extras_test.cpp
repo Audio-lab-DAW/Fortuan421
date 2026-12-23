@@ -48,8 +48,10 @@ void check(bool ok, const std::string& what) {
   std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
   if (!ok) ++gFails;
 }
-SkRect panelOf(const dev::DevicesDock* d) {  // the round devices panel, window points
-  const SkRect r = d->panelRect(), at = d->winRect();
+SkRect panelOf(const dev::DevicesDock* d) {  // from the first floating device to the last, window points
+  SkRect r = SkRect::MakeEmpty();
+  d->eachCard([&](const SkRect& k, float, bool) { r.join(k); });
+  const SkRect at = d->winRect();
   const float s = d->winScale();
   return SkRect::MakeXYWH(at.left() + r.left() * s, at.top() + r.top() * s, r.width() * s, r.height() * s);
 }
@@ -372,9 +374,9 @@ void testFloating(const std::string& out) {
   auto in = [&](SkPoint p, const ui::View* v) { for (const ui::View* k = W.viewAt(p); k; k = k->parent()) if (k == v) return true; return false; };
   check(std::fabs(A->timeline()->winArea().bottom() - map.top()) < 1, "the tracks go on behind the devices and the transport bar, down to the Map");
   check(A->timeline()->winRect().bottom() <= panel.top(), "scrolling counts only what is in the clear");
-  check(in({900, panel.top() - 12}, A->timeline()), "left of the Devices button there is the arrangement, no bar");
-  check(in({900, (panel.bottom() + bar.top()) / 2}, A->timeline()) && in({3, panel.centerY()}, A->headers()), "and beside the panels");
-  check(in({900, panel.centerY()}, D) && in({900, bar.centerY()}, A->transportRow()), "the panels take their own clicks");
+  check(in({900, panel.top() - 12}, A->timeline()), "right of the Devices button there is the arrangement, no bar");
+  check(in({900, (panel.bottom() + bar.top()) / 2}, A->timeline()) && in({panel.right() + 40, panel.centerY()}, A->timeline()), "and beside the panels");
+  check(in(D->chain()->panels()[0]->winRect().center(), D) && in({900, bar.centerY()}, A->transportRow()), "the panels take their own clicks");
   a.click({900, panel.top() - 12});
   check(A->selTrack >= 0 && A->selTrack != 1, "a click beside the button lands on the track there");
   A->selectTrack(1);
@@ -385,19 +387,20 @@ void testFloating(const std::string& out) {
   }
   auto px = [&](float x, float y) { SkPixmap pm; a.surf->peekPixels(&pm); return pm.getColor((int)x, (int)y); };
   auto off = [](SkColor p, SkColor q) { return std::abs((int)SkColorGetR(p) - (int)SkColorGetR(q)) + std::abs((int)SkColorGetG(p) - (int)SkColorGetG(q)) + std::abs((int)SkColorGetB(p) - (int)SkColorGetB(q)); };
-  const float fx = panel.right() - 40, fy = panel.centerY();  // right of the last card
+  const float fx = panel.right() + 40, fy = panel.centerY() + 30;  // right of the last card
   const SkColor before = px(fx, fy);
   a.png("float.png");
   A->scrollBy(0, 74);  // a red row stands where a green one was
   a.settle(1);
-  check(off(before, px(fx, fy)) > 12, "the arrangement shows through the glass and follows a scroll");
+  check(off(before, px(fx, fy)) > 12, "the arrangement shows beside the devices and follows a scroll");
   const int pics = A->foot()->pictures;
   a.settle(1);
   const long idle = a.frames;
   a.settle(1);
   check(a.frames == idle && A->foot()->pictures == pics, "standing still it draws nothing");
   // a change under the panel paints nothing at once, the glass follows
-  const SkRect spot = SkRect::MakeXYWH(700, A->timeline()->bounds().height() + 80, 60, 40);
+  const SkRect dev0 = D->chain()->panels()[0]->winRect(), tl0 = A->timeline()->winRect();
+  const SkRect spot = SkRect::MakeXYWH(dev0.centerX() - tl0.left(), dev0.centerY() - tl0.top(), 60, 40);
   A->timeline()->invalidate(spot);
   a.frame();
   a.frame();
@@ -418,7 +421,7 @@ void testFloating(const std::string& out) {
   a.surf->readPixels(whole, 0, 0);
   int bad = 0;
   SkIRect where = SkIRect::MakeEmpty();
-  for (int y = 0; y < part.height(); ++y) for (int x = 0; x < part.width(); ++x) if (off(part.getColor(x, y), whole.getColor(x, y)) > 6) { ++bad; where.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
+  for (int y = 0; y < part.height(); ++y) for (int x = 0; x < part.width(); ++x) if (off(part.getColor(x, y), whole.getColor(x, y)) > 6) { if (std::getenv("DIFF")) std::printf("d %d %d %08x %08x\n", x, y, part.getColor(x, y), whole.getColor(x, y)); ++bad; where.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
   check(bad < 40, "drawn in parts it looks as drawn at once, " + std::to_string(bad) + " pixels differ, from " + std::to_string(where.left()) + ", " + std::to_string(where.top()) + " (" + std::to_string(where.width()) + " x " + std::to_string(where.height()) + ")");
   // the track headers' levels stay behind the panels: they are drawn in one pass of their own, which must not come last
   auto shot = [&](float level) {

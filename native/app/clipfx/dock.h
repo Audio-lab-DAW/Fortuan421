@@ -98,6 +98,7 @@ class ClipDock : public ui::View {
   bool pitchWindowOpen() const { return fPitchWin && ui::View::alive(fPitchWin); }
   void pictures();                                        // paint every picture again
   bool tick(double now) override;
+  bool hitSelf(SkPoint) const override { return false; }  // between the devices: the arrangement
   void wake(double now) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   std::string describe() const override { return "clip devices"; }

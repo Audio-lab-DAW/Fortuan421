@@ -182,9 +182,11 @@ class DevicesDock : public ui::View {
   bool shows() const { return !hidden() && !fFolded; }  // the devices are on screen
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  SkRect panelRect() const;  // everything under the row with the Devices button
+  // the devices float over the arrangement, each by itself (Ilja, 23 Dec 2026): the strip, every device, Add effect, and an
+  // open browser or drawer. f gets each one that shows, in own points
+  void eachCard(const std::function<void(const SkRect& r, float radius, bool paintsItself)>& f) const;
   void floatPanels(std::vector<ui::FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const;
-  bool hitSelf(SkPoint p) const override { return panelRect().contains(p.x(), p.y()); }  // beside the button: the arrangement
+  bool hitSelf(SkPoint p) const override;  // between the devices: the arrangement
   // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
   std::vector<ui::MenuItem> effectMenu(const std::string& id);
   std::vector<ui::MenuItem> areaMenu();

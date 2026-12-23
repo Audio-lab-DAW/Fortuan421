@@ -341,7 +341,10 @@ void Window::invalidateWin(const SkRect& r) {
     const SkRect& d = fDirty[i];
     bool sameRow = std::fabs(d.top() - u.top()) < 1 && std::fabs(d.bottom() - u.bottom()) < 1 &&
                    SkRect::Intersects(d, u.makeOutset(16, 0));
-    if (SkRect::Intersects(d, u.makeOutset(2, 2)) || (sameRow && area(j) <= 1.8f * (area(u) + area(d)))) {
+    // rectangles that only touch stay apart when their box would hold much more than they do: the gaps between the floating
+    // devices are redrawn without the devices
+    const bool over = SkRect::Intersects(d, u), near = !over && SkRect::Intersects(d, u.makeOutset(2, 2)) && area(j) <= 1.3f * (area(u) + area(d));
+    if (over || near || (sameRow && area(j) <= 1.8f * (area(u) + area(d)))) {
       u = j;
       fDirty.erase(fDirty.begin() + i);
       i = 0;
