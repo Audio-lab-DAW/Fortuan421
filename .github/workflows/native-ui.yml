@@ -315,7 +315,7 @@ jobs:
 
   windows:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -441,7 +441,7 @@ jobs:
     # SAFETY: the Mac mini only for this repository, its owner, never a pull request (as in native-app.yml)
     if: github.event_name != 'workflow_dispatch' || (inputs.machine != 'own' && inputs.machine != 'own-quiet') || (inputs.machine == 'own' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080')
     runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'own') && fromJSON('["self-hosted","macOS","ARM64"]') || 'macos-15' }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
