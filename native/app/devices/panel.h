@@ -359,6 +359,10 @@ class DevicePanel : public ui::View {
   friend class PicControls;
   PicControls* fCtl = nullptr;
   void build();
+  void wireDial(ui::Dial* d, const ParamDef* q);
+  void addChoice(View* to, const ChoiceDef* ch);
+  void buildGroup(View* page, const Section& s, bool title);  // a designed group (design.h)
+  std::vector<std::pair<std::string, class ChoiceStrip*>> fStrips;
   void buildGrid();
   void buildPen(View* row);  // Kick designer, Fractal: Pitch / Amp, Draw, Reset
   void buildPads(View* top);  // Drum kit: + Kick designer, Default kit; the selected pad's name

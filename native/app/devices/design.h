@@ -1,0 +1,25 @@
+// Fortuan Native: devices laid out by hand (Ilja, 22 Dec 2026: every instrument and effect easier to read, in the order
+// the sound goes through it, with the dial sizes saying what matters).
+// A design is one line of text per device (design.cpp). It only says WHERE every control stands and how big its dial is:
+// no control is added, removed, renamed or given another key, so songs, presets, lanes and modulators are untouched.
+//
+//   tabs      "Tone> ... || Space> ..."      one tab needs no name
+//   groups    "Level: ... | Timing: ..."     a group has a title and stands in its own sunk-in screen
+//   columns   "a b + c d"                    side by side inside a group
+//   rows      "a b / c d"                    stacked inside a column
+//   a control its key; "key!" = the group's main dial (larger), "key-" = a small dial, "c:key" = a choice or switch
+// A control the line forgets is not lost: it lands in a last group "More" (and designProblems() names it, so a test fails).
+#pragma once
+#include <string>
+#include <vector>
+
+#include "devices/catalog.h"
+
+namespace fn::dev {
+
+void applyDesign(DeviceDef& d);  // replaces d.tabs when there is a design for d.type; else nothing changes
+const char* designOf(const std::string& type, bool inst);  // the line, null = none
+// every design against the catalog: keys that do not exist, controls named twice or forgotten. Empty = all fine
+std::vector<std::string> designProblems(const std::vector<DeviceDef>& fx, const std::vector<DeviceDef>& inst);
+
+}  // namespace fn::dev

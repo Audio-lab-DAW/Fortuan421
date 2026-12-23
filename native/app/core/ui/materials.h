@@ -322,6 +322,8 @@ class DialRow : public View {
  public:
   DialRow();
   Dial* addDial(const std::string& name, SkColor color = 0, float size = 34);
+  // the same, in a view inside this screen (a column of dials): the screen still lights its walls by it
+  Dial* addDialIn(View* into, const std::string& name, SkColor color = 0, float size = 34);
   SkColor colorOf(const Dial* d) const;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return false; }

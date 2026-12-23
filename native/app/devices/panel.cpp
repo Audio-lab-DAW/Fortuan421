@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "devices/pic_controls.h"
 #include "devices/panel.h"
+#include "devices/choice_strip.h"
 
 #include "devices/train_box.h"
 #include "devices/dev_mods.h"
@@ -289,7 +290,7 @@ PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) :
   width(w).height(h);
   if (d.type == "eq") fEq = std::make_unique<EqGraph>();
   if (d.type == "duck") fDuck = std::make_unique<DuckGraph>();
-  if (d.inst) fInst = instPic(d.type);
+  fInst = ownPic(d.type, d.inst);
   if (fInst) return;  // the grab points say what they do themselves
   tip = d.type == "arp" ? "Drag over the bars: how loud each step plays, down to silent. Drag a number under them: that step's transpose (double-click: 0)"
         : fPair.x ? "Drag the picture: " + fPair.x->label + (fPair.y ? " left/right, " + fPair.y->label + " up/down" : "") : "";
@@ -710,6 +711,33 @@ constexpr float kRailW = 28;  // the side rail with the name
 constexpr float kPad = 6;  // around and between the picture and the parameter card
 
 // the parameter side's card (the page's .dvface: a lighter rounded face with a hairline)
+// the title over a designed group: small capitals with a short line in the device's colour, so the eye finds the groups first
+class GroupTitle : public View {
+ public:
+  GroupTitle(std::string name, SkColor col) : fName(std::move(name)), fCol(col) {
+    for (char& ch : fName) ch = (char)std::toupper((unsigned char)ch);
+    height(11).width(8 + 6.6f * (float)fName.size()).shrink(0);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(withAlpha(pageC(fCol), 0.9f));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(1, 2.5f, 3, 6), 1.5f, 1.5f), p);
+    const SkFont f = x.text.inter(700, 8.5f);
+    SkPaint t;
+    t.setAntiAlias(true);
+    t.setColor(x.th.lab);
+    float at = 8;
+    for (char ch : fName) { utf8::draw(c, {&ch, 1}, at, 9, f, t); at += utf8::width(f, {&ch, 1}) + 0.9f; }
+  }
+  bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return "group " + fName; }
+
+ private:
+  std::string fName;
+  SkColor fCol;
+};
+
 class ParamCard : public View {
  public:
   void paint(SkCanvas* c, const Ctx&) override {
@@ -882,7 +910,7 @@ void DevicePanel::ownRename(const std::string& name) {
 float DevicePanel::picWidth() const {
   if (fD.type == "eq") return 440;
   if (fD.type == "grid" && fD.inst) return 640;
-  const InstPic* ip = fD.inst ? instPic(fD.type) : nullptr;
+  const InstPic* ip = ownPic(fD.type, fD.inst);
   return ip ? ip->width : kPicW;
 }
 
@@ -907,6 +935,113 @@ void DevicePanel::buildGrid() {
   fGrid->frameOf = [this](SkRect& r) { return fHost && fHost->gridFrame && fHost->gridFrame(r); };
   fGrid->onLook = [this] { if (GridLook* k = fHost && fHost->gridLook && !fHost->gridOpen() ? fHost->gridLook() : nullptr) *k = fGrid->look(); };
   if (open) fGrid->bigChanged();
+}
+
+// a dial of the device: its scale, read-out, and what a turn, a press and a right click do
+void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
+  d->defaultValue = (float)q->toNorm(q->def);
+  d->bipolar = q->lo < 0 && q->hi > 0;
+  d->format = [q](float t) { return q->format(q->fromNorm(t)); };
+  if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
+  d->tip = q->label;
+  d->onChange = [this, q](float t) {
+    if (fSyncing) return;
+    fS.v[q->k] = q->unit == "sdlM" ? delaySnap(q->fromNorm(t)) : q->fromNorm(t);
+    fS.preset.clear();
+    if (fD.type == "sdly") sync();
+    fPic->invalidate();
+    emit(q->k);
+  };
+  d->onPress = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 0); };
+  d->onRelease = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 2); };
+  d->onMenu = [this, q](SkPoint at) { if (fHost && fHost->knobMenu) fHost->knobMenu(fS, q->k, at); };
+  fDials.push_back({q->k, d});
+}
+
+// a choice as a button: a switch, a list, or something it does
+void DevicePanel::addChoice(View* cr, const ChoiceDef* ch) {
+  const std::string k = ch->k;
+  auto* b = cr->add<Button>(ch->label);
+  b->tip = ch->label;
+  if (ch->check) {
+    b->toggles();
+    b->onClick = [this, ch, b] {
+      fS.s[ch->k] = b->on() ? "1" : "0";
+      emit("c:" + ch->k);
+    };
+  } else {
+    b->onClick = [this, ch, b] {
+      if (ch->action()) { act(*ch); return; }
+      const SkRect r = b->winRect();
+      choiceMenu(ch, {r.left(), r.bottom() + 2});
+    };
+  }
+  fChoices.push_back({k, b});
+}
+
+// A designed group (design.h): its title, then columns of rows in sunk-in screens. The group's main dial is larger, fine
+// settings are small, and a choice of a few things stands side by side instead of behind a list.
+void DevicePanel::buildGroup(View* page, const Section& s, bool title) {
+  View* sec = page->add<View>();
+  sec->gap(3).shrink(0);
+  if (title && !s.name.empty()) sec->add<GroupTitle>(s.name, fD.color);
+  // one sunk-in screen for all the group's dials: columns side by side, each a stack; choices stand over or under it
+  View* body = sec->add<View>();
+  body->gap(4).alignItems(0);
+  DialRow* well = nullptr;
+  View* picks = nullptr;
+  auto choice = [&](const Cell& cell) {
+    const ChoiceDef* ch = fD.choice(cell.k);
+    if (!ch) return;
+    if (!picks) {
+      picks = body->add<View>();
+      picks->row().wrap().gap(4).alignItems(3);
+    }
+    if (!ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
+      auto* st = picks->add<ChoiceStrip>(shortChoiceName(ch->label), ch->opts, fD.color);
+      st->onPick = [this, ch](const std::string& v) {
+        fS.s[ch->k] = v;
+        fS.preset.clear();
+        if (fPresetLabel) fPresetLabel->setText(presetText());
+        fPic->invalidate();
+        emit("c:" + ch->k);
+      };
+      st->onMenu = [this, ch](SkPoint at) { choiceMenu(ch, at); };
+      fStrips.push_back({ch->k, st});
+    } else {
+      addChoice(picks, ch);
+    }
+  };
+  for (auto& col : s.cols) {
+    // rows of a column stand under each other dial by dial: "a b / c d" = a over c, b over d
+    size_t wide = 0;
+    for (auto& cells : col) {
+      size_t n = 0;
+      for (auto& cell : cells) { if (cell.choice) choice(cell); else ++n; }
+      wide = std::max(wide, n);
+    }
+    for (size_t j = 0; j < wide; ++j) {
+      View* stack = nullptr;
+      for (auto& cells : col) {
+        size_t n = 0;
+        for (auto& cell : cells) {
+          if (cell.choice || n++ != j) continue;
+          const ParamDef* q = fD.param(cell.k);
+          if (!q) continue;
+          if (!well) {
+            well = body->add<DialRow>();
+            well->row().padding(4, 5).gap(4).alignItems(1);
+            picks = nullptr;  // choices named after the dials stand under them
+          }
+          if (!stack) {
+            stack = well->add<View>();
+            stack->gap(1).alignItems(1);
+          }
+          wireDial(well->addDialIn(stack, q->label, fD.color, cell.job == 1 ? 46 : cell.job == 2 ? 24 : 32), q);
+        }
+      }
+    }
+  }
 }
 
 void DevicePanel::build() {
@@ -1099,6 +1234,7 @@ void DevicePanel::build() {
       fTrain = page->add<TrainBox>(std::move(h));
     }
     for (auto& s : t.sections) {
+      if (!s.cols.empty()) { buildGroup(page, s, t.sections.size() > 1 || fD.designed); continue; }
       View* sec = page->add<View>();
       sec->gap(3);
       std::vector<const ParamDef*> ps;
@@ -1115,23 +1251,7 @@ void DevicePanel::build() {
         for (size_t j = i; j < std::min(ps.size(), i + 6); ++j) {
           const ParamDef* q = ps[j];
           Dial* d = row->addDial(q->label, fD.color, ps.size() > 6 ? 28 : 32);
-          d->defaultValue = (float)q->toNorm(q->def);
-          d->bipolar = q->lo < 0 && q->hi > 0;
-          d->format = [q](float t) { return q->format(q->fromNorm(t)); };
-          if (q->unit == "sdlM") d->format = [this, q](float t) { return delayText(delaySnap(q->fromNorm(t)), fS.s["u"] == "smp"); };
-          d->tip = q->label;
-          d->onChange = [this, q](float t) {
-            if (fSyncing) return;
-            fS.v[q->k] = q->unit == "sdlM" ? delaySnap(q->fromNorm(t)) : q->fromNorm(t);
-            fS.preset.clear();
-            if (fD.type == "sdly") sync();
-            fPic->invalidate();
-            emit(q->k);
-          };
-          d->onPress = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 0); };
-          d->onRelease = [this, q] { if (fHost && fHost->touch) fHost->touch(fS, q->k, 2); };
-          d->onMenu = [this, q](SkPoint at) { if (fHost && fHost->knobMenu) fHost->knobMenu(fS, q->k, at); };
-          fDials.push_back({q->k, d});
+          wireDial(d, q);
         }
       }
       if (!s.choices.empty()) {
@@ -1148,22 +1268,7 @@ void DevicePanel::build() {
         for (auto& k : s.choices) {
           const ChoiceDef* ch = fD.choice(k);
           if (!ch) continue;
-          auto* b = cr->add<Button>(ch->label);
-          b->tip = ch->label;
-          if (ch->check) {
-            b->toggles();
-            b->onClick = [this, ch, b] {
-              fS.s[ch->k] = b->on() ? "1" : "0";
-              emit("c:" + ch->k);
-            };
-          } else {
-            b->onClick = [this, ch, b] {
-              if (ch->action()) { act(*ch); return; }
-              const SkRect r = b->winRect();
-              choiceMenu(ch, {r.left(), r.bottom() + 2});
-            };
-          }
-          fChoices.push_back({k, b});
+          addChoice(cr, ch);
         }
       }
     }
@@ -1755,6 +1860,11 @@ void DevicePanel::sync() {
         for (auto& [n, name] : fHost->tables()) if (tableId(n) == v) shown = ch->label + ": " + kStar + name;
       b->setText(shown);
     }
+  }
+  for (auto& [k, st] : fStrips) {
+    const ChoiceDef* ch = fD.choice(k);
+    auto it = fS.s.find(k);
+    st->setValue(it != fS.s.end() && !it->second.empty() ? it->second : !ch->def.empty() ? ch->def : ch->opts[0].first);
   }
   if (fPadName) {
     const int i = pads::selected(fS);
