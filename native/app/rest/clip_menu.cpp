@@ -744,13 +744,14 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     std::vector<MenuItem> edit;
     for (auto& k : own) if (k.label == "Edit audio") edit = k.kids;
     drop(own, "Edit audio");
-    MenuItem& w = m.add("Warp", [ap, A, id, on = c.warpOn] {
+    const size_t run = c.warpOn && !c.wg.empty() ? 1 : A->warpRun(id).size();
+    MenuItem& w = m.add(run > 1 ? "Warp " + std::to_string(run) + " clips together" : "Warp", [ap, A, id, on = c.warpOn && run < 2] {
       song::Song* S = songOf(*ap);
       if (on) {
         if (A->tool == ui::ArrangeScreen::Tool::Warp) A->setTool(ui::ArrangeScreen::Tool::Pointer);
         if (S->setWarp(id, false, nullptr, false)) A->edited();
       } else openWarp(*ap, id);
-    }, c.warpOn ? "Warp off: the clip plays at its own speed" : "Turn warp on and open the warp view inside the clip");
+    }, run > 1 ? "One set of markers for all of them: a marker moved in one moves at the same moment in the others" : c.warpOn ? "Warp off: the clip plays at its own speed" : "Turn warp on and open the warp view inside the clip");
     w.icon = icon(I::Warp);
     w.onOff = true;
     w.checked = c.warpOn;
@@ -759,9 +760,18 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     m.sep();
     m.add("Split into stems…", [ap, id] {
       const song::Clip* c = clipOf(songOf(*ap), id);
-      if (c && ap->ai()) ap->ai()->openSplit(songOf(*ap)->wavPath(c->buf));
+      if (c && ap->ai()) ap->ai()->openSplit(songOf(*ap)->wavPath(c->buf), id);
     }, "Vocals, drums, bass and the rest on their own tracks");
     m.add("Convert to MIDI…", [ap, id] { openAudioToMidi(*ap, id); }, "Turns the melody, chords or drums into notes");
+    if (ap->plugins().araClips()) {  // task ARA: Melodyne and other ARA plug-ins edit the clip itself
+      const std::string on = ap->araOnClip(id);
+      if (!on.empty()) m.add("Edit in " + on, [ap, id] { ap->araEdit(id); }, "Opens the plug-in with this clip in it");
+      else {
+        int n = 0;
+        for (const plug::Found& p : ap->plugins().list().plugins)
+          if (p.ara && p.fx && n++ < 6) m.add("Edit with " + p.name, [ap, id, p] { ap->araEdit(id, &p); }, "Puts it first on the track and opens this clip in it; its edits are saved with the song");
+      }
+    }
     m.add("Slice…", [ap, id] { openSlicer(*ap, id); }, "Cuts it into slices for drum pads or the Sampler");
     m.add("Find similar samples", [ap, id] {
       song::Song* S = songOf(*ap);
@@ -885,7 +895,7 @@ void openWarp(AppCore& app, const std::string& id) {
     if (S->clipValue(id).get("warp").get("mp").isStr()) { S->setWarp(id, true, nullptr, false); A->edited(); }
     else if (!warpAuto(app, id)) return;
   }
-  A->select({id}, false);
+  if (A->warpRun(id).size() < 2) A->select({id}, false);  // several clips picked above each other stay picked: they warp together
   showWarpView(A, id);
 }
 

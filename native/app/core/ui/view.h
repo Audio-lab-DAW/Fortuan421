@@ -18,11 +18,13 @@
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "include/core/SkColorFilter.h"
+#include "include/core/SkRRect.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
 #include "platform/platform.h"
 
 class SkCanvas;
+class SkPicture;
 class SkSurface;
 typedef struct YGNode* YGNodeRef;
 
@@ -30,6 +32,8 @@ namespace fn::ui {
 
 class Window;
 class Label;
+class WinTab;
+constexpr float kWindowCorner = 13;  // every window's corner radius: the pill's curve seen from its inset (win_tab.h)
 struct Materials;
 
 struct Ctx {
@@ -84,6 +88,7 @@ class View {
 
   // a modal layer before each layout: a window bigger than the space it has makes itself smaller
   virtual void fitTo(SkSize space) {}
+  bool ownSize = false;  // a layer that keeps its size and is never drawn smaller: a plug-in's window lies over a view of the system's
 
   // ---- geometry after layout
   SkRect frame() const { return fFrame; }  // in the parent's content space (points)
@@ -97,9 +102,11 @@ class View {
   // The arrangement goes on under the bars that float over its foot (Ilja, 22 Dec 2026): `under` = how far a view is drawn
   // and takes the pointer below its frame. frame() and bounds() stay the part in the clear, so scrolling, fitting and
   // placing count only what can be seen. area() = bounds() with that piece, for painting.
-  void setUnder(float h);
-  SkRect area() const { SkRect b = bounds(); b.fBottom += fUnder; return b; }
-  SkRect winArea() const { SkRect r = winRect(); r.fBottom += fUnder * winScale(); return r; }
+  // The same at the sides: the arrangement also goes on behind the track headers, which float over it (Ilja, 23 Dec 2026).
+  // Local x = 0 stays the edge of the part in the clear; what is behind the headers has x < 0 (or > bounds().width()).
+  void setUnder(float h, float left = 0, float right = 0);
+  SkRect area() const { return widened(bounds(), 1); }
+  SkRect winArea() const { return widened(winRect(), winScale()); }
   SkPoint toLocal(SkPoint win) const;
 
   // ---- state
@@ -112,6 +119,9 @@ class View {
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
   std::string cmd;           // the command this control runs: its tooltip and hint show that command's current key
+  bool question = false;     // a question or a notice with its own answer buttons: it has no pill
+  View* ear = nullptr;       // a child that stands outside the frame and still takes the pointer (a window's pill)
+  float headRoom = 0;        // a window keeps this much of the screen free above itself (its pill)
   float hitPad = 0;          // a small control also takes presses this far outside its frame, where no other control is (points)
   Cursor cursor = Cursor::None;  // the pointer's shape over it
   // Tutorial mode: what is under a point of this view, and the part it is about (the whole view unless changed)
@@ -128,6 +138,7 @@ class View {
   // meter says so. coversMeters: everything this view paints covers the meters painted before it (an opaque panel laid
   // over the arrangement). paintsOverMeters: its paintOver covers the meters of its own children (fader caps, pan lines).
   bool coversMeters = false, paintsOverMeters = false;
+  float card = 0;            // an opaque card with corners this round: what holds cards lets the arrangement show between them
   bool lightRoom = false;    // the light of buttons in here stays in here (a panel that floats over others, see class Lit)
   // the blue box that shows where the Push works: MarkOn, with MarkLeft / MarkRight where the box goes on into the neighbour
   enum : uint8_t { MarkOn = 1, MarkLeft = 2, MarkRight = 4 };
@@ -140,13 +151,20 @@ class View {
   // empty space around the controls), see Window::pointer. Set on the layer's top view before openLayer():
   bool movable = true;       // false = stays put (menus, notifications, the splash)
   bool stays = false;     // a layer that Escape leaves open (a device in its own window: its owner closes it)
+  SkRect nearTo = SkRect::MakeEmpty();  // a small question beside this thing (window points): next to it, never over it; empty = the middle
   bool floats = false;       // a modal window that turns into a floating one (no dim, the app stays usable) once moved
   std::string winId;         // name its place is remembered under; "" = describe(), else its first label
   float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer
+  // while this view is not drawn at all (alpha 0) because another one covers it: that one hears of every change in here
+  View* stand = nullptr;
 
   void invalidate();                    // redraw my area at the next frame
   void invalidate(const SkRect& local); // part of it
   void relayout();                      // my size may change: lay out again, then redraw what moved
+  // a child its parent places by hand (position: absolute) and that has no children: its frame is set at once, without a
+  // layout of the whole window, and Yoga gets the same numbers so that the next layout agrees. For things that follow a
+  // scroll (the track levels): a layout per scrolled frame was the biggest cost of scrolling (benchmark B1, 23 Dec 2026)
+  void placeNow(SkRect r);
   void animate();                       // tick(now) on every display frame until it returns false
   void wakeAt(double t);                // one frame at time t (seconds of the frame clock)
   void focus();
@@ -157,13 +175,15 @@ class View {
   float pixelScale() const;             // device pixels per local point (to move a line by whole pixels)
 
   // ---- hooks for subclasses
-  virtual void coverRects(std::vector<SkRect>& out) const { out.push_back(winRect()); }  // what of it hides a moving line of an earlier view
-  virtual SkRect areaRect() const { return winArea(); }  // where the thin outline of the active area goes, window points
+  // what of it hides a moving line of an earlier view, window points: a view that is not a plain rectangle (round corners, a
+  // tab, panels with gaps) gives its real shape, or the line stops short of it. Rounded rectangles only: they clip cheaply.
+  virtual void covers(std::vector<SkRRect>& out) const { out.push_back(SkRRect::MakeRect(winRect())); }
   virtual void paint(SkCanvas* c, const Ctx& x) {}      // local points, under the children
   virtual void paintOver(SkCanvas* c, const Ctx& x) {}  // over the children (scroll bars, rings)
   // over the finished picture on every presented frame, local points; clipped to what is visible of this view: later
   // siblings that cover it (the Mixer, a bar), menus and dialogs stay on top. Keep it to a few thin shapes.
   virtual void paintOverlay(SkCanvas* c, const Ctx& x) {}
+  virtual SkRect overlayArea() const { return area(); }  // where it draws: only what covers this has to be cut out of it
   virtual bool pointer(const PointerEvent& e, SkPoint local) { return false; }  // true = handled (Down: captures)
   virtual bool scroll(const ScrollEvent& e, SkPoint local) { return false; }
   virtual bool key(const KeyEvent& e) { return false; }
@@ -175,18 +195,25 @@ class View {
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
   virtual bool dragsLayer(SkPoint local) const { return true; }  // false = a press here never moves the window (scroll bars)
+  virtual void pointerAt(SkPoint win) {}         // Window::watchPointer: every move of the pointer, wherever it is
+  virtual void behind() {}                       // something changed in a view this one stands for (see stand)
   virtual void hoverChanged() { invalidate(); }
+  virtual void keysChanged(SkPoint local, uint32_t mods) {}  // Shift, Cmd or Alt went down or up while the pointer rests on it
   virtual void hoverWithin(bool in) {}           // the pointer came onto this view or anything in it, or left all of it
   virtual void focusChanged() { invalidate(); }
   virtual void themeChanged() {}                 // drop cached text and colours
   virtual bool tick(double now) { return false; }  // animation step; true = keep ticking
   virtual void wake(double now) {}               // a wakeAt() came due
+  virtual void laidOut() {}                      // in a layout: its own frame is set, its children's not yet (they are in Yoga); scrollOff may change here
   virtual void stilled() {}                      // it was hidden: its ticks and wakes are gone, the next animate() starts anew
   // the song knobs this view shows (ids as in song/knobs.h, local rectangles): MIDI learn picks and outlines them
   struct KnobSpot { std::string pid; SkRect r; };
   virtual void knobSpots(std::vector<KnobSpot>& out) const {}
   virtual std::string describe() const { return {}; }  // for tests and accessibility later
   virtual const class FloatHolder* asFloatHolder() const { return nullptr; }
+  virtual WinTab* asWinTab() { return nullptr; }           // the window tab (core/ui/win_tab.h)
+  virtual float cornerRadius() const { return 8; }
+  virtual void setCornerRadius(float) {}                   // a window's box: every window has the corners of the pill         // of a window's own corners: its tab follows them
   virtual const Label* asLabel() const { return nullptr; }  // the layout check looks at every text (no RTTI in this build)
 
  private:
@@ -199,7 +226,8 @@ class View {
   SkRect fFrame = SkRect::MakeEmpty();
   SkRect fLastWin = SkRect::MakeEmpty();
   int fFit = 0;
-  float fUnder = 0;
+  float fUnder = 0, fUnderL = 0, fUnderR = 0;
+  SkRect widened(SkRect r, float s) const { r.fLeft -= fUnderL * s; r.fRight += fUnderR * s; r.fBottom += fUnder * s; return r; }
   float fScale = 1;  // see fit(): my units to my parent's
   uint8_t fMark = 0;
   bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;
@@ -230,6 +258,10 @@ struct DrawStats {
   int viewsPainted = 0;     // views whose paint() ran
   uint64_t framesDrawn = 0, framesFull = 0, framesBlitOnly = 0;
   uint64_t framesSkipped = 0;  // task SPB: display frames where nothing was drawn, copied or presented
+  // where the UI thread's time of the last frame went (ms): wakes and animation ticks, layout, painting the dirty areas
+  double tickMs = 0, layoutMs = 0, paintMs = 0;
+  uint64_t layouts = 0;        // whole-window layouts so far
+  SkRect dirtyBig = SkRect::MakeEmpty();  // the biggest area redrawn in the last drawn frame (window points): says which part of the screen it was
 };
 
 class Window {
@@ -282,10 +314,14 @@ class Window {
   View* hovered() const { return fHover; }
   uint32_t mods() const { return fMods; }  // the keys held at the last pointer event (kShift...)
   View* captured() const { return fCapture; }
+  View* fScrollTo = nullptr;  // the view the last wheel turn went to, with where, when and the keys held
+  SkPoint fScrollPt{};
+  double fScrollAt = 0;
+  uint32_t fScrollMods = 0;
   void addShortcut(Shortcut s) { fShortcuts.push_back(std::move(s)); }
   // the shortcuts of one owner become `list`, at the place of the first old one (the end if there was none)
   void replaceShortcuts(const std::string& owner, std::vector<Shortcut> list);
-  bool keyFocus = false;  // focus came from the keyboard (Tab): widgets show their focus ring only then
+  bool keyFocus = false;  // focus came from the keyboard (Tab): the Mixer look picker shows the part the arrows are on
 
   // ---- overlay layers (menus, tooltips, notifications, dialogs): above the tree, newest on top.
   // `modal` layers dim what is under them and take all input; non-modal ones close when the pointer goes down outside.
@@ -294,7 +330,16 @@ class Window {
   void closeLayersAbove(View* keep);  // keep = nullptr closes all non-modal menus
   void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
   bool hasLayer(const View* v) const;
+  bool isNotice(const View* v) const;  // one of the messages in the corner
   View* topLayer() const;
+  void watchPointer(View* v);        // v->pointerAt() on every pointer move until it leaves the window's tree
+  bool menuOpen(const View* over) const;  // a menu or pop-up is open above the layer that holds this view
+  SkPoint pointerPos() const { return fPtr; }
+  // Menus belong to the window they were opened from: it stays open under them, and when it closes they close too (their
+  // entries point into it). menuOwner() = that window for a menu opened now: the one last pressed, null for the main view.
+  View* menuOwner() const;
+  void setMenuOf(View* menu, View* owner);
+  void menuChosen(View* owner) { fPressLayer = owner; }  // the menu closed: a menu its entry opens has the same owner
   View* viewUnder(SkPoint p, const View* skip) const;  // the view at a point of the window as if layer `skip` were not there
   bool dialogOpen() const { for (auto& l : fLayers) if (l.modal) return true; return false; }
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
@@ -305,12 +350,15 @@ class Window {
   std::function<std::string(const std::string& cmd)> keyOf;            // a command's current key as text ("" = none)
   std::string tipText(const View* v) const;                            // its tip with that key
   std::function<std::vector<View*>()> areas;                           // the window's areas in the order the keyboard jumps
-  View* activeArea() const { return View::alive(fArea) ? fArea : nullptr; }  // has a thin outline
+  View* activeArea() const { return View::alive(fArea) ? fArea : nullptr; }  // the keys work on it; nothing is drawn around it
   void nextArea(bool back);
   // MIDI learn: while set, a press goes here first; true = used up (with its release)
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
+  void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
+  bool layerMoved(const View* v) const;
+  void standLayer(View* v, SkPoint at, bool closeOutside);  // its own place, also for "Back to its first place"; and whether a press outside closes it
   void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;
@@ -319,8 +367,9 @@ class Window {
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
-  // a notice with buttons: it stays until one is clicked (or the notice itself, which only closes it). The same key again
-  // takes the place of the notice before
+  // a notice with buttons. With `seconds` it is one small line that goes by itself (not while the pointer is on it): the
+  // rule for everything that can also be done later. Without, it stays until one is clicked (or the notice itself, which
+  // only closes it): only for a question that has stopped something. The same key again takes the place of the notice before
   struct NoteButton { std::string label; std::function<void()> run; };
   void notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds = 0);  // seconds: then it goes by itself
   void dropNote(const std::string& key);
@@ -337,14 +386,23 @@ class Window {
     std::function<void(float)> changed;
   } floating;
   std::function<void()> onLaidOut;  // after every layout, frames are set
+  sk_sp<SkPicture> picture(View* v);  // how v looks now, in device pixels (v.outset around it), for an animation after it is gone
   bool drawingAll() const { return fDrawAll; }  // this draw paints the whole window
 
   // ---- used by View
   void invalidateFrom(const View* v, const SkRect& r);
   void invalidateWin(const SkRect& r);
   void invalidateAll();
+  // The beat (benchmark B1, 23 Dec 2026): what is drawn at most 60 times a second (levels, waves, numbers, pictures that
+  // follow the sound) changes in the same frames, so a display faster than that is given one picture per beat for all of
+  // it and not one per view: a 240 Hz display got about 140 pictures a second while playing where 60 carry the same.
+  // A view asks beat(t) with the frame's time besides its own interval; nextBeat() is when to wake for the next one.
+  // On a 60 Hz display every frame is a beat, so nothing changes there.
+  bool beat(double t);
+  double nextBeat() const { return fBeatAt + kBeatGap; }
   void layoutDirty() { fLayoutDirty = true; fHost.requestFrame(); }
   void layoutNow() { if (fLayoutDirty) layoutAll(); }  // a new layer has its size before the next frame
+  bool layoutPending() const { return fLayoutDirty; }
   void animate(View* v);
   void wakeAt(View* v, double t);
   void useOverlay(View* v);
@@ -359,17 +417,25 @@ class Window {
     std::unique_ptr<View> v;
     SkPoint at;
     bool modal, closeOutside;
+    SkPoint home{0, 0};  // where it was asked to open
+    bool centred = false;  // a dialog: opens in the middle
+    bool menu = false;     // a menu, opened from the layer `from` (null = the main view)
+    View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr) const;
-  View* hitIn(View* v, SkPoint p) const;  // p in v's parent content space
+  View* hitIn(View* v, SkPoint p) const;
+  View* hitLayer(View* v, SkPoint p) const;  // hitIn and the layer's ear
+  View* ringLayer(SkPoint p) const;          // the window whose edge is this close: a press there moves it
+  std::vector<View*> fWatch;  // p in v's parent content space
   void layoutAll();
   void layoutLayer(Layer& l);
   Layer* layerOf(const View* v);
   static std::string layerName(const View* v);
   void moveLayer(const PointerEvent& e);
   void raiseLayer(View* v);
-  void collectMoved(View* v, float ox, float oy, float scale);
+  SkRect pixelFrame(const View* v, double ax, double ay) const;  // its place in its parent, on whole device pixels
+  void collectMoved(View* v, float ox, float oy, float scale, double ax, double ay);
   void fitTree(View* v, bool reset, bool& again);
   void setFitScale(View* v, float s, float room);
   void paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip);
@@ -383,8 +449,6 @@ class Window {
   void updateCursor();
   void updateHint();
   void setArea(View* a);
-  void followArea();
-  void paintArea(SkCanvas* c, const SkRect& clip);
   void route(const PointerEvent& e);
 
   Host& fHost;
@@ -404,7 +468,7 @@ class Window {
   std::string fHint;
   uint32_t fHintMods = 0;
   View* fArea = nullptr;
-  SkRect fAreaRect = SkRect::MakeEmpty();  // where its outline was drawn last
+  View* fPressLayer = nullptr;  // the layer of the last press; check hasLayer() before use
   View* fMove = nullptr;    // the layer being moved (or pressed on empty space: it moves after 3 points)
   SkPoint fMoveFrom{0, 0}, fMoveAt{0, 0};
   bool fMoving = false;
@@ -415,6 +479,9 @@ class Window {
   bool fDrawAll = false;
   std::vector<SkRect> fDirty;
   bool fAllDirty = true, fLayoutDirty = true;
+  static constexpr double kBeatGap = 1.0 / 60 - 0.002;
+  double fBeatAt = -1e9, fBeatSeen = -1e9;
+  bool fBeat = true;
   SkSize fSize{0, 0};
   float fZoomAsked = 1, fPtsW = 0, fPtsH = 0;  // the size asked for, and the window in points before zoom
   void fitZoom();

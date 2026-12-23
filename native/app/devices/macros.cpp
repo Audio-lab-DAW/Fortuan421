@@ -128,6 +128,7 @@ Value macroWith(const Value& m, const std::string& id, const std::function<Value
 MacroPanel::MacroPanel() {
   height(kH);
   row();
+  card = 10;
   outset = 4;
   View* room = add<View>();  // the grid is painted by this view; the inspector stands beside it
   room->grow(1);

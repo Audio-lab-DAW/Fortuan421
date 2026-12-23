@@ -11,13 +11,30 @@ namespace fn::dev {
 using namespace fn::ui;
 
 constexpr int kMaxBands = 12;
-constexpr int kSlopes[] = {12, 24, 36, 48};
+constexpr int kSlopes[] = {12, 24, 36, 48, 72, 96};
+constexpr int kSlopeN = (int)(sizeof kSlopes / sizeof kSlopes[0]);
+
+namespace {
+// a band type as a button with its curve on it
+class ShapeButton : public Button {
+ public:
+  ShapeButton(std::string type, std::function<void()> click) : Button("", std::move(click)), fType(std::move(type)) { width(27).height(22); }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    Button::paint(c, x);
+    eqShapeIcon(c, bounds().makeInset(6, 5.5f), fType, fOn ? SK_ColorWHITE : withAlpha(x.th.btnInk, hovered() ? 1 : .75f));
+  }
+  std::string describe() const override { return bandTypeName(fType); }
+
+ private:
+  std::string fType;
+};
+}  // namespace
 
 // ------------------------------------------------------------------------------------------------- the graph
 PictureView::~PictureView() = default;
 
 void PictureView::hoverChanged() {
-  if (fEq && !hovered()) { fEq->hover = -1; fEq->hoverX = -1; }
+  if (fEq && !hovered()) { fEq->hover = -1; fEq->hoverX = -1; fEq->ghost.reset(); }
   if (!hovered() && !fDrag) { fHot.clear(); fUi.hover = -1; }
   invalidate();
 }
@@ -36,23 +53,23 @@ void PictureView::setDuck(int count, float key, float gain) {
 
 bool PictureView::tick(double t) {
   if (fDuck) {
-    if (t - fEqDrawn < 1 / 31.0) return true;
+    if (t - fEqDrawn < 1 / 31.0 || !window()->beat(t)) return true;
     fEqDrawn = t;
     invalidate();
     return fDuck->step(t);
   }
   if (!fEq) return moveTick(t);
-  if (t - fEqDrawn < 1 / 31.0) return true;  // at most 30 pictures a second
+  if (t - fEqDrawn < 1 / 31.0 || !window()->beat(t)) return true;  // at most 30 pictures a second, on the window's beat
   fEqDrawn = t;
   const bool more = fEq->step(fS, t);
   invalidate();
   return more;
 }
 
-int PictureView::addBand(double hz, double db, std::string type) {
+int PictureView::addBand(double hz, double db, std::string type, double q) {
   if ((int)fS.bands.size() >= kMaxBands) return -1;
   if (type.empty()) type = hz < 35 ? "highpass" : hz > 16000 ? "lowpass" : "peaking";
-  Band b{type, hz, type == "peaking" ? 1 : .7, 0, true};
+  Band b{type, hz, q > 0 ? q : type == "peaking" ? 1 : .7, 0, true};
   if (eqHasGain(b) && type != "tilt") b.g = std::round(db * 10) / 10;
   fS.bands.push_back(b);
   fEq->sel = {(int)fS.bands.size() - 1};
@@ -80,7 +97,7 @@ bool PictureView::scroll(const ScrollEvent& e, SkPoint p) {
       fSlope += e.precise ? e.dy : e.dy > 0 ? 30 : -30;
       if (std::fabs(fSlope) < 30) continue;
       int k = (int)(std::lower_bound(std::begin(kSlopes), std::end(kSlopes), b.sl) - std::begin(kSlopes));
-      b.sl = kSlopes[std::clamp(k + (fSlope > 0 ? 1 : -1), 0, 3)];
+      b.sl = kSlopes[std::clamp(k + (fSlope > 0 ? 1 : -1), 0, kSlopeN - 1)];
       fSlope = 0;
       rebuild = true;
     } else {
@@ -94,7 +111,15 @@ bool PictureView::scroll(const ScrollEvent& e, SkPoint p) {
 
 bool PictureView::eqPointer(const PointerEvent& e, SkPoint p) {
   const SkRect in = eqmap::inner(bounds());
+  const double H = EqGraph::half(fS);
   auto changed = [&](bool rebuild) { invalidate(); if (onBands) onBands(rebuild); };
+  auto take = [&] {  // the drag of the selected dots starts here
+    fEqFrom.clear();
+    fEqQ.clear();
+    for (auto& b : fS.bands) { fEqFrom.push_back({b.f, b.g}); fEqQ.push_back(b.q); }
+    fDrag = true;
+    fMoved = false;
+  };
   auto selected = [&] { invalidate(); if (onSelect) onSelect(); };
   auto& sel = fEq->sel;
   if (e.kind == PointerEvent::Down) {
@@ -102,7 +127,7 @@ bool PictureView::eqPointer(const PointerEvent& e, SkPoint p) {
     if (e.button == 1) {
       if (hit >= 0) { sel = {hit}; selected(); }
       const SkRect w = winRect();
-      if (onEqMenu) onEqMenu({w.left() + p.x(), w.top() + p.y()}, hit, eqmap::hz(in, p.x()), eqmap::db(in, p.y()));
+      if (onEqMenu) onEqMenu({w.left() + p.x(), w.top() + p.y()}, hit, eqmap::hz(in, p.x()), eqmap::db(in, p.y(), H));
       return true;
     }
     if (e.button != 0) return false;
@@ -120,8 +145,19 @@ bool PictureView::eqPointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (hit < 0 && (e.clicks >= 2 || (e.mods & kAlt))) {
-      addBand(eqmap::hz(in, p.x()), eqmap::db(in, p.y()), e.mods & kAlt ? "peaking" : "");
+      addBand(eqmap::hz(in, p.x()), eqmap::db(in, p.y(), H), e.mods & kAlt ? "peaking" : "");
       return true;
+    }
+    if (hit < 0 && !(e.mods & kShift) && (int)fS.bands.size() < kMaxBands) {
+      // a hump of the spectrum, or the curve itself: one press makes the band, the same drag sets it
+      const EqGraph::Peak* k = fEq->peakAt(p);
+      const bool onCurve = !k && fEq->ghost && SkPoint::Distance(*fEq->ghost, p) < 9;
+      if (k || onCurve) {
+        fEqNew = true;  // made once the pointer moves: a plain click changes nothing
+        fEqNewHz = k ? k->hz : eqmap::hz(in, p.x());
+        fEqNewQ = k ? k->q : 0;
+        return true;
+      }
     }
     if (hit < 0) {  // a box from here
       fEqBase = e.mods & kShift ? sel : std::set<int>{};
@@ -130,10 +166,20 @@ bool PictureView::eqPointer(const PointerEvent& e, SkPoint p) {
     }
     if (e.mods & kShift) { if (!sel.erase(hit)) sel.insert(hit); selected(); }
     else if (!sel.count(hit)) { sel = {hit}; selected(); }
-    fEqFrom.clear();
-    for (auto& b : fS.bands) fEqFrom.push_back({b.f, b.g});
-    fDrag = true;
-    fMoved = false;
+    take();
+    fEq->held = true;
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fEqNew) {
+    if (SkPoint::Distance(p, fLast) < 3) return true;
+    fEqNew = false;
+    fEq->ghost.reset();
+    if (addBand(fEqNewHz, 0, fEqNewQ > 0 ? "peaking" : "", fEqNewQ) < 0) return true;
+    take();
+    fEq->held = true;
+  }
+  if (e.kind == PointerEvent::Up && fEqNew) {
+    fEqNew = false;
     return true;
   }
   if (e.kind == PointerEvent::Move && fBoxing) {
@@ -153,11 +199,21 @@ bool PictureView::eqPointer(const PointerEvent& e, SkPoint p) {
     if (!fMoved && SkPoint::Distance(p, fLast) < 2) return true;
     fMoved = true;
     const double k = std::pow(1000.0, (p.x() - fLast.x()) / in.width()), gs = std::max(.01, std::fabs(eqScale(fS))),
-                 dg = (fLast.y() - p.y()) / in.height() * 48 / gs;
+                 dg = (fLast.y() - p.y()) / in.height() * 2 * H / gs;
+    const bool width = e.mods & kPrimary;  // Ctrl / Cmd: up and down is the width, the dots stay where they are
     bool woke = false;
     for (int i : sel) {
       if (i >= (int)fS.bands.size() || i >= (int)fEqFrom.size()) continue;
       Band& b = fS.bands[i];
+      if (width) {
+        b.f = fEqFrom[i].first;
+        b.g = fEqFrom[i].second;
+        if (!eqIsPass(b) && b.t != "tilt") b.q = std::clamp(fEqQ[i] * std::exp((fLast.y() - p.y()) * 0.02), 0.1, 18.0);
+        woke |= !b.on;
+        b.on = true;
+        continue;
+      }
+      b.q = fEqQ[i];
       b.f = std::clamp(fEqFrom[i].first * k, 20.0, 20000.0);
       if (eqHasGain(b) && !(e.mods & kShift)) b.g = std::clamp(fEqFrom[i].second + dg * (eqScale(fS) < 0 ? -1 : 1), -30.0, 30.0);
       woke |= !b.on;
@@ -169,13 +225,20 @@ bool PictureView::eqPointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Up && (fDrag || fBoxing)) {
     if (fBoxing) { fEq->box.reset(); fBoxing = false; selected(); }
     fDrag = false;
+    fEq->held = false;
     invalidate();
     return true;
   }
   if (e.kind == PointerEvent::Move) {
     const int h = fEq->hit(in, fS, p);
     const float x = in.contains(p.x(), p.y()) ? p.x() : -1;
-    if (h != fEq->hover || x != fEq->hoverX) { fEq->hover = h; fEq->hoverX = x; invalidate(); }
+    // on a marked hump, or within reach of the curve: a band can start here
+    std::optional<SkPoint> g;
+    if (h < 0 && x >= 0 && (int)fS.bands.size() < kMaxBands) {
+      if (const EqGraph::Peak* k = fEq->peakAt(p)) g = SkPoint{k->x, k->y};
+      else if (const float y = fEq->sumY(in, fS, p.x()); std::fabs(y - p.y()) < 7) g = SkPoint{p.x(), y};
+    }
+    if (h != fEq->hover || x != fEq->hoverX || g != fEq->ghost) { fEq->hover = h; fEq->hoverX = x; fEq->ghost = g; invalidate(); }
   }
   return false;
 }
@@ -199,6 +262,7 @@ std::string DevicePanel::wantsSpectrum() const {
 void DevicePanel::buildEq(View* side) {
   fEqBox = side->add<View>();
   fEqBox->gap(4);
+  fEqBox->minWidth(312);  // the dials beside it keep their place whatever is selected
   if (!fS.bands.empty()) fPic->eq()->sel = {0};
   fPic->onBands = [this](bool rebuild) {
     fS.preset.clear();
@@ -295,18 +359,45 @@ void DevicePanel::eqBands() {
     row->add<Button>("Remove", [this] { eqRemove(); });
     fEqBox->add<Label>("Drag one of their dots to move them together.", 1, Label::Mut);
   }
-  if (fBand < 0) { sync(); relayout(); return; }
+  if (fBand < 0) {
+    if (sel.empty())
+      fEqBox->add<Label>(fS.bands.empty() ? "Drag the yellow line up or down to make a band.\nA double-click on the graph adds one too." : "Click a dot or a number to work on that band.\nDrag the yellow line to make a new one.", 1, Label::Mut)->lines(2);
+    sync();
+    relayout();
+    return;
+  }
 
   const Band& B = fS.bands[fBand];
-  View* row = fEqBox->add<View>();
-  row->row().gap(6).alignItems(0);
-  DialRow* dr = row->add<DialRow>();
+  const SkColor col = eqmap::bandColor(fBand);
+  auto strip = [&] {
+    View* v = fEqBox->add<View>();
+    v->row().gap(4).alignItems(1);
+    return v;
+  };
+  auto group = [&](View* in) {  // buttons that belong together stand closer
+    View* v = in->add<View>();
+    v->row().gap(1);
+    return v;
+  };
+  // the shape: one click on its picture
+  View* shapes = group(strip());
+  for (auto& t : kBandTypes) {
+    auto* b = shapes->add<ShapeButton>(t, [this, t] { eqEdit([&](Band& x) { x.t = t; }); });
+    b->setOn(B.t == t);
+    b->tip = std::string(bandTypeName(t)) + (t == "tilt" ? ": turns the whole sound darker or brighter around this frequency" : "");
+  }
+  // its numbers
+  View* nums = strip();
+  DialRow* dr = nums->add<DialRow>();
   dr->row().padding(4, 4).gap(2);
-  std::vector<std::string> keys{"band.f", "band.g", "band.q"};
+  // only the dials this shape has: a cut has no gain, a shelf and a tilt no width
+  std::vector<std::string> keys{"band.f"};
+  if (eqHasGain(B)) keys.push_back("band.g");
+  if (B.t != "lowshelf" && B.t != "highshelf" && B.t != "tilt") keys.push_back("band.q");
   if (B.dyn && eqHasGain(B)) keys.insert(keys.end(), {"band.dr", "band.th"});
   for (const std::string& k : keys) {
     const ParamDef* q = &eqBandParam(k);
-    Dial* d = dr->addDial(q->label, eqmap::bandColor(fBand), 32);
+    Dial* d = dr->addDial(q->label, col, 32);
     d->defaultValue = (float)q->toNorm(q->def);
     d->bipolar = q->lo < 0 && q->hi > 0;
     d->format = [q](float t) { return q->format(q->fromNorm(t)); };
@@ -316,72 +407,53 @@ void DevicePanel::eqBands() {
       Band& b = fS.bands[fBand];
       const double v = q->fromNorm(t);
       (q->k == "band.f" ? b.f : q->k == "band.g" ? b.g : q->k == "band.q" ? b.q : q->k == "band.dr" ? b.dr : b.th) = v;
-      if (!b.on) { b.on = true; if (fEqOn) fEqOn->setOn(true); }
+      if (!b.on) { b.on = true; if (fEqOn) { fEqOn->on = true; fEqOn->invalidate(); } }
       fS.preset.clear();
       fPic->invalidate();
       emit("bands");
     };
     fDials.push_back({q->k, d});
   }
-  View* col = row->add<View>();
-  col->gap(4);
-  auto menuUnder = [this](Button* b, std::vector<ui::MenuItem> items) {
-    const SkRect r = b->winRect();
-    openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
-  };
-  auto* type = col->add<Button>(bandTypeName(B.t));
-  type->onClick = [this, type, menuUnder] {
-    std::vector<ui::MenuItem> items;
-    for (auto& t : kBandTypes) {
-      ui::MenuItem m{bandTypeName(t), [this, t] { eqEdit([&](Band& b) { b.t = t; }); }};
-      m.check = true;
-      m.checked = fS.bands[fBand].t == t;
-      items.push_back(m);
+  if (eqIsPass(B)) {  // how steep the cut is, beside its dials
+    View* steep = nums->add<View>();
+    steep->gap(3);
+    steep->add<Label>("Slope, dB an octave", 1, Label::Mut);
+    for (int row = 0; row < kSlopeN; row += 3) {
+      View* g = group(steep);
+      for (int k = row; k < std::min(kSlopeN, row + 3); ++k) {
+        const int sl = kSlopes[k];
+        auto* b = g->add<Button>(std::to_string(sl), [this, sl] { eqEdit([&](Band& x) { x.sl = sl; }); });
+        b->minWidth(31);
+        b->setOn(B.sl == sl);
+        b->tip = std::to_string(sl) + " dB an octave (also: the wheel over its dot)";
+      }
     }
-    menuUnder(type, std::move(items));
-  };
-  fEqOn = col->add<Button>("On");
-  fEqOn->toggles();
-  fEqOn->setOn(B.on);
-  fEqOn->onClick = [this] { const bool on = fEqOn->on(); eqEdit([&](Band& b) { b.on = on; }); };
-  col->add<Button>("Remove", [this] { eqRemove(); });
-
-  View* more = fEqBox->add<View>();
-  more->row().gap(4).alignItems(1);
+  }
+  // what it does: on, alone, reacting, where, away
+  View* more = strip();
+  fEqOn = more->add<IconButton>(IconButton::Power, [this] { const bool on = !fS.bands[fBand].on; eqEdit([&](Band& b) { b.on = on; }); }, "Band on / off (also: double-click its dot)");
+  fEqOn->on = B.on;
+  fEqOn->lit = col;
   auto* solo = more->add<Button>("Solo", [this] {
     const bool on = !fS.bands[fBand].solo;
     for (auto& b : fS.bands) b.solo = false;
     eqEdit([&](Band& b) { b.solo = on; });
   });
   solo->setOn(B.solo);
-  solo->tip = "Hear only this band";
+  solo->tip = "Hear only what this band works on";
   if (eqHasGain(B)) {
     auto* dyn = more->add<Button>("Dynamic", [this] { eqEdit([](Band& b) { b.dyn = !b.dyn; }); });
     dyn->setOn(B.dyn);
-    dyn->tip = "The gain reacts to the level in this band";
+    dyn->tip = "The gain reacts to the level in this band: Range is how far, Thresh from which level";
   }
-  View* place = more->add<View>();
-  place->row().gap(1);
+  View* place = group(more);
   static const char* const kPlace[3][3] = {{"st", "Stereo", "This band works on both sides"}, {"m", "Mid", "Only on the middle"}, {"s", "Side", "Only on the sides"}};
   for (auto& q : kPlace) {
     auto* b = place->add<Button>(q[1], [this, k = std::string(q[0])] { eqEdit([&](Band& x) { x.pl = k; }); });
     b->setOn(B.pl == q[0]);
     b->tip = q[2];
   }
-  if (eqIsPass(B)) {
-    auto* sl = more->add<Button>(std::to_string(B.sl) + " dB/oct");
-    sl->tip = "How steep the cut is";
-    sl->onClick = [this, sl, menuUnder] {
-      std::vector<ui::MenuItem> items;
-      for (int s : kSlopes) {
-        ui::MenuItem m{std::to_string(s) + " dB/oct", [this, s] { eqEdit([&](Band& b) { b.sl = s; }); }};
-        m.check = true;
-        m.checked = fS.bands[fBand].sl == s;
-        items.push_back(m);
-      }
-      menuUnder(sl, std::move(items));
-    };
-  }
+  more->add<IconButton>(IconButton::Trash, [this] { eqRemove(); }, "Remove this band (also: Alt + click its dot)");
   sync();
   relayout();
 }
@@ -461,6 +533,7 @@ std::vector<ui::MenuItem> DevicePanel::eqDisplayItems() {
   chips("Tilt, dB an octave", {{"0", "0"}, {"3", "3"}, {"4.5", "4.5"}, {"6", "6"}}, d.tilt == 4.5 ? "4.5" : std::to_string((int)d.tilt), view("tilt"));
   chips("Range", {{"60", "60 dB"}, {"90", "90 dB"}, {"120", "120 dB"}}, std::to_string(d.range), view("rng"));
   chips("Peak line", {{"off", "Off"}, {"hold", "Hold"}, {"freeze", "Freeze"}}, d.peak, view("pk"));
+  chips("Gain range of the graph", {{"6", "6 dB"}, {"12", "12 dB"}, {"24", "24 dB"}, {"30", "30 dB"}}, std::to_string(d.gain), view("gr"));
   items.push_back({"Reset the peak line", [this] { fPic->eq()->resetPeak(); fPic->invalidate(); }});
   return items;
 }

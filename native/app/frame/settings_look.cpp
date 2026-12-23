@@ -8,6 +8,7 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/utils/SkParsePath.h"
+#include "yoga/Yoga.h"
 
 namespace fn::frame {
 using namespace ui;
@@ -32,12 +33,15 @@ const SkPath* iconOf(const std::string& tab) {  // 16 x 16
     add("look", "M8 2a6 6 0 1 0 0 12a1.6 1.6 0 0 0 1.2 -2.7a1.5 1.5 0 0 1 1.1 -2.5H12a2 2 0 0 0 2 -2C14 4 11.3 2 8 2M5 7.5h.01M7 4.8h.01M10.3 5.2h.01");
     add("layout", "M2.5 2.5H13.5V13.5H2.5ZM2.5 9.5H13.5M6 2.5V9.5");
     add("audio", "M2.5 6V10H5L8.5 13V3L5 6ZM11 5.8a3 3 0 0 1 0 4.4M12.8 4a5.6 5.6 0 0 1 0 8");
+    add("plugins", "M5.5 2V5M10.5 2V5M3.5 5H12.5V8a4.5 4 0 0 1 -9 0ZM8 12V14.5");
     add("midi", "M2.5 3H13.5V13H2.5ZM6.2 3V9M9.8 3V9M5.2 3V8.5H7.2V3M8.8 3V8.5H10.8V3");
     add("mixer", "M4 2.5V13.5M8 2.5V13.5M12 2.5V13.5M2.6 9.5H5.4M6.6 5H9.4M10.6 11H13.4");
     add("arrange", "M2.5 3H8V5.6H2.5ZM6 6.8H13.5V9.4H6ZM3.5 10.6H10V13.2H3.5Z");
     add("project", "M2.5 12.5V4H6.5L8 5.8H13.5V12.5Z");
     add("export", "M8 9.5V2.5M5 5.2L8 2.3L11 5.2M3 9V13.5H13V9");
     add("performance", "M2.5 12a6 6 0 1 1 11 0M8 10.5L11 6.2M7 11.2a1 1 0 1 0 2 0a1 1 0 1 0 -2 0");
+    add("plugins", "M6 2.5V5.5M10 2.5V5.5M4 5.5H12V8.5a4 4 0 0 1 -8 0ZM8 12.5V14");
+    add("chords", "M2.5 4H13.5V12H2.5ZM5.2 4V8.5M8 4V8.5M10.8 4V8.5M4 12V8.5H6.4V12M9.6 12V8.5H12V12");
     add("developer", "M5.5 4.5L2 8L5.5 11.5M10.5 4.5L14 8L10.5 11.5M9 3L7 13");
     return r;
   }();
@@ -88,79 +92,6 @@ class LookPreview : public View {
   std::string describe() const override { return "Look preview"; }
 };
 
-// ---- one channel and the Master, with the parts the rows below switch on and off
-
-class MixerPreview : public View {
- public:
-  explicit MixerPreview(Prefs& p) : fP(p) {
-    height(150);
-    fObs = p.observe([this](const std::string& id) { if (id.rfind("mixer.", 0) == 0) invalidate(); });
-  }
-  ~MixerPreview() override { fP.unobserve(fObs); }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    const Theme& t = x.th;
-    const SkRect b = bounds();
-    box(c, 0, 0, b.width(), b.height(), t.bg, t.radiusL);
-    const bool compact = fP.flag("mixer.compact");
-    const float wide = (compact ? 64.f : (float)fP.number("mixer.stripPx")) * 0.8f, master = (float)fP.number("mixer.masterPx") * 0.8f;
-    static const SkColor cols[4] = {0xff4f8dff, 0xffff9d3c, 0xff35c48d, 0xffc56bff};
-    c->save();
-    c->clipRect(b);
-    float at = 8;
-    for (int i = 0; at + wide < b.width() - master - 14; ++i, at += wide + 4) strip(c, t, at, wide, cols[i % 4], i, false);
-    strip(c, t, b.width() - master - 8, master, t.accent, 0, true);
-    c->restore();
-  }
-  std::string describe() const override { return "Mixer preview"; }
-
- private:
-  void strip(SkCanvas* c, const Theme& t, float x, float w, SkColor col, int i, bool master) const {
-    const float top = 8, bottom = bounds().height() - 8;
-    const SkColor btn = mix(t.btnTop, t.btnBot, 0.6f);
-    box(c, x, top, w, bottom - top, t.strip, 3);
-    box(c, x, top, w, 3, col, 1.5f);
-    float y = top + 7, l = x + 5, in = w - 10;
-    if (!master && fP.flag("mixer.channelNumber")) { box(c, l, y, 6, 5, t.mut, 1); box(c, l + 9, y, std::max(4.f, in - 16), 5, t.ink, 2); }
-    else box(c, l, y, in * 0.7f, 5, t.ink, 2);
-    y += 10;
-    if (master && fP.flag("mixer.masterLoudness")) { box(c, l, y, in, 13, t.display, 2); box(c, l + 3, y + 4, in * 0.4f, 5, t.unit, 1); y += 17; }
-    if (!master && fP.flag("mixer.showFx")) { box(c, l, y, in, 6, btn, 1.5f); box(c, l, y + 8, in, 6, btn, 1.5f); y += 17; }
-    if (!master && fP.flag("mixer.showSends")) { box(c, l, y, in, 3, t.line); box(c, l, y, in * (0.35f + 0.12f * (i % 4)), 3, t.accent); y += 7; }
-    if (!master && fP.flag("mixer.showOut")) { box(c, l, y, in, 6, t.display, 1.5f); y += 9; }
-    const int pic = std::atoi(fP.text("mixer.picture").c_str());
-    if (!master && pic > 0) {
-      box(c, l, y, in, 18, t.display, 2);
-      for (float q = 0; q < in - 5; q += 3) {
-        const float v = std::fabs(std::sin(q * 0.35f + i * 1.3f));
-        if (pic == 2) box(c, l + 2 + q, y + 9 - 6 * v, 1.5f, 12 * v + 1, col, 0.7f);
-        else if (pic == 4) box(c, l + 2 + q, y + 3, 2.5f, 12, withAlpha(col, 0.15f + 0.7f * v), 0);
-        else box(c, l + in / 2 + (q - in / 2) * 0.5f * v, y + 3 + std::fmod(q * 5, 12.f), 1.5f, 1.5f, col, 0.7f);
-      }
-      y += 21;
-    }
-    float end = bottom - 5;
-    if (fP.flag("mixer.showButtons")) { box(c, l, end - 8, in / 2 - 1.5f, 8, btn, 2); box(c, l + in / 2 + 1.5f, end - 8, in / 2 - 1.5f, 8, i == 1 ? t.accentFill : btn, 2); end -= 12; }
-    if (!master && fP.flag("mixer.showPan")) { box(c, l, end - 4, in, 3, t.line); box(c, l + in * (0.4f + 0.1f * (i % 3)), end - 6, 2, 7, t.ink, 1); end -= 10; }
-    if (end - y < 12) return;
-    const float mid = x + w / 2, h = end - y;
-    const bool wells = fP.flag("mixer.levelWells");
-    const float mw = wells ? std::min(9.f, in * 0.18f) : 3.5f;
-    for (int k = 0; k < 2; ++k) {  // the meters
-      const float mx = wells ? mid - mw - 1 + k * (mw + 2) : mid + 7 + k * (mw + 1.5f), v = 0.55f + 0.1f * ((i * 2 + k) % 4);
-      box(c, mx, y, mw, h, t.display, 1);
-      box(c, mx, end - h * v, mw, h * v, t.ok, 1);
-      if (fP.flag("mixer.peakHold")) box(c, mx, end - h * std::min(0.97f, v + 0.1f), mw, 1.5f, t.ink, 0);
-    }
-    if (!wells) {  // the fader
-      box(c, mid - 3, y, 2, h, t.line, 1);
-      box(c, mid - 8, end - h * (0.62f + 0.06f * (i % 3)) - 3, 12, 6, t.ink, 1.5f);
-    }
-    if (fP.flag("mixer.showScale")) for (int k = 0; k < 4; ++k) box(c, l, y + 2 + k * (h - 5) / 3, 5, 1, t.mut, 0);
-  }
-  Prefs& fP;
-  int fObs = 0;
-};
-
 }  // namespace
 
 void drawTabIcon(SkCanvas* c, const std::string& tab, const SkRect& r, SkColor col) {
@@ -178,19 +109,83 @@ void drawTabIcon(SkCanvas* c, const std::string& tab, const SkRect& r, SkColor c
   c->restore();
 }
 
+SkColor tabColor(const std::string& tab, const Theme& t) {
+  static const std::map<std::string, SkColor> m = {
+      {"general", 0xff8fa3c8}, {"look", 0xffb79bff}, {"layout", 0xff4fd1c5}, {"audio", 0xff5b9dff}, {"midi", 0xff4ecb83},
+      {"mixer", 0xfff2b84b}, {"arrange", 0xffff9d5c}, {"project", 0xffe8d25a}, {"export", 0xff5fd0ee},
+      {"performance", 0xffff7a9c}, {"developer", 0xffa0a6b4}, {"plugins", 0xff7ad6a0}, {"chords", 0xffc98bff},
+  };
+  auto it = m.find(tab);
+  const SkColor c = it == m.end() ? t.lab : it->second;
+  return t.light ? mix(c, SK_ColorBLACK, 0.62f) : c;  // on a light page the same hue, darker
+}
+
+namespace {
+class PageHead : public View {
+ public:
+  PageHead(std::string tab, const std::string& title, const std::string& about) : fTab(std::move(tab)) {
+    row().alignItems(1).gap(8).padding(2, 4);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 50);
+    View* words = add<View>();
+    words->grow().shrink(1).gap(1);
+    words->add<Label>(title, 4, Label::Ink, 600)->lines(1);
+    if (!about.empty()) words->add<Label>(about, 1, Label::Mut)->lines(2);
+    YGNodeStyleSetMinHeight(node(), 40);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkColor col = tabColor(fTab, x.th);
+    const SkRect tile = SkRect::MakeXYWH(4, bounds().centerY() - 18, 36, 36);
+    c->drawRRect(SkRRect::MakeRectXY(tile, 9, 9), fillOf(withAlpha(col, x.th.light ? 0.16f : 0.14f)));
+    SkPaint s = fillOf(withAlpha(col, 0.35f));
+    s.setStyle(SkPaint::kStroke_Style);
+    c->drawRRect(SkRRect::MakeRectXY(tile.makeInset(0.5f, 0.5f), 9, 9), s);
+    drawTabIcon(c, fTab, tile.makeInset(8, 8), col);
+  }
+  std::string describe() const override { return "Page title"; }
+
+ private:
+  std::string fTab;
+};
+
+class SectionHead : public View {
+ public:
+  SectionHead(std::string tab, const std::string& title) : fTab(std::move(tab)) {
+    padding(0, 4);
+    YGNodeStyleSetPadding(node(), YGEdgeTop, 8);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 14);
+    add<Label>(title, 2, Label::Lab, 600);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const float y = bounds().bottom() - 14;
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(4, y, 3, 12), 1.5f, 1.5f), fillOf(tabColor(fTab, x.th)));
+  }
+
+ private:
+  std::string fTab;
+};
+}  // namespace
+
+View* addPageHead(View* page, const std::string& tab, const std::string& title, const std::string& about) {
+  return page->add<PageHead>(tab, title, about);
+}
+void addSectionHead(View* page, const std::string& tab, const std::string& title) { page->add<SectionHead>(tab, title); }
+
 std::string tabAbout(const std::string& tab) {
   static const std::map<std::string, std::string> m = {
       {"general", "What happens when Fortuan starts, closes and tells you something"},
       {"look", "Colours and size of the whole app"},
       {"layout", "Drag the blocks up or down. Click or drag the track headers to put them on the other side"},
-      {"audio", "Sound card, listening and plug-ins"},
+      {"audio", "Sound card, listening and recording delay"},
+      {"plugins", "Which plug-ins Fortuan finds, and where it looks"},
       {"midi", "Controllers, capture, count-in and metronome"},
-      {"mixer", "What each channel shows and how the meters move"},
+      {"mixer", "Click a picture to choose it, a part of the channel to show or hide it. Right-click: back to the default"},
       {"arrange", "Grid, playhead, zoom and scroll"},
       {"project", "Copies that keep your songs safe"},
       {"export", "The file you get when you export a song"},
       {"performance", "How much the drawing may cost"},
       {"developer", "Advanced tools and resets"},
+      {"chords", "The chord sets for the Push pads and the keyboard: click one to load it, the star keeps it in Favourites"},
+      {"plugins", "Where Fortuan looks for plug-ins, and what it found"},
   };
   auto it = m.find(tab);
   return it == m.end() ? "" : it->second;
@@ -209,7 +204,6 @@ void Card::paint(SkCanvas* c, const Ctx& x) {
 void addPreview(View* page, const std::string& tab, Prefs& p) {
   if (tab == "look") page->add<LookPreview>();
   if (tab == "layout") addLayoutPreview(page, p);
-  if (tab == "mixer") page->add<MixerPreview>(p);
 }
 
 }  // namespace fn::frame

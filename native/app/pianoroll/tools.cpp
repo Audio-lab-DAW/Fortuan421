@@ -358,9 +358,9 @@ void PrCanvas::zoomBy(float f, SkPoint at, bool time, bool tall) {
     ppb = std::clamp(ppb * f, 2.0, 1200.0);
     x0 = b - (px - KEYW) / ppb;
   }
-  if (tall) {
+  if (tall && !folded()) {
     const float row = (at.y() - RUL + y0) / rowH;
-    rowH = std::clamp(rowH * f, 4.f, 40.f);
+    rowH = std::clamp(rowH * f, 4.f, maxRow());
     y0 = std::clamp(row * rowH - (at.y() - RUL), 0.f, maxY());
   }
   invalidate();

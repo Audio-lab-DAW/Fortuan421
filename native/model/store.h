@@ -154,6 +154,8 @@ public:
     void closeStep() { amendable_ = false; }
 
     // listeners run on the writing thread at the end of each commit, undo, redo and load
+    // `fn` sees every edit just before it goes in and may add to it (the additions are part of the same step)
+    void prepare(std::function<void(Tx&)> fn) { prepare_ = std::move(fn); }
     size_t listen(Listener fn) { listeners_.push_back(std::move(fn)); return listeners_.size() - 1; }
     void unlisten(size_t id) { if (id < listeners_.size()) listeners_[id] = nullptr; }
 
@@ -162,6 +164,7 @@ private:
     static double nowSec() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
     bool commitTx(Tx& tx) {
         if (tx.ops_.empty()) { tx.abort(); return true; }   // nothing changed: no step
+        if (prepare_) prepare_(tx);
         Value before = root_;
         root_ = tx.root_;
         seq_++;
@@ -202,6 +205,7 @@ private:
     uint64_t seq_ = 0, dropped_ = 0;
     bool amendable_ = false;
     std::vector<Listener> listeners_;
+    std::function<void(Tx&)> prepare_;
 };
 
 inline bool Tx::commit() {

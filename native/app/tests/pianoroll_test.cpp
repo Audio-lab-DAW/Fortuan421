@@ -17,6 +17,8 @@
 #include "arrange/arrange.h"
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
+#include "core/ui/anim.h"
+#include "keyboard/genie.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -24,6 +26,7 @@
 #include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
+#include "yoga/Yoga.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -417,11 +420,32 @@ int main(int argc, char** argv) {
                   S->tracks[mt].clips[mc].start, S->tracks[mt].clips[mc].len, x, y);
       click(x, y);
       click(x, y, 0, 0, 2);
+      {  // it zooms there: the clip's rectangle only grows, evenly, and a press lands it at once
+        const float w0 = r.width();
+        float last = w0, most = 0;
+        int frames = 0;
+        double worst = 0, sum = 0;
+        while (A->picMoving() && frames < 60) {
+          const auto t0 = clk::now();
+          frame();
+          const double ms = std::chrono::duration<double, std::milli>(clk::now() - t0).count();
+          worst = std::max(worst, ms); sum += ms;
+          if (getenv("TMPMS")) std::printf(" %.0f", ms);
+          const SkRect q = A->timeline()->clipRect(mt, mc);
+          if (q.width() < last - 1) most = 1e9f;
+          most = std::max(most, q.width() - last);
+          last = q.width();
+          if (++frames == 5 || frames == 9 || frames == 13) shot("pic-move-" + std::to_string(frames));
+        }
+        std::printf("  zoom into the clip: %d frames, %.0f to %.0f pt, largest step %.0f; %.1f ms a frame, worst %.1f (CPU renderer)\n", frames, w0, last, most, sum / std::max(1, frames), worst);
+        check(frames >= 12 && frames <= 20 && most < (last - w0) * 0.4f, "opening zooms to the clip in about a quarter of a second, without a jump");
+        check(R->alpha == 1, "then the editor stands there");
+      }
       settle(0.3);
       check(R->isOpen() && R->clipId == id && R->inClip, "double-click opens the short clip's notes inside it");
       const song::Clip& k = S->tracks[mt].clips[mc];
       const float cw = float(k.len * A->view().ppb), tw = A->timelineWidth();
-      check(cw > tw * 0.7f && cw < tw * 0.85f, "the arrangement zooms so the clip fills about 80% of the width (picFit)");
+      check(cw > tw * 0.88f && cw < tw, "the arrangement zooms so the clip fills the width beside the keys (" + std::to_string(cw / tw) + ")");
       check(A->rowHeight(mt) > rowH0 * 2, "the clip's track grows tall");
       {
         bool lo = false; double la = 0, lb = 0;
@@ -436,6 +460,22 @@ int main(int argc, char** argv) {
         if (ny < ui::PrCanvas::RUL - 1 || ny + R->canvas()->rowH > R->canvas()->gridBottom() + 1) vis = false;
       }
       check(vis, "every note of the clip is in view");
+      check(cv.height() > A->timeline()->bounds().height() * 0.6f, "the editor takes most of the height (" + std::to_string(cv.height() / A->timeline()->bounds().height()) + ")");
+      auto inPlace = [&](const song::Clip& k) {  // the notes stand where the clip on its track shows them, in time and in height
+        const ui::PrCanvas* C = R->canvas();
+        const float gh = C->gridBottom() - ui::PrCanvas::RUL, left = C->winRect().left() - A->timeline()->winRect().left();
+        const auto rows = ui::ArrTimeline::noteRows(k.lo, k.hi, 58, 5);  // the clip on a track of the usual height
+        float dx = 0, dy = 0;
+        for (const auto& n : R->notes) {
+          if (n.s < k.off || n.s >= k.off + k.len) continue;
+          const SkRect q = C->noteRect(n);
+          dx = std::max(dx, std::fabs(left + q.left() - A->timeline()->xOf(k.start + n.s - k.off)));
+          dy = std::max(dy, std::fabs((q.centerY() - ui::PrCanvas::RUL) / gh - (rows.top(n.p) + rows.noteH / 2) / 58));
+        }
+        std::printf("  notes %d..%d, rows of %.1f pt: off by %.2f pt in time, %.3f of the height\n", k.lo, k.hi, C->rowH, dx, dy);
+        check(dx < 0.6f && dy < 0.03f, "every note keeps its place in the clip");
+      };
+      inPlace(k);
       shot2("pic-1-opened");
       {  // Ctrl + wheel over the notes: the arrangement zooms like a picture, the keys and the track with it
         ui::PrCanvas* C = R->canvas();
@@ -456,6 +496,183 @@ int main(int argc, char** argv) {
         app.scroll(e);
         settle(0.4);
         check(std::fabs(A->view().ppb - ppb) < 0.01 && std::fabs(A->rowHeight(mt) - tall) < 1.5f && std::fabs(C->rowH - key) < 0.05f, "and back out");
+        {  // zoomed in further: the editor fills its clip down to the devices, the round bars float over it, the X stays in view
+          const ui::ArrView kv = A->view();
+          const float ky = C->y0, kr = C->rowH;
+          e.dy = 40;
+          for (int i = 0; i < 6; ++i) {
+            app.scroll(e); settle(0.1);
+            const SkRect t = A->timeline()->winRect(), q = C->winRect(), cb = R->clipBox().makeOffset(A->winRect().left(), A->winRect().top());
+            const SkRect b1 = R->picBar()->winRect(), b2 = R->picBar2()->winRect(), wp = R->windowPill()->winRect();
+            check(std::fabs(q.bottom() - std::min(t.bottom(), cb.bottom())) < 1.1f, "zoomed in, the editor reaches the clip's foot or the devices (" + std::to_string(q.bottom()) + ", " + std::to_string(t.bottom()) + ")");
+            check(b1.bottom() < b2.top() && b2.bottom() <= t.bottom() + 0.5f && b1.top() > q.top() + 60, "the round bars are in view (" + std::to_string(b1.top()) + ".." + std::to_string(b2.bottom()) + ")");
+            check(wp.top() >= t.top() - 27 && wp.bottom() < t.bottom() && wp.left() >= t.left() && wp.right() <= t.right() + 1, "the NOTES pill with its X is in view (" + std::to_string(wp.left()) + ", " + std::to_string(wp.top()) + ")");
+            const SkRect lb = b2; ui::View* hit = app.ui().viewAt({lb.left() + 30, lb.centerY()});
+            check(hit && hit != C && hit != A->timeline(), "the second bar lies over the notes");
+            if (i == 2) shot2("pic-1b-zoomed-more");
+          }
+          {  // the lowest key scrolls out from under the bars
+            ScrollEvent d = e; d.mods = 0; d.dy = -100000; 
+            C->scroll(d, {300, 200}); frame();
+            const float low = C->winRect().top() + C->yOf(0) + C->rowH;
+            check(low <= R->picBar()->winRect().top() + 1, "the lowest row scrolls clear of the bars (" + std::to_string(low) + ")");
+          }
+          A->view() = kv; A->viewChanged(); settle(0.2);
+          C->y0 = ky; C->rowH = kr; C->invalidate(); settle(0.1);
+        }
+        {  // small zoom steps, as a trackpad makes, at several interface sizes: no text of the round bars leaves its button
+          const ui::ArrView kv = A->view();
+          const float kr = C->rowH, ky = C->y0;
+          std::string bad;
+          auto look = [&] {
+            for (auto& bar : R->children()) {
+              if (bar->hidden() || std::fabs(bar->bounds().height() - 30) > 1.2f) continue;  // the two round bars
+              for (auto& pl : bar->children())
+                for (auto& l : pl->children()) {
+                  if (pl->hidden() || l->hidden() || !YGNodeHasMeasureFunc(l->node())) continue;
+                  const SkRect f = l->frame();
+                  const float lo = YGNodeLayoutGetPadding(pl->node(), YGEdgeLeft), hi = pl->bounds().width() - YGNodeLayoutGetPadding(pl->node(), YGEdgeRight);
+                  if (f.left() < lo - 2.5f || f.right() > hi + 2.5f) bad += pl->tip.substr(0, 14) + " " + std::to_string(f.left()) + ".." + std::to_string(f.right()) + " of " + std::to_string(pl->bounds().width()) + "; ";
+                }
+            }
+          };
+          for (float z : {0.9f, 1.1f, 1.25f, 1.f}) {
+            app.ui().setZoom(z);
+            for (int i = 0; i < 40 && bad.empty(); ++i) {
+              e.dy = i % 20 < 10 ? -7.f : 6.f;
+              app.scroll(e);
+              frame();
+              look();
+              if (!bad.empty()) { std::printf("  interface %.2f, step %d: %s\n", z, i, bad.c_str()); shot2("pic-1b-labels"); }
+            }
+          }
+          app.ui().setZoom(1);
+          check(bad.empty(), "every text of the round bars stays in its button while zooming, at every interface size");
+          A->view() = kv; A->viewChanged(); settle(0.2);
+          C->rowH = kr; C->y0 = ky; e.dy = 40;
+        }
+      }
+      {  // Shift-click on other clips, notes and sound: they are drawn behind the notes, where they play
+        ui::PrCanvas* C = R->canvas();
+        const ui::ArrView keepV = A->view();
+        const double ks = k.start, ke = k.start + k.len;
+        auto find = [&](bool midi, bool meets, int skip) {
+          for (int t = 0; t < (int)S->tracks.size(); ++t)
+            for (int c = 0; c < (int)S->tracks[t].clips.size() && t != mt && !S->tracks[t].hidden; ++c) {
+              const song::Clip& o = S->tracks[t].clips[c];
+              if (o.midi != midi || (midi ? o.notes.empty() : !S->peaks.count(o.buf)) || (o.start < ke - 0.5 && o.start + o.len > ks + 0.5) != meets || o.len < 1) continue;
+              if (midi && meets && std::none_of(o.notes.begin(), o.notes.end(), [&](const song::Note& n) { return o.start + n.s < ke && o.start + n.s + n.l > ks; })) continue;
+              if (skip-- == 0) return std::pair{t, c};
+            }
+          return std::pair{-1, -1};
+        };
+        // scrolls the clip's row into view and gives a free point on it (window), away from the editor and the playhead
+        auto spot = [&](int t, int c) {
+          for (float up : {280.f, 340.f, 20.f, 200.f}) {
+            A->view().y0 = std::max(0.f, A->rowTop(t) - up);
+            const song::Clip& o = S->tracks[t].clips[c];
+            if (o.start > ke - 0.5 || o.start + o.len < ks + 0.5) A->view().x0 = o.start - 2;
+            A->viewChanged();
+            settle(0.1);
+            const SkRect r = A->timeline()->clipRect(t, c), tw2 = A->timeline()->winRect();
+            const float y = tw2.top() + r.centerY() + 4;
+            for (float x = std::max(tw2.left() + 80, tw2.left() + r.left() + 25); x < std::min(tw2.right() - 20, tw2.left() + r.right() - 25); x += 40) {
+              ui::View* v = app.ui().viewAt({x, y});
+              if (v == A->timeline() && std::fabs(x - tw2.left() - A->timeline()->xOf(A->beatNow())) > 12) return SkPoint{x, y};
+            }
+          }
+          return SkPoint{-1, -1};
+        };
+        // two recordings beside the clip: beats that fade, and a swell that starts before it
+        const int steps00 = (int)S->history().undoSteps().size();
+        for (int q = 0; q < 2; ++q) {
+          std::vector<float> L(48000 * 6);
+          for (size_t i = 0; i < L.size(); ++i) {
+            const double sec = i / 48000.0, env = q ? 0.5 + 0.5 * std::sin(sec * 2) : std::exp(-6 * std::fmod(sec, 0.8276));
+            L[i] = float(0.9 * env * std::sin(sec * 6.28318 * (q ? 220 : 90)));
+          }
+          std::string err;
+          const std::string buf = S->addAudio(L, L, 48000, err);
+          S->addAudioTrack((int)S->tracks.size() - 1, q ? "Swell" : "Loop", buf, ks + (q ? -2 : 4), q ? "Swell" : "Loop", "Add audio");
+        }
+        A->edited(true);
+        settle(0.2);
+        A->view() = keepV; A->viewChanged();
+        C->invalidate(); frame();
+        check(C->ghostsDrawn == 0 && C->wavesBehind == 0 && R->behind.empty(), "in the clip nothing is behind the notes at first");
+        const std::set<std::string> sel0 = A->sel;
+        const int steps0 = (int)S->history().undoSteps().size(), selT = A->selTrack;
+        std::string m1, m2, a1, a2;
+        auto pick = [&](std::pair<int, int> tc, int clicks = 1) {
+          if (tc.first < 0) return std::string();
+          const std::string pid = S->tracks[tc.first].clips[tc.second].id;
+          const SkPoint p = spot(tc.first, tc.second);
+          if (p.x() < 0) { std::printf("  no free point on %s\n", pid.c_str()); return std::string(); }
+          click(p.x(), p.y(), 0, kShift, clicks);
+          settle(0.1);
+          return pid;
+        };
+        m1 = pick(find(true, true, 0));
+        check(!m1.empty() && R->isBehind(m1) && C->ghostsDrawn > 0, "Shift-click on a MIDI clip: its notes are behind these (" + std::to_string(C->ghostsDrawn) + ")");
+        check(R->isOpen() && R->clipId == id, "the editor stays on its clip");
+        check(A->sel == sel0 && A->selTrack == selT && (int)S->history().undoSteps().size() == steps0, "the selection, the track and the undo list stay as they were");
+        const int g1 = C->ghostsDrawn;
+        const auto M2 = find(true, true, 1);
+        m2 = pick(M2);
+        check(!m2.empty() && R->isBehind(m1) && R->isBehind(m2) && C->ghostsDrawn > g1, "a second one comes along (" + std::to_string(C->ghostsDrawn) + ")");
+        a1 = pick(find(false, true, 0));
+        check(!a1.empty() && R->isBehind(a1) && C->wavesBehind == 1, "Shift-click on an audio clip: its wave is behind the notes");
+        a2 = pick(find(false, true, 1), 2);
+        check(!a2.empty() && R->isBehind(a2) && C->wavesBehind == 2 && R->isOpen() && R->clipId == id, "a second audio clip too, also when the clicks come fast");
+        shot2("pic-1c-scrolled");
+        A->view() = keepV; A->viewChanged(); settle(0.2);
+        shot2("pic-1c-behind");
+        const float gt = C->winRect().left() + C->xOf(R->clipOff), at = A->timeline()->winRect().left() + A->timeline()->xOf(R->clipStart);
+        check(std::fabs(gt - at) < 1, "and everything stays lined up with the arrangement");
+        const SkPoint hp = spot(M2.first, M2.second);
+        const SkRect tw3 = A->timeline()->winRect();
+        check(A->timeline()->hintAt({hp.x() - tw3.left(), hp.y() - tw3.top()}).rfind("Shift-click", 0) == 0, "the hint line says what Shift-click does");
+        shot2("pic-1d-picked-clip");
+        pick(M2);
+        check(!R->isBehind(m2) && R->isBehind(m1), "Shift-click again takes that one away");
+        const auto away = find(true, false, 0);
+        if (away.first >= 0) {
+          const size_t n = R->behind.size();
+          pick(away);
+          check(R->behind.size() == n, "a clip that plays at another time is not taken (a line says why)");
+        }
+        A->view() = keepV; A->viewChanged(); settle(0.1);
+        // Shift-drag still copies the clip
+        {
+          const SkPoint p = spot(M2.first, M2.second);
+          const size_t n = S->tracks[M2.first].clips.size();
+          drag(p.x(), p.y(), p.x() + 120, p.y(), 0, kShift);
+          settle(0.1);
+          check(S->tracks[M2.first].clips.size() > n && !R->isBehind(m2), "Shift-drag still makes a copy");
+          while ((int)S->history().undoSteps().size() > steps0) A->undo();
+          settle(0.1);
+          check(S->tracks[M2.first].clips.size() == n && R->isOpen() && R->clipId == id, "undo takes it back, the editor stays");
+        }
+        A->select({sel0.begin(), sel0.end()}, false);
+        A->view() = keepV; A->viewChanged();
+        R->setFold(true);
+        settle(0.1);
+        check(C->ghostsDrawn > 0, "Fold keeps the rows of the notes behind");
+        R->setFold(false);
+        while ((int)S->history().undoSteps().size() > steps00) A->undo();
+        settle(0.1);
+        // the window has its own Ghosts button; what was picked here is forgotten
+        R->setHost(false);
+        settle(0.1);
+        check(R->behind.empty() && C->ghostsDrawn == 0 && C->wavesBehind == 0 && !C->waveBtn().isEmpty(), "Window: nothing picked, its own buttons are there");
+        R->setHost(true);
+        settle(0.1);
+        check(C->waveBtn().isEmpty(), "back in the clip: no wave button");
+        R->close();
+        A->openPianoRoll(id);
+        settle(0.4);
+        A->view() = keepV; A->viewChanged();
+        settle(0.2);
       }
       // a click on another MIDI clip edits that one (another short MIDI clip in view)
       std::string other;
@@ -464,10 +681,10 @@ int main(int argc, char** argv) {
           const song::Clip& o = S->tracks[t].clips[c];
           if (o.id == id) continue;
           SkRect orr = A->timeline()->clipRect(t, c);
-          if (!o.midi || o.notes.empty() || orr.width() < 30 || orr.left() < 10 || orr.right() > tw - 10 || orr.top() < 10 ||
+          if (!o.midi || o.notes.empty() || orr.right() < 80 || orr.left() > tw - 60 || orr.top() < 10 ||
               orr.bottom() > A->timeline()->frame().height() - 10)
             continue;
-          float ox = w.left() + orr.left() + 14, oy = w.top() + orr.bottom() - 6;
+          float ox = w.left() + std::max(10.f, orr.left()) + 50, oy = w.top() + orr.bottom() - 20;
           if (cv.contains(ox, oy) || R->picBar()->winRect().contains(ox, oy) || R->picBar2()->winRect().contains(ox, oy)) continue;
           click(ox, oy);
           other = o.id;
@@ -481,7 +698,9 @@ int main(int argc, char** argv) {
         shot2("pic-2-switched");
       }
       R->close();
-      settle(0.3);
+      check(A->picMoving(), "closing zooms back out");
+      { int n = 0; while (A->picMoving() && n < 60) { frame(); ++n; } check(n >= 12 && n <= 20, "in about a quarter of a second (" + std::to_string(n) + " frames)"); }
+      settle(0.1);
       const ui::ArrView& v1 = A->view();
       check(std::fabs(v1.ppb - v0.ppb) < 1e-6 && std::fabs(v1.x0 - v0.x0) < 1e-6 && std::fabs(v1.y0 - v0.y0) < 0.5f,
             "closing puts the arrangement view back as it was (picLeave)");
@@ -492,6 +711,38 @@ int main(int argc, char** argv) {
         check(lo == S->loopOn && la == S->loopA, "closing gives the song its own loop back");
       }
       shot2("pic-3-closed");
+      {  // what a frame of an ordinary zoom costs in the same place, to compare
+        double ms = 0;
+        for (int i = 0; i < 16; ++i) {
+          ScrollEvent e;
+          e.x = x; e.y = y; e.dy = 12; e.mods = kCtrl;
+          const auto t0 = clk::now();
+          app.scroll(e);
+          frame();
+          ms += std::chrono::duration<double, std::milli>(clk::now() - t0).count() / 16;
+        }
+        std::printf("  an ordinary zoom there: %.1f ms a frame\n", ms);
+        A->view() = v0; A->viewChanged(); settle(0.1);
+      }
+      {  // clips with several pitches, narrow and wide: the notes line up too; a press during the zoom ends it at once
+        int seen = 0;
+        for (auto& t : S->tracks)
+          for (auto& c : t.clips) {
+            const int span = c.hi - c.lo;
+            if (seen > 1 || !c.midi || c.notes.empty() || c.len > 40 || (seen == 0 ? span < 2 || span > 7 : span < 10)) continue;
+            const std::string cid = c.id;
+            A->openPianoRoll(cid);
+            if (seen == 0) { frame(); check(A->picMoving(), "it zooms there"); A->picLand(); check(!A->picMoving() && R->alpha == 1, "a press or a scroll ends the zoom at once"); }
+            settle(0.4);
+            int ti, ci;
+            if (S->findClip(cid, ti, ci)) inPlace(S->tracks[ti].clips[ci]);
+            shot2(seen == 0 ? "pic-4-narrow" : "pic-4-wide");
+            R->close(); settle(0.4);
+            shot2(seen == 0 ? "pic-4-narrow-closed" : "pic-4-wide-closed");
+            ++seen;
+          }
+        check(seen == 2, "the song has clips with few and with many pitches");
+      }
     }
   }
   // the Pad's first MIDI clip, double-clicked in the arrangement
@@ -548,8 +799,8 @@ int main(int argc, char** argv) {
     click(b.left() + 5, b.bottom() - 6);
     check(eng.notesOn == n0 + 1 && K->lit().empty(), "a click on a key plays it");
     press(b.left() + 5, b.bottom() - 6);
-    for (int i = 1; i <= 6; ++i) { app.pointer({PointerEvent::Move, b.left() + 5 + i * 17.f, b.bottom() - 6, 0, 1, 0}); frame(); }
-    release(b.left() + 107, b.bottom() - 6);
+    for (int i = 1; i <= 6; ++i) { app.pointer({PointerEvent::Move, b.left() + 5 + i * 20.f, b.bottom() - 6, 0, 1, 0}); frame(); }
+    release(b.left() + 125, b.bottom() - 6);
     check(eng.notesOn == n0 + 5, "sliding over the keys plays each (" + std::to_string(eng.notesOn - n0) + ")");
     // Caps Lock switches it on too
     app.frame().cmds.run("view.keyboard"); settle(0.1);
@@ -565,7 +816,7 @@ int main(int argc, char** argv) {
     app.frame().cmds.run("view.keyboard"); settle(0.2);
     // move, scale, modes
     const SkRect w0 = K->winRect();
-    float gx = 0, gy = w0.top() + 12;
+    float gx = 0, gy = w0.top() + 20;
     for (auto& v : K->children()[0]->children()) if (v->tip.rfind("Drag to move", 0) == 0) gx = v->winRect().centerX();
     drag(gx, gy, gx - 100, gy - 150);
     check(approx(K->winRect().left(), w0.left() - 100, 1) && approx(K->winRect().top(), w0.top() - 150, 1), "the dots move the window");
@@ -579,9 +830,83 @@ int main(int argc, char** argv) {
     key(Key::X);
     check(K->lit() == std::vector<int>({37}), "Pads: X plays the second drum pad");
     keyUp(Key::X);
-    K->mode = 0; K->compact = true; K->refresh(); settle(0.1); shot("keys-compact");
+{  // nothing sticks out of the head, whatever the size, the keys and the names of scale and chord
+      const ui::kp::Cfg was = K->cfg;
+      bool in = true;
+      for (int m = 0; m < 3; ++m) for (float u : {22.f, 30.f, 34.f, 40.f}) for (int sc : {-1, 1, 17}) {
+        K->mode = m; K->rows = 1;
+        K->setUnit(m == 0 ? u : m == 1 ? u * 19 : u * 10);
+        K->cfg.lock = sc >= 0; K->cfg.scale = std::max(0, sc); K->cfg.inKey = sc != 17; K->cfg.chord = sc == 17 ? 1 : -1;
+        K->refresh(); frame();
+        for (auto& v : K->head()->children()) if (!v->hidden() && v->winRect().right() > K->winRect().right() - 4) {
+          if (in) std::printf("  mode %d size %.0f scale %d: %s ends at %.0f of %.0f\n", m, u, sc, v->describe().c_str(), v->winRect().right() - K->winRect().left(), K->winRect().width());
+          in = false;
+        }
+      }
+      check(in, "the buttons fit into the window at every size");
+      K->cfg = was; K->mode = 0; K->setUnit(38); K->mode = 1; K->setUnit(720); K->mode = 2; K->setUnit(330); K->mode = 0;
+    }
+    // compact and pinned: no frame, a tab at the top right with the handle, Full size, then the pin (Ilja, 7 Dec)
+    auto inHead = [&](const char* start) { for (auto& v : K->head()->children()) if (!v->hidden() && v->tip.rfind(start, 0) == 0) return v->winRect(); return SkRect::MakeEmpty(); };
+    const bool roomy = K->frame().width() > 0;
+    for (int m = 0; m < 3; ++m) {
+      K->mode = m; K->rows = 3; K->compact = true; K->refresh(); settle(0.1);
+      const SkRect w = K->winRect(), h = K->head()->winRect(), g = inHead("Drag to move"), f = inHead("Full size"), p = inHead("Pin");
+      const std::string name = m == 0 ? "piano" : m == 1 ? "qwerty" : "pads";
+      shot("keys-compact-" + name);
+      check(roomy && approx(K->body()->winRect().left(), w.left(), 1) && approx(K->body()->winRect().right(), w.right(), 1) && approx(K->body()->winRect().bottom(), w.bottom(), 1), "compact " + name + ": nothing around the keys");
+      check(approx(h.right(), w.right() - 10, 1) && h.left() > w.left() + 10 && h.bottom() <= K->body()->winRect().top() + 1, "compact " + name + ": the tab sticks out at the top right");
+      check(!g.isEmpty() && g.right() <= f.left() && f.right() <= p.left() && h.contains(p), "compact " + name + ": handle, Full size, pin");
+      check(inHead("Hide").isEmpty(), "compact " + name + ": no other buttons");
+      ui::View* beside = app.ui().viewAt({w.left() + 10, w.top() + 8});
+      while (beside && beside != K) beside = beside->parent();
+      check(!beside, "compact " + name + ": a press beside the tab goes to what is behind");
+    }
+    K->mode = 0;
+    { const float three = K->body()->winRect().height(); K->rows = 1; K->refresh(); settle(0.1); check(three > K->body()->winRect().height() * 2, "compact keeps the rows"); }
     K->compact = false; K->pin = true; K->refresh(); settle(0.1); shot("keys-pinned");
-    K->pin = false;
+    {
+      const SkRect w = K->winRect(), g = inHead("Drag to move"), p = inHead("Pin");
+      check(!g.isEmpty() && g.left() > w.centerX() && p.left() >= g.right() && p.right() > w.right() - 30, "pinned: the handle and the pin sit at the top right");
+      check(inHead("Full size").isEmpty() && inHead("Compact").isEmpty(), "pinned: only those two");
+      drag(g.centerX(), g.centerY(), g.centerX() + 20, g.centerY() + 10);
+      check(approx(K->winRect().left(), w.left() + 20, 1), "pinned: the handle moves it");
+      click(inHead("Pin").centerX(), inHead("Pin").centerY());
+      check(!K->pin, "the pin sets it loose again");
+    }
+    settle(0.1);
+    // hidden: it is sucked into its button, and comes out of it again
+    {
+      const SkRect from = SkRect::MakeXYWH(100, 100, 600, 200), to = SkRect::MakeXYWH(800, 700, 32, 26), up = SkRect::MakeXYWH(800, 10, 32, 20);
+      bool same = true, in = true;
+      for (float u : {0.f, .5f, 1.f}) for (float v : {0.f, .5f, 1.f}) {
+        const SkPoint a = ui::Genie::at(from, to, u, v, 0);
+        same &= approx(a.x(), 100 + 600 * u, .5f) && approx(a.y(), 100 + 200 * v, .5f);
+        for (const SkRect& b : {to, up}) { const SkPoint z = ui::Genie::at(from, b, u, v, 1); in &= approx(z.x(), b.centerX(), 1) && approx(z.y(), b.centerY(), 1); }
+      }
+      check(same && in, "the animation starts as the window and ends inside its button, above or below");
+      const SkRect kb = A->keysButton();
+      check(!kb.isEmpty(), "the transport's keyboard button is found");
+      K->hide();
+      check(K->hidden() && K->genie() && K->genie()->running(), "hiding starts the animation");
+      frame();
+      for (int i = 0; i < 5; ++i) { settle(0.09); shot("keys-genie-" + std::to_string(i)); }
+      settle(0.6);
+      check(!K->genie()->running(), "it ends");
+      K->toggle();
+      check(!K->hidden() && K->genie()->running() && K->alpha == 0, "showing: it comes out of the button");
+      settle(0.2); shot("keys-genie-out");
+      settle(0.6);
+      check(!K->genie()->running() && K->alpha == 1, "and stands there");
+      K->hide(); settle(0.1); K->toggle(); settle(0.1); K->hide(); settle(1);
+      check(K->hidden() && !K->genie()->running() && K->alpha == 1, "quick changes of mind leave nothing behind");
+      K->toggle(); settle(0.8);
+      ui::Tween::instant = true;
+      K->hide();
+      check(K->hidden() && !K->genie()->running(), "Fewer animations: it is just gone");
+      ui::Tween::instant = false;
+      K->toggle(); settle(0.8);
+    }
     // kept, hidden, off
     K->octave = 5;
     const std::string kept = K->settings();
@@ -1393,9 +1718,34 @@ int main(int argc, char** argv) {
     auto ht = R->hitTracks();
     if (!ht.empty()) { R->q.src = 2; R->q.tk = ht[0].first; R->prepareQuantize(); check(!R->q.hits.empty(), "Quantize to a track reads " + ht[0].second + "'s hits (" + std::to_string(R->q.hits.size()) + ")"); }
     R->q.src = 0;
+    // ---- the large note window has Fold too (Ilja, 16 Dec: the rows fill the space from top to bottom)
+    {
+      if (R->inClip) R->setHost(false);
+      settle(0.2);
+      const double ppb = C->ppb, x0 = C->x0;
+      const SkRect w = C->winRect();
+      click(w.left() + 20, w.top() + 9);
+      settle(0.1);
+      std::set<int> ps;
+      for (auto& n : R->notes) ps.insert(n.p);
+      auto fills = [&] { return std::fabs(C->rows() * C->rowH - (C->gridBottom() - ui::PrCanvas::RUL)) < 0.5f && C->y0 == 0; };
+      check(R->fold && C->rows() == (int)ps.size() && fills(), "Note window: a click on Fold shows only the rows that hold notes, from top to bottom");
+      check(C->ppb == ppb && C->x0 == x0, "Note window: Fold leaves the time where it is");
+      shot("pianoroll-window-fold");
+      R->velLane = !R->velLane; C->invalidate(); settle(0.1);
+      check(fills(), "Note window: with the velocity lane opened or closed the folded rows still fill it");
+      R->velLane = !R->velLane;
+      const float h = R->dockH;
+      R->dockH = h + 70; R->height(R->dockH); R->relayout(); settle(0.1);
+      check(fills(), "Note window: resized, the folded rows stretch with it");
+      R->dockH = h; R->height(h); R->relayout(); settle(0.1);
+      click(w.left() + 20, w.top() + 9);
+      settle(0.1);
+      check(!R->fold && C->rows() == 128, "Note window: a second click shows every row again");
+    }
     // ---- in clip: the piano roll floats over the clip, notes lined up with the arrangement
     R->setHost(true);
-    settle(0.2);
+    settle(0.4);  // the zoom into the clip has ended
     auto aligned = [&]() {
       float px = C->winRect().left() + C->xOf(R->clipOff + 1);
       float ax = A->timeline()->winRect().left() + A->timeline()->xOf(R->clipStart + 1);
@@ -1415,6 +1765,7 @@ int main(int argc, char** argv) {
       std::set<int> ps;
       for (auto& n : R->notes) ps.insert(n.p);
       check(C->rows() == (int)ps.size() && C->rows() < before, "In clip: Fold shows only the rows that hold notes (" + std::to_string(C->rows()) + ")");
+      check(std::fabs(C->rows() * C->rowH - (C->gridBottom() - ui::PrCanvas::RUL)) < 0.5f, "In clip: the folded rows fill the clip from top to bottom");
       shot("pianoroll-in-clip-fold");
       R->setFold(false);
       settle(0.1);
@@ -1426,6 +1777,20 @@ int main(int argc, char** argv) {
     settle(0.1);
     check(aligned() && approx(C->ppb, A->view().ppb), "In clip: zooming the arrangement zooms the notes with it");
     shot("pianoroll-in-clip");
+    {  // the zoom keys over the notes: Shift with the zoom key = only wider, Alt = only the rows
+      const SkRect w = C->winRect();
+      ScrollEvent e;
+      e.x = w.left() + 200; e.y = w.top() + 120; e.dy = 30;
+      const double p0 = A->view().ppb;
+      const float s0 = A->trackScale(), h0 = C->rowH;
+      e.mods = A->wheel.otherControl ? kCtrl : kCtrl | kShift; app.scroll(e); settle(0.4);
+      check(A->view().ppb > p0 * 1.2 && A->trackScale() == s0 && aligned(), "In clip: the other style's key over the notes: only wider");
+      e.dy = -30; app.scroll(e); settle(0.4);
+      check(approx(A->view().ppb, p0), "In clip: and thinner again");
+      e.mods = kAlt; e.dy = 30; app.scroll(e); settle(0.4);
+      check(approx(A->view().ppb, p0) && C->rowH > h0, "In clip: Alt + wheel makes only the rows taller");
+      e.dy = -30; app.scroll(e); settle(0.4);
+    }
     {
       R->setTool(ui::PianoRoll::Tool::Draw);
       const size_t before = S->clipNotes(cid).size();
@@ -1718,7 +2083,7 @@ int main(int argc, char** argv) {
       check(S->clipNotes(own)[0].p == 62, "another chord: fitted again from the note as written (" + std::to_string(S->clipNotes(own)[0].p) + ")");
       hit(R->followWindow(), "Off");
       check(S->clipNotes(own)[0].p == 61 && !S->clipValue(own).get("clnS").isArr(), "Off brings the written note back");
-      hit(R->followWindow(), "×");
+      hit(R->followWindow(), "Close");  // the X of its pill
       check(R->followWindow() == nullptr, "the Follow window closes");
       R->showChordRow(false);
       frame();
@@ -1900,9 +2265,26 @@ int main(int argc, char** argv) {
       R->setHost(true);
       settle(0.5);
       R->velLane = true; R->setWave(3); R->refreshBar();
-      waitWave(1);
       settle(0.2);
-      check(C->waveBtn().top() >= C->gridBottom() + 16 && C->viewBtn().right() <= ui::PrCanvas::KEYW, "in the clip the two buttons sit under the Velocity switch");
+      check(C->waveBtn().isEmpty() && C->waveDrawn == 0, "in the clip the wave button stays in the window");
+      {
+        const float KW = ui::PrCanvas::KEYW;
+        const SkRect o = C->velBtn(), vb2 = C->viewBtn(), cw2 = C->winRect();
+        check(!vb2.isEmpty() && o.left() >= KW && vb2.left() >= o.right() && o.top() > C->gridBottom() + 5, "in the clip the velocity buttons sit in the lane, right of the keys");
+        shot2("in-clip-velocity-open");
+        click(cw2.left() + o.centerX(), cw2.top() + o.centerY());
+        const SkRect h = C->velBtn();
+        check(!R->velLane && C->viewBtn().isEmpty() && h.left() >= KW && h.bottom() <= C->gridBottom(), "a click hides the lane, Velocity stays right of the keys");
+        shot2("in-clip-velocity-hidden");
+        const size_t n = R->notes.size();
+        const float ky = C->winRect().top() + C->gridBottom() - 6;
+        press(C->winRect().left() + 20, ky);
+        check(C->pressedKey >= 0 && !R->velLane, "the lowest key can be played, nothing lies over it");
+        release(C->winRect().left() + 20, ky);
+        click(C->winRect().left() + h.centerX(), C->winRect().top() + h.centerY());
+        check(R->velLane && R->notes.size() == n, "and a click on Velocity shows the lane again");
+        settle(0.1);
+      }
       shot("in-clip-velocity-wave");
       R->setWave(0);
       R->setHost(host);

@@ -81,7 +81,15 @@ class Push1 : public Surface {
   Arp& arp() { return fArp; }
   std::array<std::string, 64> padTexts() const;  // chord, note and preset names on the pads (the Push window)
   int octave() const { return fOct; }
+  int firstTrack() const { return fTrackBank; }  // Session mode: what the top left pad stands for
+  int firstScene() const { return fScene; }
+  std::set<int> heldNotes() const;               // the notes the held pads play
   int padPitch(int x, int y) const;  // the note a pad plays in Note mode (-1 none)
+  static constexpr int kChordTypes = 10, kAutoInv = 4;
+  static const char* chordTypeName(int type);
+  static const char* inversionName(int inv);
+  std::vector<int> padChord(int pitch, int type, int inv) const;  // the notes of a pad's chord, the pad's own first
+  bool scalesOn() const { return fScalesOn; }
   void showSets(bool on);            // Chord Match's presets on the pads without holding Note
   bool setsOpen() const;
   void setChordMatch(bool on);       // Chord Match on the pads (also Shift + Note on the Push)
@@ -101,6 +109,8 @@ class Push1 : public Surface {
     int strip = 0;     // 0 pitch bend, 1 modulation
     int bright = 2;    // pads brightness: 0 low, 1 medium, 2 high
     int holdMs = 180;  // tap vs hold of Repeat / Scales / Quantize
+    int chord = 0;     // Scales: the chord a pad plays (chordTypeName; 0 = the note alone)
+    int inversion = 0; // 0 root, 1 .. 3, kAutoInv = the one closest to the chord before
   };
   const Opts& opts() const { return fO; }
   void setOpts(const Opts& o);
@@ -162,6 +172,36 @@ class Push1 : public Surface {
   void wantSetPads(Want& w);
   void wantSetScreen(Want& w) const;
   double holdSec() const;  // how long the pressed hold button must be down
+  // ---- push1_cues.cpp: waves and flashes over the pads
+  enum class Cue : uint8_t { None, OctUp, OctDn, AccentOn, AccentOff, RepeatOn, RepeatOff, ScalesOn, ScalesOff, Ripple, MixerOn, MixerOff };
+  static double cueSec(Cue k);
+  static float cueAt(Cue k, int x, int y, float t);
+  static uint8_t oppositeColor(uint32_t rgb, int turn);
+  void cue(Cue k);
+  void flashText(const std::string& s, Cue wave = Cue::None);
+  void flashKeys(uint64_t mask, uint64_t root, Cue wave = Cue::None);
+  void endCue();
+  void wantCue(Want& w) const;
+  std::array<int, 11> flashState() const;
+  void flashChange(const std::array<int, 11>& was);  // a setting changed: its new value flashes
+  int nearestPad(int pitch, const std::vector<int>& around) const;
+  void lightHeld(Want& w) const;
+  void flashNotes(std::vector<int> notes, double sec);
+  void listWave(int level, int dir, int endRow);
+  int listWaveAt(int level, int row) const;
+  bool listWaveOver() const;
+  // ---- push1_chords.cpp: the notes the pads hold
+  struct Held { std::vector<int> tracks, notes; std::vector<bool> on; bool arp = false; };  // on = which of them sound already (strum)
+  struct Lamp { int pad; std::vector<int> notes; bool down; };
+  struct StrumNote { double at; int pad, i; float v; };
+  std::vector<int> nextChord(int pitch, int type);
+  void noteOn(int track, int pitch, float v);
+  void noteOff(int track, int pitch);
+  void pressPad(int note, int pitch, float v, const std::vector<int>& tracks, bool chords);
+  void releasePad(int note);
+  void releasePads();
+  void stepStrum(double now);
+
   void setPage(Page p);          // leaves the clip and Master pages tidily
   int stepPages();               // how many pages of 32 steps the clip has
   void turnPage(int d);
@@ -203,6 +243,13 @@ class Push1 : public Surface {
   double fGlowAt = -1;
   int fTrackBank = 0;       // first of the 8 tracks the knobs / upper row / Mixer pads show
   int fScene = 0;           // first scene row in Session mode
+  // the Live page on the pads (push1_live.cpp): Session mode while the app shows Live. A row = a track, a column = a step of the page
+  CLive fLive;              // as of the last paint
+  bool liveShown() const { return fLive.on && fMode == Mode::Session; }
+  bool pageButtons() const { return liveShown() && fRow == 0; }  // the upper row picks pages; Mute or Solo takes it back
+  void wantLivePads(Want& w);
+  void wantLivePages(Want& w) const;
+  void wantLiveScreen(Want& w) const;
   int fDevice = -1;         // device index on the selected track (-1 = first that is not the track's own)
   std::map<std::string, int> fBank;   // track id + device -> bank of 8 params
   std::map<int, std::string> fTouchId;  // knob touched -> the parameter it had then
@@ -210,7 +257,20 @@ class Push1 : public Surface {
   std::map<std::string, double> fAcc;  // smooth value per param during a turn
   std::map<int, int> fEncAcc;          // encoder clicks that did not make a step yet (menus)
   std::set<int> fHeld;                 // pad notes held (raw pad note 36..99)
-  std::map<int, std::pair<int, int>> fHeldPitch;  // pad note -> (track, pitch) sounding
+  std::map<int, Held> fPlayed;         // pad note -> what it plays
+  std::map<std::pair<int, int>, int> fSounding;  // (track, pitch) -> how many pads hold it
+  std::vector<Lamp> fLamps;            // Note mode: the hand on the pads, also what the arpeggiator's Hold keeps
+  std::vector<StrumNote> fStrum;       // a strum's notes still to come
+  std::vector<int> fLastChord;         // voice leading starts from here
+  Cue fCue = Cue::None;
+  double fCueT = -1, fCueLen = 0;      // len 0 = nothing runs; T -1 = starts with the next frame
+  double fCueAt = 0;                   // the next step of a cue or a list wave
+  uint64_t fCueMask = 0, fCueRoot = 0;
+  unsigned fArpCount = 0;
+  std::vector<int> fNoteFlash;
+  double fNoteFlashEnd = -1;
+  struct { int level = -1, dir = 0, end = -1; double t0 = 0; } fWave;
+  bool fScalesOn = false;              // Scales stays on when another page takes the display; only its own button turns it off
   bool fTrackKnobs = false;             // Track: the knobs stay on the track's own controls from track to track
   bool fSnapFixed = false;              // Fixed Length before the press
   int fMasterBank = 0;
@@ -228,7 +288,7 @@ class Push1 : public Surface {
   int fHoldBtn = -1;
   double fHoldT = 0;
   bool fHoldOpen = false;
-  bool fSnapScales = false, fSnapRepeat = false, fSnapArp = false;  // state before the press (a hold restores it)
+  bool fSnapScales = false, fSnapScalesOn = false, fSnapRepeat = false, fSnapArp = false;  // state before the press (a hold restores it)
   Mode fSnapMode = Mode::Note;
   bool fSetsStay = false;               // the presets page stays without holding Note
   int fSetGroup = 0, fSetOff = 0, fSetTry = -1;

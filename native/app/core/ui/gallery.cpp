@@ -142,7 +142,7 @@ Gallery buildGallery(Window& w, int shapes) {
 
   s = section(pw, "DIALS (SHAPE ONLY; MATERIALS IN STAGE 5)");
   r = line(s, 6);
-  g.dial = r->add<Dial>("Volume");
+  g.dial = r->add<Dial>("Volume", 42.f);
   g.dial->defaultValue = 0.75f;
   g.dial->format = [](float v) {
     double db = v <= 0 ? -INFINITY : 40 * std::log10(v / 0.75);
@@ -154,15 +154,16 @@ Gallery buildGallery(Window& w, int shapes) {
     return t;
   };
   g.dial->setValue(0.75f);
-  Dial* pan = r->add<Dial>("Pan");
+  Dial* pan = r->add<Dial>("Pan", 42.f);
   pan->bipolar = true;
+  g.pan = pan;
   pan->format = [](float v) {
     int p = (int)std::lround((v - 0.5f) * 200);
     return p == 0 ? std::string("C") : std::to_string(std::abs(p)) + (p < 0 ? " L" : " R");
   };
   pan->setValue(0.49f);
   pan->setValue(0.5f);
-  Dial* cut = r->add<Dial>("Cutoff");
+  Dial* cut = r->add<Dial>("Cutoff", 42.f);
   cut->format = [](float v) {
     double hz = 20 * std::pow(1000.0, v);
     char b[32];
@@ -172,6 +173,49 @@ Gallery buildGallery(Window& w, int shapes) {
   };
   cut->setValue(0.62f);
   r->add<Dial>("Res", 28.f)->setValue(0.3f);
+  // a dial for each job (Ilja's picks, 22 Dec 2026): the same bar, drawn by what the dial does
+  r = line(s, 6);
+  {
+    auto pct = [](float v) { return std::to_string((int)std::lround(v * 100)) + " %"; };
+    Dial* d = r->add<Dial>("Voices", 42.f);  // few states: the bar is in pieces and it clicks
+    d->steps = 8;
+    g.voices = d;
+    d->format = [](float v) { return std::to_string(1 + (int)std::lround(v * 7)); };
+    d->setValue(4 / 7.f);
+    d = r->add<Dial>("Wave", 42.f);  // a choice: only the chosen piece is lit
+    d->steps = 5;
+    d->pick = true;
+    d->format = [](float v) { static const char* n[] = {"Sine", "Tri", "Saw", "Sqr", "Noise"}; return std::string(n[std::clamp((int)std::lround(v * 4), 0, 4)]); };
+    d->setValue(0.5f);
+    d->refresh();
+    d = r->add<Dial>("Phase", 42.f);  // endless: a full ring, only the line
+    d->endless = true;
+    d->format = [](float v) { return std::to_string((int)std::lround(v * 360)) + " \xC2\xB0"; };
+    d->setValue(0.3f);
+    d = r->add<Dial>("Mix", 42.f);  // dry and wet: the rest of the bar is the dry part
+    d->dryWet = true;
+    d->format = pct;
+    d->setValue(0.35f);
+    d = r->add<Dial>("Drive", 60.f);  // the main dial of a device: larger, the same bar
+    d->color = 0xffef4b4b;
+    d->format = pct;
+    d->setValue(0.7f);
+    d = r->add<Dial>("Trim", 42.f);  // the quiet bar: gives no light
+    d->setStyle(Dial::Quiet);
+    d->format = pct;
+    d->setValue(0.55f);
+    d = r->add<Dial>("Rate", 42.f);  // automated (the red dot) and moved by an LFO (its curve and the dot on the bar)
+    d->format = pct;
+    d->setValue(0.5f);
+    d->refresh();
+    DialLook k;
+    k.lane = k.on = true;
+    k.v = 0.5f;
+    k.mod = k.live = k.shown = k.wave = true;
+    k.lo = -0.2f; k.hi = 0.2f; k.now = 0.14f;
+    for (int i = 0; i < DialLook::kWave; ++i) k.w[i] = 0.2f * std::sin((i - 12) * 6.2831853f / 24 + 0.78f);
+    d->setLook(k);
+  }
 
   s = section(pw, "SLIDERS AND NUMBERS", 330);
   r = line(s);
@@ -181,6 +225,26 @@ Gallery buildGallery(Window& w, int shapes) {
   Label* slv = r->add<Label>("40 %", 2, Label::Ink);
   slv->mono();
   sl->onChange = [slv](float v) { slv->setText(std::to_string((int)std::lround(v * 100)) + " %"); };
+  // the three looks with the name and the number inside: little room, more room flat, more room sunk in
+  r = line(s);
+  Slider* s2 = r->add<Slider>(150.f);
+  s2->setLook(Slider::Text, "Send B");
+  s2->setValue(0.55f);
+  {
+    DialLook k;  // automated and moved by a modulator, as on a dial
+    k.lane = k.on = k.mod = k.live = k.shown = true;
+    k.lo = -0.15f; k.hi = 0.15f; k.now = 0.1f;
+    s2->setMarks(k);
+  }
+  Slider* s3 = r->add<Slider>(150.f);
+  s3->setLook(Slider::Flat, "Width");
+  s3->setValue(0.7f);
+  r = line(s);
+  Slider* s4 = r->add<Slider>(150.f);
+  s4->setLook(Slider::Sunk, "Pan");
+  s4->bipolar = true;
+  s4->format = [](float v) { const int p = (int)std::lround((v - 0.5f) * 200); return p == 0 ? std::string("C") : std::to_string(std::abs(p)) + (p < 0 ? " L" : " R"); };
+  s4->setValue(0.32f);
   r = line(s);
   r->add<Label>("Tempo", 2, Label::Lab)->width(64);
   g.tempo = r->add<NumberField>(120.0, 20, 999, "BPM", 2);

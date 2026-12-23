@@ -10,6 +10,7 @@
 #include <tuple>
 
 #include "arrange/draw_util.h"
+#include "arrange/float_glass.h"
 #include "clipfx/effects.h"
 #include "clipfx/pitch.h"
 #include "clipfx/slices.h"
@@ -25,6 +26,7 @@
 #include "rest/rest.h"
 #include "scene.h"
 #include "spectral/repair.h"
+#include "core/ui/win_tab.h"
 #include "spectral/view.h"
 
 namespace fn::clipfx {
@@ -76,9 +78,10 @@ class Ends : public Base {
 class RangeDial : public Ends<Dial> {
  public:
   RangeDial(const std::string& name, double lo, double hi, double step, const std::function<std::string(double)>& show)
-      : Ends<Dial>(name, 30.f), fLo(lo), fHi(hi), fStep(step) {
+      : Ends<Dial>(name, 38.f), fLo(lo), fHi(hi), fStep(step) {
     format = [this, show](float t) { return show(val(t)); };
     bipolar = lo < 0 && hi > 0;
+    if (step > 0 && (hi - lo) / step < 128) steps = (int)std::lround((hi - lo) / step) + 1;
     refresh();
   }
   double val(float t) const {
@@ -95,7 +98,7 @@ class RangeDial : public Ends<Dial> {
 // a device: the track devices' dark body with the title on top
 class Card : public View {
  public:
-  explicit Card(std::string name) : fName(std::move(name)) { height(kCardH).padding(8, 10).gap(6).shrink(0); }
+  explicit Card(std::string name) : fName(std::move(name)) { height(kCardH).padding(8, 10).gap(6).shrink(0); card = 10; }
   bool dim = false;
   void paint(SkCanvas* c, const Ctx&) override {
     const SkRect b = bounds();
@@ -300,7 +303,7 @@ class Builder {
   }
 
  private:
-  void arrow() { D.fRow->add<dev::ChainArrow>()->width(18).height(kCardH).shrink(0); }
+  void arrow() { D.fRow->add<dev::ChainGap>(kCardH); }
   Card* card(const std::string& title, Label** state = nullptr, View** head = nullptr) {
     Card* c = D.fRow->add<Card>(title);
     View* h = c->add<View>();
@@ -1294,8 +1297,8 @@ class Builder {
 
 ClipDock::ClipDock(std::shared_ptr<ClipFx> fx, ClipDockHooks h) : fFx(std::move(fx)), fH(std::move(h)) {
   clips = true;
-  fRow = add<View>();
-  fRow->row().alignItems(0).padding(6, 0).shrink(0).alignSelf(0);
+  fRow = add<Box>();
+  fRow->row().alignItems(0).padding(6, dev::DeviceChain::kSide).shrink(0).alignSelf(0);
   fFx->onChanged = [this] { changed(); };
   fFxHost.remove = [this](const std::string& id) {
     auto c = fJob.fx;
@@ -1329,6 +1332,7 @@ ClipDock::~ClipDock() {
 bool ClipDock::scroll(const ScrollEvent& e, SkPoint) {
   const float over = std::max(0.f, fRow->frame().width() - bounds().width()), d = std::fabs(e.dx) > std::fabs(e.dy) ? e.dx : e.dy;
   scrollOff.fX = std::clamp(scrollOff.x() + d, -over, 0.f);
+  FloatHolder::moved(this);
   invalidate();
   return true;
 }
@@ -1428,9 +1432,8 @@ class PitchWin : public Box {
     floats = true;
     View* h = add<View>();
     h->row().alignItems(1).gap(12);
-    h->add<Label>("Pitch Editor", 3, Label::Ink, 600);
     h->add<Label>("Drag notes up/down (Alt = free) \u00b7 double-click splits \u00b7 Ctrl/\u2318+wheel zooms \u00b7 the knobs are in the dock", 1, Label::Mut)->grow(1).shrink(1);
-    h->add<Button>("Close", [this] { D.pitchWindow(false); });
+    addWinTab(this, h, "Pitch Editor", [this] { D.pitchWindow(false); });
     pic = addChild(pitchPicture(d, true));
     pic->grow(1);
   }

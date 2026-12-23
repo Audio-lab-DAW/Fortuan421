@@ -72,9 +72,10 @@ namespace eqmap {
 SkRect inner(const SkRect& picture);
 float x(const SkRect& in, double hz);
 double hz(const SkRect& in, float x);
-float y(const SkRect& in, double db);
-float yFree(const SkRect& in, double db);  // not held inside the picture (curves)
-double db(const SkRect& in, float y);
+// half = the gain the top edge stands for (the display range: 6, 12, 24 or 30 dB)
+float y(const SkRect& in, double db, double half = 24);
+float yFree(const SkRect& in, double db, double half = 24);  // not held inside the picture (curves)
+double db(const SkRect& in, float y, double half = 24);
 SkColor bandColor(int i);  // the page's EQC12
 }  // namespace eqmap
 

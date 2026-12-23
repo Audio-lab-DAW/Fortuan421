@@ -1,20 +1,25 @@
 // Fortuan Native (task NUI stage 14): headless checks of the app frame (settings, palette, start screen, About, history,
 // Time Machine, notifications, updater, performance report, crash guard, session restore).
 //   fortuan_native_frame_test --out DIR      (exit code 0 = every check passed; PNGs of each window go to DIR)
+#include "fn_version.h"
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <map>
 #include <string>
+#include <thread>
 
+#include "ai/net.h"
 #include "core/app_core.h"
 #include "core/shader_cache.h"
 #include "frame/frame.h"
 #include "frame/splash.h"
 #include "pf421.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -34,7 +39,8 @@ void check(bool ok, const std::string& what) {
 }
 
 struct TestHost : Host {
-  std::string clip, dir;
+  std::string clip, dir, app;
+  std::string appPath() override { return app; }
   bool quitAsked = false;
   std::string dialogPick = "/tmp/picked.421";
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -160,7 +166,7 @@ void testJsonAndStores() {
   bool unique = true;
   size_t rows = 0;
   for (auto& t : settingsSchema()) for (auto& r : t.rows) { rows++; if (hasValue(r)) { bool nw = ids.insert(r.id).second; if (!nw) std::printf("duplicate setting id %s\n", r.id.c_str()); unique &= nw; } }
-  check(settingsSchema().size() == 11 && unique && rows > 70, "Settings: 11 tabs, unique ids, " + std::to_string(rows) + " rows");
+  check(settingsSchema().size() >= 12 && unique && rows > 70, "Settings: 12 tabs or more, unique ids, " + std::to_string(rows) + " rows");
 
   Session s;
   for (int i = 0; i < 15; ++i) s.addRecent("/p/" + std::to_string(i % 13) + ".421");
@@ -364,6 +370,7 @@ void testUpdater(const std::string& out) {
     cb(true, "");
   };
   io.beforeInstall = [&] { saved = !installed; };
+  io.appSize = [] { return 212e6; };
   int quits = 0;
   io.quit = [&] { ++quits; };
   io.install = [&](const std::string&, const std::string&) { installed = true; };
@@ -387,6 +394,51 @@ void testUpdater(const std::string& out) {
   installed = false;
   u.closing();
   check(!installed, "Updater: it starts once");
+  {
+    // going back: only builds older than this one, checked like an update
+    Json list = Json::object(), arr = Json::array();
+    for (const char* v : {"1.3", "1.10", "1.2", "1.5"}) {
+      Json e = m;
+      e.set("version", v).set("build", 7).set("date", "2026-12-22").set("notes", std::string("v") + v + " Change");
+      arr.push(e);
+    }
+    Json odd = m;
+    odd.set("version", "1.1").set("url", "https://elsewhere/y.zip");
+    arr.push(odd);
+    list.set("versions", arr);
+    UpdateIO bio = io;
+    bio.fetch = [&](const std::string& url, std::function<void(bool, std::string)> cb) { cb(url.find("nothing") == std::string::npos, url.find("older") != std::string::npos ? list.dump() : m.dump()); };
+    Updater b("1.5", "mac-arm64", d, bio);
+    b.setBuild(9);
+    b.setFeeds({"m.json"});
+    b.setOrigin("https://x/");
+    b.setOlderFeed("nothing");
+    b.findOlder();
+    check(b.olderState() == Updater::NoAnswer, "Going back: no answer is not an empty list");
+    b.setOlderFeed("older.json");
+    b.findOlder();
+    check(b.olderState() == Updater::Listed && b.older().size() == 2 && b.older()[0].version == "1.3" && b.older()[1].version == "1.2", "Going back: only older versions from the project's page, newest first");
+    std::string skip = "-";
+    b.onRevert = [&](const std::string& s) { skip = s; };
+    b.check();
+    b.revert(b.older()[1]);
+    check(b.state() == Updater::Ready && b.reverting() && b.manifest().version == "1.2" && skip == "-", "Going back: downloaded and checked, nothing changed yet");
+    b.cancelRevert();
+    check(b.state() == Updater::Idle && !b.reverting(), "Going back: Cancel stays with this version");
+    b.revert(b.older()[0]);
+    b.installNow();
+    check(skip == "1.5 (build 9)", "Going back: the version left behind is not offered by itself any more");
+    b.disarm();
+    check(skip.empty(), "Going back: staying after all takes that away");
+    corrupt = true;
+    b.cancelRevert();
+    b.revert(b.older()[0]);
+    check(b.state() == Updater::Failed && b.reverting(), "Going back: a changed file is refused");
+    corrupt = false;
+    b.check();
+    check(b.state() == Updater::UpToDate && !b.reverting(), "Going back: looking for updates starts over");
+    installed = false;
+  }
   {
     Updater o("1.2", "mac-arm64", d, io);
     o.setFeeds({"https://new-name/m.json"});
@@ -466,14 +518,75 @@ void testUpdater(const std::string& out) {
   r.settle(0.3);
   check(r.findAny("New update available") != nullptr, "Updates window: 'New update available'");
   r.shot("updates");
+  check(r.findAny("Installed") != nullptr && r.findAny("99.5") != nullptr && r.findAny("Last checked") != nullptr && r.findAny("Today") != nullptr, "Updates window: installed, newest and last checked stand in their boxes");
+  check(r.findAny("• New window") != nullptr && r.findAny("• Older") == nullptr, "Updates window: short points, only what is newer than this version");
+  check(r.findAny("Fortuan is 212 MB on this computer") != nullptr, "Updates window: the size of the app");
+  check(r.fr().prefs.number("updates.checked") > 1.6e9, "The time of the last look is kept");
   r.click(r.findAny("Update now"));
   r.settle(0.3);
   check(r.findAny("Ready to install 99.5") != nullptr, "Updates window: Update now downloads, then offers the restart");
   r.shot("updates-ready");
   r.click(r.findAny("Restart and update"));
-  check(quits == 3, "Updates window: only Restart and update closes the app");
+  check(quits == 4, "Updates window: only Restart and update closes the app");
   r.closeAll();
   r.fr().shutdown();
+
+  {
+    Json list = Json::object(), arr = Json::array();
+    const std::string cur = FN_DAW_VERSION;
+    for (int i = 12; i > 0; --i) {
+      const std::string v = "1.8" + std::string(i < 10 ? "0" : "") + std::to_string(i);
+      Json e = m;
+      std::string notes;
+      for (int k = 0; k < 1 + i % 6; ++k) notes += "v" + v + " The devices panel and the transport bar float over the arrangement again, and the tracks show through behind them, number " + std::to_string(k) + "\n";
+      e.set("version", v).set("build", 100 + i).set("date", "2026-12-22").set("notes", notes);
+      arr.push(e);
+    }
+    list.set("versions", arr);
+    UpdateIO wio = io;
+    wio.fetch = [&](const std::string& url, std::function<void(bool, std::string)> cb) { cb(true, url.find("older-versions") != std::string::npos ? list.dump() : m.dump()); };
+    m.set("version", cur).set("build", 1);
+    Rig w(dirFor("updback"), out);
+    w.fr().updater.setIO(wio);
+    w.fr().updater.setOrigin("");
+    w.fr().updater.setBuild(1);
+    w.fr().cmds.run("help.checkUpdates");
+    w.settle(0.3);
+    w.shot("updates-newest");
+    w.click(w.findAny("Revert to older version…"));
+    w.settle(0.3);
+    check(w.findAny("Go back to 1.812") != nullptr && w.findAny("Go back to 1.801") != nullptr, "Older versions: the list with a way back to each");
+    w.shot("updates-older");
+    w.click(w.findAny("Back"));
+    w.settle(0.3);
+    check(w.findAny("Go back to 1.812") == nullptr && w.findAny("updates") != nullptr, "Older versions: Back leaves the list, the window stays");
+    w.click(w.findAny("Revert to older version…"));
+    w.settle(0.3);
+    w.click(w.findAny("Go back to 1.812"));
+    w.settle(0.3);
+    check(w.findAny("Ready to go back to 1.812") != nullptr && quits == 4, "Older versions: one click downloads it, nothing closes");
+    w.shot("updates-back");
+    w.click(w.findAny("Restart and go back"));
+    check(quits == 5, "Older versions: only Restart and go back closes the app");
+    const std::string left = cur + " (build 1)";
+    check(w.fr().prefs.text("updates.skip") == left, "Older versions: the version left behind is remembered");
+    w.closeAll();
+    w.fr().shutdown();
+    Rig k(dirFor("updback2"), out);
+    k.fr().updater.setIO(wio);
+    k.fr().updater.setOrigin("");
+    k.fr().prefs.set("updates.skip", Json("99.5 (build 12)"));
+    m.set("version", "99.5").set("build", 12);
+    k.fr().updater.setBuild(1);
+    k.fr().checkUpdatesQuietly();
+    k.settle(0.3);
+    check(k.findAny("updates") == nullptr, "After going back that version does not come up by itself");
+    k.fr().cmds.run("help.checkUpdates");
+    k.settle(0.3);
+    check(k.findAny("Update now") != nullptr, "By hand it is still offered");
+    k.closeAll();
+    k.fr().shutdown();
+  }
 
   // the real start: the system says "in front" before the first frame and again while the splash covers the window
   Rig s(dirFor("updstart"), out, true);
@@ -490,6 +603,45 @@ void testUpdater(const std::string& out) {
   s.closeAll();
   s.fr().shutdown();
 }
+
+#if defined(__linux__)
+// The start as the platforms run it: prepare() decides whether a frame is drawn, and the answer comes from the worker thread.
+void testUpdateAtStart(const std::string& out) {
+  struct SlowHttp : fn::ai::Http {
+    fn::ai::HttpResponse send(const fn::ai::HttpRequest& r) override {
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      std::printf("     asked for %s\n", r.url.c_str());
+      const std::string h(64, 'a');
+      return {200, "{\"version\":\"99.5\",\"build\":12,\"url\":\"https://github.com/Audio-lab-DAW/x.zip\",\"sha256\":\"" + h + "\",\"size\":1000,\"notes\":\"v99.5 New\"}", ""};
+    }
+  };
+  fn::ai::testHttp = []() -> std::unique_ptr<fn::ai::Http> { return std::make_unique<SlowHttp>(); };
+  TestHost host;
+  host.dir = dirFor("updreal");
+  host.app = host.dir + "/app";
+  fs::create_directories(host.app);
+  auto app = std::make_unique<AppCore>(host, 200, true);
+  app->frame().updater.setBuild(1);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1280, 800, SkColorSpace::MakeSRGB()));
+  app->appShown(true);
+  app->ui().notify("The sound output did not open", 3);  // a line in the corner is no open window
+  int drawn = 0;
+  bool open = false;
+  for (double now = 100; now < 107 && !open; now += 1 / 60.0) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    if (!app->needsFrame(now) || !app->prepare(1280, 800, 1, now)) continue;
+    app->draw(surf->getCanvas(), 1280, 800, 1, now);
+    app->frameDone({2.0, -1, 1000 / 60.0});
+    ++drawn;
+    for (View* l : app->ui().layers()) open |= l->describe() == "updates";
+  }
+  std::printf("     %d frames drawn, updater %s\n", drawn, Updater::stateName(app->frame().updater.state()));
+  check(open, "The real start: the update window opens by itself once the answer is there");
+  app->frame().shutdown();
+  app.reset();
+  fn::ai::testHttp = nullptr;
+}
+#endif
 
 void testPanels(const std::string& out) {
   Rig r(dirFor("panels"), out);
@@ -639,16 +791,34 @@ void testPanels(const std::string& out) {
   std::string newKey, opened;
   r.fr().newProject = [&](const Template& t) { newKey = t.key; };
   r.fr().openProject = [&](const std::string& p) { opened = p; };
-  r.fr().session.recent = {"/Users/x/Music/Fractals.421", "/Users/x/Music/Demo.421"};
+  const std::string songs = out + "/start/Music";
+  fs::create_directories(songs);
+  for (const char* n : {"/Fractals.421", "/Demo.421"}) std::ofstream(songs + n) << "song";
+  r.fr().session.recent = {songs + "/Fractals.421", songs + "/Demo.421", "/gone/Old.421"};
+  int asked = 0;
+  r.fr().songPicture = [&](const std::string& p, int w) -> sk_sp<SkImage> {
+    ++asked;
+    if (p.find("Demo") != std::string::npos) return nullptr;
+    auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, w * 9 / 16));
+    s->getCanvas()->clear(0xff40a060);
+    return s->makeImageSnapshot();
+  };
   r.fr().cmds.run("file.start");
+  r.settle(0.3);
   r.shot("start");
+  check(asked == 2, "Start screen: each recent song is asked for its picture once, a missing file is not (" + std::to_string(asked) + ")");
+  check(r.findAny("Old The file is not there any more") != nullptr, "Start screen: a song whose file is gone says so");
+  {
+    View* k = r.findAny("Fractals Music");
+    check(k && k->winRect().width() > 280 && k->winRect().height() > 160, "Start screen: the song's picture is large");
+  }
   check(r.findAny("Beatmaking Drums, bass and music groups, vocal chops, FX, reverb and delay returns.") != nullptr, "Start screen: the five built-in templates are listed");
   r.click(r.findAny("Songwriter Vocal, guitar, piano, drums and bass with the song form marked out."));
   check(newKey == "song" && r.layers() == 0, "Start screen: a template starts a new project");
   r.fr().cmds.run("file.start");
   r.settle(0.1);
   r.click(r.findAny("Fractals Music"));
-  check(opened == "/Users/x/Music/Fractals.421", "Start screen: a recent project opens");
+  check(opened == songs + "/Fractals.421", "Start screen: a recent project opens");
   r.fr().cmds.run("file.start");
   r.settle(0.1);
   r.click(r.findAny("Open a file…"));
@@ -690,17 +860,62 @@ void testPanels(const std::string& out) {
   r.fr().shutdown();
 }
 
+// The splash is the loading screen: the loading runs in steps and the axolotl turns while a step waits (a song file
+// being read on another thread), then the card stays a second and goes (Ilja, 23 Dec 2026).
+void testSplashLoading(const std::string& out) {
+  Rig r(dirFor("splash-loading"), out);
+  r.settle(0.3);
+  int calls = 0;
+  bool loaded = false, gone = false;
+  fn::frame::openSplash(r.win(), [&] { ++calls; return loaded; }, [&] { gone = true; });
+  auto picture = [&] {
+    r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+    SkPixmap pm;
+    r.surf->peekPixels(&pm);
+    return std::string((const char*)pm.addr(), pm.computeByteSize());
+  };
+  r.settle(0.2);
+  const std::string a = picture();
+  const int c0 = calls;
+  r.settle(0.5);
+  check(calls > c0 + 20 && r.findAny("Splash") != nullptr && !gone, "Splash: the loading is asked on every frame until it is done");
+  check(picture() != a, "Splash: the axolotl turns while the loading runs");
+  r.app->pointer({PointerEvent::Down, 600, 400, 0, 1, 0});
+  r.settle(1.5);
+  check(r.findAny("Splash") != nullptr && !gone, "Splash: it stays while the loading runs, a click does not end it");
+  loaded = true;
+  r.settle(0.9);
+  check(r.findAny("Splash") != nullptr && !gone, "Splash: loaded, it stays for a second");
+  r.settle(1.2);
+  check(r.findAny("Splash") == nullptr && gone, "Splash: then it goes away");
+  r.fr().shutdown();
+}
+
 void testStartup(const std::string& out) {
   std::string d = dirFor("startup");
   const std::string lastPath = (fs::temp_directory_path() / "fn_frame_last.421").string();
   {
     Rig r(d, out, true);
     r.settle(0.3);
-    // task SPN: the splash shows first (the start-up work runs under it), the start screen follows it
+    // the splash shows first (the start-up work runs under it): Ilja's two-band card with the turning axolotl (23 Dec 2026)
     check(r.findAny("Splash") != nullptr && r.findAny("New project") == nullptr, "Start-up: the splash shows first");
-    r.shot("splash");
+    {
+      r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+      SkPixmap a;
+      r.surf->peekPixels(&a);
+      SkBitmap first;
+      first.allocPixels(a.info());
+      a.readPixels(first.pixmap());
+      int white = 0, gold = 0;
+      for (int y = 100; y < 500; y += 2) for (int x = 380; x < 900; x += 2) { const SkColor c = first.getColor(x, y); white += SkColorGetR(c) > 200 && SkColorGetB(c) > 220; gold += SkColorGetR(c) > 200 && SkColorGetB(c) < 170; }
+      check(white > 150 && gold > 20, "Splash: the white and gold wireframe axolotl is drawn (" + std::to_string(white) + ", " + std::to_string(gold) + ")");
+      r.shot("splash");
+      SkPixmap b;
+      r.surf->peekPixels(&b);
+      check(r.findAny("Splash") != nullptr && std::memcmp(first.getPixels(), b.addr(), b.computeByteSize()) != 0, "Splash: the axolotl turns while the card stays");
+    }
     check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) == nullptr, "Start-up: the splash is one view (no labels)");
-    r.settle(2.6);
+    r.settle(1.6);
     // Ilja 21 Dec: no start screen by default, the app goes straight into the arrangement
     check(r.findAny("Splash") == nullptr && r.findAny("New project") == nullptr, "Start-up: no start screen after the splash (off by default)");
     r.closeAll();
@@ -711,9 +926,9 @@ void testStartup(const std::string& out) {
     r.closeAll();
     r.fr().cmds.run("app.settings");
     r.settle(0.2);
-    check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the splash picture and title");
+    check(r.findAny("Fortuan " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the turning axolotl, the name and the version");
     r.shot("settings-card");
-    r.click(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()));
+    r.click(r.findAny("Fortuan " + fn::frame::artVersionLine()));
     r.settle(0.2);
     check(r.findAny("Check for updates") != nullptr && r.findAny("Chord Match") != nullptr, "Settings: a click on the card opens the About page");
     r.closeAll();
@@ -997,9 +1212,13 @@ int main(int argc, char** argv) {
   testSettings(out);
   testPerf(out);
   testUpdater(out);
+#if defined(__linux__)
+  testUpdateAtStart(out);
+#endif
   testPanels(out);
   testMenuParts(out);
   testStartup(out);
+  testSplashLoading(out);
   testMoving(out);
   if (!song.empty()) testRealSong(out, song);
   testShaderCache(out);

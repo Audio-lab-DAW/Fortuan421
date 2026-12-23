@@ -9,6 +9,7 @@
 #include "arrange/draw_util.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
+#include "yoga/Yoga.h"
 
 namespace fn::ui {
 namespace {
@@ -31,10 +32,11 @@ std::string sceneAt(song::Song* S, int idx) { return idx >= 0 && idx < (int)S->s
 }  // namespace
 
 void askText(Window& w, const std::string& title, const std::string& initial, std::function<void(const std::string&)> done) {
-  auto box = std::make_unique<Box>(Box::Panel, 6, true);
+  auto box = std::make_unique<Box>(Box::Panel, kWindowCorner, true);
   Box* b = box.get();
   b->padding(14).gap(8);
   b->width(300);
+  b->question = true;
   b->add<Label>(title, 4, Label::Ink, 600);
   TextField* tf = b->add<TextField>(initial, "Name", 270);
   View* row = b->add<View>();
@@ -224,7 +226,7 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
   }
   c->restore();
   c->drawRect(SkRect::MakeLTRB(0, 0, kSceneW, kHeadH), fillP(th.chrome));
-  textAt(c, x, "Scenes", 12, 26, 12, th.mut, false, true);
+  textAt(c, x, "Scenes", 12, kHeadH - 6, 10.5f, th.mut, false, true);
   c->drawRect(SkRect::MakeXYWH(0, kHeadH - 1, bounds().width(), 1), fillP(th.line));
 }
 
@@ -562,6 +564,7 @@ const char* actionLabel(const std::string& a) { for (auto& k : kActions) if (a =
 
 ClipBox::ClipBox(ClipsHost* h, ClipsCanvas* g) : Box(Box::Chrome), fH(h), fG(g) {
   row().wrap().alignItems(1).padding(4, 10).gap(6);
+  YGNodeStyleSetPadding(node(), YGEdgeLeft, kModesX + kModesW + 12);  // the view switch
   fName = add<Label>("", 2, Label::Ink, 600);
   fLen = add<Label>("", 1, Label::Mut);
   add<Label>("Click", 1, Label::Mut);
@@ -656,9 +659,10 @@ void ClipBox::sync() {
 
 ClipsView::ClipsView(ClipsHost* h) : fH(h) {
   grow();
-  View* bar = add<Box>(Box::Chrome);
+  fBar = add<Box>(Box::Chrome);  // keeps its height when a narrow window draws the bar in it smaller
+  fBar->justify(1);
+  View* bar = fBar->add<View>();
   bar->row().alignItems(1).padding(4, 10).gap(8);
-  bar->height(38);
   fQ = bar->add<Button>("Quantise: 1 bar", [this] {
     std::vector<MenuItem> items;
     for (double q : {0.0, -1.0, 1.0, 2.0, 4.0}) {
@@ -735,9 +739,10 @@ void ClipsView::refresh() {
 // ================================================================================================== Live view
 
 LiveView::LiveView(ClipsHost* h) : fH(h) {
-  View* bar = add<Box>(Box::Chrome);
-  bar->row().alignItems(1).padding(4, 10).gap(6);
-  bar->height(38);
+  height(kH);
+  justify(1);
+  View* bar = add<View>();
+  bar->row().alignItems(1).padding(2, 10).gap(6);
   bar->add<Label>("Page length (bars)", 1, Label::Mut);
   fHalf = bar->add<Button>("÷2", [this] { stepBars(false); });
   fHalf->tip = "Half as long (at the end of the pass while playing)";
@@ -767,7 +772,14 @@ LiveView::LiveView(ClipsHost* h) : fH(h) {
   bar->add<View>()->width(14);
   fPadsBtn = bar->add<Button>("Pads", [this] { pads = !pads; refresh(); if (onLook) onLook(); });
   fPadsBtn->tip = "8 pads per track, like steps on the Push. Off: the plain timeline for fine placing";
+  bar->fit(1);
 }
+
+void LiveView::makeRoom(bool on) {
+  YGNodeStyleSetPadding(node(), YGEdgeLeft, on ? kModesX + kModesW : 0);
+}
+
+void LiveView::paint(SkCanvas* c, const Ctx& x) { c->drawRect(area(), fillP(x.th.chrome)); }  // also behind the view switch
 
 int LiveView::now() const {
   const song::Song* S = fH->hSong();
@@ -787,7 +799,7 @@ void LiveView::refresh() {
   for (auto& [b, bt] : fLen) { bt->setOn(b == n); listed |= b == n; }
   fHalf->setEnabled(stepped(n, false) != n);
   fTwice->setEnabled(stepped(n, true) != n);
-  fNext->setText(nextPage >= 0 && nextPage < (int)S->livePages.size() ? "next: page " + S->livePages[nextPage].title()
+  fNext->setText(nextPage == (int)S->livePages.size() ? "next: new page" : nextPage >= 0 && nextPage < (int)S->livePages.size() ? "next: page " + S->livePages[nextPage].title()
                  : nextBars ? "next: " + std::to_string(nextBars) : listed ? "" : std::to_string(n) + " bars");
   fPage->setText(S->livePages[S->liveCur].title());
   fPadsBtn->setOn(pads);
@@ -820,6 +832,17 @@ void LiveView::movePage(int d) {
   refresh();
 }
 
+bool LiveView::goPage(int i) {
+  song::Song* S = fH->hSong();
+  const int n = S ? (int)S->livePages.size() : 0;
+  if (!S || i < 0 || i > n) return true;
+  if (i == n && std::none_of(S->tracks.begin(), S->tracks.end(), [](const song::Track& t) { return !t.bus && !t.clips.empty(); })) return false;
+  nextPage = i == S->liveCur ? -1 : i;
+  if (!fH->hPlaying()) apply(); else if (onLook) onLook();
+  refresh();
+  return true;
+}
+
 void LiveView::doublePage() {
   song::Song* S = fH->hSong();
   if (!S) return;
@@ -833,6 +856,7 @@ void LiveView::apply() {
   if (!S || (!b && p < 0)) return;
   bool changed = b && S->setLiveBars(b);
   if (p >= 0 && p != S->liveCur && p < (int)S->livePages.size()) { S->setLivePage(p); changed = true; }
+  else if (p >= 0 && p == (int)S->livePages.size()) changed |= S->addLivePage();
   if (changed) fH->hLiveChanged();
   refresh();
 }

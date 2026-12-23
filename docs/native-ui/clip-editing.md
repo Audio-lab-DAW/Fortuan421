@@ -132,6 +132,27 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - `rest/slice_cuts.cpp` is the slicing itself, shared with the Slice window: hits are found on a worker, the cuts are not in the song.
 - `spectral::embedSpectral` is the Spectrum window's editor with only its picture showing, laid over the clip's body; the song's
   playhead is drawn on it. While it has the keys, Delete never deletes the clip.
-- Warp view: `ArrangeScreen::warpSel` is the marker last taken (Delete removes it); Amount and Sensitivity are the preferences
+- Warp view: `ArrangeScreen::warpPicks` are the markers taken (Delete removes them); Amount and Sensitivity are the preferences
   `warp.amount` and `warp.sensitivity`. At 100% and 50% they do what the bar did before.
+
+## The warp bar while it is used
+
+- `song/warp_group.cpp` holds the rules, `arrange/warp_bar.*` the bar, `arrange/warp_bar_draw.cpp` the picture. A slider step is one
+  live edit (`Song::tx(live)`), letting go ends the undo step and the clip is rendered again; until that render is there it plays
+  the one from before (`ArrangeScreen::prepareWarps`).
+- Hit markers carry `pts[i].h`. Sensitivity (`c.warp.hs`) replaces those only; a marker moved by hand loses the mark and stays. The
+  button counts them and takes them away when pressed again.
+- Quantize is a setting of the clip: `c.warp.qg` (beats, triplets too) and `qa` (Amount). A marker it moved keeps its own place in
+  `pts[i].o`, so Off and Amount never lose anything. One marker takes a grid line (the loudest hit, then the closest); the others keep
+  their place between those, so markers do not pile up. Lines start at every bar (`Song::gridLine`).
+- The hairlines behind the wave show the grid set last, Quantize's or the snap's (`WarpBar::grid`). The wave is drawn through the
+  markers (`ArrTimeline::wavePicture`), so it moves with them.
+- Shift over the piece between two markers lights it up; Shift-drag slides both markers (`G::WarpPiece`).
+- `ArrangeScreen::warpPicks` holds the picked markers: a right-drag over the clip, Shift- or Cmd-click on a marker. Dragging one slides
+  all of them, Delete removes them, Escape lets them go. A→B (`WarpBar::copyAB`) starts B again from the unwarped clip.
+- Clips right above each other, five at most, warp together: `c.wg = {g, o, a, r}`. `Song::shareWarp` runs in every edit before the
+  commit: the clip that was edited leads, the ones that play at the same time get the same markers at their own place in the
+  recording, and a clip's repeats (`rg`) share its warp. Open it with several clips picked (clip menu, Warp tool), or Cmd-click a clip
+  above or below in the warp view. "Linked" on the bar picks whose hits count and unlinks.
+- Test: `fortuan_native_clip_menu_test --only warp`.
 - To Sampler in the sample browser: `rest::sampleToSampler`, played whole from every key, root C3.

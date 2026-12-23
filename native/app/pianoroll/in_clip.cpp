@@ -1,12 +1,13 @@
 // Fortuan Native (task WLP stream 5): the note editor inside the clip with the web app's look (the page's PIC design A,
 // pic.css): the clip's own name strip with "N notes · B bars", a bar ruler counted from the clip's start with the chord
-// names in amber, the Fold button over the keys, "Velocity" under them, a thin frame in the clip's colour, the Window pill
+// names in amber, the Fold button over the keys, "Velocity" right of them, a thin frame in the clip's colour, the Window pill
 // over the clip's top right corner and the round tool bar floating under the clip (icon tools, snap, key and scale, lock,
-// chords, velocity, quantize, sound, link, ghosts, capture, keyboard piano, close). Same PianoRoll state and commands as the
+// chords, velocity, quantize, sound, link, capture, keyboard piano, close). Same PianoRoll state and commands as the
 // window host; only the look and where things sit differ. Drawing stays in the one frame (docs/perf/cpu-rules.md).
 #include <algorithm>
 #include <cmath>
 
+#include "core/ui/win_tab.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
@@ -167,10 +168,12 @@ std::string barsText(double bars) {
 
 void PianoRoll::buildPicBar() {
   // the Window pill: over the clip's top right corner (absolute; placed by place())
-  fWinPill = add<PicPill>(Ic::Window, "Window", false, [this] { setHost(false); });
-  fWinPill->tip = "Edit these notes in the window under the tracks";
-  YGNodeStyleSetPositionType(fWinPill->node(), YGPositionTypeAbsolute);
-  fWinPill->setHidden(true);
+  // over the clip's top right corner: the pill every window has (its name and X), with "Window" as its own button
+  fClipPill = add<WinTab>("Notes", [this] { close(); }, nullptr, true);
+  fClipPill->plain();
+  fClipPill->shut->tip = "Close the note editor (Esc)";
+  fWinPill = fClipPill->addTool({"Window", nullptr, [this] { setHost(false); }, "Edit these notes in the window under the tracks"});
+  fClipPill->setHidden(true);
 
   PicBar* bar = add<PicBar>();
   fPicBar = bar;
@@ -223,7 +226,7 @@ void PianoRoll::buildPicBar() {
   fPicScale->onRightClick = [this, below] { keyMenu(below(fPicScale)); };
   fPicLock = pill(Ic::Lock, "", false, [this] { scaleLock = !scaleLock; refreshBar(); }, "Scale lock: the keyboard piano plays only notes of the key");
   bar->add<PicSep>(); ++fPicSeps;
-  fPicChord = pill(Ic::Chord, "none", true, nullptr, "Chords: one key of the keyboard piano plays a chord of the key, or Chord Match");
+  fPicChord = pill(Ic::Chord, "none", true, nullptr, "Chords: one key of the keyboard piano (its button is on the transport bar) plays a chord of the key, or Chord Match");
   fPicChord->onClick = [this, below] { keyMenu(below(fPicChord)); };
   bar->add<PicSep>(); ++fPicSeps;
   fPicVel = pill(Ic::Bars, "", false, [this] { velLane = !velLane; refreshBar(); fCanvas->invalidate(); }, "Show the velocity lane under the notes. Right-click: how velocity is shown");
@@ -234,15 +237,9 @@ void PianoRoll::buildPicBar() {
   pill(Ic::Dots, "", false, [this] { openQuantize(); }, "Quantize settings: grid, strength, swing, keep the feel")->cmd = "note.quantizeWindow";
   bar->add<PicSep>(); ++fPicSeps;
   fPicLink = pill(Ic::Link, "", false, [this] { link = !link; refreshBar(); if (link) syncFromArrange(); }, "Line the notes up with the arrangement");
-  fPicGhost = pill(Ic::Ghost, "", false, nullptr, "Show other tracks' notes faintly behind these (to compare)");
-  fPicGhost->onClick = [this, below] { ghostMenu(below(fPicGhost)); };
   fPicCap = pill(Ic::Mic, "", false, [this] { capture(); }, "Capture what you just played as a new clip. Right-click: settings");
   fPicCap->onRightClick = [this, below] { captureMenu(below(fPicCap)); };
-  bar->add<PicSep>(); ++fPicSeps;
-  fPicKeys = pill(Ic::Note, "", false, [this] { keysOn = !keysOn; refreshBar(); if (keysOn) focus(); }, "Keyboard piano: A W S E D F T G Y H U J K play notes, Z / X change the octave");
-  fPicKeys->onRightClick = [this, below] { keyMenu(below(fPicKeys)); };
-  auto* x = static_cast<PicPill*>(pill(Ic::Close, "", false, [this] { close(); }, "Close the note editor (Esc)"));
-  x->danger = true;
+  // no keyboard piano button (the transport bar has it) and no X (the pill at the top right has it): Ilja, 23 Dec 2026
 }
 
 float PianoRoll::picBarWidth() const { return fn::ui::picBarWidth(fPicPills, fPicSeps); }
@@ -265,18 +262,83 @@ void PianoRoll::refreshPicBar() {
   fPicVel->setOn(velLane);
   fPicSnd->setOn(noteSound);
   fPicLink->setOn(link);
-  fPicGhost->setOn(!ghostTracks.empty());
   fPicCap->setOn(!played.empty());
-  fPicKeys->setOn(keysOn);
+  if (fPicLane != velLane) { fPicLane = velLane; place(); }  // the bars float above the lane
 }
 
 void PianoRoll::setFold(bool on) {
   fold = on;
   fCanvas->foldCalc();
-  if (on) fCanvas->y0 = 0;
-  fCanvas->needFit = true;
+  fCanvas->fitRows();
   fCanvas->invalidate();
   settingsChanged();
+}
+
+// =====================================================================================================================
+// other clips behind the notes (Shift-click in the arrangement)
+
+bool PianoRoll::ghosted(const std::string& tid, const song::Clip& c) const {
+  return c.midi && c.id != clipId && c.start < clipStart + clipLen && c.start + c.len > clipStart &&
+         (inClip ? behind.count(c.id) : ghostTracks.count(tid)) > 0;
+}
+
+bool PianoRoll::canPick(const std::string& id) const {
+  int t, c;
+  return inClip && isOpen() && !stepClip && !id.empty() && id != clipId && fS->song() && fS->song()->findClip(id, t, c);
+}
+
+void PianoRoll::pickBehind(const std::string& id) {
+  if (!canPick(id)) return;
+  song::Song* S = fS->song();
+  const std::vector<std::string> ids = S->chainOf(id);  // repeats are one clip
+  if (behind.count(id)) {
+    for (const std::string& k : ids) behind.erase(k);
+  } else {
+    bool meets = false;
+    for (const std::string& k : ids) {
+      int t, c;
+      if (k == clipId || !S->findClip(k, t, c)) continue;
+      const song::Clip& o = S->tracks[t].clips[c];
+      meets |= o.start < clipStart + clipLen && o.start + o.len > clipStart;
+    }
+    if (!meets) {  // it would be drawn where it plays: outside this clip
+      if (window()) window()->notify("That clip plays at another time than this one, so there is nothing to show behind the notes.", 0);
+      return;
+    }
+    for (const std::string& k : ids) if (k != clipId) behind.insert(k);
+    fCanvas->showBehind();
+  }
+  fCanvas->foldCalc();
+  fCanvas->invalidate();
+  fS->timeline()->invalidate();
+}
+
+void PrCanvas::showBehind() {  // the view stays, unless a note behind would be above or below it
+  const song::Song* S = fR->screen()->song();
+  if (!S) return;
+  foldCalc();
+  const float gb = gridBottom();
+  bool out = false;
+  for (const song::Track& t : S->tracks)
+    for (const song::Clip& k : t.clips)
+      if (fR->ghosted(t.id, k) && !k.notes.empty()) out |= yOf(k.hi) < RUL - 1 || yOf(k.lo) + rowH > gb + 1;
+  if (out) fit();
+}
+
+void PrCanvas::drawPickedWaves(SkCanvas* c, const Ctx& x, float gb) {  // the arrangement's own wave pictures, where they play
+  wavesBehind = 0;
+  const song::Song* S = fR->screen()->song();
+  if (!fR->inClip || fR->behind.empty() || !S) return;
+  const double off = fR->songOff();
+  for (size_t t = 0; t < S->tracks.size(); ++t)
+    for (size_t i = 0; i < S->tracks[t].clips.size(); ++i) {
+      const song::Clip& k = S->tracks[t].clips[i];
+      if (k.midi || !fR->behind.count(k.id)) continue;
+      const SkRect r = SkRect::MakeLTRB(xOf(k.start - off), RUL + 2, xOf(k.start + k.len - off), gb - 2);
+      if (r.right() <= KEYW || r.left() >= bounds().width() || r.height() < 4) continue;
+      fR->screen()->timeline()->drawWaveIn(c, x.th, (int)t, (int)i, r, 0.3f);
+      ++wavesBehind;
+    }
 }
 
 // =====================================================================================================================
@@ -284,12 +346,29 @@ void PianoRoll::setFold(bool on) {
 
 void PrCanvas::foldCalc() {
   fFoldP.clear();
-  if (!fR->fold || !fR->inClip) return;
+  if (!fR->fold) return;
   bool has[128] = {};
   for (const pr::Note& n : fR->notes) has[std::clamp(n.p, 0, 127)] = true;
+  if (const song::Song* S = fR->screen()->song(); S && !(fR->inClip ? fR->behind : fR->ghostTracks).empty())  // the rows of the notes behind them too
+    for (const song::Track& t : S->tracks)
+      for (const song::Clip& k : t.clips)
+        if (fR->ghosted(t.id, k)) for (const song::Note& n : k.notes) has[std::clamp((int)n.p, 0, 127)] = true;
   fFoldRow.fill(-10000);
   for (int p = 127; p >= 0; --p)
     if (has[p]) { fFoldRow[p] = (int)fFoldP.size(); fFoldP.push_back(p); }
+}
+
+bool PrCanvas::drawClipBack(SkCanvas* c, const Ctx& x) {  // the clip itself, as the arrangement paints it (Ilja, 23 Dec 2026)
+  const Theme& th = x.th;
+  const SkRect b = bounds(), r = SkRect::MakeLTRB(KEYW, 0, b.width(), b.height());
+  c->drawRect(b, fillP(ArrTimeline::rowColor(th, true)));
+  const song::Song* S = fR->screen()->song();
+  int t, k;
+  if (!S || !S->findClip(fR->clipId, t, k)) return false;
+  ArrTimeline::clipFace(c, th, r, S->tracks[t], S->tracks[t].clips[k], true);
+  if (!th.lk) return false;
+  const SkColor body = mix(th.clipCol(S->tracks[t].color), th.lkLane, std::min(1.f, th.lkClipA + 0.15f));
+  return 0.299f * SkColorGetR(body) + 0.587f * SkColorGetG(body) + 0.114f * SkColorGetB(body) > 118;
 }
 
 void PrCanvas::drawClipTop(SkCanvas* c, const Ctx& x) {
@@ -314,7 +393,7 @@ void PrCanvas::drawClipTop(SkCanvas* c, const Ctx& x) {
   c->restore();
   // the bar ruler, counted from the clip's start; the chord lane's names in amber
   const SkRect rul = SkRect::MakeLTRB(KEYW, RUL0, W, RUL);
-  c->drawRect(rul, fillP(pageC(0xff12141b)));
+  c->drawRect(rul, fillP(withAlpha(pageC(0xff12141b), 0.62f)));
   const double b0 = beatAt(KEYW), b1 = beatAt(W);
   // the song's bar lines in the clip; a clip that starts inside a bar counts bars from its own start
   const song::SigMap::Pos first = sigs.pos(std::max(0.0, fR->clipStart) + 1e-6);
@@ -374,20 +453,12 @@ void PrCanvas::drawClipKeys(SkCanvas* c, const Ctx& x, float gb) {
     }
   }
   c->restore();
-  // Fold over the keys (where the ruler is), Velocity under them
+  // Fold over the keys (where the ruler is)
   const SkRect fb = SkRect::MakeLTRB(0, 0, KEYW, RUL);
   c->drawRect(fb, fillP(pageC(0xff15171e)));
   if (fR->fold) c->drawRoundRect(fb.makeInset(4, 7), 6, 6, fillP(pageC(0x29ffd35a)));
   const char* fl = "Fold";
   textAt(c, x, fl, (KEYW - textW(x, fl, 10)) / 2, RUL / 2 + 4, 10, fR->fold ? pageC(kOnInk) : pageC(0xffaab1c0), false, true);
-  const float vy = fR->velLane ? gb : gb - 16;
-  c->drawRect(SkRect::MakeLTRB(0, vy, KEYW, vy + 16), fillP(pageC(0xff15171e)));
-  SkPath chev;
-  const float cx = 7, cy = vy + 8;
-  if (fR->velLane) { chev.moveTo(cx - 3, cy - 1.5f); chev.lineTo(cx, cy + 1.5f); chev.lineTo(cx + 3, cy - 1.5f); }
-  else { chev.moveTo(cx - 3, cy + 1.5f); chev.lineTo(cx, cy - 1.5f); chev.lineTo(cx + 3, cy + 1.5f); }
-  c->drawPath(chev, picStroke(pageC(0xffaab1c0), 1.2f));
-  textAt(c, x, "Velocity", 12, vy + 11.5f, 9, fR->velLane ? pageC(0xffcfd6e6) : pageC(0xffaab1c0), false, true);
   c->drawLine(KEYW - 0.5f, 0, KEYW - 0.5f, bounds().height(), lineP(withAlpha(pageC(0xffffffff), 0.08f)));
 }
 

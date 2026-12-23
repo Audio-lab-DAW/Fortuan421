@@ -10,6 +10,7 @@
 #include <string>
 #include <thread>
 
+#include "core/ui/win_tab.h"
 #include "../../engine/core/spec_taps.h"
 #include "../../engine/mix/meters.h"
 #include "../../dsp/al_loudness.h"
@@ -237,14 +238,14 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   w0 = V.panel()->winRect();
   check(V.state().dock == "float" && w0.width() == 560 && w0.height() == 300, "in its own window, 560 x 300");
   r.png(out + "/viz-window.png");
-  check(find(V.panel(), "\u2715")->winRect().right() <= w0.right() - 4, "with its cross inside");
+  check(find(V.panel(), "Close")->winRect().right() <= w0.right() - 4, "with its cross inside");
   r.drag({w0.left() + 200, w0.top() + 100}, {w0.left() + 300, w0.top() + 160});
   check(std::fabs(V.panel()->winRect().left() - w0.left() - 100) < 2, "the window moves by its background");
   w0 = V.panel()->winRect();
   r.drag({w0.right() - 4, w0.bottom() - 4}, {w0.right() + 96, w0.bottom() + 46});
   check(std::fabs(V.panel()->winRect().width() - 660) < 2 && std::fabs(V.panel()->winRect().height() - 350) < 2, "its corner resizes it");
-  check(find(V.panel(), "\u2715")->winRect().right() <= V.panel()->winRect().right() - 4, "the cross is inside");
-  r.press(mid(find(V.panel(), "\u2715")));
+  check(find(V.panel(), "Close")->winRect().right() <= V.panel()->winRect().right() - 4, "the cross is inside");
+  r.press(mid(find(V.panel(), "Close")));
   r.frames(120);
   check(!V.panel() && !P.flag("layout.viz") && A->engine().spectrumIds.empty(), "the cross hides it, and the engine stops reporting");
   P.set("layout.viz", frame::Json(true));
@@ -299,8 +300,8 @@ void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   check(!s.hold, "Peak switches the peak line off");
   r.press(mid(begins(v, "Peak")));
   SkRect w0 = v->winRect();
-  r.drag({w0.left() + 200, w0.top() + 14}, {w0.left() - 100, w0.top() + 114});
-  check(std::fabs(v->winRect().left() - w0.left() + 300) < 2 && std::fabs(v->winRect().top() - w0.top() - 100) < 2, "it moves by its title row");
+  r.drag({w0.left() + 20, w0.top() - 12}, {w0.left() - 280, w0.top() + 88});  // by its name pill above the window
+  check(std::fabs(v->winRect().left() - w0.left() + 300) < 2 && std::fabs(v->winRect().top() - w0.top() - 100) < 2, "it moves by its name pill");
   w0 = v->winRect();
   r.drag({w0.right() - 5, w0.bottom() - 5}, {w0.right() + 295, w0.bottom() + 95});
   check(std::fabs(v->winRect().width() - 760) < 2 && std::fabs(v->winRect().height() - 310) < 2, "its corner resizes it");
@@ -404,6 +405,7 @@ void orbits(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  fn::ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   std::string out = "loud-out", song = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   double engine = 0;
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -494,8 +496,8 @@ int main(int argc, char** argv) {
     std::printf("%d failed\n", gFails);
     return gFails ? 1 : 0;
   }
-  check(B && !B->compact && B->winRect().width() > 115, "the loudness button is in the bar, full size in a wide window");
-  check(B->winRect().left() >= find(B->parent(), "Mixer")->winRect().right() - 1, "it sits right of the Mixer button");
+  check(B && B->winRect().width() >= 44 && B->winRect().width() < 60, "the loudness button is in the bar, small");
+  check(B->winRect().left() > A->findControl("transport.mixer")->view->winRect().right() + 2, "it is a button of its own, right of the Mixer button");
   A->play(0);
   r.frames(60 * 8);
   check(L.count() > 60, "the history fills while the song plays (" + std::to_string(L.count()) + ")");
@@ -536,12 +538,11 @@ int main(int argc, char** argv) {
     r.size(w, 900);
     r.frames(10);
     const SkRect c = A->cpuMeter()->winRect(), b = B->winRect();
-    check(c.right() <= w - 10 && b.width() >= 56, "a window of " + std::to_string(w) + ": the bar ends at " + std::to_string((int)c.right()));
+    check(c.right() <= w - 10 && b.width() >= 44, "a window of " + std::to_string(w) + ": the bar ends at " + std::to_string((int)c.right()));
     r.png(out + "/loud-bar-" + std::to_string(w) + ".png");
   }
   r.size(1920, 1000);
   r.frames(10);
-  check(!B->compact && B->winRect().width() > 115, "wide again: full size again");
   // the loudness window opens the analyser
   r.press(mid(B));
   r.press(mid(find(L.window, "Spectrum overlay")));

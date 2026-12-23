@@ -15,6 +15,7 @@
 #include <thread>
 
 #include "ai/ai.h"
+#include "ai/gen_maker.h"
 #include "ai/studio.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
@@ -435,6 +436,225 @@ void talkTest() {
 
 }  // namespace
 
+// ---------------------------------------------------------------- the Generate window (gen_maker, generate_window)
+static void generateTests(const fs::path& root, const std::string& out) {
+  using namespace gen;
+  Target t;
+  t.start = 8;
+  t.off = 0;
+  t.len = 16;
+  t.key = {9, 2};
+  const auto minorPc = MusicKey{9, true}.pcs();
+  auto inKey = [&](const std::vector<GNote>& n) { return std::all_of(n.begin(), n.end(), [&](auto& x) { return std::find(minorPc.begin(), minorPc.end(), x.p % 12) != minorPc.end(); }); };
+  // every genre with every instrument: notes inside the clip, no two of one pitch on top of each other
+  int empty = 0, outside = 0, over = 0, all = 0;
+  for (auto& g : genres())
+    for (auto& r : roles()) {
+      State s;
+      s.genre = g.name;
+      s.role = r.id;
+      preset(s, t.key);
+      const auto n = make(s, t);
+      ++all;
+      empty += n.empty();
+      std::map<int, double> end;
+      for (auto& x : n) {
+        if (x.s < -1e-6 || x.s >= t.len || x.s + x.l > t.len + .02 || !(x.l > 0) || x.p < 0 || x.p > 127) ++outside;
+        if (end.count(x.p) && end[x.p] > x.s + 1e-3) ++over;
+        end[x.p] = std::max(end[x.p], x.s + x.l);
+      }
+    }
+  check(all == 380 && !empty && !outside && !over, "every genre with every instrument makes clean notes (" + std::to_string(empty) + " empty, " + std::to_string(outside) + " outside, " + std::to_string(over) + " overlapping)");
+  State s = fresh(t.key);
+  s.role = "kick";
+  preset(s, t.key);
+  s.eu.hum = 0;
+  auto k = make(s, t);
+  check(k.size() == 16 && k[1].s == 1 && k[1].p == 36, "House kick: four on the floor");
+  s.eu.steps = 7; s.eu.hits = 3; s.eu.tie = true;
+  k = make(s, t);
+  check(k.size() > 2 && std::fabs(k[0].s + k[0].l - k[1].s) < 1e-3, "Euclid: 3 of 7 held until the next hit");
+  s.role = "lead";
+  preset(s, t.key);
+  const auto m1 = make(s, t), m2 = make(s, t);
+  check(!m1.empty() && inKey(m1) && m1.size() == m2.size(), "melody stays in the key and is the same for the same settings");
+  s.role = "pad";
+  preset(s, t.key);
+  s.ch.prog = "c:pop";
+  s.ch.ext = "tri";
+  const auto cl = laneFor(s, t, nullptr);
+  check(cl.size() == 4 && cl[0].b == 8 && pr::chordName(cl[0].r, cl[0].q) == "C" && pr::chordName(cl[2].r, cl[2].q) == "Am", "Chords: I V vi IV on the song's lane at the clip's place");
+  t.lane = cl;
+  s.role = "sub";
+  preset(s, t.key);
+  bool roots = true;
+  for (auto& n : make(s, t)) roots &= n.p % 12 == cl[(size_t)(n.s / 4)].r;
+  check(roots, "the bass follows the song's chords");
+  check(std::fabs(lenFrom(lenTo(3.5, .25), .25) - 3.5) < 1e-6 && lenText(lenFrom(1, .25), .25) == "4 bars" && lenText(.05, .25) == "5%", "note length: 5% of a step to 4 bars");
+  // settings survive a round trip as text
+  s.kit[2].hits = 9; s.ch.voi = "drop2"; s.eu.res = 1 / 6.0;
+  check(toJson(fromJson(Json::parse(toJson(s).dump()), State())).dump() == toJson(s).dump(), "a preset reads back as it was saved");
+  // Match: two bars of A minor / F, then the key moves to E major
+  std::vector<pr::Note> src;
+  auto chord = [&](double b, std::vector<int> ps) { for (int p : ps) { pr::Note n; n.s = b; n.l = 4; n.p = p; src.push_back(n); } };
+  for (int i = 0; i < 4; ++i) { chord(i * 16, {57, 60, 64}); chord(i * 16 + 4, {53, 57, 60}); chord(i * 16 + 8, {55, 59, 62}); chord(i * 16 + 12, {57, 60, 64}); }
+  for (int i = 4; i < 8; ++i) { chord(i * 16, {52, 56, 59}); chord(i * 16 + 4, {57, 61, 64}); chord(i * 16 + 8, {59, 63, 66}); chord(i * 16 + 12, {52, 56, 59}); }
+  const Heard h = hearNotes(src, 0, 0, 128);
+  const Found f = find(h, 1, false);
+  check(f.keys.size() == 32 && f.keys[2].minor && f.keys[2].r == 9 && !f.keys[28].minor && f.keys[28].r == 4, "Match hears the key change (" + keyText(f) + ")");
+  check(f.chords.size() == 32 && pr::chordName(f.chords[1].r, f.chords[1].q) == "F" && pr::chordName(f.chords[30].r, f.chords[30].q) == "B", "Match hears a chord per bar");
+  Audio a;
+  a.sr = 44100;
+  a.ch.assign(1, {});
+  for (auto& c : std::vector<std::vector<int>>{{57, 60, 64}, {53, 57, 60}, {55, 59, 62}, {60, 64, 67}})
+    for (size_t i = 0; i < 88200; ++i) {
+      double v = 0;
+      for (int p : c) for (int o = 1; o < 4; ++o) v += .1 / o * std::sin(2 * kPi * 440 * std::pow(2, (p - 69) / 12.0) * o * (double)i / 44100);
+      a.ch[0].push_back((float)v);
+    }
+  const Found fa = find(hearAudio(a, 0, 16, [](double sec) { return sec * 2; }), 1, false);
+  std::string names;
+  for (auto& c : fa.chords) names += pr::chordName(c.r, c.q) + " ";
+  check(names == "Am F G C ", "Match hears the chords of audio (" + names + ")");
+  for (const char* mk : {"pad", "keys", "stab", "bass", "ctr"}) {
+    s.tab = Match;
+    s.ma.make = mk;
+    Target q = t;
+    q.start = 0;
+    q.len = 16;
+    q.lane.clear();
+    Heard hh = hearNotes({src.begin(), src.begin() + 6}, 0, 0, 16);  // it rests in the second half
+    const auto n = make(s, q, &hh);
+    check(!n.empty() && inKey(n), std::string("Match makes a ") + mk + " in the key (" + std::to_string(n.size()) + " notes)");
+  }
+  // Change
+  std::vector<pr::Note> cn(4);
+  for (int i = 0; i < 4; ++i) { cn[(size_t)i].s = i; cn[(size_t)i].l = .5; cn[(size_t)i].p = 60 + i; }
+  auto c2 = cn;
+  for (auto& c : changes()) { auto x = cn; check(change(x, {}, c.id, 0, 4, .25, 60, t.key, 3) == 4, std::string("Change: ") + c.name); }
+  change(c2, {1}, "up", 0, 4, .25, 60, t.key, 1);
+  check(c2[1].p == 73 && c2[0].p == 60, "Change works on the selected notes only");
+
+  // ---- the window, on a song
+  Rig r((root / "gen-state").string(), out);
+  AiServices* ai = r.app->ai();
+  check(r.app->newSong("empty"), "a new song for Generate");
+  song::Song* S = ai->bridge.song();
+  if (!S) S = r.app->arrangement()->song();
+  ai->bridge.addDevice(-2, "poly");
+  S = ai->bridge.song();
+  int tr = -1;
+  for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[(size_t)i].kind != "audio" && !S->tracks[(size_t)i].bus && !S->tracks[(size_t)i].group) tr = i;
+  const std::string clip = S->addMidiClip(tr, 8, 8);
+  pr::Note one;
+  one.s = 1; one.p = 50;
+  S->setClipNotes(clip, {one}, false);
+  r.app->arrangement()->edited(true);
+  r.settle();
+  double from = -1;
+  bool on = false;
+  ai->bridge.openClip = [clip] { return clip; };
+  ai->bridge.selectedNotes = [] { return std::vector<int>(); };
+  ai->bridge.play = [&](double b) { from = b; on = true; };
+  ai->bridge.stop = [&] { on = false; };
+  ai->bridge.playing = [&] { return on; };
+  ui::View* g = ai->openGenerate();
+  r.settle();
+  std::string item;  // menu entries take no focus
+  std::function<ui::View*(ui::View*, const std::string&)> part = [&](ui::View* v, const std::string& w) -> ui::View* {
+    if (v->hidden()) return nullptr;
+    if (v->describe().rfind(w, 0) == 0 && (v->canFocus() || w == item)) return v;
+    for (auto& c : v->children()) if (ui::View* x = part(c.get(), w)) return x;
+    return nullptr;
+  };
+  auto press = [&](ui::View* in, const std::string& w) {
+    ui::View* v = in ? part(in, w) : nullptr;
+    if (!v) { check(false, "there is a button " + w); return; }
+    const SkRect b = v->winRect();
+    PointerEvent e{};
+    e.x = b.centerX() * r.win().theme().zoom; e.y = b.centerY() * r.win().theme().zoom; e.clicks = 1;
+    for (auto kind : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { e.kind = kind; r.win().pointer(e); }
+    r.settle(.2);
+  };
+  auto notes = [&] { return S->clipNotes(clip); };
+  auto steps = [&] { return S->history().undoSteps().size(); };
+  r.shot("generate-euclid");
+  const size_t s0 = steps();
+  press(g, "▶ Play");
+  check(from == 8 && on && notes().size() > 20 && S->loopOn && S->loopA == 8 && S->loopB == 16, "Play puts the notes into the clip and loops it");
+  check(steps() == s0 + 1, "Play is one undo step");
+  const auto before = notes();
+  press(g, "Variation");
+  r.settle(.4);
+  check(steps() == s0 + 1 && notes().size() && (notes().size() != before.size() || !std::equal(before.begin(), before.end(), notes().begin(), [](auto& x, auto& y) { return x.s == y.s && x.p == y.p; })), "a change while it plays is heard, still one undo step");
+  r.shot("generate-playing");
+  press(g, "■ Stop");
+  check(!on && notes().size() == 1 && notes()[0].p == 50 && !S->loopOn && steps() == s0, "Stop puts the clip and the loop back");
+  press(g, "▶ Play");
+  on = false;  // the song's own Stop
+  r.settle(.6);
+  check(notes().size() == 1 && part(g, "▶ Play"), "the song's Stop puts the clip back too");
+  press(g, "▶ Play");
+  S->setBpm(99);  // another edit meanwhile
+  press(g, "Variation");
+  r.settle(.4);
+  press(g, "■ Stop");
+  check(notes().size() == 1 && S->bpm == 99 && !S->loopOn, "an edit made while it played stays, the clip goes back");
+  press(g, "Chords");
+  r.shot("generate-chords");
+  const size_t s1 = steps();
+  press(g, "▶ Play");
+  press(g, "Generate");
+  check(!on && notes().size() > 4 && !S->loopOn && steps() == s1 + 1 && !S->chords().empty() && S->chords()[0].b == 8, "Generate keeps the notes, gives the loop back and writes the song's chords, one undo step");
+  check(ai->bridge.undo() && notes().size() == 1 && S->chords().empty(), "one undo takes all of it back");
+  press(g, "Generate");
+  // Match, with audio
+  S->setBpm(120);
+  const std::string wav = S->addAudio(a.ch[0], {}, a.sr, names);
+  int at = -1;
+  const std::string ac = S->addAudioClip(-1, wav, 8, "Vocals", &at);
+  r.app->arrangement()->edited(true);
+  int asked = 0;
+  ai->bridge.hearClip = [&](const std::string& id, std::function<void(Audio)> done) { asked += id == ac; done(a); };
+  press(g, "Match");
+  ui::View* menu = nullptr;
+  auto open = [&](const std::string& b) { press(g, b); menu = r.win().topLayer() != g ? r.win().topLayer() : nullptr; return menu; };
+  if (part(g, "Vocals")) check(true, "Match picks the clip that plays at the same time");
+  else check(false, "Match picks the clip that plays at the same time");
+  r.waitJobs();
+  check(asked == 1 && (r.find(g, "Bars 3–6: C major") || r.find(g, "Bars 3–6: A minor")) && !ai->generated.empty(), "Match listens once and says the key");
+  r.shot("generate-match");
+  press(g, "Melody");
+  r.shot("generate-melody");
+  // own presets
+  press(g, "Save preset");
+  auto* nf = static_cast<ui::TextField*>(part(g, "Name of your preset"));
+  if (nf) nf->setValue("My hook");
+  press(g, "Save");
+  check(nf && part(g, "Instrument: My hook"), "own preset saved and shown");
+  open("Instrument: My hook");
+  r.shot("generate-instruments");
+  auto choose = [&](const std::string& w) { item = w; press(menu, w); item.clear(); };
+  choose("Pluck");
+  check(part(g, "Instrument: Pluck") != nullptr, "an instrument replaces it");
+  open("Instrument: Pluck");
+  choose("My hook");
+  check(part(g, "Instrument: My hook") != nullptr, "the own preset is in the menu and loads");
+  press(g, "Change");
+  r.shot("generate-change");
+  const auto w0 = notes();
+  press(g, "Octave up");
+  check(notes().size() == w0.size() && notes()[0].p == w0[0].p + 12, "Change: Octave up writes into the clip");
+  press(g, "Euclid");
+  press(g, "▶ Play");
+  press(g, "Close");
+  check(!r.win().hasLayer(g) && notes().size() == w0.size() && !on, "closing while it plays puts the clip back");
+  g = ai->openGenerate();
+  r.settle();
+  check(g == ai->openGenerate() && part(g, "Genre: House"), "Generate opens once and keeps its settings");
+  r.closeAll();
+}
+
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash on CI still shows how far it got
   std::string out = "ai-out", songPath;
@@ -646,7 +866,7 @@ int main(int argc, char** argv) {
   {
     auto e = euclid(16, 4);
     check(e[0] && e[4] && e[8] && e[12] && std::count(e.begin(), e.end(), true) == 4, "Euclid 4 in 16 = four on the floor");
-    check(genres().size() == 11 && genre("Psytrance"), "11 genres");
+    check(genres().size() == 20 && genre("Psytrance") && genre("Dubstep"), "20 genres");
     auto kit = genKit(*genre("Techno"), 4);
     check(kit.size() > 60, "full kit, 4 bars of Techno (" + std::to_string(kit.size()) + " notes)");
     MusicKey k{9, true};
@@ -677,6 +897,8 @@ int main(int argc, char** argv) {
     mf.read(hd, 4);
     check(!std::memcmp(hd, "MThd", 4), "MIDI file header");
   }
+
+  generateTests(root, out);
 
   // ---- Sing to notes
   {
@@ -807,6 +1029,46 @@ int main(int argc, char** argv) {
     r.settle();
     check(!ai->generated.empty(), "Generate shows a full kit");
     r.shot("generate");
+    {  // Genre, Phonk with real presses: the window stays and the app lives (crash of 22 Dec: the menu's entry ran in a freed window)
+      ui::Window& w = r.win();
+      ui::View* g = w.topLayer();
+      auto part = [&](ui::View* v, const std::string& t) -> ui::View* {
+        std::function<ui::View*(ui::View*)> go = [&](ui::View* x) -> ui::View* {
+          if (x->hidden()) return nullptr;
+          if (x->describe().rfind(t, 0) == 0) return x;
+          for (auto& k : x->children()) if (ui::View* f = go(k.get())) return f;
+          return nullptr;
+        };
+        return go(v);
+      };
+      auto click = [&](ui::View* v) {
+        if (!v) return;
+        const SkRect b = v->winRect();
+        PointerEvent e{};
+        e.x = b.centerX() * w.theme().zoom; e.y = b.centerY() * w.theme().zoom; e.clicks = 1;
+        for (auto k : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { e.kind = k; w.pointer(e); r.settle(0.1); }
+      };
+      auto open = [&](const std::string& button) { click(part(g, button)); r.settle(); return w.hasLayer(g) && w.topLayer() != g ? w.topLayer() : nullptr; };
+      ui::View* m = open("Genre: House");
+      check(m && part(g, "Genre: House"), "Generate stays open while the Genre menu is open");
+      r.shot("generate-genre-menu");
+      click(m ? part(m, "Phonk") : nullptr);
+      check(m && w.topLayer() == g && part(g, "Genre: Phonk"), "picking Phonk closes only the menu, and Generate shows Phonk");
+      r.shot("generate-phonk");
+      m = open("Genre: Phonk");
+      click(part(g, "Melody"));
+      check(m && w.topLayer() == g, "a press in the window closes its open menu");
+      const std::string key = ai->generated.empty() ? "" : "D major";
+      m = nullptr;
+      for (const char* n : {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"})
+        for (const char* q : {" minor", " major"}) if (!m && part(g, std::string(n) + q)) m = open(std::string(n) + q);
+      click(m ? part(m, key) : nullptr);
+      check(m && w.topLayer() == g && part(g, key), "the key menu works the same way");
+      m = open("Genre: Phonk");
+      w.closeLayer(g);
+      check(m && !w.hasLayer(m), "closing the window closes its open menu");
+      r.settle();
+    }
     r.closeAll();
     // Split (Quick, on a made-up song) — no download needed
     std::string err;
@@ -837,8 +1099,48 @@ int main(int argc, char** argv) {
       // the split runs as chained jobs (read, split, write): the pool can be idle for a moment between them
       for (int i = 0; i < 300 && ai->lastSplitInfo.empty(); ++i) r.waitJobs(0.2);
       check(ai->lastSplitInfo.rfind("4 stems", 0) == 0, "Split sheet: Quick split wrote 4 stems (" + ai->lastSplitInfo + ")");
+      r.settle();
+      r.shot("split-listen");
       if (!songPath.empty() && ai->bridge.song()) {
         song::Song& s = *ai->bridge.song();
+        song::Engine& en = r.app->arrangement()->engine();
+        auto button = [&](size_t row) {  // the play button in the row of the nth lane
+          static const char* L[] = {"lane Original", "lane Drums", "lane Bass", "lane Vocals", "lane Other"};
+          ui::View* lane = r.find(sp, L[row]);
+          return lane ? static_cast<ui::Button*>(lane->parent()->children()[1].get()) : nullptr;
+        };
+        auto toggle = [&](size_t row) { return static_cast<ui::Toggle*>(button(row)->parent()->children()[0].get()); };
+        check(s.tracks.size() == tracksAtSplit && button(0) && button(4), "after the split nothing is added yet: a row for the original and each stem");
+        const int p0 = en.previewsPlayed;
+        button(1)->onClick();
+        check(en.previewsPlayed == p0 + 1 && en.previewAt == 0 && button(1)->describe() == "■" && s.tracks.size() == tracksAtSplit, "Drums plays from the start");
+        r.settle(1);
+        button(2)->onClick();
+        check(en.previewsPlayed == p0 + 2 && std::fabs(en.previewAt - 1) < .1 && button(1)->describe() == "▶" && button(2)->describe() == "■",
+              "Bass goes on from the same place (" + std::to_string(en.previewAt) + " s), Drums stops");
+        r.shot("split-playing");
+        button(0)->onClick();
+        check(std::fabs(en.previewAt - 1) < .3 && button(0)->describe() == "■", "so does the original");
+        const SkRect lr = r.find(sp, "lane Vocals")->winRect();
+        r.app->pointer({PointerEvent::Down, lr.centerX(), lr.centerY(), 0, 1, 0});
+        r.app->pointer({PointerEvent::Up, lr.centerX(), lr.centerY(), 0, 1, 0});
+        check(std::fabs(en.previewAt - mixA.seconds() / 2) < .1 && button(3)->describe() == "■", "a click in the waveform plays it from there");
+        button(3)->onClick();
+        check(button(3)->describe() == "▶", "the button stops it");
+        button(3)->onClick();
+        r.settle(mixA.seconds() / 2 + .3);
+        check(button(3)->describe() == "▶", "at its end it stops by itself");
+        for (size_t i = 1; i < 5; ++i) if (!toggle(i)->on()) { toggle(i)->setOn(true); toggle(i)->onChange(true); }
+        // two of the four, then all of them
+        for (size_t i : {2, 4}) { toggle(i)->setOn(false); toggle(i)->onChange(false); }
+        auto* add2 = static_cast<ui::Button*>(r.find(sp, "Add 2 tracks"));
+        check(add2 != nullptr, "the button says how many become tracks");
+        for (size_t i : {2, 4}) { toggle(i)->setOn(true); toggle(i)->onChange(true); }
+        button(1)->onClick();
+        const int stops = en.previewStops;
+        if (auto* add = static_cast<ui::Button*>(r.find(sp, "Add 4 tracks"))) add->onClick();
+        r.settle();
+        check(en.previewStops > stops && !r.win().hasLayer(sp), "Add stops the sound and closes the window");
         bool named = s.tracks.size() == tracksAtSplit + 4;
         for (size_t i = tracksAtSplit; named && i < s.tracks.size(); ++i)
           named = s.tracks[i].kind == "audio" && s.tracks[i].clips.size() == 1 && s.tracks[i].clips[0].start == 0 && !s.tracks[i].clips[0].buf.empty() &&

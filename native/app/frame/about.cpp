@@ -49,7 +49,7 @@ const Feat kFeats[12] = {
     {&kLfo, "Modulators", "LFO, Random and Steps on any knob", false},
     {&kPads, "Push 1", "Display, pads, knobs and mixer", false},
     {&kFour, "Chord Match", "Chords on top, matching notes below", false},
-    {&kPulse, "Synapse", "A second neural instrument", true},
+    {&kPulse, "Synapse", "Any sound becomes drums or synths", false},
 };
 
 SkPaint fill(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
@@ -111,7 +111,7 @@ class CardButton : public Button {
     const SkRect r = bounds().makeInset(0.5f, 0.5f);
     const float rad = 9 * (fCross ? 1 : u);
     c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(fCross ? SkColorSetARGB(140, 4, 8, 11) : SkColorSetARGB(153, 10, 18, 24)));
-    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), line(SkColorSetARGB(hovered() || focused() ? 153 : 71, 170, 222, 226), 1));
+    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), line(SkColorSetARGB(hovered() ? 153 : 71, 170, 222, 226), 1));
     const SkColor ink = hovered() ? SK_ColorWHITE : 0xffe6eef0;
     if (fCross) {
       SkPaint p = line(ink, 1.6f);
@@ -143,7 +143,7 @@ class AboutView : public View {
     fFacts.push_back({"SOUND", i.engine});
     if (i.instruments > 0) fFacts.push_back({"INSTRUMENTS", std::to_string(i.instruments)});
     if (i.effects > 0) fFacts.push_back({"EFFECTS", std::to_string(i.effects)});
-    if (i.plugins >= 0) fFacts.push_back({"VST3 PLUG-INS", std::to_string(i.plugins)});
+    if (i.plugins >= 0) fFacts.push_back({"PLUG-INS", std::to_string(i.plugins)});
     fFacts.push_back({"PLATFORM", plat});
     const std::string info = "Fortuan " + (i.product.empty() ? i.version : i.product + " (app " + i.version + ")") + " · " + i.engine + " · " + i.platform + " · " + i.build;
     fCopy = add<CardButton>("Copy details", [win, info] { win->host().setClipboardText(info); win->notify("Copied", 1); });

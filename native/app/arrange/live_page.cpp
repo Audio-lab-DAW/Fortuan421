@@ -40,6 +40,7 @@ void ArrangeScreen::syncLive() {
     locate(0);
   } else {
     fV.x0 = fSongView.x0;
+    roam();
     fV.ppb = fSongView.ppb;
     locate(fSongView.cursor);
   }
@@ -86,12 +87,7 @@ void ArrangeScreen::toLive(const std::string& clipId) {
 
 // ---- the timeline
 
-ArrTimeline::Pads ArrTimeline::livePads() const {
-  const int n = fS->fSong->livePages[fS->fSong->liveCur].bars;
-  double bars = n / 8.0;
-  if (n & (n - 1)) { bars = 0.5; while (n / bars > 8) bars *= 2; }  // 3 bars = 6 pads of half a bar
-  return {bars * fS->fSong->barBeats(), std::min(8, (int)std::ceil(n / bars - 1e-9))};
-}
+ArrTimeline::Pads ArrTimeline::livePads() const { return fS->fSong->livePads(); }
 bool ArrTimeline::padsShown() const {
   const PianoRoll* p = fS->fPiano;
   return fS->fSong->liveOn && fS->fLive->pads && !(p && p->inClip && !p->clipId.empty()) && !(fS->tool == ArrangeScreen::Tool::Warp && !fS->warpClip.empty());

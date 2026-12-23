@@ -17,7 +17,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   next) with the tabs next to them. Header: power, Map button (modulators), fold, remove; device colour line on top.
 - Dials sit on the stage 5 dial screens (`DialRow`, 6 per row); choices beside two rows of dials or under one row.
 - Values leave through `DeviceHost::changed(state, key)`; the song/engine wiring is the host's job (arrangement screen).
-- `DeviceChain`: instrument + effects + "+ Add effect" in one sideways-scrolling row; track tabs above devices off by default.
+- `DeviceChain`: instrument + effects + "+ Add effect" in one sideways-scrolling row, with the track's strip as its first card (`lead()`), from edge to edge of the window; track tabs above devices off by default.
 
 ## Pictures (`pictures.h`)
 - Pure functions of the values, one per family (dynamics curve, filter response, echo taps, reverb tail, grains, black hole,
@@ -46,7 +46,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   "c:k" is a choice; `button` works while it is held (Abduct).
 - A choice with one option that starts with "@" is a button, not a setting: `@type` asks for words, `@setb` keeps the settings as
   State B (`stateB`), `@ab` goes to it and back with Morph. The song never holds these keys.
-- `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Venom, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
+- `inst_pics2.cpp`: FX, Percussion, Plant, Sampler, Wavetable, Bounce (their sound code: `inst_sound_wt.cpp`, `inst_sound_ball.cpp`;
   shared drawing helpers: `inst_pics_kit.h`). `InstPic` says how a click beside the points behaves (`jump`), what plays while a point is
   held (`during`) or when it is let go (`after`), and the wheel and double-click. The top right corner stays free for the show / hide button.
 - The Sampler's Sample list holds the built-in sounds, the song's own audio and "Load a file…" (`DeviceHost::samples`, `loadSample`).
@@ -65,7 +65,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Zones: `inst.npz` = [{f = the song's audio | b = a built-in sample, lo, hi, root, vlo, vhi, name}], `inst.zrr` = "rand" for random turns.
   `Song::sceneJson` adds `file`, so exports hear them too.
 - Tables: the song key `wtu` = [{k, name, a, b}] (`devices/wave_table.h`). Every edit gives a table a new number `k` and repoints the instruments in
-  the same undo step (`Song::setTables`), so nothing keeps an old one. Wavetable plays `wt: "u<k>"`, Venom `aw` / `bw: 16 + k`.
+  the same undo step (`Song::setTables`), so nothing keeps an old one. Wavetable plays `wt: "u<k>"`, Ballistic `aw` / `bw: 16 + k`.
 - Test: `fortuan_native_inst_windows_test` (needs the engine), real clicks in the whole app.
 
 ## Drum kit (`drum_pads.*`)
@@ -79,9 +79,12 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 
 ## The microphone for instruments (`devices/voice.h`, `files/voice_in.*`)
 - Sing Synth: Listen. Mouth Kit: Listen, Plays (its own pads or another instrument track), Teach / Forget per pad. Cortex: Microphone
-  box on the Sound tab (Input, Channel, Test, Listen). One Sing Synth and one Mouth Kit listen at a time.
+  box on the Sound tab (Input, Channel, Test, Microphone on / off). One Sing Synth and one Mouth Kit listen at a time.
 - `VoiceIn` (owned by `FileServices`) keeps which tracks listen and puts them into the engine's input list (`syncMonitor`, mode
   "in"). The engine finds pitch and hits, plays, and answers with lines `{"ev":"vxs"...}` / `{"ev":"vxk"...}` -> `Engine::onVoice`.
+- Cortex listens from the start (`inst.src` "Audio", what a new one has; "MIDI" = switched off) and its notes play beside it. A new
+  one opens the input at once, one in a song that is only opened when its device shows. Presets leave `src` alone. While macOS still
+  asks for the microphone the input stays closed (`waits()`), because an input opened before the answer stays silent.
 - The pictures get a `VoiceLive*` (`PicArgs::voice`); it wakes 30 times a second only while something listens or is tested.
 - Arming a Sing Synth or Mouth Kit turns Listen on; what it plays goes into the take through `midiwin::hub().onNote`.
 - Taught hits are the user's, not the song's: preference `voice.mouthKit`. The song keeps `inst.tgt` (track the kit plays).
@@ -92,15 +95,55 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   keeps them, nested parts too (`Preset::full` -> `DeviceState::read` -> v, s, `nest`). The song keeps the preset's id in `ipk` (kick: `kp`).
 - `fortuan_native_inst_pics_test` (needs the engine) drags every grab point in the whole app and plays every preset through 421Thalamus.
 
+## Cortex's Train page and its models (`devices/train.h`, `devices/train_box.*`, `ai/train.*`, `ai/child.*`, `core/app_train.cpp`)
+- Recordings (files, dropped files, the song's own audio) become a model of your own. One training at a time in the app; every Cortex shows
+  the same page (`TrainLive`). The work is done by the helper `cortex-train` (`tools/cortex-lab/cortex_train.py`), downloaded on first use from
+  the release `cortex-train` into `<settings>/cortex-train/<version>/`, checked by SHA-256 and replaced when the release has a newer one.
+- Training never disturbs playback: `CortexTrainer::hold` is on while the song plays or records or a Sing Synth or Mouth Kit listens (not for
+  Cortex's own microphone, which is on from the start). Then nothing starts,
+  a running helper is told `pause`, and a finished model waits before it goes onto the track. The helper runs at the lowest priority.
+- `Song::setCortexModel` puts a model into the song (`crxModels[id] = {name, g, b64, p64}`, as every version kept it) and onto the track in one
+  undo step. The same models are kept in `<settings>/models/cortex/mine/` and are offered as "Mine" in Model A to D.
+- `song::setCortexFiles` tells `Song::sceneFrom` the file of a model (`mafile`..`mdfile`): your own ones are written to `mine/play/` under a
+  name that changes with their content (the engine keeps models by path), and the downloaded real instruments come from the store; one that
+  is missing is downloaded once.
+- Check: `fortuan_native_train_test` (whole app and engine, with a pretend helper; `FN_REAL_HELPER` and `FN_REAL_WAV` run the real one).
+
 ## Browser drawer (`browser.h`)
-- Instruments | Effects (Samples and Chord sets are their own drawers, task BTS). Search, groups in colour, cards = the device's
-  own picture as thumbnail; click selects, double-click / Add / Enter in search = live add (`onAdd`); Cards = full window (`onCards`).
-- Favourites (the star at a device's right end, or a right-click) and Recent (the last 12 added of each kind) are two buttons beside
-  the search that narrow the same overview. Kept in the prefs `devices.favourites` and `devices.recent` (`fx:duck inst:saw`).
+- A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
+- The Browser button at the top left (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at
+  (pref `browser.tab`). Plain tabs: Instruments | Effects | Presets | Samples. After a line, as round pills in their own colours,
+  the user's own tabs: Favourites, one per colour tag in use, and "+ Tag" (Ilja, 23 Dec 2026).
+- Instruments, Effects: search, groups in colour, cards = the device's own picture as thumbnail; click selects, double-click / Add /
+  Enter in search = live add (`onAdd`); Cards = full window (`onCards`). Recent (the last 12 added of each kind) and Plug-ins narrow
+  the overview.
+- Presets: every preset of every offered device (`makePresets`, about 2,200) and the user's own, in one `BrowseList`
+  (`browser_list.h`: one view, only visible rows are drawn). Two `FacetList`s narrow it: by device and by sound group
+  (`Preset::folder`; names that differ only by an s count as one). Every word of the search must fit name, device or group.
+- One click plays an instrument's preset (`rest/preset_listen.h`: a phrase rendered in the background, only while the song stands; pref
+  `browser.listen`), a double-click uses it. In Change (a device's rail) one click swaps it in. A preset travels as its id, one of the
+  user's own as `my:` + name (`kOwnPreset`); `DevicesDock::freshDevice` makes the device's song value.
+- Marks (`tags.h`): a star = favourite, a dot = one of eight colours, each colour a tag with a name. Devices: `devices.favourites` as
+  before; colours of devices, and stars and colours of presets: `browser.tags` (JSON). Samples keep star and colour in samples.json
+  (`BrowserSounds` is the bridge). A renamed or removed own preset must go through `BrowserDrawer::presetRenamed`.
+- Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument.
+
+### Instrument emblems (`emblems.h`, 23 Dec 2026)
+In the browser an instrument does not show a small copy of its device picture (they looked alike) but an emblem: its
+own logo. Ilja's brief over three rounds (23 Dec): like real VSTs; think of each device as a company with a real
+logo; little glow; Grid must look like a grid. So every instrument is a brand: a bold constructed mark (one idea,
+cut-outs instead of thin lines) on its own plate: most nearly black in the brand's colour, some in the solid colour
+with a white mark, some warm white with a dark mark. Only Quasar and Proxima Centauri, whose subject is light, glow.
+`drawPicture` draws the emblem whenever `PicArgs::thumb` is set and the device is an instrument with a mark, so
+cards, rows and the lists' tiny pictures (34 x 20) all get it; effects and devices without a mark keep the small
+picture. The marks live in `tools/native-app/make_emblems.py` (a 68 x 40 field, a few SVG paths each: ink, one accent
+colour, cut-outs, the plate); it writes `devices/emblems.inc` and, with `--sheet F`, a page of all marks to look at.
+A new instrument needs a mark there (devices_test checks). Rules for a mark: one idea, readable at 34 x 20, no text.
+The paths are parsed once; drawing is a few gradients and paths, no blur, no timers.
 
 ## Devices dock (`dock.h`, `song_link.h`)
 - One track's chain read from the song value: `t.inst` (`preset` = type, flat params) and `t.fx` (`{id,type,on,p}`, Pro EQ
-  `p.bands`). Track picker, Instruments / Effects buttons; the browser drawer opens above the devices.
+  `p.bands`). Track picker; the browser drawer opens above the devices.
 - A dial: live `params` entry to the engine (`{"n":track,"k":"fx","i":scene index,"p":{..}}`, the scene index skips switched-off
   slots; instruments `"k":"inst"`) and a song write without a new scene. Power, presets, choices, add, remove: song write + new scene.
 - Structural changes rebuild the chain on the next frame (`later()`), never inside the click that asked.
@@ -132,11 +175,13 @@ device goes to another track.
 - The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab
   each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),
   "Map to a knob of <device>". Writes the whole `t.mods`.
-- Preset wheel: scroll over the preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
+- Preset wheel (`preset_wheel.h`): a click on the preset name opens it. Up / Down load presets at once, Left / Right change the group and load nothing, the mouse wheel and the wheel's own arrows only browse, a click on a row loads it, Enter keeps, Esc puts the old sound back, a click outside keeps what plays. One visit is one undo step (`DeviceHost::presetStep`). Right-click on the name = the list. The box is 132 wide whatever the preset is called. Test: `fortuan_native_inst_pics_test --part 0/1`.
+- Scroll over the closed preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
 
 ### Inside a device (`dev_mods.h`)
-- The rail's dot-and-arrow button opens the device's own modulators between the rail and the picture (count at its corner). Slots in columns of three: wave, name, map button, bin; ＋ adds one; a click opens its controls (`ModulatorsView(true)`). The Map icon at the card's top right still opens the Modulators tab with the same list.
+- The rail's dot-and-arrow button opens the device's own modulators between the rail and the picture (count at its corner). Slots in columns of three: wave, name, map button, bin; ＋ adds one; a click opens its controls (`ModulatorsView(true)`). The map button carries the word MAP (`IconButton::word`). The Map icon at the card's top right still opens the Modulators tab with the same list.
 - A modulator belongs to `mod.dev` ("inst" or the effect's id), else to the device of its first target (`ModulatorsView::deviceOf`). `mod.off` = switched off. Open or closed is kept in the song without an undo step (`devMods`).
+- Fractal has its own title in the rail (`fractalTitle` in `panel.cpp`): sliced letters over a scale, #36a6e6. Every other device writes its name.
 - Map: `ModMapper` lies over the window; the line is an overlay, so following the pointer repaints nothing. Targets: the dials that show, the strip's fader and pan, the device's own window.
 - The waves use `song::modAt`, the same values as the ring on a dial, at most 30 times a second and only in open devices. What only the engine knows (Hz, on every note, envelope, sidechain) stands still.
 - Vector Map (`vmap`, `devices/vector_map.h`, `song/vector_map.h`): up to 16 moving particles, 8 outputs (`routes[].pt` = particle, `.at` = x y d s a). The particles are `engine/core/vector_map.h`: a pure function of the song's seconds, settings and seed. The command thread works the movement out ahead as a `Track` (2 to 32 ms for five minutes, kept in a small cache); audio threads and the app's picture only read it, so picture, sound and export are the same. While the song stands the sound runs on the Free clock as in the web app, but the picture moves only under the pointer or right after a change. New outputs get their particle in `song::vmFix`.
@@ -163,10 +208,9 @@ device goes to another track.
   stereo `MeterView` at the picture's right edge (the window's one meter pass) and their picture draws `LiveLevels`
   (level history for Loudness / Meter, correlation dot for Meter, a 32-band DFT of the scope frames for Spectrum when the
   engine sends scopes, else level-scaled bars, the Tuner needle leans with the balance). Pictures redraw at most 30/s.
-- Own drawers (Ilja 17 Dec, task BTS: Samples and Chord sets are not browser modes): `DevicesDock::addDrawer(name, page)`
+- Own drawers (Chord sets; Samples is a tab of the Browser again since 23 Dec 2026): `DevicesDock::addDrawer(name, page)`
   puts a button in the dock's bar and the page where the browser opens; one drawer at a time, the device browser and a
-  drawer close each other. Pages are plugged in from AppCore: `devicesDock()->addDrawer("Samples", <smp::SampleBrowser,
-  compact>)` (PR 1068); Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
+  drawer close each other. Pages are plugged in from AppCore: Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
 - Test: `fortuan_native_devices_test` writes dock-live.png and dock-drawer.png.
 
 ## Note devices, sidechain, Utility (22 Dec 2026)
@@ -178,8 +222,15 @@ device goes to another track.
 - Sample Delay (`sdly`, `p.ms` -200..200, `p.u` "ms" | "smp") has no processor: `fm::scene::timingMs` adds up a track's Sample Delays (and an old song's `ltNg`) and `Builder::nudgeUs` sends the time as the node's `nudgeUs`; an early track makes the others wait (`nudgeLeadUs`). A group passes its time to what plays into it, a return only goes later. `al::timingDevice` keeps its slot out of the chain. It sends a new scene once the hand rests, so it has no lane, no modulators (`DeviceDef::automates`) and no place in a rack; the Master does not offer it. The commands `lt.nudgeEarly / Late / Reset` move a track's first one.
 - Filament as an effect (`native/engine/core/dev_fila.h`) wraps the instrument `native/instruments/fila.cpp` in Mode Effect; `tools/native-lab/fila_fx_check.py` compares it with samples of the old web engine. Pitch from "Song key" and "MIDI track" ring at Note, as they did there. Resonant Matter and Cortex never had an effect processor (`silentEffect`).
 
+## The "+" places and the note effects before the instrument (23 Dec 2026)
+- The devices that change notes (`DeviceDef::midi`) are shown before the instrument (`DevicesDock::shownDevices`), in the order they have in the track's `fx` list. The list itself is as before: the engine runs the note devices in their order, wherever they stand among the effects.
+- Every gap of the chain is a `ChainPlus` (panel.h), a click calls `DeviceHost::insertAt(note, before)`; the one before the first device is `DevicesDock::fArrow`. The devices stand 8 points apart (`ChainGap::kGap`), there are no arrows. The "+" is always there, half hidden behind the devices on both sides; when the pointer rests on the gap for 90 ms the gap opens to 26 points (everything right of it slides), and it closes when the pointer leaves. It lays out only while it opens or closes. Before the instrument a "+" opens the browser with the group MIDI only, after it with every effect. `DevicesDock::fInsert` holds the place until the browser closes; `addDevice` puts a note effect after the last note effect when no place is given.
+- Eleven note effects more, in `native/engine/core/dev_notefx2.h` (each a small `NoteFx`): Note Repeats `nrep`, Strum `nstrum`, Latch `nlatch`, Note Length `nlen`, Quantize `nquant`, Velocity `nvel`, Note Filter `nfilt`, Mono `nmono`, Randomize `nrand`, Accent `nacc`, Note Delay `ndelay`. Their catalog entries and presets are written by `tools/native-ui/note_fx_catalog.py`; their pictures are `notePicture` in pictures.cpp (grey = as played, colour = as heard).
+- A new note device needs: its class and a line in `midi::isNoteDevice` (dev_midifx.h), `fm::scene::noteFxType` (model/scene.h), the registry (devices.cpp), the catalog, a row in mixer/fx_table.inc. Checks: `alnotefxcheck` (engine), `fortuan_native_extras_test --chain` (the "+" places with real clicks).
+- What other programs have and what is still open: docs/native-ui/note-effects.md.
+
 ## Own presets, effects on / off, right-click menus
-- Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset box lists them under "My presets"; Save, Save as, Rename and Delete are at the bottom of the same menu, and the arrows and the wheel step through them after the built-in ones. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
+- Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset wheel and the list (right-click) have them as the group "My presets"; Save as is at the foot of the wheel, with "..." for Save changes, Rename and Delete; the list has all four at its end. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
 - The sounds of an own preset (a Sampler's sample) are kept in `<settings>/preset-sounds/<id>.421` (`core/preset_sounds.h`) under names of their own and go into every song the preset is used in.
 - Track effects on / off is the track's own `fxByp`: every device keeps its switch, note devices go on playing.
 - Right click on an effect or on the empty area: `DevicesDock::effectMenu` and `areaMenu`, in the old app's order.
@@ -189,9 +240,20 @@ device goes to another track.
 - `ui::askText` selects the suggested name, so typing replaces it.
 - Check in the whole app: `fortuan_native_extras_test`.
   `--pictures` before `--out` runs only the controls on the pictures.
+- Pro EQ rework (22 Dec 2026, Ilja: more visual, the way the best visual EQs work): the graph is 440 wide, every band is a filled shape, the sum has a soft fill. `EqGraph::ghost` = the pointer is on the summed curve or on a marked hump (`peaks()`, found from the drawn spectrum at most twice a second, only while the pointer is over the graph): a press there and a move of 3 points makes the band (`fEqNew` in eq_panel.cpp), the same drag sets it; a hump gives a bell with a width measured from the hump. Ctrl / Cmd + drag = width. `p.eqs.gr` = the graph's gain range (6 12 24 30, `EqGraph::half`; `eqmap::y/db` take it). Slopes 12 to 96 (the engine makes one stage per 12 dB, nothing new in the sound code). The band's controls: `ShapeButton` (a `Button` with `eqShapeIcon` on it, so it is lit as every button), then only the dials the shape has, then one row of power, Solo, Dynamic, Stereo / Mid / Side, bin. `EqGraph::lean` (the lightest look) leaves the fills, the glow and the fine grid away. No timers: all of it is drawn in the frames the spectrum already asks for, or when the pointer moves.
 - Pro EQ: `devices/eq.{h,cpp}` draws the graph (dots, selection box, live spectrum, peak line, auto gain, the moves of reacting bands), `devices/eq_panel.cpp` is its hands and menus. Settings of the analyser are the song's `p.eqs` {sp, res, tilt, rng, pk}, bands keep `sl`, `pl`, `solo`, `dyn`, `dr`, `th` as the web app wrote them. `AppCore::feedEqs()` asks 421Thalamus (`eqspec`) only for the EQs that show their graph, every 1.5 s, and nothing while the analyser is off. Slopes are 12/24/36/48 dB an octave (the old "6" sounded the same as 12). `fortuan_native_extras_test --engine 3` checks the spectrum with the real engine; it runs only that part, because the engine opens its output once per process.
 - Ducker window: `devices/duck.{h,cpp}` (`DuckWindow`, `DuckGraph`), opened with `DevicesDock::openDuck(track id, device id)` from the device's Window button or its right-click menu. It changes the song through the device's own host, so dials, automation and undo are the same as in the device. The live picture reads `Engine::deviceReports`; only Duckers on screen are asked for (`reportIds`), and it rests when the song stops. Spectral and "Only this band" are in `native/engine/core/dev_nb.h`, checked by `alduckcheck`. Swap writes two tracks as one undo step (`Song::setEffects`).
 - Play: the engine starts on its own thread, so `ArrangeScreen::tick` keeps going after `play()` until it has started (`fStarting`). Before, the playhead, clock and meters could stand still while the song sounded.
 
 ## Not done yet
 - The Tuner has no pitch from the engine yet (needle = balance).
+
+Pro EQ window: the EQ's "Window" button (and its pin) opens it as a pinned device window with a large graph (`DevicePanel::bigEq`, 900 by 380, made smaller by `DevicesDock::fitBigEq` in a small app window) and the controls in one line under it. It is the same `DevicePanel` in a `FloatWindow` (`fBig`), so nothing is drawn or computed twice.
+
+## Ballistic (type `venom`, was Venom)
+
+- The id stays `venom` everywhere (song, presets, engine); only the shown name changed.
+- `inst_pics6.cpp` draws it. The picture follows the panel's tab: `DevicePanel::selectTab` calls `setPicTab(id, tab)` and the picture reads `picTab` (FX and Space share one view). A tab in catalog.json can give `w` (the page's width, sections wrap) and a section `row` (dials on one screen).
+- The matrix lives in the state as one number a link: `ms0..15` (source), `mt0..15` (target), `ma0..15` (amount). `DeviceState::read` makes them from the song's lists `ms` / `mt` / `ma`, `instValue` writes both, and the engine takes the numbers through `Instrument::setExtra`, so a dragged amount is sent live like a dial. A number wins over the list.
+- Built-in tables 17 to 24 have the ids -1 to -8, because 16 and up are the song's own tables.
+- A preset first sets every setting back to its default (`DeviceState::apply`), so presets from before the echo and the reverb have them off.

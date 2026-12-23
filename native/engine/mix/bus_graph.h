@@ -60,6 +60,7 @@ struct FrzTake {
 };
 struct AClip { long at = 0, off = 0, len = 0; float gain = 1; std::shared_ptr<const std::vector<float>> L, R;
     std::string src;   // task ARA stage 2: the sound file's name (an ARA audio source's id)
+    std::string id;    // task ARA: the clip's id in the song ("id" in the scene), for ARA selection and notes; may be empty
     std::shared_ptr<ClipEnv> env;   // task NB 1.25: the clip's envelopes (mix/clip_env.h), null when none drawn
     long fi = 0, fo = 0; float ki = 1, ko = 1;   // task NB, clip fades: lengths in frames, curve exponents (the page's fadeK)
     bool si = false, so = false;   // task CDS: S-shaped fade in / out (raised cosine, then the curve exponent; the page's cdsF)
@@ -987,12 +988,12 @@ struct BusGraph {
                 if (monIn && nd.monOn && !nd.monAdd) {   // task NP 25: not in mode "add"
                     const bool k0 = nd.monC0 < monCh, k1 = nd.monC1 < monCh && nd.monC1 != nd.monC0; float* x = w[2];
                     for (int i = 0; i < Q; i++) { const float* f = monIn + (size_t)i * monStride; x[i] = k0 && k1 ? .5f * (f[nd.monC0] + f[nd.monC1]) : k0 ? f[nd.monC0] : k1 ? f[nd.monC1] : 0.f; }
-                    nd.inst->input(x, Q); nd.instIn = true;
+                    nd.inst->inputLive(true); nd.inst->input(x, Q); nd.instIn = true;
                 } else if (!liveOnly && (nd.hasSrc || !nd.aclips.empty())) {   // ---- task NB 1.33 (PHY2's NB needs): Effect mode on an
                     // audio track: the track's own sound (its audio clips or its buffer), mono, is the listening instrument's input
                     nbTrackAudio(nd, L, R, Q, pos); float* x = w[2];
                     for (int i = 0; i < Q; i++) { x[i] = .5f * (L[i] + R[i]); L[i] = R[i] = 0.f; }
-                    nd.inst->input(x, Q); nd.instIn = true;   // ---- end task NB 1.33 ----
+                    nd.inst->inputLive(false); nd.inst->input(x, Q); nd.instIn = true;   // ---- end task NB 1.33 ----
                 } else if (nd.instIn) { nd.inst->inputEnd(); nd.instIn = false; }
             }
             nd.inst->process(L, R, Q); }

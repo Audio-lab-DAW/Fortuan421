@@ -38,14 +38,26 @@ struct ChoiceDef {
   bool presets() const { return k == "ipre" || k == "kpre"; }  // the instrument's preset list, not a setting
 };
 
+// One control in a designed group (design.h). Job: how big its dial is. 0 = a dial like any other, 1 = the main one of
+// its group (larger), 2 = a small one for fine settings.
+struct Cell {
+  std::string k;
+  int job = 0;
+  bool choice = false;
+};
 struct Section {                  // a named group of parameters (and choices) shown together
   std::string name;
   std::vector<std::string> params, choices;
+  int perRow = 6;                 // dials on one lit screen
+  // a designed group: columns side by side, each a stack of rows. Empty = the old rule (dials six to a row, choices after)
+  std::vector<std::vector<std::vector<Cell>>> cols;
+  bool floats = false;            // its dials stand free on the card, not in a sunk-in screen
 };
 
 struct Tab {
   std::string name, tip;
   std::vector<Section> sections;
+  float width = 0;  // the page is this wide and its sections wrap (0: as wide as they are)
 };
 
 // a Pro EQ band (the page's p.bands entries): type peaking/lowshelf/highshelf/highpass/lowpass/notch/bandpass/tilt
@@ -93,11 +105,14 @@ struct DeviceDef {
   std::vector<ParamDef> params;
   std::vector<ChoiceDef> choices;
   std::vector<Tab> tabs;          // always >= 1 (made by the layout rule when the page has none)
+  bool designed = false;          // its groups were laid out by hand (design.h), in the order the sound goes through them
   std::vector<Preset> presets;
   // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
   bool automates() const { return type != "sdly"; }
   fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
   std::string startId;
+  std::string path, uid;          // a VST3 plug-in of this computer (type plugType(path, uid)); "" = a device of the app
+  bool plug() const { return !path.empty(); }
   const ParamDef* param(const std::string& k) const;
   const ChoiceDef* choice(const std::string& k) const;
 };
@@ -115,11 +130,21 @@ class Catalog {
   // the browser's groups in page order with their colours (offered devices only)
   struct Group { std::string name; SkColor color; std::vector<const DeviceDef*> items; };
   std::vector<Group> groups(bool inst) const;
+  // the VST3 plug-ins found on this computer, after the app's own devices in groups() ("VST3 · EQ"), and by type through fx()
+  // and inst(). UI thread. The descriptions of an older list stay valid: a card or a menu may still hold one.
+  static void setPlugins(std::vector<DeviceDef> list);
+  static size_t plugins(bool inst);
+  static uint64_t pluginsVersion();  // grows with every setPlugins
   std::string pageVersion;
 
  private:
   std::vector<DeviceDef> fFx, fInst;
 };
+
+// The type a plug-in has in the catalog ("vst3~5f0c..."): the same class is the same type wherever its file lies. In a song every
+// plug-in is a device of type "vst3" that names its file, its class and its own key (songPlug, song_link.h).
+std::string plugType(const std::string& path, const std::string& uid);
+std::string plugGroup(const std::string& cats);  // "Fx|EQ" -> "VST3 · EQ"
 
 // effects 421Thalamus has no processor for: the slot would pass the sound through unchanged, so nothing offers them. Take a
 // type off this list when its processor lands in engine/core/devices.cpp (devices_test compares the two).
@@ -148,7 +173,7 @@ struct DeviceState {
   std::map<std::string, std::vector<std::pair<double, double>>> curves;  // Kick designer: drawn pitch "pc" and level "ac"
   std::map<std::string, fm::Value> nest;  // an instrument's parts that are no number or text (pads, vp, g, loop)
   std::set<std::string> bools;            // keys the song keeps as true / false
-  std::set<std::string> nums;             // choices the song keeps as a number (Venom's waves)
+  std::set<std::string> nums;             // choices the song keeps as a number (Ballistic's waves)
   int pad = -1;             // a Kick designer inside a drum pad (id "kd"): which one
   std::string keySrc;       // the track the device listens to (sidechain, track_pick.h); "" = its own sound
   bool keyPre = true;       // it listens before that track's fader (p.sc.tap "fx"), so a muted track still drives it

@@ -18,7 +18,7 @@
 #include "core/ui/widgets.h"
 #include "song/engine.h"
 
-namespace fn::song { class Song; }
+namespace fn::song { class Song; struct Section; }
 namespace fn::ui {
 
 class ArrangeScreen;
@@ -52,7 +52,9 @@ class WebButton : public Button {
   std::function<void(SkCanvas*, const Ctx&, const SkRect&)> extra;  // more drawing (the capture box, the logo)
   void paint(SkCanvas* c, const Ctx& x) override;
   std::string describe() const override { return fLabel->text().empty() ? tip : fLabel->text(); }
-  bool lit = true;  // takes part in the light engine: shines while on, catches the light of its neighbours
+  // takes part in the light engine: shines while on, catches the light of its neighbours. Off on the top bar, the tools over
+  // the tracks and the bottom bar: flat faces only (Ilja, 22 and 23 Dec 2026)
+  bool lit = false;
 
  private:
   void light(SkCanvas* c, const Ctx& x, bool on, float rad);
@@ -65,6 +67,7 @@ class WebGroup : public View {
   explicit WebGroup(bool top) : fTop(top) { row(); padding(1); clips = false; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return false; }
+  bool bare = false;  // no face: what is in it stands on the bar itself
 
  private:
   bool fTop;
@@ -79,7 +82,6 @@ class HintLine : public View {
   void setText(const std::string& status);
   void setHint(const std::string& hint, uint32_t mods);
   const std::string& hint() const { return fHint; }
-  float statusWidth() const;
   bool on = true;  // Settings > General: off = only the engine's state
   bool hitSelf(SkPoint) const override { return false; }
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -100,6 +102,12 @@ class LocatorLcd : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   std::string describe() const override { return fEnd ? "loop end" : "loop start"; }
+  double beat() const;
+  const song::Section* part() const;  // the part of the song (section) it lies in, null = none
+  std::function<void(SkPoint)> onMenu;  // right-click
+  // where the part's colour shows: a dot before its name, a short line at the outer end, or the flag alone
+  enum Look { Dot, Line, Flag };
+  static int look;
 
  private:
   ArrangeScreen* fS;
@@ -112,12 +120,20 @@ class LocatorLcd : public View {
 class TempoLcd : public NumberField {
  public:
   // the web app's tempo box with − and + beside the number (one BPM a click; the middle drags or types as before)
-  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(74); height(28); }
+  TempoLcd() : NumberField(120, 20, 999, "BPM", 2) { width(84); height(28); }
   void paint(SkCanvas* c, const Ctx& x) override;
+  bool tick(double now) override;
+  void stilled() override { fShown = -1; fTickAt = -1; fDrawn = -1; }
+  double shown() const { return fShown < 0 ? value() : fShown; }  // where the ruler stands now (it glides to the tempo)
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::function<void(SkPoint)> onMenu;  // task RST-A: right-click
   static constexpr float kStepW = 15;
   int hot = 0;  // -1 / 1: the pointer is over − / +
+
+ private:
+  double fShown = -1;   // the tempo the ruler shows; -1 = the tempo itself
+  double fTickAt = -1;  // the last step's time
+  double fDrawn = -1;   // where the ruler stood in the last picture
 };
 
 // a time in seconds as the clock shows it: hms 00:01:02.345, ms 1:02.345, tc 00:01:02:10 (30 frames a second)
@@ -149,11 +165,11 @@ class ArrClock : public View {
   void stripRects(SkRect& a, SkRect& b) const;
 };
 
-// the native CPU meter (Ilja kept it: "much simpler"): CPU and one number, refreshed at most once a second by the app
+// the native CPU meter (Ilja, 22 Dec: no box, floating text): CPU and one number, refreshed at most once a second by the app
 class CpuMeter : public Button {
  public:
   bool small = false;  // a narrow window: the number only
-  CpuMeter() : Button("") { width(74); height(28); fLabel->setHidden(true); }
+  CpuMeter() : Button("") { width(64); height(28); fLabel->setHidden(true); }
   void set(double pct) { int v = (int)std::lround(pct); if (v != fV) { fV = v; invalidate(); } }
   int value() const { return fV; }  // -1 = nothing to measure
   // the engine's load, 0..100 (-1 = none); asked at most once a second: while frames are drawn and a few seconds after Stop
@@ -167,6 +183,23 @@ class CpuMeter : public Button {
  private:
   int fV = -1, fLeft = 0;
   double fAt = -1;
+};
+
+// One row of the Map's switches (Ilja, 23 Dec 2026): not to be seen until the pointer is on it or near it. It keeps its room
+// and the switches keep their state; only the look fades.
+class MapChips : public View {
+ public:
+  void show(bool on);
+  bool shown() const { return fOn; }
+  void heldBy(View* menu) { fMenu = menu; }  // a drop-down of the row is open: the row stays until it closes
+  bool held() const { return fMenu && window() && window()->hasLayer(fMenu); }
+  bool tick(double now) override;
+  bool hitSelf(SkPoint) const override { return false; }
+
+ private:
+  bool fOn = false;
+  double fAt = -1;
+  const View* fMenu = nullptr;
 };
 
 // the bottom Map panel (the page's #mapw)
@@ -187,6 +220,8 @@ class ArrMapPanel : public View {
   MapWave* wave() const { return fWaveV; }
   MapSpectrum* spectrum() const { return fSpecV; }
   void playheadMoved();
+  void pointerAt(SkPoint p, bool inside);  // window points: shows the rows of switches the pointer is near, hides the others
+  const std::vector<MapChips*>& chipRows() const { return fChips; }  // stereo, spectrum, wave
   // the Map's switches and choices as text, kept with the app's settings
   std::string state() const;
   void applyState(const std::string& s);
@@ -203,6 +238,7 @@ class ArrMapPanel : public View {
   HistoryView* fSpecH = nullptr;
   MapWave* fWaveV = nullptr;
   MapSpectrum* fSpecV = nullptr;
+  std::vector<MapChips*> fChips;
   View *fPlaceBtn = nullptr, *fStyleBtn = nullptr;
   void sync(bool keep);
   std::vector<MenuItem> placeItems(), styleItems();

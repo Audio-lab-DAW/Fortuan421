@@ -70,11 +70,19 @@ struct InstPic {
   void (*move)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
   double (*tail)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds it goes on moving after a note's end; null: its release
 };
-void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Venom, Bounce (inst_pics2.cpp)
+void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Bounce (inst_pics2.cpp)
 void addPics3(std::map<std::string, InstPic>& o);  // Emit, Vector Grain, Vector FM, Orbit (inst_pics3.cpp)
 void addPics4(std::map<std::string, InstPic>& o);  // Resonant Matter, Filament, Monolith, Lattice, Topograph, Piano (inst_pics4.cpp)
 void addPics5(std::map<std::string, InstPic>& o);  // Quasar, Cortex, Proxima Centauri, Sing Synth, Mouth Kit (inst_pics5.cpp)
+void addPics6(std::map<std::string, InstPic>& o);  // Ballistic (inst_pics6.cpp)
+// the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
+void setPicTab(const std::string& deviceId, int tab);
+int picTab(const std::string& deviceId);
+const char* ballisticSource(int i);  // the names in Ballistic's matrix
+const char* ballisticTarget(int i);
 const InstPic* instPic(const std::string& type);  // null: the device has its family's picture
+const InstPic* fxPic(const std::string& type);    // an effect with a picture of its own (fx_pics.cpp); null: its family's
+inline const InstPic* ownPic(const std::string& type, bool inst) { return inst ? instPic(type) : fxPic(type); }
 
 void paintHandles(SkCanvas* c, SkSize s, const PicArgs& a, const std::vector<PicHandle>& hs, const std::string& hot, bool drag);
 int handleAt(const std::vector<PicHandle>& hs, SkPoint p);  // the handle under the pointer, -1 = none
@@ -90,7 +98,9 @@ void setPicTempo(double bpm);
 double picTempo();
 // the song's key (-1 = none), for the Sing Synth's picture
 void setPicKey(int root, const std::string& scale);
-std::string builtInTableName(bool venom, const std::string& id);  // Wavetable's by key ("basic"), Venom's by number ("3")
+// Cortex: the name of a model made on its Train page
+void setPicModel(std::function<std::string(const std::string& id)> name);
+std::string builtInTableName(bool venom, const std::string& id);  // Wavetable's by key ("basic"), Ballistic's by number ("3", "-2")
 // the song's own audio as low / high pairs (the Sampler's picture); null: no such audio
 void setPicSample(std::function<const std::vector<int16_t>*(const std::string& id)> f);
 // the same audio itself, one channel; empty: no such audio

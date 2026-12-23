@@ -1,4 +1,4 @@
-// Fortuan Native: the own pictures of FX, Percussion, Plant, Sampler, Wavetable, Venom and Bounce (see inst_pics.h), drawn
+// Fortuan Native: the own pictures of FX, Percussion, Plant, Sampler, Wavetable and Bounce (see inst_pics.h), drawn
 // after the web app's.
 #include <cstdlib>
 #include <cstring>
@@ -654,133 +654,10 @@ void waveHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
                      }));
 }
 
-// ================================================================================================= Venom: two tables and the filter
-constexpr SkColor kLime = 0xffb6ff3c, kHot = 0xffff4fa3;
-struct VenomBox {
-  SkRect osc[2], f;
-  explicit VenomBox(SkSize z) {
-    const float w = z.width() * .32f, h = z.height();
-    osc[0] = SkRect::MakeXYWH(4, 0, w - 8, h);
-    osc[1] = SkRect::MakeXYWH(w + 4, 0, w - 8, h);
-    f = SkRect::MakeLTRB(2 * w + 2, 0, z.width(), h);
-  }
-  float px(int k, double pos) const { return osc[k].left() + 4 + (float)pos * (osc[k].width() - 8); }
-  float fx(double hz) const { return f.left() + (float)(std::log(hz / 20) / std::log(1000.)) * f.width(); }
-  double hz(float x) const { return 20 * std::pow(1000., (x - f.left()) / f.width()); }
-  float fy(double r) const { return 14 + (float)(1 - r) * (f.height() - 28); }
-};
-const char* const kVenomTables[16] = {"Basic Shapes", "Analog PWM", "Dubstep Growl", "Reese Comb", "Hoover Sync", "FM Digital", "Wavefold", "Metal Bell",
-                                      "Vowels AEIOU", "Saw Stack", "Grit Noise", "Screech", "Bite", "Talk Box", "Sub Bass", "Square Pulse"};
-const char* const kVenomFilters[7] = {"Ladder 24", "Low-pass 12", "High-pass 12", "Band-pass", "Notch", "Comb", "Formant"};
-int pick(const V& v, const char* k, int d) {  // a choice kept as a number
-  auto it = v.s.s.find(k);
-  return it != v.s.s.end() && !it->second.empty() ? std::atoi(it->second.c_str()) : (int)v(k, d);
-}
-double venomGain(int ft, double x, double fc, double res) {
-  const double r = x / fc, q = std::max(.55, res * 9 + .55), lp = 1 / std::sqrt((1 - r * r) * (1 - r * r) + (r / q) * (r / q));
-  switch (ft) {
-    case 0: return 1 / std::sqrt(1 + std::pow(r, 8)) * (1 + res * 3.9 * std::exp(-std::pow(std::log(r) / .18, 2))) * .9;
-    case 1: return lp;
-    case 2: return lp * r * r;
-    case 3: return lp * r / q;
-    case 4: return std::fabs(1 - r * r) * lp;
-    case 5: return .35 + .9 * std::pow(std::fabs(std::cos(3.14159265 * r)), 1 + res * 3);
-    default: {
-      const double p = std::exp(-std::pow(std::log(r * 1.3) / .45, 2)), k = std::exp(-std::pow(std::log(r * .55) / .4, 2));
-      return .08 + p * (.8 + res) + k * (.6 + res * .6);
-    }
-  }
-}
-void venomPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
-  V v{a.d, a.s};
-  VenomBox G(z);
-  for (int k = 0; k < 2; ++k) {
-    const SkRect r = G.osc[k];
-    const SkColor col = k ? kHot : kLime;
-    const int ti = std::max(0, pick(v, k ? "bw" : "aw", 0));  // 16 and up: the song's own
-    const double pos = clampd(v(k ? "bp" : "ap", .5), 0, 1);
-    const bool on = !k || v("bl", 0) > 0 || pick(v, "awm", 0) == 1;
-    const auto& T = sound::venomTable(ti);
-    const int F = (int)T.w.size();
-    const float dx = (r.width() - 34) / (F - 1) * .55f, W = r.width() - dx * (F - 1) - 2, dy = (r.height() - 62) / (F - 1), amp = std::min(20.f, r.height() * .13f);
-    for (int i = F - 1; i >= 0; --i) {
-      const float isNear = (float)std::max(0., 1 - std::fabs(pos * (F - 1) - i)), ox = r.left() + i * dx, oy = r.bottom() - 24 - i * dy, dim = on ? 1 : .4f;
-      SkPath p = wavePath(T.w[i], ox, oy, W, amp).detach();
-      SkPathBuilder under(p);
-      under.lineTo(ox + W, oy + 3).lineTo(ox, oy + 3).close();
-      c->drawPath(under.detach(), fill(0xe607080c));
-      if (isNear > 0) glow(c, p, withAlpha(col, dim * (.55f + isNear * .45f)), 1 + isNear); else c->drawPath(p, stroke(white(.16f * dim), 1));
-    }
-    vline(c, G.px(k, pos), 16, r.bottom(), stroke(white(.22f), 1, true));
-    text(c, a, std::string(k ? "OSC B · " : "OSC A · ") + (ti < 16 ? kVenomTables[ti] : "Your own table"), r.left() + 2, 11, withAlpha(col, on ? 1 : .5f), 9);
-    if (!on) text(c, a, "level 0", r.right() - 2, 24, white(.35f), 8, 2);
-  }
-  vline(c, G.osc[1].left() - 4, 6, z.height() - 6, stroke(white(.08f), 1));
-  const int ft = std::clamp(pick(v, "ft", 0), 0, 6);
-  const double fc = v("fc", 2000), res = v("fr", .2);
-  for (double f : {100., 1000., 10000.}) {
-    vline(c, G.fx(f), 0, z.height(), stroke(white(.05f), 1));
-    text(c, a, f >= 1000 ? fmt("%.0fk", f / 1000) : fmt("%.0f", f), G.fx(f) + 2, z.height() - 3, white(.25f), 8);
-  }
-  SkPathBuilder p;
-  for (float x = G.f.left(); x <= G.f.right(); x += 2) {
-    const double db = clampd(20 * std::log10(std::max(1e-4, venomGain(ft, G.hz(x), fc, res))), -30, 18);
-    const float y = std::clamp(z.height() * .82f - (float)db / 48 * z.height() * .9f, 16.f, z.height());
-    if (x > G.f.left()) p.lineTo(x, y); else p.moveTo(x, y);
-  }
-  area(c, p, G.f.left(), G.f.right(), z.height(), down(0, z.height(), withAlpha(kCyan, .5f), withAlpha(kCyan, .03f)), stroke(kCyan, 2));
-  vline(c, G.fx(fc), 16, z.height(), stroke(white(.2f), 1, true));
-  hline(c, G.fy(res), G.f.left(), G.f.right(), stroke(white(.2f), 1, true));
-  text(c, a, std::string(kVenomFilters[ft]) + " · " + hzText(fc), G.f.left() + 4, 11, white(.6f), 9);
-}
-double venomTail(const DeviceDef& d, const DeviceState& s) { return clampd(V{d, s}("r1", .2) + .1, .25, 5); }
-void venomMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // both waves and the filter glow as loud as the sound is
-  V v{a.d, a.s};
-  VenomBox G(z);
-  const float l = (float)a.heard->env(v("a1", .003), v("d1", .3), v("s1", .8), v("r1", .15));
-  if (l < .01f) return;
-  const int ft = std::clamp(pick(v, "ft", 0), 0, 6);
-  const double fc = v("fc", 2000), res = v("fr", .2);
-  for (int k = 0; k < 2; ++k) {
-    if (k && !(v("bl", 0) > 0 || pick(v, "awm", 0) == 1)) continue;
-    const double pos = clampd(v(k ? "bp" : "ap", .5), 0, 1);
-    const auto& T = sound::venomTable(std::max(0, pick(v, k ? "bw" : "aw", 0)));
-    const int F = (int)T.w.size(), i = (int)std::lround(pos * (F - 1));
-    const SkRect r = G.osc[k];
-    const float dx = (r.width() - 34) / (F - 1) * .55f, W = r.width() - dx * (F - 1) - 2, dy = (r.height() - 62) / (F - 1), amp = std::min(20.f, r.height() * .13f);
-    c->drawPath(wavePath(T.w[i], r.left() + i * dx, r.bottom() - 24 - i * dy, W, amp * (1 + .35f * l)).detach(), stroke(white(.8f * l), 2));
-  }
-  SkPathBuilder p;
-  for (float x = G.f.left(); x <= G.f.right(); x += 3) {
-    const double db = clampd(20 * std::log10(std::max(1e-4, venomGain(ft, G.hz(x), fc, res))), -30, 18);
-    const float y = std::clamp(z.height() * .82f - (float)db / 48 * z.height() * .9f, 16.f, z.height());
-    if (x > G.f.left()) p.lineTo(x, y); else p.moveTo(x, y);
-  }
-  area(c, p, G.f.left(), G.f.right(), z.height(), fill(withAlpha(kCyan, .3f * l)), stroke(white(.75f * l), 2));
-}
-void venomHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
-  V v{d, s};
-  VenomBox G(z);
-  for (int k = 0; k < 2; ++k) {
-    const std::string key = k ? "bp" : "ap";
-    const double pos = clampd(v(key.c_str(), .5), 0, 1);
-    auto set = [G, k, key](DeviceState& s, SkPoint p, SkPoint) { s.v[key] = clampd((p.x() - G.osc[k].left() - 4) / (G.osc[k].width() - 8), 0, 1); };
-    const std::string tag = std::string("Wave ") + (k ? "B" : "A") + " position " + pct(pos * 100);
-    PicHandle l = handle(key + "-line", G.px(k, pos), 16, k ? kHot : kLime, tag, {key}, set);
-    l.look = PicHandle::Line;
-    l.y1 = z.height();
-    l.reach = 8;
-    o.push_back(l);
-    PicHandle h = handle(key, G.px(k, pos), z.height() - 9, k ? kHot : kLime, tag, {key}, set);
-    h.look = PicHandle::Bright;
-    o.push_back(h);
-  }
-  const double fc = v("fc", 2000), res = v("fr", .2);
-  o.push_back(handle("f", G.fx(fc), G.fy(res), kCyan, hzText(fc) + " · reso " + pct(res * 100), {"fc", "fr"}, [G](DeviceState& s, SkPoint p, SkPoint) {
-    s.v["fc"] = clampd(G.hz(p.x()), 20, 20000);
-    s.v["fr"] = clampd(1 - (p.y() - 14) / (G.f.height() - 28), 0, 1);
-  }));
-}
+// ================================================================================================= Ballistic (type venom): its picture is in inst_pics6.cpp
+const char* const kVenomTables[24] = {"Basic Shapes", "Analog PWM", "Dubstep Growl", "Reese Comb", "Hoover Sync", "FM Digital", "Wavefold", "Metal Bell",
+                                      "Vowels AEIOU", "Saw Stack", "Grit Noise", "Screech", "Bite", "Talk Box", "Sub Bass", "Square Pulse",
+                                      "Organ Bars", "Hollow Reed", "Spectral Sweep", "Phase Bend", "Octave Stack", "Harmonic Drive", "Pulse Train", "Dispersion"};
 
 // ================================================================================================= Bounce: the ball's way and what it strikes
 struct BallBox {
@@ -889,7 +766,8 @@ void ballHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
 void setPicSample(std::function<const std::vector<int16_t>*(const std::string&)> f) { gSample = std::move(f); }
 
 std::string builtInTableName(bool venom, const std::string& id) {
-  return venom ? kVenomTables[std::clamp(std::atoi(id.c_str()), 0, 15)] : tableName(id);
+  const int n = std::atoi(id.c_str());  // 0 to 15, and -1 to -8 for the newer eight
+  return venom ? kVenomTables[n < 0 ? std::min(23, 15 - n) : std::min(n, 15)] : tableName(id);
 }
 
 void addPics2(std::map<std::string, InstPic>& o) {
@@ -925,10 +803,6 @@ void addPics2(std::map<std::string, InstPic>& o) {
   wt.jump = InstPic::There;
   wt.during = true;
   wt.move = waveMove;
-  auto& vn = put("venom", 500, venomPaint, venomHandles);
-  vn.jump = InstPic::There;
-  vn.move = venomMove;
-  vn.tail = venomTail;
   auto& bb = put("bball", 440, ballPaint, ballHandles);
   bb.hear = true;
   bb.move = ballMove;

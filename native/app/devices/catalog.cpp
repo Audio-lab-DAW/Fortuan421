@@ -1,10 +1,12 @@
 // Fortuan Native (task NUI stage 9): the device catalog (see catalog.h).
 #include "devices/catalog.h"
+#include "devices/design.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cctype>
+#include <memory>
 #include <set>
 
 #include "core/ui/resources.h"
@@ -175,6 +177,7 @@ static void makeTabs(DeviceDef& d, const Json* tabs, const Json* sec) {
       x.name = s.get("name");
       if (auto* p = s.find("p")) for (auto& k : p->a) if (d.param(k.s)) x.params.push_back(k.s);
       if (auto* p = s.find("sel")) for (auto& k : p->a) if (d.choice(k.s)) x.choices.push_back(k.s);
+      if (auto* r = s.find("row"); r && r->type == Json::Num) x.perRow = std::clamp((int)r->n, 2, 8);
       if (x.params.empty() && x.choices.empty()) continue;
       order.push_back(x.name);
       byName[x.name] = x;
@@ -189,6 +192,7 @@ static void makeTabs(DeviceDef& d, const Json* tabs, const Json* sec) {
       Tab tab;
       tab.name = t.get("name");
       tab.tip = t.get("tip");
+      if (auto* w = t.find("w"); w && w->type == Json::Num) tab.width = (float)w->n;
       if (auto* g = t.find("groups"))
         for (auto& col : g->a)
           for (auto& n : col.a)
@@ -196,7 +200,8 @@ static void makeTabs(DeviceDef& d, const Json* tabs, const Json* sec) {
               tab.sections.push_back(take(byName[n.s]));
               placed.insert(n.s);
             }
-      if (!tab.sections.empty()) d.tabs.push_back(tab);
+      const bool train = d.inst && d.type == "cortex" && tab.name == "Train";  // a page of its own (train_box.h)
+      if (!tab.sections.empty() || train) d.tabs.push_back(tab);
     }
   } else if (!byName.empty()) {
     int count = 0;
@@ -338,6 +343,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
     }
   makeTabs(d, j.find("tabs"), j.find("sec"));
   if (d.tabs.empty()) d.tabs.push_back(Tab{"Main", "", {}});
+  applyDesign(d);
   return d;
 }
 
@@ -371,6 +377,8 @@ bool Catalog::loadInstPresets(std::string_view text) {
   for (auto& d : fInst) {
     fm::Value t = j.get(d.type);
     if (!t.isObj()) continue;
+    if (d.type == "cortex")  // the microphone plays it beside its notes (files/voice_in.h)
+      for (auto& c : d.choices) if (c.k == "src") c.opts = {{"Audio", "Microphone and notes"}, {"MIDI", "Notes only"}};
     d.start = t.get("new");
     d.startId = std::string(t.get("def").str());
     fm::Value L = t.get("list");
@@ -388,19 +396,69 @@ bool Catalog::loadInstPresets(std::string_view text) {
   return true;
 }
 
+namespace {
+struct Plugs {
+  std::vector<std::unique_ptr<DeviceDef>> all;  // every list there was: a pointer to a description never goes stale
+  std::vector<const DeviceDef*> now;            // by name
+  uint64_t version = 0;
+};
+Plugs& plugs() { static Plugs p; return p; }
+const DeviceDef* plugOf(const std::string& t, bool inst) {
+  if (t.compare(0, 5, "vst3~") != 0) return nullptr;
+  for (auto* d : plugs().now) if (d->inst == inst && d->type == t) return d;
+  return nullptr;
+}
+}  // namespace
+
+std::string plugType(const std::string& path, const std::string& uid) {
+  uint64_t h = 1469598103934665603ull;  // FNV-1a
+  for (char c : uid.empty() ? path : uid) h = (h ^ (unsigned char)c) * 1099511628211ull;
+  char b[24];
+  std::snprintf(b, sizeof b, "vst3~%012llx", (unsigned long long)(h & 0xffffffffffffull));
+  return b;
+}
+
+std::string plugGroup(const std::string& cats) {
+  std::string word;
+  for (size_t i = 0; i <= cats.size(); ++i) {
+    if (i < cats.size() && cats[i] != '|') { word += cats[i]; continue; }
+    if (!word.empty() && word != "Fx" && word != "Instrument" && word != "Stereo" && word != "Mono" && word != "OnlyRT" && word != "NoOfflineProcess") break;
+    word.clear();
+  }
+  return "Plug-ins \xC2\xB7 " + (word.empty() ? std::string("More") : word);
+}
+
+void Catalog::setPlugins(std::vector<DeviceDef> list) {
+  Plugs& P = plugs();
+  P.now.clear();
+  ++P.version;
+  std::map<std::string, int> count;
+  for (auto& d : list) ++count[(d.inst ? "i" : "f") + d.group];
+  for (auto& d : list) {
+    if (plugOf(d.type, d.inst)) continue;  // the same class in a second folder
+    if (count[(d.inst ? "i" : "f") + d.group] < 3) d.group = plugGroup("");  // a heading for one or two is no help
+    P.all.push_back(std::make_unique<DeviceDef>(std::move(d)));
+    P.now.push_back(P.all.back().get());
+  }
+}
+size_t Catalog::plugins(bool inst) {
+  return (size_t)std::count_if(plugs().now.begin(), plugs().now.end(), [inst](const DeviceDef* d) { return d->inst == inst; });
+}
+uint64_t Catalog::pluginsVersion() { return plugs().version; }
+
 const DeviceDef* Catalog::fx(const std::string& t) const {
   for (auto& d : fFx) if (d.type == t) return &d;
-  return nullptr;
+  return plugOf(t, false);
 }
 const DeviceDef* Catalog::inst(const std::string& t) const {
   for (auto& d : fInst) if (d.type == t) return &d;
-  return nullptr;
+  return plugOf(t, true);
 }
 
 std::vector<Catalog::Group> Catalog::groups(bool inst) const {
   std::vector<Group> g;
   for (auto& d : inst ? fInst : fFx) {
-    if (!d.offered) continue;
+    if (!d.offered || d.type == "vst3") continue;  // (the plug-ins themselves come below)
     auto it = std::find_if(g.begin(), g.end(), [&](const Group& x) { return x.name == d.group; });
     if (it == g.end()) {
       g.push_back({d.group, d.color, {}});
@@ -408,6 +466,16 @@ std::vector<Catalog::Group> Catalog::groups(bool inst) const {
     }
     it->items.push_back(&d);
   }
+  std::map<std::string, Group> p;
+  for (auto* d : plugs().now)
+    if (d->inst == inst) {
+      Group& x = p[d->group];
+      x.name = d->group;
+      x.color = d->color;
+      x.items.push_back(d);
+    }
+  for (auto& [n, x] : p) if (n != plugGroup("")) g.push_back(std::move(x));
+  if (auto it = p.find(plugGroup("")); it != p.end()) g.push_back(std::move(it->second));
   return g;
 }
 
@@ -460,6 +528,19 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
     else if (x.isStr()) s[k] = std::string(x.str());
     else if (inst && !(type == "kick" && (k == "pc" || k == "ac"))) nest[k] = x;  // the kick's curves: song_link
   }
+  if (inst && type == "venom") {  // Ballistic's matrix: the song's three lists become one number a link, so each can be moved and sent on its own
+    static const char* const kLists[3] = {"ms", "mt", "ma"};
+    for (const char* q : kLists) {
+      const fm::Value list = o.get(q);
+      for (int n = 0; n < 16; ++n) {
+        const std::string k = q + std::to_string(n);
+        if (o.find(k)) continue;  // the number itself is there: it is the newer
+        if (list.isArr()) v[k] = n < (int)list.size() ? list.at((size_t)n).num() : 0;
+        else if (!v.count(k)) v[k] = 0;
+      }
+      nest.erase(q);
+    }
+  }
   if (type == "drums") pads::load(*this);
   if (inst && type == "vxkit") mouth::load(*this);
   if (type == "sampler" && !o.get("loop").isBool()) s["loop"] = s["mode"] == "classic" ? "1" : "0";  // unset: Classic loops
@@ -476,6 +557,13 @@ void DeviceState::apply(const DeviceDef& d, const Preset& p) {
   if (p.full.isObj()) {
     curves.clear();
     if (type == "crk") { s["fd"].clear(); v["cd"] = 0; }
+    if (inst && type == "venom") {  // a preset from before the echo, the reverb and the flight plan has them off, not as they were left
+      const DeviceState f = fresh(d, id);
+      for (auto& [k, x] : f.v) v[k] = x;
+      for (auto& [k, x] : f.s) if (k != "ipk") s[k] = x;
+      for (const char* q : {"ms", "mt", "ma"}) for (int n = 0; n < 16; ++n) v[q + std::to_string(n)] = 0;
+      nest.erase("mg");
+    }
     read(d, p.full, "preset");
     s[type == "kick" ? "kp" : "ipk"] = p.id;
     preset = p.id;

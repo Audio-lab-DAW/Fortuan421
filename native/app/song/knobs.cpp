@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "devices/catalog.h"
+#include "devices/plug_face.h"
 #include "devices/song_link.h"
 #include "json.h"
 #include "scene.h"
@@ -65,6 +66,25 @@ Knob deviceKnob(int ti, const std::string& id, const dev::DeviceDef& d, const de
   k.track = id; k.key = q.k; k.ti = ti; k.fx = fx;
   k.label = q.label; k.device = d.name; k.def = &q;
   k.value = paramValue(vals, q);
+  return k;
+}
+// a parameter of a plug-in; devs: the instrument or the effect as the song has it
+Knob plugKnobOf(int ti, const std::string& id, const Value& devs, const dev::ParamDef& q, bool inst, const std::string& fxId, int fx) {
+  Knob k;
+  const Value p = dev::songPlug(devs);
+  k.plug = text(p.get("key"));
+  k.kind = inst ? Knob::Inst : Knob::Fx;
+  k.pid = inst ? "i:" + id + ":" + q.k : "f:" + id + ":" + fxId + ":" + q.k;
+  k.track = id; k.key = q.k; k.ti = ti; k.fx = fx;
+  k.label = q.label; k.device = text(p.get("name")); k.def = &q;
+  const dev::PlugFace* f = dev::plugFace(k.plug);
+  k.value = q.def;
+  k.known = false;
+  if (f && f->def) {
+    auto b = f->base.find(q.k), v = f->v.find(q.k);
+    k.known = b != f->base.end() || v != f->v.end();
+    if (k.known) k.value = b != f->base.end() ? b->second : v->second;
+  }
   return k;
 }
 std::string fxIdOf(const Value& f, size_t i) { return f.get("id").isStr() ? text(f.get("id")) : "fx" + std::to_string(i); }
@@ -134,6 +154,7 @@ std::string Knob::text(double n) const {
     std::snprintf(b, sizeof b, "%s%d", p < 0 ? "L" : "R", std::abs(p));
     return b;
   }
+  if (!plug.empty()) return dev::plugText(plug, key, n);
   if (def) return def->format(real(n));
   std::snprintf(b, sizeof b, "%d %%", (int)std::lround(n * 100));
   return b;
@@ -164,8 +185,12 @@ Knob findKnob(const Value& T, const std::string& pid) {
     return rest.rfind("sd-", 0) == 0 ? sendKnob(T, ti, id, rest.substr(3)) : none;
   }
   if (pid[0] == 'i') {
+    if (const Value p = dev::songPlug(t.get("inst")); p.isObj()) {
+      const dev::ParamDef* q = dev::plugKnob(text(p.get("key")), rest);
+      return q ? plugKnobOf(ti, id, t.get("inst"), *q, true, "", -1) : none;
+    }
     const dev::DeviceDef* d = dev::Catalog::get().inst(text(t.get("inst").get("preset")));
-    const dev::ParamDef* q = d ? d->param(rest) : nullptr;
+    const dev::ParamDef* q = d && d->automates() ? d->param(rest) : nullptr;
     return q ? deviceKnob(ti, id, *d, *q, "", -1, t.get("inst")) : none;
   }
   if (pid[0] != 'f') return none;
@@ -175,6 +200,10 @@ Knob findKnob(const Value& T, const std::string& pid) {
   Value F = t.get("fx");
   for (size_t i = 0; i < F.size(); ++i) {
     if (fxIdOf(F.at(i), i) != fid) continue;
+    if (const Value p = dev::songPlug(F.at(i)); p.isObj()) {
+      const dev::ParamDef* q = dev::plugKnob(text(p.get("key")), key);
+      return q ? plugKnobOf(ti, id, F.at(i), *q, false, fid, dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")))) : none;
+    }
     const dev::DeviceDef* d = dev::Catalog::get().fx(text(F.at(i).get("type")));
     const dev::ParamDef* q = d && d->automates() ? d->param(key) : nullptr;
     return q ? deviceKnob(ti, id, *d, *q, fid, dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")) : none;
@@ -198,14 +227,21 @@ std::vector<Knob> knobsOf(const Value& T, int ti) {
       if (text(T.at(i).get("kind")) == "return")
         if (Knob k = sendKnob(T, ti, id, text(T.at(i).get("id")))) o.push_back(std::move(k));
   const dev::Catalog& cat = dev::Catalog::get();
-  if (t.get("inst").isObj())
-    if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))))
+  auto plugKnobs = [&](const Value& d, bool inst, const std::string& fxId, int fx) {
+    if (!dev::songPlug(d).isObj()) return false;
+    if (const dev::DeviceDef* def = dev::defOf(d, inst))
+      for (const dev::ParamDef& q : def->params) o.push_back(plugKnobOf(ti, id, d, q, inst, fxId, fx));
+    return true;
+  };
+  if (t.get("inst").isObj() && !plugKnobs(t.get("inst"), true, "", -1))
+    if (const dev::DeviceDef* d = cat.inst(text(t.get("inst").get("preset"))); d && d->automates())
       for (const dev::ParamDef& q : d->params)
         if (q.k.find(':') == std::string::npos)  // "pad:tune": the dials of the drum pad selected now, no knob of their own
           o.push_back(deviceKnob(ti, id, *d, q, "", -1, t.get("inst")));
   Value F = t.get("fx");
   for (size_t i = 0; i < F.size(); ++i)
-    if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates())
+    if (plugKnobs(F.at(i), false, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))))) continue;
+    else if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates())
       for (const dev::ParamDef& q : d->params) o.push_back(deviceKnob(ti, id, *d, q, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")));
   return o;
 }
@@ -250,10 +286,13 @@ double modCycles(const Value& m, double beat) {
   return per > 0 ? beat / per : -1;
 }
 
-ModReach modReach(const Value& track, const std::string& pid, double beat, double sec) {
+ModReach modReach(const Value& track, const std::string& pid, double beat, double sec, double bps) {
   ModReach o;
   Value M = track.get("mods");
-  bool known = true;
+  bool known = true, drawn = true;
+  double rough = 0;                                   // the parts of `now` the app only knows roughly
+  struct Run { Value m; double d, x, perB; };        // an LFO, Random or Steps: its depth, cycles now, beats a cycle
+  std::vector<Run> runs;
   for (size_t i = 0; i < M.size(); ++i) {
     Value m = M.at(i), R = m.get("routes"), p = m.get("p");
     if (modOff(m)) continue;
@@ -274,15 +313,35 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
         const VmOut out = vmOut(m, r);
         auto t = sec >= 0 ? al::vmap::find(P) : nullptr;
         if (t) o.now += al::vmap::value(P, t->at(sec, out.pt), out.at) * d;
-        else known = false;
+        else known = drawn = false;
         continue;
       }
       const double per = periodOf(ty, p);
-      if (ty == "env" || ty == "side" || per <= 0 || (int)num(p, "rt", 0) != 0) { known = false; continue; }
-      o.now += modAt(m, beat / per) * d;
+      if (ty == "env" || ty == "side") { known = drawn = false; continue; }  // they follow the sound: only the engine knows
+      const bool exact = per > 0 && (int)num(p, "rt", 0) == 0;
+      const double hz = std::max(0.001, num(p, "hz", 1));
+      if (!exact) known = false;
+      if (per <= 0 && (bps <= 0 || sec < 0)) { drawn = false; continue; }
+      const double x = per > 0 ? beat / per : sec * hz, v = modAt(m, x) * d;
+      if (exact) o.now += v; else rough += v;
+      runs.push_back({m, d, x, per > 0 ? per : bps / hz});
     }
   }
   o.live = o.any && known;
+  o.shown = o.any && drawn;
+  if (o.shown && !o.live) o.now += rough;
+  if (o.shown && !runs.empty()) {
+    double span = 0;
+    for (auto& r : runs) span = std::max(span, r.perB);
+    span = std::clamp(span, 0.0625, 16.0);
+    o.wave = true;
+    for (int i = 0; i < ModReach::kWave; ++i) {
+      const double off = (double(i) / (ModReach::kWave - 1) - 0.5) * span;
+      double v = 0;
+      for (auto& r : runs) v += modAt(r.m, r.x + off / r.perB) * r.d;
+      o.w[i] = (float)v;
+    }
+  }
   return o;
 }
 

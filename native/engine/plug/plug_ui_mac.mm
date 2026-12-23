@@ -7,10 +7,14 @@
 #include "../../host/plugin_api.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <map>
+#include <mutex>
 #include <set>
 #include <thread>
 #include <unistd.h>
@@ -53,10 +57,19 @@ bool anyPanelKey() {
     for (auto& kv : gOpen) if (kv.second.panel && kv.second.win && [kv.second.win isKeyWindow]) return true;
     return false;
 }
+// A file dialog hangs on the app's window as a sheet, below the level of our panels: it opened behind the plug-in, unseen
+// (Mac mini, 23 Dec 2026). While one is up the panels stand between the app's window and the dialog.
+NSWindow* __weak gSheetOn = nil;
+void panelFront(NSWindow* w) {
+    NSWindow* on = gSheetOn;
+    if (!on) { if (w.level != NSFloatingWindowLevel) w.level = NSFloatingWindowLevel; [w orderFrontRegardless]; return; }
+    w.level = on.level;
+    [w orderWindow:NSWindowAbove relativeTo:on.windowNumber];
+}
 // an in-app panel shows when the page's frame shows, the app is in front and Settings is not open
 void panelShow(OpenWin& o) {
     if (!o.panel || !o.win) return;
-    if (o.wantShow && o.placed && gAppShown && !gBehind) [o.win orderFrontRegardless];
+    if (o.wantShow && o.placed && gAppShown && !gBehind) panelFront(o.win);
     else if (o.win.visible) [o.win orderOut:nil];
 }
 
@@ -261,9 +274,42 @@ int plugUiMain(const std::function<int()>& body) {
     return 0;
 }
 
+// calls for the main thread wait in a list of their own, so a main thread that waits for the engine (plugUiPump) can run
+// them without running the window loop
+namespace {
+struct UiCall { const std::function<void()>* f; bool done = false; };
+std::mutex gCallM;
+std::condition_variable gCallC;   // a call came, or one is done
+std::deque<UiCall*> gCalls;
+void runCalls() {
+    for (;;) {
+        UiCall* c;
+        { std::lock_guard<std::mutex> g(gCallM); if (gCalls.empty()) return; c = gCalls.front(); gCalls.pop_front(); }
+        (*c->f)();
+        { std::lock_guard<std::mutex> g(gCallM); c->done = true; }
+        gCallC.notify_all();
+    }
+}
+}  // namespace
+
 void plugUiSync(const std::function<void()>& f) {
     if (!gLoop.load() || [NSThread isMainThread]) { f(); return; }
-    dispatch_sync(dispatch_get_main_queue(), ^{ f(); });
+    UiCall c{&f};
+    { std::lock_guard<std::mutex> g(gCallM); gCalls.push_back(&c); }
+    gCallC.notify_all();
+    dispatch_async(dispatch_get_main_queue(), ^{ runCalls(); });
+    std::unique_lock<std::mutex> l(gCallM);
+    gCallC.wait(l, [&] { return c.done; });
+}
+
+void plugUiPump(int ms) {
+    if (![NSThread isMainThread]) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); return; }
+    { std::unique_lock<std::mutex> l(gCallM); gCallC.wait_for(l, std::chrono::milliseconds(ms), [] { return !gCalls.empty(); }); }
+    @autoreleasepool { runCalls(); }
+}
+
+void plugUiPost(std::function<void()> f) {
+    dispatch_async(dispatch_get_main_queue(), ^{ @autoreleasepool { f(); } });
 }
 
 bool plugUiWindows() { return gLoop.load(); }
@@ -275,6 +321,18 @@ void plugUiAttach() {
     const char* no = getenv("AL_ENGINE_NO_UI");
     if (no && *no && *no != '0') return;
     gLoop = true;
+    NSNotificationCenter* nc = NSNotificationCenter.defaultCenter;
+    [nc addObserverForName:NSWindowWillBeginSheetNotification object:nil queue:nil usingBlock:^(NSNotification* n) {
+        NSWindow* w = n.object;
+        for (auto& kv : gOpen) if (kv.second.win == w) return;   // a plug-in's own dialog
+        gSheetOn = w;
+        for (auto& kv : gOpen) if (kv.second.panel && kv.second.win.visible) panelFront(kv.second.win);
+    }];
+    [nc addObserverForName:NSWindowDidEndSheetNotification object:nil queue:nil usingBlock:^(NSNotification* n) {
+        if (n.object != gSheetOn) return;
+        gSheetOn = nil;
+        for (auto& kv : gOpen) panelShow(kv.second);
+    }];
 }
 
 bool plugUiOpen(const std::string& key, const std::string& title, std::shared_ptr<PluginInstance> p, std::function<void()> onClosed,

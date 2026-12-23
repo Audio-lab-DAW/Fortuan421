@@ -74,6 +74,7 @@ class LoopDock {
   bool pointer(const PointerEvent& e, SkPoint p);          // true = taken
   bool rulerPointer(const PointerEvent& e, SkPoint p);
   void present();                                          // a line moved on by a pixel: presents the overlay only
+  bool linesMove() const;                                  // loops play in the dock: lines of their own move
   bool tick(double now);                                   // the parked clip being listened to; true while it sounds
   bool busy() const { return fG != G::None; }
 
@@ -83,6 +84,10 @@ class LoopDock {
   bool drag(const std::string& clipId, SkPoint p, double grabBeat);  // true = it is over a dock now, the clip stays home
   bool drop(const std::string& clipId, SkPoint p, bool copy);        // true = taken
   void dragEnd();
+
+  // ---- a launcher clip dragged in from a floating window (the small Push); p in timeline points, over = nothing covers it
+  void carrySlot(int track, const std::string& scene, SkPoint p, bool over);
+  void dropSlot(SkPoint p, bool over);
 
   void menu(SkPoint at);
   void listen(const std::string& parkedId);                // again = stop
@@ -94,7 +99,9 @@ class LoopDock {
   float xOf(double beat) const;
   double beatAt(float x) const;
   double bar() const;                                      // the length of a bar at the song start
+  bool open() const;                                       // its button is on; else the space before the song is empty
   float cardHeight() const;
+  float shelfEnd() const;                                  // the clip dock lies above this: the top of the song's space
   float firstTop() const;                                  // the first track's top edge
   void grid(SkCanvas* c, const std::string& style, float xa, float xb, float ya, float yb, double origin);
   std::vector<std::pair<float, float>> rows(float ya, float yb) const;  // visible track rows (top, height)

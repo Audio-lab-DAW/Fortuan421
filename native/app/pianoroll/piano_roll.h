@@ -22,6 +22,7 @@
 #include "pianoroll/sing.h"
 
 namespace fn::ui {
+class WinTab;
 
 class ArrangeScreen;
 class PrCanvas;
@@ -139,6 +140,7 @@ class PianoRoll : public View {
   void viewMenu(SkPoint at);
   void waveMenu(SkPoint at);
   void setWave(int mode);
+  int waveNow() const { return inClip ? 0 : waveMode; }  // the window's only: in the clip a Shift-click brings a sound behind the notes
   bool waveReady() const { return !fWave.pk.empty() && fWave.clip == clipId; }
   int waveRuns() const { return fWave.runs; }
   float wavePeak(double b0, double b1, bool linear) const;  // the loudest between two clip beats, 0..1
@@ -182,6 +184,13 @@ class PianoRoll : public View {
   // ghost notes: other tracks' notes drawn faintly behind (picked in the Ghosts menu, track ids)
   std::set<std::string> ghostTracks;
   void ghostMenu(SkPoint at);
+  // in the clip there is no Ghosts button: Shift-click on other clips of the arrangement (notes or sound, as many as you like)
+  // shows them behind the notes, again takes them away (in_clip.cpp); forgotten when the editor closes or goes to the window
+  std::set<std::string> behind;                            // clip ids
+  bool canPick(const std::string& id) const;               // a Shift-click on this clip belongs to the open editor
+  void pickBehind(const std::string& id);
+  bool isBehind(const std::string& id) const { return inClip && behind.count(id) > 0; }
+  bool ghosted(const std::string& trackId, const song::Clip& c) const;  // its notes are drawn behind the open clip's
   // slide (glide) and pressure: the page's n.nex {ps:[[t,semitones]], pp:[[t,0..1]]}; t = 0..1 along the note
   void setSlide(const std::vector<int>& which, double semis);
   void clearExpr(const std::vector<int>& which);
@@ -208,6 +217,7 @@ class PianoRoll : public View {
   bool keyUp(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   std::vector<int> heldPitches() const;
+  std::vector<int> shaped(const std::vector<int>& played) const;  // the transport bar's keyboard piano through this editor's scale lock and chords
   // the chord lane (S.chords, song beats) shown above the notes, and Chord Match on the keyboard piano
   std::vector<song::Song::LaneChord> lane;
   void chordMenu(SkPoint at, double songBeat);  // on a chord: what it can be; beside one: the lane's menu
@@ -257,7 +267,7 @@ class PianoRoll : public View {
   // editing inside the zoomed clip (the page's PIC design A): the same piano roll floats over the clip, keys just left of
   // it, its time locked to the arrangement so the notes line up with the other clips; Window / In clip switch hosts
   bool inClip = false;
-  bool fold = false;        // in clip: show only the rows that hold notes (the page's Fold button over the keys)
+  bool fold = false;        // show only the rows that hold notes (the page's Fold button over the keys)
   void setFold(bool on);
   void setHost(bool clip);
   bool slotClip = false;               // the open clip is a launcher slot's loop (slotTrack, slotScene), not a song clip
@@ -319,12 +329,14 @@ class PianoRoll : public View {
   float fxBarWidth() const;
   View* fPicBar = nullptr;
   Button* fWinPill = nullptr;
+  WinTab* fClipPill = nullptr;
   Button* fPicTool[kTools] = {};
   Button *fPicSnap = nullptr, *fPicRoot = nullptr, *fPicScale = nullptr, *fPicLock = nullptr, *fPicChord = nullptr, *fPicVel = nullptr,
-         *fPicSnd = nullptr, *fPicLink = nullptr, *fPicGhost = nullptr, *fPicCap = nullptr, *fPicKeys = nullptr;
+         *fPicSnd = nullptr, *fPicLink = nullptr, *fPicCap = nullptr;
   mutable float fPicBarW = 0;
   float fPicCut = 0, fPicZoom = 0, fPicRow = 0, fPicRowRaw = 0;  // in clip: how much of the track is above the view, the zoom and key height last set
-  float fPlacedH = 0;  // the in-clip box height place() last set (task WLP5c)
+  float fPlacedH = 0;  // the clip's height at the last place() (task WLP5c)
+  bool fPicLane = false;
   std::vector<PicPill*> fPicPills;
   int fPicSeps = 0;
   StepGrid* fSteps = nullptr;
@@ -390,26 +402,34 @@ class PrCanvas : public View {
   float y0 = 0;                     // vertical scroll (points from pitch 127's top)
   float xOf(double b) const { return KEYW + float((b - x0) * ppb); }
   double beatAt(float x) const { return x0 + (x - KEYW) / ppb; }
-  // Fold (in clip): only the pitches that hold notes get a row, highest first
-  bool folded() const { return fR->fold && fR->inClip && !fFoldP.empty(); }
+  // Fold: only the pitches that hold notes get a row, highest first, stretched over the whole height
+  bool folded() const { return fR->fold && !fFoldP.empty(); }
   int rows() const { return folded() ? (int)fFoldP.size() : 128; }
   float yOf(int p) const { return RUL + (folded() ? (float)fFoldRow[std::clamp(p, 0, 127)] : float(127 - p)) * rowH - y0; }
   int pitchAt(float y) const {
     int i = (int)std::floor((y - RUL + y0) / rowH);
     return folded() ? fFoldP[std::clamp(i, 0, (int)fFoldP.size() - 1)] : std::clamp(127 - i, 0, 127);
   }
+  void fitRows();                   // the rows only: the notes in sight, the time stays
+  void stretch();
   void foldCalc();                  // the folded rows from the notes (kept while a drag is on)
   // the lane keeps its height, but always leaves 60 points of notes
   float laneH() const { return std::clamp(velH, 32.f, std::max(32.f, bounds().height() - RUL - 60)); }
   float gridBottom() const { return bounds().height() - (fR->velLane ? laneH() : 0); }
+  static constexpr float kNoteH = 26;  // in the clip rows can be very tall (few pitches): the notes stay bars in their middle
+  float foot = 0;                   // in the clip: how much of the notes' bottom the round bars float over; the lowest rows scroll clear of it
+  float maxRow() const { return fR->inClip ? 200.f : 40.f; }
   SkRect noteRect(const pr::Note& n) const;
   int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
   int pressedKey = -1;
   bool needFit = false;             // fit on the next paint (the size is known only after layout)
   std::string emptyHint;  // the line an editor without notes shows now
-  int notesDrawn = 0, ghostsDrawn = 0, chordsDrawn = 0, paints = 0, waveDrawn = 0;
+  int notesDrawn = 0, ghostsDrawn = 0, wavesBehind = 0, chordsDrawn = 0, paints = 0, waveDrawn = 0;
+  SkRect velBtn() const;            // in the clip: shows or hides the lane, right of the keys (Ilja, 16 Dec: not over them)
   SkRect viewBtn() const;           // bottom left: how velocity is shown (empty = no room)
-  SkRect waveBtn() const;           // the wave ghost's button
+  void showBehind();                // the picked clips' notes come into view
+  void drawPickedWaves(SkCanvas* c, const Ctx& x, float gb);
+  SkRect waveBtn() const;           // the wave ghost's button (empty in the clip)
 
  private:
   void drawKeys(SkCanvas* c, const Ctx& x, float gb);
@@ -422,6 +442,7 @@ class PrCanvas : public View {
   void drawLevelLine(SkCanvas* c, const SkRect& r, double v);
   std::vector<int> velHits(float px) const;
   void drawChords(SkCanvas* c, const Ctx& x);
+  bool drawClipBack(SkCanvas* c, const Ctx& x);  // in clip: the clip's own body; true = a light one
   void drawClipTop(SkCanvas* c, const Ctx& x);   // in clip: the clip's name strip and the bar ruler with chord names
   void drawClipKeys(SkCanvas* c, const Ctx& x, float gb);
   std::vector<int> fChordHeld;
@@ -444,7 +465,7 @@ class PrCanvas : public View {
   void muteAt(SkPoint p);
   void listenAt(SkPoint p);
   void drawToolMarks(SkCanvas* c, const Ctx& x);  // the Slice line with its cuts, the Listen line
-  float maxY() const { return std::max(0.f, float(rows()) * rowH - (gridBottom() - RUL)); }
+  float maxY() const { return std::max(0.f, float(rows()) * rowH - (gridBottom() - foot - RUL)); }
   SkPoint fP1{0, 0};            // the Slice line's end
   bool fFlip = false;           // Slice: Alt is held; Zoom: Alt = out
   bool fToggled = false, fWasSel = false, fPlaced = false;

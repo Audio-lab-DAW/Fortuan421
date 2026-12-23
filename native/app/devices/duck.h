@@ -53,6 +53,7 @@ class DuckWindow : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   void paintOver(SkCanvas* c, const ui::Ctx& x) override;
   std::string describe() const override { return "ducker window"; }
+  float cornerRadius() const override { return 12; }
 
  private:
   class Picture;

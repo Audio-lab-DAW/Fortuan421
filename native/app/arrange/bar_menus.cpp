@@ -31,7 +31,8 @@ MenuItem line() { return entry("-", {}); }
 class AskView : public Box {
  public:
   AskView(const std::string& title, const std::string& hint, const std::string& now, const std::string& holder, const std::string& ok,
-          std::function<void(std::string)> done) : Box(Box::Panel2, 8, true), fTitle(title), fDone(std::move(done)) {
+          std::function<void(std::string)> done) : Box(Box::Panel2, ui::kWindowCorner, true), fTitle(title), fDone(std::move(done)) {
+    question = true;
     width(340).padding(16).gap(10);
     outset = 12;
     add<Label>(title, 4, Label::Ink, 600);

@@ -14,6 +14,7 @@
 #include <set>
 
 #include "arrange/arrange.h"
+#include "arrange/song_overview.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
 #include "devices/dock.h"
@@ -262,7 +263,7 @@ bool addEffect(AppCore& app, int track, const std::string& type) {
 const std::vector<std::string>& moreCommandIds() {
   static const std::vector<std::string> ids = {
     "transport.home", "transport.stop", "transport.loop", "view.follow", "transport.metronome", "transport.countIn", "transport.tapTempo",
-    "view.overview", "view.mapHide", "snap.toggle", "snap.next", "snap.menu", "tools.menu", "loop.sel", "time.loop",
+    "view.overview", "view.mapOverview", "view.mapHide", "snap.toggle", "snap.next", "snap.menu", "tools.menu", "loop.sel", "time.loop",
     "edit.copy", "edit.cut", "edit.paste", "edit.delete", "edit.redoAlt", "clip.duplicate", "clip.split", "clip.glue",
     "clip.mute", "clip.rename", "clip.xfade", "clip.nudge", "clip.nudgeBig", "clip.nudgeFine", "clip.moveToTrack",
     "time.insert", "time.delete", "time.duplicate", "arr.insertBars", "arr.secDelete", "arr.secDup", "track.mute",
@@ -360,9 +361,11 @@ void installMoreCommands(AppCore& app) {
   auto overviewToggle = [A] {
     if (ui::View* o = A->overview()) { o->setHidden(!o->hidden()); if (o->parent()) o->parent()->relayout(); }
   };
-  C("view.overview", "Song overview on / off", "View", "overview map song", overviewToggle, [A] { return A->overview() && !A->overview()->hidden(); });
+  C("view.overview", "Song overview", "View", "overview whole song zoom out automation loudness", [A] { A->toggleSongOverview(); },
+    [A] { return A->songOverview()->isOpen(); });
+  C("view.mapOverview", "Song picture in the Map: hide or show", "View", "overview map song", overviewToggle, [A] { return A->overview() && !A->overview()->hidden(); });
   // task WLP: the Map is the web app's bottom panel again (stereo, spectrum, wave, levels, overview)
-  C("view.mapHide", "Map: hide or show", "View", "overview hide map bottom", [A] { A->toggleMap(); }, [A] { return A->mapPanel() && A->mapPanel()->hidden(); });
+  C("view.mapHide", "Map: hide or show", "View", "overview hide map bottom", [A] { A->toggleMap(); }, [A] { return !A->mapShown(); });
   C("snap.toggle", "Snap on or off", "Edit", "snap grid magnet", [ap, st, setSnap] {
       std::string cur = ap->frame().prefs.text("arrange.snap");
       if (cur != "off") { st->lastSnap = cur.empty() ? "auto" : cur; setSnap("off"); } else setSnap(st->lastSnap);
@@ -519,6 +522,7 @@ void installMoreCommands(AppCore& app) {
     }));
   C("track.mute", "Mute the selected track", "Edit", "mute track", S([](ui::ArrangeScreen* a, song::Song*) { a->toggleTrack(a->selTrack, "mute"); }));
   C("track.solo", "Solo the selected track", "Edit", "solo track", S([](ui::ArrangeScreen* a, song::Song*) { a->toggleTrack(a->selTrack, "solo"); }));
+  C("track.clearSolos", "Clear every solo", "Edit", "solo off unsolo all tracks", S([](ui::ArrangeScreen* a, song::Song*) { a->clearSolos(); }));
   C("track.group", "Group the selected tracks", "Edit", "group folder bus", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<int> ts = selTracks(a);
       if (ts.empty()) return;
@@ -572,7 +576,7 @@ void installMoreCommands(AppCore& app) {
       if (D->choosing()) return;
       const bool shown = !D->hidden(), folded = D->folded();
       ap->showDevices(true);
-      D->chooseInstrument([ap](const dev::DeviceDef& d) { if (addInstrumentTrack(*ap, d.type) >= 0) ap->showDevices(true); },
+      D->chooseInstrument([ap](const dev::DeviceDef& d, const Value& inst) { if (addInstrumentTrack(*ap, d.type, inst) >= 0) ap->showDevices(true); },
                           [ap, D, shown, folded] { if (!shown) ap->showDevices(false); else D->setFolded(folded); });
     }));
   // task NGP6: fewer dots on the selected track's automation lines (one undo step); the shape stays within 0.4 %

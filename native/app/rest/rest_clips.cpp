@@ -24,6 +24,7 @@
 #include "rest/rest_util.h"
 #include "scene.h"
 #include "song/launcher.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::rest {
@@ -42,9 +43,7 @@ Sheet::Sheet(const std::string& title, float w) : ui::Box(ui::Box::Panel2, 8, tr
   outset = 14;
   View* top = add<View>();
   top->row().alignItems(1).gap(8);
-  top->add<ui::Label>(title, 3, ui::Label::Ink, 600);
-  top->add<View>()->grow();
-  top->add<ui::Button>("Close", [this] { close(); });
+  ui::addWinTab(this, top, title, [this] { close(); });
   body = add<View>();
   body->gap(6);
   note = add<ui::Label>("", 1, ui::Label::Mut);
@@ -506,15 +505,17 @@ class LaunchWatch : public ui::View {
     int made = 0;
     for (auto& g : fR->segs) {
       const double b = g.b >= 0 ? g.b : end;
-      const song::Clip* c = S->ses.slot(g.track, g.scene);
+      const song::Clip* slot = S->ses.slot(g.track, g.scene);
       const int t = S->trackIndex(g.track);
-      if (!c || t < 0 || b - g.a < 1e-3 || c->len <= 0) continue;
-      if (!c->midi || !c->env.empty()) { made += S->layLoop(g.track, g.scene, g.a, b) ? 1 : 0; continue; }
+      if (!slot || t < 0 || b - g.a < 1e-3 || slot->len <= 0) continue;
+      if (!slot->midi || !slot->env.empty()) { made += S->layLoop(g.track, g.scene, g.a, b) ? 1 : 0; continue; }
+      const double len = slot->len;
+      const auto notes = slot->notes;  // the new clip rebuilds the song, and the slot with it
       std::string id = S->addMidiClip(t, g.a, b - g.a);
       if (id.empty()) continue;
       std::vector<song::Song::ENote> ns;
-      for (double o = 0; o < b - g.a - 1e-9; o += c->len)
-        for (auto& n : c->notes) {
+      for (double o = 0; o < b - g.a - 1e-9; o += len)
+        for (auto& n : notes) {
           if (o + n.s >= b - g.a - 1e-9) continue;
           song::Song::ENote e;
           e.s = o + n.s; e.l = n.l; e.v = n.v; e.p = n.p;

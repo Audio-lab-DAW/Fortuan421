@@ -6,14 +6,17 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <set>
 #include <sstream>
+#include <utility>
 
 #include "core/ui/materials.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkRRect.h"
+#include "core/ui/win_tab.h"
 #include "song/song.h"
 
 namespace fn::plug {
@@ -27,7 +30,7 @@ std::string lower(std::string s) {
 std::string baseName(const std::string& p) {
   size_t i = p.find_last_of("/\\");
   std::string b = i == std::string::npos ? p : p.substr(i + 1);
-  if (b.size() > 5 && lower(b.substr(b.size() - 5)) == ".vst3") b.resize(b.size() - 5);
+  if (b.size() > 5 && (lower(b.substr(b.size() - 5)) == ".vst3" || lower(b.substr(b.size() - 5)) == ".clap")) b.resize(b.size() - 5);
   return b;
 }
 bool okOf(const Json& a) { auto* o = a.find("ok"); return o && o->boolean(); }
@@ -51,14 +54,34 @@ const char* failKindName(Failed::Kind k) {
   }
 }
 
-ScanList parseScan(const Json& a) {
+std::string formatOf(const std::string& path) {
+  if (path.compare(0, 3, "au:") == 0) return "au";
+  return path.size() > 5 && lower(path.substr(path.size() - 5)) == ".clap" ? "clap" : "vst3";
+}
+const char* formatName(const std::string& f) { return f == "au" ? "AU" : f == "clap" ? "CLAP" : "VST3"; }
+std::vector<std::string> formatsHere() {
+#ifdef __APPLE__
+  return {"vst3", "clap", "au"};
+#else
+  return {"vst3", "clap"};
+#endif
+}
+
+ScanList parseScan(const Json& a, const ScanList* before) {
   ScanList l;
+  l.looked = (int)a.getNum("looked");
   l.hostArch = a.get("hostArch");
   if (auto* f = a.find("folders")) for (auto& x : f->a) l.folders.push_back(x.str());
   if (auto* b = a.find("bundles")) {
     for (auto& r : b->a) {
       const std::string path = r.get("path");
       l.seconds += r.getNum("seconds");
+      if (const std::string st = r.get("stamp"); !st.empty()) l.files[path] = st;
+      if (auto* same = r.find("same"); same && same->boolean() && before) {
+        for (auto& p : before->plugins) if (p.path == path) l.plugins.push_back(p);
+        for (auto& f : before->bad) if (f.path == path) l.bad.push_back(f);
+        continue;
+      }
       bool ok = r.find("ok") && r.find("ok")->boolean();
       if (!ok) {
         Failed f;
@@ -93,7 +116,10 @@ ScanList parseScan(const Json& a) {
 
 Json scanToJson(const ScanList& l) {
   Json j = Json::object();
-  j.set("hostArch", Json(l.hostArch)).set("seconds", Json(l.seconds));
+  j.set("hostArch", Json(l.hostArch)).set("seconds", Json(l.seconds)).set("when", Json((double)l.when)).set("looked", Json(l.looked));
+  Json files = Json::object();
+  for (auto& f : l.files) files.set(f.first, Json(f.second));
+  j.set("files", files);
   Json f = Json::array();
   for (auto& s : l.folders) f.push(Json(s));
   j.set("folders", f);
@@ -119,6 +145,9 @@ ScanList scanFromJson(const Json& j) {
   ScanList l;
   l.hostArch = j.get("hostArch");
   l.seconds = j.getNum("seconds");
+  l.when = (int64_t)j.getNum("when");
+  l.looked = (int)j.getNum("looked");
+  if (auto* f = j.find("files")) for (auto& kv : f->o) l.files[kv.first] = kv.second.str();
   if (auto* f = j.find("folders")) for (auto& x : f->a) l.folders.push_back(x.str());
   if (auto* ps = j.find("plugins"))
     for (auto& p : ps->a) {
@@ -140,7 +169,12 @@ ScanList scanFromJson(const Json& j) {
 }
 
 // =============================================================================================== PluginHost
+namespace { PluginHost* gHost = nullptr; }
+PluginHost* PluginHost::current() { return gHost; }
+
 PluginHost::PluginHost(song::Engine& e, std::string dir) : fE(e), fDir(std::move(dir)) {
+  gHost = this;
+  for (auto& f : formatsHere()) fFormats.insert(f);
   fE.onEvent = [this](const std::string& l) { event(l); };
   if (!fDir.empty()) {
     std::ifstream f(fDir + "/plugins.json", std::ios::binary);
@@ -150,11 +184,13 @@ PluginHost::PluginHost(song::Engine& e, std::string dir) : fE(e), fDir(std::move
       bool ok = false;
       Json j = Json::parse(ss.str(), &ok);
       if (ok) fList = scanFromJson(j);
+      offer();
     }
   }
 }
 
 PluginHost::~PluginHost() {
+  if (gHost == this) gHost = nullptr;
   fE.onEvent = nullptr;
   song::setAraFilter(nullptr);
 }
@@ -183,27 +219,79 @@ void PluginHost::send(Json cmd, std::function<void(const Json&)> done) {
   });
 }
 
-void PluginHost::scan(std::function<void(const std::string&)> done, const std::vector<std::string>& folders) {
+namespace {
+std::string joined(const std::vector<std::string>& v, char sep) {
+  std::string s;
+  for (auto& x : v) s += (s.empty() ? "" : std::string(1, sep)) + x;
+  return s;
+}
+}  // namespace
+
+void PluginHost::scan(Done done, const std::vector<std::string>& folders) {
+  Json c = Json::object();
+  if (!folders.empty()) c.set("folders", Json(joined(folders, '|')));
+  start(std::move(c), {}, std::move(done));
+}
+
+void PluginHost::look(Done done, const std::string& again) {
+  if (fScanning && again.empty()) { fNext = done ? std::move(done) : [](const std::string&) {}; return; }
+  auto known = fList.files;
+  known.erase(again);
+  start(Json::object(), known, std::move(done));
+}
+
+void PluginHost::start(Json c, const std::map<std::string, std::string>& known, Done done) {
   if (fSafe) { if (done) done("safe mode: plug-ins are off"); return; }
   if (fScanning) { if (done) done("a scan is already running"); return; }
   fScanning = true;
-  Json c = Json::object();
-  std::string fs;
-  for (auto& f : folders) fs += (fs.empty() ? "" : "|") + f;
-  c.set("cmd", Json("plugins")).set("timeout", Json(30));
-  if (!fs.empty()) c.set("folders", Json(fs));
-  send(c, [this, done](const Json& a) {
+  fProg = {};
+  std::string k;
+  for (auto& f : known) k += f.first + "\t" + f.second + "\n";
+  c.set("cmd", Json("plugins")).set("timeout", Json(30)).set("formats", Json(joined({fFormats.begin(), fFormats.end()}, ',')));
+  if (!k.empty()) c.set("known", Json(k));
+  if (!fMore.empty()) c.set("more", Json(joined(fMore, '|')));
+  send(c, [this, done, asked = fFormats](const Json& a) {
     fScanning = false;
-    if (!okOf(a)) { if (done) done(errOf(a)); return; }
-    fList = parseScan(a);
+    if (!okOf(a)) { moved(); if (done) done(errOf(a)); return; }
+    ScanList l = parseScan(a, &fList);
+    // a format that is switched off keeps what was found of it, so it is there at once when it is switched on again
+    for (auto& p : fList.plugins) if (!asked.count(formatOf(p.path))) l.plugins.push_back(p);
+    for (auto& b : fList.bad) if (!asked.count(formatOf(b.path))) l.bad.push_back(b);
+    for (auto& f : fList.files) if (!asked.count(formatOf(f.first))) l.files.insert(f);
+    std::stable_sort(l.plugins.begin(), l.plugins.end(), [](const Found& x, const Found& y) { return lower(x.name) < lower(y.name); });
+    l.when = (int64_t)std::time(nullptr);
+    fNews.clear();
+    if (!fList.plugins.empty()) {  // what the browser offers now and did not offer before (not the AU of a VST3 that was there)
+      std::set<std::string> had;
+      for (auto& p : fList.plugins) had.insert(lower(p.name));
+      for (auto& d : browserDefs(l, fFormats, fEvery)) if (had.insert(lower(d.name)).second) fNews.push_back(d.name);
+    }
+    fList = std::move(l);
+    offer();
     save();
+    moved();
     if (done) done("");
+    if (fNext) look(std::exchange(fNext, nullptr));
   });
+  moved();
+}
+
+void PluginHost::offer() { dev::Catalog::setPlugins(browserDefs(fList, fFormats, fEvery)); }
+
+void PluginHost::choose(std::set<std::string> formats, std::vector<std::string> more, bool every) {
+  if (formats == fFormats && more == fMore && every == fEvery) return;
+  fFormats = std::move(formats);
+  fMore = std::move(more);
+  fEvery = every;
+  offer();
+  moved();
 }
 
 void PluginHost::setList(ScanList l) {
   fList = std::move(l);
+  offer();
   save();
+  moved();
 }
 
 const Found* PluginHost::find(const std::string& path, const std::string& uid) const {
@@ -268,7 +356,10 @@ void PluginHost::params(const std::string& key, std::function<void(std::vector<P
 void PluginHost::set(const std::string& key, uint32_t id, double v, std::function<void(std::vector<Value>)> done) {
   Json c = Json::object();
   c.set("cmd", Json("plugset")).set("key", Json(key)).set("id", Json((double)id)).set("v", Json(std::clamp(v, 0.0, 1.0)));
-  send(c, [done](const Json& a) { if (done) done(valsOf(a.find("vals"))); });
+  send(c, [this, key, done](const Json& a) {
+    if (okOf(a)) touched(key);
+    if (done) done(valsOf(a.find("vals")));
+  });
 }
 
 void PluginHost::values(const std::string& key, std::function<void(std::vector<Value>, bool)> done) {
@@ -283,7 +374,29 @@ void PluginHost::values(const std::string& key, std::function<void(std::vector<V
 void PluginHost::preset(const std::string& key, int i, std::function<void(std::vector<Value>, std::string)> done) {
   Json c = Json::object();
   c.set("cmd", Json("plugpreset")).set("key", Json(key)).set("i", Json(i));
-  send(c, [done](const Json& a) { done(valsOf(a.find("vals")), okOf(a) ? "" : errOf(a)); });
+  send(c, [this, key, done](const Json& a) {
+    if (okOf(a)) touched(key);
+    done(valsOf(a.find("vals")), okOf(a) ? "" : errOf(a));
+  });
+}
+
+void PluginHost::state(const std::string& key, std::function<void(std::string)> done) {
+  Json c = Json::object();
+  c.set("cmd", Json("plugstate")).set("key", Json(key));
+  send(c, [key, done](const Json& a) {
+    const Json* s = a.find("states");
+    const Json* x = s ? s->find(key) : nullptr;
+    done(x ? x->get("state") : "");
+  });
+}
+
+void PluginHost::load(const std::string& key, const std::string& state, std::function<void(std::string)> done) {
+  Json c = Json::object();
+  c.set("cmd", Json("plugload")).set("key", Json(key)).set("state", Json(state));
+  send(c, [this, key, done](const Json& a) {
+    if (okOf(a)) touched(key);
+    done(okOf(a) ? "" : errOf(a));
+  });
 }
 
 void PluginHost::editor(const std::string& key, const std::string& action, Json args, std::function<void(const Json&)> done) {
@@ -294,7 +407,44 @@ void PluginHost::editor(const std::string& key, const std::string& action, Json 
   Json c = Json::object();
   c.set("cmd", Json("editor")).set("key", Json(key)).set("action", Json(action));
   if (args.type == Json::Obj) for (auto& kv : args.o) c.set(kv.first, kv.second);
+  if (action == "open")
+    done = [this, key, done = std::move(done)](const Json& a) {
+      if (okOf(a)) fWindows.insert(key);
+      if (done) done(a);
+    };
+  else if (action == "close" && fWindows.erase(key)) touched(key);  // (not every plug-in says what was changed in its window)
   send(c, std::move(done));
+}
+
+void PluginHost::touched(const std::string& key) {
+  if (key.empty() || !fTouched.insert(key).second) return;
+  if (onTouched) onTouched();
+}
+
+void PluginHost::readState(const std::string& key) {
+  Json c = Json::object();
+  c.set("cmd", Json("plugstate")).set("key", Json(key));
+  ++fReading;
+  send(c, [this, key](const Json& a) {
+    --fReading;
+    const Json* s = a.find("states");
+    const Json* x = s ? s->find(key) : nullptr;
+    if (x && onState && !x->get("state").empty()) onState(key, x->get("state"));
+  });
+}
+
+void PluginHost::readTouched() {
+  const auto keys = std::move(fTouched);
+  fTouched.clear();
+  for (auto& k : keys) readState(k);
+}
+
+bool PluginHost::settle(double seconds) {
+  if (fSafe) return true;
+  fTouched.insert(fWindows.begin(), fWindows.end());
+  if (fTouched.empty() && !fReading) return true;
+  readTouched();
+  return fE.waitFor([this] { return fReading == 0; }, seconds);
 }
 
 void PluginHost::listen(const std::string& key, void* owner, Listener l) { fListen.push_back({key, owner, std::move(l)}); }
@@ -307,6 +457,19 @@ void PluginHost::event(const std::string& line) {
   Json e = Json::parse(line, &ok);
   if (!ok) return;
   const std::string ev = e.get("ev"), key = e.get("key");
+  if (ev == "ara") { if (onAra) onAra(e); return; }  // task ARA
+  if (ev == "scan") {
+    fProg = {(int)e.getNum("done"), (int)e.getNum("all"), e.get("name")};
+    moved();
+    return;
+  }
+  if (ev == "plugstate") {  // the engine let a plug-in go: how it was left
+    fTouched.erase(key);
+    if (onState && !e.get("state").empty()) onState(key, e.get("state"));
+    return;
+  }
+  if (ev == "plug" && (e.get("k") == "end" || e.get("k") == "preset")) touched(key);
+  if (ev == "editor" && e.find("open") && !e.find("open")->boolean() && fWindows.erase(key)) touched(key);
   auto copy = fListen;  // a listener may unlisten
   for (auto& x : copy) {
     if (x.key != key) continue;
@@ -352,12 +515,44 @@ std::string groupOf(const std::string& n, const std::vector<std::string>& names)
   return "";
 }
 
+std::vector<dev::DeviceDef> browserDefs(const ScanList& l, const std::set<std::string>& formats, bool every) {
+  std::vector<dev::DeviceDef> out;
+  // the same plug-in as VST3, CLAP and AU: once, in the first format of formatsHere(). "FabFilter Pro-Q 4" is "Pro-Q 4"
+  auto rank = [](const std::string& f) { const auto h = formatsHere(); return (int)(std::find(h.begin(), h.end(), f) - h.begin()); };
+  auto same = [](const Found& p) {
+    std::string n = lower(p.name), v = lower(p.vendor);
+    if (!v.empty() && n.size() > v.size() + 1 && n.compare(0, v.size() + 1, v + " ") == 0) n.erase(0, v.size() + 1);
+    return n + (p.inst ? "|i" : "|f");
+  };
+  auto used = [&](const Found& p) { return formats.empty() || formats.count(formatOf(p.path)); };
+  std::map<std::string, int> best;
+  if (!every)
+    for (auto& p : l.plugins)
+      if (used(p)) {
+        const int r = rank(formatOf(p.path));
+        auto it = best.emplace(same(p), r).first;
+        it->second = std::min(it->second, r);
+      }
+  for (auto& p : l.plugins) {
+    const std::string f = formatOf(p.path);
+    if (!used(p) || (!every && best[same(p)] != rank(f))) continue;
+    dev::DeviceDef d = pluginDef(p.name, p.vendor, p.inst, {}, {});
+    d.type = dev::plugType(p.path, p.uid);
+    d.path = p.path;
+    d.uid = p.uid;
+    d.group = dev::plugGroup(p.cats);
+    d.desc = p.vendor + (p.vendor.empty() ? "" : " \xC2\xB7 ") + formatName(f) + (p.version.empty() ? "" : " \xC2\xB7 version " + p.version) + (p.ara ? " \xC2\xB7 ARA" : "");
+    out.push_back(std::move(d));
+  }
+  return out;
+}
+
 dev::DeviceDef pluginDef(const std::string& name, const std::string& vendor, bool inst, const std::vector<Param>& ps,
                          const std::vector<PresetRef>& presets) {
   dev::DeviceDef d;
   d.type = "vst3";
   d.name = name.empty() ? "Plug-in" : name;
-  d.group = "VST3";
+  d.group = "Plug-ins";
   d.desc = vendor;
   d.inst = inst;
   d.family = dev::Family::Plugin;
@@ -694,17 +889,21 @@ void PluginDevice::setRcPage(int p) {
 }
 
 void PluginDevice::openEditor() {
-  if (!window()) return;
-  Window& w = *window();
+  if (window()) openPluginEditor(*window(), fH, fWho);
+}
+
+void openPluginEditor(Window& w, PluginHost& h, const Loaded& who) {
   Json a = Json::object();
   a.set("inapp", Json(true));
-  fH.editor(fWho.key, "open", a, [this, &w](const Json& r) {
-    if (!r.find("ok") || !r.find("ok")->boolean()) { w.notify(fWho.name + ": " + r.get("error", "the window did not open"), 2); return; }
+  h.editor(who.key, "open", a, [&w, &h, who](const Json& r) {
+    if (!r.find("ok") || !r.find("ok")->boolean()) { w.notify(who.name + ": " + r.get("error", "the window did not open"), 2); return; }
     for (View* l : w.layers())
-      if (l->describe() == "editor " + fWho.name) { w.closeLayer(l); break; }
+      if (l->describe() == "editor " + who.name && static_cast<EditorFrame*>(l)->key() == who.key) { w.closeLayer(l); break; }
     auto* rz = r.find("resizable");
-    auto f = std::make_unique<EditorFrame>(fH, fWho.key, fWho.name, (int)r.getNum("width", 400), (int)r.getNum("height", 300), rz && rz->boolean());
+    auto f = std::make_unique<EditorFrame>(h, who.key, who.name, (int)r.getNum("width", 400), (int)r.getNum("height", 300), rz && rz->boolean());
+    EditorFrame* shown = f.get();
     w.openLayer(std::move(f), {60, 60}, false, false);
+    if (const double z = h.zoomOf ? h.zoomOf(who.key) : 0; z > 0 && std::fabs(z - 1) > 0.01) shown->setZoom(z);
   });
 }
 
@@ -717,19 +916,15 @@ void PluginDevice::paint(SkCanvas* c, const Ctx& x) {
 
 // =============================================================================================== EditorFrame
 namespace {
-constexpr float kTabH = 26, kGrip = 11;
+constexpr float kTabH = WinTab::kBand, kGrip = 11;
 }
 
 EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool resizable)
     : fH(host), fKey(std::move(key)), fName(std::move(name)), fPW(std::max(1, w)), fPH(std::max(1, h)), fResizable(resizable) {
-  width((float)fPW).height(kTabH + fPH + kGrip);
+  ownSize = true;
   View* tab = add<View>();
   tab->row().alignItems(1).height(kTabH).padding(0, 6).gap(4);
-  fTitle = tab->add<Label>(fName, 2, Label::Ink, 600);
-  fTitle->grow(1).shrink(1);
-  fZoomBtn = tab->add<Button>("100 %");
-  fZoomBtn->tip = "Plug-in size";
-  fZoomBtn->onClick = [this] {
+  auto zooms = [this] {
     std::vector<ui::MenuItem> items;
     for (double z : {0.5, 0.75, 1.0, 1.25, 1.5, 2.0}) {
       ui::MenuItem m{std::to_string((int)std::lround(z * 100)) + " %", [this, z] { setZoom(z); }};
@@ -737,10 +932,21 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
       m.checked = std::fabs(z - fZoom) < 0.01;
       items.push_back(m);
     }
-    SkRect r = fZoomBtn->winRect();
-    if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 2});
+    return items;
   };
-  tab->add<Button>("\xE2\x9C\x95", [this] { close(); })->tip = "Close the plug-in window";
+  fZoomBtn = tab->add<Button>("100 %");
+  fZoomBtn->tip = "Plug-in size";
+  fZoomBtn->onClick = [this, zooms] {
+    SkRect r = fZoomBtn->winRect();
+    if (window()) openMenu(*window(), zooms(), {r.left(), r.bottom() + 2});
+  };
+  WinTab* pill = addWinTab(this, tab, fName, [this] { close(); }, [zooms] {
+    ui::MenuItem size{"Plug-in size"};
+    size.kids = zooms();
+    return std::vector<ui::MenuItem>{size};
+  });
+  fBarW = pill->fullWidth() + 74;  // and the zoom button
+  fitTo({0, 0});
   fH.listen(fKey, this, {{}, [this](bool open, int w2, int h2) {
                            if (!open) { fH.unlisten(this); if (onClosed) onClosed(); if (window()) window()->closeLayer(this); return; }
                            if (w2 > 0 && h2 > 0) setHoleSize(w2, h2);
@@ -753,9 +959,24 @@ void EditorFrame::setHoleSize(int w, int h) {
   if (w == fPW && h == fPH) return;
   fPW = std::max(1, w);
   fPH = std::max(1, h);
-  width((float)fPW).height(kTabH + fPH + kGrip);
+  fitTo({0, 0});
   relayout();
   place();
+}
+
+// The plug-in's view has the screen's points. This view's points are the Interface size times as big, so the hole is that
+// much smaller in them (Ilja, 23 Dec 2026: Kick 3 stood in a big black box, at an Interface size of 190 %).
+void EditorFrame::fitTo(SkSize) {
+  const float z = window() ? window()->zoom() : 1;
+  const SkSize to{std::max(fPW / z, fBarW), kTabH + fPH / z + kGrip};
+  if (to == fSized) return;
+  fSized = to;
+  width(to.width()).height(to.height());
+}
+
+SkRect EditorFrame::holeRect() const {
+  const float z = window() ? window()->zoom() : 1, w = fPW / z;
+  return SkRect::MakeXYWH(std::max(0.f, (fSized.width() - w) / 2), kTabH, w, fPH / z);
 }
 
 void EditorFrame::setZoom(double z) {
@@ -764,6 +985,7 @@ void EditorFrame::setZoom(double z) {
   fH.editor(fKey, "zoom", a, [this](const Json& r) {
     if (!r.find("ok") || !r.find("ok")->boolean()) { if (window()) window()->notify(fName + ": " + r.get("error", "no zoom"), 2); return; }
     fZoom = r.getNum("zoom", 1);
+    if (fH.keepZoom) fH.keepZoom(fKey, fZoom);
     fZoomBtn->setText(std::to_string((int)std::lround(fZoom * 100)) + " %");
     setHoleSize((int)r.getNum("width", fPW), (int)r.getNum("height", fPH));
   });
@@ -772,8 +994,9 @@ void EditorFrame::setZoom(double z) {
 void EditorFrame::place() {
   if (!window()) return;
   SkRect r = winRect();
-  float zx = window()->theme().zoom;  // (1 unless the interface size changed)  // window points -> the platform's points
-  double sx = r.left() * zx, sy = (r.top() + kTabH) * zx;
+  const SkRect hole = holeRect();
+  float zx = window()->zoom();  // window points -> the platform's points
+  double sx = (r.left() + hole.left()) * zx, sy = (r.top() + hole.top()) * zx;
   bool screen = window()->host().screenPoint((float)sx, (float)sy, sx, sy);
   Json a = Json::object();
   a.set("x", Json(sx)).set("y", Json(sy)).set("w", Json((double)fPW)).set("h", Json((double)fPH)).set("show", Json(!hidden()));
@@ -799,10 +1022,11 @@ void EditorFrame::paint(SkCanvas* c, const Ctx& x) {
   p.setColor(mix(x.th.chrome, x.th.bg, 0.4f));
   c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
   p.setColor(0xff000000);  // the hole the plug-in's view covers
-  c->drawRect(SkRect::MakeXYWH(0, kTabH, (float)fPW, (float)fPH), p);
+  const SkRect hole = holeRect();
+  c->drawRect(hole, p);
   if (!fH.windows()) {
     auto t = x.text.paragraph("The plug-in's own window shows here in the Mac and Windows apps", x.th.fs2, x.th.mut, b.width() - 20);
-    t->paint(c, 10, kTabH + fPH / 2.f - t->getHeight() / 2);
+    t->paint(c, 10, hole.centerY() - t->getHeight() / 2);
   }
   place();  // laid out / moved: the plug-in's panel follows (sends only when the place changed)
 }
@@ -824,7 +1048,7 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
   SkRect b = bounds();
   if (e.kind == PointerEvent::Down && e.button == 0) {
     fDown = {e.x, e.y};
-    if (pt.x() > b.right() - 16 && pt.y() > b.bottom() - kGrip - 4) { fGrip = true; fGripStart = {(float)fPW, (float)fPH}; return true; }
+    if (pt.x() > b.right() - 16 && pt.y() > b.bottom() - kGrip - 4) { fGrip = true; fGripStart = {(float)fPW, (float)fPH}; fGripZoom = fZoom; return true; }
     if (pt.y() < kTabH) { fMove = true; return true; }
     return true;
   }
@@ -836,7 +1060,8 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
       fDown = {e.x, e.y};
       return true;
     }
-    int w = std::max(80, (int)std::lround(fGripStart.width() + dx)), h = std::max(60, (int)std::lround(fGripStart.height() + dy));
+    const float z0 = window()->zoom();
+    int w = std::max(80, (int)std::lround(fGripStart.width() + dx * z0)), h = std::max(60, (int)std::lround(fGripStart.height() + dy * z0));
     if (fResizable) {
       Json a = Json::object();
       a.set("w", Json((double)w)).set("h", Json((double)h));
@@ -844,7 +1069,8 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
         if (r.find("ok") && r.find("ok")->boolean()) setHoleSize((int)r.getNum("width"), (int)r.getNum("height"));
       });
     } else {  // a fixed-size plug-in zooms with the grip
-      double z = std::clamp(fZoom * std::max((double)w / fGripStart.width(), (double)h / fGripStart.height()), 0.5, 3.0);
+      const double zw = (double)w / fGripStart.width(), zh = (double)h / fGripStart.height();  // the side pulled further decides
+      double z = std::clamp(fGripZoom * (std::fabs(zw - 1) >= std::fabs(zh - 1) ? zw : zh), 0.5, 3.0);
       if (std::fabs(z - fZoom) > 0.05) setZoom(std::round(z * 20) / 20);
     }
     return true;
@@ -858,7 +1084,7 @@ namespace {
 class Row : public View {  // one line of the list: name, small text on the right, optional button
  public:
   Row(const std::string& name, const std::string& right, SkColor dot) : fDot(dot) {
-    row().alignItems(1).height(24).padding(0, 8).gap(8);
+    row().alignItems(1).height(30).padding(0, 8).gap(8);
     auto* n = add<Label>(name, 2, Label::Ink);
     n->grow(1).shrink(1);
     if (!right.empty()) add<Label>(right, 1, Label::Mut);
@@ -879,7 +1105,6 @@ PluginsWindow::PluginsWindow(PluginHost& host) : fH(host) {
   width(620).height(520).padding(10).gap(8).alignItems(3);
   View* bar = add<View>();
   bar->row().alignItems(1).gap(6);
-  bar->add<Label>("VST3 plug-ins", 3, Label::Ink, 600)->grow(1);
   fScanBtn = bar->add<Button>("Scan again", [this] {
     fScanBtn->setText("Scanning…");
     fInfo->setText("Each plug-in is opened in a separate helper, so a bad one cannot take the app down. This can take a minute.");
@@ -889,7 +1114,7 @@ PluginsWindow::PluginsWindow(PluginHost& host) : fH(host) {
       refresh();
     });
   });
-  bar->add<Button>("\xE2\x9C\x95", [this] { if (onClose) onClose(); })->tip = "Close";
+  addWinTab(this, bar, "Plug-ins", [this] { if (onClose) onClose(); });
   fInfo = add<Label>("", 1, Label::Mut);
   fInfo->lines(2);
   fScroll = add<ScrollView>();
@@ -922,7 +1147,7 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
   for (auto& p : L.plugins) { inst += p.inst; fx += p.fx && !p.inst; ara += p.ara; }
   std::string info = fH.safeMode() ? "Safe mode: plug-ins are off until the next normal start. "
                                    : "";
-  info += L.empty() ? "No scan yet: press Scan again." :
+  info += L.empty() ? "Not looked yet: press Scan again." :
           std::to_string(L.plugins.size()) + " plug-ins (" + std::to_string(inst) + " instruments, " + std::to_string(fx) +
           " effects" + (ara ? ", " + std::to_string(ara) + " with ARA" : "") + "), " + std::to_string(L.bad.size()) + " did not load.";
   fInfo->setText(info);
@@ -937,10 +1162,12 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
   }
   c->add<Label>("Found on this computer", 1, Label::Lab, 600);
   for (auto& p : L.plugins) {
-    std::string kind = p.inst ? "instrument" : "effect";
+    std::string kind = std::string(formatName(formatOf(p.path))) + "  \xC2\xB7  " + (p.inst ? "instrument" : "effect");
     if (p.ara) kind += " \xC2\xB7 ARA";
     auto* r = c->add<Row>(p.name, p.vendor + "  \xC2\xB7  " + kind, p.inst ? 0xff5f8fd8 : 0xff9a7bd0);
     r->tip = p.path;
+    if (onAdd && !fH.safeMode())
+      r->add<Button>("Add", [this, p] { if (onAdd) onAdd(p); })->tip = p.inst ? "A new track with " + p.name : p.name + " on the selected track";
   }
   if (!L.bad.empty()) {
     c->add<Label>("Did not load", 1, Label::Lab, 600);
@@ -955,10 +1182,11 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
   relayout();
 }
 
-View* openPluginsWindow(Window& w, PluginHost& h) {
+View* openPluginsWindow(Window& w, PluginHost& h, std::function<void(const Found&)> add) {
   for (View* l : w.layers()) if (l->describe() == "plug-ins window") { static_cast<PluginsWindow*>(l)->refresh(); return l; }
   auto p = std::make_unique<PluginsWindow>(h);
   PluginsWindow* pw = p.get();
+  pw->onAdd = std::move(add);
   pw->onClose = [&w, pw] { w.closeLayer(pw); };
   pw->onOpen = [&w, &h](const Loaded& x) { openPluginDevice(w, h, x); };
   SkSize s = w.size();
@@ -971,12 +1199,13 @@ class DeviceLayer : public View {  // a plug-in's device panel as a floating lay
   DeviceLayer(PluginHost& h, const Loaded& x) {
     width(900).padding(4).gap(2).alignItems(3);
     View* bar = add<View>();
-    bar->row().justify(2);
-    bar->add<Button>("\xE2\x9C\x95", [this] { if (window()) window()->closeLayer(this); })->tip = "Close";
+    bar->row();
+    addWinTab(this, bar, x.name);
     dev = add<PluginDevice>(h, x);
   }
   PluginDevice* dev;
   std::string describe() const override { return "plug-in layer"; }
+  float cornerRadius() const override { return 10; }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setAntiAlias(true);

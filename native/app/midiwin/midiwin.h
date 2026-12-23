@@ -15,6 +15,8 @@ namespace fn::frame { class AppFrame; class Prefs; class Registry; }
 namespace fn::ui { class ArrangeScreen; }
 
 namespace fn::midiwin {
+class Hub;
+void addChordSetsPage(Hub* h);  // chord_sets_page.cpp: the sets under the rows of Settings > Chord sets
 
 class Hub {
  public:
@@ -45,6 +47,8 @@ class Hub {
   bool cmbMore = false;                   // the window shows its More settings
   int padSel = 0;                         // the chord pad the window edits (the one pressed last)
   uint64_t version = 0;                   // grows with every change the windows show
+  std::function<void()> onChanged;        // and is told to the Capture button
+  void changed() { ++version; if (onChanged) onChanged(); }
 
   // ---- Capture actions; each returns the message the app shows
   std::string captureNow();                                        // the last phrase of the played track
@@ -64,6 +68,7 @@ class Hub {
   void strumTick();                       // plays the strummed notes that are due and asks for the next wake
   std::function<void(double inSec)> wakeIn;  // one call of strumTick() after this time (set by install(): the window's frame clock)
   void repaintPush();
+  std::map<int, std::function<void()>> cmbWatch;  // task VMN: Settings > Chord sets follows the set in use and the pins
   std::function<void()> onCmbChange;     // the open Chord Match window repaints (set and cleared by it)
   void cmbChanged();
 
@@ -82,6 +87,8 @@ Hub& hub();  // the app's one hub
 ui::View* openCapture(ui::Window& w, Hub& h);            // lanes on one scrolling timeline, drag = selection, Keep this
 ui::View* openCaptureHistory(ui::Window& w, Hub& h);     // the takes, newest first; Place at the playhead / where played
 ui::View* captureMenu(ui::Window& w, Hub& h, SkPoint at);  // the web's ck() menu
+std::vector<ui::MenuItem> captureItems(ui::Window& w, Hub& h);     // its entries (the Capture window's gear shows them)
+std::vector<ui::MenuItem> chordMatchItems(ui::Window& w, Hub& h);  // and those of chordMatchMenu
 ui::View* openChordMatch(ui::Window& w, Hub& h);         // chord rows on top, notes below, top/bottom track
 ui::View* openChordPicker(ui::Window& w, Hub& h, SkPoint at = {60, 60});  // the grouped preset picker
 std::unique_ptr<ui::View> makeChordPicker(Hub& h);       // stage 9b: the same picker as a page (devices dock drawer)

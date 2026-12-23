@@ -85,7 +85,7 @@ class ClipsCanvas : public View {
   void dataChanged() { invalidate(); }
   bool recordable(int col) const;    // an armed track: its empty slots record
   // geometry (tests drive the real pointer through these)
-  static constexpr float kSceneW = 150, kHeadH = 44, kCellW = 108, kCellH = 44, kGap = 4;
+  static constexpr float kSceneW = 160, kHeadH = 44, kCellW = 108, kCellH = 44, kGap = 4;
   std::vector<int> cols() const;                       // track indexes of the columns
   std::vector<int> rows() const;                       // scene indexes: the scenes, then the docked loops
   SkRect cellRect(int col, int row) const;
@@ -117,6 +117,9 @@ class ClipsCanvas : public View {
   bool fDragging = false;
 };
 
+// where Arrange / Clips / Live stand under the ruler, the same place in all three views (Ilja, 23 Dec 2026)
+inline constexpr float kModesX = 5, kModesY = 4, kModesW = 148;
+
 // the clip box under the toolbar: the selected clip's launch options (the page's clvBox)
 class ClipBox : public Box {
  public:
@@ -142,7 +145,9 @@ class ClipsView : public View {
   ClipsCanvas* canvas() const { return fCanvas; }
   ClipBox* box() const { return fBox; }
   void refresh();                    // the quantise label, after a data change
+  void barHeight(float h) { fBar->height(h); }  // as high as the ruler and its rows: Arrange / Clips / Live stand under it
  private:
+  View* fBar;
   ClipsHost* fH;
   ClipsCanvas* fCanvas;
   ClipBox* fBox;
@@ -157,9 +162,13 @@ class LiveView : public View {
   void setBars(int b);            // while playing the change waits for the pass end
   void stepBars(bool up);         // x2 / /2: powers of two stay powers of two, 3 and 6 walk 3, 6, 12, 24, 48
   void movePage(int d);           // past the last page: a new one, when the last has clips
+  bool goPage(int i);             // i = the number of pages: a new one, also while playing. false = this page is still empty
   void doublePage();
   void beatTo(double beat, bool playing);
   void refresh();                 // the bar shows what the song has
+  static constexpr float kH = 28;
+  void makeRoom(bool on);         // the view switch stands at its left end: with the track headers on the right, over its own buttons
+  void paint(SkCanvas* c, const Ctx& x) override;
   int nextBars = 0, nextPage = -1;  // waiting for the pass end (0, -1 = nothing)
   bool pads = true;               // 8 pads per track under the clips
   std::function<void()> onLook;   // the pads switch or a waiting length changed

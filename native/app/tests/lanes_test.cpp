@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <tuple>
 
 #include "arrange/lane_hand.h"
 #include "arrange/lane_list.h"
@@ -147,6 +148,91 @@ int main(int argc, char** argv) {
   };
   auto shut = [&] { for (ui::View* l : app.ui().layers()) app.ui().closeLayer(l); frame(); };
 
+  // ================================================================ one colour for each automation, open or folded, and lines one pixel thin
+  {
+    const std::vector<std::string> open0 = {key, "vol"};
+    const std::string panKey = "p:t:" + tid + ":pan";
+    const double o = S->tracks[pad].clips[0].start, x0 = A->view().x0;
+    A->view().x0 = std::max(0.0, o - 4);
+    auto put = [&](const std::string& k, std::vector<std::pair<double, double>> v) {
+      std::vector<Pt> p;
+      for (auto& q : v) { Pt d; d.b = o + q.first; d.v = q.second; p.push_back(d); }
+      S->setPoints(pad, k, "", p, false, "test");
+    };
+    put(key, {{0, 0.9}, {6, 0.9}, {6, 0.2}, {9, 0.3}, {9, 0.9}, {60, 0.9}});  // steps: two dots on one beat
+    put(panKey, {{0, 0.45}, {8, 0.45}, {16, 0.7}, {60, 0.7}});
+    auto surf2 = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    SkPixmap pm;
+    auto shot2 = [&](const std::string& name) {
+      A->autoChanged();
+      settle(0.4);
+      app.draw(surf2->getCanvas(), W * 2, H * 2, 2, now, true);
+      surf2->peekPixels(&pm);
+      SkFILEWStream f((out + "/" + name + ".png").c_str());
+      SkPngEncoder::Encode(&f, pm, {});
+    };
+    auto rows = [&](double b, float y0, float y1, SkColor c) {  // the pixel rows of that colour at a beat
+      std::vector<int> r;
+      for (int y = int(y0 * 2); y < int(y1 * 2); ++y) if (pm.getColor(int(X(o + b) * 2), y) == c) r.push_back(y);
+      return r;
+    };
+    S->setLanes(pad, {key, panKey});
+    A->edited(false);
+    shot2("own-colours-open");
+    const SkColor cv = hand.colour(tid, key), cp = hand.colour(tid, panKey);
+    check(cv != cp, "two automations, two colours");
+    for (auto& [k, c, v] : std::vector<std::tuple<std::string, SkColor, double>>{{key, cv, 0.9}, {panKey, cp, 0.45}}) {
+      const float top = tw.top() + A->laneTop(pad, lane(k)) - A->view().y0;
+      const auto r = rows(3, top, top + 60, c);
+      check(r.size() == 1 && std::fabs(r[0] / 2.f - Yk(v, k)) <= 1, "an open lane's line has the automation's colour, one pixel thin (" + std::to_string(r.size()) + " rows)");
+      if (r.empty()) continue;
+      const int x = int(X(o + 3) * 2);
+      check(pm.getColor(x, r[0] - 1) == pm.getColor(x, r[0] - 3) && pm.getColor(x, r[0] + 1) == pm.getColor(x, r[0] + 3), "nothing soft beside it");
+    }
+    S->setLanes(pad, {});
+    A->edited(false);
+    shot2("own-colours-folded");
+    const float t0 = tw.top() + A->rowTop(pad) - A->view().y0, t1 = t0 + A->rowHeight(pad);
+    const auto a = rows(3, t0, t1, cv), low = rows(7.5, t0, t1, cv), up = rows(14, t0, t1, cv), p = rows(3, t0, t1, cp);
+    check(a.size() == 1 && p.size() == 1, "folded: the same colours, one pixel thin (" + std::to_string(a.size()) + ", " + std::to_string(p.size()) + ")");
+    check(!a.empty() && up == a, "folded: after a step the line is where it plays, not on a slope");
+    check(!a.empty() && (low.empty() || low[0] > a[0] + 10), "folded: and low between the steps");
+    // the colours stay when another automation comes, goes or is switched off, and after saving and opening
+    const std::string third = "p:s:" + tid + ":aaa";  // sorts before both
+    const fm::Value two = S->value();
+    put(third, {{0, 0.1}, {8, 0.2}});
+    const SkColor ct = hand.colour(tid, third);
+    check(hand.colour(tid, key) == cv && hand.colour(tid, panKey) == cp && ct != cv && ct != cp, "a third automation gets a colour of its own, the others keep theirs");
+    std::string err;
+    song::Song again;
+    check(S->saveCopy(out + "/colours.421", err) && again.open(out + "/colours.421", err), "saved and opened " + err);
+    auto cols = song::autoColours(again.value());
+    check(cols[key.substr(2)] == cv && cols[panKey.substr(2)] == cp && cols[third.substr(2)] == ct, "the same colours after opening it again");
+    fm::Value old = fm::objWithout(two, fm::key("acol"));
+    song::Song before;
+    before.openValue(old, "");
+    auto c0 = song::autoColours(before.value());
+    const int bt = before.trackIndex(tid);
+    std::vector<Pt> some(2);
+    some[1].b = 8; some[1].v = 0.5;
+    before.setPoints(bt, third, "", some, false, "test");
+    auto c1 = song::autoColours(before.value());
+    bool kept = c0.size() >= 2 && c1.size() == c0.size() + 1;
+    for (auto& [id, c] : c0) kept = kept && c1[id] == c;
+    check(kept, "a song without saved colours keeps the ones it showed when an automation is added");
+    const int at = before.trackIndex(tid);
+    auto made = before.duplicateTracks({at});
+    auto c2 = song::autoColours(before.value());
+    check(made.size() == 1 && c2["t:" + (made.empty() ? "" : made[0]) + ":vol"] == c1[pid] && c2[pid] == c1[pid], "a copied track has the same colours");
+    A->undo();
+    check(hand.colour(tid, key) == cv && hand.colour(tid, panKey) == cp && fm::equal(S->value(), two), "undo takes the third away, one step");
+    A->undo(); A->undo(); A->undo(); A->undo();
+    S->setLanes(pad, open0);
+    A->view().x0 = x0;
+    A->edited(false);
+    settle(0.4);
+    check(pts().empty() && lane(key) >= 0 && lane("vol") >= 0, "back to where it was");
+  }
   // ================================================================ the pencil
   {
     size_t s0 = steps();
@@ -213,8 +299,34 @@ int main(int argc, char** argv) {
     check(p.size() == 6 && about(p[4].b, 60) && about(p[5].b, 68), "copy and paste put dots at the play position " + say(p));
     key1(Key::Escape);
     check(!hand.any(), "Escape lets go of the selection");
-    click(X(40), Y(0.6), 1);
-    check(hand.dots().size() == 1 && app.ui().layers().empty(), "a right-click on a dot selects it");
+    {
+      const auto was = pts();
+      const size_t s1 = steps();
+      click(X(40), Y(0.6), 1, kShift);
+      check(hand.dots().size() == 1 && pts().size() == was.size() && steps() == s1, "Shift-right-click on a dot selects it (" + std::to_string(hand.dots().size()) + ", " + std::to_string(app.ui().layers().size()) + " layers, " + n2(X(40)) + ", " + n2(Y(0.6)) + ")");
+      click(X(40), Y(0.6), 1);
+      const auto rest = pts();
+      check(rest.size() == was.size() - 1 && std::none_of(rest.begin(), rest.end(), [&](const Pt& q) { return about(q.b, 40); }) && !hand.any() && !app.ui().topLayer(),
+            "a right-click on a dot takes it away at once " + say(pts()) + (hand.any() ? "something is selected " : "") + (app.ui().topLayer() ? app.ui().topLayer()->describe() : "") + " (" + std::to_string(app.ui().layers().size()) + " layers)");
+      check(steps() == s1 + 1, "that is one undo step");
+      A->undo();
+      check(pts().size() == was.size(), "undo brings the dot back");
+      // a dot of a clip's envelope too
+      const std::string cid = S->tracks[pad].clips[0].id;
+      const double at = S->tracks[pad].clips[0].start;
+      std::vector<Pt> ep;
+      for (double b : {1.0, 6.0, 12.0}) { Pt q; q.b = b; q.v = 0.6; ep.push_back(q); }
+      S->setPoints(pad, "vol", cid, ep, false, "test");
+      A->edited(false);
+      settle(0.05);
+      const size_t s2 = steps();
+      click(X(at + 6), E(0.6), 1);
+      const auto* left = S->lanePoints(pad, "vol", cid);
+      check(left && left->size() == 2 && steps() == s2 + 1, "the same on a clip envelope");
+      A->undo();
+      A->undo();
+      settle(0.05);
+    }
     const double x0 = A->view().x0;
     set({{40, 0.5}, {60, 0.5}});
     drag(X(20), Y(0.5), X(14), Y(0.5));
@@ -400,6 +512,32 @@ int main(int argc, char** argv) {
     A->viewChanged();
     settle(0.1);
     const SkRect hw = A->headers()->winRect(), pb = A->headers()->laneButton(pad, 0, -1);
+    {  // a lane's name has its own line over the buttons
+      const float ly = A->laneTop(pad, 0) - A->view().y0;
+      const ui::ArrHeaders* hd = A->headers();
+      check(pb.top() >= ly + 18 && pb.bottom() <= ly + A->view().laneH, "a lane's buttons sit under its name");
+      SkRect area;
+      check(hd->helpAt({hw.width() / 2, ly + 8}, &area).rfind(hd->laneName(pad, 0) + "|", 0) == 0, "the hint has the lane's whole name");
+      const float was = A->view().laneH;
+      std::string label = "Low-pass filter \xC2\xB7 Cutoff";
+      std::swap(S->tracks[pad].lanes[0].label, label);
+      for (float h : {40.f, 30.f, 20.f}) {
+        A->view().laneH = h;
+        A->edited(false);
+        S->tracks[pad].lanes[0].label = "Low-pass filter \xC2\xB7 Cutoff";
+        A->viewChanged();
+        settle(0.05);
+        const float y = A->laneTop(pad, 0) - A->view().y0;
+        const SkRect b = hd->laneButton(pad, 0, 0);
+        check(b.top() >= y && b.bottom() <= y + h, "the buttons stay inside a lane of " + n2(h));
+        shot("lane-name-" + std::to_string((int)h));
+      }
+      A->view().laneH = was;
+      std::swap(S->tracks[pad].lanes[0].label, label);
+      A->edited(false);
+      A->viewChanged();
+      settle(0.1);
+    }
     auto open = [&] { click(hw.left() + pb.centerX(), hw.top() + pb.centerY()); settle(0.05); return app.ui().topLayer(); };
     auto type = [&](const char* t) { app.text({t, false}); frame(); };
     A->noteKnob("t:" + tid + ":pan");

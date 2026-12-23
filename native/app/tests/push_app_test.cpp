@@ -1,5 +1,6 @@
 // Fortuan Native: a Push 1 on the whole app (AppCore, the real song, the test clock), not on a made-up model: every knob,
 // button and pad must reach the song on the screen. Run by fortuan_native_ctl_test.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -71,9 +72,13 @@ int pushAppChecks(const std::string& out) {
   const int W = 1200, H = 800;
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
   double now = 0;
+  // a frame is 1/60 s, or longer when drawing took longer: the controllers live on the real clock, as the window does in the app
+  auto drawn = std::chrono::steady_clock::now();
   auto frames = [&](int n) {
     for (int i = 0; i < n; ++i) {
-      now += 1 / 60.0;
+      const auto real = std::chrono::steady_clock::now();
+      now += std::max(1 / 60.0, std::chrono::duration<double>(real - drawn).count());
+      drawn = real;
       if (!app->needsFrame(now)) continue;
       app->draw(surf->getCanvas(), W, H, 1, now);
       app->frameDone({2.0, -1, 16.7});
@@ -187,13 +192,82 @@ int pushAppChecks(const std::string& out) {
   S->newSlotClip(S->tracks[1].id, sc, 4);
   A->edited(true);
   frames(5);
+  // the waves of the key and of Scales pass over the pads for up to 0.35 s of real time: quicker machines get here before they end
+  std::this_thread::sleep_for(std::chrono::milliseconds(450));
+  frames(3);
   press(p1::Session);
-  check(p->pad(56 + 1) != 0 && p->pad(56) == 0, "Session: the clip lights its pad");
+  check(p->pad(56 + 1) != 0 && p->pad(56) == 0, "Session: the clip lights its pad (" + std::to_string(p->pad(56 + 1)) + ", " + std::to_string(p->pad(56)) + ")");
   pad(56 + 1, true); pad(56 + 1, false); frames(5);
   const song::LaunchState* st = A->launcher().state(S->tracks[1].id);
   check(st && (st->playing == sc || st->queued == sc) && A->playing(), "its pad launches it");
   A->stop(); frames(5);
   press(p1::Session);
+
+  auto shot = [&](const std::string& file) {
+    frames(4);
+    SkPixmap px;
+    SkFILEWStream f((out + "/" + file).c_str());
+    if (surf->peekPixels(&px)) SkPngEncoder::Encode(&f, px, {});
+  };
+
+  // ---- Session while the app shows Live: the page on the pads
+  {
+    A->setMode(ui::ArrangeScreen::Mode::Live);
+    frames(5);
+    press(p1::Session);
+    const int T = 1, row = 56 - 8 * T;  // the second track: the second row from the top
+    auto clips = [&]() -> const std::vector<song::Clip>& { return S->tracks[T].clips; };
+    auto tap = [&](int x) { pad(row + x, true); pad(row + x, false); frames(3); };
+    const uint8_t col = colorOf(S->tracks[T].color & 0xffffff);
+    const uint8_t rest = shade(col, 1 + std::min(1, 2 - p->opts().bright));
+    const size_t before = undoSteps();
+    check(S->liveOn && has(p->lcd()[1], "Live") && has(p->lcd()[1], "8 bars") && has(p->lcd()[3], "A") && has(p->lcd()[3], "+"),
+          "Live: the display shows the page and its letters (" + p->lcd()[3].substr(0, 18) + ")");
+    check(p->button(Row1) == kGreen && p->button(Row1 + 1) == kOff && p->pad(row) == 0, "the first upper button is page A, the pads are empty");
+    tap(2);
+    check(clips().size() >= 1 && std::fabs(clips()[0].start - 8) < 1e-6 && undoSteps() == before + 1, "an empty pad gets a clip at its bar, one undo step");
+    const double len = clips().empty() ? 0 : clips()[0].len;
+    check(p->pad(row + 2) == rest, "and is lit in the track's colour, below full");
+    tap(2);
+    check(p->pad(row + 2) == 0, "a lit pad is emptied (" + std::to_string(len) + " beats)");
+    press(Undo);
+    check(p->pad(row + 2) == rest, "Undo brings it back");
+    tap(5);
+    ui::View* pushWin = app->controllers()->openPush();
+    shot("push-live.png");
+    if (pushWin) app->ui().closeLayer(pushWin);
+    tap(5);
+    A->locate(8.1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));  // not a double press of the Play above
+    press(p1::Play);
+    std::set<int> seen;
+    for (int i = 0; i < 100; ++i) { frames(1); std::this_thread::sleep_for(std::chrono::milliseconds(8)); seen.insert(p->pad(row + 2)); }
+    check(A->playing() && seen.count(col), "the pad under the playhead rises to full (" + std::to_string(seen.size()) + " shades)");
+    press(Row1 + 1);
+    check(S->livePages.size() == 1 && p->button(Row1 + 1) == kYellow && has(p->lcd()[3], ">+"), "+ while playing: a new page waits for the end of the pass");
+    press(p1::Stop);
+    frames(3);
+    check(!A->playing() && S->livePages.size() == 2 && S->liveCur == 1 && p->button(Row1 + 1) == kGreen && p->button(Row1) == kAmberDim, "Stop: page B is there");
+    check(clips().empty() && p->pad(row + 2) == 0, "page B is empty");
+    press(Row1 + 2);
+    check(S->livePages.size() == 2 && has(p->lcd()[3], "still empty"), "no third page while B is empty");
+    press(Row1);
+    check(S->liveCur == 0 && p->pad(row + 2) == rest, "page A again, with its clip");
+    press(p1::Mute);
+    press(Row1 + T);
+    check(S->tracks[T].mute, "after Mute the upper row mutes tracks");
+    press(Row1 + T);
+    press(p1::Mute);
+    S->setLiveBars(3);
+    A->edited(true);
+    frames(3);
+    tap(7);
+    check(S->livePads().count == 6 && p->pad(row + 7) == 0, "3 bars: six pads of half a bar, the last two dark");
+    press(p1::Session);
+    A->setMode(ui::ArrangeScreen::Mode::Arrangement);
+    frames(5);
+    check(!S->liveOn && !has(p->lcd()[1], "Live"), "the song is back");
+  }
 
   // ---- the browser: a new instrument track, an effect, presets tried and kept
   const size_t nT = S->tracks.size();
@@ -230,12 +304,6 @@ int pushAppChecks(const std::string& out) {
   // ---- Chord Match's presets on the pads: hold Note (the hub runs on the real clock: a hold is really held)
   auto wait = [&](int ms) {
     for (int i = 0; i < ms; i += 10) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); frames(1); }
-  };
-  auto shot = [&](const std::string& file) {
-    frames(4);
-    SkPixmap px;
-    SkFILEWStream f((out + "/" + file).c_str());
-    if (surf->peekPixels(&px)) SkPngEncoder::Encode(&f, px, {});
   };
   midiwin::Hub& ch = midiwin::hub();
   const int own0 = (int)ch.cm.own.size();

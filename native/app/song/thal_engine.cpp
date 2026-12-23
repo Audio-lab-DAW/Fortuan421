@@ -140,6 +140,8 @@ class ThalEngine : public Engine {
   }
   // task NGP2: the preview voice (lock-free hand-over in the engine, never the command lock: straight from the UI thread)
   void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) override { thal::previewPlay(L, R, rate, gain); }
+  void playPreviewFrom(Samples L, Samples R, double rate, double at, float gain) override { thal::previewPlay(std::move(L), std::move(R), rate, at, gain); }
+  bool previewing() override { return thal::previewPlaying(); }
   void referencePlay(Samples L, Samples R, double rate, double at) override { Engine::referencePlay(L, R, rate, at); thal::referencePlay(L, R, rate, at); }
   void referenceLevel(bool on, float gain) override { Engine::referenceLevel(on, gain); thal::referenceLevel(on, gain); }
   void stopPreviews() override { thal::previewStop(); }
@@ -212,6 +214,7 @@ class ThalEngine : public Engine {
   }
   void refreshLatency() override { post([] { thal::latencyRefresh(); }); }
   double bpm() const override { return fBpm; }
+  static float averageOf(const double (&pw)[2], size_t lines) { return lines ? float(std::sqrt(std::max(pw[0], pw[1]) / double(lines))) : 0; }
   bool meters(std::vector<std::pair<std::string, Meter>>& out) override {
     std::deque<Line> q;
     std::vector<std::string> ids;
@@ -226,8 +229,10 @@ class ThalEngine : public Engine {
     for (size_t i = 0; i < ids.size() && 5 * i + 4 < z.t.size(); ++i) {
       Meter m;
       m.corr = z.t[5 * i + 4];
+      double pw[2] = {0, 0};
       for (Line& ln : q) {
-        if (5 * i + 1 >= ln.t.size()) continue;
+        if (5 * i + 4 >= ln.t.size()) continue;
+        for (int s : {0, 1}) pw[s] += double(ln.t[5 * i + 2 + s]) * ln.t[5 * i + 2 + s];
         Meter::Col c{ln.t[5 * i], ln.t[5 * i + 1], {}};
         auto sc = ln.scope.find((int)i);
         if (sc != ln.scope.end()) c.scope = std::move(sc->second);
@@ -237,12 +242,15 @@ class ThalEngine : public Engine {
         m.cols.push_back(std::move(c));
       }
       if (!m.cols.empty()) m.scope = m.cols.back().scope;
+      m.rms = averageOf(pw, m.cols.size());
       out.push_back({ids[i], std::move(m)});
     }
     if (z.m5.size() >= 5) {
       Meter m; m.corr = z.m5[4];
+      double pw[2] = {0, 0};
       for (const Line& ln : q)
-        if (ln.m5.size() >= 2) { m.l = std::max(m.l, ln.m5[0]); m.r = std::max(m.r, ln.m5[1]); m.cols.push_back({ln.m5[0], ln.m5[1], {}}); }
+        if (ln.m5.size() >= 4) { for (int s : {0, 1}) pw[s] += double(ln.m5[2 + s]) * ln.m5[2 + s]; m.l = std::max(m.l, ln.m5[0]); m.r = std::max(m.r, ln.m5[1]); m.cols.push_back({ln.m5[0], ln.m5[1], {}}); }
+      m.rms = averageOf(pw, m.cols.size());
       if (z.m5.size() >= 9) { m.tp = std::max(z.m5[5], z.m5[6]); m.lufsM = z.m5[7]; m.lufsS = z.m5[8]; }
       if (z.li.size() >= 3) { m.lufsI = z.li[0]; m.lra = z.li[1]; m.tpMax = z.li[2]; }
       m.rate = z.rate;
@@ -385,6 +393,15 @@ class ThalEngine : public Engine {
     { std::lock_guard<std::mutex> g(fM); req = ++fReq; if (done) fWait[req] = std::move(done); }
     std::string line = l.substr(0, b + 1) + "\"req\":" + std::to_string(req) + "," + l.substr(b + 1);
     post([line] { thal::command(line); });
+  }
+  bool waitFor(const std::function<bool()>& ready, double seconds) override {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+    for (;;) {
+      poll();
+      if (ready()) return true;
+      if (std::chrono::steady_clock::now() > end) return false;
+      thal::pumpWindows(2);
+    }
   }
   bool pluginWindows() const override {
 #if defined(__APPLE__) || defined(_WIN32)
@@ -619,7 +636,7 @@ class ThalEngine : public Engine {
       toUi([d, l] { d(l); });
       return;
     }
-    if (l.rfind("{\"ev\":\"editor\"", 0) == 0 || l.rfind("{\"ev\":\"plug", 0) == 0) {
+    if (l.rfind("{\"ev\":\"editor\"", 0) == 0 || l.rfind("{\"ev\":\"plug", 0) == 0 || l.rfind("{\"ev\":\"ara\"", 0) == 0) {  // (task ARA: an ARA plug-in reports)
       std::lock_guard<std::mutex> g(fM);
       toUi([this, l] { if (onEvent) onEvent(l); });
       return;

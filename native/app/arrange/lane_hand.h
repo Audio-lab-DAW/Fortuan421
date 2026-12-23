@@ -1,7 +1,7 @@
 // Fortuan Native: automation by hand, as in the web app (tasks TLA, PNP, UV H16, EVM, EVS of the old page).
 // Everything the pointer does on an automation lane, and how a lane is drawn:
 //   - freehand pencil on empty lane space (thinned to a few bent lines on release), a click adds one dot
-//   - dots: drag, Shift-click adds to the selection, right-click selects, a right-drag box selects, Delete removes, Shift-drag
+//   - dots: drag, Shift-click adds to the selection, right-click removes, Shift/Cmd-right-click selects, a right-drag box selects, Delete removes, Shift-drag
 //     copies, arrow keys nudge, Ctrl/Cmd while dragging = no snap
 //   - lines: the diamond in the middle bends, Alt-drag moves the line, right-click = shapes with a preview on hover
 //   - the trim handle moves a whole line (Shift stretches it), only the selected dots when there are some
@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "arrange/arrange.h"
+#include "song/auto_colours.h"
 
 namespace fn::ui {
 
@@ -28,6 +29,8 @@ class LaneHand {
 
   // no lanes open: the track's automation as hairlines over its clips. foldTrack once per track, then each clip
   void foldTrack(int track);
+  SkColor colour(const std::string& track, const std::string& key);  // the automation's own colour (lane key: "p:<id>", "vol", ...)
+  const std::vector<std::string>& idsOf(const std::string& track);   // the track's parameter lanes with dots, in colour order
   void drawFolded(SkCanvas* c, int track, int clip, const SkRect& body);
   void draw(SkCanvas* c, const Ctx& x, int track, int lane, float y, float h, double b0, double b1);
   void drawOver(SkCanvas* c, const Ctx& x);   // the envelope in the hand, the selection box
@@ -70,7 +73,9 @@ class LaneHand {
   };
   const std::set<EnvSel>& envs() const { return fEnv; }
   const Line& dotLine() const { return fSelLine; }
+  bool onDot(SkPoint p, const ArrHit& h) const;  // a dot of a lane is under the pointer
   std::vector<int> dots() const;              // the selected dots of dotLine(), as places in its list
+  const std::vector<song::Pt>* points(const Line& l) const;     // all its dots (clip beats for an envelope)
   bool merge();
   void bypass(const std::set<EnvSel>& which);
   bool handleAt(int track, int lane, SkPoint* at) const;  // where the trim handle of the hovered line is (false = none shown)
@@ -82,7 +87,6 @@ class LaneHand {
   Place place(const std::string& track, const std::string& key) const;
   Place place(int track, int lane) const;
   Line lineAt(const Place& P, double beat, bool make) const;    // the line under a beat (make: a new envelope where a clip shows none)
-  const std::vector<song::Pt>* points(const Line& l) const;     // all its dots (clip beats for an envelope)
   double origin(const Line& l) const;                           // the song beat of its beat 0
   void range(const Line& l, double& lo, double& hi) const;      // where its dots show (its own beats)
   void put(Line& l, std::vector<song::Pt> pts);                 // into the typed copy only
@@ -108,6 +112,10 @@ class LaneHand {
   void paintTo(double b, double v);
   std::vector<std::pair<const std::vector<song::Pt>*, SkColor>> fFold;  // foldTrack: the track's lines over its clips
   bool fFoldOn = false;
+  song::AutoColours fCols;
+  std::map<std::string, std::vector<std::string>> fIds;  // track -> idsOf, for one state of the song
+  const song::Song* fColSong = nullptr;
+  uint64_t fColAt = ~0ull;
 
   void envDrag(const PointerEvent& e, SkPoint p);
   void envDrop(const PointerEvent& e);

@@ -53,6 +53,7 @@ static HostApplication& hostApp() {
 struct Handler : public IComponentHandler {
     ParameterChangeTransfer* transfer = nullptr;
     std::mutex* lock = nullptr;
+    std::atomic<bool>* unheard = nullptr;
     std::atomic<int> edits{0}, begins{0}, ends{0}, restarts{0}, valueRestarts{0};
     std::atomic<uint32_t> lastId{0};
     std::atomic<double> lastValue{0};
@@ -63,7 +64,7 @@ struct Handler : public IComponentHandler {
     void touch(uint32_t id) { std::lock_guard<std::mutex> g(touchedLock); if (touched.size() < 100000) touched.insert(id); }
     tresult PLUGIN_API beginEdit(ParamID id) override { begins++; if (onEvent) onEvent(evGestureBegin, id); return kResultOk; }
     tresult PLUGIN_API performEdit(ParamID id, ParamValue v) override {
-        if (transfer) { std::lock_guard<std::mutex> g(*lock); transfer->addChange(id, v, 0); }
+        if (transfer) { std::lock_guard<std::mutex> g(*lock); transfer->addChange(id, v, 0); if (unheard) *unheard = true; }
         lastId = id; lastValue = v;
         edits++;
         touch(id);
@@ -174,11 +175,14 @@ public:
     std::string ctlHow[3];   // task NB P1F: how pitch bend, the mod wheel and pressure reach the plug-in
     ParameterChangeTransfer transfer{512};
     std::mutex transferLock;
+    std::mutex blockLock;                   // a block, or the values handed to the processor outside one (flush)
+    std::atomic<bool> unheard{false};       // values set that no block has carried to the processor yet
     Vst::ProcessContext pctx{};
     HostOptions opt;
     bool active = false, processingOn = false; std::string runWhy;   // task NB RL1
     std::atomic<int64_t> lastNs{0};
     int maxBlock = 0;
+    double rate = 48000;
     int latency = 0;
     int64_t tail = 0;
     // diagnostics
@@ -235,11 +239,29 @@ public:
         return v;
     }
     double getParam(uint32_t id) const override { return controller ? controller->getParamNormalized(id) : 0; }
+    // values of lanes and modulators for the next block: written and read by the audio thread that plays this plug-in
+    void automate(uint32_t id, double value) override {
+        for (int i = 0; i < autoN_; i++) if (auto_[i].id == id) { auto_[i].v = value; return; }
+        if (autoN_ < kAuto) auto_[autoN_++] = {id, value};
+    }
+    static constexpr int kAuto = 256;
+    struct AutoVal { uint32_t id; double v; } auto_[kAuto];
+    int autoN_ = 0;
     void setParam(uint32_t id, double value) override {
         handler.touch(id);
         if (controller) controller->setParamNormalized(id, value);
         std::lock_guard<std::mutex> g(transferLock);
         transfer.addChange(id, value, 0);
+        unheard = true;
+    }
+    // Main thread. The processor hears of a value only with a block, and an idle engine sends none: what was set while
+    // nothing plays would be missing in the saved state. A few frames of silence carry it over.
+    void flush() {
+        if (!unheard.load() || !active || nowNs() - (uint64_t)lastNs.load() < 100000000ull) return;
+        std::vector<float> none((size_t)std::min(64, maxBlock), 0.f), L = none, R = none;
+        const float* in[2] = {none.data(), none.data()}; float* out[2] = {L.data(), R.data()};
+        al::ProcessContext c; c.sampleRate = rate; c.playing = false;
+        process(in, 2, out, 2, (int)none.size(), nullptr, 0, c);
     }
     std::string paramText(uint32_t id, double value) const override {
         String128 s = {0};
@@ -379,7 +401,7 @@ public:
         snprintf(b, sizeof b, "setProcessing(true) = %s%s", rc(rp), rp == kNotImplemented ? " (allowed)" : ""); L.push_back(b);
         processingOn = rp == kResultOk || rp == kNotImplemented;
         runWhy = processingOn ? std::string() : std::string("the plug-in refused setProcessing(true): ") + rc(rp);
-        active = true; maxBlock = block;
+        active = true; maxBlock = block; rate = sr;
         data.unprepare();
         data.prepare(*component, block, kSample32);    // buffers for every bus (aux buses too, active or not), owned by the host
         data.inputEvents = &events; data.inputParameterChanges = &inChanges; data.outputParameterChanges = &outChanges;
@@ -398,7 +420,8 @@ public:
     }
 
     bool process(const float* const* in, int inCh, float** out, int outCh, int frames, const NoteEvent* notes, int noteCount, const al::ProcessContext& c) override {
-        if (!active || frames > maxBlock) return false;
+        if (!active || frames > maxBlock || !blockLock.try_lock()) return false;
+        std::lock_guard<std::mutex> one(blockLock, std::adopt_lock);
         for (int i = 0; i < noteCount; i++) {
             Event e{};
             int ch = notes[i].channel & 15, pitch = notes[i].pitch & 127;
@@ -425,9 +448,11 @@ public:
             }
             if (events.addEvent(e) != kResultOk) dRej++;
         }
-        if (transferLock.try_lock()) { transfer.transferChangesTo(inChanges); transferLock.unlock(); }
+        if (transferLock.try_lock()) { transfer.transferChangesTo(inChanges); unheard = false; transferLock.unlock(); }
+        for (int i = 0; i < autoN_; i++) { int32 qi = 0; if (IParamValueQueue* q = inChanges.addParameterData(auto_[i].id, qi)) { int32 pi = 0; q->addPoint(0, auto_[i].v, pi); } }
+        autoN_ = 0;
         if (inChanges.getParameterCount() > 0) dParams += inChanges.getParameterCount();
-        double ppq = (double)c.samplePos / c.sampleRate * c.tempo / 60.0;
+        double ppq = c.beats();
         pctx.state = (c.playing ? Vst::ProcessContext::kPlaying : 0) | Vst::ProcessContext::kTempoValid | Vst::ProcessContext::kTimeSigValid | Vst::ProcessContext::kProjectTimeMusicValid | Vst::ProcessContext::kContTimeValid;
         pctx.sampleRate = c.sampleRate; pctx.tempo = c.tempo; pctx.projectTimeSamples = c.samplePos; pctx.continousTimeSamples = c.samplePos;
         pctx.projectTimeMusic = ppq; pctx.timeSigNumerator = 4; pctx.timeSigDenominator = 4;
@@ -567,6 +592,7 @@ public:
     // Project file format of a plug-in's state: "ALV3", then the processor part and the controller part, each
     // with its length. Both parts are the plug-in's own bytes, untouched.
     bool getState(std::vector<uint8_t>& out) const override {
+        const_cast<Vst3Instance*>(this)->flush();
         MemoryStream a, b;
         if (component->getState(&a) != kResultOk) return false;
         bool hasB = controller && controller->getState(&b) == kResultOk;
@@ -637,6 +663,9 @@ public:
         view->checkSizeConstraint(&r);
         if (r.getWidth() < 1 || r.getHeight() < 1) return false;
         if (view->onSize(&r) != kResultOk) return false;
+        // what it really took: some change the size once more while they lay themselves out
+        ViewRect t{};
+        if (view->getSize(&t) == kResultOk && t.getWidth() > 0 && t.getHeight() > 0) r = t;
         w = r.getWidth(); h = r.getHeight();
         return true;
     }
@@ -684,23 +713,7 @@ public:
         return v;
     }
     std::vector<std::string> findBundles(const std::vector<std::string>& folders) const override {
-        std::vector<std::string> out;
-        namespace fs = std::filesystem;
-        std::function<void(const fs::path&, int)> walk = [&](const fs::path& dir, int depth) {
-            std::error_code ec;
-            if (depth > 6 || !fs::is_directory(dir, ec)) return;
-            std::vector<fs::path> items;
-            for (fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) items.push_back(it->path());
-            std::sort(items.begin(), items.end());
-            for (auto& p : items) {
-                if (p.extension() == ".vst3") out.push_back(p.string());      // a bundle (a folder) or a single file: do not look inside
-                else if (fs::is_directory(p, ec)) walk(p, depth + 1);
-            }
-        };
-        for (auto& f : folders) {
-            if (fs::path(f).extension() == ".vst3") out.push_back(f); else walk(f, 0);
-        }
-        return out;
+        return findPluginFiles(folders, ".vst3");
     }
     // task ARA stage 1 (docs/ara-plan.md): does this bundle carry an ARA main factory? As JUCE does it: a class of
     // category "ARA Main Factory Class" in the VST3 factory means every audio class of the bundle can be bound to an
@@ -804,7 +817,7 @@ public:
                 } else L.push_back("controller: its class could not be created");
             } else L.push_back("controller: none (the plug-in names no controller class)");
         }
-        inst->handler.transfer = &inst->transfer; inst->handler.lock = &inst->transferLock;
+        inst->handler.transfer = &inst->transfer; inst->handler.lock = &inst->transferLock; inst->handler.unheard = &inst->unheard;
         if (inst->controller) inst->controller->setComponentHandler(&inst->handler);
         // connect the two parts through counting links (only when they are separate objects)
         if (inst->controller && !inst->singleObject) {

@@ -6,6 +6,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/song_overview.h"
 #include "core/ui/anim.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
@@ -17,6 +18,7 @@ ArrangeScreen::RowPos ArrangeScreen::rowAt(float y) const {
   RowPos r;
   if (!fSong || fSong->tracks.empty()) return r;
   const int n = (int)fSong->tracks.size();
+  if (y < fRowY[0]) return {-1, y};  // above the tracks: points
   if (y >= fRowY[n]) return {n, y - fRowY[n]};
   for (int i = 0; i < n; ++i)
     if (y < fRowY[i + 1]) return {i, std::max(0.f, (y - fRowY[i]) / (fRowY[i + 1] - fRowY[i]))};
@@ -25,6 +27,7 @@ ArrangeScreen::RowPos ArrangeScreen::rowAt(float y) const {
 float ArrangeScreen::yAt(const RowPos& r) const {
   const int n = (int)fRowY.size() - 1;
   if (n < 1) return 0;
+  if (r.track < 0) return r.in;
   if (r.track >= n) return fRowY[n] + r.in;  // under the tracks: points, the Master row keeps its height
   return fRowY[r.track] + r.in * (fRowY[r.track + 1] - fRowY[r.track]);
 }
@@ -39,6 +42,7 @@ void ArrangeScreen::fitSongToggle(const ViewState* before) {
     fFitBack.on = false;
     updateRows();
     fV.y0 = fFitBack.y0;
+    roam();  // back to where a hand had put it
     viewChanged();
     return;
   }
@@ -68,7 +72,7 @@ void ArrangeScreen::fitSongToggle(const ViewState* before) {
 float ArrOverview::mapY(float y) const {
   const song::Song* S = fS->fSong.get();
   const int n = S ? (int)S->tracks.size() : 0;
-  if (!n || y <= 0) return 1;
+  if (!n || y <= fS->fRowY[0]) return 1;
   const float rh = rowStep();
   float m = kTop;
   for (int i = 0; i < n; ++i) {
@@ -103,6 +107,7 @@ ArrOverview::Grab ArrOverview::grabAt(SkPoint p) const {
   const SkRect b = viewBox();
   const float t = 8;
   if (!b.makeOutset(t, t).contains(p.x(), p.y())) return Grab::Out;
+  if (xOf(fS->fV.x0) > bounds().width() - 8) return Grab::Move;  // the view is past the Map's end: the box waits at the edge
   const float l = std::fabs(p.x() - b.left()), r = std::fabs(p.x() - b.right()), u = std::fabs(p.y() - b.top()), d = std::fabs(p.y() - b.bottom());
   // a small box keeps a middle to move it by
   const float tx = std::min(t, b.width() / 4 + 1), ty = std::min(t, b.height() / 4 + 1);
@@ -184,6 +189,7 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (e.button != 0) return true;
+    if (fS->songOverview()->isOpen()) fS->songOverview()->leave();  // the box is about the arrangement: show it
     if (e.clicks >= 2) { fS->fitSongToggle(&fBefore); fGrab = Grab::None; return true; }
     fBefore = fS->viewState();
     fGrab = grabAt(p);
@@ -207,7 +213,8 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
     const double w = fS->timelineWidth(), right = fStart.x0 + w / fStart.ppb;
     switch (fGrab) {
       case Grab::Move:
-        v.x0 = fStart.x0 + beatAt(p.x()) - beatAt(fP0.x());
+        v.x0 = fStart.x0;
+        if (std::fabs(p.x() - fP0.x()) >= 1) v.x0 = std::clamp(fStart.x0, fS->dockOpen() ? fStart.x0 : 0.0, std::max(0.0, beatAt(bounds().width() - 8))) + beatAt(p.x()) - beatAt(fP0.x());  // from the edge at once
         if (std::fabs(p.y() - fP0.y()) >= 1) v.y0 = contentY(std::max(kTop, fMapY0) + p.y() - fP0.y());
         else v.y0 = fStart.y0;
         break;
@@ -253,21 +260,21 @@ bool ArrOverview::scroll(const ScrollEvent& e, SkPoint p) {
   uint32_t m = e.mods;
   if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
   if (!e.pinch && m && m == w.side) { fS->scrollBy(-(e.dx != 0 ? e.dx : e.dy) / fS->fV.ppb, 0); return true; }
-  if (!e.pinch && m && m == w.height) {
-    const float was = fS->trackScale(), y = contentY(p.y());
-    const ArrangeScreen::RowPos at = fS->rowAt(y);
-    fS->setTrackScale(was * (float)fS->wheelZoom(e.dy != 0 ? e.dy : e.dx));
-    if (fS->trackScale() != was) fS->scrollBy(0, fS->yAt(at) - y);
+  const auto z = fS->zoomBy(e);
+  const float d = e.dy == 0 && z != ArrangeScreen::ZoomBy::None ? e.dx : e.dy;  // the Mac turns the wheel sideways with Shift
+  if (z == ArrangeScreen::ZoomBy::Height) {
+    fS->tallerAt(e.pinch ? std::exp(-d * 0.01 * w.speed) : fS->wheelZoom(d), contentY(p.y()));
     return true;
   }
-  if (e.dx != 0 && !e.pinch && std::fabs(e.dx) > std::fabs(e.dy)) { fS->scrollBy(-e.dx / fS->fV.ppb, 0); return true; }
-  if (e.dy == 0) return true;
+  if (e.dx != 0 && z == ArrangeScreen::ZoomBy::None && std::fabs(e.dx) > std::fabs(e.dy)) { fS->scrollBy(-e.dx / fS->fV.ppb, 0); return true; }
+  if (d == 0) return true;
+  fZoomTall = fS->zoomTall(z);
   // the wheel alone zooms around the pointer; the amount runs out over a few frames, so it glides
   fZoomBeat = beatAt(p.x());
   fZoomRow = fS->rowAt(contentY(p.y()));
-  fZoomLeft += e.pinch ? -e.dy * 0.01 * w.speed : std::log(fS->wheelZoom(e.dy));
+  fZoomLeft += e.pinch ? -d * 0.01 * w.speed : std::log(fS->wheelZoom(d));
   fZoomT = now();
-  if (Tween::instant) { fS->zoomTo(std::exp(fZoomLeft), fZoomBeat, fS->yAt(fZoomRow), w.picture); fZoomLeft = 0; }
+  if (Tween::instant) { fS->zoomTo(std::exp(fZoomLeft), fZoomBeat, fS->yAt(fZoomRow), fZoomTall); fZoomLeft = 0; }
   else animate();
   return true;
 }
@@ -278,7 +285,7 @@ bool ArrOverview::tick(double t) {
   fZoomT = t;
   const double step = std::fabs(fZoomLeft) < 0.003 ? fZoomLeft : fZoomLeft * (1 - std::exp(-dt / 0.04));
   fZoomLeft -= step;
-  fS->zoomTo(std::exp(step), fZoomBeat, fS->yAt(fZoomRow), fS->wheel.picture);
+  fS->zoomTo(std::exp(step), fZoomBeat, fS->yAt(fZoomRow), fZoomTall);
   return fZoomLeft != 0;
 }
 

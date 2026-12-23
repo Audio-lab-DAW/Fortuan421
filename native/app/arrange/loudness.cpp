@@ -11,6 +11,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "yoga/Yoga.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::ui {
@@ -35,13 +36,6 @@ std::string trimmed(float v) {  // "−14", "−0.3"
 std::string targetText(const LoudTarget& t) {
   return std::string(t.name) + " \u00b7 " + trimmed(t.lufs) + " LUFS, peaks under " + trimmed(t.dbtp) + " dBTP";
 }
-// the web's rule: green within 1 LU of the target, yellow louder, red more than 3 LU louder
-SkColor numberColor(float s, float target) {
-  if (s <= kNone) return pageC(0xffe8ebf2);
-  const float d = s - target;
-  return std::fabs(d) <= 1 ? pageC(0xff6fe6ae) : d > 3 ? pageC(0xffff8a8a) : d > 1 ? kYellow : pageC(0xffe8ebf2);
-}
-
 // a small button of the window's title row (an icon or a word)
 class HeadButton : public Button {
  public:
@@ -134,8 +128,7 @@ void LoudModel::reset() {
 
 std::string LoudModel::look() const {
   char t[96];
-  auto px = [](float d) { return (int)std::lround(std::clamp((d + 48) / 48, 0.f, 1.f) * 20); };
-  std::snprintf(t, sizeof t, "%s %d %d %d %d", loudNumber(S).c_str(), px(dB(pk[0])), px(dB(pk[1])), px(hold[0]), px(hold[1]));
+  std::snprintf(t, sizeof t, "%s %d", loudNumber(S).c_str(), (int)std::lround(std::clamp((S - target().lufs + 18) / 24, 0.f, 1.f) * 72));
   return t;
 }
 
@@ -168,7 +161,7 @@ void LoudModel::step(double now, const song::Meter* m, bool playing) {
   if (button && (now - fButtonAt >= 0.25 || now < fButtonAt)) {
     fButtonAt = now;
     std::string l = look();
-    if (added || l != fLook) { fLook = std::move(l); button->invalidate(); }
+    if (l != fLook) { fLook = std::move(l); button->invalidate(); }
   }
 }
 
@@ -246,7 +239,7 @@ void drawLoudHistory(SkCanvas* c, const Ctx& x, const LoudModel& m, const SkRect
 LoudButton::LoudButton(LoudModel& m, std::function<void()> f) : WebButton("", nullptr, std::move(f)), fM(m), fAlive(m.alive) {
   m.button = this;
   onFn = [this] { return fM.window != nullptr; };
-  tip = "Master loudness: short-term LUFS and the last 30 seconds, green near your target. Click for details, right-click for the target";
+  tip = "Master loudness: how loud the last 3 seconds were (LUFS). The dot is level with the mark on target, above it when louder, below it when quieter. Click: details and history. Right-click: the target";
   onRightClick = [this] {
     SkRect r = winRect();
     openMenu(*window(), fM.targetMenu(), {r.left(), r.top() - 220});
@@ -254,27 +247,20 @@ LoudButton::LoudButton(LoudModel& m, std::function<void()> f) : WebButton("", nu
 }
 LoudButton::~LoudButton() { if (!fAlive.expired() && fM.button == this) fM.button = nullptr; }
 
+// a small grey number and a dot beside it: level with the mark = on target, over it = louder, under it = quieter
 void LoudButton::paint(SkCanvas* c, const Ctx& x) {
   WebButton::paint(c, x);
   const SkRect b = bounds();
-  const float top = std::round(b.centerY() - 10);
-  for (int i = 0; i < 2; ++i) {
-    const SkRect w = SkRect::MakeXYWH(8 + i * 5.f, top, 4, 20);
-    c->drawRect(w, fillP(pageC(0xff1b1e26)));
-    const float d = dB(fM.pk[i]), h = std::clamp((d + 48) / 48, 0.f, 1.f) * 20, hh = std::clamp((fM.hold[i] + 48) / 48, 0.f, 1.f) * 20;
-    c->drawRect(SkRect::MakeLTRB(w.left(), w.bottom() - h, w.right(), w.bottom()), fillP(d > -3 ? kRed : d > -12 ? kYellow : kGreen));
-    if (fM.hold[i] > -47) c->drawRect(SkRect::MakeXYWH(w.left(), w.bottom() - hh, 4, 1), fillP(fM.hold[i] >= -0.1f ? pageC(0xffff1d6e) : pageC(SkColorSetARGB(217, 240, 244, 250))));
+  const float cy = b.centerY(), cx = b.left() + 7, T = fM.target().lufs;
+  const bool sounds = fM.S > kNone, hot = hovered();
+  c->drawRect(SkRect::MakeXYWH(cx - 3, cy - 0.5f, 6, 1), fillP(pageC(SkColorSetARGB(sounds ? 90 : 50, 255, 255, 255))));
+  if (sounds) {
+    const float off = fM.S - T;
+    SkPaint p = fillP(std::fabs(off) <= 1 ? withAlpha(kGreen, 0.8f) : off > 0 ? withAlpha(kAmber, 0.85f) : pageC(0xff8a8f9c));
+    p.setAntiAlias(true);
+    c->drawCircle(cx, cy - std::clamp(off, -9.f, 9.f) * 0.9f, 2, p);
   }
-  const float T = fM.target().lufs;
-  if (!compact) {
-    const SkRect g = SkRect::MakeXYWH(22, top, 34, 20);
-    c->drawRRect(SkRRect::MakeRectXY(g, 3, 3), fillP(pageC(SkColorSetARGB(8, 255, 255, 255))));
-    drawLoudHistory(c, x, fM, g.makeInset(0, 1), 30, T - 18, T + 6, false);
-  }
-  const std::string t = loudNumber(fM.S) + (compact ? "" : " LUFS");
-  SkFont f = x.text.inter(600, 10.5f);
-  const float w = utf8::width(f, t);
-  utf8::draw(c, t, b.right() - 6 - w, b.centerY() + 3.8f, f, fillP(numberColor(fM.S, T)));
+  utf8::draw(c, loudNumber(fM.S), b.left() + 15, cy + 4, x.text.inter(500, 11), fillP(pageC(hot ? 0xffdcdee6 : 0xff8a8f9c)));
 }
 
 // ============================================================================================ the window
@@ -296,7 +282,15 @@ LoudWindow::LoudWindow(LoudModel& m, bool pinned, std::function<void()> onSpectr
       f();
     });
   head->add<HeadButton>("", &kPin, pinned ? "Unpin" : "Pin: stays open while you work, as see-through glass", [this] { pin(!fPinned); })->setOn(pinned);
-  head->add<HeadButton>("", &kClose, "Close", [this] { window()->closeLayer(this); });
+  if (pinned) head->add<HeadButton>("", &kClose, "Close", [this] { window()->closeLayer(this); });  // see-through glass: only its two buttons
+  else
+    addWinTab(this, head, "Master loudness", {}, [this] {
+      std::vector<MenuItem> m = fM.targetMenu();
+      m.push_back({"-"});
+      m.push_back({"Pin: stays open, as see-through glass", [this] { pin(true); }});
+      m.push_back({"Start the integrated measurement again", [this] { fM.reset(); }});
+      return m;
+    });
   if (pinned) return;
   View* sp = add<View>();
   sp->height(graphRect().bottom() - 32 + 8);
@@ -309,6 +303,7 @@ LoudWindow::LoudWindow(LoudModel& m, bool pinned, std::function<void()> onSpectr
   });
   fTarget = tb;
   tb->style = WebButton::Plain;
+  tb->lit = true;
   tb->chevron = true;
   tb->ink = 0xffdcdee6;
   tb->textWeight = 500;
@@ -368,11 +363,7 @@ void LoudWindow::paint(SkCanvas* c, const Ctx& x) {
   SkPaint edge = lineP(pageC(SkColorSetARGB(fPinned ? 51 : 36, 255, 255, 255)));
   edge.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), edge);
-  if (!fPinned) {
-    drawIcon(c, kLoud, SkRect::MakeXYWH(10, 12.5f, 15, 15), kCyan);
-    SkFont f = x.text.inter(600, 12);
-    c->drawSimpleText("Master loudness", 15, SkTextEncoding::kUTF8, 31, 24.5f, f, fillP(pageC(0xffe8ebf3)));
-  }
+  if (!fPinned) drawIcon(c, kLoud, SkRect::MakeXYWH(10, 12.5f, 15, 15), kCyan);
   // the three read-outs
   const LoudTarget& T = fM.target();
   const float tp = dB(fM.tpMax);

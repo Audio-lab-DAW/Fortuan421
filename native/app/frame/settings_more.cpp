@@ -59,7 +59,19 @@ void append(std::vector<SettingTab>& t, const std::string& tabId, std::vector<R>
   auto at = std::find_if(x->rows.begin(), x->rows.end(), [](const R& r) { return r.kind == R::Action; });
   x->rows.insert(at, rows.begin(), rows.end());
 }
+#if defined(__APPLE__)
+const std::vector<std::string> kModKeys = {"ctrl|Cmd", "alt|Option", "shift|Shift", "ctrl+shift|Cmd + Shift", "alt+shift|Option + Shift", "none|None"};
+// Ilja, 23 Dec 2026: one key, not two; Control is the one that is free on a Mac
+const std::vector<std::string> kOtherKeys = {"control|Control", "ctrl+shift|Cmd + Shift", "alt+shift|Option + Shift", "none|None"};
+const char* const kOtherKey = "control";
+const char* const kOtherSay = "Hold the key and scroll or pinch: only wider when the style is Like a picture, like a picture when it is Wider only. "
+                              "If Control + scroll zooms the whole screen, switch that off in System Settings, Accessibility, Zoom";
+#else
 const std::vector<std::string> kModKeys = {"ctrl|Ctrl", "alt|Alt", "shift|Shift", "ctrl+shift|Ctrl + Shift", "alt+shift|Alt + Shift", "none|None"};
+const std::vector<std::string> kOtherKeys = kModKeys;
+const char* const kOtherKey = "ctrl+shift";
+const char* const kOtherSay = "Hold the keys and scroll: only wider when the style is Like a picture, like a picture when it is Wider only";
+#endif
 
 }  // namespace
 
@@ -124,8 +136,10 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     C("arrange.gridDock", "Grid in the loop dock", "ladder", {"ladder|Length ladder with dotted bar lines", "beat|Beat dots on each row", "weave|Woven tray", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|No grid"}, "How the loop dock, left of the song start, is drawn", "outside loops"),
     H("Zoom and scroll"),
     C("arrange.zoomStyle", "Zoom style", "picture", {"picture|Like a picture", "wide|Wider only"}, "Like a picture: clips and tracks grow together. Wider only: the tracks keep their height", "map height tall proportion normal ableton time"),
-    C("arrange.zoomKey", "Zoom", "ctrl", kModKeys, "Hold the key and scroll (Ctrl is also Cmd on a Mac)", "wheel modifier"),
-    C("arrange.heightKey", "Track height", "alt", kModKeys, "Hold the key and scroll: all tracks taller or shorter", "wheel modifier"),
+    T("arrange.overview", "Zooming all the way out opens the song overview", true, "The whole song with its automation and loudness. Off: only Shift+O opens it", "overview far end whole song"),
+    C("arrange.zoomKey", "Zoom", "ctrl", kModKeys, "Hold the key and scroll", "wheel modifier"),
+    C("arrange.zoomOtherKey", "Zoom the other way", kOtherKey, kOtherKeys, kOtherSay, "wheel modifier style thinner picture"),
+    C("arrange.heightKey", "Only taller", "alt", kModKeys, "Hold the key and scroll or pinch: tracks and automation lanes taller or shorter, not wider", "wheel modifier track height"),
     C("arrange.sideKey", "Sideways", "shift", kModKeys, "Hold the key and scroll left and right", "wheel modifier"),
     S("arrange.zoomSpeed", "Zoom speed", 100, 25, 300, 5, " %", "How much one wheel step or swipe zooms"),
     C("arrange.zoomAround", "Zoom around", "mouse", {"mouse|Mouse", "playhead|Playhead"}, "What stays in place while you zoom", "anchor pointer"),

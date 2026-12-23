@@ -12,6 +12,9 @@
 #include <filesystem>
 
 #include "core/app_core.h"
+
+#include <atomic>
+#include <thread>
 #include "json.h"
 
 namespace fn {
@@ -87,11 +90,12 @@ std::string AppCore::giveKeepId(song::Song& s) {
 
 bool AppCore::keepSong(song::Song& song) {
   song::Song* s = &song;
+  if (s == fArr->song()) settlePlugs();
   if (s->empty() || !s->dirty()) return true;
   std::error_code ec;
   const fs::path dir = u8(fHost.settingsDir()) / "autosave";
   fs::create_directories(dir, ec);
-  const uint64_t seq = s->store().seq();
+  const uint64_t seq = s->keepMark();
   if (giveKeepId(*s); s->keepSeq == seq && fs::exists(dir / u8(s->keepId + ".421"), ec)) {
     noteSession();
     return true;
@@ -147,6 +151,7 @@ void AppCore::noteSession() {
   }
   S.extra.set("tabs", std::move(tabs));
   S.extra.set("tab", Json(fTab));
+  S.extra.set("noSong", Json(fNoSong));
   fFrame->saveSession();
 }
 
@@ -171,11 +176,11 @@ bool AppCore::openKept(const std::string& file) {
   return false;
 }
 
-bool AppCore::reopenLast() {
+std::vector<AppCore::SongTab> AppCore::lastTabs(int& cur) {
   frame::Session& S = fFrame->session;
   std::vector<SongTab> tabs;
   std::error_code ec;
-  int cur = 0;
+  cur = 0;
   auto add = [&](SongTab t, bool shown) {
     if (!t.kept.empty() && !fs::exists(u8(fHost.settingsDir()) / "autosave" / u8(t.kept + ".421"), ec)) t.kept.clear();
     if (t.kept.empty() && (t.path.empty() || !fs::exists(u8(t.path), ec))) return;
@@ -205,6 +210,25 @@ bool AppCore::reopenLast() {
     if (!t.kept.empty()) t.name = readKept(u8(fHost.settingsDir()) / "autosave" / u8(t.kept + ".421")).name;
     add(std::move(t), true);
   }
+  return tabs;
+}
+
+bool AppCore::lastShown(std::vector<SongTab>& tabs, int cur) {
+  frame::Session& S = fFrame->session;
+  fTabs = std::move(tabs);
+  fTab = cur;
+  lookBack(fTabs[fTab]);
+  if (!fTabs[fTab].path.empty()) { fFiles = {fTabs[fTab].path}; S.addRecent(fTabs[fTab].path); }
+  if (fCtl) fCtl->hub().appChanged();
+  songOpened(fArr->song()->dirty());
+  showTabs();
+  noteSession();
+  return true;
+}
+
+bool AppCore::reopenLast() {
+  int cur = 0;
+  std::vector<SongTab> tabs = lastTabs(cur);
   fSessionLive = true;
   while (!tabs.empty()) {
     std::string err;
@@ -212,22 +236,70 @@ bool AppCore::reopenLast() {
     fTabBusy = true;
     const bool ok = loadTab(tabs[cur], err);
     fTabBusy = false;
-    if (ok) {
-      fTabs = std::move(tabs);
-      fTab = cur;
-      lookBack(fTabs[fTab]);
-      if (!fTabs[fTab].path.empty()) { fFiles = {fTabs[fTab].path}; S.addRecent(fTabs[fTab].path); }
-      if (fCtl) fCtl->hub().appChanged();
-      songOpened(fArr->song()->dirty());
-      showTabs();
-      noteSession();
-      return true;
-    }
+    if (ok) return lastShown(tabs, cur);
     fUi.notify("“" + tabs[cur].name + "” " + err, 3);
     tabs.erase(tabs.begin() + cur);
     cur = 0;
   }
   return false;
+}
+
+// The same as reopenLast(), in steps (the splash goes on turning its axolotl meanwhile): reading the file and writing the
+// song's audio files touches nothing of the app, so that part runs on another thread; showing the song stays here.
+struct AppCore::Reading {
+  std::vector<SongTab> tabs;
+  int cur = 0;
+  bool kept = false;
+  std::thread worker;
+  std::atomic<bool> done{false};
+  std::unique_ptr<song::Song> song;
+  std::string err, audioErr;
+  ~Reading() { if (worker.joinable()) worker.join(); }
+};
+
+int AppCore::reopenStep() {
+#ifdef __EMSCRIPTEN__  // the browser preview has no second thread
+  return reopenLast() ? 1 : -1;
+#else
+  if (!fReading) {
+    fReading = std::make_shared<Reading>();
+    fReading->tabs = lastTabs(fReading->cur);
+    fSessionLive = true;
+  }
+  Reading& r = *fReading;
+  for (;;) {
+    if (r.tabs.empty()) { fReading.reset(); return -1; }
+    if (!r.worker.joinable()) {  // the next file to try
+      const std::string file = tabFile(r.tabs[r.cur], r.kept);
+      r.done = false;
+      r.err.clear(); r.audioErr.clear();
+      r.worker = std::thread([this, &r, file] {
+        if (file.empty()) r.err = "is not there any more";
+        else r.song = fArr->read(file, r.err, r.audioErr);
+        r.done = true;
+      });
+      return 0;
+    }
+    if (!r.done) std::this_thread::sleep_for(std::chrono::milliseconds(1));  // (a short file is there within the frame)
+    if (!r.done) return 0;
+    r.worker.join();
+    showArrangement(true);
+    fTabBusy = true;
+    const SongTab& t = r.tabs[r.cur];
+    const bool ok = fArr->openRead(std::move(r.song), r.audioErr, [&](song::Song& s) { tabRead(t, r.kept, s); });
+    fTabBusy = false;
+    if (ok) {
+      std::vector<SongTab> tabs = std::move(r.tabs);
+      const int cur = r.cur;
+      fReading.reset();
+      lastShown(tabs, cur);
+      return 1;
+    }
+    fUi.notify("“" + r.tabs[r.cur].name + "” " + r.err, 3);
+    r.tabs.erase(r.tabs.begin() + r.cur);
+    r.cur = 0;
+  }
+#endif
 }
 
 void AppCore::openKeptMenu() {
@@ -254,8 +326,11 @@ void AppCore::wireKeep() {
   fArr->onSongChanged = [this, before] { if (before) before(); songTick(false); };
   fFrame->mayQuit = [this] { return mayQuit(); };
   wireTabs();
+  wireNoSong();
   fFrame->reopenLast = [this] { return reopenLast(); };
-  fFrame->freshSong = [this] {  // nothing to bring back: the template you picked for new songs
+  fFrame->reopenStep = [this] { return reopenStep(); };
+  fFrame->freshSong = [this] {  // nothing to bring back: the grey window it was left with, or the template you picked for new songs
+    if (const Json* none = fFrame->session.extra.find("noSong"); none && none->boolean() && showNoSong()) return;
     song::Song* s = fArr->song();
     if (!fFrame->prefs.text("project.newTemplate").empty() && s && s->path.empty() && !s->dirty()) newDefault();
   };
@@ -268,11 +343,14 @@ void AppCore::wireKeep() {
 void AppCore::songTick(bool leaving) {
   song::Song* s = fArr->song();
   if (!s || s->empty()) return;
-  if (leaving) versionLeave();
+  if (leaving) {
+    if (!fArr->playing()) settlePlugs();
+    versionLeave();
+  }
   else versionTick();
   auto& p = fFrame->prefs;
   const double t = wall();
-  const uint64_t seq = s->store().seq();
+  const uint64_t seq = s->keepMark();
   if (fAutosaveT < 0) fAutosaveT = t;
   if (!s->dirty() || fArr->playing() || fFiles2->recording()) return;  // never while it plays: writing a big song takes a moment
   if (p.flag("project.autosave") && seq != s->keepSeq && (leaving || t - fAutosaveT >= 60 * p.number("project.autosaveMin"))) {

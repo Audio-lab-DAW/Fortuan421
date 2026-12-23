@@ -49,6 +49,7 @@ std::vector<SettingTab> build() {
   std::vector<SettingTab> t;
   t.push_back({"general", "General", {
     T("general.splash", "Show the Fortuan splash screen at start", true),
+    T("general.fullScreen", "Start in full screen", true, "Fortuan fills the whole screen when it opens", "fullscreen maximize window start-up"),
     T("general.startScreen", "Show the start screen at start-up", false, "Recent projects, templates, open a file"),
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
@@ -88,9 +89,10 @@ std::vector<SettingTab> build() {
     T("look.lfoOrbit", "LFO orbit", true, "In the picture of an LFO: a small orbit, its real rate in Hz and, when it follows the song, its phase", "modulator phase degrees hz science"),
     T("look.loudSettle", "Plus-minus on the integrated loudness", true, "How far the number could still move. It turns green when it has settled within 0.1 LU", "loudness lufs settled accuracy"),
     T("look.sunrise", "Sunrise on long jobs", true, "While a song is exported, a sun rises over the horizon, with a tick every 10 percent", "progress render arc"),
-    T("look.gridCross", "Grid coordinates on a key", true, "Hold the ` key: every crossing shows its bar and track number. The ruler also shows how long a bar is, in seconds", "cross ruler scale bar"),
+    T("look.gridCross", "Grid coordinates on a key", true, "Hold the ` key: every crossing shows its bar and track number. The corner of the arrangement also shows how long a bar is, in seconds", "cross ruler scale bar"),
     T("look.waveHover", "Quiet waves grow under the mouse", true, "A quiet recording is drawn taller while the pointer is on its clip. The sound stays as it is", "waveform zoom hover taller"),
-    T("look.sketches", "Sketch drawings", true, "The faint drawing in the empty place after the last device", "science drawings spiral"),
+    T("look.sketches", "Sketch drawings", true, "The faint drawings behind \xEF\xBC\x8B Add effect after the last device. Every track has its own one", "science drawings spiral overtones crystal rings"),
+    C("look.mixerButton", "Mixer button", "line", {"line|Name over the left and right level", "faders|Faders that follow the tracks", "bars|Level bars", "volume|Name and master volume"}, "How the Mixer button in the transport bar looks", "transport bar meter"),
     T("look.barShrink", "Shrink the transport bar on small screens", true, "Its parts take a smaller form when the window is narrow. Off: they keep their size and the bar can be cut off", "transport bar compact"),
     T("look.waveTone", "Low, mid and high in waveforms", true, "A wave is a deeper shade of the track's colour where the sound is low, and a lighter one where it is high", "spectrum frequency colour color bass treble tint"),
     T("look.waveScale", "Scale bars on waveforms", false, "On the selected or hovered audio clip: how long a short bar is, and how big 6 dB is", "microscope ms time"),
@@ -113,6 +115,7 @@ std::vector<SettingTab> build() {
       "tr,arr,fx,map|Transport on top", "arr,tr,map,fx|Devices last"}, "Or drag the blocks in the picture", "ableton cubase focus preset transport devices"),
     T("layout.headersRight", "Track headers on the right", false, "", "side left"),
     T("layout.map", "Map (overview of the whole song)", true),
+    T("layout.mapHover", "Hidden Map comes up at its edge", true, "Rest the pointer where the Map was, at the bottom of the window. It goes away when you leave it", "hover hide show overview"),
     T("layout.viz", "Visualizer", false, "Spectrogram, spectrum, waveform and levels of the master. Also with a right click on the Map", "spectrogram spectrum waveform levels clipping panel analyser"),
     C("layout.vizDock", "Where the Visualizer sits", "bottom", {"bottom|Bottom", "top|Top", "left|Left", "right|Right", "float|Its own window"}, "", "spectrogram dock side"),
     T("look.tempoOrbit", "Tempo orbit", false, "A small floating orbit: the inner body goes round once per 4 bars, the outer once per 16, locked to the song position, with the bar and the tempo. Moves only while the song plays.", "bar beat bpm position"),
@@ -131,7 +134,7 @@ std::vector<SettingTab> build() {
     C("audio.buffer", "Buffer", "auto", {"auto|Automatic", "64|64", "128|128", "256|256", "512|512", "1024|1024"}, "Samples; smaller = lower latency"),
     C("audio.outPair", "Output channels", "0", {"0|1 + 2"}, "Which two outputs of the sound card play", "pair headphones 3 4"),
     A("audio.refresh", "Look for devices again", "New sound cards show up by themselves; this asks the computer once more", "", "refresh find"),
-    T("audio.checkDevice", "Check the output device", true, "Says so when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output"),
+    T("audio.checkDevice", "Check the output device", true, "Says so once when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output"),
     C("audio.threads", "Processing threads", "0", {"0|Automatic (recommended)", "1|1", "2|2", "3|3", "4|4", "6|6", "8|8", "10|10", "12|12"}, "How many processor cores may work on the song at once. The sound is the same with any number", "cpu cores multicore performance worker"),
     H("Listening and Recording"),
     C("audio.setup", "Setup in use", "listen", {"listen|Listening", "rec|Recording"}, "Each keeps its own output and input: choose them above while the setup is in use", "interface switch role"),
@@ -178,8 +181,17 @@ std::vector<SettingTab> build() {
     A("audio.useMeasured", "Use what was measured", "Sets the recording delay below", "", "offset latency"),
     N("audio.recOffset", "Recording delay", 0, -500, 500, 0.1, " ms", "Moves recorded audio earlier by this much; what the sound card itself reports is already made up for"),
     H("Plug-ins"),
-    A("plugins.list", "VST3 plug-ins…", "What was found, what did not load, the song's plug-ins"),
-    T("audio.araClips", "Play audio clips through ARA plug-ins (experimental)", false, "Melodyne and other ARA plug-ins first on an audio track play its clips", "melodyne ara"),
+    T("audio.araClips", "ARA plug-ins edit audio clips", true, "Melodyne and other ARA plug-ins on an audio track see its clips, play them and keep their edits in the song. Off: they work as plain effects", "melodyne ara pitch vocalign spectralayers"),
+  }});
+  t.push_back({"plugins", "Plug-ins", {
+    T("plugins.vst3", "Use VST3 plug-ins", true, "", "vst plugin format"),
+    T("plugins.clap", "Use CLAP plug-ins", true, "", "clap plugin format"),
+#ifdef __APPLE__
+    T("plugins.au", "Use Audio Units", true, "", "au audio unit component plugin format"),
+#endif
+    T("plugins.scanAtStart", "Look for new plug-ins after each start", true, "Quietly, and only new and updated ones. Never while a song plays", "scan vst rescan plugin folder"),
+    T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: one that is there as VST3 and as CLAP or AU shows once, as VST3 first", "duplicate double vst au clap"),
+    A("plugins.list", "All plug-ins…", "Everything that was found, and the plug-ins of this song", "", "vst vst3 list scan"),
   }});
   t.push_back({"midi", "Record and MIDI", {
     H("Controllers"),
@@ -201,19 +213,18 @@ std::vector<SettingTab> build() {
   t.push_back({"mixer", "Mixer", {
     H("Meters and sends"),
     T("mixer.levelWells", "Level meters view", false),
-    C("mixer.meterBallistics", "Meter fall-back", "fast", {"fast|At once", "normal|Normal", "slow|Slow"}),
+    C("mixer.meterBallistics", "Level speed", "fast", {"fast|At once", "normal|Normal", "slow|Slow"}, "How fast the levels fall when the sound does", "speed of the levels meter speed fall-back ballistics slow fast"),
     T("mixer.peakHold", "Hold peaks", true),
     C("mixer.sendMode", "New sends are", "post", {"pre|Pre-fader", "post|Post-fader"}),
   }});
   t.push_back({"arrange", "Arrange", {
-    C("arrange.snap", "Snap", "auto", {"auto|Adaptive grid: follows the zoom"}, "Same as the top bar's Snap"),
+    C("arrange.snap", "Snap", "auto", {"auto|Adaptive grid: follows the zoom"}, "Same as the Grid button over the tracks"),
     T("arrange.follow", "Follow the playhead", true),
     C("arrange.followMode", "How it follows", "page", {"center|Keep centred", "stay|Stay in place", "lead|Look ahead", "page|Page by page", "edge|Push at the edge"}, "Also on a right-click on the playhead"),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),
     C("arrange.phStyle", "Playhead look", "logic", {"logic|Logic (marker in the ruler)", "hair|Hairline", "glow|Glow"}),
     C("arrange.phColor", "Playhead colour", "white", {"white|White", "green|Green", "blue|Blue", "yellow|Yellow", "red|Red"}),
     C("arrange.phWidth", "Playhead thickness", "1", {"1|Hairline", "2|2 points", "3|3 points", "4|4 points"}),
-    T("arrange.phTime", "Time above the playhead", true, "Minutes and seconds in the top bar, right above the playhead. A click opens the Time Machine", "flag position"),
     C("arrange.clock", "Time clock shows", "hms", {"hms|Hours, minutes, seconds.milliseconds", "ms|Minutes and seconds.milliseconds", "tc|Timecode, 30 frames a second"}, "Right-click the clock changes it too", "timecode smpte"),
   }});
   t.push_back({"project", "Project", {
@@ -283,7 +294,7 @@ std::vector<SettingTab> build() {
     T("performance.hud", "Frame-rate read-out on screen", false, "Drag it anywhere; double-click switches simple and full", "fps counter hud"),
     C("performance.hudStyle", "Read-out shows", "full", {"simple|Only the frame rate", "full|Everything: frame time, UI ms, GPU ms, graph"}, "", "fps counter simple"),
     T("performance.halfRes", "Half resolution on a Retina Mac", false, "4 times fewer pixels; from the next start"),
-    S("performance.meterRate", "Meters and scopes", 30, 10, 60, 5, " a second"),
+    S("performance.meterRate", "Meters and scopes", 30, 10, 60, 5, " a second", "How often the levels move", "speed of the levels level speed meter updates smooth mixer"),
     T("performance.lightest", "Lightest look", false, "No lights, paper texture or animations; meters 15 a second", "extra light old computer"),
     T("performance.backgroundRest", "Rest when another app is in front", true, "Meters and pictures 8 a second; the sound is not touched"),
     H("Tracks"),
@@ -291,6 +302,12 @@ std::vector<SettingTab> build() {
     H("Measure"),
     A("view.performance", "Performance report…", "CPU of both engines, heaviest tracks, dropouts, Copy report"),
     A("help.benchmark", "Run the benchmark…", "A scripted run with a per-step report"),
+  }});
+  // task VMN: Ilja's Chord sets page (14 Dec 2026). The sets themselves are drawn under these rows by midiwin (settingsExtra)
+  t.push_back({"chords", "Chord sets", {
+    C("cmb.padPage", "Hold Note on the Push shows", "groups", {"groups|Groups", "grid|Everything at once"},
+      "Groups: one pad row of groups, the sets of the open group under it", "push pads presets chord match"),
+    T("cmb.hint", "Show which chords fit next", true, "The pads of chords that lead on well from the one played are lit", "hints chord match"),
   }});
   t.push_back({"developer", "Developer", {
     A("view.commandsTab", "Workshop: commands, macros and my toolbar…"),

@@ -7,8 +7,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <algorithm>
 #include <fcntl.h>
 #include <fstream>
+#include <functional>
+#include <mutex>
+#include <set>
 #ifdef _WIN32
 #include "proc_win.h"   // task NB N3 W4: the scanner child through CreateProcess
 #else
@@ -63,6 +67,58 @@ std::string bundleArchs(const std::string& bundle) {
 #endif
 }
 
+std::vector<std::string> findPluginFiles(const std::vector<std::string>& folders, const std::string& ext) {
+    std::vector<std::string> out;
+    namespace fs = std::filesystem;
+    std::function<void(const fs::path&, int)> walk = [&](const fs::path& dir, int depth) {
+        std::error_code ec;
+        if (depth > 6 || !fs::is_directory(dir, ec)) return;
+        std::vector<fs::path> items;
+        for (fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) items.push_back(it->path());
+        std::sort(items.begin(), items.end());
+        for (auto& p : items) {
+            if (p.extension() == ext) out.push_back(p.string());      // a bundle (a folder) or a single file: do not look inside
+            else if (fs::is_directory(p, ec)) walk(p, depth + 1);
+        }
+    };
+    for (auto& f : folders) {
+        if (fs::path(f).extension() == ext) out.push_back(f); else walk(f, 0);
+    }
+    std::set<std::string> seen;   // a folder named twice
+    out.erase(std::remove_if(out.begin(), out.end(), [&](const std::string& p) { return !seen.insert(p).second; }), out.end());
+    return out;
+}
+
+// the time and size of the program inside (an update always changes these), or of the file itself
+std::string bundleStamp(const std::string& bundle) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    uint64_t t = 0, n = 0;
+    auto add = [&](const fs::path& p) {
+        const auto w = fs::last_write_time(p, ec); if (ec) return;
+        t = std::max(t, (uint64_t)w.time_since_epoch().count());
+        const auto s = fs::file_size(p, ec); if (!ec) n += (uint64_t)s;
+    };
+    if (!fs::is_directory(bundle, ec)) add(bundle);
+    else for (const char* d : {"MacOS", "x86_64-win", "arm64ec-win", "arm64-win", "x86_64-linux", "aarch64-linux"})
+        for (fs::directory_iterator it(fs::path(bundle) / "Contents" / d, ec), end; !ec && it != end; it.increment(ec)) add(it->path());
+    return std::to_string(t) + ":" + std::to_string(n);
+}
+
+std::vector<PluginFormat*> pluginFormats() {
+    std::vector<PluginFormat*> f{vst3Format(), clapFormat()};
+    if (PluginFormat* a = auFormat()) f.push_back(a);
+    return f;
+}
+PluginFormat* formatOf(const std::string& path) {
+    if (path.rfind("au:", 0) == 0 && auFormat()) return auFormat();
+    if (path.size() > 5 && path.compare(path.size() - 5, 5, ".clap") == 0) return clapFormat();
+    return vst3Format();
+}
+#ifndef __APPLE__
+PluginFormat* auFormat() { return nullptr; }
+#endif
+
 static std::string clean(std::string s) { for (auto& c : s) if (c == '\t' || c == '\n' || c == '\r') c = ' '; return s; }
 
 bool scannerChildMain(int argc, char** argv, int& exitCode) {
@@ -71,11 +127,12 @@ bool scannerChildMain(int argc, char** argv, int& exitCode) {
 #ifdef _WIN32
     alwinproc::quietChild();   // task NB N3 W4: no error boxes; the parent stops a child that hangs
 #else
+    if (nice(10) == -1) {}   // the app and its sound come first
     alarm(argc > 3 ? atoi(argv[3]) : 30);   // a plug-in that hangs is stopped by the system
 #endif
     const char* crash = getenv("AL_TEST_CRASH_ON");   // test hook: pretend this bundle crashes while loading
     if (crash && *crash && path.find(crash) != std::string::npos) abort();
-    ScanResult r = vst3Format()->scanInProcess(path);
+    ScanResult r = formatOf(path)->scanInProcess(path);
     printf("ARCH\t%s\n", clean(r.archs).c_str());
     if (!r.ok) printf("ERR\t%s\n", clean(r.error).c_str());
     for (auto& p : r.plugins)
@@ -89,7 +146,7 @@ bool scannerChildMain(int argc, char** argv, int& exitCode) {
 }
 
 ScanResult scanOutOfProcess(const std::string& selfExe, const std::string& bundle, int timeoutSeconds) {
-    ScanResult r; r.path = bundle; r.archs = bundleArchs(bundle);
+    ScanResult r; r.path = bundle; r.archs = bundleArchs(bundle); r.stamp = bundleStamp(bundle);
     auto t0 = std::chrono::steady_clock::now();
     std::string host = hostArch();
     if (!r.archs.empty() && r.archs.find(host) == std::string::npos) {
@@ -104,8 +161,13 @@ ScanResult scanOutOfProcess(const std::string& selfExe, const std::string& bundl
     std::string text = c.out;
 #else
     int fd[2];
-    if (pipe(fd) != 0) { r.error = "could not start the scanner"; return r; }
+    static std::mutex start;   // several files are looked at side by side: no child may keep another one's pipe open
+    start.lock();
+    if (pipe(fd) != 0) { start.unlock(); r.error = "could not start the scanner"; return r; }
+    fcntl(fd[0], F_SETFD, FD_CLOEXEC); fcntl(fd[1], F_SETFD, FD_CLOEXEC);
     pid_t pid = fork();
+    if (pid != 0) start.unlock();
+    if (pid < 0) { close(fd[0]); close(fd[1]); r.error = "could not start the scanner"; return r; }
     if (pid == 0) {
         dup2(fd[1], 1); close(fd[0]); close(fd[1]);
         int nul = open("/dev/null", 1); if (nul >= 0) dup2(nul, 2);
@@ -130,7 +192,7 @@ ScanResult scanOutOfProcess(const std::string& selfExe, const std::string& bundl
         if (f[0] == "ERR" && f.size() > 1) r.error = f[1];
         else if (f[0] == "ARCH" && f.size() > 1 && !f[1].empty()) r.archs = f[1];
         else if (f[0] == "PLUG" && f.size() >= 9) {
-            PluginInfo pi; pi.format = "vst3"; pi.path = bundle; pi.uid = f[1]; pi.name = f[2]; pi.vendor = f[3]; pi.version = f[4]; pi.categories = f[5]; pi.sdk = f[6];
+            PluginInfo pi; pi.format = formatOf(bundle)->name(); pi.path = bundle; pi.uid = f[1]; pi.name = f[2]; pi.vendor = f[3]; pi.version = f[4]; pi.categories = f[5]; pi.sdk = f[6];
             pi.isInstrument = f[7] == "1"; pi.isEffect = f[8] == "1";
             if (f.size() >= 13) { pi.ara = f[9] == "1"; pi.araGen = f[10]; pi.araContent = f[11]; pi.araStretch = f[12] == "1"; }
             r.plugins.push_back(pi);
@@ -161,7 +223,8 @@ ScanResult scanOutOfProcess(const std::string& selfExe, const std::string& bundl
 
 std::string scanResultJson(const ScanResult& r) {
     std::string s = "{\"path\":" + jstr(r.path) + ",\"archs\":" + jstr(r.archs) + ",\"ok\":" + (r.ok ? "true" : "false") + ",\"crashed\":" + (r.crashed ? "true" : "false") +
-                    ",\"timedOut\":" + (r.timedOut ? "true" : "false") + ",\"wrongArch\":" + (r.wrongArch ? "true" : "false") + ",\"error\":" + jstr(r.error) + ",\"seconds\":" + jnum(r.seconds) + ",\"plugins\":[";
+                    ",\"timedOut\":" + (r.timedOut ? "true" : "false") + ",\"wrongArch\":" + (r.wrongArch ? "true" : "false") + ",\"error\":" + jstr(r.error) + ",\"seconds\":" + jnum(r.seconds) +
+                    ",\"format\":" + jstr(formatOf(r.path)->name()) + ",\"stamp\":" + jstr(r.stamp) + (r.same ? ",\"same\":true" : "") + ",\"plugins\":[";
     for (size_t i = 0; i < r.plugins.size(); i++) {
         auto& p = r.plugins[i];
         s += std::string(i ? "," : "") + "{\"name\":" + jstr(p.name) + ",\"vendor\":" + jstr(p.vendor) + ",\"version\":" + jstr(p.version) + ",\"uid\":" + jstr(p.uid) + ",\"categories\":" + jstr(p.categories) +

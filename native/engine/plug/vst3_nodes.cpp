@@ -1,4 +1,4 @@
-// VST3 plug-ins as engine nodes (task NB, N4). Built into alengine only when the VST 3 SDK is there (AL_WITH_VST3).
+// VST3, CLAP and Audio Unit plug-ins as engine nodes (task NB, N4). Built into alengine only when the VST 3 SDK is there (AL_WITH_VST3).
 // A plug-in instrument is an inst::Instrument (notes at their exact frames: Instrument::process splits the block at each
 // note, so every note reaches the plug-in at offset 0 of a span); a plug-in effect is a Processor that is not a worklet
 // (no silence rule, no tiny-value guard, its own float state). Both report the plug-in's latency, which the bus graph's
@@ -15,9 +15,11 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <mutex>
 #include <set>
+#include <thread>
 
 namespace al {
 std::atomic<int> vst3Busy{0};            // task NB, item 6: a state read or write, or a window opening, is under way (the slow-block log)
@@ -58,6 +60,9 @@ struct Entry {
     // task ARA stage 2: the page asked for ARA ("ara":true in the spec); link: the plug-in's ARA document when it bound (it
     // keeps the plug-in alive, so it is let go first, on the main thread)
     bool araWanted = false; std::shared_ptr<AraLink> link; std::string araWhy;
+    // Fortuan Native ("open" in the spec, the number of the opened song): the song's state goes into the plug-in once per opened
+    // song; after that the plug-in itself knows best, a scene never sets it back. touched: something changed since the last read
+    double open = 0; std::shared_ptr<std::atomic<bool>> touched = std::make_shared<std::atomic<bool>>(false);
     int vrcRestarts = -1;   // task VRC: restarts seen by the last plugvals (a restart = every value again)
 };
 int gSerial = 0;
@@ -82,34 +87,51 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     const bool wantAra = !instrument && spec["ara"].t == JValue::Bool && spec["ara"].b;   // task ARA stage 2
     std::lock_guard<std::mutex> g(gM);
     auto it = gCache.find(key);
-    if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra)) {
-        std::shared_ptr<PluginInstance> old = it->second.p; std::shared_ptr<AraLink> oldL = it->second.link; gCache.erase(it); it = gCache.end();
+    const double open = spec["open"].num(0);
+    std::vector<uint8_t> carry;   // the settings of an instance that has to be made again (another sample rate), or of the one this is a copy of
+    if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra ||
+                              (open > 0 && it->second.open > 0 && it->second.open != open && st.empty()))) {   // (another song, where it was never touched)
+        std::shared_ptr<PluginInstance> old = it->second.p; std::shared_ptr<AraLink> oldL = it->second.link;
+        const bool same = open > 0 && it->second.open == open && it->second.path == path && it->second.uid == uid;
+        gCache.erase(it); it = gCache.end();
         bool was = false;
+        if (same) { BusyMark bm; plugUiSync([&] { if (!old->getState(carry)) carry.clear(); }); }
         plugUiSync([&] { was = plugUiClose(key); oldL.reset(); old.reset(); });   // its window closes, and it is let go on the main thread
         if (was) vpwSayClosed(key);   // task VPW
     }
     if (it == gCache.end()) {
-        PluginInfo info; info.format = "vst3"; info.path = path; info.uid = uid; info.name = spec["name"].str();
+        PluginFormat* F = formatOf(path);
+        PluginInfo info; info.format = F->name(); info.path = path; info.uid = uid; info.name = spec["name"].str();
         std::shared_ptr<PluginInstance> p; bool started = false;
         std::shared_ptr<AraLink> link; std::string araWhy;
         // 0.9: made and started on the main thread (the plug-in's UI thread), as VST3 plug-ins expect
         plugUiSync([&] {
-            p = std::shared_ptr<PluginInstance>(vst3Format()->create(info, err).release());
+            // whoever lets go of it last (a track of the graph before, on the engine's own thread), the plug-in itself always
+            // ends on the main thread: Melodyne crashed when it was ended elsewhere while it still analysed
+            if (auto made = F->create(info, err)) p = std::shared_ptr<PluginInstance>(made.release(), plugUiDelete<PluginInstance>);
             // task ARA stage 2: bound to its ARA document before it is switched on (ARA's rule); refused: a plain VST3 effect
             if (p && wantAra) { link = AraLink::make(p, plugLabel(spec), araWhy); }
             if (p) started = p->prepare(sr, kMaxBlockPlug, false, err);
             if (p && !started) { link.reset(); p.reset(); }
         });
         if (!p) { if (err.empty()) err = (started ? "could not start " : "could not load ") + plugLabel(spec); return nullptr; }
+        if (const std::string from = spec["from"].str(); carry.empty() && !from.empty() && from != key) {   // a duplicated device: as the first one is now
+            auto o = gCache.find(from);
+            if (o != gCache.end() && o->second.path == path && o->second.uid == uid) {
+                BusyMark bm; std::shared_ptr<PluginInstance> op = o->second.p;
+                plugUiSync([&] { if (!op->getState(carry)) carry.clear(); });
+            }
+        }
         Entry e; e.p = p; e.path = path; e.uid = uid; e.sr = sr; e.instrument = instrument; e.serial = ++gSerial;
         e.araWanted = wantAra; e.link = link; e.araWhy = link ? std::string() : araWhy;
         if (wantAra) gLog.push_back(plugLabel(spec) + (link ? ": ARA on (" + link->factoryName + ")" : ": ARA not used: " + araWhy));
         it = gCache.emplace(key, e).first;
         {   // task VRC (alengine 1.55): gestures, restarts and preset loads from the plug-in tell the page to read its values again
             const std::string k = key;
-            e.p->setEventSink([k](uint32_t kind, uint32_t arg) {
+            e.p->setEventSink([k, touched = it->second.touched](uint32_t kind, uint32_t arg) {
                 const char* w = kind == evGestureBegin ? "begin" : kind == evGestureEnd ? "end" : kind == evRestart ? "restart" : kind == evPresetLoaded ? "preset" : kind == evStateSet ? "state" : nullptr;
                 if (!w) return;
+                if (kind == evGestureBegin || kind == evGestureEnd || kind == evPresetLoaded) *touched = true;
                 std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
                 if (out) out("{\"ev\":\"plug\",\"key\":" + jstr(k) + ",\"k\":\"" + w + "\",\"id\":" + std::to_string(arg) + "}");
             });
@@ -118,16 +140,28 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         for (const std::string& l : e.p->diag().setup) if (l.rfind("live controllers:", 0) == 0) gLog.push_back(plugLabel(spec) + ": " + l);   // task NB P1F
     }
     Entry& e = it->second;
-    if (!st.empty() && st != e.stateApplied) {
+    if (!carry.empty()) {
+        BusyMark bm; plugUiSync([&] { e.p->setState(carry); });
+        e.open = open; *e.touched = true;
+    } else if (!st.empty() && (open > 0 ? e.open != open : st != e.stateApplied)) {
         std::vector<uint8_t> bytes;
         bool took = false;
         if (b64dec(st, bytes) && !bytes.empty()) { BusyMark bm; plugUiSync([&] { took = e.p->setState(bytes); }); }
-        if (took) e.stateApplied = st;
+        if (took) { e.stateApplied = st; *e.touched = false; }
         else gLog.push_back("state not taken by " + plugLabel(spec));
     }
+    if (open > 0) e.open = open;
     e.used = true;
     if (linkOut) *linkOut = e.link;
     return e.p;
+}
+
+// "p12": the plug-in's parameter 12, as the app's knobs, lanes and modulators name it; -1 = another key
+long long plugParamId(const std::string& k) {
+    if (k.size() < 2 || k.size() > 11 || k[0] != 'p') return -1;
+    long long id = 0;
+    for (size_t i = 1; i < k.size(); i++) { if (k[i] < '0' || k[i] > '9') return -1; id = id * 10 + (k[i] - '0'); }
+    return id <= 0xFFFFFFFFll ? id : -1;
 }
 
 class VstInstrument : public inst::Instrument {
@@ -135,9 +169,10 @@ public:
     bool restsExact() const override { return false; }   // a plug-in may play by itself
     explicit VstInstrument(std::shared_ptr<PluginInstance> p) : p_(std::move(p)) { notes_.reserve(kMaxEvents); }
     const std::vector<inst::ParamInfo>& params() const override { static const std::vector<inst::ParamInfo> none; return none; }
-    void setJson(const JValue&) override {}
+    void setJson(const JValue& o) override { set("og", o["og"].num(0)); }   // the device's Gain; the rest is the plug-in's own
     const void* shared() const override { return p_.get(); }
     int latency() const override { return p_->latencySamples(); }
+    void songPos(long frame, double beat0) override { at_ = frame; beat0_ = beat0; song_ = true; }
     // task NB, live notes: controllers go to the plug-in (its IMidiMapping); sustain too, when the plug-in maps it
     bool control(int kind, int num, double v) override {
         if (kind < 1 || kind > 3 || notes_.size() >= kMaxEvents) return false;
@@ -146,6 +181,7 @@ public:
         return true;
     }
 protected:
+    void setExtra(const std::string& k, double v) override { if (const long long id = plugParamId(k); id >= 0) p_->automate((uint32_t)id, v); }   // a lane or a modulator (audio thread)
     void onNoteOn(int pitch, double vel) override { note(true, pitch, vel); }
     void onNoteOff(int pitch) override { note(false, pitch, 0); }
     void onAllOff() override {
@@ -153,10 +189,13 @@ protected:
     }
     void renderSpan(float* L, float* R, int n) override {
         float* out[2] = {L, R};
-        ProcessContext c; c.sampleRate = sr_; c.tempo = bpm_; c.samplePos = pos_; c.playing = true;
+        ProcessContext c; c.sampleRate = sr_; c.tempo = bpm_;
+        c.playing = RenderContext::rolling() && song_;   // where the song is: a plug-in's own arpeggiator or synced LFO sits on its bars
+        c.samplePos = c.playing ? at_ : pos_;
+        if (c.playing) c.beat = beat0_ + (double)at_ * bpm_ / 60 / sr_;
         NodeFloatState fs;
         if (!p_->process(nullptr, 0, out, 2, n, notes_.data(), (int)notes_.size(), c)) { std::memset(L, 0, sizeof(float) * n); std::memset(R, 0, sizeof(float) * n); }
-        notes_.clear(); pos_ += n;
+        notes_.clear(); pos_ += n; at_ += n;
     }
 private:
     void note(bool on, int pitch, double vel) {
@@ -168,14 +207,25 @@ private:
     std::shared_ptr<PluginInstance> p_;
     std::vector<NoteEvent> notes_;
     bool held_[128] = {};
-    int64_t pos_ = 0;
+    int64_t pos_ = 0, at_ = 0;   // frames since it was made; the song's frame
+    double beat0_ = 0; bool song_ = false;
 };
 
 class VstFx : public Processor {
 public:
-    explicit VstFx(std::shared_ptr<PluginInstance> p, std::shared_ptr<AraLink> link = nullptr) : p_(std::move(p)), link_(std::move(link)) {}
+    VstFx(std::shared_ptr<PluginInstance> p, RenderContext& ctx, std::shared_ptr<AraLink> link) : p_(std::move(p)), link_(std::move(link)), ctx_(ctx) {}
     AraLink* link() const { return link_.get(); }
     const void* shared() const override { return p_.get(); }
+    // a lane or a modulator (audio thread): the numbers "p12" among the settings are the plug-in's parameters
+    void set(const JValue& np) override {
+        p.assign(np); pv++;
+        for (const auto& kv : np.o) if (const long long id = plugParamId(kv.first); id >= 0 && kv.second.t == JValue::Number) p_->automate((uint32_t)id, kv.second.n);
+    }
+    void setNum(int idx, double v) override {
+        auto& e = p.v.o[(size_t)idx];
+        e.second.t = JValue::Number; e.second.n = v; pv++;
+        if (const long long id = plugParamId(e.first); id >= 0) p_->automate((uint32_t)id, v);
+    }
     bool worklet() const override { return false; }
     int addedLatency() const override { return p_->latencySamples(); }
     int maxAddedLatency() const override { return p_->latencySamples(); }
@@ -186,20 +236,24 @@ public:
         if (n > kMaxBlockPlug) n = kMaxBlockPlug;
         const float* in[2] = {L, monoIn ? L : R};
         float* out[2] = {oL, oR};
-        ProcessContext c; c.sampleRate = sr; c.samplePos = pos_; c.playing = true;
+        ProcessContext c; c.sampleRate = sr; c.samplePos = pos_;
+        if (const double b = double(ctx_.bpm); b > 1) c.tempo = b;   // the song's own tempo at this block
+        c.playing = RenderContext::rolling();
+        if (c.playing) { const double f = ctx_.currentFrame; c.samplePos = (int64_t)std::llround(f); c.beat = double(ctx_.beat0) + f * c.tempo / 60 / sr; }
         if (link_) {   // task ARA stage 2: the plug-in plays the song's clips: it needs the song's frame and whether it plays
             if (!link_->enter()) { std::memset(oL, 0, sizeof(float) * n); std::memset(oR, 0, sizeof(float) * n); pos_ += n; return; }
-            c.samplePos = (int64_t)std::llround((double)RenderContext::ThreadFrame()); c.playing = RenderContext::rolling();
+            c.samplePos = (int64_t)std::llround((double)RenderContext::ThreadFrame());
         }
         NodeFloatState fs;
         if (!p_->process(in, 2, out, 2, n, nullptr, 0, c)) { std::memcpy(oL, L, sizeof(float) * n); std::memcpy(oR, in[1], sizeof(float) * n); }
-        if (link_) link_->leave();
+        if (link_) { link_->levels(oL, oR, n, c.samplePos); link_->leave(); }   // task ARA: the clips' own gain and fades
         pos_ += n;
     }
     double sr = 48000;
 private:
     std::shared_ptr<PluginInstance> p_;
     std::shared_ptr<AraLink> link_;
+    RenderContext& ctx_;
     int64_t pos_ = 0;
 };
 
@@ -207,26 +261,130 @@ private:
 std::atomic<long long> vst3Skipped{0};   // state reads left out because nothing changed
 std::atomic<bool> vst3Off{false};        // task NUI13: the native app's safe mode (no plug-in is loaded)
 
+// ---- task ARA (own functions; docs/ara-plan.md) ----
+namespace {
+// the song's tempo map as the scene being loaded gave it: handed to the ARA documents on the main thread, right before a
+// track's clips are (nothing is done for a song without ARA plug-ins)
+std::mutex araCtxM; std::vector<AraTempo> araCtxTempo; int araCtxNum = 4, araCtxDen = 4; bool araCtxNew = false;
+void araContextNow() {
+    std::vector<AraTempo> t; int n, d;
+    { std::lock_guard<std::mutex> g(araCtxM); if (!araCtxNew) return; araCtxNew = false; t = araCtxTempo; n = araCtxNum; d = araCtxDen; }
+    araSetContext(t, n, d);
+}
+std::shared_ptr<AraLink> araLinkOf(const std::string& key) {
+    std::lock_guard<std::mutex> g(gM);
+    auto it = gCache.find(key);
+    return it == gCache.end() ? nullptr : it->second.link;
+}
+}  // namespace
+
+// {"cmd":"ara","action":...}: save (every document's edits, base64), load (a song's saved edits: "docs" as save gave them),
+// select (key, "clips":"[\"id\",..]": the clips the user selected, by their id in the scene, shown in the plug-in's editor), notes (key, clip id: the notes
+// the plug-in found in that clip). Answers the JSON fields.
+std::string vst3AraJson(const std::string& action, const std::string& key, const std::string& arg, const std::string& clip) {
+    if (action == "save") {
+        std::vector<AraArchive> a;
+        { BusyMark bm; plugUiSync([&] { a = araStoreArchives(); }); }
+        std::string s = "\"ok\":true,\"docs\":[";
+        for (size_t i = 0; i < a.size(); i++)
+            s += std::string(i ? "," : "") + "{\"factory\":" + jstr(a[i].factory) + ",\"id\":" + jstr(a[i].archiveId) + ",\"name\":" + jstr(a[i].name) + ",\"data\":" + jstr(b64enc(a[i].data)) + "}";
+        return s + "]";
+    }
+    if (action == "load") {
+        std::vector<AraArchive> a;
+        JValue v; std::string err;
+        if (!arg.empty() && parseJson(arg, v, err) && v.t == JValue::Array)
+            for (const JValue& x : v.a) {
+                AraArchive r; r.factory = x["factory"].str(); r.archiveId = x["id"].str(); r.name = x["name"].str();
+                if (r.factory.empty() || !b64dec(x["data"].str(), r.data) || r.data.empty()) continue;
+                a.push_back(std::move(r));
+            }
+        const size_t n = a.size();
+        { BusyMark bm; plugUiSync([&] { araSetArchives(std::move(a)); }); }
+        return "\"ok\":true,\"docs\":" + std::to_string(n);
+    }
+    if (action == "status") { std::string r; plugUiSync([&] { r = araStatusJson(); }); return "\"ok\":true," + r; }
+    if (action == "pump") return "\"ok\":true";   // the reports go out with every command (vst3AraPump)
+    std::shared_ptr<AraLink> l = araLinkOf(key);
+    if (!l) return "\"ok\":false,\"error\":\"no ARA plug-in with that key\"";
+    if (action == "select") {
+        std::vector<std::string> idx; JValue v; std::string err;
+        if (!arg.empty() && parseJson(arg, v, err) && v.t == JValue::Array) for (const JValue& x : v.a) idx.push_back(x.str());
+        bool ok = false;
+        { BusyMark bm; plugUiSync([&] { ok = l->select(idx); l.reset(); }); }
+        return ok ? "\"ok\":true" : "\"ok\":false,\"error\":\"the plug-in has no ARA editor view\"";
+    }
+    if (action == "notes") {
+        std::string r;
+        { BusyMark bm; plugUiSync([&] { r = l->notesJson(clip); l.reset(); }); }
+        return r;
+    }
+    plugUiSync([&] { l.reset(); });
+    return "\"ok\":false,\"error\":\"ara: action is save, load, select, notes or pump\"";
+}
+
+// a few times a second (the engine's latency thread): the ARA plug-ins report; answers the event lines to say
+// timer: the call comes from the engine's own timer thread. Where no window loop runs (Linux, AL_ENGINE_NO_UI) plugUiSync
+// runs a call on the caller's thread, and ARA wants one thread for a document: there the reports are taken with the
+// commands instead (the thread every other ARA call comes from), at most ten times a second.
+std::vector<std::string> vst3AraPump(bool timer) {
+    std::vector<std::string> out;
+    if (!araAny() || timer != plugUiWindows()) return out;
+    if (!timer) {
+        static std::chrono::steady_clock::time_point last{};
+        const auto now = std::chrono::steady_clock::now();
+        if (now - last < std::chrono::milliseconds(100)) return out;
+        last = now;
+    }
+    plugUiSync([&] { out = araPump(); });
+    return out;
+}
+// the engine ends (after its graph is gone): the ARA plug-ins are let go in ARA's order, documents before plug-ins, and ARA
+// is closed in them. Other plug-ins stay as they are. Nothing on a thread the documents were not made on (the app on
+// Linux ends from its main thread while no window loop runs).
+void vst3AraShutdown() {
+    bool home = false;
+    plugUiSync([&] { home = araHome(); });
+    if (!home) return;
+    std::vector<std::pair<std::string, std::shared_ptr<PluginInstance>>> gone;
+    std::vector<std::shared_ptr<AraLink>> goneL;
+    {
+        std::lock_guard<std::mutex> g(gM);
+        for (auto it = gCache.begin(); it != gCache.end();) {
+            if (!it->second.link) { ++it; continue; }
+            goneL.push_back(std::move(it->second.link)); gone.emplace_back(it->first, std::move(it->second.p));
+            it = gCache.erase(it);
+        }
+    }
+    plugUiSync([&] { for (auto& kv : gone) plugUiClose(kv.first); goneL.clear(); gone.clear(); araShutdown(); });
+}
+// ---- end task ARA ----
+
 void vst3Install() {
+    setPluginMainPost([](std::function<void()> f) { plugUiPost(std::move(f)); });
+    // task ARA: the song's tempo map and bar signature for ARA plug-ins (kept until a track's clips are handed over)
+    plugHooks().araContext = [](const std::vector<AraTempo>& tempo, int num, int den) {
+        std::lock_guard<std::mutex> g(araCtxM); araCtxTempo = tempo; araCtxNum = num; araCtxDen = den; araCtxNew = true;
+    };
     plugHooks().makeInst = [](const JValue& spec, double sr, std::string& err) -> std::unique_ptr<inst::Instrument> {
         if (vst3Off.load()) { err = "safe mode: plug-ins are off"; return nullptr; }
         auto p = obtain(spec, sr, true, err);
         if (!p) return nullptr;
         return std::unique_ptr<inst::Instrument>(new VstInstrument(p));
     };
-    plugHooks().makeFx = [](const JValue& spec, double sr, std::string& err) -> std::unique_ptr<Processor> {
+    plugHooks().makeFx = [](const JValue& spec, RenderContext& ctx, std::string& err) -> std::unique_ptr<Processor> {
         if (vst3Off.load()) { err = "safe mode: plug-ins are off"; return nullptr; }
         std::shared_ptr<AraLink> link;
-        auto p = obtain(spec, sr, false, err, &link);
+        auto p = obtain(spec, ctx.sampleRate, false, err, &link);
         if (!p) return nullptr;
-        VstFx* f = new VstFx(p, link); f->sr = sr;
+        VstFx* f = new VstFx(p, ctx, link); f->sr = ctx.sampleRate;
         return std::unique_ptr<Processor>(f);
     };
     // task ARA stage 2: the track's clips become the ARA document's regions (on the main thread, as ARA wants)
     plugHooks().araClips = [](Processor* fx, const std::vector<AraClip>& clips, double sr, double bpm, std::string& line) -> bool {
         VstFx* f = dynamic_cast<VstFx*>(fx);
         if (!f || !f->link()) return false;
-        { BusyMark bm; plugUiSync([&] { line = f->link()->setClips(clips, sr, bpm); }); }
+        { BusyMark bm; plugUiSync([&] { araContextNow(); line = f->link()->setClips(clips, sr, bpm); }); }
         if (!line.empty()) { std::lock_guard<std::mutex> g(gM); gLog.push_back(line); }
         return true;
     };
@@ -238,12 +396,21 @@ void vst3BeginLoad() { std::lock_guard<std::mutex> g(gM); for (auto& kv : gCache
 // (0.9: their windows are closed and they are let go on the main thread)
 int vst3Sweep() {
     std::vector<std::pair<std::string, std::shared_ptr<PluginInstance>>> gone;
+    std::vector<std::pair<std::string, std::shared_ptr<PluginInstance>>> keep;   // Fortuan Native: changed since the last read
     std::vector<std::shared_ptr<AraLink>> goneL;   // task ARA stage 2: documents go before their plug-ins
     {
         std::lock_guard<std::mutex> g(gM);
-        for (auto it = gCache.begin(); it != gCache.end();) { if (!it->second.used) { gone.emplace_back(it->first, it->second.p); if (it->second.link) goneL.push_back(it->second.link); it = gCache.erase(it); } else ++it; }
+        for (auto it = gCache.begin(); it != gCache.end();) { if (!it->second.used) { if (it->second.open > 0 && *it->second.touched) keep.emplace_back(it->first, it->second.p); gone.emplace_back(it->first, it->second.p); if (it->second.link) goneL.push_back(it->second.link); it = gCache.erase(it); } else ++it; }
     }
     const int n = (int)gone.size();
+    // what the user set in it goes to the app first: undo brings the device back as it was
+    for (auto& kv : keep) {
+        std::vector<uint8_t> b; bool got = false;
+        { BusyMark bm; plugUiSync([&] { got = kv.second->getState(b); }); }
+        std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
+        if (got && out) out("{\"ev\":\"plugstate\",\"key\":" + jstr(kv.first) + ",\"state\":" + jstr(b64enc(b)) + "}");
+        plugUiSync([&] { kv.second.reset(); });
+    }
     std::vector<std::string> shut;   // task VPW: the windows that were open, so the page drops their frames
     if (n) plugUiSync([&] { for (auto& kv : gone) if (plugUiClose(kv.first)) shut.push_back(kv.first); goneL.clear(); gone.clear(); });
     for (const std::string& k : shut) vpwSayClosed(k);
@@ -267,6 +434,7 @@ std::string vst3StateJson(const std::string& key, bool all) {
         std::vector<uint8_t> b; bool got = false; PluginInstance* pi = kv.second.p.get();
         { BusyMark bm; plugUiSync([&] { got = pi->getState(b); }); }
         if (!got) continue;
+        if (!win) *kv.second.touched = false;
         std::string enc = b64enc(b); kv.second.stateApplied = enc;   // the page will send this back: no need to set it again
         s += (first ? "" : ",") + jstr(kv.first) + ":{\"state\":" + jstr(enc) + ",\"latency\":" + std::to_string(kv.second.p->latencySamples()) + "}"; first = false;
     }
@@ -288,7 +456,7 @@ std::string vst3ListJson() {
              ",\"blocks\":" + std::to_string(r.blocks) + ",\"idleMs\":" + std::to_string(idleMs) + ",\"why\":" + jstr(r.why) +
              // task ARA stage 2: the ARA side, when the page asked for it
              (kv.second.araWanted ? ",\"ara\":" + (kv.second.link ? "{\"on\":true,\"regions\":" + std::to_string(kv.second.link->regions()) + ",\"sources\":" + std::to_string(kv.second.link->sources()) +
-                                    ",\"progress\":" + jnum(kv.second.link->progress()) + "}" : "{\"on\":false,\"why\":" + jstr(kv.second.araWhy) + "}") : std::string()) + "}";
+                                    ",\"progress\":" + jnum(kv.second.link->progress()) + ",\"holds\":" + std::to_string(kv.second.link->holds()) + ",\"doc\":" + jstr(kv.second.link->factoryId) + "}" : "{\"on\":false,\"why\":" + jstr(kv.second.araWhy) + "}") : std::string()) + "}";
         first = false;
     }
     return s + "]";
@@ -321,21 +489,43 @@ std::vector<std::string> vst3TakeReload() {
 }
 int vst3Count() { std::lock_guard<std::mutex> g(gM); return (int)gCache.size(); }
 
-// the scan: every bundle in a separate process (this same program with --al-scan-one), so a bad plug-in cannot take the
-// engine down; one JSON object per bundle
-std::string vst3ScanJson(const std::string& selfExe, const std::vector<std::string>& folders0, int timeoutS) {
-    PluginFormat* F = vst3Format();
-    std::vector<std::string> folders = folders0.empty() ? F->defaultFolders() : folders0;
-    auto bundles = F->findBundles(folders);
+// the scan: every file in a separate process (this same program with --al-scan-one), so a bad plug-in cannot take the
+// engine down; one JSON object per file. A few run side by side: most of a plug-in's start is waiting for the disk.
+std::string vst3ScanJson(const std::string& selfExe, const PlugScan& w) {
+    std::vector<ScanResult> R;
     std::string js = "\"hostArch\":" + jstr(hostArch()) + ",\"folders\":[";
-    for (size_t i = 0; i < folders.size(); i++) js += (i ? "," : "") + jstr(folders[i]);
-    js += "],\"bundles\":[";
-    int plugs = 0;
-    for (size_t i = 0; i < bundles.size(); i++) {
-        ScanResult r = scanOutOfProcess(selfExe, bundles[i], timeoutS);
-        js += (i ? "," : "") + scanResultJson(r);
-        plugs += r.ok ? (int)r.plugins.size() : 0;
+    bool first = true;
+    for (PluginFormat* F : pluginFormats()) {
+        if (!w.formats.empty() && !w.formats.count(F->name())) continue;
+        if (F->listsAll()) { if (w.folders.empty()) for (ScanResult& r : F->listAll()) R.push_back(std::move(r)); continue; }
+        std::vector<std::string> folders = w.folders.empty() ? F->defaultFolders() : w.folders;
+        folders.insert(folders.end(), w.more.begin(), w.more.end());
+        for (const std::string& f : folders) { js += (first ? "" : ",") + jstr(f); first = false; }
+        for (const std::string& b : F->findBundles(folders)) { ScanResult r; r.path = b; R.push_back(std::move(r)); }
     }
+    std::vector<size_t> todo;
+    for (size_t i = 0; i < R.size(); i++) {
+        if (R[i].ok || !R[i].error.empty()) continue;   // listed by the system
+        const auto k = w.known.find(R[i].path);
+        if (k != w.known.end() && !k->second.empty() && bundleStamp(R[i].path) == k->second) { R[i].same = R[i].ok = true; R[i].stamp = k->second; }
+        else todo.push_back(i);
+    }
+    std::atomic<size_t> next{0}; std::mutex stepM; int done = 0;
+    auto work = [&] {
+        for (size_t k; (k = next++) < todo.size();) {
+            ScanResult r = scanOutOfProcess(selfExe, R[todo[k]].path, w.timeoutS);
+            std::lock_guard<std::mutex> g(stepM);
+            R[todo[k]] = std::move(r); done++;
+            if (w.onStep) w.onStep(done, (int)todo.size(), std::filesystem::path(R[todo[k]].path).stem().string());
+        }
+    };
+    const size_t n = std::min<size_t>(todo.size(), std::max(1u, std::min(4u, std::thread::hardware_concurrency() / 2)));
+    std::vector<std::thread> T;
+    for (size_t i = 0; i < n; i++) T.emplace_back(work);
+    for (auto& t : T) t.join();
+    js += "],\"looked\":" + std::to_string(todo.size()) + ",\"bundles\":[";
+    int plugs = 0;
+    for (size_t i = 0; i < R.size(); i++) { js += (i ? "," : "") + scanResultJson(R[i]); plugs += R[i].ok ? (int)R[i].plugins.size() : 0; }
     return js + "],\"plugins\":" + std::to_string(plugs);
 }
 
@@ -351,7 +541,7 @@ std::string vst3EditorJson(const std::string& key, const std::string& action, st
     {
         std::lock_guard<std::mutex> g(gM);
         auto it = gCache.find(key);
-        if (it != gCache.end()) { p = it->second.p; name = p->info().name; }
+        if (it != gCache.end()) { p = it->second.p; name = p->info().name; if (action == "open") *it->second.touched = true; }
     }
     if (action == "close") {
         bool was = false; plugUiSync([&] { was = plugUiClose(key); });
@@ -469,8 +659,19 @@ std::string vst3SetJson(const std::string& key, bool hasId, double id, double v,
     if (!list.empty()) { JValue a; std::string err; if (parseJson(list, a, err) && a.t == JValue::Array) for (auto& x : a.a) if (x.t == JValue::Array && x.a.size() >= 2) L.push_back({(uint32_t)x.a[0].num(0), std::max(0.0, std::min(1.0, x.a[1].num(0)))}); }
     std::string s = "\"ok\":true,\"key\":" + jstr(key) + ",\"vals\":[";
     plugUiSync([&] { bool first = true; for (auto& kv : L) { p->setParam(kv.first, kv.second); s += (first ? "" : ",") + vrcVal(p.get(), kv.first); first = false; } });
-    e->stamp = -1;   // the state is read back at the next save
+    e->stamp = -1; *e->touched = true;   // the state is read back at the next save
     return s + "]";
+}
+// all of a plug-in's settings at once (one of the user's own presets), as 'plugstate' gives them
+std::string vst3LoadJson(const std::string& key, const std::string& state) {
+    std::lock_guard<std::mutex> g(gM);
+    Entry* e = nullptr; std::shared_ptr<PluginInstance> p = vrcFind(key, &e);
+    if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"not loaded\"";
+    std::vector<uint8_t> bytes; bool took = false;
+    if (b64dec(state, bytes) && !bytes.empty()) { BusyMark bm; plugUiSync([&] { took = p->setState(bytes); }); }
+    if (!took) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"the plug-in did not take these settings\"";
+    e->stamp = -1; *e->touched = true;
+    return "\"ok\":true,\"key\":" + jstr(key);
 }
 std::string vst3ValsJson(const std::string& key) {
     std::lock_guard<std::mutex> g(gM);
@@ -499,7 +700,7 @@ std::string vst3PresetJson(const std::string& key, int index) {
         if (ok) s = vrcAllVals(p.get());
     }); }
     if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err.empty() ? std::string("not loaded") : err);
-    e->stamp = -1; e->vrcRestarts = p->editStats().restarts; p->takeTouchedParams();
+    e->stamp = -1; *e->touched = true; e->vrcRestarts = p->editStats().restarts; p->takeTouchedParams();
     return "\"ok\":true,\"key\":" + jstr(key) + ",\"i\":" + std::to_string(index) + ",\"vals\":" + s;
 }
 }  // namespace al

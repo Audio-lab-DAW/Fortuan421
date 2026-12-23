@@ -112,9 +112,9 @@ int ArrTempoRow::tagUnder(SkPoint p) const {
 }
 
 void ArrTempoRow::paint(SkCanvas* c, const Ctx& x) {
-  const float W = bounds().width();
-  c->drawRect(bounds(), fillP(pageC(0xff0f1116)));
-  c->drawLine(0, kH - 0.5f, W, kH - 0.5f, lineP(pageC(0xff24272c)));
+  const float W = area().right(), L0 = area().left();
+  c->drawRect(area(), fillP(pageC(0xff0f1116)));
+  c->drawLine(L0, kH - 0.5f, W, kH - 0.5f, lineP(pageC(0xff24272c)));
   if (!fS->song()) return;
   const ArrView& v = fS->view();
   const auto& P = pointsOf(fS);
@@ -123,7 +123,7 @@ void ArrTempoRow::paint(SkCanvas* c, const Ctx& x) {
   // bar lines, at least 24 points apart
   {
     const double end = v.x0 + W / v.ppb;
-    int bar = G.pos(std::max(0.0, v.x0)).bar;
+    int bar = G.pos(std::max(0.0, v.x0 + L0 / v.ppb)).bar;
     for (int k = 0; k < 4000; ++k) {
       const double b = G.barStart(bar);
       if (b > end) break;
@@ -150,7 +150,7 @@ void ArrTempoRow::paint(SkCanvas* c, const Ctx& x) {
   c->drawPath(l, lp);
   for (size_t i = 0; i < P.size(); ++i) {
     const SkPoint d = dotAt((int)i);
-    if (d.x() < -90 || d.x() > W + 10) continue;
+    if (d.x() < L0 - 90 || d.x() > W + 10) continue;
     const bool on = (int)i == fSel || (int)i == fDot;
     c->drawCircle(d.x(), d.y(), on ? 4.5f : 3.5f, fillP(on ? SK_ColorWHITE : kTempo));
     const std::string t = bpmText(P[i].bpm) + (P[i].ramp && i + 1 < P.size() ? " ↗" : "");
@@ -158,7 +158,7 @@ void ArrTempoRow::paint(SkCanvas* c, const Ctx& x) {
   }
   for (size_t i = 0; i < G.list.size(); ++i) {
     const SkRect r = tagAt((int)i);
-    if (r.right() < 0 || r.left() > W) continue;
+    if (r.right() < L0 || r.left() > W) continue;
     c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(withAlpha(kSig, (int)i == fTag ? 0.5f : 0.25f)));
     const std::string t = std::to_string(G.list[i].n) + "/" + std::to_string(G.list[i].d);
     textAt(c, x, t, r.centerX() - textW(x, t, 9.5f, true) / 2, r.bottom() - 3.2f, 9.5f, kSig, true, true);
@@ -299,8 +299,9 @@ void ArrTempoHead::beatTo(double beat) {
 }
 
 void ArrTempoHead::paint(SkCanvas* c, const Ctx& x) {
-  c->drawRect(bounds(), fillP(x.th.panel2));
-  c->drawLine(0, bounds().height() - 0.5f, bounds().width(), bounds().height() - 0.5f, lineP(pageC(0xff24272c)));
+  SkPaint card = fillP(x.th.panel2);
+  card.setAntiAlias(true);
+  c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(0, ArrHeaders::kCardGap), ArrHeaders::kCardR, ArrHeaders::kCardR), card);
   textAt(c, x, "TEMPO", 10, 26, 10, x.th.lab, false, true);
   textAt(c, x, fBpm, 62, 27, 13, kTempo, true, true);
   textAt(c, x, fSig, bounds().width() - 12 - textW(x, fSig, 12, true), 27, 12, kSig, true, true);
@@ -326,6 +327,7 @@ void ArrangeScreen::setTempoLane(bool on) {
   fTempoRow->setHidden(!on);
   fTempoHead->setHidden(!on);
   if (on) fTempoHead->beatTo(fBeat);
+  placeModes();
   relayout();
 }
 

@@ -326,6 +326,8 @@ int main(int argc, char** argv) {
       check(ok && png.size() > 1000 && png.compare(1, 3, "PNG") == 0, std::string("the .421 carries ") + n + " (" + std::to_string(png.size()) + " bytes)");
       if (ok) { std::ofstream p(out + "/" + fs::path(n).filename().string(), std::ios::binary); p << png; }
     }
+    sk_sp<SkImage> pic = files::songPicture(out + "/Saved As.421", 612);
+    check(pic && pic->width() == 612 && pic->height() == 344, "the start screen reads the wide picture out of the song's file");
     // the Finder / Explorer extensions read only the front of the file: mimetype, then the pictures
     size_t at = bytes.find("preview/icon.png");
     check(at != std::string::npos && at < 200, "the pictures come right after mimetype (" + std::to_string(at) + ")");
@@ -484,6 +486,9 @@ int main(int argc, char** argv) {
     files::Pcm back;
     bool rd = files::readAudio(out + "/reopen-audio/a_" + buf + ".wav", back, err);
     check(n >= 1 && rd && back.frames() == a.frames() && maxDiff(a, back) < 1e-4, "and its audio decodes to what was placed");
+    // Melodyne's edits are found by the sound's name in the engine: the same in every run, whatever the work folder is called
+    const std::string s1 = S->sceneJson(48000, out + "/one"), s2 = again.sceneJson(48000, out + "/reopen-audio"), nm = "\"src\":\"" + buf + "\"";
+    check(s1.find(nm) != std::string::npos && s2.find(nm) != std::string::npos, "and keeps its name for ARA plug-ins after reopening");
   }
 
   // recording (test clock): R starts, R stops, the take lands on a new audio track at the start position
@@ -739,6 +744,10 @@ int main(int argc, char** argv) {
       give(sing, "vxsyn");
       give(kit, "vxkit");
       give(ctx, "cortex");
+      check(V.listens(ctx) && inst(ctx).get("src").str() == "Audio" && FS.monitorLine().find("\"id\":\"" + ctx + "\"") != std::string::npos, "a new Cortex has its microphone on at once: " + FS.monitorLine());
+      V.ask(ctx, dev::VoiceAsk::Listen, {});
+      settle(0.1);
+      check(!V.listens(ctx) && inst(ctx).get("src").str() == "MIDI" && FS.monitorLine().empty(), "its button switches it off: only notes");
       check(V.kind(*A->song(), A->song()->trackIndex(sing)) == "vxsyn" && !V.live(a) && V.live(kit), "Sing Synth, Mouth Kit and Cortex can listen, others not");
 
       // Sing Synth: arming it listens; what it plays is recorded
@@ -822,14 +831,14 @@ int main(int argc, char** argv) {
       V.ask(kit, dev::VoiceAsk::Forget, {});
       check(V.live(kit)->known[0] == 0 && V.sentKit().find("\"def\":[0,1,2,3]") != std::string::npos, "Forget: the built-in kick is back");
 
-      // Cortex: Listen plays it from the input, off again from its notes
+      // Cortex: its button switches the microphone on and off
       V.ask(ctx, dev::VoiceAsk::Listen, {});
-      check(V.listens(ctx) && inst(ctx).get("src").str() == "Audio" && V.listens(kit), "Listen: Cortex plays from the input");
+      check(V.listens(ctx) && inst(ctx).get("src").str() == "Audio" && V.listens(kit), "on again: Cortex plays from the input");
       app->showDevices(true);
       A->selectTrack(A->song()->trackIndex(ctx));
       shot("voice-cortex");
       auto* cp = app->devicesDock()->chain()->panel("inst");
-      check(cp && cp->voiceButton(dev::VoiceAsk::Listen) && cp->voiceButton(dev::VoiceAsk::Listen)->describe() == "Listening", "its button shows that it listens");
+      check(cp && cp->voiceButton(dev::VoiceAsk::Listen) && cp->voiceButton(dev::VoiceAsk::Listen)->describe() == "Microphone on", "its button says that the microphone is on");
       A->selectTrack(A->song()->trackIndex(kit));
       hit(31, "snare", true);
       shot("voice-kit");
@@ -838,7 +847,7 @@ int main(int argc, char** argv) {
       for (int i = 0; i < 40; ++i) { sung(i < 20 ? 57 : 60, (i < 20 ? 57 : 60) + 0.4 * std::sin(i * 0.7)); settle(0.02); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
       shot("voice-sing");
       V.ask(ctx, dev::VoiceAsk::Listen, {});
-      check(!V.listens(ctx) && inst(ctx).get("src").str() == "MIDI", "off: Cortex plays its notes again");
+      check(!V.listens(ctx) && inst(ctx).get("src").str() == "MIDI", "off: Cortex plays only its notes");
       S->deleteTrack(S->trackIndex(kit));
       A->edited(true);
       settle(0.1);

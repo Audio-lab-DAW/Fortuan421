@@ -50,6 +50,8 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
   setArtVersion(info.product.empty() ? info.version : info.product, info.release);  // task SPN
   prefs.define("updates.later", Json(""));   // the version the user said Later to, and when
   prefs.define("updates.laterAt", Json(0));
+  prefs.define("updates.checked", Json(0));  // when the update page last answered
+  prefs.define("updates.skip", Json(""));    // the version the user went back from: not offered by itself any more
   prefs.define("window.w", Json(0));
   prefs.define("window.h", Json(0));
   registerCommands();
@@ -102,17 +104,25 @@ void AppFrame::begin() {
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
   cmds.install(fWin);
   updater.setFeeds({"https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json"});
+  updater.setOlderFeed("https://github.com/Audio-lab-DAW/Fortuan421/releases/download/older-versions/older-versions.json");
   updater.setOrigin("https://github.com/Audio-lab-DAW/");
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
     if (saidLater(v)) return;
     fOffer = !offerUpdate();  // something is open or playing: a line now, the window when the user comes back to the app
-    if (fOffer) notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, Notices::Once);
+    if (fOffer) notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, updateBusy && updateBusy() ? Notices::Once : Notices::Loud);
   };
   updater.onLater = [this] {
     prefs.set("updates.later", Json(updater.manifest().label()));
     prefs.set("updates.laterAt", Json(unixNow()));
   };
+  updater.onRevert = [this](const std::string& skip) {
+    prefs.set("updates.skip", Json(skip));
+    prefs.set("updates.later", Json(skip));  // versions without this list know only this one: a day of quiet
+    prefs.set("updates.laterAt", Json(unixNow()));
+  };
+  updater.lastCheck = prefs.number("updates.checked");
+  updater.onChecked = [this] { prefs.set("updates.checked", Json(updater.lastCheck)); };
   updater.onReady = [this] {
     if (!updater.view) notices.post("Fortuan " + updater.manifest().version + " is ready. Help > Check for Updates puts it in place.", 1, Notices::Loud);
   };
@@ -145,37 +155,45 @@ void AppFrame::showStartup() {
   }
   fStarting = true;  // the system says "in front" while the splash still covers the window
   auto reopened = std::make_shared<bool>(false);
-  auto work = [this, reopened] {
+  // step = true: under the splash, called on every frame until it says it is done, so that the splash goes on drawing
+  auto work = [this, reopened](bool step) {
     if (!fSafe && prefs.flag("general.restoreSession")) {
-      if (reopenLast) *reopened = reopenLast();
+      if (step && reopenStep) {
+        const int r = reopenStep();
+        if (!r) return false;  // the file is still being read
+        *reopened = r > 0;
+      }
+      else if (reopenLast) *reopened = reopenLast();
       else if (!session.project.empty() && openProject && std::filesystem::exists(std::filesystem::u8path(session.project))) {
         openProject(session.project);
         *reopened = true;
       }
     }
     if (!*reopened && !fSafe && freshSong) freshSong();
+    return true;
   };
   auto after = [this, reopened] {
-    if (!*reopened && prefs.flag("general.startScreen") && !fSafe) cmds.run("file.start");
+    if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
     checkUpdatesQuietly();
   };
   // task SPN: the splash is the loading screen: it shows first, the project opens under it, the start screen follows it
   if (!fSplashShown && prefs.flag("general.splash")) {
     fSplashShown = true;
-    openSplash(fWin, work, after);
+    openSplash(fWin, [work] { return work(true); }, after);
     return;
   }
-  work();
+  work(false);
   after();
 }
 
 bool AppFrame::saidLater(const std::string& v) const {
+  if (prefs.text("updates.skip") == v) return true;
   return prefs.text("updates.later") == v && unixNow() - prefs.number("updates.laterAt") < 24 * 3600;
 }
 
 bool AppFrame::offerUpdate() {
-  if ((updateBusy && updateBusy()) || !fWin.layers().empty()) return false;
+  if ((updateBusy && updateBusy()) || fWin.topLayer()) return false;  // (a message in the corner is no open window)
   openUpdates(fWin, updater);
   return true;
 }
@@ -226,6 +244,11 @@ ReportHeader AppFrame::reportHeader() {
   return h;
 }
 
+// a Settings row's command; without a song it says why nothing happens
+void AppFrame::runFromSettings(const std::string& id) {
+  if (!cmds.run(id) && noSong && noSong()) notices.post("Make or open a project first", 0, Notices::Loud);
+}
+
 void AppFrame::registerCommands() {
   auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key key = Key::Unknown,
                   uint32_t mods = 0, const char* kw = "") -> CommandDef& {
@@ -236,7 +259,7 @@ void AppFrame::registerCommands() {
   C("file.start", "Start screen…", "File", [this] {
       std::vector<Template> own;
       if (myTemplates) own = myTemplates();
-      openStart(fWin, session.recent, {
+      View* start = openStart(fWin, session.recent, {
       [this](const Template& t) { if (newProject) newProject(t); else notices.post("New project: " + t.name, 0, Notices::Quiet); },
       [this](const std::string& p) { if (openProject) openProject(p); },
       [this] { cmds.run("file.open"); },
@@ -244,7 +267,8 @@ void AppFrame::registerCommands() {
       std::move(own),
       prefs.text("project.newTemplate"),
       [this](const std::string& key) { prefs.set("project.newTemplate", Json(key)); },
-      removeTemplate}, prefs.flag("general.startScreen")); }, Key::N, kPrimary, "new project templates recent");
+      removeTemplate, songPicture}, prefs.flag("general.startScreen"));
+      if (noSong && noSong()) start->dimsUnder = false; }, Key::N, kPrimary, "new project templates recent");
   C("file.open", "Open…", "File", [this] {
       fHost.openFileDialog([this](std::vector<std::string> p) {
         if (p.empty()) return;
@@ -252,8 +276,8 @@ void AppFrame::registerCommands() {
         if (openProject) openProject(p[0]);
       });
     }, Key::O, kPrimary);
-  C("mixer.customise", "Customise the Mixer's channels…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }, "mixer"); }, Key::Unknown, 0, "mixer channel strip hide show slot fader");
-  C("app.settings", "Settings…", "File", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }); }, Key::Comma, kPrimary, "preferences options");
+  C("mixer.customise", "Customise the Mixer's channels…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }, "mixer"); }, Key::Unknown, 0, "mixer channel strip hide show slot fader");
+  C("app.settings", "Settings…", "File", [this] { openSettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }); }, Key::Comma, kPrimary, "preferences options");
   C("app.palette", "Command palette…", "View", [this] { openPalette(fWin, cmds); }, Key::K, kPrimary, "search find run");
   C("app.about", "About Fortuan", "Help", [this] {
       AboutInfo a{info.version, info.release, info.engine, info.build, info.platform, info.product};
@@ -347,7 +371,7 @@ void AppFrame::registerCommands() {
       openDialog(fWin, "Keyboard shortcuts", body, {"Close"}, nullptr);
     }, Key::Unknown, 0, "keys key sheet");
   C("view.notifications", "Notifications…", "View", [this] { notices.openList(); });
-  C("edit.settingsSearch", "Search settings…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }, "", " "); });
+  C("edit.settingsSearch", "Search settings…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }, "", " "); });
 }
 
 }  // namespace fn::frame

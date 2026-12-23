@@ -6,10 +6,12 @@
 #include <ctime>
 
 #include "arrange/arrange.h"
+#include "arrange/settings_mark.h"
 #include "core/app_core.h"
 #include "core/ui/anim.h"
 #include "core/ui/theme.h"
 #include "devices/dock.h"
+#include "frame/axolotl.h"
 #include "files/files.h"
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
@@ -145,6 +147,8 @@ void Comfort::input() {
   fLast = clock();
   if (!fIdle) return;
   fIdle = false;
+  fA.arrangement()->settingsMark()->turn();
+  frame::axolotlTurn();
   aim(0.2);
   arm();
 }

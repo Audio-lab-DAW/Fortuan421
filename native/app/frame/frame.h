@@ -63,11 +63,14 @@ class AppFrame {
   // hooks the song layer (stage 2/6) and the platform fill in
   std::function<void(const std::string& path)> openProject;     // load a project file
   std::function<void(const Template&)> newProject;
+  std::function<bool()> noSong;                                 // the last song tab was closed: nothing is behind the start screen
   std::function<void()> freshSong;                              // the app opens with nothing to bring back
+  std::function<sk_sp<SkImage>(const std::string& path, int width)> songPicture;  // a song file's own picture (files/song_picture.cpp)
   std::function<std::vector<Template>()> myTemplates;           // your own templates, for the start screen
   std::function<void(const std::string& key)> removeTemplate;
   std::function<bool()> mayQuit;  // false = not yet (the song could not be kept, or a recording is being put away)
   std::function<bool()> reopenLast;  // a song with unsaved work comes back as it was; false = there is none, the project file opens
+  std::function<int()> reopenStep;   // the same in steps, under the splash: 0 = still reading, call again; 1 = it is back; -1 = there is none
   std::function<std::string()> snapshotProject;                 // the project as bytes for the Time Machine ("" = none open)
   std::function<void(const std::string& data, const std::string& label)> restoreProject;
   std::function<TimeMachineHooks()> timeMachineFor;  // the open song's versions and what the window can do with them
@@ -88,6 +91,7 @@ class AppFrame {
 
  private:
   void registerCommands();
+  void runFromSettings(const std::string& id);
   Host& fHost;
   ui::Window& fWin;
   Benchmark fBench;

@@ -4,14 +4,19 @@
 // Letting go makes one undo step. The rows' offsets are only drawn: the song and the hit tests know the real places.
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "arrange/arrange.h"
+#include "arrange/audio_bar.h"
+#include "arrange/warp_bar.h"
 #include "core/ui/anim.h"
 
 namespace fn::ui {
 
 namespace {
 constexpr double kGlide = 0.2;   // seconds a row takes to its new place
+constexpr double kLanes = 0.18;  // the same when automation lanes open or close
+inline float eased(double k) { return 1 - float(std::pow(1 - std::clamp(k, 0.0, 1.0), 3)); }
 constexpr float kIndent = 14;    // points a group moves its tracks in
 }  // namespace
 
@@ -30,7 +35,7 @@ void ArrHeaders::dragStart(SkPoint) {
   fS->heldRows = e - i;
   fDepth0 = S->tracks[i].depth;
   fGrab = fP0.y() + fS->fV.y0 - fS->fRowY[i];
-  fGlide.clear();
+  endSlide();
   fEdgeHover = 0;
 }
 
@@ -43,7 +48,7 @@ ArrHeaders::Plan ArrHeaders::plan(float top, float dx) const {
   auto up = [&](int i) { return T[i].grp.empty() ? -1 : S->trackIndex(T[i].grp); };
   const bool ret = T[fS->heldRow].kind == "return";  // a return stays outside the groups
   Plan best{(int)T.size(), ""};
-  float y = 0, bestD = 1e9f;
+  float y = fS->fRowY[0], bestD = 1e9f;
   for (size_t j = 0; j <= rest.size(); ++j) {
     const int b = j < rest.size() ? rest[j] : -1;
     if (b >= 0 && T[b].hidden) continue;
@@ -85,7 +90,7 @@ void ArrHeaders::dragTo(SkPoint p) {
       fGlide.clear();
       for (size_t i = 0; i < S->tracks.size(); ++i) {
         const float d = was[S->tracks[i].id] - fS->fRowY[i];
-        if (!fS->isHeld((int)i) && !S->tracks[i].hidden && std::fabs(d) > 0.5f && !Tween::instant) fGlide[S->tracks[i].id] = {d, now()};
+        if (!fS->isHeld((int)i) && !S->tracks[i].hidden && std::fabs(d) > 0.5f && !Tween::instant) fGlide[S->tracks[i].id] = {d, -1};
       }
     }
   }
@@ -97,28 +102,124 @@ void ArrHeaders::dragTo(SkPoint p) {
 bool ArrHeaders::place(double t) {
   const song::Song* S = fS->fSong.get();
   const bool held = dragging();
+  // a move starts with the first frame that shows it: the clock of the last frame can be seconds old
+  if (t >= 0) {
+    for (auto& [id, g] : fGlide) if (g.t0 < 0) g.t0 = t;
+    for (auto& [id, r] : fTurn) if (r.t0 < 0) r.t0 = t;
+    std::erase_if(fGlide, [&](const auto& g) { return t - g.second.t0 >= fGlideS; });
+  }
+  const bool turned = !fTurn.empty();
   if (!S || (!held && fGlide.empty())) {
-    if (fS->rowShift.empty() && fS->heldRow < 0) return false;
+    if (fS->rowShift.empty() && fS->heldRow < 0 && !fS->laneSlide && !turned) return false;
     fGlide.clear();
   }
+  auto left = [&](const Glide& g) { return g.from * (1 - (g.t0 < 0 ? 0 : eased((t - g.t0) / fGlideS))); };
   fS->rowShift.assign(S ? S->tracks.size() : 0, 0);
   for (size_t i = 0; S && i < S->tracks.size(); ++i) {
     if (held && fS->isHeld((int)i)) { fS->rowShift[i] = fPin; continue; }
-    auto g = fGlide.find(S->tracks[i].id);
-    if (g == fGlide.end()) continue;
-    const double k = (t - g->second.t0) / kGlide;
-    if (k >= 1) fGlide.erase(g);
-    else fS->rowShift[i] = g->second.from * float(std::pow(1 - std::max(0.0, k), 3));
+    if (auto g = fGlide.find(S->tracks[i].id); g != fGlide.end()) fS->rowShift[i] = left(g->second);
   }
+  { auto g = fGlide.find(""); fS->masterShift = g != fGlide.end() ? left(g->second) : 0; }
+  float top = held || fS->heldRow >= 0 ? -1e9f : fSlideTop;
   if (!held && fGlide.empty()) {
-    fS->rowShift.clear();
+    endSlide();
     fS->heldRow = -1;
     fS->heldRows = 0;
   }
+  if (t >= 0) std::erase_if(fTurn, [&](const auto& r) { return t - r.second.t0 >= kLanes; });
   placeMeters();
-  invalidate();
-  fS->fTimeline->invalidate();
-  return !fGlide.empty();
+  top = std::max(0.f, top - fS->fV.y0);
+  const SkRect a = area();
+  if (top < a.bottom()) {
+    invalidate(SkRect::MakeLTRB(a.left(), top, a.right(), a.bottom()));
+    if (const SkRect l = fS->fTimeline->area(); top < l.bottom()) fS->fTimeline->invalidate(SkRect::MakeLTRB(l.left(), top, l.right(), l.bottom()));
+  }
+  return !fGlide.empty() || !fTurn.empty();
+}
+
+void ArrHeaders::endSlide() {
+  fGlide.clear();
+  fS->rowShift.clear();
+  fS->masterShift = 0;
+  fS->laneSlide = fSlideNew = false;
+  fS->lanesLeaving.clear();
+}
+
+float ArrHeaders::laneArrow(int t) const {
+  const song::Track& k = fS->fSong->tracks[t];
+  auto r = fTurn.find(k.id);
+  if (r == fTurn.end()) return k.lanes.empty() ? 0.f : 1.f;
+  const Turn& u = r->second;
+  return u.from + (u.to - u.from) * (u.t0 < 0 ? 0 : eased((now() - u.t0) / kLanes));
+}
+
+// Called after every new layout of the rows. When the only thing that changed is that lanes appeared under a track or went
+// from its end (its button, Lanes for all tracks, undo), what is below slides off them or over them.
+void ArrHeaders::rowsLaid(const std::vector<float>& was) {
+  const song::Song* S = fS->fSong.get();
+  const size_t n = S ? S->tracks.size() : 0;
+  bool same = n > 0 && fWas.size() == n && was.size() == n + 1 && !Tween::instant && !dragging() && fS->heldRow < 0, any = false;
+  float top = 0;
+  auto starts = [](const std::vector<song::Lane>& a, const std::vector<song::Lane>& b) {  // the shorter list is the start of the other
+    for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) if (a[i].key != b[i].key) return false;
+    return true;
+  };
+  for (size_t i = 0; same && i < n; ++i) {
+    const song::Track& t = S->tracks[i];
+    if (fWas[i].id != t.id || fWas[i].h != fS->rowHeight((int)i) || !starts(fWas[i].lanes, t.lanes)) same = false;
+    else if (fWas[i].lanes.size() != t.lanes.size() && !t.hidden && !any) { any = true; top = fS->fRowY[i]; }
+  }
+  // a clip open for editing does not slide: then the lanes are there at once
+  auto opened = [&](int row) { return row >= 0 && row < (int)n && std::fabs(was[row] - fS->fRowY[row]) > 0.5f; };
+  if (same && any && (opened(fS->pianoRow) || (fS->inClip && opened(fS->inClip->track())) || (fS->fAudioBar && opened(fS->fAudioBar->track())) ||
+                      (fS->fWarpBar && opened(fS->fWarpBar->track())))) same = false;
+  if (same && any) {
+    std::unordered_map<std::string, std::vector<song::Lane>> leave;
+    for (size_t i = 0; i < n; ++i) {
+      const song::Track& t = S->tracks[i];
+      const size_t a = fWas[i].lanes.size(), b = t.lanes.size();
+      if (!a != !b) {  // open or closed: the arrow turns from where it is
+        const float from = fTurn.count(t.id) ? laneArrow((int)i) : a ? 1.f : 0.f;
+        fTurn[t.id] = {from, b ? 1.f : 0.f, -1};
+      }
+      if (b < a) leave[t.id] = fWas[i].lanes;
+      else if (auto l = fS->lanesLeaving.find(t.id); a == b && l != fS->lanesLeaving.end()) leave[t.id] = l->second;  // still on its way
+    }
+    fGlide.clear();
+    for (size_t i = 0; i <= n; ++i) {
+      if (i < n && S->tracks[i].hidden) continue;
+      if (const float d = was[i] - fS->fRowY[i]; std::fabs(d) > 0.5f) fGlide[i < n ? S->tracks[i].id : ""] = {d, -1};
+    }
+    fS->laneSlide = fSlideNew = true;
+    fS->lanesLeaving = std::move(leave);
+    fSlideTop = fSlideTop > -1e8f && fS->rowShift.size() == n ? std::min(fSlideTop, top) : top;
+    fSlideY0 = fS->fV.y0;
+    fGlideS = kLanes;
+    place(-1);
+    animate();
+  } else if (fS->laneSlide && !(same && !any)) {
+    endSlide();
+  }
+  fWas.resize(n);
+  for (size_t i = 0; i < n; ++i) {
+    fWas[i].id = S->tracks[i].id;
+    fWas[i].h = fS->rowHeight((int)i);
+    fWas[i].lanes = S->tracks[i].lanes;
+  }
+}
+
+void ArrHeaders::viewMoved() {
+  if (!std::exchange(fSlideNew, false)) return;
+  const float d = fS->fV.y0 - fSlideY0;
+  if (std::fabs(d) < 0.5f) return;
+  const song::Song* S = fS->fSong.get();
+  for (size_t i = 0; i <= S->tracks.size(); ++i) {
+    if (i < S->tracks.size() && S->tracks[i].hidden) continue;
+    Glide& g = fGlide.try_emplace(i < S->tracks.size() ? S->tracks[i].id : "", Glide{0, -1}).first->second;
+    g.from += d;
+  }
+  fSlideTop = -1e9f;
+  place(-1);
 }
 
 bool ArrHeaders::tick(double t) {
@@ -150,7 +251,7 @@ void ArrHeaders::dragEnd(bool keep) {
   fMoved = false;
   fDragTrack = -1;
   if (std::fabs(fPin) > 0.5f && !Tween::instant)
-    for (int i = at; i < at + fS->heldRows; ++i) fGlide[S->tracks[i].id] = {fPin, now()};
+    for (int i = at; i < at + fS->heldRows; ++i) fGlide[S->tracks[i].id] = {fPin, -1};
   if (!keep || (same && g0 == g1)) {  // back where it was: no undo step
     S->endGesture();
     if (fStep) S->undo();
@@ -183,11 +284,14 @@ void ArrHeaders::fold(int track, bool on) {
   if (!S->setFold(track, on)) return;
   fS->edited(false);
   if (Tween::instant) return;
+  endSlide();
   for (int i = end; i < (int)S->tracks.size() && i < (int)was.size(); ++i) {
     const float d = was[i] - (fS->fRowY[i] - fS->fV.y0);
-    if (!S->tracks[i].hidden && std::fabs(d) > 0.5f) fGlide[S->tracks[i].id] = {d, now()};
+    if (!S->tracks[i].hidden && std::fabs(d) > 0.5f) fGlide[S->tracks[i].id] = {d, -1};
   }
-  place(now());
+  fGlideS = kGlide;
+  fSlideTop = -1e9f;
+  place(-1);
   animate();
 }
 

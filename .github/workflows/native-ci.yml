@@ -42,7 +42,7 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
       - name: Machine
@@ -255,6 +255,18 @@ jobs:
           python3 tools/native-lab/nb_vst3_late_add_check.py build/alengine build/VST3/Release out/l | tee -a vst3.txt
           ASAN_OPTIONS=detect_leaks=0 python3 tools/native-lab/nb_vst3_late_add_check.py build-asan/alengine build/VST3/Release out/la | tail -1 | tee -a vst3.txt
           python3 tools/native-lab/engine_project_test.py build/alengine build/albus out/p | tail -1 | tee -a vst3.txt
+      - name: ARA with Celemony's test plug-in (task ARA) - it checks every call of the host against ARA's rules
+        env:
+          ARA_SDK_COMMIT: a2b1aac1d1d5c4eed387db85a9c0cdb7d460254c   # ARA SDK (Apache 2.0), 26 Jun 2026
+        run: |
+          git clone --quiet https://github.com/Celemony/ARA_SDK.git "$RUNNER_TEMP/ARA_SDK"
+          git -C "$RUNNER_TEMP/ARA_SDK" checkout --quiet "$ARA_SDK_COMMIT" && git -C "$RUNNER_TEMP/ARA_SDK" submodule update --quiet --init --recursive --depth 1
+          cmake -S "$RUNNER_TEMP/ARA_SDK/ARA_Examples" -B build-ara -DCMAKE_BUILD_TYPE=Release -DARA_VST3_SDK_DIR="$RUNNER_TEMP/vst3sdk" -DARA_SETUP_DEBUGGING=OFF > cmake-ara.txt 2>&1 || { tail -40 cmake-ara.txt; exit 1; }
+          cmake --build build-ara --target ARATestPlugInVST3 -j 4 > build-ara.txt 2>&1 || { tail -40 build-ara.txt; exit 1; }
+          mkdir -p ara-vst/ARATestPlugIn.vst3/Contents/x86_64-linux
+          cp "$(find build-ara -name ARATestPlugIn.vst3 -type f | head -1)" ara-vst/ARATestPlugIn.vst3/Contents/x86_64-linux/ARATestPlugIn.so
+          python3 tools/native-lab/ara_engine_check.py build/alengine ara-vst out/ara | tee -a vst3.txt
+          ASAN_OPTIONS=detect_leaks=0 python3 tools/native-lab/ara_engine_check.py build-asan/alengine ara-vst out/ara-a | tail -1 | tee -a vst3.txt
       - name: Summary
         if: always()
         run: |

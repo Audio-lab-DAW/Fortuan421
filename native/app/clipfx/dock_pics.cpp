@@ -214,6 +214,8 @@ class ClipPic : public Pic {
       Value v;
       for (size_t i = 0; i < w.get("pts").size(); ++i) if (w.get("pts").at(i).get("s").num() == q.first) v = w.get("pts").at(i);  // keeps what else a marker carries
       if (!v.isObj()) v = fm::objWith(fm::emptyObj(), fm::key("s"), N(q.first));
+      if (v.find("b") && std::fabs(v.get("b").num() - q.second) > 1e-9)  // moved by hand: no longer Quantize's or Sensitivity's
+        for (const char* k : {"o", "h"}) if (v.find(k)) v = fm::objWithout(v, fm::key(k));
       A.push_back(fm::objWith(v, fm::key("b"), N(q.second)));
     }
     D.set({{"warp", fm::objWith(w, fm::key("pts"), fm::makeArr(std::move(A)))}}, label, live);

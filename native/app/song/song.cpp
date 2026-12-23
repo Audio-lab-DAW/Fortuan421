@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 6): see song.h.
 #include "song/song.h"
+
+#include "song/auto_colours.h"
 #include "song/knobs.h"
 #include "song/env_layers.h"
 #include "song/shape.h"
@@ -160,7 +162,8 @@ bool decodePart(const std::string& bytes, const Audio& a, std::vector<float>& L,
 }  // namespace
 
 Song::Song() {
-  fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>&) { rebuild(); });
+  fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); keepAutoColours(tx, fStore.root()); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -210,6 +213,7 @@ bool Song::open(const std::string& p, std::string& err) {
   }
   if (!openValue(song, n)) { err = "has no tracks"; return false; }
   putHistory(hist);
+  openPlugs(true);
   return true;
 }
 
@@ -248,6 +252,7 @@ bool Song::openValue(const Value& v, const std::string& nm) {
   fStore.load(songView(v));  // rebuilds (the store's listener)
   fSavedSeq = fStore.seq();
   fViewDirty = false;
+  openPlugs(false);
   return true;
 }
 
@@ -255,6 +260,7 @@ bool Song::undoInFile = true;
 int Song::undoKeep = 40;
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
+std::function<void(const Song&)> Song::beforeWrite;
 std::function<bool(const Song&, bool, fm::pf::History&)> Song::versionsForFile;
 
 std::vector<fm::pf::History::Version> Song::fileVersions() const {
@@ -308,6 +314,7 @@ void Song::setViewValue(const char* key, Value v) {
 
 bool Song::saveCopy(const std::string& p, std::string& err, bool history) const { return saveCopyOf(value(), p, err, history); }
 bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bool history) const {
+  if (beforeWrite) beforeWrite(*this);
   fm::pf::SaveInfo info;
   fm::pf::History hist;
   if (history && undoInFile) {
@@ -327,6 +334,7 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
 bool Song::save(const std::string& to, std::string& err) {
   std::string p = to.empty() ? path : to;
   if (p.empty()) { err = "the song has no file yet"; return false; }
+  if (beforeWrite) beforeWrite(*this);
   if (p.size() > 9 && p.compare(p.size() - 9, 9, ".audiolab") == 0) p = p.substr(0, p.size() - 9) + ".421";
   fm::pf::SaveInfo info;
   fm::pf::History hist;
@@ -449,8 +457,15 @@ Clip Song::clipFrom(const Value& c) {
     x.warpOn = truthy(W.get("on"));
     x.warpMode = text(W.get("mode"));
     x.warpQ = text(W.get("q"));
-    Value wp = W.get("pts");
-    for (size_t q = 0; q < wp.size(); ++q) x.warp.push_back({num(wp.at(q).get("s")), num(wp.at(q).get("b"))});
+    x.warp = Song::warpPts(W);
+    x.warpGrid = num(W.get("qg"));
+    if (const Value h = W.get("hs"); h.tag() == Value::Num) x.warpSens = h.num();
+    if (const Value a = W.get("qa"); a.tag() == Value::Num) x.warpAmount = a.num();
+  }
+  if (const Value g = c.get("wg"); g.isObj()) {
+    x.wg = text(g.get("g"));
+    x.wgO = num(g.get("o"));
+    x.wgRef = truthy(g.get("r"));
   }
   x.pitchEdit = c.get("cd").get("pe").isObj();
   Value N = c.get("notes");
@@ -469,6 +484,24 @@ Clip Song::clipFrom(const Value& c) {
   }
   x.cut = num(c.get("cutF"));
   return x;
+}
+
+// A change of nothing but tracks' Mute and Solo: the flags are set in the tracks as they are; the song's tracks, clips and
+// notes are not all read again (7 ms of every Mute click in a 64 track song, benchmark B1, 23 Dec 2026). Undo and redo too.
+bool Song::onlyFlags(const std::vector<fm::Op>& ops) {
+  static const fm::KeyId kTracks = fm::key("tracks"), kMute = fm::key("mute"), kSolo = fm::key("solo");
+  if (ops.empty()) return false;
+  for (const fm::Op& o : ops) {
+    if ((o.kind != fm::Op::Set && o.kind != fm::Op::Del) || o.p.size() != 3) return false;
+    if (o.p[0].isIndex || o.p[0].k != kTracks || !o.p[1].isIndex || o.p[1].i >= tracks.size()) return false;
+    if (o.p[2].isIndex || (o.p[2].k != kMute && o.p[2].k != kSolo)) return false;
+  }
+  for (const fm::Op& o : ops) {
+    Track& t = tracks[o.p[1].i];
+    (o.p[2].k == kMute ? t.mute : t.solo) = o.kind == fm::Op::Set && truthy(o.v);
+  }
+  ++version;  // as rebuild() ends: whoever watches the song sees a change
+  return true;
 }
 
 void Song::rebuild() {
@@ -1023,7 +1056,7 @@ void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double 
   const size_t m = L.size();
   const bool st = R.size() >= m && m;
   auto lv = std::make_shared<al::dsp::PeakLevels>();
-  lv->build(L.data(), st ? R.data() : nullptr, m);
+  lv->build(L.data(), st ? R.data() : nullptr, m, sr);
   p.levels = std::move(lv);
   if (p.n() > 0) return;
   p.frames = (double)m;
@@ -1074,12 +1107,14 @@ int Song::writeAudio(const std::string& dir, std::string& err) {
 
 namespace {
 std::function<bool(const std::string&, const std::string&)> gAra;
+std::function<std::string(const std::string&, const Value&)> gCortex;
 bool absPath(const std::string& f) { return !f.empty() && (f[0] == '/' || f[0] == '\\' || (f.size() > 2 && f[1] == ':')); }
 }  // namespace
 namespace { double gHeadroom = -6; }
 void setHeadroomDb(double db) { gHeadroom = std::clamp(db, -24.0, 0.0); }
 double headroomDb() { return gHeadroom; }
 double masterGainAt(double db) { return db <= -60 ? 0 : std::pow(10, gHeadroom / 20) * std::pow(10, db / 20); }
+void setCortexFiles(std::function<std::string(const std::string&, const Value&)> file) { gCortex = std::move(file); }
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok) { gAra = std::move(ok); }
 
 std::string Song::wavPath(const std::string& buf) const {
@@ -1162,7 +1197,7 @@ std::string Song::clipScene(int ti, int ci, double sr, const std::string& audioD
   if (clips.empty()) return "";
   for (size_t i = 0; i < t.get("fx").size(); ++i) {
     const std::string k = text(t.get("fx").at(i).get("type"));
-    if (k == "arp" || k == "mutil" || k == "bnotes" || k == "chord") fx.push_back(t.get("fx").at(i));
+    if (fm::scene::noteFxType(k)) fx.push_back(t.get("fx").at(i));
   }
   t = fm::objWith(t, fm::key("clips"), fm::makeArr(std::move(clips)));
   t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(fx)));
@@ -1203,7 +1238,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
       std::vector<Value> kept;
       Value F = t.get("fx");
       for (size_t k = 0; k < F.size(); ++k)
-        if ((P.fx && (int)k < P.upTo) || in({"chord", "arp", "mutil", "bnotes", "sing"}, text(F.at(k).get("type")))) kept.push_back(F.at(k));
+        if ((P.fx && (int)k < P.upTo) || text(F.at(k).get("type")) == "sing" || fm::scene::noteFxType(text(F.at(k).get("type")))) kept.push_back(F.at(k));
       t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(kept)));
     }
     if (!member && !(P.fx && P.level)) {
@@ -1296,20 +1331,37 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
   o.headroomDb = gHeadroom;
   Value sc = fm::scene::build(song, o);
   if (part) sc = fm::objWith(sc, fm::key("master"), Value::num(1));  // no headroom: it plays through the master again
-  if (gAra) {  // task NUI13: ARA plug-in first on an audio track plays its clips
+  sc = plugsInScene(sc);
+  if (gAra) {  // task ARA: the first ARA plug-in (Melodyne...) among an audio track's effects plays the track's clips
     Value nodes = sc.get("nodes");
     std::vector<Value> out;
     for (size_t i = 0; i < nodes.size(); ++i) {
       Value n = nodes.at(i);
       Value fx = n.get("fx");
-      if (text(n.get("kind")) == "audio" && fx.size() > 0 && text(fx.at(0).get("type")) == "vst3") {
-        Value f0 = fx.at(0), p = f0.get("p");
-        if (gAra(text(p.get("path")), text(p.get("uid")))) {
+      if (text(n.get("kind")) == "audio")
+        for (size_t k = 0; k < fx.size(); ++k) {
+          const Value f = fx.at(k), p = f.get("p");
+          if (text(f.get("type")) != "vst3" || !gAra(text(p.get("path")), text(p.get("uid")))) continue;
           std::vector<Value> L;
-          for (size_t k = 0; k < fx.size(); ++k) L.push_back(fx.at(k));
-          L[0] = fm::objWith(f0, fm::key("p"), fm::objWith(p, fm::key("ara"), Value::boolean(true)));
+          for (size_t j = 0; j < fx.size(); ++j) L.push_back(fx.at(j));
+          L[k] = fm::objWith(f, fm::key("p"), fm::objWith(p, fm::key("ara"), Value::boolean(true)));
           n = fm::objWith(n, fm::key("fx"), fm::makeArr(std::move(L)));
+          break;
         }
+      out.push_back(n);
+    }
+    sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
+  }
+  if (gCortex) {  // Cortex: the models that are files (your own, and the downloaded real instruments)
+    const Value nodes = sc.get("nodes"), own = song.get("crxModels");
+    std::vector<Value> out;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      Value n = nodes.at(i), inst = n.get("inst");
+      if (inst.isObj() && text(inst.get("preset")) == "cortex") {
+        for (const char* k : {"ma", "mb", "mc", "md"})
+          if (const std::string id = text(inst.get(k)); !id.empty())
+            if (const std::string f = gCortex(id, own.get(id)); !f.empty()) inst = fm::objWith(inst, fm::key(std::string(k) + "file"), Value::str(f));
+        n = fm::objWith(n, fm::key("inst"), inst);
       }
       out.push_back(n);
     }
@@ -1424,6 +1476,9 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             if (pa != playAs.end()) A.set(fm::key("file"), Value::str(pa->second));  // the clip devices' render (warp included)
             else if (ww != warpWav.end()) A.set(fm::key("file"), Value::str(ww->second));
             else A.set(fm::key("file"), Value::str(absPath(w->second) ? w->second : audioDir + "/" + w->second));
+            A.set(fm::key("id"), Value::str(c.id));  // task ARA: an ARA plug-in's selection and notes name the clip
+            // task ARA: what the sound is called in the song, whatever folder its file lies in this time: an ARA plug-in's saved edits are found by it
+            A.set(fm::key("src"), Value::str(pa != playAs.end() || ww != warpWav.end() ? c.buf + "~" + cid : c.buf));
             A.set(fm::key("at"), Value::num(c.start));
             A.set(fm::key("off"), Value::num(pa != playAs.end() ? c.cut * spb : ww != warpWav.end() ? tempo.span(c.start - c.off, c.start) : c.off * spb));
             A.set(fm::key("dur"), Value::num(c.len * spb));

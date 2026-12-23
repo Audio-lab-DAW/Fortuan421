@@ -12,12 +12,15 @@
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
+#include "arrange/settings_mark.h"
 #include "arrange/song_grid.h"
+#include "arrange/song_overview.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/sound_page.h"
 #include "core/ui/resources.h"
 #include "core/ui/anim.h"
+#include "frame/axolotl.h"
 #include "files/files.h"
 #include "json.h"
 #include "devices/mods.h"
@@ -114,12 +117,15 @@ void AppCore::applyRates() {
   ui::HistoryView::fps = back ? 8 : light ? 20 : 60;
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
-  ui::LightEngine::power = light ? 0.f : 0.8f;
+  ui::LightEngine::power = light ? 0.f : ui::LightEngine::kPower;
   ui::texturesOn = !light;
+  dev::EqGraph::lean = light;
   dev::Heard::motion = !light && !back;  // the instruments' pictures move while they play
   const bool follow = p.flag("look.systemMotion");  // the computer's own accessibility settings
   ui::Tween::instant = light || p.flag("look.reduceMotion") || (follow && fHost.reduceMotion() == 1);
   dev::Heard::calm = ui::calmFlash = follow && fHost.dimFlashing() == 1;
+  fArr->settingsMark()->turn();  // it stands or goes on
+  frame::axolotlTurn();
 }
 
 void AppCore::applyLayout() {
@@ -127,6 +133,7 @@ void AppCore::applyLayout() {
   if (!fArrBottom) return;
   fArr->setHeadersRight(p.flag("layout.headersRight"));
   fArr->showMap(p.flag("layout.map"));
+  fArr->mapPeeks = p.flag("layout.mapHover");
   fArr->mapPanel()->setPanelHeight((float)p.number("layout.mapHeight"));
   const std::vector<std::string> order = frame::layoutOrder(p.text("layout.order"));
   if (order == fLayout) return;
@@ -160,7 +167,11 @@ void AppCore::wireSettings() {
   fArr->onThrowOpts = [this] { fFrame->prefs.set("window.mixerThrow", frame::Json::object().set("level", fArr->throwLevel).set("write", fArr->throwWrite ? 1.0 : 0.0)); };
 
   // ---- Mixer: the rows and the Mixer's own ⚙ menu are two views of the same options
-  auto toMixer = [this, mx] {
+  auto levels = [](const ui::MixerOpts& o) {
+    ui::MeterView::fall = o.fall == 2 ? 0.7f : o.fall == 1 ? 2.f : 0.f;
+    ui::MeterView::holdPeaks = o.peakHold;
+  };
+  auto toMixer = [this, mx, levels] {
     auto& p = fFrame->prefs;
     ui::MixerOpts& o = mx->opts;
     o.fx = p.flag("mixer.showFx");
@@ -218,8 +229,10 @@ void AppCore::wireSettings() {
     o.fader = std::atoi(p.text("mixer.fader").c_str());
     o.sendPre = p.text("mixer.sendMode") == "pre";
     const std::string f = p.text("mixer.meterBallistics");
-    ui::MeterView::fall = f == "slow" ? 0.7f : f == "normal" ? 2.f : 0.f;
-    ui::MeterView::holdPeaks = p.flag("mixer.peakHold");
+    o.fall = f == "slow" ? 2 : f == "normal" ? 1 : 0;
+    o.peakHold = p.flag("mixer.peakHold");
+    o.rate = (int)std::lround(p.number("performance.meterRate"));
+    levels(o);
   };
   toMixer();
   // task MFL: the floating Mixer opens where it was left (outside "mixer." so the rows' observer ignores it)
@@ -228,6 +241,12 @@ void AppCore::wireSettings() {
     if (pl.type == frame::Json::Obj)
       mx->setPlace((float)pl.getNum("x", 10), (float)pl.getNum("y", 86), (float)pl.getNum("w", 0), (float)pl.getNum("h", 420));
   }
+  mx->browsePlugins = [this](int t) {
+    if (t < 0) fArr->selectMaster();
+    else fArr->selectTrack(t);
+    showDevices(true);
+    fDevices->openPluginBrowser(false);
+  };
   mx->onPlace = [this](float x, float y, float w, float h) {
     frame::Json o = frame::Json::object();
     o.set("x", frame::Json((double)std::round(x))).set("y", frame::Json((double)std::round(y)));
@@ -235,7 +254,7 @@ void AppCore::wireSettings() {
     fFrame->prefs.set("window.mixer", o);
   };
   auto busy = std::make_shared<bool>(false);
-  mx->onOpts = [this, busy](const ui::MixerOpts& o) {
+  mx->onOpts = [this, busy, levels](const ui::MixerOpts& o) {
     if (*busy) return;
     *busy = true;
     auto& p = fFrame->prefs;
@@ -245,6 +264,15 @@ void AppCore::wireSettings() {
     p.set("mixer.picture", frame::Json(std::to_string(o.picture ? o.pic + 1 : 0)));
     p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
     p.set("mixer.showPeak", frame::Json(o.peak));
+    p.set("mixer.showPan", frame::Json(o.pan));
+    p.set("mixer.showButtons", frame::Json(o.buttons));
+    p.set("mixer.showScale", frame::Json(o.scale));
+    p.set("mixer.channelNumber", frame::Json(o.number));
+    p.set("mixer.showReduction", frame::Json(o.reduction));
+    p.set("mixer.peakHold", frame::Json(o.peakHold));
+    p.set("mixer.meterBallistics", frame::Json(std::string(o.fall == 2 ? "slow" : o.fall == 1 ? "normal" : "fast")));
+    p.set("performance.meterRate", frame::Json((double)o.rate));
+    levels(o);
     p.set("mixer.showValue", frame::Json(o.value));
     if (p.get("loud.target").str() != o.loudTarget) p.set("loud.target", frame::Json(o.loudTarget));
     p.set("mixer.cables", frame::Json(o.cables));
@@ -267,7 +295,7 @@ void AppCore::wireSettings() {
   p.observe([this, &p, mx, toMixer, busy](const std::string& id) {
     if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fUi.theme().lk && fArr->song()) fFrame->cmds.run("track.lookColors");
     if (id == "loud.target") fArr->loud.setTarget(p.text("loud.target"));  // the loudness window and the Mixer share it
-    if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target")) return;
+    if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target" && id != "performance.meterRate")) return;
     toMixer();
     *busy = true;
     mx->optsChanged();
@@ -282,12 +310,15 @@ void AppCore::wireSettings() {
     w.zoom = modsOf(p.text("arrange.zoomKey"));
     w.height = modsOf(p.text("arrange.heightKey"));
     w.side = modsOf(p.text("arrange.sideKey"));
+    w.other = modsOf(p.text("arrange.zoomOtherKey"));
+    w.otherControl = p.text("arrange.zoomOtherKey") == "control";
     w.speed = p.number("arrange.zoomSpeed") / 100;
     w.invert = p.flag("arrange.zoomInvert");
     w.pinch = p.flag("arrange.pinch");
     w.atPlayhead = p.text("arrange.zoomAround") == "playhead";
     w.picture = p.text("arrange.zoomStyle") != "wide";
     fArr->wheel = w;
+    fArr->songOverview()->byZoom = p.flag("arrange.overview");
     fArr->setGridStyle(false, p.text("arrange.gridAfter"));
     fArr->setGridStyle(true, p.text("arrange.gridDock"));
   };
@@ -309,18 +340,25 @@ void AppCore::wireSettings() {
     dev::ModPicture::orbit = p.flag("look.lfoOrbit");
     ui::LoudModel::settle = p.flag("look.loudSettle");
     fArr->shrinkBar(p.flag("look.barShrink"));
-    fArr->showPlayheadTime(p.flag("arrange.phTime"));
+    fArr->mixerLook(p.text("look.mixerButton"));
     fArr->setDensity(p.text("look.density"));
   };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "arrange.phTime" && id.rfind("look.grid", 0) != 0) return;
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0) return;
     look();
     fUi.invalidateAll();
   });
 
   // ---- the outputs and inputs of this computer, as drop-downs
   fSound = std::make_unique<SoundPage>(*fArr, *fFrame, fUi, [this](bool say) { openAudioDevice(say); });
+  {  // the speaker button on the Mixer's tab
+    ui::MixerPanel* m = fArr->mixer();
+    m->output = [this] { const SoundPage::Volume v = fSound->volume(); return ui::MixerPanel::OutputInfo{v.name, (float)v.v, v.own}; };
+    m->setOutput = [this](float v) { fSound->setVolume(v); };
+    m->askOutput = [this] { fSound->findDevices(false); };
+    fSound->onVolume = [m] { m->outputChanged(); };
+  }
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
   fArr->onSettle = [this] { fFreeze->look(); };
   openAudioDevice(false);

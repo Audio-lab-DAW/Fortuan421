@@ -142,9 +142,14 @@ struct Chart {
   }
   SkPoint corner(int i) const { return {x0 + xw * (i & 1), y0 + yh * (i >> 1)}; }
 };
+std::function<std::string(const std::string&)> gModelName;
 const char* const kModel[4] = {"ma", "mb", "mc", "md"};
 std::string modelId(const V& v, int i) { const std::string m = v.text(kModel[i], "none"); return m == "none" ? "" : m; }
 std::string modelName(const V& v, int i) {
+  if (const std::string id = modelId(v, i); id.rfind("mine-", 0) == 0) {  // one made on the Train page
+    const std::string own = gModelName ? gModelName(id) : "";
+    return own.empty() ? "your own model" : own;
+  }
   const std::string m = modelId(v, i);
   if (const ChoiceDef* c = v.d.choice(kModel[i])) for (auto& [k, l] : c->opts) if (k == m) { const size_t p = l.find("\xC2\xB7 "); return p == std::string::npos ? l : l.substr(p + 3); }
   return m;
@@ -219,8 +224,7 @@ void cortexPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, "Noise", G.mx, yb + 11, kMut, 8);
     for (int i = 0; i < 16; ++i) c->drawRect(SkRect::MakeXYWH(G.mx + i * nb + 1, yb + 14 + nh * (1 - noise), nb - 2, std::max(1.f, nh * noise)), fill(withAlpha(kOr, .3f)));
   }
-  const std::string src = v.text("src", "MIDI");
-  text(c, a, src == "MIDI" ? "Input MIDI" : "Input " + src, G.mx, z.height() - 8, kMut, 8.5f);
+  text(c, a, a.voice && a.voice->on ? "Microphone and notes" : "Notes", G.mx, z.height() - 8, kMut, 8.5f);
 }
 void cortexMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // as loud as the voice is
   V v{a.d, a.s};
@@ -801,6 +805,7 @@ bool cockpitTwice(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::
 }
 }  // namespace
 
+void setPicModel(std::function<std::string(const std::string&)> name) { gModelName = std::move(name); }
 void setPicKey(int root, const std::string& scale) { gKeyRoot = root; gKeyScale = scale; }
 
 void addPics5(std::map<std::string, InstPic>& o) {

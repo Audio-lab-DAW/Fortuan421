@@ -86,8 +86,17 @@ SkRuntimeEffect* lightEffect() {
   return e.get();
 }
 
-// ---- the light of flat buttons (class Lit): lamps are rectangles, so the whole edge next to a lit button is lit. Same falloff
-// as above, with the web engine's spread (6 + .3 of the button's length, x1.3). mode 0 raised, 1 sunk-in, 2 the glow round a lamp
+// ---- the light of flat buttons (class Lit): lamps are rectangles, so the whole edge next to a lit button is lit.
+// The light model (redone 22 Dec 2026, Ilja: "more realistic", glow 80% weaker, cast light 20% weaker and without a glow
+// of its own). It follows how a small backlit cap lights a matte panel (docs/native-ui/materials.md, "Light model"):
+// - mode 2, the glow on the panel round a lamp: the cap shines from `hh` points above the panel, so the panel gets
+//   hh^3 / (d^2 + hh^2)^1.5 of it (inverse square times the cosine of the angle it arrives at): bright only right at
+//   the cap, then a long faint tail, and no edge where it stops (a smooth window to nothing at the halo's reach).
+// - mode 0 / 1, light caught by a raised edge / a sunk-in wall: inverse square with the lamp's size (1 / (1 + (d/s)^2)),
+//   Lambert's cosine for how far the edge faces the lamp, the same smooth window at the reach. It is a reflection, so it
+//   is one hairline that stays inside the shape it lands on (`px` = one device pixel, so nothing spills outside on a
+//   retina screen) and it is scaled by how much that surface reflects (`pw`): a black screen gives back less than a
+//   button, a button that is lit itself hardly shows it.
 const char* kLitSkSL = R"(
 uniform float4 rc;
 uniform float rad;
@@ -95,6 +104,7 @@ uniform float bw;
 uniform float mode;
 uniform float n;
 uniform float pw;
+uniform float px;
 uniform float4 lr[8];  // lamp l t r b
 uniform float4 lc[8];  // lamp colour, spread
 half4 main(float2 p) {
@@ -103,12 +113,16 @@ half4 main(float2 p) {
   float2 q = abs(p - c) - h + rad;
   float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
   if (mode > 1.5) {
-    float g = d < 0.0 ? 0.0 : pw * (0.62 * exp(-d / 2.4) + 0.26 * exp(-d / 8.0)) * (1.0 - smoothstep(10.0, 20.0, d));
-    float a = clamp(g, 0.0, 1.0);
+    if (d <= 0.0) return half4(0.0);
+    float hh = 3.5;
+    float e = hh * hh * hh / pow(d * d + hh * hh, 1.5);
+    float t = clamp(d / 20.0, 0.0, 1.0);
+    float win = (1.0 - t * t) * (1.0 - t * t);
+    float a = clamp(pw * e * win, 0.0, 1.0);
     return half4(half3(lc[0].rgb * a), half(a));
   }
   float ins = -d;
-  float m = clamp(ins + 0.5, 0.0, 1.0) * clamp(bw - ins + 0.5, 0.0, 1.0);
+  float m = clamp(ins / px + 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.4 * bw, bw, ins));
   if (m <= 0.0) return half4(0.0);
   float2 s = sign(p - c);
   float2 nrm = q.x > 0.0 && q.y > 0.0 ? normalize(q) * s : (q.x > q.y ? float2(s.x, 0.0) : float2(0.0, s.y));
@@ -120,10 +134,11 @@ half4 main(float2 p) {
       float dd = length(dl);
       float face = dot(nrm, dl / max(dd, 0.001));
       if (mode > 0.5) face = -face;
-      face = smoothstep(0.12, 0.5, face);
+      face = clamp(face, 0.0, 1.0);
       float x = dd / lc[i].w;
-      float I = 1.0 / (1.0 + x * x * x);
-      float a = pw * 1.15 * pow(I, 0.6) * (1.0 - 0.3 * I) * face * (1.0 - smoothstep(1.6, 2.6, x));
+      float t = clamp(x / 2.6, 0.0, 1.0);
+      float win = 1.0 - t * t * t * t;
+      float a = pw * face * win * win / (1.0 + x * x);
       acc += lc[i].rgb * a;
       al += a;
     }
@@ -337,7 +352,7 @@ void LightEngine::draw(SkCanvas* c, View* v, const SkRRect& rr, int mode, float 
 
 // ---- the lamps of flat buttons
 
-float LightEngine::power = 0.8f;  // about 20% dimmer than the web app's (Ilja 22 Dec)
+float LightEngine::power = LightEngine::kPower;
 
 void LightEngine::forget(View* v) {
   fRecv.erase(v);
@@ -434,7 +449,7 @@ std::unordered_map<std::string, LitTile>& litTiles() {
 
 // draws the light `u` (rc at 0,0) over `area` (local points, relative to rc's corner) with rc's corner at `at`
 struct LitUniforms {
-  float w = 0, h = 0, rad = 0, bw = 0, mode = 0, n = 0, pw = 0;
+  float w = 0, h = 0, rad = 0, bw = 0, mode = 0, n = 0, pw = 0, px = 1;
   SkV4 lr[8] = {}, lc[8] = {};
 };
 void drawLight(SkCanvas* c, SkPoint at, const SkRect& area, LitUniforms& u) {
@@ -442,6 +457,7 @@ void drawLight(SkCanvas* c, SkPoint at, const SkRect& area, LitUniforms& u) {
   const float k = m.getScaleX();
   // corner on a quarter of a device pixel, so the pictures can be reused while rows move
   SkPoint d = m.mapPoint(at);
+  u.px = k > 0 ? 1 / k : 1;
   const float qx = std::round(d.x() * 4) / 4, qy = std::round(d.y() * 4) / 4;
   const float ox = std::floor(qx), oy = std::floor(qy);
   for (auto& v : u.lr) { v.x = std::round(v.x * 16) / 16; v.y = std::round(v.y * 16) / 16; v.z = std::round(v.z * 16) / 16; v.w = std::round(v.w * 16) / 16; }
@@ -453,6 +469,7 @@ void drawLight(SkCanvas* c, SkPoint at, const SkRect& area, LitUniforms& u) {
     sb.uniform("mode") = u.mode;
     sb.uniform("n") = u.n;
     sb.uniform("pw") = u.pw;
+    sb.uniform("px") = u.px;
     sb.uniform("lr").set(u.lr, 8);
     sb.uniform("lc").set(u.lc, 8);
     SkPaint p;
@@ -510,7 +527,7 @@ void Lit::halo(const SkRect& area) {
     u.rad = 3;
     u.mode = 2;
     u.n = 1;
-    u.pw = LightEngine::power;
+    u.pw = LightEngine::power * kGlow;
     u.lc[0] = {k.fR, k.fG, k.fB, 1};
     fC->save();
     fC->clipRect(in);
@@ -519,7 +536,7 @@ void Lit::halo(const SkRect& area) {
   }
 }
 
-void Lit::draw(const SkRect& r, float radius, int mode) {
+void Lit::draw(const SkRect& r, float radius, int mode, float reflects) {
   Window* w = fV->window();
   if (!w || LightEngine::power <= 0) return;
   LightEngine& L = w->materials().light;
@@ -548,7 +565,7 @@ void Lit::draw(const SkRect& r, float radius, int mode) {
   u.bw = mode ? 1.3f : std::clamp(std::min(r.width(), r.height()) * 0.085f, 1.2f, 1.8f);
   u.mode = (float)mode;
   u.n = (float)n;
-  u.pw = LightEngine::power;
+  u.pw = LightEngine::power * kCast * reflects;
   for (int i = 0; i < n; ++i) {
     const auto& s = *near[i].s;
     u.lr[i] = {s.r.left() - r.left(), s.r.top() - r.top(), s.r.right() - r.left(), s.r.bottom() - r.top()};
@@ -559,13 +576,19 @@ void Lit::draw(const SkRect& r, float radius, int mode) {
   ++L.bandsDrawn;
 }
 
-void Lit::edge(const SkRect& r, float radius) { draw(r, radius, 0); }
-void Lit::screen(const SkRect& r, float radius) { draw(r, radius, 1); }
+void Lit::edge(const SkRect& r, float radius) { draw(r, radius, 0, 1); }
+void Lit::screen(const SkRect& r, float radius) { draw(r, radius, 1, kScreen); }
+
+int Lit::stale = 0;
 
 void Lit::button(const SkRect& r, Face f) {
+  // a button drawn off must not have been named a lamp: its glow would stay on the panel after it is switched off
+  if (!f.on)
+    for (const auto& s : fOwn)
+      if (s.r.contains(r.centerX(), r.centerY()) && r.contains(s.r.centerX(), s.r.centerY())) ++stale;
   f.lamp = f.on && LightEngine::power > 0;
   flatFace(fC, fX.th, r, f);
-  edge(r, f.radius < 0 ? fX.th.radius + 1 : f.radius);
+  draw(r, f.radius < 0 ? fX.th.radius + 1 : f.radius, 0, f.on ? kOnFace : 1);
 }
 
 // ================================================================================================== textures, wells
@@ -646,6 +669,10 @@ void MeterView::setScope(const std::vector<SkPoint>& lr) {
 // the 30/s gate: slots on one grid of the frame clock, so every meter of the window changes in the same frames
 void MeterView::take(double t) {
   if (!fHasPend) return;
+  if (Window* w = window(); w && !w->beat(t)) {  // between two beats: at the next one, with everything else that moves
+    if (!fWaking) { fWaking = true; wakeAt(w->nextBeat()); }
+    return;
+  }
   double slot = std::floor(t * rate);
   if (slot == fLast) {
     if (!fWaking) { fWaking = true; wakeAt((slot + 1) / rate + 1e-6); }
@@ -717,7 +744,7 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
                       std::vector<SkColor>& bot) const {
   const SkRect b = bounds();
   if (fKind == Scope) {
-    const float s = std::min(b.width(), b.height()) / 2 - 2, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
+    const float s = std::min(b.width(), b.height()) / 2 - 2, sx = fillBox ? b.width() / 2 - 2 : s, sy = fillBox ? b.height() / 2 - 2 : s, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
     const SkColor one = dots == Dots::Accent ? withAlpha(th.accent, 0.6f) : 0xffe8ecf4;
     // older pictures are fainter and thinner: the whole trail costs about three pictures
     for (size_t age = fClouds.size(); age-- > 0;) {
@@ -735,7 +762,7 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
       }
       const float a = std::max(std::fabs(p.x()), std::fabs(p.y())) / 1.25f;
       const SkColor col = dots == Dots::Heat ? HistoryView::heatColor(std::pow(std::min(1.f, a), 0.7f)) : one;
-      float px = cx + std::clamp(p.x(), -1.f, 1.f) * s, py = cy - std::clamp(p.y(), -1.f, 1.f) * s;
+      float px = cx + std::clamp(p.x(), -1.f, 1.f) * sx, py = cy - std::clamp(p.y(), -1.f, 1.f) * sy;
       rs.push_back(SkRect::MakeLTRB(px - d / 2, py - d / 2, px + d / 2, py + d / 2));
       top.push_back(faded(col));
       bot.push_back(top.back());
@@ -953,7 +980,7 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t 
 
 bool HistoryView::tick(double t) {
   // the scroll moves only on the frames that redraw it (at most `fps` a second), so a partial frame equals a full one
-  if (t - fLastPush <= 0.6 && t - fLastInval < 1.0 / fps - 0.002) return true;
+  if (t - fLastPush <= 0.6 && (t - fLastInval < 1.0 / fps - 0.002 || !window()->beat(t))) return true;
   const double dt = fLastTick < 0 ? 0 : std::clamp(t - fLastTick, 0.0, 0.1);
   fLastTick = t;
   const double newest = (double)fCount, target = newest - 1.5;  // 1.5 columns behind: jitter never shows a hole
@@ -1251,10 +1278,14 @@ DialRow::DialRow() {
   outset = 2;
 }
 
-Dial* DialRow::addDial(const std::string& name, SkColor color, float size) {
-  Dial* d = add<Dial>(name, size);
+Dial* DialRow::addDial(const std::string& name, SkColor color, float size) { return addDialIn(this, name, color, size); }
+
+Dial* DialRow::addDialIn(View* into, const std::string& name, SkColor color, float size) {
+  // the dials of a screen are bar dials (Ilja's pick, 22 Dec 2026); the small ones stay the old simple dial. A bar
+  // dial has its number inside, so it is 8 larger in the same room: nothing around it moves.
+  Dial* d = into->add<Dial>(name, size >= 28 ? size + 8 : size);
   d->color = color;
-  d->onLook = [this] { invalidate(); };
+  d->onLook = [this, d] { if (!d->bar()) invalidate(); };  // a bar dial is a lamp of the light engine: it relights the walls itself
   fDials.push_back({d, color});
   return d;
 }
@@ -1274,10 +1305,11 @@ void DialRow::paint(SkCanvas* c, const Ctx& x) {
   drawTexture(c, rr, Texture::Grain, 0.3f);  // the picture under the glass
   // each dial lights the walls around it by its value, in its own colour (soft pools that reach the walls)
   for (auto& [d, col] : fDials) {
-    if (d->hidden()) continue;
+    if (d->hidden() || d->bar()) continue;
     SkRect f = d->frame();
+    for (const View* v = d->parent(); v && v != this; v = v->parent()) f.offset(v->frame().left(), v->frame().top());  // a dial in a column of the screen
     float cx = f.centerX(), cy = f.top() + 2 + d->size() / 2, R = d->size() * 1.05f + 6;
-    float a = 0.03f + 0.17f * d->value();
+    float a = 0.04f + 0.23f * d->value();  // 35% more, like the buttons' light (Ilja, 23 Dec 2026)
     SkColor cc = col ? col : x.th.accent;
     SkColor cs[3] = {withAlpha(cc, a * 0.35f), withAlpha(cc, a), withAlpha(cc, 0)};
     float pos[3] = {0, 0.55f, 1};
@@ -1311,6 +1343,10 @@ void DialRow::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(inset(rr, 1.5f), e);
   }
   c->restore();
+  // the walls catch the light of the bar dials in the row, from the side each one shines to
+  Lit lit(this, c, x);
+  lit.ready();
+  lit.screen(b, 6);
   if (window()) window()->materials().light.band(c, this, rr, false, 1.2f);
 }
 

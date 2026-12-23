@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "edits.h"
+#include "song/arrange_range.h"
 #include "song/song.h"
 
 namespace fn::song {
@@ -128,6 +129,44 @@ void Song::restate(const Value& root) {
   const bool saved = !dirty();
   fStore.restate(root);
   if (saved) fSavedSeq = fStore.seq();
+}
+
+Song::LivePads Song::livePads() const {
+  const int n = livePages[liveCur].bars;
+  double bars = n / 8.0;
+  if (n & (n - 1)) { bars = 0.5; while (n / bars > 8) bars *= 2; }
+  return {bars * barBeats(), std::min(8, (int)std::ceil(n / bars - 1e-9))};
+}
+
+bool Song::tapLivePad(int track, int pad, const Value& clip) {
+  const LivePads P = livePads();
+  if (!liveOn || track < 0 || track >= (int)tracks.size() || tracks[track].bus || pad < 0 || pad >= P.count) return false;
+  const double a = pad * P.beats, end = liveBeats(), b = std::min(a + P.beats, end);
+  double next = end;  // where the next clip starts
+  for (const Clip& c : tracks[track].clips) {
+    if (c.start < b - 1e-6 && c.start + c.len > a + 1e-6) {
+      RangeSel r;
+      r.a = a;
+      r.b = b;
+      r.tracks = {track};
+      return clearRange(r, "Empty a Live pad");
+    }
+    if (c.start >= b - 1e-6) next = std::min(next, c.start);
+  }
+  if (!clip.isObj()) return false;
+  Value c = clip;
+  for (const char* key : {"link", "rg", "rgL", "rgO"}) c = without(c, key);
+  const double len = num(c.get("len"), 0) > 0 ? num(c.get("len"), 0) : b - a;
+  const Value T = value().get("tracks"), C = T.at((size_t)track).get("clips");
+  std::vector<Value> all;
+  for (size_t i = 0; i < C.size(); ++i) all.push_back(C.at(i));
+  auto add = [&](double at, double l) {
+    all.push_back(with(with(with(c, "id", Value::str("c" + fm::edits::newId())), "start", Value::num(at)), "len", Value::num(l)));
+  };
+  if (len <= b - a + 1e-6) for (double at = a; at < b - 1e-6; at += len) add(at, std::min(len, b - at));
+  else add(a, std::min(len, next - a));
+  commitRoot(with(value(), "tracks", put(T, (size_t)track, with(T.at((size_t)track), "clips", fm::makeArr(std::move(all))))), "Fill a Live pad");
+  return true;
 }
 
 void Song::showLive(bool on) { restate(swapped(value(), on)); }

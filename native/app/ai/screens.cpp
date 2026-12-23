@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <thread>
 
 #include "ai/ai.h"
 #include "core/safe_text.h"
@@ -20,6 +21,7 @@
 #include "include/core/SkData.h"
 #include "include/core/SkImage.h"
 #include "core/ui/resources.h"
+#include "core/ui/win_tab.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -46,13 +48,12 @@ class Panel : public Box {
     outset = 14;
     View* head = add<View>();
     head->row().alignItems(1).gap(8);
-    fTitle = head->add<Label>(title, 3, bg ? Label::Custom : Label::Ink, 600);
-    if (bg) fTitle->setColor(0xffe8eaf0);
-    fTitle->grow().shrink(0).minWidth(9.f * float(title.size()));
-    fHead = head;
-    head->add<Button>("✕", [this] { if (window()) window()->closeLayer(this); })->tip = "Close";
+    fHead = head->add<View>();
+    fHead->row().alignItems(1).gap(8).grow().shrink(1);
+    ui::addWinTab(this, head, title, {}, [this] { return own ? own() : std::vector<ui::MenuItem>{}; });
   }
-  View* head() const { return fHead; }
+  View* head() const { return fHead; }  // what a window adds to its first row
+  std::function<std::vector<ui::MenuItem>()> own;  // its own entries of the gear's menu
   // for work that reports back later: expired once this panel is gone. The address alone is not enough, a panel opened
   // afterwards can get the same one
   std::weak_ptr<int> life() const { return fLife; }
@@ -70,7 +71,6 @@ class Panel : public Box {
 
  private:
   SkColor fBg;
-  Label* fTitle;
   View* fHead;
   std::shared_ptr<int> fLife = std::make_shared<int>(0);
 };
@@ -114,37 +114,6 @@ class Bar : public View {
 
  private:
   double fF = 0;
-};
-
-// a mini piano roll of generated notes
-class NotesView : public View {
- public:
-  NotesView() { height(140); }
-  void set(const std::vector<GNote>& n) { fN = n; invalidate(); }
-  void paint(SkCanvas* c, const ui::Ctx& x) override {
-    SkPaint p;
-    p.setAntiAlias(true);
-    p.setColor(x.th.display);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), p);
-    if (fN.empty()) return;
-    double end = 4;
-    int lo = 127, hi = 0;
-    for (auto& n : fN) { end = std::max(end, n.s + n.l); lo = std::min(lo, n.p); hi = std::max(hi, n.p); }
-    end = std::ceil(end / 4) * 4;
-    lo -= 1; hi += 1;
-    const float W = bounds().width(), H = bounds().height(), rh = H / std::max(1, hi - lo + 1);
-    p.setColor(x.th.line);
-    for (int b = 0; b <= (int)end; b += 4) c->drawRect(SkRect::MakeXYWH((float)(b / end * W), 0, 1, H), p);
-    for (auto& n : fN) {
-      p.setColor(withAlphaC(x.th.accent, (float)(.45 + .55 * n.v)));
-      const float x0 = (float)(n.s / end * W), w = std::max(2.f, (float)(n.l / end * W) - 1), y = H - (n.p - lo + 1) * rh;
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x0, y, w, std::max(2.f, rh - 1)), 2, 2), p);
-    }
-  }
-  static SkColor withAlphaC(SkColor c, float a) { return SkColorSetA(c, (U8CPU)std::lround(255 * a)); }
-
- private:
-  std::vector<GNote> fN;
 };
 
 }  // namespace
@@ -191,6 +160,12 @@ class AssistantView : public Panel {
     fUndo = head()->add<Button>("↶", [this] { fAi.assistant.undoLast(); });
     fUndo->tip = "Undo the last answer's changes";
     head()->add<Button>("Clear", [this] { fAi.assistant.clear(); });
+    own = [this] {
+      ui::MenuItem set{"Assistant settings", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); }};
+      set.check = true;
+      set.checked = !fSettings->hidden();
+      return std::vector<ui::MenuItem>{set, {"Undo the last answer's changes", [this] { fAi.assistant.undoLast(); }}, {"Clear the conversation", [this] { fAi.assistant.clear(); }}};
+    };
     // settings (hidden until ⚙)
     fSettings = add<View>();
     fSettings->gap(6);
@@ -396,121 +371,94 @@ View* AiServices::openAssistant(const std::string& text) {
   return assistantView;
 }
 
-// ======================================================================= Generate
-
-namespace {
-class GenerateView : public Panel {
- public:
-  explicit GenerateView(AiServices& ai) : Panel(620, "Generate"), fAi(ai) {
-    View* modes = add<View>();
-    modes->row().gap(4);
-    for (const char* m : {"Kit", "Bass", "Chords", "Melody"}) fModes.push_back(modes->add<Button>(m, [this, m] { fMode = m; regen(); }));
-    View* r = add<View>();
-    r->row().gap(6).alignItems(1).wrap();
-    fGenre = r->add<Button>("", [this] {
-      std::vector<ui::MenuItem> items;
-      for (auto& g : genres()) items.push_back({g.name, [this, n = g.name] { fG = n; regen(); }});
-      ui::openMenu(*window(), items, {fGenre->winRect().left(), fGenre->winRect().bottom()});
-    });
-    fKeyBtn = r->add<Button>("", [this] {
-      std::vector<ui::MenuItem> items;
-      static const char* N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-      for (int m = 1; m >= 0; --m)
-        for (int i = 0; i < 12; ++i) items.push_back({std::string(N[i]) + (m ? " minor" : " major"), [this, i, m] { fKey.root = i; fKey.minor = m; regen(); }});
-      ui::openMenu(*window(), items, {fKeyBtn->winRect().left(), fKeyBtn->winRect().bottom()});
-    });
-    r->add<Label>("Bars", 2, Label::Lab);
-    fBars = r->add<ui::NumberField>(4, 1, 32, "", 0);
-    fBars->onChange = [this](double) { regen(); };
-    r->add<Button>("Variation", [this] { ++fSeed; regen(); })->tip = "A new take with the same settings";
-    fNotes = add<NotesView>();
-    View* tr = add<View>();
-    tr->row().gap(4).wrap();
-    for (int i = 0; kTransforms[i]; ++i) {
-      std::string t = kTransforms[i];
-      tr->add<Button>(t, [this, t] {
-        fAi.generated = transform(fAi.generated, t, t == "transpose" ? 2 : t == "swing" ? 60 : 1, fKey, ++fSeed);
-        fNotes->set(fAi.generated);
-        fInfo->setText(std::to_string(fAi.generated.size()) + " notes (" + t + ")");
-      });
-    }
-    View* bot = add<View>();
-    bot->row().gap(6).alignItems(1);
-    fInfo = bot->add<Label>("", 1, Label::Mut);
-    fInfo->grow();
-    bot->add<Button>("Save MIDI file", [this] {
-      std::error_code ec;
-      fs::create_directories(fs::u8path(fAi.dir + "/generated"), ec);
-      const std::string p = fAi.dir + "/generated/" + fMode + "-" + std::to_string(fSeed) + ".mid";
-      std::string err;
-      const double bpm = fAi.bridge.song && fAi.bridge.song() ? fAi.bridge.song()->bpm : 120;
-      window()->notify(writeMidiFile(p, fAi.generated, bpm, err) ? "Saved " + p : err, err.empty() ? 1 : 3);
-    });
-    if (fAi.bridge.startLoop)
-      bot->add<Button>("Start me a loop", [this] { window()->notify(fAi.bridge.startLoop(fG, fKey, (int)fBars->value(), fSeed), 1); })->tip =
-          "Drums, bass and chords in this genre and key as new tracks, looped at the playhead. One undo";
-    bot->add<Button>("Generate", [this] {
-      const std::string w = fAi.bridge.writeNotes ? fAi.bridge.writeNotes(fAi.generated, fG + " " + fMode) : "";
-      window()->notify(std::to_string(fAi.generated.size()) + " notes. " + (w.empty() ? "Writing into clips comes with the piano roll (stage 10); use Save MIDI file." : w), 1);
-    });
-    // the song's key when its notes tell one
-    if (fAi.bridge.song && fAi.bridge.song()) {
-      std::vector<GNote> all;
-      for (auto& t : fAi.bridge.song()->tracks) for (auto& c : t.clips) for (auto& n : c.notes) all.push_back({n.s, n.l, n.p, n.v});
-      if (all.size() >= 8) fKey = matchKey(all);
-    }
-    regen();
-  }
-  void regen() {
-    const Genre* g = genre(fG);
-    if (!g) g = &genres()[0];
-    const int bars = (int)fBars->value();
-    auto prog = progression(*g, fKey, bars);
-    if (fMode == "Kit") fAi.generated = genKit(*g, bars, fSeed);
-    else if (fMode == "Bass") fAi.generated = genBass(prog, g->bass, bars, fSeed);
-    else if (fMode == "Chords") fAi.generated = genChords(prog);
-    else {
-      MelOpts o;
-      o.key = fKey; o.bars = bars; o.chords = prog; o.seed = fSeed;
-      fAi.generated = genMelody(o);
-    }
-    for (auto* b : fModes) b->setOn(b->label()->text() == fMode);
-    fGenre->setText("Genre: " + fG);
-    fKeyBtn->setText(fKey.name());
-    std::string names;
-    if (fMode != "Kit") for (auto& c : prog) names += chordName(c) + " ";
-    fInfo->setText(std::to_string(fAi.generated.size()) + " notes " + names);
-    fNotes->set(fAi.generated);
-  }
-  std::string describe() const override { return "generate"; }
-
- private:
-  AiServices& fAi;
-  std::vector<Button*> fModes;
-  Button *fGenre, *fKeyBtn;
-  ui::NumberField* fBars;
-  NotesView* fNotes;
-  Label* fInfo;
-  std::string fMode = "Kit", fG = "House";
-  MusicKey fKey;
-  uint32_t fSeed = 1;
-};
-}  // namespace
-
-View* AiServices::openGenerate() { return win.openLayer(std::make_unique<GenerateView>(*this), {80, 60}, false, true); }
-
 // ======================================================================= Split into stems
 
 namespace {
+// what the split gave: the audio, its picture and its level
+struct Heard {
+  StemPart part;
+  std::vector<std::pair<float, float>> pic;  // lowest and highest sample of each column
+  double db = -120;                          // average level
+  bool on = true;                            // becomes a track
+  double seconds() const { return part.L && part.rate > 0 ? part.L->size() / part.rate : 0; }
+  bool silent() const { return db < -60; }
+};
+
+// job thread: the stem back at the song audio's own rate and length, so it lies exactly where the mix lay
+Heard heardOf(Audio a, const Audio& in, const std::string& name, uint32_t color) {
+  if (std::fabs(a.sr - in.sr) > 1e-9) a = resample(a, in.sr);
+  a = stereo(a);
+  Heard h;
+  double e = 0;
+  const size_t n = in.frames(), cols = 480;
+  for (auto& c : a.ch) c.resize(n, 0.f);
+  for (size_t i = 0; i < cols && n; ++i) {
+    const size_t s0 = n * i / cols, s1 = std::min(n, std::max(s0 + 1, n * (i + 1) / cols));
+    float lo = 0, hi = 0;
+    for (size_t k = s0; k < s1; ++k) {
+      for (auto& c : a.ch) { lo = std::min(lo, c[k]); hi = std::max(hi, c[k]); }
+      e += (double)a.ch[0][k] * a.ch[0][k] + (double)a.ch[1][k] * a.ch[1][k];
+    }
+    h.pic.push_back({lo, hi});
+  }
+  if (n) h.db = 10 * std::log10(std::max(1e-12, e / (2.0 * n)));
+  h.part = {name, color, std::make_shared<const std::vector<float>>(std::move(a.ch[0])), std::make_shared<const std::vector<float>>(std::move(a.ch[1])), in.sr};
+  return h;
+}
+
+// one stem's waveform; a click plays it from there. Only the thin strip around the line is drawn again while it plays
+class StemLane : public View {
+ public:
+  StemLane(const Heard& h, float peak) : fH(h), fPeak(std::max(1e-4f, peak)) { height(28).grow().shrink(1); cursor = fn::Cursor::Point; }
+  std::function<void(double part)> onPick;
+  void line(double part) {  // 0..1, < 0 = none
+    const float x = part < 0 ? -1 : (float)(part * bounds().width());
+    if (std::fabs(x - fX) < 0.5f && (x < 0) == (fX < 0)) return;
+    for (float q : {fX, x}) if (q >= 0) invalidate(SkRect::MakeXYWH(q - 2, 0, 4, bounds().height()));
+    fX = x;
+  }
+  void dim(bool d) { if (d != fDim) { fDim = d; invalidate(); } }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    const float w = bounds().width(), h = bounds().height();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(x.th.display);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 4, 4), p);
+    p.setAntiAlias(false);
+    p.setColor(SkColorSetA(fH.part.color, fDim ? 0x55 : 0xe6));
+    const SkRect clip = c->getLocalClipBounds();
+    const size_t n = fH.pic.size();
+    for (int i = std::max(0, (int)clip.left() - 1); i < std::min((int)w, (int)clip.right() + 2) && n; ++i) {
+      auto [lo, hi] = fH.pic[std::min(n - 1, (size_t)(i / w * n))];
+      const float m = h / 2, k = (h / 2 - 2) / fPeak;
+      c->drawRect(SkRect::MakeLTRB((float)i, m - std::max(.5f, std::min(m, hi * k)), i + 1.f, m + std::max(.5f, std::min(m, -lo * k))), p);
+    }
+    if (fX < 0) return;
+    p.setColor(x.th.ink);
+    c->drawRect(SkRect::MakeXYWH(fX - .75f, 0, 1.5f, h), p);
+  }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind != PointerEvent::Down || e.button != 0) return e.kind == PointerEvent::Up;
+    if (onPick) onPick(std::clamp(p.x() / std::max(1.f, bounds().width()), 0.f, 0.999f));
+    return true;
+  }
+  std::string describe() const override { return "lane " + fH.part.name; }
+
+ private:
+  const Heard& fH;
+  float fPeak, fX = -1;
+  bool fDim = false;
+};
+
 class SplitView : public Panel {
  public:
-  SplitView(AiServices& ai, const std::string& path) : Panel(560, "Split into stems"), fAi(ai), fPath(path) {
+  SplitView(AiServices& ai, const std::string& path, const std::string& clip) : Panel(560, "Split into stems"), fAi(ai), fPath(path), fClip(clip) {
     View* f = add<View>();
     f->row().gap(6).alignItems(1);
     fFile = f->add<Label>("", 2, Label::Lab);
     fFile->grow();
     f->add<Button>("Choose audio…", [this] {
-      window()->host().openFileDialog([this](std::vector<std::string> p) { if (!p.empty()) { fPath = p[0]; refresh(); } });
+      window()->host().openFileDialog([this](std::vector<std::string> p) { if (!p.empty()) { fPath = p[0]; fClip.clear(); if (!fBusy) showParts({}); refresh(); } });
     });
     for (auto& m : stemModels()) {
       View* row = add<View>();
@@ -527,8 +475,12 @@ class SplitView : public Panel {
     View* bot = add<View>();
     bot->row().gap(6).justify(2);
     fGo = bot->add<Button>("Split", [this] { go(); });
+    fListen = add<View>();
+    fListen->gap(4);
+    fListen->setHidden(true);
     refresh();
   }
+  ~SplitView() override { drop(); }
   void refresh() {
     fFile->setText(fPath.empty() ? "No audio chosen" : U8(fs::u8path(fPath).filename()));
     const StemModel* m = stemModel(fKey);
@@ -551,16 +503,18 @@ class SplitView : public Panel {
   void go() {
     if (fBusy) { fCancel = true; fGo->setText("Stopping…"); return; }
     if (fPath.empty()) { window()->notify("Choose an audio file (WAV) first.", 2); return; }
+    showParts({});
+    fBar->set(0);
     fBusy = true;
     fCancel = false;
     fGo->setText("Stop");
-    const std::string key = fKey, path = fPath;
+    const std::string key = fKey, path = fPath, clip = fClip;
     std::vector<bool> keep = fKeep;
     AiServices* A = &fAi;
     SplitView* self = this;
     Window* w = &fAi.win;  // not window(): a panel can start a job before it is attached (the constructor)
     auto alive = [w, self, l = life()] { return !l.expired() && w->hasLayer(self); };
-    fAi.work([A, key, path, keep, self, w, alive, this](Jobs::Cancel) -> std::function<void()> {
+    fAi.work([A, key, path, clip, keep, self, w, alive, this](Jobs::Cancel) -> std::function<void()> {
       Audio in;
       std::string err;
       SplitResult res;
@@ -578,6 +532,7 @@ class SplitView : public Panel {
         }, fCancel, err);
       if (std::getenv("FN_VERBOSE")) std::printf("split job: split %d %s\n", (int)ok, err.c_str());
       std::vector<std::string> files;
+      auto parts = std::make_shared<std::vector<Heard>>();
       if (ok) {
         const std::string out = A->dir + "/stems/" + U8(fs::u8path(path).stem()) + "-" + key;
         std::error_code ec;
@@ -586,21 +541,141 @@ class SplitView : public Panel {
           if (res.stems[i].ch.empty()) continue;
           const std::string f = out + "/" + (i < res.names.size() ? res.names[i] : "stem" + std::to_string(i)) + ".wav";
           if (writeWav(f, res.stems[i], err)) files.push_back(f);
+          const StemModel* m = stemModel(key);
+          parts->push_back(heardOf(std::move(res.stems[i]), in, i < res.names.size() ? res.names[i] : "Stem " + std::to_string(i + 1),
+                                   i < m->colors.size() ? m->colors[i] : 0xff4cc9f0));
+          parts->back().on = !parts->back().silent();
         }
+        parts->insert(parts->begin(), heardOf(in, in, "Original", 0xffc9ccd6));
       }
       const double secs = res.seconds;
       if (std::getenv("FN_VERBOSE")) std::printf("split job: wrote %d\n", (int)files.size());
-      return [A, self, alive, ok, err, files, secs, path] {
+      return [A, self, alive, ok, err, files, secs, path, clip, parts] {
         A->lastSplitInfo = ok ? std::to_string(files.size()) + " stems in " + f1(secs) + " s" : err;
         if (!alive()) return;
         self->fBusy = false;
         self->fGo->setText("Split");
         if (!ok) { self->fPhase->setText(err == "stopped" ? "Stopped." : "Could not split: " + err); return; }
-        const std::string added = A->bridge.addAudio ? A->bridge.addAudio(files, U8(fs::u8path(path).stem())) : "";
-        self->fPhase->setText(A->lastSplitInfo + ". " + (added.empty() ? "Saved in " + U8(fs::u8path(files.empty() ? A->dir : files[0]).parent_path()) : added));
+        self->fFolder = files.empty() ? A->dir : U8(fs::u8path(files[0]).parent_path());
+        self->fPhase->setText(A->lastSplitInfo + ". Also saved in " + self->fFolder);
         self->fBar->set(1);
+        self->fDoneClip = clip;
+        self->fDoneName = U8(fs::u8path(path).stem());
+        self->showParts(std::move(*parts));
       };
     });
+  }
+
+  // ---- listen, compare, choose: a row for the original and one for each stem
+  void showParts(std::vector<Heard> v) {
+    drop();
+    fListen->clearChildren();
+    fRows.clear();
+    fParts = std::move(v);
+    fAt = fFrom = 0;
+    fAdd = nullptr;
+    fListen->setHidden(fParts.empty());
+    if (fParts.empty()) { relayout(); return; }
+    fListen->add<Label>("Listen, then choose which ones become tracks", 2, Label::Ink, 600);
+    float peak = 0;
+    for (auto& q : fParts[0].pic) peak = std::max({peak, -q.first, q.second});
+    for (size_t i = 0; i < fParts.size(); ++i) {
+      Heard& h = fParts[i];
+      View* r = fListen->add<View>();
+      r->row().gap(8).alignItems(1);
+      if (i) {
+        auto* t = r->add<ui::Toggle>(h.on, [this, i](bool on) { fParts[i].on = on; fRows[i].lane->dim(!on); choose(); });
+        t->tip = "On: " + h.part.name + " becomes a track";
+      } else r->add<View>()->width(30);
+      Row w;
+      w.play = r->add<Button>("▶", [this, i] { if (fPlaying == (int)i) hush(); else play((int)i, place()); });
+      w.play->width(34);
+      w.play->tip = i ? "Listen to " + h.part.name + ". While another one plays, it goes on from the same place" : std::string("Listen to the audio before the split");
+      Label* n = r->add<Label>(h.part.name, 2, Label::Ink);
+      n->oneLine().width(104);
+      w.lane = r->add<StemLane>(h, peak);
+      w.lane->tip = "Click to listen from here";
+      w.lane->onPick = [this, i](double p) { fFrom = p * fParts[i].seconds(); play((int)i, fFrom); };
+      w.lane->dim(i && !h.on);
+      Label* l = r->add<Label>(h.silent() ? "silent" : f1(h.db) + " dB", 1, Label::Mut);
+      l->oneLine().width(56);
+      fRows.push_back(w);
+    }
+    View* b = fListen->add<View>();
+    b->row().gap(6).alignItems(1);
+    b->add<Label>(fDoneClip.empty() ? "" : "They take the place of the clip.", 1, Label::Mut)->grow().shrink(1);
+    fAdd = b->add<Button>("", [this] { addTracks(); });
+    fAdd->setOn(true);
+    choose();
+    relayout();
+  }
+  void choose() {
+    size_t n = 0;
+    for (size_t i = 1; i < fParts.size(); ++i) n += fParts[i].on;
+    fAdd->setText(n == 0 ? "Choose a stem" : n == 1 ? "Add 1 track" : "Add " + std::to_string(n) + " tracks");
+    fAdd->setEnabled(n > 0);
+  }
+  double place() const { return fPlaying >= 0 ? fAt + (now() - fT0) : fFrom; }  // where the next one starts: the same place
+  void play(int i, double at) {
+    if (!fAi.bridge.hear || i >= (int)fParts.size()) return;
+    const double len = fParts[(size_t)i].seconds();
+    if (at >= len) at = 0;
+    if (fPlaying >= 0) quiet();
+    fTicket = fAi.bridge.hear(fParts[(size_t)i].part, at);
+    fPlaying = i;
+    fAt = at;
+    fT0 = now();
+    fRows[(size_t)i].play->setText("■");
+    fRows[(size_t)i].play->setOn(true);
+    animate();
+  }
+  void quiet() {  // the row only
+    Row& r = fRows[(size_t)fPlaying];
+    r.play->setText("▶");
+    r.play->setOn(false);
+    r.lane->line(-1);
+    fPlaying = -1;
+  }
+  void hush() {
+    if (fPlaying < 0) return;
+    quiet();
+    if (fAi.bridge.hush) fAi.bridge.hush();
+  }
+  bool tick(double t) override {
+    if (fPlaying < 0) return false;
+    const double len = fParts[(size_t)fPlaying].seconds(), at = fAt + (t - fT0);
+    if (at >= len || !fAi.bridge.hearing(fTicket)) { quiet(); return false; }  // its end, or another sound took over
+    fRows[(size_t)fPlaying].lane->line(at / len);
+    return true;
+  }
+  void stilled() override { hush(); }
+  // the audio is let go: stopped, and once the sound engine has faded it out it gives its hold on the samples back
+  void drop() {
+    if (fParts.empty()) return;
+    const bool mine = fPlaying >= 0;
+    fPlaying = -1;
+    if (mine && fAi.bridge.hush) fAi.bridge.hush();
+    if (!fTicket) return;
+    fTicket = 0;
+    AiServices* A = &fAi;
+    A->work([A](Jobs::Cancel) -> std::function<void()> {
+      std::this_thread::sleep_for(std::chrono::milliseconds(80));
+      return [A] { if (A->bridge.hearing) A->bridge.hearing(0); };
+    });
+  }
+  void addTracks() {
+    std::vector<StemPart> v;
+    for (size_t i = 1; i < fParts.size(); ++i) if (fParts[i].on) v.push_back(fParts[i].part);
+    if (v.empty()) return;
+    hush();
+    std::string said;
+    Window* w = window();
+    if (fAi.bridge.addStems && fAi.bridge.addStems(fDoneClip, v, fDoneClip.empty() ? fDoneName : "the clip", said)) {
+      w->notify(said, 1);
+      w->closeLayer(this);
+      return;
+    }
+    fPhase->setText(said.empty() ? "No song is open. The stems are saved in " + fFolder : said);
   }
   std::string describe() const override { return "split"; }
   Label* fPhase;
@@ -611,15 +686,24 @@ class SplitView : public Panel {
 
  private:
   AiServices& fAi;
-  std::string fPath, fKey = "n4";
+  std::string fPath, fClip, fKey = "n4";  // fClip: the song's clip that plays fPath, "" = a file
   Label* fFile;
   View* fStems;
+  // after the split
+  struct Row { Button* play = nullptr; StemLane* lane = nullptr; };
+  std::vector<Heard> fParts;  // [0] = the original
+  std::vector<Row> fRows;
+  View* fListen = nullptr;
+  Button* fAdd = nullptr;
+  std::string fDoneClip, fDoneName, fFolder;
+  int fPlaying = -1, fTicket = 0;
+  double fAt = 0, fT0 = 0, fFrom = 0;  // it plays from fAt since fT0; fFrom: where a click last put the start
   std::vector<bool> fKeep;
   std::vector<std::pair<std::string, Button*>> fModelBtns;
 };
 }  // namespace
 
-View* AiServices::openSplit(const std::string& wav) { return win.openLayer(std::make_unique<SplitView>(*this, wav), {70, 60}, false, false); }
+View* AiServices::openSplit(const std::string& wav, const std::string& clip) { return win.openLayer(std::make_unique<SplitView>(*this, wav, clip), {70, 60}, false, false); }
 
 // ======================================================================= AI voices (stage 15b)
 
@@ -916,7 +1000,8 @@ class CortexView : public Panel {
       const bool ok = A->cortex.download(id, [A, w, self, l, b](double f, double) {
         A->jobs.post([w, self, l, b, f] { if (!l.expired() && w->hasLayer(self)) b->setText(std::to_string((int)(f * 100)) + " %"); });
       }, c, err);
-      return [w, self, l, ok, err] {
+      return [A, w, self, l, ok, err] {
+        if (ok && A->modelsChanged) A->modelsChanged();  // a Cortex of the song may be waiting for it
         if (l.expired() || !w->hasLayer(self)) return;
         if (!ok) self->fInfo->setText("Download failed: " + err);
         self->fill();

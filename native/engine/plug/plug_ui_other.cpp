@@ -1,11 +1,25 @@
 // The plug-ins' windows where alengine has none (the Linux build of the core): see plug_ui.h.
 #include "plug_ui.h"
 
+#include <chrono>
+#include <mutex>
+#include <thread>
+
 namespace al {
 int plugUiMain(const std::function<int()>& body) { return body(); }
-void plugUiSync(const std::function<void()>& f) { f(); }
+// no window loop: what was posted waits for the next call that would be on the main thread
+static std::mutex gLaterM;
+static std::vector<std::function<void()>> gLater;
+static void runLater() {
+    std::vector<std::function<void()>> l;
+    { std::lock_guard<std::mutex> g(gLaterM); l.swap(gLater); }
+    for (auto& f : l) f();
+}
+void plugUiPost(std::function<void()> f) { std::lock_guard<std::mutex> g(gLaterM); gLater.push_back(std::move(f)); }
+void plugUiSync(const std::function<void()>& f) { runLater(); f(); }
 bool plugUiWindows() { return false; }
 void plugUiAttach() {}
+void plugUiPump(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 bool plugUiOpen(const std::string&, const std::string&, std::shared_ptr<PluginInstance>, std::function<void()>, int&, int&, std::string& err, bool) {
     err = "plug-in windows open in the Mac app only";
     return false;

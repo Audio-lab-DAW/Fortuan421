@@ -4,8 +4,10 @@
 #include <map>
 #include <set>
 
+#include "devices/plug_face.h"
 #include "edits.h"
 #include "song/knobs.h"
+#include "song/auto_colours.h"
 #include "song/song.h"
 
 namespace fn::song {
@@ -40,6 +42,7 @@ bool Song::setKnob(const std::string& pid, double v, bool live) {
   const Value T = knobTracks(value(), pid);
   const Knob k = findKnob(T, pid);
   if (!k || !std::isfinite(v)) return false;
+  if (!k.plug.empty()) { dev::turnPlug(k.plug, k.key, std::clamp(v, 0.0, 1.0)); return true; }  // the plug-in keeps it, not the song
   const bool master = k.ti >= (int)tracks.size();
   if (master && k.kind != Knob::Fx) return false;
   if (k.kind == Knob::Vol || k.kind == Knob::Pan) return setTrackValue(k.ti, k.key.c_str(), v, live);
@@ -219,6 +222,14 @@ bool Song::swapDevice(int track, const std::string& id, fm::Value v, const std::
     });
     if (O.isObj() && !n.sameNode(R.get(key))) t.set({Seg::key(fm::key(key))}, n);
   }
+  Value AC = R.get("acol");
+  for (const auto& [id, c] : autoColours(R))  // a lane that goes to the new knob keeps its colour
+    if (auto it = name.find(id); it != name.end()) {
+      char h[8];
+      std::snprintf(h, sizeof h, "#%06x", c & 0xffffffu);
+      AC = fm::objWith(AC.isObj() ? AC : fm::emptyObj(), fm::key("p:" + it->second), Value::str(h));
+    }
+  if (AC.isObj() && !AC.sameNode(R.get("acol"))) t.set({Seg::key(fm::key("acol"))}, AC);
   return done(t, false);
 }
 

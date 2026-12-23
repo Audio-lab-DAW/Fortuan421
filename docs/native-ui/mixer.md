@@ -106,6 +106,18 @@ Other windows get their own shared move helper (thread "Make windows movable aga
   (`Engine::watchReductions` / `reductions`) and it joins the window's one meter pass. Setting: Mixer, `mixer.showReduction`, on.
 - Tests: `tests/mixer_test.cpp`, `tests/devices_test.cpp`, and `fortuan_native_play_test --reductions` for the nine effects in the real engine.
 
+## The ⚙ menu and Settings > Mixer (22 Dec 2026)
+
+Both are made of the same drawn controls, `mixer/mixer_look.*`: `ChannelMap` (a channel or the Master as a picture, a click on
+a part shows or hides it), `LookTile` (a picture with its name: a choice, a switch with a lamp, or a tool) and the shared rows of
+tiles for the level speed, the pictures and the fader designs. They read and write options by their Settings id through a
+`MixBind`; the menu binds it to `MixerOpts` (`mixer/mixer_menu.cpp`), the page to the stored settings (`frame/settings_mixer.cpp`).
+- The menu stays open while things are switched; the tools (VCA, Snapshots, Routing, Fit, Mono loss) close it and open.
+- The level speed (`mixer.meterBallistics`) and how often levels move (`performance.meterRate`) are the first thing in both. A speed
+  tile lets a level fall once at its own speed while the mouse is over it; nothing else here moves.
+- A new Mixer setting needs a row in the schema (search and "Reset this page" use it) and a place on the page: settings_test
+  checks that every row of the "mixer" tab is on it.
+
 ## As wide as its channels (22 Dec 2026)
 
 - The window is never wider than its channels and the Master (`MixerPanel::fullWidth`), so there is no empty space between
@@ -114,3 +126,53 @@ Other windows get their own shared move helper (thread "Make windows movable aga
   follow the channels. One or two channels are narrower than the tab: the Master fills the rest (`masterWidth`).
 - `View::stilled()` runs when a view is hidden, because hiding drops its ticks and wakes. A view that remembers that it
   is ticking must forget it there, or it stands still after it is shown again (the scrolling waves after Level meters).
+
+## Groups: box, bridge and folder tab; output volume (22 Dec 2026)
+
+- **Look** (Ilja's picks of 16 Dec 2026, the old PRs 926 to 930): one box behind a group and its channels, a bridge over them with the
+  folder and the group's name in its line, a folder tab that grows out of the group's own strip. Nothing is tinted inside the
+  channels. All of it is drawn by `StripsArea::paint`, behind the strips; it costs nothing while playing. A group inside a group has its
+  own tab and a thinner line. The name stays in view while a long group scrolls by.
+- `MixerPanel::groupRuns()` is made with the strips: one entry per stretch of channels of a top-level group (a loose channel in between
+  splits it). `groupBox(i)` is its rectangle in the strips area.
+- **Width**: a channel in a group has no edge of its own (`gripRect()` is empty). The box's right edge resizes all its channels by the
+  same share, folded ones too, in one undo step; a double-click brings back the normal widths. The group's own channel is thinner (84 %)
+  unless it has a width of its own.
+- **Speaker button** on the tab: a small panel above the Mixer with the output's name, a slider and the percent. It moves the
+  device's own volume (`SoundPage::setVolume`, the same as Settings > Audio). A device with a fixed level gets Fortuan's own level instead
+  (the engine's `outlevel`), and the panel says so. The song and exports never change. Fortuan's level goes back to normal with "Normal
+  level" in Settings, when another device is chosen, and at the next start.
+- **Track pictures:** every channel's head has its track's picture before the number, the same one as in the track list
+  (`drawTrackIcon`, arrange/arrange_edit.cpp). A group has its folder on the tab and the bridge instead. A channel whose name
+  has less than 56 points (`kIconMinName`) leaves the picture out.
+
+
+## The Level meters view (22 Dec 2026)
+
+Ilja: the button becomes a small drawn icon, and the view fills the window, with each channel's name and the numbers one needs.
+Code: `mixer/levels.cpp` (layout, numbers, drawing) and the widths in `mixer.cpp`; the helpers shared with it are in `mixer/strip_draw.h`.
+- The window keeps its size and the channels share it (`MixerPanel::levelWidth`), so all of them are in view down to 36 points each;
+  more than that scroll. Widths set by hand and Compact count in the normal view only. Here the window may be made wider than its
+  channels: they grow with it, so no space stays empty.
+- A channel: number and name (thin channels get two rows of name under the number), the highest peak (amber near 0 dB, red over it;
+  click = again, Shift = all), the bars with a dB scale, gain reduction, the average level, the volume (drag it), M, S and record.
+  Channels that are not heard (muted, or another one is soloed) are dimmed. All bars have the same top and bottom, the Master's too.
+- The Master: LUFS now, of the whole song, range, true peak, distance to the loudness target (click = another target), left/right match.
+- Average = the RMS 421Thalamus measures (`Meter::rms`), smoothed over 0.8 s; it stays after a stop, as the peaks and the song's LUFS do.
+- Cost: bars go through the one meter pass; the numbers change at most four times a second and redraw their own boxes only.
+- Sends, effects, faders, pan and a return's Throw button are in the normal view.
+
+## Where the ⚙ menu stands (23 Dec 2026)
+
+Ilja: the settings stand next to the Mixer when there is room, so everything one changes is seen on it.
+- `MixerMenu::settle` tries three shapes of the same sections on each side of the Mixer and takes the first that covers none of it:
+  `Wide` (776 x 527) and `Tall` (524 x 756) right or left, then `Wide` and `Low` (1292 x 357) under or over it. It may cover the
+  devices and the transport bar. With no room anywhere it stands where it covers the least of the Mixer.
+- A choice that makes the Mixer bigger moves the menu out of its way (`stepAside`): to another side, or in another shape on the next
+  frame. Otherwise it stays where it is, under the pointer.
+- Beside the Mixer it stays open while one works on the Mixer: the first press moves a fader. Its X, Escape, the gear and closing the
+  Mixer close it. Where it covers some of the Mixer, a press outside closes it (`Window::standLayer`).
+- `MixerPanel::settingsFollow()` runs after a change of an option, place or size; the menu follows on the next frame, once nothing is
+  being dragged. Dragged by hand it stays where it was put.
+- `MixerPanel::floatRect()` is the Mixer's place right after a change, before the next layout.
+- A new section goes into `build()` for all three shapes.

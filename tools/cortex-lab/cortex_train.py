@@ -9,7 +9,7 @@
 # Talks JSON lines on stdout: {"t":"start"|"label"|"progress"|"snapshot"|"paused"|"resumed"|"done"|"error", ...}
 # Reads commands on stdin, one per line: pause | resume | stop. The shell sends pause when the song plays (Ilja's rule: sound
 # never stutters), so nothing trains while playing; the process also runs at low priority with half the cores.
-import argparse, datetime, json, os, sys, threading, time
+import argparse, copy, datetime, json, os, sys, threading, time
 import numpy as np
 
 
@@ -22,6 +22,7 @@ class Control:
 
     def __init__(self, listen=True):
         self.paused = False; self.stopped = False; self.cv = threading.Condition()
+        self.waited = 0.0   # seconds spent paused: they do not count as training time
         if listen:
             threading.Thread(target=self._read, daemon=True).start()
 
@@ -42,8 +43,10 @@ class Control:
     def wait(self):
         """blocks while paused; True when the job must stop"""
         with self.cv:
+            t = time.time()
             while self.paused and not self.stopped:
                 self.cv.wait(0.5)
+            self.waited += time.time() - t
             return self.stopped
 
 
@@ -51,7 +54,7 @@ def low_priority():
     try:
         if os.name == 'nt':
             import ctypes
-            ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x00004000)  # BELOW_NORMAL
+            ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x00000040)  # IDLE: only what the song leaves over
         else:
             os.nice(10)
     except Exception:
@@ -158,7 +161,7 @@ def run(a, ctl):
     idx = train2.chunks(D, T, P)
     rng = np.random.default_rng(1)
     opt = torch.optim.Adam(model.parameters(), lr=3e-4)
-    t0 = time.time(); last_snap = t0; step = 0; budget = a.minutes * 60.0; losses = []
+    t0 = time.time() - ctl.waited; last_snap = time.time(); step = 0; budget = a.minutes * 60.0; losses = []
     out_dir = a.out; os.makedirs(out_dir, exist_ok=True)
     while True:
         if ctl.wait():
@@ -173,7 +176,7 @@ def run(a, ctl):
         loss = train2.train_loss(yh[:, P * V2_HOP:], y.to(dev)[:, P * V2_HOP:])   # CX-L2b loss (low band + level)
         opt.zero_grad(); loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0); opt.step()
         step += 1; losses.append(loss.item())
-        el = time.time() - t0
+        el = time.time() - t0 - ctl.waited
         if step % 10 == 0 or step == 1:
             sps = el / step
             say(t='progress', step=step, loss=round(float(np.mean(losses[-10:])), 3), sec_per_step=round(sps, 3),
@@ -184,18 +187,18 @@ def run(a, ctl):
             say(t='snapshot', path=p, step=step)
         if el > budget or (a.max_steps and step >= a.max_steps):
             break
-    path = save(model, h0, iid, a, out_dir, 'model', band, step, time.time() - t0, losses, secs, torch)
+    path = save(model, h0, iid, a, out_dir, 'model', band, step, time.time() - t0 - ctl.waited, losses, secs, torch)
     # 3. performer (seconds, not minutes): notes found in the recordings, fine-tuned from the base performer
     perf_path = ''
     if a.perf and os.path.exists(a.perf):
         perf_path = train_performer(a, perf_data, iid, out_dir, torch, ctl)
-    say(t='done', path=path, performer=perf_path, steps=step, seconds=round(time.time() - t0), stopped=ctl.stopped)
+    say(t='done', path=path, performer=perf_path, steps=step, seconds=round(time.time() - t0 - ctl.waited), stopped=ctl.stopped)
 
 
 def save(model, h0, iid, a, out_dir, kind, band, step, el, losses, secs, torch):
     import cortexfile
     import export2
-    m = model.to('cpu')
+    m = copy.deepcopy(model).to('cpu')   # a copy: .to() moves the model itself, and the next step on the Mac's GPU then failed
     T = export2.weights2(m, iid)
     if T['room'].ndim == 2:
         T['room'] = T['room'][0]
@@ -204,7 +207,7 @@ def save(model, h0, iid, a, out_dir, kind, band, step, el, losses, secs, torch):
         h.pop(k, None)
     h['inputs'] = h['inputs'][:5]
     h.update(name=a.name, author='Trained on this computer (Train page)', version='1.0', created=datetime.date.today().isoformat(),
-             licence='Your own recordings: yours to keep and share.', source='%d recordings, %.1f s' % (len(a.input), secs),
+             licence='Your own recordings: yours to keep and share.', source='%.1f s of recordings' % secs,
              band_hz=band, report_units=[])
     h['training'] = dict(steps=step, seconds=round(el), final_loss=round(float(np.mean(losses[-10:])), 4),
                          fine_tuned_from=os.path.basename(a.base), helper='cortex-train 1')

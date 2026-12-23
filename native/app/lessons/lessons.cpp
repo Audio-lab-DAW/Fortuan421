@@ -15,6 +15,7 @@
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
+#include "core/ui/win_tab.h"
 #include "song/song.h"
 
 namespace fn::lessons {
@@ -38,7 +39,7 @@ const std::vector<LessonDef>& all() {
     {"lm.filterBuild", "A build with a filter sweep", 3, "Arrangement", {
       {"loopBuild", "Loop the Build", "Click the Build section above the tracks (or right-click it and loop it). The loop plays it again and again while you work."},
       {"dark", "Start dark", "Turn the Bass Cutoff all the way down, under 200 Hz. The sweep starts from here."},
-      {"writeOn", "Turn on automation write", "Click Auto: Read in the arrangement's top bar until it says Touch or Latch. While it is on, every knob you move during play is written as a line."},
+      {"writeOn", "Turn on automation write", "Click Read on the transport bar until it says Touch or Latch. While it is on, every knob you move during play is written as a line."},
       {"playing", "Press Play", "Recording starts when you move the knob, not when you press Play."},
       {"sweep", "Sweep Cutoff up across the Build", "Turn Cutoff slowly from low to high while the Build plays. Fortuan writes the movement as a line on the Bass track.", false},
       {"writeOff", "Turn write off and listen", "Set the automation button back to Read. Now the line plays the knob for you: watch Cutoff move on its own."}}},
@@ -584,7 +585,7 @@ class ListBox : public ui::Box {
   ListBox() : ui::Box(ui::Box::Panel2, 10, true) {
     width(420).padding(14).gap(8);
     outset = 14;
-    add<ui::Label>("Lessons", 3, ui::Label::Ink, 600);
+    ui::addFloatPill(this, "Lessons");
     add<ui::Label>("Short lessons on the open song. Each step checks what you do while it plays.", 2, ui::Label::Mut);
     for (auto& l : all()) {
       auto* r = add<ui::View>();

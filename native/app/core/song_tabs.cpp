@@ -28,6 +28,7 @@ std::string str(const fs::path& p) { auto s = p.u8string(); return std::string(s
 
 // the shown song's name, place and zoom into its tab
 void AppCore::noteTab() {
+  if (fNoSong) return;
   if (fTabs.empty()) { fTabs.emplace_back(); fTab = 0; }
   SongTab& t = fTabs[fTab];
   song::Song* s = fArr->song();
@@ -70,12 +71,13 @@ void AppCore::lookBack(const SongTab& t) {
 // `open` puts another song into the arrangement: in a tab of its own, or in place of a new song nobody touched
 bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
+  settlePlugs();
   song::Song* cur = fArr->song();
   if (fTabs.empty()) { fTabs.emplace_back(); fTab = 0; }
   if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
-  const bool reuse = !cur || (fTabs[fTab].blank && !cur->dirty() && cur->path.empty());
+  const bool reuse = !cur || fNoSong || (fTabs[fTab].blank && !cur->dirty() && cur->path.empty());
   if (!reuse && fTabs.size() >= kMaxTabs) {
-    ui::openDialog(fUi, "Seven songs are open", "That is the most at once. Close a song tab first, then try again.", {"OK"}, [](int) {});
+    fUi.notify("Seven songs are open, the most at once. Close a song tab first", 2);
     return false;
   }
   if (!reuse) { versionLeave(); keepSong(*cur); noteTab(); }
@@ -85,7 +87,11 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   const bool ok = open();
   fTabBusy = false;
   fArr->onPark = nullptr;
-  if (!ok) return false;
+  if (!ok) {
+    if (fNoSong) fTabs.clear();
+    return false;
+  }
+  leaveNoSong();
   if (!reuse) {
     fTabs[fTab].song = std::move(old);
     fTabs.emplace_back();
@@ -108,19 +114,27 @@ bool AppCore::openInNewTab(std::unique_ptr<song::Song> s) {
 }
 
 // a tab that waits in its file: the kept copy when it has unsaved work, else the song's own file
-bool AppCore::loadTab(const SongTab& t, std::string& err) {
+std::string AppCore::tabFile(const SongTab& t, bool& kept) const {
   std::error_code ec;
-  const fs::path kept = u8(fHost.settingsDir()) / "autosave" / u8(t.kept + ".421");
-  const bool k = !t.kept.empty() && fs::exists(kept, ec);
-  if (!k && t.path.empty()) { err = "is not there any more"; return false; }
-  return fArr->open(k ? str(kept) : t.path, err, [&](song::Song& s) {
-    if (!t.name.empty()) s.name = t.name;
-    s.path = t.path;
-    if (!k) return;
-    s.keepId = t.kept;
-    s.keepSeq = s.store().seq();
-    s.setUnsaved();
-  });
+  const fs::path k = u8(fHost.settingsDir()) / "autosave" / u8(t.kept + ".421");
+  kept = !t.kept.empty() && fs::exists(k, ec);
+  return kept ? str(k) : t.path;
+}
+
+void AppCore::tabRead(const SongTab& t, bool kept, song::Song& s) const {
+  if (!t.name.empty()) s.name = t.name;
+  s.path = t.path;
+  if (!kept) return;
+  s.keepId = t.kept;
+  s.keepSeq = s.keepMark();
+  s.setUnsaved();
+}
+
+bool AppCore::loadTab(const SongTab& t, std::string& err) {
+  bool k = false;
+  const std::string file = tabFile(t, k);
+  if (file.empty()) { err = "is not there any more"; return false; }
+  return fArr->open(file, err, [&](song::Song& s) { tabRead(t, k, s); });
 }
 
 bool AppCore::switchTab(int i) {
@@ -128,6 +142,7 @@ bool AppCore::switchTab(int i) {
   if (i < 0 || i >= (int)fTabs.size()) return false;
   if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
+  settlePlugs();
   if (fArr->playing()) fArr->stop();
   versionLeave();
   if (fArr->song()) keepSong(*fArr->song());
@@ -155,6 +170,7 @@ bool AppCore::switchTab(int i) {
 bool AppCore::closeTab(int i) {
   if (i < 0 || i >= (int)fTabs.size()) return false;
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
+  settlePlugs();
   song::Song* s = i == fTab ? fArr->song() : fTabs[i].song.get();
   const std::string name = s ? s->name : fTabs[i].name;
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;
@@ -162,22 +178,8 @@ bool AppCore::closeTab(int i) {
   if (i == fTab && fArr->playing()) fArr->stop();
   if (i == fTab) versionLeave();
   if (s && dirty && !keepSong(*s)) return false;
-  if (fTabs.size() == 1) {  // the last one: a new song behind the start screen
-    if (dirty || !fTabs[0].blank) {
-      fTabs[0].blank = true;
-      auto fresh = std::make_unique<song::Song>();
-      if (!fresh->openValue(tpl::builtin("", 120), "Untitled")) return false;
-      fTabBusy = true;
-      fArr->openSong(std::move(fresh));
-      fTabBusy = false;
-      fTabs[0] = SongTab();
-      fTabs[0].blank = true;
-      if (fCtl) fCtl->hub().appChanged();
-      songOpened(true);
-    }
-    noteTab();
-    showTabs();
-    noteSession();
+  if (fTabs.size() == 1) {  // the last one: nothing is open, so nothing is shown but the start screen
+    if (!showNoSong()) return false;
     fFrame->cmds.run("file.start");
   } else {
     if (i == fTab && !switchTab(i + 1 < (int)fTabs.size() ? i + 1 : i - 1)) return false;
@@ -186,7 +188,7 @@ bool AppCore::closeTab(int i) {
     showTabs();
     noteSession();
   }
-  if (dirty) fUi.notify("“" + name + "” is kept with its unsaved changes: ＋ > Bring back an unsaved song", 1);
+  if (dirty) fUi.notify("“" + name + "” is kept with its unsaved changes: " + (fNoSong ? "File" : "＋") + " > Bring back an unsaved song", 1);
   return true;
 }
 
@@ -266,7 +268,7 @@ void AppCore::openBackupMenu() {
       if (str(e.path().filename()).rfind(stem, 0) == 0) all.push_back({e.path(), e.last_write_time(ec)});
   }
   if (all.empty()) {
-    ui::openDialog(fUi, "No backups yet", "A backup of “" + s->name + "” is kept each time you save over it. There is none yet.", {"OK"}, [](int) {});
+    fUi.notify("No backups yet: one is kept each time you save over “" + s->name + "”", 0);
     return;
   }
   std::sort(all.begin(), all.end(), [](const B& a, const B& b) { return a.f.filename() > b.f.filename(); });  // the name holds the time
@@ -301,7 +303,7 @@ void AppCore::checkFile() {
   if (bad.empty()) {
     char mb[32];
     std::snprintf(mb, sizeof mb, "%.1f MB", (double)total / 1e6);
-    ui::openDialog(fUi, "The file is fine", "All " + std::to_string(parts) + " parts of “" + s->name + "” were read and their checksums match (" + mb + ").", {"OK"}, [](int) {});
+    fUi.notify("The file is fine: all " + std::to_string(parts) + " parts were read and match (" + mb + ")", 1);
     return;
   }
   std::string t;

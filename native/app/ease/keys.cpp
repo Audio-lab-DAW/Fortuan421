@@ -80,6 +80,7 @@ const KeyLine kKeys[] = {
     {"wz.tool", Key::W, 0, "arrange"},
     {"view.noteEditor", Key::P, 0, "arrange"},
     {"view.clips", Key::Tab, 0, "arrange"},
+    {"view.live", Key::Tab, kShift, "arrange"},
     // the note editor
     {"note.quantize", Key::Q, 0, "notes"},
     {"note.quantizeWindow", Key::Q, kShift, "notes"},
@@ -274,6 +275,10 @@ void installKeys(AppCore& app) {
       ap->showArrangement(true);
       A->setMode(A->mode() == M::Clips ? M::Arrangement : M::Clips);
     }, [A] { return A->mode() == M::Clips; });
+  C("view.live", "Live view on / off", "View", "page pads loop", [ap, A] {
+      ap->showArrangement(true);
+      A->setMode(A->mode() == M::Live ? M::Arrangement : M::Live);
+    }, [A] { return A->mode() == M::Live; });
   C("view.map", "Map on / off", "View", "bottom panel stereo spectrum wave levels overview", [A] { A->toggleMap(); },
     [A] { return A->mapPanel() && !A->mapPanel()->hidden(); });
   C("view.nextArea", "Next area: tracks, note editor, Mixer, devices, transport", "View", "jump focus keyboard", [ap] { ap->ui().nextArea(false); });
@@ -282,8 +287,14 @@ void installKeys(AppCore& app) {
   C("auto.back", "Back to automation (every lane that is off plays again)", "Edit", "override knob lanes on resume", [A] { A->backToAutomation(); });
   C("view.focus", "Focus on / off", "View", "distraction calm only arrangement transport map hide", flip("comfort.focus"), [ap] { return ap->frame().prefs.flag("comfort.focus"); });
   C("view.night", "Night on / off", "View", "dark warm brightness blue light eyes", flip("comfort.night"), [ap] { return ap->frame().prefs.flag("comfort.night"); });
-  C("view.samples", "Samples on / off", "View", "sample browser drawer loops", [A] { if (A->onSamples) A->onSamples(); },
-    [ap] { return !ap->devicesDock()->hidden() && ap->devicesDock()->drawerOpen() == "Samples"; });
+  auto browsing = [ap] { return !ap->devicesDock()->hidden() && ap->devicesDock()->browserOpen(); };
+  C("view.browser", "Browser on / off", "View", "instruments effects presets samples favourites tags drawer", [A] { if (A->onSamples) A->onSamples(); }, browsing);
+  C("view.samples", "Samples on / off", "View", "sample browser drawer loops", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Samples); },
+    [ap, browsing] { return browsing() && ap->devicesDock()->browser()->samplesMode(); });
+  C("view.presets", "All presets on / off", "View", "preset browser search sounds", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Presets); },
+    [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Presets; });
+  C("view.favourites", "Favourites on / off", "View", "starred star browser tags", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Favourites); },
+    [ap, browsing] { return browsing() && ap->devicesDock()->browser()->tab() == dev::BrowserDrawer::Favourites; });
   C("view.noteEditor", "Note editor on / off (selected clip)", "View", "piano roll notes midi", [A] {
       ui::PianoRoll* p = A->pianoRoll();
       if (p->isOpen() && (A->sel.empty() || A->sel.count(p->clipId))) { p->close(); return; }
@@ -300,6 +311,7 @@ void installKeys(AppCore& app) {
   C("note.quantizeWindow", "Quantize window…", "Notes", "grid timing swing feel", N([](ui::PianoRoll* p) { p->openQuantize(); }));
   C("note.duplicate", "Duplicate the notes", "Notes", "copy repeat", N([](ui::PianoRoll* p) { p->duplicateSel(); }));
   C("note.mute", "Mute the selected notes", "Notes", "silence", N([](ui::PianoRoll* p) { p->muteSel(); }));
+  C("note.fold", "Fold: only the rows that hold notes", "Notes", "fold rows pitches ableton", N([](ui::PianoRoll* p) { p->setFold(!p->fold); }), [A] { return A->pianoRoll()->isOpen() && A->pianoRoll()->fold; });
   for (int i = 0; i < ui::PianoRoll::kTools; ++i) {
     const std::string name = ui::PianoRoll::toolName((ui::PianoRoll::Tool)i);
     C(("note.tool" + std::to_string(i + 1)).c_str(), (name + " tool").c_str(), "Notes", "tool", N([i](ui::PianoRoll* p) { p->setTool((ui::PianoRoll::Tool)i); }));

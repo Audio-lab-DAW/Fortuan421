@@ -29,6 +29,7 @@
 
 namespace {
 const UINT kSyncMsg = WM_APP + 0x421;
+const UINT kPostMsg = WM_APP + 0x422;
 const wchar_t* kFloatClass = L"FortuanPlugWindow";
 const wchar_t* kPanelClass = L"FortuanPlugPanel";
 const wchar_t* kSyncClass = L"FortuanPlugSync";
@@ -72,7 +73,7 @@ UINT dpiOf(HWND h) {
     UINT d = fn && h ? fn(h) : 96;
     return d ? d : 96;
 }
-int toDip(int px, HWND h) { return (int)((long long)px * 96 / dpiOf(h)); }
+int toDip(int px, HWND h) { const int d = (int)dpiOf(h); return (int)(((long long)px * 96 + d / 2) / d); }
 
 OpenWin* findWin(HWND h) {
     for (auto& kv : gOpen) if (kv.second.win == h) return &kv.second;
@@ -162,6 +163,11 @@ LRESULT CALLBACK syncProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     if (m == kSyncMsg) {
         auto* f = (const std::function<void()>*)lp;
         if (f) (*f)();
+        return 0;
+    }
+    if (m == kPostMsg) {
+        std::unique_ptr<std::function<void()>> f((std::function<void()>*)lp);
+        if (f && *f) (*f)();
         return 0;
     }
     return DefWindowProcW(h, m, wp, lp);
@@ -275,7 +281,20 @@ void plugUiSync(const std::function<void()>& f) {
     SendMessageW(gSync, kSyncMsg, 0, (LPARAM)&f);   // waits until the main thread has run it
 }
 
+void plugUiPost(std::function<void()> f) {
+    if (!gLoop.load()) return;
+    auto* p = new std::function<void()>(std::move(f));
+    if (!PostMessageW(gSync, kPostMsg, 0, (LPARAM)p)) delete p;
+}
+
 bool plugUiWindows() { return gLoop.load(); }
+
+void plugUiPump(int ms) {
+    MSG m;
+    PeekMessageW(&m, gSync, kSyncMsg, kSyncMsg, PM_NOREMOVE);   // runs what other threads sent to this thread's windows, takes nothing out
+    MsgWaitForMultipleObjects(0, nullptr, FALSE, (DWORD)ms, QS_SENDMESSAGE);
+    PeekMessageW(&m, gSync, kSyncMsg, kSyncMsg, PM_NOREMOVE);
+}
 
 // task NUI13: Fortuan Native's main thread runs its own message loop; plug-in windows open on it and plugUiSync sends
 // to a message-only window made on it (handled whenever that loop pumps). Call on the app's main thread.

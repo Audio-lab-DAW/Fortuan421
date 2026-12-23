@@ -6,7 +6,7 @@ static const FxCat kFxCats[] = {
   {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat"}},
   {"Modulation", {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf"}},
   {"Pitch & voice", {"pshift", "pcorr", "tuner", "vocoder"}},
-  {"MIDI", {"chord", "arp", "mutil", "bnotes"}},
+  {"MIDI", {"chord", "arp", "mutil", "bnotes", "nrep", "nstrum", "nlatch", "nlen", "nquant", "nvel", "nfilt", "nmono", "nrand", "nacc", "ndelay"}},
   {"Utility", {"util", "imager", "spec"}},
   {"Delay & space", {"hall", "clouds", "vdelay", "bdelay", "etape", "bhole"}},
   {"Stereo & utility", {"ftrot", "sdly"}},
@@ -48,6 +48,17 @@ static const FxDef kFxDefs[] = {
   {"loud", "Loudness", "Loudns", {}},
   {"mband", "Multiband Dynamics", "MBDyn", {}},
   {"mutil", "MIDI Toolkit", "MIDITlk", {}},
+  {"nacc", "Accent", "Accent", {}},
+  {"ndelay", "Note Delay", "NoteDly", {}},
+  {"nfilt", "Note Filter", "NoteFlt", {}},
+  {"nlatch", "Latch", "Latch", {}},
+  {"nlen", "Note Length", "NoteLen", {}},
+  {"nmono", "Mono", "Mono", {}},
+  {"nquant", "Quantize", "Quantiz", {}},
+  {"nrand", "Randomize", "Random", {}},
+  {"nrep", "Note Repeats", "Repeats", {}},
+  {"nstrum", "Strum", "Strum", {}},
+  {"nvel", "Velocity", "Velocty", {}},
   {"ott", "OTT", "OTT", {{"depth", 100.0}, {"time", 120.0}, {"up", 70.0}, {"down", 75.0}, {"lo", 0.0}, {"mid", 0.0}, {"hi", 0.0}, {"out", 0.0}}},
   {"pcorr", "Pitch Correction", "PtchCor", {}},
   {"phaser", "Phaser", "Phaser", {{"rate", 0.35}, {"depth", 70.0}, {"fb", 45.0}, {"mix", 50.0}}},
@@ -69,5 +80,5 @@ static const FxDef kFxDefs[] = {
   {"vocoder", "Vocoder", "Vocoder", {}},
 };
 static const std::pair<const char*, const char*> kInstShort[] = {
-  {"saw", "SawLead"}, {"square", "SqrLead"}, {"sub", "SubBass"}, {"bass", "SqrBass"}, {"reese", "Reese"}, {"pad", "SoftPad"}, {"strings", "Strings"}, {"pluck", "Pluck"}, {"keys", "SoftKeys"}, {"drums", "DrumKit"}, {"acid", "Acid"}, {"sfx", "FX"}, {"plant", "Plant"}, {"perc", "Perc"}, {"sampler", "Sampler"}, {"grid", "Grid"}, {"kick", "KickDsgn"}, {"wtab", "WaveTbl"}, {"zsnare", "SnrDsgn"}, {"zclap", "ClapDsgn"}, {"zhat", "HatDsgn"}, {"ztom", "TomDsgn"}, {"growl", "Growl"}, {"emit", "Emit"}, {"vgrain", "VecGrain"}, {"vfm", "VecFM"}, {"fm6", "FM6"}, {"orb", "Orbit"}, {"sbass", "Sub"}, {"bball", "Bounce"}, {"psyb", "PsyBass"}, {"crk", "Fractal"}, {"vxsyn", "SingSyn"}, {"vxkit", "MouthKit"}, {"venom", "Venom"}, {"vst3", "VST3"}, {"rmat", "ResMattr"}, {"fila", "Filament"}, {"acen", "Proxima"}, {"quasar", "Quasar"}
+  {"saw", "SawLead"}, {"square", "SqrLead"}, {"sub", "SubBass"}, {"bass", "SqrBass"}, {"reese", "Reese"}, {"pad", "SoftPad"}, {"strings", "Strings"}, {"pluck", "Pluck"}, {"keys", "SoftKeys"}, {"drums", "DrumKit"}, {"acid", "Acid"}, {"sfx", "FX"}, {"plant", "Plant"}, {"perc", "Perc"}, {"sampler", "Sampler"}, {"grid", "Grid"}, {"kick", "KickDsgn"}, {"wtab", "WaveTbl"}, {"zsnare", "SnrDsgn"}, {"zclap", "ClapDsgn"}, {"zhat", "HatDsgn"}, {"ztom", "TomDsgn"}, {"growl", "Growl"}, {"emit", "Emit"}, {"vgrain", "VecGrain"}, {"vfm", "VecFM"}, {"fm6", "FM6"}, {"orb", "Orbit"}, {"sbass", "Sub"}, {"bball", "Bounce"}, {"psyb", "PsyBass"}, {"crk", "Fractal"}, {"vxsyn", "SingSyn"}, {"vxkit", "MouthKit"}, {"venom", "Ballistic"}, {"vst3", "VST3"}, {"rmat", "ResMattr"}, {"fila", "Filament"}, {"acen", "Proxima"}, {"quasar", "Quasar"}
 };

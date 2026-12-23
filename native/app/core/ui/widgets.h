@@ -58,6 +58,8 @@ class Box : public View {
   explicit Box(Fill f = None, float radius = 0, bool edge = false) : fFill(f), fRadius(radius), fEdge(edge) {}
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return fFill != None; }
+  float cornerRadius() const override { return fRadius; }
+  void setCornerRadius(float r) override { fRadius = r; invalidate(); }
 
  private:
   Fill fFill;
@@ -144,6 +146,11 @@ struct DialLook {
   bool live = false;                  // `now` is known: a small light runs on the range
   float now = 0;
   SkColor color = 0;                  // the range's colour (the modulator's)
+  // the modulators' sum over one cycle around now (in the dial's travel, like `now`; w[kWave / 2] is now): the curve
+  // drawn inside a bar dial. shown = now is drawable although `live` (exact, song-synced) may be false
+  static constexpr int kWave = 25;
+  bool wave = false, shown = false;
+  float w[kWave] = {};
 };
 
 // ---- dial (shape only: ring track, value arc, pointer; the stage 5 dial screens go behind it)
@@ -153,6 +160,22 @@ class Dial : public ValueView {
   std::string hintAt(SkPoint) const override;
   bool bipolar = false;
   SkColor color = 0;  // value arc colour (0 = the theme's accent); a dial screen lights its walls with it
+  // ---- the universal dial (Ilja's picks, 22 Dec 2026; docs/native-ui/controls.md)
+  // Bar: a slim bar with a white line where it is turned to and the number inside. Quiet: the same with a dim bar, for
+  // dials that matter less. Old: the simple disc, ring and pointer with the number under it, for small dials.
+  // Auto = Old under 36 points, Bar from there on. A larger dial keeps the same bar width (a main dial is only bigger).
+  enum Style { Auto, Bar, Quiet, Old };
+  const std::string& read() const;  // the read-out as it stands in or under the dial
+  void setStyle(Style s);
+  Style style() const { return fStyle; }
+  bool bar() const { return fStyle == Bar || fStyle == Quiet || (fStyle == Auto && fSize >= 36); }
+  // what the dial is for, where that changes how it is read
+  int steps = 0;         // how many states it has (2 and up; 0 = smooth). It clicks from state to state; up to 16 the ring is cut in pieces
+  bool pick = false;     // a choice, not an amount: only the chosen piece is lit
+  bool endless = false;  // goes round and round: no bar and no gap, only the line
+  bool dryWet = false;   // a mix dial, both halves count (dry and effect): the rest of the ring is lit grey
+  static bool lamps;     // bar dials shine into the light engine by their value (off: the lightest look)
+  float snapped(float v) const { return steps > 1 ? std::round(std::clamp(v, 0.f, 1.f) * (steps - 1)) / (steps - 1) : v; }
   float size() const { return fSize; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -178,6 +201,10 @@ class Dial : public ValueView {
   void valueChanged() override;
   void turnStart();
   void paintTurn(SkCanvas* c, const Ctx& x, float cx, float cy, float r);
+  void paintOld(SkCanvas* c, const Ctx& x);
+  void paintBar(SkCanvas* c, const Ctx& x);
+  Style fStyle = Auto;
+  float fScrollAcc = 0;                                // wheel travel not yet turned into a click
   std::string fFrom, fTurned;                          // the read-out at the press; the change since then
   float fTurn = 0;                                     // 0 away .. 1 there
   bool fTurning = false;
@@ -190,19 +217,46 @@ class Dial : public ValueView {
 };
 
 // ---- horizontal slider (the page's input[type=range], accent fill)
+// Four looks, one family (Ilja's picks, 22 Dec 2026): Plain = a sunk groove, its texts stand beside it (little room);
+// Text = the same height with the name and the number inside (little room); Flat and Sunk = a taller bar with the name
+// and the number inside (more room: Flat lies on the surface, Sunk is a well). A thin light line stands at the value.
 class Slider : public ValueView {
  public:
   explicit Slider(float width = 120);
+  enum Look { Plain, Text, Flat, Sunk };
+  void setLook(Look l, std::string name = {});  // Text, Flat and Sunk write `name` at the left and the read-out at the right
+  Look look() const { return fLook; }
+  void setRead(std::string s);  // the read-out of a look with text inside (without it: `format`, else percent)
+  const std::string& name() const { return fName; }
+  float pad() const { return fLook == Plain ? 7.f : 2.f; }  // the travel stops this far inside the ends
+  // a slider that is a device's parameter shows what a dial shows: the red dot of its lane (hollow when the lane is
+  // off), the modulators' range as a thin line along its lower edge and a dot where they hold it now
+  void setMarks(const DialLook& l);
+  // as on a dial: the hand takes it, lets it go (`onRelease` above is the older flag, hence the name), right-click
+  std::function<void()> onPress, onLetGo;
+  std::function<void(SkPoint)> onMenu;  // in window points
+  const DialLook& marks() const { return fMarks; }
   // the value counts when the mouse lets go (onChange); onDrag tells what it would be meanwhile
   bool onRelease = false;
   std::string hintAt(SkPoint) const override;
   std::function<void(float)> onDrag;
   bool dragging() const { return fDragging; }
   bool number = false;  // no read-out next to it: a small number follows the knob while it is dragged (`format`, else percent)
+  bool bipolar = false;  // its rest is the middle: the bar fills from there
   std::string describe() const override { return "Slider"; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+
+ private:
+  Look fLook = Plain;
+  std::string fName, fRead;
+  DialLook fMarks;
 };
+
+// A fader drawn in the family of the sliders: Narrow = a sunk groove with a thin line (F1), Bar = a flat bar that fills
+// (F2). `r` is the travel, v 0..1 from the bottom, rest = where the fill starts (0 = the bottom, 0.5 = the middle).
+enum class FaderKind { Narrow, Bar };
+void drawFader(SkCanvas* c, const Theme& t, const SkRect& r, float v, float rest, FaderKind look, bool hot, bool on = true);
 
 // ---- number with unit: drag up/down, arrows step, double-click or Enter to type
 class NumberField : public View {
@@ -244,6 +298,7 @@ class TextField : public View {
   explicit TextField(std::string text = "", std::string placeholder = "", float width = 180);
   const std::string& value() const { return fText; }
   void setValue(const std::string& t);
+  void setPlaceholder(const std::string& t) { if (t != fPlaceholder) { fPlaceholder = t; fP.reset(); fPKey.clear(); invalidate(); } }
   std::function<void(const std::string&)> onChange, onEnter;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -299,7 +354,8 @@ struct MenuItem {
   bool onOff = false;              // a switch at the right end, on when `checked`
   std::string tip;                 // what the entry does, as a tooltip
 };
-View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at);  // returns the menu layer
+// returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
+View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);
 
 // ---- scroll view: one content child, wheel/trackpad scroll, thin bar on the right
 class ScrollView : public View {
@@ -345,6 +401,10 @@ void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f);
 // ---- dialog: modal panel with title, text and buttons (Enter = the last button, Escape = close)
 View* openDialog(Window& w, const std::string& title, const std::string& body, std::vector<std::string> buttons,
                  std::function<void(int)> done);
+// the same question small and beside the thing it is about (window points), without darkening the window; a press next to it
+// = Escape. near empty (the thing is not in sight) = in the middle
+View* openAsk(Window& w, const SkRect& near_, const std::string& title, const std::string& body, std::vector<std::string> buttons,
+              std::function<void(int)> done);
 
 // overlay pieces the Window makes itself
 std::unique_ptr<View> makeTooltip(const std::string& text);
