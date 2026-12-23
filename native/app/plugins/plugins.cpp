@@ -899,11 +899,13 @@ void openPluginEditor(Window& w, PluginHost& h, const Loaded& who) {
     if (!r.find("ok") || !r.find("ok")->boolean()) { w.notify(who.name + ": " + r.get("error", "the window did not open"), 2); return; }
     for (View* l : w.layers())
       if (l->describe() == "editor " + who.name && static_cast<EditorFrame*>(l)->key() == who.key) { w.closeLayer(l); break; }
-    auto* rz = r.find("resizable");
+    auto* rz = r.find("room");
     auto f = std::make_unique<EditorFrame>(h, who.key, who.name, (int)r.getNum("width", 400), (int)r.getNum("height", 300), rz && rz->boolean());
     EditorFrame* shown = f.get();
     w.openLayer(std::move(f), {60, 60}, false, false);
-    if (const double z = h.zoomOf ? h.zoomOf(who.key) : 0; z > 0 && std::fabs(z - 1) > 0.01) shown->setZoom(z);
+    double z = h.zoomOf ? h.zoomOf(who.key) : 0;                          // as this song had it, else as it was last used
+    if (z <= 0 && h.lookOf) z = h.lookOf(who.name).getNum("z");
+    if (z > 0 && std::fabs(z - 1) > 0.01) shown->setZoom(z, false);
   });
 }
 
@@ -919,33 +921,14 @@ namespace {
 constexpr float kTabH = WinTab::kBand, kGrip = 11;
 }
 
-EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool resizable)
-    : fH(host), fKey(std::move(key)), fName(std::move(name)), fPW(std::max(1, w)), fPH(std::max(1, h)), fResizable(resizable) {
+EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool room)
+    : fH(host), fKey(std::move(key)), fName(std::move(name)), fPW(std::max(1, w)), fPH(std::max(1, h)), fRoom(room) {
   ownSize = true;
+  if (fH.lookOf) fDragZooms = fH.lookOf(fName).get("drag") == "zoom";
   View* tab = add<View>();
   tab->row().alignItems(1).height(kTabH).padding(0, 6).gap(4);
-  auto zooms = [this] {
-    std::vector<ui::MenuItem> items;
-    for (double z : {0.5, 0.75, 1.0, 1.25, 1.5, 2.0}) {
-      ui::MenuItem m{std::to_string((int)std::lround(z * 100)) + " %", [this, z] { setZoom(z); }};
-      m.check = true;
-      m.checked = std::fabs(z - fZoom) < 0.01;
-      items.push_back(m);
-    }
-    return items;
-  };
-  fZoomBtn = tab->add<Button>("100 %");
-  fZoomBtn->tip = "Plug-in size";
-  fZoomBtn->onClick = [this, zooms] {
-    SkRect r = fZoomBtn->winRect();
-    if (window()) openMenu(*window(), zooms(), {r.left(), r.bottom() + 2});
-  };
-  WinTab* pill = addWinTab(this, tab, fName, [this] { close(); }, [zooms] {
-    ui::MenuItem size{"Plug-in size"};
-    size.kids = zooms();
-    return std::vector<ui::MenuItem>{size};
-  });
-  fBarW = pill->fullWidth() + 74;  // and the zoom button
+  WinTab* pill = addWinTab(this, tab, fName, [this] { close(); }, [this] { return sizes(); });
+  fBarW = pill->fullWidth() + 2 * WinTab::kInset;
   fitTo({0, 0});
   fH.listen(fKey, this, {{}, [this](bool open, int w2, int h2) {
                            if (!open) { fH.unlisten(this); if (onClosed) onClosed(); if (window()) window()->closeLayer(this); return; }
@@ -953,7 +936,61 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
                          }});
 }
 
-EditorFrame::~EditorFrame() { fH.unlisten(this); }
+EditorFrame::~EditorFrame() {
+  *fAlive = false;
+  fH.unlisten(this);
+}
+
+// Ilja, 23 Dec 2026: the scaling of a plug-in is under the gear of its window's pill, also for one that only gets more room.
+std::vector<ui::MenuItem> EditorFrame::sizes() {
+  auto pct = [](double z) { return std::to_string((int)std::lround(z * 100)) + " %"; };
+  auto head = [](std::string t) { ui::MenuItem m{std::move(t)}; m.head = true; return m; };
+  std::vector<ui::MenuItem> out;
+  out.push_back(head("Scale: " + pct(fZoom)));
+  ui::MenuItem row;
+  row.chips = true;
+  for (double z : {0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5}) {
+    ui::MenuItem m{std::to_string((int)std::lround(z * 100)), [this, z] { setZoom(z); }};
+    m.check = true;
+    m.checked = std::fabs(z - fZoom) < 0.005;
+    m.tip = fName + " at " + pct(z);
+    row.kids.push_back(std::move(m));
+  }
+  out.push_back(std::move(row));
+  if (const double z = window() ? std::clamp((double)window()->zoom(), 0.5, 3.0) : 1; std::fabs(z - 1) > 0.01) {
+    ui::MenuItem m{"As big as the interface, " + pct(z), [this, z] { setZoom(z); }};
+    m.check = true;
+    m.checked = std::fabs(z - fZoom) < 0.005;
+    out.push_back(std::move(m));
+  }
+  if (fRoom) {
+    out.push_back(head("Dragging the corner"));
+    ui::MenuItem two;
+    two.chips = true;
+    for (bool zooms : {false, true}) {
+      ui::MenuItem m{zooms ? "Scales it" : "Gives more room", [this, zooms] { setDragZooms(zooms); }};
+      m.check = true;
+      m.checked = fDragZooms == zooms;
+      m.tip = zooms ? "The whole plug-in gets bigger or smaller" : "The plug-in decides: most show more, some zoom";
+      two.kids.push_back(std::move(m));
+    }
+    out.push_back(std::move(two));
+  }
+  return out;
+}
+
+void EditorFrame::setDragZooms(bool on) {
+  fDragZooms = on;
+  keepLook();
+}
+
+void EditorFrame::keepLook() {
+  if (!fH.keepLook) return;
+  Json l = Json::object();
+  l.set("z", Json(fZoom));
+  if (fDragZooms) l.set("drag", Json(std::string("zoom")));
+  fH.keepLook(fName, l);
+}
 
 void EditorFrame::setHoleSize(int w, int h) {
   if (w == fPW && h == fPH) return;
@@ -979,15 +1016,39 @@ SkRect EditorFrame::holeRect() const {
   return SkRect::MakeXYWH(std::max(0.f, (fSized.width() - w) / 2), kTabH, w, fPH / z);
 }
 
-void EditorFrame::setZoom(double z) {
+void EditorFrame::setZoom(double z, bool keep) {
   Json a = Json::object();
   a.set("zoom", Json(z));
-  fH.editor(fKey, "zoom", a, [this](const Json& r) {
-    if (!r.find("ok") || !r.find("ok")->boolean()) { if (window()) window()->notify(fName + ": " + r.get("error", "no zoom"), 2); return; }
-    fZoom = r.getNum("zoom", 1);
-    if (fH.keepZoom) fH.keepZoom(fKey, fZoom);
-    fZoomBtn->setText(std::to_string((int)std::lround(fZoom * 100)) + " %");
-    setHoleSize((int)r.getNum("width", fPW), (int)r.getNum("height", fPH));
+  ask("zoom", a, keep);
+}
+
+// A drag asks for a size at every move of the mouse, and a plug-in may take long to lay itself out.
+void EditorFrame::ask(const std::string& action, Json a, bool keep) {
+  if (fAsked) {
+    fWaits = true;
+    fNext = action;
+    fNextArgs = std::move(a);
+    fNextKeep = keep;
+    return;
+  }
+  fAsked = true;
+  const bool zooms = action == "zoom";
+  fH.editor(fKey, action, a, [this, alive = fAlive, zooms, keep](const Json& r) {
+    if (!*alive) return;
+    fAsked = false;
+    if (r.find("ok") && r.find("ok")->boolean()) {
+      fZoom = r.getNum("zoom", zooms ? 1 : fZoom);
+      setHoleSize((int)r.getNum("width", fPW), (int)r.getNum("height", fPH));
+      if (zooms && keep) {
+        if (fH.keepZoom) fH.keepZoom(fKey, fZoom);
+        keepLook();
+      }
+    } else if (zooms && keep && window()) {
+      window()->notify(fName + ": " + r.get("error", "it cannot be scaled"), 2);
+    }
+    if (!fWaits) return;
+    fWaits = false;
+    ask(fNext, std::move(fNextArgs), fNextKeep);
   });
 }
 
@@ -1035,7 +1096,7 @@ void EditorFrame::paintOver(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(withAlpha(x.th.ink, fResizable ? 0.5f : 0.25f));
+  p.setColor(withAlpha(x.th.ink, 0.5f));
   for (int i = 0; i < 3; ++i) {
     float o = 3 + i * 3.f;
     c->drawLine(b.right() - o, b.bottom() - 2, b.right() - 2, b.bottom() - o, p);
@@ -1048,7 +1109,7 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
   SkRect b = bounds();
   if (e.kind == PointerEvent::Down && e.button == 0) {
     fDown = {e.x, e.y};
-    if (pt.x() > b.right() - 16 && pt.y() > b.bottom() - kGrip - 4) { fGrip = true; fGripStart = {(float)fPW, (float)fPH}; fGripZoom = fZoom; return true; }
+    if (pt.x() > b.right() - 16 && pt.y() > b.bottom() - kGrip - 4) { fGrip = true; fGripStart = {(float)fPW, (float)fPH}; fGripZoom = fGripAt = fZoom; return true; }
     if (pt.y() < kTabH) { fMove = true; return true; }
     return true;
   }
@@ -1062,20 +1123,23 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
     }
     const float z0 = window()->zoom();
     int w = std::max(80, (int)std::lround(fGripStart.width() + dx * z0)), h = std::max(60, (int)std::lround(fGripStart.height() + dy * z0));
-    if (fResizable) {
+    if (!dragZooms()) {
       Json a = Json::object();
       a.set("w", Json((double)w)).set("h", Json((double)h));
-      fH.editor(fKey, "size", a, [this](const Json& r) {
-        if (r.find("ok") && r.find("ok")->boolean()) setHoleSize((int)r.getNum("width"), (int)r.getNum("height"));
-      });
-    } else {  // a fixed-size plug-in zooms with the grip
+      ask("size", a, false);
+    } else {
       const double zw = (double)w / fGripStart.width(), zh = (double)h / fGripStart.height();  // the side pulled further decides
       double z = std::clamp(fGripZoom * (std::fabs(zw - 1) >= std::fabs(zh - 1) ? zw : zh), 0.5, 3.0);
-      if (std::fabs(z - fZoom) > 0.05) setZoom(std::round(z * 20) / 20);
+      z = std::fabs(z - 1) < 0.03 ? 1 : std::round(z * 50) / 50;  // at its own size it is sharpest
+      if (std::fabs(z - fGripAt) > 0.001) setZoom(fGripAt = z, false);
     }
     return true;
   }
-  if (e.kind == PointerEvent::Up) { fGrip = fMove = false; return true; }
+  if (e.kind == PointerEvent::Up) {
+    if (fGrip && dragZooms() && std::fabs(fGripAt - fGripZoom) > 0.001) setZoom(fGripAt);  // and now it is kept
+    fGrip = fMove = false;
+    return true;
+  }
   return false;
 }
 

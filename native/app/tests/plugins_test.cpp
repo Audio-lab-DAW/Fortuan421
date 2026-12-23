@@ -130,7 +130,7 @@ class FakeEngine : public song::Engine {
     } else if (c == "editor") {
       std::string act = str(line, "\"action\":\"");
       double z = line.find("\"zoom\":") != std::string::npos ? std::atof(line.c_str() + line.find("\"zoom\":") + 7) : 1;
-      if (act == "open") a = R"({"re":"editor","ok":true,"key":"t1","open":true,"inApp":true,"resizable":true,"width":500,"height":300})";
+      if (act == "open") a = R"({"re":"editor","ok":true,"key":"t1","open":true,"inApp":true,"resizable":true,"room":true,"width":500,"height":300})";
       else if (act == "zoom") a = "{\"re\":\"editor\",\"ok\":true,\"zoom\":" + std::to_string(z) + ",\"width\":" + std::to_string((int)(500 * z)) + ",\"height\":" + std::to_string((int)(300 * z)) + "}";
       else if (act == "size") a = "{\"re\":\"editor\",\"ok\":true,\"resizable\":true,\"width\":" + std::to_string(num(line, "\"w\":")) + ",\"height\":" + std::to_string(num(line, "\"h\":")) + "}";
       else if (act == "frame") a = R"({"re":"editor","ok":true,"inApp":true,"shown":true,"resizable":true,"zoom":1,"width":0,"height":0})";
@@ -413,6 +413,29 @@ int main(int argc, char** argv) {
         }
         check(fits, "editor: the frame fits the plug-in at every Interface size");
         check(there, "editor: and the plug-in lies in it at every Interface size");
+        // the gear: scale, and what the corner does
+        auto kid = [&](const std::string& label) -> std::function<void()> {
+          for (auto& m : ed->sizes()) for (auto& k : m.kids) if (k.label == label) return k.run;
+          return {};
+        };
+        check(kid("125") && kid("Scales it") && !ed->dragZooms(), "editor: the gear has scales, and a choice for the corner where the plug-in can have more room");
+        kid("125")();
+        r.settle(3);
+        check(std::fabs(ed->zoom() - 1.25) < 0.001 && ed->hole().width() == 625, "editor: 125 % from the gear");
+        kid("Scales it")();
+        SkRect c = ed->winRect();
+        const int sizes = countLines("\"size\"");
+        r.drag({c.right() - 4, c.bottom() - 4}, {c.right() - 4 + 125, c.bottom() - 4 + 10});
+        check(countLines("\"size\"") == sizes && std::fabs(ed->zoom() - 1.5) < 0.021 && std::fabs(ed->hole().width() - 500 * ed->zoom()) < 1.5, "editor: the corner scales the plug-in when that is chosen (" + std::to_string(ed->zoom()) + ")");
+        const Json look = r.app->plugins().lookOf("Zeta Synth");
+        check(look.get("drag") == "zoom" && std::fabs(look.getNum("z") - ed->zoom()) < 1e-6, "editor: both are kept for this plug-in");
+        ui::openMenu(r.win(), ed->sizes(), {500, 300});
+        r.settle(3);
+        r.shot("editor-gear");
+        r.win().closeLayer(r.win().layers().back());
+        kid("Gives more room")();
+        ed->setZoom(1);
+        r.settle(3);
         // a layer over the plug-in hides its panel (system windows would cover the menu)
         int beh = countLines("\"behind\"");
         SkRect er = ed->winRect();

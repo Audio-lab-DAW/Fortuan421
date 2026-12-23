@@ -117,6 +117,9 @@ public:
     // own units: points on the Mac, pixels on Windows), the plug-in may change it to the nearest size it takes (checkSizeConstraint)
     virtual bool editorCanResize() { return false; }
     virtual bool resizeEditor(int& width, int& height) { (void)width; (void)height; return false; }
+    // Its picture this many times as big (Windows, where a plug-in draws in pixels: the screen's scale times the zoom the user
+    // chose); width and height come back as the size it has then. False when it draws at one size only.
+    virtual bool scaleEditor(double scale, int& width, int& height) { (void)scale; (void)width; (void)height; return false; }
     // Things the plug-in told the host since the last call (latency changed, parameters changed from its window).
     virtual bool takeLatencyChanged() = 0;
     virtual int editsFromEditor() const = 0;

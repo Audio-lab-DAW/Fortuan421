@@ -580,8 +580,8 @@ std::string vst3EditorJson(const std::string& key, const std::string& action, st
     int w = 0, h = 0; std::string err; bool ok = false;
     BusyMark bm; plugUiSync([&] { ok = plugUiOpen(key, name.empty() ? std::string("Plug-in") : name, p, [key, onClosed] { if (onClosed) onClosed(key); }, w, h, err, ex.inApp); });
     if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err);
-    bool rz = false; if (ex.inApp) plugUiSync([&] { rz = plugUiCanResize(key); });   // task VF
-    return "\"ok\":true,\"key\":" + jstr(key) + ",\"open\":true," + (ex.inApp ? std::string("\"inApp\":true,\"resizable\":") + (rz ? "true," : "false,") : std::string()) + "\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
+    bool rz = false, room = false; if (ex.inApp) plugUiSync([&] { rz = plugUiCanResize(key); room = plugUiHasRoom(key); });   // task VF
+    return "\"ok\":true,\"key\":" + jstr(key) + ",\"open\":true," + (ex.inApp ? std::string("\"inApp\":true,\"resizable\":") + (rz ? "true," : "false,") + "\"room\":" + (room ? "true," : "false,") : std::string()) + "\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
 }
 
 void vst3CloseAllWindows() { plugUiSync([] { plugUiCloseAll(); }); }

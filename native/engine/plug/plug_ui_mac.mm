@@ -344,6 +344,7 @@ bool plugUiOpen(const std::string& key, const std::string& title, std::shared_pt
     }
     NSView* content = [[NSView alloc] initWithFrame:fr];   // task VPW: the plug-in's parent sits inside, so it can be zoomed
     NSView* host = [[NSView alloc] initWithFrame:fr];
+    host.autoresizesSubviews = NO;   // a zoom makes the host bigger, not the plug-in's view in it
     [content addSubview:host];
     win.contentView = content;
     w = 0; h = 0;
@@ -492,6 +493,10 @@ double plugUiZoomOf(const std::string& key) {
 bool plugUiCanResize(const std::string& key) {
     auto it = gOpen.find(key);
     return it != gOpen.end() && it->second.p && it->second.host;
+}
+bool plugUiHasRoom(const std::string& key) {
+    auto it = gOpen.find(key);
+    return it != gOpen.end() && it->second.p && it->second.p->editorCanResize();
 }
 
 int plugUiApp(bool shown) {

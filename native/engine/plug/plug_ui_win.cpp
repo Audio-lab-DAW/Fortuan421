@@ -40,6 +40,7 @@ struct OpenWin {
     std::function<void()> onClosed;
     bool panel = false, wantShow = false, placed = false;
     int cw = 0, ch = 0;   // the plug-in's view in pixels (the client area)
+    double zoom = 1;      // the user's, on top of the screen's scale
 };
 std::map<std::string, OpenWin> gOpen;   // main thread only
 std::atomic<bool> gLoop{false};
@@ -337,6 +338,7 @@ bool plugUiOpen(const std::string& key, const std::string& title, std::shared_pt
         setClient(i->second.win, nw, nh, true);   // the top-left corner stays (a panel's stays on the page's hole)
     }, err);
     if (!ok) { gOpen.erase(key); DestroyWindow(win); if (err.empty()) err = "the plug-in did not open its window"; return false; }
+    if (const double s = dpiOf(win) / 96.0; s > 1.001) p->scaleEditor(s, pw, ph);   // a sharp screen: as big as on any other
     if (pw > 0 && ph > 0) setClient(win, pw, ph, true);
     RECT cr; GetClientRect(win, &cr);
     gOpen[key].cw = cr.right; gOpen[key].ch = cr.bottom;
@@ -423,9 +425,30 @@ bool plugUiCanResize(const std::string& key) {
     return it != gOpen.end() && it->second.p && it->second.p->editorCanResize();
 }
 
-// task VPW: the zoom menu is the Mac's for now (Windows plug-ins scale with the system's DPI)
-bool plugUiZoom(const std::string&, double, int&, int&, std::string& err) { err = "zoom is not available on Windows yet"; return false; }
-double plugUiZoomOf(const std::string&) { return 1; }
+bool plugUiHasRoom(const std::string& key) { return plugUiCanResize(key); }
+
+// The plug-in draws itself bigger (VST3 setContentScaleFactor, CLAP set_scale): the screen's scale times the zoom.
+bool plugUiZoom(const std::string& key, double zoom, int& w, int& h, std::string& err) {
+    auto it = gOpen.find(key);
+    if (it == gOpen.end() || !it->second.win || !it->second.p) { err = "this plug-in's window is not open"; return false; }
+    const double z = zoom < 0.5 ? 0.5 : zoom > 3 ? 3 : zoom;
+    HWND win = it->second.win;
+    int nw = it->second.cw, nh = it->second.ch;
+    if (!it->second.p->scaleEditor(z * dpiOf(win) / 96.0, nw, nh)) { err = "it draws at one size only"; return false; }
+    it = gOpen.find(key);   // (the plug-in ran its own code)
+    if (it == gOpen.end()) { err = "this plug-in's window is not open"; return false; }
+    OpenWin& o = it->second;
+    o.zoom = z;
+    if (nw > 0 && nh > 0) setClient(win, nw, nh, true);
+    RECT cr; GetClientRect(win, &cr);
+    o.cw = cr.right; o.ch = cr.bottom;
+    w = toDip(o.cw, win); h = toDip(o.ch, win);
+    return true;
+}
+double plugUiZoomOf(const std::string& key) {
+    auto it = gOpen.find(key);
+    return it != gOpen.end() ? it->second.zoom : 1;
+}
 
 int plugUiApp(bool shown) {
     gAppShown = shown; int n = 0;

@@ -145,6 +145,18 @@ void AppCore::wirePlugs(bool atStart) {
   fPlug->keepZoom = [this](const std::string& key, double z) {
     if (song::Song* s = fArr->song(); s && s->knowsPlug(key)) s->setPlugZoom(key, z);
   };
+  prefs.define("plugwin.looks", frame::Json(std::string()));  // {"Kick 3":{"z":1.5,"drag":"zoom"}}
+  fPlug->lookOf = [this](const std::string& name) {
+    const auto all = frame::Json::parse(fFrame->prefs.text("plugwin.looks"));
+    const auto* one = all.find(name);
+    return one ? *one : frame::Json::object();
+  };
+  fPlug->keepLook = [this](const std::string& name, const frame::Json& look) {
+    auto all = frame::Json::parse(fFrame->prefs.text("plugwin.looks"));
+    if (all.type != frame::Json::Obj) all = frame::Json::object();
+    all.set(name, look);
+    fFrame->prefs.set("plugwin.looks", frame::Json(all.dump()));
+  };
   fFaces = fUi.root()->add<plug::Faces>(*fPlug);
   fFaces->onName = [this](const std::string& key, std::string& name, std::string& vendor, bool& inst) {
     const song::Song* s = fArr->song();
