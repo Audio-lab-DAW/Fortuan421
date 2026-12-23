@@ -229,7 +229,7 @@ std::string PrCanvas::hintAt(SkPoint p) const {
   if (velBtn().contains(p.x(), p.y())) return std::string(fR->velLane ? "Click: hide the lane" : "Click: show how hard the notes play") + " · Right-click: how velocity is shown";
   if (p.y() < RUL0) return "Click: move the playhead";
   if (p.y() < RUL) return "Chords · Click: hear one · Right-click: menu";
-  if (keys) return p.y() < gridBottom() ? "Click: hear the note · Shift: select every note of this pitch" : "";
+  if (keys) return p.y() < gridBottom() ? "Click: hear the note · Drag sideways: zoom the rows · Drag up or down: scroll · Shift: select every note of this pitch" : "";
   if (fR->velLane && p.y() >= gridBottom())
     return fR->laneKey == "vel" ? "Drag: how hard the notes play · Double-click: back to normal" : "Drag: draw · Alt: erase";
   using T = PianoRoll::Tool;
