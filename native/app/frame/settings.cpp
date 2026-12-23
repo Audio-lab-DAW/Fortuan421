@@ -2,6 +2,7 @@
 #include "core/ui/win_tab.h"
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
+#include "frame/settings_playhead.h"
 #include "plugins/settings_page.h"
 #include "frame/axolotl.h"
 #include "frame/splash.h"
@@ -704,6 +705,7 @@ class SettingsView : public Box {
   void point(const SettingRow* r, const std::string& option) {
     fAbout = r;
     fAboutOpt = option;
+    if (auto& watch = settingPointWatch()) watch(r, option);
     if (!r) {
       const SettingTab& t = settingsSchema()[fTab];
       const auto subs = settingSubPages(t.id);
@@ -755,6 +757,7 @@ class SettingsView : public Box {
       };
       if (t.id == "mixer") addMixerPage(c, fPrefs, line);
       else if (t.id == "plugins") plug::addPluginsPage(c, fPrefs, old);
+      else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Playhead") addPlayheadPage(c, fPrefs, line);  // the small playhead that shows what its rows do
       else {
         // every other page in the shape of Mixer channels: a strip of small pictures down the left of each section
         if (fSub == 0) addPreview(c, t.id, fPrefs);

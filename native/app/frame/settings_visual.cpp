@@ -225,7 +225,8 @@ class ThemeDrop : public View {
 
 // ---- the pages inside the tabs. A page is a list of the schema's section titles ("" = the rows before the first title).
 // A section nobody lists here goes onto the last page of its tab, so a new section shows without a line in this table.
-struct SubDef { const char* tab; const char* name; std::vector<const char*> heads; };
+// own = a page that a part of the app draws itself (the playhead): only the sections named here are on it.
+struct SubDef { const char* tab; const char* name; std::vector<const char*> heads; bool own = false; };
 const std::vector<SubDef>& subDefs() {
   static const std::vector<SubDef> v = {
       {"look", "Theme and size", {"", "Background", "Arrangement grid", "Clips", "Size and motion", "Buttons"}},
@@ -233,6 +234,8 @@ const std::vector<SubDef>& subDefs() {
       {"audio", "Sound card", {"Sound card", "Running now"}},
       {"audio", "Setups", {"Listening and Recording", "Interface and DAC"}},
       {"audio", "Listening and test", {"Listening", "Safe volume", "Test tone", "Recording delay", "Plug-ins"}},
+      {"arrange", "Arrangement", {}},
+      {"arrange", "Playhead", {"Playhead marker", "Playhead line", "The playhead shows", "Playhead and mouse"}, true},
       {"export", "File", {"Preset", "File", "What to export"}},
       {"export", "Loudness and extras", {"Loudness", "The same file every time", "Extra files and name"}},
   };
@@ -248,7 +251,9 @@ std::pair<int, int> placeOf(const std::vector<const SubDef*>& subs, const std::s
   for (size_t i = 0; i < subs.size(); ++i)
     for (size_t k = 0; k < subs[i]->heads.size(); ++k)
       if (head == subs[i]->heads[k]) return {(int)i, (int)k};
-  return {head.empty() ? 0 : (int)subs.size() - 1, 1000};
+  int last = (int)subs.size() - 1;
+  while (last > 0 && subs[last]->own) --last;
+  return {head.empty() ? 0 : last, 1000};
 }
 
 struct Sec {
