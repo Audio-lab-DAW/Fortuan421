@@ -82,6 +82,9 @@ class AppCore {
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked() { return mayQuit(); }
   bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
+  // the same in steps, for the splash: the file is read on another thread while the window goes on drawing.
+  // 0 = still reading (call again on a later frame), 1 = the song is back, -1 = there is none
+  int reopenStep();
   // what the listening stage does: the reference window's mode with the Settings' mono, swap and safety limiter
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
@@ -179,6 +182,12 @@ class AppCore {
   void lookBack(const SongTab& t);
   bool inNewTab(const std::function<bool()>& open, bool blank = false);
   bool loadTab(const SongTab& t, std::string& err);
+  std::string tabFile(const SongTab& t, bool& kept) const;       // the file a tab is read from; "" = it is not there any more
+  void tabRead(const SongTab& t, bool kept, song::Song& s) const;  // a read song gets the tab's name and file back
+  std::vector<SongTab> lastTabs(int& cur);                        // the tabs of the last session that can still be read
+  bool lastShown(std::vector<SongTab>& tabs, int cur);            // tabs[cur] is on screen: the rest of the session follows
+  struct Reading;                                                  // reopenStep: the file being read on another thread
+  std::shared_ptr<Reading> fReading;  // (shared: its type is known in song_keep.cpp only)
   void renameTab(int i);
   bool openCopy(const std::string& file, const std::string& name);
   void saveACopy();

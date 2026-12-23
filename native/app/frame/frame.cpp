@@ -155,15 +155,22 @@ void AppFrame::showStartup() {
   }
   fStarting = true;  // the system says "in front" while the splash still covers the window
   auto reopened = std::make_shared<bool>(false);
-  auto work = [this, reopened] {
+  // step = true: under the splash, called on every frame until it says it is done, so that the splash goes on drawing
+  auto work = [this, reopened](bool step) {
     if (!fSafe && prefs.flag("general.restoreSession")) {
-      if (reopenLast) *reopened = reopenLast();
+      if (step && reopenStep) {
+        const int r = reopenStep();
+        if (!r) return false;  // the file is still being read
+        *reopened = r > 0;
+      }
+      else if (reopenLast) *reopened = reopenLast();
       else if (!session.project.empty() && openProject && std::filesystem::exists(std::filesystem::u8path(session.project))) {
         openProject(session.project);
         *reopened = true;
       }
     }
     if (!*reopened && !fSafe && freshSong) freshSong();
+    return true;
   };
   auto after = [this, reopened] {
     if (!*reopened && prefs.flag("general.startScreen") && !fSafe) cmds.run("file.start");
@@ -173,10 +180,10 @@ void AppFrame::showStartup() {
   // task SPN: the splash is the loading screen: it shows first, the project opens under it, the start screen follows it
   if (!fSplashShown && prefs.flag("general.splash")) {
     fSplashShown = true;
-    openSplash(fWin, work, after);
+    openSplash(fWin, [work] { return work(true); }, after);
     return;
   }
-  work();
+  work(false);
   after();
 }
 

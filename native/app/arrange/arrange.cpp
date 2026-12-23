@@ -223,15 +223,23 @@ float ArrangeScreen::rowEndShown(int i) const {
   return fRowY[i + 1] + (n < fSong->tracks.size() ? shiftOf((int)n) : masterShift);
 }
 
-bool ArrangeScreen::open(const std::string& path, std::string& err, const std::function<void(song::Song&)>& before) {
+std::unique_ptr<song::Song> ArrangeScreen::read(const std::string& path, std::string& err, std::string& audioErr) const {
   auto s = std::make_unique<song::Song>();
-  if (!s->open(path, err)) return false;
-  std::string e2;
-  int n = s->writeAudio(fWorkDir + "/audio", e2);  // the song's recordings as WAV files the engine reads
-  if (!e2.empty() && window()) window()->notify("Some audio could not be read: " + e2, 2);
-  (void)n;
+  if (!s->open(path, err)) return nullptr;
+  s->writeAudio(fWorkDir + "/audio", audioErr);  // the song's recordings as WAV files the engine reads
+  return s;
+}
+
+bool ArrangeScreen::openRead(std::unique_ptr<song::Song> s, const std::string& audioErr, const std::function<void(song::Song&)>& before) {
+  if (!s) return false;
+  if (!audioErr.empty() && window()) window()->notify("Some audio could not be read: " + audioErr, 2);
   if (before) before(*s);
   return openSong(std::move(s));
+}
+
+bool ArrangeScreen::open(const std::string& path, std::string& err, const std::function<void(song::Song&)>& before) {
+  std::string e2;
+  return openRead(read(path, err, e2), e2, before);
 }
 
 void ArrangeScreen::selectTrack(int t) {

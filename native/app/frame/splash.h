@@ -1,9 +1,9 @@
 // Fortuan Native: the start-up splash and the About picture.
 // - openSplash(): the start-up splash (Ilja, 23 Dec 2026): a full-window layer with the splash card: the white and gold
 //   wireframe axolotl (frame/axolotl.h) on the logo's navy, under it a darker band with the logo, "Fortuan" and the
-//   version at the lower left. `work` runs on the frame after it is first drawn (so it is the real loading screen); once
-//   that is done the axolotl turns, the card stays one second and dives out; `done` runs when it is gone. A click or a key
-//   skips the wait. While `work` runs nothing can be drawn, so the axolotl stands still for that time.
+//   version at the lower left. `step` is the loading: it is called on every frame after the card is first drawn, until
+//   it returns true (so it is the real loading screen, and the axolotl turns while a step waits for another thread). Then
+//   the card stays one second and dives out; `done` runs when it is gone. A click or a key skips the wait.
 // - Art::About: Ilja's wide axolotl picture of the About window (task SPN, 21 Dec 2026), compiled in (res/about.jpg;
 //   tools/edits/spn paints the baked-in text out of his original). drawArt() fills a rectangle with it (cover) and draws
 //   "Fortuan", "4 : 2 : 1" and "v<version> · Axolotl" exactly where his picture had them: every size and position is
@@ -32,6 +32,6 @@ bool drawArt(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, bool 
 // draws only the title lines of the picture (for a picture with a shade between it and the title)
 void drawArtTitle(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, float ax, float ay);
 
-ui::View* openSplash(ui::Window& w, std::function<void()> work, std::function<void()> done);
+ui::View* openSplash(ui::Window& w, std::function<bool()> step, std::function<void()> done);
 
 }  // namespace fn::frame

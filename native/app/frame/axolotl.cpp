@@ -138,11 +138,14 @@ bool drawAxolotl(SkCanvas* c, SkPoint centre, float unit, float turn, const AxoL
     s.p[i] = place(q);
     s.z[i] = q.y;
     z0 = std::min(z0, q.y); z1 = std::max(z1, q.y);
-    if (i == 0) box = SkRect::MakeXYWH(s.p[0].x(), s.p[0].y(), 0, 0);
-    else box.join(SkRect::MakeXYWH(s.p[i].x(), s.p[i].y(), 0, 0));
+    if (i == 0) box.setLTRB(s.p[0].x(), s.p[0].y(), s.p[0].x(), s.p[0].y());
+    else {  // (SkRect::join leaves out a rectangle without a size)
+      box.fLeft = std::min(box.fLeft, s.p[i].x()); box.fRight = std::max(box.fRight, s.p[i].x());
+      box.fTop = std::min(box.fTop, s.p[i].y()); box.fBottom = std::max(box.fBottom, s.p[i].y());
+    }
   }
   // the depth picture: the nearest body under every cell, from the triangles that face us
-  const float cell = std::clamp(unit / 200, 0.5f, 2.f);
+  const float cell = std::clamp(unit / 75, 0.8f, 2.5f);
   const int gw = std::min(900, (int)std::ceil(box.width() / cell) + 3), gh = std::min(900, (int)std::ceil(box.height() / cell) + 3);
   const float gx = box.left() - cell, gy = box.top() - cell;
   const float kFar = std::numeric_limits<float>::max();
@@ -202,8 +205,8 @@ bool drawAxolotl(SkCanvas* c, SkPoint centre, float unit, float turn, const AxoL
     if (!shows(mid, z)) continue;
     int to = kShades;  // the outline: where the body turns away from us and nothing of it is behind
     if (fa == fb || !atRim(mid)) {
-      // a fold inside the outline (an arm in front of the belly) is a full inner line, the small squares are fainter
-      const float lod = fa != fb ? 1.f : std::clamp(ed.size * unit / (k.lw * k.fine), 0.3f, 1.f);
+      // (a fold inside the outline, a thigh in front of the belly, is a line like the others: drawn bold it made rings)
+      const float lod = std::clamp(ed.size * unit / (k.lw * k.fine), 0.3f, 1.f);
       to = std::clamp((int)std::lround(bright(z) * lod * k.inner * kShades) - 1, 0, kShades - 1);
     }
     s.seg[to].push_back(A);
