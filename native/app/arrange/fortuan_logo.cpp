@@ -56,7 +56,7 @@ void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& k) {
   const float bottom = k.dots ? kDotY + kDotR[2] : kBot;
   const float half = std::max(k.mid - left, right - k.mid), tall = bottom - kTop;
   if (half <= 0 || box.isEmpty()) return;
-  const float u = std::min(box.width() / (2 * half), box.height() / tall) * k.scale;
+  const float u = (k.unit > 0 ? k.unit : std::min(box.width() / (2 * half), box.height() / tall)) * k.scale;
 
   c->save();
   c->translate(box.centerX(), box.centerY());
