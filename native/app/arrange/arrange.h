@@ -536,7 +536,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void showRow(int track);                // scrolls until the track is in view
   float rowHeight(int track) const;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
-  static constexpr float kBand = 60;  // above the first track, for what floats there: Controls, Arrange / Clips / Live, Grid, the tools
+  static constexpr float kBand = 32;  // above the first track, for what stands on it and scrolls with it: Controls, the archive, Grid, the tools
   static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
   static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
@@ -1063,7 +1063,7 @@ class ArrangeScreen : public View, public ClipsHost {
   double fKickBeat = -1;
   void buildTopSlot();
   void buildFloats();
-  View *fHeadTools = nullptr, *fTools = nullptr, *fModes = nullptr;
+  View *fHeadTools = nullptr, *fTools = nullptr, *fRulerTools = nullptr, *fModes = nullptr;  // buildFloats()
   bool fHdrRight = false;
   View *fTopSlot = nullptr, *fTransportRow = nullptr;
   std::map<std::string, std::vector<double>> fOvers;
@@ -1348,7 +1348,7 @@ class ArrHeaders : public View {
   float laneLine2() const;  // where a lane's buttons sit, from its top
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
-  ui::View* fMeterBox = nullptr;  // holds them, from the band down
+  ui::View* fMeterBox = nullptr;  // holds them
   std::vector<SkRect> fMeterAt;  // where each was last placed (placeMeters touches only those that moved)
   struct Plan { int at = 0; std::string group; };
   struct Glide { float from; double t0; };  // t0 < 0: it starts with the next frame
@@ -1414,6 +1414,7 @@ class ArrRuler : public View {
   static constexpr SkColor kBarTop = 0xff2b2d32, kBarLow = 0xff24262a;  // its two halves, lighter than the tracks; the corner beside it is one piece with it
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
   bool drawingLoop() const { return fD == D::NewLoop; }
+  std::vector<SkRect> rooms() const;  // kept free for the buttons that stand on it, local points
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)

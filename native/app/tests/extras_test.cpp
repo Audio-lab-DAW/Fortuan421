@@ -556,24 +556,69 @@ void testFloating(const std::string& out) {
   D->closeBrowser();
   {  // what floats over the arrangement and what lets it through (Ilja, 23 Dec 2026)
     A->scrollBy(-1e5f, -1e5f);
+    A->scrollBy(0, -A->view().y0);  // from the free space over the tracks to the first one
     a.settle(0.3);
     const SkRect T = A->timeline()->winRect(), H = A->headers()->winRect();
     auto at = [&](const char* id) { const auto* k = A->findControl(id); return k && k->view ? k->view->winRect() : SkRect::MakeEmpty(); };
     const SkRect follow = at("top.follow"), back = A->backButton()->winRect(), rec = A->recButton()->winRect(), arch = A->archiveButton()->winRect();
-    check(follow.right() > a.W - 24 && follow.bottom() < T.top(), "Follow stands at the far right of the top bar");
+    const SkRect R = A->ruler()->winArea(), modes = at("view.arrange"), live = at("view.live");
+    auto onRuler = [&](const SkRect& r) { return r.top() >= R.top() && r.bottom() <= R.bottom(); };
+    check(onRuler(follow) && follow.right() > a.W - 16, "Follow stands on the ruler, at its right end");
+    check(onRuler(modes) && onRuler(live) && modes.left() < R.left() + 12, "Arrange, Clips and Live on the ruler, at the far left");
+    {
+      const auto rooms = A->ruler()->rooms();
+      const float x0 = A->ruler()->winRect().left();
+      auto held = [&](const SkRect& r) { for (const SkRect& q : rooms) if (q.makeOffset(x0, 0).left() <= r.left() && q.makeOffset(x0, 0).right() >= r.right()) return true; return false; };
+      check(rooms.size() == 2 && held(follow) && held(SkRect::MakeLTRB(modes.left(), 0, live.right(), 1)), "the ruler keeps their places free");
+      a.click({live.centerX(), live.centerY()});
+      a.settle(0.3);
+      check(A->mode() == ui::ArrangeScreen::Mode::Live, "Live answers there");
+      check(at("view.live") == live && at("view.arrange") == modes, "the three buttons stand in the same place in Live");
+      a.png("float-live.png");
+      const SkRect clips = at("view.clips");
+      a.click({clips.centerX(), clips.centerY()});
+      a.settle(0.3);
+      check(A->mode() == ui::ArrangeScreen::Mode::Clips && at("view.clips") == clips && at("view.live") == live && at("view.arrange") == modes, "and in Clips");
+      a.png("float-clips.png");
+      a.click({modes.centerX(), modes.centerY()});
+      a.settle(0.3);
+      const bool f0 = A->follow;
+      a.click({follow.centerX(), follow.centerY()});
+      check(A->mode() == ui::ArrangeScreen::Mode::Arrangement && A->follow != f0, "so do Arrange and Follow");
+      a.click({follow.centerX(), follow.centerY()});
+    }
     check(in({back.centerX(), back.centerY()}, A->transportRow()) && std::fabs(back.right() - rec.left()) < 6 && std::fabs(back.centerY() - rec.centerY()) < 1, "Back to automation and Record automation stand together on the transport bar");
     for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight"})
       {
         const SkRect r = at(id);
         check(r.top() >= T.top() && r.bottom() <= T.top() + ui::ArrangeScreen::kBand && r.left() >= T.left(), std::string(id) + " floats over the arrangement");
       }
+    check(std::fabs(T.right() - at("top.toolRight").right() - 8) < 4 && at("top.snap").left() > H.right() + 300, "and they stand together at its right end");
+    a.click({at("top.snap").centerX(), at("top.snap").centerY()});
+    a.settle(0.3);
+    check(!W.layers().empty(), "Grid opens its menu there");
+    a.png("float-grid-menu.png");
+    while (!W.layers().empty()) { const size_t n = W.layers().size(); a.app->key({true, false, Key::Escape, 0}); a.settle(0.3); if (W.layers().size() == n) break; }
     check(arch.right() <= H.right() + 1 && arch.top() >= T.top() && arch.bottom() < T.top() + ui::ArrangeScreen::kBand, "the archive at the top right over the tracks");
     const SkRect dev = D->foldButton()->winRect();
     check(dev.left() < panelOf(D).left() + 8 && dev.bottom() <= panelOf(D).top() + 1, "the Devices button at the left, over the track's strip");
+    {  // the buttons on the first track go up with it, behind the ruler, and the tracks reach the ruler
+      const float g0 = at("top.snap").top(), h0 = arch.top();
+      A->scrollBy(0, 10);
+      a.settle(0.3);
+      check(std::fabs(at("top.snap").top() - g0 + 10) < 0.6f && std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "the buttons over the first track scroll with the tracks");
+      A->scrollBy(0, 60);
+      a.settle(0.3);
+      a.png("float-up.png");
+      check(in({at("top.snap").centerX(), T.top() + 3}, A->timeline()) && in({H.left() + 60, T.top() + 3}, A->headers()), "scrolled up, clips and track headers go all the way to the ruler");
+      check(in({at("top.snap").centerX(), R.top() + 8}, A->ruler()), "and the buttons are gone behind it");
+      A->scrollBy(0, -A->view().y0);
+      a.settle(0.3);
+    }
     A->scrollBy(300, 0);  // clips behind the headers
     a.settle(0.3);
     const float r0 = T.top() + A->rowTop(0) - A->view().y0;
-    check(in({H.right() - 3, T.top() + 45}, A->timeline()) && in({a.W / 2.f, T.top() + 20}, A->timeline()), "between the buttons over the tracks there is the arrangement");
+    check(in({H.right() - 3, T.top() + 3}, A->timeline()) && in({a.W / 2.f, T.top() + 20}, A->timeline()), "between the buttons over the tracks there is the arrangement");
     check(!in({H.left() + 100, r0 + 20}, A->timeline()), "a track's header takes its own clicks");
     check(off(px(H.left() + 2, r0 + 30), SK_ColorBLACK) > 60, "beside the headers the clips show");
     A->scrollBy(0, 1e5f);

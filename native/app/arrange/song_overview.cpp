@@ -199,7 +199,7 @@ void SongOverview::open(bool zoomed) {
 }
 
 void SongOverview::show(bool under) {
-  for (View* v : {fS->fLeftV, fS->fLineV, fS->fRightV}) {
+  for (View* v : {fS->fLeftV, fS->fLineV, fS->fRightV, fS->fRulerTools}) {
     v->alpha = under ? 1 : 0;
     v->stand = under ? nullptr : this;
     if (under) v->invalidate();

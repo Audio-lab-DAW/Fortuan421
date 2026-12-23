@@ -153,6 +153,9 @@ class ClipsView : public View {
 
 // the Live view: one playhead loops a page of N bars with its own clips. The page is edited in the arrangement's own
 // timeline (Song::showLive puts its clips on the tracks); this is the bar over it. arrange/live_page.cpp draws the page's look.
+// where Arrange / Clips / Live stand, from the top left of the ruler and of the two views' own bars: the same place in all
+// three (Ilja, 23 Dec 2026)
+inline constexpr float kModesX = 6, kModesY = 7, kModesW = 148, kModesH = 20;
 class LiveView : public View {
  public:
   explicit LiveView(ClipsHost* h);
@@ -163,6 +166,7 @@ class LiveView : public View {
   void doublePage();
   void beatTo(double beat, bool playing);
   void refresh();                 // the bar shows what the song has
+  View* modes() const { return fModes; }  // the bar's left end: the view switch stands here while this page is shown
   int nextBars = 0, nextPage = -1;  // waiting for the pass end (0, -1 = nothing)
   bool pads = true;               // 8 pads per track under the clips
   std::function<void()> onLook;   // the pads switch or a waiting length changed
@@ -173,6 +177,7 @@ class LiveView : public View {
   ClipsHost* fH;
   std::vector<std::pair<int, Button*>> fLen;
   Button *fHalf, *fTwice, *fPage, *fPadsBtn;
+  View* fModes = nullptr;
   Label* fNext;
   double fLast = 0;
 };
