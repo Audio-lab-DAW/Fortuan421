@@ -243,7 +243,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   the groups of buttons are flat, without outlines (`WebGroup` with `top`). The time that moved along the top bar with the playhead is
   gone (Ilja: it is on the ruler already), so the hint line has the whole width.
 - **Ruler** (`ArrRuler::kH` = 35): the loop bar (0 to `kRowA`) with a line and a number at each bar and ticks at the beats; the loop is a
-  solid yellow band there (`kLoop`, the same in every theme) with dark numbers on it, grey while looping is off; faint diagonal lines beside it on both sides to the ends of the ruler, only while looping is on. Then the time (m:ss), then
+  solid yellow band there (`kLoop`, the same in every theme) with dark numbers on it, grey while looping is off; faint diagonal lines (light and dark equally wide) beside it on both sides to the ends of the ruler, only while looping is on. Then the time (m:ss), then
   each section as a line in its colour. Over the tracks the loop's bars have no colour, only thin white lines at both ends, behind the clips.
 - **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
   Off with Settings > Grid coordinates on a key (`look.gridCross`).
