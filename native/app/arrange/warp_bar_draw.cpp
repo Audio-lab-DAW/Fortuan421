@@ -122,7 +122,7 @@ void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const
     const bool hot = (fHover.zone == ArrHit::WarpMarker && fHover.clipId == k.id && fHover.marker >= 0 &&
                       std::fabs(k.warp[(size_t)fHover.marker].s - P[i].s) < 1e-9) ||
                      (dragging && fDotIdx >= 0 && fDotIdx < (int)fWarp0.size() && std::fabs(fWarp0[(size_t)fDotIdx].s - P[i].s) < 1e-9) ||
-                     (view && !dragging && std::fabs(fS->warpSel - P[i].s) < 1e-6);
+                     (view && fS->warpPicked(k, P[i].s));
     const float lw = hot ? 1.5f : 1.f, hw = hot ? 6.f : view ? 4.5f : 4.f, hh = hot ? 8.f : view ? 6.f : 5.f;
     if (view) c->drawRect(SkRect::MakeXYWH(wx + lw / 2, ty, 1, r.bottom() - ty), fillP(0x73000000));  // reads on light waves too
     c->drawRect(SkRect::MakeXYWH(wx - lw / 2, ty, lw, r.bottom() - ty), fillP(hot ? pageC(0xffffffff) : view ? pageC(0xccffd65a) : pageC(0x80ffd65a)));
