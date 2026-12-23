@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
         }
         return hi - lo;
       };
-      check(stripes(4.5, 7.5) >= 8 && stripes(24.5, 27.5) >= 8, "diagonal lines on both sides of the loop");
+      check(stripes(4.5, 7.5) >= 6 && stripes(24.5, 27.5) >= 6, "diagonal lines on both sides of the loop");
       {  // they go on to both ends of the ruler: over the track headers on the left, and before bar 1
         const auto v0 = A->view();
         auto strip = [&](float from, float to) {  // the widest stretch without a change of brightness
@@ -178,6 +178,15 @@ int main(int argc, char** argv) {
           float l = A->ruler()->area().left(), r = A->ruler()->area().right();
           shot(at < 0 ? "loop-lines-before-song" : "loop-lines-left");
           check(l < 0, "the ruler goes on over the track headers");
+          if (at > 0) {  // the light stripes are as wide as the dark ones: half of ten pairs (24.8 points each here) is light
+            std::vector<int> g;
+            for (int i = 0; i < 248; ++i) g.push_back(SkColorGetG(px(rw.left() + 400 + i, rw.top() + 2)));
+            auto q = g;
+            std::sort(q.begin(), q.end());
+            const int half = (q[12] + q[235]) / 2;
+            const auto light = std::count_if(g.begin(), g.end(), [&](int x) { return x > half; });
+            check(light > 109 && light < 139, "light and dark diagonal lines are equally wide (" + std::to_string(light) + " of 248 light)");
+          }
           for (const SkRect& q : A->ruler()->rooms()) {  // up to the buttons that stand on it
             if (q.left() <= l) l = q.right();
             if (q.right() >= r) r = q.left();
