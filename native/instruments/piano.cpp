@@ -6,11 +6,15 @@
 //              knobs change the modes. Body picks the instrument: over 85 % the concert grand, 45 to 85 % the studio grand, below
 //              the upright (the same steps as the picture); within an instrument it makes the case bigger or smaller.
 //   Hammer   - what is left of the recordings when the strings are taken out: the hammer's knock through the soundboard, two
-//              strengths a key. Hammer noise sets its level (35 % = as recorded, 100 % = 16 dB louder, 0 % = none).
+//              strengths a key. Hammer noise sets its level (35 % = as recorded, 100 % = 22 dB louder, 0 % = none). Hammer tone,
+//              length and pitch shape it; Hammers (soft felt, felt, hard felt, wood, tacks) also changes how bright the strings
+//              are struck, and wood and tacks add their own click.
 //   Mechanism- recorded keys and pedals: Key noise (the key landing, and coming back up), Damper noise, Pedal noise.
 //   Dampers  - a felt lands on the strings when the key comes up (unless the sustain pedal holds them); the top 20 keys have none.
 //   Pedals   - sustain (CC 64): dampers up, the free strings of all keys ring along (sympathetic resonance: a bank of the partials of
-//              84 keys, driven by what is played; the top strings have no dampers and always do); soft (CC 67): una corda.
+//              84 keys, driven by what is played; the top strings have no dampers and always do), and every blow leaves a wash in
+//              all of them (a long, dense space, set to the concert grand recorded with and without the pedal); soft (CC 67):
+//              una corda.
 //   Knobs    - at Hardness 55, Strike point 12, Felt 0, Unison 1, Sustain 100, Prompt 50, Tone decay 65, Stiffness 100, Lid 65,
 //              Width 80 and Soundboard 0 the instrument is as measured; every knob moves away from there.
 // Display report (drRead, 64 numbers): [0] keys sounding, [1] sustain pedal, [2] soft pedal, [3] hammer flash (newest strike,
@@ -30,13 +34,20 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846, kTau = 2 * kPi;
 constexpr int kV = 64, kM = 320, kBlk = 32, kDrN = 64;
-constexpr int kNE = 64, kSyKeys = 84, kSyP = 5, kSy = kSyKeys * kSyP + 4, kFdn = 8, kFdnLen = 32768, kFdnM = kFdnLen - 1;
+constexpr int kNE = 64, kSyKeys = 84, kSyP = 5, kSy = kSyKeys * kSyP + 4, kFl = 16;   // kFl: the delay lines of a space
 constexpr int kKey0 = 21, kKeys = 88, kNoDamper = 89;   // A0 = 21; keys from F6 (89) up have no dampers
 constexpr int kSyTop = (kNoDamper - kKey0) * kSyP / 8 * 8;   // the first free string without a damper: from here up they always ring along
 constexpr int kW = 8;   // modes are computed eight at a time
 typedef float Vf __attribute__((vector_size(kW * 4)));
 static_assert(kM % kW == 0 && kSy % kW == 0, "whole vectors");
 static const char* const kViews[] = {"Player", "Audience", "Mono"};
+static const char* const kMats[] = {"Soft felt", "Felt", "Hard felt", "Wood", "Tacks"};
+constexpr int kCk = 6;   // the tones of a wooden or metal hammer's click
+struct Mat { double colour, edge, tone, click; double f[kCk], t[kCk]; };   // strings struck as if so many blows harder, and their highs up or down (dB an octave above 700 Hz); the knock's tone; the click's level, tones (Hz) and how long they ring (s, 60 dB)
+static const Mat kMat[] = {
+    {-3.5, -2.2, -.35, 0, {0}, {0}}, {0, 0, 0, 0, {0}, {0}}, {3, 1.3, .3, 0, {0}, {0}},
+    {2.5, 1.8, .15, 1.1, {430, 790, 1270, 1930, 2870, 4310}, {.090, .070, .050, .038, .028, .020}},
+    {5, 3, .3, .8, {2630, 3710, 5170, 6890, 9050, 11600}, {.085, .070, .058, .046, .036, .028}}};
 
 [[gnu::always_inline]] inline Vf load(const float* p) { Vf v; std::memcpy(&v, p, sizeof v); return v; }
 inline void store(float* p, const Vf& v) { std::memcpy(p, &v, sizeof v); }
@@ -76,23 +87,50 @@ struct Voice {
     long age, delay, rise; int dampSteps, tick; float pk, lv, lvR;
 };
 struct Clip {   // a recorded noise: one or two strengths, stereo, played once
-    bool on; const pnm::Pcm* p[2][2]; int layers; long dly; double pos, step; float g[2][2], lp[2], lpK, hp[2], hpK, mid, side; long age;
-};
+    bool on; float wash; const pnm::Pcm* p[2][2]; int layers; long dly; double pos, step; float g[2][2], lp[2], lpK, hp[2], hpK, mid, side, env, envK; long age;
+};   // wash: how much of it the free strings get; env: a slope over the clip's time (Hammer length)
+struct Click { bool on; int n; long left; double zr[kCk], zi[kCk], pr[kCk], pi[kCk]; float gl, gr, wash; };   // a hammer of wood or metal: a few short tones
 struct NoiseEv {   // the damper felts: a filtered noise burst
     bool on; long dly; double nAmp, nDec, nAtt, nEnv, nRise, k1, k2, k3, s1, s2, hp, gl, gr; long age; Rng r;   // its own noise, so the sound does not depend on the block size
 };
-struct Fdn {
-    float line[kFdn][kFdnLen]; int L[kFdn], wp; double g[kFdn], lp[kFdn], kd;
-    void clear() { std::memset(line, 0, sizeof line); wp = 0; for (int i = 0; i < kFdn; i++) lp[i] = 0; }
-    // in: mono; out: two decorrelated sums
-    inline void tick(double in, double& oL, double& oR) {
-        double x[kFdn], sum = 0;
-        for (int i = 0; i < kFdn; i++) { double r = line[i][(wp - L[i]) & kFdnM]; lp[i] += kd * (r - lp[i]); x[i] = lp[i] * g[i]; sum += x[i]; }
-        sum *= 2.0 / kFdn;   // Householder: x - 2/N sum
-        oL = x[0] - x[2] + x[4] - x[6]; oR = x[1] - x[3] + x[5] - x[7];
-        for (int i = 0; i < kFdn; i++) line[i][wp] = (float)(x[i] - sum + ((i & 1) ? -in : in));
-        wp = (wp + 1) & kFdnM;
+// A space (the soundboard, the room, the free strings' wash): 16 delay lines of prime lengths, mixed by a Hadamard matrix, so that
+// every line feeds all the others alike: echoes get dense fast and no line rings on its own (8 lines with a Householder matrix
+// did: each kept three quarters of itself, which is heard as a metallic ring). Each line has its own low-pass and gain, set so
+// that the lows die in T0 seconds and the sound at fRef in Th seconds whatever the line's length.
+inline void hadamard16(double* x) {   // x := H x / 4
+    for (int h = 1; h < kFl; h <<= 1) for (int i = 0; i < kFl; i += h << 1) for (int j = i; j < i + h; j++) { const double a = x[j], b = x[j + h]; x[j] = a + b; x[j + h] = a - b; }
+    for (int i = 0; i < kFl; i++) x[i] *= .25;
+}
+inline bool isPrime(int n) { if (n < 2) return false; for (int d = 2; d * d <= n; d++) if (n % d == 0) return false; return true; }
+template <int N> struct Space {
+    float line[kFl][N]; int L[kFl], wp; double g[kFl], p[kFl], lp[kFl];
+    void clear() { std::memset(line, 0, sizeof line); wp = 0; for (int i = 0; i < kFl; i++) lp[i] = 0; }
+    static double gainFor(int len, double T, double sr) { return std::pow(10, -3.0 * len / (T * sr)); }
+    void set(const double* ms, double scale, double sr, double T0, double Th, double fRef) {
+        const double c = std::cos(kTau * fRef / sr);
+        for (int i = 0; i < kFl; i++) {
+            int n = std::max(2, (int)std::lround(ms[i] * scale * sr / 1000));
+            for (;; n++) { bool used = !isPrime(n); for (int j = 0; j < i && !used; j++) used = L[j] == n; if (!used) break; }
+            L[i] = std::min(N - 2, n); g[i] = gainFor(L[i], T0, sr);
+            const double A = std::pow(gainFor(L[i], Th, sr) / g[i], 2);
+            p[i] = A < .999999 ? ((1 - A * c) - std::sqrt(std::max(0.0, (1 - A * c) * (1 - A * c) - (1 - A) * (1 - A)))) / (1 - A) : 0;
+        }
     }
+    // in: left and right, each into one line (the matrix spreads them); out: two sums that have nothing in common
+    inline void tick(double inL, double inR, double& oL, double& oR) {
+        double x[kFl];
+        for (int i = 0; i < kFl; i++) { const double r = line[i][(wp - L[i]) & (N - 1)]; lp[i] = r + p[i] * (lp[i] - r); x[i] = lp[i] * g[i]; }
+        oL = .5 * (x[0] - x[1] + x[2] - x[3] - x[4] + x[5] - x[6] + x[7] + x[8] - x[9] + x[10] - x[11] - x[12] + x[13] - x[14] + x[15]);   // the matrix's rows 5 and 10
+        oR = .5 * (x[0] + x[1] - x[2] - x[3] + x[4] + x[5] - x[6] - x[7] - x[8] - x[9] + x[10] + x[11] - x[12] - x[13] + x[14] + x[15]);
+        hadamard16(x); x[0] += inL; x[1] += inR;
+        for (int i = 0; i < kFl; i++) line[i][wp] = (float)x[i];
+        wp = (wp + 1) & (N - 1);
+    }
+};
+struct Allpass {   // smears a sound in time without colouring it: the room's first echoes come as a cloud, not one by one
+    float buf[2048]; int d = 1, at = 0;
+    void clear() { std::memset(buf, 0, sizeof buf); at = 0; }
+    inline double run(double x) { const double v = buf[at], w = x + .6 * v; buf[at] = (float)w; if (++at >= d) at = 0; return v - .6 * w; }
 };
 struct Biq {   // the shared biquad's shapes, two channels
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, x1[2] = {0, 0}, x2[2] = {0, 0}, y1[2] = {0, 0}, y2[2] = {0, 0};
@@ -111,17 +149,18 @@ class Piano : public Instrument {
 public:
     Piano() : bank_(pnm::bank()) {
         for (const ParamInfo& pi : params()) vals_[pi.key] = pi.def;   // every key exists: a live set() never allocates
-        v_ = new Voice[kV]; cl_ = new Clip[kNE]; ne_ = new NoiseEv[kNE]; bd_ = new Fdn; rm_ = new Fdn;
+        v_ = new Voice[kV]; cl_ = new Clip[kNE]; ne_ = new NoiseEv[kNE]; ck_ = new Click[kNE](); bd_ = new Space<8192>; rm_ = new Space<16384>; ws_ = new Space<32768>;
         std::memset(drV_, 0, sizeof drV_);
         reset();
     }
-    ~Piano() override { delete[] v_; delete[] cl_; delete[] ne_; delete bd_; delete rm_; }
+    ~Piano() override { delete[] v_; delete[] cl_; delete[] ne_; delete[] ck_; delete bd_; delete rm_; delete ws_; }
     const std::vector<ParamInfo>& params() const override {
         static const std::vector<ParamInfo> P = {
             {"hard", "Hardness", "%", 0, 100, 55}, {"dyn", "Dynamics", "%", 0, 100, 55}, {"strike", "Strike point", "%", 6, 20, 12},
             {"felt", "Felt mute", "%", 0, 100, 0},
             {"hnoise", "Hammer noise", "%", 0, 100, 35}, {"knoise", "Key noise", "%", 0, 100, 30}, {"dnoise", "Damper noise", "%", 0, 100, 30},
             {"pnoise", "Pedal noise", "%", 0, 100, 30, false},
+            {"htone", "Hammer tone", "%", -100, 100, 0}, {"hlen", "Hammer length", "%", 10, 200, 100}, {"hpitch", "Hammer pitch", "st", -12, 12, 0},
             {"unison", "Unison", "ct", 0, 12, 1.0}, {"sus", "Sustain", "%", 10, 300, 100}, {"prompt", "Prompt decay", "%", 0, 100, 50},
             {"hidec", "Tone decay", "%", 0, 100, 65}, {"inharm", "Stiffness", "%", 0, 300, 100}, {"stretch", "Stretch", "%", 0, 200, 100},
             {"damper", "Damper time", "%", 10, 400, 100}, {"age", "Condition", "%", 0, 100, 0},
@@ -133,10 +172,12 @@ public:
     }
     void setText(const std::string& key, const std::string& v) override {
         int i; if (key == "view") { if ((i = nameIdx(kViews, v)) >= 0) view_ = i; dirty_ = true; }
+        if (key == "hmat") { if ((i = nameIdx(kMats, v)) >= 0) mat_ = i; }
     }
     void setExtra(const std::string& key, double v) override {
         if (!std::isfinite(v)) return;
         if (key == "view") { view_ = (int)clampd(std::floor(v), 0, 2); dirty_ = true; }
+        if (key == "hmat") mat_ = (int)clampd(std::floor(v), 0, 4);
     }
     void changed(const std::string&) override { dirty_ = true; }
     void settle() override { dirty_ = true; }
@@ -155,7 +196,7 @@ public:
 protected:
     void reset() override {
         for (int i = 0; i < kV; i++) v_[i].on = false;
-        for (int i = 0; i < kNE; i++) { ne_[i].on = false; cl_[i].on = false; }
+        for (int i = 0; i < kNE; i++) { ne_[i].on = cl_[i].on = ck_[i].on = false; }
         rng_.seed(0x50A0F00Du); clock_ = 0; born_ = 0; dirty_ = true; pedal_ = pedalT_ = 0; soft_ = softT_ = 0;
         hFlash_ = kFlash_ = dFlash_ = 0; lastKey_ = -1; lastVel_ = 0; idle_ = 0; idleN_ = 0; drSeq_ = 0; repN_ = 0; had_ = 0; bodyPk_ = 0; combPk_ = 0; outPk_ = 0;
         clearSpaces(); pitchModReset(); update(); setupSpaces(); setupSympathy();
@@ -207,7 +248,9 @@ private:
     void chunk(float* L, float* R, int n) {   // at most kBlk frames, between two calls of house()
         float dL[kBlk] = {0}, dR[kBlk] = {0};
         for (int k = 0; k < kV; k++) if (v_[k].on) voiceRun(v_[k], dL, dR, n);
-        for (int k = 0; k < kNE; k++) if (cl_[k].on) clipRun(cl_[k], dL, dR, n);
+        float str[kBlk]; for (int i = 0; i < n; i++) str[i] = .6f * (dL[i] + dR[i]);   // what the wash does not get: most of the strings, the pedal's noise, a hammer turned up
+        for (int k = 0; k < kNE; k++) if (cl_[k].on) clipRun(cl_[k], dL, dR, str, n);
+        for (int k = 0; k < kNE; k++) if (ck_[k].on) clickRun(ck_[k], dL, dR, str, n);
         for (int k = 0; k < kNE; k++) {
             NoiseEv& e = ne_[k]; if (!e.on) continue;
             for (int i = 0; i < n; i++) {
@@ -221,6 +264,7 @@ private:
         float mono[kBlk], sL[kBlk] = {0}, sR[kBlk] = {0};
         for (int i = 0; i < n; i++) mono[i] = dL[i] + dR[i];
         if (syOn_) sympathyRun(mono, sL, sR, n);
+        if (wsOn_) washRun(mono, str, sL, sR, n);
         for (int i = 0; i < n; i++) {
             double xL = dL[i] + sL[i], xR = dR[i] + sR[i];
             // the case (smaller: thinner and boxier), presence and the lid
@@ -228,8 +272,11 @@ private:
             xL = eqC_.run(0, xL); xR = eqC_.run(1, xR); xL = eqD_.run(0, xL); xR = eqD_.run(1, xR);
             // more soundboard than the recordings hold, and the room
             double bL = 0, bR = 0, rL = 0, rR = 0;
-            if (boardMix_ > 0) { bd_->tick((xL + xR) * bdIn_, bL, bR); }
-            if (roomMix_ > 0) rm_->tick((xL + xR) * rmIn_, rL, rR);
+            if (boardMix_ > 0) { const double m = xL + xR; bdLp_ += bdK_ * (m - bdLp_); bd_->tick((m + .8 * bdLp_) * bdIn_, 0, bL, bR); }   // one board; it answers the lows most
+            if (roomMix_ > 0) {
+                double aL = xL * rmIn_, aR = xR * rmIn_; for (int k = 0; k < 3; k++) { aL = rmAp_[0][k].run(aL); aR = rmAp_[1][k].run(aR); }
+                rm_->tick(aL, aR, rL, rR);
+            }
             const double a0 = std::fabs(xL) + std::fabs(xR); if (a0 > bodyPk_) bodyPk_ = a0;
             const double oL = (xL + bL * boardMix_ + rL * roomMix_) * outG_, oR = (xR + bR * boardMix_ + rR * roomMix_) * outG_;
             const double yL = oL - dcxL_ + .9995 * dcL_, yR = oR - dcxR_ + .9995 * dcR_; dcxL_ = oL; dcxR_ = oR; dcL_ = flushd(yL); dcR_ = flushd(yR);
@@ -243,12 +290,13 @@ private:
         dirty_ = false;
         hard_ = p("hard") / 100; dyn_ = p("dyn") / 100; strike_ = p("strike") / 100; felt_ = p("felt") / 100;
         hn_ = p("hnoise") / 100; kn_ = p("knoise") / 100; dn_ = p("dnoise") / 100; pn_ = p("pnoise") / 100;
+        htone_ = p("htone") / 100; hlen_ = p("hlen") / 100; hpitch_ = p("hpitch");
         unison_ = p("unison"); sus_ = p("sus") / 100; prompt_ = p("prompt") / 100; hidec_ = p("hidec") / 100; inh_ = p("inharm") / 100;
         stretch_ = p("stretch") / 100; dampT_ = p("damper") / 100; age_ = p("age") / 100; size_ = p("size") / 100; board_ = p("board") / 100;
         reso_ = p("reso") / 100; room_ = p("room") / 100; bright_ = p("bright") / 100; width_ = p("width") / 100;
         maxV_ = (int)clampd(std::floor(p("voices")), 8, kV); gainDb_ = p("gain"); tuneSt_ = (int)std::lround(p("tune")); fine_ = p("fine");
         model_ = size_ > .85 ? 1 : size_ >= .45 ? 0 : 2;   // concert grand, studio grand, upright
-        const double mid = model_ == 1 ? 1 : model_ == 0 ? .75 : .2, big = size_ - mid;
+        const double mid = model_ == 1 ? .85 : model_ == 0 ? .75 : .2, big = size_ - mid;   // (at 100 % the concert grand gets a little warmth: its recordings are thin around 130 Hz)
         outG_ = db2g(gainDb_) * .5;
         boardMix_ = board_ * .28; roomMix_ = room_ * .55;
         const double sr = sr_;
@@ -256,22 +304,28 @@ private:
         eqB_.peak(sr, 420, .9, clampd(-big * 9, -4, 4));
         eqC_.peak(sr, 2600, .7, 8 * (bright_ - .65));
         eqD_.shelfHi(sr, 5000, 16 * (bright_ - .65));
-        if (prepared_ != sr_ || sizeK_ != size_ || roomK_ != room_) setupSpaces();
+        if (prepared_ != sr_ || sizeK_ != size_ || roomK_ != room_ || susK_ != sus_) setupSpaces();
         const double sk = fine_ + 1e3 * stretch_ + 1e6 * inh_;
         if (syKey_ != sk || sySr_ != sr_) setupSympathy();
     }
     void setupSpaces() {
-        prepared_ = sr_; sizeK_ = size_; roomK_ = room_;
-        // the soundboard: 8 short lines, longer for a bigger instrument; dark, about 0.25 to 0.45 s
-        static const double bms[kFdn] = {7.03, 9.81, 11.67, 14.43, 17.29, 21.17, 25.13, 29.39};
-        const double sc = .55 + .6 * size_, Tb = .3 + .25 * size_;
-        for (int i = 0; i < kFdn; i++) { bd_->L[i] = std::max(8, (int)std::lround(bms[i] * sc * sr_ / 1000)); bd_->g[i] = std::pow(10, -3.0 * bd_->L[i] / (Tb * sr_)); }
-        bd_->kd = 1 - std::exp(-kTau * 2600 / sr_); bdIn_ = .25;
-        // the room: 8 longer lines, 0.8 to 1.4 s
-        static const double rms[kFdn] = {19.1, 23.7, 29.3, 31.9, 37.1, 41.3, 47.9, 53.3};
+        prepared_ = sr_; sizeK_ = size_; roomK_ = room_; susK_ = sus_;
+        // the soundboard: short lines (the first echo after 5 ms), longer for a bigger instrument; dark, 0.3 to 0.55 s
+        static const double bms[kFl] = {5.1, 6.7, 8.3, 9.7, 11.3, 12.7, 14.3, 15.7, 17.3, 18.9, 20.3, 21.9, 23.3, 24.9, 26.9, 29.3};
+        const double Tb = .3 + .25 * size_;
+        bd_->set(bms, .55 + .6 * size_, sr_, Tb, .3 * Tb, 2600); bdIn_ = .54; bdK_ = 1 - std::exp(-kTau * 160 / sr_);
+        // the room: 0.8 to 1.4 s, the highs (4 kHz) not half as long; three all-passes a side smear what goes in
+        static const double rms[kFl] = {21.3, 24.7, 27.9, 31.1, 34.9, 38.3, 42.1, 45.7, 49.9, 53.3, 58.1, 62.9, 67.3, 72.7, 77.9, 83.3};
+        static const double aps[2][3] = {{3.1, 5.3, 8.9}, {3.7, 6.1, 9.7}};
         const double Tr = .8 + .6 * room_;
-        for (int i = 0; i < kFdn; i++) { rm_->L[i] = std::min(kFdnLen - 2, (int)std::lround(rms[i] * sr_ / 1000)); rm_->g[i] = std::pow(10, -3.0 * rm_->L[i] / (Tr * sr_)); }
-        rm_->kd = 1 - std::exp(-kTau * 4200 / sr_); rmIn_ = .18;
+        rm_->set(rms, 1, sr_, Tr, .45 * Tr, 4000); rmIn_ = .8;
+        for (int c = 0; c < 2; c++) for (int k = 0; k < 3; k++) rmAp_[c][k].d = (int)clampd(std::lround(aps[c][k] * sr_ / 1000), 1, 2047);
+        // the free strings' wash (sustain pedal down): all the strings answer the blow; measured on the concert grand played with
+        // and without the pedal (the level between the partials): 11 s in the lows, 3.5 s at 2.5 kHz; 0.25 s once the dampers are back
+        static const double wms[kFl] = {40.9, 44.3, 48.1, 52.7, 56.9, 61.3, 65.9, 70.1, 74.3, 79.9, 84.7, 89.3, 94.1, 99.7, 104.9, 110.3};
+        ws_->set(wms, 1, sr_, 11 * std::max(.3, sus_), 3.5 * std::max(.3, sus_), 2500);
+        for (int i = 0; i < kFl; i++) { wsG_[1][i] = ws_->g[i]; wsG_[0][i] = Space<32768>::gainFor(ws_->L[i], .25, sr_); if (pedal_ <= .5) ws_->g[i] = wsG_[0][i]; }
+        wsK_ = 1 - std::exp(-kTau * 250 / sr_);
     }
     double keyHz(int key) const {
         // stretch: Railsback's curve, octaves widened to match the strings' stiffness
@@ -299,7 +353,7 @@ private:
         v.on = true; v.key = key; v.born = ++born_; v.vel = vel; v.pk = 0; v.lv = 1; v.lvR = 0; v.held = true; v.sus = v.damped = v.ghost = false; v.dampSteps = 0; v.tick = 0;
         v.f0 = keyHz(key); v.age = 0;
         // how hard: the recording's strength for this velocity, never twice exactly the same; Hardness plays its colour harder or softer
-        const double blow = tab(kBv, kBs, 18, vel * 127) + .35 * rng_.white(), colour = blow + (hard_ - .55) * 13 + age_ * 3 * (r3 - .5) - 2.5 * soft_;
+        const double blow = tab(kBv, kBs, 18, vel * 127) + .35 * rng_.white(), colour = blow + (hard_ - .55) * 13 + kMat[mat_].colour + age_ * 3 * (r3 - .5) - 2.5 * soft_;
         const double ext = -(1 - vel) * 30 * std::max(0.0, dyn_ - .25) + (1 - vel) * 24 * std::max(0.0, .25 - dyn_) + .5 * rng_.white() + age_ * 4 * (r1 - .5) - 2.5 * soft_;
         // the level belongs to the blow, the colour to the colour: the difference in loudness is taken back
         double e0 = 0, e1 = 0;
@@ -322,6 +376,7 @@ private:
             if (f >= nyq || n + 2 > kM) continue;
             double g = lev * db2g(gainAt(q.gain, colour));
             if (str && strike_ != .12) g *= (.3 + std::fabs(std::sin(kPi * k * strike_))) / (.3 + std::fabs(std::sin(kPi * k * .12)));
+            if (kMat[mat_].edge != 0 && f > 700) g *= db2g(kMat[mat_].edge * std::min(3.0, std::log2(f / 700)));
             if (felt_ > 0) g *= db2g(-felt_ * 9.5 * std::log2(1 + f / 600));
             double dMin = 1e9; int big = 0; double eBig = -1;
             for (int j = 0; j < q.nModes; j++) { const pnm::Mode& o = N.modes[(size_t)(q.first + j)]; dMin = std::min(dMin, (double)o.d); const double e = (std::fabs(o.lr) + std::fabs(o.li) + std::fabs(o.rr) + std::fabs(o.ri)); if (e > eBig) { eBig = e; big = j; } }
@@ -347,14 +402,27 @@ private:
         v.delay = (long)(N.delay * sr); v.rise = std::max(4L, (long)((N.rise + .004 * felt_) * sr));
         // the knock: how loud at this blow, from the two recorded strengths
         if (hn_ > 0) {
-            const double x = blow, lv = gainAtKnock(N, x) * db2g(ext) * db2g((hn_ - .35) * 25) * std::min(1.0, hn_ / .08) * (1 - .3 * felt_);
+            // up to 35 % as before, above it louder faster: 100 % is 22 dB over the recording
+            const double boost = db2g((hn_ - .35) * (hn_ > .35 ? 34 : 25)) * std::min(1.0, hn_ / .08);
+            const double x = blow, natural = gainAtKnock(N, x) * db2g(ext) * (1 - .3 * felt_), raw = natural * boost, lv = raw / (1 + std::max(0.0, raw - natural) / .56);   // (turned up, the hardest blows stay under full scale)
             const double t = clampd((colour - N.knockAt[0]) / std::max(1.f, N.knockAt[1] - N.knockAt[0]), 0, 1);
-            Clip& c = newClip(); c.layers = 2; c.dly = 0; c.pos = 0; c.step = pnm::kKnockRate / sr;
+            // Played at the key's own pitch, like the strings: what the modes leave of the partials' first moments is in it, and at
+            // another pitch it would sound beside them. So Hammer pitch takes the knock of a key further down (or up) and brings
+            // it to this key: the wood's tones move, the strings' stay in tune.
+            const pnm::Note& K = hpitch_ == 0 ? N : measured((int)clampd(std::lround(key - hpitch_), kKey0, kKey0 + kKeys - 1));
+            const float wash = (float)std::min(4.0, natural / std::max(1e-9, lv));   // (the free strings answer the blow, not the slider)
+            Clip& c = newClip(); c.layers = 2; c.dly = 0; c.pos = 0; c.step = pnm::kKnockRate / sr * v.f0 / K.f1; c.wash = wash;
+            // Hammer tone: darker (a low-pass from 9 kHz down to 350 Hz) or brighter (the lows below up to 1.4 kHz go), its loudness kept roughly
+            const double tone = clampd(htone_ + kMat[mat_].tone, -1, 1), even = db2g(tone > 0 ? 11 * tone : -5 * tone);
             for (int l = 0; l < 2; l++) {
-                const double a = (l ? std::sin(t * kPi / 2) : std::cos(t * kPi / 2)) * lv / std::max(1e-7f, N.knockRms[l]);
-                for (int s = 0; s < 2; s++) { c.p[l][s] = &N.k[l][s]; c.g[l][s] = (float)a; }
+                const double a = (l ? std::sin(t * kPi / 2) : std::cos(t * kPi / 2)) * lv * even / std::max(1e-7f, K.knockRms[l]);
+                for (int s = 0; s < 2; s++) { c.p[l][s] = &K.k[l][s]; c.g[l][s] = (float)a; }
             }
-            c.side = (float)side; c.mid = 1; c.lpK = (float)(felt_ > 0 ? 1 - std::exp(-kTau * 9000 * std::pow(.06, felt_) / sr) : 1); c.hpK = 0;
+            double lp = felt_ > 0 ? 9000 * std::pow(.06, felt_) : 1e9; if (tone < 0) lp = std::min(lp, 9000 * std::pow(.039, -tone));
+            c.side = (float)side; c.mid = 1; c.lpK = lp < 1e8 ? (float)(1 - std::exp(-kTau * lp / sr)) : 1; c.hpK = tone > 0 ? (float)(1 - std::exp(-kTau * 60 * std::pow(23, tone) / sr)) : 0;
+            // Hammer length: shorter, the clip dies faster; longer, its end comes up
+            c.envK = (float)std::exp((hlen_ < 1 ? -5 * (1 / hlen_ - 1) : 11 * (hlen_ - 1)) / sr);
+            click(key, lv * kMat[mat_].click * (.6 + .8 * vel), wash);
         }
     }
     static double gainAtKnock(const pnm::Note& N, double s) { float g[pnm::kBlow]; for (int i = 0; i < pnm::kBlow; i++) g[i] = (float)(20 * std::log10(std::max(1e-6f, N.knock[i]))); return db2g(gainAt(g, s)); }
@@ -406,7 +474,8 @@ private:
         for (int k = 0; k < kSyKeys; k++) for (int j = 0; j < kSyP; j++) {
             const int i = k * kSyP + j; const bool open = k + kKey0 >= kNoDamper, free = pedal_ > .5 || down[k] || open;
             const float r = (float)std::exp(-(free ? sD_[i] / std::max(.3, sus_) : 40.0) / sr_); sPr_[i] = r * sWc_[i]; sPi_[i] = r * sWs_[i];
-            sIn_[i] = free && !own[k] ? (float)((open && pedal_ <= .5 ? .5 : 1.1) / sr_) : 0.f;   // (the recordings already hold some of the open top strings)
+            // (the recordings already hold some of the open top strings; with the pedal down the wash carries half of what rings along)
+            sIn_[i] = free && !own[k] ? (float)((pedal_ > .5 ? .55 : open ? .5 : 1.1) / sr_) : 0.f;
         }
         bool any = false; for (int i = 0; i < kV; i++) any |= v_[i].on;
         if (reso_ > 0 && !syOn_ && (any || pedal_ > .5)) { syOn_ = true; syTick_ = 0; }
@@ -422,13 +491,48 @@ private:
         const float o = (float)(reso_ * 2);
         for (int i = 0; i < n; i++) { oL[i] = sum(aL[i]) * o; oR[i] = sum(aR[i]) * o; const double a = std::fabs(oL[i]) + std::fabs(oR[i]); if (a > combPk_) combPk_ = a; }
     }
+    // the wash: while the pedal is down the blow (and a part of the strings' sound; less of the highs) goes into the strings' space.
+    // Level and balance are the concert grand's, recorded with and without the pedal: the wash between the partials within about
+    // 3 dB from 150 to 1200 Hz, the whole sound 1 to 5 dB up after half a second (Resonance 45 %)
+    void washRun(const float* in, const float* less, float* oL, float* oR, int n) {
+        const double o = reso_ * 1.054, sd = view_ == 2 ? 0 : (view_ == 0 ? 1 : -1) * std::min(1.0, width_ / .8), open = pedal_ > .5 ? 1 : 0;
+        for (int i = 0; i < n; i++) {
+            const double x = in[i] - less[i]; wsLp_ += wsK_ * (x - wsLp_); double a, b; ws_->tick(open * (.316 * x + .684 * wsLp_), 0, a, b);   // the blow in full, the strings at 0.4
+            const double m = .5 * (a + b) * o, d = .5 * (a - b) * o * sd; oL[i] += (float)(m + d); oR[i] += (float)(m - d);
+            const double pk = std::fabs(m) + std::fabs(d); if (pk > wsPk_) wsPk_ = pk; if (pk > combPk_) combPk_ = pk;
+        }
+        wsLp_ = flushd(wsLp_);
+    }
     // ---------------- the noises ----------------
     Clip& newClip() {
         Clip* best = nullptr; long oldest = -1;
         for (int i = 0; i < kNE; i++) { if (!cl_[i].on) { best = &cl_[i]; break; } if (cl_[i].age > oldest) { oldest = cl_[i].age; best = &cl_[i]; } }
-        std::memset(best, 0, sizeof *best); best->on = true; best->lpK = 1; best->mid = 1; return *best;
+        std::memset(best, 0, sizeof *best); best->on = true; best->lpK = 1; best->mid = best->wash = best->env = best->envK = 1; return *best;
     }
-    void clipRun(Clip& c, float* dL, float* dR, int n) {
+    void clickRun(Click& c, float* dL, float* dR, float* dry, int n) {
+        for (int i = 0; i < n; i++) {
+            if (c.left-- <= 0) { c.on = false; return; }
+            double x = 0; for (int k = 0; k < c.n; k++) { x += c.zi[k]; const double t = c.zr[k] * c.pr[k] - c.zi[k] * c.pi[k]; c.zi[k] = c.zr[k] * c.pi[k] + c.zi[k] * c.pr[k]; c.zr[k] = t; }
+            const float l = (float)x * c.gl, r = (float)x * c.gr; dL[i] += l; dR[i] += r; dry[i] += (1 - c.wash) * (l + r);
+        }
+    }
+    // the click of a wooden or metal hammer on the string: level g, never twice the same
+    void click(int key, double g, float wash) {
+        const Mat& m = kMat[mat_]; if (m.click <= 0) return;
+        Click* c = nullptr; for (int i = 0; i < kNE && !c; i++) if (!ck_[i].on) c = &ck_[i];
+        if (!c) return;
+        *c = Click{}; c->on = true; c->wash = wash;
+        const double up = std::pow(2, (hpitch_ + (key - 60) * .1) / 12), len = std::min(1.6, hlen_), pos = clampd((key - 64.5) / 43.5, -1, 1), pan = view_ == 2 ? 0 : (view_ == 0 ? pos : -pos) * width_ * .7;
+        double T = 0;
+        for (int k = 0; k < kCk; k++) {
+            const double f = m.f[k] * up * (1 + .03 * rng_.white()), t = m.t[k] * len; if (f > .45 * sr_) continue;
+            const double r = std::exp(-6.9 / (t * sr_)), w = kTau * f / sr_; const int i = c->n++; T = std::max(T, t);
+            c->zr[i] = db2g(htone_ * 7 * std::log2(f / (m.f[2] * up)) + 2 * rng_.white()) * ((k & 1) ? -1 : 1); c->zi[i] = 0; c->pr[i] = r * std::cos(w); c->pi[i] = r * std::sin(w);
+        }
+        c->left = (long)(1.6 * T * sr_);
+        c->gl = (float)(g * 1.41 * std::cos((pan + 1) * kPi / 4)); c->gr = (float)(g * 1.41 * std::sin((pan + 1) * kPi / 4));
+    }
+    void clipRun(Clip& c, float* dL, float* dR, float* dry, int n) {
         const int len = c.p[0][0]->n;
         for (int i = 0; i < n; i++) {
             if (c.dly > 0) { c.dly--; continue; }
@@ -436,7 +540,7 @@ private:
             float x[2] = {0, 0};
             for (int l = 0; l < c.layers; l++) for (int s = 0; s < 2; s++) if (c.g[l][s] > 0) x[s] += c.p[l][s]->read(c.pos) * c.g[l][s];
             for (int s = 0; s < 2; s++) { c.lp[s] += c.lpK * (x[s] - c.lp[s]); x[s] = c.lp[s]; c.hp[s] += c.hpK * (x[s] - c.hp[s]); x[s] -= c.hp[s]; }
-            const float mid = .5f * (x[0] + x[1]) * c.mid, sd = .5f * (x[0] - x[1]) * c.side; dL[i] += mid + sd; dR[i] += mid - sd; c.pos += c.step; c.age++;
+            const float mid = .5f * (x[0] + x[1]) * c.mid * c.env, sd = .5f * (x[0] - x[1]) * c.side * c.env; dL[i] += mid + sd; dR[i] += mid - sd; dry[i] += (1 - c.wash) * 2 * mid; c.env *= c.envK; c.pos += c.step; c.age++;
         }
     }
     // a noise slider: 0 off, 30 % as loud as beside a real piano's keys, 100 % clearly in front
@@ -473,12 +577,13 @@ private:
         const int i = (down ? 0 : 2) + (int)(rng_.next() & 1); const float g = (float)(nz(pn_) * (down ? .8 : .6));
         Clip& c = newClip(); c.layers = 1; c.step = pnm::kKnockRate / sr_;
         for (int s = 0; s < 2; s++) { c.p[0][s] = &bank_.pedal[i][s]; c.g[0][s] = g; }
-        c.side = (float)(view_ == 2 ? 0 : 1); c.hpK = (float)(1 - std::exp(-kTau * 60 / sr_));
+        c.side = (float)(view_ == 2 ? 0 : 1); c.hpK = (float)(1 - std::exp(-kTau * 60 / sr_)); c.wash = 0;   // (its recording holds the strings' answer already)
     }
     // ---------------- every 32 samples ----------------
     void house() {
         if (pedalT_ != pedal_) {
             const bool down = pedalT_ > .5; pedal_ = pedalT_; pedalNoise(down); syDirty_ = true;
+            for (int i = 0; i < kFl; i++) ws_->g[i] = wsG_[down ? 1 : 0][i];   // the wash: the dampers of all strings
             if (!down) for (int i = 0; i < kV; i++) { Voice& v = v_[i]; if (v.on && !v.held && (v.sus || v.ghost) && !v.damped && !keyHeld(v.key)) { v.sus = false; damp(v, false, !v.ghost); } }
         }
         soft_ = softT_;
@@ -491,6 +596,8 @@ private:
             if (v.n == 0) { v.on = false; syDirty_ = true; }
         }
         if (syDirty_) setSympathy();
+        if (reso_ > 0 && pedal_ > .5) wsOn_ = true; else if (wsOn_ && wsPk_ < 1e-8) wsOn_ = false;   // (what is left in it then is far below hearing)
+        wsPk_ = 0;
         const bool prune = syOn_ && (++syTick_ & 31) == 0;
         if (prune) {
             float lo = 0, hi = 0;
@@ -502,7 +609,7 @@ private:
             if (n == 0 && pedal_ < .5 && lo < 1e-7f && hi < 1e-7f) { syOn_ = syLow_ = false; for (int i = 0; i < kSy; i++) sZr_[i] = sZi_[i] = 0; }
         }
         if (syOn_ && n == 0) for (int i = 0; i < kSy && !anyNoise; i++) anyNoise = sZr_[i] != 0 || sZi_[i] != 0;
-        for (int i = 0; i < kNE; i++) { if (cl_[i].on) anyNoise = true; NoiseEv& e = ne_[i]; if (!e.on) continue; anyNoise = true; if (e.dly <= 0 && e.nEnv < 1e-6) e.on = false; }
+        for (int i = 0; i < kNE; i++) { if (cl_[i].on || ck_[i].on) anyNoise = true; NoiseEv& e = ne_[i]; if (!e.on) continue; anyNoise = true; if (e.dly <= 0 && e.nEnv < 1e-6) e.on = false; }
         hFlash_ *= std::exp(-kBlk / (.2 * sr_)); kFlash_ *= std::exp(-kBlk / (.15 * sr_)); dFlash_ *= std::exp(-kBlk / (.15 * sr_));
         // idle: nothing sounding for half a second: stop computing and clear the spaces once
         if (n == 0 && !anyNoise && outPk_ < 1e-7 && pedalT_ == pedal_) { if (idle_ < 3) { idleN_ += kBlk; if (idleN_ > (long)(.5 * sr_)) { clearSpaces(); idle_ = 3; } } }
@@ -523,7 +630,8 @@ private:
     }
     void clearSpaces() {
         for (int i = 0; i < kSy; i++) sZr_[i] = sZi_[i] = 0;
-        bd_->clear(); rm_->clear(); eqA_.clear(); eqB_.clear(); eqC_.clear(); eqD_.clear(); dcL_ = dcR_ = dcxL_ = dcxR_ = 0;
+        bd_->clear(); rm_->clear(); ws_->clear(); wsLp_ = bdLp_ = 0; wsOn_ = false; for (auto& c : rmAp_) for (Allpass& a : c) a.clear();
+        eqA_.clear(); eqB_.clear(); eqC_.clear(); eqD_.clear(); dcL_ = dcR_ = dcxL_ = dcxR_ = 0;
     }
     void report(int n) {
         float* d = drV_; for (int k = 0; k < kDrN; k++) d[k] = 0;
@@ -541,20 +649,21 @@ private:
         d[52] = (float)(bodyPk_ > 1e-9 ? 20 * std::log10(bodyPk_) : -200); d[53] = (float)n; d[54] = (float)dFlash_;
         bodyPk_ = 0; combPk_ = 0; drSeq_++;
     }
-    void emergency() { for (int i = 0; i < kV; i++) v_[i].on = false; for (int i = 0; i < kNE; i++) ne_[i].on = cl_[i].on = false; clearSpaces(); }
+    void emergency() { for (int i = 0; i < kV; i++) v_[i].on = false; for (int i = 0; i < kNE; i++) ne_[i].on = cl_[i].on = ck_[i].on = false; clearSpaces(); }
 
     const pnm::Bank& bank_;
-    Voice* v_ = nullptr; Clip* cl_ = nullptr; NoiseEv* ne_ = nullptr; Fdn* bd_ = nullptr; Fdn* rm_ = nullptr;
+    Voice* v_ = nullptr; Clip* cl_ = nullptr; NoiseEv* ne_ = nullptr; Click* ck_ = nullptr; Space<8192>* bd_ = nullptr; Space<16384>* rm_ = nullptr; Space<32768>* ws_ = nullptr;
+    Allpass rmAp_[2][3];
     double dampD_[kV] = {0};
     alignas(32) float sZr_[kSy], sZi_[kSy], sPr_[kSy], sPi_[kSy], sGl_[kSy], sGr_[kSy], sIn_[kSy], sWc_[kSy], sWs_[kSy], sD_[kSy];
     Biq eqA_, eqB_, eqC_, eqD_;
     Rng rng_;
-    bool dirty_ = true, syOn_ = false, syLow_ = false, syDirty_ = true;
-    long long clock_ = 0, born_ = 0; long idleN_ = 0; int syTick_ = 0, idle_ = 0, repN_ = 0, had_ = 0, view_ = 0, maxV_ = 48, tuneSt_ = 0, lastKey_ = -1, model_ = 0;
-    double prepared_ = 0, sizeK_ = -1, roomK_ = -1, syKey_ = -1e9, sySr_ = 0;
-    double hard_ = .5, dyn_ = .6, strike_ = .12, felt_ = 0, hn_ = .35, kn_ = .3, dn_ = .25, pn_ = .3, unison_ = 1.2, sus_ = 1, prompt_ = .5, hidec_ = .6, inh_ = 1,
+    bool dirty_ = true, syOn_ = false, syLow_ = false, syDirty_ = true, wsOn_ = false;
+    long long clock_ = 0, born_ = 0; long idleN_ = 0; int syTick_ = 0, idle_ = 0, repN_ = 0, had_ = 0, view_ = 0, maxV_ = 48, tuneSt_ = 0, lastKey_ = -1, model_ = 0, mat_ = 1;
+    double prepared_ = 0, sizeK_ = -1, roomK_ = -1, susK_ = -1, syKey_ = -1e9, sySr_ = 0;
+    double htone_ = 0, hlen_ = 1, hpitch_ = 0, hard_ = .5, dyn_ = .6, strike_ = .12, felt_ = 0, hn_ = .35, kn_ = .3, dn_ = .25, pn_ = .3, unison_ = 1.2, sus_ = 1, prompt_ = .5, hidec_ = .6, inh_ = 1,
            stretch_ = 1, dampT_ = 1, age_ = 0, size_ = .8, board_ = .5, reso_ = .4, room_ = .15, bright_ = .6, width_ = .7, gainDb_ = 0, fine_ = 0;
-    double outG_ = .5, boardMix_ = 0, roomMix_ = 0, bdIn_ = .25, rmIn_ = .18;
+    double outG_ = .5, boardMix_ = 0, roomMix_ = 0, bdIn_ = .54, rmIn_ = .8, wsG_[2][kFl] = {{0}}, wsK_ = 0, wsLp_ = 0, wsPk_ = 0, bdK_ = 0, bdLp_ = 0;
     double pedal_ = 0, pedalT_ = 0, soft_ = 0, softT_ = 0, dcL_ = 0, dcR_ = 0, dcxL_ = 0, dcxR_ = 0, outPk_ = 0;
     double hFlash_ = 0, kFlash_ = 0, dFlash_ = 0, lastVel_ = 0, bodyPk_ = 0, combPk_ = 0;
     float drV_[kDrN]; uint32_t drSeq_ = 0;

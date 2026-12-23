@@ -618,7 +618,7 @@ void pianoPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawPath(w.detach(), fill(0xffe9e4da));
   c->drawPath(b.detach(), fill(0xff16161a));
   float x = x0 + 2;
-  for (auto [k, name, d, step] : {std::tuple{"hnoise", "hammer", 35., 48.f}, {"knoise", "keys", 30., 36.f}, {"dnoise", "dampers", 30., 0.f}}) {
+  for (auto [k, name, d, step] : {std::tuple{"hnoise", "hammer", 45., 48.f}, {"knoise", "keys", 30., 36.f}, {"dnoise", "dampers", 30., 0.f}}) {
     c->drawCircle(x, G.ky0 - 5, 2.2f, fill(withAlpha(kOr, .3f + .7f * (float)v(k, d) / 100)));
     text(c, a, name, x + 5, G.ky0 - 2, kMut, 7);
     x += step;
@@ -661,7 +661,7 @@ void pianoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   o.push_back(handle("strike", G.str(k), G.strikeY(st / 100, t), kOr, "Strike point " + pct(st), {"strike"},
                      [=](DeviceState& s, SkPoint, SkPoint q) { s.v["strike"] = clampd(std::round((st - q.y() / per) * 10) / 10, a, b); }));
   float x = G.x0 + 2;
-  for (auto [key, name, def, step] : {std::tuple{"hnoise", "Hammer noise", 35., 48.f}, {"knoise", "Key noise", 30., 36.f}, {"dnoise", "Damper noise", 30., 0.f}}) {
+  for (auto [key, name, def, step] : {std::tuple{"hnoise", "Hammer noise", 45., 48.f}, {"knoise", "Key noise", 30., 36.f}, {"dnoise", "Damper noise", 30., 0.f}}) {
     const double was = v(key, def);
     o.push_back(handle(key, x, G.ky0 - 5, kHi, std::string(name) + " " + pct(was), {key}, [key = key, was](DeviceState& s, SkPoint, SkPoint q) { s.v[key] = clampd(std::round(was - q.y()), 0, 100); }));
     o.back().reach = 6;
