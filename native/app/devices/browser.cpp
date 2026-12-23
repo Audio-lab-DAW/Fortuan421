@@ -959,7 +959,7 @@ void BrowserDrawer::rebuild() {
 }
 
 void BrowserDrawer::drag(const DeviceDef& d, const std::string& preset, int phase, SkPoint win) {
-  if (fAskOn || changing() || fCards || !onDrag) return;
+  if (fAskOn || changing() || !onDrag) return;
   if (phase == 1 && !fHeld && onHush) onHush();
   fHeld = phase == 1;
   onDrag(d, preset, phase, win);
