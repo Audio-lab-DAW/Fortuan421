@@ -19,6 +19,7 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkRRect.h"
 #include "core/ui/win_tab.h"
+#include "devices/plug_face.h"
 #include "song/song.h"
 
 namespace fn::plug {
@@ -937,7 +938,9 @@ void PluginDevice::paint(SkCanvas* c, const Ctx& x) {
 
 // =============================================================================================== EditorFrame
 namespace {
-constexpr float kTabH = WinTab::kBand, kGrip = 11;
+// Ilja, 23 Dec 2026: no header of its own over a plug-in. The window is the plug-in and the strip with the corner under it;
+// its name, gear and X are the two pills that float above the upper edge and go behind it while the pointer is away.
+constexpr float kTabH = 0, kGrip = 11;
 }
 
 EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool room)
@@ -950,9 +953,18 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
     fKeptW = l.getNum("w");
     fKeptH = l.getNum("h");
   }
-  View* tab = add<View>();
-  tab->row().alignItems(1).height(kTabH).padding(0, 6).gap(4);
-  fPill = addWinTab(this, tab, fName, [this] { close(); }, [this] { return sizes(); });
+  fPill = addFloatPill(this, fName, [this] { close(); }, [this] { return sizes(); });
+  // Ilja, 23 Dec 2026: three pills. The one next to the name has on/off, and the presets of a plug-in that has some.
+  if (fH.onOf && fH.setOn && fH.onOf(fKey) >= 0) {
+    TabTool t;
+    t.name = "On or off";
+    t.icon = ui::tabIconPower;
+    t.tip = "Turn " + fName + " on or off";
+    t.lit = [this] { return fH.onOf(fKey) == 1; };
+    t.run = [this] { if (const int on = fH.onOf(fKey); on >= 0) fH.setOn(fKey, !on); if (fPill) fPill->invalidate(); };
+    fPill->addSideTool(std::move(t));
+  }
+  addPresets();
   fBarW = fPill->fullWidth() + 2 * WinTab::kInset;
   fitTo({0, 0});
   fH.listen(fKey, this, {{}, [this](bool open, int w2, int h2) {
@@ -1004,6 +1016,73 @@ std::vector<ui::MenuItem> EditorFrame::sizes() {
   return out;
 }
 
+namespace {
+const dev::PlugFace* presetsOf(const std::string& key) {
+  const dev::PlugFace* f = dev::plugFace(key);
+  return f && f->def && !f->def->presets.empty() ? f : nullptr;
+}
+}  // namespace
+
+bool EditorFrame::addPresets() {
+  if (fPresets) return true;
+  if (!presetsOf(fKey)) return false;
+  fPresets = true;
+  TabTool prev, name, next;
+  prev.name = "Previous preset";
+  prev.icon = ui::tabIconPrev;
+  prev.tip = prev.name;
+  prev.run = [this] { stepPreset(-1); };
+  name.name = "Presets";
+  name.tip = "The presets of " + fName;
+  name.wide = 104;
+  name.live = [this]() -> std::string {
+    const dev::PlugFace* f = presetsOf(fKey);
+    if (f) for (const auto& p : f->def->presets) if (p.id == f->preset) return p.name;
+    return "Presets";
+  };
+  name.run = [this] {
+    const dev::PlugFace* f = presetsOf(fKey);
+    if (!f || !window() || !fPill) return;
+    std::vector<ui::MenuItem> items;
+    for (const auto& p : f->def->presets) {
+      ui::MenuItem m{p.name, [this, id = p.id] { if (dev::plugPreset) dev::plugPreset(fKey, id); if (fPill) fPill->invalidate(); }};
+      m.check = true;
+      m.checked = p.id == f->preset;
+      items.push_back(std::move(m));
+    }
+    const SkRect r = fPill->winRect();
+    ui::openMenu(*window(), std::move(items), {r.left() + 40, r.bottom() + 4}, this);
+  };
+  next.name = "Next preset";
+  next.icon = ui::tabIconNext;
+  next.tip = next.name;
+  next.run = [this] { stepPreset(1); };
+  fPill->addSideTool(std::move(prev));
+  fPill->addSideTool(std::move(name));
+  fPill->addSideTool(std::move(next));
+  fBarW = fPill->fullWidth() + 2 * WinTab::kInset;
+  fitTo({0, 0});
+  relayout();
+  return true;
+}
+
+void EditorFrame::stepPreset(int d) {
+  const dev::PlugFace* f = presetsOf(fKey);
+  if (!f || !dev::plugPreset) return;
+  const auto& ps = f->def->presets;
+  int at = d > 0 ? -1 : 0;
+  for (size_t i = 0; i < ps.size(); ++i) if (ps[i].id == f->preset) at = (int)i;
+  const int n = (int)ps.size();
+  dev::plugPreset(fKey, ps[(size_t)(((at + d) % n + n) % n)].id);
+  if (fPill) fPill->invalidate();
+}
+
+// A plug-in nobody has shown yet is read first: its presets come a moment after its window.
+void EditorFrame::wake(double) {
+  if (fPresetTries <= 0 || addPresets()) { fPresetTries = 0; return; }
+  if (--fPresetTries > 0) wakeAt(now() + 0.5);
+}
+
 void EditorFrame::setDragZooms(bool on) {
   fDragZooms = on;
   keepLook();
@@ -1025,6 +1104,11 @@ void EditorFrame::begin(double songZoom) {
   const double z = songZoom > 0 ? songZoom : fLookZ;
   fChosen = z > 0;
   fOpening = 1;
+  if (!fPresets && window()) {
+    if (dev::plugWanted) dev::plugWanted(fKey);
+    fPresetTries = 6;
+    wakeAt(now() + 0.5);
+  }
   if (z > 0 && std::fabs(z - 1) > 0.01) setZoom(z, false); else opened();
 }
 
@@ -1076,7 +1160,9 @@ void EditorFrame::fitTo(SkSize) {
   const SkSize to{std::max(fPW / z, fBarW), kTabH + fPH / z + kGrip};
   if (window() && fPill) {  // a plug-in wider than the app: the pill with X and gear stays where it can be clicked
     fPillAt = winRect().left();
-    YGNodeStyleSetPosition(fPill->node(), YGEdgeRight, WinTab::kInset + std::clamp(fPillAt + to.width() - window()->size().width(), 0.f, to.width() - fBarW));
+    const float over = std::clamp(fPillAt + to.width() - window()->size().width(), 0.f, to.width() - fBarW);
+    YGNodeStyleSetPosition(fPill->node(), YGEdgeRight, WinTab::kInset + over);
+    YGNodeStyleSetPosition(fPill->node(), YGEdgeLeft, WinTab::kInset + std::clamp(-fPillAt, 0.f, to.width() - fBarW - over));  // and its name when it stands out on the left
   }
   if (to == fSized) return;
   fSized = to;
@@ -1174,7 +1260,7 @@ void EditorFrame::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(mix(x.th.chrome, x.th.bg, 0.4f));
-  c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
+  c->drawRRect(SkRRect::MakeRectXY(b, kWindowCorner, kWindowCorner), p);
   p.setColor(0xff000000);  // the hole the plug-in's view covers
   const SkRect hole = holeRect();
   c->drawRect(hole, p);
@@ -1196,7 +1282,11 @@ void EditorFrame::paintOver(SkCanvas* c, const Ctx& x) {
   }
 }
 
-Cursor EditorFrame::cursorAt(SkPoint p, uint32_t) const { return fMove ? Cursor::Grabbing : p.y() < kTabH ? Cursor::Grab : Cursor::None; }
+// the strip under the plug-in moves the window (its corner resizes), as the pills and the ring around it do
+Cursor EditorFrame::cursorAt(SkPoint p, uint32_t) const {
+  const SkRect b = bounds();
+  return fMove ? Cursor::Grabbing : p.y() > b.bottom() - kGrip && p.x() < b.right() - 16 ? Cursor::Grab : Cursor::None;
+}
 
 bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
   SkRect b = bounds();
@@ -1204,7 +1294,7 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
     fDown = {e.x, e.y};
     fOpening = 0;  // the user's hand decides from here
     if (pt.x() > b.right() - 16 && pt.y() > b.bottom() - kGrip - 4) { fGrip = true; fGripStart = {(float)fPW, (float)fPH}; fGripZoom = fGripAt = fZoom; return true; }
-    if (pt.y() < kTabH) { fMove = true; return true; }
+    if (pt.y() > b.bottom() - kGrip) { fMove = true; return true; }
     return true;
   }
   if (e.kind == PointerEvent::Move && (fGrip || fMove) && window()) {

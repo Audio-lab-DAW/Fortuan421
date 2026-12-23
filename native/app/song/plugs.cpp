@@ -109,6 +109,39 @@ bool Song::setPlugState(const std::string& key, const std::string& st, bool byIt
   return true;
 }
 
+// The plug-in's device, wherever it stands: a track's instrument or effect, or an effect on the master.
+namespace {
+bool isPlug(const Value& d, const std::string& key) { const Value p = dev::songPlug(d); return p.isObj() && text(p.get("key")) == key; }
+bool isOn(const Value& d) { const Value on = d.get("on"); return !(on.isBool() && !on.boolean()); }
+// track: -1 = the master; slot: -1 = the instrument. False: it is not there.
+bool findPlug(const Value& root, const std::string& key, int& track, int& slot, bool& on) {
+  const Value T = root.get("tracks");
+  for (size_t i = 0; i <= T.size(); ++i) {
+    const bool master = i == T.size();
+    const Value t = master ? Value() : T.at(i);
+    if (!master && t.get("inst").isObj() && isPlug(t.get("inst"), key)) { track = (int)i; slot = -1; on = isOn(t.get("inst")); return true; }
+    const Value F = master ? root.get("mfx") : t.get("fx");
+    for (size_t k = 0; k < F.size(); ++k)
+      if (isPlug(F.at(k), key)) { track = master ? -1 : (int)i; slot = (int)k; on = isOn(F.at(k)); return true; }
+  }
+  return false;
+}
+}  // namespace
+
+int Song::plugOn(const std::string& key) const {
+  int t = 0, slot = 0;
+  bool on = true;
+  return findPlug(fStore.root(), key, t, slot, on) ? (on ? 1 : 0) : -1;
+}
+
+void Song::setPlugOn(const std::string& key, bool on) {
+  int t = 0, slot = 0;
+  bool was = true;
+  if (!findPlug(fStore.root(), key, t, slot, was) || was == on) return;
+  if (slot >= 0) { setFxOn(t, slot, on); return; }
+  mixSet(on ? "Instrument on" : "Instrument off", t, "inst", with(fStore.root().get("tracks").at((size_t)t).get("inst"), "on", Value::boolean(on)));
+}
+
 double Song::plugZoom(const std::string& key) const { return fFile.view.get("plugs").get(key).get("zm").num(); }
 
 void Song::setPlugBases(const std::string& key, const std::map<std::string, double>& b) {

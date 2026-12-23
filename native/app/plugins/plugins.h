@@ -121,6 +121,8 @@ class PluginHost {
   std::function<double(const std::string& key)> zoomOf;             // the size its window had last (the song keeps it), 0 = its own
   std::function<void(const std::string& key, double z)> keepZoom;
   // how the user wants a plug-in's window, by its name, in every song: {z: zoom, drag: "zoom", w, h: its size at 100 %}
+  std::function<int(const std::string& key)> onOf;                  // its device in the song: 1 on, 0 off, -1 none
+  std::function<void(const std::string& key, bool on)> setOn;
   std::function<Json(const std::string& name)> lookOf;
   std::function<void(const std::string& name, const Json& look)> keepLook;
   void state(const std::string& key, std::function<void(std::string)> done);  // "" = could not be read
@@ -271,6 +273,7 @@ class EditorFrame : public ui::View {
   std::function<void()> onClosed;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   void paintOver(SkCanvas* c, const ui::Ctx& x) override;
+  void wake(double now) override;
   Cursor cursorAt(SkPoint p, uint32_t) const override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "editor " + fName; }
@@ -282,6 +285,10 @@ class EditorFrame : public ui::View {
   int fPW, fPH;
   bool fRoom, fDragZooms = false;
   void keepLook();
+  bool addPresets();   // the preset arrows in the pill, once the plug-in is read and has presets
+  void stepPreset(int d);
+  int fPresetTries = 0;
+  bool fPresets = false;
   void keepSize();
   void opened();                      // the next step of begin(), after each answer
   SkSize roomInApp() const;           // the biggest view that fits in the app from where the window stands, in the screen's points

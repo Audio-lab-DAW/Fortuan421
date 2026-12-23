@@ -426,7 +426,7 @@ int main(int argc, char** argv) {
       if (ed) {
         Json f = ed->lastFrame();
         SkRect wr = ed->winRect();
-        check(countLines("\"frame\"") > frames0 && std::fabs(f.getNum("x") - (wr.left() + 100)) < 0.5 && std::fabs(f.getNum("y") - (wr.top() + 26 + 200)) < 0.5,
+        check(countLines("\"frame\"") > frames0 && std::fabs(f.getNum("x") - (wr.left() + 100)) < 0.5 && std::fabs(f.getNum("y") - (wr.top() + 200)) < 0.5,
               "editor: the plug-in's panel goes to the hole's place on the screen");
         int n = countLines("\"frame\"");
         r.settle(10);
@@ -445,8 +445,8 @@ int main(int argc, char** argv) {
           r.settle(4);
           const SkRect w = ed->winRect(), o = ed->holeRect();
           fits = fits && r.win().zoom() == z && std::fabs(o.width() * z - ed->hole().width()) < 0.1f && std::fabs(o.height() * z - ed->hole().height()) < 0.1f &&
-                 w.width() > o.width() - 0.1f && (o.width() < 220 || w.width() < o.width() + 0.1f) && std::fabs(w.height() - (26 + o.height() + 11)) < 1.1f;
-          there = there && std::fabs(ed->lastFrame().getNum("x") - ((w.left() + o.left()) * z + 100)) < 0.6 && std::fabs(ed->lastFrame().getNum("y") - ((w.top() + 26) * z + 200)) < 0.6;
+                 w.width() > o.width() - 0.1f && (o.width() < 220 || w.width() < o.width() + 0.1f) && std::fabs(w.height() - (o.height() + 11)) < 1.1f;
+          there = there && std::fabs(ed->lastFrame().getNum("x") - ((w.left() + o.left()) * z + 100)) < 0.6 && std::fabs(ed->lastFrame().getNum("y") - (w.top() * z + 200)) < 0.6;
           if (z == 1.9f) {
             r.shot("editor-190");
             const SkSize was = ed->hole();
@@ -509,7 +509,7 @@ int main(int argc, char** argv) {
         look2(ed);
         check(tab && tab->winRect().right() <= r.win().size().width() && tab->winRect().left() > 0, "editor: wider than the app, its pill stays in sight (" + std::to_string(tab ? tab->winRect().left() : -1) + ")");
         const float left = ed->winRect().left();
-        r.drag({200, ed->winRect().top() + 8}, {40, ed->winRect().top() + 8});
+        r.drag({200, ed->winRect().bottom() - 5}, {40, ed->winRect().bottom() - 5});  // the strip under the plug-in
         r.settle(3);
         check(std::fabs(left - 160 - ed->winRect().left()) < 3 && tab && tab->winRect().right() <= r.win().size().width(), "editor: and it can be moved to the left");
         r.shot("editor-wide");

@@ -296,6 +296,8 @@ class Song {
   fm::Value plugBases(const std::string& key) const { return fFile.view.get("plugs").get(key).get("b"); }  // {"p7": 0.5}: where the knobs stand that a modulator moves
   void setPlugBases(const std::string& key, const std::map<std::string, double>& b);
   double plugZoom(const std::string& key) const;           // the size of its window, 0 = never changed
+  int plugOn(const std::string& key) const;                // the device of that plug-in: 1 on, 0 off, -1 not on a track
+  void setPlugOn(const std::string& key, bool on);         // (its window's on/off switch)
   void setPlugZoom(const std::string& key, double z);
   bool knowsPlug(const std::string& key) const { return fPlugKeys.count(key) > 0; }  // a plug-in of this song, or of its undo steps
   fm::Value withPlugStates(const fm::Value& v) const;                    // a song value or a device that leaves this song
