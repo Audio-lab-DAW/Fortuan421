@@ -1324,8 +1324,13 @@ void AppCore::browserSounds() {
 }
 
 void AppCore::engineReady() {
-  if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); }
+  if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
+}
+
+void AppCore::noteAwake() {
+  const bool on = fArr && (fArr->playing() || (fFiles2 && fFiles2->recording()));
+  if (on != fAwake) fHost.keepAwake(fAwake = on);
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
@@ -1335,6 +1340,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   fDrawnAt = now;
   if (fStartup || hudVisible()) fUi.presentNext();  // the HUD shows every frame's numbers
   if (fArr) fArr->stepExtras(now);
+  noteAwake();
   if (fComfort) fComfort->frame();
   if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
   plugCovered();
@@ -1349,6 +1355,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   fViewW = widthPx / scale;
   fViewH = heightPx / scale;
   if (fArr) fArr->stepExtras(now);
+  noteAwake();
   fUi.draw(c, widthPx, heightPx, scale, now, full);
   if (fKeys && fKeys->sizedFor() != fUi.size()) fKeys->refresh();  // a smaller window or a bigger interface: it stays inside
   plugCovered();

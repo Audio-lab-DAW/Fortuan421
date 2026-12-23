@@ -458,6 +458,7 @@ class WinWindow : public fn::Host {
   }
   UINT_PTR lastLater = 100;  // every call its own timer: a short one must not take the place of a long one
   void callLater(double seconds) override { SetTimer(hwnd, ++lastLater, (UINT)std::clamp(seconds * 1000, 10.0, 86400000.0), nullptr); }
+  void keepAwake(bool on) override { SetThreadExecutionState(ES_CONTINUOUS | (on ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0)); }
   double displayHz() override {
     if (!hwnd) return 60;
     MONITORINFOEXW mi = {};
