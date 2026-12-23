@@ -111,10 +111,22 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 
 ## Browser drawer (`browser.h`)
 - A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
-- Instruments | Effects (Samples and Chord sets are their own drawers, task BTS). Search, groups in colour, cards = the device's
-  own picture as thumbnail; click selects, double-click / Add / Enter in search = live add (`onAdd`); Cards = full window (`onCards`).
-- Favourites (the star at a device's right end, or a right-click) and Recent (the last 12 added of each kind) are two buttons beside
-  the search that narrow the same overview. Kept in the prefs `devices.favourites` and `devices.recent` (`fx:duck inst:saw`).
+- The Browser button at the top left (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at
+  (pref `browser.tab`). Plain tabs: Instruments | Effects | Presets | Samples. After a line, as round pills in their own colours,
+  the user's own tabs: Favourites, one per colour tag in use, and "+ Tag" (Ilja, 23 Dec 2026).
+- Instruments, Effects: search, groups in colour, cards = the device's own picture as thumbnail; click selects, double-click / Add /
+  Enter in search = live add (`onAdd`); Cards = full window (`onCards`). Recent (the last 12 added of each kind) and Plug-ins narrow
+  the overview.
+- Presets: every preset of every offered device (`makePresets`, about 2,200) and the user's own, in one `BrowseList`
+  (`browser_list.h`: one view, only visible rows are drawn). Two `FacetList`s narrow it: by device and by sound group
+  (`Preset::folder`; names that differ only by an s count as one). Every word of the search must fit name, device or group.
+- One click plays an instrument's preset (`rest/preset_listen.h`: a phrase rendered in the background, only while the song stands; pref
+  `browser.listen`), a double-click uses it. In Change (a device's rail) one click swaps it in. A preset travels as its id, one of the
+  user's own as `my:` + name (`kOwnPreset`); `DevicesDock::freshDevice` makes the device's song value.
+- Marks (`tags.h`): a star = favourite, a dot = one of eight colours, each colour a tag with a name. Devices: `devices.favourites` as
+  before; colours of devices, and stars and colours of presets: `browser.tags` (JSON). Samples keep star and colour in samples.json
+  (`BrowserSounds` is the bridge). A renamed or removed own preset must go through `BrowserDrawer::presetRenamed`.
+- Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument.
 
 ### Instrument emblems (`emblems.h`, 23 Dec 2026)
 In the browser an instrument does not show a small copy of its device picture (they looked alike) but an emblem: its
@@ -131,7 +143,7 @@ The paths are parsed once; drawing is a few gradients and paths, no blur, no tim
 
 ## Devices dock (`dock.h`, `song_link.h`)
 - One track's chain read from the song value: `t.inst` (`preset` = type, flat params) and `t.fx` (`{id,type,on,p}`, Pro EQ
-  `p.bands`). Track picker, Instruments / Effects buttons; the browser drawer opens above the devices.
+  `p.bands`). Track picker; the browser drawer opens above the devices.
 - A dial: live `params` entry to the engine (`{"n":track,"k":"fx","i":scene index,"p":{..}}`, the scene index skips switched-off
   slots; instruments `"k":"inst"`) and a song write without a new scene. Power, presets, choices, add, remove: song write + new scene.
 - Structural changes rebuild the chain on the next frame (`later()`), never inside the click that asked.
@@ -196,10 +208,9 @@ device goes to another track.
   stereo `MeterView` at the picture's right edge (the window's one meter pass) and their picture draws `LiveLevels`
   (level history for Loudness / Meter, correlation dot for Meter, a 32-band DFT of the scope frames for Spectrum when the
   engine sends scopes, else level-scaled bars, the Tuner needle leans with the balance). Pictures redraw at most 30/s.
-- Own drawers (Ilja 17 Dec, task BTS: Samples and Chord sets are not browser modes): `DevicesDock::addDrawer(name, page)`
+- Own drawers (Chord sets; Samples is a tab of the Browser again since 23 Dec 2026): `DevicesDock::addDrawer(name, page)`
   puts a button in the dock's bar and the page where the browser opens; one drawer at a time, the device browser and a
-  drawer close each other. Pages are plugged in from AppCore: `devicesDock()->addDrawer("Samples", <smp::SampleBrowser,
-  compact>)` (PR 1068); Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
+  drawer close each other. Pages are plugged in from AppCore: Chord sets = `midiwin::makeChordPicker(hub())` (PR 1067 picker, docked: stays open).
 - Test: `fortuan_native_devices_test` writes dock-live.png and dock-drawer.png.
 
 ## Note devices, sidechain, Utility (22 Dec 2026)

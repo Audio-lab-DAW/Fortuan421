@@ -698,7 +698,7 @@ int main(int argc, char** argv) {
           const SkRect q = panel()->winRect();
           ScrollEvent w;
           w.x = std::max(q.left() + 12, 240.f); w.y = q.centerY();
-          w.dx = 40;
+          w.dx = -40;
           app->scroll(w);
           settle(0.05);
         }

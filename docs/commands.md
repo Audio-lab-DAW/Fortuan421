@@ -162,7 +162,10 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Previous area | Shift+F6 | `view.prevArea` |
 | Focus on / off |  | `view.focus` |
 | Night on / off |  | `view.night` |
+| Browser on / off |  | `view.browser` |
 | Samples on / off |  | `view.samples` |
+| All presets on / off |  | `view.presets` |
+| Favourites on / off |  | `view.favourites` |
 | Note editor on / off (selected clip) | P (arrangement) | `view.noteEditor` |
 | Workshop: commands, macros and my toolbar |  | `view.commandsTab` |
 
@@ -469,4 +472,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
 
-385 commands.
+388 commands.

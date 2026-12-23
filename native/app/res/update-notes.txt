@@ -14,6 +14,7 @@ v1.836 Compressor, Echo, Timeless delay, the reverbs, Clipper and Saturate have 
 v1.836 The Map's settings (Heat, Beat, Bars, Track and the others) are hidden and come up when the mouse is on them or near them.
 v1.836 Note effects before the instrument: the + on the arrow in front of an instrument adds repeats, strum, latch, note length, quantize, velocity, filter, mono, random, accents and note delay, with 72 presets. Every arrow of the device chain has a +, so an effect goes exactly where you want it.
 v1.836 Add effect: eight new quiet drawings behind the button, one per track, with even lines and centred.
+v1.836 Browser: the Samples button is now Browser, with samples, all presets in one list, stars, and colour tags with a name and a tab of their own.
 v1.836 281 new presets, each one clearly different from the others, and the preset lists are sorted into tidy groups. All your old presets are still there and sound the same.
 v1.835 Settings: an X at the top right closes the window, and Done sits at the bottom right.
 v1.835 Plug-ins are full devices now: parameters, presets, Remote Controls, Modulators and automation right on the device.
