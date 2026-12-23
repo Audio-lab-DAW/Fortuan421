@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "arrange/note_art.h"
 #include "arrange/arrange.h"
 #include "core/ui/view.h"
 #include "include/core/SkImage.h"
@@ -73,7 +74,7 @@ class SongOverview : public View {
   static constexpr float kCol = 128, kTop = 34;
   struct Line { SkPath path; SkColor color; };          // beats across, 0..1 down
   struct Row { int track; std::vector<Line> lines; double a = 0, b = 0; };  // a..b: a group's clips
-  struct Art { SkPath path; bool wave = false; };       // beats from the clip's start, 0..1 down
+  struct Art { SkPath path; sk_sp<SkVertices> notes; double px = 0; float h = 0; SkColor ink = 0; };  // beats from the clip's start, 0..1 down; the notes for one zoom and height (note_art.h)
   // where everything is on the way: k = how far it looks like the overview, w = how far things have moved to their place
   struct Geo { float k, w, q, qy; double ppb; float x0, col, pl, pr, top, bot, low; };
   Geo geo() const;
@@ -92,7 +93,7 @@ class SongOverview : public View {
   double bandEnd() const;                               // from this scale on it is all overview
   void show(bool under);                                // draw the arrangement under it, or not
   void build();                                         // rows and automation lines, once per change of the song
-  const Art& art(const song::Clip& c);
+  Art& art(const song::Clip& c);
   void clampView();
   uint64_t sign() const;                                // what the picture depends on besides the place and size
   int rowOf(int track) const;

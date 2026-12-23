@@ -325,10 +325,13 @@ void LoopDock::look(SkCanvas* c, const Ctx& x, const song::Clip& k, SkColor col,
   const bool head = r.height() >= 28;
   if (r.width() > 2 && r.height() > 8) {
     const SkRect body = SkRect::MakeLTRB(r.left(), r.top() + (head ? 16 : 2), r.right(), r.bottom() - 2);
-    SkMatrix m = SkMatrix::Translate(body.left(), body.top());
-    const float bh = k.midi ? std::max(2.f, std::round(body.height())) : 1;  // MIDI pictures are in points down
-    m.preScale(r.width() / (float)std::max(1e-6, fold ? k.len : std::min(k.len, r.width() / ppb)), k.midi ? 1 : body.height());
-    c->drawPicture(fT->clipPicture(k, col, x.th, false, bh), &m, nullptr);
+    const double sx = r.width() / std::max(1e-6, fold ? k.len : std::min(k.len, r.width() / ppb));
+    if (k.midi) fT->drawNotes(c, k, col, x.th, false, body.left(), body.top(), sx, body.height(), {}, "|dock");
+    else {
+      SkMatrix m = SkMatrix::Translate(body.left(), body.top());
+      m.preScale((float)sx, body.height());
+      c->drawPicture(fT->clipPicture(k, col, x.th), &m, nullptr);
+    }
   }
   const float fw = fold ? std::clamp(r.width() * 0.18f, 6.f, 15.f) : 0;
   if (fold) {  // three pleats
