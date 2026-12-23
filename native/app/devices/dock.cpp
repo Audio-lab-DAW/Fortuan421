@@ -19,6 +19,7 @@
 #include "song/song.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
+#include "yoga/Yoga.h"
 
 namespace fn::dev {
 using namespace fn::ui;
