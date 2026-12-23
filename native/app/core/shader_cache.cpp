@@ -1,5 +1,7 @@
 #include "core/shader_cache.h"
 
+#include "fn_version.h"
+
 #include <chrono>
 #include <cstdint>
 #include <cstring>

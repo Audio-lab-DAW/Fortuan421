@@ -203,7 +203,6 @@ elseif(WIN32)
 else()
   target_sources(fn_core PRIVATE ctl/midi_none.cpp)
 endif()
-target_compile_definitions(fn_core PUBLIC FN_APP_VERSION="${PROJECT_VERSION}")
 # task SPN: the version Fortuan shows (splash, About, Settings card): -DFN_DAW_VERSION=..., else native/app/res/daw-version.txt
 # (task NUI16: the web app's desktop/app-version-dev.json is gone; res/daw-version.txt carries its last number on)
 set(FN_DAW_VERSION "" CACHE STRING "the version the app shows (empty = native/app/res/daw-version.txt)")
@@ -215,10 +214,8 @@ endif()
 if(NOT _dawv)
   set(_dawv "${PROJECT_VERSION}")
 endif()
-target_compile_definitions(fn_core PUBLIC FN_DAW_VERSION="${_dawv}")
 # the CI run number (build N in the release name), shown in the window title and the Mac bundle version; empty = local build
 set(FN_BUILD_NUMBER "$ENV{GITHUB_RUN_NUMBER}" CACHE STRING "the build number the app shows (CI run number)")
-target_compile_definitions(fn_core PUBLIC FN_BUILD_NUMBER="${FN_BUILD_NUMBER}")
 if(FN_BUILD_NUMBER)
   set(_bundlev "${FN_BUILD_NUMBER}")
 else()
@@ -236,7 +233,23 @@ elseif(WIN32)
 else()
   set(_plat "linux-x64")
 endif()
-target_compile_definitions(fn_core PUBLIC FN_APP_PLATFORM="${_plat}")
+# the live preview (tools/native-app/preview_mac.sh): a Mac app beside the installed one, with its own name, bundle id,
+# settings folder and key store; it never updates itself. FN_PREVIEW_SCRIPT is the follower it starts.
+option(FN_PREVIEW "Build Fortuan Preview, the live preview app (Mac)" OFF)
+set(FN_PREVIEW_LABEL "" CACHE STRING "what the preview's window title says after the version (the commit)")
+set(FN_PREVIEW_SCRIPT "" CACHE STRING "the script the preview starts to follow main")
+if(FN_PREVIEW)
+  set(_appname "Fortuan Preview")
+  set(_bundleid "com.fortuan.421.preview")
+  target_compile_definitions(fn_core PUBLIC FN_PREVIEW=1)
+else()
+  set(_appname "Fortuan Native")
+  set(_bundleid "com.fortuan.421.native")
+endif()
+# versions go through a header, not compiler flags: a new version then recompiles the few files that show it, not the app
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fn_version.h.in" "${CMAKE_BINARY_DIR}/gen/fn_version.h" @ONLY)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fn_preview.h.in" "${CMAKE_BINARY_DIR}/gen/fn_preview.h" @ONLY)
+target_include_directories(fn_core PUBLIC "${CMAKE_BINARY_DIR}/gen")
 target_include_directories(fn_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fn_core PUBLIC fn_skia fn_yoga fn_model)
 # task NGP clipfx: audio clip devices (render-once pipeline, gain line, Clip FX, Slice & Rearrange, Strip silence, Bounce)
@@ -590,7 +603,9 @@ elseif(APPLE)
   add_executable(fortuan_native MACOSX_BUNDLE platform/mac/main_mac.mm platform/gpu_selftest.cpp "${_icns}")
   set_source_files_properties(platform/mac/main_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
   set_target_properties(fortuan_native PROPERTIES
-    OUTPUT_NAME "Fortuan Native"
+    OUTPUT_NAME "${_appname}"
+    MACOSX_BUNDLE_BUNDLE_NAME "${_appname}"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "${_bundleid}"
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/platform/mac/Info.plist.in
     MACOSX_BUNDLE_BUNDLE_VERSION ${_bundlev}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${_dawv})
