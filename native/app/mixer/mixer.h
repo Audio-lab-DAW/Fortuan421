@@ -256,6 +256,7 @@ class MixerPanel : public View {
   void setPanelWidth(float w);
   SkPoint place() const { return {fX, fY}; }
   float panelWidth() const;
+  SkRect floatRect() const;   // the window with its tab, window points; right after a change too, before the next layout
   float fullWidth() const;    // every channel and the Master: the window is never wider
   void fitWidth();            // a channel's width changed: the window follows
   SkRect tabRect() const;     // the tab (local), the only place that moves the window
