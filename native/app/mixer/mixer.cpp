@@ -276,6 +276,7 @@ MixerStrip::MixerStrip(MixerPanel* p, int track) : fP(p), fTrack(track) {
   fMeter = add<MeterView>(MeterView::StereoBar, 10, 100);
   fScope = add<MeterView>(MeterView::Scope, 60, 30);
   fScope->ghosts = 6;
+  fScope->fillBox = true;
   fPanScope = add<MeterView>(MeterView::Scope, 60, 20);
   fPanScope->ghosts = 6;
   fPanScope->folded = true;

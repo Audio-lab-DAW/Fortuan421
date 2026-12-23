@@ -740,7 +740,7 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
                       std::vector<SkColor>& bot) const {
   const SkRect b = bounds();
   if (fKind == Scope) {
-    const float s = std::min(b.width(), b.height()) / 2 - 2, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
+    const float s = std::min(b.width(), b.height()) / 2 - 2, sx = fillBox ? b.width() / 2 - 2 : s, sy = fillBox ? b.height() / 2 - 2 : s, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
     const SkColor one = dots == Dots::Accent ? withAlpha(th.accent, 0.6f) : 0xffe8ecf4;
     // older pictures are fainter and thinner: the whole trail costs about three pictures
     for (size_t age = fClouds.size(); age-- > 0;) {
@@ -758,7 +758,7 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
       }
       const float a = std::max(std::fabs(p.x()), std::fabs(p.y())) / 1.25f;
       const SkColor col = dots == Dots::Heat ? HistoryView::heatColor(std::pow(std::min(1.f, a), 0.7f)) : one;
-      float px = cx + std::clamp(p.x(), -1.f, 1.f) * s, py = cy - std::clamp(p.y(), -1.f, 1.f) * s;
+      float px = cx + std::clamp(p.x(), -1.f, 1.f) * sx, py = cy - std::clamp(p.y(), -1.f, 1.f) * sy;
       rs.push_back(SkRect::MakeLTRB(px - d / 2, py - d / 2, px + d / 2, py + d / 2));
       top.push_back(faded(col));
       bot.push_back(top.back());
