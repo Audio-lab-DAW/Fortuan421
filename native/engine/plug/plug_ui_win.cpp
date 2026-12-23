@@ -18,6 +18,7 @@
 #include <ole2.h>
 #include <process.h>
 #include "plug_ui.h"
+#include "plug_snap.h"
 #include "../../host/plugin_api.h"
 #include <atomic>
 #include <cstdio>
@@ -426,6 +427,12 @@ bool plugUiCanResize(const std::string& key) {
 // task VPW: the zoom menu is the Mac's for now (Windows plug-ins scale with the system's DPI)
 bool plugUiZoom(const std::string&, double, int&, int&, std::string& err) { err = "zoom is not available on Windows yet"; return false; }
 double plugUiZoomOf(const std::string&) { return 1; }
+
+bool plugUiSnap(const std::string& key, const std::string& file, std::string& err) {
+    auto it = gOpen.find(key);
+    if (it == gOpen.end() || !it->second.win || !IsWindowVisible(it->second.win)) { err = "this plug-in's window is not in view"; return false; }
+    return plugSnapView((void*)it->second.win, it->second.cw, it->second.ch, file, err);
+}
 
 int plugUiApp(bool shown) {
     gAppShown = shown; int n = 0;

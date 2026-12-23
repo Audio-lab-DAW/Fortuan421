@@ -33,6 +33,7 @@ namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; }
+namespace plug { class PicKeeper; }
 class SoundPage;
 namespace clipfx { class ClipFx; class ClipDock; }
 
@@ -257,6 +258,7 @@ class AppCore {
   smp::SamplesFeature* fSamples = nullptr;
   ui::KeyPiano* fKeys = nullptr;
   bool fDevicesOn = true;
+  void placeMap();  // shown or hidden as the user has it, or aside while the browser needs its place
   void applyLayout();  // Settings > Layout: the order of tracks, devices, transport and Map, headers left or right
   std::vector<std::string> fLayout;
   // the selected audio clip's own devices in the dock
@@ -282,6 +284,7 @@ class AppCore {
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
   class ScanClock;
+  plug::PicKeeper* fPics = nullptr;  // the plug-ins' pictures; a view of the window
   bool fToldPlugins = false;
   class PlugClock;  // core/plug_keep.cpp: the settings of the song's plug-ins
   void wirePlugs(bool atStart);

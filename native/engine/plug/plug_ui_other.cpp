@@ -1,5 +1,6 @@
 // The plug-ins' windows where alengine has none (the Linux build of the core): see plug_ui.h.
 #include "plug_ui.h"
+#include "plug_snap.h"
 
 #include <chrono>
 #include <mutex>
@@ -35,5 +36,6 @@ bool plugUiResize(const std::string&, int&, int&, std::string& err) { err = "plu
 bool plugUiCanResize(const std::string&) { return false; }
 bool plugUiZoom(const std::string&, double, int&, int&, std::string& err) { err = "plug-in windows open in the Mac app only"; return false; }
 double plugUiZoomOf(const std::string&) { return 1; }
+bool plugUiSnap(const std::string&, const std::string&, std::string& err) { err = "plug-in windows open in the Mac app only"; return false; }
 void plugUiSizeSink(std::function<void(const std::string&, int, int)>) {}
 }  // namespace al

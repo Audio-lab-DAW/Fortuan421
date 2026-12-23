@@ -595,6 +595,7 @@ static SyncOutRing NPS;
 #include "../../host/ctl_params.h"   // task NB P1F: pitch bend and mod wheel by title
 #ifdef AL_WITH_VST3
 #include "../plug/vst3_nodes.h"   // task NB, N4
+#include "../plug/plug_snap.h"
 #include "../plug/plug_ui.h"      // task NB, VST3 part 3: the plug-ins' windows
 #endif
 #include <climits>
@@ -646,6 +647,13 @@ bool scannerChild(int argc, char** argv, int& code) {
     return vst3ScannerChild(argc, argv, code);
 #else
     (void)argc; (void)argv; (void)code; return false;
+#endif
+}
+bool plugWindowPicture(const std::string& path, const std::string& uid, const std::string& file, int seconds) {
+#ifdef AL_WITH_VST3
+    return !E.selfExe.empty() && plugShot(E.selfExe, path, uid, file, seconds);
+#else
+    (void)path; (void)uid; (void)file; (void)seconds; return false;
 #endif
 }
 void init(const char* argv0) {
