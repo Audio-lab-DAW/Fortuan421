@@ -96,6 +96,22 @@ const Line kLines[] = {
      " || Terrain > Landscape: c:ta / c:tb / morph* det | Water: rip ten damp | Touch: push press rain"
      " || Tone > Filter: c:fmode / cut! + res ktrk / fenv drive | Amp: att dec sus / rel vsens"
      " || Voice > Voices: c:vmode / c:hifi / voices glide spread | Tune: tune fine | ~Output: gain*"},
+    {"vxsyn", true,
+     "Voice > Pitch: c:key / c:scale / str* rt | Range: c:rng / c:lat / oct lo hi | Feel: hum vib / trn glide | Loudness: thr* + l2v l2f / b2f br2n"
+     " || Sound > Osc 1: c:w1 / uni det | Osc 2: c:w2 / mix* o2 | Sub and noise: c:subw / sub noise drv | Filter: c:fty / cut* res fenv fdec"
+     " || Shape > Envelope: aa ad / as ar | Gate: c:g16 / c:leg / gl | ~Output: vol* + dly / rev"},
+    {"quasar", true,
+     "Start > Fate: c:fate / c:event / c:shot | Voice: voices glide / tune fine | Scale: c:real / msun | Compare: c:ab / c:setb | ~Output: level* + mix / morph"
+     " || Binary > Spiral: c:bsync / c:bnote / bin* btime bratio | Orbit shape: bstart becc btilt | Tone: bharm bwave bcurve"
+     " || Ring > Ring: rng* rspin rmodes / rover rstrike rlen | Drone: drn* dripple dscan / dmoan dcav doct"
+     " || Disk > Disk: dsk! + din dout / dheat dvisc | Flicker: dflick dfrate | Colour: dfifth dspots"
+     " || Matter > Wave: c:mtab / mat* mpos mwarp | Layers: msub mnoise | Filter: mcut* mres"
+     " || Hole > Mass: mass! + depth sense / hold tex | Horizon: c:hsync / c:hnote / hor* plunge edge | Freeze: hang linger | Quality: c:pol / c:q"
+     " || Bend > Redshift: c:blue / shift* bend dim dilate | Tidal: tilt tstr / smear tear | Gas: grain heat turb"
+     " || Spin > Spin: spin* srate / c:ssync / c:snote | Direction: c:sdir | Stereo: kepler dopp swid"
+     " || Light > Photon ring: ring* orbits / pgap pfade glow | Hawking: hawk* htemp hdel / c:hdsync / c:hdnote | Second output: c:hout"
+     " || Orbit > Orbit: cap* oper / c:osync / c:onote | Loop: odec insp loop"
+     " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: pdel / c:pdsync / c:pdnote | Tone: lo= hi= / res | Drift: drift drate"},
     {"grid", true,
      "Filter: cutoff! + res | Envelope: a d / s r | Voices: det | ~Output: gain*"},
     {"latt", true,
