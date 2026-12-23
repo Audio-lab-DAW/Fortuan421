@@ -9,11 +9,12 @@
 # else main. A new commit is built in the background and the preview closes and opens again with it.
 # Close the app = the following stops too. Nothing runs at login. A build that fails, or a new version that does not start,
 # leaves the last working preview as it was. It waits for the release builds (GitHub runner) on this Mac, builds on the
-# small cores while a music app is at work, and does not close the preview while it plays or records.
+# small cores while a music app is at work, and does not close the preview while it plays or records, or within two minutes of
+# the last touch.
 # Everything is in ~/.cache/fortuan-native/preview (log: preview.log). To remove it all, delete that folder and the app, and
 # ~/Library/Application Support/Fortuan Preview.
 set -uo pipefail
-REV=3   # raise it with every change here: the app runs its own copy of this script, and only a newer one replaces it
+REV=4   # raise it with every change here: the app runs its own copy of this script, and only a newer one replaces it
 
 main() {
   MAIN_AT=""; MAIN_V=""; NEW=""
@@ -143,18 +144,25 @@ pace() {  # while music or a release build runs, the build keeps to the small co
 
 update() {  # 0 = STAGE is ready or nothing to do, 1 = this commit does not build, 2 = try again (no network)
   fetch || return 2
-  if [ "$(trees_of)" = "$(cat "$HOME_DIR/installed-trees" 2>/dev/null)" ]; then head_of > "$HOME_DIR/installed-commit"; return 0; fi
+  if [ "$(trees_of)" = "$(cat "$HOME_DIR/installed-trees" 2>/dev/null)" ]; then rm -rf "$STAGE"; head_of > "$HOME_DIR/installed-commit"; return 0; fi
   build
 }
 
-is_front() { [ "$(lsappinfo info -only pid "$(lsappinfo front)" 2>/dev/null | grep -oE '[0-9]+$')" = "$1" ]; }
+is_front() { [ "$(lsappinfo info -only pid "$(lsappinfo front)" 2>/dev/null | grep -oE 'pid"? ?= ?[0-9]+' | grep -oE '[0-9]+$' | head -1)" = "$1" ]; }
+untouched() { ioreg -r -d1 -c IOHIDSystem | awk '/"HIDIdleTime"/{print int($NF/1e9); exit}'; }   # seconds since the last key, click or move
+in_use() {  # the preview was in front and touched in the last two minutes: the user works in it (USED = the last touch)
+  local now t; now=$(date +%s)
+  if is_front "$1"; then t=$(untouched); t=$((now - ${t:-0})); [ "$t" -gt "$USED" ] && USED=$t; fi
+  [ $((now - USED)) -lt "${FN_PREVIEW_QUIET:-120}" ]
+}
 
 follow() {
   echo "$1" > "$PIDFILE"
   alive "$(cat "$LOCK" 2>/dev/null)" && return 0   # the follower of the last window goes on
   echo $$ > "$LOCK"
   renice -n 15 -p $$ > /dev/null 2>&1
-  local job="" want="" bad="" asked="" front="" full="" held="" tick=0 gone=0 last=0 t0=0 pid new code
+  local job="" want="" bad="" asked="" front="" full="" held="" tick=0 gone=0 last=0 t0=0 pid new code said="" busy=""
+  USED=$(date +%s)
   log "following ${FIXED:-the newest work}"
   while :; do
     pid=$(cat "$PIDFILE" 2>/dev/null)
@@ -188,14 +196,20 @@ follow() {
     if [ -z "$job" ] && [ -z "$asked" ] && [ "$(rev_of "$SELF")" -gt "$REV" ] 2>/dev/null; then   # a newer script goes on from here
       log "going on with script $(rev_of "$SELF")"; rm -f "$LOCK"; exec /bin/bash "$SELF" follow "$pid"
     fi
-    if [ -z "$job" ] && [ -z "$asked" ] && [ -f "$STAGE/commit" ]; then
+    busy=""   # looked at only while a new version is on its way
+    if [ -z "$asked" ] && { [ -n "$job" ] || [ -f "$STAGE/commit" ]; }; then in_use "$pid" && busy=1; fi
+    if [ -z "$job" ] && [ -n "$busy" ] && [ -f "$STAGE/commit" ] && [ "$said" != "$(cat "$STAGE/commit")" ]; then
+      said=$(cat "$STAGE/commit"); log "${said:0:8} waits until the preview is not touched for ${FN_PREVIEW_QUIET:-120} s"
+    fi
+    if [ -z "$job" ] && [ -z "$asked" ] && [ -z "$busy" ] && [ -f "$STAGE/commit" ]; then
       is_front "$pid" && front=1 || front=""
       rm -f "$SET/restart-ok"; asked=1; kill -TERM "$pid"   # it closes once it does not play or record
     fi
     if [ -z "$job" ] && [ -z "$asked" ] && [ $(( $(date +%s) - last )) -ge "$POLL" ]; then
       last=$(date +%s)
       pick && new="$NEW" || new=""
-      if [ -n "$new" ] && [ "$new" != "$(cat "$HOME_DIR/installed-commit" 2>/dev/null)" ] && [ "$new" != "$bad" ]; then
+      if [ -n "$new" ] && [ "$new" != "$(cat "$HOME_DIR/installed-commit" 2>/dev/null)" ] && [ "$new" != "$bad" ] &&
+         [ "$new" != "$(cat "$STAGE/commit" 2>/dev/null)" ]; then
         if releasing; then
           [ "$held" = "$new" ] || log "new: ${new:0:8}, waiting for the release build on this Mac"
           held="$new"; sleep 1; continue
@@ -204,7 +218,7 @@ follow() {
           [ -z "$full" ] && log "less than ${FN_PREVIEW_ROOM:-1500} MB free on the disk: waiting with ${new:0:8}"
           full=1; continue
         fi
-        full=""; want="$new"; t0=$(date +%s); log "new: ${new:0:8} on $BRANCH, building"
+        full=""; want="$new"; t0=$(date +%s); USED=$t0; log "new: ${new:0:8} on $BRANCH, building"
         update &
         job=$!; PACE=""
       fi
