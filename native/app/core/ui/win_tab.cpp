@@ -391,7 +391,7 @@ std::vector<MenuItem> WinTab::menu() {
   return m;
 }
 
-void WinTab::openMenuAt(SkPoint at) { if (window()) openMenu(*window(), menu(), at); }
+void WinTab::openMenuAt(SkPoint at) { if (window()) openMenu(*window(), menu(), at, layer()); }  // from its window: a pop-up stays open under its own menu
 
 namespace {
 WinTab* put(View* win, View* row, bool inside, const std::string& name, std::function<void()> close, std::function<std::vector<MenuItem>()> own) {
