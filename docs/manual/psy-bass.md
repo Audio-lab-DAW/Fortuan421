@@ -16,6 +16,8 @@ Tip: rolling psy bass lives low — typically **E2 to A2** (41 to 55 Hz). Keep *
 
 ## What each control does, in sound terms
 
+In Fortuan Native the dials stand on two pages. **Bass** holds the sound in the order it is made: Oscillator (Square, Sub, Start phase, Blip, Blip time), Filter (slope, Cutoff, Resonance, Opening, Key track), Filter shape (Open time, Close time, Stays open, Close curve) and Amp (Attack, Decay, Sustain, Curve, Release). **Punch** holds Tick and Gate, Drive (Ladder drive, Drive, Saturate), Velocity (Velocity, Vel bright, Accent), the roll choice, and Output (Level, Low cut).
+
 ### Top row (always visible)
 - **Cutoff**: where the low-pass filter rests when closed, **40 to 8000 Hz** (default **420 Hz**). Lower is deeper and rounder; higher is brighter and buzzier. Most rolling basses sit around 200 to 700 Hz.
 - **Resonance**: boosts frequencies right at the cutoff, **0 to 95 %** (default **10 %**). A little adds a woody vowel; high values turn it into a squelchy acid or forest bass.
@@ -55,6 +57,7 @@ Tip: rolling psy bass lives low — typically **E2 to A2** (41 to 55 Hz). Keep *
 - **Drive**: softly saturates the wave before the filter, **0 to 100 %** (default **0 %**). Thickens the tone and makes the filter bite harder without harsh aliasing.
 - **Saturate**: soft saturation after the filter, **0 to 100 %** (default **20 %**). Adds warm harmonics and makes the bass feel fuller at the same peak level.
 - **Key track**: raises Cutoff automatically as you play higher notes (from A2 / 55 Hz upward), **0 to 100 %** (default **30 %**), keeping higher notes from sounding muffled.
+- **Level**: the output level, **-12 to +12 dB** (default **0 dB**). Use it to match presets; drive and saturation stay as they are.
 - **Low cut**: removes ultra-low rumble below this frequency, **10 to 120 Hz** (default **30 Hz**). At 30 Hz it strips wasted sub-rumble; push to ~85 Hz if your kick owns the sub and the bass plays an octave above.
 - **Start phase**: where the oscillator wave begins on each note when **Restart** is on, **0 to 360 deg** (default **0 deg**). **0 deg** starts cleanly at zero crossing (tightest, click-free); **90 deg** starts at the waveform peak for a sharper click.
 - **Ladder drive**: saturates each internal stage of the **24 dB** ladder filter, **0 to 100 %** (default **25 %**). Warms up resonance so it stays round instead of piercing; 0 % is clean linear; does nothing in **12 dB** mode.

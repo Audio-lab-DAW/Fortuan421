@@ -234,6 +234,17 @@ const Line kLines[] = {
      "Tone > Oscillator: fm* ratio / shape det sub | Vowel: va vb / q mouth | ~Output: gain* / wide tone"
      " || Move > Move: depth* mfm | Scrape: scr / scrR | Squeal: sq / sq1 sq2 | Bend: gl / gt"
      " || Dirt > Dirt: drive* fold / crush squash | Envelope: a r"},
+    {"psyb", true,
+     "Bass > Oscillator: mix sub / ph bl bt | Filter: c:ft / cut* res fe kt | Filter shape: fa fd / fs fc | Amp: aa ad as / ac ar"
+     " || Punch > Tick and gate: tk* gt | Drive: ld drv sat | Velocity: vl vc acc | Roll: c:@roll | ~Output: lv* / lc"},
+    {"crk", true,
+     "Pattern: c:@tuning / ns* spd len | Levels: l1 l2 l3 | Shape: shp | ~Output: mix*"},
+    {"rmat", true,
+     "Object > Shape: c:shape / modes* size | Material: mat! + damp / bright inh | Ring: bloom mute | Ratios: free1 free2 free3 free4 / free5 free6 free7 free8"
+     " || Play > Exciter: c:exc / c:mode / hard noise bpres bspd | Where: strike pick pwid | Voice: voices glide / tune fine | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: lv* / mix"},
+    {"fila", true,
+     "String > Model: c:body / c:len | String: loss! + bright / stiff nonlin | Sympathetic: c:syset / symp | Body: c:bodyr"
+     " || Play > Exciter: c:exc / c:mode / hard noise bpres bspd | Where: strike pick pwid | Voice: voices glide / tune fine | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: lv* / mix"},
     {"sbass", true,
      "Tone: shp! + h2 h3 / ss | Envelope: att dec / sus rel | Dirt: drv asy | Top: oct tp / cut lc | ~Output: wid"},
     {"sampler", true,
@@ -326,6 +337,13 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             else if (!w.empty() && w.back() == '*') { cell.job = 0; w.pop_back(); }
             else if (!w.empty() && w.back() == '=') { cell.job = 3; w.pop_back(); }  // a one-line slider
             else if (!w.empty() && w.back() == '-') w.pop_back();
+            // two old choices carry their whole tip text as the key; a line names them by a short alias
+            if (cell.choice && !w.empty() && w[0] == '@') {
+              static const std::pair<const char*, const char*> kAlias[] = {{"@roll", "Ready-made rolls"}, {"@tuning", "Off: Speed sets"}};
+              for (auto& [alias, start] : kAlias)
+                if (w == alias)
+                  for (auto& c : d.choices) if (c.k.rfind(start, 0) == 0) { w = c.k; break; }
+            }
             cell.k = w;
             const bool there = cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;
