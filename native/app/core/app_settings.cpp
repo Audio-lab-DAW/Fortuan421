@@ -310,6 +310,7 @@ void AppCore::wireSettings() {
     w.zoom = modsOf(p.text("arrange.zoomKey"));
     w.height = modsOf(p.text("arrange.heightKey"));
     w.side = modsOf(p.text("arrange.sideKey"));
+    w.other = modsOf(p.text("arrange.zoomOtherKey"));
     w.speed = p.number("arrange.zoomSpeed") / 100;
     w.invert = p.flag("arrange.zoomInvert");
     w.pinch = p.flag("arrange.pinch");

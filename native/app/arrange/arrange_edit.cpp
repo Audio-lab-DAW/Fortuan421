@@ -2579,7 +2579,9 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (fD == D::Zoom) {  // up = out, down = in, around the spot pressed
       const bool before = v.x0 < 0;
-      fS->zoomView(fPpb0 * std::exp(dy * 0.012) / v.ppb, fX0 + dx, 0);
+      ScrollEvent keys;
+      keys.mods = e.mods;
+      fS->zoomView(fPpb0 * std::exp(dy * 0.012) / v.ppb, fX0 + dx, 0, fS->zoomTall(fS->zoomBy(keys)));
       if (before) fS->roam();
       v.x0 = fBeat0 - fX0 / v.ppb - dx / v.ppb;
       fS->viewChanged();

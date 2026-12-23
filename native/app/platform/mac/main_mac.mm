@@ -486,7 +486,7 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 }
 - (void)magnifyWithEvent:(NSEvent*)e {
   NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
-  _host->core->pinch({(float)p.x, (float)p.y, (float)(1.0 + e.magnification), phaseOf(e.phase)});
+  _host->core->pinch({(float)p.x, (float)p.y, (float)(1.0 + e.magnification), phaseOf(e.phase), modsOf(e.modifierFlags)});
 }
 
 // ---- keyboard and text input ----

@@ -435,8 +435,60 @@ int main(int argc, char** argv) {
     app.pinch({w.x, w.y, 1.3f});
     settle(0.4);
     check(A->view().ppb > 14 && std::fabs(A->trackScale() - A->view().ppb / 12) < 0.01, "a pinch zooms the same way");
+    // the keys: only wider, only taller, and with Shift or Alt in a pinch
+    auto held = [&](uint32_t mods, float dy, float dx = 0) { w.mods = mods; w.dy = dy; w.dx = dx; app.scroll(w); settle(0.4); w.mods = kCtrl; w.dx = 0; };
+    struct Look { double p; float s, l; };
+    auto look = [&] { return Look{A->view().ppb, A->trackScale(), A->view().laneH}; };
+    auto near3 = [](double a, double b) { return std::fabs(a / b - 1) < 0.002; };
+    auto onlyWider = [&](Look a, Look b) { return b.p > a.p * 1.2 && b.s == a.s && b.l == a.l; };
+    auto onlyTaller = [&](Look a, Look b) { return b.p == a.p && b.s > a.s * 1.2 && near3(b.s / a.s, b.l / a.l); };
+    Look a = look();
+    const double b2 = beat();
+    held(kCtrl | kShift, 48);
+    check(onlyWider(a, look()) && std::fabs(beat() - b2) < 0.01, "Ctrl + Shift + wheel: only wider, around the pointer");
+    shot("zoom-key-wider");
+    held(kCtrl | kShift, 0, -48);
+    check(near3(look().p, a.p) && look().s == a.s, "and thinner again, also when the Mac turns the wheel sideways");
+    held(kCmd | kShift, 48); held(kCmd | kShift, -48);
+    check(near3(look().p, a.p) && look().s == a.s, "Cmd + Shift does the same");
+    a = look();
+    const float r2 = place();
+    held(kAlt, 48);
+    check(onlyTaller(a, look()) && std::fabs(place() - r2) < 0.02, "Alt + wheel: only taller, the lanes too, around the pointer");
+    shot("zoom-key-taller");
+    held(kAlt, -48);
+    check(near3(look().s, a.s) && near3(look().l, a.l), "and lower again");
+    for (int i = 0; i < 8; ++i) held(kAlt, -60);
+    check(std::fabs(A->trackScale() - A->minTrackScale()) < 1e-4 && A->view().ppb == a.p, "Alt stops at the lowest tracks");
+    held(kAlt, 48);
+    check(A->trackScale() > A->minTrackScale() * 1.3, "and turning back works at once");
+    A->setTrackScale(a.s); A->view().laneH = a.l; A->rowsChanged();
+    a = look();
+    app.pinch({w.x, w.y, 1.3f, Phase::None, kShift}); settle(0.4);
+    check(onlyWider(a, look()), "Shift + pinch: only wider");
+    a = look();
+    app.pinch({w.x, w.y, 1.3f, Phase::None, kAlt}); settle(0.4);
+    check(onlyTaller(a, look()), "Alt + pinch: only taller");
+    a = look();
+    held(kCtrl | kAlt, 30);
+    check(onlyTaller(a, look()), "Ctrl + Alt too (a pinch on a Windows touchpad)");
+    {  // over the ruler and the Map the same keys
+      const float wx = w.x, wy = w.y;
+      const SkRect ru = A->ruler()->winRect(), mp = A->overview()->winRect();
+      for (auto [q, name] : {std::pair{SkPoint{ru.left() + 300, ru.centerY()}, "ruler"}, {SkPoint{mp.centerX(), mp.centerY()}, "Map"}}) {
+        w.x = q.x(); w.y = q.y();
+        a = look(); held(kCtrl | kShift, 30);
+        check(onlyWider(a, look()), std::string("only wider over the ") + name);
+        a = look(); held(kAlt, 30);
+        check(onlyTaller(a, look()), std::string("only taller over the ") + name);
+      }
+      w.x = wx; w.y = wy;
+    }
     // the other choice: wider only
     P.set("arrange.zoomStyle", frame::Json("wide"));
+    a = look();
+    held(kCtrl | kShift, -48);
+    check(look().p < a.p * 0.8 && near3(look().p / a.p, look().s / a.s) && near3(look().p / a.p, look().l / a.l), "Zoom style, Wider only: the same keys zoom like a picture");
     const float s1 = A->trackScale(), l1 = A->view().laneH, y1 = A->view().y0;
     const double p1 = A->view().ppb;
     turn(48);
