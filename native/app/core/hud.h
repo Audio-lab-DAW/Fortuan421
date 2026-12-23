@@ -44,6 +44,7 @@ struct HudInfo {
   int widthPx = 0, heightPx = 0;
   double dirtyShare = 0;  // stage 4: share of the window redrawn in the last frame
   int dirtyRects = 0, views = 0;
+  bool shapesShown = true;  // the shape test is on screen (otherwise its count means nothing)
 };
 
 // Where the read-out sits (window points): `at` = the corner the user dragged it to (null = top right), kept inside the view.

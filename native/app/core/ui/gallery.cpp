@@ -22,8 +22,7 @@ bool ShapesView::tick(double now) {
   if (fLast >= 0) fT += std::min(now - fLast, 0.1);
   fLast = now;
   invalidate();
-  bool go = playing && !hidden() && window() && !window()->root()->hidden();
-  for (View* p = parent(); p && go; p = p->parent()) go = !p->hidden();
+  bool go = playing && shown();
   if (!go) fLast = -1;
   return go;
 }
