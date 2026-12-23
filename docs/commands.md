@@ -182,6 +182,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Restart Fortuan |  | `app.restart` |
 | Restart in safe mode… |  | `help.safeMode` |
 | Show the settings folder |  | `help.showFolder` |
+| Report a problem or a wrong answer |  | `help.report` |
 | Keyboard shortcuts | Cmd/Ctrl+/ | `help.shortcuts` |
 | What is new |  | `help.whatsNew` |
 | Controllers and MIDI mappings |  | `ctl.mappings` |

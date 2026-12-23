@@ -39,8 +39,9 @@ void check(bool ok, const std::string& what) {
 }
 
 struct TestHost : Host {
-  std::string clip, dir, app;
+  std::string clip, dir, app, by;
   std::string appPath() override { return app; }
+  std::string updatesBy() override { return by; }
   bool quitAsked = false;
   std::string dialogPick = "/tmp/picked.421";
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -488,6 +489,14 @@ void testUpdater(const std::string& out) {
   r.fr().prefs.set("general.checkUpdates", Json(false));
   r.fr().checkUpdatesQuietly();
   check(r.fr().updater.state() == Updater::Idle, "Settings: Look for new versions by itself = off");
+  r.host.by = "Microsoft Store";
+  r.fr().cmds.run("help.checkUpdates");
+  r.settle(0.3);
+  check(r.fr().updater.state() == Updater::Idle && r.findAny("The Microsoft Store keeps this copy of Fortuan up to date.") != nullptr,
+        "The Store's copy: Check for updates says who does it");
+  r.host.by.clear();
+  r.fr().cmds.run("help.report");
+  check(r.host.clip == "https://github.com/Audio-lab-DAW/Fortuan421/issues", "Report a problem copies the address");
   r.fr().prefs.set("general.checkUpdates", Json(true));
   r.fr().checkUpdatesQuietly();
   r.settle(0.3);

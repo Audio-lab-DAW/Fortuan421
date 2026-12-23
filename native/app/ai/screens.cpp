@@ -164,7 +164,8 @@ class AssistantView : public Panel {
       ui::MenuItem set{"Assistant settings", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); }};
       set.check = true;
       set.checked = !fSettings->hidden();
-      return std::vector<ui::MenuItem>{set, {"Undo the last answer's changes", [this] { fAi.assistant.undoLast(); }}, {"Clear the conversation", [this] { fAi.assistant.clear(); }}};
+      return std::vector<ui::MenuItem>{set, {"Undo the last answer's changes", [this] { fAi.assistant.undoLast(); }}, {"Clear the conversation", [this] { fAi.assistant.clear(); }},
+                                       {"Report an answer…", [this] { fAi.frame.cmds.run("help.report"); }}};
     };
     // settings (hidden until ⚙)
     fSettings = add<View>();
