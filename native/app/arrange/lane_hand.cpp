@@ -1389,11 +1389,11 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body, int w
   // the line under the pointer is bright and in front, the track's others faint, so one line can be followed among many
   const bool pick = fNearTrack == t.id && !fNearKey.empty();
   if (which == 2 && !pick) return;
-  struct Drawn { SkPath path; SkColor col; bool near; };
+  struct Drawn { SkPath path; SkColor col; bool hot; };
   std::vector<Drawn> lines;
   auto add = [&](const std::vector<Pt>& p, double o, SkColor col, const std::string& name) {
-    const bool near = pick && name == fNearKey;
-    if (p.empty() || (which == 1 && near) || (which == 2 && !near)) return;
+    const bool hot = pick && name == fNearKey;
+    if (p.empty() || (which == 1 && hot) || (which == 2 && !hot)) return;
     auto Y = [&](double v) { return foldY(body, v); };
     const double A = beatAt(xa) - o, B = beatAt(xb) - o;
     SkPath path;
@@ -1428,7 +1428,7 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body, int w
     }
     rest();
     path.lineTo(xb, Y(song::ptsAt(p, B, p.back().v)));
-    lines.push_back({std::move(path), col, near});
+    lines.push_back({std::move(path), col, hot});
   };
   if (!k.env.empty()) {
     for (const char* key : kEnvKeys) {
@@ -1440,8 +1440,8 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body, int w
   if (lines.empty()) return;
   c->save();
   c->clipRect(body.makeInset(1, 0));
-  for (const Drawn& l : lines) if (!l.near) hairPath(c, l.path, pick ? withAlpha(l.col, 0.28f) : l.col);
-  for (const Drawn& l : lines) if (l.near) hairPath(c, l.path, mix(l.col, 0xffffffff, 0.7f), 2);  // two device pixels, lighter, no glow
+  for (const Drawn& l : lines) if (!l.hot) hairPath(c, l.path, pick ? withAlpha(l.col, 0.28f) : l.col);
+  for (const Drawn& l : lines) if (l.hot) hairPath(c, l.path, mix(l.col, 0xffffffff, 0.7f), 2);  // two device pixels, lighter, no glow
   c->restore();
 }
 

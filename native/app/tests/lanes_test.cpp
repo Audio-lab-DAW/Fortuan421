@@ -221,10 +221,10 @@ int main(int argc, char** argv) {
       const auto b3 = rows(3, t0, t1, lit);
       check(b3.size() == 2 && !a.empty() && std::abs(b3[0] - a[0]) <= 1, "folded: the line under the pointer is lighter and two pixels (" + std::to_string(b3.size()) + " rows)");
       check(rows(3, t0, t1, cp).empty() && rows(3, t0, t1, cv).empty(), "folded: the other line is faint");
-      int far = 0, farLit = 0;  // the same on the track's next clip
+      int plain = 0, farLit = 0;  // the same on the track's next clip
       for (int x = int(X(o + 40) * 2); x < int(X(o + 56) * 2); ++x)
-        for (int y = int(t0 * 2); y < int(t1 * 2); ++y) { far += pm.getColor(x, y) == cp; farLit += pm.getColor(x, y) == lit; }
-      check(far == 0 && farLit > 0, "folded: bright and faint along the whole track (" + std::to_string(farLit) + " bright pixels further on)");
+        for (int y = int(t0 * 2); y < int(t1 * 2); ++y) { plain += pm.getColor(x, y) == cp; farLit += pm.getColor(x, y) == lit; }
+      check(plain == 0 && farLit > 0, "folded: bright and faint along the whole track (" + std::to_string(farLit) + " bright pixels further on)");
       move(X(o + 3), t1 - 12);
       shot2("own-colours-folded-between");
       check(hand.nearKey().empty() && rows(3, t0, t1, lit).empty() && rows(44, t0, t1, cp).size() == 1, "folded: away from the lines they are all as before (" + hand.nearKey() + ")");
