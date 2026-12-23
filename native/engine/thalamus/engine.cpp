@@ -184,6 +184,11 @@
 //   track as soon as what it hears is done, with the same bits for any number of threads. "twobuf" takes "threads" (0 = automatic);
 //   status "twoBuf" says threads, threadsUsed, threadsAuto, work. A gap is told as {"ev":"dropout","n","track","share","all","live"}:
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
+// alengine 1.71 (23 Dec, Ilja: the sound still stutters when the Mac's volume changes while a song plays): the notices of a
+//   volume step are written down on Core Audio's thread and handled on the engine's own (watchWorker), equal ones once, and each
+//   reads one number of the device in use. Before, every rate and buffer notice asked every device of the computer for everything
+//   it has, on Core Audio's thread. deviceInfo asks one device only. status and 'running' "deviceSkips": the device's own clock
+//   left out or repeated time; status "deviceScans": looks through all devices. Check volume_keys_check.py.
 // alengine 1.69 (task CPP stage 4, 21 Dec): job kinds "a2m" (a2mCore: pitch line, level, flux, salience, bands; "sr" exact rate) and
 //   "cpe" (the Pitch Editor's render: cv, notes, tm as number lists). engine/jobs/aj_pitch.h, ports to the bit.
 // alengine 1.68 (task CPP stage 3b, 21 Dec): job kind "cx", the Complex warp renders (q 0 Normal, 1 Light, 2 High; st/fm/fk pitch
