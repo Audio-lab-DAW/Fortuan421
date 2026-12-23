@@ -26,6 +26,7 @@ struct Layer {
 };
 struct Emblem {
   SkColor hue, accent;
+  int plate = 0;  // 0 dark, 1 solid (the brand colour), 2 light (warm white)
   std::vector<Layer> layers;
 };
 
@@ -33,7 +34,7 @@ const std::unordered_map<std::string, Emblem>& all() {
   static const std::unordered_map<std::string, Emblem> m = [] {
     std::unordered_map<std::string, Emblem> out;
     Emblem* cur = nullptr;
-#define EMBLEM(type, tileC, accentC) cur = &out[type]; cur->hue = tileC; cur->accent = accentC;
+#define EMBLEM(type, hueC, accentC, plateN) cur = &out[type]; cur->hue = hueC; cur->accent = accentC; cur->plate = plateN;
 #define LAYER(width, colour, a, d) cur->layers.push_back({width, colour, a, SkParsePath::FromSVGString(d).value_or(SkPath())});
 #include "devices/emblems.inc"
 #undef EMBLEM
@@ -55,13 +56,23 @@ bool drawEmblem(SkCanvas* c, const SkRect& r, const std::string& type, float rou
   auto it = all().find(type);
   if (it == all().end()) return false;
   const Emblem& e = it->second;
-  // the same numbers as tools/native-app/make_emblems.py: a nearly black tile in the hue, ink from white into the hue
-  constexpr float kTop = 0.20f, kBottom = 0.07f, kCut = 0.09f, kInk0 = 1.92f, kInk1 = 1.30f;
+  // the same numbers as tools/native-app/make_emblems.py (colours()): every instrument is a brand with its own plate
+  SkColor g0, g1, i0, i1, cut, hc;
+  if (e.plate == 1) {  // the brand colour, a white mark
+    g0 = shade(e.hue, 1.08f), g1 = shade(e.hue, 0.70f), i0 = SK_ColorWHITE, i1 = shade(e.hue, 1.82f);
+    cut = shade(e.hue, 0.42f), hc = shade(e.hue, 0.55f);
+  } else if (e.plate == 2) {  // warm white, the mark in the dark brand colour
+    g0 = 0xfff6f3ec, g1 = 0xffdcd7cb, i0 = shade(e.hue, 0.86f), i1 = shade(e.hue, 0.52f);
+    cut = 0xffece8de, hc = shade(e.hue, 1.35f);
+  } else {  // nearly black in the hue, the mark in light that runs from white into the hue
+    g0 = shade(e.hue, 0.20f), g1 = shade(e.hue, 0.07f), i0 = shade(e.hue, 1.92f), i1 = shade(e.hue, 1.30f);
+    cut = shade(e.hue, 0.09f), hc = e.hue;
+  }
   c->save();
   c->clipRRect(SkRRect::MakeRectXY(r, round, round), true);
   {
     SkPoint pts[2] = {{r.left(), r.top()}, {r.left(), r.bottom()}};
-    SkColor cs[2] = {shade(e.hue, kTop), shade(e.hue, kBottom)};
+    SkColor cs[2] = {g0, g1};
     SkPaint g;
     g.setShader(SkGradientShader::MakeLinear(pts, cs, nullptr, 2, SkTileMode::kClamp));
     c->drawRect(r, g);
@@ -70,14 +81,15 @@ bool drawEmblem(SkCanvas* c, const SkRect& r, const std::string& type, float rou
   c->save();
   c->translate(r.centerX() - kW * k / 2, r.centerY() - kH * k / 2);
   c->scale(k, k);
-  const SkColor cols[4] = {SK_ColorWHITE, e.accent, shade(e.hue, kCut), e.hue};
+  const SkColor cols[4] = {SK_ColorWHITE, e.accent, cut, hc};
   SkPoint ip[2] = {{0, 4}, {0, 36}};
-  SkColor ic[2] = {shade(e.hue, kInk0), shade(e.hue, kInk1)};
+  SkColor ic[2] = {i0, i1};
   const sk_sp<SkShader> ink = SkGradientShader::MakeLinear(ip, ic, nullptr, 2, SkTileMode::kClamp);
   for (const Layer& l : e.layers) {
     SkPaint p;
     p.setAntiAlias(true);
-    if (l.w < 0) {  // a glow
+    if (l.w < 0) {  // a glow: only the dark plates glow
+      if (e.plate != 0) continue;
       const SkRect b = l.path.getBounds();
       SkColor gc[2] = {ui::withAlpha(cols[l.col], l.alpha), ui::withAlpha(cols[l.col], 0)};
       SkMatrix m = SkMatrix::Translate(b.centerX(), b.centerY());
@@ -99,7 +111,7 @@ bool drawEmblem(SkCanvas* c, const SkRect& r, const std::string& type, float rou
     c->drawPath(l.path, p);
   }
   c->restore();
-  {  // a faint edge of light, so the dark tile stands off the dark page
+  if (e.plate == 0) {  // a faint edge of light, so the dark tile stands off the dark page
     SkPaint p;
     p.setAntiAlias(true);
     p.setStyle(SkPaint::kStroke_Style);
