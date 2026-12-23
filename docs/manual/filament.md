@@ -83,6 +83,7 @@ Tips:
 
 ### `Playing` tab — `Voice`
 - **Voices** (`1 to 8`, integer, default `4`): maximum simultaneous ringing notes. Exceeding the limit smoothly fades out the oldest voice over `3 ms` with no click.
+- **Level** (`-24 to +12 dB`, default `0 dB`): the output level ahead of the safety limiter. When chords or fast notes of a loud preset start to sound crushed, turn **Level** down a few dB and make it up on the track fader.
 - **Glide** (`0 ms to 2000 ms`, default `0 ms`): smooth pitch portamento time between consecutive notes.
 - **Tune** (`−36 to +36 st`, integer, default `0 st`): transposes the waveguide in semitones.
 - **Fine** (`−100 to +100 ct`, default `0 ct`): fine-tunes in cents (`±1` semitone).
