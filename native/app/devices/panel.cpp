@@ -240,18 +240,12 @@ void GainFader::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const float cx = b.centerX(), top = 22, bot = b.height() - 24, y = bot - fV * (bot - top);
   x.text.paragraph("Gain", x.th.fs1, x.th.lab, 60)->paint(c, cx - 11, 3);
-  SkPaint p;
-  p.setAntiAlias(true);
-  p.setColor(0xff2b2e38);
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 2.5f, top, cx + 2.5f, bot), 2.5f, 2.5f), p);
-  p.setColor(withAlpha(x.th.accent, 0.8f));
+  // the narrow fader of the universal controls: a sunk groove, the bar from 0 dB, a thin light line where it stands
   const float mid = (top + bot) / 2;
-  if (std::abs(y - mid) > 0.5f) c->drawRect(SkRect::MakeLTRB(cx - 1.5f, std::min(y, mid), cx + 1.5f, std::max(y, mid)), p);
+  (void)y;
+  ui::drawFader(c, x.th, SkRect::MakeLTRB(cx - 7, top, cx + 7, bot), fV, 0.5f, ui::FaderKind::Narrow, fDragging || hovered());
   c->drawLine(cx - 13, mid, cx - 10, mid, line(x.th.lab, 1));  // 0 dB
   c->drawLine(cx + 10, mid, cx + 13, mid, line(x.th.lab, 1));
-  const SkRRect cap = SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 9, y - 4, 18, 8), 2.5f, 2.5f);
-  p.setColor(fDragging ? 0xffe6e8ee : hovered() ? 0xffc9ccd6 : 0xff9ea3b1);
-  c->drawRRect(cap, p);
   char t[16];
   const double d = db();
   if (std::abs(d) < 0.05) std::snprintf(t, sizeof t, "0.0");
