@@ -230,19 +230,26 @@ class SplashView : public View {
       k.lw = 1.2f * u; k.gw = 1.7f * u; k.sil = 2.2f * u;
       c->save();
       c->clipRect(sky);
-      // over a whole turn it reaches 1.31 units to the sides, 0.64 up and 1.44 down from its centre: it never leaves the sky
-      drawAxolotl(c, {L + 600 * u, T + 282 * u}, 379 * u, kAngle + fTurn, k, 10, 5);
+      // over a whole turn it reaches 1.28 units to the sides, 0.65 up and 1.31 down from its centre: it never leaves the
+      // sky, and its body sits in the middle of it (Ilja, 23 Dec 2026: it was too high)
+      drawAxolotl(c, {L + 600 * u, T + 394 * u}, 352 * u, kAngle + fTurn, k, 10, 8);
       c->restore();
       p.setColor(SkColorSetRGB(0xe6, 0xa7, 0x30));
       c->drawRect(SkRect::MakeXYWH(L, T + top, card.width(), std::max(1.f, 4 * u)), p);
     }
+    // the logo and the name are one mark (Ilja, 23 Dec 2026): the pill is as tall as the name's capitals and stands on
+    // its baseline, the name follows right after the end line; the dots hang under the baseline
+    const float base = T + top + 200 * u, lu = 118 * u * 0.727f / 390;  // Inter's capitals are 0.727 of its size; the pill is 390 tall
     LogoLook logo;
     logo.cut = band;
     logo.dots = true;
-    drawFortuanLogo(c, SkRect::MakeXYWH(L + 104 * u, T + top + 132 * u, 132 * u, 95 * u), logo);
-    drawLine(c, x.text.inter(700, 118 * u), "Fortuan", L + 306 * u, T + top + 196 * u, -1.5f * u, SK_ColorWHITE, 0);
-    drawLine(c, x.text.inter(400, 29 * u), gVersionLine, L + 88 * u, T + top + 300 * u, 2.8f * u, SkColorSetA(pale, 204), 0);
-    drawLine(c, x.text.inter(400, 23 * u), status, L + 1116 * u, T + top + 300 * u, 0.4f * u, SkColorSetA(pale, 140), 1);
+    logo.unit = lu;
+    // in the logo's units: its leftmost dot is at 69.8, its middle at logo.mid, the pill's foot at 707, the picture's middle at 609.55
+    const SkPoint mid{L + 88 * u + (logo.mid - 69.8f) * lu, base - (707 - 609.55f) * lu};
+    drawFortuanLogo(c, SkRect::MakeLTRB(mid.fX - 1, mid.fY - 1, mid.fX + 1, mid.fY + 1), logo);
+    drawLine(c, x.text.inter(700, 118 * u), "Fortuan", L + 88 * u + (867 - 69.8f) * lu + 30 * u, base, -1.5f * u, SK_ColorWHITE, 0);
+    drawLine(c, x.text.inter(400, 36 * u), gVersionLine, L + 88 * u, T + top + 322 * u, 3.2f * u, SkColorSetA(pale, 214), 0);
+    drawLine(c, x.text.inter(400, 23 * u), status, L + 1116 * u, T + top + 322 * u, 0.4f * u, SkColorSetA(pale, 140), 1);
   }
   static constexpr float kAngle = -38;   // the angle of the still picture Ilja picked
   void startOut(double now) {
