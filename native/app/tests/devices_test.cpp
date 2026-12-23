@@ -177,7 +177,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 44 && n == 1775, "instrument presets: 1775 in 44 instruments");
+  check(with == 44 && n == 1798, "instrument presets: 1798 in 44 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   std::printf("     %d presets in %d instruments, %d differences\n", n, with, bad);
 }
