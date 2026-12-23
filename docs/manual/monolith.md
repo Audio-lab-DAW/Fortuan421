@@ -33,7 +33,7 @@ Tips:
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **Init > Default** plus **16 more in groups by kind of sound** (listed below).
+- **Preset**: **Init > Default** plus **47 more in groups by kind of sound** (listed below).
 - **Preview** (`▶` button on the preset bar): press and hold to strike middle C (`C4`, held for at least `0.35 s`); release to let the note ring through its **Release mute** tail.
 
 ### `Exciter` tab
@@ -141,7 +141,7 @@ Direct access to all 8 bands of the **Modal** resonator. Selecting a **Template*
 - **Volume** (`−24 to +12 dB`, default `0 dB`): master output trim before the gentle safety soft limiter (`0.9–1.0`).
 - **Render** button (also Command Palette: **`Monolith: render middle C to a new audio track`**): asks **421Thalamus** to render middle C (`C4`), trims trailing silence, and drops the audio clip onto a new audio track directly underneath. *(Requires **View > Play Through 421Thalamus** in the desktop app.)*
 
-### Built-in presets (17 menu entries: Default + 16 more in groups)
+### Built-in presets (48 menu entries: Default + 47 more in groups)
 - **Init (1):**
   - **Default** — `Metal bar` + `Plate`, `Parallel`, `Impact 80%`, `Hardness 50%`, `Modal 70%` (`2 s`), `Object 50%` (`1.2 s`, `High decay −40%`), `Spread 50%`, `Release mute 30%`. Bright, clean struck bar over a ringing plate.
 - **The other 16, in the groups Percussion, Texture, Lead, Bell, Keys, Pluck, Mallets, Pad, Bass:**
@@ -161,6 +161,7 @@ Direct access to all 8 bands of the **Modal** resonator. Selecting a **Template*
   - **Frozen Pad** — slow `Coloured` noise (`Attack 900 ms`, `Release 2.5 s`, `Impact 0%`) wired **`Modal → Object`**: `Chimes` (`Decay 14 s`) feeding a `Plate` (`Decay 10 s`, `Coupling 80%`), `Spread 100%`, `Release mute 0%`. Vast, cold, evolving ice pad.
   - **Kalimba** — **`Custom`** 8-band thumb-piano tuning (`1, 5.4, 2, 7.6, 3.01, 11.2, 0.5, 14.9`) wired **`Modal → Object`** into a small `Box` (`Size 1.5×`, `Decay 0.3 s`, `High decay −80%`). Intimate thumb piano over a wooden soundbox.
   - **Mono Bass Bar** — `Metal bar` (`Tilt −70%`, soft `Hardness 30%`) + dark `String` (`High decay −70%`), `Tune −12 st`, `Mono`, `Glide 80 ms`. Deep, woody gliding acoustic bass.
+- **31 more, added 23 December 2026:** **Bass**: Plucked string bass, Tube sub bass, Rattling string bass, Deep skin bass; **Keys**: Bell piano, String clav, Music box; **Mallets**: Vibraphone, Xylophone, Steel pan; **Bell**: Tubular bells, Small cup bells, Gamelan; **Pluck**: Koto, Nylon string, Spring pluck; **Lead**: Overblown tube, Pulse reed lead, Bowed string lead; **Pad**: Air through bells, Bowed plate pad; **Organ**: Reed pipe organ; **Drums**: Wire snare, Skin kick, Metal hat, Washy cymbal; **Percussion**: Claves; **Texture**: Wind chimes, Ticks in a spring; **FX**: Thunder box, Slammed spring.
 
 ## Four quick recipes (starting points)
 

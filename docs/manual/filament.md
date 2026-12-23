@@ -28,7 +28,7 @@ Tips:
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **12 instrument presets** (**Init > Default** + **11 more in groups by kind of sound** listed below), or **2 effect presets** (**Default** + **Kick Through String**).
+- **Preset**: **43 instrument presets** (**Init > Default** + **42 more in groups by kind of sound** listed below), or **2 effect presets** (**Default** + **Kick Through String**).
 - **Preview** (`▶` button on the instrument preset bar): press and hold to play middle C (`C3`) in 421Thalamus for at least `0.35 s`; release to let the string or tube decay naturally.
 
 ### `Sound` tab — `String`
@@ -96,7 +96,7 @@ Tips:
 - **Pitch from** (`Fixed`, `Song key`; default **`Fixed`**): chooses what tunes the waveguide in Effect mode. *(In the current 421Thalamus engine, **`Song key`** falls back to **Note**; playing MIDI notes on the track retunes the ringing voice live.)*
 - **Note** (`C-1` to `G8`, default **`C3`**): fixed tuning note when **Pitch from** is **`Fixed`**.
 
-### Built-in presets (12 instrument + 2 effect)
+### Built-in presets (43 instrument + 2 effect)
 - **Instrument — Init (1):**
   - **Default** — `String`, `Sustain 4.00 s`, `Brightness 60%`, `Pluck` (`Hardness 50%`, `Strike 23%`, `Pick-up 20%`). Plain, warm plucked string.
 - **Instrument — the other 11, in the groups Pluck, Keys, Strings, Pad, Lead, FX, Psytrance:**
@@ -111,6 +111,7 @@ Tips:
   - **Breath Flute** — `Tube (jet)`, `Sustain 1.50 s`, `Brightness 70%`, `Breath` (`Pressure 50%`, `Hardness 30%`, `Noise −30.0 dB`). Airy, soft-attack open flute.
   - **100 m Cable** — `String` *(switch **Model** to **`Stiff string`** for its `Stiffness 25%`)*, `Sustain 20.0 s`, `Brightness 30%`, `Length 4 x`, `Tension mod 40%`, `Mallet` (`Hardness 30%`, `Pick-up 35%`). Impossibly long folded suspension cable with hollow comb harmonics and slow pitch sag.
   - **Psy Pluck Bass** — `String`, `Sustain 500 ms`, `Brightness 55%`, `Tension mod 70%`, `Pluck` (`Hardness 90%`, `Strike 12%`). Tight, aggressive pluck bass with a fast downward pitch drop on every hit.
+- **31 more, added 23 December 2026:** **Pluck**: Steel string guitar, Banjo, Hollow pluck from the middle, Octave doubled strings, Pizzicato, Muted funk guitar, Twang pluck, pitch bends in; **Bass**: Electric bass, fingered, Slap bass, Upright bass, Fretless bass, gliding; **Keys**: Clavinet, Soft hammer piano, Harpsichord; **Bell**: Stiff string bells, Glass rod chime; **Strings**: Bowed violin, String section, Bowed near the bridge, Bowed double bass; **Lead**: Reed lead, rough, Bass clarinet, Pan flute, Whistle, Gliding bowed lead; **Pad**: Slow bowed pad, Breath choir pad; **Texture**: Struck string in a wash of strings, Scraped string; **FX**: Buzzing bowed drone, Long cable zap.
 - **Effect — Basics & Starting points (2):**
   - **Default** — `String`, `Sustain 4.00 s`, `Brightness 60%`, `Exciter: Audio`, `Mode: Effect`, `Mix 100%`. Rings incoming audio through a plain string.
   - **Kick Through String** — `String`, `Sustain 2.50 s`, `Brightness 45%`, `Exciter: Audio`, `Mode: Effect`, `Note: C2`, `Mix 60%`. Lets low percussion excite a pitched bass string.
