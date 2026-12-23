@@ -932,17 +932,6 @@ void ArrangeScreen::buildTopBar() {
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
-  // Follow stands last, at the right end (Ilja, 23 Dec 2026)
-  WebGroup* gf = group(32);
-  auto* fol = gf->add<WebButton>("", &kFollow, [this] { setFollow(!follow); });
-  fFollowBtn = fol;
-  fol->first = true;
-  fol->grow();
-  fol->ink = 0xffc9ccd4;
-  fol->onInk = 0xff6aa8ff;
-  fol->onFn = [this] { return follow; };
-  fol->tip = "Follow: the view follows the playhead. Right-click: how it follows";
-  fol->onRightClick = [this, fol] { SkRect r = fol->winRect(); followMenu({r.left(), r.bottom() + 2}); };
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
   barControl("top.samples", "Browser button", smp, 81, false, smp, true);
@@ -951,43 +940,56 @@ void ArrangeScreen::buildTopBar() {
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
   barControl("top.help", "Tutorial mode button", hp, 34, false, hp, true);
   barControl("top.notifications", "Notifications button", bell, 30, false, bell, true);
-  barControl("top.follow", "Follow button", fol, 30, false, fol, true);
 }
 
 // ============================================================================================ the bottom bar + Map
 
 namespace {
-// buttons that float over the arrangement: beside them it takes the pointer
+// buttons that float over the arrangement: beside them it takes the pointer. It fills its place and cuts them off at its
+// edges; ArrangeScreen::viewChanged moves them with the tracks (scrollOff)
 class FloatTools : public View {
  public:
   FloatTools() {
     row().wrap().alignItems(1);
     YGNodeStyleSetAlignContent(node(), YGAlignFlexStart);
     YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+    for (YGEdge e : {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom}) YGNodeStyleSetPosition(node(), e, 0);
     coversMeters = true;
+    clips = true;
     outset = 0;
   }
   bool hitSelf(SkPoint) const override { return false; }
   void covers(std::vector<SkRRect>& out) const override {
+    const size_t n = out.size();
     for (auto& k : children()) if (!k->hidden()) k->covers(out);
+    const SkRect in = winRect();
+    for (size_t i = n; i < out.size();) {  // only what is not behind the ruler
+      SkRect q = out[i].rect();
+      if (in.contains(q)) { ++i; continue; }
+      if (q.intersect(in)) out[i++] = SkRRect::MakeRect(q);
+      else out.erase(out.begin() + (long)i);
+    }
   }
+};
+class FloatSpace : public View {  // the free room between them
+ public:
+  bool hitSelf(SkPoint) const override { return false; }
+  void covers(std::vector<SkRRect>&) const override {}
 };
 }  // namespace
 
-// Over the arrangement, in the space above the first track (Ilja, 23 Dec 2026): Controls with Arrange / Clips / Live under it
-// and the archive over the tracks; Grid, Overlap and the two tools beside them. They stay while the tracks scroll.
+// Over the arrangement, on top of the first track (Ilja, 23 Dec 2026): Controls and the archive over the tracks; Grid, Overlap
+// and the two tools at the right end. They scroll with the tracks and go behind the ruler. On the ruler, which makes room for
+// them (ArrRuler::rooms): Arrange / Clips / Live at the far left, Follow at the right end.
 void ArrangeScreen::buildFloats() {
-  auto put = [](View* v, float left, float top) {
-    YGNodeStyleSetPosition(v->node(), YGEdgeLeft, left);
-    YGNodeStyleSetPosition(v->node(), YGEdgeTop, top);
-  };
   fHeadTools = fHeaders->parent()->add<FloatTools>();
-  put(fHeadTools, 0, 5);
-  fHeadTools->width(kHeadW);
-  fHeadTools->gap(4);
+  fHeadTools->gap(4).padding(4, 0);
   fTools = fTimeline->parent()->add<FloatTools>();
-  put(fTools, 8, 7);
-  fTools->gap(5);
+  fTools->justify(2).gap(5).padding(6, 8);
+  fRulerTools = fLeftV->parent()->add<FloatTools>();
+  fRulerTools->height(ArrRuler::kH - 1).padding(0, kModesX);
+  YGNodeStyleSetPosition(fRulerTools->node(), YGEdgeBottom, YGUndefined);
+  YGNodeStyleSetFlexWrap(fRulerTools->node(), YGWrapNoWrap);
   auto group = [](View* in, float w) {
     auto* g = in->add<WebGroup>(true);
     g->width(w);
@@ -1011,7 +1013,7 @@ void ArrangeScreen::buildFloats() {
     utf8::draw(c, n, b.right() - 7 - w / 2, b.top() + 8, f, fillP(pageC(SK_ColorWHITE)));
   };
   // which view fills the window: exactly one of the three is on, in solid blue. A second click on Clips or Live goes back
-  WebGroup* gv = group(fHeadTools, 148);
+  WebGroup* gv = group(fRulerTools, kModesW);
   fModes = gv;
   const char* mn[3] = {"Arrange", "Clips", "Live"};
   const float mw[3] = {60, 44, 42};
@@ -1030,6 +1032,18 @@ void ArrangeScreen::buildFloats() {
   fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across. Click again: back to the arrangement";
   fModeBtn[1]->cmd = "view.clips";
   fModeBtn[2]->tip = "Live: one playhead loops a page of bars. Click again: back to the arrangement";
+  View* sp = fRulerTools->add<FloatSpace>();
+  sp->grow();
+  WebGroup* gf = group(fRulerTools, 32);
+  auto* fol = gf->add<WebButton>("", &kFollow, [this] { setFollow(!follow); });
+  fFollowBtn = fol;
+  fol->first = true;
+  fol->grow();
+  fol->ink = 0xffc9ccd4;
+  fol->onInk = 0xff6aa8ff;
+  fol->onFn = [this] { return follow; };
+  fol->tip = "Follow: the view follows the playhead. Right-click: how it follows";
+  fol->onRightClick = [this, fol] { SkRect r = fol->winRect(); followMenu({r.left(), r.bottom() + 2}); };
   // Grid (the one snap setting)
   WebGroup* gg = group(fTools, 81);
   fSnapBtn = gg->add<WebButton>("Grid", &kMagnet);
@@ -1083,6 +1097,7 @@ void ArrangeScreen::buildFloats() {
   barControl("view.arrange", "Arrange button", fModeBtn[0], 60, false, fModeBtn[0], true);
   barControl("view.clips", "Clips button", fModeBtn[1], 44, false, fModeBtn[1], true);
   barControl("view.live", "Live button", fModeBtn[2], 42, false, fModeBtn[2], true);
+  barControl("top.follow", "Follow button", fol, 30, false, fol, true);
   barControl("top.snap", "Grid button", fSnapBtn, 79, false, fSnapBtn, true);
   barControl("top.drag", "Drag mode button", ov, 93, false, ov, true);
   barControl("top.toolLeft", "Left-click tool", fToolBtn, 52.5f, false, fToolBtn, true);
@@ -1479,7 +1494,7 @@ void ArrangeScreen::placeFloats() {
 }
 
 void ArrangeScreen::setFoot(float h) {
-  for (View* v : {(View*)this, fLeftV->parent(), fLeftV, (View*)fHeaders, (View*)fHeaders->parent(), (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv}) v->setUnder(h);
+  for (View* v : {(View*)this, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, (View*)fHeaders, (View*)fHeaders->parent(), (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv}) v->setUnder(h);
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, fTimeline->parent()}) v->setUnder(h, l, r);

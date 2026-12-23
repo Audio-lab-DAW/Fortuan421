@@ -46,7 +46,7 @@ class SeeThrough : public Box {
     for (auto& k : children()) if (!k->hidden()) k->covers(out);
   }
 };
-// the level meters in the track headers, cut off where the headers end under the band
+// the level meters in the track headers, cut off at the headers' edges
 class MeterBox : public View {
  public:
   MeterBox() { clips = true; }
@@ -63,10 +63,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   grow();
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)
   buildTopSlot();
-  fLive = add<LiveView>(this);  // the Live page's bar, over the timeline while Live is shown
-  fLive->setHidden(true);
   noteTap = [this](const std::string& t, int p, float v, bool on, double beat, int) { return fSlotRec.note(t, p, v, on, beat); };
-  fLive->onLook = [this] { fTimeline->invalidate(); if (onPref) onPref("live.pads", fLive->pads ? "on" : "off"); };
   // ---- body: headers | ruler + timeline
   analysers.top = add<View>();  // docked analysers: nothing there until one is
   View* body = add<View>();
@@ -75,6 +72,15 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   body->row().grow();
   YGNodeStyleSetFlexDirection(body->node(), YGFlexDirectionRowReverse);
   analysers.right = body->add<View>();
+  View* docked = body;  // the docked analysers stand beside all of it
+  View* col = docked->add<View>();
+  col->grow();
+  fLive = col->add<LiveView>(this);  // the Live page's bar, over the timeline while Live is shown
+  fLive->setHidden(true);
+  fLive->onLook = [this] { fTimeline->invalidate(); if (onPref) onPref("live.pads", fLive->pads ? "on" : "off"); };
+  body = col->add<View>();
+  body->row().grow();
+  YGNodeStyleSetFlexDirection(body->node(), YGFlexDirectionRowReverse);
   fClipsV = body->add<ClipsView>(this);
   fClipsV->setHidden(true);
   View* right = body->add<View>();
@@ -115,7 +121,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   arcHead->setHidden(true);
   fHeaders = layered(left)->add<ArrHeaders>(this);
   fHeaders->grow();
-  analysers.left = body->add<View>();
+  analysers.left = docked->add<View>();
   buildFloats();  // what floats over the arrangement above the first track (frame_bars.cpp)
   fSongOv = body->add<SongOverview>(this);  // over the headers and the timeline while it is open
   fPiano = add<PianoRoll>(this);
@@ -465,14 +471,14 @@ void ArrangeScreen::wzFollow(const std::string& clipId) {
   wzHo = 0;
   if (n > 1) {
     const float k = n == 2 ? 2 / 3.f : 1 / 3.f;
-    wzH = std::round(std::clamp((lane - kBand - 86) / (1 + (n - 1) * k), 96.f, 440.f));
+    wzH = std::round(std::clamp((lane - 86) / (1 + (n - 1) * k), 96.f, 440.f));
     wzHo = std::round(std::max(40.f, wzH * k));
   }
   updateRows();
   // wzTall: the grown track and the round bar under it in view
   const float top = rowTop(top0) - fV.y0, h = rowTop(low) + rowHeight(low) - rowTop(top0), BAR = 78;
   if (top + h + BAR > lane - 8) fV.y0 += top + h + BAR - lane + 8;
-  if (rowTop(top0) - fV.y0 < kBand) fV.y0 = rowTop(top0) - kBand;  // clear of the buttons that float there
+  if (rowTop(top0) < fV.y0) fV.y0 = rowTop(top0);
   // wzLoop: the loop follows the clip; the playhead goes to its start when stopped
   picLoopOn = true; picLoopA = c0; picLoopB = c1;
   hEngineLoop(true, c0, c1);
@@ -720,6 +726,7 @@ void ArrangeScreen::viewChanged() {
   fV.y0 = std::clamp(fV.y0, fSong ? -dock()->topRoom() : 0.f, maxY);
   if (fSong && fSong->liveOn) clampLive();
   fHeaders->viewMoved();
+  fHeadTools->scrollOff.fY = fTools->scrollOff.fY = -fV.y0;  // placeMeters lays out again
   fRoamX0 = std::min(0.0, fV.x0);
   fDockOn = fDockOpen && fV.x0 < -1e-6;
   fTimeline->invalidate();
@@ -1938,7 +1945,7 @@ void ArrHeaders::placeMeters() {
     fMeterBox = add<MeterBox>();
     YGNodeStyleSetPositionType(fMeterBox->node(), YGPositionTypeAbsolute);
     YGNodeStyleSetPosition(fMeterBox->node(), YGEdgeLeft, 0);
-    YGNodeStyleSetPosition(fMeterBox->node(), YGEdgeTop, ArrangeScreen::kBand);
+    YGNodeStyleSetPosition(fMeterBox->node(), YGEdgeTop, 0);
     for (size_t i = 0; i < n; ++i) {
       MeterView* m = fMeterBox->add<MeterView>(MeterView::StereoBar, 12, 30);
       YGNodeStyleSetPositionType(m->node(), YGPositionTypeAbsolute);
@@ -1953,7 +1960,7 @@ void ArrHeaders::placeMeters() {
       if (r.bottom() > fS->fRowY[fS->heldRow] + off && r.top() < fS->fRowY[fS->heldRow + fS->heldRows] + off) r.offset(0, -4000);
     }
     YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeLeft, r.left());
-    YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeTop, r.top() - ArrangeScreen::kBand);
+    YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeTop, r.top());
     fMeters[i]->width(r.width()).height(r.height());
   }
   relayout();
@@ -1977,6 +1984,14 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(SkRect::MakeLTRB(b.left(), 0, b.right(), kRowA), fillP(th.lk ? th.lkRuler : shaded(pageC(kBarTop))));
   c->drawRect(SkRect::MakeLTRB(b.left(), kRowA, b.right(), b.height()), fillP(th.lk ? shade(th.lkRuler, -0.06f) : shaded(pageC(kBarLow))));
   // a thin dark line between the loop bar and the time bar
+  c->save();
+  const std::vector<SkRect> free = rooms();
+  for (const SkRect& r : free) c->clipRect(r, SkClipOp::kDifference);
+  auto label = [&](const std::string& t, float gx, float y, const SkFont& f, SkColor col) {  // never cut in two at a button's room
+    const float w = utf8::width(f, t);
+    for (const SkRect& r : free) if (gx < r.right() && gx + w > r.left()) return;
+    utf8::draw(c, t, gx, y, f, fillP(col));
+  };
   c->drawLine(b.left(), kRowA - 0.5f, b.right(), kRowA - 0.5f, lineP(SkColorSetARGB(th.light ? 46 : 110, 0, 0, 0)));
   song::Song* S = fS->fSong.get();
   auto xOf = [&](double beat) { return float((beat - v.x0) * v.ppb); };
@@ -2054,7 +2069,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       const bool full = bar % int(lb) == 0;
       const float a = full ? 1.f : std::clamp(float((hs * 4 * v.ppb - 28) / 16), 0.f, 1.f);
       c->drawLine(gx, full ? 0 : kRowA - 6, gx, kRowA - 1, lineP(line));
-      if (a >= 0.02f) utf8::draw(c, std::to_string(bar + 1), gx + 4, 11.5f, nf, fillP(withAlpha(num, a)));
+      if (a >= 0.02f) label(std::to_string(bar + 1), gx + 4, 11.5f, nf, withAlpha(num, a));
     }
     if (v.ppb < 7) return;  // the beats: short ticks, zoomed in with bar.beat beside them
     const SkFont bf = x.text.inter(400, 10.5f);
@@ -2063,7 +2078,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       for (int k = 1; k * one < len - 1e-6; ++k) {
         const float gx = std::floor(xOf(s0 + k * one)) + 0.5f;
         c->drawLine(gx, kRowA - 5, gx, kRowA - 1, lineP(line));
-        if (v.ppb >= 46 && one * v.ppb >= 34) utf8::draw(c, std::to_string(bar + 1) + "." + std::to_string(k + 1), gx + 3, 11.5f, bf, fillP(withAlpha(num, soft)));
+        if (v.ppb >= 46 && one * v.ppb >= 34) label(std::to_string(bar + 1) + "." + std::to_string(k + 1), gx + 3, 11.5f, bf, withAlpha(num, soft));
       }
     }
   };
@@ -2102,7 +2117,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       const int mi = int(sec / 60), sc = int(std::fmod(sec, 60));
       if (T < 1) std::snprintf(lt, sizeof lt, "%d:%04.1f", mi, std::fmod(sec, 60));
       else std::snprintf(lt, sizeof lt, "%d:%02d", mi, sc);
-      utf8::draw(c, lt, gx + 3, by - 3, tf, fillP(withAlpha(tx(0xffd5d8df, 1), th.lk ? 0.8f : 0.42f)));
+      label(lt, gx + 3, by - 3, tf, withAlpha(tx(0xffd5d8df, 1), th.lk ? 0.8f : 0.42f));
     }
   }
   // sections
@@ -2114,8 +2129,25 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeXYWH(sx, b.height() - 6.5f, 3.5f, 5), fillP(sec.color));
       c->drawRect(SkRect::MakeXYWH(sx + 1.2f, b.height() - 5.5f, 1.1f, 1.6f), fillP(SkColorSetARGB(150, 0, 0, 0)));
     }
-  c->drawLine(b.left(), b.height() - 0.5f, b.right(), b.height() - 0.5f, lineP(th.lk ? th.lkSep : pageC(0xff0f1113)));
   if (fS->fSong) fS->dock()->paintRuler(c, x);
+  c->restore();
+  c->drawLine(b.left(), b.height() - 0.5f, b.right(), b.height() - 0.5f, lineP(th.lk ? th.lkSep : pageC(0xff0f1113)));
+}
+
+// Arrange / Clips / Live and Follow stand on the ruler: nothing of it runs under them (Ilja, 23 Dec 2026)
+std::vector<SkRect> ArrRuler::rooms() const {
+  std::vector<SkRect> out;
+  const SkRect in = area();
+  for (auto& k : fS->fRulerTools->children()) {
+    if (k->hidden() || fS->orderKey(k.get()).empty()) continue;
+    const SkRect w = k->winRect();
+    const SkPoint a = toLocal({w.left(), w.top()}), z = toLocal({w.right(), w.bottom()});
+    SkRect r = SkRect::MakeLTRB(a.x() - 6, 0, z.x() + 6, kH - 1);
+    if (r.left() < in.left() + 12) r.fLeft = in.left();
+    if (r.right() > in.right() - 12) r.fRight = in.right();
+    out.push_back(r);
+  }
+  return out;
 }
 
 // the playhead in every view (task PHL, the web app's phDraw): its line in the chosen look; "logic" also draws the
@@ -2135,6 +2167,7 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
   const float px = LinePos::snap(this, float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
   if (px < area().left() - 8 || px > area().right() + 8) return;
+  for (const SkRect& r : rooms()) c->clipRect(r, SkClipOp::kDifference);
   if (fS->phStyle != "logic") { drawPlayheadLine(c, this, fS, x.th, px, kRowA, bounds().height()); return; }
   // Logic's marker fills the time bar under the loop bar; the hairline starts in the middle of it
   const float y = kRowA, mh = kRowB - kRowA, hw = 5.5f, sh = std::round(mh * 0.55f), pt = mh - sh;
