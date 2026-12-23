@@ -416,7 +416,8 @@ class Window {
   static std::string layerName(const View* v);
   void moveLayer(const PointerEvent& e);
   void raiseLayer(View* v);
-  void collectMoved(View* v, float ox, float oy, float scale);
+  SkRect pixelFrame(const View* v, double ax, double ay) const;  // its place in its parent, on whole device pixels
+  void collectMoved(View* v, float ox, float oy, float scale, double ax, double ay);
   void fitTree(View* v, bool reset, bool& again);
   void setFitScale(View* v, float s, float room);
   void paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip);

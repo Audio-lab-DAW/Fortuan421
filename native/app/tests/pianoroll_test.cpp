@@ -26,6 +26,7 @@
 #include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
+#include "yoga/Yoga.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -458,6 +459,37 @@ int main(int argc, char** argv) {
         app.scroll(e);
         settle(0.4);
         check(std::fabs(A->view().ppb - ppb) < 0.01 && std::fabs(A->rowHeight(mt) - tall) < 1.5f && std::fabs(C->rowH - key) < 0.05f, "and back out");
+        {  // small zoom steps, as a trackpad makes, at several interface sizes: no text of the round bars leaves its button
+          const ui::ArrView kv = A->view();
+          const float kr = C->rowH, ky = C->y0;
+          std::string bad;
+          auto look = [&] {
+            for (auto& bar : R->children()) {
+              if (bar->hidden() || std::fabs(bar->bounds().height() - 30) > 1.2f) continue;  // the two round bars
+              for (auto& pl : bar->children())
+                for (auto& l : pl->children()) {
+                  if (pl->hidden() || l->hidden() || !YGNodeHasMeasureFunc(l->node())) continue;
+                  const SkRect f = l->frame();
+                  const float lo = YGNodeLayoutGetPadding(pl->node(), YGEdgeLeft), hi = pl->bounds().width() - YGNodeLayoutGetPadding(pl->node(), YGEdgeRight);
+                  if (f.left() < lo - 2.5f || f.right() > hi + 2.5f) bad += pl->tip.substr(0, 14) + " " + std::to_string(f.left()) + ".." + std::to_string(f.right()) + " of " + std::to_string(pl->bounds().width()) + "; ";
+                }
+            }
+          };
+          for (float z : {0.9f, 1.1f, 1.25f, 1.f}) {
+            app.ui().setZoom(z);
+            for (int i = 0; i < 40 && bad.empty(); ++i) {
+              e.dy = i % 20 < 10 ? -7.f : 6.f;
+              app.scroll(e);
+              frame();
+              look();
+              if (!bad.empty()) { std::printf("  interface %.2f, step %d: %s\n", z, i, bad.c_str()); shot2("pic-1b-labels"); }
+            }
+          }
+          app.ui().setZoom(1);
+          check(bad.empty(), "every text of the round bars stays in its button while zooming, at every interface size");
+          A->view() = kv; A->viewChanged(); settle(0.2);
+          C->rowH = kr; C->y0 = ky; e.dy = 40;
+        }
       }
       {  // Shift-click on other clips, notes and sound: they are drawn behind the notes, where they play
         ui::PrCanvas* C = R->canvas();

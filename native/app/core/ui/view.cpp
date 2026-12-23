@@ -27,7 +27,7 @@ namespace fn::ui {
 static YGConfigRef cfg() {
   static YGConfigRef c = [] {
     YGConfigRef k = YGConfigNew();
-    YGConfigSetPointScaleFactor(k, 2);
+    YGConfigSetPointScaleFactor(k, 0);  // no rounding in Yoga: Window::pixelFrame does it
     return k;
   }();
   return c;
@@ -405,9 +405,28 @@ bool Window::needsFrame(double now) const {
 
 // ---- layout
 
-void Window::collectMoved(View* v, float ox, float oy, float scale) {
-  SkRect f = SkRect::MakeXYWH(YGNodeLayoutGetLeft(v->fNode), YGNodeLayoutGetTop(v->fNode), YGNodeLayoutGetWidth(v->fNode),
-                              YGNodeLayoutGetHeight(v->fNode));
+// Frames lie on whole device pixels. The rounding is done here, from Yoga's exact numbers, and not by Yoga: Yoga rounds its
+// kept results again at every layout, so a text box that was not measured again could grow by a pixel each time, and its
+// centred text walked out of its button (the note editor's bars while zooming, at an interface size other than 100 %).
+static double onPixel(double v, double k, bool up = false, bool down = false) {
+  const double s = v * k, f = s - std::floor(s);
+  if (f < 1e-3 || f > 1 - 1e-3) return std::round(s) / k;  // on a pixel already
+  return (up ? std::ceil(s) : down ? std::floor(s) : std::floor(s + 0.5)) / k;
+}
+
+SkRect Window::pixelFrame(const View* v, double ax, double ay) const {
+  const double k = fScale * fTheme.zoom, l = YGNodeLayoutGetLeft(v->fNode), t = YGNodeLayoutGetTop(v->fNode), w = YGNodeLayoutGetWidth(v->fNode),
+               h = YGNodeLayoutGetHeight(v->fNode);
+  const bool text = YGNodeGetNodeType(v->fNode) == YGNodeTypeText;  // a text box never gets narrower than its text
+  auto whole = [k](double d) { const double f = d * k - std::floor(d * k); return f < 1e-3 || f > 1 - 1e-3; };
+  auto size = [&](double at, double d) { return float(onPixel(at + d, k, text && !whole(d), text && whole(d)) - onPixel(at, k, false, text)); };
+  return SkRect::MakeXYWH((float)onPixel(l, k, false, text), (float)onPixel(t, k, false, text), size(ax + l, w), size(ay + t, h));
+}
+
+void Window::collectMoved(View* v, float ox, float oy, float scale, double ax, double ay) {
+  SkRect f = pixelFrame(v, ax, ay);
+  ax += YGNodeLayoutGetLeft(v->fNode);  // exact, from the top of this layout
+  ay += YGNodeLayoutGetTop(v->fNode);
   if (v->fScale != 1) f = SkRect::MakeXYWH(f.x(), f.y(), f.width() * v->fScale, f.height() * v->fScale);
   v->fFrame = f;
   const SkPoint at{ox + f.x() * scale, oy + f.y() * scale};
@@ -420,7 +439,7 @@ void Window::collectMoved(View* v, float ox, float oy, float scale) {
   }
   v->laidOut();
   for (auto& k : v->fKids)
-    if (!k->fHidden) collectMoved(k.get(), at.x() + v->scrollOff.x() * scale, at.y() + v->scrollOff.y() * scale, scale);
+    if (!k->fHidden) collectMoved(k.get(), at.x() + v->scrollOff.x() * scale, at.y() + v->scrollOff.y() * scale, scale, ax, ay);
 }
 
 // ---- task CTX: parts that do not fit are drawn smaller (View::fit)
@@ -455,7 +474,8 @@ void Window::layoutLayer(Layer& l) {
   View* v = l.v.get();
   if (l.modal || v->floats) v->fitTo(fSize);
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
-  float w = YGNodeLayoutGetWidth(v->fNode), h = YGNodeLayoutGetHeight(v->fNode);
+  const SkRect px = pixelFrame(v, 0, 0);
+  float w = px.width(), h = px.height();
   // task CTX: a window bigger than the screen it is on is drawn smaller as a whole: no text or button falls off the edge
   v->fScale = std::min({1.f, std::max(50.f, fSize.width() - 8) / std::max(1.f, w), std::max(50.f, fSize.height() - 8) / std::max(1.f, h)});
   w *= v->fScale;
@@ -488,7 +508,7 @@ void Window::layoutLayer(Layer& l) {
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   v->fFrame = SkRect::MakeXYWH(x, y, w, h);
   SkRect old = v->fLastWin;
-  for (auto& k : v->fKids) collectMoved(k.get(), x + v->scrollOff.x() * v->fScale, y + v->scrollOff.y() * v->fScale, v->fScale);
+  for (auto& k : v->fKids) collectMoved(k.get(), x + v->scrollOff.x() * v->fScale, y + v->scrollOff.y() * v->fScale, v->fScale, 0, 0);
   if (old != v->fFrame) {
     const float out = std::max(12.f, v->outset);
     invalidateWin(old.makeOutset(out, out));
@@ -499,7 +519,6 @@ void Window::layoutLayer(Layer& l) {
 
 void Window::layoutAll() {
   fLayoutDirty = false;
-  YGConfigSetPointScaleFactor(cfg(), fScale * fTheme.zoom);
   if (fRoot) {
     auto calc = [&] { YGNodeCalculateLayout(fRoot->fNode, fSize.width(), fSize.height(), YGDirectionLTR); };
     bool again = false;
@@ -523,7 +542,7 @@ void Window::layoutAll() {
         if (!k->fHidden && (k->fFit & 2) && k->fScale < 1) { setFitScale(k.get(), k->fScale, fSize.width()); outer = true; }
       if (outer) calc();
     }
-    collectMoved(fRoot.get(), 0, 0, 1);
+    collectMoved(fRoot.get(), 0, 0, 1, 0, 0);
     if (onLaidOut) onLaidOut();
   }
   // toasts stack up from the bottom right
