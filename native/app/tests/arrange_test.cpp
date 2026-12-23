@@ -156,6 +156,33 @@ int main(int argc, char** argv) {
         return hi - lo;
       };
       check(stripes(4.5, 7.5) >= 8 && stripes(24.5, 27.5) >= 8, "diagonal lines on both sides of the loop");
+      {  // they go on to both ends of the ruler: over the track headers on the left, and before bar 1
+        const auto v0 = A->view();
+        auto strip = [&](float from, float to) {  // the widest stretch without a change of brightness
+          float flat = 0, most = 0;
+          int last = -1;
+          for (float sx = from; sx < to; sx += 1) {
+            const int g = SkColorGetG(px(rw.left() + sx, rw.top() + 2));
+            flat = last >= 0 && std::abs(g - last) < 3 ? flat + 1 : 0;
+            most = std::max(most, flat);
+            last = g;
+          }
+          return most;
+        };
+        for (const double at : {40.0, -6.0}) {
+          auto v = v0;
+          v.x0 = at;
+          v.ppb = 40;
+          A->showView(v);
+          settle(0.2);
+          const float l = A->ruler()->area().left(), r = A->ruler()->area().right();
+          shot(at < 0 ? "loop-lines-before-song" : "loop-lines-left");
+          check(l < 0, "the ruler goes on over the track headers");
+          check(strip(l + 6, at < 0 ? A->timeline()->xOf(7.8) : r - 6) < 24, std::string("diagonal lines to the ends of the ruler, ") + (at < 0 ? "before bar 1" : "inside the song"));
+        }
+        A->showView(v0);
+        settle(0.2);
+      }
       S->setLoop(false, 8, 24);
       A->ruler()->invalidate();
       settle(0.1);
