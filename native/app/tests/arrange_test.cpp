@@ -145,9 +145,21 @@ int main(int argc, char** argv) {
       check(SkColorGetR(k) > 190 && SkColorGetG(k) > 140 && SkColorGetB(k) < 110, "the loop on the ruler is yellow");
       k = px(rw.left() + A->timeline()->xOf(27.3), ly);
       check(std::abs((int)SkColorGetR(k) - (int)SkColorGetB(k)) < 20, "beside the loop the ruler is grey");
+      // the diagonal lines: brighter and darker in turn along the strip, on both sides of the loop, only while it is on
+      auto stripes = [&](double from, double to) {
+        int lo = 255, hi = 0;
+        for (float sx = A->timeline()->xOf(from); sx < A->timeline()->xOf(to); sx += 1) {
+          const int g = SkColorGetG(px(rw.left() + sx, rw.top() + 2));
+          lo = std::min(lo, g);
+          hi = std::max(hi, g);
+        }
+        return hi - lo;
+      };
+      check(stripes(4.5, 7.5) >= 8 && stripes(24.5, 27.5) >= 8, "diagonal lines on both sides of the loop");
       S->setLoop(false, 8, 24);
       A->ruler()->invalidate();
       settle(0.1);
+      check(stripes(4.5, 7.5) < 4 && stripes(24.5, 27.5) < 4, "no diagonal lines while looping is off");
       k = px(lx, ly);
       check(std::abs((int)SkColorGetR(k) - (int)SkColorGetB(k)) < 24, "the loop is grey while looping is off");
       S->setLoop(true, 8, 24);
