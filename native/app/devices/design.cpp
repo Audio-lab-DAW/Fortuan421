@@ -105,6 +105,27 @@ const Line kLines[] = {
      "Bounce: c:shape / c:sync / c:fit | Ball: time! + bounce* taps* / decay | Colour: pan fb / tone | ~Output: mix*"},
     {"kstone", false,
      "Key: c:src / c:root / c:scale / c:srcT | Space: decay! + size* pdly / early | Tone: lo damp | Harmony: strength* shimmer / width duck | Hold: c:hold / c:freeze | ~Output: mix*"},
+    // ---- drums and small instruments
+    {"kick", true,
+     "Pitch: tune! + start* sweep* / bend | Body: len* tail | Click: c:kclk / click | Drive: drive | ~Output: gain*"},
+    {"zsnare", true,
+     "Drum: tune! + sweep body / tone dec | Snares: snap* nhp / nd rattle | Hit: click drive | Feel: vt rr | ~Output: gain*"},
+    {"zclap", true,
+     "Hands: bursts! + spread bd / tail | Tone: freq* q / room drive | Feel: vt rr | ~Output: gain*"},
+    {"zhat", true,
+     "Metal: pitch! + tone hp | Noise: noise dec* | Drive: drive | Feel: vt rr | ~Output: gain*"},
+    {"ztom", true,
+     "Drum: tune! + sweep body / skin dec* | Hit: click noise / drive | Feel: vt rr | ~Output: gain*"},
+    {"perc", true,
+     "Body: c:rt / tune! + decay* | Material: mat stiff / inh bright | Noise: noise | ~Output: gain*"},
+    {"acid", true,
+     "Filter: cut! + res* env* / dec trk | Accent: acc ad / slide sa | Tone: dist sub | ~Output: gain*"},
+    {"sfx", true,
+     "Effect: c:kind / tone! + len* wob | Space: space | ~Output: gain*"},
+    {"plant", true,
+     "Oscillators: c:w1 / c:w2 | Blend: morph! + uni det | Filter: fenv* res | Layers: sub noise / fm ratio | Space: space width | ~Output: gain*"},
+    {"fm6", true,
+     "Operators: l1* l2* l3* l4* l5* l6*"},
     // ---- the analog synths: one layout for all nine
     {"saw", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
     {"square", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
@@ -190,8 +211,10 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
   std::vector<Cell> dials, picks;
   for (auto& p : d.params)
     if (!seen.count(p.k)) { dials.push_back({p.k, 2, false}); more.params.push_back(p.k); if (bad) bad->push_back(d.type + ": '" + p.k + "' has no place"); }
-  for (auto& c : d.choices)
+  for (auto& c : d.choices) {
+    if (c.presets()) continue;  // the instrument's preset list: the presets button at the card's top left is that list
     if (!seen.count("c:" + c.k)) { picks.push_back({c.k, 0, true}); more.choices.push_back(c.k); if (bad) bad->push_back(d.type + ": 'c:" + c.k + "' has no place"); }
+  }
   if (!dials.empty() || !picks.empty()) {
     std::vector<std::vector<Cell>> col;
     for (size_t i = 0; i < dials.size(); i += 4) col.push_back({dials.begin() + (long)i, dials.begin() + (long)std::min(dials.size(), i + 4)});
