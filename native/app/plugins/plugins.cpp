@@ -921,7 +921,7 @@ constexpr float kTabH = WinTab::kBand, kGrip = 11;
 
 EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool resizable)
     : fH(host), fKey(std::move(key)), fName(std::move(name)), fPW(std::max(1, w)), fPH(std::max(1, h)), fResizable(resizable) {
-  width((float)fPW).height(kTabH + fPH + kGrip);
+  ownSize = true;
   View* tab = add<View>();
   tab->row().alignItems(1).height(kTabH).padding(0, 6).gap(4);
   auto zooms = [this] {
@@ -940,11 +940,13 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
     SkRect r = fZoomBtn->winRect();
     if (window()) openMenu(*window(), zooms(), {r.left(), r.bottom() + 2});
   };
-  addWinTab(this, tab, fName, [this] { close(); }, [zooms] {
+  WinTab* pill = addWinTab(this, tab, fName, [this] { close(); }, [zooms] {
     ui::MenuItem size{"Plug-in size"};
     size.kids = zooms();
     return std::vector<ui::MenuItem>{size};
   });
+  fBarW = pill->fullWidth() + 74;  // and the zoom button
+  fitTo({0, 0});
   fH.listen(fKey, this, {{}, [this](bool open, int w2, int h2) {
                            if (!open) { fH.unlisten(this); if (onClosed) onClosed(); if (window()) window()->closeLayer(this); return; }
                            if (w2 > 0 && h2 > 0) setHoleSize(w2, h2);
@@ -957,9 +959,24 @@ void EditorFrame::setHoleSize(int w, int h) {
   if (w == fPW && h == fPH) return;
   fPW = std::max(1, w);
   fPH = std::max(1, h);
-  width((float)fPW).height(kTabH + fPH + kGrip);
+  fitTo({0, 0});
   relayout();
   place();
+}
+
+// The plug-in's view has the screen's points. This view's points are the Interface size times as big, so the hole is that
+// much smaller in them (Ilja, 23 Dec 2026: Kick 3 stood in a big black box, at an Interface size of 190 %).
+void EditorFrame::fitTo(SkSize) {
+  const float z = window() ? window()->zoom() : 1;
+  const SkSize to{std::max(fPW / z, fBarW), kTabH + fPH / z + kGrip};
+  if (to == fSized) return;
+  fSized = to;
+  width(to.width()).height(to.height());
+}
+
+SkRect EditorFrame::holeRect() const {
+  const float z = window() ? window()->zoom() : 1, w = fPW / z;
+  return SkRect::MakeXYWH(std::max(0.f, (fSized.width() - w) / 2), kTabH, w, fPH / z);
 }
 
 void EditorFrame::setZoom(double z) {
@@ -977,8 +994,9 @@ void EditorFrame::setZoom(double z) {
 void EditorFrame::place() {
   if (!window()) return;
   SkRect r = winRect();
-  float zx = window()->theme().zoom;  // (1 unless the interface size changed)  // window points -> the platform's points
-  double sx = r.left() * zx, sy = (r.top() + kTabH) * zx;
+  const SkRect hole = holeRect();
+  float zx = window()->zoom();  // window points -> the platform's points
+  double sx = (r.left() + hole.left()) * zx, sy = (r.top() + hole.top()) * zx;
   bool screen = window()->host().screenPoint((float)sx, (float)sy, sx, sy);
   Json a = Json::object();
   a.set("x", Json(sx)).set("y", Json(sy)).set("w", Json((double)fPW)).set("h", Json((double)fPH)).set("show", Json(!hidden()));
@@ -1004,10 +1022,11 @@ void EditorFrame::paint(SkCanvas* c, const Ctx& x) {
   p.setColor(mix(x.th.chrome, x.th.bg, 0.4f));
   c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p);
   p.setColor(0xff000000);  // the hole the plug-in's view covers
-  c->drawRect(SkRect::MakeXYWH(0, kTabH, (float)fPW, (float)fPH), p);
+  const SkRect hole = holeRect();
+  c->drawRect(hole, p);
   if (!fH.windows()) {
     auto t = x.text.paragraph("The plug-in's own window shows here in the Mac and Windows apps", x.th.fs2, x.th.mut, b.width() - 20);
-    t->paint(c, 10, kTabH + fPH / 2.f - t->getHeight() / 2);
+    t->paint(c, 10, hole.centerY() - t->getHeight() / 2);
   }
   place();  // laid out / moved: the plug-in's panel follows (sends only when the place changed)
 }
@@ -1029,7 +1048,7 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
   SkRect b = bounds();
   if (e.kind == PointerEvent::Down && e.button == 0) {
     fDown = {e.x, e.y};
-    if (pt.x() > b.right() - 16 && pt.y() > b.bottom() - kGrip - 4) { fGrip = true; fGripStart = {(float)fPW, (float)fPH}; return true; }
+    if (pt.x() > b.right() - 16 && pt.y() > b.bottom() - kGrip - 4) { fGrip = true; fGripStart = {(float)fPW, (float)fPH}; fGripZoom = fZoom; return true; }
     if (pt.y() < kTabH) { fMove = true; return true; }
     return true;
   }
@@ -1041,7 +1060,8 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
       fDown = {e.x, e.y};
       return true;
     }
-    int w = std::max(80, (int)std::lround(fGripStart.width() + dx)), h = std::max(60, (int)std::lround(fGripStart.height() + dy));
+    const float z0 = window()->zoom();
+    int w = std::max(80, (int)std::lround(fGripStart.width() + dx * z0)), h = std::max(60, (int)std::lround(fGripStart.height() + dy * z0));
     if (fResizable) {
       Json a = Json::object();
       a.set("w", Json((double)w)).set("h", Json((double)h));
@@ -1049,7 +1069,8 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
         if (r.find("ok") && r.find("ok")->boolean()) setHoleSize((int)r.getNum("width"), (int)r.getNum("height"));
       });
     } else {  // a fixed-size plug-in zooms with the grip
-      double z = std::clamp(fZoom * std::max((double)w / fGripStart.width(), (double)h / fGripStart.height()), 0.5, 3.0);
+      const double zw = (double)w / fGripStart.width(), zh = (double)h / fGripStart.height();  // the side pulled further decides
+      double z = std::clamp(fGripZoom * (std::fabs(zw - 1) >= std::fabs(zh - 1) ? zw : zh), 0.5, 3.0);
       if (std::fabs(z - fZoom) > 0.05) setZoom(std::round(z * 20) / 20);
     }
     return true;

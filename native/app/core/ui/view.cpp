@@ -453,11 +453,11 @@ void Window::fitTree(View* v, bool reset, bool& again) {
 
 void Window::layoutLayer(Layer& l) {
   View* v = l.v.get();
-  if (l.modal || v->floats) v->fitTo(fSize);
+  if (l.modal || v->floats || v->ownSize) v->fitTo(fSize);
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   float w = YGNodeLayoutGetWidth(v->fNode), h = YGNodeLayoutGetHeight(v->fNode);
   // task CTX: a window bigger than the screen it is on is drawn smaller as a whole: no text or button falls off the edge
-  v->fScale = std::min({1.f, std::max(50.f, fSize.width() - 8) / std::max(1.f, w), std::max(50.f, fSize.height() - 8) / std::max(1.f, h)});
+  v->fScale = v->ownSize ? 1.f : std::min({1.f, std::max(50.f, fSize.width() - 8) / std::max(1.f, w), std::max(50.f, fSize.height() - 8) / std::max(1.f, h)});
   w *= v->fScale;
   h *= v->fScale;
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));

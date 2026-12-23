@@ -88,6 +88,7 @@ class View {
 
   // a modal layer before each layout: a window bigger than the space it has makes itself smaller
   virtual void fitTo(SkSize space) {}
+  bool ownSize = false;  // a layer that keeps its size and is never drawn smaller: a plug-in's window lies over a view of the system's
 
   // ---- geometry after layout
   SkRect frame() const { return fFrame; }  // in the parent's content space (points)
