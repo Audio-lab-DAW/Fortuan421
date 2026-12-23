@@ -416,8 +416,16 @@ void PluginHost::editor(const std::string& key, const std::string& action, Json 
       if (okOf(a)) { fWindows.insert(key); if (onWindow) onWindow(key); }
       if (done) done(a);
     };
-  else if (action == "close" && fWindows.erase(key)) touched(key);  // (not every plug-in says what was changed in its window)
+  else if (action == "close" && fWindows.erase(key)) windowGone(key);  // (not every plug-in says what was changed in its window)
   send(c, std::move(done));
+}
+
+void PluginHost::windowGone(const std::string& key) {
+  if (!fQuiet.erase(key)) { touched(key); return; }
+  if (fTouched.count(key)) return;  // a hand was on it: that read comes anyway
+  fItself.insert(key);              // read once more, as its own doing
+  fTouched.insert(key);
+  if (onTouched) onTouched();
 }
 
 void PluginHost::touched(const std::string& key) {
@@ -431,7 +439,7 @@ void PluginHost::readState(const std::string& key) {
   c.set("cmd", Json("plugstate")).set("key", Json(key));
   ++fReading;
   // (still true when the answer comes: a hand on it meanwhile makes it an edit)
-  send(c, [this, key, own = fItself.erase(key) > 0 && !fWindows.count(key)](const Json& a) {
+  send(c, [this, key, own = fItself.erase(key) > 0 && !handOn(key)](const Json& a) {
     --fReading;
     const Json* s = a.find("states");
     const Json* x = s ? s->find(key) : nullptr;
@@ -447,7 +455,7 @@ void PluginHost::readTouched() {
 
 bool PluginHost::settle(double seconds) {
   if (fSafe) return true;
-  fTouched.insert(fWindows.begin(), fWindows.end());
+  for (const std::string& k : fWindows) if (fTouched.insert(k).second && fQuiet.count(k)) fItself.insert(k);  // (one the app opened: its own doing)
   if (fTouched.empty() && !fReading) return true;
   readTouched();
   return fE.waitFor([this] { return fReading == 0; }, seconds);
@@ -481,7 +489,7 @@ void PluginHost::event(const std::string& line) {
     touched(key);
     if (own) fItself.insert(key);
   }
-  if (ev == "editor" && e.find("open") && !e.find("open")->boolean() && fWindows.erase(key)) touched(key);
+  if (ev == "editor" && e.find("open") && !e.find("open")->boolean() && fWindows.erase(key)) windowGone(key);
   auto copy = fListen;  // a listener may unlisten
   for (auto& x : copy) {
     if (x.key != key) continue;
@@ -907,11 +915,11 @@ void PluginDevice::openEditor() {
   if (window()) openPluginEditor(*window(), fH, fWho);
 }
 
-void openPluginEditor(Window& w, PluginHost& h, const Loaded& who) {
+void openPluginEditor(Window& w, PluginHost& h, const Loaded& who, std::function<void(EditorFrame*)> opened, std::function<void()> failed) {
   Json a = Json::object();
   a.set("inapp", Json(true));
-  h.editor(who.key, "open", a, [&w, &h, who](const Json& r) {
-    if (!r.find("ok") || !r.find("ok")->boolean()) { w.notify(who.name + ": " + r.get("error", "the window did not open"), 2); return; }
+  h.editor(who.key, "open", a, [&w, &h, who, opened, failed](const Json& r) {
+    if (!r.find("ok") || !r.find("ok")->boolean()) { w.notify(who.name + ": " + r.get("error", "the window did not open"), 2); if (failed) failed(); return; }
     for (View* l : w.layers())
       if (l->describe() == "editor " + who.name && static_cast<EditorFrame*>(l)->key() == who.key) { w.closeLayer(l); break; }
     auto* rz = r.find("room");
@@ -926,6 +934,7 @@ void openPluginEditor(Window& w, PluginHost& h, const Loaded& who) {
     }
     w.openLayer(std::move(f), at, false, false);
     shown->begin(h.zoomOf ? h.zoomOf(who.key) : 0);
+    if (opened) opened(shown);
   });
 }
 
@@ -1222,7 +1231,7 @@ void EditorFrame::place() {
   double sx = (r.left() + hole.left()) * zx, sy = (r.top() + hole.top()) * zx;
   bool screen = window()->host().screenPoint((float)sx, (float)sy, sx, sy);
   Json a = Json::object();
-  a.set("x", Json(sx)).set("y", Json(sy)).set("w", Json((double)fPW)).set("h", Json((double)fPH)).set("show", Json(!hidden()));
+  a.set("x", Json(sx)).set("y", Json(sy)).set("w", Json((double)fPW)).set("h", Json((double)fPH)).set("show", Json(!hidden() && !fFly));
   std::string cuts;
   for (SkRect o : fOver) {
     if (!o.intersect(r)) continue;
@@ -1248,7 +1257,21 @@ void EditorFrame::setOver(std::vector<SkRect> over) {
   place();
 }
 
+void EditorFrame::fly(bool on) {
+  if (on == fFly) return;
+  fFly = on;
+  if (fPill) fPill->setHidden(on);
+  invalidate();
+  if (!on) place();
+}
+
+void EditorFrame::hideAway() {
+  onShut = nullptr;
+  close();
+}
+
 void EditorFrame::close() {
+  if (auto f = std::exchange(onShut, nullptr)) f();
   fH.editor(fKey, "close", Json::object());
   fH.unlisten(this);
   if (onClosed) onClosed();
@@ -1256,6 +1279,7 @@ void EditorFrame::close() {
 }
 
 void EditorFrame::paint(SkCanvas* c, const Ctx& x) {
+  if (fFly) { place(); return; }  // the opening animation draws it
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
@@ -1272,6 +1296,7 @@ void EditorFrame::paint(SkCanvas* c, const Ctx& x) {
 }
 
 void EditorFrame::paintOver(SkCanvas* c, const Ctx& x) {
+  if (fFly) return;
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
@@ -1328,6 +1353,68 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
     return true;
   }
   return false;
+}
+
+// ---- the opening animation (Ilja, 23 Dec 2026: "a tactile simple animation coming from it"): the window grows out of its
+// device's picture, a touch past its size and back, in a fifth of a second. One view that ticks only while it runs
+// (docs/perf/cpu-rules.md); the plug-in's own view comes when it has landed.
+namespace {
+class OpenFly : public View {
+ public:
+  OpenFly(SkRect from, EditorFrame* to, std::function<void(SkCanvas*, const SkRect&)> pic) : fFrom(from), fTo(to), fDraw(std::move(pic)) {
+    ownSize = true;
+    movable = false;
+    outset = 0;
+  }
+  std::string describe() const override { return "plug-in opening"; }
+  bool hitSelf(SkPoint) const override { return false; }
+  void fitTo(SkSize) override { if (window()) { const SkSize s = window()->size(); width(s.width()).height(s.height()); } }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    if (fT0 < 0) { fT0 = now(); animate(); }
+    if (!View::alive(fTo)) return;
+    const float t = std::clamp(fAt, 0.f, 1.f), u = t - 1, e = 1 + 2.2f * u * u * u + 1.2f * u * u;  // ease out, a little past and back
+    const SkRect o = winRect(), d = fTo->winRect().makeOffset(-o.left(), -o.top()), s = fFrom.makeOffset(-o.left(), -o.top());
+    const SkRect r = SkRect::MakeLTRB(s.left() + (d.left() - s.left()) * e, s.top() + (d.top() - s.top()) * e, s.right() + (d.right() - s.right()) * e, s.bottom() + (d.bottom() - s.bottom()) * e);
+    const float q = 6 + (ui::kWindowCorner - 6) * t;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(withAlpha(SK_ColorBLACK, 0.45f * (1 - t)));  // its shadow comes with it
+    c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(0, 5).makeOutset(3, 3), q + 3, q + 3), p);
+    p.setColor(withAlpha(SK_ColorBLACK, 0.35f + 0.65f * t));
+    c->drawRRect(SkRRect::MakeRectXY(r, q, q), p);
+    if (fDraw && t < 0.8f) {
+      c->saveLayerAlphaf(&r, 1 - t / 0.8f);
+      c->clipRRect(SkRRect::MakeRectXY(r, q, q), true);
+      fDraw(c, r);
+      c->restore();
+    }
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1.5f);
+    p.setColor(withAlpha(x.th.accent, 0.9f * (1 - t * t)));
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), q, q), p);
+  }
+  bool tick(double now) override {
+    fAt = (float)((now - fT0) / 0.2);
+    invalidate();
+    if (fAt < 1) return true;
+    if (View::alive(fTo)) fTo->fly(false);
+    if (window()) window()->closeLayer(this);
+    return false;
+  }
+
+ private:
+  SkRect fFrom;
+  EditorFrame* fTo;
+  std::function<void(SkCanvas*, const SkRect&)> fDraw;
+  double fT0 = -1;
+  float fAt = 0;
+};
+}  // namespace
+
+void flyOpen(Window& w, SkRect from, EditorFrame* to, std::function<void(SkCanvas*, const SkRect&)> pic) {
+  if (from.isEmpty() || !to || w.host().reduceMotion() == 1) return;
+  to->fly(true);
+  w.openLayer(std::make_unique<OpenFly>(from, to, std::move(pic)), {0, 0}, false, false);
 }
 
 // =============================================================================================== PluginsWindow

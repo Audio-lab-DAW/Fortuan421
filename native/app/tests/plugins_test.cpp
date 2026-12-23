@@ -841,14 +841,25 @@ int main(int argc, char** argv) {
       for (View* l : r.win().layers()) if (l->describe() == "editor Alpha EQ") return static_cast<EditorFrame*>(l);
       return nullptr;
     };
-    if (View* b = r.findAny("Open its window")) r.click(b);
-    r.settle();
-    check(window() != nullptr, "device: a click opens the plug-in's own window");
+    // Ilja, 23 Dec 2026: the window opens by itself on its plug-in's track; closed by hand it stays closed; the picture is the door
+    r.settle(30);
+    check(window() != nullptr, "window: it opens by itself on its plug-in's track");
+    r.shot("plugin-door-open");
     if (window()) { window()->setZoom(1.5); r.settle(); window()->close(); r.settle(); }
-    check(S().plugZoom("k1") == 1.5 && S().save(out + "/zoom.421", err), "window: its size is kept in the song");
+    check(S().plugZoom("k1") == 1.5 && S().plugShut("k1") && S().save(out + "/zoom.421", err), "window: its size is kept in the song, and that it was closed");
+    r.app->arrangement()->selectTrack(0);
+    r.app->arrangement()->onSongChanged();
+    r.settle(10);
+    check(window() == nullptr, "window: closed by hand, it stays closed");
     if (View* b = r.findAny("Open its window")) r.click(b);
-    r.settle();
-    check(window() && std::fabs(window()->zoom() - 1.5) < 0.01, "window: and is back when it opens again");
+    r.settle(30);
+    check(window() && std::fabs(window()->zoom() - 1.5) < 0.01 && !S().plugShut("k1"), "window: a click on the device's picture opens it, as big as it was");
+    if (View* b = r.findAny("Open its window")) r.click(b);
+    r.settle(10);
+    check(window() == nullptr && S().plugShut("k1"), "window: the next click on the picture closes it");
+    if (View* b = r.findAny("Open its window")) r.click(b);
+    r.settle(30);
+    check(window() != nullptr, "window: and it opens again");
     if (window()) window()->close();
     r.settle();
     // Remote Controls

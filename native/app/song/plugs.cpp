@@ -163,6 +163,16 @@ void Song::setPlugZoom(const std::string& key, double z) {
   ++plugEdits;
 }
 
+// Ilja, 23 Dec 2026: a plug-in's window opens by itself on its track, and one that was closed stays closed.
+bool Song::plugShut(const std::string& key) const { return fFile.view.get("plugs").get(key).get("shut").isBool() && fFile.view.get("plugs").get(key).get("shut").boolean(); }
+
+void Song::setPlugShut(const std::string& key, bool shut) {
+  if (plugShut(key) == shut) return;
+  const Value P = fFile.view.get("plugs"), one = P.get(key), to = one.isObj() ? one : fm::emptyObj();
+  setViewValue("plugs", with(P.isObj() ? P : fm::emptyObj(), key.c_str(), shut ? with(to, "shut", Value::boolean(true)) : fm::objWithout(to, fm::key("shut"))));
+  ++plugEdits;
+}
+
 // after a song was read: the keys it knows; tidy: settings of plug-ins that are gone for good go
 void Song::openPlugs(bool tidy) {
   static uint64_t opened = 0;
