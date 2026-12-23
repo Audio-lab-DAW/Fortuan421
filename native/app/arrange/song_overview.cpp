@@ -306,7 +306,7 @@ void SongOverview::end() {
 }
 
 void SongOverview::show(bool under) {
-  for (View* v : {fS->fLeftV, fS->fLineV, fS->fRightV, fS->fRulerTools}) {
+  for (View* v : {fS->fLeftV, fS->fLineV, fS->fRightV, fS->fModeTools}) {
     v->alpha = under ? 1 : 0;
     v->stand = under ? nullptr : this;
     if (under) v->invalidate();

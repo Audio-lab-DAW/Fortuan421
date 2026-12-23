@@ -265,10 +265,10 @@ int main(int argc, char** argv) {
     check(O->isOpen() && offX < 1, "out from the middle: the bar under the pointer stays there, " + std::to_string(offX) + " points off at most" + how);
     check(offY < 1.5f, "and so does the track, " + std::to_string(offY) + " points" + how);
     shot(wide ? "5-middle-wide" : "5-middle");
-    const double far = O->xOf(0);
+    const double farX = O->xOf(0);
     for (int i = 0; i < 6; ++i) { wheel(m, -4); frame(); }
     settle(0.4);
-    check(O->xOf(0) >= far - 1, "further out it does not slide to the left either" + how);
+    check(O->xOf(0) >= farX - 1, "further out it does not slide to the left either" + how);
     offX = offY = 0;
     for (int i = 0; i < 400 && (O->isOpen() || A->view().ppb < v0.ppb * 0.999); ++i) { wheel(m, O->isOpen() || A->view().ppb < v0.ppb * 0.9 ? 2.5f : 0.2f); frame(); look(); }
     settle(0.4);
