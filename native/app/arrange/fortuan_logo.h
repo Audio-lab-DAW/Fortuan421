@@ -15,6 +15,7 @@ struct LogoLook {
   SkColor pill = 0xfff4f6ff;  // the pill
   SkColor bar = 0xfff4f6ff;   // the end line
   SkColor cut = 0xff17191c;   // the wave: the colour of what the logo stands on
+  bool punch = false;         // the wave is cut through instead (clears what is there: draw into a layer of your own)
   SkColor dot = 0xfff4f6ff;   // the four and the two dots
   SkColor one = 0xfff5c84c;   // the single dot
   bool dots = false;          // four, two, one under the cartouche
@@ -22,6 +23,7 @@ struct LogoLook {
   float barOut = 0;           // the end line moved out to the right, in the logo's own units (the pill is 642 wide)
   float room = 0;             // room kept on the right for barOut, so that the logo's size does not change while it moves
   float scale = 1;            // times the size that fits
+  float unit = 0;             // above 0: points per logo unit (the pill is 390 tall) instead of the size that fits
   float waveWidth = 34;       // the wave's line; small pictures take a heavier one (48)
   float mid = 474;            // the logo's x that sits on the middle of the box (474 = by eye; 499 = pill and line measured)
 };

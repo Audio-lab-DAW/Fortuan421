@@ -1045,7 +1045,7 @@ void ArrangeScreen::buildBottom() {
   // logo: a click opens Settings, a right-click the quick actions (as in the web app)
   auto* logo = fMark = bar->add<SettingsMark>([this] { if (runCmd) runCmd("view.settings"); });
   logo->style = WebButton::Plain;
-  logo->width(36);
+  logo->width(SettingsMark::kWidth);
   logo->height(30);
   logo->tip = "Settings. Right-click: quick actions";
   logo->onRightClick = [this, logo] { logoMenu(logo); };

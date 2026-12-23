@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "arrange/draw_util.h"
+#include "include/core/SkBlendMode.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 
@@ -55,7 +56,7 @@ void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& k) {
   const float bottom = k.dots ? kDotY + kDotR[2] : kBot;
   const float half = std::max(k.mid - left, right - k.mid), tall = bottom - kTop;
   if (half <= 0 || box.isEmpty()) return;
-  const float u = std::min(box.width() / (2 * half), box.height() / tall) * k.scale;
+  const float u = (k.unit > 0 ? k.unit : std::min(box.width() / (2 * half), box.height() / tall)) * k.scale;
 
   c->save();
   c->translate(box.centerX(), box.centerY());
@@ -68,6 +69,7 @@ void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& k) {
   line.setAntiAlias(true);
   line.setStrokeCap(SkPaint::kRound_Cap);
   line.setStrokeJoin(SkPaint::kRound_Join);
+  if (k.punch) line.setBlendMode(SkBlendMode::kClear);
   c->drawPath(wave(k.drawn), line);
   if (k.dots) {
     float x = dotsLeft();

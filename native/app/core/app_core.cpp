@@ -699,6 +699,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
   frame::axolotlHost().later = [this](double s) { fHost.callLater(s); };  // the turning axolotl of the Settings card
   frame::axolotlHost().front = mark->front;
+  mark->settingsOpen = [this] {
+    for (ui::View* l : fUi.layers()) if (l->winId == "settings") return true;
+    return false;
+  };
   wireSettings();
   // the loudness target is the app's, as in the web app; the window opens from its button or the palette
   fFrame->prefs.define("loud.target", frame::Json(std::string("spot")));
