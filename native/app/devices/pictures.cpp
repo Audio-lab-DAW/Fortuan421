@@ -685,6 +685,101 @@ bool notePicture(SkCanvas* c, const SkRect& b, const PicArgs& a) {
     }
     return true;
   }
+  // ---- part 2 (engine/core/dev_notefx3.h)
+  if (t == "nharm") {   // two chords side by side: their notes as faint rows, the played notes moving onto them
+    const std::string snap = pick("snap", "near");
+    const int add = std::clamp((int)std::lround(std::atof(pick("add", "0").c_str())), 0, 3);
+    static const int chordA[3] = {0, 4, 7}, chordB[3] = {2, 5, 9};   // C major, D minor, over two octaves of 12 rows each
+    static const int played[6] = {1, 6, 10, 3, 8, 11};
+    const float rows = 26;
+    n.line(2, 0.25f);
+    for (int half = 0; half < 2; ++half) {
+      const int* ch = half ? chordB : chordA;
+      for (int o = 0; o < 2; ++o)
+        for (int k = 0; k < 3; ++k) {
+          const float y = n.Y((ch[k] + 12 * o + 1) / rows);
+          c->drawLine(n.X(half * 2.f) + 2, y, n.X(half * 2.f + 2) - 2, y, stroke(withAlpha(a.col, 0.16f), 1));
+        }
+      auto in = [&](int q) { const int pc = ((q % 12) + 12) % 12; return pc == ch[0] || pc == ch[1] || pc == ch[2]; };
+      for (int i = 0; i < 3; ++i) {
+        const int q = played[half * 3 + i];
+        int to = q;
+        for (int d = 0; d < 12; ++d) {
+          if (snap != "up" && in(q - d)) { to = q - d; break; }
+          if (snap != "down" && in(q + d)) { to = q + d; break; }
+        }
+        const float s0 = half * 2.f + 0.12f + i * 0.62f, s1 = s0 + 0.5f;
+        if (to != q) { n.ghost(s0, s1, (q + 1) / rows, 4); c->drawLine(n.X(s0) + 2, n.Y((q + 1) / rows), n.X(s0) + 2, n.Y((to + 1) / rows), stroke(withAlpha(a.col, 0.45f), 1)); }
+        n.note(s0, s1, (to + 1) / rows, 0.95f, 5);
+        int got = 0;
+        for (int x = to + 1; x < 24 && got < add; ++x) if (in(x)) { n.note(s0, s1, (x + 1) / rows, 0.5f, 5); ++got; }
+      }
+    }
+    return true;
+  }
+  if (t == "nseq") {
+    const int steps = std::clamp((int)std::lround(num("steps")), 1, 16);
+    const float gate = std::clamp(num("gate") / 100, 0.1f, 1.f);
+    const float w = (b.width() - 12) / 16, top = b.top() + 8, base = b.bottom() - 8, mid = (top + base) / 2;
+    c->drawLine(b.left() + 6, mid, b.right() - 6, mid, stroke(withAlpha(a.th.ink, 0.12f), 1));
+    for (int i = 0; i < 16; ++i) {
+      const float x = b.left() + 6 + i * w;
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, top, w - 2, base - top), 2, 2), fill(withAlpha(a.th.ink, i >= steps ? 0.02f : i % 4 ? 0.05f : 0.09f)));
+      if (i >= steps) continue;
+      const std::string kn = "n" + std::to_string(i + 1), kv = "v" + std::to_string(i + 1);
+      const float st = std::clamp(num(kn.c_str()), -24.f, 24.f), lv = std::clamp(num(kv.c_str()) / 100, 0.f, 1.f);
+      if (lv <= 0.01f) continue;
+      const float y = mid - st / 24.f * (base - top - 6) / 2;
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, y - 3, std::max(2.5f, (w - 2) * gate), 6), 2, 2), fill(withAlpha(a.col, 0.3f + 0.65f * lv)));
+    }
+    return true;
+  }
+  if (t == "nbend") {   // the pitch of two notes over time: bent at the start, then straight
+    const bool glide = pick("mode", "fixed") == "glide", ease = pick("curve", "ease") != "line";
+    const float dur = std::clamp(time("ms") * 2, 0.3f, 1.8f);   // drawn twice as long and never too small to see
+    const float st = num("from"), from = glide || st == 0 ? 0 : (st < 0 ? -1.f : 1.f) * (0.3f + 0.7f * std::min(1.f, std::fabs(st) / 24.f));
+    const float lvl[2] = {0.38f, 0.62f};
+    for (int i = 0; i < 5; ++i) n.line((float)i);
+    for (int k = 0; k < 2; ++k) {
+      const float s0 = k * 2.f + 0.1f, s1 = s0 + 1.8f;
+      const float off = glide ? (k ? lvl[0] - lvl[1] : 0) : from * 0.34f;
+      n.ghost(s0, s1, lvl[k], 3);
+      SkPathBuilder path;
+      for (int i = 0; i <= 40; ++i) {
+        const float tt = s0 + (s1 - s0) * i / 40.f, x = std::clamp((tt - s0) / dur, 0.f, 1.f);
+        const float left = ease ? std::pow(1 - x, 2.6f) : 1 - x, y = n.Y(lvl[k] + off * left);
+        if (i == 0) path.moveTo(n.X(tt), y); else path.lineTo(n.X(tt), y);
+      }
+      c->drawPath(path.snapshot(), stroke(withAlpha(a.col, 0.95f), 2));
+    }
+    return true;
+  }
+  if (t == "nlfo") {   // a note, and the wave that comes in over it
+    const std::string sh = pick("shape", "sine");
+    const bool uni = pick("to", "pitch") != "pitch";
+    const float syncB = noteValueBeats(pick("sync", "off")), depth = num("depth") / 100;
+    const float perBeat = syncB > 0 ? 1 / syncB : num("hz") / 2;   // cycles per beat at 120 bpm
+    const float delay = num("delay") / 500, fade = num("fade") / 500;
+    n.ghost(0.1f, 3.9f, 0.08f, 4);
+    const float mid = uni ? 0.2f : 0.56f, amp = uni ? 0.7f : 0.36f;
+    c->drawLine(n.X(0), n.Y(mid), n.X(4), n.Y(mid), stroke(withAlpha(a.th.ink, 0.12f), 1));
+    SkPathBuilder path;
+    const int N = 160;
+    for (int i = 0; i <= N; ++i) {
+      const float tt = 0.1f + 3.8f * i / N, sec = tt - 0.1f;
+      const float cyc = sec * std::min(perBeat, 12.f), ph = cyc - std::floor(cyc);
+      float wv;
+      if (sh == "tri") wv = ph < .25f ? 4 * ph : ph < .75f ? 2 - 4 * ph : 4 * ph - 4;
+      else if (sh == "up") wv = 2 * ph - 1; else if (sh == "down") wv = 1 - 2 * ph; else if (sh == "square") wv = ph < .5f ? 1 : -1;
+      else if (sh == "rand") { uint32_t h = (uint32_t)std::floor(cyc) * 2654435761u + 12345u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; wv = (h & 0xFFFF) / 32767.5f - 1; }
+      else wv = std::sin(2 * kPi * ph);
+      const float e = (sec < delay ? 0 : fade <= 0 ? 1 : std::min(1.f, (sec - delay) / fade)) * depth;
+      const float y = n.Y(mid + amp * e * (uni ? 0.5f + 0.5f * wv : wv));
+      if (i == 0) path.moveTo(n.X(tt), y); else path.lineTo(n.X(tt), y);
+    }
+    c->drawPath(path.snapshot(), stroke(withAlpha(a.col, 0.95f), 1.6f));
+    return true;
+  }
   return false;
 }
 
