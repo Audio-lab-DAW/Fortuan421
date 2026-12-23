@@ -1,0 +1,111 @@
+# The Microsoft Store package of Fortuan (an unsigned .msix; the Store signs it). Takes a Windows app that is already built,
+# packs it, installs the package on a clean Windows with a throwaway certificate, opens it, and removes it again.
+# Nothing is published: the package is an artifact of the run, to upload in Partner Center.
+# Partner Center's names are repository variables: STORE_NAME, STORE_PUBLISHER, STORE_PUBLISHER_NAME, STORE_DISPLAY_NAME.
+name: Microsoft Store package
+
+on:
+  push:
+    paths:
+      - 'tools/store/**'
+      - '.github/workflows/store-package.yml'
+  workflow_dispatch:
+    inputs:
+      from_run:
+        description: 'Run of native-ui.yml that built the app (empty = the latest release)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  msix:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: The built app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FROM_RUN: ${{ inputs.from_run }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:FROM_RUN) {
+            gh run download $env:FROM_RUN -n fortuan-native-windows -D dl
+            $r = gh api "repos/$env:GH_REPO/actions/runs/$env:FROM_RUN" | ConvertFrom-Json
+            $build = $r.run_number
+            $v = gh api "repos/$env:GH_REPO/contents/native/app/res/daw-version.txt?ref=$($r.head_sha)" -H 'Accept: application/vnd.github.raw'
+            $version = "$(@($v)[0])".Trim()
+          } else {
+            $tag = gh api "repos/$env:GH_REPO/releases/latest" --jq .tag_name
+            if ($tag -notmatch '^fortuan-(\d+\.\d+)-build(\d+)$') { throw "unexpected release $tag" }
+            $version = $Matches[1]; $build = $Matches[2]
+            gh release download $tag -p Fortuan-Native-windows-x64.zip -D dl
+          }
+          if (!(Test-Path dl/Fortuan-Native-windows-x64.zip)) { throw 'no Windows app' }
+          Expand-Archive dl/Fortuan-Native-windows-x64.zip app
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "BUILD=$build" >> $env:GITHUB_ENV
+      - name: Pack
+        env:
+          STORE_NAME: ${{ vars.STORE_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
+          STORE_DISPLAY_NAME: ${{ vars.STORE_DISPLAY_NAME }}
+        run: |
+          tools/store/make_msix.ps1 -App "app/Fortuan Native" -Version $env:VERSION -Build $env:BUILD -Out "Fortuan-Store-$env:VERSION.$env:BUILD.msix" `
+            -Name $env:STORE_NAME -Publisher $env:STORE_PUBLISHER -PublisherName $env:STORE_PUBLISHER_NAME -DisplayName $env:STORE_DISPLAY_NAME
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: fortuan-store-package
+          path: Fortuan-Store-*.msix
+          retention-days: 30
+      - name: Install, open and remove it (a signed copy, for this machine only)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msix = Get-Item Fortuan-Store-*.msix
+          New-Item -ItemType Directory check | Out-Null
+          $copy = Copy-Item $msix check/test.msix -PassThru
+          $z = [IO.Compression.ZipFile]::OpenRead($copy.FullName)
+          $rd = [IO.StreamReader]::new($z.GetEntry('AppxManifest.xml').Open()); $id = ([xml]$rd.ReadToEnd()).Package.Identity; $rd.Close(); $z.Dispose()
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $id.Publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
+            -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
+          Export-Certificate $cert -FilePath check/test.cer | Out-Null
+          Import-Certificate check/test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $st = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Select-Object -Last 1
+          & $st.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $copy.FullName
+          if ($LASTEXITCODE) { throw 'signing the test copy failed' }
+          Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
+          Add-AppxPackage $copy.FullName
+          $p = Get-AppxPackage $id.Name
+          if (!$p) { throw 'not installed' }
+          "Installed: $($p.PackageFullName)"
+          Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Fortuan"
+          Start-Sleep 25
+          $run = @(Get-Process 'Fortuan Native' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*WindowsApps*" })
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
+          try { [Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size); $bmp.Save("$PWD/check/screen.png") } catch { "no picture: $_" }
+          $run | Format-List Id, Path, MainWindowTitle, Responding
+          Get-ChildItem "$env:LOCALAPPDATA/Packages/$($p.PackageFamilyName)/LocalCache/Roaming" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object FullName
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error'; StartTime = (Get-Date).AddMinutes(-2) } -ErrorAction SilentlyContinue | Format-List Message
+          if (!$run) { throw 'Fortuan did not stay open' }
+          $run | Stop-Process -Force
+          Start-Sleep 2
+          Remove-AppxPackage $p.PackageFullName
+          if (Get-AppxPackage $id.Name) { throw 'it was not removed' }
+          'Installed, opened, removed.'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fortuan-store-check
+          path: check/*.png
+          if-no-files-found: ignore
+          retention-days: 7
