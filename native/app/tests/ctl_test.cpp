@@ -716,7 +716,7 @@ int main(int argc, char** argv) {
     PointerEvent d;
     d.kind = PointerEvent::Down;
     d.x = 20 + 132 + 5;   // pad (0, 0): bottom-left
-    d.y = 20 + 26 + 150 + 7 * 44 + 5;  // 26: the window tab's band
+    d.y = 20 + 150 + 7 * 44 + 5;
     win.pointer(d);
     d.kind = PointerEvent::Up;
     win.pointer(d);

@@ -10,6 +10,7 @@
 #include <string>
 #include <thread>
 
+#include "core/ui/win_tab.h"
 #include "../../engine/core/spec_taps.h"
 #include "../../engine/mix/meters.h"
 #include "../../dsp/al_loudness.h"
@@ -237,14 +238,14 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   w0 = V.panel()->winRect();
   check(V.state().dock == "float" && w0.width() == 560 && w0.height() == 300, "in its own window, 560 x 300");
   r.png(out + "/viz-window.png");
-  check(find(V.panel(), "\u2715")->winRect().right() <= w0.right() - 4, "with its cross inside");
+  check(find(V.panel(), "Close")->winRect().right() <= w0.right() - 4, "with its cross inside");
   r.drag({w0.left() + 200, w0.top() + 100}, {w0.left() + 300, w0.top() + 160});
   check(std::fabs(V.panel()->winRect().left() - w0.left() - 100) < 2, "the window moves by its background");
   w0 = V.panel()->winRect();
   r.drag({w0.right() - 4, w0.bottom() - 4}, {w0.right() + 96, w0.bottom() + 46});
   check(std::fabs(V.panel()->winRect().width() - 660) < 2 && std::fabs(V.panel()->winRect().height() - 350) < 2, "its corner resizes it");
-  check(find(V.panel(), "\u2715")->winRect().right() <= V.panel()->winRect().right() - 4, "the cross is inside");
-  r.press(mid(find(V.panel(), "\u2715")));
+  check(find(V.panel(), "Close")->winRect().right() <= V.panel()->winRect().right() - 4, "the cross is inside");
+  r.press(mid(find(V.panel(), "Close")));
   r.frames(120);
   check(!V.panel() && !P.flag("layout.viz") && A->engine().spectrumIds.empty(), "the cross hides it, and the engine stops reporting");
   P.set("layout.viz", frame::Json(true));
@@ -299,8 +300,8 @@ void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   check(!s.hold, "Peak switches the peak line off");
   r.press(mid(begins(v, "Peak")));
   SkRect w0 = v->winRect();
-  r.drag({w0.left() + 200, w0.top() + 14}, {w0.left() - 100, w0.top() + 114});
-  check(std::fabs(v->winRect().left() - w0.left() + 300) < 2 && std::fabs(v->winRect().top() - w0.top() - 100) < 2, "it moves by its title row");
+  r.drag({w0.left() + 20, w0.top() - 12}, {w0.left() - 280, w0.top() + 88});  // by its name pill above the window
+  check(std::fabs(v->winRect().left() - w0.left() + 300) < 2 && std::fabs(v->winRect().top() - w0.top() - 100) < 2, "it moves by its name pill");
   w0 = v->winRect();
   r.drag({w0.right() - 5, w0.bottom() - 5}, {w0.right() + 295, w0.bottom() + 95});
   check(std::fabs(v->winRect().width() - 760) < 2 && std::fabs(v->winRect().height() - 310) < 2, "its corner resizes it");
@@ -404,6 +405,7 @@ void orbits(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  fn::ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   std::string out = "loud-out", song = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   double engine = 0;
   for (int i = 1; i + 1 < argc; i += 2) {

@@ -1856,7 +1856,10 @@ float MixerPanel::rowWidth() const {
   return x + std::max(0.f, kRowEnd - last);
 }
 
-float MixerPanel::tabNeed() const { return std::max(240.f, fHeader ? fHeader->frame().width() : 0.f); }
+float MixerPanel::tabNeed() const {  // its pills side by side (the tab itself is as wide as the Mixer)
+  WinTab* t = fHeader ? fHeader->asWinTab() : nullptr;
+  return std::max(240.f, t ? t->fullWidth() + 2 * WinTab::kInset + 12 : 0.f);
+}
 
 // the few channels of a small song are narrower than the tab: the Master fills the rest
 float MixerPanel::masterWidth() const {
@@ -1903,7 +1906,7 @@ void MixerPanel::setPanelWidth(float w) {
 void MixerPanel::clampPlace() {
   const SkRect a = fS->frame();
   // keep the tab reachable: the whole tab and at least 160 points of the window inside the arrangement screen
-  const float tabW = fHeader ? std::max(160.f, fHeader->frame().width() + 8) : 160.f;  // the whole tab stays on screen
+  const float tabW = std::max(160.f, tabNeed());  // its pills stay on screen
   fX = std::clamp(fX, tabW - panelWidth(), std::max(0.f, a.width() - 160));
   fY = std::clamp(fY, 0.f, std::max(0.f, a.height() - tabH() - 8));
   YGNodeStyleSetPosition(node(), YGEdgeLeft, fX);

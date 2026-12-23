@@ -15,7 +15,7 @@
 namespace fn::ctl {
 
 namespace {
-constexpr float kTop = 26;  // the window tab's band above the Push
+constexpr float kTop = 0;  // the Push fills its window: its pill floats above it
 constexpr float kW = 720, kH = 512;
 constexpr float kLcdX = 12, kLcdY = 12, kLcdW = 696, kLineH = 19;
 constexpr float kPadX = 132, kPadY = 150, kPad = 52, kPadH = 38, kGap = 6;
@@ -91,7 +91,7 @@ void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::
 
 PushView::PushView(Hub& hub) : fHub(hub) {
   width(kW).height(kH + kTop);
-  ui::addWinTab(this, nullptr, "Push 1", {}, [this] {
+  ui::addFloatPill(this, "Push 1", {}, [this] {
     std::vector<ui::MenuItem> m;
     if (fHub.editPush) m.push_back({"Push editor: what the buttons do", [this] { fHub.editPush(""); }});
     if (fHub.openWindow) m.push_back({"Controllers and MIDI", [this] { fHub.openWindow(); }});

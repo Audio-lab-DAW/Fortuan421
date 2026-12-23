@@ -455,7 +455,7 @@ void Window::layoutLayer(Layer& l) {
     y = std::clamp(l.at.y(), top, std::max(top, fSize.height() - 40));
   } else if (l.modal || l.centred) {  // dialogs centre
     x = std::round((fSize.width() - w) / 2);
-    y = std::round((fSize.height() - h) / 2.5f);
+    y = std::max(std::min(top, std::max(4.f, fSize.height() - h - 4)), std::round((fSize.height() - h) / 2.5f));
   }
   YGNodeStyleSetPosition(v->fNode, YGEdgeLeft, x);
   YGNodeStyleSetPosition(v->fNode, YGEdgeTop, y);
