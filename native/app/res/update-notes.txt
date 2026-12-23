@@ -39,6 +39,7 @@ v1.836 Opening a clip's notes zooms smoothly into the clip until it fills the vi
 v1.836 The keyboard piano button and the X are gone from the note editor's tool row. The X on the NOTES pill always stays in view.
 v1.836 What you edit in Melodyne is still there when you open the song again, and closing a song while Melodyne analyses no longer ends the app. Resizing an Audio Unit's window no longer does either, and a plug-in's Open dialog comes up in front.
 v1.836 Every floating device has a soft shadow under it.
+v1.836 What shows through the glass of the transport bar and the devices panel no longer flickers while the song scrolls or plays behind it.
 v1.836 The tempo box's ticks glide when the tempo changes and reach from minus to plus, and a small BPM stands beside the number.
 v1.836 The light on buttons, dials and panels is 35% stronger.
 v1.835 Settings: an X at the top right closes the window, and Done sits at the bottom right.
