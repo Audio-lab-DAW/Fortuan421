@@ -273,7 +273,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     is not painted (`ArrHeaders::hides`), so levels and buttons cost what they did.
   - `ArrangeScreen::kBand` (32 pt) lies over the first track, inside the scrolled content: `buildFloats()` puts Controls, the header
     buttons and the archive there on the left (`fHeadTools`), Grid, Overlap and the two mouse tools at the right end (`fTools`).
-    They scroll with the tracks (`scrollOff`, set in `viewChanged`) and go behind the ruler. Use `rowTop()`, never 0, for the first row.
+    Those on the left scroll with the tracks (`scrollOff`, set in `viewChanged`) and go behind the ruler; those at the right end
+    stay under the ruler, always in reach, and the tracks scroll beneath them. Use `rowTop()`, never 0, for the first row.
   - On the ruler stand Arrange / Clips / Live at the far left and Follow at the right end (`fRulerTools`). `ArrRuler::rooms()` is their
     place: the ruler and the playhead's marker draw nothing there, and a number that would be cut in two is left out.
   - In Clips and Live the switch Arrange / Clips / Live stands at the left end of their own bar, in the same place in the window.

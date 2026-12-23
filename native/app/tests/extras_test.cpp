@@ -606,7 +606,8 @@ void testFloating(const std::string& out) {
       const float g0 = at("top.snap").top(), h0 = arch.top();
       A->scrollBy(0, 10);
       a.settle(0.3);
-      check(std::fabs(at("top.snap").top() - g0 + 10) < 0.6f && std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "the buttons over the first track scroll with the tracks");
+      check(std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "Controls and the archive scroll with the first track");
+      check(at("top.snap").top() == g0, "Grid and the tools stay where they are");
       {
         SkBitmap moved, fresh;
         moved.allocPixels(a.surf->imageInfo());
@@ -623,7 +624,20 @@ void testFloating(const std::string& out) {
       a.settle(0.3);
       a.png("float-up.png");
       check(in({at("top.snap").centerX(), T.top() + 3}, A->timeline()) && in({H.left() + 60, T.top() + 3}, A->headers()), "scrolled up, clips and track headers go all the way to the ruler");
-      check(in({at("top.snap").centerX(), R.top() + 8}, A->ruler()), "and the buttons are gone behind it");
+      check(in({A->archiveButton()->winRect().centerX(), R.top() + 8}, A->ruler()), "and the buttons on the left are gone behind it");
+      bool stay = true;
+      for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight"}) {
+        const SkRect r = at(id);
+        const auto* k = A->findControl(id);
+        stay = stay && r.top() >= T.top() && r.bottom() < T.top() + ui::ArrangeScreen::kBand && in({r.centerX(), r.centerY()}, k->view);
+      }
+      check(stay, "Grid, Overlap and the tools are still there over the tracks and take their clicks");
+      const SkRect gr = at("top.snap");
+      check(in({gr.centerX(), gr.bottom() + 5}, A->timeline()) && in({gr.left() - 6, gr.centerY()}, A->timeline()), "right under and beside them the clips take the clicks");
+      a.click({gr.centerX(), gr.centerY()});
+      a.settle(0.3);
+      check(!W.layers().empty(), "Grid opens its menu while scrolled");
+      while (!W.layers().empty()) { const size_t n = W.layers().size(); a.app->key({true, false, Key::Escape, 0}); a.settle(0.3); if (W.layers().size() == n) break; }
       A->scrollBy(0, -A->view().y0);
       a.settle(0.3);
     }

@@ -946,7 +946,7 @@ void ArrangeScreen::buildTopBar() {
 
 namespace {
 // buttons that float over the arrangement: beside them it takes the pointer. It fills its place and cuts them off at its
-// edges; ArrangeScreen::viewChanged moves them with the tracks (scrollOff)
+// edges; ArrangeScreen::viewChanged moves those on the first track with it (scrollOff)
 class FloatTools : public View {
  public:
   FloatTools() {
@@ -978,9 +978,10 @@ class FloatSpace : public View {  // the free room between them
 };
 }  // namespace
 
-// Over the arrangement, on top of the first track (Ilja, 23 Dec 2026): Controls and the archive over the tracks; Grid, Overlap
-// and the two tools at the right end. They scroll with the tracks and go behind the ruler. On the ruler, which makes room for
-// them (ArrRuler::rooms): Arrange / Clips / Live at the far left, Follow at the right end.
+// Over the arrangement (Ilja, 23 Dec 2026). On top of the first track, scrolling with it and going behind the ruler: Controls and
+// the archive. Always in reach at the right end, under the ruler, while the tracks scroll beneath them: Grid, Overlap and the
+// two tools. On the ruler, which makes room for them (ArrRuler::rooms): Arrange / Clips / Live at the far left, Follow at the
+// right end.
 void ArrangeScreen::buildFloats() {
   fHeadTools = fHeaders->parent()->add<FloatTools>();
   fHeadTools->gap(4).padding(4, 0);

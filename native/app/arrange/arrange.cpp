@@ -826,7 +826,7 @@ void ArrangeScreen::viewChanged() {
   fV.y0 = std::clamp(fV.y0, fSong ? -dock()->topRoom() : 0.f, maxY);
   if (fSong && fSong->liveOn) clampLive();
   fHeaders->viewMoved();
-  fHeadTools->scrollOff.fY = fTools->scrollOff.fY = -fV.y0;  // no layout: the timeline and the headers under them are drawn again below
+  fHeadTools->scrollOff.fY = -fV.y0;  // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
   fDockOn = fDockOpen && fV.x0 < -1e-6;
   fTimeline->invalidate();
