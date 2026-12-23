@@ -146,7 +146,6 @@ class PluginHost {
   bool settle(double seconds = 3);       // asks also the plug-ins with an open window and waits for the answers (before a save)
 
   // what stands between the plug-in panels and the user: a covering layer (a menu, Settings...) or the app in the back
-  void setCovered(bool covered);
   void setAppShown(bool shown);
   int linesSent() const { return fSent; }  // tests
   std::string lastLine() const { return fLast; }
@@ -168,7 +167,7 @@ class PluginHost {
   song::Engine& fE;
   std::string fDir;
   ScanList fList;
-  bool fSafe = false, fScanning = false, fAra = false, fCovered = false, fShown = true;
+  bool fSafe = false, fScanning = false, fAra = false, fShown = true;
   int fSent = 0;
   std::string fLast;
   std::set<std::string> fTouched, fWindows;  // changed since the last read; windows open now
@@ -261,6 +260,7 @@ class EditorFrame : public ui::View {
   std::vector<ui::MenuItem> sizes();          // what the gear shows
   void setHoleSize(int w, int h);    // the plug-in resized itself, or answered a size
   void place();                       // tell the engine where the hole is now (after a move / layout)
+  void setOver(std::vector<SkRect> over);  // what lies over it (menus, windows): there the plug-in's own window lets the app show
   void close();
   std::function<void()> onClosed;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -288,6 +288,9 @@ class EditorFrame : public ui::View {
   SkSize fGripStart{0, 0};
   double fGripZoom = 1, fGripAt = 1;
   float fBarW = 0;  // what the row on top needs
+  ui::WinTab* fPill = nullptr;
+  float fPillAt = 0;  // where the window stood when its pill was placed
+  std::vector<SkRect> fOver;
   SkSize fSized{0, 0};
 };
 

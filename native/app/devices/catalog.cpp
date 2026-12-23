@@ -400,12 +400,14 @@ namespace {
 struct Plugs {
   std::vector<std::unique_ptr<DeviceDef>> all;  // every list there was: a pointer to a description never goes stale
   std::vector<const DeviceDef*> now;            // by name
+  std::vector<const DeviceDef*> others;         // findable, not offered
   uint64_t version = 0;
 };
 Plugs& plugs() { static Plugs p; return p; }
 const DeviceDef* plugOf(const std::string& t, bool inst) {
   if (t.compare(0, 5, "vst3~") != 0) return nullptr;
-  for (auto* d : plugs().now) if (d->inst == inst && d->type == t) return d;
+  for (auto* l : {&plugs().now, &plugs().others})
+    for (auto* d : *l) if (d->inst == inst && d->type == t) return d;
   return nullptr;
 }
 }  // namespace
@@ -428,9 +430,10 @@ std::string plugGroup(const std::string& cats) {
   return "Plug-ins \xC2\xB7 " + (word.empty() ? std::string("More") : word);
 }
 
-void Catalog::setPlugins(std::vector<DeviceDef> list) {
+void Catalog::setPlugins(std::vector<DeviceDef> list, std::vector<DeviceDef> others) {
   Plugs& P = plugs();
   P.now.clear();
+  P.others.clear();
   ++P.version;
   std::map<std::string, int> count;
   for (auto& d : list) ++count[(d.inst ? "i" : "f") + d.group];
@@ -439,6 +442,11 @@ void Catalog::setPlugins(std::vector<DeviceDef> list) {
     if (count[(d.inst ? "i" : "f") + d.group] < 3) d.group = plugGroup("");  // a heading for one or two is no help
     P.all.push_back(std::make_unique<DeviceDef>(std::move(d)));
     P.now.push_back(P.all.back().get());
+  }
+  for (auto& d : others) {
+    if (plugOf(d.type, d.inst)) continue;
+    P.all.push_back(std::make_unique<DeviceDef>(std::move(d)));
+    P.others.push_back(P.all.back().get());
   }
 }
 size_t Catalog::plugins(bool inst) {

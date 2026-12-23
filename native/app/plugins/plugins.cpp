@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 13): VST3 plug-ins in the native app (see plugins.h).
 #include "plugins/plugins.h"
+
+#include "yoga/Yoga.h"
 #include "core/safe_text.h"
 
 #include <algorithm>
@@ -276,7 +278,7 @@ void PluginHost::start(Json c, const std::map<std::string, std::string>& known, 
   moved();
 }
 
-void PluginHost::offer() { dev::Catalog::setPlugins(browserDefs(fList, fFormats, fEvery)); }
+void PluginHost::offer() { dev::Catalog::setPlugins(browserDefs(fList, fFormats, fEvery), browserDefs(fList, {}, true)); }
 
 void PluginHost::choose(std::set<std::string> formats, std::vector<std::string> more, bool every) {
   if (formats == fFormats && more == fMore && every == fEvery) return;
@@ -481,12 +483,6 @@ void PluginHost::event(const std::string& line) {
   }
 }
 
-void PluginHost::setCovered(bool covered) {
-  if (covered == fCovered) return;
-  fCovered = covered;
-  editor("", covered ? "behind" : "front", Json::object());
-}
-
 void PluginHost::setAppShown(bool shown) {
   if (shown == fShown) return;
   fShown = shown;
@@ -561,8 +557,17 @@ dev::DeviceDef pluginDef(const std::string& name, const std::string& vendor, boo
   for (auto& p : ps) names.push_back(p.name);
   // groups in the order they first appear; parameters without a group go to "Main"
   std::vector<std::pair<std::string, std::vector<const Param*>>> groups;
+  // a plug-in may offer every MIDI controller of every channel as a parameter ("CC 1", "MIDI CC 0|1"): no dials for those
+  auto cc = [](const std::string& n) {
+    size_t i = n.compare(0, 5, "MIDI ") == 0 ? 5 : 0;
+    if (n.compare(i, 2, "CC") != 0) return false;
+    i += 2;
+    if (i < n.size() && n[i] == ' ') ++i;
+    return i < n.size() && n[i] >= '0' && n[i] <= '9';
+  };
+  const bool noCc = std::count_if(names.begin(), names.end(), cc) >= 100;
   for (auto& p : ps) {
-    if (p.ro) continue;
+    if (p.ro || (noCc && cc(p.name))) continue;
     std::string g = groupOf(p.name, names);
     if (g.empty()) g = "Main";
     auto it = std::find_if(groups.begin(), groups.end(), [&](auto& x) { return x.first == g; });
@@ -902,7 +907,14 @@ void openPluginEditor(Window& w, PluginHost& h, const Loaded& who) {
     auto* rz = r.find("room");
     auto f = std::make_unique<EditorFrame>(h, who.key, who.name, (int)r.getNum("width", 400), (int)r.getNum("height", 300), rz && rz->boolean());
     EditorFrame* shown = f.get();
-    w.openLayer(std::move(f), {60, 60}, false, false);
+    SkPoint at{60, 60};  // each next one a little further, or it would hide the one before
+    for (bool taken = true; taken && at.x() < 340;) {
+      taken = false;
+      for (View* l : w.layers())
+        if (l != shown && l->describe().compare(0, 7, "editor ") == 0 && std::hypot(l->winRect().left() - at.x(), l->winRect().top() - at.y()) < 14) taken = true;
+      if (taken) at.offset(28, 28);
+    }
+    w.openLayer(std::move(f), at, false, false);
     double z = h.zoomOf ? h.zoomOf(who.key) : 0;                          // as this song had it, else as it was last used
     if (z <= 0 && h.lookOf) z = h.lookOf(who.name).getNum("z");
     if (z > 0 && std::fabs(z - 1) > 0.01) shown->setZoom(z, false);
@@ -927,8 +939,8 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
   if (fH.lookOf) fDragZooms = fH.lookOf(fName).get("drag") == "zoom";
   View* tab = add<View>();
   tab->row().alignItems(1).height(kTabH).padding(0, 6).gap(4);
-  WinTab* pill = addWinTab(this, tab, fName, [this] { close(); }, [this] { return sizes(); });
-  fBarW = pill->fullWidth() + 2 * WinTab::kInset;
+  fPill = addWinTab(this, tab, fName, [this] { close(); }, [this] { return sizes(); });
+  fBarW = fPill->fullWidth() + 2 * WinTab::kInset;
   fitTo({0, 0});
   fH.listen(fKey, this, {{}, [this](bool open, int w2, int h2) {
                            if (!open) { fH.unlisten(this); if (onClosed) onClosed(); if (window()) window()->closeLayer(this); return; }
@@ -1006,6 +1018,10 @@ void EditorFrame::setHoleSize(int w, int h) {
 void EditorFrame::fitTo(SkSize) {
   const float z = window() ? window()->zoom() : 1;
   const SkSize to{std::max(fPW / z, fBarW), kTabH + fPH / z + kGrip};
+  if (window() && fPill) {  // a plug-in wider than the app: the pill with X and gear stays where it can be clicked
+    fPillAt = winRect().left();
+    YGNodeStyleSetPosition(fPill->node(), YGEdgeRight, WinTab::kInset + std::clamp(fPillAt + to.width() - window()->size().width(), 0.f, to.width() - fBarW));
+  }
   if (to == fSized) return;
   fSized = to;
   width(to.width()).height(to.height());
@@ -1061,12 +1077,29 @@ void EditorFrame::place() {
   bool screen = window()->host().screenPoint((float)sx, (float)sy, sx, sy);
   Json a = Json::object();
   a.set("x", Json(sx)).set("y", Json(sy)).set("w", Json((double)fPW)).set("h", Json((double)fPH)).set("show", Json(!hidden()));
+  std::string cuts;
+  for (SkRect o : fOver) {
+    if (!o.intersect(r)) continue;
+    o.offset(-r.left() - hole.left(), -r.top() - hole.top());
+    if (!SkRect::Intersects(o, SkRect::MakeWH(hole.width(), hole.height()))) continue;
+    char b[96];
+    std::snprintf(b, sizeof b, "%d,%d,%d,%d;", (int)std::lround(o.left() * zx), (int)std::lround(o.top() * zx), (int)std::lround(o.width() * zx), (int)std::lround(o.height() * zx));
+    cuts += b;
+  }
+  if (!cuts.empty()) a.set("cuts", Json(cuts));
   if (fSentFrame.type == Json::Obj && fSentFrame.dump() == a.dump()) return;  // the same place: nothing to say
   fSentFrame = a;
   if (!screen && fH.windows()) return;  // no screen yet (window not shown)
   fH.editor(fKey, "frame", a, [this](const Json& r) {
     if (r.find("ok") && r.find("ok")->boolean() && r.getNum("width") > 0) setHoleSize((int)r.getNum("width"), (int)r.getNum("height"));
   });
+}
+
+void EditorFrame::setOver(std::vector<SkRect> over) {
+  if (winRect().left() != fPillAt) relayout();  // it stands somewhere else since: so does its pill
+  if (over == fOver) return;
+  fOver = std::move(over);
+  place();
 }
 
 void EditorFrame::close() {
@@ -1117,7 +1150,7 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
     float dx = e.x - fDown.x(), dy = e.y - fDown.y();
     if (fMove) {
       SkRect r = winRect();
-      window()->placeLayer(this, {r.left() + dx, r.top() + dy});
+      window()->placeLayer(this, {r.left() + dx, r.top() + dy}, true);
       fDown = {e.x, e.y};
       return true;
     }

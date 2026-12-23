@@ -20,6 +20,7 @@
 #include "plug_ui.h"
 #include "../../host/plugin_api.h"
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
@@ -41,6 +42,7 @@ struct OpenWin {
     bool panel = false, wantShow = false, placed = false;
     int cw = 0, ch = 0;   // the plug-in's view in pixels (the client area)
     double zoom = 1;      // the user's, on top of the screen's scale
+    std::string cuts;     // what of the app lies over the panel (PlugFrame::cuts)
 };
 std::map<std::string, OpenWin> gOpen;   // main thread only
 std::atomic<bool> gLoop{false};
@@ -391,6 +393,23 @@ static void toPanel(OpenWin& o) {
     o.panel = true; o.placed = false; o.wantShow = false;
 }
 
+// the panel is left out where the app shows something over it (a menu, a window)
+static void cutPanel(OpenWin& o, const std::string& cuts) {
+    if (o.cuts == cuts) return;
+    o.cuts = cuts;
+    const std::vector<PlugCut> cs = plugCuts(cuts);
+    if (cs.empty()) { SetWindowRgn(o.win, nullptr, TRUE); return; }
+    const double k = dpiOf(o.win) / 96.0;
+    const int r = (int)std::lround(2 * kPlugCutRound * k);
+    HRGN all = CreateRectRgn(0, 0, 16384, 16384);   // (it may get bigger under an open menu)
+    for (const PlugCut& c : cs) {
+        HRGN one = CreateRoundRectRgn((int)std::floor(c.x * k), (int)std::floor(c.y * k), (int)std::ceil((c.x + c.w) * k) + 1, (int)std::ceil((c.y + c.h) * k) + 1, r, r);
+        CombineRgn(all, all, one, RGN_DIFF);
+        DeleteObject(one);
+    }
+    if (!SetWindowRgn(o.win, all, TRUE)) DeleteObject(all);   // (else the window owns it)
+}
+
 bool plugUiFrame(const std::string& key, const PlugFrame& f, int& w, int& h, std::string& err) {
     if (!plugFrameOk(f, err)) return false;
     auto it = gOpen.find(key);
@@ -399,6 +418,7 @@ bool plugUiFrame(const std::string& key, const PlugFrame& f, int& w, int& h, std
     if (!o.panel) toPanel(o);
     SetWindowPos(o.win, HWND_TOPMOST, (int)std::lround(f.x), (int)std::lround(f.y), 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
     o.placed = true; o.wantShow = f.show;
+    cutPanel(o, f.cuts);
     panelShow(o);
     w = toDip(o.cw, o.win); h = toDip(o.ch, o.win);
     return true;

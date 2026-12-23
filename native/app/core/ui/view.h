@@ -350,7 +350,7 @@ class Window {
   void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
-  void placeLayer(View* v, SkPoint at);  // move (keeps it inside the window)
+  void placeLayer(View* v, SkPoint at, bool byHand = false);  // move (keeps it inside the window; byHand: a piece of it)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
   std::map<std::string, SkPoint> places;
   std::function<void()> onPlaced;

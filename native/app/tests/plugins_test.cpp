@@ -18,6 +18,8 @@
 #include "platform/fontmgr.h"
 #include "frame/settings.h"
 #include "plugins/plugins.h"
+#include "../../engine/plug/plug_frame.h"
+#include "core/ui/win_tab.h"
 #include "arrange/arrange.h"
 #include "devices/browser.h"
 #include "devices/song_link.h"
@@ -287,6 +289,14 @@ int main(int argc, char** argv) {
     e.poll();
     check(browserDefs(h.list()).size() == 4 && browserDefs(h.list(), {}, true).size() == 5, "browser: a plug-in in two formats shows once, or for each format");
     check(browserDefs(h.list(), {"clap"}).size() == 2, "browser: a format that is off gives way to the other one");
+    {
+      bool all = true;
+      for (auto& d : browserDefs(h.list(), {}, true)) all = all && dev::Catalog::get().find(d.type, d.inst);
+      check(all && dev::Catalog::plugins(true) + dev::Catalog::plugins(false) == 4, "all plug-ins: the second format of a plug-in can be added too, the browser still shows it once");
+      std::vector<Param> ps;
+      for (int i = 0; i < 300; ++i) { Param p; p.id = (uint32_t)i; p.name = i < 8 ? "Knob " + std::to_string(i) : "CC " + std::to_string(i) + " Ch 1"; ps.push_back(p); }
+      check(pluginDef("Many", "", true, ps, {}).params.size() == 8, "device: hundreds of MIDI controllers get no dials");
+    }
     bool ok = false;
     const ScanList r = scanFromJson(Json::parse(scanToJson(h.list()).dump(), &ok));
     check(ok && r.files.size() == 8 && r.files.at("/C/Bloom.clap") == "8:8", "scan list: the time stamps are kept");
@@ -436,15 +446,39 @@ int main(int argc, char** argv) {
         kid("Gives more room")();
         ed->setZoom(1);
         r.settle(3);
-        // a layer over the plug-in hides its panel (system windows would cover the menu)
-        int beh = countLines("\"behind\"");
+        // where a layer lies over the plug-in, the plug-in's own window lets the app show
         SkRect er = ed->winRect();
         ui::openMenu(r.win(), {{"One", [] {}}, {"Two", [] {}}}, {er.left() + 20, er.top() + 40});
         r.settle(3);
-        check(countLines("\"behind\"") == beh + 1, "editor: a menu over it hides the plug-in panels");
+        {
+          const SkRect m = r.win().layers().back()->winRect(), h = ed->holeRect();
+          const float z = r.win().zoom();
+          auto cs = al::plugCuts(ed->lastFrame().get("cuts"));
+          check(cs.size() == 1 && std::fabs(cs[0].x - (m.left() - er.left() - h.left()) * z) < 1 && std::fabs(cs[0].y - (m.top() - er.top() - h.top()) * z) < 1 && std::fabs(cs[0].w - m.width() * z) < 1 &&
+                    ed->lastFrame().find("show")->boolean(), "editor: the plug-in stays in sight around a menu (" + ed->lastFrame().get("cuts") + ")");
+        }
         for (View* l : r.win().layers()) if (l->describe().rfind("editor ", 0) != 0 && l->describe() != "plug-in layer" && l->describe() != "plug-ins window") r.win().closeLayer(l);
         r.settle(3);
-        check(countLines("\"front\"") >= 1, "editor: back in front when the menu closes");
+        check(ed->lastFrame().get("cuts").empty(), "editor: whole again when the menu closes");
+        {  // a menu with its submenu: no part is left out twice, or it would show the plug-in again
+          const auto two = al::plugCutsApart({{10, 10, 100, 100}, {100, 40, 80, 30}, {0, 0, 300, 20}});
+          double area = 0;
+          bool apart = true;
+          for (size_t i = 0; i < two.size(); ++i) { area += two[i].w * two[i].h; for (size_t k = 0; k < i; ++k) apart = apart && !two[i].meets(two[k]); }
+          check(apart && std::fabs(area - (10000 + 70 * 30 + 6000 - 1000)) < 1e-6, "editor: overlapping menus count once");
+        }
+        // wider than the app: X and gear stay in reach, and it can be pulled to the left
+        ed->setHoleSize(3000, 400);
+        r.settle(3);
+        ui::WinTab* tab = nullptr;
+        std::function<void(View*)> look2 = [&](View* v) { if (auto* t = v->asWinTab()) tab = t; for (auto& k : v->children()) look2(k.get()); };
+        look2(ed);
+        check(tab && tab->winRect().right() <= r.win().size().width() && tab->winRect().left() > 0, "editor: wider than the app, its pill stays in sight (" + std::to_string(tab ? tab->winRect().left() : -1) + ")");
+        const float left = ed->winRect().left();
+        r.drag({200, ed->winRect().top() + 8}, {40, ed->winRect().top() + 8});
+        r.settle(3);
+        check(std::fabs(left - 160 - ed->winRect().left()) < 3 && tab && tab->winRect().right() <= r.win().size().width(), "editor: and it can be moved to the left");
+        r.shot("editor-wide");
         r.app->appShown(false);
         r.app->appShown(true);
         check(lastLine("\"app\"").find("\"shown\":true") != std::string::npos && countLines("\"app\"") == 2, "editor: panels hide with the app in the back");
