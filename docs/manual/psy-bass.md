@@ -7,7 +7,7 @@ Psy Bass is a dedicated synth built for the psytrance rolling bass — and works
 (Source of every name, range, and default below: the Psy Bass engine and panel in `index.html` and the native implementation in `native/instruments/psybass.cpp`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Pick a preset** from the title bar (21 presets across Init, Full-on, Progressive, Dark and forest, Hi-tech, and Goa) — or start from **Full-on roller 145** (default).
+1. **Pick a preset** from the title bar (43 presets across Init, Full-on, Progressive, Dark and forest, Hi-tech, and Goa) — or start from **Full-on roller 145** (default). The 22 added on 23 December 2026 use the pitch blip, the ladder drive, the start phase, soft attacks, the 12 dB filter and the velocity controls that no earlier preset moved.
 2. **Watch the live picture** on the left: the top half shows one full beat from **Kick** to **Next kick** with your actual bass notes, the white **level** curve, the yellow dashed **filter** curve, and a green readout telling you how many milliseconds stay silent before the next kick (or a red `"rings into the kick"` warning if a note bleeds into the kick). The bottom half shows the harmonics of one note from 20 Hz to 5 kHz. Click the picture at any time to audition a bass note.
 3. **Shape the punch with the top 8 knobs**: **Cutoff**, **Opening**, and **Close time** set the pluck; **Decay**, **Release**, and **Gate** set how tight each note sits in its 16th; **Tick** adds the crisp attack click.
 4. **Dig into the three lower tabs** whenever you need rhythm (**Roll and gate**), wave/filter colour (**Sound**), or envelope curves and velocity feel (**Envelopes**).
