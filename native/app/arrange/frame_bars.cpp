@@ -1140,7 +1140,7 @@ void ArrangeScreen::buildBottom() {
   outer->padding(4, 10);  // 47 high with the bar, less when the bar is drawn smaller
   auto* bar = outer->add<BottomBar>();
   fTransport = bar;
-  h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff212328), 0.20f, true}); });
+  h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff07080a), 0.42f, true}); });  // smoked glass: a black tint one sees through
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
     g->width(w);
