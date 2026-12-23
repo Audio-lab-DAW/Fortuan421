@@ -335,6 +335,7 @@ void AppFrame::registerCommands() {
   addSettingsTools(*this, fHost, fWin);  // the Workshop: every setting by id, what is changed, backups, resets
   C("view.fullScreen", "Full screen", "View", [this] { fHost.toggleFullScreen(); }, Key::F, kPrimary | kShift);
   C("help.checkUpdates", "Check for updates…", "Help", [this] {
+      if (const std::string by = fHost.updatesBy(); !by.empty()) { notices.post("The " + by + " keeps this copy of Fortuan up to date.", 0, Notices::Loud); return; }
       if (!updater.hasIO()) { notices.post("Updates are not available in this build", 0, Notices::Quiet); return; }
       openUpdates(fWin, updater);
       updater.check();
