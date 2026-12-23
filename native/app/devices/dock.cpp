@@ -1287,8 +1287,8 @@ void DevicesDock::closeModulators() {
 void DevicesDock::closeBrowser() {
   if (fChg.on) { endChange(false); return; }
   fChosen = nullptr;
-  fInsert = {};
   if (fBrowser->onHush) fBrowser->onHush();
+  fInsert = {};
   fBrowser->setHidden(true);
   fBrowser->setAsk(false);
   fMain->setHidden(fFolded);
