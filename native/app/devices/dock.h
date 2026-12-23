@@ -59,6 +59,11 @@ class DevicesDock : public ui::View {
   bool modulatorsOpen() const { return !fMods->hidden(); }
   ModulatorsView* modulatorsView() const { return fMods; }
   bool browserOpen() const { return !fBrowser->hidden(); }
+  // a long list in the browser needs the Map's place: the Map steps aside until the browser closes
+  std::function<float()> mapRoom;      // the height the Map would give (0 = it is hidden, or not under the devices)
+  std::function<void()> onMapAside;    // mapIsAside() has changed
+  bool mapIsAside() const { return fMapAside; }
+  void mapBack() { mapAside(false); }  // the user wants to see it
   // stage 9b: drawers of their own beside the device browser (Ilja 17 Dec, task BTS: Chord sets is no
   // browser tab; Samples is one again since 23 Dec 2026). The app gives each page; a button in the dock's bar opens it. One drawer shows at a time.
   void addDrawer(const std::string& name, std::unique_ptr<ui::View> page, const std::string& tip = "");
@@ -277,6 +282,9 @@ class DevicesDock : public ui::View {
   void pickTrack();
   bool fFolded = false;
   void browserHeight(float h);
+  void mapAside(bool on);
+  bool fMapAside = false;
+  float fAsideH = 0;  // the height it gave
   float browserRoom(bool withDevices) const;
   std::function<void(const DeviceDef&, const fm::Value&)> fChosen;
   // a "+" in the chain was pressed: where the next device from the browser goes (until the browser closes)

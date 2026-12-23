@@ -241,7 +241,11 @@ DevicesDock::DevicesDock() {
   fBrowser->askName = [this](const std::string& t, const std::string& first, std::function<void(const std::string&)> done) { if (askName) askName(t, first, std::move(done)); };
   fBrowser->onClose = [this] { closeBrowser(); };
   fBrowser->onHeight = [this](float h) { browserHeight(h); };
-  fBrowser->onRoom = [this] { return browserRoom(!fChosen); };
+  fBrowser->onRoom = [this] { return browserRoom(!fChosen) - fAsideH; };  // (the Map's place counts as the Map's, also while it is aside)
+  fBrowser->onMapRoom = [this](bool take) {
+    if (take) mapAside(true);
+    return fMapAside ? fAsideH : mapRoom ? mapRoom() : 0.f;
+  };
 
   fDrawerBox = add<View>();  // stage 9b: the own drawers' pages, where the browser sits
   fDrawerBox->setHidden(true);
@@ -1236,6 +1240,7 @@ void DevicesDock::endChange(bool keep) {
   fBrowser->setChanging("");
   fBrowser->setHidden(true);
   fMain->setHidden(fFolded);  // (Cards had taken its room)
+  mapAside(false);
   relayout();
 }
 
@@ -1299,6 +1304,7 @@ void DevicesDock::closeBrowser() {
   fBrowser->setHidden(true);
   fBrowser->setAsk(false);
   fMain->setHidden(fFolded);
+  mapAside(false);
   relayout();
   auto done = std::move(fAskDone);
   fAskDone = nullptr;
@@ -1325,6 +1331,13 @@ float DevicesDock::browserRoom(bool withDevices) const {
     after |= k.get() == this;
   }
   return std::max(200.f, h);
+}
+
+void DevicesDock::mapAside(bool on) {
+  if (on == fMapAside) return;
+  fAsideH = on && mapRoom ? mapRoom() : 0;
+  fMapAside = on;
+  if (onMapAside) onMapAside();
 }
 
 // Cards (h = 0) takes all of that; the devices step aside meanwhile

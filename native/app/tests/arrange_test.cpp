@@ -940,6 +940,30 @@ int main(int argc, char** argv) {
       const float h0 = D->browser()->bounds().height(), w0 = all.empty() ? 0 : all[0]->bounds().height();
       check(seen && D->winRect().top() >= 56, "browser: all " + std::to_string(all.size()) + " effects in view at " + std::to_string(W) + "x" + std::to_string(H));
       shot("browser-effects");
+      {  // a longer list: about a hundred effects still fit, with rows as high as today's, once the Map steps aside
+        std::vector<int> sizes;
+        for (auto& g : dev::Catalog::get().groups(false)) if (!g.items.empty() && !g.items[0]->plug()) sizes.push_back((int)g.items.size());
+        int n = 0;
+        for (int k : sizes) n += k;
+        for (size_t i = 0; n < 100 && !sizes.empty(); ++n, ++i) ++sizes[i % sizes.size()];
+        const float mapH = A->mapPanel()->bounds().height(), room = H - 26 - 62 - 216 - 47 - mapH;
+        const auto p = dev::planOverview(sizes, (float)W, room, mapH);
+        std::vector<float> col((size_t)p.cols, dev::OverviewPlan::kChrome);
+        for (auto& g : p.parts) for (auto& [k, cnt] : g) col[(size_t)k] += cnt * p.row + dev::OverviewPlan::kHeadH + dev::OverviewPlan::kGap;
+        const float need = *std::max_element(col.begin(), col.end());
+        check(n >= 100 && need <= p.height + 0.5f && p.height <= room + (p.more ? mapH : 0) + 0.5f && p.row >= 26,
+              "browser: " + std::to_string(n) + " effects would fit: " + std::to_string(p.cols) + " columns, rows " + std::to_string((int)p.row) + (p.more ? ", without the Map" : ""));
+        const bool aside = D->mapIsAside();
+        D->browser()->onMapRoom(true);
+        settle(0.2);
+        check(!A->mapShown() && app.frame().prefs.flag("layout.map"), "browser: the Map steps aside, the user's setting stays");
+        D->closeBrowser();
+        settle(0.2);
+        check(A->mapShown() && !D->mapIsAside(), "browser: closing it brings the Map back");
+        D->openBrowser(false);
+        settle(0.2);
+        check(D->mapIsAside() == aside, "browser: opened again the Map stands as before");
+      }
       D->browser()->setCards(true);
       settle(0.2);
       all = D->browser()->visibleCards();

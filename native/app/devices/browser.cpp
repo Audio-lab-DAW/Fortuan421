@@ -40,8 +40,7 @@ std::string joined(const std::vector<std::string>& v) {
 constexpr size_t kRecents = 12;
 const auto& drawStar = drawBrowserStar;
 constexpr float kCardW = 132, kCardH = 112;                 // Cards
-constexpr float kColW = 178, kRowMin = 22, kRowMax = 36;    // the overview: columns of small pictures with names
-constexpr float kHeadH = 22, kGap = 10, kChrome = 104;      // a group's heading, the space under a group, tabs + search + info line
+constexpr float kHeadH = OverviewPlan::kHeadH, kGap = OverviewPlan::kGap;  // a group's heading, the space under a group
 
 class GroupHead : public View {  // a group's heading: colour dot, name, how many; click = only this group / every group
  public:
@@ -108,7 +107,7 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
       p.setColor(selected ? withAlpha(x.th.accent, 0.24f) : withAlpha(x.th.ink, 0.07f));
       c->drawRRect(SkRRect::MakeRectXY(b, 5, 5), p);
     }
-    const float ph = b.height() - 4, pw = ph * 1.7f;
+    const float ph = b.height() - 4, pw = std::min(ph * 1.7f, b.width() * 0.19f);  // (in a slim column the name keeps its room)
     c->save();
     c->clipRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(3, 2, pw, ph), 3, 3), true);
     // drawn at twice the size and scaled down, so lines and dots get smaller with the picture
@@ -116,7 +115,9 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
     c->scale(0.5f, 0.5f);
     drawPicture(c, SkRect::MakeWH(pw * 2, ph * 2), PicArgs{fD, fS, fD.color, x.th, true});
     c->restore();
-    auto t = x.text.paragraph(fD.name, x.th.fs2, x.th.ink, b.width() - pw - 16 - (tag || hovered() ? 40 : starred ? 20 : 0), selected);
+    const float tw = b.width() - pw - 14 - (tag || hovered() ? 40 : starred ? 20 : 0);
+    auto t = x.text.paragraph(fD.name, x.th.fs2, x.th.ink, tw, selected);
+    if (t->getMaxIntrinsicWidth() > tw) t = x.text.paragraph(fD.name, x.th.fs1, x.th.ink, tw, selected);  // a long name a size smaller
     t->paint(c, pw + 11, b.centerY() - t->getHeight() / 2);
     star1();
     return;
@@ -569,8 +570,9 @@ void BrowserDrawer::otherKind(bool found) {
   b->tip = fInst ? "Open the effects with this search" : "Open the instruments with this search";
 }
 
-// The overview shows every device at once, in columns of groups. The drawer takes the height the longest column needs, up
-// to about half the window; long groups split over columns and the rows shrink a little before anything has to scroll.
+// The overview shows every device at once, in columns of groups (overview_plan.h). The drawer takes the height the longest
+// column needs, up to about half the window; when that is too little for a long list, one more column and then the Map's
+// place are used before anything has to scroll.
 void BrowserDrawer::rebuild() {
   if (!deviceMode()) { fRebuild = false; fPlugV = Catalog::pluginsVersion(); if (fTab != Samples) rebuildList(); return; }
   const SkSize win = window() ? window()->size() : SkSize{1280, 800};
@@ -648,56 +650,20 @@ void BrowserDrawer::rebuild() {
     }
   } else for (int block = 0; block < (plugs.empty() ? 1 : 2); ++block) {
     std::vector<G>& gs = block ? plugs : own;
-    const int n = std::max(1, (int)((win.width() - 24 + kGap) / (kColW + kGap)));
-    std::vector<int> rows, heads;
-    // a group longer than `most` rows goes side by side over the next columns, the others (longest first) fill the shortest
-    auto pack = [&](int most) {
-      rows.assign(n, 0);
-      heads.assign(n, 0);
-      auto put1 = [&](G& g, int k, int cnt) { g.parts.push_back({k, cnt}); rows[k] += cnt; ++heads[k]; };
-      auto shortest = [&] {
-        int at = 0;
-        for (int k = 1; k < n; ++k) if (rows[k] + heads[k] < rows[at] + heads[at]) at = k;
-        return at;
-      };
-      std::vector<G*> one;
-      int next = 0;
-      for (auto& g : gs) {
-        g.parts.clear();
-        const int len = (int)g.items.size(), split = (len + most - 1) / most;
-        if (split < 2 || next + split > n) { one.push_back(&g); continue; }
-        for (int i = 0, left = len; i < split; ++i) {
-          const int cnt = (left + split - i - 1) / (split - i);
-          put1(g, next++, cnt);
-          left -= cnt;
-        }
-      }
-      std::stable_sort(one.begin(), one.end(), [](G* x, G* y) { return x->items.size() > y->items.size(); });
-      for (G* g : one) put1(*g, shortest(), (int)g->items.size());
-    };
-    auto tall = [&](float rh) {
-      float t = 0;
-      for (int k = 0; k < n; ++k) t = std::max(t, rows[k] * rh + heads[k] * (kHeadH + kGap));
-      return t + kChrome;
-    };
-    const float room = std::min(onRoom ? onRoom() : win.height(), std::floor(win.height() * 0.55f));
-    const float want = room - 74;  // with a track of the arrangement still in view, when that is possible
-    int longest = 1, best = 1;
-    for (auto& g : gs) longest = std::max(longest, (int)g.items.size());
-    float bestT = 1e9f;
-    for (int m = longest; m >= 4; --m) {
-      pack(m);
-      const float t = tall(kRowMax);
-      if (t < bestT - 0.5f) { bestT = t; best = m; }
-      if (!block && t <= want) break;  // (what is under the app's own devices is scrolled to: as short as it can be)
+    const bool whole = !block && fQuery.empty() && fGroup.empty() && fOnly == All;
+    std::vector<int> sizes;
+    for (auto& g : gs) sizes.push_back((int)g.items.size());
+    const float half = std::floor(win.height() * 0.55f), room = std::min(onRoom ? onRoom() : win.height(), half);
+    const OverviewPlan plan = planOverview(sizes, win.width(), room, whole && onMapRoom ? onMapRoom(false) : 0, whole ? 0 : fCols, block > 0);
+    for (size_t i = 0; i < gs.size(); ++i) gs[i].parts = plan.parts[i];
+    // the drawer keeps the height and the columns of the whole list while a search or a group narrows it: nothing jumps under the pointer
+    if (whole) {
+      fCols = plan.cols;
+      fRowH = plan.row;
+      fListH = plan.height;
+      if (plan.more) onMapRoom(true);
     }
-    pack(std::max(best, 1));
-    // the drawer keeps the height of the whole list while a search or a group narrows it: nothing jumps under the pointer
-    if (!block && fQuery.empty() && fGroup.empty() && fOnly == All) {
-      fRowH = kRowMax;
-      while (fRowH > kRowMin && tall(fRowH) > want) --fRowH;
-      fListH = std::min(room, tall(fRowH));
-    }
+    const int n = plan.cols;
     View* cols = fGrid->add<View>();
     cols->row().gap(kGap).alignItems(0);
     for (int k = 0; k < n; ++k) {
