@@ -75,9 +75,6 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   View* docked = body;  // the docked analysers stand beside all of it
   View* col = docked->add<View>();
   col->grow();
-  fLive = col->add<LiveView>(this);  // the Live page's bar, over the timeline while Live is shown
-  fLive->setHidden(true);
-  fLive->onLook = [this] { fTimeline->invalidate(); if (onPref) onPref("live.pads", fLive->pads ? "on" : "off"); };
   body = col->add<View>();
   body->row().grow();
   YGNodeStyleSetFlexDirection(body->node(), YGFlexDirectionRowReverse);
@@ -96,6 +93,9 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   arcRow = right->add<View>();
   arcRow->height(40);
   arcRow->setHidden(true);
+  fLive = right->add<LiveView>(this);  // the Live page's bar, over the timeline while Live is shown
+  fLive->setHidden(true);
+  fLive->onLook = [this] { fTimeline->invalidate(); if (onPref) onPref("live.pads", fLive->pads ? "on" : "off"); };
   auto layered = [](View* in) {  // a place with something floating in it
     View* v = in->add<SeeThrough>();
     v->grow();
@@ -119,10 +119,14 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   arcHead = left->add<SeeThrough>();
   arcHead->height(40);
   arcHead->setHidden(true);
+  fLiveSpacer = left->add<Spacer>();  // beside the Live bar, which goes on behind it
+  fLiveSpacer->height(LiveView::kH);
+  fLiveSpacer->setHidden(true);
   fHeaders = layered(left)->add<ArrHeaders>(this);
   fHeaders->grow();
   analysers.left = docked->add<View>();
   buildFloats();  // what floats over the arrangement above the first track (frame_bars.cpp)
+  placeModes();
   fSongOv = body->add<SongOverview>(this);  // over the headers and the timeline while it is open
   fPiano = add<PianoRoll>(this);
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
@@ -242,7 +246,7 @@ void ArrangeScreen::updateRows() {
   for (size_t i = 0; i < fRowY.size(); ++i) was.push_back(i + 1 < fRowY.size() ? fRowY[i] + shiftOf((int)i) : masterTop());
   fRowY.clear();
   fTrackIndex.clear();
-  float y = kBand;
+  float y = band();
   if (fSong)
     for (size_t i = 0; i < fSong->tracks.size(); ++i) {
       fRowY.push_back(y);
@@ -388,7 +392,7 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
   fV.scale = fPicView.scale;  // every fit starts from the heights from before
   fV.laneH = fPicView.laneH;
   // Ilja, 23 Dec 2026 ("it should zoom in much more, so it fills the screen more"): the clip takes the timeline's width beside
-  // the keys, and the height between the buttons that float at the top (kBand) and the editor's two round bars
+  // the keys, and the height between the buttons that float at the top (band()) and the editor's two round bars
   const float KEYW = 54, EDGE = 10, BAR = 78;  // BAR: the gap, both round bars and a margin (kPicGap + kPicBars)
   const float W = timelineWidth() > 50 ? timelineWidth() : 1000;
   const float L = fTimeline->frame().height() > 50 ? fTimeline->frame().height() : 600;
@@ -412,9 +416,9 @@ void ArrangeScreen::picFollow(int ti, const std::string& clipId) {
   picFp = fV.ppb;
   pianoRow = t;
   picClip = clipId;
-  picH = std::max(160.f, std::round(L - kBand - BAR - 4));
+  picH = std::max(160.f, std::round(L - band() - BAR - 4));
   updateRows();
-  fV.y0 = rowTop(t) - kBand;
+  fV.y0 = rowTop(t) - band();
   // picLoop: the loop follows the clip while it is open (the engine's loop only; the song's own loop comes back on close)
   picLoopOn = true; picLoopA = c.start; picLoopB = c.start + c.len;
   hEngineLoop(true, c.start, c.start + c.len);
@@ -836,7 +840,9 @@ void ArrangeScreen::viewChanged() {
   fRoamHi = std::max(maxY, fV.y0);
   if (fSong && fSong->liveOn) clampLive();
   fHeaders->viewMoved();
-  fHeadTools->scrollOff.fY = -fV.y0;  // no layout: the timeline and the headers under them are drawn again below
+  fHeadTools->scrollOff.fY = -fV.y0;
+  fModeTools->scrollOff.fY = fMode == Mode::Arrangement ? -fV.y0 : 0;  // in Clips and Live they stand in a bar
+  // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
   fDockOn = fDockOpen && fV.x0 < -1e-6;
   fTimeline->invalidate();
@@ -859,6 +865,7 @@ void ArrangeScreen::showArcRow(bool on) {
   if (on == !arcRow->hidden()) { arcRow->invalidate(); return; }
   arcRow->setHidden(!on);
   arcHead->setHidden(!on);
+  placeModes();
   relayout();
 }
 
@@ -869,6 +876,7 @@ void ArrangeScreen::updateChordRow() {
   if (on == !chordRow->hidden()) { chordRow->invalidate(); return; }
   chordRow->setHidden(!on);
   fChordSpacer->setHidden(!on);
+  placeModes();
   relayout();
 }
 
@@ -1353,6 +1361,7 @@ bool ArrangeScreen::tick(double now) {
         viewChanged();
       }
     }
+    if (const bool rests = pl && followRests(); rests != fFollowRests) { fFollowRests = rests; fFollowBtn->invalidate(); }
     if (!pl && fWasPlaying) { fPlayBtn->setOn(false); fPlayBtn->setText("▶ Play"); frameStateChanged(); }
   }
   if (fEngine->takeReload()) { fLaunch.refresh(false); reloadEngine(); }  // a launch the engine cannot swap in while it plays
@@ -2179,13 +2188,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   c->drawRect(SkRect::MakeLTRB(b.left(), kRowA, b.right(), b.height()), fillP(th.lk ? shade(th.lkRuler, -0.06f) : shaded(pageC(kBarLow))));
   // a thin dark line between the loop bar and the time bar
   c->save();
-  const std::vector<SkRect> free = rooms();
-  for (const SkRect& r : free) c->clipRect(r, SkClipOp::kDifference);
-  auto label = [&](const std::string& t, float gx, float y, const SkFont& f, SkColor col) {  // never cut in two at a button's room
-    const float w = utf8::width(f, t);
-    for (const SkRect& r : free) if (gx < r.right() && gx + w > r.left()) return;
-    utf8::draw(c, t, gx, y, f, fillP(col));
-  };
+  auto label = [&](const std::string& t, float gx, float y, const SkFont& f, SkColor col) { utf8::draw(c, t, gx, y, f, fillP(col)); };
   c->drawLine(b.left(), kRowA - 0.5f, b.right(), kRowA - 0.5f, lineP(SkColorSetARGB(th.light ? 46 : 110, 0, 0, 0)));
   song::Song* S = fS->fSong.get();
   auto xOf = [&](double beat) { return float((beat - v.x0) * v.ppb); };
@@ -2329,22 +2332,6 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   c->drawLine(b.left(), b.height() - 0.5f, b.right(), b.height() - 0.5f, lineP(th.lk ? th.lkSep : pageC(0xff0f1113)));
 }
 
-// Arrange / Clips / Live and Follow stand on the ruler: nothing of it runs under them (Ilja, 23 Dec 2026)
-std::vector<SkRect> ArrRuler::rooms() const {
-  std::vector<SkRect> out;
-  const SkRect in = area();
-  for (auto& k : fS->fRulerTools->children()) {
-    if (k->hidden() || fS->orderKey(k.get()).empty()) continue;
-    const SkRect w = k->winRect();
-    const SkPoint a = toLocal({w.left(), w.top()}), z = toLocal({w.right(), w.bottom()});
-    SkRect r = SkRect::MakeLTRB(a.x() - 6, 0, z.x() + 6, kH - 1);
-    if (r.left() < in.left() + 12) r.fLeft = in.left();
-    if (r.right() > in.right() - 12) r.fRight = in.right();
-    out.push_back(r);
-  }
-  return out;
-}
-
 // the playhead in every view (task PHL, the web app's phDraw): its line in the chosen look; "logic" also draws the
 // marker in the ruler's time row (a small shield with the follow mode's mark inside)
 void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const Theme& th, float px, float top, float bottom) {
@@ -2362,7 +2349,6 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS->fSong) return;
   const float px = LinePos::snap(this, float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
   if (px < area().left() - 8 || px > area().right() + 8) return;
-  for (const SkRect& r : rooms()) c->clipRect(r, SkClipOp::kDifference);
   if (fS->phStyle != "logic") { drawPlayheadLine(c, this, fS, x.th, px, kRowA, bounds().height()); return; }
   // Logic's marker fills the time bar under the loop bar; the hairline starts in the middle of it
   const float y = kRowA, mh = kRowB - kRowA, hw = 5.5f, sh = std::round(mh * 0.55f), pt = mh - sh;

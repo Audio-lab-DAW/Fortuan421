@@ -557,7 +557,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void showRow(int track);                // scrolls until the track is in view
   float rowHeight(int track) const;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
-  static constexpr float kBand = 32;  // above the first track, for Controls and the archive, which scroll with it, and Grid and the tools, which stay
+  static constexpr float kBand = 32, kModesRow = 24;  // a row of floating buttons over the first track; Arrange / Clips / Live have one more
+  float band() const { return fMode == Mode::Live ? kBand : kBand + kModesRow; }  // the room over the first track (in Live those three stand in its bar)
   static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
   static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
@@ -898,6 +899,8 @@ class ArrangeScreen : public View, public ClipsHost {
   double fUserScrollT = -1e9;  // when you last moved the view yourself (follow waits 3 s)
   float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed
   bool fFollowHeld = false;    // you scrolled while playing and follow waits for the next Play
+  bool fFollowRests = false;   // following is on but waits because you moved the view: its button is dim, a click brings the view back
+  bool followRests() const { return follow && playing() && (fFollowHeld || now() - fUserScrollT < 3.0); }
   bool fPhHeld = false, fPhWas = false;  // the playhead is held by the mouse; the song played when it was grabbed
   bool fFresh = false;        // just started: no place near fFreshBeat was heard yet
   double fFreshAt = -1, fFreshBeat = 0;
@@ -1086,7 +1089,8 @@ class ArrangeScreen : public View, public ClipsHost {
   double fKickBeat = -1;
   void buildTopSlot();
   void buildFloats();
-  View *fHeadTools = nullptr, *fTools = nullptr, *fRulerTools = nullptr, *fModes = nullptr;  // buildFloats()
+  View *fHeadTools = nullptr, *fTools = nullptr, *fModeTools = nullptr, *fLiveSpacer = nullptr;  // buildFloats()
+  void placeModes();                     // what stands under the ruler and its rows takes its place
   bool fHdrRight = false;
   View *fTopSlot = nullptr, *fTransportRow = nullptr;
   std::map<std::string, std::vector<double>> fOvers;
@@ -1443,7 +1447,6 @@ class ArrRuler : public View {
   static constexpr SkColor kBarTop = 0xff2b2d32, kBarLow = 0xff24262a;  // its two halves, lighter than the tracks; the corner beside it is one piece with it
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
   bool drawingLoop() const { return fD == D::NewLoop; }
-  std::vector<SkRect> rooms() const;  // kept free for the buttons that stand on it, local points
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead's pin (task SPB)

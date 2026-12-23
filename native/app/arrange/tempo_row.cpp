@@ -327,6 +327,7 @@ void ArrangeScreen::setTempoLane(bool on) {
   fTempoRow->setHidden(!on);
   fTempoHead->setHidden(!on);
   if (on) fTempoHead->beatTo(fBeat);
+  placeModes();
   relayout();
 }
 
