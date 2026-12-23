@@ -110,8 +110,9 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 
 As the user left it: the scale (this song's, else the last one used), then the size the corner gave (`plugwin.looks`: z, drag, and
 w and h at 100 %). One bigger than the app is asked for a size that fits; a plug-in with only one size is scaled down when nobody
-chose a scale. When a look for plug-ins changes what is known about ARA, the open song goes to the engine again
-(`PluginHost::onList`): opened before the first look, Melodyne would play as a plain effect.
+chose a scale. A size given before the Mac's panel is on screen is given once more when it is seen (`sizeAgain` in
+plug_ui_mac.mm): Melodyne came out black without it. When a look for plug-ins changes what is known about ARA, the open song goes
+to the engine again (`PluginHost::onList`): opened before the first look, Melodyne would play as a plain effect.
 
 ## Pictures in the Browser (plugins/pics.*, plugins/pic_keeper.*, devices/plug_pics.*, engine/plug/plug_snap*)
 
