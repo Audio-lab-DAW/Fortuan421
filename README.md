@@ -2,6 +2,21 @@
 
 A digital audio workstation for Mac and Windows, written in C++: the UI is drawn with Skia, the sound engine is 421Thalamus.
 
+## What it does
+- Arrange, record and mix audio and MIDI tracks, with a clip launcher, a piano roll, automation on every parameter, time stretching and pitch editing.
+- Comes with its own instruments and effects (each has a page in [docs/manual](docs/manual/index.md)) and hosts VST3 and CLAP plug-ins, with ARA.
+- Works with MIDI controllers, among them the Ableton Push 1.
+- Splits songs into stems and checks a mix on your own computer. An AI assistant is optional and uses the service you choose.
+
+## Download
+Get the newest version from the [Releases page](https://github.com/Audio-lab-DAW/Fortuan421/releases/latest). It is free.
+- **Windows 10 or 11 (64-bit):** unzip `Fortuan-Native-windows-x64.zip` and run `Fortuan Native.exe`. The program is not signed yet, so Windows asks first: More info > Run anyway.
+- **Mac (Apple Silicon and Intel):** unzip `Fortuan-Native-mac-universal.zip` and move `Fortuan Native.app` to Applications. The first time, allow it in System Settings > Privacy & Security > Open Anyway.
+
+**To remove it,** delete the folder `Fortuan Native` (Windows) or the app (Mac). There is no installer. Settings stay in
+`%APPDATA%\Fortuan Native` on Windows and `~/Library/Application Support/Fortuan Native` on the Mac until you delete that folder too.
+Your songs are your own files and stay where you saved them.
+
 ## Where things are
 | Folder | What it is |
 |---|---|
@@ -21,6 +36,9 @@ builds the Mac (universal) and Windows apps on every change and publishes it as 
 ## From the old app
 The web and Electron versions are retired (21 Dec 2026). Fortuan Native brings over the projects the old app handed over
 (docs/native-migration.md) on its first start, and opens `.audiolab` and `.421` files directly.
+
+## Code signing policy
+See [Code signing policy](docs/code-signing-policy.md) and [Privacy policy](PRIVACY.md).
 
 ## Licence
 Fortuan is free software under the GNU General Public License v3 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for third-party parts.
