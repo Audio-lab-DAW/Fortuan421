@@ -1,7 +1,8 @@
 // Fortuan Native: the look of a clip's body and name strip, and what shows at the ends of the clip under the pointer.
 // Ilja's picks (13 to 15 Dec 2026, tasks CHL and CET of the old app): a selected clip has a light name strip with dark
 // letters and a body only a little brighter, no frame. A small tab grows out of the clip's top corners, in the colour of
-// the name strip and without an outline, so clip and tab are one shape; it is there at once. Pulling it repeats the clip and
+// the name strip and without an outline, so clip and tab are one shape; it is there at once. Where it lies on the next clip it
+// casts a soft shadow on it, no line (23 Dec 2026). Pulling it repeats the clip and
 // shows the count. The line below it resizes; on a repeated clip every repeat gets the new length and their number stays.
 // A selected clip's tab wins over one beside it; with nothing selected the nearest tab is taken.
 #include <algorithm>
@@ -11,15 +12,19 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "include/core/SkBlurTypes.h"
+#include "include/core/SkMaskFilter.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "include/effects/SkGradientShader.h"
 
 namespace fn::ui {
 
 namespace {
-constexpr float kReach = 11;   // a tab is grabbed this far outside its own edge
+constexpr float kReach = 11;   // a tab is grabbed from this far outside its own edge, and from as far again as it sticks out
 constexpr float kInside = 6;   // and this far inside the clip
 constexpr float kOverlap = 4;  // the tab runs this far under the clip's rounded corner
+constexpr float kShade = 12;   // the shadow of a tab reaches this far onto the next clip
 }  // namespace
 
 SkColor ArrTimeline::clipBase(const Theme& th, const song::Track& t, const song::Clip& k) {
@@ -69,7 +74,7 @@ bool ArrTimeline::endsOf(int ti, int ci, Ends& e) const {
   if (h < 16 || w < 24) return false;
   // small on thin or narrow clips, medium otherwise, large only when zoomed in very far
   const int z = h < 44 || w < 70 ? 0 : fS->fV.ppb >= 160 && h >= 80 ? 2 : 1;
-  e.out = std::array{9.f, 13.f, 18.f}[(size_t)z];
+  e.out = std::array{4.5f, 6.5f, 9.f}[(size_t)z];  // half its arrow's width: the other half lies on the clip (Ilja, 23 Dec 2026)
   e.rad = std::array{3.5f, 4.5f, 5.f}[(size_t)z];
   return true;
 }
@@ -93,8 +98,8 @@ bool ArrTimeline::tabAt(int ti, SkPoint p, ArrHit* h) const {
       if (!(right ? isR : isL)) continue;
       const SkRect& r = right ? e.r : e.l;
       const float d = right ? p.x() - r.right() : r.left() - p.x();  // how far outside the clip
-      if (d < -std::min(kInside, r.width() / 4) || d > e.out + kReach || p.y() < r.top() - 3 || p.y() > r.top() + tabHeight(r) + 2) continue;
-      float dist = std::fabs(d - e.out / 2);
+      if (d < -std::min(kInside, r.width() / 4) || d > 2 * e.out + kReach || p.y() < r.top() - 3 || p.y() > r.top() + tabHeight(r) + 2) continue;
+      float dist = std::fabs(d - e.out);
       // the tab that has the pointer keeps it a little longer, so two clips that touch do not flip back and forth
       if (k.id == fHover.clipId && fHover.zone == (right ? ArrHit::Repeat : ArrHit::RepeatL)) dist -= 2.5f;
       if (seld < bestSel || (seld == bestSel && dist >= best)) continue;
@@ -151,7 +156,7 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
       if (std::fabs(n - std::round(n)) < 0.03) std::snprintf(q, sizeof q, "\xC3\x97%d", (int)std::lround(n));
       else std::snprintf(q, sizeof q, "\xC3\x97%.1f", n);
       count = q;
-      out = std::max(out, textW(x, count, 9.5f) + 9);
+      out = std::max(out, textW(x, count, 9.5f) + 9 - e.out);
     }
     // the tab: the clip's own name strip going on past its end, on an opaque piece of the lane so a clip beside it does not show through
     const SkRect show = right ? SkRect::MakeLTRB(edge - kOverlap, r.top() - 1, edge + out, r.top() + h) : SkRect::MakeLTRB(edge - out, r.top() - 1, edge + kOverlap, r.top() + h);
@@ -160,6 +165,25 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
     const SkVector o{e.rad, e.rad}, z{0, 0};
     const SkVector corners[4] = {right ? z : o, right ? o : z, right ? o : z, right ? z : o};
     shape.setRectRadii(tab, corners);
+    // on the next clip the tab would run into that clip's name strip: a soft shadow on it, and a little light towards the tab's end
+    const bool onNext = std::any_of(t.clips.begin(), t.clips.end(), [&](const song::Clip& q) {
+      const float a = xOf(q.start), b = xOf(q.start + q.len);
+      return q.id != k.id && (right ? a < edge + out + 1 && b > edge + 1 : b > edge - out - 1 && a < edge - 1);
+    });
+    if (onNext) {  // plain round rects: Skia keeps their blurred picture, so this costs next to nothing
+      static const sk_sp<SkMaskFilter> soft = SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, 3.5f), tight = SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, 1.2f);
+      const SkRect from = right ? SkRect::MakeLTRB(edge - kShade, r.top(), edge + out, r.top() + h) : SkRect::MakeLTRB(edge - out, r.top(), edge + kShade, r.top() + h);
+      c->save();
+      c->clipRect(right ? SkRect::MakeLTRB(edge, r.top(), edge + out + kShade, r.bottom()) : SkRect::MakeLTRB(edge - out - kShade, r.top(), edge, r.bottom()), false);
+      SkPaint dark = fillP(SkColorSetARGB(190, 0, 0, 0));
+      dark.setAntiAlias(true);
+      dark.setMaskFilter(soft);
+      c->drawRRect(SkRRect::MakeRectXY(from.makeOffset(s, 2), e.rad, e.rad), dark);
+      dark.setColor(SkColorSetARGB(110, 0, 0, 0));
+      dark.setMaskFilter(tight);
+      c->drawRRect(SkRRect::MakeRectXY(from.makeOffset(0, 0.5f), e.rad, e.rad), dark);
+      c->restore();
+    }
     c->save();
     c->clipRect(show, false);  // whole pixels where it meets the name strip: no seam
     c->clipRRect(shape, true);
@@ -168,16 +192,24 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
     const SkColor nameInk = clipFace(c, th, tab, t, k, seld);
     if (!th.lk && !seld && fS->fV.ppb >= 8)  // the clip's thin top edge goes on too
       c->drawRect(SkRect::MakeLTRB(tab.left(), tab.top(), tab.right(), tab.top() + 1), fillP(withAlpha(mix(clipBase(th, t, k), 0xff000000, 0.55f), 0.6f)));
+    if (onNext && !seld) {
+      const SkPoint ends[2] = {{edge - s * kOverlap, 0}, {edge + s * e.out, 0}};
+      const SkColor light[2] = {0x00ffffff, 0x48ffffff};
+      SkPaint p;
+      p.setShader(SkGradientShader::MakeLinear(ends, light, nullptr, 2, SkTileMode::kClamp));
+      c->drawRect(tab, p);
+    }
     if (fS->fLaunch.state(t.id)) c->drawRect(tab, fillP(withAlpha(0xff1e2023, 0.68f)));
     c->restore();
-    // the arrow (or the count) in the ink of "14 notes · 8 bars", inside the part that sticks out
+    // the arrow (or the count) in the ink of "14 notes · 8 bars", half on the clip, half on the part that sticks out
     const SkColor full = seld || th.lk ? nameInk : 0xffffffff;
     const SkColor ink = withAlpha(full, onTab ? 0.95f : 0.62f);
-    const float cx = edge + s * out / 2, cy = r.top() + h / 2;
+    const float room = out + e.out, cx = edge + s * ((out - e.out) / 2 + (count.empty() ? 0.6f : 0)),  // clear of the clip's name
+                cy = r.top() + h / 2;
     if (!count.empty()) {
       textAt(c, x, count, cx - textW(x, count, 9.5f) / 2, cy + 3.4f, 9.5f, ink, false, true);
     } else {
-      const float w = 1.2f, q = std::max(2.f, std::min((out - 3 - w) / 2, (h - 3 - w) / 2.5f)), y = cy + 0.2f * q;
+      const float w = 1.2f, q = std::max(2.f, std::min((room - 4.4f - w) / 2, (h - 3 - w) / 2.5f)), y = cy + 0.2f * q;
       SkPath p;
       p.addArc(SkRect::MakeLTRB(cx - q, y - q, cx + q, y + q), -72, 306);
       p.moveTo(cx + 0.48f * q, y - 1.39f * q);

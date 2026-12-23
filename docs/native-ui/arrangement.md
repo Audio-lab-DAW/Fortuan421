@@ -31,7 +31,7 @@ Task NUI stage 6 (21 Dec 2026). First usable milestone: open a song, see it, pla
 
 ## Not done (later stages)
 Warp and tempo maps in audio clips (the engine plays audio unwarped), the stereoscope in headers (stage 5 scope view
-exists), the light engine on the top bar buttons.
+exists).
 
 # Stage 7: arrangement editing
 
@@ -52,9 +52,11 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Click selects (Shift / Cmd adds or takes away); a repeat selects its chain. Drag = move (block keeps its shape across
   tracks, stops at the song start); Alt-drag copies. Arrow keys nudge the selection (Shift = 4 steps; Up / Down = track).
 - Clip ends (`arrange/clip_tabs.cpp`): the clip under the pointer shows a tab at both top corners, in the colour of its name
-  strip. Pull it = repeat (a chain of clips sharing `rg` / `rgL`, the count shows on the tab), grabbed from up to 11 points
-  outside; a selected clip's tab wins over a neighbour's. The edge below it = resize; on a repeated clip every repeat gets the
-  new length and their number stays (`Song::resizeRepeats`). Anything drawn outside a clip on hover needs `hoverBox`.
+  strip. Pull it = repeat (a chain of clips sharing `rg` / `rgL`, the count shows on the tab), grabbed from up to 24 points
+  outside the clip though it sticks out only 4.5 to 9 (half its arrow lies on the clip); it casts a soft
+  shadow on a neighbouring clip; a selected clip's tab wins over a neighbour's. The edge below it = resize; on a repeated clip every repeat
+  gets the new length and their number stays (`Song::resizeRepeats`). Anything drawn outside a clip on hover needs
+  `hoverBox`.
 - Selected clip: light name strip with dark letters, the body 5.5 % brighter, no frame (`clipFace`).
 - Audio waves: the solid part is the loudness (30 ms around each point, `PeakLevels::loud`), the peaks stand faintly behind.
 - Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
@@ -154,7 +156,7 @@ Push touch starting a write; strip silence / consolidate / bounce in place; Pitc
 
 ## Not done (later stages)
 Warp and tempo maps in audio clips (the engine plays audio unwarped), the stereoscope in headers (stage 5 scope view
-exists), the light engine on the top bar buttons.
+exists).
 
 # Stage 7: arrangement editing
 
@@ -238,13 +240,13 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   the groups of buttons are flat, without outlines (`WebGroup` with `top`). The time that moved along the top bar with the playhead is
   gone (Ilja: it is on the ruler already), so the hint line has the whole width.
 - **Ruler** (`ArrRuler::kH` = 35): the loop bar (0 to `kRowA`) with a line and a number at each bar and ticks at the beats; the loop is a
-  solid yellow band there (`kLoop`, the same in every theme) with dark numbers on it, grey while looping is off; faint diagonal lines beside it on both sides, only while looping is on. Then the time (m:ss), then
+  solid yellow band there (`kLoop`, the same in every theme) with dark numbers on it, grey while looping is off; faint diagonal lines beside it on both sides to the ends of the ruler, only while looping is on. Then the time (m:ss), then
   each section as a line in its colour. Over the tracks the loop's bars have no colour, only thin white lines at both ends, behind the clips.
 - **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
   Off with Settings > Grid coordinates on a key (`look.gridCross`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. Redone 22 Dec 2026 (Ilja): no light engine on this
-  bar (`lit = false` on every button), a button that is on has a flat face. No solo lamp: `track.clearSolos` (Clear every solo) does its job.
+  bar, nor on the top bar and the tools over the tracks (23 Dec): `WebButton::lit` is off unless a window sets it; a button that is on has a flat face. No solo lamp: `track.clearSolos` (Clear every solo) does its job.
   - **Views**: Arrange / Clips / Live is a switch of three, one is always on and solid blue; a second click on Clips or Live goes back to
     the arrangement. The loop dock and the Map are switches beside it. The dock opens only by its own switch
     (`ArrangeScreen::setDock`, kept in the song's view as `dock`); scrolling never opens it.

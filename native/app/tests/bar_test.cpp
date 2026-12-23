@@ -1,6 +1,7 @@
 // Fortuan Native: the transport bar in the whole app, headless: the view switch, the loop's ends with their part of the song,
 // Capture with its notes, the four Mixer buttons, the CPU text, narrow windows. Pictures of the bar at twice the size.
 //   fortuan_native_bar_test --out DIR [--song FILE]
+#include <fstream>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -110,8 +111,26 @@ int main(int argc, char** argv) {
   ui::CaptureButton* C = A->captureButton();
 
   check(!A->findControl("transport.soloLamp"), "no solo lamp on the bar");
-  for (const char* id : {"view.arrange", "view.clips", "view.live", "view.dock", "transport.map", "transport.latency", "transport.mixer", "transport.capture", "transport.metronome"})
+  for (const char* id : {"view.arrange", "view.clips", "view.live", "view.dock", "transport.map", "transport.latency", "transport.mixer", "transport.capture", "transport.metronome",
+                         "top.samples", "top.undo", "top.redo", "top.timeMachine", "top.help", "top.notifications", "top.follow", "top.archive", "top.snap", "top.drag"})
     check(!static_cast<ui::WebButton*>(view(id))->lit, std::string("no light: ") + id);
+  {  // Ilja, 23 Dec: the top bar's buttons are plain: one that is on changes nothing on the button beside it
+    A->setFollow(true);
+    r.frames(10);
+    r.away();
+    const SkRect f = view("top.follow")->winRect(), n = view("top.notifications")->winRect();
+    r.png(out + "/top-buttons.png", SkRect::MakeLTRB(view("top.undo")->winRect().left() - 10, n.top() - 4, f.right() + 6, n.bottom() + 4));
+    r.png(out + "/bell-on.png", n);
+    A->setFollow(false);
+    r.frames(10);
+    r.away();
+    r.png(out + "/bell-off.png", n);
+    auto bytes = [](const std::string& p) { std::ifstream i(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(i), {}); };
+    const std::string on = bytes(out + "/bell-on.png");
+    check(!on.empty() && on == bytes(out + "/bell-off.png"), "Follow on or off: the button beside it looks the same");
+    A->setFollow(true);
+    r.frames(10);
+  }
 
   // ---- the loop's ends say which part of the song they are in
   while (!S->sections.empty()) S->removeSection(0);

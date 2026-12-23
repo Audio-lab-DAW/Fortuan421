@@ -471,6 +471,7 @@ void MixerPanel::switchMix(int to) {
     commit(true);
   } else fMix[to] = fMix[1 - to];
   valuesChanged();
+  settingsFollow();
   if (fMaster) fMaster->invalidate();
   if (window()) window()->notify(to ? "Mix B is on" : "Mix A is on", 0);
 }

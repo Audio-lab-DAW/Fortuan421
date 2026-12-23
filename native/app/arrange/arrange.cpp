@@ -1070,21 +1070,73 @@ void ArrangeScreen::toggleTrack(int t, const char* key) {
   if (!fSong || t < 0 || t >= (int)fSong->tracks.size()) return;
   const song::Track& k = fSong->tracks[t];
   bool on = std::string(key) == "mute" ? !k.mute : !k.solo;
+  const std::vector<double> was = fSong->liveVols();
+  const std::vector<char> wasHeard = fSong->heard();
+  const bool mute = std::string(key) == "mute";
   fSong->setTrackFlag(t, key, on);
-  fTimeline->invalidate();
-  fHeaders->invalidate();
+  // only what shows it is redrawn: the track's own header, and for Mute its clips and the thin bars it has in the rows of
+  // the groups around it (Solo changes nothing in the clips). Before, every click drew the whole arrangement again.
+  rowLookChanged(t, mute);
+  for (int g = fSong->trackIndex(fSong->tracks[t].grp), n = 0; mute && g >= 0 && g != t && n < 12; g = fSong->trackIndex(fSong->tracks[g].grp), ++n) rowLookChanged(g, true);
   refreshButtons();
   if (!fMixer->hidden()) fMixer->valuesChanged();
-  reloadEngine();
+  sendLevels(was, wasHeard);
+}
+
+void ArrangeScreen::rowLookChanged(int t, bool clipsToo) {
+  const int n = (int)fRowY.size() - 1;  // rows; fRowY[n] = where the Master row starts
+  if (t < 0 || t >= n || heldRow >= 0 || laneSlide || shiftOf(t) != 0) {  // rows on the move: all of it
+    fHeaders->invalidate();
+    if (clipsToo) fTimeline->invalidate();
+    return;
+  }
+  // Whole rows, never a part of one: an area that cuts through a button or a letter draws its edge pixels a shade
+  // differently from a full redraw. The header takes the rows next to it along, as far as a lit button's light reaches.
+  const float reach = 48;
+  int a = t, b = t;
+  while (a > 0 && fRowY[t] - fRowY[a] < reach) --a;
+  while (b < n - 1 && fRowY[b + 1] - fRowY[t + 1] < reach) ++b;
+  const float top = fRowY[a] - fV.y0, bottom = b == n - 1 ? std::max(fHeaders->area().bottom(), fRowY[n] - fV.y0) : fRowY[b + 1] - fV.y0;
+  fHeaders->invalidate(SkRect::MakeLTRB(0, top, fHeaders->bounds().width(), bottom));
+  if (clipsToo) fTimeline->invalidate(SkRect::MakeLTRB(0, fRowY[t] - fV.y0, fTimeline->bounds().width(), fRowY[t + 1] - fV.y0));
 }
 
 void ArrangeScreen::clearSolos() {
-  if (!fSong || !fSong->clearSolos()) return;
+  if (!fSong) return;
+  const std::vector<double> was = fSong->liveVols();
+  const std::vector<char> wasHeard = fSong->heard();
+  if (!fSong->clearSolos()) return;
   fTimeline->invalidate();
   fHeaders->invalidate();
   refreshButtons();
   if (!fMixer->hidden()) fMixer->valuesChanged();
-  reloadEngine();
+  sendLevels(was, wasHeard);
+}
+
+// Mute and Solo change only how loud tracks are, so the engine gets those levels as live values, like a fader in the hand.
+// Before, every click built the whole song for the engine again: 17 to 29 ms of the frame with 64 tracks (benchmark B1,
+// 23 Dec 2026). Levels that come this way are marked in the engine, so the next scene sets them again (parts/edit.inc).
+void ArrangeScreen::sendLevels(const std::vector<double>& was, const std::vector<char>& wasHeard) {
+  // not while the engine has no scene of this song yet or another one is on its way, and not in clip-only play (there the
+  // scene decides which tracks sound): then the scene goes as before
+  if (!stats.loads || !stats.loadOk || fEngine->loading() || fReloadAgain || fReloadAt != 0 || fOtherSong || fSong->playOnly ||
+      !fSong->playClips.empty() || was.size() != fSong->tracks.size()) {
+    reloadEngine();
+    return;
+  }
+  if (const std::string l = fSong->levelParams(was); !l.empty()) { fEngine->params(l); ++stats.levelsSent; }
+  // a volume lane (or a modulator on a volume) must not open a muted track, and an unmuted one gets it back: the list of
+  // lanes goes again, but only when a track that changed has one (making the list is the costly part of a click)
+  const std::vector<char> heard = fSong->heard();
+  bool lanes = heard.size() != wasHeard.size();
+  for (size_t i = 0; i < heard.size() && !lanes; ++i) {
+    if (heard[i] == wasHeard[i]) continue;
+    const std::string pid = "t:" + fSong->tracks[i].id + ":vol";
+    lanes = std::count(fAutoPids.begin(), fAutoPids.end(), pid) || std::count(fAutoSilent.begin(), fAutoSilent.end(), pid);
+  }
+  if (lanes) pushAuto();
+  if (onSound) onSound();
+  if (onSettle) onSettle();
 }
 
 void ArrangeScreen::setOvers(std::map<std::string, std::vector<double>> o) {
@@ -1107,6 +1159,7 @@ void ArrangeScreen::setOvers(std::map<std::string, std::vector<double>> o) {
 
 bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
+  const bool onBeat = !window() || window()->beat(now);  // levels and numbers change with everything else that moves
   stepMapPeek(now);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
@@ -1137,7 +1190,7 @@ bool ArrangeScreen::tick(double now) {
     fPiano->playheadTo(b);
     // task SPB: the numbers (clock, the lanes' values in the headers) go with the meters, 30 a second: the frames between
     // only move the playhead
-    const bool numbers = !pl || now - fLastMeterT >= 1 / 30.0;
+    const bool numbers = !pl || (now - fLastMeterT >= 1 / 30.0 && onBeat);
     if (numbers) {
       fClock->set(b, fSong.get());
       fTempoHead->beatTo(b);
@@ -1184,7 +1237,7 @@ bool ArrangeScreen::tick(double now) {
   if (fTone && fTone->done) takeTones();
   if (fWarpDone->exchange(0) > 0) reloadEngine();  // a warp render finished: the clip plays from it
   // meters: what the engine measured (30 a second is enough for the eye)
-  if (fSong && now - fLastMeterT >= 1 / 30.0) {
+  if (fSong && now - fLastMeterT >= 1 / 30.0 && onBeat) {
     fLastMeterT = now;
     syncLiveTracks();
     std::vector<std::pair<std::string, song::Meter>> m;
@@ -1944,19 +1997,21 @@ void ArrHeaders::placeMeters() {
       YGNodeStyleSetPositionType(m->node(), YGPositionTypeAbsolute);
       fMeters.push_back(m);
     }
+    fMeterAt.assign(n, SkRect::MakeLTRB(-1, -1, -2, -2));
+    relayout();
   }
-  if (fMeterBox) fMeterBox->width(bounds().width()).height(20000);
+  if (fMeterBox && fMeterBox->bounds().width() != bounds().width()) fMeterBox->width(bounds().width()).height(20000);
   for (size_t i = 0; i < n; ++i) {
     SkRect r = meterRect((int)i).makeOffset(0, fS->shiftOf((int)i));
     if (fS->heldRow >= 0 && !fS->isHeld((int)i)) {  // under the rows in the hand its level is out of sight
       const float off = fS->shiftOf(fS->heldRow) - fS->fV.y0;
       if (r.bottom() > fS->fRowY[fS->heldRow] + off && r.top() < fS->fRowY[fS->heldRow + fS->heldRows] + off) r.offset(0, -4000);
     }
-    YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeLeft, r.left());
-    YGNodeStyleSetPosition(fMeters[i]->node(), YGEdgeTop, r.top() - ArrangeScreen::kBand);
-    fMeters[i]->width(r.width()).height(r.height());
+    // placed at once: a scrolled or zoomed frame must not lay out the whole window (benchmark B1, 23 Dec 2026)
+    if (i < fMeterAt.size() && fMeterAt[i] == r) continue;
+    fMeters[i]->placeNow(r.makeOffset(0, -ArrangeScreen::kBand));  // (the box starts under the band)
+    fMeterAt[i] = r;
   }
-  relayout();
 }
 
 bool ArrHeaders::scroll(const ScrollEvent& e, SkPoint) { fS->fTimeline->wheelPan(0, e.dy, e.precise); return true; }
@@ -1991,7 +2046,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   if (hasLoop) { lx1 = xOf(lA); lx2 = xOf(lB); }
   const bool on = hasLoop && lOn;
   auto hatch = [&](float xa, float xb) {  // faint diagonal lines beside the loop, one per ruler tick (Ilja, 23 Dec)
-    xa = std::max(xa, songX);
+    if (fS->dockOpen()) xa = std::max(xa, songX);  // the dock's own buttons and numbers stand there
     if (xb <= xa) return;
     double st = 1;
     while (st * v.ppb > 20 && st > 1 / 16.0) st /= 2;
@@ -2015,9 +2070,9 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
     c->drawPath(path, p);
     c->restore();
   };
-  if (on) {  // only while looping is on
-    hatch(std::max(0.f, clip.left()), std::min(clip.right(), lx1));
-    hatch(std::max(clip.left(), lx2), std::min(b.width(), clip.right()));
+  if (on) {  // only while looping is on; over the whole ruler, also over the track headers and before bar 1 (Ilja, 23 Dec)
+    hatch(std::max(b.left(), clip.left()), std::min(clip.right(), lx1));
+    hatch(std::max(clip.left(), lx2), std::min(b.right(), clip.right()));
   }
   SkRect band = SkRect::MakeEmpty();
   if (hasLoop && lx2 > b.left() && lx1 < b.right()) {

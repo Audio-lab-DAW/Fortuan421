@@ -305,6 +305,7 @@ VizPanel::VizPanel(Visualizer& v) : fV(v) {
     b->first = &m == &modes().front();
     b->height(20);
     b->tip = m.name;
+    b->lit = true;
     b->shrink(0);
     fModes.push_back(b);
     b->onFn = [this, id = std::string(m.id)] { return fV.fS.mode == id; };

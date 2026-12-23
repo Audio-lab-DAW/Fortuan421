@@ -342,6 +342,7 @@ void PictureView::heard(const std::vector<NoteIn>& in, float level, bool stopped
 }
 
 bool PictureView::moveTick(double t) {
+  if (fMove.on && window() && !window()->beat(t)) return true;
   if (!fMove.due(t, tail())) return fMove.on;
   if (!fMove.on) fStill.drop();
   View::invalidate();
@@ -2656,7 +2657,7 @@ void DevicePanel::setLive(float l, float r, float corr, const std::vector<int8_t
   fLive.on = l > 0.0005f || r > 0.0005f;
   if (!fLive.on && !was) return;
   double t = now();
-  if (t - fLiveT < 1.0 / 30 && fLive.on) return;  // the picture follows at most 30 times a second
+  if ((t - fLiveT < 1.0 / 30 || (window() && !window()->beat(t))) && fLive.on) return;  // the picture follows at most 30 times a second, on the beat
   fLiveT = t;
   fLive.l = l;
   fLive.r = r;
