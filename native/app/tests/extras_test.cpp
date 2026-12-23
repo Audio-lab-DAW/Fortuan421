@@ -402,6 +402,32 @@ void testFloating(const std::string& out) {
   const long idle = a.frames;
   a.settle(1);
   check(a.frames == idle && A->foot()->pictures == pics, "standing still it draws nothing");
+  {  // Ilja, 23 Dec: what is blurred behind the glass must not flicker while it scrolls. Brightness at fixed places of the
+     // glass, frame by frame, while the tracks behind it move by a few points a frame: the glass follows in every frame
+     // and in even steps (a kept picture that is renewed late shows as frames without change and then a jump).
+    const SkRect bar0 = A->transportRow()->children()[0]->winRect();
+    auto lumAt = [&](float x, float y) { const SkColor c = px(x, y); return (int)SkColorGetR(c) + (int)SkColorGetG(c) + (int)SkColorGetB(c); };
+    auto glide = [&](const char* what, float dx, float dy, int frames) {
+      const float x = bar0.left() + 300, y = bar0.top() + 4;
+      std::vector<int> v;
+      const int p0 = A->foot()->pictures;
+      const auto t0 = std::chrono::steady_clock::now();
+      for (int i = 0; i < frames; ++i) { A->scrollBy(dx, dy); a.frame(); v.push_back(lumAt(x, y) + lumAt(x + 37, y) + lumAt(x + 91, y)); }
+      const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / frames;
+      const int taken = A->foot()->pictures - p0;
+      int biggest = 0;
+      for (size_t i = 1; i < v.size(); ++i) biggest = std::max(biggest, std::abs(v[i] - v[i - 1]));
+      A->scrollBy(-dx * frames, -dy * frames);
+      a.settle(0.5);
+      std::printf("     glass, %s: a new picture in %d of %d frames, biggest step in brightness %d, %.2f ms a frame\n", what, taken, frames, biggest, ms);
+      return taken;
+    };
+    const int slow = glide("tracks scroll 3 points a frame", 0, 3, 90);
+    const int fast = glide("tracks scroll 11 points a frame", 0, 11, 60);
+    const int side = glide("sideways 2 points a frame", 2, 0, 90);
+    check(slow >= 88 && fast >= 58 && side >= 88, "the glass of the bar and of the devices panel (one picture) follows a scroll in every frame");
+  }
+  const int picsNow = A->foot()->pictures;
   // a change under the panel paints nothing at once, the glass follows
   const SkRect dev0 = D->chain()->panels()[0]->winRect(), tl0 = A->timeline()->winRect();
   const SkRect spot = SkRect::MakeXYWH(dev0.centerX() - tl0.left(), dev0.centerY() - tl0.top(), 60, 40);
@@ -413,7 +439,7 @@ void testFloating(const std::string& out) {
   a.frame();
   check(W.stats().framesDrawn == drawn, "a change behind the panel does not paint the devices again");
   a.settle(1);
-  check(A->foot()->pictures == pics + 2, "it goes into the next picture");
+  check(A->foot()->pictures == picsNow + 2, "it goes into the next picture");
   // parts of a picture equal the whole one, but for the smoothed edges of curves: cut off at a gap between the devices they come
   // out a shade different
   SkBitmap part;
