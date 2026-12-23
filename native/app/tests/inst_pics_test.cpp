@@ -692,10 +692,14 @@ int main(int argc, char** argv) {
         ui::View* b = find(panel());
         check(b != nullptr, "inside: the button '" + what + "' shows");
         if (!b) return;
-        const SkRect r = b->winRect();
+        SkRect r = b->winRect();
+        const bool far = r.right() > (float)W - 4;  // an instrument wider than the window: its last buttons are reached by scrolling the chain
+        auto wheel = [&](float dx) { ScrollEvent e{}; e.x = std::min(r.left(), (float)W - 40); e.y = r.centerY(); e.dx = dx; app->scroll(e); settle(0.3); };
+        if (far) { wheel(-5000); r = b->winRect(); }
         down({r.centerX(), r.centerY()});
         up({r.centerX(), r.centerY()});
         settle(0.7);
+        if (far) wheel(5000);
       };
       SkPixmap pm;
       auto png = [&](const std::string& n) { settle(0.1); SkFILEWStream f((out + "/" + n).c_str()); if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {}); };
