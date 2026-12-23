@@ -7,7 +7,7 @@ One owner per kind of look; nothing owns a timer, loop or canvas (docs/perf/cpu-
 | --- | --- | --- |
 | Light engine `LightEngine` | Lamps are numbers (place, colour, power, spread). Raised bands, sunk-in walls and surface pools are ONE SkSL runtime shader (GPU; the CPU raster backend runs it in tests), up to 8 nearest lamps as uniforms. Brightness `power/(1+(d/s)^3)`, flattened `.62*I^.6*(1-.4I)`, faint glint < 7 pt, fade 3-6 spreads (= reach). Relight (`setPower/move/setColor`) invalidates only receivers that were painted and lie in reach, only the part the lamp reaches. | LSP light engine (light-engine-2: bands, flattened top, no blur) |
 | `LitButton` | Button that is a lamp while on (face in the lamp colour, 0.15 s fade on the frame clock) and is lit by the others (own lamp skipped). | lit transport/M/S buttons |
-| Light of flat buttons `Lit` (task LGT, 22 Dec) | The light of every button drawn with `flatFace` / `Button` / `WebButton`: tracks (M, S, record, R, lanes, Mixer), Mixer strips (M, S, Guard), device strip, bars, windows. A view makes a `Lit` in its paint, names its lit rectangles (`lamp`), calls `ready()`, then `halo()` on its background, `button()` for buttons, `screen()` for sunk-in boxes. The engine keeps lamps per view in that view's own points, so hiding, scrolling or freeing a view leaves no light behind; light stays inside its `View::lightRoom` (Mixer, track headers, devices dock, browser). Nothing is drawn while nothing changes: a change redraws only what the lamp reaches. A light drawn twice is kept as a small picture (`drawLight`, at most 16 MB), so zooming, scrolling and dragging cost the same as without light. `LightEngine::power` = 0.8 (20% dimmer than the web), 0 in the lightest look. The strengths and the falloff are in "Light model of lit buttons" below. **The transport buttons take no part** (`WebButton::lit = false`; Ilja, 22 Dec). Test: `fortuan_native_light_test`. | LSP on tracks, Mixer, bars, windows |
+| Light of flat buttons `Lit` (task LGT, 22 Dec) | The light of every button drawn with `flatFace` / `Button` / `WebButton`: tracks (M, S, record, R, lanes, Mixer), Mixer strips (M, S, Guard), device strip, bars, windows. A view makes a `Lit` in its paint, names its lit rectangles (`lamp`), calls `ready()`, then `halo()` on its background, `button()` for buttons, `screen()` for sunk-in boxes. The engine keeps lamps per view in that view's own points, so hiding, scrolling or freeing a view leaves no light behind; light stays inside its `View::lightRoom` (Mixer, track headers, devices dock, browser). Nothing is drawn while nothing changes: a change redraws only what the lamp reaches. A light drawn twice is kept as a small picture (`drawLight`, at most 16 MB), so zooming, scrolling and dragging cost the same as without light. `LightEngine::power` = `kPower` 1.08 (35% more than the 0.8 of 22 Dec; Ilja, 23 Dec: "a little bit too dim"), 0 in the lightest look. It is the one value for all of it: glow, lit edges and lit walls. The strengths and the falloff are in "Light model of lit buttons" below. **The transport buttons take no part** (`WebButton::lit = false`; Ilja, 22 Dec). Test: `fortuan_native_light_test`. | LSP on tracks, Mixer, bars, windows |
 | Textures `drawTexture` | Grain (device bodies) and paper (Mixer) tiles made once per process (256 px at ~0.65 scale), repeating image shaders. Darker darks x1.5, lights x.69 (TXR). | TXR grain / Mixer paper |
 | `drawWell`, `MeterWell` | Sunk-in well: crisp dark top wall + short cast shadow (gradients, no blur), faint side walls, lit bottom lip, lit far wall from the lamps. | track screen walls |
 | `Glass` | `saveLayer` with a backdrop blur, tint, grain, lit top edge, two offset shadows. `Window::invalidateWin` grows every dirty area touching a glass (also merged / bounding boxes) to the whole glass + 4 sigma, so partial frames equal a full redraw. | glass engine (frost) |
@@ -29,7 +29,10 @@ once when a button goes off, and a more real look. Flat buttons stay flat, the t
 | No glow of its own | The caught light is one hairline that fades inwards and ends exactly at the shape's edge (`px` = one device pixel; it used to spill half a point outside, a full pixel on retina). It is scaled by what the surface gives back: a sunk-in black screen `kScreen` 0.6, a button that is lit itself `kOnFace` 0.35. | A reflection is the light times the surface; a dark screen absorbs most of it, and a lamp's own light drowns what falls on it. |
 | Live | A lamp must be named from the same state as the button's face. `Lit::button` counts a button drawn off while named a lamp (`Lit::stale`, light_test keeps it 0). R (Read) on a track followed its lanes instead of the button, so its glow stayed. | |
 
-Not changed: dial screens' value light (`DialRow`), the gallery's point lamps (`LightEngine::band/pool`).
+The strengths above are multiplied by `LightEngine::power` (0.8 on 22 Dec, 1.08 since 23 Dec: everything 35% stronger, same
+reach, same number of draws). The value light of the small dials (`DialRow`) went up by the same 35%.
+
+Not changed on 22 Dec: dial screens' value light (`DialRow`), the gallery's point lamps (`LightEngine::band/pool`).
 
 ## Tests (fortuan_native_headless, golden `materials.png`)
 Idle tab draws nothing; 5 lamps; Rec relights 17 receivers / 6.5 % of the window; partial = full after lamps, meters, glass
@@ -55,3 +58,16 @@ ring surface (the view's own, made on first paint); every frame draws that image
 amount that follows the measured column rate, 1.5 columns behind the newest (jitter never shows a hole). Scroll redraws
 are capped by `HistoryView::fps` (60) and stop 0.6 s after the last column (idle = no frames). The spectrogram is a
 256-point FFT of the line's frames in 24 log bands. Used in the Mixer pan screen (Settings > Picture in the pan screen).
+
+## Frosted glass panel (the transport bar, 23 Dec 2026)
+`FloatHolder::Panel::frost` (arrange/float_glass.cpp) turns a floating panel into etched glass: one SkSL shader reads the
+kept soft picture once, at a place moved by a grain tile made once (256 device pixels, one texel a device pixel, noise
+with everything slower than a few pixels taken out). Within 9 points of the rim the pane curves and pulls the picture in
+along the rim's normal. Then a black see-through tint (0.42; Ilja, round 4: black instead of the white veil it had), the matt surface's own
+fine light and a white hairline on the upper rim. Ilja's three rounds: no colour is split anywhere (rainbow rim rejected), it must be
+see-through, and the grain must be perfectly even and fine (smooth noise in two sizes and uneven milk read as "dirty
+glass"). The kept picture is a quarter of the size with 8 points of blur (was an eighth and 14: "a little sharper"); at 6
+points the track levels behind the devices panel got too clear for the float test. Every button group and read-out on
+the bar is solid. It draws only the pixels a frame paints anyway; nothing moves by itself. The lightest look keeps plain
+panels. `FloatHolder::frostOn = false` gives the plain soft glass (the float test prints both costs);
+`FN_TEST_SCALE=2` makes the extras test's pictures as a Retina screen shows them (its pixel checks then fail).

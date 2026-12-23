@@ -128,7 +128,7 @@ void LaneHand::range(const Line& l, double& lo, double& hi) const {
 
 void LaneHand::touch(const std::string& track, const std::string& key) {
   const Place P = place(track, key);
-  if (P.L) fT->invalidate(SkRect::MakeXYWH(0, P.top - 1, fT->bounds().width(), P.h + 2));
+  if (P.L) fT->invalidate(SkRect::MakeXYWH(fT->area().left(), P.top - 1, fT->area().width(), P.h + 2));
 }
 
 void LaneHand::put(Line& l, std::vector<Pt> pts) {
@@ -1297,11 +1297,32 @@ bool LaneHand::merge() {
 
 // ================================================================================================ drawing
 
-// every automation has its own colour (S.acol, saved with the song), as in the old app
-SkColor laneColour(const fm::Value& acol, const std::string& key, size_t n) {
-  static const SkColor pal[] = {0xffffe08a, 0xff8fe3ff, 0xffb583ff, 0xffff9a8a, 0xff7fd0ff, 0xff8df0a6, 0xffff8fd0, 0xffffb454, 0xffa3b8ff, 0xffd6f06a};
-  const SkColor other = key == "vol" ? 0xffffe08a : key == "pan" ? 0xff8fe3ff : key == "cut" ? 0xffb583ff : key == "res" ? 0xffff9a8a : pal[(4 + n) % 10];
-  return song::parseColor(acol.get(key).str(), other);
+// every automation has its own colour (song/auto_colours.h, saved with the song), the same one over the clips, in its lane,
+// in the lane's header, in the Automation editor and in the overview
+SkColor LaneHand::colour(const std::string& track, const std::string& key) {
+  song::Song* S = fS->song();
+  if (fColSong != S || fColAt != S->version) {
+    fColSong = S;
+    fColAt = S->version;
+    fCols = song::autoColours(S->value());
+    fIds.clear();
+    for (const auto& [id, c] : fCols) {  // "<kind>:<track>:<key>", in order
+      const size_t a = id.find(':'), b = a == std::string::npos ? a : id.find(':', a + 1);
+      if (b != std::string::npos) fIds[id.substr(a + 1, b - a - 1)].push_back(id);
+    }
+  }
+  if (key.rfind("p:", 0) == 0) {
+    const auto it = fCols.find(key.substr(2));
+    return it != fCols.end() ? it->second : song::parseColor(S->value().get("acol").get(key).str(), song::nextAutoColour(fCols, track));
+  }
+  return song::parseColor(S->value().get("acol").get(key).str(), key == "pan" ? 0xff8fe3ff : key == "cut" ? 0xffb583ff : key == "res" ? 0xffff9a8a : 0xffffe08a);
+}
+
+const std::vector<std::string>& LaneHand::idsOf(const std::string& track) {
+  static const std::vector<std::string> none;
+  colour(track, "vol");  // up to date
+  auto it = fIds.find(track);
+  return it == fIds.end() ? none : it->second;
 }
 
 void LaneHand::foldTrack(int ti) {
@@ -1310,15 +1331,9 @@ void LaneHand::foldTrack(int ti) {
   fFold.clear();
   fFoldOn = t.lanes.empty();
   if (!fFoldOn || S->pauto.empty()) return;
-  const fm::Value off = S->value().get("pautoOff"), acol = S->value().get("acol");
-  std::vector<const std::string*> ids;
-  for (const auto& [id, pts] : S->pauto) {  // "<kind>:<track>:<key>"
-    const size_t a = id.find(':');
-    if (pts.empty() || a == std::string::npos || id.compare(a + 1, t.id.size(), t.id) != 0 || id.size() <= a + 1 + t.id.size() || id[a + 1 + t.id.size()] != ':') continue;
-    if (!off.get(id).isBool()) ids.push_back(&id);
-  }
-  std::sort(ids.begin(), ids.end(), [](const std::string* a, const std::string* b) { return *a < *b; });
-  for (const std::string* id : ids) fFold.push_back({&S->pauto.at(*id), laneColour(acol, "p:" + *id, fFold.size())});
+  const fm::Value off = S->value().get("pautoOff");
+  for (const std::string& id : idsOf(t.id))
+    if (!off.get(id).isBool()) fFold.push_back({&S->pauto.at(id), colour(t.id, "p:" + id)});
 }
 
 void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {
@@ -1329,8 +1344,6 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {
   const SkRect seen = c->getLocalClipBounds();
   const float xa = std::max(body.left(), seen.left() - 2), xb = std::min(body.right(), seen.right() + 2);
   if (xb <= xa) return;
-  SkPaint dark = lineP(0x66000000, 2.4f), ink = lineP(0, 1);
-  for (SkPaint* p : {&dark, &ink}) { p->setAntiAlias(true); p->setStrokeJoin(SkPaint::kRound_Join); }
   std::vector<std::pair<SkPath, SkColor>> lines;
   auto add = [&](const std::vector<Pt>& p, double o, SkColor col) {
     auto Y = [&](double v) { return body.top() + 3 + float(1 - v) * (body.height() - 6); };
@@ -1339,31 +1352,47 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body) {
     path.moveTo(xa, Y(song::ptsAt(p, A, p[0].v)));
     size_t i = size_t(std::lower_bound(p.begin(), p.end(), A, [](const Pt& q, double z) { return q.b < z; }) - p.begin());
     if (i) --i;
-    float last = -1e9f;
+    // dots closer than half a point: the first, the lowest, the highest and the last of them, so a step (two dots on one beat)
+    // stays a step and a long recorded move stays cheap
+    SkPoint lo{}, hi{}, z{};
+    float col0 = -1e9f;
+    auto rest = [&] {
+      if (col0 < -1e8f) return;
+      const SkPoint *a = &lo, *b = &hi;
+      if (a->fX > b->fX) std::swap(a, b);
+      for (const SkPoint* q : {a, b, (const SkPoint*)&z}) {
+        SkPoint had;
+        if (!path.getLastPt(&had) || had != *q) path.lineTo(*q);
+      }
+      col0 = -1e9f;
+    };
     for (; i < p.size() && p[i].b < B; ++i) {
-      const float x0 = xOf(o + p[i].b);
-      if (x0 > xa && x0 - last >= 0.5f) { path.lineTo(x0, Y(p[i].v)); last = x0; }
+      const SkPoint q{xOf(o + p[i].b), Y(p[i].v)};
+      if (q.fX > xa) {
+        if (q.fX - col0 >= 0.5f) { rest(); path.lineTo(q); col0 = q.fX; lo = hi = z = q; }
+        else { z = q; if (q.fY < lo.fY) lo = q; if (q.fY > hi.fY) hi = q; }
+      }
       if (i + 1 == p.size() || (p[i].c == 0 && p[i].s.empty())) continue;
+      rest();
       const double b0 = std::max(A, p[i].b), b1 = std::min(B, p[i + 1].b);
       const int n = std::clamp((int)((b1 - b0) * fS->view().ppb / 3), 2, 600);
       for (int q = 1; q < n; ++q) { const double b = b0 + (b1 - b0) * q / n; path.lineTo(xOf(o + b), Y(song::ptsAt(p, b, 0))); }
     }
+    rest();
     path.lineTo(xb, Y(song::ptsAt(p, B, p.back().v)));
     lines.push_back({std::move(path), col});
   };
   if (!k.env.empty()) {
-    const fm::Value acol = S->value().get("acol");
     for (const char* key : {"vol", "pan", "cut", "res"}) {
       auto e = k.env.find(key);
-      if (e != k.env.end() && !e->second.empty() && !k.envOff.count(key)) add(e->second, k.start, laneColour(acol, key, 0));
+      if (e != k.env.end() && !e->second.empty() && !k.envOff.count(key)) add(e->second, k.start, colour(t.id, key));
     }
   }
   for (const auto& [p, col] : fFold) add(*p, 0, col);
   if (lines.empty()) return;
   c->save();
   c->clipRect(body.makeInset(1, 0));
-  for (const auto& l : lines) c->drawPath(l.first, dark);
-  for (const auto& l : lines) { ink.setColor(l.second); c->drawPath(l.first, ink); }
+  for (const auto& l : lines) hairPath(c, l.first, l.second);
   c->restore();
 }
 
@@ -1375,8 +1404,8 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
   const SkRect clipR = c->getLocalClipBounds();
   const bool P = L.param;
   c->drawRect(SkRect::MakeLTRB(clipR.left(), y, clipR.right(), y + h), fillP(withAlpha(th.chrome, 0.55f)));
-  const SkColor on = mix(t.color, pageC(0xffffffff), 0.75f), col = L.off ? th.dis : on;
-  const float r = dotR(), a = h > 18 ? dotA() : 0;
+  const SkColor on = colour(t.id, L.key), col = L.off ? th.dis : on;
+  const float r = dotR(), a = h > 18 && dotA() >= 0.5f ? 1 : 0;  // the dots are there or not: a faint one looks like a glow on the line
   auto Y = [&](double v) { return yOf(v, y, h, P); };
   // the line, a light fill under it, the dots and the bend diamonds of one list of dots
   auto line = [&](const std::vector<Pt>& p, double o, double lo, double hi, SkColor k, const std::vector<int>* sel, bool diamonds) {
@@ -1415,9 +1444,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
       f.close();
       c->drawPath(f, fillP(withAlpha(k, 0.10f)));
     }
-    SkPaint lp = lineP(k, 1.5f);
-    lp.setAntiAlias(true);
-    c->drawPath(path, lp);
+    hairPath(c, path, k);
     const size_t j0 = lower(A - o - 1e-9);
     float px = -1e9f;
     if (a > 0)
@@ -1426,7 +1453,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
         const float q = xOf(o + p[j].b);
         if (q - px < 0.5f && j + 1 < p.size()) continue;
         px = q;
-        c->drawCircle(q, Y(p[j].v), r, fillP(withAlpha(k, a)));
+        c->drawCircle(q, Y(p[j].v), r, fillP(k));
       }
     if (sel)
       for (int j : *sel) {
@@ -1564,7 +1591,7 @@ void LaneHand::drawOver(SkCanvas* c, const Ctx& x) {
   const SkRect r = fLand.r;
   const int ti = fLand.track;
   if (ti < 0 || ti >= (int)fS->song()->tracks.size()) return;
-  const SkColor col = mix(fS->song()->tracks[ti].color, pageC(0xffffffff), 0.75f);
+  const SkColor col = colour(fS->song()->tracks[ti].id, fHeld.key);
   c->save();
   c->clipRect(r.makeOutset(2, 2));
   c->drawRect(r, fillP(withAlpha(th.chrome, 0.8f)));
@@ -1577,9 +1604,7 @@ void LaneHand::drawOver(SkCanvas* c, const Ctx& x) {
     const float px = r.left() + r.width() * i / n, py = yOf(song::ptsAt(fHeldL.pts, b, rest), r.top(), r.height(), false);
     i ? path.lineTo(px, py) : path.moveTo(px, py);
   }
-  SkPaint lp = lineP(col, 1.6f);
-  lp.setAntiAlias(true);
-  c->drawPath(path, lp);
+  hairPath(c, path, col);
   c->drawRect(SkRect::MakeLTRB(r.left(), r.top() + 1, r.right(), r.top() + 1 + kBar), fillP(withAlpha(col, 0.8f)));
   textAt(c, x, envName(fHeld.key), r.left() + 4, r.top() + 9, 8, 0xff14151a);
   SkPaint d = lineP(col, 1.2f);

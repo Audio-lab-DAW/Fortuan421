@@ -7,7 +7,7 @@ Vector Grain is Fortuan's **particle-field granular looper**. Instead of fixed L
 (Source of every knob range, default, tooltip, target, canvas handle, engine detail, and preset below: `vfCore`, `VGWLB` (`al-vgrain`), `VGP`, `VGL`, `VGTIP`, `VGTG`, `VGDIV`, `vgPar`, `vgDraw`, `vgDev`, `vgInit`, `VGPRE`, `VG`/`VGOLD`, `SQ.DEV['inst:vgrain']`, `ivtReg('vg_main')`, and `PRZDEF.vgrain` in `index.html`, plus `al::inst::VectorGrain` in `native/instruments/vgrain.cpp`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Play a chord (`C3–C5`) — or click the picture to audition.** Adding Vector Grain loads **`Textures > Orbits`** over **`Choir "ahh"`**, with six coloured particles circling the centre: left-to-right position pans each grain across stereo, while height gently shifts where in the sample each loop starts. Click anywhere inside the particle field to hear a **`C3`** test note.
+1. **Play a chord (`C3–C5`) — or click the picture to audition.** Adding Vector Grain loads **`Texture > Orbits`** over **`Choir "ahh"`**, with six coloured particles circling the centre: left-to-right position pans each grain across stereo, while height gently shifts where in the sample each loop starts. Click anywhere inside the particle field to hear a **`C3`** test note.
 2. **Watch the sample strip at the bottom.** Every glowing dot in the box has a matching colour band on the waveform strip underneath, showing the exact piece of the sample that particle is looping right now (and wrapping smoothly from the end of the sample back to the start).
 3. **Box the particles in with the two teal range bars.** Drag either end dot of the **horizontal bar** (bottom) or **vertical bar** (left) to shrink the dashed teal zone where particles are allowed to roam, or drag the middle of a bar to slide that zone across the field.
 4. **Drop in any audio file.** Drag a **`WAV`, `MP3`, `AIFF`, or `FLAC`** file straight onto the canvas (or open **`Sample > Sample > Load a file…`**) to turn your own vocals, chords, synth drones, or field recordings into a living swarm of loops.
@@ -108,13 +108,13 @@ Controls the physics engine shared by all particles (the simulation resets to it
 ### Init (1)
 - **One still loop** — Single frozen particle (`Grains 1`, `Speed 0%`, `Size 300 ms`, `Fade 50%`) looping **`Choir "ahh"`** with no modulation: a clean starting point (`C3–C5`).
 
-### Textures (4)
+### Texture (4)
 - **Orbits** *(default when added)* — Six particles circling the centre over **`Choir "ahh"`** (`Size 260 ms`, `Fade 50%`, `X → Pan`, `Y → Start`, `C3–C5`).
 - **Swarm** — Twelve lively particles over **`Choir "ahh"`** (`Gravity 55%`, `Speed 120%`) where outer particles fade quieter (`Distance −70% → Gain`) and faster particles widen their loops (`Speed +20% → Size`, `C3–C5`).
 - **Magnets** — Eight magnetically paired particles over **`Glass tone`** (`Magnet 70%`, `Fade center −60%` for plucked tails, `Mass +50% → Size`, `Rnd > Mass 80%`, `C3–C5`).
 - **River** — Ten particles surfing a **`Flow`** stream (`Flow 55%`, `Drag 45%`) over **`Rain texture`**, dipping softly when they speed up (`Speed −20% → Gain`, `Any key`).
 
-### Pads (5)
+### Pad (5)
 - **Wide choir pad** — Twelve slow particles (`Speed 30%`, `Size 800 ms`, `Fade 90%`, `Attack 1 s`, `Release 3 s`) spread wide across stereo over **`Choir "ahh"`** (`C3–C5`).
 - **Glass shimmer, octave up** — Eight particles tuned an octave higher (`Pitch +12 st`, `Size 400 ms`, `Fade 60%`) over **`Glass tone`** for airy breakdown layers (`C3–C5`).
 - **Dark grains, octave down** — Six particles tuned an octave lower (`Pitch −12 st`, `Size 600 ms`, `Fade 70%`) over **`Choir "ahh"`** for brooding beds (`C2–C4`).
@@ -135,7 +135,7 @@ Controls the physics engine shared by all particles (the simulation resets to it
 
 ## Three quick recipes (starting points)
 
-1. **Swirling ambient pad from any vocal or guitar sample.** Start from **`Pads > Wide choir pad`**, then drag a vocal phrase, piano chord, or guitar tail onto the canvas. Open **`Particles`**, switch **`Motion`** to **`Flow`** (`Flow 35%`, `Detail 25%`, `Drift 30%`, `Drag 50%`), and on **`Vectors`** route **`Distance` → `Gain`** (`−40%`) so particles bloom softly as they pass through the middle. Drag the **vertical range bar** (`Up`) to focus on the sweetest section of your sample, and finish with [Hall](hall.md) (`Mix 35%`).
+1. **Swirling ambient pad from any vocal or guitar sample.** Start from **`Pad > Wide choir pad`**, then drag a vocal phrase, piano chord, or guitar tail onto the canvas. Open **`Particles`**, switch **`Motion`** to **`Flow`** (`Flow 35%`, `Detail 25%`, `Drift 30%`, `Drag 50%`), and on **`Vectors`** route **`Distance` → `Gain`** (`−40%`) so particles bloom softly as they pass through the middle. Drag the **vertical range bar** (`Up`) to focus on the sweetest section of your sample, and finish with [Hall](hall.md) (`Mix 35%`).
 2. **Tempo-locked polyrhythmic stutter bed.** Load **`Rhythm > Glass stutter`** (or **`Rhythm > Tempo chops 1/16`**), drop in a synth chord or percussive loop, and check that **`Grain > Sync`** is **on** at **`1/16`** or **`1/8`**. Keep **`Fade center`** around **`−75%` to `−100%`** for tight percussive chops, then raise **`Vectors > Mass → Size`** (`+40%` to `+70%`, with **`Particles > Rnd > Mass`** at `80–100%`) so different particles lock to longer and shorter rhythmic subdivisions at the same time.
 3. **Expressive chord pad where every note orbits on its own.** Load **`Keys > One particle per key`**, switch **`Sample`** to **`Glass tone`** (or your own sustained pad), set **`Grain > Fade`** to `65%`, **`Attack`** to `0.15 s`, **`Release`** to `2.0 s`, and on **`Vectors`** add a touch of **`Y → Pitch`** (`+3%` to `+6%`) for gentle tape-like detune as notes orbit. Play slow 3- and 4-note chords: each key spawns its own drifting dot with its own pan, loop window, and micro-detune.
 

@@ -102,7 +102,13 @@ inline Value chanceNotes(const std::string& clipId, const Value& notes, int32_t 
 }
 
 // "FX off" on a track (t.fxByp): its effects are skipped, each keeps its own switch; devices that change the notes stay
-inline bool noteFxType(std::string_view t) { return t == "arp" || t == "mutil" || t == "bnotes" || t == "chord"; }
+inline bool noteFxType(std::string_view t) {   // the list is also in engine/core/dev_midifx.h (isNoteDevice)
+    static const std::string_view T[] = {"arp", "mutil", "bnotes", "chord", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc"};
+    for (auto k : T) if (t == k) return true;
+    return false;
+}
+// a note device that can follow the song's key (its choice "scale" says "project")
+inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand"; }
 // does this slot of a track's fx list reach the engine? (the scene's index counts these)
 inline bool fxInScene(const Value& f, bool byp) {
     if (!truthy(f) || !truthy(f.get("type"))) return false;
@@ -376,7 +382,7 @@ private:
             o.set(key("type"), f.get("type"));
             Value id = f.get("id"); if (!id.isNull()) o.set(key("id"), id);
             Value p = f.get("p"); if (!p.isObj()) p = emptyObj();
-            if (f.get("type").str() == "mutil" && p.get("scale").str() == "project") {   // the song's key (S.prKey, set in the note editor)
+            if (keyedNoteFx(f.get("type").str()) && p.get("scale").str() == "project") {   // the song's key (S.prKey, set in the note editor)
                 Value k = S_.get("prKey"); const std::string sc(k.get("scale").str());
                 p = objWith(p, key("scale"), Value::str(sc.empty() || sc == "none" || sc == "chromatic" ? "off" : sc));
                 p = objWith(p, key("root"), Value::num(numOr0(k.get("root"))));

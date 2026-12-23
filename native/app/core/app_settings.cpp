@@ -117,7 +117,7 @@ void AppCore::applyRates() {
   ui::HistoryView::fps = back ? 8 : light ? 20 : 60;
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
-  ui::LightEngine::power = light ? 0.f : 0.8f;
+  ui::LightEngine::power = light ? 0.f : ui::LightEngine::kPower;
   ui::texturesOn = !light;
   dev::EqGraph::lean = light;
   dev::Heard::motion = !light && !back;  // the instruments' pictures move while they play
@@ -310,6 +310,8 @@ void AppCore::wireSettings() {
     w.zoom = modsOf(p.text("arrange.zoomKey"));
     w.height = modsOf(p.text("arrange.heightKey"));
     w.side = modsOf(p.text("arrange.sideKey"));
+    w.other = modsOf(p.text("arrange.zoomOtherKey"));
+    w.otherControl = p.text("arrange.zoomOtherKey") == "control";
     w.speed = p.number("arrange.zoomSpeed") / 100;
     w.invert = p.flag("arrange.zoomInvert");
     w.pinch = p.flag("arrange.pinch");
@@ -339,12 +341,11 @@ void AppCore::wireSettings() {
     ui::LoudModel::settle = p.flag("look.loudSettle");
     fArr->shrinkBar(p.flag("look.barShrink"));
     fArr->mixerLook(p.text("look.mixerButton"));
-    fArr->showPlayheadTime(p.flag("arrange.phTime"));
     fArr->setDensity(p.text("look.density"));
   };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.mixerButton" && id != "arrange.phTime" && id.rfind("look.grid", 0) != 0) return;
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0) return;
     look();
     fUi.invalidateAll();
   });

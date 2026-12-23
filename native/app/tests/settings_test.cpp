@@ -528,10 +528,77 @@ void testTabs(const std::string& out) {
     r.shot("check-file");
     r.closeAll();
     while (a.tabCount() > 1) a.closeTab(0);
+    a.keyPiano()->setOn(true);
     a.closeTab(0);
     r.settle(0.1);
-    check(a.tabCount() == 1 && A->song()->path.empty() && !A->song()->dirty() && r.findAny("Open a file…"), "✕ on the last tab: a new song and the start screen");
+    a.capsLock(true);
+    check(!a.keyPiano()->active(), "The keyboard piano goes with the song, Caps Lock does not bring it");
+    View* empty = r.find(r.win().root(), "No song");
+    check(a.noSong() && a.tabCount() == 0 && empty && A->hidden() && a.devicesDock()->hidden() && a.bottomBar()->hidden() && r.findAny("Open a file…"),
+          "✕ on the last tab: a grey window with the start screen, no song behind it");
+    r.shot("no-song-start");
     r.closeAll();
+    r.shot("no-song");
+    auto grey = [&] {
+      SkPixmap pm;
+      r.surf->peekPixels(&pm);
+      const SkColor c = pm.getColor(r.W / 2, r.H / 2);
+      bool same = SkColorGetR(c) == SkColorGetG(c);
+      for (int y = 2; y < r.H; y += 7) for (int x = 2; x < r.W; x += 7) same &= pm.getColor(x, y) == c;
+      return same;
+    };
+    check(grey(), "The start screen closed: every pixel is the same grey");
+    auto key = [&](Key k, uint32_t mods) { a.key({true, false, k, mods}); a.key({false, false, k, mods}); r.settle(0.1); };
+    for (Key k : {Key::Space, Key::R, Key::M, Key::X, Key::Tab, Key::Delete, Key::Num3}) key(k, 0);
+    for (auto& c : r.fr().cmds.all()) if (!r.fr().cmds.allowed(c)) check(!r.fr().cmds.run(c.id), "off without a song: " + c.id);
+    for (int c = 0; c < (int)Command::FirstById + (int)AppCore::menuIds().size(); ++c) if (!a.menuEnabled((Command)c)) a.command((Command)c);
+    r.settle(0.2);
+    check(a.noSong() && !A->playing() && r.layers() == 0 && grey(), "Keys and menu items that need a song do nothing");
+    check(!a.menuEnabled(Command::Save) && !a.menuEnabled(Command::Undo) && !a.menuEnabled(Command::Export) && a.menuEnabled(Command::OpenFile) &&
+              a.menuEnabled(Command::StartScreen) && a.menuEnabled(Command::Settings) && a.menuEnabled(Command::Quit) && a.menuEnabled(Command::BringBack),
+          "The menu bar: Save, Undo and Export are grey; Open, Start screen, Settings and Quit are not");
+    a.command(Command::Settings);
+    r.settle(0.2);
+    check(r.layers() == 1, "Settings open without a song");
+    r.closeAll();
+    a.filesDropped({"/nowhere/kick.wav"}, 400, 300);
+    check(a.noSong(), "A sound dropped on it makes no song");
+    r.closeAll();
+    a.pointer({PointerEvent::Down, 400, 300, 0, 2, 0});
+    a.pointer({PointerEvent::Up, 400, 300, 0, 2, 0});
+    r.settle(0.1);
+    check(r.findAny("Open a file…"), "Double-click on the grey: the start screen");
+    r.closeAll();
+    check(a.openSong(one) && !a.noSong() && a.tabCount() == 1 && !A->hidden() && A->song()->bpm == 103, "A song opens from there, in the only tab");
+    r.settle(0.2);
+    check(!r.find(r.win().root(), "No song") && a.keyPiano()->on, "The grey is gone, the keyboard piano is back");
+    a.keyPiano()->setOn(false);
+    a.closeTab(0);
+    r.closeAll();
+    check(!a.openSong(std::string("/nowhere/x.421")) && a.noSong() && a.tabCount() == 0, "A file that cannot be read: still no song");
+    r.closeAll();
+    key(Key::N, kPrimary);
+    check(r.findAny("Open a file…"), "Cmd+N: the start screen");
+    r.closeAll();
+    r.fr().newProject({"", "Empty", "", 120});
+    check(!a.noSong() && a.tabCount() == 1 && A->song()->tracks.size() == 2, "A new project from there");
+    a.closeTab(0);
+    r.closeAll();
+    A->song()->setBpm(99);
+    A->edited(false);
+    check(!a.noSong() && a.tabCount() == 1 && !A->hidden(), "Something made all the same (from a controller) is a new song that shows");
+    a.closeTab(0);
+    r.closeAll();
+    check(a.closeAsked(), "Quit with no song open");
+    r.fr().shutdown();
+  }
+  {
+    Rig r(dir, out);
+    start(r);
+    check(r.app->noSong() && r.app->tabCount() == 0 && r.findAny("Open a file…"), "Next start: no song, with the start screen");
+    r.closeAll();
+    r.app->newSong("beat", 128);
+    check(!r.app->noSong() && r.app->tabCount() == 1 && r.app->closeAsked(), "And a new song from there");
     r.fr().shutdown();
   }
 }
@@ -1123,7 +1190,7 @@ void testWindows(const std::string& out) {
       P.set("look.zoom", Json(z));
       r.settle(0.3);
       SkRect w = sv->winRect();
-      View* done = r.findAny("Done");
+      View* done = r.findAny("Close");  // the X of its pill
       check(w.left() >= 0 && w.top() >= 0 && w.right() <= r.win().size().width() && w.bottom() <= r.win().size().height() && done && w.contains(done->winRect()),
             "Settings fits at " + std::to_string((int)std::lround(z * 100)) + " %");
       r.shot("settings-size-" + std::to_string((int)std::lround(z * 100)));

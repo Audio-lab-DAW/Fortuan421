@@ -4,6 +4,7 @@
 #pragma once
 #include <string>
 
+#include "core/ui/win_tab.h"
 #include "core/ui/widgets.h"
 
 namespace fn::ctl {
@@ -17,17 +18,14 @@ class PushList : public ui::Box {
   explicit PushList(Hub& hub);
   std::string describe() const override { return "Push list"; }
   void sync();  // the Push's list moved
-  bool pointer(const PointerEvent& e, SkPoint p) override;  // drag it by any empty place
   bool key(const KeyEvent& e) override;                     // Enter = use, Esc = back
   PushListColumn* column(int level) const { return fCol[level]; }
 
  private:
   Hub& fHub;
-  ui::Label* fTitle;
+  ui::WinTab* fTab;
   ui::Button* fUse;
   PushListColumn* fCol[3];
-  bool fDrag = false;
-  SkPoint fDown{0, 0};
 };
 
 // one list: rows with their colour, the picked one lit

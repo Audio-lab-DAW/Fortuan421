@@ -151,6 +151,7 @@ void AppCore::noteSession() {
   }
   S.extra.set("tabs", std::move(tabs));
   S.extra.set("tab", Json(fTab));
+  S.extra.set("noSong", Json(fNoSong));
   fFrame->saveSession();
 }
 
@@ -325,9 +326,11 @@ void AppCore::wireKeep() {
   fArr->onSongChanged = [this, before] { if (before) before(); songTick(false); };
   fFrame->mayQuit = [this] { return mayQuit(); };
   wireTabs();
+  wireNoSong();
   fFrame->reopenLast = [this] { return reopenLast(); };
   fFrame->reopenStep = [this] { return reopenStep(); };
-  fFrame->freshSong = [this] {  // nothing to bring back: the template you picked for new songs
+  fFrame->freshSong = [this] {  // nothing to bring back: the grey window it was left with, or the template you picked for new songs
+    if (const Json* none = fFrame->session.extra.find("noSong"); none && none->boolean() && showNoSong()) return;
     song::Song* s = fArr->song();
     if (!fFrame->prefs.text("project.newTemplate").empty() && s && s->path.empty() && !s->dirty()) newDefault();
   };

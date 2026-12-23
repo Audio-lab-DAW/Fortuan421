@@ -16,6 +16,7 @@
 #include "include/core/SkRRect.h"
 #include "mixer/mixer.h"
 #include "scene.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::ui {
@@ -56,10 +57,7 @@ ToolWin makeWin(Window& w, const std::string& title, float width, std::function<
   P->padding(10).gap(6).width(width);
   View* head = P->add<View>();
   head->row().alignItems(1).gap(6);
-  head->add<Label>(title, 3, Label::Ink, 700);
-  head->add<View>()->grow();
-  Window* win = &w;
-  head->add<Button>("✕", [win, P] { win->closeLayer(P); })->tip = "Close";
+  addWinTab(P, head, title);
   ToolWin t;
   t.body = P->add<View>();
   t.body->gap(5);
@@ -473,6 +471,7 @@ void MixerPanel::switchMix(int to) {
     commit(true);
   } else fMix[to] = fMix[1 - to];
   valuesChanged();
+  settingsFollow();
   if (fMaster) fMaster->invalidate();
   if (window()) window()->notify(to ? "Mix B is on" : "Mix A is on", 0);
 }

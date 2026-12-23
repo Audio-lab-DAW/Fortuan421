@@ -18,6 +18,7 @@ class PushView : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint local) override;
   std::string describe() const override { return "Push 1"; }
+  float cornerRadius() const override { return 10; }
   void hubChanged();  // a Push came or went
 
  private:

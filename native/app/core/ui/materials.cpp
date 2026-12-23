@@ -352,7 +352,7 @@ void LightEngine::draw(SkCanvas* c, View* v, const SkRRect& rr, int mode, float 
 
 // ---- the lamps of flat buttons
 
-float LightEngine::power = 0.8f;  // about 20% dimmer than the web app's (Ilja 22 Dec)
+float LightEngine::power = LightEngine::kPower;
 
 void LightEngine::forget(View* v) {
   fRecv.erase(v);
@@ -669,6 +669,10 @@ void MeterView::setScope(const std::vector<SkPoint>& lr) {
 // the 30/s gate: slots on one grid of the frame clock, so every meter of the window changes in the same frames
 void MeterView::take(double t) {
   if (!fHasPend) return;
+  if (Window* w = window(); w && !w->beat(t)) {  // between two beats: at the next one, with everything else that moves
+    if (!fWaking) { fWaking = true; wakeAt(w->nextBeat()); }
+    return;
+  }
   double slot = std::floor(t * rate);
   if (slot == fLast) {
     if (!fWaking) { fWaking = true; wakeAt((slot + 1) / rate + 1e-6); }
@@ -740,7 +744,7 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
                       std::vector<SkColor>& bot) const {
   const SkRect b = bounds();
   if (fKind == Scope) {
-    const float s = std::min(b.width(), b.height()) / 2 - 2, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
+    const float s = std::min(b.width(), b.height()) / 2 - 2, sx = fillBox ? b.width() / 2 - 2 : s, sy = fillBox ? b.height() / 2 - 2 : s, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
     const SkColor one = dots == Dots::Accent ? withAlpha(th.accent, 0.6f) : 0xffe8ecf4;
     // older pictures are fainter and thinner: the whole trail costs about three pictures
     for (size_t age = fClouds.size(); age-- > 0;) {
@@ -758,7 +762,7 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
       }
       const float a = std::max(std::fabs(p.x()), std::fabs(p.y())) / 1.25f;
       const SkColor col = dots == Dots::Heat ? HistoryView::heatColor(std::pow(std::min(1.f, a), 0.7f)) : one;
-      float px = cx + std::clamp(p.x(), -1.f, 1.f) * s, py = cy - std::clamp(p.y(), -1.f, 1.f) * s;
+      float px = cx + std::clamp(p.x(), -1.f, 1.f) * sx, py = cy - std::clamp(p.y(), -1.f, 1.f) * sy;
       rs.push_back(SkRect::MakeLTRB(px - d / 2, py - d / 2, px + d / 2, py + d / 2));
       top.push_back(faded(col));
       bot.push_back(top.back());
@@ -976,7 +980,7 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t 
 
 bool HistoryView::tick(double t) {
   // the scroll moves only on the frames that redraw it (at most `fps` a second), so a partial frame equals a full one
-  if (t - fLastPush <= 0.6 && t - fLastInval < 1.0 / fps - 0.002) return true;
+  if (t - fLastPush <= 0.6 && (t - fLastInval < 1.0 / fps - 0.002 || !window()->beat(t))) return true;
   const double dt = fLastTick < 0 ? 0 : std::clamp(t - fLastTick, 0.0, 0.1);
   fLastTick = t;
   const double newest = (double)fCount, target = newest - 1.5;  // 1.5 columns behind: jitter never shows a hole
@@ -1274,10 +1278,14 @@ DialRow::DialRow() {
   outset = 2;
 }
 
-Dial* DialRow::addDial(const std::string& name, SkColor color, float size) {
-  Dial* d = add<Dial>(name, size);
+Dial* DialRow::addDial(const std::string& name, SkColor color, float size) { return addDialIn(this, name, color, size); }
+
+Dial* DialRow::addDialIn(View* into, const std::string& name, SkColor color, float size) {
+  // the dials of a screen are bar dials (Ilja's pick, 22 Dec 2026); the small ones stay the old simple dial. A bar
+  // dial has its number inside, so it is 8 larger in the same room: nothing around it moves.
+  Dial* d = into->add<Dial>(name, size >= 28 ? size + 8 : size);
   d->color = color;
-  d->onLook = [this] { invalidate(); };
+  d->onLook = [this, d] { if (!d->bar()) invalidate(); };  // a bar dial is a lamp of the light engine: it relights the walls itself
   fDials.push_back({d, color});
   return d;
 }
@@ -1297,10 +1305,11 @@ void DialRow::paint(SkCanvas* c, const Ctx& x) {
   drawTexture(c, rr, Texture::Grain, 0.3f);  // the picture under the glass
   // each dial lights the walls around it by its value, in its own colour (soft pools that reach the walls)
   for (auto& [d, col] : fDials) {
-    if (d->hidden()) continue;
+    if (d->hidden() || d->bar()) continue;
     SkRect f = d->frame();
+    for (const View* v = d->parent(); v && v != this; v = v->parent()) f.offset(v->frame().left(), v->frame().top());  // a dial in a column of the screen
     float cx = f.centerX(), cy = f.top() + 2 + d->size() / 2, R = d->size() * 1.05f + 6;
-    float a = 0.03f + 0.17f * d->value();
+    float a = 0.04f + 0.23f * d->value();  // 35% more, like the buttons' light (Ilja, 23 Dec 2026)
     SkColor cc = col ? col : x.th.accent;
     SkColor cs[3] = {withAlpha(cc, a * 0.35f), withAlpha(cc, a), withAlpha(cc, 0)};
     float pos[3] = {0, 0.55f, 1};
@@ -1334,6 +1343,10 @@ void DialRow::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(inset(rr, 1.5f), e);
   }
   c->restore();
+  // the walls catch the light of the bar dials in the row, from the side each one shines to
+  Lit lit(this, c, x);
+  lit.ready();
+  lit.screen(b, 6);
   if (window()) window()->materials().light.band(c, this, rr, false, 1.2f);
 }
 

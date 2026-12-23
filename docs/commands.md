@@ -157,12 +157,16 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Tempo orbit |  | `view.tempoOrbit` |
 | Arrangement | Cmd/Ctrl+3 | `view.arrangement` |
 | Clips view on / off | Tab (arrangement) | `view.clips` |
+| Live view on / off | Shift+Tab (arrangement) | `view.live` |
 | Map on / off |  | `view.map` |
 | Next area: tracks, note editor, Mixer, devices, transport | F6 | `view.nextArea` |
 | Previous area | Shift+F6 | `view.prevArea` |
 | Focus on / off |  | `view.focus` |
 | Night on / off |  | `view.night` |
+| Browser on / off |  | `view.browser` |
 | Samples on / off |  | `view.samples` |
+| All presets on / off |  | `view.presets` |
+| Favourites on / off |  | `view.favourites` |
 | Note editor on / off (selected clip) | P (arrangement) | `view.noteEditor` |
 | Workshop: commands, macros and my toolbar |  | `view.commandsTab` |
 
@@ -469,4 +473,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Zoom tool | Z (note editor) | `note.tool9` |
 | Listen tool | Y (note editor) | `note.tool10` |
 
-385 commands.
+389 commands.

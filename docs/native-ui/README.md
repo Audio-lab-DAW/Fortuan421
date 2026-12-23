@@ -22,7 +22,9 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
   uses stay as Settings.
 - Perf goals: display rate playing Heavy with the Mixer open on Apple Silicon, 60 fps on Ilja's 2017 Intel MacBook Pro; UI thread
   <= 4 ms per frame (Apple Silicon) / 8 ms (Intel); playhead, drags and scrolling never capped; meters/scopes 30/s in one instanced
-  pass. Every PR that adds a screen reports these numbers.
+  pass. Every PR that adds a screen reports these numbers. Anything drawn at a rate of its own (levels, waves, numbers,
+  pictures that follow the sound) asks `Window::beat(t)` besides its own interval, so on a display faster than 60 Hz it all
+  changes in the same frames (benchmark.md, "What the first Mac mini run found").
 - Platforms: Mac arm64, Mac x64, Windows x64, from `.github/workflows/native-app.yml`.
 - Every screen: a headless screenshot test (CPU raster) and, where it copies an Electron screen, a side-by-side picture.
 

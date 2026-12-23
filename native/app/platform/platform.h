@@ -47,6 +47,7 @@ struct PinchEvent {
   float x = 0, y = 0;
   float scale = 1;  // relative to the previous event (1.02 = 2 % bigger)
   Phase phase = Phase::None;
+  uint32_t mods = 0;  // the keys held meanwhile
 };
 
 // Keys the core cares about by name; everything else arrives as text (TextEvent) or code 0.
@@ -99,8 +100,13 @@ enum class Command : uint16_t {
 struct MenuItem {
   std::string title;  // empty = separator
   Command cmd = Command::None;
-  Key key = Key::Unknown;  // shortcut key, with kPrimary (+ shift when shiftShortcut)
+  Key key = Key::Unknown;  // shortcut key, with kPrimary (+ shift when shiftShortcut, + alt when altShortcut)
   bool shiftShortcut = false;
+  bool altShortcut = false;
+  std::vector<MenuItem> sub;  // not empty = a submenu that opens beside the item; cmd is None then
+  // every key of the command as words ("Shift+M / X"), also keys without Cmd/Ctrl. For menu bars that only show the
+  // key and leave the pressing to the app (Windows); "" = show `key`.
+  std::string keyText;
 };
 struct Menu {
   std::string title;
@@ -112,6 +118,9 @@ struct FrameTiming {
   double cpuMs = 0;     // UI thread: core draw + Skia flush/submit
   double gpuMs = -1;    // GPU execution time when the backend reports it, else -1
   double intervalMs = 0;  // display-link time since the previous drawn frame
+  // part of cpuMs: the UI thread waited this long for the display to hand out the next picture to draw into (Mac:
+  // nextDrawable, which blocks while the GPU or the screen is behind); -1 = not measured on this platform
+  double waitMs = -1;
 };
 
 // The pointer's shape. None = no wish of its own: the view above decides, an arrow at the end. Pen, Curve and Scissors are
@@ -147,6 +156,7 @@ class Host {
   virtual std::string appPath() { return {}; }
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"
+  virtual std::string buildLabel() { return ""; }  // which build this is beyond its version (the live preview: its commit); for reports
   virtual int systemDark() { return -1; }  // the computer's look: 1 dark, 0 light, -1 unknown. A change: AppCore::systemLookChanged()
   virtual int reduceMotion() { return -1; }    // the computer's "Reduce motion" (Windows: no animation effects): 1, 0, -1 unknown
   virtual int dimFlashing() { return -1; }     // the Mac's "Dim flashing lights". A change of either: AppCore::systemLookChanged()

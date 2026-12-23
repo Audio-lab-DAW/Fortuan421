@@ -2,14 +2,18 @@
 #include "mixer/pic_view.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <map>
 
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "core/safe_text.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
+#include "include/core/SkSurface.h"
 #include "include/effects/SkGradientShader.h"
 
 namespace fn::ui {
@@ -275,7 +279,7 @@ void PicView::paint(SkCanvas* c, const Ctx& x) {
   c->clipRect(b);
   if (fKind == Fun) paintFun(c, x);
   else {
-    c->drawRect(b, fill(mix(x.th.display, SK_ColorBLACK, 0.6f)));
+    if (fKind != Stereo || fLook.phase) c->drawRect(b, fill(mix(x.th.display, SK_ColorBLACK, 0.6f)));  // (the stereo picture brings its own)
     if (fKind == Levels) paintLevels(c, x);
     else if (fKind == Stereo) paintStereo(c, x);
     else paintBars(c, x);
@@ -324,53 +328,101 @@ void PicView::paintBars(SkCanvas* c, const Ctx&) {
   }
 }
 
-void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
-  const float W = bounds().width(), H = bounds().height();
-  constexpr float kSide = 32, kBelow = 34;  // the read-out's room beside or under the square
-  float S = std::min(W, H), sx = (W - S) / 2, rx = 0, ry = 0, rw = 0;
-  if (fLook.phase) {
-    if (H - S >= kBelow) { rx = 2; ry = S + 2; rw = W - 4; }
-    else {  // a flat picture: the square on the left, the read-out on the right
-      S = std::min(H, std::max(16.f, W - kSide - 2));
-      sx = 0;
-      rx = S + 4; ry = std::max(0.f, (H - kBelow) / 2); rw = W - rx - 1;
-    }
-  }
+// The stereo picture's still part (ground, rings, lines, letters), drawn into the rectangle w x h at the canvas's origin.
+// The shape follows the box: the polar view is half an ellipse, wide and high as the box, so left, right, 45 degrees
+// (one side only) and every 12 dB stay on the same lines as in a half circle.
+void PicView::paintStereoGround(SkCanvas* c, const Ctx& x, float w, float h) const {
   auto line = [&](float x0, float y0, float x1, float y1, SkColor col) {
     SkPaint p = fill(col);
     p.setStrokeWidth(1);
     c->drawLine(x0, y0, x1, y1, p);
   };
-  SkFont f = x.text.mono();
-  f.setSize(7);
-  auto text = [&](const std::string& s, float px, float py, SkColor col, int al = -1) {
-    const float w = al < 0 ? 0 : utf8::width(f, s);
-    utf8::draw(c, s, px - (al == 0 ? w / 2 : al > 0 ? w : 0), py, f, fill(col));
-  };
-  const SkColor faint = withAlpha(x.th.line, .5f), soft = withAlpha(x.th.ink, .14f), ink = withAlpha(x.th.ink, .75f), mut = withAlpha(x.th.ink, .45f);
-  const float cx = sx + S / 2, cy = fLook.polar ? S - 3 : S / 2, R = fLook.polar ? std::min(S / 2 - 2, S - 6) : S / 2 - 2;
-  c->save();
-  c->clipRect(SkRect::MakeXYWH(sx, 0, S, S));
+  const SkColor faint = withAlpha(x.th.line, .5f), soft = withAlpha(x.th.ink, .14f), mut = withAlpha(x.th.ink, .45f);
+  const StereoBox g = stereoBox(w, h);
+  c->drawRect(SkRect::MakeWH(w, h), fill(mix(x.th.display, SK_ColorBLACK, 0.6f)));
   if (fLook.polar) {
-    const SkRect o = SkRect::MakeLTRB(cx - R, cy - R, cx + R, cy + R);
+    const SkRect o = SkRect::MakeLTRB(g.cx - g.rx, g.cy - g.ry, g.cx + g.rx, g.cy + g.ry);
     c->drawArc(o, 180, 45, true, fill(0x18ff4d6d));  // out of phase
     c->drawArc(o, 315, 45, true, fill(0x18ff4d6d));
     SkPaint p = fill(soft);
     p.setStyle(SkPaint::kStroke_Style);
-    for (int i = fLook.grid ? 1 : 4; i <= 4; ++i) c->drawArc(o.makeInset(R * (1 - i / 4.f), R * (1 - i / 4.f)), 180, 180, false, p);
-    line(cx - R, cy, cx + R, cy, faint);
-    line(cx, cy, cx, cy - R, faint);
-    const float d = R * .7071f;
-    if (fLook.grid) { line(cx, cy, cx - d, cy - d, soft); line(cx, cy, cx + d, cy - d, soft); }
-  } else {
-    line(cx, 3, cx, S - 3, faint);
-    line(sx + 3, cy, sx + S - 3, cy, faint);
-    if (fLook.grid) {
-      line(sx + 2, 2, sx + S - 2, S - 2, soft);
-      line(sx + S - 2, 2, sx + 2, S - 2, soft);
-      if (S >= 30) { text("L", sx + 2, 8, mut); text("R", sx + S - 2, 8, mut, 1); text("M", cx + 2, S - 3, mut); }
+    for (int i = fLook.grid ? 1 : 4; i <= 4; ++i) c->drawArc(o.makeInset(g.rx * (1 - i / 4.f), g.ry * (1 - i / 4.f)), 180, 180, false, p);
+    line(g.cx - g.rx, g.cy, g.cx + g.rx, g.cy, faint);
+    line(g.cx, g.cy, g.cx, g.cy - g.ry, faint);
+    const float d = .7071f;
+    if (fLook.grid) { line(g.cx, g.cy, g.cx - g.rx * d, g.cy - g.ry * d, soft); line(g.cx, g.cy, g.cx + g.rx * d, g.cy - g.ry * d, soft); }
+    return;
+  }
+  line(g.cx, 3, g.cx, h - 3, faint);
+  line(3, g.cy, w - 3, g.cy, faint);
+  if (!fLook.grid) return;
+  line(2, 2, w - 2, h - 2, soft);
+  line(w - 2, 2, 2, h - 2, soft);
+  if (std::min(w, h) < 30) return;
+  SkFont f = x.text.mono();
+  f.setSize(7);
+  utf8::draw(c, "L", 2, 8, f, fill(mut));
+  utf8::draw(c, "R", w - 2 - utf8::width(f, "R"), 8, f, fill(mut));
+  utf8::draw(c, "M", g.cx + 2, h - 3, f, fill(mut));
+}
+
+PicView::StereoBox PicView::stereoBox(float w, float h) const {
+  if (fLook.polar) return {w / 2, h - 3, std::max(1.f, w / 2 - 2), std::max(1.f, h - 5)};
+  return {w / 2, h / 2, std::max(1.f, w / 2 - 2), std::max(1.f, h / 2 - 2)};
+}
+
+// Every channel shows the same ground, 30 times a second: it is drawn once per size and place within a pixel and then
+// copied as one picture. The first look at a size is drawn directly (while a width is dragged, nothing is kept).
+void PicView::stereoGround(SkCanvas* c, const Ctx& x, float w, float h) const {
+  const SkMatrix m = c->getLocalToDeviceAs3x3();
+  const float k = m.getScaleX();
+  if (!m.isScaleTranslate() || k <= 0 || m.getScaleY() != k) { paintStereoGround(c, x, w, h); return; }
+  struct Kept { sk_sp<SkImage> img; int seen = 0; };
+  static std::map<std::array<float, 9>, Kept> kept;
+  const float ox = std::floor(m.getTranslateX()), oy = std::floor(m.getTranslateY());
+  const float qx = std::round((m.getTranslateX() - ox) * 8) / 8, qy = std::round((m.getTranslateY() - oy) * 8) / 8;
+  auto col = [](SkColor a) { return (float)(a & 0xffffff); };  // 24 bits: exact in a float
+  if (kept.size() > 48) kept.clear();
+  Kept& t = kept[{w, h, k, qx, qy, col(x.th.display), col(x.th.line), col(x.th.ink), (float)(fLook.polar * 2 + fLook.grid)}];
+  if (!t.img && ++t.seen > 1) {
+    if (auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)std::ceil(w * k + qx) + 1, (int)std::ceil(h * k + qy) + 1, c->imageInfo().refColorSpace()))) {
+      SkCanvas* q = s->getCanvas();
+      q->clear(SK_ColorTRANSPARENT);
+      q->translate(qx, qy);
+      q->scale(k, k);
+      paintStereoGround(q, x, w, h);
+      t.img = s->makeImageSnapshot();
     }
   }
+  if (!t.img) { paintStereoGround(c, x, w, h); return; }
+  c->save();
+  c->resetMatrix();
+  c->drawImage(t.img, ox, oy);
+  c->restore();
+}
+
+void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
+  const float W = bounds().width(), H = bounds().height();
+  constexpr float kSide = 32, kBelow = 34;  // the read-out's room beside or under the picture
+  float w = W, h = H, rx = 0, ry = 0, rw = 0;
+  if (fLook.phase) {
+    if (H - W >= kBelow) { h = H - kBelow; rx = 2; ry = h + 2; rw = W - 4; }
+    else {  // a flat picture: the dots on the left, the read-out on the right
+      w = std::min(W, std::max(16.f, W - kSide - 2));
+      rx = w + 4; ry = std::max(0.f, (H - kBelow) / 2); rw = W - rx - 1;
+    }
+  }
+  SkFont f = x.text.mono();
+  f.setSize(7);
+  auto text = [&](const std::string& s, float px, float py, SkColor col, int al = -1) {
+    const float tw = al < 0 ? 0 : utf8::width(f, s);
+    utf8::draw(c, s, px - (al == 0 ? tw / 2 : al > 0 ? tw : 0), py, f, fill(col));
+  };
+  const SkColor ink = withAlpha(x.th.ink, .75f), mut = withAlpha(x.th.ink, .45f);
+  const StereoBox g = stereoBox(w, h);
+  c->save();
+  c->clipRect(SkRect::MakeWH(w, h));
+  stereoGround(c, x, w, h);
   const PicScheme s = fLook.colors;
   const PicBands b3 = picThree(fBand);
   constexpr int kSteps = 6;
@@ -378,7 +430,7 @@ void PicView::paintStereo(SkCanvas* c, const Ctx& x) {
   for (size_t i = fDots.size(); i-- > 0;) {
     for (auto& q : pts) q.clear();
     for (const Dot& d : fDots[i])
-      pts[std::min(kSteps - 1, (int)(d.v * kSteps))].push_back({cx + std::clamp(d.x, -1.f, 1.f) * R, cy - std::clamp(d.y, -1.f, 1.f) * R});
+      pts[std::min(kSteps - 1, (int)(d.v * kSteps))].push_back({g.cx + std::clamp(d.x, -1.f, 1.f) * g.rx, g.cy - std::clamp(d.y, -1.f, 1.f) * g.ry});
     for (int k = 0; k < kSteps; ++k) {
       if (pts[k].empty()) continue;
       SkPaint p = fill(withAlpha(s == PicScheme::Default ? x.th.accent : picColor(s, (k + .5f) / kSteps, fLook.track, b3), .7f * std::pow(fLook.trail ? .72f : .55f, (float)i)));

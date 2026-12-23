@@ -1,4 +1,5 @@
 // Fortuan Native (task WLP stream 5): the warp view's round bar under the clip (see warp_bar.h).
+#include "core/ui/win_tab.h"
 #include "arrange/warp_bar.h"
 
 #include <algorithm>
@@ -12,7 +13,7 @@
 namespace fn::ui {
 
 namespace {
-constexpr float kBarH = 30, kGap = 5, kSlide = 52, kAmountW = 46, kSensW = 60, kHitsW = 158, kHitsTight = 92;
+constexpr float kBarH = 30, kGap = 5, kSlide = 46, kAmountW = 46, kSensW = 60, kHitsW = 158, kHitsTight = 84;
 constexpr std::pair<double, const char*> kGrids[] = {{0, "Off"}, {1, "1/4"}, {0.5, "1/8"}, {0.25, "1/16"}, {0.125, "1/32"},
                                                      {2 / 3.0, "1/4 triplets"}, {1 / 3.0, "1/8 triplets"}, {1 / 6.0, "1/16 triplets"}};
 }
@@ -128,7 +129,7 @@ void WarpBar::sync() {
   }
   if (set) fS->warpPicks.clear();
   if (set || id.empty()) fS->wzFollow(id);  // task WLP5c: the clip in view, its loop, and the view back on leave (the page's wzEnter/wzLeave)
-  if (id.empty()) { if (!hidden()) setHidden(true); return; }
+  if (id.empty()) { if (!hidden()) setHidden(true); if (fPill && !fPill->hidden()) fPill->setHidden(true); return; }
   S->findClip(id, a, b);
   const song::Clip& c = S->tracks[a].clips[b];
   fMode->setEnabled(c.warpOn);
@@ -141,6 +142,7 @@ void WarpBar::sync() {
   }
   fit();
   if (hidden()) setHidden(false);
+  if (fPill && fPill->hidden()) fPill->setHidden(false);
   fS->timeline()->invalidate();
   place();
   if (fS->onInClip) fS->onInClip();
@@ -263,6 +265,22 @@ void WarpBar::place() {
   YGNodeStyleSetPosition(node(), YGEdgeTop, T - ar.top());
   width(W);
   relayout();
+  if (fPill) {  // over the clip's top right corner; inside it when there is no room above
+    const float w = fPill->fullWidth(), R = std::clamp(x1, tl.left() + w + 6, tl.right()) - 2;
+    float pt = y0 - WinTab::kH - 2;
+    if (pt < tl.top() + 2) pt = y0 + 2;
+    YGNodeStyleSetPosition(fPill->node(), YGEdgeLeft, R - w - ar.left());
+    YGNodeStyleSetPosition(fPill->node(), YGEdgeTop, pt - ar.top());
+    fPill->width(w);
+    fPill->relayout();
+  }
+}
+
+void WarpBar::setPill(WinTab* p) {
+  fPill = p;
+  p->plain();
+  p->shut->tip = "Leave the warp view (W)";
+  p->setHidden(true);
 }
 
 // ---- commands
@@ -317,7 +335,7 @@ void WarpBar::hitsPress() {
 }
 
 namespace {
-const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (top bar snap)"}, {"1", "1/4"}, {"0.5", "1/8"}, {"0.25", "1/16"},
+const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (the Grid button)"}, {"1", "1/4"}, {"0.5", "1/8"}, {"0.25", "1/16"},
                                                        {"0.125", "1/32"}, {"t4", "1/4 triplets"}, {"t8", "1/8 triplets"}, {"t16", "1/16 triplets"}, {"hits", "Only hits on other tracks"},
                                                        {"free", "Free (no snap)"}};
 }
@@ -325,7 +343,7 @@ const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (top b
 void WarpBar::syncSnap() {
   std::string l = "Song grid";
   for (auto [v, n] : kSnaps)
-    if (fS->wzSnap == v) { l = n; if (l == "Song grid (top bar snap)") l = "Song grid"; }
+    if (fS->wzSnap == v) { l = n; if (l == "Song grid (the Grid button)") l = "Song grid"; }
   if (const size_t t = l.find(" triplets"); fTight && t != std::string::npos) l = l.substr(0, t) + " T";
   fSnap->setText((fTight ? "Snap " : "Snap: ") + (fTight && l == "Song grid" ? "song" : fTight && l.rfind("Only", 0) == 0 ? "hits" : fTight && l.rfind("Free", 0) == 0 ? "off" : l));
   fSnap->setOn(true);

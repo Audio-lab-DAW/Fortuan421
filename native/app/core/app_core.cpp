@@ -43,6 +43,7 @@
 #include "frame/settings.h"
 #include <map>
 #include "midiwin/midiwin.h"
+#include "rest/preset_listen.h"
 #include "samples/install.h"
 #include "json.h"
 #include "pf421.h"
@@ -93,7 +94,7 @@ bool usesProjectKey(const song::Song& s) {
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k)
-      if (F.at(k).get("type").str() == "mutil" && F.at(k).get("p").get("scale").str() == "project") return true;
+      if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand") && F.at(k).get("p").get("scale").str() == "project") return true;
   }
   return false;
 }
@@ -176,6 +177,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     ui::DialLook l;
     l.lane = k.lane; l.on = k.on; l.v = (float)k.v;
     l.mod = k.mod.any; l.lo = (float)k.mod.lo; l.hi = (float)k.mod.hi; l.live = k.mod.live; l.now = (float)k.mod.now;
+    l.shown = k.mod.shown; l.wave = k.mod.wave;
+    static_assert(ui::DialLook::kWave == song::ModReach::kWave, "the curve in a dial");
+    for (int i = 0; i < ui::DialLook::kWave; ++i) l.w[i] = k.mod.w[i];
     l.color = 0xff4cc9f0;
     return l;
   };
@@ -337,12 +341,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // task WLP: the web app's transport bar and Map go under the devices dock (the screen made them)
   if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); fArrBottom->fit(2); }
   // the devices and the transport bar float over the arrangement, which goes on behind them
-  YGNodeStyleSetMargin(fDevices->node(), YGEdgeHorizontal, 10);
   fArr->foot()->floats(fDevices, [this](auto& panels, auto& extras) { fDevices->floatPanels(panels, extras); });
   fUi.onLaidOut = [this] { fArr->placeFloats(); };
   fArr->onSamples = [this] {
     if (fDevices->hidden() && fArr->song()) { fDevicesOn = true; showArrangement(true); }
-    fDevices->openDrawer(fDevices->drawerOpen() == "Samples" ? "" : "Samples");
+    fDevices->toggleBrowser();
   };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
   fUi.setRoot(std::move(root));
@@ -363,6 +366,18 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fFrame->prefs.set("devices.favourites", frame::Json(f));
     fFrame->prefs.set("devices.recent", frame::Json(r));
   };
+  fFrame->prefs.define("browser.tags", frame::Json(std::string()));  // devices/tags.h
+  fFrame->prefs.define("browser.tab", frame::Json(std::string()));
+  fFrame->prefs.define("browser.listen", frame::Json(true));
+  dev::BrowserDrawer* br = fDevices->browser();
+  br->setTags(fFrame->prefs.text("browser.tags"));
+  br->saveTags = [this](const std::string& t) { fFrame->prefs.set("browser.tags", frame::Json(t)); };
+  br->setLastTab(fFrame->prefs.text("browser.tab"));
+  br->saveTab = [this](const std::string& t) { fFrame->prefs.set("browser.tab", frame::Json(t)); };
+  br->setListen(fFrame->prefs.flag("browser.listen"));
+  br->saveListen = [this](bool on) { fFrame->prefs.set("browser.listen", frame::Json(on)); };
+  br->onHear = [this](const dev::DeviceDef& d, const std::string& preset) { rest::hearPreset(*this, d, fDevices->freshDevice(d, preset, false)); };
+  br->onHush = [this] { rest::hushPreset(*this); };
   fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
   fDevices->saveOwn = [this](const std::string& json) { fFrame->prefs.set("devices.ownPresets", frame::Json(json)); };
   const std::string soundDir = host.settingsDir() + "/preset-sounds";
@@ -582,9 +597,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (newSong(t.key, t.bpm)) { fSessionLive = true; noteSession(); }
   };
   smp::SamplesFeature* smpf = fSamples = smp::installSamples(*fFrame, fUi, fArr);  // task NGP: Sample browser, Where it clipped (samples/)
-  // stage 9b: Samples = its own drawer in the devices dock (Ilja 17 Dec, task BTS), the compact Sample browser
-  fDevices->addDrawer("Samples", std::make_unique<smp::SampleBrowser>(smpf->lib, smpf->sampleHost, true),
-                      "Samples: your folders, Find similar, Fits this song");
+  browserSounds();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
@@ -1060,6 +1073,7 @@ AppCore::~AppCore() {
   fClipDock = nullptr;
   fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
+  fDevices->browser()->dropSamplesView();
   dev::setPicSample({});
   dev::setPicAudio({});
   dev::setPicModel({});
@@ -1193,10 +1207,11 @@ void AppCore::showDevices(bool on) {
 }
 
 void AppCore::showArrangement(bool on) {
+  if (fNoSong) on = false;
   fArr->setHidden(!on);
   if (fArrBottom) fArrBottom->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
-  if (fGalleryRoot) fGalleryRoot->setHidden(on);
+  if (fGalleryRoot) fGalleryRoot->setHidden(on || fNoSong);
   fUi.invalidateAll();
 }
 
@@ -1252,79 +1267,60 @@ bool AppCore::newDefault() {
   return true;
 }
 
-static std::vector<Menu> fixedMenus() {
-  return {
-      {"File",
-       {{"Start Screen…", Command::StartScreen, Key::N},
-        {"Open…", Command::OpenFile, Key::O},
-        {"Save", Command::Save, Key::S},
-        {"Save As…", Command::SaveAs, Key::S, true},
-        {"Export…", Command::Export, Key::E},
-        {"Place Audio File…", Command::ImportAudio},
-        {"Time Machine…", Command::TimeMachine, Key::H, true},
-        {"Bring Back an Unsaved Song…", Command::BringBack},
-        {"Save as Template…", Command::SaveTemplate},
-        {""},
-        {"Settings…", Command::Settings, Key::Comma}}},
-      {"Edit",
-       {{"Undo", Command::Undo, Key::Z}, {"Redo", Command::Redo, Key::Z, true}, {""},
-        {"Cut", Command::Cut, Key::X}, {"Copy", Command::Copy, Key::C}, {"Paste", Command::Paste, Key::V},
-        {"Duplicate", Command::Duplicate, Key::D}, {"Delete", Command::Delete},
-        {"Split at Playhead", Command::SplitAtPlayhead}, {"Glue", Command::Glue, Key::J}, {""},
-        {"Select All", Command::SelectAll, Key::A}}},
-      {"View",
-       {{"Show Frame Rate", Command::ToggleHud},
-        {""},
-        {"Arrangement", Command::ShowArrangement, Key::Num3},
-        {"Next Theme", Command::NextTheme, Key::T, true},
-        {"Command Palette…", Command::Palette, Key::K},
-        {"Performance…", Command::Performance},
-        {"Run Benchmark (B1)", Command::Benchmark},
-        {"Run Benchmark with Instruments Trace", Command::BenchmarkTrace},
-        {""},
-        {"Bigger Interface", Command::ZoomIn, Key::Plus},
-        {"Smaller Interface", Command::ZoomOut, Key::Minus},
-        {"Actual Size", Command::ZoomReset, Key::Num0},
-        {""},
-        {"Full Screen", Command::FullScreen, Key::F, true}}},
-      {"Help",
-       {{"Check for Updates…", Command::CheckUpdates}}},
+void AppCore::showBrowserTab(int tab) {
+  const auto t = (dev::BrowserDrawer::Tab)tab;
+  dev::BrowserDrawer* B = fDevices->browser();
+  if (!fDevices->hidden() && fDevices->browserOpen() && B->tab() == t) { fDevices->closeBrowser(); return; }
+  if (fDevices->hidden() && fArr->song()) { fDevicesOn = true; showArrangement(true); }
+  fDevices->openBrowser(B->instMode());
+  B->showTab(t);
+}
+
+// the user's samples in the Browser: their own tab, and those with a star or a colour in the tabs of what is marked
+void AppCore::browserSounds() {
+  smp::SamplesFeature* F = fSamples;
+  dev::BrowserDrawer* B = fDevices->browser();
+  auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true);
+  smp::SampleBrowser* P = page.get();
+  P->onMarks = [B] { B->marksChanged(); };
+  P->tagMenu = [B](uint32_t now, std::function<void(uint32_t)> put) {
+    return B->tagItems(dev::tagOfColor(now), [put](int t) { put(t ? dev::kTagColors[t - 1] : 0); });
   };
-}
-
-// one line per added menu item: the registry command and the item's words. They stand below the fixed ones of their menu.
-static const std::pair<const char*, const char*> kViewItems[] = {
-    {"view.mixer", "Mixer"}, {"view.devices", "Devices"}, {"view.map", "Map"}, {"view.noteEditor", "Note Editor"},
-    {"view.clips", "Clip Launcher"}, {"view.samples", "Samples"}, {"view.keyboard", "Keyboard Piano"}, {"view.follow", "Follow the Playhead"},
-    {"view.focus", "Focus"}, {"view.night", "Night"}};
-static const std::pair<const char*, const char*> kHelpItems[] = {
-    {"help.lessons", "Lessons…"}, {"help.shortcuts", "Keyboard Shortcuts…"}, {"help.whatsNew", "What Is New"}, {"help.showFolder", "Show the Settings Folder"}};
-
-const std::vector<std::string>& AppCore::menuIds() {
-  static const std::vector<std::string> ids = [] {
-    std::vector<std::string> v;
-    for (auto& [id, t] : kViewItems) v.push_back(id);
-    for (auto& [id, t] : kHelpItems) v.push_back(id);
+  auto color = [](int tag) { return tag ? dev::kTagColors[tag - 1] : 0u; };
+  auto hear = [this, F](const std::string& path, bool add) {
+    smp::Sample s;
+    std::string why;
+    if (!F->lib.get(path, &s)) return;
+    if (add ? !F->sampleHost.insert(s, &why) : !F->sampleHost.preview(s, 1, &why)) fUi.notify(why.empty() ? "That did not work" : why, 2);
+    else if (add) fUi.notify(why, 1);
+  };
+  B->sounds.list = [F, color](bool fav, int tag) {
+    std::vector<dev::BrowseItem> v;
+    for (auto& s : F->lib.allMarked(fav, color(tag))) {
+      dev::BrowseItem it;
+      it.kind = dev::BrowseItem::Sound;
+      it.path = it.key = s.path;
+      it.name = s.name;
+      it.sub = s.a.kind;
+      it.find = s.name + " " + s.folder + " " + s.a.kind;
+      for (auto& t : s.tags) it.find += " " + t;
+      for (auto& ch : it.find) ch = (char)std::tolower((unsigned char)ch);
+      it.peaks = s.a.peaks;
+      it.fav = s.fav;
+      it.tag = dev::tagOfColor(s.color);
+      v.push_back(std::move(it));
+    }
     return v;
-  }();
-  return ids;
-}
-
-bool AppCore::menuChecked(Command c) const {
-  const int i = (int)c - (int)Command::FirstById;
-  if (i < 0 || i >= (int)menuIds().size()) return false;
-  const frame::CommandDef* d = fFrame->cmds.find(menuIds()[i]);
-  return d && d->checked && d->checked();
-}
-
-std::vector<Menu> AppCore::menus() {
-  std::vector<Menu> m = fixedMenus();
-  int n = (int)Command::FirstById;
-  Menu &view = m[m.size() - 2], &help = m.back();
-  view.items.push_back({""});
-  for (auto& [id, t] : kViewItems) view.items.push_back({t, Command(n++)});
-  for (auto& [id, t] : kHelpItems) help.items.push_back({t, Command(n++)});
-  return m;
+  };
+  B->sounds.count = [F, color](bool fav, int tag) { return F->lib.marked(fav, color(tag)); };
+  B->sounds.setFav = [F](const std::string& p, bool on) { F->lib.setFav(p, on); };
+  B->sounds.setTag = [F, color](const std::string& p, int tag) { F->lib.setColor(p, color(tag)); };
+  B->sounds.clearTag = [F, color](int tag) { F->lib.clearColor(color(tag)); };
+  B->sounds.hear = [hear](const std::string& p) { hear(p, false); };
+  B->sounds.add = [hear](const std::string& p) { hear(p, true); };
+  B->sounds.shown = [P] { P->refresh(); };
+  B->setSamplesView(std::move(page));
+  B->marksChanged();
 }
 
 void AppCore::engineReady() {
@@ -1429,6 +1425,7 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 void AppCore::pointer(const PointerEvent& e) {
   fComfort->input();
   if (fArr) fArr->acted(fUi.now());
+  if (fArr && e.kind == PointerEvent::Down) fArr->picLand();  // the zoom into a clip gives way at once
   if (!hudPointer(e)) fUi.pointer(e);
   if (fArr) fArr->mapPointer(e);
   if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
@@ -1436,24 +1433,25 @@ void AppCore::pointer(const PointerEvent& e) {
 }
 void AppCore::scroll(const ScrollEvent& e) {
   fComfort->input();
-  if (fArr) fArr->acted(fUi.now());
+  if (fArr) { fArr->acted(fUi.now()); fArr->picLand(); }
   fUi.scroll(e);
 }
 
 void AppCore::pinch(const PinchEvent& e) {
   fComfort->input();
+  if (fArr) fArr->picLand();
   // trackpad pinch: the same path as Ctrl + wheel, to whatever is under the pointer (the shape test zooms)
   ScrollEvent s;
   s.x = e.x;
   s.y = e.y;
   s.dy = -std::log(std::max(0.01f, e.scale)) / 0.01f;
-  s.mods = kCtrl;
+  s.mods = kCtrl | (e.mods & (kShift | kAlt)) | (e.mods & kCtrl ? kCmd : 0);  // kCmd here = Control is held (ArrangeScreen::zoomBy)
   s.pinch = true;
   s.precise = true;
   fUi.scroll(s);
 }
 
-void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit); }
+void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); }
 
 void AppCore::key(const KeyEvent& e) {
   fComfort->input();
@@ -1483,6 +1481,7 @@ void AppCore::text(const TextEvent& e) { fUi.text(e); }
 
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;
+  const bool none = fNoSong;
   if (fDevices && fAi && fDevices->trainAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // Cortex's Train page: recordings
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;
@@ -1542,6 +1541,10 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     }
     if (!audio.empty()) { rest::addAudioFiles(*this, std::move(audio), track, beat); return; }
   }
+  if (none) {
+    if (!paths.empty() && sound(paths[0])) fUi.notify("Make or open a project first, then drop the sound in it", 0);
+    return;
+  }
   if (!paths.empty()) fFrame->session.addRecent(paths[0]);
   std::string s = "Dropped " + std::to_string(paths.size()) + " file(s): ";
   for (size_t i = 0; i < paths.size() && i < 3; ++i) s += (i ? ", " : "") + paths[i];
@@ -1549,56 +1552,14 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   fUi.notify(s, 1);
 }
 
-const char* AppCore::menuCommand(Command c) {
-  if (c >= Command::FirstById) {
-    const size_t i = (size_t)c - (size_t)Command::FirstById;
-    return i < menuIds().size() ? menuIds()[i].c_str() : nullptr;
-  }
-  switch (c) {
-    case Command::OpenFile: return "file.open";
-    case Command::Settings: return "app.settings";
-    case Command::Palette: return "app.palette";
-    case Command::StartScreen: return "file.start";
-    case Command::TimeMachine: return "project.timeMachine";
-    case Command::Save: return "project.save";
-    case Command::SaveAs: return "file.saveAs";
-    case Command::Export: return "file.export";
-    case Command::ImportAudio: return "arr.placeAudio";
-    case Command::Undo: return "edit.undo";
-    case Command::Redo: return "edit.redo";
-    case Command::Duplicate: return "clip.duplicate";
-    case Command::SplitAtPlayhead: return "clip.split";
-    case Command::Glue: return "clip.glue";
-    case Command::ToggleHud: return "view.hud";
-    case Command::ShowArrangement: return "view.arrangement";
-    case Command::NextTheme: return "view.themeNext";
-    case Command::ZoomIn: return "view.zoomIn";
-    case Command::ZoomOut: return "view.zoomOut";
-    case Command::ZoomReset: return "view.zoomReset";
-    case Command::FullScreen: return "view.fullScreen";
-    default: return nullptr;  // cut, copy, paste, select all: fixed keys
-  }
-}
-
-std::vector<Menu> AppCore::menusNow() const {
-  std::vector<Menu> m = menus();
-  for (Menu& x : m)
-    for (MenuItem& it : x.items) {
-      const char* id = menuCommand(it.cmd);
-      const frame::CommandDef* d = id ? fFrame->cmds.find(id) : nullptr;
-      if (!d) continue;
-      const bool fits = d->mods == kPrimary || d->mods == (kPrimary | kShift);  // the menu bar shows Cmd/Ctrl keys only
-      it.key = fits ? d->key : Key::Unknown;
-      it.shiftShortcut = fits && (d->mods & kShift);
-    }
-  return m;
-}
-
 void AppCore::command(Command c) {
+  if (!menuEnabled(c)) return;
   if (fUi.keyCapture)  // the shortcuts window waits for a key: the menu bar's key goes there, it runs nothing
-    for (const Menu& m : menusNow())
-      for (const MenuItem& it : m.items)
-        if (it.cmd == c && it.key != Key::Unknown) { fUi.key({true, false, it.key, kPrimary | (it.shiftShortcut ? kShift : 0u)}); return; }
+    for (const MenuItem& it : menuItems(menusNow()))
+      if (it.cmd == c && it.key != Key::Unknown) {
+        fUi.key({true, false, it.key, kPrimary | (it.shiftShortcut ? kShift : 0u) | (it.altShortcut ? kAlt : 0u)});
+        return;
+      }
   // the focused field does the edit; with nothing focused, the arrangement
   auto edit = [this](Key k) {
     const KeyEvent e{true, false, k, kPrimary};

@@ -31,7 +31,7 @@ Task NUI stage 6 (21 Dec 2026). First usable milestone: open a song, see it, pla
 
 ## Not done (later stages)
 Warp and tempo maps in audio clips (the engine plays audio unwarped), the stereoscope in headers (stage 5 scope view
-exists), the light engine on the top bar buttons.
+exists).
 
 # Stage 7: arrangement editing
 
@@ -52,9 +52,11 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Click selects (Shift / Cmd adds or takes away); a repeat selects its chain. Drag = move (block keeps its shape across
   tracks, stops at the song start); Alt-drag copies. Arrow keys nudge the selection (Shift = 4 steps; Up / Down = track).
 - Clip ends (`arrange/clip_tabs.cpp`): the clip under the pointer shows a tab at both top corners, in the colour of its name
-  strip. Pull it = repeat (a chain of clips sharing `rg` / `rgL`, the count shows on the tab), grabbed from up to 11 points
-  outside; a selected clip's tab wins over a neighbour's. The edge below it = resize; on a repeated clip every repeat gets the
-  new length and their number stays (`Song::resizeRepeats`). Anything drawn outside a clip on hover needs `hoverBox`.
+  strip. Pull it = repeat (a chain of clips sharing `rg` / `rgL`, the count shows on the tab), grabbed from up to 24 points
+  outside the clip though it sticks out only 4.5 to 9 (half its arrow lies on the clip); it casts a soft
+  shadow on a neighbouring clip; a selected clip's tab wins over a neighbour's. The edge below it = resize; on a repeated clip every repeat
+  gets the new length and their number stays (`Song::resizeRepeats`). Anything drawn outside a clip on hover needs
+  `hoverBox`.
 - Selected clip: light name strip with dark letters, the body 5.5 % brighter, no frame (`clipFace`).
 - Audio waves: the solid part is the loudness (30 ms around each point, `PeakLevels::loud`), the peaks stand faintly behind.
 - Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
@@ -68,7 +70,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Lanes (`t.lanes`: `p:t:<id>:vol|pan` parameter lanes in `S.pauto`, `vol pan cut res` clip envelopes per clip):
   see "Automation by hand" below. Lane header: the name on its own line, under it the live value at the playhead, ● bypass, × remove or archive (empty lanes
   just close). Right click on the header: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
-- Ruler loop strip (y 18-26): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
+- Ruler loop bar (the top half): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
 - Add automation (`arrange/lane_list.cpp`): the + on a track's first lane, or the menu; suggested controls first, search, Shift adds more.
 - The buttons' right-click menus (`arrange/auto_menus.cpp`): `lanesMenuItems` (a track's pencil and lanes buttons), `autoMenuItems` (Record
@@ -80,6 +82,9 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   arrow of the lanes button (`laneArrow`, `drawArrow`) points right when closed and down when open, in all three header looks.
   A move starts with the first frame that shows it (`Glide::t0` < 0), because `now()` is the time of the last frame drawn.
 - No lanes open: the automation is drawn as hairlines over the clips (`LaneHand::drawFolded`), not on the clip under the pointer.
+- Every automation has one colour (`song/auto_colours`, saved in S.acol by `keepAutoColours` as part of the edit that adds it, so others never change; older songs keep the palette by id order): folded over the clips, in its open lane, as a stripe
+  in the lane's header, in the Automation editor and in the overview. Lines are drawn with `hairPath` (arrange/draw_util.h): one device pixel,
+  no halo, level parts and steps on whole pixels. Two dots on one beat are a step in 421Thalamus and in every drawing.
 - Clip envelopes sound: `Song::sceneFrom` writes them as `[[beat, value, bend], ...]` on instrument and audio clips, the
   form `engine/mix/clip_env.h` reads (before, no clip's envelope was heard). `knobs_test --engine` listens to them.
 
@@ -154,7 +159,7 @@ Push touch starting a write; strip silence / consolidate / bounce in place; Pitc
 
 ## Not done (later stages)
 Warp and tempo maps in audio clips (the engine plays audio unwarped), the stereoscope in headers (stage 5 scope view
-exists), the light engine on the top bar buttons.
+exists).
 
 # Stage 7: arrangement editing
 
@@ -188,7 +193,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   drag = pencil (replaces what lies under the stroke), drag a dot, double-click a dot deletes, click adds, Alt-drag =
   trim (offset). Lane header: live value at the playhead, ● bypass, × remove or archive (empty lanes just close).
   Right click: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
-- Ruler loop strip (y 18-26): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
+- Ruler loop bar (the top half): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
 
 ## Rules kept
@@ -234,11 +239,17 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **Top tab bar** (27 pt): the song tab (✕ = New project), ＋ (new / open), Samples (the dock's Samples drawer), My toolbar,
   the status line, then Grid (snap), Overlap (only Overlap works natively; the other drag modes are listed, greyed),
   the left/right tool picks, Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
-- **Ruler** (`ArrRuler::kH` = 30): bar numbers, then the time (m:ss) row that is also the loop strip, then each section as a
-  line in its colour. The playhead is the page's grey pin.
+- **The top as in Logic Pro** (Ilja, 23 Dec 2026): the tab bar, the corner and the ruler are one flat grey bar, lighter than the tracks;
+  the groups of buttons are flat, without outlines (`WebGroup` with `top`). The time that moved along the top bar with the playhead is
+  gone (Ilja: it is on the ruler already), so the hint line has the whole width.
+- **Ruler** (`ArrRuler::kH` = 35): the loop bar (0 to `kRowA`) with a line and a number at each bar and ticks at the beats; the loop is a
+  solid yellow band there (`kLoop`, the same in every theme) with dark numbers on it, grey while looping is off; faint diagonal lines (light and dark equally wide) beside it on both sides to the ends of the ruler, only while looping is on. Then the time (m:ss), then
+  each section as a line in its colour. Over the tracks the loop's bars have no colour, only thin white lines at both ends, behind the clips.
+- **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
+  Off with Settings > Grid coordinates on a key (`look.gridCross`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. Redone 22 Dec 2026 (Ilja): no light engine on this
-  bar (`lit = false` on every button), a button that is on has a flat face. No solo lamp: `track.clearSolos` (Clear every solo) does its job.
+  bar, nor on the top bar and the tools over the tracks (23 Dec): `WebButton::lit` is off unless a window sets it; a button that is on has a flat face. No solo lamp: `track.clearSolos` (Clear every solo) does its job.
   - **Views**: Arrange / Clips / Live is a switch of three, one is always on and solid blue; a second click on Clips or Live goes back to
     the arrangement. The loop dock and the Map are switches beside it. The dock opens only by its own switch
     (`ArrangeScreen::setDock`, kept in the song's view as `dock`); scrolling never opens it.
@@ -255,6 +266,30 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   bars), `area()` is what is painted and clicked. New painting code in the timeline or the headers uses `area()` for "how far down".
   The glass is a kept small picture: changes behind a panel paint nothing (`Window::floating`), a new picture is taken at most
   20 times a second. A row placed after the Map or above the tracks (Settings > Layout) does not float.
+- **Everything floats** (Ilja, 23 Dec 2026): no gray areas; the arrangement shows and takes the clicks between the parts.
+  - Track headers: each track with its lanes, the Master row and the buttons under the tracks are opaque cards (`ArrHeaders::eachCard`,
+    `card()`); between them `hitSelf` is false. The timeline, the ruler and the rows over the tracks go on behind the headers:
+    `area()` reaches sideways too (`View::setUnder(h, left, right)`), x < 0 lies behind them. A clip rectangle wholly under a header
+    is not painted (`ArrHeaders::hides`), so levels and buttons cost what they did.
+  - `ArrangeScreen::band()` lies over the first track, inside the scrolled content: `buildFloats()` puts Arrange / Clips / Live there
+    on the left (`fModeTools`), under them Controls, the header buttons and the archive (`fHeadTools`), and at the right end Grid,
+    Overlap, the two mouse tools and Follow (`fTools`). Those on the left scroll with the tracks (`scrollOff`, set in `viewChanged`)
+    and go behind the ruler; those at the right end stay under the ruler, always in reach, and the tracks scroll beneath them. Use
+    `rowTop()`, never 0, for the first row.
+  - The ruler goes from edge to edge, nothing stands on it.
+  - Arrange / Clips / Live stand in the same place in the window in all three views: `fModeTools` is a layer over all of them, under
+    the ruler and the rows below it (`placeModes()`). The Clips bar is as high as the ruler and its rows; the Live bar lies between
+    the ruler and the tracks, its left end is theirs. Commands `view.clips` (Tab) and `view.live` (Shift + Tab).
+  - Follow rests while you move the view during playing (`followRests()`): its button goes dim, a click brings the view back.
+  - Back to automation and Record automation are one group on the transport bar.
+  - Devices: `View::card` > 0 (the radius) marks an opaque floating card: every device, the track's strip, Macros, Add effect, the
+    clip devices. What holds cards paints nothing; `DevicesDock::eachCard` tells `FloatHolder` where they are, `FloatHolder::moved`
+    after a scroll. A new kind of device card must fill its whole rounded rectangle. The Devices button is first, over the track's strip.
+  - A soft dark glow and shadow lie under every device (`Panel::shade`, `drawShade` in `float_glass.cpp`): one small picture,
+    blurred once and stretched to each card, painted only when the place around a card is painted anyway.
+  - One long scroll stays with the view it began in while the pointer rests (`Window::scroll`), so a gap between devices does not
+    pass it to the tracks.
+  - Tests: `fortuan_native_extras_test --float`.
 - **Map** (`ArrMapPanel`, 110 pt, drag its top edge): stereo picture (MeterView Scope), spectrum and song wave
   (`arrange/map_wave`: MapWave keeps the wave by song position, with heat colours, Follow, playhead place, line style and zoom; MapSpectrum is the line spectrum with Avg and Track), dBFS L/R + LUFS M/S/I, the song overview (`ArrOverview`) with its automation strip and Hide.
   The pictures take the master's meter lines; the screen asks the engine for scopes while the Mixer is open or while the
@@ -399,10 +434,14 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - `song::toneOf` gives every bin of a wave one byte (0 low, 255 high) on a worker (`ToneJob`); `ArrTimeline::clipPicture` draws the wave in five
   shades of the track colour. Setting `look.waveTone`, on. The looks of other DAWs keep their own waves.
 
-## Scrolling past the song's end (22 Dec 2026)
+## Scrolling past the song's end and before its start (22-23 Dec 2026)
 
 - To the right the view moves freely at every zoom: `ArrangeScreen::viewChanged` only stops it `kPastEnd` (10,000 bars) after the
   song's end. Before, it stopped 16 bars after the end, so a song that fitted the window could not be moved at all.
+- To the left, while the loop dock is closed, there is empty space before bar 1: a hand (wheel, trackpad, arrows, dragging, a throw) moves the
+  view there until bar 1 is near the right edge. `ArrangeScreen::roam()` before `viewChanged` marks such a move; everything that places the view
+  by itself (opening a clip, following, the Map) still stops at bar 1. Nothing can be put there, and only the dock's button opens the loop dock
+  (`LoopDock::open()` is asked by all it draws and takes). With the dock open that space is the dock, as before.
 - The Map still shows the song alone. Past its end the box waits at the right edge, and dragging it brings the view back at once.
 - Down, the last track and the Master row scroll clear of the floating panels. The Live page keeps its own limits.
 
@@ -411,14 +450,26 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 - `arrange/song_overview.*`: `SongOverview`, one view over the headers, the rulers and the timeline (not over docked analysers). Every shown
   track is one row; clips with their notes and waves faint, every automation (parameter lanes and clip envelopes) as a hairline in its own
   colour over the whole row, the sections and bars on top, the master's loudness (`MasterMap::paintSimple`) in a row at the very bottom.
-- Opens with Shift+O (`view.overview`, the whole song fitted) or by zooming out: `zoomTo` ends at `farEnd()` (the song fills 55 % of the
-  width), what is pushed past it goes to `pushed()`. It opens after a push of 0.4 (log) over at least 0.12 s; a pause of 0.6 s starts over;
-  not within 0.45 s after leaving. Zooming in leaves it 0.18 (log) past the scale it opened at, not in the first 0.35 s. So it never flickers.
-  Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an editor is open in a clip, nor on Live and Clips.
+- Opens with Shift+O (`view.overview`, the whole song fitted) or by zooming out: `zoomTo` ends at `farEnd()` (the song fills 66 % of the
+  width) and gives the rest of the zoom to `pushed()`. Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an
+  editor is open in a clip, nor on Live and Clips.
+- The way in is one movement (Ilja, 23 Dec 2026: gradual, no snapping). By zoom it lies on a stretch of the scale, from `fLeaveAt` (all
+  arrangement) down to `bandEnd()` (0.36 in the log of the scale further, all overview), and goes exactly as far as the zoom has gone, in both
+  directions, so there is no border to flicker at. Left halfway for 0.14 s it settles to the nearer side in 0.3 s. Shift+O, Esc and a
+  double-click play it by time, 0.26 s with the quartic ease-out of the zoom into a clip; a press or a zoom ends that at once (`land()`).
+- Nothing slides (Ilja, 23 Dec 2026): from a zoomed-in view all the way out, the bar and the track under the pointer stay under it. The
+  overview takes over the arrangement's scale, place and row heights as they are and does not go to bar 1 or the first track, also with empty
+  space around the song. Zooming in again goes back to exactly the view that was left (`goesHome()`), unless the overview was moved by hand
+  or the pointer is at something that is not in sight there. Only Shift+O fits the whole song. For the same reason a zoom of the arrangement
+  may leave empty space before bar 1 (`roam()`) and above or under the tracks (`fRoamY`); scrolling takes it back but adds none. Not while an
+  editor is open in a clip, and not before bar 1 while the loop dock is open.
+- `geo()` says where everything is on the way, `rowAt()` where a track is. The first frame of it draws the arrangement once more and `keep()`
+  takes that as a picture; `drawKept()` puts its rows, headers, tools, rulers and Master row on their way to their place in the overview while
+  they fade. So no other frame of the movement draws the arrangement, and a step costs about half of a zoom step of the arrangement.
 - `ArrangeScreen::fV` stays untouched while it is open, so Esc goes back to the same place. Wheel, pinch and the Map's zoom come through
   `zoomView` / `zoomTo` / `scrollBy`, which hand over to it. Click selects a clip, Shift or Cmd adds, empty space or the ruler moves the
   playhead, a drag pans, a double-click goes to the arrangement at least six times closer and at most 16 bars wide.
-- Cost: once the fade is over the arrangement under it has alpha 0 and is not drawn; `View::stand` tells the overview when something in
+- Cost: while it is open the arrangement under it has alpha 0 and is not drawn; `View::stand` tells the overview when something in
   there asks to be redrawn (`behind()`), and it redraws only when its signature changed. Playing moves the playhead overlay and redraws the
   loudness columns that were heard. Notes, waves and automation lines are paths, made once per change of the song.
 - The small song picture in the Map is a different thing: `view.mapOverview` hides or shows it.
@@ -428,7 +479,10 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
 
 - Ctrl/Cmd + wheel, a trackpad pinch, the wheel over the ruler, dragging the ruler up or down and the wheel over the Map zoom time, tracks and
   automation lanes together around the pointer. Setting `arrange.zoomStyle` (Settings › Arrange › Zoom and scroll › Zoom style): `picture`
-  (default) or `wide` = time alone, the tracks keep their height. Alt + wheel still changes the track height alone.
+  (default) or `wide` = time alone, the tracks keep their height.
+- Keys (`ArrangeScreen::zoomBy` reads them for every place that zooms): on a Mac Control + wheel, on Windows Ctrl + Shift + wheel is the
+  other style (only wider in `picture`, like a picture in `wide`; setting `arrange.zoomOtherKey`; Control is one key by Ilja's wish, 23 Dec), Alt + wheel is the height of tracks and lanes alone (`arrange.heightKey`,
+  `tallerAt`). In a pinch Control or Shift, and Alt, do the same. In the note editor in a clip Alt is still its rows alone.
 - One way in: `ArrangeScreen::zoomTo` (`zoomView` for a point in the timeline, `zoomAt` = time alone). When the tracks are at their lowest or
   tallest the time goes on alone, and `fTallRow` / `fTallLane` remember the heights without the limit, so coming back gives the old proportions.
   Zooming out ends where the song overview begins (below).
@@ -443,3 +497,10 @@ everything there; nothing else moves. It goes 120 ms after the pointer has left 
 and puts it back in its place. After Hide the pointer has to leave the edge once. Settings > Layout > "Hidden Map comes up at
 its edge" (`layout.mapHover`) switches this off. Code: `arrange/map_peek.cpp`; `layout.map` stays off while it is only up.
 Every pointer event costs one comparison, and nothing runs while the pointer is elsewhere.
+
+## The Map's switches come up near the pointer (Ilja, 23 Dec 2026)
+
+H G N, Grid Avg Track, and Heat Beat Bars Clip Follow with the two drop-downs are not to be seen until the pointer is within
+24 points of their row; each of the three rows (`MapChips`, frame_bars) comes and goes alone, fading in 120 ms and out in
+250 ms. Hiding changes no setting. An open drop-down keeps its row, dragging past does not bring one up, and a window that
+lies over the Map keeps them away. `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.

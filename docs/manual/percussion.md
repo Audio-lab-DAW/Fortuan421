@@ -65,7 +65,7 @@ Each button picks a real physical set of partial ratios (`6` to `9` ringing mode
 - **Vibraphone** — Long, soft metallic **`Beam`** (`3.6 s` decay, `Material 86%`, `Mallet 30%`, `Inharmonic −8`, `C3–C6`).
 - **Glockenspiel** — High, bright steel **`Beam`** two octaves up (`+24 st`, `2.6 s` decay, `Material 96%`, `Bright 16 kHz`, `C4–C6`).
 
-### Bells (5)
+### Bell (5)
 - **Tubular bell** — Long church-like **`Tube`** bell (`5.5 s` decay, `Material 95%`, `Inharmonic +22`, `C3–C5`).
 - **Crystal** — High, glassy **`Plate`** bell with wide overtones (`+12 st`, `4.0 s` decay, `Material 100%`, `Inharmonic +30`, `Bright 18 kHz`, `C4–C6`).
 - **Music box** — Tiny, bright plucked **`Beam`** tine two octaves up (`+24 st`, `1.2 s` decay, `Material 98%`, `Hit point 15%`, `Mallet 90%`, `C4–C6`).
@@ -81,7 +81,7 @@ Each button picks a real physical set of partial ratios (`6` to `9` ringing mode
 - **Wood block** — Short, centre-struck **`Pipe`** wood block (`+12 st`, `0.16 s` decay, `Material 8%`, `Hit point 50%`, `Mallet 85%`, `Noise 25%`, `C4–C5`).
 - **Clave** — Sharp, hard, centre-struck **`Pipe`** click two octaves up (`+24 st`, `0.25 s` decay, `Material 70%`, `Hit point 50%`, `Mallet 95%`).
 
-### Plucked (3)
+### Pluck (3)
 - **Kalimba** — Plucked metallic **`Beam`** thumb-piano tine an octave up (`+12 st`, `0.90 s` decay, `Material 62%`, `Hit point 12%`, `Inharmonic −15`, `C3–C5`).
 - **Harp pluck** — Clean harmonic **`String`** pluck (`2.2 s` decay, `Material 50%`, `Hit point 12%`, `Bright 7 kHz`, `C3–C5`).
 - **Pizzicato string** — Short, muted **`String`** pluck (`0.50 s` decay, `Material 30%`, `Hit point 18%`, `Bright 5 kHz`, `C3–C5`).

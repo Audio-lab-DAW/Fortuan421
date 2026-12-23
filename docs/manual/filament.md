@@ -7,7 +7,7 @@ Filament is a **physical waveguide synthesizer and resonator** that models vibra
 (Source of every name, range, default, and preset below: `PHYK`, `PHYF`, `PHYFT`, `PHYFP`, `PHYFR`, `PHYPRESETS.fila`, `phyFilaPaint`, `phiPanel`, `phiReg`, `phyReg`, and `ivtReg('phi_fila')` in `index.html`, `docs/physical-devices.md` sections 0 and 3, `docs/physical-dsp.md` section 3, `docs/physical-presets.json`, and `al::inst::Filament` in `native/instruments/fila.cpp` + `native/instruments/phy_kit.h`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Start on an instrument track and pick a string or wind model.** Adding Filament from **Instruments > Physical** loads **Basics > Default** — a warm plucked **`String`** (`Sustain 4.00 s`, `Brightness 60%`, `Pluck` at `Hardness 50%`, `Strike 23%`, `Pick-up 20%`, `Width 50%`). Open **Preset** for **12 built-in instrument presets** (**`Default`** + **11 Starting points** spanning nylon guitars, harps, sitars, bowed cellos, clarinets, flutes, impossible 100 m cables, and psy pluck basses), or press and hold the **Preview** play button next to the preset menu to hear middle C ring out.
+1. **Start on an instrument track and pick a string or wind model.** Adding Filament from **Instruments > Physical** loads **Init > Default** — a warm plucked **`String`** (`Sustain 4.00 s`, `Brightness 60%`, `Pluck` at `Hardness 50%`, `Strike 23%`, `Pick-up 20%`, `Width 50%`). Open **Preset** for **12 built-in instrument presets** (**`Default`** + **11 more in groups by kind of sound** spanning nylon guitars, harps, sitars, bowed cellos, clarinets, flutes, impossible 100 m cables, and psy pluck basses), or press and hold the **Preview** play button next to the preset menu to hear middle C ring out.
 2. **Follow the physical chain:**
    - **Strings (`String` and `Stiff string`):** **`Exciter`** (`Pluck`, `Mallet`, `Bow`, `Breath`, or `Audio` input + optional `Noise`) enters at the **`Strike`** junction between a neck delay line and a bridge delay line → bridge reflection (**`Brightness`** low-pass, **`Sustain`** loss, **`Sitar bridge`** jawari buzz, optional 32-stage **`Stiffness`** dispersion, fractional tuning all-pass, and **`Tension mod`** pitch stretch) → optional **`Sympathetic`** strings (up to 6 undamped loops fed from the bridge) → two stereo **`Pick-up`** combs (`Pick-up` and `Width`) → **`Resonator body`** → DC blocker & safety soft limiter → **`Output`**.
    - **Tubes (`Tube (reed)` and `Tube (jet)`):** breath envelope (**`Pressure`** + **`Noise`** turbulence, or **`Audio`** input in Effect mode) drives either a closed-open clarinet reed (`Tube (reed)`, odd harmonics) or an open-open saturating flute bore (`Tube (jet)`, all harmonics) → **`Resonator body`** → DC blocker & soft limiter → **`Output`**.
@@ -28,7 +28,7 @@ Tips:
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **12 instrument presets** (**Basics > Default** + **11 Starting points** listed below), or **2 effect presets** (**Default** + **Kick Through String**).
+- **Preset**: **43 instrument presets** (**Init > Default** + **42 more in groups by kind of sound** listed below), or **2 effect presets** (**Default** + **Kick Through String**).
 - **Preview** (`▶` button on the instrument preset bar): press and hold to play middle C (`C3`) in 421Thalamus for at least `0.35 s`; release to let the string or tube decay naturally.
 
 ### `Sound` tab — `String`
@@ -96,10 +96,10 @@ Tips:
 - **Pitch from** (`Fixed`, `Song key`; default **`Fixed`**): chooses what tunes the waveguide in Effect mode. *(In the current 421Thalamus engine, **`Song key`** falls back to **Note**; playing MIDI notes on the track retunes the ringing voice live.)*
 - **Note** (`C-1` to `G8`, default **`C3`**): fixed tuning note when **Pitch from** is **`Fixed`**.
 
-### Built-in presets (12 instrument + 2 effect)
-- **Instrument — Basics (1):**
+### Built-in presets (43 instrument + 2 effect)
+- **Instrument — Init (1):**
   - **Default** — `String`, `Sustain 4.00 s`, `Brightness 60%`, `Pluck` (`Hardness 50%`, `Strike 23%`, `Pick-up 20%`). Plain, warm plucked string.
-- **Instrument — Starting points (11):**
+- **Instrument — the other 11, in the groups Pluck, Keys, Strings, Pad, Lead, FX, Psytrance:**
   - **Nylon Pluck** — `String`, `Sustain 2.50 s`, `Brightness 35%`, `Body: Guitar`, `Pluck` (`Hardness 40%`). Soft classical nylon guitar string.
   - **Steel Harp** — `String` *(switch **Model** to **`Stiff string`** to hear its `Stiffness 15%`)*, `Sustain 6.00 s`, `Brightness 80%`, `Sympathetic −34.0 dB` (`Chord`), `Pluck` (`Hardness 70%`). Bright plucked steel strings with a shimmering chord halo.
   - **Hammered Dulcimer** — `String` *(switch **Model** to **`Stiff string`** for its `Stiffness 35%`)*, `Sustain 3.50 s`, `Brightness 70%`, `Sympathetic −34.0 dB` (`Fifths`), `Body: Box`, `Mallet` (`Hardness 60%`). Crisp struck strings inside a wooden soundbox.
@@ -111,16 +111,17 @@ Tips:
   - **Breath Flute** — `Tube (jet)`, `Sustain 1.50 s`, `Brightness 70%`, `Breath` (`Pressure 50%`, `Hardness 30%`, `Noise −30.0 dB`). Airy, soft-attack open flute.
   - **100 m Cable** — `String` *(switch **Model** to **`Stiff string`** for its `Stiffness 25%`)*, `Sustain 20.0 s`, `Brightness 30%`, `Length 4 x`, `Tension mod 40%`, `Mallet` (`Hardness 30%`, `Pick-up 35%`). Impossibly long folded suspension cable with hollow comb harmonics and slow pitch sag.
   - **Psy Pluck Bass** — `String`, `Sustain 500 ms`, `Brightness 55%`, `Tension mod 70%`, `Pluck` (`Hardness 90%`, `Strike 12%`). Tight, aggressive pluck bass with a fast downward pitch drop on every hit.
+- **31 more, added 23 December 2026:** **Pluck**: Steel string guitar, Banjo, Hollow pluck from the middle, Octave doubled strings, Pizzicato, Muted funk guitar, Twang pluck, pitch bends in; **Bass**: Electric bass, fingered, Slap bass, Upright bass, Fretless bass, gliding; **Keys**: Clavinet, Soft hammer piano, Harpsichord; **Bell**: Stiff string bells, Glass rod chime; **Strings**: Bowed violin, String section, Bowed near the bridge, Bowed double bass; **Lead**: Reed lead, rough, Bass clarinet, Pan flute, Whistle, Gliding bowed lead; **Pad**: Slow bowed pad, Breath choir pad; **Texture**: Struck string in a wash of strings, Scraped string; **FX**: Buzzing bowed drone, Long cable zap.
 - **Effect — Basics & Starting points (2):**
   - **Default** — `String`, `Sustain 4.00 s`, `Brightness 60%`, `Exciter: Audio`, `Mode: Effect`, `Mix 100%`. Rings incoming audio through a plain string.
   - **Kick Through String** — `String`, `Sustain 2.50 s`, `Brightness 45%`, `Exciter: Audio`, `Mode: Effect`, `Note: C2`, `Mix 60%`. Lets low percussion excite a pitched bass string.
 
 ## Four quick recipes (starting points)
 
-1. **Punchy organic psytrance or techno pluck bass.** Add a Filament track and load **Starting points > Psy Pluck Bass** (`Sustain 500 ms`, `Tension mod 70%`, `Pluck`, `Hardness 90%`, `Strike 12%`). Pull **Width** down to **`0%`** so the low end sits dead centre, lower **Voices** to **`1`** for tight monophonic groove, and nudge **Tension mod** (`40–90%`) and **Brightness** (`40–70%`) to dial in the snap against your kick.
-2. **Shimmering sitar or folk harp lead.** Load **Starting points > Sitar Drone** (`Body: Sitar bridge`, `Sympathetic −22 dB`). Try switching **Sympathetic tuning** to **`Fifths`** for drone melodies or **`Chord`** for bright major hooks, raise **Glide** (`60–140 ms`) for expressive pitch slides between notes, and drag the **Strike** dot toward the left (`10–18%`) for extra metallic bite or toward the middle (`40–50%`) for warmer resonance.
-3. **Bell-like piano wire & eerie bowed glass.** Load **Starting points > Stiff Piano String** (or **Glass Bow**), then set **Model** to **`Stiff string`** so the 32-stage dispersion engine activates. Sweep **Stiffness** between `25%` and `75%` to move from realistic concert-grand stretch to surreal crystal overtones, and add subtle **Sympathetic** (`−36` to `−26 dB`, **`Octaves`**) for a sustain-pedal halo.
-4. **Expressive wind lead or ambient breath pad.** Load **Starting points > Breath Flute** (`Tube (jet)`, `Noise −30 dB`) or **Clarinet-ish** (`Tube (reed)`). Raise **Glide** (`80–250 ms`) and **Voices** (`1` for solo woodwind, `4` for chords), automate **Pressure** (`30–80%`) for dynamic swells, and gently push **Hardness** (`25–65%`) to bring out overblown upper harmonics on held notes.
+1. **Punchy organic psytrance or techno pluck bass.** Add a Filament track and load **Psytrance > Psy Pluck Bass** (`Sustain 500 ms`, `Tension mod 70%`, `Pluck`, `Hardness 90%`, `Strike 12%`). Pull **Width** down to **`0%`** so the low end sits dead centre, lower **Voices** to **`1`** for tight monophonic groove, and nudge **Tension mod** (`40–90%`) and **Brightness** (`40–70%`) to dial in the snap against your kick.
+2. **Shimmering sitar or folk harp lead.** Load **Pluck > Sitar Drone** (`Body: Sitar bridge`, `Sympathetic −22 dB`). Try switching **Sympathetic tuning** to **`Fifths`** for drone melodies or **`Chord`** for bright major hooks, raise **Glide** (`60–140 ms`) for expressive pitch slides between notes, and drag the **Strike** dot toward the left (`10–18%`) for extra metallic bite or toward the middle (`40–50%`) for warmer resonance.
+3. **Bell-like piano wire & eerie bowed glass.** Load **Keys > Stiff Piano String** (or **Glass Bow**), then set **Model** to **`Stiff string`** so the 32-stage dispersion engine activates. Sweep **Stiffness** between `25%` and `75%` to move from realistic concert-grand stretch to surreal crystal overtones, and add subtle **Sympathetic** (`−36` to `−26 dB`, **`Octaves`**) for a sustain-pedal halo.
+4. **Expressive wind lead or ambient breath pad.** Load **Lead > Breath Flute** (`Tube (jet)`, `Noise −30 dB`) or **Clarinet-ish** (`Tube (reed)`). Raise **Glide** (`80–250 ms`) and **Voices** (`1` for solo woodwind, `4` for chords), automate **Pressure** (`30–80%`) for dynamic swells, and gently push **Hardness** (`25–65%`) to bring out overblown upper harmonics on held notes.
 
 ## If it does not sound right
 - **I do not hear any sound at all:** Filament runs only in **421Thalamus** (the desktop app). Turn on **View > Play Through 421Thalamus**. On **`Bow`**, **`Breath`**, and **`Tube`** patches, make sure **Pressure** (and **Bow speed** for **`Bow`**) is not at `0%`.

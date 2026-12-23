@@ -1,4 +1,5 @@
 #include "frame/settings.h"
+#include "core/ui/win_tab.h"
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
 #include "plugins/settings_page.h"
@@ -337,7 +338,7 @@ class TabItem : public View {
 
 class SettingsView : public Box {
  public:
-  SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, 8, true), fPrefs(p) {
+  SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, kWindowCorner, true), fPrefs(p) {
     // after a command (Save) the rows show what is true now
     fRun = [this, run = std::move(run), alive = std::weak_ptr<int>(fAlive)](const std::string& id) {
       if (run) run(id);
@@ -347,13 +348,10 @@ class SettingsView : public Box {
     outset = 14;
     View* top = add<View>();
     top->row().alignItems(1).gap(10);
-    top->add<Label>("Settings", 4, Label::Ink, 600);
-    top->add<View>()->grow();
     fSearch = top->add<TextField>("", "Search settings", 240.f);
     fSearch->onChange = [this](const std::string&) { fill(); };
-    // Ilja, 23 Dec 2026: an X at the top closes the window, Done stands at the bottom right
-    fClose = top->add<Button>("\xE2\x9C\x95", [this] { window()->closeLayer(this); });
-    fClose->tip = "Close Settings";
+    // the pill every window has, here only its X: the window says what it is by itself (Ilja, 23 Dec 2026)
+    addWinTab(this, top, "Settings")->onlyX();
     View* body = add<View>();
     body->row().gap(14).grow();
     View* side = fSide = body->add<View>();
@@ -525,7 +523,6 @@ class SettingsView : public Box {
   std::function<void(const std::string&)> fRun;
   TextField* fSearch;
   ScrollView* fScroll;
-  Button* fClose = nullptr;  // the X at the top right (the shared window pill takes its place when Settings gets one)
   AxolotlCard* fArt = nullptr;  // the Fortuan card: a click opens About
   View *fSide = nullptr, *fCard = nullptr;
   float fW = 820, fH = 700;

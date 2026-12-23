@@ -253,10 +253,6 @@ class ArrangeScreen : public View, public ClipsHost {
   void buildExtras();                                     // the bar follows the setting ui.extras
   void acted(double now) { fActedAt = now; }              // a click, a key, a wheel turn: the work timer counts a minute from it
   void stepExtras(double now);                            // once a frame: what they show, and the song's work timer
-  PlayheadTime* playheadTime() const { return fPhTime; }
-  void showPlayheadTime(bool on);
-  float playheadWinX() const;                             // the playhead in the window, and the top bar's free place
-  SkRect topFree() const;
   void mixerLook(const std::string& id);                  // Settings > Look > Mixer button
   void captureChanged();                                  // a note came in, or was captured
   CaptureButton* captureButton() const { return fCapture; }
@@ -269,7 +265,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void applyControls();                                  // the bars follow the settings (hidden and renamed controls)
   void setFlash(const std::string& how);                 // the Play button's flash: "beat", "kick" or "" (off)
   float playFlash() const { return fPlayFlash; }
-  std::function<void()> onSamples;                       // the Samples drawer of the devices dock
+  std::function<void()> onSamples;                       // the Browser button: the devices dock's browser
   void soundChanged(bool reload);
   bool undoRedo(bool redo);        // one step of the song's undo history; the screen and the engine follow  // the Mixer changed the song: headers redraw, a new scene when reload
 
@@ -283,6 +279,13 @@ class ArrangeScreen : public View, public ClipsHost {
   // the clip, and puts the view back on close. clipId empty = leave.
   void picFollow(int track, const std::string& clipId);
   bool picOn() const { return fPicSaved; }
+  // Ilja, 23 Dec 2026: opening the note editor zooms into the clip and closing it zooms back out: the clip's rectangle grows
+  // from where it is to where it goes, fast at first with a soft landing. A press, a key or the wheel lands it at once.
+  bool picMoving() const { return fPicMove.on; }
+  bool picStep(double t);   // one frame of it; true = goes on
+  void picLand();
+  bool picRow(int t) const { return t >= 0 && (t == pianoRow || (fPicMove.on && t == fPicMove.row)); }  // its clips are drawn as tall as the editor
+  float picShade() const;   // 0..1: how far the surroundings of the open clip are darkened now
   void wzFollow(const std::string& clipId);  // the warp view: same, without zoom (Ilja 15 Dec: it only scrolls the clip into view)
   bool fWzSaved = false;
   float wzH = 0;  // the warp view's track height (the page's wfxTallH)
@@ -314,6 +317,19 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string picClip;
   bool fPicSaved = false;
   ArrView fPicView;
+  struct PicMove {
+    bool on = false, open = false;
+    double t0 = -1;                 // < 0: it starts with the next frame
+    float k = 0;                    // how far it is, eased
+    int row = -1, row2 = -1;        // the clip's track, and the one that was open before it
+    float h0 = 0, h1 = 0, h20 = 0, h21 = 0;
+    double start = 0, len = 1;
+    float l0 = 0, w0 = 1, y0 = 0;   // the clip's left edge, width and top in the timeline at the start
+    float l1 = 0, w1 = 1, y1 = 0;   // and at the end
+    ArrView from, end;
+  } fPicMove;
+  void picGo(int row, double start, double len, const PicMove& was, bool open);
+  PicMove picWas(int row, double start, double len) const;
   int pianoRow = -1;  // task WLP5b: the track whose clip has the note editor open inside it: that row grows (the page's PIC)  // task WLP5b: the Warp tool on that clip (row grows, round bar under it)
   // the tools of the two mouse buttons and the drag modes (tools.cpp)
   Tool toolRight = Tool::Menu;        // the right button's: Menu = the right-click menu and right-drag selection
@@ -474,10 +490,17 @@ class ArrangeScreen : public View, public ClipsHost {
   void scrollBy(double beats, float dy);
   void zoomAt(double factor, float xInTimeline);  // time alone
   // Settings > Arrange > Zoom style: like a picture (time, tracks and lanes together) or wider only, around that point
-  void zoomView(double factor, float xInTimeline, float yInTimeline);
+  void zoomView(double factor, float xInTimeline, float yInTimeline) { zoomView(factor, xInTimeline, yInTimeline, wheel.picture); }
+  void zoomView(double factor, float xInTimeline, float yInTimeline, bool tall);
+  void tallerAt(double factor, float yContent);  // tracks and lanes alone, the time stays; that place stays where it is
   // Settings > Arrange > Zoom and scroll. The keys are modifier sets (kCtrl also means Cmd); 0 = no key does it
-  struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift; double speed = 1; bool invert = false, pinch = true, atPlayhead = false, picture = true; };
+  struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift, other = kCtrl | kShift; double speed = 1; bool otherControl = false;  // other = the Mac's Control key alone, which then no longer stands for Cmd
+    bool invert = false, pinch = true, atPlayhead = false, picture = true; };
   WheelKeys wheel;
+  // what the held keys make of a wheel turn or a pinch: the chosen style, the other style, the height alone, or no zoom
+  enum class ZoomBy : uint8_t { None, Style, Other, Height };
+  ZoomBy zoomBy(const ScrollEvent& e) const;
+  bool zoomTall(ZoomBy z) const { return wheel.picture != (z == ZoomBy::Other); }  // do the tracks grow with the time?
   bool crosses = false;                 // the ` key is held: bar and track numbers at every crossing
   double wheelZoom(float dy) const;     // the zoom factor of one wheel step
   void setTrackScale(float k);          // all tracks taller or lower (1 = the usual height)
@@ -486,6 +509,8 @@ class ArrangeScreen : public View, public ClipsHost {
   float minTrackScale() const { return 24 / fV.rowH; }
   float maxTrackScale() const;          // one track fills the view
   static constexpr double kPpbMin = 0.5, kPpbMax = 400;
+  void roam() { fRoam = true; }   // before viewChanged: moved by hand, the view may go into the empty space before the song
+  void roamAll() { fRoam = fRoamY = true; }  // ... or above and under the tracks: a zoom has put it there
   static constexpr double kPastEnd = 40000;  // beats the view scrolls past the song's end (10,000 bars)
   // map_box.cpp: a place in the track list that stays put while the rows change height (under the tracks: points)
   struct RowPos { int track = 0; float in = 0; };
@@ -498,8 +523,8 @@ class ArrangeScreen : public View, public ClipsHost {
   SongOverview* songOverview() const { return fSongOv; }
   bool canOverview() const;             // no editor is open in a clip and the tracks are shown
   void toggleSongOverview();            // Shift+O
-  SkRect overviewRoom() const;          // the headers and the timeline with their rulers, window points
   void overviewOpened();
+  void overviewBack(const ArrView& v);  // the view as it was before it
   // the view it leaves to: this scale and row height, with the place in the song under that point of the window
   void overviewTo(double ppb, float rowPts, double beat, int track, float inRow, SkPoint win);
   void playheadShown();
@@ -532,6 +557,9 @@ class ArrangeScreen : public View, public ClipsHost {
   void showRow(int track);                // scrolls until the track is in view
   float rowHeight(int track) const;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
+  static constexpr float kBand = 32, kModesRow = 24;  // a row of floating buttons over the first track; Arrange / Clips / Live have one more
+  float band() const { return fMode == Mode::Live ? kBand : kBand + kModesRow; }  // the room over the first track (in Live those three stand in its bar)
+  static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
   static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
   void allLanes(bool hide);
@@ -661,6 +689,9 @@ class ArrangeScreen : public View, public ClipsHost {
   const std::map<std::string, std::vector<double>>& overs() const { return fOvers; }
   int songsOpened() const { return fSongsOpened; }  // counts up with every song that comes up
   void clearSolos();
+  void rowLookChanged(int track, bool clipsToo);  // a track's header (and its row of clips) shows something else: redraw only that
+  // after Mute / Solo: the tracks' levels go to the engine as live values (was, wasHeard = Song::liveVols and heard before)
+  void sendLevels(const std::vector<double>& was, const std::vector<char>& wasHeard);
   // task NGP7: drawn over the clips, under the playhead (phrase lines, the energy arc); x = (beat - x0) * ppb
   std::function<void(SkCanvas*, const SkRect& area, double x0, double ppb)> timelineOver;
   // task NGP8: a tool whose gestures live outside the arrangement (the Pitch tool): phase 0 press, 1 drag, 2 up, on an audio
@@ -670,7 +701,7 @@ class ArrangeScreen : public View, public ClipsHost {
   InClipEdit* inClip = nullptr;   // an editor that lives inside an audio clip (the Pitch tool, rest/pitch_bar.cpp)
   bool editingIn(const std::string& clipId) const { return inClip && !clipId.empty() && inClip->clipId() == clipId; }
   void rowsChanged() { updateRows(); viewChanged(); }
-  void showView(const ArrView& v) { fV = v; rowsChanged(); }
+  void showView(const ArrView& v) { fV = v; roam(); rowsChanged(); }
 
   // the meters as last read (track index order), for the headers
   const std::vector<song::Meter>& meters() const { return fMeters; }
@@ -679,7 +710,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // task NGP samples: every meter step (30 a second while the screen ticks): beat, playing, the engine's new meters (or null)
   std::function<void(double, bool, const std::vector<std::pair<std::string, song::Meter>>*)> onMeters;
   // stats for tests and the PR: frames ticked, playhead strips invalidated
-  struct Stats { uint64_t ticks = 0, playheadMoves = 0, meterUpdates = 0, follows = 0, loads = 0, skips = 0, loadsLater = 0; std::string lastLoad; bool loadOk = false; } stats;
+  struct Stats { uint64_t ticks = 0, playheadMoves = 0, meterUpdates = 0, follows = 0, loads = 0, skips = 0, loadsLater = 0, levelsSent = 0; std::string lastLoad; bool loadOk = false; } stats;
 
   bool tick(double now) override;
   bool key(const KeyEvent& e) override;
@@ -852,6 +883,8 @@ class ArrangeScreen : public View, public ClipsHost {
   ViewState fFitBack;
   struct Tall { float shown = 0; double raw = 0; } fTallRow, fTallLane;  // picture zoom: the heights without their limits
   double fTallPpb = 0;
+  void tallFrom(double ppb);             // a height that was changed another way since starts from what is on the screen
+  void growRows(double factor, float yContent, float yInView);
   std::vector<song::Meter> fMeters;
   song::Meter fMasterNow;
   bool fSelMaster = false;
@@ -866,6 +899,8 @@ class ArrangeScreen : public View, public ClipsHost {
   double fUserScrollT = -1e9;  // when you last moved the view yourself (follow waits 3 s)
   float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed
   bool fFollowHeld = false;    // you scrolled while playing and follow waits for the next Play
+  bool fFollowRests = false;   // following is on but waits because you moved the view: its button is dim, a click brings the view back
+  bool followRests() const { return follow && playing() && (fFollowHeld || now() - fUserScrollT < 3.0); }
   bool fPhHeld = false, fPhWas = false;  // the playhead is held by the mouse; the song played when it was grabbed
   bool fFresh = false;        // just started: no place near fFreshBeat was heard yet
   double fFreshAt = -1, fFreshBeat = 0;
@@ -915,6 +950,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void openDock(bool on);
   Mode fMode = Mode::Arrangement;
   bool fDockOn = false, fDockOpen = false;
+  bool fRoam = false;      // the next viewChanged may go further left than the view was
+  double fRoamX0 = 0;      // how far left it is by hand (0 = in the song)
+  bool fRoamY = false;                  // the next viewChanged() leaves the tracks where a zoom has put them
+  float fRoamLo = 0, fRoamHi = 0;       // ... and how far that was
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr, *fSectionSpacer = nullptr;
   void syncSectionRow();
   std::unique_ptr<song::RangeData> fRangeClip;  // the copied range; null = clips were copied last
@@ -975,6 +1014,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void pushAuto(bool fresh = false);       // the engine's lanes and modulators, when they changed (fresh: a scene just loaded)
   void sendKnob(const song::Knob& k, double n);
   std::vector<std::string> fAutoPids;      // the knobs in the engine's list
+  std::vector<std::string> fAutoSilent;    // volume knobs with a lane or a modulator that are not in it because their track is not heard
   std::unordered_map<std::string, std::chrono::steady_clock::time_point> fMoved;  // when each knob last moved
   double fHeldSent = 0;                    // when laneHeld last told the engine
   std::string fAutoText, fLastKnob, fHeldKnob;
@@ -1036,8 +1076,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string orderPref(const View* row) const;
   std::vector<std::string> orderNow(const std::string& key, const View** row, bool hiddenToo) const;
   void orderControls();
+  struct Bar { const View* view; const char *pref, *name; };
+  std::vector<Bar> bars() const;  // where the buttons stand that can be moved, hidden and renamed
   std::vector<BarExtra*> fExtras;
-  PlayheadTime* fPhTime = nullptr;
   std::shared_ptr<MinuteWaker> fMinute;
   const song::Song* fWorkSong = nullptr;
   double fWorkAt = 0, fActedAt = -1e9;
@@ -1047,6 +1088,9 @@ class ArrangeScreen : public View, public ClipsHost {
   float fPlayFlash = 0, fKickAvg = 0;
   double fKickBeat = -1;
   void buildTopSlot();
+  void buildFloats();
+  View *fHeadTools = nullptr, *fTools = nullptr, *fModeTools = nullptr, *fLiveSpacer = nullptr;  // buildFloats()
+  void placeModes();                     // what stands under the ruler and its rows takes its place
   bool fHdrRight = false;
   View *fTopSlot = nullptr, *fTransportRow = nullptr;
   std::map<std::string, std::vector<double>> fOvers;
@@ -1107,6 +1151,7 @@ class ArrTimeline : public View {
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
+  SkRect overlayArea() const override;  // the strip around the playhead, unless loops play too
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void dropPictures() { fPics.clear(); fNoteH.clear(); fWavePics.clear(); }
   // ---- hands.cpp
@@ -1114,7 +1159,8 @@ class ArrTimeline : public View {
   void stopGlide() { fVel = {0, 0}; fWheel = {}; }
   // the wheel eases out (40 ms) instead of jumping a notch at a time; points, or the log of a zoom factor
   void wheelPan(float dx, float dy, bool precise);
-  void wheelZoomBy(double f, float x, float y);
+  void wheelZoomBy(double f, float x, float y) { wheelZoomBy(f, x, y, fS->wheel.picture); }
+  void wheelZoomBy(double f, float x, float y, bool tall);
   bool wheelZooms() const { return fWheel.zoom != 0 || fWheel.tall != 0; }
   void wheelHeightBy(double f, float y);
   bool holding() const { return fG == G::Hand || fG == G::Pan || fVel.x() != 0 || fVel.y() != 0; }
@@ -1125,6 +1171,13 @@ class ArrTimeline : public View {
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
   static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 16, r.right(), r.bottom() - 3); }  // under the name
+  static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld);  // body and name strip; the name's ink
+  static SkColor clipInk(SkColor color, const Theme& th, bool mute);  // the notes and waves in a clip
+  static SkColor rowColor(const Theme& th, bool selected);            // a track's row behind its clips
+  // Where the notes of a clip stand: its lowest note at the foot, its highest at the top. Fewer than 8 rows: those 8 rows around
+  // them, so that two neighbouring notes stay neighbours. The note editor in the clip uses the same places.
+  struct NoteRows { float hi, step, noteH; float top(int p) const { return (hi - p) * step; } };
+  static NoteRows noteRows(int lo, int hi, float height, float noteH);
   const std::string& hoverClip() const { return fHover.clipId; }
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
   double beatAt(float x) const { return fS->fV.x0 + x / fS->fV.ppb; }
@@ -1133,7 +1186,7 @@ class ArrTimeline : public View {
   void paintPads(SkCanvas* c, const Ctx& x, const std::function<float(double beat)>& at);  // a Live page's pad slots
   LoopDock dock;                  // the space outside the song (loop_dock.h)
   // a clip's notes or waveform in clip beats x 0..1, recorded once
-  sk_sp<SkPicture> clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute = false, float bodyH = 1);  // bodyH: MIDI pictures are in points down
+  sk_sp<SkPicture> clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute = false, float bodyH = 1, float noteH = 5);  // bodyH: MIDI pictures are in points down; noteH: the tallest note
   void drawWaveIn(SkCanvas* c, const Theme& th, int track, int clip, const SkRect& r, float alpha);  // an audio clip's waveform over r (the note editor shows it behind the notes)
 
  private:
@@ -1150,7 +1203,6 @@ class ArrTimeline : public View {
   // ---- clip_tabs.cpp: a clip's colours, and the repeat tabs and resize lines at the ends of the clip under the pointer
   static constexpr float kClipHead = 15;  // the name strip
   static SkColor clipBase(const Theme& th, const song::Track& t, const song::Clip& k);
-  static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld);  // body and name strip; the name's ink
   struct Ends { int first = -1, last = -1; SkRect l, r; float out = 0, rad = 0; };  // the end clips of a clip or a chain, and how far the tabs stick out
   bool endsOf(int track, int clip, Ends& e) const;       // false: too small for tabs
   static float tabHeight(const SkRect& clip) { return std::min(kClipHead, clip.height() / 2); }
@@ -1219,9 +1271,9 @@ class ArrTimeline : public View {
   struct Wheel { double x = 0, y = 0, zoom = 0, tall = 0; bool on() const { return x != 0 || y != 0 || zoom != 0 || tall != 0; } } fWheel;
   double fWheelT = 0;
   float fWheelX = 0, fWheelY = 0, fWheelZy = 0;
+  bool fWheelTall = true;  // the tracks grow with the time in the zoom that glides
   bool wheelStep(double now);
   void wheelStart();
-  void tallerAt(double f, float y);
   int fGhost = -1;  // a clip held where it has no track: the row a new track goes to when it is let go
   int ghostRow(SkPoint p) const;
   void drawGhost(SkCanvas* c, const Ctx& x);
@@ -1274,6 +1326,11 @@ void drawTrackIcon(SkCanvas* c, const song::Track& t, SkRect box, SkColor col, f
 class ArrHeaders : public View {
  public:
   explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; scrolls = 2; outset = 0; lightRoom = true; }
+  static constexpr float kCardR = 6, kCardGap = 1;
+  SkRect card(int track) const;  // a track with its lanes, as it is drawn now
+  bool hitSelf(SkPoint p) const override;  // beside the cards: the arrangement
+  void covers(std::vector<SkRRect>& out) const override;
+  bool hides(const SkRect& win) const;     // nothing of the arrangement shows there
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
@@ -1319,10 +1376,13 @@ class ArrHeaders : public View {
   std::string dragNumber(int track, bool volumeShown) const;  // what the hand moves now, for a row that shows no number for it
 
  private:
+  void eachCard(const std::function<void(const SkRect& r, float radius)>& f) const;  // on the screen: the tracks, the Master, the buttons between
   float laneTopV(int track, int lane) const;
   float laneLine2() const;  // where a lane's buttons sit, from its top
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
+  ui::View* fMeterBox = nullptr;  // holds them
+  std::vector<SkRect> fMeterAt;  // where each was last placed (placeMeters touches only those that moved)
   struct Plan { int at = 0; std::string group; };
   struct Glide { float from; double t0; };  // t0 < 0: it starts with the next frame
   struct Turn { float from, to; double t0; };
@@ -1365,13 +1425,15 @@ class ArrHeaders : public View {
 // task WLP2: the corner over the headers (the web's .cap): auto track zoom and collapse-all buttons
 class ArrCorner : public View {
  public:
-  explicit ArrCorner(ArrangeScreen* s) : fS(s) { height(30); }  // = ArrRuler::kH (the ruler row beside it)
+  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(168); height(24); }
+  bool hitSelf(SkPoint p) const override;  // beside the buttons: what is behind them
+  void covers(std::vector<SkRRect>& out) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 5.5f, 26, 19); }  // 0 auto zoom, 1 collapse, 2 sections
-  SkRect controls() const { return SkRect::MakeXYWH(bounds().width() - 82, 5.5f, 74, 19); }  // which parts the headers show
+  SkRect button(int which) const { return SkRect::MakeXYWH(82 + which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections
+  SkRect controls() const { return SkRect::MakeXYWH(0, 2, 76, 20); }  // which parts the headers show
 
  private:
   ArrangeScreen* fS;
@@ -1380,7 +1442,9 @@ class ArrCorner : public View {
 class ArrRuler : public View {
  public:
   // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row), the sections' lines
-  static constexpr float kH = 30, kRowA = 13, kRowB = 26;
+  static constexpr float kH = 35, kRowA = 16, kRowB = 30;
+  static constexpr SkColor kLoop = 0xffd6a92e, kLoopHi = 0xffecc95c, kLoopInk = 0xff1d1604;  // Logic's yellow (Ilja, 23 Dec 2026), the same in every theme
+  static constexpr SkColor kBarTop = 0xff2b2d32, kBarLow = 0xff24262a;  // its two halves, lighter than the tracks; the corner beside it is one piece with it
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
   bool drawingLoop() const { return fD == D::NewLoop; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
@@ -1437,6 +1501,7 @@ class ArrOverview : public View {
   SkPoint fP0{0, 0};
   float fMapY0 = 0, fBotY = 0;
   double fZoomLeft = 0, fZoomBeat = 0, fZoomT = 0;
+  bool fZoomTall = true;
  public:
   bool gliding() const { return fZoomLeft != 0; }
  private:

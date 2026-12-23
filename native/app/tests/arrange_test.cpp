@@ -11,6 +11,7 @@
 #include <fstream>
 #include <string>
 
+#include "core/ui/win_tab.h"
 #include "core/app_core.h"
 #include "json.h"
 #include "arrange/shapes_window.h"
@@ -131,11 +132,76 @@ int main(int argc, char** argv) {
     const double a0 = S->loopA, b0 = S->loopB;
     S->setLoop(true, 8, 24);
     A->timeline()->invalidate();
+    A->ruler()->invalidate();
     settle(0.2);
     const SkRect tr = A->timeline()->winRect();
     const float y = tr.top() + 110;  // inside the first tracks, before their first clip
     const float in = tr.left() + A->timeline()->xOf(15.3), away = tr.left() + A->timeline()->xOf(27.3);
     check(lum(px(in, y)) > lum(px(away, y)) + 6, "the loop's bars are lighter than the rest (" + std::to_string(lum(px(in, y))) + " / " + std::to_string(lum(px(away, y))) + ")");
+    {  // Ilja, 23 Dec: the loop on the ruler is Logic's yellow, grey while it is off; the scale is in the arrangement's corner
+      const SkRect rw = A->ruler()->winRect();
+      const float lx = rw.left() + A->timeline()->xOf(15.3), ly = rw.top() + 4;
+      SkColor k = px(lx, ly);
+      check(SkColorGetR(k) > 190 && SkColorGetG(k) > 140 && SkColorGetB(k) < 110, "the loop on the ruler is yellow");
+      k = px(rw.left() + A->timeline()->xOf(27.3), ly);
+      check(std::abs((int)SkColorGetR(k) - (int)SkColorGetB(k)) < 20, "beside the loop the ruler is grey");
+      // the diagonal lines: brighter and darker in turn along the strip, on both sides of the loop, only while it is on
+      auto stripes = [&](double from, double to) {
+        int lo = 255, hi = 0;
+        for (float sx = A->timeline()->xOf(from); sx < A->timeline()->xOf(to); sx += 1) {
+          const int g = SkColorGetG(px(rw.left() + sx, rw.top() + 2));
+          lo = std::min(lo, g);
+          hi = std::max(hi, g);
+        }
+        return hi - lo;
+      };
+      check(stripes(4.5, 7.5) >= 6 && stripes(24.5, 27.5) >= 6, "diagonal lines on both sides of the loop");
+      {  // they go on to both ends of the ruler: over the track headers on the left, and before bar 1
+        const auto v0 = A->view();
+        auto strip = [&](float from, float to) {  // the widest stretch without a change of brightness
+          float flat = 0, most = 0;
+          int last = -1;
+          for (float sx = from; sx < to; sx += 1) {
+            const int g = SkColorGetG(px(rw.left() + sx, rw.top() + 2));
+            flat = last >= 0 && std::abs(g - last) < 3 ? flat + 1 : 0;
+            most = std::max(most, flat);
+            last = g;
+          }
+          return most;
+        };
+        for (const double at : {40.0, -6.0}) {
+          auto v = v0;
+          v.x0 = at;
+          v.ppb = 40;
+          A->showView(v);
+          settle(0.2);
+          float l = A->ruler()->area().left(), r = A->ruler()->area().right();
+          shot(at < 0 ? "loop-lines-before-song" : "loop-lines-left");
+          check(l < 0, "the ruler goes on over the track headers");
+          if (at > 0) {  // the light stripes are as wide as the dark ones: half of ten pairs (24.8 points each here) is light
+            std::vector<int> g;
+            for (int i = 0; i < 248; ++i) g.push_back(SkColorGetG(px(rw.left() + 400 + i, rw.top() + 2)));
+            auto q = g;
+            std::sort(q.begin(), q.end());
+            const int half = (q[12] + q[235]) / 2;
+            const auto light = std::count_if(g.begin(), g.end(), [&](int x) { return x > half; });
+            check(light > 109 && light < 139, "light and dark diagonal lines are equally wide (" + std::to_string(light) + " of 248 light)");
+          }
+          check(strip(l + 6, at < 0 ? A->timeline()->xOf(7.8) : r - 6) < 24, std::string("diagonal lines to the ends of the ruler, ") + (at < 0 ? "before bar 1" : "inside the song"));
+        }
+        A->showView(v0);
+        settle(0.2);
+      }
+      S->setLoop(false, 8, 24);
+      A->ruler()->invalidate();
+      settle(0.1);
+      check(stripes(4.5, 7.5) < 4 && stripes(24.5, 27.5) < 4, "no diagonal lines while looping is off");
+      k = px(lx, ly);
+      check(std::abs((int)SkColorGetR(k) - (int)SkColorGetB(k)) < 24, "the loop is grey while looping is off");
+      S->setLoop(true, 8, 24);
+      A->ruler()->invalidate();
+      settle(0.1);
+    }
     shot("loop-band");
     S->setLoop(on0, a0, b0);
     A->toggleTrack(2, "solo");
@@ -149,6 +215,103 @@ int main(int argc, char** argv) {
     S->redo();
     A->edited(true);
     settle(0.3);
+    {  // benchmark B1 (23 Dec 2026): Mute / Solo and scrolling were the costly frames of a 64 track song
+      auto grab = [&] { SkPixmap pm; surf->peekPixels(&pm); return std::vector<uint8_t>((const uint8_t*)pm.addr(), (const uint8_t*)pm.addr() + pm.computeByteSize()); };
+      std::string where;  // the box of the pixels that differ by more than one step
+      int many = 0;       // how many colour values differ by more than one step
+      auto worst = [&](const std::vector<uint8_t>& a, const std::vector<uint8_t>& b) {
+        int w = 0, x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1;
+        many = 0;
+        const int pw = int(W * gScale);
+        for (size_t i = 0; i < a.size(); ++i) {
+          const int d = std::abs((int)a[i] - (int)b[i]);
+          w = std::max(w, d);
+          if (d > 1) { ++many; const int x = int(i / 4) % pw, y = int(i / 4) / pw; x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); }
+        }
+        where = x1 < 0 ? "" : " at " + std::to_string(x0) + "," + std::to_string(y0) + " to " + std::to_string(x1) + "," + std::to_string(y1);
+        return w;
+      };
+      settle(0.4);
+      {
+        const std::vector<uint8_t> part = grab();
+        app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
+        const int d = worst(part, grab());
+        check(d <= 16 && many <= 96, "before: the picture is the same as when all of it is drawn again (" + std::to_string(many) + " values differ, by " + std::to_string(d) + " at most" + where + ")");
+      }
+      int plain = 0;  // a track with clips that is in no group
+      while (S->tracks[plain].bus || S->tracks[plain].clips.empty() || !S->tracks[plain].grp.empty()) ++plain;
+      const int group = 3, inside = 5;
+      check(S->tracks[group].group && S->tracks[inside].grp == S->tracks[group].id, "track 4 is a group, track 6 is in it");
+      struct Click { int t; const char* key; int heard; };  // heard: a track that turns silent or comes back with it
+      for (const Click& q : {Click{group, "mute", inside}, Click{group, "solo", plain}, Click{group, "solo", plain}, Click{group, "mute", inside},
+                             Click{plain, "mute", plain}, Click{plain, "mute", plain}, Click{inside, "solo", plain}, Click{inside, "solo", plain}}) {
+        const char* key = q.key;
+        const auto loads = A->stats.loads, sent = A->stats.levelsSent;
+        const double vol0 = S->liveVols()[q.heard];
+        A->toggleTrack(q.t, key);
+        frame();
+        const double share = app.ui().stats().dirtyShare;
+        settle(0.8);  // the light around a lamp that came or went follows by itself; so does the glass of a panel the row lies under
+        const std::vector<uint8_t> part = grab();
+        app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
+        const int d = worst(part, grab());
+        const std::string k = std::string(key) + " of track " + std::to_string(q.t + 1);
+        if (d > 16 || many > 96) {  // both pictures, to look at
+          static int nth = 0;
+          const SkImageInfo ii = SkImageInfo::MakeN32Premul(int(W * gScale), int(H * gScale), SkColorSpace::MakeSRGB());
+          SkFILEWStream fa((out + "/row-part-" + std::to_string(nth) + ".png").c_str()), fb((out + "/row-full-" + std::to_string(nth++) + ".png").c_str());
+          SkPngEncoder::Encode(&fa, SkPixmap(ii, part.data(), ii.minRowBytes()), {});
+          SkPixmap pm; surf->peekPixels(&pm);
+          SkPngEncoder::Encode(&fb, pm, {});
+        }
+        check(A->stats.loads == loads && A->stats.levelsSent == sent + 1 && A->engine().lastParams.find("\"k\":\"vol\"") != std::string::npos,
+              k + ": the engine gets the tracks' levels live, not the song again (" + A->engine().lastParams.substr(0, 60) + ")");
+        check((S->liveVols()[q.heard] == 0) != (vol0 == 0), k + ": a track turns silent or comes back");
+        check(share < 0.35, k + ": only the track's row is redrawn, not the arrangement (" + std::to_string(share) + " of the window)");
+        // an area that ends inside a shape (here a small arrow of a button that floats over the rows) draws a few of its
+        // edge pixels a shade differently, as every partly redrawn frame does; a row left stale would be thousands of pixels
+        check(d <= 16 && many <= 96, k + ": the picture is the same as when all of it is drawn again (" + std::to_string(many) + " values differ, by " + std::to_string(d) + " at most" + where + ")");
+      }
+      {  // the flags set in the tracks as they are = the tracks read again from the song; undo and redo as well
+        auto flags = [&] { std::string f; for (const song::Track& t : S->tracks) f += t.mute ? (t.solo ? 'B' : 'M') : (t.solo ? 'S' : '.'); return f; };
+        auto fromSong = [&] { std::string f; const fm::Value T = S->value().get("tracks"); for (size_t i = 0; i < T.size(); ++i) { const fm::Value vm = T.at(i).get("mute"), vs = T.at(i).get("solo"); const bool m = vm.isBool() && vm.boolean(), so = vs.isBool() && vs.boolean(); f += m ? (so ? 'B' : 'M') : (so ? 'S' : '.'); } return f; };
+        const std::string f0 = flags();
+        const size_t clips0 = S->tracks[plain].clips.size();
+        A->toggleTrack(plain, "mute");
+        A->toggleTrack(inside, "solo");
+        const std::string f1 = flags();
+        check(f1 != f0 && f1 == fromSong() && S->tracks[plain].clips.size() == clips0, "Mute and Solo are set in the tracks as the song has them (" + f1.substr(0, 30) + ")");
+        S->undo();
+        S->undo();
+        check(flags() == f0 && flags() == fromSong(), "undo takes them back");
+        S->redo();
+        check(flags() == fromSong() && flags() != f0, "redo sets them again");
+        S->undo();
+        A->edited(true);
+        settle(0.3);
+        check(flags() == f0 && flags() == fromSong(), "and back as it was");
+      }
+      const fm::Value sc = S->sceneLive(48000, out + "/state/audio").get("nodes");
+      const std::vector<double> lv = S->liveVols();
+      bool same = sc.size() == lv.size();
+      for (size_t i = 0; same && i < lv.size(); ++i) same = std::fabs(sc.at(i).get("vol").num() - lv[i]) < 1e-12;
+      check(same, "the live levels are the scene's levels");
+      // scrolling and zooming lay out nothing; the track levels sit where a layout would put them
+      const ui::ArrView v0 = A->view();
+      const auto lay = app.ui().stats().layouts;
+      for (int i = 0; i < 24; ++i) { A->timeline()->wheelPan(i % 3 ? 9.3f : -4.1f, i < 16 ? -7.3f : 5.9f, true); frame(); }
+      check(app.ui().stats().layouts == lay, "scrolling lays out nothing (" + std::to_string(app.ui().stats().layouts - lay) + " layouts in 24 frames)");
+      std::vector<SkRect> at0;
+      for (auto* m : A->headers()->meterViews()) at0.push_back(m->frame());
+      A->headers()->relayout();
+      frame();
+      bool put = app.ui().stats().layouts == lay + 1;
+      for (size_t i = 0; i < at0.size(); ++i) put = put && A->headers()->meterViews()[i]->frame() == at0[i];
+      check(put && !at0.empty(), "the track levels sit where a layout puts them");
+      A->view() = v0;
+      A->viewChanged();
+      settle(0.2);
+    }
     int ti = 0;
     while (S->tracks[ti].clips.empty()) ++ti;
     const double at = S->tracks[ti].clips[0].start + 2;
@@ -353,7 +516,7 @@ int main(int argc, char** argv) {
   SkRect tr = A->timeline()->winRect();
   double ppb0 = A->view().ppb;
   ScrollEvent z;
-  z.x = tr.centerX(); z.y = tr.centerY(); z.dy = 60; z.mods = kCtrl;
+  z.x = tr.centerX(); z.y = tr.centerY(); z.dy = 60; z.mods = kPrimary;
   app.scroll(z);
   frame();
   const double ppbFirst = A->view().ppb;
@@ -379,7 +542,7 @@ int main(int argc, char** argv) {
   auto t0 = clk::now();
   for (int i = 0; i < 30; ++i) {
     ScrollEvent s;
-    s.x = tr.centerX(); s.y = tr.centerY(); s.dy = (i % 2 ? 3.f : -3.f); s.mods = kCtrl; s.precise = true;
+    s.x = tr.centerX(); s.y = tr.centerY(); s.dy = (i % 2 ? 3.f : -3.f); s.mods = kPrimary; s.precise = true;
     app.scroll(s);
     frame();
   }
@@ -409,7 +572,7 @@ int main(int argc, char** argv) {
     A->viewChanged();
     settle(0.2);
     ScrollEvent w;
-    w.x = tr.left() + 300; w.y = tr.top() + 210; w.mods = kCtrl;
+    w.x = tr.left() + 300; w.y = tr.top() + 210; w.mods = kPrimary;
     auto turn = [&](float dy, int n = 1) { for (int i = 0; i < n; ++i) { w.dy = dy; app.scroll(w); settle(0.4); } };
     auto beat = [&] { return A->view().x0 + 300 / A->view().ppb; };
     auto place = [&] { const auto r = A->rowAt(A->view().y0 + 210); return r.track + r.in; };
@@ -435,14 +598,87 @@ int main(int argc, char** argv) {
     app.pinch({w.x, w.y, 1.3f});
     settle(0.4);
     check(A->view().ppb > 14 && std::fabs(A->trackScale() - A->view().ppb / 12) < 0.01, "a pinch zooms the same way");
+    // the keys: only wider, only taller, and with Shift or Alt in a pinch
+    auto held = [&](uint32_t mods, float dy, float dx = 0) { w.mods = mods; w.dy = dy; w.dx = dx; app.scroll(w); settle(0.4); w.mods = kPrimary; w.dx = 0; };
+    struct Look { double p; float s, l; };
+    auto look = [&] { return Look{A->view().ppb, A->trackScale(), A->view().laneH}; };
+    auto near3 = [](double a, double b) { return std::fabs(a / b - 1) < 0.002; };
+    auto onlyWider = [&](Look a, Look b) { return b.p > a.p * 1.2 && b.s == a.s && b.l == a.l; };
+    auto onlyTaller = [&](Look a, Look b) { return b.p == a.p && b.s > a.s * 1.2 && near3(b.s / a.s, b.l / a.l); };
+    Look a = look();
+    // the Mac's single key: Control alone (Cmd stays the zoom key)
+    P.set("arrange.zoomOtherKey", frame::Json("control"));
+    held(kCtrl, 48);
+    check(onlyWider(a, look()), "Control alone: only wider");
+    held(kCtrl, -48);
+    check(near3(look().p, a.p) && look().s == a.s, "and thinner again");
+    held(kCmd, 30);
+    check(look().p > a.p * 1.2 && near3(look().p / a.p, look().s / a.s), "Cmd still zooms like a picture");
+    held(kCmd, -30);
+    a = look();
+    for (uint32_t k : {(uint32_t)kCtrl, (uint32_t)kShift}) {
+      app.pinch({w.x, w.y, 1.3f, Phase::None, k}); settle(0.4);
+      check(onlyWider(a, look()), "Control or Shift + pinch: only wider");
+      app.pinch({w.x, w.y, 1 / 1.3f, Phase::None, k}); settle(0.4);
+    }
+    app.pinch({w.x, w.y, 1.3f}); settle(0.4);
+    check(look().p > a.p * 1.2 && near3(look().p / a.p, look().s / a.s), "a plain pinch still zooms like a picture");
+    app.pinch({w.x, w.y, 1 / 1.3f}); settle(0.4);
+    P.set("arrange.zoomOtherKey", frame::Json("ctrl+shift"));  // two keys, as on Windows
+    a = look();
+    const double b2 = beat();
+    held(kCtrl | kShift, 48);
+    check(onlyWider(a, look()) && std::fabs(beat() - b2) < 0.01, "Ctrl + Shift + wheel: only wider, around the pointer");
+    shot("zoom-key-wider");
+    held(kCtrl | kShift, 0, -48);
+    check(near3(look().p, a.p) && look().s == a.s, "and thinner again, also when the Mac turns the wheel sideways");
+    held(kCmd | kShift, 48); held(kCmd | kShift, -48);
+    check(near3(look().p, a.p) && look().s == a.s, "Cmd + Shift does the same");
+    a = look();
+    const float r2 = place();
+    held(kAlt, 48);
+    check(onlyTaller(a, look()) && std::fabs(place() - r2) < 0.02, "Alt + wheel: only taller, the lanes too, around the pointer");
+    shot("zoom-key-taller");
+    held(kAlt, -48);
+    check(near3(look().s, a.s) && near3(look().l, a.l), "and lower again");
+    for (int i = 0; i < 8; ++i) held(kAlt, -60);
+    check(std::fabs(A->trackScale() - A->minTrackScale()) < 1e-4 && A->view().ppb == a.p, "Alt stops at the lowest tracks");
+    held(kAlt, 48);
+    check(A->trackScale() > A->minTrackScale() * 1.3, "and turning back works at once");
+    A->setTrackScale(a.s); A->view().laneH = a.l; A->rowsChanged();
+    a = look();
+    app.pinch({w.x, w.y, 1.3f, Phase::None, kShift}); settle(0.4);
+    check(onlyWider(a, look()), "Shift + pinch: only wider");
+    a = look();
+    app.pinch({w.x, w.y, 1.3f, Phase::None, kAlt}); settle(0.4);
+    check(onlyTaller(a, look()), "Alt + pinch: only taller");
+    a = look();
+    held(kCtrl | kAlt, 30);
+    check(onlyTaller(a, look()), "Ctrl + Alt too (a pinch on a Windows touchpad)");
+    {  // over the ruler and the Map the same keys
+      const float wx = w.x, wy = w.y;
+      const SkRect ru = A->ruler()->winRect(), mp = A->overview()->winRect();
+      for (auto [q, name] : {std::pair{SkPoint{ru.left() + 300, ru.centerY()}, "ruler"}, {SkPoint{mp.centerX(), mp.centerY()}, "Map"}}) {
+        w.x = q.x(); w.y = q.y();
+        a = look(); held(kCtrl | kShift, 30);
+        check(onlyWider(a, look()), std::string("only wider over the ") + name);
+        a = look(); held(kAlt, 30);
+        check(onlyTaller(a, look()), std::string("only taller over the ") + name);
+      }
+      w.x = wx; w.y = wy;
+    }
     // the other choice: wider only
     P.set("arrange.zoomStyle", frame::Json("wide"));
+    a = look();
+    held(kCtrl | kShift, -48);
+    check(look().p < a.p * 0.8 && near3(look().p / a.p, look().s / a.s) && near3(look().p / a.p, look().l / a.l), "Zoom style, Wider only: the same keys zoom like a picture");
     const float s1 = A->trackScale(), l1 = A->view().laneH, y1 = A->view().y0;
     const double p1 = A->view().ppb;
     turn(48);
     check(A->view().ppb > p1 * 1.4 && A->trackScale() == s1 && A->view().laneH == l1 && A->view().y0 == y1, "Zoom style, Wider only: the tracks keep their height");
     shot("zoom-wide");
     P.reset("arrange.zoomStyle");
+    P.reset("arrange.zoomOtherKey");
     check(A->wheel.picture, "like a picture is the usual one");
     A->view() = keep;
     A->rowsChanged();
@@ -554,6 +790,7 @@ int main(int argc, char** argv) {
   A->viewChanged();
   settle(0.2);
   int loads0 = (int)A->stats.loads;
+  const auto levels0 = A->stats.levelsSent;
   SkRect mb = A->headers()->buttonRect(2, 0);
   SkRect hw = A->headers()->winRect();
   float mx = hw.left() + mb.centerX(), my = hw.top() + mb.centerY();
@@ -562,7 +799,7 @@ int main(int argc, char** argv) {
   app.pointer({PointerEvent::Up, mx, my, 0, 1, 0});
   settle(0.3);
   check(S->tracks[2].mute, "clicking M mutes the Bass");
-  check((int)A->stats.loads == loads0 + 1, "the engine gets the new scene");
+  check((int)A->stats.loads == loads0 && A->stats.levelsSent == levels0 + 1, "the engine gets the track's level, not the song again");
   check(S->sceneJson(48000, "").find("\"id\":\"93nsuock\",\"kind\":\"midi\",\"vol\":0") != std::string::npos, "the muted track goes to the engine at volume 0");
   {  // task WLP2: the web header's buttons and boxes
     auto clickAt = [&](SkRect r) {
@@ -707,6 +944,7 @@ int main(int argc, char** argv) {
       for (auto* k : all) seen &= k->winRect().bottom() <= D->browser()->winRect().bottom() - 20;
       const float h0 = D->browser()->bounds().height(), w0 = all.empty() ? 0 : all[0]->bounds().height();
       check(seen && D->winRect().top() >= 56, "browser: all " + std::to_string(all.size()) + " effects in view at " + std::to_string(W) + "x" + std::to_string(H));
+      shot("browser-effects");
       D->browser()->setCards(true);
       settle(0.2);
       all = D->browser()->visibleCards();
@@ -1066,14 +1304,6 @@ int main(int argc, char** argv) {
       A->hideControl("top.help", false);
       settle(0.1);
       check(off && !hp->hidden() && P.flag("general.tourButton"), "the Tutorial button's switch, and it follows the button's own menu");
-      A->locate(S->endBeat / 6);
-      settle(0.1);
-      check(A->playheadTime()->shown() && A->playheadTime()->text().find(':') != std::string::npos, "the time stands above the playhead (" + A->playheadTime()->text() + ")");
-      shot("playhead-time");
-      P.set("arrange.phTime", frame::Json(false));
-      settle(0.1);
-      check(!A->playheadTime()->shown(), "and goes with its switch");
-      P.reset("arrange.phTime");
       A->locate(0);
       // a quiet wave grows under the mouse and goes back
       for (size_t ti = 0, done = 0; ti < S->tracks.size() && !done; ++ti)
@@ -1397,6 +1627,7 @@ int main(int argc, char** argv) {
     A->select({}, false);
     Z h = at(l.right() + 14, l.top() + 6);
     check(h.zone == Z::Repeat && h.clipId == ch.back(), "the tab is grabbed from outside the clip");
+    check(at(l.right() + 21, l.top() + 6).zone == Z::Repeat, "and from further out than it sticks out");
     check(at(l.right() + 14, l.bottom() - 6).zone != Z::Repeat, "below the tab there is nothing of the clip outside it");
     check(at(l.right() - 2, l.bottom() - 6).zone == Z::ResizeR && at(f.left() + 2, f.bottom() - 6).zone == Z::ResizeL, "the edges below the tabs resize, also on a repeated clip");
     check(at(f.right() - 2, f.top() + 6).zone == Z::Body && at(f.right() - 2, f.bottom() - 6).zone == Z::Body, "a seam between two repeats is no edge");
@@ -1711,13 +1942,13 @@ int main(int argc, char** argv) {
       check(S->tracks[2].id == bass && S->tracks[2].grp == grp, "and moving right puts it in again");
       // a whole group, past the next one
       const int n1 = 3;
-      const float to = A->rowTop(n1 + 3) + 20;
-      press(hx, hw.top() + 12);
-      for (int i = 1; i <= 12; ++i) { app.pointer({PointerEvent::Move, hx, hw.top() + 12 + to * i / 12, 0, 1, 0}); frame(); }
+      const float y0 = hw.top() + A->rowTop(0) + 12, to = A->rowTop(n1 + 3) - A->rowTop(0) + 20;
+      press(hx, y0);
+      for (int i = 1; i <= 12; ++i) { app.pointer({PointerEvent::Move, hx, y0 + to * i / 12, 0, 1, 0}); frame(); }
       shot("group-drag");
       check(A->heldRows == 3, "a group is dragged with its tracks");
       app.key({true, false, Key::Escape, 0});
-      release(hx, hw.top() + 12 + to);
+      release(hx, y0 + to);
       settle(0.3);
       check(ids() == before, "and goes back whole on Esc");
       app.key({true, false, Key::Z, kPrimary});
@@ -2540,6 +2771,70 @@ int main(int argc, char** argv) {
     settle(0.3);
     shot("map-wave-menu");
     app.ui().closeLayersAbove(nullptr);
+    {  // the rows of switches are away until the pointer is near them
+      settle(0.5);
+      auto to = [&](PointerEvent::Kind k, SkPoint p) { const float z = app.ui().zoom(); app.pointer({k, p.x() * z, p.y() * z, 0, 1, 0}); };
+      auto& rows = map->chipRows();
+      auto seen = [&](bool a, bool b, bool c) { return rows.size() == 3 && rows[0]->alpha == (float)a && rows[1]->alpha == (float)b && rows[2]->alpha == (float)c; };
+      const SkRect mr = map->winRect();
+      const SkPoint away{r.centerX(), r.bottom() - 8}, tracks{r.centerX(), mr.top() - 200};
+      to(PointerEvent::Move, tracks);
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: away while the pointer is elsewhere");
+      shot("map-switches-away");
+      settle(6);  // the spectrum has fallen to its bottom edge
+      int n = 0;
+      for (int i = 0; i < 30; ++i) n += frame();
+      check(n == 0, "Map switches: away, nothing is drawn (" + std::to_string(n) + ")");
+      to(PointerEvent::Move, away);
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: the lower part of the Map does not bring them up");
+      const SkRect heat = rows[2]->children()[0]->winRect();
+      to(PointerEvent::Move, {heat.centerX() + 20, heat.bottom() + 15});
+      settle(0.5);
+      check(seen(0, 0, 1), "Map switches: near the wave's row, that row comes up");
+      shot("map-switches-near");
+      const bool h0 = w->heat;
+      to(PointerEvent::Move, heat.center());
+      to(PointerEvent::Down, heat.center());
+      to(PointerEvent::Up, heat.center());
+      settle(0.3);
+      check(w->heat != h0, "Map switches: a click works as before");
+      to(PointerEvent::Move, away);
+      settle(0.5);
+      check(seen(0, 0, 0) && w->heat != h0, "Map switches: they go again and keep what is set");
+      w->heat = h0;
+      const SkRect g = rows[0]->winRect(), sg = rows[1]->winRect();
+      to(PointerEvent::Move, {g.left() + 4, g.centerY()});
+      settle(0.5);
+      check(seen(1, 0, 0), "Map switches: the stereo picture's own row");
+      to(PointerEvent::Move, sg.center());
+      settle(0.5);
+      check(seen(0, 1, 0), "Map switches: the spectrum's own row");
+      const SkRect dd = rows[2]->children().back()->winRect();  // the waveform style
+      to(PointerEvent::Move, dd.center());
+      to(PointerEvent::Down, dd.center());
+      to(PointerEvent::Up, dd.center());
+      settle(0.4);
+      to(PointerEvent::Move, tracks);
+      settle(0.5);
+      check(seen(0, 0, 1), "Map switches: an open drop-down keeps its row");
+      app.ui().closeLayersAbove(nullptr);
+      to(PointerEvent::Move, {tracks.x() + 1, tracks.y()});
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: with the drop-down closed they go");
+      to(PointerEvent::Move, away);
+      to(PointerEvent::Down, away);  // drags the wave; the song stays as it is
+      to(PointerEvent::Move, heat.center());
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: dragging something past them does not bring them up");
+      to(PointerEvent::Up, heat.center());
+      to(PointerEvent::Leave, heat.center());
+      settle(0.5);
+      check(seen(0, 0, 0), "Map switches: the pointer leaves the window, they go");
+      A->locate(4);  // the wave comes back after the drag
+      settle(1);
+    }
     // every place and style draws; the choices are kept
     for (int pl = 0; pl < 4; ++pl) {
       w->place = (ui::MapWave::Place)pl;
@@ -2589,7 +2884,7 @@ int main(int argc, char** argv) {
       SkPixmap pm;
       surf->peekPixels(&pm);
       std::vector<SkColor> px;
-      for (int y = (int)(r.top() * gScale) + 2; y < (int)(r.bottom() * gScale) - 2; y += 3)
+      for (int y = (int)((r.top() + ui::ArrangeScreen::kBand) * gScale) + 2; y < (int)(r.bottom() * gScale) - 2; y += 3)
         for (int x = (int)(r.left() * gScale) + 2; x < (int)(r.right() * gScale) - 40; ++x) px.push_back(pm.getColor(x, y));
       return px;
     };
@@ -2641,11 +2936,14 @@ int main(int argc, char** argv) {
     shot("look-grid-key");
     grave.down = false;
     app.key(grave);
-    check(differ(held, close) > 0.1 && differ(pic(), close) == 0, "Hold ` for bar and track numbers, let go and they are gone");
+    { const double on = differ(held, close); const double off = differ(pic(), close); check(on > 0.1 && off == 0, "Hold ` for bar and track numbers, let go and they are gone " + std::to_string(on) + " " + std::to_string(off)); }
     P.set("look.gridCross", frame::Json(false));
+    A->timeline()->invalidate();
+    settle(0.1);
+    const auto plain = pic();  // the scale in the corner is gone too
     grave.down = true;
     app.key(grave);
-    check(differ(pic(), close) == 0, "Grid coordinates off: the key does nothing");
+    check(differ(pic(), plain) == 0, "Grid coordinates off: the key does nothing");
     grave.down = false;
     app.key(grave);
     P.reset("look.gridCross");
@@ -2684,7 +2982,7 @@ int main(int argc, char** argv) {
           if (!A->song()->tracks[t].hidden && A->song()->tracks[t].clips[k].rg.empty() && A->song()->tracks[t].clips[k].len <= 16) { mt = (int)t; mc = (int)k; break; }
       const song::Clip w = A->song()->tracks[mt].clips[mc];
       A->select({}, false);
-      A->scrollBy(w.start - A->view().x0 - 1, A->rowTop(mt) - A->view().y0 - 60);
+      A->scrollBy(w.start - A->view().x0 - 1, A->rowTop(mt) - A->view().y0 - 90);
       A->zoomAt(24 / A->view().ppb, 24);
       settle(0.4);
       const SkRect r = T->winRect();
@@ -2726,7 +3024,7 @@ int main(int argc, char** argv) {
     settle(0.2);
     auto playX = [&] { return (A->beatNow() - A->view().x0) * A->view().ppb; };
     ScrollEvent zoom;
-    zoom.x = r.right() - 60; zoom.y = r.centerY(); zoom.dy = 20; zoom.mods = kCtrl;
+    zoom.x = r.right() - 60; zoom.y = r.centerY(); zoom.dy = 20; zoom.mods = kPrimary;
     const double x0 = playX();
     P.set("arrange.zoomAround", frame::Json("playhead"));
     app.scroll(zoom);
@@ -2807,10 +3105,13 @@ int main(int argc, char** argv) {
   }
   {  // beside its tab the Mixer starts lower: the playhead goes on down to the window itself, also at its round corners
     auto* M = A->mixer();
+    const bool out = ui::WinTab::alwaysOut;
+    ui::WinTab::alwaysOut = true;  // its pills are out: the line stops at them
     if (M->hidden()) A->toggleMixer();
     settle(0.6);
-    M->moveTo(A->timeline()->winRect().left() + 60, 100);
-    settle(0.3);
+    M->moveTo(A->timeline()->winRect().left() + 330, 100);  // right of the buttons that float there
+    app.pointer({PointerEvent::Move, 5, 5});  // any move brings the pills out
+    settle(0.5);
     const SkRect m = M->winRect();
     const float t0 = A->timeline()->winRect().left(), body = m.top() + 24, tab = m.left() + M->tabRect().left();
     auto lineAt = [&](float want, float edge, bool corner, const char* what) {
@@ -2829,7 +3130,8 @@ int main(int argc, char** argv) {
     lineAt((m.left() + tab) / 2, body, false, "beside its tab");
     shot("mixer-playhead");
     lineAt(m.left() + 2, body, true, "at its round corner");
-    lineAt(tab + 3, m.top(), true, "at its tab");
+    lineAt(tab + 6, m.top(), true, "at its pill");  // left of its name
+    ui::WinTab::alwaysOut = out;
     A->toggleMixer();
     settle(0.2);
   }

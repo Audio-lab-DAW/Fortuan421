@@ -340,7 +340,12 @@ int main(int argc, char** argv) {
   for (auto* p : D->chain()->panels()) q0 += p->looksAsked;
   settle(1);
   for (auto* p : D->chain()->panels()) q1 += p->looksAsked;
-  check(q0 == q1, "at rest the dials cost nothing");
+  // a dial a modulator moves goes on showing it while the song stands (Ilja, 22 Dec 2026): only those dials are asked,
+  // 30 times a second at most; without one, nothing is asked at all
+  bool moving = false;
+  for (auto* p : D->chain()->panels()) moving = moving || p->modsMove();
+  std::printf("     at rest: %llu looks asked in a second, a modulator moves a shown dial: %s\n", (unsigned long long)(q1 - q0), moving ? "yes" : "no");
+  check(moving ? q1 - q0 <= 31 * 12 : q0 == q1, "at rest only the dials a modulator moves are asked, 30 times a second");
   app.reset();
 
 #ifdef FN_KNOBS_ENGINE

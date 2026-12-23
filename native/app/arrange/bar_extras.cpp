@@ -198,65 +198,7 @@ bool BarExtra::pointer(const PointerEvent& e, SkPoint p) {
   return true;
 }
 
-// ---- the time above the playhead
-
-PlayheadTime::PlayheadTime(ArrangeScreen* s) : fS(s) {
-  YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
-  YGNodeStyleSetPosition(node(), YGEdgeLeft, 0);
-  YGNodeStyleSetPosition(node(), YGEdgeRight, 0);
-  YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
-  YGNodeStyleSetPosition(node(), YGEdgeBottom, 0);
-  cursor = Cursor::Point;
-  tip = "Playhead time: where the playhead is, in minutes and seconds. Click: the Time Machine";
-}
-
-void PlayheadTime::step() {
-  bool show = on && !hidden() && fS->song();
-  SkRect at = SkRect::MakeEmpty();
-  std::string t;
-  if (show) {
-    const float px = fS->playheadWinX() - winRect().left();
-    const SkRect free = fS->topFree();  // between the song tabs and the first button, in this view's points
-    at = SkRect::MakeXYWH(std::round(px) - 24, 4, 48, 18);
-    show = free.width() > 0 && at.left() >= free.left() && at.right() <= free.right();
-  }
-  if (show) {
-    const long s = (long)std::max(0.0, fS->song()->tempo.secOf(fS->beatNow()));
-    char b[32];
-    if (s >= 3600) std::snprintf(b, sizeof b, "%ld:%02ld:%02ld", s / 3600, s / 60 % 60, s % 60);
-    else std::snprintf(b, sizeof b, "%ld:%02ld", s / 60, s % 60);
-    t = b;
-  }
-  if (show == fShown && (!show || (at == fAt && t == fText))) return;
-  fShown = show; fAt = at; fText = t;
-  overlayMoved();  // drawn over the finished picture, like the playhead itself: nothing under it is painted again
-}
-
-void PlayheadTime::paintOverlay(SkCanvas* c, const Ctx& x) {
-  if (!fShown) return;
-  const float half = textW(x, fText, 10.5f) / 2 + 6;  // a hint may stand here: the time covers its piece of the bar
-  if (!fS->hintLine()->hint().empty()) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(fAt.centerX() - half, fAt.top(), fAt.centerX() + half, fAt.bottom()), 4, 4), fillP(pageC(0xff14161a)));
-  textAt(c, x, fText, fAt.centerX() - textW(x, fText, 10.5f) / 2, fAt.centerY() + 4, 10.5f, 0xffa9afbe);
-}
-
-bool PlayheadTime::pointer(const PointerEvent& e, SkPoint) {
-  if (e.kind != PointerEvent::Down || e.button != 0) return e.kind == PointerEvent::Up;
-  if (fS->runCmd) fS->runCmd("project.timeMachine");
-  return true;
-}
-
 // ---- on the screen
-
-float ArrangeScreen::playheadWinX() const { return fRuler->winRect().left() + float((fBeat - fV.x0) * fV.ppb); }
-
-SkRect ArrangeScreen::topFree() const {
-  const SkRect r = fStatus->winRect(), t = fPhTime->winRect();
-  if (!r.contains(r.centerX(), r.centerY())) return SkRect::MakeEmpty();
-  const float x = fRuler->winRect().left();
-  return SkRect::MakeLTRB(std::max(r.left() + fStatus->statusWidth(), x) - t.left(), 0, r.right() - t.left(), t.height());
-}
-
-void ArrangeScreen::showPlayheadTime(bool on) { if (fPhTime) { fPhTime->on = on; fPhTime->step(); } }
 
 // wakes the app once a minute while a part shows the time: nothing is drawn unless the minute is a new one
 class MinuteWaker {
@@ -303,7 +245,6 @@ void ArrangeScreen::stepExtras(double now) {
       fSong->setViewValue("work", fm::objWith(fm::objWith(fm::emptyObj(), fm::key("a"), fm::Value::num(std::floor(extraState.worked))), fm::key("o"), fm::Value::num(std::floor(extraState.open))));
   }
   for (BarExtra* e : fExtras) if (!e->hidden()) e->step(now);
-  if (fPhTime) fPhTime->step();
 }
 
 void ArrangeScreen::midiSeen(int note) {

@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 6): see song.h.
 #include "song/song.h"
+
+#include "song/auto_colours.h"
 #include "song/knobs.h"
 #include "song/env_layers.h"
 #include "song/shape.h"
@@ -160,8 +162,8 @@ bool decodePart(const std::string& bytes, const Audio& a, std::vector<float>& L,
 }  // namespace
 
 Song::Song() {
-  fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>&) { rebuild(); });
-  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); });
+  fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); keepAutoColours(tx, fStore.root()); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -482,6 +484,24 @@ Clip Song::clipFrom(const Value& c) {
   }
   x.cut = num(c.get("cutF"));
   return x;
+}
+
+// A change of nothing but tracks' Mute and Solo: the flags are set in the tracks as they are; the song's tracks, clips and
+// notes are not all read again (7 ms of every Mute click in a 64 track song, benchmark B1, 23 Dec 2026). Undo and redo too.
+bool Song::onlyFlags(const std::vector<fm::Op>& ops) {
+  static const fm::KeyId kTracks = fm::key("tracks"), kMute = fm::key("mute"), kSolo = fm::key("solo");
+  if (ops.empty()) return false;
+  for (const fm::Op& o : ops) {
+    if ((o.kind != fm::Op::Set && o.kind != fm::Op::Del) || o.p.size() != 3) return false;
+    if (o.p[0].isIndex || o.p[0].k != kTracks || !o.p[1].isIndex || o.p[1].i >= tracks.size()) return false;
+    if (o.p[2].isIndex || (o.p[2].k != kMute && o.p[2].k != kSolo)) return false;
+  }
+  for (const fm::Op& o : ops) {
+    Track& t = tracks[o.p[1].i];
+    (o.p[2].k == kMute ? t.mute : t.solo) = o.kind == fm::Op::Set && truthy(o.v);
+  }
+  ++version;  // as rebuild() ends: whoever watches the song sees a change
+  return true;
 }
 
 void Song::rebuild() {
@@ -1177,7 +1197,7 @@ std::string Song::clipScene(int ti, int ci, double sr, const std::string& audioD
   if (clips.empty()) return "";
   for (size_t i = 0; i < t.get("fx").size(); ++i) {
     const std::string k = text(t.get("fx").at(i).get("type"));
-    if (k == "arp" || k == "mutil" || k == "bnotes" || k == "chord") fx.push_back(t.get("fx").at(i));
+    if (fm::scene::noteFxType(k)) fx.push_back(t.get("fx").at(i));
   }
   t = fm::objWith(t, fm::key("clips"), fm::makeArr(std::move(clips)));
   t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(fx)));
@@ -1218,7 +1238,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
       std::vector<Value> kept;
       Value F = t.get("fx");
       for (size_t k = 0; k < F.size(); ++k)
-        if ((P.fx && (int)k < P.upTo) || in({"chord", "arp", "mutil", "bnotes", "sing"}, text(F.at(k).get("type")))) kept.push_back(F.at(k));
+        if ((P.fx && (int)k < P.upTo) || text(F.at(k).get("type")) == "sing" || fm::scene::noteFxType(text(F.at(k).get("type")))) kept.push_back(F.at(k));
       t = fm::objWith(t, fm::key("fx"), fm::makeArr(std::move(kept)));
     }
     if (!member && !(P.fx && P.level)) {
@@ -1457,6 +1477,8 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             else if (ww != warpWav.end()) A.set(fm::key("file"), Value::str(ww->second));
             else A.set(fm::key("file"), Value::str(absPath(w->second) ? w->second : audioDir + "/" + w->second));
             A.set(fm::key("id"), Value::str(c.id));  // task ARA: an ARA plug-in's selection and notes name the clip
+            // task ARA: what the sound is called in the song, whatever folder its file lies in this time: an ARA plug-in's saved edits are found by it
+            A.set(fm::key("src"), Value::str(pa != playAs.end() || ww != warpWav.end() ? c.buf + "~" + cid : c.buf));
             A.set(fm::key("at"), Value::num(c.start));
             A.set(fm::key("off"), Value::num(pa != playAs.end() ? c.cut * spb : ww != warpWav.end() ? tempo.span(c.start - c.off, c.start) : c.off * spb));
             A.set(fm::key("dur"), Value::num(c.len * spb));

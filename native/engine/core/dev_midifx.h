@@ -411,7 +411,11 @@ struct Bouncy : NoteFx {
     }
 };
 
-inline bool isNoteDevice(const std::string& t) { return t == "arp" || t == "mutil" || t == "bnotes"; }
+inline bool isNoteDevice(const std::string& t) {   // the list is also in model/scene.h (noteFxType)
+    static const char* T[] = {"arp", "mutil", "bnotes", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc"};
+    for (auto* k : T) if (t == k) return true;
+    return false;
+}
 
 }  // namespace midi
 }  // namespace al

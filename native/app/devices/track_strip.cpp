@@ -78,6 +78,7 @@ std::string panText(double p) {
 
 TrackStrip::TrackStrip() {
   width(kW).height(kH);
+  card = 12;
   coversMeters = false;
   fMeter = add<MeterView>(MeterView::StereoBar, 7, kFaderBot - kFaderTop);
   YGNodeStyleSetPositionType(fMeter->node(), YGPositionTypeAbsolute);
@@ -256,8 +257,9 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
 
 bool TrackStrip::scroll(const ScrollEvent& e, SkPoint p) {
   Part pt = partAt(p);
+  if (std::fabs(e.dx) > std::fabs(e.dy)) return false;  // sideways moves the row of devices, the strip with it
   if (fIndex < 0 || (pt != Fader && pt != Readout && pt != Pan)) return false;
-  float d = (std::fabs(e.dy) >= std::fabs(e.dx) ? e.dy : e.dx) * (e.precise ? 0.004f : 0.04f);
+  float d = e.dy * (e.precise ? 0.004f : 0.04f);
   if (pt == Pan) {
     double v = std::clamp(fPan + d, -1.0, 1.0);
     fPan = v;

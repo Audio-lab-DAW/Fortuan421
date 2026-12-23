@@ -101,6 +101,7 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fSteps = add<StepGrid>(this);
   fSteps->setHidden(true);
   buildPicBar();
+  addChild(takeChild(fPicBar2));  // both round bars float over the notes
   fDockEdge = addDockEdge(this);  // last child: over the bar's top edge
   setHost(true);  // task WLP5b: the note editor opens inside the clip (the web app's default); Window docks it under the tracks
   refreshBar();
@@ -619,7 +620,7 @@ void PianoRoll::keyMenu(SkPoint at) {
   items.push_back(kp);
   MenuItem cm; cm.label = "Chord Match";
   { MenuItem m; m.label = "On (A S D F G H J K chords, W E T Y U O P notes that fit)"; m.check = true; m.checked = chordMatch;
-    m.run = [this] { chordMatch = !chordMatch; if (chordMatch) { chords = false; keysOn = true; if (scale <= 0) scale = 1; } refreshBar(); fCanvas->invalidate(); }; cm.kids.push_back(m); }
+    m.run = [this] { chordMatch = !chordMatch; keysOn = chordMatch; if (chordMatch) { chords = false; if (scale <= 0) scale = 1; } refreshBar(); fCanvas->invalidate(); }; cm.kids.push_back(m); }
   cm.kids.push_back({"-"});
   const auto& CS = pr::chordSets();
   for (size_t i = 0; i < CS.size(); ++i) {
@@ -666,6 +667,13 @@ std::vector<int> PianoRoll::heldPitches() const {
   std::vector<int> r;
   for (auto& h : fHeld) r.insert(r.end(), h.second.begin(), h.second.end());
   return r;
+}
+
+std::vector<int> PianoRoll::shaped(const std::vector<int>& played) const {
+  if (played.size() != 1 || (!chords && !scaleLock)) return played;
+  const unsigned mask = scale > 0 ? pr::scales()[scale].mask : 0xFFF;
+  const int p = scaleLock && scale > 0 ? pr::snapToScale(played[0], root, mask) : played[0];
+  return chords ? pr::chordOf(p, root, mask, 3) : std::vector<int>{p};
 }
 
 bool PianoRoll::key(const KeyEvent& e) {
@@ -766,7 +774,8 @@ bool PianoRoll::keyUp(const KeyEvent& e) {
 
 SkRect PrCanvas::noteRect(const pr::Note& n) const {
   float x = xOf(n.s), w = std::max(3.f, float(n.l * ppb) - 1);
-  return SkRect::MakeXYWH(x, yOf(n.p) + 1, w, rowH - 2);
+  const float h = fR->inClip && !folded() ? std::min(kNoteH, rowH - 2) : rowH - 2;
+  return SkRect::MakeXYWH(x, yOf(n.p) + (rowH - h) / 2, w, h);
 }
 
 int PrCanvas::noteAt(SkPoint p) const {
@@ -785,7 +794,8 @@ void PrCanvas::fit() {
 
 void PrCanvas::fitRows() {
   int lo = 127, hi = 0;
-  for (auto& n : fR->notes) { lo = std::min(lo, n.p); hi = std::max(hi, n.p); }
+  for (auto& n : fR->notes)
+    if (!fR->inClip || (n.s >= fR->clipOff - 1e-6 && n.s < fR->clipOff + fR->clipLen)) { lo = std::min(lo, n.p); hi = std::max(hi, n.p); }  // in the clip: those it shows
   if (song::Song* S = fR->screen()->song())  // the notes drawn behind count too
     for (const song::Track& t : S->tracks)
       for (const song::Clip& gc : t.clips)
@@ -798,15 +808,24 @@ void PrCanvas::fitRows() {
     if (fR->inClip) fR->place();
     return;
   }
-  rowH = std::clamp(gh / float(hi - lo + 7), fR->inClip && !fR->behind.empty() ? 4.f : 7.f, 18.f);
+  if (fR->inClip) {  // every note at the height it has in the clip on its track (Ilja, 23 Dec 2026)
+    if (hi == lo) rowH = std::clamp(gh / 16, 14.f, kNoteH + 2);
+    else {
+      const ArrTimeline::NoteRows r = ArrTimeline::noteRows(lo, hi, gh, kNoteH);
+      rowH = std::clamp(r.step, 4.f, maxRow());
+    }
+    y0 = std::clamp((127.5f - (lo + hi) / 2.f) * rowH - gh / 2, 0.f, std::max(0.f, rows() * rowH - gh));
+    fR->place();  // the time stays locked to the arrangement
+    return;
+  }
+  rowH = std::clamp(gh / float(hi - lo + 7), 7.f, 18.f);
   float mid = (127 - (lo + hi) / 2.f) * rowH;
   y0 = std::clamp(mid - gh / 2, 0.f, std::max(0.f, rows() * rowH - gh));
-  if (fR->inClip) fR->place();  // in clip the time stays locked to the arrangement
 }
 
 // Fold: the rows fill the space from top to bottom, also after the editor, the velocity lane or the notes changed (Ilja, 16 Dec)
 void PrCanvas::stretch() {
-  const float gh = gridBottom() - RUL;
+  const float gh = gridBottom() - foot - RUL;
   if (!folded() || gh < 20) return;
   rowH = std::max(1.5f, gh / float(rows()));
   y0 = 0;
@@ -833,7 +852,9 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const float gb = gridBottom(), W = b.width();
   const bool pic = fR->inClip;  // in clip: the web app's PIC look (in_clip.cpp)
-  c->drawRect(b, fillP(pic ? pageC(0xff12141a) : mix(th.bg, deep(th), 0.85f)));
+  bool bright = false;  // a clip body that reads as light: its lines are dark
+  if (pic) bright = drawClipBack(c, x);
+  else c->drawRect(b, fillP(mix(th.bg, deep(th), 0.85f)));
   const unsigned mask = fR->scale > 0 ? pr::scales()[fR->scale].mask : 0xFFF;
   // rows
   c->save();
@@ -842,7 +863,13 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   for (int p = pBot; p <= pTop; ++p) {
     float y = yOf(p);
     if (y + rowH < RUL || y > gb) continue;
-    SkColor rc = pic ? (isBlack(p) ? pageC(0xff13151c) : pageC(0xff181b23)) : isBlack(p) ? mix(th.bg, deep(th), 0.6f) : th.bg;
+    if (pic) {  // the clip's own colour; the black keys' rows a breath darker
+      const float d = (isBlack(p) ? (bright ? 0.06f : 0.13f) : 0.f) + (mask != 0xFFF && !pr::inScale(p, fR->root, mask) ? 0.16f : 0.f);
+      if (d > 0) c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(withAlpha(SK_ColorBLACK, d)));
+      if (p % 12 == 0 || folded()) c->drawLine(KEYW, y + rowH - 0.5f, W, y + rowH - 0.5f, lineP(withAlpha(bright ? SK_ColorBLACK : SK_ColorWHITE, 0.12f)));
+      continue;
+    }
+    SkColor rc = isBlack(p) ? mix(th.bg, deep(th), 0.6f) : th.bg;
     if (mask != 0xFFF && !pr::inScale(p, fR->root, mask)) rc = mix(rc, deep(th), 0.55f);
     c->drawRect(SkRect::MakeLTRB(KEYW, y, W, y + rowH), fillP(rc));
     if (p % 12 == 0 || folded()) c->drawLine(KEYW, y + rowH - 0.5f, W, y + rowH - 0.5f, lineP(withAlpha(th.line, folded() ? 0.5f : 0.9f)));
@@ -857,7 +884,7 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
   while (minor * ppb < 6) minor *= 2;
   const double songOff = fR->clipStart - fR->clipOff;  // song beat = clip beat + songOff
   SkPaint pm = lineP(withAlpha(th.line, 0.35f)), pb = lineP(withAlpha(th.line, 0.8f)), pB = lineP(mix(th.line, th.ink, 0.75f));
-  if (pic) { pm = lineP(pageC(0x0dffffff)); pb = lineP(pageC(0x17ffffff)); pB = lineP(pageC(0x33ffffff)); }
+  if (pic) { const SkColor k = bright ? SK_ColorBLACK : SK_ColorWHITE; pm = lineP(withAlpha(k, 0.05f)); pb = lineP(withAlpha(k, 0.10f)); pB = lineP(withAlpha(k, 0.24f)); }
   const song::SigMap flat, &sigs = fR->screen()->song() ? fR->screen()->song()->sigs : flat;
   for (double g = std::floor(b0 / minor) * minor; g <= b1; g += minor) {
     float gx = std::floor(xOf(g)) + 0.5f;
@@ -911,7 +938,8 @@ void PrCanvas::paint(SkCanvas* c, const Ctx& x) {
     if (s) fill = mix(fill, pageC(0xffffffff), 0.72f);
     if (pic) {  // the page's notes in the clip: bright, slightly rounded, no velocity bar
       // mix(a, b, t): t = share of a
-      SkColor pf = n.m ? withAlpha(mix(base, pageC(0xff101014), 0.5f), 0.4f) : s ? mix(pageC(0xffffffff), base, 0.6f) : mix(base, pageC(0xff101014), fR->noteView == 1 ? float(0.28 + 0.72 * n.v) : float(0.7 + 0.3 * n.v));
+      if (fR->noteView != 3) base = ArrTimeline::clipInk(fR->color, th, n.m);  // the colour the notes have in the clip on its track
+      SkColor pf = n.m ? base : s ? pageC(0xffffffff) : mix(base, pageC(0xff101014), fR->noteView == 1 ? float(0.28 + 0.72 * n.v) : float(0.7 + 0.3 * n.v));
       c->drawRoundRect(r, 1.5f, 1.5f, fillP(pf));
       drawWaveIn(c, r);
       if (fR->noteView == 2) drawLevelLine(c, r, n.v);
@@ -1122,10 +1150,15 @@ void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
 }
 
 bool PrCanvas::scroll(const ScrollEvent& e, SkPoint p) {
-  if (fR->inClip && (e.pinch || ((e.mods & (kPrimary | kCtrl)) && !(e.mods & kShift)))) {  // in a clip the arrangement zooms, in its own style
+  if (fR->inClip && (e.pinch || (e.mods & (kPrimary | kCtrl))) && !(e.mods & kAlt)) {  // in a clip the arrangement zooms, in its own style or (its key) the other
     ArrangeScreen* A = fR->screen();
     const SkRect a = winRect(), t = A->timeline()->winRect();
-    A->timeline()->wheelZoomBy(e.pinch ? std::exp(-e.dy * 0.01) : A->wheelZoom(e.dy), A->zoomX(p.x() + a.left() - t.left()), p.y() + a.top() - t.top());
+    const float d = e.dy == 0 && (e.mods & kShift) ? e.dx : e.dy;  // the Mac turns the wheel sideways with Shift
+    A->timeline()->wheelZoomBy(e.pinch ? std::exp(-d * 0.01) : A->wheelZoom(d), A->zoomX(p.x() + a.left() - t.left()), p.y() + a.top() - t.top(), A->zoomTall(A->zoomBy(e)));
+    return true;
+  }
+  if (e.pinch && (e.mods & kAlt)) {  // Alt: only the rows
+    zoomBy(std::exp(-e.dy * 0.01f), p, false, true);
     return true;
   }
   if (e.pinch || (e.mods & (kPrimary | kCtrl))) {  // wheel up = closer, around the pointer, time and rows together (Shift = rows only)

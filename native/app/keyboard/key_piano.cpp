@@ -466,7 +466,7 @@ void KeyPiano::press(int id, int pitch, float vel, bool chord) {
   Held h{id, {}, chord && keys() != 2 ? kp::chordNotes(cfg, std::clamp(pitch, 0, 127)) : std::vector<int>{std::clamp(pitch, 0, 127)}};
   PianoRoll* R = fA->pianoRoll();
   for (const std::string& t : targets())
-    for (int p : h.pitches) {
+    for (int p : R && R->isOpen() && R->trackId == t && keys() != 2 ? R->shaped(h.pitches) : h.pitches) {
       fA->engine().note(t, true, p, vel);
       midiwin::hub().noteOn(t, p, vel);
       if (R && R->isOpen() && R->trackId == t) R->notePlayed(p, vel, true);
@@ -574,6 +574,15 @@ void KeyPiano::toggle() {
     if (S && !t.empty()) for (auto& k : S->tracks) if (k.id == t[0]) name = k.name;
     window()->notify(name.empty() ? "Keyboard piano on: select an instrument track to play it." : "Keyboard piano on: playing " + name + ".", 0);
   }
+}
+
+void KeyPiano::setOn(bool v) {
+  if (v == on) return;
+  releaseAll();
+  if (fGenie) fGenie->stop();
+  on = v;
+  changed();
+  if (onState) onState();
 }
 
 void KeyPiano::setPower(bool v) {

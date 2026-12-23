@@ -105,6 +105,9 @@ class Library {
   // the user's marks
   void setFav(const std::string& path, bool on);
   void setColor(const std::string& path, uint32_t c);
+  void clearColor(uint32_t c);                              // off every sample that has it
+  int marked(bool fav, uint32_t c) const;                   // how many favourites, or with this colour
+  std::vector<Sample> allMarked(bool fav, uint32_t c) const;
   void addTag(const std::string& path, const std::string& tag);
   void removeTag(const std::string& path, const std::string& tag);
 

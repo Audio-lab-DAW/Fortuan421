@@ -6,6 +6,7 @@
 #include "include/core/SkRRect.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include "core/ui/materials.h"
@@ -27,7 +28,7 @@ namespace fn::ui {
 static YGConfigRef cfg() {
   static YGConfigRef c = [] {
     YGConfigRef k = YGConfigNew();
-    YGConfigSetPointScaleFactor(k, 2);
+    YGConfigSetPointScaleFactor(k, 0);  // no rounding in Yoga: Window::pixelFrame does it
     return k;
   }();
   return c;
@@ -192,10 +193,12 @@ void View::setEnabled(bool e) {
   for (auto& k : fKids) k->setEnabled(e);
 }
 
-void View::setUnder(float h) {
-  if (h == fUnder) return;
-  if (h < fUnder) invalidate();
+void View::setUnder(float h, float left, float right) {
+  if (h == fUnder && left == fUnderL && right == fUnderR) return;
+  if (h < fUnder || left < fUnderL || right < fUnderR) invalidate();
   fUnder = h;
+  fUnderL = left;
+  fUnderR = right;
   invalidate();
 }
 
@@ -216,6 +219,33 @@ void View::invalidate(const SkRect& local) {
 void View::relayout() {
   if (YGNodeHasMeasureFunc(fNode)) YGNodeMarkDirty(fNode);
   if (fWin) fWin->layoutDirty();
+}
+void View::placeNow(SkRect r) {
+  YGNodeStyleSetPositionType(fNode, YGPositionTypeAbsolute);
+  YGNodeStyleSetPosition(fNode, YGEdgeLeft, r.left());
+  YGNodeStyleSetPosition(fNode, YGEdgeTop, r.top());
+  YGNodeStyleSetWidth(fNode, r.width());
+  YGNodeStyleSetHeight(fNode, r.height());
+  // not laid out yet, or a layout is coming anyway: that one places it
+  if (!fWin || !fParent || fWin->layoutPending() || !fKids.empty() || fParent->fLastWin.isEmpty()) { relayout(); return; }
+  // what Window::pixelFrame makes of these numbers: the place rounded to the pixel grid on its own, the size from the
+  // rounded edges in the window
+  double ax = 0, ay = 0;
+  for (YGNodeRef p = YGNodeGetParent(fNode); p; p = YGNodeGetParent(p)) { ax += YGNodeLayoutGetLeft(p); ay += YGNodeLayoutGetTop(p); }
+  const double k = fWin->pixelScale();
+  auto grid = [k](double v) { return k > 0 ? std::floor(v * k + 0.5) / k : v; };
+  SkRect f = SkRect::MakeXYWH((float)grid(r.left()), (float)grid(r.top()), (float)(grid(ax + r.right()) - grid(ax + r.left())),
+                              (float)(grid(ay + r.bottom()) - grid(ay + r.top())));
+  if (fScale != 1) f = SkRect::MakeXYWH(f.x(), f.y(), f.width() * fScale, f.height() * fScale);
+  if (f == fFrame) return;
+  fFrame = f;
+  const SkRect w = winArea();
+  if (w != fLastWin && !fHidden) {
+    fWin->invalidateFrom(this, fLastWin.makeOutset(outset, outset));
+    fWin->invalidateFrom(this, w.makeOutset(outset, outset));
+  }
+  fLastWin = w;
+  laidOut();
 }
 void View::animate() { if (fWin) fWin->animate(this); }
 void View::wakeAt(double t) { if (fWin) fWin->wakeAt(this, t); }
@@ -339,7 +369,10 @@ void Window::invalidateWin(const SkRect& r) {
     const SkRect& d = fDirty[i];
     bool sameRow = std::fabs(d.top() - u.top()) < 1 && std::fabs(d.bottom() - u.bottom()) < 1 &&
                    SkRect::Intersects(d, u.makeOutset(16, 0));
-    if (SkRect::Intersects(d, u.makeOutset(2, 2)) || (sameRow && area(j) <= 1.8f * (area(u) + area(d)))) {
+    // rectangles that only touch stay apart when their box would hold much more than they do: the gaps between the floating
+    // devices are redrawn without the devices
+    const bool over = SkRect::Intersects(d, u), near = !over && SkRect::Intersects(d, u.makeOutset(2, 2)) && area(j) <= 1.3f * (area(u) + area(d));
+    if (over || near || (sameRow && area(j) <= 1.8f * (area(u) + area(d)))) {
       u = j;
       fDirty.erase(fDirty.begin() + i);
       i = 0;
@@ -356,6 +389,14 @@ void Window::invalidateWin(const SkRect& r) {
     fDirty = {b};
   }
   fHost.requestFrame();
+}
+
+bool Window::beat(double t) {
+  if (t == fBeatSeen) return fBeat;
+  fBeatSeen = t;
+  fBeat = t < fBeatAt || t - fBeatAt >= kBeatGap;
+  if (fBeat) fBeatAt = t;
+  return fBeat;
 }
 
 void Window::invalidateAll() {
@@ -379,10 +420,12 @@ void Window::wakeAt(View* v, double t) {
 void Window::forget(View* v) {
   if (fHover == v) fHover = nullptr;
   if (fCapture == v) fCapture = nullptr;
+  if (fScrollTo == v) fScrollTo = nullptr;
   if (fFocus == v) fFocus = nullptr;
   if (fTipFor == v) { fTipFor = nullptr; fTipDue = -1; }
   if (fTip == v) fTip = nullptr;
   if (fArea == v) fArea = nullptr;
+  fWatch.erase(std::remove(fWatch.begin(), fWatch.end(), v), fWatch.end());
   fAnim.erase(std::remove(fAnim.begin(), fAnim.end(), v), fAnim.end());
   fWakes.erase(std::remove_if(fWakes.begin(), fWakes.end(), [v](const Wake& w) { return w.v == v; }), fWakes.end());
   fToasts.erase(std::remove(fToasts.begin(), fToasts.end(), v), fToasts.end());
@@ -398,12 +441,32 @@ bool Window::needsFrame(double now) const {
 
 // ---- layout
 
-void Window::collectMoved(View* v, float ox, float oy, float scale) {
-  SkRect f = SkRect::MakeXYWH(YGNodeLayoutGetLeft(v->fNode), YGNodeLayoutGetTop(v->fNode), YGNodeLayoutGetWidth(v->fNode),
-                              YGNodeLayoutGetHeight(v->fNode));
+// Frames lie on whole device pixels. The rounding is done here, from Yoga's exact numbers, and not by Yoga: Yoga rounds its
+// kept results again at every layout, so a text box that was not measured again could grow by a pixel each time, and its
+// centred text walked out of its button (the note editor's bars while zooming, at an interface size other than 100 %).
+static double onPixel(double v, double k, bool up = false, bool down = false) {
+  const double s = v * k, f = s - std::floor(s);
+  if (f < 1e-3 || f > 1 - 1e-3) return std::round(s) / k;  // on a pixel already
+  return (up ? std::ceil(s) : down ? std::floor(s) : std::floor(s + 0.5)) / k;
+}
+
+SkRect Window::pixelFrame(const View* v, double ax, double ay) const {
+  const double k = fScale * fTheme.zoom, l = YGNodeLayoutGetLeft(v->fNode), t = YGNodeLayoutGetTop(v->fNode), w = YGNodeLayoutGetWidth(v->fNode),
+               h = YGNodeLayoutGetHeight(v->fNode);
+  const bool text = YGNodeGetNodeType(v->fNode) == YGNodeTypeText;  // a text box never gets narrower than its text
+  auto whole = [k](double d) { const double f = d * k - std::floor(d * k); return f < 1e-3 || f > 1 - 1e-3; };
+  auto size = [&](double at, double d) { return float(onPixel(at + d, k, text && !whole(d), text && whole(d)) - onPixel(at, k, false, text)); };
+  return SkRect::MakeXYWH((float)onPixel(l, k, false, text), (float)onPixel(t, k, false, text), size(ax + l, w), size(ay + t, h));
+}
+
+void Window::collectMoved(View* v, float ox, float oy, float scale, double ax, double ay) {
+  SkRect f = pixelFrame(v, ax, ay);
+  ax += YGNodeLayoutGetLeft(v->fNode);  // exact, from the top of this layout
+  ay += YGNodeLayoutGetTop(v->fNode);
   if (v->fScale != 1) f = SkRect::MakeXYWH(f.x(), f.y(), f.width() * v->fScale, f.height() * v->fScale);
   v->fFrame = f;
-  SkRect w = SkRect::MakeXYWH(ox + f.x() * scale, oy + f.y() * scale, f.width() * scale, (f.height() + v->fUnder * v->fScale) * scale);
+  const SkPoint at{ox + f.x() * scale, oy + f.y() * scale};
+  const SkRect w = v->widened(SkRect::MakeXYWH(at.x(), at.y(), f.width() * scale, f.height() * scale), v->fScale * scale);
   scale *= v->fScale;
   if (w != v->fLastWin && !v->fHidden) {
     invalidateFrom(v, v->fLastWin.makeOutset(v->outset, v->outset));
@@ -412,7 +475,7 @@ void Window::collectMoved(View* v, float ox, float oy, float scale) {
   }
   v->laidOut();
   for (auto& k : v->fKids)
-    if (!k->fHidden) collectMoved(k.get(), w.x() + v->scrollOff.x() * scale, w.y() + v->scrollOff.y() * scale, scale);
+    if (!k->fHidden) collectMoved(k.get(), at.x() + v->scrollOff.x() * scale, at.y() + v->scrollOff.y() * scale, scale, ax, ay);
 }
 
 // ---- task CTX: parts that do not fit are drawn smaller (View::fit)
@@ -445,19 +508,21 @@ void Window::fitTree(View* v, bool reset, bool& again) {
 
 void Window::layoutLayer(Layer& l) {
   View* v = l.v.get();
-  if (l.modal || v->floats) v->fitTo(fSize);
+  if (l.modal || v->floats || v->ownSize) v->fitTo(fSize);
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
-  float w = YGNodeLayoutGetWidth(v->fNode), h = YGNodeLayoutGetHeight(v->fNode);
+  const SkRect px = pixelFrame(v, 0, 0);
+  float w = px.width(), h = px.height();
   // task CTX: a window bigger than the screen it is on is drawn smaller as a whole: no text or button falls off the edge
-  v->fScale = std::min({1.f, std::max(50.f, fSize.width() - 8) / std::max(1.f, w), std::max(50.f, fSize.height() - 8) / std::max(1.f, h)});
+  v->fScale = v->ownSize ? 1.f : std::min({1.f, std::max(50.f, fSize.width() - 8) / std::max(1.f, w), std::max(50.f, fSize.height() - 8) / std::max(1.f, h)});
   w *= v->fScale;
   h *= v->fScale;
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
-  float y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - h - 4));
+  const float top = 4 + v->headRoom * v->fScale;  // its pill stays on the screen
+  float y = std::clamp(l.at.y(), top, std::max(top, fSize.height() - h - 4));
   if (l.moved && l.modal) {  // a question that was moved: all of it stays on the screen, its buttons too (Ilja, 13 Dec)
   } else if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
     x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, fSize.width() - 90));
-    y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - 40));
+    y = std::clamp(l.at.y(), top, std::max(top, fSize.height() - 40));
   } else if (l.modal && !v->nearTo.isEmpty()) {  // beside what it is about: right of it, under its row; else above, else left
     const SkRect& n = v->nearTo;
     const float W = fSize.width(), H = fSize.height(), gap = 8;
@@ -469,9 +534,9 @@ void Window::layoutLayer(Layer& l) {
     if (x < 4) x = std::clamp(n.centerX() - w / 2, 4.f, std::max(4.f, W - w - 4));
     x = std::round(x);
     y = std::round(y);
-  } else if (l.modal) {  // dialogs centre
+  } else if (l.modal || l.centred) {  // dialogs centre
     x = std::round((fSize.width() - w) / 2);
-    y = std::round((fSize.height() - h) / 2.5f);
+    y = std::max(std::min(top, std::max(4.f, fSize.height() - h - 4)), std::round((fSize.height() - h) / 2.5f));
   }
   YGNodeStyleSetPosition(v->fNode, YGEdgeLeft, x);
   YGNodeStyleSetPosition(v->fNode, YGEdgeTop, y);
@@ -479,7 +544,7 @@ void Window::layoutLayer(Layer& l) {
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   v->fFrame = SkRect::MakeXYWH(x, y, w, h);
   SkRect old = v->fLastWin;
-  for (auto& k : v->fKids) collectMoved(k.get(), x + v->scrollOff.x() * v->fScale, y + v->scrollOff.y() * v->fScale, v->fScale);
+  for (auto& k : v->fKids) collectMoved(k.get(), x + v->scrollOff.x() * v->fScale, y + v->scrollOff.y() * v->fScale, v->fScale, 0, 0);
   if (old != v->fFrame) {
     const float out = std::max(12.f, v->outset);
     invalidateWin(old.makeOutset(out, out));
@@ -490,7 +555,7 @@ void Window::layoutLayer(Layer& l) {
 
 void Window::layoutAll() {
   fLayoutDirty = false;
-  YGConfigSetPointScaleFactor(cfg(), fScale * fTheme.zoom);
+  ++fStats.layouts;
   if (fRoot) {
     auto calc = [&] { YGNodeCalculateLayout(fRoot->fNode, fSize.width(), fSize.height(), YGDirectionLTR); };
     bool again = false;
@@ -514,7 +579,7 @@ void Window::layoutAll() {
         if (!k->fHidden && (k->fFit & 2) && k->fScale < 1) { setFitScale(k.get(), k->fScale, fSize.width()); outer = true; }
       if (outer) calc();
     }
-    collectMoved(fRoot.get(), 0, 0, 1);
+    collectMoved(fRoot.get(), 0, 0, 1, 0, 0);
     if (onLaidOut) onLaidOut();
   }
   // toasts stack up from the bottom right
@@ -552,9 +617,8 @@ void View::drawMark(SkCanvas* c, const SkRect& b, uint8_t mark) {
 
 void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fHidden) return;
-  SkRect r = v->fFrame;
-  r.fBottom += v->fUnder * v->fScale;
-  if (!SkRect::Intersects(r.makeOutset(v->outset, v->outset), clip)) return;
+  const SkRect r = v->fFrame;
+  if (!SkRect::Intersects(v->widened(r, v->fScale).makeOutset(v->outset, v->outset), clip)) return;
   // task NPF: meters under an opaque view are drawn now, so the view covers them instead of the pass drawing them on top
   if (fMat && v->coversMeters && fMat->meters.pending()) fMat->meters.flush(c, fTheme);
   c->save();
@@ -573,6 +637,9 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
     c->save();
     SkRect cl = clip.makeOffset(-r.x(), -r.y());
     if (v->fScale != 1) cl = SkRect::MakeLTRB(cl.left() / v->fScale, cl.top() / v->fScale, cl.right() / v->fScale, cl.bottom() / v->fScale);
+    View* ear = v->clips && v->ear && View::alive(v->ear) ? v->ear : nullptr;  // its pill stands outside what it clips
+    SkRect all = cl;
+    all.offset(-v->scrollOff.x(), -v->scrollOff.y());
     if (v->clips) {
       c->clipRect(v->area());
       if (!cl.intersect(v->area())) cl.setEmpty();
@@ -580,8 +647,14 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
     c->translate(v->scrollOff.x(), v->scrollOff.y());
     cl.offset(-v->scrollOff.x(), -v->scrollOff.y());
     if (!cl.isEmpty())
-      for (auto& k : v->fKids) paintTree(k.get(), c, x, cl);
+      for (auto& k : v->fKids) if (k.get() != ear) paintTree(k.get(), c, x, cl);
     c->restore();
+    if (ear) {
+      c->save();
+      c->translate(v->scrollOff.x(), v->scrollOff.y());
+      paintTree(ear, c, x, all);
+      c->restore();
+    }
   }
   // a fader cap or pan line over its own meters: draw those meters first (one small draw for this view)
   if (fMat && v->paintsOverMeters && fMat->meters.pending() > metersBefore) fMat->meters.flush(c, fTheme);
@@ -649,6 +722,11 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
   for (View* v : fOverlays) {
     if (!shown(v)) continue;
     SkRect vis = v->winArea();
+    {
+      const SkRect w = v->winRect(), o = v->overlayArea();
+      const float s = v->winScale();
+      if (!vis.intersect(SkRect::MakeXYWH(w.left() + o.left() * s, w.top() + o.top() * s, o.width() * s, o.height() * s))) continue;
+    }
     float alpha = v->alpha;
     std::vector<SkRRect> over;  // what was painted after this view
     const View* top = v;
@@ -719,6 +797,7 @@ bool Window::step(int widthPx, int heightPx, float scale, double now) {
     fLayoutDirty = true;
     fAllDirty = true;
   }
+  const auto t0 = std::chrono::steady_clock::now();
   runWakes();
   // animations: walk a copy (a tick may start, stop or destroy others); a destroyed or closed view has already been
   // removed from fAnim by forget(), so membership is checked before each tick
@@ -731,7 +810,11 @@ bool Window::step(int widthPx, int heightPx, float scale, double now) {
       if (it != fAnim.end()) fAnim.erase(it);
     }
   }
+  const auto t1 = std::chrono::steady_clock::now();
   if (fLayoutDirty) layoutAll();
+  const auto t2 = std::chrono::steady_clock::now();
+  fStats.tickMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+  fStats.layoutMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
   if (!fHint.empty() && (!fHover || !shown(fHover))) updateHint();  // what it spoke of went away without a move of the mouse
   if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) fAllDirty = true;
   return fPresent || fAllDirty || !fDirty.empty();
@@ -782,12 +865,16 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
   const bool wasAll = fDrawAll = fAllDirty;
   fAllDirty = false;
 
+  fStats.paintMs = 0;
   if (!rects.empty()) {
+    const auto p0 = std::chrono::steady_clock::now();
     SkCanvas* c = fBacking->getCanvas();
     Ctx x{fTheme, fText, now};
     double area = 0;
+    fStats.dirtyBig = SkRect::MakeEmpty();
     for (const SkRect& r : rects) {
       area += r.width() * r.height();
+      if (r.width() * r.height() > fStats.dirtyBig.width() * fStats.dirtyBig.height()) fStats.dirtyBig = r;
       c->save();
       c->scale(k, k);
       c->clipRect(r);
@@ -806,6 +893,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       }
       c->restore();
     }
+    fStats.paintMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p0).count();
     ++fStats.framesDrawn;
     if (wasAll) ++fStats.framesFull;
     fStats.dirtyRects = (int)rects.size();
@@ -825,22 +913,53 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
 // ---- hit testing and input
 
 View* Window::hitIn(View* v, SkPoint p) const {
-  SkRect f = v->fFrame;
-  f.fBottom += v->fUnder * v->fScale;
+  const SkRect f = v->widened(v->fFrame, v->fScale);
   if (v->fHidden || !f.contains(p.x(), p.y())) return nullptr;
   const SkPoint me{(p.x() - v->fFrame.x()) / v->fScale, (p.y() - v->fFrame.y()) / v->fScale};
   SkPoint q{me.x() - v->scrollOff.x(), me.y() - v->scrollOff.y()};
   for (auto it = v->fKids.rbegin(); it != v->fKids.rend(); ++it)
     if (View* h = hitIn(it->get(), q)) return h;
   for (auto& k : v->fKids)  // beside every control: a small one that reaches out this far
-    if (k->hitPad > 0 && !k->fHidden && k->fFrame.makeOutset(k->hitPad, k->hitPad).contains(q.x(), q.y())) return k.get();
+    if (k->hitPad > 0 && !k->fHidden && !k->fFrame.contains(q.x(), q.y()) && k->fFrame.makeOutset(k->hitPad, k->hitPad).contains(q.x(), q.y())) return k.get();
   return v->hitSelf(me) ? v : nullptr;
+}
+
+View* Window::hitLayer(View* v, SkPoint p) const {
+  if (View* h = hitIn(v, p)) return h;
+  View* e = v->ear;
+  if (!e || !View::alive(e) || v->fHidden) return nullptr;
+  return hitIn(e, {(p.x() - v->fFrame.x()) / v->fScale - v->scrollOff.x(), (p.y() - v->fFrame.y()) / v->fScale - v->scrollOff.y()});
+}
+
+// Task WCN: the few points around a window are a place to take it by (Ilja, 22 Dec 2026: "places around each window
+// where you can still move it").
+View* Window::ringLayer(SkPoint p) const {
+  constexpr float kRing = 6;
+  for (auto it = fLayers.rbegin(); it != fLayers.rend(); ++it) {
+    View* v = it->v.get();
+    if (v == fTip || v->fHidden) continue;
+    if (v->fFrame.contains(p.x(), p.y())) return nullptr;
+    if (v->movable && v->fFrame.makeOutset(kRing, kRing).contains(p.x(), p.y())) return v;
+    if (it->modal) return nullptr;
+  }
+  return nullptr;
+}
+
+void Window::watchPointer(View* v) { if (std::find(fWatch.begin(), fWatch.end(), v) == fWatch.end()) fWatch.push_back(v); }
+bool Window::menuOpen(const View* over) const {
+  while (over && over->fParent) over = over->fParent;
+  bool above = over == fRoot.get();
+  for (auto& l : fLayers) {
+    if (l.v.get() == over) { above = true; continue; }
+    if (above && l.closeOutside && !l.modal && l.v.get() != fTip) return true;
+  }
+  return false;
 }
 
 View* Window::hitTest(SkPoint p, View** layerOut) const {
   for (auto it = fLayers.rbegin(); it != fLayers.rend(); ++it) {
     if (it->v.get() == fTip) continue;  // tooltips never take the pointer
-    if (View* h = hitIn(it->v.get(), p)) {
+    if (View* h = hitLayer(it->v.get(), p)) {
       if (layerOut) *layerOut = it->v.get();
       return h;
     }
@@ -853,7 +972,7 @@ View* Window::hitTest(SkPoint p, View** layerOut) const {
 View* Window::viewUnder(SkPoint p, const View* skip) const {
   for (auto it = fLayers.rbegin(); it != fLayers.rend(); ++it) {
     if (it->v.get() == fTip || it->v.get() == skip) continue;
-    if (View* h = hitIn(it->v.get(), p)) return h;
+    if (View* h = hitLayer(it->v.get(), p)) return h;
     if (it->modal) return nullptr;
   }
   return fRoot ? hitIn(fRoot.get(), p) : nullptr;
@@ -898,6 +1017,7 @@ void Window::updateCursor() {
   Cursor c = Cursor::None;
   for (; v && c == Cursor::None; v = v->fParent) c = v->fEnabled ? v->cursorAt(v->toLocal(fPtr), fMods) : Cursor::Arrow;
   if (c == Cursor::None) c = Cursor::Arrow;
+  if (!fCapture && ((fMove && fMoving) || (c == Cursor::Arrow && ringLayer(fPtr)))) c = Cursor::Move;  // a window taken by its edge
   if (c != fCursor) { fCursor = c; fHost.setCursor(c); }
 }
 
@@ -1032,6 +1152,10 @@ void Window::route(const PointerEvent& in) {
   e.y /= fTheme.zoom;
   SkPoint p{e.x, e.y};
   fPtr = p;
+  if (!fWatch.empty()) {  // the pills that come out when the pointer is near
+    const std::vector<View*> w = fWatch;
+    for (View* v : w) if (View::alive(v)) v->pointerAt(e.kind == PointerEvent::Leave ? SkPoint{-1e6f, -1e6f} : p);
+  }
   if (e.kind == PointerEvent::Leave) {
     setHover(nullptr);
     return;
@@ -1089,6 +1213,15 @@ void Window::route(const PointerEvent& in) {
       q->key(esc);
       return;
     }
+    if (e.button == 0 && (!layer || layer->fFrame.contains(p.x(), p.y())))
+      if (View* ring = ringLayer(p)) {  // taken by its edge
+        raiseLayer(ring);
+        fMove = ring;
+        fMoving = false;
+        fMoveFrom = p;
+        fMoveAt = {ring->fFrame.x(), ring->fFrame.y()};
+        return;
+      }
     View* f = h;
     while (f && !(f->canFocus() && f->fEnabled)) f = f->fParent;
     if (f || !layer) focus(f);
@@ -1116,9 +1249,21 @@ void Window::scroll(const ScrollEvent& in) {
   ScrollEvent e = in;
   e.x /= fTheme.zoom;
   e.y /= fTheme.zoom;
-  SkPoint p{e.x, e.y};
-  for (View* v = hitTest(p); v; v = v->fParent)
+  const SkPoint p{e.x, e.y};
+  View* hit = hitTest(p);
+  // while the pointer rests, one long scroll stays with the view it began in: between the floating devices, and under a
+  // dial that comes by, it does not jump to what is there
+  auto rootOf = [](View* v) { while (v && v->fParent) v = v->fParent; return v; };
+  if (fScrollTo && fNow - fScrollAt < 0.25 && fScrollMods == e.mods && SkPoint::Distance(p, fScrollPt) < 3 && hit && shown(fScrollTo) &&
+      rootOf(hit) == rootOf(fScrollTo) && fScrollTo->winArea().contains(p.x(), p.y()))
+    hit = fScrollTo;
+  fScrollTo = nullptr;
+  for (View* v = hit; v; v = v->fParent)
     if (v->scroll(e, v->toLocal(p))) {
+      fScrollTo = v;
+      fScrollPt = p;
+      fScrollAt = fNow;
+      fScrollMods = e.mods;
       setHover(hitTest(p));  // content moved under the pointer
       updateCursor();
       updateHint();
@@ -1223,6 +1368,8 @@ bool Window::text(const TextEvent& e) {
 
 View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool closeOutside) {
   View* p = v.get();
+  const SkPoint home = at;
+  const bool centred = modal;
   bool moved = false;
   if (p->movable && (p->floats || (!modal && !closeOutside))) {  // back where it was left
     auto it = places.find(layerName(p));
@@ -1234,7 +1381,7 @@ View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool cl
       if (fLayers[i].moved && !n.empty() && layerName(fLayers[i].v.get()) == n) { closeLayer(fLayers[i].v.get()); break; }
   }
   v->attach(this);
-  fLayers.push_back({std::move(v), at, modal, closeOutside, false, nullptr, moved});
+  fLayers.push_back({std::move(v), at, modal, closeOutside, home, centred, false, nullptr, moved});
   if (modal) invalidateAll();  // the dim covers the whole window
   layoutDirty();
   return p;
@@ -1275,6 +1422,8 @@ bool Window::hasLayer(const View* v) const {
   return false;
 }
 
+bool Window::isNotice(const View* v) const { return std::find(fToasts.begin(), fToasts.end(), v) != fToasts.end(); }
+
 View* Window::menuOwner() const {
   for (auto& l : fLayers)
     if (l.v.get() == fPressLayer) return l.menu ? l.from : fPressLayer;
@@ -1290,6 +1439,29 @@ View* Window::topLayer() const {
     if (it->v.get() != fTip && std::find(fToasts.begin(), fToasts.end(), it->v.get()) == fToasts.end())
       return it->v.get();
   return nullptr;
+}
+
+void Window::homeLayer(View* v) {
+  Layer* l = layerOf(v);
+  if (!l) return;
+  l->at = l->home;
+  l->moved = false;
+  if (places.erase(layerName(v)) && onPlaced) onPlaced();
+  layoutDirty();
+}
+
+bool Window::layerMoved(const View* v) const {
+  for (auto& l : fLayers) if (l.v.get() == v) return l.moved;
+  return false;
+}
+
+void Window::standLayer(View* v, SkPoint at, bool closeOutside) {
+  Layer* l = layerOf(v);
+  if (!l) return;
+  l->at = l->home = at;
+  l->moved = false;
+  l->closeOutside = closeOutside;
+  layoutDirty();
 }
 
 void Window::placeLayer(View* v, SkPoint at) {

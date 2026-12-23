@@ -58,12 +58,17 @@ class SampleBrowser : public ui::View {
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   std::string describe() const override { return "samples"; }
+  void toggleFav(const std::string& path);
+  // the Browser's colour tags: their menu for a colour (0 = none) and a sample; onMarks: a star or a colour changed here
+  std::function<std::vector<ui::MenuItem>(uint32_t now, std::function<void(uint32_t)> put)> tagMenu;
+  std::function<void()> onMarks;
   void rowMenu(const std::string& path, SkPoint at);
   std::string lastMessage;  // the last preview / insert answer (tests)
 
  private:
   void rebuildList();
   void showDetail();
+  void marked();
   void say(const std::string& s);
   Library& fLib;
   SampleHost& fHost;

@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "arrange/arrange.h"
+#include "core/ui/win_tab.h"
 #include "pianoroll/piano_roll.h"
 
 namespace fn::ui {
@@ -19,9 +20,7 @@ class QuantizeWindow : public Box {
     padding(10).gap(6);
     View* top = add<View>();
     top->row().alignItems(1).gap(6);
-    top->add<Label>("Quantize", 3, Label::Ink, 700);
-    top->add<View>()->grow();
-    top->add<Button>("×", [this] { closeMe(); })->tip = "Close (the preview is undone)";
+    addWinTab(this, top, "Quantize", [this] { closeMe(); })->shut->tip = "Close (the preview is undone)";
     // stage 10b: what the starts go to (the page's "Quantize to": Grid, Groove, Track)
     View* to = add<View>();
     to->row().gap(3).alignItems(1);
@@ -102,12 +101,11 @@ class QuantizeWindow : public Box {
   SliderRow* slider(const char* name, int lo, int hi, int* val, const char* tip) {
     View* row = add<View>();
     row->row().gap(6).alignItems(1);
-    row->add<Label>(name, 1, Label::Lab)->width(84);
-    Slider* s = row->add<Slider>(240);
+    // the slider of the universal controls with its name and number inside (as wide as the three parts were)
+    Slider* s = row->add<Slider>(240 + 84 + 40 + 12);
+    s->setLook(Slider::Text, name);
     s->tip = tip;
-    Label* v = row->add<Label>("", 1, Label::Ink);
-    v->width(40);
-    fSliders.push_back(std::make_unique<SliderRow>(SliderRow{s, v, lo, hi, val}));
+    fSliders.push_back(std::make_unique<SliderRow>(SliderRow{s, nullptr, lo, hi, val}));
     SliderRow* r = fSliders.back().get();
     s->onChange = [this, r](float f) { *r->val = (int)std::lround(r->lo + f * (r->hi - r->lo)); changed(); };
     return r;
@@ -133,7 +131,7 @@ class QuantizeWindow : public Box {
     for (auto& [k, b] : fMod) { b->setOn(fR->q.g && fR->q.mod == k); }
     for (auto& r : fSliders) {
       r->s->setValue(float(*r->val - r->lo) / float(r->hi - r->lo));
-      r->v->setText(std::to_string(*r->val) + "%");
+      r->s->setRead(std::to_string(*r->val) + " %");
     }
     for (auto& [b, v] : fToggles) b->setOn(*v);
     std::vector<int> which = fR->selected();

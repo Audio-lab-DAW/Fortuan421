@@ -27,6 +27,7 @@ fm::Value fxValue(const fm::Value& old, const DeviceState& s);
 // a fresh effect / instrument value for the browser's live add (new id from the clock)
 fm::Value newFx(const DeviceDef& d, const std::string& id);
 fm::Value newInst(const DeviceDef& d);
+fm::Value newDevice(const DeviceDef& d, const std::string& id, const Preset& p);  // a new one with one of its presets
 // what a VST3 device of the song names: {path, uid, name, key} (an effect's p, an instrument's "vst3"); null = no plug-in.
 // key = this one instance in the engine; the song keeps its settings beside the tracks under it (Song::plugState)
 fm::Value songPlug(const fm::Value& device);

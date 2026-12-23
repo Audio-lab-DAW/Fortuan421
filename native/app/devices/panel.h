@@ -11,6 +11,7 @@
 
 #include "core/ui/materials.h"
 #include "include/core/SkImage.h"
+#include "include/core/SkPath.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "devices/eq.h"
@@ -73,6 +74,9 @@ struct DeviceHost {
   std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
+  // a "+" between two devices: choose a device for this place. note = a note effect (before the instrument); before = the
+  // effect it comes in front of, "" = the end of its part of the chain
+  std::function<void(bool note, const std::string& before)> insertAt;
   std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
   std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
   // the user's own presets of this kind of device
@@ -308,10 +312,12 @@ class DevicePanel : public ui::View {
   bool visualShown() const { return fShowVis; }
   bool paramsShown() const { return fShowPar; }
   ui::Dial* dial(const std::string& k) const;
-  void eachDial(const std::function<void(const std::string& key, const ui::Dial*)>& f) const;  // the ones that show
+  ui::Slider* slider(const std::string& k) const;  // the parameter's one-line slider, where the layout chose one
+  void eachDial(const std::function<void(const std::string& key, const ui::View*)>& f) const;  // the ones that show
   GainFader* gain() const { return fGain; }  // null: a MIDI device, it has no sound of its own
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
   void updateLooks(bool moving);
+  bool modsMove() const { return fModsMove; }  // after updateLooks: a shown dial has a modulator whose place can be drawn
   uint64_t looksAsked = 0;
   PictureView* picture() const { return fPic; }
   // Remote Controls (remotes.cpp): 8 dials in the picture's place, each turns a parameter of this device that you pick
@@ -363,6 +369,12 @@ class DevicePanel : public ui::View {
   friend class PicControls;
   PicControls* fCtl = nullptr;
   void build();
+  void wireDial(ui::Dial* d, const ParamDef* q);
+  void wireSlider(ui::Slider* s, const ParamDef* q);  // a parameter as a one-line slider: all a dial does
+  void addChoice(View* to, const ChoiceDef* ch);
+  View* buildGroup(View* page, const Section& s, bool title);  // a designed group (design.h)
+  void packGroups(View* page, const Tab& t, View* header);     // the groups in columns as high as the card
+  std::vector<std::pair<std::string, class ChoiceStrip*>> fStrips;
   void buildGrid();
   void buildPen(View* row);  // Kick designer, Fractal: Pitch / Amp, Draw, Reset
   void buildPads(View* top);  // Drum kit: + Kick designer, Default kit; the selected pad's name
@@ -401,6 +413,8 @@ class DevicePanel : public ui::View {
   TwinButton *fTwin = nullptr, *fRailTwin = nullptr;  // on the border; in the rail while folded
   View* fTopRow = nullptr;
   bool fShowVis = true, fShowPar = true;
+  ui::View* fPresetBtn = nullptr;
+  bool fHeadPacked = false;  // the presets row stands in the first column of a packed page: it keeps one width in both picture states
   std::shared_ptr<int> fAlive = std::make_shared<int>(0);  // a file dialog can come back after the panel is gone
   void applyShown();
   // hiding or showing a half (as in the old app): what goes fades out, then the device changes its width over 200 ms and
@@ -429,6 +443,7 @@ class DevicePanel : public ui::View {
   std::vector<View*> fPages;
   std::vector<ui::Button*> fTabBtns;
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
+  std::vector<std::pair<std::string, ui::Slider*>> fSliders;  // parameters a designed layout shows as one-line sliders
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
   ui::Button *fKeyBtn = nullptr, *fPenReset = nullptr, *fModeBtn = nullptr;
   SkPoint fGrab{0, 0};
@@ -469,14 +484,41 @@ class DevicePanel : public ui::View {
   bool fModsOpen = false;
   int fBand = 0;
   int fTab = 0;
-  bool fFolded = false, fSyncing = false;
+  bool fFolded = false, fSyncing = false, fModsMove = false;
 };
 
-// task WLP: the arrow between two devices, and the "+ Add effect" slot that ends the chain (web look)
-class ChainArrow : public ui::View {
+// Between two devices: a small gap that shows the arrangement (Ilja, 23 Dec 2026: the floating devices stand close together)
+class ChainGap : public ui::View {
  public:
-  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  static constexpr float kGap = 8;
+  explicit ChainGap(float h) { width(kGap).height(h).shrink(0); }
   bool hitSelf(SkPoint) const override { return false; }
+};
+// The gap as a place to add a device (Ilja, 23 Dec 2026, as in Bitwig): its "+" is always there, half hidden behind the devices
+// on both sides. While the pointer rests on the gap the devices go apart and show all of it; a click opens the browser for this place.
+class ChainPlus : public ui::View {
+ public:
+  static constexpr float kOpen = 26;
+  ChainPlus(DeviceHost* host, bool note, std::string before);
+  void set(bool note, std::string before, bool on = true);  // on = false: only a gap (an empty chain has "+ Add effect" right there)
+  bool note() const { return fNote; }
+  const std::string& before() const { return fBefore; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool hitSelf(SkPoint p) const override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  void hoverChanged() override;
+  void wake(double now) override;
+  bool tick(double now) override;
+  void stilled() override;
+  std::string describe() const override { return !fOn ? "gap" : fNote ? "add note effect" : "add effect here"; }
+
+ private:
+  void slide(bool open);
+  DeviceHost* fHost;
+  bool fNote = false, fOn = true, fDown = false, fOpen = false;
+  double fDue = 0;  // when it opens or closes: a pointer that only passes moves nothing
+  ui::Tween fMove;
+  std::string fBefore;
 };
 inline bool sketches = true;  // Settings > Look > Sketch drawings
 class AddSlot : public ui::View {
@@ -484,8 +526,13 @@ class AddSlot : public ui::View {
   explicit AddSlot(std::function<void()> click);
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   ui::Button* button() const { return fBtn; }
+  void setSketch(int kind);  // which drawing stands behind the button (devices/add_sketch.h)
+  int sketch() const { return fKind; }
  private:
   ui::Button* fBtn;
+  int fKind = 0;
+  SkPath fPath;   // the drawing for fFor, built once
+  SkRect fFor = SkRect::MakeEmpty();
 };
 
 // stands in the chain for a device that shows in its own window
@@ -508,6 +555,7 @@ class FloatWindow : public ui::View {
   void setTrack(const std::string& name, SkColor col);
   DevicePanel* panel() const { return fPanel; }
   void flash();
+  float cornerRadius() const override { return 12; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   void paintOver(SkCanvas* c, const ui::Ctx& x) override;
   void wake(double now) override;
@@ -525,7 +573,9 @@ class FloatWindow : public ui::View {
 // Track tabs above the devices are off by default (Ilja).
 class DeviceChain : public ui::View {
  public:
+  static constexpr float kSide = 10;  // free before the first card and after the last; between them the row reaches the window's edges
   explicit DeviceChain(DeviceHost* host);
+  bool hitSelf(SkPoint) const override { return false; }
   // track: another one opens at the start of its chain; on the same one a device that is new comes into view
   void setDevices(const std::vector<DeviceState>& list, const std::string& track = "");
   std::vector<DevicePanel*> panels() const { return fPanels; }
@@ -536,11 +586,12 @@ class DeviceChain : public ui::View {
   bool showTrackTabs = false;
   struct Spot { std::string id; bool inst; const View* v; };
   const std::vector<Spot>& spots() const { return fSpots; }  // every device in the chain, in order (plug-ins and pinned ones too)
+  View* lead() const { return fLead; }    // the start of the row: the track's strip, scrolls along
   View* front() const { return fFront; }  // before the first device, scrolls along (hidden while empty)
 
  private:
   DeviceHost* fHost;
-  View *fScroll, *fRow, *fFront;
+  View *fScroll, *fLead, *fRow, *fFront;
   const ui::View* spot(const std::string& id) const;
   float into(const std::string& id, float x, bool middle) const;  // the scroll position that shows this device as a whole
   void keepInRange();  // in every layout: never scrolled past the end of the chain

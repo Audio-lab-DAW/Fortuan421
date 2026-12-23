@@ -26,6 +26,7 @@
 #include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
+#include "yoga/Yoga.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -419,11 +420,32 @@ int main(int argc, char** argv) {
                   S->tracks[mt].clips[mc].start, S->tracks[mt].clips[mc].len, x, y);
       click(x, y);
       click(x, y, 0, 0, 2);
+      {  // it zooms there: the clip's rectangle only grows, evenly, and a press lands it at once
+        const float w0 = r.width();
+        float last = w0, most = 0;
+        int frames = 0;
+        double worst = 0, sum = 0;
+        while (A->picMoving() && frames < 60) {
+          const auto t0 = clk::now();
+          frame();
+          const double ms = std::chrono::duration<double, std::milli>(clk::now() - t0).count();
+          worst = std::max(worst, ms); sum += ms;
+          if (getenv("TMPMS")) std::printf(" %.0f", ms);
+          const SkRect q = A->timeline()->clipRect(mt, mc);
+          if (q.width() < last - 1) most = 1e9f;
+          most = std::max(most, q.width() - last);
+          last = q.width();
+          if (++frames == 5 || frames == 9 || frames == 13) shot("pic-move-" + std::to_string(frames));
+        }
+        std::printf("  zoom into the clip: %d frames, %.0f to %.0f pt, largest step %.0f; %.1f ms a frame, worst %.1f (CPU renderer)\n", frames, w0, last, most, sum / std::max(1, frames), worst);
+        check(frames >= 12 && frames <= 20 && most < (last - w0) * 0.4f, "opening zooms to the clip in about a quarter of a second, without a jump");
+        check(R->alpha == 1, "then the editor stands there");
+      }
       settle(0.3);
       check(R->isOpen() && R->clipId == id && R->inClip, "double-click opens the short clip's notes inside it");
       const song::Clip& k = S->tracks[mt].clips[mc];
       const float cw = float(k.len * A->view().ppb), tw = A->timelineWidth();
-      check(cw > tw * 0.7f && cw < tw * 0.85f, "the arrangement zooms so the clip fills about 80% of the width (picFit)");
+      check(cw > tw * 0.88f && cw < tw, "the arrangement zooms so the clip fills the width beside the keys (" + std::to_string(cw / tw) + ")");
       check(A->rowHeight(mt) > rowH0 * 2, "the clip's track grows tall");
       {
         bool lo = false; double la = 0, lb = 0;
@@ -438,6 +460,22 @@ int main(int argc, char** argv) {
         if (ny < ui::PrCanvas::RUL - 1 || ny + R->canvas()->rowH > R->canvas()->gridBottom() + 1) vis = false;
       }
       check(vis, "every note of the clip is in view");
+      check(cv.height() > A->timeline()->bounds().height() * 0.6f, "the editor takes most of the height (" + std::to_string(cv.height() / A->timeline()->bounds().height()) + ")");
+      auto inPlace = [&](const song::Clip& k) {  // the notes stand where the clip on its track shows them, in time and in height
+        const ui::PrCanvas* C = R->canvas();
+        const float gh = C->gridBottom() - ui::PrCanvas::RUL, left = C->winRect().left() - A->timeline()->winRect().left();
+        const auto rows = ui::ArrTimeline::noteRows(k.lo, k.hi, 58, 5);  // the clip on a track of the usual height
+        float dx = 0, dy = 0;
+        for (const auto& n : R->notes) {
+          if (n.s < k.off || n.s >= k.off + k.len) continue;
+          const SkRect q = C->noteRect(n);
+          dx = std::max(dx, std::fabs(left + q.left() - A->timeline()->xOf(k.start + n.s - k.off)));
+          dy = std::max(dy, std::fabs((q.centerY() - ui::PrCanvas::RUL) / gh - (rows.top(n.p) + rows.noteH / 2) / 58));
+        }
+        std::printf("  notes %d..%d, rows of %.1f pt: off by %.2f pt in time, %.3f of the height\n", k.lo, k.hi, C->rowH, dx, dy);
+        check(dx < 0.6f && dy < 0.03f, "every note keeps its place in the clip");
+      };
+      inPlace(k);
       shot2("pic-1-opened");
       {  // Ctrl + wheel over the notes: the arrangement zooms like a picture, the keys and the track with it
         ui::PrCanvas* C = R->canvas();
@@ -458,6 +496,61 @@ int main(int argc, char** argv) {
         app.scroll(e);
         settle(0.4);
         check(std::fabs(A->view().ppb - ppb) < 0.01 && std::fabs(A->rowHeight(mt) - tall) < 1.5f && std::fabs(C->rowH - key) < 0.05f, "and back out");
+        {  // zoomed in further: the editor fills its clip down to the devices, the round bars float over it, the X stays in view
+          const ui::ArrView kv = A->view();
+          const float ky = C->y0, kr = C->rowH;
+          e.dy = 40;
+          for (int i = 0; i < 6; ++i) {
+            app.scroll(e); settle(0.1);
+            const SkRect t = A->timeline()->winRect(), q = C->winRect(), cb = R->clipBox().makeOffset(A->winRect().left(), A->winRect().top());
+            const SkRect b1 = R->picBar()->winRect(), b2 = R->picBar2()->winRect(), wp = R->windowPill()->winRect();
+            check(std::fabs(q.bottom() - std::min(t.bottom(), cb.bottom())) < 1.1f, "zoomed in, the editor reaches the clip's foot or the devices (" + std::to_string(q.bottom()) + ", " + std::to_string(t.bottom()) + ")");
+            check(b1.bottom() < b2.top() && b2.bottom() <= t.bottom() + 0.5f && b1.top() > q.top() + 60, "the round bars are in view (" + std::to_string(b1.top()) + ".." + std::to_string(b2.bottom()) + ")");
+            check(wp.top() >= t.top() - 27 && wp.bottom() < t.bottom() && wp.left() >= t.left() && wp.right() <= t.right() + 1, "the NOTES pill with its X is in view (" + std::to_string(wp.left()) + ", " + std::to_string(wp.top()) + ")");
+            const SkRect lb = b2; ui::View* hit = app.ui().viewAt({lb.left() + 30, lb.centerY()});
+            check(hit && hit != C && hit != A->timeline(), "the second bar lies over the notes");
+            if (i == 2) shot2("pic-1b-zoomed-more");
+          }
+          {  // the lowest key scrolls out from under the bars
+            ScrollEvent d = e; d.mods = 0; d.dy = -100000; 
+            C->scroll(d, {300, 200}); frame();
+            const float low = C->winRect().top() + C->yOf(0) + C->rowH;
+            check(low <= R->picBar()->winRect().top() + 1, "the lowest row scrolls clear of the bars (" + std::to_string(low) + ")");
+          }
+          A->view() = kv; A->viewChanged(); settle(0.2);
+          C->y0 = ky; C->rowH = kr; C->invalidate(); settle(0.1);
+        }
+        {  // small zoom steps, as a trackpad makes, at several interface sizes: no text of the round bars leaves its button
+          const ui::ArrView kv = A->view();
+          const float kr = C->rowH, ky = C->y0;
+          std::string bad;
+          auto look = [&] {
+            for (auto& bar : R->children()) {
+              if (bar->hidden() || std::fabs(bar->bounds().height() - 30) > 1.2f) continue;  // the two round bars
+              for (auto& pl : bar->children())
+                for (auto& l : pl->children()) {
+                  if (pl->hidden() || l->hidden() || !YGNodeHasMeasureFunc(l->node())) continue;
+                  const SkRect f = l->frame();
+                  const float lo = YGNodeLayoutGetPadding(pl->node(), YGEdgeLeft), hi = pl->bounds().width() - YGNodeLayoutGetPadding(pl->node(), YGEdgeRight);
+                  if (f.left() < lo - 2.5f || f.right() > hi + 2.5f) bad += pl->tip.substr(0, 14) + " " + std::to_string(f.left()) + ".." + std::to_string(f.right()) + " of " + std::to_string(pl->bounds().width()) + "; ";
+                }
+            }
+          };
+          for (float z : {0.9f, 1.1f, 1.25f, 1.f}) {
+            app.ui().setZoom(z);
+            for (int i = 0; i < 40 && bad.empty(); ++i) {
+              e.dy = i % 20 < 10 ? -7.f : 6.f;
+              app.scroll(e);
+              frame();
+              look();
+              if (!bad.empty()) { std::printf("  interface %.2f, step %d: %s\n", z, i, bad.c_str()); shot2("pic-1b-labels"); }
+            }
+          }
+          app.ui().setZoom(1);
+          check(bad.empty(), "every text of the round bars stays in its button while zooming, at every interface size");
+          A->view() = kv; A->viewChanged(); settle(0.2);
+          C->rowH = kr; C->y0 = ky; e.dy = 40;
+        }
       }
       {  // Shift-click on other clips, notes and sound: they are drawn behind the notes, where they play
         ui::PrCanvas* C = R->canvas();
@@ -577,6 +670,7 @@ int main(int argc, char** argv) {
         check(C->waveBtn().isEmpty(), "back in the clip: no wave button");
         R->close();
         A->openPianoRoll(id);
+        settle(0.4);
         A->view() = keepV; A->viewChanged();
         settle(0.2);
       }
@@ -587,10 +681,10 @@ int main(int argc, char** argv) {
           const song::Clip& o = S->tracks[t].clips[c];
           if (o.id == id) continue;
           SkRect orr = A->timeline()->clipRect(t, c);
-          if (!o.midi || o.notes.empty() || orr.width() < 30 || orr.left() < 10 || orr.right() > tw - 10 || orr.top() < 10 ||
+          if (!o.midi || o.notes.empty() || orr.right() < 80 || orr.left() > tw - 60 || orr.top() < 10 ||
               orr.bottom() > A->timeline()->frame().height() - 10)
             continue;
-          float ox = w.left() + orr.left() + 14, oy = w.top() + orr.bottom() - 6;
+          float ox = w.left() + std::max(10.f, orr.left()) + 50, oy = w.top() + orr.bottom() - 20;
           if (cv.contains(ox, oy) || R->picBar()->winRect().contains(ox, oy) || R->picBar2()->winRect().contains(ox, oy)) continue;
           click(ox, oy);
           other = o.id;
@@ -604,7 +698,9 @@ int main(int argc, char** argv) {
         shot2("pic-2-switched");
       }
       R->close();
-      settle(0.3);
+      check(A->picMoving(), "closing zooms back out");
+      { int n = 0; while (A->picMoving() && n < 60) { frame(); ++n; } check(n >= 12 && n <= 20, "in about a quarter of a second (" + std::to_string(n) + " frames)"); }
+      settle(0.1);
       const ui::ArrView& v1 = A->view();
       check(std::fabs(v1.ppb - v0.ppb) < 1e-6 && std::fabs(v1.x0 - v0.x0) < 1e-6 && std::fabs(v1.y0 - v0.y0) < 0.5f,
             "closing puts the arrangement view back as it was (picLeave)");
@@ -615,6 +711,38 @@ int main(int argc, char** argv) {
         check(lo == S->loopOn && la == S->loopA, "closing gives the song its own loop back");
       }
       shot2("pic-3-closed");
+      {  // what a frame of an ordinary zoom costs in the same place, to compare
+        double ms = 0;
+        for (int i = 0; i < 16; ++i) {
+          ScrollEvent e;
+          e.x = x; e.y = y; e.dy = 12; e.mods = kCtrl;
+          const auto t0 = clk::now();
+          app.scroll(e);
+          frame();
+          ms += std::chrono::duration<double, std::milli>(clk::now() - t0).count() / 16;
+        }
+        std::printf("  an ordinary zoom there: %.1f ms a frame\n", ms);
+        A->view() = v0; A->viewChanged(); settle(0.1);
+      }
+      {  // clips with several pitches, narrow and wide: the notes line up too; a press during the zoom ends it at once
+        int seen = 0;
+        for (auto& t : S->tracks)
+          for (auto& c : t.clips) {
+            const int span = c.hi - c.lo;
+            if (seen > 1 || !c.midi || c.notes.empty() || c.len > 40 || (seen == 0 ? span < 2 || span > 7 : span < 10)) continue;
+            const std::string cid = c.id;
+            A->openPianoRoll(cid);
+            if (seen == 0) { frame(); check(A->picMoving(), "it zooms there"); A->picLand(); check(!A->picMoving() && R->alpha == 1, "a press or a scroll ends the zoom at once"); }
+            settle(0.4);
+            int ti, ci;
+            if (S->findClip(cid, ti, ci)) inPlace(S->tracks[ti].clips[ci]);
+            shot2(seen == 0 ? "pic-4-narrow" : "pic-4-wide");
+            R->close(); settle(0.4);
+            shot2(seen == 0 ? "pic-4-narrow-closed" : "pic-4-wide-closed");
+            ++seen;
+          }
+        check(seen == 2, "the song has clips with few and with many pitches");
+      }
     }
   }
   // the Pad's first MIDI clip, double-clicked in the arrangement
@@ -1617,7 +1745,7 @@ int main(int argc, char** argv) {
     }
     // ---- in clip: the piano roll floats over the clip, notes lined up with the arrangement
     R->setHost(true);
-    settle(0.2);
+    settle(0.4);  // the zoom into the clip has ended
     auto aligned = [&]() {
       float px = C->winRect().left() + C->xOf(R->clipOff + 1);
       float ax = A->timeline()->winRect().left() + A->timeline()->xOf(R->clipStart + 1);
@@ -1649,6 +1777,20 @@ int main(int argc, char** argv) {
     settle(0.1);
     check(aligned() && approx(C->ppb, A->view().ppb), "In clip: zooming the arrangement zooms the notes with it");
     shot("pianoroll-in-clip");
+    {  // the zoom keys over the notes: Shift with the zoom key = only wider, Alt = only the rows
+      const SkRect w = C->winRect();
+      ScrollEvent e;
+      e.x = w.left() + 200; e.y = w.top() + 120; e.dy = 30;
+      const double p0 = A->view().ppb;
+      const float s0 = A->trackScale(), h0 = C->rowH;
+      e.mods = A->wheel.otherControl ? kCtrl : kCtrl | kShift; app.scroll(e); settle(0.4);
+      check(A->view().ppb > p0 * 1.2 && A->trackScale() == s0 && aligned(), "In clip: the other style's key over the notes: only wider");
+      e.dy = -30; app.scroll(e); settle(0.4);
+      check(approx(A->view().ppb, p0), "In clip: and thinner again");
+      e.mods = kAlt; e.dy = 30; app.scroll(e); settle(0.4);
+      check(approx(A->view().ppb, p0) && C->rowH > h0, "In clip: Alt + wheel makes only the rows taller");
+      e.dy = -30; app.scroll(e); settle(0.4);
+    }
     {
       R->setTool(ui::PianoRoll::Tool::Draw);
       const size_t before = S->clipNotes(cid).size();
@@ -1941,7 +2083,7 @@ int main(int argc, char** argv) {
       check(S->clipNotes(own)[0].p == 62, "another chord: fitted again from the note as written (" + std::to_string(S->clipNotes(own)[0].p) + ")");
       hit(R->followWindow(), "Off");
       check(S->clipNotes(own)[0].p == 61 && !S->clipValue(own).get("clnS").isArr(), "Off brings the written note back");
-      hit(R->followWindow(), "×");
+      hit(R->followWindow(), "Close");  // the X of its pill
       check(R->followWindow() == nullptr, "the Follow window closes");
       R->showChordRow(false);
       frame();

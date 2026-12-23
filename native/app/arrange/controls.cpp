@@ -89,10 +89,14 @@ std::string ArrangeScreen::orderKey(const View* v) const {
   return "";
 }
 
+std::vector<ArrangeScreen::Bar> ArrangeScreen::bars() const {
+  return {{fTopBar, "ui.order.top", "Top bar"}, {fModeTools, "ui.order.ruler", "Under the time ruler"}, {fHeadTools, "ui.order.tracks", "Over the tracks"}, {fTools, "ui.order.tools", "Over the arrangement"},
+          {fTransport, "ui.order.transport", "Transport bar"}};
+}
+
 // what the order of a row of buttons is kept under
 std::string ArrangeScreen::orderPref(const View* row) const {
-  if (row == fTopBar) return "ui.order.top";
-  if (row == fTransport) return "ui.order.transport";
+  for (auto& b : bars()) if (b.view == row) return b.pref;
   const std::string k = orderKey(row);
   return k.empty() ? "" : "ui.order." + k.substr(1);
 }
@@ -106,9 +110,10 @@ void ArrangeScreen::orderControls() {
         for (auto& c : row->children()) r.built.push_back(c.get());
         fRows.push_back(std::move(r));
       }
+  const std::vector<Bar> all = bars();
   for (auto& r : fRows) {
     std::vector<std::string> own, want;  // the movable ones as built, and as wished
-    for (View* v : r.built) if (const std::string k = orderKey(v); !k.empty()) own.push_back(k);
+    for (View* v : r.built) if (const std::string k = orderKey(v); !k.empty() && v->parent() == r.row) own.push_back(k);
     for (auto& k : parts(pref(orderPref(r.row))))
       if (std::count(own.begin(), own.end(), k) && !std::count(want.begin(), want.end(), k)) want.push_back(k);
     for (size_t i = 0; i < own.size(); ++i) {  // one the order does not know (newer than it, or put back) stands after its old neighbour
@@ -118,14 +123,16 @@ void ArrangeScreen::orderControls() {
     }
     std::vector<View*> now;
     size_t n = 0;
-    for (View* v : r.built) {  // what is no control (the free space, the status line) keeps its place
+    for (View* v : r.built) {
+      if (v->parent() != r.row) continue;
+      // what is no control (the free space, the status line) keeps its place
       if (orderKey(v).empty()) { now.push_back(v); continue; }
       for (View* q : r.built) if (orderKey(q) == want[n]) now.push_back(q);
       ++n;
     }
     r.row->orderChildren(now);
     bool first = true;  // the first button of a group has no line at its left
-    if (r.row != fTopBar && r.row != fTransport)
+    if (std::none_of(all.begin(), all.end(), [&](auto& b) { return b.view == r.row; }))
       for (View* v : now)
         for (auto& k : fBarControls)
           if (k.view == v && k.button && !v->hidden()) { static_cast<WebButton*>(k.button)->first = first; first = false; v->invalidate(); }
@@ -194,8 +201,7 @@ void ArrangeScreen::controlsPage() {
   frame::ControlsApi& api = frame::controlsApi();
   api.rows = [this] {
     std::vector<frame::ControlRow> out;
-    for (const View* bar : {(const View*)fTopBar, (const View*)fTransport}) {
-      const std::string title = bar == fTopBar ? "Top bar" : "Transport bar";
+    for (const auto& [bar, order, title] : bars()) {
       auto put = [&](const std::string& key, const View* row, const std::string& name) {
         const std::vector<std::string> now = orderNow(key, nullptr, false);
         frame::ControlRow r;

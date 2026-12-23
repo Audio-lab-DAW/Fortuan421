@@ -1,22 +1,27 @@
 // Fortuan Native (task SOV): the song overview, as in the web app. The whole song over the arrangement: every track as one
 // row, the clips with their notes and waves faint, all automation as clear hairlines over each other, and the master's
-// loudness as a simple row at the very bottom. It opens when zooming out is pushed past the far end, or with Shift+O.
+// loudness as a simple row at the very bottom. It opens by zooming out past the far end, or with Shift+O.
 //
-// The arrangement's own view (ArrangeScreen::fV) stays as it was while the overview is open, so Esc goes back to the same
-// place. Once the fade is over, the arrangement under it is not drawn at all (alpha 0) and tells the overview when it changed.
+// The way in and out is one movement (Ilja, 23 Dec 2026). Over a stretch of the zoom (kBand) the picture goes from the
+// arrangement to the overview, as far as the zoom has gone; left halfway it settles to the nearer side. Shift+O, Esc and a
+// double-click play the same movement by time. For it the arrangement is drawn once and kept as a picture: its rows, headers
+// and rulers shrink on to their place here while they fade, so no frame of the movement draws the arrangement itself.
+//
+// Its view (ArrangeScreen::fV) stays as it was, so Esc goes back to the same place. While the overview is open the
+// arrangement under it is not drawn at all (alpha 0) and tells the overview when it changed.
 #pragma once
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-#include "core/ui/anim.h"
+#include "arrange/arrange.h"
 #include "core/ui/view.h"
+#include "include/core/SkImage.h"
 #include "include/core/SkPath.h"
 
 namespace fn::song { struct Clip; struct Track; class Song; }
 
 namespace fn::ui {
-class ArrangeScreen;
 
 class SongOverview : public View {
  public:
@@ -24,13 +29,16 @@ class SongOverview : public View {
 
   bool byZoom = true;                       // Settings: zooming all the way out opens it
   bool isOpen() const { return fOn; }
+  bool moving() const { return !hidden() && (fBand || fTimed); }  // on the way in or out
+  float shown() const { return hidden() ? 0 : geo().k; }          // 0 = the arrangement, 1 = the overview
   bool toggle();                            // Shift+O: the whole song fitted; false = not now (an editor is open in a clip)
   void leave();                             // Esc: back to where the arrangement was
   void leaveAt(SkPoint p);                  // double-click: the arrangement, zoomed far in around this point
-  void drop();                              // at once, without a fade (another song, another view)
+  void land();                              // ends a movement by time at once
+  void drop();                              // at once, without a movement (another song, another view)
   // the arrangement's zoom at its far end: how far out it goes, and what is pushed past it (the log of a factor, <= 0)
   double farEnd() const;
-  void pushed(double past);
+  void pushed(double f, float x, float y, bool tall);  // zoomed out by f past the far end; x, y in the timeline's points
   // the arrangement's wheel, pinch and Map zoom while this is open; x, y in the timeline's points
   void zoomBy(double f, float x, float y);
   void zoomAround(double f, double beat);
@@ -66,8 +74,22 @@ class SongOverview : public View {
   struct Line { SkPath path; SkColor color; };          // beats across, 0..1 down
   struct Row { int track; std::vector<Line> lines; double a = 0, b = 0; };  // a..b: a group's clips
   struct Art { SkPath path; bool wave = false; };       // beats from the clip's start, 0..1 down
-  void open(bool zoomed);
-  void close();                                         // starts the fade out towards the arrangement's view
+  // where everything is on the way: k = how far it looks like the overview, w = how far things have moved to their place
+  struct Geo { float k, w, q, qy; double ppb; float x0, col, pl, pr, top, bot, low; };
+  Geo geo() const;
+  void rowAt(const Geo& g, int row, float& y, float& h) const;
+  void layRows();                                       // how tall the rows are among each other
+  int rowUnder(float y, float& in) const;               // y in the view -> the row (the nearest one) and how far down in it
+  void begin();                                         // shown, over the arrangement
+  void close();                                         // the way back by time, to the arrangement's view
+  void run(float to);                                   // the movement by time
+  void end();                                           // the arrangement is there again
+  void grab();                                          // the next frame draws the arrangement and keeps its picture
+  void keep(SkCanvas* c);
+  void drawKept(SkCanvas* c, const Geo& g);
+  void scaleTo(double ppb, float x, float y);           // the overview's own zoom around a point of it
+  bool goesHome(double beat, int row) const;
+  double bandEnd() const;                               // from this scale on it is all overview
   void show(bool under);                                // draw the arrangement under it, or not
   void build();                                         // rows and automation lines, once per change of the song
   const Art& art(const song::Clip& c);
@@ -82,14 +104,25 @@ class SongOverview : public View {
 
   ArrangeScreen* fS;
   bool fOn = false;
-  void fadeTo(float a);
-  Tween fFade;
-  bool fStart = false;                                  // the fade begins with the next frame
+  bool fBand = false, fTall = true;                     // on the way by zoom; the rows shrink with it
+  SkPoint fAt{0, 0};                                    // ... around this point
+  double fIdle = -1;                                    // the last zoom step (-1 = the next frame says when)
+  int fGo = -1;                                         // settling: 0 to the arrangement, 1 to the overview
+  double fGoT = -1, fGo0 = 1;
+  bool fTimed = false;                                  // on the way by time
+  float fK = 0, fK0 = 0, fK1 = 0;
+  double fT0 = -1;
+  bool fGrab = false, fGrabbed = false;
+  sk_sp<SkImage> fPic;
+  SkRect fPicAt = SkRect::MakeEmpty();
+  float fInRow = 74;                                    // the arrangement's track height where it takes over
+  ArrView fHome;                                        // where it was
+  bool fLike = false;                                   // opened by zoom: the rows as in the arrangement, to go back to there
+  bool fPanned = false;                                 // moved by hand since: the way in is around the pointer then
+  std::vector<float> fTops;                             // where each row begins, in row heights (one more = the end)
   double fX0 = 0, fPpb = 1;                             // beat at the plot's left edge, points per beat
   float fSy = 0, fRh = 20;                              // rows scrolled (points), row height
-  double fMinPpb = 0.1, fRowPer = 1, fLeaveAt = 1;      // fRowPer = row height per ppb
-  double fOpenedAt = -1e9, fClosedAt = -1e9;
-  double fPush = 0, fPush0 = 0, fPushT = -1e9;          // zoom-out past the far end: how much, since when, last
+  double fMinPpb = 0.1, fRowPer = 1, fLeaveAt = 1;      // fRowPer = row height per ppb; fLeaveAt = the arrangement takes over
   std::vector<Row> fRows;
   std::vector<int> fRowOf;                              // track -> row, -1 = not shown
   std::unordered_map<std::string, Art> fArt;

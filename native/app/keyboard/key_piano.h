@@ -54,6 +54,7 @@ class KeyPiano : public View {
   float px = -1, py = -1;  // place in the window; -1 = not placed yet
 
   void toggle();           // the transport's keyboard button: on / off, or show it again when hidden
+  void setOn(bool v);      // the same without the animation and the message: it goes and comes back with the song
   void setPower(bool on);
   void capsLock(bool on);  // Caps Lock switches the keyboard on too, for as long as it is lit
   bool active() const { return on || fCaps; }

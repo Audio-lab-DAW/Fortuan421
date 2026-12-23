@@ -1,6 +1,8 @@
 // Fortuan Native: the transport bar in the whole app, headless: the view switch, the loop's ends with their part of the song,
 // Capture with its notes, the four Mixer buttons, the CPU text, narrow windows. Pictures of the bar at twice the size.
 //   fortuan_native_bar_test --out DIR [--song FILE]
+#include <fstream>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -109,8 +111,26 @@ int main(int argc, char** argv) {
   ui::CaptureButton* C = A->captureButton();
 
   check(!A->findControl("transport.soloLamp"), "no solo lamp on the bar");
-  for (const char* id : {"view.arrange", "view.clips", "view.live", "view.dock", "transport.map", "transport.latency", "transport.mixer", "transport.capture", "transport.metronome"})
+  for (const char* id : {"view.arrange", "view.clips", "view.live", "view.dock", "transport.map", "transport.latency", "transport.mixer", "transport.capture", "transport.metronome",
+                         "top.samples", "top.undo", "top.redo", "top.timeMachine", "top.help", "top.notifications", "top.follow", "top.archive", "top.snap", "top.drag"})
     check(!static_cast<ui::WebButton*>(view(id))->lit, std::string("no light: ") + id);
+  {  // Ilja, 23 Dec: the top bar's buttons are plain: one that is on changes nothing on the button beside it
+    A->setFollow(true);
+    r.frames(10);
+    r.away();
+    const SkRect f = view("top.follow")->winRect(), n = view("top.notifications")->winRect();
+    r.png(out + "/top-buttons.png", SkRect::MakeLTRB(view("top.undo")->winRect().left() - 10, n.top() - 4, f.right() + 6, n.bottom() + 4));
+    r.png(out + "/bell-on.png", n);
+    A->setFollow(false);
+    r.frames(10);
+    r.away();
+    r.png(out + "/bell-off.png", n);
+    auto bytes = [](const std::string& p) { std::ifstream i(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(i), {}); };
+    const std::string on = bytes(out + "/bell-on.png");
+    check(!on.empty() && on == bytes(out + "/bell-off.png"), "Follow on or off: the button beside it looks the same");
+    A->setFollow(true);
+    r.frames(10);
+  }
 
   // ---- the loop's ends say which part of the song they are in
   while (!S->sections.empty()) S->removeSection(0);
@@ -125,6 +145,29 @@ int main(int argc, char** argv) {
   A->edited(false);
   check(L->part()->name == "Intro" && R->part()->name == "The big drop", "a loop from the intro into the drop");
   bar("bar-intro-drop");
+  {  // the box stays a dark screen: the part's colour is one small mark, never the whole face (Ilja, 23 Dec)
+    const SkRect both = SkRect::MakeLTRB(L->winRect().left() - 6, L->winRect().top() - 5, R->winRect().right() + 6, R->winRect().bottom() + 5);
+    const char* names[] = {"dot", "line", "flag"};
+    for (int k = 2; k >= 0; --k) {
+      ui::LocatorLcd::look = k;
+      L->invalidate(); R->invalidate();
+      r.away();
+      r.png(out + "/loop-ends-" + names[k] + ".png", both);
+      SkPixmap m;
+      r.surf->peekPixels(&m);
+      for (ui::LocatorLcd* v : {L, R}) {
+        const SkRect w = v->winRect();
+        int n = 0, coloured = 0;
+        for (int y = int(w.top() * kScale); y < int(w.bottom() * kScale); ++y)
+          for (int x = int(w.left() * kScale); x < int(w.right() * kScale); ++x, ++n) {
+            const SkColor q = m.getColor(x, y);
+            const int mx = std::max({SkColorGetR(q), SkColorGetG(q), SkColorGetB(q)}), mn = std::min({SkColorGetR(q), SkColorGetG(q), SkColorGetB(q)});
+            if (mx - mn > 80) ++coloured;  // a pixel with colour in it
+          }
+        check(coloured * 100 < n * 3, std::string("loop box, look ") + names[k] + ": under 3 % of it is coloured (" + std::to_string(coloured * 1000 / n) + " in 1000)");
+      }
+    }
+  }
   S->setLoop(true, 128, 160);
   A->edited(false);
   check(!L->part() && !R->part(), "outside every part: the position alone");
@@ -197,6 +240,50 @@ int main(int argc, char** argv) {
   bar("bar-latency");
   A->setLatency(0);
 
+  {  // the tempo box (Ilja, 23 Dec): the ruler glides when the tempo moves, reaches from − to +, and a small BPM stands by the number
+    const bool played = A->playing();
+    A->stop();
+    r.frames(300);
+    auto* T = static_cast<ui::TempoLcd*>(A->tempoField());
+    const SkRect tb = T->winRect();
+    const SkRect shot = tb.makeOutset(6, 5);
+    fs::create_directories(out + "/tempo");
+    r.away();
+    r.frames(60);
+    const double v0 = T->value();
+    check(r.frames(60) == 0, "the tempo box standing still draws nothing");
+    r.png(out + "/tempo-box.png", shot);
+    int n = 0;
+    auto film = [&](int frames) { for (int i = 0; i < frames; ++i) { r.frames(1); char name[32]; std::snprintf(name, sizeof name, "/tempo/%03d.png", n++); r.png(out + name, shot); } };
+    auto tap = [&](float x) {
+      PointerEvent e;
+      e.x = x; e.y = tb.centerY(); e.button = 0; e.clicks = 1;
+      e.kind = PointerEvent::Move; r.app->pointer(e);
+      e.kind = PointerEvent::Down; r.app->pointer(e);
+      e.kind = PointerEvent::Up; r.app->pointer(e);
+    };
+    film(6);
+    tap(tb.right() - 8);
+    r.frames(3);
+    const double mid1 = T->shown();
+    const auto st = r.app->ui().stats();
+    check(T->value() == v0 + 1 && mid1 > v0 + 0.05 && mid1 < v0 + 0.95, "after + the ruler is on its way (" + std::to_string(mid1 - v0) + " of 1 BPM after three frames)");
+    check(st.dirtyRects == 1 && st.dirtyBig.width() <= tb.width() + 8 && st.dirtyBig.height() <= tb.height() + 8, "while it glides only the tempo box is painted (" + std::to_string((int)st.dirtyBig.width()) + " x " + std::to_string((int)st.dirtyBig.height()) + " points, " + std::to_string(st.viewsPainted) + " views)");
+    film(30);
+    check(std::fabs(T->shown() - T->value()) < 1e-9, "and arrives");
+    for (int i = 0; i < 6; ++i) { tap(tb.right() - 8); film(5); }  // quick presses run into one another
+    film(30);
+    for (int i = 0; i < 9; ++i) { tap(tb.left() + 8); film(4); }
+    film(36);
+    check(T->value() == v0 - 2 && std::fabs(T->shown() - T->value()) < 1e-9, "six quick presses up and nine down end two BPM lower, the ruler with them (" + std::to_string(T->value() - v0) + ", ruler " + std::to_string(T->shown() - v0) + ")");
+    r.away();
+    r.frames(30);
+    check(r.frames(120) == 0, "afterwards it asks for no more frames");
+    T->setValue(v0, true);
+    r.frames(60);
+    if (played) A->togglePlay();
+    r.frames(20);
+  }
   // ---- narrow windows: nothing leaves the bar, no button lies on another one
   for (int w : {1600, 1440, 1360, 1280}) {
     r.size(w, 900);
