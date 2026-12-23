@@ -21,7 +21,7 @@ v1.836 The faint diagonal lines beside the loop on the ruler are back while loop
 v1.836 The buttons at the top are plain and flat, without light on them.
 v1.836 The stereoscopes in the Mixer fill their whole box, on narrow and wide channels.
 v1.836 Hovering over the Devices button while the devices are folded away turns its arrow up, to show that a click opens them.
-v1.836 The Mixer's settings open next to the Mixer, so you see every change on it while you choose.
+v1.836 The Mixer's settings open next to the Mixer and stay open while you work on it.
 v1.836 The repeat tabs at a clip's ends stick out half as far and lie on the next clip with a soft shadow.
 v1.836 On the Push, Octave Up and Down show the octave as a big number on the pads again, with a wave running over them. A new root, scale, chord or arpeggiator setting flashes too, and Scales, Repeat, Accent, Device and the Mixer each have their own wave.
 v1.836 Chords on the Push pads are back: on the Scales page, turn the last knob for triads, 7ths, 9ths and more. Hold Shift and turn it for the inversion; on Auto each chord moves to the closest notes.
