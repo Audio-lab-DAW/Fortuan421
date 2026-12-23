@@ -19,10 +19,16 @@ struct TabTool {
   void (*icon)(SkCanvas*, SkRect, SkColor) = nullptr;  // drawn into a square
   std::function<void()> run;
   std::string tip;
+  std::function<std::string()> live;                   // a text that follows something (a preset's name): read when it is drawn
+  float wide = 0;                                      // the room of such a text; what is longer ends in …
+  std::function<bool()> lit;                           // shown as on while this says so
 };
 void tabIconMeters(SkCanvas* c, SkRect r, SkColor ink);
 void tabIconCables(SkCanvas* c, SkRect r, SkColor ink);
 void tabIconSpeaker(SkCanvas* c, SkRect r, SkColor ink);
+void tabIconPower(SkCanvas* c, SkRect r, SkColor ink);
+void tabIconPrev(SkCanvas* c, SkRect r, SkColor ink);
+void tabIconNext(SkCanvas* c, SkRect r, SkColor ink);
 
 class WinTab : public View {
  public:
@@ -40,6 +46,7 @@ class WinTab : public View {
   float nameWidth() const;                       // from its text, also before the first layout
   float fullWidth() const;
   Button* addTool(TabTool t);                    // the window's own pill, in the order they are added
+  Button* addSideTool(TabTool t);                // floating pills: a third pill next to the name (a plug-in's on/off and presets)
   std::vector<MenuItem> menu();                  // what the gear shows
   void openMenuAt(SkPoint at);
   void close() { if (auto f = fClose) f(); }     // the close function may free this view
@@ -77,7 +84,7 @@ class WinTab : public View {
   bool fInside, fSeen = false, fPlain = false, fOnlyX = false;
   float fShow = 1, fWant = 1;
   double fLast = 0, fHideAt = -1;
-  View *fNameRoom = nullptr, *fTools = nullptr, *fNameSeg = nullptr, *fBtnSeg = nullptr;
+  View *fNameRoom = nullptr, *fTools = nullptr, *fNameSeg = nullptr, *fBtnSeg = nullptr, *fSide = nullptr;
 };
 
 // The pill's look for other things than a window's name: a face with a rim, round at both ends.

@@ -11,6 +11,7 @@
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
+#include "devices/dock.h"
 #include "mixer/mixer.h"
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
@@ -184,6 +185,61 @@ int main(int argc, char** argv) {
   A->viewChanged();
   settle(0.2);
   click(onTrack(2, 0));
+
+  // ---- the track strip beside the devices: record shines like Mute, Solo and phase (Ilja, 23 Dec 2026: it was drawn on without its light)
+  {
+    A->selectTrack(1);
+    settle(0.4);
+    dev::TrackStrip* st = app.devicesDock()->strip();
+    auto part = [&](dev::TrackStrip::Part p) { SkRect w = st->winRect(); return st->rect(p).makeOffset(w.x(), w.y()); };
+    auto above = [&](SkRect r) { return SkRect::MakeXYWH(r.left() + 3, r.top() - 2, r.width() - 6, 1.5f); };
+    check(app.devicesDock()->track() == 1 && !part(dev::TrackStrip::Rec).isEmpty(), "the strip of track 2 shows beside its devices");
+    for (auto [p, name] : {std::pair{dev::TrackStrip::Rec, "record"}, {dev::TrackStrip::Phase, "phase"}, {dev::TrackStrip::Mute, "Mute"}}) {
+      off = grab(true);
+      click(part(p));
+      on = grab(true);
+      const int g = change(off, on, above(part(p)));
+      check(g >= 8, std::string("the strip's ") + name + " glows when it is on (" + std::to_string(g) + ")");
+      if (p == dev::TrackStrip::Rec) {
+        const int nb = change(off, on, part(dev::TrackStrip::Solo));
+        check(A->armed(S->tracks[1].id) && nb >= 20, "record is armed and lights Solo beside it (" + std::to_string(nb) + ")");
+        shot("strip-record");
+        samePicture("track strip, record on");
+      }
+      click(part(p));
+      check(change(off, grab(true), part(p).makeOutset(ui::Lit::kHalo, ui::Lit::kHalo)) <= 2, std::string(name) + " off again: its light is gone");
+    }
+    check(!A->armed(S->tracks[1].id) && !S->tracks[1].mute, "the strip is as it was");
+    samePicture("track strip, off again");
+  }
+
+  // ---- the extra buttons of a grid layout (phase, mono, FX off ...) shine as Mute and Solo do
+  {
+    const ui::HdrLayout was = A->hdr.norm;
+    ui::HdrLayout L = ui::HdrLayout::preset("all");
+    L.show(ui::HpWrite, false);
+    L.place(ui::HpPhase, {2, 2});  // on the third row in the place of automation write: the fourth does not fit a track of this height
+    A->hdrChange(L, false);
+    settle(0.3);
+    auto grid = [&](int part) { SkRect w = hd->winRect(); return hd->gridRect(1, part).makeOffset(w.x(), w.y()); };
+    check(A->hdrGrid(1) && !grid(ui::HpPhase).isEmpty(), "a layout with the phase button on every track");
+    if (!grid(ui::HpPhase).isEmpty()) {
+      const SkRect r = grid(ui::HpPhase);
+      off = grab(true);
+      click(r);
+      on = grab(true);
+      const fm::Value ph = S->value().get("tracks").at(1).get("phase");
+      const int g = change(off, on, SkRect::MakeXYWH(r.left() + 2, r.top() - 2, r.width() - 4, 1.5f));
+      check(ph.isBool() && ph.boolean() && g >= 8, "phase on a track header glows when it is on (" + std::to_string(g) + ")");
+      shot("tracks-phase");
+      samePicture("tracks, phase on");
+      click(r);
+      check(change(off, grab(true), r.makeOutset(ui::Lit::kHalo, ui::Lit::kHalo)) <= 2, "phase off again: its light is gone");
+    }
+    A->hdrChange(was, false);
+    settle(0.3);
+    check(ui::Lit::stale == 0, "strip and grid layout: no button is drawn off while its lamp is on (" + std::to_string(ui::Lit::stale) + ")");
+  }
 
   // ---- Mixer
   A->toggleMixer();

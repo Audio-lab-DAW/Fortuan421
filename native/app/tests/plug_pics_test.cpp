@@ -197,6 +197,15 @@ int main(int argc, char** argv) {
     w.picture(want[2].type, f, [] { return false; });
     run(w);
     check(kind(2) == PlugPic::MakerLogo && got[want[2].type].ended && !got[want[2].type].shots, "a plug-in that crashed keeps what it had");
+    auto index = [&] { std::ifstream i(out / "kept" / "index.json", std::ios::binary); return std::string(std::istreambuf_iterator<char>(i), {}); };
+    check(index().find("it crashed or took too long") != std::string::npos, "and the list says why");
+    w.picture(want[2].type, f, [&] { put(f + ".txt", "the plug-in did not draw"); return false; });
+    run(w);
+    check(index().find("the plug-in did not draw") != std::string::npos && !fs::exists(f + ".txt"), "with the reason it gave");
+    put(f, raw(400, 300, [](int x, int y) { return (x / 40 + y / 40) % 2 ? 0xd0b060u : 0x203040u; }));
+    w.picture(want[2].type, f, [] { return true; });
+    run(w);
+    check(kind(2) == PlugPic::Window && index().find("\"why\"") == std::string::npos, "until it has a picture");
   }
   {  // the next start: everything from the disk, nothing looked for again
     fs::rename(V, out / "gone");

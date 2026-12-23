@@ -40,6 +40,8 @@ struct Eng {
     // starts its own sound on the device). Only a real change is passed on; a repeat touches nothing (no format set, no
     // project resent). watchSame counts the repeats that were let go.
     std::mutex watchM; double volSaid = -2; int muteSaid = -1; uint32_t bufSaid = 0; std::atomic<uint64_t> watchSame{0};
+    // the computer's notices about its devices, handled on a thread of the engine's own (watchWorker), equal ones once
+    std::thread noteThread; std::mutex noteM; std::condition_variable noteCv; std::vector<std::string> notes; bool noteRun = false;
     std::map<uint32_t, double> ceiling;      // per device: the loudest level it has had (command thread only)
     std::mutex ceilLock;
     // task NB, the bridge: the project's graph. Swapped only while the device's thread is off it (quiesce); the

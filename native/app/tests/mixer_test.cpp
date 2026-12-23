@@ -512,6 +512,50 @@ int main(int argc, char** argv) {
       check(rv->shownLevel() == 0, "and is empty after a stop");
     }
   }
+  {  // how often the levels move (Ilja, 23 Dec 2026): with every frame the screen shows, unless Settings says less
+    ui::MeterView* mv = M->strips()[1]->meterView();
+    const float fall0 = ui::MeterView::fall;
+    const double hz0 = ui::MixerRate::hz;
+    ui::MeterView::fall = 0.7f;  // a slow fall: something to move in every frame
+    ui::MixerRate::hz = 0;
+    // a level that falls from the top, seen on a 120 Hz screen for a quarter of a second: the frames in which it moved
+    auto moves = [&](double hz) {
+      ui::MixerRate::hz = hz;
+      mv->setLevel(1, 1);
+      for (int i = 0; i < 12; ++i) frame(1 / 120.0);
+      mv->setLevel(0, 0);
+      int n = 0;
+      for (int i = 0; i < 30; ++i) {
+        const float was = mv->shownLevel();
+        frame(1 / 120.0);
+        n += mv->shownLevel() != was;
+      }
+      settle(2.0);
+      return n;
+    };
+    const int every = moves(0), at120 = moves(120), at60 = moves(60), at30 = moves(30);
+    check(hz0 == 0, "the Mixer's levels start as fast as the screen");
+    check(every >= 29, "as fast as the screen: a falling level moves in every frame (" + std::to_string(every) + " of 30)");
+    check(at120 >= 28, "120 a second on a 120 Hz screen: the same (" + std::to_string(at120) + ")");
+    check(at60 >= 13 && at60 <= 16, "60 a second: every second frame (" + std::to_string(at60) + ")");
+    check(at30 >= 6 && at30 <= 9, "30 a second: every fourth frame (" + std::to_string(at30) + ")");
+    // the speed of the fall is the same at every rate: after a quarter of a second, 0.7 of the height a second
+    auto fell = [&](double hz) {
+      ui::MixerRate::hz = hz;
+      mv->setLevel(1, 1);
+      for (int i = 0; i < 12; ++i) frame(1 / 120.0);
+      mv->setLevel(0, 0);
+      for (int i = 0; i < 30; ++i) frame(1 / 120.0);
+      const float v = 1 - mv->shownLevel();
+      settle(2.0);
+      return v;
+    };
+    const float f0 = fell(0), f30 = fell(30);
+    // (the first step counts the time since the level last moved, at most a thirtieth of a second: up to one step of the gate more)
+    check(std::fabs(f0 - 0.175f) < 0.03f && std::fabs(f30 - 0.175f) < 0.06f, "the fall is as fast at every rate (" + std::to_string(f0) + ", " + std::to_string(f30) + ")");
+    ui::MixerRate::hz = hz0;
+    ui::MeterView::fall = fall0;
+  }
   {  // the EQ curve: a still picture, worked out once per change of the track's effects
     M->opts.pic = ui::MixerPanel::picOf("eq");
     M->optsChanged();
