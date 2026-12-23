@@ -1054,6 +1054,8 @@ int main(int argc, char** argv) {
     };
     auto dialAt = [&](dev::DevicePanel* p, const char* k) { ui::Dial* d = p->dial(k); SkRect r = d->winRect(); return SkPoint{r.centerX(), r.top() + 2 + d->size() / 2}; };
 
+    D->showDevice("f1");  // the chain is a little longer since the "+" places: the pin must be in view to be clicked
+    a.settle(0.6);
     check(pinButton(D->chain()->panel("f1")), "every device has a pin button");
     dev::FloatWindow* W = D->floatWindow("ta", "f1");
     a.png("pinned.png");
@@ -1141,6 +1143,8 @@ int main(int argc, char** argv) {
     pinButton(D->chain());
     check(D->floats() == 0 && D->chain()->panel("inst"), "so does the pin on the card");
     // the devices hidden: a window still works
+    D->showDevice("f1");
+    a.settle(0.6);
     pinButton(D->chain()->panel("f1"));
     a.app->showDevices(false);
     a.settle();
