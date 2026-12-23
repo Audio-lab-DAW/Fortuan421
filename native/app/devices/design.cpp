@@ -75,13 +75,13 @@ const Line kLines[] = {
     {"sing", false,
      "Voice: c:mode / c:range | Pitch: c:key / c:resp / glide oct | Notes: gate vel rel | Harmony: c:harm / hlev"},
     {"fila", false,
-     "String > Model: c:body / c:len | Pitch: c:ksrc / c:knote / c:ksrcT | String: loss! + bright / stiff nonlin | ~Output: mix*"
+     "String > Model: c:body / c:len | Pitch: c:ksrc / c:knote / c:ksrcT | String: loss! + bright / stiff nonlin | ~Output: mix* / lv"
      " || Play > Exciter: c:exc / c:mode | Strike: strike hard / pick noise | Bow: bpres bspd | Sympathetic: c:syset / symp | Body: c:bodyr / pwid"
      " || Keys > Voices: voices glide | Tune: tune fine"},
     {"latt", false,
      "Surface: c:grid / c:gshape / c:edge | Pitch: c:ksrc / c:knote / c:ksrcT | Material: tens* stiff / loss hiloss | Rattle: c:rtype / rattle gap | Pick-up: c:hifi / px py pwid | ~Output: mix* / gain"},
     {"rmat", false,
-     "Object > Shape: c:shape / modes* size | Material: mat! + damp / bright inh | Ring: bloom mute | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix*"
+     "Object > Shape: c:shape / modes* size | Material: mat! + damp / bright inh | Ring: bloom mute | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / lv"
      " || Play > Exciter: c:exc / c:mode | Strike: strike hard / pick noise | Bow and width: bpres bspd / pwid"
      " || Ratios > Free ratios: free1 free2 free3 free4 / free5 free6 free7 free8"
      " || Keys > Voices: voices glide | Tune: tune fine"},
@@ -209,7 +209,7 @@ const Line kLines[] = {
     {"kick", true,
      "Pitch: tune! + start* sweep* / bend | Body: len* tail | Click: c:kclk / click | Drive: drive | ~Output: gain*"},
     {"zsnare", true,
-     "Drum: tune! + sweep body / tone dec | Snares: snap* nhp / nd rattle | Hit: click drive | Feel: vt rr | ~Output: gain*"},
+     "Drum: tune! + sweep body / tone bl dec | Snares: snap* nhp / nd nlp rattle | Hit: click drive | Feel: vt rr | ~Output: gain*"},
     {"zclap", true,
      "Hands: bursts! + spread bd / tail | Tone: freq* q / room drive | Feel: vt rr | ~Output: gain*"},
     {"zhat", true,
