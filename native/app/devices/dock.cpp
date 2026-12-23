@@ -295,8 +295,6 @@ SkRect DevicesDock::panelRect() const {
 
 static constexpr float kPanelR = 12;  // the panel's corners
 
-SkPath DevicesDock::outlinePath() const { return SkPath::RRect(SkRRect::MakeRectXY(panelRect(), kPanelR, kPanelR)); }
-
 void DevicesDock::floatPanels(std::vector<FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const {
   // a browser or drawer is read, not looked through
   const bool only = fBrowser->hidden() && fDrawerBox->hidden() && fMods->hidden();

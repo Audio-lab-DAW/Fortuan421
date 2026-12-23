@@ -32,7 +32,7 @@ class ShapeTile : public View {
     const Theme& th = x.th;
     const SkRect r = SkRect::MakeWH(bounds().width(), 48);
     c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fillP(th.chrome));
-    SkPaint e = lineP(focused() ? th.focusIn : hovered() ? th.accent : th.line);
+    SkPaint e = lineP(hovered() ? th.accent : th.line);
     e.setAntiAlias(true);
     c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 5, 5), e);
     SkPath p;

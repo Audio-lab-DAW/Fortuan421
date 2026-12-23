@@ -53,16 +53,9 @@ void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f) {
   c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(withAlpha(t.light ? SK_ColorBLACK : SK_ColorWHITE, f.on ? 0.2f : 0.09f), 1));
 }
 
-static void focusRing(SkCanvas* c, const Theme& t, SkRect r, float radius) {
-  // inside the edge: a neighbour or the panel's edge never cuts a corner off
-  const float in = std::max(0.f, radius - 1);
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(1, 1), in, in), stroke(t.focusIn, 2));
-}
-
 // value and text boxes: the theme's sunk-in screen colour on dark themes, a light well on light ones
+static SkColor typingEdge(const Theme& t) { return mix(t.ink, t.line, 0.5f); }  // the box being typed in (Ilja, 23 Dec 2026: no blue boxes)
 static SkColor fieldBg(const Theme& t) { return t.light ? mix(0xffffffff, t.panel2, 0.7f) : t.display; }
-
-static bool showRing(const View* v) { return v->focused() && v->window() && v->window()->keyFocus; }
 
 // UTF-8 byte index <-> UTF-16 unit index (Skia paragraph positions are UTF-16)
 static size_t u8to16(const std::string& s, size_t i8) {
@@ -170,8 +163,6 @@ void Label::paint(SkCanvas* c, const Ctx& x) {
 
 // ======================================================================= Box
 
-SkPath Box::outlinePath() const { return SkPath::RRect(SkRRect::MakeRectXY(bounds(), fRadius, fRadius)); }
-
 void Box::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkColor col = fFill == Panel ? t.panel : fFill == Panel2 ? t.panel2 : fFill == Display ? t.display : fFill == Chrome ? t.chrome
@@ -209,7 +200,6 @@ void Button::paint(SkCanvas* c, const Ctx& x) {
     c->restore();
   }
   lit.button(bounds(), {fOn, hovered() && enabled(), fPressed && hovered(), !enabled()});
-  if (showRing(this)) focusRing(c, x.th, bounds(), x.th.radius + 1);  // flatFace's corners
 }
 
 void Button::paintOver(SkCanvas* c, const Ctx& x) {
@@ -298,7 +288,6 @@ void Toggle::paint(SkCanvas* c, const Ctx& x) {
                stroke(mix(t.onEdge, t.btnEdge, k), 1));
   float d = r.height() - 4, cx = r.left() + 2 + d / 2 + (r.width() - 4 - d) * k;
   c->drawCircle(cx, r.centerY(), d / 2, fill(hovered() ? 0xffffffff : mix(0xffffffff, t.lab, 0.25f + 0.75f * k)));
-  if (showRing(this)) focusRing(c, t, r, r.height() / 2);
 }
 
 bool Toggle::pointer(const PointerEvent& e, SkPoint p) {
@@ -528,7 +517,6 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
     else c->drawCircle(q, 2.2f, stroke(t.mut, 1.2f));
   }
   paintTurn(c, x, cx, cy, r);
-  if (showRing(this)) c->drawCircle(cx, cy, r + 2.5f, stroke(t.focusIn, 2));
 }
 
 bool Dial::pointer(const PointerEvent& e, SkPoint p) {
@@ -598,7 +586,6 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
   c->restore();
   c->drawCircle(xv, y, 6.5f, fill(hovered() || fDragging ? 0xffffffff : mix(0xffffffff, t.lab, 0.6f)));
   c->drawCircle(xv, y, 6.5f, stroke(t.btnEdge, 1));
-  if (showRing(this)) c->drawCircle(xv, y, 9, stroke(t.focusIn, 2));
 }
 
 bool Slider::pointer(const PointerEvent& e, SkPoint p) {
@@ -652,7 +639,7 @@ void NumberField::paint(SkCanvas* c, const Ctx& x) {
   SkRect r = bounds();
   c->drawRRect(SkRRect::MakeRectXY(r, t.radius, t.radius), fill(fieldBg(t)));
   c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radius, t.radius),
-               stroke(fEditing ? t.focusIn : hovered() ? mix(t.mut, t.line, 0.5f) : t.line, 1));
+               stroke(fEditing ? typingEdge(t) : hovered() ? mix(t.mut, t.line, 0.5f) : t.line, 1));
   // value in ink with equal-width digits, the unit in amber (the page's L2 read-outs)
   std::string val = shown(), key = val + "|" + fUnit + "|" + std::to_string(r.width()) + (fEditing ? "e" : "");
   if (!fP || key != fPKey) {
@@ -672,7 +659,6 @@ void NumberField::paint(SkCanvas* c, const Ctx& x) {
   fP->paint(c, x0, std::round((r.height() - fP->getHeight()) / 2));
   if (up) up->paint(c, x0 + vw + 3, std::round((r.height() - up->getHeight()) / 2) + 0.5f);
   if (fEditing) c->drawRect(SkRect::MakeXYWH(x0 + vw + 1, 4, 1, r.height() - 8), fill(t.ink));
-  if (showRing(this) && !fEditing) focusRing(c, t, r, t.radius);
 }
 
 bool NumberField::pointer(const PointerEvent& e, SkPoint p) {
@@ -797,7 +783,7 @@ void TextField::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkRect r = bounds();
   c->drawRRect(SkRRect::MakeRectXY(r, t.radius, t.radius), fill(fieldBg(t)));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radius, t.radius), stroke(focused() ? t.focusIn : t.line, 1));
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), t.radius, t.radius), stroke(focused() ? typingEdge(t) : t.line, 1));
   layoutText(x);
   const float pad = 7, inner = r.width() - 2 * pad;
   // keep the caret in view

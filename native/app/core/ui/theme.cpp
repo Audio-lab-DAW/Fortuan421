@@ -148,8 +148,6 @@ Theme Theme::load(const std::string& want) {
   t.over = hex(m, "over", 0xffff6b6b);
   t.warn = hex(m, "warn", 0xfff5c84c);
   t.ok = hex(m, "ok", 0xff3ecf8e);
-  t.focusIn = hex(m, "focusIn", 0xff4c8dff);
-  t.focusOut = hex(m, "focusOut", 0xff0b0c10);
   t.tip = hex(m, "tip", 0xff2a2a33);
   t.tipInk = hex(m, "tipInk", 0xffececf1);
   t.tipEdge = hex(m, "tipEdge", 0xff737583);

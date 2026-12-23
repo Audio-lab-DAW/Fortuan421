@@ -2,6 +2,7 @@
 //   fortuan_native_ease_test --out DIR [--commands FILE]      (exit 0 = every check passed; FILE is written from the registry)
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -465,32 +466,26 @@ void testHints(Rig& r) {
   r.key(Key::F6);
   check(W.activeArea() == r.app->devicesDock(), "Areas: F6 jumps to the devices");
   r.shot("area-devices");
-  // the outline has its area's shape: inside a round corner's square but outside the round, nothing of it is drawn
-  auto follows = [&](ui::View* v, const char* name) {
+  auto picture = [&] {
     r.settle();
-    const SkPath o = W.areaOutline();
-    const SkRect b = o.getBounds();
-    check(W.activeArea() == v && o == v->winShape() && !o.contains(b.left() + 1, b.bottom() - 1), (std::string("Areas: the outline follows the round corners of ") + name).c_str());
+    r.app->draw(r.surf->getCanvas(), W.size().width(), W.size().height(), 1, r.now, true);
+    SkBitmap b;
+    b.allocN32Pixels(r.surf->width(), r.surf->height());
+    r.surf->readPixels(b, 0, 0);
+    return b;
   };
-  follows(r.app->devicesDock(), "the devices");
+  const SkBitmap was = picture();
+  for (int i = 0; i < 3; ++i) r.key(Key::Tab);
   r.key(Key::F6);
+  const SkBitmap is = picture();
+  check(!std::memcmp(was.getPixels(), is.getPixels(), was.computeByteSize()), "Areas: F6 and Tab draw nothing around where the keys work");
   check(W.activeArea() == r.app->bottomBar(), "Areas: F6 again jumps to the transport");
-  r.settle();
-  {
-    const SkRect bar = A->transportRow()->children()[0]->winRect();
-    check(!W.areaOutline().contains(bar.left() + 1, bar.top() + 1) && W.areaOutline().contains(bar.centerX(), bar.centerY()), "Areas: the outline follows the round corners of the transport bar");
-  }
-  r.shot("area-transport");
   r.key(Key::F6, kShift);
   check(W.activeArea() == r.app->devicesDock(), "Areas: Shift+F6 goes back");
   A->mixer()->open(true);
   r.settle();
   r.key(Key::F6, kShift);
-  follows(A->mixer(), "the Mixer");
-  {
-    const SkRect m = A->mixer()->winRect(), tab = A->mixer()->tabRect();
-    check(tab.left() < 8 || !W.areaOutline().contains(m.left() + 2, m.top() + 4), "Areas: beside the Mixer's tab there is no outline");
-  }
+  check(W.activeArea() == A->mixer(), "Areas: and on to the Mixer");
   r.shot("area-mixer");
   A->mixer()->open(false);
   r.settle();

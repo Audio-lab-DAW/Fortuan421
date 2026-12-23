@@ -181,7 +181,6 @@ class DevicesDock : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   SkRect panelRect() const;  // everything under the row with the Devices button
-  SkPath outlinePath() const override;  // the round panel
   void floatPanels(std::vector<ui::FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const;
   bool hitSelf(SkPoint p) const override { return panelRect().contains(p.x(), p.y()); }  // beside the button: the arrangement
   // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
