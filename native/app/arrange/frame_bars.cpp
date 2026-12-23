@@ -364,7 +364,7 @@ WebButton::WebButton(std::string text, const Icon* icon, std::function<void()> o
 }
 
 // task WLP / LGT (Ilja 22 Dec): the web app's light engine: a button that is on is a lamp in its own colour and the buttons
-// nearby catch its light on the edge facing it. The transport buttons take no part (`lit` = false; Ilja's exception).
+// nearby catch its light on the edge facing it. Only where `lit` is set: the bars' buttons are plain (Ilja, 23 Dec).
 void WebButton::light(SkCanvas* c, const Ctx& x, bool on, float rad) {
   if (style == Lcd || !lit) return;
   Lit l(this, c, x);
@@ -908,10 +908,6 @@ void ArrangeScreen::buildTopBar() {
   tm->first = true;
   tm->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   tm->grow();
-  tm->ink = 0xffd9c6ff;
-  tm->onFn = [] { return true; };
-  tm->litTop = SkColorSetARGB(70, 181, 131, 255);
-  tm->litBot = SkColorSetARGB(45, 76, 141, 255);
   tm->tip = "Time Machine: every saved version of this song on a timeline. Go back to any point, or fork from it";
   // help and notices
   WebGroup* gh = group(36);
@@ -1027,7 +1023,6 @@ void ArrangeScreen::buildFloats() {
     b->litTop = 0xff3d6cc8;
     b->onInk = SK_ColorWHITE;
     b->textSize = 11;
-    b->lit = false;
     b->setOn(i == 0);
   }
   fModeBtn[0]->tip = "The arrangement";
@@ -1139,7 +1134,6 @@ void ArrangeScreen::buildBottom() {
   WebGroup* gt = group(162);
   auto tbtn = [&](const Icon* ic, SkColor ink, std::function<void()> f) {
     auto* b = gt->add<WebButton>("", ic, std::move(f));
-    b->lit = false;       // no light on the transport buttons (Ilja, 22 Dec)
     b->showText = false;  // the screen still writes "▶ Play" / "❚❚ Stop" into the play button's label
     b->width(32);
     b->height(26);
@@ -1389,8 +1383,6 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.latency", "Latency button", lat, 74, false, lat, true);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
   for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "transport.stop" || k.id == "track.recordAutomation" || k.id == "transport.latency") k.rename = false;  // their text is a state
-  // no light on this bar (Ilja, 22 Dec): a button that is on has a flat face
-  for (WebButton* b : std::initializer_list<WebButton*>{logo, ai, cap, kb, click, back, ar, dk, mapB, lat, sp, mx, lb}) b->lit = false;
   // the Map
   fMap = h->add<ArrMapPanel>(this);
   fBottom = h;

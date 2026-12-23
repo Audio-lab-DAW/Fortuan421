@@ -303,6 +303,7 @@ LoudWindow::LoudWindow(LoudModel& m, bool pinned, std::function<void()> onSpectr
   });
   fTarget = tb;
   tb->style = WebButton::Plain;
+  tb->lit = true;
   tb->chevron = true;
   tb->ink = 0xffdcdee6;
   tb->textWeight = 500;
