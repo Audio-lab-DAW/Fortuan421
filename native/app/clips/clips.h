@@ -157,6 +157,7 @@ class LiveView : public View {
   void setBars(int b);            // while playing the change waits for the pass end
   void stepBars(bool up);         // x2 / /2: powers of two stay powers of two, 3 and 6 walk 3, 6, 12, 24, 48
   void movePage(int d);           // past the last page: a new one, when the last has clips
+  bool goPage(int i);             // i = the number of pages: a new one, also while playing. false = this page is still empty
   void doublePage();
   void beatTo(double beat, bool playing);
   void refresh();                 // the bar shows what the song has

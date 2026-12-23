@@ -385,6 +385,64 @@ bool matches(const dev::DeviceDef& d, const dev::DeviceState& s, const dev::Pres
 int at(const std::vector<int>& p, size_t i) { return i < p.size() ? p[i] : 0; }
 }  // namespace
 
+// ---- the Live page
+CLive SongModel::live() {
+  CLive r;
+  auto* s = fArr.song();
+  if (!s) return r;
+  if (fArr.sel.size() == 1 && *fArr.sel.begin() != fLiveSel) {
+    fLiveSel = *fArr.sel.begin();
+    if (int t, i; s->findClip(fLiveSel, t, i)) fLiveClip[s->tracks[t].id] = s->value().get("tracks").at((size_t)t).get("clips").at((size_t)i);
+  }
+  r.on = s->liveOn;
+  if (!r.on) return r;
+  for (auto& p : s->livePages) r.pages.push_back(p.title());
+  r.page = s->liveCur;
+  r.next = fArr.live()->nextPage;
+  r.bars = s->livePages[s->liveCur].bars;
+  const auto P = s->livePads();
+  r.pads = P.count;
+  r.padBeats = P.beats;
+  return r;
+}
+std::vector<CLivePad> SongModel::livePads(int track) {
+  auto* s = fArr.song();
+  if (!s || !s->liveOn || track < 0 || track >= (int)s->tracks.size() || s->tracks[track].bus) return {};
+  const auto P = s->livePads();
+  const double now = fArr.beatNow();
+  std::vector<CLivePad> r((size_t)P.count);
+  for (const song::Clip& c : s->tracks[track].clips)
+    for (int k = std::max(0, (int)std::floor((c.start + 1e-6) / P.beats)); k < P.count && k * P.beats < c.start + c.len - 1e-6; ++k) {
+      r[k].filled = true;
+      if (c.mute) continue;
+      ++r[k].loops;
+      r[k].at += c.start <= now + 1e-6;
+    }
+  return r;
+}
+std::string SongModel::livePadTap(int track, int pad) {
+  auto* s = fArr.song();
+  if (!s || !s->liveOn || track < 0 || track >= (int)s->tracks.size()) return "";
+  const song::Track& t = s->tracks[track];
+  if (t.bus) return "A group holds no clips";
+  live();
+  fm::Value src = fLiveClip.count(t.id) ? fLiveClip[t.id] : fm::Value();
+  if (!src.isObj()) src = s->value().get("tracks").at((size_t)track).get("clips").at(0);
+  if (!src.isObj()) src = s->value().get("live").get("song").get(t.id).at(0);  // its first clip in the song
+  if (!src.isObj() && t.kind != "audio") {
+    src = fm::objWith(fm::emptyObj(), fm::key("name"), fm::Value::str(t.name));
+    src = fm::objWith(fm::objWith(src, fm::key("off"), fm::Value::num(0)), fm::key("notes"), fm::emptyArr());
+  }
+  if (!s->tapLivePad(track, pad, src)) return src.isObj() ? "" : "Select a clip on " + t.name + " first";
+  fArr.edited(true);
+  return "";
+}
+std::string SongModel::livePage(int page) {
+  auto* s = fArr.song();
+  if (!s || !s->liveOn) return "";
+  return fArr.live()->goPage(page) ? "" : "This page is still empty: put clips on it first";
+}
+
 CList SongModel::browse(int kind, int level, const std::vector<int>& path) {
   CList l;
   if (kind == 2) {

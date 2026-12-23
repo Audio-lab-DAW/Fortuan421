@@ -1147,7 +1147,7 @@ class ArrTimeline : public View {
   void drawTabs(SkCanvas* c, const Ctx& x, int track, int clip);
   void hoverBox(int track, int clip);                    // redraws what the pointer on a clip changes: the clip, or its whole chain with the tabs
   void drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top);  // warp_bar_draw.cpp
-  struct Pads { double beats; int count; };                 // one Live pad, and how many the page has
+  using Pads = song::Song::LivePads;                         // one Live pad, and how many the page has
   Pads livePads() const;
   bool padsShown() const;
   void paintLiveUnder(SkCanvas* c, const Ctx& x);           // live_page.cpp
