@@ -1,0 +1,157 @@
+// Fortuan Native (Ilja, 23 Dec 2026): the parts of the transport bar that lie over it or beside it, and when they come.
+//   - the second row (BarShelf): a child of the window's root, as the Map while it peeks, so it lies over everything and moves
+//     nothing. It comes while the pointer rests on its grip and goes when the pointer has left it; a click on the grip keeps it.
+//   - the Map's handle (MapHandle): also a child of the root, half over the edge the Map comes out of.
+//   - the loop dock's grip (DockGrip): at the song start, on the arrangement.
+// Cost: nothing here runs by itself. Places are worked out after a layout and after a scroll; the waiting for the second row
+// is one wakeAt(), as the Map's.
+#include <algorithm>
+#include <cmath>
+
+#include "arrange/arrange.h"
+#include "arrange/bar_parts.h"
+#include "arrange/float_glass.h"
+#include "arrange/frame_bars.h"
+#include "yoga/Yoga.h"
+
+namespace fn::ui {
+
+namespace {
+constexpr double kCome = 0.16, kGo = 0.3;  // seconds: resting on the grip brings the row, leaving it lets it go
+bool inTree(const View* v) {
+  for (; v; v = v->parent()) if (v->hidden()) return false;
+  return true;
+}
+// a window or a menu lies at this place
+bool covered(Window* w, SkPoint p) {
+  for (const View* l : w->layers()) if (l->winRect().contains(p.x(), p.y())) return true;
+  return false;
+}
+}  // namespace
+
+void ArrangeScreen::placeBarParts() {
+  Window* w = window();
+  if (!w || !w->root() || !fTransport || !fShelf || !fMapHandle) return;
+  View* root = w->root();
+  if (fShelfOwn) root->addChild(std::move(fShelfOwn));
+  if (fHandleOwn) root->addChild(std::move(fHandleOwn));
+  auto* bar = static_cast<BottomBar*>(fTransport);
+  const SkRect rw = root->winRect();
+  const float rs = std::max(0.01f, root->winScale());
+  const bool seen = inTree(this) && inTree(fTransportRow);
+  const bool top = fTransportRow->parent() == fTopSlot;
+
+  // the grip: in the row's free edge over the middle island
+  const std::vector<SkRect> is = bar->isles();
+  const SkRect mid = is.empty() ? bar->bounds() : is[is.size() >= 2 ? 1 : 0];
+  const SkRect f = bar->frame();
+  const SkRect row = fTransportRow->bounds();
+  const SkRect gr = SkRect::MakeXYWH(std::round(f.left() + mid.centerX() * bar->fitScale() - ShelfGrip::kW / 2), top ? row.height() - ShelfGrip::kTall : 0, ShelfGrip::kW, ShelfGrip::kTall);
+  if (gr != fPlaced.grip) { fPlaced.grip = gr; fShelfGrip->placeNow(gr); }  // the place asked for: frames are rounded to pixels
+  fShelfGrip->below = top;
+
+  // the second row: over the bar at the window's foot, under it when the bar is above the tracks
+  if (!seen && fShelf->isOpen()) { fShelf->pinned = false; openShelf(false); }
+  if (fShelf->isOpen()) {
+    const SkRect r = fTransportRow->winRect();
+    YGNodeRef n = fShelf->node();
+    const float at = std::round(top ? (r.bottom() - rw.top()) / rs : (rw.bottom() - r.top()) / rs);
+    if (YGNodeStyleGetPosition(n, top ? YGEdgeTop : YGEdgeBottom).value != at || YGNodeStyleGetPosition(n, top ? YGEdgeBottom : YGEdgeTop).unit != YGUnitUndefined) {
+      YGNodeStyleSetPosition(n, top ? YGEdgeTop : YGEdgeBottom, at);
+      YGNodeStyleSetPosition(n, top ? YGEdgeBottom : YGEdgeTop, YGUndefined);
+      fShelf->relayout();
+    }
+  }
+
+  // the Map's handle: half over the Map's edge while it shows, on the edge it comes out of while it is hidden
+  const View* home = fPeek.home ? fPeek.home : fMap ? fMap->parent() : nullptr;
+  const bool can = seen && fMap && home && inTree(home) && !fPeek.home;
+  if (fMapHandle->hidden() == can) fMapHandle->setHidden(!can);
+  if (!can) return;
+  const bool open = mapShown();
+  const bool mapTop = home == fTopSlot;
+  float edge;
+  if (open) edge = mapTop ? fMap->winRect().bottom() : fMap->winRect().top();
+  else { atMapEdge({-1e6f, -1e6f}); edge = fPeek.y; }
+  // shown: 4 points before the Map, 7 on it. Hidden: it stands on the window's side of the edge
+  const float tall = open ? MapHandle::kTall : MapHandle::kTall - 2;  // hidden, it stands in the bar's free edge
+  const float y = mapTop ? (open ? edge - 7 : edge) : (open ? edge - 4 : edge - tall);
+  const SkRect hw = home->winRect();
+  const SkRect hr = SkRect::MakeXYWH(std::round((hw.centerX() - MapHandle::kW / 2 - rw.left()) / rs), std::round((y - rw.top()) / rs), MapHandle::kW, tall);
+  if (fMapHandle->open != open || fMapHandle->atTop != mapTop) { fMapHandle->open = open; fMapHandle->atTop = mapTop; fMapHandle->invalidate(); }
+  if (hr != fPlaced.handle) { fPlaced.handle = hr; fMapHandle->placeNow(hr); }
+}
+
+// after a layout, a scroll or a zoom: it goes with the song start, and lays out nothing
+void ArrangeScreen::placeDockGrip() {
+  if (!fDockGrip) return;
+  const SkRect t = fTimeline->frame();
+  const float x = fTimeline->xOf(0);
+  const bool can = fSong && fMode == Mode::Arrangement && !fRightV->hidden() && x > -1.5f && x < t.width() - 24 && t.height() > 3 * DockGrip::kTall;
+  fDockGrip->show(can);
+  if (!can) return;
+  // left of the line; where nothing of the arrangement shows left of the timeline (the headers on the right), inside it
+  const float least = fHdrRight ? 0 : -DockGrip::kLine;
+  const SkRect r = SkRect::MakeXYWH(std::round(t.left() + std::max(least, x - DockGrip::kLine)), std::round(t.top() + (t.height() - DockGrip::kTall) / 2), DockGrip::kW, DockGrip::kTall);
+  if (r != fPlaced.dock) { fPlaced.dock = r; fDockGrip->placeNow(r); }
+}
+
+void ArrangeScreen::openShelf(bool on) {
+  if (!fShelf) return;
+  fShelfAt.wait = false;
+  if (on == fShelf->isOpen()) return;
+  fShelf->open(on);
+  fShelfGrip->lit = on;
+  fShelfGrip->invalidate();
+  if (on) {
+    if (Window* w = window()) fShelfAt.layers = (int)w->layers().size() - w->tooltipOpen();
+    placeBarParts();
+  }
+}
+
+// every move of the pointer, in window points
+void ArrangeScreen::partsPointer(SkPoint p, bool inside, bool down) {
+  Window* w = window();
+  if (!w || !fShelf || !fShelfGrip) return;
+  // the loop dock's grip: near it the Dock button shows
+  if (fDockGrip) {
+    // on the grip it comes; then it stays while the pointer is on the button too
+    const SkRect at = fDockGrip->isNear() ? fDockGrip->winRect().makeOutset(6, 8) : fDockGrip->gripRect().makeOutset(1, 6);
+    const bool by = inside && fDockGrip->shown() && inTree(fDockGrip) && at.contains(p.x(), p.y()) && !covered(w, p);
+    fDockGrip->setNear(fDockGrip->isNear() ? by || down : by && !down);  // a press that began on it keeps it
+  }
+  // the second row: on its grip, on the row itself, or on the way between them
+  const bool open = fShelf->isOpen();
+  bool want = fShelf->pinned;
+  if (inside && inTree(fShelfGrip)) {
+    const SkRect g = fShelfGrip->winRect().makeOutset(4, 3);
+    const bool onGrip = g.contains(p.x(), p.y());
+    SkRect tray = open ? fShelf->tray()->winRect().makeOutset(8, 8) : SkRect::MakeEmpty();
+    if (open) tray.join(g);
+    want = want || (open ? tray.contains(p.x(), p.y()) : onGrip && !down && !covered(w, p));
+  }
+  fShelfAt.want = want;
+  if (want == open) { fShelfAt.wait = false; return; }
+  if (!fShelfAt.wait) { fShelfAt.wait = true; fShelfAt.since = -1; wake(); }
+}
+
+void ArrangeScreen::stepShelf(double t) {
+  if (!fShelfAt.wait || !window()) return;
+  if (fShelfAt.since < 0) fShelfAt.since = t;
+  const bool open = fShelf->isOpen();
+  // a press that began on it, or a menu of one of its buttons, keeps it
+  if (open && (fPeek.down || (int)window()->layers().size() - window()->tooltipOpen() > fShelfAt.layers)) fShelfAt.since = t;
+  const double due = fShelfAt.since + (open ? kGo : kCome);
+  if (t < due - 1e-6) { wakeAt(due); return; }
+  fShelfAt.wait = false;
+  if (fShelfAt.want != open) openShelf(fShelfAt.want);
+}
+
+void ArrangeScreen::mapMenu(SkPoint at) {
+  if (!window()) return;
+  std::vector<MenuItem> m = viz.menu();  // the Map, the Visualizer, Spectrum over everything
+  addControlItems(m, "transport.map");
+  openMenu(*window(), std::move(m), at);
+}
+
+}  // namespace fn::ui

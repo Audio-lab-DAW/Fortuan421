@@ -514,7 +514,7 @@ void testFloating(const std::string& out) {
     a.surf->readPixels(b, 0, 0);
     return b;
   };
-  auto levels = [&](const char* name) {
+  auto levels = [&](const char* name, bool mustBeBehind = true) {  // the bar's islands may stand beside the levels
     const SkBitmap quiet = shot(0), loud = shot(0.95f);
     a.png(name);
     int over = 0, open = 0, behind = 0;
@@ -529,7 +529,7 @@ void testFloating(const std::string& out) {
         (under ? over : open) += lit;
       }
     }
-    check(open > 100 && behind > 100 && over == 0, std::string(name) + ": levels stay behind the floating panels, " + std::to_string(over) + " of " + std::to_string(behind) + " pixels over them, " + std::to_string(open) + " in the clear");
+    check(open > 100 && (behind > 100 || !mustBeBehind) && over == 0, std::string(name) + ": levels stay behind the floating panels, " + std::to_string(over) + " of " + std::to_string(behind) + " pixels over them, " + std::to_string(open) + " in the clear");
     shot(0);
   };
   levels("float-levels.png");
@@ -547,7 +547,7 @@ void testFloating(const std::string& out) {
   a.app->showDevices(false);
   A->showMap(false);
   a.settle(0.5);
-  check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 1, "without the Map the tracks reach the window's foot behind the transport bar");
+  check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 3, "without the Map the tracks reach the window's foot behind the transport bar's three islands");
   a.png("float-bar.png");
   {  // the bar is frosted glass (grain, colour split, bevelled rim): what a repaint of the whole bar costs beside the plain soft glass
     const SkRect bar2 = A->transportRow()->children()[0]->winRect();
@@ -567,7 +567,7 @@ void testFloating(const std::string& out) {
     check(grain > 200 && off(rimPlain, px(bar2.left() + 60, bar2.top() + 1)) > 4, "the transport bar is frosted glass: grain and a lit rim (" + std::to_string(grain) + " grains along the top)");
     a.png("float-bar-frost.png");
   }
-  levels("float-bar-levels.png");
+  levels("float-bar-levels.png", false);
   {  // the hidden Map comes up while the pointer rests at the window's foot, and moves nothing
     auto move = [&](float x, float y) { a.app->pointer({PointerEvent::Move, x, y}); };
     auto up = [&] { return A->mapUp() && !A->mapPanel()->hidden(); };
@@ -706,7 +706,9 @@ void testFloating(const std::string& out) {
       A->scrollBy(-1e5f, 0);
       a.settle(0.3);
     }
-    check(in({back.centerX(), back.centerY()}, A->transportRow()) && std::fabs(back.right() - rec.left()) < 6 && std::fabs(back.centerY() - rec.centerY()) < 1, "Back to automation and Record automation stand together on the transport bar");
+    // one pill (Ilja, 23 Dec 2026): Back to automation is a part of it that shows only while a lane is off
+    check(A->backButton()->hidden() && A->backButton()->parent() == A->recButton()->parent() && in({rec.centerX(), rec.centerY()}, A->transportRow()),
+          "Back to automation and Record automation are one pill on the transport bar; Back waits until a lane is off");
     for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight", "top.follow"})
       {
         const SkRect r = at(id);
@@ -815,7 +817,7 @@ void testFloating(const std::string& out) {
   // Settings > Layout with the devices over the tracks: a row of its own as before, nothing goes on behind it
   a.app->frame().prefs.set("layout.order", frame::Json(std::string("fx,arr,tr,map")));
   a.settle(0.5);
-  if (D->winRect().top() < A->timeline()->winRect().top()) check(W.floating.rects.size() == 1, "devices above the tracks do not float");
+  if (D->winRect().top() < A->timeline()->winRect().top()) check(W.floating.rects.size() == 3, "devices above the tracks do not float: the bar's three islands alone");
   a.png("float-top.png");
   a.app->frame().prefs.reset("layout.order");
   {  // a dark, nearly empty song: the frosted bar is still seen as a pane of its own, lighter than what is behind it
@@ -831,7 +833,7 @@ void testFloating(const std::string& out) {
     int pane = 0, behind = 0;
     int rim = 0;
     for (float x = bar.left() + 30; x < bar.right() - 30; x += 7) { rim += std::max(lum(x, bar.top()), std::max(lum(x, bar.top() + 1), lum(x, bar.top() + 2))); pane += lum(x, bar.top() + 5); behind += lum(x, bar.top() - 14); }
-    check(rim > behind * 1.3 && pane <= behind * 1.15, "on an empty song the bar is dark glass with a light upper rim, no white veil (rim " + std::to_string(rim) + ", pane " + std::to_string(pane) + ", behind " + std::to_string(behind) + ")");
+    check(rim <= behind * 1.1 && pane <= behind * 1.15, "on an empty song the bar is dark glass with no light outline and no white veil (rim " + std::to_string(rim) + ", pane " + std::to_string(pane) + ", behind " + std::to_string(behind) + ")");
     e.png("float-bar-empty.png");
   }
 }
