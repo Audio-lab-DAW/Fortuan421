@@ -240,6 +240,50 @@ int main(int argc, char** argv) {
   bar("bar-latency");
   A->setLatency(0);
 
+  {  // the tempo box (Ilja, 23 Dec): the ruler glides when the tempo moves, reaches from − to +, and a small BPM stands by the number
+    const bool played = A->playing();
+    A->stop();
+    r.frames(300);
+    auto* T = static_cast<ui::TempoLcd*>(A->tempoField());
+    const SkRect tb = T->winRect();
+    const SkRect shot = tb.makeOutset(6, 5);
+    fs::create_directories(out + "/tempo");
+    r.away();
+    r.frames(60);
+    const double v0 = T->value();
+    check(r.frames(60) == 0, "the tempo box standing still draws nothing");
+    r.png(out + "/tempo-box.png", shot);
+    int n = 0;
+    auto film = [&](int frames) { for (int i = 0; i < frames; ++i) { r.frames(1); char name[32]; std::snprintf(name, sizeof name, "/tempo/%03d.png", n++); r.png(out + name, shot); } };
+    auto tap = [&](float x) {
+      PointerEvent e;
+      e.x = x; e.y = tb.centerY(); e.button = 0; e.clicks = 1;
+      e.kind = PointerEvent::Move; r.app->pointer(e);
+      e.kind = PointerEvent::Down; r.app->pointer(e);
+      e.kind = PointerEvent::Up; r.app->pointer(e);
+    };
+    film(6);
+    tap(tb.right() - 8);
+    r.frames(3);
+    const double mid1 = T->shown();
+    const auto st = r.app->ui().stats();
+    check(T->value() == v0 + 1 && mid1 > v0 + 0.05 && mid1 < v0 + 0.95, "after + the ruler is on its way (" + std::to_string(mid1 - v0) + " of 1 BPM after three frames)");
+    check(st.dirtyRects == 1 && st.dirtyBig.width() <= tb.width() + 8 && st.dirtyBig.height() <= tb.height() + 8, "while it glides only the tempo box is painted (" + std::to_string((int)st.dirtyBig.width()) + " x " + std::to_string((int)st.dirtyBig.height()) + " points, " + std::to_string(st.viewsPainted) + " views)");
+    film(30);
+    check(std::fabs(T->shown() - T->value()) < 1e-9, "and arrives");
+    for (int i = 0; i < 6; ++i) { tap(tb.right() - 8); film(5); }  // quick presses run into one another
+    film(30);
+    for (int i = 0; i < 9; ++i) { tap(tb.left() + 8); film(4); }
+    film(36);
+    check(T->value() == v0 - 2 && std::fabs(T->shown() - T->value()) < 1e-9, "six quick presses up and nine down end two BPM lower, the ruler with them (" + std::to_string(T->value() - v0) + ", ruler " + std::to_string(T->shown() - v0) + ")");
+    r.away();
+    r.frames(30);
+    check(r.frames(120) == 0, "afterwards it asks for no more frames");
+    T->setValue(v0, true);
+    r.frames(60);
+    if (played) A->togglePlay();
+    r.frames(20);
+  }
   // ---- narrow windows: nothing leaves the bar, no button lies on another one
   for (int w : {1600, 1440, 1360, 1280}) {
     r.size(w, 900);
