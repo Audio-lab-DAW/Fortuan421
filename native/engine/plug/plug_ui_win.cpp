@@ -41,6 +41,7 @@ struct OpenWin {
     std::shared_ptr<al::PluginInstance> p;
     std::function<void()> onClosed;
     bool panel = false, wantShow = false, placed = false;
+    bool hand = false;    // a click went into it since it opened (said once: plugUiHand)
     int cw = 0, ch = 0;   // the plug-in's view in pixels (the client area)
     double zoom = 1;      // the user's, on top of the screen's scale
     std::string cuts;     // what of the app lies over the panel (PlugFrame::cuts)
@@ -131,8 +132,12 @@ LRESULT CALLBACK plugProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (cb) cb();
             return 0;
         }
-        case WM_MOUSEACTIVATE: {
+        case WM_MOUSEACTIVATE: {   // every click into a window that is not the active one, also on the plug-in's own child windows
             OpenWin* o = findWin(h);
+            if (o && !o->hand) {
+                o->hand = true;
+                if (const std::string* k = keyOf(h)) { const std::string key = *k; al::plugUiHand(key); }
+            }
             if (o && o->panel) return MA_NOACTIVATE;   // a click on a knob keeps the app in front with the keyboard
             break;
         }

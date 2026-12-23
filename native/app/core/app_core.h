@@ -294,6 +294,13 @@ class AppCore {
   long fFacesOf = -1;             // the song they belong to
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
+  // a plug-in's window: its device's picture opens and closes it; it opens by itself on its track unless it was closed there
+  ui::View* plugWindowOf(const std::string& key) const;
+  void openPlugWindow(const dev::DeviceState& s, bool byHand);
+  void plugWindowsFollow();
+  std::set<std::string> fPlugAsked, fPlugFailed;
+  std::string fPlugSeen;
+  std::map<std::string, SkPoint> fPlugAt;  // where a window stood when it went: it comes back there
   class ScanClock;
   plug::PicKeeper* fPics = nullptr;  // the plug-ins' pictures; a view of the window
   bool fToldPlugins = false;

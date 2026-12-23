@@ -43,10 +43,24 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
   (the plug-in's own resize) or scaling. Kept per plug-in name in the pref `plugwin.looks`, and the scale per song (`zm`).
   Mac: the view is shown scaled by its parent (`plugUiZoom`); Windows: `PluginInstance::scaleEditor` (VST3 content scale,
   CLAP set_scale; one that has neither says so). A drag sends one request at a time (`EditorFrame::ask`).
-- `EditorFrame`: the in-app window (pill with name, gear, close; the corner resizes or scales). The
+- `EditorFrame`: the in-app window. It has no header of its own (Ilja, 23 Dec 2026): its name, gear and X are the two
+  pills that float above its upper edge (`addFloatPill`) and go behind it while the pointer is away; the strip under the
+  plug-in moves it and its corner resizes or scales. The
   plug-in's view is a borderless panel the engine puts over the frame's black hole: `Host::screenPoint` gives the screen
   place (Mac points top-left of the main screen, Windows pixels); `place()` sends `frame` only when the place changed
   (layout, layer move, `AppCore::windowMoved` from windowDidMove / WM_MOVE).
+- The top of the window: three pills (`WinTab::addSideTool`): the name; on/off (`Song::plugOn`, `setPlugOn`) with the
+  preset arrows and list of a plug-in that has presets (they come when its face is read); gear and X.
+- Opening (Ilja, 23 Dec 2026; core/plug_keep.cpp, "a plug-in's window and its device"): the device's picture shows the
+  plug-in (`drawPlugPic`) and is the door (`PlugDoor` in devices/panel.cpp: a click opens, the next closes, an accent rim
+  while open). On the track that is shown the windows of its plug-ins open by themselves (`AppCore::plugWindowsFollow`,
+  Settings > Plug-ins, `plugins.windowsFollow`); they go with their track (`EditorFrame::hideAway`) and come back where they stood. One closed
+  by hand stays closed: the song keeps `shut` beside `zm` in the view value `plugs` (`Song::plugShut`).
+- A window the app opened by itself is no hand on the plug-in (`PluginHost::quietWindow`): what the plug-in reports while
+  it loads, and the window going with its track, do not make the song count as changed. The first click, key or scroll
+  in the plug-in's own view ends that (`plugUiHand` -> `{"ev":"editor","hand":true}`): from then on it is a hand again.
+- The opening animation (`plug::flyOpen`): the window grows out of the device's picture in 0.2 s, a touch past its size
+  and back; the plug-in's own view shows when it has landed. Not with the computer's "Reduce motion".
 - Cover rules (AppCore::plugCovered): a layer above an editor frame that overlaps it (menu, palette, Settings) sends
   `behind`, closing it `front`; the app in the background / minimised sends `app` shown false.
 - Menus no longer close floating windows (Window::closeLayersAbove skips layers opened with closeOutside = false).

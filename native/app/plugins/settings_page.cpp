@@ -97,6 +97,7 @@ class Page : public View {
     fFound->gap(12);
     View* c = card("How they are shown and found");
     fRow(c, "plugins.scanAtStart");
+    fRow(c, "plugins.windowsFollow");
     fRow(c, "plugins.everyFormat");
     fRow(c, "plugins.list");
     build();

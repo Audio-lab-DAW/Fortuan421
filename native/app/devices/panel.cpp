@@ -599,6 +599,65 @@ void TwinButton::paint(SkCanvas* c, const Ctx& x) {
 }
 
 // ------------------------------------------------------------------------------------------------- DevicePanel
+// The picture of a plug-in is the door to its window (Ilja, 23 Dec 2026): one click opens it, the next closes it. A rim in
+// the accent colour says that it is open; under the pointer a small sign in the corner says what a click does.
+namespace {
+class PlugDoor : public View {
+ public:
+  PlugDoor(std::string name, std::function<void()> click, std::function<bool()> open) : fName(std::move(name)), fClick(std::move(click)), fOpen(std::move(open)) {
+    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+    for (YGEdge e : {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom}) YGNodeStyleSetPosition(node(), e, 0);
+    cursor = Cursor::Point;
+    tip = "Open or close the window of " + fName;
+  }
+  std::string describe() const override { return "Open its window"; }
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.button != 0) return false;
+    if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
+    if (e.kind == PointerEvent::Up) {
+      const bool was = std::exchange(fDown, false);
+      invalidate();
+      if (was && hovered() && fClick) fClick();
+      return true;
+    }
+    return fDown;
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkRect b = bounds().makeInset(1, 1);
+    const bool open = fOpen && fOpen();
+    SkPaint p;
+    p.setAntiAlias(true);
+    if (fDown) { p.setColor(withAlpha(SK_ColorBLACK, 0.28f)); c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p); }  // pressed in
+    else if (hovered()) { p.setColor(withAlpha(SK_ColorWHITE, 0.07f)); c->drawRRect(SkRRect::MakeRectXY(b, 6, 6), p); }
+    if (open || hovered()) {
+      p.setStyle(SkPaint::kStroke_Style);
+      p.setStrokeWidth(open ? 1.5f : 1);
+      p.setColor(withAlpha(open ? x.th.accent : x.th.ink, open ? 0.95f : 0.35f));
+      c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), 6, 6), p);
+    }
+    if (!hovered() && !open) return;
+    // the sign: a small window, with an arrow out of it while it is closed
+    const SkRect s = SkRect::MakeXYWH(b.right() - 21, b.top() + 5, 16, 16);
+    p.setStyle(SkPaint::kFill_Style);
+    p.setColor(withAlpha(SK_ColorBLACK, 0.55f));
+    c->drawRRect(SkRRect::MakeRectXY(s, 8, 8), p);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1.2f);
+    p.setStrokeCap(SkPaint::kRound_Cap);
+    p.setColor(open ? mix(x.th.accent, SK_ColorWHITE, 0.5f) : SK_ColorWHITE);
+    const SkRect w = SkRect::MakeXYWH(s.left() + 4, s.top() + 4.5f, 8, 7);
+    c->drawRRect(SkRRect::MakeRectXY(w, 1.5f, 1.5f), p);
+    c->drawLine(w.left(), w.top() + 2.2f, w.right(), w.top() + 2.2f, p);
+  }
+
+ private:
+  std::string fName;
+  std::function<void()> fClick;
+  std::function<bool()> fOpen;
+  bool fDown = false;
+};
+}  // namespace
+
 DevicePanel::DevicePanel(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD(d), fS(std::move(s)), fHost(host) {
   card = 10;
   if (fS.preset.rfind(kOwnPreset, 0) == 0) fOwnLast = fS.preset.substr(kOwnPreset.size());
@@ -1342,9 +1401,7 @@ void DevicePanel::build() {
     fMeter = fPic->add<MeterView>(MeterView::StereoBar, 8, kPicH - 40);  // below the twin button
   }
   if (fD.family == Family::Plugin && fHost && fHost->openPluginWindow) {
-    fPic->row().justify(1).alignItems(2).padding(12);
-    auto* b = fPic->add<Button>("Open its window", [this] { fHost->openPluginWindow(fS); });
-    b->tip = "Open the window of " + fD.name;
+    fPic->add<PlugDoor>(fD.name, [this] { fHost->openPluginWindow(fS); }, [this] { return fHost->pluginWindowOpen && fHost->pluginWindowOpen(fS); });
   }
   if (fRcBtn) { fRc = fBody->add<View>(); fRc->setHidden(true); }
   View* side = fBody->add<ParamCard>();

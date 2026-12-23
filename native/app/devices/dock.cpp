@@ -59,6 +59,7 @@ DevicesDock::DevicesDock() {
   fHost.remove = [this](const std::string& id) { remove(id); };
   fHost.openPluginWindow = [this](const DeviceState& s) { if (openPluginWindow) openPluginWindow(s); };
   fHost.openPlugin = [this](const DeviceState& s) { if (openPlugin) openPlugin(s); };
+  fHost.pluginWindowOpen = [this](const DeviceState& s) { return pluginWindowOpen && pluginWindowOpen(s); };
   fHost.sidechainName = [this](const DeviceState& s) {
     std::string n = trackName(fTracks, s.keySrc);
     return n.empty() ? std::string("missing track") : n;
@@ -1851,6 +1852,14 @@ DevicesDock::Float* DevicesDock::floatOf(const std::string& tid, const std::stri
 int DevicesDock::trackIndex(const std::string& tid) const {
   for (size_t i = 0; i < fTracks.size(); ++i) if (fTracks.at(i).get("id").str() == tid) return (int)i;
   return -1;
+}
+
+SkRect DevicesDock::plugPicRect(const std::string& id) const {
+  const DevicePanel* p = hidden() || !window() ? nullptr : panelOf(id);
+  if (!p || !p->picture()) return SkRect::MakeEmpty();
+  SkRect r = p->picture()->winRect();
+  const SkSize s = window()->size();
+  return r.width() > 8 && r.intersect(SkRect::MakeWH(s.width(), s.height())) ? r : SkRect::MakeEmpty();
 }
 
 DevicePanel* DevicesDock::panelOf(const std::string& id) const {

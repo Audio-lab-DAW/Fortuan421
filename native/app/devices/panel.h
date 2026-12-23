@@ -117,7 +117,8 @@ struct DeviceHost {
   std::function<void(const std::string& id)> openDuck;     // the Ducker's sidechain window
   std::function<std::pair<std::string, SkColor>(const std::string& trackId)> trackLook;  // name and colour ("" = the device's own track)
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
-  std::function<void(const DeviceState&)> openPluginWindow;  // and the plug-in's own window
+  std::function<void(const DeviceState&)> openPluginWindow;  // and the plug-in's own window (a second time: it closes)
+  std::function<bool(const DeviceState&)> pluginWindowOpen;  // is it open now
 };
 
 // the selected Pro EQ band's dials: "band.f", "band.g", "band.q", "band.dr", "band.th"
