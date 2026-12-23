@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 6): see song.h.
 #include "song/song.h"
+
+#include "song/auto_colours.h"
 #include "song/knobs.h"
 #include "song/env_layers.h"
 #include "song/shape.h"
@@ -161,7 +163,7 @@ bool decodePart(const std::string& bytes, const Audio& a, std::vector<float>& L,
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>&) { rebuild(); });
-  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); keepAutoColours(tx, fStore.root()); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {

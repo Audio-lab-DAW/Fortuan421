@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "arrange/arrange.h"
+#include "song/auto_colours.h"
 
 namespace fn::ui {
 
@@ -111,6 +112,7 @@ class LaneHand {
   void paintTo(double b, double v);
   std::vector<std::pair<const std::vector<song::Pt>*, SkColor>> fFold;  // foldTrack: the track's lines over its clips
   bool fFoldOn = false;
+  song::AutoColours fCols;
   std::map<std::string, std::vector<std::string>> fIds;  // track -> idsOf, for one state of the song
   const song::Song* fColSong = nullptr;
   uint64_t fColAt = ~0ull;
