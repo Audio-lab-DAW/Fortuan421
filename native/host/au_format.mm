@@ -10,6 +10,7 @@
 #import <AudioUnit/AUCocoaUIView.h>
 #import <Cocoa/Cocoa.h>
 #import <CoreAudioKit/CoreAudioKit.h>
+#include <mach/mach_time.h>
 
 #include "plugin_api.h"
 #include "live_tools.h"
@@ -368,7 +369,7 @@ private:
             if (i.unit == kAudioUnitParameterUnit_Indexed) {
                 CFArrayRef a = nullptr; UInt32 m = sizeof a;
                 if (AudioUnitGetProperty(unit, kAudioUnitProperty_ParameterValueStrings, kAudioUnitScope_Global, id, &a, &m) == noErr && a) {
-                    for (id s in (__bridge_transfer NSArray*)a) p.names.push_back([s isKindOfClass:[NSString class]] ? text(s) : std::string());
+                    for (NSObject* s in (__bridge_transfer NSArray*)a) p.names.push_back([s isKindOfClass:[NSString class]] ? text((NSString*)s) : std::string());
                 }
             }
             if (p.strings || !p.names.empty()) p.shown.units.clear();   // the plug-in's own text says it
