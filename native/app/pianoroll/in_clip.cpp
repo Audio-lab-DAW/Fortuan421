@@ -167,14 +167,6 @@ std::string barsText(double bars) {
 // the bar
 
 void PianoRoll::buildPicBar() {
-  // the Window pill: over the clip's top right corner (absolute; placed by place())
-  // over the clip's top right corner: the pill every window has (its name and X), with "Window" as its own button
-  fClipPill = add<WinTab>("Notes", [this] { close(); }, nullptr, true);
-  fClipPill->plain();
-  fClipPill->shut->tip = "Close the note editor (Esc)";
-  fWinPill = fClipPill->addTool({"Window", nullptr, [this] { setHost(false); }, "Edit these notes in the window under the tracks"});
-  fClipPill->setHidden(true);
-
   PicBar* bar = add<PicBar>();
   fPicBar = bar;
   YGNodeStyleSetPositionType(bar->node(), YGPositionTypeAbsolute);
@@ -231,15 +223,17 @@ void PianoRoll::buildPicBar() {
   bar->add<PicSep>(); ++fPicSeps;
   fPicVel = pill(Ic::Bars, "", false, [this] { velLane = !velLane; refreshBar(); fCanvas->invalidate(); }, "Show the velocity lane under the notes. Right-click: how velocity is shown");
   fPicVel->onRightClick = [this, below] { viewMenu(below(fPicVel)); };
-  Button* q = pill(Ic::Quantize, "", false, [this] { quantize(); }, "Quantize the selected notes, or all. Right-click: Quantize settings");
-  q->cmd = "note.quantize";
-  q->onRightClick = [this] { openQuantize(); };
-  pill(Ic::Dots, "", false, [this] { openQuantize(); }, "Quantize settings: grid, strength, swing, keep the feel")->cmd = "note.quantizeWindow";
   bar->add<PicSep>(); ++fPicSeps;
   fPicLink = pill(Ic::Link, "", false, [this] { link = !link; refreshBar(); if (link) syncFromArrange(); }, "Line the notes up with the arrangement");
   fPicCap = pill(Ic::Mic, "", false, [this] { capture(); }, "Capture what you just played as a new clip. Right-click: settings");
   fPicCap->onRightClick = [this, below] { captureMenu(below(fPicCap)); };
-  // no keyboard piano button (the transport bar has it) and no X (the pill at the top right has it): Ilja, 23 Dec 2026
+  // at the right end: Window and the X. Nothing of the editor stands above its clip, where Grid, Overlap and the mouse
+  // tools are, and no keyboard piano button, the transport bar has it (Ilja, 23 Dec 2026)
+  bar->add<PicSep>(); ++fPicSeps;
+  fWinPill = pill(Ic::Window, "Window", false, [this] { setHost(false); }, "Edit these notes in the window under the tracks");
+  PicPill* shut = pill(Ic::Close, "", false, [this] { close(); }, "Close the note editor (Esc)");
+  shut->danger = true;
+  fShutPill = shut;
 }
 
 float PianoRoll::picBarWidth() const { return fn::ui::picBarWidth(fPicPills, fPicSeps); }

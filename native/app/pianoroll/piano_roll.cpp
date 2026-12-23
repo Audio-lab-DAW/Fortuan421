@@ -67,13 +67,6 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fSnapBtn = bar->add<Button>("Snap 1/16");
   fSnapBtn->tip = "Grid for drawing, moving and quantizing";
   fSnapBtn->onClick = [this] { SkRect r = fSnapBtn->winRect(); openMenu(*window(), snapItems(), {r.left(), r.bottom() + 2}); };
-  fQBtn = bar->add<Button>("Quantize", [this] { quantize(); });
-  fQBtn->onRightClick = [this] { openQuantize(); };
-  fQBtn->tip = "Quantize the selected notes, or all. Right-click: Quantize settings";
-  fQBtn->cmd = "note.quantize";
-  Button* qs = bar->add<Button>("…", [this] { openQuantize(); });
-  qs->tip = "Quantize settings: grid, strength, swing, keep the feel";
-  qs->cmd = "note.quantizeWindow";
   bar->add<View>()->width(8);
   fKeyBtn = bar->add<Button>("Key: none", [this] { SkRect r = fKeyBtn->winRect(); keyMenu({r.left(), r.bottom() + 2}); });
   fKeyBtn->tip = "The song's key and scale: rows outside it are darker, notes outside it get a mark";
@@ -101,7 +94,7 @@ PianoRoll::PianoRoll(ArrangeScreen* s) : fS(s) {
   fSteps = add<StepGrid>(this);
   fSteps->setHidden(true);
   buildPicBar();
-  addChild(takeChild(fPicBar2));  // both round bars float over the notes
+  addChild(takeChild(fFx[1].bar));  // both round bars float over the notes
   fDockEdge = addDockEdge(this);  // last child: over the bar's top edge
   setHost(true);  // task WLP5b: the note editor opens inside the clip (the web app's default); Window docks it under the tracks
   refreshBar();
@@ -190,7 +183,7 @@ bool PianoRoll::openClip(const std::string& id) {
 
 void PianoRoll::close() {
   closeSing();  // a running take goes into the clip first
-  if (fQWin && window()) { window()->closeLayer(fQWin); fQWin = nullptr; }
+  if (fQWin && window()) { window()->closeLayer(fQWin); fQWin = nullptr; fQRefresh = nullptr; }
   for (int i = 0; i < kWins; ++i) if (fWin[i] && window()) { window()->closeLayer(fWin[i]); fWin[i] = nullptr; fWinRefresh[i] = nullptr; }
   for (auto& h : fHeld) for (int p : h.second) preview(p, 0, false);
   fHeld.clear();
@@ -271,6 +264,7 @@ void PianoRoll::write(const char* label, bool live) {
   for (size_t i : ord) { ns.push_back(notes[i]); ss.push_back(sel[i]); }
   notes = ns;
   sel = ss;
+  if (!fQuant.busy()) fQuant.stale();
   fCommitting = true;
   bool ok = S->setClipNotes(clipId, notes, live, label);
   if (ok) {
@@ -306,11 +300,15 @@ void PianoRoll::quantize(bool previewOnly) {
   std::vector<int> which = selected();
   prepareQuantize();
   settingsChanged();
-  std::vector<pr::Note> r = pr::quantize(notes, which, q, snapStep(), &quantizeStrums);
+  std::vector<pr::Note> r = notes;  // always from where they were played, so a second Q changes nothing
+  auto back = [](pr::Note& n) { n.s = std::max(0.0, n.s + n.qo); n.qo = 0; };
+  if (which.empty()) for (auto& n : r) back(n);
+  else for (int i : which) back(r[i]);
+  r = pr::quantize(r, which, q, snapStep(), &quantizeStrums);
   if (previewOnly) { ghost = r; fCanvas->invalidate(); return; }
   ghost.clear();
   notes = r;
-  commit("Quantize");
+  commitQuant("Quantize", which.empty() ? q.str : -1, true);
   if (window()) {
     std::string what = which.empty() ? "all " + std::to_string(notes.size()) + " notes" : std::to_string(which.size()) + " selected note" + (which.size() == 1 ? "" : "s");
     window()->notify("Quantized " + what + " to " + (q.src == 1 ? std::string("the ") + pr::grooves()[q.gv].name + " groove" : q.src == 2 ? std::string("another track's hits") : pr::gridName(q, snapStep())) + (q.str < 100 ? " at " + std::to_string(q.str) + "%" : "") + ".", 1);
@@ -325,7 +323,7 @@ void PianoRoll::backToPlayed() {
   if (!n) { if (window()) window()->notify("These notes are where they were played.", 0); return; }
   notes = pr::played(notes, which);
   ghost.clear();
-  commit("Back to played timing");
+  commitQuant("Back to played timing", which.empty() ? 0 : -1, true);
   if (window()) window()->notify(std::to_string(n) + " note" + (n == 1 ? "" : "s") + " back to the played timing.", 1);
 }
 
@@ -578,10 +576,33 @@ std::string PianoRoll::exportMidi(bool whole) {
 }
 
 void PianoRoll::openQuantize() {
-  if (fQWin && window() && window()->hasLayer(fQWin)) { window()->closeLayer(fQWin); quantizeWindowClosed(); return; }
-  SkRect r = fCanvas->winRect();  // over the right end of the notes, out of the way of the clip's start
-  fQWin = openQuantizeWindow(this, {r.right() - 446, r.top() + 4});
-  quantize(true);
+  if (!window()) return;
+  if (fQWin && window()->hasLayer(fQWin)) { window()->closeLayer(fQWin); quantizeWindowClosed(); return; }
+  const SkRect r = winRect();
+  const View* b = fFx[inClip].adv;
+  fQWin = openQuantizeWindow(this, b && !b->hidden() ? b->winRect() : r);
+  refreshBar();
+}
+
+void PianoRoll::quantizeWindowClosed() {
+  fQWin = nullptr;
+  fQRefresh = nullptr;
+  ghost.clear();
+  refreshBar();
+}
+
+void PianoRoll::notesChanged() {
+  for (auto& f : fWinRefresh) if (f) f();
+  if (fQuant.busy()) return;  // it tells them itself, once the notes are in
+  const QuantEdit::Found f = fQuant.rebase();
+  if (f == QuantEdit::Same) return;
+  refreshQuant();
+  if (fQWin && fQRefresh && window() && window()->hasLayer(fQWin)) fQRefresh(f);
+}
+
+void PianoRoll::quantShown() {
+  refreshQuant();
+  if (fQWin && fQRefresh && window() && window()->hasLayer(fQWin)) fQRefresh(QuantEdit::Same);
 }
 
 void PianoRoll::preview(int p, float v, bool on) {
@@ -838,6 +859,7 @@ void PrCanvas::playheadTo(double cb) {
 }
 
 void PrCanvas::paintOverlay(SkCanvas* c, const Ctx& x) {
+  if (fR->inClip) return;  // the arrangement's own line runs through (PianoRoll::covers)
   const float px = xOf(fPlayB);
   if (fPlayOn && px >= KEYW && px <= bounds().width()) c->drawRect(LinePos::line(this, px, 1.5f, 0, bounds().height()), fillP(x.th.ink));
 }
@@ -1150,6 +1172,11 @@ void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
 }
 
 bool PrCanvas::scroll(const ScrollEvent& e, SkPoint p) {
+  if (p.x() < KEYW && (e.pinch || (e.mods & (kPrimary | kCtrl)))) {  // over the keys only the rows zoom, also in a clip (Ilja, 23 Dec 2026)
+    const float d = e.dy == 0 && (e.mods & kShift) ? e.dx : e.dy;
+    zoomBy(e.pinch ? std::exp(-d * 0.01f) : (float)fR->screen()->wheelZoom(d), p, false, true);
+    return true;
+  }
   if (fR->inClip && (e.pinch || (e.mods & (kPrimary | kCtrl))) && !(e.mods & kAlt)) {  // in a clip the arrangement zooms, in its own style or (its key) the other
     ArrangeScreen* A = fR->screen();
     const SkRect a = winRect(), t = A->timeline()->winRect();
@@ -1349,11 +1376,19 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         fR->pushToArrange();
         break;
-      case G::Key: {
-        int k = pitchAt(p.y());
-        if (k != fLastPitch) { R->preview(fLastPitch, 0, false); R->preview(k, 0.8f, true); fLastPitch = k; pressedKey = k; invalidate(); }
+      case G::Key:  // held and moved: the key goes silent and the rows follow the mouse, sideways = zoom, up and down = scroll
+        if (std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 4) break;
+        R->preview(fLastPitch, 0, false);
+        pressedKey = -1;
+        fP1 = p;
+        fG = G::KeyZoom;
+        invalidate();
         break;
-      }
+      case G::KeyZoom:
+        y0 = std::clamp(y0 - (p.y() - fP1.y()), 0.f, maxY());
+        zoomBy(std::exp((p.x() - fP1.x()) * 0.01f), p, false, true);
+        fP1 = p;
+        break;
       case G::Move: {
         // steps of the grid from where the note was (a note off the grid keeps its offset); Alt (unless it copies), Cmd = free
         const bool offGrid = ((e.mods & kAlt) && !fCopy) || (e.mods & (kPrimary | kCtrl)) || R->snap <= 0;
@@ -1485,7 +1520,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
     if (fLastPitch >= 0 && g == G::Key) R->preview(fLastPitch, 0, false);
     if (g != G::Key) R->hearOff();
     fLastPitch = -1;
-    if (g == G::Key) { pressedKey = -1; invalidate(); return true; }
+    if (g == G::Key || g == G::KeyZoom) { pressedKey = -1; invalidate(); return true; }
     if (fRight && !fMoved && g == G::Box) {  // a right-click: the note goes; in a selection of several, or beside the notes: the menu
       if (fIdx >= 0 && fIdx < (int)N.size() && !(S[fIdx] && R->selCount() > 1)) {
         pr::erase(N, {fIdx});
@@ -1556,6 +1591,7 @@ bool PrCanvas::pointer(const PointerEvent& e, SkPoint p) {
         break;
       default: break;
     }
+    R->notesChanged();  // another selection: the open windows work on it
     return true;
   }
   return false;

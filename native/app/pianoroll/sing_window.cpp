@@ -454,8 +454,7 @@ class SingWindow : public Box {
 void PianoRoll::openSing() {
   if (fWin[WSing]) { static_cast<SingWindow*>(fWin[WSing])->close(); return; }
   if (!window() || clipId.empty()) return;
-  Button* b = inClip ? fPicWin[WSing] : fWinBtn[WSing];
-  fWin[WSing] = window()->openLayer(std::make_unique<SingWindow>(this), below(b, 6), false, false);
+  fWin[WSing] = window()->openLayer(std::make_unique<SingWindow>(this), below(fxAnchor(WSing), 6), false, false);
   refreshBar();
 }
 void PianoRoll::closeSing() { if (fWin[WSing]) static_cast<SingWindow*>(fWin[WSing])->close(); }
