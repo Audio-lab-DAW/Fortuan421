@@ -112,7 +112,7 @@ Fortuan creates a new Sampler track holding up to **64 slices** mapped chromatic
 - **Reverse choir swell** — Backwards `Choir "ahh"` with a `600 ms` fade-in and `1.2 s` release (`C3–C5`).
 - **Vocal chop, one-shot** — Short `20–35%` slice of `Choir "ahh"` in `One-shot` mode for rhythmic vocal call-outs (`C4–C6`).
 
-### Pads (3)
+### Pad (3)
 - **Dark choir drone, octave down** — `Choir "ahh"` pitched `−12 st` through a dark `1.8 kHz` low-pass with `1 s` attack and `3 s` release (`C2–C4`).
 - **Glass pad, long grains** — Long `400 ms` overlapping grains of `Glass tone` with `25%` spray and slow `3 s` release (`C3–C5`).
 - **Rain wash, filtered** — `Rain texture` through a `2.5 kHz` low-pass slowly breathing with a `0.2 Hz` filter LFO (`Any key`).
@@ -129,7 +129,7 @@ Fortuan creates a new Sampler track holding up to **64 slices** mapped chromatic
 - **Glass keys** — Full `Glass tone` in `One-shot` mode with crisp `2 ms` attack: bell-like keys (`C4–C6`).
 - **Glass pluck, short** — First `25%` of `Glass tone` in `One-shot` mode with `0%` sustain, `150 ms` decay, and `60%` filter envelope (`3 kHz`, `Res 2`) for bright arps (`C4–C6`).
 
-### Textures (1)
+### Texture (1)
 - **Rain texture** — Moving stereo granular cloud (`250 ms` grains, `80%` spray, `30%` scan, `40 ct` pitch spray) over `Rain texture` (`Any key`).
 
 ### FX (2)

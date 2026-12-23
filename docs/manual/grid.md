@@ -123,7 +123,7 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 - **Basic subtractive** *(default)* — Classic saw → low-pass **`Filter`** → **`Amp`** with an **`Envelope`** and an unpatched **`LFO`** ready to explore (`C3–C5`).
 - **Init: sine** — Bare minimum patch: one sine **`Oscillator`**, an **`Envelope`**, an **`Amp`**, and **`Output`** — the cleanest starting canvas.
 
-### Leads (8)
+### Lead (8)
 - **Supersaw lead** — Detuned **`Supersaw`** through **`Ladder 24`**, **`Chorus`**, and **`Reverb`** for wide trance leads (`C4–C6`).
 - **Hoover (Alpha Juno)** — Heavily detuned **`Supersaw`** (`58 ct`, `−12 st`) with **`Drive`**, LFO-swept **`Pan`**, and **`Reverb`** (`C3–C5`).
 - **Square lead (Juno)** — Classic square wave through **`Ladder 24`** and **`Delay`** (`C4–C6`).
@@ -133,7 +133,7 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 - **Screaming lead** — Driven **`Supersaw`** pushed into a high-resonance filter (`C4–C6`).
 - **Wavefolder lead** — Sine folded through **`Wavefolder`** for a bright, hollow West-Coast lead (`C4–C6`).
 
-### Basses (10)
+### Bass (10)
 - **Reese bass** — Detuned **`Supersaw`** + sine **`Sub osc`** through an LFO-swept **`Ladder 24`** and **`Drive`** (`C1–C3`).
 - **Acid 303** — Sawtooth an octave down into a resonant **`Ladder 24`** (`Reso 12`) snapped by an **`AD env`**, **`Drive`**, and **`Delay`** (`C2–C3`).
 - **Deep sub bass** — Sine **`Sub osc`** layered with a triangle an octave down through a warm `180 Hz` **`Ladder 24`** (`C1–C2`).
@@ -145,7 +145,7 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 - **Psytrance rolling bass** — Single sawtooth whose filter and amp snap shut in `~100 ms` — play 16th notes on `E2–A2`.
 - **Talking dubstep bass** — **`Supersaw`** through a **`Formant`** vowel filter modulated by an **`LFO`** with **`Drive`** (`C1–C3`).
 
-### Plucks (9)
+### Pluck (9)
 - **Karplus-Strong pluck** — `25 ms` **`Noise`** burst exciting a `96%` feedback **`Comb`** into **`Reverb`** (`C3–C5`).
 - **Steel string (Karplus)** — Brighter, shorter `12 ms` noise burst into an `11 kHz` damped **`Comb`** with **`Chorus`** (`C3–C5`).
 - **Wooden marimba** — Fundamental + two-octave-up sine mixed with a crisp `0.45 s` **`AD env`** (`C3–C6`).
@@ -156,7 +156,8 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 - **Bell pluck** — Triangle through a `2×` **`Ring mod`** and **`Delay`** (`C4–C6`).
 - **Koto** — Crisp, bright **`Comb`** string warmed with subtle **`Drive`** and **`Chorus`** (`C3–C5`).
 
-### Keys & bells (9)
+### Bell, Keys and Organ (9)
+In the preset list these sit in three groups: **Bell** (FM bell, Tubular bell, Glass mallet, Music box, Vibraphone), **Keys** (FM electric piano, Clavinet, Wurly piano) and **Organ** (Drawbar organ).
 - **FM bell** — Two sines tuned a fifth + octave apart (`+19 st`) in `70%` FM with a `1.2 s` ring (`C4–C6`).
 - **Tubular bell** — Sine modulator at `+7 st` driving `85%` FM with a `3.5 s` decay and cathedral **`Reverb`** (`C3–C5`).
 - **Glass mallet** — Octave-up sine through a `3.51×` **`Ring mod`**, **`Delay`**, and **`Reverb`** (`C4–C6`).
@@ -167,7 +168,7 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 - **Music box** — High sine (`+24 st`) blended with its `3×` **`Ring mod`** overtone in **`Reverb`** (`C4–C6`).
 - **Vibraphone** — Dual sines with `5.5 Hz` auto-**`Pan`** shimmer and **`Reverb`** (`C3–C6`).
 
-### Pads (11)
+### Pad (11)
 - **String machine (Solina)** — `50%` **`Pulse`** + **`Supersaw`** through deep **`Chorus`**, warm low-pass **`Filter`**, and **`Reverb`** (`C3–C5`).
 - **Wide string machine, phased** — **`Supersaw`** cascaded through **two** **`Chorus`** modules at different rates (`0.45 Hz` + `2.9 Hz`) and a `5 s` **`Reverb`** (`C3–C5`).
 - **Juno pad** — `38%` **`Pulse`** + square **`Sub osc`** through a slow-attack **`Filter`** and lush **`Chorus`** (`C3–C5`).
@@ -190,7 +191,7 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 - **Cowbell** — Classic dual square **`Pulse`** waves (`+12` and `+19 st`) through an `800 Hz` band-pass **`Filter`** (any key).
 - **Rimshot** — Snappy `35 ms` triangle + **`Noise`** high-passed at `1.5 kHz` (any key).
 
-### FX & generative (9)
+### FX (9)
 - **Random bleeps (S&H)** — `9 Hz` **`Sample & hold`** jumping a resonant low-pass **`Filter`** on a square wave into **`Delay`** (hold a note).
 - **Laser zap** — High sawtooth plunged in pitch by a `220 ms` **`AD env`** into **`Delay`** (`C3–C5`).
 - **Chiptune square** — Thin `12.5%` **`Pulse`** through a `4`-bit **`Bitcrush`** (`C4–C6`).
@@ -203,9 +204,9 @@ Grid is Fortuan's **modular cable synthesizer**: a virtual patchbay where you wi
 
 ## Three quick recipes (starting points)
 
-1. **Expressive West-Coast wavefolder pluck (with velocity).** Load **`Plucks > Buchla bongo (LPG)`**, click **`Add`** (or right-click empty space) and drop in a **`Velocity`** module and a **`Mixer`**. Patch the existing **`AD env`** into **`Mixer → a`**, **`Velocity`** into **`Mixer → b`**, and **`Mixer → out`** into **`Filter → cut`**. Lower **`Filter → Cutoff`** slightly (`160–220 Hz`) and nudge **`Wavefolder → Amount`** to `60–75%` — now soft notes stay dark and woody while accented notes snap open with glassy overtones.
-2. **Organic drifting sci-fi texture.** Load **`FX & generative > Sci-fi computer`**, add a **`Slew`** module (`Math & routing`), and re-route **`Sample & hold → out`** into **`Slew → in`**, then **`Slew → out`** into **`Oscillator → fm`**. Turn **`Slew → Time`** up to `0.06–0.18 s` so the harsh stepped pitches melt into liquid sci-fi glissandos, then add a **`Reverb`** (`Size 4.0 s`, `Mix 45%`) right before **`Output`**.
-3. **Custom stereo auto-pan electric piano.** Start from **`Keys & bells > FM electric piano`**. Add an **`LFO`** (`Rate 2.5–4.5 Hz`, `Sin`) and a **`Pan`** module (`Effects`), patch **`Chorus → out`** into **`Pan → in`**, **`LFO → out`** into **`Pan → cv`**, and **`Pan → out`** into **`Output → in`**. Set **`Pan → Env`** to `45–65%` for warm classic suitcase-piano stereo sway, and lower **`Oscillator` (carrier) → `FM`** to `22–30%` for mellow chords.
+1. **Expressive West-Coast wavefolder pluck (with velocity).** Load **`Pluck > Buchla bongo (LPG)`**, click **`Add`** (or right-click empty space) and drop in a **`Velocity`** module and a **`Mixer`**. Patch the existing **`AD env`** into **`Mixer → a`**, **`Velocity`** into **`Mixer → b`**, and **`Mixer → out`** into **`Filter → cut`**. Lower **`Filter → Cutoff`** slightly (`160–220 Hz`) and nudge **`Wavefolder → Amount`** to `60–75%` — now soft notes stay dark and woody while accented notes snap open with glassy overtones.
+2. **Organic drifting sci-fi texture.** Load **`FX > Sci-fi computer`**, add a **`Slew`** module (`Math & routing`), and re-route **`Sample & hold → out`** into **`Slew → in`**, then **`Slew → out`** into **`Oscillator → fm`**. Turn **`Slew → Time`** up to `0.06–0.18 s` so the harsh stepped pitches melt into liquid sci-fi glissandos, then add a **`Reverb`** (`Size 4.0 s`, `Mix 45%`) right before **`Output`**.
+3. **Custom stereo auto-pan electric piano.** Start from **`Keys > FM electric piano`**. Add an **`LFO`** (`Rate 2.5–4.5 Hz`, `Sin`) and a **`Pan`** module (`Effects`), patch **`Chorus → out`** into **`Pan → in`**, **`LFO → out`** into **`Pan → cv`**, and **`Pan → out`** into **`Output → in`**. Set **`Pan → Env`** to `45–65%` for warm classic suitcase-piano stereo sway, and lower **`Oscillator` (carrier) → `FM`** to `22–30%` for mellow chords.
 
 ## If it does not sound right
 - **The patch makes no sound at all:** trace the audio path from an oscillator to **`Output → in`**. Every audio module in the chain must be connected, **`Output → Level`** must be above `0%`, and if an **`Amp`** has something plugged into its **`cv`** jack, make sure that modulator actually rises above `0` (for example, an **`Envelope`** or **`AD env`**).

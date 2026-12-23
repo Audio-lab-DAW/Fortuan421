@@ -82,7 +82,7 @@ One shared ADSR envelope shapes all carriers (and, scaled by **`Env > Mod`**, al
 - **Clav** — Plucky, biting FM clavinet with `3×` and `5×` modulators plus `Feedback 30%` on Pair 3 (`Pairs`, `Decay 0.25 s`, `C3–C5`).
 - **Drawbar organ** — Six additive drawbars (`Organ`, ratios `0.5×, 1×, 2×, 3×, 4×, 6×`, `Env > Mod 0%`, `Vel > Mod 0%`, `Sustain 100%`, `C3–C5`).
 
-### Bells (2)
+### Bell (2)
 - **Glass bell** — Shimmering 3-pair crystal bell with inharmonic ratios (`3.51×`, `1.41×`, `5.4×`), `Decay 4.0 s`, `Release 3.5 s`, `Width 60%` (`C4–C6`).
 - **Tower bell** — Deep church bell an octave down (`Bell`, `Pitch −12 st`, ratios `2.4×`, `1.41×`, `3.5×`, `2.76×`, `Decay 5.0 s`, `Release 4.0 s`, `C3–C5`).
 
