@@ -91,7 +91,8 @@ jobs:
           V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
           python3 tools/native-app/make_manifest.py --version "$V" --build "$GITHUB_RUN_NUMBER" --base "https://github.com/$GITHUB_REPOSITORY/releases/download/check" \
             --mac nui-out/update/package.zip --win nui-out/update/package.zip --notes native/app/res/update-notes.txt --out nui-out/manifest.json
-          { echo "### Linux updates"; echo; echo '```'; tail -3 update.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/native-app/test_keep_older.py | tee -a update.txt
+          { echo "### Linux updates"; echo; echo '```'; tail -5 update.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Settings rows and small frame windows (task NGP)
         run: |
           build/fortuan_native_settings_test --out nui-out/settings | tee settings.txt
@@ -565,6 +566,7 @@ jobs:
             native/app/res/daw-version.txt
             native/app/res/update-notes.txt
             tools/native-app/make_manifest.py
+            tools/native-app/keep_older.py
           sparse-checkout-cone-mode: false
           path: src
       - name: Publish the app as the Latest release on its own tag (fortuan-<version>-build<run>)
@@ -585,10 +587,12 @@ jobs:
             --mac dist/Fortuan-Native-mac-universal.zip --win dist/Fortuan-Native-windows-x64.zip --notes src/native/app/res/update-notes.txt --out dist/fortuan-native-manifest.json
           # a new tag per build: GitHub keeps sorting a re-made tag (the old rolling 'fortuan-native-preview') at its first date
           gh release create "$T" dist/Fortuan-Native-mac-universal.zip dist/Fortuan-Native-windows-x64.zip dist/fortuan-native-manifest.json --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
-          # Ilja 21 Dec: delete every old release (Electron/web app native-app-*, v*, lab tests, older native builds);
-          # only the cortex-* model releases stay (the app downloads models from them)
+          # the builds this one replaces move into the one release "Older versions", for Revert to older version in the app
+          python3 src/tools/native-app/keep_older.py --repo "$GH_REPO" --new "$T" || echo "::warning title=Older versions::not updated this time"
+          # Ilja 21 Dec: every other old release is deleted (Electron/web app native-app-*, v*, lab tests), so the page shows one app;
+          # the cortex-* model releases stay (the app downloads models from them)
           for round in 1 2 3 4 5 6 7 8 9 10; do
-            tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -v -x -e "$T" -e 'cortex-.*' || true)
+            tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -v -x -e "$T" -e 'cortex-.*' -e older-versions -e 'fortuan-[0-9.]*-build[0-9]*' || true)
             [ -z "$tags" ] && break
             for t in $tags; do gh release delete "$t" --yes --cleanup-tag || true; done
           done

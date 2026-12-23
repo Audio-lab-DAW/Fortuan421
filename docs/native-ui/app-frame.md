@@ -29,6 +29,10 @@ wakes from the window's frame clock (settings are saved 0.5 s after the last cha
 - **The swap:** when the app really closes, the NEW program is started from the unpacked folder with `--update-finish`. It waits until the old
   process is gone, copies the new files beside the old ones, renames them into place, and opens the app. Any failure puts the old files back and
   opens the old app. The next start tells the result once. On Windows only the package's own entries are replaced.
+- **Going back:** Help > Check for Updates > Revert to older version lists the builds before this one with their changes. Each goes through the same
+  download, checks and swap. The version left behind is not offered by itself again (`updates.skip`; versions from before this list only wait a day), by hand it is.
+  When a new build is published, `tools/native-app/keep_older.py` moves the replaced one into the single pre-release "Older versions" (tag
+  `older-versions`, the 30 newest, one build per version, from 1.811 on) and writes its list `older-versions.json`. Keep that tag: the publish job skips it.
 - **Refused in plain words:** an app that macOS runs from a protected place (opened straight from the download), a folder it may not write in.
 - **Not protected against:** the checksum comes from the same GitHub release as the zip, so it catches damage, not someone who controls the
   repository. A signing key would be the next step.

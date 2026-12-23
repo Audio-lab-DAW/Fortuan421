@@ -50,6 +50,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
   setArtVersion(info.product.empty() ? info.version : info.product, info.release);  // task SPN
   prefs.define("updates.later", Json(""));   // the version the user said Later to, and when
   prefs.define("updates.laterAt", Json(0));
+  prefs.define("updates.skip", Json(""));    // the version the user went back from: not offered by itself any more
   prefs.define("window.w", Json(0));
   prefs.define("window.h", Json(0));
   registerCommands();
@@ -102,6 +103,7 @@ void AppFrame::begin() {
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
   cmds.install(fWin);
   updater.setFeeds({"https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json"});
+  updater.setOlderFeed("https://github.com/Audio-lab-DAW/Fortuan421/releases/download/older-versions/older-versions.json");
   updater.setOrigin("https://github.com/Audio-lab-DAW/");
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
@@ -111,6 +113,11 @@ void AppFrame::begin() {
   };
   updater.onLater = [this] {
     prefs.set("updates.later", Json(updater.manifest().label()));
+    prefs.set("updates.laterAt", Json(unixNow()));
+  };
+  updater.onRevert = [this](const std::string& skip) {
+    prefs.set("updates.skip", Json(skip));
+    prefs.set("updates.later", Json(skip));  // versions without this list know only this one: a day of quiet
     prefs.set("updates.laterAt", Json(unixNow()));
   };
   updater.onReady = [this] {
@@ -171,6 +178,7 @@ void AppFrame::showStartup() {
 }
 
 bool AppFrame::saidLater(const std::string& v) const {
+  if (prefs.text("updates.skip") == v) return true;
   return prefs.text("updates.later") == v && unixNow() - prefs.number("updates.laterAt") < 24 * 3600;
 }
 

@@ -123,6 +123,7 @@ Manifest Manifest::parse(const Json& j, const std::string& platform) {
   }
   m.version = j.get("version");
   m.notes = j.get("notes");
+  m.date = j.get("date");
   m.build = (int)j.getNum("build");
   m.url = src->get("url", j.get("url"));
   m.sha256 = src->get("sha256", j.get("sha256"));
@@ -152,6 +153,7 @@ void Updater::check(bool quiet) {
   if (fState == Checking) { fQuiet = fQuiet && quiet; return; }
   if (fState == Downloading || fState == Preparing || fState == Ready) return;
   fError.clear();
+  fBack = false;
   fQuiet = quiet;
   if (!fIO.fetch || fFeeds.empty()) { if (!quiet) fail("No update feed is set"); return; }
   set(Checking);
@@ -171,13 +173,59 @@ void Updater::tryFeed(size_t i) {
     fMan = Manifest::parse(j, fPlat);
     if (!fMan.valid || fMan.url.rfind(fOrigin, 0) != 0) { fError = "The new version is still being published"; set(UpToDate); return; }
     const bool found = newer(fMan);
+    fNewest = found ? fMan.label() : "";
     set(found ? Available : UpToDate);
     if (found && fQuiet && onFound) onFound();
   });
 }
 
 void Updater::download() {
-  if (fState != Available || !fIO.download || !whyNot().empty()) return;
+  if (fState == Available) start();
+}
+
+void Updater::findOlder() {
+  if (fOlderState == Asking) return;
+  fOlder.clear();
+  if (!fIO.fetch || fOlderFeed.empty()) { fOlderState = NoAnswer; if (onChange) onChange(); return; }
+  fOlderState = Asking;
+  if (onChange) onChange();
+  fIO.fetch(fOlderFeed, [this](bool ok, std::string body) {
+    bool parsed = false;
+    Json j = ok ? Json::parse(body, &parsed) : Json();
+    const Json* v = parsed && j.type == Json::Obj ? j.find("versions") : nullptr;
+    fOlderState = v && v->type == Json::Arr ? Listed : NoAnswer;
+    if (fOlderState == Listed)
+      for (auto& e : v->a) {
+        Manifest m = Manifest::parse(e, fPlat);
+        if (m.valid && m.url.rfind(fOrigin, 0) == 0 && compareVersions(m.version, fCur) < 0) fOlder.push_back(std::move(m));
+      }
+    std::stable_sort(fOlder.begin(), fOlder.end(), [](const Manifest& a, const Manifest& b) { return compareVersions(a.version, b.version) > 0; });
+    if (onChange) onChange();
+  });
+}
+
+void Updater::revert(const Manifest& m) {
+  if (fState == Checking || fState == Downloading || fState == Preparing || fState == Ready || !m.valid) return;
+  fMan = Manifest(m);
+  fBack = true;
+  fError.clear();
+  start();
+}
+
+void Updater::cancelRevert() {
+  if (!fBack || fState != Ready) return;
+  fBack = fArmed = false;
+  fError.clear();
+  set(Idle);
+}
+
+void Updater::disarm() {
+  if (fArmed && fBack && onRevert) onRevert("");
+  fArmed = false;
+}
+
+void Updater::start() {
+  if (!fIO.download || !whyNot().empty()) return;
   std::error_code ec;
   std::filesystem::create_directories(std::filesystem::u8path(fDir + "/updates"), ec);
   const size_t dot = fMan.url.find_last_of('.');
@@ -228,6 +276,7 @@ void Updater::installNow() {
   }
   if (fIO.beforeInstall) fIO.beforeInstall();
   fArmed = true;
+  if (fBack && onRevert) onRevert(!fNewest.empty() ? fNewest : fCur + (fBuild ? " (build " + std::to_string(fBuild) + ")" : ""));
   if (fIO.quit) fIO.quit();
   else closing();
 }
@@ -280,6 +329,20 @@ class ShareBar : public View {  // how much of the download is there; repaints o
   double fS = 0;
 };
 
+// "v1.829 The devices panel…" without its number
+std::string bareLine(const std::string& l) {
+  const size_t k = l.find(' ');
+  return l.size() > 1 && l[0] == 'v' && l[1] >= '0' && l[1] <= '9' && k != std::string::npos ? l.substr(k + 1) : l;
+}
+
+// "2026-12-22" as "22 Dec 2026"
+std::string dayText(const std::string& d) {
+  static const char* const mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  int y = 0, m = 0, n = 0;
+  if (std::sscanf(d.c_str(), "%4d-%2d-%2d", &y, &m, &n) != 3 || m < 1 || m > 12) return "";
+  return std::to_string(n) + " " + mon[m - 1] + " " + std::to_string(y);
+}
+
 class UpdateView : public Box {
  public:
   UpdateView(Updater& u) : Box(Box::Panel2, 8, true), fU(u) {
@@ -289,8 +352,14 @@ class UpdateView : public Box {
     fBody = add<Label>("", 2, Label::Lab);
     fBody->lines(10);
     fBar = add<ShareBar>();
+    fScroll = add<ScrollView>();
+    fScroll->height(330);
+    fScroll->content()->gap(12);
+    YGNodeStyleSetPadding(fScroll->content()->node(), YGEdgeRight, 12);  // the scroll bar stands beside the buttons
     View* row = add<View>();
     row->row().gap(8).justify(2);
+    fOlder = row->add<Button>("Revert to older version…", [this] { showOlder(true); });
+    row->add<View>()->grow();
     fLater = row->add<Button>("Later", [this] { later(); });
     fGo = row->add<Button>("Update now", [this] { act(); });
     fGo->setOn(true);
@@ -302,13 +371,16 @@ class UpdateView : public Box {
   std::string describe() const override { return "updates"; }
   bool key(const KeyEvent& e) override {
     if (e.key == Key::Escape) { later(); return true; }
+    if (fList) return e.key != Key::Tab;
     if (e.key == Key::Enter) { act(); return true; }
     return e.key != Key::Tab;
   }
 
  private:
   void later() {
-    if (fU.state() == Updater::Available && fU.onLater) fU.onLater();
+    if (fList) { showOlder(false); return; }
+    if (fU.reverting()) fU.cancelRevert();
+    else if (fU.state() == Updater::Available && fU.onLater) fU.onLater();
     window()->closeLayer(this);
   }
   void act() {
@@ -321,11 +393,72 @@ class UpdateView : public Box {
         }
         break;
       case Updater::Ready: fU.installNow(); break;
-      case Updater::Failed: case Updater::Idle: case Updater::UpToDate: fU.check(); break;
+      case Updater::Failed:
+        if (fU.reverting()) fU.revert(fU.manifest());
+        else fU.check();
+        break;
+      case Updater::Idle: case Updater::UpToDate: fU.check(); break;
       default: break;
     }
   }
+  void showOlder(bool on) {
+    fList = on;
+    if (on) fU.findOlder();
+    refresh();
+  }
+  // one version: number, date, what changed in it, and the way back to it
+  void fillList() {
+    View* c = fScroll->content();
+    c->clearChildren();
+    fScroll->scrollTo(0);
+    for (const Manifest& m : fU.older()) {
+      View* r = c->add<View>();
+      r->row().gap(12).alignItems(0);
+      View* text = r->add<View>();
+      text->grow().shrink(1).gap(3);
+      text->width(0);
+      View* head = text->add<View>();
+      head->row().gap(8).alignItems(1);
+      head->add<Label>(m.version, 3, Label::Ink, 600)->oneLine();
+      head->add<Label>(dayText(m.date), 1, Label::Mut)->oneLine();
+      std::istringstream is(m.notes);
+      int n = 0;
+      for (std::string l; std::getline(is, l);)
+        if (++n <= 3) text->add<Label>("• " + shortLine(bareLine(l), 80), 2, Label::Lab)->lines(3);
+      if (n > 3) text->add<Label>("and " + std::to_string(n - 3) + " more", 1, Label::Mut);
+      Button* b = r->add<Button>("Go back to " + m.version, [this, m] {
+        fList = false;
+        fU.revert(m);
+        refresh();
+      });
+      b->setEnabled(fU.whyNot().empty());
+    }
+  }
+  void refreshList() {
+    const auto st = fU.olderState();
+    std::string b = "You have version " + fU.current() + ". ";
+    if (st == Updater::Asking) b += "Looking for older versions…";
+    else if (st != Updater::Listed) b = "The list of older versions could not be reached. Are you online?";
+    else if (fU.older().empty()) b += "There is no older version to go back to yet.";
+    else if (const std::string why = fU.whyNot(); !why.empty()) b = why;
+    else b += "A song you saved in it may not open completely in an older version.";
+    fTitle->setText("Revert to older version");
+    fBody->setText(b);
+    fBar->setHidden(true);
+    fOlder->setHidden(true);
+    fGo->setHidden(true);
+    fLater->setText("Back");
+    fScroll->setHidden(st != Updater::Listed || fU.older().empty());
+    if (fListShown != (int)st) { fillList(); relayout(); }
+    fListShown = st;
+    fShown = -1;
+  }
   void refresh() {
+    if (fList) { refreshList(); return; }
+    fListShown = -1;
+    fScroll->setHidden(true);
+    fGo->setHidden(false);
+    const bool back = fU.reverting();
     std::string t, b, g = "Update now", l = "Later";
     const auto st = fU.state();
     switch (st) {
@@ -355,16 +488,20 @@ class UpdateView : public Box {
         break;
       case Updater::Preparing: t = "Checking the download…"; b = "You can keep working."; g = "Checking"; l = "Hide"; break;
       case Updater::Ready:
-        t = "Ready to install " + fU.manifest().version;
-        b = fU.error().empty() ? "Fortuan closes, the new version takes its place and opens by itself. Nothing happens until you click." : fU.error();
-        g = "Restart and update";
+        t = (back ? "Ready to go back to " : "Ready to install ") + fU.manifest().version;
+        b = !fU.error().empty() ? fU.error()
+            : back ? "Fortuan closes, version " + fU.manifest().version + " takes its place and opens by itself. Nothing happens until you click."
+                   : "Fortuan closes, the new version takes its place and opens by itself. Nothing happens until you click.";
+        g = back ? "Restart and go back" : "Restart and update";
+        if (back) l = "Cancel";
         break;
-      case Updater::Failed: t = "The update did not work"; b = fU.error() + "\nYour Fortuan was not changed."; g = "Try again"; l = "Close"; break;
+      case Updater::Failed: t = back ? "Going back did not work" : "The update did not work"; b = fU.error() + "\nYour Fortuan was not changed."; g = "Try again"; l = "Close"; break;
     }
     fTitle->setText(t);
     fBody->setText(b);
     fBar->setHidden(st != Updater::Downloading && st != Updater::Preparing);
     fBar->setShare(st == Updater::Preparing ? 1 : fU.progress());
+    fOlder->setHidden(st == Updater::Checking || st == Updater::Downloading || st == Updater::Preparing || st == Updater::Ready);
     fLater->setText(l);
     fGo->setText(g);
     fGo->setEnabled(st != Updater::Checking && st != Updater::Downloading && st != Updater::Preparing);
@@ -375,8 +512,10 @@ class UpdateView : public Box {
   Updater& fU;
   Label *fTitle, *fBody;
   ShareBar* fBar;
-  Button *fLater, *fGo;
-  int fShown = -1;
+  ScrollView* fScroll;
+  Button *fLater, *fGo, *fOlder;
+  bool fList = false;  // the older versions are shown
+  int fShown = -1, fListShown = -1;
   size_t fLen = 0;
 };
 }  // namespace
