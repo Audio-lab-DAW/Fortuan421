@@ -64,9 +64,13 @@ struct Entry {
     // Fortuan Native ("open" in the spec, the number of the opened song): the song's state goes into the plug-in once per opened
     // song; after that the plug-in itself knows best, a scene never sets it back. touched: something changed since the last read
     double open = 0; std::shared_ptr<std::atomic<bool>> touched = std::make_shared<std::atomic<bool>>(false);
+    // when it was made or got the song's settings (ms, steady clock): what it reports by itself soon after is still its loading
+    std::shared_ptr<std::atomic<long long>> setAt = std::make_shared<std::atomic<long long>>(0);
     int vrcRestarts = -1;   // task VRC: restarts seen by the last plugvals (a restart = every value again)
 };
 int gSerial = 0;
+long long steadyMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+const long long kSettleMs = 30000;   // a big sample library goes on loading that long
 std::mutex vrcOutM; std::function<void(const std::string&)> vrcOut;   // task VRC: where plug-in events go (the engine's writer)
 // task VPW (Ilja, 17 Dec 2026): a plug-in window the engine closes itself (its instance was let go: swapped while browsing,
 // removed) tells the page, so the page's frame for it goes too (it stayed as a black box with the old name)
@@ -129,12 +133,13 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         it = gCache.emplace(key, e).first;
         {   // task VRC (alengine 1.55): gestures, restarts and preset loads from the plug-in tell the page to read its values again
             const std::string k = key;
-            e.p->setEventSink([k, touched = it->second.touched](uint32_t kind, uint32_t arg) {
+            *it->second.setAt = steadyMs();
+            e.p->setEventSink([k, touched = it->second.touched, setAt = it->second.setAt](uint32_t kind, uint32_t arg) {
                 const char* w = kind == evGestureBegin ? "begin" : kind == evGestureEnd ? "end" : kind == evRestart ? "restart" : kind == evPresetLoaded ? "preset" : kind == evStateSet ? "state" : nullptr;
                 if (!w) return;
                 if (kind == evGestureBegin || kind == evGestureEnd || kind == evPresetLoaded) *touched = true;
                 std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
-                if (out) out("{\"ev\":\"plug\",\"key\":" + jstr(k) + ",\"k\":\"" + w + "\",\"id\":" + std::to_string(arg) + "}");
+                if (out) out("{\"ev\":\"plug\",\"key\":" + jstr(k) + ",\"k\":\"" + w + "\",\"id\":" + std::to_string(arg) + (steadyMs() - *setAt < kSettleMs ? ",\"new\":1" : "") + "}");
             });
         }
         gLog.push_back("loaded " + plugLabel(spec) + " (" + key + ")");
@@ -142,11 +147,13 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     }
     Entry& e = it->second;
     if (!carry.empty()) {
+        *e.setAt = steadyMs();
         BusyMark bm; plugUiSync([&] { e.p->setState(carry); });
         e.open = open; *e.touched = true;
     } else if (!st.empty() && (open > 0 ? e.open != open : st != e.stateApplied)) {
         std::vector<uint8_t> bytes;
         bool took = false;
+        *e.setAt = steadyMs();
         if (b64dec(st, bytes) && !bytes.empty()) { BusyMark bm; plugUiSync([&] { took = e.p->setState(bytes); }); }
         if (took) { e.stateApplied = st; *e.touched = false; }
         else gLog.push_back("state not taken by " + plugLabel(spec));

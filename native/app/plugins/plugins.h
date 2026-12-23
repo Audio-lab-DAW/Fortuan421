@@ -106,6 +106,7 @@ class PluginHost {
   std::function<void(std::vector<std::string>)> onMore;                // the user changed the folders
   static PluginHost* current();                                        // the app's one (the Settings page asks it)
   void setList(ScanList l);  // tests; saved to plugins.json
+  std::function<void(const ScanList& was)> onList;                     // a look ended: list() is the new one
   const Found* find(const std::string& path, const std::string& uid) const;
 
   // ARA (Melodyne...): the first ARA plug-in on an audio track plays its clips (the song's scene marks it)
@@ -119,7 +120,7 @@ class PluginHost {
   void preset(const std::string& key, int i, std::function<void(std::vector<Value>, std::string err)> done);
   std::function<double(const std::string& key)> zoomOf;             // the size its window had last (the song keeps it), 0 = its own
   std::function<void(const std::string& key, double z)> keepZoom;
-  // how the user wants a plug-in's window, by its name, in every song: {z: zoom, drag: "zoom"}
+  // how the user wants a plug-in's window, by its name, in every song: {z: zoom, drag: "zoom", w, h: its size at 100 %}
   std::function<Json(const std::string& name)> lookOf;
   std::function<void(const std::string& name, const Json& look)> keepLook;
   void state(const std::string& key, std::function<void(std::string)> done);  // "" = could not be read
@@ -137,7 +138,8 @@ class PluginHost {
 
   // ---- a plug-in's own settings (one text only it can read; the song keeps it, song/plugs.cpp). A plug-in that was touched
   // (a parameter, a preset, its window) is asked for them once it rests; nothing asks while nothing changes.
-  std::function<void(const std::string& key, const std::string& state)> onState;
+  // byItself: it reported a change while it was still loading, without a window and without the user: no edit of the song
+  std::function<void(const std::string& key, const std::string& state, bool byItself)> onState;
   std::function<void(const std::string& key)> onWindow;  // a plug-in's window opened
   std::function<void()> onTouched;       // something is waiting to be asked: call readTouched() in a moment
   std::function<void(const Json& event)> onAra;  // task ARA: an ARA plug-in reports ({"ev":"ara",...}; plugins/ara_host.h)
@@ -172,6 +174,8 @@ class PluginHost {
   int fSent = 0;
   std::string fLast;
   std::set<std::string> fTouched, fWindows;  // changed since the last read; windows open now
+  std::set<std::string> fItself;             // of fTouched: only by the plug-in itself, while it was loading
+  bool byItself(const std::string& key) const { return !fWindows.count(key) && (!fTouched.count(key) || fItself.count(key)); }
   int fReading = 0;
   void readState(const std::string& key);
   struct L { std::string key; void* owner; Listener l; };
@@ -256,6 +260,7 @@ class EditorFrame : public ui::View {
   void fitTo(SkSize space) override;
   double zoom() const { return fZoom; }
   void setZoom(double z, bool keep = true);  // keep = false: in the middle of a drag
+  void begin(double songZoom);        // just opened: as the user left it, and not bigger than the app
   bool dragZooms() const { return !fRoom || fDragZooms; }  // the corner: the whole picture, or more room in the plug-in
   void setDragZooms(bool on);
   std::vector<ui::MenuItem> sizes();          // what the gear shows
@@ -277,6 +282,12 @@ class EditorFrame : public ui::View {
   int fPW, fPH;
   bool fRoom, fDragZooms = false;
   void keepLook();
+  void keepSize();
+  void opened();                      // the next step of begin(), after each answer
+  SkSize roomInApp() const;           // the biggest view that fits in the app from where the window stands, in the screen's points
+  double fLookZ = 0, fKeptW = 0, fKeptH = 0;
+  int fOpening = 0;
+  bool fChosen = false, fKeepSize = false;
   void ask(const std::string& action, Json a, bool keep);  // one at a time; the newest waits for the answer
   bool fAsked = false, fWaits = false, fNextKeep = false;
   std::string fNext;

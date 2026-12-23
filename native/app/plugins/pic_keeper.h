@@ -28,6 +28,7 @@ class PicKeeper : public ui::View {
 
   // every plug-in that has no picture yet: loaded one after the other, each in a process of its own
   bool canTakeAll() const { return (bool)fTaker; }
+  static bool leftOut(const std::string& path);  // never opened just for a picture
   void takeAll();
   void stopTaking();
   bool taking() const { return fAll > 0; }
