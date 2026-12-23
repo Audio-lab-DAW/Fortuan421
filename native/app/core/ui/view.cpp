@@ -557,6 +557,9 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
     c->save();
     SkRect cl = clip.makeOffset(-r.x(), -r.y());
     if (v->fScale != 1) cl = SkRect::MakeLTRB(cl.left() / v->fScale, cl.top() / v->fScale, cl.right() / v->fScale, cl.bottom() / v->fScale);
+    View* ear = v->clips && v->ear && View::alive(v->ear) ? v->ear : nullptr;  // its pill stands outside what it clips
+    SkRect all = cl;
+    all.offset(-v->scrollOff.x(), -v->scrollOff.y());
     if (v->clips) {
       c->clipRect(v->area());
       if (!cl.intersect(v->area())) cl.setEmpty();
@@ -564,8 +567,14 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
     c->translate(v->scrollOff.x(), v->scrollOff.y());
     cl.offset(-v->scrollOff.x(), -v->scrollOff.y());
     if (!cl.isEmpty())
-      for (auto& k : v->fKids) paintTree(k.get(), c, x, cl);
+      for (auto& k : v->fKids) if (k.get() != ear) paintTree(k.get(), c, x, cl);
     c->restore();
+    if (ear) {
+      c->save();
+      c->translate(v->scrollOff.x(), v->scrollOff.y());
+      paintTree(ear, c, x, all);
+      c->restore();
+    }
   }
   // a fader cap or pan line over its own meters: draw those meters first (one small draw for this view)
   if (fMat && v->paintsOverMeters && fMat->meters.pending() > metersBefore) fMat->meters.flush(c, fTheme);

@@ -288,12 +288,19 @@ int main(int argc, char** argv) {
     };
     std::string bad;
     if (out) {  // behind the window while the pointer is away, out when it is near
-      away();
-      if (t->shown01() > 0) bad += " it does not hide;";
-      near();
-      if (t->shown01() < 1) bad += " it does not come back;";
+      const auto again = [&] {
+        if (!r.win().hasLayer(l))
+          for (View* v : r.win().layers()) if (v->movable && nameOf(v) == n) l = v;
+        return r.win().hasLayer(l) ? ui::winTabOf(l) : nullptr;
+      };
+      if (again()) away();
+      t = again();
+      if (t && t->shown01() > 0) bad += " it does not hide;";
+      if (t) near();
+      t = again();
+      if (t && t->shown01() < 1) bad += " it does not come back;";
     }
-    if (!r.win().hasLayer(l)) { std::printf("--   %swent away by itself\n", who.c_str()); continue; }
+    if (!r.win().hasLayer(l)) { check(false, who + "went away by itself"); continue; }
     t = ui::winTabOf(l);  // a window that built itself anew has a new pill
     if (!t) { check(false, who + "its pill is gone after a while"); continue; }
     const SkRect T = t->winRect();
@@ -306,16 +313,21 @@ int main(int argc, char** argv) {
     }
     if (T.left() < L.left() - .5f) bad += " wider than the window;";
     // the gear, and a right-click on the name
-    const auto tab = [&] { return r.win().hasLayer(l) ? ui::winTabOf(l) : nullptr; };  // a window that rebuilt itself has a new pill
+    const auto tab = [&]() -> ui::WinTab* {  // a window that rebuilt itself has a new pill, or is a new layer of the same name
+      if (!r.win().hasLayer(l))
+        for (View* v : r.win().layers()) if (v->movable && nameOf(v) == n) l = v;
+      return r.win().hasLayer(l) ? ui::winTabOf(l) : nullptr;
+    };
     const auto grip = [&] { const SkRect q = tab()->winRect(); return SkPoint{q.left() + 14, q.top() + ui::WinTab::kH / 2}; };
     for (int k = 0; k < 2 && tab(); ++k) {
       if (out) near();
       if (!tab()) break;
-      const size_t was = r.win().layers().size();
+      const std::vector<View*> was = r.win().layers();  // by name, not by number: a notice may go away meanwhile
       if (k) r.click(grip(), 1); else r.click(mid(tab()->gear));
-      View* m = r.win().layers().size() > was ? r.win().layers().back() : nullptr;
+      View* m = nullptr;
+      for (View* v : r.win().layers()) if (std::find(was.begin(), was.end(), v) == was.end()) m = v;
       if (!m) bad += k ? " nothing opens on a right-click;" : " the gear opens nothing;";
-      if (m && k == 0) r.shot("menu-" + file, [&] { SkRect q = m->winRect(); q.join(l->winRect()); return q; }());
+      if (m && k == 0 && r.win().hasLayer(l)) r.shot("menu-" + file, [&] { SkRect q = m->winRect(); q.join(l->winRect()); return q; }());
       if (m && !m->movable) r.win().closeLayer(m);
       r.settle(0.05);
       if (!r.win().hasLayer(l)) { bad += " its menu closed it;"; break; }
@@ -359,6 +371,8 @@ int main(int argc, char** argv) {
         else std::printf("--   %sa notice lies over its X\n", who.c_str());
       }
     }
+    if (!bad.empty() && std::getenv("WINTAB_TRACE"))
+      for (View* v : r.win().layers()) { const SkRect q = v->winRect(); std::printf("     layer %s%s %g,%g %gx%g movable %d\n", nameOf(v).c_str(), v == l ? " (it)" : "", q.left(), q.top(), q.width(), q.height(), (int)v->movable); }
     check(bad.empty(), who + (bad.empty() ? "tab, gear, menu, drag, X" : bad));
   }
   for (auto& m : missing) check(false, "no window tab: " + m);

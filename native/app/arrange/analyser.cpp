@@ -558,7 +558,7 @@ void AnalyserView::build() {
     fHead->height(32);
     auto small = [&](const Icon* ic, const char* t, std::function<void()> f) { auto* b = fHead->add<HeadBtn>("", ic, 22.f, t, std::move(f)); b->quiet = .55f; return b; };
     if (fS.pin) small(&kPin, "Unpin", pinned)->setOn(true);
-    small(&kClose, "Close", closeIt);
+    addFloatPill(this, "Analyser", closeIt, [this] { return menu(); });  // its name, gear and X float above the small picture
     return;
   }
   const bool side = fS.dock == "left" || fS.dock == "right";
