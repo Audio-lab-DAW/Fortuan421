@@ -9,6 +9,7 @@
 #include <limits>
 #include <vector>
 
+#include "arrange/fortuan_logo.h"
 #include "core/safe_text.h"
 #include "core/ui/anim.h"
 #include "core/ui/resources.h"
@@ -394,7 +395,7 @@ bool AxolotlCard::key(const KeyEvent& e) {
 
 namespace {
 constexpr SkColor kCard = 0xff090b26;  // the logo's deep navy
-constexpr float kText = 44;            // room for the two lines under the axolotl
+constexpr float kText = 48;            // room for the two lines under the axolotl
 }  // namespace
 
 void AxolotlCard::paint(SkCanvas* c, const Ctx& x) {
@@ -411,8 +412,19 @@ void AxolotlCard::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(SK_ColorWHITE);
+  // the logo and the name are one mark, as on the splash (Ilja, 23 Dec 2026): the pill as tall as the capitals, on the
+  // name's baseline, the name right after the end line, the dots under the baseline; the pair is centred
   const SkFont name = x.text.inter(700, 17);
-  utf8::draw(c, "Fortuan", b.centerX() - utf8::width(name, "Fortuan") / 2, b.bottom() - 25, name, p);
+  const float base = b.bottom() - 29, lu = 17 * 0.727f / 390, gap = 5;   // Inter's capitals: 0.727 of its size; the pill is 390 tall
+  const float logoW = (867 - 69.8f) * lu, left = b.centerX() - (logoW + gap + utf8::width(name, "Fortuan")) / 2;
+  ui::LogoLook logo;
+  logo.cut = kCard;
+  logo.dots = true;
+  logo.unit = lu;
+  logo.waveWidth = 48;   // a small picture takes the heavier wave
+  const SkPoint mid{left + (logo.mid - 69.8f) * lu, base - (707 - 609.55f) * lu};
+  ui::drawFortuanLogo(c, SkRect::MakeLTRB(mid.fX - 1, mid.fY - 1, mid.fX + 1, mid.fY + 1), logo);
+  utf8::draw(c, "Fortuan", left + logoW + gap, base, name, p);
   const SkFont ver = x.text.inter(400, 10);
   p.setColor(SkColorSetARGB(205, 0xcd, 0xd4, 0xfa));
   const std::string& v = artVersionLine();
@@ -425,13 +437,16 @@ void AxolotlCard::paintOverlay(SkCanvas* c, const Ctx&) {
   const SkRect b = bounds();
   const float h = b.height() - kText;
   if (h < 20) return;
-  AxoLook k = axoGold();
-  k.lw = 0.6f; k.gw = 0.8f; k.sil = 1.1f; k.fine = 9; k.inner = 0.6f;
-  // over a whole turn it reaches 1.28 units to the sides, 0.65 up and 1.31 down from its centre (it swims upwards)
-  const float unit = std::min((b.width() - 6) / 2.6f, (h - 4) / 1.98f);
+  // white with gold gills and eyes, fine lines and no heavy outline (Ilja, 23 Dec 2026)
+  AxoLook k = axoWhiteGold();
+  k.fill = SkColorSetRGB(16, 19, 60);
+  k.lw = 0.5f; k.gw = 0.6f; k.sil = 0.7f; k.fine = 9; k.inner = 0.6f;
+  // it stays whole over a whole turn, with a little air around it, in the middle of the room above the text
+  const float unit = std::min((b.width() - 12) / (2 * kAxoSide), (h - 10) / (kAxoUp + kAxoDown));
+  const float top = b.top() + (h - (kAxoUp + kAxoDown) * unit) / 2 + 2;
   c->save();
   c->clipRect(SkRect::MakeXYWH(b.left() + 1, b.top() + 1, b.width() - 2, h + 2));
-  drawAxolotl(c, {b.centerX(), b.top() + 2 + 0.66f * unit}, unit, fTurn, k, 10, 8);
+  drawAxolotl(c, {b.centerX(), top + kAxoUp * unit}, unit, fTurn, k, 10, 8);
   c->restore();
 }
 

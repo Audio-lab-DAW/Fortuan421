@@ -676,6 +676,22 @@ void testAxolotlPictures(const std::string& out) {
   const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 60;
   std::printf("     one picture of the axolotl at the Settings card's size: %.2f ms (CPU raster)\n", ms);
   check(ms < 8, "Axolotl: one picture is cheap");
+  // the room it needs over a whole turn, gills and fins included, in units from its centre: the Settings card and the
+  // splash place it by these numbers (frame::kAxoUp and friends), so nothing is cut off
+  for (float dist : {8.f, 5.f}) {
+    auto room = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(700, 700, SkColorSpace::MakeSRGB()));
+    room->getCanvas()->clear(SK_ColorTRANSPARENT);
+    for (int i = 0; i < 120; ++i) frame::drawAxolotl(room->getCanvas(), {350, 300}, 150, i * 3.f, frame::axoGold(), 10, dist);
+    SkPixmap rp;
+    room->peekPixels(&rp);
+    int l = 700, t = 700, rr = -1, bb = -1;
+    for (int y = 0; y < 700; ++y)
+      for (int x = 0; x < 700; ++x)
+        if (SkColorGetA(rp.getColor(x, y)) > 8) { l = std::min(l, x); rr = std::max(rr, x); t = std::min(t, y); bb = std::max(bb, y); }
+    const float side = std::max(350 - l, rr - 350) / 150.f, up = (300 - t) / 150.f, down = (bb - 300) / 150.f;
+    std::printf("     the axolotl's room over a turn at distance %.0f: %.2f sideways, %.2f up, %.2f down\n", dist, side, up, down);
+    if (dist == 8) check(side <= frame::kAxoSide && up <= frame::kAxoUp && down <= frame::kAxoDown, "Axolotl: it stays inside the room the card gives it");
+  }
 }
 
 // The Fortuan card in Settings (Ilja, 23 Dec 2026): the wireframe axolotl turns there, 20 pictures a second from the
