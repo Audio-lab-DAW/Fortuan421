@@ -9,6 +9,7 @@
 #include "arrange/draw_util.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
+#include "yoga/Yoga.h"
 
 namespace fn::ui {
 namespace {
@@ -655,12 +656,22 @@ void ClipBox::sync() {
   notes->setHidden(!k->midi);
 }
 
+// the bar's room for the view switch
+static View* modesPlace(View* bar) {
+  bar->add<View>()->width(kModesX + kModesW + 6 - 10 - 8);  // less the bar's padding and gap
+  View* v = bar->add<View>();
+  YGNodeStyleSetPositionType(v->node(), YGPositionTypeAbsolute);
+  YGNodeStyleSetPosition(v->node(), YGEdgeLeft, kModesX);
+  YGNodeStyleSetPosition(v->node(), YGEdgeTop, kModesY);
+  return v;
+}
+
 ClipsView::ClipsView(ClipsHost* h) : fH(h) {
   grow();
   View* bar = add<Box>(Box::Chrome);
   bar->row().alignItems(1).padding(4, 10).gap(8);
   bar->height(38);
-  fModes = bar->add<View>();
+  fModes = modesPlace(bar);
   fQ = bar->add<Button>("Quantise: 1 bar", [this] {
     std::vector<MenuItem> items;
     for (double q : {0.0, -1.0, 1.0, 2.0, 4.0}) {
@@ -740,6 +751,7 @@ LiveView::LiveView(ClipsHost* h) : fH(h) {
   View* bar = add<Box>(Box::Chrome);
   bar->row().alignItems(1).padding(4, 10).gap(6);
   bar->height(38);
+  fModes = modesPlace(bar);
   bar->add<Label>("Page length (bars)", 1, Label::Mut);
   fHalf = bar->add<Button>("÷2", [this] { stepBars(false); });
   fHalf->tip = "Half as long (at the end of the pass while playing)";

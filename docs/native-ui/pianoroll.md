@@ -98,6 +98,17 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
   pressed, or the selected one) that clip's row grows to 180 pt, a dark band under the name strip shows the grid dots, the
   markers get amber handles (stretch % beside a dragged marker), and a round bar floats under the clip: Mode ▾, Quantize ▾
   (markers onto 1/4..1/32), Find Hit Markers, Clear all, A / B (original / warped), ✕. The audio clip edit bar hides meanwhile.
+- Opening (Ilja, 23 Dec 2026): `ArrangeScreen::picFollow` makes the clip fill the timeline's width beside the keys and the
+  height above the round bars; a long clip shows a part of itself, so a usual note stays about 12 points wide. The way there
+  and back is one zoom of the clip's rectangle (`picGo` / `picStep`, 0.26 s, quartic ease-out; the editor fades in at the end).
+  A press, a scroll or a pinch ends it at once (`picLand`); `Tween::instant` = no animation.
+- The editor looks like its clip: `PrCanvas::drawClipBack` paints the clip's own body, rows and grid lie quietly on it. Closed
+  clip and editor place their notes with the same `ArrTimeline::noteRows`, so a note keeps its time and relative height.
+  Everything around the open clip is a little darker (`picShade`, part of the timeline's own painting).
+- Zoomed further the canvas goes down to the devices and the round bars float over it; `PrCanvas::foot` is the room the
+  lowest rows scroll clear by. The NOTES pill (the only X) moves onto the name strip when there is no room above the clip.
+- The round bar has no keyboard piano button and no X. The transport bar's keyboard piano plays through the editor's Scale
+  lock and Chords (`PianoRoll::shaped`); Chord Match (Chord button) turns its own keys on and off.
 - Test: `fortuan_native_pianoroll_test` (in-clip bar, Window pill, Fold, warp bar commands; the warp checks need a song with
   an audio clip that has peaks, e.g. CI's Fractals.421). Shots: pianoroll-in-clip, pianoroll-in-clip-fold, warp-in-clip.
 

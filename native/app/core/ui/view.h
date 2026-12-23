@@ -88,6 +88,7 @@ class View {
 
   // a modal layer before each layout: a window bigger than the space it has makes itself smaller
   virtual void fitTo(SkSize space) {}
+  bool ownSize = false;  // a layer that keeps its size and is never drawn smaller: a plug-in's window lies over a view of the system's
 
   // ---- geometry after layout
   SkRect frame() const { return fFrame; }  // in the parent's content space (points)
@@ -433,7 +434,8 @@ class Window {
   static std::string layerName(const View* v);
   void moveLayer(const PointerEvent& e);
   void raiseLayer(View* v);
-  void collectMoved(View* v, float ox, float oy, float scale);
+  SkRect pixelFrame(const View* v, double ax, double ay) const;  // its place in its parent, on whole device pixels
+  void collectMoved(View* v, float ox, float oy, float scale, double ax, double ay);
   void fitTree(View* v, bool reset, bool& again);
   void setFitScale(View* v, float s, float room);
   void paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip);

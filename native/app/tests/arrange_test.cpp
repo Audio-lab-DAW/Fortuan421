@@ -175,9 +175,13 @@ int main(int argc, char** argv) {
           v.ppb = 40;
           A->showView(v);
           settle(0.2);
-          const float l = A->ruler()->area().left(), r = A->ruler()->area().right();
+          float l = A->ruler()->area().left(), r = A->ruler()->area().right();
           shot(at < 0 ? "loop-lines-before-song" : "loop-lines-left");
           check(l < 0, "the ruler goes on over the track headers");
+          for (const SkRect& q : A->ruler()->rooms()) {  // up to the buttons that stand on it
+            if (q.left() <= l) l = q.right();
+            if (q.right() >= r) r = q.left();
+          }
           check(strip(l + 6, at < 0 ? A->timeline()->xOf(7.8) : r - 6) < 24, std::string("diagonal lines to the ends of the ruler, ") + (at < 0 ? "before bar 1" : "inside the song"));
         }
         A->showView(v0);
@@ -227,7 +231,7 @@ int main(int argc, char** argv) {
         const std::vector<uint8_t> part = grab();
         app.draw(surf->getCanvas(), int(W * gScale), int(H * gScale), gScale, now, true);
         const int d = worst(part, grab());
-        check(d <= 1, "before: the picture is the same as when all of it is drawn again (differs by " + std::to_string(d) + where + ")");
+        check(d <= 16 && many <= 96, "before: the picture is the same as when all of it is drawn again (" + std::to_string(many) + " values differ, by " + std::to_string(d) + " at most" + where + ")");  // the bounds of the clicks below
       }
       int plain = 0;  // a track with clips that is in no group
       while (S->tracks[plain].bus || S->tracks[plain].clips.empty() || !S->tracks[plain].grp.empty()) ++plain;

@@ -227,6 +227,7 @@ class PianoRoll : public View {
   bool keyUp(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   std::vector<int> heldPitches() const;
+  std::vector<int> shaped(const std::vector<int>& played) const;  // the transport bar's keyboard piano through this editor's scale lock and chords
   // the chord lane (S.chords, song beats) shown above the notes, and Chord Match on the keyboard piano
   std::vector<song::Song::LaneChord> lane;
   void chordMenu(SkPoint at, double songBeat);  // on a chord: what it can be; beside one: the lane's menu
@@ -319,7 +320,7 @@ class PianoRoll : public View {
   Button* quantizeButton() const { return fFx[inClip].go; }
   View* quantizeWindow() const { return fQWin; }
   void quantizeWindowClosed();
-  void roomChanged(float w) { if (inClip && w != fRoomW) { fRoomW = w; place(); } }  // after a layout: the arrangement got wider or narrower
+  void roomChanged(float w);                 // after a layout: the arrangement got wider or narrower
   void refreshBar();
   struct Stats { int commits = 0, loads = 0, previews = 0; } stats;
 
@@ -344,11 +345,12 @@ class PianoRoll : public View {
   WinTab* fClipPill = nullptr;
   Button* fPicTool[kTools] = {};
   Button *fPicSnap = nullptr, *fPicRoot = nullptr, *fPicScale = nullptr, *fPicLock = nullptr, *fPicChord = nullptr, *fPicVel = nullptr,
-         *fPicSnd = nullptr, *fPicLink = nullptr, *fPicCap = nullptr, *fPicKeys = nullptr;
+         *fPicSnd = nullptr, *fPicLink = nullptr, *fPicCap = nullptr;
   mutable float fPicBarW = 0;
   float fPicCut = 0, fPicZoom = 0, fPicRow = 0, fPicRowRaw = 0;  // in clip: how much of the track is above the view, the zoom and key height last set
   float fRoomW = 0;    // the timeline's width at the last place() (roomChanged)
-  float fPlacedH = 0;  // the in-clip box height place() last set (task WLP5c)
+  float fPlacedH = 0;  // the clip's height at the last place() (task WLP5c)
+  bool fPicLane = false;
   std::vector<PicPill*> fPicPills;
   int fPicSeps = 0;
   StepGrid* fSteps = nullptr;
@@ -440,6 +442,9 @@ class PrCanvas : public View {
   // the lane keeps its height, but always leaves 60 points of notes
   float laneH() const { return std::clamp(velH, 32.f, std::max(32.f, bounds().height() - RUL - 60)); }
   float gridBottom() const { return bounds().height() - (fR->velLane ? laneH() : 0); }
+  static constexpr float kNoteH = 26;  // in the clip rows can be very tall (few pitches): the notes stay bars in their middle
+  float foot = 0;                   // in the clip: how much of the notes' bottom the round bars float over; the lowest rows scroll clear of it
+  float maxRow() const { return fR->inClip ? 200.f : 40.f; }
   SkRect noteRect(const pr::Note& n) const;
   int noteAt(SkPoint p) const;      // topmost note under p, -1 = none
   int pressedKey = -1;
@@ -463,6 +468,7 @@ class PrCanvas : public View {
   void drawLevelLine(SkCanvas* c, const SkRect& r, double v);
   std::vector<int> velHits(float px) const;
   void drawChords(SkCanvas* c, const Ctx& x);
+  bool drawClipBack(SkCanvas* c, const Ctx& x);  // in clip: the clip's own body; true = a light one
   void drawClipTop(SkCanvas* c, const Ctx& x);   // in clip: the clip's name strip and the bar ruler with chord names
   void drawClipKeys(SkCanvas* c, const Ctx& x, float gb);
   std::vector<int> fChordHeld;
@@ -485,7 +491,7 @@ class PrCanvas : public View {
   void muteAt(SkPoint p);
   void listenAt(SkPoint p);
   void drawToolMarks(SkCanvas* c, const Ctx& x);  // the Slice line with its cuts, the Listen line
-  float maxY() const { return std::max(0.f, float(rows()) * rowH - (gridBottom() - RUL)); }
+  float maxY() const { return std::max(0.f, float(rows()) * rowH - (gridBottom() - foot - RUL)); }
   SkPoint fP1{0, 0};            // the Slice line's end
   bool fFlip = false;           // Slice: Alt is held; Zoom: Alt = out
   bool fToggled = false, fWasSel = false, fPlaced = false;

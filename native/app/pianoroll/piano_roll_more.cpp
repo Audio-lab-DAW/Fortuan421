@@ -132,7 +132,7 @@ void PianoRoll::setHost(bool clip) {
   inClip = clip;
   fPlacedH = fPicCut = fPicZoom = 0;
   if (fHostBtn) fHostBtn->setText(inClip ? "Window" : "In clip");
-  if (inClip) { link = true; velLane = false; }
+  if (inClip) { link = true; velLane = false; keysOn = chordMatch; }  // the editor's own keys have no button here
   else if (!behind.empty()) { behind.clear(); fS->timeline()->invalidate(); }
   waveTouch();
   YGNodeStyleSetPositionType(node(), inClip ? YGPositionTypeAbsolute : YGPositionTypeRelative);
@@ -152,6 +152,7 @@ void PianoRoll::setHost(bool clip) {
   }
   fCanvas->foldCalc();
   refreshBar();
+  if (inClip && isOpen() && window()) { relayout(); window()->layoutNow(); }  // the window under the tracks is gone: the zoom fits the room there is now
   rowFollow();
   place();
   if (isOpen()) { fCanvas->needFit = true; fCanvas->invalidate(); }
@@ -164,8 +165,14 @@ void PianoRoll::rowFollow() {
   fS->picFollow(on ? track : -1, on ? clipId : std::string());
 }
 
+void PianoRoll::roomChanged(float w) {
+  if (!inClip || w == fRoomW || fS->picMoving()) return;  // the end of the opening zoom places it
+  fRoomW = w;
+  place();
+}
+
 void PianoRoll::place() {
-  if (!inClip || clipId.empty() || hidden()) return;
+  if (!inClip || clipId.empty() || hidden() || fS->picMoving()) return;  // on its way there: it is laid out for the end already
   SkRect b = clipBox();
   const SkRect ar = fS->winRect(), tl = fS->timeline()->winRect();
   const float tlL = tl.left() - ar.left(), tlR = tl.right() - ar.left(), tlT = tl.top() - ar.top();
@@ -179,44 +186,49 @@ void PianoRoll::place() {
   // a track zoomed taller than the view: the box is the part of it from the view's top on
   const float full = std::max(kPicH, b.height()), cut = std::min(std::max(0.f, tlT - b.top()), full - std::min(full, 220.f));
   float H = full - cut;
-  // the canvas starts on the clip's top (its name strip is drawn by the canvas); room for the pill above, the bar below
-  const float bottom = ar.height() - 8;
+  // the canvas is the clip: from its top (the name strip is drawn by the canvas) down to its foot or the view's
+  const float bottom = tl.bottom() - ar.top();
   float cT = std::max(tlT, b.top() + cut);
-  // little room under the clip: a lower note area first (down to 220), so it stays on the clip; only then does it move up
-  H = std::max(std::min(H, bottom - cT - kPicGap - kPicBars), std::min(H, 220.f));
-  if (cT + H + kPicGap + kPicBars > bottom) cT = std::max(tlT + kPicTop, bottom - H - kPicGap - kPicBars);
-  if (cT < kPicTop) cT = kPicTop;
+  H = std::max(std::min(H, bottom - cT), std::min(H, 220.f));
+  if (cT + H > bottom) cT = std::max(tlT, bottom - H);  // only its top is in view: the editor moves up
+  // the round bars stand under the clip; without room there they float over its foot (Ilja, 23 Dec 2026), and over the
+  // velocity lane's top edge rather than the lane
+  const float under = cT + H + kPicGap, lane = velLane && !stepClip ? std::min(fCanvas->laneH(), H * 0.6f) : 0;
+  float barT = std::min(under, bottom - 6 - kPicBars);
+  barT -= lane * std::clamp((under - barT) / (kPicGap + kPicBars), 0.f, 1.f);
+  const float foot = std::max(0.f, cT + H - lane - barT + 4);
+  fCanvas->foot = foot > 4 ? foot : 0;
   // the round bar, centred under the clip, kept inside the arrangement
   const float barW = fPicBarW = picBarWidth();
   auto barX = [&](float w) { return std::clamp((cL + KW + cR) / 2 - w / 2, std::min(tlL - KW, cL), std::max(tlL - KW, std::max(cR, tlR) - w)); };
   foldFx(fFx[1], std::max(cR, tlR) - std::min(tlL - KW, cL));
   const float bx = barX(barW), barW2 = fxBarWidth(), bx2 = barX(barW2);
   // the overlay spans the canvas, the pill's row and the bar; it is transparent to the pointer elsewhere (hitSelf)
-  const float L = std::min({cL, bx, bx2}), R = std::max({cR, bx + barW, bx2 + barW2}), T = cT - kPicTop;
+  const float L = std::min({cL, bx, bx2}), R = std::max({cR, bx + barW, bx2 + barW2}), T = std::max(0.f, cT - kPicTop), top = cT - T;
   YGNodeStyleSetPosition(node(), YGEdgeLeft, L);
   YGNodeStyleSetPosition(node(), YGEdgeTop, T);
   width(R - L);
-  height(kPicTop + H + kPicGap + kPicBars);
-  // task WLP5c: when the box changes height (the track grew, a linked zoom), the same pitch stays in the middle, so the
+  height(std::max(cT + H, barT + kPicBars) - T);
+  // task WLP5c: when the box changes height (the track grew; not where the view only cuts it off), the same pitch stays in the middle, so the
   // fitted notes never slide out of view (they did in build 288: fitted in the docked size, then the box shrank)
   const float k = fS->trackScale();
   if (fPlacedH > 0 && fPicZoom > 0 && k != fPicZoom) {  // the zoom changed the tracks: the keys by as much, in their place on the track
     float& row = fCanvas->rowH;
     if (row != fPicRow) fPicRowRaw = row;
     fPicRowRaw *= k / fPicZoom;
-    fPicRow = std::clamp(fPicRowRaw, 4.f, 40.f);
+    fPicRow = std::clamp(fPicRowRaw, 4.f, fCanvas->maxRow());
     fCanvas->y0 = std::max(0.f, (fCanvas->y0 - fPicCut) * fPicRow / row + cut);
     row = fPicRow;
   } else if (fPlacedH > 0 && std::fabs(cut - fPicCut) > 0.01f) fCanvas->y0 = std::max(0.f, fCanvas->y0 + cut - fPicCut);
-  else if (fPlacedH > 0 && std::fabs(H - fPlacedH) > 0.5f) fCanvas->y0 = std::max(0.f, fCanvas->y0 + (fPlacedH - H) / 2);
-  fPlacedH = H;
+  else if (fPlacedH > 0 && std::fabs(full - fPlacedH) > 0.5f) fCanvas->y0 = std::max(0.f, fCanvas->y0 + (fPlacedH - full) / 2);
+  fPlacedH = full;
   fPicCut = cut;
   fPicZoom = k;
-  setAbs(fCanvas, cL - L, kPicTop, cW, H);
-  setAbs(fSteps, cL - L, kPicTop, cW, H);
-  { const float w = fClipPill->fullWidth(); setAbs(fClipPill, cR - L - w - 2, 2, w, WinTab::kH); }
-  setAbs(fPicBar, bx - L, kPicTop + H + kPicGap, -1, kPicBarH);
-  setAbs(fFx[1].bar, bx2 - L, kPicTop + H + kPicGap + kPicBarH + 4, -1, kPicBarH);
+  setAbs(fCanvas, cL - L, top, cW, H);
+  setAbs(fSteps, cL - L, top, cW, H);
+  { const float w = fClipPill->fullWidth(); setAbs(fClipPill, cR - L - w - 2, std::max(2.f, tlT - T + 1), w, WinTab::kH); }  // always in view: no room above the clip = on its name strip
+  setAbs(fPicBar, bx - L, barT - T, -1, kPicBarH);
+  setAbs(fFx[1].bar, bx2 - L, barT - T + kPicBarH + 4, -1, kPicBarH);
   relayout();
   // the notes line up with the arrangement: same points per beat, a song beat at the same x
   const ArrView& v = fS->view();
