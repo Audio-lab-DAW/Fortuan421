@@ -111,6 +111,9 @@ what can be moved.
   the `P` helper); without a line a switch or action falls back to a plain row, and a choice falls back as soon as one
   option has no picture. Keep the tile name short (about 16 letters); the full label is the tooltip and what tests find
   (`describe()` gives the label, for an option "label: option").
+- The theme is one drop-down (`ThemeDrop`, Ilja 23 Dec: tiles for 17 themes took too much room): the closed menu shows
+  the theme in use as a picture of itself, the list has a picture beside every name, and the app wears a theme while
+  the pointer or the arrow keys are on its row; leaving without a click brings the old theme back.
 - A right-click on a tile offers "Put back to the default"; the dot in the corner says the value is not the default.
 - Layout (frame/settings_layout.cpp): the picture of the window has a handle in each block's own colour (drag), an up
   and a down arrow per block, a lock on the top bar (it stays), a two-way handle on the track headers and an eye on the

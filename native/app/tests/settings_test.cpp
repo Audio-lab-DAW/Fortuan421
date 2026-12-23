@@ -1546,6 +1546,56 @@ void testPages(const std::string& out) {
     r.settle(0.3);
     check(r.fr().prefs.flag("general.fullScreen"), "And it is back");
   }
+  // the theme is one drop-down: the app wears a theme while the pointer is on its row, a click keeps it
+  {
+    openSettings(r.win(), r.fr().prefs, nullptr, "look");
+    r.settle(0.4);
+    const std::string was = r.fr().prefs.text("look.theme");
+    std::string wasName;  // the drop-down says "Theme: <name>"
+    {
+      std::function<void(View*)> walk = [&](View* v) {
+        if (v->describe().rfind("Theme: ", 0) == 0) wasName = v->describe();
+        for (auto& c : v->children()) walk(c.get());
+      };
+      for (View* l : r.win().layers()) walk(l);
+    }
+    View* drop = wasName.empty() ? nullptr : r.findAny(wasName);
+    check(drop != nullptr && drop->winRect().height() <= 44, "The theme is one drop-down, not a field of tiles");
+    if (drop) {
+      r.click(drop);
+      r.settle(0.3);
+      View* row = r.findAny("Chalkboard");
+      View* other = r.findAny("Orbit night");
+      check(row != nullptr && other != nullptr, "The open list names the themes");
+      if (row && other) {
+        const SkRect a = row->winRect(), b = other->winRect();
+        r.app->pointer({PointerEvent::Move, a.centerX(), a.centerY()});
+        r.settle(0.2);
+        const std::string on = r.fr().prefs.text("look.theme");
+        r.app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
+        r.settle(0.2);
+        check(on == "chalk" && r.fr().prefs.text("look.theme") == "orbit", "The app wears the theme under the pointer");
+        {  // the open list, for the eye
+          r.app->draw(big->getCanvas(), (int)(r.W * k), (int)(r.H * k), k, r.now, true);
+          SkPixmap pm;
+          big->peekPixels(&pm);
+          SkFILEWStream f((out + "/theme-list.png").c_str());
+          SkPngEncoder::Encode(&f, pm, {});
+        }
+        { KeyEvent e; e.key = Key::Escape; r.app->key(e); }
+        r.settle(0.3);
+        check(r.fr().prefs.text("look.theme") == was, "Closing the list without a choice brings the old theme back");
+        r.click(r.findAny(wasName));
+        r.settle(0.3);
+        if (View* pick = r.findAny("Chalkboard")) r.click(pick);
+        r.settle(0.3);
+        check(r.fr().prefs.text("look.theme") == "chalk" && r.findAny("Theme: Chalkboard") != nullptr, "A click keeps the theme");
+        r.fr().prefs.set("look.theme", Json(was));
+        r.settle(0.3);
+      }
+    }
+    r.closeAll();
+  }
   r.closeAll();
   // a choice in tiles
   openSettings(r.win(), r.fr().prefs, nullptr, "look");
