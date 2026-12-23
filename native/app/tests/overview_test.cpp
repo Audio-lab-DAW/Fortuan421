@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
   ui::SongOverview* O = A->songOverview();
   auto S = [&] { return A->song(); };
   auto at = [&](ui::View* v, SkPoint p) { const SkRect r = v->winRect(); return SkPoint{r.left() + p.x(), r.top() + p.y()}; };
-  auto wheel = [&](SkPoint p, float dy, uint32_t mods = kCtrl) {
+  auto wheel = [&](SkPoint p, float dy, uint32_t mods = kPrimary) {
     ScrollEvent e;
     e.x = p.x(); e.y = p.y(); e.dy = dy; e.mods = mods;
     app.scroll(e);

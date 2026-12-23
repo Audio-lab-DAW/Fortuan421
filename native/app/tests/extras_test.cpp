@@ -684,6 +684,91 @@ void testChainScroll(const std::string& out) {
   check(cut("c1") < 1, "a device picked elsewhere comes into view as a whole");
 }
 
+// the "+" before the instrument and between the devices (Ilja, 23 Dec 2026): note effects go before the instrument, in order
+void testChainPlus(const std::string& out) {
+  seed(R"({"bpm":120,"master":0,"tracks":[{"id":"a","name":"Keys","kind":"inst","color":"#3ecf8e","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],
+    "fx":[{"id":"c0","type":"comp","on":true,"p":{}},{"id":"c1","type":"comp","on":true,"p":{}}]},
+    {"id":"b","name":"Audio","kind":"audio","color":"#3ecf8e","vol":0.8,"pan":0,"sends":{},"lanes":[],"clips":[],"fx":[{"id":"d0","type":"comp","on":true,"p":{}}]}]})", out + "/plus.421");
+  App a(out, out + "/plus.421", 1500);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  auto* C = D->chain();
+  A->selectTrack(0);
+  a.settle();
+  auto plus = [&](const std::string& what) {  // the "+" places of that kind, from left to right
+    std::vector<ui::View*> v;
+    std::function<void(ui::View*)> go = [&](ui::View* x) {
+      if (x->hidden()) return;
+      if (x->describe() == what) v.push_back(x);
+      for (auto& k : x->children()) go(k.get());
+    };
+    go(D);
+    std::sort(v.begin(), v.end(), [](ui::View* l, ui::View* r) { return l->winRect().left() < r->winRect().left(); });
+    return v;
+  };
+  auto press = [&](ui::View* v) { const SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); };
+  auto add = [&](const std::string& type) {
+    for (auto* c : D->browser()->visibleCards()) if (c->def().type == type) {
+      const SkRect r = c->winRect();
+      a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
+      for (int n = 1; n <= 2; ++n) {
+        a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, n, 0});
+        a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, n, 0});
+      }
+      a.settle(0.5);
+      return true;
+    }
+    return false;
+  };
+  auto types = [&](int track) { std::string s; for (size_t i = 0; i < a.fx(track).size(); ++i) s += std::string(i ? " " : "") + std::string(a.fx(track).at(i).get("type").str()); return s; };
+  auto shown = [&] { std::string s; for (auto& x : C->spots()) s += (s.empty() ? "" : " ") + (x.inst ? std::string("inst") : std::string(a.song()->value().get("tracks").at(0).get("fx").size() ? "" : "") + x.id.substr(0, 2)); return s; };
+  auto first = plus("add note effect");
+  check(first.size() == 1 && first[0]->winRect().right() <= C->spots()[0].v->winRect().left() + 1, "a \"+\" for note effects stands before the instrument");
+  a.png("plus-rest.png");
+  press(first[0]);
+  bool onlyNotes = D->browserOpen() && !D->browser()->visibleCards().empty();
+  for (auto* c : D->browser()->visibleCards()) onlyNotes &= c->def().midi;
+  check(onlyNotes && D->browser()->visibleCards().size() >= 15, "it opens the browser with the note effects only");
+  a.png("plus-browser.png");
+  check(add("nrep") && types(0) == "nrep comp comp", "Note Repeats is added in front: " + types(0));
+  check(C->spots().size() == 4 && !C->spots()[0].inst && C->spots()[1].inst, "and shows before the instrument");
+  auto notes = plus("add note effect");
+  check(notes.size() == 2, "now there is a \"+\" before it and one between it and the instrument");
+  if (notes.size() == 2) {
+    press(notes[1]);
+    check(add("nstrum") && types(0) == "nrep nstrum comp comp", "the \"+\" beside the instrument adds after the last note effect: " + types(0));
+    press(plus("add note effect")[0]);
+    check(add("nlatch") && types(0) == "nlatch nrep nstrum comp comp", "the first \"+\" adds before the first note effect: " + types(0));
+  }
+  a.png("plus-notes.png");
+  D->showDevice("c1");  // the chain is longer than the window by now
+  a.settle(0.6);
+  auto mid = plus("add effect here");
+  check(mid.size() == 2, "a \"+\" before each effect after the instrument: " + std::to_string(mid.size()));
+  if (mid.size() == 2) {
+    press(mid[1]);
+    check(D->browserOpen() && D->browser()->visibleCards().size() > 40, "between two effects the browser shows every effect: " + std::to_string(D->browser()->visibleCards().size()));
+    D->browser()->setQuery("limiter");
+    a.settle();
+    check(add("limit") && types(0) == "nlatch nrep nstrum comp limit comp", "an effect is added between the two: " + types(0));
+  }
+  const size_t steps = a.song()->history().undoSteps().size();
+  a.song()->undo();
+  A->edited(true);
+  a.settle();
+  check(types(0) == "nlatch nrep nstrum comp comp" && a.song()->history().undoSteps().size() == steps - 1, "one undo step takes it away again");
+  a.app->key({true, false, Key::Escape, 0});
+  a.settle();
+  A->selectTrack(1);
+  a.settle();
+  check(plus("add note effect").empty() && plus("add effect here").size() == 1, "an audio track has no place for note effects, only a \"+\" before its first effect");
+  press(plus("add effect here")[0]);
+  D->browser()->setQuery("limiter");
+  a.settle();
+  check(add("limit") && types(1) == "limit comp", "it adds before the first effect: " + types(1));
+  (void)shown;
+}
+
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
   bool pictures = false, floating = false, chain = false;
@@ -715,6 +800,7 @@ int main(int argc, char** argv) {
   }
   if (floating || (gEngine <= 0 && !chain)) testFloating(out);
   if (chain || (gEngine <= 0 && !floating)) testChainScroll(out);
+  if (chain || (gEngine <= 0 && !floating)) testChainPlus(out);
   if (floating || chain) {
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;

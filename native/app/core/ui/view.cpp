@@ -1356,6 +1356,8 @@ bool Window::hasLayer(const View* v) const {
   return false;
 }
 
+bool Window::isNotice(const View* v) const { return std::find(fToasts.begin(), fToasts.end(), v) != fToasts.end(); }
+
 View* Window::menuOwner() const {
   for (auto& l : fLayers)
     if (l.v.get() == fPressLayer) return l.menu ? l.from : fPressLayer;

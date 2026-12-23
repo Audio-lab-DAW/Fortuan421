@@ -173,7 +173,7 @@ void AppFrame::showStartup() {
     return true;
   };
   auto after = [this, reopened] {
-    if (!*reopened && prefs.flag("general.startScreen") && !fSafe) cmds.run("file.start");
+    if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
     checkUpdatesQuietly();
   };
@@ -244,6 +244,11 @@ ReportHeader AppFrame::reportHeader() {
   return h;
 }
 
+// a Settings row's command; without a song it says why nothing happens
+void AppFrame::runFromSettings(const std::string& id) {
+  if (!cmds.run(id) && noSong && noSong()) notices.post("Make or open a project first", 0, Notices::Loud);
+}
+
 void AppFrame::registerCommands() {
   auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key key = Key::Unknown,
                   uint32_t mods = 0, const char* kw = "") -> CommandDef& {
@@ -254,7 +259,7 @@ void AppFrame::registerCommands() {
   C("file.start", "Start screen…", "File", [this] {
       std::vector<Template> own;
       if (myTemplates) own = myTemplates();
-      openStart(fWin, session.recent, {
+      View* start = openStart(fWin, session.recent, {
       [this](const Template& t) { if (newProject) newProject(t); else notices.post("New project: " + t.name, 0, Notices::Quiet); },
       [this](const std::string& p) { if (openProject) openProject(p); },
       [this] { cmds.run("file.open"); },
@@ -262,7 +267,8 @@ void AppFrame::registerCommands() {
       std::move(own),
       prefs.text("project.newTemplate"),
       [this](const std::string& key) { prefs.set("project.newTemplate", Json(key)); },
-      removeTemplate, songPicture}, prefs.flag("general.startScreen")); }, Key::N, kPrimary, "new project templates recent");
+      removeTemplate, songPicture}, prefs.flag("general.startScreen"));
+      if (noSong && noSong()) start->dimsUnder = false; }, Key::N, kPrimary, "new project templates recent");
   C("file.open", "Open…", "File", [this] {
       fHost.openFileDialog([this](std::vector<std::string> p) {
         if (p.empty()) return;
@@ -270,8 +276,8 @@ void AppFrame::registerCommands() {
         if (openProject) openProject(p[0]);
       });
     }, Key::O, kPrimary);
-  C("mixer.customise", "Customise the Mixer's channels…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }, "mixer"); }, Key::Unknown, 0, "mixer channel strip hide show slot fader");
-  C("app.settings", "Settings…", "File", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }); }, Key::Comma, kPrimary, "preferences options");
+  C("mixer.customise", "Customise the Mixer's channels…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }, "mixer"); }, Key::Unknown, 0, "mixer channel strip hide show slot fader");
+  C("app.settings", "Settings…", "File", [this] { openSettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }); }, Key::Comma, kPrimary, "preferences options");
   C("app.palette", "Command palette…", "View", [this] { openPalette(fWin, cmds); }, Key::K, kPrimary, "search find run");
   C("app.about", "About Fortuan", "Help", [this] {
       AboutInfo a{info.version, info.release, info.engine, info.build, info.platform, info.product};
@@ -365,7 +371,7 @@ void AppFrame::registerCommands() {
       openDialog(fWin, "Keyboard shortcuts", body, {"Close"}, nullptr);
     }, Key::Unknown, 0, "keys key sheet");
   C("view.notifications", "Notifications…", "View", [this] { notices.openList(); });
-  C("edit.settingsSearch", "Search settings…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { cmds.run(id); }, "", " "); });
+  C("edit.settingsSearch", "Search settings…", "View", [this] { openSettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }, "", " "); });
 }
 
 }  // namespace fn::frame

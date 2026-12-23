@@ -11,6 +11,7 @@
 
 #include "core/ui/materials.h"
 #include "include/core/SkImage.h"
+#include "include/core/SkPath.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "devices/eq.h"
@@ -73,6 +74,9 @@ struct DeviceHost {
   std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
+  // a "+" between two devices: choose a device for this place. note = a note effect (before the instrument); before = the
+  // effect it comes in front of, "" = the end of its part of the chain
+  std::function<void(bool note, const std::string& before)> insertAt;
   std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
   std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
   // the user's own presets of this kind of device
@@ -409,6 +413,8 @@ class DevicePanel : public ui::View {
   TwinButton *fTwin = nullptr, *fRailTwin = nullptr;  // on the border; in the rail while folded
   View* fTopRow = nullptr;
   bool fShowVis = true, fShowPar = true;
+  ui::View* fPresetBtn = nullptr;
+  bool fHeadPacked = false;  // the presets row stands in the first column of a packed page: it keeps one width in both picture states
   std::shared_ptr<int> fAlive = std::make_shared<int>(0);  // a file dialog can come back after the panel is gone
   void applyShown();
   // hiding or showing a half (as in the old app): what goes fades out, then the device changes its width over 200 ms and
@@ -487,14 +493,37 @@ class ChainArrow : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool hitSelf(SkPoint) const override { return false; }
 };
+// The arrow as a place to add a device (Ilja, 23 Dec 2026, as in Bitwig): a "+" shows on it while the pointer is there, or
+// always (`shown`: the place before the instrument, for note effects), and a click opens the browser for this place.
+class ChainPlus : public ChainArrow {
+ public:
+  ChainPlus(DeviceHost* host, bool note, std::string before, bool shown);
+  void set(bool note, std::string before, bool shown);
+  bool note() const { return fNote; }
+  const std::string& before() const { return fBefore; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool hitSelf(SkPoint) const override { return true; }
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  std::string describe() const override { return fNote ? "add note effect" : "add effect here"; }
+
+ private:
+  DeviceHost* fHost;
+  bool fNote, fShown, fDown = false;
+  std::string fBefore;
+};
 inline bool sketches = true;  // Settings > Look > Sketch drawings
 class AddSlot : public ui::View {
  public:
   explicit AddSlot(std::function<void()> click);
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   ui::Button* button() const { return fBtn; }
+  void setSketch(int kind);  // which drawing stands behind the button (devices/add_sketch.h)
+  int sketch() const { return fKind; }
  private:
   ui::Button* fBtn;
+  int fKind = 0;
+  SkPath fPath;   // the drawing for fFor, built once
+  SkRect fFor = SkRect::MakeEmpty();
 };
 
 // stands in the chain for a device that shows in its own window
