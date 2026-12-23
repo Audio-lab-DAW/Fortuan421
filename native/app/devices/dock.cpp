@@ -1317,10 +1317,12 @@ void DevicesDock::insertAt(bool note, const std::string& before, bool plug) {
   fInsert = {true, note, before, false, plug};
   if (plug) fBrowser->setOnly(BrowserDrawer::Plugins);
   if (note) fBrowser->setGroup("MIDI");
+  fChain->hold(true, note, before, plug);
 }
 
 void DevicesDock::openBrowser(bool inst) {
   fInsert = {};
+  fChain->hold(false);
   if (fChg.on) endChange(true);
   if (!fDrawerOn.empty()) openDrawer("");
   fAskDone = nullptr;
@@ -1367,6 +1369,7 @@ void DevicesDock::closeBrowser() {
   fChosen = nullptr;
   if (fBrowser->onHush) fBrowser->onHush();
   fInsert = {};
+  fChain->hold(false);
   showBrowser(false);
   fBrowser->setAsk(false);
   fMain->setHidden(fFolded);

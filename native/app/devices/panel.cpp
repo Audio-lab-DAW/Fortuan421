@@ -2366,7 +2366,7 @@ bool ChainPlus::hitSelf(SkPoint p) const { return fOn && area().contains(p.x(), 
 void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const float cx = b.centerX(), cy = b.centerY(), e = std::min(1.f, fExtra / (kOpen - ChainGap::kGap));
-  const SkColor notes = pageC(0xffb583ff);  // the note effects' colour
+  const SkColor ink = x.th.light ? x.th.ink : SkColor(0xfff4f5f8);  // one colour on every track and for every kind (Ilja, 23 Dec 2026)
   auto plus = [&](float y, float k, SkColor col, float w) {
     SkPaint p = line(col, w);
     p.setStrokeCap(SkPaint::kRound_Cap);
@@ -2374,15 +2374,24 @@ void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
     c->drawLine(cx, y - k, cx, y + k, p);
   };
   if (fExtra < 0.5f) {  // at rest a small "+" floats between the devices
-    if (fOn) plus(cy, 2.75f, withAlpha(fNote ? notes : x.th.ink, 0.6f), 1.25f);
+    if (!fOn) return;
+    const SkColor rim = x.th.light ? SK_ColorWHITE : SK_ColorBLACK;  // an outline and a small shadow lift it off what is behind
+    c->save();
+    c->clipRect(b);
+    c->translate(0.7f, 0.9f);
+    plus(cy, 2.75f, withAlpha(SK_ColorBLACK, x.th.light ? 0.25f : 0.6f), 3.5f);
+    c->translate(-0.7f, -0.9f);
+    plus(cy, 2.75f, withAlpha(rim, 0.8f), 3.5f);
+    plus(cy, 2.75f, ink, 1.6f);
+    c->restore();
     return;
   }
   // the card grows out of the seam, to the height of the devices, 3 points of air to them; two kinds = two cards
   const float w = b.width() - 6, h = b.height() * (0.62f + 0.38f * e), r = std::min(10.f, w / 2);
   const int n = fBoth && !fCol ? 2 : 1;
   for (int i = 0; i < n; ++i) {
-    const bool lit = n == 2 && fPart == i && hovered();
-    const SkColor tint = fCol ? fCol : fNote ? notes : x.th.ink;
+    const bool lit = (n == 2 && fPart == i && hovered()) || (fHeld && i == std::min(fHeldPart, n - 1));
+    const SkColor tint = fCol ? fCol : ink;
     const float ph = n == 2 ? (h - 5) / 2 : h, top = cy - h / 2 + i * (ph + 5);
     const SkRRect card = SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, top, w, ph), r, r);
     SkPaint f;
@@ -2409,7 +2418,7 @@ void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
         c->restore();
       }
     }
-    plus(y, fOn ? 2.75f + 2.25f * e : 5 * e, withAlpha(tint, 0.6f + 0.4f * e), 1.25f + 0.5f * e);
+    plus(y, fOn ? 2.75f + 2.25f * e : 5 * e, tint, 1.6f + 0.15f * e);
   }
 }
 
@@ -2425,9 +2434,24 @@ void ChainPlus::slot(bool on, SkColor col) {
   if (on) fCol = col;
   if (on == fSlot) return;
   fSlot = on;
-  if (on) fOpen = false;
+  fOpen = !on && fHeld;
   fGo = true;
   wakeAt(now());
+}
+
+void ChainPlus::kinds() { fBoth = !fNote && fHost && fHost->plugEffects && fHost->plugEffects(); }
+
+void ChainPlus::hold(bool on, bool plug, bool atOnce) {
+  on = on && fOn;
+  if (on) fHeldPart = plug;
+  invalidate();
+  if (on == fHeld && !(on && atOnce)) return;
+  fHeld = on;
+  if (!on) { if (fOpen) hoverChanged(); return; }  // closes unless the pointer is on it
+  if (fSlot) return;
+  if (!fOpen) kinds();
+  if (atOnce) { fOpen = true; fMove.jump(kOpen - ChainGap::kGap); put(kOpen - ChainGap::kGap); }
+  else if (!fOpen) { fOpen = fGo = true; wakeAt(now()); }
 }
 
 void ChainPlus::wake(double t) {
@@ -2438,9 +2462,9 @@ void ChainPlus::wake(double t) {
   if (t + 1e-4 < fDue) { wakeAt(fDue); return; }
   if (fDown) return;  // asked again when it is let go
   fAsked = false;
-  if ((hovered() && fOn) == fOpen || fSlot) return;
+  if ((fOn && (hovered() || fHeld)) == fOpen || fSlot) return;
   fOpen = !fOpen;
-  if (fOpen) fBoth = !fNote && fHost && fHost->plugEffects && fHost->plugEffects(), fPart = 0;
+  if (fOpen) kinds(), fPart = 0;
   slide(t);
 }
 
@@ -2469,13 +2493,17 @@ bool ChainPlus::tick(double t) {
 }
 
 void ChainPlus::close() {
-  fOpen = fDown = fSlot = fGo = fAsked = fStill = false;
+  fOpen = fDown = fSlot = fHeld = fGo = fAsked = fStill = false;
   fCol = 0;
   fMove.jump(0);
   put(0);
 }
 
-void ChainPlus::stilled() { close(); }  // hidden half open: closed when it shows again
+void ChainPlus::stilled() {  // hidden half open: closed when it shows again, or all open while the browser is open for it
+  const bool held = fHeld;
+  close();
+  if (held) hold(true, fHeldPart, true);
+}
 
 bool ChainPlus::pointer(const PointerEvent& e, SkPoint p) {
   if (fBoth && !fDown && part(p.y()) != fPart) { fPart = part(p.y()); invalidate(); }
@@ -2672,6 +2700,15 @@ void DeviceChain::slot(int g, SkColor col) {
   for (size_t i = 0; i < fGaps.size(); ++i) if (fGaps[i]) fGaps[i]->slot((int)i == g, col);
 }
 
+void DeviceChain::hold(bool on, bool note, const std::string& before, bool plug) {
+  fHold = {on, note, plug, before};
+  holdOn(false);
+}
+
+void DeviceChain::holdOn(bool atOnce) {
+  for (ChainPlus* g : fGaps) if (g) g->hold(fHold.on && g->note() == fHold.note && g->before() == fHold.before, fHold.plug, atOnce);
+}
+
 void DeviceChain::edge(int dir) {
   if (dir == fEdge) return;
   fEdge = dir;
@@ -2809,6 +2846,7 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
     end->onSlide = [this] { slid(); };
     fGaps.push_back(end);
   }
+  holdOn(true);  // the gaps are new: the one the browser is open for stands open
   slid();
   uint32_t h = 2166136261u;  // the track's own drawing: the same one every time this track is shown
   for (unsigned char ch : track) h = (h ^ ch) * 16777619u;

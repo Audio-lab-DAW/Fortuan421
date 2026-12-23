@@ -504,6 +504,8 @@ class ChainPlus : public ui::View {
   ChainPlus(DeviceHost* host, bool note, std::string before);
   void set(bool note, std::string before, bool on = true);  // on = false: no "+" (beside "+ Add effect"), but a device can land here
   void slot(bool on, SkColor col = 0);  // a device in the hand lands here if it is let go now
+  // the browser is open for this place: it stays expanded, lit; plug = its lower button; atOnce = without the slide (made anew)
+  void hold(bool on, bool plug = false, bool atOnce = false);
   void close();  // at once
   bool note() const { return fNote; }
   bool both() const { return fBoth; }
@@ -522,12 +524,13 @@ class ChainPlus : public ui::View {
  private:
   void slide(double t);
   void put(float extra);
+  void kinds();
   // where an effect can stand and there are plug-ins too, the card has two buttons, one over the other: New effect, Plug-in
   int part(float y) const { return fBoth && fOpen && y > bounds().centerY() ? 1 : 0; }
-  int fPart = 0;
+  int fPart = 0, fHeldPart = 0;
   bool fBoth = false;
   DeviceHost* fHost;
-  bool fNote = false, fOn = true, fDown = false, fOpen = false, fSlot = false, fGo = false, fAsked = false, fStill = false;
+  bool fNote = false, fOn = true, fDown = false, fOpen = false, fSlot = false, fHeld = false, fGo = false, fAsked = false, fStill = false;
   double fDue = -1;    // when it opens or closes: a pointer that only passes moves nothing
   float fExtra = 0;    // points more than the gap
   ui::Tween fMove;     // the same, on its way
@@ -607,6 +610,7 @@ class DeviceChain : public ui::View {
   ChainPlus* gap(int i) const { return i >= 0 && i < (int)fGaps.size() ? fGaps[(size_t)i] : nullptr; }
   bool takes(int gap, bool note) const;
   void slot(int gap, SkColor col = 0);
+  void hold(bool on, bool note = false, const std::string& before = "", bool plug = false);  // the browser is open for this gap: it stays expanded
   void edge(int dir);  // held at the window's edge: the row scrolls on; onEdge after each step
   std::function<void()> onEdge;
   bool tick(double now) override;
@@ -626,6 +630,8 @@ class DeviceChain : public ui::View {
   std::vector<Spot> fSpots;
   std::vector<ChainPlus*> fGaps;  // the one before each spot (null = nothing goes there), then the one after the last
   ChainPlus* fFirst = nullptr;
+  struct Hold { bool on = false, note = false, plug = false; std::string before; } fHold;
+  void holdOn(bool atOnce);
   void slid();
   int fEdge = 0;
   double fEdgeT = -1;
