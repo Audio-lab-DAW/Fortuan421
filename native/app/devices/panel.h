@@ -75,8 +75,9 @@ struct DeviceHost {
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   // a "+" between two devices: choose a device for this place. note = a note effect (before the instrument); before = the
-  // effect it comes in front of, "" = the end of its part of the chain
-  std::function<void(bool note, const std::string& before)> insertAt;
+  // effect it comes in front of, "" = the end of its part of the chain; plug = only the plug-ins show
+  std::function<void(bool note, const std::string& before, bool plug)> insertAt;
+  std::function<bool()> plugEffects;  // this computer has effect plug-ins
   std::function<std::string(const DeviceState&)> sidechainName;  // the name of the track s.keySrc
   std::function<std::vector<ui::MenuItem>(const DeviceState&, std::function<void(std::string trackId)> pick)> sidechainMenu;
   // the user's own presets of this kind of device
@@ -494,9 +495,9 @@ class ChainGap : public ui::View {
   explicit ChainGap(float h) { width(kGap).height(h).shrink(0); }
   bool hitSelf(SkPoint) const override { return false; }
 };
-// The gap as a place to add a device (Ilja, 23 Dec 2026): nothing shows in it at rest. When the pointer rests near the seam
-// the devices glide apart, to both sides, and a slim card with a "+" grows out of it; a click opens the browser for this
-// place. A device in the hand opens it further: the slot it lands in.
+// The gap as a place to add a device (Ilja, 23 Dec 2026): at rest a small "+" floats in it. When the pointer rests near the
+// seam the devices glide apart, to both sides, and a slim card with a faint "New effect" grows out of it; a click opens the
+// browser for this place. A device in the hand opens it further: the slot it lands in.
 class ChainPlus : public ui::View {
  public:
   static constexpr float kOpen = 30, kSlot = 64, kLeft = 11;  // how wide it opens; how much of that goes to the left, at most
@@ -505,6 +506,7 @@ class ChainPlus : public ui::View {
   void slot(bool on, SkColor col = 0);  // a device in the hand lands here if it is let go now
   void close();  // at once
   bool note() const { return fNote; }
+  bool both() const { return fBoth; }
   const std::string& before() const { return fBefore; }
   float left() const { return std::min(kLeft, fExtra / 2); }  // the row goes this far to the left while it is open
   std::function<void()> onSlide;
@@ -520,8 +522,12 @@ class ChainPlus : public ui::View {
  private:
   void slide(double t);
   void put(float extra);
+  // where an effect can stand and there are plug-ins too, the card has two buttons, one over the other: New effect, Plug-in
+  int part(float y) const { return fBoth && fOpen && y > bounds().centerY() ? 1 : 0; }
+  int fPart = 0;
+  bool fBoth = false;
   DeviceHost* fHost;
-  bool fNote = false, fOn = true, fDown = false, fOpen = false, fSlot = false, fGo = false, fAsked = false;
+  bool fNote = false, fOn = true, fDown = false, fOpen = false, fSlot = false, fGo = false, fAsked = false, fStill = false;
   double fDue = -1;    // when it opens or closes: a pointer that only passes moves nothing
   float fExtra = 0;    // points more than the gap
   ui::Tween fMove;     // the same, on its way

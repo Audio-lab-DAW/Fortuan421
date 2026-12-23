@@ -203,7 +203,8 @@ DevicesDock::DevicesDock() {
   fHost.drag = [this](const std::string& id, int phase, SkPoint win, bool copy) { dragDevice(id, phase, win, copy); };
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
-  fHost.insertAt = [this](bool note, const std::string& before) { insertAt(note, before); };
+  fHost.insertAt = [this](bool note, const std::string& before, bool plug) { insertAt(note, before, plug); };
+  fHost.plugEffects = [] { return Catalog::plugins(false) > 0; };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->tab() == (inst ? BrowserDrawer::Instruments : BrowserDrawer::Effects) ? closeBrowser() : openBrowser(inst); };
 
   // task WLP: the web dock: no button bar, only the "Devices" button at the top left: a click folds the panel, a right-click has the browsers, drawers and tracks
@@ -1300,11 +1301,12 @@ void DevicesDock::endChange(bool keep) {
 }
 
 // a "+" in the chain: the browser opens for that place. Note effects: only their group shows (the search finds the rest)
-void DevicesDock::insertAt(bool note, const std::string& before) {
+void DevicesDock::insertAt(bool note, const std::string& before, bool plug) {
   if (fTrack < 0) return;
-  if (browserOpen() && fInsert.on && !fInsert.used && fInsert.note == note && fInsert.before == before) { closeBrowser(); return; }  // the same "+" again
+  if (browserOpen() && fInsert.on && !fInsert.used && fInsert.note == note && fInsert.before == before && fInsert.plug == plug) { closeBrowser(); return; }  // the same "+" again
   openBrowser(false);
-  fInsert = {true, note, before, false};
+  fInsert = {true, note, before, false, plug};
+  if (plug) fBrowser->setOnly(BrowserDrawer::Plugins);
   if (note) fBrowser->setGroup("MIDI");
 }
 

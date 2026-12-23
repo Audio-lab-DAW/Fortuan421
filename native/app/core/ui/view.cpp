@@ -1139,6 +1139,11 @@ void Window::moveLayer(const PointerEvent& e) {
   }
 }
 
+void Window::hoverAgain() {
+  if (!fHover || fCapture || fMove) return;
+  if (View* v = hitTest(fPtr); v != fHover) { setHover(v); updateCursor(); }
+}
+
 void Window::pointer(const PointerEvent& in) {
   if (in.kind != PointerEvent::Leave) fMods = in.mods;
   route(in);

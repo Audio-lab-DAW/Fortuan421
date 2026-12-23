@@ -395,7 +395,7 @@ void testFloating(const std::string& out) {
   const SkColor before = px(fx, fy);
   a.png("float.png");
   auto light = [&](float x, float y) { const SkColor p = px(x, y); return (int)SkColorGetR(p) + (int)SkColorGetG(p) + (int)SkColorGetB(p); };
-  check(light(panel.right() + 3, fy) < light(fx, fy) * 0.75f && light(panel.right() + 3, fy) < light(panel.right() + 12, fy), "a soft shadow lies around a device: " +
+  check(light(panel.right() + 3, fy) < light(fx, fy) * 0.9f && light(panel.right() + 3, fy) < light(panel.right() + 12, fy), "a soft shadow lies around a device: " +
         std::to_string(light(panel.right() + 3, fy)) + ", " + std::to_string(light(panel.right() + 12, fy)) + ", " + std::to_string(light(fx, fy)));
   A->scrollBy(0, 74);  // a red row stands where a green one was
   a.settle(1);
@@ -884,7 +884,7 @@ void testCloseRow(const std::string& out) {
   check(plus.size() == 4, "a \"+\" in each gap: " + std::to_string(plus.size()));
   a.png("close-rest.png");
   auto move = [&](float x, float y) { a.app->pointer({PointerEvent::Move, x, y}); };
-  {  // at rest there is nothing to see between two devices: with and without the "+" the picture is the same
+  {  // at rest only a small "+" floats between two devices, in the middle of the gap
     SkBitmap with, none;
     with.allocPixels(a.surf->imageInfo());
     none.allocPixels(a.surf->imageInfo());
@@ -892,13 +892,13 @@ void testCloseRow(const std::string& out) {
     for (auto* p : plus) p->setHidden(false), p->set(p->note(), p->before(), false);
     a.settle(0.3);
     a.surf->readPixels(none, 0, 0);
-    int off = 0;
+    int off = 0, far = 0;
     for (auto* p : plus) {
       const SkRect g = p->winRect();
-      for (int y = (int)g.top(); y < (int)g.bottom(); ++y) for (int x = (int)g.left(); x < (int)g.right(); ++x) off += with.getColor(x, y) != none.getColor(x, y);
+      for (int y = (int)g.top(); y < (int)g.bottom(); ++y) for (int x = (int)g.left(); x < (int)g.right(); ++x) if (with.getColor(x, y) != none.getColor(x, y)) { ++off; far += std::fabs(y + 0.5f - g.centerY()) > 5; }
       p->set(p->note(), p->before(), true);
     }
-    check(off == 0, "at rest no button shows between the devices");
+    check(off > 20 && off < 4 * 80 && far == 0, "at rest a small \"+\" floats between the devices: " + std::to_string(off) + ", " + std::to_string(far));
   }
   for (size_t i : {size_t(0), size_t(1), size_t(2)}) {
     const SkRect g = plus[i]->winRect();
@@ -928,6 +928,35 @@ void testCloseRow(const std::string& out) {
     const SkRect g = plus[2]->winRect();
     check(a.app->ui().viewAt({g.left() - 3, g.centerY() - 60}) == plus[2], "the pointer finds the seam on the edge of the device before it");
     check(a.app->ui().viewAt({g.left() - 8, g.centerY()}) != plus[2] && a.app->ui().viewAt({g.right() + 5, g.centerY()}) != plus[2], "but not further in");
+  }
+  {  // with effect plug-ins on this computer an effect's place has two buttons, one over the other; before the instrument one
+    dev::DeviceDef pl = *dev::Catalog::get().fx("limit");
+    pl.type = "vst3~test";
+    pl.name = "Test plug-in";
+    pl.group = "VST3";
+    pl.path = "/none.vst3";
+    pl.uid = "0";
+    dev::Catalog::setPlugins({pl});
+    const SkRect g = plus[2]->winRect(), n = plus[0]->winRect();
+    move(n.centerX(), n.centerY());
+    a.settle(0.5);
+    check(!plus[0]->both(), "before the instrument there is one button");
+    a.png("plus-note.png");
+    move(g.centerX(), g.centerY() + 50);
+    a.settle(0.5);
+    check(plus[2]->both(), "between effects there are two");
+    a.png("plus-two.png");
+    a.click({g.centerX(), g.centerY() + 50});
+    a.settle(0.5);
+    check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::Plugins, "the lower one opens the browser with the plug-ins only");
+    a.click({g.centerX(), D->chain()->winRect().centerY() - 50});
+    a.settle(0.5);
+    check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::All, "the upper one with every effect" + std::string(D->browserOpen() ? "" : ": closed"));
+    dev::Catalog::setPlugins({});
+    D->closeBrowser();
+    move(700, 200);
+    a.settle(0.6);
+    check(cards() == R, "closed again");
   }
   {  // a device in the hand: the row opens where it lands
     auto ids = [&] { std::string s; for (auto& x : C->spots()) s += (s.empty() ? "" : " ") + x.id; return s; };

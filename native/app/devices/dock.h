@@ -286,8 +286,8 @@ class DevicesDock : public ui::View {
   float browserRoom(bool withDevices) const;
   std::function<void(const DeviceDef&, const fm::Value&)> fChosen;
   // a "+" in the chain was pressed: where the next device from the browser goes (until the browser closes)
-  struct Insert { bool on = false, note = false; std::string before; bool used = false; } fInsert;
-  void insertAt(bool note, const std::string& before);
+  struct Insert { bool on = false, note = false; std::string before; bool used = false, plug = false; } fInsert;
+  void insertAt(bool note, const std::string& before, bool plug);
   std::function<void()> fAskDone;
   void fxOnOff();
   void editFx(const std::function<void(std::vector<fm::Value>&)>& f);  // the effects list changed: one step, a new scene

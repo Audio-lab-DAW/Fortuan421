@@ -2364,30 +2364,53 @@ void ChainPlus::set(bool note, std::string before, bool on) {
 bool ChainPlus::hitSelf(SkPoint p) const { return fOn && area().contains(p.x(), p.y()); }
 
 void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
-  if (fExtra < 0.5f) return;
   const SkRect b = bounds();
-  const float w = b.width() - 6, e = std::min(1.f, fExtra / (kOpen - ChainGap::kGap));  // 3 points of air to the devices
-  const float h = b.height() * (0.62f + 0.38f * e), r = std::min(10.f, w / 2);         // it grows out of the seam
-  const SkRRect card = SkRRect::MakeRectXY(SkRect::MakeXYWH(b.centerX() - w / 2, b.centerY() - h / 2, w, h), r, r);
-  const SkColor tint = fCol ? fCol : fNote ? pageC(0xffb583ff) : x.th.ink;  // the note effects' colour
-  SkPaint f;
-  f.setAntiAlias(true);
-  f.setColor(withAlpha(mix(tint, pageC(0xff1a1c22), fCol ? 0.16f : fDown ? 0.24f : 0.1f), 0.94f * e));
-  c->drawRRect(card, f);
-  SkPaint edge = line(withAlpha(tint, (fCol ? 0.9f : 0.38f) * e), fCol ? 1.5f : 1);
-  if (fCol) {
+  const float cx = b.centerX(), cy = b.centerY(), e = std::min(1.f, fExtra / (kOpen - ChainGap::kGap));
+  const SkColor notes = pageC(0xffb583ff);  // the note effects' colour
+  auto plus = [&](float y, float k, SkColor col, float w) {
+    SkPaint p = line(col, w);
+    p.setStrokeCap(SkPaint::kRound_Cap);
+    c->drawLine(cx - k, y, cx + k, y, p);
+    c->drawLine(cx, y - k, cx, y + k, p);
+  };
+  if (fExtra < 0.5f) {  // at rest a small "+" floats between the devices
+    if (fOn) plus(cy, 2.75f, withAlpha(fNote ? notes : x.th.ink, 0.6f), 1.25f);
+    return;
+  }
+  // the card grows out of the seam, to the height of the devices, 3 points of air to them; two kinds = two cards
+  const float w = b.width() - 6, h = b.height() * (0.62f + 0.38f * e), r = std::min(10.f, w / 2);
+  const int n = fBoth && !fCol ? 2 : 1;
+  for (int i = 0; i < n; ++i) {
+    const bool lit = n == 2 && fPart == i && hovered();
+    const SkColor tint = fCol ? fCol : fNote ? notes : x.th.ink;
+    const float ph = n == 2 ? (h - 5) / 2 : h, top = cy - h / 2 + i * (ph + 5);
+    const SkRRect card = SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, top, w, ph), r, r);
+    SkPaint f;
+    f.setAntiAlias(true);
+    f.setColor(withAlpha(mix(tint, pageC(0xff1a1c22), fCol ? 0.16f : fDown && (n == 1 || lit) ? 0.24f : lit ? 0.14f : 0.05f), 0.94f * e));
+    c->drawRRect(card, f);
+    SkPaint edge = line(withAlpha(tint, (fCol ? 0.9f : lit ? 0.7f : 0.42f) * e), fCol ? 1.5f : 1);
     const SkScalar dash[2] = {5, 4};
     edge.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(dash, 2), 0));
+    SkRRect in = card;
+    in.inset(0.75f, 0.75f);
+    c->drawRRect(in, edge);
+    float y = top + ph / 2;  // the "+" and what it adds stand together in the card's middle: "+ New effect", upwards as the devices' names
+    if (!fCol) {
+      auto t = x.text.paragraph(i ? "Plug-in" : fNote ? "New note effect" : "New effect", 11.5f,
+                                withAlpha(tint, (lit ? 0.85f : 0.5f) * std::clamp((e - 0.5f) * 2, 0.f, 1.f)), 200, true);
+      const float len = t->getLongestLine();
+      y += (len + 10) / 2 * e;
+      if (e > 0.5f) {
+        c->save();
+        c->translate(cx, y - 13);
+        c->rotate(-90);
+        t->paint(c, 0, -t->getHeight() / 2);
+        c->restore();
+      }
+    }
+    plus(y, fOn ? 2.75f + 2.25f * e : 5 * e, withAlpha(tint, 0.6f + 0.4f * e), 1.25f + 0.5f * e);
   }
-  SkRRect in = card;
-  in.inset(0.75f, 0.75f);
-  c->drawRRect(in, edge);
-  const float k = 5.5f * std::clamp((e - 0.3f) / 0.7f, 0.f, 1.f), cx = b.centerX(), cy = b.centerY();
-  if (k < 0.5f) return;
-  SkPaint p = line(withAlpha(tint, e), 1.75f);
-  p.setStrokeCap(SkPaint::kRound_Cap);
-  c->drawLine(cx - k, cy, cx + k, cy, p);
-  c->drawLine(cx, cy - k, cx, cy + k, p);
 }
 
 // now() is old after a rest: every wait is counted from the next frame
@@ -2408,6 +2431,7 @@ void ChainPlus::slot(bool on, SkColor col) {
 }
 
 void ChainPlus::wake(double t) {
+  if (std::exchange(fStill, false) && window()) window()->hoverAgain();
   if (std::exchange(fGo, false)) slide(t);
   if (!fAsked) return;
   if (fDue < 0) fDue = t + (hovered() ? 0.09 : 0.18);
@@ -2416,6 +2440,7 @@ void ChainPlus::wake(double t) {
   fAsked = false;
   if ((hovered() && fOn) == fOpen || fSlot) return;
   fOpen = !fOpen;
+  if (fOpen) fBoth = !fNote && fHost && fHost->plugEffects && fHost->plugEffects(), fPart = 0;
   slide(t);
 }
 
@@ -2438,11 +2463,13 @@ bool ChainPlus::tick(double t) {
   put(fMove.at(t));
   if (fMove.running(t)) return true;
   if (fExtra < 0.5f) fCol = 0;
+  fStill = true;  // the row has moved: once it is laid out, what the resting pointer is on now
+  wakeAt(t);
   return false;
 }
 
 void ChainPlus::close() {
-  fOpen = fDown = fSlot = fGo = fAsked = false;
+  fOpen = fDown = fSlot = fGo = fAsked = fStill = false;
   fCol = 0;
   fMove.jump(0);
   put(0);
@@ -2451,13 +2478,14 @@ void ChainPlus::close() {
 void ChainPlus::stilled() { close(); }  // hidden half open: closed when it shows again
 
 bool ChainPlus::pointer(const PointerEvent& e, SkPoint p) {
+  if (fBoth && !fDown && part(p.y()) != fPart) { fPart = part(p.y()); invalidate(); }
   if (e.button != 0 || !fOn) return false;
-  if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
+  if (e.kind == PointerEvent::Down) { fPart = part(p.y()); fDown = true; invalidate(); return true; }
   if (e.kind == PointerEvent::Up && fDown) {
     fDown = false;
     invalidate();
     if (hovered() != fOpen) hoverChanged();
-    if (area().contains(p.x(), p.y()) && fHost && fHost->insertAt) fHost->insertAt(fNote, fBefore);
+    if (area().contains(p.x(), p.y()) && part(p.y()) == fPart && fHost && fHost->insertAt) fHost->insertAt(fNote, fBefore, fPart == 1);
     return true;
   }
   return fDown;
@@ -2637,7 +2665,7 @@ bool DeviceChain::takes(int g, bool note) const {
     if (s.inst) return p->note() == note;
     notes += s.note;
   }
-  return note ? g <= notes : g >= notes;  // no instrument: the note effects come first
+  return !note && g >= notes;  // no instrument, no notes
 }
 
 void DeviceChain::slot(int g, SkColor col) {

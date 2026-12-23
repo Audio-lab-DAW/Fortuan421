@@ -303,6 +303,7 @@ class Window {
 
   // ---- input, platform points
   void pointer(const PointerEvent& e);
+  void hoverAgain();  // views moved under a pointer that rests: what it is on now
   void scroll(const ScrollEvent& e);
   void modifiers(uint32_t mods);  // Shift / Cmd / Alt went down or up
   Cursor cursorNow() const { return fCursor; }
