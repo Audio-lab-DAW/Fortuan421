@@ -170,5 +170,9 @@ Ilja: the settings stand next to the Mixer when there is room, so everything one
   devices and the transport bar. With no room anywhere it stands where it covers the least of the Mixer.
 - A choice that makes the Mixer bigger moves the menu out of its way (`stepAside`): to another side, or in another shape on the next
   frame. Otherwise it stays where it is, under the pointer.
+- Beside the Mixer it stays open while one works on the Mixer: the first press moves a fader. Its X, Escape, the gear and closing the
+  Mixer close it. Where it covers some of the Mixer, a press outside closes it (`Window::standLayer`).
+- `MixerPanel::settingsFollow()` runs after a change of an option, place or size; the menu follows on the next frame, once nothing is
+  being dragged. Dragged by hand it stays where it was put.
 - `MixerPanel::floatRect()` is the Mixer's place right after a change, before the next layout.
 - A new section goes into `build()` for all three shapes.

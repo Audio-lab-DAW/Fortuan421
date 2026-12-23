@@ -985,6 +985,46 @@ int main(int argc, char** argv) {
     stand("right", 10, 100, 500, 420, true);
     check(M->lastLayer->winRect().left() > M->winRect().right(), "Mixer menu: right of a Mixer on the left");
     shut();
+    {  // beside the Mixer it stays open while one works there; its X, Escape and the gear close it
+      stand("work", 10, 100, 500, 420, true);
+      ui::View* menu = M->lastLayer;
+      ui::MixerStrip* s1 = M->strips()[1];
+      const double v0 = S->tracks[1].vol;
+      const SkRect w1 = s1->winRect(), fr = s1->faderRect();
+      const float cx = w1.left() + fr.centerX(), cy = w1.top() + fr.bottom() - ui::faderPos(v0) * fr.height();
+      drag(cx, cy, cx, cy + 30);
+      check(S->tracks[1].vol < v0 - 0.05 && app.ui().hasLayer(menu), "Mixer menu: a fader moves at the first press, and the menu stays open");
+      shot("mixer-menu-fader");
+      S->undo();
+      settle(0.2);
+      M->opts.meters = true;  // as the pill's button does
+      M->optsChanged();
+      settle(0.2);
+      check(app.ui().hasLayer(menu) && M->settingsOpen(), "Mixer menu: open while the Mixer changes its view");
+      M->opts.meters = false;
+      M->optsChanged();
+      settle(0.2);
+      const SkRect a0 = menu->winRect(), t = M->tabRect(), mw = M->winRect();
+      drag(mw.left() + t.left() + 30, mw.top() + 9, mw.left() + t.left() + 330, mw.top() + 9);
+      settle(0.2);
+      check(M->winRect().left() > mw.left() + 200 && app.ui().hasLayer(menu) && menu->winRect() != a0 && covered() < 1 && whole(), "Mixer menu: the Mixer is moved under it, and it steps aside");
+      auto named = [&](ui::View* in, const std::string& n) { std::function<ui::View*(ui::View*)> f = [&](ui::View* v) -> ui::View* { for (auto& k : v->children()) { if (k->hidden()) continue; if (k->describe() == n) return k.get(); if (ui::View* r = f(k.get())) return r; } return nullptr; }; return f(in); };
+      auto hit = [&](ui::View* v) { if (v) { const SkRect r = v->winRect(); click(r.centerX(), r.centerY()); settle(0.1); } return v != nullptr; };
+      check(hit(named(menu, "Close")) && !M->settingsOpen() && !M->hidden(), "Mixer menu: its X closes it and not the Mixer");
+      ui::View* gear = M->children().back()->asWinTab() ? M->children().back()->asWinTab()->gear : nullptr;
+      check(hit(gear) && M->settingsOpen(), "Mixer menu: the gear opens it");
+      check(hit(gear) && !M->settingsOpen(), "Mixer menu: the gear closes it");
+      hit(gear);
+      app.key({true, false, Key::Escape, 0});
+      settle(0.1);
+      check(!M->settingsOpen() && !M->hidden(), "Mixer menu: Escape closes it");
+      hit(gear);
+      M->open(false);
+      settle(0.1);
+      check(!M->settingsOpen(), "Mixer menu: it goes with the Mixer");
+      M->open(true);
+      settle(0.2);
+    }
     stand("left", aw - 520, 100, 500, 420, true);
     check(M->lastLayer->winRect().right() < M->winRect().left(), "Mixer menu: left of a Mixer on the right");
     shut();

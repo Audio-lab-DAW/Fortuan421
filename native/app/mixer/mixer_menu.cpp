@@ -10,6 +10,7 @@
 #include <tuple>
 
 #include "core/ui/materials.h"
+#include "core/ui/win_tab.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
 #include "mixer/fader_looks.h"
@@ -38,7 +39,6 @@ class MixerMenu : public View {
   explicit MixerMenu(MixerPanel* p) : fP(p) {
     padding(12).gap(10);
     outset = 8;
-    movable = false;
     fB.get = [this](const std::string& id) { return get(id); };
     fB.set = [this](const std::string& id, const std::string& v) { set(id, v); };
 
@@ -68,19 +68,20 @@ class MixerMenu : public View {
   void paint(SkCanvas* c, const Ctx& x) override {  // like every menu: a drawn shadow, no blur
     const Theme& t = x.th;
     const SkRect r = bounds();
+    const float q = WinTab::corner();
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(SkColorSetARGB(70, 0, 0, 0));
-    c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(0, 3).makeOutset(1, 1), 9, 9), p);
+    c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(0, 3).makeOutset(1, 1), q + 1, q + 1), p);
     p.setColor(mix(t.panel2, t.glass, 0.5f));
-    c->drawRRect(SkRRect::MakeRectXY(r, 8, 8), p);
+    c->drawRRect(SkRRect::MakeRectXY(r, q, q), p);
     p.setColor(withAlpha(t.ink, 0.16f));
     p.setStyle(SkPaint::kStroke_Style);
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), 8, 8), p);
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), q, q), p);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Down) window()->closeLayersAbove(this);
-    return true;
+    return false;  // its empty places move it, as in every window
   }
   bool key(const KeyEvent& e) override {
     if (e.key != Key::Escape) return false;
@@ -99,10 +100,10 @@ class MixerMenu : public View {
     clearChildren();
     View* top = add<View>();
     top->row().alignItems(1).gap(8);
-    top->add<Label>("Mixer", 3, Label::Ink, 600);
     top->add<Label>("Click a part of the channel to show or hide it", 1, Label::Mut)->oneLine();
     top->add<View>()->grow();
     if (fP->runCmd) top->add<Button>("All Mixer settings…", [this] { leave([p = fP] { p->runCmd("mixer.customise"); }); });
+    addWinTab(this, top, "Mixer settings")->gear->setHidden(true);  // its name and the X
 
     auto column = [](View* to, float w) { View* v = to->add<View>(); v->gap(10); if (w > 0) v->width(w); return v; };
     auto line = [](View* to) { View* v = to->add<View>(); v->row().gap(16); return v; };
@@ -187,7 +188,7 @@ class MixerMenu : public View {
     addSwitch(r, fB, "mixer.compact", "width.compact", "Compact", "Narrow strips, all the same width", 60);
     LookTile* even = r->add<LookTile>("width.reset", "Reset widths", 72.f);
     even->tip = "Channels you made wider or narrower by hand follow the Mixer again";
-    even->click = [this] { fP->resetWidths(); stepAside(); };
+    even->click = [this] { fP->resetWidths(); };
   }
 
   void picture(View* to) {
@@ -217,7 +218,7 @@ class MixerMenu : public View {
       LookTile* q = r->add<LookTile>(k ? "tool.b" : "tool.a", k ? "Mix B" : "Mix A", 52.f);
       q->tip = "Two mixes of the same song: volume, pan, mute and solo";
       q->on = [p = fP, k] { return p->mixAB() == k; };
-      q->click = [this, k] { fP->switchMix(k); sync(); };
+      q->click = [this, k] { fP->switchMix(k); };
     }
     for (int k : {0, 1}) {  // the one that copies the mix that is on
       fCopy[k] = r->add<LookTile>(k ? "tool.copyBA" : "tool.copyAB", k ? "Copy B to A" : "Copy A to B", 72.f);
@@ -265,18 +266,32 @@ class MixerMenu : public View {
                             std::clamp(y, edge, std::max(edge, a.height() - s.height() - edge)), s.width(), s.height());
   }
   static float shared(SkRect a, const SkRect& b) { return a.intersect(b) ? a.width() * a.height() : 0; }
-  void put(const SkRect& r) { fAt = r; fOver = shared(r, fP->floatRect()); window()->placeLayer(this, {r.left(), r.top()}); }
-  // the Mixer got another size by a choice made here and lies under the menu now: to another side of it, or on the next
-  // frame (the pressed tile is still in use now) to another shape. Otherwise it stays where it is, under the pointer.
+  // Beside the Mixer it stays open while one works there; where it covers some of the Mixer a press outside closes it.
+  void put(const SkRect& r) {
+    fAt = r;
+    fOver = shared(r, fP->floatRect());
+    window()->standLayer(this, {r.left(), r.top()}, fOver > 0);
+  }
+  // The Mixer got another place or size and lies under the menu now: to another side of it, or to another shape. Otherwise
+  // it stays where it is, under the pointer. Where the user has put it by hand it always stays.
   void stepAside() {
-    if (!window() || fAt.isEmpty()) return;
+    if (fAt.isEmpty() || window()->layerMoved(this)) return;
     const SkRect m = fP->floatRect();
-    if (shared(fAt, m) <= fOver + 1) return;
+    if (const float over = shared(fAt, m); over <= fOver + 1) {
+      if (over < fOver) put(fAt);
+      return;
+    }
     for (Side side : {Right, Left, Below, Above})
       if (const SkRect r = spot({fAt.width(), fAt.height()}, m, side); shared(r, m) <= 0) { put(r); return; }
-    animate();
+    settle(fFrom);
   }
-  bool tick(double) override { settle(fFrom); return false; }
+  // on the frame after a change (see MixerPanel::settingsFollow), and not while something is still being dragged
+  bool tick(double) override {
+    if (window()->captured()) return true;
+    sync();
+    stepAside();
+    return false;
+  }
 
   View* section(View* to, const std::string& title, std::function<std::string()> now = {}) {
     View* s = to->add<View>();
@@ -317,7 +332,6 @@ class MixerMenu : public View {
     }
     fP->optsChanged();
     sync();
-    stepAside();
   }
   void sync() {
     for (int k : {0, 1}) { fWho[k]->setOn(fMaster == (k == 1)); fCopy[k]->setHidden(fP->mixAB() != k); }
@@ -366,10 +380,15 @@ class MixerMenu : public View {
 
 void MixerPanel::openSettings(SkPoint at) {
   if (!window()) return;
+  closeSettings();
   auto* m = static_cast<MixerMenu*>(window()->openLayer(std::make_unique<MixerMenu>(this), at, false, true));
-  lastLayer = m;
+  fSettings = lastLayer = m;
   m->settle(at);
 }
+
+bool MixerPanel::settingsOpen() const { return fSettings && window() && window()->hasLayer(fSettings); }
+void MixerPanel::closeSettings() { if (settingsOpen()) window()->closeLayer(fSettings); fSettings = nullptr; }
+void MixerPanel::settingsFollow() { if (settingsOpen()) fSettings->animate(); }
 
 void MixerPanel::resetWidths() {
   song::Song* S = song();

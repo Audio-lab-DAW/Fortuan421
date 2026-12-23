@@ -1735,7 +1735,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fHeader = tab;
   tab->stand();
   hitPad = 6;  // the few points around it are a place to take it by
-  tab->onGear = [this](SkPoint at) { openSettings(at); };
+  tab->onGear = [this](SkPoint at) { if (settingsOpen()) closeSettings(); else openSettings(at); };
   fMetersBtn = tab->addTool({"Level meters", toolLevels, [this] { opts.meters = !opts.meters; optsChanged(); }, "Level meters view: every channel's level, peak and average, and the loudness of the mix"});
   fCableBtn = tab->addTool({"Cables", tabIconCables, [this] { setCables(!opts.cables); },
                             "Cables: show the sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one."});
@@ -1752,6 +1752,7 @@ song::Engine& MixerPanel::engine() { return fS->engine(); }
 
 void MixerPanel::open(bool on) {
   setHidden(!on);
+  if (!on) closeSettings();
   engine().scopes(on);
   if (on) { rebuild(); fitArea(); }
   if (on && opts.sendsOnOpen && !opts.sends) { opts.sends = true; optsChanged(); }
@@ -1961,6 +1962,7 @@ void MixerPanel::placeAll() {
   if (fGuardBtn) fGuardBtn->setOn(guardOn());
   relayout();
   invalidate();
+  settingsFollow();
 }
 
 void MixerPanel::setCables(bool on) {
@@ -2091,6 +2093,7 @@ void MixerPanel::fitWidth() {
   width(panelWidth());
   relayout();
   invalidate();
+  settingsFollow();
 }
 
 void MixerPanel::setPanelWidth(float w) {
@@ -2157,6 +2160,7 @@ void MixerPanel::moveTo(float x, float y) {
   ++moves;
   relayout();
   invalidate();
+  settingsFollow();
 }
 
 SkRect MixerPanel::resizeGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(kRadius(), b.bottom() - 8, b.right() - kRadius(), b.bottom()); }
