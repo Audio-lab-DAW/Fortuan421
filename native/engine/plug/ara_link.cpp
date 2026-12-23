@@ -2,6 +2,7 @@
 #include "ara_link.h"
 #include "../../host/plugin_api.h"
 #include "../../third_party/ara_api/ARAInterface.h"
+#include <atomic>
 #include <algorithm>
 #include <chrono>
 #include <cmath>

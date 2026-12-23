@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <thread>
 
 namespace alwinproc {
