@@ -489,6 +489,8 @@ void PluginHost::event(const std::string& line) {
     touched(key);
     if (own) fItself.insert(key);
   }
+  // a click, key or scroll went into its own window: from here a window the app opened by itself is a hand on it too
+  if (ev == "editor" && e.find("hand")) { fQuiet.erase(key); fItself.erase(key); return; }
   if (ev == "editor" && e.find("open") && !e.find("open")->boolean() && fWindows.erase(key)) windowGone(key);
   auto copy = fListen;  // a listener may unlisten
   for (auto& x : copy) {

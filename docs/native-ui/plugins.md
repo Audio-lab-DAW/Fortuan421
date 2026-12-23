@@ -57,7 +57,8 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
   Settings > Plug-ins, `plugins.windowsFollow`); they go with their track (`EditorFrame::hideAway`) and come back where they stood. One closed
   by hand stays closed: the song keeps `shut` beside `zm` in the view value `plugs` (`Song::plugShut`).
 - A window the app opened by itself is no hand on the plug-in (`PluginHost::quietWindow`): what the plug-in reports while
-  it loads, and the window going with its track, do not make the song count as changed.
+  it loads, and the window going with its track, do not make the song count as changed. The first click, key or scroll
+  in the plug-in's own view ends that (`plugUiHand` -> `{"ev":"editor","hand":true}`): from then on it is a hand again.
 - The opening animation (`plug::flyOpen`): the window grows out of the device's picture in 0.2 s, a touch past its size
   and back; the plug-in's own view shows when it has landed. Not with the computer's "Reduce motion".
 - Cover rules (AppCore::plugCovered): a layer above an editor frame that overlaps it (menu, palette, Settings) sends

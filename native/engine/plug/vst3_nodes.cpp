@@ -80,6 +80,10 @@ void vpwSayClosed(const std::string& key) {
 }
 std::mutex gM;
 std::map<std::string, Entry> gCache;
+void sayHand(const std::string& key) {
+    std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
+    if (out) out("{\"ev\":\"editor\",\"key\":" + jstr(key) + ",\"hand\":true}");
+}
 std::vector<std::string> gLog;
 
 const int kMaxBlockPlug = 4096;
@@ -717,4 +721,6 @@ std::string vst3PresetJson(const std::string& key, int index) {
     e->stamp = -1; *e->touched = true; e->vrcRestarts = p->editStats().restarts; p->takeTouchedParams();
     return "\"ok\":true,\"key\":" + jstr(key) + ",\"i\":" + std::to_string(index) + ",\"vals\":" + s;
 }
+void plugUiHand(const std::string& key) { sayHand(key); }
+
 }  // namespace al

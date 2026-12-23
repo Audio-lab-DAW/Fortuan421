@@ -845,6 +845,21 @@ int main(int argc, char** argv) {
     r.settle(30);
     check(window() != nullptr, "window: it opens by itself on its plug-in's track");
     r.shot("plugin-door-open");
+    {  // a window the app opened by itself is no hand on the plug-in, until a click goes into the plug-in's own view
+      const std::string end = R"({"ev":"plug","key":"k1","k":"end","id":106)";
+      check(S().save(out + "/hand.421", err) && !S().dirty(), "hand: a saved song, its plug-in's window open by itself");
+      gState = "H1";
+      gEngine->onEvent(end + ",\"new\":1}");
+      r.settle(200);
+      check(S().plugState("k1") == "H1" && !S().dirty(), "hand: what the plug-in reports while loading is no edit, though its window is open");
+      gEngine->onEvent(R"({"ev":"editor","key":"k1","hand":true})");
+      r.settle(2);
+      check(window() != nullptr, "hand: the report of a click leaves the window open");
+      gState = "H2";
+      gEngine->onEvent(end + ",\"new\":1}");
+      r.settle(200);
+      check(S().plugState("k1") == "H2" && S().dirty(), "hand: after a click in the plug-in's view the same report is an edit of the song");
+    }
     if (window()) { window()->setZoom(1.5); r.settle(); window()->close(); r.settle(); }
     check(S().plugZoom("k1") == 1.5 && S().plugShut("k1") && S().save(out + "/zoom.421", err), "window: its size is kept in the song, and that it was closed");
     r.app->arrangement()->selectTrack(0);
