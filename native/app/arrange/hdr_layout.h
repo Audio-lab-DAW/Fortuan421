@@ -108,5 +108,7 @@ struct HdrState {
 };
 void drawArrow(SkCanvas* c, SkPoint at, float size, float down, const SkPaint& line);  // a small open arrow; down: 0 = right, 1 = down
 void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& s, int panStyle, bool small, class Lit* lit = nullptr);
+// the extra buttons of a grid layout that shine while on (freeze, FX off, output, sends, phase, mono), and their colour; 0 = not one
+SkColor hdrOnColor(int part);
 
 }  // namespace fn::ui

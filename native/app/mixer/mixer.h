@@ -68,7 +68,6 @@ struct MixerOpts {
   bool cableSel = false, cableCurved = false;
   int fall = 0;                              // how fast the levels fall: 0 at once, 1 normal, 2 slow
   bool peakHold = true;                      // a line at the highest level of the last moment
-  int rate = 30;                             // how often levels and pictures move, a second (Settings > Performance)
   float cableH = 0;                          // the lane's height, 0 = as tall as the cables need
 };
 
