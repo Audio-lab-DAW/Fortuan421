@@ -101,7 +101,7 @@ void SettingsMark::paintOverlay(SkCanvas* c, const Ctx&) {
   k.cut = pageC(0xff17191c);
   k.barOut = -kLineFrom * (1 - h);                 // the line comes out from the pill's end
   k.mid = kPillMid + (kBothMid - kPillMid) * h;    // the pill makes room for it: both together stay in the middle
-  k.unit = (bounds().height() - 4) / kPillTall;    // the pill fills the button's height
+  k.unit = (bounds().height() - 8) / kPillTall;    // the pill: nearly the button's height
   k.scale = 1 - 0.06f * press;
   k.waveWidth = 40;
   drawFortuanLogo(c, bounds(), k);
