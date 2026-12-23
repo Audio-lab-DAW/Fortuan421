@@ -3,12 +3,9 @@
 The package comes from the workflow `store-package.yml` (artifact `fortuan-store-package`). Upload the `.msix` as it is: Microsoft signs it.
 Use a version that has PR 1278 (1.839 or later). Before it, Fortuan would try to update itself inside the locked Store folder.
 
-## Before the first upload
-1. In Partner Center: Apps and games > New product > MSIX app, reserve the name **Fortuan** (if taken: "Fortuan 421").
-2. Product management > View app identity details. Put three values into the repository's variables (Settings > Secrets and variables > Actions > Variables). They are not secret:
-   `STORE_NAME` = Package/Identity/Name, `STORE_PUBLISHER` = Package/Identity/Publisher (starts with `CN=`), `STORE_PUBLISHER_NAME` = Package/Properties/PublisherDisplayName.
-   If the reserved name isn't "Fortuan", also set `STORE_DISPLAY_NAME`.
-3. Run the workflow again and upload its package.
+## Identity
+The name "Fortuan" is reserved (23 Dec 2026), Store ID 9P05V47HX6KB, https://apps.microsoft.com/detail/9P05V47HX6KB once it is published.
+The package's identity is in `tools/store/make_msix.ps1` and must match Partner Center > Product management > Product identity.
 
 ## Pricing and availability
 Free, all markets, no trial.
