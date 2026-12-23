@@ -510,6 +510,7 @@ int main(int argc, char** argv) {
         for (auto& t : s.tracks) if (t.id == id) { ++known; break; }
         loudest = std::max(loudest, std::max(v.l, v.r));
         auto& was = seen[id];
+        if (std::max(v.l, v.r) < 1e-4f) was.clear();  // silent: when it starts again, its first picture comes a line or two after the level
         if (v.scope.empty()) blank += !was.empty() && std::max(v.l, v.r) > 0.01f;
         else { ++pictures; repeated += v.scope == was; masterPics += id == "@master"; was = v.scope; }
       }
