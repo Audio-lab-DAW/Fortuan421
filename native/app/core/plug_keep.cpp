@@ -12,6 +12,7 @@
 #include "song/song.h"
 #include "yoga/Yoga.h"
 
+#include <map>
 #include <algorithm>
 #include <filesystem>
 #include <set>
