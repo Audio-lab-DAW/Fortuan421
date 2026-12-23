@@ -8,7 +8,9 @@
 
 #include "core/ui/anim.h"
 #include "core/ui/resources.h"
+#include "arrange/fortuan_logo.h"
 #include "core/safe_text.h"
+#include "frame/axolotl.h"
 #include "include/codec/SkCodec.h"
 #include "include/codec/SkJpegDecoder.h"
 #include "include/core/SkCanvas.h"
@@ -16,6 +18,7 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkTextBlob.h"
+#include "include/effects/SkGradientShader.h"
 
 namespace fn::frame {
 using namespace ui;
@@ -35,37 +38,30 @@ struct Spec {
   float W, H;  // the original picture
   Line n, d, v;
 };
-// splash: 1920 x 2044 (tools/edits/spn/splash-source.png); About: 2816 x 1408 (about-source.png)
-const Spec kSpecs[2] = {
-    {"art/splash.jpg", 1920, 2044,
-     {170, -3.5f, 968, 1438, SkColorSetRGB(255, 255, 255), 700, 0},
-     {91, 0, 967.6f, 1589, SkColorSetRGB(0x8c, 0xd6, 0xdc), 400, 163.6f},
-     {81, 10.2f, 961.5f, 1703, SkColorSetRGB(0x8e, 0xb4, 0xc0), 400, 0}},
-    {"art/about.jpg", 2816, 1408,
-     {116.9f, 2.2f, 2117.5f, 991, SkColorSetRGB(255, 255, 255), 700, 0},
-     {61.9f, 0, 2117, 1095, SkColorSetRGB(0x92, 0xd9, 0xe9), 400, 120},
-     {56.4f, 8.87f, 2112.5f, 1174, SkColorSetRGB(0x90, 0xcd, 0xdf), 400, 0}},
-};
+// About: 2816 x 1408 (tools/edits/spn/about-source.png)
+const Spec kAbout = {"art/about.jpg", 2816, 1408,
+                     {116.9f, 2.2f, 2117.5f, 991, SkColorSetRGB(255, 255, 255), 700, 0},
+                     {61.9f, 0, 2117, 1095, SkColorSetRGB(0x92, 0xd9, 0xe9), 400, 120},
+                     {56.4f, 8.87f, 2112.5f, 1174, SkColorSetRGB(0x90, 0xcd, 0xdf), 400, 0}};
 
 std::string gVersionLine = "Axolotl";
 
-sk_sp<SkImage> image(Art a) {
-  static sk_sp<SkImage> cache[2];
-  static bool tried[2] = {false, false};
-  int i = a == Art::About ? 1 : 0;
-  if (!tried[i]) {  // decoded once, the first time it is drawn
-    tried[i] = true;
-    if (const res::Blob* b = res::find(kSpecs[i].res)) {
+sk_sp<SkImage> image() {
+  static sk_sp<SkImage> cache;
+  static bool tried = false;
+  if (!tried) {  // decoded once, the first time it is drawn
+    tried = true;
+    if (const res::Blob* b = res::find(kAbout.res)) {
       SkCodec::Result r;
       if (auto codec = SkJpegDecoder::Decode(SkData::MakeWithoutCopy(b->data, b->size), &r))
-        cache[i] = std::get<0>(codec->getImage());
+        cache = std::get<0>(codec->getImage());
     }
   }
-  return cache[i];
+  return cache;
 }
 
-// draws utf8 with its glyph box centred on cx (letter spacing ls between characters)
-void drawLine(SkCanvas* c, const SkFont& f, const std::string& s, float cx, float base, float ls, SkColor col) {
+// draws utf8 with its glyph box centred on cx (letter spacing ls between characters); anchor 0 = it starts at cx, 1 = it ends there
+void drawLine(SkCanvas* c, const SkFont& f, const std::string& s, float cx, float base, float ls, SkColor col, float anchor = 0.5f) {
   size_t n = f.countText(s.data(), s.size(), SkTextEncoding::kUTF8);
   if (!n) return;
   std::vector<SkGlyphID> g(n);
@@ -85,7 +81,7 @@ void drawLine(SkCanvas* c, const SkFont& f, const std::string& s, float cx, floa
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(col);
-  c->drawTextBlob(bld.make(), cx - total / 2, base, p);
+  c->drawTextBlob(bld.make(), cx - total * anchor, base, p);
 }
 
 }  // namespace
@@ -96,12 +92,12 @@ void setArtVersion(const std::string& version, const std::string& release) {
 const std::string& artVersionLine() { return gVersionLine; }
 
 bool drawArt(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, bool title, float ax, float ay) {
-  const Spec& sp = kSpecs[art == Art::About ? 1 : 0];
+  const Spec& sp = kAbout;
   c->save();
   c->clipRect(dst, true);
   const float s = std::max(dst.width() / sp.W, dst.height() / sp.H);  // cover
   const float x0 = dst.left() + (dst.width() - sp.W * s) * ax, y0 = dst.top() + (dst.height() - sp.H * s) * ay;
-  sk_sp<SkImage> img = image(art);
+  sk_sp<SkImage> img = image();
   if (img) {
     c->drawImageRect(img, SkRect::MakeXYWH(x0, y0, sp.W * s, sp.H * s), SkSamplingOptions(SkCubicResampler::Mitchell()));
   } else {
@@ -115,7 +111,7 @@ bool drawArt(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, bool 
 }
 
 void drawArtTitle(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, float ax, float ay) {
-  const Spec& sp = kSpecs[art == Art::About ? 1 : 0];
+  const Spec& sp = kAbout;
   const float s = std::max(dst.width() / sp.W, dst.height() / sp.H);
   const float x0 = dst.left() + (dst.width() - sp.W * s) * ax, y0 = dst.top() + (dst.height() - sp.H * s) * ay;
   {
@@ -128,27 +124,6 @@ void drawArtTitle(SkCanvas* c, const SkRect& dst, Art art, const TextKit& text, 
     const Line& v = sp.v;
     drawLine(c, text.inter(v.weight, v.size * s), gVersionLine, x0 + v.cx * s, y0 + v.base * s, v.ls * s, v.color);
   }
-}
-
-bool ArtView::pointer(const PointerEvent& e, SkPoint p) {
-  if (!onClick || e.button != 0) return false;
-  if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) onClick();
-  return e.kind == PointerEvent::Down || e.kind == PointerEvent::Up;
-}
-
-bool ArtView::key(const KeyEvent& e) {
-  if (!onClick || e.key != Key::Enter) return false;
-  onClick();
-  return true;
-}
-
-void ArtView::paint(SkCanvas* c, const Ctx& x) {
-  SkRect b = bounds();
-  if (b.isEmpty()) return;
-  c->save();
-  if (fR > 0) c->clipRRect(SkRRect::MakeRectXY(b, fR, fR), true);
-  drawArt(c, b, fArt, x.text, true, fAx, fAy);
-  c->restore();
 }
 
 namespace {
@@ -185,15 +160,7 @@ class SplashView : public View {
       c->saveLayerAlphaf(nullptr, 1 - k);
     }
     c->clipRRect(SkRRect::MakeRectXY(card, 12, 12), true);
-    drawArt(c, card, Art::Splash, x.text, true);
-    const char* st = fPhase >= 2 ? "Ready" : "Starting Fortuan…";
-    const float u = cw / 100;
-    SkFont f = x.text.inter(400, 1.9f * u);
-    SkPaint p;
-    p.setAntiAlias(true);
-    p.setColor(SkColorSetARGB(140, 190, 215, 218));
-    float w = utf8::width(f, st);
-    utf8::draw(c, st, card.centerX() - w / 2, card.bottom() - 3.4f * u - 0.45f * u, f, p);
+    drawCard(c, card, x, fPhase >= 2 ? "Ready" : "Starting Fortuan…");
     if (k > 0) c->restore();
     c->restore();
   }
@@ -202,13 +169,17 @@ class SplashView : public View {
       fPhase = 1;
       if (fWork) fWork();
       const double t = window() ? window()->now() : now;
-      wakeAt(std::max(fT0 + kHold, t + 0.25));
+      fTurn0 = t;  // loaded: it turns for the second it stays, and on while it goes
+      wakeAt(t + kHold);
+      if (!Tween::instant) animate();
     } else if (fPhase == 1) {
       startOut(now);
     }
   }
   bool tick(double now) override {
     invalidate();
+    if (fPhase == 1) return true;  // turning while it stays
+    if (fPhase != 2) return false;
     if (fOut.running(now)) return true;
     fPhase = 3;
     auto done = std::move(fDone);
@@ -228,7 +199,46 @@ class SplashView : public View {
   std::string describe() const override { return "Splash"; }
 
  private:
-  static constexpr double kHold = 1.4;  // shown at least this long
+  static constexpr double kHold = 1.0;   // it stays this long once everything is loaded (Ilja, 23 Dec 2026)
+  static constexpr double kRound = 3.6;  // seconds for one turn of the axolotl
+  // Ilja's splash (23 Dec 2026, design A): the white and gold wireframe axolotl turning on the logo's navy, under it a
+  // darker band with the logo, "Fortuan" and the version at the lower left. Measures in pixels of the 1200 x 1279 design.
+  void drawCard(SkCanvas* c, const SkRect& card, const Ctx& x, const char* status) const {
+    const float u = card.width() / 1200, top = 860 * u, L = card.left(), T = card.top();
+    const SkColor band = SkColorSetRGB(8, 10, 34), pale = SkColorSetRGB(0xcd, 0xd4, 0xfa);
+    SkPaint p;
+    p.setColor(band);
+    c->drawRect(card, p);
+    {
+      const SkRect sky = SkRect::MakeXYWH(L, T, card.width(), top);
+      const SkPoint v[2] = {{0, T}, {0, T + top}};
+      const SkColor col[2] = {SkColorSetRGB(0x2c, 0x32, 0x84), SkColorSetRGB(0x0f, 0x13, 0x3d)};
+      p.setShader(SkGradientShader::MakeLinear(v, col, nullptr, 2, SkTileMode::kClamp));
+      c->drawRect(sky, p);
+      const SkColor glow[5] = {SkColorSetARGB(128, 0x4a, 0x56, 0xc8), SkColorSetARGB(72, 0x4a, 0x56, 0xc8), SkColorSetARGB(32, 0x4a, 0x56, 0xc8), SkColorSetARGB(8, 0x4a, 0x56, 0xc8), SkColorSetARGB(0, 0x4a, 0x56, 0xc8)};
+      p.setShader(SkGradientShader::MakeRadial({L + 624 * u, T + top / 2}, 840 * u, glow, nullptr, 5, SkTileMode::kClamp));
+      c->drawRect(sky, p);
+      p.setShader(nullptr);
+      AxoLook k = axoWhiteGold();
+      k.lw = 1.2f * u; k.gw = 1.7f * u; k.sil = 2.2f * u;
+      const float turn = fTurn0 < 0 || Tween::instant ? 0.f : (float)std::fmod((x.now - fTurn0) * 360 / kRound, 360.0);
+      c->save();
+      c->clipRect(sky);
+      // over a whole turn it reaches 1.31 units to the sides, 0.64 up and 1.44 down from its centre: it never leaves the sky
+      drawAxolotl(c, {L + 600 * u, T + 282 * u}, 379 * u, kAngle + turn, k, 10, 5);
+      c->restore();
+      p.setColor(SkColorSetRGB(0xe6, 0xa7, 0x30));
+      c->drawRect(SkRect::MakeXYWH(L, T + top, card.width(), std::max(1.f, 4 * u)), p);
+    }
+    LogoLook logo;
+    logo.cut = band;
+    logo.dots = true;
+    drawFortuanLogo(c, SkRect::MakeXYWH(L + 104 * u, T + top + 132 * u, 132 * u, 95 * u), logo);
+    drawLine(c, x.text.inter(700, 118 * u), "Fortuan", L + 306 * u, T + top + 196 * u, -1.5f * u, SK_ColorWHITE, 0);
+    drawLine(c, x.text.inter(400, 29 * u), gVersionLine, L + 88 * u, T + top + 300 * u, 2.8f * u, SkColorSetA(pale, 204), 0);
+    drawLine(c, x.text.inter(400, 23 * u), status, L + 1116 * u, T + top + 300 * u, 0.4f * u, SkColorSetA(pale, 140), 1);
+  }
+  static constexpr float kAngle = -38;   // the angle of the still picture Ilja picked
   void startOut(double now) {
     if (fPhase != 1) return;
     fPhase = 2;
@@ -241,6 +251,7 @@ class SplashView : public View {
   int fPhase = 0;
   bool fWaiting = false;
   double fT0 = 0;
+  double fTurn0 = -1;  // frame clock when the loading was done
 };
 
 }  // namespace
