@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
+#include "fn_version.h"
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"

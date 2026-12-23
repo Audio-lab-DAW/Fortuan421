@@ -71,7 +71,11 @@ class MacHttp : public Http {
   }
 };
 
+#ifdef FN_PREVIEW
+NSString* const kService = @"Fortuan Preview Assistant";
+#else
 NSString* const kService = @"Fortuan Native Assistant";
+#endif
 
 class MacKeys : public KeyStore {
  public:
