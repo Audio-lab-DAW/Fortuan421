@@ -9,8 +9,13 @@
 namespace al { bool plugSnapWrite(const std::string& f, int w, int h, const std::vector<unsigned char>& p) { std::ofstream(f, std::ios::binary).write((const char*)p.data(), p.size()); int hit = 0; for (size_t i = 0; i < p.size(); i += 4) hit += p[i] > 150 && p[i + 1] < 120; printf("   %d x %d, %.0f %% red\n", w, h, 400.0 * hit / p.size()); return true; } }
 @interface G : NSOpenGLView @end
 @implementation G - (void)drawRect:(NSRect)r { [self.openGLContext makeCurrentContext]; glClearColor(0, 0, 0.4, 1); glClear(GL_COLOR_BUFFER_BIT); glEnable(GL_SCISSOR_TEST); glScissor(0, 0, self.bounds.size.width / 2, 4000); glClearColor(1, 0.1, 0.1, 1); glClear(GL_COLOR_BUFFER_BIT); glDisable(GL_SCISSOR_TEST); [self.openGLContext flushBuffer]; } @end
-int main() { @autoreleasepool {
-  al::plugShotStart();
+#include <spawn.h>
+#include <sys/wait.h>
+extern char** environ;
+static int child(const std::string& mode) { @autoreleasepool {
+  if (mode[0] == 'o') { [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory]; [NSApp finishLaunching]; }
+  else al::plugShotStart();
+  if (mode.back() == '+') { [NSApp activateIgnoringOtherApps:YES]; [NSRunningApplication.currentApplication activateWithOptions:3]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; }
   printf("may capture the screen: %d, macOS %s\n", CGPreflightScreenCaptureAccess(), NSProcessInfo.processInfo.operatingSystemVersionString.UTF8String);
   for (int kind = 0; kind < 2; ++kind) for (double x : {100.0, -20000.0}) {
     NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(x, 100, 400, 300) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
@@ -31,4 +36,22 @@ int main() { @autoreleasepool {
     bool b = al::plugSnapView((__bridge void*)v, 400, 300, "/tmp/b", e2); printf("  the view itself: %d %s\n", b, e2.c_str());
     [w orderOut:nil];
   }
-} fflush(stdout); return 0; }
+} fflush(stdout); _exit(0); }
+// a normal app in front, as Fortuan: who is in front while the helper runs?
+int main(int c, char** v) { if (c > 1) return child(v[1]); @autoreleasepool {
+  [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; [NSApp finishLaunching];
+  NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(300, 300, 400, 300) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+  w.releasedWhenClosed = NO; int bad = 0;
+  for (const char* mode : {"old", "old+", "new", "new+"}) {
+    [NSApp activateIgnoringOtherApps:YES]; [w makeKeyAndOrderFront:nil]; al::plugShotRun(1.5);
+    printf("=== %s: app active before: %d, key window: %d\n", mode, NSApp.active, w.keyWindow); fflush(stdout);
+    pid_t pid = 0; const char* av[] = {v[0], mode, nullptr};
+    posix_spawn(&pid, NSBundle.mainBundle.executablePath.UTF8String, nullptr, nullptr, const_cast<char**>(av), environ);
+    int n = 0, front = 0, lost = 0, dock = 0, st = 0;
+    while (waitpid(pid, &st, WNOHANG) != pid) { al::plugShotRun(0.03); ++n;
+      front += NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == pid; lost += !NSApp.active || !w.keyWindow;
+      NSRunningApplication* r = [NSRunningApplication runningApplicationWithProcessIdentifier:pid]; dock += r && r.activationPolicy == NSApplicationActivationPolicyRegular; }
+    printf("=== %s: %d looks, helper in front %d, keyboard lost %d, Dock icon %d, exit %d\n", mode, n, front, lost, dock, st); fflush(stdout);
+    if (mode[0] == 'n' && (front || lost || st)) bad = 1;
+  }
+  return bad; } }

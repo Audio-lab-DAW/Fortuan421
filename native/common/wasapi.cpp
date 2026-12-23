@@ -252,6 +252,7 @@ DeviceInfo infoOf(IMMDevice* d, uint32_t id, bool capture, const std::wstring& d
 }  // namespace
 
 std::vector<DeviceInfo> listDevices() {
+    deviceScans()++;
     ComInit ci; std::vector<DeviceInfo> out;
     Com<IMMDeviceEnumerator> e; if (!enumerator(e)) return out;
     const std::wstring defOut = defaultEid(eRender), defIn = defaultEid(eCapture);
@@ -275,6 +276,10 @@ DeviceInfo deviceInfo(uint32_t dev) {
     ComInit ci; Com<IMMDevice> d; if (!deviceOf(dev, d)) return DeviceInfo();
     return infoOf(d.p, dev, isCapture(dev), defaultEid(eRender), defaultEid(eCapture));
 }
+double deviceRate(uint32_t dev) { return deviceInfo(dev).rate; }
+uint32_t deviceBuffer(uint32_t dev) { return deviceInfo(dev).buffer; }
+int deviceOwner(uint32_t dev) { return deviceInfo(dev).hogPid; }
+bool deviceThere(uint32_t dev) { for (auto& d : listDevices()) if (d.id == dev) return true; return false; }
 uint32_t deviceByUid(const std::string& uid) { for (auto& d : listDevices()) if (d.uid == uid) return d.id; return 0; }
 
 std::string deviceJson(const DeviceInfo& d) {

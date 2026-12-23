@@ -6,6 +6,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <appmodel.h>
 #elif !defined(__EMSCRIPTEN__)
 #include <climits>
 #include <filesystem>
@@ -25,7 +26,11 @@ bool relaunchApp() {
   wchar_t exe[4096];
   const DWORD n = GetModuleFileNameW(nullptr, exe, 4096);
   if (n == 0 || n >= 4096) return false;
-  std::wstring line = L"cmd.exe /d /c ping -n 3 127.0.0.1 >nul & start \"\" \"" + std::wstring(exe, n) + L"\"";
+  std::wstring target(exe, n);
+  wchar_t id[256];
+  UINT32 idLen = 256;
+  if (GetCurrentApplicationUserModelId(&idLen, id) == ERROR_SUCCESS) target = L"shell:AppsFolder\\" + std::wstring(id);  // the Store's copy
+  std::wstring line = L"cmd.exe /d /c ping -n 3 127.0.0.1 >nul & start \"\" \"" + target + L"\"";
   STARTUPINFOW si{};
   si.cb = sizeof si;
   PROCESS_INFORMATION pi{};

@@ -165,6 +165,30 @@ class SectionHead : public View {
 };
 }  // namespace
 
+PageTitle::PageTitle() {
+  row().alignItems(1);
+  YGNodeStyleSetPadding(node(), YGEdgeLeft, 34);
+  YGNodeStyleSetMinHeight(node(), 28);
+  shrink(0);
+  fName = add<Label>("", 4, Label::Ink, 600);
+  fName->lines(1);
+}
+void PageTitle::setTab(const std::string& tab, const std::string& title) {
+  fTab = tab;
+  if (fName->text() != title) fName->setText(title);
+  invalidate();
+}
+void PageTitle::paint(SkCanvas* c, const Ctx& x) {
+  if (fTab.empty()) return;
+  const SkColor col = tabColor(fTab, x.th);
+  const SkRect tile = SkRect::MakeXYWH(0, bounds().centerY() - 13, 26, 26);
+  c->drawRRect(SkRRect::MakeRectXY(tile, 7, 7), fillOf(withAlpha(col, x.th.light ? 0.16f : 0.14f)));
+  SkPaint s = fillOf(withAlpha(col, 0.35f));
+  s.setStyle(SkPaint::kStroke_Style);
+  c->drawRRect(SkRRect::MakeRectXY(tile.makeInset(0.5f, 0.5f), 7, 7), s);
+  drawTabIcon(c, fTab, tile.makeInset(5.5f, 5.5f), col);
+}
+
 View* addPageHead(View* page, const std::string& tab, const std::string& title, const std::string& about) {
   return page->add<PageHead>(tab, title, about);
 }

@@ -23,6 +23,7 @@
 #include "frame/frame.h"
 #include "frame/windows_more.h"
 #include "frame/settings_backup.h"
+#include "frame/settings_look.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -267,6 +268,14 @@ void testApplied(const std::string& out) {
   P.set("performance.lightest", Json(false));
   check(!ui::Tween::instant && ui::texturesOn && ui::MeterView::rate == 30, "Lightest look off again");
   a.appShown(false); check(ui::MeterView::rate == 8, "In the back: meters rest"); a.appShown(true); check(ui::MeterView::rate == 30, "In front: full rate");
+  // the Mixer's levels and pictures: as fast as the screen, or what the one drop-down says (Ilja, 23 Dec 2026)
+  check(P.text("performance.mixerRate") == "display" && ui::MixerRate::hz == 0, "Mixer levels: as fast as the screen to start with");
+  P.set("performance.mixerRate", Json("60")); check(ui::MixerRate::hz == 60 && ui::MeterView::rate == 30, "Mixer levels 60 a second: only the Mixer's");
+  P.set("performance.mixerRate", Json("120")); check(ui::MixerRate::hz == 120, "Mixer levels 120 a second");
+  P.set("performance.lightest", Json(true)); check(ui::MixerRate::hz == 15, "Lightest look: the Mixer's levels 15 a second too");
+  P.set("performance.lightest", Json(false));
+  a.appShown(false); check(ui::MixerRate::hz == 8, "In the back: the Mixer rests too"); a.appShown(true);
+  P.reset("performance.mixerRate"); check(ui::MixerRate::hz == 0, "Mixer levels: as fast as the screen again");
   P.set("performance.frameLimit", Json("30"));
   r.frame();
   const double t = a.ui().now();
@@ -1178,6 +1187,7 @@ void testWindows(const std::string& out) {
     auto& P = r.fr().prefs;
     openSettings(r.win(), P, nullptr, "look");
     r.settle(0.3);
+    if (View* in = r.findAny("Page: " + settingSubPages("look")[settingSubPage("look", "look.zoom")])) { r.click(in); r.settle(0.3); }
     View* sv = r.win().layers().back();
     View* row = r.find(sv, "Interface size");
     ui::Slider* sl = row ? static_cast<ui::Slider*>(r.find(row, "Slider")) : nullptr;
@@ -1186,7 +1196,7 @@ void testWindows(const std::string& out) {
       SkRect b = sl->winRect();
       auto ev = [&](PointerEvent::Kind k, float x) { r.app->pointer({k, x, b.centerY(), 0, 1, 0}); r.settle(0.05); };
       ev(PointerEvent::Move, b.centerX()); ev(PointerEvent::Down, b.centerX()); ev(PointerEvent::Move, b.right() - 3);
-      check(r.win().zoom() == 1 && P.number("look.zoom") == 1 && sl->winRect() == b && r.findAny("2.00 ×"), "Interface size: dragging shows the number and moves nothing");
+      check(r.win().zoom() == 1 && P.number("look.zoom") == 1 && sl->winRect() == b && sl->read() == "2.00 ×", "Interface size: dragging shows the number and moves nothing");
       ev(PointerEvent::Up, b.right() - 3);
       check(r.win().zoom() == 2 && P.number("look.zoom") == 2, "Interface size: 200 % when the mouse lets go");
     }
@@ -1258,7 +1268,8 @@ void testWindows(const std::string& out) {
   r.closeAll();
 
   // Settings pages with the new rows
-  {  // the Mixer page is made of pictures: every setting of the page can be reached there
+  {  // the Mixer page: the channel, the pictures above the fader and the fader designs are pictures to click, every
+     // plain switch and choice is one line; every setting of the page can be reached there
     Prefs& P = r.fr().prefs;
     openSettings(r.win(), P, nullptr, "mixer");
     r.settle(0.3);
@@ -1270,16 +1281,28 @@ void testWindows(const std::string& out) {
       r.settle(0.05);
       r.click(v);
     };
-    tap("Slow");
-    check(P.text("mixer.meterBallistics") == "slow" && ui::MeterView::fall == 0.7f, "Mixer page: the speed of the levels is the first thing on it");
-    for (auto [t, id, v] : {std::tuple{"Hold peaks", "mixer.peakHold", "false"}, {"Big meters", "mixer.levelWells", "true"}, {"Master in view", "mixer.pinMaster", "false"},
-                            {"Flash on clip", "mixer.clipFlash", "false"}, {"Group colours", "mixer.groupBand", "true"}, {"EQ curve", "mixer.picture", "\"8\""}, {"Neon", "mixer.fader", "\"10\""},
-                            {"Half dial", "mixer.panControl", "\"half\""}, {"Before fader", "mixer.sendMode", "\"pre\""}, {"Open with sends", "mixer.sendsOnOpen", "true"}, {"Wide", "mixer.stripPx", "120"}, {"Compact", "mixer.compact", "true"}}) {
+    tap("Level speed: Slow");
+    check(P.text("mixer.meterBallistics") == "slow" && ui::MeterView::fall == 0.7f, "Mixer page: the speed of the levels is the first line on it");
+    for (auto [t, id, v] : {std::tuple{"Hold peaks", "mixer.peakHold", "false"}, {"Level meters view", "mixer.levelWells", "true"}, {"Keep the Master in view", "mixer.pinMaster", "false"},
+                            {"Flash a channel red when it clips", "mixer.clipFlash", "false"}, {"Group colour band", "mixer.groupBand", "true"}, {"EQ curve", "mixer.picture", "\"8\""}, {"Neon", "mixer.fader", "\"10\""},
+                            {"New sends are: Pre-fader", "mixer.sendMode", "\"pre\""}, {"Show sends when the Mixer opens", "mixer.sendsOnOpen", "true"}, {"Compact", "mixer.compact", "true"}}) {
       tap(t);
       check(P.get(id).dump() == v, std::string("Mixer page: ") + t);
     }
+    {  // a longer choice is a drop-down in its line
+      View* row = r.findAny("Pan control");
+      View* drop = row ? r.find(row, "Slider  ▾") : nullptr;
+      check(drop != nullptr, "Mixer page: Pan control is a drop-down that says what is chosen");
+      if (drop) {
+        r.click(drop);
+        r.settle(0.3);
+        if (View* it = r.findAny("Half dial")) r.click(it);
+        r.settle(0.3);
+        check(P.text("mixer.panControl") == "half", "Mixer page: Half dial");
+      }
+    }
     r.shot("settings-mixer-end");
-    for (const char* t : {"Strip width", "Master strip width", "Fader height", "Meters and scopes"}) check(r.findAny(t) != nullptr, std::string("Mixer page: has ") + t);
+    for (const char* t : {"Strip width", "Master strip width", "Fader height"}) check(r.findAny(t) != nullptr, std::string("Mixer page: has ") + t);
     std::vector<std::string> ids;
     for (const char* t : {"Parts of a channel", "Parts of the Master"})
       if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) ids.push_back(q.id);
@@ -1453,8 +1476,37 @@ void testTools(const std::string& out) {
 }
 }  // namespace
 
-// task SVT: every Settings page in pictures. Each row of each tab still has its place on its page (a tile says the row's
-// whole label, a tiled choice "label: option"), nothing overlaps the page's width, and the pages are pictured at 2x
+// The page last looked at belongs to one set of settings. Within a run Settings opens there again; a new set of settings
+// opens on its first page, whatever page an earlier set was left on (it was once kept under the settings' address, which
+// the next set of settings can get: the Windows checks then opened Settings on another page)
+void testLastPage(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "lastpage").string();
+  const std::string general = "Show tooltips with short explanations when hovering";  // a row of the first page
+  bool fresh = true, back = true;
+  for (int round = 0; round < 3; ++round) {
+    fs::remove_all(dir);
+    Rig r(dir, out);
+    r.fr().prefs.set("general.splash", Json(false));
+    r.fr().cmds.run("app.settings");
+    r.settle(0.3);
+    fresh &= r.findAny(general) != nullptr;
+    r.closeAll();
+    openSettings(r.win(), r.fr().prefs, nullptr, "audio");
+    r.settle(0.3);
+    r.closeAll();
+    r.fr().cmds.run("app.settings");
+    r.settle(0.3);
+    back &= r.findAny("Done") && !r.findAny(general);
+    r.closeAll();
+    r.fr().shutdown();
+  }
+  check(fresh, "New settings open on the first page, whatever page earlier settings were left on");
+  check(back, "Settings opens again on the page last looked at");
+}
+
+// Every Settings page in pictures. Each row of each tab has its place on one of the tab's pages (a row says its whole
+// label, a choice that stands side by side "label: option"), nothing overlaps the page's width, and the pages are pictured
+// at 2x: page-<tab>-<n>.png, the pages inside a tab one after the other
 void testPages(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "pages").string();
   fs::remove_all(dir);
@@ -1465,7 +1517,7 @@ void testPages(const std::string& out) {
   r.app->newSong("");
   r.settle(0.3);
   auto big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(r.W * k), (int)(r.H * k), SkColorSpace::MakeSRGB()));
-  int missing = 0, wide = 0, tiles = 0, moving = 0;
+  int missing = 0, wide = 0, tiles = 0, moving = 0, cut = 0;
   double slowest = 0;
   for (auto& t : settingsSchema()) {
     View* set = openSettings(r.win(), r.fr().prefs, nullptr, t.id);
@@ -1485,15 +1537,54 @@ void testPages(const std::string& out) {
       std::printf("     %s: %.1f ms for the whole window drawn anew (on the processor alone)\n", t.id.c_str(), ms);
     }
     std::vector<std::string> said;
-    View* page = nullptr;
-    std::function<void(View*)> walk = [&](View* v) {
-      if (v->hidden()) return;
-      const std::string d = v->describe();
-      if (!d.empty()) said.push_back(d);
-      if (d == "Settings page in pictures") page = v;
-      for (auto& c : v->children()) walk(c.get());
-    };
-    walk(set);
+    const auto subs = settingSubPages(t.id);
+    int shot = 0;
+    for (size_t sub = 0; sub < std::max<size_t>(1, subs.size()); ++sub) {
+      if (!subs.empty()) {  // the pages inside the tab: a click on the page's name in the head
+        View* tabIn = r.findAny("Page: " + subs[sub]);
+        if (!tabIn) { ++missing; std::printf("     no page %s in %s\n", subs[sub].c_str(), t.id.c_str()); continue; }
+        r.click(tabIn);
+        r.settle(0.4);
+        r.app->pointer({PointerEvent::Move, r.W * 0.6f, r.H * 0.4f});
+        r.settle(0.6);
+      }
+      View* page = nullptr;
+      std::function<void(View*)> walk = [&](View* v) {
+        if (v->hidden()) return;
+        const std::string d = v->describe();
+        if (!d.empty()) said.push_back(d);
+        if (d == "Settings page in pictures") page = v;
+        for (auto& c : v->children()) walk(c.get());
+      };
+      walk(set);
+      if (page) {
+        const SkRect pr = page->winRect();
+        std::function<void(View*)> fit = [&](View* v) {
+          if (v->hidden()) return;
+          const SkRect w = v->winRect();
+          // a point of play: in two columns of uneven width a text's box is rounded up to whole points
+          if (w.right() > pr.right() + 1.01f || w.left() < pr.left() - 1.01f) { ++wide; std::printf("     wider than its page: %s (%.1f to %.1f, the page %.1f to %.1f)\n", v->describe().c_str(), w.left(), w.right(), pr.left(), pr.right()); }
+          if (const ui::Label* l = v->asLabel(); l && l->cut()) { ++cut; std::printf("     cut short on %s: %s\n", t.id.c_str(), l->text().c_str()); }
+          tiles += v->canFocus();
+          for (auto& c : v->children()) fit(c.get());
+        };
+        fit(page);
+      }
+      std::vector<uint32_t> last;
+      for (int n = 0; n < 9; ++n) {
+        r.settle(0.3);
+        r.app->draw(big->getCanvas(), (int)(r.W * k), (int)(r.H * k), k, r.now, true);
+        SkPixmap pm;
+        big->peekPixels(&pm);
+        std::vector<uint32_t> now((const uint32_t*)pm.addr(), (const uint32_t*)pm.addr() + pm.width() * pm.height());
+        if (now == last) break;
+        SkFILEWStream f((out + "/page-" + t.id + "-" + std::to_string(++shot) + ".png").c_str());
+        SkPngEncoder::Encode(&f, pm, {});
+        last = std::move(now);
+        ScrollEvent e; e.x = r.W * 0.6f; e.y = r.H * 0.5f; e.dy = -640; e.precise = true;
+        r.app->scroll(e);
+      }
+    }
     if (t.id != "mixer" && t.id != "plugins")
       for (auto& row : t.rows) {
         if (row.kind == SettingRow::Header || row.id == "layout.order" || row.id == "layout.headersRight") continue;
@@ -1501,45 +1592,90 @@ void testPages(const std::string& out) {
         for (auto& d : said) has |= d == row.label || d.rfind(row.label + ": ", 0) == 0 || (row.id == "look.theme" && d.rfind("Theme: ", 0) == 0);
         if (!has) { ++missing; std::printf("     no place on its page: %s\n", row.id.c_str()); }
       }
-    if (page) {
-      const SkRect pr = page->winRect();
-      std::function<void(View*)> fit = [&](View* v) {
-        if (v->hidden()) return;
-        const SkRect w = v->winRect();
-        if (w.right() > pr.right() + 0.5f || w.left() < pr.left() - 0.5f) { ++wide; std::printf("     wider than its page: %s\n", v->describe().c_str()); }
-        tiles += v->canFocus();
-        for (auto& c : v->children()) fit(c.get());
-      };
-      fit(page);
+    r.closeAll();
+  }
+  // a small window (the laptop of a guest musician): the two columns go under each other, nothing sticks out or is cut;
+  // and one light theme, for the eye
+  {
+    const int W0 = r.W, H0 = r.H;
+    r.W = 700; r.H = 640;
+    int wideS = 0, cutS = 0;
+    for (auto& t : settingsSchema()) {
+      if (t.id == "plugins") continue;
+      View* set = openSettings(r.win(), r.fr().prefs, nullptr, t.id);
+      r.settle(0.4);
+      const auto subs = settingSubPages(t.id);
+      for (size_t sub = 0; sub < std::max<size_t>(1, subs.size()); ++sub) {
+        if (!subs.empty()) {
+          if (View* in = r.findAny("Page: " + subs[sub])) r.click(in);
+          r.settle(0.4);
+        }
+        View* page = nullptr;
+        std::function<void(View*)> walk = [&](View* v) {
+          if (v->hidden()) return;
+          const std::string d = v->describe();
+          if (d == "Settings page in pictures" || d == "Mixer page") page = v;
+          for (auto& c : v->children()) walk(c.get());
+        };
+        walk(set);
+        if (!page) continue;
+        const SkRect pr = page->winRect();
+        std::function<void(View*)> fit = [&](View* v) {
+          if (v->hidden()) return;
+          const SkRect w = v->winRect();
+          if (w.right() > pr.right() + 1.01f || w.left() < pr.left() - 1.01f) { ++wideS; std::printf("     small window, wider than its page (%s): %s\n", t.id.c_str(), v->describe().c_str()); }
+          if (const ui::Label* l = v->asLabel(); l && l->cut()) { ++cutS; std::printf("     small window, cut short on %s: %s\n", t.id.c_str(), l->text().c_str()); }
+          for (auto& c : v->children()) fit(c.get());
+        };
+        fit(page);
+        if (sub == 0 && (t.id == "general" || t.id == "look" || t.id == "mixer")) r.shot("page-small-" + t.id);
+      }
+      r.closeAll();
     }
-    std::vector<uint32_t> last;
-    for (int n = 0; n < 9; ++n) {
-      r.settle(0.3);
+    check(wideS == 0 && cutS == 0, "Pages in pictures: in a small window nothing sticks out or is cut short");
+    r.W = W0; r.H = H0;
+    const std::string was = r.fr().prefs.text("look.theme");
+    for (const char* id : {"blueprint-light", "patent"})
+      if (ui::Theme::load(id).light) { r.fr().prefs.set("look.theme", Json(std::string(id))); break; }
+    for (const char* tab : {"general", "look", "audio", "mixer"}) {
+      openSettings(r.win(), r.fr().prefs, nullptr, tab);
+      r.settle(0.4);
+      if (const auto subs = settingSubPages(tab); !subs.empty()) { if (View* in = r.findAny("Page: " + subs[0])) r.click(in); r.settle(0.4); }
+      r.settle(0.4);
       r.app->draw(big->getCanvas(), (int)(r.W * k), (int)(r.H * k), k, r.now, true);
       SkPixmap pm;
       big->peekPixels(&pm);
-      std::vector<uint32_t> now((const uint32_t*)pm.addr(), (const uint32_t*)pm.addr() + pm.width() * pm.height());
-      if (now == last) break;
-      SkFILEWStream f((out + "/page-" + t.id + "-" + std::to_string(n + 1) + ".png").c_str());
+      SkFILEWStream f((out + "/page-light-" + tab + ".png").c_str());
       SkPngEncoder::Encode(&f, pm, {});
-      last = std::move(now);
-      ScrollEvent e; e.x = r.W * 0.6f; e.y = r.H * 0.5f; e.dy = -640; e.precise = true;
-      r.app->scroll(e);
+      r.closeAll();
     }
-    r.closeAll();
+    r.fr().prefs.set("look.theme", Json(was));
+    r.settle(0.3);
   }
   check(missing == 0, "Pages in pictures: every row of every tab has its place on its page");
   check(wide == 0 && tiles > 150, "Pages in pictures: nothing is wider than its page (" + std::to_string(tiles) + " controls)");
+  check(cut == 0, "Pages in pictures: no name or value is cut short");
   check(moving == 0, "Pages in pictures: every page comes to rest, no frame is asked for while nothing moves");
-  // a switch tile: a click turns it, a right-click offers the way back
+  // a switch is one line with its picture in the strip at its left: a click anywhere on the line turns it, a right-click
+  // offers the way back, and so does the ↺ that a changed row draws between its picture and its name
   openSettings(r.win(), r.fr().prefs, nullptr, "general");
   r.settle(0.4);
   View* tile = r.findAny("Always start in full screen");
-  check(tile && tile->winRect().width() < 120, "Pages in pictures: a switch is a tile");
+  check(tile && tile->winRect().height() <= 30 && tile->winRect().width() > 200, "Pages in pictures: a switch is one line");
   if (tile) {
+    const SkRect w = tile->winRect();
+    r.app->pointer({PointerEvent::Move, w.centerX(), w.centerY()});
+    r.settle(0.2);
+    View* about = nullptr;
+    std::function<void(View*)> find = [&](View* v) {
+      if (v->describe().rfind("About: Always start in full screen", 0) == 0) about = v;
+      for (auto& c : v->children()) find(c.get());
+    };
+    for (View* l : r.win().layers()) find(l);
+    check(about != nullptr, "The foot of the window tells about the row under the pointer");
     r.click(tile);
     r.settle(0.1);
-    check(r.fr().prefs.flag("general.fullScreen"), "A click on the tile turns the switch");
+    check(r.fr().prefs.flag("general.fullScreen"), "A click on the line turns the switch");
     r.click(tile, 1);
     r.settle(0.3);
     View* back = r.findAny("Put back to the default");
@@ -1547,11 +1683,21 @@ void testPages(const std::string& out) {
     if (back) r.click(back);
     r.settle(0.3);
     check(!r.fr().prefs.flag("general.fullScreen"), "And it is back");
+    r.click(tile);
+    r.settle(0.1);
+    const SkRect w2 = tile->winRect();
+    const float bx = w2.left() + 49, by = w2.centerY();
+    r.app->pointer({PointerEvent::Move, bx, by});
+    r.app->pointer({PointerEvent::Down, bx, by, 0, 1, 0});
+    r.app->pointer({PointerEvent::Up, bx, by, 0, 1, 0});
+    r.settle(0.2);
+    check(!r.fr().prefs.flag("general.fullScreen"), "A click on the row's ↺ puts the default back");
   }
   // the theme is one drop-down: the app wears a theme while the pointer is on its row, a click keeps it
   {
     openSettings(r.win(), r.fr().prefs, nullptr, "look");
     r.settle(0.4);
+    if (View* in = r.findAny("Page: " + settingSubPages("look")[0])) { r.click(in); r.settle(0.4); }  // Settings opens on the page last looked at
     const std::string was = r.fr().prefs.text("look.theme");
     std::string wasName;  // the drop-down says "Theme: <name>"
     {
@@ -1599,11 +1745,39 @@ void testPages(const std::string& out) {
     r.closeAll();
   }
   r.closeAll();
-  // a choice in tiles
+  {  // "Reset this page" means the page in sight: a changed setting on another page inside the tab stays as it is
+    Prefs& P = r.fr().prefs;
+    const SettingRow *a = nullptr, *b = nullptr;  // a switch on the first and one on the second page of Look
+    for (auto& t : settingsSchema())
+      if (t.id == "look")
+        for (auto& row : t.rows) {
+          if (row.kind != SettingRow::Toggle) continue;
+          if (!a && settingSubPage("look", row.id) == 0) a = &row;
+          if (!b && settingSubPage("look", row.id) == 1) b = &row;
+        }
+    check(a && b, "Look has switches on two pages");
+    if (a && b) {
+      for (const char* id : {"general.splash", "look.theme"}) P.reset(id);
+      P.set(a->id, Json(!a->def.boolean()));
+      P.set(b->id, Json(!b->def.boolean()));
+      openSettings(r.win(), P, nullptr, "look");
+      r.settle(0.4);
+      if (View* in = r.findAny("Page: " + settingSubPages("look")[0])) { r.click(in); r.settle(0.4); }
+      View* reset = r.findAny("Reset this page (1)");
+      check(reset != nullptr, "Reset this page counts the changed settings of the page in sight");
+      if (reset) r.click(reset);
+      r.settle(0.2);
+      check(P.isDefault(a->id) && !P.isDefault(b->id), "Reset this page leaves the other page of the tab alone");
+      P.reset(b->id);
+      r.closeAll();
+    }
+  }
+  // a short choice stands side by side in one sunk-in row
   openSettings(r.win(), r.fr().prefs, nullptr, "look");
   r.settle(0.4);
+  if (View* in = r.findAny("Page: " + settingSubPages("look")[settingSubPage("look", "look.density")])) { r.click(in); r.settle(0.4); }
   View* roomy = r.findAny("Density: Roomy");
-  check(roomy != nullptr, "A short choice is a row of tiles");
+  check(roomy != nullptr && roomy->winRect().height() <= 24, "A short choice stands side by side in one row");
   if (roomy) { r.click(roomy); r.settle(0.1); check(r.fr().prefs.text("look.density") == "roomy", "A click on one chooses it"); r.fr().prefs.reset("look.density"); }
   r.closeAll();
 }
@@ -1630,6 +1804,7 @@ int main(int argc, char** argv) {
   testNotesAndKeys();
   testWindows(out);
   testTools(out);
+  testLastPage(out);
   testPages(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;

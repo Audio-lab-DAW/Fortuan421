@@ -426,7 +426,7 @@ int main(int argc, char** argv) {
       if (ed) {
         Json f = ed->lastFrame();
         SkRect wr = ed->winRect();
-        check(countLines("\"frame\"") > frames0 && std::fabs(f.getNum("x") - (wr.left() + 100)) < 0.5 && std::fabs(f.getNum("y") - (wr.top() + 26 + 200)) < 0.5,
+        check(countLines("\"frame\"") > frames0 && std::fabs(f.getNum("x") - (wr.left() + 100)) < 0.5 && std::fabs(f.getNum("y") - (wr.top() + 200)) < 0.5,
               "editor: the plug-in's panel goes to the hole's place on the screen");
         int n = countLines("\"frame\"");
         r.settle(10);
@@ -445,8 +445,8 @@ int main(int argc, char** argv) {
           r.settle(4);
           const SkRect w = ed->winRect(), o = ed->holeRect();
           fits = fits && r.win().zoom() == z && std::fabs(o.width() * z - ed->hole().width()) < 0.1f && std::fabs(o.height() * z - ed->hole().height()) < 0.1f &&
-                 w.width() > o.width() - 0.1f && (o.width() < 220 || w.width() < o.width() + 0.1f) && std::fabs(w.height() - (26 + o.height() + 11)) < 1.1f;
-          there = there && std::fabs(ed->lastFrame().getNum("x") - ((w.left() + o.left()) * z + 100)) < 0.6 && std::fabs(ed->lastFrame().getNum("y") - ((w.top() + 26) * z + 200)) < 0.6;
+                 w.width() > o.width() - 0.1f && (o.width() < 220 || w.width() < o.width() + 0.1f) && std::fabs(w.height() - (o.height() + 11)) < 1.1f;
+          there = there && std::fabs(ed->lastFrame().getNum("x") - ((w.left() + o.left()) * z + 100)) < 0.6 && std::fabs(ed->lastFrame().getNum("y") - (w.top() * z + 200)) < 0.6;
           if (z == 1.9f) {
             r.shot("editor-190");
             const SkSize was = ed->hole();
@@ -509,7 +509,7 @@ int main(int argc, char** argv) {
         look2(ed);
         check(tab && tab->winRect().right() <= r.win().size().width() && tab->winRect().left() > 0, "editor: wider than the app, its pill stays in sight (" + std::to_string(tab ? tab->winRect().left() : -1) + ")");
         const float left = ed->winRect().left();
-        r.drag({200, ed->winRect().top() + 8}, {40, ed->winRect().top() + 8});
+        r.drag({200, ed->winRect().bottom() - 5}, {40, ed->winRect().bottom() - 5});  // the strip under the plug-in
         r.settle(3);
         check(std::fabs(left - 160 - ed->winRect().left()) < 3 && tab && tab->winRect().right() <= r.win().size().width(), "editor: and it can be moved to the left");
         r.shot("editor-wide");
@@ -841,14 +841,40 @@ int main(int argc, char** argv) {
       for (View* l : r.win().layers()) if (l->describe() == "editor Alpha EQ") return static_cast<EditorFrame*>(l);
       return nullptr;
     };
-    if (View* b = r.findAny("Open its window")) r.click(b);
-    r.settle();
-    check(window() != nullptr, "device: a click opens the plug-in's own window");
+    // Ilja, 23 Dec 2026: the window opens by itself on its plug-in's track; closed by hand it stays closed; the picture is the door
+    r.settle(30);
+    check(window() != nullptr, "window: it opens by itself on its plug-in's track");
+    r.shot("plugin-door-open");
+    {  // a window the app opened by itself is no hand on the plug-in, until a click goes into the plug-in's own view
+      const std::string end = R"({"ev":"plug","key":"k1","k":"end","id":106)";
+      check(S().save(out + "/hand.421", err) && !S().dirty(), "hand: a saved song, its plug-in's window open by itself");
+      gState = "H1";
+      gEngine->onEvent(end + ",\"new\":1}");
+      r.settle(200);
+      check(S().plugState("k1") == "H1" && !S().dirty(), "hand: what the plug-in reports while loading is no edit, though its window is open");
+      gEngine->onEvent(R"({"ev":"editor","key":"k1","hand":true})");
+      r.settle(2);
+      check(window() != nullptr, "hand: the report of a click leaves the window open");
+      gState = "H2";
+      gEngine->onEvent(end + ",\"new\":1}");
+      r.settle(200);
+      check(S().plugState("k1") == "H2" && S().dirty(), "hand: after a click in the plug-in's view the same report is an edit of the song");
+    }
     if (window()) { window()->setZoom(1.5); r.settle(); window()->close(); r.settle(); }
-    check(S().plugZoom("k1") == 1.5 && S().save(out + "/zoom.421", err), "window: its size is kept in the song");
+    check(S().plugZoom("k1") == 1.5 && S().plugShut("k1") && S().save(out + "/zoom.421", err), "window: its size is kept in the song, and that it was closed");
+    r.app->arrangement()->selectTrack(0);
+    r.app->arrangement()->onSongChanged();
+    r.settle(10);
+    check(window() == nullptr, "window: closed by hand, it stays closed");
     if (View* b = r.findAny("Open its window")) r.click(b);
-    r.settle();
-    check(window() && std::fabs(window()->zoom() - 1.5) < 0.01, "window: and is back when it opens again");
+    r.settle(30);
+    check(window() && std::fabs(window()->zoom() - 1.5) < 0.01 && !S().plugShut("k1"), "window: a click on the device's picture opens it, as big as it was");
+    if (View* b = r.findAny("Open its window")) r.click(b);
+    r.settle(10);
+    check(window() == nullptr && S().plugShut("k1"), "window: the next click on the picture closes it");
+    if (View* b = r.findAny("Open its window")) r.click(b);
+    r.settle(30);
+    check(window() != nullptr, "window: and it opens again");
     if (window()) window()->close();
     r.settle();
     // Remote Controls

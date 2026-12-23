@@ -1,0 +1,23 @@
+# Fortuan: privacy policy
+
+Fortuan has no account, no advertising, no analytics and no crash reporting. Songs, recordings and settings stay on your computer.
+The makers of Fortuan run no server and receive nothing from the app.
+
+Fortuan goes online only for the things below. As with any download, the service that answers sees your IP address.
+
+| When | Where to | What is sent | How to turn it off |
+| --- | --- | --- | --- |
+| Looking for a new version: at start and at most every four hours while it runs | GitHub (`github.com`) | A plain request for the version list. Nothing about you, your computer or your songs | Settings > General > "Look for new versions by itself" |
+| Installing an update or going back to an older version, when you click it | GitHub | A plain download request | Don't click it |
+| Getting an AI model or the Cortex training helper, when you first use a feature that needs it (stem splitting, voices, Cortex) | GitHub and Hugging Face (`huggingface.co`) | A plain download request. The model then runs on your computer; your audio is not uploaded | Don't use the feature |
+| Talking to the assistant, if you set it up with an online AI service | The service you chose: Anthropic, Google Gemini, Groq, OpenRouter, OpenAI, or an address you typed in | Your messages, what the assistant needs to know about the open song to answer, and your API key for that service | Don't set up a service, or choose Ollama, which runs on your computer |
+
+API keys are kept in the Windows Credential Manager or the Mac's Keychain.
+
+Plug-ins you install yourself (VST3, CLAP) are other companies' programs and follow their own policies.
+
+The services' own policies: [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement),
+[Hugging Face](https://huggingface.co/privacy), [Anthropic](https://www.anthropic.com/legal/privacy), [Google](https://policies.google.com/privacy),
+[Groq](https://groq.com/privacy-policy), [OpenRouter](https://openrouter.ai/privacy), [OpenAI](https://openai.com/policies/privacy-policy).
+
+Questions: open an [issue](https://github.com/Audio-lab-DAW/Fortuan421/issues).

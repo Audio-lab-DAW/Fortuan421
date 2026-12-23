@@ -162,7 +162,7 @@ struct Mono : NoteFx {
         return w;
     }
     void take(long t, int w) {
-        if (w == cur && snd[w].on) return;
+        if (w == cur && (w < 0 || snd[w].on)) return;   // -1: no key is held and nothing sounds
         if (cur >= 0 && cur != w && snd[cur].on) { snd[cur].src = -1; snd[cur].end = t; }
         cur = w; if (w >= 0) sound(t, w, kv[w], -1, w, 0, w);
     }

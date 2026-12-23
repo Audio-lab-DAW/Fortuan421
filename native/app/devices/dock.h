@@ -118,7 +118,9 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const std::string& fx)> freezeUpTo;  // the effect menu's "Freeze up to here"; not set = no such row
   std::function<void(int track, const std::string& fx)> fair;  // Alt + click on an effect's on/off
   std::function<void(const DeviceState& plugin)> openPlugin;  // a VST3 slot's Open button
-  std::function<void(const DeviceState& plugin)> openPluginWindow;  // and its Window button
+  std::function<void(const DeviceState& plugin)> openPluginWindow;  // and its picture, the door to its window
+  std::function<bool(const DeviceState& plugin)> pluginWindowOpen;
+  SkRect plugPicRect(const std::string& deviceId) const;            // where that picture is now (empty: not in sight)
   // task WLP: the track strip at the left: vol / pan live while dragging (commit = one undo step), other track keys
   // (trim, width, phase) as one step with a new scene, mute / solo, the record button
   std::function<void(int track, const char* key, double v, bool commit)> trackNum;

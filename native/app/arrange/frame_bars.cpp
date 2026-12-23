@@ -977,7 +977,7 @@ void ArrangeScreen::buildTopBar() {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
     openMenu(*window(), menuOf({{"Lessons…", R("help.lessons")}, {"Guided tour", R("help.tour")}, {"Keyboard shortcuts", R("help.shortcuts")},
-                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}}),
+                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Report a problem", R("help.report")}}),
              {r.right() - 180, r.bottom() + 2});
   };
   WebGroup* gb = group(32);
@@ -1027,10 +1027,10 @@ class FloatTools : public View {
 };
 }  // namespace
 
-// Over the arrangement (Ilja, 23 Dec 2026). On top of the first track, scrolling with it and going behind the ruler: Arrange /
-// Clips / Live, under them Controls and the archive. Always in reach at the right end, under the ruler, while the tracks scroll
-// beneath them: Grid, Overlap, the two tools and Follow. The view switch is a layer of its own over all three views, so it stands
-// in the same place in each: Clips and Live leave that place free.
+// Over the arrangement (Ilja, 23 Dec 2026). On the left, scrolling with the tracks and going over the time ruler: Arrange / Clips /
+// Live, which stand over the ruler from the start, and Controls and the archive on top of the first track. Always in reach at the
+// right end, under the ruler, while the tracks scroll beneath them: Grid, Overlap, the two tools and Follow. The view switch is a
+// layer of its own over all three views, so it stands in the same place in each.
 void ArrangeScreen::buildFloats() {
   fHeadTools = fHeaders->parent()->add<FloatTools>();
   fHeadTools->gap(4).padding(4, 0);
@@ -1575,7 +1575,10 @@ void ArrangeScreen::placeFloats() {
 }
 
 void ArrangeScreen::setFoot(float h) {
-  for (View* v : {(View*)this, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, (View*)fHeaders, (View*)fHeaders->parent(), (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fHeadTools, fTools, fModeTools}) v->setUnder(h);
+  for (View* v : {(View*)this, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fTools, fModeTools}) v->setUnder(h);
+  // scrolled up, the track headers and the buttons on them go over the ruler and its rows, up to the top bar (Ilja, 23 Dec 2026)
+  const float over = fMode == Mode::Live ? 0 : ArrRuler::kH + rowsAbove();
+  for (View* v : {(View*)fHeaders, (View*)fHeaders->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, fTimeline->parent()}) v->setUnder(h, l, r);
@@ -1602,16 +1605,17 @@ void ArrangeScreen::setHeadersRight(bool on) {
   YGNodeStyleSetFlexDirection(body->node(), on ? YGFlexDirectionRow : YGFlexDirectionRowReverse);
   YGNodeStyleSetPadding(fLeftV->node(), YGEdgeLeft, on ? 0 : kHeadEdge);
   YGNodeStyleSetPadding(fLeftV->node(), YGEdgeRight, on ? kHeadEdge : 0);
-  fLive->makeRoom(on);
+  fModeTools->justify(on ? 2 : 0);  // over the empty end of the ruler, not over bar 1
+  fClipsV->modesRight(on);
   body->relayout();
   body->invalidate();
 }
 
-void ArrangeScreen::placeModes() {
-  const float top = ArrRuler::kH + rowsAbove();
-  YGNodeStyleSetPosition(fModeTools->node(), YGEdgeTop, top);
-  fClipsV->barHeight(top);
-  YGNodeStyleSetPadding(fHeadTools->node(), YGEdgeTop, 4 + band() - kBand);
+void ArrangeScreen::modesScroll() {
+  const float y = fMode == Mode::Arrangement ? -std::max(0.f, fV.y0) : 0;
+  if (y == fModeTools->scrollOff.fY) return;
+  fModeTools->scrollOff.fY = y;
+  fModeTools->invalidate();
 }
 
 void ArrangeScreen::frameStateChanged() {

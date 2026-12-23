@@ -97,29 +97,51 @@ the page title (`addPageHead`) and section marks (`addSectionHead`). A page fade
 can draw its own things under the rows of a tab with `settingsExtra()[tabId]` (Settings > Chord sets: midiwin/chord_sets_page.cpp).
 A new tab needs its lines in `iconOf`, `tabColor` and `tabAbout`.
 
-## Settings pages in pictures (task SVT, 23 Dec 2026)
+## Settings pages in the shape of a channel (23 Dec 2026)
 
-Ilja liked the Mixer page of Settings and asked for every other tab in the same look, and for a Layout picture that says
-what can be moved.
+Ilja, 23 Dec 2026: the picture tiles of the round before (task SVT) were "too many squares", took too much room and did
+not look professional; he asked for the look of a Mixer channel: "one visual on one side and all the toggles on the other
+side". What was looked at first: the settings guidance of Windows 11, Apple and Android, Unity's preferences, Primer's
+segmented control, Logic's and Live's settings, and the options screen of Gears Tactics.
 
-- Every tab but Mixer and Plug-ins is drawn from the schema by `addVisualPage` (frame/settings_visual.cpp). A `Header`
-  row starts a card. In a card the switches come first as one row of tiles, then the rest in schema order: a choice of
-  2 to 8 fixed options is a row of tiles, an action is a tool tile, anything else (sliders, numbers, text, long or live
-  lists, live rows) stays a plain row inside the card. Search results stay plain rows.
+- Every tab but Plug-ins is built from the schema, row by row (`addVisualPage`, frame/settings_visual.cpp). A `Header`
+  row starts a section. A section is **one strip down its left side** with a small picture for every row (lit when on,
+  the chosen option's picture or its short value for a choice, a small gauge for an amount, a keycap for a key), a thin
+  line from the picture to the name, and the control at the right end. One line per setting (`kRowH`).
+- One kind of control per kind of setting, chosen by `RowView` in frame/settings.cpp: a switch; two to five short
+  options side by side in one sunk-in row (`SegRow`, when `SegRow::fits`); a longer or a live list as a drop-down that
+  shows the pictures in its menu; an amount as a bar with its number inside; a number field; a text field; a button.
+  A click anywhere on a switch's line turns it.
+- What a setting does is said in **one place, the foot of the window** (`InfoLine`), while the pointer is on its row:
+  name, default, hint. Only a line that is worked out now (`settingLive` hint, `settingNotes`) still stands under a
+  name. So a new setting needs no thought about room for its hint.
+- Short sections stand **side by side in two columns**; a long section with no neighbour stands beside itself. A row
+  fits half a page when `rowNeeds()` says so (name on up to two lines + control). In a narrow window the second
+  column goes under the first by itself (flex wrap), nothing is rebuilt.
+- **Pages inside a tab** ("tabs inside tabs"): the table `subDefs()` in settings_visual.cpp names them by the section
+  titles they hold (Look, Audio and Export have them now). A section nobody lists goes onto the last page of its tab.
+  The page's name stands in the window's fixed head, beside the tab's title and "Reset this page" (which resets the
+  whole tab). Settings opens on the page last looked at, for as long as the app runs (kept in `Prefs::run`, which is never saved).
+- A changed row draws a small ↺ between its picture and its name: a click there, or a right-click anywhere on the
+  row, puts the default back. No button appears or goes, so nothing jumps while a value is dragged.
 - The pictures are one table in frame/settings_pics.cpp, keyed by the setting's id (`general.splash`), by an option
-  (`look.density=roomy`) or by an action's id. **A new setting gets one line there** (short name + a few strokes with
-  the `P` helper); without a line a switch or action falls back to a plain row, and a choice falls back as soon as one
-  option has no picture. Keep the tile name short (about 16 letters); the full label is the tooltip and what tests find
-  (`describe()` gives the label, for an option "label: option").
-- The theme is one drop-down (`ThemeDrop`, Ilja 23 Dec: tiles for 17 themes took too much room): the closed menu shows
-  the theme in use as a picture of itself, the list has a picture beside every name, and the app wears a theme while
-  the pointer or the arrow keys are on its row; leaving without a click brings the old theme back.
-- A right-click on a tile offers "Put back to the default"; the dot in the corner says the value is not the default.
+  (`look.density=roomy`) or by an action's id, with a short name (about 16 letters) that the row shows; tests and the
+  foot of the window use the whole label (`describe()` gives the label, for an option side by side "label: option").
+  **A new setting needs nothing**: without a line in the table it gets the picture of its kind and its whole label.
+  Mixer rows use the Mixer's own pictures (`drawMixerLook`, the id-to-look table in `pictogram()`).
+- Settings > Mixer (frame/settings_mixer.cpp) keeps what is a picture to click: the channel and the Master with their
+  parts, the pictures above the fader, the fader designs. Every plain switch, choice and size is a line in a strip
+  beside the channel (`addStripSection`).
+- The theme is one drop-down (`ThemeDrop`): the closed menu shows the theme in use as a picture of itself, the list has
+  a picture beside every name, and the app wears a theme while the pointer or the arrow keys are on its row; leaving
+  without a click brings the old theme back.
 - Layout (frame/settings_layout.cpp): the picture of the window has a handle in each block's own colour (drag), an up
   and a down arrow per block, a lock on the top bar (it stays), a two-way handle on the track headers and an eye on the
   Map. Blocks glide to their place; `Tween::instant` ends that. The line under it explains the signs, the presets are
   small pictures in the same colours.
-- Cost: tiles draw only when their value or the pointer changes; nothing on these pages has a clock except the glide
-  of the Layout picture while a block moves. `fortuan_native_settings_test` checks that every page comes to rest.
+- Cost: a strip draws only when a value or the pointer changes; the foot is three small texts, a new row under the
+  pointer costs no layout; nothing on these pages has a clock except the glide of the Layout picture while a block
+  moves. `fortuan_native_settings_test` checks that every page comes to rest.
 - Test: `fortuan_native_settings_test --pages 1 --out DIR` runs only the page checks and writes `page-<tab>-N.png`
-  at 2x: every schema row must have a place on its page, nothing may be wider than the page.
+  at 2x (the pages inside a tab one after the other), `page-light-*.png` and `page-small-*.png`: every schema row must
+  have a place on a page of its tab, nothing may be wider than its page or cut short, also in a small window.

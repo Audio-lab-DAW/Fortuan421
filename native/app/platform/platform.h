@@ -168,6 +168,7 @@ class Host {
   // The installed app that an update replaces: the .app on the Mac, the program's folder on Windows. "" = none (tests,
   // self-tests, browser): then the app never looks for updates.
   virtual std::string appPath() { return {}; }
+  virtual std::string updatesBy() { return {}; }  // who else keeps this copy up to date ("Microsoft Store"); "" = Fortuan itself
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"
   virtual std::string buildLabel() { return ""; }  // which build this is beyond its version (the live preview: its commit); for reports
@@ -175,6 +176,8 @@ class Host {
   virtual int reduceMotion() { return -1; }    // the computer's "Reduce motion" (Windows: no animation effects): 1, 0, -1 unknown
   virtual int dimFlashing() { return -1; }     // the Mac's "Dim flashing lights". A change of either: AppCore::systemLookChanged()
   virtual void callLater(double seconds) {}    // one AppCore::timeUp() on the UI thread after this long, without a frame
+  // on while the song plays or records: neither the display nor the computer goes to sleep by itself. Called on the UI thread, only on a change
+  virtual void keepAwake(bool on) {}
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}

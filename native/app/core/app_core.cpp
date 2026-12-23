@@ -295,10 +295,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", s.inst});
   };
-  fDevices->openPluginWindow = [this](const dev::DeviceState& s) {
-    auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
-    plug::openPluginEditor(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", s.inst});
-  };
+  fDevices->openPluginWindow = [this](const dev::DeviceState& s) { openPlugWindow(s, true); };
+  fDevices->pluginWindowOpen = [this](const dev::DeviceState& s) { auto it = s.s.find("key"); return it != s.s.end() && plugWindowOf(it->second) != nullptr; };
   fDevices->askName = [this](const std::string& title, const std::string& first, std::function<void(const std::string&)> done) {
     ui::askText(fUi, title, first, std::move(done));
   };
@@ -320,6 +318,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     const int show = fArr->masterSelected() ? (int)s->tracks.size() : fArr->selTrack;
     if (show != fDevTrack) { fDevTrack = show; fDevices->setTrack(fDevTrack); }
     syncClipDock();
+    plugWindowsFollow();
   };
   fArr->engine().onNote = [this] { fArr->animate(); };  // a key played while the song stands: the pictures look at once
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
@@ -331,6 +330,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevTrack = t;
     fDevices->setTrack(t);
     if (fKeys) fKeys->refresh();  // its name in the keyboard's head
+    plugWindowsFollow();
   };
   // the Master row, its FX button or the Mixer's Master strip: the Master's effects show
   fArr->onSelMaster = [this] {
@@ -339,6 +339,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevices->setTracks(dev::tracksAndMaster(s->value()));  // (its level may have moved since)
     fDevTrack = (int)s->tracks.size();
     fDevices->setTrack(fDevTrack);
+    plugWindowsFollow();
   };
   // task WLP: the web app's transport bar and Map go under the devices dock (the screen made them)
   if (auto bottom = fArr->takeBottom()) { fArrBottom = root->addChild(std::move(bottom)); fArrBottom->setHidden(true); fArrBottom->fit(2); }
@@ -1133,7 +1134,7 @@ void AppCore::plugCovered() {
     if (L[i]->describe().compare(0, 7, "editor ") != 0) continue;
     std::vector<SkRect> over;
     for (size_t k = i + 1; k < L.size(); ++k)
-      if (L[k] != fUi.tooltip() && SkRect::Intersects(L[i]->winRect(), L[k]->winRect())) over.push_back(L[k]->winRect());
+      if (L[k] != fUi.tooltip() && L[k]->describe() != "plug-in opening" && SkRect::Intersects(L[i]->winRect(), L[k]->winRect())) over.push_back(L[k]->winRect());
     static_cast<plug::EditorFrame*>(L[i])->setOver(std::move(over));
   }
 }
@@ -1344,9 +1345,14 @@ void AppCore::browserSounds() {
 }
 
 void AppCore::engineReady() {
-  if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); }
+  if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
+}
+
+void AppCore::noteAwake() {
+  const bool on = fArr && (fArr->playing() || (fFiles2 && fFiles2->recording()));
+  if (on != fAwake) fHost.keepAwake(fAwake = on);
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
@@ -1356,6 +1362,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   fDrawnAt = now;
   if (fStartup || hudVisible()) fUi.presentNext();  // the HUD shows every frame's numbers
   if (fArr) fArr->stepExtras(now);
+  noteAwake();
   if (fComfort) fComfort->frame();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
   if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
@@ -1371,6 +1378,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   fViewW = widthPx / scale;
   fViewH = heightPx / scale;
   if (fArr) fArr->stepExtras(now);
+  noteAwake();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
   fUi.draw(c, widthPx, heightPx, scale, now, full);
   if (fUi.zoom() != fTopZoom) placeWindowTop();  // a small window took a smaller interface: the next frame

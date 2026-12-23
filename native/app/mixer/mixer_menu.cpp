@@ -166,17 +166,6 @@ class MixerMenu : public View {
     line->row().alignItems(1).gap(14);
     View* tiles = line->add<View>();
     addLevelTiles(tiles, fB, 60);
-    View* rate = line->add<View>();
-    rate->grow().gap(5);
-    View* rl = rate->add<View>();
-    rl->row();
-    rl->add<Label>("Updates", 1, Label::Lab)->grow();
-    fRate = rl->add<Label>("", 1, Label::Unit);
-    fRate->oneLine();
-    fSlide = rate->add<Slider>(140.f);
-    fSlide->defaultValue = 0.4f;
-    fSlide->tip = "How often the levels and pictures move. More is smoother, less is lighter on the computer";
-    fSlide->onChange = [this](float v) { set("performance.meterRate", std::to_string(10 + 5 * (int)std::lround(v * 10))); };
   }
 
   void widths(View* to) {
@@ -305,7 +294,6 @@ class MixerMenu : public View {
     if (id == "mixer.stripPx") return std::to_string((int)std::lround(o.stripW));
     if (id == "mixer.fader") return std::to_string(o.fader);
     if (id == "mixer.meterBallistics") return kFall[std::clamp(o.fall, 0, 2)];
-    if (id == "performance.meterRate") return std::to_string(o.rate);
     if (id == "pic") {
       if (!fMaster) return std::to_string(o.picture ? o.pic + 1 : 0);
       const song::Song* S = fP->song();
@@ -320,7 +308,6 @@ class MixerMenu : public View {
     else if (id == "mixer.stripPx") { o.stripW = (float)std::atof(v.c_str()); o.compact = false; }  // (Compact would hide the choice)
     else if (id == "mixer.fader") o.fader = std::atoi(v.c_str());
     else if (id == "mixer.meterBallistics") { for (int i = 0; i < 3; ++i) if (v == kFall[i]) o.fall = i; }
-    else if (id == "performance.meterRate") o.rate = std::atoi(v.c_str());
     else if (id == "pic") {
       const int k = std::atoi(v.c_str()) - 1;
       if (fMaster) {
@@ -335,9 +322,6 @@ class MixerMenu : public View {
   }
   void sync() {
     for (int k : {0, 1}) { fWho[k]->setOn(fMaster == (k == 1)); fCopy[k]->setHidden(fP->mixAB() != k); }
-    const int hz = fP->opts.rate;
-    if (!fSlide->dragging()) fSlide->setValue((hz - 10) / 50.f);
-    fRate->setText(std::to_string(hz) + " a second");
     invalidate();
   }
   void leave(std::function<void()> run) {
@@ -370,8 +354,6 @@ class MixerMenu : public View {
   SkPoint fFrom{0, 0};               // the gear, or the right-click it was opened with
   SkRect fAt = SkRect::MakeEmpty();  // where it stands
   float fOver = 0;                   // how much of the Mixer it covers there
-  Slider* fSlide = nullptr;
-  Label* fRate = nullptr;
   Button *fWho[2] = {}, *fMore = nullptr;
   LookTile* fCopy[2] = {};
 };

@@ -8,6 +8,7 @@
 //   "Fortuan Native.exe" --selftest-window <dir>   opens the window, runs 4 s, writes window.json
 #include <windows.h>
 #include <windowsx.h>
+#include <appmodel.h>   // is this the copy from the Microsoft Store
 #include <commdlg.h>
 #include <dwmapi.h>
 #include <imm.h>
@@ -503,8 +504,12 @@ class WinWindow : public fn::Host {
   void quit() override { PostMessageW(hwnd, WM_CLOSE, 0, 0); }
   std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
   bool installed = false;  // the app as the user opened it (not a self-test): updates may replace its folder
+  std::string updatesBy() override {
+    UINT32 n = 0;
+    return GetCurrentPackageFullName(&n, nullptr) == APPMODEL_ERROR_NO_PACKAGE ? "" : "Microsoft Store";
+  }
   std::string appPath() override {
-    if (!installed) return {};
+    if (!installed || !updatesBy().empty()) return {};  // Windows keeps the Store's folder locked, the Store replaces it
     std::wstring p(32768, 0);
     p.resize(GetModuleFileNameW(nullptr, p.data(), (DWORD)p.size()));
     return toUtf8(p.substr(0, p.find_last_of(L'\\')));
@@ -536,6 +541,7 @@ class WinWindow : public fn::Host {
   }
   UINT_PTR lastLater = 100;  // every call its own timer: a short one must not take the place of a long one
   void callLater(double seconds) override { SetTimer(hwnd, ++lastLater, (UINT)std::clamp(seconds * 1000, 10.0, 86400000.0), nullptr); }
+  void keepAwake(bool on) override { SetThreadExecutionState(ES_CONTINUOUS | (on ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0)); }
   double displayHz() override {
     if (!hwnd) return 60;
     MONITORINFOEXW mi = {};

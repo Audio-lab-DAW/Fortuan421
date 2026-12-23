@@ -227,6 +227,7 @@ class Slider : public ValueView {
   void setLook(Look l, std::string name = {});  // Text, Flat and Sunk write `name` at the left and the read-out at the right
   Look look() const { return fLook; }
   void setRead(std::string s);  // the read-out of a look with text inside (without it: `format`, else percent)
+  const std::string& read() const { return fRead; }
   const std::string& name() const { return fName; }
   float pad() const { return fLook == Plain ? 7.f : 2.f; }  // the travel stops this far inside the ends
   // a slider that is a device's parameter shows what a dial shows: the red dot of its lane (hollow when the lane is
