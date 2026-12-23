@@ -112,6 +112,15 @@ const Line kLines[] = {
      " || Light > Photon ring: ring* orbits / pgap pfade glow | Hawking: hawk* htemp hdel / c:hdsync / c:hdnote | Second output: c:hout"
      " || Orbit > Orbit: cap* oper / c:osync / c:onote | Loop: odec insp loop"
      " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: pdel / c:pdsync / c:pdnote | Tone: lo= hi= / res | Drift: drift drate"},
+    {"acen", true,
+     "Start > Mode: c:mode / c:shot c:mono | Voice: voices glide / tune fine | Length: c:lsync / c:lnote / len ticks drift | Compare: c:ab / c:setb | ~Output: level* + morph"
+     " || Reactor > Isotope: c:iso / charge! + half stab | Reactions: fiss fus e115 / ipos ctrack seed | Sample: c:buf / sstart ssize"
+     " || Sweep > Charge: cenv* ctime | Pitch: c:plock / penv* ptime | Hit: accent | Sub: c:suboct / c:subiso / sub* | Envelope: aa ah ad / as ar"
+     " || Amps > Order: c:config / c:asel | Bend: a1* a1amt / lens folds | Lattice: c:lfix / a2* a2amt lring / lshape lsize | Beam: c:bpol / a3* a3amt bsweep btime"
+     " || Focus > Focus: c:fshape / c:belly / focus* | Emitters: e1x e2x e3x / e1y e2y e3y"
+     " || Talk > Text: c:text / c:rand | Mouth: talk! + lang / tongue throat | Steps: c:tsync / c:tstep / tseed tloop"
+     " || Abduct > Abduct: c:abd c:abhold / c:abdir / c:abmw | Pull: c:absync / c:abnote / abdep* abtime | Wobble: abwob abrate absnap | Field: space* shim | Echo: c:enote / echo efb"
+     " || Motion > Wave 1: c:w1shape / c:w1to / w1rate w1amt | Wave 1 time: c:w1sync / c:w1note / c:w1retrig | Wave 2: c:w2shape / c:w2to / w2rate w2amt | Wave 2 time: c:w2sync / c:w2note / c:w2retrig | Envelope 2: c:mto / ma mh md / ms mr mamt"},
     {"grid", true,
      "Filter: cutoff! + res | Envelope: a d / s r | Voices: det | ~Output: gain*"},
     {"latt", true,
