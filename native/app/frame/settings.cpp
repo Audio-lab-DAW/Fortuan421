@@ -1,6 +1,7 @@
 #include "frame/settings.h"
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
+#include "frame/axolotl.h"
 #include "frame/splash.h"
 
 #include <algorithm>
@@ -363,10 +364,9 @@ class SettingsView : public Box {
       int i = idx++;
       fTabs.push_back(tabs->add<TabItem>(t.id, t.title, [this, i] { select(i); }));
     }
-    // task SPN (Ilja 21 Dec 2026): the Settings card under the tabs shows the splash picture and title, like the page's
-    fArt = side->add<ArtView>(Art::Splash, 0.5f, 1.f, 6.f);
-    fArt->height(150);  // the bottom stays (title), a little sky is cut
-    fArt->tip = "About Fortuan";
+    // the Fortuan card under the tabs (Ilja, 23 Dec 2026): the wireframe axolotl turning, the name and the version under it
+    fArt = side->add<AxolotlCard>();
+    fArt->height(172);
     fArt->onClick = [this] { if (fRun) fRun("app.about"); };
     fScroll = body->add<ScrollView>();
     fScroll->grow();
@@ -402,7 +402,7 @@ class SettingsView : public Box {
     if (w == fW && h == fH) return;
     fW = w; fH = h;
     width(w).height(h);
-    fArt->setHidden(h < 530);
+    fArt->setHidden(h < 560);
   }
   static constexpr float kMinW = 660;
   int tab() const { return fTab; }
@@ -514,7 +514,7 @@ class SettingsView : public Box {
   std::function<void(const std::string&)> fRun;
   TextField* fSearch;
   ScrollView* fScroll;
-  ArtView* fArt = nullptr;  // the Fortuan card: a click opens About
+  AxolotlCard* fArt = nullptr;  // the Fortuan card: a click opens About
   View *fSide = nullptr, *fCard = nullptr;
   float fW = 820, fH = 700;
   std::vector<TabItem*> fTabs;
