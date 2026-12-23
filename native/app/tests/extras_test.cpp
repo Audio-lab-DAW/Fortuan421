@@ -721,7 +721,7 @@ void testChainPlus(const std::string& out) {
   press(plus("add note effect")[0]);
   check(add("nseq"), "the Step Sequencer is added");
   if (const auto* d = dev::Catalog::get().fx("nseq"))
-    check(d->tabs.size() == 3 && d->tabs[0].name == "Play" && d->tabs[1].name == "Pitch" && d->tabs[2].name == "Level", "its tabs are Play, Pitch and Level");
+    check(d->tabs.size() == 5 && d->tabs[0].name == "Play" && d->tabs[1].name == "Pitch" && d->tabs[3].name == "Level", "its tabs are Play, two for the pitches and two for the levels");
   else check(false, "the Step Sequencer is in the catalog");
   a.png("plus-part2.png");
   a.app->key({true, false, Key::Escape, 0});
