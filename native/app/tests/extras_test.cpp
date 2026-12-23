@@ -48,6 +48,11 @@ void check(bool ok, const std::string& what) {
   std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
   if (!ok) ++gFails;
 }
+SkRect panelOf(const dev::DevicesDock* d) {  // the round devices panel, window points
+  const SkRect r = d->panelRect(), at = d->winRect();
+  const float s = d->winScale();
+  return SkRect::MakeXYWH(at.left() + r.left() * s, at.top() + r.top() * s, r.width() * s, r.height() * s);
+}
 struct TestHost : Host {
   std::string dir;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -363,7 +368,7 @@ void testFloating(const std::string& out) {
   auto& W = a.app->ui();
   A->selectTrack(1);
   a.settle(1);
-  const SkRect panel = D->winShape().getBounds(), bar = A->transportRow()->children()[0]->winRect(), map = A->mapPanel()->winRect();
+  const SkRect panel = panelOf(D), bar = A->transportRow()->children()[0]->winRect(), map = A->mapPanel()->winRect();
   auto in = [&](SkPoint p, const ui::View* v) { for (const ui::View* k = W.viewAt(p); k; k = k->parent()) if (k == v) return true; return false; };
   check(std::fabs(A->timeline()->winArea().bottom() - map.top()) < 1, "the tracks go on behind the devices and the transport bar, down to the Map");
   check(A->timeline()->winRect().bottom() <= panel.top(), "scrolling counts only what is in the clear");
@@ -448,7 +453,7 @@ void testFloating(const std::string& out) {
     A->scrollBy(0, 1e6f);
     a.settle(0.3);
     const float foot = A->timeline()->winRect().top() + A->contentHeight() - A->view().y0;
-    check(foot <= D->winShape().getBounds().top() - 20, "the last tracks scroll clear of the devices panel (" + std::to_string(D->winShape().getBounds().top() - foot) + " points)");
+    check(foot <= panelOf(D).top() - 20, "the last tracks scroll clear of the devices panel (" + std::to_string(panelOf(D).top() - foot) + " points)");
     a.png("float-end.png");
     A->scrollBy(0, y - A->view().y0);
     a.settle(1);

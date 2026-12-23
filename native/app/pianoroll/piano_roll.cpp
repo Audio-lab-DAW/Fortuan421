@@ -1119,11 +1119,6 @@ void PrCanvas::paintOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(fBox, fillP(withAlpha(x.th.accent, 0.12f)));
     c->drawRect(fBox.makeInset(0.5f, 0.5f), lineP(withAlpha(x.th.accent, 0.85f)));
   }
-  if (fR->inClip) {  // the frame in the clip's colour (the page's #pr.pic::before), from the clip's start
-    SkPaint fp = lineP(fR->color, 1.5f);
-    fp.setAntiAlias(true);
-    c->drawRoundRect(SkRect::MakeLTRB(KEYW + 0.75f, 0.75f, bounds().width() - 0.75f, bounds().height() - 0.75f), 6, 6, fp);
-  }
 }
 
 bool PrCanvas::scroll(const ScrollEvent& e, SkPoint p) {
