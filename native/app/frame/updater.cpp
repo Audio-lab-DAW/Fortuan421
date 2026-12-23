@@ -3,10 +3,13 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 
+#include "arrange/fortuan_logo.h"
+#include "core/ui/materials.h"
 #include "frame/store.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
@@ -172,6 +175,9 @@ void Updater::tryFeed(size_t i) {
     if (!ok || !parsed) { tryFeed(i + 1); return; }  // the next of the repo's names
     fMan = Manifest::parse(j, fPlat);
     if (!fMan.valid || fMan.url.rfind(fOrigin, 0) != 0) { fError = "The new version is still being published"; set(UpToDate); return; }
+    fTop = fMan;
+    lastCheck = (double)std::time(nullptr);
+    if (onChecked) onChecked();
     const bool found = newer(fMan);
     fNewest = found ? fMan.label() : "";
     set(found ? Available : UpToDate);
@@ -181,6 +187,17 @@ void Updater::tryFeed(size_t i) {
 
 void Updater::download() {
   if (fState == Available) start();
+}
+
+void Updater::measure() {
+  if (fMeasured || !fIO.appSize) return;
+  fMeasured = true;
+  auto work = [this, size = fIO.appSize]() -> std::function<void()> {
+    const double b = size();
+    return [this, b] { fAppSize = b; if (onChange) onChange(); };
+  };
+  if (fIO.background) fIO.background(work);
+  else work()();
 }
 
 void Updater::findOlder() {
@@ -310,6 +327,24 @@ std::string shortLine(const std::string& l, size_t n = 90) {
   return l.substr(0, k) + "…";
 }
 
+// "v1.829 The devices panel…" without its number
+std::string bareLine(const std::string& l) {
+  const size_t k = l.find(' ');
+  return l.size() > 1 && l[0] == 'v' && l[1] >= '0' && l[1] <= '9' && k != std::string::npos ? l.substr(k + 1) : l;
+}
+
+// a note as a short point: its first sentence, or as many whole parts of it as fit
+std::string pointOf(const std::string& l, size_t n = 76) {
+  std::string t = bareLine(l);
+  size_t end = std::string::npos;
+  for (const char* stop : {". ", ": ", "; "}) end = std::min(end, t.find(stop));
+  if (end != std::string::npos) t.resize(end);
+  while (!t.empty() && t.back() == '.') t.pop_back();
+  if (t.size() <= n) return t;
+  const size_t k = t.rfind(", ", n);
+  return k != std::string::npos && k > 24 ? t.substr(0, k) : shortLine(t, n);
+}
+
 class ShareBar : public View {  // how much of the download is there; repaints only when the number changes
  public:
   ShareBar() { height(6); }
@@ -329,12 +364,6 @@ class ShareBar : public View {  // how much of the download is there; repaints o
   double fS = 0;
 };
 
-// "v1.829 The devices panel…" without its number
-std::string bareLine(const std::string& l) {
-  const size_t k = l.find(' ');
-  return l.size() > 1 && l[0] == 'v' && l[1] >= '0' && l[1] <= '9' && k != std::string::npos ? l.substr(k + 1) : l;
-}
-
 // "2026-12-22" as "22 Dec 2026"
 std::string dayText(const std::string& d) {
   static const char* const mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
@@ -343,15 +372,89 @@ std::string dayText(const std::string& d) {
   return std::to_string(n) + " " + mon[m - 1] + " " + std::to_string(y);
 }
 
+std::string megabytes(double b) { return std::to_string((long long)(b / 1e6 + 0.5)) + " MB"; }
+
+// "Today 14:05", "Yesterday 09:10", "20 Dec 2026"
+std::string checkedText(double t) {
+  if (t <= 0) return "Never";
+  auto day = [](std::time_t s) { std::tm m = *std::localtime(&s); return m; };
+  const std::time_t now = std::time(nullptr);
+  const std::tm a = day((std::time_t)t), b = day(now), y = day(now - 86400);
+  auto same = [](const std::tm& p, const std::tm& q) { return p.tm_year == q.tm_year && p.tm_yday == q.tm_yday; };
+  char s[40];
+  if (same(a, b) || same(a, y)) std::snprintf(s, sizeof s, "%s %02d:%02d", same(a, b) ? "Today" : "Yesterday", a.tm_hour, a.tm_min);
+  else {
+    std::snprintf(s, sizeof s, "%04d-%02d-%02d", a.tm_year + 1900, a.tm_mon + 1, a.tm_mday);
+    return dayText(s);
+  }
+  return s;
+}
+
+class LogoView : public View {
+ public:
+  LogoView() { width(52).height(52); shrink(0); }
+  bool hitSelf(SkPoint) const override { return false; }
+  void paint(SkCanvas* c, const Ctx& x) override { drawFortuanLogo(c, bounds(), logoLook(x.th.panel2, true)); }
+};
+
+// a sunk-in box with a name and a value; its walls catch the light of the lit button near it
+class FactBox : public View {
+ public:
+  FactBox(const std::string& name) {
+    padding(9, 12).gap(3);
+    grow().shrink(1);
+    width(0);
+    add<Label>(name, 1, Label::Mut)->oneLine();
+    fV = add<Label>("", 3, Label::Ink, 600);
+    fV->oneLine();
+    fS = add<Label>("", 1, Label::Mut);
+    fS->oneLine();
+  }
+  void set(const std::string& v, const std::string& s, bool lit = false) {
+    if (v != fV->text()) fV->setText(v);
+    if (s != fS->text()) fS->setText(s);
+    fV->setRole(lit ? Label::Accent : Label::Ink);
+  }
+  bool hitSelf(SkPoint) const override { return false; }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    Lit lit(this, c, x);
+    lit.ready();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(x.th.display);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 7, 7), p);
+    lit.screen(bounds(), 7);
+  }
+
+ private:
+  Label *fV, *fS;
+};
+
 class UpdateView : public Box {
  public:
   UpdateView(Updater& u) : Box(Box::Panel2, 8, true), fU(u) {
-    width(460).padding(18).gap(10);
+    width(520).padding(18).gap(12);
     outset = 14;
-    fTitle = add<Label>("", 4, Label::Ink, 600);
-    fBody = add<Label>("", 2, Label::Lab);
-    fBody->lines(10);
+    View* top = add<View>();
+    top->row().gap(12).alignItems(1);
+    View* words = top->add<View>();
+    words->grow().shrink(1).gap(5);
+    words->width(0);
+    fTitle = words->add<Label>("", 4, Label::Ink, 600);
+    fBody = words->add<Label>("", 2, Label::Lab);
+    fBody->lines(6);
+    top->add<LogoView>();
+    fFacts = add<View>();
+    fFacts->row().gap(8);
+    fInstalled = fFacts->add<FactBox>("Installed");
+    fNewest = fFacts->add<FactBox>("Newest");
+    View* apart = fFacts->add<View>();  // the time stands on its own
+    apart->width(8);
+    fChecked = fFacts->add<FactBox>("Last checked");
+    fPoints = add<View>();
+    fPoints->gap(5);
     fBar = add<ShareBar>();
+    fSizes = add<Label>("", 1, Label::Mut);
     fScroll = add<ScrollView>();
     fScroll->height(330);
     fScroll->content()->gap(12);
@@ -365,6 +468,7 @@ class UpdateView : public Box {
     fGo->setOn(true);
     fU.view = this;
     fU.onChange = [this] { refresh(); };
+    fU.measure();
     refresh();
   }
   ~UpdateView() override { if (fU.view == this) { fU.view = nullptr; fU.onChange = nullptr; } }
@@ -424,7 +528,7 @@ class UpdateView : public Box {
       std::istringstream is(m.notes);
       int n = 0;
       for (std::string l; std::getline(is, l);)
-        if (++n <= 3) text->add<Label>("• " + shortLine(bareLine(l), 80), 2, Label::Lab)->lines(3);
+        if (++n <= 3) text->add<Label>("• " + pointOf(l), 2, Label::Lab)->lines(3);
       if (n > 3) text->add<Label>("and " + std::to_string(n - 3) + " more", 1, Label::Mut);
       Button* b = r->add<Button>("Go back to " + m.version, [this, m] {
         fList = false;
@@ -445,6 +549,7 @@ class UpdateView : public Box {
     fTitle->setText("Revert to older version");
     fBody->setText(b);
     fBar->setHidden(true);
+    for (View* v : {(View*)fFacts, (View*)fPoints, (View*)fSizes}) v->setHidden(true);
     fOlder->setHidden(true);
     fGo->setHidden(true);
     fLater->setText("Back");
@@ -453,8 +558,45 @@ class UpdateView : public Box {
     fListShown = st;
     fShown = -1;
   }
+  // short points: what is new since this version
+  void fillPoints(bool on) {
+    const std::string key = on ? fU.manifest().label() : "";
+    if (key == fPointsOf) return;
+    fPointsOf = key;
+    fPoints->clearChildren();
+    fPoints->setHidden(!on);
+    if (on) {
+      const auto lines = fU.newSince();
+      if (!lines.empty()) fPoints->add<Label>("What's new", 2, Label::Ink, 600);
+      for (size_t i = 0; i < lines.size() && i < 5; ++i) fPoints->add<Label>("• " + pointOf(lines[i]), 2, Label::Lab)->lines(2);
+      if (lines.size() > 5) fPoints->add<Label>("and " + std::to_string(lines.size() - 5) + " more", 1, Label::Mut);
+    }
+    relayout();
+  }
+  void refreshFacts() {
+    auto build = [](int b) { return b ? "Build " + std::to_string(b) : std::string("Built by hand"); };
+    const Manifest& n = fU.newest();
+    const bool newer = n.valid && fU.newer(n);
+    fInstalled->set(fU.current(), build(fU.build()));
+    if (n.valid) fNewest->set(newer ? n.version : fU.current(), build(newer ? n.build : fU.build()), newer);
+    else fNewest->set("–", "Not known yet");
+    const std::string when = checkedText(fU.lastCheck);
+    const size_t gap = when.find(' ');
+    const bool time = when.find(':') != std::string::npos;
+    fChecked->set(time ? when.substr(gap + 1) : when, time ? when.substr(0, gap) : "");
+    std::string s;
+    if (fU.appSize() > 0) s = "Fortuan is " + megabytes(fU.appSize()) + " on this computer";
+    const auto st = fU.state();
+    if ((st == Updater::Available || st == Updater::Downloading) && fU.manifest().size > 5e5)
+      s += (s.empty() ? "The download is " : ", the download ") + megabytes(fU.manifest().size);
+    if (s != fSizes->text()) { fSizes->setText(s); relayout(); }
+    fSizes->setHidden(s.empty());
+  }
   void refresh() {
     if (fList) { refreshList(); return; }
+    fFacts->setHidden(false);
+    fPoints->setHidden(fPointsOf.empty());
+    refreshFacts();
     fListShown = -1;
     fScroll->setHidden(true);
     fGo->setHidden(false);
@@ -462,24 +604,18 @@ class UpdateView : public Box {
     std::string t, b, g = "Update now", l = "Later";
     const auto st = fU.state();
     switch (st) {
-      case Updater::Idle: t = "Check for updates"; b = "You have version " + fU.current() + "."; g = "Check now"; break;
+      case Updater::Idle: t = "Check for updates"; b = "See whether there is a newer Fortuan."; g = "Check now"; break;
       case Updater::Checking: t = "Looking for a new version…"; g = "Checking"; l = "Close"; break;
       case Updater::UpToDate:
         t = "Fortuan is up to date";
-        b = fU.error().empty() ? "You have version " + fU.current() + ", the newest one." : fU.error();
+        b = fU.error().empty() ? "You have the newest version." : fU.error();
         g = "Check again"; l = "Close";
         break;
       case Updater::Available: {
         t = "New update available";
-        char mb[32] = "";
-        std::snprintf(mb, sizeof mb, ", %.0f MB", fU.manifest().size / 1e6);
-        b = "Version " + fU.manifest().label() + (fU.manifest().size > 5e5 ? mb : "") + ". You have " + fU.current() + ".\n";
-        auto lines = fU.newSince();
-        for (size_t i = 0; i < lines.size() && i < 3; ++i) b += "• " + shortLine(lines[i]) + "\n";
-        if (lines.size() > 3) b += "and " + std::to_string(lines.size() - 3) + " more\n";
+        b = "Fortuan " + fU.manifest().version + " is out.";
         const std::string why = fU.whyNot();
-        if (!why.empty()) { b += "\n" + why; g = "Copy the download address"; }
-        while (!b.empty() && b.back() == '\n') b.pop_back();
+        if (!why.empty()) { b = why; g = "Copy the download address"; }
         break;
       }
       case Updater::Downloading:
@@ -497,6 +633,7 @@ class UpdateView : public Box {
         break;
       case Updater::Failed: t = back ? "Going back did not work" : "The update did not work"; b = fU.error() + "\nYour Fortuan was not changed."; g = "Try again"; l = "Close"; break;
     }
+    fillPoints(!back && (st == Updater::Available || st == Updater::Downloading || st == Updater::Preparing || st == Updater::Ready));
     fTitle->setText(t);
     fBody->setText(b);
     fBar->setHidden(st != Updater::Downloading && st != Updater::Preparing);
@@ -511,6 +648,10 @@ class UpdateView : public Box {
   }
   Updater& fU;
   Label *fTitle, *fBody;
+  View *fFacts, *fPoints;
+  FactBox *fInstalled, *fNewest, *fChecked;
+  Label* fSizes;
+  std::string fPointsOf;
   ShareBar* fBar;
   ScrollView* fScroll;
   Button *fLater, *fGo, *fOlder;
