@@ -1777,8 +1777,8 @@ int main(int argc, char** argv) {
       shot2("quantize-row-in-clip");
       check(full == 0 && bit(pic, "Feel") && !bit(pic, "More"), "everything fits at 1440");
       for (int w : {1000, 800, 640}) {
-        auto small = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, H, SkColorSpace::MakeSRGB()));
-        for (int i = 0; i < 24; ++i) app.draw(small->getCanvas(), w, H, 1, now += 1 / 60.0, true);
+        auto narrow = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(w, H, SkColorSpace::MakeSRGB()));
+        for (int i = 0; i < 24; ++i) app.draw(narrow->getCanvas(), w, H, 1, now += 1 / 60.0, true);
         const SkRect b = pic->winRect();
         bool in = true;
         for (auto& v : pic->children()) if (!v->hidden()) in &= v->winRect().left() >= b.left() && v->winRect().right() <= b.right() + 0.5f;
@@ -1786,7 +1786,7 @@ int main(int argc, char** argv) {
         check(bit(pic, "Quantize") && bit(pic, "Strength") && bit(pic, "Advanced") && bit(pic, "More"), "the quantize controls stay, the rest is in More");
         if (w == 1000) {
           SkPixmap pm;
-          small->peekPixels(&pm);
+          narrow->peekPixels(&pm);
           SkFILEWStream f((out + "/quantize-row-narrow.png").c_str());
           SkPngEncoder::Encode(&f, pm, {});
         }
