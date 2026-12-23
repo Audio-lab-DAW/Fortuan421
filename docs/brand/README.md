@@ -11,7 +11,7 @@ wave, two waves, each half as tall as the one before. That is 4 : 2 : 1 twice ov
 | Shortcut icon (Dock, desktop, taskbar, Finder, Explorer) | the cartouche with the numbers 4:2:1 above it | `fortuan-app-icon.svg` |
 | Icon at 16 to 32 px, and the logo alone | the cartouche | `fortuan-logo.svg` |
 | Inside the software | the cartouche with dots under it: four, two, one | `fortuan-logo-dots.svg`; drawn live by `ui::drawFortuanLogo` with `dots = true` (`native/app/arrange/fortuan_logo.h`) |
-| Settings button, left end of the transport bar | the cartouche, drawn live by the same function; it moves only under the pointer and on a press | `native/app/arrange/settings_mark.cpp` |
+| Settings button, left end of the transport bar | the pill alone is the whole button; under the pointer it goes a little sideways and the end line comes out in gold, and it stays so while Settings is open | `native/app/arrange/settings_mark.cpp` |
 
 Rules Ilja set:
 - The wave is cut out of a solid pill. The pill is never an outline in the main logo.
