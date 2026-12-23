@@ -826,6 +826,15 @@ int main(int argc, const char* argv[]) {
     mw.halfRes = mw.core->frame().prefs.flag("performance.halfRes");
     mw.updateDrawableSize();
     [NSApp activateIgnoringOtherApps:YES];
+    // Ilja, 22 Dec 2026: always starts in full screen, the Mac's own one with its own desktop. Once the app has finished
+    // launching: before that macOS can ignore it. Not in the self-tests and benchmarks, which measure a window of a known size.
+    if (mw.installed && mw.core->frame().prefs.flag("general.fullScreen"))
+      [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidFinishLaunchingNotification object:nil
+                                                       queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification*) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+          if (mw.core && !(mw.window.styleMask & NSWindowStyleMaskFullScreen)) mw.toggleFullScreen();
+        });
+      }];
     // asked to end from outside (kill, a script): keep the unsaved changes and end cleanly, it is not a crash
     signal(SIGTERM, SIG_IGN);
     static dispatch_source_t term = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());

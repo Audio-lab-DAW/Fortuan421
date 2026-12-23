@@ -741,6 +741,10 @@ int main(int argc, char** argv) {
       give(sing, "vxsyn");
       give(kit, "vxkit");
       give(ctx, "cortex");
+      check(V.listens(ctx) && inst(ctx).get("src").str() == "Audio" && FS.monitorLine().find("\"id\":\"" + ctx + "\"") != std::string::npos, "a new Cortex has its microphone on at once: " + FS.monitorLine());
+      V.ask(ctx, dev::VoiceAsk::Listen, {});
+      settle(0.1);
+      check(!V.listens(ctx) && inst(ctx).get("src").str() == "MIDI" && FS.monitorLine().empty(), "its button switches it off: only notes");
       check(V.kind(*A->song(), A->song()->trackIndex(sing)) == "vxsyn" && !V.live(a) && V.live(kit), "Sing Synth, Mouth Kit and Cortex can listen, others not");
 
       // Sing Synth: arming it listens; what it plays is recorded
@@ -824,14 +828,14 @@ int main(int argc, char** argv) {
       V.ask(kit, dev::VoiceAsk::Forget, {});
       check(V.live(kit)->known[0] == 0 && V.sentKit().find("\"def\":[0,1,2,3]") != std::string::npos, "Forget: the built-in kick is back");
 
-      // Cortex: Listen plays it from the input, off again from its notes
+      // Cortex: its button switches the microphone on and off
       V.ask(ctx, dev::VoiceAsk::Listen, {});
-      check(V.listens(ctx) && inst(ctx).get("src").str() == "Audio" && V.listens(kit), "Listen: Cortex plays from the input");
+      check(V.listens(ctx) && inst(ctx).get("src").str() == "Audio" && V.listens(kit), "on again: Cortex plays from the input");
       app->showDevices(true);
       A->selectTrack(A->song()->trackIndex(ctx));
       shot("voice-cortex");
       auto* cp = app->devicesDock()->chain()->panel("inst");
-      check(cp && cp->voiceButton(dev::VoiceAsk::Listen) && cp->voiceButton(dev::VoiceAsk::Listen)->describe() == "Listening", "its button shows that it listens");
+      check(cp && cp->voiceButton(dev::VoiceAsk::Listen) && cp->voiceButton(dev::VoiceAsk::Listen)->describe() == "Microphone on", "its button says that the microphone is on");
       A->selectTrack(A->song()->trackIndex(kit));
       hit(31, "snare", true);
       shot("voice-kit");
@@ -840,7 +844,7 @@ int main(int argc, char** argv) {
       for (int i = 0; i < 40; ++i) { sung(i < 20 ? 57 : 60, (i < 20 ? 57 : 60) + 0.4 * std::sin(i * 0.7)); settle(0.02); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
       shot("voice-sing");
       V.ask(ctx, dev::VoiceAsk::Listen, {});
-      check(!V.listens(ctx) && inst(ctx).get("src").str() == "MIDI", "off: Cortex plays its notes again");
+      check(!V.listens(ctx) && inst(ctx).get("src").str() == "MIDI", "off: Cortex plays only its notes");
       S->deleteTrack(S->trackIndex(kit));
       A->edited(true);
       settle(0.1);
