@@ -1774,7 +1774,8 @@ void Tabs::select(int i) {
 namespace {
 class DialogView : public Box {
  public:
-  DialogView(std::function<void(int)> done) : Box(Box::Panel2, 8, true), fDone(std::move(done)) {
+  DialogView(std::function<void(int)> done) : Box(Box::Panel2, kWindowCorner, true), fDone(std::move(done)) {
+    question = true;
     width(380).padding(18).gap(12);
     outset = 12;
   }

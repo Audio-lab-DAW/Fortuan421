@@ -290,7 +290,7 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
   ModReach o;
   Value M = track.get("mods");
   bool known = true, drawn = true;
-  double near = 0;                                   // the parts of `now` the app only knows roughly
+  double rough = 0;                                   // the parts of `now` the app only knows roughly
   struct Run { Value m; double d, x, perB; };        // an LFO, Random or Steps: its depth, cycles now, beats a cycle
   std::vector<Run> runs;
   for (size_t i = 0; i < M.size(); ++i) {
@@ -323,13 +323,13 @@ ModReach modReach(const Value& track, const std::string& pid, double beat, doubl
       if (!exact) known = false;
       if (per <= 0 && (bps <= 0 || sec < 0)) { drawn = false; continue; }
       const double x = per > 0 ? beat / per : sec * hz, v = modAt(m, x) * d;
-      if (exact) o.now += v; else near += v;
+      if (exact) o.now += v; else rough += v;
       runs.push_back({m, d, x, per > 0 ? per : bps / hz});
     }
   }
   o.live = o.any && known;
   o.shown = o.any && drawn;
-  if (o.shown && !o.live) o.now += near;
+  if (o.shown && !o.live) o.now += rough;
   if (o.shown && !runs.empty()) {
     double span = 0;
     for (auto& r : runs) span = std::max(span, r.perB);

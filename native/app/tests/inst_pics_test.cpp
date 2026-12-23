@@ -510,6 +510,8 @@ int main(int argc, char** argv) {
         on = id == "inst" ? 0 : 1;
         A->selectTrack(on);
         settle(0.5);
+        D->chain()->reveal(id);  // the effect may stand right of the window's edge
+        settle(0.5);
         panel()->applyPreset(2);
         settle(0.4);
         const int p0 = now();
@@ -862,9 +864,15 @@ int main(int argc, char** argv) {
       };
       auto choose = [&](const std::string& button, const std::string& item) {
         ui::View* b = find(panel(), button);
-        check(b != nullptr, "choices: the button '" + button + "' shows");
-        if (!b) return;
-        click(b);
+        ui::View* strip = b ? nullptr : find(panel(), "choice " + button);  // the choices side by side: a right click lists them
+        check(b || strip, "choices: '" + button + "' shows");
+        if (strip) {
+          const SkPoint q = strip->winRect().center();
+          app->pointer({PointerEvent::Down, q.x(), q.y(), 1, 1, 0});
+          app->pointer({PointerEvent::Up, q.x(), q.y(), 1, 1, 0});
+          settle(0.35);
+        } else if (b) click(b);
+        else return;
         if (item.empty()) return;  // an on / off button
         ui::View* m = nullptr;
         for (ui::View* l : app->ui().layers()) if (!m) m = find(l, item);

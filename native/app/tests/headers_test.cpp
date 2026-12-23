@@ -10,6 +10,7 @@
 #include <string>
 #include <thread>
 
+#include "core/ui/win_tab.h"
 #include "arrange/arrange.h"
 #include "arrange/hdr_window.h"
 #include "core/app_core.h"
@@ -217,8 +218,12 @@ int main(int argc, char** argv) {
     A->hdrChange(L, false);
     shot("3-custom");
   }
-  drag(in(w, {60, 16}), in(w, {100, 40}));
-  check(w->winRect().left() > hd->winRect().right() + 30, "the title moves the window");
+  {  // by the name on its pill
+    const SkRect t = ui::winTabOf(w)->winRect();
+    const SkPoint g{t.left() + 12, t.centerY()};
+    drag(g, {g.x() + 40, g.y() + 24});
+  }
+  check(w->winRect().left() > hd->winRect().right() + 30, "its pill moves the window");
 
   // ---- ready-made layouts, and the own one comes back
   const HdrLayout mine = A->hdr.norm;

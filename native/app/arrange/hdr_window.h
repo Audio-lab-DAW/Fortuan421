@@ -23,6 +23,7 @@ class HdrWindow : public View {
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   std::string describe() const override { return "Track controls"; }
+  float cornerRadius() const override { return 10; }
   // local points (the tests press them)
   SkRect button(Act a) const;           // empty = not there now
   SkRect partRect(int part) const;      // on the track or in the tray

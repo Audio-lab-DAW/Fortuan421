@@ -80,7 +80,6 @@ class HintLine : public View {
   void setText(const std::string& status);
   void setHint(const std::string& hint, uint32_t mods);
   const std::string& hint() const { return fHint; }
-  float statusWidth() const;
   bool on = true;  // Settings > General: off = only the engine's state
   bool hitSelf(SkPoint) const override { return false; }
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -104,6 +103,9 @@ class LocatorLcd : public View {
   double beat() const;
   const song::Section* part() const;  // the part of the song (section) it lies in, null = none
   std::function<void(SkPoint)> onMenu;  // right-click
+  // where the part's colour shows: a dot before its name, a short line at the outer end, or the flag alone
+  enum Look { Dot, Line, Flag };
+  static int look;
 
  private:
   ArrangeScreen* fS;

@@ -10,6 +10,7 @@
 #include "include/core/SkRRect.h"
 #include "core/safe_text.h"
 #include "frame/splash.h"
+#include "core/ui/win_tab.h"
 #include "include/core/SkImage.h"
 #include "yoga/Yoga.h"
 
@@ -158,9 +159,8 @@ View* openHistory(Window& w, HistoryModel& m, SkPoint at, int dir, std::function
   const size_t n = redo.size() + undo.size();
   View* top = b->add<View>();
   top->row().alignItems(1);
-  top->add<Label>(dir < 0 ? "Undo history" : dir > 0 ? "Redo history" : "History", 3, Label::Ink, 600);
-  top->add<View>()->grow();
   top->add<Label>(std::to_string(n) + (n == 1 ? " step" : " steps"), 1, Label::Mut);
+  addWinTab(b, top, dir < 0 ? "Undo history" : dir > 0 ? "Redo history" : "History");
   ScrollView* sv = b->add<ScrollView>();
   sv->height(300);
   View* c = sv->content();
@@ -203,9 +203,8 @@ View* openStart(Window& w, const std::vector<std::string>& recent, StartActions 
   Window* win = &w;
   View* top = b->add<View>();
   top->row().alignItems(1).gap(10);
-  top->add<Label>("Fortuan", 4, Label::Ink, 600);
-  top->add<View>()->grow();
   top->add<Button>("Open a file…", [a, win, b] { win->closeLayer(b); if (a.openFile) a.openFile(); });
+  addWinTab(b, top, "Fortuan");
   View* body = b->add<View>();
   body->row().gap(18);
   View* left = body->add<View>();

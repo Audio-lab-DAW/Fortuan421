@@ -20,6 +20,7 @@
 #include "devices/add_sketch.h"
 #include "devices/browser.h"
 #include "devices/design.h"
+#include "devices/emblems.h"
 #include "devices/dock.h"
 #include "devices/song_link.h"
 #include "json.h"
@@ -870,6 +871,11 @@ int main(int argc, char** argv) {
     r.settle();
     check(b->visibleCards().size() >= 40, "browser: instruments mode");
     r.png(out + "/browser-instruments.png");
+    {  // every instrument has its own emblem (devices/emblems.h): a new instrument needs a mark in make_emblems.py
+      std::string none;
+      for (auto& d : cat.instruments()) if (!hasEmblem(d.type)) none += d.type + " ";
+      check(none.empty(), "browser: every instrument has an emblem " + none);
+    }
     // every effect searched for in Instruments: the browser says where it is and goes there (Ilja looked for Synapse)
     std::function<View*(View*, const std::string&)> button = [&](View* v, const std::string& t) -> View* {
       if (v->describe() == t && !v->hidden()) return v;

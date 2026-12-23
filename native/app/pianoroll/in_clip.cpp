@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/ui/win_tab.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
@@ -167,10 +168,12 @@ std::string barsText(double bars) {
 
 void PianoRoll::buildPicBar() {
   // the Window pill: over the clip's top right corner (absolute; placed by place())
-  fWinPill = add<PicPill>(Ic::Window, "Window", false, [this] { setHost(false); });
-  fWinPill->tip = "Edit these notes in the window under the tracks";
-  YGNodeStyleSetPositionType(fWinPill->node(), YGPositionTypeAbsolute);
-  fWinPill->setHidden(true);
+  // over the clip's top right corner: the pill every window has (its name and X), with "Window" as its own button
+  fClipPill = add<WinTab>("Notes", [this] { close(); }, nullptr, true);
+  fClipPill->plain();
+  fClipPill->shut->tip = "Close the note editor (Esc)";
+  fWinPill = fClipPill->addTool({"Window", nullptr, [this] { setHost(false); }, "Edit these notes in the window under the tracks"});
+  fClipPill->setHidden(true);
 
   PicBar* bar = add<PicBar>();
   fPicBar = bar;

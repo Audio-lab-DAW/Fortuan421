@@ -8,6 +8,7 @@
 #include "arrange/draw_util.h"
 #include "edits.h"
 #include "pianoroll/chord_lane.h"
+#include "core/ui/win_tab.h"
 #include "pianoroll/piano_roll.h"
 
 namespace fn::ui {
@@ -323,10 +324,10 @@ class ChordsWindow : public LaneWindow {
   explicit ChordsWindow(PianoRoll* r) : LaneWindow(r, 440) {
     View* h = add<View>();
     h->row().alignItems(1).gap(8);
-    h->add<Label>("Chord track", 3, Label::Ink, 700);
     fKey = h->add<Label>("", 1, Label::Mut);
-    fKey->grow();
-    h->add<Button>("×", [this] { shut(); })->tip = "Close (Esc)";
+    addWinTab(this, h, "Chord track", [this] { shut(); }, [this] {
+      return std::vector<MenuItem>{lit("Show the chords as a lane on the timeline", fShow->on(), [this] { fR->showChordRow(!fShow->on()); refresh(); })};
+    });
     strip = add<ChordStrip>(r);
     strip->tip = "Every chord of the song. Click one to change it, right-click for everything it can do.";
     View* sh = add<View>();
@@ -492,9 +493,10 @@ class FollowWindow : public LaneWindow {
   FollowWindow(PianoRoll* r, std::string track) : LaneWindow(r, 390), fTrack(std::move(track)) {
     View* h = add<View>();
     h->row().alignItems(1).gap(8);
-    fTitle = h->add<Label>("", 3, Label::Ink, 700);
-    fTitle->grow();
-    h->add<Button>("×", [this] { shut(); })->tip = "Close (Esc)";
+    fTrackName = h->add<Label>("", 2, Label::Ink, 600);
+    fTrackName->oneLine();
+    fTrackName->shrink(1);
+    addWinTab(this, h, "Follow the chord lane", [this] { shut(); });
     View* m = add<View>();
     m->row().gap(4);
     static const std::pair<const char*, const char*> kMode[] = {{"", "Off"}, {"chords", "Chords"}, {"bass", "Bass"}, {"arp", "Arpeggio"}, {"fit", "Fit notes"}};
@@ -536,7 +538,7 @@ class FollowWindow : public LaneWindow {
     fF = on ? pr::followFrom(S->trackValue(t).get("chf")) : pr::Follow{};
     if (!on) fF.m.clear();
     LaneWindow::refresh();
-    fTitle->setText("Follow the chord lane · " + (t >= 0 ? S->tracks[(size_t)t].name : std::string("no track")));
+    fTrackName->setText((t >= 0 ? S->tracks[(size_t)t].name : std::string("no track")));
     static const char* kId[] = {"", "chords", "bass", "arp", "fit"};
     for (int i = 0; i < 5; ++i) { fMode[i]->setOn(fF.m == kId[i]); fMode[i]->setEnabled(t >= 0); }
     for (auto& r : fRows) r.first->setHidden(fF.m.empty() || (" " + r.second + " ").find(" " + fF.m + " ") == std::string::npos);
@@ -567,7 +569,7 @@ class FollowWindow : public LaneWindow {
   }
   std::string fTrack;
   pr::Follow fF;
-  Label *fTitle = nullptr, *fNote = nullptr;
+  Label *fTrackName = nullptr, *fNote = nullptr;
   Button *fMode[5] = {}, *fRebuild = nullptr;
   std::vector<std::pair<View*, std::string>> fRows;
 };

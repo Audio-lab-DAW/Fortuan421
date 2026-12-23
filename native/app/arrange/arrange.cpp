@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
+#include "core/ui/win_tab.h"
 #include "files/audio.h"
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
@@ -91,6 +92,7 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   fAudioBar = add<AudioBar>(this);
   fWarpBar = add<WarpBar>(this);  // task WLP: the warp view's round bar under the clip
+  fWarpBar->setPill(add<WinTab>("Warp", [this] { setTool(Tool::Pointer); }, nullptr, true));
   char d[64];
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
   fWorkDir = (std::filesystem::temp_directory_path() / d).string();
@@ -734,9 +736,25 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
 }
 
 void ArrangeScreen::zoomAt(double f, float x) { zoomTo(f, fV.x0 + x / fV.ppb, fV.y0, false); }
-void ArrangeScreen::zoomView(double f, float x, float y) {
+void ArrangeScreen::zoomView(double f, float x, float y, bool tall) {
   if (fSongOv->isOpen()) fSongOv->zoomBy(f, x, y);
-  else zoomTo(f, fV.x0 + x / fV.ppb, fV.y0 + y, wheel.picture);
+  else zoomTo(f, fV.x0 + x / fV.ppb, fV.y0 + y, tall);
+}
+ArrangeScreen::ZoomBy ArrangeScreen::zoomBy(const ScrollEvent& e) const {
+  uint32_t m = e.mods;
+  if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
+  if (e.pinch) {  // a pinch stands for the zoom key: only what is held besides it counts
+    const uint32_t k = m & ~(uint32_t)kCtrl;
+    if (k && (k == wheel.other || m == wheel.other)) return ZoomBy::Other;
+    return k && (k == wheel.height || m == wheel.height) ? ZoomBy::Height : ZoomBy::Style;
+  }
+  if (!m) return ZoomBy::None;
+  if (m == wheel.zoom) return ZoomBy::Style;
+  if (m == wheel.height) return ZoomBy::Height;
+  if (m == wheel.side) return ZoomBy::None;
+  if (m == wheel.other) return ZoomBy::Other;
+  // a Windows touchpad sends a pinch as Ctrl + wheel, so with the height key held both are down
+  return wheel.zoom && wheel.height && m == (wheel.zoom | wheel.height) ? ZoomBy::Height : ZoomBy::None;
 }
 bool ArrangeScreen::zooming() const { return fTimeline->wheelZooms() || fOverview->gliding(); }
 
@@ -762,26 +780,43 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   const float w = timelineWidth(), h = std::max(1.f, fTimeline->frame().height());
   const double fx = std::clamp((beat - fV.x0) * p0 / w, 0.0, 1.0);
   const float fy = std::clamp((y - fV.y0) / h, 0.f, 1.f);
-  const bool inSong = fV.x0 >= 0, inTracks = fV.y0 >= 0;
+  const bool inSong = fV.x0 >= 0;
   fV.ppb = p;
   fLiveFit = false;
   fV.x0 = beat - fx * w / p;
   if (inSong) fV.x0 = std::max(0.0, fV.x0);  // zooming out never slides out before the song
   else roam();
   if (tall && !collapsed) {
-    const RowPos at = rowAt(y);
-    // a height that was changed another way since starts from what is on the screen
-    if (fTallPpb != p0 || fTallRow.shown != fV.scale) fTallRow = {fV.scale, fV.scale};
-    if (fTallPpb != p0 || fTallLane.shown != fV.laneH) fTallLane = {fV.laneH, fV.laneH};
-    fTallRow.raw *= r;
-    fTallLane.raw *= r;
-    fTallRow.shown = fV.scale = std::clamp((float)fTallRow.raw, minTrackScale(), maxTrackScale());
-    fTallLane.shown = fV.laneH = std::clamp((float)fTallLane.raw, 14.f, std::max(180.f, h));
-    fTallPpb = p;
-    updateRows();
-    fV.y0 = yAt(at) - fy * h;
-    if (inTracks) fV.y0 = std::max(0.f, fV.y0);  // nor up into the clip dock
+    tallFrom(p0);
+    growRows(r, y, fy * h);
   }
+  viewChanged();
+}
+
+void ArrangeScreen::tallFrom(double ppb) {
+  if (fTallPpb != ppb || fTallRow.shown != fV.scale) fTallRow = {fV.scale, fV.scale};
+  if (fTallPpb != ppb || fTallLane.shown != fV.laneH) fTallLane = {fV.laneH, fV.laneH};
+}
+void ArrangeScreen::growRows(double f, float y, float inView) {
+  const RowPos at = rowAt(y);
+  const bool inTracks = fV.y0 >= 0;
+  fTallRow.raw *= f;
+  fTallLane.raw *= f;
+  fTallRow.shown = fV.scale = std::clamp((float)fTallRow.raw, minTrackScale(), maxTrackScale());
+  fTallLane.shown = fV.laneH = std::clamp((float)fTallLane.raw, 14.f, std::max(180.f, fTimeline->frame().height()));
+  fTallPpb = fV.ppb;
+  updateRows();
+  fV.y0 = yAt(at) - inView;
+  if (inTracks) fV.y0 = std::max(0.f, fV.y0);  // nor up into the clip dock
+}
+void ArrangeScreen::tallerAt(double f, float y) {
+  if (!(f > 0) || collapsed) return;
+  // at the tracks' limit nothing goes on, so turning back works at once
+  const float to = std::clamp(fV.scale * (float)f, minTrackScale(), maxTrackScale());
+  if (to == fV.scale) return;
+  endNameEdit();
+  tallFrom(fV.ppb);
+  growRows(to / fTallRow.raw, y, y - fV.y0);
   viewChanged();
 }
 
@@ -1508,13 +1543,14 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   bool lOn = false; double lA = 0, lB = 0;
   if (S) fS->loopNow(lOn, lA, lB);
   auto overRows = [&](const SkRect& clip) {
-    // the loop: its bars keep their light with a breath of the accent, the rest of the song is a little darker
+    // the loop: its bars keep their light with a breath of white (no colour, as in Logic), the rest of the song is a little darker
     if (S && lOn && lB > lA) {
       const float la = xOf(lA), lb = xOf(lB);
       const SkPaint away = fillP(withAlpha(SK_ColorBLACK, th.light ? 0.08f : 0.24f));
       if (la > clip.left()) c->drawRect(SkRect::MakeLTRB(clip.left(), clip.top(), std::min(la, clip.right()), clip.bottom()), away);
       if (lb < clip.right()) c->drawRect(SkRect::MakeLTRB(std::max(lb, clip.left()), clip.top(), clip.right(), clip.bottom()), away);
-      c->drawRect(SkRect::MakeLTRB(la, clip.top(), lb, clip.bottom()), fillP(withAlpha(th.accent, 0.07f)));
+      c->drawRect(SkRect::MakeLTRB(la, clip.top(), lb, clip.bottom()), fillP(withAlpha(SK_ColorWHITE, th.light ? 0.16f : 0.03f)));
+      for (float e : {la, lb}) c->drawRect(SkRect::MakeXYWH(std::floor(e), clip.top(), 1, clip.height()), fillP(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.28f)));  // behind the clips
     }
     // the part playback jumps over (task RST-A)
     if (S && !S->liveOn && S->skipB > S->skipA) {
@@ -1653,6 +1689,7 @@ void ArrTimeline::paintOver(SkCanvas* c, const Ctx& x) {
     const float y = fS->fRowY[ct] - fS->fV.y0;
     paintCaliper(c, x, *fS->fSong, k.start, k.start + k.len, fS->fV.x0, fS->fV.ppb, y, y + fS->rowHeight(ct), bounds().width());
   }
+  if (!fS->fSong->liveOn) paintGridScale(c, x, *fS->fSong, fS->fV.x0, fS->fV.ppb, bounds());
   if (fS->timelineOver) fS->timelineOver(c, area(), fS->fV.x0, fS->fV.ppb);
   if (fS->recordOver) fS->recordOver(c, area());
 }
@@ -1687,14 +1724,15 @@ void ArrTimeline::playheadTo(double beat) {
 
 bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
   const ArrangeScreen::WheelKeys& w = fS->wheel;
-  if (e.pinch) { if (w.pinch) wheelZoomBy(std::exp(-e.dy * 0.01 * w.speed), fS->zoomX(p.x()), p.y()); return true; }
+  if (e.pinch && !w.pinch) return true;
   uint32_t m = e.mods;
   if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
   float dx = e.dx, dy = e.dy;
   if (dy == 0 && (m & kShift)) dy = dx;  // the Mac turns a wheel sideways by itself while Shift is held
-  if (m && m == w.zoom) { wheelZoomBy(fS->wheelZoom(dy), fS->zoomX(p.x()), p.y()); return true; }
-  if (m && m == w.height) {  // the track under the pointer stays there
-    wheelHeightBy(fS->wheelZoom(dy), p.y());
+  if (const auto z = fS->zoomBy(e); z != ArrangeScreen::ZoomBy::None) {
+    const double f = e.pinch ? std::exp(-dy * 0.01 * w.speed) : fS->wheelZoom(dy);
+    if (z == ArrangeScreen::ZoomBy::Height) wheelHeightBy(f, p.y());  // the track under the pointer stays there
+    else wheelZoomBy(f, fS->zoomX(p.x()), p.y(), fS->zoomTall(z));
     return true;
   }
   dy = e.dy;
@@ -1877,20 +1915,19 @@ bool ArrHeaders::scroll(const ScrollEvent& e, SkPoint) { fS->fTimeline->wheelPan
 
 void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   useOverlay();
-  // the web app's Logic-style ruler (task LGL / LGF): the top half is the loop bar (bar numbers on it; the loop is one
-  // solid band over it, blue with a light outline, faint diagonal lines over the rest while looping is on); the lower
-  // half is the time (m:ss, ticks from its bottom edge, the playhead's marker sits here); under it each section as a line
+  // a ruler as in Logic Pro: the top half is the loop bar (bar lines and numbers; the loop is one solid yellow band with
+  // dark numbers on it, grey while looping is off); the lower half is the time (m:ss, ticks from its bottom edge, the
+  // playhead's marker sits here); under it each section as a line
   c->clipRect(area());  // the view paints only inside itself (its playhead, labels and grid run past the edges)
   const ArrView& v = fS->fV;
   SkRect b = area();
   const Theme& th = x.th;  // a look of another DAW brings its own ruler
   auto ln = [&](SkColor page, float a) { return th.lk ? withAlpha(th.lkRulerLine, a) : pageC(page); };
   auto tx = [&](SkColor page, float a) { return th.lk ? withAlpha(th.lkRulerTxt, a) : pageC(page); };
-  c->drawRect(SkRect::MakeLTRB(0, 0, b.width(), kRowA), fillP(th.lk ? th.lkRuler : shaded(pageC(0xff1c1e22))));
-  c->drawRect(SkRect::MakeLTRB(0, kRowA, b.width(), b.height()), fillP(th.lk ? shade(th.lkRuler, -0.06f) : shaded(pageC(0xff17191c))));
-  // a subtle dark line between the loop bar and the time bar, as in Logic
-  c->drawLine(0, kRowA - 0.5f, b.width(), kRowA - 0.5f, lineP(SkColorSetARGB(97, 0, 0, 0)));
-  c->drawLine(0, kRowA + 0.5f, b.width(), kRowA + 0.5f, lineP(pageC(SkColorSetARGB(9, 255, 255, 255))));
+  c->drawRect(SkRect::MakeLTRB(0, 0, b.width(), kRowA), fillP(th.lk ? th.lkRuler : shaded(pageC(kBarTop))));
+  c->drawRect(SkRect::MakeLTRB(0, kRowA, b.width(), b.height()), fillP(th.lk ? shade(th.lkRuler, -0.06f) : shaded(pageC(kBarLow))));
+  // a thin dark line between the loop bar and the time bar
+  c->drawLine(0, kRowA - 0.5f, b.width(), kRowA - 0.5f, lineP(SkColorSetARGB(th.light ? 46 : 110, 0, 0, 0)));
   song::Song* S = fS->fSong.get();
   auto xOf = [&](double beat) { return float((beat - v.x0) * v.ppb); };
   SkRect clip = c->getLocalClipBounds();
@@ -1903,51 +1940,24 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   const bool hasLoop = S && fS->loopNow(lOn, lA, lB) && lB > lA;  // the clip's own loop while its notes or warp are open
   if (hasLoop) { lx1 = xOf(lA); lx2 = xOf(lB); }
   const bool on = hasLoop && lOn;
-  auto hatch = [&](float xa, float xb) {  // faded diagonal lines (only while looping is on)
-    xa = std::max(xa, songX);
-    if (xb <= xa) return;
-    double st = 1;
-    while (st * v.ppb > 20 && st > 1 / 16.0) st /= 2;
-    while (st * v.ppb < 10) st *= 2;
-    const float pp = float(st * v.ppb), hw = pp * 0.19f, bh = kRowA - 1;
-    c->save();
-    c->clipRect(SkRect::MakeLTRB(xa, 0, xb, bh));
-    SkPath path;
-    const double g0 = std::floor((v.x0 + xa / v.ppb) / st) * st, g1 = v.x0 + (xb + bh) / v.ppb;
-    int n = 0;
-    for (double g = g0; g <= g1 && n < 4000; g += st, ++n) {
-      const float gx = xOf(g);
-      path.moveTo(gx - hw, 0);
-      path.lineTo(gx + hw, 0);
-      path.lineTo(gx + hw - bh, bh);
-      path.lineTo(gx - hw - bh, bh);
-      path.close();
-    }
-    SkPaint hp = fillP(pageC(SkColorSetARGB(13, 255, 255, 255)));
-    hp.setAntiAlias(true);
-    c->drawPath(path, hp);
-    c->restore();
-  };
-  if (on) { hatch(0, std::min(b.width(), lx1)); hatch(std::max(0.f, lx2), b.width()); }
+  SkRect band = SkRect::MakeEmpty();
   if (hasLoop && lx2 > 0 && lx1 < b.width()) {
-    SkRect band = SkRect::MakeLTRB(lx1, 0, lx2, kRowA - 1);
-    if (on) {
-      c->drawRect(band, fillP(pageC(SkColorSetARGB(235, 31, 64, 112))));
-      SkPaint e = lineP(pageC(SkColorSetARGB(210, 130, 190, 255)));
-      c->drawRect(band.makeInset(0.5f, 0.5f), e);
-    } else {
-      c->drawRect(band, fillP(pageC(SkColorSetARGB(87, 150, 153, 162))));
-    }
-    // handles: a slightly darker strip inside each end, stronger under the mouse
-    for (int k = 0; k < 2; ++k) {
-      const bool big = fHover == (k == 0 ? 1 : 2);
-      const float hw = big ? 5 : 3, ex = k == 0 ? lx1 : lx2;
-      c->drawRect(k == 0 ? SkRect::MakeXYWH(ex, 0, hw, kRowA - 1) : SkRect::MakeXYWH(ex - hw, 0, hw, kRowA - 1), fillP(SkColorSetARGB(big ? 82 : 41, 0, 0, 0)));
-      c->drawRect(SkRect::MakeXYWH(k == 0 ? ex + hw : ex - hw - 1, 3, 1, kRowA - 7), fillP(pageC(SkColorSetARGB(big ? 140 : 56, 255, 255, 255))));
+    band = SkRect::MakeLTRB(lx1, 0.5f, std::max(lx1 + 2, lx2), kRowA - 1.5f);
+    const float r = std::min(3.f, band.width() / 2);
+    SkPaint p = fillP(on ? kLoop : pageC(SkColorSetARGB(110, 150, 153, 162)));
+    p.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(band, r, r), p);
+    if (on && band.width() > 2 * r) c->drawRect(SkRect::MakeLTRB(band.left() + r, band.top(), band.right() - r, band.top() + 1), fillP(kLoopHi));
+    // the ends show that they can be dragged only under the mouse
+    for (int k = 1; k <= 2; ++k) {
+      if (fHover != k || band.width() < 12) continue;
+      const float ex = k == 1 ? band.left() + 3 : band.right() - 6;
+      for (int q = 0; q < 2; ++q) c->drawRect(SkRect::MakeXYWH(ex + q * 2, 4, 1, kRowA - 9), fillP(on ? withAlpha(kLoopInk, 0.7f) : withAlpha(SK_ColorWHITE, 0.6f)));
     }
   }
-  // bar numbers: a 9-point tick and the number beside it; the in-between numbers fade in as there is room
-  SkFont nf = x.text.inter(500, 10.5f);
+  // bar numbers: a line over the loop bar's whole height and the number beside it; the in-between numbers fade in as
+  // there is room
+  SkFont nf = x.text.inter(600, 11);
   double lb = 1;
   while (lb * 4 * v.ppb < 44) lb *= 2;
   const int hs = lb > 1 ? int(lb / 2) : 1;
@@ -1959,26 +1969,37 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   const bool flat = !S || S->sigs.flat();  // else other time signatures: a number on each bar's own start
   auto barStart = [&](int bar) { return flat ? bar * 4.0 : S->sigs.barStart(bar); };
   const int firstBar = flat ? int(std::max(0.0, b0) / 4) : S->sigs.pos(std::max(0.0, b0)).bar;
-  for (int bar = firstBar / hs * hs; barStart(bar) <= b1; bar += hs) {
-    const float gx = std::floor(xOf(barStart(bar))) + 0.5f;
-    const bool full = bar % int(lb) == 0;
-    const float a = full ? 1.f : std::clamp(float((hs * 4 * v.ppb - 28) / 16), 0.f, 1.f);
-    if (a < 0.02f) continue;
-    const U8CPU al = U8CPU(255 * a);
-    c->drawLine(gx, 0, gx, 9, lineP(SkColorSetA(ln(0xff6a6e78, 1), al)));
-    std::string t = std::to_string(bar + 1);
-    utf8::draw(c, t, gx + 4, 10, nf, fillP(SkColorSetA(tx(0xffd5d8df, 1), al)));
-  }
-  if (v.ppb >= 46) {  // zoomed in: the beats as bar.beat
-    SkFont bf = x.text.inter(400, 10.5f);
+  auto bars = [&](SkColor num, SkColor line, float soft) {
+    for (int bar = firstBar / hs * hs; barStart(bar) <= b1; bar += hs) {
+      const float gx = std::floor(xOf(barStart(bar))) + 0.5f;
+      const bool full = bar % int(lb) == 0;
+      const float a = full ? 1.f : std::clamp(float((hs * 4 * v.ppb - 28) / 16), 0.f, 1.f);
+      c->drawLine(gx, full ? 0 : kRowA - 6, gx, kRowA - 1, lineP(line));
+      if (a >= 0.02f) utf8::draw(c, std::to_string(bar + 1), gx + 4, 11.5f, nf, fillP(withAlpha(num, a)));
+    }
+    if (v.ppb < 7) return;  // the beats: short ticks, zoomed in with bar.beat beside them
+    const SkFont bf = x.text.inter(400, 10.5f);
     for (int bar = firstBar; barStart(bar) <= b1; ++bar) {
       const double s0 = barStart(bar), len = barStart(bar + 1) - s0, one = flat ? 1.0 : 4.0 / S->sigs.pos(s0).sig->d;
       for (int k = 1; k * one < len - 1e-6; ++k) {
-        const float gx = xOf(s0 + k * one);
-        std::string t = std::to_string(bar + 1) + "." + std::to_string(k + 1);
-        if (one * v.ppb >= 34) utf8::draw(c, t, gx + 3, 10, bf, fillP(withAlpha(tx(0xffd5d8df, 1), 0.55f)));
+        const float gx = std::floor(xOf(s0 + k * one)) + 0.5f;
+        c->drawLine(gx, kRowA - 5, gx, kRowA - 1, lineP(line));
+        if (v.ppb >= 46 && one * v.ppb >= 34) utf8::draw(c, std::to_string(bar + 1) + "." + std::to_string(k + 1), gx + 3, 11.5f, bf, fillP(withAlpha(num, soft)));
       }
     }
+  };
+  const bool dark = on && !band.isEmpty();  // dark numbers on the yellow, light ones beside it
+  if (dark) {
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(band.left(), 0, band.right(), kRowA), SkClipOp::kDifference);
+  }
+  bars(tx(0xffd5d8df, 1), ln(0xff6a6e78, 0.8f), 0.55f);
+  if (dark) {
+    c->restore();
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(band.left(), 0, band.right(), kRowA));
+    bars(kLoopInk, withAlpha(kLoopInk, 0.4f), 0.75f);
+    c->restore();
   }
   // the time row: m:ss (at least 56 points apart), small ticks from its bottom edge between
   const bool map = S && S->tempo.on();  // task RST-A: seconds follow the tempo changes
@@ -2014,7 +2035,6 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(SkRect::MakeXYWH(sx, b.height() - 6.5f, 3.5f, 5), fillP(sec.color));
       c->drawRect(SkRect::MakeXYWH(sx + 1.2f, b.height() - 5.5f, 1.1f, 1.6f), fillP(SkColorSetARGB(150, 0, 0, 0)));
     }
-  if (S) paintRulerScale(c, x, *S, v.x0, v.ppb, b.width(), kRowA, kRowB);
   c->drawLine(0, b.height() - 0.5f, b.width(), b.height() - 0.5f, lineP(th.lk ? th.lkSep : pageC(0xff0f1113)));
   if (fS->fSong) fS->dock()->paintRuler(c, x);
 }
@@ -2089,11 +2109,15 @@ void ArrRuler::playheadTo(double beat) {
 }
 
 bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {
-  // over the ruler the wheel zooms (as in the page)
+  // over the ruler the wheel zooms by itself (as in the page); the keys for the other style and the height work here too
+  const auto z = fS->zoomBy(e);
   float d = std::fabs(e.dy) > std::fabs(e.dx) ? e.dy : 0;
+  if (d == 0 && z != ArrangeScreen::ZoomBy::None && (e.mods & kShift)) d = e.dx;  // the Mac turns the wheel sideways with Shift
   if (d == 0) { fS->fTimeline->wheelPan(e.dx, 0, e.precise); return true; }
   if (e.pinch && !fS->wheel.pinch) return true;
-  fS->fTimeline->wheelZoomBy(e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d), fS->zoomX(p.x()), 0);  // the topmost track stays
+  const double f = e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d);
+  if (z == ArrangeScreen::ZoomBy::Height) fS->fTimeline->wheelHeightBy(f, 0);
+  else fS->fTimeline->wheelZoomBy(f, fS->zoomX(p.x()), 0, fS->zoomTall(z));  // the topmost track stays
   return true;
 }
 
