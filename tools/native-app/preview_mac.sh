@@ -13,7 +13,7 @@
 # Everything is in ~/.cache/fortuan-native/preview (log: preview.log). To remove it all, delete that folder and the app, and
 # ~/Library/Application Support/Fortuan Preview.
 set -uo pipefail
-REV=2   # raise it with every change here: the app runs its own copy of this script, and only a newer one replaces it
+REV=3   # raise it with every change here: the app runs its own copy of this script, and only a newer one replaces it
 
 main() {
   MAIN_AT=""; MAIN_V=""; NEW=""
@@ -42,7 +42,8 @@ main() {
 
 log() { printf '%s %s\n' "$(date '+%d %b %H:%M:%S')" "$*" >> "$LOG"; [ -t 1 ] && echo "$*"; return 0; }
 alive() { [ -n "${1:-}" ] && [ "$1" -gt 1 ] 2>/dev/null && kill -0 "$1" 2>/dev/null; }
-room() { [ "$(df -m "$HOME_DIR" | awk 'NR==2{print $4}')" -ge "${FN_PREVIEW_ROOM:-700}" ]; }   # MB really free: never fill the disk
+room() { [ "$(df -m "$HOME_DIR" | awk 'NR==2{print $4}')" -ge "${FN_PREVIEW_ROOM:-1500}" ]; }   # MB really free: never fill the disk, the Mac's memory swaps to it
+rev_of() { sed -nE 's/^REV=([0-9]+).*/\1/p' "$1" 2>/dev/null; }
 releasing() { pgrep -x Runner.Worker > /dev/null; }   # a release build (or another job) runs on this Mac
 trees_of() { git -C "$SRC" rev-parse HEAD:native HEAD:themes HEAD:tools/native-app 2>/dev/null; }   # what the app is made from
 head_of() { git -C "$SRC" rev-parse HEAD 2>/dev/null; }
@@ -74,8 +75,8 @@ fetch() {  # the checkout is only ours: it takes over whatever the branch holds
   fi
   git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" && git -C "$SRC" reset -q --hard FETCH_HEAD || return 1
   git -C "$SRC" sparse-checkout set native themes .github tools/native-app && git -C "$SRC" sparse-checkout add $(need) || return 1
-  r=$(sed -nE 's/^REV=([0-9]+).*/\1/p' "$SRC/tools/native-app/preview_mac.sh" 2>/dev/null)
-  if [ ! -f "$SELF" ] || [ "${r:-0}" -gt "$(sed -nE 's/^REV=([0-9]+).*/\1/p' "$SELF")" ]; then
+  r=$(rev_of "$SRC/tools/native-app/preview_mac.sh")
+  if [ ! -f "$SELF" ] || [ "${r:-0}" -gt "$(rev_of "$SELF")" ]; then
     [ -n "$r" ] && cp "$SRC/tools/native-app/preview_mac.sh" "$SELF.new" && mv "$SELF.new" "$SELF"
   fi
   return 0
@@ -122,7 +123,7 @@ setup() {
   pick || { log "setup: could not reach GitHub"; return 1; }
   log "setup: getting $BRANCH"
   fetch || { log "setup: could not get the code"; return 1; }
-  room || { log "setup: less than ${FN_PREVIEW_ROOM:-700} MB free on the disk, not building"; return 1; }
+  room || { log "setup: less than ${FN_PREVIEW_ROOM:-1500} MB free on the disk, not building"; return 1; }
   log "setup: building $(head_of | cut -c1-8)"
   build || { log "setup: the build failed, see $HOME_DIR/last-build.txt"; grep -E 'error|Undefined|ld:' "$HOME_DIR/last-build.txt" | head -20; return 1; }
   swap
@@ -182,6 +183,11 @@ follow() {
       fi
       job=""
     fi
+    # out of memory, macOS freezes apps and does not always wake them: a frozen preview cannot close for the new version
+    [ -n "$asked" ] && [ "$tick" = 0 ] && kill -CONT "$pid" 2>/dev/null
+    if [ -z "$job" ] && [ -z "$asked" ] && [ "$(rev_of "$SELF")" -gt "$REV" ] 2>/dev/null; then   # a newer script goes on from here
+      log "going on with script $(rev_of "$SELF")"; rm -f "$LOCK"; exec /bin/bash "$SELF" follow "$pid"
+    fi
     if [ -z "$job" ] && [ -z "$asked" ] && [ -f "$STAGE/commit" ]; then
       is_front "$pid" && front=1 || front=""
       rm -f "$SET/restart-ok"; asked=1; kill -TERM "$pid"   # it closes once it does not play or record
@@ -195,7 +201,7 @@ follow() {
           held="$new"; sleep 1; continue
         fi
         if ! room; then
-          [ -z "$full" ] && log "less than ${FN_PREVIEW_ROOM:-700} MB free on the disk: waiting with ${new:0:8}"
+          [ -z "$full" ] && log "less than ${FN_PREVIEW_ROOM:-1500} MB free on the disk: waiting with ${new:0:8}"
           full=1; continue
         fi
         full=""; want="$new"; t0=$(date +%s); log "new: ${new:0:8} on $BRANCH, building"

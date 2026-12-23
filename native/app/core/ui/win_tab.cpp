@@ -464,7 +464,7 @@ float PillButton::wide(const TextKit* text) const {
 void PillButton::setOpen(bool o) {
   if (o == fOpen) return;
   fOpen = o;
-  fTurn = 0;  // the click is done: the arrow shows the new state
+  if (!hovered()) fTurn = 0;  // under the pointer it goes on showing what the next click does
   invalidate();
 }
 
@@ -499,11 +499,12 @@ void PillButton::paint(SkCanvas* c, const Ctx& x) {
   for (char ch : fName) s += ch >= 'a' && ch <= 'z' ? char(ch - 32) : ch;
   spaced(c, x.text.inter(600, kFont), s, b.left() + kPad + kNameL, b.centerY() + kFont * .363f, solid(ink));
   if (!fArrow) return;
-  // down = open, right = closed; over it the arrow turns a quarter towards the other
-  const float rest = fOpen ? 90.f : 0.f, other = fOpen ? 0.f : 90.f, e = fTurn * fTurn * (3 - 2 * fTurn);
+  // down = open, right = closed. Over it the arrow shows where a click takes it: closed, it turns up (the click opens
+  // it upwards); open, it stays down (the click folds it away downwards)   (Ilja, 23 Dec 2026)
+  const float rest = fOpen ? 90.f : 0.f, other = fOpen ? 90.f : -90.f, e = fTurn * fTurn * (3 - 2 * fTurn);
   c->save();
   c->translate(b.right() - kPad - 4.5f, b.centerY());
-  c->rotate(rest + (other - rest) * e);  // over it: what a click makes of it
+  c->rotate(rest + (other - rest) * e);
   SkPathBuilder p;
   p.moveTo(-1.6f, -3.2f).lineTo(1.8f, 0).lineTo(-1.6f, 3.2f);
   SkPaint st = line(ink, 1.5f);

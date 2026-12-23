@@ -156,6 +156,33 @@ int main(int argc, char** argv) {
         return hi - lo;
       };
       check(stripes(4.5, 7.5) >= 8 && stripes(24.5, 27.5) >= 8, "diagonal lines on both sides of the loop");
+      {  // they go on to both ends of the ruler: over the track headers on the left, and before bar 1
+        const auto v0 = A->view();
+        auto strip = [&](float from, float to) {  // the widest stretch without a change of brightness
+          float flat = 0, most = 0;
+          int last = -1;
+          for (float sx = from; sx < to; sx += 1) {
+            const int g = SkColorGetG(px(rw.left() + sx, rw.top() + 2));
+            flat = last >= 0 && std::abs(g - last) < 3 ? flat + 1 : 0;
+            most = std::max(most, flat);
+            last = g;
+          }
+          return most;
+        };
+        for (const double at : {40.0, -6.0}) {
+          auto v = v0;
+          v.x0 = at;
+          v.ppb = 40;
+          A->showView(v);
+          settle(0.2);
+          const float l = A->ruler()->area().left(), r = A->ruler()->area().right();
+          shot(at < 0 ? "loop-lines-before-song" : "loop-lines-left");
+          check(l < 0, "the ruler goes on over the track headers");
+          check(strip(l + 6, at < 0 ? A->timeline()->xOf(7.8) : r - 6) < 24, std::string("diagonal lines to the ends of the ruler, ") + (at < 0 ? "before bar 1" : "inside the song"));
+        }
+        A->showView(v0);
+        settle(0.2);
+      }
       S->setLoop(false, 8, 24);
       A->ruler()->invalidate();
       settle(0.1);
@@ -810,6 +837,7 @@ int main(int argc, char** argv) {
       for (auto* k : all) seen &= k->winRect().bottom() <= D->browser()->winRect().bottom() - 20;
       const float h0 = D->browser()->bounds().height(), w0 = all.empty() ? 0 : all[0]->bounds().height();
       check(seen && D->winRect().top() >= 56, "browser: all " + std::to_string(all.size()) + " effects in view at " + std::to_string(W) + "x" + std::to_string(H));
+      shot("browser-effects");
       D->browser()->setCards(true);
       settle(0.2);
       all = D->browser()->visibleCards();
@@ -1492,6 +1520,7 @@ int main(int argc, char** argv) {
     A->select({}, false);
     Z h = at(l.right() + 14, l.top() + 6);
     check(h.zone == Z::Repeat && h.clipId == ch.back(), "the tab is grabbed from outside the clip");
+    check(at(l.right() + 21, l.top() + 6).zone == Z::Repeat, "and from further out than it sticks out");
     check(at(l.right() + 14, l.bottom() - 6).zone != Z::Repeat, "below the tab there is nothing of the clip outside it");
     check(at(l.right() - 2, l.bottom() - 6).zone == Z::ResizeR && at(f.left() + 2, f.bottom() - 6).zone == Z::ResizeL, "the edges below the tabs resize, also on a repeated clip");
     check(at(f.right() - 2, f.top() + 6).zone == Z::Body && at(f.right() - 2, f.bottom() - 6).zone == Z::Body, "a seam between two repeats is no edge");

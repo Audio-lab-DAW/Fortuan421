@@ -1992,7 +1992,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
   if (hasLoop) { lx1 = xOf(lA); lx2 = xOf(lB); }
   const bool on = hasLoop && lOn;
   auto hatch = [&](float xa, float xb) {  // faint diagonal lines beside the loop, one per ruler tick (Ilja, 23 Dec)
-    xa = std::max(xa, songX);
+    if (fS->dockOpen()) xa = std::max(xa, songX);  // the dock's own buttons and numbers stand there
     if (xb <= xa) return;
     double st = 1;
     while (st * v.ppb > 20 && st > 1 / 16.0) st /= 2;
@@ -2016,9 +2016,9 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
     c->drawPath(path, p);
     c->restore();
   };
-  if (on) {  // only while looping is on
-    hatch(std::max(0.f, clip.left()), std::min(clip.right(), lx1));
-    hatch(std::max(clip.left(), lx2), std::min(b.width(), clip.right()));
+  if (on) {  // only while looping is on; over the whole ruler, also over the track headers and before bar 1 (Ilja, 23 Dec)
+    hatch(std::max(b.left(), clip.left()), std::min(clip.right(), lx1));
+    hatch(std::max(clip.left(), lx2), std::min(b.right(), clip.right()));
   }
   SkRect band = SkRect::MakeEmpty();
   if (hasLoop && lx2 > b.left() && lx1 < b.right()) {

@@ -276,6 +276,7 @@ MixerStrip::MixerStrip(MixerPanel* p, int track) : fP(p), fTrack(track) {
   fMeter = add<MeterView>(MeterView::StereoBar, 10, 100);
   fScope = add<MeterView>(MeterView::Scope, 60, 30);
   fScope->ghosts = 6;
+  fScope->fillBox = true;
   fPanScope = add<MeterView>(MeterView::Scope, 60, 20);
   fPanScope->ghosts = 6;
   fPanScope->folded = true;
@@ -2077,6 +2078,12 @@ float MixerPanel::panelWidth() const {
   if (opts.meters && fW > 0) return std::min(fW, room);
   const float maxW = std::min(fullWidth(), room);
   return fW > 0 ? std::min(fW, maxW) : maxW;
+}
+
+SkRect MixerPanel::floatRect() const {
+  const SkRect a = fS->winRect();
+  const float k = fS->winScale();
+  return SkRect::MakeXYWH(a.left() + fX * k, a.top() + fY * k, panelWidth() * k, (fHeight + tabH()) * k);
 }
 
 void MixerPanel::fitWidth() {
