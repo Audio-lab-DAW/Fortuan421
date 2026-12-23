@@ -119,17 +119,24 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
                                    : "\"kind\":\"audio\",\"aclips\":[],\"fx\":[{\"id\":\"f1\",\"type\":\"vst3\",\"on\":true,\"p\":" + spec + "}]";
     fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"vol\":0.8,\"pan\":0," + dev + "}]}", v, er);
     s.openValue(v, "Plug");
-    h.onState = [&](const std::string& k, const std::string& st) { s.setPlugState(k, st); };
+    h.onState = [&](const std::string& k, const std::string& st, bool) { s.setPlugState(k, st); };
+    std::string last;  // what the engine said to the last song
     auto play = [&](const fn::song::Song& x) {
       done = false;
-      e->load(x.sceneJson(48000, dir), dir, [&](bool, std::string) { done = true; });
+      bool ok = false;
+      std::string r;
+      e->load(x.sceneJson(48000, dir), dir, [&](bool o, std::string a) { ok = o; r = a; done = true; });
       wait(done, 60);
+      if (!ok || r.find("not loaded") != std::string::npos) need(false, std::string("settings: the song goes into the engine (") + (done ? r.substr(0, 400) : "no answer") + ")");
+      last = r;
     };
     auto value = [&](const std::string& k) {
       double got = -1;
       done = false;
-      h.params(k, [&](std::vector<Param> p, std::vector<PresetRef>, std::string) { for (auto& q : p) if (q.id == turned->id) got = q.v; done = true; });
+      std::string why;
+      h.params(k, [&](std::vector<Param> p, std::vector<PresetRef>, std::string er) { for (auto& q : p) if (q.id == turned->id) got = q.v; why = er; done = true; });
       wait(done, 10);
+      if (got < 0) std::printf("     %s has no value: %s; the song before it: %s\n", k.c_str(), done ? why.c_str() : "no answer", last.substr(0, 900).c_str());
       return got;
     };
     auto turn = [&](double to) { done = false; h.set("k1", turned->id, to, [&](std::vector<Value>) { done = true; }); wait(done, 10); return value("k1"); };
@@ -148,7 +155,7 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
     need(t.open(file, er), "settings: the file opens " + er);
     play(t);
     need(std::fabs(value("k1") - a2) < 0.01, "settings: opened again, the plug-in stands as it was saved (" + std::to_string(value("k1")) + ")");
-    h.onState = [&](const std::string& k, const std::string& st) { t.setPlugState(k, st); };
+    h.onState = [&](const std::string& k, const std::string& st, bool) { t.setPlugState(k, st); };
     turn(0.9);
     t.duplicateTracks({0});
     std::string k2;

@@ -321,6 +321,23 @@ int main(int argc, char** argv) {
     gScan = kScan;
   }
 
+  {  // the real start with nothing known yet: the plug-ins are looked for by themselves (Ilja's Mac, 23 Dec 2026: they never were)
+    TestHost h2;
+    h2.dir = out + "/first-start";
+    fs::remove_all(h2.dir);
+    fs::create_directories(h2.dir);
+    gLines.clear();
+    song::setEngineFactory(&makeFake);
+    AppCore a2(h2, 0, true);
+    auto sf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1280, 820, SkColorSpace::MakeSRGB()));
+    for (double t = 0; t < 4; t += 1 / 30.0) { a2.arrangement()->engine().poll(); a2.draw(sf->getCanvas(), 1280, 820, 1, t); }
+    check(countLines("\"cmd\":\"plugins\"") == 1 && a2.plugins().list().plugins.size() == 3, "start: the first one looks for plug-ins by itself (" + std::to_string(countLines("\"cmd\":\"plugins\"")) + ")");
+    a2.frame().shutdown();
+    song::setEngineFactory(nullptr);
+    gLines.clear();
+  }
+  check(PicKeeper::leftOut("au:617566786e736e646170706c") && PicKeeper::leftOut("au:61756d786e7263766170706c") == true && !PicKeeper::leftOut("au:61756678627061736170706c"), "pictures: Apple's network Audio Units are not opened for one");
+
   // ---- PluginHost alone: scan saved to plugins.json, safe mode -------------------------------------------------------------
   std::string dir = out + "/state";
   fs::remove_all(dir);
@@ -502,6 +519,37 @@ int main(int argc, char** argv) {
         gEngine->onEvent(R"({"ev":"editor","key":"t1","open":false})");
         r.settle(3);
         check(r.findAny("editor Zeta Synth") == nullptr, "editor: closing the plug-in's window closes the frame");
+        {  // the size the corner gave is there again at the next opening; one that is bigger than the app opens smaller
+          auto& ph = r.app->plugins();
+          auto again = [&](const char* look) {
+            if (auto* e0 = static_cast<EditorFrame*>(r.findAny("editor Zeta Synth"))) e0->close();
+            if (look) ph.keepLook("Zeta Synth", Json::parse(look));
+            dev->openEditor();
+            r.settle(8);
+            return static_cast<EditorFrame*>(r.findAny("editor Zeta Synth"));
+          };
+          EditorFrame* e = again("{}");
+          check(e && e->hole().width() == 500 && e->hole().height() == 300, "editor: opens with the plug-in's own size");
+          if (e) {
+            const SkRect g = e->winRect();
+            r.drag({g.right() - 4, g.bottom() - 4}, {g.right() + 116, g.bottom() + 56});
+          }
+          const Json kept = ph.lookOf("Zeta Synth");
+          check(std::fabs(kept.getNum("w") - 620) < 2 && std::fabs(kept.getNum("h") - 360) < 2, "editor: the size from the corner is kept (" + kept.dump() + ")");
+          e = again(nullptr);
+          check(e && std::fabs(e->hole().width() - 620) < 2 && std::fabs(e->hole().height() - 360) < 2, "editor: and it opens with it");
+          for (float z : {1.0f, 2.0f}) {
+            r.win().setZoom(z);
+            r.settle(3);
+            e = again(R"({"w":3000,"h":1800})");
+            const SkRect w = e ? e->winRect() : SkRect::MakeEmpty();
+            check(e && w.right() <= r.win().size().width() && w.bottom() <= r.win().size().height() && w.width() > 100, "editor: one bigger than the app opens inside it, its corner in reach (Interface size " + std::to_string((int)(z * 100)) + " %)");
+          }
+          r.win().setZoom(1);
+          if (e) e->close();
+          ph.keepLook("Zeta Synth", Json::object());
+          r.settle(3);
+        }
       }
     }
     {  // the plug-ins' pictures in the Browser: at rest nothing, a window that opens gives one, a button takes the others
@@ -637,6 +685,31 @@ int main(int argc, char** argv) {
     const int asked = countLines("plugstate");
     r.settle(200);
     check(countLines("plugstate") == asked, "settings: nothing asks while nothing changes");
+    {  // what a plug-in reports by itself while it loads is taken over, but it is no edit of the song
+      const std::string end = "{\"ev\":\"plug\",\"key\":\"" + k1 + "\",\"k\":\"end\",\"id\":106";
+      check(S().save(out + "/plug-song.421", err) && !S().dirty(), "loading: a saved song");
+      const auto mark = S().keepMark();
+      gState = "S5";
+      gEngine->onEvent(end + ",\"new\":1}");
+      r.settle(200);
+      check(S().plugState(k1) == "S5" && !S().dirty() && S().keepMark() == mark, "loading: its own change is taken over and the song stays saved");
+      gState = "S6";
+      gEngine->onEvent("{\"ev\":\"plugstate\",\"key\":\"" + k1 + "\",\"state\":\"S6\"}");
+      check(S().plugState(k1) == "S6" && S().dirty(), "loading: a touched plug-in the engine lets go is still an edit");
+      S().save(out + "/plug-song.421", err);
+      gState = "S7";
+      gEngine->onEvent(end + ",\"new\":1}");
+      r.app->plugins().set(k1, 106, 0.6, {});
+      r.settle(200);
+      check(S().plugState(k1) == "S7" && S().dirty(), "loading: a knob turned meanwhile is an edit");
+      S().save(out + "/plug-song.421", err);
+      gState = "S8";
+      gEngine->onEvent(end + "}");
+      r.settle(200);
+      check(S().plugState(k1) == "S8" && S().dirty(), "later: a change in the plug-in is an edit");
+      gState = "S4";
+      gEngine->onEvent("{\"ev\":\"plugstate\",\"key\":\"" + k1 + "\",\"state\":\"S4\"}");
+    }
 
     // the plug-ins window's Add
     r.app->frame().cmds.run("plugins.scan");
