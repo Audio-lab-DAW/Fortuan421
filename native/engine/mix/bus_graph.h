@@ -319,8 +319,19 @@ struct BusNode {
         if (!noteBus) return;
         midi::NoteFx::Ctx c; c.sr = sr; c.Q = Q; c.rolling = rolling; c.bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); c.beat = (double)ctx.beat0 + (double)pos * c.bpf;
         const midi::NoteList& o = noteFxThrough(c);
-        for (int i = 0; i < o.n; i++) { const midi::NoteEvt& e = o.e[i]; const int off = (int)std::max(0L, std::min(e.at, (long)Q - 1)); if (e.on) rawOn(off, e.p, e.v, e.len, Q, sr); else rawOff(off, e.p, Q); }
+        int seen = 0;
+        for (int i = 0; i < o.n; i++) {
+            const midi::NoteEvt& e = o.e[i]; const int off = (int)std::max(0L, std::min(e.at, (long)Q - 1));
+            if (e.ctl) { const int bit = fxCtlBit(e.ctl, e.p); if (bit) { inst->ctl(e.ctl, e.p, e.v); seen |= bit; } }
+            else if (e.on) rawOn(off, e.p, e.v, e.len, Q, sr); else rawOff(off, e.p, Q);
+        }
+        fxCtlEnd(fxCtl & ~seen); fxCtl = seen;
     }
+    // the controllers the note devices hold on the instrument now (Bend, Note LFO): bit 1 the pitch, 2 the mod wheel, 4 pressure.
+    // One that no device said again this block goes back to 0, so a device that is switched off or taken out leaves nothing bent.
+    int fxCtl = 0;
+    static int fxCtlBit(int kind, int num) { return kind == 4 ? 1 : kind == 1 && num == 1 ? 2 : kind == 3 ? 4 : 0; }
+    void fxCtlEnd(int bits) { if (!inst) return; if (bits & 1) inst->ctl(4, 0, 0); if (bits & 2) inst->ctl(1, 1, 0); if (bits & 4) inst->ctl(3, 0, 0); }
     // a start or jump to a frame: the notes before it run through the devices unheard, in steps of a quarter second, from
     // the start of the longest note still held there (and as far back as a device remembers), at most 64 s
     template <class T> void noteFxWarm(const RenderContext& ctx, double sr, long frame, T&& tempoAt) {   // tempoAt(f): ctx has the song's tempo at frame f
