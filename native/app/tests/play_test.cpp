@@ -160,7 +160,7 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
     need(!k2.empty() && k2 != "k1" && std::fabs(value(k2) - a1) < 0.01, "settings: a duplicated track's plug-in starts as the first one stands (" + std::to_string(value(k2)) + ")");
   }
   h.onState = nullptr;
-  e.reset();
+  // the host lets go of the engine first (it was made after it)
   std::printf("{\"ok\":%s,\"why\":\"%s\"}\n", why.empty() ? "true" : "false", why.c_str());
   return why.empty() ? 0 : 1;
 }
@@ -246,7 +246,6 @@ int pluginLanes(const char* argv0, const std::string& folder) {
     need(hi > lo * 2 && hi > 0.001f, f.name + ": a modulator moves it, too (" + std::to_string(lo) + " to " + std::to_string(hi) + "; " + s.autoListJson({}).substr(0, 120) + ")");
   }
   need(moved > 0, "lanes move plug-ins: " + std::to_string(moved) + " of " + std::to_string(tried));
-  e.reset();
   return bad ? 1 : 0;
 }
 
