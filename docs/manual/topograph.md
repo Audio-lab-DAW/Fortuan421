@@ -9,7 +9,7 @@ Topograph runs identically (sample-for-sample) in both **421Thalamus** and the *
 (Source of every name, range, default, handle, and preset below: `task TPG` in `index.html`, `tools/edits/tpg/tpg_page.js`, `tpg_core.js`, `tpg_presets.json`, `docs/topograph.md`, and `al::inst::Topograph` in `native/instruments/topo.cpp`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Add a Topograph track and sweep the map.** A fresh Topograph loads **Basics > Default** (matching **Starting points > Rolling Hills**): a clean **`Ellipse`** orbit (`Size 55%`) circling over soft **`Hills`** (`Detail 40%`, `Ripple 25%`, `Push 50%`) through a warm `9000 Hz` low-pass filter. Open **Preset** at the top of the panel for **18 entries** (**Basics > Default** + **17 Starting points** covering glassy leads, tide pads, struck crater bells, chaotic Rössler growls, morphing basses, rain gardens, and breathy flutes), or press and hold the **Preview** (`▶`) button on the preset bar to hear middle C (`C4`).
+1. **Add a Topograph track and sweep the map.** A fresh Topograph loads **Init > Default** (matching **Keys > Rolling Hills**): a clean **`Ellipse`** orbit (`Size 55%`) circling over soft **`Hills`** (`Detail 40%`, `Ripple 25%`, `Push 50%`) through a warm `9000 Hz` low-pass filter. Open **Preset** at the top of the panel for **18 entries** (**Init > Default** + **17 more in groups by kind of sound** covering glassy leads, tide pads, struck crater bells, chaotic Rössler growls, morphing basses, rain gardens, and breathy flutes), or press and hold the **Preview** (`▶`) button on the preset bar to hear middle C (`C4`).
 2. **Follow the signal path:** **Terrain A** & **Terrain B** (`64 × 64` seamless wrapping landscapes shaped by **Detail**, blended by **Morph** + **Env > Morph**) + **Water** (`16 × 16` rippling surface excited by **Push**, **Press**, and **Rain** with **Tension** and **Damping**, scaled by **Ripple**) → scanned at the note's pitch by the **Orbit** (`Ellipse`, `Lissajous`, `Rose`, `Epicycle`, or chaotic Rössler `Attractor`, steered by **Centre X / Y**, **Size**, **Tilt**, and **Drift**) → `8 Hz` DC blocker → soft-saturating **Drive** → state-variable **Filter** (`Low-pass`, `Band-pass`, `High-pass`, or `Off` with **Key track** and **Mod envelope**) → **Amp envelope** (`ADSR` + **Velocity**) → stereo **Spread** across up to 8 voices → optional `2×` **Hi-Fi** downsampler → **Volume** & safety soft limiter.
 3. **Read the live 3D topographic map:**
    - **Top-left:** shows the active terrain (`Terrain A`, `Terrain B`, or `Terrain A → Terrain B <N>%` while morphing) and the active **Orbit** shape.
@@ -34,7 +34,7 @@ Tips:
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **Basics > Default** plus **17 Starting points** (listed below).
+- **Preset**: **Init > Default** plus **17 more in groups by kind of sound** (listed below).
 - **Preview** (`▶` button on the preset bar): press and hold to play middle C (`C4`); release to let the note ring through its **Release** tail.
 
 ### `Orbit` tab
@@ -130,10 +130,10 @@ A dedicated per-voice ADSR envelope that animates **Filter > Env amount**, **Env
 - **Quality** (`Standard`, `Hi-Fi`; default **`Standard`**): **`Hi-Fi`** runs the entire voice engine at **twice the sample rate** (`2×`) and downsamples through a 47-tap Kaiser-8 half-band filter (`−84 dB` stopband). Keeps highs silky-clean on bright terrains (`Fractal`, `Noise`, `Ridges`, `Plateaus`) and wide orbits at roughly **`2×` CPU**.
 - **Render** button (also Command Palette: **`Topograph: render middle C to a new audio track`**): asks **421Thalamus** to render middle C (`C4`), trims trailing silence, and places the audio clip on a new audio track directly underneath. *(Requires **View > Play Through 421Thalamus** in the desktop app.)*
 
-### Built-in presets (18 menu entries: Default + 17 Starting points)
-- **Basics (1):**
+### Built-in presets (18 menu entries: Default + 17 more in groups)
+- **Init (1):**
   - **Default** — `Hills`, `Ellipse`, `Detail 40%`, `Size 55%`, `Centre X 25%`, `Centre Y −15%`, `Ripple 25%`, `Push 50%`, `Cutoff 9000 Hz`. Warm, round circling orbit with gentle ground ripples.
-- **Starting points (17):**
+- **The other 17, in the groups Keys, Lead, Pad, Bell, Bass, FX:**
   - **Rolling Hills** — matches **Default**: soft rolling hills with subtle water shimmer.
   - **Glass Lead** — `Organ`, `Detail 70%`, `Size 70%`, `Cutoff 14000 Hz`, `Mono`, `Glide 40 ms`, `Ripple 10%`. Clear, glassy mono lead; push **Size** for extra bite.
   - **Tide Pad** — `Waves → Dunes`, `Morph 20%`, `Env > Morph +60%` (3 s attack), `Ripple 60%`, `Tension 30%`, `Damping 20%`, `Rain 30%`, `Drift 40%`, `Spread 80%`. Slow evolving pad where waves roll into dunes under falling rain.
@@ -154,10 +154,10 @@ A dedicated per-voice ADSR envelope that animates **Filter > Env amount**, **Env
 
 ## Four quick recipes (starting points)
 
-1. **Living ambient pad that never repeats.** Add a Topograph track and load **Starting points > Tide Pad** (or **Rain Garden**). Hold a slow minor-9th chord (`C3–D4`), drag the **gold centre dot** slowly across the map to find your favourite harmonic sweet spot, and raise **Terrain > Water > Ripple** (`55–80 %`) with low **Damping** (`15–25 %`) and a touch of **Rain** (`25–50 %`) so the water glints keep reshaping the tone under your hands.
-2. **Shape-shifting psytrance or club bass.** Load **Starting points > Morph Bass** (or **Saddle Bass**). On **Voice**, keep **Voice mode** on **`Mono`**, **Tune** at **`−12 st`**, and pull **Spread** to **`0 %`** for rock-solid mono sub weight. On **Terrain**, try **`Waves`** into **`Ridges`** or **`Plateaus`**, then shape the punch with **Motion > Mod envelope > Decay** (`180–450 ms`), **Env > Morph** (`+70 to +100 %`), and **Tone > Filter > Drive** (`25–45 %`).
-3. **Sub-octave Rössler growl lead or bass.** Load **Starting points > Period Doubling** or **Rossler Growl** (`Orbit: Attractor`). Hold a note around `A1–E3` and slowly automate **Orbit > Shape > Chaos** from **`15 %` up to `65 %`** — listen as the pitch cleanly splits down into gritty sub-octaves before breaking into textured noise, then sculpt the growl with **Tone > Filter > Cutoff** and **Resonance** (`40–65 %`).
-4. **Sparkling plucked bell with velocity ripples.** Load **Starting points > Crater Bell** (`Rose`, `3:2`) or **Crystal Hi-Fi** (`Epicycle`, `5:4`). Turn **Voice > Output > Quality** to **`Hi-Fi`** so the high harmonics stay glassy and alias-free, raise **Terrain > Touch > Push** to **`80–100 %`** and **Ripple** to **`40–60 %`**, and vary note velocities in the Piano Roll so accented notes splash harder and shimmer longer than soft notes.
+1. **Living ambient pad that never repeats.** Add a Topograph track and load **Pad > Tide Pad** (or **Rain Garden**). Hold a slow minor-9th chord (`C3–D4`), drag the **gold centre dot** slowly across the map to find your favourite harmonic sweet spot, and raise **Terrain > Water > Ripple** (`55–80 %`) with low **Damping** (`15–25 %`) and a touch of **Rain** (`25–50 %`) so the water glints keep reshaping the tone under your hands.
+2. **Shape-shifting psytrance or club bass.** Load **Bass > Morph Bass** (or **Saddle Bass**). On **Voice**, keep **Voice mode** on **`Mono`**, **Tune** at **`−12 st`**, and pull **Spread** to **`0 %`** for rock-solid mono sub weight. On **Terrain**, try **`Waves`** into **`Ridges`** or **`Plateaus`**, then shape the punch with **Motion > Mod envelope > Decay** (`180–450 ms`), **Env > Morph** (`+70 to +100 %`), and **Tone > Filter > Drive** (`25–45 %`).
+3. **Sub-octave Rössler growl lead or bass.** Load **Bass > Period Doubling** or **Rossler Growl** (`Orbit: Attractor`). Hold a note around `A1–E3` and slowly automate **Orbit > Shape > Chaos** from **`15 %` up to `65 %`** — listen as the pitch cleanly splits down into gritty sub-octaves before breaking into textured noise, then sculpt the growl with **Tone > Filter > Cutoff** and **Resonance** (`40–65 %`).
+4. **Sparkling plucked bell with velocity ripples.** Load **Bell > Crater Bell** (`Rose`, `3:2`) or **Crystal Hi-Fi** (`Epicycle`, `5:4`). Turn **Voice > Output > Quality** to **`Hi-Fi`** so the high harmonics stay glassy and alias-free, raise **Terrain > Touch > Push** to **`80–100 %`** and **Ripple** to **`40–60 %`**, and vary note velocities in the Piano Roll so accented notes splash harder and shimmer longer than soft notes.
 
 ## If it does not sound right
 - **`Squash`, `Ratio`, `Chaos`, or `Voices` does not change the sound:** Topograph keeps every knob visible across modes, so check which mode is active: **Squash** acts only on **`Ellipse`**, **Ratio** acts only on **`Lissajous`**, **`Rose`**, and **`Epicycle`**, **Chaos** acts only on **`Attractor`**, and **Voices** acts only when **Voice mode** is **`Poly`**.

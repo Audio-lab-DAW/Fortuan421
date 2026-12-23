@@ -10,7 +10,7 @@ Lattice runs identically (sample-for-sample) in both **421Thalamus** and the **w
 
 ## The idea in one minute
 1. **Start on an instrument track or drop it in an FX slot.**
-   - Adding Lattice from **Instruments > Physical** loads **Basics > Default** — a clean **`Square`** **`12 x 12`** **`Fixed`** skin struck by a **`Mallet`** (`Tension 50%`, `Stiffness 20%`, `Decay 800 ms`, `High damping 40%`, `Rattle 0%`). Open **Preset** for **13 instrument presets** (**`Default`** + **12 Starting points** covering tight snares, brush snares, toms, frame drums, thunder sheets, spring plates, buzzing sitars, chains, clangs, and bowed metal drones), or press and hold the **Preview** play button on the preset bar to hear middle C ring out.
+   - Adding Lattice from **Instruments > Physical** loads **Init > Default** — a clean **`Square`** **`12 x 12`** **`Fixed`** skin struck by a **`Mallet`** (`Tension 50%`, `Stiffness 20%`, `Decay 800 ms`, `High damping 40%`, `Rattle 0%`). Open **Preset** for **13 instrument presets** (**`Default`** + **12 more in groups by kind of sound** covering tight snares, brush snares, toms, frame drums, thunder sheets, spring plates, buzzing sitars, chains, clangs, and bowed metal drones), or press and hold the **Preview** play button on the preset bar to hear middle C ring out.
    - Adding Lattice from **Effects > Physical** (or **`＋ Add effect > Physical`**) opens **Basics > Default** in Effect mode, feeding your track's sound into a tuned **`Square`** skin. Open **Preset** for **4 effect presets** (**`Default`** + **3 Starting points**: `Loop Through Snare Wires`, `Metal Room`, `Tuned Skin`).
 2. **Follow the physical chain:** **`Exciter`** (`Mallet`, `Pluck`, `Bow`, or track `Audio` in Effect mode, plus optional held **`Noise`** in Instrument mode) pushes the surface at **`Strike x / y`** → the **`Grid`** (`Square`, `Rectangle 2:1`, `Circle`, or `String (1D)` with **`Fixed`**, **`Free`**, or **`Clamped one side`** edges) vibrates according to **`Tension`**, **`Stiffness`**, **`Decay`**, and **`High damping`** → optional **`Rattle`** collisions against **`Snare wires`**, **`Loose plate`**, **`Sitar buzz`**, or **`Chain`** add physical bounce and high-passed sizzle → two stereo **`Pick-ups`** (`Pick-up x / y`, `Width`) read the surface motion → optional 2× **`Hi-Fi`** downsampling → DC blocker & safety soft limiter → **`Volume`** (and **`Mix`** in Effect mode).
 3. **Navigate the panel:**
@@ -36,7 +36,7 @@ Tips:
 ## What each control does, in sound terms
 
 ### Preset menu & Preview (top of device)
-- **Preset**: **13 instrument presets** (**Basics > Default** + **12 Starting points** listed below), or **4 effect presets** (**Basics > Default** + **3 Starting points**).
+- **Preset**: **13 instrument presets** (**Init > Default** + **12 more in groups by kind of sound** listed below), or **4 effect presets** (**Basics > Default** + **3 Starting points**).
 - **Preview** (`▶` button on the instrument preset bar): press and hold to play middle C (`C4`) for at least `0.35 s`; release to let the surface ring out naturally.
 
 ### `Surface` box (`Surface` tab / Effect column)
@@ -108,9 +108,9 @@ Tips:
 - **Note** (`C-1` to `G8`, default **`C3`**; dimmed when **Pitch from** is **`Song key`** or **`MIDI track`**): sets the fixed tuning note in **`Fixed`** mode (and provides the starting octave in **`Song key`** mode).
 
 ### Built-in presets (13 instrument + 4 effect)
-- **Instrument — Basics (1):**
+- **Instrument — Init (1):**
   - **Default** — `Square`, `12 x 12`, `Fixed`, `Tension 50%`, `Stiffness 20%`, `Decay 800 ms`, `High damping 40%`, `Mallet` (`Hardness 50%`). Clean, short mallet-struck square skin.
-- **Instrument — Starting points (12):**
+- **Instrument — the other 12, in the groups Drums, Percussion, Pluck, Bass, Texture, Psytrance:**
   - **Tight Snare** — `Circle`, `12 x 12`, `Fixed`, `Tension 62%`, `Stiffness 10%`, `Decay 350 ms`, `Rattle 55%` (`Snare wires`, `Gap 18%`), `Hardness 75%`. Small tight skin over snare wires with crisp crack and sizzle; play around `D2`.
   - **Brush Snare** — `Circle`, `12 x 12`, `Fixed`, `Tension 55%`, `Stiffness 8%`, `Decay 400 ms`, `High damping 60%`, `Rattle 45%` (`Snare wires`, `Gap 28%`), `Pluck` (`Hardness 20%`, `Noise −24 dB`). Breathy brushed snare with loose wires.
   - **Tom Skin** — `Circle`, `12 x 12`, `Fixed`, `Tension 45%`, `Stiffness 5%`, `Decay 900 ms`, `High damping 55%`, `Hardness 45%`. Round acoustic tom head with warm body.
@@ -132,8 +132,8 @@ Tips:
 
 ## Four quick recipes (starting points)
 
-1. **Velocity-reactive acoustic or psytrance snare.** Add a Lattice track and load **Starting points > Tight Snare** (or **Psy Snare** for fast electronic grooves). Play notes around **`D2`**, pull **Pick-up > Width** down toward **`15–25 %`** for punchy centre weight, and automate or tweak **Gap** (`12–30 %`): lower **Gap** makes ghost notes sizzle softly while higher **Gap** keeps quiet hits clean and lets only accented hits snap the wires.
-2. **Organic industrial clang or bowed horror drone.** Load **Starting points > Bowed Sheet** (`Square`, `Clamped one side`, `Bow`) or **Thunder Sheet** (`Rectangle 2:1`, `Free`). Hold a low note (`C1–G2`) and slowly sweep **Tension** (`25–65 %`), **Bow speed** (`30–75 %`), and **Rattle** (`10–35 %` on **`Loose plate`** or **`Chain`**) to shift from smooth singing metal into roaring, rattling chaos.
+1. **Velocity-reactive acoustic or psytrance snare.** Add a Lattice track and load **Drums > Tight Snare** (or **Psy Snare** for fast electronic grooves). Play notes around **`D2`**, pull **Pick-up > Width** down toward **`15–25 %`** for punchy centre weight, and automate or tweak **Gap** (`12–30 %`): lower **Gap** makes ghost notes sizzle softly while higher **Gap** keeps quiet hits clean and lets only accented hits snap the wires.
+2. **Organic industrial clang or bowed horror drone.** Load **Texture > Bowed Sheet** (`Square`, `Clamped one side`, `Bow`) or **Thunder Sheet** (`Rectangle 2:1`, `Free`). Hold a low note (`C1–G2`) and slowly sweep **Tension** (`25–65 %`), **Bow speed** (`30–75 %`), and **Rattle** (`10–35 %` on **`Loose plate`** or **`Chain`**) to shift from smooth singing metal into roaring, rattling chaos.
 3. **Add live snare-wire grit to a dry drum bus.** Insert Lattice as an effect on a drum loop or kick/perc bus and load **Starting points > Loop Through Snare Wires** (`Mix 45%`). Pull **Mix** back to **`15–30 %`** for subtle live acoustic bleed whenever the kick hits, and tune **Note** (or switch **Pitch from** to **`Song key`**) so the skin resonance sits cleanly in key with your track.
 4. **Chord-following metallic shadow on synths or vocals.** Insert Lattice as an effect and load **Starting points > Metal Room** (`Rectangle 2:1`, `Free`, `Stiffness 75%`, `Decay 2.5 s`). In the **Pitch** box, set **Pitch from** to **`MIDI track`** and pick your chord or bass track in **Notes from** (in **421Thalamus**, it follows recorded MIDI clips automatically). Pull **Mix** to **`20–35 %`** and turn **Hi-Fi** **`On`** for a sparkling tuned metal tail that shifts pitch with your song.
 

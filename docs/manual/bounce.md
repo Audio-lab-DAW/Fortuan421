@@ -93,7 +93,7 @@ Bounce is Fortuan's **bouncing-ball physical-modelling instrument**. Every note 
 - **Drum roll fills a bar** — Low **`Drum`** (`−12 st`) roll accelerating cleanly across **`1 bar`** into the next downbeat (`C2–C4`).
 - **Bells, two thirds** — Ringing **`Metal`** bells where each gap is `2/3` of the one before (`C4–C6`).
 
-### Textures (3)
+### Texture (3)
 - **Glass rain** — **`Auto`** glass balls dropped every **`1/4`** with **`Wander 60%`** and **`Key spread 60%`** (`Hold a chord`).
 - **Bouncing drum** — Organic high-gravity **`Drum`** (`−12 st`) bounces like a tabla finger roll (`C2–C4`).
 - **Wind chimes** — **`Auto`** long-ringing **`Metal`** balls (`5 s` decay, `16` voices) dropped every **`1/2`** and drifting wide across stereo (`Hold a chord`).
@@ -102,7 +102,7 @@ Bounce is Fortuan's **bouncing-ball physical-modelling instrument**. Every note 
 
 1. **Psytrance dotted-eighth metallic lead echo (no delay effect needed).** Load **`In time > Metal echo on 3/16`**, keep **`Ball stops`** on **`At note end`**, and play short `1/2`-bar or `1`-bar melody notes across `C4–C6` — each held note produces three or more locked `3/16` metallic strikes that cut cleanly when the next note takes over. Raise **`Wander`** to **`35%`** on **`Sound`** so consecutive echoes drift left and right, or nudge **`Hardness`** up to **`70%`** and **`Damping`** down to **`25%`** for extra top-end sparkle.
 2. **One-bar accelerating tribal tom / snare build-up.** Load **`In time > Drum roll fills a bar`** (`Drum`, `1 bar`, `Whole round`, `Tune −12 st`), place a single trigger note on beat 1 of the build bar (`C2–G2`), and lower **`Friction`** to **`14%`** for a denser, faster-rolling crescendo (or raise it to **`30%`** for fewer, heavier hits). Lower **`Dynamics`** to **`20%`** and **`Brightness`** to **`25%`** so the rapid final hits stay loud and bright right up to the drop instead of fading away.
-3. **Drifting ambient glass-and-harp rain.** Load **`Textures > Glass rain`** (`Auto` on at `1/4`), switch **`Ball`** interval to **`1/8`**, raise **`Voices`** to **`16`**, and on **`Sound`** raise **`Decay`** to **`4.5 s`** and **`Wander`** to **`75%`**. Hold a quiet 3- or 4-note minor ninth chord (`C3–D5`) — softer note velocities automatically drop lower, gentler balls via **`Vel > Height`** — then wash the stereo trail through [Hall](hall.md) or [Clouds](clouds.md).
+3. **Drifting ambient glass-and-harp rain.** Load **`Texture > Glass rain`** (`Auto` on at `1/4`), switch **`Ball`** interval to **`1/8`**, raise **`Voices`** to **`16`**, and on **`Sound`** raise **`Decay`** to **`4.5 s`** and **`Wander`** to **`75%`**. Hold a quiet 3- or 4-note minor ninth chord (`C3–D5`) — softer note velocities automatically drop lower, gentler balls via **`Vel > Height`** — then wash the stereo trail through [Hall](hall.md) or [Clouds](clouds.md).
 
 ## If it does not sound right
 - **There is a slight delay before the first hit when I play a note:** check **`Ball > Rhythm`**. In **`Free (gravity)`** mode, the ball literally falls from height before striking the surface (`~0.32 s` at `Gravity 1.0`). Either raise **`Gravity`** / **`Speed`**, or pick any synced note length (`1/16` to `2 bars`), which always strikes **immediately** on the note start.
