@@ -394,6 +394,9 @@ void testFloating(const std::string& out) {
   const float fx = panel.right() + 40, fy = panel.centerY() + 30;  // right of the last card
   const SkColor before = px(fx, fy);
   a.png("float.png");
+  auto light = [&](float x, float y) { const SkColor p = px(x, y); return (int)SkColorGetR(p) + (int)SkColorGetG(p) + (int)SkColorGetB(p); };
+  check(light(panel.right() + 3, fy) < light(fx, fy) * 0.75f && light(panel.right() + 3, fy) < light(panel.right() + 12, fy), "a soft shadow lies around a device: " +
+        std::to_string(light(panel.right() + 3, fy)) + ", " + std::to_string(light(panel.right() + 12, fy)) + ", " + std::to_string(light(fx, fy)));
   A->scrollBy(0, 74);  // a red row stands where a green one was
   a.settle(1);
   check(off(before, px(fx, fy)) > 12, "the arrangement shows beside the devices and follows a scroll");
