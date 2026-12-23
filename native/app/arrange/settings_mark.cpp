@@ -10,8 +10,9 @@
 namespace fn::ui {
 
 namespace {
-// the logo's own measures: the pill's middle, the middle of pill and line together, how far the line comes from
-constexpr float kPillMid = 452, kBothMid = 499, kPillTall = 390, kLineFrom = 70;
+// the logo's own measures: the pill's left end and height, how far the line comes from
+constexpr float kPillLeft = 131, kPillTall = 390, kLineFrom = 70;
+constexpr float kNudge = 2;  // points the pill goes sideways under the pointer
 
 SkColor blend(SkColor a, SkColor b, float t) {
   auto m = [t](int x, int y) { return (int)std::lround(x + (y - x) * t); };
@@ -100,8 +101,9 @@ void SettingsMark::paintOverlay(SkCanvas* c, const Ctx&) {
   k.bar = SkColorSetA(gold, (U8CPU)std::lround(255 * h));
   k.cut = pageC(0xff17191c);
   k.barOut = -kLineFrom * (1 - h);                 // the line comes out from the pill's end
-  k.mid = kPillMid + (kBothMid - kPillMid) * h;    // the pill makes room for it: both together stay in the middle
-  k.unit = (bounds().height() - 8) / kPillTall;    // the pill: nearly the button's height
+  k.unit = (bounds().height() - 12) / kPillTall;   // the pill: a good half of the bar's height
+  // the pill stands at the button's left end and goes a little to the right under the pointer
+  k.mid = kPillLeft + (bounds().width() / 2 - 1 - kNudge * h) / k.unit;
   k.scale = 1 - 0.06f * press;
   k.waveWidth = 40;
   drawFortuanLogo(c, bounds(), k);
