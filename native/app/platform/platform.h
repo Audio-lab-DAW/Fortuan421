@@ -47,6 +47,7 @@ struct PinchEvent {
   float x = 0, y = 0;
   float scale = 1;  // relative to the previous event (1.02 = 2 % bigger)
   Phase phase = Phase::None;
+  uint32_t mods = 0;  // the keys held meanwhile
 };
 
 // Keys the core cares about by name; everything else arrives as text (TextEvent) or code 0.

@@ -734,9 +734,25 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
 }
 
 void ArrangeScreen::zoomAt(double f, float x) { zoomTo(f, fV.x0 + x / fV.ppb, fV.y0, false); }
-void ArrangeScreen::zoomView(double f, float x, float y) {
+void ArrangeScreen::zoomView(double f, float x, float y, bool tall) {
   if (fSongOv->isOpen()) fSongOv->zoomBy(f, x, y);
-  else zoomTo(f, fV.x0 + x / fV.ppb, fV.y0 + y, wheel.picture);
+  else zoomTo(f, fV.x0 + x / fV.ppb, fV.y0 + y, tall);
+}
+ArrangeScreen::ZoomBy ArrangeScreen::zoomBy(const ScrollEvent& e) const {
+  uint32_t m = e.mods;
+  if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
+  if (e.pinch) {  // a pinch stands for the zoom key: only what is held besides it counts
+    const uint32_t k = m & ~(uint32_t)kCtrl;
+    if (k && (k == wheel.other || m == wheel.other)) return ZoomBy::Other;
+    return k && (k == wheel.height || m == wheel.height) ? ZoomBy::Height : ZoomBy::Style;
+  }
+  if (!m) return ZoomBy::None;
+  if (m == wheel.zoom) return ZoomBy::Style;
+  if (m == wheel.height) return ZoomBy::Height;
+  if (m == wheel.side) return ZoomBy::None;
+  if (m == wheel.other) return ZoomBy::Other;
+  // a Windows touchpad sends a pinch as Ctrl + wheel, so with the height key held both are down
+  return wheel.zoom && wheel.height && m == (wheel.zoom | wheel.height) ? ZoomBy::Height : ZoomBy::None;
 }
 bool ArrangeScreen::zooming() const { return fTimeline->wheelZooms() || fOverview->gliding(); }
 
@@ -762,26 +778,43 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   const float w = timelineWidth(), h = std::max(1.f, fTimeline->frame().height());
   const double fx = std::clamp((beat - fV.x0) * p0 / w, 0.0, 1.0);
   const float fy = std::clamp((y - fV.y0) / h, 0.f, 1.f);
-  const bool inSong = fV.x0 >= 0, inTracks = fV.y0 >= 0;
+  const bool inSong = fV.x0 >= 0;
   fV.ppb = p;
   fLiveFit = false;
   fV.x0 = beat - fx * w / p;
   if (inSong) fV.x0 = std::max(0.0, fV.x0);  // zooming out never slides out before the song
   else roam();
   if (tall && !collapsed) {
-    const RowPos at = rowAt(y);
-    // a height that was changed another way since starts from what is on the screen
-    if (fTallPpb != p0 || fTallRow.shown != fV.scale) fTallRow = {fV.scale, fV.scale};
-    if (fTallPpb != p0 || fTallLane.shown != fV.laneH) fTallLane = {fV.laneH, fV.laneH};
-    fTallRow.raw *= r;
-    fTallLane.raw *= r;
-    fTallRow.shown = fV.scale = std::clamp((float)fTallRow.raw, minTrackScale(), maxTrackScale());
-    fTallLane.shown = fV.laneH = std::clamp((float)fTallLane.raw, 14.f, std::max(180.f, h));
-    fTallPpb = p;
-    updateRows();
-    fV.y0 = yAt(at) - fy * h;
-    if (inTracks) fV.y0 = std::max(0.f, fV.y0);  // nor up into the clip dock
+    tallFrom(p0);
+    growRows(r, y, fy * h);
   }
+  viewChanged();
+}
+
+void ArrangeScreen::tallFrom(double ppb) {
+  if (fTallPpb != ppb || fTallRow.shown != fV.scale) fTallRow = {fV.scale, fV.scale};
+  if (fTallPpb != ppb || fTallLane.shown != fV.laneH) fTallLane = {fV.laneH, fV.laneH};
+}
+void ArrangeScreen::growRows(double f, float y, float inView) {
+  const RowPos at = rowAt(y);
+  const bool inTracks = fV.y0 >= 0;
+  fTallRow.raw *= f;
+  fTallLane.raw *= f;
+  fTallRow.shown = fV.scale = std::clamp((float)fTallRow.raw, minTrackScale(), maxTrackScale());
+  fTallLane.shown = fV.laneH = std::clamp((float)fTallLane.raw, 14.f, std::max(180.f, fTimeline->frame().height()));
+  fTallPpb = fV.ppb;
+  updateRows();
+  fV.y0 = yAt(at) - inView;
+  if (inTracks) fV.y0 = std::max(0.f, fV.y0);  // nor up into the clip dock
+}
+void ArrangeScreen::tallerAt(double f, float y) {
+  if (!(f > 0) || collapsed) return;
+  // at the tracks' limit nothing goes on, so turning back works at once
+  const float to = std::clamp(fV.scale * (float)f, minTrackScale(), maxTrackScale());
+  if (to == fV.scale) return;
+  endNameEdit();
+  tallFrom(fV.ppb);
+  growRows(to / fTallRow.raw, y, y - fV.y0);
   viewChanged();
 }
 
@@ -1689,14 +1722,15 @@ void ArrTimeline::playheadTo(double beat) {
 
 bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
   const ArrangeScreen::WheelKeys& w = fS->wheel;
-  if (e.pinch) { if (w.pinch) wheelZoomBy(std::exp(-e.dy * 0.01 * w.speed), fS->zoomX(p.x()), p.y()); return true; }
+  if (e.pinch && !w.pinch) return true;
   uint32_t m = e.mods;
   if (m & kCmd) m = (m & ~(uint32_t)kCmd) | kCtrl;
   float dx = e.dx, dy = e.dy;
   if (dy == 0 && (m & kShift)) dy = dx;  // the Mac turns a wheel sideways by itself while Shift is held
-  if (m && m == w.zoom) { wheelZoomBy(fS->wheelZoom(dy), fS->zoomX(p.x()), p.y()); return true; }
-  if (m && m == w.height) {  // the track under the pointer stays there
-    wheelHeightBy(fS->wheelZoom(dy), p.y());
+  if (const auto z = fS->zoomBy(e); z != ArrangeScreen::ZoomBy::None) {
+    const double f = e.pinch ? std::exp(-dy * 0.01 * w.speed) : fS->wheelZoom(dy);
+    if (z == ArrangeScreen::ZoomBy::Height) wheelHeightBy(f, p.y());  // the track under the pointer stays there
+    else wheelZoomBy(f, fS->zoomX(p.x()), p.y(), fS->zoomTall(z));
     return true;
   }
   dy = e.dy;
@@ -2073,11 +2107,15 @@ void ArrRuler::playheadTo(double beat) {
 }
 
 bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {
-  // over the ruler the wheel zooms (as in the page)
+  // over the ruler the wheel zooms by itself (as in the page); the keys for the other style and the height work here too
+  const auto z = fS->zoomBy(e);
   float d = std::fabs(e.dy) > std::fabs(e.dx) ? e.dy : 0;
+  if (d == 0 && z != ArrangeScreen::ZoomBy::None && (e.mods & kShift)) d = e.dx;  // the Mac turns the wheel sideways with Shift
   if (d == 0) { fS->fTimeline->wheelPan(e.dx, 0, e.precise); return true; }
   if (e.pinch && !fS->wheel.pinch) return true;
-  fS->fTimeline->wheelZoomBy(e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d), fS->zoomX(p.x()), 0);  // the topmost track stays
+  const double f = e.pinch ? std::exp(-d * 0.01 * fS->wheel.speed) : fS->wheelZoom(d);
+  if (z == ArrangeScreen::ZoomBy::Height) fS->fTimeline->wheelHeightBy(f, 0);
+  else fS->fTimeline->wheelZoomBy(f, fS->zoomX(p.x()), 0, fS->zoomTall(z));  // the topmost track stays
   return true;
 }
 

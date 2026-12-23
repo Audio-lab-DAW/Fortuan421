@@ -1375,7 +1375,7 @@ void AppCore::pinch(const PinchEvent& e) {
   s.x = e.x;
   s.y = e.y;
   s.dy = -std::log(std::max(0.01f, e.scale)) / 0.01f;
-  s.mods = kCtrl;
+  s.mods = kCtrl | (e.mods & (kShift | kAlt));
   s.pinch = true;
   s.precise = true;
   fUi.scroll(s);
