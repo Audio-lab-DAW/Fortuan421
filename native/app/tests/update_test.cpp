@@ -10,6 +10,7 @@
 #include <functional>
 #include <thread>
 
+#include "fn_version.h"
 #include "ai/net.h"
 #include "frame/update_install.h"
 #include "frame/updater.h"

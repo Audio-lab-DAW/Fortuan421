@@ -29,6 +29,7 @@
 #ifdef small  // rpcndr.h: #define small char (a field name in the device pictures)
 #undef small
 #endif
+#include "fn_version.h"
 #include "bench/b1.h"
 #include "core/app_core.h"
 #include "frame/relaunch.h"
