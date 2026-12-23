@@ -17,6 +17,7 @@
 #include "include/effects/SkDashPathEffect.h"
 #include "../../model/json.h"  // the model's (frame/json.h is the settings' own)
 #include "zip.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::frame {
@@ -426,6 +427,7 @@ class DragBar : public View {  // the title row moves the window
  public:
   explicit DragBar(TmWindow* w) : fT(w) {}
   bool pointer(const PointerEvent& e, SkPoint) override;
+  float cornerRadius() const override { return 12; }  // the window's: its tab stands in this row
  private:
   TmWindow* fT;
   SkPoint fFrom{0, 0}, fAt{0, 0};
@@ -484,7 +486,6 @@ class TmWindow : public Box {
     outset = 16;
     DragBar* head = add<DragBar>(this);
     head->row().alignItems(1).gap(10).padding(10, 14);
-    head->add<Label>("Time Machine", 4, Label::Ink, 600);
     auto* q = head->add<Button>("?");
     q->tip = "It saves itself: a dot appears a few seconds after you stop editing. Drag the timeline, use the slider or the "
              "arrow keys, and the picture shows that moment. Go back and carry on: a fork grows from there, nothing is lost. "
@@ -493,7 +494,16 @@ class TmWindow : public Box {
     head->add<View>()->grow();
     fState = head->add<Label>("", 1, Label::Mut);
     head->add<Button>("Snapshot now", [this] { snap(); })->tip = "Save a named version right now";
-    head->add<Button>("✕", [this] { close(); })->tip = "Close (Esc)";
+    addWinTab(head, head, "Time Machine", [this] { close(); }, [this] {
+      std::vector<ui::MenuItem> m{{"Snapshot now", [this] { snap(); }}, {"-"}};
+      for (auto [n, k] : {std::pair<const char*, Filter>{"All versions", Filter::All}, {"Favourites", Filter::Hearts}, {"3 stars and more", Filter::Stars}}) {
+        ui::MenuItem i{n, [this, k = k] { setFilter(k); }};
+        i.check = true;
+        i.checked = filter == k;
+        m.push_back(std::move(i));
+      }
+      return m;
+    });
     fLine = add<Timeline>(this);
     View* s = add<View>();
     s->row().alignItems(1).gap(10).padding(8, 14);

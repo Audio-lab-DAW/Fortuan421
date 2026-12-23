@@ -32,6 +32,7 @@
 #include "samples/library.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::files {
@@ -612,8 +613,14 @@ class ExportPanel : public Box {
     outset = 14;
     View* top = add<View>();
     top->row().alignItems(1).gap(10);
-    top->add<Label>(stemsOnly ? "Export stems (one file per track)" : "Export", 4, Label::Ink, 600);
-    top->add<View>()->grow();
+    if (stemsOnly) top->add<Label>("One file per track", 2, Label::Lab);
+    ui::addWinTab(this, top, stemsOnly ? "Export stems" : "Export", [this] {
+      if (fEx.busy()) fEx.cancel();
+      else window()->closeLayer(this);
+    }, [this] {
+      return std::vector<ui::MenuItem>{{"Save as preset…", [this] { fFr.cmds.run("export.savePreset"); }},
+                                       {"Delete preset", [this] { fFr.cmds.run("export.deletePreset"); }}};
+    });
     View* big = add<View>();
     big->row().gap(8);
     fBig = {big->add<BigChoice>(fr.prefs, "streaming", "Streaming", "Spotify, YouTube: -14 LUFS"),

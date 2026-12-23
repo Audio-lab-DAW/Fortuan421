@@ -78,6 +78,7 @@ std::string panText(double p) {
 
 TrackStrip::TrackStrip() {
   width(kW).height(kH);
+  card = 12;
   coversMeters = false;
   fMeter = add<MeterView>(MeterView::StereoBar, 7, kFaderBot - kFaderTop);
   YGNodeStyleSetPositionType(fMeter->node(), YGPositionTypeAbsolute);

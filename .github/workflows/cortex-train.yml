@@ -4,8 +4,8 @@
 # SHA-256 on ONE fixed release 'cortex-train' (assets replaced each build). native/app/ai/train.cpp downloads from there on first
 # use. The app updater only reads 'native-app-<run>' tags, so this release never shows up as an app update.
 name: cortex-train
-# Started by hand only (Actions > cortex-train > Run workflow, on main), after a change to the helper: it keeps the Mac mini busy for
-# two builds in a row, and an app build must never wait behind it.
+# Started by hand only (Actions > cortex-train > Run workflow), after a change to the helper. Everything runs on GitHub's machines,
+# so app builds on the Mac mini never wait for it. A run on another branch builds and tests; only a run on main publishes.
 on:
   workflow_dispatch:
 concurrency: { group: cortex-train, cancel-in-progress: true }
@@ -65,30 +65,22 @@ jobs:
             cortex-train-win-x64.zip.sha256
             timing-win-x64.json
           retention-days: 7
-  # Both Mac helpers are built on the Mac mini, one after the other: GitHub's hosted Macs do not start (since 15 Dec 2026). A Python
-  # of its own in the runner's temp folder, nothing outside the work folder. The Intel one is made and tested by an Intel Python
-  # under Rosetta, with the last PyTorch that has Intel Mac wheels (requirements-mac-x64.txt).
+  # Each on its own kind of processor. A Python of its own in the runner's temp folder. The Intel one uses the last PyTorch that has
+  # Intel Mac wheels (requirements-mac-x64.txt).
   mac:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         include:
-          - { plat: mac-arm64, python: cpython-3.12-macos-aarch64-none, req: requirements.txt }
-          - { plat: mac-x64, python: cpython-3.12-macos-x86_64-none, req: requirements-mac-x64.txt }
-    runs-on: [self-hosted, macOS, ARM64]
+          - { plat: mac-arm64, runner: macos-15, python: cpython-3.12-macos-aarch64-none, req: requirements.txt }
+          - { plat: mac-x64, runner: macos-15-intel, python: cpython-3.12-macos-x86_64-none, req: requirements-mac-x64.txt }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env: { PLAT: '${{ matrix.plat }}' }
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 1 }
-      - name: Rosetta runs Intel programs here
-        if: matrix.plat == 'mac-x64'
-        run: arch -x86_64 /usr/bin/true || { echo "::error title=Rosetta::this Mac has no Rosetta, so the Intel helper cannot be built on it"; exit 1; }
       - name: Python and PyTorch (uv, wheels from PyPI)
         run: |
           VENV="$RUNNER_TEMP/ctvenv-$PLAT"; rm -rf "$VENV"; echo "VENV=$VENV" >> "$GITHUB_ENV"

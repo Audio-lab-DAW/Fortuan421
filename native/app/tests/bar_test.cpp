@@ -1,6 +1,8 @@
 // Fortuan Native: the transport bar in the whole app, headless: the view switch, the loop's ends with their part of the song,
 // Capture with its notes, the four Mixer buttons, the CPU text, narrow windows. Pictures of the bar at twice the size.
 //   fortuan_native_bar_test --out DIR [--song FILE]
+#include <fstream>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -109,8 +111,26 @@ int main(int argc, char** argv) {
   ui::CaptureButton* C = A->captureButton();
 
   check(!A->findControl("transport.soloLamp"), "no solo lamp on the bar");
-  for (const char* id : {"view.arrange", "view.clips", "view.live", "view.dock", "transport.map", "transport.latency", "transport.mixer", "transport.capture", "transport.metronome"})
+  for (const char* id : {"view.arrange", "view.clips", "view.live", "view.dock", "transport.map", "transport.latency", "transport.mixer", "transport.capture", "transport.metronome",
+                         "top.samples", "top.undo", "top.redo", "top.timeMachine", "top.help", "top.notifications", "top.follow", "top.archive", "top.snap", "top.drag"})
     check(!static_cast<ui::WebButton*>(view(id))->lit, std::string("no light: ") + id);
+  {  // Ilja, 23 Dec: the top bar's buttons are plain: one that is on changes nothing on the button beside it
+    A->setFollow(true);
+    r.frames(10);
+    r.away();
+    const SkRect f = view("top.follow")->winRect(), n = view("top.notifications")->winRect();
+    r.png(out + "/top-buttons.png", SkRect::MakeLTRB(view("top.undo")->winRect().left() - 10, n.top() - 4, f.right() + 6, n.bottom() + 4));
+    r.png(out + "/bell-on.png", n);
+    A->setFollow(false);
+    r.frames(10);
+    r.away();
+    r.png(out + "/bell-off.png", n);
+    auto bytes = [](const std::string& p) { std::ifstream i(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(i), {}); };
+    const std::string on = bytes(out + "/bell-on.png");
+    check(!on.empty() && on == bytes(out + "/bell-off.png"), "Follow on or off: the button beside it looks the same");
+    A->setFollow(true);
+    r.frames(10);
+  }
 
   // ---- the loop's ends say which part of the song they are in
   while (!S->sections.empty()) S->removeSection(0);
@@ -125,6 +145,29 @@ int main(int argc, char** argv) {
   A->edited(false);
   check(L->part()->name == "Intro" && R->part()->name == "The big drop", "a loop from the intro into the drop");
   bar("bar-intro-drop");
+  {  // the box stays a dark screen: the part's colour is one small mark, never the whole face (Ilja, 23 Dec)
+    const SkRect both = SkRect::MakeLTRB(L->winRect().left() - 6, L->winRect().top() - 5, R->winRect().right() + 6, R->winRect().bottom() + 5);
+    const char* names[] = {"dot", "line", "flag"};
+    for (int k = 2; k >= 0; --k) {
+      ui::LocatorLcd::look = k;
+      L->invalidate(); R->invalidate();
+      r.away();
+      r.png(out + "/loop-ends-" + names[k] + ".png", both);
+      SkPixmap m;
+      r.surf->peekPixels(&m);
+      for (ui::LocatorLcd* v : {L, R}) {
+        const SkRect w = v->winRect();
+        int n = 0, coloured = 0;
+        for (int y = int(w.top() * kScale); y < int(w.bottom() * kScale); ++y)
+          for (int x = int(w.left() * kScale); x < int(w.right() * kScale); ++x, ++n) {
+            const SkColor q = m.getColor(x, y);
+            const int mx = std::max({SkColorGetR(q), SkColorGetG(q), SkColorGetB(q)}), mn = std::min({SkColorGetR(q), SkColorGetG(q), SkColorGetB(q)});
+            if (mx - mn > 80) ++coloured;  // a pixel with colour in it
+          }
+        check(coloured * 100 < n * 3, std::string("loop box, look ") + names[k] + ": under 3 % of it is coloured (" + std::to_string(coloured * 1000 / n) + " in 1000)");
+      }
+    }
+  }
   S->setLoop(true, 128, 160);
   A->edited(false);
   check(!L->part() && !R->part(), "outside every part: the position alone");

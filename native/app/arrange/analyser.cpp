@@ -14,6 +14,7 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
 #include "yoga/Yoga.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::ui {
@@ -534,8 +535,9 @@ AnalyserView::AnalyserView(Analysers& a, std::shared_ptr<AnaState> st) : fA(a), 
 }
 AnalyserView::~AnalyserView() { if (!fGone) fA.fViews.erase(std::remove(fA.fViews.begin(), fA.fViews.end(), this), fA.fViews.end()); }
 
+constexpr float kTabW = 0;  // its pill floats above the window
 bool AnalyserView::wantsCompact(const Ctx*) const {
-  float need = 6 * 24 + 6 * 28 + 24;
+  float need = 5 * 24 + 6 * 28 + 24 + kTabW;
   for (auto& k : fS.src) need += Chip::wide(fA.name(k)) + 6;
   return floating() && (fS.pin || fS.w < need || fS.h < 110);
 }
@@ -556,7 +558,7 @@ void AnalyserView::build() {
     fHead->height(32);
     auto small = [&](const Icon* ic, const char* t, std::function<void()> f) { auto* b = fHead->add<HeadBtn>("", ic, 22.f, t, std::move(f)); b->quiet = .55f; return b; };
     if (fS.pin) small(&kPin, "Unpin", pinned)->setOn(true);
-    small(&kClose, "Close", closeIt);
+    addFloatPill(this, "Analyser", closeIt, [this] { return menu(); });  // its name, gear and X float above the small picture
     return;
   }
   const bool side = fS.dock == "left" || fS.dock == "right";
@@ -591,8 +593,9 @@ void AnalyserView::build() {
   btn("Peak", nullptr, 36, "Peak line on the spectrum", [this] { fS.hold = !fS.hold; fPeak.clear(); fA.changed(false); fBuild = true; animate(); })->setOn(fS.hold);
   menuBtn(&kView, "Colours and spectrum height", &AnalyserView::viewMenu);
   menuBtn(&kDock, "Where the analyser sits: a floating window, or a strip at the bottom, top, left or right of the main window", &AnalyserView::dockMenu);
-  if (floating()) btn("", &kPin, 24, "Pin: stays on top and opens again next time", pinned);
-  btn("", &kClose, 24, "Close", closeIt);
+  if (!floating()) { btn("", &kClose, 24, "Close", closeIt); return; }
+  btn("", &kPin, 24, "Pin: stays on top and opens again next time", pinned);
+  addFloatPill(this, "Analyser", closeIt, [this] { return menu(); });  // floating above it: the small Analyser has no row
 }
 
 bool AnalyserView::tick(double) {  // the title row is made again outside its own buttons' clicks

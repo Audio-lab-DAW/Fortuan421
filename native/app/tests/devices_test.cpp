@@ -17,7 +17,10 @@
 #include "core/text.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
+#include "devices/add_sketch.h"
 #include "devices/browser.h"
+#include "devices/design.h"
+#include "devices/emblems.h"
 #include "devices/dock.h"
 #include "devices/song_link.h"
 #include "json.h"
@@ -174,7 +177,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 44 && n == 1085, "instrument presets: 1085 in 44 instruments");
+  check(with == 44 && n == 1513, "instrument presets: 1513 in 44 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   std::printf("     %d presets in %d instruments, %d differences\n", n, with, bad);
 }
@@ -354,6 +357,28 @@ int main(int argc, char** argv) {
       if (!cat.fx(t) && !cat.inst(t)) { ++missing; std::printf("     no device for id type %s\n", t.c_str()); }
     check(missing == 0, "every device id type in ids-devices.txt has a native device (" + std::to_string(types.size()) + ")");
   }
+  {  // the drawings behind "+ Add effect" (Ilja, 23 Dec): centred in the box, room at the sides, every slot shows its own
+    Rig r(16 + kAddSketches * 146, 246);
+    r.root->row().gap(16).padding(16);
+    const SkRect box = SkRect::MakeXYWH(40, 20, 130, 214);
+    int off = 0, wide = 0, empty = 0;
+    for (int k = 0; k < kAddSketches; ++k) {
+      SkPath p = addSketch(k, box);
+      SkRect b = p.getBounds();
+      if (p.isEmpty()) ++empty;
+      if (std::fabs(b.centerX() - box.centerX()) > 1 || std::fabs(b.centerY() - box.centerY()) > 1) { ++off; std::printf("     %s is off centre\n", addSketchName(k)); }
+      if (!box.makeInset(13, 13).contains(b)) { ++wide; std::printf("     %s comes too near the edge\n", addSketchName(k)); }
+      r.root->add<AddSlot>([] {})->setSketch(k);
+    }
+    check(!empty && !off && !wide, "add effect drawings: all " + std::to_string(kAddSketches) + " are centred with room at the edge");
+    check(addSketch(kAddSketches + 2, box).getBounds() == addSketch(2, box).getBounds() && addSketch(-1, box).getBounds() == addSketch(kAddSketches - 1, box).getBounds(),
+          "add effect drawings: the number wraps around");
+    r.settle();
+    int f0 = r.host.frames;
+    r.settle();
+    check(r.host.frames == f0, "add effect drawings: a still slot asks for no frame");
+    r.png(out + "/add-effect-drawings.png");
+  }
   // formats
   ParamDef q{"t", "Time", "s", 0.02, 2, 0.25};
   check(q.format(0.25) == "250 ms" && q.format(1.5) == "1.50 s", "seconds format (" + q.format(0.25) + ", " + q.format(1.5) + ")");
@@ -407,7 +432,7 @@ int main(int argc, char** argv) {
       SkRect box = p->winRect();
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
-      const InstPic* ip = inst ? instPic(d.type) : nullptr;
+      const InstPic* ip = ownPic(d.type, inst);
       check(std::fabs(pic.width() - (d.type == "eq" ? 440 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
@@ -461,6 +486,38 @@ int main(int argc, char** argv) {
     host.changed = [&](const DeviceState&, const std::string& k) { last = k; };
     host.remove = [&](const std::string&) { removed = true; };
     host.modulators = [&](const std::string&) { mods = true; };
+    {  // a parameter as a one-line slider (the Hall's low cut) does what a dial does
+      const DeviceDef* hd = cat.fx("hall");
+      int touched = 0, let = 0, menus = 0;
+      auto oldTouch = host.touch;
+      auto oldMenu = host.knobMenu;
+      host.touch = [&](const DeviceState&, const std::string& k, int what) { if (k == "lowcut") { touched += what == 0; let += what == 2; } };
+      host.knobMenu = [&](const DeviceState&, const std::string& k, SkPoint) { menus += k == "lowcut"; };
+      auto* hp = r.root->add<DevicePanel>(*hd, DeviceState::fresh(*hd, "h1"), &host);
+      r.settle();
+      ui::Slider* lc = hp->slider("lowcut");
+      check(lc != nullptr && hp->dial("lowcut") == nullptr, "hall: the low cut is a one-line slider");
+      if (lc) {
+        check(lc->bounds().height() <= 19 && lc->name() == hd->param("lowcut")->label, "slider: one line with the parameter's name");
+        const double was = hp->state().get(*hd, "lowcut");
+        check(std::fabs(lc->value() - (float)hd->param("lowcut")->toNorm(was)) < 1e-4, "slider: stands at the parameter's value");
+        last.clear();
+        const SkRect w = lc->winRect();
+        r.drag({w.left() + 20, w.centerY()}, {w.right() - 10, w.centerY()});
+        check(hp->state().get(*hd, "lowcut") > was && last == "lowcut", "slider: dragging it changes the value");
+        check(touched == 1 && let == 1, "slider: the hand taking it and letting go is told (automation Touch)");
+        r.win.pointer({PointerEvent::Down, w.centerX(), w.centerY(), 1, 1, 0});
+        r.win.pointer({PointerEvent::Up, w.centerX(), w.centerY(), 1, 1, 0});
+        check(menus == 1, "slider: right-click opens the parameter's menu");
+        int seen = 0;
+        hp->eachDial([&](const std::string& k, const ui::View* v) { seen += k == "lowcut" && v == lc; });
+        check(seen == 1, "slider: a modulator finds it like a dial");
+      }
+      host.touch = oldTouch;
+      host.knobMenu = oldMenu;
+      r.root->removeChild(hp);
+      r.settle();
+    }
     const DeviceDef* d = cat.fx("comp");
     auto* p = r.root->add<DevicePanel>(*d, DeviceState::fresh(*d, "c1"), &host);
     r.settle();
@@ -503,8 +560,46 @@ int main(int argc, char** argv) {
     double r0 = p->state().get(*d, "ratio");
     double t0v = p->state().get(*d, "threshold");
     SkRect pr = p->picture()->winRect();
-    r.drag({pr.centerX(), pr.centerY()}, {pr.centerX() - 50, pr.centerY() - 40});
+    // the Compressor's picture has grab points: the threshold on the bend of its curve, the ratio at the curve's end
+    for (const char* id : {"thr", "ratio"})
+      for (auto& h : p->picture()->handles())  // asked again: the curve's end moved with the threshold
+        if (h.id == id) {
+          const SkPoint at{pr.left() + h.x, pr.top() + h.y};
+          r.drag(at, std::string(id) == "thr" ? SkPoint{at.x() - 30, at.y()} : SkPoint{at.x(), at.y() + 12});
+        }
+    std::printf("     comp picture: threshold %.1f -> %.1f, ratio %.2f -> %.2f\n", t0v, p->state().get(*d, "threshold"), r0, p->state().get(*d, "ratio"));
     check(p->state().get(*d, "threshold") < t0v && p->state().get(*d, "ratio") > r0, "comp: touching the picture moves threshold and ratio");
+    check(designProblems(Catalog::get().effects(), Catalog::get().instruments()).empty(), "designed devices: every control has one place");
+    for (auto& bad : designProblems(Catalog::get().effects(), Catalog::get().instruments())) std::printf("     %s\n", bad.c_str());
+    {  // every grab point of an effect's own picture moves what it names, and keeps it inside the dial's range
+      int pics = 0, grabs = 0, dead = 0, out = 0;
+      for (auto& fx : Catalog::get().effects()) {
+        const InstPic* ip = fxPic(fx.type);
+        if (!ip || !ip->handles) continue;
+        ++pics;
+        const DeviceState s0 = DeviceState::fresh(fx, "t");
+        std::vector<PicHandle> hs;
+        ip->handles(fx, s0, SkSize::Make(ip->width, 216), PicUi{}, hs);
+        for (auto& h : hs) {
+          ++grabs;
+          bool moved = false;
+          for (SkPoint by : {SkPoint{-25, 0}, SkPoint{25, 0}, SkPoint{0, -25}, SkPoint{0, 25}}) {
+            DeviceState s = s0;
+            h.set(s, {h.x + by.x(), h.y + by.y()}, by);
+            for (auto& k : h.keys) {
+              const ParamDef* q = fx.param(k);
+              if (!q) continue;
+              const double v = s.get(fx, k);
+              if (std::fabs(v - s0.get(fx, k)) > 1e-9) moved = true;
+              if (v < q->lo - 1e-9 || v > q->hi + 1e-9) { ++out; std::printf("     %s %s: %s = %g outside %g..%g\n", fx.type.c_str(), h.id.c_str(), k.c_str(), v, q->lo, q->hi); }
+            }
+          }
+          if (!moved) { ++dead; std::printf("     %s: grab point %s moves nothing\n", fx.type.c_str(), h.id.c_str()); }
+        }
+      }
+      std::printf("     %d effect pictures of their own, %d grab points\n", pics, grabs);
+      check(pics >= 8 && dead == 0 && out == 0, "effect pictures: every grab point moves its value and stays in range");
+    }
     r.png(out + "/comp-touched.png", SkIRect::MakeWH(1200, 260));
     // header buttons: power, Map, fold, remove
     // task WLP: the side rail (power, show/hide visual, show/hide parameters, remove) and Map at the card's top right
@@ -531,8 +626,8 @@ int main(int argc, char** argv) {
       View* card = icons[1];  // the parameter card: the outermost part right of the picture that holds the Map button
       while (card->parent() && card->parent()->winRect().left() >= pw.right()) card = card->parent();
       SkRect nx = card->winRect();
-      check(std::fabs(hv.right() - hp.left()) < 0.6f && std::fabs(hv.right() - (pw.right() + nx.left()) / 2) < 0.6f,
-            "comp: the twin button's split is exactly on the border between picture and parameters (" + std::to_string(hv.right()) + " " + std::to_string(hp.left()) + " " + std::to_string(pw.right()) + " " + std::to_string(nx.left()) + ")");
+      check(std::fabs(hv.right() - hp.left()) < 0.6f && std::fabs(hv.right() - (nx.left() + 1)) < 0.6f,
+            "comp: the twin button's split stands on the line of the parameter card's left edge (" + std::to_string(hv.right()) + " " + std::to_string(hp.left()) + " " + std::to_string(pw.right()) + " " + std::to_string(nx.left()) + ")");
       check(hv.centerX() < pw.right() && hp.centerX() > nx.left() && hv.top() > pw.top(), "comp: one half over each side");
       r.click(mid(icons[0]));
       check(!p->state().on && last == "on", "comp: power turns it off");
@@ -776,6 +871,11 @@ int main(int argc, char** argv) {
     r.settle();
     check(b->visibleCards().size() >= 40, "browser: instruments mode");
     r.png(out + "/browser-instruments.png");
+    {  // every instrument has its own emblem (devices/emblems.h): a new instrument needs a mark in make_emblems.py
+      std::string none;
+      for (auto& d : cat.instruments()) if (!hasEmblem(d.type)) none += d.type + " ";
+      check(none.empty(), "browser: every instrument has an emblem " + none);
+    }
     // every effect searched for in Instruments: the browser says where it is and goes there (Ilja looked for Synapse)
     std::function<View*(View*, const std::string&)> button = [&](View* v, const std::string& t) -> View* {
       if (v->describe() == t && !v->hidden()) return v;

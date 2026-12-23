@@ -7,7 +7,7 @@ Emit is Fortuan's **particle-over-spectrogram granular synthesizer**. Load a sam
 (Source of every knob range, default, tooltip, movement shape/target, canvas handle, engine detail, and preset below: `emCore`, `EWLB` (`al-emit`), `EMP`, `EML`, `EMK`, `EMTIP`, `EMSH`, `EMTG`, `emPar`, `emDraw`, `emDev`, `emInit`, `EMPRE`, `EM`/`EMOLD`, `SQ.DEV['inst:emit']`, `ivtReg('em_main')`, and `PRZDEF.emit` in `index.html`, plus `al::inst::Emit` in `native/instruments/emit.cpp`. The recipes are starting points to tune by ear.)
 
 ## The idea in one minute
-1. **Play a chord (`C3–C5`) — or click the picture to audition.** Adding Emit loads **`Textures > Sprinkler in the centre`** over **`Choir "ahh"`**, with one amber emitter rotating in the middle. Click any empty space on the spectrogram to hear a `0.9 s` **`C3`** test note.
+1. **Play a chord (`C3–C5`) — or click the picture to audition.** Adding Emit loads **`Texture > Sprinkler in the centre`** over **`Choir "ahh"`**, with one amber emitter rotating in the middle. Click any empty space on the spectrogram to hear a `0.9 s` **`C3`** test note.
 2. **Read the spectrogram as a playable map.**
    - **Left → right** is the timeline of the sample (start to end). Particle speed never alters pitch — slow particles time-stretch the spot they cross, fast particles scan quickly, and **particles flying to the left play the audio backwards**.
    - **Bottom → top** is frequency from **`40 Hz`** to **`16 kHz`** (marked with faint `100`, `1k`, and `10k` lines). By default (**`Height sets: Filter`**), each particle lets through only the frequency band around its height; switch to **`Pan`** to bypass the filter and pan bottom-to-top from left to right instead.
@@ -95,14 +95,14 @@ Whole-instrument settings shared by both emitters:
 ### Init (1)
 - **One still emitter** — Single small emitter in the centre of **`Choir "ahh"`** shooting slowly upward (`90°`, `Force 10%`, `Rate 8 Hz`, `Bounce` edges). Plain, steady starting point (`C3–C5`).
 
-### Textures (5)
+### Texture (5)
 - **Sprinkler in the centre** *(default when added)* — Rotating emitter in the middle of **`Choir "ahh"`** (`Ramp up 0.35 Hz → Angle`, `Force 52%`, `Rate 16 Hz`, `Wrap` all edges, `C3–C5`).
 - **Two sprinklers** — Both emitters spinning in opposite directions over **`Glass tone`**, with Emitter 2 tuned a fifth up (`Pitch +7 st`, `Wrap` all edges, `C3–C5`).
 - **Falling rain** — Wide top strip over **`Glass tone`** shooting straight down (`270°`, `Friction 0%`, narrow ringing `Flt width 1.2 oct`, `Q 2.5`, `C4–C5`).
 - **Side to side** — **`Bipolar`** emitter in **`Height sets: Pan`** mode over **`Choir "ahh"`**, sweeping slowly left and right (`Sine 0.2 Hz → Left and right`, `C3–C5`).
 - **Shimmer, octave up** — Fast, dense upward spray (`Rate 24 Hz`, `Grains 40`) an octave up (`Pitch +12 st`) over **`Glass tone`** for layering over pads (`C3–C5`).
 
-### Pads (4)
+### Pad (4)
 - **Glass pad, slow drift** — Wide, slow-drifting cloud (`Width 180°`, `Force 8%`, `Lifetime 4 s`, `Blur 40%`, `Flt width 4.0 oct`) over **`Glass tone`** (`C3–C5`).
 - **Slow scan** — Tall narrow emitter at the left edge of **`Choir "ahh"`** shooting straight right (`0°`, `Width 0°`, `Friction 0%`, `Sides: Wrap`) to scan steadily through the choir (`C3–C5`).
 - **Still cloud** — Large central hovering cloud over **`Choir "ahh"`** (`Width 360°`, `Force 6%`, `Blur 60%`, `Glide 0.3 s`, `C3–C5`).
@@ -123,8 +123,8 @@ Whole-instrument settings shared by both emitters:
 
 ## Three quick recipes (starting points)
 
-1. **Lush vocal or field-recording ambient pad.** Start from **`Pads > Still cloud`**, then drag a sustained vocal, guitar chord, or piano tail onto the spectrogram. Resize the emitter box to cover the middle `60%` of the sample, raise **`Blur`** to `65–80%`, keep **`Force`** gentle (`6–12%`), and turn on **Emitter 2** at **`Pitch +12 st`** (`Level 35%`, **`Grains 16`**) for an instant airy shimmer layer. Follow with [Hall](hall.md) (`Mix 35%`).
-2. **Swirling stereo psytrance breakdown texture.** Load **`Psytrance > Psy spray, two ways`** (or **`Textures > Two sprinklers`**), switch **Emitter 2** to **`Height sets: Pan`** so one layer sparkles through moving bands while the other swirls wide from left to right, and push **Emitter 1 `Q`** to `2.5–3.5` for extra resonant whistles. Run into a synced ping-pong [Echo delay](echo-delay.md) and automate **`Force`** or **`Flt width`** upward into the drop.
+1. **Lush vocal or field-recording ambient pad.** Start from **`Pad > Still cloud`**, then drag a sustained vocal, guitar chord, or piano tail onto the spectrogram. Resize the emitter box to cover the middle `60%` of the sample, raise **`Blur`** to `65–80%`, keep **`Force`** gentle (`6–12%`), and turn on **Emitter 2** at **`Pitch +12 st`** (`Level 35%`, **`Grains 16`**) for an instant airy shimmer layer. Follow with [Hall](hall.md) (`Mix 35%`).
+2. **Swirling stereo psytrance breakdown texture.** Load **`Psytrance > Psy spray, two ways`** (or **`Texture > Two sprinklers`**), switch **Emitter 2** to **`Height sets: Pan`** so one layer sparkles through moving bands while the other swirls wide from left to right, and push **Emitter 1 `Q`** to `2.5–3.5` for extra resonant whistles. Run into a synced ping-pong [Echo delay](echo-delay.md) and automate **`Force`** or **`Flt width`** upward into the drop.
 3. **Glitchy backwards-and-forwards rhythmic bed from a drum loop.** Drop a drum or percussion loop onto the spectrogram, load **`Rhythm > Two ways`**, go to **`Sound`** and turn **`Keys change pitch`** **off** (so every key keeps the original drum pitch), then set **`Sides: Bounce`**, **`Lifetime`** to `0.6–1.2 s`, and **`Flt width`** to `3.5–5.0 oct`. Lower **`Force`** to `20–35%` and adjust **`Rate`** / **`Burst`** / **`Spread`** until the alternating forward and reverse bursts lock into a textured groove.
 
 ## If it does not sound right

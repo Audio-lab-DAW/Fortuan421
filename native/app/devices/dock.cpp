@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
+#include "core/ui/win_tab.h"
 #include "devices/pic_controls.h"
 #include "devices/dock.h"
 
@@ -125,13 +126,16 @@ DevicesDock::DevicesDock() {
   fHost.ownApply = [this](const std::string& id, const std::string& n) { ownApply(id, n); };
   fHost.ownSave = [this](const DeviceState& s, const std::string& n) { ownSave(s, n); };
   fHost.ownRename = [this](const DeviceState& s, const std::string& a, const std::string& b) {
-    if (fOwn.rename(kind(s), inst(s), a, b) && saveOwn) saveOwn(fOwn.toText());
+    if (!fOwn.rename(kind(s), inst(s), a, b)) return;
+    if (saveOwn) saveOwn(fOwn.toText());
+    if (const DeviceDef* d = Catalog::get().find(s.type, s.inst)) fBrowser->presetRenamed(*d, a, OwnPresets::clean(b));
   };
   fHost.ownRemove = [this](const DeviceState& s, const std::string& n) {
     const std::string f = fOwn.sounds(kind(s), inst(s), n);
     if (!fOwn.remove(kind(s), inst(s), n)) return;
     if (saveOwn) saveOwn(fOwn.toText());
     if (!f.empty() && dropSounds) dropSounds(f);
+    if (const DeviceDef* d = Catalog::get().find(s.type, s.inst)) fBrowser->presetRenamed(*d, n, "");
   };
   fHost.deviceMenu = [this](const std::string& id, SkPoint at) {
     auto items = scoped(effectMenu(id));
@@ -199,12 +203,16 @@ DevicesDock::DevicesDock() {
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
   fHost.insertAt = [this](bool note, const std::string& before) { insertAt(note, before); };
-  fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
+  fHost.browse = [this](bool inst) { browserOpen() && fBrowser->tab() == (inst ? BrowserDrawer::Instruments : BrowserDrawer::Effects) ? closeBrowser() : openBrowser(inst); };
 
-  // task WLP: the web dock: no button bar, only the "Devices" button at the top right: a click folds the panel, a right-click has the browsers, drawers and tracks
+  // task WLP: the web dock: no button bar, only the "Devices" button at the top left: a click folds the panel, a right-click has the browsers, drawers and tracks
   View* bar = add<OverBar>();
   fBar = bar;
-  bar->row().alignItems(1).justify(2).gap(6).padding(2, 12).height(26);
+  bar->row().alignItems(1).justify(0).gap(8).padding(2, 0).height(26);
+  // over the first card, the track's strip (Ilja, 23 Dec 2026)
+  fTrackBtn = bar->add<ui::PillButton>("Devices", [this] { setFolded(!fFolded); }, true);  // the window pill's look
+  fTrackBtn->onRightClick = [this] { devicesMenu(); };
+  fTrackBtn->tip = "Fold the devices away, or bring them back. Right-click: the Browser, Chord sets and which track shows here";
   fClipBtns = bar->add<View>();  // Clip | Track: only while an audio clip is selected
   fClipBtns->row().alignItems(1).gap(2);
   fClipB = fClipBtns->add<Button>("Clip", [this] { setFolded(false); showClip(true); });
@@ -220,26 +228,16 @@ DevicesDock::DevicesDock() {
   fDrawerBtns = bar->add<View>();  // stage 9b: the own drawers' buttons live in the Devices menu (kept for their state)
   fDrawerBtns->row().alignItems(1).gap(6);
   fDrawerBtns->setHidden(true);
-  fTrackBtn = bar->add<Button>("Devices  \xE2\x96\xBE", [this] { setFolded(!fFolded); });
-  fTrackBtn->onRightClick = [this] { devicesMenu(); };
-  fTrackBtn->tip = "Fold the devices away, or bring them back. Right-click: instruments, effects, Samples, Chord sets and which track shows here";
-  fTrackBtn->height(22);
 
   fBrowser = add<BrowserDrawer>();
   fBrowser->height(270);
   fBrowser->setHidden(true);
-  fBrowser->onAdd = [this](const DeviceDef& d) {
-    if (fChosen) {  // "+ Instrument": now the track is made, with this instrument
-      auto made = std::move(fChosen);
-      closeBrowser();
-      made(d);
-      return;
-    }
-    if (!fChg.on) { addDevice(d); return; }
-    swapDevice(d);
-    endChange(true);
-  };
+  fBrowser->onAdd = [this](const DeviceDef& d) { pickDevice(d, ""); };
+  fBrowser->onAddPreset = [this](const DeviceDef& d, const std::string& p) { pickDevice(d, p); };
   fBrowser->onPick = [this](const DeviceDef& d) { swapDevice(d); };
+  fBrowser->onPickPreset = [this](const DeviceDef& d, const std::string& p) { swapDevice(d, p); };
+  fBrowser->ownNames = [this](const DeviceDef& d) { return d.plug() ? std::vector<std::string>() : fOwn.names(d.type, d.inst); };
+  fBrowser->askName = [this](const std::string& t, const std::string& first, std::function<void(const std::string&)> done) { if (askName) askName(t, first, std::move(done)); };
   fBrowser->onClose = [this] { closeBrowser(); };
   fBrowser->onHeight = [this](float h) { browserHeight(h); };
   fBrowser->onRoom = [this] { return browserRoom(!fChosen); };
@@ -254,8 +252,8 @@ DevicesDock::DevicesDock() {
   fMods->tracks = [this] { return fTracks; };
   fMods->onClose = [this] { closeModulators(); };
 
-  // the track strip, an arrow, then the chain, in one framed row
-  fMain = add<View>();
+  // the track strip, an arrow, then the chain
+  fMain = add<Box>();
   fMain->row().alignItems(0).padding(1, 1).gap(0);  // the devices fill the panel from edge to edge (Ilja, 22 Dec)
   fStrip = fMain->add<TrackStrip>();
   fStrip->onPick = [this] { pickTrack(); };
@@ -293,36 +291,50 @@ DevicesDock::DevicesDock() {
   };
 }
 
-SkRect DevicesDock::panelRect() const {
-  SkRect r = SkRect::MakeEmpty();
-  for (auto& k : children()) if (k.get() != fBar && !k->hidden()) r.join(k->frame());
-  return r;
+static constexpr float kPanelR = 12;  // an open browser's or drawer's corners
+
+void DevicesDock::eachCard(const std::function<void(const SkRect& r, float radius, bool paintsItself)>& f) const {
+  for (const View* v : {(const View*)fBrowser, (const View*)fDrawerBox, (const View*)fMods}) if (v && !v->hidden()) f(v->frame(), kPanelR, false);
+  if (!fMain || fMain->hidden()) return;
+  const std::function<void(const View*, SkRect)> in = [&](const View* v, SkRect clip) {  // clip: window points
+    if (v->clips && !clip.intersect(v->winRect())) return;
+    for (auto& k : v->children()) {
+      if (k->hidden()) continue;
+      if (k->card <= 0) { in(k.get(), clip); continue; }
+      SkRect r = k->winRect();
+      if (!r.intersect(clip)) continue;
+      const SkPoint a = toLocal({r.left(), r.top()}), b = toLocal({r.right(), r.bottom()});
+      f(SkRect::MakeLTRB(a.x(), a.y(), b.x(), b.y()), k->card, true);
+    }
+  };
+  in(fMain, winRect());
 }
 
-static constexpr float kPanelR = 12;  // the panel's corners
+bool DevicesDock::hitSelf(SkPoint p) const {
+  bool on = false;
+  eachCard([&](const SkRect& r, float, bool) { on = on || r.contains(p.x(), p.y()); });
+  return on;
+}
 
 void DevicesDock::floatPanels(std::vector<FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const {
-  // a browser or drawer is read, not looked through
-  const bool only = fBrowser->hidden() && fDrawerBox->hidden() && fMods->hidden();
-  if (const SkRect r = panelRect(); !r.isEmpty()) panels.push_back({r, kPanelR, pageC(0xff111217), only ? 0.34f : 1.f});
+  eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own ? SkColor(0) : pageC(0xff111217), 1.f}); });
   for (auto& k : fBar->children())
     if (!k->hidden() && k->frame().width() > 1) extras.push_back(k->frame().makeOffset(fBar->frame().left(), fBar->frame().top()));
 }
 
 void DevicesDock::paint(SkCanvas* c, const Ctx& x) {
-  // task WLP: the web dock's frame around the strip and the devices
-  if (!fMain) return;
-  SkRect r = panelRect();
-  if (r.isEmpty()) return;
-  SkRRect rr = SkRRect::MakeRectXY(r, kPanelR, kPanelR);
-  SkPaint p;
-  p.setAntiAlias(true);
-  p.setColor(pageC(0xff111217));
-  if (!FloatHolder::behind(this)) c->drawRRect(rr, p);
-  p.setStyle(SkPaint::kStroke_Style);
-  p.setStrokeWidth(1);
-  p.setColor(withAlpha(pageC(SK_ColorWHITE), 0.09f));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), kPanelR, kPanelR), p);
+  // the frame of an open browser or drawer; the devices bring their own
+  eachCard([&](const SkRect& r, float radius, bool own) {
+    if (own) return;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(pageC(0xff111217));
+    if (!FloatHolder::behind(this)) c->drawRRect(SkRRect::MakeRectXY(r, radius, radius), p);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1);
+    p.setColor(withAlpha(pageC(SK_ColorWHITE), 0.09f));
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), radius, radius), p);
+  });
 }
 
 ui::View* DevicesDock::setClipRow(std::unique_ptr<View> row) {
@@ -369,7 +381,7 @@ void DevicesDock::setFolded(bool on) {
   }
   fFolded = on;
   fMain->setHidden(on);
-  fTrackBtn->setText(on ? "Devices  \xE2\x96\xB4" : "Devices  \xE2\x96\xBE");
+  static_cast<ui::PillButton*>(fTrackBtn)->setOpen(!on);  // its arrow: down = open, right = folded away
   relayout();
   if (window()) window()->invalidateAll();  // the arrangement takes the room, or gives it back
 }
@@ -377,14 +389,22 @@ void DevicesDock::setFolded(bool on) {
 void DevicesDock::devicesMenu() {
   if (!window()) return;
   std::vector<ui::MenuItem> items;
-  ui::MenuItem inst{"Instruments", [this] { fHost.browse(true); }};
-  inst.check = true;
-  inst.checked = browserOpen() && fBrowser->instMode();
-  items.push_back(inst);
-  ui::MenuItem fx{"Effects", [this] { fHost.browse(false); }};
-  fx.check = true;
-  fx.checked = browserOpen() && !fBrowser->instMode();
-  items.push_back(fx);
+  auto tab = [&](const char* name, BrowserDrawer::Tab t) {
+    const bool on = browserOpen() && fBrowser->tab() == t;
+    ui::MenuItem m{name, [this, t, on] {
+      if (on) { closeBrowser(); return; }
+      openBrowser(t == BrowserDrawer::Instruments || (t != BrowserDrawer::Effects && fBrowser->instMode()));
+      fBrowser->showTab(t);
+    }};
+    m.check = true;
+    m.checked = on;
+    items.push_back(std::move(m));
+  };
+  tab("Instruments", BrowserDrawer::Instruments);
+  tab("Effects", BrowserDrawer::Effects);
+  tab("Presets", BrowserDrawer::Presets);
+  if (fBrowser->hasSamples()) tab("Samples", BrowserDrawer::Samples);
+  tab("Favourites", BrowserDrawer::Favourites);
   for (auto& d : fDrawers) {
     ui::MenuItem m{d.name, [this, n = d.name] { openDrawer(fDrawerOn == n ? "" : n); }};
     m.check = true;
@@ -562,7 +582,7 @@ std::vector<ui::MenuItem> DevicesDock::areaMenu() {
 }
 
 // ---- the user's own presets (own_presets.h)
-void DevicesDock::setOwnPresets(const std::string& json) { fOwn.fromText(json); }
+void DevicesDock::setOwnPresets(const std::string& json) { fOwn.fromText(json); fBrowser->ownPresetsChanged(); }
 
 fm::Value DevicesDock::deviceValue(const std::string& id) const {
   if (cur() < 0) return fm::Value();
@@ -596,6 +616,7 @@ void DevicesDock::ownSave(const DeviceState& s, const std::string& name) {
   if (!fOwn.save(s.type, s.inst, name, v, file)) return;
   if (!was.empty() && dropSounds) dropSounds(was);
   if (saveOwn) saveOwn(fOwn.toText());
+  fBrowser->ownPresetsChanged();
 }
 
 void DevicesDock::ownApply(const std::string& id, const std::string& name) {
@@ -738,7 +759,7 @@ void DevicesDock::mapMod(const std::string& modId, SkRect from) {
     };
     auto panel = [&](DevicePanel& p) {
       const std::string id = p.state().id, own = id == "inst" ? "i:" + tid + ":" : "f:" + tid + ":" + id + ":";
-      p.eachDial([&](const std::string& key, const ui::Dial* d) { add(own + key, d, d->winRect()); });
+      p.eachDial([&](const std::string& key, const ui::View* d) { add(own + key, d, d->winRect()); });
       if (PicControls* c = p.picControls(); !c->hidden())
         for (auto& s : c->spots()) add(own + s.what, c, s.r.makeOffset(c->winRect().left(), c->winRect().top()));
     };
@@ -895,15 +916,41 @@ void DevicesDock::looks() {
   if (!look) return;
   for (DevicePanel* p : fChain->panels()) p->updateLooks(false);
   eachFloat([](int, DevicePanel& p) { p.updateLooks(false); });
+  modsMoving();
+}
+
+// Modulated dials go on moving while the song stands (Ilja, 22 Dec 2026). While it plays, every frame brings a new
+// beat (updateLooks below); standing, the dock asks for frames itself, 30 times a second, and only while a shown dial
+// has such a modulator. Only those dials are drawn again.
+void DevicesDock::modsMoving() {
+  fModsMove = false;
+  if (!hidden()) for (DevicePanel* p : fChain->panels()) fModsMove = fModsMove || p->modsMove();
+  eachFloat([this](int, DevicePanel& p) { fModsMove = fModsMove || p.modsMove(); });
+  if (fModsMove) animate();
+}
+
+bool DevicesDock::tick(double t) {
+  if ((hidden() && !floats()) || !look || !fModsMove) return false;
+  if (t - fBeatT < 0.2 && t >= fBeatT) return true;                 // the song plays: its frames do it
+  // its own clock: sharing updateLooks' gate would starve the playing song's looks whenever this ran first in a frame
+  if (t - fIdleT < 1 / 30.0 && t >= fIdleT) return true;
+  fIdleT = t;
+  if (!hidden()) for (DevicePanel* p : fChain->panels()) p->updateLooks(true);
+  eachFloat([](int, DevicePanel& p) { p.updateLooks(true); });
+  modsMoving();
+  return fModsMove;
 }
 
 void DevicesDock::updateLooks(double beat) {
-  if ((hidden() && !floats()) || !look || beat == fLookBeat || (now() - fLookT < 1 / 30.0 && now() >= fLookT)) return;
+  if ((hidden() && !floats()) || !look || beat == fLookBeat) return;
+  if (fLookBeat >= 0) fBeatT = now();  // the beat moves: the song's frames feed the dials, tick() stands back
+  if (now() - fLookT < 1 / 30.0 && now() >= fLookT) return;
   fLookBeat = beat;
   fLookT = now();
   if (!hidden()) for (DevicePanel* p : fChain->panels()) { p->updateLooks(true); p->setBeat(beat); }
   eachFloat([beat](int, DevicePanel& p) { p.updateLooks(true); p.setBeat(beat); });
   if (!hidden() && !fMods->hidden()) fMods->setSec(fHost.seconds(beat));
+  modsMoving();
 }
 
 // the lane and the modulators of a dial
@@ -962,9 +1009,9 @@ void DevicesDock::knobSpots(std::vector<KnobSpot>& out) const {
   add(t + "vol", fStrip, fStrip->rect(TrackStrip::Fader));
   add(t + "pan", fStrip, fStrip->rect(TrackStrip::Pan));
   for (DevicePanel* p : fChain->panels()) {
-    p->eachDial([&](const std::string& key, const ui::Dial* d) { add(pidOf(p->state().id, key), d, d->bounds()); });
+    p->eachDial([&](const std::string& key, const ui::View* d) { add(pidOf(p->state().id, key), d, d->bounds()); });
     if (PicControls* c = p->picControls(); !c->hidden())
-      for (auto& s : c->spots()) if (p->dial(s.what)) add(pidOf(p->state().id, s.what), c, s.r);
+      for (auto& s : c->spots()) if (p->dial(s.what) || p->slider(s.what)) add(pidOf(p->state().id, s.what), c, s.r);
   }
 }
 
@@ -1072,6 +1119,43 @@ void DevicesDock::pickTrack() {
   openMenu(*window(), items, {r.left() + n.left(), r.top() + n.bottom() + 2});
 }
 
+void DevicesDock::pickDevice(const DeviceDef& d, const std::string& preset) {
+  if (fChosen) {  // "+ Instrument": now the track is made, with this instrument
+    const fm::Value v = freshDevice(d, preset);
+    if (!v.isObj()) return;
+    auto made = std::move(fChosen);
+    closeBrowser();
+    made(d, v);
+    return;
+  }
+  if (!fChg.on) { addDevice(d, preset); return; }
+  swapDevice(d, preset);
+  endChange(true);
+}
+
+fm::Value DevicesDock::freshDevice(const DeviceDef& d, const std::string& preset, bool sounds) {
+  const std::string id = d.inst ? "inst" : newId("fx");
+  const fm::Value v = d.inst ? newInst(d) : newFx(d, id);
+  if (preset.compare(0, kOwnPreset.size(), kOwnPreset) == 0) {
+    const std::string n = preset.substr(kOwnPreset.size());
+    if (const std::string f = fOwn.sounds(d.type, d.inst, n); !f.empty() && (!sounds || !(bringSounds && bringSounds(f)))) return {};
+    return fOwn.apply(d.type, d.inst, n, v);
+  }
+  for (auto& p : d.presets) if (!preset.empty() && p.id == preset) return newDevice(d, id, p);
+  return v;
+}
+
+// the song keeps no preset name for an effect or a preset of the user's own: its panel is told
+void DevicesDock::showPreset(const std::string& id, const std::string& preset) {
+  if (preset.empty()) return;
+  for (auto& s : devicesOfTrack(trackValue())) {
+    if (s.id != id) continue;
+    s.preset = preset;
+    if (DevicePanel* p = panelOf(id); p && p->state().type == s.type) p->setState(s);
+    else fBack.push_back(s);
+  }
+}
+
 void DevicesDock::beginChange(const std::string& id) {
   if (fChg.on) endChange(true);
   if (cur() < 0) return;
@@ -1096,15 +1180,19 @@ void DevicesDock::beginChange(const std::string& id) {
   fBrowser->focus();
 }
 
-void DevicesDock::swapDevice(const DeviceDef& d) {
+void DevicesDock::swapDevice(const DeviceDef& d, const std::string& preset) {
   const int at = fChg.on ? trackIndex(fChg.track) : -1;
-  if (at < 0 || d.type == fChg.now) return;
+  if (at < 0 || (d.type == fChg.now && preset == fChg.preset)) return;
   Scope there(this, at);  // (it may be a device in a window of its own, on another track)
-  const bool back = d.type == fChg.type;  // the old one again: as it was, with its settings
+  const bool back = d.type == fChg.type && preset.empty();  // the old one again: as it was, with its settings
+  const fm::Value made = back ? fChg.was : freshDevice(d, preset);
+  if (!made.isObj()) return;
+  fChg.preset = preset;
   if (fChg.inst) {
     fChg.now = d.type;
     ++fChg.swaps;
-    put("inst", back ? fChg.was : newInst(d), true);
+    put("inst", made, true);
+    showPreset("inst", preset);
     return;
   }
   const fm::Value F = trackValue().get("fx");
@@ -1116,7 +1204,7 @@ void DevicesDock::swapDevice(const DeviceDef& d) {
     if (f.get("id").str() == fChg.id) {
       found = true;
       const fm::Value on = f.get("on");
-      f = back ? fChg.was : fm::objWith(newFx(d, newId("fx")), fm::key("on"), on);
+      f = back ? made : fm::objWith(made, fm::key("on"), on);
       id = std::string(f.get("id").str());
     }
     xs.push_back(f);
@@ -1126,16 +1214,18 @@ void DevicesDock::swapDevice(const DeviceDef& d) {
   fChg.now = d.type;
   ++fChg.swaps;
   put("fx", fm::makeArr(std::move(xs)), true);
+  showPreset(id, preset);
 }
 
 void DevicesDock::endChange(bool keep) {
   if (!fChg.on) return;
   const Chg c = fChg;
-  if (!keep || c.now == c.type) {
+  if (!keep || (c.now == c.type && c.preset.empty())) {
     if (changeStep) { if (c.swaps) changeStep(2); }
     else if (const DeviceDef* d = Catalog::get().find(c.type, c.inst)) swapDevice(*d);
   } else if (changeStep) changeStep(1);
   fChg = Chg();
+  if (fBrowser->onHush) fBrowser->onHush();
   fBrowser->setChanging("");
   fBrowser->setHidden(true);
   fMain->setHidden(fFolded);  // (Cards had taken its room)
@@ -1163,6 +1253,17 @@ void DevicesDock::openBrowser(bool inst) {
   fBrowser->setMode(inst);
   relayout();
 }
+void DevicesDock::toggleBrowser() {
+  if (browserOpen()) { closeBrowser(); return; }
+  const auto [t, tag] = fBrowser->lastTab();
+  openBrowser(fBrowser->instMode());
+  fBrowser->showTab(t, tag);
+  fBrowser->focus();
+}
+void DevicesDock::openSamples() {
+  openBrowser(fBrowser->instMode());
+  fBrowser->showSamples();
+}
 void DevicesDock::openPluginBrowser(bool inst) {
   openBrowser(inst);
   fBrowser->setOnly(BrowserDrawer::Plugins);
@@ -1186,6 +1287,7 @@ void DevicesDock::closeModulators() {
 void DevicesDock::closeBrowser() {
   if (fChg.on) { endChange(false); return; }
   fChosen = nullptr;
+  if (fBrowser->onHush) fBrowser->onHush();
   fInsert = {};
   fBrowser->setHidden(true);
   fBrowser->setAsk(false);
@@ -1197,7 +1299,7 @@ void DevicesDock::closeBrowser() {
 }
 
 // "+ Instrument": the browser asks which one first; `made` runs with the choice, closing the browser drops it
-void DevicesDock::chooseInstrument(std::function<void(const DeviceDef&)> made, std::function<void()> done) {
+void DevicesDock::chooseInstrument(std::function<void(const DeviceDef&, const fm::Value&)> made, std::function<void()> done) {
   openBrowser(true);
   fChosen = std::move(made);
   fAskDone = std::move(done);
@@ -1382,12 +1484,15 @@ void DevicesDock::remove(const std::string& id) {
   put("fx", fm::makeArr(std::move(xs)), true);
 }
 
-void DevicesDock::addDevice(const DeviceDef& d) {
+void DevicesDock::addDevice(const DeviceDef& d, const std::string& preset) {
   if (fTrack < 0) return;
   fm::Value t = trackValue();
   if (d.inst && onMaster()) { if (window()) window()->notify("The Master takes effects only. Pick a track for " + d.name + "."); return; }
+  const fm::Value v = freshDevice(d, preset);
+  if (!v.isObj()) return;
   if (d.inst) {
-    put("inst", newInst(d), true);
+    put("inst", v, true);
+    showPreset("inst", preset);
   } else {
     fm::Value F = t.get("fx");
     std::vector<fm::Value> xs;
@@ -1404,8 +1509,9 @@ void DevicesDock::addDevice(const DeviceDef& d) {
       for (size_t i = 0; i < xs.size(); ++i) if (isNote(xs[i])) at = i + 1;
     }
     fInsert.used = true;
-    xs.insert(xs.begin() + (std::ptrdiff_t)at, newFx(d, newId("fx")));
+    xs.insert(xs.begin() + (std::ptrdiff_t)at, v);
     put("fx", fm::makeArr(std::move(xs)), true);
+    showPreset(std::string(v.get("id").str()), preset);
   }
 }
 

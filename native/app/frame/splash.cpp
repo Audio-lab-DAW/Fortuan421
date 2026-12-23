@@ -227,7 +227,7 @@ class SplashView : public View {
       c->drawRect(sky, p);
       p.setShader(nullptr);
       AxoLook k = axoWhiteGold();
-      k.lw = 1.2f * u; k.gw = 1.6f * u; k.sil = 1.6f * u;   // fine lines, no heavy outline (Ilja, 23 Dec 2026)
+      k.lw = k.gw = k.sil = 0.4f;   // every line a hairline, the outline too (Ilja, 23 Dec 2026)
       c->save();
       c->clipRect(sky);
       // its body sits a little under the middle of the sky (Ilja, 23 Dec 2026: lower, the tail may be cut off): over a

@@ -1,0 +1,118 @@
+// Fortuan Native: the lists of the Browser that can hold thousands of things (presets, favourites, tagged things).
+// One view draws only the rows that show; there are no views per row. Headings group the rows; the rows run over as many
+// columns as fit. A row: a small picture of its device (a sample: its wave), the name, where it comes from, a colour dot
+// (its tag) and a star (a favourite).
+#pragma once
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "core/ui/widgets.h"
+#include "devices/catalog.h"
+#include "include/core/SkPicture.h"
+
+namespace fn::dev {
+
+struct BrowseItem {
+  enum Kind { Device, Preset, Sound } kind = Device;
+  const DeviceDef* def = nullptr;  // Sound: null
+  std::string preset;              // Preset: its id, or kOwnPreset + name
+  std::string path;                // Sound
+  std::string key;                 // Tags' key; Sound: its path
+  std::string name, sub;           // sub: the device of a preset, what a sample is
+  std::string group;               // Preset: its sound group
+  std::string find;                // lower case, what a search looks through
+  std::string peaks;               // Sound: its small wave
+  bool fav = false;
+  int tag = 0;
+};
+
+class BrowseList : public ui::View {
+ public:
+  struct Section { std::string name; SkColor color = 0xff8a93a6; std::vector<BrowseItem> items; };
+  void set(std::vector<Section> s);
+  size_t count() const { return fFlat.size(); }
+  const std::vector<Section>& sections() const { return fS; }
+  const BrowseItem* at(int i) const { return i >= 0 && i < (int)fFlat.size() ? &fS[(size_t)fFlat[(size_t)i].s].items[(size_t)fFlat[(size_t)i].i] : nullptr; }
+  int selected() const { return fSel; }
+  void select(int i);
+  int next(int dx, int dy) const;  // the row that way from the selected one, -1 = none
+  void mark(const std::string& key, bool fav, int tag);  // a row's star and dot changed
+  SkRect row(int i) const;         // local points
+  SkRect star(int i) const;
+  SkRect dot(int i) const;
+  std::function<void(int i, int clicks)> onClick;
+  std::function<void(int i)> onStar;
+  std::function<void(int i, SkPoint at)> onDot, onMenu;  // window points
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  void hoverChanged() override;
+  void laidOut() override;
+  void wake(double now) override;
+  std::string helpAt(SkPoint p, SkRect* area) const override;
+  std::string describe() const override { return "browser list"; }
+  static constexpr float kRow = 26, kHead = 26, kCol = 270, kGap = 10;
+
+ private:
+  struct Place { int s, i, line, col; };  // line: rows from the section's first
+  int hit(SkPoint p) const;
+  void place();
+  bool fPlace = false;
+  std::vector<Section> fS;
+  std::vector<Place> fFlat;
+  std::vector<float> fTop;                 // the sections' headings
+  std::vector<int> fFirst;                 // their first rows in fFlat
+  int fCols = 1, fSel = -1, fHot = -1;
+  float fW = 0;
+  std::map<const DeviceDef*, sk_sp<SkPicture>> fPics;  // drawn once per device and theme
+  std::string fPicsOf;
+};
+
+// a narrow list to narrow the big one: names with how many there are, one of them (or "All") on
+class FacetList : public ui::View {
+ public:
+  struct Row { std::string id, name; int n = 0; SkColor color = 0; };  // id "" = all; color 0 = no dot
+  void set(std::vector<Row> rows, const std::string& on);
+  const std::vector<Row>& rows() const { return fR; }
+  const std::string& on() const { return fOn; }
+  SkRect row(int i) const { return SkRect::MakeXYWH(0, i * kRow, bounds().width(), kRow); }
+  std::function<void(const std::string& id)> onPick;
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  void hoverChanged() override { if (!hovered() && fHot >= 0) { fHot = -1; invalidate(); } }
+  std::string describe() const override { return "browser filter"; }
+  static constexpr float kRow = 22;
+
+ private:
+  std::vector<Row> fR;
+  std::string fOn;
+  int fHot = -1;
+};
+
+// a tab for favourites or one tag: a round pill in its own colour, so it is no part of the plain tabs beside it
+class MarkTab : public ui::View {
+ public:
+  MarkTab(const std::string& name, SkColor col, bool star, std::function<void()> click);
+  void set(const std::string& name, int n);
+  void setOn(bool on);
+  bool on() const { return fOn; }
+  std::function<void()> onRight;
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool key(const KeyEvent& e) override;
+  bool canFocus() const override { return true; }
+  std::string describe() const override { return fName->text(); }
+
+ private:
+  SkColor ink(const ui::Theme& t) const;
+  ui::Label *fName, *fN;
+  SkColor fCol;
+  bool fStar, fOn = false;
+  std::function<void()> fClick;
+};
+
+void drawBrowserStar(SkCanvas* c, SkPoint o, float r, SkColor col, bool full);
+void drawTagDot(SkCanvas* c, SkPoint o, float r, SkColor col, bool full);
+
+}  // namespace fn::dev

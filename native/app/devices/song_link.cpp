@@ -364,6 +364,14 @@ Value newInst(const DeviceDef& d) {
   return instValue(Value(), s);
 }
 
+Value newDevice(const DeviceDef& d, const std::string& id, const Preset& p) {
+  if (d.plug()) return d.inst ? newInst(d) : newFx(d, id);
+  DeviceState s = DeviceState::fresh(d, d.inst ? "inst" : id);
+  if (d.inst) s.read(d, d.start, "preset");
+  s.apply(d, p);
+  return d.inst ? instValue(Value(), s) : fxValue(Value(), s);
+}
+
 Value& deviceClip() {
   static Value v;
   return v;

@@ -486,7 +486,7 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
 }
 - (void)magnifyWithEvent:(NSEvent*)e {
   NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
-  _host->core->pinch({(float)p.x, (float)p.y, (float)(1.0 + e.magnification), phaseOf(e.phase)});
+  _host->core->pinch({(float)p.x, (float)p.y, (float)(1.0 + e.magnification), phaseOf(e.phase), modsOf(e.modifierFlags)});
 }
 
 // ---- keyboard and text input ----
@@ -656,10 +656,10 @@ void MacWindow::render(double now) {
 }
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
   if (_main && _main->core && item.action == @selector(menuCommand:)) {
-    if (item.tag >= (NSInteger)fn::Command::FirstById)
-      item.state = _main->core->menuChecked((fn::Command)item.tag) ? NSControlStateValueOn : NSControlStateValueOff;
+    item.state = _main->core->menuChecked((fn::Command)item.tag) ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleHud) item.state = _main->core->hudVisible() ? NSControlStateValueOn : NSControlStateValueOff;
     if (item.tag == (NSInteger)fn::Command::ToggleAnimation) item.state = _main->core->animating() ? NSControlStateValueOff : NSControlStateValueOn;
+    return _main->core->menuEnabled((fn::Command)item.tag);
   }
   return YES;
 }
@@ -691,6 +691,37 @@ void MacWindow::render(double now) {
 }
 @end
 
+static NSMenuItem* menuItem(FNAppDelegate* del, const fn::MenuItem& it) {
+  NSMenuItem* mi = [[NSMenuItem alloc] initWithTitle:nsText(it.title) action:@selector(menuCommand:) keyEquivalent:keyEquivalent(it.key)];
+  mi.keyEquivalentModifierMask = NSEventModifierFlagCommand | (it.shiftShortcut ? NSEventModifierFlagShift : 0) |
+                                 (it.altShortcut ? NSEventModifierFlagOption : 0);
+  mi.tag = (NSInteger)it.cmd;
+  mi.target = del;
+  return mi;
+}
+
+// the items of one menu or submenu; `skip` = a command that stands somewhere else on the Mac (Settings: the app's menu)
+static void fillMenu(FNAppDelegate* del, NSMenu* into, const std::vector<fn::MenuItem>& items, fn::Command skip = fn::Command::None) {
+  for (const fn::MenuItem& it : items) {
+    if (it.title.empty()) {
+      [into addItem:NSMenuItem.separatorItem];
+      continue;
+    }
+    if (it.cmd == skip && skip != fn::Command::None) continue;
+    if (!it.sub.empty()) {
+      NSMenuItem* mi = [[NSMenuItem alloc] initWithTitle:nsText(it.title) action:nil keyEquivalent:@""];
+      NSMenu* sub = [[NSMenu alloc] initWithTitle:nsText(it.title)];
+      fillMenu(del, sub, it.sub);
+      mi.submenu = sub;
+      [into addItem:mi];
+      continue;
+    }
+    [into addItem:menuItem(del, it)];
+  }
+  // a separator at the end, left by an item that moved away
+  while (into.numberOfItems && [into itemAtIndex:into.numberOfItems - 1].isSeparatorItem) [into removeItemAtIndex:into.numberOfItems - 1];
+}
+
 static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& menus) {
   NSMenu* bar = [[NSMenu alloc] init];
   // the app menu
@@ -701,6 +732,13 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
   about.tag = (NSInteger)fn::Command::About;
   about.target = del;
   [app addItem:NSMenuItem.separatorItem];
+  // Settings… is here, where every Mac app has it (the core's list has it at the end of File)
+  for (const fn::Menu& m : menus)
+    for (const fn::MenuItem& it : m.items)
+      if (it.cmd == fn::Command::Settings) {
+        [app addItem:menuItem(del, it)];
+        [app addItem:NSMenuItem.separatorItem];
+      }
   [app addItemWithTitle:@"Hide " FN_APP_NAME action:@selector(hide:) keyEquivalent:@"h"];
   NSMenuItem* others = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
   others.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
@@ -710,38 +748,19 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
   appItem.submenu = app;
   [bar addItem:appItem];
   // the core's menus, the same on every platform
-  NSMenuItem* helpItem = nil;
   for (const fn::Menu& m : menus) {
     NSMenuItem* top = [[NSMenuItem alloc] init];
     NSMenu* sub = [[NSMenu alloc] initWithTitle:nsText(m.title)];
-    for (const fn::MenuItem& it : m.items) {
-      if (it.title.empty()) {
-        [sub addItem:NSMenuItem.separatorItem];
-        continue;
-      }
-      NSMenuItem* mi = [[NSMenuItem alloc] initWithTitle:nsText(it.title)
-                                                  action:@selector(menuCommand:)
-                                           keyEquivalent:keyEquivalent(it.key)];
-      mi.keyEquivalentModifierMask = NSEventModifierFlagCommand | (it.shiftShortcut ? NSEventModifierFlagShift : 0);
-      mi.tag = (NSInteger)it.cmd;
-      mi.target = del;
-      [sub addItem:mi];
+    if (m.title == "Window") {  // the system's own two first; it adds the open windows below by itself
+      [sub addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+      [sub addItemWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""];
+      [sub addItem:NSMenuItem.separatorItem];
+      NSApp.windowsMenu = sub;
     }
-    if (m.title == "Help") { helpItem = top; helpItem.submenu = sub; continue; }  // Help goes last, after Window
+    fillMenu(del, sub, m.items, fn::Command::Settings);
+    if (m.title == "Help") NSApp.helpMenu = sub;  // the system puts its search field on top
     top.submenu = sub;
     [bar addItem:top];
-  }
-  // Window menu
-  NSMenuItem* winItem = [[NSMenuItem alloc] init];
-  NSMenu* win = [[NSMenu alloc] initWithTitle:@"Window"];
-  [win addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
-  [win addItemWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""];
-  winItem.submenu = win;
-  [bar addItem:winItem];
-  NSApp.windowsMenu = win;
-  if (helpItem) {
-    [bar addItem:helpItem];
-    NSApp.helpMenu = helpItem.submenu;
   }
   return bar;
 }

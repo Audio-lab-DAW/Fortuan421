@@ -53,7 +53,7 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash   # = -eo pipefail: a check that fails or crashes in "test | tee" fails the job
@@ -83,6 +83,10 @@ jobs:
         run: |
           build/fortuan_native_frame_test --out nui-out/frame | tee frame.txt
           { echo "### Linux app frame"; echo; echo '```'; tail -3 frame.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Window tab (task WCN) - every command's window has its name, gear and X in the corner, and they work
+        run: |
+          build/fortuan_native_wintab_test --out nui-out/wintab | tee wintab.txt
+          { echo "### Linux window tabs"; echo; echo '```'; tail -3 wintab.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Text on one line in every control, 50 % to 200 % interface size (task CTX)
         run: |
           build/fortuan_native_layout_test --out nui-out/layout | tee layout.txt
@@ -269,6 +273,12 @@ jobs:
           build/fortuan_native_extras_test --out nui-out/extras | tee extras.txt
           build/fortuan_native_extras_test --out nui-out/extras-engine --engine 3 | tee -a extras.txt
           { echo "### Linux device extras"; echo; echo '```'; grep -v '^ok' extras.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The Browser (all presets, favourites, colour tags, samples)
+        run: |
+          set -o pipefail
+          build/fortuan_native_browser_test --out nui-out/browser | tee browser.txt
+          build/fortuan_native_browser_test --out nui-out/browser-engine --engine | tee -a browser.txt
+          { echo "### Linux Browser"; echo; echo '```'; grep -v '^ok' browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Merged devices (mode switch, lanes and links go along)
         run: |
           set -o pipefail
@@ -329,6 +339,7 @@ jobs:
         run: |
           bad=""   # every test runs, so that one run shows all that fails; any of them fails the job
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame || bad="$bad frame"
+          build/Release/fortuan_native_wintab_test.exe --out nui-out/wintab || bad="$bad wintab"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
@@ -355,6 +366,7 @@ jobs:
           build/Release/fortuan_native_knobs_test.exe --out nui-out/knobs || bad="$bad knobs"
           build/Release/fortuan_native_extras_test.exe --out nui-out/extras || bad="$bad extras"
           build/Release/fortuan_native_train_test.exe --out nui-out/train || bad="$bad train"
+          build/Release/fortuan_native_browser_test.exe --out nui-out/browser || bad="$bad browser"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
           [ -z "$bad" ] || { echo "::error title=Windows app checks::failed:$bad"; exit 1; }

@@ -28,6 +28,7 @@ std::string str(const fs::path& p) { auto s = p.u8string(); return std::string(s
 
 // the shown song's name, place and zoom into its tab
 void AppCore::noteTab() {
+  if (fNoSong) return;
   if (fTabs.empty()) { fTabs.emplace_back(); fTab = 0; }
   SongTab& t = fTabs[fTab];
   song::Song* s = fArr->song();
@@ -74,7 +75,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   song::Song* cur = fArr->song();
   if (fTabs.empty()) { fTabs.emplace_back(); fTab = 0; }
   if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop the recording first (R)", 2); return false; }
-  const bool reuse = !cur || (fTabs[fTab].blank && !cur->dirty() && cur->path.empty());
+  const bool reuse = !cur || fNoSong || (fTabs[fTab].blank && !cur->dirty() && cur->path.empty());
   if (!reuse && fTabs.size() >= kMaxTabs) {
     fUi.notify("Seven songs are open, the most at once. Close a song tab first", 2);
     return false;
@@ -86,7 +87,11 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   const bool ok = open();
   fTabBusy = false;
   fArr->onPark = nullptr;
-  if (!ok) return false;
+  if (!ok) {
+    if (fNoSong) fTabs.clear();
+    return false;
+  }
+  leaveNoSong();
   if (!reuse) {
     fTabs[fTab].song = std::move(old);
     fTabs.emplace_back();
@@ -173,22 +178,8 @@ bool AppCore::closeTab(int i) {
   if (i == fTab && fArr->playing()) fArr->stop();
   if (i == fTab) versionLeave();
   if (s && dirty && !keepSong(*s)) return false;
-  if (fTabs.size() == 1) {  // the last one: a new song behind the start screen
-    if (dirty || !fTabs[0].blank) {
-      fTabs[0].blank = true;
-      auto fresh = std::make_unique<song::Song>();
-      if (!fresh->openValue(tpl::builtin("", 120), "Untitled")) return false;
-      fTabBusy = true;
-      fArr->openSong(std::move(fresh));
-      fTabBusy = false;
-      fTabs[0] = SongTab();
-      fTabs[0].blank = true;
-      if (fCtl) fCtl->hub().appChanged();
-      songOpened(true);
-    }
-    noteTab();
-    showTabs();
-    noteSession();
+  if (fTabs.size() == 1) {  // the last one: nothing is open, so nothing is shown but the start screen
+    if (!showNoSong()) return false;
     fFrame->cmds.run("file.start");
   } else {
     if (i == fTab && !switchTab(i + 1 < (int)fTabs.size() ? i + 1 : i - 1)) return false;
@@ -197,7 +188,7 @@ bool AppCore::closeTab(int i) {
     showTabs();
     noteSession();
   }
-  if (dirty) fUi.notify("“" + name + "” is kept with its unsaved changes: ＋ > Bring back an unsaved song", 1);
+  if (dirty) fUi.notify("“" + name + "” is kept with its unsaved changes: " + (fNoSong ? "File" : "＋") + " > Bring back an unsaved song", 1);
   return true;
 }
 

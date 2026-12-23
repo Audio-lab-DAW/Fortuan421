@@ -732,6 +732,8 @@ void testAddAudio(Rig& R) {
   const double g = rest::guessBpm(a.L, a.sr);
   check(std::fabs(g - 140) <= 1, "the tempo of a beat at 140 BPM is heard (" + std::to_string(g) + ")");
   auto below = [&](std::vector<std::string> p, double at) {
+    R.A->scrollBy(0, 1e5f);  // under the Master row
+    R.settle();
     const SkRect r = R.A->timeline()->winRect();
     const int last = (int)R.S->tracks.size() - 1;
     const float x = r.left() + (float)((at - R.A->view().x0) * R.A->view().ppb), y = r.bottom() - 6;

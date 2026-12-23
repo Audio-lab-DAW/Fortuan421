@@ -16,13 +16,16 @@ namespace fn::ui {
 
 class FloatHolder : public View {
  public:
-  struct Panel { SkRect r; float radius; SkColor color; float tint; };  // in the part's own points; tint 1 = not see-through
+  // in the part's own points; tint 1 = not see-through; color 0 = the part paints it itself; frost = real frosted glass (the
+  // transport bar, see float_glass.cpp)
+  struct Panel { SkRect r; float radius; SkColor color; float tint; bool frost = false; };
   using Panels = std::function<void(std::vector<Panel>& panels, std::vector<SkRect>& extras)>;  // extras: small things beside the panels
   FloatHolder() { coversMeters = true; }  // the levels behind the panels are drawn before them, and are in the glass
   void floats(View* part, Panels f);
   float clear() const;      // how far from the top the parts float, in own points
   // after a layout: `main` goes on under the floating parts (null = nothing does); returns how far, in window points
   float place(View* main);
+  static void moved(const View* in);  // something in a floating part moved without a layout (the devices were scrolled)
   static bool behind(const View* part);  // the holder paints the panel of this part
   void paint(SkCanvas* c, const Ctx& x) override;
   void wake(double now) override;
@@ -30,10 +33,12 @@ class FloatHolder : public View {
   void covers(std::vector<SkRRect>& out) const override;
   const FloatHolder* asFloatHolder() const override { return this; }
   int pictures = 0;  // glass pictures taken (tests)
+  static bool frostOn;  // false = every panel is the plain soft glass (tests compare the cost)
 
  private:
   bool floating(const View* v) const;
   void take(SkCanvas* c);
+  std::vector<SkRect> collect();  // the panels as they stand; returns what of the window they hide or blur
   SkRect all() const;
   struct Part { const View* v; Panels f; };
   std::vector<Part> fParts;

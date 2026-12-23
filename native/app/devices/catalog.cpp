@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): the device catalog (see catalog.h).
 #include "devices/catalog.h"
+#include "devices/design.h"
 
 #include <algorithm>
 #include <cmath>
@@ -342,6 +343,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
     }
   makeTabs(d, j.find("tabs"), j.find("sec"));
   if (d.tabs.empty()) d.tabs.push_back(Tab{"Main", "", {}});
+  applyDesign(d);
   return d;
 }
 

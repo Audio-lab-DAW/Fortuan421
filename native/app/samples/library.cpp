@@ -4,6 +4,7 @@
 #include "../../dsp/al_level.h"
 
 #include <algorithm>
+#include <utility>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -627,6 +628,20 @@ void Library::setColor(const std::string& path, uint32_t c) {
   { std::lock_guard<std::mutex> g(fM); for (auto& s : fS) if (s.path == path) s.color = c; fDirtySave = true; }
   changed();
 }
+void Library::clearColor(uint32_t c) {
+  { std::lock_guard<std::mutex> g(fM); for (auto& s : fS) if (s.color == c) s.color = 0; fDirtySave = true; }
+  changed();
+}
+int Library::marked(bool fav, uint32_t c) const {
+  std::lock_guard<std::mutex> g(fM);
+  return (int)std::count_if(fS.begin(), fS.end(), [&](const Sample& s) { return fav ? s.fav : s.color == c; });
+}
+std::vector<Sample> Library::allMarked(bool fav, uint32_t c) const {
+  std::lock_guard<std::mutex> g(fM);
+  std::vector<Sample> v;
+  std::copy_if(fS.begin(), fS.end(), std::back_inserter(v), [&](const Sample& s) { return fav ? s.fav : s.color == c; });
+  return v;
+}
 void Library::addTag(const std::string& path, const std::string& tag) {
   std::string t = lower(tag);
   while (!t.empty() && t.back() == ' ') t.pop_back();
@@ -751,9 +766,13 @@ void Library::idleLoop() {
   // low priority is the scheduler's business on Linux; macOS / Windows threads start at normal priority, which is fine
 #endif
   int sinceSave = 0;
+  auto marked = [this] {  // stars, colours, tags or folders changed since the last look
+    std::lock_guard<std::mutex> g(fM);
+    return std::exchange(fDirtySave, false);
+  };
   while (!fStop) {
     if (todo() == 0) {
-      if (sinceSave) { save(); sinceSave = 0; }
+      if (marked() || sinceSave) { save(); sinceSave = 0; }
       std::unique_lock<std::mutex> l(fM);
       fCv.wait_for(l, std::chrono::seconds(5), [this] {
         if (fStop) return true;
@@ -770,7 +789,7 @@ void Library::idleLoop() {
     }
     if (listenOne() && ++sinceSave >= 25) { save(); sinceSave = 0; }
   }
-  if (sinceSave) save();
+  if (marked() || sinceSave) save();
 }
 
 frame::Json Library::toJson() const {

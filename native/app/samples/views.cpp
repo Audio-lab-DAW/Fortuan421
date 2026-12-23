@@ -10,6 +10,7 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "core/ui/win_tab.h"
 #include "modules/skparagraph/include/Paragraph.h"
 
 namespace fn::smp {
@@ -151,7 +152,7 @@ class SampleRow : public View {
     if (e.kind != PointerEvent::Down) return false;
     if (e.button == 1) { fB->select(fS.path); fB->rowMenu(fS.path, SkPoint{winRect().left() + at.x(), winRect().top() + at.y()}); return true; }
     if (e.button != 0) return false;
-    if (at.x() < 20) { fB->select(fS.path); return true; }
+    if (at.x() < 24) { fB->select(fS.path); fB->toggleFav(fS.path); return true; }
     fB->select(fS.path);
     if (e.clicks >= 2) fB->previewSelected();
     return true;
@@ -227,6 +228,18 @@ void SampleBrowser::say(const std::string& s) {
 }
 
 void SampleBrowser::setQuery(const std::string& q) { fQuery = q; fSimTo.clear(); fSimSong = false; rebuildList(); }
+// after the click: the row that was clicked is made anew
+void SampleBrowser::marked() {
+  if (onMarks) onMarks();
+  wakeAt(now());
+}
+void SampleBrowser::toggleFav(const std::string& path) {
+  Sample s;
+  if (!fLib.get(path, &s)) return;
+  fLib.setFav(path, !s.fav);
+  marked();
+}
+
 void SampleBrowser::setFavOnly(bool on) { fFav = on; fBFav->setOn(on); rebuildList(); }
 void SampleBrowser::setFitsOnly(bool on) { fFits = on; fBFits->setOn(on); rebuildList(); }
 void SampleBrowser::setKind(const std::string& k) {
@@ -358,13 +371,13 @@ void SampleBrowser::showDetail() {
   b1->add<Button>("\xE2\x96\xB6 Preview", [this] { previewSelected(); });
   b1->add<Button>("Similar", [this] { showSimilar(fSel); });
   b1->add<Button>("To a track", [this] { insertSelected(); });
-  b1->add<Button>(s.fav ? "\xE2\x98\x85" : "\xE2\x98\x86", [this, fav = s.fav] { fLib.setFav(fSel, !fav); refresh(); })->tip = "Favourite";
+  b1->add<Button>(s.fav ? "\xE2\x98\x85" : "\xE2\x98\x86", [this] { toggleFav(fSel); })->tip = "Favourite";
   b1->add<Button>("To Sampler", [this] { samplerSelected(); })->tip = "On every key of a new Sampler track";
   if (!fCompact) {
     View* cs = fDetail->add<View>();
     cs->row().gap(4).wrap();
     for (int i = 0; i < 8; ++i) {
-      auto* b = cs->add<Swatch>(kColors[i], s.color == kColors[i], [this, i, on = s.color == kColors[i]] { fLib.setColor(fSel, on ? 0 : kColors[i]); refresh(); });
+      auto* b = cs->add<Swatch>(kColors[i], s.color == kColors[i], [this, i, on = s.color == kColors[i]] { fLib.setColor(fSel, on ? 0 : kColors[i]); marked(); });
       b->tip = kColorNames[i];
     }
     fTag = fDetail->add<TextField>("", "Add a tag + Enter", 210);
@@ -415,14 +428,18 @@ void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
   if (!fLib.get(path, &s)) return;
   std::vector<ui::MenuItem> colours;
   for (int i = 0; i < 8; ++i) {
-    ui::MenuItem m{kColorNames[i], [this, path, i] { fLib.setColor(path, kColors[i]); refresh(); }};
+    ui::MenuItem m{kColorNames[i], [this, path, i] { fLib.setColor(path, kColors[i]); marked(); }};
     m.check = true;
     m.checked = s.color == kColors[i];
     colours.push_back(m);
   }
   ui::MenuItem col{"Colour", nullptr};
   col.kids = colours;
-  ui::MenuItem fav{s.fav ? "Remove from favourites" : "Add to favourites", [this, path, f = s.fav] { fLib.setFav(path, !f); refresh(); }};
+  if (tagMenu) {
+    col.label = "Colour tag";
+    col.kids = tagMenu(s.color, [this, path](uint32_t c) { fLib.setColor(path, c); marked(); });
+  }
+  ui::MenuItem fav{s.fav ? "Remove from favourites" : "Add to favourites", [this, path, f = s.fav] { fLib.setFav(path, !f); marked(); }};
   std::vector<ui::MenuItem> items = {
       {"Find similar", [this, path] { showSimilar(path); }},
       {"Find similar, same kind only", [this, path] { showSimilar(path, true); }},
@@ -431,7 +448,7 @@ void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
       {"To a track", [this] { insertSelected(); }},
       {"-"},
       fav, col,
-      {"No colour", [this, path] { fLib.setColor(path, 0); refresh(); }},
+      {"No colour", [this, path] { fLib.setColor(path, 0); marked(); }},
       {"Show only its folder", [this, s] {
          std::string n = s.path;
          size_t e = n.find_last_of("/\\");
@@ -465,11 +482,7 @@ View* openSampleBrowser(Window& w, Library& lib, SampleHost& host, SampleBrowser
   auto box = std::make_unique<PanelBox>(900);
   PanelBox* b = box.get();
   b->height(560);
-  View* top = b->add<View>();
-  top->row().alignItems(1);
-  top->add<Label>("Sample browser", 3, Label::Ink, 600)->grow(1);
-  Window* win = &w;
-  top->add<Button>("\xE2\x9C\x95", [win, b] { win->closeLayer(b); })->tip = "Close";
+  addFloatPill(b, "Sample browser");
   auto* sb = b->add<SampleBrowser>(lib, host, false);
   sb->grow(1);
   if (out) *out = sb;
@@ -704,11 +717,11 @@ class ClipListRow : public View {
 
 class ClipLogPane : public View {
  public:
-  ClipLogPane(ClipLog& log, ClipLogHost& host, std::function<void()> close) : fLog(log), fHost(host) {
+  ClipLogPane(View* into, ClipLog& log, ClipLogHost& host, std::function<void()> close) : fLog(log), fHost(host) {
     gap(8).alignItems(3);
     View* top = add<View>();
     top->row().alignItems(1).gap(6);
-    top->add<Label>("Where it clipped", 3, Label::Ink, 600)->grow(1);
+    if (!close) top->add<Label>("Where it clipped", 3, Label::Ink, 600)->grow(1);
     fSum = top->add<Label>("", 1, Label::Mut);
     fWhy = top->add<Button>("Why?", [this] {
       const ClipPlace* p = fLog.chosen();
@@ -718,12 +731,14 @@ class ClipLogPane : public View {
     fWhy->tip = "What adds up at the place you clicked, or else at the newest one";
     fClear = top->add<Button>("Clear", [this] { fLog.clear(); rebuild(); });
     fClear->tip = "Forget every place that clipped";
-    if (close) top->add<Button>("\xE2\x9C\x95", close)->tip = "Close";
+    fTop = top;
     fMap = add<ClipMapView>(log, host);
     fMap->onPick = [this] { picked(); };
     fScroll = add<ScrollView>();
     rebuild();
   }
+  View* top() const { return fTop; }
+  void forget() { fLog.clear(); rebuild(); }
   void rebuild() {
     fSeen = fLog.version();
     fMap->reload();
@@ -771,6 +786,7 @@ class ClipLogPane : public View {
   ClipMapView* fMap;
   ScrollView* fScroll;
   Label* fSum;
+  View* fTop = nullptr;
   Button *fWhy, *fClear;
   uint64_t fSeen = 0;
   bool fWake = false, fPicked = false;
@@ -778,7 +794,11 @@ class ClipLogPane : public View {
 }  // namespace
 
 View* buildClipLog(View* into, ClipLog& log, ClipLogHost& host, std::function<void()> close) {
-  auto* p = into->add<ClipLogPane>(log, host, std::move(close));
+  const bool tab = (bool)close;
+  auto* p = into->add<ClipLogPane>(into, log, host, close);
+  if (tab) addWinTab(into, p->top(), "Where it clipped", close, [p] {  // after the pane: the pill lies over it
+    return std::vector<ui::MenuItem>{{"Forget every clip", [p] { p->forget(); }}};
+  });
   return p;
 }
 

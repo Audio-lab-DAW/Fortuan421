@@ -18,7 +18,6 @@ class CtlPanel : public ui::Box {
   std::string describe() const override { return "Controllers"; }
   void changed();  // devices or links changed: built again on the next frame (the click that asked may be on a row about to go)
   void wake(double now) override;
-  bool pointer(const PointerEvent& e, SkPoint p) override;  // drag it by any empty place
   bool key(const KeyEvent& e) override;  // Esc stops "set up by moving"
   void select(const std::string& mappingId) { fSel = mappingId; changed(); }
 
@@ -51,8 +50,7 @@ class CtlPanel : public ui::Box {
   ui::ScrollView *fList = nullptr, *fBody = nullptr;
   ui::View* fIn = nullptr;  // the scrolling part's content
   bool fToEnd = false;
-  bool fStale = false, fHeard = false, fOwn = false, fDrag = false;
-  SkPoint fDown{0, 0};
+  bool fStale = false, fHeard = false, fOwn = false;
 };
 
 }  // namespace fn::ctl

@@ -510,6 +510,8 @@ int main(int argc, char** argv) {
         on = id == "inst" ? 0 : 1;
         A->selectTrack(on);
         settle(0.5);
+        D->showDevice(id);  // (behind a wide instrument the effect can stand outside the window)
+        settle(0.5);
         panel()->applyPreset(2);
         settle(0.4);
         const int p0 = now();
@@ -692,14 +694,18 @@ int main(int argc, char** argv) {
         ui::View* b = find(panel());
         check(b != nullptr, "inside: the button '" + what + "' shows");
         if (!b) return;
-        SkRect r = b->winRect();
-        const bool far = r.right() > (float)W - 4;  // an instrument wider than the window: its last buttons are reached by scrolling the chain
-        auto wheel = [&](float dx) { ScrollEvent e{}; e.x = std::min(r.left(), (float)W - 40); e.y = r.centerY(); e.dx = dx; app->scroll(e); settle(0.3); };
-        if (far) { wheel(-5000); r = b->winRect(); }
+        for (int go = 0; go < 60 && b->winRect().right() > (float)W - 16; ++go) {  // a wide panel: scroll the chain until the button is in the window
+          const SkRect q = panel()->winRect();
+          ScrollEvent w;
+          w.x = std::max(q.left() + 12, 240.f); w.y = q.centerY();
+          w.dx = -40;
+          app->scroll(w);
+          settle(0.05);
+        }
+        const SkRect r = b->winRect();
         down({r.centerX(), r.centerY()});
         up({r.centerX(), r.centerY()});
         settle(0.7);
-        if (far) wheel(5000);
       };
       SkPixmap pm;
       auto png = [&](const std::string& n) { settle(0.1); SkFILEWStream f((out + "/" + n).c_str()); if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {}); };
@@ -866,9 +872,17 @@ int main(int argc, char** argv) {
       };
       auto choose = [&](const std::string& button, const std::string& item) {
         ui::View* b = find(panel(), button);
-        check(b != nullptr, "choices: the button '" + button + "' shows");
-        if (!b) return;
-        click(b);
+        ui::View* strip = b ? nullptr : find(panel(), "choice " + button);  // a designed layout shows a short choice side by side
+        check(b != nullptr || strip != nullptr, "choices: the button '" + button + "' shows");
+        if (strip) {  // its right-click opens the same list
+          const SkRect r = strip->winRect();
+          app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
+          app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 1, 1, 0});
+          app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 1, 1, 0});
+          settle(0.35);
+        }
+        if (!b && !strip) return;
+        if (b) click(b);
         if (item.empty()) return;  // an on / off button
         ui::View* m = nullptr;
         for (ui::View* l : app->ui().layers()) if (!m) m = find(l, item);

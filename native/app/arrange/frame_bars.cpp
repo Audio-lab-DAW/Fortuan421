@@ -31,6 +31,7 @@ namespace {
 
 // ---------------------------------------------------------------------------------------------- the page's icons
 const Icon kSamples{16, {{"M2 8v0M4.4 5.5v5M6.8 3v10M9.2 6v4M11.6 4.5v7M14 7.2v1.6", 1.5f}}};
+const Icon kBrowser{16, {{"M2.5 3v10M5.5 3v10M8.5 3.4l3.6 9.4", 1.6f}}};  // books on a shelf
 const Icon kMagnet{16, {{"M4.3 3v5.6a3.7 3.7 0 0 0 7.4 0V3", 3.2f}}};
 const Icon kOverlap{16, {{"M3 2.5h5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z", 1.2f},
                          {"M8 6.5h5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-5a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z", 1.2f}}};
@@ -182,7 +183,7 @@ class SongTab : public View {
     SkRRect rr;
     SkVector rad[4] = {{7, 7}, {7, 7}, {0, 0}, {0, 0}};
     rr.setRectRadii(b, rad);
-    c->drawRRect(rr, fillP(on ? pageC(0xff1f2226) : lit ? pageC(0xff1d1f24) : pageC(0xff191b1f)));
+    c->drawRRect(rr, fillP(on ? shaded(pageC(ArrRuler::kBarTop)) : lit ? pageC(0xff202226) : pageC(0xff1b1d21)));
     if (on) {
       c->save();
       c->clipRRect(rr, true);
@@ -364,7 +365,7 @@ WebButton::WebButton(std::string text, const Icon* icon, std::function<void()> o
 }
 
 // task WLP / LGT (Ilja 22 Dec): the web app's light engine: a button that is on is a lamp in its own colour and the buttons
-// nearby catch its light on the edge facing it. The transport buttons take no part (`lit` = false; Ilja's exception).
+// nearby catch its light on the edge facing it. Only where `lit` is set: the bars' buttons are plain (Ilja, 23 Dec).
 void WebButton::light(SkCanvas* c, const Ctx& x, bool on, float rad) {
   if (style == Lcd || !lit) return;
   Lit l(this, c, x);
@@ -430,10 +431,16 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
-  const float r = fTop ? 6 : 4;
-  p.setColor(fTop ? pageC(0xff212229) : pageC(0xff30313a));
+  if (fTop) {  // flat on the grey bar, as Logic Pro's own buttons over its ruler (Ilja, 23 Dec 2026)
+    p.setColor(pageC(0xff363940));
+    c->drawRRect(SkRRect::MakeRectXY(b, 5, 5), p);
+    return;
+  }
+  const float r = 4;
+  // on the frosted glass bar a group is a darker plate of the same glass, so the glass is seen through the controls too
+  p.setColor(FloatHolder::behind(this) && texturesOn ? withAlpha(pageC(0xff1c1d24), 0.42f) : pageC(0xff30313a));
   c->drawRRect(SkRRect::MakeRectXY(b, r, r), p);
-  SkPaint hi = lineP(pageC(SkColorSetARGB(fTop ? 10 : 18, 255, 255, 255)), 1);
+  SkPaint hi = lineP(pageC(SkColorSetARGB(18, 255, 255, 255)), 1);
   hi.setAntiAlias(true);
   c->drawLine(b.left() + r, b.top() + 0.5f, b.right() - r, b.top() + 0.5f, hi);
   SkPaint e = lineP(SkColorSetARGB(120, 0, 0, 0), 1);
@@ -461,39 +468,54 @@ const song::Section* LocatorLcd::part() const {
   return nullptr;
 }
 
+int LocatorLcd::look = LocatorLcd::Dot;
+
+// A quiet read-out (Ilja, 23 Dec): the box stays the dark screen of the other read-outs. The part of the song shows as its
+// name in grey with one small mark in its colour; nothing else takes the colour.
 void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   drawLcd(c, b);
   song::Song* S = fS->song();
   const song::Section* sec = part();
-  if (sec) {  // its colour on the face and along the outer edge, its name over the position
-    c->save();
-    c->clipRRect(SkRRect::MakeRectXY(b, 9, 9), true);
-    c->drawRect(b, fillP(withAlpha(sec->color, 0.13f)));
-    c->drawRect(fEnd ? SkRect::MakeLTRB(b.right() - 3, 0, b.right(), b.bottom()) : SkRect::MakeLTRB(0, 0, 3, b.bottom()), fillP(sec->color));
-    c->restore();
+  const bool live = S && S->loopOn;
+  const SkColor grey = pageC(0xff7c8190);
+  float left = 7, right = b.right() - 8;
+  if (sec && look == Line) {  // a short line in its colour at the outer end
+    const float lx = fEnd ? b.right() - 7 : 5;
+    SkPaint lp = fillP(sec->color);
+    lp.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(lx, b.centerY() - 7, 2, 14), 1, 1), lp);
+    if (fEnd) right -= 5; else left += 5;
   }
-  drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), sec ? sec->color : pageC(kInkLcd));
+  drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(left, b.centerY() - 6, 12, 12), sec && look == Flag ? sec->color : withAlpha(grey, live ? 1.f : 0.7f));
+  const float textX = left + 18;
   std::string t = barsText(beat(), S ? &S->sigs : nullptr);
   SkFont f = x.text.mono();
   const float size = sec ? 10.5f : 11.5f;
   f.setSize(size);
   f.setEmbolden(true);
   float w = utf8::width(f, t);
-  if (const float room = b.width() - 8 - 23; w > room) {  // the small form in a narrow window
+  if (const float room = right - textX; w > room) {  // the small form in a narrow window
     f.setSize(size * room / w);
     w = room;
   }
-  utf8::draw(c, t, b.right() - 8 - w, sec ? b.bottom() - 4.5f : b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), S && S->loopOn ? 1.f : 0.8f)));
+  utf8::draw(c, t, right - w, sec ? b.bottom() - 4.5f : b.centerY() + 4.3f, f, fillP(withAlpha(pageC(kInkLcd), live ? 1.f : 0.8f)));
   if (!sec) return;
+  float nx = textX;
+  if (look == Dot) {  // one small dot in its colour before the name
+    SkPaint dp = fillP(sec->color);
+    dp.setAntiAlias(true);
+    c->drawCircle(nx + 2.5f, b.top() + 7.5f, 2.5f, dp);
+    nx += 9;
+  }
   std::string n = sec->name;
-  const SkFont nf = x.text.inter(700, 9.5f);
-  const float room = b.width() - 26 - 8;
+  const SkFont nf = x.text.inter(600, 9.5f);
+  const float room = right - nx;
   if (utf8::width(nf, n) > room) {
     while (!n.empty() && utf8::width(nf, n + "\u2026") > room) utf8::pop(n);
     n += "\u2026";
   }
-  utf8::draw(c, n, 26, b.top() + 11, nf, fillP(mix(sec->color, pageC(SK_ColorWHITE), 0.75f)));
+  utf8::draw(c, n, nx, b.top() + 11, nf, fillP(pageC(0xffa3aab8)));
 }
 
 bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
@@ -538,7 +560,22 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   f.setSize(11);
   f.setEmbolden(true);
   float w = utf8::width(f, t);
-  utf8::draw(c, t, b.centerX() - w / 2, b.centerY() + 4, f, fillP(kInkLcd));
+  utf8::draw(c, t, b.centerX() - w / 2, b.centerY() + 2, f, fillP(kInkLcd));
+  // the ruler under the number (Ilja's pick T3, 22 Dec 2026): one tick a BPM, a taller one every five; it scrolls as
+  // the tempo changes and the mark in the middle is the tempo. It stands still while the tempo does: no frames.
+  {
+    const float l = b.left() + kStepW + 3, r = b.right() - kStepW - 3, cx = b.centerX(), by = b.bottom() - 3.5f;
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(l, by - 5, r, by + 0.5f));
+    const int k0 = (int)std::floor(v - (cx - l) / 5) - 1, k1 = (int)std::ceil(v + (r - cx) / 5) + 1;
+    for (int k = std::max(k0, 20); k <= std::min(k1, 999); ++k) {
+      const float px = cx + float(k - v) * 5, edge = std::clamp(std::min(px - l, r - px) / 8, 0.f, 1.f);
+      const bool tall = k % 5 == 0;
+      c->drawRect(SkRect::MakeLTRB(px - 0.5f, by - (tall ? 4.5f : 2.5f), px + 0.5f, by), fillP(withAlpha(pageC(0xff8fa3bd), (tall ? 1.f : 0.7f) * edge)));
+    }
+    c->restore();
+    c->drawRect(SkRect::MakeLTRB(cx - 0.75f, by - 5, cx + 0.75f, by + 0.5f), fillP(x.th.accent));
+  }
   // − and +
   for (int k = -1; k <= 1; k += 2) {
     const float cx = k < 0 ? b.left() + kStepW / 2 + 1 : b.right() - kStepW / 2 - 1, cy = b.centerY();
@@ -726,7 +763,7 @@ class TopBar : public View {
   TopBar() { row(); fit(1); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
-    p.setColor(pageC(0xff14161a));
+    p.setColor(shaded(pageC(0xff232529)));
     c->drawRect(bounds(), p);
   }
 };
@@ -832,12 +869,12 @@ void ArrangeScreen::buildTopBar() {
     marginTop(g, 3);
     return g;
   };
-  // Samples (the devices dock's Samples drawer)
+  // the Browser (the devices dock's drawer: instruments, effects, presets, samples, favourites and tags)
   WebGroup* gs = group(83);
-  auto* smp = gs->add<WebButton>("Samples", &kSamples, [this] { if (onSamples) onSamples(); });
+  auto* smp = gs->add<WebButton>("Browser", &kBrowser, [this] { if (onSamples) onSamples(); });
   smp->first = true;
   smp->grow();
-  smp->tip = "Samples: your own samples and loops. Drag one onto the timeline or into the Sampler";
+  smp->tip = "Browser: instruments, effects, every preset, your samples, your favourites and colour tags";
   userBar = bar->add<View>();  // task NGP5: My toolbar (the Workshop's command buttons)
   userBar->row().alignItems(1).gap(4);
   userBar->height(24);
@@ -846,102 +883,6 @@ void ArrangeScreen::buildTopBar() {
   sp->width(10);
   fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
-  fPhTime = bar->add<PlayheadTime>(this);
-  // Back to automation: takes its place from the hint line, no other button moves
-  WebGroup* gbk = group(32);
-  auto* back = gbk->add<WebButton>("", &kBackAuto, [this] { backToAutomation(); });
-  fBackBtn = back;
-  back->first = true;
-  back->grow();
-  back->ink = 0xff6f7482;
-  back->onInk = 0xffffc46b;
-  back->litTop = SkColorSetARGB(70, 255, 170, 60);
-  // Grid (the one snap setting)
-  WebGroup* gg = group(81);
-  fSnapBtn = gg->add<WebButton>("Grid", &kMagnet);
-  auto* snapB = static_cast<WebButton*>(fSnapBtn);
-  snapB->first = true;
-  snapB->chevron = true;
-  snapB->grow();
-  snapB->tip = "Snap: what clips, loop edges, the playhead and automation lock to when you drag. Click to choose, right-click: on or off. A dot means clips also stick to other clip edges. Alt while dragging places freely";
-  snapB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
-    if (snapOpt.edges && snapStep() > 0) c->drawCircle(b.right() - 6, b.top() + 5, 2, fillP(pageC(0xff4cc9f0)));
-  };
-  fSnapBtn->onClick = [this] { const SkRect r = fSnapBtn->winRect(); snapMenu({r.left(), r.bottom() + 2}); };
-  fSnapBtn->onRightClick = [this] { if (runCmd) runCmd("snap.toggle"); };
-  // Overlap (the page's drag mode): the native app has the plain overlap only, for now
-  WebGroup* go = group(95);
-  auto* ov = go->add<WebButton>("Overlap", &kOverlap);
-  ov->first = true;
-  ov->chevron = true;
-  ov->grow();
-  ov->tip = "Drag mode: what happens when you drop a clip on another one";
-  ov->onInk = 0xfff5c84c;
-  fDragBtn = ov;
-  ov->onClick = [this, ov] { dragModeMenu(ov); };
-  // the two tool picks: left-click tool, right-click tool (a right-click on one goes back to the Pointer / the Menu)
-  WebGroup* gt = group(107);
-  auto pick = [&](bool right) {
-    auto* b = gt->add<WebButton>("", nullptr);
-    b->first = !right;
-    b->grow();
-    b->extra = [this, right](SkCanvas* c, const Ctx&, const SkRect& r) {
-      const bool on = right ? toolRight != Tool::Menu : tool != Tool::Pointer;
-      const float x = r.left() + (right ? 2 : 1);
-      drawIcon(c, right ? kMouseR : kMouseL, SkRect::MakeXYWH(x, r.centerY() - 7, 10, 14), pageC(0xff8a8e99));
-      drawIcon(c, toolIcon(right ? toolRight : tool), SkRect::MakeXYWH(x + 17, r.centerY() - 7.5f, 15, 15), on ? pageC(0xfff5c84c) : pageC(0xff8a8e99));
-      drawIcon(c, kChevron, SkRect::MakeXYWH(x + 35, r.centerY() - 6, 12, 12), pageC(0xff8a8e99));
-    };
-    b->onClick = [this, right, b] {
-      std::vector<MenuItem> items;
-      toolItems(items, right);
-      const SkRect r = b->winRect();
-      openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
-    };
-    b->onRightClick = [this, right] { if (right) setToolRight(Tool::Menu); else setTool(Tool::Pointer); };
-    return b;
-  };
-  fToolBtn = pick(false);
-  fToolBtn->tip = "Left-click tool: Pointer. Scissors is also on C";
-  fToolR = pick(true);
-  fToolR->tip = "Right-click tool: Menu";
-  // automation recording (Read / Touch / Latch) and the archive
-  WebGroup* ga = group(118);
-  auto* ar = ga->add<WebButton>("Read", &kAuto, [this] { setAutoRec(autoRec == AutoRec::Off ? autoMode : AutoRec::Off); });
-  fRecBtn = ar;
-  ar->first = true;
-  ar->width(76);
-  ar->onInk = 0xffff8a8a;
-  ar->litTop = SkColorSetARGB(60, 255, 90, 90);
-  ar->tip = "Record automation. When on, moving any control while the song plays writes a lane for it on its track. Right-click: Write, Touch or Latch, and the glide back time";
-  ar->onRightClick = [this, ar] {
-    std::vector<MenuItem> items = autoMenuItems();
-    addControlItems(items, "track.recordAutomation");
-    openBarMenu(ar, std::move(items));
-  };
-  auto* arch = ga->add<WebButton>("", &kArchive, [this] { SkRect r = fArchBtn->winRect(); archiveMenu({r.left(), r.bottom() + 2}); });
-  fArchBtn = arch;
-  arch->grow();
-  arch->tip = "Archived tracks and automation";
-  arch->showText = false;
-  arch->extra = [this](SkCanvas* c, const Ctx& x, const SkRect& b) {
-    if (!fSong || fSong->arch.empty()) return;
-    std::string n = std::to_string(fSong->arch.size());
-    SkFont f = x.text.inter(700, 8);
-    c->drawCircle(b.right() - 7, b.top() + 5, 5, fillP(pageC(0xff4c8dff)));
-    float w = utf8::width(f, n);
-    utf8::draw(c, n, b.right() - 7 - w / 2, b.top() + 8, f, fillP(pageC(SK_ColorWHITE)));
-  };
-  WebGroup* gf = group(32);
-  auto* fol = gf->add<WebButton>("", &kFollow, [this] { setFollow(!follow); });
-  fFollowBtn = fol;
-  fol->first = true;
-  fol->grow();
-  fol->ink = 0xffc9ccd4;
-  fol->onInk = 0xff6aa8ff;
-  fol->onFn = [this] { return follow; };
-  fol->tip = "Follow: the view follows the playhead. Right-click: how it follows";
-  fol->onRightClick = [this, fol] { SkRect r = fol->winRect(); followMenu({r.left(), r.bottom() + 2}); };
   // undo / redo
   WebGroup* gu = group(64);
   auto* un = gu->add<WebButton>("", &kUndo, [this] { undo(); });
@@ -969,10 +910,6 @@ void ArrangeScreen::buildTopBar() {
   tm->first = true;
   tm->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   tm->grow();
-  tm->ink = 0xffd9c6ff;
-  tm->onFn = [] { return true; };
-  tm->litTop = SkColorSetARGB(70, 181, 131, 255);
-  tm->litBot = SkColorSetARGB(45, 76, 141, 255);
   tm->tip = "Time Machine: every saved version of this song on a timeline. Go back to any point, or fork from it";
   // help and notices
   WebGroup* gh = group(36);
@@ -996,26 +933,163 @@ void ArrangeScreen::buildTopBar() {
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
+  // Follow stands last, at the right end (Ilja, 23 Dec 2026)
+  WebGroup* gf = group(32);
+  auto* fol = gf->add<WebButton>("", &kFollow, [this] { setFollow(!follow); });
+  fFollowBtn = fol;
+  fol->first = true;
+  fol->grow();
+  fol->ink = 0xffc9ccd4;
+  fol->onInk = 0xff6aa8ff;
+  fol->onFn = [this] { return follow; };
+  fol->tip = "Follow: the view follows the playhead. Right-click: how it follows";
+  fol->onRightClick = [this, fol] { SkRect r = fol->winRect(); followMenu({r.left(), r.bottom() + 2}); };
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
-  barControl("top.samples", "Samples button", smp, 81, false, smp, true);
-  barControl("top.backToAutomation", "Back to automation button", back, 30, false, back, true);
-  barControl("top.snap", "Grid button", fSnapBtn, 79, false, fSnapBtn, true);
-  barControl("top.drag", "Drag mode button", ov, 93, false, ov, true);
-  barControl("top.toolLeft", "Left-click tool", fToolBtn, 52.5f, false, fToolBtn, true);
-  barControl("top.toolRight", "Right-click tool", fToolR, 52.5f, false, fToolR, true);
-  barControl("track.recordAutomation", "Record automation button", ar, 76, false, ar, true);
-  barControl("top.archive", "Archive button", arch, 40, false, arch, true);
-  barControl("top.follow", "Follow button", fol, 30, false, fol, true);
+  barControl("top.samples", "Browser button", smp, 81, false, smp, true);
   barControl("top.undo", "Undo button", un, 31, false, un, true);
   barControl("top.redo", "Redo button", re, 31, false, re, true);
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
   barControl("top.help", "Tutorial mode button", hp, 34, false, hp, true);
   barControl("top.notifications", "Notifications button", bell, 30, false, bell, true);
-  for (auto& k : fBarControls) if (k.id == "top.drag" || k.id == "top.archive") k.rename = false;  // their text is a state
+  barControl("top.follow", "Follow button", fol, 30, false, fol, true);
 }
 
 // ============================================================================================ the bottom bar + Map
+
+namespace {
+// buttons that float over the arrangement: beside them it takes the pointer
+class FloatTools : public View {
+ public:
+  FloatTools() {
+    row().wrap().alignItems(1);
+    YGNodeStyleSetAlignContent(node(), YGAlignFlexStart);
+    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+    coversMeters = true;
+    outset = 0;
+  }
+  bool hitSelf(SkPoint) const override { return false; }
+  void covers(std::vector<SkRRect>& out) const override {
+    for (auto& k : children()) if (!k->hidden()) k->covers(out);
+  }
+};
+}  // namespace
+
+// Over the arrangement, in the space above the first track (Ilja, 23 Dec 2026): Controls with Arrange / Clips / Live under it
+// and the archive over the tracks; Grid, Overlap and the two tools beside them. They stay while the tracks scroll.
+void ArrangeScreen::buildFloats() {
+  auto put = [](View* v, float left, float top) {
+    YGNodeStyleSetPosition(v->node(), YGEdgeLeft, left);
+    YGNodeStyleSetPosition(v->node(), YGEdgeTop, top);
+  };
+  fHeadTools = fHeaders->parent()->add<FloatTools>();
+  put(fHeadTools, 0, 5);
+  fHeadTools->width(kHeadW);
+  fHeadTools->gap(4);
+  fTools = fTimeline->parent()->add<FloatTools>();
+  put(fTools, 8, 7);
+  fTools->gap(5);
+  auto group = [](View* in, float w) {
+    auto* g = in->add<WebGroup>(true);
+    g->width(w);
+    g->height(20);
+    return g;
+  };
+  fCorner = fHeadTools->add<ArrCorner>(this);
+  WebGroup* ga = group(fHeadTools, 42);
+  auto* arch = ga->add<WebButton>("", &kArchive, [this] { SkRect r = fArchBtn->winRect(); archiveMenu({r.left(), r.bottom() + 2}); });
+  fArchBtn = arch;
+  arch->first = true;
+  arch->grow();
+  arch->tip = "Archived tracks and automation";
+  arch->showText = false;
+  arch->extra = [this](SkCanvas* c, const Ctx& x, const SkRect& b) {
+    if (!fSong || fSong->arch.empty()) return;
+    std::string n = std::to_string(fSong->arch.size());
+    SkFont f = x.text.inter(700, 8);
+    c->drawCircle(b.right() - 7, b.top() + 5, 5, fillP(pageC(0xff4c8dff)));
+    float w = utf8::width(f, n);
+    utf8::draw(c, n, b.right() - 7 - w / 2, b.top() + 8, f, fillP(pageC(SK_ColorWHITE)));
+  };
+  // which view fills the window: exactly one of the three is on, in solid blue. A second click on Clips or Live goes back
+  WebGroup* gv = group(fHeadTools, 148);
+  fModes = gv;
+  const char* mn[3] = {"Arrange", "Clips", "Live"};
+  const float mw[3] = {60, 44, 42};
+  for (int i = 0; i < 3; ++i) {
+    auto* b = gv->add<WebButton>(mn[i], nullptr, [this, i] { setMode(fMode == Mode(i) ? Mode::Arrangement : Mode(i)); });
+    fModeBtn[i] = b;
+    b->first = true;
+    b->width(mw[i]);
+    b->ink = 0xffaeb3bf;
+    b->litTop = 0xff3d6cc8;
+    b->onInk = SK_ColorWHITE;
+    b->textSize = 11;
+    b->setOn(i == 0);
+  }
+  fModeBtn[0]->tip = "The arrangement";
+  fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across. Click again: back to the arrangement";
+  fModeBtn[1]->cmd = "view.clips";
+  fModeBtn[2]->tip = "Live: one playhead loops a page of bars. Click again: back to the arrangement";
+  // Grid (the one snap setting)
+  WebGroup* gg = group(fTools, 81);
+  fSnapBtn = gg->add<WebButton>("Grid", &kMagnet);
+  auto* snapB = static_cast<WebButton*>(fSnapBtn);
+  snapB->first = true;
+  snapB->chevron = true;
+  snapB->grow();
+  snapB->tip = "Snap: what clips, loop edges, the playhead and automation lock to when you drag. Click to choose, right-click: on or off. A dot means clips also stick to other clip edges. Alt while dragging places freely";
+  snapB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
+    if (snapOpt.edges && snapStep() > 0) c->drawCircle(b.right() - 6, b.top() + 5, 2, fillP(pageC(0xff4cc9f0)));
+  };
+  fSnapBtn->onClick = [this] { const SkRect r = fSnapBtn->winRect(); snapMenu({r.left(), r.bottom() + 2}); };
+  fSnapBtn->onRightClick = [this] { if (runCmd) runCmd("snap.toggle"); };
+  // Overlap (the page's drag mode): the native app has the plain overlap only, for now
+  WebGroup* go = group(fTools, 95);
+  auto* ov = go->add<WebButton>("Overlap", &kOverlap);
+  ov->first = true;
+  ov->chevron = true;
+  ov->grow();
+  ov->tip = "Drag mode: what happens when you drop a clip on another one";
+  ov->onInk = 0xfff5c84c;
+  fDragBtn = ov;
+  ov->onClick = [this, ov] { dragModeMenu(ov); };
+  // the two tool picks: left-click tool, right-click tool (a right-click on one goes back to the Pointer / the Menu)
+  WebGroup* gt = group(fTools, 107);
+  auto pick = [&](bool right) {
+    auto* b = gt->add<WebButton>("", nullptr);
+    b->first = !right;
+    b->grow();
+    b->extra = [this, right](SkCanvas* c, const Ctx&, const SkRect& r) {
+      const bool on = right ? toolRight != Tool::Menu : tool != Tool::Pointer;
+      const float x = r.left() + (right ? 2 : 1);
+      drawIcon(c, right ? kMouseR : kMouseL, SkRect::MakeXYWH(x, r.centerY() - 7, 10, 14), pageC(0xff8a8e99));
+      drawIcon(c, toolIcon(right ? toolRight : tool), SkRect::MakeXYWH(x + 17, r.centerY() - 7.5f, 15, 15), on ? pageC(0xfff5c84c) : pageC(0xff8a8e99));
+      drawIcon(c, kChevron, SkRect::MakeXYWH(x + 35, r.centerY() - 6, 12, 12), pageC(0xff8a8e99));
+    };
+    b->onClick = [this, right, b] {
+      std::vector<MenuItem> items;
+      toolItems(items, right);
+      const SkRect r = b->winRect();
+      openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
+    };
+    b->onRightClick = [this, right] { if (right) setToolRight(Tool::Menu); else setTool(Tool::Pointer); };
+    return b;
+  };
+  fToolBtn = pick(false);
+  fToolBtn->tip = "Left-click tool: Pointer. Scissors is also on C";
+  fToolR = pick(true);
+  fToolR->tip = "Right-click tool: Menu";
+  barControl("top.archive", "Archive button", arch, 40, false, arch, true);
+  barControl("view.arrange", "Arrange button", fModeBtn[0], 60, false, fModeBtn[0], true);
+  barControl("view.clips", "Clips button", fModeBtn[1], 44, false, fModeBtn[1], true);
+  barControl("view.live", "Live button", fModeBtn[2], 42, false, fModeBtn[2], true);
+  barControl("top.snap", "Grid button", fSnapBtn, 79, false, fSnapBtn, true);
+  barControl("top.drag", "Drag mode button", ov, 93, false, ov, true);
+  barControl("top.toolLeft", "Left-click tool", fToolBtn, 52.5f, false, fToolBtn, true);
+  barControl("top.toolRight", "Right-click tool", fToolR, 52.5f, false, fToolR, true);
+  for (auto& k : fBarControls) if (k.id == "top.drag" || k.id == "top.archive") k.rename = false;  // their text is a state
+}
 
 void ArrangeScreen::buildBottom() {
   auto holder = std::make_unique<FloatHolder>();  // transport bar + Map, under the devices dock
@@ -1028,7 +1102,7 @@ void ArrangeScreen::buildBottom() {
   outer->padding(4, 10);  // 47 high with the bar, less when the bar is drawn smaller
   auto* bar = outer->add<BottomBar>();
   fTransport = bar;
-  h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff212328), 0.72f}); });
+  h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff212328), 0.20f, true}); });
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
     g->width(w);
@@ -1051,7 +1125,7 @@ void ArrangeScreen::buildBottom() {
   logo->onRightClick = [this, logo] { logoMenu(logo); };
   auto* ai = plain("", nullptr, 34, [this] { if (runCmd) runCmd("help.assistant"); });
   // twice the size of the other icons, so it fills the button (Ilja, 22 Dec); its drawing sits a little low in its box
-  ai->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawIcon(c, kAxolotl, SkRect::MakeXYWH(b.centerX() - 16, b.centerY() - 17, 32, 32), calmC(pageC(0xff7c8190))); };
+  ai->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawIcon(c, kAxolotl, SkRect::MakeXYWH(b.centerX() - 13, b.centerY() - 13.5f, 26, 26), calmC(pageC(0xff7c8190))); };
   ai->tip = "Axolotl, the assistant";
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);
@@ -1062,7 +1136,6 @@ void ArrangeScreen::buildBottom() {
   WebGroup* gt = group(162);
   auto tbtn = [&](const Icon* ic, SkColor ink, std::function<void()> f) {
     auto* b = gt->add<WebButton>("", ic, std::move(f));
-    b->lit = false;       // no light on the transport buttons (Ilja, 22 Dec)
     b->showText = false;  // the screen still writes "▶ Play" / "❚❚ Stop" into the play button's label
     b->width(32);
     b->height(26);
@@ -1076,7 +1149,7 @@ void ArrangeScreen::buildBottom() {
   home->cmd = "transport.home";
   auto* loop = tbtn(&kCycle, 0xffc9ccd4, [this] { toggleLoop(); });
   fLoopBtn = loop;
-  loop->onInk = 0xff6aa8ff;
+  loop->onInk = ArrRuler::kLoopHi;  // as the loop on the ruler
   loop->tip = "Cycle: loop the loop range";
   loop->cmd = "transport.loop";
   auto* stopB = tbtn(&kStop, 0xffc9ccd4, [this] { stopPress(); });
@@ -1181,26 +1254,27 @@ void ArrangeScreen::buildBottom() {
   fClock->onBar = [this] { askBar(); };
   bar->spacer = bar->add<View>();
   bar->spacer->grow();
-  // which view fills the window: exactly one of the three is on, in solid blue. A second click on Clips or Live goes back
-  WebGroup* gv = group(148);
-  const char* mn[3] = {"Arrange", "Clips", "Live"};
-  const float mw[3] = {60, 44, 42};
-  for (int i = 0; i < 3; ++i) {
-    auto* b = gv->add<WebButton>(mn[i], nullptr, [this, i] { setMode(fMode == Mode(i) ? Mode::Arrangement : Mode(i)); });
-    fModeBtn[i] = b;
-    b->first = true;
-    b->width(mw[i]);
-    b->ink = 0xffaeb3bf;
-    b->litTop = 0xff3d6cc8;
-    b->onInk = SK_ColorWHITE;
-    b->textSize = 11;
-    b->setOn(i == 0);
-  }
-  fModeBtn[0]->tip = "The arrangement";
-  fModeBtn[1]->tip = "The clip launcher: scenes down, tracks across. Click again: back to the arrangement";
-  fModeBtn[1]->cmd = "view.clips";
-  fModeBtn[2]->tip = "Live: one playhead loops a page of bars. Click again: back to the arrangement";
-  // what is shown beside it: switches, each on or off by itself
+  // Back to automation and Record automation, together (Ilja, 23 Dec 2026)
+  WebGroup* ga = group(110);
+  auto* back = ga->add<WebButton>("", &kBackAuto, [this] { backToAutomation(); });
+  fBackBtn = back;
+  back->first = true;
+  back->width(32);
+  back->ink = 0xff6f7482;
+  back->onInk = 0xffffc46b;
+  back->litTop = SkColorSetARGB(70, 255, 170, 60);
+  auto* ar = ga->add<WebButton>("Read", &kAuto, [this] { setAutoRec(autoRec == AutoRec::Off ? autoMode : AutoRec::Off); });
+  fRecBtn = ar;
+  ar->width(76);
+  ar->onInk = 0xffff8a8a;
+  ar->litTop = SkColorSetARGB(60, 255, 90, 90);
+  ar->tip = "Record automation. When on, moving any control while the song plays writes a lane for it on its track. Right-click: Write, Touch or Latch, and the glide back time";
+  ar->onRightClick = [this, ar] {
+    std::vector<MenuItem> items = autoMenuItems();
+    addControlItems(items, "track.recordAutomation");
+    openBarMenu(ar, std::move(items));
+  };
+  // what is shown: switches, each on or off by itself
   WebGroup* gp = group(68);
   auto* dk = gp->add<WebButton>("", &kDock, [this] { setDock(!fDockOpen); });
   fDockBtn = dk;
@@ -1304,17 +1378,13 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.mixer", "Mixer button", mx, 76, false, mx, true);
   barControl("transport.performance", "performance meter", fCpu, 64, true, fCpu);
   barControl("transport.clock", "position and clock", fClock, 236);
-  barControl("view.arrange", "Arrange button", fModeBtn[0], 60, false, fModeBtn[0], true);
-  barControl("view.clips", "Clips button", fModeBtn[1], 44, false, fModeBtn[1], true);
-  barControl("view.live", "Live button", fModeBtn[2], 42, false, fModeBtn[2], true);
+  barControl("top.backToAutomation", "Back to automation button", back, 32, false, back, true);
+  barControl("track.recordAutomation", "Record automation button", ar, 76, false, ar, true);
   barControl("view.dock", "Loop dock button", fDockBtn, 33, false, fDockBtn, true);
   barControl("transport.map", "Map button", mapB, 33, false, mapB, true);
   barControl("transport.latency", "Latency button", lat, 74, false, lat, true);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
   for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "transport.stop" || k.id == "track.recordAutomation" || k.id == "transport.latency") k.rename = false;  // their text is a state
-  // no light on this bar (Ilja, 22 Dec): a button that is on has a flat face
-  for (WebButton* b : std::initializer_list<WebButton*>{logo, ai, cap, kb, click, dk, mapB, lat, sp, mx, lb}) b->lit = false;
-  for (Button* b : fModeBtn) static_cast<WebButton*>(b)->lit = false;
   // the Map
   fMap = h->add<ArrMapPanel>(this);
   fBottom = h;
@@ -1410,7 +1480,11 @@ void ArrangeScreen::placeFloats() {
 }
 
 void ArrangeScreen::setFoot(float h) {
-  for (View* v : {(View*)this, fLeftV->parent(), fLeftV, fRightV, (View*)fHeaders, (View*)fTimeline, (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv}) v->setUnder(h);
+  for (View* v : {(View*)this, fLeftV->parent(), fLeftV, (View*)fHeaders, (View*)fHeaders->parent(), (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv}) v->setUnder(h);
+  // sideways the arrangement goes on behind the tracks, to the window's edge
+  const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
+  for (View* v : {fRightV, (View*)fTimeline, fTimeline->parent()}) v->setUnder(h, l, r);
+  for (View* v : {(View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow}) v->setUnder(0, l, r);
 }
 
 void ArrangeScreen::toggleMap() {
@@ -1430,7 +1504,9 @@ void ArrangeScreen::setHeadersRight(bool on) {
   if (on == fHdrRight) return;
   fHdrRight = on;
   View* body = fLeftV->parent();
-  YGNodeStyleSetFlexDirection(body->node(), on ? YGFlexDirectionRowReverse : YGFlexDirectionRow);
+  YGNodeStyleSetFlexDirection(body->node(), on ? YGFlexDirectionRow : YGFlexDirectionRowReverse);
+  YGNodeStyleSetPadding(fLeftV->node(), YGEdgeLeft, on ? 0 : kHeadEdge);
+  YGNodeStyleSetPadding(fLeftV->node(), YGEdgeRight, on ? kHeadEdge : 0);
   body->relayout();
   body->invalidate();
 }
@@ -1469,7 +1545,7 @@ class MapChoice : public View {
     c->drawPath(p, fillP(col));
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
-    if (e.kind == PointerEvent::Down) { SkRect r = winRect(); openMenu(*window(), fItems(), {r.left(), r.bottom() + 4}); }
+    if (e.kind == PointerEvent::Down) { SkRect r = winRect(); openMenu(*window(), fItems(), {r.left(), r.bottom() + 4}); static_cast<MapChips*>(parent())->heldBy(window()->topLayer()); }
     return true;
   }
   std::string describe() const override { return fText(); }
@@ -1501,6 +1577,34 @@ float levelY(float db, float top, float bot) { return bot - (std::clamp(db, -60.
 float meterPos(float lin) { return std::clamp((dbOf(lin) + 60) / 63, 0.f, 1.f); }
 }  // namespace
 
+void MapChips::show(bool on) {
+  if (on == fOn) return;
+  fOn = on;
+  fAt = -1;
+  animate();
+}
+
+bool MapChips::tick(double now) {
+  const float d = fAt < 0 ? 0 : (float)(now - fAt);
+  fAt = now;
+  alpha = std::clamp(alpha + (fOn ? d / 0.12f : -d / 0.25f), 0.f, 1.f);
+  invalidate();
+  return alpha != (fOn ? 1.f : 0.f);
+}
+
+void ArrMapPanel::pointerAt(SkPoint p, bool inside) {
+  constexpr float kNear = 24;  // points around the row
+  for (MapChips* r : fChips) {
+    bool on = inside && r->winRect().makeOutset(kNear, kNear).contains(p.x(), p.y());
+    if (on) {  // not through a window, a menu or the Mixer that lies over the Map
+      const View* v = window()->viewAt(p);
+      while (v && v != this) v = v->parent();
+      on = v != nullptr;
+    }
+    r->show(on || r->held());
+  }
+}
+
 ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   row();
   fit(1);
@@ -1509,8 +1613,10 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
   clips = true;
   outset = 0;
   tip = "";
-  auto chips = [](View* pane) {
-    View* r = pane->add<View>();
+  auto chips = [this](View* pane) {
+    auto* r = pane->add<MapChips>();
+    r->alpha = 0;
+    fChips.push_back(r);
     r->row().gap(3);
     r->height(14);
     YGNodeStyleSetMargin(r->node(), YGEdgeLeft, 3);
