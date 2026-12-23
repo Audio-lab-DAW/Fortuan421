@@ -931,9 +931,25 @@ static void startFollower() {
   posix_spawn_file_actions_destroy(&fa);
   posix_spawnattr_destroy(&at);
 }
+// Ilja, 23 Dec 2026: a new version never closes the preview under the user's hands: not within two minutes of the last touch
+// in one of its windows (a plug-in's too), also when playing or recording has just ended.
+static NSTimeInterval gTouched = -1e9;
+static void noteTouches() {
+  [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskAny handler:^NSEvent*(NSEvent* e) {
+    switch (e.type) {
+      case NSEventTypeLeftMouseDown: case NSEventTypeRightMouseDown: case NSEventTypeOtherMouseDown:
+      case NSEventTypeLeftMouseUp: case NSEventTypeLeftMouseDragged: case NSEventTypeMouseMoved:
+      case NSEventTypeKeyDown: case NSEventTypeScrollWheel: case NSEventTypeMagnify:
+        gTouched = NSProcessInfo.processInfo.systemUptime; break;
+      default: break;
+    }
+    return e;
+  }];
+}
 static void endWhenIdle(MacWindow& mw) {
   auto& busy = mw.core->frame().updateBusy;
-  if (busy && busy()) {
+  const bool playing = busy && busy();
+  if (playing || NSProcessInfo.processInfo.systemUptime - gTouched < 120) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ endWhenIdle(mw); });
     return;
   }
@@ -1053,7 +1069,7 @@ int main(int argc, const char* argv[]) {
     mw.updateDrawableSize();
     if (!behind) [NSApp activateIgnoringOtherApps:YES];
 #ifdef FN_PREVIEW
-    if (selftestWindow.empty()) startFollower();
+    if (selftestWindow.empty()) { noteTouches(); startFollower(); }
 #endif
     // Ilja, 23 Dec 2026: full screen (the Mac's own one with its own desktop) only when the app was left in it, or always with
     // the setting. Once the app has finished launching: before that macOS can ignore it. When the preview comes back behind

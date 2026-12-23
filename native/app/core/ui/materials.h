@@ -63,6 +63,7 @@ class LightEngine {
     SkColor color;
     bool operator==(const Spec& o) const { return r == o.r && color == o.color; }
   };
+  static constexpr float kPower = 1.08f;  // the full strength: 35% more than the .8 of 22 Dec (Ilja, 23 Dec 2026)
   static float power;  // the light of every button lamp; 0 = no light (Settings > Performance > the lightest look)
   void setSpecs(View* v, std::vector<Spec> s, const SkRect& redrawn);
   void gather(View* v, std::vector<Spec>& out) const;  // the lamps that shine into v (same room), in v's points
@@ -103,7 +104,7 @@ class Lit {
   void edge(const SkRect& r, float radius);    // the light on a raised control's edge
   void screen(const SkRect& r, float radius);  // the light on a sunk-in box's walls
   static constexpr float kHalo = 20;           // how far the glow reaches, points
-  // The strengths (Ilja, 22 Dec 2026). The glow was .88 of the lamp's colour at the button's edge: 80% weaker = .176.
+  // The strengths, each times LightEngine::power (Ilja, 22 Dec 2026). The glow was .88 of the lamp's colour at the button's edge: 80% weaker = .176.
   // Light caught by an edge was .805 at the lamp: 20% weaker = .644. A sunk-in black screen gives back .6 of what a
   // button's edge does, a button that is lit itself .35 (its own light drowns what falls on it).
   static constexpr float kGlow = 0.176f, kCast = 0.644f, kScreen = 0.6f, kOnFace = 0.35f;

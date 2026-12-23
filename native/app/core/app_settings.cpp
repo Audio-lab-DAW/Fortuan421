@@ -117,7 +117,7 @@ void AppCore::applyRates() {
   ui::HistoryView::fps = back ? 8 : light ? 20 : 60;
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
-  ui::LightEngine::power = light ? 0.f : 0.8f;
+  ui::LightEngine::power = light ? 0.f : ui::LightEngine::kPower;
   ui::texturesOn = !light;
   dev::EqGraph::lean = light;
   dev::Heard::motion = !light && !back;  // the instruments' pictures move while they play

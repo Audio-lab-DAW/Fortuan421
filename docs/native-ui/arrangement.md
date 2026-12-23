@@ -243,7 +243,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   the groups of buttons are flat, without outlines (`WebGroup` with `top`). The time that moved along the top bar with the playhead is
   gone (Ilja: it is on the ruler already), so the hint line has the whole width.
 - **Ruler** (`ArrRuler::kH` = 35): the loop bar (0 to `kRowA`) with a line and a number at each bar and ticks at the beats; the loop is a
-  solid yellow band there (`kLoop`, the same in every theme) with dark numbers on it, grey while looping is off; faint diagonal lines beside it on both sides to the ends of the ruler, only while looping is on. Then the time (m:ss), then
+  solid yellow band there (`kLoop`, the same in every theme) with dark numbers on it, grey while looping is off; faint diagonal lines (light and dark equally wide) beside it on both sides to the ends of the ruler, only while looping is on. Then the time (m:ss), then
   each section as a line in its colour. Over the tracks the loop's bars have no colour, only thin white lines at both ends, behind the clips.
 - **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
   Off with Settings > Grid coordinates on a key (`look.gridCross`).
@@ -273,7 +273,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     is not painted (`ArrHeaders::hides`), so levels and buttons cost what they did.
   - `ArrangeScreen::kBand` (32 pt) lies over the first track, inside the scrolled content: `buildFloats()` puts Controls, the header
     buttons and the archive there on the left (`fHeadTools`), Grid, Overlap and the two mouse tools at the right end (`fTools`).
-    They scroll with the tracks (`scrollOff`, set in `viewChanged`) and go behind the ruler. Use `rowTop()`, never 0, for the first row.
+    Those on the left scroll with the tracks (`scrollOff`, set in `viewChanged`) and go behind the ruler; those at the right end
+    stay under the ruler, always in reach, and the tracks scroll beneath them. Use `rowTop()`, never 0, for the first row.
   - On the ruler stand Arrange / Clips / Live at the far left and Follow at the right end (`fRulerTools`). `ArrRuler::rooms()` is their
     place: the ruler and the playhead's marker draw nothing there, and a number that would be cut in two is left out.
   - In Clips and Live the switch Arrange / Clips / Live stands at the left end of their own bar, in the same place in the window.
@@ -281,6 +282,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - Devices: `View::card` > 0 (the radius) marks an opaque floating card: every device, the track's strip, Macros, Add effect, the
     clip devices. What holds cards paints nothing; `DevicesDock::eachCard` tells `FloatHolder` where they are, `FloatHolder::moved`
     after a scroll. A new kind of device card must fill its whole rounded rectangle. The Devices button is first, over the track's strip.
+  - A soft dark glow and shadow lie under every device (`Panel::shade`, `drawShade` in `float_glass.cpp`): one small picture,
+    blurred once and stretched to each card, painted only when the place around a card is painted anyway.
   - One long scroll stays with the view it began in while the pointer rests (`Window::scroll`), so a gap between devices does not
     pass it to the tracks.
   - Tests: `fortuan_native_extras_test --float`.
@@ -451,6 +454,12 @@ The window behind the Controls button over the track headers (`arrange/hdr_windo
   arrangement) down to `bandEnd()` (0.36 in the log of the scale further, all overview), and goes exactly as far as the zoom has gone, in both
   directions, so there is no border to flicker at. Left halfway for 0.14 s it settles to the nearer side in 0.3 s. Shift+O, Esc and a
   double-click play it by time, 0.26 s with the quartic ease-out of the zoom into a clip; a press or a zoom ends that at once (`land()`).
+- Nothing slides (Ilja, 23 Dec 2026): from a zoomed-in view all the way out, the bar and the track under the pointer stay under it. The
+  overview takes over the arrangement's scale, place and row heights as they are and does not go to bar 1 or the first track, also with empty
+  space around the song. Zooming in again goes back to exactly the view that was left (`goesHome()`), unless the overview was moved by hand
+  or the pointer is at something that is not in sight there. Only Shift+O fits the whole song. For the same reason a zoom of the arrangement
+  may leave empty space before bar 1 (`roam()`) and above or under the tracks (`fRoamY`); scrolling takes it back but adds none. Not while an
+  editor is open in a clip, and not before bar 1 while the loop dock is open.
 - `geo()` says where everything is on the way, `rowAt()` where a track is. The first frame of it draws the arrangement once more and `keep()`
   takes that as a picture; `drawKept()` puts its rows, headers, tools, rulers and Master row on their way to their place in the overview while
   they fade. So no other frame of the movement draws the arrangement, and a step costs about half of a zoom step of the arrangement.
