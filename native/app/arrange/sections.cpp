@@ -57,7 +57,7 @@ static std::string fitName(const Ctx& x, std::string s, float size, float room) 
 
 void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
-  const SkRect b = bounds();
+  const SkRect b = area();
   c->clipRect(b);
   c->drawRect(b, fillP(shaded(pageC(ArrRuler::kBarLow))));
   song::Song* S = fS->song();
@@ -66,7 +66,7 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
     if (S->sections.empty()) textAt(c, x, "Drag here to mark a section", 8, mh + 14, 10.5f, th.mut);
     for (size_t i = 0; i < S->sections.size(); ++i) {
       SkRect r = sectionRect((int)i);
-      if (r.right() < 0 || r.left() > b.width()) continue;
+      if (r.right() < b.left() || r.left() > b.right()) continue;
       r.fRight -= 1;
       const bool held = fMoved && fG == G::Block && (int)i == fIdx;
       const SkColor col = S->sections[i].color;
@@ -76,7 +76,7 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
       c->save();
       c->clipRect(r.makeInset(2, 0));
       const float nx = std::max(r.left(), 0.f) + 8;  // the name stays in sight
-      textAt(c, x, fitName(x, S->sections[i].name, 11, std::min(r.right() - 2, b.width()) - nx), nx, r.bottom() - 5, 11, th.ink);
+      textAt(c, x, fitName(x, S->sections[i].name, 11, std::min(r.right() - 2, bounds().width()) - nx), nx, r.bottom() - 5, 11, th.ink);
       c->restore();
     }
     if (fG == G::Draw && fLen != 0) {
@@ -88,7 +88,7 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
     }
     for (size_t i = 0; i < S->markers.size(); ++i) {
       const SkRect r = markerRect((int)i);
-      if (r.right() < 0 || r.left() > b.width()) continue;
+      if (r.right() < b.left() || r.left() > b.right()) continue;
       c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), 1.5f, b.height()), fillP(S->markers[i].color));
       SkPath flag;
       flag.moveTo(r.left(), r.top());
@@ -97,14 +97,14 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
       flag.close();
       c->drawPath(flag, fillP(S->markers[i].color));
       c->save();
-      const float me = i + 1 < S->markers.size() ? std::max(r.left() + 8, markerRect((int)i + 1).left() - 2) : b.width();
+      const float me = i + 1 < S->markers.size() ? std::max(r.left() + 8, markerRect((int)i + 1).left() - 2) : b.right();
       c->clipRect(SkRect::MakeLTRB(r.left(), 0, me, mh));
-      textAt(c, x, fitName(x, S->markers[i].name, 10, std::min(me, b.width()) - r.left() - 10), r.left() + 10, r.bottom() - 2, 10, th.lab);
+      textAt(c, x, fitName(x, S->markers[i].name, 10, std::min(me, b.right()) - r.left() - 10), r.left() + 10, r.bottom() - 2, 10, th.lab);
       c->restore();
     }
     if (fS->dropBeat >= 0) c->drawRect(SkRect::MakeXYWH(float((fS->dropBeat - fS->view().x0) * fS->view().ppb) - 1, mh, 2, kSecH), fillP(th.accent));
   }
-  c->drawLine(0, b.height() - 0.5f, b.width(), b.height() - 0.5f, lineP(pageC(0xff0f1113)));
+  c->drawLine(b.left(), b.height() - 0.5f, b.right(), b.height() - 0.5f, lineP(pageC(0xff0f1113)));
 }
 
 bool ArrSectionRow::scroll(const ScrollEvent& e, SkPoint p) { return fS->ruler()->scroll(e, p); }

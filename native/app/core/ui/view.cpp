@@ -192,10 +192,12 @@ void View::setEnabled(bool e) {
   for (auto& k : fKids) k->setEnabled(e);
 }
 
-void View::setUnder(float h) {
-  if (h == fUnder) return;
-  if (h < fUnder) invalidate();
+void View::setUnder(float h, float left, float right) {
+  if (h == fUnder && left == fUnderL && right == fUnderR) return;
+  if (h < fUnder || left < fUnderL || right < fUnderR) invalidate();
   fUnder = h;
+  fUnderL = left;
+  fUnderR = right;
   invalidate();
 }
 
@@ -339,7 +341,10 @@ void Window::invalidateWin(const SkRect& r) {
     const SkRect& d = fDirty[i];
     bool sameRow = std::fabs(d.top() - u.top()) < 1 && std::fabs(d.bottom() - u.bottom()) < 1 &&
                    SkRect::Intersects(d, u.makeOutset(16, 0));
-    if (SkRect::Intersects(d, u.makeOutset(2, 2)) || (sameRow && area(j) <= 1.8f * (area(u) + area(d)))) {
+    // rectangles that only touch stay apart when their box would hold much more than they do: the gaps between the floating
+    // devices are redrawn without the devices
+    const bool over = SkRect::Intersects(d, u), near = !over && SkRect::Intersects(d, u.makeOutset(2, 2)) && area(j) <= 1.3f * (area(u) + area(d));
+    if (over || near || (sameRow && area(j) <= 1.8f * (area(u) + area(d)))) {
       u = j;
       fDirty.erase(fDirty.begin() + i);
       i = 0;
@@ -379,6 +384,7 @@ void Window::wakeAt(View* v, double t) {
 void Window::forget(View* v) {
   if (fHover == v) fHover = nullptr;
   if (fCapture == v) fCapture = nullptr;
+  if (fScrollTo == v) fScrollTo = nullptr;
   if (fFocus == v) fFocus = nullptr;
   if (fTipFor == v) { fTipFor = nullptr; fTipDue = -1; }
   if (fTip == v) fTip = nullptr;
@@ -404,7 +410,8 @@ void Window::collectMoved(View* v, float ox, float oy, float scale) {
                               YGNodeLayoutGetHeight(v->fNode));
   if (v->fScale != 1) f = SkRect::MakeXYWH(f.x(), f.y(), f.width() * v->fScale, f.height() * v->fScale);
   v->fFrame = f;
-  SkRect w = SkRect::MakeXYWH(ox + f.x() * scale, oy + f.y() * scale, f.width() * scale, (f.height() + v->fUnder * v->fScale) * scale);
+  const SkPoint at{ox + f.x() * scale, oy + f.y() * scale};
+  const SkRect w = v->widened(SkRect::MakeXYWH(at.x(), at.y(), f.width() * scale, f.height() * scale), v->fScale * scale);
   scale *= v->fScale;
   if (w != v->fLastWin && !v->fHidden) {
     invalidateFrom(v, v->fLastWin.makeOutset(v->outset, v->outset));
@@ -413,7 +420,7 @@ void Window::collectMoved(View* v, float ox, float oy, float scale) {
   }
   v->laidOut();
   for (auto& k : v->fKids)
-    if (!k->fHidden) collectMoved(k.get(), w.x() + v->scrollOff.x() * scale, w.y() + v->scrollOff.y() * scale, scale);
+    if (!k->fHidden) collectMoved(k.get(), at.x() + v->scrollOff.x() * scale, at.y() + v->scrollOff.y() * scale, scale);
 }
 
 // ---- task CTX: parts that do not fit are drawn smaller (View::fit)
@@ -554,9 +561,8 @@ void View::drawMark(SkCanvas* c, const SkRect& b, uint8_t mark) {
 
 void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fHidden) return;
-  SkRect r = v->fFrame;
-  r.fBottom += v->fUnder * v->fScale;
-  if (!SkRect::Intersects(r.makeOutset(v->outset, v->outset), clip)) return;
+  const SkRect r = v->fFrame;
+  if (!SkRect::Intersects(v->widened(r, v->fScale).makeOutset(v->outset, v->outset), clip)) return;
   // task NPF: meters under an opaque view are drawn now, so the view covers them instead of the pass drawing them on top
   if (fMat && v->coversMeters && fMat->meters.pending()) fMat->meters.flush(c, fTheme);
   c->save();
@@ -660,6 +666,11 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
   for (View* v : fOverlays) {
     if (!shown(v)) continue;
     SkRect vis = v->winArea();
+    {
+      const SkRect w = v->winRect(), o = v->overlayArea();
+      const float s = v->winScale();
+      if (!vis.intersect(SkRect::MakeXYWH(w.left() + o.left() * s, w.top() + o.top() * s, o.width() * s, o.height() * s))) continue;
+    }
     float alpha = v->alpha;
     std::vector<SkRRect> over;  // what was painted after this view
     const View* top = v;
@@ -836,8 +847,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
 // ---- hit testing and input
 
 View* Window::hitIn(View* v, SkPoint p) const {
-  SkRect f = v->fFrame;
-  f.fBottom += v->fUnder * v->fScale;
+  const SkRect f = v->widened(v->fFrame, v->fScale);
   if (v->fHidden || !f.contains(p.x(), p.y())) return nullptr;
   const SkPoint me{(p.x() - v->fFrame.x()) / v->fScale, (p.y() - v->fFrame.y()) / v->fScale};
   SkPoint q{me.x() - v->scrollOff.x(), me.y() - v->scrollOff.y()};
@@ -1173,9 +1183,21 @@ void Window::scroll(const ScrollEvent& in) {
   ScrollEvent e = in;
   e.x /= fTheme.zoom;
   e.y /= fTheme.zoom;
-  SkPoint p{e.x, e.y};
-  for (View* v = hitTest(p); v; v = v->fParent)
+  const SkPoint p{e.x, e.y};
+  View* hit = hitTest(p);
+  // while the pointer rests, one long scroll stays with the view it began in: between the floating devices, and under a
+  // dial that comes by, it does not jump to what is there
+  auto rootOf = [](View* v) { while (v && v->fParent) v = v->fParent; return v; };
+  if (fScrollTo && fNow - fScrollAt < 0.25 && fScrollMods == e.mods && SkPoint::Distance(p, fScrollPt) < 3 && hit && shown(fScrollTo) &&
+      rootOf(hit) == rootOf(fScrollTo) && fScrollTo->winArea().contains(p.x(), p.y()))
+    hit = fScrollTo;
+  fScrollTo = nullptr;
+  for (View* v = hit; v; v = v->fParent)
     if (v->scroll(e, v->toLocal(p))) {
+      fScrollTo = v;
+      fScrollPt = p;
+      fScrollAt = fNow;
+      fScrollMods = e.mods;
       setHover(hitTest(p));  // content moved under the pointer
       updateCursor();
       updateHint();

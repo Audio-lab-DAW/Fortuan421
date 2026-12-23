@@ -166,6 +166,7 @@ int miniPushAppChecks(const std::string& out) {
   wait();
 
   const size_t c0 = S->tracks[inst].clips.size(), u0 = S->history().undoSteps().size();
+  A->scrollBy(0, 60);  // the track above the window
   const SkRect T = A->timeline()->winRect();
   const float ty = T.top() + A->rowTop(inst) - A->view().y0 + A->rowHeight(inst) / 2;
   const SkPoint to = {T.left() + float((16 - A->view().x0) * A->view().ppb) + 2, ty};

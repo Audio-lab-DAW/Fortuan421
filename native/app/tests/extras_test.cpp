@@ -48,8 +48,10 @@ void check(bool ok, const std::string& what) {
   std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
   if (!ok) ++gFails;
 }
-SkRect panelOf(const dev::DevicesDock* d) {  // the round devices panel, window points
-  const SkRect r = d->panelRect(), at = d->winRect();
+SkRect panelOf(const dev::DevicesDock* d) {  // from the first floating device to the last, window points
+  SkRect r = SkRect::MakeEmpty();
+  d->eachCard([&](const SkRect& k, float, bool) { r.join(k); });
+  const SkRect at = d->winRect();
   const float s = d->winScale();
   return SkRect::MakeXYWH(at.left() + r.left() * s, at.top() + r.top() * s, r.width() * s, r.height() * s);
 }
@@ -373,9 +375,9 @@ void testFloating(const std::string& out) {
   auto in = [&](SkPoint p, const ui::View* v) { for (const ui::View* k = W.viewAt(p); k; k = k->parent()) if (k == v) return true; return false; };
   check(std::fabs(A->timeline()->winArea().bottom() - map.top()) < 1, "the tracks go on behind the devices and the transport bar, down to the Map");
   check(A->timeline()->winRect().bottom() <= panel.top(), "scrolling counts only what is in the clear");
-  check(in({900, panel.top() - 12}, A->timeline()), "left of the Devices button there is the arrangement, no bar");
-  check(in({900, (panel.bottom() + bar.top()) / 2}, A->timeline()) && in({3, panel.centerY()}, A->headers()), "and beside the panels");
-  check(in({900, panel.centerY()}, D) && in({900, bar.centerY()}, A->transportRow()), "the panels take their own clicks");
+  check(in({900, panel.top() - 12}, A->timeline()), "right of the Devices button there is the arrangement, no bar");
+  check(in({900, (panel.bottom() + bar.top()) / 2}, A->timeline()) && in({panel.right() + 40, panel.centerY()}, A->timeline()), "and beside the panels");
+  check(in(D->chain()->panels()[0]->winRect().center(), D) && in({900, bar.centerY()}, A->transportRow()), "the panels take their own clicks");
   a.click({900, panel.top() - 12});
   check(A->selTrack >= 0 && A->selTrack != 1, "a click beside the button lands on the track there");
   A->selectTrack(1);
@@ -386,19 +388,20 @@ void testFloating(const std::string& out) {
   }
   auto px = [&](float x, float y) { SkPixmap pm; a.surf->peekPixels(&pm); return pm.getColor((int)x, (int)y); };
   auto off = [](SkColor p, SkColor q) { return std::abs((int)SkColorGetR(p) - (int)SkColorGetR(q)) + std::abs((int)SkColorGetG(p) - (int)SkColorGetG(q)) + std::abs((int)SkColorGetB(p) - (int)SkColorGetB(q)); };
-  const float fx = panel.right() - 40, fy = panel.centerY();  // right of the last card
+  const float fx = panel.right() + 40, fy = panel.centerY() + 30;  // right of the last card
   const SkColor before = px(fx, fy);
   a.png("float.png");
   A->scrollBy(0, 74);  // a red row stands where a green one was
   a.settle(1);
-  check(off(before, px(fx, fy)) > 12, "the arrangement shows through the glass and follows a scroll");
+  check(off(before, px(fx, fy)) > 12, "the arrangement shows beside the devices and follows a scroll");
   const int pics = A->foot()->pictures;
   a.settle(1);
   const long idle = a.frames;
   a.settle(1);
   check(a.frames == idle && A->foot()->pictures == pics, "standing still it draws nothing");
   // a change under the panel paints nothing at once, the glass follows
-  const SkRect spot = SkRect::MakeXYWH(700, A->timeline()->bounds().height() + 80, 60, 40);
+  const SkRect dev0 = D->chain()->panels()[0]->winRect(), tl0 = A->timeline()->winRect();
+  const SkRect spot = SkRect::MakeXYWH(dev0.centerX() - tl0.left(), dev0.centerY() - tl0.top(), 60, 40);
   A->timeline()->invalidate(spot);
   a.frame();
   a.frame();
@@ -408,7 +411,8 @@ void testFloating(const std::string& out) {
   check(W.stats().framesDrawn == drawn, "a change behind the panel does not paint the devices again");
   a.settle(1);
   check(A->foot()->pictures == pics + 2, "it goes into the next picture");
-  // parts of a picture equal the whole one
+  // parts of a picture equal the whole one, but for the smoothed edges of curves: cut off at a gap between the devices they come
+  // out a shade different
   SkBitmap part;
   part.allocPixels(a.surf->imageInfo());
   a.surf->readPixels(part, 0, 0);
@@ -420,7 +424,7 @@ void testFloating(const std::string& out) {
   int bad = 0;
   SkIRect where = SkIRect::MakeEmpty();
   for (int y = 0; y < part.height(); ++y) for (int x = 0; x < part.width(); ++x) if (off(part.getColor(x, y), whole.getColor(x, y)) > 6) { ++bad; where.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
-  check(bad < 40, "drawn in parts it looks as drawn at once, " + std::to_string(bad) + " pixels differ, from " + std::to_string(where.left()) + ", " + std::to_string(where.top()) + " (" + std::to_string(where.width()) + " x " + std::to_string(where.height()) + ")");
+  check(bad < 200, "drawn in parts it looks as drawn at once, " + std::to_string(bad) + " pixels differ, from " + std::to_string(where.left()) + ", " + std::to_string(where.top()) + " (" + std::to_string(where.width()) + " x " + std::to_string(where.height()) + ")");
   // the track headers' levels stay behind the panels: they are drawn in one pass of their own, which must not come last
   auto shot = [&](float level) {
     for (auto* m : A->headers()->meterViews()) m->setLevel(level, level);
@@ -547,6 +551,48 @@ void testFloating(const std::string& out) {
   a.settle(0.5);
   a.png("float-browser.png");
   D->closeBrowser();
+  {  // what floats over the arrangement and what lets it through (Ilja, 23 Dec 2026)
+    A->scrollBy(-1e5f, -1e5f);
+    a.settle(0.3);
+    const SkRect T = A->timeline()->winRect(), H = A->headers()->winRect();
+    auto at = [&](const char* id) { const auto* k = A->findControl(id); return k && k->view ? k->view->winRect() : SkRect::MakeEmpty(); };
+    const SkRect follow = at("top.follow"), back = A->backButton()->winRect(), rec = A->recButton()->winRect(), arch = A->archiveButton()->winRect();
+    check(follow.right() > a.W - 24 && follow.bottom() < T.top(), "Follow stands at the far right of the top bar");
+    check(in({back.centerX(), back.centerY()}, A->transportRow()) && std::fabs(back.right() - rec.left()) < 6 && std::fabs(back.centerY() - rec.centerY()) < 1, "Back to automation and Record automation stand together on the transport bar");
+    for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight"})
+      {
+        const SkRect r = at(id);
+        check(r.top() >= T.top() && r.bottom() <= T.top() + ui::ArrangeScreen::kBand && r.left() >= T.left(), std::string(id) + " floats over the arrangement");
+      }
+    check(arch.right() <= H.right() + 1 && arch.top() >= T.top() && arch.bottom() < T.top() + ui::ArrangeScreen::kBand, "the archive at the top right over the tracks");
+    const SkRect dev = D->foldButton()->winRect();
+    check(dev.left() < panelOf(D).left() + 8 && dev.bottom() <= panelOf(D).top() + 1, "the Devices button at the left, over the track's strip");
+    A->scrollBy(300, 0);  // clips behind the headers
+    a.settle(0.3);
+    const float r0 = T.top() + A->rowTop(0) - A->view().y0;
+    check(in({H.right() - 3, T.top() + 45}, A->timeline()) && in({a.W / 2.f, T.top() + 20}, A->timeline()), "between the buttons over the tracks there is the arrangement");
+    check(!in({H.left() + 100, r0 + 20}, A->timeline()), "a track's header takes its own clicks");
+    check(off(px(H.left() + 2, r0 + 30), SK_ColorBLACK) > 60, "beside the headers the clips show");
+    A->scrollBy(0, 1e5f);
+    a.settle(0.3);
+    const SkRect M = A->headers()->masterRect(0).makeOffset(H.left(), H.top());
+    check(in({H.centerX(), M.bottom() + 14}, A->timeline()), "nor is there anything behind the headers under the last one");
+    const SkRect add = A->headers()->masterRect(6).makeOffset(H.left(), H.top());
+    check(in({add.left() - 12, add.centerY()}, A->timeline()) && in({add.centerX(), add.centerY()}, A->headers()), "+ Audio takes clicks, the space beside it is the arrangement");
+    // a wheel turn over a device stays with the devices when a gap comes under the pointer
+    a.png("float-gaps.png");
+    A->scrollBy(-1e5f, -1e5f);
+    a.settle(0.3);
+    const double x0 = A->view().x0;
+    const float y0 = A->view().y0, wx = D->chain()->panels()[0]->winRect().right() - 20;
+    for (int i = 0; i < 12; ++i) {
+      ScrollEvent e;
+      e.x = wx; e.y = panelOf(D).centerY(); e.dx = -9; e.precise = true;
+      a.app->scroll(e);
+      a.frame();
+    }
+    check(A->view().x0 == x0 && A->view().y0 == y0, "a long scroll over the devices never moves the arrangement");
+  }
   a.app->frame().prefs.set("performance.lightest", frame::Json(true));
   a.settle(1);
   const int was = A->foot()->pictures;
@@ -560,6 +606,21 @@ void testFloating(const std::string& out) {
   if (D->winRect().top() < A->timeline()->winRect().top()) check(W.floating.rects.size() == 1, "devices above the tracks do not float");
   a.png("float-top.png");
   a.app->frame().prefs.reset("layout.order");
+  {  // a dark, nearly empty song: the frosted bar is still seen as a pane of its own, lighter than what is behind it
+    seed(R"({"bpm":120,"master":0,"tracks":[{"id":"t0","name":"T0","kind":"inst","color":"#3ecf8e","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"fx":[],"clips":[]}]})", out + "/float-empty.421");
+    App e(out, out + "/float-empty.421", 1900);
+    e.app->showDevices(false);
+    e.app->arrangement()->showMap(false);
+    e.settle(0.5);
+    const SkRect bar = e.app->arrangement()->transportRow()->children()[0]->winRect();
+    SkPixmap pm;
+    e.surf->peekPixels(&pm);
+    auto lum = [&](float x, float y) { const SkColor c = pm.getColor((int)x, (int)y); return (int)SkColorGetR(c) + (int)SkColorGetG(c) + (int)SkColorGetB(c); };
+    int pane = 0, behind = 0;
+    for (float x = bar.left() + 30; x < bar.right() - 30; x += 7) { pane += lum(x, bar.top() + 2); behind += lum(x, bar.top() - 14); }
+    check(pane > behind * 1.3, "on an empty song the frosted bar stands out as a milky pane");
+    e.png("float-bar-empty.png");
+  }
 }
 
 // the row of devices never opens scrolled into the middle of a device
@@ -1008,6 +1069,8 @@ int main(int argc, char** argv) {
     };
     auto dialAt = [&](dev::DevicePanel* p, const char* k) { ui::Dial* d = p->dial(k); SkRect r = d->winRect(); return SkPoint{r.centerX(), r.top() + 2 + d->size() / 2}; };
 
+    D->showDevice("f1");  // the chain is a little longer since the "+" places: the pin must be in view to be clicked
+    a.settle(0.6);
     check(pinButton(D->chain()->panel("f1")), "every device has a pin button");
     dev::FloatWindow* W = D->floatWindow("ta", "f1");
     a.png("pinned.png");
@@ -1095,6 +1158,8 @@ int main(int argc, char** argv) {
     pinButton(D->chain());
     check(D->floats() == 0 && D->chain()->panel("inst"), "so does the pin on the card");
     // the devices hidden: a window still works
+    D->showDevice("f1");
+    a.settle(0.6);
     pinButton(D->chain()->panel("f1"));
     a.app->showDevices(false);
     a.settle();

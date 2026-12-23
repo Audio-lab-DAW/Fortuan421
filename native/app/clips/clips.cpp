@@ -660,6 +660,7 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
   View* bar = add<Box>(Box::Chrome);
   bar->row().alignItems(1).padding(4, 10).gap(8);
   bar->height(38);
+  fModes = bar->add<View>();
   fQ = bar->add<Button>("Quantise: 1 bar", [this] {
     std::vector<MenuItem> items;
     for (double q : {0.0, -1.0, 1.0, 2.0, 4.0}) {

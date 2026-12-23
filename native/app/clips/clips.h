@@ -142,7 +142,9 @@ class ClipsView : public View {
   ClipsCanvas* canvas() const { return fCanvas; }
   ClipBox* box() const { return fBox; }
   void refresh();                    // the quantise label, after a data change
+  View* modes() const { return fModes; }  // the bar's left end: the view switch stands here while this view is shown
  private:
+  View* fModes;
   ClipsHost* fH;
   ClipsCanvas* fCanvas;
   ClipBox* fBox;

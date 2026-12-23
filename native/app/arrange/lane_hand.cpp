@@ -128,7 +128,7 @@ void LaneHand::range(const Line& l, double& lo, double& hi) const {
 
 void LaneHand::touch(const std::string& track, const std::string& key) {
   const Place P = place(track, key);
-  if (P.L) fT->invalidate(SkRect::MakeXYWH(0, P.top - 1, fT->bounds().width(), P.h + 2));
+  if (P.L) fT->invalidate(SkRect::MakeXYWH(fT->area().left(), P.top - 1, fT->area().width(), P.h + 2));
 }
 
 void LaneHand::put(Line& l, std::vector<Pt> pts) {

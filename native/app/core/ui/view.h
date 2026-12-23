@@ -101,9 +101,11 @@ class View {
   // The arrangement goes on under the bars that float over its foot (Ilja, 22 Dec 2026): `under` = how far a view is drawn
   // and takes the pointer below its frame. frame() and bounds() stay the part in the clear, so scrolling, fitting and
   // placing count only what can be seen. area() = bounds() with that piece, for painting.
-  void setUnder(float h);
-  SkRect area() const { SkRect b = bounds(); b.fBottom += fUnder; return b; }
-  SkRect winArea() const { SkRect r = winRect(); r.fBottom += fUnder * winScale(); return r; }
+  // The same at the sides: the arrangement also goes on behind the track headers, which float over it (Ilja, 23 Dec 2026).
+  // Local x = 0 stays the edge of the part in the clear; what is behind the headers has x < 0 (or > bounds().width()).
+  void setUnder(float h, float left = 0, float right = 0);
+  SkRect area() const { return widened(bounds(), 1); }
+  SkRect winArea() const { return widened(winRect(), winScale()); }
   SkPoint toLocal(SkPoint win) const;
 
   // ---- state
@@ -135,6 +137,7 @@ class View {
   // meter says so. coversMeters: everything this view paints covers the meters painted before it (an opaque panel laid
   // over the arrangement). paintsOverMeters: its paintOver covers the meters of its own children (fader caps, pan lines).
   bool coversMeters = false, paintsOverMeters = false;
+  float card = 0;            // an opaque card with corners this round: what holds cards lets the arrangement show between them
   bool lightRoom = false;    // the light of buttons in here stays in here (a panel that floats over others, see class Lit)
   // the blue box that shows where the Push works: MarkOn, with MarkLeft / MarkRight where the box goes on into the neighbour
   enum : uint8_t { MarkOn = 1, MarkLeft = 2, MarkRight = 4 };
@@ -175,6 +178,7 @@ class View {
   // over the finished picture on every presented frame, local points; clipped to what is visible of this view: later
   // siblings that cover it (the Mixer, a bar), menus and dialogs stay on top. Keep it to a few thin shapes.
   virtual void paintOverlay(SkCanvas* c, const Ctx& x) {}
+  virtual SkRect overlayArea() const { return area(); }  // where it draws: only what covers this has to be cut out of it
   virtual bool pointer(const PointerEvent& e, SkPoint local) { return false; }  // true = handled (Down: captures)
   virtual bool scroll(const ScrollEvent& e, SkPoint local) { return false; }
   virtual bool key(const KeyEvent& e) { return false; }
@@ -217,7 +221,8 @@ class View {
   SkRect fFrame = SkRect::MakeEmpty();
   SkRect fLastWin = SkRect::MakeEmpty();
   int fFit = 0;
-  float fUnder = 0;
+  float fUnder = 0, fUnderL = 0, fUnderR = 0;
+  SkRect widened(SkRect r, float s) const { r.fLeft -= fUnderL * s; r.fRight += fUnderR * s; r.fBottom += fUnder * s; return r; }
   float fScale = 1;  // see fit(): my units to my parent's
   uint8_t fMark = 0;
   bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;
@@ -300,6 +305,10 @@ class Window {
   View* hovered() const { return fHover; }
   uint32_t mods() const { return fMods; }  // the keys held at the last pointer event (kShift...)
   View* captured() const { return fCapture; }
+  View* fScrollTo = nullptr;  // the view the last wheel turn went to, with where, when and the keys held
+  SkPoint fScrollPt{};
+  double fScrollAt = 0;
+  uint32_t fScrollMods = 0;
   void addShortcut(Shortcut s) { fShortcuts.push_back(std::move(s)); }
   // the shortcuts of one owner become `list`, at the place of the first old one (the end if there was none)
   void replaceShortcuts(const std::string& owner, std::vector<Shortcut> list);

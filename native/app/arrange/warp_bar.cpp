@@ -13,7 +13,7 @@
 namespace fn::ui {
 
 namespace {
-constexpr float kBarH = 30, kGap = 5, kSlide = 52, kAmountW = 46, kSensW = 60, kHitsW = 158, kHitsTight = 92;
+constexpr float kBarH = 30, kGap = 5, kSlide = 46, kAmountW = 46, kSensW = 60, kHitsW = 158, kHitsTight = 84;
 constexpr std::pair<double, const char*> kGrids[] = {{0, "Off"}, {1, "1/4"}, {0.5, "1/8"}, {0.25, "1/16"}, {0.125, "1/32"},
                                                      {2 / 3.0, "1/4 triplets"}, {1 / 3.0, "1/8 triplets"}, {1 / 6.0, "1/16 triplets"}};
 }
@@ -335,7 +335,7 @@ void WarpBar::hitsPress() {
 }
 
 namespace {
-const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (top bar snap)"}, {"1", "1/4"}, {"0.5", "1/8"}, {"0.25", "1/16"},
+const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (the Grid button)"}, {"1", "1/4"}, {"0.5", "1/8"}, {"0.25", "1/16"},
                                                        {"0.125", "1/32"}, {"t4", "1/4 triplets"}, {"t8", "1/8 triplets"}, {"t16", "1/16 triplets"}, {"hits", "Only hits on other tracks"},
                                                        {"free", "Free (no snap)"}};
 }
@@ -343,7 +343,7 @@ const std::pair<const char*, const char*> kSnaps[] = {{"song", "Song grid (top b
 void WarpBar::syncSnap() {
   std::string l = "Song grid";
   for (auto [v, n] : kSnaps)
-    if (fS->wzSnap == v) { l = n; if (l == "Song grid (top bar snap)") l = "Song grid"; }
+    if (fS->wzSnap == v) { l = n; if (l == "Song grid (the Grid button)") l = "Song grid"; }
   if (const size_t t = l.find(" triplets"); fTight && t != std::string::npos) l = l.substr(0, t) + " T";
   fSnap->setText((fTight ? "Snap " : "Snap: ") + (fTight && l == "Song grid" ? "song" : fTight && l.rfind("Only", 0) == 0 ? "hits" : fTight && l.rfind("Free", 0) == 0 ? "off" : l));
   fSnap->setOn(true);
