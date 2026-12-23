@@ -175,6 +175,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     ui::DialLook l;
     l.lane = k.lane; l.on = k.on; l.v = (float)k.v;
     l.mod = k.mod.any; l.lo = (float)k.mod.lo; l.hi = (float)k.mod.hi; l.live = k.mod.live; l.now = (float)k.mod.now;
+    l.shown = k.mod.shown; l.wave = k.mod.wave;
+    static_assert(ui::DialLook::kWave == song::ModReach::kWave, "the curve in a dial");
+    for (int i = 0; i < ui::DialLook::kWave; ++i) l.w[i] = k.mod.w[i];
     l.color = 0xff4cc9f0;
     return l;
   };

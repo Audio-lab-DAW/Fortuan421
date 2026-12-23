@@ -76,9 +76,10 @@ class Ends : public Base {
 class RangeDial : public Ends<Dial> {
  public:
   RangeDial(const std::string& name, double lo, double hi, double step, const std::function<std::string(double)>& show)
-      : Ends<Dial>(name, 30.f), fLo(lo), fHi(hi), fStep(step) {
+      : Ends<Dial>(name, 38.f), fLo(lo), fHi(hi), fStep(step) {
     format = [this, show](float t) { return show(val(t)); };
     bipolar = lo < 0 && hi > 0;
+    if (step > 0 && (hi - lo) / step < 128) steps = (int)std::lround((hi - lo) / step) + 1;
     refresh();
   }
   double val(float t) const {
