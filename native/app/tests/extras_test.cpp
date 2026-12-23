@@ -832,6 +832,103 @@ void testChainPlus(const std::string& out) {
   (void)shown;
 }
 
+// the devices stand close together, a gap opens under the pointer, and the row scrolls as one from edge to edge (Ilja, 23 Dec 2026)
+void testCloseRow(const std::string& out) {
+  seed(R"({"bpm":120,"master":0,"tracks":[{"id":"a","name":"Kick","kind":"inst","color":"#ff8a6a","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],
+    "fx":[{"id":"c0","type":"filter","on":true,"p":{}},{"id":"c1","type":"comp","on":true,"p":{}},{"id":"c2","type":"clip","on":true,"p":{}}]},
+    {"id":"b","name":"Audio","kind":"audio","color":"#3ecf8e","vol":0.8,"pan":0,"sends":{},"lanes":[],"clips":[],"fx":[]}]})", out + "/close.421");
+  App a(out, out + "/close.421", 1500);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  auto* C = D->chain();
+  A->selectTrack(0);
+  a.settle();
+  C->panel("inst")->showParams(false);  // short enough for several gaps on the screen
+  C->panel("c0")->showParams(false);
+  a.settle(0.6);
+  std::vector<dev::ChainPlus*> plus;
+  auto find = [&] {
+    plus.clear();
+    std::function<void(ui::View*)> go = [&](ui::View* v) {
+      if (v->describe() == "add note effect" || v->describe() == "add effect here") plus.push_back(static_cast<dev::ChainPlus*>(v));
+      for (auto& k : v->children()) go(k.get());
+    };
+    go(C);
+  };
+  find();
+  auto cards = [&] {  // the whole row, also what is scrolled away
+    std::vector<SkRect> v{D->strip()->winRect()};
+    for (auto& s : C->spots()) v.push_back(s.v->winRect());
+    return v;
+  };
+  auto R = cards();
+  bool close = R.size() == 5;
+  for (size_t i = 1; i < R.size(); ++i) close &= std::fabs(R[i].left() - R[i - 1].right() - 8) < 0.6f;
+  check(close, "the strip and the devices stand 8 points apart");
+  check(plus.size() == 4, "a \"+\" in each gap: " + std::to_string(plus.size()));
+  a.png("close-rest.png");
+  auto move = [&](float x, float y) { a.app->pointer({PointerEvent::Move, x, y}); };
+  for (size_t i : {size_t(0), size_t(1), size_t(2)}) {
+    const SkRect g = plus[i]->winRect();
+    move(g.centerX(), g.centerY() - 60);
+    a.frame(); a.frame();
+    move(g.centerX(), g.top() - 60);
+    const long f0 = a.frames;
+    a.settle(0.4);
+    check(cards() == R, "a pointer that only passes over gap " + std::to_string(i) + " moves nothing");
+    (void)f0;
+    move(g.centerX(), g.centerY());
+    a.settle(0.5);
+    auto O = cards();
+    check(std::fabs(O[i + 1].left() - O[i].right() - 26) < 0.6f && std::fabs(O[i].left() - R[i].left()) < 0.6f, "resting on gap " + std::to_string(i) + " opens it, to the right");
+    check(plus[i]->hovered(), "the pointer is still on it");
+    a.png("close-open-" + std::to_string(i) + ".png");
+    const long still = a.frames;
+    a.settle(0.5);
+    check(a.frames - still <= 1, "open it takes no frames: " + std::to_string(a.frames - still));
+    move(g.centerX() + 200, g.top() - 60);
+    a.settle(0.6);
+    check(cards() == R, "it closes again when the pointer leaves");
+  }
+  {  // found a little beyond the gap beside the "+", but the device's own controls elsewhere stay
+    const SkRect g = plus[2]->winRect();
+    check(a.app->ui().viewAt({g.left() - 3, g.centerY()}) == plus[2], "the pointer finds the \"+\" on the edge of the device before it");
+    check(a.app->ui().viewAt({g.left() - 3, g.centerY() - 60}) != plus[2], "only beside the \"+\"");
+  }
+  C->panel("inst")->showParams(true);
+  C->panel("c0")->showParams(true);
+  a.settle(0.6);
+  R = cards();
+  const SkRect st = D->strip()->winRect();
+  auto wheel = [&](float x, float y, float dx) {
+    a.settle(0.4);
+    move(x, y);
+    ScrollEvent e{};
+    e.x = x; e.y = y; e.dx = dx; e.precise = true;
+    a.app->scroll(e);
+    a.settle(0.1);
+  };
+  const double vol = D->strip()->vol();
+  const SkRect fad = D->strip()->rect(dev::TrackStrip::Fader);
+  wheel(st.left() + fad.centerX(), st.top() + fad.centerY(), -90);
+  check(std::fabs(D->strip()->winRect().left() - st.left() + 90) < 1 && D->strip()->vol() == vol, "a sideways scroll on the strip moves the whole row, not the volume");
+  check(std::fabs(cards()[1].left() - R[1].left() + 90) < 1, "the devices go with it");
+  a.png("close-scrolled.png");
+  const SkRect c = C->winRect();
+  check(c.left() < 0.5f && c.right() > a.W - 0.5f, "the row goes from edge to edge of the window");
+  auto px = [&](float x, float y) { SkPixmap pm; a.surf->peekPixels(&pm); return pm.getColor((int)x, (int)y); };
+  check(a.app->ui().viewAt({1, c.centerY()}) && px(0, c.centerY()) != SK_ColorBLACK, "the strip is cut by the window's edge only");
+  wheel(c.centerX(), c.top() + 3, -5000);
+  a.png("close-end.png");
+  check(D->strip()->winRect().right() < 0, "scrolled on, the strip is gone at the left");
+  A->selectTrack(1);
+  a.settle();
+  check(D->strip()->winRect().left() >= 0, "another track starts at the beginning, with its strip");
+  find();
+  check(plus.empty(), "an empty chain has only + Add effect");
+  a.png("close-empty.png");
+}
+
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
   bool pictures = false, floating = false, chain = false;
@@ -863,7 +960,7 @@ int main(int argc, char** argv) {
   }
   if (floating || (gEngine <= 0 && !chain)) testFloating(out);
   if (chain || (gEngine <= 0 && !floating)) testChainScroll(out);
-  if (chain || (gEngine <= 0 && !floating)) testChainPlus(out);
+  if (chain || (gEngine <= 0 && !floating)) { testChainPlus(out); testCloseRow(out); }
   if (floating || chain) {
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
