@@ -204,7 +204,8 @@ DevicesDock::DevicesDock() {
   fHost.drag = [this](const std::string& id, int phase, SkPoint win, bool copy) { dragDevice(id, phase, win, copy); };
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
-  fHost.insertAt = [this](bool note, const std::string& before) { insertAt(note, before); };
+  fHost.insertAt = [this](bool note, const std::string& before, bool plug) { insertAt(note, before, plug); };
+  fHost.plugEffects = [] { return Catalog::plugins(false) > 0; };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->tab() == (inst ? BrowserDrawer::Instruments : BrowserDrawer::Effects) ? closeBrowser() : openBrowser(inst); };
 
   // task WLP: the web dock: no button bar, only the "Devices" button at the top left: a click folds the panel, a right-click has the browsers, drawers and tracks
@@ -235,6 +236,7 @@ DevicesDock::DevicesDock() {
   fBrowser->height(270);
   fBrowser->setHidden(true);
   fBrowser->onAdd = [this](const DeviceDef& d) { pickDevice(d, ""); };
+  fBrowser->onDrag = [this](const DeviceDef& d, const std::string& p, int phase, SkPoint win) { dragNew(d, p, phase, win); };
   fBrowser->onAddPreset = [this](const DeviceDef& d, const std::string& p) { pickDevice(d, p); };
   fBrowser->onPick = [this](const DeviceDef& d) { swapDevice(d); };
   fBrowser->onPickPreset = [this](const DeviceDef& d, const std::string& p) { swapDevice(d, p); };
@@ -275,6 +277,8 @@ DevicesDock::DevicesDock() {
   fStrip->armed = [this] { return armed && armed(); };
   fStrip->onFxOn = [this] { fxOnOff(); };
   fArrow = fChain->lead()->add<ChainPlus>(&fHost, false, "");  // before the first device; rebuild() says what it adds
+  fChain->setFirst(fArrow);
+  fChain->onEdge = [this] { if (auto f = fDragOn) f(); };
   fStrip->onAB = [this](char act) { if (fTrack >= 0 && trackAB) trackAB(fTrack, act); };
 
   fMacros = fChain->front()->add<MacroPanel>();
@@ -1039,60 +1043,117 @@ void DevicesDock::setTrack(int i) {
   rebuild();
 }
 
+// ---- a device in the hand: one of the row by its name, or one out of the browser. Over the row the devices part where it lands
+bool DevicesDock::overRow(SkPoint win) const {
+  return !fChain->hidden() && !fMain->hidden() && !hidden() && fChain->winRect().contains(win.x(), win.y());
+}
+
+int DevicesDock::landing(SkPoint win, bool note) {
+  const bool over = overRow(win);
+  const float in = 40 * winScale();
+  const SkRect r = fChain->winRect();
+  fChain->edge(!over ? 0 : win.x() < r.left() + in ? -1 : win.x() > r.right() - in ? 1 : 0);
+  const int g = over ? fChain->gapAt(win.x()) : -1;
+  return fChain->takes(g, note) ? g : -1;
+}
+
+void DevicesDock::dragMark(SkPoint win, SkRect mark, bool line, SkColor col, const std::string& text) {
+  if (!fDrag) {
+    auto m = std::make_unique<DragMark>();
+    m->width(window()->size().width() - 2 * DragMark::kEdge).height(window()->size().height() - 2 * DragMark::kEdge);
+    fDrag = static_cast<DragMark*>(window()->openLayer(std::move(m), {0, 0}, false, false));
+  }
+  fDrag->show(win, mark, line, col, text);
+}
+
+void DevicesDock::dragEnd() {
+  if (fDrag && window()) window()->closeLayer(fDrag);
+  fDrag = nullptr;
+  fDragOn = nullptr;
+  fChain->edge(0);
+  fChain->slot(-1);
+}
+
 void DevicesDock::dragDevice(const std::string& id, int phase, SkPoint win, bool copy) {
-  auto stop = [this] { if (fDrag && window()) window()->closeLayer(fDrag); fDrag = nullptr; };
-  if (phase == 3 || cur() < 0 || !window()) { stop(); return; }
+  if (phase == 3 || cur() < 0 || !window()) { dragEnd(); return; }
   const fm::Value F = trackValue().get("fx");
   int slot = -1;
   for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == id) slot = (int)i;
-  if (slot < 0) { stop(); return; }
+  if (slot < 0) { dragEnd(); return; }
   const int from = cur(), master = (int)fTracks.size() - 1;
+  const DeviceDef* d = Catalog::get().fx(std::string(F.at((size_t)slot).get("type").str()));
+  const bool note = d && d->midi;
   int to = -2, at = -1;
   SkRect mark = SkRect::MakeEmpty();
-  bool line = false;
-  const SkRect ch = fChain->winRect();
-  if (!fChain->hidden() && !hidden() && ch.contains(win.x(), win.y())) {  // along the chain of the track on show
-    to = fTrack;
-    line = true;
-    const fm::Value L = fTracks.at((size_t)fTrack).get("fx");
-    auto slotOf = [&](const std::string& f) { for (size_t i = 0; i < L.size(); ++i) if (L.at(i).get("id").str() == f) return (int)i; return -1; };
-    const float half = ChainGap::kGap / 2 * winScale();
-    float x = fStrip->winRect().right() + half;
-    at = 0;
-    for (auto& s : fChain->spots()) {
-      const SkRect r = s.v->winRect();
-      if (!s.inst && win.x() < r.centerX()) { x = r.left() - half; at = slotOf(s.id); break; }
-      x = r.right() + half;
-      if (!s.inst) at = slotOf(s.id) + 1;
+  int g = landing(win, note);
+  if (overRow(win)) {  // along the chain of the track on show
+    const auto& S = fChain->spots();
+    if (g >= 0 && fTrack == from && !copy)  // where it is
+      for (size_t i = 0; i < S.size(); ++i) if (S[i].id == id && (g == (int)i || g == (int)i + 1)) { g = -1; break; }
+    if (g >= 0) {
+      to = fTrack;
+      const fm::Value L = fTracks.at((size_t)fTrack).get("fx");
+      const std::string before = fChain->gap(g)->before();
+      at = before.empty() && note ? 0 : (int)L.size();
+      for (size_t i = 0; i < L.size(); ++i) {
+        const DeviceDef* x = Catalog::get().fx(std::string(L.at(i).get("type").str()));
+        if (before.empty() ? note && x && x->midi : L.at(i).get("id").str() == before) at = (int)i + before.empty();
+      }
     }
-    x = std::clamp(x, ch.left() + 1, ch.right() - 2);
-    mark = SkRect::MakeXYWH(x - 1.5f, ch.top() + 2, 3, ch.height() - 6);
-    if (to == from && !copy && (at == slot || at == slot + 1)) { to = -2; mark = SkRect::MakeEmpty(); }  // where it is
   } else if (trackAt) {
     to = trackAt(win, mark);
     if (to == -1) to = master;
     if (to == from && !copy) { to = -2; mark = SkRect::MakeEmpty(); }
   }
   if (phase == 2) {
-    stop();
+    dragEnd();
     if (to < 0 || !moveDevice) return;
     flush();
     moveDevice(from == master ? -1 : from, slot, to == master ? -1 : to, at, copy);
     return;
   }
-  if (!fDrag) {
-    auto m = std::make_unique<DragMark>();
-    m->width(window()->size().width() - 2 * DragMark::kEdge).height(window()->size().height() - 2 * DragMark::kEdge);
-    fDrag = static_cast<DragMark*>(window()->openLayer(std::move(m), {0, 0}, false, false));
-  }
+  const SkColor col = d ? d->color : 0xff4cc9f0;
   const std::string name = fxTitle(F.at((size_t)slot));
-  const DeviceDef* d = Catalog::get().fx(std::string(F.at((size_t)slot).get("type").str()));
-  fDrag->show(win, mark, line, d ? d->color : 0xff4cc9f0,
-              to < 0 ? name : (copy ? "Copy " : "Move ") + name + (to == from ? "" : " to " + std::string(fTracks.at((size_t)to).get("name").str())));
+  fChain->slot(g, col);
+  dragMark(win, mark, false, col, to < 0 ? name : (copy ? "Copy " : "Move ") + name + (to == from ? "" : " to " + std::string(fTracks.at((size_t)to).get("name").str())));
+  fDragOn = [this, id, win, copy] { dragDevice(id, 1, win, copy); };
+}
+
+void DevicesDock::dragNew(const DeviceDef& d, const std::string& preset, int phase, SkPoint win) {
+  if (phase == 3 || fTrack < 0 || !window()) { dragEnd(); return; }
+  const bool over = overRow(win);
+  const int g = landing(win, d.midi && !d.inst);
+  SkRect mark = SkRect::MakeEmpty();
+  std::string text = d.name;
+  bool lands = false;
+  if (d.inst) {  // it takes the place of the instrument, no gap opens
+    lands = over && !onMaster();
+    if (over && onMaster()) text = "The Master takes effects only";
+    for (auto& s : fChain->spots()) if (lands && s.inst && mark.isEmpty()) mark = s.v->winRect();
+    if (lands) text = (mark.isEmpty() ? "Use " : "Change to ") + d.name;
+    if (!mark.intersect(fChain->winRect())) mark = SkRect::MakeEmpty();
+  } else if (over) {
+    lands = fChain->takes(g, d.midi);
+    text = lands ? "Add " + d.name : d.name + (d.midi ? ": before the instrument" : ": after the instrument");
+  }
+  if (phase == 2) {
+    const std::string before = !d.inst && lands ? fChain->gap(g)->before() : "";
+    dragEnd();
+    if (!lands) return;
+    fBrowser->used(d);
+    const Insert was = fInsert;
+    fInsert = {!d.inst, d.midi, before, false};
+    addDevice(d, preset);
+    fInsert = was;
+    return;
+  }
+  fChain->slot(d.inst ? -1 : g, d.color);
+  dragMark(win, mark, false, d.color, text);
+  fDragOn = [this, &d, preset, win] { dragNew(d, preset, 1, win); };
 }
 
 void DevicesDock::rebuild() {
-  if (fDrag) dragDevice("", 3, {0, 0}, false);  // the device in the hand is about to go
+  if (fDrag) dragEnd();  // the device in the hand is about to go
   Scope here(this, -1);
   if (fGridWin) fGridWin->refresh();
   if (fTrack < 0 || (size_t)fTrack >= fTracks.size()) {
@@ -1249,11 +1310,12 @@ void DevicesDock::endChange(bool keep) {
 }
 
 // a "+" in the chain: the browser opens for that place. Note effects: only their group shows (the search finds the rest)
-void DevicesDock::insertAt(bool note, const std::string& before) {
+void DevicesDock::insertAt(bool note, const std::string& before, bool plug) {
   if (fTrack < 0) return;
-  if (browserOpen() && fInsert.on && !fInsert.used && fInsert.note == note && fInsert.before == before) { closeBrowser(); return; }  // the same "+" again
+  if (browserOpen() && fInsert.on && !fInsert.used && fInsert.note == note && fInsert.before == before && fInsert.plug == plug) { closeBrowser(); return; }  // the same "+" again
   openBrowser(false);
-  fInsert = {true, note, before, false};
+  fInsert = {true, note, before, false, plug};
+  if (plug) fBrowser->setOnly(BrowserDrawer::Plugins);
   if (note) fBrowser->setGroup("MIDI");
 }
 

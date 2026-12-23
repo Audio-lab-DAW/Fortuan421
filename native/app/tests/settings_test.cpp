@@ -1534,7 +1534,7 @@ void testPages(const std::string& out) {
   // a switch tile: a click turns it, a right-click offers the way back
   openSettings(r.win(), r.fr().prefs, nullptr, "general");
   r.settle(0.4);
-  View* tile = r.findAny("Start in full screen");
+  View* tile = r.findAny("Always start in full screen");
   check(tile && tile->winRect().width() < 120, "Pages in pictures: a switch is a tile");
   if (tile) {
     r.click(tile);

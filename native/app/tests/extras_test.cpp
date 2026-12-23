@@ -968,6 +968,7 @@ void testCloseRow(const std::string& out) {
   a.settle();
   C->panel("inst")->showParams(false);  // short enough for several gaps on the screen
   C->panel("c0")->showParams(false);
+  C->panel("c1")->showParams(false);
   a.settle(0.6);
   std::vector<dev::ChainPlus*> plus;
   auto find = [&] {
@@ -991,19 +992,37 @@ void testCloseRow(const std::string& out) {
   check(plus.size() == 4, "a \"+\" in each gap: " + std::to_string(plus.size()));
   a.png("close-rest.png");
   auto move = [&](float x, float y) { a.app->pointer({PointerEvent::Move, x, y}); };
+  {  // at rest only a small "+" floats between two devices, in the middle of the gap
+    SkBitmap with, none;
+    with.allocPixels(a.surf->imageInfo());
+    none.allocPixels(a.surf->imageInfo());
+    a.surf->readPixels(with, 0, 0);
+    for (auto* p : plus) p->setHidden(false), p->set(p->note(), p->before(), false);
+    a.settle(0.3);
+    a.surf->readPixels(none, 0, 0);
+    int off = 0, far = 0;
+    for (auto* p : plus) {
+      const SkRect g = p->winRect();
+      for (int y = (int)g.top(); y < (int)g.bottom(); ++y) for (int x = (int)g.left(); x < (int)g.right(); ++x) if (with.getColor(x, y) != none.getColor(x, y)) { ++off; far += std::fabs(y + 0.5f - g.centerY()) > 5; }
+      p->set(p->note(), p->before(), true);
+    }
+    check(off > 20 && off < 4 * 80 && far == 0, "at rest a small \"+\" floats between the devices: " + std::to_string(off) + ", " + std::to_string(far));
+  }
   for (size_t i : {size_t(0), size_t(1), size_t(2)}) {
     const SkRect g = plus[i]->winRect();
+    a.settle(1);  // the clock rested: the wait counts from the next frame
     move(g.centerX(), g.centerY() - 60);
     a.frame(); a.frame();
+    check(cards() == R, "nothing moves at once on gap " + std::to_string(i));
     move(g.centerX(), g.top() - 60);
-    const long f0 = a.frames;
     a.settle(0.4);
     check(cards() == R, "a pointer that only passes over gap " + std::to_string(i) + " moves nothing");
-    (void)f0;
-    move(g.centerX(), g.centerY());
-    a.settle(0.5);
+    move(g.centerX(), g.centerY() + 70);
+    float seam = 0;
+    for (int f = 0; f < 30; ++f) { a.frame(); seam = std::max(seam, std::fabs(plus[i]->winRect().centerX() - g.centerX())); }
     auto O = cards();
-    check(std::fabs(O[i + 1].left() - O[i].right() - 26) < 0.6f && std::fabs(O[i].left() - R[i].left()) < 0.6f, "resting on gap " + std::to_string(i) + " opens it, to the right");
+    check(std::fabs(O[i + 1].left() - O[i].right() - 30) < 0.6f, "resting anywhere on gap " + std::to_string(i) + " opens it");
+    check(seam < 0.6f && std::fabs(R[i].left() - O[i].left() - 11) < 0.6f && std::fabs(O[i + 1].left() - R[i + 1].left() - 11) < 0.6f, "the devices go apart to both sides, the seam stays under the pointer");
     check(plus[i]->hovered(), "the pointer is still on it");
     a.png("close-open-" + std::to_string(i) + ".png");
     const long still = a.frames;
@@ -1013,10 +1032,104 @@ void testCloseRow(const std::string& out) {
     a.settle(0.6);
     check(cards() == R, "it closes again when the pointer leaves");
   }
-  {  // found a little beyond the gap beside the "+", but the device's own controls elsewhere stay
+  {  // found a little beyond the gap, over its whole height
     const SkRect g = plus[2]->winRect();
-    check(a.app->ui().viewAt({g.left() - 3, g.centerY()}) == plus[2], "the pointer finds the \"+\" on the edge of the device before it");
-    check(a.app->ui().viewAt({g.left() - 3, g.centerY() - 60}) != plus[2], "only beside the \"+\"");
+    check(a.app->ui().viewAt({g.left() - 3, g.centerY() - 60}) == plus[2], "the pointer finds the seam on the edge of the device before it");
+    check(a.app->ui().viewAt({g.left() - 8, g.centerY()}) != plus[2] && a.app->ui().viewAt({g.right() + 5, g.centerY()}) != plus[2], "but not further in");
+  }
+  {  // with effect plug-ins on this computer an effect's place has two buttons, one over the other; before the instrument one
+    dev::DeviceDef pl = *dev::Catalog::get().fx("limit");
+    pl.type = "vst3~test";
+    pl.name = "Test plug-in";
+    pl.group = "VST3";
+    pl.path = "/none.vst3";
+    pl.uid = "0";
+    dev::Catalog::setPlugins({pl});
+    const SkRect g = plus[2]->winRect(), n = plus[0]->winRect();
+    move(n.centerX(), n.centerY());
+    a.settle(0.5);
+    check(!plus[0]->both(), "before the instrument there is one button");
+    a.png("plus-note.png");
+    move(g.centerX(), g.centerY() + 50);
+    a.settle(0.5);
+    check(plus[2]->both(), "between effects there are two");
+    a.png("plus-two.png");
+    a.click({g.centerX(), g.centerY() + 50});
+    a.settle(0.5);
+    check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::Plugins, "the lower one opens the browser with the plug-ins only");
+    const SkRect now = plus[2]->winRect();  // the row is a little smaller under the open browser
+    a.click({now.centerX(), now.centerY() - 50});
+    a.settle(0.5);
+    check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::All, "the upper one with every effect");
+    dev::Catalog::setPlugins({});
+    D->closeBrowser();
+    move(700, 200);
+    a.settle(0.6);
+    check(cards() == R, "closed again");
+  }
+  {  // a device in the hand: the row opens where it lands
+    auto ids = [&] { std::string s; for (auto& x : C->spots()) s += (s.empty() ? "" : " ") + x.id; return s; };
+    auto gapOf = [&] { auto O = cards(); int k = -1; for (size_t i = 1; i < O.size(); ++i) if (O[i].left() - O[i - 1].right() > 40) k = (int)i - 1; return k; };
+    auto hold = [&](SkPoint from, SkPoint to) {
+      move(from.x(), from.y());
+      a.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+      for (int i = 1; i <= 10; ++i) { a.app->pointer({PointerEvent::Move, from.x() + (to.x() - from.x()) * i / 10, from.y() + (to.y() - from.y()) * i / 10, 0, 1, 0}); a.frame(); }
+      a.settle(0.4);
+    };
+    auto drop = [&](SkPoint p) { a.app->pointer({PointerEvent::Up, p.x(), p.y(), 0, 1, 0}); a.settle(0.5); };
+    check(ids() == "inst c0 c1 c2", "the row to start with: " + ids());
+    const SkPoint rail{R[4].left() + 14, R[4].top() + 120}, onC0{R[2].left() + 30, R[2].centerY()}, onInst{R[1].left() + 30, R[1].centerY()};
+    hold(rail, onC0);
+    check(gapOf() == 1, "a device dragged along the row: the devices part before the filter, " + std::to_string(gapOf()));
+    a.png("drag-row.png");
+    const long still = a.frames;
+    a.settle(0.5);
+    check(a.frames - still <= 1 && gapOf() == 1, "held still it takes no frames and stays: " + std::to_string(a.frames - still));
+    for (int f = 0; f < 12; ++f) { a.app->pointer({PointerEvent::Move, onInst.x(), onInst.y(), 0, 1, 0}); a.frame(); }
+    a.settle(0.4);
+    check(gapOf() == -1, "an effect opens nothing before the instrument");
+    a.app->pointer({PointerEvent::Move, onC0.x(), onC0.y(), 0, 1, 0});
+    a.settle(0.4);
+    drop(onC0);
+    check(ids() == "inst c2 c0 c1", "let go it stands there: " + ids());
+    a.song()->undo();
+    a.app->arrangement()->edited(true);
+    a.settle();
+    check(ids() == "inst c0 c1 c2", "one undo brings it back: " + ids());
+    // out of the browser
+    auto card = [&](const std::string& type) { SkRect r = SkRect::MakeEmpty(); for (auto* c : D->browser()->visibleCards()) if (c->def().type == type) r = c->winRect(); return r; };
+    D->openBrowser(false);
+    a.settle(0.6);
+    const auto Q = cards();
+    const SkRect lim = card("limit"), rep = card("nrep");
+    const SkPoint before1{Q[3].left() + 30, Q[3].centerY()}, first{Q[1].left() + 30, Q[1].centerY()};
+    check(!lim.isEmpty() && !rep.isEmpty(), "the browser shows a limiter and the note repeats");
+    hold(lim.center(), before1);
+    check(gapOf() == 2, "a device out of the browser opens the place it lands in, " + std::to_string(gapOf()));
+    a.png("drag-browser.png");
+    drop(before1);
+    check(C->spots().size() == 5 && C->panel(C->spots()[2].id) && C->panel(C->spots()[2].id)->def().type == "limit", "and lands there: " + ids());
+    check(D->browserOpen(), "the browser stays open");
+    D->showDevice("");
+    a.settle(0.6);
+    hold(rep.center(), {cards()[2].centerX() + 30, first.y()});
+    check(gapOf() == -1, "a note effect opens nothing after the instrument");
+    a.app->pointer({PointerEvent::Move, first.x(), first.y(), 0, 1, 0});
+    a.settle(0.4);
+    check(gapOf() == 0, "but before it");
+    a.png("drag-note.png");
+    drop(first);
+    check(!C->spots()[0].inst && C->panel(C->spots()[0].id)->def().type == "nrep", "the note effect stands before the instrument: " + ids());
+    const size_t n = C->spots().size();
+    hold(lim.center(), {700, 200});
+    drop({700, 200});
+    check(C->spots().size() == n && gapOf() == -1, "let go outside the row: nothing happens");
+    D->closeBrowser();
+    while (a.song()->history().undoSteps().size() > 0) a.song()->undo();
+    a.app->arrangement()->edited(true);
+    a.settle();
+    find();
+    check(ids() == "inst c0 c1 c2", "back to the start: " + ids());
   }
   C->panel("inst")->showParams(true);
   C->panel("c0")->showParams(true);

@@ -184,6 +184,7 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
 }
 
 bool DeviceCard::pointer(const PointerEvent& e, SkPoint q) {
+  if (const int phase = fGrab.step(e)) { if (onDrag) onDrag(this, phase, {e.x, e.y}); return true; }
   if (e.kind != PointerEvent::Down) return false;
   const SkRect w = winRect();
   const float k = winScale();
@@ -191,6 +192,7 @@ bool DeviceCard::pointer(const PointerEvent& e, SkPoint q) {
   if (e.button == 0 && star().contains(q.x(), q.y())) { if (onStar) onStar(this); return true; }
   if (e.button == 0 && dot().contains(q.x(), q.y())) { if (onDot) onDot(this, {w.left() + dot().left() * k, w.top() + dot().bottom() * k}); return true; }
   if (e.kind == PointerEvent::Down && e.button == 0) {
+    if (e.clicks == 1) fGrab.down(e);
     if (onClick) onClick(this, e.clicks);
     return true;
   }
@@ -344,6 +346,9 @@ BrowserDrawer::BrowserDrawer() {
     if (clicks < 2) { pickItem(i); return; }
     fList->select(i);
     addSelected();
+  };
+  fList->onDrag = [this](const BrowseItem& it, int phase, SkPoint win) {
+    if (it.kind != BrowseItem::Sound && it.def) drag(*it.def, it.kind == BrowseItem::Preset ? it.preset : "", phase, win);
   };
   fList->onStar = [this](int i) { const BrowseItem it = *fList->at(i); favItem(it, !it.fav); };
   fList->onDot = [this](int i, SkPoint at) { tagAt(*fList->at(i), at); };
@@ -882,6 +887,7 @@ void BrowserDrawer::rebuild() {
         if (clicks >= 2) { used(d); if (onAdd) onAdd(d); }
         else if (changing() && onPick) { focus(); onPick(d); }
       };
+      card->onDrag = [this](DeviceCard* c, int phase, SkPoint win) { drag(c->def(), "", phase, win); };
       card->fav = favourite(card->def());
       card->tags = fTags.of(markOf(card->def()));
       card->onStar = [this](DeviceCard* c) { setFavourite(c->def(), !favourite(c->def())); };
@@ -952,8 +958,16 @@ void BrowserDrawer::rebuild() {
   relayout();
 }
 
+void BrowserDrawer::drag(const DeviceDef& d, const std::string& preset, int phase, SkPoint win) {
+  if (fAskOn || changing() || fCards || !onDrag) return;
+  if (phase == 1 && !fHeld && onHush) onHush();
+  fHeld = phase == 1;
+  onDrag(d, preset, phase, win);
+  if (!fHeld && fRebuild) later();
+}
+
 void BrowserDrawer::wake(double) {
-  if (!fRebuild) return;
+  if (!fRebuild || fHeld) return;
   if (fGoOther) {
     fGoOther = false;
     fOnly = All;
