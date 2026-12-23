@@ -99,8 +99,9 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Recordings (files, dropped files, the song's own audio) become a model of your own. One training at a time in the app; every Cortex shows
   the same page (`TrainLive`). The work is done by the helper `cortex-train` (`tools/cortex-lab/cortex_train.py`), downloaded on first use from
   the release `cortex-train` into `<settings>/cortex-train/<version>/`, checked by SHA-256 and replaced when the release has a newer one.
-- Training never disturbs playback: `CortexTrainer::hold` is on while the song plays or records or a Sing Synth or Mouth Kit listens (not for
-  Cortex's own microphone, which is on from the start). Then nothing starts,
+- Training never disturbs playback: `CortexTrainer::hold` is on while the song plays or records or a Sing Synth or Mouth Kit listens.
+  Cortex's own microphone is on from the start, so there it counts only while a voice stands out from the room's noise, and 8 seconds
+  longer (`VoiceIn::cortexHears`). Then nothing starts,
   a running helper is told `pause`, and a finished model waits before it goes onto the track. The helper runs at the lowest priority.
 - `Song::setCortexModel` puts a model into the song (`crxModels[id] = {name, g, b64, p64}`, as every version kept it) and onto the track in one
   undo step. The same models are kept in `<settings>/models/cortex/mine/` and are offered as "Mine" in Model A to D.
