@@ -18,12 +18,14 @@
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "include/core/SkColorFilter.h"
+#include "include/core/SkMatrix.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
 #include "platform/platform.h"
 
 class SkCanvas;
+class SkImage;
 class SkPicture;
 class SkSurface;
 typedef struct YGNode* YGNodeRef;
@@ -138,7 +140,8 @@ class View {
   // meter says so. coversMeters: everything this view paints covers the meters painted before it (an opaque panel laid
   // over the arrangement). paintsOverMeters: its paintOver covers the meters of its own children (fader caps, pan lines).
   bool coversMeters = false, paintsOverMeters = false;
-  float card = 0;            // an opaque card with corners this round: what holds cards lets the arrangement show between them
+  float card = 0;            // an opaque card with corners this round: what holds cards lets the arrangement show between them;
+                             // on the glass bar: solid, no glass is worked out under it (FloatHolder::seen)
   bool lightRoom = false;    // the light of buttons in here stays in here (a panel that floats over others, see class Lit)
   // the blue box that shows where the Push works: MarkOn, with MarkLeft / MarkRight where the box goes on into the neighbour
   enum : uint8_t { MarkOn = 1, MarkLeft = 2, MarkRight = 4 };
@@ -384,7 +387,17 @@ class Window {
     const View* main = nullptr;
     std::vector<SkRect> rects;
     std::function<void(float)> changed;
+    // A new picture of what is behind the see-through panels, without painting what lies around and on them again (Ilja,
+    // 23 Dec 2026: a sideways scroll must stay light). The window paints what comes before `glass` in the tree beside the
+    // screen, hands it over with take(), and renews only the `panes`: that picture, the glass, and `kept` as a finished picture.
+    const View* glass = nullptr;  // the view that paints the panels
+    const View* kept = nullptr;   // what stands on the glass and does not change with a scroll (the bar and its buttons)
+    std::function<SkIRect(const SkMatrix& m)> reads;  // what of the screen the glass reads, device pixels; m = its matrix
+    std::function<void(SkCanvas* c, sk_sp<SkImage> behind, const SkIRect& px, const SkMatrix& m)> take;
+    std::function<std::vector<SkRect>()> panes;  // the see-through panels, window points
   } floating;
+  void renewGlass();  // before the next frame is drawn
+  static bool glassApart;  // false = everything around the glass is painted with it, as before (tests compare the two)
   std::function<void()> onLaidOut;  // after every layout, frames are set
   sk_sp<SkPicture> picture(View* v);  // how v looks now, in device pixels (v.outset around it), for an animation after it is gone
   bool drawingAll() const { return fDrawAll; }  // this draw paints the whole window
@@ -439,6 +452,14 @@ class Window {
   void fitTree(View* v, bool reset, bool& again);
   void setFitScale(View* v, float s, float room);
   void paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip);
+  void paintArea(SkCanvas* c, const Ctx& x, const SkRect& r);
+  bool glassAlone() const;  // the glass can be renewed by itself now
+  void paintBehind(SkCanvas* c, const Ctx& x);
+  void layBehind(SkCanvas* c);  // its picture onto the screen, inside the clip
+  void paintPanes(SkCanvas* c, const Ctx& x);
+  SkMatrix matrixOf(const View* v) const;  // its points to device pixels
+  void keptStale(const View* v, const SkRect& r);
+  bool keepUp(SkCanvas* c, const Ctx& x);  // the finished picture of floating.kept is right again; false = there is none
   void paintOverlays(SkCanvas* target, const Ctx& x);
   bool shown(const View* v) const;
   bool step(int widthPx, int heightPx, float scale, double now);
@@ -477,6 +498,21 @@ class Window {
   struct Wake { View* v; double t; };
   std::vector<Wake> fWakes;
   bool fDrawAll = false;
+  // the glass renewed by itself (floating.glass)
+  bool fGlassDue = false;
+  enum class Part { All, Before, From } fPart = Part::All;  // paintTree: only what comes before floating.glass, or from it on
+  bool fPastGlass = false;  // Part::Before has come to it: the rest of the tree is left out
+  sk_sp<SkSurface> fBehind;
+  sk_sp<SkImage> fBehindPic;
+  SkIRect fBehindAt = SkIRect::MakeEmpty();
+  struct Kept {
+    const View* v = nullptr;
+    sk_sp<SkSurface> s;
+    sk_sp<SkImage> pic;
+    SkIRect at = SkIRect::MakeEmpty();  // device pixels
+    bool all = true, use = false;       // all = nothing of it is right; use = drawn instead of the view in this frame
+    std::vector<SkRect> stale;          // window points
+  } fKept;
   std::vector<SkRect> fDirty;
   bool fAllDirty = true, fLayoutDirty = true;
   static constexpr double kBeatGap = 1.0 / 60 - 0.002;

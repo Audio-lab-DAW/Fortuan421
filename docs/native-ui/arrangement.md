@@ -264,8 +264,12 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   behind them down to the Map. `arrange/float_glass.h` (`FloatHolder`) is the column that holds them. The tracks' views are laid out
   as before and get `View::setUnder`: `frame()` / `bounds()` stay the part in the clear (scrolling, fitting, the Mixer, the round
   bars), `area()` is what is painted and clicked. New painting code in the timeline or the headers uses `area()` for "how far down".
-  The glass is a kept small picture: changes behind a panel paint nothing (`Window::floating`), a new picture is taken at most
-  20 times a second. A row placed after the Map or above the tracks (Settings > Layout) does not float.
+  The glass is a kept small picture: changes behind a panel paint nothing (`Window::floating`), a new picture is taken in
+  every frame of a scroll (up to about 60 a second), 20 times a second for small changes. The glass is renewed by itself
+  (`Window::renewGlass`): the window paints what lies behind it into a picture of its own, hands that to the glass, and repaints
+  only the see-through panel, with the bar and its buttons as one finished picture (`FloatHolder::keeps`). No device and no button
+  is painted for it. A change in the bar goes into that picture through `Window::invalidateFrom`, so a view in it that changes its
+  look must say so with `invalidate()`, as everywhere. `Window::glassApart = false` paints everything around the glass again (tests). A row placed after the Map or above the tracks (Settings > Layout) does not float.
 - **Everything floats** (Ilja, 23 Dec 2026): no gray areas; the arrangement shows and takes the clicks between the parts.
   - Track headers: each track with its lanes, the Master row and the buttons under the tracks are opaque cards (`ArrHeaders::eachCard`,
     `card()`); between them `hitSelf` is false. The timeline, the ruler and the rows over the tracks go on behind the headers:

@@ -374,13 +374,13 @@ void LightEngine::relightAround(View* v, const Own& o, const SkRect& redrawn) {
     const float R = reachOf(s.r);
     if (v) {
       SkRect g = w.makeOutset(Lit::kHalo, Lit::kHalo);
-      if (!redrawn.contains(g)) fWin.invalidateWin(g);
+      if (!redrawn.contains(g)) fWin.invalidateFrom(nullptr, g);
     }
     for (auto& [rv, r] : fRecv) {
       if (gapOf(w, r) > R) continue;
       SkRect part = w.makeOutset(R, R);
       if (!part.intersect(r) || (rv == v && redrawn.contains(part))) continue;
-      fWin.invalidateWin(part);
+      fWin.invalidateFrom(nullptr, part);
       ++lastRelit;
     }
   }

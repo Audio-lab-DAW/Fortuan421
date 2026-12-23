@@ -429,6 +429,54 @@ void testFloating(const std::string& out) {
     const int fast = glide("tracks scroll 11 points a frame", 0, 11, 60);
     const int side = glide("sideways 2 points a frame", 2, 0, 90);
     check(slow >= 88 && fast >= 58 && side >= 88, "the glass of the bar and of the devices panel (one picture) follows a scroll in every frame");
+    // The glass is renewed by itself: the devices are not painted for it, and the bar's buttons are one finished picture.
+    // Beside it the cost of painting all of that with it, as it was; and frame by frame it must look as painted in one go,
+    // also when a button under the pointer lights up, is pressed or the levels move while the tracks glide by.
+    int bars = 0, cards = 0;
+    const ui::View* barV = A->transportRow()->children()[0].get();
+    W.onPaint = [&](const ui::View* v) { for (const ui::View* p = v; p; p = p->parent()) { bars += p == barV; cards += p == D->chain(); } };
+    auto painted = [&] {
+      a.frame();
+      for (int i = 0; i < 21; ++i) { A->scrollBy(2, 0); a.frame(); if (!i) bars = cards = 0; }
+      return std::pair(bars, cards);
+    };
+    const auto apart = painted();
+    ui::Window::glassApart = false;
+    const auto with = painted();
+    W.onPaint = nullptr;
+    // (the strips between the devices are the arrangement's own: a device beside one is asked, not redrawn as a whole)
+    check(apart.first == 0 && with.first > 0 && apart.second < with.second, "a sideways scroll paints no button of the bar, and the devices are not painted for the glass (" +
+          std::to_string(apart.first) + " of " + std::to_string(with.first) + ", " + std::to_string(apart.second) + " of " + std::to_string(with.second) + ")");
+    glide("the same with all that lies on it painted again", 2, 0, 90);
+    ui::Window::glassApart = true;
+    glide("sideways again", 2, 0, 90);
+    auto grab = [&] { SkBitmap b; b.allocPixels(a.surf->imageInfo()); a.surf->readPixels(b, 0, 0); return b; };
+    int worst = 0;
+    std::string at;
+    const auto& groups = barV->children();
+    for (int i = 0; i < 24; ++i) {
+      A->scrollBy(3, i % 5 == 4 ? 2 : 0);
+      const SkRect g = groups[(size_t)i % groups.size()]->winRect();
+      a.app->pointer({PointerEvent::Move, g.left() + 12, g.centerY()});  // lights up what is there
+      if (i == 9) A->toggleLoop();
+      for (auto* m : A->headers()->meterViews()) m->setLevel(0.2f + 0.03f * i, 0.5f);
+      a.frame();
+      if (i % 4 != 3) continue;  // some frames in a row by themselves, then beside the whole
+      const SkBitmap one = grab();
+      W.invalidateAll();
+      ui::Window::glassApart = false;  // the whole pane, all buttons painted
+      W.draw(a.surf->getCanvas(), a.surf->width(), a.surf->height(), a.scale, a.now);
+      ui::Window::glassApart = true;
+      const SkBitmap two = grab();
+      int n = 0;
+      SkIRect in = SkIRect::MakeEmpty();
+      for (int y = 0; y < one.height(); ++y) for (int x = 0; x < one.width(); ++x) if (one.getColor(x, y) != two.getColor(x, y) && off(one.getColor(x, y), two.getColor(x, y)) > 6) { ++n; in.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
+      if (n > worst) { worst = n; at = " in frame " + std::to_string(i) + " at " + std::to_string(in.left()) + ", " + std::to_string(in.top()) + " (" + std::to_string(in.width()) + " x " + std::to_string(in.height()) + ")"; a.png("float-apart-whole.png"); }
+    }
+    check(worst < 200, "renewed by itself the glass and the bar look as painted in one go, at most " + std::to_string(worst) + " pixels differ" + at);
+    A->toggleLoop();
+    a.app->pointer({PointerEvent::Move, 900, 300});
+    a.settle(1);
   }
   const int picsNow = A->foot()->pictures;
   // a change under the panel paints nothing at once, the glass follows

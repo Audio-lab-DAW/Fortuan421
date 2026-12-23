@@ -47,8 +47,15 @@ SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, con
   }
   const float a = (dim ? 0.45f * 0.38f * clipTint : std::min(1.f, 0.38f * clipTint)) * (later ? 0.9f : 1.f);
   const SkColor tint = mix(base, 0xff646464, 0.68f);  // measured on the page's pictures: the body tint is a little greyer than the colour
-  c->drawRect(r, fillP(pageC(SkColorSetARGB(77, 8, 9, 12))));
-  c->drawRect(r, fillP(withAlpha(tint, a)));
+  {  // the wash and the tint over it in one fill: clips are most of what a scroll paints, and two fills of each cost twice
+    const SkColor4f w = SkColor4f::FromColor(pageC(SkColorSetARGB(77, 8, 9, 12))), q = SkColor4f::FromColor(withAlpha(tint, a));
+    const float under = w.fA * (1 - q.fA), al = q.fA + under;
+    auto one = [&](float x, float y) { return al > 0 ? (y * q.fA + x * under) / al : 0.f; };
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor4f({one(w.fR, q.fR), one(w.fG, q.fG), one(w.fB, q.fB), al}, nullptr);
+    c->drawRect(r, p);
+  }
   if (seld) {
     if (r.bottom() > top.bottom()) c->drawRect(SkRect::MakeLTRB(r.left(), top.bottom(), r.right(), r.bottom()), fillP(SkColorSetARGB(14, 255, 255, 255)));
     c->drawRect(top, fillP(withAlpha(shade(base, 0.6f), dim ? 0.6f : 1.f)));
