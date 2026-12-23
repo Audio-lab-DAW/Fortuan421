@@ -350,7 +350,9 @@ class SettingsView : public Box {
     top->add<View>()->grow();
     fSearch = top->add<TextField>("", "Search settings", 240.f);
     fSearch->onChange = [this](const std::string&) { fill(); };
-    top->add<Button>("Done", [this] { window()->closeLayer(this); })->setOn(true);
+    // Ilja, 23 Dec 2026: an X at the top closes the window, Done stands at the bottom right
+    fClose = top->add<Button>("\xE2\x9C\x95", [this] { window()->closeLayer(this); });
+    fClose->tip = "Close Settings";
     View* body = add<View>();
     body->row().gap(14).grow();
     View* side = fSide = body->add<View>();
@@ -370,6 +372,10 @@ class SettingsView : public Box {
     fArt->onClick = [this] { if (fRun) fRun("app.about"); };
     fScroll = body->add<ScrollView>();
     fScroll->grow();
+    View* foot = add<View>();
+    foot->row().alignItems(1).gap(10);
+    foot->add<View>()->grow();
+    foot->add<Button>("Done", [this] { window()->closeLayer(this); })->setOn(true);
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); marks(); });
     fill();
   }
@@ -514,6 +520,7 @@ class SettingsView : public Box {
   std::function<void(const std::string&)> fRun;
   TextField* fSearch;
   ScrollView* fScroll;
+  Button* fClose = nullptr;  // the X at the top right (the shared window pill takes its place when Settings gets one)
   AxolotlCard* fArt = nullptr;  // the Fortuan card: a click opens About
   View *fSide = nullptr, *fCard = nullptr;
   float fW = 820, fH = 700;
