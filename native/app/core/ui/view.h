@@ -303,6 +303,7 @@ class Window {
   void closeLayersAbove(View* keep);  // keep = nullptr closes all non-modal menus
   void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
   bool hasLayer(const View* v) const;
+  bool isNotice(const View* v) const;  // one of the messages in the corner
   View* topLayer() const;
   // Menus belong to the window they were opened from: it stays open under them, and when it closes they close too (their
   // entries point into it). menuOwner() = that window for a menu opened now: the one last pressed, null for the main view.
