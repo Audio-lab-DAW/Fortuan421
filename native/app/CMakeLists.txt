@@ -109,7 +109,7 @@ add_library(fn_core STATIC
   frame/update_install.cpp core/app_update.cpp
   frame/time_machine.cpp
   core/ui/materials.cpp
-  song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp arrange/clip_tabs.cpp arrange/track_drag.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/auto_shapes.cpp arrange/shapes_window.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/settings_mark.cpp arrange/loudness.cpp arrange/float_glass.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
+  song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/notes.cpp song/ses.cpp song/launcher.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp arrange/clip_tabs.cpp arrange/track_drag.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/auto_shapes.cpp arrange/shapes_window.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/settings_mark.cpp arrange/fortuan_logo.cpp arrange/loudness.cpp arrange/float_glass.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   arrange/tools.cpp
   arrange/master_pop.cpp arrange/tutorial.cpp
   song/live.cpp song/env_loop.cpp arrange/loop_dock.cpp arrange/live_page.cpp arrange/dock_page.cpp arrange/dock_env.cpp arrange/takes.cpp arrange/take_lanes.cpp clips/slot_rec.cpp clips/slot_menu.cpp
@@ -583,7 +583,7 @@ if(EMSCRIPTEN)
   # headless in Node: the same checks as on Linux, run on the WASM build (real files through NODERAWFS)
   target_link_options(fortuan_native_headless PRIVATE "-sNODERAWFS=1" "-sENVIRONMENT=node")
 elseif(APPLE)
-  # the app icon (the 4-2-1 rings the Electron app had, docs/brand/fortuan-app-icon.png). 16 and 32 px are is32 / il32 pictures: PNGs under icp4 / icp5
+  # the app icon (the cartouche, docs/brand/README.md, built by tools/native-app/make_icon.py). 16 and 32 px are is32 / il32 pictures: PNGs under icp4 / icp5
   # show as noise inside an .app (tools/native-app/check_icon.py fails on them)
   set(_icns "${CMAKE_CURRENT_SOURCE_DIR}/res/icon/icon.icns")
   set_source_files_properties("${_icns}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
