@@ -437,8 +437,7 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
     return;
   }
   const float r = 4;
-  // on the frosted glass bar a group is a darker plate of the same glass, so the glass is seen through the controls too
-  p.setColor(FloatHolder::behind(this) && texturesOn ? withAlpha(pageC(0xff1c1d24), 0.42f) : pageC(0xff30313a));
+  p.setColor(pageC(0xff30313a));  // solid, also on the glass bar (Ilja, 23 Dec 2026: no button or read-out is see-through)
   c->drawRRect(SkRRect::MakeRectXY(b, r, r), p);
   SkPaint hi = lineP(pageC(SkColorSetARGB(18, 255, 255, 255)), 1);
   hi.setAntiAlias(true);
