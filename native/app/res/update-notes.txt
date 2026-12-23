@@ -1,3 +1,15 @@
+v1.835 Fortuan has its new logo, the cartouche: a pill with a wave cut out of it that doubles its pitch at each third. It is the app icon, with 4:2:1 above it, and the Settings button, which draws the wave again when you point at it.
+v1.835 Help > Check for Updates has "Revert to older version": a list of the versions before yours with what changed in each, and a button to go back to it. The list starts to fill with this version.
+v1.835 The update window is simpler: installed, newest and last checked in boxes, what is new in short points, and the size of the app and of the download.
+v1.835 Venom is now Ballistic, and it is a much bigger synth. Its picture follows the tab you are on and you work in it: the wavetable as a stack of flight paths, the envelopes as trajectories, the filter as a target, the echo as ricochets, and tracer rounds fly along them while you play.
+v1.835 Ballistic: a matrix you click and drag (16 links), a flight plan you draw, 8 more wavetables, two steeper filters, echo, reverb, a Random source and 49 more presets (121 in all). Songs and presets made with Venom open and sound the same.
+v1.835 Pro EQ: a Window button opens the EQ in its own large window, with a big graph and the controls under it. It stays open while you work on other tracks.
+v1.835 The Live view is on the Push: open Live and press Session. Each row of pads is a track and each column a step of the page, lit where clips are and brighter as the playhead passes. Tap a pad to put a clip there or take it away.
+v1.835 In Live, the top row of buttons on the Push picks the page, with its letter above it on the display. A new page waits for the end of the loop, and + makes another one.
+v1.835 The Piano sounds fuller and more natural: the hammer knocks are in tune with their notes, all the strings ring along when the pedal is down, and every preset is warmer.
+v1.835 The Piano's hammers go much louder and have their own controls: soft felt, felt, hard felt, wood or tacks, with tone, length and pitch. Three new presets: Tack Piano, Wooden Hammers, Soft Hammers.
+v1.835 Warp view: pick several markers with a right-drag over the clip, or Shift-click them, and slide them together. Delete removes the ones you picked.
+v1.835 Warp view: A→B starts B again from the clip as it was recorded.
 v1.834 The Piano is rebuilt from measurements of three real pianos: a concert grand, a studio grand and an upright. The hammer, key, damper and pedal noises are real recordings now and clearly heard on their sliders.
 v1.834 Your VST3 plug-ins are in the browser now, beside Fortuan's own instruments and effects, sorted into groups. Search finds them by name and by maker, and the VST3 button shows only them. If the list is still empty, press "Look for plug-ins" there once.
 v1.834 What you change in a VST3 plug-in is saved with the song and is there again when you open it. A duplicated track or effect gets a plug-in of its own with the same settings.
