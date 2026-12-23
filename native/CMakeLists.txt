@@ -316,7 +316,7 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
   if(APPLE)
     target_sources(thalamus PRIVATE engine/plug/plug_ui_mac.mm)
     set_source_files_properties(engine/plug/plug_ui_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
-    target_link_libraries(thalamus PUBLIC "-framework Cocoa")
+    target_link_libraries(thalamus PUBLIC "-framework Cocoa" "-framework QuartzCore")   # QuartzCore: the mask that cuts the app's menus out of a panel
   elseif(WIN32)   # task NB N3 W4 part 2: the plug-ins' windows on Windows (the main thread runs the window loop)
     target_sources(thalamus PRIVATE engine/plug/plug_ui_win.cpp)
     target_link_libraries(thalamus PUBLIC ole32 user32 gdi32)
