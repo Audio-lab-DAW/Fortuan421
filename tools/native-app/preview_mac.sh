@@ -1,26 +1,30 @@
 #!/usr/bin/env bash
-# Fortuan Preview: a live preview of main on Ilja's Mac mini. A real app window ("Fortuan Preview.app"), beside the installed
+# Fortuan Preview: a live preview of the newest work on Ilja's Mac mini. A real app window ("Fortuan Preview.app"), beside the installed
 # Fortuan and never mixed with it: own name, bundle id, settings folder and key store (FN_PREVIEW in native/app/CMakeLists.txt).
 #
 #   tools/native-app/preview_mac.sh setup     once: own checkout, first build, ~/Applications/Fortuan Preview.app
 #   tools/native-app/preview_mac.sh follow N  started by the app itself (N = its process id), never by hand
 #
-# Open the app = it follows main: a new commit is built in the background and the preview closes and opens again with it.
+# Open the app = it follows the newest work: the joint branch of the next update (joint-1835, ...) while that is ahead of main,
+# else main. A new commit is built in the background and the preview closes and opens again with it.
 # Close the app = the following stops too. Nothing runs at login. A build that fails, or a new version that does not start,
 # leaves the last working preview as it was. It waits for the release builds (GitHub runner) on this Mac, builds on the
 # small cores while a music app is at work, and does not close the preview while it plays or records.
 # Everything is in ~/.cache/fortuan-native/preview (log: preview.log). To remove it all, delete that folder and the app, and
 # ~/Library/Application Support/Fortuan Preview.
 set -uo pipefail
+REV=2   # raise it with every change here: the app runs its own copy of this script, and only a newer one replaces it
 
 main() {
+  MAIN_AT=""; MAIN_V=""; NEW=""
   HOME_DIR="${FN_PREVIEW_DIR:-$HOME/.cache/fortuan-native/preview}"
   SRC="$HOME_DIR/src"; B="$HOME_DIR/build"; STAGE="$HOME_DIR/next"; OLD="$HOME_DIR/last-good"
   APP="${FN_PREVIEW_APP:-$HOME/Applications/Fortuan Preview.app}"
   BIN="Contents/MacOS/Fortuan Preview"
   SET="$HOME/Library/Application Support/Fortuan Preview"
   REPO="${FN_PREVIEW_REPO:-https://github.com/Audio-lab-DAW/Fortuan421.git}"
-  BRANCH="${FN_PREVIEW_BRANCH:-main}"
+  BRANCH="${FN_PREVIEW_BRANCH:-}"; FIXED="$BRANCH"   # empty = pick() finds the newest work
+  SELF="$HOME_DIR/preview_mac.sh"   # the copy the app starts: a branch without this script, or with an older one, cannot take it away
   POLL="${FN_PREVIEW_POLL:-30}"
   LOG="$HOME_DIR/preview.log"; PIDFILE="$HOME_DIR/app.pid"; LOCK="$HOME_DIR/follower.pid"
   export GIT_TERMINAL_PROMPT=0
@@ -43,12 +47,38 @@ releasing() { pgrep -x Runner.Worker > /dev/null; }   # a release build (or anot
 trees_of() { git -C "$SRC" rev-parse HEAD:native HEAD:themes HEAD:tools/native-app 2>/dev/null; }   # what the app is made from
 head_of() { git -C "$SRC" rev-parse HEAD 2>/dev/null; }
 
+pick() {  # -> BRANCH and NEW (its commit): joint-N while N is ahead of the version main shows, else main
+  local refs j m
+  if [ -n "$FIXED" ]; then NEW=$(git ls-remote "$REPO" "refs/heads/$FIXED" 2>/dev/null | cut -f1); [ -n "$NEW" ]; return; fi
+  refs=$(git ls-remote "$REPO" refs/heads/main 'refs/heads/joint-*' 2>/dev/null) || return 1
+  m=$(awk '$2=="refs/heads/main"{print $1}' <<< "$refs"); [ -n "$m" ] || return 1
+  if [ "$m" != "$MAIN_AT" ]; then
+    git -C "$SRC" fetch -q --depth 1 origin main 2>/dev/null || return 1
+    MAIN_V=$(git -C "$SRC" show FETCH_HEAD:native/app/res/daw-version.txt 2>/dev/null | tr -cd 0-9); MAIN_AT="$m"
+  fi
+  j=$(sed -nE 's#.*refs/heads/joint-([0-9]+)$#\1#p' <<< "$refs" | sort -n | tail -1)
+  BRANCH=main; NEW="$m"
+  if [ -n "$j" ] && [ "$j" -gt "${MAIN_V:-0}" ]; then
+    BRANCH="joint-$j"; NEW=$(awk -v b="refs/heads/$BRANCH" '$2==b{print $1}' <<< "$refs")
+  fi
+}
+
+need() {  # the folders of tools/ the build files name, so a new one needs no change here
+  { echo native-app; grep -rhoE 'tools/[A-Za-z0-9_-]+' "$SRC/native" --include=CMakeLists.txt --include='*.cmake' | cut -d/ -f2; } | sort -u | sed 's#^#tools/#'
+}
+
 fetch() {  # the checkout is only ours: it takes over whatever the branch holds
+  local r
   if [ ! -d "$SRC/.git" ]; then
     git clone -q --depth 1 --filter=blob:none --sparse --branch "$BRANCH" "$REPO" "$SRC" || return 1
   fi
-  git -C "$SRC" sparse-checkout set native themes .github tools/{native-app,native-lab,cortex-lab,synapse-lab} || return 1
-  git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" && git -C "$SRC" reset -q --hard FETCH_HEAD
+  git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" && git -C "$SRC" reset -q --hard FETCH_HEAD || return 1
+  git -C "$SRC" sparse-checkout set native themes .github tools/native-app && git -C "$SRC" sparse-checkout add $(need) || return 1
+  r=$(sed -nE 's/^REV=([0-9]+).*/\1/p' "$SRC/tools/native-app/preview_mac.sh" 2>/dev/null)
+  if [ ! -f "$SELF" ] || [ "${r:-0}" -gt "$(sed -nE 's/^REV=([0-9]+).*/\1/p' "$SELF")" ]; then
+    [ -n "$r" ] && cp "$SRC/tools/native-app/preview_mac.sh" "$SELF.new" && mv "$SELF.new" "$SELF"
+  fi
+  return 0
 }
 
 sdk() {  # Steinberg's VST 3 SDK, the version the release builds use, so plug-ins work in the preview too
@@ -62,11 +92,12 @@ sdk() {  # Steinberg's VST 3 SDK, the version the release builds use, so plug-in
 build() {  # -> STAGE holds the new app, signed and checked
   local sk rev out="$HOME_DIR/last-build.txt"
   : > "$out"
+  grep -q FN_PREVIEW "$SRC/native/app/CMakeLists.txt" || { echo "error: $BRANCH cannot be built as the preview" >> "$out"; return 1; }
   sk=$("$SRC/tools/native-app/fetch_skia.sh" "macos-Release-$(uname -m | sed s/x86_64/x64/)" "$HOME_DIR/skia" 2>> "$out") || return 1
   sdk >> "$out" 2>&1 || return 1
   rev=$(git -C "$SRC" log -1 --format='(%h, %cd)' --date=format-local:'%d %b %H:%M')
   cmake -S "$SRC/native/app" -B "$B" -DSKIA_DIR="$sk" -DCMAKE_BUILD_TYPE=Release -DVST3_SDK_ROOT="$VST" -DAL_SDK_EXAMPLES=OFF \
-    -DFN_PREVIEW=ON -DFN_PREVIEW_LABEL="$rev" -DFN_PREVIEW_SCRIPT="$SRC/tools/native-app/preview_mac.sh" >> "$out" 2>&1 || return 1
+    -DFN_PREVIEW=ON -DFN_PREVIEW_LABEL="$rev" -DFN_PREVIEW_SCRIPT="$SELF" >> "$out" 2>&1 || return 1
   cmake --build "$B" --target fortuan_native -j "$(sysctl -n hw.ncpu)" >> "$out" 2>&1 || return 1
   rm -rf "$STAGE"; mkdir -p "$STAGE"
   cp -cR "$B/Fortuan Preview.app" "$STAGE/" >> "$out" 2>&1 || return 1
@@ -84,6 +115,11 @@ swap() {  # the new app takes the place of the old one, which stays as last-good
 
 setup() {
   local t0; t0=$(date +%s)
+  [ -n "$BRANCH" ] || BRANCH=main
+  echo $$ > "$LOCK"; trap 'rm -f "$LOCK"' EXIT   # a preview opened meanwhile does not build in the same folder
+  cp "$0" "$SELF.new" && mv "$SELF.new" "$SELF"
+  [ -d "$SRC/.git" ] || fetch || { log "setup: could not get the code"; return 1; }
+  pick || { log "setup: could not reach GitHub"; return 1; }
   log "setup: getting $BRANCH"
   fetch || { log "setup: could not get the code"; return 1; }
   room || { log "setup: less than ${FN_PREVIEW_ROOM:-700} MB free on the disk, not building"; return 1; }
@@ -118,7 +154,7 @@ follow() {
   echo $$ > "$LOCK"
   renice -n 15 -p $$ > /dev/null 2>&1
   local job="" want="" bad="" asked="" front="" full="" held="" tick=0 gone=0 last=0 t0=0 pid new code
-  log "following $BRANCH"
+  log "following ${FIXED:-the newest work}"
   while :; do
     pid=$(cat "$PIDFILE" 2>/dev/null)
     if ! alive "$pid"; then
@@ -152,7 +188,7 @@ follow() {
     fi
     if [ -z "$job" ] && [ -z "$asked" ] && [ $(( $(date +%s) - last )) -ge "$POLL" ]; then
       last=$(date +%s)
-      new=$(git ls-remote "$REPO" "refs/heads/$BRANCH" 2>/dev/null | cut -f1)
+      pick && new="$NEW" || new=""
       if [ -n "$new" ] && [ "$new" != "$(cat "$HOME_DIR/installed-commit" 2>/dev/null)" ] && [ "$new" != "$bad" ]; then
         if releasing; then
           [ "$held" = "$new" ] || log "new: ${new:0:8}, waiting for the release build on this Mac"
@@ -162,7 +198,7 @@ follow() {
           [ -z "$full" ] && log "less than ${FN_PREVIEW_ROOM:-700} MB free on the disk: waiting with ${new:0:8}"
           full=1; continue
         fi
-        full=""; want="$new"; t0=$(date +%s); log "new: ${new:0:8}, building"
+        full=""; want="$new"; t0=$(date +%s); log "new: ${new:0:8} on $BRANCH, building"
         update &
         job=$!; PACE=""
       fi
