@@ -416,10 +416,13 @@ int main(int argc, char** argv) {
   // stage 7b: a warped audio clip is rendered by the engine's warp job (Beats), then plays from that render
   int warped = 0;
   double warpMs = 0;
-  for (auto& tr : s.tracks) {
-    for (auto& c : tr.clips) {
-      if (c.midi || warped) continue;
-      std::string id = c.id;
+  std::vector<std::string> waves;  // the ids first: every edit makes the tracks and clips new
+  for (auto& tr : s.tracks)
+    for (auto& c : tr.clips)
+      if (!c.midi) waves.push_back(c.id);
+  {
+    for (const std::string& id : waves) {
+      if (warped) break;
       if (!s.setWarp(id, true, nullptr, false) || !s.setWarpMode(id, "beats")) continue;
       int a, b;
       s.findClip(id, a, b);
