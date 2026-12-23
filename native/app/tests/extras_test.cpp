@@ -684,11 +684,11 @@ void testFloating(const std::string& out) {
       A->setMode(ui::ArrangeScreen::Mode::Arrangement);
       A->setHeadersRight(true);
       a.settle(0.3);
-      const SkRect far = at("view.arrange");
+      const SkRect scrolled = at("view.arrange");
       check(at("view.live").right() > a.W - 12, "with the track headers on the right they stand at the right");
       A->setMode(ui::ArrangeScreen::Mode::Clips);
       a.settle(0.3);
-      check(at("view.arrange") == far, "in Clips too");
+      check(at("view.arrange") == scrolled, "in Clips too");
       A->setMode(ui::ArrangeScreen::Mode::Arrangement);
       A->setHeadersRight(false);
       A->setSectionRow(false);
