@@ -511,18 +511,18 @@ class QuantizeWindow : public Box {
     fView->invalidate();
     // in words
     int off = 0, played = 0;
-    double far = 0;
+    double farthest = 0;
     for (size_t i = 0; i < fE.base.size() && fView->full.size() == fE.base.size(); ++i) if (fView->chosen[i]) {
       const double d = std::fabs(fView->full[i].s - fView->was[i].s) * 60000 / q.bpm;
       if (d > 0.5) ++off;
-      far = std::max(far, d);
+      farthest = std::max(farthest, d);
       played += fE.base[i].qo != 0 || fE.base[i].ql != 0 || (fE.timed && fE.str > 0 && d > 0.5);
     }
     char t[200];
     const std::string who = (fR->selCount() ? "" : n == 1 ? "" : "All ") + std::to_string(n) + (fR->selCount() ? " selected" : "") + (n == 1 ? " note" : " notes");
     if (!n) std::snprintf(t, sizeof t, "No notes in this clip yet");
     else if (!off) std::snprintf(t, sizeof t, "%s, played exactly on it", who.c_str());
-    else std::snprintf(t, sizeof t, "%s, %d played off the grid, up to %.0f ms", who.c_str(), off, far);
+    else std::snprintf(t, sizeof t, "%s, %d played off the grid, up to %.0f ms", who.c_str(), off, farthest);
     fInfo->setText(t);
     fPlayed->setEnabled(played > 0);
     fRevert->setEnabled(fE.reverts());
