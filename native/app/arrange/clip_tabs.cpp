@@ -1,8 +1,8 @@
 // Fortuan Native: the look of a clip's body and name strip, and what shows at the ends of the clip under the pointer.
 // Ilja's picks (13 to 15 Dec 2026, tasks CHL and CET of the old app): a selected clip has a light name strip with dark
 // letters and a body only a little brighter, no frame. A small tab grows out of the clip's top corners, in the colour of
-// the name strip and without an outline, so clip and tab are one shape; it is there at once. Where it lies on the next clip a
-// dark gap goes round it (23 Dec 2026). Pulling it repeats the clip and
+// the name strip and without an outline, so clip and tab are one shape; it is there at once. Where it lies on the next clip it
+// casts a soft shadow on it, no line (23 Dec 2026). Pulling it repeats the clip and
 // shows the count. The line below it resizes; on a repeated clip every repeat gets the new length and their number stays.
 // A selected clip's tab wins over one beside it; with nothing selected the nearest tab is taken.
 #include <algorithm>
@@ -12,6 +12,8 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "include/core/SkBlurTypes.h"
+#include "include/core/SkMaskFilter.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
@@ -22,7 +24,7 @@ namespace {
 constexpr float kReach = 11;   // a tab is grabbed from this far outside its own edge, and from as far again as it sticks out
 constexpr float kInside = 6;   // and this far inside the clip
 constexpr float kOverlap = 4;  // the tab runs this far under the clip's rounded corner
-constexpr float kGap = 1.5f;   // the dark gap round a tab that lies on the next clip
+constexpr float kShade = 12;   // the shadow of a tab reaches this far onto the next clip
 }  // namespace
 
 SkColor ArrTimeline::clipBase(const Theme& th, const song::Track& t, const song::Clip& k) {
@@ -163,21 +165,23 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
     const SkVector o{e.rad, e.rad}, z{0, 0};
     const SkVector corners[4] = {right ? z : o, right ? o : z, right ? o : z, right ? z : o};
     shape.setRectRadii(tab, corners);
-    // on the next clip the tab would run into that clip's name strip: a dark gap round it, and a little light towards its end
+    // on the next clip the tab would run into that clip's name strip: a soft shadow on it, and a little light towards the tab's end
     const bool onNext = std::any_of(t.clips.begin(), t.clips.end(), [&](const song::Clip& q) {
       const float a = xOf(q.start), b = xOf(q.start + q.len);
-      return q.id != k.id && (right ? a < edge + out + kGap && b > edge + 1 : b > edge - out - kGap && a < edge - 1);
+      return q.id != k.id && (right ? a < edge + out + 1 && b > edge + 1 : b > edge - out - 1 && a < edge - 1);
     });
-    if (onNext) {
-      SkRRect gap;
-      const SkVector g{e.rad + kGap, e.rad + kGap};
-      const SkVector round[4] = {right ? z : g, right ? g : z, right ? g : z, right ? z : g};
-      gap.setRectRadii(tab.makeOutset(kGap, kGap), round);
-      SkPaint dark = fillP(SkColorSetARGB(225, 8, 9, 12));
-      dark.setAntiAlias(true);
+    if (onNext) {  // plain round rects: Skia keeps their blurred picture, so this costs next to nothing
+      static const sk_sp<SkMaskFilter> soft = SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, 3.5f), tight = SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, 1.2f);
+      const SkRect from = right ? SkRect::MakeLTRB(edge - kShade, r.top(), edge + out, r.top() + h) : SkRect::MakeLTRB(edge - out, r.top(), edge + kShade, r.top() + h);
       c->save();
-      c->clipRect(right ? SkRect::MakeLTRB(edge, r.top(), edge + out + kGap, r.top() + h + kGap) : SkRect::MakeLTRB(edge - out - kGap, r.top(), edge, r.top() + h + kGap), false);
-      c->drawRRect(gap, dark);
+      c->clipRect(right ? SkRect::MakeLTRB(edge, r.top(), edge + out + kShade, r.bottom()) : SkRect::MakeLTRB(edge - out - kShade, r.top(), edge, r.bottom()), false);
+      SkPaint dark = fillP(SkColorSetARGB(190, 0, 0, 0));
+      dark.setAntiAlias(true);
+      dark.setMaskFilter(soft);
+      c->drawRRect(SkRRect::MakeRectXY(from.makeOffset(s, 2), e.rad, e.rad), dark);
+      dark.setColor(SkColorSetARGB(110, 0, 0, 0));
+      dark.setMaskFilter(tight);
+      c->drawRRect(SkRRect::MakeRectXY(from.makeOffset(0, 0.5f), e.rad, e.rad), dark);
       c->restore();
     }
     c->save();
