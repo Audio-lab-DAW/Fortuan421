@@ -669,6 +669,10 @@ void MeterView::setScope(const std::vector<SkPoint>& lr) {
 // the 30/s gate: slots on one grid of the frame clock, so every meter of the window changes in the same frames
 void MeterView::take(double t) {
   if (!fHasPend) return;
+  if (Window* w = window(); w && !w->beat(t)) {  // between two beats: at the next one, with everything else that moves
+    if (!fWaking) { fWaking = true; wakeAt(w->nextBeat()); }
+    return;
+  }
   double slot = std::floor(t * rate);
   if (slot == fLast) {
     if (!fWaking) { fWaking = true; wakeAt((slot + 1) / rate + 1e-6); }
@@ -976,7 +980,7 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t 
 
 bool HistoryView::tick(double t) {
   // the scroll moves only on the frames that redraw it (at most `fps` a second), so a partial frame equals a full one
-  if (t - fLastPush <= 0.6 && t - fLastInval < 1.0 / fps - 0.002) return true;
+  if (t - fLastPush <= 0.6 && (t - fLastInval < 1.0 / fps - 0.002 || !window()->beat(t))) return true;
   const double dt = fLastTick < 0 ? 0 : std::clamp(t - fLastTick, 0.0, 0.1);
   fLastTick = t;
   const double newest = (double)fCount, target = newest - 1.5;  // 1.5 columns behind: jitter never shows a hole

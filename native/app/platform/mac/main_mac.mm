@@ -278,6 +278,9 @@ class MacWindow : public fn::Host {
 #endif
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "Metal"; }
+#ifdef FN_PREVIEW
+  std::string buildLabel() override { return FN_PREVIEW_LABEL; }  // the live preview's commit; the installed app has none
+#endif
   int systemDark() override {
     NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
     return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;
@@ -593,6 +596,7 @@ void MacWindow::render(double now) {
     core->ui().presentNext();
   }
   auto t0 = std::chrono::steady_clock::now();
+  double waitMs = -1;  // the wait for the display's next picture (benchmark B1: is a long frame ours or the display's?)
   @autoreleasepool {
     // task SPB: nothing on the screen changed: no drawable, no copy, no present; the layer keeps showing the last frame
     const CGSize ds = layer.drawableSize;
@@ -601,7 +605,9 @@ void MacWindow::render(double now) {
       selftestStep(now);
       return;
     }
+    const auto w0 = std::chrono::steady_clock::now();
     id<CAMetalDrawable> d = [layer nextDrawable];
+    waitMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - w0).count();
     if (!d) return;
     const int w = (int)layer.drawableSize.width, h = (int)layer.drawableSize.height;
     GrMtlTextureInfo ti;
@@ -640,7 +646,7 @@ void MacWindow::render(double now) {
   double cpu = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
   double interval = lastFrame > 0 ? (now - lastFrame) * 1000 : 0;
   lastFrame = now;
-  if (interval > 0 && interval < 250) core->frameDone({cpu, gpuMs, interval});
+  if (interval > 0 && interval < 250) core->frameDone({cpu, gpuMs, interval, waitMs});
 
   selftestStep(now);
 }
