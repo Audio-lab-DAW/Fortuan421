@@ -1,7 +1,8 @@
 // Fortuan Native: the Settings button at the left end of the transport bar is the logo's pill (Ilja, 23 Dec 2026): the solid
 // pill with the wave cut out of it is the whole button, with no button face around it. arrange/fortuan_logo.h draws it;
 // docs/brand/README.md has the logo's other versions.
-// Under the pointer the pill goes a little to the left and the logo's end line comes out on its right, in gold. While
+// The pill stands at the far left. Under the pointer it goes a little to the right and the logo's end line comes out on its
+// right, in gold. While
 // Settings is open it stays so, and goes back when Settings closes, however it was closed. A press makes it a little smaller.
 // Cost: nothing while it stands still (no timer, no frame). It is an overlay (View::paintOverlay), so the short moves paint
 // nothing under it, and it moves inside its own fixed room: its neighbours in the bar never move. With Fewer animations, the
@@ -34,7 +35,7 @@ class SettingsMark : public WebButton {
   void stilled() override;
   void laidOut() override;               // a window opened or closed: Settings may be one of them
 
-  static constexpr float kWidth = 50;    // its room in the bar: the pill, and the line beside it
+  static constexpr float kWidth = 38;    // its room in the bar: the pill, and the line beside it
 
  private:
   void go(Tween& w, float to, double d);

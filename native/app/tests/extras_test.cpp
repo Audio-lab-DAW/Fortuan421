@@ -405,6 +405,32 @@ void testFloating(const std::string& out) {
   const long idle = a.frames;
   a.settle(1);
   check(a.frames == idle && A->foot()->pictures == pics, "standing still it draws nothing");
+  {  // Ilja, 23 Dec: what is blurred behind the glass must not flicker while it scrolls. Brightness at fixed places of the
+     // glass, frame by frame, while the tracks behind it move by a few points a frame: the glass follows in every frame
+     // and in even steps (a kept picture that is renewed late shows as frames without change and then a jump).
+    const SkRect bar0 = A->transportRow()->children()[0]->winRect();
+    auto lumAt = [&](float x, float y) { const SkColor c = px(x, y); return (int)SkColorGetR(c) + (int)SkColorGetG(c) + (int)SkColorGetB(c); };
+    auto glide = [&](const char* what, float dx, float dy, int frames) {
+      const float x = bar0.left() + 300, y = bar0.top() + 4;
+      std::vector<int> v;
+      const int p0 = A->foot()->pictures;
+      const auto t0 = std::chrono::steady_clock::now();
+      for (int i = 0; i < frames; ++i) { A->scrollBy(dx, dy); a.frame(); v.push_back(lumAt(x, y) + lumAt(x + 37, y) + lumAt(x + 91, y)); }
+      const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / frames;
+      const int taken = A->foot()->pictures - p0;
+      int biggest = 0;
+      for (size_t i = 1; i < v.size(); ++i) biggest = std::max(biggest, std::abs(v[i] - v[i - 1]));
+      A->scrollBy(-dx * frames, -dy * frames);
+      a.settle(0.5);
+      std::printf("     glass, %s: a new picture in %d of %d frames, biggest step in brightness %d, %.2f ms a frame\n", what, taken, frames, biggest, ms);
+      return taken;
+    };
+    const int slow = glide("tracks scroll 3 points a frame", 0, 3, 90);
+    const int fast = glide("tracks scroll 11 points a frame", 0, 11, 60);
+    const int side = glide("sideways 2 points a frame", 2, 0, 90);
+    check(slow >= 88 && fast >= 58 && side >= 88, "the glass of the bar and of the devices panel (one picture) follows a scroll in every frame");
+  }
+  const int picsNow = A->foot()->pictures;
   // a change under the panel paints nothing at once, the glass follows
   const SkRect dev0 = D->chain()->panels()[0]->winRect(), tl0 = A->timeline()->winRect();
   const SkRect spot = SkRect::MakeXYWH(dev0.centerX() - tl0.left(), dev0.centerY() - tl0.top(), 60, 40);
@@ -416,7 +442,7 @@ void testFloating(const std::string& out) {
   a.frame();
   check(W.stats().framesDrawn == drawn, "a change behind the panel does not paint the devices again");
   a.settle(1);
-  check(A->foot()->pictures == pics + 2, "it goes into the next picture");
+  check(A->foot()->pictures == picsNow + 2, "it goes into the next picture");
   // parts of a picture equal the whole one, but for the smoothed edges of curves: cut off at a gap between the devices they come
   // out a shade different
   SkBitmap part;
@@ -609,7 +635,8 @@ void testFloating(const std::string& out) {
       const float g0 = at("top.snap").top(), h0 = arch.top();
       A->scrollBy(0, 10);
       a.settle(0.3);
-      check(std::fabs(at("top.snap").top() - g0 + 10) < 0.6f && std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "the buttons over the first track scroll with the tracks");
+      check(std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "Controls and the archive scroll with the first track");
+      check(at("top.snap").top() == g0, "Grid and the tools stay where they are");
       {
         SkBitmap moved, fresh;
         moved.allocPixels(a.surf->imageInfo());
@@ -626,7 +653,20 @@ void testFloating(const std::string& out) {
       a.settle(0.3);
       a.png("float-up.png");
       check(in({at("top.snap").centerX(), T.top() + 3}, A->timeline()) && in({H.left() + 60, T.top() + 3}, A->headers()), "scrolled up, clips and track headers go all the way to the ruler");
-      check(in({at("top.snap").centerX(), R.top() + 8}, A->ruler()), "and the buttons are gone behind it");
+      check(in({A->archiveButton()->winRect().centerX(), R.top() + 8}, A->ruler()), "and the buttons on the left are gone behind it");
+      bool stay = true;
+      for (const char* id : {"top.snap", "top.drag", "top.toolLeft", "top.toolRight"}) {
+        const SkRect r = at(id);
+        const auto* k = A->findControl(id);
+        stay = stay && r.top() >= T.top() && r.bottom() < T.top() + ui::ArrangeScreen::kBand && in({r.centerX(), r.centerY()}, k->view);
+      }
+      check(stay, "Grid, Overlap and the tools are still there over the tracks and take their clicks");
+      const SkRect gr = at("top.snap");
+      check(in({gr.centerX(), gr.bottom() + 5}, A->timeline()) && in({gr.left() - 6, gr.centerY()}, A->timeline()), "right under and beside them the clips take the clicks");
+      a.click({gr.centerX(), gr.centerY()});
+      a.settle(0.3);
+      check(!W.layers().empty(), "Grid opens its menu while scrolled");
+      while (!W.layers().empty()) { const size_t n = W.layers().size(); a.app->key({true, false, Key::Escape, 0}); a.settle(0.3); if (W.layers().size() == n) break; }
       A->scrollBy(0, -A->view().y0);
       a.settle(0.3);
     }
@@ -680,8 +720,9 @@ void testFloating(const std::string& out) {
     e.surf->peekPixels(&pm);
     auto lum = [&](float x, float y) { const SkColor c = pm.getColor((int)x, (int)y); return (int)SkColorGetR(c) + (int)SkColorGetG(c) + (int)SkColorGetB(c); };
     int pane = 0, behind = 0;
-    for (float x = bar.left() + 30; x < bar.right() - 30; x += 7) { pane += lum(x, bar.top() + 2); behind += lum(x, bar.top() - 14); }
-    check(pane > behind * 1.3, "on an empty song the frosted bar stands out as a milky pane");
+    int rim = 0;
+    for (float x = bar.left() + 30; x < bar.right() - 30; x += 7) { rim += std::max(lum(x, bar.top()), std::max(lum(x, bar.top() + 1), lum(x, bar.top() + 2))); pane += lum(x, bar.top() + 5); behind += lum(x, bar.top() - 14); }
+    check(rim > behind * 1.3 && pane <= behind * 1.15, "on an empty song the bar is dark glass with a light upper rim, no white veil (rim " + std::to_string(rim) + ", pane " + std::to_string(pane) + ", behind " + std::to_string(behind) + ")");
     e.png("float-bar-empty.png");
   }
 }

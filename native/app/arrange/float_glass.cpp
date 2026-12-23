@@ -35,8 +35,9 @@ SkPaint fillOf(SkColor col) {
 // - a grain normal, one value a device pixel and even everywhere (grainTile), moves the place where the picture is read
 //   by a few points: what is behind is scattered, never coloured;
 // - within `kBevel` points of the rim the pane curves and pulls the picture in from inside along the rim's normal;
-// - then the pane's own body: a thin tint so that the bar's texts stay readable, an even veil of scattered light (which
-//   shows the pane on a dark, empty song too), the matt surface's own fine light, a white hairline on the upper rim.
+// - then the pane's own body: a black see-through tint (Ilja, 23 Dec 2026: black instead of the white veil of scattered
+//   light it had first), the matt surface's own fine light, and a white hairline on the upper rim, which is what shows
+//   the pane on a dark, empty song.
 // No colour is split anywhere, and nothing in it is slower than a few pixels (no patches, no waviness).
 // Cost: one read of the small picture and one of the grain tile per pixel of the bar, no noise worked out per pixel,
 // and only for the pixels a frame paints anyway.
@@ -63,8 +64,7 @@ half4 main(float2 p) {
   float2 g = (float2(gr.rg) - 0.5) * 21.0;                   // points; even everywhere, no patches
   half3 c = pic.eval(p + g - n * edge * 10.0).rgb;           // scattered by the grain, bent by the curved rim
   c = mix(c, tint.rgb, tint.a);
-  c += (half3(0.93, 0.96, 1.0) - c) * 0.085;                 // scattered light: an even, cool white veil
-  c += (gr.b - 0.5) * 0.050;                                 // the matt surface itself
+  c += (gr.b - 0.5) * 0.034;                                 // the matt surface itself; no white veil (Ilja: a black tint)
   float up = max(0.0, -n.y);
   c += half(0.16 * smoothstep(-1.4, -0.2, d) * (0.35 + 0.65 * up) + 0.045 * edge * up);  // the rim's hairline of light
   c -= half(0.05 * edge * max(0.0, n.y));
@@ -249,9 +249,15 @@ float FloatHolder::place(View* main) {
     fStale = true;
     float whole = 0;
     for (const SkRect& r : window()->floating.rects) whole += r.width() * r.height();
-    wakeAt(std::max(now(), fTaken + (area < whole * 0.02f ? 0.5 : 0.05)));
+    // A scroll behind the glass is followed in every frame (up to about 60 a second), a playhead or a level 20 times a
+    // second. It was 20 and 2, and a note of a change only asked for a wake, which came a frame late: with the
+    // see-through glass of 23 Dec that showed as standing frames and jumps, Ilja's "flicker". The change is known before
+    // this frame is painted, so the panels go into this very frame when their time has come.
+    const double hz = std::clamp(window()->host().displayHz(), 30.0, 480.0);
+    const double due = fTaken + (area < whole * 0.02f ? 0.05 : 0.014);
+    if (area >= whole * 0.02f && now() + 1 / hz >= due) invalidate(all()); else wakeAt(std::max(now(), due));
   };
-  if (all().isEmpty()) { fSmall.reset(); fSoft.reset(); fPic.reset(); }
+  if (all().isEmpty()) { fSmall.reset(); fSoft.reset(); fPic.reset(); fHalf.clear(); }
   fStale = true;
   return main ? end * s : 0;
 }
@@ -287,7 +293,24 @@ void FloatHolder::take(SkCanvas* c) {
   SkPaint copy;
   copy.setBlendMode(SkBlendMode::kSrc);
   const SkRect to = SkRect::Make(sz);
-  fSmall->getCanvas()->drawImageRect(now0, to, SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear), &copy);
+  // Shrunk by halves, each an average of four pixels, down to the small picture. One step from full size (as it was)
+  // reads only a few of the pixels, so a thin line, a note or a grid line came and went as it moved: the glass flickered
+  // (Ilja, 23 Dec 2026). The halves are small surfaces kept between pictures.
+  sk_sp<SkImage> img = now0;
+  SkISize cur = px.size();
+  const SkSamplingOptions lin(SkFilterMode::kLinear);
+  for (size_t i = 0; cur.width() >= sz.width() * 2 && cur.height() >= sz.height() * 2 && i < 6; ++i) {
+    const SkISize half{(cur.width() + 1) / 2, (cur.height() + 1) / 2};
+    if (half.width() <= sz.width() && half.height() <= sz.height()) break;
+    if (fHalf.size() <= i) fHalf.emplace_back();
+    if (!fHalf[i] || fHalf[i]->width() != half.width() || fHalf[i]->height() != half.height()) fHalf[i] = c->makeSurface(SkImageInfo::MakeN32Premul(half, c->imageInfo().refColorSpace()));
+    if (!fHalf[i]) break;
+    fHalf[i]->getCanvas()->drawImageRect(img, SkRect::MakeWH(cur.width() * 0.5f, cur.height() * 0.5f), lin, &copy);
+    img = fHalf[i]->makeImageSnapshot();
+    cur = half;
+  }
+  fSmall->getCanvas()->drawImageRect(img, SkRect::Make(SkIRect::MakeSize(cur)), to, lin, &copy, SkCanvas::kFast_SrcRectConstraint);
+  img.reset();
   copy.setImageFilter(SkImageFilters::Blur(kBlur / kDown, kBlur / kDown, SkTileMode::kClamp, nullptr, to));
   fPic.reset();  // or the surface keeps the old picture and copies itself
   fSoft->getCanvas()->drawImage(fSmall->makeImageSnapshot(), 0, 0, SkSamplingOptions(), &copy);

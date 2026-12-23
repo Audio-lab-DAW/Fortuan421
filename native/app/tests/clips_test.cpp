@@ -698,8 +698,10 @@ int main(int argc, char** argv) {
   check(app.frame().prefs.text("arrange.gridAfter") == "fade" && app.frame().prefs.text("arrange.gridDock") == "ladder", "the grid choice is a setting");
   A->view().ppb = 12; A->setDock(true); A->setDock(false);
   check(A->view().x0 == 0 && !A->dockShown(), "the dock button goes back to the song start");
+  // Ilja, 23 Dec 2026: the beat under the pointer stays there, also with empty space before bar 1; the dock stays closed
+  const double held = A->view().x0 + 400 / A->view().ppb;
   A->zoomAt(0.5, 400);
-  check(A->view().x0 >= 0, "zooming out never slides into the dock");
+  check(std::fabs(A->view().x0 + 400 / A->view().ppb - held) < 1e-6 && !A->dockShown(), "zooming out keeps the beat under the pointer and never opens the dock");
   // Ilja, 22 Dec: "it turns itself on all the time": only the button, or something parked there, opens the dock again
   A->scrollBy(-200, 0);
   check(A->view().x0 < 0 && !A->dockShown() && !A->dockOpen(), "scrolling left does not switch the dock on again");
