@@ -1,5 +1,7 @@
 v1.839 Settings are calmer and more compact: one line per setting, with a small picture at its left and the control at its right, in strips like a Mixer channel. Look, Audio and Export have pages inside their tab, and Settings opens on the page you last looked at. What a setting does stands at the foot of the window while the mouse is on it.
 v1.839 The + you press between two devices stays open while you browse, and also after you add a device. All + buttons are easier to see and have the same colour on every track.
+v1.839 A plug-in's window is only the plug-in now. Its name, on/off with the presets, and gear with X float above it as three small pills.
+v1.839 The picture of a plug-in on its device opens and closes its window. The plug-in windows of a track open by themselves when you go to that track, and one you closed stays closed. You can switch this off in Settings, under Plug-ins.
 v1.839 The record button beside the devices and six extra track buttons (freeze, FX off, output, sends, phase, mono) glow when they are on, like Mute and Solo.
 v1.839 The Mixer's levels and pictures move with every frame of your screen. Settings > Performance > Drawing has one list to slow them down.
 v1.839 Plug-ins that draw with the graphics card can now show their picture on the device too (Mac).
