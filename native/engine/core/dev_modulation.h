@@ -11,6 +11,7 @@
 #include <vector>
 #include "device.h"
 #include "kglide.h"
+#include "../../dsp/al_fracdelay.h"
 
 namespace al {
 namespace mod {
@@ -24,56 +25,86 @@ inline double cho_sdiv(const std::string& s) {
     for (const auto& t : T) if (s == t.k) return t.b;
     return 0;
 }
+// task SE1 (23 Dec 2026): written again for the native engine; the settings, the modes and the modulation are the old
+// ones, sample for sample in time. What changed:
+//   - the delay is read with dsp::fracRead (a 12-tap windowed sinc) in place of a straight line between two samples,
+//     which dulled the treble as the delay swept (5 dB at 15 kHz half way between two samples);
+//   - Delay, Depth and Feedback glide (20 ms) and so does Width, so a knob or a lane no longer steps the delay time;
+//   - the sine of each voice comes from one turning pointer per sample (no sine call per voice and channel), the phases
+//     wrap without a division: about a quarter of the processor time;
+//   - the lines are sized for the sample rate (8192 frames were 43 ms at 192 kHz, under the 30 ms Delay plus its swing
+//     only just) and a mode with fewer voices clears the lines it leaves.
 struct Cho : Processor {
     double sr;
-    static constexpr int M = 8192;
+    int M = 8192, mask = 8191;
     std::vector<float> ln[4][2];
-    int w = 0;
+    int w = 0, lastV = 0;
     double ph = 0, ph2 = 0, fbv[4][2] = {{0, 0}, {0, 0}, {0, 0}, {0, 0}}, hp[2] = {0, 0}, lp[2] = {0, 0}, c = 0;
-    KGlide kgM;   // task NB knob glides: Mix
+    KGlide kgM, kgB, kgR, kgF, kgW;   // Mix (10 ms); Delay, its swing, Feedback, Width (20 ms)
     RenderContext& cx;   // task NB (GEM's Chorus note, 8 Dec): Rate sync follows the song's tempo
-    explicit Cho(RenderContext& ctx) : sr(ctx.sampleRate), cx(ctx) {
+    const dsp::FracKernel& K;
+    explicit Cho(RenderContext& ctx) : sr(ctx.sampleRate), cx(ctx), K(dsp::FracKernel::get()) {
+        while (M < (int)(sr * .09) + 64) M <<= 1;   // Delay up to 30 ms plus its swing, with room for the read
+        mask = M - 1;
         for (auto& v : ln) for (auto& x : v) x.assign(M, 0.f);
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const std::string mode = p.orStr("mode", "chorus");
         const bool fl = mode == "flanger", ens = mode == "ensemble", dim = mode == "dimension";
         const int V = fl ? 1 : ens ? 3 : dim ? 4 : 2;
+        if (V != lastV) {   // the lines a mode did not write hold sound from before: silence, not an old echo
+            for (int v = lastV ? std::min(V, lastV) : 4; v < 4; v++) for (int ch = 0; ch < 2; ch++) { std::fill(ln[v][ch].begin(), ln[v][ch].end(), 0.f); fbv[v][ch] = 0; }
+            lastV = V;
+        }
         // task NB (GEM's Chorus note, 8 Dec): a Rate sync other than 'free' sets the rate from the note length and the
         // song's tempo (the page's 1/(SDIV[sync]*60/bpm)), so the synced presets lock to the beat in 421Thalamus too
         const double syb = cho_sdiv(p.orStr("sync", "free")), cbpm = double(cx.bpm) > 1 ? double(cx.bpm) : 120;
-        const double rate = syb > 0 ? cbpm / 60 / syb : js::max(.01, p.orNum("rate", .6)), dph = rate / sr, dm = js::max(0, p.orNum("depth", 0)) / 100,
-                     bd = js::max(.3, p.orNum("delay", 8)), fb = p.orNum("fb", 0) / 100,
-                     wid = js::max(0, js::min(1, p.nnNum("width", 80) / 100)), mixT = p.nnNum("mix", 50) / 100,   // task NB knob glides
+        const double rate = syb > 0 ? cbpm / 60 / syb : std::max(.01, p.orNum("rate", .6)), dph = rate / sr, dm = std::max(0.0, p.orNum("depth", 0)) / 100,
+                     bdT = std::max(.3, p.orNum("delay", 8)), fbT = p.orNum("fb", 0) / 100 * (fl ? 1 : .5),
+                     widT = std::max(0.0, std::min(1.0, p.nnNum("width", 80) / 100)), mixT = p.nnNum("mix", 50) / 100,   // task NB knob glides
                      hpc = 1 - js::exp(-TAU * p.orNum("lowcut", 20) / sr),
-                     lpc = 1 - js::exp(-TAU * js::min(sr * .45, p.orNum("highcut", 20000)) / sr);
+                     lpc = 1 - js::exp(-TAU * std::min(sr * .45, p.orNum("highcut", 20000)) / sr);
         const bool tri = p.is("shape", "triangle");
         static const double OE[4] = {0, 1.0 / 3, 2.0 / 3, 0}, OD[4] = {0, .25, .5, .75}, OF[4] = {0, 0, 0, 0}, OC[4] = {0, .5, 0, 0};
         const double* off = ens ? OE : dim ? OD : fl ? OF : OC;
-        const double range = fl ? js::min(bd * .92, bd * dm) : dim ? bd * .18 * dm : js::min(bd * .9, dm * js::min(bd * .6, 8));
-        kgM.rate(sr);
+        const double rangeT = fl ? std::min(bdT * .92, bdT * dm) : dim ? bdT * .18 * dm : std::min(bdT * .9, dm * std::min(bdT * .6, 8.0));
+        kgM.rate(sr); kgB.rate(sr, 20); kgR.rate(sr, 20); kgF.rate(sr, 20); kgW.rate(sr, 20);
+        // the two pointers: (sin, cos) of the phases now, turned by the step every sample (set again each block, so they never drift)
+        const double rs = js::sin(TAU * dph), rc = js::cos(TAU * dph), rs2 = js::sin(TAU * dph * .37), rc2 = js::cos(TAU * dph * .37);
+        double S = js::sin(TAU * ph), C = js::cos(TAU * ph), S2 = js::sin(TAU * ph2), C2 = js::cos(TAU * ph2);
+        // each voice's place on the circle: sin(a + b) = sin a cos b + cos a sin b
+        double vc[4], vs[4];
+        for (int v = 0; v < V; v++) { vc[v] = js::cos(TAU * off[v]); vs[v] = js::sin(TAU * off[v]); }
+        double wc = 1, wsn = 0, wLast = -1;
+        const double norm = fl ? 1 : 1 / std::sqrt((double)V), msr = sr / 1000, dMax = (double)(M - 16);
         for (int i = 0; i < n; i++) {
-            const double mix = kgM.step(mixT);
-            ph = std::fmod(ph + dph, 1.0);
-            ph2 = std::fmod(ph2 + dph * .37, 1.0);
+            const double mix = kgM.step(mixT), bd = kgB.step(bdT), range = kgR.step(rangeT), fb = kgF.step(fbT), wid = kgW.step(widT);
+            ph += dph; if (ph >= 1) ph -= 1;
+            ph2 += dph * .37; if (ph2 >= 1) ph2 -= 1;
+            { const double t = S * rc + C * rs; C = C * rc - S * rs; S = t; }
+            { const double t = S2 * rc2 + C2 * rs2; C2 = C2 * rc2 - S2 * rs2; S2 = t; }
+            if (wid != wLast) { wLast = wid; wc = js::cos(TAU * wid * .5); wsn = js::sin(TAU * wid * .5); }
             const double ins[2] = {(double)L[i], (double)R[i]};
             double o[2] = {0, 0};
-            for (int v = 0; v < V; v++)
+            for (int v = 0; v < V; v++) {
+                const double sv = S * vc[v] + C * vs[v], cv = C * vc[v] - S * vs[v];   // this voice's sine and cosine, left
+                const double s2 = ens ? S2 * vc[v] + C2 * vs[v] : 0;
                 for (int ch = 0; ch < 2; ch++) {
-                    const double pp = std::fmod(ph + off[v] + (ch ? wid * .5 : 0), 1.0),
-                                 s = tri ? 1 - 4 * js::abs(std::fmod(pp + .25, 1.0) - .5) : js::sin(TAU * pp),
-                                 s2 = ens ? js::sin(TAU * (ph2 + off[v])) : 0,
-                                 d = (bd + range * (s * .75 + s2 * .25)) * sr / 1000;
-                    std::vector<float>& l = ln[v][ch];
-                    double rp = w - d;
-                    rp = std::fmod(std::fmod(rp, (double)M) + M, (double)M);
-                    const double i0 = std::floor(rp), fr = rp - i0;
-                    const int ii = (int)i0;
-                    const double y = (double)l[ii] * (1 - fr) + (double)l[(ii + 1) % M] * fr;
-                    l[w] = f32(ins[ch] + fbv[v][ch] * fb * (fl ? 1 : .5));
+                    double s;
+                    if (tri) {
+                        double pp = ph + off[v] + (ch ? wid * .5 : 0) + .25; pp -= (double)(int)pp;
+                        s = 1 - 4 * std::fabs(pp - .5);
+                    } else s = ch ? sv * wc + cv * wsn : sv;
+                    double d = (bd + range * (s * .75 + s2 * .25)) * msr;
+                    if (d > dMax) d = dMax;
+                    float* l = ln[v][ch].data();
+                    const double in = ins[ch] + fbv[v][ch] * fb;
+                    l[w] = (in < 1e-20 && in > -1e-20) ? 0.f : (float)in;   // written first: the newest sample is this one
+                    const double y = dsp::fracRead(K, l, mask, w, d);
                     fbv[v][ch] = y;
-                    o[ch] += y * (fl ? 1 : 1 / std::sqrt((double)V));
+                    o[ch] += y * norm;
                 }
+            }
             for (int ch = 0; ch < 2; ch++) {
                 hp[ch] += hpc * (o[ch] - hp[ch]);
                 double y = o[ch] - hp[ch];
@@ -81,7 +112,7 @@ struct Cho : Processor {
                 y = lp[ch];
                 (ch ? oR : oL)[i] = f32(ins[ch] * (1 - mix * .5) + y * mix);
             }
-            w = (w + 1) % M;
+            w = (w + 1) & mask;
         }
         c += n;
         if (c >= 1024) c = 0;

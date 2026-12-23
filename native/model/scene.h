@@ -5,7 +5,7 @@
 //
 // Left out on purpose (Ilja, 21 Dec: the native app has to play, not be bit-for-bit with the web app):
 //  - audio clips and the Sampler's own file: audio decoding comes with a later stage; an audio track is sent with no clips;
-//  - sqOf (the Quality switch's own lookup; a saved p._sq is passed on).
+//  - sqOf (the Quality switch's own table per device): an effect's "q" is passed on as p._sq as it is (fxList).
 #pragma once
 #include "value.h"
 #include "json.h"
@@ -390,6 +390,9 @@ private:
             }
             if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane()));   // Harmonize: the chord lane
             if (f.get("type").str() == "eq" && id.isStr()) p = objWith(p, key("_nbid"), id);   // the name its live spectrum comes under (eqs_spec.h)
+            // the Quality switch (task SE1): "High quality everywhere" writes the effect's "q" ('clean' or 'classic', rest_a.cpp);
+            // the devices read it as p._sq (Drive, Saturate, Auto Filter, Space, Tape Delay, Comb, Clouds). A saved p._sq wins.
+            { Value q = f.get("q"); if (q.isStr() && !q.str().empty() && p.get("_sq").isNull()) p = objWith(p, key("_sq"), q); }
             o.set(key("p"), p);
             out.push_back(o.build());
         }
