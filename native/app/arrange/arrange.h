@@ -382,6 +382,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<MenuItem> laneMenuItems(int track, int lane);   // the lane menu (a submenu of the shape and envelope menus)
   // automation by hand (arrange/lane_hand.h)
   void laneHeld();                                            // a held line changed: the engine hears it, at most 20 times a second
+  void plugMoved(bool based = false);  // a plug-in's own values changed: what its lanes and modulators start from
   void envelopesChanged(bool rows = false);                   // clip envelopes changed: drawing + the scene
   void dropClipSelection();                                   // dots or envelopes were selected: the clips are not any more
   void lanesMenu(int track, SkPoint at);                      // right-click on the header's pencil or lanes button
@@ -573,6 +574,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSettle;                   // Stop, an edit, a value, another selected or armed track: what waits for quiet starts to count again (rest/autofreeze.h)
   std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
+  std::function<void(bool otherSong)> onBeforeLoad; // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
   std::function<void(int track)> onEditTrack;       // task WLP2: the header's e button (AppCore shows the devices dock)

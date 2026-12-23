@@ -1,8 +1,9 @@
 // AudioLab plug-in host layer: the one interface the engine talks to, whatever the plug-in format is.
-// Task NM1. Today there is one implementation (VST3, vst3_format.cpp). Audio Units, CLAP and VST2 are meant
-// to be added as further PluginFormat classes behind this same header; nothing in here names a format's
-// own types, so the engine, the mixer, the project file and the tests do not change when one is added.
+// Task NM1. Three implementations: VST3 (vst3_format.cpp), CLAP (clap_format.cpp) and, on the Mac, Audio Units
+// (au_format.mm). Nothing in here names a format's own types, so the engine, the mixer, the project file and the tests do
+// not change when one is added. Which format a plug-in has is told by its path (formatOf).
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -13,8 +14,8 @@
 namespace al {
 
 struct PluginInfo {
-    std::string format;      // "vst3" (later "au", "clap", "vst2")
-    std::string path;        // the bundle or file on disk
+    std::string format;      // "vst3", "clap" or "au"
+    std::string path;        // the bundle or file on disk; an Audio Unit: "au:" and its three codes (the system finds the file)
     std::string uid;         // the format's own id of this plug-in inside the bundle
     std::string name, vendor, version, categories, sdk;
     bool isInstrument = false, isEffect = false;
@@ -40,7 +41,9 @@ struct NoteEvent { int offset = 0; bool on = true; int channel = 0, pitch = 60; 
 struct ProcessContext {
     double sampleRate = 48000, tempo = 120;
     int64_t samplePos = 0;
+    double beat = NAN;        // the song's beat at samplePos; NAN: counted from samplePos at this tempo
     bool playing = true;
+    double beats() const { return std::isfinite(beat) ? beat : (double)samplePos / sampleRate * tempo / 60.0; }
 };
 
 // What a plug-in told the host from its own window (VST3: IComponentHandler).
@@ -92,6 +95,9 @@ public:
     virtual std::vector<ParamInfo> params() const = 0;
     virtual double getParam(uint32_t id) const = 0;
     virtual void setParam(uint32_t id, double value) = 0;            // from the host (automation, the device strip)
+    // Audio thread, between two blocks: a lane or a modulator moves it. Never waits and never allocates; the host's own picture of
+    // the value (getParam) may stay where the hand left it.
+    virtual void automate(uint32_t id, double value) { setParam(id, value); }
     virtual std::string paramText(uint32_t id, double value) const = 0;
     // Sets sample rate, largest block and real time / export. May be called again when the device changes.
     virtual bool prepare(double sampleRate, int maxBlock, bool offline, std::string& err) = 0;
@@ -148,6 +154,8 @@ struct ScanResult {
     std::string error;
     std::vector<PluginInfo> plugins;
     double seconds = 0;
+    std::string stamp;                // when the file last changed (bundleStamp): the same stamp needs no second look
+    bool same = false;                // not looked at: the asker knows this file and stamp already
 };
 
 class PluginFormat {
@@ -156,6 +164,9 @@ public:
     virtual std::string name() const = 0;
     virtual std::vector<std::string> defaultFolders() const = 0;
     virtual std::vector<std::string> findBundles(const std::vector<std::string>& folders) const = 0;
+    // A format whose plug-ins the system lists without loading them (Audio Units) answers them here; the others by file.
+    virtual bool listsAll() const { return false; }
+    virtual std::vector<ScanResult> listAll() { return {}; }
     // Loads the bundle in THIS process and lists what is inside. Only the scanner child process calls this.
     virtual ScanResult scanInProcess(const std::string& path) = 0;
     virtual std::unique_ptr<PluginInstance> create(const PluginInfo& info, std::string& err) = 0;
@@ -164,6 +175,14 @@ public:
 };
 
 PluginFormat* vst3Format();
+PluginFormat* clapFormat();
+PluginFormat* auFormat();                          // null where there are no Audio Units
+std::vector<PluginFormat*> pluginFormats();        // those of this system, the one to prefer first
+PluginFormat* formatOf(const std::string& path);   // by the path: ".clap", "au:...", else VST3
+// a plug-in may ask for a call on the main thread: how such a call gets there (returns at once)
+void setPluginMainPost(std::function<void(std::function<void()>)> post);
+std::vector<std::string> findPluginFiles(const std::vector<std::string>& folders, const std::string& extension);
+std::string bundleStamp(const std::string& bundle);
 
 // --- scanning in a separate process, so a bad plug-in cannot take the app down -----------------------
 // The scanner child: call this first thing in main(); if the arguments say "scan one bundle" it does so,

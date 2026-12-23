@@ -15,6 +15,7 @@
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
 
+#include "devices/plug_face.h"
 #include "../../dsp/al_level.h"
 #include "ai/audio.h"
 #include "arrange/lane_hand.h"
@@ -189,6 +190,13 @@ void ArrangeScreen::laneHeld() {
   if (t - fHeldSent < 0.05) return;
   fHeldSent = t;
   pushAuto();
+}
+
+void ArrangeScreen::plugMoved(bool based) {
+  if (!fSong || fRec.active) return;
+  if (based) { pushAuto(); return; }
+  for (const std::string& id : fAutoPids)
+    if (dev::plugParam(id.substr(id.rfind(':') + 1))) { pushAuto(); return; }
 }
 
 void ArrangeScreen::envelopesChanged(bool) {

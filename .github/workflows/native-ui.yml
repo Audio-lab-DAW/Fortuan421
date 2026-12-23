@@ -13,6 +13,7 @@ on:
     paths:
       - 'native/app/**'
       - 'native/engine/**'
+      - 'native/host/**'
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
@@ -23,6 +24,7 @@ on:
     paths:
       - 'native/app/**'
       - 'native/engine/**'
+      - 'native/host/**'
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
@@ -70,7 +72,7 @@ jobs:
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
-          cmake --build build --target al-strict-synth > /dev/null
+          cmake --build build --target al-strict-synth al-clap-test > /dev/null
       - name: App icon files
         run: python3 tools/native-app/check_icon.py
       - name: Headless checks (widget gallery script, dirty areas, idle = no frames, screenshots vs golden)
@@ -136,7 +138,24 @@ jobs:
         run: |
           build/fortuan_native_plugins_test --out nui-out/plugins | tee plugins.txt
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
+          build/fortuan_native_play_test --plugins build/CLAP | tee plugins-clap.txt
+          build/fortuan_native_play_test --plugin-lanes build/CLAP | tee plugins-lanes.txt
           { echo "### Linux plug-ins"; echo; echo '```'; tail -1 plugins.txt; cat plugins-e2e.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: ARA (task ARA) - the app's ARA host and the linked engine with Celemony's test plug-in, which checks every call of the host
+        env:
+          ARA_SDK_COMMIT: a2b1aac1d1d5c4eed387db85a9c0cdb7d460254c   # ARA SDK (Apache 2.0), 26 Jun 2026; the same as native-ci.yml
+        run: |
+          git clone --quiet https://github.com/Celemony/ARA_SDK.git "$RUNNER_TEMP/ARA_SDK"
+          git -C "$RUNNER_TEMP/ARA_SDK" checkout --quiet "$ARA_SDK_COMMIT" && git -C "$RUNNER_TEMP/ARA_SDK" submodule update --quiet --init --recursive --depth 1
+          cmake -S "$RUNNER_TEMP/ARA_SDK/ARA_Examples" -B build-ara -DCMAKE_BUILD_TYPE=Release -DARA_VST3_SDK_DIR="$RUNNER_TEMP/vst3sdk" -DARA_SETUP_DEBUGGING=OFF > cmake-ara.txt 2>&1 || { tail -40 cmake-ara.txt; exit 1; }
+          cmake --build build-ara --target ARATestPlugInVST3 -j 4 > build-ara.txt 2>&1 || { tail -40 build-ara.txt; exit 1; }
+          mkdir -p ara-vst/ARATestPlugIn.vst3/Contents/x86_64-linux
+          cp "$(find build-ara -name ARATestPlugIn.vst3 -type f | head -1)" ara-vst/ARATestPlugIn.vst3/Contents/x86_64-linux/ARATestPlugIn.so
+          # two runs, as the app is closed and started again: edit and save, then open and find the plug-in as it was left
+          build/fortuan_native_play_test --ara "$PWD/ara-vst" 2> ara-1.err | tee ara-e2e.txt || { tail -20 ara-1.err; echo "::error title=ARA::the app's ARA path failed"; exit 1; }
+          build/fortuan_native_play_test --ara-again "$PWD/ara-vst" 2> ara-2.err | tee -a ara-e2e.txt || { tail -20 ara-2.err; echo "::error title=ARA::the saved ARA edits did not come back"; exit 1; }
+          if grep -q ARA_ASSERT ara-1.err ara-2.err; then grep -h -A2 ARA_ASSERT ara-1.err ara-2.err | head -20; echo "::error title=ARA::the test plug-in found a call against ARA's rules"; exit 1; fi
+          { echo "### Linux ARA"; echo; echo '```'; cut -c1-200 ara-e2e.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Files, export, recording (stage 16) - codecs, loudness, Export window, stems, Save As, 421Thalamus render
         run: |
           set -o pipefail

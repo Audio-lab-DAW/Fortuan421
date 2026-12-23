@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 12): ctl::Model over the open song (see song_model.h).
+#include "devices/plug_face.h"
 #include "ctl/song_model.h"
 #include "core/safe_text.h"
 
@@ -448,11 +449,11 @@ CList SongModel::browse(int kind, int level, const std::vector<int>& path) {
   if (kind == 2) {
     const auto ds = fArr.song() ? dev::devicesOfTrack(fArr.song()->trackValue(selectedTrack())) : std::vector<dev::DeviceState>();
     const int i = at(path, 1);
-    const dev::DeviceDef* d = i >= 0 && i < (int)ds.size() ? dev::Catalog::get().find(ds[(size_t)i].type, ds[(size_t)i].inst) : nullptr;
+    const dev::DeviceDef* d = i >= 0 && i < (int)ds.size() ? dev::defOf(ds[(size_t)i]) : nullptr;
     l.title = level == 0 ? "Group" : level == 1 ? "Device" : "Preset";
     if (level == 1)
       for (auto& s : ds) {
-        const dev::DeviceDef* q = dev::Catalog::get().find(s.type, s.inst);
+        const dev::DeviceDef* q = dev::defOf(s);
         l.items.push_back(q ? q->name : s.type);
       }
     else if (d && level == 0) l.items = foldersOf(*d);
@@ -490,7 +491,7 @@ std::vector<int> SongModel::browseStart(int kind, int device, int row) {
   row = std::clamp(row, 0, std::max(0, (int)ds.size() - 1));
   if (ds.empty()) return {0, 0, 0};
   const dev::DeviceState& s = ds[(size_t)row];
-  if (const dev::DeviceDef* d = dev::Catalog::get().find(s.type, s.inst))
+  if (const dev::DeviceDef* d = dev::defOf(s))
     for (int g = 0; g < (int)foldersOf(*d).size(); ++g) {
       const auto ps = inFolder(*d, g);
       for (int i = 0; i < (int)ps.size(); ++i)
@@ -508,11 +509,15 @@ bool SongModel::applyPreset(const std::vector<int>& path, bool live) {
   const int row = at(path, 1);
   if (row < 0 || row >= (int)ds.size()) return false;
   dev::DeviceState st = ds[(size_t)row];
-  const dev::DeviceDef* d = dev::Catalog::get().find(st.type, st.inst);
+  const dev::DeviceDef* d = dev::defOf(st);
   if (!d) return false;
   const auto ps = inFolder(*d, at(path, 0));
   const int i = at(path, 2);
   if (i < 0 || i >= (int)ps.size()) return false;
+  if (st.type == "vst3") {  // the plug-in's own list; its settings are not the song's
+    if (dev::plugPreset) dev::plugPreset(st.s["key"], ps[(size_t)i]->id);
+    return true;
+  }
   const char* key = st.inst ? "inst" : "fx";
   if (!fTry.on) { s->endGesture(); fTry = {true, idOf(t), key, T.get(key), s->history().undoSteps().size()}; }
   st.apply(*d, *ps[(size_t)i]);

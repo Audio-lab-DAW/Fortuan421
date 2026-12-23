@@ -1,6 +1,7 @@
 #include "frame/settings.h"
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
+#include "plugins/settings_page.h"
 #include "frame/splash.h"
 
 #include <algorithm>
@@ -433,6 +434,10 @@ class SettingsView : public Box {
       addPreview(c, t.id, fPrefs);
       if (t.id == "mixer")
         addMixerPage(c, fPrefs, [this](View* to, const char* id) {
+          if (const SettingRow* r = findSetting(id)) { fRows.push_back(to->add<RowView>(*r, fPrefs, fRun, "")); fRows.back()->last = true; }
+        });
+      else if (t.id == "plugins")
+        plug::addPluginsPage(c, fPrefs, [this](View* to, const char* id) {
           if (const SettingRow* r = findSetting(id)) { fRows.push_back(to->add<RowView>(*r, fPrefs, fRun, "")); fRows.back()->last = true; }
         });
       else for (auto& r : t.rows) addRow(c, r, "");

@@ -286,11 +286,16 @@ class Song {
   std::string redoLabel() const { return fStore.canRedo() ? fStore.redoSteps().back().label : ""; }
   bool dirty() const { return fStore.seq() != fSavedSeq || fViewDirty; }
   // things the song keeps that are no edit (the devices floating over the arrangement): saved with it, never in the undo history
+  long plugsOpened() const { return (long)fOpenNo; }  // another number for every opened song
   fm::Value viewValue(const char* key) const { return fFile.view.get(key); }
   void setViewValue(const char* key, fm::Value v);
   // ---- the settings of the song's VST3 plug-ins (song/plugs.cpp), by the plug-in's key; they are no undo steps
   std::string plugState(const std::string& key) const;                  // base64, "" = as the plug-in starts
   bool setPlugState(const std::string& key, const std::string& state);  // false = it is that already
+  fm::Value plugBases(const std::string& key) const { return fFile.view.get("plugs").get(key).get("b"); }  // {"p7": 0.5}: where the knobs stand that a modulator moves
+  void setPlugBases(const std::string& key, const std::map<std::string, double>& b);
+  double plugZoom(const std::string& key) const;           // the size of its window, 0 = never changed
+  void setPlugZoom(const std::string& key, double z);
   bool knowsPlug(const std::string& key) const { return fPlugKeys.count(key) > 0; }  // a plug-in of this song, or of its undo steps
   fm::Value withPlugStates(const fm::Value& v) const;                    // a song value or a device that leaves this song
   uint64_t plugEdits = 0;                                               // grows when settings changed
@@ -803,10 +808,11 @@ fm::Value ptsValue(const std::vector<Pt>& pts);
 void cutClipBy(const fm::Value& c, double loc, fm::Value& a, fm::Value& b, const TempoMap& tempo);
 SkColor parseColor(std::string_view css, SkColor fallback);
 
-// task NUI13 (ARA, as the page's nbAraFx): when set, the first plug-in on an audio track that the filter says offers ARA
-// (by its bundle path and uid) gets "ara":true in the scene and plays the track's clips. Null = off (the default).
 // the file of a Cortex's model: `id` as in inst.ma, `model` = the song's own one ({name, g, b64, p64}) or nothing; "" = none
 void setCortexFiles(std::function<std::string(const std::string& id, const fm::Value& model)> file);
+// task ARA: when set, the first effect on an audio track that the filter says offers ARA (by its bundle path and uid)
+// gets "ara":true in the scene and plays the track's clips itself (what stands before it in the chain is not heard).
+// Null = off.
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok);
 // Settings > Audio > Internal headroom and Bit-perfect: how much quieter than its fader the master runs (-6 dB as it comes).
 // The scene (playing and exports) and every live move of the master level read it here.

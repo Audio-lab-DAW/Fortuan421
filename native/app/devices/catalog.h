@@ -97,7 +97,7 @@ struct DeviceDef {
   std::vector<Tab> tabs;          // always >= 1 (made by the layout rule when the page has none)
   std::vector<Preset> presets;
   // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
-  bool automates() const { return type != "sdly" && type != "vst3"; }
+  bool automates() const { return type != "sdly"; }
   fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
   std::string startId;
   std::string path, uid;          // a VST3 plug-in of this computer (type plugType(path, uid)); "" = a device of the app

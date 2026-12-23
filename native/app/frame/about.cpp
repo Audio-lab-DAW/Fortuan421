@@ -143,7 +143,7 @@ class AboutView : public View {
     fFacts.push_back({"SOUND", i.engine});
     if (i.instruments > 0) fFacts.push_back({"INSTRUMENTS", std::to_string(i.instruments)});
     if (i.effects > 0) fFacts.push_back({"EFFECTS", std::to_string(i.effects)});
-    if (i.plugins >= 0) fFacts.push_back({"VST3 PLUG-INS", std::to_string(i.plugins)});
+    if (i.plugins >= 0) fFacts.push_back({"PLUG-INS", std::to_string(i.plugins)});
     fFacts.push_back({"PLATFORM", plat});
     const std::string info = "Fortuan " + (i.product.empty() ? i.version : i.product + " (app " + i.version + ")") + " · " + i.engine + " · " + i.platform + " · " + i.build;
     fCopy = add<CardButton>("Copy details", [win, info] { win->host().setClipboardText(info); win->notify("Copied", 1); });

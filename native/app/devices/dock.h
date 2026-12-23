@@ -34,6 +34,7 @@ class DevicesDock : public ui::View {
   std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
   std::string trackId() const;
   void openBrowser(bool inst);
+  void plugMoved(const std::string& key, bool other);  // a plug-in's values changed; other = its description, too
   void openPluginBrowser(bool inst);  // with only the VST3 plug-ins
   // Change (a device's rail): the browser swaps that device on the track at once; keep = false brings the old one back.
   // The whole visit is one undo step.

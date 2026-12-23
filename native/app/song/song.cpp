@@ -1312,21 +1312,22 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
   Value sc = fm::scene::build(song, o);
   if (part) sc = fm::objWith(sc, fm::key("master"), Value::num(1));  // no headroom: it plays through the master again
   sc = plugsInScene(sc);
-  if (gAra) {  // task NUI13: ARA plug-in first on an audio track plays its clips
+  if (gAra) {  // task ARA: the first ARA plug-in (Melodyne...) among an audio track's effects plays the track's clips
     Value nodes = sc.get("nodes");
     std::vector<Value> out;
     for (size_t i = 0; i < nodes.size(); ++i) {
       Value n = nodes.at(i);
       Value fx = n.get("fx");
-      if (text(n.get("kind")) == "audio" && fx.size() > 0 && text(fx.at(0).get("type")) == "vst3") {
-        Value f0 = fx.at(0), p = f0.get("p");
-        if (gAra(text(p.get("path")), text(p.get("uid")))) {
+      if (text(n.get("kind")) == "audio")
+        for (size_t k = 0; k < fx.size(); ++k) {
+          const Value f = fx.at(k), p = f.get("p");
+          if (text(f.get("type")) != "vst3" || !gAra(text(p.get("path")), text(p.get("uid")))) continue;
           std::vector<Value> L;
-          for (size_t k = 0; k < fx.size(); ++k) L.push_back(fx.at(k));
-          L[0] = fm::objWith(f0, fm::key("p"), fm::objWith(p, fm::key("ara"), Value::boolean(true)));
+          for (size_t j = 0; j < fx.size(); ++j) L.push_back(fx.at(j));
+          L[k] = fm::objWith(f, fm::key("p"), fm::objWith(p, fm::key("ara"), Value::boolean(true)));
           n = fm::objWith(n, fm::key("fx"), fm::makeArr(std::move(L)));
+          break;
         }
-      }
       out.push_back(n);
     }
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
@@ -1455,6 +1456,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             if (pa != playAs.end()) A.set(fm::key("file"), Value::str(pa->second));  // the clip devices' render (warp included)
             else if (ww != warpWav.end()) A.set(fm::key("file"), Value::str(ww->second));
             else A.set(fm::key("file"), Value::str(absPath(w->second) ? w->second : audioDir + "/" + w->second));
+            A.set(fm::key("id"), Value::str(c.id));  // task ARA: an ARA plug-in's selection and notes name the clip
             A.set(fm::key("at"), Value::num(c.start));
             A.set(fm::key("off"), Value::num(pa != playAs.end() ? c.cut * spb : ww != warpWav.end() ? tempo.span(c.start - c.off, c.start) : c.off * spb));
             A.set(fm::key("dur"), Value::num(c.len * spb));
