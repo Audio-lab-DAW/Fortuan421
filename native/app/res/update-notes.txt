@@ -1,3 +1,4 @@
+v1.838 The tracks, Controls and Arrange / Clips / Live go over the time ruler when you scroll up, instead of behind it. Arrange / Clips / Live stand over the ruler's left end, so the first track starts higher and there is more room.
 v1.837 The keyboard piano shows only its keys until the mouse is near; then all its buttons come out above them. The pin is gone and the buttons are lower.
 v1.837 The keyboard button in the transport bar has two halves: play notes with your computer's keyboard, and show or hide the window.
 v1.837 Quantize is always in view in the note editor: on or off, grid, strength and swing, live while you drag. The Advanced button opens a panel with a picture of the notes before and after, grooves, timing, feel, length, 14 presets and slots A to D.

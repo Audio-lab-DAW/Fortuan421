@@ -316,7 +316,6 @@ void ArrangeScreen::syncSectionRow() {
   if (!sectionRow) return;
   sectionRow->sync();
   fSectionSpacer->height(ArrSectionRow::kSecH + (fSong && !fSong->markers.empty() ? ArrSectionRow::kMarkH : 0));
-  placeModes();
 }
 
 // something was added to a row that is off: it comes on (and stays, as if the button was pressed)
