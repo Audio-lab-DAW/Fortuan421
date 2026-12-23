@@ -248,9 +248,15 @@ float FloatHolder::place(View* main) {
     fStale = true;
     float whole = 0;
     for (const SkRect& r : window()->floating.rects) whole += r.width() * r.height();
-    wakeAt(std::max(now(), fTaken + (area < whole * 0.02f ? 0.5 : 0.05)));
+    // A scroll behind the glass is followed in every frame (up to about 60 a second), a playhead or a level 20 times a
+    // second. It was 20 and 2, and a note of a change only asked for a wake, which came a frame late: with the
+    // see-through glass of 23 Dec that showed as standing frames and jumps, Ilja's "flicker". The change is known before
+    // this frame is painted, so the panels go into this very frame when their time has come.
+    const double hz = std::clamp(window()->host().displayHz(), 30.0, 480.0);
+    const double due = fTaken + (area < whole * 0.02f ? 0.05 : 0.014);
+    if (area >= whole * 0.02f && now() + 1 / hz >= due) invalidate(all()); else wakeAt(std::max(now(), due));
   };
-  if (all().isEmpty()) { fSmall.reset(); fSoft.reset(); fPic.reset(); }
+  if (all().isEmpty()) { fSmall.reset(); fSoft.reset(); fPic.reset(); fHalf.clear(); }
   fStale = true;
   return main ? end * s : 0;
 }
@@ -286,7 +292,24 @@ void FloatHolder::take(SkCanvas* c) {
   SkPaint copy;
   copy.setBlendMode(SkBlendMode::kSrc);
   const SkRect to = SkRect::Make(sz);
-  fSmall->getCanvas()->drawImageRect(now0, to, SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear), &copy);
+  // Shrunk by halves, each an average of four pixels, down to the small picture. One step from full size (as it was)
+  // reads only a few of the pixels, so a thin line, a note or a grid line came and went as it moved: the glass flickered
+  // (Ilja, 23 Dec 2026). The halves are small surfaces kept between pictures.
+  sk_sp<SkImage> img = now0;
+  SkISize cur = px.size();
+  const SkSamplingOptions lin(SkFilterMode::kLinear);
+  for (size_t i = 0; cur.width() >= sz.width() * 2 && cur.height() >= sz.height() * 2 && i < 6; ++i) {
+    const SkISize half{(cur.width() + 1) / 2, (cur.height() + 1) / 2};
+    if (half.width() <= sz.width() && half.height() <= sz.height()) break;
+    if (fHalf.size() <= i) fHalf.emplace_back();
+    if (!fHalf[i] || fHalf[i]->width() != half.width() || fHalf[i]->height() != half.height()) fHalf[i] = c->makeSurface(SkImageInfo::MakeN32Premul(half, c->imageInfo().refColorSpace()));
+    if (!fHalf[i]) break;
+    fHalf[i]->getCanvas()->drawImageRect(img, SkRect::MakeWH(cur.width() * 0.5f, cur.height() * 0.5f), lin, &copy);
+    img = fHalf[i]->makeImageSnapshot();
+    cur = half;
+  }
+  fSmall->getCanvas()->drawImageRect(img, SkRect::Make(SkIRect::MakeSize(cur)), to, lin, &copy, SkCanvas::kFast_SrcRectConstraint);
+  img.reset();
   copy.setImageFilter(SkImageFilters::Blur(kBlur / kDown, kBlur / kDown, SkTileMode::kClamp, nullptr, to));
   fPic.reset();  // or the surface keeps the old picture and copies itself
   fSoft->getCanvas()->drawImage(fSmall->makeImageSnapshot(), 0, 0, SkSamplingOptions(), &copy);
