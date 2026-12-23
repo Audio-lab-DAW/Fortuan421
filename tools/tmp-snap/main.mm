@@ -16,6 +16,8 @@ static int child(const std::string& mode) { @autoreleasepool {
   if (mode[0] == 'o') { [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory]; [NSApp finishLaunching]; }
   else al::plugShotStart();
   if (mode.back() == '+') { [NSApp activateIgnoringOtherApps:YES]; [NSRunningApplication.currentApplication activateWithOptions:3]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; }
+  if (mode == "new+") { NSAlert* q = [NSAlert new]; q.messageText = @"Sign in?"; printf("question answered: %ld\n", (long)[q runModal]);
+    NSPanel* p = [[NSPanel alloc] initWithContentRect:NSMakeRect(500, 500, 200, 200) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO]; p.releasedWhenClosed = NO; p.floatingPanel = YES; [p makeKeyAndOrderFront:nil]; [p center]; }
   printf("may capture the screen: %d, macOS %s\n", CGPreflightScreenCaptureAccess(), NSProcessInfo.processInfo.operatingSystemVersionString.UTF8String);
   for (int kind = 0; kind < 2; ++kind) for (double x : {100.0, -20000.0}) {
     NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(x, 100, 400, 300) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
@@ -30,7 +32,7 @@ static int child(const std::string& mode) { @autoreleasepool {
     // one plain colour would be taken for empty: a label over it
     NSTextField* t = [NSTextField labelWithString:@"PLUG-IN"]; t.font = [NSFont boldSystemFontOfSize:70]; t.frame = NSMakeRect(20, 100, 370, 90); [v addSubview:t]; al::plugShotRun(1);
     al::PlugSnapSpot s; s.window = w.windowNumber; s.w = 400; s.h = 300; std::string e, e2;
-    printf("%s at %.0f\n", kind ? "Metal" : "OpenGL", x);
+    printf("%s at %.0f, level %ld, on a screen: %d, visible %d\n", kind ? "Metal" : "OpenGL", x, (long)w.level, w.screen != nil, w.visible);
     auto t0 = std::chrono::steady_clock::now(); bool a = al::plugSnapWindow(s, "/tmp/a", e);
     printf("  window server: %d %s, %.0f ms\n", a, e.c_str(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
     bool b = al::plugSnapView((__bridge void*)v, 400, 300, "/tmp/b", e2); printf("  the view itself: %d %s\n", b, e2.c_str());
@@ -47,11 +49,12 @@ int main(int c, char** v) { if (c > 1) return child(v[1]); @autoreleasepool {
     printf("=== %s: app active before: %d, key window: %d\n", mode, NSApp.active, w.keyWindow); fflush(stdout);
     pid_t pid = 0; const char* av[] = {v[0], mode, nullptr};
     posix_spawn(&pid, NSBundle.mainBundle.executablePath.UTF8String, nullptr, nullptr, const_cast<char**>(av), environ);
-    int n = 0, front = 0, lost = 0, dock = 0, st = 0;
+    int seen = 0, n = 0, front = 0, lost = 0, dock = 0, st = 0;
     while (waitpid(pid, &st, WNOHANG) != pid) { al::plugShotRun(0.03); ++n;
       front += NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == pid; lost += !NSApp.active || !w.keyWindow;
+      for (NSDictionary* d in CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID))) if ([d[(id)kCGWindowOwnerPID] intValue] == pid && [d[(id)kCGWindowLayer] longValue] >= 0) { CGRect b; CGRectMakeWithDictionaryRepresentation((CFDictionaryRef)d[(id)kCGWindowBounds], &b); seen += b.origin.x > -5000; }
       NSRunningApplication* r = [NSRunningApplication runningApplicationWithProcessIdentifier:pid]; dock += r && r.activationPolicy == NSApplicationActivationPolicyRegular; }
-    printf("=== %s: %d looks, helper in front %d, keyboard lost %d, Dock icon %d, exit %d\n", mode, n, front, lost, dock, st); fflush(stdout);
-    if (mode[0] == 'n' && (front || lost || st)) bad = 1;
+    printf("=== %s: %d looks, helper in front %d, keyboard lost %d, Dock icon %d, windows seen %d, exit %d\n", mode, n, front, lost, dock, seen, st); fflush(stdout);
+    if (mode[0] == 'n' && (front || lost || dock || seen || st)) bad = 1;
   }
   return bad; } }

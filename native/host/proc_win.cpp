@@ -37,7 +37,7 @@ static std::wstring quote(const std::wstring& a) {
     return q + L"\"";
 }
 
-ChildResult run(const std::string& exe, const std::vector<std::string>& args, int timeoutSeconds, bool captureOut) {
+ChildResult run(const std::string& exe, const std::vector<std::string>& args, int timeoutSeconds, bool captureOut, const std::function<bool()>& stopped) {
     ChildResult r;
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
     HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
@@ -67,7 +67,9 @@ ChildResult run(const std::string& exe, const std::vector<std::string>& args, in
         while (ReadFile(rd, buf, sizeof buf, &n, nullptr) && n > 0) r.out.append(buf, n);
         readDone = true;
     });
-    DWORD w = WaitForSingleObject(pi.hProcess, timeoutSeconds > 0 ? (DWORD)timeoutSeconds * 1000u : INFINITE);
+    DWORD w = WAIT_TIMEOUT;
+    if (!stopped) w = WaitForSingleObject(pi.hProcess, timeoutSeconds > 0 ? (DWORD)timeoutSeconds * 1000u : INFINITE);
+    else for (int i = 0; w == WAIT_TIMEOUT && (timeoutSeconds <= 0 || i < timeoutSeconds * 20) && !stopped(); i++) w = WaitForSingleObject(pi.hProcess, 50);
     if (w == WAIT_TIMEOUT) { r.timedOut = true; TerminateProcess(pi.hProcess, 0xA1A1); WaitForSingleObject(pi.hProcess, 5000); }
     DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code); r.exitCode = code;
     r.crashed = !r.timedOut && code >= 0xC0000000u;   // an exception; abort() ends with 3, which the caller tells apart

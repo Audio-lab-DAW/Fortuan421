@@ -48,6 +48,18 @@ struct Grab {
 void answer(Class c, SEL s, id block) {
     if (Method m = class_getInstanceMethod(c, s)) class_replaceMethod(c, s, imp_implementationWithBlock(block), method_getTypeEncoding(m));
 }
+
+const NSInteger kUnder = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;   // under the desktop picture
+void (*gLevel)(id, SEL, NSInteger) = nullptr;                                 // NSWindow's own setLevel:
+void under(NSWindow* w) {
+    if (w.level != kUnder) gLevel(w, @selector(setLevel:), kUnder);
+    w.ignoresMouseEvents = YES;
+}
+// this way of showing a window (it takes the sender, or nothing) puts it under the desktop picture first
+void lieUnder(SEL s) {
+    auto was = (void (*)(id, SEL, id))method_getImplementation(class_getInstanceMethod(NSWindow.class, s));
+    answer(NSWindow.class, s, ^(NSWindow* w, id sender) { under(w); was(w, s, sender); });
+}
 }  // namespace
 
 bool plugSnapWindow(const PlugSnapSpot& s, const std::string& file, std::string& err) {
@@ -104,6 +116,24 @@ void plugShotStart() {
     answer(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id, BOOL) {});
     answer(NSApplication.class, NSSelectorFromString(@"activate"), ^(id) {});
     answer(NSRunningApplication.class, @selector(activateWithOptions:), ^BOOL(id, NSUInteger) { return NO; });
+    // No window of it is ever seen, also none that the plug-in opens itself (a welcome, a sign-in): all lie under the desktop
+    // picture. There they are on a screen, unlike beside it, where many plug-ins do not draw at all.
+    lieUnder(@selector(orderFront:));
+    lieUnder(@selector(makeKeyAndOrderFront:));
+    lieUnder(@selector(orderFrontRegardless));
+    Method order = class_getInstanceMethod(NSWindow.class, @selector(orderWindow:relativeTo:));
+    auto order0 = (void (*)(id, SEL, NSInteger, NSInteger))method_getImplementation(order);
+    answer(NSWindow.class, @selector(orderWindow:relativeTo:), ^(NSWindow* w, NSInteger place, NSInteger other) {
+        if (place != NSWindowOut) under(w);
+        order0(w, @selector(orderWindow:relativeTo:), place, other);
+    });
+    gLevel = (void (*)(id, SEL, NSInteger))method_getImplementation(class_getInstanceMethod(NSWindow.class, @selector(setLevel:)));
+    answer(NSWindow.class, @selector(setLevel:), ^(NSWindow* w, NSInteger) { gLevel(w, @selector(setLevel:), kUnder); });
+    answer(NSWindow.class, @selector(occlusionState), ^NSUInteger(id) { return NSWindowOcclusionStateVisible; });   // so that it draws
+    // a question that would wait for an answer is taken back at once: nobody sees it
+    answer(NSApplication.class, @selector(runModalForWindow:), ^NSInteger(id, NSWindow*) { return NSModalResponseAbort; });
+    static id busy = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"plug-in picture"];
+    (void)busy;   // no nap for a program without a window to see
     [NSApp finishLaunching];
 }
 

@@ -654,11 +654,11 @@ bool scannerChild(int argc, char** argv, int& code) {
     (void)argc; (void)argv; (void)code; return false;
 #endif
 }
-bool plugWindowPicture(const std::string& path, const std::string& uid, const std::string& file, int seconds) {
+bool plugWindowPicture(const std::string& path, const std::string& uid, const std::string& file, int seconds, const std::function<bool()>& stopped) {
 #ifdef AL_WITH_VST3
-    return !E.selfExe.empty() && plugShot(E.selfExe, path, uid, file, seconds);
+    return !E.selfExe.empty() && plugShot(E.selfExe, path, uid, file, seconds, stopped);
 #else
-    (void)path; (void)uid; (void)file; (void)seconds; return false;
+    (void)path; (void)uid; (void)file; (void)seconds; (void)stopped; return false;
 #endif
 }
 void init(const char* argv0) {

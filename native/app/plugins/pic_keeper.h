@@ -2,9 +2,11 @@
 // after the start and after each look for plug-ins, when a plug-in's window opened, and for all of them when the user asks
 // (Settings > Plug-ins > Pictures). Nothing runs while nothing changes, and no window is pictured while the song plays.
 #pragma once
+#include <atomic>
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 
@@ -57,6 +59,7 @@ class PicKeeper : public ui::View {
   std::deque<std::string> fQueue;                   // takeAll: types
   int fAll = 0, fDone = 0;
   bool fBusy = false;
+  std::shared_ptr<std::atomic<bool>> fStop;         // ends the process that is open now
   std::string fName;
   PicWork fWork;                                    // last: its thread ends first
 };
