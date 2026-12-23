@@ -18,6 +18,8 @@
 #include "core/text.h"
 #include "core/ui/theme.h"
 #include "include/core/SkColorFilter.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkRRect.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
 #include "platform/platform.h"
@@ -157,8 +159,13 @@ class View {
   float pixelScale() const;             // device pixels per local point (to move a line by whole pixels)
 
   // ---- hooks for subclasses
-  virtual void coverRects(std::vector<SkRect>& out) const { out.push_back(winRect()); }  // what of it hides a moving line of an earlier view
-  virtual SkRect areaRect() const { return winArea(); }  // where the thin outline of the active area goes, window points
+  // what of it hides a moving line of an earlier view, window points: a view that is not a plain rectangle (round corners, a
+  // tab, panels with gaps) gives its real shape, or the line stops short of it. Rounded rectangles only: they clip cheaply.
+  virtual void covers(std::vector<SkRRect>& out) const { out.push_back(SkRRect::MakeRect(winRect())); }
+  // the shape this view is painted in, own points. The outline of the active area follows it, so a view that paints round
+  // corners or a tab returns that same shape here (and paints with it)
+  virtual SkPath outlinePath() const { return SkPath::Rect(area()); }
+  SkPath winShape() const;  // the same in window points
   virtual void paint(SkCanvas* c, const Ctx& x) {}      // local points, under the children
   virtual void paintOver(SkCanvas* c, const Ctx& x) {}  // over the children (scroll bars, rings)
   // over the finished picture on every presented frame, local points; clipped to what is visible of this view: later
@@ -181,6 +188,7 @@ class View {
   virtual void themeChanged() {}                 // drop cached text and colours
   virtual bool tick(double now) { return false; }  // animation step; true = keep ticking
   virtual void wake(double now) {}               // a wakeAt() came due
+  virtual void laidOut() {}                      // in a layout: its own frame is set, its children's not yet (they are in Yoga); scrollOff may change here
   virtual void stilled() {}                      // it was hidden: its ticks and wakes are gone, the next animate() starts anew
   // the song knobs this view shows (ids as in song/knobs.h, local rectangles): MIDI learn picks and outlines them
   struct KnobSpot { std::string pid; SkRect r; };
@@ -295,6 +303,11 @@ class Window {
   void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
   bool hasLayer(const View* v) const;
   View* topLayer() const;
+  // Menus belong to the window they were opened from: it stays open under them, and when it closes they close too (their
+  // entries point into it). menuOwner() = that window for a menu opened now: the one last pressed, null for the main view.
+  View* menuOwner() const;
+  void setMenuOf(View* menu, View* owner);
+  void menuChosen(View* owner) { fPressLayer = owner; }  // the menu closed: a menu its entry opens has the same owner
   View* viewUnder(SkPoint p, const View* skip) const;  // the view at a point of the window as if layer `skip` were not there
   bool dialogOpen() const { for (auto& l : fLayers) if (l.modal) return true; return false; }
   std::vector<View*> layers() const { std::vector<View*> v; for (auto& l : fLayers) v.push_back(l.v.get()); return v; }
@@ -306,6 +319,7 @@ class Window {
   std::string tipText(const View* v) const;                            // its tip with that key
   std::function<std::vector<View*>()> areas;                           // the window's areas in the order the keyboard jumps
   View* activeArea() const { return View::alive(fArea) ? fArea : nullptr; }  // has a thin outline
+  const SkPath& areaOutline() const { return fAreaShape; }                   // in its shape, window points
   void nextArea(bool back);
   // MIDI learn: while set, a press goes here first; true = used up (with its release)
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
@@ -319,8 +333,9 @@ class Window {
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
-  // a notice with buttons: it stays until one is clicked (or the notice itself, which only closes it). The same key again
-  // takes the place of the notice before
+  // a notice with buttons. With `seconds` it is one small line that goes by itself (not while the pointer is on it): the
+  // rule for everything that can also be done later. Without, it stays until one is clicked (or the notice itself, which
+  // only closes it): only for a question that has stopped something. The same key again takes the place of the notice before
   struct NoteButton { std::string label; std::function<void()> run; };
   void notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds = 0);  // seconds: then it goes by itself
   void dropNote(const std::string& key);
@@ -359,6 +374,8 @@ class Window {
     std::unique_ptr<View> v;
     SkPoint at;
     bool modal, closeOutside;
+    bool menu = false;     // a menu, opened from the layer `from` (null = the main view)
+    View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr) const;
@@ -404,7 +421,8 @@ class Window {
   std::string fHint;
   uint32_t fHintMods = 0;
   View* fArea = nullptr;
-  SkRect fAreaRect = SkRect::MakeEmpty();  // where its outline was drawn last
+  SkPath fAreaShape;  // where its outline was drawn last
+  View* fPressLayer = nullptr;  // the layer of the last press; check hasLayer() before use
   View* fMove = nullptr;    // the layer being moved (or pressed on empty space: it moves after 3 points)
   SkPoint fMoveFrom{0, 0}, fMoveAt{0, 0};
   bool fMoving = false;

@@ -54,7 +54,9 @@ void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f) {
 }
 
 static void focusRing(SkCanvas* c, const Theme& t, SkRect r, float radius) {
-  c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1.5f, 1.5f), radius + 1.5f, radius + 1.5f), stroke(t.focusIn, 2));
+  // inside the edge: a neighbour or the panel's edge never cuts a corner off
+  const float in = std::max(0.f, radius - 1);
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(1, 1), in, in), stroke(t.focusIn, 2));
 }
 
 // value and text boxes: the theme's sunk-in screen colour on dark themes, a light well on light ones
@@ -168,6 +170,8 @@ void Label::paint(SkCanvas* c, const Ctx& x) {
 
 // ======================================================================= Box
 
+SkPath Box::outlinePath() const { return SkPath::RRect(SkRRect::MakeRectXY(bounds(), fRadius, fRadius)); }
+
 void Box::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   SkColor col = fFill == Panel ? t.panel : fFill == Panel2 ? t.panel2 : fFill == Display ? t.display : fFill == Chrome ? t.chrome
@@ -205,7 +209,7 @@ void Button::paint(SkCanvas* c, const Ctx& x) {
     c->restore();
   }
   lit.button(bounds(), {fOn, hovered() && enabled(), fPressed && hovered(), !enabled()});
-  if (showRing(this)) focusRing(c, x.th, bounds(), x.th.radius);
+  if (showRing(this)) focusRing(c, x.th, bounds(), x.th.radius + 1);  // flatFace's corners
 }
 
 void Button::paintOver(SkCanvas* c, const Ctx& x) {
@@ -1108,7 +1112,7 @@ class MenuView : public View {
     leaveHover();
     Window* w = window();
     for (MenuView* m = this; m; m = m->parentMenu)
-      if (!m->parentMenu) { View* stay = View::alive(m->owner) ? m->owner : nullptr; w->closeLayer(m); w->closeLayersAbove(stay); break; }
+      if (!m->parentMenu) { View* stay = View::alive(m->owner) ? m->owner : nullptr; w->closeLayer(m); w->closeLayersAbove(stay); w->menuChosen(stay); break; }
     if (run) run();
   }
   bool key(const KeyEvent& e) override {
@@ -1398,6 +1402,9 @@ void MenuView::openSubmenu(MenuRow* r) {
   Window* w = window();
   float x = me.right() - 4;
   w->openLayer(std::move(v), {x, rr.y() - 5});
+  MenuView* root = this;
+  while (root->parentMenu) root = root->parentMenu;
+  w->setMenuOf(sub, root->owner);
   sub->appear();
   // no room on the right: open to the left, by the submenu's own width
   YGNodeCalculateLayout(sub->node(), YGUndefined, YGUndefined, YGDirectionLTR);
@@ -1407,6 +1414,7 @@ void MenuView::openSubmenu(MenuRow* r) {
 }  // namespace
 
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from) {
+  if (!from) from = w.menuOwner();
   w.closeLayersAbove(from);
   bool live = false;
   for (auto& it : items) {
@@ -1415,6 +1423,7 @@ View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from) {
   }
   View* v = w.openLayer(std::make_unique<MenuView>(std::move(items), nullptr), at);
   static_cast<MenuView*>(v)->owner = from;
+  w.setMenuOf(v, from);
   static_cast<MenuView*>(v)->appear();
   if (live) static_cast<MenuView*>(v)->startAtChecked();
   return v;
@@ -1532,26 +1541,32 @@ class Tooltip : public Box {
 
 class Toast : public Box {
  public:
-  Toast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons, double seconds) : Box(Box::None), fKind(kind), fStays(!buttons.empty()), fSeconds(seconds > 0 ? seconds : fStays ? 0 : 4) {
+  Toast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons, double seconds) : Box(Box::None), fKind(kind), fStays(!buttons.empty() && seconds <= 0), fSmall(!buttons.empty() && seconds > 0), fSeconds(seconds > 0 ? seconds : fStays ? 0 : 4) {
     cursor = Cursor::Point;  // a click closes it
-    row().alignItems(1).gap(10).padding(10, 14);
-    YGNodeStyleSetMaxWidth(node(), 320);
-    YGNodeStyleSetMinWidth(node(), 200);
+    row().alignItems(1).gap(fSmall ? 8 : 10).padding(fSmall ? 5 : 10, fSmall ? 10 : 14);
+    YGNodeStyleSetMaxWidth(node(), fSmall ? 440 : 320);
+    if (!fSmall) YGNodeStyleSetMinWidth(node(), 200);
     auto* dot = add<View>();
     dot->width(8).height(8);
     View* in = this;
     if (fStays) { in = add<View>(); in->gap(8).shrink(1).grow(); }
-    auto* l = in->add<Label>(text, 2, Label::Ink);
-    l->lines(fStays ? 6 : 3).shrink(1);
-    if (fStays) {
+    auto* l = in->add<Label>(text, fSmall ? 1 : 2, Label::Ink);
+    l->lines(fStays ? 6 : fSmall ? 2 : 3).shrink(1);
+    if (!buttons.empty()) {  // under the text; in a small notice beside it
       View* bs = in->add<View>();
       bs->row().gap(6);
-      YGNodeStyleSetFlexWrap(bs->node(), YGWrapWrap);
-      for (auto& b : buttons) bs->add<Button>(b.label, [this, run = b.run] {
-        auto r = run;  // the notice goes first: what the button does may open another one
-        window()->closeLayer(this);
-        if (r) r();
-      });
+      if (fStays) YGNodeStyleSetFlexWrap(bs->node(), YGWrapWrap);
+      for (auto& b : buttons) {
+        auto* button = bs->add<Button>(b.label, [this, run = b.run] {
+          auto r = run;  // the notice goes first: what the button does may open another one
+          window()->closeLayer(this);
+          if (r) r();
+        });
+        if (!fSmall) continue;
+        YGNodeStyleSetMaxWidth(button->node(), 170);  // a long device name ends in an ellipsis, the tip has all of it
+        button->label()->shrink(1);
+        button->tip = b.label;
+      }
     }
     outset = 8;
     alpha = 0;
@@ -1575,18 +1590,28 @@ class Toast : public Box {
     return fOut >= 0 || a < 1;
   }
   void wake(double now) override {
-    fOut = now;
-    animate();
+    if (fSmall && fOut < 0) {
+      if (fHeld) return;  // it waits while the pointer is on it
+      View* top = window()->topLayer();
+      if (top && top->describe() == "Splash") { wakeAt(now + fSeconds); return; }  // nobody could see it yet
+    }
+    leave(now);
+  }
+  void hoverWithin(bool in) override {
+    fHeld = in;
+    if (fSmall && !in && fT0 >= 0 && fOut < 0) wakeAt(std::max(fT0 + fSeconds, now() + 1.5));
   }
   bool pointer(const PointerEvent& e, SkPoint) override {  // click dismisses
-    if (e.kind == PointerEvent::Down && fOut < 0) wake(now());
+    if (e.kind == PointerEvent::Down && fOut < 0) leave(now());
     return true;
   }
   bool hitSelf(SkPoint) const override { return true; }
 
  private:
+  void leave(double now) { fOut = now; animate(); }
   int fKind;
-  bool fStays;
+  bool fStays, fSmall;  // it waits for a click; it has buttons but goes by itself: one low line
+  bool fHeld = false;
   double fSeconds;
   double fT0 = -1, fOut = -1;
 };

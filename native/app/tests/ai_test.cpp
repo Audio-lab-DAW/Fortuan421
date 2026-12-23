@@ -807,6 +807,46 @@ int main(int argc, char** argv) {
     r.settle();
     check(!ai->generated.empty(), "Generate shows a full kit");
     r.shot("generate");
+    {  // Genre, Phonk with real presses: the window stays and the app lives (crash of 22 Dec: the menu's entry ran in a freed window)
+      ui::Window& w = r.win();
+      ui::View* g = w.topLayer();
+      auto part = [&](ui::View* v, const std::string& t) -> ui::View* {
+        std::function<ui::View*(ui::View*)> go = [&](ui::View* x) -> ui::View* {
+          if (x->hidden()) return nullptr;
+          if (x->describe().rfind(t, 0) == 0) return x;
+          for (auto& k : x->children()) if (ui::View* f = go(k.get())) return f;
+          return nullptr;
+        };
+        return go(v);
+      };
+      auto click = [&](ui::View* v) {
+        if (!v) return;
+        const SkRect b = v->winRect();
+        PointerEvent e{};
+        e.x = b.centerX() * w.theme().zoom; e.y = b.centerY() * w.theme().zoom; e.clicks = 1;
+        for (auto k : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { e.kind = k; w.pointer(e); r.settle(0.1); }
+      };
+      auto open = [&](const std::string& button) { click(part(g, button)); r.settle(); return w.hasLayer(g) && w.topLayer() != g ? w.topLayer() : nullptr; };
+      ui::View* m = open("Genre: House");
+      check(m && part(g, "Genre: House"), "Generate stays open while the Genre menu is open");
+      r.shot("generate-genre-menu");
+      click(m ? part(m, "Phonk") : nullptr);
+      check(m && w.topLayer() == g && part(g, "Genre: Phonk"), "picking Phonk closes only the menu, and Generate shows Phonk");
+      r.shot("generate-phonk");
+      m = open("Genre: Phonk");
+      click(part(g, "Bass"));
+      check(m && w.topLayer() == g, "a press in the window closes its open menu");
+      const std::string key = ai->generated.empty() ? "" : "D major";
+      m = nullptr;
+      for (const char* n : {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"})
+        for (const char* q : {" minor", " major"}) if (!m && part(g, std::string(n) + q)) m = open(std::string(n) + q);
+      click(m ? part(m, key) : nullptr);
+      check(m && w.topLayer() == g && part(g, key), "the key menu works the same way");
+      m = open("Genre: Phonk");
+      w.closeLayer(g);
+      check(m && !w.hasLayer(m), "closing the window closes its open menu");
+      r.settle();
+    }
     r.closeAll();
     // Split (Quick, on a made-up song) — no download needed
     std::string err;
@@ -837,8 +877,48 @@ int main(int argc, char** argv) {
       // the split runs as chained jobs (read, split, write): the pool can be idle for a moment between them
       for (int i = 0; i < 300 && ai->lastSplitInfo.empty(); ++i) r.waitJobs(0.2);
       check(ai->lastSplitInfo.rfind("4 stems", 0) == 0, "Split sheet: Quick split wrote 4 stems (" + ai->lastSplitInfo + ")");
+      r.settle();
+      r.shot("split-listen");
       if (!songPath.empty() && ai->bridge.song()) {
         song::Song& s = *ai->bridge.song();
+        song::Engine& en = r.app->arrangement()->engine();
+        auto button = [&](size_t row) {  // the play button in the row of the nth lane
+          static const char* L[] = {"lane Original", "lane Drums", "lane Bass", "lane Vocals", "lane Other"};
+          ui::View* lane = r.find(sp, L[row]);
+          return lane ? static_cast<ui::Button*>(lane->parent()->children()[1].get()) : nullptr;
+        };
+        auto toggle = [&](size_t row) { return static_cast<ui::Toggle*>(button(row)->parent()->children()[0].get()); };
+        check(s.tracks.size() == tracksAtSplit && button(0) && button(4), "after the split nothing is added yet: a row for the original and each stem");
+        const int p0 = en.previewsPlayed;
+        button(1)->onClick();
+        check(en.previewsPlayed == p0 + 1 && en.previewAt == 0 && button(1)->describe() == "■" && s.tracks.size() == tracksAtSplit, "Drums plays from the start");
+        r.settle(1);
+        button(2)->onClick();
+        check(en.previewsPlayed == p0 + 2 && std::fabs(en.previewAt - 1) < .1 && button(1)->describe() == "▶" && button(2)->describe() == "■",
+              "Bass goes on from the same place (" + std::to_string(en.previewAt) + " s), Drums stops");
+        r.shot("split-playing");
+        button(0)->onClick();
+        check(std::fabs(en.previewAt - 1) < .3 && button(0)->describe() == "■", "so does the original");
+        const SkRect lr = r.find(sp, "lane Vocals")->winRect();
+        r.app->pointer({PointerEvent::Down, lr.centerX(), lr.centerY(), 0, 1, 0});
+        r.app->pointer({PointerEvent::Up, lr.centerX(), lr.centerY(), 0, 1, 0});
+        check(std::fabs(en.previewAt - mixA.seconds() / 2) < .1 && button(3)->describe() == "■", "a click in the waveform plays it from there");
+        button(3)->onClick();
+        check(button(3)->describe() == "▶", "the button stops it");
+        button(3)->onClick();
+        r.settle(mixA.seconds() / 2 + .3);
+        check(button(3)->describe() == "▶", "at its end it stops by itself");
+        for (size_t i = 1; i < 5; ++i) if (!toggle(i)->on()) { toggle(i)->setOn(true); toggle(i)->onChange(true); }
+        // two of the four, then all of them
+        for (size_t i : {2, 4}) { toggle(i)->setOn(false); toggle(i)->onChange(false); }
+        auto* add2 = static_cast<ui::Button*>(r.find(sp, "Add 2 tracks"));
+        check(add2 != nullptr, "the button says how many become tracks");
+        for (size_t i : {2, 4}) { toggle(i)->setOn(true); toggle(i)->onChange(true); }
+        button(1)->onClick();
+        const int stops = en.previewStops;
+        if (auto* add = static_cast<ui::Button*>(r.find(sp, "Add 4 tracks"))) add->onClick();
+        r.settle();
+        check(en.previewStops > stops && !r.win().hasLayer(sp), "Add stops the sound and closes the window");
         bool named = s.tracks.size() == tracksAtSplit + 4;
         for (size_t i = tracksAtSplit; named && i < s.tracks.size(); ++i)
           named = s.tracks[i].kind == "audio" && s.tracks[i].clips.size() == 1 && s.tracks[i].clips[0].start == 0 && !s.tracks[i].clips[0].buf.empty() &&

@@ -102,9 +102,11 @@ struct HdrState {
   bool on = false, na = false, mute = false, group = false, frozen = false;
   double vol = 0.8, pan = 0;
   int lanes = 0;
+  float arrow = 0;                // the lanes button's arrow: 0 right (closed), 1 down (open)
   float indent = 0;               // room left of the name (a group's fold arrow)
   std::function<void(SkCanvas*, SkRect)> icon;
 };
+void drawArrow(SkCanvas* c, SkPoint at, float size, float down, const SkPaint& line);  // a small open arrow; down: 0 = right, 1 = down
 void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& s, int panStyle, bool small, class Lit* lit = nullptr);
 
 }  // namespace fn::ui

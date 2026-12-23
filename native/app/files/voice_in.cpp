@@ -44,6 +44,8 @@ const char* const kLearned = "voice.mouthKit";
 const char* const kHint = "voice.headphonesHint";
 const char* const kHeadphones = "Use headphones, so the speakers do not feed back into the microphone.";
 
+const char* const kSing = "Sing, hum or play: Cortex plays it";
+
 double wall() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 std::string quoted(const std::string& s) { return Json(s).dump(); }
 fm::Value instOf(const song::Song& s, int ti) { return ti >= 0 && ti < (int)s.tracks.size() ? s.trackValue(ti).get("inst") : fm::Value(); }
@@ -53,7 +55,7 @@ int windowMs(const fm::Value& inst) { const std::string l = textOf(inst, "lat", 
 std::string khz(double hz) { char b[24]; std::snprintf(b, sizeof b, "%.4g kHz", hz / 1000); return b; }
 std::string problem(const std::string& error) {  // in plain words, as for Record
   std::string t = recordProblem("\"error\":" + quoted(error));
-  for (size_t i; (i = t.find("press Record again")) != std::string::npos;) t.replace(i, 18, "press Listen again");
+  for (size_t i; (i = t.find("press Record again")) != std::string::npos;) t.replace(i, 18, "switch the microphone on again");
   return t;
 }
 }  // namespace
@@ -111,7 +113,7 @@ void VoiceIn::listen(const std::string& track, bool on) {
     v.sung.clear();
     v.hits.clear();
     v.tone = VoiceLive::Plain;
-    v.line = k == "cortex" ? "Not listening. Notes play Cortex again." : "";
+    v.line = k == "cortex" ? "The microphone is off. Notes play Cortex." : "";
     if (k == "cortex" && ti >= 0 && kind(*s, ti) == k && textOf(instOf(*s, ti), "src", "MIDI") == "Audio") playsFrom("MIDI");
     fF.syncMonitor();
     if (onChange) onChange(track);
@@ -119,31 +121,45 @@ void VoiceIn::listen(const std::string& track, bool on) {
   }
   const std::string k = ti >= 0 ? kind(*s, ti) : "";
   if (k.empty()) return;
-  if (fArr.engine().microphone(true) < 0) {
-    const std::string why = problem("microphone refused");
-    if (k == "cortex") state(track, VoiceLive::Bad, why);
-    fWin.notify("The microphone could not be opened. " + why, 3);
-    return;
-  }
+  if (!mayListen(track, k)) return;
   if (k == "cortex") {
+    fKeepOff.erase(track);
     const std::string from = textOf(instOf(*s, ti), "src", "MIDI");
     if (from != "Audio" && from != "Sidechain") playsFrom("Audio");
-    fSilent = 0;
-    fAskAt = wall() + 0.6;
   } else {  // one voice, one Sing Synth and one Mouth Kit
     std::vector<std::string> others;
     for (auto& [id, kk] : fOn) if (kk == k) others.push_back(id);
     for (auto& id : others) listen(id, false);
   }
   fSong = s;
+  if (!listens(track)) begin(track, k);  // (the song's change above can have done it)
+  if (k == "vxkit") sendKit(track);
+  fF.syncMonitor();
+}
+
+// the user's yes to the microphone. Not asked yet: macOS asks now and the input opens after the answer (tick), because one that
+// opened before it stays silent for good
+bool VoiceIn::mayListen(const std::string& track, const std::string& k) {
+  const int may = fArr.engine().microphone(true);
+  if (may >= 0) {
+    if (may == 0 && !fAllow) { fAllow = true; fAllowAt = 0; }
+    return true;
+  }
+  const std::string why = problem("microphone refused");
+  if (k == "cortex") { fKeepOff.insert(track); state(track, VoiceLive::Bad, why); }
+  fWin.notify("The microphone could not be opened. " + why, 3);
+  return false;
+}
+
+void VoiceIn::begin(const std::string& track, const std::string& k) {
   fOn[track] = k;
+  if (k == "cortex") { fSilent = 0; fAskAt = wall() + 0.6; }
   VoiceLive& v = fLive[track];
   v.on = true;
   v.now = wall();
   v.tone = VoiceLive::Good;
-  v.line = k == "cortex" ? "Listening: sing or play into it" : "";
-  if (k == "vxkit") sendKit(track);
-  fF.syncMonitor();
+  v.line = k != "cortex" ? "" : fAllow ? "Allow the microphone in the question macOS shows" : kSing;
+  if (k == "cortex" && fAllow) v.tone = VoiceLive::Warn;
   if (!fFrame.prefs.flag(kHint)) {
     fFrame.prefs.set(kHint, Json(true));
     fWin.notify(kHeadphones, 0);
@@ -157,11 +173,16 @@ void VoiceIn::failed(const std::string& error) {
   fWin.notify("The microphone could not be opened. " + why, 3);
   std::vector<std::string> ids;
   for (auto& o : fOn) ids.push_back(o.first);
+  fAllow = false;
   for (auto& id : ids) {
-    const bool cortex = fOn[id] == "cortex";
-    listen(id, false);
-    if (cortex) state(id, VoiceLive::Bad, why);
+    if (fOn[id] != "cortex") { listen(id, false); continue; }
+    fKeepOff.insert(id);  // the song keeps it on; the button tries again
+    fOn.erase(id);
+    fLive[id].on = false;
+    fLive[id].level = -120;
+    state(id, VoiceLive::Bad, why);
   }
+  fF.syncMonitor();
 }
 
 void VoiceIn::songChanged() {
@@ -177,8 +198,13 @@ void VoiceIn::songChanged() {
     fSinging.clear();
     fKitSent.clear();
     fArmed = fArr.armedTracks();
+    fKeepOff.clear();
+    fSeen.clear();
+    fAllow = false;
+    for (int i = 0; s && i < (int)s->tracks.size(); ++i)
+      if (kind(*s, i) == "cortex") { fSeen.insert(s->tracks[(size_t)i].id); fKeepOff.insert(s->tracks[(size_t)i].id); }  // until its device shows
   }
-  if (!s || fOn.empty()) return;
+  if (!s) return;
   std::vector<std::string> gone;
   for (auto& [id, k] : fOn) {
     const int ti = s->trackIndex(id);
@@ -186,6 +212,18 @@ void VoiceIn::songChanged() {
     else if (k == "vxkit") sendKit(id);
   }
   for (auto& id : gone) listen(id, false);
+  // a Cortex is made for the microphone: a new one listens at once
+  std::set<std::string> cortex;
+  for (int i = 0; i < (int)s->tracks.size(); ++i) {
+    if (kind(*s, i) != "cortex") continue;
+    const std::string& id = s->tracks[(size_t)i].id;
+    cortex.insert(id);
+    const std::string from = textOf(instOf(*s, i), "src", "MIDI");
+    if (from == "MIDI") { fKeepOff.erase(id); continue; }  // switched off; on again (Undo, the menu) counts as new
+    if (!listens(id) && !fKeepOff.count(id) && mayListen(id, "cortex")) begin(id, "cortex");
+  }
+  for (auto& id : fSeen) if (!cortex.count(id)) fKeepOff.erase(id);
+  fSeen = std::move(cortex);
 }
 
 void VoiceIn::armed() {
@@ -428,7 +466,11 @@ const VoiceLive* VoiceIn::live(const std::string& track) {
     v.plays = to.empty() ? "" : s->tracks[(size_t)s->trackIndex(to)].name;
   } else if (k == "cortex") {
     names(v, ti);
-    if (v.line.empty()) v.line = "Pick an input, then Test or Listen";
+    if (!v.on && fKeepOff.count(track) && v.tone != VoiceLive::Bad && textOf(instOf(*s, ti), "src", "MIDI") != "MIDI" && fShowSoon != track) {
+      fShowSoon = track;  // it shows: the microphone goes on in a moment, not in the middle of drawing
+      wakeSoon();
+    }
+    if (v.line.empty()) v.line = v.on ? kSing : "The microphone is off. Notes play Cortex.";
   }
   return &v;
 }
@@ -567,14 +609,14 @@ void VoiceIn::testEnds(const std::string& track) {
   v.testing = false;
   v.level = -120;
   if (fF.monitorLine().empty()) fArr.engine().send("{\"cmd\":\"vxin\",\"tracks\":\"[]\"}", nullptr);  // closes when nothing else needs it
-  if (fHeard) state(track, VoiceLive::Good, listens(track) ? "Working: this input hears you" : "Working: this input hears you. Press Listen to play Cortex from it");
+  if (fHeard) state(track, VoiceLive::Good, listens(track) ? "Working: this input hears you" : "Working: this input hears you. Switch the microphone on to play Cortex");
   else state(track, VoiceLive::Warn, "No signal: check the cable, the channel or pick another input");
 }
 
 // how loud the input is: 12 times a second in a test, once a second while Cortex listens
 void VoiceIn::level(const std::string& track) {
   const double t = wall();
-  if (t < fAskAt || fAsking) return;
+  if (t < fAskAt || fAsking || fAllow) return;
   const bool testing = fTest == track;
   if (testing && !fTestOpen) return;
   fAskAt = t + (testing ? 0.08 : 1);
@@ -598,8 +640,16 @@ void VoiceIn::level(const std::string& track) {
     const Json* m = j.find("monitor");
     const double in = m ? m->getNum("inRate") : 0, out = j.getNum("rate");
     if (const Json* o = j.find("inputOn"); o && !o->boolean()) state(track, VoiceLive::Bad, "No audio input is open: pick the input again");
-    else if (fSilent >= 3) state(track, VoiceLive::Bad, "The input gives only silence. Check the channel, the input and the microphone's permission");
-    else state(track, VoiceLive::Good, (db > -50 ? "Listening: Cortex hears you" : "Listening: sing or play into it") +
+    else if (fSilent >= 3) {  // not even noise: a microphone that is connected and allowed never gives that
+      state(track, VoiceLive::Bad, "Only silence comes in: pick another input or channel");
+      if (fSilent == 3) fF.syncMonitor(true);  // once more, from the start
+#ifdef __APPLE__
+      if (fSilent == 6) fWin.notify("The microphone gives only silence. If it is the right input: switch Fortuan off and on again in System Settings > Privacy & Security > Microphone, then start Fortuan again.", 3);
+#else
+      if (fSilent == 6) fWin.notify("The microphone gives only silence. Pick another input or channel in Cortex.", 3);
+#endif
+    }
+    else state(track, VoiceLive::Good, (db > -55 ? "Cortex hears you" : std::string(kSing)) +
                (in > 0 && out > 0 && std::fabs(in - out) > 0.5 ? " (" + khz(in) + " to " + khz(out) + ")" : std::string()));
   });
 }
@@ -607,8 +657,22 @@ void VoiceIn::level(const std::string& track) {
 // ------------------------------------------------------------------------------------------------ while it listens
 
 void VoiceIn::tick() {
+  if (!fShowSoon.empty()) {
+    const std::string id = std::exchange(fShowSoon, "");
+    if (fKeepOff.erase(id)) fF.syncMonitor();
+  }
   if (fOn.empty() && fTest.empty() && fOffs.empty()) return;
   wakeSoon();
+  if (fAllow && wall() >= fAllowAt) {
+    fAllowAt = wall() + 0.3;
+    const int may = fArr.engine().microphone(false);
+    if (may < 0) failed("microphone refused");
+    else if (may > 0) {
+      fAllow = false;
+      for (auto& [id, k] : fOn) if (k == "cortex") { fAskAt = wall() + 0.6; fSilent = 0; state(id, VoiceLive::Good, kSing); }
+      fF.syncMonitor(true);
+    }
+  }
   fArr.engine().poll();  // nothing else fetches the engine's lines this often while the song stands
   const double t = wall();
   for (size_t i = 0; i < fOffs.size();) {
