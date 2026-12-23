@@ -699,15 +699,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fComfort = std::make_unique<Comfort>(*this);
   ui::SettingsMark* mark = fArr->settingsMark();
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
-<<<<<<< HEAD
   frame::axolotlHost().later = [this](double s) { fHost.callLater(s); };  // the turning axolotl of the Settings card
   frame::axolotlHost().front = mark->front;
-=======
   mark->settingsOpen = [this] {
     for (ui::View* l : fUi.layers()) if (l->winId == "settings") return true;
     return false;
   };
->>>>>>> origin/new-logo-cartouche
   wireSettings();
   // the loudness target is the app's, as in the web app; the window opens from its button or the palette
   fFrame->prefs.define("loud.target", frame::Json(std::string("spot")));
@@ -1046,6 +1043,7 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  fReading.reset();  // a file still being read for the start: wait for it
   frame::axolotlHost().later = nullptr;
   frame::axolotlHost().front = nullptr;
   if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers

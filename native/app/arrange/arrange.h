@@ -139,6 +139,10 @@ class ArrangeScreen : public View, public ClipsHost {
   // opens a song file; false + err when it cannot be read (the screen keeps what it had)
   // before: runs on the read song before it is shown (a kept song gets its own name and file back)
   bool open(const std::string& path, std::string& err, const std::function<void(song::Song&)>& before = nullptr);
+  // open() in two parts, for the start-up splash: read() touches nothing of the app (the file, the song's own audio files),
+  // so it may run on another thread while the window goes on drawing; openRead() shows what it read, on the UI thread
+  std::unique_ptr<song::Song> read(const std::string& path, std::string& err, std::string& audioErr) const;
+  bool openRead(std::unique_ptr<song::Song> s, const std::string& audioErr, const std::function<void(song::Song&)>& before = nullptr);
   bool openSong(std::unique_ptr<song::Song> s);  // a song already read (tests)
   std::function<void(std::unique_ptr<song::Song>)> onPark;  // openSong hands over the song that was shown (else it is gone)
   // the song tabs of the top bar (core/song_tabs.cpp owns the songs)
