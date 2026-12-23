@@ -1794,13 +1794,13 @@ int main(int argc, char** argv) {
       check(S->tracks[2].id == bass && S->tracks[2].grp == grp, "and moving right puts it in again");
       // a whole group, past the next one
       const int n1 = 3;
-      const float to = A->rowTop(n1 + 3) + 20;
-      press(hx, hw.top() + 12);
-      for (int i = 1; i <= 12; ++i) { app.pointer({PointerEvent::Move, hx, hw.top() + 12 + to * i / 12, 0, 1, 0}); frame(); }
+      const float y0 = hw.top() + A->rowTop(0) + 12, to = A->rowTop(n1 + 3) - A->rowTop(0) + 20;
+      press(hx, y0);
+      for (int i = 1; i <= 12; ++i) { app.pointer({PointerEvent::Move, hx, y0 + to * i / 12, 0, 1, 0}); frame(); }
       shot("group-drag");
       check(A->heldRows == 3, "a group is dragged with its tracks");
       app.key({true, false, Key::Escape, 0});
-      release(hx, hw.top() + 12 + to);
+      release(hx, y0 + to);
       settle(0.3);
       check(ids() == before, "and goes back whole on Esc");
       app.key({true, false, Key::Z, kPrimary});
@@ -2736,7 +2736,7 @@ int main(int argc, char** argv) {
       SkPixmap pm;
       surf->peekPixels(&pm);
       std::vector<SkColor> px;
-      for (int y = (int)(r.top() * gScale) + 2; y < (int)(r.bottom() * gScale) - 2; y += 3)
+      for (int y = (int)((r.top() + ui::ArrangeScreen::kBand) * gScale) + 2; y < (int)(r.bottom() * gScale) - 2; y += 3)
         for (int x = (int)(r.left() * gScale) + 2; x < (int)(r.right() * gScale) - 40; ++x) px.push_back(pm.getColor(x, y));
       return px;
     };
@@ -2788,7 +2788,7 @@ int main(int argc, char** argv) {
     shot("look-grid-key");
     grave.down = false;
     app.key(grave);
-    check(differ(held, close) > 0.1 && differ(pic(), close) == 0, "Hold ` for bar and track numbers, let go and they are gone");
+    { const double on = differ(held, close); const double off = differ(pic(), close); check(on > 0.1 && off == 0, "Hold ` for bar and track numbers, let go and they are gone " + std::to_string(on) + " " + std::to_string(off)); }
     P.set("look.gridCross", frame::Json(false));
     A->timeline()->invalidate();
     settle(0.1);
@@ -2834,7 +2834,7 @@ int main(int argc, char** argv) {
           if (!A->song()->tracks[t].hidden && A->song()->tracks[t].clips[k].rg.empty() && A->song()->tracks[t].clips[k].len <= 16) { mt = (int)t; mc = (int)k; break; }
       const song::Clip w = A->song()->tracks[mt].clips[mc];
       A->select({}, false);
-      A->scrollBy(w.start - A->view().x0 - 1, A->rowTop(mt) - A->view().y0 - 60);
+      A->scrollBy(w.start - A->view().x0 - 1, A->rowTop(mt) - A->view().y0 - 90);
       A->zoomAt(24 / A->view().ppb, 24);
       settle(0.4);
       const SkRect r = T->winRect();
@@ -2961,7 +2961,7 @@ int main(int argc, char** argv) {
     ui::WinTab::alwaysOut = true;  // its pills are out: the line stops at them
     if (M->hidden()) A->toggleMixer();
     settle(0.6);
-    M->moveTo(A->timeline()->winRect().left() + 60, 100);
+    M->moveTo(A->timeline()->winRect().left() + 330, 100);  // right of the buttons that float there
     app.pointer({PointerEvent::Move, 5, 5});  // any move brings the pills out
     settle(0.5);
     const SkRect m = M->winRect();

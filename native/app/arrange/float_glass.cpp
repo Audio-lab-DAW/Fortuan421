@@ -141,10 +141,11 @@ bool FloatHolder::behind(const View* part) {
   return false;
 }
 
-// the panels and what the blur reaches around them, down to the first solid part
+// the see-through panels and what the blur reaches around them, down to the first solid part
 SkRect FloatHolder::all() const {
   SkRect r = SkRect::MakeEmpty();
-  for (const Panel& p : fPanels) r.join(p.r);
+  for (const Panel& p : fPanels) if (p.tint < 1) r.join(p.r);
+  if (r.isEmpty()) return r;
   r.outset(kBlur * 2, kBlur * 2);
   r.fBottom = std::min(r.fBottom, clear());
   const Window* w = window();
@@ -152,9 +153,7 @@ SkRect FloatHolder::all() const {
   return r.intersect(SkRect::MakeLTRB(a.x(), a.y(), z.x(), z.y())) ? r : SkRect::MakeEmpty();
 }
 
-float FloatHolder::place(View* main) {
-  Window* w = window();
-  if (!w) return 0;
+std::vector<SkRect> FloatHolder::collect() {
   fPanels.clear();
   fExtras.clear();
   const float end = hidden() ? 0 : clear();
@@ -172,7 +171,28 @@ float FloatHolder::place(View* main) {
   const SkRect at = winRect();
   const float s = winScale();
   std::vector<SkRect> rects;
-  for (const Panel& p : fPanels) rects.push_back(SkRect::MakeXYWH(at.left() + p.r.left() * s, at.top() + p.r.top() * s, p.r.width() * s, p.r.height() * s));
+  for (const Panel& p : fPanels) {
+    const float in = p.tint < 1 ? 0 : p.radius * 0.3f;  // beside its round corners the arrangement shows as it is
+    const SkRect r = p.r.makeInset(in, in);
+    if (!r.isEmpty()) rects.push_back(SkRect::MakeXYWH(at.left() + r.left() * s, at.top() + r.top() * s, r.width() * s, r.height() * s));
+  }
+  return rects;
+}
+
+void FloatHolder::moved(const View* in) {
+  for (const View* p = in ? in->parent() : nullptr; p; p = p->parent())
+    if (p->asFloatHolder()) {
+      auto* h = static_cast<FloatHolder*>(const_cast<View*>(p));
+      if (h->window() && h->window()->floating.main) h->window()->floating.rects = h->collect();
+      return;
+    }
+}
+
+float FloatHolder::place(View* main) {
+  Window* w = window();
+  if (!w) return 0;
+  std::vector<SkRect> rects = collect();
+  const float end = hidden() ? 0 : clear(), s = winScale();
   if (rects != w->floating.rects) invalidate();
   w->floating.main = main;
   w->floating.rects = std::move(rects);
@@ -183,12 +203,12 @@ float FloatHolder::place(View* main) {
     for (const SkRect& r : window()->floating.rects) whole += r.width() * r.height();
     wakeAt(std::max(now(), fTaken + (area < whole * 0.02f ? 0.5 : 0.05)));
   };
-  if (fPanels.empty()) { fSmall.reset(); fSoft.reset(); fPic.reset(); }
+  if (all().isEmpty()) { fSmall.reset(); fSoft.reset(); fPic.reset(); }
   fStale = true;
   return main ? end * s : 0;
 }
 
-void FloatHolder::wake(double) { if (fStale && !fPanels.empty()) invalidate(all()); }
+void FloatHolder::wake(double) { if (const SkRect r = all(); fStale && !r.isEmpty()) invalidate(r); }
 
 void FloatHolder::covers(std::vector<SkRRect>& out) const {
   const SkRect at = winRect();
@@ -236,10 +256,11 @@ void FloatHolder::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   if (end < b.height()) c->drawRect(SkRect::MakeLTRB(0, end, b.width(), b.height()), fillOf(pageC(0xff121417)));
   if (fPanels.empty()) return;
-  if (!texturesOn) fPic.reset();
+  if (const SkRect g = all(); !texturesOn || g.isEmpty()) fPic.reset();
   // only a frame that has painted everything under the panels can be their picture
-  else if ((fStale || !fPic || window()->drawingAll()) && c->getLocalClipBounds().makeOutset(0.5f, 0.5f).contains(all())) take(c);
+  else if ((fStale || !fPic || window()->drawingAll()) && c->getLocalClipBounds().makeOutset(0.5f, 0.5f).contains(g)) take(c);
   for (const Panel& p : fPanels) {
+    if (!p.color) continue;
     const SkRRect rr = SkRRect::MakeRectXY(p.r, p.radius, p.radius);
     if (!fPic || p.tint >= 1) { c->drawRRect(rr, fillOf(p.color)); continue; }
     if (SkRuntimeEffect* fx = p.frost && frostOn ? frostEffect() : nullptr) {

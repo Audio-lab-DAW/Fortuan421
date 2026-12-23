@@ -529,9 +529,9 @@ void ArrChordRow::sound(bool on) {
 
 void ArrChordRow::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
-  const float W = bounds().width(), H = bounds().height();
-  c->drawRect(bounds(), fillP(mix(th.panel, deep(th), 0.25f)));
-  c->drawLine(0, H - 0.5f, W, H - 0.5f, lineP(withAlpha(th.line, 0.6f)));
+  const float W = area().right(), X = area().left(), H = bounds().height();
+  c->drawRect(area(), fillP(mix(th.panel, deep(th), 0.25f)));
+  c->drawLine(X, H - 0.5f, W, H - 0.5f, lineP(withAlpha(th.line, 0.6f)));
   chordsDrawn = 0;
   song::Song* S = fS->song();
   if (!S) return;
@@ -542,7 +542,7 @@ void ArrChordRow::paint(SkCanvas* c, const Ctx& x) {
   static const SkColor kJob[] = {0xff3ecf8e, 0xff4c8dff, 0xfff59f4c, 0xffb583ff};  // home, away, tension, outside the key
   for (size_t i = 0; i < lane.size(); ++i) {
     const auto& k = lane[i];
-    float a = std::max(-4.f, float((k.b - v.x0) * v.ppb)), z = std::min(W + 4, float((k.b + k.l - v.x0) * v.ppb));
+    float a = std::max(X - 4, float((k.b - v.x0) * v.ppb)), z = std::min(W + 4, float((k.b + k.l - v.x0) * v.ppb));
     if (z <= a + 1) continue;
     ++chordsDrawn;
     const SkColor col = kJob[pr::chordJob(k7, k)];

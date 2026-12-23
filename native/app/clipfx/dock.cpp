@@ -10,6 +10,7 @@
 #include <tuple>
 
 #include "arrange/draw_util.h"
+#include "arrange/float_glass.h"
 #include "clipfx/effects.h"
 #include "clipfx/pitch.h"
 #include "clipfx/slices.h"
@@ -97,7 +98,7 @@ class RangeDial : public Ends<Dial> {
 // a device: the track devices' dark body with the title on top
 class Card : public View {
  public:
-  explicit Card(std::string name) : fName(std::move(name)) { height(kCardH).padding(8, 10).gap(6).shrink(0); }
+  explicit Card(std::string name) : fName(std::move(name)) { height(kCardH).padding(8, 10).gap(6).shrink(0); card = 10; }
   bool dim = false;
   void paint(SkCanvas* c, const Ctx&) override {
     const SkRect b = bounds();
@@ -1296,7 +1297,7 @@ class Builder {
 
 ClipDock::ClipDock(std::shared_ptr<ClipFx> fx, ClipDockHooks h) : fFx(std::move(fx)), fH(std::move(h)) {
   clips = true;
-  fRow = add<View>();
+  fRow = add<Box>();
   fRow->row().alignItems(0).padding(6, 0).shrink(0).alignSelf(0);
   fFx->onChanged = [this] { changed(); };
   fFxHost.remove = [this](const std::string& id) {
@@ -1331,6 +1332,7 @@ ClipDock::~ClipDock() {
 bool ClipDock::scroll(const ScrollEvent& e, SkPoint) {
   const float over = std::max(0.f, fRow->frame().width() - bounds().width()), d = std::fabs(e.dx) > std::fabs(e.dy) ? e.dx : e.dy;
   scrollOff.fX = std::clamp(scrollOff.x() + d, -over, 0.f);
+  FloatHolder::moved(this);
   invalidate();
   return true;
 }

@@ -536,6 +536,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void showRow(int track);                // scrolls until the track is in view
   float rowHeight(int track) const;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
+  static constexpr float kBand = 60;  // above the first track, for what floats there: Controls, Arrange / Clips / Live, Grid, the tools
+  static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
   static constexpr float kAddH = 54;  // the rows between the tracks and the Master: Write / Lanes, then + Audio / + Instrument
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
   void allLanes(bool hide);
@@ -1044,6 +1046,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string orderPref(const View* row) const;
   std::vector<std::string> orderNow(const std::string& key, const View** row, bool hiddenToo) const;
   void orderControls();
+  struct Bar { const View* view; const char *pref, *name; };
+  std::vector<Bar> bars() const;  // where the buttons stand that can be moved, hidden and renamed
   std::vector<BarExtra*> fExtras;
   std::shared_ptr<MinuteWaker> fMinute;
   const song::Song* fWorkSong = nullptr;
@@ -1054,6 +1058,8 @@ class ArrangeScreen : public View, public ClipsHost {
   float fPlayFlash = 0, fKickAvg = 0;
   double fKickBeat = -1;
   void buildTopSlot();
+  void buildFloats();
+  View *fHeadTools = nullptr, *fTools = nullptr, *fModes = nullptr;
   bool fHdrRight = false;
   View *fTopSlot = nullptr, *fTransportRow = nullptr;
   std::map<std::string, std::vector<double>> fOvers;
@@ -1114,6 +1120,7 @@ class ArrTimeline : public View {
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
+  SkRect overlayArea() const override;  // the strip around the playhead, unless loops play too
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void dropPictures() { fPics.clear(); fNoteH.clear(); fWavePics.clear(); }
   // ---- hands.cpp
@@ -1282,6 +1289,11 @@ void drawTrackIcon(SkCanvas* c, const song::Track& t, SkRect box, SkColor col, f
 class ArrHeaders : public View {
  public:
   explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; scrolls = 2; outset = 0; lightRoom = true; }
+  static constexpr float kCardR = 6, kCardGap = 1;
+  SkRect card(int track) const;  // a track with its lanes, as it is drawn now
+  bool hitSelf(SkPoint p) const override;  // beside the cards: the arrangement
+  void covers(std::vector<SkRRect>& out) const override;
+  bool hides(const SkRect& win) const;     // nothing of the arrangement shows there
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
@@ -1327,10 +1339,12 @@ class ArrHeaders : public View {
   std::string dragNumber(int track, bool volumeShown) const;  // what the hand moves now, for a row that shows no number for it
 
  private:
+  void eachCard(const std::function<void(const SkRect& r, float radius)>& f) const;  // on the screen: the tracks, the Master, the buttons between
   float laneTopV(int track, int lane) const;
   float laneLine2() const;  // where a lane's buttons sit, from its top
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
+  ui::View* fMeterBox = nullptr;  // holds them, from the band down
   struct Plan { int at = 0; std::string group; };
   struct Glide { float from; double t0; };  // t0 < 0: it starts with the next frame
   struct Turn { float from, to; double t0; };
@@ -1373,13 +1387,15 @@ class ArrHeaders : public View {
 // task WLP2: the corner over the headers (the web's .cap): auto track zoom and collapse-all buttons
 class ArrCorner : public View {
  public:
-  explicit ArrCorner(ArrangeScreen* s) : fS(s) { height(35); }  // = ArrRuler::kH (the ruler row beside it)
+  explicit ArrCorner(ArrangeScreen* s) : fS(s) { width(168); height(24); }
+  bool hitSelf(SkPoint p) const override;  // beside the buttons: what is behind them
+  void covers(std::vector<SkRRect>& out) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  SkRect button(int which) const { return SkRect::MakeXYWH(8 + which * 30.f, 8, 26, 19); }  // 0 auto zoom, 1 collapse, 2 sections
-  SkRect controls() const { return SkRect::MakeXYWH(bounds().width() - 82, 8, 74, 19); }  // which parts the headers show
+  SkRect button(int which) const { return SkRect::MakeXYWH(82 + which * 28.f, 2, 26, 20); }  // 0 auto zoom, 1 collapse, 2 sections
+  SkRect controls() const { return SkRect::MakeXYWH(0, 2, 76, 20); }  // which parts the headers show
 
  private:
   ArrangeScreen* fS;

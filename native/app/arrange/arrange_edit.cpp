@@ -1855,10 +1855,59 @@ void ArrHeaders::paintThin(SkCanvas* c, const Ctx& x, int i, Lit& lit) {
     if (kBtn[b] >= 0 && !T.btn[b].isEmpty()) drawHdrPart(c, x, kBtn[b], T.btn[b], fS->hdrState(i, kBtn[b]), 0, true, &lit);
 }
 
+// ---- the tracks float over the arrangement: a card for each track with its lanes, and one for the Master
+SkRect ArrHeaders::card(int t) const {
+  const float up = fS->fV.y0 - fS->shiftOf(t);
+  return SkRect::MakeLTRB(fS->fSong->tracks[t].depth * 14.f, fS->fRowY[t] - up + kCardGap, bounds().width(), std::max(fS->fRowY[t] - up + kCardGap, fS->rowEndShown(t) - fS->fV.y0 - kCardGap));
+}
+
+void ArrHeaders::eachCard(const std::function<void(const SkRect& r, float radius)>& f) const {
+  const song::Song* S = fS->fSong.get();
+  if (!S) return;
+  const float h = area().height();
+  // scrolled up, the tracks go under the band with Controls and the view switch: there only the arrangement shows behind them
+  auto put = [&](SkRect r, float rad) {
+    r.fTop = std::max(r.fTop, ArrangeScreen::kBand);
+    if (r.height() > 0 && r.top() < h) f(r, rad);
+  };
+  for (size_t i = 0; i < S->tracks.size(); ++i) if (!S->tracks[i].hidden) put(card((int)i), kCardR);
+  put(masterRect(0), kCardR);
+  for (int b = 6; b <= 9; ++b) put(masterRect(b), 4);
+}
+
+bool ArrHeaders::hitSelf(SkPoint p) const {
+  const song::Song* S = fS->fSong.get();
+  if (!S || p.y() < ArrangeScreen::kBand) return false;
+  const float y = p.y() + fS->fV.y0;
+  if (fS->masterEdge(p.y()) || masterRect(0).contains(p.x(), p.y())) return true;
+  for (int b = 6; b <= 9; ++b) if (masterRect(b).makeOutset(1, 1).contains(p.x(), p.y())) return true;
+  return !S->tracks.empty() && y >= fS->fRowY[0] - 3 && y < fS->fRowY[S->tracks.size()] + 3;
+}
+
+void ArrHeaders::covers(std::vector<SkRRect>& out) const {
+  const SkRect w = winRect();
+  const float s = winScale();
+  eachCard([&](const SkRect& r, float rad) {
+    SkRect q = SkRect::MakeXYWH(w.left() + r.left() * s, w.top() + r.top() * s, r.width() * s, r.height() * s);
+    if (q.intersect(winArea())) out.push_back(SkRRect::MakeRectXY(q, rad * s, rad * s));
+  });
+}
+
+bool ArrHeaders::hides(const SkRect& win) const {
+  const SkRect w = winRect();
+  const float s = winScale();
+  bool in = false;
+  eachCard([&](const SkRect& r, float rad) {
+    const float k = rad * 0.3f;  // inside the round corners
+    in = in || SkRect::MakeXYWH(w.left() + r.left() * s, w.top() + r.top() * s, r.width() * s, r.height() * s).makeInset(k * s, k * s).contains(win);
+  });
+  return in && !fS->laneSlide && fS->heldRow < 0;
+}
+
 void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
-  c->clipRect(area());
+  const SkRect all = area();
+  c->clipRect(SkRect::MakeLTRB(all.left(), ArrangeScreen::kBand, all.right(), all.bottom()));
   const Theme& th = x.th;
-  c->drawRect(area(), fillP(pageC(0xff16181b)));
   song::Song* S = fS->fSong.get();
   if (!S) return;
   const SkRect area = c->getLocalClipBounds(), &clip = area;
@@ -1886,17 +1935,6 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   if (fS->autoRec != ArrangeScreen::AutoRec::Off) lit.lamp(masterRect(8), kArmLit);
   if (fS->allLanesOn()) lit.lamp(masterRect(9), kLaneLit);
   lit.ready();
-  // the colour of the group a track sits in (for the dark indent strip)
-  std::vector<SkColor> grpCol(S->tracks.size(), 0);
-  {
-    std::vector<std::pair<int, SkColor>> open;  // depth, colour
-    for (size_t i = 0; i < S->tracks.size(); ++i) {
-      const song::Track& t = S->tracks[i];
-      while (!open.empty() && open.back().first >= t.depth) open.pop_back();
-      grpCol[i] = open.empty() ? 0 : open.back().second;
-      if (t.group) open.push_back({t.depth, t.color});
-    }
-  }
   for (size_t q = 0; q < S->tracks.size(); ++q) {
     const size_t i = (size_t)fS->drawRow((int)q);
     const song::Track& t = S->tracks[i];
@@ -1913,6 +1951,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (y > clip.bottom() || yEnd < clip.top()) continue;
     SkRect row = SkRect::MakeXYWH(0, y, w, h);
     const float ind = t.depth * 14.f;
+    c->clipRRect(SkRRect::MakeRectXY(card((int)i).makeOffset(0, -fS->shiftOf((int)i)), kCardR, kCardR), true);
     const bool grp = t.group || t.bus;
     // the row: groups tinted with their colour, tracks dark
     c->drawRect(row, fillP(grp ? mix(t.color, shaded(pageC(0xff17191c)), 0.20f) : shaded(pageC(0xff1b1d20))));
@@ -1926,8 +1965,6 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if ((int)i == fS->selTrack && !fS->masterSelected()) c->drawRect(row, fillP(withAlpha(pageC(0xffffffff), 0.05f)));
     lit.halo(SkRect::MakeLTRB(ind + 18, y, w, y + h));
     if (fS->trackSel.count(t.id)) c->drawRect(row, fillP(withAlpha(th.accent, 0.22f)));  // one of several selected tracks
-    // the group indent strip (dark, a hint of the group's colour)
-    if (ind > 0) c->drawRect(SkRect::MakeXYWH(0, y, ind, h), fillP(mix(grpCol[i] ? grpCol[i] : th.line, pageC(0xff111214), 0.12f)));
     const HdrLayout* grid = fS->hdrGrid((int)i);
     if (grid) {  // moved by hand in Track controls
       paintGridRow(c, x, (int)i, *grid, lit);
@@ -2092,7 +2129,6 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       const song::Lane& L = lanes[l];
       float ly = laneTopV((int)i, (int)l), lh = fS->fV.laneH;
       c->drawRect(SkRect::MakeXYWH(0, ly, w, lh), fillP(pageC(0xff15171a)));
-      if (ind > 0) c->drawRect(SkRect::MakeXYWH(0, ly, ind, lh), fillP(mix(grpCol[i] ? grpCol[i] : th.line, pageC(0xff111214), 0.12f)));
       c->drawRect(SkRect::MakeXYWH(ind, ly, 18, lh), fillP(withAlpha(t.color, 0.55f)));
       lit.halo(SkRect::MakeLTRB(ind + 18, ly, w, ly + lh));
       c->save();
@@ -2136,7 +2172,6 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   {
     SkRect ar = masterRect(5);
     if (ar.top() < clip.bottom() && ar.bottom() > clip.top()) {
-      c->drawRect(ar, fillP(pageC(0xff16181b)));
       for (int b = 6; b <= 7; ++b) {
         SkRect r = masterRect(b);
         hdrButton(lit, c, x, r, "", false, 0, 0);
@@ -2165,6 +2200,8 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   {
     SkRect mr = masterRect(0);
     if (mr.top() < clip.bottom() && mr.bottom() > clip.top()) {
+      SkAutoCanvasRestore card(c, true);
+      c->clipRRect(SkRRect::MakeRectXY(mr, kCardR, kCardR), true);
       c->drawRect(mr, fillP(pageC(0xff1a1c1f)));
       if (fS->masterSelected()) c->drawRect(mr, fillP(withAlpha(pageC(0xffffffff), 0.05f)));
       lit.halo(SkRect::MakeLTRB(18, mr.top(), w, mr.bottom()));
@@ -2648,7 +2685,7 @@ void ArrangeScreen::touchParam(int ti, const std::string& k, double v, int phase
   fSong->setTrackValue(ti, k.c_str(), vol ? v : v * 2 - 1, true);
   if (t == Touched::Free) sendKnob(song::findKnob(fSong->value().get("tracks"), id), n);
   fHeaders->invalidate();
-  if (vol && masterTop() - fV.y0 < fTimeline->area().height()) fTimeline->invalidate(SkRect::MakeXYWH(0, masterTop() - fV.y0 + kAddH, fTimeline->bounds().width(), fV.masterH - kAddH));  // the Master lane follows the fader
+  if (vol && masterTop() - fV.y0 < fTimeline->area().height()) fTimeline->invalidate(SkRect::MakeXYWH(fTimeline->area().left(), masterTop() - fV.y0 + kAddH, fTimeline->area().width(), fV.masterH - kAddH));  // the Master lane follows the fader
   if (phase == 2) { fSong->endGesture(); refreshButtons(); pushAuto(); }
 }
 
@@ -2801,15 +2838,12 @@ void ArrangeScreen::prepareWarps() {
 namespace fn::ui {
 
 void ArrCorner::paint(SkCanvas* c, const Ctx& x) {
-  c->drawRect(bounds(), fillP(shaded(pageC(ArrRuler::kBarTop))));
-  c->drawLine(0, bounds().height() - 0.5f, bounds().width(), bounds().height() - 0.5f, lineP(pageC(0xff0f1012)));
   Lit lit(this, c, x);
   if (fS->autoZoom) lit.lamp(button(0), 0xff3b6fd8);
   if (fS->collapsed) lit.lamp(button(1), 0xff3b6fd8);
   if (fS->sectionRowOn) lit.lamp(button(2), 0xff3b6fd8);
   if (fS->hdrWindow()) lit.lamp(controls(), 0xff3b6fd8);
   lit.ready();
-  lit.halo(bounds());
   for (int b = 0; b < 3; ++b) {
     SkRect r = button(b);
     bool on = b == 0 ? fS->autoZoom : b == 1 ? fS->collapsed : fS->sectionRowOn;
@@ -2855,6 +2889,15 @@ void ArrangeScreen::controlsMenu(SkPoint at) {
   items.push_back({"-"});
   items.push_back(std::move(w));
   if (window()) openMenu(*window(), std::move(items), at);
+}
+
+bool ArrCorner::hitSelf(SkPoint p) const {
+  for (const SkRect& r : {controls(), button(0), button(1), button(2)}) if (r.makeOutset(1, 1).contains(p.x(), p.y())) return true;
+  return false;
+}
+void ArrCorner::covers(std::vector<SkRRect>& out) const {
+  const SkRect w = winRect();
+  for (const SkRect& r : {controls(), button(0), button(1), button(2)}) out.push_back(SkRRect::MakeRectXY(r.makeOffset(w.left(), w.top()), 4, 4));
 }
 
 bool ArrCorner::pointer(const PointerEvent& e, SkPoint p) {

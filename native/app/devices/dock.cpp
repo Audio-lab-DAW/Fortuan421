@@ -205,10 +205,14 @@ DevicesDock::DevicesDock() {
   fHost.insertAt = [this](bool note, const std::string& before) { insertAt(note, before); };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->tab() == (inst ? BrowserDrawer::Instruments : BrowserDrawer::Effects) ? closeBrowser() : openBrowser(inst); };
 
-  // task WLP: the web dock: no button bar, only the "Devices" button at the top right: a click folds the panel, a right-click has the browsers, drawers and tracks
+  // task WLP: the web dock: no button bar, only the "Devices" button at the top left: a click folds the panel, a right-click has the browsers, drawers and tracks
   View* bar = add<OverBar>();
   fBar = bar;
-  bar->row().alignItems(1).justify(2).gap(6).padding(2, 12).height(26);
+  bar->row().alignItems(1).justify(0).gap(8).padding(2, 0).height(26);
+  // over the first card, the track's strip (Ilja, 23 Dec 2026)
+  fTrackBtn = bar->add<ui::PillButton>("Devices", [this] { setFolded(!fFolded); }, true);  // the window pill's look
+  fTrackBtn->onRightClick = [this] { devicesMenu(); };
+  fTrackBtn->tip = "Fold the devices away, or bring them back. Right-click: the Browser, Chord sets and which track shows here";
   fClipBtns = bar->add<View>();  // Clip | Track: only while an audio clip is selected
   fClipBtns->row().alignItems(1).gap(2);
   fClipB = fClipBtns->add<Button>("Clip", [this] { setFolded(false); showClip(true); });
@@ -224,9 +228,6 @@ DevicesDock::DevicesDock() {
   fDrawerBtns = bar->add<View>();  // stage 9b: the own drawers' buttons live in the Devices menu (kept for their state)
   fDrawerBtns->row().alignItems(1).gap(6);
   fDrawerBtns->setHidden(true);
-  fTrackBtn = bar->add<ui::PillButton>("Devices", [this] { setFolded(!fFolded); }, true);  // the window pill's look
-  fTrackBtn->onRightClick = [this] { devicesMenu(); };
-  fTrackBtn->tip = "Fold the devices away, or bring them back. Right-click: the Browser, Chord sets and which track shows here";
 
   fBrowser = add<BrowserDrawer>();
   fBrowser->height(270);
@@ -251,8 +252,8 @@ DevicesDock::DevicesDock() {
   fMods->tracks = [this] { return fTracks; };
   fMods->onClose = [this] { closeModulators(); };
 
-  // the track strip, an arrow, then the chain, in one framed row
-  fMain = add<View>();
+  // the track strip, an arrow, then the chain
+  fMain = add<Box>();
   fMain->row().alignItems(0).padding(1, 1).gap(0);  // the devices fill the panel from edge to edge (Ilja, 22 Dec)
   fStrip = fMain->add<TrackStrip>();
   fStrip->onPick = [this] { pickTrack(); };
@@ -290,36 +291,50 @@ DevicesDock::DevicesDock() {
   };
 }
 
-SkRect DevicesDock::panelRect() const {
-  SkRect r = SkRect::MakeEmpty();
-  for (auto& k : children()) if (k.get() != fBar && !k->hidden()) r.join(k->frame());
-  return r;
+static constexpr float kPanelR = 12;  // an open browser's or drawer's corners
+
+void DevicesDock::eachCard(const std::function<void(const SkRect& r, float radius, bool paintsItself)>& f) const {
+  for (const View* v : {(const View*)fBrowser, (const View*)fDrawerBox, (const View*)fMods}) if (v && !v->hidden()) f(v->frame(), kPanelR, false);
+  if (!fMain || fMain->hidden()) return;
+  const std::function<void(const View*, SkRect)> in = [&](const View* v, SkRect clip) {  // clip: window points
+    if (v->clips && !clip.intersect(v->winRect())) return;
+    for (auto& k : v->children()) {
+      if (k->hidden()) continue;
+      if (k->card <= 0) { in(k.get(), clip); continue; }
+      SkRect r = k->winRect();
+      if (!r.intersect(clip)) continue;
+      const SkPoint a = toLocal({r.left(), r.top()}), b = toLocal({r.right(), r.bottom()});
+      f(SkRect::MakeLTRB(a.x(), a.y(), b.x(), b.y()), k->card, true);
+    }
+  };
+  in(fMain, winRect());
 }
 
-static constexpr float kPanelR = 12;  // the panel's corners
+bool DevicesDock::hitSelf(SkPoint p) const {
+  bool on = false;
+  eachCard([&](const SkRect& r, float, bool) { on = on || r.contains(p.x(), p.y()); });
+  return on;
+}
 
 void DevicesDock::floatPanels(std::vector<FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const {
-  // a browser or drawer is read, not looked through
-  const bool only = fBrowser->hidden() && fDrawerBox->hidden() && fMods->hidden();
-  if (const SkRect r = panelRect(); !r.isEmpty()) panels.push_back({r, kPanelR, pageC(0xff111217), only ? 0.34f : 1.f});
+  eachCard([&](const SkRect& r, float radius, bool own) { panels.push_back({r, radius, own ? SkColor(0) : pageC(0xff111217), 1.f}); });
   for (auto& k : fBar->children())
     if (!k->hidden() && k->frame().width() > 1) extras.push_back(k->frame().makeOffset(fBar->frame().left(), fBar->frame().top()));
 }
 
 void DevicesDock::paint(SkCanvas* c, const Ctx& x) {
-  // task WLP: the web dock's frame around the strip and the devices
-  if (!fMain) return;
-  SkRect r = panelRect();
-  if (r.isEmpty()) return;
-  SkRRect rr = SkRRect::MakeRectXY(r, kPanelR, kPanelR);
-  SkPaint p;
-  p.setAntiAlias(true);
-  p.setColor(pageC(0xff111217));
-  if (!FloatHolder::behind(this)) c->drawRRect(rr, p);
-  p.setStyle(SkPaint::kStroke_Style);
-  p.setStrokeWidth(1);
-  p.setColor(withAlpha(pageC(SK_ColorWHITE), 0.09f));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), kPanelR, kPanelR), p);
+  // the frame of an open browser or drawer; the devices bring their own
+  eachCard([&](const SkRect& r, float radius, bool own) {
+    if (own) return;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(pageC(0xff111217));
+    if (!FloatHolder::behind(this)) c->drawRRect(SkRRect::MakeRectXY(r, radius, radius), p);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1);
+    p.setColor(withAlpha(pageC(SK_ColorWHITE), 0.09f));
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), radius, radius), p);
+  });
 }
 
 ui::View* DevicesDock::setClipRow(std::unique_ptr<View> row) {

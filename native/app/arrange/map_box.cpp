@@ -18,6 +18,7 @@ ArrangeScreen::RowPos ArrangeScreen::rowAt(float y) const {
   RowPos r;
   if (!fSong || fSong->tracks.empty()) return r;
   const int n = (int)fSong->tracks.size();
+  if (y < fRowY[0]) return {-1, y};  // above the tracks: points
   if (y >= fRowY[n]) return {n, y - fRowY[n]};
   for (int i = 0; i < n; ++i)
     if (y < fRowY[i + 1]) return {i, std::max(0.f, (y - fRowY[i]) / (fRowY[i + 1] - fRowY[i]))};
@@ -26,6 +27,7 @@ ArrangeScreen::RowPos ArrangeScreen::rowAt(float y) const {
 float ArrangeScreen::yAt(const RowPos& r) const {
   const int n = (int)fRowY.size() - 1;
   if (n < 1) return 0;
+  if (r.track < 0) return r.in;
   if (r.track >= n) return fRowY[n] + r.in;  // under the tracks: points, the Master row keeps its height
   return fRowY[r.track] + r.in * (fRowY[r.track + 1] - fRowY[r.track]);
 }
@@ -70,7 +72,7 @@ void ArrangeScreen::fitSongToggle(const ViewState* before) {
 float ArrOverview::mapY(float y) const {
   const song::Song* S = fS->fSong.get();
   const int n = S ? (int)S->tracks.size() : 0;
-  if (!n || y <= 0) return 1;
+  if (!n || y <= fS->fRowY[0]) return 1;
   const float rh = rowStep();
   float m = kTop;
   for (int i = 0; i < n; ++i) {
