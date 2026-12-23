@@ -1037,6 +1037,7 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  fReading.reset();  // a file still being read for the start: wait for it
   frame::axolotlHost().later = nullptr;
   frame::axolotlHost().front = nullptr;
   if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers

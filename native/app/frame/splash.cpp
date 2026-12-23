@@ -131,20 +131,19 @@ namespace {
 // the start-up splash: the whole window, the splash card in the middle (600 x 640 at most, like the page's splash window)
 class SplashView : public View {
  public:
-  SplashView(std::function<void()> work, std::function<void()> done) : fWork(std::move(work)), fDone(std::move(done)) { movable = false; }
+  SplashView(std::function<bool()> step, std::function<void()> done) : fStep(std::move(step)), fDone(std::move(done)) { movable = false; }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkSize ws = window() ? window()->size() : SkSize{0, 0};
     if (ws.width() > 0 && (std::fabs(ws.width() - bounds().width()) > 0.5f || std::fabs(ws.height() - bounds().height()) > 0.5f)) {
       width(ws.width()).height(ws.height());  // follows the window
       relayout();
     }
-    if (fPhase == 0 && !fWaiting) {  // first frame on screen: the start-up work runs on the next one
+    if (fPhase == Shown && !fWaiting) {  // first frame on screen: the loading starts on the next one
       fWaiting = true;
-      fT0 = x.now;
       wakeAt(x.now + 0.03);
     }
     const SkRect b = bounds();
-    const float k = fPhase >= 2 ? fOut.at(x.now) : 0.f;
+    const float k = fPhase >= Going ? fOut.at(x.now) : 0.f;
     SkPaint bg;
     bg.setColor(SkColorSetARGB((U8CPU)std::lround(255 * (1 - k)), 3, 5, 7));
     c->drawRect(b, bg);
@@ -160,45 +159,53 @@ class SplashView : public View {
       c->saveLayerAlphaf(nullptr, 1 - k);
     }
     c->clipRRect(SkRRect::MakeRectXY(card, 12, 12), true);
-    drawCard(c, card, x, fPhase >= 2 ? "Ready" : "Starting Fortuan…");
+    drawCard(c, card, x, fPhase >= Staying ? "Ready" : "Starting Fortuan…");
     if (k > 0) c->restore();
     c->restore();
   }
   void wake(double now) override {
-    if (fPhase == 0) {
-      fPhase = 1;
-      if (fWork) fWork();
-      const double t = window() ? window()->now() : now;
-      fTurn0 = t;  // loaded: it turns for the second it stays, and on while it goes
-      wakeAt(t + kHold);
-      if (!Tween::instant) animate();
-    } else if (fPhase == 1) {
+    if (fPhase == Shown) {
+      fPhase = Loading;
+      fLast = window() ? window()->now() : now;
+      animate();  // every frame: one step of the loading, and the axolotl turns
+    } else if (fPhase == Staying) {
       startOut(now);
     }
   }
   bool tick(double now) override {
+    // the axolotl turns with the frames; a frame that came late (a step that took long) does not make it jump
+    if (!Tween::instant) fTurn = (float)std::fmod(fTurn + std::min(now - fLast, 0.05) * 360 / kRound, 360.0);
+    fLast = now;
     invalidate();
-    if (fPhase == 1) return true;  // turning while it stays
-    if (fPhase != 2) return false;
+    if (fPhase == Loading) {
+      if (!fStep || fStep()) {  // loaded: it stays a second
+        fPhase = Staying;
+        wakeAt((window() ? window()->now() : now) + kHold);
+      }
+      return true;
+    }
+    if (fPhase == Staying) return true;
+    if (fPhase != Going) return false;
     if (fOut.running(now)) return true;
-    fPhase = 3;
+    fPhase = Gone;
     auto done = std::move(fDone);
     if (window()) window()->closeLayer(this);
     if (done) done();
     return false;
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
-    if (e.kind == PointerEvent::Down && fPhase == 1) startOut(now());
+    if (e.kind == PointerEvent::Down && fPhase == Staying) startOut(now());
     return true;
   }
   bool key(const KeyEvent& e) override {
-    if (fPhase == 1) startOut(now());
+    if (fPhase == Staying) startOut(now());
     return true;
   }
   bool ownsSpace() const override { return true; }  // any key ends it
   std::string describe() const override { return "Splash"; }
 
  private:
+  enum Phase { Shown, Loading, Staying, Going, Gone };
   static constexpr double kHold = 1.0;   // it stays this long once everything is loaded (Ilja, 23 Dec 2026)
   static constexpr double kRound = 3.6;  // seconds for one turn of the axolotl
   // Ilja's splash (23 Dec 2026, design A): the white and gold wireframe axolotl turning on the logo's navy, under it a
@@ -221,11 +228,10 @@ class SplashView : public View {
       p.setShader(nullptr);
       AxoLook k = axoWhiteGold();
       k.lw = 1.2f * u; k.gw = 1.7f * u; k.sil = 2.2f * u;
-      const float turn = fTurn0 < 0 || Tween::instant ? 0.f : (float)std::fmod((x.now - fTurn0) * 360 / kRound, 360.0);
       c->save();
       c->clipRect(sky);
       // over a whole turn it reaches 1.31 units to the sides, 0.64 up and 1.44 down from its centre: it never leaves the sky
-      drawAxolotl(c, {L + 600 * u, T + 282 * u}, 379 * u, kAngle + turn, k, 10, 5);
+      drawAxolotl(c, {L + 600 * u, T + 282 * u}, 379 * u, kAngle + fTurn, k, 10, 5);
       c->restore();
       p.setColor(SkColorSetRGB(0xe6, 0xa7, 0x30));
       c->drawRect(SkRect::MakeXYWH(L, T + top, card.width(), std::max(1.f, 4 * u)), p);
@@ -240,24 +246,25 @@ class SplashView : public View {
   }
   static constexpr float kAngle = -38;   // the angle of the still picture Ilja picked
   void startOut(double now) {
-    if (fPhase != 1) return;
-    fPhase = 2;
+    if (fPhase != Staying) return;
+    fPhase = Going;
     fOut.start(0, 1, now, 0.8);
     invalidate();
     animate();
   }
-  std::function<void()> fWork, fDone;
+  std::function<bool()> fStep;
+  std::function<void()> fDone;
   Tween fOut;
-  int fPhase = 0;
+  Phase fPhase = Shown;
   bool fWaiting = false;
-  double fT0 = 0;
-  double fTurn0 = -1;  // frame clock when the loading was done
+  float fTurn = 0;     // degrees turned since the first frame
+  double fLast = 0;    // frame clock of the last tick
 };
 
 }  // namespace
 
-View* openSplash(Window& w, std::function<void()> work, std::function<void()> done) {
-  auto v = std::make_unique<SplashView>(std::move(work), std::move(done));
+View* openSplash(Window& w, std::function<bool()> step, std::function<void()> done) {
+  auto v = std::make_unique<SplashView>(std::move(step), std::move(done));
   SkSize s = w.size();
   v->width(std::max(1.f, s.width())).height(std::max(1.f, s.height()));
   return w.openLayer(std::move(v), {0, 0}, true);

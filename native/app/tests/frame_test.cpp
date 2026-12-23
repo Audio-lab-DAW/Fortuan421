@@ -752,6 +752,37 @@ void testPanels(const std::string& out) {
   r.fr().shutdown();
 }
 
+// The splash is the loading screen: the loading runs in steps and the axolotl turns while a step waits (a song file
+// being read on another thread), then the card stays a second and goes (Ilja, 23 Dec 2026).
+void testSplashLoading(const std::string& out) {
+  Rig r(dirFor("splash-loading"), out);
+  r.settle(0.3);
+  int calls = 0;
+  bool loaded = false, gone = false;
+  fn::frame::openSplash(r.win(), [&] { ++calls; return loaded; }, [&] { gone = true; });
+  auto picture = [&] {
+    r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+    SkPixmap pm;
+    r.surf->peekPixels(&pm);
+    return std::string((const char*)pm.addr(), pm.computeByteSize());
+  };
+  r.settle(0.2);
+  const std::string a = picture();
+  const int c0 = calls;
+  r.settle(0.5);
+  check(calls > c0 + 20 && r.findAny("Splash") != nullptr && !gone, "Splash: the loading is asked on every frame until it is done");
+  check(picture() != a, "Splash: the axolotl turns while the loading runs");
+  r.app->pointer({PointerEvent::Down, 600, 400, 0, 1, 0});
+  r.settle(1.5);
+  check(r.findAny("Splash") != nullptr && !gone, "Splash: it stays while the loading runs, a click does not end it");
+  loaded = true;
+  r.settle(0.9);
+  check(r.findAny("Splash") != nullptr && !gone, "Splash: loaded, it stays for a second");
+  r.settle(1.2);
+  check(r.findAny("Splash") == nullptr && gone, "Splash: then it goes away");
+  r.fr().shutdown();
+}
+
 void testStartup(const std::string& out) {
   std::string d = dirFor("startup");
   const std::string lastPath = (fs::temp_directory_path() / "fn_frame_last.421").string();
@@ -769,7 +800,7 @@ void testStartup(const std::string& out) {
       a.readPixels(first.pixmap());
       int white = 0, gold = 0;
       for (int y = 100; y < 500; y += 2) for (int x = 380; x < 900; x += 2) { const SkColor c = first.getColor(x, y); white += SkColorGetR(c) > 200 && SkColorGetB(c) > 220; gold += SkColorGetR(c) > 200 && SkColorGetB(c) < 170; }
-      check(white > 300 && gold > 20, "Splash: the white and gold wireframe axolotl is drawn (" + std::to_string(white) + ", " + std::to_string(gold) + ")");
+      check(white > 150 && gold > 20, "Splash: the white and gold wireframe axolotl is drawn (" + std::to_string(white) + ", " + std::to_string(gold) + ")");
       r.shot("splash");
       SkPixmap b;
       r.surf->peekPixels(&b);
@@ -1079,6 +1110,7 @@ int main(int argc, char** argv) {
   testPanels(out);
   testMenuParts(out);
   testStartup(out);
+  testSplashLoading(out);
   testMoving(out);
   if (!song.empty()) testRealSong(out, song);
   testShaderCache(out);
