@@ -301,6 +301,17 @@ int main() {
             }
             check("waveform levels: every pair is the lowest and highest sample", same, (double)p.levels.size());
         }
+        {   // the loudness beside the peaks: a steady tone fills its peak, one short click hardly shows, silence is 0
+            const size_t m = 96000; std::vector<float> t(m), k(m);
+            for (size_t i = 0; i < m; i++) t[i] = 0.5f * std::sin(6.283185307f * 440 * (float)i / 48000);
+            k[48000] = 1;
+            PeakLevels a, b; a.build(t.data(), nullptr, m, 48000); b.build(k.data(), nullptr, m, 48000);
+            bool ok = true;
+            for (auto& v : a.levels) { ok = ok && (int)v.loud.size() == v.n(); for (auto q : v.loud) ok = ok && std::fabs(q / 32767.0 - 0.5) < 0.02; }
+            check("waveform levels: a steady tone is as loud as its peak", ok, a.levels[0].loud[700] / 32767.0);
+            const auto& c = b.levels[0]; const int at = 48000 / 64;
+            check("waveform levels: a click has a high peak and little loudness, around it on both sides", c.mm[2 * at + 1] == 32767 && c.loud[at] > 0 && c.loud[at] < 2500 && c.loud[at - 5] == c.loud[at + 5] && c.loud[at - 40] == 0 && c.loud[at + 40] == 0, c.loud[at] / 32767.0);
+        }
         PeakLevels p; check("waveform levels: nothing built, nothing to draw", !p.pick(100), 0);
         p.build(l.data(), nullptr, n); bool fit = p.pick(1) == &p.levels[0];
         for (double f = 45; f < 60000; f *= 1.1) { const double w = p.pick(f)->frames / f; fit = fit && w <= 1.5 && (w > 1.5 / PeakLevels::kStep - 1e-9 || p.pick(f) == &p.levels.back()); }

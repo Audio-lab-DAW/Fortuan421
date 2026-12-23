@@ -556,6 +556,15 @@ static void checkAudioIn() {
     long on = -1; for (size_t i = 0; i < a.out.size(); i++) if (std::fabs(a.out[i]) > 0.01) { on = (long)i; break; }
     const double onMs = 1000.0 * (on - 0.2 * sr) / sr;
     CHECK(on > 0 && onMs >= latLive - 1 && onMs < latLive + 2 * 1000 / 220.0 + 12, "wet onset %.1f ms after the input (reported %.1f ms)", onMs, latLive);
+    // a live microphone: a low voice, a quiet one and both at once play as loud as a high loud one; notes play beside it
+    for (double hz : {90.0, 120.0, 220.0}) for (double amp : {0.3, 0.01}) for (bool notes : {false, true}) {
+        auto I = makeCortex(sr, "{\"ma\":\"proxima-beam\",\"src\":\"Audio\",\"room\":0}"); const auto x = tone(sr, 1.5, hz, notes ? 0 : amp);
+        std::vector<float> L(128), R(128); double e = 0; long m = 0;
+        if (notes) I->noteOn(0, 60, 0.8);
+        for (size_t t = 0; t + 128 <= x.size(); t += 128) { I->inputLive(true); I->input(&x[t], 128); I->process(L.data(), R.data(), 128); if (notes ? t < sr / 8 : t > sr / 2 && t < sr) for (float v : L) { e += v * v; m++; } }
+        const double db = 10 * std::log10(e / m + 1e-12);
+        CHECK(db > -32 && db < -5, "live microphone, %.0f Hz at %.2f%s: %.1f dB out", hz, amp, notes ? " (silent), a note" : "", db);
+    }
     // Studio: 40 ms more, same pitch
     AudRun st = runAudio("{\"ma\":\"proxima-beam\",\"src\":\"Audio\",\"lat\":\"Studio\"}", sr, in, 1.5);
     const double latSt = 1000.0 * st.lat / sr;

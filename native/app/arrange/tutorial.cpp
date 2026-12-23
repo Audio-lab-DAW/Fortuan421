@@ -269,6 +269,16 @@ std::string ArrHeaders::helpAt(SkPoint p, SkRect* area) const {
       "Automation write|Records your movements of this track's controls as automation.",
       "Automation lanes|Opens or closes this track's automation lanes."};
   for (int t = 0; t < (int)S->tracks.size(); ++t) {
+    if (!S->tracks[t].hidden) for (int l = 0; l < (int)S->tracks[t].lanes.size(); ++l) {
+      if (S->tracks[t].lanes[l].take >= 0) continue;
+      const SkRect r = SkRect::MakeXYWH(0, laneTopV(t, l), bounds().width(), fS->fV.laneH);
+      if (!r.contains(p.x(), p.y())) continue;
+      if (l == 0 && in(laneButton(t, 0, -1))) return "Add automation|A list of everything on this track that can be automated.";
+      if (in(laneButton(t, l, 0))) return "Lane on or off|Off: the lane keeps its line, but does not move the control.";
+      if (in(laneButton(t, l, 1))) return "Remove lane|Removes the lane or puts its automation away.";
+      *area = r;
+      return laneName(t, l) + "|An automation lane of " + S->tracks[t].name + ". Right-click for more.";
+    }
     const SkRect row = SkRect::MakeXYWH(0, fS->fRowY[t] - fS->fV.y0, bounds().width(), fS->rowHeight(t));
     if (!row.contains(p.x(), p.y())) continue;
     for (int b = 0; b < 7; ++b) if (in(buttonRect(t, b))) return what[b];
@@ -313,7 +323,11 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
     case SendPre: return "Pre or post fader|Pre: the send does not follow the track's fader.";
     case Out: return "Output|Where this track's sound goes.";
     case Pan: *area = panRect(); return "Pan|Drag to move the track left or right.";
-    case Fader: *area = faderRect(); return "Volume|Drag the fader. Double-click for 0 dB.";
+    case Peak: *area = peakRect(); return "Highest level|The loudest moment so far. Red is too loud. Click it to start again.";
+    case Fader:
+      if (fP->opts.meters) { *area = volumeRect(); return "Volume|Drag the number up or down. Double-click for 0 dB."; }
+      *area = faderRect();
+      return "Volume|Drag the fader. Double-click for 0 dB.";
     case Mute: return "Mute|Silences this track.";
     case Solo: return "Solo|Only soloed tracks are heard. Click again to bring everything back.";
     case Grip: return "Strip width|Drag to make the strip wider or narrower.";

@@ -395,6 +395,14 @@ void mid(SkCanvas* c, const Ctx& x, const std::string& s, SkRect r, float size, 
 }
 }  // namespace
 
+void drawArrow(SkCanvas* c, SkPoint at, float size, float down, const SkPaint& line) {
+  const float a = down * 1.5707963f, cs = std::cos(a) * size, sn = std::sin(a) * size;
+  auto P = [&](float x, float y) { return SkPoint{at.x() + x * cs - y * sn, at.y() + x * sn + y * cs}; };
+  SkPathBuilder b;
+  b.moveTo(P(-1.25f, -3)); b.lineTo(P(1.25f, 0)); b.lineTo(P(-1.25f, 3));
+  c->drawPath(b.detach(), line);
+}
+
 void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& s, int pan, bool small, Lit* lit) {
   if (r.isEmpty() || s.gone) return;
   const Theme& th = x.th;
@@ -513,10 +521,17 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
     case HpWrite: face(0xffd8404a, s.on); poly({{-5, 4}, {-1.5f, 0}, {0.5f, 1.5f}, {5, -4}}); break;
     case HpLanes: {
       face(0xff4c6fd8, s.on);
-      const float dx = small ? 0 : -6;
+      if (small) {  // the curve and the arrow; on the narrowest button both are smaller
+        const bool wide = r.width() >= 19;
+        const float k = wide ? 1 : 0.72f, dx = wide ? -4 : -3;
+        poly({{dx - 5 * k, 4 * k}, {dx - 1 * k, -3 * k}, {dx + 2 * k, 1 * k}, {dx + 6 * k, -4 * k}});
+        drawArrow(c, {r.right() - (wide ? 4.75f : 3.25f), cy}, wide ? 0.72f : 0.55f, s.arrow, lp);
+        break;
+      }
+      const float ax = std::min(cx + 13.75f, r.right() - 4.75f), dx = -7;  // the arrow stays inside a narrower button
       poly({{dx - 5, 4}, {dx - 1, -3}, {dx + 2, 1}, {dx + 6, -4}});
-      if (!small && s.lanes > 0) mid(c, x, std::to_string(s.lanes), SkRect::MakeXYWH(cx + 3, r.top(), 8, r.height()), fs, ink);
-      if (!small) poly({{12, -3}, {14.5f, 0}, {12, 3}});
+      if (s.lanes > 0) mid(c, x, std::to_string(s.lanes), SkRect::MakeLTRB(cx, r.top(), ax - 2, r.height() + r.top()), fs, ink);
+      drawArrow(c, {ax, cy}, 1, s.arrow, lp);
       break;
     }
     case HpFreeze:

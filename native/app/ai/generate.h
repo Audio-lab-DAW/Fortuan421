@@ -35,6 +35,8 @@ struct Genre {
   int swing = 50;
   std::vector<std::pair<int, std::string>> prog;  // per bar: semitones above the minor tonic, quality
   EuRole kick, snare, hats, ohat, perc, bass;
+  std::vector<std::pair<int, std::string>> alt = {};  // a second progression
+  bool cowbell = false, octaves = false;             // its percussion is a cowbell; its bass jumps octaves
 };
 const std::vector<Genre>& genres();
 const Genre* genre(const std::string& name);
