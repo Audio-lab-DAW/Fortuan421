@@ -8,6 +8,7 @@
 
 #include "arrange/frame_bars.h"
 #include "devices/inst_pics_kit.h"
+#include "core/ui/win_tab.h"
 #include "core/safe_text.h"
 
 namespace fn::dev {
@@ -876,7 +877,6 @@ GridWindow::GridWindow(std::string title, GridHost host, SkSize size) : fHost(ho
   ui::View* head = add<ui::View>();
   head->row().alignItems(1).gap(5);
   head->height(24);
-  fTitle = head->add<ui::Label>("Grid \xC2\xB7 " + title, 1, ui::Label::Ink, 600);
   auto btn = [&](const char* t, const char* tip, std::function<void()> f) {
     auto* b = head->add<ui::Button>(t, std::move(f));
     b->tip = tip;
@@ -898,7 +898,9 @@ GridWindow::GridWindow(std::string title, GridHost host, SkSize size) : fHost(ho
 #endif
       0, ui::Label::Mut);
   note->lines(1).grow().shrink(1);
-  btn("\xE2\x9C\x95", "Close", [this] { close(); });
+  fTab = ui::addWinTab(this, head, "Grid \xC2\xB7 " + title, [this] { close(); }, [this] {
+    return std::vector<ui::MenuItem>{{"Fit: every module visible", [this] { fView->fit(); }}, {"Zoom in", [this] { fView->zoomStep(1); }}, {"Zoom out", [this] { fView->zoomStep(-1); }}};
+  });
   fView = add<GridView>(std::move(host), true);
   fView->grow();
   fView->onLook = [this] {
@@ -908,7 +910,7 @@ GridWindow::GridWindow(std::string title, GridHost host, SkSize size) : fHost(ho
 }
 GridWindow::~GridWindow() { if (onGone) onGone(); }
 
-void GridWindow::setTitle(const std::string& t) { if (fTitle->text() != "Grid \xC2\xB7 " + t) fTitle->setText("Grid \xC2\xB7 " + t); }
+void GridWindow::setTitle(const std::string& t) { fTab->setName("Grid \xC2\xB7 " + t); }
 
 void GridWindow::close() {
   if (!window()) return;

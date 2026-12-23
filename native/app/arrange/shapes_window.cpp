@@ -1,4 +1,5 @@
 // Fortuan Native: the Shapes window. See shapes_window.h.
+#include "core/ui/win_tab.h"
 #include "arrange/shapes_window.h"
 
 #include <algorithm>
@@ -80,7 +81,8 @@ ShapesWindow::ShapesWindow(ArrangeScreen* s, AutoEditor* e, bool save) : Box(Box
   width(400).padding(16).gap(10);
   outset = 12;
   winId = "Shapes";
-  add<Label>(describe(), 3, Label::Ink, 600)->oneLine();
+  add<View>()->height(WinTab::kBand - 16);  // the room of its pill, which stands in the corner
+  addWinTab(this, nullptr, describe());
   View* r = add<View>();
   r->row().alignItems(1).gap(8);
   field = r->add<TextField>("", save ? "Name this shape" : "Search shapes", save ? 270.f : 366.f);

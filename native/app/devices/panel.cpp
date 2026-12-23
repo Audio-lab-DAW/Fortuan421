@@ -33,6 +33,7 @@
 #include "include/utils/SkParsePath.h"
 #include "modules/skparagraph/include/Paragraph.h"
 #include "song/engine.h"
+#include "core/ui/win_tab.h"
 #include "yoga/Yoga.h"
 
 namespace fn::dev {
@@ -2412,8 +2413,7 @@ FloatWindow::FloatWindow(const DeviceDef& d, DeviceState s, DeviceHost* host, st
   padding(5).gap(5);
   View* head = add<View>();
   head->row().alignItems(1).gap(6).height(22).padding(0, 5);
-  head->add<Label>(d.name, 2, Label::Ink, 600);
-  head->add<View>()->width(12);  // the track's dot is drawn here
+  head->add<View>()->width(6);  // the track's dot is drawn here
   fTrack = head->add<Label>("", 1, Label::Lab);
   head->add<View>()->grow(1);
   const std::string id = s.id;
@@ -2421,6 +2421,8 @@ FloatWindow::FloatWindow(const DeviceDef& d, DeviceState s, DeviceHost* host, st
   un->width(22).height(20);
   un->on = true;
   un->lit = d.color;
+  addWinTab(this, head, d.name, [host, id] { host->unfloat(id); },
+            [host, id] { return std::vector<ui::MenuItem>{{"Put it back in the device panel", [host, id] { host->unfloat(id); }}}; });
   fPanel = add<DevicePanel>(d, std::move(s), host);
 }
 

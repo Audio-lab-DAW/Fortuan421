@@ -118,7 +118,7 @@ class GridWindow : public ui::View {
   bool corner(SkPoint p) const { return p.x() > bounds().width() - 16 && p.y() > bounds().height() - 16; }
   GridHost fHost;
   GridView* fView;
-  ui::Label* fTitle;
+  ui::WinTab* fTab;
   Link fDrawn;
   SkSize fSize, fSpace{0, 0};
   bool fSizing = false;

@@ -647,7 +647,7 @@ static void generateTests(const fs::path& root, const std::string& out) {
   check(notes().size() == w0.size() && notes()[0].p == w0[0].p + 12, "Change: Octave up writes into the clip");
   press(g, "Euclid");
   press(g, "▶ Play");
-  press(g, "✕");
+  press(g, "Close");
   check(!r.win().hasLayer(g) && notes().size() == w0.size() && !on, "closing while it plays puts the clip back");
   g = ai->openGenerate();
   r.settle();
