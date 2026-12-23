@@ -52,7 +52,9 @@ class WebButton : public Button {
   std::function<void(SkCanvas*, const Ctx&, const SkRect&)> extra;  // more drawing (the capture box, the logo)
   void paint(SkCanvas* c, const Ctx& x) override;
   std::string describe() const override { return fLabel->text().empty() ? tip : fLabel->text(); }
-  bool lit = true;  // takes part in the light engine: shines while on, catches the light of its neighbours
+  // takes part in the light engine: shines while on, catches the light of its neighbours. Off on the top bar, the tools over
+  // the tracks and the bottom bar: flat faces only (Ilja, 22 and 23 Dec 2026)
+  bool lit = false;
 
  private:
   void light(SkCanvas* c, const Ctx& x, bool on, float rad);

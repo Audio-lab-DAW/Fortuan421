@@ -161,6 +161,7 @@ class MeterView : public View {
   // Scope as the pan strip's picture, laid over the strip's own box: across = side -1..1, up from the bottom = middle 0..1
   // (below 0: more side than middle, drawn red)
   bool folded = false;
+  bool fillBox = false;  // Scope: as wide and as high as the view, not a square in its middle
   void clearScope() { fClouds.clear(); fPendScope.clear(); fHasPend = false; }  // while hidden: nothing old when it shows again
   size_t clouds() const { return fClouds.size(); }  // tests: pictures on screen now
   float shownLevel(int ch = 0) const { return fShown[ch]; }

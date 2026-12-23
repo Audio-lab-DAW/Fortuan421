@@ -731,6 +731,26 @@ int main(int argc, char** argv) {
     look("Polar view");
     for (int i = 0; i < 60; ++i) frame();
     shot("mixer-stereo-polar");
+    // the picture uses its whole box at every channel width
+    M->opts.stTrail = M->opts.stPhase = false;
+    M->opts.picCol[0] = ui::PicScheme::Default;
+    const float stripW0 = M->opts.stripW;
+    for (bool polar : {true, false})
+      for (float sw : {64.f, 84.f, 120.f}) {
+        M->opts.stPolar = polar;
+        M->opts.stripW = sw;
+        M->optsChanged();
+        for (int i = 0; i < 60; ++i) frame();
+        const SkRect b = pv->bounds();
+        const auto g = pv->stereoBox(b.width(), b.height());
+        const float high = polar ? g.ry : 2 * g.ry;
+        check(2 * g.rx >= b.width() - 4.1f && high >= b.height() - 5.1f && g.cy - g.ry >= 0 && g.cy + (polar ? 0 : g.ry) <= b.height(),
+              std::string(polar ? "polar view" : "stereo dots") + " fill the box of a channel " + std::to_string((int)sw) + " wide (" + std::to_string((int)(2 * g.rx)) + " x " +
+                  std::to_string((int)high) + " of " + std::to_string((int)b.width()) + " x " + std::to_string((int)b.height()) + ")");
+        shot(std::string("mixer-stereo-") + (polar ? "polar-" : "dots-") + std::to_string((int)sw));
+      }
+    M->opts.stripW = stripW0;
+    M->optsChanged();
     app.key({true, false, Key::Space, 0});
     settle(3);
     check(!pv->moving() && pv->dots() == 0, "the stereo picture rests after the sound stops");
