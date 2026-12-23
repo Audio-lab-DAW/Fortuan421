@@ -977,7 +977,7 @@ void ArrangeScreen::buildTopBar() {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
     openMenu(*window(), menuOf({{"Lessons…", R("help.lessons")}, {"Guided tour", R("help.tour")}, {"Keyboard shortcuts", R("help.shortcuts")},
-                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}}),
+                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Report a problem", R("help.report")}}),
              {r.right() - 180, r.bottom() + 2});
   };
   WebGroup* gb = group(32);

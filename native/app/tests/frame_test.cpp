@@ -495,6 +495,8 @@ void testUpdater(const std::string& out) {
   check(r.fr().updater.state() == Updater::Idle && r.findAny("The Microsoft Store keeps this copy of Fortuan up to date.") != nullptr,
         "The Store's copy: Check for updates says who does it");
   r.host.by.clear();
+  r.fr().cmds.run("help.report");
+  check(r.host.clip == "https://github.com/Audio-lab-DAW/Fortuan421/issues", "Report a problem copies the address");
   r.fr().prefs.set("general.checkUpdates", Json(true));
   r.fr().checkUpdatesQuietly();
   r.settle(0.3);

@@ -363,6 +363,10 @@ void AppFrame::registerCommands() {
                  {"Cancel", "Restart"}, [again](int i) { if (i == 1) again(RestartSafe); });
     });
   C("help.showFolder", "Show the settings folder", "Help", [this] { fHost.setClipboardText(fHost.settingsDir()); notices.post("Folder path copied: " + fHost.settingsDir(), 0, Notices::Loud); });
+  C("help.report", "Report a problem or a wrong answer", "Help", [this] {
+      fHost.setClipboardText("https://github.com/Audio-lab-DAW/Fortuan421/issues");
+      notices.post("Address copied: github.com/Audio-lab-DAW/Fortuan421/issues. Open it in your browser and tell us there.", 0, Notices::Loud);
+    }, Key::Unknown, 0, "bug issue feedback assistant ai inappropriate support");
   C("help.shortcuts", "Keyboard shortcuts", "Help", [this] {
       std::string body;
       for (auto& c : cmds.all()) {
