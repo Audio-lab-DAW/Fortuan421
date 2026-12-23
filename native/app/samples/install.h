@@ -34,13 +34,19 @@ class ArrangeSampleHost : public SampleHost {
 
 class ArrangeClipHost : public ClipLogHost {
  public:
-  explicit ArrangeClipHost(ui::ArrangeScreen* arr) : fArr(arr) {}
+  ArrangeClipHost(ui::ArrangeScreen* arr, ClipLog& log) : fArr(arr), fLog(log) {}
   std::vector<ClipTrackInfo> tracks() override;
   double songBeats() override;
-  void locate(const std::string& track, double beat) override;
+  std::vector<ClipWaveCell> wave() override;
+  std::string clock(double beat) override;
+  void locate(double beat) override;
+  void go(const ClipPlace& p) override;
+  SkRect shown(const ClipPlace& p) override;
+  void why(const ClipPlace& p) override;
 
  private:
   ui::ArrangeScreen* fArr;
+  ClipLog& fLog;
 };
 
 class SamplesFeature : public ui::View {
@@ -63,6 +69,7 @@ class SamplesFeature : public ui::View {
 
  private:
   uint64_t fMarksAt = 1;
+  ui::View* fClips = nullptr;  // the open Where it clipped window
   int fLogOf = 0;  // ArrangeScreen::songsOpened() of the song the log is about
   ui::Window& fWin;
   ui::ArrangeScreen* fArr;

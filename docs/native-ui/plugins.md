@@ -29,19 +29,33 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - Menus no longer close floating windows (Window::closeLayersAbove skips layers opened with closeOutside = false).
 - ARA: Settings > Audio > "Play audio clips through ARA plug-ins" -> `song::setAraFilter`: the first plug-in on an audio
   track that the scan says offers ARA gets `"ara":true` in the scene (as the page's nbAraFx); the engine binds it.
-- Commands: `plugins.list` (VST3 plug-ins window: the song's plug-ins with Open, everything found, what did not load and
-  why: Intel only / too slow / crashed), `plugins.scan`.
+- Commands: `plugins.add` (the device browser with only the plug-ins), `plugins.list` (VST3 plug-ins window: the song's
+  plug-ins with Open, everything found with Add, what did not load and why: Intel only / too slow / crashed), `plugins.scan`.
+- In the browser: the scan list becomes device definitions (`browserDefs` -> `Catalog::setPlugins`), type `vst3~<hash of path
+  and class>`, in groups "VST3 · EQ". In a song every plug-in is a device of type (or preset) `vst3` with `{path, uid, name,
+  key}`; `dev::songPlug`, `dev::deviceType` (devices/song_link.h) turn one into the other.
+
+## A plug-in's own settings (song/plugs.cpp, core/plug_keep.cpp)
+- They are one long text only the plug-in reads. They lie beside the tracks in the saved file (view value `plugs` =
+  `{key: {st: base64}}`) and are never an undo step.
+- One key = one instance in the engine. `Song::settlePlugs` (before every commit) gives a duplicate a key of its own; the
+  scene names its original as `from`, so the engine copies the live settings.
+- The scene carries `open`, the number of the opened song: the engine applies the saved settings once per opened song. After
+  that the plug-in itself knows best, and no edit or undo sets it back.
+- Touched plug-ins (a parameter, a preset, their window) are read two seconds after the last touch, never while the song
+  plays; a save, another tab and quitting read first (`AppCore::settlePlugs`; it waits with `Engine::waitFor`, which runs the
+  engine's calls to the main thread meanwhile, so it cannot deadlock). An instance the engine lets go sends `plugstate`.
+- A device that leaves the song (copy, template, own track preset) carries its settings inside as `state`.
+- A processor hears of a value only with a block; `Vst3Instance::flush` sends a few silent frames when the engine is idle.
 
 ## Checks
-- `build/fortuan_native_plugins_test --out DIR` (36 checks, fake engine answering like 421Thalamus; PNGs
+- `build/fortuan_native_plugins_test --out DIR` (52 checks, fake engine answering like 421Thalamus; PNGs
   plugins-window, plugin-device, editor).
 - `build/fortuan_native_play_test --plugins build/VST3/Release` (Linux CI, configure with `-DVST3_SDK_ROOT=...
-  -DAL_SDK_EXAMPLES=ON`, target `al-strict-synth`): scan, load in a scene, pluglist, params, set, preset through the
-  linked engine.
+  -DAL_SDK_EXAMPLES=ON`, target `al-strict-synth`): scan, load in a scene, pluglist, params, set, preset, settings
+  saved, opened again and duplicated, through the linked engine.
 
 ## Not done yet
-- The device chain in the arrangement (stage 9 follow-up) should show `PluginDevice` for `vst3` devices; today a song's
-  plug-ins open from the VST3 plug-ins window. Remote Controls and zoom are not yet written into the song (`rc`,
+- The device chain shows a card for a plug-in (window, parameters, change, remove); its parameters open beside it. Remote Controls and zoom are not yet written into the song (`rc`,
   `vpwZoom`): needs the Song device write API.
-- Plug-in state is saved by the engine (`plugstate`) but the native app does not save songs yet (stage 16).
 - Mac and Windows window code is compiled in CI only; the in-app panels need Ilja's test on a real Mac.

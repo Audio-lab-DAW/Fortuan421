@@ -1,7 +1,7 @@
 // Fortuan Native: automation by hand, as in the web app (tasks TLA, PNP, UV H16, EVM, EVS of the old page).
 // Everything the pointer does on an automation lane, and how a lane is drawn:
 //   - freehand pencil on empty lane space (thinned to a few bent lines on release), a click adds one dot
-//   - dots: drag, Shift-click adds to the selection, right-click selects, a right-drag box selects, Delete removes, Shift-drag
+//   - dots: drag, Shift-click adds to the selection, right-click removes, Shift/Cmd-right-click selects, a right-drag box selects, Delete removes, Shift-drag
 //     copies, arrow keys nudge, Ctrl/Cmd while dragging = no snap
 //   - lines: the diamond in the middle bends, Alt-drag moves the line, right-click = shapes with a preview on hover
 //   - the trim handle moves a whole line (Shift stretches it), only the selected dots when there are some
@@ -70,7 +70,9 @@ class LaneHand {
   };
   const std::set<EnvSel>& envs() const { return fEnv; }
   const Line& dotLine() const { return fSelLine; }
+  bool onDot(SkPoint p, const ArrHit& h) const;  // a dot of a lane is under the pointer
   std::vector<int> dots() const;              // the selected dots of dotLine(), as places in its list
+  const std::vector<song::Pt>* points(const Line& l) const;     // all its dots (clip beats for an envelope)
   bool merge();
   void bypass(const std::set<EnvSel>& which);
   bool handleAt(int track, int lane, SkPoint* at) const;  // where the trim handle of the hovered line is (false = none shown)
@@ -82,7 +84,6 @@ class LaneHand {
   Place place(const std::string& track, const std::string& key) const;
   Place place(int track, int lane) const;
   Line lineAt(const Place& P, double beat, bool make) const;    // the line under a beat (make: a new envelope where a clip shows none)
-  const std::vector<song::Pt>* points(const Line& l) const;     // all its dots (clip beats for an envelope)
   double origin(const Line& l) const;                           // the song beat of its beat 0
   void range(const Line& l, double& lo, double& hi) const;      // where its dots show (its own beats)
   void put(Line& l, std::vector<song::Pt> pts);                 // into the typed copy only

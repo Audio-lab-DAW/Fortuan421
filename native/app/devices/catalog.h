@@ -97,9 +97,11 @@ struct DeviceDef {
   std::vector<Tab> tabs;          // always >= 1 (made by the layout rule when the page has none)
   std::vector<Preset> presets;
   // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
-  bool automates() const { return type != "sdly"; }
+  bool automates() const { return type != "sdly" && type != "vst3"; }
   fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
   std::string startId;
+  std::string path, uid;          // a VST3 plug-in of this computer (type plugType(path, uid)); "" = a device of the app
+  bool plug() const { return !path.empty(); }
   const ParamDef* param(const std::string& k) const;
   const ChoiceDef* choice(const std::string& k) const;
 };
@@ -117,11 +119,21 @@ class Catalog {
   // the browser's groups in page order with their colours (offered devices only)
   struct Group { std::string name; SkColor color; std::vector<const DeviceDef*> items; };
   std::vector<Group> groups(bool inst) const;
+  // the VST3 plug-ins found on this computer, after the app's own devices in groups() ("VST3 · EQ"), and by type through fx()
+  // and inst(). UI thread. The descriptions of an older list stay valid: a card or a menu may still hold one.
+  static void setPlugins(std::vector<DeviceDef> list);
+  static size_t plugins(bool inst);
+  static uint64_t pluginsVersion();  // grows with every setPlugins
   std::string pageVersion;
 
  private:
   std::vector<DeviceDef> fFx, fInst;
 };
+
+// The type a plug-in has in the catalog ("vst3~5f0c..."): the same class is the same type wherever its file lies. In a song every
+// plug-in is a device of type "vst3" that names its file, its class and its own key (songPlug, song_link.h).
+std::string plugType(const std::string& path, const std::string& uid);
+std::string plugGroup(const std::string& cats);  // "Fx|EQ" -> "VST3 · EQ"
 
 // effects 421Thalamus has no processor for: the slot would pass the sound through unchanged, so nothing offers them. Take a
 // type off this list when its processor lands in engine/core/devices.cpp (devices_test compares the two).

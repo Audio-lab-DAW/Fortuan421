@@ -64,6 +64,7 @@ class CortexStore {
   const std::vector<CortexModel>& models() const { return fModels; }
   bool download(const std::string& id, const Progress& p, const std::atomic<bool>& cancel, std::string& err);
   bool installed(const std::string& id) const;
+  static bool offers(const std::string& id);  // one of the real instruments in Cortex's list, not built into the engine
   std::string decoderPath(const std::string& id) const;  // for the scene's "mapath".."mdpath"
   std::vector<std::string> releaseUrls() const;
 

@@ -73,6 +73,7 @@ class Hub {
   bool surface(const std::string& name) const;
   void setSurface(const std::string& name, bool on);
   class Push1* push();                           // the first Push 1 that is on, or null
+  class Grid* grid();                            // the first Launchpad or APC that is on, or null
 
   // timed work: the AppCore calls tick() when the wake it asked for comes due
   void tick();
@@ -102,15 +103,18 @@ class Hub {
   std::function<void()> onActivity;
   std::function<void(const std::string&)> say;  // a line for the user (linked, a device was stopped)
 
-  // the app's pictures of the Push: called when its lights or screen changed (by the view that listens)
+  // the app's pictures of a pad controller: called when its lights or screen changed (by the view that listens)
   std::map<const void*, std::function<void()>> pushPaint;
   void paintPush() { for (auto& [who, f] : pushPaint) f(); }
+  std::map<const void*, std::function<void()>> appPaint;  // the song or the list of controllers changed (the small Push)
+  void paintApp() { for (auto& [who, f] : appPaint) f(); }
   std::function<void()> onPushList;  // the list on the Push's screen opened, moved or closed: the Presets window follows
   std::function<void(const std::string& control)> editPush;  // opens the Push editor at a button
   std::function<void()> onChanged;   // device list, on/off or a mapping changed (Controllers window repaints)
   std::string status() const;        // one line: "Core MIDI: 2 devices, Push 1 on"
 
  private:
+  void changed() { if (onChanged) onChanged(); paintApp(); }
   void message(const std::string& inId, const uint8_t* b, size_t n);
   void startSurface(Device& d);
   std::string kindOf(const Device& d) const;  // the profile it gets

@@ -292,7 +292,7 @@ void save(AppCore& app, const std::string& typed, bool clips) {
       for (size_t i = 0; i < T.size(); ++i) out.push_back(with(with(T.at(i), "clips", fm::makeArr({})), "lanes", fm::makeArr({})));
       v = with(with(v, "tracks", fm::makeArr(std::move(out))), "sections", fm::makeArr({}));
       for (const char* k : {"pauto", "pautoL", "loopRange", "ses", "arch"}) v = fm::objWithout(v, fm::key(k));
-      if (!setup.openValue(v, name)) return;
+      if (!setup.openValue(s->withPlugStates(v), name)) return;
     }
     std::error_code ec;
     fs::create_directories(folder(app), ec);
