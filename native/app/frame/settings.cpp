@@ -578,12 +578,10 @@ class InfoLine : public View {
 };
 
 // the page last looked at, for as long as the app runs: Settings opens where you left it (the system settings of the Mac
-// and Windows do the same)
-struct LastPage { int tab = 0; std::map<int, int> sub; };
-LastPage& lastPage(const Prefs* p) {
-  static std::map<const Prefs*, LastPage> m;
-  return m[p];
-}
+// and Windows do the same). It is kept with the settings themselves (Prefs::run), never under their address: a second
+// set of settings at the address of an earlier one would open on that one's page
+const char* const kLastTab = "settings.tab";
+std::string lastSubKey(int tab) { return "settings.page." + std::to_string(tab); }
 
 class SettingsView : public Box {
  public:
@@ -640,8 +638,7 @@ class SettingsView : public Box {
     fPage->shrink(0);
     foot->add<Button>("Done", [this] { window()->closeLayer(this); })->setOn(true);
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); marks(); if (fAbout) point(fAbout, fAboutOpt); });
-    const LastPage& last = lastPage(&fPrefs);
-    if (last.tab >= 0 && last.tab < (int)settingsSchema().size()) fTab = last.tab;
+    if (const auto it = fPrefs.run.find(kLastTab); it != fPrefs.run.end() && it->second >= 0 && it->second < (int)settingsSchema().size()) fTab = it->second;
     fSub = subOf(fTab);
     fill();
   }
@@ -659,7 +656,7 @@ class SettingsView : public Box {
   void select(int i) {
     fTab = i;
     fSub = subOf(i);
-    lastPage(&fPrefs).tab = i;
+    fPrefs.run[kLastTab] = i;
     fSearch->setValue("");
     fill();
   }
@@ -667,7 +664,7 @@ class SettingsView : public Box {
   void selectSub(int k) {
     if (k == fSub && fSearch->value().empty()) return;
     fSub = k;
-    lastPage(&fPrefs).sub[fTab] = k;
+    fPrefs.run[lastSubKey(fTab)] = k;
     fSearch->setValue("");
     fill();
   }
@@ -700,9 +697,8 @@ class SettingsView : public Box {
   }
   int subOf(int tab) const {
     const int n = (int)settingSubPages(settingsSchema()[tab].id).size();
-    const auto& m = lastPage(&fPrefs).sub;
-    const auto it = m.find(tab);
-    return it == m.end() || it->second >= n ? 0 : std::max(0, it->second);
+    const auto it = fPrefs.run.find(lastSubKey(tab));
+    return it == fPrefs.run.end() || it->second >= n ? 0 : std::max(0, it->second);
   }
   // what the foot says: the row under the pointer (and the option, on a choice that stands side by side), else the page
   void point(const SettingRow* r, const std::string& option) {
