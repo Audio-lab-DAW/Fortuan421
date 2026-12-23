@@ -2024,6 +2024,42 @@ void ChainArrow::paint(SkCanvas* c, const Ctx& x) {
   c->drawPath(a.detach(), p);
 }
 
+ChainPlus::ChainPlus(DeviceHost* host, bool note, std::string before, bool shown) : fHost(host) { set(note, std::move(before), shown); }
+void ChainPlus::set(bool note, std::string before, bool shown) {
+  fNote = note;
+  fBefore = std::move(before);
+  fShown = shown;
+  tip = note ? "Add a note effect here, before the instrument: repeats, strum, latch, quantize and more" : "Add an effect at this place in the chain";
+  invalidate();
+}
+void ChainPlus::paint(SkCanvas* c, const Ctx& x) {
+  ChainArrow::paint(c, x);
+  if (!fShown && !hovered() && !fDown) return;
+  const SkRect b = bounds();
+  const float cx = b.centerX(), cy = b.centerY(), r = std::min(fShown ? 10.f : 8.f, b.width() / 2 - 0.5f), k = fShown ? 4.5f : 3.5f;
+  const bool hot = hovered() || fDown;
+  const SkColor tint = fNote ? pageC(0xffb583ff) : x.th.ink;  // the note effects' colour
+  SkPaint f;
+  f.setAntiAlias(true);
+  f.setColor(fDown ? pageC(0xff3a3d47) : hot ? pageC(0xff33363f) : pageC(0xff272930));
+  c->drawCircle(cx, cy, r, f);
+  c->drawCircle(cx, cy, r, line(withAlpha(tint, hot ? 0.9f : 0.45f), 1));
+  SkPaint p = line(hot ? tint : withAlpha(tint, 0.8f), 1.5f);
+  c->drawLine(cx - k, cy, cx + k, cy, p);
+  c->drawLine(cx, cy - k, cx, cy + k, p);
+}
+bool ChainPlus::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.button != 0) return false;
+  if (e.kind == PointerEvent::Down) { fDown = true; invalidate(); return true; }
+  if (e.kind == PointerEvent::Up && fDown) {
+    fDown = false;
+    invalidate();
+    if (bounds().contains(p.x(), p.y()) && fHost && fHost->insertAt) fHost->insertAt(fNote, fBefore);
+    return true;
+  }
+  return fDown;
+}
+
 // task WLP: the empty slot at the end of the chain: a dark frame with the golden-spiral sketch and "+ Add effect"
 AddSlot::AddSlot(std::function<void()> click) {
   width(130).height(kPanelH).alignItems(1).justify(1);
@@ -2252,7 +2288,12 @@ void DeviceChain::setDevices(const std::vector<DeviceState>& list, const std::st
   fPanels.clear();
   fSpots.clear();
   for (auto& s : list) {
-    if (!fRow->children().empty()) fRow->add<ChainArrow>()->width(14).height(kPanelH);
+    if (!fRow->children().empty()) {  // between two devices: a place to add one (a drum kit's own kick stays with its kit)
+      const DeviceDef* d = defOf(s);
+      const bool pad = s.inst && s.pad >= 0, note = s.inst || (d && d->midi);
+      if (pad) fRow->add<ChainArrow>()->width(14).height(kPanelH);
+      else fRow->add<ChainPlus>(fHost, note, s.inst ? "" : s.id, false)->width(18).height(kPanelH);
+    }
     const std::string plug = s.type == "vst3" && s.s.count("key") ? s.s.at("key") : "";
     if (!plug.empty() && !plugFace(plug) && plugWanted) plugWanted(plug);
     if (s.type == "vst3" && !defOf(s)) {  // a plug-in that is not read (yet): a slim card

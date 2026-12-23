@@ -198,6 +198,7 @@ DevicesDock::DevicesDock() {
   fHost.drag = [this](const std::string& id, int phase, SkPoint win, bool copy) { dragDevice(id, phase, win, copy); };
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
+  fHost.insertAt = [this](bool note, const std::string& before) { insertAt(note, before); };
   fHost.browse = [this](bool inst) { browserOpen() && fBrowser->instMode() == inst ? closeBrowser() : openBrowser(inst); };
 
   // task WLP: the web dock: no button bar, only the "Devices" button at the top right: a click folds the panel, a right-click has the browsers, drawers and tracks
@@ -264,8 +265,8 @@ DevicesDock::DevicesDock() {
   fStrip->onRecord = [this] { if (record) record(); };
   fStrip->armed = [this] { return armed && armed(); };
   fStrip->onFxOn = [this] { fxOnOff(); };
-  fArrow = fMain->add<ChainArrow>();
-  fArrow->width(18).height(214);
+  fArrow = fMain->add<ChainPlus>(&fHost, false, "", false);  // before the first device; rebuild() says what it adds
+  fArrow->width(26).height(214);
   fStrip->onAB = [this](char act) { if (fTrack >= 0 && trackAB) trackAB(fTrack, act); };
   fChain = fMain->add<DeviceChain>(&fHost);
   fChain->height(214).grow(1).shrink(1);
@@ -1050,6 +1051,11 @@ void DevicesDock::rebuild() {
   for (auto& s : list)
     for (auto& b : fBack) if (b.id == s.id && b.type == s.type && b.v == s.v && b.s == s.s) s.preset = b.preset;
   fBack.clear();
+  {  // the "+" before the first device: on a track with an instrument it adds a note effect and always shows
+    bool inst = false;
+    for (auto& s : list) inst |= s.inst;
+    fArrow->set(inst, list.empty() || list[0].inst ? "" : list[0].id, inst);
+  }
   fChain->setDevices(list, trackId());
   looks();
 }
@@ -1136,7 +1142,17 @@ void DevicesDock::endChange(bool keep) {
   relayout();
 }
 
+// a "+" in the chain: the browser opens for that place. Note effects: only their group shows (the search finds the rest)
+void DevicesDock::insertAt(bool note, const std::string& before) {
+  if (fTrack < 0) return;
+  if (browserOpen() && fInsert.on && !fInsert.used && fInsert.note == note && fInsert.before == before) { closeBrowser(); return; }  // the same "+" again
+  openBrowser(false);
+  fInsert = {true, note, before, false};
+  if (note) fBrowser->setGroup("MIDI");
+}
+
 void DevicesDock::openBrowser(bool inst) {
+  fInsert = {};
   if (fChg.on) endChange(true);
   if (!fDrawerOn.empty()) openDrawer("");
   fAskDone = nullptr;
@@ -1170,6 +1186,7 @@ void DevicesDock::closeModulators() {
 void DevicesDock::closeBrowser() {
   if (fChg.on) { endChange(false); return; }
   fChosen = nullptr;
+  fInsert = {};
   fBrowser->setHidden(true);
   fBrowser->setAsk(false);
   fMain->setHidden(fFolded);
@@ -1315,6 +1332,12 @@ void DevicesDock::flush() {
 std::vector<DeviceState> DevicesDock::shownDevices(const fm::Value& t) {
   auto list = devicesOfTrack(t);
   if (!list.empty() && list[0].type == "drums" && pads::kickPad(list[0]) >= 0) list.insert(list.begin() + 1, pads::kickOf(list[0]));
+  // the devices that change the notes stand before the instrument, where they act (Ilja, 23 Dec 2026); the rest keeps its order
+  std::stable_partition(list.begin(), list.end(), [](const DeviceState& s) {
+    if (s.inst) return false;
+    const DeviceDef* d = Catalog::get().fx(s.type);
+    return d && d->midi;
+  });
   return list;
 }
 
@@ -1369,7 +1392,19 @@ void DevicesDock::addDevice(const DeviceDef& d) {
     fm::Value F = t.get("fx");
     std::vector<fm::Value> xs;
     for (size_t i = 0; i < F.size(); ++i) xs.push_back(F.at(i));
-    xs.push_back(newFx(d, newId("fx")));
+    // where it goes: the place of the "+" that was pressed; a note effect else after the last note effect (they show before
+    // the instrument, in this order); anything else at the end
+    auto isNote = [](const fm::Value& f) { const DeviceDef* x = Catalog::get().fx(std::string(f.get("type").str())); return x && x->midi; };
+    size_t at = xs.size();
+    bool placed = false;
+    if (fInsert.on && fInsert.note == d.midi && !fInsert.before.empty())
+      for (size_t i = 0; i < xs.size() && !placed; ++i) if (xs[i].get("id").str() == fInsert.before) { at = i; placed = true; }
+    if (!placed && d.midi) {
+      at = 0;
+      for (size_t i = 0; i < xs.size(); ++i) if (isNote(xs[i])) at = i + 1;
+    }
+    fInsert.used = true;
+    xs.insert(xs.begin() + (std::ptrdiff_t)at, newFx(d, newId("fx")));
     put("fx", fm::makeArr(std::move(xs)), true);
   }
 }

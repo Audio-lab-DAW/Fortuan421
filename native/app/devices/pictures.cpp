@@ -477,7 +477,219 @@ void stereo(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
   c->restore();
 }
 
+// ---- the note effects of 23 Dec 2026 (engine/core/dev_notefx2.h): each picture shows what happens to the notes.
+// Grey = the notes as they are played, the device's colour = the notes the instrument gets.
+struct NotePic {
+  SkCanvas* c;
+  SkRect b;
+  SkColor col;
+  const ui::Theme& th;
+  float span = 4;  // beats across the picture
+  float X(float beat) const { return b.left() + 6 + std::clamp(beat / span, 0.f, 1.f) * (b.width() - 12); }
+  float Y(float p) const { return b.bottom() - 9 - std::clamp(p, 0.f, 1.f) * (b.height() - 18); }
+  SkRRect box(float t0, float t1, float p, float h) const {
+    return SkRRect::MakeRectXY(SkRect::MakeLTRB(X(t0), Y(p) - h / 2, std::max(X(t0) + 2.5f, X(t1)), Y(p) + h / 2), 2, 2);
+  }
+  void note(float t0, float t1, float p, float alpha = 0.95f, float h = 6) const { c->drawRRect(box(t0, t1, p, h), fill(withAlpha(col, alpha))); }
+  void ghost(float t0, float t1, float p, float h = 6) const { c->drawRRect(box(t0, t1, p, h), fill(withAlpha(th.ink, 0.17f))); }
+  void line(float beat, float alpha = 0.12f) const { c->drawLine(X(beat), b.top() + 3, X(beat), b.bottom() - 3, stroke(withAlpha(th.ink, alpha), 1)); }
+};
+float noteValueBeats(const std::string& s) {
+  static const struct { const char* k; float v; } T[] = {{"1/32", .125f}, {"1/16", .25f}, {"1/16 dotted", .375f}, {"1/8 triplet", 1 / 3.f}, {"1/8", .5f}, {"1/8 dotted", .75f},
+      {"1/4 triplet", 2 / 3.f}, {"1/4", 1}, {"1/4 dotted", 1.5f}, {"1/2", 2}, {"1 bar", 4}, {"2 bars", 8}};
+  for (auto& t : T) if (s == t.k) return t.v;
+  return 0;
+}
+bool notePicture(SkCanvas* c, const SkRect& b, const PicArgs& a) {
+  const std::string& t = a.d.type;
+  if (t.size() < 4 || t[0] != 'n') return false;
+  auto pick = [&](const char* k, const char* d) { auto i = a.s.s.find(k); return i == a.s.s.end() || i->second.empty() ? std::string(d) : i->second; };
+  auto num = [&](const char* k) { return (float)a.s.get(a.d, k); };
+  auto time = [&](const char* ms) { float v = noteValueBeats(pick("sync", "off")); return v > 0 ? v : num(ms) / 500.f; };  // beats at 120 bpm
+  NotePic n{c, b, a.col, a.th};
+  static const float tune[8] = {.3f, .62f, .45f, .8f, .2f, .55f, .7f, .38f};
+  if (t == "ndelay") {
+    const float d = std::min(time("ms"), 2.4f);
+    n.span = std::clamp(d * 2 + 2.6f, 3.f, 5.f);  // a short delay still shows
+    for (int i = 0; i < 5; ++i) n.line((float)i);
+    for (int i = 0; i < 3; ++i) {
+      const float s0 = i * 0.9f;
+      n.ghost(s0, s0 + 0.6f, tune[i]);
+      c->drawLine(n.X(s0), n.Y(tune[i]) + 6, n.X(s0 + d), n.Y(tune[i]) + 6, stroke(withAlpha(a.col, 0.4f), 1));
+      n.note(s0 + d, s0 + d + 0.6f, tune[i] - 0.001f);
+    }
+    return true;
+  }
+  if (t == "nlen") {
+    const float len = std::clamp(time("ms"), 0.04f, 3.f);
+    const bool rel = pick("trig", "press") == "release";
+    static const float held[4] = {0.7f, 0.25f, 0.95f, 0.4f};
+    for (int i = 0; i < 4; ++i) {
+      const float s0 = i * 1.f, at = rel ? s0 + held[i] : s0;
+      n.ghost(s0, s0 + held[i], tune[i], 3);
+      n.note(at, std::min(at + len, rel ? 4.f : at + len), tune[i] + 0.12f);
+    }
+    return true;
+  }
+  if (t == "nlatch") {
+    const bool tog = pick("mode", "hold") == "toggle";
+    for (int i = 0; i < 3; ++i) {
+      const float p = 0.25f + i * 0.2f;
+      if (tog) {  // each key: a press starts it, the next press of it ends it
+        const float on = 0.2f + i * 0.5f, off = 2.2f + i * 0.5f;
+        n.note(on, off, p);
+        for (float k : {on, off}) c->drawCircle(n.X(k), n.Y(p) + 8, 1.8f, fill(withAlpha(a.th.ink, 0.5f)));
+      } else {  // two short chords: the first rings until the second comes
+        n.note(0.2f, 2.4f, p);
+        n.note(2.4f, 4.f, p + 0.1f, 0.7f);
+        n.ghost(0.2f, 0.55f, p - 0.07f, 2.5f);
+        n.ghost(2.4f, 2.75f, p + 0.03f, 2.5f);
+      }
+    }
+    return true;
+  }
+  if (t == "nstrum") {
+    const float step = std::clamp(time("ms"), 0.f, 0.3f), tilt = num("tilt") / 100;
+    n.span = std::max(0.5f, step * 9);  // two chords, each with room for its four notes
+    const std::string dir = pick("dir", "up");
+    for (int g = 0; g < 2; ++g) {
+      const float t0 = (0.04f + g * 0.5f) * n.span;
+      const bool down = dir == "down" || (dir == "alt" && g == 1) || (dir == "rand" && g == 0);
+      c->drawLine(n.X(t0), n.Y(0.1f), n.X(t0), n.Y(0.9f), stroke(withAlpha(a.th.ink, 0.22f), 2.5f));
+      for (int i = 0; i < 4; ++i) {
+        const int k = down ? 3 - i : i;
+        n.note(t0 + i * step, t0 + 0.42f * n.span, 0.16f + k * 0.22f, std::clamp(0.75f + tilt * (i / 3.f - 0.5f) * 0.5f, 0.3f, 1.f), 5 + tilt * (i / 3.f - 0.5f) * 3);
+      }
+    }
+    return true;
+  }
+  if (t == "nquant") {
+    const float g = std::max(0.125f, noteValueBeats(pick("grid", "1/16"))), amt = num("amt") / 100, sw = num("swing") / 100, forg = num("forg") / 100;
+    n.span = g * 8;
+    auto at = [&](int i) { return i * g + ((i & 1) ? sw * g * 0.5f : 0); };
+    for (int i = 0; i <= 8; ++i) n.line(at(i), i % 2 ? 0.1f : 0.2f);
+    for (int i = 0; i < 6; ++i) {
+      const float played = (i * 1.25f + 0.1f + hash(i + 11) * 0.7f) * g;
+      int k = (int)std::floor(played / g);
+      while (at(k) > played) --k;
+      const float d = played - at(k) > forg * g ? (at(k + 1) - played) * amt : 0;
+      n.ghost(played, played + g * 0.6f, tune[i], 3);
+      n.note(played + d, played + d + g * 0.6f, tune[i] + 0.12f);
+    }
+    return true;
+  }
+  if (t == "nvel") {
+    grid(c, b, a.th, 4, 4);
+    float lo = num("lo") / 127, hi = num("hi") / 127;
+    const float olo = num("olo") / 127, ohi = num("ohi") / 127, drive = num("drive") / 100;
+    if (hi < lo) std::swap(lo, hi);
+    const bool gate = pick("mode", "clip") == "gate";
+    c->drawLine(b.left(), b.bottom(), b.right(), b.top(), stroke(withAlpha(a.th.ink, 0.18f), 1));
+    if (gate) {
+      c->drawRect(SkRect::MakeLTRB(b.left(), b.top(), b.left() + lo * b.width(), b.bottom()), fill(withAlpha(a.th.ink, 0.1f)));
+      c->drawRect(SkRect::MakeLTRB(b.left() + hi * b.width(), b.top(), b.right(), b.bottom()), fill(withAlpha(a.th.ink, 0.1f)));
+    }
+    c->save();
+    if (gate) c->clipRect(SkRect::MakeLTRB(b.left() + lo * b.width(), b.top() - 2, b.left() + hi * b.width(), b.bottom() + 2));
+    curve(c, b, a.col, 64, [&](float x) {
+      const float u = hi - lo < 1e-4f ? (x >= hi ? 1.f : 0.f) : std::clamp((x - lo) / (hi - lo), 0.f, 1.f);
+      return olo + std::pow(u, std::pow(4.f, -drive)) * (ohi - olo);
+    });
+    c->restore();
+    return true;
+  }
+  if (t == "nfilt") {
+    float lo = num("lo") / 127, hi = num("hi") / 127, vlo = num("vlo") / 127, vhi = num("vhi") / 127;
+    if (hi < lo) std::swap(lo, hi);
+    if (vhi < vlo) std::swap(vlo, vhi);
+    const bool remove = pick("mode", "keep") == "remove";
+    const SkRect band = SkRect::MakeLTRB(b.left() + 2, n.Y(hi) - 4, b.right() - 2, n.Y(lo) + 4);
+    c->drawRRect(SkRRect::MakeRectXY(band, 3, 3), fill(withAlpha(a.col, 0.1f)));
+    c->drawRRect(SkRRect::MakeRectXY(band, 3, 3), stroke(withAlpha(a.col, 0.45f), 1));
+    for (int i = 0; i < 12; ++i) {
+      const float p = 0.04f + hash(i * 3 + 5) * 0.92f, v = 0.15f + hash(i * 7 + 2) * 0.85f, s0 = i * 0.32f;
+      const bool in = p >= lo && p <= hi && v >= vlo && v <= vhi;
+      if (in != remove) n.note(s0, s0 + 0.25f, p, 0.5f + 0.5f * v, 3 + 4 * v); else n.ghost(s0, s0 + 0.25f, p, 3 + 4 * v);
+    }
+    return true;
+  }
+  if (t == "nmono") {
+    const std::string pr = pick("prio", "last");
+    const bool back = pick("back", "1") != "0" && pick("back", "1") != "false";
+    struct K { float on, off, p; } k[3] = {{0.2f, 3.4f, 0.25f}, {1.0f, 2.1f, 0.55f}, {1.6f, 2.8f, 0.8f}};
+    for (auto& x : k) n.ghost(x.on, x.off, x.p, 3);
+    const float cut[] = {0.2f, 1.0f, 1.6f, 2.1f, 2.8f, 3.4f};
+    int cur = -1;
+    for (int i = 0; i < 5; ++i) {
+      const float t0 = cut[i], t1 = cut[i + 1];
+      int w = -1;
+      for (int j = 0; j < 3; ++j)
+        if (k[j].on <= t0 && k[j].off > t0 && (w < 0 || (pr == "low" ? k[j].p < k[w].p : pr == "high" ? k[j].p > k[w].p : k[j].on > k[w].on))) w = j;
+      const bool pressed = w >= 0 && k[w].on == t0;  // a key went down here
+      if (!back && !pressed && w != cur) w = cur >= 0 && k[cur].off > t0 ? cur : -1;
+      cur = w;
+      if (w >= 0) n.note(t0, t1, k[w].p + 0.1f);
+    }
+    return true;
+  }
+  if (t == "nrand") {
+    const float ch = num("chance") / 100, range = num("range") / 36;
+    const std::string dir = pick("dir", "both");
+    const int seed = (int)num("seed");
+    c->drawLine(b.left() + 4, n.Y(0.5f), b.right() - 4, n.Y(0.5f), stroke(withAlpha(a.th.ink, 0.12f), 1));
+    for (int i = 0; i < 8; ++i) {
+      const float s0 = i * 0.5f;
+      float p = 0.5f;
+      if (hash(i * 5 + seed * 131 + 7) < ch) {
+        const float by = (0.15f + 0.85f * hash(i * 9 + seed * 17 + 3)) * range * 0.45f;
+        p += (dir == "up" || (dir == "both" && hash(i + seed * 7 + 40) < 0.5f)) ? by : -by;
+      }
+      n.ghost(s0, s0 + 0.4f, 0.5f, 3);
+      if (p != 0.5f) c->drawLine(n.X(s0 + 0.2f), n.Y(0.5f), n.X(s0 + 0.2f), n.Y(p), stroke(withAlpha(a.col, 0.35f), 1));
+      n.note(s0, s0 + 0.4f, p);
+    }
+    return true;
+  }
+  if (t == "nrep") {
+    const bool eu = pick("pat", "all") == "euclid";
+    const int steps = std::clamp((int)num("steps"), 1, 16), fills = (int)num("fills"), rot = (int)num("rot"), count = (int)num("count");
+    const float gate = num("gate") / 100, decay = num("decay") / 100;
+    const int shown = eu ? steps : count > 0 ? std::min(count, 16) : 8, cells = eu ? steps : std::max(shown, 8);
+    const float w = (b.width() - 12) / cells, base = b.bottom() - 10, top = b.top() + 16;
+    n.ghost(0, 4, 0.98f, 3);  // the key held
+    for (int i = 0; i < cells; ++i) {
+      const float x = b.left() + 6 + i * w;
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, top, w - 2, base - top), 2, 2), fill(withAlpha(a.th.ink, i % 4 ? 0.04f : 0.08f)));
+      bool hit = i < shown;
+      if (eu) { const int j = (((i - rot) % steps) + steps) % steps; hit = fills >= steps || (fills > 0 && (j * fills) % steps < fills); }
+      const float v = std::pow(1 - decay, (float)i);
+      if (!hit || v < 0.03f) continue;
+      const float h = std::max(2.f, (base - top) * v);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, base - h, std::max(2.f, (w - 2) * gate), h), 2, 2), fill(withAlpha(a.col, 0.95f)));
+    }
+    return true;
+  }
+  if (t == "nacc") {
+    const std::string sh = pick("shape", "down");
+    const float depth = num("depth") / 100, width = num("width") / 100, boost = num("boost") / 100;
+    const int cells = 16;
+    const float w = (b.width() - 12) / cells, base = b.bottom() - 8, top = b.top() + 8;
+    for (int i = 0; i < cells; ++i) {
+      const float ph = (i % 8) / 8.f;  // two cycles across the picture
+      float wt;
+      if (sh == "up") wt = ph; else if (sh == "fall") wt = 1 - ph; else if (sh == "wave") wt = 0.5f + 0.5f * std::cos(ph * 2 * kPi);
+      else { float d = std::fabs(ph - (sh == "off" ? 0.5f : 0)); d = std::min(d, 1 - d); wt = d <= width * 0.5f ? 1.f : 0.f; }
+      const float v = std::clamp(0.7f * (1 - depth * (1 - wt)) + boost * wt * 0.3f, 0.04f, 1.f), x = b.left() + 6 + i * w, h = (base - top) * v;
+      if (i == 8) c->drawLine(x, top, x, base, stroke(withAlpha(a.th.ink, 0.2f), 1));
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x + 1, base - h, w - 2, h), 2, 2), fill(withAlpha(a.col, 0.35f + 0.6f * wt)));
+    }
+    return true;
+  }
+  return false;
+}
+
 void midi(SkCanvas* c, const SkRect& b, const PicArgs& a, const P& p) {
+  if (notePicture(c, b, a)) return;
   grid(c, b, a.th, 8, 6);
   const auto& t = a.d.type;
   int sd = seedOf(t);

@@ -122,6 +122,18 @@ void registerCoreDevices() {
     deviceRegistry()["arp"] = mk<midi::Arp>();
     deviceRegistry()["mutil"] = mk<midi::Toolkit>();
     deviceRegistry()["bnotes"] = mk<midi::Bouncy>();
+    // the note effects of 23 Dec 2026 (dev_notefx2.h)
+    deviceRegistry()["ndelay"] = mk<midi::NoteDelay>();
+    deviceRegistry()["nlen"] = mk<midi::NoteLength>();
+    deviceRegistry()["nlatch"] = mk<midi::Latch>();
+    deviceRegistry()["nstrum"] = mk<midi::Strum>();
+    deviceRegistry()["nquant"] = mk<midi::Quantize>();
+    deviceRegistry()["nvel"] = mk<midi::Velocity>();
+    deviceRegistry()["nfilt"] = mk<midi::NoteFilter>();
+    deviceRegistry()["nmono"] = mk<midi::Mono>();
+    deviceRegistry()["nrand"] = mk<midi::Randomize>();
+    deviceRegistry()["nrep"] = mk<midi::Repeats>();
+    deviceRegistry()["nacc"] = mk<midi::Accent>();
     deviceRegistry()["shaper"] = mk<lfosh::Shaper>();   // the LFO Shaper
     deviceRegistry()["ftrot"] = mk<lfosh::PhaseRot>();  // lane C's Phase Rotate
     deviceRegistry()["comb"] = mk<cmb::Comb>();   // lane L's SND-18a Comb and Resonator
