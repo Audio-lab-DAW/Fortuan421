@@ -18,6 +18,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "arrange/note_art.h"
 #include "core/ui/materials.h"
 #include "arrange/bar_extras.h"
 #include "arrange/frame_bars.h"
@@ -1149,7 +1150,7 @@ class ArrTimeline : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB)
   SkRect overlayArea() const override;  // the strip around the playhead, unless loops play too
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
-  void dropPictures() { fPics.clear(); fNoteH.clear(); fWavePics.clear(); }
+  void dropPictures() { fPics.clear(); fNotePics.clear(); fWavePics.clear(); }
   // ---- hands.cpp
   bool tick(double now) override;                      // the glide after a drag of empty space, and the wheel's
   void stopGlide() { fVel = {0, 0}; fWheel = {}; }
@@ -1181,8 +1182,12 @@ class ArrTimeline : public View {
   int picturesBuilt = 0, clipsDrawn = 0;
   void paintPads(SkCanvas* c, const Ctx& x, const std::function<float(double beat)>& at);  // a Live page's pad slots
   LoopDock dock;                  // the space outside the song (loop_dock.h)
-  // a clip's notes or waveform in clip beats x 0..1, recorded once
-  sk_sp<SkPicture> clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute = false, float bodyH = 1, float noteH = 5);  // bodyH: MIDI pictures are in points down; noteH: the tallest note
+  // an audio clip's waveform in clip beats x 0..1, recorded once
+  sk_sp<SkPicture> clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute = false);
+  // a clip's notes (note_art.h) from (x, y) on, ppb points a beat, h points tall; noteH: the tallest note, for the height the mesh is
+  // made for. The mesh is kept and stretched until the zoom or the height is too far from the one it was made for. One a clip and place
+  void drawNotes(SkCanvas* c, const song::Clip& k, SkColor color, const Theme& th, bool mute, float x, float y, double ppb, float h,
+                 const std::function<float(float)>& noteH = {}, const char* place = "");
   void drawWaveIn(SkCanvas* c, const Theme& th, int track, int clip, const SkRect& r, float alpha);  // an audio clip's waveform over r (the note editor shows it behind the notes)
 
  private:
@@ -1231,7 +1236,8 @@ class ArrTimeline : public View {
   ArrangeScreen* fS;
   std::unique_ptr<LaneHand> fHand;
   std::unordered_map<std::string, sk_sp<SkPicture>> fPics;
-  std::unordered_map<std::string, float> fNoteH;  // by clip id: the height its note picture was made for
+  struct NotePic { std::string key; float h = 0; double px = 0; sk_sp<SkVertices> mesh; };
+  std::unordered_map<std::string, NotePic> fNotePics;  // by clip id and place
   struct WavePic { std::string key; sk_sp<SkPicture> pic; };
   std::unordered_map<std::string, WavePic> fWavePics;  // by clip id: one picture each, for the zoom and the stretch on screen
   LinePos fPlay;

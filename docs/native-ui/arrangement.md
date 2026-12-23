@@ -21,7 +21,7 @@ Task NUI stage 6 (21 Dec 2026). First usable milestone: open a song, see it, pla
 ## Drawing rules kept
 - No timer: the screen ticks on the window clock only while playing, loading or meters fall.
 - Playhead: two 4-point strips per frame on the timeline, ruler and overview. Follow pages (one redraw per page).
-- Each clip's notes / waveform recorded once into an SkPicture in beat units, replayed with a matrix (zoom reuses it).
+- Each clip's waveform recorded once into an SkPicture in beat units, replayed with a matrix (zoom reuses it). Notes: see "Notes true to their place".
 
 ## Checks
 - `fortuan_native_arrange_test --out DIR [--song FILE]` (test clock): opens Fractals, draws, plays, follows, zooms
@@ -501,3 +501,17 @@ H G N, Grid Avg Track, and Heat Beat Bars Clip Follow with the two drop-downs ar
 24 points of their row; each of the three rows (`MapChips`, frame_bars) comes and goes alone, fading in 120 ms and out in
 250 ms. Hiding changes no setting. An open drop-down keeps its row, dragging past does not bring one up, and a window that
 lies over the Map keeps them away. `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.
+
+## Notes true to their place
+
+Ilja, 23 Dec 2026: evenly spaced notes have to look evenly spaced at every zoom, and nothing may shimmer while zooming.
+
+- `arrange/note_art.{h,cpp}`: `noteMesh` makes the notes of a clip one mesh for a zoom (device pixels a beat). Along the time each pixel gets
+  the share of it that notes cover. Notes of one pitch closer than 4 pixels fade over into an even tone, from 2 pixels down only the tone is
+  left. Up and down the rows keep hard edges on whole pixels. Never draw notes as rectangles with antialiasing off: every edge
+  jumps to a whole pixel, so the gaps come out unequal.
+- One mesh a clip and place is kept (`ArrTimeline::drawNotes`) and stretched up to 9 %, then made again. The song overview and the take lanes use
+  the same mesh. It costs the graphics side about 0.5 ms for 50,000 notes where one rectangle a note took 13 to 17 ms.
+- Waveforms: the faint peaks are triangles without antialiasing, so each point takes the higher pair beside it (`peak` in `wavePicture`).
+- The Master row's columns count from the song's start, each with all the cells under it.
+- Test: `fortuan_native_even_test --out DIR` (16th notes from 0.8 to 30 pixels apart; `--shots 1` pictures, `--time 1` a song with 160,000 notes).

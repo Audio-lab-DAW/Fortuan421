@@ -630,20 +630,11 @@ void SongOverview::build() {
   layRows();
 }
 
-const SongOverview::Art& SongOverview::art(const song::Clip& c) {
+SongOverview::Art& SongOverview::art(const song::Clip& c) {
   auto [it, fresh] = fArt.try_emplace(c.id);
   Art& a = it->second;
   if (!fresh) return a;
-  if (c.midi) {  // each note a fine line
-    const int span = std::max(1, c.hi - c.lo);
-    for (const song::Note& n : c.notes) {
-      const float y = c.hi <= c.lo ? 0.55f : 0.2f + 0.7f * float(c.hi - n.p) / span, x = std::max(0.f, n.s);
-      a.path.moveTo(x, y);
-      a.path.lineTo(std::max(x + 0.02f, std::min(n.s + n.l, (float)c.len)), y);
-    }
-    return a;
-  }
-  a.wave = true;
+  if (c.midi) return a;
   const song::Song& S = *fS->song();
   auto pk = S.peaks.find(c.buf);
   if (pk == S.peaks.end() || pk->second.n() <= 0) return a;
@@ -708,6 +699,8 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
   thin.setStyle(SkPaint::kStroke_Style);
   thin.setStrokeWidth(0);
   SkFont name = x.text.inter(600, 8);
+  const float dev = std::max(0.1f, c->getTotalMatrix().getScaleX());
+  const bool moving = g.k > 0 && g.k < 1;  // the rows change their height in every frame: the notes are stretched a little further
   for (size_t i = 0; i < fRows.size(); ++i) {
     const Row& r = fRows[i];
     float y, h;
@@ -727,14 +720,25 @@ void SongOverview::paint(SkCanvas* c, const Ctx& x) {
         const bool dim = quiet || q.mute, on = fS->sel.count(q.id);
         c->drawRect(b, fillP(withAlpha(dim ? x.th.dis : t.color, dim ? 0.14f : on ? 0.5f : 0.26f)));
         if (b.width() >= 4 && b.height() >= 9) {  // what is in it, faint
-          const Art& a = art(q);
-          if (!a.path.isEmpty()) {
+          Art& a = art(q);
+          const SkColor ink = withAlpha(dim ? x.th.dis : mix(t.color, white, 0.55f), dim ? 0.2f : 0.4f);
+          if (q.midi && !q.notes.empty()) {  // each note a line one pixel tall
+            const double px = ppb * dev;
+            const float H = b.height() * dev;
+            if (!noteZoomFits(a.px, px) || std::fabs(a.h / H - 1) > (moving ? 0.08f : 0.02f) || a.ink != ink) {
+              const int span = std::max(1, q.hi - q.lo);
+              a.notes = noteMesh(q, [&](int p) { return q.hi <= q.lo ? 0.55f : 0.2f + 0.7f * float(q.hi - p) / span; }, (moving ? 1.1f : 1.03f) / H, ink, px);
+              a.px = px;
+              a.h = H;
+              a.ink = ink;
+            }
+          }
+          if (a.notes || !a.path.isEmpty()) {
             c->save();
             c->clipRect(b);
             c->translate(b.left(), b.top());
             c->scale((float)ppb, b.height());
-            const SkColor ink = withAlpha(dim ? x.th.dis : mix(t.color, white, 0.55f), dim ? 0.2f : 0.4f);
-            if (a.wave) c->drawPath(a.path, fillP(ink)); else { thin.setColor(ink); c->drawPath(a.path, thin); }
+            if (a.notes) drawNoteMesh(c, a.notes); else c->drawPath(a.path, fillP(ink));
             c->restore();
           }
         }
