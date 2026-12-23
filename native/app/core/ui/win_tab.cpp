@@ -15,6 +15,7 @@
 namespace fn::ui {
 
 bool WinTab::alwaysOut = false;
+float WinTab::firstHold = 1.6f;
 
 namespace {
 constexpr SkColor kRed = 0xffff6a6a;
@@ -326,7 +327,7 @@ void WinTab::paint(SkCanvas* c, const Ctx& x) {
     window()->watchPointer(this);
     if (!fSeen) {  // a new window shows its pill for a moment, then it goes behind the window
       fSeen = true;
-      if (!alwaysOut) { fHideAt = now() + 1.6; wakeAt(fHideAt); }
+      if (!alwaysOut) { fHideAt = now() + firstHold; wakeAt(fHideAt); }
     }
   }
   if (fShow <= 0) return;

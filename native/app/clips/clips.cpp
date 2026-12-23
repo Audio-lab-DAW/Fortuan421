@@ -31,10 +31,11 @@ std::string sceneAt(song::Song* S, int idx) { return idx >= 0 && idx < (int)S->s
 }  // namespace
 
 void askText(Window& w, const std::string& title, const std::string& initial, std::function<void(const std::string&)> done) {
-  auto box = std::make_unique<Box>(Box::Panel, 6, true);
+  auto box = std::make_unique<Box>(Box::Panel, kWindowCorner, true);
   Box* b = box.get();
   b->padding(14).gap(8);
   b->width(300);
+  b->question = true;
   b->add<Label>(title, 4, Label::Ink, 600);
   TextField* tf = b->add<TextField>(initial, "Name", 270);
   View* row = b->add<View>();

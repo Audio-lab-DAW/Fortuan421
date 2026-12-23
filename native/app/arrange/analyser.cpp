@@ -535,7 +535,7 @@ AnalyserView::AnalyserView(Analysers& a, std::shared_ptr<AnaState> st) : fA(a), 
 }
 AnalyserView::~AnalyserView() { if (!fGone) fA.fViews.erase(std::remove(fA.fViews.begin(), fA.fViews.end(), this), fA.fViews.end()); }
 
-constexpr float kTabW = 156;  // the window tab "Analyser"
+constexpr float kTabW = 0;  // its pill floats above the window
 bool AnalyserView::wantsCompact(const Ctx*) const {
   float need = 5 * 24 + 6 * 28 + 24 + kTabW;
   for (auto& k : fS.src) need += Chip::wide(fA.name(k)) + 6;
@@ -595,7 +595,7 @@ void AnalyserView::build() {
   menuBtn(&kDock, "Where the analyser sits: a floating window, or a strip at the bottom, top, left or right of the main window", &AnalyserView::dockMenu);
   if (!floating()) { btn("", &kClose, 24, "Close", closeIt); return; }
   btn("", &kPin, 24, "Pin: stays on top and opens again next time", pinned);
-  addWinTab(this, fHead, "Analyser", closeIt, [this] { return menu(); });
+  addFloatPill(this, "Analyser", closeIt, [this] { return menu(); });  // floating above it: the small Analyser has no row
 }
 
 bool AnalyserView::tick(double) {  // the title row is made again outside its own buttons' clicks

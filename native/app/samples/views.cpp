@@ -619,14 +619,14 @@ class ClipLogPane : public View {
     if (!close) top->add<Label>("Where it clipped", 3, Label::Ink, 600)->grow(1);
     fSum = top->add<Label>("", 1, Label::Mut);
     top->add<Button>("Clear", [this] { fLog.clear(); rebuild(); })->tip = "Forget every clip";
-    if (close) addWinTab(into, top, "Where it clipped", close, [this] {
-      return std::vector<ui::MenuItem>{{"Forget every clip", [this] { fLog.clear(); rebuild(); }}};
-    });
+    fTop = top;
     fMap = add<ClipMapView>(log, host);
     fScroll = add<ScrollView>();
     fScroll->height(150);
     rebuild();
   }
+  View* top() const { return fTop; }
+  void forget() { fLog.clear(); rebuild(); }
   void rebuild() {
     fSeen = fLog.version();
     fMap->reload();
@@ -660,13 +660,18 @@ class ClipLogPane : public View {
   ClipMapView* fMap;
   ScrollView* fScroll;
   Label* fSum;
+  View* fTop = nullptr;
   uint64_t fSeen = 0;
   bool fWake = false;
 };
 }  // namespace
 
 View* buildClipLog(View* into, ClipLog& log, ClipLogHost& host, std::function<void()> close) {
-  auto* p = into->add<ClipLogPane>(into, log, host, std::move(close));
+  const bool tab = (bool)close;
+  auto* p = into->add<ClipLogPane>(into, log, host, close);
+  if (tab) addWinTab(into, p->top(), "Where it clipped", close, [p] {  // after the pane: the pill lies over it
+    return std::vector<ui::MenuItem>{{"Forget every clip", [p] { p->forget(); }}};
+  });
   return p;
 }
 

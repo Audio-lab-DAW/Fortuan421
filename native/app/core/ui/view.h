@@ -31,6 +31,7 @@ namespace fn::ui {
 class Window;
 class Label;
 class WinTab;
+constexpr float kWindowCorner = 13;  // every window's corner radius: the pill's curve seen from its inset (win_tab.h)
 struct Materials;
 
 struct Ctx {
@@ -113,6 +114,7 @@ class View {
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
   std::string cmd;           // the command this control runs: its tooltip and hint show that command's current key
+  bool question = false;     // a question or a notice with its own answer buttons: it has no pill
   View* ear = nullptr;       // a child that stands outside the frame and still takes the pointer (a window's pill)
   float headRoom = 0;        // a window keeps this much of the screen free above itself (its pill)
   float hitPad = 0;          // a small control also takes presses this far outside its frame, where no other control is (points)

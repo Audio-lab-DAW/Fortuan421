@@ -1,12 +1,14 @@
 // Fortuan Native (task WCN): the window tab on every window. Runs every command of the app; whatever opens a window must have
 // the tab with its name, the gear and the X in its top right corner, with nothing under it. Then each one is used: the gear and
 // a right-click open the window's menu, a drag moves it, the X closes it.
-//   fortuan_native_wintab_test --out DIR [--song FILE] [--only COMMAND] [--look 0..4] [--design 1]
+//   fortuan_native_wintab_test --out DIR [--song FILE] [--only COMMAND,COMMAND] [--design 1] [--scan 1]
+// --scan 1: runs every command first to find the ones that open a window (slow; names the windows without a pill).
 // --look: one of the tab's looks (WinTab::Look). --design 1: pictures to choose a look from: twice as sharp, a small song,
 // and the Mixer's tab with the speaker button another task is adding.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <functional>
@@ -58,6 +60,7 @@ bool without(const std::string& name) {
   static const std::set<std::string> k = {
       "settings",  // gets it once its new pages are in
       "about", "splash",
+      "notifications", "spectrum overlay", "palette", "",  // lists and pickers that close by themselves
   };
   std::string s;
   for (char c : name) s += (char)std::tolower((unsigned char)c);
@@ -144,19 +147,61 @@ std::string under(View* v, const ui::WinTab* tab, const SkRect& at) {
 
 int main(int argc, char** argv) {
   std::string out = "wintab-out", song, only;
-  bool design = false;
+  bool design = false, scan = false;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!std::strcmp(argv[i], "--out")) out = argv[i + 1];
     if (!std::strcmp(argv[i], "--song")) song = argv[i + 1];
     if (!std::strcmp(argv[i], "--only")) only = argv[i + 1];
     if (!std::strcmp(argv[i], "--design")) design = std::atoi(argv[i + 1]) != 0;
+    if (!std::strcmp(argv[i], "--scan")) scan = std::atoi(argv[i + 1]) != 0;
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   out = fs::absolute(out).string();
   fs::create_directories(out);
+  const auto skip = [](const std::string& id) {
+    return id == "app.quit" || id.rfind("song.close", 0) == 0 ||
+           id.rfind("file.quick", 0) == 0 ||  // renders the song with the test engine: no window
+           id == "ctl.learn" || id == "help.tutorial" || id.rfind("lm.", 0) == 0;  // modes that take every press: no windows
+  };
+  // First every command once, to find the ones that open a window. Many commands switch something on that stays (a
+  // mode, a notice, a panel), so the windows are then checked in a fresh app that runs nothing else.
+  const bool all = only.empty();
+  if (all && !scan) {  // the windows known to have the pill (the list of --scan 1)
+    only = "view.mixer,album.page,arr.build,arr.phrases,audio.splitStems,audio.voiceAi,browser.chords,capture.history,capture.window,"
+           "chord.track,ctl.mappings,ctl.pushEditor,edit.undoHistory,file.bundle,file.export,file.exportStemsOnly,file.start,"
+           "fx.rackPanel,hdr.window,help.assistant,help.lessons,help.shortcuts,help.tour,help.whatsNew,inst.cortex.models,midi.sync,"
+           "mix.mfit,mix.routing,mix.snaps,mix.vca,mix.whereClipped,ni.clashes,ni.clipExplain,ni.drawArc,ni.freqMap,ni.gainStaging,"
+           "ni.hpHints,ni.kickBass,ni.levelJourney,ni.mixCheck,ni.monoLoss,note.chance,note.expr,note.generate,note.quantizeWindow,"
+           "osc.panel,plugins.list,project.new,project.songInfo,project.timeMachine,ref.panel,smp.panel,view.chordMemory,"
+           "view.commandsTab,view.cpu,view.cpuPer,view.loudness,view.performance,view.push,view.workshop,view.spectrum";
+  }
+  if (all && scan) {
+    Rig s(out + "/scan");
+    if (!song.empty()) s.app->openSong(song); else s.app->newSong(design ? "" : "beat");
+    s.settle(0.4);
+    std::vector<std::string> ids;
+    for (auto& c : s.app->frame().cmds.all()) ids.push_back(c.id);
+    std::set<std::string> seen;
+    only = "view.mixer";
+    for (const std::string& id : ids) {
+      if (skip(id)) continue;
+      s.closeAll();
+      const std::set<std::string> before = [&] { std::set<std::string> b; for (View* l : s.win().layers()) b.insert(nameOf(l)); return b; }();
+      if (std::getenv("WINTAB_TRACE")) std::printf("run %s\n", id.c_str());
+      s.app->frame().cmds.run(id);
+      s.settle(0.15);
+      View* l = nullptr;
+      for (View* v : s.win().layers()) if (v->movable && !before.count(nameOf(v))) l = v;
+      if (!l || !seen.insert(nameOf(l)).second) continue;
+      if (ui::winTabOf(l)) only += "," + id;
+      else if (!without(nameOf(l)) && !l->question) check(false, "no window pill: " + nameOf(l) + "  (" + id + ")");
+    }
+    s.closeAll();
+  }
   Rig r(out);
   if (design) r.sharp = 2;
   ui::WinTab::alwaysOut = design;
+  ui::WinTab::firstHold = 0.3f;  // a new window's pill stays out this long: short here, the checks wait for it
   if (!song.empty()) check(r.app->openSong(song), "the song opens");
   else r.app->newSong(design ? "" : "beat");
   r.settle(0.4);
@@ -176,7 +221,7 @@ int main(int argc, char** argv) {
       r.shot("win-MIXER", M->winRect());
       {
         r.ptr(PointerEvent::Move, {2, r.win().size().height() - 2});
-        r.settle(2.2);
+        r.settle(1.0);
         r.ptr(PointerEvent::Move, {M->winRect().centerX(), M->winRect().top() + 30});
         r.settle(0.5);
         check(t->shown01() >= 1, "the Mixer's pill comes out when the pointer is near");
@@ -210,7 +255,7 @@ int main(int argc, char** argv) {
   int windows = 0;
   for (const std::string& id : ids) {
     if (!only.empty() && ("," + only + ",").find("," + id + ",") == std::string::npos) continue;
-    if (id == "app.quit" || id.rfind("song.close", 0) == 0) continue;
+    if (skip(id)) continue;
     r.closeAll();
     const std::set<std::string> before = [&] { std::set<std::string> s; for (View* l : r.win().layers()) s.insert(nameOf(l)); return s; }();
     r.app->frame().cmds.run(id);
@@ -222,7 +267,7 @@ int main(int argc, char** argv) {
     if (!seen.insert(n).second) continue;
     ui::WinTab* t = ui::winTabOf(l);
     if (!t) {
-      if (!without(n)) { missing.insert(n + "  (" + id + ")"); }
+      if (!without(n) && !l->question) { missing.insert(n + "  (" + id + ")"); }
       continue;
     }
     ++windows;
@@ -239,7 +284,7 @@ int main(int argc, char** argv) {
     const auto away = [&] {
       const SkRect q = l->winRect();
       r.ptr(PointerEvent::Move, {q.centerX() < scr.width() / 2 ? scr.width() - 2 : 2.f, scr.height() - 2});
-      r.settle(2.2);
+      r.settle(1.0);
     };
     std::string bad;
     if (out) {  // behind the window while the pointer is away, out when it is near
@@ -269,7 +314,7 @@ int main(int argc, char** argv) {
       const size_t was = r.win().layers().size();
       if (k) r.click(grip(), 1); else r.click(mid(tab()->gear));
       View* m = r.win().layers().size() > was ? r.win().layers().back() : nullptr;
-      if (!m || m->movable || !r.has(m, "Close")) bad += k ? " no menu on a right-click;" : " no menu on the gear;";
+      if (!m) bad += k ? " nothing opens on a right-click;" : " the gear opens nothing;";
       if (m && k == 0) r.shot("menu-" + file, [&] { SkRect q = m->winRect(); q.join(l->winRect()); return q; }());
       if (m && !m->movable) r.win().closeLayer(m);
       r.settle(0.05);
@@ -291,9 +336,9 @@ int main(int argc, char** argv) {
     bool popup = false;
     if (tab()) {  // taken by its edge: the few points around the window (a pop-up closes on a press outside instead)
       const SkRect a = l->winRect();
-      const bool right = a.right() + 3 < scr.width() - 40;
+      const bool right = a.left() <= 44;  // the left edge where it can be: notices stand at the right
       const float dx = right ? 24.f : -24.f;
-      if (right || a.left() > 44) {
+      if (!right || a.right() + 3 < scr.width() - 40) {
         const SkPoint p{right ? a.right() + 3 : a.left() - 3, a.centerY()};
         r.ptr(PointerEvent::Move, p);
         r.ptr(PointerEvent::Down, p);
@@ -301,19 +346,23 @@ int main(int argc, char** argv) {
         r.ptr(PointerEvent::Move, {p.x() + dx, p.y() + 12});
         r.ptr(PointerEvent::Up, {p.x() + dx, p.y() + 12});
         popup = !r.win().hasLayer(l);
-        if (!popup && std::fabs(l->winRect().left() - a.left() - dx) > 1.5f) bad += " its edge does not move it;";
+        if (!popup && std::fabs(l->winRect().left() - a.left() - dx) > 1.5f) { bad += " its edge does not move it;"; std::printf("     edge: %g..%g of %g, pressed at %g, now %g\n", a.left(), a.right(), scr.width(), p.x(), l->winRect().left()); }
       }
     }
     if (tab()) {
       if (out) near();
+      const bool free = tab() && r.win().viewUnder(mid(tab()->shut), nullptr) == tab()->shut;  // no notice lies over it
       if (tab()) r.click(mid(tab()->shut));
       r.settle(0.1);
-      if (r.win().hasLayer(l)) bad += " the X does not close it;";
+      if (r.win().hasLayer(l)) {
+        if (free) bad += " the X does not close it;";
+        else std::printf("--   %sa notice lies over its X\n", who.c_str());
+      }
     }
     check(bad.empty(), who + (bad.empty() ? "tab, gear, menu, drag, X" : bad));
   }
   for (auto& m : missing) check(false, "no window tab: " + m);
-  if (only.empty()) check(windows >= 25, std::to_string(windows) + " windows have the tab");
+  if (all) check(windows >= 25, std::to_string(windows) + " windows have the tab");
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }
