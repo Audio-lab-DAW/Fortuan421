@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 
+#include "arrange/fortuan_logo.h"
 #include "arrange/settings_mark.h"
 #include "ai/ai.h"
 #include "arrange/arrange.h"
@@ -501,15 +502,46 @@ void testHints(Rig& r) {
   r.settle();
 }
 
-// the Settings button's moons go round without keeping the display clock busy, and stand still where they should
+// the Settings button is the logo: it costs nothing at rest and moves only under the pointer and when pressed
+// The logo with the dots (the one inside the software): the pair of dots is on the middle line, the cartouche a little left.
+void testLogoDots() {
+  SkBitmap bm;
+  bm.allocPixels(SkImageInfo::MakeN32Premul(400, 300));
+  bm.eraseColor(0xff17191c);
+  SkCanvas c(bm);
+  ui::LogoLook k;
+  k.dots = true;
+  ui::drawFortuanLogo(&c, SkRect::MakeWH(400, 300), k);
+  auto bright = [&](int x, int y) { const SkColor p = bm.getColor(x, y); return SkColorGetR(p) > 150 && SkColorGetG(p) > 120; };
+  int l = 400, r = -1, t = 300, b = -1;
+  for (int y = 0; y < 300; ++y)
+    for (int x = 0; x < 400; ++x)
+      if (bright(x, y)) { l = std::min(l, x); r = std::max(r, x); t = std::min(t, y); b = std::max(b, y); }
+  check(r > l && l >= 0 && r <= 399 && t >= 0 && b <= 299 && (r - l > 380 || b - t > 280), "Logo with dots: it fills its box and stays inside");
+  // the row of the dots: runs of bright pixels = 4 + 2 + 1 dots; the 5th and 6th are the pair
+  const int row = b - (b - t) * 58 / 585;
+  std::vector<std::pair<int, int>> runs;
+  for (int x = 0; x < 400; ++x)
+    if (bright(x, row)) { if (runs.empty() || runs.back().second != x - 1) runs.push_back({x, x}); else runs.back().second = x; }
+  check(runs.size() == 7, "Logo with dots: four dots, two dots, one dot");
+  if (runs.size() == 7) {
+    check(std::abs((runs[4].first + runs[5].second) / 2.0 - 199.5) <= 1.5, "Logo with dots: the pair of dots is on the middle line");
+    const SkColor one = bm.getColor((runs[6].first + runs[6].second) / 2, row);
+    check(SkColorGetR(one) > 200 && SkColorGetB(one) < 140, "Logo with dots: the single dot is gold");
+  }
+  k.dots = false;
+  bm.eraseColor(0xff17191c);
+  ui::drawFortuanLogo(&c, SkRect::MakeWH(400, 300), k);
+  int dark = 0;
+  for (int x = 60; x < 300; ++x) dark += !bright(x, 150);
+  check(bright(30, 150) && dark > 20, "Logo: the wave is cut out of the pill");
+}
+
 void testSettingsMark(Rig& r) {
   ui::ArrangeScreen* A = r.app->arrangement();
   ui::Window& W = r.app->ui();
   ui::SettingsMark& M = *A->settingsMark();
   auto& P = r.app->frame().prefs;
-  double clock = 5000;
-  const auto real = M.clock;
-  M.clock = [&] { return clock; };
   const SkRect at = M.winRect();
   auto picture = [&] {
     SkBitmap b;
@@ -519,51 +551,59 @@ void testSettingsMark(Rig& r) {
     for (int y = 0; y < b.height(); ++y) for (int x = 0; x < b.width(); ++x) v.push_back(b.getColor(x, y));
     return v;
   };
-  // the platform's call back, then display frames for as long as the app wants them
-  auto call = [&](int n) {
-    int frames = 0;
-    for (int i = 0; i < n; ++i) {
-      clock += ui::SettingsMark::kStep;
-      r.app->timeUp();
-      for (int k = 0; k < 3; ++k) { r.now += 1 / 60.0; if (r.app->needsFrame(r.now)) { r.app->draw(r.surf->getCanvas(), Rig::W, Rig::H, 1, r.now); ++frames; } }
-    }
-    return frames;
-  };
-  r.app->pointer({PointerEvent::Move, 700, 300, 0, 0, 0});
+  auto away = [&] { r.app->pointer({PointerEvent::Move, 700, 300, 0, 0, 0}); };
+  auto onIt = [&] { r.app->pointer({PointerEvent::Move, at.centerX(), at.centerY(), 0, 0, 0}); };
+  away();
   r.settle(2);
-  call(2);
-  const auto was = picture();
-  const double p0 = M.phase();
-  const uint64_t painted = W.stats().framesDrawn;
+  const auto rest = picture();
   r.host.later = -1;
-  const int frames = call(20);
-  check(picture() != was && std::fabs(M.phase() - p0 - 15) < 0.8, "Settings button: the moons go round, 15 degrees a second");
-  check(frames <= 21 && std::fabs(r.host.later - ui::SettingsMark::kStep) < 0.01, "Settings button: 20 frames a second, the display clock stops in between");
-  check(W.stats().framesDrawn == painted, "Settings button: nothing under the moons is painted again");
-  // the pointer tilts it
-  r.app->pointer({PointerEvent::Move, at.centerX(), at.centerY(), 0, 0, 0});
-  check(M.tilt() == 1 && M.shine() == 0, "Settings button: it tilts under the pointer");
-  r.settle(0.3);
-  r.shot("settings-button-pointer");
-  r.app->pointer({PointerEvent::Move, 700, 300, 0, 0, 0});
+  const uint64_t drawn = W.stats().framesDrawn;
   r.settle(1);
-  check(M.tilt() == 0, "Settings button: flat again when the pointer leaves");
-  r.app->frame().cmds.run("view.settings");
-  call(20);
-  check(M.shine() == 1 && M.tilt() == 1, "Settings button: the sun shines while Settings is open");
-  r.shot("settings-button-open");
+  check(W.stats().framesDrawn == drawn && !r.app->needsFrame(r.now) && r.host.later < 0, "Settings button: at rest no frame and no timer");
+  int lit = 0;
+  for (SkColor c : rest) lit += SkColorGetR(c) > 150 && SkColorGetB(c) > 150;
+  check(lit > 40, "Settings button: the cartouche is drawn");
+  // the pointer draws the wave again and brightens it
+  onIt();
+  check(M.lift() == 1 && M.drawing(), "Settings button: the pointer brightens it and draws the wave again");
+  r.settle(0.1);
+  const uint64_t painted = W.stats().framesDrawn;
+  const auto early = picture();
+  r.settle(0.3);
+  check(picture() != early && W.stats().framesDrawn == painted, "Settings button: while it moves nothing under it is painted again");
+  r.settle(1.5);
+  check(!M.drawing() && !r.app->needsFrame(r.now), "Settings button: still again once the wave is drawn, also under the pointer");
+  check(picture() != rest, "Settings button: it looks different under the pointer");
+  r.shot("settings-button-pointer");
+  // a press squeezes it, the release opens Settings and draws the wave once more
+  r.app->pointer({PointerEvent::Down, at.centerX(), at.centerY(), 0, 1, 0});
+  check(M.squeeze() == 1, "Settings button: a press squeezes it");
+  r.shot("settings-button-pressed");
+  r.app->pointer({PointerEvent::Up, at.centerX(), at.centerY(), 0, 1, 0});
+  bool open = false;
+  for (ui::View* l : W.layers()) open = open || l->winId == "settings";
+  check(M.squeeze() == 0 && M.drawing() && open, "Settings button: the release opens Settings and draws the wave once more");
+  r.settle(1.5);
   for (ui::View* l : W.layers()) W.closeLayer(l);
-  call(30);
-  check(M.shine() == 0 && M.tilt() == 0, "Settings button: dark again when Settings is closed");
-  // where it stands still
+  away();
+  r.settle(1.5);
+  check(M.lift() == 0 && !r.app->needsFrame(r.now), "Settings button: at rest again when the pointer leaves");
+  // where it does not move: the states change at once, the wave is not drawn again
   auto still = [&](const char* what) {
-    r.settle(1);
-    call(2);
-    const double p = M.phase();
-    const int n = call(10);
-    check(M.phase() == p && n == 0, std::string("Settings button: still and no frames ") + what);
+    away();
+    r.settle(0.5);
+    onIt();
+    const bool ran = M.drawing();
+    r.settle(0.1);
+    check(M.lift() == 1 && !ran, std::string("Settings button: no moving ") + what);
   };
-  auto again = [&](const char* what) { const double p = M.phase(); call(10); check(M.phase() != p, std::string("Settings button: moves again ") + what); };
+  auto again = [&](const char* what) {
+    away();
+    r.settle(0.5);
+    onIt();
+    check(M.drawing(), std::string("Settings button: moves again ") + what);
+    r.settle(1.5);
+  };
   P.set("performance.lightest", frame::Json(true));
   still("in the lightest look");
   P.set("performance.lightest", frame::Json(false));
@@ -576,12 +616,7 @@ void testSettingsMark(Rig& r) {
   still("behind another app");
   r.app->appShown(true);
   again("in front");
-  M.setHidden(true);
-  still("when hidden");
-  M.setHidden(false);
-  r.settle();
-  again("when shown");
-  M.clock = real;
+  away();
   r.settle();
 }
 
@@ -824,6 +859,7 @@ int main(int argc, char** argv) {
     testKeyWindow(r);
     testPointer(r);
     testHints(r);
+    testLogoDots();
     testSettingsMark(r);
     testComfort(r);
     testPalette(r);
