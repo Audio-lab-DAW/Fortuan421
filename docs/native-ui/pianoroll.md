@@ -83,7 +83,7 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
 - Note editor in clip (`pianoroll/in_clip.cpp`, look shared in `pianoroll/pic_look.h`): the canvas sits on the clip (keys just
   left of it), draws the clip's light name strip with "N notes · B bars", a bar ruler counted from the clip's start with the
   chord lane's names in amber, a frame in the clip colour, Fold (rows with notes only, stretched from top to bottom: `PrCanvas::stretch`, also in the large window, command `note.fold`, `PianoRoll::fold`, saved in
-  "pianoroll.state") over the keys and the Velocity toggle right of them (`velBtn`: over the notes, or in the open lane). The Window pill sits over the clip's top right corner;
+  "pianoroll.state") over the keys and the Velocity toggle right of them (`velBtn`: over the notes, or in the open lane). Window and the X stand at the right end of the first round bar;
   the round tool bar (icon tools, snap, root, scale, lock, chords, velocity lane, quantize, link, capture, keyboard
   piano, close) floats under the clip. The overlay is transparent to the pointer outside its parts (`hitSelf`). The docked
   window host keeps its old top bar.
@@ -106,8 +106,17 @@ Ilja asked for the web app's look in Fortuan Native, keeping the note editor and
   clip and editor place their notes with the same `ArrTimeline::noteRows`, so a note keeps its time and relative height.
   Everything around the open clip is a little darker (`picShade`, part of the timeline's own painting).
 - Zoomed further the canvas goes down to the devices and the round bars float over it; `PrCanvas::foot` is the room the
-  lowest rows scroll clear by. The NOTES pill (the only X) moves onto the name strip when there is no room above the clip.
-- The round bar has no keyboard piano button and no X. The transport bar's keyboard piano plays through the editor's Scale
+  lowest rows scroll clear by. Nothing of the editor stands
+  above its clip (Grid, Overlap and the mouse tools are there). With little room the bars reach over the tracks, so their right
+  end stays in view.
+- Scrolled away, the editor leaves with its clip (Ilja, 23 Dec 2026): `place()` keeps keys and bars in view only while at least
+  240 points of the clip's width and 220 of its height are; past that everything moves with the clip as one piece and goes
+  behind the tracks, the ruler and the devices (`clips` with a negative `setUnder`). Scrolling back shows it as it was.
+- The arrangement's own playhead runs through the open editor, playing or not: over the notes, under the keys and the button rows
+  (`PianoRoll::covers`; Ilja, 23 Dec 2026). It is a moving line on top of the picture, so nothing is painted again for it.
+- Over the keys only the note rows zoom, around the key under the mouse: pinch, the zoom key with the wheel, or a drag sideways; a
+  drag up or down scrolls them (`G::KeyZoom`, after 4 points; before that a press plays the key). The arrangement stays as it is.
+- The first round bar ends with Window and the X (Ilja, 23 Dec 2026); it has no keyboard piano button. The transport bar's keyboard piano plays through the editor's Scale
   lock and Chords (`PianoRoll::shaped`); Chord Match (Chord button) turns its own keys on and off.
 - Test: `fortuan_native_pianoroll_test` (in-clip bar, Window pill, Fold, warp bar commands; the warp checks need a song with
   an audio clip that has peaks, e.g. CI's Fractals.421). Shots: pianoroll-in-clip, pianoroll-in-clip-fold, warp-in-clip.

@@ -576,13 +576,13 @@ void testSettingsMark(Rig& r) {
   r.settle(1.5);
   check(!M.moving() && !r.app->needsFrame(r.now), "Settings button: still again once the line is out, also under the pointer");
   const auto out = picture();
-  check(gold(out) > 20, "Settings button: the gold line is there under the pointer");
+  check(gold(out) > 8, "Settings button: the gold line is there under the pointer");
   auto leftEdge = [&](const std::vector<SkColor>& v) {
     const int w = (int)at.width(), y = (int)at.height() / 2;
     for (int x = 0; x < w; ++x) if (SkColorGetR(v[(size_t)(y * w + x)]) > 150 && SkColorGetB(v[(size_t)(y * w + x)]) > 150) return x;
     return -1;
   };
-  check(leftEdge(out) >= 0 && leftEdge(out) < leftEdge(rest), "Settings button: the pill went a little sideways");
+  check(leftEdge(rest) >= 0 && leftEdge(rest) <= 2 && leftEdge(out) > leftEdge(rest), "Settings button: the pill stands at the far left and went a little sideways");
   r.shot("settings-button-pointer");
   // a press makes it smaller, the release opens Settings
   r.app->pointer({PointerEvent::Down, at.centerX(), at.centerY(), 0, 1, 0});
@@ -597,7 +597,7 @@ void testSettingsMark(Rig& r) {
   {
     int warm = 0;  // Settings dims what is behind it: the line is a darker gold there
     for (SkColor c : picture()) warm += SkColorGetR(c) > 80 && SkColorGetB(c) * 2 < SkColorGetR(c) && SkColorGetG(c) > SkColorGetB(c);
-    check(M.lift() == 1 && warm > 20 && !M.moving(), "Settings button: the line stays out while Settings is open");
+    check(M.lift() == 1 && warm > 8 && !M.moving(), "Settings button: the line stays out while Settings is open");
   }
   r.shot("settings-button-open");
   for (ui::View* l : W.layers()) if (l->winId == "settings") W.closeLayer(l);

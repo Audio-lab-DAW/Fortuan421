@@ -193,9 +193,10 @@ void View::setEnabled(bool e) {
   for (auto& k : fKids) k->setEnabled(e);
 }
 
-void View::setUnder(float h, float left, float right) {
-  if (h == fUnder && left == fUnderL && right == fUnderR) return;
-  if (h < fUnder || left < fUnderL || right < fUnderR) invalidate();
+void View::setUnder(float h, float left, float right, float over) {
+  if (h == fUnder && left == fUnderL && right == fUnderR && over == fOver) return;
+  if (h < fUnder || left < fUnderL || right < fUnderR || over < fOver) invalidate();
+  fOver = over;
   fUnder = h;
   fUnderL = left;
   fUnderR = right;
