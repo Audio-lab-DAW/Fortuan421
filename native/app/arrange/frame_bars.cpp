@@ -182,7 +182,7 @@ class SongTab : public View {
     SkRRect rr;
     SkVector rad[4] = {{7, 7}, {7, 7}, {0, 0}, {0, 0}};
     rr.setRectRadii(b, rad);
-    c->drawRRect(rr, fillP(on ? pageC(0xff1f2226) : lit ? pageC(0xff1d1f24) : pageC(0xff191b1f)));
+    c->drawRRect(rr, fillP(on ? shaded(pageC(ArrRuler::kBarTop)) : lit ? pageC(0xff202226) : pageC(0xff1b1d21)));
     if (on) {
       c->save();
       c->clipRRect(rr, true);
@@ -430,10 +430,15 @@ void WebGroup::paint(SkCanvas* c, const Ctx& x) {
   SkRect b = bounds();
   SkPaint p;
   p.setAntiAlias(true);
-  const float r = fTop ? 6 : 4;
-  p.setColor(fTop ? pageC(0xff212229) : pageC(0xff30313a));
+  if (fTop) {  // flat on the grey bar, as Logic Pro's own buttons over its ruler (Ilja, 23 Dec 2026)
+    p.setColor(pageC(0xff363940));
+    c->drawRRect(SkRRect::MakeRectXY(b, 5, 5), p);
+    return;
+  }
+  const float r = 4;
+  p.setColor(pageC(0xff30313a));
   c->drawRRect(SkRRect::MakeRectXY(b, r, r), p);
-  SkPaint hi = lineP(pageC(SkColorSetARGB(fTop ? 10 : 18, 255, 255, 255)), 1);
+  SkPaint hi = lineP(pageC(SkColorSetARGB(18, 255, 255, 255)), 1);
   hi.setAntiAlias(true);
   c->drawLine(b.left() + r, b.top() + 0.5f, b.right() - r, b.top() + 0.5f, hi);
   SkPaint e = lineP(SkColorSetARGB(120, 0, 0, 0), 1);
@@ -726,7 +731,7 @@ class TopBar : public View {
   TopBar() { row(); fit(1); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
-    p.setColor(pageC(0xff14161a));
+    p.setColor(shaded(pageC(0xff232529)));
     c->drawRect(bounds(), p);
   }
 };
@@ -846,7 +851,6 @@ void ArrangeScreen::buildTopBar() {
   sp->width(10);
   fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
-  fPhTime = bar->add<PlayheadTime>(this);
   // undo / redo
   WebGroup* gu = group(64);
   auto* un = gu->add<WebButton>("", &kUndo, [this] { undo(); });
@@ -1119,7 +1123,7 @@ void ArrangeScreen::buildBottom() {
   home->cmd = "transport.home";
   auto* loop = tbtn(&kCycle, 0xffc9ccd4, [this] { toggleLoop(); });
   fLoopBtn = loop;
-  loop->onInk = 0xff6aa8ff;
+  loop->onInk = ArrRuler::kLoopHi;  // as the loop on the ruler
   loop->tip = "Cycle: loop the loop range";
   loop->cmd = "transport.loop";
   auto* stopB = tbtn(&kStop, 0xffc9ccd4, [this] { stopPress(); });

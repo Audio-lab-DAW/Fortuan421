@@ -68,7 +68,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Lanes (`t.lanes`: `p:t:<id>:vol|pan` parameter lanes in `S.pauto`, `vol pan cut res` clip envelopes per clip):
   see "Automation by hand" below. Lane header: the name on its own line, under it the live value at the playhead, ● bypass, × remove or archive (empty lanes
   just close). Right click on the header: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
-- Ruler loop strip (y 18-26): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
+- Ruler loop bar (the top half): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
 - Add automation (`arrange/lane_list.cpp`): the + on a track's first lane, or the menu; suggested controls first, search, Shift adds more.
 - The buttons' right-click menus (`arrange/auto_menus.cpp`): `lanesMenuItems` (a track's pencil and lanes buttons), `autoMenuItems` (Record
@@ -188,7 +188,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   drag = pencil (replaces what lies under the stroke), drag a dot, double-click a dot deletes, click adds, Alt-drag =
   trim (offset). Lane header: live value at the playhead, ● bypass, × remove or archive (empty lanes just close).
   Right click: Simplify, Reverse, Flip, Reset, Bypass, Hide, Archive, Remove. The playhead carries a dot per lane.
-- Ruler loop strip (y 18-26): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
+- Ruler loop bar (the top half): drag draws the loop (minimum = the snap step), right click turns the loop on / off.
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
 
 ## Rules kept
@@ -234,8 +234,14 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - **Top tab bar** (27 pt): the song tab (✕ = New project), ＋ (new / open), Samples (the dock's Samples drawer), My toolbar,
   the status line, then Grid (snap), Overlap (only Overlap works natively; the other drag modes are listed, greyed),
   the left/right tool picks, Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
-- **Ruler** (`ArrRuler::kH` = 30): bar numbers, then the time (m:ss) row that is also the loop strip, then each section as a
-  line in its colour. The playhead is the page's grey pin.
+- **The top as in Logic Pro** (Ilja, 23 Dec 2026): the tab bar, the corner and the ruler are one flat grey bar, lighter than the tracks;
+  the groups of buttons are flat, without outlines (`WebGroup` with `top`). The time that moved along the top bar with the playhead is
+  gone (Ilja: it is on the ruler already), so the hint line has the whole width.
+- **Ruler** (`ArrRuler::kH` = 35): the loop bar (0 to `kRowA`) with a line and a number at each bar and ticks at the beats; the loop is a
+  solid yellow band there (`kLoop`, the same in every theme) with dark numbers on it, grey while looping is off. Then the time (m:ss), then
+  each section as a line in its colour. Over the tracks the loop's bars have no colour, only thin white lines at both ends, behind the clips.
+- **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
+  Off with Settings > Grid coordinates on a key (`look.gridCross`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
   `ArrangeScreen::takeBottom()`. Redone 22 Dec 2026 (Ilja): no light engine on this
   bar (`lit = false` on every button), a button that is on has a flat face. No solo lamp: `track.clearSolos` (Clear every solo) does its job.

@@ -253,10 +253,6 @@ class ArrangeScreen : public View, public ClipsHost {
   void buildExtras();                                     // the bar follows the setting ui.extras
   void acted(double now) { fActedAt = now; }              // a click, a key, a wheel turn: the work timer counts a minute from it
   void stepExtras(double now);                            // once a frame: what they show, and the song's work timer
-  PlayheadTime* playheadTime() const { return fPhTime; }
-  void showPlayheadTime(bool on);
-  float playheadWinX() const;                             // the playhead in the window, and the top bar's free place
-  SkRect topFree() const;
   void mixerLook(const std::string& id);                  // Settings > Look > Mixer button
   void captureChanged();                                  // a note came in, or was captured
   CaptureButton* captureButton() const { return fCapture; }
@@ -1044,7 +1040,6 @@ class ArrangeScreen : public View, public ClipsHost {
   struct Bar { const View* view; const char *pref, *name; };
   std::vector<Bar> bars() const;  // where the buttons stand that can be moved, hidden and renamed
   std::vector<BarExtra*> fExtras;
-  PlayheadTime* fPhTime = nullptr;
   std::shared_ptr<MinuteWaker> fMinute;
   const song::Song* fWorkSong = nullptr;
   double fWorkAt = 0, fActedAt = -1e9;
@@ -1398,7 +1393,9 @@ class ArrCorner : public View {
 class ArrRuler : public View {
  public:
   // task WLP: the page's ruler: bar numbers (top row), the time and the loop strip (middle row), the sections' lines
-  static constexpr float kH = 30, kRowA = 13, kRowB = 26;
+  static constexpr float kH = 35, kRowA = 16, kRowB = 30;
+  static constexpr SkColor kLoop = 0xffd6a92e, kLoopHi = 0xffecc95c, kLoopInk = 0xff1d1604;  // Logic's yellow (Ilja, 23 Dec 2026), the same in every theme
+  static constexpr SkColor kBarTop = 0xff2b2d32, kBarLow = 0xff24262a;  // its two halves, lighter than the tracks; the corner beside it is one piece with it
   explicit ArrRuler(ArrangeScreen* s) : fS(s) { height(kH); clips = true; scrolls = 1; outset = 0; }
   bool drawingLoop() const { return fD == D::NewLoop; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp

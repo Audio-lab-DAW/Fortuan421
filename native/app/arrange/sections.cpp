@@ -59,7 +59,7 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const SkRect b = area();
   c->clipRect(b);
-  c->drawRect(b, fillP(pageC(0xff16181b)));
+  c->drawRect(b, fillP(shaded(pageC(ArrRuler::kBarLow))));
   song::Song* S = fS->song();
   const float mh = markH();
   if (S) {
