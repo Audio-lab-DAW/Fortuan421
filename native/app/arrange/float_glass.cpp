@@ -36,8 +36,9 @@ SkPaint fillOf(SkColor col) {
 //   by a few points: what is behind is scattered, never coloured;
 // - within `kBevel` points of the rim the pane curves and pulls the picture in from inside along the rim's normal;
 // - then the pane's own body: a black see-through tint (Ilja, 23 Dec 2026: black instead of the white veil of scattered
-//   light it had first), the matt surface's own fine light, and a white hairline on the upper rim, which is what shows
-//   the pane on a dark, empty song.
+//   light it had first) and the matt surface's own fine light. The white hairline on the upper rim is gone from the
+//   transport bar (Ilja, 23 Dec 2026: "I don't like the white outline around it"): its islands end in a dark edge and a
+//   soft shadow (Panel::shade), which show the pane on a dark, empty song. Panel::rim brings the hairline back.
 // No colour is split anywhere, and nothing in it is slower than a few pixels (no patches, no waviness).
 // Cost: one read of the small picture and one of the grain tile per pixel of the bar, no noise worked out per pixel,
 // and only for the pixels a frame paints anyway.
@@ -50,6 +51,7 @@ uniform float rad;
 uniform half4 tint;    // rgb, a = how much of it
 uniform float px;      // one device pixel in points
 uniform float bevel;
+uniform float rim;     // the white hairline on the upper rim: 1 = as the first glass had it, 0 = none
 half4 main(float2 p) {
   float2 s = p - (box.xy + box.zw) * 0.5;
   float2 q = abs(s) - (box.zw - box.xy) * 0.5 + rad;
@@ -64,8 +66,9 @@ half4 main(float2 p) {
   c = mix(c, tint.rgb, tint.a);
   c += (gr.b - 0.5) * 0.034;                                 // the matt surface itself; no white veil (Ilja: a black tint)
   float up = max(0.0, -n.y);
-  c += half(0.16 * smoothstep(-1.4, -0.2, d) * (0.35 + 0.65 * up) + 0.045 * edge * up);  // the rim's hairline of light
+  c += half(rim * (0.16 * smoothstep(-1.4, -0.2, d) * (0.35 + 0.65 * up) + 0.045 * edge * up));  // the rim's hairline of light
   c -= half(0.05 * edge * max(0.0, n.y));
+  c *= half(1.0 - (1.0 - rim) * 0.5 * smoothstep(-1.3, -0.1, d));  // no outline: the pane only gets darker at its very edge
   return half4(clamp(c, 0.0, 1.0), 1.0);
 }
 )";
@@ -153,6 +156,7 @@ SkRuntimeEffect* frostEffect() {
 bool FloatHolder::frostOn = true;
 
 void FloatHolder::floats(View* part, Panels f) { fParts.push_back({part, std::move(f)}); }
+
 
 bool FloatHolder::floating(const View* v) const {
   return std::any_of(fParts.begin(), fParts.end(), [v](const Part& p) { return p.v == v; });
@@ -391,6 +395,7 @@ void FloatHolder::paint(SkCanvas* c, const Ctx& x) {
       sb.uniform("tint") = SkV4{t.fR, t.fG, t.fB, p.tint};
       sb.uniform("px") = 1 / std::max(0.1f, c->getLocalToDeviceAs3x3().getScaleX());
       sb.uniform("bevel") = std::min(kBevel, p.r.height() * 0.3f);
+      sb.uniform("rim") = p.rim;
       SkPaint glass;
       glass.setAntiAlias(true);
       glass.setShader(sb.makeShader());

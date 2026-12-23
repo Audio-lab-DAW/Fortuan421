@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "arrange/frame_bars.h"
+#include "core/ui/anim.h"
 
 namespace fn::ui {
 
@@ -26,8 +27,17 @@ class MixerButton : public WebButton {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool scroll(const ScrollEvent& e, SkPoint) override;
   void wake(double) override;
+  // Under the pointer the top edge of the Mixer window peeks out from behind the button (Ilja's pick MX3, 23 Dec 2026).
+  // It moves for a fifth of a second on the window's frame clock and paints the few points over the button only.
+  static constexpr float kPeek = 6.5f;
+  float peek() const { return fPeek.to; }
+  void hoverChanged() override;
+  bool tick(double now) override;
+  void stilled() override { fPeek.end(); }
 
  private:
+  Glide fPeek;
+  double fNow = 0;
   ArrangeScreen* fS;
   int fPx[kGroups] = {0, 0, 0, 0}, fLr[2] = {0, 0};  // heights in points of 16, the master in half points of kLine
 };

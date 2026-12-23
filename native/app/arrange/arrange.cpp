@@ -3,6 +3,7 @@
 #include "files/audio.h"
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
+#include "arrange/bar_parts.h"
 #include "arrange/tempo_row.h"
 #include "arrange/lane_hand.h"
 #include "arrange/song_overview.h"
@@ -847,6 +848,7 @@ void ArrangeScreen::viewChanged() {
   // no layout: the timeline and the headers under them are drawn again below
   fRoamX0 = std::min(0.0, fV.x0);
   fDockOn = fDockOpen && fV.x0 < -1e-6;
+  placeDockGrip();
   fTimeline->invalidate();
   fRuler->invalidate();
   fHeaders->invalidate();
@@ -1291,6 +1293,7 @@ bool ArrangeScreen::tick(double now) {
   ++stats.ticks;
   const bool onBeat = !window() || window()->beat(now);  // levels and numbers change with everything else that moves
   stepMapPeek(now);
+  stepShelf(now);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
   analysers.settle();
@@ -1323,6 +1326,7 @@ bool ArrangeScreen::tick(double now) {
     const bool numbers = !pl || (now - fLastMeterT >= 1 / 30.0 && onBeat);
     if (numbers) {
       fClock->set(b, fSong.get());
+      if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       fTempoHead->beatTo(b);
       if (fSong->tempo.on() && !fTempo->editing()) fTempo->setValue(tempoShown(b));
     }
