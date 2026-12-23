@@ -1,5 +1,6 @@
-// Fortuan Native: Settings > Mixer as pictures (Ilja, 22 Dec 2026: "a wall of text", the speed of the levels was not to be
-// found). The settings are the schema's, as everywhere: search still lists them as rows, and "Reset this page" knows them all.
+// Fortuan Native: Settings > Mixer (Ilja, 22 Dec 2026: "a wall of text", the speed of the levels was not to be found;
+// 23 Dec: too many squares). The channel picture, the pictures above the fader and the fader designs are pictures to click;
+// every plain switch, choice and size is one line in a strip (settings_visual.cpp). The settings are the schema's, as everywhere: search still lists them as rows, and "Reset this page" knows them all.
 // The controls are the ones of the Mixer's own ⚙ menu (mixer/mixer_look.h); a right-click on one puts it back to its default.
 #include <cstdlib>
 
@@ -7,6 +8,7 @@
 #include "frame/settings_look.h"
 #include "mixer/fader_looks.h"
 #include "mixer/mixer_look.h"
+#include "yoga/Yoga.h"
 
 namespace fn::frame {
 using namespace ui;
@@ -14,8 +16,8 @@ namespace {
 
 class MixerPage : public View {
  public:
-  MixerPage(Prefs& p, const std::function<void(View*, const char*)>& addRow) : fP(p) {
-    gap(12);
+  MixerPage(Prefs& p, const std::function<View*(View*, const SettingRow&)>& addRow) : fP(p) {
+    gap(14);
     MixBind b;
     b.get = [&p](const std::string& id) {
       const Json v = p.get(id);
@@ -36,53 +38,32 @@ class MixerPage : public View {
     };
     auto text = [&p](const char* id) { return p.text(id); };
 
-    View* c = card("Level speed", [text] { return speedName(text("mixer.meterBallistics")); });
-    addLevelTiles(c, b);
-    addRow(c, "performance.meterRate");
-
-    // the channel and the Master, side by side when there is room
+    // The channel itself at the left: a click on a part shows or hides it. Beside it the plain switches and choices, one
+    // line each with the Mixer's own small picture (Ilja, 23 Dec 2026: fewer squares; the channel and the fader designs stay).
+    // The speed of the levels is the first line.
     View* two = add<View>();
-    two->row().wrap().gap(12);
-    c = card("A channel shows", {}, two);
+    two->row().wrap().gap(18);
+    View* left = two->add<View>();
+    left->gap(14);
+    View* c = card("A channel shows", {}, left);
     c->tip = "Click a part to show or hide it";
     c->add<ChannelMap>(b, false, 250.f);
+    c = card("The Master shows", {}, left);
+    c->add<ChannelMap>(b, true, 250.f);
     View* col = two->add<View>();
-    col->gap(12);
-    c = card("The Master shows", {}, col);
-    c->add<ChannelMap>(b, true, 270.f);
-    c = card("More", {}, col);
-    View* r = tileRow(c);
-    r->width(270);
-    addSwitch(r, b, "mixer.pinMaster", "pinMaster", "Master in view", "Keep the Master in view while the channels scroll. It lets go by itself in a narrow Mixer", 86);
-    addSwitch(r, b, "mixer.clipFlash", "clipFlash", "Flash on clip", "A channel flashes red when it clips", 86);
-    addSwitch(r, b, "mixer.groupBand", "groupBand", "Group colours", "A second colour band on channels that belong to a group", 86);
-
-    c = card("Picture above the fader", [text] { return pictureName(text("mixer.picture")); });
+    col->gap(14).grow(1).shrink(1);
+    YGNodeStyleSetFlexBasis(col->node(), 330);
+    YGNodeStyleSetMinWidth(col->node(), 330);
+    addStripSection(col, "mixer", "Levels", {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "performance.meterRate"}, p, addRow);
+    addStripSection(col, "mixer", "Channels",
+                    {"mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.panControl", "mixer.compact", "mixer.stripPx", "mixer.masterPx", "mixer.faderPx"}, p, addRow);
+    addStripSection(col, "mixer", "Sends", {"mixer.sendMode", "mixer.sendsOnOpen"}, p, addRow);
+    c = card("Picture above the fader", [text] { return pictureName(text("mixer.picture")); }, col);
     addPictureTiles(c, b, "mixer.picture", 58);
     c->add<Label>("Right-click a channel's picture in the Mixer to give it its own", 1, Label::Mut)->lines(2);
 
     c = card("Fader design", [text] { return std::string(faderLook(std::atoi(text("mixer.fader").c_str())).name); });
     addFaderTiles(c, b, 48);
-
-    two = add<View>();
-    two->row().wrap().gap(12);
-    c = card("Pan control", {}, two);
-    r = tileRow(c);
-    for (auto [v, name, tip] : {std::tuple{"slider", "Slider", "A slider under the fader"}, {"half", "Half dial", "A half dial under the fader"},
-                                {"full", "Full dial", "A full dial under the fader"}, {"auto", "Automatic", "A slider, a half dial on thin channels"}})
-      addChoice(r, b, "mixer.panControl", v, std::string("pan.") + v, name, tip, 66);
-    c = card("New sends", {}, two);
-    r = tileRow(c);
-    addChoice(r, b, "mixer.sendMode", "pre", "send.pre", "Before fader", "New sends leave before the fader (pre-fader): the fader does not change them", 66);
-    addChoice(r, b, "mixer.sendMode", "post", "send.post", "After fader", "New sends leave after the fader (post-fader): they follow it", 66);
-    addSwitch(r, b, "mixer.sendsOnOpen", "sendsOnOpen", "Open with sends", "Show the sends each time the Mixer opens", 86);
-
-    c = card("Size", [&p] { return std::string(p.flag("mixer.compact") ? "Compact" : ""); });
-    r = tileRow(c);
-    for (auto [v, name] : {std::pair{"64", "Narrow"}, {"84", "Normal"}, {"120", "Wide"}})
-      addChoice(r, b, "mixer.stripPx", v, std::string("width.") + v, name, "How wide each channel is", 70);
-    addSwitch(r, b, "mixer.compact", "width.compact", "Compact", "Narrow strips, all the same width", 70);
-    for (const char* id : {"mixer.stripPx", "mixer.masterPx", "mixer.faderPx"}) addRow(c, id);
 
     fObs = p.observe([this](const std::string& id) { if (id.rfind("mixer.", 0) == 0) invalidate(); });
   }
@@ -102,6 +83,6 @@ class MixerPage : public View {
 
 }  // namespace
 
-void addMixerPage(View* page, Prefs& p, const std::function<void(View*, const char*)>& addRow) { page->add<MixerPage>(p, addRow); }
+void addMixerPage(View* page, Prefs& p, const std::function<View*(View*, const SettingRow&)>& addRow) { page->add<MixerPage>(p, addRow); }
 
 }  // namespace fn::frame

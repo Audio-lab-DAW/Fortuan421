@@ -9,8 +9,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <utility>
 
 #include "include/core/SkCanvas.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "yoga/Yoga.h"
 
@@ -120,9 +124,102 @@ std::vector<std::pair<std::string, std::string>> choices(const SettingRow& r) {
   return o;
 }
 
-// one row: label + hint on the left, the control on the right, ↺ when the value is not the default
+// what the pointer is on: a row and, on a choice that stands side by side, one of its options ("" = the row itself)
+using PointFn = std::function<void(const SettingRow*, const std::string& option)>;
+
+// one row: label + hint on the left, the control on the right, ↺ when the value is not the default.
+// Compact (a page in the shape of Mixer channels, settings_visual.cpp): one line, a short name, room at its left for the
+// section's strip of pictures; what the setting does is told through `point` while the pointer is on it, a click
+// anywhere on a switch's row turns it, a right-click offers the default.
 class RowView : public View {
  public:
+  RowView(const SettingRow& r, Prefs& p, std::function<void(const std::string&)> run, PointFn point) : fRow(r), fPrefs(p), fCompact(true), fPoint(std::move(point)) {
+    row().alignItems(1).gap(8).padding(2, 6);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, kStripW + kStripGap);
+    YGNodeStyleSetMinHeight(node(), kRowH);
+    if (auto it = settingLive().find(r.id); it != settingLive().end()) fLive = &it->second;
+    if (auto note = settingNotes().find(r.id); note != settingNotes().end()) fNote = note->second;
+    View* left = add<View>();
+    left->shrink(1).gap(0);
+    const std::string brief = settingPicName(r.id);
+    fName = left->add<Label>(brief.empty() ? r.label : brief, 2, Label::Ink);
+    fName->lines(2);
+    // only a line that is worked out now stands under the name (what was measured, which song): the fixed ones are
+    // told at the foot of the window
+    if (fNote || (fLive && fLive->hint)) { fHint = left->add<Label>(fNote ? fNote() : hintText(), 1, Label::Mut); fHint->lines(4); }
+    // no ↺ button here: a changed row draws a small ↺ between its picture and its name (a click there puts the default
+    // back), so a row keeps its width and nothing jumps while a value is dragged away from its default
+    fReset = nullptr;
+    View* ctl = add<View>();
+    ctl->row().alignItems(1).gap(6);
+    if (r.kind == SettingRow::Info && fHint) {  // a read-out with a line about it: the line takes what the read-out leaves
+      left->grow();
+      YGNodeStyleSetFlexBasis(left->node(), 0);
+      ctl->shrink(1);
+      YGNodeStyleSetMaxWidthPercent(ctl->node(), 50);
+    } else if (r.kind == SettingRow::Info) {  // a read-out: its text follows the name and takes the room
+      ctl->grow().shrink(1);
+    } else {
+      left->grow();
+      ctl->shrink(0);
+    }
+    switch (r.kind) {
+      case SettingRow::Toggle:
+        fToggle = ctl->add<Toggle>(false, [this](bool on) { fPrefs.set(fRow.id, Json(on)); });
+        cursor = Cursor::Point;
+        break;
+      case SettingRow::Choice: {
+        if (r.id == "look.theme") { addThemeDrop(ctl, fPrefs); break; }
+        auto o = choices(r);
+        for (auto& q : o) if (const std::string n = settingPicName(r.id + "=" + q.first); !n.empty()) q.second = n;
+        if (!settingChoices().count(r.id) && SegRow::fits(o)) {  // two to five short choices: all in sight, one click
+          fSeg = ctl->add<SegRow>(o, r.label, [this](const std::string& v) { fPrefs.set(fRow.id, Json(v)); });
+          fSeg->onPoint = [this](const std::string& v) { if (fPoint && fHot) fPoint(&fRow, v); };
+          fSeg->onMenu = [this](SkPoint at) { backMenu(at); };
+          break;
+        }
+        fChoice = ctl->add<Button>("", [this] { openChoices(); });
+        small(fChoice);
+        YGNodeStyleSetMaxWidth(fChoice->node(), 330);
+        break;
+      }
+      case SettingRow::Slider:
+        fSlider = ctl->add<Slider>(150.f);
+        fSlider->setLook(Slider::Text);
+        fSlider->onChange = [this](float v) {
+          fPrefs.set(fRow.id, Json(sliderAt(v)));
+          sync();
+        };
+        if (r.id == "look.zoom") {
+          fSlider->onRelease = true;
+          fSlider->onDrag = [this](float v) { fSlider->setRead(valueText(fRow, Json(sliderAt(v)))); };
+        }
+        fSlider->defaultValue = (float)((r.def.num() - r.lo) / (r.hi - r.lo));
+        break;
+      case SettingRow::Number:
+        fNumber = ctl->add<NumberField>(r.def.num(), r.lo, r.hi, r.unit, fabs(r.step - std::round(r.step)) < 1e-9 ? 0 : 2);
+        fNumber->step = r.step;
+        fNumber->onChange = [this](double v) { fPrefs.set(fRow.id, Json(v)); };
+        fNumber->minWidth(72);
+        break;
+      case SettingRow::Text:
+        fText = ctl->add<TextField>("", "default", 150.f);
+        fText->onChange = [this](const std::string& s) { fPrefs.set(fRow.id, Json(s)); };
+        break;
+      case SettingRow::Action:
+        fAction = ctl->add<Button>(fLive && fLive->button ? fLive->button() : r.options.empty() ? std::string("Open…") : r.options[0], [run, id = r.id] { if (run) run(id); });
+        small(fAction);
+        break;
+      case SettingRow::Info:
+        fValue = ctl->add<Label>(fLive && fLive->value ? fLive->value() : "", 2, Label::Lab);
+        fValue->lines(2);
+        fValue->shrink(1);
+        fName->setRole(Label::Lab);
+        break;
+      default: break;
+    }
+    sync();
+  }
   RowView(const SettingRow& r, Prefs& p, std::function<void(const std::string&)> run, const std::string& tabTitle)
       : fRow(r), fPrefs(p) {
     row().alignItems(1).gap(12).padding(7, 4);
@@ -198,19 +295,27 @@ class RowView : public View {
     Json v = fPrefs.get(fRow.id);
     if (fNote && fHint) { const std::string n = fNote(); if (fHint->text() != n) fHint->setText(n); }
     if (fToggle && fToggle->on() != v.boolean()) fToggle->setOn(v.boolean(), false);
+    if (fToggle && fName) fName->setRole(v.boolean() ? Label::Ink : Label::Lab);  // compact: an off switch's name steps back
     for (auto& s : fSegs) s.second->setOn(s.first == v.str());
-    if (fChoice) fChoice->setText(valueText(fRow, v) + "  ▾");
+    if (fSeg) fSeg->setValue(v.str());
+    if (fChoice) {  // compact: the option's short name when it has one; the open list says it in full
+      const std::string brief = fCompact ? settingPicName(fRow.id + "=" + v.str()) : std::string();
+      const std::string t = (brief.empty() ? valueText(fRow, v) : brief) + "  ▾";
+      if (fChoice->label()->text() != t) fChoice->setText(t);
+    }
     if (fSlider && !fSlider->dragging()) {
       float f = (float)((v.num() - fRow.lo) / (fRow.hi - fRow.lo));
       if (fRow.def.num() < fRow.lo) fSlider->defaultValue = std::clamp(f, 0.f, 1.f);  // a value read from elsewhere has no default
       if (std::fabs(fSlider->value() - f) > 1e-4f) fSlider->setValue(f);
       std::string t = valueText(fRow, v);
-      if (fValue->text() != t) fValue->setText(t);
+      if (!fValue) fSlider->setRead(t);
+      else if (fValue->text() != t) fValue->setText(t);
     }
     if (fNumber && !fNumber->editing() && fNumber->value() != v.num()) fNumber->setValue(v.num());
     if (fText && fText->value() != v.str() && window() && window()->focused() != fText) fText->setValue(v.str());
     syncLive();
-    fReset->setHidden(!hasValue(fRow) || fPrefs.isDefault(fRow.id));
+    if (fReset) fReset->setHidden(!hasValue(fRow) || fPrefs.isDefault(fRow.id));
+    else invalidate();  // the ↺ the row draws itself
   }
   bool live() const { return fLive != nullptr; }
   void syncLive() {
@@ -222,7 +327,59 @@ class RowView : public View {
   }
   const SettingRow& setting() const { return fRow; }
   std::string describe() const override { return fRow.label; }
+  // compact: what the foot of the window says about this row, and its option when the pointer is on one
+  std::string hintAt(SkPoint) const override {
+    if (!fCompact) return {};
+    const std::string h = hintText();
+    return h.empty() ? fRow.label : fRow.label + " · " + h;
+  }
+  void hoverWithin(bool in) override {
+    if (!fCompact || in == fHot) return;
+    fHot = in;
+    invalidate();
+    if (fPoint) fPoint(in ? &fRow : nullptr, "");
+  }
+  bool changed() const { return hasValue(fRow) && !fPrefs.isDefault(fRow.id); }
+  bool onBack(SkPoint p) const { return changed() && p.x() >= kStripW - 1 && p.x() <= kStripW + kStripGap + 2; }  // the ↺
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return fCompact && onBack(p) ? Cursor::Point : cursor; }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (!fCompact) return false;
+    if (e.kind == PointerEvent::Down) {
+      fBack = e.button == 0 && onBack(p);
+      return fDown = fBack || (e.button == 0 && fToggle) || (e.button == 1 && hasValue(fRow));
+    }
+    if (e.kind == PointerEvent::Up && std::exchange(fDown, false)) {
+      if (!bounds().contains(p.x(), p.y())) return true;
+      const SkRect w = winRect();
+      if (e.button == 1) backMenu({w.left() + p.x(), w.top() + p.y()});
+      else if (fBack) fPrefs.reset(fRow.id);
+      else fPrefs.set(fRow.id, Json(!fPrefs.get(fRow.id).boolean()));
+      return true;
+    }
+    return false;
+  }
   void paint(SkCanvas* c, const Ctx& x) override {  // a hairline between rows (the flat look)
+    if (fCompact) {  // the row under the pointer, picture and all (as a part of the channel in Settings > Mixer)
+      SkPaint p;
+      p.setAntiAlias(true);
+      if (fHot) {
+        p.setColor(withAlpha(x.th.accent, 0.13f));
+        c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 0.5f), 5, 5), p);
+      }
+      if (changed()) {  // not the default: a small ↺ where the line from the picture to the name was
+        const float cx = kStripW + kStripGap / 2, cy = bounds().centerY(), q = 3.6f;
+        p.setColor(x.th.accent);
+        p.setStyle(SkPaint::kStroke_Style);
+        p.setStrokeWidth(1.4f);
+        p.setStrokeCap(SkPaint::kRound_Cap);
+        p.setStrokeJoin(SkPaint::kRound_Join);
+        SkPathBuilder b;
+        b.addArc(SkRect::MakeLTRB(cx - q, cy - q, cx + q, cy + q), -50, 290);
+        b.moveTo(cx - q - 2.6f, cy - 0.2f).lineTo(cx - q, cy - 2.6f).lineTo(cx - q + 2.4f, cy - 0.4f);
+        c->drawPath(b.detach(), p);
+      }
+      return;
+    }
     if (last) return;
     SkRect b = bounds();
     c->drawRect(SkRect::MakeLTRB(4, b.bottom() - 1, b.right() - 4, b.bottom()), [&] { SkPaint p; p.setColor(withAlpha(x.th.ink, 0.06f)); return p; }());
@@ -231,6 +388,18 @@ class RowView : public View {
   bool last = false;  // the last row of its card has no line under it
 
  private:
+  static void small(Button* b) {  // a button in a one-line row
+    YGNodeStyleSetMinHeight(b->node(), 22);
+    b->padding(2, 8);
+    b->shrink(0);
+  }
+  void backMenu(SkPoint at) {
+    ui::MenuItem m;
+    m.label = "Put back to the default";
+    m.disabled = !hasValue(fRow) || fPrefs.isDefault(fRow.id);
+    m.run = [this] { fPrefs.reset(fRow.id); };
+    openMenu(*window(), {m}, at);
+  }
   std::string hintText() const {
     std::string h = fLive && fLive->hint ? fLive->hint() : fRow.hint;
     if (!fTabTitle.empty()) h = fTabTitle + (h.empty() ? "" : " · " + h);
@@ -258,6 +427,17 @@ class RowView : public View {
       m.check = true;
       m.checked = c.first == cur;
       m.run = [this, v = c.first] { fPrefs.set(fRow.id, Json(v)); };
+      if (fCompact && hasSettingPic(fRow.id + "=" + c.first)) {  // the option's own small picture in front of its name
+        m.icon = [w = window(), key = fRow.id + "=" + c.first](SkCanvas* cv, SkPoint at, SkColor) {
+          const Ctx x{w->theme(), w->text(), w->now()};
+          cv->save();
+          cv->translate(at.x(), at.y());
+          cv->scale(0.5f, 0.5f);
+          drawSettingPic(cv, x, key, SkRect::MakeXYWH(-24, -14, 48, 28), true);
+          cv->restore();
+        };
+        if (fPoint) m.hover = [this, v = c.first](bool on) { if (on) fPoint(&fRow, v); };
+      }
       if (fRow.id == "look.theme") {  // task VMN: each theme with its own colours in front of its name
         const Theme th = Theme::load(c.first);
         m.icon = [bg = th.bg, ac = th.accent, ink = th.ink](SkCanvas* cv, SkPoint at, SkColor) {
@@ -282,6 +462,10 @@ class RowView : public View {
   }
   const SettingRow& fRow;
   Prefs& fPrefs;
+  bool fCompact = false, fHot = false, fDown = false, fBack = false;
+  PointFn fPoint;
+  SegRow* fSeg = nullptr;
+  Label* fName = nullptr;
   Button *fReset, *fChoice = nullptr, *fAction = nullptr;
   Toggle* fToggle = nullptr;
   Slider* fSlider = nullptr;
@@ -336,6 +520,71 @@ class TabItem : public View {
   bool fOn = false;
 };
 
+// The foot of the window says in words what the row under the pointer does: its name and default at the left, the
+// explanation beside them. One fixed place for it, so every row on a page stays one line (the status line of the top bar
+// and the description panel of game options do the same). Painted from three small texts: a new row costs no layout.
+class InfoLine : public View {
+ public:
+  InfoLine() {
+    height(30);
+    grow().shrink(1);
+    YGNodeStyleSetMinWidth(node(), 0);
+  }
+  void set(std::string name, std::string sub, std::string text) {
+    if (name == fName && sub == fSub && text == fText) return;
+    fName = std::move(name);
+    fSub = std::move(sub);
+    fText = std::move(text);
+    fA.reset();
+    invalidate();
+  }
+  const std::string& name() const { return fName; }
+  const std::string& text() const { return fText; }
+  void themeChanged() override { fA.reset(); }
+  bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return "About: " + fName + (fSub.empty() ? "" : " · " + fSub) + (fText.empty() ? "" : " · " + fText); }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const float w = bounds().width();
+    if (w < 40) return;
+    if (!fA || fW != w) {
+      fW = w;
+      TextStyle st;
+      st.size = x.th.fs2;
+      st.weight = 600;
+      st.color = x.th.ink;
+      st.maxLines = 1;
+      fLeft = std::min(200.f, std::floor(w * 0.36f));
+      fA = x.text.layout(fName, st, fLeft);
+      st.size = x.th.fs1;
+      st.weight = 400;
+      st.color = x.th.mut;
+      fB = x.text.layout(fSub, st, fLeft);
+      st.color = x.th.lab;
+      st.maxLines = 2;
+      fC = x.text.layout(fText, st, w - fLeft - 14);
+    }
+    fA->paint(c, 0, 0);
+    fB->paint(c, 0, 16);
+    SkPaint line;
+    line.setColor(withAlpha(x.th.ink, 0.14f));
+    c->drawRect(SkRect::MakeXYWH(fLeft + 5, 2, 1, bounds().height() - 4), line);
+    fC->paint(c, fLeft + 14, std::round((bounds().height() - fC->getHeight()) / 2));
+  }
+
+ private:
+  std::string fName, fSub, fText;
+  std::unique_ptr<skia::textlayout::Paragraph> fA, fB, fC;
+  float fW = -1, fLeft = 0;
+};
+
+// the page last looked at, for as long as the app runs: Settings opens where you left it (the system settings of the Mac
+// and Windows do the same)
+struct LastPage { int tab = 0; std::map<int, int> sub; };
+LastPage& lastPage(const Prefs* p) {
+  static std::map<const Prefs*, LastPage> m;
+  return m[p];
+}
+
 class SettingsView : public Box {
  public:
   SettingsView(Prefs& p, std::function<void(const std::string&)> run) : Box(Box::Panel2, kWindowCorner, true), fPrefs(p) {
@@ -369,13 +618,31 @@ class SettingsView : public Box {
     fArt = side->add<AxolotlCard>();
     fArt->height(172);
     fArt->onClick = [this] { if (fRun) fRun("app.about"); };
-    fScroll = body->add<ScrollView>();
+    // the page: its name, the pages inside it ("tabs inside tabs") and the page's reset stay in place; the rows scroll
+    View* main = body->add<View>();
+    main->grow().shrink(1).gap(8);
+    YGNodeStyleSetMinWidth(main->node(), 0);
+    View* head = main->add<View>();
+    head->row().alignItems(1).gap(12).shrink(0);
+    YGNodeStyleSetMinHeight(head->node(), 28);
+    YGNodeStyleSetPadding(head->node(), YGEdgeRight, 14);
+    fTitle = head->add<PageTitle>();
+    fSubs = head->add<View>();
+    fSubs->row().alignItems(1).shrink(0);
+    fScroll = main->add<ScrollView>();
     fScroll->grow();
+    // the foot: what the row under the pointer does, the page's reset (there only when something on it is changed), Done
     View* foot = add<View>();
-    foot->row().alignItems(1).gap(10);
-    foot->add<View>()->grow();
+    foot->row().alignItems(1).gap(12);
+    fInfo = foot->add<InfoLine>();
+    fPage = foot->add<Button>("Reset this page", [this] { resetPage(); });
+    fPage->tip = "Puts the settings on this page back to the default. Other pages are untouched; you can undo it for 10 seconds";
+    fPage->shrink(0);
     foot->add<Button>("Done", [this] { window()->closeLayer(this); })->setOn(true);
-    fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); marks(); });
+    fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); marks(); if (fAbout) point(fAbout, fAboutOpt); });
+    const LastPage& last = lastPage(&fPrefs);
+    if (last.tab >= 0 && last.tab < (int)settingsSchema().size()) fTab = last.tab;
+    fSub = subOf(fTab);
     fill();
   }
   ~SettingsView() override {
@@ -391,9 +658,20 @@ class SettingsView : public Box {
   }
   void select(int i) {
     fTab = i;
+    fSub = subOf(i);
+    lastPage(&fPrefs).tab = i;
     fSearch->setValue("");
     fill();
   }
+  // a page inside the tab
+  void selectSub(int k) {
+    if (k == fSub && fSearch->value().empty()) return;
+    fSub = k;
+    lastPage(&fPrefs).sub[fTab] = k;
+    fSearch->setValue("");
+    fill();
+  }
+  int sub() const { return fSub; }
   void setSearch(const std::string& q) { fSearch->setValue(q); fill(); }
   bool key(const KeyEvent& e) override {
     if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
@@ -403,13 +681,13 @@ class SettingsView : public Box {
   // the picture goes, the tabs scroll. Never narrower than kMinW: the window draws it smaller instead (task CTX), so the
   // row names are not squeezed to nothing
   void fitTo(SkSize s) override {
-    const float w = std::max(kMinW, std::min(820.f, s.width() - 16)), h = std::min(860.f, s.height() - (s.height() > 500 ? 48 : 16));
+    const float w = std::max(kMinW, std::min(kMaxW, s.width() - 16)), h = std::min(860.f, s.height() - (s.height() > 500 ? 48 : 16));
     if (w == fW && h == fH) return;
     fW = w; fH = h;
     width(w).height(h);
     fArt->setHidden(h < 560);
   }
-  static constexpr float kMinW = 660;
+  static constexpr float kMinW = 660, kMaxW = 900;  // wide enough for two columns of short sections side by side
   int tab() const { return fTab; }
   const std::vector<RowView*>& rows() const { return fRows; }
   TextField* search() const { return fSearch; }
@@ -420,6 +698,31 @@ class SettingsView : public Box {
     for (RowView* r : fRows) if (r->live()) { r->syncLive(); any = true; }
     if (any && window()) wakeAt(window()->now() + 0.5);
   }
+  int subOf(int tab) const {
+    const int n = (int)settingSubPages(settingsSchema()[tab].id).size();
+    const auto& m = lastPage(&fPrefs).sub;
+    const auto it = m.find(tab);
+    return it == m.end() || it->second >= n ? 0 : std::max(0, it->second);
+  }
+  // what the foot says: the row under the pointer (and the option, on a choice that stands side by side), else the page
+  void point(const SettingRow* r, const std::string& option) {
+    fAbout = r;
+    fAboutOpt = option;
+    if (!r) {
+      const SettingTab& t = settingsSchema()[fTab];
+      const auto subs = settingSubPages(t.id);
+      if (!fSearch->value().empty()) fInfo->set("Search", "", "Every setting that matches, from all tabs. Clear the field to go back to the tabs");
+      else fInfo->set(t.title + (subs.empty() ? "" : " › " + subs[std::min<size_t>(fSub, subs.size() - 1)]), "", tabAbout(t.id) + (t.id == "mixer" || t.id == "plugins" || t.id == "chords" ? "" : ". Point at a row to read what it does; right-click puts it back to the default"));
+      return;
+    }
+    std::string name = r->label, sub, text = r->hint;
+    if (auto it = settingLive().find(r->id); it != settingLive().end() && it->second.hint) text = it->second.hint();
+    if (!option.empty())
+      for (auto& o : choices(*r)) if (o.first == option) name += ": " + o.second;
+    if (hasValue(*r)) sub = fPrefs.isDefault(r->id) ? "Default" : "↺ back to " + settingText(r->id, r->def);
+    if (r->restart) sub += (sub.empty() ? "" : " · ") + std::string("from the next start");
+    fInfo->set(std::move(name), std::move(sub), std::move(text));
+  }
   void fill() {
     View* c = fScroll->content();
     c->clearChildren();
@@ -427,28 +730,45 @@ class SettingsView : public Box {
     YGNodeStyleSetPadding(c->node(), YGEdgeRight, 14);  // clear of the scroll bar
     fRows.clear();
     fCard = nullptr;
-    fPage = nullptr;
     std::string q = fSearch->value();
     if (q.empty()) {
       const SettingTab& t = settingsSchema()[fTab];
       for (size_t i = 0; i < fTabs.size(); ++i) fTabs[i]->setOn((int)i == fTab);
-      View* head = addPageHead(c, t.id, t.title, tabAbout(t.id));  // task VMN: the page's picture and colour
-      fPage = head->add<Button>("Reset this page", [this] { resetPage(); });
-      fPage->tip = "Puts the settings on this page back to the default. Other pages are untouched; you can undo it for 10 seconds";
-      addPreview(c, t.id, fPrefs);
-      if (t.id == "mixer")
-        addMixerPage(c, fPrefs, [this](View* to, const char* id) {
-          if (const SettingRow* r = findSetting(id)) { fRows.push_back(to->add<RowView>(*r, fPrefs, fRun, "")); fRows.back()->last = true; }
-        });
-      else if (t.id == "plugins")
-        plug::addPluginsPage(c, fPrefs, [this](View* to, const char* id) {
-          if (const SettingRow* r = findSetting(id)) { fRows.push_back(to->add<RowView>(*r, fPrefs, fRun, "")); fRows.back()->last = true; }
-        });
-      else  // task SVT: every other page as cards of picture tiles; what has no picture stays a row in its card
-        addVisualPage(c, t, fPrefs, [this](View* to, const SettingRow& r) { fRows.push_back(to->add<RowView>(r, fPrefs, fRun, "")); fRows.back()->last = true; }, fRun);
+      fTitle->setTab(t.id, t.title);  // task VMN: the page's picture and colour
+      const auto subs = settingSubPages(t.id);
+      if (fSubsOf != fTab) {  // the pages of another tab. Not rebuilt by a click on one of them: that click is still in it
+        fSubsOf = fTab;
+        fSubs->clearChildren();
+        fSubRow = nullptr;
+        if (subs.size() > 1) {
+          std::vector<std::pair<std::string, std::string>> o;
+          for (size_t i = 0; i < subs.size(); ++i) o.push_back({std::to_string(i), subs[i]});
+          fSubRow = fSubs->add<SegRow>(o, "Page", [this](const std::string& v) { selectSub(std::atoi(v.c_str())); }, 24);
+          fSubRow->color = [id = t.id](const Theme& th) { return tabColor(id, th); };
+        }
+      }
+      fSubs->setHidden(false);
+      if (fSubRow) fSubRow->setValue(std::to_string(fSub));
+      auto old = [this](View* to, const char* id) {
+        if (const SettingRow* r = findSetting(id)) { fRows.push_back(to->add<RowView>(*r, fPrefs, fRun, "")); fRows.back()->last = true; }
+      };
+      // one line per setting, with room at its left for the section's strip of small pictures (settings_visual.cpp)
+      const std::function<View*(View*, const SettingRow&)> line = [this](View* to, const SettingRow& r) -> View* {
+        fRows.push_back(to->add<RowView>(r, fPrefs, fRun, PointFn([this](const SettingRow* row, const std::string& o) { point(row, o); })));
+        return fRows.back();
+      };
+      if (t.id == "mixer") addMixerPage(c, fPrefs, line);
+      else if (t.id == "plugins") plug::addPluginsPage(c, fPrefs, old);
+      else {
+        // every other page in the shape of Mixer channels: a strip of small pictures down the left of each section
+        if (fSub == 0) addPreview(c, t.id, fPrefs);
+        addVisualPage(c, t, fSub, fPrefs, line);
+      }
       if (auto ex = settingsExtra().find(t.id); ex != settingsExtra().end() && ex->second) { endCard(); ex->second(c); }
     } else {
       for (auto* tb : fTabs) tb->setOn(false);
+      fTitle->setTab("search", "Search");
+      fSubs->setHidden(true);
       auto hits = searchSettings(q);
       if (hits.empty()) c->add<Label>("No setting matches “" + q + "”", 2, Label::Mut);
       for (auto& h : hits) addRow(c, *h.second, h.first->title);
@@ -456,7 +776,8 @@ class SettingsView : public Box {
     endCard();
     YGNodeStyleSetPadding(c->node(), YGEdgeBottom, 14);
     fScroll->scrollTo(0);
-    c->relayout();
+    relayout();
+    point(nullptr, "");
     marks();
     liveRows();
     if (window() && !Tween::instant) {  // task VMN: the new page fades in, the frame of the window stays
@@ -480,16 +801,21 @@ class SettingsView : public Box {
       int n = 0;
       for (auto& r : sch[i].rows) n += hasValue(r) && !fPrefs.isDefault(r.id);
       fTabs[i]->setCount(n);
-      if ((int)i == fTab) here = n;
     }
-    if (!fPage) return;
-    const bool undo = fUndoTab == fTab && !fUndo.empty();
+    for (auto& r : sch[fTab].rows) here += onPage(r) && hasValue(r) && !fPrefs.isDefault(r.id);
+    if (!fSearch->value().empty()) { fPage->setHidden(true); return; }
+    const bool undo = fUndoTab == fTab && fUndoSub == fSub && !fUndo.empty();
     const std::string t = undo ? "Undo the reset" : here ? "Reset this page (" + std::to_string(here) + ")" : "Reset this page";
     if (fPage->label()->text() != t) fPage->setText(t);
     fPage->setHidden(!here && !undo);
   }
+  // a row of the page in sight: in a tab with pages inside it, "Reset this page" means that page, not the pages out of sight
+  bool onPage(const SettingRow& r) const {
+    const std::string& tab = settingsSchema()[fTab].id;
+    return r.kind != SettingRow::Header && (settingSubPages(tab).empty() || settingSubPage(tab, r.id) == fSub);
+  }
   void resetPage() {
-    if (fUndoTab == fTab && !fUndo.empty()) {
+    if (fUndoTab == fTab && fUndoSub == fSub && !fUndo.empty()) {
       const auto was = std::move(fUndo);
       fUndo.clear();
       for (auto& kv : was) fPrefs.set(kv.first, kv.second);
@@ -498,8 +824,9 @@ class SettingsView : public Box {
     }
     fUndo.clear();
     fUndoTab = fTab;
+    fUndoSub = fSub;
     for (auto& r : settingsSchema()[fTab].rows)
-      if (hasValue(r) && !fPrefs.isDefault(r.id)) fUndo.emplace_back(r.id, fPrefs.get(r.id));
+      if (onPage(r) && hasValue(r) && !fPrefs.isDefault(r.id)) fUndo.emplace_back(r.id, fPrefs.get(r.id));
     const auto list = fUndo;
     for (auto& kv : list) fPrefs.reset(kv.first);
     fUndoUntil = window()->now() + 10;
@@ -525,11 +852,16 @@ class SettingsView : public Box {
   TextField* fSearch;
   ScrollView* fScroll;
   AxolotlCard* fArt = nullptr;  // the Fortuan card: a click opens About
-  View *fSide = nullptr, *fCard = nullptr;
+  View *fSide = nullptr, *fCard = nullptr, *fSubs = nullptr;
+  PageTitle* fTitle = nullptr;
+  SegRow* fSubRow = nullptr;  // the pages inside the tab, when it has more than one
+  InfoLine* fInfo = nullptr;
+  const SettingRow* fAbout = nullptr;  // the row the foot tells about
+  std::string fAboutOpt;
   float fW = 820, fH = 700;
   std::vector<TabItem*> fTabs;
   std::vector<RowView*> fRows;
-  int fTab = 0, fObs = 0, fUndoTab = -1;
+  int fTab = 0, fSub = 0, fSubsOf = -1, fObs = 0, fUndoTab = -1, fUndoSub = 0;
   Button* fPage = nullptr;
   std::vector<std::pair<std::string, Json>> fUndo;  // what the page's reset took away, for 10 seconds
   double fUndoUntil = 0;

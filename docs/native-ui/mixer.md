@@ -117,6 +117,9 @@ tiles for the level speed, the pictures and the fader designs. They read and wri
   tile lets a level fall once at its own speed while the mouse is over it; nothing else here moves.
 - A new Mixer setting needs a row in the schema (search and "Reset this page" use it) and a place on the page: settings_test
   checks that every row of the "mixer" tab is on it.
+- Since 23 Dec 2026 (Ilja: fewer squares in Settings) the page keeps the pictures that are to be clicked (the channel and the
+  Master with their parts, the pictures above the fader, the fader designs) and shows every plain switch, choice and size as one
+  line in a strip beside the channel (`addStripSection`, docs/native-ui/ui-toolkit.md, last section). The ⚙ menu is unchanged.
 
 ## As wide as its channels (22 Dec 2026)
 
