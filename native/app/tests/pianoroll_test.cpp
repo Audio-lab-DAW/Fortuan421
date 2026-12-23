@@ -24,6 +24,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "pianoroll/midi_file.h"
+#include "core/ui/win_tab.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "yoga/Yoga.h"
@@ -997,7 +998,7 @@ int main(int argc, char** argv) {
   settle(0.3);
   check(R->isOpen() && R->clipId == cid, "double-clicking a MIDI clip opens it in the piano roll");
   // task WLP5b: it opens INSIDE the clip by default (the web app's way), also with an older settings folder that saved
-  // "inClip": false; Window docks it under the tracks and is remembered
+  // "inClip": false; Window makes it a floating window and is remembered
   {
     const SkRect cb = R->clipBox(), cwin = R->canvas()->winRect(), aw = A->winRect();
     check(R->inClip && !R->picBar()->hidden() && std::fabs(cwin.top() - aw.top() - cb.top()) < 1, "the note editor opens inside the clip by default");
@@ -1446,18 +1447,50 @@ int main(int argc, char** argv) {
       drag(w.centerX(), w.top() + C->gridBottom(), w.centerX(), w.top() + C->gridBottom() - 40);
       check(approx(C->velH, h0 + 40, 1.5), "dragging the lane's top edge makes it taller (" + std::to_string(C->velH) + ")");
       C->velH = h0;
-      const float d0 = R->dockH, ry = R->winRect().top() + 2;
-      const float hs = R->winRect().height();
-      drag(700, ry, 700, ry + 60);
-      check(approx(R->winRect().height(), hs - 60, 2), "dragging the window's top edge down makes it lower (" + std::to_string(hs) + " to " + std::to_string(R->winRect().height()) + ")");
-      drag(700, R->winRect().top() + 2, 700, R->winRect().top() - 38);
-      check(approx(R->winRect().height(), hs - 20, 2), "and up makes it taller");
-      const float ry2 = R->winRect().top() + 2;
-      click(700, ry2);
-      click(700, ry2, 0, 0, 2);
-      check(approx(R->dockH, A->devicesHeight(), 2), "a double-click gives it the devices panel's height (" + std::to_string(R->dockH) + ")");
-      shot("dock-height");
-      R->setDockHeight(d0, true);
+      {  // the floating window: its top moves it, its right and bottom edge resize it, a double-click on the top fills the arrangement
+        const SkRect w0 = R->winRect(), aw = A->winRect();
+        const SkRect pb = R->picBar()->winRect(), pill = R->winTab()->winRect();
+        check(!R->winTab()->hidden() && pill.right() <= w0.right() && pill.top() >= w0.top() && pb.top() >= w0.top() && pb.bottom() <= C->winRect().top() + 0.5f,
+              "the window has its pill in the upper right corner and the round tool bar over the notes");
+        check(w0.left() >= aw.left() && w0.right() <= aw.right() && w0.top() >= aw.top() && w0.bottom() <= aw.bottom() && w0.width() < aw.width() - 40,
+              "it floats inside the arrangement (" + std::to_string(w0.width()) + " x " + std::to_string(w0.height()) + ")");
+        const float gx = (pb.right() + pill.left()) / 2, gy = w0.top() + 12;  // an empty place of its top
+        drag(gx, gy, gx - 50, gy - 30);
+        const SkRect w1 = R->winRect();
+        check(approx(w1.left(), w0.left() - 50, 2) && approx(w1.top(), w0.top() - 30, 2) && approx(w1.width(), w0.width(), 1), "dragging its top moves the window (" + std::to_string(w1.left() - w0.left()) + ", " + std::to_string(w1.top() - w0.top()) + ")");
+        drag(w1.right() - 2, w1.centerY(), w1.right() - 62, w1.centerY());
+        check(approx(R->winRect().width(), w1.width() - 60, 2) && approx(R->winRect().left(), w1.left(), 1), "dragging its right edge makes it narrower");
+        drag(w1.centerX(), w1.bottom() - 3, w1.centerX(), w1.bottom() - 43);
+        check(approx(R->winRect().height(), w1.height() - 40, 2), "dragging its bottom edge makes it lower");
+        const SkRect w2 = R->winRect();
+        drag(w2.right() - 4, w2.bottom() - 4, w2.right() + 26, w2.bottom() + 16);
+        check(approx(R->winRect().width(), w2.width() + 30, 2) && approx(R->winRect().height(), w2.height() + 20, 2), "the corner resizes both ways");
+        check(R->settingsJson().find("\"winW\"") != std::string::npos, "its place is kept in the settings");
+        drag(gx - 50, R->winRect().top() + 12, gx - 50, R->winRect().top() - 900);
+        check(R->winRect().top() >= aw.top(), "it cannot be pushed out of the arrangement");
+        shot("window-moved");
+        {  // far out: bars thin out and beats go, never a wall of lines
+          const double ppb0 = C->ppb, x00 = C->x0;
+          C->ppb = 4.5; C->x0 = -2; C->invalidate(); settle(0.1);
+          shot("window-zoomed-out");
+          C->ppb = ppb0; C->x0 = x00; C->invalidate(); settle(0.1);
+        }
+        const SkRect w3 = R->winRect();
+        const float fx = (R->picBar()->winRect().right() + R->winTab()->winRect().left()) / 2, fy = w3.top() + 12;
+        click(fx, fy);
+        click(fx, fy, 0, 0, 2);
+        settle(0.1);
+        check(R->winFilled() && R->winRect().width() > aw.width() - 20 && R->winRect().height() > aw.height() - 20, "a double-click on its top fills the arrangement");
+        shot("window-filled");
+        const float fx2 = (R->picBar2()->winRect().right() + R->winTab()->winRect().left()) / 2, fy2 = R->winRect().top() + 12;
+        click(fx2, fy2);
+        click(fx2, fy2, 0, 0, 2);
+        settle(0.1);
+        check(!R->winFilled() && approx(R->winRect().width(), w3.width(), 1) && approx(R->winRect().top(), w3.top(), 1), "again brings its size and place back");
+        R->setWin(SkRect::MakeEmpty(), true);
+        settle(0.1);
+        check(approx(R->winRect().left(), w0.left(), 1) && approx(R->winRect().width(), w0.width(), 1), "Back to its first place");
+      }
       frame();
       // velocity lane: double-click = the default velocity
       put({mk(z + 1, 1, P)});
@@ -1509,8 +1542,8 @@ int main(int argc, char** argv) {
         for (auto& v : bar->children()) if (!v->hidden() && (v->describe() == name || (v->describe() == "Slider" && static_cast<ui::Slider*>(v.get())->name() == name))) return v.get();
         return nullptr;
       };
-      ui::View* row = R->fxRow(false);
-      for (const char* n : {"Quantize", "1/16 ▾", "Strength", "Swing", "Advanced", "Shape ▾"}) check(bit(row, n), std::string("the second row has ") + n);
+      ui::View* row = R->fxRow(true);
+      for (const char* n : {"Quantize", "1/16", "Strength", "Swing", "Advanced", "Shape"}) check(bit(row, n), std::string("the second row has ") + n);
       auto* st = static_cast<ui::Slider*>(bit(row, "Strength"));
       auto* sw = static_cast<ui::Slider*>(bit(row, "Swing"));
       if (st && sw) {
@@ -1958,10 +1991,10 @@ int main(int argc, char** argv) {
       R->velLane = !R->velLane; C->invalidate(); settle(0.1);
       check(fills(), "Note window: with the velocity lane opened or closed the folded rows still fill it");
       R->velLane = !R->velLane;
-      const float h = R->dockH;
-      R->dockH = h + 70; R->height(R->dockH); R->relayout(); settle(0.1);
+      const SkRect wr = R->frame();
+      R->setWin(SkRect::MakeXYWH(wr.left(), wr.top() - 70, wr.width(), wr.height() + 70), false); settle(0.1);
       check(fills(), "Note window: resized, the folded rows stretch with it");
-      R->dockH = h; R->height(h); R->relayout(); settle(0.1);
+      R->setWin(wr, false); settle(0.1);
       click(w.left() + 20, w.top() + 9);
       settle(0.1);
       check(!R->fold && C->rows() == 128, "Note window: a second click shows every row again");
@@ -2025,7 +2058,7 @@ int main(int argc, char** argv) {
     }
     R->setHost(false);
     settle(0.2);
-    check(!R->inClip && R->frame().width() > 1000, "Window: back under the tracks");
+    check(!R->inClip && !R->winTab()->hidden() && R->frame().width() > 700, "Window: back in its floating window");
     // ---- warping inside an audio clip with the web look (task WLP): the warp view's band, markers and round bar
     {
       std::string vid;

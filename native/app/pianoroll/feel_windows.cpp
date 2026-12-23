@@ -437,46 +437,11 @@ class SlideWindow : public NoteWindow {
   std::string fS, fP;
   double fA = 2, fD = 0.7;
 };
-// the docked window's top edge: drag = taller or shorter, double-click = the devices panel's height
-class DockEdge : public View {
- public:
-  explicit DockEdge(PianoRoll* r) : fR(r) {
-    tip = "Drag to make the note editor taller or shorter. Double-click to give it the height of the devices panel";
-    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
-    YGNodeStyleSetPosition(node(), YGEdgeLeft, 0);
-    YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
-    YGNodeStyleSetWidthPercent(node(), 100);
-    height(5);
-  }
-  void hoverChanged() override { invalidate(); }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    if (hovered() || fDrag) c->drawRect(SkRect::MakeXYWH(0, 0, bounds().width(), 2), fillP(withAlpha(x.th.accent, 0.8f)));
-  }
-  bool pointer(const PointerEvent& e, SkPoint p) override {
-    const float y = winRect().top() + p.y();
-    if (e.kind == PointerEvent::Down && e.button == 0) {
-      if (e.clicks >= 2) { fR->setDockHeight(fR->screen()->devicesHeight ? fR->screen()->devicesHeight() : 262, true); return true; }
-      fDrag = true; fY = y; fH = fR->winRect().height();  // what is shown: a low window can hold less than dockH
-      return true;
-    }
-    if (e.kind == PointerEvent::Move && fDrag) { fR->setDockHeight(fH - (y - fY), false); return true; }
-    if (e.kind == PointerEvent::Up && fDrag) { fDrag = false; fR->setDockHeight(fR->dockH, true); return true; }
-    return false;
-  }
-
- private:
-  PianoRoll* fR;
-  bool fDrag = false;
-  float fY = 0, fH = 0;
-};
 }  // namespace
-
-View* addDockEdge(PianoRoll* r) { return r->add<DockEdge>(r); }
 
 // =====================================================================================================================
 // the buttons
 void PianoRoll::buildFxBar() {
-  buildFxRow(false);
   buildFxRow(true);
 }
 
@@ -490,30 +455,12 @@ const char* winTip(int w) {
        : w == PianoRoll::WSing ? "Sing to notes: hum a melody or chord, or beatbox a rhythm, and it is written into this clip"
                                : "Make drums, melodies, chords and basses";
 }
-// the docked row: it folds when it gets narrow
-class FxBar : public Box {
- public:
-  FxBar() : Box(Box::Chrome) {}
-  std::function<void(float)> onWidth;
-  void laidOut() override { if (const float w = bounds().width(); w != fW) { fW = w; onWidth(w); } }
- private:
-  float fW = 0;
-};
 }  // namespace
 
 void PianoRoll::buildFxRow(bool pic) {
   FxRow& f = fFx[pic];
-  if (pic) {
-    f.bar = add<PicBar>();
-    YGNodeStyleSetPositionType(f.bar->node(), YGPositionTypeAbsolute);
-    f.bar->setHidden(true);
-  } else {
-    FxBar* b = add<FxBar>();
-    b->onWidth = [this](float w) { foldFx(fFx[0], w); };
-    b->row().alignItems(1).gap(3).padding(0, 8);
-    b->height(28);
-    f.bar = b;
-  }
+  f.bar = add<PicBar>();
+  YGNodeStyleSetPositionType(f.bar->node(), YGPositionTypeAbsolute);
   auto button = [&](const char* text, bool drop, int fold, std::function<void()> run, const char* tip) {
     Button* b = pic ? f.bar->add<PicPill>(Ic::None, text, drop, std::move(run)) : f.bar->add<Button>(std::string(text) + (drop ? " ▾" : ""), std::move(run));
     b->tip = tip;
@@ -551,7 +498,6 @@ void PianoRoll::buildFxRow(bool pic) {
   sh->onClick = [this, sh, pic] { openMenu(*window(), shapeItems(), below(sh, pic ? 4 : 2)); };
   f.stamp = button("Chord: none", pic, 2, nullptr, "Chord: Draw and Paint write a whole chord with one click");
   f.stamp->onClick = [this, &f, pic] { openMenu(*window(), stampItems(), below(f.stamp, pic ? 4 : 2)); };
-  if (!pic) fLockBtn = button("Scale lock", false, 2, [this] { scaleLock = !scaleLock; refreshBar(); }, "Scale lock: new and moved notes, and the keyboard piano, stay on the notes of the key");
   space(1);
   for (int w : kWinOrder) {
     Button* b = button(winName(w), false, 1, [this, w] { openFx(w); }, winTip(w));
@@ -590,11 +536,11 @@ void PianoRoll::foldFx(FxRow& f, float room) {
   refreshFxBar();
 }
 float PianoRoll::fxBarWidth() const { return fxWidth(fFx[1], fFx[1].fold); }
-View* PianoRoll::fxAnchor(int w) const { const FxRow& f = fFx[inClip]; return f.win[w]->hidden() ? f.more : f.win[w]; }
+View* PianoRoll::fxAnchor(int w) const { const FxRow& f = fFx[1]; return f.win[w]->hidden() ? f.more : f.win[w]; }
 
 std::vector<MenuItem> PianoRoll::moreItems() {
   std::vector<MenuItem> it;
-  if (fFx[inClip].fold >= 2) {
+  if (fFx[1].fold >= 2) {
     MenuItem a, b, c;
     a.label = "Shape"; a.kids = shapeItems();
     b.label = std::string("Chord: ") + pr::stampNames()[opts.stamp]; b.kids = stampItems();
@@ -646,14 +592,13 @@ void PianoRoll::refreshFxBar() {
   refreshQuant();
   const std::string st = std::string("Chord: ") + pr::stampNames()[opts.stamp];
   for (FxRow& f : fFx) {
+    if (!f.bar) continue;
     f.stamp->setText(st);
     f.stamp->setOn(opts.stamp > 0);
     bool in = f.fold >= 2 && opts.stamp > 0;  // something on behind More
     for (int i = 0; i < kWins; ++i) { f.win[i]->setOn(fWin[i]); in |= f.fold >= 1 && fWin[i]; }
     f.more->setOn(in);
   }
-  fLockBtn->setOn(scaleLock);
-  if (!inClip) foldFx(fFx[0], fFx[0].bar->bounds().width());
 }
 
 std::vector<MenuItem> PianoRoll::shapeItems() {
@@ -857,14 +802,6 @@ void PrCanvas::drawCc(SkCanvas* c, const Ctx& x) {
     textAt(c, x, "-" + std::to_string(fR->bendRange) + " st", KEYW + 4, top + h - 6, 9, 0x73ffffff);
   }
   c->restore();
-}
-
-void PianoRoll::setDockHeight(float h, bool save) {
-  dockH = std::clamp(h, 150.f, std::max(150.f, fS->winRect().height() - 90));
-  if (!inClip) height(dockH);
-  relayout();
-  fCanvas->invalidate();
-  if (save) settingsChanged();
 }
 
 }  // namespace fn::ui
