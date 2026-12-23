@@ -607,6 +607,18 @@ void testFloating(const std::string& out) {
       A->scrollBy(0, 10);
       a.settle(0.3);
       check(std::fabs(at("top.snap").top() - g0 + 10) < 0.6f && std::fabs(A->archiveButton()->winRect().top() - h0 + 10) < 0.6f, "the buttons over the first track scroll with the tracks");
+      {
+        SkBitmap moved, fresh;
+        moved.allocPixels(a.surf->imageInfo());
+        fresh.allocPixels(a.surf->imageInfo());
+        a.surf->readPixels(moved, 0, 0);
+        W.invalidateAll();
+        a.settle(0.2);
+        a.surf->readPixels(fresh, 0, 0);
+        int other = 0;
+        for (int y = (int)R.top(); y < (int)T.top() + 60; ++y) for (int x = 0; x < moved.width(); ++x) other += off(moved.getColor(x, y), fresh.getColor(x, y)) > 6;
+        check(other == 0, "and leave nothing behind where they were, " + std::to_string(other) + " pixels");
+      }
       A->scrollBy(0, 60);
       a.settle(0.3);
       a.png("float-up.png");
