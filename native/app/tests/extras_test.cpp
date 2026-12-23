@@ -641,11 +641,21 @@ void testFloating(const std::string& out) {
     const SkRect R = A->ruler()->winArea(), modes = at("view.arrange"), live = at("view.live");
     check(std::fabs(T.right() - follow.right() - 8) < 4 && follow.left() >= at("top.toolRight").right() && std::fabs(follow.centerY() - at("top.toolRight").centerY()) < 1, "Follow is the last button at the right end, after the tools");
     check(in({3, R.top() + 8}, A->ruler()) && in({a.W - 3.f, R.top() + 8}, A->ruler()) && in({live.right() + 12, R.top() + 8}, A->ruler()), "the ruler goes from edge to edge, behind what floats over it");
-    {  // the playhead's head on the ruler: plain white, also while the view follows
+    {  // the playhead's head on the ruler: see-through in the middle, nothing drawn in it, also while the view follows
       const float hx = T.left() + float((A->beatNow() - A->view().x0) * A->view().ppb), hy = R.top() + ui::ArrRuler::kRowA;
-      int white = 0, all = 0;
-      for (float dx : {-3.f, -2.f, -1.f, 1.f, 2.f, 3.f}) for (float dy = 2; dy <= 7; ++dy) { ++all; white += off(px(hx + dx, hy + dy), SK_ColorWHITE) < 12; }
-      check(A->follow && white == all, "the playhead's head is plain white (" + std::to_string(white) + " of " + std::to_string(all) + " points)");
+      auto lum = [&](float x, float y) { const SkColor c = px(x, y); return (SkColorGetR(c) * 3 + SkColorGetG(c) * 6 + SkColorGetB(c)) / 10; };
+      int white = 0, dark = 0, all = 0;
+      for (float dx : {-3.f, -2.f, -1.f, 1.f, 2.f, 3.f})
+        for (float dy = 2; dy <= 7; ++dy) {
+          ++all;
+          white += off(px(hx + dx, hy + dy), SK_ColorWHITE) < 12;
+          dark += lum(hx + dx, hy + dy) + 6 < lum(hx + dx - 14, hy + dy);  // the old follow mark was nearly black
+        }
+      check(A->follow && white < all / 3, "the playhead's head is see-through in the middle (" + std::to_string(white) + " of " + std::to_string(all) + " points are white)");
+      check(dark == 0, "nothing is drawn in the playhead's head (" + std::to_string(dark) + " dark points)");
+      int rim = 0;
+      for (float dy = 2; dy <= 7; ++dy) rim += lum(hx - 5.5f, hy + dy) > lum(hx - 14, hy + dy) + 40 || lum(hx - 5, hy + dy) > lum(hx - 14, hy + dy) + 40;
+      check(rim >= 4, "and it has a clear rim (" + std::to_string(rim) + " of 6 rows)");
     }
     check(modes.top() > R.top() && modes.bottom() < R.bottom() && modes.left() < 12 && in({modes.centerX(), modes.centerY()}, A->findControl("view.arrange")->view), "Arrange, Clips and Live float over the ruler, at the far left");
     {

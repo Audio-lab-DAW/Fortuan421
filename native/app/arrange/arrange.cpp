@@ -2356,7 +2356,7 @@ void ArrRuler::paint(SkCanvas* c, const Ctx& x) {
 }
 
 // the playhead in every view (task PHL, the web app's phDraw): its line in the chosen look; "logic" also draws the
-// marker in the ruler's time row (a small plain white shield)
+// marker in the ruler's time row (a small shield, see-through in the middle with a clear rim)
 void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const Theme& th, float px, float top, float bottom) {
   const SkColor col = th.lk ? th.lkPlay : pageC(A->phColor);  // a look of another DAW brings its own
   const float k = v->pixelScale(), lw = 1 / k + (A->phWidth - 1);
@@ -2386,9 +2386,14 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   m.lineTo(px - hw, y + 1.5f);
   m.quadTo(px - hw, y, px - hw + 1.5f, y);
   m.close();
-  SkPaint f = fillP(x.th.lk ? x.th.lkPlay : pageC(SK_ColorWHITE));  // plain, nothing drawn in it (Ilja, 23 Dec 2026)
+  // see-through in the middle with a clear rim, so the ruler's numbers and the top of the hairline show through it
+  // (Ilja, 23 Dec 2026, 21:18Z: "right now it's completely full"); nothing else is drawn in it (Ilja, 23 Dec 2026)
+  SkPaint f = fillP(x.th.lk ? withAlpha(x.th.lkPlay, 0.26f) : pageC(SkColorSetARGB(66, 225, 228, 236)));
   f.setAntiAlias(true);
   c->drawPath(m, f);
+  SkPaint st = lineP(x.th.lk ? withAlpha(x.th.lkPlay, 0.85f) : pageC(SkColorSetARGB(204, 255, 255, 255)), 1);
+  st.setAntiAlias(true);
+  c->drawPath(m, st);
 }
 
 void ArrRuler::playheadTo(double beat) {
