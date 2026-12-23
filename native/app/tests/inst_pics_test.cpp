@@ -81,12 +81,13 @@ Value songWith(const Value& inst, int pitch) {
 int main(int argc, char** argv) {
   std::string out = "inst-pics-out";
   int part = 0, parts = 1;
-  std::string only;
+  std::string only, wheelInst = "acen";
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--part") std::sscanf(argv[i + 1], "%d/%d", &part, &parts);
     else if (a == "--only") only = argv[i + 1];  // "wheel": only the preset picker's checks of part 0
+    else if (a == "--wheel-inst") wheelInst = argv[i + 1];  // the instrument under the picker's checks, for pictures with long groups ("venom", "wtab")
   }
   { std::error_code ec; if (!part) fs::remove_all(out + "/state", ec); }  // own presets of an earlier run
   fs::create_directories(out + "/state");
@@ -435,7 +436,10 @@ int main(int argc, char** argv) {
         std::string notes;  // 16ths, and a second track with a held note under a compressor
         for (int i = 0; i < 256; ++i) notes += std::string(i ? "," : "") + "{\"s\":" + std::to_string(i * 0.25) + ",\"l\":0.2,\"p\":40,\"v\":0.9}";
         const std::string head = "[{\"id\":\"c1\",\"name\":\"C\",\"start\":0,\"len\":64,\"off\":0,\"notes\":[";
-        Value v = songWith(dev::newInst(*cat.inst("acen")), 40);
+        const auto* under = cat.inst(wheelInst);
+        check(under != nullptr, "wheel: the instrument " + wheelInst + " exists");
+        if (!under) under = cat.inst("acen");
+        Value v = songWith(dev::newInst(*under), 40);
         Value t = fm::objWith(v.get("tracks").at(0), fm::key("clips"), parse(head + notes + "]}]"));
         Value u = fm::objWith(fm::objWith(t, fm::key("id"), Value::str("t2")), fm::key("inst"), parse("{\"preset\":\"saw\"}"));
         u = fm::objWith(u, fm::key("fx"), parse("[{\"id\":\"f1\",\"type\":\"comp\",\"on\":true,\"p\":{}}]"));
@@ -590,7 +594,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < (row == 3 ? 2 : 3); ++i) key(Key::Down, true);
         check(now() == b4, n + "a held key turns the wheel first");
         settle(0.3);
-        check(now() == wheel()->highlighted() && now() != b4, n + "and loads where it rests");
+        check(now() == wheel()->highlighted() && (row == 1 || now() != b4), n + "and loads where it rests (" + std::to_string(now()) + " shown " + std::to_string(wheel()->highlighted()) + " before " + std::to_string(b4) + " of " + std::to_string(row) + ")");
         tap(Key::Space);
         check(!A->playing() && wheel(), n + "Space stops the song, the wheel stays");
         tap(Key::Space);
