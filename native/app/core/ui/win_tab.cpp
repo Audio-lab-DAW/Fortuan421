@@ -223,6 +223,14 @@ void WinTab::plain() {
   tip.clear();
 }
 
+void WinTab::onlyX() {
+  fOnlyX = true;
+  gear->setHidden(true);
+  fNameRoom->setHidden(true);
+  tip = "Right-click for the window's menu";
+  if (View::alive(rowRoom)) rowRoom->relayout();
+}
+
 void WinTab::stand() {
   stands = true;
   YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
@@ -257,7 +265,7 @@ float WinTab::nameWidth() const {
 }
 
 float WinTab::fullWidth() const {
-  float w = 2 * kPad + nameWidth() + (fPlain ? 1 : 2) * kGlyph;
+  float w = 2 * kPad + (fOnlyX ? 0 : nameWidth()) + (fPlain || fOnlyX ? 1 : 2) * kGlyph;
   if (!fInside) w += 2 * kPad + kSplit;
   if (!fTools->hidden()) {
     w += 2 * kPad + kSplit;
@@ -366,6 +374,7 @@ void WinTab::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(r, kH / 2, kH / 2), solid(face));
     c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), kH / 2, kH / 2), line(rim, 1));
   }
+  if (fOnlyX) { c->restore(); return; }
   const SkRect N = fNameRoom->frame().makeOffset(fNameSeg->frame().left(), fNameSeg->frame().top());
   const SkFont f = x.text.inter(600, kFont);
   spaced(c, f, shown(nullptr), N.left() + kNameL, N.centerY() + kFont * .363f, solid(hovered() ? th.ink : th.lab));
