@@ -902,6 +902,9 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     textAt(c, x, n, r.right() - textW(x, n, 9.5f) - 4, r.bottom() - 4, 9.5f, nameInk, false, true);
   }
   SkRect body = clipBody(r);
+  // the folded automation lines: over the notes and the wave, but behind them on the clip under the pointer, so both read there
+  const bool linesBehind = fHover.clipId == k.id;
+  if (linesBehind) fHand->drawFolded(c, ti, ci, body);
   if (body.height() > 3 && r.width() > 2 && !fS->latencyActive()) {   // Latency: no waveform / note pictures
     if (k.midi) {  // the page's miniNotes area: 2 pt in from the sides, 3 pt from top and bottom
       // beside the open note editor the notes stand as in it: under its bar ruler, and as tall
@@ -945,7 +948,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   if (!k.midi && measureLook.waves && (seld || fHover.clipId == k.id))
     paintWaveScale(c, x, *fS->fSong, k, body, fS->fV.ppb, bounds().width(), true);
   if (!k.midi && fS->clipDecor) fS->clipDecor(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
-  if (fHover.clipId != k.id) fHand->drawFolded(c, ti, ci, body);  // steps aside under the pointer, so the notes and the wave read clearly
+  if (!linesBehind) fHand->drawFolded(c, ti, ci, body);
   if (auto ov = fS->fOvers.find(t.id); ov != fS->fOvers.end()) {  // where it clipped
     const auto& B = ov->second;
     for (auto it = std::lower_bound(B.begin(), B.end(), k.start); it != B.end() && *it < k.start + k.len; ++it)

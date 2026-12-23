@@ -197,6 +197,25 @@ int main(int argc, char** argv) {
     check(a.size() == 1 && p.size() == 1, "folded: the same colours, one pixel thin (" + std::to_string(a.size()) + ", " + std::to_string(p.size()) + ")");
     check(!a.empty() && up == a, "folded: after a step the line is where it plays, not on a slope");
     check(!a.empty() && (low.empty() || low[0] > a[0] + 10), "folded: and low between the steps");
+    {  // under the pointer the lines stay, behind the clip's notes
+      auto count = [&](std::vector<std::pair<int, int>>* at) {
+        int n = 0;
+        for (int x = int(X(o) * 2) + 4; x < int(X(o + 16) * 2); ++x)
+          for (int y = int(t0 * 2); y < int(t1 * 2); ++y) if (pm.getColor(x, y) == cv) { ++n; if (at) at->push_back({x, y}); }
+        return n;
+      };
+      std::vector<std::pair<int, int>> away;
+      const int n0 = count(&away);
+      move(X(o + 3), (t0 + t1) / 2);
+      shot2("own-colours-folded-pointer");
+      std::vector<std::pair<int, int>> over;
+      const int n1 = count(&over);
+      bool same = true;
+      for (auto& q : over) same &= std::find(away.begin(), away.end(), q) != away.end();
+      check(n1 > n0 / 2 && n1 <= n0 && same, "folded: the lines stay on the clip under the pointer, behind its notes (" + std::to_string(n1) + " of " + std::to_string(n0) + " pixels)");
+      move(X(o + 3), tw.top() - 4);
+      shot2("own-colours-folded");
+    }
     // the colours stay when another automation comes, goes or is switched off, and after saving and opening
     const std::string third = "p:s:" + tid + ":aaa";  // sorts before both
     const fm::Value two = S->value();
