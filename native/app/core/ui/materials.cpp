@@ -669,6 +669,10 @@ void MeterView::setScope(const std::vector<SkPoint>& lr) {
 // the 30/s gate: slots on one grid of the frame clock, so every meter of the window changes in the same frames
 void MeterView::take(double t) {
   if (!fHasPend) return;
+  if (Window* w = window(); w && !w->beat(t)) {  // between two beats: at the next one, with everything else that moves
+    if (!fWaking) { fWaking = true; wakeAt(w->nextBeat()); }
+    return;
+  }
   double slot = std::floor(t * rate);
   if (slot == fLast) {
     if (!fWaking) { fWaking = true; wakeAt((slot + 1) / rate + 1e-6); }
@@ -740,7 +744,7 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
                       std::vector<SkColor>& bot) const {
   const SkRect b = bounds();
   if (fKind == Scope) {
-    const float s = std::min(b.width(), b.height()) / 2 - 2, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
+    const float s = std::min(b.width(), b.height()) / 2 - 2, sx = fillBox ? b.width() / 2 - 2 : s, sy = fillBox ? b.height() / 2 - 2 : s, cx = b.centerX(), cy = b.centerY(), d = 1.3f;
     const SkColor one = dots == Dots::Accent ? withAlpha(th.accent, 0.6f) : 0xffe8ecf4;
     // older pictures are fainter and thinner: the whole trail costs about three pictures
     for (size_t age = fClouds.size(); age-- > 0;) {
@@ -758,7 +762,7 @@ void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkCo
       }
       const float a = std::max(std::fabs(p.x()), std::fabs(p.y())) / 1.25f;
       const SkColor col = dots == Dots::Heat ? HistoryView::heatColor(std::pow(std::min(1.f, a), 0.7f)) : one;
-      float px = cx + std::clamp(p.x(), -1.f, 1.f) * s, py = cy - std::clamp(p.y(), -1.f, 1.f) * s;
+      float px = cx + std::clamp(p.x(), -1.f, 1.f) * sx, py = cy - std::clamp(p.y(), -1.f, 1.f) * sy;
       rs.push_back(SkRect::MakeLTRB(px - d / 2, py - d / 2, px + d / 2, py + d / 2));
       top.push_back(faded(col));
       bot.push_back(top.back());
@@ -976,7 +980,7 @@ void HistoryView::push(float l, float r, const std::vector<int8_t>& sc, uint8_t 
 
 bool HistoryView::tick(double t) {
   // the scroll moves only on the frames that redraw it (at most `fps` a second), so a partial frame equals a full one
-  if (t - fLastPush <= 0.6 && t - fLastInval < 1.0 / fps - 0.002) return true;
+  if (t - fLastPush <= 0.6 && (t - fLastInval < 1.0 / fps - 0.002 || !window()->beat(t))) return true;
   const double dt = fLastTick < 0 ? 0 : std::clamp(t - fLastTick, 0.0, 0.1);
   fLastTick = t;
   const double newest = (double)fCount, target = newest - 1.5;  // 1.5 columns behind: jitter never shows a hole

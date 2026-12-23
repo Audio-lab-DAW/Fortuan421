@@ -39,6 +39,9 @@ class PicView : public View {
   bool tick(double now) override;
   void stilled() override { fMoving = false; }
   bool hitSelf(SkPoint) const override { return false; }
+  // the stereo picture in a box w x h: its zero point and how far it reaches to each side and up (and down)
+  struct StereoBox { float cx, cy, rx, ry; };
+  StereoBox stereoBox(float w, float h) const;
   // tests
   bool moving() const { return fMoving; }
   int frames = 0;
@@ -55,6 +58,8 @@ class PicView : public View {
   void paintBars(SkCanvas* c, const Ctx& x);
   void paintFun(SkCanvas* c, const Ctx& x);
   void paintStereo(SkCanvas* c, const Ctx& x);
+  void paintStereoGround(SkCanvas* c, const Ctx& x, float w, float h) const;
+  void stereoGround(SkCanvas* c, const Ctx& x, float w, float h) const;  // the same, kept as a picture
   SkColor funColor(int i, float v) const;
   Kind fKind = Levels;
   Anim fAnim = Fly;

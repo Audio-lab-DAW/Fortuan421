@@ -118,6 +118,9 @@ struct FrameTiming {
   double cpuMs = 0;     // UI thread: core draw + Skia flush/submit
   double gpuMs = -1;    // GPU execution time when the backend reports it, else -1
   double intervalMs = 0;  // display-link time since the previous drawn frame
+  // part of cpuMs: the UI thread waited this long for the display to hand out the next picture to draw into (Mac:
+  // nextDrawable, which blocks while the GPU or the screen is behind); -1 = not measured on this platform
+  double waitMs = -1;
 };
 
 // The pointer's shape. None = no wish of its own: the view above decides, an arrow at the end. Pen, Curve and Scissors are
@@ -153,6 +156,7 @@ class Host {
   virtual std::string appPath() { return {}; }
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"
+  virtual std::string buildLabel() { return ""; }  // which build this is beyond its version (the live preview: its commit); for reports
   virtual int systemDark() { return -1; }  // the computer's look: 1 dark, 0 light, -1 unknown. A change: AppCore::systemLookChanged()
   virtual int reduceMotion() { return -1; }    // the computer's "Reduce motion" (Windows: no animation effects): 1, 0, -1 unknown
   virtual int dimFlashing() { return -1; }     // the Mac's "Dim flashing lights". A change of either: AppCore::systemLookChanged()

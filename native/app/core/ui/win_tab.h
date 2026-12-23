@@ -82,8 +82,8 @@ class WinTab : public View {
 void drawPillFace(SkCanvas* c, const Theme& th, const SkRect& r);
 
 // A button in the pill's look: its name in the pill's small capitals, and where it opens and closes something a small
-// arrow at its right end. The arrow shows the state (down = open, right = closed) and turns towards what a click does
-// while the pointer is over it (the Devices button; Ilja, 23 Dec 2026).
+// arrow at its right end. The arrow shows the state (down = open, right = closed). While the pointer is over it, it shows
+// where a click takes it: closed, it turns up; open, it stays down (the Devices button; Ilja, 23 Dec 2026).
 class PillButton : public Button {
  public:
   PillButton(std::string name, std::function<void()> click, bool arrow);
