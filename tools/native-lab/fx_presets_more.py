@@ -70,7 +70,7 @@ MORE = {
   ('m-sub-only', 'By band|Sub warmth only', dict(x1=90, x2=2500, d1=55, d2=0, d3=0, m1='tube', l1=1)),
   ('m-top-air', 'By band|Air exciter', dict(x1=150, x2=6000, d1=0, d2=0, d3=65, m3='sine', l3=-3)),
   ('m-mid-push', 'By band|Mid forward', dict(x1=300, x2=3500, d1=5, d2=55, d3=5, m2='tape', l2=2)),
-  ('m-smile', 'By band|Lows and highs driven, mid clean', dict(x1=200, x2=4000, d1=45, d2=0, d3=45, m1='tape', m3='tube', l2=-1)),
+  ('m-smile', 'By band|Lows and highs driven, mid clean', dict(x1=200, x2=4000, d1=45, d2=0, d3=45, m1='tape', m3='tube', l2=-1, out=-9)),  # out: 12 dB hotter than its input on a bass without it
   ('m-wide-low', 'By band|Bass body up to 600 Hz', dict(x1=600, x2=5000, d1=50, d2=15, d3=0, m1='rational', l1=-1)),
   ('m-clip-low', 'Aggressive|Clipped lows, folded top', dict(d1=60, d2=30, d3=50, m1='clip', m2='diode', m3='fold', l3=-6, mix=90)),
   ('m-rect-all', 'Creative|Octave up, all bands', dict(d1=40, d2=50, d3=40, m1='rectify', m2='rectify', m3='rectify', mix=60, tone=8000)),
