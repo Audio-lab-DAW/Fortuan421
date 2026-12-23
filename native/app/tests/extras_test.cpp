@@ -949,9 +949,10 @@ void testCloseRow(const std::string& out) {
     a.click({g.centerX(), g.centerY() + 50});
     a.settle(0.5);
     check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::Plugins, "the lower one opens the browser with the plug-ins only");
-    a.click({g.centerX(), D->chain()->winRect().centerY() - 50});
+    const SkRect now = plus[2]->winRect();  // the row is a little smaller under the open browser
+    a.click({now.centerX(), now.centerY() - 50});
     a.settle(0.5);
-    check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::All, "the upper one with every effect" + std::string(D->browserOpen() ? "" : ": closed"));
+    check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::All, "the upper one with every effect");
     dev::Catalog::setPlugins({});
     D->closeBrowser();
     move(700, 200);
