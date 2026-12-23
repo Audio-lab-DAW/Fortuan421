@@ -33,9 +33,9 @@ on:
   workflow_dispatch:
     inputs:
       machine:
-        description: 'Mac build machine: github (hosted macos-15) or own (the Mac mini)'
+        description: 'Mac build machine: github (hosted macos-15), own (the Mac mini) or own-quiet (the Mac mini, Apple Silicon only, no window and no sound, nothing packaged)'
         type: choice
-        options: [github, own]
+        options: [github, own, own-quiet]
         default: github
       publish:
         description: 'Publish the preview pre-release (main only)'
@@ -418,7 +418,7 @@ jobs:
 
   mac:
     # SAFETY: the Mac mini only for this repository, its owner, never a pull request (as in native-app.yml)
-    if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own' || (github.repository_owner_id == '360039460' && github.repository_id == '1468147080')
+    if: github.event_name != 'workflow_dispatch' || (inputs.machine != 'own' && inputs.machine != 'own-quiet') || (inputs.machine == 'own' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080')
     runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'own') && fromJSON('["self-hosted","macOS","ARM64"]') || 'macos-15' }}
     timeout-minutes: 60
     env:
@@ -512,6 +512,47 @@ jobs:
             nui-out/window
             machine.txt
           retention-days: 14
+
+  # A check on the Mac mini while somebody works on it: compiles for Apple Silicon and runs only what opens no window and plays
+  # nothing. The same safety lock as above. Its build is removed again at the end (the disk is small).
+  mac-quiet:
+    if: github.event_name == 'workflow_dispatch' && inputs.machine == 'own-quiet' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - name: Free space
+        run: |
+          F=$(df -m "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}'); echo "free: $F MB"
+          [ "$F" -ge 3000 ] || { echo "::error title=Mac disk::only $F MB free, 3000 needed"; exit 1; }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Build
+        run: |
+          for d in /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin"; do [ -d "$d" ] && export PATH="$d:$PATH"; done
+          if command -v rustup > /dev/null 2>&1; then export PATH="$(dirname "$(rustup which cargo)"):$PATH"; fi
+          df -m . | tail -1
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
+          FN_ARCHS=arm64 VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" nice -n 10 bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+          nice -n 10 cmake --build build-arm64 --target alvst3 > alvst3.txt 2>&1 || { grep -E 'error|Undefined|ld:' alvst3.txt | head -40; exit 1; }
+          df -m . | tail -1
+      - name: Checks without a window and without sound
+        run: |
+          set -o pipefail; R=0
+          build-arm64/fortuan_native_headless --out nui-out/headless --frames 120 | tail -2 || R=1
+          build-arm64/fortuan_native_plugins_test --out nui-out/plugins | grep -v '^ok' || R=1
+          "$(find build-arm64 -name alvst3 -type f | head -1)" try --au appl || R=1
+          exit $R
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fortuan-native-mac-quiet
+          path: nui-out/plugins
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove this check's build
+        if: always()
+        run: rm -rf build-arm64 build-arm64.txt cmake-arm64.txt alvst3.txt nui-out "$RUNNER_TEMP/vst3sdk"; df -m . | tail -1
 
   web:
     # the same C++ app built to WebAssembly (Skia on WebGL 2): the browser preview, 'tools/native-app/dev.sh preview'
