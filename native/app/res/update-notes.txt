@@ -9,6 +9,7 @@ v1.837 Plug-in windows: a scaling menu under the gear, menus and hints of Fortua
 v1.837 Four new note effects: Harmonize follows the chord lane, Step Sequencer plays a row of steps from one key, Bend slides into notes, and Note LFO moves pitch, wheel or pressure.
 v1.837 32 more effects and nine instruments have clearly named tabs and a tidier order, such as Echo, Tape, Stereo and Pattern in Echo Tape.
 v1.837 Training a Cortex model also pauses while you sing or play through Cortex with the song stopped, and goes on by itself a few seconds later.
+v1.837 The window has no title bar any more: the window buttons stand beside the song tabs. Fortuan opens at 85 % of the screen the first time and later as you left it; Always start in full screen is off unless you turn it on.
 v1.836 The arrangement scrolls to the left past bar 1 into empty space, at every zoom. The loop dock still opens only with its own button.
 v1.836 The top looks more like Logic Pro: the loop you draw is yellow again, the tabs and the ruler are one flat grey bar, the bar and seconds scale sits faintly in the arrangement's lower right corner, and the time no longer moves along the top bar, so the hints have more room.
 v1.836 Every window has one small pill with its name, gear and X that hides behind the window until the mouse is near. Every window can be moved by its edge and its empty places, and the Devices button, the note editor and the warp view inside a clip use the same pill.
