@@ -45,9 +45,11 @@ std::vector<std::pair<const SettingTab*, const SettingRow*>> searchSettings(cons
 // `run` executes an Action row's command id.
 ui::View* openSettings(ui::Window& w, Prefs& p, std::function<void(const std::string&)> run = {},
                        const std::string& tab = "", const std::string& search = "");
-// a tab's rows as cards of picture tiles (settings_visual.cpp); addRow puts a row that stays a row into a card
-void addVisualPage(ui::View* page, const SettingTab& t, Prefs& p, const std::function<void(ui::View*, const SettingRow&)>& addRow,
-                   std::function<void(const std::string&)> run);
+// One page of a tab in the shape of Mixer channels (settings_visual.cpp): every section a strip of small pictures with its
+// rows beside it, short sections side by side. `sub` = which page of the tab (settingSubPages), addRow puts one compact row
+// into a section and returns it.
+void addVisualPage(ui::View* page, const SettingTab& t, int sub, Prefs& p,
+                   const std::function<ui::View*(ui::View*, const SettingRow&)>& addRow);
 // choices only the running app knows (the sound card names): "value|Shown name" by row id
 std::map<std::string, std::vector<std::string>>& settingChoices();
 // how many channels each audio input has, by its uid ("" = the system's default); empty until the engine has listed them
