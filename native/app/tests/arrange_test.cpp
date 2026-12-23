@@ -1493,6 +1493,7 @@ int main(int argc, char** argv) {
     A->select({}, false);
     Z h = at(l.right() + 14, l.top() + 6);
     check(h.zone == Z::Repeat && h.clipId == ch.back(), "the tab is grabbed from outside the clip");
+    check(at(l.right() + 21, l.top() + 6).zone == Z::Repeat, "and from further out than it sticks out");
     check(at(l.right() + 14, l.bottom() - 6).zone != Z::Repeat, "below the tab there is nothing of the clip outside it");
     check(at(l.right() - 2, l.bottom() - 6).zone == Z::ResizeR && at(f.left() + 2, f.bottom() - 6).zone == Z::ResizeL, "the edges below the tabs resize, also on a repeated clip");
     check(at(f.right() - 2, f.top() + 6).zone == Z::Body && at(f.right() - 2, f.bottom() - 6).zone == Z::Body, "a seam between two repeats is no edge");
