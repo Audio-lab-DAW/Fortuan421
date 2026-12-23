@@ -1139,7 +1139,7 @@ void ArrangeScreen::buildBottom() {
   logo->onRightClick = [this, logo] { logoMenu(logo); };
   auto* ai = plain("", nullptr, 34, [this] { if (runCmd) runCmd("help.assistant"); });
   // twice the size of the other icons, so it fills the button (Ilja, 22 Dec); its drawing sits a little low in its box
-  ai->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawIcon(c, kAxolotl, SkRect::MakeXYWH(b.centerX() - 11, b.centerY() - 11.5f, 22, 22), calmC(pageC(0xff7c8190))); };
+  ai->extra = [](SkCanvas* c, const Ctx&, const SkRect& b) { drawIcon(c, kAxolotl, SkRect::MakeXYWH(b.centerX() - 9.5f, b.centerY() - 10, 19, 19), calmC(pageC(0xff7c8190))); };
   ai->tip = "Axolotl, the assistant";
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);

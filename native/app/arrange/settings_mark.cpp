@@ -101,7 +101,7 @@ void SettingsMark::paintOverlay(SkCanvas* c, const Ctx&) {
   k.bar = SkColorSetA(gold, (U8CPU)std::lround(255 * h));
   k.cut = pageC(0xff17191c);
   k.barOut = -kLineFrom * (1 - h);                 // the line comes out from the pill's end
-  k.unit = (bounds().height() - 12) / kPillTall;   // the pill: a good half of the bar's height
+  k.unit = (bounds().height() - 14) / kPillTall;   // the pill: about half of the bar's height
   // the pill stands at the button's left end and goes a little to the right under the pointer
   k.mid = kPillLeft + (bounds().width() / 2 - 1 - kNudge * h) / k.unit;
   k.scale = 1 - 0.06f * press;
