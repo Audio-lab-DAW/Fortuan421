@@ -4,6 +4,7 @@
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
 #include "core/preset_sounds.h"
+#include "devices/plug_pics.h"
 #include "core/templates.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
@@ -379,6 +380,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   br->saveTab = [this](const std::string& t) { fFrame->prefs.set("browser.tab", frame::Json(t)); };
   br->setListen(fFrame->prefs.flag("browser.listen"));
   br->saveListen = [this](bool on) { fFrame->prefs.set("browser.listen", frame::Json(on)); };
+  br->setPicsVersion(dev::plugPicVersion);
   br->setLook(fFrame->prefs.text("browser.look"));
   br->saveLook = [this](const std::string& t) { fFrame->prefs.set("browser.look", frame::Json(t)); };
   fDevices->setBrowserFloat(fFrame->prefs.text("browser.float"));

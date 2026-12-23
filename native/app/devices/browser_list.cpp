@@ -182,7 +182,7 @@ void BrowseList::mark(const std::string& key, bool fav, unsigned tags) {
 // commands; a sample: its wave
 void BrowseList::picture(SkCanvas* c, const Ctx& x, const BrowseItem& it, const SkRect& pic) {
   if (it.def) {
-    const float k = fView == BrowseView::Large ? 1.f : 2.f;
+    const float k = fView == BrowseView::Large && !it.def->plug() ? 1.f : 2.f;  // (a plug-in: enough pixels for a retina screen)
     const Preset* own = nullptr;  // on a card an effect's preset shows its own curve
     if (fView != BrowseView::List && !it.def->inst && it.kind == BrowseItem::Preset)
       for (auto& p : it.def->presets) if (p.id == it.preset) { own = &p; break; }

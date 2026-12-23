@@ -13,6 +13,7 @@
 #include "devices/own_presets.h"
 #include "devices/panel.h"
 #include "devices/pictures.h"
+#include "devices/plug_pics.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
@@ -428,7 +429,7 @@ void BrowserDrawer::order(std::vector<BrowseItem>& v) const {
     else if (fSort == Kind) q.a = lower(it.kind == BrowseItem::Preset ? it.group : it.sub);
     else if (fSort == Maker) {
       if (it.kind == BrowseItem::Preset) q.a = lower(it.sub);
-      else if (it.def && it.def->plug()) q.a = lower(it.def->desc.substr(0, it.def->desc.find(" \xC2\xB7 ")));
+      else if (it.def && it.def->plug()) q.a = lower(plugMaker(*it.def));
       else q.a = "fortuan";
     }
     k.push_back(std::move(q));
