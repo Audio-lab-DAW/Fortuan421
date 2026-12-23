@@ -33,8 +33,9 @@ SkPaint fillOf(SkColor col) {
 // - a grain normal, one value a device pixel and even everywhere (grainTile), moves the place where the picture is read
 //   by a few points: what is behind is scattered, never coloured;
 // - within `kBevel` points of the rim the pane curves and pulls the picture in from inside along the rim's normal;
-// - then the pane's own body: a thin tint so that the bar's texts stay readable, an even veil of scattered light (which
-//   shows the pane on a dark, empty song too), the matt surface's own fine light, a white hairline on the upper rim.
+// - then the pane's own body: a black see-through tint (Ilja, 23 Dec 2026: black instead of the white veil of scattered
+//   light it had first), the matt surface's own fine light, and a white hairline on the upper rim, which is what shows
+//   the pane on a dark, empty song.
 // No colour is split anywhere, and nothing in it is slower than a few pixels (no patches, no waviness).
 // Cost: one read of the small picture and one of the grain tile per pixel of the bar, no noise worked out per pixel,
 // and only for the pixels a frame paints anyway.
@@ -61,8 +62,7 @@ half4 main(float2 p) {
   float2 g = (float2(gr.rg) - 0.5) * 21.0;                   // points; even everywhere, no patches
   half3 c = pic.eval(p + g - n * edge * 10.0).rgb;           // scattered by the grain, bent by the curved rim
   c = mix(c, tint.rgb, tint.a);
-  c += (half3(0.93, 0.96, 1.0) - c) * 0.085;                 // scattered light: an even, cool white veil
-  c += (gr.b - 0.5) * 0.050;                                 // the matt surface itself
+  c += (gr.b - 0.5) * 0.034;                                 // the matt surface itself; no white veil (Ilja: a black tint)
   float up = max(0.0, -n.y);
   c += half(0.16 * smoothstep(-1.4, -0.2, d) * (0.35 + 0.65 * up) + 0.045 * edge * up);  // the rim's hairline of light
   c -= half(0.05 * edge * max(0.0, n.y));

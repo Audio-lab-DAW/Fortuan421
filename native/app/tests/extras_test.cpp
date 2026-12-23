@@ -677,8 +677,9 @@ void testFloating(const std::string& out) {
     e.surf->peekPixels(&pm);
     auto lum = [&](float x, float y) { const SkColor c = pm.getColor((int)x, (int)y); return (int)SkColorGetR(c) + (int)SkColorGetG(c) + (int)SkColorGetB(c); };
     int pane = 0, behind = 0;
-    for (float x = bar.left() + 30; x < bar.right() - 30; x += 7) { pane += lum(x, bar.top() + 2); behind += lum(x, bar.top() - 14); }
-    check(pane > behind * 1.3, "on an empty song the frosted bar stands out as a milky pane");
+    int rim = 0;
+    for (float x = bar.left() + 30; x < bar.right() - 30; x += 7) { rim += std::max(lum(x, bar.top()), std::max(lum(x, bar.top() + 1), lum(x, bar.top() + 2))); pane += lum(x, bar.top() + 5); behind += lum(x, bar.top() - 14); }
+    check(rim > behind * 1.3 && pane <= behind * 1.15, "on an empty song the bar is dark glass with a light upper rim, no white veil (rim " + std::to_string(rim) + ", pane " + std::to_string(pane) + ", behind " + std::to_string(behind) + ")");
     e.png("float-bar-empty.png");
   }
 }

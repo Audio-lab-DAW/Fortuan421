@@ -60,8 +60,8 @@ are capped by `HistoryView::fps` (60) and stop 0.6 s after the last column (idle
 `FloatHolder::Panel::frost` (arrange/float_glass.cpp) turns a floating panel into etched glass: one SkSL shader reads the
 kept soft picture once, at a place moved by a grain tile made once (256 device pixels, one texel a device pixel, noise
 with everything slower than a few pixels taken out). Within 9 points of the rim the pane curves and pulls the picture in
-along the rim's normal. Then a thin tint (0.20), an even veil of scattered light, the matt surface's own fine light and a
-white hairline on the upper rim. Ilja's three rounds: no colour is split anywhere (rainbow rim rejected), it must be
+along the rim's normal. Then a black see-through tint (0.42; Ilja, round 4: black instead of the white veil it had), the matt surface's own
+fine light and a white hairline on the upper rim. Ilja's three rounds: no colour is split anywhere (rainbow rim rejected), it must be
 see-through, and the grain must be perfectly even and fine (smooth noise in two sizes and uneven milk read as "dirty
 glass"). The kept picture is a quarter of the size with 8 points of blur (was an eighth and 14: "a little sharper"); at 6
 points the track levels behind the devices panel got too clear for the float test. Every button group and read-out on
