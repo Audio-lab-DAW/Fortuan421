@@ -49,7 +49,7 @@ std::vector<SettingTab> build() {
   std::vector<SettingTab> t;
   t.push_back({"general", "General", {
     T("general.splash", "Show the Fortuan splash screen at start", true),
-    T("general.fullScreen", "Start in full screen", true, "Fortuan fills the whole screen when it opens", "fullscreen maximize window start-up"),
+    T("general.fullScreen", "Always start in full screen", false, "Off: Fortuan opens as you left it, with the same size and place", "fullscreen maximize window start-up"),
     T("general.startScreen", "Show the start screen at start-up", false, "Recent projects, templates, open a file"),
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
