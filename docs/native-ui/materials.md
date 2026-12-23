@@ -57,12 +57,14 @@ are capped by `HistoryView::fps` (60) and stop 0.6 s after the last column (idle
 256-point FFT of the line's frames in 24 log bands. Used in the Mixer pan screen (Settings > Picture in the pan screen).
 
 ## Frosted glass panel (the transport bar, 23 Dec 2026)
-`FloatHolder::Panel::frost` (arrange/float_glass.cpp) turns a floating panel into frosted glass: one SkSL shader reads the
-kept soft picture once, through a grain tile made once (240 x 240, repeats every 120 points), each grain moving the place
-that is read by a few points. Within 9 points of the rim the pane curves and pulls the picture in along the rim's normal.
-Then a thin tint (0.20), the milk of scattered light (uneven as the grain, so the pane shows on a dark empty song too), a
-glint per device pixel and a white hairline on the upper rim. No colour is split anywhere: Ilja rejected the first
-version's rainbow rim and found it too opaque. The bar's button groups (`WebGroup`) are darker plates of the same glass
-(0.42) so the glass is seen through the controls; the number screens stay solid. It draws only the pixels a frame paints
-anyway; nothing moves by itself. The lightest look keeps plain panels and solid groups. `FloatHolder::frostOn = false`
-gives the plain soft glass (the float test prints both costs).
+`FloatHolder::Panel::frost` (arrange/float_glass.cpp) turns a floating panel into etched glass: one SkSL shader reads the
+kept soft picture once, at a place moved by a grain tile made once (256 device pixels, one texel a device pixel, noise
+with everything slower than a few pixels taken out). Within 9 points of the rim the pane curves and pulls the picture in
+along the rim's normal. Then a thin tint (0.20), an even veil of scattered light, the matt surface's own fine light and a
+white hairline on the upper rim. Ilja's three rounds: no colour is split anywhere (rainbow rim rejected), it must be
+see-through, and the grain must be perfectly even and fine (smooth noise in two sizes and uneven milk read as "dirty
+glass"). The kept picture is a quarter of the size with 8 points of blur (was an eighth and 14: "a little sharper"); at 6
+points the track levels behind the devices panel got too clear for the float test. Every button group and read-out on
+the bar is solid. It draws only the pixels a frame paints anyway; nothing moves by itself. The lightest look keeps plain
+panels. `FloatHolder::frostOn = false` gives the plain soft glass (the float test prints both costs);
+`FN_TEST_SCALE=2` makes the extras test's pictures as a Retina screen shows them (its pixel checks then fail).

@@ -2,7 +2,7 @@
 // goes on behind them as in the old web app. FloatHolder is the column at the window's foot that holds them: from the top,
 // as long as its parts float, it paints frosted glass behind each panel and lets everything beside the panels through (to
 // the eye and to the pointer). From the first part that does not float (the Map) on it is solid.
-// Cost: the glass is a kept picture, an eighth of the size. What moves in the arrangement under a panel paints nothing
+// Cost: the glass is a kept picture, a quarter of the size. What moves in the arrangement under a panel paints nothing
 // (Window::floating); the panels take a new picture at most 20 times a second, twice a second for small changes such as
 // meters, and never while nothing changes. The lightest look (Settings > Performance) has plain panels.
 #pragma once

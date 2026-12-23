@@ -6,6 +6,7 @@
 #include "include/core/SkRRect.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include "core/ui/materials.h"
@@ -27,7 +28,7 @@ namespace fn::ui {
 static YGConfigRef cfg() {
   static YGConfigRef c = [] {
     YGConfigRef k = YGConfigNew();
-    YGConfigSetPointScaleFactor(k, 2);
+    YGConfigSetPointScaleFactor(k, 0);  // no rounding in Yoga: Window::pixelFrame does it
     return k;
   }();
   return c;
@@ -219,6 +220,33 @@ void View::relayout() {
   if (YGNodeHasMeasureFunc(fNode)) YGNodeMarkDirty(fNode);
   if (fWin) fWin->layoutDirty();
 }
+void View::placeNow(SkRect r) {
+  YGNodeStyleSetPositionType(fNode, YGPositionTypeAbsolute);
+  YGNodeStyleSetPosition(fNode, YGEdgeLeft, r.left());
+  YGNodeStyleSetPosition(fNode, YGEdgeTop, r.top());
+  YGNodeStyleSetWidth(fNode, r.width());
+  YGNodeStyleSetHeight(fNode, r.height());
+  // not laid out yet, or a layout is coming anyway: that one places it
+  if (!fWin || !fParent || fWin->layoutPending() || !fKids.empty() || fParent->fLastWin.isEmpty()) { relayout(); return; }
+  // what Window::pixelFrame makes of these numbers: the place rounded to the pixel grid on its own, the size from the
+  // rounded edges in the window
+  double ax = 0, ay = 0;
+  for (YGNodeRef p = YGNodeGetParent(fNode); p; p = YGNodeGetParent(p)) { ax += YGNodeLayoutGetLeft(p); ay += YGNodeLayoutGetTop(p); }
+  const double k = fWin->pixelScale();
+  auto grid = [k](double v) { return k > 0 ? std::floor(v * k + 0.5) / k : v; };
+  SkRect f = SkRect::MakeXYWH((float)grid(r.left()), (float)grid(r.top()), (float)(grid(ax + r.right()) - grid(ax + r.left())),
+                              (float)(grid(ay + r.bottom()) - grid(ay + r.top())));
+  if (fScale != 1) f = SkRect::MakeXYWH(f.x(), f.y(), f.width() * fScale, f.height() * fScale);
+  if (f == fFrame) return;
+  fFrame = f;
+  const SkRect w = winArea();
+  if (w != fLastWin && !fHidden) {
+    fWin->invalidateFrom(this, fLastWin.makeOutset(outset, outset));
+    fWin->invalidateFrom(this, w.makeOutset(outset, outset));
+  }
+  fLastWin = w;
+  laidOut();
+}
 void View::animate() { if (fWin) fWin->animate(this); }
 void View::wakeAt(double t) { if (fWin) fWin->wakeAt(this, t); }
 void View::useOverlay() { if (fWin) fWin->useOverlay(this); }
@@ -363,6 +391,14 @@ void Window::invalidateWin(const SkRect& r) {
   fHost.requestFrame();
 }
 
+bool Window::beat(double t) {
+  if (t == fBeatSeen) return fBeat;
+  fBeatSeen = t;
+  fBeat = t < fBeatAt || t - fBeatAt >= kBeatGap;
+  if (fBeat) fBeatAt = t;
+  return fBeat;
+}
+
 void Window::invalidateAll() {
   fAllDirty = true;
   fDirty.clear();
@@ -405,9 +441,28 @@ bool Window::needsFrame(double now) const {
 
 // ---- layout
 
-void Window::collectMoved(View* v, float ox, float oy, float scale) {
-  SkRect f = SkRect::MakeXYWH(YGNodeLayoutGetLeft(v->fNode), YGNodeLayoutGetTop(v->fNode), YGNodeLayoutGetWidth(v->fNode),
-                              YGNodeLayoutGetHeight(v->fNode));
+// Frames lie on whole device pixels. The rounding is done here, from Yoga's exact numbers, and not by Yoga: Yoga rounds its
+// kept results again at every layout, so a text box that was not measured again could grow by a pixel each time, and its
+// centred text walked out of its button (the note editor's bars while zooming, at an interface size other than 100 %).
+static double onPixel(double v, double k, bool up = false, bool down = false) {
+  const double s = v * k, f = s - std::floor(s);
+  if (f < 1e-3 || f > 1 - 1e-3) return std::round(s) / k;  // on a pixel already
+  return (up ? std::ceil(s) : down ? std::floor(s) : std::floor(s + 0.5)) / k;
+}
+
+SkRect Window::pixelFrame(const View* v, double ax, double ay) const {
+  const double k = fScale * fTheme.zoom, l = YGNodeLayoutGetLeft(v->fNode), t = YGNodeLayoutGetTop(v->fNode), w = YGNodeLayoutGetWidth(v->fNode),
+               h = YGNodeLayoutGetHeight(v->fNode);
+  const bool text = YGNodeGetNodeType(v->fNode) == YGNodeTypeText;  // a text box never gets narrower than its text
+  auto whole = [k](double d) { const double f = d * k - std::floor(d * k); return f < 1e-3 || f > 1 - 1e-3; };
+  auto size = [&](double at, double d) { return float(onPixel(at + d, k, text && !whole(d), text && whole(d)) - onPixel(at, k, false, text)); };
+  return SkRect::MakeXYWH((float)onPixel(l, k, false, text), (float)onPixel(t, k, false, text), size(ax + l, w), size(ay + t, h));
+}
+
+void Window::collectMoved(View* v, float ox, float oy, float scale, double ax, double ay) {
+  SkRect f = pixelFrame(v, ax, ay);
+  ax += YGNodeLayoutGetLeft(v->fNode);  // exact, from the top of this layout
+  ay += YGNodeLayoutGetTop(v->fNode);
   if (v->fScale != 1) f = SkRect::MakeXYWH(f.x(), f.y(), f.width() * v->fScale, f.height() * v->fScale);
   v->fFrame = f;
   const SkPoint at{ox + f.x() * scale, oy + f.y() * scale};
@@ -420,7 +475,7 @@ void Window::collectMoved(View* v, float ox, float oy, float scale) {
   }
   v->laidOut();
   for (auto& k : v->fKids)
-    if (!k->fHidden) collectMoved(k.get(), at.x() + v->scrollOff.x() * scale, at.y() + v->scrollOff.y() * scale, scale);
+    if (!k->fHidden) collectMoved(k.get(), at.x() + v->scrollOff.x() * scale, at.y() + v->scrollOff.y() * scale, scale, ax, ay);
 }
 
 // ---- task CTX: parts that do not fit are drawn smaller (View::fit)
@@ -455,7 +510,8 @@ void Window::layoutLayer(Layer& l) {
   View* v = l.v.get();
   if (l.modal || v->floats || v->ownSize) v->fitTo(fSize);
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
-  float w = YGNodeLayoutGetWidth(v->fNode), h = YGNodeLayoutGetHeight(v->fNode);
+  const SkRect px = pixelFrame(v, 0, 0);
+  float w = px.width(), h = px.height();
   // task CTX: a window bigger than the screen it is on is drawn smaller as a whole: no text or button falls off the edge
   v->fScale = v->ownSize ? 1.f : std::min({1.f, std::max(50.f, fSize.width() - 8) / std::max(1.f, w), std::max(50.f, fSize.height() - 8) / std::max(1.f, h)});
   w *= v->fScale;
@@ -488,7 +544,7 @@ void Window::layoutLayer(Layer& l) {
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   v->fFrame = SkRect::MakeXYWH(x, y, w, h);
   SkRect old = v->fLastWin;
-  for (auto& k : v->fKids) collectMoved(k.get(), x + v->scrollOff.x() * v->fScale, y + v->scrollOff.y() * v->fScale, v->fScale);
+  for (auto& k : v->fKids) collectMoved(k.get(), x + v->scrollOff.x() * v->fScale, y + v->scrollOff.y() * v->fScale, v->fScale, 0, 0);
   if (old != v->fFrame) {
     const float out = std::max(12.f, v->outset);
     invalidateWin(old.makeOutset(out, out));
@@ -499,7 +555,7 @@ void Window::layoutLayer(Layer& l) {
 
 void Window::layoutAll() {
   fLayoutDirty = false;
-  YGConfigSetPointScaleFactor(cfg(), fScale * fTheme.zoom);
+  ++fStats.layouts;
   if (fRoot) {
     auto calc = [&] { YGNodeCalculateLayout(fRoot->fNode, fSize.width(), fSize.height(), YGDirectionLTR); };
     bool again = false;
@@ -523,7 +579,7 @@ void Window::layoutAll() {
         if (!k->fHidden && (k->fFit & 2) && k->fScale < 1) { setFitScale(k.get(), k->fScale, fSize.width()); outer = true; }
       if (outer) calc();
     }
-    collectMoved(fRoot.get(), 0, 0, 1);
+    collectMoved(fRoot.get(), 0, 0, 1, 0, 0);
     if (onLaidOut) onLaidOut();
   }
   // toasts stack up from the bottom right
@@ -741,6 +797,7 @@ bool Window::step(int widthPx, int heightPx, float scale, double now) {
     fLayoutDirty = true;
     fAllDirty = true;
   }
+  const auto t0 = std::chrono::steady_clock::now();
   runWakes();
   // animations: walk a copy (a tick may start, stop or destroy others); a destroyed or closed view has already been
   // removed from fAnim by forget(), so membership is checked before each tick
@@ -753,7 +810,11 @@ bool Window::step(int widthPx, int heightPx, float scale, double now) {
       if (it != fAnim.end()) fAnim.erase(it);
     }
   }
+  const auto t1 = std::chrono::steady_clock::now();
   if (fLayoutDirty) layoutAll();
+  const auto t2 = std::chrono::steady_clock::now();
+  fStats.tickMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+  fStats.layoutMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
   if (!fHint.empty() && (!fHover || !shown(fHover))) updateHint();  // what it spoke of went away without a move of the mouse
   if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) fAllDirty = true;
   return fPresent || fAllDirty || !fDirty.empty();
@@ -804,12 +865,16 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
   const bool wasAll = fDrawAll = fAllDirty;
   fAllDirty = false;
 
+  fStats.paintMs = 0;
   if (!rects.empty()) {
+    const auto p0 = std::chrono::steady_clock::now();
     SkCanvas* c = fBacking->getCanvas();
     Ctx x{fTheme, fText, now};
     double area = 0;
+    fStats.dirtyBig = SkRect::MakeEmpty();
     for (const SkRect& r : rects) {
       area += r.width() * r.height();
+      if (r.width() * r.height() > fStats.dirtyBig.width() * fStats.dirtyBig.height()) fStats.dirtyBig = r;
       c->save();
       c->scale(k, k);
       c->clipRect(r);
@@ -828,6 +893,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
       }
       c->restore();
     }
+    fStats.paintMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p0).count();
     ++fStats.framesDrawn;
     if (wasAll) ++fStats.framesFull;
     fStats.dirtyRects = (int)rects.size();
@@ -1387,6 +1453,15 @@ void Window::homeLayer(View* v) {
 bool Window::layerMoved(const View* v) const {
   for (auto& l : fLayers) if (l.v.get() == v) return l.moved;
   return false;
+}
+
+void Window::standLayer(View* v, SkPoint at, bool closeOutside) {
+  Layer* l = layerOf(v);
+  if (!l) return;
+  l->at = l->home = at;
+  l->moved = false;
+  l->closeOutside = closeOutside;
+  layoutDirty();
 }
 
 void Window::placeLayer(View* v, SkPoint at, bool byHand) {

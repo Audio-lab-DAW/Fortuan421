@@ -97,7 +97,7 @@ bool ArrTimeline::wheelStep(double t) {
 }
 
 bool ArrTimeline::tick(double t) {
-  const bool wheel = wheelStep(t), waves = waveStep(t) || wheel;
+  const bool pic = fS->picStep(t), wheel = wheelStep(t), waves = waveStep(t) || wheel || pic;
   if (fVel.x() == 0 && fVel.y() == 0) return waves;
   const double dt = std::clamp((t - fGlideT) * 1000, 0.0, 50.0), k = std::pow(0.998, dt), way = (1 - k) / -std::log(0.998);
   fGlideT = t;

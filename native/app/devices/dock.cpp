@@ -19,6 +19,7 @@
 #include "song/song.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
+#include "yoga/Yoga.h"
 
 namespace fn::dev {
 using namespace fn::ui;
@@ -252,10 +253,12 @@ DevicesDock::DevicesDock() {
   fMods->tracks = [this] { return fTracks; };
   fMods->onClose = [this] { closeModulators(); };
 
-  // the track strip, an arrow, then the chain
+  // one row that scrolls as a whole, from edge to edge of the window: the track's strip, a "+", the devices (Ilja, 23 Dec 2026)
   fMain = add<Box>();
-  fMain->row().alignItems(0).padding(1, 1).gap(0);  // the devices fill the panel from edge to edge (Ilja, 22 Dec)
-  fStrip = fMain->add<TrackStrip>();
+  fMain->row().alignItems(0).padding(1, 0).gap(0);  // the devices fill the panel from edge to edge (Ilja, 22 Dec)
+  fChain = fMain->add<DeviceChain>(&fHost);
+  fChain->height(214).grow(1).shrink(1);
+  fStrip = fChain->lead()->add<TrackStrip>();
   fStrip->onPick = [this] { pickTrack(); };
   fStrip->onNum = [this](const char* k, double v, bool commit) { if (fTrack >= 0 && trackNum) trackNum(fTrack, k, v, commit); };
   fStrip->onKey = [this](const char* k, fm::Value v) { if (fTrack >= 0 && trackKey) trackKey(fTrack, k, std::move(v)); };
@@ -263,11 +266,8 @@ DevicesDock::DevicesDock() {
   fStrip->onRecord = [this] { if (record) record(); };
   fStrip->armed = [this] { return armed && armed(); };
   fStrip->onFxOn = [this] { fxOnOff(); };
-  fArrow = fMain->add<ChainPlus>(&fHost, false, "", false);  // before the first device; rebuild() says what it adds
-  fArrow->width(26).height(214);
+  fArrow = fChain->lead()->add<ChainPlus>(&fHost, false, "");  // before the first device; rebuild() says what it adds
   fStrip->onAB = [this](char act) { if (fTrack >= 0 && trackAB) trackAB(fTrack, act); };
-  fChain = fMain->add<DeviceChain>(&fHost);
-  fChain->height(214).grow(1).shrink(1);
 
   fMacros = fChain->front()->add<MacroPanel>();
   fMacros->onTurn = [this](const std::string& id, double v, double v2, int phase) { if (turnMacro) turnMacro(fTrack, id, v, v2, phase); };
@@ -289,6 +289,13 @@ DevicesDock::DevicesDock() {
       if (setMacro) setMacro(t, fm::Value(), false);
     });
   };
+  sideRoom();
+}
+
+// everything but the rows of devices keeps free of the window's edges, like the transport bar; those rows run to the edges and
+// begin and end at the same distance (DeviceChain::kSide)
+void DevicesDock::sideRoom() {
+  for (View* v : {(View*)fBar, (View*)fBrowser, (View*)fDrawerBox, (View*)fMods}) YGNodeStyleSetMargin(v->node(), YGEdgeHorizontal, DeviceChain::kSide);
 }
 
 static constexpr float kPanelR = 12;  // an open browser's or drawer's corners
@@ -363,8 +370,6 @@ void DevicesDock::showClip(bool on) {
   fClipB->setOn(on);
   fTrackB->setOn(!on);
   if (fClipRow) fClipRow->setHidden(!on);
-  fStrip->setHidden(on);
-  fArrow->setHidden(on);
   fChain->setHidden(on);
   fInfo->setHidden(on);
   relayout();
@@ -945,6 +950,7 @@ void DevicesDock::updateLooks(double beat) {
   if ((hidden() && !floats()) || !look || beat == fLookBeat) return;
   if (fLookBeat >= 0) fBeatT = now();  // the beat moves: the song's frames feed the dials, tick() stands back
   if (now() - fLookT < 1 / 30.0 && now() >= fLookT) return;
+  if (window() && !window()->beat(now())) return;  // with the levels and waves, in the same frames
   fLookBeat = beat;
   fLookT = now();
   if (!hidden()) for (DevicePanel* p : fChain->panels()) { p->updateLooks(true); p->setBeat(beat); }
@@ -1042,12 +1048,13 @@ void DevicesDock::dragDevice(const std::string& id, int phase, SkPoint win, bool
     line = true;
     const fm::Value L = fTracks.at((size_t)fTrack).get("fx");
     auto slotOf = [&](const std::string& f) { for (size_t i = 0; i < L.size(); ++i) if (L.at(i).get("id").str() == f) return (int)i; return -1; };
-    float x = ch.left() + 2;
+    const float half = ChainGap::kGap / 2 * winScale();
+    float x = fStrip->winRect().right() + half;
     at = 0;
     for (auto& s : fChain->spots()) {
       const SkRect r = s.v->winRect();
-      if (!s.inst && win.x() < r.centerX()) { x = r.left() - 7; at = slotOf(s.id); break; }
-      x = r.right() + 7;
+      if (!s.inst && win.x() < r.centerX()) { x = r.left() - half; at = slotOf(s.id); break; }
+      x = r.right() + half;
       if (!s.inst) at = slotOf(s.id) + 1;
     }
     x = std::clamp(x, ch.left() + 1, ch.right() - 2);
@@ -1098,10 +1105,10 @@ void DevicesDock::rebuild() {
   for (auto& s : list)
     for (auto& b : fBack) if (b.id == s.id && b.type == s.type && b.v == s.v && b.s == s.s) s.preset = b.preset;
   fBack.clear();
-  {  // the "+" before the first device: on a track with an instrument it adds a note effect and always shows
+  {  // the "+" before the first device: on a track with an instrument it adds a note effect
     bool inst = false;
     for (auto& s : list) inst |= s.inst;
-    fArrow->set(inst, list.empty() || list[0].inst ? "" : list[0].id, inst);
+    fArrow->set(inst, list.empty() || list[0].inst ? "" : list[0].id, !list.empty());
   }
   fChain->setDevices(list, trackId());
   looks();

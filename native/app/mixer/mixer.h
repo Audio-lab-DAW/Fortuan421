@@ -256,6 +256,7 @@ class MixerPanel : public View {
   void setPanelWidth(float w);
   SkPoint place() const { return {fX, fY}; }
   float panelWidth() const;
+  SkRect floatRect() const;   // the window with its tab, window points; right after a change too, before the next layout
   float fullWidth() const;    // every channel and the Master: the window is never wider
   void fitWidth();            // a channel's width changed: the window follows
   SkRect tabRect() const;     // the tab (local), the only place that moves the window
@@ -291,7 +292,10 @@ class MixerPanel : public View {
   int mixAB() const { return fMixCur; }
   void switchMix(int to);  // 0 = A, 1 = B
   void copyMix();          // the mix that is on, into the other slot
-  void openSettings(SkPoint at);  // the ⚙ menu (mixer_menu.cpp)
+  void openSettings(SkPoint at);  // the ⚙ menu (mixer_menu.cpp): beside the Mixer it stays open while one works here
+  bool settingsOpen() const;
+  void closeSettings();
+  void settingsFollow();          // an option, the place or the size changed: the open menu shows it and steps aside
   // a group's channels behind one box: tracks first..last, from / seen = the first and last one that shows (-1 = none)
   struct GroupRun { int group, first, last, from, seen; };
   const std::vector<GroupRun>& groupRuns() const { return fRuns; }
@@ -375,6 +379,7 @@ class MixerPanel : public View {
   void setWidths(int first, const std::vector<float>& w);
   Button* fVolBtn = nullptr;
   View* fVol = nullptr;
+  View* fSettings = nullptr;    // the ⚙ menu, see settingsOpen()
   ArrangeScreen* fS;
   int fFocus = -1;
   bool fFocusOn = false;
