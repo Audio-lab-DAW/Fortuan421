@@ -910,8 +910,9 @@ void DevicesDock::modsMoving() {
 bool DevicesDock::tick(double t) {
   if ((hidden() && !floats()) || !look || !fModsMove) return false;
   if (t - fBeatT < 0.2 && t >= fBeatT) return true;                 // the song plays: its frames do it
-  if (t - fLookT < 1 / 30.0 && t >= fLookT) return true;
-  fLookT = t;
+  // its own clock: sharing updateLooks' gate would starve the playing song's looks whenever this ran first in a frame
+  if (t - fIdleT < 1 / 30.0 && t >= fIdleT) return true;
+  fIdleT = t;
   if (!hidden()) for (DevicePanel* p : fChain->panels()) p->updateLooks(true);
   eachFloat([](int, DevicePanel& p) { p.updateLooks(true); });
   modsMoving();
@@ -919,8 +920,9 @@ bool DevicesDock::tick(double t) {
 }
 
 void DevicesDock::updateLooks(double beat) {
-  if ((hidden() && !floats()) || !look || beat == fLookBeat || (now() - fLookT < 1 / 30.0 && now() >= fLookT)) return;
-  if (fLookBeat >= 0) fBeatT = now();
+  if ((hidden() && !floats()) || !look || beat == fLookBeat) return;
+  if (fLookBeat >= 0) fBeatT = now();  // the beat moves: the song's frames feed the dials, tick() stands back
+  if (now() - fLookT < 1 / 30.0 && now() >= fLookT) return;
   fLookBeat = beat;
   fLookT = now();
   if (!hidden()) for (DevicePanel* p : fChain->panels()) { p->updateLooks(true); p->setBeat(beat); }
