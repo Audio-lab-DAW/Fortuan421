@@ -1,0 +1,430 @@
+# The menu bar
+
+Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortuan_native_ease_test --out DIR --menus docs/menu-bar.md` writes it. The Mac and Windows show the same menus; the Mac has Settings… in the app's own menu, and its menu bar shows Cmd keys only.
+
+## File
+
+- New Song `project.newDefault`
+- New Project… (Ctrl+Alt+N) `project.new`
+- Start Me a Loop `project.startLoop`
+- Start Screen… (Ctrl+N) `file.start`
+- Open… (Ctrl+O) `file.open`
+- Open a Backup… `project.openBackup`
+- Bring Back an Unsaved Song… `project.openAutosave`
+- Close Song `project.close`
+
+- Save (Ctrl+S) `project.save`
+- Save As… (Ctrl+Shift+S) `file.saveAs`
+- Save a Copy… `project.saveCopy`
+- Save as Template… `project.saveTemplate`
+
+- Import
+  - Audio File at the Playhead… `arr.placeAudio`
+  - MIDI File… `file.importMidi`
+  - DAWproject (Bitwig, Studio One, Cubase)… `file.importDawproject`
+  - Projects from the Old Fortuan App `file.importElectron`
+- Export
+  - Export… (Ctrl+E) `file.export`
+  - Export Again (the Next Version) (Ctrl+Alt+E) `file.exportAgain`
+  - Quick Mixdown `file.quickMix`
+  - Quick Stems `file.quickStems`
+  - Stems… `file.exportStems`
+  - Stems, One File per Track… `file.exportStemsOnly`
+  - Stems by Group… `export.groupStems`
+  - MIDI (Selected Clip, or the Whole Song) (Ctrl+Shift+E) `project.exportMidi`
+  - Selected Track as a MIDI File `track.exportMidi`
+  - DAWproject (Bitwig, Studio One, Cubase)… `file.exportDawproject`
+  - Send Bundle and Notes per Bar `file.bundle`
+  - Mastering Page (Album Sequence)… `album.page`
+  - Export the Album… `album.export`
+  - Export Settings… `settings.export`
+  - Sign the Files I Save `share.sign`
+
+- Time Machine… (Ctrl+Shift+H) `project.timeMachine`
+- Keep This Version Now `project.snapshot`
+
+- Song
+  - Song Info… `project.songInfo`
+  - Rename the Song… `project.rename`
+  - Duplicate the Song in a New Tab `project.duplicate`
+  - Collect All Samples `project.collectSamples`
+  - Find Missing Samples… `project.missingSamples`
+  - Check File… `project.checkFile`
+- Sample Folders
+  - Add a Sample Folder… `smp.addFolder`
+  - Look for New Samples `smp.rescan`
+
+- Settings… (Ctrl+,) `app.settings`
+
+## Edit
+
+- Undo (Ctrl+Z) `edit.undo`
+- Redo (Ctrl+Shift+Z) `edit.redo`
+- Undo History… `edit.undoHistory`
+
+- Cut
+- Copy
+- Paste
+- Paste as Audio (Ctrl+Shift+V) `edit.pasteAudio`
+- Duplicate (Ctrl+D) `clip.duplicate`
+- Delete
+- Select All
+
+- Split at Playhead (Shift+S) `clip.split`
+- Glue (Ctrl+J) `clip.glue`
+- Bounce (Ctrl+B) `edit.bounce`
+
+- Time
+  - Insert Time (a Gap the Size of the Range) `time.insert`
+  - Delete Time (the Range, Closing the Gap) `time.delete`
+  - Duplicate Time (the Range, on Every Track) `time.duplicate`
+  - Insert an Empty Bar at the Playhead `arr.insertBars`
+  - Insert Several Bars at the Playhead… `arr.insertSeveral`
+- Range
+  - Loop the Range or the Selected Clips `time.loop`
+  - Mute or Unmute Inside the Range `range.mute`
+  - Split Clips at the Range's Edges `range.split`
+- Snap
+  - Snap `snap.toggle`
+  - Next Snap Step `snap.next`
+  - Snap and Grid… `snap.menu`
+- Tools
+  - Mouse Tools: Left and Right Button… (T) `tools.menu`
+  - Marquee Tool (Time Range) `tool.range`
+  - Scissors Tool `tool.scissors`
+  - Warp Tool (W) `wz.tool`
+  - Pitch Tool `cpt.tool`
+
+- MIDI Learn (Ctrl+L) `ctl.learn`
+- Controllers and MIDI
+  - Controllers and MIDI Mappings… `ctl.mappings`
+  - Stop All Controllers `ctl.stopAll`
+  - MPE Input `midi.mpe`
+  - Pad and Key Pressure `midi.pressure`
+
+## Track
+
+- New Audio Track (Ctrl+Shift+A) `track.newAudio`
+- New Instrument Track (Ctrl+Shift+I) `track.newInstrument`
+- New Track With
+  - Cortex `inst.cortex.add`
+  - Filament `inst.fila.add`
+  - Lattice `inst.latt.add`
+  - Monolith `inst.mlth.add`
+  - Proxima Centauri `inst.acen.add`
+  - Quasar `inst.quasar.add`
+  - Resonant Matter `inst.rmat.add`
+  - Topograph `inst.topo.add`
+- Track Presets… `track.presets`
+
+- Duplicate Track `track.duplicate`
+- Rename Track `track.rename`
+- Track Colour… `track.colour`
+
+- Group Tracks (Ctrl+G) `track.group`
+- Ungroup (Ctrl+Shift+G) `track.ungroup`
+
+- Mute `track.mute`
+- Solo `track.solo`
+- Clear Every Solo `track.clearSolos`
+- Arm for Recording `rec.arm`
+- Disarm All Tracks `rec.disarmAll`
+
+- Freeze or Unfreeze `track.freeze`
+- Bounce to a New Audio Track `track.bounce`
+
+- Add Effect
+  - Effects Browser `view.effectsBrowser`
+  - Plug-in… `plugins.add`
+  - Black Hole `fx.blackHole.add`
+  - Filament `fx.fila.add`
+  - Lattice `fx.latt.add`
+  - Prism `fx.prism.add`
+  - Synapse `fx.snps.add`
+  - Device from a File… `device.import`
+- Effect Rack
+  - Put the Track's Effects in a Rack `fx.rack`
+  - Add a Saved Rack `fx.rackPreset`
+  - Chains, Devices and Macros… `fx.rackPanel`
+- Automation
+  - Show Automation Lanes `view.automation`
+  - Show the Automation of the Last Knob Touched (Shift+A) `auto.lastKnob`
+  - Draw over the Range (Fade, Swell, Dip, Hold) `auto.range`
+  - Repeat, Stretch, Cut or Copy the Range's Piece `auto.piece`
+  - Simplify (Fewer Dots) `auto.simplify`
+  - Back to Automation `auto.back`
+
+- Colour the Tracks with the Theme's Colours `track.lookColors`
+
+## Clip
+
+- Rename Clip `clip.rename`
+- Mute or Unmute Clip `clip.mute`
+
+- Double the Clip `clip.double`
+- Duplicate as Linked Copy `clip.linkedDup`
+- Make Unique (Break the Link) `clip.unique`
+
+- Quantize (1/16) `clip.quantize16`
+- Crossfade Selected Clips `clip.xfade`
+
+- Move
+  - Later by a Step `clip.nudge`
+  - Later by a Bigger Step `clip.nudgeBig`
+  - Later by the Finest Step `clip.nudgeFine`
+  - To the Track Below `clip.moveToTrack`
+
+- Audio
+  - Audio Clip Device `clip.device`
+  - Spectrum View `audio.spectral`
+  - Strip Silence… `clip.stripSilence`
+  - Slice… `smp.slice`
+  - Slice to Drum Pads `clip.toDrumPads`
+  - Consolidate… `clip.consolidate`
+  - Bounce in Place… `clip.bounce`
+  - Split into Stems… `audio.splitStems`
+  - Sing with Another Voice… `audio.voiceAi`
+- Notes
+  - Note Editor (P) `view.noteEditor`
+  - Open in the Piano Roll `view.pianoRoll`
+  - Generate Notes… `note.generate`
+  - Sing to Notes… `note.sing`
+  - Chance, Ratchet and Condition… `note.chance`
+  - Slide and Pressure… `note.expr`
+  - Quantize the Notes (Q) `note.quantize`
+  - Quantize Window… (Shift+Q) `note.quantizeWindow`
+  - Fold: Only the Rows That Hold Notes `note.fold`
+- Step Sequencer
+  - New Step Sequencer Clip `clip.newSteps`
+  - Edit the Steps `clip.editSteps`
+  - Make Step Sequencer Clip `clip.toSteps`
+  - Make Normal MIDI Clip `clip.toNotes`
+- Clip Launcher
+  - Clip Launcher… `ses.panel`
+  - Back to Arrangement `ses.back`
+  - Stop All Clips `ses.stopAll`
+  - Record to Arrangement `ses.record`
+  - Scenes from the Sections `ses.fromSections`
+  - Capture the Selection as a Scene `ses.capture`
+  - Lay Out All Scenes as a Song `ses.layOut`
+
+## Transport
+
+- Play or Stop (Space) `transport.play`
+- Stop (Shift+Space) `transport.stop`
+- Record (Shift+R / R) `transport.record`
+
+- Go to Start (Home) `transport.home`
+- Go to Bar… `transport.goToBar`
+- Next Section or Marker `transport.nextMark`
+- Previous Section or Marker `transport.prevMark`
+
+- Cycle (Loop) (Shift+L / L) `transport.loop`
+- Loop the Selected Clips (Ctrl+U) `loop.sel`
+- Loop the Section at the Playhead `arr.secLoop`
+- Skip the Loop Range When Playing `arrange.skip`
+
+- Metronome (C) `transport.metronome`
+- Count-in `transport.countIn`
+- Tap Tempo `transport.tapTempo`
+
+- Recording
+  - Punch In and Out `rec.punch`
+  - Fixed Length Recording `rec.fixed`
+  - Quantize Notes While Recording `rec.quantize`
+  - Loop Recording of Notes: Take Lanes or One Take `rec.midiTakes`
+  - Record Computer Audio `rec.computer`
+  - Song Plays While Recording Computer Audio `rec.computerSong`
+  - Record Settings… `rec.menu`
+- Capture
+  - Capture What You Just Played (Ctrl+Shift+C) `transport.capture`
+  - Capture Panel `capture.window`
+  - Capture History `capture.history`
+  - Capture Settings… `capture.menu`
+  - Forget the Notes Played So Far `capture.forget`
+- Sections, Markers and Tempo
+  - Add a Marker at the Playhead `arr.marker`
+  - Add a Section at the Playhead… `arr.secAdd`
+  - Rename the Section at the Playhead… `arr.secRename`
+  - Duplicate the Section at the Playhead `arr.secDup`
+  - Delete the Section and Close the Gap `arr.secDelete`
+  - Add a Tempo Change at the Playhead `arrange.addTempo`
+  - Phrases and DJ Check `arr.phrases`
+  - Build Designer… `arr.build`
+
+- MIDI Clock and Time Code… `midi.sync`
+- Stop All Sound (Panic) `transport.panic`
+- Restart the Audio Engine `audio.restart`
+
+## Mix
+
+- Mixer (Shift+M / X) `view.mixer`
+- Customise the Mixer's Channels… `mixer.customise`
+
+- Mix Snapshots `mix.snaps`
+- VCA Faders `mix.vca`
+- Routing Map `mix.routing`
+
+- Check My Mix `ni.mixCheck`
+- Checks
+  - Gain Staging `ni.gainStaging`
+  - Clashes Between Tracks `ni.clashes`
+  - Mono Loss Map `ni.monoLoss`
+  - High-pass Hints `ni.hpHints`
+  - Level Journey of the Selected Track `ni.levelJourney`
+  - Frequency Map of the Whole Song `ni.freqMap`
+  - Kick and Bass Lab `ni.kickBass`
+  - Why Is This Clipping? `ni.clipExplain`
+  - Where It Clipped… `mix.whereClipped`
+  - Clear the Clip Log `mix.clearClips`
+  - Fit to Headroom `mix.mfit`
+- Reference
+  - Reference Tracks… `ref.panel`
+  - Load a Reference Song… `ref.add`
+  - Remove the Reference `ref.remove`
+  - Flip Between Mix and Reference (Shift+X) `ref.flip`
+  - Next Listening Mode `ref.mode`
+  - Loop the Loudest 8 Bars `ref.loopLoud`
+- Fair Compare
+  - The Track's Last Effect Off and On `fx.fair`
+  - End Fair Compare `fx.fairOff`
+
+- Master Loudness `view.loudness`
+- Spectrum Overlay `view.spectrum`
+- Spectrum Overlay of the Selected Track `view.spectrumOverlay`
+- Visualizer `view.visualizer`
+
+- Headroom Guard `mix.guardToggle`
+- Headroom Guard: Reset to 0 dB `mix.guardReset`
+- Dual Path Latency `mx.dualPath`
+- Channel Delay
+  - Selected Channel Earlier (1 ms) `lt.nudgeEarly`
+  - Selected Channel Later (1 ms) `lt.nudgeLate`
+  - Reset for the Selected Channel `lt.nudgeReset`
+- Sound Quality
+  - High Quality Everywhere in This Song `sq.cleanAll`
+  - High Quality Off Everywhere in This Song `sq.classicAll`
+
+## View
+
+- Arrangement (Ctrl+3) `view.arrangement`
+- Clips View (Tab) `view.clips`
+- Mixer (Shift+M / X) `view.mixer`
+- Devices (Shift+D) `view.devices`
+- Note Editor (P) `view.noteEditor`
+- Map `view.map`
+- Samples `view.samples`
+- Instrument Browser `view.instrumentBrowser`
+- Keyboard Piano `view.keyboard`
+
+- Show
+  - Automation Lanes `view.automation`
+  - Chord Lane `view.chordLane`
+  - Sections and Markers `view.sections`
+  - Tempo and Time Signature Lane `view.tempoLane`
+  - Song Overview (Shift+O) `view.overview`
+  - Song Picture in the Map `view.mapOverview`
+  - Hide the Map `view.mapHide`
+  - Energy Arc `ni.energyArc`
+  - Draw Your Energy Line `ni.drawArc`
+  - Harmonic Ruler `ni.harmonicRuler`
+  - MIDI In / Out Display `view.midiio`
+- Track Headers
+  - Picture `hdr.picture`
+  - Volume `hdr.volume`
+  - Pan `hdr.pan`
+  - Button Row `hdr.buttons`
+  - Arrange the Parts of Every Track… `hdr.window`
+  - Back to the Default Layout `hdr.reset`
+- Follow the Playhead `view.follow`
+- Auto Track Zoom `view.autozoom`
+
+- Focus `view.focus`
+- Night `view.night`
+- Light Mode (Ctrl+Shift+L) `view.lightMode`
+- Theme
+  - Next Theme (Ctrl+Shift+T) `view.themeNext`
+  - Choose a Theme… `view.themePick`
+  - Save My Look as a Theme File `theme.saveFile`
+  - Open a Theme File `theme.openFile`
+
+- Bigger Interface (Ctrl++) `view.zoomIn`
+- Smaller Interface (Ctrl+-) `view.zoomOut`
+- Actual Size (Ctrl+0) `view.zoomReset`
+- Full Screen (Ctrl+Shift+F) `view.fullScreen`
+
+- Customise
+  - Customise the Buttons… `view.controls`
+  - Bring All Buttons Back `view.controlsReset`
+  - Save My Customisations as One File `customise.save`
+  - Open a Customisations File `customise.open`
+  - Reset My Customisations… `customise.reset`
+  - Bring My Customisations Back `customise.bringBack`
+- Command Palette… (Ctrl+K) `app.palette`
+
+## Window
+
+- Close All Floating Windows `view.closeWindows`
+- Next Song Tab `project.nextTab`
+
+- Push `view.push`
+- Push Editor `ctl.pushEditor`
+- Chord Match `view.chordMemory`
+- Chord Match on the Push Pads `ctl.chordMatchPush`
+- Chord Match Presets `browser.chords`
+- Hint the Next Chords `chordMatch.hints`
+- Chord Track and Progressions… `chord.track`
+
+- Sample Browser… `smp.panel`
+- Sampler Zones and Round Robin… `smp.zones`
+- Plug-ins… `plugins.list`
+- Cortex Models… `inst.cortex.models`
+- Tempo Orbit `view.tempoOrbit`
+- OSC Remote Control… `osc.panel`
+
+- Notifications… `view.notifications`
+- Workshop: Every Setting by Its Id `view.workshop`
+- Workshop: Commands, Macros and My Toolbar `view.commandsTab`
+- What Is Changed `view.whatIsChanged`
+
+## Help
+
+- Lessons… `help.lessons`
+- Guided Tour `help.tour`
+- Tutorial Mode (F1) `help.tutorial`
+- Assistant `help.assistant`
+
+- Key Sheet (Every Shortcut at a Glance) (Shift+/) `help.keySheet`
+- Keyboard Shortcuts… (Ctrl+/) `help.shortcuts`
+- What Is New `help.whatsNew`
+
+- Run the Performance Test… `help.benchmark`
+- Performance
+  - Performance… `view.performance`
+  - Performance Settings… `settings.performance`
+  - Performance Test, Light Only… `help.benchmarkLight`
+  - Performance Test with an Instruments Trace… `help.benchmarkTrace`
+  - Stop the Performance Test `help.benchmarkStop`
+  - Show Frame Rate `view.hud`
+  - CPU and Frame Box `view.cpu`
+  - CPU per Track and Device `view.cpuPer`
+  - Extra Light `xlt.toggle`
+  - Lightest: Half Resolution `bma.half`
+
+- Check for Updates… `help.checkUpdates`
+- Sound Card
+  - Interface and DAC… `settings.audio`
+  - Look for Sound Cards Again `audio.refresh`
+  - Use the Recommended Sound Card Settings `audio.recommended`
+  - Test Tone `audio.tone`
+  - Test the Input `audio.testInput`
+  - Measure the Recording Delay `audio.measure`
+- Repair
+  - Show the Settings Folder `help.showFolder`
+  - Search Settings… `edit.settingsSearch`
+  - Settings Backups… `settings.backups`
+  - Back Up Every Setting Now `settings.backupNow`
+  - Look for New Plug-ins `plugins.scan`
+  - Restart Fortuan `app.restart`
+  - Restart in Safe Mode… `help.safeMode`
+  - Reset Every Setting… `help.resetAll`
