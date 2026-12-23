@@ -1,10 +1,11 @@
 // Fortuan Native (task NUI stage 3): manifest and version info of "Fortuan Native.exe".
 #include <winres.h>
+#include "fn_version.h"   // the shown version and the CI build number (cmake/fn_version.h.in)
 1 RT_MANIFEST "app.manifest"
 1 ICON "../../res/icon/icon.ico"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION FN_RC_VERSION
+PRODUCTVERSION FN_RC_VERSION
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -14,9 +15,9 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Fortuan"
       VALUE "FileDescription", "Fortuan Native"
-      VALUE "ProductName", "Fortuan Native"
-      VALUE "FileVersion", "0.1.0"
-      VALUE "ProductVersion", "0.1.0"
+      VALUE "ProductName", "Fortuan"
+      VALUE "FileVersion", FN_DAW_VERSION
+      VALUE "ProductVersion", FN_DAW_VERSION
       VALUE "LegalCopyright", "GPL-3.0-or-later"
     END
   END

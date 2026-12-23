@@ -48,7 +48,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     tip = fT.tip;
     YGNodeStyleSetMinHeight(node(), 0);
     float w = kGlyph;
-    if (fKind == Tool && !fT.icon) w = 10 + .62f * kFont * (float)fT.name.size();
+    if (fKind == Tool && !fT.icon) w = fT.wide > 0 ? fT.wide : 10 + .62f * kFont * (float)fT.name.size();
     width(w).height(kBox);
   }
   std::string describe() const override { return fKind == Gear ? "Window menu" : fKind == Shut ? "Close" : fT.name; }
@@ -56,6 +56,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     const SkRect b = bounds();
     const Theme& th = x.th;
     const SkColor bright = th.light ? th.ink : SK_ColorWHITE;
+    if (fT.lit) fOn = fT.lit();
     SkColor ink = hovered() ? bright : th.lab;
     if (fOn) ink = mix(th.accent, bright, .45f);
     const SkRect h = b.makeInset(1, .5f);  // a quiet patch under the pointer, a tinted one while on
@@ -65,7 +66,12 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     if (fKind == Tool) {
       if (fT.icon) { const float q = std::min(16.f, b.height()); fT.icon(c, SkRect::MakeXYWH(mx - q / 2, my - q / 2, q, q), ink); return; }
       const SkFont f = x.text.inter(600, kFont);
-      utf8::draw(c, fT.name, mx - utf8::width(f, fT.name) / 2, my + kFont * .36f, f, solid(ink));
+      std::string s = fT.live ? fT.live() : fT.name;
+      if (utf8::width(f, s) > b.width() - 6) {
+        while (!s.empty() && utf8::width(f, s + "…") > b.width() - 6) utf8::pop(s);
+        s += "…";
+      }
+      utf8::draw(c, s, mx - utf8::width(f, s) / 2, my + kFont * .36f, f, solid(ink));
       return;
     }
     if (fKind == Shut) {
@@ -170,6 +176,24 @@ void tabIconSpeaker(SkCanvas* c, SkRect r, SkColor ink) {
   for (float q : {2.5f, 4.9f}) c->drawArc(SkRect::MakeLTRB(m.x() - q * k, m.y() - q * k, m.x() + q * k, m.y() + q * k), -48, 96, false, w);
 }
 
+void tabIconPower(SkCanvas* c, SkRect r, SkColor ink) {
+  const float k = r.width() / 16;
+  const SkPaint w = line(ink, 1.3f * k);
+  c->drawLine(r.centerX(), r.top() + 3.4f * k, r.centerX(), r.top() + 8 * k, w);
+  c->drawArc(SkRect::MakeXYWH(r.centerX() - 4.3f * k, r.top() + 4.1f * k, 8.6f * k, 8.6f * k), -52, 284, false, w);
+}
+
+static void chevron(SkCanvas* c, SkRect r, SkColor ink, float d) {
+  const float k = r.width() / 16;
+  SkPathBuilder p;
+  p.moveTo(r.centerX() - 1.6f * k * d, r.centerY() - 3.4f * k).lineTo(r.centerX() + 1.8f * k * d, r.centerY()).lineTo(r.centerX() - 1.6f * k * d, r.centerY() + 3.4f * k);
+  SkPaint w = line(ink, 1.4f * k);
+  w.setStrokeJoin(SkPaint::kRound_Join);
+  c->drawPath(p.detach(), w);
+}
+void tabIconPrev(SkCanvas* c, SkRect r, SkColor ink) { chevron(c, r, ink, -1); }
+void tabIconNext(SkCanvas* c, SkRect r, SkColor ink) { chevron(c, r, ink, 1); }
+
 WinTab::WinTab(std::string name, std::function<void()> close, std::function<std::vector<MenuItem>()> own, bool inside)
     : fName(std::move(name)), fClose(std::move(close)), fOwn(std::move(own)), fInside(inside) {
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
@@ -205,6 +229,8 @@ WinTab::WinTab(std::string name, std::function<void()> close, std::function<std:
   if (inside) { fTools = seg(); fNameSeg = seg(); fBtnSeg = fNameSeg; }
   else {
     fNameSeg = seg();
+    fSide = seg();
+    fSide->setHidden(true);
     View* gap = add<Quiet>();
     gap->grow();
     fTools = seg();
@@ -234,6 +260,14 @@ void WinTab::onlyX() {
 void WinTab::stand() {
   stands = true;
   YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
+}
+
+Button* WinTab::addSideTool(TabTool t) {
+  if (!fSide) return addTool(std::move(t));  // inside a window there is one row of pills
+  Button* b = fSide->add<Piece>(Piece::Tool, std::move(t));
+  fSide->setHidden(false);
+  relayout();
+  return b;
 }
 
 Button* WinTab::addTool(TabTool t) {
@@ -267,9 +301,10 @@ float WinTab::nameWidth() const {
 float WinTab::fullWidth() const {
   float w = 2 * kPad + (fOnlyX ? 0 : nameWidth()) + (fPlain || fOnlyX ? 1 : 2) * kGlyph;
   if (!fInside) w += 2 * kPad + kSplit;
-  if (!fTools->hidden()) {
+  for (const View* s : {fTools, fSide}) {
+    if (!s || s->hidden()) continue;
     w += 2 * kPad + kSplit;
-    for (auto& k : fTools->children()) w += pt(YGNodeStyleGetWidth(k->node()));
+    for (auto& k : s->children()) w += pt(YGNodeStyleGetWidth(k->node()));
   }
   return std::ceil(w);
 }
@@ -329,8 +364,8 @@ bool WinTab::tick(double t) {
 
 bool WinTab::hitSelf(SkPoint p) const {  // the pills take the pointer, not what is between them
   if (fShow < .5f) return false;
-  for (const View* s : {fTools, fNameSeg, fBtnSeg})
-    if (!s->hidden() && s->frame().contains(p.x(), p.y())) return true;
+  for (const View* s : {fTools, fNameSeg, fSide, fBtnSeg})
+    if (s && !s->hidden() && s->frame().contains(p.x(), p.y())) return true;
   return false;
 }
 
@@ -339,7 +374,7 @@ void WinTab::covers(std::vector<SkRRect>& out) const {
   const SkRect w = winRect();
   const float k = winScale(), q = kH / 2 * 0.85f * k;
   const View* last = nullptr;
-  for (const View* s : {fTools, fNameSeg, fBtnSeg}) {
+  for (const View* s : {fTools, fNameSeg, fSide, fBtnSeg}) {
     if (!s || s == last || s->hidden()) continue;
     last = s;
     SkRect r = s->frame().makeOffset(0, fInside ? 0 : scrollOff.y());
@@ -367,8 +402,8 @@ void WinTab::paint(SkCanvas* c, const Ctx& x) {
   const SkColor face = th.light ? mix(th.panel2, SK_ColorBLACK, .94f) : mix(th.panel2, SK_ColorWHITE, .9f);
   const SkColor rim = withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, .14f);
   const View* last = nullptr;
-  for (const View* s : {fTools, fNameSeg, fBtnSeg}) {
-    if (s == last || s->hidden()) continue;
+  for (const View* s : {fTools, fNameSeg, fSide, fBtnSeg}) {
+    if (!s || s == last || s->hidden()) continue;
     last = s;
     const SkRect r = s->frame();
     c->drawRRect(SkRRect::MakeRectXY(r, kH / 2, kH / 2), solid(face));

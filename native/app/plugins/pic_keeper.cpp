@@ -52,8 +52,9 @@ void PicKeeper::wake(double t) {
     it = fOpen.erase(it);
     if (type.empty() || !fWant.count(type)) continue;
     const Has& h = fHas[type];
-    // two pictures of a version at most: the first may show a welcome page. An empty one does not count, but ends after three
-    if (!h.wantsShot || h.shots >= 2 || ++fTries[type] > 3) continue;
+    // three pictures of a version at most, each in place of the last: the first ones may show a welcome or a sign-in page, above
+    // all the one that "Take the missing pictures" took. An empty one does not count, but ends after three
+    if (!h.wantsShot || h.shots >= 3 || ++fTries[type] > 3) continue;
     const std::string file = fDir + "/window-" + type.substr(type.find('~') + 1) + ".raw";
     frame::Json a = frame::Json::object();
     a.set("file", frame::Json(file));

@@ -42,6 +42,8 @@ class Prefs {
   bool save();   // writes settings.json when something changed since the last save
   bool load();   // reads it; a damaged file is moved aside to settings.json.bad and defaults are used
   bool dirty() const { return fDirty; }
+  // view state of this run, never saved and gone with these settings (the Settings page looked at last)
+  std::map<std::string, int> run;
 
  private:
   std::string fDir;

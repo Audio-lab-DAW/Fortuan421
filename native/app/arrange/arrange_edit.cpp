@@ -1928,6 +1928,16 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (t.read) lit.lamp(buttonRect(k, 4), kReadLit);  // the lamp follows the button's own state (it stayed lit with R off)
     if (t.autoArm) lit.lamp(buttonRect(k, 5), kArmLit);
     if (!t.lanes.empty()) lit.lamp(buttonRect(k, 6), kLaneLit);
+    if (const HdrLayout* L = fS->hdrGrid(k)) {  // the extra buttons only a grid layout has (Ilja, 23 Dec 2026: phase was drawn on without its light)
+      const HdrGrid g = HdrGrid::of(*L, SkRect::MakeXYWH(0, fS->fRowY[i] - fS->fV.y0, w, fS->rowHeight(k)), t.depth * 14.f);
+      for (int part : {HpFreeze, HpByp, HpOut, HpSends, HpPhase, HpMono}) {
+        if (!L->on[part]) continue;
+        const SkRect r = g.rect(*L, part);
+        if (r.isEmpty()) continue;
+        const HdrState s = fS->hdrState(k, part);
+        if (s.on && !s.na) lit.lamp(r, hdrOnColor(part));
+      }
+    }
   }
   if (fS->masterSelected()) lit.lamp(masterRect(2), kLaneLit);
   if (fS->fMixer && !fS->fMixer->hidden()) lit.lamp(masterRect(3), kLaneLit);

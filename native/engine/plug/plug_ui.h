@@ -30,6 +30,11 @@ void plugUiAttach();
 // plugUiSync, for at most ms. Nothing else of the window loop runs meanwhile.
 void plugUiPump(int ms);
 
+// The first click, key or scroll in a plug-in's own window since it was opened (main thread; the window code calls it, once
+// per opening). The app opens windows by itself with their track, so an open window alone is no hand on the plug-in; this
+// is. It goes out as {"ev":"editor","key":...,"hand":true} (vst3_nodes.cpp).
+void plugUiHand(const std::string& key);
+
 // These run on the main thread (call them through plugUiSync).
 // Opens the instance's window, or brings it to the front when open. onClosed: the user closed it (main thread).
 // inApp (task NB N1 part 2): a borderless non-activating panel, hidden until its first plugUiFrame; else the floating window.

@@ -199,6 +199,7 @@ std::vector<SettingTab> build() {
     T("plugins.au", "Use Audio Units", true, "", "au audio unit component plugin format"),
 #endif
     T("plugins.scanAtStart", "Look for new plug-ins after each start", true, "Quietly, and only new and updated ones. Never while a song plays", "scan vst rescan plugin folder"),
+    T("plugins.windowsFollow", "Open a plug-in's window with its track", true, "Its window opens by itself when its track is shown. One you closed stays closed", "vst window open automatically auto follow track"),
     T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: one that is there as VST3 and as CLAP or AU shows once, as VST3 first", "duplicate double vst au clap"),
     A("plugins.list", "All plug-ins…", "Everything that was found, and the plug-ins of this song", "", "vst vst3 list scan"),
   }});
@@ -306,10 +307,11 @@ std::vector<SettingTab> build() {
   t.push_back({"performance", "Performance", {
     H("Drawing"),
     C("performance.frameLimit", "Frame limit", "display", {"display|As fast as the screen", "120|120 a second", "60|60 a second (saves battery)", "30|30 a second"}),
+    C("performance.mixerRate", "Mixer levels and pictures", "display", {"display|As fast as the screen", "120|120 a second", "60|60 a second", "30|30 a second"},
+      "How often the Mixer's levels and pictures move. The sound is measured 60 times a second; in between, levels fall and pictures move on", "speed of the levels level speed meter updates smooth mixer frame rate fps scopes"),
     T("performance.hud", "Frame-rate read-out on screen", false, "Drag it anywhere; double-click switches simple and full", "fps counter hud"),
     C("performance.hudStyle", "Read-out shows", "full", {"simple|Only the frame rate", "full|Everything: frame time, UI ms, GPU ms, graph"}, "", "fps counter simple"),
     T("performance.halfRes", "Half resolution on a Retina Mac", false, "4 times fewer pixels; from the next start"),
-    S("performance.meterRate", "Meters and scopes", 30, 10, 60, 5, " a second", "How often the levels move", "speed of the levels level speed meter updates smooth mixer"),
     T("performance.lightest", "Lightest look", false, "No lights, paper texture or animations; meters 15 a second", "extra light old computer"),
     T("performance.backgroundRest", "Rest when another app is in front", true, "Meters and pictures 8 a second; the sound is not touched"),
     H("Tracks"),
