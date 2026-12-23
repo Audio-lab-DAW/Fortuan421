@@ -4,6 +4,7 @@
 // the front, with the keyboard, when it is opened. Closing it with its red button tells the engine (onClosed).
 #import <Cocoa/Cocoa.h>
 #include "plug_ui.h"
+#include "plug_snap.h"
 #include "../../host/plugin_api.h"
 #include <algorithm>
 #include <atomic>
@@ -507,6 +508,12 @@ bool plugUiZoom(const std::string& key, double zoom, int& w, int& h, std::string
 double plugUiZoomOf(const std::string& key) {
     auto it = gOpen.find(key);
     return it != gOpen.end() && it->second.zoom > 0 ? it->second.zoom : 1;
+}
+
+bool plugUiSnap(const std::string& key, const std::string& file, std::string& err) {
+    auto it = gOpen.find(key);
+    if (it == gOpen.end() || !it->second.win || !it->second.host || !it->second.win.visible) { err = "this plug-in's window is not in view"; return false; }
+    return plugSnapView((__bridge void*)it->second.host, it->second.vw, it->second.vh, file, err);
 }
 
 // task VPW: every open plug-in can be made bigger or smaller (its own resize, or the zoom)

@@ -33,6 +33,7 @@ namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; }
+namespace plug { class PicKeeper; }
 class SoundPage;
 namespace clipfx { class ClipFx; class ClipDock; }
 
@@ -282,6 +283,7 @@ class AppCore {
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
   class ScanClock;
+  plug::PicKeeper* fPics = nullptr;  // the plug-ins' pictures; a view of the window
   bool fToldPlugins = false;
   class PlugClock;  // core/plug_keep.cpp: the settings of the song's plug-ins
   void wirePlugs(bool atStart);

@@ -7,6 +7,7 @@
 #include "vst3_nodes.h"
 #include "plug_hooks.h"
 #include "plug_ui.h"
+#include "plug_snap.h"
 #include "ara_link.h"   // task ARA stage 2
 #include "../../common/json.h"
 #include "../../host/plugin_api.h"
@@ -577,7 +578,13 @@ std::string vst3EditorJson(const std::string& key, const std::string& action, st
         if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err);
         return "\"ok\":true,\"key\":" + jstr(key) + ",\"inApp\":true,\"zoom\":" + jnum(z) + ",\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
     }
-    if (action != "open") return "\"ok\":false,\"error\":\"action is open, close, list, behind, front, frame, size, zoom or app\"";
+    if (action == "snap") {   // a small picture of the open window, for the Browser (plug_snap.h)
+        std::string err; bool ok = false; const auto t0 = std::chrono::steady_clock::now();
+        plugUiSync([&] { ok = plugUiSnap(key, ex.file, err); });
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        return std::string("\"ok\":") + (ok ? "true" : "false") + ",\"key\":" + jstr(key) + ",\"ms\":" + jnum(ms) + (ok ? "" : ",\"error\":" + jstr(err));
+    }
+    if (action != "open") return "\"ok\":false,\"error\":\"action is open, close, list, behind, front, frame, size, zoom, snap or app\"";
     if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr("this plug-in is not loaded in the engine: turn on the native engine first");
     int w = 0, h = 0; std::string err; bool ok = false;
     BusyMark bm; plugUiSync([&] { ok = plugUiOpen(key, name.empty() ? std::string("Plug-in") : name, p, [key, onClosed] { if (onClosed) onClosed(key); }, w, h, err, ex.inApp); });
@@ -600,7 +607,7 @@ std::string vst3TakeLatencyJson() {
     return n ? "[" + s + "]" : std::string();
 }
 
-bool vst3ScannerChild(int argc, char** argv, int& code) { return scannerChildMain(argc, argv, code); }
+bool vst3ScannerChild(int argc, char** argv, int& code) { return scannerChildMain(argc, argv, code) || plugShotChild(argc, argv, code); }
 
 
 // ===== task VRC (alengine 1.55, Ilja 16 Dec: Bitwig-style VST devices): the plug-in's parameters and presets on the device

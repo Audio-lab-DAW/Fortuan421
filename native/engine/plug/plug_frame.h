@@ -19,6 +19,7 @@ struct PlugEditorArgs {
     PlugFrame fr;
     bool inApp = false;   // open: the plug-in goes into a borderless in-app panel, hidden until its first frame
     bool shown = true;    // app: false while the app is in the background, hidden or minimised (the panels hide with it)
+    std::string file;     // snap: where the picture goes (plug_snap.h)
     double zoom = 0;      // task VPW: action "zoom": the plug-in shown this many times its own size (0.5 to 3)
 };
 

@@ -21,6 +21,7 @@
 #include "bench/b1.h"
 #include "ease/ease.h"
 #include "pianoroll/piano_roll.h"
+#include "plugins/pic_keeper.h"
 #include "arrange/float_glass.h"
 #include "clipfx/dock.h"
 #include "yoga/Yoga.h"
@@ -1326,6 +1327,7 @@ void AppCore::browserSounds() {
 void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
+  if (fPics) fPics->pump();
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
