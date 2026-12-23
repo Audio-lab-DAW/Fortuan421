@@ -164,6 +164,7 @@ class Dial : public ValueView {
   // dials that matter less. Old: the simple disc, ring and pointer with the number under it, for small dials.
   // Auto = Old under 36 points, Bar from there on. A larger dial keeps the same bar width (a main dial is only bigger).
   enum Style { Auto, Bar, Quiet, Old };
+  const std::string& read() const;  // the read-out as it stands in or under the dial
   void setStyle(Style s);
   Style style() const { return fStyle; }
   bool bar() const { return fStyle == Bar || fStyle == Quiet || (fStyle == Auto && fSize >= 36); }
@@ -215,9 +216,22 @@ class Dial : public ValueView {
 };
 
 // ---- horizontal slider (the page's input[type=range], accent fill)
+// Four looks, one family (Ilja's picks, 22 Dec 2026): Plain = a sunk groove, its texts stand beside it (little room);
+// Text = the same height with the name and the number inside (little room); Flat and Sunk = a taller bar with the name
+// and the number inside (more room: Flat lies on the surface, Sunk is a well). A thin light line stands at the value.
 class Slider : public ValueView {
  public:
   explicit Slider(float width = 120);
+  enum Look { Plain, Text, Flat, Sunk };
+  void setLook(Look l, std::string name = {});  // Text, Flat and Sunk write `name` at the left and the read-out at the right
+  Look look() const { return fLook; }
+  void setRead(std::string s);  // the read-out of a look with text inside (without it: `format`, else percent)
+  const std::string& name() const { return fName; }
+  float pad() const { return fLook == Plain ? 7.f : 2.f; }  // the travel stops this far inside the ends
+  // a slider that is a device's parameter shows what a dial shows: the red dot of its lane (hollow when the lane is
+  // off), the modulators' range as a thin line along its lower edge and a dot where they hold it now
+  void setMarks(const DialLook& l);
+  const DialLook& marks() const { return fMarks; }
   // the value counts when the mouse lets go (onChange); onDrag tells what it would be meanwhile
   bool onRelease = false;
   std::string hintAt(SkPoint) const override;
@@ -228,7 +242,17 @@ class Slider : public ValueView {
   std::string describe() const override { return "Slider"; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
+
+ private:
+  Look fLook = Plain;
+  std::string fName, fRead;
+  DialLook fMarks;
 };
+
+// A fader drawn in the family of the sliders: Narrow = a sunk groove with a thin line (F1), Bar = a flat bar that fills
+// (F2). `r` is the travel, v 0..1 from the bottom, rest = where the fill starts (0 = the bottom, 0.5 = the middle).
+enum class FaderKind { Narrow, Bar };
+void drawFader(SkCanvas* c, const Theme& t, const SkRect& r, float v, float rest, FaderKind look, bool hot, bool on = true);
 
 // ---- number with unit: drag up/down, arrows step, double-click or Enter to type
 class NumberField : public View {
