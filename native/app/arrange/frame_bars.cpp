@@ -1163,6 +1163,7 @@ void ArrangeScreen::buildBottom() {
   auto* bar = outer->add<BottomBar>();
   fTransport = bar;
   h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff07080a), 0.42f, true}); });  // smoked glass: a black tint one sees through
+  h->keeps(bar);
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
     g->width(w);
@@ -1402,7 +1403,8 @@ void ArrangeScreen::buildBottom() {
   mx->tip = "Show / hide the Mixer. Right-click: the master volume. Scroll: turn it up or down";
   // the master's loudness: a button of its own
   WebGroup* gl = group(50);
-  gl->bare = true;  // quiet: a small number on the bar, like the CPU
+  gl->bare = true;
+  gl->card = 0;  // quiet: a small number on the bar, like the CPU
   auto* lb = gl->add<LoudButton>(loud, [this] { toggleLoudness(); });
   fLoudBtn = lb;
   lb->first = true;
