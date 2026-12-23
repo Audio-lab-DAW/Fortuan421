@@ -19,6 +19,7 @@
 #include <cmath>
 #include <complex>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -44,6 +45,8 @@ int main(int argc, char** argv) {
     std::ifstream f(argv[1]); std::stringstream ss; ss << f.rdbuf(); JValue C; std::string err;
     if (!parseJson(ss.str(), C, err)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 2; }
     registerCoreDevices();
+    // FX_RAW_DIR=dir also writes what each preset played as dir/<type>.<id>.f32 (stereo, 48 kHz floats) to listen to
+    const char* rawDir = std::getenv("FX_RAW_DIR");
     std::set<std::string> only; for (int i = 2; i < argc; i++) only.insert(argv[i]);
     const double sr = 48000; const int B = 128; const long N = (long)(4.0 * sr);
     // what goes in
@@ -90,6 +93,10 @@ int main(int argc, char** argv) {
                     if (!std::isfinite(l) || !std::isfinite(r)) { fin = false; oL[fr + i] = oR[fr + i] = 0; continue; }
                     pk = std::max(pk, std::max(std::fabs(l), std::fabs(r))); mm += (l + r) * (l + r); ssd += (l - r) * (l - r);
                 }
+            }
+            if (rawDir) {
+                std::ofstream w(std::string(rawDir) + "/" + type + "." + id->str() + ".f32", std::ios::binary);
+                for (long i = 0; i < N; i++) { const float lr[2] = {oL[i], oR[i]}; w.write((const char*)lr, sizeof lr); }
             }
             // 16 pieces of time x 24 bands
             const int T = 16, NB = 24, FN = 8192; std::vector<double> row(T * NB, 0.0); double top = 0;
