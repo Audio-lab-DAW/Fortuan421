@@ -571,6 +571,8 @@ void testFloating(const std::string& out) {
       check(A->mode() == ui::ArrangeScreen::Mode::Live, "Live answers there");
       check(at("view.live") == live && at("view.arrange") == modes, "the three buttons stand in the same place in Live");
       check(A->ruler()->winArea() == R, "and the ruler stays where it is");
+      const SkRect ab = A->archiveButton()->winRect();
+      check(ab.top() > live.bottom() && ab.bottom() < A->headers()->winRect().top() + A->rowTop(0), "Controls and the archive stand between the Live bar and the first track");
       A->scrollBy(0, 60);
       a.settle(0.3);
       check(at("view.live") == live, "in Live they do not scroll away");

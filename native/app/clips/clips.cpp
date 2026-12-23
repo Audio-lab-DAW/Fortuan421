@@ -659,7 +659,9 @@ void ClipBox::sync() {
 
 ClipsView::ClipsView(ClipsHost* h) : fH(h) {
   grow();
-  View* bar = fBar = add<Box>(Box::Chrome);
+  fBar = add<Box>(Box::Chrome);  // keeps its height when a narrow window draws the bar in it smaller
+  fBar->justify(1);
+  View* bar = fBar->add<View>();
   bar->row().alignItems(1).padding(4, 10).gap(8);
   fQ = bar->add<Button>("Quantise: 1 bar", [this] {
     std::vector<MenuItem> items;
@@ -737,11 +739,10 @@ void ClipsView::refresh() {
 // ================================================================================================== Live view
 
 LiveView::LiveView(ClipsHost* h) : fH(h) {
+  height(kH);
+  justify(1);
   View* bar = add<View>();
   bar->row().alignItems(1).padding(2, 10).gap(6);
-  bar->height(kH);
-  fRoom = bar->add<View>();
-  makeRoom(false);
   bar->add<Label>("Page length (bars)", 1, Label::Mut);
   fHalf = bar->add<Button>("÷2", [this] { stepBars(false); });
   fHalf->tip = "Half as long (at the end of the pass while playing)";
@@ -771,11 +772,11 @@ LiveView::LiveView(ClipsHost* h) : fH(h) {
   bar->add<View>()->width(14);
   fPadsBtn = bar->add<Button>("Pads", [this] { pads = !pads; refresh(); if (onLook) onLook(); });
   fPadsBtn->tip = "8 pads per track, like steps on the Push. Off: the plain timeline for fine placing";
+  bar->fit(1);
 }
 
 void LiveView::makeRoom(bool on) {
-  fRoom->width(kModesX + kModesW);
-  fRoom->setHidden(!on);
+  YGNodeStyleSetPadding(node(), YGEdgeLeft, on ? kModesX + kModesW : 0);
 }
 
 void LiveView::paint(SkCanvas* c, const Ctx& x) { c->drawRect(area(), fillP(x.th.chrome)); }  // also behind the view switch

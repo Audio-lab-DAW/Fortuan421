@@ -11,6 +11,7 @@
 #include "arrange/swatches.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "yoga/Yoga.h"
 
 namespace fn::ui {
 

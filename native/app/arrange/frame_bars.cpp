@@ -72,7 +72,7 @@ const Icon kRec{16, {{"M12.6 8a4.6 4.6 0 1 1-9.2 0a4.6 4.6 0 1 1 9.2 0z", 1.8f}}
 const Icon kKeys{20, {{"M3.3 4h13.4a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1-1.8 1.8H3.3a1.8 1.8 0 0 1-1.8-1.8V5.8A1.8 1.8 0 0 1 3.3 4z", 1.5f},
                       {"M4 6.6h1.8v1.6H4zM6.9 6.6h1.8v1.6H6.9zM9.8 6.6h1.8v1.6H9.8zM12.7 6.6h1.8v1.6h-1.8zM5.4 9.2h1.8v1.6H5.4zM8.3 9.2h1.8v1.6H8.3zM11.2 9.2h1.8v1.6h-1.8zM14.1 9.2h1.8v1.6h-1.8zM6.2 11.9h7.6v1.6H6.2z", 0}}};
 const Icon kMetro{16, {{"M6 2.5h4l2.6 11H3.4z", 1.5f}, {"M8 10.5 12 3.5", 1.5f}}};
-const Icon kFollow{16, {{"M2.2 2.6h5.6M5 2.6v10.8M8.6 8.6h5M11.4 6.2l2.4 2.4-2.4 2.4", 1.6f}}};  // the playhead and where the view goes
+const Icon kFollow{16, {{"M2.4 2.6h5L4.9 5.8zM4.9 5.8v7.8M8.4 9h5.2M11.2 6.6l2.4 2.4-2.4 2.4", 1.6f}}};  // the playhead and where the view goes
 const Icon kSpectrum{20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.7f}}};
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
 const Icon kDock{16, {{"M2.5 3.5h11v9h-11zM6 3.5v9", 1.4f}}};
@@ -962,7 +962,7 @@ class FloatTools : public View {
   void covers(std::vector<SkRRect>& out) const override {
     const size_t n = out.size();
     for (auto& k : children()) if (!k->hidden()) k->covers(out);
-    const SkRect in = winRect();
+    const SkRect in = winArea();
     for (size_t i = n; i < out.size();) {  // only what is not behind the ruler
       SkRect q = out[i].rect();
       if (in.contains(q)) { ++i; continue; }
@@ -980,7 +980,6 @@ class FloatTools : public View {
 void ArrangeScreen::buildFloats() {
   fHeadTools = fHeaders->parent()->add<FloatTools>();
   fHeadTools->gap(4).padding(4, 0);
-  YGNodeStyleSetPadding(fHeadTools->node(), YGEdgeTop, 4 + kModesRow);
   fTools = fTimeline->parent()->add<FloatTools>();
   fTools->justify(2).gap(5).padding(6, 8);
   fModeTools = fLeftV->parent()->parent()->add<FloatTools>();
@@ -1487,7 +1486,7 @@ void ArrangeScreen::placeFloats() {
 }
 
 void ArrangeScreen::setFoot(float h) {
-  for (View* v : {(View*)this, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, (View*)fHeaders, (View*)fHeaders->parent(), (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv}) v->setUnder(h);
+  for (View* v : {(View*)this, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, (View*)fHeaders, (View*)fHeaders->parent(), (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fHeadTools, fTools, fModeTools}) v->setUnder(h);
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, fTimeline->parent()}) v->setUnder(h, l, r);
@@ -1523,6 +1522,7 @@ void ArrangeScreen::placeModes() {
   const float top = ArrRuler::kH + rowsAbove();
   YGNodeStyleSetPosition(fModeTools->node(), YGEdgeTop, top);
   fClipsV->barHeight(top);
+  YGNodeStyleSetPadding(fHeadTools->node(), YGEdgeTop, 4 + band() - kBand);
 }
 
 void ArrangeScreen::frameStateChanged() {

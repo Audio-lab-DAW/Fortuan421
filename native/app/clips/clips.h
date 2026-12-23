@@ -179,7 +179,6 @@ class LiveView : public View {
   ClipsHost* fH;
   std::vector<std::pair<int, Button*>> fLen;
   Button *fHalf, *fTwice, *fPage, *fPadsBtn;
-  View* fRoom = nullptr;
   Label* fNext;
   double fLast = 0;
 };
