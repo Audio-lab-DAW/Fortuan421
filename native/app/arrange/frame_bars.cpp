@@ -11,6 +11,7 @@
 #include <unordered_map>
 
 #include "arrange/arrange.h"
+#include "pianoroll/piano_roll.h"
 #include "arrange/bar_buttons.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
@@ -71,6 +72,8 @@ const Icon kPlay{16, {{"M5 3.4v9.2l7.6-4.6z", 1.6f}}};
 const Icon kRec{16, {{"M12.6 8a4.6 4.6 0 1 1-9.2 0a4.6 4.6 0 1 1 9.2 0z", 1.8f}}};
 const Icon kKeys{20, {{"M3.3 4h13.4a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1-1.8 1.8H3.3a1.8 1.8 0 0 1-1.8-1.8V5.8A1.8 1.8 0 0 1 3.3 4z", 1.5f},
                       {"M4 6.6h1.8v1.6H4zM6.9 6.6h1.8v1.6H6.9zM9.8 6.6h1.8v1.6H9.8zM12.7 6.6h1.8v1.6h-1.8zM5.4 9.2h1.8v1.6H5.4zM8.3 9.2h1.8v1.6H8.3zM11.2 9.2h1.8v1.6h-1.8zM14.1 9.2h1.8v1.6h-1.8zM6.2 11.9h7.6v1.6H6.2z", 0}}};
+const Icon kPianoKeys{16, {{"M3.1 2.5h9.8a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H3.1a1.6 1.6 0 0 1-1.6-1.6V4.1a1.6 1.6 0 0 1 1.6-1.6z", 1.3f}, {"M5.8 3v10M10.2 3v10", 1.1f},
+                          {"M4.5 3h2.6v5.6H4.5zM8.9 3h2.6v5.6H8.9z", 0}}};
 const Icon kMetro{16, {{"M6 2.5h4l2.6 11H3.4z", 1.5f}, {"M8 10.5 12 3.5", 1.5f}}};
 const Icon kFollow{16, {{"M2.4 2.6h5L4.9 5.8zM4.9 5.8v7.8M8.4 9h5.2M11.2 6.6l2.4 2.4-2.4 2.4", 1.6f}}};  // the playhead and where the view goes
 const Icon kSpectrum{20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.7f}}};
@@ -782,8 +785,20 @@ void CpuMeter::sample(bool playing) {
 namespace {
 class TopBar : public View {
  public:
-  TopBar() { row(); fit(1); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
+  TopBar() { movesWindow = true; row(); fit(1); alignItems(0); height(27); YGNodeStyleSetPadding(node(), YGEdgeLeft, 8); YGNodeStyleSetPadding(node(), YGEdgeRight, 10); gap(4); outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override {
+    SkPaint p;
+    p.setColor(shaded(pageC(0xff232529)));
+    c->drawRect(bounds(), p);
+  }
+};
+
+// The row the top bar stands in. The window has no title bar, so its own buttons have their room here (setWindowRoom),
+// outside the bar: a bar drawn smaller in a narrow window does not go under them.
+class TopRow : public View {
+ public:
+  TopRow() { movesWindow = true; row(); alignItems(2); outset = 0; }
+  void paint(SkCanvas* c, const Ctx&) override {
     SkPaint p;
     p.setColor(shaded(pageC(0xff232529)));
     c->drawRect(bounds(), p);
@@ -849,10 +864,25 @@ void ArrangeScreen::shrinkBar(bool on) {
 
 void ArrangeScreen::setTabs(const std::vector<TabInfo>& tabs, int shown) {
   fName = static_cast<TabStrip*>(fTabStrip)->set(tabs, shown);
+  if (shown >= 0 && shown < (int)tabs.size()) fTopName->setText((tabs[(size_t)shown].dirty ? "• " : "") + tabs[(size_t)shown].name);
 }
 
 void ArrangeScreen::buildTopBar() {
-  View* bar = add<TopBar>();
+  fTopRow = add<TopRow>();
+  auto end = [this] { View* v = fTopRow->add<View>(); v->movesWindow = true; v->width(0); v->shrink(0); v->height(1); return v; };
+  fTopLeft = end();
+  View* bar = fTopRow->add<TopBar>();
+  bar->grow();
+  bar->shrink(1);
+  fTopName = fTopRow->add<Label>("", 1, Label::Custom, 500);
+  fTopName->colorFn = [](const Theme&) { return pageC(0xffaeb1ba); };
+  fTopName->center().oneLine();
+  fTopName->grow();
+  fTopName->shrink(1);
+  fTopName->alignSelf(1);
+  fTopName->scrolls = 4;  // a song's name may be shortened
+  fTopName->setHidden(true);
+  fTopRight = end();
   fTopBar = bar;
   auto* tabs = bar->add<TabStrip>(this);
   marginTop(tabs, 3);
@@ -903,6 +933,7 @@ void ArrangeScreen::buildTopBar() {
   userBar->setHidden(true);
   View* sp = bar->add<View>();
   sp->width(10);
+  sp->movesWindow = true;
   fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
   // undo / redo
@@ -1132,6 +1163,7 @@ void ArrangeScreen::buildBottom() {
   auto* bar = outer->add<BottomBar>();
   fTransport = bar;
   h->floats(outer, [bar](auto& panels, auto&) { panels.push_back({bar->frame(), 12, pageC(0xff07080a), 0.42f, true}); });  // smoked glass: a black tint one sees through
+  h->keeps(bar);
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
     g->width(w);
@@ -1212,15 +1244,24 @@ void ArrangeScreen::buildBottom() {
   cap->grow();
   cap->tip = "Capture: the notes you just played, ready to become a clip. Right-click: history";
   cap->onRightClick = [this] { if (runCmd) runCmd("capture.history"); };
-  WebGroup* gk = group(34);
-  auto* kb = gk->add<WebButton>("", &kKeys, [this] { if (runCmd) runCmd("view.keyboard"); frameStateChanged(); });
-  kb->first = true;
-  kb->grow();
-  kb->ink = 0xff4cc9f0;
-  kb->onFn = [this] { return cmdOn && cmdOn("view.keyboard"); };
+  // two halves (Ilja, 23 Dec 2026): the computer's keys play notes, and the window with the keys shows
+  WebGroup* gk = group(58);
+  auto* kb = gk->add<View>();
+  kb->row().alignItems(3).grow();
   kb->tip = "Computer keyboard piano";
-  kb->cmd = "view.keyboard";
-  fKeysB = kb;
+  auto half = [&](const Icon* ic, const char* command, const char* tip) {
+    auto* b = kb->add<WebButton>("", ic, [this, command] { if (runCmd) runCmd(command); frameStateChanged(); });
+    b->grow();
+    b->onInk = 0xff4cc9f0;
+    b->onFn = [this, command] { return cmdOn && cmdOn(command); };
+    b->tip = tip;
+    b->cmd = command;
+    return b;
+  };
+  auto* kbPlay = half(&kKeys, "keyboard.play", "Play notes with the computer's keyboard: on or off, also while the window is hidden");
+  kbPlay->first = true;
+  auto* kbWin = half(&kPianoKeys, "view.keyboard", "Show or hide the keyboard piano window");
+  fKeysB = kbWin;
   // tempo, metronome, position, time
   fTempo = bar->add<TempoLcd>();
   fTempo->step = 0.5;
@@ -1362,7 +1403,8 @@ void ArrangeScreen::buildBottom() {
   mx->tip = "Show / hide the Mixer. Right-click: the master volume. Scroll: turn it up or down";
   // the master's loudness: a button of its own
   WebGroup* gl = group(50);
-  gl->bare = true;  // quiet: a small number on the bar, like the CPU
+  gl->bare = true;
+  gl->card = 0;  // quiet: a small number on the bar, like the CPU
   auto* lb = gl->add<LoudButton>(loud, [this] { toggleLoudness(); });
   fLoudBtn = lb;
   lb->first = true;
@@ -1401,7 +1443,15 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.play", "Play button", playB, 32, false, playB, true);
   barControl("transport.record", "Record button", recB, 32, true, recB, true);
   barControl("transport.capture", "Capture button", cap, 74, false, cap, true);
-  barControl("transport.keyboard", "Keyboard piano button", kb, 32, false, kb, true);
+  barControl("transport.keyboard", "Keyboard piano button", kb, 56, false, nullptr, true);
+  for (auto* b : {kbPlay, kbWin}) {
+    b->menuMark = false;
+    b->onRightClick = [this, b] {
+      std::vector<MenuItem> items;
+      addControlItems(items, "transport.keyboard");
+      openBarMenu(b, std::move(items));
+    };
+  }
   barControl("transport.tempo", "tempo box", fTempo, 48);
   barControl("transport.metronome", "Metronome button", click, 24, false, click, true);
   barControl("transport.mixer", "Mixer button", mx, 76, false, mx, true);
@@ -1497,6 +1547,21 @@ void ArrangeScreen::toggleSpectrum() {
 void ArrangeScreen::showTopBar(bool on) {
   if (!fTopBar || fTopBar->hidden() == !on) return;
   fTopBar->setHidden(!on);
+  placeTopRow();
+}
+
+void ArrangeScreen::setWindowRoom(float left, float right, float minH) {
+  fTopLeft->width(left);
+  fTopRight->width(right);
+  fTopRow->height(std::max(27.f, minH));
+  fTopRoom = left > 0 || right > 0;
+  placeTopRow();
+}
+
+void ArrangeScreen::placeTopRow() {
+  const bool bar = !fTopBar->hidden();
+  fTopRow->setHidden(!bar && !fTopRoom);  // Focus: only the window's buttons and the song's name are left
+  fTopName->setHidden(bar);
   relayout();
 }
 
@@ -1504,6 +1569,7 @@ void ArrangeScreen::buildTopSlot() { fTopSlot = add<FloatHolder>(); }
 
 void ArrangeScreen::placeFloats() {
   fSongOv->place();
+  if (fPiano) fPiano->roomChanged(fTimeline->winRect().width());
   if (!fFoot) return;
   setFoot(fFoot->place(hidden() ? nullptr : this));
 }

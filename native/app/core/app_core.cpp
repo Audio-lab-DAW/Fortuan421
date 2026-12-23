@@ -4,6 +4,7 @@
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
 #include "core/preset_sounds.h"
+#include "devices/plug_pics.h"
 #include "core/templates.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
@@ -21,6 +22,7 @@
 #include "bench/b1.h"
 #include "ease/ease.h"
 #include "pianoroll/piano_roll.h"
+#include "plugins/pic_keeper.h"
 #include "arrange/float_glass.h"
 #include "clipfx/dock.h"
 #include "yoga/Yoga.h"
@@ -94,7 +96,7 @@ bool usesProjectKey(const song::Song& s) {
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k)
-      if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand") && F.at(k).get("p").get("scale").str() == "project") return true;
+      if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand" || ty == "nseq") && F.at(k).get("p").get("scale").str() == "project") return true;
   }
   return false;
 }
@@ -348,6 +350,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fDevices->toggleBrowser();
   };
   fB1 = root->add<bench::B1Runner>(*this);  // task NBM: hidden, ticks only while a benchmark runs
+  wireWindowTop(root.get());
   fUi.setRoot(std::move(root));
   if (fG.themeBtn) fG.themeBtn->onClick = [this] { fFrame->cmds.run("view.themePick"); };
   frame::FrameInfo fi;
@@ -369,6 +372,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("browser.tags", frame::Json(std::string()));  // devices/tags.h
   fFrame->prefs.define("browser.tab", frame::Json(std::string()));
   fFrame->prefs.define("browser.listen", frame::Json(true));
+  fFrame->prefs.define("browser.look", frame::Json(std::string()));   // view, sorting, groups
+  fFrame->prefs.define("browser.float", frame::Json(std::string()));  // a window of its own, and its size
   dev::BrowserDrawer* br = fDevices->browser();
   br->setTags(fFrame->prefs.text("browser.tags"));
   br->saveTags = [this](const std::string& t) { fFrame->prefs.set("browser.tags", frame::Json(t)); };
@@ -376,6 +381,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   br->saveTab = [this](const std::string& t) { fFrame->prefs.set("browser.tab", frame::Json(t)); };
   br->setListen(fFrame->prefs.flag("browser.listen"));
   br->saveListen = [this](bool on) { fFrame->prefs.set("browser.listen", frame::Json(on)); };
+  br->setPicsVersion(dev::plugPicVersion);
+  br->setLook(fFrame->prefs.text("browser.look"));
+  br->saveLook = [this](const std::string& t) { fFrame->prefs.set("browser.look", frame::Json(t)); };
+  fDevices->setBrowserFloat(fFrame->prefs.text("browser.float"));
+  fDevices->saveBrowserFloat = [this](const std::string& t) { fFrame->prefs.set("browser.float", frame::Json(t)); };
   br->onHear = [this](const dev::DeviceDef& d, const std::string& preset) { rest::hearPreset(*this, d, fDevices->freshDevice(d, preset, false)); };
   br->onHush = [this] { rest::hushPreset(*this); };
   fDevices->setOwnPresets(fFrame->prefs.text("devices.ownPresets"));
@@ -601,7 +611,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
-  if (files::VoiceIn* v = fFiles2->voice()) v->onChange = [this](const std::string& track) { fDevices->voiceChanged(track); };
+  if (files::VoiceIn* v = fFiles2->voice()) {
+    v->onChange = [this](const std::string& track) { fDevices->voiceChanged(track); };
+    v->onHears = [this] { trainHold(); };
+  }
   fArr->onArmed = [this, monitor = fArr->onArmed] { if (monitor) monitor(); fDevices->invalidate(); };
   fArr->onHistory = [this](SkPoint at, int dir) {
     if (fHist) frame::openHistory(fUi, *fHist, at, dir, [this] { fFrame->cmds.run("project.timeMachine"); });
@@ -1073,6 +1086,7 @@ AppCore::~AppCore() {
   fClipDock = nullptr;
   fDevices->setClipRow(nullptr);
   fDevices->clearDrawers();
+  fDevices->browserHome();  // out of its own window: the windows go below
   fDevices->browser()->dropSamplesView();
   dev::setPicSample({});
   dev::setPicAudio({});
@@ -1111,19 +1125,17 @@ void AppCore::appShown(bool shown) {
   else if (!fStartup) fFrame->checkUpdatesQuietly();  // (before the first frame the start itself looks, once the splash is gone)
 }
 
-// a layer over an open plug-in window (a menu, Settings, the palette) hides the plug-in panels: they are system windows
-// above the app and would cover it
+// The plug-ins' own windows are system windows above the app. Where a menu, Settings or another window lies over one, it
+// lets the app show through (Ilja, 23 Dec 2026: no black boxes; before, the plug-ins went away for as long as a menu was open).
 void AppCore::plugCovered() {
-  std::vector<ui::View*> L = fUi.layers();
-  bool covered = false, seen = false;
-  std::vector<SkRect> eds;
-  for (ui::View* l : L) {
-    bool ed = l->describe().rfind("editor ", 0) == 0;
-    if (ed) { eds.push_back(l->winRect()); seen = true; continue; }
-    if (!seen || l == fUi.tooltip()) continue;
-    for (auto& r : eds) if (SkRect::Intersects(r, l->winRect())) covered = true;
+  const std::vector<ui::View*> L = fUi.layers();
+  for (size_t i = 0; i < L.size(); ++i) {
+    if (L[i]->describe().compare(0, 7, "editor ") != 0) continue;
+    std::vector<SkRect> over;
+    for (size_t k = i + 1; k < L.size(); ++k)
+      if (L[k] != fUi.tooltip() && SkRect::Intersects(L[i]->winRect(), L[k]->winRect())) over.push_back(L[k]->winRect());
+    static_cast<plug::EditorFrame*>(L[i])->setOver(std::move(over));
   }
-  fPlug->setCovered(covered);
 }
 
 // the devices of the selected audio clip in the dock (clipfx/dock.h)
@@ -1203,6 +1215,7 @@ void AppCore::showDevices(bool on) {
   fDevicesOn = on;
   if (on) fDevices->setFolded(false);
   fDevices->setHidden(!on || fArr->hidden());
+  if (fDevices->mapIsAside()) placeMap();
   fUi.invalidateAll();
 }
 
@@ -1211,6 +1224,7 @@ void AppCore::showArrangement(bool on) {
   fArr->setHidden(!on);
   if (fArrBottom) fArrBottom->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
+  if (fDevices->mapIsAside()) placeMap();
   if (fGalleryRoot) fGalleryRoot->setHidden(on || fNoSong);
   fUi.invalidateAll();
 }
@@ -1283,10 +1297,16 @@ void AppCore::browserSounds() {
   auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true);
   smp::SampleBrowser* P = page.get();
   P->onMarks = [B] { B->marksChanged(); };
-  P->tagMenu = [B](uint32_t now, std::function<void(uint32_t)> put) {
-    return B->tagItems(dev::tagOfColor(now), [put](int t) { put(t ? dev::kTagColors[t - 1] : 0); });
-  };
   auto color = [](int tag) { return tag ? dev::kTagColors[tag - 1] : 0u; };
+  auto bits = [color](const smp::Sample& s) {
+    unsigned b = 0;
+    for (int t = 1; t <= dev::kTags; ++t) if (s.has(color(t))) b |= dev::tagBit(t);
+    return b;
+  };
+  auto setTags = [F, color](const std::string& p, unsigned b) { for (int t = 1; t <= dev::kTags; ++t) F->lib.putColor(p, color(t), b & dev::tagBit(t)); };
+  P->tagMenu = [B, P, bits, setTags](const smp::Sample& s) {
+    return B->tagItems(bits(s), [P, setTags, p = s.path](unsigned b) { setTags(p, b); P->marked(); });
+  };
   auto hear = [this, F](const std::string& path, bool add) {
     smp::Sample s;
     std::string why;
@@ -1294,9 +1314,9 @@ void AppCore::browserSounds() {
     if (add ? !F->sampleHost.insert(s, &why) : !F->sampleHost.preview(s, 1, &why)) fUi.notify(why.empty() ? "That did not work" : why, 2);
     else if (add) fUi.notify(why, 1);
   };
-  B->sounds.list = [F, color](bool fav, int tag) {
+  B->sounds.list = [F, color, bits](bool fav, int tag) {
     std::vector<dev::BrowseItem> v;
-    for (auto& s : F->lib.allMarked(fav, color(tag))) {
+    for (auto& s : fav || tag ? F->lib.allMarked(fav, color(tag)) : F->lib.all()) {
       dev::BrowseItem it;
       it.kind = dev::BrowseItem::Sound;
       it.path = it.key = s.path;
@@ -1307,14 +1327,14 @@ void AppCore::browserSounds() {
       for (auto& ch : it.find) ch = (char)std::tolower((unsigned char)ch);
       it.peaks = s.a.peaks;
       it.fav = s.fav;
-      it.tag = dev::tagOfColor(s.color);
+      it.tags = bits(s);
       v.push_back(std::move(it));
     }
     return v;
   };
   B->sounds.count = [F, color](bool fav, int tag) { return F->lib.marked(fav, color(tag)); };
   B->sounds.setFav = [F](const std::string& p, bool on) { F->lib.setFav(p, on); };
-  B->sounds.setTag = [F, color](const std::string& p, int tag) { F->lib.setColor(p, color(tag)); };
+  B->sounds.setTags = setTags;
   B->sounds.clearTag = [F, color](int tag) { F->lib.clearColor(color(tag)); };
   B->sounds.hear = [hear](const std::string& p) { hear(p, false); };
   B->sounds.add = [hear](const std::string& p) { hear(p, true); };
@@ -1326,6 +1346,7 @@ void AppCore::browserSounds() {
 void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
+  if (fPics) fPics->pump();
 }
 
 void AppCore::noteAwake() {
@@ -1342,6 +1363,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fArr) fArr->stepExtras(now);
   noteAwake();
   if (fComfort) fComfort->frame();
+  if (fUi.zoom() != fTopZoom) placeWindowTop();
   if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
   plugCovered();
   feedDock();
@@ -1356,7 +1378,9 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   fViewH = heightPx / scale;
   if (fArr) fArr->stepExtras(now);
   noteAwake();
+  if (fUi.zoom() != fTopZoom) placeWindowTop();
   fUi.draw(c, widthPx, heightPx, scale, now, full);
+  if (fUi.zoom() != fTopZoom) placeWindowTop();  // a small window took a smaller interface: the next frame
   if (fKeys && fKeys->sizedFor() != fUi.size()) fKeys->refresh();  // a smaller window or a bigger interface: it stays inside
   plugCovered();
   if (fStartup) {  // the first frame exists: now the app frame may open its windows
@@ -1378,6 +1402,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
     hi.dirtyShare = d.dirtyShare;
     hi.dirtyRects = d.dirtyRects;
     hi.views = d.viewsPainted;
+    hi.shapesShown = fG.shapes && fG.shapes->shown();
     c->save();
     c->scale(scale, scale);
     if (hudSimple()) drawHudSimple(c, fText, fHudFps, hudBox());

@@ -99,8 +99,9 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - Recordings (files, dropped files, the song's own audio) become a model of your own. One training at a time in the app; every Cortex shows
   the same page (`TrainLive`). The work is done by the helper `cortex-train` (`tools/cortex-lab/cortex_train.py`), downloaded on first use from
   the release `cortex-train` into `<settings>/cortex-train/<version>/`, checked by SHA-256 and replaced when the release has a newer one.
-- Training never disturbs playback: `CortexTrainer::hold` is on while the song plays or records or a Sing Synth or Mouth Kit listens (not for
-  Cortex's own microphone, which is on from the start). Then nothing starts,
+- Training never disturbs playback: `CortexTrainer::hold` is on while the song plays or records or a Sing Synth or Mouth Kit listens.
+  Cortex's own microphone is on from the start, so there it counts only while a voice stands out from the room's noise, and 8 seconds
+  longer (`VoiceIn::cortexHears`). Then nothing starts,
   a running helper is told `pause`, and a finished model waits before it goes onto the track. The helper runs at the lowest priority.
 - `Song::setCortexModel` puts a model into the song (`crxModels[id] = {name, g, b64, p64}`, as every version kept it) and onto the track in one
   undo step. The same models are kept in `<settings>/models/cortex/mine/` and are offered as "Mine" in Model A to D.
@@ -113,9 +114,16 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
 - The Browser button at the top left (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at
   (pref `browser.tab`). Plain tabs: Instruments | Effects | Presets | Samples. After a line, as round pills in their own colours,
-  the user's own tabs: Favourites, one per colour tag in use, and "+ Tag" (Ilja, 23 Dec 2026).
+  the user's own tabs: Favourites and all eight colour tags, renamed in their place by a double-click (Ilja, 23 Dec 2026). Where
+  the tags don't fit beside the other tabs with their names, they get a row of their own (`placeTags`). All = everything together.
+- Look (pref `browser.look`): `BrowseView` List, Small, Large (cards with pictures; Large takes the devices' place), `Sort`, and
+  No groups = one single list. The same three for every tab except Samples. An effect's preset card shows its own curve.
+- The window pill (`addWinTab`): X, gear, and "Own window": `DevicesDock::placeBrowser` moves the same view into a `BrowserWindow`
+  layer and back (pref `browser.float`); dragging the pill or an empty place pulls it out. Closed, the view is always in the dock.
+- Pictures of plug-ins: every view draws through `drawPicture` with `thumb`; `BrowserDrawer::setPicsVersion` gets a number that
+  grows when a picture changed, then the list draws its kept ones again.
 - Instruments, Effects: search, groups in colour, cards = the device's own picture as thumbnail; click selects, double-click / Add /
-  Enter in search = live add (`onAdd`); Cards = full window (`onCards`). Recent (the last 12 added of each kind) and Plug-ins narrow
+  Enter in search = live add (`onAdd`); Recent (the last 12 added of each kind) and Plug-ins narrow
   the overview.
 - Presets: every preset of every offered device (`makePresets`, about 2,200) and the user's own, in one `BrowseList`
   (`browser_list.h`: one view, only visible rows are drawn). Two `FacetList`s narrow it: by device and by sound group
@@ -123,9 +131,12 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - One click plays an instrument's preset (`rest/preset_listen.h`: a phrase rendered in the background, only while the song stands; pref
   `browser.listen`), a double-click uses it. In Change (a device's rail) one click swaps it in. A preset travels as its id, one of the
   user's own as `my:` + name (`kOwnPreset`); `DevicesDock::freshDevice` makes the device's song value.
-- Marks (`tags.h`): a star = favourite, a dot = one of eight colours, each colour a tag with a name. Devices: `devices.favourites` as
+- Marks (`tags.h`): a star = favourite, dots = any of eight colours, each colour a tag with a name; tags are bits (`tagBit`). Devices: `devices.favourites` as
   before; colours of devices, and stars and colours of presets: `browser.tags` (JSON). Samples keep star and colour in samples.json
   (`BrowserSounds` is the bridge). A renamed or removed own preset must go through `BrowserDrawer::presetRenamed`.
+- How the overview fits (`overview_plan.h`, numbers only): rows of 26 to 36 points in columns of at least 178; a longer list first gets
+  columns of 166, then the Map's place (`DevicesDock::onMapAside`: the Map steps aside until the browser closes, the user's setting
+  stays). About a hundred effects fit at 1440x900; at 1280x800 it scrolls.
 - Test: `fortuan_native_browser_test --out DIR`; with `--engine` it listens to one preset of every instrument.
 
 ### Instrument emblems (`emblems.h`, 23 Dec 2026)
@@ -165,7 +176,7 @@ Saturate), Echo (Clean, Tape), Reverb (Room, Hall, Plate), Step FX (Steps, Tape 
 - A new mode: add it to `families()`; `fortuan_native_family_test` checks every way between the modes and that the switch covers nothing.
 
 ## Dragging a device (`drag.h`, 22 Dec 2026)
-An effect is dragged by its rail (the sideways name): along the chain (a line shows where it lands), onto another track's header or
+An effect is dragged by its rail (the sideways name): along the chain (the devices part where it lands), onto another track's header or
 row, the Master row, or a Mixer strip (it lights up; the device goes to the end there). Alt or Shift makes a copy, as in the Mixer.
 `DevicesDock::dragDevice()` finds the place, `Song::moveFxTo()` does it in one undo step. Instruments are not dragged; plug-in cards and
 pinned devices keep their place in the count but have no handle of their own. As with a drag in the Mixer, lanes stay behind when a
@@ -224,9 +235,12 @@ device goes to another track.
 
 ## The "+" places and the note effects before the instrument (23 Dec 2026)
 - The devices that change notes (`DeviceDef::midi`) are shown before the instrument (`DevicesDock::shownDevices`), in the order they have in the track's `fx` list. The list itself is as before: the engine runs the note devices in their order, wherever they stand among the effects.
-- Every gap of the chain is a `ChainPlus` (panel.h), a click calls `DeviceHost::insertAt(note, before)`; the one before the first device is `DevicesDock::fArrow`. The devices stand 8 points apart (`ChainGap::kGap`), there are no arrows. The "+" is always there, half hidden behind the devices on both sides; when the pointer rests on the gap for 90 ms the gap opens to 26 points (everything right of it slides), and it closes when the pointer leaves. It lays out only while it opens or closes. Before the instrument a "+" opens the browser with the group MIDI only, after it with every effect. `DevicesDock::fInsert` holds the place until the browser closes; `addDevice` puts a note effect after the last note effect when no place is given.
+- Every gap of the row is a `ChainPlus` (panel.h); the one before the first device is `DevicesDock::fArrow`, the one before "+ Add effect" has no "+" but takes a dropped device. The devices stand 8 points apart (`ChainGap::kGap`). At rest a small "+" floats in the gap. When the pointer rests on it for 90 ms (counted from the next frame, `now()` is old after a rest) the devices glide apart to both sides (`DeviceChain::slid` moves the row by at most 11 points to the left, so the seam stays under the pointer) and a thin card says what fits there: "New note effect" before the instrument, "New effect" after it, with a second button "Plug-in" under it when the computer has effect plug-ins. A click calls `DeviceHost::insertAt(note, before, plug)`. It lays out only while it moves.
+- A device in the hand (`DevicesDock::dragDevice` from the row, `dragNew` from the browser's cards and lists, `Grab` tells a drag from a click): `DeviceChain::gapAt` and `takes` find the gap, `slot` opens it to 64 points in the device's colour; a kind that cannot go there opens nothing. An instrument takes the instrument's place. At the window's edges the row scrolls (`edge`).
+- Before the instrument a "+" opens the browser with the group MIDI only, after it with every effect. `DevicesDock::fInsert` holds the place until the browser closes; `addDevice` puts a note effect after the last note effect when no place is given.
 - Eleven note effects more, in `native/engine/core/dev_notefx2.h` (each a small `NoteFx`): Note Repeats `nrep`, Strum `nstrum`, Latch `nlatch`, Note Length `nlen`, Quantize `nquant`, Velocity `nvel`, Note Filter `nfilt`, Mono `nmono`, Randomize `nrand`, Accent `nacc`, Note Delay `ndelay`. Their catalog entries and presets are written by `tools/native-ui/note_fx_catalog.py`; their pictures are `notePicture` in pictures.cpp (grey = as played, colour = as heard).
 - A new note device needs: its class and a line in `midi::isNoteDevice` (dev_midifx.h), `fm::scene::noteFxType` (model/scene.h), the registry (devices.cpp), the catalog, a row in mixer/fx_table.inc. Checks: `alnotefxcheck` (engine), `fortuan_native_extras_test --chain` (the "+" places with real clicks).
+- Part 2 (dev_notefx3.h): Harmonize (follows the chord lane), Step Sequencer, Bend and Note LFO. The last two send controllers to the instrument; the rule for them is in note-effects.md.
 - What other programs have and what is still open: docs/native-ui/note-effects.md.
 
 ## Own presets, effects on / off, right-click menus

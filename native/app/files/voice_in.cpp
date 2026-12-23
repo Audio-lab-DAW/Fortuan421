@@ -636,6 +636,7 @@ void VoiceIn::level(const std::string& track) {
     }
     if (!listens(track) || fTest == track) return;
     v.level = db;
+    heard(db);
     fSilent = db > -100 ? 0 : fSilent + 1;
     const Json* m = j.find("monitor");
     const double in = m ? m->getNum("inRate") : 0, out = j.getNum("rate");
@@ -656,7 +657,28 @@ void VoiceIn::level(const std::string& track) {
 
 // ------------------------------------------------------------------------------------------------ while it listens
 
+// A voice stands out from the room: 12 dB above the quietest of the last while, so a fan or a noisy input alone does not count for
+// long. The room's level falls at once and rises slowly (a held note is not the room), and what is louder than -23 dB always counts.
+bool RoomNoise::voice(double db, double seconds) {
+  if (db <= -100) return false;  // no input at all says nothing about the room
+  fRoom = std::min({db, fRoom + 0.25 * std::clamp(seconds, 0.0, 10.0), -35.0});
+  return db > std::max(-50.0, fRoom + 12);
+}
+
+void VoiceIn::heard(double db) {
+  const double t = wall();
+  if (fRoom.voice(db, t - fRoomAt)) fHeardAt = t;
+  fRoomAt = t;
+}
+
+bool VoiceIn::cortexHears() const {
+  if (wall() - fHeardAt > 8) return false;
+  for (auto& [track, kind] : fOn) if (kind == "cortex") return true;
+  return false;
+}
+
 void VoiceIn::tick() {
+  if (const bool h = cortexHears(); h != fHears) { fHears = h; if (onHears) onHears(); }
   if (!fShowSoon.empty()) {
     const std::string id = std::exchange(fShowSoon, "");
     if (fKeepOff.erase(id)) fF.syncMonitor();

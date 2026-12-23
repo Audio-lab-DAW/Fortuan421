@@ -167,18 +167,9 @@ std::string barsText(double bars) {
 // the bar
 
 void PianoRoll::buildPicBar() {
-  // the Window pill: over the clip's top right corner (absolute; placed by place())
-  // over the clip's top right corner: the pill every window has (its name and X), with "Window" as its own button
-  fClipPill = add<WinTab>("Notes", [this] { close(); }, nullptr, true);
-  fClipPill->plain();
-  fClipPill->shut->tip = "Close the note editor (Esc)";
-  fWinPill = fClipPill->addTool({"Window", nullptr, [this] { setHost(false); }, "Edit these notes in the window under the tracks"});
-  fClipPill->setHidden(true);
-
   PicBar* bar = add<PicBar>();
   fPicBar = bar;
   YGNodeStyleSetPositionType(bar->node(), YGPositionTypeAbsolute);
-  bar->setHidden(true);
   auto pill = [&](Ic ic, const char* text, bool drop, std::function<void()> f, const std::string& tip) {
     PicPill* b = bar->add<PicPill>(ic, text, drop, std::move(f));
     b->tip = tip;
@@ -191,7 +182,7 @@ void PianoRoll::buildPicBar() {
                                        {Tool::Slice, Ic::Scissors}, {Tool::Select, Ic::Select}, {Tool::Hand, Ic::Hand}, {Tool::Velocity, Ic::Velocity},
                                        {Tool::Zoom, Ic::Zoom}, {Tool::Listen, Ic::Speaker}};
   for (auto [t, ic] : tools) {
-    Button* b = pill(ic, "", false, [this, t = t] { setTool(t); }, std::string(toolName(t)) + ". Right-click: its settings");
+    Button* b = pill(ic, "", false, [this, t = t] { setTool(t); }, std::string(toolTip(t)) + ". Right-click: its settings");
     b->cmd = "note.tool" + std::to_string((int)t + 1);
     b->onRightClick = [this, t = t, b] { toolMenu(t, {b->winRect().left(), b->winRect().bottom() + 4}); };
     fPicTool[(int)t] = b;
@@ -231,18 +222,23 @@ void PianoRoll::buildPicBar() {
   bar->add<PicSep>(); ++fPicSeps;
   fPicVel = pill(Ic::Bars, "", false, [this] { velLane = !velLane; refreshBar(); fCanvas->invalidate(); }, "Show the velocity lane under the notes. Right-click: how velocity is shown");
   fPicVel->onRightClick = [this, below] { viewMenu(below(fPicVel)); };
-  Button* q = pill(Ic::Quantize, "", false, [this] { quantize(); }, "Quantize the selected notes, or all. Right-click: Quantize settings");
-  q->cmd = "note.quantize";
-  q->onRightClick = [this] { openQuantize(); };
-  pill(Ic::Dots, "", false, [this] { openQuantize(); }, "Quantize settings: grid, strength, swing, keep the feel")->cmd = "note.quantizeWindow";
   bar->add<PicSep>(); ++fPicSeps;
   fPicLink = pill(Ic::Link, "", false, [this] { link = !link; refreshBar(); if (link) syncFromArrange(); }, "Line the notes up with the arrangement");
   fPicCap = pill(Ic::Mic, "", false, [this] { capture(); }, "Capture what you just played as a new clip. Right-click: settings");
   fPicCap->onRightClick = [this, below] { captureMenu(below(fPicCap)); };
-  // no keyboard piano button (the transport bar has it) and no X (the pill at the top right has it): Ilja, 23 Dec 2026
+  // the window only: other tracks' notes faintly behind (in the clip a Shift-click on a clip does that)
+  fPicGhost = pill(Ic::Ghost, "", false, [this, below] { ghostMenu(below(fPicGhost)); }, "Ghosts: show other tracks' notes faintly behind these, to compare");
+  // at the right end: Window and the X. Nothing of the editor stands above its clip, where Grid, Overlap and the mouse
+  // tools are, and no keyboard piano button, the transport bar has it (Ilja, 23 Dec 2026).
+  // The floating window has its own pill for both.
+  fEndSep = bar->add<PicSep>(); ++fPicSeps;
+  fWinPill = pill(Ic::Window, "Window", false, [this] { setHost(false); }, "Edit these notes in a floating window of their own");
+  PicPill* shut = pill(Ic::Close, "", false, [this] { close(); }, "Close the note editor (Esc)");
+  shut->danger = true;
+  fShutPill = shut;
 }
 
-float PianoRoll::picBarWidth() const { return fn::ui::picBarWidth(fPicPills, fPicSeps); }
+float PianoRoll::picBarWidth() const { return fn::ui::picBarWidth(fPicPills, fPicSeps - (fEndSep && fEndSep->hidden())); }
 
 void PianoRoll::refreshPicBar() {
   if (!fPicBar) return;
@@ -263,6 +259,7 @@ void PianoRoll::refreshPicBar() {
   fPicSnd->setOn(noteSound);
   fPicLink->setOn(link);
   fPicCap->setOn(!played.empty());
+  fPicGhost->setOn(!ghostTracks.empty());
   if (fPicLane != velLane) { fPicLane = velLane; place(); }  // the bars float above the lane
 }
 

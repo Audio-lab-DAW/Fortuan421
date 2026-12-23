@@ -429,6 +429,54 @@ void testFloating(const std::string& out) {
     const int fast = glide("tracks scroll 11 points a frame", 0, 11, 60);
     const int side = glide("sideways 2 points a frame", 2, 0, 90);
     check(slow >= 88 && fast >= 58 && side >= 88, "the glass of the bar and of the devices panel (one picture) follows a scroll in every frame");
+    // The glass is renewed by itself: the devices are not painted for it, and the bar's buttons are one finished picture.
+    // Beside it the cost of painting all of that with it, as it was; and frame by frame it must look as painted in one go,
+    // also when a button under the pointer lights up, is pressed or the levels move while the tracks glide by.
+    int bars = 0, cards = 0;
+    const ui::View* barV = A->transportRow()->children()[0].get();
+    W.onPaint = [&](const ui::View* v) { for (const ui::View* p = v; p; p = p->parent()) { bars += p == barV; cards += p == D->chain(); } };
+    auto painted = [&] {
+      a.frame();
+      for (int i = 0; i < 21; ++i) { A->scrollBy(2, 0); a.frame(); if (!i) bars = cards = 0; }
+      return std::pair(bars, cards);
+    };
+    const auto apart = painted();
+    ui::Window::glassApart = false;
+    const auto with = painted();
+    W.onPaint = nullptr;
+    // (the strips between the devices are the arrangement's own: a device beside one is asked, not redrawn as a whole)
+    check(apart.first == 0 && with.first > 0 && apart.second < with.second, "a sideways scroll paints no button of the bar, and the devices are not painted for the glass (" +
+          std::to_string(apart.first) + " of " + std::to_string(with.first) + ", " + std::to_string(apart.second) + " of " + std::to_string(with.second) + ")");
+    glide("the same with all that lies on it painted again", 2, 0, 90);
+    ui::Window::glassApart = true;
+    glide("sideways again", 2, 0, 90);
+    auto grab = [&] { SkBitmap b; b.allocPixels(a.surf->imageInfo()); a.surf->readPixels(b, 0, 0); return b; };
+    int worst = 0;
+    std::string at;
+    const auto& groups = barV->children();
+    for (int i = 0; i < 24; ++i) {
+      A->scrollBy(3, i % 5 == 4 ? 2 : 0);
+      const SkRect g = groups[(size_t)i % groups.size()]->winRect();
+      a.app->pointer({PointerEvent::Move, g.left() + 12, g.centerY()});  // lights up what is there
+      if (i == 9) A->toggleLoop();
+      for (auto* m : A->headers()->meterViews()) m->setLevel(0.2f + 0.03f * i, 0.5f);
+      a.frame();
+      if (i % 4 != 3) continue;  // some frames in a row by themselves, then beside the whole
+      const SkBitmap one = grab();
+      W.invalidateAll();
+      ui::Window::glassApart = false;  // the whole pane, all buttons painted
+      W.draw(a.surf->getCanvas(), a.surf->width(), a.surf->height(), a.scale, a.now);
+      ui::Window::glassApart = true;
+      const SkBitmap two = grab();
+      int n = 0;
+      SkIRect in = SkIRect::MakeEmpty();
+      for (int y = 0; y < one.height(); ++y) for (int x = 0; x < one.width(); ++x) if (one.getColor(x, y) != two.getColor(x, y) && off(one.getColor(x, y), two.getColor(x, y)) > 6) { ++n; in.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
+      if (n > worst) { worst = n; at = " in frame " + std::to_string(i) + " at " + std::to_string(in.left()) + ", " + std::to_string(in.top()) + " (" + std::to_string(in.width()) + " x " + std::to_string(in.height()) + ")"; a.png("float-apart-whole.png"); }
+    }
+    check(worst < 200, "renewed by itself the glass and the bar look as painted in one go, at most " + std::to_string(worst) + " pixels differ" + at);
+    A->toggleLoop();
+    a.app->pointer({PointerEvent::Move, 900, 300});
+    a.settle(1);
   }
   const int picsNow = A->foot()->pictures;
   // a change under the panel paints nothing at once, the glass follows
@@ -929,6 +977,30 @@ void testChainPlus(const std::string& out) {
   a.settle();
   check(add("limit") && types(1) == "limit comp", "it adds before the first effect: " + types(1));
   (void)shown;
+  // part 2: the four devices are in the list, Harmonize gets the chord lane, the Step Sequencer has its own tabs
+  a.app->key({true, false, Key::Escape, 0});
+  A->selectTrack(0);
+  a.settle();
+  press(plus("add note effect")[0]);
+  std::string have;
+  for (auto* c : D->browser()->visibleCards()) have += c->def().type + " ";
+  bool four = true;
+  for (const char* t : {"nharm ", "nseq ", "nbend ", "nlfo "}) four &= have.find(t) != std::string::npos;
+  check(four, "Harmonize, Step Sequencer, Bend and Note LFO are among the note effects");
+  check(add("nharm") && types(0).rfind("nharm", 0) == 0, "Harmonize is added: " + types(0));
+  a.song()->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}, {8, 2, 7, "dom7"}});
+  const std::string scene = fm::json::toText(fm::scene::build(a.song()->value(), fm::scene::Options{}));
+  check(scene.find("\"hcl\":\"0,4,145;4,4,529;8,2,2212\"") != std::string::npos, "the scene gives Harmonize the chord lane as beat, length and notes");
+  a.app->key({true, false, Key::Escape, 0});
+  a.settle();
+  press(plus("add note effect")[0]);
+  check(add("nseq"), "the Step Sequencer is added");
+  if (const auto* d = dev::Catalog::get().fx("nseq"))
+    check(d->tabs.size() == 5 && d->tabs[0].name == "Play" && d->tabs[1].name == "Pitch" && d->tabs[3].name == "Level", "its tabs are Play, two for the pitches and two for the levels");
+  else check(false, "the Step Sequencer is in the catalog");
+  a.png("plus-part2.png");
+  a.app->key({true, false, Key::Escape, 0});
+  a.settle();
 }
 
 // the devices stand close together, a gap opens under the pointer, and the row scrolls as one from edge to edge (Ilja, 23 Dec 2026)
@@ -944,6 +1016,7 @@ void testCloseRow(const std::string& out) {
   a.settle();
   C->panel("inst")->showParams(false);  // short enough for several gaps on the screen
   C->panel("c0")->showParams(false);
+  C->panel("c1")->showParams(false);
   a.settle(0.6);
   std::vector<dev::ChainPlus*> plus;
   auto find = [&] {
@@ -967,19 +1040,37 @@ void testCloseRow(const std::string& out) {
   check(plus.size() == 4, "a \"+\" in each gap: " + std::to_string(plus.size()));
   a.png("close-rest.png");
   auto move = [&](float x, float y) { a.app->pointer({PointerEvent::Move, x, y}); };
+  {  // at rest only a small "+" floats between two devices, in the middle of the gap
+    SkBitmap with, none;
+    with.allocPixels(a.surf->imageInfo());
+    none.allocPixels(a.surf->imageInfo());
+    a.surf->readPixels(with, 0, 0);
+    for (auto* p : plus) p->setHidden(false), p->set(p->note(), p->before(), false);
+    a.settle(0.3);
+    a.surf->readPixels(none, 0, 0);
+    int off = 0, wide = 0;
+    for (auto* p : plus) {
+      const SkRect g = p->winRect();
+      for (int y = (int)g.top(); y < (int)g.bottom(); ++y) for (int x = (int)g.left(); x < (int)g.right(); ++x) if (with.getColor(x, y) != none.getColor(x, y)) { ++off; wide += std::fabs(y + 0.5f - g.centerY()) > 5; }
+      p->set(p->note(), p->before(), true);
+    }
+    check(off > 20 && off < 4 * 80 && wide == 0, "at rest a small \"+\" floats between the devices: " + std::to_string(off) + ", " + std::to_string(wide));
+  }
   for (size_t i : {size_t(0), size_t(1), size_t(2)}) {
     const SkRect g = plus[i]->winRect();
+    a.settle(1);  // the clock rested: the wait counts from the next frame
     move(g.centerX(), g.centerY() - 60);
     a.frame(); a.frame();
+    check(cards() == R, "nothing moves at once on gap " + std::to_string(i));
     move(g.centerX(), g.top() - 60);
-    const long f0 = a.frames;
     a.settle(0.4);
     check(cards() == R, "a pointer that only passes over gap " + std::to_string(i) + " moves nothing");
-    (void)f0;
-    move(g.centerX(), g.centerY());
-    a.settle(0.5);
+    move(g.centerX(), g.centerY() + 70);
+    float seam = 0;
+    for (int f = 0; f < 30; ++f) { a.frame(); seam = std::max(seam, std::fabs(plus[i]->winRect().centerX() - g.centerX())); }
     auto O = cards();
-    check(std::fabs(O[i + 1].left() - O[i].right() - 26) < 0.6f && std::fabs(O[i].left() - R[i].left()) < 0.6f, "resting on gap " + std::to_string(i) + " opens it, to the right");
+    check(std::fabs(O[i + 1].left() - O[i].right() - 30) < 0.6f, "resting anywhere on gap " + std::to_string(i) + " opens it");
+    check(seam < 0.6f && std::fabs(R[i].left() - O[i].left() - 11) < 0.6f && std::fabs(O[i + 1].left() - R[i + 1].left() - 11) < 0.6f, "the devices go apart to both sides, the seam stays under the pointer");
     check(plus[i]->hovered(), "the pointer is still on it");
     a.png("close-open-" + std::to_string(i) + ".png");
     const long still = a.frames;
@@ -989,10 +1080,104 @@ void testCloseRow(const std::string& out) {
     a.settle(0.6);
     check(cards() == R, "it closes again when the pointer leaves");
   }
-  {  // found a little beyond the gap beside the "+", but the device's own controls elsewhere stay
+  {  // found a little beyond the gap, over its whole height
     const SkRect g = plus[2]->winRect();
-    check(a.app->ui().viewAt({g.left() - 3, g.centerY()}) == plus[2], "the pointer finds the \"+\" on the edge of the device before it");
-    check(a.app->ui().viewAt({g.left() - 3, g.centerY() - 60}) != plus[2], "only beside the \"+\"");
+    check(a.app->ui().viewAt({g.left() - 3, g.centerY() - 60}) == plus[2], "the pointer finds the seam on the edge of the device before it");
+    check(a.app->ui().viewAt({g.left() - 8, g.centerY()}) != plus[2] && a.app->ui().viewAt({g.right() + 5, g.centerY()}) != plus[2], "but not further in");
+  }
+  {  // with effect plug-ins on this computer an effect's place has two buttons, one over the other; before the instrument one
+    dev::DeviceDef pl = *dev::Catalog::get().fx("limit");
+    pl.type = "vst3~test";
+    pl.name = "Test plug-in";
+    pl.group = "VST3";
+    pl.path = "/none.vst3";
+    pl.uid = "0";
+    dev::Catalog::setPlugins({pl});
+    const SkRect g = plus[2]->winRect(), n = plus[0]->winRect();
+    move(n.centerX(), n.centerY());
+    a.settle(0.5);
+    check(!plus[0]->both(), "before the instrument there is one button");
+    a.png("plus-note.png");
+    move(g.centerX(), g.centerY() + 50);
+    a.settle(0.5);
+    check(plus[2]->both(), "between effects there are two");
+    a.png("plus-two.png");
+    a.click({g.centerX(), g.centerY() + 50});
+    a.settle(0.5);
+    check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::Plugins, "the lower one opens the browser with the plug-ins only");
+    const SkRect now = plus[2]->winRect();  // the row is a little smaller under the open browser
+    a.click({now.centerX(), now.centerY() - 50});
+    a.settle(0.5);
+    check(D->browserOpen() && D->browser()->only() == dev::BrowserDrawer::All, "the upper one with every effect");
+    dev::Catalog::setPlugins({});
+    D->closeBrowser();
+    move(700, 200);
+    a.settle(0.6);
+    check(cards() == R, "closed again");
+  }
+  {  // a device in the hand: the row opens where it lands
+    auto ids = [&] { std::string s; for (auto& x : C->spots()) s += (s.empty() ? "" : " ") + x.id; return s; };
+    auto gapOf = [&] { auto O = cards(); int k = -1; for (size_t i = 1; i < O.size(); ++i) if (O[i].left() - O[i - 1].right() > 40) k = (int)i - 1; return k; };
+    auto hold = [&](SkPoint from, SkPoint to) {
+      move(from.x(), from.y());
+      a.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+      for (int i = 1; i <= 10; ++i) { a.app->pointer({PointerEvent::Move, from.x() + (to.x() - from.x()) * i / 10, from.y() + (to.y() - from.y()) * i / 10, 0, 1, 0}); a.frame(); }
+      a.settle(0.4);
+    };
+    auto drop = [&](SkPoint p) { a.app->pointer({PointerEvent::Up, p.x(), p.y(), 0, 1, 0}); a.settle(0.5); };
+    check(ids() == "inst c0 c1 c2", "the row to start with: " + ids());
+    const SkPoint rail{R[4].left() + 14, R[4].top() + 120}, onC0{R[2].left() + 30, R[2].centerY()}, onInst{R[1].left() + 30, R[1].centerY()};
+    hold(rail, onC0);
+    check(gapOf() == 1, "a device dragged along the row: the devices part before the filter, " + std::to_string(gapOf()));
+    a.png("drag-row.png");
+    const long still = a.frames;
+    a.settle(0.5);
+    check(a.frames - still <= 1 && gapOf() == 1, "held still it takes no frames and stays: " + std::to_string(a.frames - still));
+    for (int f = 0; f < 12; ++f) { a.app->pointer({PointerEvent::Move, onInst.x(), onInst.y(), 0, 1, 0}); a.frame(); }
+    a.settle(0.4);
+    check(gapOf() == -1, "an effect opens nothing before the instrument");
+    a.app->pointer({PointerEvent::Move, onC0.x(), onC0.y(), 0, 1, 0});
+    a.settle(0.4);
+    drop(onC0);
+    check(ids() == "inst c2 c0 c1", "let go it stands there: " + ids());
+    a.song()->undo();
+    a.app->arrangement()->edited(true);
+    a.settle();
+    check(ids() == "inst c0 c1 c2", "one undo brings it back: " + ids());
+    // out of the browser
+    auto card = [&](const std::string& type) { SkRect r = SkRect::MakeEmpty(); for (auto* c : D->browser()->visibleCards()) if (c->def().type == type) r = c->winRect(); return r; };
+    D->openBrowser(false);
+    a.settle(0.6);
+    const auto Q = cards();
+    const SkRect lim = card("limit"), rep = card("nrep");
+    const SkPoint before1{Q[3].left() + 30, Q[3].centerY()}, first{Q[1].left() + 30, Q[1].centerY()};
+    check(!lim.isEmpty() && !rep.isEmpty(), "the browser shows a limiter and the note repeats");
+    hold(lim.center(), before1);
+    check(gapOf() == 2, "a device out of the browser opens the place it lands in, " + std::to_string(gapOf()));
+    a.png("drag-browser.png");
+    drop(before1);
+    check(C->spots().size() == 5 && C->panel(C->spots()[2].id) && C->panel(C->spots()[2].id)->def().type == "limit", "and lands there: " + ids());
+    check(D->browserOpen(), "the browser stays open");
+    D->showDevice("");
+    a.settle(0.6);
+    hold(rep.center(), {cards()[2].centerX() + 30, first.y()});
+    check(gapOf() == -1, "a note effect opens nothing after the instrument");
+    a.app->pointer({PointerEvent::Move, first.x(), first.y(), 0, 1, 0});
+    a.settle(0.4);
+    check(gapOf() == 0, "but before it");
+    a.png("drag-note.png");
+    drop(first);
+    check(!C->spots()[0].inst && C->panel(C->spots()[0].id)->def().type == "nrep", "the note effect stands before the instrument: " + ids());
+    const size_t n = C->spots().size();
+    hold(lim.center(), {700, 200});
+    drop({700, 200});
+    check(C->spots().size() == n && gapOf() == -1, "let go outside the row: nothing happens");
+    D->closeBrowser();
+    while (a.song()->history().undoSteps().size() > 0) a.song()->undo();
+    a.app->arrangement()->edited(true);
+    a.settle();
+    find();
+    check(ids() == "inst c0 c1 c2", "back to the start: " + ids());
   }
   C->panel("inst")->showParams(true);
   C->panel("c0")->showParams(true);

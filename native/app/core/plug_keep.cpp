@@ -8,6 +8,7 @@
 #include "devices/plug_face.h"
 #include "song/knobs.h"
 #include "plugins/faces.h"
+#include "plugins/pic_keeper.h"
 #include "plugins/plugins.h"
 #include "song/song.h"
 #include "yoga/Yoga.h"
@@ -77,6 +78,23 @@ void AppCore::tellPlugins(bool asked) {
   fToldPlugins = true;
 }
 
+namespace {
+// the plug-in of the song with this key: its type in the catalog
+std::string typeOfKey(const song::Song* s, const std::string& key) {
+  const fm::Value T = s ? s->value().get("tracks") : fm::Value();
+  auto is = [&](const fm::Value& d) {
+    const fm::Value p = dev::songPlug(d);
+    return p.isObj() && p.get("key").str() == key ? dev::plugType(std::string(p.get("path").str()), std::string(p.get("uid").str())) : std::string();
+  };
+  for (size_t t = 0; t < T.size(); ++t) {
+    if (auto k = is(T.at(t).get("inst")); !k.empty()) return k;
+    const fm::Value F = T.at(t).get("fx");
+    for (size_t i = 0; i < F.size(); ++i) if (auto k = is(F.at(i)); !k.empty()) return k;
+  }
+  return "";
+}
+}  // namespace
+
 void AppCore::wirePlugs(bool atStart) {
   fToldPlugins = fPlug->list().when != 0;
   auto& prefs = fFrame->prefs;
@@ -129,6 +147,14 @@ void AppCore::wirePlugs(bool atStart) {
   };
   fPlug->watch(this, [this] { fDevices->browser()->scanMoved(); });
   if (atStart) fUi.root()->add<ScanClock>(*this);
+  dev::setPlugPicText(&fText);
+  if (const std::string dir = atStart ? fHost.settingsDir() + "/plug-pics" : std::string(); !dir.empty()) {
+    fPics = fUi.root()->add<plug::PicKeeper>(*fPlug, dir, [this] { fHost.wakeFromThread(); });
+    fPics->playing = [this] { return fArr->playing(); };
+    fPics->typeOf = [this](const std::string& key) { return typeOfKey(fArr->song(), key); };
+    fPics->onMoved = [this] { if (auto* b = fDevices->browser()) b->invalidate(); };
+    fPics->begin();
+  }
   auto* clock = fUi.root()->add<PlugClock>(*this);
   fPlug->onTouched = [clock] { clock->touch(); };
   fPlug->onState = [this](const std::string& key, const std::string& state) {
@@ -144,6 +170,18 @@ void AppCore::wirePlugs(bool atStart) {
   fPlug->zoomOf = [this](const std::string& key) { return fArr->song() ? fArr->song()->plugZoom(key) : 0; };
   fPlug->keepZoom = [this](const std::string& key, double z) {
     if (song::Song* s = fArr->song(); s && s->knowsPlug(key)) s->setPlugZoom(key, z);
+  };
+  prefs.define("plugwin.looks", frame::Json(std::string()));  // {"Kick 3":{"z":1.5,"drag":"zoom"}}
+  fPlug->lookOf = [this](const std::string& name) {
+    const auto all = frame::Json::parse(fFrame->prefs.text("plugwin.looks"));
+    const auto* one = all.find(name);
+    return one ? *one : frame::Json::object();
+  };
+  fPlug->keepLook = [this](const std::string& name, const frame::Json& look) {
+    auto all = frame::Json::parse(fFrame->prefs.text("plugwin.looks"));
+    if (all.type != frame::Json::Obj) all = frame::Json::object();
+    all.set(name, look);
+    fFrame->prefs.set("plugwin.looks", frame::Json(all.dump()));
   };
   fFaces = fUi.root()->add<plug::Faces>(*fPlug);
   fFaces->onName = [this](const std::string& key, std::string& name, std::string& vendor, bool& inst) {
@@ -221,6 +259,9 @@ void AppCore::unwirePlugs() {
   song::Song::beforeWrite = nullptr;
   song::Song::plugCopied = nullptr;
   dev::plugLeaves = nullptr;
+  dev::setPlugPicText(nullptr);
+  if (fPics) fUi.root()->removeChild(fPics);  // before the plug-ins' host it asks
+  fPics = nullptr;
 }
 
 void AppCore::settlePlugs() {

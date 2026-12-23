@@ -16,12 +16,15 @@ static void ok(bool c, const std::string& what) { if (c) { oks++; printf("ok   %
 
 struct Got { long f; int p; double v; bool on; };
 static std::vector<Got> LOG; static long CLK = 0;
+struct Ctl { long f; int kind, num; double v; };
+static std::vector<Ctl> CTL;
 struct Rec : inst::Instrument {
     const std::vector<inst::ParamInfo>& params() const override { static std::vector<inst::ParamInfo> none; return none; }
     long at = 0;
     void onNoteOn(int p, double v) override { LOG.push_back({CLK + at, p, v, true}); }
     void onNoteOff(int p) override { LOG.push_back({CLK + at, p, 0, false}); }
     void onAllOff() override {}
+    bool control(int kind, int num, double v) override { CTL.push_back({CLK, kind, num, v}); return true; }   // what a Bend or a Note LFO sends
     void renderSpan(float* L, float* R, int n) override { for (int i = 0; i < n; i++) L[i] = R[i] = 0; at += n; }
 };
 static std::string dir;
@@ -146,6 +149,57 @@ int main() {
         ok(!ons(LOG).empty() && balanced(LOG) && !n.noteFxBusy(), std::string(ty) + ": live keys play and end");
     }
     expect("a strummed chord, then repeated", ons(run(fx("chord", "\"notes\":[0,7]") + "," + fx("nstrum", "\"ms\":250") + "," + fx("nlen", "\"sync\":\"1/16\""), N(60, 0, 2), 3)), "60@0.000 67@0.500");
+
+    // ---- part 2 (dev_notefx3.h): Harmonize, Step Sequencer, Bend, Note LFO
+    {   const std::string lane = "\"hcl\":\"0,4,145;4,4,529\"";   // C major (C E G), then A minor (A C E)
+        expect("harmonize: notes move to the chord", ons(run(fx("nharm", lane), N(62, 0, .5) + "," + N(65, 1, .5) + "," + N(62, 4, .5) + "," + N(67, 5, .5) + "," + N(61, 9, .5), 10)), "60@0.000 64@1.000 60@4.000 69@5.000 61@9.000");
+        expect("harmonize: only up, only down", ons(run(fx("nharm", lane + ",\"snap\":\"up\"") , N(62, 0, .5), 2)), "64@0.000");
+        expect("harmonize down", ons(run(fx("nharm", lane + ",\"snap\":\"down\""), N(63, 0, .5), 2)), "60@0.000");
+        { auto v = run(fx("nharm", lane + ",\"add\":2"), N(60, 0, 1), 3); auto o = ons(v); expect("harmonize: two more chord notes above", o, "60@0.000 64@0.000 67@0.000"); ok(balanced(v) && std::fabs(o[1].v - .64) < 1e-9, "harmonize: the added notes are softer, all end"); }
+        { auto v = run(fx("nharm", lane + ",\"add\":1"), N(67, 2, 4), 8); std::string t; for (auto& x : v) { char b[40]; snprintf(b, sizeof b, "%s%d@%.3f ", x.on ? "+" : "-", x.p, x.f / FPB); t += b; }
+          ok(balanced(v) && t == "+67@2.000 +72@2.000 -67@4.000 +69@4.000 -69@6.000 -72@6.000 ", "harmonize: a held note moves on when the chord changes: " + t); }
+        expect("harmonize: follow off, the note stays", ons(run(fx("nharm", lane + ",\"follow\":false"), N(67, 2, 4), 8)), "67@2.000");
+        { auto b = run(fx("nharm", lane + ",\"add\":1"), N(67, 2, 4), 8, 1.5); std::string t; for (auto& x : b) { char q[40]; snprintf(q, sizeof q, "%s%d@%.3f ", x.on ? "+" : "-", x.p, x.f / FPB); t += q; }
+          ok(t == "+67@2.000 +72@2.000 -67@4.000 +69@4.000 -69@6.000 -72@6.000 ", "harmonize: the same after a start in the middle: " + t); }
+        expect("harmonize: no chord lane, nothing changes", ons(run(fx("nharm", ""), N(61, 0, .5), 2)), "61@0.000");
+    }
+    expect("step sequencer: a held key plays the row", ons(run(fx("nseq", "\"rate\":\"1/8\",\"steps\":4,\"n1\":0,\"n2\":3,\"n3\":7,\"n4\":12"), N(60, 0, 2.4), 4)), "60@0.000 63@0.500 67@1.000 72@1.500 60@2.000");
+    expect("step sequencer: a step at level 0 rests", ons(run(fx("nseq", "\"rate\":\"1/8\",\"steps\":4,\"n2\":3,\"v2\":0,\"n3\":7,\"n4\":0"), N(60, 0, 1.9), 4)), "60@0.000 67@1.000 60@1.500");
+    expect("step sequencer backward", ons(run(fx("nseq", "\"rate\":\"1/8\",\"steps\":3,\"n1\":0,\"n2\":2,\"n3\":4,\"dir\":\"back\""), N(60, 0, 1.4), 4)), "64@0.000 62@0.500 60@1.000");
+    expect("step sequencer to and fro", ons(run(fx("nseq", "\"rate\":\"1/8\",\"steps\":3,\"n1\":0,\"n2\":2,\"n3\":4,\"dir\":\"pend\""), N(60, 0, 2.9), 4)), "60@0.000 62@0.500 64@1.000 62@1.500 60@2.000 62@2.500");
+    expect("step sequencer in a scale", ons(run(fx("nseq", "\"rate\":\"1/8\",\"steps\":2,\"n1\":1,\"n2\":6,\"scale\":\"major\",\"root\":0"), N(60, 0, .9), 2)), "60@0.000 65@0.500");
+    { auto a = run(fx("nseq", "\"rate\":\"1/16\",\"steps\":5,\"n2\":3,\"n3\":7,\"n4\":10,\"n5\":12,\"dir\":\"rand\",\"swing\":40"), N(60, 0, 8), 9), b = run(fx("nseq", "\"rate\":\"1/16\",\"steps\":5,\"n2\":3,\"n3\":7,\"n4\":10,\"n5\":12,\"dir\":\"rand\",\"swing\":40"), N(60, 0, 8), 9, 3.1);
+      ok(balanced(a) && ons(a).size() == 32 && same(ons(a, 3.2), ons(b, 3.2), 1), "step sequencer by chance: the same steps after a start in the middle"); }
+    {   CTL.clear(); auto v = run(fx("nbend", "\"from\":-12,\"ms\":250,\"curve\":\"line\""), N(60, 1, 1), 3);
+        expect("bend: the note itself is as played", ons(v), "60@1.000");
+        bool rise = !CTL.empty(), kinds = true; double first = 0, last = 0; long firstF = 0, lastNon0 = 0; for (size_t i = 0; i < CTL.size(); i++) { kinds &= CTL[i].kind == 4; if (i == 0) { first = CTL[i].v; firstF = CTL[i].f; } if (i && CTL[i].v < CTL[i - 1].v - 1e-9) rise = false; if (CTL[i].v != 0) lastNon0 = CTL[i].f; last = CTL[i].v; }
+        ok(rise && kinds && std::fabs(first + 12) < 1e-9 && std::labs(firstF - 24000) <= 128 && last == 0 && std::labs(lastNon0 - 36000) <= 256, "bend: from an octave below up to the pitch in 250 ms, then back at 0 (" + std::to_string(CTL.size()) + " values)");
+        CTL.clear(); run(fx("nbend", "\"mode\":\"glide\",\"ms\":100"), N(60, 0, 1) + "," + N(67, 1, 1), 3);
+        ok(!CTL.empty() && std::fabs(CTL[0].v + 7) < 1e-9 && std::labs(CTL[0].f - 24000) <= 128 && CTL.back().v == 0, "bend as a glide: the second note comes in from the first");
+        CTL.clear(); run(fx("nbend", "\"when\":\"legato\",\"from\":-5,\"ms\":100"), N(60, 0, 1) + "," + N(67, 2, 2) + "," + N(69, 3, .5), 5);
+        ok(!CTL.empty() && std::labs(CTL[0].f - 72000) <= 128 && std::fabs(CTL[0].v + 5) < 1e-9, "bend only on tied notes: the first two stay straight");
+        CTL.clear(); run(fx("nbend", "\"from\":-12,\"ms\":250") + "," + fx("ndelay", "\"ms\":0") , N(60, 0, 1), 2); ok(!CTL.empty() && std::fabs(CTL[0].v + 12) < 1e-9, "a bend passes through a device after it");
+        CTL.clear(); { auto g = load(fx("nbend", "\"from\":-12,\"ms\":2000"), N(60, 0, 1)); LOG.clear(); play(*g, 0, 12800); JValue s; std::string e; parseJson("{\"from\":-12,\"ms\":2000}", s, e); g->nodes[0].chain->slot(0).on = false; play(*g, 12800, 14080); }
+        ok(!CTL.empty() && CTL.back().v == 0, "a bend that is switched off leaves the pitch at 0");
+    }
+    {   CTL.clear(); run(fx("nlfo", "\"hz\":5,\"depth\":100"), N(60, 0, 1), 6);
+        double mx = 0, mn = 0; bool k = !CTL.empty(); for (auto& c : CTL) { k &= c.kind == 4; mx = std::max(mx, c.v); mn = std::min(mn, c.v); }
+        ok(k && mx > 1.9 && mx <= 2.0 + 1e-9 && mn < -1.9 && CTL.back().v == 0, "note lfo on the pitch: two semitones each way while the note sounds, then 0");
+        CTL.clear(); run(fx("nlfo", "\"to\":\"wheel\",\"sync\":\"1/4\",\"shape\":\"up\",\"depth\":50,\"delay\":250,\"fade\":250"), N(60, 0, 2), 3);
+        bool w = !CTL.empty(); double atQ = -1, at1 = -1, top = 0; for (auto& c : CTL) { w &= c.kind == 1 && c.num == 1 && c.v >= 0; if (c.f <= 6000) atQ = std::max(atQ, c.v); if (c.f >= 47000 && c.f < 47900) at1 = c.v; top = std::max(top, c.v); }
+        ok(w && atQ == 0 && top <= .5 + 1e-9 && at1 > .45, "note lfo on the wheel: waits, fades in, a ramp in time, never over its depth");
+        CTL.clear(); auto a = run(fx("nlfo", "\"to\":\"press\",\"shape\":\"rand\",\"sync\":\"1/8\",\"start\":\"free\""), N(60, 0, 4), 4); auto c1 = CTL; CTL.clear(); run(fx("nlfo", "\"to\":\"press\",\"shape\":\"rand\",\"sync\":\"1/8\",\"start\":\"free\""), N(60, 0, 4), 4, 2); 
+        bool eq = !CTL.empty(); for (auto& c : CTL) { bool f = false; for (auto& d : c1) if (d.f == c.f) { f = true; eq &= std::fabs(d.v - c.v) < 1e-12 && d.kind == 3; } eq &= f; }
+        ok(eq, "note lfo by chance on the song's beat: the same steps after a start in the middle");
+    }
+    for (const char* ty : {"nharm", "nseq", "nbend", "nlfo"}) {
+        const std::string f = fx(ty, ty == std::string("nharm") ? "\"hcl\":\"0,8,145;8,8,529\",\"add\":2" : ""), song = chords + "," + N(60, 4, .5) + "," + N(64, 4, .5) + "," + N(67, 4.5, .5) + "," + N(57, 5, 1) + "," + N(60, 5, 1);
+        auto a = run(f, song, 8), c2 = run(f, song, 8, 0, 512);
+        ok(balanced(a) && !ons(a).empty(), std::string(ty) + ": every note ends"); ok(same(ons(a), ons(c2), 1), std::string(ty) + ": the same in blocks of 512");
+        auto g = load(f, ""); g->liveOnly = true; LOG.clear(); BusNode& n = g->nodes[0]; n.nOn(0, 60, .8, -1, 128, 48000); n.nOn(0, 64, .8, -1, 128, 48000); play(*g, 0, 12800); n.nOff(0, 60, 128); n.nOff(0, 64, 128); play(*g, 12800, 25600);
+        n.nOn(0, 60, .8, -1, 128, 48000); n.nOn(0, 64, .8, -1, 128, 48000); play(*g, 25600, 38400); n.nOff(0, 60, 128); n.nOff(0, 64, 128); play(*g, 38400, 140000);
+        ok(!ons(LOG).empty() && balanced(LOG) && !n.noteFxBusy(), std::string(ty) + ": live keys play and end");
+    }
 
     // ---- the chain's order
     const std::string ch = fx("chord", "\"notes\":[0,4,7]"), ar = fx("arp", "\"style\":\"up\"");

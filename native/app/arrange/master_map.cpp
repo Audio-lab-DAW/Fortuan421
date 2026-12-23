@@ -267,16 +267,20 @@ void MasterMap::paint(SkCanvas* c, const Ctx& x, const SkRect& row, const SkRect
   const float line = view == Loud ? base : mid;
   c->drawRect(SkRect::MakeLTRB(L, line, R, line + 1), fill(0x12ffffff));
   const float col = view == Loud ? 2 : 1;
-  const int per = std::max(1, (int)std::lround(kPerBeat * col / ppb)), N = cells();
+  const int N = cells();
   const double mgd = 20 * std::log10(std::max(1e-6, mg));
   float was1 = 0, was2 = 0;
   bool have = false;
-  // columns sit on a fixed grid, so a part that is redrawn alone meets the rest
-  for (float px = start + std::floor(std::max(0.f, L - start) / col) * col; px < R; px += col) {
-    const int i0 = (int)std::floor((x0 + px / ppb) * kPerBeat + 1e-6);
-    if (i0 < 0) continue;
+  // the columns count from the song's start, each with all the cells under it: a part that is redrawn alone meets the rest, and
+  // no column changes its shape while the song scrolls
+  const float dev = std::max(1.f, c->getTotalMatrix().getScaleX()), org = (float)(std::round(-x0 * ppb * dev) / dev);
+  for (int64_t k = (int64_t)std::floor((L - org) / col);; ++k) {
+    const float px = org + k * col;
+    if (px >= R) break;
+    if (k < 0) continue;
+    const int i0 = (int)std::floor(k * col / ppb * kPerBeat + 1e-6);
     if (i0 >= N) break;
-    const int i1 = std::min(N, i0 + per);
+    const int i1 = std::min(N, std::max(i0 + 1, (int)std::floor((k + 1) * col / ppb * kPerBeat + 1e-6)));
     if (view == Loud) {
       float lu = -120, pk = 0;
       bool got = false;

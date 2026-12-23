@@ -7,6 +7,7 @@
 //   "Fortuan Native.app/Contents/MacOS/Fortuan Native" --selftest <dir>   offscreen Metal check (CI), no window
 //   ... --selftest-window <dir>                                            opens the window, runs 4 s, writes fps
 #import <Cocoa/Cocoa.h>
+#import <ColorSync/ColorSync.h>
 #import <CoreVideo/CoreVideo.h>
 #import <MediaAccessibility/MediaAccessibility.h>
 #import <Metal/Metal.h>
@@ -47,6 +48,7 @@
 #include "frame/update_install.h"
 #include "bench/b1.h"
 #include "platform/gpu_selftest.h"
+#include "platform/window_place.h"
 
 #ifdef FN_PREVIEW  // the live preview app (tools/native-app/preview_mac.sh): beside the installed Fortuan, never mixed with it
 #define FN_APP_NAME "Fortuan Preview"
@@ -174,6 +176,8 @@ class MacWindow : public fn::Host {
   // selftest-window
   std::string selftestDir;
   double selftestStart = -1;
+  std::string topCheck;
+  std::string checkTop();
 
   void requestFrame() override;
   NSCursor* cursor = NSCursor.arrowCursor;
@@ -253,6 +257,83 @@ class MacWindow : public fn::Host {
   std::function<void()> rebuildMenu;
   void menusChanged() override { if (rebuildMenu) rebuildMenu(); }
   void toggleFullScreen() override { [window toggleFullScreen:nil]; }
+
+  // ---- no title bar: the system's own close, minimize and zoom buttons stand in the song tabs' row
+  bool full = false;     // in full screen, or on the way there: macOS keeps the buttons in the bar it slides in
+  float topH = 27;       // that row's height
+  float buttonStep = 0;  // from one button to the next, as macOS had them
+  static constexpr float kButtonsX = 10;
+  NSArray<NSButton*>* buttons() {
+    NSButton *c = [window standardWindowButton:NSWindowCloseButton], *m = [window standardWindowButton:NSWindowMiniaturizeButton],
+             *z = [window standardWindowButton:NSWindowZoomButton];
+    return c && m && z ? @[ c, m, z ] : @[];
+  }
+  fn::WindowTop windowTop() override {
+    fn::WindowTop t;
+    NSArray<NSButton*>* b = buttons();
+    if (full || !b.count) return t;
+    if (buttonStep <= 0) buttonStep = std::max(18.0, std::fabs(b[1].frame.origin.x - b[0].frame.origin.x));
+    t.left = kButtonsX + 2 * buttonStep + b[2].frame.size.width + 8;
+    return t;
+  }
+  void windowTopHeight(float h) override { topH = h; placeButtons(); }
+  // macOS puts them back at its own place when the window changes size or state: again after each of those
+  void placeButtons() {
+    NSArray<NSButton*>* b = buttons();
+    if (full || !b.count || buttonStep <= 0) return;
+    NSView* bar = b[0].superview.superview;  // as high as the row, so that the buttons in its middle can be pressed
+    if (!bar || !bar.superview) return;
+    const NSRect f = NSMakeRect(0, bar.superview.bounds.size.height - topH, bar.superview.bounds.size.width, topH);
+    if (!NSEqualRects(bar.frame, f)) bar.frame = f;
+    for (NSUInteger i = 0; i < 3; ++i) {
+      const NSPoint p = NSMakePoint(kButtonsX + i * buttonStep, std::round((topH - b[i].frame.size.height) / 2));
+      if (!NSEqualPoints(b[i].frame.origin, p)) [b[i] setFrameOrigin:p];
+    }
+  }
+  void setFull(bool on) {
+    if (full == on) return;
+    full = on;
+    window.titlebarAppearsTransparent = !on;  // the bar that slides in over the tabs there is an ordinary one
+    window.titleVisibility = on ? NSWindowTitleVisible : NSWindowTitleHidden;
+    if (core) core->windowTopChanged();
+    placeButtons();
+  }
+
+  // ---- the window opens where it was left
+  bool keepsPlace = false, fullLater = false, placeWaits = false;
+  fn::WindowPlace place;
+  std::vector<fn::Display> displays() {
+    std::vector<fn::Display> out;
+    auto box = [](NSRect r) { return fn::Box{r.origin.x, r.origin.y, r.size.width, r.size.height}; };
+    for (NSScreen* s in NSScreen.screens) {
+      const CGDirectDisplayID id = [s.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
+      std::string name = std::to_string(id);
+      if (CFUUIDRef u = CGDisplayCreateUUIDFromDisplayID(id)) {  // the number can change from start to start, this does not
+        NSString* t = CFBridgingRelease(CFUUIDCreateString(nullptr, u));
+        name = t.UTF8String;
+        CFRelease(u);
+      }
+      out.push_back({name, box(s.frame), box(s.visibleFrame)});
+    }
+    return out;
+  }
+  void keepPlace() {  // now
+    placeWaits = false;
+    if (!keepsPlace) return;
+    const std::vector<fn::Display> d = displays();
+    if (d.empty()) return;
+    if (!full && !(window.styleMask & NSWindowStyleMaskFullScreen)) {
+      const NSRect r = window.frame;
+      place.box = {r.origin.x, r.origin.y, r.size.width, r.size.height};
+    }
+    place.full = full || fullLater;
+    fn::writePlace(settingsDir(), fn::placeText(place, d));
+  }
+  void placeMoved() {  // soon: a drag moves the window many times a second
+    if (!keepsPlace || placeWaits) return;
+    placeWaits = true;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{ if (placeWaits) keepPlace(); });
+  }
   void minimize() override { [window miniaturize:nil]; }
   void quit() override { [NSApp terminate:nil]; }
   NSRect imeRect = NSMakeRect(40, 200, 10, 20);  // view points (flipped), from the focused text field's caret
@@ -469,7 +550,22 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
   pe.mods = modsOf(e.modifierFlags);
   _host->core->pointer(pe);
 }
-- (void)mouseDown:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Down button:0]; }
+// only the empty places of the song tabs' row move the window, never a tab or a button there (that is asked in mouseDown)
+- (BOOL)mouseDownCanMoveWindow { return NO; }
+- (void)mouseDown:(NSEvent*)e {
+  const NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+  const bool drag = _host->core->windowPart(p.x, p.y) == fn::WindowPart::Drag;
+  if (drag && e.clickCount == 2) {  // what System Settings says for a double-click on a title bar
+    NSString* what = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleActionOnDoubleClick"];
+    if ([what isEqualToString:@"Minimize"]) [self.window performMiniaturize:nil];
+    else if (![what isEqualToString:@"None"]) [self.window performZoom:nil];
+    return;
+  }
+  [self ptr:e kind:fn::PointerEvent::Down button:0];
+  if (!drag) return;
+  [self ptr:e kind:fn::PointerEvent::Up button:0];  // the press closed an open menu or ended typing; the rest is the system's
+  [self.window performWindowDragWithEvent:e];
+}
 - (void)mouseUp:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Up button:0]; }
 - (void)mouseDragged:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Move button:0]; }
 - (void)mouseMoved:(NSEvent*)e { [self ptr:e kind:fn::PointerEvent::Move button:0]; }
@@ -582,17 +678,45 @@ void onGpuDone(void* c, const skgpu::GpuStats& s) {
 }
 }  // namespace
 
+// the window check: who gets a press in the tabs' row (the system's buttons, or our view), and a picture of the window
+std::string MacWindow::checkTop() {
+  NSView* all = view.superview;
+  auto who = [&](float x, float y) -> std::string {
+    const NSPoint p = [view convertPoint:NSMakePoint(x, y) toView:nil];
+    NSView* v = [all hitTest:all.superview ? [all.superview convertPoint:p fromView:nil] : p];
+    for (NSButton* b in buttons()) if (v == b || [v isDescendantOf:b]) return "button";
+    return v == view ? "view" : v ? std::string(NSStringFromClass(v.class).UTF8String) : "none";
+  };
+  std::string out = "{\"height\":" + std::to_string(topH) + ",\"room\":" + std::to_string(windowTop().left) + ",\"buttons\":[";
+  int n = 0;
+  for (NSButton* b in buttons()) {
+    const NSRect r = [view convertRect:b.bounds fromView:b];
+    out += (n++ ? "," : "") + std::string("{\"x\":") + std::to_string(NSMidX(r)) + ",\"y\":" + std::to_string(NSMidY(r)) + ",\"hit\":\"" + who(NSMidX(r), NSMidY(r)) + "\"}";
+  }
+  const float mid = topH / 2, tab = windowTop().left + 40;
+  int drags = 0;
+  for (float x = 0; x < view.bounds.size.width; x += 4) drags += core->windowPart(x, mid) == fn::WindowPart::Drag;
+  out += "],\"tab\":\"" + who(tab, mid) + "\",\"tabMoves\":" + (core->windowPart(tab, mid) == fn::WindowPart::Drag ? "true" : "false") +
+         ",\"freeMoves\":" + std::to_string(drags * 4) + "}";
+  NSTask* t = [[NSTask alloc] init];
+  t.executableURL = [NSURL fileURLWithPath:@"/usr/sbin/screencapture"];
+  t.arguments = @[ @"-x", @"-o", [NSString stringWithFormat:@"-l%ld", (long)window.windowNumber], nsText(selftestDir + "/window.png") ];
+  [t launchAndReturnError:nil];
+  return out;
+}
+
 // the window check (--selftest-window): 2 s with every frame presented, then 2 s as in use, where unchanged frames are skipped
 void MacWindow::selftestStep(double now) {
   if (selftestDir.empty()) return;
   if (selftestStart < 0) selftestStart = now;
   if (now - selftestStart < 2) core->ui().presentNext();
+  if (now - selftestStart > 3 && topCheck.empty()) topCheck = checkTop();
   if (now - selftestStart <= 4) return;
   const auto& st = core->stats();
   std::ofstream(selftestDir + "/window.json")
       << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
       << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-      << ",\"skipped\":" << core->ui().stats().framesSkipped << "}\n";
+      << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"top\":" << topCheck << "}\n";
   [NSApp terminate:nil];
 }
 
@@ -653,7 +777,7 @@ void MacWindow::render(double now) {
   double cpu = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
   double interval = lastFrame > 0 ? (now - lastFrame) * 1000 : 0;
   lastFrame = now;
-  if (interval > 0 && interval < 250) core->frameDone({cpu, gpuMs, interval, waitMs});
+  core->frameDone({cpu, gpuMs, interval > 0 && interval < 250 ? interval : -1, waitMs});  // a lone frame after a rest: no interval
 
   selftestStep(now);
 }
@@ -685,6 +809,7 @@ void MacWindow::render(double now) {
 // after lists its views need, and every quit crashed. _exit: nothing is left that has to run, plug-ins' leftovers included.
 - (void)applicationWillTerminate:(NSNotification*)n {
   if (!_main || !_main->core) return;
+  _main->keepPlace();
   _main->core->frame().shutdown();
   _main->core.reset();
   [NSUserDefaults.standardUserDefaults synchronize];  // the window's place
@@ -692,14 +817,28 @@ void MacWindow::render(double now) {
 }
 - (void)windowDidChangeScreen:(NSNotification*)n { if (_main) _main->updateDrawableSize(); }
 // task NUI13: plug-in panels follow the window and hide while the app is in the background
-- (void)windowDidMove:(NSNotification*)n { if (_main && _main->core) _main->core->windowMoved(); }
-- (void)windowDidResize:(NSNotification*)n { if (_main && _main->core) _main->core->windowMoved(); }
+- (void)windowDidMove:(NSNotification*)n { if (_main && _main->core) { _main->core->windowMoved(); _main->placeMoved(); } }
+- (void)windowDidResize:(NSNotification*)n {
+  if (!_main || !_main->core) return;
+  _main->core->windowMoved();
+  _main->placeButtons();
+  _main->placeMoved();
+}
+- (void)windowDidBecomeKey:(NSNotification*)n { if (_main) _main->placeButtons(); }
+- (void)windowDidResignKey:(NSNotification*)n { if (_main) _main->placeButtons(); }
+- (void)windowWillEnterFullScreen:(NSNotification*)n { if (_main) { if (_main->placeWaits) _main->keepPlace(); _main->setFull(true); } }
+- (void)windowDidEnterFullScreen:(NSNotification*)n { if (_main) { _main->fullLater = false; _main->keepPlace(); } }
+- (void)windowDidFailToEnterFullScreen:(NSWindow*)w { if (_main) _main->setFull(false); }
+- (void)windowWillExitFullScreen:(NSNotification*)n { if (_main) _main->setFull(false); }
+- (void)windowDidFailToExitFullScreen:(NSWindow*)w { if (_main) _main->setFull(true); }
+- (void)windowDidExitFullScreen:(NSNotification*)n { if (_main) { _main->placeButtons(); _main->keepPlace(); } }
 - (void)windowDidMiniaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
 - (void)windowDidDeminiaturize:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(true); }
 - (void)applicationDidResignActive:(NSNotification*)n { if (_main && _main->core) _main->core->appShown(false); }
 - (void)applicationDidBecomeActive:(NSNotification*)n {
   if (!_main || !_main->core) return;
   _main->core->appShown(true);
+  if (_main->fullLater && !_main->full) _main->toggleFullScreen();  // the preview came back behind another app
   _main->core->capsLock((NSEvent.modifierFlags & NSEventModifierFlagCapsLock) != 0);  // it may have changed in another app
 }
 @end
@@ -821,6 +960,7 @@ static void endWhenIdle(MacWindow& mw) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ endWhenIdle(mw); });
     return;
   }
+  mw.keepPlace();
   mw.core->endNow();
   std::ofstream(mw.settingsDir() + "/restart-ok") << "1";  // the follower opens the new version only then, not after a Quit
   _exit(0);
@@ -884,7 +1024,7 @@ int main(int argc, const char* argv[]) {
     mw.window = [[NSWindow alloc]
         initWithContentRect:frame
                   styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable |
-                            NSWindowStyleMaskResizable
+                            NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView
                     backing:NSBackingStoreBuffered
                       defer:NO];
 #ifdef FN_PREVIEW
@@ -893,12 +1033,13 @@ int main(int argc, const char* argv[]) {
     mw.window.title = sizeof(FN_BUILD_NUMBER) > 1 ? @"Fortuan Native " FN_DAW_VERSION @" (build " FN_BUILD_NUMBER @")"
                                                   : @"Fortuan Native " FN_DAW_VERSION;
 #endif
+    mw.window.titlebarAppearsTransparent = YES;
+    mw.window.titleVisibility = NSWindowTitleHidden;  // the song's name stands on its tab; Mission Control still shows this one
     mw.window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
     mw.window.minSize = NSMakeSize(640, 400);
     mw.window.delegate = del;
     mw.window.releasedWhenClosed = NO;
     [mw.window center];
-    if (mw.ownSettings.empty()) [mw.window setFrameAutosaveName:@"FortuanNativeMain"];  // own defaults domain (com.fortuan.421.native)
     mw.view = [[FNView alloc] initWithFrame:frame];
     mw.view.host = &mw;
     mw.window.contentView = mw.view;
@@ -907,6 +1048,12 @@ int main(int argc, const char* argv[]) {
     if (mw.selftestDir.empty()) fn::song::useThalamus(argv[0]);  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
     #endif
     mw.installed = selftestWindow.empty() && bench.empty() && [NSBundle.mainBundle.bundlePath hasSuffix:@".app"];
+    if (mw.installed && !mw.displays().empty()) {  // not in the self-tests and benchmarks, which measure a window of a known size
+      mw.keepsPlace = true;
+      mw.place = fn::placeFrom(fn::readPlace(mw.settingsDir()), mw.displays(), mw.window.minSize.width, mw.window.minSize.height);
+      const fn::Box& b = mw.place.box;
+      [mw.window setFrame:NSMakeRect(b.x, b.y, b.w, b.h) display:NO];
+    }
     gGpu.openShaders(mw.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
     mw.core->frame().relaunch = fn::frame::relaunchApp;
@@ -931,10 +1078,12 @@ int main(int argc, const char* argv[]) {
 #ifdef FN_PREVIEW
     if (selftestWindow.empty()) { noteTouches(); startFollower(); }
 #endif
-    // Ilja, 22 Dec 2026: always starts in full screen, the Mac's own one with its own desktop. Once the app has finished
-    // launching: before that macOS can ignore it. Not in the self-tests and benchmarks, which measure a window of a known size.
-    // Not when the preview comes back behind another app: full screen would switch the desktop under the user's hands.
-    if (!behind && mw.installed && mw.core->frame().prefs.flag("general.fullScreen"))
+    // Ilja, 23 Dec 2026: full screen (the Mac's own one with its own desktop) only when the app was left in it, or always with
+    // the setting. Once the app has finished launching: before that macOS can ignore it. When the preview comes back behind
+    // another app it waits until the user goes to it: full screen would switch the desktop under their hands.
+    const bool wantFull = mw.installed && (mw.place.full || mw.core->frame().prefs.flag("general.fullScreen"));
+    mw.fullLater = wantFull && behind;
+    if (wantFull && !behind)
       [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidFinishLaunchingNotification object:nil
                                                        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification*) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -949,8 +1098,10 @@ int main(int argc, const char* argv[]) {
       static bool waiting = false;
       if (waiting) return;
       waiting = true;
+      mw.keepPlace();
       endWhenIdle(mw);
 #else
+      mw.keepPlace();
       mw.core->endNow();
       _exit(0);
 #endif

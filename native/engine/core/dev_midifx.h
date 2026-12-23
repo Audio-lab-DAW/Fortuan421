@@ -31,7 +31,10 @@ struct Pass : Processor {
     void flushTiny() override {}
 };
 
-struct NoteEvt { long at = 0; int p = 60; double v = .8; long len = -1; bool on = true; };   // at: frames from the block's start; len -1: not known (a live key)
+struct NoteEvt { long at = 0; int p = 60; double v = .8; long len = -1; bool on = true; int ctl = 0; };   // at: frames from the block's start; len -1: not known (a live key)
+// ctl (below): not a note but a controller a note device sends to the instrument (Bend, Note LFO): kind 1 a MIDI controller
+// (p its number, 1 the mod wheel), 3 pressure, 4 pitch in semitones; v the value. It holds for one block: a device says it
+// again each block for as long as it means it, and the engine sets it back to 0 when no device does (BusNode::noteFxRun).
 struct NoteList {
     static constexpr int kCap = 512;
     NoteEvt e[kCap]; int n = 0;
@@ -99,7 +102,8 @@ struct NoteFx : Pass {
             if (what == 1) { put(t, x, 0, -1, false); snd[x].on = false; }
             else if (what == 2) {
                 const NoteEvt& e = in.e[i++]; const int k = e.p & 127;
-                if (e.on) {
+                if (e.ctl) { NoteEvt x = e; x.at = t - clock; O->add(x); }   // another device's controller passes
+                else if (e.on) {
                     if (cnt[k]++ > 0) keyOff(t, k); else if (nHeld++ == 0 && !c.rolling) { free0 = t; freeStart(); }
                     onAt[k] = t; onLen[k] = e.len; keyOn(t, k, e.v, e.len);
                 } else if (cnt[k] > 0 && --cnt[k] == 0) { nHeld--; keyOff(t, k); }
@@ -130,6 +134,7 @@ struct NoteFx : Pass {
     long ms(double x) const { return std::lround(x * c.sr / 1000.0); }
     uint32_t tick(long t) const { return (uint32_t)(int64_t)std::llround(beatAt(t) * 960); }
 
+    void ctlOut(long t, int kind, int num, double v) { NoteEvt e; e.at = t - clock; e.p = num; e.v = v; e.ctl = kind; O->add(e); }
     void put(long t, int p, double v, long len, bool on) { NoteEvt e; e.at = t - clock; e.p = p; e.v = v; e.len = len; e.on = on; O->add(e); }
     // a note out: len frames, or (src >= 0) until key src is let go
     void sound(long t, int p, double v, long len, int src, long shift = 0, int ownKey = -1) {
@@ -412,7 +417,7 @@ struct Bouncy : NoteFx {
 };
 
 inline bool isNoteDevice(const std::string& t) {   // the list is also in model/scene.h (noteFxType)
-    static const char* T[] = {"arp", "mutil", "bnotes", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc"};
+    static const char* T[] = {"arp", "mutil", "bnotes", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo"};
     for (auto* k : T) if (t == k) return true;
     return false;
 }

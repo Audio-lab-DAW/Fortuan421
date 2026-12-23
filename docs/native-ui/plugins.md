@@ -38,7 +38,12 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - `PluginDevice`: that panel + Remote Controls (pages of 8 dials, a page per group by default, `+ Page`, Map = the next
   parameter touched goes into the selected slot; `RcState::toJson()` is the page's `rc` format) + "Plug-in window".
   The plug-in's own edits arrive as `{"ev":"plug"}`: begin -> values read once per display frame until end. No polling.
-- `EditorFrame`: the in-app window (tab with name, zoom %, close; grip resizes resizable plug-ins, zooms fixed ones). The
+- Size: the plug-in's view is in the screen's points, the frame around it in the window's (Interface size): `holeRect()` turns
+  one into the other. The gear has the scale (50 to 250 %, as big as the interface) and what the corner does: more room
+  (the plug-in's own resize) or scaling. Kept per plug-in name in the pref `plugwin.looks`, and the scale per song (`zm`).
+  Mac: the view is shown scaled by its parent (`plugUiZoom`); Windows: `PluginInstance::scaleEditor` (VST3 content scale,
+  CLAP set_scale; one that has neither says so). A drag sends one request at a time (`EditorFrame::ask`).
+- `EditorFrame`: the in-app window (pill with name, gear, close; the corner resizes or scales). The
   plug-in's view is a borderless panel the engine puts over the frame's black hole: `Host::screenPoint` gives the screen
   place (Mac points top-left of the main screen, Windows pixels); `place()` sends `frame` only when the place changed
   (layout, layer move, `AppCore::windowMoved` from windowDidMove / WM_MOVE).
@@ -82,9 +87,25 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - A modulated knob: the plug-in only knows where it is *now*, so the face's `base` holds where the hand left it, and the song
   keeps it (`b` beside `st` in the view value `plugs`, `AppCore::plugBases`). A modulator waits until its plug-in is read.
 - The user's own presets hold all settings (`plugstate` / `plugload`), kept per plug-in class under its browser type, up to 4 MB.
-- The size of its window is `zm` beside `st` in the view value `plugs`.
+- The scale of its window is `zm` beside `st` in the view value `plugs`.
+
+## Pictures in the Browser (plugins/pics.*, plugins/pic_keeper.*, devices/plug_pics.*, engine/plug/plug_snap*)
+
+Best first: a picture the plug-in brings along (VST3 `Resources/Snapshots`), an icon that is its own (the bundle's, the
+Audio Unit's, or that of its maker's app with the same name), a picture of its own window, the maker's logo with the
+plug-in's initials, and a drawn tile (maker's colour, initials). An icon that several makers share says nothing and is dropped.
+
+- `PicWork` does all of it on one low-priority thread, once per plug-in and version; the results are small PNGs in
+  `<settings>/plug-pics/`. `drawPlugPic` only draws an image that is ready; `plugPicVersion()` tells a list kept as a
+  picture that it is out of date. The large image is read when a large picture first shows.
+- The window: `editor` action `snap`, two seconds after a window opened and never while the song plays. The Mac's view draws
+  itself into a bitmap (`cacheDisplayInRect`, no screen-recording permission); one that Metal or OpenGL draws may come out
+  empty and is dropped. Windows: `PrintWindow`.
+- Settings > Plug-ins > Take the missing pictures: one plug-in after the other in a process of its own (`--al-shot-one`), off
+  the screen, 25 seconds at most. One that crashes or hangs ends only that process.
 
 ## Checks
+- `build/fortuan_native_plug_pics_test --out DIR`: pretend plug-ins with every kind of picture, drawn to `plug-pics.png`.
 - `build/fortuan_native_plugins_test --out DIR` (fake engine answering like 421Thalamus; PNGs
   plugins-window, plugin-device, editor).
 - `build/fortuan_native_play_test --plugins build/VST3/Release` (Linux CI, configure with `-DVST3_SDK_ROOT=...

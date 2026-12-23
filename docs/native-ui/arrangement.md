@@ -21,7 +21,7 @@ Task NUI stage 6 (21 Dec 2026). First usable milestone: open a song, see it, pla
 ## Drawing rules kept
 - No timer: the screen ticks on the window clock only while playing, loading or meters fall.
 - Playhead: two 4-point strips per frame on the timeline, ruler and overview. Follow pages (one redraw per page).
-- Each clip's notes / waveform recorded once into an SkPicture in beat units, replayed with a matrix (zoom reuses it).
+- Each clip's waveform recorded once into an SkPicture in beat units, replayed with a matrix (zoom reuses it). Notes: see "Notes true to their place".
 
 ## Checks
 - `fortuan_native_arrange_test --out DIR [--song FILE]` (test clock): opens Fractals, draws, plays, follows, zooms
@@ -264,8 +264,12 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   behind them down to the Map. `arrange/float_glass.h` (`FloatHolder`) is the column that holds them. The tracks' views are laid out
   as before and get `View::setUnder`: `frame()` / `bounds()` stay the part in the clear (scrolling, fitting, the Mixer, the round
   bars), `area()` is what is painted and clicked. New painting code in the timeline or the headers uses `area()` for "how far down".
-  The glass is a kept small picture: changes behind a panel paint nothing (`Window::floating`), a new picture is taken at most
-  20 times a second. A row placed after the Map or above the tracks (Settings > Layout) does not float.
+  The glass is a kept small picture: changes behind a panel paint nothing (`Window::floating`), a new picture is taken in
+  every frame of a scroll (up to about 60 a second), 20 times a second for small changes. The glass is renewed by itself
+  (`Window::renewGlass`): the window paints what lies behind it into a picture of its own, hands that to the glass, and repaints
+  only the see-through panel, with the bar and its buttons as one finished picture (`FloatHolder::keeps`). No device and no button
+  is painted for it. A change in the bar goes into that picture through `Window::invalidateFrom`, so a view in it that changes its
+  look must say so with `invalidate()`, as everywhere. `Window::glassApart = false` paints everything around the glass again (tests). A row placed after the Map or above the tracks (Settings > Layout) does not float.
 - **Everything floats** (Ilja, 23 Dec 2026): no gray areas; the arrangement shows and takes the clicks between the parts.
   - Track headers: each track with its lanes, the Master row and the buttons under the tracks are opaque cards (`ArrHeaders::eachCard`,
     `card()`); between them `hitSelf` is false. The timeline, the ruler and the rows over the tracks go on behind the headers:
@@ -504,3 +508,17 @@ H G N, Grid Avg Track, and Heat Beat Bars Clip Follow with the two drop-downs ar
 24 points of their row; each of the three rows (`MapChips`, frame_bars) comes and goes alone, fading in 120 ms and out in
 250 ms. Hiding changes no setting. An open drop-down keeps its row, dragging past does not bring one up, and a window that
 lies over the Map keeps them away. `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.
+
+## Notes true to their place
+
+Ilja, 23 Dec 2026: evenly spaced notes have to look evenly spaced at every zoom, and nothing may shimmer while zooming.
+
+- `arrange/note_art.{h,cpp}`: `noteMesh` makes the notes of a clip one mesh for a zoom (device pixels a beat). Along the time each pixel gets
+  the share of it that notes cover. Notes of one pitch closer than 4 pixels fade over into an even tone, from 2 pixels down only the tone is
+  left. Up and down the rows keep hard edges on whole pixels. Never draw notes as rectangles with antialiasing off: every edge
+  jumps to a whole pixel, so the gaps come out unequal.
+- One mesh a clip and place is kept (`ArrTimeline::drawNotes`) and stretched up to 9 %, then made again. The song overview and the take lanes use
+  the same mesh. It costs the graphics side about 0.5 ms for 50,000 notes where one rectangle a note took 13 to 17 ms.
+- Waveforms: the faint peaks are triangles without antialiasing, so each point takes the higher pair beside it (`peak` in `wavePicture`).
+- The Master row's columns count from the song's start, each with all the cells under it.
+- Test: `fortuan_native_even_test --out DIR` (16th notes from 0.8 to 30 pixels apart; `--shots 1` pictures, `--time 1` a song with 160,000 notes).

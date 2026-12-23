@@ -1,5 +1,5 @@
-// Fortuan Native (task NTE): the old app's other half of the note editor's bar: Timing, Length and Shape menus, the chord
-// Draw stamps, scale lock, the Live quantize slider, and the Feel (groove pool, humanize, chords of the key), Chance and
+// Fortuan Native (task NTE): the old app's other half of the note editor's bar: Quantize, the Shape menu, the chord
+// Draw stamps, scale lock, the Quantize panel's button, and the Feel (groove pool, humanize, chords of the key), Chance and
 // Slide windows, Generate and Sing; in the docked window as a second row, in the clip as a second round bar. Also the
 // controller lane under the notes and the docked window's height. Feel edits are live: the notes move while a slider does,
 // closing keeps them, Revert puts them back to how they were when the window opened.
@@ -437,138 +437,175 @@ class SlideWindow : public NoteWindow {
   std::string fS, fP;
   double fA = 2, fD = 0.7;
 };
-// the docked window's top edge: drag = taller or shorter, double-click = the devices panel's height
-class DockEdge : public View {
- public:
-  explicit DockEdge(PianoRoll* r) : fR(r) {
-    tip = "Drag to make the note editor taller or shorter. Double-click to give it the height of the devices panel";
-    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
-    YGNodeStyleSetPosition(node(), YGEdgeLeft, 0);
-    YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
-    YGNodeStyleSetWidthPercent(node(), 100);
-    height(5);
-  }
-  void hoverChanged() override { invalidate(); }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    if (hovered() || fDrag) c->drawRect(SkRect::MakeXYWH(0, 0, bounds().width(), 2), fillP(withAlpha(x.th.accent, 0.8f)));
-  }
-  bool pointer(const PointerEvent& e, SkPoint p) override {
-    const float y = winRect().top() + p.y();
-    if (e.kind == PointerEvent::Down && e.button == 0) {
-      if (e.clicks >= 2) { fR->setDockHeight(fR->screen()->devicesHeight ? fR->screen()->devicesHeight() : 262, true); return true; }
-      fDrag = true; fY = y; fH = fR->winRect().height();  // what is shown: a low window can hold less than dockH
-      return true;
-    }
-    if (e.kind == PointerEvent::Move && fDrag) { fR->setDockHeight(fH - (y - fY), false); return true; }
-    if (e.kind == PointerEvent::Up && fDrag) { fDrag = false; fR->setDockHeight(fR->dockH, true); return true; }
-    return false;
-  }
-
- private:
-  PianoRoll* fR;
-  bool fDrag = false;
-  float fY = 0, fH = 0;
-};
 }  // namespace
-
-View* addDockEdge(PianoRoll* r) { return r->add<DockEdge>(r); }
 
 // =====================================================================================================================
 // the buttons
 void PianoRoll::buildFxBar() {
-  static const char* kFx[] = {"Timing", "Length", "Shape"};
-  static const char* kFxTip[] = {"Quantize (snap to grid), halfway, only the ends, or humanize for a looser feel. Works on the selection, or on all notes",
-                                 "Legato, chop, glue, half or double length", "Strum chords, flip pitches, reverse, or move an octave up or down"};
-  static const char* kWin[] = {"Feel", "Chance", "Slide"};
-  static const char* kWinTip[] = {"Groove pool, humanize and the chords of the key", "Make a note play only sometimes, as a roll of quick hits, or on certain passes of the loop",
-                                  "Glide the pitch and shape the loudness of the selected notes"};
-  const char *stampTip = "Chord: Draw and Paint write a whole chord with one click", *lockTip = "Scale lock: new and moved notes, and the keyboard piano, stay on the notes of the key",
-             *liveTip = "Live quantize: slide above 0% to quantize this clip while you listen; 0% (or a double-click) puts the played timing back";
-  const char* singTip = "Sing to notes: hum a melody or chord, or beatbox a rhythm, and it is written into this clip";
-  auto wins = [this](int i) { if (i == WFeel) openFeel(fWin[WFeel] ? -1 : 0); else if (i == WChance) openChance(); else openSlide(); };
-  auto live = [this](Slider*& sl, Label*& lab, View* to) {
-    sl = to->add<Slider>(84);
-    sl->defaultValue = 0;
-    sl->setValue(0);
-    sl->onChange = [this](float f) { setLiveQuant((int)std::lround(f * 100), false); };
-    sl->onDone = [this] { setLiveQuant(liveQuant, true); };
-    lab = to->add<Label>("Off", 1, Label::Lab);
-    lab->width(30);
-  };
-  // the docked window
-  View* bar = fFxBar = add<View>();
-  bar->row().alignItems(1).gap(3).padding(0, 8);
-  bar->height(28);
-  for (int i = 0; i < 3; ++i) {
-    Button* b = bar->add<Button>(std::string(kFx[i]) + " ▾");
-    b->tip = kFxTip[i];
-    b->onClick = [this, b, i] { openMenu(*window(), fxItems(i), below(b)); };
-  }
-  bar->add<View>()->width(8);
-  fStampBtn = bar->add<Button>("Chord: none");
-  fStampBtn->tip = stampTip;
-  fStampBtn->onClick = [this] { openMenu(*window(), stampItems(), below(fStampBtn)); };
-  fLockBtn = bar->add<Button>("Scale lock", [this] { scaleLock = !scaleLock; refreshBar(); });
-  fLockBtn->tip = lockTip;
-  bar->add<View>()->width(8);
-  bar->add<Label>("Live quantize", 1, Label::Lab)->tip = liveTip;
-  live(fLiveSl, fLiveLab, bar);
-  fLiveSl->tip = liveTip;
-  bar->add<View>()->width(8);
-  for (int i = 0; i < WSing; ++i) { fWinBtn[i] = bar->add<Button>(kWin[i], [wins, i] { wins(i); }); fWinBtn[i]->tip = kWinTip[i]; }
-  bar->add<Button>("Generate", [this] { runCommand("note.generate"); })->tip = "Make drums, melodies, chords and basses";
-  fWinBtn[WSing] = bar->add<Button>("Sing", [this] { openSing(); });
-  fWinBtn[WSing]->tip = singTip;
-  // in the clip: the second round bar
-  PicBar* pic = add<PicBar>();
-  fPicBar2 = pic;
-  YGNodeStyleSetPositionType(pic->node(), YGPositionTypeAbsolute);
-  pic->setHidden(true);
-  auto pill = [&](const char* text, bool drop, std::function<void()> f, const char* tip) {
-    PicPill* b = pic->add<PicPill>(Ic::None, text, drop, std::move(f));
+  buildFxRow(true);
+}
+
+namespace {
+constexpr int kWinOrder[] = {PianoRoll::WFeel, PianoRoll::WChance, PianoRoll::WSlide, -1, PianoRoll::WSing};  // -1 = Generate
+const char* winName(int w) { return w == PianoRoll::WFeel ? "Feel" : w == PianoRoll::WChance ? "Chance" : w == PianoRoll::WSlide ? "Slide" : w == PianoRoll::WSing ? "Sing" : "Generate"; }
+const char* winTip(int w) {
+  return w == PianoRoll::WFeel ? "Groove pool, humanize and the chords of the key"
+       : w == PianoRoll::WChance ? "Make a note play only sometimes, as a roll of quick hits, or on certain passes of the loop"
+       : w == PianoRoll::WSlide ? "Glide the pitch and shape the loudness of the selected notes"
+       : w == PianoRoll::WSing ? "Sing to notes: hum a melody or chord, or beatbox a rhythm, and it is written into this clip"
+                               : "Make drums, melodies, chords and basses";
+}
+}  // namespace
+
+void PianoRoll::buildFxRow(bool pic) {
+  FxRow& f = fFx[pic];
+  f.bar = add<PicBar>();
+  YGNodeStyleSetPositionType(f.bar->node(), YGPositionTypeAbsolute);
+  auto button = [&](const char* text, bool drop, int fold, std::function<void()> run, const char* tip) {
+    Button* b = pic ? f.bar->add<PicPill>(Ic::None, text, drop, std::move(run)) : f.bar->add<Button>(std::string(text) + (drop ? " ▾" : ""), std::move(run));
     b->tip = tip;
-    fPicPills2.push_back(b);
+    f.items.push_back({b, 0, fold});
     return b;
   };
-  for (int i = 0; i < 3; ++i) { PicPill* b = pill(kFx[i], true, nullptr, kFxTip[i]); b->onClick = [this, b, i] { openMenu(*window(), fxItems(i), below(b, 4)); }; }
-  pic->add<PicSep>(); ++fPicSeps2;
-  fPicStamp = pill("Chord: none", true, nullptr, stampTip);
-  fPicStamp->onClick = [this] { openMenu(*window(), stampItems(), below(fPicStamp, 4)); };
-  pic->add<PicSep>(); ++fPicSeps2;
-  pic->add<Label>("Live", 1, Label::Lab)->width(24);
-  live(fPicLiveSl, fPicLiveLab, pic);
-  fPicLiveSl->tip = liveTip;
-  pic->add<PicSep>(); ++fPicSeps2;
-  for (int i = 0; i < WSing; ++i) fPicWin[i] = pill(kWin[i], false, [wins, i] { wins(i); }, kWinTip[i]);
-  pill("Generate", false, [this] { runCommand("note.generate"); }, "Make drums, melodies, chords and basses");
-  fPicWin[WSing] = pill("Sing", false, [this] { openSing(); }, singTip);
+  auto space = [&](int fold) {
+    View* v = pic ? f.bar->add<PicSep>() : f.bar->add<View>();
+    if (!pic) v->width(8);
+    f.items.push_back({v, pic ? 7.f : 8.f, fold});
+  };
+  auto slider = [&](const char* name, float w, int fold, const char* tip) {
+    Slider* s = f.bar->add<Slider>(w);
+    s->setLook(Slider::Flat, name);
+    s->tip = tip;
+    s->defaultValue = 0;
+    s->onDone = [this] { fQuant.edit(true); };
+    f.items.push_back({s, w, fold});
+    return s;
+  };
+  // ---- quantize: always there
+  f.go = button("Quantize", false, 0, [this] { quantize(); }, "Quantize the selected notes, or all, with the grid, strength and swing beside it");
+  f.go->cmd = "note.quantize";
+  f.grid = button("1/16", true, 0, nullptr, "The grid the notes go to");
+  f.grid->onClick = [this, &f, pic] { openMenu(*window(), gridItems(), below(f.grid, pic ? 4 : 2)); };
+  f.strength = slider("Strength", 150, 0, "How far the notes go from where they were played (0 %) to the grid (100 %). You hear it while you drag");
+  f.strength->onChange = [this](float v) { fQuant.setStrength((int)std::lround(v * 100), false); };
+  f.swing = slider("Swing", 110, 3, "Every second grid line comes later: 50 % is straight, 67 % a triplet shuffle");
+  f.swing->onChange = [this](float v) { q.sw = 50 + (int)std::lround(v * 25); fQuant.moved(false); };
+  f.adv = button("Advanced", false, 0, [this] { openQuantize(); }, "Everything else for quantizing: a picture of what happens, grooves, feel, lengths and ready-made settings");
+  f.adv->cmd = "note.quantizeWindow";
+  space(0);
+  // ---- the rest
+  Button* sh = button("Shape", true, 2, nullptr, "Strum chords, flip pitches, reverse, or move an octave up or down");
+  sh->onClick = [this, sh, pic] { openMenu(*window(), shapeItems(), below(sh, pic ? 4 : 2)); };
+  f.stamp = button("Chord: none", pic, 2, nullptr, "Chord: Draw and Paint write a whole chord with one click");
+  f.stamp->onClick = [this, &f, pic] { openMenu(*window(), stampItems(), below(f.stamp, pic ? 4 : 2)); };
+  space(1);
+  for (int w : kWinOrder) {
+    Button* b = button(winName(w), false, 1, [this, w] { openFx(w); }, winTip(w));
+    if (w >= 0) f.win[w] = b;
+  }
+  f.more = button("More", true, 0, nullptr, "The tools there is no room for here");
+  f.more->onClick = [this, &f, pic] { openMenu(*window(), moreItems(), below(f.more, pic ? 4 : 2)); };
+  f.more->setHidden(true);
 }
 
-float PianoRoll::fxBarWidth() const { return fn::ui::picBarWidth(fPicPills2, fPicSeps2) + 24 + 84 + 30 + 12; }
+void PianoRoll::openFx(int w) {
+  if (w == WFeel) openFeel(fWin[WFeel] ? -1 : 0);
+  else if (w == WChance) openChance();
+  else if (w == WSlide) openSlide();
+  else if (w == WSing) openSing();
+  else runCommand("note.generate");
+}
+
+float PianoRoll::fxWidth(const FxRow& f, int fold) const {
+  const bool pic = &f == &fFx[1];
+  float w = pic ? 13 : 16;
+  int n = 0;
+  for (const auto& i : f.items) {
+    if (i.v == f.more ? !fold : i.fold && i.fold <= fold) continue;
+    w += i.w > 0 ? i.w : pic ? static_cast<PicPill*>(i.v)->wantW() : static_cast<Button*>(i.v)->label()->measure(1e4f, false, 1e4f, false).width() + 18;
+    ++n;
+  }
+  return w + (pic ? 4.f : 3.f) * std::max(0, n - 1);
+}
+void PianoRoll::foldFx(FxRow& f, float room) {
+  int fold = 0;
+  while (fold < 3 && fxWidth(f, fold) > room) ++fold;
+  if (fold == f.fold) return;
+  f.fold = fold;
+  for (const auto& i : f.items) i.v->setHidden(i.v == f.more ? !fold : i.fold && i.fold <= fold);
+  refreshFxBar();
+}
+float PianoRoll::fxBarWidth() const { return fxWidth(fFx[1], fFx[1].fold); }
+View* PianoRoll::fxAnchor(int w) const { const FxRow& f = fFx[1]; return f.win[w]->hidden() ? f.more : f.win[w]; }
+
+std::vector<MenuItem> PianoRoll::moreItems() {
+  std::vector<MenuItem> it;
+  if (fFx[1].fold >= 2) {
+    MenuItem a, b, c;
+    a.label = "Shape"; a.kids = shapeItems();
+    b.label = std::string("Chord: ") + pr::stampNames()[opts.stamp]; b.kids = stampItems();
+    c.label = "Scale lock"; c.check = true; c.checked = scaleLock; c.run = [this] { scaleLock = !scaleLock; refreshBar(); };
+    it = {a, b, c};
+  }
+  for (int w : kWinOrder) {
+    MenuItem m; m.label = winName(w); m.sub = winTip(w); m.check = w >= 0; m.checked = w >= 0 && fWin[w];
+    m.run = [this, w] { openFx(w); };
+    it.push_back(m);
+  }
+  return it;
+}
+
+std::vector<MenuItem> PianoRoll::gridItems() {
+  std::vector<MenuItem> it;
+  for (int v : {0, 4, 8, 16, 32, 64}) {
+    MenuItem m; m.label = v ? "1/" + std::to_string(v) : "Same as Snap"; m.check = true; m.checked = q.src == 0 && q.g == v;
+    m.run = [this, v] { q.src = 0; q.g = v; fQuant.moved(); };
+    it.push_back(m);
+  }
+  MenuItem line; line.label = "-";
+  it.push_back(line);
+  for (auto [k, l] : {std::pair{'s', "Straight"}, {'t', "Triplet"}, {'d', "Dotted"}, {'a', "Auto: straight or triplet, beat by beat"}}) {
+    MenuItem m; m.label = l; m.check = true; m.checked = q.src == 0 && q.g && q.mod == k;
+    m.run = [this, k = k] { q.src = 0; q.mod = k; if (!q.g) q.g = pr::nearestGrid(snapStep()); fQuant.moved(); };
+    it.push_back(m);
+  }
+  return it;
+}
+
+void PianoRoll::refreshQuant() {
+  std::string g = q.src == 1 ? std::string(pr::grooves()[std::clamp(q.gv, 0, (int)pr::grooves().size() - 1)].name) : q.src == 2 ? std::string("Track") : pr::gridName(q, snapStep());
+  const int str = fQuant.str;
+  const bool open = fQWin && window() && window()->hasLayer(fQWin);
+  for (FxRow& f : fFx) {
+    if (!f.bar) continue;
+    f.grid->setText(f.bar == fFx[0].bar ? g + " ▾" : g);
+    f.strength->setValue(str / 100.f);
+    f.strength->setRead(std::to_string(str) + " %");
+    f.swing->setValue((q.sw - 50) / 25.f);
+    f.swing->setRead(std::to_string(q.sw) + " %");
+    f.adv->setOn(open);
+  }
+}
 
 void PianoRoll::refreshFxBar() {
-  if (!fFxBar) return;
+  if (!fFx[1].bar) return;
+  refreshQuant();
   const std::string st = std::string("Chord: ") + pr::stampNames()[opts.stamp];
-  fStampBtn->setText(st);
-  fPicStamp->setText(st);
-  fStampBtn->setOn(opts.stamp > 0);
-  fPicStamp->setOn(opts.stamp > 0);
-  fLockBtn->setOn(scaleLock);
-  for (int i = 0; i < kWins; ++i) { fWinBtn[i]->setOn(fWin[i]); fPicWin[i]->setOn(fWin[i]); }
-  const std::string lq = liveQuant ? std::to_string(liveQuant) + "%" : "Off";
-  for (Slider* s : {fLiveSl, fPicLiveSl}) s->setValue(liveQuant / 100.f);
-  for (Label* l : {fLiveLab, fPicLiveLab}) l->setText(lq);
+  for (FxRow& f : fFx) {
+    if (!f.bar) continue;
+    f.stamp->setText(st);
+    f.stamp->setOn(opts.stamp > 0);
+    bool in = f.fold >= 2 && opts.stamp > 0;  // something on behind More
+    for (int i = 0; i < kWins; ++i) { f.win[i]->setOn(fWin[i]); in |= f.fold >= 1 && fWin[i]; }
+    f.more->setOn(in);
+  }
 }
 
-std::vector<MenuItem> PianoRoll::fxItems(int g) {
+std::vector<MenuItem> PianoRoll::shapeItems() {
   using F = pr::Fx;
-  static const std::vector<std::pair<const char*, F>> L[] = {
-      {{"Quantize 50% (halfway to the grid)", F::Half50}, {"Quantize ends", F::Ends}, {"Humanize", F::Humanize}, {"Humanize more", F::HumanizeMore}},
-      {{"Legato (to the next note)", F::Legato}, {"Chop into grid steps", F::Chop}, {"Glue touching notes", F::Glue}, {"Half length", F::Half}, {"Double length", F::Double}},
-      {{"Strum", F::Strum}, {"Flip upside down", F::Flip}, {"Reverse", F::Reverse}, {"Octave up", F::OctaveUp}, {"Octave down", F::OctaveDown}}};
+  static const std::pair<const char*, F> L[] = {{"Strum", F::Strum}, {"Flip upside down", F::Flip}, {"Reverse", F::Reverse}, {"Octave up", F::OctaveUp}, {"Octave down", F::OctaveDown}};
   std::vector<MenuItem> it;
-  if (g == 0) { MenuItem m; m.label = "Quantize (" + pr::gridName(q, snapStep()) + ")"; m.shortcut = "Q"; m.run = [this] { quantize(); }; it.push_back(m); }
-  for (auto [l, f] : L[g]) { MenuItem m; m.label = l; m.run = [this, f = f] { noteFx(f); }; it.push_back(m); }
+  for (auto [l, f] : L) { MenuItem m; m.label = l; m.run = [this, f = f] { noteFx(f); }; it.push_back(m); }
   return it;
 }
 
@@ -584,15 +621,13 @@ void PianoRoll::openFeel(int tab) {
 void PianoRoll::openChance() {
   if (fWin[WChance]) { static_cast<ChanceWindow*>(fWin[WChance])->closeMe(); return; }
   if (!window() || clipId.empty()) return;
-  Button* b = inClip ? fPicWin[WChance] : fWinBtn[WChance];
-  fWin[WChance] = window()->openLayer(std::make_unique<ChanceWindow>(this), below(b, 6), false, false);
+  fWin[WChance] = window()->openLayer(std::make_unique<ChanceWindow>(this), below(fxAnchor(WChance), 6), false, false);
   refreshBar();
 }
 void PianoRoll::openSlide() {
   if (fWin[WSlide]) { static_cast<SlideWindow*>(fWin[WSlide])->closeMe(); return; }
   if (!window() || clipId.empty()) return;
-  Button* b = inClip ? fPicWin[WSlide] : fWinBtn[WSlide];
-  fWin[WSlide] = window()->openLayer(std::make_unique<SlideWindow>(this), below(b, 6), false, false);
+  fWin[WSlide] = window()->openLayer(std::make_unique<SlideWindow>(this), below(fxAnchor(WSlide), 6), false, false);
   refreshBar();
 }
 
@@ -623,16 +658,26 @@ void PianoRoll::setLiveQuant(int v, bool done) {
     o.str = v;
     o.st = true;
     notes = pr::quantize(notes, {}, o, snapStep(), &quantizeStrums);
-    q.str = v;  // the Quantize window's strength is the same amount
+    q.str = v;  // what Q uses
   }
+  commitQuant("Live quantize", v, done);
+}
+
+void PianoRoll::commitQuant(const char* label, int amount, bool done) {
+  song::Song* S = fS->song();
+  if (!S || clipId.empty()) return;
+  if (amount >= 0) liveQuant = amount;
+  const int v = liveQuant;
   // the amount goes into the clip in the same undo step as the notes
   const auto stats0 = stats.commits;
-  commitLive("Live quantize", false);
+  commitLive(label, false);
   if (stats.commits != stats0 || done) {
-    if (stats.commits == stats0) write("Live quantize", true);
-    fCommitting = true;
-    S->editClip(clipId, "Live quantize", [v](Value& c) { c = v ? fm::objWith(c, fm::key("lq"), Value::num(v)) : fm::objWithout(c, fm::key("lq")); return true; }, true);
-    fCommitting = false;
+    if (stats.commits == stats0) write(label, true);
+    if (amount >= 0) {
+      fCommitting = true;
+      S->editClip(clipId, label, [v](Value& c) { c = v ? fm::objWith(c, fm::key("lq"), Value::num(v)) : fm::objWithout(c, fm::key("lq")); return true; }, true);
+      fCommitting = false;
+    }
     fLiveSeq = S->store().seq();
   }
   if (done) { S->endGesture(); fLiveLabel.clear(); }
@@ -757,14 +802,6 @@ void PrCanvas::drawCc(SkCanvas* c, const Ctx& x) {
     textAt(c, x, "-" + std::to_string(fR->bendRange) + " st", KEYW + 4, top + h - 6, 9, 0x73ffffff);
   }
   c->restore();
-}
-
-void PianoRoll::setDockHeight(float h, bool save) {
-  dockH = std::clamp(h, 150.f, std::max(150.f, fS->winRect().height() - 90));
-  if (!inClip) height(dockH);
-  relayout();
-  fCanvas->invalidate();
-  if (save) settingsChanged();
 }
 
 }  // namespace fn::ui

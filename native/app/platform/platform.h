@@ -129,6 +129,17 @@ enum class Cursor : uint8_t { None, Arrow, Point, Text, SizeH, SizeV, Grab, Grab
 // a picture shape as 24 x 24 points of premultiplied RGBA at `scale`, with its hot spot in points; false = a system shape
 bool cursorPicture(Cursor c, float scale, std::vector<uint32_t>& rgba, int& side, float& hotX, float& hotY);
 
+// The window has no title bar: its buttons stand in the song tabs' row (Ilja, 23 Dec 2026). What the platform has there now,
+// in points: free room at the row's two ends, and what the core draws itself (Windows; the Mac's buttons are its own).
+struct WindowTop {
+  float left = 0, right = 0;  // 0 and 0 = an ordinary title bar, full screen, or no window at all (tests, browser)
+  bool menu = false;          // the button that opens the menu bar, at the left end of the room
+  bool buttons = false;       // minimize, maximize and close, over the room at the right
+  bool maximized = false;
+};
+// What is at a point of that row for the platform: empty places of it move the window.
+enum class WindowPart : uint8_t { None, Drag, Minimize, Maximize, Close };
+
 // Services the platform gives the core. Everything is called on the UI thread.
 class Host {
  public:
@@ -148,6 +159,9 @@ class Host {
   virtual void setCursor(Cursor c) {}  // called only when the shape changes
   virtual void menusChanged() {}  // the menu bar's keys changed: build it again from AppCore::menusNow()
   virtual void toggleFullScreen() = 0;
+  virtual WindowTop windowTop() { return {}; }  // a change: AppCore::windowTopChanged()
+  virtual void windowTopHeight(float h) {}      // how high the tabs' row is now, points: the Mac centres its buttons in it
+  virtual void popMenuBar(float x, float y) {}  // the whole menu bar as one menu at this window point (WindowTop::menu)
   virtual void minimize() = 0;
   virtual void quit() = 0;
   virtual std::string settingsDir() = 0;  // own folder, never the Electron app's ("Fortuan Native")

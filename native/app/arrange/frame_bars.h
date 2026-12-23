@@ -64,7 +64,7 @@ class WebButton : public Button {
 // the page's .cb button group: one rounded face, the buttons side by side with hairlines between
 class WebGroup : public View {
  public:
-  explicit WebGroup(bool top) : fTop(top) { row(); padding(1); clips = false; }
+  explicit WebGroup(bool top) : fTop(top) { row(); padding(1); clips = false; card = top ? 5 : 4; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return false; }
   bool bare = false;  // no face: what is in it stands on the bar itself
@@ -98,7 +98,7 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius = 9);
 // loop start / end read-out (bars. beats. sixteenths. ticks)
 class LocatorLcd : public View {
  public:
-  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { width(124); height(28); cursor = Cursor::SizeV; }
+  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { width(124); height(28); cursor = Cursor::SizeV; card = 9; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   std::string describe() const override { return fEnd ? "loop end" : "loop start"; }

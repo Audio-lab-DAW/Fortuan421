@@ -857,8 +857,9 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   const SkColor nameInk = clipFace(c, th, r, t, k, seld);
   const SkColor metaInk = seld && !th.lk ? withAlpha(nameInk, 0.75f) : withAlpha(0xffffffff, 0.62f);
   const float bpx = float(4 * fS->fV.ppb);
+  const float dpr = std::max(1.f, pixelScale());
   if (bpx >= 14)  // the clip's own bar lines, faint
-    for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b)), r.top() + 16, 1, r.height() - 16), fillP(SkColorSetARGB(26, 0, 0, 0)));
+    for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b) * dpr) / dpr, r.top() + 16, 1, r.height() - 16), fillP(SkColorSetARGB(26, 0, 0, 0)));  // on the song grid's own pixels
   if (r.width() > 24 && !later) {
     const float lx = std::max(r.left(), 0.f) + 5, ty = r.top() + 12;
     std::string nm = (k.mute ? "muted · " : "") + k.name;
@@ -908,18 +909,9 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       const float grown = !pic ? 0.f : fS->fPicMove.on ? fS->picShade() : 1.f;
       SkRect nb = SkRect::MakeLTRB(r.left() + 2, r.top() + 19 + 13.5f * grown, r.right() - 2, r.bottom() - 3 + 4.5f * grown);
       if (nb.height() > 2) {
-        // a height close to the one its picture was made for stretches that picture (while a zoom glides: up to a quarter),
-        // so zooming like a picture does not draw every note again in every frame
-        const float want = std::max(2.f, std::round(nb.height()));
-        float& made = fNoteH[k.id];
-        const float ratio = made > 0 ? want / made : 0, room = fS->zooming() ? 1.25f : 1.04f;
-        if (ratio < 1 / room || ratio > room) made = want;
-        sk_sp<SkPicture> notes = clipPicture(k, t.color, th, t.mute, made, pic ? std::clamp(made * 0.05f, 5.f, PrCanvas::kNoteH) : 5.f);
-        SkMatrix m = SkMatrix::Translate(xOf(k.start), nb.top());
-        m.preScale((float)fS->fV.ppb, want / made);
         c->save();
         c->clipRect(nb);
-        c->drawPicture(notes, &m, nullptr);
+        drawNotes(c, k, t.color, th, t.mute, xOf(k.start), nb.top(), fS->fV.ppb, nb.height(), [pic](float h) { return pic ? std::clamp(h * 0.05f, 5.f, PrCanvas::kNoteH) : 5.f; });
         c->restore();
       }
     } else {

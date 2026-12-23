@@ -18,7 +18,8 @@ class MiniPush : public View {
   MiniPush(ArrangeScreen* a, ctl::Hub& hub);
   ~MiniPush() override;
   static std::string shortName(ctl::Hub& hub);  // "Push", "Launchpad", "APC", "" = none is on
-  void setLook(bool bare, bool pinned);         // bare: no line under the pads
+  void setLook(bool bare);                      // bare: no line under the pads
+  void setOut(float buttons, float alpha);      // while the pointer is away its buttons are gone and the pads a little see-through
   bool session() const { return fSession; }
   const std::string& line() const { return fLine; }  // the text under the pads
   std::function<void()> onPanel;                // opens the Push window
@@ -43,7 +44,8 @@ class MiniPush : public View {
   ArrangeScreen* fA;
   ctl::Hub& fHub;
   Button *fPanel, *fStop, *fBack;
-  bool fSession = false, fBare = false, fPinned = false;
+  bool fSession = false, fBare = false;
+  float fOut = 1, fSee = 1;
   int fT0 = 0, fS0 = 0, fTracks = 0, fScenes = 0, fRows = 8;
   std::array<std::array<Look, 9>, 8> fLook;     // [row][x]
   std::string fClips, fLine;                    // everything the session view shows, as text; the line under the pads

@@ -1,6 +1,6 @@
 // Fortuan Native: Cortex's Train page behind the scenes (devices/train_box.h shows it). Recordings become a model with the
 // helper cortex-train (tools/cortex-lab/cortex_train.py, made by .github/workflows/cortex-train.yml), downloaded on first use.
-// Rule: training never disturbs playback. It waits while hold() is on (the song plays, records or a Sing Synth or Mouth Kit listens),
+// Rule: training never disturbs playback. It waits while hold() is on (the song plays, records or someone sings through an instrument),
 // works at the lowest priority otherwise, and a finished model goes onto the track only when the song stands still.
 // All calls on the UI thread; slow work runs in Jobs and in the helper.
 #pragma once
@@ -26,7 +26,7 @@ class CortexTrainer {
   const dev::TrainLive& live() const { return fLive; }
   void ask(dev::TrainAsk what, const std::string& text, const std::string& track = "");  // all but AddFiles and AddSong
   void add(const std::string& path, const std::string& name = "");
-  void hold(bool on);  // every frame is fine
+  void hold(bool on, bool live = false);  // live: not the song but someone singing or playing in; every frame is fine
   bool held() const { return fHold; }
 
   std::function<void()> kick;      // jobs were given: the pump looks for their results
@@ -72,7 +72,8 @@ class CortexTrainer {
   std::string fDir, fPlatform;
   dev::TrainLive fLive;
   std::vector<std::string> fPaths;  // of live().takes
-  bool fHold = false;
+  bool fHold = false, fLiveIn = false;  // held; by someone singing, not by the song
+  void sayHeld();
   enum Step { Idle, Helper, Preparing, Ready, Running } fStep = Idle;
   bool fFetching = false;           // goes on when Stop is pressed: the next training needs it anyway
   int fJob = 0;                     // counts trainings: answers of an older one are not listened to

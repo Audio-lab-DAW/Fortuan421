@@ -128,11 +128,11 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fEngine(std
   buildFloats();  // what floats over the arrangement above the first track (frame_bars.cpp)
   placeModes();
   fSongOv = body->add<SongOverview>(this);  // over the headers and the timeline while it is open
-  fPiano = add<PianoRoll>(this);
   fClipBar = add<ClipBar>(this);  // floats over the timeline's foot: showing it moves nothing
   fAudioBar = add<AudioBar>(this);
   fWarpBar = add<WarpBar>(this);  // task WLP: the warp view's round bar under the clip
   fWarpBar->setPill(add<WinTab>("Warp", [this] { setTool(Tool::Pointer); }, nullptr, true));
+  fPiano = add<PianoRoll>(this);  // after the round bars: as a floating window it stands over them (under the Mixer)
   char d[64];
   std::snprintf(d, sizeof d, "fortuan-native-%d", (int)std::chrono::steady_clock::now().time_since_epoch().count() % 100000);
   fWorkDir = (std::filesystem::temp_directory_path() / d).string();
@@ -1558,14 +1558,39 @@ ArrTimeline::NoteRows ArrTimeline::noteRows(int lo, int hi, float height, float 
   return {hi + (rows - span) / 2, (height - nh) / (rows - 1), nh};
 }
 
-sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute, float bodyHin, float noteH) {
+void ArrTimeline::drawNotes(SkCanvas* c, const song::Clip& k, SkColor color, const Theme& th, bool mute, float x, float y, double ppb, float h,
+                            const std::function<float(float)>& noteH, const char* place) {
+  if (k.notes.empty()) return;
+  // a height close to the one the mesh was made for stretches it (while a zoom glides: up to a quarter), so zooming like a
+  // picture does not go through every note again in every frame; the same for the time, in steps too small to see
+  const float want = std::max(2.f, std::round(h)), room = fS->zooming() ? 1.25f : 1.04f;
+  const double px = ppb * std::max(0.1f, c->getTotalMatrix().getScaleX());
+  const SkColor ink = clipInk(color, th, mute || k.mute);
+  NotePic& n = fNotePics[k.id + place];
+  if (n.h <= 0 || want * room < n.h || want > n.h * room) { n.h = want; n.px = 0; }
+  const float nh = noteH ? noteH(n.h) : 5;
+  char kb[96];
+  std::snprintf(kb, sizeof kb, "%.6f|%.6f|%u|%zu|%.1f", k.len, k.off, (unsigned)ink, k.notes.size(), nh);
+  if (!noteZoomFits(n.px, px) || n.key != kb) {
+    const NoteRows rows = noteRows(k.lo, k.hi, n.h, nh);  // the notes spread over the whole body; one pitch sits in the middle
+    n.mesh = noteMesh(k, [&](int p) { return rows.top(p); }, rows.noteH, ink, px);
+    n.px = px;
+    n.key = kb;
+    ++picturesBuilt;
+  }
+  c->save();
+  c->translate(x, y);
+  c->scale((float)ppb, want / n.h);
+  drawNoteMesh(c, n.mesh);
+  c->restore();
+}
+
+sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, const Theme& th, bool mute) {
   char kb[128];
-  // task WLP5d: MIDI pictures are recorded in points down (the page's miniNotes keeps notes at most 5 pt tall), so the body height is part of the key
-  const float bodyH = c.midi ? std::max(2.f, std::round(bodyHin)) : 1.f;
-  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%d|%u|%zu|%.3f|%.0f|%.1f", c.len, c.off, int(mute || c.mute), (unsigned)color, c.notes.size(), fS->fSong->bpm, bodyH, noteH);
+  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%d|%u|%.3f", c.len, c.off, int(mute || c.mute), (unsigned)color, fS->fSong->bpm);
   std::string k = c.id + kb;
   const song::TempoMap& tm = fS->fSong->tempo;
-  const bool map = tm.on() && !c.midi;  // task RST-A: a recording's wave follows the tempo changes under it
+  const bool map = tm.on();  // task RST-A: a recording's wave follows the tempo changes under it
   if (map) {
     std::snprintf(kb, sizeof kb, "|%.6f", c.start);
     k += kb;
@@ -1575,17 +1600,9 @@ sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, co
   if (it != fPics.end()) return it->second;
   if (fPics.size() > 4000) fPics.clear();
   SkPictureRecorder rec;
-  SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, c.midi ? bodyH : 1));
+  SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, 1));
   const SkColor ink = clipInk(color, th, mute || c.mute);
-  if (c.midi && !c.notes.empty()) {
-    // the page's miniNotes: the notes spread over the whole body, each at most 5 pt tall; one pitch sits in the middle
-    const NoteRows rows = noteRows(c.lo, c.hi, bodyH, noteH);
-    SkPaint p = fillP(ink);
-    p.setAntiAlias(false);
-    for (const song::Note& n : c.notes) {
-      pc->drawRect(SkRect::MakeXYWH(std::max(0.f, n.s), rows.top(n.p), std::max(0.02f, std::min(n.l, (float)c.len - n.s)), rows.noteH), p);
-    }
-  } else if (!c.midi) {
+  if (!c.midi) {
     auto pk = fS->fSong->peaks.find(c.buf);
     if (pk != fS->fSong->peaks.end() && pk->second.n() > 0) {
       const song::Peaks& P = pk->second;
@@ -1688,7 +1705,8 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   }
   const SkColor ink = clipInk(t.color, th, t.mute || c.mute);
   char kb[160];
-  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1);
+  const bool thin = bpb * fS->fV.ppb * std::max(0.1f, pxPerPoint) < 0.5;  // pairs under half a pixel wide
+  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1, thin);
   WavePic& w = fWavePics[c.id];
   std::string key = c.buf + kb;
   if (tm.on()) {
@@ -1714,12 +1732,20 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     std::vector<float> xs((size_t)(i1 - i0) + 1);
     for (int i = i0; i <= i1; ++i) xs[(size_t)(i - i0)] = x(i);
     auto y = [&](int i, int s) { return 0.5f - 0.48f * mm[2 * std::min(i, i1 - 1) + s] / 32767.f; };
+    // the peaks behind: a point between two pairs takes the higher one, and pairs under half a pixel wide reach one further, so
+    // that every pixel meets the hits beside it and none blinks while the song scrolls or zooms
+    const int wide = thin ? 2 : 1;
+    auto peak = [&](int i, int s) {
+      int m = 0;
+      for (int k = std::max(i0, i - wide); k < std::min(i1, i + wide); ++k) m = s ? std::max<int>(m, mm[2 * k + 1]) : std::min<int>(m, mm[2 * k]);
+      return 0.5f - 0.48f * m / 32767.f;
+    };
     std::vector<SkPoint> p;
     p.reserve(2 * xs.size());
     // Ilja's pick (13 and 16 Dec): the solid wave is the loudness, the peaks stand faintly behind it, so every hit still shows.
     // The peaks are a strip of triangles, which costs the graphics chip next to nothing beside a second path
     if (loud) {
-      for (int i = i0; i <= i1; ++i) for (int s : {1, 0}) p.push_back({xs[(size_t)(i - i0)], y(i, s)});
+      for (int i = i0; i <= i1; ++i) for (int s : {1, 0}) p.push_back({xs[(size_t)(i - i0)], peak(i, s)});
       pc->drawVertices(SkVertices::MakeCopy(SkVertices::kTriangleStrip_VertexMode, (int)p.size(), p.data(), nullptr, nullptr), SkBlendMode::kDst, fillP(withAlpha(ink, SkColorGetA(ink) / 255.f * kPeakAlpha)));
       p.clear();
     }

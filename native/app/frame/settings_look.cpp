@@ -174,7 +174,7 @@ std::string tabAbout(const std::string& tab) {
   static const std::map<std::string, std::string> m = {
       {"general", "What happens when Fortuan starts, closes and tells you something"},
       {"look", "Colours and size of the whole app"},
-      {"layout", "Drag the blocks up or down. Click or drag the track headers to put them on the other side"},
+      {"layout", "Where the parts of the window sit, and which of them show"},
       {"audio", "Sound card, listening and recording delay"},
       {"plugins", "Which plug-ins Fortuan finds, and where it looks"},
       {"midi", "Controllers, capture, count-in and metronome"},
@@ -203,7 +203,7 @@ void Card::paint(SkCanvas* c, const Ctx& x) {
 
 void addPreview(View* page, const std::string& tab, Prefs& p) {
   if (tab == "look") page->add<LookPreview>();
-  if (tab == "layout") addLayoutPreview(page, p);
+  (void)p;  // Layout's picture sits in the page's first card (settings_visual.cpp)
 }
 
 }  // namespace fn::frame

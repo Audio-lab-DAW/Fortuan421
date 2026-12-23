@@ -28,6 +28,14 @@ namespace fn::files {
 
 class FileServices;
 
+class RoomNoise {  // tells a voice from the noise of the room by its level alone
+ public:
+  bool voice(double db, double seconds);  // seconds since the last level
+
+ private:
+  double fRoom = 0;  // dB
+};
+
 class VoiceIn {
  public:
   VoiceIn(FileServices& f, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen& arr);
@@ -40,6 +48,9 @@ class VoiceIn {
     for (auto& [track, kind] : fOn) if (kind != "cortex") return true;
     return false;
   }
+  // someone sings or plays through a Cortex now, or did a moment ago (breaths and short rests count too)
+  bool cortexHears() const;
+  void heard(double db);                            // the input's level, once a second while a Cortex listens
   bool waits() const { return fAllow; }             // macOS asks the user: the input opens after the answer
   void listen(const std::string& track, bool on);
   void failed(const std::string& error);            // the input did not open: nothing listens
@@ -52,6 +63,7 @@ class VoiceIn {
   void recordEnds();                                // hits still waiting for their ring-out go into the take
   void tick();                                      // the wake
   std::function<void(const std::string& track)> onChange;  // its picture and buttons
+  std::function<void()> onHears;                    // cortexHears() is different
   std::string sentKit() const { return fKitSent; }  // tests: the Mouth Kit's settings as the engine has them
 
  private:
@@ -103,6 +115,9 @@ class VoiceIn {
   double fTestEnd = 0, fAskAt = 0;
   bool fTestOpen = false, fHeard = false, fAsking = false;
   int fSilent = 0, fTestNo = 0;
+  RoomNoise fRoom;
+  double fRoomAt = -1e9, fHeardAt = -1e9;           // the last level; when a voice was last above the room
+  bool fHears = false;                              // as onHears told it last
 };
 
 }  // namespace fn::files

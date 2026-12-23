@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Puts the note effects of 23 Dec 2026 (native/engine/core/dev_notefx2.h) into native/app/devices/catalog.json:
+"""Puts the note effects of 23 Dec 2026 (native/engine/core/dev_notefx2.h and dev_notefx3.h) into native/app/devices/catalog.json:
 their dials, choices and presets. Run from the repo root; running it again replaces its own entries only.
    python3 tools/native-ui/note_fx_catalog.py"""
 import json, pathlib
@@ -28,7 +28,7 @@ SCALES = [('off', 'No scale (off)'), ('project', 'Project key (follows the song)
           ('pentmin', 'Pentatonic minor'), ('blues', 'Blues'), ('whole', 'Whole tone'), ('dim', 'Diminished'), ('phrygdom', 'Phrygian dominant'), ('hungarian', 'Hungarian minor')]
 ROOTS = [(str(i), n) for i, n in enumerate(['C', 'C\u266f', 'D', 'D\u266f', 'E', 'F', 'F\u266f', 'G', 'G\u266f', 'A', 'A\u266f', 'B'])]
 
-def device(type, name, desc, p, sel, presets):
+def device(type, name, desc, p, sel, presets, sec=None, tabs=None):
     base = {x['k']: x['s'][2] for x in p}
     for c in sel: base[c['k']] = (c.get('def') == '1') if c['chk'] else c.get('def', c['o'][0][0])
     out = []
@@ -36,7 +36,11 @@ def device(type, name, desc, p, sel, presets):
         bad = set(v) - set(base)
         assert not bad, (type, pid, bad)
         out.append({'id': pid, 'name': pname, 'v': {**base, **v}})
-    return {'color': COL, 'desc': desc, 'group': 'MIDI', 'kind': 'fx', 'midi': True, 'name': name, 'p': p, 'presets': out, 'sec': None, 'sel': sel, 'tabs': None, 'type': type, 'viz': True}
+    return {'color': COL, 'desc': desc, 'group': 'MIDI', 'kind': 'fx', 'midi': True, 'name': name, 'p': p, 'presets': out, 'sec': sec, 'sel': sel, 'tabs': tabs, 'type': type, 'viz': True}
+
+SEQ0 = [0, 3, 7, 12, 15, 12, 7, 3]   # the Step Sequencer's first row: a minor chord up and down
+def seq(**kw):   # a Step Sequencer preset: every step it does not name is the key itself at full level
+    v = {'n%d' % i: 0 for i in range(1, 17)}; v.update({'v%d' % i: 100 for i in range(1, 17)}); v.update(kw); return v
 
 NEW = [
     device('nrep', 'Note Repeats', 'A held note is played again and again: a roll, a burst that fades, or a Euclid rhythm',
@@ -100,6 +104,53 @@ NEW = [
            [dial('ms', 'Time', 0, 2000, 120, 'ms')], [pick('sync', 'Note value', TIMES)],
            [('late', 'Feel|Laid back', {'ms': 18}), ('push8', 'In time|An 1/8 later', {'sync': '1/8'}), ('push16', 'In time|A 1/16 later', {'sync': '1/16'}), ('dot', 'In time|Dotted 1/8 later', {'sync': '1/8 dotted'}),
             ('bar', 'In time|One bar later', {'sync': '1 bar'})]),
+    # ---- part 2 (dev_notefx3.h)
+    device('nharm', 'Harmonize', 'Every note moves to the nearest note of the chord in the chord lane, and can bring more chord notes along. Held notes follow the chords',
+           [dial('vel', 'Added level', 0, 100, 80, '%')],
+           [pick('snap', 'Moves to', [('near', 'The nearest chord note'), ('up', 'The next one up'), ('down', 'The next one down')]),
+            pick('add', 'Adds', [('0', 'Nothing'), ('1', 'One chord note above'), ('2', 'Two chord notes above'), ('3', 'Three chord notes above')]), check('follow', 'Follow', True)],
+           [('fit', 'Fit|Always in the chord', {}), ('pads', 'Chords|One key, whole chord', {'add': '2', 'vel': 85}), ('duo', 'Chords|Second voice above', {'add': '1', 'vel': 70}),
+            ('wide', 'Chords|Four-note chord', {'add': '3', 'vel': 75}), ('upward', 'Fit|Always upward', {'snap': 'up'}), ('stay', 'Fit|Fit, but held notes stay', {'follow': False})]),
+    device('nseq', 'Step Sequencer', 'A held key plays a row of up to 16 steps in time. Every step has a pitch, counted from the key, and a level. Level 0 is a rest',
+           [dial('steps', 'Steps', 1, 16, 8, 'n'), dial('gate', 'Gate', 5, 200, 60, '%'), dial('swing', 'Swing', 0, 75, 0, '%')]
+           + [dial('n%d' % i, 'Pitch %d' % i, -24, 24, SEQ0[i - 1] if i <= 8 else 0, 'st') for i in range(1, 17)] + [dial('v%d' % i, 'Level %d' % i, 0, 100, 100, '%') for i in range(1, 17)],
+           [pick('rate', 'Rate', RATES, '1/16'), pick('dir', 'Order', [('fwd', 'Forward'), ('back', 'Backward'), ('pend', 'To and fro'), ('rand', 'By chance')]),
+            pick('scale', 'Scale', SCALES, 'off'), pick('root', 'Root', ROOTS)],
+           [('oct', 'Bass|Octave bass', seq(steps=8, n1=0, n2=0, n3=12, n4=0, n5=0, n6=12, n7=0, n8=12, v2=60, v5=70, v7=60)),
+            ('roll', 'Bass|Rolling bass', seq(steps=4, v1=0, n2=0, n3=0, n4=0, gate=45)),
+            ('acid', 'Bass|Acid line', seq(steps=16, n1=0, n2=0, n3=12, n4=0, n5=3, n6=0, n7=0, n8=10, n9=0, n10=12, n11=0, n12=0, n13=7, n14=0, n15=3, n16=12, v2=55, v4=0, v7=60, v11=0, v14=55, gate=50)),
+            ('off', 'Bass|Off-beat bass', seq(steps=4, rate='1/8', v1=0, v3=0, n2=0, n4=0, gate=70)),
+            ('minor', 'Melody|Minor chord up and down', {}),
+            ('major', 'Melody|Major arp up', seq(steps=6, n1=0, n2=4, n3=7, n4=12, n5=7, n6=4, rate='1/8 triplet')),
+            ('key', 'Melody|Steps in the song key', seq(steps=8, n1=0, n2=2, n3=4, n4=7, n5=5, n6=4, n7=2, n8=-1, scale='project')),
+            ('trance', 'Melody|Trance gate', seq(steps=16, v3=0, v6=0, v8=0, v11=0, v14=0, gate=45)),
+            ('fifth', 'Melody|Fifths, to and fro', seq(steps=5, n1=0, n2=7, n3=12, n4=19, n5=24, dir='pend', rate='1/8')),
+            ('dice', 'Chance|Five notes by chance', seq(steps=5, n1=0, n2=3, n3=7, n4=10, n5=12, dir='rand', scale='pentmin')),
+            ('swing', 'Chance|Swung octaves', seq(steps=4, n1=0, n2=12, n3=0, n4=12, v2=65, v4=65, swing=45, rate='1/8'))],
+           sec=[{'name': 'Play', 'p': ['steps', 'gate', 'swing'], 'sel': ['rate', 'dir', 'scale', 'root']},
+                {'name': 'Pitch 1 to 8', 'p': ['n%d' % i for i in range(1, 9)], 'sel': []}, {'name': 'Pitch 9 to 16', 'p': ['n%d' % i for i in range(9, 17)], 'sel': []},
+                {'name': 'Level 1 to 8', 'p': ['v%d' % i for i in range(1, 9)], 'sel': []}, {'name': 'Level 9 to 16', 'p': ['v%d' % i for i in range(9, 17)], 'sel': []}],
+           tabs=[{'name': 'Play', 'groups': [['Play']], 'tip': 'How fast, how many steps and in which order'},
+                 {'name': 'Pitch', 'groups': [['Pitch 1 to 8']], 'tip': 'The pitch of steps 1 to 8, in semitones from the key'},
+                 {'name': 'Pitch 9+', 'groups': [['Pitch 9 to 16']], 'tip': 'The pitch of steps 9 to 16'},
+                 {'name': 'Level', 'groups': [['Level 1 to 8']], 'tip': 'How hard steps 1 to 8 play. 0 is a rest'},
+                 {'name': 'Level 9+', 'groups': [['Level 9 to 16']], 'tip': 'How hard steps 9 to 16 play'}]),
+    device('nbend', 'Bend', 'Every note starts bent and slides to its pitch, or glides in from the note before it. One bend for the whole instrument, so best on a single line',
+           [dial('from', 'From', -24, 24, -2, 'st'), dial('ms', 'Time', 1, 4000, 80, 'ms', 1)],
+           [pick('mode', 'Starts', [('fixed', 'From the set distance'), ('glide', 'From the note before')]), pick('when', 'On', [('all', 'Every note'), ('legato', 'Tied notes only')]),
+            pick('curve', 'Curve', [('ease', 'Fast, then slow'), ('line', 'Straight')]), pick('sync', 'Note value', TIMES)],
+           [('scoop', 'Bend|Scoop up', {}), ('fall', 'Bend|Fall into the note', {'from': 2, 'ms': 60}), ('dive', 'Bend|Octave rise', {'from': -12, 'ms': 220}), ('laser', 'Bend|Laser drop', {'from': 24, 'ms': 140}),
+            ('kick', 'Bend|Kick thump', {'from': 12, 'ms': 35}), ('glide', 'Glide|Glide between notes', {'mode': 'glide', 'ms': 90}),
+            ('leg', 'Glide|Glide on tied notes', {'mode': 'glide', 'when': 'legato', 'ms': 120}), ('slow', 'Glide|Slow slide, 1/8', {'mode': 'glide', 'sync': '1/8', 'curve': 'line'})]),
+    device('nlfo', 'Note LFO', 'A wave that starts with the note and moves the pitch, the mod wheel or the pressure: a vibrato that comes in late, a wobble in time',
+           [dial('depth', 'Depth', 0, 100, 50, '%'), dial('hz', 'Rate', 0.05, 30, 5.5, 'Hz', 1), dial('delay', 'Delay', 0, 3000, 0, 'ms'), dial('fade', 'Fade in', 0, 5000, 0, 'ms')],
+           [pick('to', 'Moves', [('pitch', 'Pitch'), ('wheel', 'Mod wheel'), ('press', 'Pressure')]),
+            pick('shape', 'Shape', [('sine', 'Sine'), ('tri', 'Triangle'), ('up', 'Ramp up'), ('down', 'Ramp down'), ('square', 'Square'), ('rand', 'Steps by chance')]),
+            pick('sync', 'Note value', TIMES), pick('start', 'Starts', [('note', 'With the note'), ('free', 'With the song')])],
+           [('late', 'Vibrato|Late vibrato', {'depth': 18, 'delay': 350, 'fade': 600}), ('soft', 'Vibrato|Soft vibrato', {'depth': 10, 'hz': 5}), ('wide', 'Vibrato|Wide and slow', {'depth': 45, 'hz': 3.2, 'fade': 300}),
+            ('trill', 'Pitch|Trill', {'shape': 'square', 'depth': 50, 'hz': 9}), ('siren', 'Pitch|Siren', {'shape': 'tri', 'depth': 100, 'sync': '1/2'}),
+            ('wob', 'Wheel|Wobble 1/8', {'to': 'wheel', 'sync': '1/8', 'depth': 100, 'start': 'free'}), ('swell', 'Wheel|Swell over a bar', {'to': 'wheel', 'shape': 'up', 'sync': '1 bar', 'depth': 100}),
+            ('press', 'Pressure|Growing pressure', {'to': 'press', 'shape': 'up', 'sync': '1/2', 'depth': 80}), ('sh', 'Pressure|Steps by chance, 1/16', {'to': 'press', 'shape': 'rand', 'sync': '1/16', 'depth': 70, 'start': 'free'})]),
 ]
 
 mine = {d['type'] for d in NEW}

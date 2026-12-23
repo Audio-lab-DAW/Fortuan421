@@ -3,7 +3,9 @@
 // floats above other windows, so it stays in view when the user clicks back into AudioLab to play; it is brought to
 // the front, with the keyboard, when it is opened. Closing it with its red button tells the engine (onClosed).
 #import <Cocoa/Cocoa.h>
+#import <QuartzCore/QuartzCore.h>
 #include "plug_ui.h"
+#include "plug_snap.h"
 #include "../../host/plugin_api.h"
 #include <algorithm>
 #include <atomic>
@@ -34,6 +36,8 @@ struct OpenWin {
     NSView* host = nil;
     int vw = 0, vh = 0;      // the plug-in view's own size (points, unzoomed)
     double zoom = 1;
+    std::string cuts;        // panel: what of the app lies over it (PlugFrame::cuts), at that height
+    double cutH = 0;
 };
 std::map<std::string, OpenWin> gOpen;   // main thread only
 std::atomic<bool> gLoop{false};
@@ -365,6 +369,7 @@ bool plugUiOpen(const std::string& key, const std::string& title, std::shared_pt
     }
     NSView* content = [[NSView alloc] initWithFrame:fr];   // task VPW: the plug-in's parent sits inside, so it can be zoomed
     NSView* host = [[NSView alloc] initWithFrame:fr];
+    host.autoresizesSubviews = NO;   // a zoom makes the host bigger, not the plug-in's view in it
     [content addSubview:host];
     win.contentView = content;
     w = 0; h = 0;
@@ -432,6 +437,37 @@ void plugUiSizeSink(std::function<void(const std::string&, int, int)> sink) {
     plugUiSync([&] { gSizeSink = std::move(sink); });
 }
 
+// The panel is see-through where the app shows something over it. Clicks go to the app meanwhile: one beside an open menu
+// closes it, one on the plug-in brings its window back to the front.
+static void cutPanel(OpenWin& o, const std::string& cuts) {
+    NSView* v = o.win.contentView;
+    const double H = v.bounds.size.height;
+    if (o.cuts == cuts && (cuts.empty() || o.cutH == H)) return;
+    o.cuts = cuts; o.cutH = H;
+    const std::vector<PlugCut> cs = plugCutsApart(plugCuts(cuts));
+    const bool any = !cs.empty();
+    o.win.ignoresMouseEvents = any;
+    o.win.opaque = !any;
+    o.win.backgroundColor = any ? NSColor.clearColor : NSColor.blackColor;
+    if (!any) { v.layer.mask = nil; return; }
+    v.wantsLayer = YES;
+    CGMutablePathRef p = CGPathCreateMutable();
+    CGPathAddRect(p, nullptr, CGRectMake(0, 0, 16384, 16384));   // (it may get bigger under an open menu)
+    for (const PlugCut& c : cs) {
+        const CGRect r = CGRectMake(c.x, H - c.y - c.h, c.w, c.h);
+        const double k = c.round ? std::min({kPlugCutRound, c.w / 2, c.h / 2}) : 0;
+        CGPathAddRoundedRect(p, nullptr, r, k, k);
+    }
+    CAShapeLayer* m = [CAShapeLayer layer];
+    m.fillRule = kCAFillRuleEvenOdd;
+    m.path = p;
+    CGPathRelease(p);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    v.layer.mask = m;
+    [CATransaction commit];
+}
+
 // task NB N1 part 2: a floating window moves into an in-app panel (the plug-in's view goes with it, still open)
 static void toPanel(OpenWin& o) {
     NSWindow* old = o.win;
@@ -459,6 +495,7 @@ bool plugUiFrame(const std::string& key, const PlugFrame& f, int& w, int& h, std
     const double H = prim ? prim.frame.size.height : 0;
     [o.win setFrameTopLeftPoint:NSMakePoint(f.x, plugFrameTopMac(f.y, H))];
     o.placed = true; o.wantShow = f.show;
+    cutPanel(o, f.cuts);
     panelShow(o);
     NSSize s = o.win.contentView.frame.size; w = (int)s.width; h = (int)s.height;
     return true;
@@ -509,10 +546,21 @@ double plugUiZoomOf(const std::string& key) {
     return it != gOpen.end() && it->second.zoom > 0 ? it->second.zoom : 1;
 }
 
+bool plugUiSnap(const std::string& key, const std::string& file, std::string& err) {
+    auto it = gOpen.find(key);
+    if (it == gOpen.end() || !it->second.win || !it->second.host || !it->second.win.visible) { err = "this plug-in's window is not in view"; return false; }
+    if (!it->second.cuts.empty()) { err = kPlugCovered; return false; }
+    return plugSnapView((__bridge void*)it->second.host, it->second.vw, it->second.vh, file, err);
+}
+
 // task VPW: every open plug-in can be made bigger or smaller (its own resize, or the zoom)
 bool plugUiCanResize(const std::string& key) {
     auto it = gOpen.find(key);
     return it != gOpen.end() && it->second.p && it->second.host;
+}
+bool plugUiHasRoom(const std::string& key) {
+    auto it = gOpen.find(key);
+    return it != gOpen.end() && it->second.p && it->second.p->editorCanResize();
 }
 
 int plugUiApp(bool shown) {

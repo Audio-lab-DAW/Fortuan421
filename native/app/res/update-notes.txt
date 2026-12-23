@@ -1,4 +1,21 @@
 v1.838 The screen and the computer no longer go to sleep by themselves while a song plays or records.
+v1.837 The keyboard piano shows only its keys until the mouse is near; then all its buttons come out above them. The pin is gone and the buttons are lower.
+v1.837 The keyboard button in the transport bar has two halves: play notes with your computer's keyboard, and show or hide the window.
+v1.837 Quantize is always in view in the note editor: on or off, grid, strength and swing, live while you drag. The Advanced button opens a panel with a picture of the notes before and after, grooves, timing, feel, length, 14 presets and slots A to D.
+v1.837 Every Settings tab is made of picture tiles. In Layout every block you can move has a handle and arrows.
+v1.837 Browser: icons on every tab, a new tab All, all colour tags on top, several tags per sound, sorting, one list without groups, and small or large pictures. It can be a window of its own.
+v1.837 Browser: about a hundred effects fit without scrolling.
+v1.837 Every plug-in has a picture in the Browser, so they are easier to tell apart. Settings > Plug-ins can take the missing ones.
+v1.837 Plug-in windows: a scaling menu under the gear, menus and hints of Fortuan stay in front, the X is always in reach, and several windows open next to each other.
+v1.837 Four new note effects: Harmonize follows the chord lane, Step Sequencer plays a row of steps from one key, Bend slides into notes, and Note LFO moves pitch, wheel or pressure.
+v1.837 32 more effects and nine instruments have clearly named tabs and a tidier order, such as Echo, Tape, Stereo and Pattern in Echo Tape.
+v1.837 Training a Cortex model also pauses while you sing or play through Cortex with the song stopped, and goes on by itself a few seconds later.
+v1.837 The window has no title bar any more: the window buttons stand beside the song tabs. Fortuan opens at 85 % of the screen the first time and later as you left it; Always start in full screen is off unless you turn it on.
+v1.837 Add a device between two others: rest on the small + in a gap and the devices glide apart for the New effect card. You can also drag devices into a gap, from the Browser or within the row.
+v1.837 Evenly spaced notes look even at every zoom, and nothing shimmers while you zoom.
+v1.837 Scrolling sideways is lighter with the see-through transport bar.
+v1.837 The note editor inside a clip scrolls away with its clip, the playhead runs through it, over the keys only the note rows zoom, and Window and the X stand at the right end of its first tool row.
+v1.837 The note editor's Window is a real floating window again: move it by its top, resize it by its edges, double-click its top to fill the arrangement. It has the same round icon buttons as the editor inside a clip.
 v1.836 The arrangement scrolls to the left past bar 1 into empty space, at every zoom. The loop dock still opens only with its own button.
 v1.836 The top looks more like Logic Pro: the loop you draw is yellow again, the tabs and the ruler are one flat grey bar, the bar and seconds scale sits faintly in the arrangement's lower right corner, and the time no longer moves along the top bar, so the hints have more room.
 v1.836 Every window has one small pill with its name, gear and X that hides behind the window until the mouse is near. Every window can be moved by its edge and its empty places, and the Devices button, the note editor and the warp view inside a clip use the same pill.

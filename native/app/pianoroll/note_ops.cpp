@@ -1,11 +1,13 @@
 // Fortuan Native (task NUI stage 10): note operations (see note_ops.h).
 #include "pianoroll/note_ops.h"
 #include "pianoroll/extras.h"
+#include "pianoroll/feel.h"
 
 #include <algorithm>
 #include <set>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <numeric>
 #include <random>
 
@@ -30,6 +32,29 @@ double nearest(double b, double step, int sw) {
   }
   return best;
 }
+// Auto: each beat (two steps when the grid is wider) takes the grid its notes lie closer to, straight or triplet
+struct AutoGrid {
+  double step = 0.25, span = 1;
+  int sw = 50;
+  std::set<long> tri;
+  AutoGrid(const std::vector<Note>& ns, const std::vector<int>& ix, double st, int swing) : step(st), span(std::max(1.0, st * 2)), sw(swing) {
+    std::map<long, std::pair<double, double>> err;
+    for (int i : ix) {
+      const double s = ns[i].s;
+      const long k = (long)std::floor(s / span + 1e-9);
+      auto& e = err[k];
+      const double x = s - k * span;
+      e.first += std::fabs(nearest(x, step, sw) - x);
+      e.second += std::fabs(nearest(x, step * 2 / 3, 50) - x);
+    }
+    for (auto& [k, e] : err) if (e.second < e.first - 1e-6) tri.insert(k);
+  }
+  double to(double x) const {
+    const long k = (long)std::floor(x / span + 1e-9);
+    const bool t = tri.count(k) > 0;
+    return k * span + nearest(x - k * span, t ? step * 2 / 3 : step, t ? 50 : sw);
+  }
+};
 }  // namespace
 
 double gridStep(const QOpts& o, double snapStep) {
@@ -43,7 +68,13 @@ std::string gridName(const QOpts& o, double snapStep) {
     return "1/" + std::to_string(d);
   }
   std::string s = "1/" + std::to_string(o.g);
-  return s + (o.mod == 't' ? "T" : o.mod == 'd' ? "." : o.mod == '5' ? " Q" : o.mod == '7' ? " S" : "");
+  return s + (o.mod == 't' ? "T" : o.mod == 'd' ? "." : o.mod == '5' ? " Q" : o.mod == '7' ? " S" : o.mod == 'a' ? " auto" : "");
+}
+
+int nearestGrid(double snapStep) {
+  int best = 16;
+  for (int g : {4, 8, 16, 32, 64}) if (std::fabs(std::log(4.0 / g / snapStep)) < std::fabs(std::log(4.0 / best / snapStep))) best = g;
+  return best;
 }
 
 std::vector<Note> quantize(const std::vector<Note>& in, const std::vector<int>& which, const QOpts& o, double snapStep, int* strums) {
@@ -52,6 +83,10 @@ std::vector<Note> quantize(const std::vector<Note>& in, const std::vector<int>& 
   if (strums) *strums = 0;
   if (ix.empty()) return ns;
   const double step = gridStep(o, snapStep);
+  const bool au = o.mod == 'a' && o.g > 0;
+  const AutoGrid ag(ns, au ? ix : std::vector<int>(), step, o.sw);
+  auto gridAt = [&](double x) { return au ? ag.to(x) : nearest(x, step, o.sw); };
+  const double ms = o.bpm / 60000;
   // strums: notes starting within a 1/32 of each other (and of the first) move as one, by the first note's move
   std::vector<int> byT = ix;
   std::sort(byT.begin(), byT.end(), [&](int a, int b) { return ns[a].s < ns[b].s; });
@@ -68,7 +103,7 @@ std::vector<Note> quantize(const std::vector<Note>& in, const std::vector<int>& 
   }
   // keep feel: the average early/late of the group starts
   double avg = 0;
-  for (auto& g : groups) avg += ns[g[0]].s - nearest(ns[g[0]].s, step, o.sw);
+  for (auto& g : groups) avg += ns[g[0]].s - gridAt(ns[g[0]].s);
   avg /= groups.size();
   const double keep = avg * o.kf / 100.0;
   auto strength = [&](double target) {
@@ -83,15 +118,17 @@ std::vector<Note> quantize(const std::vector<Note>& in, const std::vector<int>& 
   auto target = [&](double x) {
     if (o.src == 1 && o.gv >= 0 && o.gv < (int)grooves().size()) return grooveTarget(grooves()[o.gv], x, o.base);
     if (o.src == 2) return hitTarget(o.hits, x, step, o.sw);
-    return nearest(x, step, o.sw);
+    return gridAt(x);
   };
+  SeedRng R("q" + std::to_string(o.seed));
   for (auto& g : groups) {
     const int a = g[0];
     double s0 = ns[a].s;
     double ds = 0;
     if (o.st) {
       double tgt = target(s0) + keep;
-      if (!skip(s0 - tgt)) ds = (tgt - s0) * strength(tgt);
+      const double rnd = (R() * 2 - 1) * o.hum * ms;  // drawn for every note, so one that stays does not change the others
+      if (!skip(s0 - tgt)) ds = (tgt + o.push * ms + rnd - s0) * strength(tgt);
     }
     for (int i : g) {
       Note& n = ns[i];
@@ -107,6 +144,102 @@ std::vector<Note> quantize(const std::vector<Note>& in, const std::vector<int>& 
       n.qo += os - n.s;
       n.ql += ol - n.l;
     }
+  }
+  return ns;
+}
+
+std::vector<double> gridPoints(const std::vector<Note>& ns, const std::vector<int>& which, const QOpts& o, double snapStep, double from, double to) {
+  std::vector<double> r;
+  const double step = gridStep(o, snapStep);
+  if (o.src == 1 && o.gv >= 0 && o.gv < (int)grooves().size()) {
+    for (double k = std::floor((o.base + from) / 0.25) - 1; k * 0.25 - o.base <= to + 0.25; ++k) r.push_back(grooveTarget(grooves()[o.gv], k * 0.25 - o.base, o.base));
+  } else if (o.src == 2 && !o.hits.empty()) {
+    for (double h : o.hits) r.push_back(h);
+  } else if (o.mod == 'a' && o.g > 0) {
+    const AutoGrid ag(ns, pick(ns, which), step, o.sw);
+    for (long k = (long)std::floor(from / ag.span) - 1; k * ag.span <= to; ++k) {
+      const bool t = ag.tri.count(k) > 0;
+      const double st = t ? step * 2 / 3 : step;
+      const int n = (int)std::lround(ag.span / st);
+      for (int i = 0; i < n; ++i) r.push_back(k * ag.span + i * st + (i % 2 && !t ? (o.sw - 50) / 50.0 * st : 0));
+    }
+  } else {
+    for (double k = std::floor(from / step) - 1; k * step <= to + step; ++k)
+      r.push_back(k * step + (std::fmod(std::fabs(k), 2) == 1 ? (o.sw - 50) / 50.0 * step : 0));
+  }
+  r.erase(std::remove_if(r.begin(), r.end(), [&](double x) { return x < from - 1e-6 || x > to + 1e-6; }), r.end());
+  return r;
+}
+
+std::vector<Note> quantizePanel(const std::vector<Note>& base, std::vector<char>& sel, const QOpts& o0, const QLen& l, bool timing, double snapStep, int* strums) {
+  std::vector<Note> ns = base;
+  sel.resize(ns.size(), 0);
+  const bool all = std::find(sel.begin(), sel.end(), 1) == sel.end();
+  const double step = gridStep(o0, snapStep), ms = o0.bpm / 60000;
+  auto chosen = [&] {
+    std::vector<int> ix;
+    for (int i = 0; i < (int)ns.size(); ++i) if (all || sel[i]) ix.push_back(i);
+    return ix;
+  };
+  if (ns.empty()) return ns;
+  if (l.glue) noteFx(ns, sel, Fx::Glue, step);
+  std::vector<int> ix = chosen();
+  if (timing) {
+    for (int i : ix) { ns[i].s = std::max(0.0, ns[i].s + ns[i].qo); ns[i].qo = 0; }
+    QOpts o = o0;
+    o.st = true;
+    o.en = o.ln = false;
+    ns = quantize(ns, ix, o, snapStep, strums);
+  }
+  std::vector<double> l0(ns.size());
+  for (size_t i = 0; i < ns.size(); ++i) l0[i] = ns[i].l;
+  if (l.mode != QLen::Keep) {
+    std::vector<double> starts;
+    for (int i : ix) starts.push_back(ns[i].s);
+    std::sort(starts.begin(), starts.end());
+    QOpts grid = o0;
+    grid.src = 0;
+    const AutoGrid ag(ns, grid.mod == 'a' && grid.g > 0 ? ix : std::vector<int>(), step, grid.sw);
+    for (int i : ix) {
+      Note& n = ns[i];
+      double t = n.l;
+      if (l.mode == QLen::Ends) {
+        const double e = n.s + n.l;
+        double te = grid.mod == 'a' && grid.g > 0 ? ag.to(e) : nearest(e, step, grid.sw);
+        t = te > n.s + step * 0.25 ? te - n.s : step;
+      } else if (l.mode == QLen::Steps) t = std::max(step, std::round(n.l / step) * step);
+      else if (l.mode == QLen::One) t = step;
+      else if (l.mode == QLen::Legato) {  // up to the next start; notes of one strum or chord (30 ms) count as one start
+        auto it = std::upper_bound(starts.begin(), starts.end(), n.s + 30 * ms);
+        if (it != starts.end()) t = *it - n.s - l.gap * ms;
+      }
+      n.l = std::max(1 / 64.0, n.l + (t - n.l) * l.pull / 100.0);
+    }
+  }
+  if (l.scale != 100) for (int i : ix) ns[i].l = std::max(1 / 64.0, ns[i].l * l.scale / 100.0);
+  if (l.trim) {
+    std::vector<int> by = ix;
+    std::sort(by.begin(), by.end(), [&](int a, int b) { return ns[a].p != ns[b].p ? ns[a].p < ns[b].p : ns[a].s < ns[b].s; });
+    for (size_t k = 0; k + 1 < by.size(); ++k) {
+      Note &a = ns[by[k]], &b = ns[by[k + 1]];
+      if (a.p == b.p && b.s > a.s + 1e-6 && a.s + a.l > b.s) a.l = std::max(1 / 64.0, b.s - a.s);
+    }
+  }
+  for (int i : ix) ns[i].ql += l0[i] - ns[i].l;
+  if (l.accents && o0.src == 1 && o0.gv >= 0 && o0.gv < (int)grooves().size()) {
+    const Groove& g = grooves()[o0.gv];
+    for (int i : ix) {
+      const long st = std::lround((o0.base + ns[i].s) / 0.25);
+      ns[i].v = std::clamp(ns[i].v * (1 + (g.v[(st % 16 + 16) % 16] - 1) * l.accents / 100.0), 0.05, 1.0);
+    }
+  }
+  if (l.loud) {
+    SeedRng R("l" + std::to_string(o0.seed));
+    for (int i : ix) ns[i].v = std::clamp(ns[i].v * (1 + (R() * 2 - 1) * l.loud / 100.0), 0.05, 1.0);
+  }
+  if (l.chop) {
+    noteFx(ns, sel, Fx::Chop, step);
+    if (all) std::fill(sel.begin(), sel.end(), 0);
   }
   return ns;
 }

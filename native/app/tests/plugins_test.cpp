@@ -7,6 +7,8 @@
 #include <cstring>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -18,6 +20,9 @@
 #include "platform/fontmgr.h"
 #include "frame/settings.h"
 #include "plugins/plugins.h"
+#include "plugins/pic_keeper.h"
+#include "../../engine/plug/plug_frame.h"
+#include "core/ui/win_tab.h"
 #include "arrange/arrange.h"
 #include "devices/browser.h"
 #include "devices/song_link.h"
@@ -69,6 +74,14 @@ const char* kLater = R"J({"re":"plugins","ok":true,"hostArch":"arm64","folders":
  {"path":"/C/Bloom.clap","ok":true,"stamp":"8:8","error":"","plugins":[{"name":"Bloom","vendor":"Test","version":"1","uid":"C2","categories":"Fx|Reverb","instrument":false,"effect":true}]}]})J";
 const char* gScan = kScan;
 
+// a picture of a plug-in's window as the engine writes it (engine/plug/plug_snap.h)
+void writeSnap(const std::string& file) {
+  const uint32_t d[2] = {300, 200};
+  std::string s = "FNPX" + std::string((const char*)d, 8);
+  for (uint32_t i = 0; i < d[0] * d[1]; ++i) { const bool k = (i % 300 / 30 + i / 300 / 25) % 2; s += k ? "\xc0\x60\x40\xff" : "\x30\x38\x50\xff"; }
+  std::ofstream(file, std::ios::binary).write(s.data(), (std::streamsize)s.size());
+}
+
 std::string paramsAnswer() {
   std::string s = R"({"re":"plugparams","ok":true,"key":"t1","params":[)";
   const char* names[] = {"Osc 1: Pitch", "Osc 1: Level", "Osc 1: Shape", "Osc 2: Pitch", "Osc 2: Level", "Osc 2: Shape",
@@ -104,6 +117,9 @@ class FakeEngine : public song::Engine {
     for (auto& d : q) if (d.first) d.first(d.second);  // send() may be given no callback
   }
   bool pluginWindows() const override { return true; }
+  WindowPicture windowPicture() const override {
+    return [](const std::string& path, const std::string&, const std::string& file, int) { if (path.find("Melo") != std::string::npos) return false; writeSnap(file); return true; };
+  }
   void setPluginsOff(bool off) override { offCalls.push_back(off); }
   void send(const std::string& line, std::function<void(const std::string&)> done) override {
     gLines.push_back(line);
@@ -130,15 +146,18 @@ class FakeEngine : public song::Engine {
     } else if (c == "editor") {
       std::string act = str(line, "\"action\":\"");
       double z = line.find("\"zoom\":") != std::string::npos ? std::atof(line.c_str() + line.find("\"zoom\":") + 7) : 1;
-      if (act == "open") a = R"({"re":"editor","ok":true,"key":"t1","open":true,"inApp":true,"resizable":true,"width":500,"height":300})";
+      if (act == "open") a = R"({"re":"editor","ok":true,"key":"t1","open":true,"inApp":true,"resizable":true,"room":true,"width":500,"height":300})";
       else if (act == "zoom") a = "{\"re\":\"editor\",\"ok\":true,\"zoom\":" + std::to_string(z) + ",\"width\":" + std::to_string((int)(500 * z)) + ",\"height\":" + std::to_string((int)(300 * z)) + "}";
       else if (act == "size") a = "{\"re\":\"editor\",\"ok\":true,\"resizable\":true,\"width\":" + std::to_string(num(line, "\"w\":")) + ",\"height\":" + std::to_string(num(line, "\"h\":")) + "}";
       else if (act == "frame") a = R"({"re":"editor","ok":true,"inApp":true,"shown":true,"resizable":true,"zoom":1,"width":0,"height":0})";
+      else if (act == "snap" && covered) a = R"({"re":"editor","ok":false,"ms":0,"covered":true,"error":"something lies over it"})";
+      else if (act == "snap") { writeSnap(str(line, "\"file\":\"")); a = R"({"re":"editor","ok":true,"ms":4})"; }
       else a = R"({"re":"editor","ok":true})";
     } else a = R"({"ok":false,"error":"unknown"})";
     fDue.push_back({std::move(done), a});
   }
   std::vector<bool> offCalls;
+  bool covered = false;  // something of the app lies over the plug-in's window
 
  private:
   static std::string cmdOf(const std::string& l) { return str(l, "\"cmd\":\""); }
@@ -287,6 +306,14 @@ int main(int argc, char** argv) {
     e.poll();
     check(browserDefs(h.list()).size() == 4 && browserDefs(h.list(), {}, true).size() == 5, "browser: a plug-in in two formats shows once, or for each format");
     check(browserDefs(h.list(), {"clap"}).size() == 2, "browser: a format that is off gives way to the other one");
+    {
+      bool all = true;
+      for (auto& d : browserDefs(h.list(), {}, true)) all = all && dev::Catalog::get().find(d.type, d.inst);
+      check(all && dev::Catalog::plugins(true) + dev::Catalog::plugins(false) == 4, "all plug-ins: the second format of a plug-in can be added too, the browser still shows it once");
+      std::vector<Param> ps;
+      for (int i = 0; i < 300; ++i) { Param p; p.id = (uint32_t)i; p.name = i < 8 ? "Knob " + std::to_string(i) : "CC " + std::to_string(i) + " Ch 1"; ps.push_back(p); }
+      check(pluginDef("Many", "", true, ps, {}).params.size() == 8, "device: hundreds of MIDI controllers get no dials");
+    }
     bool ok = false;
     const ScanList r = scanFromJson(Json::parse(scanToJson(h.list()).dump(), &ok));
     check(ok && r.files.size() == 8 && r.files.at("/C/Bloom.clap") == "8:8", "scan list: the time stamps are kept");
@@ -413,15 +440,62 @@ int main(int argc, char** argv) {
         }
         check(fits, "editor: the frame fits the plug-in at every Interface size");
         check(there, "editor: and the plug-in lies in it at every Interface size");
-        // a layer over the plug-in hides its panel (system windows would cover the menu)
-        int beh = countLines("\"behind\"");
+        // the gear: scale, and what the corner does
+        auto kid = [&](const std::string& label) -> std::function<void()> {
+          for (auto& m : ed->sizes()) for (auto& k : m.kids) if (k.label == label) return k.run;
+          return {};
+        };
+        check(kid("125") && kid("Scales it") && !ed->dragZooms(), "editor: the gear has scales, and a choice for the corner where the plug-in can have more room");
+        kid("125")();
+        r.settle(3);
+        check(std::fabs(ed->zoom() - 1.25) < 0.001 && ed->hole().width() == 625, "editor: 125 % from the gear");
+        kid("Scales it")();
+        SkRect c = ed->winRect();
+        const int sizes = countLines("\"size\"");
+        r.drag({c.right() - 4, c.bottom() - 4}, {c.right() - 4 + 125, c.bottom() - 4 + 10});
+        check(countLines("\"size\"") == sizes && std::fabs(ed->zoom() - 1.5) < 0.021 && std::fabs(ed->hole().width() - 500 * ed->zoom()) < 1.5, "editor: the corner scales the plug-in when that is chosen (" + std::to_string(ed->zoom()) + ")");
+        const Json look = r.app->plugins().lookOf("Zeta Synth");
+        check(look.get("drag") == "zoom" && std::fabs(look.getNum("z") - ed->zoom()) < 1e-6, "editor: both are kept for this plug-in");
+        ui::openMenu(r.win(), ed->sizes(), {500, 300});
+        r.settle(3);
+        r.shot("editor-gear");
+        r.win().closeLayer(r.win().layers().back());
+        kid("Gives more room")();
+        ed->setZoom(1);
+        r.settle(3);
+        // where a layer lies over the plug-in, the plug-in's own window lets the app show
         SkRect er = ed->winRect();
         ui::openMenu(r.win(), {{"One", [] {}}, {"Two", [] {}}}, {er.left() + 20, er.top() + 40});
         r.settle(3);
-        check(countLines("\"behind\"") == beh + 1, "editor: a menu over it hides the plug-in panels");
+        {
+          const SkRect m = r.win().layers().back()->winRect(), h = ed->holeRect();
+          const float z = r.win().zoom();
+          auto cs = al::plugCuts(ed->lastFrame().get("cuts"));
+          check(cs.size() == 1 && std::fabs(cs[0].x - (m.left() - er.left() - h.left()) * z) < 1 && std::fabs(cs[0].y - (m.top() - er.top() - h.top()) * z) < 1 && std::fabs(cs[0].w - m.width() * z) < 1 &&
+                    ed->lastFrame().find("show")->boolean(), "editor: the plug-in stays in sight around a menu (" + ed->lastFrame().get("cuts") + ")");
+        }
         for (View* l : r.win().layers()) if (l->describe().rfind("editor ", 0) != 0 && l->describe() != "plug-in layer" && l->describe() != "plug-ins window") r.win().closeLayer(l);
         r.settle(3);
-        check(countLines("\"front\"") >= 1, "editor: back in front when the menu closes");
+        check(ed->lastFrame().get("cuts").empty(), "editor: whole again when the menu closes");
+        {  // a menu with its submenu: no part is left out twice, or it would show the plug-in again
+          const auto two = al::plugCutsApart({{10, 10, 100, 100}, {100, 40, 80, 30}, {0, 0, 300, 20}});
+          double area = 0;
+          bool apart = true;
+          for (size_t i = 0; i < two.size(); ++i) { area += two[i].w * two[i].h; for (size_t k = 0; k < i; ++k) apart = apart && !two[i].meets(two[k]); }
+          check(apart && std::fabs(area - (10000 + 70 * 30 + 6000 - 1000)) < 1e-6, "editor: overlapping menus count once");
+        }
+        // wider than the app: X and gear stay in reach, and it can be pulled to the left
+        ed->setHoleSize(3000, 400);
+        r.settle(3);
+        ui::WinTab* tab = nullptr;
+        std::function<void(View*)> look2 = [&](View* v) { if (auto* t = v->asWinTab()) tab = t; for (auto& k : v->children()) look2(k.get()); };
+        look2(ed);
+        check(tab && tab->winRect().right() <= r.win().size().width() && tab->winRect().left() > 0, "editor: wider than the app, its pill stays in sight (" + std::to_string(tab ? tab->winRect().left() : -1) + ")");
+        const float left = ed->winRect().left();
+        r.drag({200, ed->winRect().top() + 8}, {40, ed->winRect().top() + 8});
+        r.settle(3);
+        check(std::fabs(left - 160 - ed->winRect().left()) < 3 && tab && tab->winRect().right() <= r.win().size().width(), "editor: and it can be moved to the left");
+        r.shot("editor-wide");
         r.app->appShown(false);
         r.app->appShown(true);
         check(lastLine("\"app\"").find("\"shown\":true") != std::string::npos && countLines("\"app\"") == 2, "editor: panels hide with the app in the back");
@@ -429,6 +503,47 @@ int main(int argc, char** argv) {
         r.settle(3);
         check(r.findAny("editor Zeta Synth") == nullptr, "editor: closing the plug-in's window closes the frame");
       }
+    }
+    {  // the plug-ins' pictures in the Browser: at rest nothing, a window that opens gives one, a button takes the others
+      bool plays = true;
+      int moved = 0;
+      auto* pk = r.win().root()->add<PicKeeper>(r.app->plugins(), dir + "/plug-pics", [] {});
+      pk->playing = [&] { return plays; };
+      pk->typeOf = [](const std::string&) { return dev::plugType("/V/Zeta Synth.vst3", "U1"); };
+      pk->onMoved = [&] { ++moved; };
+      pk->begin();
+      auto run = [&](int n) { for (int i = 0; i < n; ++i) { r.frame(); if (i % 20 == 0) { pk->work().wait(5); pk->pump(); } } };
+      run(150);
+      check(pk->with() == 0 && pk->without() == 3 && moved == 1, "pictures: looked for once after the start, none of these brings one (" + std::to_string(pk->with()) + ", " + std::to_string(pk->without()) + ", " + std::to_string(moved) + ")");
+      const int before = countLines("\"snap\"");
+      r.app->plugins().onWindow("t1");
+      run(300);
+      check(countLines("\"snap\"") == before, "pictures: no window is pictured while the song plays");
+      plays = false;
+      static_cast<FakeEngine*>(gEngine)->covered = true;
+      run(400);
+      const int cov = countLines("\"snap\"");
+      check(cov > before && pk->with() == 0, "pictures: none while something of the app lies over the window");
+      static_cast<FakeEngine*>(gEngine)->covered = false;
+      run(700);
+      check(countLines("\"snap\"") == cov + 1 && pk->with() == 1 && pk->without() == 2, "pictures: a window that is open is pictured once");
+      check(dev::plugPic(dev::plugType("/V/Zeta Synth.vst3", "U1")) != nullptr, "pictures: and the Browser has it");
+      frame::openSettings(r.win(), r.app->frame().prefs, nullptr, "plugins");
+      r.settle();
+      View* go = r.findAny("Take the missing pictures");
+      check(go != nullptr, "pictures: the button in Settings");
+      r.shot("plugins-pictures");
+      if (go) r.click(go);
+      check(pk->taking() && pk->toTake() == 2, "pictures: the button takes the two that miss");
+      run(120);
+      check(!pk->taking() && pk->with() == 2, "pictures: one plug-in crashed, the other one has its picture");
+      for (View* l : r.win().layers()) r.win().closeLayer(l);
+      r.settle();
+      const int quiet = moved;
+      run(120);
+      check(moved == quiet, "pictures: then nothing runs");
+      r.win().root()->removeChild(pk);
+      check(!PicKeeper::current(), "pictures: gone with the app");
     }
     // ARA: the scene marks the first ARA plug-in on an audio track
     r.app->frame().prefs.set("audio.araClips", Json(true));

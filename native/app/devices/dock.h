@@ -24,6 +24,7 @@
 
 namespace fn::dev {
 
+class BrowserWindow;
 class DevicesDock : public ui::View {
  public:
   DevicesDock();
@@ -59,6 +60,16 @@ class DevicesDock : public ui::View {
   bool modulatorsOpen() const { return !fMods->hidden(); }
   ModulatorsView* modulatorsView() const { return fMods; }
   bool browserOpen() const { return !fBrowser->hidden(); }
+  bool browserFloats() const { return fBrowserWin != nullptr; }
+  void setBrowserFloat(const std::string& s);  // as saveBrowserFloat gave it: "1 900 520"
+  std::function<void(const std::string&)> saveBrowserFloat;
+  void browserHome();  // the app's shutdown: back into the dock before the windows go
+  ui::View* browserWindow() const;
+  // a long list in the browser needs the Map's place: the Map steps aside until the browser closes
+  std::function<float()> mapRoom;      // the height the Map would give (0 = it is hidden, or not under the devices)
+  std::function<void()> onMapAside;    // mapIsAside() has changed
+  bool mapIsAside() const { return fMapAside; }
+  void mapBack() { mapAside(false); }  // the user wants to see it
   // stage 9b: drawers of their own beside the device browser (Ilja 17 Dec, task BTS: Chord sets is no
   // browser tab; Samples is one again since 23 Dec 2026). The app gives each page; a button in the dock's bar opens it. One drawer shows at a time.
   void addDrawer(const std::string& name, std::unique_ptr<ui::View> page, const std::string& tip = "");
@@ -272,16 +283,35 @@ class DevicesDock : public ui::View {
   void pickDevice(const DeviceDef& d, const std::string& preset);  // a double-click, Enter or Add in the browser
   void showPreset(const std::string& id, const std::string& preset);  // the device just put into the song has it
   void dragDevice(const std::string& id, int phase, SkPoint win, bool copy);
+  void dragNew(const DeviceDef& d, const std::string& preset, int phase, SkPoint win);  // out of the browser: 1 it moves, 2 let go, 3 given up
+  bool overRow(SkPoint win) const;
+  int landing(SkPoint win, bool note);  // the gap of the row it would land in, -1 = none here
+  void dragMark(SkPoint win, SkRect mark, bool line, SkColor col, const std::string& text);
+  void dragEnd();
+  std::function<void()> fDragOn;  // the last step again: the row scrolled under the hand
   DragMark* fDrag = nullptr;
   std::map<std::string, fm::Value> fModeWas;  // "track/device/type": how a mode was left
   void pickTrack();
   bool fFolded = false;
   void browserHeight(float h);
+  void mapAside(bool on);
+  bool fMapAside = false;
+  float fAsideH = 0;  // the height it gave
   float browserRoom(bool withDevices) const;
+  // the browser in a window of its own: the same view, moved over; closed, it is back in the dock (hidden)
+  BrowserWindow* fBrowserWin = nullptr;
+  bool fFloat = false;             // where it opens
+  SkSize fFloatSize{0, 0};         // 0 = made to fit
+  void showBrowser(bool on);
+  void floatBrowser(bool on);
+  void placeBrowser(bool own);     // into its window, or back into the dock
+  void floatSaved();
+  void pullBrowser(SkPoint at, SkPoint grab, bool done);
+  SkSize browserSpace() const;
   std::function<void(const DeviceDef&, const fm::Value&)> fChosen;
   // a "+" in the chain was pressed: where the next device from the browser goes (until the browser closes)
-  struct Insert { bool on = false, note = false; std::string before; bool used = false; } fInsert;
-  void insertAt(bool note, const std::string& before);
+  struct Insert { bool on = false, note = false; std::string before; bool used = false, plug = false; } fInsert;
+  void insertAt(bool note, const std::string& before, bool plug);
   std::function<void()> fAskDone;
   void fxOnOff();
   void editFx(const std::function<void(std::vector<fm::Value>&)>& f);  // the effects list changed: one step, a new scene
