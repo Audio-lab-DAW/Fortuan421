@@ -1,0 +1,34 @@
+#define GL_SILENCE_DEPRECATION
+#import <Cocoa/Cocoa.h>
+#import <OpenGL/gl.h>
+#import <QuartzCore/QuartzCore.h>
+#import <Metal/Metal.h>
+#include "../../native/engine/plug/plug_snap_mac.mm"
+#include <fstream>
+#include <chrono>
+namespace al { bool plugSnapWrite(const std::string& f, int w, int h, const std::vector<unsigned char>& p) { std::ofstream(f, std::ios::binary).write((const char*)p.data(), p.size()); int hit = 0; for (size_t i = 0; i < p.size(); i += 4) hit += p[i] > 150 && p[i + 1] < 120; printf("   %d x %d, %.0f %% red\n", w, h, 400.0 * hit / p.size()); return true; } }
+@interface G : NSOpenGLView @end
+@implementation G - (void)drawRect:(NSRect)r { [self.openGLContext makeCurrentContext]; glClearColor(0, 0, 0.4, 1); glClear(GL_COLOR_BUFFER_BIT); glEnable(GL_SCISSOR_TEST); glScissor(0, 0, self.bounds.size.width / 2, 4000); glClearColor(1, 0.1, 0.1, 1); glClear(GL_COLOR_BUFFER_BIT); glDisable(GL_SCISSOR_TEST); [self.openGLContext flushBuffer]; } @end
+int main() { @autoreleasepool {
+  al::plugShotStart();
+  printf("may capture the screen: %d, macOS %s\n", CGPreflightScreenCaptureAccess(), NSProcessInfo.processInfo.operatingSystemVersionString.UTF8String);
+  for (int kind = 0; kind < 2; ++kind) for (double x : {100.0, -20000.0}) {
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(x, 100, 400, 300) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+    w.releasedWhenClosed = NO;
+    NSView* v;
+    if (!kind) { NSOpenGLPixelFormatAttribute a[] = {NSOpenGLPFADoubleBuffer, 0}; v = [[G alloc] initWithFrame:NSMakeRect(0, 0, 400, 300) pixelFormat:[[NSOpenGLPixelFormat alloc] initWithAttributes:a]]; }
+    else { v = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300)]; CAMetalLayer* l = [CAMetalLayer layer]; l.device = MTLCreateSystemDefaultDevice(); l.drawableSize = CGSizeMake(400, 300); v.layer = l; v.wantsLayer = YES; }
+    w.contentView = v; [w orderFrontRegardless]; al::plugShotRun(0.5);
+    if (kind) { CAMetalLayer* l = (CAMetalLayer*)v.layer; id<MTLCommandQueue> q = [l.device newCommandQueue];
+      for (int i = 0; i < 3; ++i) { id<CAMetalDrawable> d = [l nextDrawable]; if (!d) { printf("no drawable\n"); break; } auto* p = [MTLRenderPassDescriptor renderPassDescriptor]; p.colorAttachments[0].texture = d.texture; p.colorAttachments[0].loadAction = MTLLoadActionClear; p.colorAttachments[0].clearColor = MTLClearColorMake(1, 0.1, 0.1, 1); id b = [q commandBuffer]; [[b renderCommandEncoderWithDescriptor:p] endEncoding]; [b presentDrawable:d]; [b commit]; al::plugShotRun(0.1); }
+    }
+    // one plain colour would be taken for empty: a label over it
+    NSTextField* t = [NSTextField labelWithString:@"PLUG-IN"]; t.font = [NSFont boldSystemFontOfSize:70]; t.frame = NSMakeRect(20, 100, 370, 90); [v addSubview:t]; al::plugShotRun(1);
+    al::PlugSnapSpot s; s.window = w.windowNumber; s.w = 400; s.h = 300; std::string e, e2;
+    printf("%s at %.0f\n", kind ? "Metal" : "OpenGL", x);
+    auto t0 = std::chrono::steady_clock::now(); bool a = al::plugSnapWindow(s, "/tmp/a", e);
+    printf("  window server: %d %s, %.0f ms\n", a, e.c_str(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    bool b = al::plugSnapView((__bridge void*)v, 400, 300, "/tmp/b", e2); printf("  the view itself: %d %s\n", b, e2.c_str());
+    [w orderOut:nil];
+  }
+} fflush(stdout); return 0; }
