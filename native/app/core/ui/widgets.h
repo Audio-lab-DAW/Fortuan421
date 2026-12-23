@@ -60,6 +60,7 @@ class Box : public View {
   bool hitSelf(SkPoint) const override { return fFill != None; }
   float cornerRadius() const override { return fRadius; }
   void setCornerRadius(float r) override { fRadius = r; invalidate(); }
+  SkPath outlinePath() const override;
 
  private:
   Fill fFill;
@@ -301,7 +302,7 @@ struct MenuItem {
   bool onOff = false;              // a switch at the right end, on when `checked`
   std::string tip;                 // what the entry does, as a tooltip
 };
-// returns the menu layer. from = the open layer (itself a menu of pictures) it belongs to: that one stays open
+// returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);
 
 // ---- scroll view: one content child, wheel/trackpad scroll, thin bar on the right

@@ -77,7 +77,7 @@ class VirtualMidi : public MidiSystem {
   void unplug(const std::string& name);
   void inject(const std::string& inId, std::vector<uint8_t> msg);  // as if it came from the device (sync goes to onSync)
   bool isOpen(const std::string& id) const;
-  struct Sent { std::string port; std::vector<uint8_t> b; };
+  struct Sent { std::string port; std::vector<uint8_t> b; int64_t at = 0; };  // at = when it was sent (midiNowNs)
   std::vector<Sent> sent;  // everything sent, in order (tests clear it)
 
  private:

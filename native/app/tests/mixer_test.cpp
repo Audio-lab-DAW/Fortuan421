@@ -273,18 +273,94 @@ int main(int argc, char** argv) {
   click(mp.x(), mp.y());
   check(!S->tracks[0].mute, "M again unmutes");
 
-  // strip width: drag the grip, double-click resets
+  // strip width: drag the grip, double-click resets (a channel outside every group)
+  int loose = 0;
+  while (loose + 1 < (int)S->tracks.size() && (S->tracks[loose].depth > 0 || S->tracks[loose].kind == "group")) ++loose;
+  s0 = M->strips()[loose];
+  M->showStrips(loose, loose);
+  settle(0.1);
   float w0 = s0->stripW();
   SkRect g = s0->gripRect();
   SkPoint gp = at(s0, g);
   std::vector<double> widthMs;
   drag(gp.x(), gp.y(), gp.x() + 40, gp.y(), 10, &widthMs);
-  check(std::fabs(S->tracks[0].mxw - (w0 + 40)) < 1.5f, "dragging the strip edge makes it wider and saves t.mxw (" + std::to_string(S->tracks[0].mxw) + ")");
+  check(std::fabs(S->tracks[loose].mxw - (w0 + 40)) < 1.5f, "dragging the strip edge makes it wider and saves t.mxw (" + std::to_string(S->tracks[loose].mxw) + ")");
   check(std::fabs(s0->stripW() - (w0 + 40)) < 1.5f, "the strip is that wide");
   double msWidth = med(widthMs);
+  M->showStrips(loose, loose);
+  settle(0.1);
   gp = at(s0, s0->gripRect());
   click(gp.x(), gp.y(), 2);
-  check(S->tracks[0].mxw == 0 && std::fabs(s0->stripW() - w0) < 0.5f, "double-click on the edge = the Mixer's width again");
+  check(S->tracks[loose].mxw == 0 && std::fabs(s0->stripW() - w0) < 0.5f, "double-click on the edge = the Mixer's width again");
+  {  // groups: one box around the group and its channels, no edge to drag inside, the box's edge resizes them together
+    const auto& runs = M->groupRuns();
+    int k = -1;
+    for (size_t i = 0; i < runs.size(); ++i) if (runs[i].last > runs[i].first && runs[i].seen == runs[i].last) { k = (int)i; break; }
+    check(k >= 0, "Fractals has a group with channels");
+    if (k >= 0) {
+      const auto R = runs[k];
+      bool none = true;
+      for (int i = R.first; i <= R.last; ++i) none &= M->strips()[i]->gripRect().isEmpty();
+      check(none, "no channel inside a group has an edge of its own");
+      check(M->strips()[R.group]->stripW() < M->strips()[R.last]->stripW(), "the group's own channel is thinner");
+      M->showStrips(R.last, R.last);
+      settle(0.1);
+      auto edge = [&] { const SkRect b = M->groupBox(k), a = M->stripsArea()->winRect(); return SkPoint{a.left() + M->stripsArea()->scrollOff.x() + b.right(), a.top() + b.centerY()}; };
+      auto widths = [&] { std::vector<float> w; for (int i = R.first; i <= R.last; ++i) w.push_back(M->strips()[i]->stripW()); return w; };
+      const std::vector<float> was = widths();
+      const float bw = M->groupBox(k).width();
+      SkPoint ep = edge();
+      app.pointer({PointerEvent::Move, ep.x(), ep.y()});
+      settle(0.1);
+      shot("mixer-group-edge");
+      const size_t undo0 = S->history().undoSteps().size();
+      drag(ep.x(), ep.y(), ep.x() + 60, ep.y());
+      const std::vector<float> now = widths();
+      bool all = true;
+      for (size_t i = 0; i < was.size(); ++i) all &= now[i] > was[i] && std::fabs(now[i] / was[i] - now[0] / was[0]) < 0.03f;
+      check(all, "the group's edge makes all its channels wider by the same share");
+      check(std::fabs(M->groupBox(k).width() - bw - 60) < now.size() + 0.f, "the box's edge follows the mouse (" + std::to_string(M->groupBox(k).width() - bw) + ")");
+      check(S->history().undoSteps().size() == undo0 + 1, "one undo step");
+      app.key({true, false, Key::Z, kPrimary});
+      frame();
+      check(widths() == was, "undo puts them all back");
+      ep = edge();
+      drag(ep.x(), ep.y(), ep.x() - 40, ep.y());
+      check(widths()[1] < was[1], "and narrower");
+      ep = edge();
+      click(ep.x(), ep.y(), 2);
+      check(widths() == was, "double-click on the group's edge = the normal widths");
+      settle(0.2);
+    }
+  }
+  {  // the speaker button: the output's volume floats above the Mixer
+    const SkRect b = M->volumeButton()->winRect();
+    float got = -1;
+    auto out0 = M->output;
+    auto set0 = M->setOutput;
+    float vol = 0.4f;
+    M->output = [&] { return ui::MixerPanel::OutputInfo{"Bose SoundLink Mini II", vol, false}; };
+    M->setOutput = [&](float v) { got = vol = v; };
+    click(b.centerX(), b.centerY());
+    settle(0.2);
+    ui::View* sl = M->volumeSlider();
+    check(sl != nullptr, "the speaker button opens the output volume");
+    if (sl) {
+      const SkRect r = sl->winRect();
+      check(r.bottom() < M->winRect().top() || M->winRect().top() < 70, "it floats above the Mixer");
+      drag(r.left() + 7 + (r.width() - 14) * 0.4f, r.centerY(), r.left() + 7 + (r.width() - 14) * 0.7f, r.centerY());
+      check(std::fabs(got - 0.7f) < 0.01f && M->volumeSlider(), "its slider sets the volume and it stays open (" + std::to_string(got) + ")");
+      shot("mixer-volume");
+      click(b.centerX(), b.centerY());
+      check(!M->volumeSlider(), "a second press closes it");
+      settle(0.2);
+    }
+    M->output = out0;
+    M->setOutput = set0;
+  }
+  s0 = M->strips()[0];  // undo made the strips again
+  M->showStrips(0, 0);
+  settle(0.1);
 
   // effects: add one from the grid, switch it off with its dot, remove it from its menu
   size_t nfx = S->tracks[0].fx.size();
@@ -1588,13 +1664,15 @@ int main(int argc, char** argv) {
     M->setPlace(10, 86, 0, 420);
     settle(0.2);
     int k = 0;
-    while (k + 1 < (int)M->strips().size() && (M->strips()[k]->hidden() || S->tracks[k].kind == "group")) ++k;
+    while (k + 1 < (int)M->strips().size() && (M->strips()[k]->hidden() || S->tracks[k].depth > 0 || S->tracks[k].kind == "group")) ++k;
     ui::MixerStrip* s = M->strips()[k];
-    const SkPoint g{s->winRect().right() - 2, s->winRect().centerY()};
+    SkPoint g{s->winRect().right() - 2, s->winRect().centerY()};
+    if (S->tracks[k].depth > 0 || S->tracks[k].kind == "group")  // every channel is in a group: the edge of the last one
+      g.fX = M->stripsArea()->winRect().left() + M->stripsArea()->scrollOff.x() + M->groupBox((int)M->groupRuns().size() - 1).right();
     drag(g.x(), g.y(), g.x() + 60, g.y());
     settle(0.1);
     check(std::fabs(M->winRect().width() - (w9 + 60)) < 1.5f && snug(), "a wider channel makes the Mixer wider" + say());
-    S->setMixerWidth(k, 0);
+    for (int i = 0; i < (int)S->tracks.size(); ++i) S->setMixerWidth(i, 0);
     M->optsChanged();
     M->opts.stripW = 64;
     M->optsChanged();

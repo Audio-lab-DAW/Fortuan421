@@ -1547,6 +1547,67 @@ std::string Song::addAudioTrack(int after, const std::string& trackName, const s
   return id;
 }
 
+bool Song::addStems(const std::string& clip, const std::vector<Stem>& stems, int* firstTrack) {
+  std::vector<Value> made;
+  const size_t before = fStore.undoSteps().size();
+  int ti = -1, ci = -1;
+  if (!clip.empty() && (!findClip(clip, ti, ci) || tracks[(size_t)ti].frozen)) return false;
+  std::set<std::string> gone;
+  if (ti >= 0) for (const std::string& id : chainOf(clip)) gone.insert(id);
+  fm::Tx t = tx("Split into stems", false);
+  std::vector<Value> T = items(t.root().get("tracks")), stay, orig;
+  if (ti >= 0) for (const Value& c : items(T[(size_t)ti].get("clips"))) (gone.count(text(c.get("id"))) ? orig : stay).push_back(c);
+  for (const Stem& st : stems) {
+    auto a = audio.find(st.buf);
+    if (a == audio.end() || a->second.sr <= 0) continue;
+    const double secs = (double)a->second.len / a->second.sr;
+    char col[8];
+    std::snprintf(col, sizeof col, "#%06x", (unsigned)(st.color & 0xffffff));
+    Value n = with(audioTrack(st.name), "color", Str(col));
+    std::vector<Value> cl;
+    if (ti < 0) {
+      cl.push_back(audioClip(rid(), st.name, 0, std::max(0.0625, beatsFor(0, secs)), st.buf, secs));
+    } else {
+      const std::string rg = "rg" + rid();
+      for (Value c : orig) {
+        c = with(with(with(with(c, "id", Str(rid())), "name", Str(st.name)), "buf", Str(st.buf)), "dur", N(secs));
+        c = without(without(without(c, "link"), "cdu"), "mute");  // a clip of its own; its devices can't be taken back to the unsplit audio
+        if (c.find("rg")) c = with(c, "rg", Str(rg));
+        cl.push_back(c);
+      }
+      for (const char* k : {"vol", "pan", "sends", "sendPre", "out", "grp"})
+        if (const Value v = T[(size_t)ti].get(k); v.tag() != Value::Null) n = with(n, k, v);
+    }
+    made.push_back(with(n, "clips", fm::makeArr(std::move(cl))));
+  }
+  if (made.empty()) return false;
+  size_t at = T.size();
+  if (ti >= 0) { T[(size_t)ti] = with(T[(size_t)ti], "clips", fm::makeArr(std::vector<Value>(stay))); at = (size_t)ti + 1; }
+  T.insert(T.begin() + (long)at, made.begin(), made.end());
+  t.set(tracksP(), fm::makeArr(std::move(T)));
+  if (!done(t, false)) return false;
+  if (firstTrack) *firstTrack = (int)at;
+  if (ti < 0 || !stay.empty() || !onlyClips(ti)) return true;
+  if (deleteTrack(ti)) {
+    squashSince(before, "Split into stems");
+    if (firstTrack) *firstTrack = ti;
+  }
+  return true;
+}
+
+// an audio track with nothing of its own: no effects, automation, takes or loops, and no device of another track listens to it
+bool Song::onlyClips(int track) const {
+  const Value T = value().get("tracks"), t = T.at((size_t)track);
+  const std::string id = text(t.get("id"));
+  if (text(t.get("kind")) != "audio" || t.get("fx").size() || t.find("tk")) return false;
+  if (const fm::ObjRep* o = value().get("pauto").obj())
+    for (uint32_t i = 0; i < o->size(); ++i) if (pidUses(fm::Keys::get().text(o->keyAt(i)), id)) return false;
+  if (const Value sl = value().get("ses").get("sl").get(id.c_str()); sl.isObj() && sl.obj()->size()) return false;
+  for (size_t i = 0; i < T.size(); ++i)
+    if ((int)i != track && fm::json::toText(T.at(i).get("fx")).find("\"" + id + "\"") != std::string::npos) return false;
+  return true;
+}
+
 bool Song::squashSince(size_t steps, const std::string& label) {
   const size_t n = fStore.undoSteps().size();
   if (n <= steps + 1) return false;  // none or one step: nothing to join
