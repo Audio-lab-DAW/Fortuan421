@@ -19,6 +19,9 @@ int plugUiMain(const std::function<int()>& body);   // returns only where there 
 void plugUiSync(const std::function<void()>& f);    // runs f on the main thread and waits (directly when that is this thread, or no loop runs)
 void plugUiPost(std::function<void()> f);           // runs f on the main thread later; returns at once
 bool plugUiWindows();                               // true when windows can open (the Mac, with the loop running)
+// ends x on the main thread, from whichever thread lets go of it last. Without a window loop it ends here and now: plugUiSync
+// would first run what was posted, and when the program ends that belongs to objects that are gone already
+template <class T> void plugUiDelete(T* x) { if (plugUiWindows()) plugUiSync([x] { delete x; }); else delete x; }
 // task NUI13 (native app): the program's own main thread already runs the system's window loop (Fortuan Native links the
 // engine in-process). Call once ON that main thread instead of plugUiMain: plug-in windows then open on it and plugUiSync
 // hands calls to it. Nothing where there are no windows.

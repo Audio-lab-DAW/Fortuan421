@@ -37,6 +37,7 @@ v1.836 The words on the note editor's buttons stay inside their buttons.
 v1.836 The devices stand close together. The plus between them is always there and opens the gap when you rest on it, and the track's strip scrolls along with the devices, from edge to edge of the window.
 v1.836 Opening a clip's notes zooms smoothly into the clip until it fills the view, and back out when you close it. The editor has the clip's own colour, with every note where the closed clip shows it, and its tools float over it, so nothing is cut off.
 v1.836 The keyboard piano button and the X are gone from the note editor's tool row. The X on the NOTES pill always stays in view.
+v1.836 What you edit in Melodyne is still there when you open the song again, and closing a song while Melodyne analyses no longer ends the app. Resizing an Audio Unit's window no longer does either, and a plug-in's Open dialog comes up in front.
 v1.835 Settings: an X at the top right closes the window, and Done sits at the bottom right.
 v1.835 Plug-ins are full devices now: parameters, presets, Remote Controls, Modulators and automation right on the device.
 v1.835 CLAP plug-ins and, on the Mac, Audio Units work beside VST3. A plug-in you have in several formats shows once.

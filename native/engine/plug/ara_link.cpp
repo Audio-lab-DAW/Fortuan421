@@ -298,7 +298,7 @@ std::shared_ptr<AraLink> AraLink::make(std::shared_ptr<PluginInstance> p, const 
         doc->dci->endEditing(doc->dc);
         gDocs[f] = doc;
     }
-    std::shared_ptr<AraLink> l(new AraLink(), [](AraLink* x) { plugUiSync([x] { delete x; }); });   // its regions leave the document on the main thread, whoever lets go last
+    std::shared_ptr<AraLink> l(new AraLink(), [](AraLink* x) { plugUiDelete(x); });   // its regions leave the document on the main thread, whoever lets go last
     l->d_ = new Impl(); Impl& d = *l->d_;
     d.self = l.get(); d.p = p; d.doc = doc; d.name = name;
     l->factoryName = doc->name; l->factoryId = doc->fid;
