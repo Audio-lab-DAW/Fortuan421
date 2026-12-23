@@ -141,6 +141,13 @@ bool PlayStop::tick(double now) {
   return run;
 }
 
+void PlayStop::settle() {
+  fWas = onFn ? onFn() : fOn;
+  fAt.aim(fWas ? 1.f : 0.f, 0);
+  fAt.end();
+  invalidate();
+}
+
 void PlayStop::paint(SkCanvas* c, const Ctx& x) {
   const bool on = onFn ? onFn() : fOn;
   if (on != fWas) {
