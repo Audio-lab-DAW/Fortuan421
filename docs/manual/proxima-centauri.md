@@ -58,6 +58,9 @@ Config: **Omicron** uses only the selected amplifier, **Delta** uses all three. 
 4. **Metal ticks.** Mode Tick, Emissions 1, Lattice level 0 dB, Shape 50 (quasi), Ring 600 ms, Strike 80, Stability 70.
 5. **Riser with a pull.** Mode Warp, Length 4 s with sync, Fission 3, Abduction Up with Depth 3 octaves, Time 4 s, Wobble 60. Hold Abduction while the riser plays.
 
+## More presets (23 December 2026)
+30 more sit in the preset menu: seven psy basses (Folds, Fission, the Hollow and Prime isotopes, past critical, pitch snap, a closing sweep), five deep basses, two leads and four pads in the new groups **Lead** and **Pad**, four more ticks and metals, four zaps, two risers and drops, and two textures.
+
 ## If it does not sound right
 - Silence: all amplifier levels are at -90 dB. Raise one (Bend by default is the one that sounds).
 - Bass is thin: raise Sub, lower Charge toward 1, keep Focus at 100.

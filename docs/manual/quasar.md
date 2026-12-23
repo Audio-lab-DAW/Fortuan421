@@ -71,6 +71,9 @@ Switch it on and Tune is ignored. Pitches and times come from the mass of the ho
 4. **Flickering alien texture.** Fate Orbit. Disk -6, Outer edge 20, Flicker 60, Fifth 50, Hot spots 3. Hold the key, then let go to hear it fall in.
 5. **Real physics hit.** Real scale on, Solar masses 65, Fate Event, Event Tidal disruption. A big impact with a long, bending tail. Press Render to keep it as a sample.
 
+## More presets (23 December 2026)
+28 more sit in the preset menu, in the same groups plus **Bass**: four more kicks, plucks and bells that use Matter and the Disk's fifth, five pads (hot disk, strings in orbit, low moan, cold glass, fifths), three more risers, two impacts, Flare and Evaporation events, a stab, two basses and textures built on Hawking, the Photon ring, Tear and Blue.
+
 ## If it does not sound right
 - Silence: all generators are at -90 dB. Raise one.
 - Too long or too short: change Horizon (Collapse) or Spiral time (Merge) and Ring Length.
