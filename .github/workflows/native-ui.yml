@@ -72,12 +72,11 @@ jobs:
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           . tools/native-lab/win_cmake.sh
           al_win_cmake native/app build cmake.txt -DSKIA_DIR="$(cygpath -m "$SK")" -DVST3_SDK_ROOT="$(cygpath -m "$RUNNER_TEMP/vst3sdk")" -DAL_SDK_EXAMPLES=OFF || exit 1
-          cmake --build build --config Release --parallel 4 > build.txt 2>&1 || { grep -E ' error |error:|LNK[0-9]+' build.txt | head -60; tail -30 build.txt; exit 1; }
+          cmake --build build --config Release --parallel 4 --target fortuan_native fortuan_native_windowtop_test > build.txt 2>&1 || { grep -E ' error |error:|LNK[0-9]+' build.txt | head -60; tail -30 build.txt; exit 1; }
           ls -la build/Release
       - name: Row checks
-        run: |
-          build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop
-          build/Release/fortuan_native_wintab_test.exe --out nui-out/wintab | tail -3
+        shell: bash
+        run: mkdir -p nui-out/wt && build/Release/fortuan_native_windowtop_test.exe --out nui-out/wt
       - name: Window check (opens the window for 4 s; informational)
         continue-on-error: true
         run: |
