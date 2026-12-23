@@ -555,6 +555,7 @@ void testSettingsMark(Rig& r) {
   away();
   r.settle(2);
   const auto rest = picture();
+  r.shot("settings-button-rest");
   r.host.later = -1;
   const uint64_t drawn = W.stats().framesDrawn;
   r.settle(1);
