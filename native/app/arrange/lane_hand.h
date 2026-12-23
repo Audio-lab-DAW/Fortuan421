@@ -31,7 +31,10 @@ class LaneHand {
   void foldTrack(int track);
   SkColor colour(const std::string& track, const std::string& key);  // the automation's own colour (lane key: "p:<id>", "vol", ...)
   const std::vector<std::string>& idsOf(const std::string& track);   // the track's parameter lanes with dots, in colour order
-  void drawFolded(SkCanvas* c, int track, int clip, const SkRect& body);
+  // which: 0 = all lines, 1 = all but the one under the pointer, 2 = only that one (bright, the others are faint while there is one)
+  void drawFolded(SkCanvas* c, int track, int clip, const SkRect& body, int which = 0);
+  bool nearFolded(SkPoint p, const ArrHit& h);  // the folded line under the pointer; true = it changed (the track's row was invalidated)
+  const std::string& nearKey() const { return fNearKey; }
   void draw(SkCanvas* c, const Ctx& x, int track, int lane, float y, float h, double b0, double b1);
   void drawOver(SkCanvas* c, const Ctx& x);   // the envelope in the hand, the selection box
   // true = the event was for a lane. pan: set when a press on a lane's empty background should move the view
@@ -110,7 +113,9 @@ class LaneHand {
   void drag(const PointerEvent& e, SkPoint p);
   void release(const PointerEvent& e, SkPoint p);
   void paintTo(double b, double v);
-  std::vector<std::pair<const std::vector<song::Pt>*, SkColor>> fFold;  // foldTrack: the track's lines over its clips
+  struct Fold { const std::vector<song::Pt>* p; SkColor col; std::string key; };
+  std::vector<Fold> fFold;  // foldTrack: the track's lines over its clips
+  std::string fNearTrack, fNearKey;  // the folded line under the pointer (track id, lane key)
   bool fFoldOn = false;
   song::AutoColours fCols;
   std::map<std::string, std::vector<std::string>> fIds;  // track -> idsOf, for one state of the song

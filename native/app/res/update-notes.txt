@@ -1,3 +1,4 @@
+v1.840 Point at an automation line on a clip and it goes bright, in front of the notes, while the track's other lines go faint. That makes one line easy to follow among many.
 v1.839 Settings are calmer and more compact: one line per setting, with a small picture at its left and the control at its right, in strips like a Mixer channel. Look, Audio and Export have pages inside their tab, and Settings opens on the page you last looked at. What a setting does stands at the foot of the window while the mouse is on it.
 v1.839 The + you press between two devices stays open while you browse, and also after you add a device. All + buttons are easier to see and have the same colour on every track.
 v1.839 A plug-in's window is only the plug-in now. Its name, on/off with the presets, and gear with X float above it as three small pills.
