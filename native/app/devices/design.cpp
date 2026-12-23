@@ -45,6 +45,96 @@ const Line kLines[] = {
      "Echo: time! + feedback* / diff | Tone: lowcut highcut | ~Output: mix* / duck"},
     {"tdelay", false,
      "Echo: time! + feedback* / diff | Tape: drive wow / rate tape | Tone: lowcut highcut | ~Output: mix* / duck width"},
+    // ---- the large ones: tabs named after what they hold (the automatic tabs were called Main, More, Shape, Detail ...)
+    {"etape", false,
+     "Echo > Machine: c:mach | Time: c:sync / c:note / time! + glide | Repeats: rep* / fade tone | Level: drive level | ~Output: blend* / duck duckr"
+     " || Tape > Warmth: c:wtype / warm* + lheat oheat age | Drag: c:dshape / drag* + drate dlink | Tone: lowc= highc="
+     " || Stereo > Right side: c:noteR / timeR offset | Width: spread lean | Cross feed: xfeed xbias"
+     " || Pattern > Rhythm: c:patshape / c:patpan / patlen swing pulse | Smear: c:splace / smear* + ssize | Lock: c:unlock"},
+    {"vdelay", false,
+     "Delay > Time: c:sync / time! + glide | Repeats: fb* / c:rec c:rev | Voices: num* / sc spd | Each voice: pitch fine / pan gain | Filter: c:ft / c:damp / cut q | ~Output: mix*"
+     " || Field > Motion: c:mot | Forces: grav mag / cen drag | Flow: flow det dri | Particles: mass rm / chg kick seed"
+     " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am | Pitch steps: c:psc"
+     " || Emitter > Emit: c:em / c:erate | Burst: burst life skip | Fade: fade fsh | Aim: ea ew"},
+    {"bhole", false,
+     "Hole > Mass: mass! + depth sense | Trigger: c:trig / c:listen | Grid: c:gsync / c:gnote | Freeze: hang linger | ~Output: mix* / level morph"
+     " || Horizon > Horizon: hor* plunge edge hold tex / c:hsync / c:hnote"
+     " || Bend > Redshift: c:blue / shift* bend dim dilate | Tidal: tilt tstr / smear tear | Disk: grain heat turb | Quality: c:pol / c:q"
+     " || Spin > Spin: spin* srate / c:ssync / c:snote | Direction: c:sdir | Stereo: kepler dopp swid"
+     " || Light > Photon ring: ring* orbits / pgap pfade glow | Hawking: hawk* htemp hdel / c:hdsync / c:hdnote | Second output: c:hout"
+     " || Orbit > Orbit: cap* oper / c:osync / c:onote | Loop: odec insp loop"
+     " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: pdel / c:pdsync / c:pdnote | Tone: lo= hi= / res | Drift: drift drate"},
+    {"voice", false,
+     "Voice > Character: c:ch / c:rg | Tune: c:key / c:scaleN / corr! spd | Shift: c:keep / pitch* fm | ~Output: mix*"
+     " || Choir > Choir: c:harm / nv* dbl | Spread: spr det / fsp wd | Tuning: tune"},
+    {"crk", false,
+     "Steps > Pattern: c:md / ns* spd len | Levels: l1 l2 l3 l4 / l5 l6 l7 l8 | Feel: shp sm sw | Chance: rl rt seed | ~Output: mix*"
+     " || Space > 3D: spr dep | Phaser: pha* phr phf"},
+    {"snps", false,
+     "Model: c:m / in! | Shapes: s1 s2 / s3 s4 | Colour: width noise gate | ~Output: mix* / level"},
+    {"sing", false,
+     "Voice: c:mode / c:range | Pitch: c:key / c:resp / glide oct | Notes: gate vel rel | Harmony: c:harm / hlev"},
+    {"fila", false,
+     "String > Model: c:body / c:len | Pitch: c:ksrc / c:knote / c:ksrcT | String: loss! + bright / stiff nonlin | ~Output: mix*"
+     " || Play > Exciter: c:exc / c:mode | Strike: strike hard / pick noise | Bow: bpres bspd | Sympathetic: c:syset / symp | Body: c:bodyr / pwid"
+     " || Keys > Voices: voices glide | Tune: tune fine"},
+    {"latt", false,
+     "Surface: c:grid / c:gshape / c:edge | Pitch: c:ksrc / c:knote / c:ksrcT | Material: tens* stiff / loss hiloss | Rattle: c:rtype / rattle gap | Pick-up: c:hifi / px py pwid | ~Output: mix* / gain"},
+    {"rmat", false,
+     "Object > Shape: c:shape / modes* size | Material: mat! + damp / bright inh | Ring: bloom mute | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix*"
+     " || Play > Exciter: c:exc / c:mode | Strike: strike hard / pick noise | Bow and width: bpres bspd / pwid"
+     " || Ratios > Free ratios: free1 free2 free3 free4 / free5 free6 free7 free8"
+     " || Keys > Voices: voices glide | Tune: tune fine"},
+    // ---- curves that move a sound in time
+    {"shaper", false,
+     "Shape: c:tgt / depth! | Time: c:rsync / rate phase | Filter: c:smooth / fbase"},
+    {"ftvs", false,
+     "Shape: depth! + soft phase | Grid: c:cyc / c:snap / c:smooth"},
+    {"ftms", false,
+     "Shape: c:tg / depth! + soft phase | Targets: c:on_flt c:on_pan / c:on_wid c:on_crs / res | Grid: c:cyc / c:snap / c:smooth"},
+    {"ftsf", false,
+     "Steps: c:div / mix!"},
+    // ---- note effects
+    {"arp", false,
+     "Pattern: c:style / c:rate | Notes: oct* gate / swing len"},
+    {"chord", false,
+     "Chord: strum vel"},
+    {"mutil", false,
+     "Pitch > Transpose: trans* | Scale: c:scale / root | Range: c:rmode / lo hi | Harmony: h1 h2 / strum"
+     " || Velocity > Velocity: vcomp voff / vfix vrnd | Feel: hum humlen / chance"
+     " || Echo > Echo: c:edel / echo* efb etr"},
+    {"bnotes", false,
+     "Bounce > Ball: c:bmode / grav! + mass fric / speed | Notes: voices life / len rlen | Velocity: vh vfade | Chance: rdir range seed"
+     " || Notes > Key: c:scale / c:tonic | Timing: c:sync / c:quant | Melody: c:walk / c:ivl | Harmony: c:harm | Play: c:auto c:thru"},
+    {"nrep", false,
+     "Repeat: c:rate / count* gate | Feel: decay chance | Pattern: c:pat / steps fills rot"},
+    {"nvel", false,
+     "Curve: drive! | In: lo hi | Out: olo ohi | Outside: c:mode / rnd"},
+    {"nfilt", false,
+     "Keys: lo hi | Velocity: vlo vhi | Keep: c:mode"},
+    {"nstrum", false,
+     "Strum: c:dir / c:sync / ms* tilt grace"},
+    {"nlen", false,
+     "Length: c:sync / c:trig / ms* vel"},
+    {"nquant", false,
+     "Grid: c:grid / amt! + swing forg"},
+    {"nrand", false,
+     "Chance: chance! + range seed | Pitch: c:dir / c:scale / c:root"},
+    {"nacc", false,
+     "Accent: c:shape / c:cycle / depth* width boost"},
+    {"ndelay", false,
+     "Delay: c:sync / ms!"},
+    // ---- meters and tools
+    {"measure", false,
+     "Show: c:view / c:tgt / c:hold | Curve: slope smooth decay | Own target: tlufs ttp | Range: lo hi"},
+    {"spec", false,
+     "Range: top floor / lo hi | Curve: slope smooth decay | Detail: c:fft / c:peak"},
+    {"tuner", false,
+     "Tuning: c:mode / c:hold / ref trans"},
+    {"loud", false,
+     "Target: target! + tpmax"},
+    {"ftrack", false,
+     "Macros: m1* m2* m3* m4* | ~Output: out"},
     // ---- rooms
     {"reverb", false,
      "Space: decay! + predelay | Tone: lowcut damp | ~Output: mix* / duck"},
@@ -126,6 +216,42 @@ const Line kLines[] = {
      "Oscillators: c:w1 / c:w2 | Blend: morph! + uni det | Filter: fenv* res | Layers: sub noise / fm ratio | Space: space width | ~Output: gain*"},
     {"fm6", true,
      "Operators: l1* l2* l3* l4* l5* l6*"},
+    // ---- instruments that had the automatic tabs Main, More ...
+    {"wtab", true,
+     "Wave > Table: c:wt / c:tables / pos* | Scan: lamt lfoRate / penv pd | Unison: uni det width | ~Output: gain*"
+     " || Shape > Filter: c:ftype / cut* res fenv | Layers: sub noise | Envelope: a d / s r"},
+    {"growl", true,
+     "Tone > Oscillator: fm* ratio / shape det sub | Vowel: va vb / q mouth | ~Output: gain* / wide tone"
+     " || Move > Move: depth* mfm | Scrape: scr / scrR | Squeal: sq / sq1 sq2 | Bend: gl / gt"
+     " || Dirt > Dirt: drive* fold / crush squash | Envelope: a r"},
+    {"sbass", true,
+     "Tone: shp! + h2 h3 / ss | Envelope: att dec / sus rel | Dirt: drv asy | Top: oct tp / cut lc | ~Output: wid"},
+    {"sampler", true,
+     "Source > Sample: c:buf / c:mode / c:zones | Range: c:rev c:loop / start end | Filter: c:ftype / cut* res fenv | LFO: lfor lfoa | ~Output: gain* / tune"
+     " || Grains > Grains: pos* size / dens spray | Motion: scan prand"},
+    {"bball", true,
+     "Ball > Ball: c:bmode / c:hold / grav* fric | Motion: speed life / mass rdir | Rhythm: c:sync / c:ivl / c:auto | Height: vh"
+     " || Sound > Material: c:mat / hard* bfol | Ring: dec dmp / clk dyn | Pitch: tune fine / spr | Voices: voices / seed"},
+    {"emit", true,
+     "Emitter 1 > Emitter: c:on1 / c:bip1 c:ym1 / ang1* wid1 | Force: frc1 fri1 | Flow: rate1 bur1 / spr1 grn1 | Grain: life1 pit1 / gl1 blur1 | Filter: fw1 fq1 | Level: lv1"
+     " || Emitter 2 > Emitter: c:on2 / c:bip2 c:ym2 / ang2* wid2 | Force: frc2 fri2 | Flow: rate2 bur2 / spr2 grn2 | Grain: life2 pit2 / gl2 blur2 | Filter: fw2 fq2 | Level: lv2"
+     " || Movement > Movement 1: c:ms1 / c:mt1 / c:me1 | Amount 1: mr1 ma1 | Movement 2: c:ms2 / c:mt2 / c:me2 | Amount 2: mr2 ma2"
+     " || Field > Sample: c:buf / c:kf | Edges: c:edx / c:edy | ~Output: gain* / seed"},
+    {"vgrain", true,
+     "Grains > Sample: c:buf / c:kf c:pn / c:rev | Cloud: num* / sc spd | Grain: gst gsz / gfd gfc | Each grain: gpan ggn gpit | Envelope: att dec / sus rel | ~Output: gain*"
+     " || Field > Motion: c:mot / c:sync / c:div | Forces: grav mag / cen drag | Flow: flow det dri | Particles: mass rm / kick seed"
+     " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am"},
+    {"vfm", true,
+     "FM > Operators: c:ops / c:alg / rat* idx | Waves: c:cw / c:mw / c:rn c:x10 | Tone: ei fb / cpit cfin | Envelope: att dec / sus rel | ~Output: gain* / num"
+     " || Field > Motion: c:mot / grav mag cen drag | Flow: flow det dri | Particles: mass rm / kick seed | Field: sc* spd"
+     " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am"
+     " || Output > Filter: c:ft / cut* q | Pitch: c:snap / c:kf c:pn | Each one: gpan ggn"},
+    {"orb", true,
+     "FM > Operators: c:ops / c:alg / rat* idx | Waves: c:cw / c:mw / c:rn c:x10 | Tone: ei fb / cpit cfin | Envelope: att dec / sus rel | ~Output: gain* / num"
+     " || Orbits > Star: cen* grav / kick pre | Balls: mass rm / mag drag | Direction: c:rvs / seed | Field: sc* spd"
+     " || Texture > Dust: dust* dsz / trn | Hits: clk png std"
+     " || Targets > Left and right: c:tx / ax | Up and down: c:ty / ay | Distance: c:td / ad | Speed: c:ts / as | Mass: c:tm / am"
+     " || Output > Filter: c:ft / cut* q | Pitch: c:snap / c:kf c:pn | Each one: gpan ggn"},
     // ---- the analog synths: one layout for all nine
     {"saw", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
     {"square", true, "Wave: c:wave / det | Filter: cutoff! + res* | Envelope: a d / s r | ~Output: gain*"},
@@ -214,6 +340,9 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
     if (!seen.count(p.k)) { dials.push_back({p.k, 2, false}); more.params.push_back(p.k); if (bad) bad->push_back(d.type + ": '" + p.k + "' has no place"); }
   for (auto& c : d.choices) {
     if (c.presets()) continue;  // the instrument's preset list: the presets button at the card's top left is that list
+    // Vector FM and Orbit: the catalog lists Carrier and Mod a second time under their tip text as the key, which
+    // no engine reads ("cw" and "mw" are the real ones). A designed layout shows the working pair only.
+    if (c.k.rfind("The wave of the ", 0) == 0) continue;
     if (!seen.count("c:" + c.k)) { picks.push_back({c.k, 0, true}); more.choices.push_back(c.k); if (bad) bad->push_back(d.type + ": 'c:" + c.k + "' has no place"); }
   }
   if (!dials.empty() || !picks.empty()) {

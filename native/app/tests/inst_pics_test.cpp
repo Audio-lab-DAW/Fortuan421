@@ -871,8 +871,15 @@ int main(int argc, char** argv) {
         settle(0.35);
       };
       auto choose = [&](const std::string& button, const std::string& item) {
-        ui::View* b = find(panel(), button);
-        ui::View* strip = b ? nullptr : find(panel(), "choice " + button);  // a designed layout shows a short choice side by side
+        // a designed layout shows a short choice side by side; look for that first, a dial may start with the same word
+        ui::View* strip = find(panel(), "choice " + button);
+        ui::View* b = strip ? nullptr : find(panel(), button);
+        for (int t = 0; !b && !strip && t < panel()->tabCount(); ++t) {  // a designed layout may keep it on another tab
+          panel()->selectTab(t);
+          settle(0.2);
+          strip = find(panel(), "choice " + button);
+          b = strip ? nullptr : find(panel(), button);
+        }
         check(b != nullptr || strip != nullptr, "choices: the button '" + button + "' shows");
         if (strip) {  // its right-click opens the same list
           const SkRect r = strip->winRect();
@@ -925,8 +932,6 @@ int main(int argc, char** argv) {
       open("bball");
       choose("Material", "Glass");
       is("mat", "\"g\"");
-      panel()->selectTab(2);
-      settle(0.2);
       choose("Rhythm", "1/8 triplet");
       is("sync", "\"1/8 triplet\"");
       choose("Bounce", "Halving");
