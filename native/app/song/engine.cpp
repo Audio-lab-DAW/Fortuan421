@@ -177,6 +177,7 @@ class SimEngine : public Engine {
       m.l = float(0.35 + 0.3 * std::fabs(std::sin(ph)));
       m.r = float(0.35 + 0.3 * std::fabs(std::cos(ph * 0.9)));
       m.corr = float(std::cos(ph * 0.3));
+      m.rms = std::max(m.l, m.r) * 0.35f;
       if (scopesOn) {
         m.scope.resize(512);
         for (int f = 0; f < 256; ++f) {

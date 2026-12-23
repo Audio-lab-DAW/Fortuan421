@@ -12,7 +12,9 @@
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
+#include "arrange/settings_mark.h"
 #include "arrange/song_grid.h"
+#include "arrange/song_overview.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/sound_page.h"
@@ -121,6 +123,7 @@ void AppCore::applyRates() {
   const bool follow = p.flag("look.systemMotion");  // the computer's own accessibility settings
   ui::Tween::instant = light || p.flag("look.reduceMotion") || (follow && fHost.reduceMotion() == 1);
   dev::Heard::calm = ui::calmFlash = follow && fHost.dimFlashing() == 1;
+  fArr->settingsMark()->turn();  // it stands or goes on
 }
 
 void AppCore::applyLayout() {
@@ -128,6 +131,7 @@ void AppCore::applyLayout() {
   if (!fArrBottom) return;
   fArr->setHeadersRight(p.flag("layout.headersRight"));
   fArr->showMap(p.flag("layout.map"));
+  fArr->mapPeeks = p.flag("layout.mapHover");
   fArr->mapPanel()->setPanelHeight((float)p.number("layout.mapHeight"));
   const std::vector<std::string> order = frame::layoutOrder(p.text("layout.order"));
   if (order == fLayout) return;
@@ -235,6 +239,12 @@ void AppCore::wireSettings() {
     if (pl.type == frame::Json::Obj)
       mx->setPlace((float)pl.getNum("x", 10), (float)pl.getNum("y", 86), (float)pl.getNum("w", 0), (float)pl.getNum("h", 420));
   }
+  mx->browsePlugins = [this](int t) {
+    if (t < 0) fArr->selectMaster();
+    else fArr->selectTrack(t);
+    showDevices(true);
+    fDevices->openPluginBrowser(false);
+  };
   mx->onPlace = [this](float x, float y, float w, float h) {
     frame::Json o = frame::Json::object();
     o.set("x", frame::Json((double)std::round(x))).set("y", frame::Json((double)std::round(y)));
@@ -304,6 +314,7 @@ void AppCore::wireSettings() {
     w.atPlayhead = p.text("arrange.zoomAround") == "playhead";
     w.picture = p.text("arrange.zoomStyle") != "wide";
     fArr->wheel = w;
+    fArr->songOverview()->byZoom = p.flag("arrange.overview");
     fArr->setGridStyle(false, p.text("arrange.gridAfter"));
     fArr->setGridStyle(true, p.text("arrange.gridDock"));
   };
@@ -325,18 +336,26 @@ void AppCore::wireSettings() {
     dev::ModPicture::orbit = p.flag("look.lfoOrbit");
     ui::LoudModel::settle = p.flag("look.loudSettle");
     fArr->shrinkBar(p.flag("look.barShrink"));
+    fArr->mixerLook(p.text("look.mixerButton"));
     fArr->showPlayheadTime(p.flag("arrange.phTime"));
     fArr->setDensity(p.text("look.density"));
   };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "arrange.phTime" && id.rfind("look.grid", 0) != 0) return;
+    if (id != "look.density" && id != "look.clipAlpha" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.mixerButton" && id != "arrange.phTime" && id.rfind("look.grid", 0) != 0) return;
     look();
     fUi.invalidateAll();
   });
 
   // ---- the outputs and inputs of this computer, as drop-downs
   fSound = std::make_unique<SoundPage>(*fArr, *fFrame, fUi, [this](bool say) { openAudioDevice(say); });
+  {  // the speaker button on the Mixer's tab
+    ui::MixerPanel* m = fArr->mixer();
+    m->output = [this] { const SoundPage::Volume v = fSound->volume(); return ui::MixerPanel::OutputInfo{v.name, (float)v.v, v.own}; };
+    m->setOutput = [this](float v) { fSound->setVolume(v); };
+    m->askOutput = [this] { fSound->findDevices(false); };
+    fSound->onVolume = [m] { m->outputChanged(); };
+  }
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
   fArr->onSettle = [this] { fFreeze->look(); };
   openAudioDevice(false);

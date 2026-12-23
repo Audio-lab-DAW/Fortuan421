@@ -251,11 +251,11 @@ void EqGraph::curves(const SkRect& in, const DeviceState& s) {
       if (s.bands[i].pl != "s") fSum[k] += v[k];  // the sum is what the middle gets, as in the web app
     }
     if (s.bands[i].dyn && eqHasGain(s.bands[i]) && solo < 0) {  // where it stands when it has moved all the way
-      Band far = s.bands[i];
-      far.g = far.g * eqScale(s) + far.dr;
+      Band away = s.bands[i];
+      away.g = away.g * eqScale(s) + away.dr;
       auto& w = fDyn[i];
       w.resize((size_t)n);
-      for (int k = 0; k < n; ++k) w[k] = (float)far.db(eqmap::hz(in, in.left() + in.width() * k / (n - 1)));
+      for (int k = 0; k < n; ++k) w[k] = (float)away.db(eqmap::hz(in, in.left() + in.width() * k / (n - 1)));
     }
   }
 }
@@ -295,9 +295,9 @@ void EqGraph::findPeaks(const SkRect& in, const EqDisplay& d) {
   std::sort(at.begin(), at.end(), [&](int a, int b) { return v[a] > v[b]; });
   std::vector<int> kept;
   for (int i : at) {
-    bool far = true;
-    for (int k : kept) far &= std::abs(k - i) >= 12;
-    if (far) kept.push_back(i);
+    bool away = true;
+    for (int k : kept) away &= std::abs(k - i) >= 12;
+    if (away) kept.push_back(i);
     if (kept.size() >= 4) break;
   }
   const double perOctave = kPerE * std::log(2.0);
@@ -445,10 +445,10 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
       if (hot || !lean) c->drawPath(area(pb), fill(withAlpha(col, hot ? .26f : .1f)));
       c->drawPath(curve, stroke(withAlpha(col, hot ? .95f : .45f), hot ? 1.5f : 1));
       if (!fDyn[i].empty()) {  // a reacting band: where it goes, dashed
-        SkPaint far = stroke(withAlpha(col, hot ? .8f : .45f), 1);
+        SkPaint away = stroke(withAlpha(col, hot ? .8f : .45f), 1);
         const float dash[2] = {3, 3};
-        far.setPathEffect(SkDashPathEffect::Make(dash, 0));
-        c->drawPath(line(fDyn[i], 0).detach(), far);
+        away.setPathEffect(SkDashPathEffect::Make(dash, 0));
+        c->drawPath(line(fDyn[i], 0).detach(), away);
       }
     }
   // the sum with the output gain: what the sound gets
@@ -512,13 +512,13 @@ void EqGraph::draw(SkCanvas* c, const SkRect& in, const PicArgs& a) {
   if (free && fShows && grab) {
     if (fLast - fPeaksAt > .5 || fLast < fPeaksAt) { findPeaks(in, d); fPeaksAt = fLast; }
     // every hump gets a mark; the one nearest to the pointer says its frequency
-    const Peak* near = nullptr;
-    for (auto& k : fPeaks) if (std::fabs(k.x - hoverX) < 70 && (!near || std::fabs(k.x - hoverX) < std::fabs(near->x - hoverX))) near = &k;
+    const Peak* closest = nullptr;
+    for (auto& k : fPeaks) if (std::fabs(k.x - hoverX) < 70 && (!closest || std::fabs(k.x - hoverX) < std::fabs(closest->x - hoverX))) closest = &k;
     for (auto& k : fPeaks) {
       const bool at = ghost && std::fabs(ghost->x() - k.x) < .5f && std::fabs(ghost->y() - k.y) < .5f;
       c->drawCircle(k.x, k.y, at ? 5 : 3.5f, fill(SkColorSetARGB(230, 8, 9, 12)));
       c->drawCircle(k.x, k.y, at ? 5 : 3.5f, stroke(SK_ColorWHITE, 1.2f));
-      if (&k != near) continue;
+      if (&k != closest) continue;
       const std::string t = eqHzText(k.hz) + " " + eqNoteName(k.hz) + (at ? " \xC2\xB7 drag to make a band" : "");
       label(t, k.x - wide(t) / 2 - 6, k.y < in.top() + 24 ? k.y + 8 : k.y - 22, at ? SK_ColorWHITE : 0);
     }

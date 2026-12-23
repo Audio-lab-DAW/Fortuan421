@@ -220,7 +220,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Playhead clock: smooth, no jitter, at every display frame _(playhead-clock-pjs.md)_ `behaviour:playhead-clock-pjs-md-playhead-clock-smooth-no-jitter-at-ev`
 - [ ] Ruler rows share one font; loop drag read-out is text only _(ruler-fonts-loop-readout.md)_ `behaviour:ruler-fonts-loop-readout-md-ruler-rows-share-one-font-loop-drag-rea`
 - [ ] Sections strip with its toggle button _(sections-button.md)_ `behaviour:sections-button-md-sections-strip-with-its-toggle-button`
-- [ ] Song overview opens/closes at fixed zoom thresholds (no flicker) _(overview-threshold-ovz.md)_ `behaviour:overview-threshold-ovz-md-song-overview-opens-closes-at-fixed-zoom`
+- [x] Song overview opens/closes at fixed zoom thresholds (no flicker) _(overview-threshold-ovz.md)_ `behaviour:overview-threshold-ovz-md-song-overview-opens-closes-at-fixed-zoom`
 - [ ] Track groups ("maps") fold, group frame look _(track-groups.md)_ `behaviour:track-groups-md-track-groups-maps-fold-group-frame`
 - [ ] Track header pan stereoscope with number on hold _(pan-stereoscope.md)_ `behaviour:pan-stereoscope-md-track-header-pan-stereoscope-with-number`
 - [ ] Track/lane height drag keeps the row centred; tall rows get bigger header sizes _(track-resize-centre.md)_ `behaviour:track-resize-centre-md-track-lane-height-drag-keeps-the-row-cen`
@@ -252,7 +252,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 
 - [ ] Follow the playhead _(commands registry (xtCommands))_ `command:view.follow`
 - [ ] Hide the map (it comes up at its edge) or put it back _(commands registry (xtCommands))_ `command:view.mapHide`
-- [ ] Song overview on / off (key Shift+O) _(commands registry (xtCommands))_ `command:view.overview`
+- [x] Song overview on / off (key Shift+O) _(commands registry (xtCommands))_ `command:view.overview`
 - [ ] Zoom in _(commands registry (xtCommands))_ `command:view.zoomIn`
 - [ ] Zoom out _(commands registry (xtCommands))_ `command:view.zoomOut`
 ### Menus
@@ -287,7 +287,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 ### Automation
 
 - [ ] Add envelope on parameter lanes = clip envelope e:<id> _(envelopes-on-param-lanes.md)_ `behaviour:envelopes-on-param-lanes-md-add-envelope-on-parameter-lanes-clip-e`
-- [ ] Automation editor range switch reverts outside the range; per-clip stash + back button _(automation-editor-range-stash.md)_ `behaviour:automation-editor-range-stash-md-automation-editor-range-switch-reverts-o`
+- [x] Automation editor range switch reverts outside the range; per-clip stash + back button _(automation-editor-range-stash.md)_ `behaviour:automation-editor-range-stash-md-automation-editor-range-switch-reverts-o`
 - [ ] Automation editor window keeps its height on redraw _(automation-editor-height-growth.md)_ `behaviour:automation-editor-height-growth-md-automation-editor-window-keeps-its-heigh`
 - [x] Clip envelope right-click menu: Bypass, Duplicate, Delete, editor, Simplify, Reverse, Flip, Reset _(envelope-menu.md)_ `behaviour:envelope-menu-md-clip-envelope-right-click-menu-bypass`
 - [x] Clip envelopes move like clips (grab the bar on top), Alt copies, drop on any clip/track, keep their own kind _(automation-touch-latch-trim.md)_ `behaviour:automation-touch-latch-trim-md-clip-envelopes-move-like-clips-grab-the`
@@ -579,7 +579,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Glue and drum bus devices _(glue-drum-bus.md)_ `behaviour:glue-drum-bus-md-glue-and-drum-bus-devices`
 - [ ] Instrument pictures are touchable (hover, drag, numbers) _(instrument-touch.md)_ `behaviour:instrument-touch-md-instrument-pictures-are-touchable-hover`
 - [ ] Modulators tab with tabs, Random, Amount/Restart; modulation range drawn and dragged on controls _(modulation-range-mrn.md)_ `behaviour:modulation-range-mrn-md-modulators-tab-with-tabs-random-amount`
-- [ ] Preset wheel (#dsmenu) _(preset-wheel-pwb.md)_ `behaviour:preset-wheel-pwb-md-preset-wheel-dsmenu`
+- [x] Preset wheel (#dsmenu) _(preset-wheel-pwb.md)_ `behaviour:preset-wheel-pwb-md-preset-wheel-dsmenu`
 - [ ] Pro EQ compact menu panel (band tiles + analyser switches) _(pro-eq-menu.md)_ `behaviour:pro-eq-menu-md-pro-eq-compact-menu-panel-band-tiles`
 - [ ] Split devices with tabs (Proxima Centauri), physical devices layout + Preview _(split-devices.md)_ `behaviour:split-devices-md-split-devices-with-tabs-proxima-centaur`
 - [x] Track controls window (presets, Normal/Compact, Per track, tray) _(track-controls-editor.md)_ `behaviour:track-controls-editor-md-track-controls-window-presets-normal-c`
@@ -883,7 +883,7 @@ Move a line to another stage with a row in `stage_overrides.tsv` (`<id>\t<stage>
 - [ ] Keyboard piano overlay (#kbov) opens, looks and works the same _(task DV-11)_ `window:kbov`
 - [ ] Latency settings (#lvmPop) opens, looks and works the same _(task PR3)_ `window:lvmPop`
 - [ ] New project (#np) opens, looks and works the same _(task AO)_ `window:np`
-- [ ] Preset wheel (#dsmenu) opens, looks and works the same _(task KPM)_ `window:dsmenu`
+- [x] Preset wheel (#dsmenu) opens, looks and works the same _(task KPM)_ `window:dsmenu`
 - [ ] Presets (#pbrPan) opens, looks and works the same _(task PBR)_ `window:pbrPan`
 - [ ] Presets window (#presWin) opens, looks and works the same _(task AO)_ `window:presWin`
 - [ ] Send and notes (#ftcoWin) opens, looks and works the same _(task FT)_ `window:ftcoWin`

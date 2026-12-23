@@ -248,6 +248,12 @@ class AppCore {
   std::unique_ptr<Comfort> fComfort;
   std::unique_ptr<plug::PluginHost> fPlug;  // after fArr's engine is made; destroyed before the views
   void plugCovered();
+  class PlugClock;  // core/plug_keep.cpp: the settings of the song's plug-ins
+  void wirePlugs();
+  void unwirePlugs();
+  void addPlugin(const plug::Found& p);  // the plug-ins window's Add
+  void settlePlugs();  // what is set in the plug-ins right now is in the song
+  bool fSettling = false;
   void feedDock();
   bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
   void feedDucks();
@@ -255,6 +261,9 @@ class AppCore {
   void feedEqs();
   std::vector<song::EqSpectrum> fEqGot;
   double fEqAsked = -1;
+  void wireTraining();                      // core/app_train.cpp
+  void trainHold();                         // training waits while the song plays, records or a Sing Synth or Mouth Kit listens
+  const song::Song* fTrainSong = nullptr;   // the song the training was started in
   std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song

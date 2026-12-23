@@ -13,7 +13,9 @@
 // trim), Brightness (tilt, k^(tone/100), level kept), Odd / even, Harmonics (count); Level at the output.
 // Audio in (task CX-E2, alengine 1.51): src Audio (Sidechain = the track's own input for now): one voice follows the input's
 // pitch and loudness through cortex_feat.h (Live or Studio tracker, Low notes), Sensitivity, Snap, Glide, Dynamics, Loudness
-// shift; Mix against the dry input delayed by the same latency() that delay compensation gets. MIDI notes do nothing then.
+// shift; Mix against the dry input delayed by the same latency() that delay compensation gets. Notes play beside it, delayed the same.
+// A live microphone (inputLive) is heard down to 50 Hz whatever Low notes says (a spoken voice sits at 80 to 200 Hz), brought to one
+// level first and guarded against the loop from the speakers (cortex_mic.h).
 // Task CX-E3 (alengine 1.52): v2 models (arch ddsp-gru*-v2, 150 outputs) add the wavetable (one 2048-point table per voice
 // per frame, read with the harmonic layer's phase) and the shaper (Chebyshev curves of cos(phase), per-frame DC), with the
 // Layers trims lw ls, Wave offset and Shaper drive; v1 and v2 models mix freely. The performer (`<name>.perf`, a GRU 64)
@@ -37,6 +39,7 @@
 #include "cortex_feat.h"
 #include "cortex_layers.h"
 #include "cortex_room.h"
+#include "cortex_mic.h"
 #include "phy_kit.h"
 
 namespace al {
@@ -130,6 +133,11 @@ public:
     // each process(), mono. Sidechain plays the track's own input until lane K hands instruments a key input (named in the log).
     bool wantsInput() const override { return audA_; }
     int latency() const override { return audA_ ? L_ : 0; }
+    void inputLive(bool live) override {
+        if (live == live_ || !audA_) return;
+        live_ = live; mic_.reset();
+        tr_.tauMaxLive = live || lowA_ ? kTauMax : kTauLowOff;
+    }
     void input(const float* x, int n) override {
         if (!audA_) return;
         zeroRun_ = 0;
@@ -159,7 +167,6 @@ protected:
     }
     void onNoteOn(int pitch, double vel) override {
         readPar();
-        if (audA_) return;   // audio in: the input plays it, notes do nothing
         const Model* A = mx_[0].load(std::memory_order_acquire);
         if (!A) return;
         legNext_ = heldN_ > 0 || (lastOff_ >= 0 && now_ - lastOff_ < 0.03 * sr_);   // the performer's legato input (7.6)
@@ -196,17 +203,15 @@ protected:
     void renderSpan(float* L, float* R, int n) override {
         if (dirty_) readPar();
         std::memset(L, 0, sizeof(float) * (size_t)n);
-        if (audA_) { renderAudio(L, n); std::memcpy(R, L, sizeof(float) * (size_t)n); return; }
         bool any = false; for (const Voice& v : v_) any |= v.on;
+        if (audA_) {
+            for (int i0 = 0; i0 < n; ) { const int m = std::min(n - i0, 256); any = notesLate(L + i0, m, any); renderAudio(L + i0, m, any); i0 += m; }
+            now_ += n; std::memcpy(R, L, sizeof(float) * (size_t)n); return;
+        }
         roomKeep();
         if (!any && roomLeft_ <= 0) { now_ += n; if (repLive_) { repLive_ = false; publish(nullptr); } std::memcpy(R, L, sizeof(float) * (size_t)n); return; }
         const double g = dbg(par_.level);
-        if (any) for (int i0 = 0; i0 < n; ) {
-            const int m = std::min(n - i0, kSub - sub_);
-            if (sub_ == 0) pm_ = pitchMod(sr_ / kSub);
-            for (Voice& v : v_) if (v.on) renderVoice(v, L + i0, m);
-            sub_ = (sub_ + m) % kSub; i0 += m;
-        }
+        if (any) notes(L, n);
         roomRun(L, n, any);
         for (int i = 0; i < n; i++) { const float y = (float)(L[i] * g); L[i] = R[i] = std::isfinite(y) ? y : 0.f; }
         repAt_ += n; now_ += n;
@@ -214,6 +219,27 @@ protected:
     }
 
 private:
+    void notes(float* out, int n) {   // the voices that notes play, added
+        for (int i0 = 0; i0 < n; ) {
+            const int m = std::min(n - i0, kSub - sub_);
+            if (sub_ == 0) pm_ = pitchMod(sr_ / kSub);
+            for (Voice& v : v_) if (v.on) renderVoice(v, out + i0, m);
+            sub_ = (sub_ + m) % kSub; i0 += m;
+        }
+    }
+    // beside audio in, notes come late by the latency() that delay compensation counts with. True while they are heard
+    bool notesLate(float* out, int n, bool any) {
+        if (any) lateLeft_ = L_ + n;
+        if (lateLeft_ <= 0) return false;
+        float tmp[256] = {};
+        if (any) notes(tmp, n);
+        for (int i = 0; i < n; i++) {
+            late_[lateW_ & (kDry - 1)] = tmp[i];
+            float& o = late_[(lateW_ - L_) & (kDry - 1)]; out[i] = o; if (L_ > 0) o = 0; lateW_++;
+        }
+        lateLeft_ -= n;
+        return true;
+    }
     // ---- models (control side) ----
     void loadA() { std::string e; auto m = model(fileA_.empty() ? nameA_ : fileA_, e); hold_[0] = m; mx_[0].store(m.get(), std::memory_order_release);
         statusA_ = m ? 1 : (e.empty() ? 0 : -1); errA_ = e; publishStatus(); }
@@ -286,8 +312,8 @@ private:
     // control side: the pipeline for the current rate and modes; L_ = the fixed delay from input to output (reported to delay
     // compensation): one frame (the decoder runs one frame ahead) + the resampler + Studio's look-ahead (10 frames)
     void setupAudio() {
-        rs_.make(sr_); tr_.make(lowA_, studioA_);
-        if (dry_.size() != (size_t)kDry) dry_.assign((size_t)kDry, 0.f);
+        rs_.make(sr_); tr_.make(lowA_ || live_, studioA_);
+        if (dry_.size() != (size_t)kDry) { dry_.assign((size_t)kDry, 0.f); late_.assign((size_t)kDry, 0.f); }
         const double hop = sr_ / kFrameRate;
         L_ = (int)std::ceil((1 + (studioA_ ? kLag : 0)) * hop + rs_.delayIn() + 4);
         stopAudio();
@@ -299,26 +325,35 @@ private:
     }
     void push1(float x) {
         dry_[inCnt_ & (kDry - 1)] = x; inCnt_++;
+        if (live_) x *= mic_.gain();
         rs_.push(x, [this](float y) {
             if (!tr_.push(y)) return;
             const long long k = tr_.frames - 1;
-            if (!studioA_) { fq_[k & (kFq - 1)] = tr_.live; fqTop_ = k; }
-            else if (tr_.studioNew) { const long long q = k - kLag; fq_[q & (kFq - 1)] = tr_.studio; fqTop_ = q; tr_.studioNew = false; }
+            if (live_) open_[k & (kFq - 1)] = mic_.frame(tr_.live.loudDb - mic_.db(), tr_.live.voiced);
+            const auto put = [this](long long q, const Feat& f) {
+                Feat& o = fq_[q & (kFq - 1)]; o = f; fqTop_ = q;
+                if (live_ && !open_[q & (kFq - 1)]) o.loudDb = -100;   // the room's own noise is silence
+            };
+            if (!studioA_) put(k, tr_.live);
+            else if (tr_.studioNew) { put(k - kLag, tr_.studio); tr_.studioNew = false; }
         });
     }
-    void renderAudio(float* out, int n) {
-        if (!pipeOn_) { if (inCnt_ == 0) return; pipeOn_ = true; }
+    void renderAudio(float* out, int n, bool played) {   // played: notes are in out already
+        if (!pipeOn_) { if (inCnt_ == 0) { if (played || roomLeft_ > 0) notesOut(out, n, played); return; } pipeOn_ = true; }
         const long long need = outCnt_ + n - inCnt_;   // no input for this span (the transport stopped, monitoring ended): zeros
         if (need > 0) { for (long long i = 0; i < need; i++) push1(0.f); zeroRun_ += need; }
-        if (zeroRun_ > (long long)sr_ && !aud_.on && roomLeft_ <= 0) { stopAudio(); return; }
-        if (zeroRun_ > (long long)sr_ && aud_.lastDb <= -99 && (par_.body <= 0 || aud_.quiet > (long long)(0.1 * sr_)) && roomLeft_ <= 0) { stopAudio(); return; }   // 1 s with no input and silent (body and room too): idle, no cost
+        if (zeroRun_ > (long long)sr_ && !aud_.on && roomLeft_ <= 0) { stopAudio(); if (played) notesOut(out, n, true); return; }
+        if (zeroRun_ > (long long)sr_ && aud_.lastDb <= -99 && (par_.body <= 0 || aud_.quiet > (long long)(0.1 * sr_)) && roomLeft_ <= 0) { stopAudio(); if (played) notesOut(out, n, true); return; }   // 1 s with no input and silent (body and room too): idle, no cost
         const Model* A = mx_[0].load(std::memory_order_acquire);
         const long long sp = outCnt_ - L_; const int pre = sp < 0 ? (int)std::min<long long>(n, -sp) : 0;
         if (pre < n && A) {
             if (!aud_.on) startAudio(A);
-            renderVoice(aud_, out + pre, n - pre);
+            float wet[256] = {};
+            renderVoice(aud_, wet, n - pre);
+            const float to = live_ && mic_.duckDb() < 0 ? (float)dbg(mic_.duckDb()) : 1.f;
+            for (int i = 0; i < n - pre; i++) { duck_ += (to - duck_) * 0.004f; out[pre + i] += wet[i] * duck_; }
         }
-        roomKeep(); roomRun(out, n, aud_.on);
+        roomKeep(); roomRun(out, n, aud_.on || played);
         const double g = dbg(par_.level), m = par_.mix;
         for (int i = 0; i < n; i++) {
             const long long d = outCnt_ + i - L_; const float dry = d >= 0 ? dry_[d & (kDry - 1)] : 0.f;
@@ -326,7 +361,14 @@ private:
         }
         outCnt_ += n;
         repAt_ += n;
-        if (repAt_ >= sr_ / 30) { repAt_ = 0; repLive_ = true; publish(aud_.on ? &aud_ : nullptr); }
+        if (repAt_ >= sr_ / 30) { repAt_ = 0; repLive_ = true; const Voice* k = newest(); publish(k && (!aud_.on || aud_.lastDb <= -99) ? k : aud_.on ? &aud_ : nullptr); }
+    }
+    void notesOut(float* out, int n, bool played) {   // nothing comes in: only the notes, their room and Level
+        roomKeep(); roomRun(out, n, played);
+        const double g = dbg(par_.level);
+        for (int i = 0; i < n; i++) { const float y = (float)(out[i] * g); out[i] = std::isfinite(y) ? y : 0.f; }
+        repAt_ += n;
+        if (repAt_ >= sr_ / 30) { repAt_ = 0; publish(newest()); }
     }
     void startAudio(const Model* A) {
         Voice& v = aud_;
@@ -589,10 +631,12 @@ private:
         // task CX-E3: [44] flags (1 model A is v2, 2 a performer plays MIDI, 4 the wavetable sounds, 8 the shaper sounds),
         // [45] wavetable level dB (sum of |coefficients|), [46] shaper gain dB, [47..50] the map's weights A B C D (0..1)
         const Model* A = mx_[0].load(std::memory_order_relaxed);
-        o[44] = (float)((A && A->v2 ? 1 : 0) | (A && A->perf && !audA_ ? 2 : 0) | (v && v->wtOn[1] ? 4 : 0) | (v && v->sh[1].nc ? 8 : 0));
+        o[44] = (float)((A && A->v2 ? 1 : 0) | (A && A->perf && v != &aud_ ? 2 : 0) | (v && v->wtOn[1] ? 4 : 0) | (v && v->sh[1].nc ? 8 : 0));
         o[45] = v ? (float)v->wtDb : -100.f; o[46] = v ? (float)v->shDb : -100.f;
         for (int i = 0; i < kMaxModels; i++) o[47 + i] = v ? v->w[i] : (i == 0 ? 1.f : 0.f);
         for (int i = 51; i < kDrN; i++) o[i] = 0;
+        // a live microphone: [51] 1 = it listens, [52] how much it is turned up (dB), [53] loops from the speakers it stopped
+        if (audA_ && live_) { o[51] = 1; o[52] = (float)mic_.db(); o[53] = (float)mic_.loops(); }
         drSeq_.fetch_add(1, std::memory_order_release);
     }
 
@@ -606,6 +650,8 @@ private:
     bool audA_ = false, studioA_ = false, lowA_ = false, pipeOn_ = false;
     Voice aud_; Resampler16 rs_; Tracker tr_; Feat fq_[kFq]; long long fqTop_ = 0;
     std::vector<float> dry_; long long inCnt_ = 0, outCnt_ = 0, zeroRun_ = 0; int L_ = 0; double stG_ = -1; int gateClosed_ = 0;
+    MicLevel mic_; bool live_ = false; bool open_[kFq] = {}; float duck_ = 1;
+    std::vector<float> late_; long long lateW_ = 1 << 20; long lateLeft_ = 0;
     Par par_; bool dirty_ = true;
     std::string nameA_ = "proxima-beam", nameB_ = "none", fileA_, fileB_, src_ = "MIDI", errA_;
     std::shared_ptr<const Model> hold_[kMaxModels];

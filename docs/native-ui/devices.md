@@ -79,9 +79,12 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 
 ## The microphone for instruments (`devices/voice.h`, `files/voice_in.*`)
 - Sing Synth: Listen. Mouth Kit: Listen, Plays (its own pads or another instrument track), Teach / Forget per pad. Cortex: Microphone
-  box on the Sound tab (Input, Channel, Test, Listen). One Sing Synth and one Mouth Kit listen at a time.
+  box on the Sound tab (Input, Channel, Test, Microphone on / off). One Sing Synth and one Mouth Kit listen at a time.
 - `VoiceIn` (owned by `FileServices`) keeps which tracks listen and puts them into the engine's input list (`syncMonitor`, mode
   "in"). The engine finds pitch and hits, plays, and answers with lines `{"ev":"vxs"...}` / `{"ev":"vxk"...}` -> `Engine::onVoice`.
+- Cortex listens from the start (`inst.src` "Audio", what a new one has; "MIDI" = switched off) and its notes play beside it. A new
+  one opens the input at once, one in a song that is only opened when its device shows. Presets leave `src` alone. While macOS still
+  asks for the microphone the input stays closed (`waits()`), because an input opened before the answer stays silent.
 - The pictures get a `VoiceLive*` (`PicArgs::voice`); it wakes 30 times a second only while something listens or is tested.
 - Arming a Sing Synth or Mouth Kit turns Listen on; what it plays goes into the take through `midiwin::hub().onNote`.
 - Taught hits are the user's, not the song's: preference `voice.mouthKit`. The song keeps `inst.tgt` (track the kit plays).
@@ -92,7 +95,22 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   keeps them, nested parts too (`Preset::full` -> `DeviceState::read` -> v, s, `nest`). The song keeps the preset's id in `ipk` (kick: `kp`).
 - `fortuan_native_inst_pics_test` (needs the engine) drags every grab point in the whole app and plays every preset through 421Thalamus.
 
+## Cortex's Train page and its models (`devices/train.h`, `devices/train_box.*`, `ai/train.*`, `ai/child.*`, `core/app_train.cpp`)
+- Recordings (files, dropped files, the song's own audio) become a model of your own. One training at a time in the app; every Cortex shows
+  the same page (`TrainLive`). The work is done by the helper `cortex-train` (`tools/cortex-lab/cortex_train.py`), downloaded on first use from
+  the release `cortex-train` into `<settings>/cortex-train/<version>/`, checked by SHA-256 and replaced when the release has a newer one.
+- Training never disturbs playback: `CortexTrainer::hold` is on while the song plays or records or a Sing Synth or Mouth Kit listens (not for
+  Cortex's own microphone, which is on from the start). Then nothing starts,
+  a running helper is told `pause`, and a finished model waits before it goes onto the track. The helper runs at the lowest priority.
+- `Song::setCortexModel` puts a model into the song (`crxModels[id] = {name, g, b64, p64}`, as every version kept it) and onto the track in one
+  undo step. The same models are kept in `<settings>/models/cortex/mine/` and are offered as "Mine" in Model A to D.
+- `song::setCortexFiles` tells `Song::sceneFrom` the file of a model (`mafile`..`mdfile`): your own ones are written to `mine/play/` under a
+  name that changes with their content (the engine keeps models by path), and the downloaded real instruments come from the store; one that
+  is missing is downloaded once.
+- Check: `fortuan_native_train_test` (whole app and engine, with a pretend helper; `FN_REAL_HELPER` and `FN_REAL_WAV` run the real one).
+
 ## Browser drawer (`browser.h`)
+- A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
 - Instruments | Effects (Samples and Chord sets are their own drawers, task BTS). Search, groups in colour, cards = the device's
   own picture as thumbnail; click selects, double-click / Add / Enter in search = live add (`onAdd`); Cards = full window (`onCards`).
 - Favourites (the star at a device's right end, or a right-click) and Recent (the last 12 added of each kind) are two buttons beside
@@ -132,11 +150,13 @@ device goes to another track.
 - The Map button opens the track's `t.mods` (LFO, Random, Steps, Envelope, Sidechain; the page's modNew defaults): one tab
   each, picture (Steps: click/drag bars), dials, routes with a depth dial (`{pid:'f:<track>:<fx>:<key>' | 'i:<track>:<key>', d}`),
   "Map to a knob of <device>". Writes the whole `t.mods`.
-- Preset wheel: scroll over the preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
+- Preset wheel (`preset_wheel.h`): a click on the preset name opens it. Up / Down load presets at once, Left / Right change the group and load nothing, the mouse wheel and the wheel's own arrows only browse, a click on a row loads it, Enter keeps, Esc puts the old sound back, a click outside keeps what plays. One visit is one undo step (`DeviceHost::presetStep`). Right-click on the name = the list. The box is 132 wide whatever the preset is called. Test: `fortuan_native_inst_pics_test --part 0/1`.
+- Scroll over the closed preset name steps through the presets. Fold / unfold moves over 0.16 s on the frame clock.
 
 ### Inside a device (`dev_mods.h`)
-- The rail's dot-and-arrow button opens the device's own modulators between the rail and the picture (count at its corner). Slots in columns of three: wave, name, map button, bin; ＋ adds one; a click opens its controls (`ModulatorsView(true)`). The Map icon at the card's top right still opens the Modulators tab with the same list.
+- The rail's dot-and-arrow button opens the device's own modulators between the rail and the picture (count at its corner). Slots in columns of three: wave, name, map button, bin; ＋ adds one; a click opens its controls (`ModulatorsView(true)`). The map button carries the word MAP (`IconButton::word`). The Map icon at the card's top right still opens the Modulators tab with the same list.
 - A modulator belongs to `mod.dev` ("inst" or the effect's id), else to the device of its first target (`ModulatorsView::deviceOf`). `mod.off` = switched off. Open or closed is kept in the song without an undo step (`devMods`).
+- Fractal has its own title in the rail (`fractalTitle` in `panel.cpp`): sliced letters over a scale, #36a6e6. Every other device writes its name.
 - Map: `ModMapper` lies over the window; the line is an overlay, so following the pointer repaints nothing. Targets: the dials that show, the strip's fader and pan, the device's own window.
 - The waves use `song::modAt`, the same values as the ring on a dial, at most 30 times a second and only in open devices. What only the engine knows (Hz, on every note, envelope, sidechain) stands still.
 - Vector Map (`vmap`, `devices/vector_map.h`, `song/vector_map.h`): up to 16 moving particles, 8 outputs (`routes[].pt` = particle, `.at` = x y d s a). The particles are `engine/core/vector_map.h`: a pure function of the song's seconds, settings and seed. The command thread works the movement out ahead as a `Track` (2 to 32 ms for five minutes, kept in a small cache); audio threads and the app's picture only read it, so picture, sound and export are the same. While the song stands the sound runs on the Free clock as in the web app, but the picture moves only under the pointer or right after a change. New outputs get their particle in `song::vmFix`.
@@ -179,7 +199,7 @@ device goes to another track.
 - Filament as an effect (`native/engine/core/dev_fila.h`) wraps the instrument `native/instruments/fila.cpp` in Mode Effect; `tools/native-lab/fila_fx_check.py` compares it with samples of the old web engine. Pitch from "Song key" and "MIDI track" ring at Note, as they did there. Resonant Matter and Cortex never had an effect processor (`silentEffect`).
 
 ## Own presets, effects on / off, right-click menus
-- Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset box lists them under "My presets"; Save, Save as, Rename and Delete are at the bottom of the same menu, and the arrows and the wheel step through them after the built-in ones. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
+- Own presets (`own_presets.h`): kept per device type in the app's settings (`devices.ownPresets`), so every song has them. The preset wheel and the list (right-click) have them as the group "My presets"; Save as is at the foot of the wheel, with "..." for Save changes, Rename and Delete; the list has all four at its end. A preset holds everything the song holds for the device, except a loaded sample and the sidechain source: those stay with the device it is put on.
 - The sounds of an own preset (a Sampler's sample) are kept in `<settings>/preset-sounds/<id>.421` (`core/preset_sounds.h`) under names of their own and go into every song the preset is used in.
 - Track effects on / off is the track's own `fxByp`: every device keeps its switch, note devices go on playing.
 - Right click on an effect or on the empty area: `DevicesDock::effectMenu` and `areaMenu`, in the old app's order.

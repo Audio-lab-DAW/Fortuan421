@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <memory>
 
+#include "fn_version.h"
 #include "ai/ai.h"
 #include "bench/b1.h"
 #include "core/app_core.h"

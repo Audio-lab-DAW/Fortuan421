@@ -7,10 +7,14 @@
 #include "../../host/plugin_api.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <map>
+#include <mutex>
 #include <set>
 #include <thread>
 #include <unistd.h>
@@ -261,9 +265,38 @@ int plugUiMain(const std::function<int()>& body) {
     return 0;
 }
 
+// calls for the main thread wait in a list of their own, so a main thread that waits for the engine (plugUiPump) can run
+// them without running the window loop
+namespace {
+struct UiCall { const std::function<void()>* f; bool done = false; };
+std::mutex gCallM;
+std::condition_variable gCallC;   // a call came, or one is done
+std::deque<UiCall*> gCalls;
+void runCalls() {
+    for (;;) {
+        UiCall* c;
+        { std::lock_guard<std::mutex> g(gCallM); if (gCalls.empty()) return; c = gCalls.front(); gCalls.pop_front(); }
+        (*c->f)();
+        { std::lock_guard<std::mutex> g(gCallM); c->done = true; }
+        gCallC.notify_all();
+    }
+}
+}  // namespace
+
 void plugUiSync(const std::function<void()>& f) {
     if (!gLoop.load() || [NSThread isMainThread]) { f(); return; }
-    dispatch_sync(dispatch_get_main_queue(), ^{ f(); });
+    UiCall c{&f};
+    { std::lock_guard<std::mutex> g(gCallM); gCalls.push_back(&c); }
+    gCallC.notify_all();
+    dispatch_async(dispatch_get_main_queue(), ^{ runCalls(); });
+    std::unique_lock<std::mutex> l(gCallM);
+    gCallC.wait(l, [&] { return c.done; });
+}
+
+void plugUiPump(int ms) {
+    if (![NSThread isMainThread]) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); return; }
+    { std::unique_lock<std::mutex> l(gCallM); gCallC.wait_for(l, std::chrono::milliseconds(ms), [] { return !gCalls.empty(); }); }
+    @autoreleasepool { runCalls(); }
 }
 
 bool plugUiWindows() { return gLoop.load(); }

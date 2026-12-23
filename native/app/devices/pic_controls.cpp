@@ -457,7 +457,7 @@ void PicControls::run(Chip& c, SkPoint win) {
   if (c.what == "prev") return fP->stepPreset(-1);
   if (c.what == "next") return fP->stepPreset(1);
   if (c.what == "more") return show(!fOpen);
-  if (c.what == "preset") { openMenu(*window(), fP->presetMenu(), win); return; }
+  if (c.what == "preset") return fP->openPresets(SkRect::MakeXYWH(win.x(), win.y(), 1, 1));
   if (c.what == "key") { fP->sidechainMenu(&win); return; }
   if (c.what.rfind("c:", 0) != 0) return;
   const ChoiceDef* ch = fP->def().choice(c.what.substr(2));

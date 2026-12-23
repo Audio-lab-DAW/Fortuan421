@@ -14,6 +14,8 @@
 #include "scene.h"
 
 namespace fn::dev {
+static DeviceState plugDevice(const fm::Value& v, const std::string& id);
+std::function<fm::Value(const fm::Value&)> plugLeaves;
 namespace {
 
 using fm::Value;
@@ -124,6 +126,40 @@ Value stepsValue(const std::vector<Step>& st) {
 
 }  // namespace
 
+Value songPlug(const Value& d) {
+  if (!d.isObj()) return Value();
+  if (d.get("preset").str() == "vst3" && d.get("vst3").isObj()) return d.get("vst3");
+  if (d.get("type").str() == "vst3" && d.get("p").isObj()) return d.get("p");
+  return Value();
+}
+
+std::string deviceType(const Value& d) {
+  if (const Value p = songPlug(d); p.get("path").isStr()) return plugType(std::string(p.get("path").str()), std::string(p.get("uid").str()));
+  return std::string(d.get(d.get("type").isStr() ? "type" : "preset").str());
+}
+
+static DeviceState plugDevice(const Value& v, const std::string& id) {
+  DeviceState s;
+  s.type = "vst3";
+  s.id = id;
+  Value on = v.get("on");
+  s.on = !(on.isBool() && !on.boolean());
+  Value p = songPlug(v);
+  for (const char* k : {"name", "key", "path", "uid"})
+    if (p.get(k).isStr()) s.s[k] = std::string(p.get(k).str());
+  s.rc = remotesOf(v.get("rc"));
+  return s;
+}
+
+static Value newPlug(const DeviceDef& d) {
+  fm::ObjBuilder o;
+  o.set(fm::key("path"), Value::str(d.path));
+  o.set(fm::key("uid"), Value::str(d.uid));
+  o.set(fm::key("name"), Value::str(d.name));
+  o.set(fm::key("key"), Value::str("pl" + fm::edits::newId()));
+  return o.build();
+}
+
 Value tracksAndMaster(const Value& song) {
   const Value T = song.get("tracks"), fx = song.get("mfx"), bm = song.get("bmono");
   std::vector<Value> xs;
@@ -147,7 +183,11 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
   Value I = t.get("inst");
   if (I.isObj()) {
     std::string type(I.get("preset").str());
-    if (const DeviceDef* d = cat.inst(type)) {
+    if (type == "vst3") {
+      DeviceState s = plugDevice(I, "inst");
+      s.inst = true;
+      out.push_back(std::move(s));
+    } else if (const DeviceDef* d = cat.inst(type)) {
       DeviceState s = DeviceState::fresh(*d, "inst");
       s.read(*d, I, "preset");
       if (auto id = s.s.find(type == "kick" ? "kp" : "ipk"); id != s.s.end()) s.preset = id->second;
@@ -167,15 +207,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
     Value f = F.at(i);
     std::string type(f.get("type").str());
     if (type == "vst3") {  // a plug-in slot: name and key for its own panel
-      DeviceState s;
-      s.type = "vst3";
-      s.id = f.get("id").isStr() ? std::string(f.get("id").str()) : "fx" + std::to_string(i);
-      Value on = f.get("on");
-      s.on = !(on.isBool() && !on.boolean());
-      Value p = f.get("p");
-      for (const char* k : {"name", "key", "path", "uid"})
-        if (p.get(k).isStr()) s.s[k] = std::string(p.get(k).str());
-      out.push_back(std::move(s));
+      out.push_back(plugDevice(f, f.get("id").isStr() ? std::string(f.get("id").str()) : "fx" + std::to_string(i)));
       continue;
     }
     const DeviceDef* d = cat.fx(type);
@@ -229,6 +261,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
 }
 
 Value instValue(const Value& old, const DeviceState& st) {
+  if (st.type == "vst3") return withRemotes(old, st);  // its settings are the plug-in's own (Song::plugState)
   DeviceState kit;
   if (st.inst && st.type == "vxkit") { kit = st; mouth::store(kit); }
   if (st.type == "drums") { kit = st; pads::store(kit); if (!kit.nest.count("pads")) kit.nest["pads"] = pads::list(kit); }
@@ -258,6 +291,7 @@ Value fxValue(const Value& old, const DeviceState& s) {
   o = fm::objWith(o, fm::key("id"), Value::str(s.id));
   o = fm::objWith(o, fm::key("type"), Value::str(s.type));
   o = fm::objWith(o, fm::key("on"), Value::boolean(s.on));
+  if (s.type == "vst3") return withRemotes(o, s);
   Value p = writeFlat(o.get("p"), s);
   if (s.type == "eq") {
     p = fm::objWith(p, fm::key("bands"), bandsValue(s.bands));
@@ -282,8 +316,24 @@ Value fxValue(const Value& old, const DeviceState& s) {
   return fm::objWith(withRemotes(o, s), fm::key("p"), p);
 }
 
-Value newFx(const DeviceDef& d, const std::string& id) { return fxValue(Value(), DeviceState::fresh(d, id)); }
+Value newFx(const DeviceDef& d, const std::string& id) {
+  if (d.plug()) {
+    fm::ObjBuilder o;
+    o.set(fm::key("id"), Value::str(id));
+    o.set(fm::key("type"), Value::str("vst3"));
+    o.set(fm::key("on"), Value::boolean(true));
+    o.set(fm::key("p"), newPlug(d));
+    return o.build();
+  }
+  return fxValue(Value(), DeviceState::fresh(d, id));
+}
 Value newInst(const DeviceDef& d) {
+  if (d.plug()) {
+    fm::ObjBuilder o;
+    o.set(fm::key("preset"), Value::str("vst3"));
+    o.set(fm::key("vst3"), newPlug(d));
+    return o.build();
+  }
   DeviceState s = DeviceState::fresh(d, "inst");
   s.read(d, d.start, "preset");
   if (d.type != "kick" && !d.startId.empty()) s.s["ipk"] = d.startId;
@@ -295,7 +345,10 @@ Value& deviceClip() {
   return v;
 }
 
-Value cloneFx(const Value& fx) { return fx.isObj() ? fm::objWith(fx, fm::key("id"), Value::str("fx" + fm::edits::newId())) : fx; }
+Value cloneFx(const Value& v) {
+  const Value fx = plugLeaves && songPlug(v).isObj() && !songPlug(v).get("state").isStr() ? plugLeaves(v) : v;
+  return fx.isObj() ? fm::objWith(fx, fm::key("id"), Value::str("fx" + fm::edits::newId())) : fx;
+}
 
 std::string fxTitle(const Value& fx) {
   const std::string type(fx.get("type").str());

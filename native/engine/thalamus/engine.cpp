@@ -677,6 +677,13 @@ void attachWindows() {
     plugUiAttach();
 #endif
 }
+void pumpWindows(int ms) {
+#ifdef AL_WITH_VST3
+    plugUiPump(ms);
+#else
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+#endif
+}
 void pluginsOff(bool off) {
 #ifdef AL_WITH_VST3
     vst3Off = off;
@@ -765,6 +772,13 @@ uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, fl
     if (!S->R.empty() && S->R.size() != S->L.size()) S->R.resize(S->L.size(), 0.f);
     return PVW.play(S);
 }
+uint64_t previewPlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at, float gain) {
+    if (!L) return 0;
+    std::lock_guard<std::mutex> l(gPreviewLock);
+    auto* S = new al::pv::Sound(); S->sL = std::move(L); S->sR = std::move(R); S->rate = rate; S->at = std::max(0.0, at);
+    S->gain = std::max(0.f, std::min(4.f, gain));
+    return PVW.play(S);
+}
 void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at) {
     std::lock_guard<std::mutex> l(gPreviewLock);
     RFT.pv.stop();   // the one before fades out in 6 ms
@@ -774,7 +788,7 @@ void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<
 }
 void referenceLevel(bool on, float gain) { RFT.gain = std::max(0.f, std::min(16.f, gain)); RFT.on = on; }
 void previewStop() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.stop(); }
-bool previewPlaying() { return PVW.playing(); }
+bool previewPlaying() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.collect(); return PVW.playing(); }
 double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks) {
     uint64_t r = gHear.r.load(std::memory_order_relaxed), k = gHear.br.load(std::memory_order_relaxed);
     const uint64_t kw = gHear.bw.load(std::memory_order_acquire);

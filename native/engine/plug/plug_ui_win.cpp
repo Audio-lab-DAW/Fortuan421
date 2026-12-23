@@ -277,6 +277,13 @@ void plugUiSync(const std::function<void()>& f) {
 
 bool plugUiWindows() { return gLoop.load(); }
 
+void plugUiPump(int ms) {
+    MSG m;
+    PeekMessageW(&m, gSync, kSyncMsg, kSyncMsg, PM_NOREMOVE);   // runs what other threads sent to this thread's windows, takes nothing out
+    MsgWaitForMultipleObjects(0, nullptr, FALSE, (DWORD)ms, QS_SENDMESSAGE);
+    PeekMessageW(&m, gSync, kSyncMsg, kSyncMsg, PM_NOREMOVE);
+}
+
 // task NUI13: Fortuan Native's main thread runs its own message loop; plug-in windows open on it and plugUiSync sends
 // to a message-only window made on it (handled whenever that loop pumps). Call on the app's main thread.
 void plugUiAttach() {

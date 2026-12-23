@@ -59,6 +59,8 @@ int hostMain(const std::function<int()>& body);
 // thread, after init(), instead of hostMain: plug-in windows then open in the app. Never call a typed call or command()
 // on that thread while another thread may be inside one: plug-in calls wait for the main thread (run them on a worker).
 void attachWindows();
+// the main thread waits for an answer of the engine: runs the plug-in calls that wait for this thread, for at most ms
+void pumpWindows(int ms);
 // task NUI13: safe mode (the app started after a crash): no plug-in is loaded from now on (a project's plug-ins are left out).
 void pluginsOff(bool off);
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
@@ -94,12 +96,14 @@ std::string setValues(const std::string& list);
 // empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.
 // Returns the sound's id (0 = refused). Any thread; never waits on the command lock (the hand-over is lock-free).
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain = 0.8f);
+// the same from `at` seconds, with the caller's own samples (not copied: long sounds, such as split stems)
+uint64_t previewPlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at, float gain);
 // The reference track: it plays before the listening stage in place of the mix, which keeps running (np_reference.h). Play:
 // from `at` seconds, the one before stops; L null = stop. Level: which of the two is heard, and the reference's gain.
 void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double at);
 void referenceLevel(bool on, float gain);
 void previewStop();          // every preview fades out
-bool previewPlaying();
+bool previewPlaying();       // also lets go of the samples of finished previews
 // task NTE: what the microphone heard since the last call ({"cmd":"hear"} switches it on), mono, in blocks with the song beat
 // that was heard when each block's first sample came in (NAN while the song stands still). One reader; never waits.
 struct HearBlock { int frames = 0; double beat = 0; };

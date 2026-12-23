@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <set>
 #include <functional>
 #include <string>
 #include <thread>
@@ -13,6 +14,7 @@
 #include "arrange/warp_bar.h"
 #include "arrange/audio_bar.h"
 #include "spectral/view.h"
+#include "ai/ai.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
@@ -34,6 +36,8 @@
 #include "rest/rest_util.h"
 #include "spectral/view.h"
 #include "song/engine.h"
+#include "ai/ai.h"
+#include "pianoroll/piano_roll.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -569,6 +573,75 @@ void testAudio(Rig& R) {
   check(!R.app->ui().layers().empty(), "Split into stems opens");
 }
 
+// the chosen stems of a clip take its place: its times, its track's level; one undo step
+void testStems(Rig& R) {
+  auto split = [&](const std::string& id) {
+    R.run(id, "Split into stems…");
+    R.settle();
+    R.app->ai()->lastSplitInfo.clear();
+    if (auto* b = static_cast<ui::Button*>(R.findTop("Quick (sketch)"))) b->onClick();
+    if (auto* b = static_cast<ui::Button*>(R.findTop("Split"))) b->onClick();
+    return R.until([&] { return R.findTop("lane Original") != nullptr; });
+  };
+  auto only = [&](std::set<std::string> want) {
+    for (const char* n : {"Drums", "Bass", "Vocals", "Other"}) {
+      auto* t = static_cast<ui::Toggle*>(R.findTop(std::string("lane ") + n)->parent()->children()[0].get());
+      if (t->on() != (want.count(n) > 0)) { t->setOn(!t->on()); t->onChange(t->on()); }
+    }
+    auto* b = static_cast<ui::Button*>(R.findTop(want.size() == 1 ? "Add 1 track" : "Add " + std::to_string(want.size()) + " tracks"));
+    check(b != nullptr, "the add button counts " + std::to_string(want.size()));
+    if (b) b->onClick();
+    R.settle();
+  };
+  // c3 of the beat: starts at 8, 4 long, from 2 beats into its audio; c1 stays, so the track stays
+  R.fresh();
+  R.S->setTrackValue(0, "vol", .5, false);
+  R.A->edited();
+  size_t n = R.S->tracks.size(), steps = R.S->history().undoSteps().size();
+  check(split("c3") && R.S->tracks.size() == n, "splitting a clip adds nothing by itself");
+  R.shot("stems-listen");
+  only({"Drums", "Other"});
+  R.shot("stems-added");
+  bool ok = R.S->tracks.size() == n + 2 && R.S->tracks[0].id == "t1" && R.S->tracks[0].clips.size() == 1 && !R.clip("c3") && R.S->tracks[1].name == "Drums" && R.S->tracks[2].name == "Other";
+  for (size_t i = 1; ok && i < 3; ++i) {
+    const song::Track& t = R.S->tracks[i];
+    const song::Clip& c = t.clips.at(0);
+    ok = t.clips.size() == 1 && c.start == 8 && c.len == 4 && c.off == 2 && std::fabs(c.dur - 4) < 1e-6 && std::fabs(t.vol - .5) < 1e-6 && R.S->audio.at(c.buf).sr == 48000 &&
+         R.S->audio.at(c.buf).len == 4 * 48000;
+  }
+  check(ok, "the two chosen stems lie under the track where the clip was, at its level, and the clip is gone");
+  check(R.S->history().undoSteps().size() == steps + 1 && R.A->undo() && R.S->tracks.size() == n && R.clip("c3"), "one undo brings the clip back");
+  // a clip alone on its track: the track goes too, in the same undo step
+  R.fresh();
+  R.S->deleteClips({"c4"});
+  R.A->edited();
+  steps = R.S->history().undoSteps().size();
+  check(split("c2"), "the tune is split");
+  only({"Other"});
+  check(R.S->tracks.size() == n && R.S->trackIndex("t2") < 0 && R.S->tracks[1].name == "Other" && R.S->tracks[1].clips.size() == 1, "nothing else on the track: the stem takes its place");
+  check(R.S->history().undoSteps().size() == steps + 1 && R.A->undo() && R.S->trackIndex("t2") == 1 && R.clip("c2"), "one undo brings the track back");
+  // a repeated clip goes as one
+  R.S->repeatClip("c2", 24, false);
+  R.A->edited();
+  const size_t reps = R.S->chainOf("c2").size();
+  check(split("c2"), "the repeated tune is split");
+  only({"Other"});
+  check(reps > 1 && R.S->tracks[1].name == "Other" && R.S->tracks[1].clips.size() == reps && R.S->chainOf(R.S->tracks[1].clips[0].id).size() == reps, "a repeated clip goes with all its repeats");
+  // the clip is deleted while the window is open: the stems are not lost
+  R.fresh();
+  check(split("c3"), "split again");
+  R.S->deleteClips({"c3"});
+  R.A->edited();
+  only({"Drums"});
+  check(R.S->tracks.size() == n + 1 && R.S->tracks.back().name == "Drums" && R.S->tracks.back().clips[0].start == 0, "the clip is gone meanwhile: the stem is a new track from the start");
+  // Escape closes: nothing is added
+  R.fresh();
+  check(split("c1"), "split once more");
+  R.closeAll();
+  R.settle();
+  check(R.S->tracks.size() == n && R.clip("c1"), "closing the window adds nothing");
+}
+
 void testShared(Rig& R) {
   song::Song*& S = R.S;
   R.fresh();
@@ -822,7 +895,7 @@ void testWarpTools(Rig& R) {
   R.settle();
   std::string out;
   float last = 0;
-  for (const char* t : {"Mode: Beats", "Snap: Song grid", "Quantize", "Find Hit Markers", "Clear all", "A", "B", "Reset", "Amount", "Sensitivity"}) {
+  for (const char* t : {"Mode: Beats", "Snap: Song grid", "Quantize: Off", "Find Hit Markers", "Clear all", "A", "B", "Reset", "Amount", "Sensitivity"}) {
     ui::View* v = Rig::find(B, t);
     if (!v || v->winRect().left() < last || v->winRect().right() > B->winRect().right()) out += std::string(t) + " ";
     if (v) last = v->winRect().left();
@@ -885,6 +958,238 @@ void testWarpTools(Rig& R) {
   check(R.A->undo() && R.S->tracks.size() == tracks, "and one undo takes it back");
   R.A->wzAmount = 1;
   R.A->wzSens = .5;
+}
+
+// the warp bar while it is used (task CWB): Sensitivity and Amount move the markers live, Quantize is a setting that can be
+// switched off, and clips right above each other warp together
+void testWarpLive(Rig& R) {
+  R.fresh();
+  ui::WarpBar* B = R.A->warpBar();
+  auto pts = [&](const char* id) -> const std::vector<song::WarpPt>& { return R.clip(id)->warp; };
+  auto hitsOn = [&](const char* id) { int n = 0; for (auto& q : pts(id)) n += q.hit; return n; };
+  auto text = [&](const std::string& start) {  // the text of the button that begins so
+    std::string t;
+    std::function<void(ui::View*)> go = [&](ui::View* v) { if (!v->hidden()) { if (v->describe().rfind(start, 0) == 0) t = v->describe(); for (auto& k : v->children()) go(k.get()); } };
+    go(B);
+    return t;
+  };
+  auto slider = [&](int which) {
+    std::vector<ui::View*> l;
+    for (auto& k : B->children()) if (k->describe() == "Slider") l.push_back(k.get());
+    return l[(size_t)which];
+  };
+  auto drag = [&](int which, std::vector<double> to, const std::function<void(double)>& at) {
+    const SkRect r = slider(which)->winRect();
+    auto x = [&](double v) { return r.left() + 7 + (float)v * (r.width() - 14); };
+    R.at(PointerEvent::Down, x(to[0]), r.centerY());
+    at(to[0]);
+    for (size_t i = 1; i < to.size(); ++i) { R.at(PointerEvent::Move, x(to[i]), r.centerY()); R.frame(); at(to[i]); }
+    R.at(PointerEvent::Up, x(to.back()), r.centerY());
+    R.settle();
+  };
+  R.A->wzSens = .5; R.A->wzAmount = 1; R.A->wzSnap = "song";
+  R.A->openWarpView("c1");
+  R.settle();
+  auto steps = [&] { return R.S->history().undoSteps().size(); };
+  size_t before = steps();
+  std::vector<int> n;
+  bool said = true;
+  const float left = slider(1)->winRect().left();
+  drag(1, {.55, 1, .8, 0, .6}, [&](double) { n.push_back(hitsOn("c1")); said &= text("Hit markers").find("· " + std::to_string(n.back())) != std::string::npos; said &= slider(1)->winRect().left() == left; });
+  check(n[1] >= n[0] && n[3] < n[0] && n[4] > n[3] && n[0] > 3, "Sensitivity live, up and down: " + std::to_string(n[0]) + ", " + std::to_string(n[1]) + ", " + std::to_string(n[3]) + ", " + std::to_string(n[4]) + " hits");
+  check(said, "the button counts them while it slides, the slider stays in its place: " + text("Hit markers"));
+  check(steps() == before + 1, "one slide is one undo step");
+  R.shot("warp_live_sens");
+  // a marker moved by hand stays
+  std::vector<song::WarpPt> w = pts("c1");
+  const double mine = w[2].s;
+  w[2].b += .1; w[2].hit = false;
+  R.S->setWarp("c1", true, &w, false);
+  R.A->edited();
+  B->setSensitivity(0, false);
+  bool there = false;
+  for (auto& q : pts("c1")) there |= std::fabs(q.s - mine) < 1e-9 && !q.hit;
+  check(there, "a marker moved by hand stays when Sensitivity goes down");
+  B->clearAll();
+  R.A->wzSens = .5;
+  B->hitsPress();
+  const int found = hitsOn("c1");
+  B->hitsPress();
+  check(found > 3 && hitsOn("c1") == 0 && !text("Find Hit Markers").empty(), "the button takes the hits away again");
+  // Quantize: on, Amount live, off
+  B->clearAll();
+  w = {pts("c1").front(), {.5, 1.2}, {1, 2.1}, {1.5, 2.9}, pts("c1").back()};
+  R.S->setWarp("c1", true, &w, false);
+  R.A->edited();
+  B->quantize(1);
+  R.settle();
+  auto b = [&](size_t i) { return pts("c1")[i].b; };
+  auto is = [&](double p, double q, double r) { return std::fabs(b(1) - p) < 1e-6 && std::fabs(b(2) - q) < 1e-6 && std::fabs(b(3) - r) < 1e-6; };
+  check(is(1, 2, 3) && !text("Quantize: 1/4").empty(), "Quantize 1/4 is on: the markers lie on the beats");
+  before = steps();
+  bool live = true;
+  drag(0, {1, .5, 0, .5}, [&](double a) { live &= std::fabs(b(1) - (1.2 - .2 * R.A->wzAmount)) < 1e-6; live &= std::fabs(R.A->wzAmount - a) < .02; });
+  check(live && steps() == before + 1, "Amount moves them live, one undo step");
+  R.shot("warp_quantize");
+  B->quantize(1 / 3.0);
+  B->setAmount(1, false);
+  check(is(4 / 3.0, 2, 3) && !text("Quantize: 1/8 triplets").empty(), "1/8 triplets");
+  B->quantize(1);
+  check(R.A->undo() && is(4 / 3.0, 2, 3), "undo");
+  B->quantize(0);
+  check(is(1.2, 2.1, 2.9) && !text("Quantize: Off").empty(), "Off puts them back where they were");
+  w = {pts("c1").front(), {.5, 1.2}, {.6, 1.3}, {.7, 1.4}, pts("c1").back()};
+  R.S->setWarp("c1", true, &w, false);
+  B->quantize(1);
+  check(b(1) < b(2) - .05 && b(2) < b(3) - .05, "markers never pile up on one line");
+  // Shift: the piece between two markers slides with both of them
+  B->quantize(0);
+  w = {pts("c1").front(), {1, 2}, {2, 4}, {3, 6}, pts("c1").back()};
+  R.S->setWarp("c1", true, &w, false);
+  R.A->edited();
+  R.A->wzSnap = "0.5";
+  R.settle();
+  {
+    const SkRect t = R.A->timeline()->winRect();
+    const float ppb = (float)R.A->view().ppb, sx = t.left() + (float)((3 - R.A->view().x0) * ppb), sy = t.top() + R.A->rowTop(0) - R.A->view().y0 + R.A->rowHeight(0) * .6f;
+    R.at(PointerEvent::Move, sx, sy);
+    R.settle();
+    const int still = R.app->needsFrame(R.now + .001);
+    R.app->ui().modifiers(kShift);
+    check(!still && R.app->needsFrame(R.now + .001), "Shift alone lights the piece under the pointer up");
+    R.shot("warp_piece_hover");
+    before = steps();
+    R.at(PointerEvent::Down, sx, sy, 0, 1, kShift);
+    for (int i = 1; i <= 4; ++i) { R.at(PointerEvent::Move, sx + ppb * .52f * i / 4, sy, 0, 1, kShift); R.frame(); }
+    R.shot("warp_piece_slides");
+    R.at(PointerEvent::Up, sx + ppb * .52f, sy, 0, 1, kShift);
+    R.settle();
+    check(is(2.5, 4.5, 6) && steps() == before + 1, "Shift-drag between two markers slides both, onto the grid, one undo step: " + std::to_string(b(1)) + ", " + std::to_string(b(2)));
+    R.app->ui().modifiers(0);
+    R.at(PointerEvent::Down, sx, sy, 0, 1, kShift);
+    R.at(PointerEvent::Move, sx + ppb * 5, sy, 0, 1, kShift);
+    R.at(PointerEvent::Up, sx + ppb * 5, sy);
+    check(b(2) < b(3) && b(1) < b(2), "it stops at the next marker");
+  }
+  R.A->wzSnap = "song";
+  w = {pts("c1").front(), {.5, 1.2}, {.6, 1.3}, {.7, 1.4}, pts("c1").back()};
+  R.S->setWarp("c1", true, &w, false);
+  B->quantize(1);
+  // saved with the song
+  const std::vector<song::WarpPt> again = song::Song::warpPts(R.S->clipValue("c1").get("warp"));
+  check(again.size() == 5 && std::fabs(again[1].base() - 1.2) < 1e-9 && R.clip("c1")->warpGrid == 1, "the song keeps where they were and the grid");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.settle();
+
+  // two clips right above each other
+  R.fresh();
+  B = R.A->warpBar();
+  R.A->select({"c1", "c2"}, false);
+  R.menu("c1");
+  check(R.click("Warp 2 clips together"), "the clip menu offers to warp both");
+  R.settle();
+  check(B->clips() == std::vector<std::string>{"c1", "c2"} && R.clip("c2")->warpOn && !R.clip("c1")->wg.empty() && R.clip("c1")->wg == R.clip("c2")->wg, "both are in the warp view");
+  check(R.A->rowHeight(0) > R.A->rowHeight(1) && R.A->rowHeight(1) > 80, "the open one is taller: " + std::to_string((int)R.A->rowHeight(0)) + ", " + std::to_string((int)R.A->rowHeight(1)));
+  const SkRect tl = R.A->timeline()->winRect();
+  check(B->winRect().top() >= tl.top() + R.A->rowTop(1) - R.A->view().y0 + R.A->rowHeight(1) && tl.contains(B->winRect()), "the bar floats under both");
+  auto same = [&] {
+    if (pts("c1").size() != pts("c2").size()) return false;
+    for (size_t i = 0; i < pts("c1").size(); ++i) if (std::fabs(pts("c1")[i].s - pts("c2")[i].s) > 1e-6 || std::fabs(pts("c1")[i].b - pts("c2")[i].b) > 1e-6) return false;
+    return true;
+  };
+  R.A->wzSens = .5;
+  B->hitsPress();
+  R.settle();
+  check(hitsOn("c1") > 3 && same(), "the same hit markers on both: " + std::to_string(hitsOn("c1")) + ", " + std::to_string(hitsOn("c2")));
+  // a marker dragged in the second one moves in the first
+  auto px = [&](size_t i) { const song::Clip* c = R.clip("c2"); return tl.left() + (float)((c->start + c->warp[i].b - c->off - R.A->view().x0) * R.A->view().ppb); };
+  const float yy = tl.top() + R.A->rowTop(1) - R.A->view().y0 + R.A->rowHeight(1) * .6f, x0 = px(3);
+  const double was = pts("c1")[3].b, sec = pts("c1")[3].s;
+  R.A->wzSnap = "free";
+  R.at(PointerEvent::Down, x0, yy);
+  bool follows = true;
+  for (int i = 1; i <= 6; ++i) { R.at(PointerEvent::Move, x0 + i * 4, yy); R.frame(); follows &= same(); }
+  R.shot("warp_together_drag");
+  R.at(PointerEvent::Up, x0 + 24, yy);
+  R.settle();
+  check(follows && pts("c1")[3].b > was + .05 && std::fabs(pts("c1")[3].s - sec) < 1e-6, "dragged in one, it moves in both, live");
+  check(B->clipId() == "c2" && B->clips().size() == 2 && R.A->rowHeight(1) > R.A->rowHeight(0), "the one pressed is the open one now");
+  B->quantize(.5);
+  check(same() && R.clip("c1")->warpGrid == .5, "Quantize goes to both");
+  R.shot("warp_together");
+  R.S->unlinkWarps({"c2"});
+  R.A->edited();
+  R.settle();
+  check(B->clips().size() == 1 && R.clip("c1")->wg.empty() == false && R.clip("c2")->wg.empty(), "Unlink this clip");
+  const double stay = pts("c1")[2].b;
+  B->clearAll();
+  check(pts("c2").size() == 2 && pts("c1").size() > 2 && pts("c1")[2].b == stay, "alone again: the other keeps its markers");
+  R.A->warpToggle("c1");
+  R.settle();
+  check(B->clips().size() == 2 && same(), "Cmd-click on the clip above brings it in again");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.settle();
+  R.A->select({"c1", "c2"}, false);
+  R.A->setTool(ui::ArrangeScreen::Tool::Warp);
+  R.settle();
+  check(B->clips().size() == 2, "the Warp tool with both picked opens both");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.settle();
+  R.A->wzSnap = "song"; R.A->wzAmount = 1; R.A->wzSens = .5;
+
+  // six tracks of layers: five warp together; one starts later and further into its recording, and is repeated
+  std::string song = R"({"bpm":120,"tracks":[)";
+  for (int i = 0; i < 6; ++i) {
+    const std::string n = std::to_string(i);
+    song += std::string(i ? "," : "") + R"({"id":"v)" + n + R"(","kind":"audio","name":"Layer )" + n + R"(","color":"#f72585","vol":0.8,"pan":0,"fx":[],"clips":[)";
+    if (i == 2) song += R"({"id":"k2","name":"L","buf":"b1","start":2,"len":4,"off":1,"dur":4,"rg":"r1"},{"id":"k2b","name":"L","buf":"b1","start":6,"len":4,"off":1,"dur":4,"rg":"r1"}]})";
+    else song += R"({"id":"k)" + n + R"(","name":"L","buf":"b1","start":0,"len":8,"off":0,"dur":4}]})";
+  }
+  Value v;
+  std::string err;
+  check(fm::json::read(song + "]}", v, err), "the layers' song reads " + err);
+  auto s = std::make_unique<song::Song>();
+  s->openValue(v, "layers");
+  s->writeAudio(R.dir + "/audio_layers", err);
+  const std::vector<float> beat = hits(4, .5);
+  s->addAudioAs("b1", beat, beat, 48000, err);
+  R.A->openSong(std::move(s));
+  R.S = R.A->song();
+  R.settle();
+  R.A->select({"k0", "k1", "k2", "k3", "k4", "k5"}, false);
+  R.A->openWarpView("k0");
+  R.settle();
+  check(B->clips().size() == 5 && R.clip("k5")->wg.empty(), "five at most: " + std::to_string(B->clips().size()));
+  B->hitsPress();
+  w = pts("k0");
+  w[4].b += .3; w[4].hit = false;  // the hit at beat 4
+  R.S->setWarp("k0", true, &w, false);
+  R.A->edited();
+  R.settle();
+  auto beatOf = [&](const char* id, double sec) {  // the song beat of the moment that was recorded at `sec` of the first clip
+    const song::Clip* c = R.clip(id);
+    const double q = sec + R.S->warpShift(*R.clip("k0"), *c);
+    for (auto& p : c->warp) if (std::fabs(p.s - q) < 1e-6) return c->start - c->off + p.b;
+    return -1.0;
+  };
+  check(std::fabs(beatOf("k0", w[4].s) - w[4].b) < 1e-6 && std::fabs(beatOf("k2", w[4].s) - w[4].b) < 1e-6 && std::fabs(beatOf("k4", w[4].s) - w[4].b) < 1e-6,
+        "a clip that starts later moves at the same moment of the song: " + std::to_string(beatOf("k2", w[4].s)));
+  check(R.clip("k2b")->warpOn && R.clip("k2b")->warp.size() == pts("k2").size(), "its repeat has the same markers");
+  check(R.A->rowHeight(0) > R.A->rowHeight(1) * 2 && B->winRect().bottom() <= R.A->timeline()->winRect().bottom(), "all five and the bar in view: " + std::to_string((int)R.A->rowHeight(0)) + ", " + std::to_string((int)R.A->rowHeight(4)));
+  R.shot("warp_five");
+  check(B->reset() && pts("k0").size() == 2 && pts("k3").size() == 2, "Reset on all of them");
+  B->hitsPress();
+  B->quantize(1 / 6.0);
+  const int wide = R.W;
+  R.W = 1120;
+  R.settle();
+  const SkRect bar = B->winRect(), area = R.A->timeline()->winRect();
+  check(bar.left() >= area.left() && bar.right() <= area.right() && Rig::find(B, "Reset"), "a narrow window: every button of the bar in view (" + std::to_string((int)bar.width()) + " of " + std::to_string((int)area.width()) + ")");
+  R.shot("warp_narrow");
+  R.W = wide;
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.settle();
+  R.A->wzAmount = 1; R.A->wzSens = .5;
 }
 
 // an audio clip opened in place: Clip, Warp, Pitch, Slices, Spectral under its bar; the view goes back at the end
@@ -1122,6 +1427,47 @@ void testPitch(Rig& R) {
 #include "clip_dock_checks.h"
 }  // namespace
 
+// the Generate window in the note editor, with the app's own wiring (with --engine: the clip is heard and played for real)
+void testGenerate(Rig& R) {
+  R.fresh();
+  song::Song* S = R.S;
+  const std::string id = S->addMidiClip(2, 12, 8);
+  R.A->edited(true);
+  R.A->openPianoRoll(id);
+  R.settle();
+  ui::View* g = R.app->ai()->openGenerate();
+  R.settle();
+  std::function<ui::View*(ui::View*, const std::string&)> button = [&](ui::View* v, const std::string& w) -> ui::View* {  // the title says Generate too
+    if (v->hidden()) return nullptr;
+    if (v->canFocus() && v->describe() == w) return v;
+    for (auto& k : v->children()) if (ui::View* f = button(k.get(), w)) return f;
+    return nullptr;
+  };
+  auto press = [&](const char* w) { auto* b = static_cast<ui::Button*>(button(g, w)); check(b != nullptr, std::string("Generate has ") + w); if (b) b->onClick(); R.settle(.3); };
+  const size_t steps = S->history().undoSteps().size();
+  press("Match");
+  check(R.find(g, "Tune: Pads") != nullptr, "Match picks the clip that plays at the same time");
+  if (gEngine) {
+    R.until([&] { return !R.app->ai()->generated.empty(); }, 20);
+    check(R.find(g, "Bars 4–5: A minor") || R.find(g, "Bars 4–5: F major") || R.find(g, "Bars 4–5: C major"), "Match says the key of the recording");
+    check(!R.app->ai()->generated.empty(), "and makes notes for it");
+    check(R.find(g, std::to_string(R.app->ai()->generated.size()) + " notes   Am  F") != nullptr, "for its chords, Am and F");
+  } else press("Melody");
+  R.shot("generate-match");
+  press("▶ Play");
+  R.until([&] { return R.A->playing(); }, 3);
+  check(R.A->playing() && !S->clipNotes(id).empty() && S->loopA == 12, "Play plays the clip in a loop");
+  check(R.A->pianoRoll()->notes.size() == S->clipNotes(id).size(), "the note editor shows the notes");
+  R.until([] { return false; }, 1);
+  check(R.find(g, "■ Stop") != nullptr, "and goes on playing");
+  press("■ Stop");
+  R.until([&] { return !R.A->playing(); }, 3);
+  check(!R.A->playing() && S->clipNotes(id).empty() && S->history().undoSteps().size() == steps, "Stop puts the clip back");
+  press("Generate");
+  check(!S->clipNotes(id).empty() && S->history().undoSteps().size() == steps + 1, "Generate writes them, one undo step");
+  R.closeAll();
+}
+
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
   std::string only;  // dock: just the clip devices in the dock
@@ -1148,14 +1494,18 @@ int main(int argc, char** argv) {
       testMidi(R);
       testAudio(R);
       testShared(R);
+      testStems(R);
       testWindows(R);
       testAddAudio(R);
       testEditor(R);
       testPitch(R);
       testWarpTools(R);
+      testWarpLive(R);
       testModes(R);
     }
-    testDock(R);
+    if (only == "warp") { testWarpTools(R); testWarpLive(R); }
+    else if (only != "generate") testDock(R);
+    if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

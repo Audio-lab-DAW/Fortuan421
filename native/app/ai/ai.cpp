@@ -44,10 +44,13 @@ AiServices::AiServices(ui::Window& w, frame::AppFrame& f, SongBridge b, std::uni
       splitter(store, f.info.platform),
       voice(store, f.info.platform, w.host().settingsDir()),
       cortex(store, f.info.platform),
+      trainer(jobs, http.get(), w.host().settingsDir(), f.info.platform),
       assistant(http.get(), keys.get(), jobs, skills),
       platform(f.info.platform),
       dir(w.host().settingsDir()) {
   if (w.root()) fPump = w.root()->add<JobPump>(jobs);
+  trainer.kick = [this] { kick(); };
+  trainer.wake = [h = &w.host()] { h->wakeFromThread(); };
   assistant.usagePath = dir + "/assistant-usage.json";
   assistant.undo = [this] { return bridge.undo && bridge.undo(); };
   // the assistant's settings live in the app's settings (Prefs); the key never does
@@ -91,6 +94,25 @@ void AiServices::kick() { if (fPump) fPump->kick(); }
 void AiServices::work(std::function<std::function<void()>(Jobs::Cancel)> w) {
   jobs.run(std::move(w));
   kick();
+}
+
+void AiServices::needCortex(const std::string& id) {
+  if (!http || !fNeeded.insert(id).second) return;
+  work([this, id](Jobs::Cancel c) -> std::function<void()> {
+    std::string err;
+    bool ok = cortex.refresh(err);
+    std::string name = id;
+    for (auto& m : cortex.models()) if (m.id == id) name = m.name;
+    if (ok) {
+      jobs.post([this, name] { win.notify("Cortex: downloading the " + name + " model, only this once\xE2\x80\xA6", 0); });
+      err.clear();
+      ok = cortex.download(id, {}, c, err);
+    }
+    return [this, id, name, ok, err] {
+      if (ok) { win.notify("Cortex: " + name + " is here and plays now.", 1); if (modelsChanged) modelsChanged(); }
+      else { fNeeded.erase(id); win.notify("Cortex: the " + name + " model could not be downloaded: " + err, 3); }
+    };
+  });
 }
 
 void AiServices::saveSamples() {

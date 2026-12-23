@@ -339,9 +339,20 @@ int main(int argc, char** argv) {
   r.ask("{\"cmd\":\"null\",\"change\":\"rate\",\"value\":16000,\"id\":1}");
   r.run(0.3);
   P.set("audio.output", Json("al-null-1"));
-  check(r.until(3, [&] { return r.named("It is fine") != nullptr; }), "Check the output device: 16 kHz is said, with a better output");
-  r.click(r.named("It is fine"));
-  r.run(0.3);
+  const std::string call = "Headset in call mode: music loses its highs";
+  check(r.until(3, [&] { return r.named(call) != nullptr; }) && r.named("Use AudioLab null output 2"), "Check the output device: 16 kHz is said, with a better output");
+  if (View* l = r.named(call)) {
+    const SkRect n = l->parent()->winRect();
+    check(n.height() <= 40 && n.right() > 1260 && n.bottom() > 880, "It is one low line in the corner (" + std::to_string((int)n.width()) + " x " + std::to_string((int)n.height()) + ")");
+  }
+  r.shot(out + "/output-note.png");
+  check(r.until(8, [&] { return !r.named(call); }), "It goes by itself, without a click");
+  P.set("audio.output", Json("al-null-2-port5"));
+  r.run(1);
+  P.set("audio.output", Json("al-null-1"));
+  r.run(1.5);
+  check(!r.named(call), "The same output again: it is not said twice");
+  check(live["audio.checkDevice"].hint().find("call mode") != std::string::npos, "Settings still says it: " + live["audio.checkDevice"].hint());
 
   // Interface and DAC: known models, the mode, the card's own rate and volume, the bit-perfect check
   {
@@ -410,7 +421,21 @@ int main(int argc, char** argv) {
   check(live["audio.volumeFull"].button() == "Fixed" && live["audio.deviceVolume"].hint().find("fixed level") != std::string::npos, "A card with a fixed level says so");
   P.set("audio.deviceVolume", Json(10.0));
   check(P.number("audio.deviceVolume") == 100, "A card with a fixed level: the slider goes back");
+  // the Mixer's speaker button: the card's own volume, or Fortuan's level before a card with a fixed one
+  SoundPage* SP = r.app->sound();
+  check(SP->volume().own && SP->volume().v == 1 && !SP->volume().name.empty(), "Speaker button, fixed level: " + SP->volume().name);
+  SP->setVolume(0.5);
+  r.run(0.5);
+  check(std::fabs(level() - 0.5) < 0.01 && live["audio.normalLevel"].button() == "Normal level", "Speaker button, fixed level: it moves Fortuan's own level");
+  SP->normalLevel();
+  r.run(2);
+  check(level() == 1 && SP->volume().v == 1, "Speaker button: the normal level again");
   P.set("audio.output", Json("al-null-1"));
+  r.run(2);  // its sound has faded in
+  SP->setVolume(0.6);
+  check(!SP->volume().own && r.until(3, [&] { return std::fabs(volume() - 0.6) < 0.005; }) && level() == 1, "Speaker button: it moves the card's own volume");
+  SP->setVolume(1);
+  r.until(3, [&] { return volume() > 0.999; });
   P.reset("audio.profile");
   r.run(0.5);
   r.rowButton("dac");

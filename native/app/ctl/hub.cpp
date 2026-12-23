@@ -114,16 +114,16 @@ Hub::Hub(std::unique_ptr<MidiSystem> midi, Model& model, frame::Prefs* prefs, st
     : fMidi(std::move(midi)), fModel(model), fPrefs(prefs), fClock(std::move(clock)), fMaps(model, prefs), fFollow(model), fTemplates(fMaps, prefs) {
   fStopped = fPrefs && fPrefs->get("midi.stopAll").boolean();
   fMaps.onChanged = [this] {
-    if (onChanged) onChanged();
+    changed();
     appChangedSoon();
   };
   fPushMap = std::make_unique<PushMap>(prefs);
   fPushMap->onChange = [this] {
     if (Push1* p = push()) p->refresh();
-    if (onChanged) onChanged();
+    changed();
   };
   fFollow.say = fTemplates.say = [this](const std::string& t) { tell(t); };
-  fTemplates.onChanged = [this] { if (onChanged) onChanged(); };
+  fTemplates.onChanged = [this] { changed(); };
   fMaps.resolve = [this](const std::string& t) { return fFollow.resolve(t); };
   fMaps.command = [this](const std::string& c) { fFollow.command(c); };
   fMaps.pad = [this](const std::string& dev, int ch, int num, int pad, int raw) { return templatePad(dev, ch, num, pad, raw); };
@@ -197,7 +197,7 @@ void Hub::scan() {
   fDevs = std::move(next);
   for (auto& d : fDevs)
     if (!d->s && autoOn(*d)) startSurface(*d);
-  if (onChanged) onChanged();
+  changed();
   rewake();
 }
 
@@ -239,7 +239,7 @@ void Hub::setOn(const std::string& name, bool on) {
   if (on && fStopped) { stopAll(false); return; }  // the switch says "use it": that starts the controllers again
   if (on && !d->s) startSurface(*d);
   if (!on) stopSurface(*d);
-  if (onChanged) onChanged();
+  changed();
   rewake();
 }
 
@@ -265,7 +265,7 @@ void Hub::stopAll(bool stop) {
     for (auto& d : fDevs) d->halt.clear();
     scan();
   }
-  if (onChanged) onChanged();
+  changed();
   rewake();
 }
 
@@ -314,7 +314,7 @@ void Hub::setWorksAs(const std::string& name, const std::string& kind) {
   if (!kind.empty()) as.set(name, kind);
   fPrefs->set("midi.worksAs", as);
   restart(name);
-  if (onChanged) onChanged();
+  changed();
   rewake();
 }
 
@@ -334,7 +334,7 @@ void Hub::setSurface(const std::string& name, bool on) {
   fPrefs->set("midi.surfaces", sw);
   if (Device* d = find(name); d && d->s && kindOf(*d) != d->s->profile() && !(std::string(d->s->profile()) == "grid" && on)) restart(name);
   fMaps.resend(name);
-  if (onChanged) onChanged();
+  changed();
   appChangedSoon();
 }
 
@@ -345,9 +345,9 @@ static uint32_t shortKey(const uint8_t* b, size_t n) {
 
 void Hub::send(const std::string& outId, const uint8_t* b, size_t n) {
   if (outId.empty() || !fMidi) return;
+  const double t = now();  // before it goes out: an echo can be back before send() returns
   fMidi->send(outId, b, n);
   if (n < 1 || n > 3) return;
-  const double t = now();
   if (fEcho.size() > 4096) {
     for (auto it = fEcho.begin(); it != fEcho.end();) it = t - it->second > 1 ? fEcho.erase(it) : std::next(it);
     if (fEcho.size() > 4096) fEcho.clear();
@@ -356,7 +356,8 @@ void Hub::send(const std::string& outId, const uint8_t* b, size_t n) {
 }
 
 // A device whose output comes back into its input (a cable, a virtual port) would play its own lights: what we sent and
-// read back within 50 ms is dropped, and a device that keeps doing it, or floods us, is stopped with a line to the user.
+// read back within 50 ms is dropped (by when it came in: the UI thread may have been busy since), and a device that keeps
+// doing it, or floods us, is stopped with a line to the user.
 bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
   const double t = now();
   if (t - d.t0 > 1) { d.t0 = t; d.count = d.echoes = 0; }
@@ -368,7 +369,10 @@ bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
                               (c == 0xB0 && profile == "hui" && (b[1] < 8 || (b[1] >= 0x20 && b[1] < 0x28))));
   double ago = 10;
   if (!off && n >= 1 && n <= 3)
-    if (auto it = fEcho.find(shortKey(b, n)); it != fEcho.end()) ago = t - it->second;
+    if (auto it = fEcho.find(shortKey(b, n)); it != fEcho.end()) {
+      const double d1 = t - midiEventAge() - it->second;
+      if (d1 > -0.005) ago = std::max(0.0, d1);  // earlier than that: it came in before we sent it, so it is no echo
+    }
   // 127 and 0 are what a Push button sends, and also what a glowing light is stepped through: a finger, unless other
   // lights came back in this second too
   const bool finger = c == 0xB0 && n == 3 && (b[2] == 127 || b[2] == 0) && profile == "push1" && !d.echoes;
@@ -379,7 +383,7 @@ bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
     d.halt = flood ? "flood" : "loop";
     tell(flood ? "Fortuan stopped listening to " + d.name + ": it sends far too many messages. Turn it on again in Controllers."
           : "Fortuan stopped listening to " + d.name + ": what it sends there comes straight back (a MIDI loop). Turn it on again in Controllers.");
-    if (onChanged) onChanged();
+    changed();
     return true;
   }
   // a Push button only sends 127 or 0: any other value that equals a light we sent is that light, however late
@@ -391,6 +395,12 @@ bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
 Push1* Hub::push() {
   for (auto& d : fDevs)
     if (d->s && std::string(d->s->profile()) == "push1") return static_cast<Push1*>(d->s.get());
+  return nullptr;
+}
+
+Grid* Hub::grid() {
+  for (auto& d : fDevs)
+    if (d->s && std::string(d->s->profile()) == "grid") return static_cast<Grid*>(d->s.get());
   return nullptr;
 }
 
@@ -429,6 +439,7 @@ void Hub::tick() {
     fMaps.songChanged();
     for (auto& d : fDevs)
       if (d->s) d->s->refresh();
+    paintApp();
     if (fFbDue < 0) fFbDue = t;
   }
   if (fFbDue >= 0 && fFbDue <= t + 0.002) feedback(t);
@@ -479,6 +490,7 @@ void Hub::appChanged() {
   if (fFbDue < 0) fFbDue = now();
   for (auto& d : fDevs)
     if (d->s) d->s->refresh();
+  paintApp();
   rewake();
 }
 
@@ -548,7 +560,7 @@ void VirtualMidi::close(const std::string& id) { fOpen.erase(std::remove(fOpen.b
 bool VirtualMidi::isOpen(const std::string& id) const { return std::find(fOpen.begin(), fOpen.end(), id) != fOpen.end(); }
 bool VirtualMidi::send(const std::string& outId, const uint8_t* b, size_t n) {
   if (!isOpen(outId)) return false;
-  sent.push_back({outId, std::vector<uint8_t>(b, b + n)});
+  sent.push_back({outId, std::vector<uint8_t>(b, b + n), midiNowNs()});
   return true;
 }
 void VirtualMidi::plug(MidiPort in, MidiPort out) {

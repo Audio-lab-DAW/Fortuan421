@@ -58,6 +58,7 @@ class Box : public View {
   explicit Box(Fill f = None, float radius = 0, bool edge = false) : fFill(f), fRadius(radius), fEdge(edge) {}
   void paint(SkCanvas* c, const Ctx& x) override;
   bool hitSelf(SkPoint) const override { return fFill != None; }
+  SkPath outlinePath() const override;
 
  private:
   Fill fFill;
@@ -199,6 +200,7 @@ class Slider : public ValueView {
   std::function<void(float)> onDrag;
   bool dragging() const { return fDragging; }
   bool number = false;  // no read-out next to it: a small number follows the knob while it is dragged (`format`, else percent)
+  bool bipolar = false;  // its rest is the middle: the bar fills from there
   std::string describe() const override { return "Slider"; }
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -299,7 +301,7 @@ struct MenuItem {
   bool onOff = false;              // a switch at the right end, on when `checked`
   std::string tip;                 // what the entry does, as a tooltip
 };
-// returns the menu layer. from = the open layer (itself a menu of pictures) it belongs to: that one stays open
+// returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);
 
 // ---- scroll view: one content child, wheel/trackpad scroll, thin bar on the right
@@ -346,6 +348,10 @@ void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f);
 // ---- dialog: modal panel with title, text and buttons (Enter = the last button, Escape = close)
 View* openDialog(Window& w, const std::string& title, const std::string& body, std::vector<std::string> buttons,
                  std::function<void(int)> done);
+// the same question small and beside the thing it is about (window points), without darkening the window; a press next to it
+// = Escape. near empty (the thing is not in sight) = in the middle
+View* openAsk(Window& w, const SkRect& near_, const std::string& title, const std::string& body, std::vector<std::string> buttons,
+              std::function<void(int)> done);
 
 // overlay pieces the Window makes itself
 std::unique_ptr<View> makeTooltip(const std::string& text);
