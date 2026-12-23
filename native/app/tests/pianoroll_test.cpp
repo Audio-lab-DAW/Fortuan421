@@ -1096,7 +1096,7 @@ int main(int argc, char** argv) {
       K->cfg = was; K->mode = 0; K->setUnit(38); K->mode = 1; K->setUnit(720); K->mode = 2; K->setUnit(330); K->mode = 0;
     }
     // compact: the keys alone, smaller; the same row of buttons when the pointer is near
-    auto near = [&] { const SkRect b = K->body()->winRect(); app.pointer({PointerEvent::Move, b.centerX(), b.centerY(), 0, 1, 0}); settle(0.4); };
+    auto nearIt = [&] { const SkRect b = K->body()->winRect(); app.pointer({PointerEvent::Move, b.centerX(), b.centerY(), 0, 1, 0}); settle(0.4); };
     auto away = [&] { app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0}); settle(0.9); };
     for (int m = 0; m < 3; ++m) {
       K->mode = m; K->rows = 3; K->compact = true; K->refresh(); settle(0.1);
@@ -1105,7 +1105,7 @@ int main(int argc, char** argv) {
       shot("keys-compact-" + name);
       const SkRect k = K->body()->frame(), p = K->panel();
       check(approx(p.left(), k.left(), 1) && approx(p.right(), k.right(), 1) && approx(p.top(), k.top(), 1) && approx(p.bottom(), k.bottom(), 1), "compact " + name + ": nothing around the keys");
-      near();
+      nearIt();
       shot("keys-compact-" + name + "-near");
       bool in = K->shown01() == 1;
       int n = 0;
@@ -1114,7 +1114,7 @@ int main(int argc, char** argv) {
     }
     K->mode = 0;
     { const float three = K->body()->winRect().height(); K->rows = 1; K->refresh(); settle(0.1); check(three > K->body()->winRect().height() * 2, "compact keeps the rows"); }
-    K->compact = false; K->refresh(); near();
+    K->compact = false; K->refresh(); nearIt();
     check(K->settings().find("\"pin\"") == std::string::npos, "there is no pin any more");
     settle(0.1);
     // hidden: it is sucked into its button, and comes out of it again

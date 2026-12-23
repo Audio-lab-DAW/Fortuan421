@@ -1048,13 +1048,13 @@ void testCloseRow(const std::string& out) {
     for (auto* p : plus) p->setHidden(false), p->set(p->note(), p->before(), false);
     a.settle(0.3);
     a.surf->readPixels(none, 0, 0);
-    int off = 0, far = 0;
+    int off = 0, wide = 0;
     for (auto* p : plus) {
       const SkRect g = p->winRect();
-      for (int y = (int)g.top(); y < (int)g.bottom(); ++y) for (int x = (int)g.left(); x < (int)g.right(); ++x) if (with.getColor(x, y) != none.getColor(x, y)) { ++off; far += std::fabs(y + 0.5f - g.centerY()) > 5; }
+      for (int y = (int)g.top(); y < (int)g.bottom(); ++y) for (int x = (int)g.left(); x < (int)g.right(); ++x) if (with.getColor(x, y) != none.getColor(x, y)) { ++off; wide += std::fabs(y + 0.5f - g.centerY()) > 5; }
       p->set(p->note(), p->before(), true);
     }
-    check(off > 20 && off < 4 * 80 && far == 0, "at rest a small \"+\" floats between the devices: " + std::to_string(off) + ", " + std::to_string(far));
+    check(off > 20 && off < 4 * 80 && wide == 0, "at rest a small \"+\" floats between the devices: " + std::to_string(off) + ", " + std::to_string(wide));
   }
   for (size_t i : {size_t(0), size_t(1), size_t(2)}) {
     const SkRect g = plus[i]->winRect();
