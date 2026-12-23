@@ -694,6 +694,14 @@ int main(int argc, char** argv) {
         ui::View* b = find(panel());
         check(b != nullptr, "inside: the button '" + what + "' shows");
         if (!b) return;
+        for (int go = 0; go < 60 && b->winRect().right() > (float)W - 16; ++go) {  // a wide panel: scroll the chain until the button is in the window
+          const SkRect q = panel()->winRect();
+          ScrollEvent w;
+          w.x = std::max(q.left() + 12, 240.f); w.y = q.centerY();
+          w.dx = 40;
+          app->scroll(w);
+          settle(0.05);
+        }
         const SkRect r = b->winRect();
         down({r.centerX(), r.centerY()});
         up({r.centerX(), r.centerY()});
