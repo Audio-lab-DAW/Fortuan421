@@ -12,8 +12,13 @@
 
 #include "core/ui/widgets.h"
 
+namespace fn::ctl { class Hub; }
+
 namespace fn::ui {
 class ArrangeScreen;
+class MiniPush;  // the pads of a Push, Launchpad or APC (mini_push.h)
+
+class Genie;  // the window being sucked into its button (genie.h)
 
 namespace kp {  // pure parts, tested on their own
 struct ScaleDef { const char *id, *name; std::vector<int> notes; };
@@ -41,11 +46,11 @@ class KeyPiano : public View {
  public:
   explicit KeyPiano(ArrangeScreen* a);
   bool on = false, power = true, shown = true;
-  int mode = 0;            // 0 piano, 1 QWERTY, 2 pads
+  int mode = 0;            // 0 piano, 1 QWERTY, 2 pads, 3 the small Push (only while a pad controller is on)
   int rows = 1, octave = 3;
   bool compact = false, pin = false;
   kp::Cfg cfg;
-  float unit[6] = {34, 640, 330, 24, 340, 256};  // the size per mode, and per mode while compact
+  float unit[8] = {38, 720, 330, 24, 340, 256, 550, 340};  // the size per mode, per mode while compact, then both of the small Push
   float px = -1, py = -1;  // place in the window; -1 = not placed yet
 
   void toggle();           // the transport's keyboard button: on / off, or show it again when hidden
@@ -53,6 +58,8 @@ class KeyPiano : public View {
   void capsLock(bool on);  // Caps Lock switches the keyboard on too, for as long as it is lit
   bool active() const { return on || fCaps; }
   void hide();
+  std::function<SkRect()> buttonRect;  // the transport's keyboard button in window points; empty = it is not shown
+  Genie* genie() const { return fGenie; }
   bool keyEvent(const KeyEvent& e);  // true = a note, the octave or a release was played
   void releaseAll();
   std::vector<int> lit() const;
@@ -67,12 +74,19 @@ class KeyPiano : public View {
   void moveTo(float x, float y, bool snap);
   int pitchOf(int off) const { return octave * 12 + off; }
   int snapIn(int off) const;         // a dimmed key plays the nearest note of the key below it
-  bool act() const { return cfg.lock && mode != 2; }
-  float curUnit() const { return unit[mode + (compact ? 3 : 0)]; }
+  int keys() const { return mode == 3 ? fKeysAs : mode; }  // what the computer's keys play: beside the small Push as before it
+  bool act() const { return cfg.lock && keys() != 2; }
+  int sizeAt() const { return mode == 3 ? (compact ? 7 : 6) : mode + (compact ? 3 : 0); }
+  float curUnit() const { return unit[sizeAt()]; }
+  void setHub(ctl::Hub* hub);        // the controllers; null before they go
+  MiniPush* pads() const { return fPads; }
   SkSize bodySize() const;
   std::string keyName(int pos) const { return fNames[pos]; }
   std::string noteLabel(int pitch) const;
   void paint(SkCanvas* c, const Ctx& x) override;
+  bool hitSelf(SkPoint p) const override;
+  bool bare() const { return compact || pin; }  // no frame: only the tab with the handle at the top right
+  View* head() const { return fHead; }
   View* body() const { return fBody; }
   void save() { if (onSettings) onSettings(); }
 
@@ -81,14 +95,23 @@ class KeyPiano : public View {
   struct Held { int id; std::vector<std::pair<std::string, int>> notes; std::vector<int> pitches; };
   std::vector<std::string> targets() const;
   void changed();
+  void flow(const std::function<void()>& change);  // shows or hides it through its button
   std::vector<MenuItem> scaleMenu(), chordMenu();
   ArrangeScreen* fA;
+  Genie* fGenie = nullptr;
   std::vector<Held> fHeld;
   bool fCaps = false;
   std::string fNames[kp::kKeys + 1];
   View *fHead, *fBody, *fGrip, *fEdge;
   Toggle* fPower;
   Label *fInfo, *fOct;
-  Button *fScale, *fScaleMore, *fChord, *fChordMore, *fDown, *fUp, *fMode[3], *fRows, *fCompact, *fPin, *fHide;
+  Button *fScale, *fScaleMore, *fChord, *fChordMore, *fDown, *fUp, *fMode[4], *fRows, *fCompact, *fPin, *fHide;
+  bool fIconsOnly = false;
+  void padsChanged(bool start);      // a pad controller came or went
+  ctl::Hub* fHub = nullptr;
+  MiniPush* fPads = nullptr;
+  std::string fPadsName;             // "Push", "" = no pad controller is on
+  bool fPadsPick = true;             // the small Push is what the user wants to see while there is one
+  int fKeysAs = 0;
 };
 }  // namespace fn::ui

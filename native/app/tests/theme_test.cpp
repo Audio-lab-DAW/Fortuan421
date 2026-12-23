@@ -121,6 +121,15 @@ int main(int argc, char** argv) {
     else check(bright < 60, id + ": stays dark (" + std::to_string(bright) + " light rows)");
     mixer(true);
     shot("theme-" + id + "-mixer");
+    {
+      ui::MixerPanel* M = app->arrangement()->mixer();
+      M->opts.meters = true;
+      M->optsChanged();
+      frames(10);
+      shot("theme-" + id + "-levels");
+      M->opts.meters = false;
+      M->optsChanged();
+    }
     mixer(false);
   }
   prefs.set("look.theme", frame::Json(std::string("orbit")));

@@ -515,12 +515,9 @@ struct Menu {
     r.top.push_back(item("Clear the selection", [m = *this] { m.A()->setTrackSel({}); }));
     r.end.push_back(item("Archive " + n, [m = *this, ids] {
       const int k = m.each(ids, "Archive tracks", [&](int t) { return m.S()->archiveTrack(t); });
-      if (k) m.ap->ui().notify("The tracks are archived. Bring them back from Archive in the clip dock.", 1);
-    }, "Out of the song and silent; bring them back from Archive in the clip dock"));
-    MenuItem del = item("Delete " + n, [m = *this, ids] {
-      if (m.each(ids, "Delete tracks", [&](int t) { return m.S()->tracks[t].group ? m.S()->ungroup(t) : m.S()->deleteTrack(t); }))
-        m.ap->ui().notify("The tracks are deleted. Press ⌘Z to undo.", 1);
-    });
+      if (k) m.ap->ui().notify("The tracks are archived. Bring them back with the Archive button at the top.", 1);
+    }, "Out of the song and silent; bring them back with the Archive button at the top"));
+    MenuItem del = item("Delete " + n + "…", [m = *this, ids] { m.A()->deleteTracksAsk(ids); });
     del.danger = true;
     r.end.push_back(del);
     return r;
@@ -614,13 +611,9 @@ struct Menu {
     r.end.push_back(item(t.group ? "Archive group (with its tracks)" : "Archive track", on(id, [m = *this](int t) {
       if (!m.S()->archiveTrack(t)) return;
       m.A()->edited(true);
-      m.ap->ui().notify("Archived. Bring it back from Archive in the clip dock.", 1);
-    }), "Out of the song and silent; bring it back from Archive in the clip dock"));
-    MenuItem del = item(t.group ? "Delete group (with its tracks)" : "Delete track", on(id, [m = *this](int t) {
-      if (!m.S()->deleteTrack(t)) return;
-      m.A()->edited(true);
-      m.ap->ui().notify("Track deleted. Press ⌘Z to undo.", 1);
-    }));
+      m.ap->ui().notify("Archived. Bring it back with the Archive button at the top.", 1);
+    }), "Out of the song and silent; bring it back with the Archive button at the top"));
+    MenuItem del = item(t.group ? "Delete group (with its tracks)…" : "Delete track…", on(id, [m = *this](int t) { m.A()->deleteTracksAsk({m.S()->tracks[t].id}); }));
     del.danger = true;
     r.end.push_back(del);
     return r;

@@ -8,14 +8,6 @@ namespace fn::smp {
 
 void ClipLog::feed(const std::string& track, float peak, double beat) {
   if (!(beat >= 0) || !std::isfinite(peak)) return;
-  if (track == "@master") {
-    size_t q = (size_t)beat;
-    if (q < 100000) {
-      if (fWave.size() <= q) fWave.resize(q + 1, 0);
-      uint8_t v = (uint8_t)std::min(255.f, std::max(0.f, peak * 200.f));
-      if (v > fWave[q]) { fWave[q] = v; ++fVer; }
-    }
-  }
   if (peak <= kOver) return;
   const int bar = bars.pos(beat).bar + 1;
   auto it = std::find_if(fP.begin(), fP.end(), [&](const ClipPlace& p) { return p.track == track && p.bar == bar; });
@@ -32,7 +24,7 @@ void ClipLog::feed(const std::string& track, float peak, double beat) {
     it = fP.end() - 1;
   }
   it->hits++;
-  it->peak = std::max(it->peak, peak);
+  if (peak > it->peak) { it->peak = peak; it->beat = beat; }
   it->seq = ++fSeq;
   ++fVer;
 }
@@ -41,6 +33,11 @@ std::vector<ClipPlace> ClipLog::newestFirst() const {
   std::vector<ClipPlace> v = fP;
   std::sort(v.begin(), v.end(), [](const ClipPlace& a, const ClipPlace& b) { return a.seq > b.seq; });
   return v;
+}
+
+const ClipPlace* ClipLog::chosen() const {
+  for (auto& p : fP) if (p.bar == fPickBar && p.track == fPickTrack) return &p;
+  return nullptr;
 }
 
 int ClipLog::hits(const std::string& track) const {
@@ -57,7 +54,7 @@ int ClipLog::total() const {
 
 void ClipLog::clear() {
   fP.clear();
-  fWave.clear();
+  choose("", 0);
   ++fVer;
   if (onClear) onClear();
 }

@@ -14,7 +14,10 @@
 #include <set>
 #include <string>
 
+#include "arrange/auto_editor.h"
+#include "arrange/shapes_window.h"
 #include "arrange/arrange.h"
+#include "arrange/auto_editor.h"
 #include "core/app_core.h"
 #include "core/text.h"
 #include "core/ui/materials.h"
@@ -290,6 +293,38 @@ int main(int argc, char** argv) {
     A.only = only;
     if (png) A.pngs = out;
     A.sweep("arrangement");
+    {  // the Automation editor, opened from a lane, with everything it can show
+      ui::ArrangeScreen* R = A.app->arrangement();
+      song::Song* G = R->song();
+      int t = -1;
+      for (size_t i = 0; i < G->tracks.size() && t < 0; ++i) if (G->tracks[i].clips.size() >= 2) t = (int)i;
+      if (t >= 0) {
+        G->showLane(t, "vol", true);
+        R->edited(false);
+        int l = 0;
+        for (size_t i = 0; i < G->tracks[(size_t)t].lanes.size(); ++i) if (G->tracks[(size_t)t].lanes[i].key == "vol") l = (int)i;
+        const std::string a = G->tracks[(size_t)t].clips[0].id, b = G->tracks[(size_t)t].clips[1].id;
+        R->openAutoEditor(t, l, a);
+        if (R->autoEd) { R->autoEd->gen = "sine"; R->autoEd->bend = 0.5; R->autoEd->apply(); R->autoEd->clipPicked(b); R->autoEd->gen = "tri"; R->autoEd->apply(); }
+        A.sweep("automation editor");
+        if (ui::AutoEditor* E = R->autoEd) {
+          E->unit = ui::AutoControls::PerBar;
+          E->pickShape("random");
+          E->setRange(ui::AutoEditor::Range::Clip);
+          E->apply();
+          A.sweep("automation editor, random");
+          E->openShapes(true);
+          if (auto* sh = static_cast<ui::ShapesWindow*>(E->shapesWindow())) { sh->field->setValue("A shape with a very long name indeed"); sh->save(); }
+          A.sweep("automation editor, save shape");
+          E->speed = 0.7;
+          E->pickShape("pump");
+          E->openShapes(false);
+          A.sweep("automation editor, load shape");
+        }
+        A.fresh();
+        A.settle();
+      }
+    }
     std::vector<std::string> ids;
     for (auto& c : A.app->frame().cmds.all()) ids.push_back(c.id);
     const std::set<std::string> skip = {"app.quit", "file.quit"};

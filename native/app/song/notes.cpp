@@ -100,6 +100,15 @@ bool Song::editTrack(int ti, const char* label, const std::function<bool(fm::Val
   return done(t, false);
 }
 
+bool Song::setCortexModel(int ti, const std::string& key, const std::string& id, Value model, const char* label) {
+  fm::Tx t = tx(label, false);
+  if (model.isObj()) t.set({Seg::key(K("crxModels"))}, fm::objWith(t.root().get("crxModels"), fm::key(id), std::move(model)));
+  if (const Value T = t.root().get("tracks"); ti >= 0 && ti < (int)T.size())
+    if (const Value I = T.at((size_t)ti).get("inst"); I.isObj() && I.get("preset").str() == "cortex")
+      t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("inst")), Seg::key(fm::key(key))}, Value::str(id));
+  return done(t, false);
+}
+
 void Song::setTables(Value wtu, const char* label, const std::function<Value(const Value& inst)>& inst) {
   fm::Tx t = tx(label, false);
   const Value T = t.root().get("tracks");

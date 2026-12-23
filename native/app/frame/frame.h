@@ -64,6 +64,7 @@ class AppFrame {
   std::function<void(const std::string& path)> openProject;     // load a project file
   std::function<void(const Template&)> newProject;
   std::function<void()> freshSong;                              // the app opens with nothing to bring back
+  std::function<sk_sp<SkImage>(const std::string& path, int width)> songPicture;  // a song file's own picture (files/song_picture.cpp)
   std::function<std::vector<Template>()> myTemplates;           // your own templates, for the start screen
   std::function<void(const std::string& key)> removeTemplate;
   std::function<bool()> mayQuit;  // false = not yet (the song could not be kept, or a recording is being put away)

@@ -131,6 +131,8 @@ void PianoRoll::setHost(bool clip) {
   fPlacedH = fPicCut = fPicZoom = 0;
   if (fHostBtn) fHostBtn->setText(inClip ? "Window" : "In clip");
   if (inClip) { link = true; velLane = false; }
+  else if (!behind.empty()) { behind.clear(); fS->timeline()->invalidate(); }
+  waveTouch();
   YGNodeStyleSetPositionType(node(), inClip ? YGPositionTypeAbsolute : YGPositionTypeRelative);
   if (fFxBar) fFxBar->setHidden(inClip);
   if (fPicBar2) fPicBar2->setHidden(!inClip);

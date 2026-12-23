@@ -51,3 +51,28 @@ Linux CI, where Skia and the embedded fonts make them stable. Screenshots of eve
 cut one byte at a time). So text goes to an SkFont through `utf8::draw()` and `utf8::width()`, and a name is cut with
 `utf8::cut()` or `utf8::pop()`, never with `substr()` or `pop_back()`. `fortuan_native_names_test` opens every window with
 names full of special characters and fails when half a character is drawn.
+
+## Menus with pictures (task VMN, 22 Dec 2026)
+
+Ilja: every menu more visual, easier to find your way in, a little movement where it helps. All menus are `ui::openMenu`, so
+the look lives in one place (`MenuView` / `MenuRow` in core/ui/widgets.cpp) and no call site changed.
+
+- **Pictures by words.** `core/ui/menu_icons.*` holds one table of 16 x 16 line pictures and a list of first words
+  ("delete" = bin, "add" = plus). `menuGlyph(label)` finds the picture; an entry that sets `MenuItem::icon` keeps its own.
+  A new verb: one line in `kWords`; a new picture: one line in `kPics`. Never draw an icon at a call site for a common verb.
+- **Families.** Each picture has a family with a quiet colour (`familyColor`): removing red, adding green, time amber, sound
+  the accent, view violet, files the unit colour. The words stay the first thing read.
+- **One column.** A menu in which any entry has a picture keeps a column for them (`MenuView::lead`), so all words start on
+  one line. A plain list of choices (all entries with `check`) gets no pictures and looks as before. A ticked entry with a
+  picture shows its tick at the right end.
+- **Movement.** The highlight is one shape drawn by the menu that glides between rows (60 ms); the menu fades in from 35 %
+  (85 ms), so it is there on the first frame. Both end at once with `Tween::instant` (Fewer animations, Reduce motion). Only
+  the menu's own area is redrawn, and only while it moves. A test that takes a picture of a menu settles a few frames first.
+- **Typing finds.** Letters typed while a menu is open go to the first entry that starts with them (`Window::text` asks the
+  top layer first). Arrows, Enter, Escape and live preview are as before.
+- Shortcuts stand on key caps, submenus have a drawn arrow, headings open a group with a hairline.
+
+Settings (frame/settings_look.*): every page has a colour (`tabColor`) and picture (`drawTabIcon`), used by the tab list,
+the page title (`addPageHead`) and section marks (`addSectionHead`). A page fades in when it is chosen. A part of the app
+can draw its own things under the rows of a tab with `settingsExtra()[tabId]` (Settings > Chord sets: midiwin/chord_sets_page.cpp).
+A new tab needs its lines in `iconOf`, `tabColor` and `tabAbout`.

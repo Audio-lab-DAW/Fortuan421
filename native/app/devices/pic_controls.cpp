@@ -272,7 +272,7 @@ void PicControls::place() {
   if (fP->def().type == "eq") {
     const SkRect in = eqmap::inner(bounds());
     const auto& B = fP->state().bands;
-    for (auto& q : B) clear.push_back({eqmap::x(in, q.f), eqmap::y(in, q.g)});
+    for (auto& q : B) clear.push_back({eqmap::x(in, q.f), eqmap::y(in, q.g, EqGraph::half(fP->state()))});
     if (fP->band() >= 0 && fP->band() < (int)B.size()) for (auto* k : {"band.f", "band.g", "band.q"}) a.push_back({k, clear[fP->band()]});
   } else {
     handlesOf(*fP->picture(), a, clear);
@@ -457,7 +457,7 @@ void PicControls::run(Chip& c, SkPoint win) {
   if (c.what == "prev") return fP->stepPreset(-1);
   if (c.what == "next") return fP->stepPreset(1);
   if (c.what == "more") return show(!fOpen);
-  if (c.what == "preset") { openMenu(*window(), fP->presetMenu(), win); return; }
+  if (c.what == "preset") return fP->openPresets(SkRect::MakeXYWH(win.x(), win.y(), 1, 1));
   if (c.what == "key") { fP->sidechainMenu(&win); return; }
   if (c.what.rfind("c:", 0) != 0) return;
   const ChoiceDef* ch = fP->def().choice(c.what.substr(2));

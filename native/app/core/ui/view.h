@@ -25,6 +25,7 @@
 #include "platform/platform.h"
 
 class SkCanvas;
+class SkPicture;
 class SkSurface;
 typedef struct YGNode* YGNodeRef;
 
@@ -142,9 +143,12 @@ class View {
   // empty space around the controls), see Window::pointer. Set on the layer's top view before openLayer():
   bool movable = true;       // false = stays put (menus, notifications, the splash)
   bool stays = false;     // a layer that Escape leaves open (a device in its own window: its owner closes it)
+  SkRect nearTo = SkRect::MakeEmpty();  // a small question beside this thing (window points): next to it, never over it; empty = the middle
   bool floats = false;       // a modal window that turns into a floating one (no dim, the app stays usable) once moved
   std::string winId;         // name its place is remembered under; "" = describe(), else its first label
   float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer
+  // while this view is not drawn at all (alpha 0) because another one covers it: that one hears of every change in here
+  View* stand = nullptr;
 
   void invalidate();                    // redraw my area at the next frame
   void invalidate(const SkRect& local); // part of it
@@ -182,7 +186,9 @@ class View {
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
   virtual bool dragsLayer(SkPoint local) const { return true; }  // false = a press here never moves the window (scroll bars)
+  virtual void behind() {}                       // something changed in a view this one stands for (see stand)
   virtual void hoverChanged() { invalidate(); }
+  virtual void keysChanged(SkPoint local, uint32_t mods) {}  // Shift, Cmd or Alt went down or up while the pointer rests on it
   virtual void hoverWithin(bool in) {}           // the pointer came onto this view or anything in it, or left all of it
   virtual void focusChanged() { invalidate(); }
   virtual void themeChanged() {}                 // drop cached text and colours
@@ -352,6 +358,7 @@ class Window {
     std::function<void(float)> changed;
   } floating;
   std::function<void()> onLaidOut;  // after every layout, frames are set
+  sk_sp<SkPicture> picture(View* v);  // how v looks now, in device pixels (v.outset around it), for an animation after it is gone
   bool drawingAll() const { return fDrawAll; }  // this draw paints the whole window
 
   // ---- used by View

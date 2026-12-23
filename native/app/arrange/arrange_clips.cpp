@@ -2,6 +2,7 @@
 // the Latency switch. The views themselves are in clips/clips.cpp; this file only wires them to the screen.
 #include "arrange/arrange.h"
 #include "arrange/audio_bar.h"
+#include "arrange/song_overview.h"
 
 #include <algorithm>
 
@@ -24,6 +25,7 @@ void ArrangeScreen::layoutMode() {
 
 void ArrangeScreen::setMode(Mode m) {
   if (m == fMode) return;
+  fSongOv->drop();
   const bool live = m == Mode::Live || fMode == Mode::Live;
   if (fAudioBar) fAudioBar->close();
   if (inClip) inClip->close();
@@ -62,9 +64,14 @@ void ArrangeScreen::setGridStyle(bool left, const std::string& id) {
   if (onPref) onPref(left ? "arrange.gridDock" : "arrange.gridAfter", id);
 }
 
+// a narrow bar has room for "Lat" alone; whether it acts is its lit face
+void ArrangeScreen::latencyText() {
+  if (fLatBtn) fLatBtn->setText(fLatSmall ? "Lat" : latency == 1 ? "Latency auto" : "Latency");
+}
+
 void ArrangeScreen::setLatency(int m) {
   latency = std::clamp(m, 0, 2);
-  fLatBtn->setText(latency == 1 ? "Latency auto" : "Latency");  // task WLP: drawn in capitals, lit while it acts
+  latencyText();
   layoutMode();
   fTimeline->dropPictures();
   fTimeline->invalidate();

@@ -15,6 +15,8 @@
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkRegion.h"
+#include "include/core/SkPicture.h"
+#include "include/core/SkPictureRecorder.h"
 #include "include/core/SkSurface.h"
 #include "yoga/Yoga.h"
 
@@ -200,6 +202,8 @@ void View::setUnder(float h) {
 void View::invalidate() { invalidate(area()); }
 void View::invalidate(const SkRect& local) {
   if (!fWin || fHidden) return;
+  for (const View* p = fParent; p; p = p->fParent)
+    if (p->stand && p->alpha <= 0.004f) { p->stand->behind(); return; }  // not drawn: nothing to redraw
   SkRect r = winRect();
   const float s = winScale();
   SkRect l = local.makeOutset(outset, outset);
@@ -450,9 +454,21 @@ void Window::layoutLayer(Layer& l) {
   h *= v->fScale;
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
   float y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - h - 4));
-  if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
+  if (l.moved && l.modal) {  // a question that was moved: all of it stays on the screen, its buttons too (Ilja, 13 Dec)
+  } else if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
     x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, fSize.width() - 90));
     y = std::clamp(l.at.y(), 4.f, std::max(4.f, fSize.height() - 40));
+  } else if (l.modal && !v->nearTo.isEmpty()) {  // beside what it is about: right of it, under its row; else above, else left
+    const SkRect& n = v->nearTo;
+    const float W = fSize.width(), H = fSize.height(), gap = 8;
+    x = n.right() + gap;
+    y = n.bottom() + gap;
+    if (y + h > H - 4) y = n.top() - gap - h;
+    if (y < 4) y = std::clamp(n.centerY() - h / 2, 4.f, std::max(4.f, H - h - 4));
+    if (x + w > W - 4) x = n.left() - gap - w;
+    if (x < 4) x = std::clamp(n.centerX() - w / 2, 4.f, std::max(4.f, W - w - 4));
+    x = std::round(x);
+    y = std::round(y);
   } else if (l.modal) {  // dialogs centre
     x = std::round((fSize.width() - w) / 2);
     y = std::round((fSize.height() - h) / 2.5f);
@@ -574,6 +590,24 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
   if (v->fMark) View::drawMark(c, v->bounds(), v->fMark);
   if (v->alpha < 1) c->restore();
   c->restore();
+}
+
+sk_sp<SkPicture> Window::picture(View* v) {
+  if (v->fHidden) return nullptr;
+  layoutNow();
+  const float k = pixelScale() * v->winScale() / v->fScale;
+  const SkRect r = v->fFrame.makeOutset(v->outset, v->outset);
+  SkPictureRecorder rec;
+  SkCanvas* c = rec.beginRecording(r.width() * k, r.height() * k);
+  c->scale(k, k);
+  c->translate(-r.left(), -r.top());
+  const float a = v->alpha;
+  v->alpha = 1;
+  if (fMat) fMat->meters.beginRect();
+  paintTree(v, c, Ctx{fTheme, fText, fNow}, r);
+  if (fMat) fMat->meters.flush(c, fTheme);
+  v->alpha = a;
+  return rec.finishRecordingAsPicture();
 }
 
 void Window::runWakes() {
@@ -872,6 +906,7 @@ void Window::updateCursor() {
 void Window::modifiers(uint32_t mods) {
   if (mods == fMods) return;
   fMods = mods;
+  if (View* v = fCapture ? fCapture : fHover; v && View::alive(v)) v->keysChanged(v->toLocal(fPtr), mods);
   updateCursor();
   updateHint();
 }
@@ -1098,6 +1133,12 @@ void Window::route(const PointerEvent& in) {
       h = hitTest(p, &layer);
     }
     fPressLayer = layer;
+    if (View* q = topLayer(); q && !q->nearTo.isEmpty() && !insideMenu) {  // a press beside a small question = Escape
+      KeyEvent esc;
+      esc.key = Key::Escape;
+      q->key(esc);
+      return;
+    }
     View* f = h;
     while (f && !(f->canFocus() && f->fEnabled)) f = f->fParent;
     if (f || !layer) focus(f);
@@ -1221,6 +1262,8 @@ bool Window::key(const KeyEvent& e) {
 
 bool Window::text(const TextEvent& e) {
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
+  // an open menu takes typed letters first (task VMN: typing finds the entry)
+  if (View* t = topLayer(); t && t->text(e)) return true;
   for (View* v = fFocus; v; v = v->fParent)
     if (v->fEnabled && v->text(e)) return true;
   return false;

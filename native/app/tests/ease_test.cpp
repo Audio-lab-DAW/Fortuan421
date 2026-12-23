@@ -507,8 +507,8 @@ void testSettingsMark(Rig& r) {
   ui::Window& W = r.app->ui();
   ui::SettingsMark& M = *A->settingsMark();
   auto& P = r.app->frame().prefs;
-  double clock = 5000;
   const auto real = M.clock;
+  double clock = real() + 10;  // past every call the real clock has asked for
   M.clock = [&] { return clock; };
   const SkRect at = M.winRect();
   auto picture = [&] {

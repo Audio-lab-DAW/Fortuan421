@@ -232,6 +232,18 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     else if (phase == 1) { s->squashSince(*from, "Change device"); fArr->edited(true); }
     else while (s->history().undoSteps().size() > *from && fArr->undoRedo(false)) {}
   };
+  // the preset wheel: all presets heard in one visit are one undo step, and Esc takes that step back
+  fDevices->presetStep = [this, mine = std::make_shared<size_t>(0), had = std::make_shared<size_t>(0)](int phase) {
+    song::Song* s = fArr->song();
+    if (!s) return false;
+    const size_t n = s->history().undoSteps().size();
+    const bool ours = *mine && n == *mine;  // the newest step is the wheel's own
+    if (phase == 0) *mine = 0;
+    else if (phase == 1) { *had = n; if (ours) s->amendNext(); else *mine = 0; }
+    else if (phase == 2) { s->amendNext(false); if (!ours) *mine = n == *had + 1 ? n : 0; }
+    else if (phase == 3) { *mine = 0; return ours && fArr->undoRedo(false); }
+    return true;
+  };
   dev::setPicSample([this](const std::string& id) -> const std::vector<int16_t>* {  // the Sampler draws the song's own audio
     song::Song* s = fArr ? fArr->song() : nullptr;
     if (!s) return nullptr;
@@ -274,7 +286,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->fair = [this](int t, const std::string& fx) { if (fArr->onFair) fArr->onFair(t, fx); };
   fDevices->openPlugin = [this](const dev::DeviceState& s) {  // stage 13: the plug-in's own panel
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
-    plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", false});
+    plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", s.inst});
+  };
+  fDevices->openPluginWindow = [this](const dev::DeviceState& s) {
+    auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
+    plug::openPluginEditor(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", s.inst});
   };
   fDevices->askName = [this](const std::string& title, const std::string& first, std::function<void(const std::string&)> done) {
     ui::askText(fUi, title, first, std::move(done));
@@ -428,6 +444,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
   fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
   fKeys->onState = [this] { fArr->frameStateChanged(); };
+  fKeys->buttonRect = [this] { return fArr->keysButton(); };
   fKeys->apply(fFrame->prefs.text("keyboard.state"));
   fArr->pianoRoll()->newInstrument = [this](const char* type, const char* name, const char* label, const std::function<void(fm::Value&)>& more) {
     return cmds::addInstrumentTrack(*this, type, label, [&](fm::Value& t) {
@@ -481,6 +498,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 13: VST3 plug-ins through the engine; safe mode (after a crash) keeps every plug-in out
   fPlug = std::make_unique<plug::PluginHost>(fArr->engine(), startup ? host.settingsDir() : std::string());
   fPlug->setSafeMode(fFrame->safeMode());
+  wirePlugs();
   fFrame->fillAbout = [this](frame::AboutInfo& a) {
     if (a.build.empty()) {  // "Dec 22 2026" -> "22 December 2026"
       static const char* full[12] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
@@ -502,8 +520,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   {
     frame::CommandDef d;
     d.id = "plugins.list"; d.title = "VST3 plug-ins…"; d.group = "View"; d.keywords = "vst vst3 plugin scan ara melodyne";
-    d.run = [this] { plug::openPluginsWindow(fUi, *fPlug); };
+    d.run = [this] { plug::openPluginsWindow(fUi, *fPlug, [this](const plug::Found& p) { addPlugin(p); }); };
     fFrame->cmds.add(std::move(d));
+    frame::CommandDef b;
+    b.id = "plugins.add"; b.title = "Add a VST3 plug-in…"; b.group = "Insert"; b.keywords = "vst vst3 plugin effect instrument browser";
+    b.run = [this] { showDevices(true); fDevices->openPluginBrowser(false); };
+    fFrame->cmds.add(std::move(b));
+    fDevices->browser()->onScan = [this] { fUi.notify("Looking for VST3 plug-ins. This can take a minute", 0); fFrame->cmds.run("plugins.scan"); };
     frame::CommandDef s;
     s.id = "plugins.scan"; s.title = "Scan for VST3 plug-ins"; s.group = "View"; s.keywords = "vst vst3 plugin rescan";
     s.run = [this] {
@@ -516,6 +539,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
+  fKeys->setHub(&fCtl->hub());
   fCtlModel->app.run = [this](const std::string& id) { fFrame->cmds.run(id); };
   fCtlModel->app.on = [this](const std::string& id) {
     const frame::CommandDef* d = fFrame->cmds.find(id);
@@ -543,7 +567,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (const ctl::Mapping* m = maps.of(pid))
       items.push_back({"Remove the link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
-  fArr->onState = [this] { if (fCtl) fCtl->hub().appChangedSoon(); };  // the controllers' lights and screens follow the app
+  fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     if (fG.files) fG.files->setText("Opened 1 file: " + p);
@@ -661,6 +685,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   B("help.benchmarkLight", "Run the benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
   B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
+  wireTraining();
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
   cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
@@ -761,6 +786,29 @@ ai::SongBridge AppCore::songBridge() {
   b.selectTrack = [this](int t) { if (fArr->song() && t >= 0 && t < (int)fArr->song()->tracks.size()) fArr->selectTrack(t); };
   b.selectedClips = [this] { return fArr->selected(); };
   b.openClip = [this] { return fArr->pianoRoll() && fArr->pianoRoll()->isOpen() ? fArr->pianoRoll()->clipId : std::string(); };
+  b.noteKey = [this]() -> std::pair<int, int> { auto* r = fArr->pianoRoll(); return r ? std::pair{r->root, r->scale} : std::pair{0, 0}; };
+  b.selectedNotes = [this] { auto* r = fArr->pianoRoll(); return r && r->isOpen() ? r->selected() : std::vector<int>(); };
+  b.play = [this](double beat) { fArr->play(beat); };
+  b.stop = [this] { fArr->stop(); };
+  b.chordSet = [this] { std::string n; auto* r = fArr->pianoRoll(); return r && r->chordSetNow ? r->chordSetNow(n) : std::vector<song::Song::LaneChord>(); };
+  b.chordsChanged = [this] { if (auto* r = fArr->pianoRoll()) r->chordLaneChanged(); };
+  b.hearClip = [this](const std::string& id, std::function<void(ai::Audio)> done) {
+    song::Song* s = fArr->song();
+    int t = -1;
+    const song::Clip* c = s ? s->anyClip(id, &t) : nullptr;
+    if (!c || t < 0) return done({});
+    song::Song::BouncePart p;
+    p.tracks = {s->tracks[(size_t)t].id};
+    p.clips = {id};
+    p.fx = p.level = false;
+    rest::renderPart(*this, p, c->start, c->start + c->len, 0, [done](files::Pcm a) {
+      ai::Audio o;
+      o.sr = a.sr;
+      o.ch.push_back(std::move(a.L));
+      if (!a.R.empty()) o.ch.push_back(std::move(a.R));
+      done(std::move(o));
+    }, [done] { done({}); });
+  };
 #ifndef __EMSCRIPTEN__  // the browser preview has no sound engine to listen with
   struct Heard { fm::Value of; song::Song song; };
   b.listen = [this, heard = std::make_shared<std::unique_ptr<Heard>>()](const fm::Value& v, const std::vector<std::string>& ids, double from, double to, double tail, std::function<void(const std::string&)> done) {
@@ -906,6 +954,7 @@ void AppCore::frameDone(const FrameTiming& t) {
 bool AppCore::isMasterAt(int t) const { return fArr->song() && t == (int)fArr->song()->tracks.size(); }
 
 void AppCore::feedDock() {
+  trainHold();
   if (auto* cpu = fArr->cpuMeter()) cpu->sample(fArr->playing());  // the sound engine's load, at most once a second
   // stage 9b: the shown track's levels into the dock's analysis pictures (the dock skips unchanged values)
   auto meterOf = [this](int t) -> const song::Meter* {
@@ -991,8 +1040,10 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  if (fKeys) fKeys->setHub(nullptr);  // the small Push listens to the controllers
   frame::settingNotes().erase("project.save");
   fArr->engine().whenReady({});
+  song::setCortexFiles({});
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
   song::Song::previews = nullptr;  // it reads this app's settings
@@ -1005,9 +1056,11 @@ AppCore::~AppCore() {
   fDevices->clearDrawers();
   dev::setPicSample({});
   dev::setPicAudio({});
+  dev::setPicModel({});
   // the plug-in windows and panels go before the engine they talk to
   for (ui::View* l : fUi.layers()) fUi.closeLayer(l);
   fUi.freeClosedLayers();  // task NGP7: closed layers wait for the next frame; a plug-in panel among them must go before fPlug
+  unwirePlugs();
   fPlug.reset();
 }
 
@@ -1268,6 +1321,7 @@ std::vector<Menu> AppCore::menus() {
 
 void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); }
+  if (fAi) fAi->jobs.pump();  // the training helper said something
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
@@ -1368,6 +1422,7 @@ void AppCore::pointer(const PointerEvent& e) {
   fComfort->input();
   if (fArr) fArr->acted(fUi.now());
   if (!hudPointer(e)) fUi.pointer(e);
+  if (fArr) fArr->mapPointer(e);
   if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
   if (e.kind == PointerEvent::Up) syncClipDock();
 }
@@ -1420,6 +1475,10 @@ void AppCore::text(const TextEvent& e) { fUi.text(e); }
 
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;
+  if (fDevices && fAi && fDevices->trainAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // Cortex's Train page: recordings
+    for (const std::string& p : paths) fAi->trainer.add(p);
+    return;
+  }
   auto sound = [](const std::string& p) {  // never a song: no "damaged song" message for it
     std::string x = std::filesystem::path(p).extension().string();
     for (char& c : x) c = (char)std::tolower((unsigned char)c);
