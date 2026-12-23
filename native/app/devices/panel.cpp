@@ -1025,6 +1025,7 @@ void DevicePanel::build() {
   pb->tip = "Presets: click, then the arrow keys play them live (scroll to step, right-click for the list)";
   pb->width(132).shrink(0);  // the same size for every preset (Ilja, 22 Dec 2026); a longer name ends in dots, the wheel shows it whole
   pb->label()->shrink(1);
+  pb->label()->scrolls = 4;  // a name: the layout check lets it end in dots
   fPresetLabel = pb->label();
   pb->onClick = [this, pb] {
     pb->focus();  // after the wheel closes the arrow keys open it again
@@ -1409,7 +1410,8 @@ void DevicePanel::voiceChanged(bool shows) {
   const VoiceLive* v = voiceNow();
   static const VoiceLive none;
   if (!v) v = &none;
-  if (shows) fPic->invalidate();
+  // Cortex's picture only says whether the microphone is on: a look at the input's level once a second does not paint it again
+  if (std::exchange(fPicHears, v->on) != v->on || (shows && fD.type != "cortex")) fPic->invalidate();
   if (shows && fMicLevel) fMicLevel->set(v->on || v->testing ? (float)v->level : -120);
   const bool kit = fD.type == "vxkit";
   const int pad = kit ? mouth::selected(fS) : 0;

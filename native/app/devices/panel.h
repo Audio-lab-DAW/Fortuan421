@@ -377,6 +377,7 @@ class DevicePanel : public ui::View {
   ui::Button *fPadName = nullptr, *fPadStack = nullptr;
   std::vector<std::pair<VoiceAsk, ui::Button*>> fVoice;
   std::string fVoiceShown;
+  bool fPicHears = false;  // the picture was told that the microphone is on
   class MicLevel;
   MicLevel* fMicLevel = nullptr;
   ui::Label* fMicLine = nullptr;
