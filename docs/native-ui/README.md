@@ -90,6 +90,8 @@ shows the version, the commit and the commit's time.
   preview closes and opens again with it. A new joint branch must hold the last one's commits, or they go away from the preview. Closing the preview stops everything; nothing runs at login.
 - It waits while a release build (the GitHub runner) works on this Mac, builds slowly while a music app is at work, and does not restart while it
   plays or records. A build that fails, or a version that does not stay open, leaves the last working preview.
+- It never closes under the user's hands: a finished new version waits until the preview has not been touched for two minutes (the script
+  looks at the front app, the app itself at its own windows). Newer commits are built meanwhile, and the last one opens.
 - With less than 1.5 GB free on the disk it does not build (the Mac's memory swaps to the disk). When macOS has frozen the preview because
   memory ran out, the script wakes it so that it can close for the new version.
 - Own checkout and build: `~/.cache/fortuan-native/preview` (log `preview.log`, last build `last-build.txt`). Not a work folder: the
