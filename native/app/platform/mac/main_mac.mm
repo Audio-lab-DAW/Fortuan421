@@ -374,6 +374,13 @@ class MacWindow : public fn::Host {
   void callLater(double seconds) override {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (core) core->timeUp(); });
   }
+  id awake = nil;
+  void keepAwake(bool on) override {
+    if (on == (awake != nil)) return;
+    if (on) awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityLatencyCritical | NSActivityIdleDisplaySleepDisabled
+                                                                reason:@"The song plays or records"];
+    else { [NSProcessInfo.processInfo endActivity:awake]; awake = nil; }
+  }
   double displayHz() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
     if (@available(macOS 12.0, *)) return (double)s.maximumFramesPerSecond;
