@@ -81,4 +81,4 @@ one of its six lamps changes a step. A modulated dial that is shown is asked 30 
 Where a row of small dials takes too much height, a parameter can be a `Slider` with `setLook(Slider::Text, name)`:
 one line of 18 pt with the name, the bar and the number. `Slider::setMarks(DialLook)` gives it the red lane dot, the
 modulators' range (a thin line along its lower edge) and the dot where they hold it now, from the same `DialLook` a dial
-gets. A slider gives no light.
+gets. `onPress`, `onLetGo` and `onMenu` (right-click) are as on a dial. A slider gives no light.

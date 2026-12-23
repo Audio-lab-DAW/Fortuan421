@@ -231,6 +231,9 @@ class Slider : public ValueView {
   // a slider that is a device's parameter shows what a dial shows: the red dot of its lane (hollow when the lane is
   // off), the modulators' range as a thin line along its lower edge and a dot where they hold it now
   void setMarks(const DialLook& l);
+  // as on a dial: the hand takes it, lets it go (`onRelease` above is the older flag, hence the name), right-click
+  std::function<void()> onPress, onLetGo;
+  std::function<void(SkPoint)> onMenu;  // in window points
   const DialLook& marks() const { return fMarks; }
   // the value counts when the mouse lets go (onChange); onDrag tells what it would be meanwhile
   bool onRelease = false;
