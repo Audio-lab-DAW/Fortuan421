@@ -49,6 +49,7 @@ std::vector<SettingTab> build() {
   std::vector<SettingTab> t;
   t.push_back({"general", "General", {
     T("general.splash", "Show the Fortuan splash screen at start", true),
+    T("general.fullScreen", "Start in full screen", true, "Fortuan fills the whole screen when it opens", "fullscreen maximize window start-up"),
     T("general.startScreen", "Show the start screen at start-up", false, "Recent projects, templates, open a file"),
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
@@ -91,6 +92,7 @@ std::vector<SettingTab> build() {
     T("look.gridCross", "Grid coordinates on a key", true, "Hold the ` key: every crossing shows its bar and track number. The ruler also shows how long a bar is, in seconds", "cross ruler scale bar"),
     T("look.waveHover", "Quiet waves grow under the mouse", true, "A quiet recording is drawn taller while the pointer is on its clip. The sound stays as it is", "waveform zoom hover taller"),
     T("look.sketches", "Sketch drawings", true, "The faint drawing in the empty place after the last device", "science drawings spiral"),
+    C("look.mixerButton", "Mixer button", "line", {"line|Name over the left and right level", "faders|Faders that follow the tracks", "bars|Level bars", "volume|Name and master volume"}, "How the Mixer button in the transport bar looks", "transport bar meter"),
     T("look.barShrink", "Shrink the transport bar on small screens", true, "Its parts take a smaller form when the window is narrow. Off: they keep their size and the bar can be cut off", "transport bar compact"),
     T("look.waveTone", "Low, mid and high in waveforms", true, "A wave is a deeper shade of the track's colour where the sound is low, and a lighter one where it is high", "spectrum frequency colour color bass treble tint"),
     T("look.waveScale", "Scale bars on waveforms", false, "On the selected or hovered audio clip: how long a short bar is, and how big 6 dB is", "microscope ms time"),
@@ -113,6 +115,7 @@ std::vector<SettingTab> build() {
       "tr,arr,fx,map|Transport on top", "arr,tr,map,fx|Devices last"}, "Or drag the blocks in the picture", "ableton cubase focus preset transport devices"),
     T("layout.headersRight", "Track headers on the right", false, "", "side left"),
     T("layout.map", "Map (overview of the whole song)", true),
+    T("layout.mapHover", "Hidden Map comes up at its edge", true, "Rest the pointer where the Map was, at the bottom of the window. It goes away when you leave it", "hover hide show overview"),
     T("layout.viz", "Visualizer", false, "Spectrogram, spectrum, waveform and levels of the master. Also with a right click on the Map", "spectrogram spectrum waveform levels clipping panel analyser"),
     C("layout.vizDock", "Where the Visualizer sits", "bottom", {"bottom|Bottom", "top|Top", "left|Left", "right|Right", "float|Its own window"}, "", "spectrogram dock side"),
     T("look.tempoOrbit", "Tempo orbit", false, "A small floating orbit: the inner body goes round once per 4 bars, the outer once per 16, locked to the song position, with the bar and the tempo. Moves only while the song plays.", "bar beat bpm position"),
@@ -131,7 +134,7 @@ std::vector<SettingTab> build() {
     C("audio.buffer", "Buffer", "auto", {"auto|Automatic", "64|64", "128|128", "256|256", "512|512", "1024|1024"}, "Samples; smaller = lower latency"),
     C("audio.outPair", "Output channels", "0", {"0|1 + 2"}, "Which two outputs of the sound card play", "pair headphones 3 4"),
     A("audio.refresh", "Look for devices again", "New sound cards show up by themselves; this asks the computer once more", "", "refresh find"),
-    T("audio.checkDevice", "Check the output device", true, "Says so when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output"),
+    T("audio.checkDevice", "Check the output device", true, "Says so once when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output"),
     C("audio.threads", "Processing threads", "0", {"0|Automatic (recommended)", "1|1", "2|2", "3|3", "4|4", "6|6", "8|8", "10|10", "12|12"}, "How many processor cores may work on the song at once. The sound is the same with any number", "cpu cores multicore performance worker"),
     H("Listening and Recording"),
     C("audio.setup", "Setup in use", "listen", {"listen|Listening", "rec|Recording"}, "Each keeps its own output and input: choose them above while the setup is in use", "interface switch role"),
@@ -291,6 +294,12 @@ std::vector<SettingTab> build() {
     H("Measure"),
     A("view.performance", "Performance report…", "CPU of both engines, heaviest tracks, dropouts, Copy report"),
     A("help.benchmark", "Run the benchmark…", "A scripted run with a per-step report"),
+  }});
+  // task VMN: Ilja's Chord sets page (14 Dec 2026). The sets themselves are drawn under these rows by midiwin (settingsExtra)
+  t.push_back({"chords", "Chord sets", {
+    C("cmb.padPage", "Hold Note on the Push shows", "groups", {"groups|Groups", "grid|Everything at once"},
+      "Groups: one pad row of groups, the sets of the open group under it", "push pads presets chord match"),
+    T("cmb.hint", "Show which chords fit next", true, "The pads of chords that lead on well from the one played are lit", "hints chord match"),
   }});
   t.push_back({"developer", "Developer", {
     A("view.commandsTab", "Workshop: commands, macros and my toolbar…"),

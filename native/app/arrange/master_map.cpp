@@ -317,4 +317,23 @@ void MasterMap::paint(SkCanvas* c, const Ctx& x, const SkRect& row, const SkRect
   }
 }
 
+void MasterMap::paintSimple(SkCanvas* c, const SkRect& row, const SkRect& clip, float x0, double ppb, double mg) const {
+  const double mgd = 20 * std::log10(std::max(1e-6, mg));
+  const float amp = row.height() - 6, L = std::max({row.left(), x0, clip.left()}), R = std::min(row.right(), clip.right());
+  const int N = cells();
+  SkPaint p;
+  for (float px = x0 + std::floor(std::max(0.f, L - x0) / 2) * 2; px < R; px += 2) {  // a fixed grid: a part redrawn alone meets the rest
+    const int i0 = (int)std::floor((px - x0) / ppb * kPerBeat + 1e-6), i1 = std::min(N, std::max(i0 + 1, (int)std::floor((px + 2 - x0) / ppb * kPerBeat + 1e-6)));
+    if (i0 >= N) break;
+    float lu = -120, pk = 0;
+    bool got = false;
+    for (int i = i0; i < i1; ++i) { lu = std::max(lu, fLu[i]); pk = std::max(pk, fShow[i].pk); got = got || fSt[i] != Estimated; }
+    const float f = float(std::clamp((lu + mgd + 48) / 48, 0.0, 1.0));
+    if (f <= 0) continue;
+    p.setColor(withAlpha(loudColor(f, pk * mg > 1e-6 ? 20 * std::log10(pk * mg) : -120), got ? 1.f : 0.6f));
+    const float l = std::max(px, row.left());
+    c->drawRect(SkRect::MakeLTRB(l, row.bottom() - f * amp, std::min(px + 2, row.right()), row.bottom()), p);
+  }
+}
+
 }  // namespace fn::ui

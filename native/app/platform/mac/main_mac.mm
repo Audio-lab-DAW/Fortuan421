@@ -14,6 +14,9 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <signal.h>
+#include <spawn.h>
+#include <crt_externs.h>
+#include <fcntl.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -23,6 +26,8 @@
 #include <memory>
 #include <string>
 
+#include "fn_version.h"
+#include "fn_preview.h"
 #include "core/app_core.h"
 #include "core/safe_text.h"
 #include "frame/relaunch.h"
@@ -42,6 +47,12 @@
 #include "frame/update_install.h"
 #include "bench/b1.h"
 #include "platform/gpu_selftest.h"
+
+#ifdef FN_PREVIEW  // the live preview app (tools/native-app/preview_mac.sh): beside the installed Fortuan, never mixed with it
+#define FN_APP_NAME "Fortuan Preview"
+#else
+#define FN_APP_NAME "Fortuan Native"
+#endif
 
 @class FNView;
 
@@ -255,12 +266,16 @@ class MacWindow : public fn::Host {
     NSURL* base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                        inDomains:NSUserDomainMask]
                       .firstObject;
-    NSURL* d = [base URLByAppendingPathComponent:@"Fortuan Native" isDirectory:YES];
+    NSURL* d = [base URLByAppendingPathComponent:@FN_APP_NAME isDirectory:YES];
     [NSFileManager.defaultManager createDirectoryAtURL:d withIntermediateDirectories:YES attributes:nil error:nil];
     return d.path.UTF8String;
   }
   bool installed = false;  // the app as the user opened it (not a self-test): updates may replace it
+#ifdef FN_PREVIEW
+  std::string appPath() override { return {}; }  // the preview follows main by itself, the updater never replaces it
+#else
   std::string appPath() override { return installed ? std::string(NSBundle.mainBundle.bundlePath.UTF8String) : std::string(); }
+#endif
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "Metal"; }
   int systemDark() override {
@@ -680,18 +695,18 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
   NSMenu* bar = [[NSMenu alloc] init];
   // the app menu
   NSMenuItem* appItem = [[NSMenuItem alloc] init];
-  NSMenu* app = [[NSMenu alloc] initWithTitle:@"Fortuan Native"];
+  NSMenu* app = [[NSMenu alloc] initWithTitle:@FN_APP_NAME];
   // our own About page (the axolotl card), not the system's small panel
   NSMenuItem* about = [app addItemWithTitle:@"About Fortuan" action:@selector(menuCommand:) keyEquivalent:@""];
   about.tag = (NSInteger)fn::Command::About;
   about.target = del;
   [app addItem:NSMenuItem.separatorItem];
-  [app addItemWithTitle:@"Hide Fortuan Native" action:@selector(hide:) keyEquivalent:@"h"];
+  [app addItemWithTitle:@"Hide " FN_APP_NAME action:@selector(hide:) keyEquivalent:@"h"];
   NSMenuItem* others = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
   others.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
   [app addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];
   [app addItem:NSMenuItem.separatorItem];
-  [app addItemWithTitle:@"Quit Fortuan Native" action:@selector(terminate:) keyEquivalent:@"q"];
+  [app addItemWithTitle:@"Quit " FN_APP_NAME action:@selector(terminate:) keyEquivalent:@"q"];
   appItem.submenu = app;
   [bar addItem:appItem];
   // the core's menus, the same on every platform
@@ -731,6 +746,39 @@ static NSMenu* buildMenuBar(FNAppDelegate* del, const std::vector<fn::Menu>& men
   return bar;
 }
 
+#ifdef FN_PREVIEW
+// Fortuan Preview follows main only while it is open: it starts the script, which ends by itself once the app is closed
+static void startFollower() {
+  if (sizeof(FN_PREVIEW_SCRIPT) <= 1) return;
+  posix_spawnattr_t at;
+  posix_spawnattr_init(&at);
+  sigset_t def;
+  sigemptyset(&def);
+  sigaddset(&def, SIGTERM);
+  posix_spawnattr_setsigdefault(&at, &def);
+  posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT);
+  posix_spawn_file_actions_t fa;
+  posix_spawn_file_actions_init(&fa);
+  for (int fd = 0; fd < 3; ++fd) posix_spawn_file_actions_addopen(&fa, fd, "/dev/null", O_RDWR, 0);
+  std::string sh = "/bin/bash", script = FN_PREVIEW_SCRIPT, mode = "follow", me = std::to_string(getpid());
+  char* args[] = {sh.data(), script.data(), mode.data(), me.data(), nullptr};
+  pid_t pid = 0;
+  posix_spawn(&pid, sh.c_str(), &fa, &at, args, *_NSGetEnviron());
+  posix_spawn_file_actions_destroy(&fa);
+  posix_spawnattr_destroy(&at);
+}
+static void endWhenIdle(MacWindow& mw) {
+  auto& busy = mw.core->frame().updateBusy;
+  if (busy && busy()) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ endWhenIdle(mw); });
+    return;
+  }
+  mw.core->endNow();
+  std::ofstream(mw.settingsDir() + "/restart-ok") << "1";  // the follower opens the new version only then, not after a Quit
+  _exit(0);
+}
+#endif
+
 int main(int argc, const char* argv[]) {
   {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
     int code = 0;
@@ -744,11 +792,12 @@ int main(int argc, const char* argv[]) {
   #endif
   @autoreleasepool {
     std::string selftest, selftestWindow, bench;
-    bool benchTrace = false, benchQuit = false;
+    bool benchTrace = false, benchQuit = false, behind = false;
     for (int i = 1; i < argc; ++i) {
       std::string a = argv[i];
       if (a == "--bench-trace") benchTrace = true;  // task NBM: --bench light|normal|heavy|all [--bench-trace] [--bench-quit]
       if (a == "--bench-quit") benchQuit = true;
+      if (a == "--behind") behind = true;  // the preview comes back without taking the keyboard from another app
       if (i + 1 >= argc) continue;
       if (a == "--selftest") selftest = argv[i + 1];
       if (a == "--selftest-window") selftestWindow = argv[i + 1];
@@ -769,7 +818,7 @@ int main(int argc, const char* argv[]) {
     }
     if (!haveGpu) {
       NSAlert* a = [[NSAlert alloc] init];
-      a.messageText = @"Fortuan Native needs Metal, which this Mac does not offer.";
+      a.messageText = @FN_APP_NAME " needs Metal, which this Mac does not offer.";
       [a runModal];
       return 1;
     }
@@ -790,8 +839,12 @@ int main(int argc, const char* argv[]) {
                             NSWindowStyleMaskResizable
                     backing:NSBackingStoreBuffered
                       defer:NO];
+#ifdef FN_PREVIEW
+    mw.window.title = @FN_APP_NAME " " FN_DAW_VERSION " " FN_PREVIEW_LABEL;
+#else
     mw.window.title = sizeof(FN_BUILD_NUMBER) > 1 ? @"Fortuan Native " FN_DAW_VERSION @" (build " FN_BUILD_NUMBER @")"
                                                   : @"Fortuan Native " FN_DAW_VERSION;
+#endif
     mw.window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
     mw.window.minSize = NSMakeSize(640, 400);
     mw.window.delegate = del;
@@ -822,16 +875,37 @@ int main(int argc, const char* argv[]) {
       [NSNotificationCenter.defaultCenter addObserverForName:(__bridge NSString*)kMADimFlashingLightsChangedNotification
                                                       object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
     [mw.window makeFirstResponder:mw.view];
-    [mw.window makeKeyAndOrderFront:nil];
+    if (behind) [mw.window orderFront:nil];
+    else [mw.window makeKeyAndOrderFront:nil];
     mw.halfRes = mw.core->frame().prefs.flag("performance.halfRes");
     mw.updateDrawableSize();
-    [NSApp activateIgnoringOtherApps:YES];
+    if (!behind) [NSApp activateIgnoringOtherApps:YES];
+#ifdef FN_PREVIEW
+    if (selftestWindow.empty()) startFollower();
+#endif
+    // Ilja, 22 Dec 2026: always starts in full screen, the Mac's own one with its own desktop. Once the app has finished
+    // launching: before that macOS can ignore it. Not in the self-tests and benchmarks, which measure a window of a known size.
+    // Not when the preview comes back behind another app: full screen would switch the desktop under the user's hands.
+    if (!behind && mw.installed && mw.core->frame().prefs.flag("general.fullScreen"))
+      [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidFinishLaunchingNotification object:nil
+                                                       queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification*) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+          if (mw.core && !(mw.window.styleMask & NSWindowStyleMaskFullScreen)) mw.toggleFullScreen();
+        });
+      }];
     // asked to end from outside (kill, a script): keep the unsaved changes and end cleanly, it is not a crash
     signal(SIGTERM, SIG_IGN);
     static dispatch_source_t term = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
     dispatch_source_set_event_handler(term, ^{
+#ifdef FN_PREVIEW  // a new version waits while the song plays or records
+      static bool waiting = false;
+      if (waiting) return;
+      waiting = true;
+      endWhenIdle(mw);
+#else
       mw.core->endNow();
       _exit(0);
+#endif
     });
     dispatch_resume(term);
     [NSApp run];

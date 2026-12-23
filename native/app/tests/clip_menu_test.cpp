@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <set>
 #include <functional>
 #include <string>
 #include <thread>
@@ -13,6 +14,7 @@
 #include "arrange/warp_bar.h"
 #include "arrange/audio_bar.h"
 #include "spectral/view.h"
+#include "ai/ai.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
@@ -34,6 +36,8 @@
 #include "rest/rest_util.h"
 #include "spectral/view.h"
 #include "song/engine.h"
+#include "ai/ai.h"
+#include "pianoroll/piano_roll.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -567,6 +571,75 @@ void testAudio(Rig& R) {
   R.run("c1", "Split into stems…");
   R.settle();
   check(!R.app->ui().layers().empty(), "Split into stems opens");
+}
+
+// the chosen stems of a clip take its place: its times, its track's level; one undo step
+void testStems(Rig& R) {
+  auto split = [&](const std::string& id) {
+    R.run(id, "Split into stems…");
+    R.settle();
+    R.app->ai()->lastSplitInfo.clear();
+    if (auto* b = static_cast<ui::Button*>(R.findTop("Quick (sketch)"))) b->onClick();
+    if (auto* b = static_cast<ui::Button*>(R.findTop("Split"))) b->onClick();
+    return R.until([&] { return R.findTop("lane Original") != nullptr; });
+  };
+  auto only = [&](std::set<std::string> want) {
+    for (const char* n : {"Drums", "Bass", "Vocals", "Other"}) {
+      auto* t = static_cast<ui::Toggle*>(R.findTop(std::string("lane ") + n)->parent()->children()[0].get());
+      if (t->on() != (want.count(n) > 0)) { t->setOn(!t->on()); t->onChange(t->on()); }
+    }
+    auto* b = static_cast<ui::Button*>(R.findTop(want.size() == 1 ? "Add 1 track" : "Add " + std::to_string(want.size()) + " tracks"));
+    check(b != nullptr, "the add button counts " + std::to_string(want.size()));
+    if (b) b->onClick();
+    R.settle();
+  };
+  // c3 of the beat: starts at 8, 4 long, from 2 beats into its audio; c1 stays, so the track stays
+  R.fresh();
+  R.S->setTrackValue(0, "vol", .5, false);
+  R.A->edited();
+  size_t n = R.S->tracks.size(), steps = R.S->history().undoSteps().size();
+  check(split("c3") && R.S->tracks.size() == n, "splitting a clip adds nothing by itself");
+  R.shot("stems-listen");
+  only({"Drums", "Other"});
+  R.shot("stems-added");
+  bool ok = R.S->tracks.size() == n + 2 && R.S->tracks[0].id == "t1" && R.S->tracks[0].clips.size() == 1 && !R.clip("c3") && R.S->tracks[1].name == "Drums" && R.S->tracks[2].name == "Other";
+  for (size_t i = 1; ok && i < 3; ++i) {
+    const song::Track& t = R.S->tracks[i];
+    const song::Clip& c = t.clips.at(0);
+    ok = t.clips.size() == 1 && c.start == 8 && c.len == 4 && c.off == 2 && std::fabs(c.dur - 4) < 1e-6 && std::fabs(t.vol - .5) < 1e-6 && R.S->audio.at(c.buf).sr == 48000 &&
+         R.S->audio.at(c.buf).len == 4 * 48000;
+  }
+  check(ok, "the two chosen stems lie under the track where the clip was, at its level, and the clip is gone");
+  check(R.S->history().undoSteps().size() == steps + 1 && R.A->undo() && R.S->tracks.size() == n && R.clip("c3"), "one undo brings the clip back");
+  // a clip alone on its track: the track goes too, in the same undo step
+  R.fresh();
+  R.S->deleteClips({"c4"});
+  R.A->edited();
+  steps = R.S->history().undoSteps().size();
+  check(split("c2"), "the tune is split");
+  only({"Other"});
+  check(R.S->tracks.size() == n && R.S->trackIndex("t2") < 0 && R.S->tracks[1].name == "Other" && R.S->tracks[1].clips.size() == 1, "nothing else on the track: the stem takes its place");
+  check(R.S->history().undoSteps().size() == steps + 1 && R.A->undo() && R.S->trackIndex("t2") == 1 && R.clip("c2"), "one undo brings the track back");
+  // a repeated clip goes as one
+  R.S->repeatClip("c2", 24, false);
+  R.A->edited();
+  const size_t reps = R.S->chainOf("c2").size();
+  check(split("c2"), "the repeated tune is split");
+  only({"Other"});
+  check(reps > 1 && R.S->tracks[1].name == "Other" && R.S->tracks[1].clips.size() == reps && R.S->chainOf(R.S->tracks[1].clips[0].id).size() == reps, "a repeated clip goes with all its repeats");
+  // the clip is deleted while the window is open: the stems are not lost
+  R.fresh();
+  check(split("c3"), "split again");
+  R.S->deleteClips({"c3"});
+  R.A->edited();
+  only({"Drums"});
+  check(R.S->tracks.size() == n + 1 && R.S->tracks.back().name == "Drums" && R.S->tracks.back().clips[0].start == 0, "the clip is gone meanwhile: the stem is a new track from the start");
+  // Escape closes: nothing is added
+  R.fresh();
+  check(split("c1"), "split once more");
+  R.closeAll();
+  R.settle();
+  check(R.S->tracks.size() == n && R.clip("c1"), "closing the window adds nothing");
 }
 
 void testShared(Rig& R) {
@@ -1397,6 +1470,47 @@ void testPitch(Rig& R) {
 #include "clip_dock_checks.h"
 }  // namespace
 
+// the Generate window in the note editor, with the app's own wiring (with --engine: the clip is heard and played for real)
+void testGenerate(Rig& R) {
+  R.fresh();
+  song::Song* S = R.S;
+  const std::string id = S->addMidiClip(2, 12, 8);
+  R.A->edited(true);
+  R.A->openPianoRoll(id);
+  R.settle();
+  ui::View* g = R.app->ai()->openGenerate();
+  R.settle();
+  std::function<ui::View*(ui::View*, const std::string&)> button = [&](ui::View* v, const std::string& w) -> ui::View* {  // the title says Generate too
+    if (v->hidden()) return nullptr;
+    if (v->canFocus() && v->describe() == w) return v;
+    for (auto& k : v->children()) if (ui::View* f = button(k.get(), w)) return f;
+    return nullptr;
+  };
+  auto press = [&](const char* w) { auto* b = static_cast<ui::Button*>(button(g, w)); check(b != nullptr, std::string("Generate has ") + w); if (b) b->onClick(); R.settle(.3); };
+  const size_t steps = S->history().undoSteps().size();
+  press("Match");
+  check(R.find(g, "Tune: Pads") != nullptr, "Match picks the clip that plays at the same time");
+  if (gEngine) {
+    R.until([&] { return !R.app->ai()->generated.empty(); }, 20);
+    check(R.find(g, "Bars 4–5: A minor") || R.find(g, "Bars 4–5: F major") || R.find(g, "Bars 4–5: C major"), "Match says the key of the recording");
+    check(!R.app->ai()->generated.empty(), "and makes notes for it");
+    check(R.find(g, std::to_string(R.app->ai()->generated.size()) + " notes   Am  F") != nullptr, "for its chords, Am and F");
+  } else press("Melody");
+  R.shot("generate-match");
+  press("▶ Play");
+  R.until([&] { return R.A->playing(); }, 3);
+  check(R.A->playing() && !S->clipNotes(id).empty() && S->loopA == 12, "Play plays the clip in a loop");
+  check(R.A->pianoRoll()->notes.size() == S->clipNotes(id).size(), "the note editor shows the notes");
+  R.until([] { return false; }, 1);
+  check(R.find(g, "■ Stop") != nullptr, "and goes on playing");
+  press("■ Stop");
+  R.until([&] { return !R.A->playing(); }, 3);
+  check(!R.A->playing() && S->clipNotes(id).empty() && S->history().undoSteps().size() == steps, "Stop puts the clip back");
+  press("Generate");
+  check(!S->clipNotes(id).empty() && S->history().undoSteps().size() == steps + 1, "Generate writes them, one undo step");
+  R.closeAll();
+}
+
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
   std::string only;  // dock: just the clip devices in the dock
@@ -1423,6 +1537,7 @@ int main(int argc, char** argv) {
       testMidi(R);
       testAudio(R);
       testShared(R);
+      testStems(R);
       testWindows(R);
       testAddAudio(R);
       testEditor(R);
@@ -1432,7 +1547,8 @@ int main(int argc, char** argv) {
       testModes(R);
     }
     if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else testDock(R);
+    else if (only != "generate") testDock(R);
+    if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

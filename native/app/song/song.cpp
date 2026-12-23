@@ -161,6 +161,7 @@ bool decodePart(const std::string& bytes, const Audio& a, std::vector<float>& L,
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>&) { rebuild(); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -210,6 +211,7 @@ bool Song::open(const std::string& p, std::string& err) {
   }
   if (!openValue(song, n)) { err = "has no tracks"; return false; }
   putHistory(hist);
+  openPlugs(true);
   return true;
 }
 
@@ -248,6 +250,7 @@ bool Song::openValue(const Value& v, const std::string& nm) {
   fStore.load(songView(v));  // rebuilds (the store's listener)
   fSavedSeq = fStore.seq();
   fViewDirty = false;
+  openPlugs(false);
   return true;
 }
 
@@ -255,6 +258,7 @@ bool Song::undoInFile = true;
 int Song::undoKeep = 40;
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
+std::function<void(const Song&)> Song::beforeWrite;
 std::function<bool(const Song&, bool, fm::pf::History&)> Song::versionsForFile;
 
 std::vector<fm::pf::History::Version> Song::fileVersions() const {
@@ -308,6 +312,7 @@ void Song::setViewValue(const char* key, Value v) {
 
 bool Song::saveCopy(const std::string& p, std::string& err, bool history) const { return saveCopyOf(value(), p, err, history); }
 bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bool history) const {
+  if (beforeWrite) beforeWrite(*this);
   fm::pf::SaveInfo info;
   fm::pf::History hist;
   if (history && undoInFile) {
@@ -327,6 +332,7 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
 bool Song::save(const std::string& to, std::string& err) {
   std::string p = to.empty() ? path : to;
   if (p.empty()) { err = "the song has no file yet"; return false; }
+  if (beforeWrite) beforeWrite(*this);
   if (p.size() > 9 && p.compare(p.size() - 9, 9, ".audiolab") == 0) p = p.substr(0, p.size() - 9) + ".421";
   fm::pf::SaveInfo info;
   fm::pf::History hist;
@@ -1030,7 +1036,7 @@ void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double 
   const size_t m = L.size();
   const bool st = R.size() >= m && m;
   auto lv = std::make_shared<al::dsp::PeakLevels>();
-  lv->build(L.data(), st ? R.data() : nullptr, m);
+  lv->build(L.data(), st ? R.data() : nullptr, m, sr);
   p.levels = std::move(lv);
   if (p.n() > 0) return;
   p.frames = (double)m;
@@ -1081,12 +1087,14 @@ int Song::writeAudio(const std::string& dir, std::string& err) {
 
 namespace {
 std::function<bool(const std::string&, const std::string&)> gAra;
+std::function<std::string(const std::string&, const Value&)> gCortex;
 bool absPath(const std::string& f) { return !f.empty() && (f[0] == '/' || f[0] == '\\' || (f.size() > 2 && f[1] == ':')); }
 }  // namespace
 namespace { double gHeadroom = -6; }
 void setHeadroomDb(double db) { gHeadroom = std::clamp(db, -24.0, 0.0); }
 double headroomDb() { return gHeadroom; }
 double masterGainAt(double db) { return db <= -60 ? 0 : std::pow(10, gHeadroom / 20) * std::pow(10, db / 20); }
+void setCortexFiles(std::function<std::string(const std::string&, const Value&)> file) { gCortex = std::move(file); }
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok) { gAra = std::move(ok); }
 
 std::string Song::wavPath(const std::string& buf) const {
@@ -1303,6 +1311,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
   o.headroomDb = gHeadroom;
   Value sc = fm::scene::build(song, o);
   if (part) sc = fm::objWith(sc, fm::key("master"), Value::num(1));  // no headroom: it plays through the master again
+  sc = plugsInScene(sc);
   if (gAra) {  // task NUI13: ARA plug-in first on an audio track plays its clips
     Value nodes = sc.get("nodes");
     std::vector<Value> out;
@@ -1317,6 +1326,21 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
           L[0] = fm::objWith(f0, fm::key("p"), fm::objWith(p, fm::key("ara"), Value::boolean(true)));
           n = fm::objWith(n, fm::key("fx"), fm::makeArr(std::move(L)));
         }
+      }
+      out.push_back(n);
+    }
+    sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
+  }
+  if (gCortex) {  // Cortex: the models that are files (your own, and the downloaded real instruments)
+    const Value nodes = sc.get("nodes"), own = song.get("crxModels");
+    std::vector<Value> out;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      Value n = nodes.at(i), inst = n.get("inst");
+      if (inst.isObj() && text(inst.get("preset")) == "cortex") {
+        for (const char* k : {"ma", "mb", "mc", "md"})
+          if (const std::string id = text(inst.get(k)); !id.empty())
+            if (const std::string f = gCortex(id, own.get(id)); !f.empty()) inst = fm::objWith(inst, fm::key(std::string(k) + "file"), Value::str(f));
+        n = fm::objWith(n, fm::key("inst"), inst);
       }
       out.push_back(n);
     }

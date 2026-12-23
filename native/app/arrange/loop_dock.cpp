@@ -885,6 +885,37 @@ bool LoopDock::rulerPointer(const PointerEvent& e, SkPoint p) {
   return true;  // no song there to locate to
 }
 
+// ---- a launcher clip from a floating window: from here on it is a loop in the hand
+
+void LoopDock::carrySlot(int track, const std::string& scene, SkPoint p, bool over) {
+  if (!over) {
+    if (fG == G::Loop) { fG = G::None; fMoved = false; fT->invalidate(); }
+    return;
+  }
+  if (fG != G::Loop) { fG = G::Loop; fLoop = Loop{SkRect::MakeEmpty(), track, scene}; fGrab = 0; fMoved = true; fDirty = SkRect::MakeEmpty(); }
+  edge(p);
+  carry(p);
+}
+void LoopDock::dropSlot(SkPoint p, bool over) {
+  if (fG != G::Loop) return;
+  if (!over) { carrySlot(0, "", p, false); return; }
+  PointerEvent e;
+  e.kind = PointerEvent::Up;
+  pointer(e, p);
+}
+bool ArrangeScreen::carrySlot(int track, const std::string& scene, SkPoint win) {
+  const SkRect r = fTimeline->winRect();
+  const bool over = window() && fMode != Mode::Clips && window()->viewAt(win) == fTimeline;
+  dock()->carrySlot(track, scene, {win.x() - r.left(), win.y() - r.top()}, over);
+  return over;
+}
+bool ArrangeScreen::dropSlot(SkPoint win) {
+  const SkRect r = fTimeline->winRect();
+  const bool over = window() && fMode != Mode::Clips && window()->viewAt(win) == fTimeline;
+  dock()->dropSlot({win.x() - r.left(), win.y() - r.top()}, over);
+  return over;
+}
+
 // ---- a song clip dragged out of the song
 
 bool LoopDock::drag(const std::string& clipId, SkPoint p, double grab) {

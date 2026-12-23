@@ -129,6 +129,9 @@ std::string ArrTimeline::hintAt(SkPoint p) const {
     case T::Pointer: case T::Warp: case T::Pitch: break;
     default: return std::string(toolInfo(tool).name) + " · " + toolInfo(tool).what;
   }
+  if (const PianoRoll* R = fS->pianoRoll(); R && tool == T::Pointer && R->canPick(h.clipId))
+    return std::string(R->isBehind(h.clipId) ? "Shift-click: no longer behind the notes" : "Shift-click: show it behind the notes") +
+           (S->tracks[h.track].clips[h.clip].midi ? " · Click: edit its notes" : "") + " · Drag: move · Right-click: menu";
   switch (h.zone) {
     case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat the clip · Alt: off the grid · Lower half: change its length";
     case ArrHit::ResizeR: return "Drag: change the clip's length · Alt: off the grid · Upper half: repeat it";
@@ -224,6 +227,7 @@ std::string ArrRuler::hintAt(SkPoint p) const {
 std::string PrCanvas::hintAt(SkPoint p) const {
   const bool keys = p.x() < KEYW;
   if (keys && fR->inClip && p.y() < RUL) return "Fold: only the rows that hold notes";
+  if (velBtn().contains(p.x(), p.y())) return std::string(fR->velLane ? "Click: hide the lane" : "Click: show how hard the notes play") + " · Right-click: how velocity is shown";
   if (p.y() < RUL0) return "Click: move the playhead";
   if (p.y() < RUL) return "Chords · Click: hear one · Right-click: menu";
   if (keys) return p.y() < gridBottom() ? "Click: hear the note · Shift: select every note of this pitch" : "";
@@ -255,12 +259,14 @@ std::string PrCanvas::hintAt(SkPoint p) const {
 
 std::string MixerStrip::hintAt(SkPoint p) const {
   switch (hit(p).part) {
-    case Fader: return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
+    case Fader: if (fP->opts.meters) return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB";
+      return "Volume · Drag up or down · Shift: fine · Double-click: 0 dB · Right-click: menu";
     case Pan: return "Pan · Drag · Shift: fine · Double-click: centre";
     case Send: return "Send · Drag sideways · Right-click: before or after the fader, remove";
     case Grip: return "Strip width · Drag · Double-click: normal";
     case FxSlot: return "Effect · Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
     case Out: return "Output · Click: where the sound goes · Drag: a cable to a group or return · Alt: a send";
+    case Peak: return "Highest level so far · Click: start again · Shift-click: every channel";
     default: return {};
   }
 }

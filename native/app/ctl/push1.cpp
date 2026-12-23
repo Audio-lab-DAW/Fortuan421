@@ -445,6 +445,12 @@ bool Push1::message(const uint8_t* b, size_t n) {
   return true;
 }
 
+std::set<int> Push1::heldNotes() const {
+  std::set<int> r;
+  for (auto& [n, tp] : fHeldPitch) r.insert(tp.second);
+  return r;
+}
+
 void Push1::mirrorPad(int i, bool down, int vel) {
   if (i < 0 || i > 63) return;
   padMsg(36 + i, vel, down);
@@ -1378,8 +1384,7 @@ void Push1::wantPads(Want& w) {
   const uint8_t tc = sel >= 0 && sel < (int)ts.size() ? colorOf(ts[sel].rgb) : kWhite;
   std::vector<int> sc = fM.scale();
   const int root = fM.keyRoot();
-  std::set<int> heldPitch;
-  for (auto& [n, tp] : fHeldPitch) heldPitch.insert(tp.second);
+  const std::set<int> heldPitch = heldNotes();
   const int arpNow = fArp.sounding();
   for (int y = 0; y < 8; y++)
     for (int x = 0; x < 8; x++) {

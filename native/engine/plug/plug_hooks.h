@@ -9,6 +9,9 @@
 //           instance>","state":"<base64 of the plug-in's own state, optional>"}
 // The engine keeps each instance by its key across project loads, so re-sending the project does not reload a plug-in
 // (Kontakt takes 1.5 s) or lose what was set in its window; the state is applied only when it changed.
+// Fortuan Native adds "open" (the number of the opened song): the state then goes in once per opened song, so an older copy
+// of it in a later scene never takes back what was set since; and "from" (a duplicated device's first key): the new
+// instance starts as that one is now.
 #pragma once
 #include <functional>
 #include <memory>

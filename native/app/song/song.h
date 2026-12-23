@@ -288,6 +288,15 @@ class Song {
   // things the song keeps that are no edit (the devices floating over the arrangement): saved with it, never in the undo history
   fm::Value viewValue(const char* key) const { return fFile.view.get(key); }
   void setViewValue(const char* key, fm::Value v);
+  // ---- the settings of the song's VST3 plug-ins (song/plugs.cpp), by the plug-in's key; they are no undo steps
+  std::string plugState(const std::string& key) const;                  // base64, "" = as the plug-in starts
+  bool setPlugState(const std::string& key, const std::string& state);  // false = it is that already
+  bool knowsPlug(const std::string& key) const { return fPlugKeys.count(key) > 0; }  // a plug-in of this song, or of its undo steps
+  fm::Value withPlugStates(const fm::Value& v) const;                    // a song value or a device that leaves this song
+  uint64_t plugEdits = 0;                                               // grows when settings changed
+  uint64_t keepMark() const { return fStore.seq() + plugEdits; }        // another number = something to keep (autosave)
+  static std::function<void(const std::string& key)> plugCopied;         // a plug-in was duplicated: its settings are wanted now
+  static std::function<void(const Song&)> beforeWrite;                  // a file of this song is about to be made
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
   bool save(const std::string& path, std::string& err);
   static bool undoInFile;  // Settings > Project: the undo history goes into the song file, this many steps of it
@@ -332,7 +341,10 @@ class Song {
     int n = 1;
   };
   bool openRepeats(const std::string& id, Repeats& r) const;
-  bool layRepeats(Repeats& r, double a, double b, bool live);
+  bool layRepeats(Repeats& r, double a, double b, bool live, const char* name = "Repeat clip");
+  // every repeat of the chain gets `len` beats, their number stays; from = the chain when the drag began, r = the same, for its
+  // clips' ids. left: the end stays where it is and the content starts later or earlier
+  bool resizeRepeats(const Repeats& from, Repeats& r, double len, bool left, bool live);
   std::vector<std::string> chainOf(const std::string& id) const;  // the repeats in time order; a lone clip = itself
   bool unlockRepeat(const std::string& id);  // this repeat becomes a clip of its own, no longer linked
   bool repeatClip(const std::string& id, double end, bool live);                  // the chain of repeats reaches `end`
@@ -533,6 +545,7 @@ class Song {
   std::string playNodeJson(const std::string& track, const std::vector<fm::Value>& clips) const;
   std::string trackClipsJson(const std::string& track) const { return playNodeJson(track, songClips(track)); }
   void endGesture() { fStore.closeStep(); fLive = false; }
+  void endLive() { fLive = false; }  // the same, but amendNext() can still join the next edit to this step
   // a track's knob (stage 7b: "pan" -1..1, "vol" 0..1 fader position) as one undo step, or part of a drag (live)
   bool setTrackValue(int track, const char* key, double v, bool live);
   const std::vector<Pt>* lanePoints(int track, const std::string& key, const std::string& clipId) const;
@@ -563,6 +576,9 @@ class Song {
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
   // the song's own wavetables (S.wtu) and what the instruments make of the change, as one undo step. inst: the new value of a
   // track's instrument, or null to leave it
+  // a Cortex model of the song's own (S.crxModels: {name, g, b64, p64}), and the Cortex of track `ti` plays it as its model
+  // `key` ("ma".."md"); -1 = no track. One undo step
+  bool setCortexModel(int ti, const std::string& key, const std::string& id, fm::Value model, const char* label);
   void setTables(fm::Value wtu, const char* label, const std::function<fm::Value(const fm::Value& inst)>& inst);
   fm::Value clipValue(const std::string& clipId) const;
   // ---- task RST-A: whole tracks (song/track_ops.cpp), the web app's track menu. One undo step each; tracks by index
@@ -695,6 +711,13 @@ class Song {
   std::string addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut = nullptr);
   // one undo step: a new audio track after track `after` (past a group's members, in its group; -1 = at the end) with one clip
   std::string addAudioTrack(int after, const std::string& trackName, const std::string& buf, double beat, const std::string& clipName, const char* label, int* trackOut = nullptr);
+  // one undo step: split stems as audio tracks, one per stem (its buffer from addAudio). clip = the clip they were split
+  // from: they come under its track in its place (a repeated clip with all its repeats), with its length, warp, fades and
+  // envelopes and the track's level, pan, sends and output, and the clip goes; its track goes too when nothing else is on
+  // it. clip "" = new tracks at the end, from beat 0. false = no such clip, or its track is frozen
+  struct Stem { std::string name, buf; SkColor color = 0xff4cc9f0; };
+  bool onlyClips(int track) const;  // an audio track with nothing else on it, and nothing that listens to it
+  bool addStems(const std::string& clip, const std::vector<Stem>& stems, int* firstTrack = nullptr);
   const std::string& audioDir() const { return fAudioDir; }
   // the pictures saved at the front of every .421 (preview/icon.png 512x512, preview/wide.png 1280x720, read by the
   // Finder / Explorer thumbnail extensions), as {name, png}; set by the app's file services (empty = none)
@@ -747,6 +770,12 @@ class Song {
   fm::pf::Song fFile;  // the file as read (raw copies of audio and unchanged pieces on save)
   uint64_t fSavedSeq = 0;
   bool fViewDirty = false;
+  void openPlugs(bool tidy);
+  void settlePlugs(fm::Tx& tx);
+  fm::Value plugsInScene(const fm::Value& scene) const;
+  uint64_t fOpenNo = 0;
+  std::set<std::string> fPlugKeys;
+  std::map<std::string, std::string> fPlugFrom;  // a copy -> the key it was made from, until its settings are known
   bool fLive = false;
   fm::Tx tx(const char* label, bool live);
   bool done(fm::Tx& t, bool live);
@@ -771,6 +800,8 @@ SkColor parseColor(std::string_view css, SkColor fallback);
 
 // task NUI13 (ARA, as the page's nbAraFx): when set, the first plug-in on an audio track that the filter says offers ARA
 // (by its bundle path and uid) gets "ara":true in the scene and plays the track's clips. Null = off (the default).
+// the file of a Cortex's model: `id` as in inst.ma, `model` = the song's own one ({name, g, b64, p64}) or nothing; "" = none
+void setCortexFiles(std::function<std::string(const std::string& id, const fm::Value& model)> file);
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok);
 // Settings > Audio > Internal headroom and Bit-perfect: how much quieter than its fader the master runs (-6 dB as it comes).
 // The scene (playing and exports) and every live move of the master level read it here.

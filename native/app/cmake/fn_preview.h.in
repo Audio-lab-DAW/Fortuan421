@@ -1,0 +1,4 @@
+// made by CMake (native/app/CMakeLists.txt) from fn_preview.h.in; only main_mac.mm reads it
+#pragma once
+#define FN_PREVIEW_LABEL "@FN_PREVIEW_LABEL@"
+#define FN_PREVIEW_SCRIPT "@FN_PREVIEW_SCRIPT@"

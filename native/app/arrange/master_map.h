@@ -46,6 +46,9 @@ class MasterMap {
   // the lane: `row` in the timeline's points, beat x0 at the left edge, clip = what is being redrawn
   void paint(SkCanvas* c, const Ctx& x, const SkRect& row, const SkRect& clip, const song::Song& s, double x0, double ppb, double masterGain, bool rendering) const;
 
+  // the loudness alone, for the song overview: bars on a plain row; x0 = where beat 0 is, points
+  void paintSimple(SkCanvas* c, const SkRect& row, const SkRect& clip, float x0, double ppb, double masterGain) const;
+
  private:
   void estimate(const song::Song& s, std::vector<Cell>& e, std::vector<float>& amp) const;
   void refresh(int a, int b);            // fShow and fLu from the estimate and the measurements

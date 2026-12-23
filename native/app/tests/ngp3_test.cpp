@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "arrange/song_overview.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
@@ -110,9 +111,13 @@ int main(int argc, char** argv) {
   R.run("snap.toggle");
   check(P.text("arrange.snap") == "1/32", "Snap back on at the last step");
   const bool ov = A->overview() && !A->overview()->hidden();
+  R.run("view.mapOverview");
+  check(A->overview() && A->overview()->hidden() == ov, "The song picture in the Map hides / shows");
+  R.run("view.mapOverview");
   R.run("view.overview");
-  check(A->overview() && A->overview()->hidden() == ov, "Song overview hides / shows");
+  check(A->songOverview()->isOpen(), "Song overview opens");
   R.run("view.overview");
+  check(!A->songOverview()->isOpen(), "and closes");
   for (int i = 0; i < 3; ++i) { R.run("transport.tapTempo"); std::this_thread::sleep_for(std::chrono::milliseconds(500)); }
   check(std::fabs(S->bpm - 120) < 8, "Tap tempo: taps half a second apart set about 120 BPM (" + std::to_string(S->bpm) + ")");
   // metronome: the setting and the click line for the engine

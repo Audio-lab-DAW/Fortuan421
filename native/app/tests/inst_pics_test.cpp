@@ -21,6 +21,7 @@
 #include "devices/drum_pads.h"
 #include "devices/inst_pics.h"
 #include "devices/mouth_kit.h"
+#include "devices/preset_wheel.h"
 #include "devices/song_link.h"
 #include "files/files.h"
 #include "files/voice_in.h"
@@ -85,6 +86,7 @@ int main(int argc, char** argv) {
     if (a == "--out") out = argv[i + 1];
     else if (a == "--part") std::sscanf(argv[i + 1], "%d/%d", &part, &parts);
   }
+  { std::error_code ec; if (!part) fs::remove_all(out + "/state", ec); }  // own presets of an earlier run
   fs::create_directories(out + "/state");
   song::useThalamus(argv[0]);
   const auto& cat = dev::Catalog::get();
@@ -385,6 +387,8 @@ int main(int argc, char** argv) {
         auto* kd = D->chain()->panel("kd");
         check(kd && kd->state().pad == 0, "kit: the pad's Kick designer stands beside the kit");
         if (kd) {
+          D->chain()->reveal("inst");  // the new device came into view as a whole: back to the pads
+          settle(0.2);
           const float a0 = click(cell(0, false));
           kd->setValue("len", 0.9);
           settle(0.7);
@@ -421,6 +425,226 @@ int main(int argc, char** argv) {
         const float k = click(cell(0, false));
         check(k > 0.05f, "kit: a pad plays its slice of a recording (" + std::to_string(k) + ")");
       }
+    }
+    {  // the preset wheel over a playing song: real clicks and keys (devices/preset_wheel.h)
+      const std::string file = out + "/wheel.421";
+      {
+        std::string notes;  // 16ths, and a second track with a held note under a compressor
+        for (int i = 0; i < 256; ++i) notes += std::string(i ? "," : "") + "{\"s\":" + std::to_string(i * 0.25) + ",\"l\":0.2,\"p\":40,\"v\":0.9}";
+        const std::string head = "[{\"id\":\"c1\",\"name\":\"C\",\"start\":0,\"len\":64,\"off\":0,\"notes\":[";
+        Value v = songWith(dev::newInst(*cat.inst("acen")), 40);
+        Value t = fm::objWith(v.get("tracks").at(0), fm::key("clips"), parse(head + notes + "]}]"));
+        Value u = fm::objWith(fm::objWith(t, fm::key("id"), Value::str("t2")), fm::key("inst"), parse("{\"preset\":\"saw\"}"));
+        u = fm::objWith(u, fm::key("fx"), parse("[{\"id\":\"f1\",\"type\":\"comp\",\"on\":true,\"p\":{}}]"));
+        u = fm::objWith(u, fm::key("clips"), parse(head + "{\"s\":0,\"l\":64,\"p\":40,\"v\":0.9}]}]"));
+        song::Song s;
+        s.openValue(fm::objWith(v, fm::key("tracks"), fm::makeArr({t, u})), "Wheel");
+        std::string err;
+        check(s.save(file, err), "wheel: saved " + err);
+      }
+      check(openSong(file), "wheel: opens");
+      app->showArrangement(true);
+      app->showDevices(true);
+      app->arrangement()->selectTrack(0);
+      settle(0.7);
+      auto* A = app->arrangement();
+      auto* S = A->song();
+      auto* D = app->devicesDock();
+      auto& E = A->engine();
+      for (int i = 0; i < 400 && E.loading(); ++i) settle(0.02);
+      int on = 0;
+      auto track = [&] { return S->value().get("tracks").at((size_t)on); };
+      auto wheel = [&]() -> dev::PresetWheel* {
+        ui::View* t = app->ui().topLayer();
+        return t && t->describe() == "preset wheel" ? static_cast<dev::PresetWheel*>(t) : nullptr;
+      };
+      auto click = [&](SkPoint q) {
+        app->pointer({PointerEvent::Move, q.x(), q.y()});
+        app->pointer({PointerEvent::Down, q.x(), q.y(), 0, 1, 0});
+        app->pointer({PointerEvent::Up, q.x(), q.y(), 0, 1, 0});
+        settle(0.25);
+      };
+      auto key = [&](Key k, bool repeat = false) { KeyEvent e; e.key = k; e.repeat = repeat; app->key(e); };
+      auto tap = [&](Key k) { key(k); settle(0.25); };
+      auto spot = [&](dev::PresetWheel::Part q, int rel = 0) {
+        const SkRect w = wheel()->winRect(), r = wheel()->rect(q, rel);
+        return SkPoint{w.left() + r.centerX() * wheel()->winScale(), w.top() + r.centerY() * wheel()->winScale()};
+      };
+      auto roll = [&](float dy, uint32_t mods) {
+        const SkPoint q = spot(dev::PresetWheel::Row);
+        ScrollEvent w;
+        w.x = q.x(); w.y = q.y(); w.dy = dy; w.mods = mods;
+        app->pointer({PointerEvent::Move, w.x, w.y});
+        app->scroll(w);
+        settle(0.2);
+      };
+      auto png = [&](const std::string& n) { SkPixmap pm; SkFILEWStream f((out + "/" + n).c_str()); if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {}); };
+      auto loud = [&] {  // the loudest the track gets in the next 0.3 s
+        std::vector<std::pair<std::string, song::Meter>> m;
+        E.meters(m);
+        float peak = 0;
+        for (int i = 0; i < 20; ++i) {
+          settle(0.016);
+          m.clear();
+          if (E.meters(m)) for (auto& [id, k] : m) if (id == (on ? "t2" : "t1")) peak = std::max({peak, (float)k.l, (float)k.r});
+        }
+        return peak;
+      };
+      A->play(0);
+      settle(0.5);
+      check(A->playing(), "wheel: the song plays");
+      for (const std::string id : {"inst", "f1"}) {
+        const std::string n = "wheel " + id + ": ";
+        auto panel = [&] { return D->chain()->panel(id); };
+        auto device = [&] { return fm::json::toText(id == "inst" ? track().get("inst") : track().get("fx").at(0)); };
+        auto now = [&] { return panel()->presetIndex(); };
+        auto boxRect = [&] {
+          std::function<ui::View*(ui::View*)> find = [&](ui::View* v) -> ui::View* {
+            if (v->tip.rfind("Presets:", 0) == 0) return v;
+            for (auto& k : v->children()) if (auto* f = find(k.get())) return f;
+            return nullptr;
+          };
+          return find(panel())->winRect();
+        };
+        auto box = [&] { return boxRect().center(); };
+        on = id == "inst" ? 0 : 1;
+        A->selectTrack(on);
+        settle(0.5);
+        panel()->applyPreset(2);
+        settle(0.4);
+        const int p0 = now();
+        const std::string d0 = device();
+        const size_t u0 = S->history().undoSteps().size();
+        click(box());
+        check(wheel() && wheel()->highlighted() == p0, n + "a click opens it on the playing preset");
+        if (!wheel()) continue;
+        png("wheel-" + id + ".png");
+        roll(-1, 0);
+        check(wheel()->highlighted() != p0 && now() == p0, n + "the mouse wheel only browses");
+        click(spot(dev::PresetWheel::Down));
+        check(now() == p0, n + "its arrows only browse");
+        const std::string g0 = wheel()->group();
+        const bool groups = panel()->presetGroups().size() > 1;
+        if (groups) {
+          click(spot(dev::PresetWheel::Right));
+          check(wheel()->group() != g0 && now() == p0, n + "a group arrow only browses (" + g0 + " > " + wheel()->group() + ")");
+          roll(-1, kShift);
+          check(now() == p0, n + "Shift and the wheel only browse");
+        }
+        check(device() == d0 && S->history().undoSteps().size() == u0, n + "browsing leaves the song alone");
+        tap(Key::Down);
+        const int p1 = now();
+        check(p1 != p0 && p1 == wheel()->highlighted() && device() != d0, n + "Down loads the next preset into the song");
+        check(A->playing(), n + "the song plays on");
+        const float k = loud();
+        check(k > 0.001f, n + "and is heard (" + std::to_string(k) + ")");
+        if (groups) {
+          tap(Key::Right);
+          check(now() == p1 && wheel()->highlighted() != p1, n + "Right changes the group and loads nothing");
+          png("wheel-" + id + "-group.png");
+        }
+        tap(Key::Up);
+        const int p2 = now();
+        check(p2 != p1, n + "Up loads");
+        const double b0 = A->beatNow();
+        for (int i = 0; i < 6; ++i) tap(Key::Down);
+        check(A->playing() && A->beatNow() > b0, n + "six more while the song goes on");
+        check(S->history().undoSteps().size() == u0 + 1, n + "all in one undo step (" + std::to_string(S->history().undoSteps().size() - u0) + ")");
+        const int b4 = now();
+        size_t row = 1;  // presets in this group: the turns below must not end where they began
+        for (auto& g : panel()->presetGroups()) if (g.name == wheel()->group()) row = g.at.size();
+        for (int i = 0; i < (row == 3 ? 2 : 3); ++i) key(Key::Down, true);
+        check(now() == b4, n + "a held key turns the wheel first");
+        settle(0.3);
+        check(now() == wheel()->highlighted() && now() != b4, n + "and loads where it rests");
+        tap(Key::Space);
+        check(!A->playing() && wheel(), n + "Space stops the song, the wheel stays");
+        tap(Key::Space);
+        check(A->playing(), n + "and starts it");
+        key(Key::Escape);
+        settle(0.4);
+        check(!wheel() && device() == d0 && now() == p0, n + "Esc puts the old sound back");
+        check(S->history().undoSteps().size() == u0, n + "with no undo step left behind");
+        // the box keeps its size whatever the preset is called
+        {
+          float lo = 1e9f, hi = 0, wlo = 1e9f, whi = 0;
+          for (int i = 0; i < (int)panel()->def().presets.size(); ++i) {
+            panel()->applyPreset(i);
+            settle(0.034);
+            const SkRect b = boxRect(), w = panel()->winRect();
+            lo = std::min(lo, b.width()); hi = std::max(hi, b.width());
+            wlo = std::min(wlo, w.width()); whi = std::max(whi, w.width());
+          }
+          check(hi - lo < 0.01f && whi - wlo < 0.01f, n + "the box and the device keep their width (" + std::to_string(lo) + " to " + std::to_string(hi) + ")");
+          while (S->history().undoSteps().size() > u0) A->undo();
+          settle(0.4);
+        }
+        // a click on a row, on the middle one, outside, undo
+        click(box());
+        click(spot(dev::PresetWheel::Row, 1));
+        const int p3 = now();
+        check(wheel() && p3 != p0, n + "a click on a row loads it, the wheel stays");
+        click(spot(dev::PresetWheel::Row));
+        check(!wheel() && now() == p3, n + "a click on the middle row closes it (" + std::to_string(p3) + " > " + std::to_string(now()) + (wheel() ? ", open)" : ")"));
+        A->undo();
+        settle(0.4);
+        check(device() == d0, n + "one undo brings the old sound back");
+        click(box());
+        key(Key::Down);
+        for (int i = 0; i < 2; ++i) key(Key::Down, true);
+        const int at = wheel()->highlighted();
+        app->pointer({PointerEvent::Down, 700, 300, 0, 1, 0});
+        app->pointer({PointerEvent::Up, 700, 300, 0, 1, 0});
+        settle(0.4);
+        check(!wheel() && now() == at, n + "a click outside keeps the last one, a quick key included");
+        // something else changed meanwhile: Esc takes back this device only
+        click(box());
+        const std::string d1 = device();
+        tap(Key::Down);
+        S->setTrackNum(on, "vol", 0.5);
+        A->edited(false);
+        settle(0.2);
+        tap(Key::Escape);
+        check(device() == d1 && std::fabs(track().get("vol").num() - 0.5) < 1e-9, n + "Esc leaves other changes alone");
+        // turned by hand: no preset plays
+        const auto& def = panel()->def();
+        const std::string dial = def.params.front().k;
+        panel()->setValue(dial, def.params.front().fromNorm(0.37));
+        settle(0.7);
+        const std::string d2 = device();
+        click(box());
+        check(wheel() && now() < 0, n + "own settings: no preset is marked");
+        tap(Key::Enter);
+        check(!wheel() && device() == d2, n + "Enter without turning leaves them");
+        tap(Key::Down);
+        check(wheel() && now() == wheel()->highlighted() && now() >= 0 && device() != d2, n + "Down on the box opens it and loads");
+        tap(Key::Escape);
+        check(device() == d2 && now() < 0, n + "Esc brings the own settings back");
+      }
+      // saving one, and it is in the wheel
+      auto* p = D->chain()->panel("f1");
+      SkRect pr = p->winRect();
+      p->openPresets(SkRect::MakeXYWH(pr.left() + 60, pr.top() + 10, 90, 20));
+      settle(0.2);
+      click(spot(dev::PresetWheel::Save));
+      check(app->ui().focused() && app->ui().focused()->typing(), "wheel: Save as my preset asks for a name");
+      { TextEvent te; te.utf8 = "Mine"; app->text(te); }
+      tap(Key::Enter);
+      p = D->chain()->panel("f1");
+      check(p->ownNames().size() == 1 && p->presetText() == "Mine", "wheel: it is kept (" + p->presetText() + ")");
+      p->openPresets(SkRect::MakeXYWH(pr.left() + 60, pr.top() + 10, 90, 20));
+      settle(0.2);
+      check(wheel() && wheel()->group() == "My presets", "wheel: under My presets");
+      png("wheel-own.png");
+      tap(Key::Right);
+      tap(Key::Down);
+      const std::string other = p->presetText();
+      tap(Key::Left);
+      tap(Key::Down);
+      if (wheel()) tap(Key::Enter);
+      check(other != "Mine" && D->chain()->panel("f1")->presetText() == "Mine", "wheel: an own preset loads like the others");
+      A->togglePlay();
+      settle(0.3);
     }
     {  // keys, pads, buttons and tabs inside the pictures, by real clicks
       auto inst = [&] { return app->arrangement()->song()->value().get("tracks").at(0).get("inst"); };
@@ -482,6 +706,17 @@ int main(int argc, char** argv) {
       check(piano->pitchAt(panel()->state(), size(), {11, size().height() - 12}) == 21 && piano->pitchAt(panel()->state(), size(), {size().width() - 12, size().height() - 12}) == 108,
             "piano: the first and the last key");
       check(press(at(size().width() / 2, size().height() - 14)) > 0.002f, "piano: a key is heard");
+      for (const char* k : {"hnoise", "knoise"}) {  // the mechanism's sliders reach the ear in the app, not only in the lab
+        for (const char* o : {"hnoise", "knoise", "dnoise", "pnoise", "room", "board"}) panel()->setValue(o, 0);
+        settle(0.7);
+        const float without = press(at(size().width() / 2, size().height() - 14));
+        settle(0.7);
+        panel()->setValue(k, 100);
+        settle(0.2);
+        const float with = press(at(size().width() / 2, size().height() - 14));
+        check(with > without * 1.1f, std::string("piano: ") + k + " at 100 % is heard over the note (" + std::to_string(without) + " to " + std::to_string(with) + ")");
+        settle(0.7);
+      }
 
       // Mouth Kit: seven pads, their own dials
       open("vxkit", start("vxkit"));
@@ -777,9 +1012,13 @@ int main(int argc, char** argv) {
       settle(0.2);
       png("voice-real-cortex");
       V.ask(id, dev::VoiceAsk::Test, {});
-      V.ask(id, dev::VoiceAsk::Listen, {});
+      check(V.listens(id), "Cortex: its microphone is on without a click");
       const float ctx = loud(id, 6);
-      check(ctx > 0.01f, "Listen: Cortex plays from the input (" + std::to_string(ctx) + ")");
+      check(ctx > 0.01f, "Cortex plays from the input (" + std::to_string(ctx) + ")");
+      setenv("AL_NULL_INPUT_TONE", "110", 1);  // a low voice
+      settle(1);
+      const float low = loud(id, 3);
+      check(low > 0.05f, "and from a low voice (" + std::to_string(low) + ")");
       V.ask(id, dev::VoiceAsk::Listen, {});
       unsetenv("AL_NULL_INPUT_TONE");
 

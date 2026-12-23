@@ -91,12 +91,18 @@ struct ClipTrackInfo {
   uint32_t color = 0xff7a8bff;
   std::vector<std::pair<double, double>> clips;  // start, length (beats)
 };
+struct ClipWaveCell { float peak = 0; bool heard = false; };  // the master's level (linear); heard = played, else an estimate
 class ClipLogHost {
  public:
   virtual ~ClipLogHost() = default;
-  virtual std::vector<ClipTrackInfo> tracks() = 0;
+  virtual std::vector<ClipTrackInfo> tracks() = 0;  // groups too
   virtual double songBeats() = 0;
-  virtual void locate(const std::string& track, double beat) = 0;  // locate + select the track ("@master" = no track)
+  virtual std::vector<ClipWaveCell> wave() = 0;     // one cell per quarter beat
+  virtual std::string clock(double beat) = 0;       // the song's time there, "1:17.3"
+  virtual void locate(double beat) = 0;             // only the playhead
+  virtual void go(const ClipPlace& p) = 0;          // the arrangement and the Mixer show what clipped
+  virtual SkRect shown(const ClipPlace& p) = 0;     // the Mixer channel that go() opened, window points (empty = none)
+  virtual void why(const ClipPlace& p) = 0;         // "Why is this clipping?" about this place
 };
 class ClipMapView;
 ui::View* openClipLog(ui::Window& w, ClipLog& log, ClipLogHost& host);

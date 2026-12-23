@@ -103,9 +103,14 @@ class Lit {
   void edge(const SkRect& r, float radius);    // the light on a raised control's edge
   void screen(const SkRect& r, float radius);  // the light on a sunk-in box's walls
   static constexpr float kHalo = 20;           // how far the glow reaches, points
+  // The strengths (Ilja, 22 Dec 2026). The glow was .88 of the lamp's colour at the button's edge: 80% weaker = .176.
+  // Light caught by an edge was .805 at the lamp: 20% weaker = .644. A sunk-in black screen gives back .6 of what a
+  // button's edge does, a button that is lit itself .35 (its own light drowns what falls on it).
+  static constexpr float kGlow = 0.176f, kCast = 0.644f, kScreen = 0.6f, kOnFace = 0.35f;
+  static int stale;  // tests: buttons drawn off while named a lamp (a glow that would stay behind); must stay 0
 
  private:
-  void draw(const SkRect& r, float radius, int mode);
+  void draw(const SkRect& r, float radius, int mode, float reflects);
   View* fV;
   SkCanvas* fC;
   const Ctx& fX;
