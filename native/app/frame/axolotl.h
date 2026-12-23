@@ -45,6 +45,10 @@ AxoHost& axolotlHost();
 void axolotlTimeUp();   // AppCore::timeUp: the next picture of every card that turns
 void axolotlTurn();     // something that decides whether they may move changed
 
+// the room it needs over a whole turn at elev 10, dist 8, gills and fins included, in units from its centre
+// (measured by tests/ease_test.cpp)
+inline constexpr float kAxoSide = 1.30f, kAxoUp = 0.78f, kAxoDown = 1.32f;
+
 class AxolotlCard : public ui::View {
  public:
   AxolotlCard();
