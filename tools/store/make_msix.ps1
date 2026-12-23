@@ -1,13 +1,13 @@
 # Packs the Windows app (the unzipped folder "Fortuan Native") as an unsigned .msix for the Microsoft Store, which signs it.
 #   pwsh tools/store/make_msix.ps1 -App "x/Fortuan Native" -Version 1.837 -Build 779 -Out Fortuan-Store.msix
 param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][int]$Build,
-      [Parameter(Mandatory)][string]$Out, [string]$Name, [string]$Publisher, [string]$PublisherName, [string]$DisplayName)
+      [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = 'Stop'
-# without Partner Center's values the package is only good for a test
-if (!$Name) { $Name = 'Fortuan.StoreTest' }
-if (!$Publisher) { $Publisher = 'CN=Fortuan Store Test' }
-if (!$PublisherName) { $PublisherName = 'Fortuan Store Test' }
-if (!$DisplayName) { $DisplayName = 'Fortuan' }
+# Partner Center > Fortuan > Product identity (Store ID 9P05V47HX6KB). Public values: every Store package carries them.
+$Name = 'Fortuan.Fortuan'
+$Publisher = 'CN=DD287CCB-F8ED-4B96-8E03-B00ABB52646D'
+$PublisherName = 'Fortuan'
+$DisplayName = 'Fortuan'   # must be the reserved name
 if ($Version -notmatch '^[1-9]\d*\.\d+$') { throw "version '$Version' is not like 1.837" }
 $full = "$Version.$Build.0"   # the Store wants 0 as the last number
 
