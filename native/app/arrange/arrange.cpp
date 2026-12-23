@@ -660,6 +660,8 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s) {
   float w = timelineWidth() > 50 ? timelineWidth() : 1000;
   fV.ppb = std::clamp(w / std::min(fSong->endBeat + 8, 256.0), 2.0, 60.0);
   fCursor = fBeat = 0;
+  liveValues.clear();
+  fHdrDrawn.clear();
   sel.clear();
   fArmed.clear();
   fInLive = false;
@@ -744,6 +746,7 @@ void ArrangeScreen::songChanged(bool reload) {
   if (fPiano) fPiano->songChanged();
   updateChordRow();
   fTempoHead->beatTo(fBeat);
+  updateLiveValues(fBeat);
   syncSectionRow();
   refreshButtons();
   if (reload) reloadEngine();
@@ -1090,7 +1093,7 @@ void ArrangeScreen::locate(double b) {
   fTimeline->stopGlide();
   fCursor = std::max(0.0, b);
   if (playing()) { fEngine->play(fCursor); fLaunch.jumped(fCursor); }
-  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); }
+  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); fOverview->playheadTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); }
   if (autoEd && !playing()) autoEd->playheadTo(fBeat, true);
   wake();
   if (onPlace) onPlace();

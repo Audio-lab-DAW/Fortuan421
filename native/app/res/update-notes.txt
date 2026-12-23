@@ -1,3 +1,7 @@
+v1.840 A saved song stays saved: it no longer counts as changed just because it was open for a minute.
+v1.840 The volume in a track's header is right again when the track has a volume lane: it shows the lane's dB while the lane is on, and the track's own volume while it is off. It also follows the playhead when the song stands still.
+v1.840 Exported FLAC files can be read by the Mac's own apps.
+v1.840 After Save As, the tab shows the new name at once.
 v1.838 The tracks, Controls and Arrange / Clips / Live go over the time ruler when you scroll up, instead of behind it. Arrange / Clips / Live stand over the ruler's left end, so the first track starts higher and there is more room.
 v1.838 The screen and the computer no longer go to sleep by themselves while a song plays or records.
 v1.838 On the first start Fortuan looks for your plug-ins by itself.

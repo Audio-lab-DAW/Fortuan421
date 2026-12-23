@@ -150,6 +150,7 @@ class ArrangeScreen : public View, public ClipsHost {
   struct TabInfo { std::string name; bool dirty = false; };
   enum class TabAct { Pick, Close, Rename, Menu, Move };
   void setTabs(const std::vector<TabInfo>& tabs, int shown);
+  std::string tabText() const;  // what the shown song's tab says
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
   song::Engine& engine() { return *fEngine; }
@@ -656,6 +657,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void loadHdr(const frame::Json& j);               // the saved setting
   std::function<void()> onHdrLayout;                // the shared layouts changed: save them
   HdrState hdrState(int track, int part) const;
+  double volNow(const song::Track& t) const;    // where the track's volume (a gain) and pan (-1..1) stand at the playhead: its
+  double panNow(const song::Track& t) const;    // automation's value, or its own when it has none or it is switched off
   std::function<void(int track, int part, SkPoint at)> onHdrPart;  // freeze, effects off, output, sends, colour, phase, mono
   void toggleHdrWindow();
   View* hdrWindow() const { return View::alive(fHdrWin) ? fHdrWin : nullptr; }
@@ -983,6 +986,9 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<fm::Value> fClipboard;
   std::vector<int> fClipboardRows;
   void updateLiveValues(double beat, bool numbers = true);  // numbers: the headers show the new values now
+  void updateHdrNumbers();                                  // the volume and pan boxes of the tracks whose automation moved them
+  double autoNow(const song::Track& t, song::Knob::Kind kind, const char* key, double stored) const;
+  std::unordered_map<std::string, std::pair<double, double>> fHdrDrawn;  // track -> the volume and pan its header shows (automated tracks only)
   std::set<std::pair<int, int>> fLiveDirty;                  // lanes (track, lane) whose shown number is old
   std::set<std::string> fArmed;
   struct TakeCache { fm::Value tk, clips; std::vector<TakeRow> rows; };
@@ -1367,6 +1373,7 @@ class ArrHeaders : public View {
   SkRect panRect(int track) const;  // the pan arc (a knob: drag it)
   std::string laneName(int track, int lane) const;  // as its header shows it
   SkRect laneButton(int track, int lane, int which) const;  // 0 on/off, 1 ✕; -1 = the + of a track's first lane
+  void boxMoved(int track, bool pan) { invalidate((pan ? panRect(track) : volRect(track)).makeOutset(2, 2)); }
   void liveChanged(int track, int lane) { invalidate(SkRect::MakeLTRB(0, laneTopV(track, lane) + std::min(18.f, laneLine2()), bounds().width() - 48, laneTopV(track, lane) + 36)); }
   // ---- track_drag.cpp: a dragged track moves with the hand, the others make room
   bool tick(double now) override;

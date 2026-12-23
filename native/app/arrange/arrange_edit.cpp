@@ -279,7 +279,7 @@ ArrangeScreen::KnobLook ArrangeScreen::knobLook(const std::string& pid) const {
   auto it = fSong->pauto.find(pid);
   if (it != fSong->pauto.end() && !it->second.empty()) {
     o.lane = true;
-    o.on = !fSong->value().get("pautoOff").get(pid).isBool();
+    o.on = !fSong->laneOff(pid);
     o.v = song::ptsAt(it->second, fBeat, 0);
   }
   const int ti = fSong->trackIndex(song::pidTrack(pid));
@@ -391,6 +391,22 @@ void ArrangeScreen::updateLiveValues(double beat, bool numbers) {
   for (auto [t, l] : fLiveDirty)
     if (t < (int)fSong->tracks.size() && l < (int)fSong->tracks[t].lanes.size()) fHeaders->liveChanged(t, l);
   fLiveDirty.clear();
+  updateHdrNumbers();
+}
+
+void ArrangeScreen::updateHdrNumbers() {
+  if (fSong->pauto.empty()) { fHdrDrawn.clear(); return; }
+  for (size_t i = 0; i < fSong->tracks.size(); ++i) {
+    const song::Track& t = fSong->tracks[i];
+    const double v = volNow(t), p = panNow(t);
+    auto it = fHdrDrawn.find(t.id);
+    if (it == fHdrDrawn.end()) {
+      if (v == t.vol && p == t.pan) continue;  // nothing automated, or it stands where the track does
+      it = fHdrDrawn.emplace(t.id, std::pair{t.vol, t.pan}).first;
+    }
+    if (std::fabs(song::gainPos(v) - song::gainPos(it->second.first)) > 0.002) { it->second.first = v; fHeaders->boxMoved((int)i, false); }
+    if (std::fabs(p - it->second.second) > 0.01) { it->second.second = p; fHeaders->boxMoved((int)i, true); }
+  }
 }
 
 bool ArrangeScreen::undo() {
@@ -1742,16 +1758,22 @@ const HdrLayout* ArrangeScreen::hdrGrid(int t) const {
   return hdr.of(fSong->tracks[t], rowHeight(t));
 }
 
+double ArrangeScreen::volNow(const song::Track& t) const { return autoNow(t, song::Knob::Vol, "vol", t.vol); }
+double ArrangeScreen::panNow(const song::Track& t) const { return autoNow(t, song::Knob::Pan, "pan", t.pan); }
+double ArrangeScreen::autoNow(const song::Track& t, song::Knob::Kind kind, const char* key, double stored) const {
+  const std::string pid = "t:" + t.id + ":" + key;
+  const auto it = fSong->pauto.find(pid);
+  if (it == fSong->pauto.end() || it->second.empty() || fSong->laneOff(pid)) return stored;
+  song::Knob k;
+  k.kind = kind;
+  return k.real(song::ptsAt(it->second, fBeat, 0));  // the lane's points are the fader's travel, not the gain
+}
+
 HdrState ArrangeScreen::hdrState(int ti, int part) const {
   HdrState s;
   if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size()) return s;
   const song::Track& t = fSong->tracks[ti];
   const bool bus = t.group || t.bus, ret = t.kind == "return";
-  auto live = [&](const char* k, double stored) {
-    const std::string pid = "t:" + t.id + ":" + k;
-    auto lv = liveValues.find(t.id + "|p:" + pid);
-    return lv != liveValues.end() && !fSong->value().get("pautoOff").get(pid).isBool() ? lv->second : stored;
-  };
   s.name = t.name;
   s.color = t.color;
   s.mute = t.mute;
@@ -1764,8 +1786,8 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
     case HpIcon: s.icon = [t = &t, col = bus ? t.color : SkColor(0xff9a9ea7)](SkCanvas* c, SkRect r) { drawTrackIcon(c, *t, r, col); }; break;
     case HpMute: s.on = t.mute; break;
     case HpSolo: s.on = t.solo; break;
-    case HpVol: s.vol = live("vol", t.vol); break;
-    case HpPan: s.pan = live("pan", (t.pan + 1) / 2) * 2 - 1; break;
+    case HpVol: s.vol = volNow(t); break;
+    case HpPan: s.pan = panNow(t); break;
     case HpArm: s.na = bus; s.on = armed(t.id); break;
     case HpMon: { const int m = monitorOf ? monitorOf(ti) : -1; s.gone = m < 0; s.on = m == 2; s.half = m == 1; break; }
     case HpRead: s.on = t.read; break;
@@ -2046,9 +2068,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       rim.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(vr.makeInset(0.5f, 0.5f), 3, 3), rim);
       lit.screen(vr, 3);
-      double vol = t.vol;
-      auto lv = fS->liveValues.find(t.id + "|p:t:" + t.id + ":vol");
-      if (lv != fS->liveValues.end() && !S->value().get("pautoOff").get("t:" + t.id + ":vol").isBool()) vol = lv->second;
+      const double vol = fS->volNow(t);
       double db = vol > 1e-6 ? 20 * std::log10(vol) : -99;
       char dv[16];
       std::snprintf(dv, sizeof dv, db <= -60 ? "-inf" : "%.1f", db);
@@ -2071,9 +2091,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       rim.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(pr.makeInset(0.5f, 0.5f), 3, 3), rim);
       lit.screen(pr, 3);
-      double pan = t.pan;
-      auto lv = fS->liveValues.find(t.id + "|p:t:" + t.id + ":pan");
-      if (lv != fS->liveValues.end() && !S->value().get("pautoOff").get("t:" + t.id + ":pan").isBool()) pan = lv->second * 2 - 1;
+      const double pan = fS->panNow(t);
       float mid = pr.centerX(), px = mid + float(std::clamp(pan, -1.0, 1.0)) * (pr.width() / 2 - 4);
       if (std::fabs(pan) > 0.01) c->drawRect(SkRect::MakeLTRB(std::min(mid, px), pr.top() + 5, std::max(mid, px), pr.bottom() - 5), fillP(withAlpha(th.accent, 0.55f)));
       c->drawRect(SkRect::MakeXYWH(px - 0.75f, pr.top() + 3, 1.5f, pr.height() - 6), fillP(pageC(0xfff4f5f7)));
@@ -2723,7 +2741,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
         fRec.pts.push_back(a);
       }
       fSong->showLane(ti, lane, true);
-      if (fSong->value().get("pautoOff").get(id).isBool()) fSong->setLaneOff(ti, lane, false);
+      if (fSong->laneOff(id)) fSong->setLaneOff(ti, lane, false);
       edited(false);
     }
     fRec.held = true;
@@ -2733,7 +2751,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   } else if (phase == 0 || phase == 3) {
     // not recording: moving an automated knob turns its automation off (the page's override)
     auto it = fSong->pauto.find(id);
-    if (it != fSong->pauto.end() && !it->second.empty() && !fSong->value().get("pautoOff").get(id).isBool()) {
+    if (it != fSong->pauto.end() && !it->second.empty() && !fSong->laneOff(id)) {
       fSong->setLaneOff(ti, lane, true);
       edited(false);
       autoChanged();
