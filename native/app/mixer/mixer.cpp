@@ -993,7 +993,7 @@ SkRect MixerStrip::capRect() const {
 }
 
 void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
-  if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), 6, 6), strokeP(x.th.accent, 2));
+  if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), 5, 5), strokeP(x.th.accent, 2));
   const Theme& th = x.th;
   // fader cap: the web Mixer's white bar across the well with a pointer on its right (over the levels)
   if (!fP->opts.meters) {
@@ -2288,6 +2288,20 @@ SkPath MixerPanel::outline(float in) const {
   p.lineTo(b.left() + r, b.bottom()).quadTo(b.left(), b.bottom(), b.left(), b.bottom() - r);
   if (tl > b.left() + r) p.lineTo(b.left(), top + r).quadTo(b.left(), top, b.left() + r, top);
   return p.close().detach();
+}
+
+// outline() as two rounded rectangles, the window and its tab. Its corners are flatter than a circle: 0.85 of the radius fits
+void MixerPanel::covers(std::vector<SkRRect>& out) const {
+  const SkRect w = winRect();
+  const float s = winScale(), r = kRadius * 0.85f * s, top = w.top() + kTabH * s;
+  const SkRect tab = SkRect::MakeLTRB(std::max(w.left(), w.left() + tabRect().left() * s), w.top(), w.right(), top + kRadius * s);
+  const bool wide = tab.left() <= w.left() + kRadius * s;  // the tab starts at the window's edge: no corner under it
+  SkRRect a, b;
+  const SkVector body[4] = {{wide ? 0 : r, wide ? 0 : r}, {0, 0}, {r, r}, {r, r}}, up[4] = {{r, r}, {r, r}, {0, 0}, {0, 0}};  // TL TR BR BL
+  a.setRectRadii(SkRect::MakeLTRB(w.left(), top, w.right(), w.bottom()), body);
+  b.setRectRadii(tab, up);
+  out.push_back(a);
+  out.push_back(b);
 }
 
 bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= kTabH || p.x() >= tabRect().left(); }

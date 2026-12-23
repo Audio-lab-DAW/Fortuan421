@@ -65,9 +65,13 @@ int surfacesAppChecks(const std::string& out) {
   const int W = 1200, H = 800;
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
   double now = 0;
+  // a frame is 1/60 s, or longer when drawing took longer: the controllers live on the real clock, as the window does in the app
+  auto drawn = std::chrono::steady_clock::now();
   auto frames = [&](int n) {
     for (int i = 0; i < n; ++i) {
-      now += 1 / 60.0;
+      const auto real = std::chrono::steady_clock::now();
+      now += std::max(1 / 60.0, std::chrono::duration<double>(real - drawn).count());
+      drawn = real;
       if (!app->needsFrame(now)) continue;
       app->draw(surf->getCanvas(), W, H, 1, now);
       app->frameDone({2.0, -1, 16.7});

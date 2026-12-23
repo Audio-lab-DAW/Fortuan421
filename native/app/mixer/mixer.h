@@ -230,6 +230,7 @@ class MixerPanel : public View {
   void setPanelHeight(float h);
   float panelHeight() const { return fHeight; }  // without the tab, which stands on top of it
   SkPath outline(float inset) const;             // the window and its tab in one shape
+  SkPath outlinePath() const override { return outline(0); }
   // task MFL: the Mixer floats over the arrangement like the web Mixer: moved by its tab (top right), resized by its
   // bottom and right edges and the corner; place = top-left inside the arrangement screen
   void moveTo(float x, float y);
@@ -297,6 +298,7 @@ class MixerPanel : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   Cursor cursorAt(SkPoint p, uint32_t) const override { return fResizing || resizeGrip().makeOutset(0, 2).contains(p.x(), p.y()) ? Cursor::SizeV : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  void covers(std::vector<SkRRect>& out) const override;  // the outline: a playhead goes on down to the window beside the tab
   bool hitSelf(SkPoint p) const override;  // not beside the tab: the arrangement shows and works there
 
   // tests

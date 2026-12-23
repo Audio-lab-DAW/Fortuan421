@@ -86,8 +86,17 @@ SkRuntimeEffect* lightEffect() {
   return e.get();
 }
 
-// ---- the light of flat buttons (class Lit): lamps are rectangles, so the whole edge next to a lit button is lit. Same falloff
-// as above, with the web engine's spread (6 + .3 of the button's length, x1.3). mode 0 raised, 1 sunk-in, 2 the glow round a lamp
+// ---- the light of flat buttons (class Lit): lamps are rectangles, so the whole edge next to a lit button is lit.
+// The light model (redone 22 Dec 2026, Ilja: "more realistic", glow 80% weaker, cast light 20% weaker and without a glow
+// of its own). It follows how a small backlit cap lights a matte panel (docs/native-ui/materials.md, "Light model"):
+// - mode 2, the glow on the panel round a lamp: the cap shines from `hh` points above the panel, so the panel gets
+//   hh^3 / (d^2 + hh^2)^1.5 of it (inverse square times the cosine of the angle it arrives at): bright only right at
+//   the cap, then a long faint tail, and no edge where it stops (a smooth window to nothing at the halo's reach).
+// - mode 0 / 1, light caught by a raised edge / a sunk-in wall: inverse square with the lamp's size (1 / (1 + (d/s)^2)),
+//   Lambert's cosine for how far the edge faces the lamp, the same smooth window at the reach. It is a reflection, so it
+//   is one hairline that stays inside the shape it lands on (`px` = one device pixel, so nothing spills outside on a
+//   retina screen) and it is scaled by how much that surface reflects (`pw`): a black screen gives back less than a
+//   button, a button that is lit itself hardly shows it.
 const char* kLitSkSL = R"(
 uniform float4 rc;
 uniform float rad;
@@ -95,6 +104,7 @@ uniform float bw;
 uniform float mode;
 uniform float n;
 uniform float pw;
+uniform float px;
 uniform float4 lr[8];  // lamp l t r b
 uniform float4 lc[8];  // lamp colour, spread
 half4 main(float2 p) {
@@ -103,12 +113,16 @@ half4 main(float2 p) {
   float2 q = abs(p - c) - h + rad;
   float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
   if (mode > 1.5) {
-    float g = d < 0.0 ? 0.0 : pw * (0.62 * exp(-d / 2.4) + 0.26 * exp(-d / 8.0)) * (1.0 - smoothstep(10.0, 20.0, d));
-    float a = clamp(g, 0.0, 1.0);
+    if (d <= 0.0) return half4(0.0);
+    float hh = 3.5;
+    float e = hh * hh * hh / pow(d * d + hh * hh, 1.5);
+    float t = clamp(d / 20.0, 0.0, 1.0);
+    float win = (1.0 - t * t) * (1.0 - t * t);
+    float a = clamp(pw * e * win, 0.0, 1.0);
     return half4(half3(lc[0].rgb * a), half(a));
   }
   float ins = -d;
-  float m = clamp(ins + 0.5, 0.0, 1.0) * clamp(bw - ins + 0.5, 0.0, 1.0);
+  float m = clamp(ins / px + 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.4 * bw, bw, ins));
   if (m <= 0.0) return half4(0.0);
   float2 s = sign(p - c);
   float2 nrm = q.x > 0.0 && q.y > 0.0 ? normalize(q) * s : (q.x > q.y ? float2(s.x, 0.0) : float2(0.0, s.y));
@@ -120,10 +134,11 @@ half4 main(float2 p) {
       float dd = length(dl);
       float face = dot(nrm, dl / max(dd, 0.001));
       if (mode > 0.5) face = -face;
-      face = smoothstep(0.12, 0.5, face);
+      face = clamp(face, 0.0, 1.0);
       float x = dd / lc[i].w;
-      float I = 1.0 / (1.0 + x * x * x);
-      float a = pw * 1.15 * pow(I, 0.6) * (1.0 - 0.3 * I) * face * (1.0 - smoothstep(1.6, 2.6, x));
+      float t = clamp(x / 2.6, 0.0, 1.0);
+      float win = 1.0 - t * t * t * t;
+      float a = pw * face * win * win / (1.0 + x * x);
       acc += lc[i].rgb * a;
       al += a;
     }
@@ -434,7 +449,7 @@ std::unordered_map<std::string, LitTile>& litTiles() {
 
 // draws the light `u` (rc at 0,0) over `area` (local points, relative to rc's corner) with rc's corner at `at`
 struct LitUniforms {
-  float w = 0, h = 0, rad = 0, bw = 0, mode = 0, n = 0, pw = 0;
+  float w = 0, h = 0, rad = 0, bw = 0, mode = 0, n = 0, pw = 0, px = 1;
   SkV4 lr[8] = {}, lc[8] = {};
 };
 void drawLight(SkCanvas* c, SkPoint at, const SkRect& area, LitUniforms& u) {
@@ -442,6 +457,7 @@ void drawLight(SkCanvas* c, SkPoint at, const SkRect& area, LitUniforms& u) {
   const float k = m.getScaleX();
   // corner on a quarter of a device pixel, so the pictures can be reused while rows move
   SkPoint d = m.mapPoint(at);
+  u.px = k > 0 ? 1 / k : 1;
   const float qx = std::round(d.x() * 4) / 4, qy = std::round(d.y() * 4) / 4;
   const float ox = std::floor(qx), oy = std::floor(qy);
   for (auto& v : u.lr) { v.x = std::round(v.x * 16) / 16; v.y = std::round(v.y * 16) / 16; v.z = std::round(v.z * 16) / 16; v.w = std::round(v.w * 16) / 16; }
@@ -453,6 +469,7 @@ void drawLight(SkCanvas* c, SkPoint at, const SkRect& area, LitUniforms& u) {
     sb.uniform("mode") = u.mode;
     sb.uniform("n") = u.n;
     sb.uniform("pw") = u.pw;
+    sb.uniform("px") = u.px;
     sb.uniform("lr").set(u.lr, 8);
     sb.uniform("lc").set(u.lc, 8);
     SkPaint p;
@@ -510,7 +527,7 @@ void Lit::halo(const SkRect& area) {
     u.rad = 3;
     u.mode = 2;
     u.n = 1;
-    u.pw = LightEngine::power;
+    u.pw = LightEngine::power * kGlow;
     u.lc[0] = {k.fR, k.fG, k.fB, 1};
     fC->save();
     fC->clipRect(in);
@@ -519,7 +536,7 @@ void Lit::halo(const SkRect& area) {
   }
 }
 
-void Lit::draw(const SkRect& r, float radius, int mode) {
+void Lit::draw(const SkRect& r, float radius, int mode, float reflects) {
   Window* w = fV->window();
   if (!w || LightEngine::power <= 0) return;
   LightEngine& L = w->materials().light;
@@ -548,7 +565,7 @@ void Lit::draw(const SkRect& r, float radius, int mode) {
   u.bw = mode ? 1.3f : std::clamp(std::min(r.width(), r.height()) * 0.085f, 1.2f, 1.8f);
   u.mode = (float)mode;
   u.n = (float)n;
-  u.pw = LightEngine::power;
+  u.pw = LightEngine::power * kCast * reflects;
   for (int i = 0; i < n; ++i) {
     const auto& s = *near[i].s;
     u.lr[i] = {s.r.left() - r.left(), s.r.top() - r.top(), s.r.right() - r.left(), s.r.bottom() - r.top()};
@@ -559,13 +576,19 @@ void Lit::draw(const SkRect& r, float radius, int mode) {
   ++L.bandsDrawn;
 }
 
-void Lit::edge(const SkRect& r, float radius) { draw(r, radius, 0); }
-void Lit::screen(const SkRect& r, float radius) { draw(r, radius, 1); }
+void Lit::edge(const SkRect& r, float radius) { draw(r, radius, 0, 1); }
+void Lit::screen(const SkRect& r, float radius) { draw(r, radius, 1, kScreen); }
+
+int Lit::stale = 0;
 
 void Lit::button(const SkRect& r, Face f) {
+  // a button drawn off must not have been named a lamp: its glow would stay on the panel after it is switched off
+  if (!f.on)
+    for (const auto& s : fOwn)
+      if (s.r.contains(r.centerX(), r.centerY()) && r.contains(s.r.centerX(), s.r.centerY())) ++stale;
   f.lamp = f.on && LightEngine::power > 0;
   flatFace(fC, fX.th, r, f);
-  edge(r, f.radius < 0 ? fX.th.radius + 1 : f.radius);
+  draw(r, f.radius < 0 ? fX.th.radius + 1 : f.radius, 0, f.on ? kOnFace : 1);
 }
 
 // ================================================================================================== textures, wells

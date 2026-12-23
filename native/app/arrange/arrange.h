@@ -93,6 +93,7 @@ extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (
 class ArrOverview;
 class ArrClock;
 class HintLine;
+class SettingsMark;
 class MixerPanel;
 class AutoEditor;
 class MinuteWaker;
@@ -212,6 +213,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void setHeadersRight(bool on);
   bool headersRight() const { return fHdrRight; }
   CpuMeter* cpuMeter() const { return fCpu; }
+  SettingsMark* settingsMark() const { return fMark; }
   void frameStateChanged();  // on/off looks of the bars follow (commands' checked states, loop, tool, follow)
   std::function<float()> devicesHeight;                 // set by AppCore: the devices panel's height, also while it is hidden
   std::function<void(const std::string&)> runCmd;        // set by AppCore: runs a command of the app's registry
@@ -452,6 +454,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float minTrackScale() const { return 24 / fV.rowH; }
   float maxTrackScale() const;          // one track fills the view
   static constexpr double kPpbMin = 0.5, kPpbMax = 400;
+  static constexpr double kPastEnd = 40000;  // beats the view scrolls past the song's end (10,000 bars)
   // map_box.cpp: a place in the track list that stays put while the rows change height (under the tracks: points)
   struct RowPos { int track = 0; float in = 0; };
   RowPos rowAt(float yContent) const;
@@ -473,6 +476,11 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<float> rowShift;
   int heldRow = -1, heldRows = 0;
   float shiftOf(int row) const { return rowShift.size() + 1 == fRowY.size() ? rowShift[row] : 0; }
+  // while lanes open or close (track_drag.cpp): the rows below and the Master slide, the lanes show down to where they are
+  bool laneSlide = false;
+  float masterShift = 0;
+  std::unordered_map<std::string, std::vector<song::Lane>> lanesLeaving;  // closed lanes, drawn until they are covered
+  float rowEndShown(int row) const;  // the lower end of a row and its lanes as drawn now, in song points
   bool isHeld(int row) const { return heldRow >= 0 && row >= heldRow && row < heldRow + heldRows; }
   int drawRow(int i) const {
     const int n = (int)fRowY.size() - 1;
@@ -487,7 +495,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
   void allLanes(bool hide);
   bool allLanesOn() const { return fLanesFor == fSong.get() && !fLanesPrev.empty(); }
-  float masterTop() const { return fRowY.empty() ? 0 : fRowY.back(); }  // task WLP2: where the Master row starts
+  float masterTop() const { return fRowY.empty() ? 0 : fRowY.back() + masterShift; }  // task WLP2: where the Master row starts
   // the Master lane (task WLP2; its four pictures: task RST-A); masterLv = the master meter now
   MasterMap master;
   void setMasterView(int view, bool beats);
@@ -720,8 +728,9 @@ class ArrangeScreen : public View, public ClipsHost {
   enum class Mode { Arrangement, Clips, Live };
   void setMode(Mode m);
   Mode mode() const { return fMode; }
-  void setDock(bool on);
+  void setDock(bool on);                        // the button: the song remembers it
   bool dockShown() const { return fDockOn; }   // the space left of the song start is in view
+  bool dockOpen() const { return fDockOpen; }  // its button is on; off = no scroll or drag brings it back
   void setGridStyle(bool dock, const std::string& id);  // the grid in the loop dock / after the song end
   std::function<void(const char* key, const std::string& value)> onPref;  // set by AppCore: writes a setting
   void toSlot(const std::string& clipId);   // copy a song clip into the Clips view (first free scene of its track)
@@ -851,8 +860,9 @@ class ArrangeScreen : public View, public ClipsHost {
   int fSentAtLoad = 0;                                 // launches sent when the last scene load began
   bool fOnlyTold = false;
   void clipOnly();
+  void openDock(bool on);
   Mode fMode = Mode::Arrangement;
-  bool fDockOn = false;
+  bool fDockOn = false, fDockOpen = false;
   View *fLeftV = nullptr, *fLineV = nullptr, *fRightV = nullptr, *fChordSpacer = nullptr, *fSectionSpacer = nullptr;
   void syncSectionRow();
   std::unique_ptr<song::RangeData> fRangeClip;  // the copied range; null = clips were copied last
@@ -994,6 +1004,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void setFoot(float h);
   ArrMapPanel* fMap = nullptr;
   CpuMeter* fCpu = nullptr;
+  SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;
   Button *fToolR = nullptr, *fAutoBtn = nullptr, *fHomeBtn = nullptr, *fStopBtn = nullptr, *fRecordB = nullptr;
   WebButton* fSpecBtn = nullptr;
@@ -1204,6 +1215,9 @@ class ArrHeaders : public View {
   bool cancelDrag();                 // Esc: everything back where it was
   bool dragging() const { return fDragTrack >= 0 && fMoved; }
   void fold(int track, bool on);     // the rows below slide over the tracks of the group, or off them
+  void rowsLaid(const std::vector<float>& was);  // new rows; `was` = where each was drawn, the Master last. Lanes that opened or closed slide
+  void viewMoved();                  // the view had to move with them (the list got shorter): the rows start from where they were
+  float laneArrow(int track) const;  // the lanes button's arrow: 0 points right (closed), 1 down (open)
 
   void paintGridRow(SkCanvas* c, const Ctx& x, int track, const HdrLayout& L, class Lit& lit);
   // the starting look on a thin track: the controls used most stay, smaller: Mute, Solo, record, volume; with room for two
@@ -1213,19 +1227,28 @@ class ArrHeaders : public View {
   bool isThin(int track) const { return !fS->hdrGrid(track) && fS->rowHeight(track) < (fS->hdrShow[ArrangeScreen::HdrButtons] ? 62 : 46); }
   Thin thin(int track) const;
   void paintThin(SkCanvas* c, const Ctx& x, int track, class Lit& lit);
+  std::string dragNumber(int track, bool volumeShown) const;  // what the hand moves now, for a row that shows no number for it
 
  private:
   float laneTopV(int track, int lane) const;
   ArrangeScreen* fS;
   std::vector<MeterView*> fMeters;
   struct Plan { int at = 0; std::string group; };
-  struct Glide { float from; double t0; };
+  struct Glide { float from; double t0; };  // t0 < 0: it starts with the next frame
+  struct Turn { float from, to; double t0; };
+  struct RowWas { std::string id; float h; std::vector<song::Lane> lanes; };
+  void endSlide();
   Plan plan(float top, float dx) const;
   void dragStart(SkPoint p);
   void dragTo(SkPoint p);
   void dragEnd(bool keep);
   bool place(double now);            // the rows' offsets for this moment; true while something still moves
-  std::unordered_map<std::string, Glide> fGlide;
+  std::unordered_map<std::string, Glide> fGlide;  // by track id; "" = the Master row
+  std::unordered_map<std::string, Turn> fTurn;    // arrows on their way
+  std::vector<RowWas> fWas;                       // the rows as last laid out
+  double fGlideS = 0.2;                           // seconds
+  float fSlideTop = -1e9f, fSlideY0 = 0;  // nothing above this place moves; the view when it began
+  bool fSlideNew = false;
   std::vector<std::pair<std::string, std::string>> fOrder0;  // id and group of every track before the drag
   std::string fDragId, fSelId0;
   SkPoint fDragP{0, 0};

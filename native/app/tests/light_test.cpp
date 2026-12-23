@@ -107,7 +107,14 @@ int main(int argc, char** argv) {
     SkIRect box = SkIRect::MakeEmpty();
     for (int y = 0; y < H; ++y)
       for (int x = 0; x < W; ++x)
-        if (*p.getAddr32(x, y) != *f.getAddr32(x, y)) { ++diff; box.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
+        if (*p.getAddr32(x, y) != *f.getAddr32(x, y)) {
+          // one step of 255 is the rounding between a light drawn by the shader and the same light kept as a picture
+          const SkColor a = p.getColor(x, y), b = f.getColor(x, y);
+          if (std::abs(int(SkColorGetR(a)) - int(SkColorGetR(b))) <= 1 && std::abs(int(SkColorGetG(a)) - int(SkColorGetG(b))) <= 1 &&
+              std::abs(int(SkColorGetB(a)) - int(SkColorGetB(b))) <= 1) continue;
+          ++diff;
+          box.join(SkIRect::MakeXYWH(x, y, 1, 1));
+        }
     if (diff) std::printf("     differing pixels in %d,%d - %d,%d\n", box.left(), box.top(), box.right(), box.bottom());
     check(diff < W * H / 1000, what + ": partial frames equal a full redraw (" + std::to_string(diff) + " pixels differ)");
   };
@@ -140,13 +147,33 @@ int main(int argc, char** argv) {
   check(s >= 40 && rec >= 40, "a lit Solo lights Mute and record next to it (" + std::to_string(s) + ", " + std::to_string(rec) + ")");
   SkRect lamp = onTrack(1, 0);
   int glow = change(off, on, SkRect::MakeXYWH(lamp.left() + 3, lamp.top() - 3, lamp.width() - 6, 2.5f));
-  check(glow >= 40, "it glows on the header around it (" + std::to_string(glow) + ")");
+  // the glow is 80% weaker than before 22 Dec (Ilja): faint, and still there
+  check(glow >= 8 && glow <= 40, "it glows faintly on the header around it (" + std::to_string(glow) + ")");
+  {  // light that lands on a button stays inside it: nothing changes on the header just outside the Solo button's far side
+    SkRect nb = onTrack(1, 1);
+    const int spill = change(off, on, SkRect::MakeXYWH(nb.left() + 3, nb.bottom() + 0.5f, nb.width() - 6, 2));
+    check(spill <= 6, "the light a button catches has no glow of its own (" + std::to_string(spill) + ")");
+  }
   samePicture("tracks");
   idle("tracks");
   click(onTrack(1, 0));
   click(onTrack(2, 1));
   check(change(off, grab(true), onTrack(1, 1)) <= 2 && change(off, grab(true), onTrack(2, 0)) <= 2, "off again: the light is gone");
   samePicture("tracks, off again");
+  {  // R (Read): its glow goes when it is switched off (it stayed: the lamp followed the lanes, not the button)
+    SkRect r = onTrack(1, 4), above = SkRect::MakeXYWH(r.left() + 3, r.top() - 3, r.width() - 6, 2.5f);
+    check(S->tracks[1].read, "R is on to start with");
+    SkBitmap rOn = grab(true);
+    click(r);
+    SkBitmap rOff = grab(true);
+    const int g = change(rOn, rOff, above);
+    check(!S->tracks[1].read && g >= 8, "R off: its glow is gone at once (" + std::to_string(g) + ")");
+    samePicture("tracks, R off");
+    click(r);
+    check(S->tracks[1].read && change(rOn, grab(true), r.makeOutset(ui::Lit::kHalo, ui::Lit::kHalo)) <= 2, "R on again: the same light as before");
+    settle(8);  // the two notes about Read are gone again
+  }
+  check(ui::Lit::stale == 0, "no button is drawn off while its lamp is on (" + std::to_string(ui::Lit::stale) + ")");
   // scrolled away: no light stays behind
   click(onTrack(2, 0));
   A->view().y0 += 90;
@@ -192,7 +219,7 @@ int main(int argc, char** argv) {
       off = grab(true);
       click(tool(p));
       const int g = glows(off, grab(true), tool(p));
-      check(g >= 30, std::string(name) + " glows when it is on (" + std::to_string(g) + ")");
+      check(g >= 8, std::string(name) + " glows when it is on (" + std::to_string(g) + ")");
       if (p != ui::MixerStrip::MixB) click(tool(p));
     }
     click(tool(ui::MixerStrip::Mono));
@@ -253,6 +280,7 @@ int main(int argc, char** argv) {
   ui::LightEngine::power = pw;
   check(change(off, on, gt->winRect()) == 0, "no light on go to start, loop, stop, play and record");
   shot("closed");
+  check(ui::Lit::stale == 0, "Mixer, devices, bars: no button is drawn off while its lamp is on (" + std::to_string(ui::Lit::stale) + ")");
   std::printf("%s: %d failed\n", gFails ? "FAILED" : "all good", gFails);
   return gFails ? 1 : 0;
 }

@@ -339,9 +339,20 @@ int main(int argc, char** argv) {
   r.ask("{\"cmd\":\"null\",\"change\":\"rate\",\"value\":16000,\"id\":1}");
   r.run(0.3);
   P.set("audio.output", Json("al-null-1"));
-  check(r.until(3, [&] { return r.named("It is fine") != nullptr; }), "Check the output device: 16 kHz is said, with a better output");
-  r.click(r.named("It is fine"));
-  r.run(0.3);
+  const std::string call = "Headset in call mode: music loses its highs";
+  check(r.until(3, [&] { return r.named(call) != nullptr; }) && r.named("Use AudioLab null output 2"), "Check the output device: 16 kHz is said, with a better output");
+  if (View* l = r.named(call)) {
+    const SkRect n = l->parent()->winRect();
+    check(n.height() <= 40 && n.right() > 1260 && n.bottom() > 880, "It is one low line in the corner (" + std::to_string((int)n.width()) + " x " + std::to_string((int)n.height()) + ")");
+  }
+  r.shot(out + "/output-note.png");
+  check(r.until(8, [&] { return !r.named(call); }), "It goes by itself, without a click");
+  P.set("audio.output", Json("al-null-2-port5"));
+  r.run(1);
+  P.set("audio.output", Json("al-null-1"));
+  r.run(1.5);
+  check(!r.named(call), "The same output again: it is not said twice");
+  check(live["audio.checkDevice"].hint().find("call mode") != std::string::npos, "Settings still says it: " + live["audio.checkDevice"].hint());
 
   // Interface and DAC: known models, the mode, the card's own rate and volume, the bit-perfect check
   {

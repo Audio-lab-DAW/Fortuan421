@@ -4,7 +4,6 @@
 // are asked for while the page is open, everything else when a row changes or the engine says something.
 #pragma once
 #include <functional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -57,6 +56,7 @@ class SoundPage {
   std::string inputHint();     // of the input test; asks for the next level while it runs
   void cameBack();
   void checkOutput();
+  static std::string trouble(const Device& d, bool brief);  // why an output is not ideal for listening, "" = it is fine
   // the group "Interface and DAC": about the output in use
   const DeviceProfile* known() const;               // its profile, or null for a model that is not in the list
   bool interfaceMode() const;
@@ -93,7 +93,6 @@ class SoundPage {
   mutable bool fIsKnown = false;
   bool fShowing = false, fLoose = false;  // the slider is being set from the device; the chosen rate is not asked for (keepRate off)
   double fLookT = 0, fKeepT = -100;
-  std::set<std::string> fTold;       // outputs checkOutput() spoke about since the start
   std::string fDropWho;              // the heaviest track at the last dropout, and its share
   double fDropT = -100, fDropNoteT = -100;
   int fDrops = 0;

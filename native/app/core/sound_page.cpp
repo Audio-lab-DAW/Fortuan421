@@ -155,6 +155,11 @@ void SoundPage::setLive() {
   frame::SettingLive& rec = live("audio.recommended");
   rec.button = [] { return std::string("Apply"); };
   rec.hint = [this] { return recommendedText(); };
+  live("audio.checkDevice").hint = [this] {
+    const Device* d = device(outputNow(), true);
+    const std::string w = d ? trouble(*d, false) : "";
+    return w.empty() ? std::string("Says so once when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output") : d->name + " " + w;
+  };
   live("audio.keepRate").hint = [this] { return rateText(); };
   live("audio.deviceVolume").hint = [this] { return volumeText(); };
   live("audio.volumeFull").button = [this] {
@@ -441,8 +446,7 @@ void SoundPage::opening() {
   const bool fade = p.flag("audio.fadeIn");
   fUi.dropNote("quiet");
   fArr.engine().send("{\"cmd\":\"outlevel\",\"from\":0,\"level\":" + num(fLow ? level : 1, 2) + ",\"sec\":" + (fade ? "1.5" : "0.05") + "}", nullptr);
-  if (fLow) fUi.notify("quiet", nameOf(to, true) + " is new here, so it starts at " + num(level * 100) + " % of Fortuan's level. The device's own volume is not touched", 0,
-                       {{"Normal level", [this] { normalLevel(); }}});
+  if (fLow) fUi.notify("quiet", nameOf(to, true) + " is new here: it starts at " + num(level * 100) + " %", 0, {{"Normal level", [this] { normalLevel(); }}}, 10);
 }
 
 void SoundPage::normalLevel() {
@@ -466,7 +470,7 @@ void SoundPage::lost() {
   const std::string t = fGoneName + " was unplugged. Playback stopped";
   if (next) b.push_back({"Play through " + next->name, [this, uid = next->uid] { fFrame.prefs.set("audio.output", frame::Json(uid)); }});
   if (mode == "ask") b.push_back({"Wait for it", nullptr});
-  fUi.notify("unplug", mode == "wait" ? t + " until it is back" : t, 2, std::move(b));
+  fUi.notify("unplug", mode == "wait" ? t + " until it is back" : t, 2, std::move(b), mode == "wait" ? 10 : 0);  // "ask" is a question: it stays
 }
 
 void SoundPage::cameBack() {
@@ -476,28 +480,30 @@ void SoundPage::cameBack() {
   fUi.notify(fGoneName + (fArr.playing() ? " is back and plays again" : " is back. Playback stays stopped; press Play when you are ready"), 0);
 }
 
-// Bluetooth, other software in between, a headset in call mode, a long delay: said once for each output
+std::string SoundPage::trouble(const Device& d, bool brief) {
+  if (d.rate > 0 && d.rate <= 16000) return brief ? "Headset in call mode: music loses its highs" : "runs at " + num(d.rate / 1000) + " kHz, the call mode of a headset while a program uses its microphone: music loses its highs";
+  if (bluetooth(d.transport, d.name)) return brief ? "Bluetooth output: about 150 ms delay" : "is Bluetooth, which adds about 150 ms or more";
+  if (!d.pretend && passesOn(d.transport, d.name)) return brief ? "The sound goes through other software first" : "passes the sound through other software before it reaches a speaker";
+  if (d.delayMs > 40) return brief ? "This output has " + num(d.delayMs, 0) + " ms of delay" : "reports " + num(d.delayMs, 0) + " ms of delay";
+  return "";
+}
+
+// Bluetooth, other software in between, a headset in call mode, a long delay: one small line, once for each output (call
+// mode comes and goes, so it has its own once). Settings > Audio > Check the output device keeps saying it
 void SoundPage::checkOutput() {
   if (!fFrame.prefs.flag("audio.checkDevice")) return;
   const Device* d = device(outputNow(), true);
-  auto why = [](const Device& d) -> std::string {
-    if (d.rate > 0 && d.rate <= 16000) return "runs at " + num(d.rate / 1000) + " kHz, the call mode of a headset while a program uses its microphone: music loses its highs";
-    if (bluetooth(d.transport, d.name)) return "is Bluetooth, which adds about 150 ms or more";
-    if (!d.pretend && passesOn(d.transport, d.name)) return "passes the sound through other software before it reaches a speaker";
-    if (d.delayMs > 40) return "reports " + num(d.delayMs, 0) + " ms of delay";
-    return "";
-  };
-  if (!d || fTold.count(d->uid) || ("\n" + fFrame.prefs.text("state.audio.fine")).find("\n" + d->uid + "\n") != std::string::npos) return;
-  const std::string w = why(*d);
+  const std::string w = d ? trouble(*d, true) : "";
   if (w.empty()) return;
-  fTold.insert(d->uid);
+  const std::string told = fFrame.prefs.text("state.audio.fine"), id = d->uid + (d->rate > 0 && d->rate <= 16000 ? "|call" : "");
+  if (("\n" + told).find("\n" + id + "\n") != std::string::npos) return;
+  fFrame.prefs.set("state.audio.fine", frame::Json(told + id + "\n"));
   const Device* better = nullptr;
   for (auto& x : fDevices)
-    if (x.outs > 0 && x.uid != d->uid && why(x).empty() && (!better || (has(better->transport, {"built-in"}) && !has(x.transport, {"built-in", "hdmi", "displayport", "airplay"})))) better = &x;
+    if (x.outs > 0 && x.uid != d->uid && trouble(x, true).empty() && (!better || (has(better->transport, {"built-in"}) && !has(x.transport, {"built-in", "hdmi", "displayport", "airplay"})))) better = &x;
   std::vector<ui::Window::NoteButton> b;
-  if (better) b.push_back({"Play through " + better->name, [this, uid = better->uid] { fFrame.prefs.set("audio.output", frame::Json(uid)); }});
-  b.push_back({"It is fine", [this, uid = d->uid] { fFrame.prefs.set("state.audio.fine", frame::Json(fFrame.prefs.text("state.audio.fine") + uid + "\n")); }});
-  fUi.notify("output", d->name + " " + w, 2, std::move(b));
+  if (better) b.push_back({"Use " + better->name, [this, uid = better->uid] { fFrame.prefs.set("audio.output", frame::Json(uid)); }});
+  fUi.notify("output", w, 0, std::move(b), 6);
 }
 
 void SoundPage::askNow(std::function<void()> then) {
