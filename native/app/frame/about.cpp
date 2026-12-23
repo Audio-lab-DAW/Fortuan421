@@ -111,7 +111,7 @@ class CardButton : public Button {
     const SkRect r = bounds().makeInset(0.5f, 0.5f);
     const float rad = 9 * (fCross ? 1 : u);
     c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(fCross ? SkColorSetARGB(140, 4, 8, 11) : SkColorSetARGB(153, 10, 18, 24)));
-    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), line(SkColorSetARGB(hovered() || focused() ? 153 : 71, 170, 222, 226), 1));
+    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), line(SkColorSetARGB(hovered() ? 153 : 71, 170, 222, 226), 1));
     const SkColor ink = hovered() ? SK_ColorWHITE : 0xffe6eef0;
     if (fCross) {
       SkPaint p = line(ink, 1.6f);

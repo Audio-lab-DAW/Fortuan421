@@ -246,9 +246,9 @@ class BendPad : public View {
     ln.setAntiAlias(true);
     c->drawPath(p, ln);
     c->drawCircle(px(), py(), 6, fillP(hovered() || fHeld ? 0xffffffff : mix(0xffffffff, th.lab, 0.6f)));
-    SkPaint e = lineP(focused() ? th.focusIn : th.btnEdge, focused() ? 2 : 1);
+    SkPaint e = lineP(th.btnEdge);
     e.setAntiAlias(true);
-    c->drawCircle(px(), py(), focused() ? 8.5f : 6, e);
+    c->drawCircle(px(), py(), 6, e);
   }
   bool pointer(const PointerEvent& e, SkPoint q) override {
     auto set = [&] {
